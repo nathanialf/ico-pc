@@ -21,7 +21,7 @@
  * schedule (ABBA, its serials and bounds), its arithmetic over made-up
  * samples (each row's replay less its alternation's baseline replay at the
  * same place, an excluded place left out, the median and quartiles, the
- * alternations' range, the old delta on the same blocks), the honesty
+ * alternations' range, the old delta on the same blocks), the check
  * counters and flags (a removing row slower with a pass and 16.7 MB more
  * flagged, a row straddling 0 inside the noise, a row that leaves nothing
  * out never contradicted), the paired head line, the variant line's end and
@@ -308,7 +308,7 @@ static void pairSample(IcoBenchRun *run, int b, float pic, uint32_t passes, floa
    alternation) and its arithmetic (each row's replay less its alternation's
    baseline replay at the same place, an excluded one's place left out; the
    median and quartiles of those, each alternation's median for the range),
-   the honesty counters against the baseline's, the flags, the lines and the
+   the check counters against the baseline's, the flags, the lines and the
    CSV's new columns after the old ones */
 static void testPairs(void)
 {

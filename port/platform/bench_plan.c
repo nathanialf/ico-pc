@@ -804,8 +804,8 @@ static void cutsText(char *out, size_t size, const IcoBenchSample *s)
 
 /* the variant line's end: the counters against the baseline's, the paired
    times, the flags */
-static void honestyText(char *out, size_t size, size_t *atp, const IcoBenchRun *run, int v,
-                        const IcoBenchResult *r)
+static void checkText(char *out, size_t size, size_t *atp, const IcoBenchRun *run, int v,
+                      const IcoBenchResult *r)
 {
     size_t at = *atp;
     char words[96];
@@ -861,7 +861,7 @@ int ico_bench_variant_line(char *out, size_t size, const IcoBenchRun *run, int v
     }
     PUTS(" | removed %u | cuts: %s", run->info[v].removed, cuts);
     if (v > 0) {
-        honestyText(out, size, &at, run, v, r);
+        checkText(out, size, &at, run, v, r);
     }
     return (int)at;
 }
@@ -1014,7 +1014,7 @@ int ico_bench_csv_row(char *out, size_t size, const IcoBenchRun *run, int v,
          ico_bench_plan_name(r->last.plan), r->last.noVolume, r->last.emptyComposites,
          r->last.merged, r->last.crackFills, r->last.presentScene, run->excluded);
     {
-        /* the honesty's columns, after the old ones (tools read 0, 3, 9, 18) */
+        /* the check counters' columns, after the old ones (tools read 0, 3, 9, 18) */
         char fam[64], words[96];
         PUTS(",%.2f,%.2f,%.3f,%.1f,%.1f,%.2f,%.2f,%.3f,%.3f,%.3f,%.3f,%d,%.3f,%.3f,%d,%u,%u,%s,%s",
              r->loadMB, r->storeMB, r->areaMpx, v ? r->dPasses : 0.0, v ? r->dDraws : 0.0,

@@ -33,7 +33,7 @@
  * turn beside its own baseline halves, ABBA; a row's paired differences are
  * its timed replays less its alternation's baseline half's at the same place,
  * their median and quartiles its paired time, each alternation's median the
- * range the noise flag reads; the honesty counters (the passes, draws, MB
+ * range the noise flag reads; the check counters (the passes, draws, MB
  * loaded and stored, pass area) are differenced the same way, and a row that
  * leaves work out is flagged where they or its time rise (ICO_BENCH_FLAG_*).
  */
@@ -321,7 +321,7 @@ typedef struct IcoBenchSample {
     uint16_t plan, noVolume, emptyComposites, merged, crackFills, presentScene;
     uint8_t gpuValid;
     uint8_t excluded; /* a pipeline made in it, or not presented: left out */
-    /* the honesty counters (RdPerfRecord): the attachments' bytes loaded and
+    /* the check counters (RdPerfRecord): the attachments' bytes loaded and
        stored by the passes' load and store ops (colour and depth, MB), and the
        passes' render areas (Mpx: the texels each pass covers, not fragments) */
     float loadMB, storeMB, areaMpx;
@@ -364,7 +364,7 @@ typedef struct IcoBenchResult {
     int deltaRounds;     /* rounds with a delta (0: none) */
     IcoBenchSample last; /* the last timed sample (its cut counters) */
     int ran;             /* timed samples kept */
-    /* the honesty counters' medians, and each against the baseline's: the
+    /* the check counters' medians, and each against the baseline's: the
        median of the paired differences (a row's timed replay less its
        alternation's baseline replay at the same place) where the schedule is
        paired, else the row's median less the baseline's */

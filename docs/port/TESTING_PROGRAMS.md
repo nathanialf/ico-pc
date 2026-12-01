@@ -727,7 +727,7 @@ without the probe: row 1 as before), a relaunch counting nothing in the row but 
   first half second or a key's repeat passed over; one at the guard or later skips); the paired
   schedule (ABBA, its serials and bounds) and its arithmetic (each row's replay less its
   alternation's baseline replay at the same place, an excluded place left out, the median, the
-  quartiles and the alternations' range, the old delta on the same blocks), the honesty counters
+  quartiles and the alternations' range, the old delta on the same blocks), the check counters
   and flags (a removing row slower with a pass and 16.7 MB more flagged, a row straddling 0 inside
   the noise), the paired head line, the variant line's end, the CSV's new columns after the old
   30, and the host's choice of rows (`bench_rows.h`: families, parts of names without case, the

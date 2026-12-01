@@ -98,7 +98,7 @@ static void collect(const RdBenchFrame *b)
         s->merged = (uint16_t)r.shadowMerged;
         s->crackFills = (uint16_t)r.crackFillPasses;
         s->presentScene = (uint16_t)r.presentSceneShown;
-        /* the honesty counters (bench_plan.h IcoBenchSample) */
+        /* the check counters (bench_plan.h IcoBenchSample) */
         s->loadMB = (float)((double)(r.colorLoadBytes + r.depthLoadBytes) / 1048576.0);
         s->storeMB = (float)((double)(r.colorStoreBytes + r.depthStoreBytes) / 1048576.0);
         s->areaMpx = (float)((double)r.passTexels / 1e6);

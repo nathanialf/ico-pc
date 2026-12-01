@@ -282,7 +282,7 @@ of their own, `rd_shadow_merge.c`; the Pixel 4 XL's rows read "volumes merged 0"
 baseline's 1 and two passes more); and the knock-out of every glow class, `the glow: none of it
 drawn (priced)`, which is the whole chain with its plan.
 
-## The rows' honesty
+## What each row changed
 
 Every row's line and CSV row say what it changed beside its time, so a row that measures more than
 its name shows it. Each timed replay's record gives the passes, draws and VU triangles, and the
