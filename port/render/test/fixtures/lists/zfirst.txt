@@ -1,0 +1,12 @@
+# rd_zfirst_ab and rd_zfirst_sabotage (port/render/test/rd_zfirst_ab.cmake): an alpha-test split
+# drawn by depth first (rd_zfirst.c) against its two passes, at the Pixel 4 XL's setting
+# (Enhanced 3040x1440 Full height).  A name a line.  Each fixture's list 0 holds VU draws under
+# the world's state (TEST GREATER 0x60 AFAIL FB_ONLY, Z GEQUAL, the Z write, no blending) whose
+# texture is the alpha_ramp pattern read with TCC from an RGBA32 source, so the alpha plan
+# leaves them split and the form takes them (read from the fixtures' commands by a build-host
+# script: fx-phone-4657 94 such draws and 14 blended splits it refuses, fx-cards-189 76 and 11).
+#
+# the phone's frame of the first bench's rows (4:3)
+fx-phone-4657
+# the cards at 16:10 (the region rule's draws)
+fx-cards-189

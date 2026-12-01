@@ -112,6 +112,7 @@
 #include "rd_device_rows.h" /* rd__device_value */
 #include "rd_vis.h"
 #include "rd_volume_fs.h"
+#include "rd_zfirst.h" /* the alpha-test splits' 10 s line */
 #include "rhi_traffic.h"
 
 /* the WORK2 writes a frame's scan keeps (past it: the pass whole) */
@@ -2415,6 +2416,7 @@ void rd_lamps_line(void)
     rd__mblur_pass_line();  /* the motion blur in SCENE's open pass (rd_mblur_pass.c) */
     rd__aura_move_line();   /* the aura at the shadow break (rd_aura_move.c) */
     rd__mblur_local_line(); /* the motion blur on the local read (rd_mblur_local.c) */
+    rd__zf_line();          /* the alpha-test splits, by depth first (rd_zfirst.c) */
     uint64_t v[9];
     uint64_t *const src[9] = {&s_sum.areas,      &s_sum.whole,  &s_sum.pads,
                               &s_sum.areaTexels, &s_sum.texels, &s_sum.clear,

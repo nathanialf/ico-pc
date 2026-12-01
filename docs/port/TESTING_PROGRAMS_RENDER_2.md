@@ -464,6 +464,20 @@ tests, from `rd_store_plan_test.c` to `rd_glow_light_ab.cmake`. The entries read
   quads drawn (the path ran), the two pictures within the gate (one level, `tools/png_dirs_diff.py
   --gate`, the gate read from `rd_aa0_quads.h`); `_sabotage` (`ICO_RD_AA0_QUADS=sabotage`): B's
   self-test failed, no quads drawn, A's bytes. No device: SKIP.
+- `rd_zfirst_test.c` (`rd_zfirst`; `rd_zfirst.cmake`): an alpha-test split by depth first
+  (`rd_zfirst.h`): a pixel model over every sequence of up to four fragments at four depths (each
+  passing or failing the alpha test, its own colour) and every start depth, the split's two passes
+  against the form's three: the same colour and depth under GEQUAL and ALWAYS, a difference under
+  GREATER and without the failing pass (the sabotage); the planner's own split of list 0's world
+  state taken, A, B and C as `rd_zf_expand` makes them (B on pass 2's key); blended, RGB_ONLY,
+  ZB_ONLY, GREATER, the path, KEEP and Z write off refused or not splits; the form off leaves the
+  plan as it is; the counts' `--stats` words. CPU only.
+- `rd_zfirst_ab.cmake` (`rd_zfirst_ab`, `rd_zfirst_sabotage`; `rd_zfirst.cmake`): the fixtures of
+  `port/render/test/fixtures/lists/zfirst.txt` at the Pixel 4 XL's setting, `ICO_RD_ZFIRST=0`
+  against `=1` with `--stats`: A off with no split drawn by the form, B's self-test passed and its
+  splits drawn by it (the line once and the stats' count above 0: the path ran), the two pictures
+  byte for byte; `_sabotage` (`ICO_RD_ZFIRST=sabotage`): B's self-test failed, no split drawn by
+  the form, A's bytes. No device: SKIP.
 - `rd_mblur_forms_test.c` (`rd_mblur_forms`; `rd_mblur_forms.cmake`): the motion blur's forms on
   the CPU (`rd_mblur_forms.h`; `fx_sprite.hlsl` `ICO_FX_MB_FORMS` written out in C): the gate on
   the motion blur's DrawCB (the Pixel 4 XL's motion blur's flags 0x1099, TEXA word 0x100, FIX 36 take both hardware forms;

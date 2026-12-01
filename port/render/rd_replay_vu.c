@@ -42,6 +42,7 @@
 #include "rd_cmd_skip.h"  /* a VU draw's plan kept by its every input word */
 #include "rd_drawjoin.h"  /* the two-pass runs drawn pass by pass */
 #include "rd_walk_keep.h" /* a VU pass's DrawCB kept by its every input word */
+#include "rd_zfirst.h"    /* an alpha-test split counted, drawn by depth first */
 #include "shader_consts.h"
 #include "vu1_ref.h" /* vu1ref_region_mirror: ICO_VU_MIRROR */
 
@@ -1796,6 +1797,7 @@ static void vuDraw(Replay *r, const RdStateBlock *s, const DrawSetup *ds, RhiBin
     const uint64_t ua = rhi_limits()->uniformAlign;
     RdDrawPass dp[8];
     int np = vuPlan(r, s, ds, prog, vs, vcb, dp);
+    rd__zf_note_draw(); /* its alpha split counted (rd_zfirst.h) */
     /* a draw the native path will take keeps its plan here: its pairs go to
        one pass on its own keys once it took the draw (rd__op_take_native,
        checked by the native draw's own start-up check: review M3) */
