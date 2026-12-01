@@ -2674,11 +2674,20 @@ static bool vkr_create_device(void)
                           qEds3.extendedDynamicState3ColorBlendEquation &&
                           qEds3.extendedDynamicState3ColorWriteMask;
         g_vkr.dynBlend = !fakeBlend && !tilerOff && eds3;
+        /* what the driver offers, said whatever the table decided (a
+           tile-based GPU's line named the table's row alone, so a log could
+           not tell whether turning it on was possible at all) */
+        const bool depthOffered = core13 || (hasEds && qEds.extendedDynamicState);
         const char *depthSay =
             g_vkr.dynDepth ? (core13 ? "yes (Vulkan 1.3)" : "yes (VK_EXT_extended_dynamic_state)")
             : fakeAll      ? "no ([dev] dynamic_state = false, ICO_VK_FAKE_NO_DYNAMIC=1)"
-            : tilerOff     ? "no (tile-based GPU; [dev] dynamic_state = true turns it on)"
-                           : "no";
+            : tilerOff && depthOffered
+                ? "no (tile-based GPU; the driver offers it, Vulkan 1.3 or "
+                  "VK_EXT_extended_dynamic_state; [dev] dynamic_state = true turns it on)"
+            : tilerOff ? "no (tile-based GPU; the driver does not offer it: no Vulkan 1.3, no "
+                         "VK_EXT_extended_dynamic_state with its feature)"
+            : hasEds   ? "no (VK_EXT_extended_dynamic_state without its feature)"
+                       : "no (not offered: no Vulkan 1.3, no VK_EXT_extended_dynamic_state)";
         const char *blendSay = g_vkr.dynBlend      ? "yes (VK_EXT_extended_dynamic_state3)"
                                : fakeBlend && eds3 ? (fakeAll ? "no ([dev] dynamic_state = false, "
                                                                 "ICO_VK_FAKE_NO_DYNAMIC=1)"

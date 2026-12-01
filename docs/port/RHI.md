@@ -832,7 +832,10 @@ without blending, <b> of them replacing a dual-source one)`). A draw on a dynami
 pipeline's own values and is logged once (`rhi_vk: dynamic state: a draw with its pipeline's depth
 left unset since the bind ...`). The device's line: `rhi_vk: dynamic state: depth test, write and
 compare yes (Vulkan 1.3); blend enable, equation and write mask yes
-(VK_EXT_extended_dynamic_state3)` (or `no`, with why). `ICO_VK_FAKE_NO_DYNAMIC=1` reports both
+(VK_EXT_extended_dynamic_state3)` (or `no`, with why). On a tile-based GPU (the device table's
+`DYNAMIC_STATE_OFF`) the depth's `no` also says whether the driver offers it (`no (tile-based GPU;
+the driver offers it, ...)` or `... the driver does not offer it: no Vulkan 1.3, no
+VK_EXT_extended_dynamic_state with its feature)`). `ICO_VK_FAKE_NO_DYNAMIC=1` reports both
 false, `=blend` the blend alone, for an A/B of the same frames; `[dev] dynamic_state = false` or
 `depth` exports them ([CONFIG.md](CONFIG.md#dev)), and the line then says `no ([dev] dynamic_state =
 false, ICO_VK_FAKE_NO_DYNAMIC=1)` or `no ([dev] dynamic_state = depth, ICO_VK_FAKE_NO_DYNAMIC=blend)` (`rhi_vk_test`'s dynamic cell draws
