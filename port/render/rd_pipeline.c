@@ -125,6 +125,7 @@
 #include "rd_menu_lean.h"
 #include "rd_count_straight.h"
 #include "rd_post_lean.h"
+#include "rd_mblur_axis.h"
 #include "rd_mblur_forms.h"
 #include "rd_mblur_gather.h"
 #include "rd_soft_fold.h"
@@ -1024,10 +1025,10 @@ static bool pipelineDesc(const RdPipeKeyInt *k, RhiPipelineDesc *d, RhiBindGroup
     layouts[0] = g_rd.layoutFrame;
     layouts[1] = vu ? g_rd.layoutVu : g_rd.layoutDraw;
     layouts[2] = k->fs == RD_FS_BLEND_INT ? g_rd.layoutInt
-                 : k->fs == RD_FS_SOFT_FOLD || rd__sstr_fs_tex3(k->fs)
+                 : k->fs == RD_FS_SOFT_FOLD || rd__sstr_fs_tex3(k->fs) ||
+                         k->fs == RD_FS_MBLUR_AXIS /* rd_mblur_axis.c: t3 its table */
                      ? g_rd.layoutTex3 /* rd_soft_fold.c, its straight-line twins: t1..t3 */
-                 : rd__fs_local_read(k->fs) ? g_rd.layoutLocal
-                                            : g_rd.layoutTex;
+                     : rd__fs_local_read(k->fs) ? g_rd.layoutLocal : g_rd.layoutTex;
     layouts[3] = dstStorage ? g_rd.layoutDstStorage : g_rd.layoutDstAttach;
     memset(d, 0, sizeof(*d));
     /* a program entry's key: the fallback's module (rd__vu_policy_init,
@@ -1479,6 +1480,9 @@ static void keyFsName(const RdPipeKeyInt *k, char *out, size_t size)
     }
     if (rd__post_lean_fs_name(k->fs)) {
         f = rd__post_lean_fs_name(k->fs); /* rd_post_lean.c */
+    }
+    if (rd__mblur_axis_fs_name(k->fs)) {
+        f = rd__mblur_axis_fs_name(k->fs); /* rd_mblur_axis.c */
     }
     if (k->dst == RHI_DST_READ_STORAGE) {
         snprintf(out, size, "%s_dstrov", f);
@@ -4878,6 +4882,7 @@ RdKeyFamily rd__pipe_key_family(const RdPipeKeyInt *k)
     case RD_FS_GLS_CONST:
     case RD_FS_PL_PASTE: /* the paste's and the motion blur's lean entries (rd_post_lean.c) */
     case RD_FS_PL_MBLUR:
+    case RD_FS_MBLUR_AXIS: /* the motion blur's inside by its table (rd_mblur_axis.c) */
     case RD_FS_ADR_CONST:
     case RD_FS_ADR_POINT:
     case RD_FS_ADR_BILINEAR:
@@ -5019,6 +5024,9 @@ static uint32_t enumerateAll(RdPipeKeyInt *out, uint32_t max)
      * twins of their straight-line entries' keys above, once their self-test
      * passed */
     n = rd__post_lean_keys(out, max, n, n);
+    /* the motion blur's inside by its table (rd_mblur_axis.c): the twins of
+     * fx_straight_mblur_ps's keys above, once its self-test passed */
+    n = rd__mblur_axis_keys(out, max, n, n);
     /* the shadow composites' and levels' twins (rd_comp_spec.c), of every key
      * above of their forms, and the reduction's above 1x (rd_reduce_hw.c) */
     const uint32_t n0 = n;

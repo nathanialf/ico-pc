@@ -115,6 +115,8 @@ typedef enum RdCheckId {
                                 shadow count's and the fog's after */
     RD_CHECK_DEPTH_ALONE,    /* the depth copied without its stencil (rd_depth_alone.c): its own
                                 textures, nothing drawn */
+    RD_CHECK_MBLUR_AXIS,     /* the motion blur's inside by its table (rd_mblur_axis.c): after
+                                fx_mblur_ps's and the straight-line entries' checks */
     RD_CHECK_COUNT
 } RdCheckId;
 

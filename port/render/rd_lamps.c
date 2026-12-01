@@ -112,6 +112,7 @@
 #include "rd_aura_rows.h"
 #include "rd_menu_lean.h"
 #include "rd_post_lean.h"
+#include "rd_mblur_axis.h"
 #include "rd_count_straight.h"
 #include "rd_depth_alone.h" /* the depth copied without its stencil */
 #include "rd_glow_box.h"
@@ -881,6 +882,7 @@ void rd__lamps_init(void)
     rd__aura_rows_init();      /* the aura's rows at fixed taps: nothing made here */
     rd__mlean_init();          /* the pause menu's textured draws' entries: nothing made here */
     rd__post_lean_init();      /* the paste's and the motion blur's lean entries: nothing made */
+    rd__mblur_axis_init();     /* the motion blur's inside by its table: nothing made here */
     rd__adrop_init();          /* the composites' alpha passes not drawn (rd_alpha_drop.c) */
     rd__fog_fill_init();       /* the crack fill in the fog's pass, fog_crack_ps (rd_fog_one.c) */
     rd__fog_straight_init();   /* the fog's one case by its own entry: nothing made here */
@@ -1988,6 +1990,7 @@ void rd__lamps_shutdown(void)
     rd__aura_rows_shutdown();      /* its modules (rd_aura_rows.c) */
     rd__mlean_shutdown();          /* its modules (rd_menu_lean.c) */
     rd__post_lean_shutdown();      /* its modules (rd_post_lean.c) */
+    rd__mblur_axis_shutdown();     /* its module and AXIS (rd_mblur_axis.c) */
     rd__comp_spec_shutdown();      /* sprite_comp_ps's module (rd_comp_spec.c) */
     msFree();                      /* the 4-sample pair (LOWRESMS) */
     msFree();                      /* the 4-sample pair (LOWRESMS) */
@@ -2780,6 +2783,7 @@ void rd_lamps_line(void)
     rd__aura_rows_line();      /* the aura's rows at fixed taps (rd_aura_rows.c) */
     rd__mlean_line();          /* the pause menu's textured draws' entries (rd_menu_lean.c) */
     rd__post_lean_line();      /* the paste's and the motion blur's lean entries (rd_post_lean.c) */
+    rd__mblur_axis_line();     /* the motion blur's inside by its table (rd_mblur_axis.c) */
     rd__adrop_line();          /* the composites' alpha passes not drawn (rd_alpha_drop.c) */
     rd__volume_fs_line();      /* the volumes' stencil-only entry (rd_volume_fs.c) */
     rd__comp_spec_line();      /* the shadow composites' own entry (rd_comp_spec.c) */

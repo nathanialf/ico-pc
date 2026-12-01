@@ -1579,3 +1579,6 @@ rd_post_lean_ab 739.34  # estimate: rd_glow_straight_ab x 1.0 (4 fixtures, the s
 rd_post_lean_sabotage 672.66  # estimate: rd_glow_straight_sabotage x 1.0 (4 fixtures; not run here)
 rhi_cache_seal 0.01  # estimate: CPU only, one 4 KB blob hashed a few times (LOSS50, by hand)
 gsl_faults 0.01  # estimate: CPU only, a few short texts and one small file (LOSS50, by hand)
+rd_mblur_axis 0.2  # estimate: rd_post_lean's (a CPU unit test, about 0.35 M texels with 11 models each; not run here)
+rd_mblur_axis_ab 1109.01  # estimate: rd_post_lean_ab x 1.5 (3 fixtures against 4, each replayed twice; not run here)
+rd_mblur_axis_sabotage 1008.99  # estimate: rd_post_lean_sabotage x 1.5 (3 fixtures, two replays each; not run here)

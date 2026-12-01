@@ -830,6 +830,12 @@ ico_add_shader(fx_paste_lean_ps post_lean.hlsl fx_paste_lean_ps fragment
                DEFINES ICO_FX_FRAME=1 ICO_FX_PASTE=1 POST_LEAN=1)
 ico_add_shader(fx_mblur_lean_ps post_lean.hlsl fx_mblur_lean_ps fragment
                DEFINES ICO_FX_MBLUR=1 POST_LEAN=2)
+# the motion blur's inside with its sample points from a table (mblur_axis.hlsl over
+# fx_sprite.hlsl's functions, behind fx_rect_vs; t3 the table the CPU proves, AXIS): fx_mblur_lean_ps
+# without the position's divide, integer multiplies and rounds; one block, no branch; the same
+# bytes as fx_mblur_ps over the straight-line entry's inside (port/render/rd_mblur_axis.c, behind
+# its start-up self-test), on every backend
+ico_add_shader(fx_mblur_axis_ps mblur_axis.hlsl fx_mblur_axis_ps fragment DEFINES ICO_FX_MBLUR=1)
 
 # the table of every entry above, the fences included (ico_shaders_library reads
 # the manifest where it is called: it must come after every ico_add_shader)

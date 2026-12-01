@@ -1838,6 +1838,9 @@ typedef enum RdFsId {
        straight-line entries' inside (rd_post_lean.h) */
     RD_FS_PL_PASTE, /* fx_paste_lean_ps */
     RD_FS_PL_MBLUR, /* fx_mblur_lean_ps */
+    /* the motion blur's inside with its sample points from a table
+       (rd_mblur_axis.h) */
+    RD_FS_MBLUR_AXIS, /* fx_mblur_axis_ps */
     RD_FS_SLOTS
 } RdFsId;
 
