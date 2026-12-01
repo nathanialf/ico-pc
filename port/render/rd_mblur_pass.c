@@ -94,12 +94,13 @@ uint32_t rd__mblur_pass_drift_bound(int fix)
 /* ------------------------------------------------------------ the mode */
 
 static struct {
-    int env;   /* -2 not read */
-    int asked; /* -1 not read */
-    int force; /* -1 none */
-    int test;  /* -1 not run, 0 failed, 1 passed, 2 not applicable */
-    bool lost; /* a start after a lost one (ICO_LOSS_ROW), read with asked */
-    char words[200];
+    int env;    /* -2 not read */
+    int asked;  /* -1 not read */
+    int force;  /* -1 none */
+    int test;   /* -1 not run, 0 failed, 1 passed, 2 not applicable */
+    bool lost;  /* a start after a lost one (ICO_LOSS_ROW), read with asked */
+    bool basic; /* SCENE within the gate (the bench's row), whatever the shown picture */
+    char words[240];
     bool inSelftest, selfOn, sabotageNow;
     bool said[RD_MP_WHY_COUNT];
     uint32_t rReplay, rDrawn, rKept;
@@ -121,9 +122,10 @@ int rd__mblur_pass_env(void)
                    : strcmp(e, "1") == 0 || strcmp(e, "on") == 0  ? 1
                    : strcmp(e, "0") == 0 || strcmp(e, "off") == 0 ? 0
                    : strcmp(e, "sabotage") == 0                   ? 2
+                   : strcmp(e, "bench") == 0                      ? 3
                                                                   : -1;
         if (e != NULL && e[0] != '\0' && s_mp.env < 0) {
-            rd__log("mblur pass: ICO_RD_MBLUR_PASS=%s is none of 0, 1, sabotage: unset", e);
+            rd__log("mblur pass: ICO_RD_MBLUR_PASS=%s is none of 0, 1, sabotage, bench: unset", e);
         }
     }
     return s_mp.env;
@@ -143,13 +145,16 @@ bool rd__mblur_pass_asked(void)
             "mblur pass: %s (%s): the motion blur drawn inside SCENE's open pass by the "
             "fixed-function blend (Cs FIX >> 7) + Cd (1 - k), k = FIX / 128, where the pass cannot read "
             "its own colour, held to the gate (%u level a picture, %u levels steady, FIX up "
-            "to %u)",
+            "to %u); the gate does not hold on the shown picture: later effects take its "
+            "one-sided level up to 3 on the host A/B, so no device-table row may turn it on, and "
+            "its self-test refuses it there",
             s_mp.asked ? "asked, held until its start-up self-test passes"
             : bench    ? "off (its self-test still run for the bench's priced row)"
                        : "off",
             e == 0   ? "ICO_RD_MBLUR_PASS=0"
             : e == 1 ? "ICO_RD_MBLUR_PASS=1"
             : e == 2 ? "ICO_RD_MBLUR_PASS=sabotage"
+            : e == 3 ? "ICO_RD_MBLUR_PASS=bench"
             : lost   ? "the loss ladder: a start after a lost one"
             : row    ? "the device table's MBLUR_PASS"
                      : "the build's default: it priced slower than the swap on the Adreno 640",
@@ -166,15 +171,32 @@ static bool mpTestWanted(void)
            (RD_MBLUR_PASS_BENCH && rd__mblur_pass_env() < 0 && !s_mp.lost);
 }
 
+bool rd__mblur_pass_ready(int test, bool basic, bool bench)
+{
+    return test == 1 || (bench && basic && test == 0);
+}
+
+bool rd__mblur_pass_bench_ok(void)
+{
+    return s_mp.test == 1 || (s_mp.test == 0 && s_mp.basic);
+}
+
+int rd__mblur_pass_shown(int level)
+{
+    const int v = (level * (int)RD_MP_SHOWN_TINT) >> 7;
+    return v > 255 ? 255 : v;
+}
+
 bool rd__mblur_pass_on(void)
 {
     if (s_mp.inSelftest) {
         return s_mp.selfOn;
     }
     if (s_mp.force >= 0) {
-        return s_mp.force == 1 && s_mp.test == 1;
+        return s_mp.force == 1 && rd__mblur_pass_ready(s_mp.test, s_mp.basic, true);
     }
-    return rd__mblur_pass_asked() && s_mp.test == 1;
+    return rd__mblur_pass_asked() &&
+           rd__mblur_pass_ready(s_mp.test, s_mp.basic, rd__mblur_pass_env() == 3);
 }
 
 void rd__mblur_pass_force(int v)
@@ -356,8 +378,16 @@ void rd__mblur_pass_line(void)
  * Replayed with the path off (the swap) and on, MSAA held off; SCENE read
  * at a 16 x 16 grid of texels.  It passes when the replay with the path on
  * drew the motion blur by the blend, the one with it off did not, and
- * every channel of every texel is within RD_MP_GATE_LEVELS.  The cells'
- * contrast (Cs at least 200 a channel) makes the sabotage (Cs not
+ * every channel of every texel is within RD_MP_GATE_LEVELS, on SCENE and
+ * on the shown picture after a later effect: each texel both ways through
+ * the reduction's tint at RD_MP_SHOWN_TINT (the GS's MODULATE, (C x T) >>
+ * 7, the largest the A/B's fixtures carry) must stay within the gate too.
+ * The form's error is one-sided where the source is above the destination
+ * (the cells' case), so a later gain above 1 turns some +1 into +2: the
+ * A/B's picture measured up to +3 after the glow, the aura, the softening
+ * and the reduction, and the self-test now refuses where the A/B does
+ * (SCENE within the gate alone is kept for the bench's priced row).  The
+ * cells' contrast (Cs at least 200 a channel) makes the sabotage (Cs not
  * premultiplied: Cs + Cd (1 - k)) at least 140 levels off. */
 
 #define MP_CELLS 8
@@ -568,6 +598,7 @@ bool rd__mblur_pass_selftest(void)
     if (!g_rd.inited || !g_rd.hasDevice || !mpTestWanted()) {
         return true; /* not asked here, nor a release candidate's bench: nothing to check */
     }
+    s_mp.basic = false;
     if (g_rd.profile.fxDstLocal && g_rd.fs[RD_FS_FX_LOCAL].id && g_rd.layoutLocal.id) {
         s_mp.test = 2;
         snprintf(s_mp.words, sizeof(s_mp.words),
@@ -624,11 +655,15 @@ bool rd__mblur_pass_selftest(void)
         return mpFail(0, "not run: a replay or the readback failed");
     }
     int first = -1, differ = 0, wide = 0, largest = 0;
+    int sFirst = -1, sWide = 0, sLargest = 0; /* the shown picture after the tint */
     for (int k = 0; k < MP_SAMPLES; k++) {
-        int d = 0;
+        int d = 0, ds = 0;
         for (int ch = 0; ch < 3; ch++) {
-            const int e = abs((int)px0[k * 4 + ch] - (int)px1[k * 4 + ch]);
+            const int a = px0[k * 4 + ch], b = px1[k * 4 + ch];
+            const int e = abs(a - b);
+            const int es = abs(rd__mblur_pass_shown(a) - rd__mblur_pass_shown(b));
             d = e > d ? e : d;
+            ds = es > ds ? es : ds;
         }
         d = px0[k * 4 + 3] != px1[k * 4 + 3] ? 255 : d; /* the alpha is As both ways */
         differ += d > 0;
@@ -637,8 +672,32 @@ bool rd__mblur_pass_selftest(void)
             wide++;
             first = first < 0 ? k : first;
         }
+        sLargest = ds > sLargest ? ds : sLargest;
+        if (ds > (int)RD_MP_GATE_LEVELS) {
+            sWide++;
+            sFirst = sFirst < 0 ? k : sFirst;
+        }
     }
     const bool asAsked = drawn1 >= 1u && drawn0 == 0u;
+    if (wide == 0 && asAsked && sWide > 0) {
+        /* SCENE within the gate, the shown picture not: refused; the
+           bench's priced row may still draw it (s_mp.basic) */
+        const uint8_t *a = px0 + sFirst * 4, *b = px1 + sFirst * 4;
+        s_mp.basic = true;
+        s_mp.test = 0;
+        snprintf(s_mp.words, sizeof(s_mp.words),
+                 "failed on the shown picture: %d of %d texels beyond %u level after the tint "
+                 "%u/128, the largest by %d, first at texel %d %02X%02X%02X for %02X%02X%02X; "
+                 "SCENE within the gate, the largest by %d",
+                 sWide, MP_SAMPLES, RD_MP_GATE_LEVELS, RD_MP_SHOWN_TINT, sLargest, sFirst, b[0],
+                 b[1], b[2], a[0], a[1], a[2], largest);
+        rd__log("mblur pass: off for the run (self-test %s): every motion blur keeps its swap; "
+                "the form's one-sided level grows through the effects after it, so its gate "
+                "does not hold on the shown picture (a release candidate's bench may still "
+                "price it)",
+                s_mp.words);
+        return false;
+    }
     if (wide == 0 && asAsked) {
         s_mp.test = 1;
         snprintf(s_mp.words, sizeof(s_mp.words),

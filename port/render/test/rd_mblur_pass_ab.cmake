@@ -2,7 +2,8 @@
 # (port/render/rd_mblur_pass.c; docs/port/RENDER_PERF.md "The motion blur inside SCENE's pass")
 # against its swap, on every fixture of the list (port/render/test/fixtures/lists/mblur_pass.txt),
 # rd_replay_tool DUMP OUT.png --stats, run A ICO_RD_MBLUR_PASS=0 against run B
-# ICO_RD_MBLUR_PASS=1 (=sabotage with -DSABOTAGE=1), at:
+# ICO_RD_MBLUR_PASS=bench (drawn as the rc bench's row draws it, behind its self-test's SCENE case:
+# its shown-picture case refuses it, so =1 would draw nothing; =sabotage with -DSABOTAGE=1), at:
 #   p4xl   the Pixel 4 XL's Enhanced at its window (3040x1440, full height) under the tile class's
 #          fakes without the local read (ICO_VK_FAKE_LIMITS=moltenvk ICO_VK_FAKE_NO_DST=1: with
 #          lavapipe's local read fx_local_ps draws the motion blur in the open pass and the form
@@ -11,12 +12,17 @@
 #   drift  the same fakes at Original 4:3 1x, --repeat 300: each picture's motion blur reads the
 #          DISPLAY the one before left, so the error goes round the loop 300 times; the last
 #          picture held to RD_MP_DRIFT_LEVELS (2: the steady state's bound at FIX <= 64).
-# B: its self-test passed ("mblur pass: on (self-test passed"), every motion blur seen drawn by
+# B: its self-test passed or failed on the shown picture alone ("mblur pass on (self-test passed"
+# or "(self-test failed on the shown picture"), every motion blur seen drawn by
 # the blend, at the p4xl setting the motion blurs the fixture declares (mblur_pass_seen,
 # mblur_pass_drawn) and as many passes as A ("stats: N draws, M passes": the sprite's key has
 # no depth, so SCENE's open pass with its depth is ended for it and it draws in a pass of its
 # own, as the swap did, rd_mblur_pass.h; a change that makes it land in the open pass must say
-# so here and in its lines); A: off, none drawn.
+# so here and in its lines); A: off, none drawn.  The picture gate is not loosened: the form's
+# one-sided level grows through the effects after it (up to +3 on fx-cards-189 and
+# fx-lightning-0300, rd_mblur_pass.h), so this test fails there while the form is as it is, and
+# a self-test that passed where the picture is outside the gate is an error of its own (the
+# self-test must refuse where this test does).
 # With -DSABOTAGE=1 (rd_mblur_pass_sabotage) the p4xl setting alone: B's self-test failed ("off
 # for the run (self-test failed at texel"), no motion blur drawn by the blend, the two pictures
 # byte for byte.  No device: SKIP (77).
@@ -46,7 +52,7 @@ if(SABOTAGE)
   set(armB ICO_RD_MBLUR_PASS=sabotage)
 else()
   set(settings p4xl drift)
-  set(armB ICO_RD_MBLUR_PASS=1)
+  set(armB ICO_RD_MBLUR_PASS=bench)
 endif()
 # the self-test's words taken greedily within the line: a failure's words hold brackets of
 # their own ("(12 beyond 1 level, ...)"), which [^)]* stopped at, so no line matched
@@ -124,8 +130,9 @@ foreach(name IN LISTS names)
         math(EXPR failures "${failures} + 1")
       endif()
     endif()
-    if(NOT word_b STREQUAL "on" OR NOT test_b MATCHES "^passed" OR NOT drawn_b EQUAL seen_b OR seen_b EQUAL 0)
-      message(SEND_ERROR "${tag}: run B says ${word_b} (self-test ${test_b}) with ${drawn_b} of ${seen_b} motion blurs by the blend (want on, passed, every one)")
+    if(NOT word_b STREQUAL "on" OR NOT test_b MATCHES "^(passed|failed on the shown picture)" OR
+       NOT drawn_b EQUAL seen_b OR seen_b EQUAL 0)
+      message(SEND_ERROR "${tag}: run B says ${word_b} (self-test ${test_b}) with ${drawn_b} of ${seen_b} motion blurs by the blend (want on, passed or failed on the shown picture alone, every one)")
       math(EXPR failures "${failures} + 1")
     endif()
     math(EXPR total "${total} + ${drawn_b}")
@@ -135,8 +142,12 @@ foreach(name IN LISTS names)
     string(REGEX MATCH "picture.png: [^\n]*" line "${diff}")
     message(STATUS "${tag}: ${line}")
     if(NOT rc EQUAL 0)
-      message(SEND_ERROR "${tag}: outside the gate (${gate_${s}}):\n${diff}${derr}")
+      message(SEND_ERROR "${tag}: outside the gate (${gate_${s}}), the form's open defect (self-test ${test_b}):\n${diff}${derr}")
       math(EXPR failures "${failures} + 1")
+      if(test_b MATCHES "^passed")
+        message(SEND_ERROR "${tag}: the self-test passed where the picture is outside the gate (it must refuse where this test does)")
+        math(EXPR failures "${failures} + 1")
+      endif()
     endif()
   endforeach()
 endforeach()

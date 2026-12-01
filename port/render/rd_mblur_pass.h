@@ -69,8 +69,22 @@
  * SCENE at its size (cells into DISPLAY, other cells into SCENE, list 7's
  * motion blur at FIX 36) replayed off and on, SCENE read at 256 texels: on
  * must draw the motion blur by the blend and every channel within the
- * gate.  ICO_RD_MBLUR_PASS=sabotage draws Cs not premultiplied (Cs + Cd
- * (1 - k)), so the cells' contrast shows it and it must refuse.
+ * gate, on SCENE and on the shown picture after a later effect (each
+ * texel through the reduction's tint RD_MP_SHOWN_TINT both ways, the GS's
+ * MODULATE).  ICO_RD_MBLUR_PASS=sabotage draws Cs not premultiplied (Cs +
+ * Cd (1 - k)), so the cells' contrast shows it and it must refuse.
+ *
+ * The gate does not hold on the shown picture.  The form's error is +1
+ * where the source is above the destination (a trail is), one-sided, and
+ * the effects after it (the glow's bright pass, the aura, the softening,
+ * the reduction's tint up to 156/128 on the A/B's fixtures) scale it: the
+ * host A/B (rd_mblur_pass_ab, the Pixel 4 XL's setting) measured up to +3
+ * on the presented picture of fx-cards-189 and fx-lightning-0300, B always
+ * brighter.  The self-test's shown case refuses it for that reason on
+ * every blender whose +1 reaches its cells, so no device-table row may
+ * turn it on; the rc bench's priced row still draws it where SCENE alone
+ * held the gate (rd__mblur_pass_bench_ok), and ICO_RD_MBLUR_PASS=bench
+ * draws it so for the A/B.
  *
  * Defaults: off everywhere.  On the Pixel 4 XL (Adreno 640, no local read)
  * the rc bench priced this form 42.8 ms slower a picture than the swap it
@@ -80,8 +94,8 @@
  * device table's MBLUR_PASS choice, which no row sets; a release candidate
  * (ICO_RC_TOOLS) runs the self-test where nothing turned it off, so the
  * bench's priced row can draw it the other way (rd_bench.c); off for a
- * start after a lost one (ICO_LOSS_ROW).  ICO_RD_MBLUR_PASS=0|1|sabotage
- * (the tests' word, no config key) over all of them.
+ * start after a lost one (ICO_LOSS_ROW).  ICO_RD_MBLUR_PASS=0|1|sabotage|
+ * bench (the tests' word, no config key) over all of them.
  *
  * With SOFTFOLD's softening in the reduction: that fold reads SCENE after
  * list 10 and writes DISPLAY in the end pass; this draws list 7 inside pass
@@ -120,6 +134,10 @@ extern "C" {
 #define RD_MP_GATE_LEVELS 1u  /* a picture: every channel within this of the GS's */
 #define RD_MP_DRIFT_LEVELS 2u /* the steady state at FIX <= RD_MP_FIX_MAX */
 #define RD_MP_FIX_MAX 64u
+/* the self-test's later effect: the reduction's tint, the largest the
+   A/B's fixtures carry (HOSTFIX2: up to 156/128), applied to SCENE's
+   measured texels as the GS's MODULATE does */
+#define RD_MP_SHOWN_TINT 156u
 
 /* why a motion blur kept the swap (the 10 s line, --stats) */
 enum {
@@ -158,10 +176,19 @@ uint32_t rd__mblur_pass_drift_bound(int fix);
 bool rd__mblur_pass_build_frame(RdFrame *f, uint32_t scene, uint32_t display, uint32_t w,
                                 uint32_t h, uint32_t dw, uint32_t dh);
 
-/* ICO_RD_MBLUR_PASS: -1 unset, 0, 1, 2 sabotage */
+/* ICO_RD_MBLUR_PASS: -1 unset, 0, 1, 2 sabotage, 3 bench */
 int rd__mblur_pass_env(void);
 bool rd__mblur_pass_asked(void);
-/* asked and the self-test passed (or the bench's variant) */
+/* drawn, pure: the self-test passed (test 1), or failed on the shown
+   picture alone (test 0 with basic: SCENE within the gate) where the
+   bench's row draws it (its force, or ICO_RD_MBLUR_PASS=bench) */
+bool rd__mblur_pass_ready(int test, bool basic, bool bench);
+/* SCENE held the gate in the self-test: the bench's priced row offered */
+bool rd__mblur_pass_bench_ok(void);
+/* a level through the self-test's later effect: (level x
+   RD_MP_SHOWN_TINT) >> 7, at most 255 */
+int rd__mblur_pass_shown(int level);
+/* asked and rd__mblur_pass_ready (or the bench's variant) */
 bool rd__mblur_pass_on(void);
 /* the bench (rd_bench.c): 0 off, 1 on (still behind the self-test, which a
    release candidate runs where the path is not asked), -1 back */

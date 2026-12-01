@@ -476,14 +476,20 @@ tests, from `rd_store_plan_test.c` to `rd_glow_light_ab.cmake`. The entries read
   SCENE's pass's pure parts: the state's reasons, the GS's floor against the blender's rounding
   under a table of blender models (every Cs, Cd and FIX 1 to 64 within one level, FIX 0 and 128
   exact), the drift bound and the feedback loop run 300 pictures on the CPU within it, the 10 s
-  line's text.
+  line's text, the self-test's shown case (the tint's arithmetic; under every model the
+  self-test's cells within the gate on SCENE but 2 levels apart after the tint, so it refuses),
+  the ready rule.
 - `rd_mblur_pass_ab.cmake` (`rd_mblur_pass_ab`, `rd_mblur_pass_sabotage`;
   `rd_mblur_pass.cmake`): the fixtures of `test/fixtures/lists/mblur_pass.txt` without the local
-  read, `ICO_RD_MBLUR_PASS=1` against `=0`: at the Pixel 4 XL's setting one picture within 1
+  read, `ICO_RD_MBLUR_PASS=bench` (drawn as the rc bench's row draws it: its self-test's
+  shown-picture case refuses it) against `=0`: at the Pixel 4 XL's setting one picture within 1
   level, as many passes (the sprite's own pass: the form saves none on these frames) and every
   motion blur drawn by the blend; at 1x with `--repeat 300` the
   last picture within 2 levels (`tools/png_dirs_diff.py --gate`, the numbers read from
-  `rd_mblur_pass.h`); `_sabotage`: the self-test refuses and the pictures are byte for byte.
+  `rd_mblur_pass.h`); a self-test that passed where the picture is outside the gate is an error.
+  Expected to fail on `fx-cards-189` and `fx-lightning-0300` (up to +3 on the presented picture)
+  while the form is as it is. `_sabotage`: the self-test refuses and the pictures are byte for
+  byte.
 - `rd_soft_fold_test.c` (`rd_soft_fold`; `rd_soft_fold.cmake`): the softening in the reduction
   without a device: the lerp against a model of the fixed-function blender (the factor FIX / 128
   held as an 8-bit level, one rounding of the sum) and the GS's floor for every Cs, Cd and FIX, the

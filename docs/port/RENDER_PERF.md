@@ -2054,8 +2054,25 @@ arithmetic reaches 2 levels a picture above 64). The committed frames' motion bl
 where `ICO_RD_MBLUR_PASS` is set): its own frame at SCENE's size, bright cells into DISPLAY,
 dark cells into SCENE, list 7's motion blur at FIX 36, replayed with the swap and with the
 blend; SCENE read at 256 texels: the blend must have drawn it and every channel be within the
-gate. `ICO_RD_MBLUR_PASS=sabotage` draws Cs not premultiplied (Cs + Cd (1 - k)), at least 140
-levels off on the cells, so it must refuse.
+gate, on SCENE and on the shown picture after a later effect (each texel both ways through the
+reduction's tint at 156/128, `RD_MP_SHOWN_TINT`, the largest the A/B's fixtures carry, as the
+GS's MODULATE floors it). `ICO_RD_MBLUR_PASS=sabotage` draws Cs not premultiplied (Cs + Cd
+(1 - k)), at least 140 levels off on the cells, so it must refuse.
+
+**Its gate does not hold on the shown picture.** The form's error is +1 where the source is
+above the destination (a trail is), one-sided, and the effects after it scale it: the glow's
+bright pass, the aura, the softening, the reduction's tint (up to 156/128 on these fixtures).
+`rd_mblur_pass_ab` measured the presented picture of `fx-cards-189` and `fx-lightning-0300` at
+the Pixel 4 XL's setting up to +3 (B always brighter), `fx-title-dark-0300` byte for byte. The
+self-test's shown case refuses it for that reason (under every blender model of the unit test
+its cells are within a level on SCENE and 2 apart after the tint), so the device table's
+`MBLUR_PASS` must not turn it on for any device; the rc bench's priced row still draws it where
+SCENE alone held the gate. Its lines: `rd: mblur pass: off for the run (self-test failed on the
+shown picture: N of 256 texels beyond 1 level after the tint 156/128, the largest by L, first at
+texel T RRGGBB for RRGGBB; SCENE within the gate, the largest by 1): every motion blur keeps its
+swap; the form's one-sided level grows through the effects after it, so its gate does not hold
+on the shown picture (a release candidate's bench may still price it)`, and the start line says
+the gate does not hold on the shown picture.
 
 **Where.** Off by default on every device and build: in a release where the device table's
 `MBLUR_PASS` says so (no row sets it, [DEVICE_TABLE.md](DEVICE_TABLE.md)); off for a start after
@@ -2063,7 +2080,7 @@ a lost one. A release candidate (`ICO_RC_TOOLS`) runs its self-test with the pat
 bench's priced row "the motion blur by the constant blend in the open pass (not its swap)" can
 draw it the other way. Refused (the swap kept, counted by reason): FIX above 64, not the motion
 blur's state (LERP FIX, no PABE, DATE or alpha test), the exact blend, GS state as shader data,
-the MSAA epoch, no `fx_frame_ps`. `ICO_RD_MBLUR_PASS=0|1|sabotage` is the tests' switch
+the MSAA epoch, no `fx_frame_ps`. `ICO_RD_MBLUR_PASS=0|1|sabotage|bench` is the tests' switch
 ([TESTING.md](TESTING.md)). The 10 s line: `window: mblur pass: N motion blurs drawn inside
 by the constant blend in place of the swap, K kept the swap (reasons) (WxH)`, which claims no
 passes (below); `--stats`: `stats: mblur pass on (self-test

@@ -17,7 +17,14 @@
  *     of two SCENE pixels, as the reduction averages): SCENE within
  *     RD_MP_DRIFT_LEVELS of the GS's loop under every model, at the
  *     committed frames' FIX (24, 32, 36) and up to 64;
- *   - the 10 s line's text. */
+ *   - the 10 s line's text;
+ *   - the self-test's shown case: the tint's arithmetic, and under every
+ *     model of the table the self-test's own cells (DISPLAY's bright Cs 200
+ *     to 255 over SCENE's dark Cd 0 to 45, FIX 36) within the gate on SCENE
+ *     but 2 levels apart on some after the tint, so the self-test refuses
+ *     where rd_mblur_pass_ab's picture does; the GS against itself 0;
+ *   - the ready rule: drawn where passed, or failed on the shown picture
+ *     alone where the bench draws it; never after SCENE failed. */
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -172,6 +179,38 @@ int main(void)
     CHECK(strstr(line, "fewer") == NULL); /* no passes claimed: the draw has a pass of its own */
     CHECK(strcmp(rd__mblur_pass_why_text(RD_MP_WHY_DRAWN), "drawn by the constant blend") == 0);
     CHECK(strcmp(rd__mblur_pass_why_text(RD_MP_WHY_COUNT), "?") == 0);
+
+    /* the shown case */
+    CHECK(rd__mblur_pass_shown(0) == 0);
+    CHECK(rd__mblur_pass_shown(128) == 156);
+    CHECK(rd__mblur_pass_shown(255) == 255);
+    CHECK(rd__mblur_pass_shown(100) == (100 * 156) >> 7);
+    for (int m = 0; m < NMODELS; m++) {
+        int scene = 0, shown = 0, self = 0;
+        for (int cs = 200; cs <= 255; cs++) {
+            for (int cd = 0; cd <= 45; cd++) {
+                const int g = rd__mblur_pass_gs(cs, cd, 36);
+                const int h =
+                    rd__mblur_pass_hw(cs, cd, 36, kModels[m][0], kModels[m][1], kModels[m][2]);
+                const int ds = abs(rd__mblur_pass_shown(g) - rd__mblur_pass_shown(h));
+                scene = abs(g - h) > scene ? abs(g - h) : scene;
+                shown = ds > shown ? ds : shown;
+                self += rd__mblur_pass_shown(g) != rd__mblur_pass_shown(g);
+            }
+        }
+        CHECK(scene <= (int)RD_MP_GATE_LEVELS);
+        CHECK(shown > (int)RD_MP_GATE_LEVELS); /* the self-test refuses */
+        CHECK(self == 0);
+    }
+    /* the ready rule */
+    for (int bench = 0; bench < 2; bench++) {
+        CHECK(rd__mblur_pass_ready(1, true, bench != 0));
+        CHECK(!rd__mblur_pass_ready(0, false, bench != 0)); /* SCENE failed */
+        CHECK(!rd__mblur_pass_ready(-1, false, bench != 0));
+        CHECK(!rd__mblur_pass_ready(2, false, bench != 0));
+    }
+    CHECK(!rd__mblur_pass_ready(0, true, false)); /* the shown picture refuses it */
+    CHECK(rd__mblur_pass_ready(0, true, true));   /* the bench's row draws it */
 
     if (failures) {
         printf("rd_mblur_pass_test: %d failures\n", failures);

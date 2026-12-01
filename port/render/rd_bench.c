@@ -1463,10 +1463,11 @@ int rd_bench_candidates(const RdBenchFrame *b, RdBenchVariant *out, int max)
              RD_BENCH_S_TURN_ALL, 0);
     }
     /* the motion blur by the constant blend in SCENE's open pass, where its
-     * self-test passed (a release candidate runs it with the path off: it
-     * priced slower than the swap on the Adreno 640): priced (held to its
-     * gate, not to bytes) */
-    if (HAS(RD_BENCH_C_MOTION_BLUR) && rd__mblur_pass_test_state(NULL) == 1) {
+     * self-test held SCENE to the gate (a release candidate runs it with the
+     * path off: it priced slower than the swap on the Adreno 640, and its
+     * gate does not hold on the shown picture): priced (not held to bytes
+     * or to the shown picture's gate) */
+    if (HAS(RD_BENCH_C_MOTION_BLUR) && rd__mblur_pass_bench_ok()) {
         cand(out, max, &n,
              rd__mblur_pass_on()
                  ? "the motion blur by its swap (not by the constant blend in the open pass)"
