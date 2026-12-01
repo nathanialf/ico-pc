@@ -55,7 +55,7 @@ bool rd__cost_split_lost(void)
 static RdCostSplitRow *add(int kind, const char *name)
 {
     if (s_nRows >= RD_CS_ROWS) {
-        dropped(name, "past the cost split's 24 rows a frame, RD_CS_ROWS");
+        dropped(name, "past the cost split's 32 rows a frame, RD_CS_ROWS");
         return NULL;
     }
     RdCostSplitRow *r = &s_rows[s_nRows++];
@@ -336,18 +336,40 @@ int rd__cost_split_plan(const RdBenchFrame *b)
         return 0;
     }
 #define HAS(c) (b->classCount[(c)] != 0)
-    /* list 3: the shadow */
+    /* list 3: the shadow.  The count's and the levels' rows were knock-outs
+       (their commands made NOPs), which changed what the rest of the frame
+       did: with the resolve a NOP the scan saw no source, so the levels and
+       the composites had no box (drawn whole, the empty composites' skip
+       off), the three composites no shared DATE set-up (three snapshots,
+       each its own pass and SCENE's pass ended and loaded again), the
+       stencil window was never closed (every later pass on SCENE's depth
+       loaded and stored its stencil, the DATE cut refused) and the count
+       target's clear was drawn; with the levels NOPs the composites lost
+       their box and the shared set-up the same way.  The Pixel 4 XL read
+       them +8.4 to +18.5 and +4.7 to +11.8 ms.  Now each is a mode its own
+       sites read: the passes left out, everything else as drawn */
+    if (HAS(RD_BENCH_C_WINDOW)) {
+        knockRow("list 3: the shadow window off: no reset, volumes, count, levels or composites "
+                 "(priced)",
+                 CBIT(RD_BENCH_C_WINDOW) | CBIT(RD_BENCH_C_RESOLVE) | CBIT(RD_BENCH_C_VOLUMES) |
+                     CBIT(RD_BENCH_C_LEVELS) | CBIT(RD_BENCH_C_COMPOSITES));
+    }
+    if (HAS(RD_BENCH_C_VOLUMES)) {
+        add(RD_CS_VOLUMES_OFF,
+            "list 3: the shadow volumes' stencil draws not drawn, their box kept (priced)");
+    }
     if (HAS(RD_BENCH_C_RESOLVE)) {
-        knockRow("list 3: the shadow count's pass not drawn (priced)", CBIT(RD_BENCH_C_RESOLVE));
+        add(RD_CS_COUNT_OFF,
+            "list 3: the shadow count's pass not drawn, its box and window kept (priced)");
     }
     if (HAS(RD_BENCH_C_LEVELS)) {
-        knockRow("list 3: the shadow levels not drawn, the step and the tent (priced)",
-                 CBIT(RD_BENCH_C_LEVELS));
+        add(RD_CS_LEVELS_OFF,
+            "list 3: the shadow levels' passes not drawn, their boxes kept (priced)");
     }
     if (HAS(RD_BENCH_C_COMPOSITES)) {
         if (!g_rd.profile.dateStencil) {
             add(RD_CS_DATE_HELD,
-                "list 3: the DATE snapshots not taken, the one held read (priced)");
+                "list 3: the DATE snapshots' copies not drawn, the one held read (priced)");
         }
         knockRow("list 3: the three shadow composites not drawn (priced)",
                  CBIT(RD_BENCH_C_COMPOSITES));
@@ -522,6 +544,35 @@ bool rd__cost_split_break(int l, uint32_t i, int type, bool passOpen, uint32_t p
     char d[64];
     snprintf(d, sizeof(d), "at list %d command %u", l, i);
     taken(d);
+    return true;
+}
+
+bool rd__cost_split_count_off(void)
+{
+    if (!inForce(RD_CS_COUNT_OFF)) {
+        return false;
+    }
+    taken(NULL);
+    return true;
+}
+
+bool rd__cost_split_levels_off(uint32_t color)
+{
+    if (!inForce(RD_CS_LEVELS_OFF) ||
+        (color && color != tgt(RD_TARGET_SHADOW0) && color != tgt(RD_TARGET_SHADOW1) &&
+         color != tgt(RD_TARGET_SHADOW2))) {
+        return false;
+    }
+    taken(NULL);
+    return true;
+}
+
+bool rd__cost_split_volumes_off(void)
+{
+    if (!inForce(RD_CS_VOLUMES_OFF)) {
+        return false;
+    }
+    taken(NULL);
     return true;
 }
 

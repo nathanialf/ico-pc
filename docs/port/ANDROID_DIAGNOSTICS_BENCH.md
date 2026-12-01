@@ -117,15 +117,29 @@ line (`removed N`), and a row of the glow's commands also logs `rd: cost split: 
 made NOPs`.
 
 **List 3, the shadow** (the bench's classes, `rd_bench.h` `RD_BENCH_C_*`):
-- `list 3: the shadow count's pass not drawn (priced)`: the resolve (`RDC_SHADOW_RESOLVE`, the
-  count's pass) knocked out; the levels then read the count an earlier replay left;
-- `list 3: the shadow levels not drawn, the step and the tent (priced)`: every draw on SHADOW0 to
-  2 knocked out (above 1x the levels' step and tent passes are drawn from them,
-  `rd_shadowres.c`);
-- `list 3: the DATE snapshots not taken, the one held read (priced)`: on the snapshot path (no
-  DATE through the stencil bit), each DATE draw of list 3 reads the snapshot held
-  (`rd_date_cut.c` `rd__date_snapshot` returns it while it is readable): no R8 pass and no end
-  and begin of SCENE for it;
+- `list 3: the shadow window off: no reset, volumes, count, levels or composites (priced)`: every
+  command of the shadow knocked out, list 3's upper bound (nothing of it drawn, no pass ended for
+  it, SCENE's stencil not stored for a count);
+- `list 3: the shadow volumes' stencil draws not drawn, their box kept (priced)`: the strips' draws
+  left out in `doShadowStripIn` after the box took their vertices, so the count reads 0 and the
+  composites are drawn over the same box, failing their alpha test everywhere;
+- `list 3: the shadow count's pass not drawn, its box and window kept (priced)`: the count's passes
+  (the one draw's GS-size pass, the full-size pass, the seven draws, the box reduce) left out at
+  their own sites; the box, the stencil window's close, the levels' bookkeeping, the scans and so
+  the composites' shared DATE set-up are as drawn. As a knock-out of the resolve (until this form)
+  it read +8.4 to +18.5 ms on the Pixel 4 XL: with the resolve a NOP the scan found no source, so
+  the composites were drawn over the whole picture without the empty composites' skip, each took
+  its own DATE snapshot (three R8 passes and two more ends and reloads of SCENE), the stencil
+  window stayed open (every later pass on SCENE's depth loaded and stored the stencil, the DATE
+  cut refused) and the count target's clear was drawn;
+- `list 3: the shadow levels' passes not drawn, their boxes kept (priced)`: every screen draw on
+  SHADOW0 to 2 and every pass of the levels at the scene's scale (`rd_shadowres.c` `drawPassIn`)
+  left out, the boxes and the chain's state as drawn. As a knock-out it read +4.7 to +11.8 ms: the
+  composites lost their box and the shared DATE set-up the same way;
+- `list 3: the DATE snapshots' copies not drawn, the one held read (priced)`: on the snapshot path
+  (no DATE through the stencil bit), each DATE draw of list 3 reads the snapshot held
+  (`rd_date_cut.c` `rd__date_snapshot` returns it while it is readable, after ending the open
+  pass as for the copy): the R8 copies alone left out;
 - `list 3: the three shadow composites not drawn (priced)`: the composites knocked out;
 - `list 3: SCENE's pass ended and begun once more after the composites (priced)`: from the first
   composite on, the first draw on SCENE inside SCENE's open pass that is not a DATE draw ends the
