@@ -10,7 +10,12 @@
 # ran; each fixture's count printed), A's 0.
 # MODE=selftest: B under --game-selftests and ICO_RD_VU_LEAN=held: its self-test passed ("vu lean:
 # ... on (self-test passed"), A's bytes.  MODE=sabotage: the same with =sabotage: refused ("off for
-# the run (self-test failed"), no pass through the entries, A's bytes.
+# the run (self-test failed"), no pass through the entries, A's bytes.  MODE=unmade: the first
+# fixture with dual-source blending, B as selftest's with the tests' ICO_RD_TWIN_FAKE_UNMADE=once
+# (the entries' keys not named by the gathering replay, the first waited make makes nothing: the
+# phone's queue that had not made them yet): the self-test passed, its entries' pipelines made in 2
+# replays or more, A's bytes.  MODE=nevermade: the same with =1 (never made): "held (self-test not
+# run: pipelines not made (", never "failed", nothing through the entries, A's bytes.
 # -DTOOL=<rd_replay_tool> -DFIXTURE_TOOL=<rd_fixture_tool> -DFIXTURES=<the fixtures folder>
 # -DFIXTURE_HELPERS=<rd_fixture_helpers.cmake> -DLIST=<the list> -DOUT=<a folder> -DMODE=<mode>
 cmake_policy(VERSION 3.10) # a -P script: every CMake reads it alike (tools/check_cmake_policy.py)
@@ -18,6 +23,18 @@ include("${FIXTURE_HELPERS}")
 file(REMOVE_RECURSE "${OUT}")
 file(MAKE_DIRECTORY "${OUT}")
 rd_fixture_list("${LIST}" names)
+set(blendModes dual nodual)
+set(fake "")
+if(MODE STREQUAL "unmade" OR MODE STREQUAL "nevermade")
+  # the check's own frame decides: one fixture, the device's dual-source blending
+  list(GET names 0 names)
+  set(blendModes dual)
+  if(MODE STREQUAL "unmade")
+    set(fake ICO_RD_TWIN_FAKE_UNMADE=once)
+  else()
+    set(fake ICO_RD_TWIN_FAKE_UNMADE=1)
+  endif()
+endif()
 set(args --enhanced --resolution 3040x1440 --full-height --present 3040x1440 --stats)
 set(failures 0)
 set(first TRUE)
@@ -25,7 +42,7 @@ set(total 0)
 set(i 0)
 foreach(name IN LISTS names)
   rd_fixture_expand(${name} "${OUT}/fixtures" dump)
-  foreach(blendMode dual nodual)
+  foreach(blendMode IN LISTS blendModes)
     set(modeEnv "")
     if(blendMode STREQUAL "nodual")
       # the two-pass blend forced on the dual-source device (ICO_RD_NO_DUAL=1: the passes the
@@ -50,6 +67,9 @@ foreach(name IN LISTS names)
         set(extra --game-selftests)
       elseif(MODE STREQUAL "sabotage")
         set(sw ICO_RD_VU_LEAN=sabotage)
+        set(extra --game-selftests)
+      elseif(fake)
+        set(sw ICO_RD_VU_LEAN=held ${fake})
         set(extra --game-selftests)
       else()
         # =1 asks for the entries' pipelines in the first replay and waits for them at the next
@@ -103,11 +123,13 @@ foreach(name IN LISTS names)
       endif()
       # the failure's diagnosis (rd_check_diag.h): the arm's passes with and without the entries
       # (the same keys and DrawCB words, no pipeline bound for two keys: the sabotage is the
-      # entry's), the frame without the probe, and the frame without the entries again through
+      # entry's), the frame without the probe, the frame without the entries again with its own
+      # pipelines after it (the picture without, 0 from it: no replay order's), then through
       # pipelines made again without the driver's cache and through it, each as far from the
-      # picture with the entries as the failure counted, binds turned (the path ran)
+      # picture with the entries as the failure counted (the fresh one 0 from the one without),
+      # binds turned (the path ran)
       set(passRe "vu lean: self-test failed in the [a-z]+ arm: its replays' passes with the entries and without: [0-9]+ and [0-9]+ passes, 0 apart in a key's or a DrawCB's words but the entry, 0 pipelines bound for two keys")
-      set(diagRe "vu lean: self-test failed in the [a-z]+ arm: ([0-9]+) of [0-9]+x[0-9]+ texels apart, the first at texel [0-9]+: without the depth probe texel [0-9]+ is [0-9A-F]+ with the entries, [0-9A-F]+ without [^|]*\\| the frame without the entries again without the driver's cache: ([0-9]+) of [0-9]+ texels apart from the picture with the entries \\(([0-9]+) binds turned to ([0-9]+) pipelines made again, 0 failed\\) \\| through the driver's cache: ([0-9]+) of [0-9]+ texels apart")
+      set(diagRe "vu lean: self-test failed in the [a-z]+ arm: ([0-9]+) of [0-9]+x[0-9]+ texels apart, the first at texel [0-9]+: without the depth probe texel [0-9]+ is [0-9A-F]+ with the entries, [0-9A-F]+ without [^|]*\\| the frame without the entries again with its own pipelines \\(after the frame without the probe\\): ([0-9]+) from the picture with the entries, ([0-9]+) from the one without \\| without the driver's cache: ([0-9]+) of [0-9]+ texels apart from the picture with the entries \\(([0-9]+) binds turned to ([0-9]+) pipelines made again, 0 failed\\), ([0-9]+) from the one without \\| through the driver's cache: ([0-9]+) of [0-9]+ texels apart")
       if(NOT log_b MATCHES "${passRe}")
         message(SEND_ERROR "${name} ${blendMode}: no line of the failed arm's passes, or its "
                            "replays' keys apart (${dir}/b.txt)")
@@ -115,17 +137,45 @@ foreach(name IN LISTS names)
       elseif(NOT log_b MATCHES "${diagRe}")
         message(SEND_ERROR "${name} ${blendMode}: no diagnosis line (${dir}/b.txt)")
         math(EXPR failures "${failures} + 1")
-      elseif(NOT CMAKE_MATCH_1 EQUAL CMAKE_MATCH_2 OR NOT CMAKE_MATCH_1 EQUAL CMAKE_MATCH_5 OR
-             CMAKE_MATCH_3 LESS 1 OR CMAKE_MATCH_4 LESS 1)
+      elseif(NOT CMAKE_MATCH_1 EQUAL CMAKE_MATCH_2 OR NOT CMAKE_MATCH_3 EQUAL 0 OR
+             NOT CMAKE_MATCH_1 EQUAL CMAKE_MATCH_4 OR NOT CMAKE_MATCH_7 EQUAL 0 OR
+             NOT CMAKE_MATCH_1 EQUAL CMAKE_MATCH_8 OR CMAKE_MATCH_5 LESS 1 OR
+             CMAKE_MATCH_6 LESS 1)
         message(SEND_ERROR "${name} ${blendMode}: the diagnosis's counts (${CMAKE_MATCH_1} apart; "
-                           "${CMAKE_MATCH_2} and ${CMAKE_MATCH_5} drawn again; ${CMAKE_MATCH_3} "
-                           "binds turned to ${CMAKE_MATCH_4} pipelines) (${dir}/b.txt)")
+                           "with its own pipelines ${CMAKE_MATCH_2} and ${CMAKE_MATCH_3} from the "
+                           "one without; ${CMAKE_MATCH_4} (${CMAKE_MATCH_7} from the one without) "
+                           "and ${CMAKE_MATCH_8} drawn again; ${CMAKE_MATCH_5} binds turned to "
+                           "${CMAKE_MATCH_6} pipelines) (${dir}/b.txt)")
         math(EXPR failures "${failures} + 1")
       endif()
     elseif(MODE STREQUAL "selftest")
       string(FIND "${log_b}" "on (self-test passed" onB)
       if(onB LESS 0)
         message(SEND_ERROR "${name} ${blendMode}: the self-test did not pass (${dir}/b.txt)")
+        math(EXPR failures "${failures} + 1")
+      endif()
+    endif()
+    if(MODE STREQUAL "unmade")
+      # the check waited for its entries' pipelines and drew again: passed
+      if(NOT log_b MATCHES "vu lean: [^\n]*on \\(self-test passed[^\n]*its entries' pipelines made in ([0-9]+) replays")
+        message(SEND_ERROR "${name}: the self-test did not pass with its pipelines held back once "
+                           "(${dir}/b.txt)")
+        math(EXPR failures "${failures} + 1")
+      elseif(CMAKE_MATCH_1 LESS 2)
+        message(SEND_ERROR "${name}: its entries' pipelines made in ${CMAKE_MATCH_1} replays: the "
+                           "held-back make was not waited for (${dir}/b.txt)")
+        math(EXPR failures "${failures} + 1")
+      else()
+        message(STATUS "${name}: passed, its entries' pipelines made in ${CMAKE_MATCH_1} replays")
+      endif()
+    elseif(MODE STREQUAL "nevermade")
+      # never made: no verdict, held; never "failed", never off for the run
+      string(FIND "${log_b}" "held (self-test not run: pipelines not made (" heldB)
+      string(FIND "${log_b}" "off for the run (self-test" offB)
+      if(heldB LESS 0 OR offB GREATER -1 OR NOT n_b EQUAL 0)
+        message(SEND_ERROR "${name}: pipelines never made: not \"held (self-test not run: "
+                           "pipelines not made\", or off for the run, or ${n_b} passes through "
+                           "the entries (${dir}/b.txt)")
         math(EXPR failures "${failures} + 1")
       endif()
     endif()

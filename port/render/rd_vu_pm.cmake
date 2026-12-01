@@ -12,8 +12,11 @@
 # ICO_RD_VU_PM=1 against =0: the pictures byte for byte, passes through the entries above 0 over
 # the list with dual-source blending (the path ran), none without it; rd_vu_pm_selftest
 # (MODE=selftest): =held under --game-selftests, the self-test passed, the same bytes;
-# rd_vu_pm_sabotage (MODE=sabotage): refused, nothing through the entries, the same bytes.  No
-# device: SKIP.
+# rd_vu_pm_sabotage (MODE=sabotage): refused, nothing through the entries, the same bytes;
+# rd_vu_pm_unmade (MODE=unmade): one fixture, the lean entries off and the tests'
+# ICO_RD_TWIN_FAKE_UNMADE=once (the entries' pipelines not made yet when the check first draws):
+# the check waits for them and passes; rd_vu_pm_nevermade (MODE=nevermade, =1): "held (self-test
+# not run: pipelines not made", never failed, nothing through the entries.  No device: SKIP.
 target_sources(ico_render PRIVATE rd_vu_pm.c)
 
 add_executable(rd_vu_pm_test test/rd_vu_pm_test.c)
@@ -32,7 +35,7 @@ endif()
 
 include(rd_fixture.cmake)
 if(ICO_RUN_TESTS AND TARGET rd_replay_tool)
-    foreach(_vpm ab selftest sabotage)
+    foreach(_vpm ab selftest sabotage unmade nevermade)
         add_test(NAME rd_vu_pm_${_vpm}
                  COMMAND "${CMAKE_COMMAND}" -DTOOL=$<TARGET_FILE:rd_replay_tool>
                          -DFIXTURE_TOOL=$<TARGET_FILE:rd_fixture_tool>

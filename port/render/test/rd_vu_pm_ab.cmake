@@ -10,7 +10,13 @@
 # MODE=selftest: B under --game-selftests and ICO_RD_VU_PM=held: its self-test passed ("vu pm: ...
 # on (self-test passed") with every entry drawn ("every entry drawn"), A's bytes.  MODE=sabotage:
 # the same with =sabotage: refused ("off for the run (self-test failed"), no pass through the
-# entries, A's bytes.
+# entries, A's bytes.  MODE=unmade: the first fixture with dual-source blending, B as selftest's with
+# the lean entries off (ICO_RD_VU_LEAN=0: rc56's start, no other unit asking through the twins'
+# queue) and the tests' ICO_RD_TWIN_FAKE_UNMADE=once (the entries' keys not named by the gathering
+# replay, the first waited make makes nothing: the phone's queue that had not made them yet): the
+# self-test passed, its entries' pipelines made in 2 replays or more, A's bytes.  MODE=nevermade:
+# the same with =1 (never made): "held (self-test not run: pipelines not made (", never "failed",
+# nothing through the entries, A's bytes.
 # -DTOOL=<rd_replay_tool> -DFIXTURE_TOOL=<rd_fixture_tool> -DFIXTURES=<the fixtures folder>
 # -DFIXTURE_HELPERS=<rd_fixture_helpers.cmake> -DLIST=<the list> -DOUT=<a folder> -DMODE=<mode>
 cmake_policy(VERSION 3.10) # a -P script: every CMake reads it alike (tools/check_cmake_policy.py)
@@ -18,6 +24,18 @@ include("${FIXTURE_HELPERS}")
 file(REMOVE_RECURSE "${OUT}")
 file(MAKE_DIRECTORY "${OUT}")
 rd_fixture_list("${LIST}" names)
+set(blendModes dual nodual)
+set(fake "")
+if(MODE STREQUAL "unmade" OR MODE STREQUAL "nevermade")
+  # the check's own frame decides: one fixture, the device's dual-source blending (the unit's)
+  list(GET names 0 names)
+  set(blendModes dual)
+  if(MODE STREQUAL "unmade")
+    set(fake ICO_RD_TWIN_FAKE_UNMADE=once)
+  else()
+    set(fake ICO_RD_TWIN_FAKE_UNMADE=1)
+  endif()
+endif()
 set(args --enhanced --resolution 3040x1440 --full-height --present 3040x1440 --stats)
 set(failures 0)
 set(first TRUE)
@@ -25,7 +43,7 @@ set(total 0)
 set(i 0)
 foreach(name IN LISTS names)
   rd_fixture_expand(${name} "${OUT}/fixtures" dump)
-  foreach(blendMode dual nodual)
+  foreach(blendMode IN LISTS blendModes)
     set(modeEnv "")
     if(blendMode STREQUAL "nodual")
       set(modeEnv ICO_VK_FAKE_NO_DUAL=1)
@@ -42,6 +60,9 @@ foreach(name IN LISTS names)
         set(extra --game-selftests)
       elseif(MODE STREQUAL "sabotage")
         set(sw ICO_RD_VU_PM=sabotage)
+        set(extra --game-selftests)
+      elseif(fake)
+        set(sw ICO_RD_VU_PM=held ICO_RD_VU_LEAN=0 ${fake})
         set(extra --game-selftests)
       else()
         set(sw ICO_RD_VU_PM=1)
@@ -111,6 +132,30 @@ foreach(name IN LISTS names)
         math(EXPR failures "${failures} + 1")
       endif()
     endif()
+    if(MODE STREQUAL "unmade")
+      # the check waited for its entries' pipelines and drew again: passed
+      if(NOT log_b MATCHES "vu pm: [^\n]*on \\(self-test passed[^\n]*its entries' pipelines made in ([0-9]+) replays")
+        message(SEND_ERROR "${name}: the self-test did not pass with its pipelines held back once "
+                           "(${dir}/b.txt)")
+        math(EXPR failures "${failures} + 1")
+      elseif(CMAKE_MATCH_1 LESS 2)
+        message(SEND_ERROR "${name}: its entries' pipelines made in ${CMAKE_MATCH_1} replays: the "
+                           "held-back make was not waited for (${dir}/b.txt)")
+        math(EXPR failures "${failures} + 1")
+      else()
+        message(STATUS "${name}: passed, its entries' pipelines made in ${CMAKE_MATCH_1} replays")
+      endif()
+    elseif(MODE STREQUAL "nevermade")
+      # never made: no verdict, held; never "failed", never off for the run
+      string(FIND "${log_b}" "held (self-test not run: pipelines not made (" heldB)
+      string(FIND "${log_b}" "off for the run (self-test" offB)
+      if(heldB LESS 0 OR offB GREATER -1 OR NOT n_b EQUAL 0)
+        message(SEND_ERROR "${name}: pipelines never made: not \"held (self-test not run: "
+                           "pipelines not made\", or off for the run, or ${n_b} passes through "
+                           "the entries (${dir}/b.txt)")
+        math(EXPR failures "${failures} + 1")
+      endif()
+    endif()
     message(STATUS "${name} ${blendMode}: ${n_b} passes through the entries ${e_b}")
     if(blendMode STREQUAL "dual")
       math(EXPR total "${total} + ${n_b}")
@@ -121,7 +166,7 @@ endforeach()
 if(i EQUAL 0)
   message(FATAL_ERROR "rd_vu_pm_ab: no fixture ran from ${LIST}")
 endif()
-if(NOT MODE STREQUAL "sabotage" AND total EQUAL 0)
+if(NOT MODE STREQUAL "sabotage" AND NOT MODE STREQUAL "nevermade" AND total EQUAL 0)
   message(FATAL_ERROR "rd_vu_pm_ab: no pass went through the premultiplied entries over the list")
 endif()
 if(failures GREATER 0)

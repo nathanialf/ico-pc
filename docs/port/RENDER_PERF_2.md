@@ -1725,3 +1725,69 @@ colour (`20304080` in the lean entries' frame) was not drawn; one drawn, with th
 the check's own picture, was drawn without its depth. Tests: `rd_check_diag` (no device),
 `rd_vu_lean_sabotage` and `rd_native_selftest` (their sabotaged failures: the lines, passes alike,
 the frame drawn again as far from the other arm as the failure counted, binds turned).
+
+A later cold first start failed both checks again, and its lines showed the reference drawn again
+through pipelines made again, one at a time, both ways, gave the native replay's picture exactly
+(0 apart) while the reference's first replay was 8520 texels from it, all in the mixed cells; the
+lean entries' frame without the entries, drawn again so, gave a third picture. That leaves two
+readings the lines could not tell apart: the pipeline objects the check drew with (made in batches
+on the workers while the driver compiled cold) drawing otherwise than objects made one at a time,
+or a replay that follows another frame (the gathering replay, the frame without the probe)
+drawing otherwise whatever its pipelines. So the lines now also say:
+
+- how each bound pipeline was made, at the end of each pass's words (`made alone at its first use
+  in 512.7 ms`, `made in a batch of 4 on 4 threads in 0.0 ms`, `made in the twins' queue's batch
+  of 7 on 4 threads`, `made in the background set's batch of ...`, `made how not known`);
+- the native draw's check: the reference drawn again with its own pipelines (none turned) right
+  after the native replay, and again after a gathering replay of the frame as the check's own came
+  after one: `| the reference drawn again with its own pipelines: N of 4377600 texels apart from
+  the native replay's picture, M from the reference's first | after a gathering replay as the
+  check's own: N of 4377600 texels apart from the native replay's picture, M from the reference's
+  first | without the driver's cache: ...`;
+- the lean entries' check: the frame without the entries again with its own pipelines after the
+  frame without the probe, held to both arms' pictures, and the pipelines made again held to the
+  picture without the entries too: `| the frame without the entries again with its own pipelines
+  (after the frame without the probe): N from the picture with the entries, M from the one without
+  | without the driver's cache: N of 4377600 texels apart from the picture with the entries (...),
+  M from the one without | through the driver's cache: ...`.
+
+How to read the new parts: the reference again with its own pipelines 0 from its first replay
+(and the pipelines made again 0 from the other arm's), the pipeline objects draw it so, and their
+words say how they were made; 0 from the other arm's picture, the objects are right and the first
+replay after the gathering one drew otherwise (the "after a gathering replay" part then repeats
+the first replay's count); in the lean entries' frame, its own pipelines 0 from the picture
+without the entries while the ones made again are not, the objects; neither 0, the replay after
+another frame.
+
+### A check's pipelines made before it draws
+
+A lean entry's pipeline (the lean and premultiplied passes' entries, `rd__vl_pass`,
+`rd__vpm_pass`) is asked for through the twins' queue (`rd__pipeline_twin`): never made in the draw,
+the pass drawn by `vu_np_ps` (or `vu_ps`) until the queue makes it, between pictures. A check's
+gathering replay never reaches that hook for a pass whose own pipeline is not made yet (a VU pass
+without a pipeline is not drawn, `rd_replay_vu.c`), and the check's frames are new, so on a start
+whose start-up set has not run its keys are first queued by the replays after the gathering one.
+The queue's step makes them only while a unit that asks through it is on in play (the lean
+entries, the discard-free twins, the fast build, the one-pass blend, the premultiplied entries once
+on); while the premultiplied entries' own check runs that unit is held, so with the lean entries
+off (their check failed, or off), and the twins, the fast build and the one-pass blend not
+applicable on a device with dual-source blending, nothing made them: the check drew fifteen of its
+sixteen entries' passes through `vu_np_ps` and said "failed: not tested (..., not made 15)", off for
+the run. A start whose lean check passed made them through the lean unit's turn.
+
+Both checks now make their frame's queued keys at once and wait for them
+(`rd__pipeline_twin_make_all`, whatever unit is on), drawing the frame again until a replay queues
+none (four at most), so every pipeline the compared replays bind is made before they draw; their
+verdicts say in how many replays (`its entries' pipelines made in 3 replays`). Where a compared
+replay still drew a pass for want of its entry's pipeline, the queue is made again and the arms
+drawn a second time; if one still did, the check gives no verdict on the entries: `held (self-test
+not run: pipelines not made (N passes drew through vu_np_ps for want of their entry's pipeline
+after R replays that made them and 2 draws of its arms; ...); tried again at the next start:
+nothing turned until it passes)`, the modules released. A pipeline the device refuses is its
+fault line as before (off for the run), not this. The native draw's own pipelines are made in the
+draw (`rd__get_pipeline`), the reference's gathered and made before its replays: neither check
+drew a pass without its pipeline. Tests: `rd_vu_pm_unmade`, `rd_vu_lean_unmade` (the tests'
+`ICO_RD_TWIN_FAKE_UNMADE=once`: the keys not named by the gathering replay and the first waited
+make making nothing, as on the phone, with the lean entries off for the premultiplied one: the
+check waits and passes) and `rd_vu_pm_nevermade`, `rd_vu_lean_nevermade` (`=1`: held, not run,
+never failed, nothing through the entries).

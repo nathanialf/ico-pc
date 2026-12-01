@@ -45,6 +45,44 @@ extern "C" {
 
 struct IcoDrawCB;
 
+/* How a cached pipeline was made (rd_pipeline.c keeps one a cache entry;
+ * rd__pipeline_origin reads it by the RHI id), for the passes' words: rc56
+ * (the Pixel 4 XL's cold first start) failed the native draw's and the lean
+ * entries' checks where the reference drawn again through pipelines made
+ * again one at a time gave the other arm's picture, so the lines name how
+ * every pipeline a failed replay bound was made:
+ *   RD_PIPE_MADE_ALONE       at a draw's first use, on the drawing thread;
+ *   RD_PIPE_MADE_BATCH       in a batch on the workers (a replay's gathered
+ *                            keys, the start-up set): its size and threads;
+ *   RD_PIPE_MADE_BACKGROUND  the stopped start-up set's background batches;
+ *   RD_PIPE_MADE_QUEUE       the twins' queue (the lean and premultiplied
+ *                            entries' pipelines, the discard-free twins);
+ * ms the driver's own time for it (a few hundredths: the driver's cache or
+ * another pipeline's binary; -1 not known). */
+enum {
+    RD_PIPE_MADE_UNKNOWN = 0,
+    RD_PIPE_MADE_ALONE,
+    RD_PIPE_MADE_BATCH,
+    RD_PIPE_MADE_BACKGROUND,
+    RD_PIPE_MADE_QUEUE
+};
+
+typedef struct RdPipeOrigin {
+    uint8_t how;     /* RD_PIPE_MADE_* */
+    uint8_t threads; /* the batch's workers (BATCH, BACKGROUND, QUEUE) */
+    uint8_t batch;   /* the batch's pipelines */
+    uint8_t pad;
+    float ms; /* the driver's time for this one, -1 not known */
+} RdPipeOrigin;
+
+/* rd_pipeline.c: the origin of the cached pipeline whose RHI id is id
+   (false, *out zero: not the cache's) */
+bool rd__pipeline_origin(uint32_t id, RdPipeOrigin *out);
+/* pure: "alone at its first use in 512.7 ms", "in a batch of 4 on 4 threads
+   in 0.0 ms", "in the background set's batch of 8 on 4 threads", "in the
+   twins' queue's batch of 7 on 4 threads", "how not known" */
+void rd__cdiag_origin_text(const RdPipeOrigin *o, char *out, size_t cap);
+
 /* the passes recorded: 0 the last replay's (filled while recording), 1 and
    2 kept copies (rd__cdiag_keep) */
 #define RD_CDIAG_PASSES 64
@@ -56,6 +94,7 @@ typedef struct RdCdiagPass {
     uint32_t pipe, pipeOut; /* the RHI ids, as given and as bound */
     uint32_t mode[4];       /* the DrawCB's (shader_consts.h IcoDrawCB) */
     uint32_t alpha;         /* its ALPHA register word (blend[0]) */
+    RdPipeOrigin made;      /* how pipeOut was made (rd__pipeline_origin) */
 } RdCdiagPass;
 
 /* recording on or off; on, every replay's passes from its begin */
@@ -72,7 +111,8 @@ void rd__cdiag_keep(int slot);
 uint32_t rd__cdiag_count(int slot);
 const RdCdiagPass *rd__cdiag_get(int slot, uint32_t i);
 /* pure: one pass's words ("vu_np_ps vs 9 blend 4 ... pipeline 0x00100023
-   mode 00000005 0 0 0 alpha 0x44") */
+   mode 00000005 0 0 0 alpha 0x44 made in a batch of 4 on 4 threads in 0.0
+   ms") */
 void rd__cdiag_pass_text(const RdCdiagPass *p, char *out, size_t cap);
 /* pure: the passes of slot a against slot b: "N passes, M keys or words
    apart (the first: pass i ...), K pipelines bound for two keys" */

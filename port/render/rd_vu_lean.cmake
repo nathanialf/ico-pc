@@ -13,8 +13,13 @@
 # =held under --game-selftests, the self-test passed, the same bytes; rd_vu_lean_sabotage
 # (MODE=sabotage): refused, nothing through the entries, the same bytes, and the failure's
 # diagnosis (rd_check_diag.h) said: the arm's passes alike both ways, the frame without the entries
-# drawn again through pipelines made again (without the driver's cache and through it) as far from
-# the picture with the entries as the failure counted, binds turned.  No device: SKIP.
+# drawn again with its own pipelines after the frame without the probe (the picture without, 0
+# from it) and through pipelines made again (without the driver's cache and through it) as far
+# from the picture with the entries as the failure counted, binds turned; rd_vu_lean_unmade
+# (MODE=unmade): one fixture, the tests' ICO_RD_TWIN_FAKE_UNMADE=once (the entries' pipelines not
+# made yet when the check first draws): the check waits for them and passes; rd_vu_lean_nevermade
+# (MODE=nevermade, =1): "held (self-test not run: pipelines not made", never failed, nothing
+# through the entries.  No device: SKIP.
 # rd_check_diag (rd_check_diag_test, no device): a failed check's diagnosis's CPU part (rd_check_diag.c):
 # the passes recorded (off, on, a replay's begin, the bound, the turn beside the given), kept in
 # slots, two replays compared (alike but the entry; a DrawCB word apart; a key's Z write apart; one
@@ -52,7 +57,7 @@ endif()
 
 include(rd_fixture.cmake)
 if(ICO_RUN_TESTS AND TARGET rd_replay_tool)
-    foreach(_vl ab selftest sabotage)
+    foreach(_vl ab selftest sabotage unmade nevermade)
         add_test(NAME rd_vu_lean_${_vl}
                  COMMAND "${CMAKE_COMMAND}" -DTOOL=$<TARGET_FILE:rd_replay_tool>
                          -DFIXTURE_TOOL=$<TARGET_FILE:rd_fixture_tool>

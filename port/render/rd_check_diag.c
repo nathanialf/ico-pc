@@ -59,6 +59,7 @@ int rd__cdiag_pass(const RdPipeKeyInt *k, RhiPipeline p, const IcoDrawCB *cb)
     r->date = k->gs.date;
     r->fba = k->gs.fba;
     r->pipe = r->pipeOut = p.id;
+    (void)rd__pipeline_origin(p.id, &r->made);
     if (cb != NULL) {
         memcpy(r->mode, cb->mode, sizeof(r->mode));
         r->alpha = cb->blend[0];
@@ -73,6 +74,38 @@ void rd__cdiag_pass_bound(int i, const RdPipeKeyInt *k, RhiPipeline p)
     }
     s_cd.p[0][i].fsOut = k->fs;
     s_cd.p[0][i].pipeOut = p.id;
+    (void)rd__pipeline_origin(p.id, &s_cd.p[0][i].made);
+}
+
+void rd__cdiag_origin_text(const RdPipeOrigin *o, char *out, size_t cap)
+{
+    if (cap == 0u) {
+        return;
+    }
+    char ms[32] = "";
+    if (o->ms >= 0.0f) {
+        snprintf(ms, sizeof(ms), " in %.1f ms", (double)o->ms);
+    }
+    switch (o->how) {
+    case RD_PIPE_MADE_ALONE:
+        snprintf(out, cap, "alone at its first use%s", ms);
+        break;
+    case RD_PIPE_MADE_BATCH:
+        snprintf(out, cap, "in a batch of %u on %u thread%s%s", o->batch, o->threads,
+                 o->threads == 1u ? "" : "s", ms);
+        break;
+    case RD_PIPE_MADE_BACKGROUND:
+        snprintf(out, cap, "in the background set's batch of %u on %u thread%s%s", o->batch,
+                 o->threads, o->threads == 1u ? "" : "s", ms);
+        break;
+    case RD_PIPE_MADE_QUEUE:
+        snprintf(out, cap, "in the twins' queue's batch of %u on %u thread%s%s", o->batch,
+                 o->threads, o->threads == 1u ? "" : "s", ms);
+        break;
+    default:
+        snprintf(out, cap, "how not known");
+        break;
+    }
 }
 
 void rd__cdiag_keep(int slot)
@@ -103,15 +136,16 @@ void rd__cdiag_pass_text(const RdCdiagPass *p, char *out, size_t cap)
     memset(&k, 0, sizeof(k));
     k.vs = p->vs;
     k.fs = p->fsOut;
-    char fs[48] = "";
+    char fs[48] = "", made[96];
     rd__key_fs_name(&k, fs, sizeof(fs));
+    rd__cdiag_origin_text(&p->made, made, sizeof(made));
     snprintf(out, cap,
              "%s vs %u program %u blend %u atst %u split %u ztst %u zwrite %u mask %u nodual %u "
-             "date %u fba %u pipeline 0x%08X%s mode %08X %08X %08X %08X alpha 0x%X",
+             "date %u fba %u pipeline 0x%08X%s mode %08X %08X %08X %08X alpha 0x%X made %s",
              fs[0] ? fs : "?", p->vs, p->program, p->blend, p->atst, p->split, p->ztst, p->zwrite,
              p->mask, p->nodual, p->date, p->fba, p->pipeOut,
              p->pipeOut != p->pipe ? " (turned)" : "", p->mode[0], p->mode[1], p->mode[2],
-             p->mode[3], p->alpha);
+             p->mode[3], p->alpha, made);
 }
 
 /* two passes' words apart (the entry and the pipeline it turned to left

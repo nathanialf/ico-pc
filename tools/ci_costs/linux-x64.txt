@@ -1584,3 +1584,7 @@ rd_mblur_axis_sabotage 601.89  # estimate: rd_post_lean_sabotage x 1.5 (3 fixtur
 rd_tail_depth 0.01  # estimate: a CPU unit test, like rd_flat_hw (L11, not run here)
 rd_tail_depth_ab 367.23  # estimate: rd_flat_hw_ab x 0.9 (4 fixtures, 7 runs each against its 8; L11, not run here)
 rd_tail_depth_sabotage 300.94  # estimate: rd_flat_hw_sabotage x 1.0 (4 fixtures at 2 settings; L11, not run here)
+rd_vu_lean_unmade 41.40  # estimate: 90 s local (FIXCHK2, never run: 2 tool runs, 1 with --game-selftests, one fixture) x 0.46
+rd_vu_lean_nevermade 41.40  # estimate: 90 s local (FIXCHK2, never run: 2 tool runs, 1 with --game-selftests, one fixture) x 0.46
+rd_vu_pm_unmade 41.40  # estimate: 90 s local (FIXCHK2, never run: 2 tool runs, 1 with --game-selftests, one fixture) x 0.46
+rd_vu_pm_nevermade 41.40  # estimate: 90 s local (FIXCHK2, never run: 2 tool runs, 1 with --game-selftests, one fixture) x 0.46

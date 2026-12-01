@@ -985,9 +985,14 @@ static bool vlReplayRead(const RdFrame *f, RdTargetRec *t, uint8_t *px, size_t s
 
 /* the frame's pipelines made before its compared replays: the ordinary
    ones gathered and made on the workers, the lean ones by play's own path
-   (asked for at a pass's DrawCB, queued) and the twins' queue made at once,
-   twice (rd_fastps_selftest.c gatherAll's form) */
-static void vlGatherAll(const RdFrame *f)
+   (asked for at a pass's DrawCB once the pass's own pipeline is made,
+   queued) and the twins' queue made at once, waited for
+   (rd__pipeline_twin_make_all), until a replay queues none (VL_MAKE_ROUNDS
+   at most): every pipeline the compared replays bind is made before they
+   draw.  The replays it took into *rounds */
+#define VL_MAKE_ROUNDS 4
+
+static void vlGatherAll(const RdFrame *f, uint32_t *rounds)
 {
     rd__replay_set_window(UINT32_MAX, 0);
     rd__pipeline_gather(true);
@@ -999,10 +1004,14 @@ static void vlGatherAll(const RdFrame *f)
         bool stopped = false;
         (void)rd__pipeline_create_gathered(&stopped);
     }
-    for (int round = 0; round < 2 && !rhi_device_lost(); round++) {
+    for (int round = 0; round < VL_MAKE_ROUNDS && !rhi_device_lost(); round++) {
         (void)rd__replay_frame(f, 0, false);
         rhi_wait_idle();
-        rd__pipeline_twin_tick(true);
+        (*rounds)++;
+        if (rd__pipeline_twin_queued() == 0u) {
+            break; /* this replay bound nothing not made */
+        }
+        (void)rd__pipeline_twin_make_all();
     }
 }
 
@@ -1022,6 +1031,28 @@ static void vlVerdict(bool pass, const char *words)
     stateLine();
     /* the order's line (the tests' rd_vu_lean_order): the passes this unit
        turned while another start-up check drew, 0 but under the mutant */
+    rd__log("vu lean: %llu passes through the entries during the other start-up checks (the "
+            "native draw's among them)",
+            (unsigned long long)s_vl.otherTaken);
+}
+
+/* the check could not get its pipelines (rd__vl_selftest: its entries' keys
+   made at once and its arms drawn a second time, and a replay still bound
+   one not made): held, as before it ran, its modules released, its verdict
+   left to the next start's checks; never "failed", never off for the run
+   for it */
+static void vlHeldNotRun(const char *words)
+{
+    rd__vl_shutdown();
+    s_vl.state = VL_HELD;
+    for (int i = 0; i < RD_VL_ALL; i++) {
+        s_vl.entryOk[i] = false;
+        s_vl.entryOkNd[i] = false;
+    }
+    snprintf(s_vl.why, sizeof(s_vl.why),
+             "held (self-test %s; tried again at the next start: nothing turned until it passes)",
+             words);
+    stateLine();
     rd__log("vu lean: %llu passes through the entries during the other start-up checks (the "
             "native draw's among them)",
             (unsigned long long)s_vl.otherTaken);
@@ -1061,6 +1092,8 @@ typedef struct VlRun {
     size_t differ, first, drawn, unsteady;
     int badArm;
     uint64_t ent[RD_VL_ALL], kept[RD_VL_REASONS];
+    uint32_t rounds; /* the replays that made its entries' pipelines (vlGatherAll) */
+    uint32_t tries;  /* its arms drawn (twice: a pass not made the first time) */
 } VlRun;
 
 /* ------------------------------------------- a failed arm's diagnosis
@@ -1095,8 +1128,17 @@ static bool vlDiagReplay(void *ctx, uint8_t *px, size_t size)
     return ok;
 }
 
-static void vlDiagnose(const RdFrame *f, RdTargetRec *t, const uint8_t *a, uint8_t *c, size_t size,
-                       const VlRun *r, bool nativeArm)
+static uint64_t vlApart(const uint8_t *x, const uint8_t *y, size_t size)
+{
+    uint64_t n = 0;
+    for (size_t i = 0; i + 3u < size; i += 4u) {
+        n += memcmp(x + i, y + i, 4u) != 0 ? 1u : 0u;
+    }
+    return n;
+}
+
+static void vlDiagnose(const RdFrame *f, RdTargetRec *t, const uint8_t *a, const uint8_t *b,
+                       uint8_t *c, size_t size, const VlRun *r, bool nativeArm)
 {
     if (s_vlDiag.said || s_vlDiag.mesh == NULL) {
         return;
@@ -1140,29 +1182,51 @@ static void vlDiagnose(const RdFrame *f, RdTargetRec *t, const uint8_t *a, uint8
         snprintf(cells, sizeof(cells), "without the depth probe: not run (its frame not built)");
     }
     rd__frame_free(&g);
-    /* the frame without the entries again through pipelines made again */
-    char fresh[256], cached[256];
+    /* the frame without the entries again with its own pipelines (none
+       turned), after the frame without the probe: the same picture as the
+       arm's without (0 from it) says the pipelines made again are what
+       differ below; another says a replay after another frame draws it
+       otherwise, whatever its pipelines */
     VlDiagCtx off = {f, t, false};
+    char own[192];
+    if (vlDiagReplay(&off, c, size)) {
+        snprintf(own, sizeof(own),
+                 "with its own pipelines (after the frame without the probe): %llu from the "
+                 "picture with the entries, %llu from the one without",
+                 (unsigned long long)vlApart(c, a, size), (unsigned long long)vlApart(c, b, size));
+    } else {
+        snprintf(own, sizeof(own), "with its own pipelines: not run (a replay failed)");
+    }
+    /* the frame without the entries again through pipelines made again */
+    char fresh[320], cached[320];
     for (int m = 0; m < 2; m++) {
         uint64_t differ = 0, turned = 0;
         uint32_t made = 0, failed = 0;
         const int mode = m == 0 ? RD_BENCH_PIPES_FRESH : RD_BENCH_PIPES_CACHED;
         const bool ran = rd__cdiag_remade(mode, vlDiagReplay, &off, c, a, size, &differ, &turned,
                                           &made, &failed);
+        char *w = m == 0 ? fresh : cached;
+        const size_t cap = m == 0 ? sizeof(fresh) : sizeof(cached);
         rd__cdiag_remade_text(m == 0, ran, differ, size / 4u, turned, made, failed,
-                              "the picture with the entries", m == 0 ? fresh : cached,
-                              m == 0 ? sizeof(fresh) : sizeof(cached));
+                              "the picture with the entries", w, cap);
+        if (ran) {
+            const size_t at2 = strlen(w);
+            snprintf(w + at2, cap - at2, ", %llu from the one without",
+                     (unsigned long long)vlApart(c, b, size));
+        }
     }
     rd__cdiag_remade_end();
     rd__log("vu lean: self-test failed in the %s arm: %zu of %ux%u texels apart, the first at "
-            "texel %zu: %s | the frame without the entries again %s | %s",
-            armName, r->differ, t->tw, t->th, at / 4u, cells, fresh, cached);
+            "texel %zu: %s | the frame without the entries again %s | %s | %s",
+            armName, r->differ, t->tw, t->th, at / 4u, cells, own, fresh, cached);
 }
 
 static void vlArms(const RdFrame *f, RdTargetRec *t, uint8_t *a, uint8_t *b, uint8_t *c,
                    size_t size, bool native, VlRun *r)
 {
+    const uint32_t rounds = r->rounds; /* kept over a run again */
     memset(r, 0, sizeof(*r));
+    r->rounds = rounds;
     r->badArm = -1;
     const int nativeSelf = rd__native_self();
     const int arms = native ? 2 : 1;
@@ -1172,7 +1236,7 @@ static void vlArms(const RdFrame *f, RdTargetRec *t, uint8_t *a, uint8_t *b, uin
         }
         s_vl.holding = true;
         s_vl.testing = true; /* the on arm's keys gathered and made first */
-        vlGatherAll(f);
+        vlGatherAll(f, &r->rounds);
         /* without the entries (vu_np_ps), with them, without again: the
            same draws three times after every pipeline is made, so a frame
            that does not give its own bytes twice is told apart from an
@@ -1215,7 +1279,7 @@ static void vlArms(const RdFrame *f, RdTargetRec *t, uint8_t *a, uint8_t *b, uin
         }
         if (r->differ != 0u) {
             /* what the arm drew, said before its word is put back */
-            vlDiagnose(f, t, a, c, size, r, native && arm == 0);
+            vlDiagnose(f, t, a, b, c, size, r, native && arm == 0);
             break;
         }
     }
@@ -1360,6 +1424,16 @@ void rd__vl_selftest(RdTargetRec *t)
     r.badArm = -1;
     if (built) {
         vlArms(&f, t, a, b, c, size, native, &r);
+        r.tries = 1;
+        if (r.okA && r.okB && r.okC && r.differ == 0u && r.unsteady == 0u &&
+            r.kept[RD_VL_UNMADE] != 0u && !rhi_device_lost()) {
+            /* a pass drew through vu_np_ps for want of its entry's pipeline:
+               the queue made at once, the arms drawn again (never a verdict
+               on a replay that bound a pipeline not made) */
+            (void)rd__pipeline_twin_make_all();
+            vlArms(&f, t, a, b, c, size, native, &r);
+            r.tries = 2;
+        }
     }
     const bool okA = r.okA, okB = r.okB, okC = r.okC;
     const size_t differ = r.differ, first = r.first, drawn = r.drawn, unsteady = r.unsteady;
@@ -1394,7 +1468,7 @@ void rd__vl_selftest(RdTargetRec *t)
     }
     char ew[1024];
     const uint64_t total = vlEntryWords(&r, ew, sizeof(ew));
-    bool pass = false;
+    bool pass = false, notMade = false;
     if (unsteady != 0u) {
         snprintf(words, sizeof(words),
                  "not tested: its frame drawn twice without the entries gave %zu of %ux%u texels "
@@ -1414,7 +1488,17 @@ void rd__vl_selftest(RdTargetRec *t)
                  "not run: no vu_np_ps pass in its frame (the native draw %s, SCENE at %gx%g): "
                  "no pass of play takes them here",
                  native ? "drawing" : "off", (double)t->sx, (double)t->sy);
-    } else if (drawn == 0u || total < 2u || kept[RD_VL_TEXTURE] < 2u || kept[RD_VL_UNMADE] != 0u) {
+    } else if (kept[RD_VL_UNMADE] != 0u) {
+        /* the entries' pipelines not made when the replays drew: no
+           verdict on the entries, the unit held, never "failed" */
+        notMade = true;
+        snprintf(words, sizeof(words),
+                 "not run: pipelines not made (%llu passes drew through vu_np_ps for want of "
+                 "their entry's pipeline after %u replays that made them and %u draws of its "
+                 "arms; %llu passes through the entries)",
+                 (unsigned long long)kept[RD_VL_UNMADE], r.rounds, r.tries,
+                 (unsigned long long)total);
+    } else if (drawn == 0u || total < 2u || kept[RD_VL_TEXTURE] < 2u) {
         snprintf(words, sizeof(words),
                  "failed: not tested (%zu texels drawn, %llu passes through the entries, the "
                  "texture's refused %llu, not made %llu)",
@@ -1430,9 +1514,10 @@ void rd__vl_selftest(RdTargetRec *t)
         }
         snprintf(words, sizeof(words),
                  "passed: the same bytes on %ux%u texels in %d arm%s, %zu drawn, the native draw "
-                 "%s, passes %s, the texture's refused %llu, in %.1f ms",
+                 "%s, passes %s, the texture's refused %llu, its entries' pipelines made in %u "
+                 "replays, in %.1f ms",
                  t->tw, t->th, arms, arms == 1 ? "" : "s", drawn, native ? "drawing" : "off", ew,
-                 (unsigned long long)kept[RD_VL_TEXTURE], rd__now_ms() - t0);
+                 (unsigned long long)kept[RD_VL_TEXTURE], r.rounds, rd__now_ms() - t0);
     }
     if (pass) {
         s_vl.state = VL_ON; /* the two-pass arm's passes asked as play's */
@@ -1456,7 +1541,11 @@ void rd__vl_selftest(RdTargetRec *t)
         const size_t at = strlen(words);
         snprintf(words + at, sizeof(words) - at, ", its %u pipelines released", (unsigned)released);
     }
-    vlVerdict(pass, words);
+    if (notMade) {
+        vlHeldNotRun(words);
+    } else {
+        vlVerdict(pass, words);
+    }
     free(a);
     free(b);
 }

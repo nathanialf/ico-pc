@@ -93,6 +93,7 @@
 #include "rd_drawjoin.h"
 #include "rd_internal.h"
 #include "rd_bench_pipes.h"  /* the rc bench's pipelines made again: the bind's turn */
+#include "rd_check_diag.h"   /* RdPipeOrigin: how each entry was made */
 #include "rd_vu_zero.h"      /* rd__pipeline_drop_vs */
 #include "rd_fastps.h"       /* the fast pixel build's modules and pipelines */
 #include "rd_nodiscard.h"    /* the discard-free twins' modules and pipelines */
@@ -160,6 +161,12 @@ typedef struct RdPipeEntry {
 } RdPipeEntry;
 
 static RdPipeEntry s_cache[RD_PIPELINE_CACHE_MAX];
+
+/* how each entry's pipeline was made (rd_check_diag.h RdPipeOrigin), by the
+ * entry's place; keepPipeline writes s_keepHow's words into the entry it
+ * fills and clears them (a caller that says nothing: "how not known") */
+static RdPipeOrigin s_origin[RD_PIPELINE_CACHE_MAX];
+static RdPipeOrigin s_keepHow;
 
 /* s_used: the entries, made and failed (s_cache[0 .. s_used)); s_count: the
  * made ones (rd__pipeline_count, the lines' "created" counts) */
@@ -1867,6 +1874,8 @@ static RhiPipeline keepPipeline(const RdPipeKeyInt *k, RhiPipeline p, uint32_t a
                                 const char *why)
 {
     rd__checks_note_pipeline(k->vs, k->fs, true); /* the start-up checks' turns */
+    const RdPipeOrigin how = s_keepHow;           /* the caller's words, this entry's alone */
+    memset(&s_keepHow, 0, sizeof(s_keepHow));
     const bool viaMerge = g_rd.vuMerge && g_rd.vsMerge[k->vs].id;
     if (p.id && viaMerge && fakeMergeFail()) {
         static bool s_faked; /* once a run */
@@ -1931,6 +1940,7 @@ static RhiPipeline keepPipeline(const RdPipeKeyInt *k, RhiPipeline p, uint32_t a
     }
     s_cache[s_used].key = *k;
     s_cache[s_used].pipe = p;
+    s_origin[s_used] = how;
     s_used++;
     s_count++;
     s_hash[at] = (uint16_t)s_used;
@@ -2274,6 +2284,7 @@ RhiPipeline rd__get_pipeline(const RdPipeKeyInt *k)
         rhiPipeCounts(&st1);
         failReason(&st0, &st1, why, sizeof(why));
     }
+    s_keepHow = (RdPipeOrigin){RD_PIPE_MADE_ALONE, 1u, 1u, 0u, ms};
     p = keepPipeline(k, p, at, when, why);
     return p;
 }
@@ -3112,6 +3123,9 @@ static void createKeys(const RdPipeKeyInt *keys, uint32_t m, bool resolved, PreT
                     rhi_destroy_pipeline(bp[j]);
                     continue;
                 }
+                s_keepHow = (RdPipeOrigin){RD_PIPE_MADE_BATCH,
+                                           (uint8_t)(batch.threads < 255u ? batch.threads : 255u),
+                                           (uint8_t)(made < 255u ? made : 255u), 0u, bms[j]};
                 keepPipeline(&bk[j], bp[j], at, when, "");
             }
         }
@@ -3270,6 +3284,9 @@ static bool finEnd(bool wait)
             rhi_destroy_pipeline(bp[j]);
             continue;
         }
+        s_keepHow =
+            (RdPipeOrigin){RD_PIPE_MADE_BACKGROUND, (uint8_t)(threads < 255u ? threads : 255u),
+                           (uint8_t)(s_fin.nb < 255u ? s_fin.nb : 255u), 0u, bms[j]};
         keepPipeline(&s_fin.bk[j], bp[j], at, "in the background set", "");
         s_fin.made++;
     }
@@ -3481,6 +3498,7 @@ static bool finWaitLine(uint32_t n)
 }
 
 static bool twinBusy(void);
+static int twinFakeUnmade(void);
 
 void rd__pipe_finish_tick(double pictureMs)
 {
@@ -3584,8 +3602,10 @@ static struct {
     RhiPipelineDesc bd[RD_FINISH_BATCH];
     RhiBindGroupLayout bl[RD_FINISH_BATCH][4];
     RhiStats st0;
-    uint32_t background; /* made by the background's workers or here, the run */
-    double t0;           /* the batch in flight's begin (rd__now_ms) */
+    float ms[RD_FINISH_BATCH]; /* the batch taken's driver times (-1 not known) */
+    uint32_t threads;          /* its workers */
+    uint32_t background;       /* made by the background's workers or here, the run */
+    double t0;                 /* the batch in flight's begin (rd__now_ms) */
     /* the block's (the 10 s line's, __atomic): pipelines made, failed,
        batches, and the batches' wall time in microseconds */
     uint32_t blockMade, blockFailed, blockBatches;
@@ -3622,7 +3642,9 @@ RhiPipeline rd__pipeline_twin(const RdPipeKeyInt *k)
         return p;
     }
     if (s_gatherOn) {
-        gatherKey(k); /* the self-test's: made with its other keys, on the workers */
+        if (twinFakeUnmade() == 0) {
+            gatherKey(k); /* the self-test's: made with its other keys, on the workers */
+        }
         return (RhiPipeline){0};
     }
     if (!g_rd.hasDevice || s_createStopped) {
@@ -3686,6 +3708,9 @@ static void twinKeep(const RhiPipeline *bp)
             rhi_destroy_pipeline(bp[j]); /* made meanwhile (the self-test's), or no room */
             continue;
         }
+        s_keepHow =
+            (RdPipeOrigin){RD_PIPE_MADE_QUEUE, (uint8_t)s_twin.threads,
+                           (uint8_t)(s_twin.nb < 255u ? s_twin.nb : 255u), 0u, s_twin.ms[j]};
         keepPipeline(&s_twin.bk[j], bp[j], at, "in the discard-free twins' set", "");
         s_twin.background++;
         __atomic_add_fetch(&s_twin.blockMade, 1u, __ATOMIC_RELAXED);
@@ -3707,9 +3732,11 @@ static bool twinEnd(bool wait)
     if (s_twin.jobs == NULL) {
         return true;
     }
-    if (!rhi_create_pipelines_end(s_twin.jobs, wait, bp, NULL, NULL)) {
+    uint32_t threads = 1;
+    if (!rhi_create_pipelines_end(s_twin.jobs, wait, bp, s_twin.ms, &threads)) {
         return false;
     }
+    s_twin.threads = threads < 255u ? threads : 255u;
     s_twin.jobs = NULL;
     twinKeep(bp);
     return true;
@@ -3771,8 +3798,11 @@ static void twinBegin(void)
            pictures */
         RhiPipeline bp[RD_FINISH_BATCH];
         for (uint32_t j = 0; j < nb; j++) {
+            const double t0 = rd__now_ms();
             bp[j] = rhi_create_pipeline(&s_twin.bd[j]);
+            s_twin.ms[j] = (float)(rd__now_ms() - t0);
         }
+        s_twin.threads = 1;
         twinKeep(bp);
     }
 }
@@ -3815,6 +3845,9 @@ void rd__pipeline_twin_tick(bool wait)
     if (!wait && (double)__atomic_load_n(&s_finHoldUs, __ATOMIC_ACQUIRE) / 1000.0 > rd__now_ms()) {
         return; /* the finisher's hold: a late game step or a slow picture */
     }
+    if (twinFakeUnmade() == 1) {
+        return; /* the tests' queue that never makes them */
+    }
     twinBegin();
     if (wait) {
         (void)twinEnd(true);
@@ -3826,6 +3859,77 @@ void rd__pipeline_twin_tick(bool wait)
             (void)twinEnd(true);
         }
     }
+}
+
+/* the tests' fake (rd_nodiscard.h rd__pipeline_twin_make_all; no setting):
+ * ICO_RD_TWIN_FAKE_UNMADE=once  the first waited make of a start-up check
+ *                               makes nothing (the phone's queue that had
+ *                               not made them yet), the next ones do;
+ *                               =1  none makes anything (a queue that never
+ *                               makes them);
+ * either way a gathering replay does not name a twin's key (the phone's
+ * check frames, whose own pipelines are not made while they gather: the
+ * entry's hook is reached only once they are, in a later replay); under =1
+ * the queue's own step begins no batch either */
+static int twinFakeUnmade(void)
+{
+    static int s_mode = -1;
+    if (s_mode < 0) {
+        const char *e = getenv("ICO_RD_TWIN_FAKE_UNMADE");
+        s_mode = e == NULL ? 0 : strcmp(e, "once") == 0 ? 2 : strcmp(e, "1") == 0 ? 1 : 0;
+    }
+    return s_mode;
+}
+
+uint32_t rd__pipeline_twin_queued(void)
+{
+    return s_twin.n + (s_twin.jobs != NULL ? s_twin.nb : 0u);
+}
+
+uint32_t rd__pipeline_twin_make_all(void)
+{
+    if (!g_rd.hasDevice || s_gatherOn) {
+        return rd__pipeline_twin_queued();
+    }
+    const int fake = twinFakeUnmade();
+    static bool s_fakedOnce;
+    if (fake == 1 || (fake == 2 && !s_fakedOnce)) {
+        s_fakedOnce = true;
+        return rd__pipeline_twin_queued(); /* the tests: nothing made this time */
+    }
+    finJoin(); /* one background set in flight at a time */
+    (void)twinEnd(true);
+    /* every queued key, a batch at a time, whatever unit is on (a start-up
+       check's own keys: twinUsers counts the units on in play, not the one
+       whose check runs) and whatever the finisher's hold */
+    while (s_twin.n > 0 && s_twin.jobs == NULL && !s_createStopped) {
+        const uint32_t before = s_twin.n;
+        twinBegin();
+        (void)twinEnd(true);
+        if (s_twin.n >= before) {
+            break; /* nothing taken from the queue: no room */
+        }
+    }
+    return rd__pipeline_twin_queued();
+}
+
+bool rd__pipeline_origin(uint32_t id, RdPipeOrigin *out)
+{
+    memset(out, 0, sizeof(*out));
+    out->ms = -1.0f;
+    if (id == 0u) {
+        return false;
+    }
+    for (uint32_t i = 0; i < s_used; i++) {
+        if (s_cache[i].pipe.id == id) {
+            *out = s_origin[i];
+            if (out->how == RD_PIPE_MADE_UNKNOWN) {
+                out->ms = -1.0f;
+            }
+            return true;
+        }
+    }
+    return false;
 }
 
 /* the batch in flight ended (its pipelines destroyed), the queue emptied */

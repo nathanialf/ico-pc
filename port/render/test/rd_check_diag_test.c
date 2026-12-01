@@ -13,7 +13,11 @@
  *            counted; one pipeline id bound for two keys apart counted;
  *   words    a pass's words (the entry's name, "(turned)"), the passes'
  *            "; "-joined list cut at its room, the made-again words both
- *            ways and "not run". */
+ *            ways and "not run";
+ *   origin   how a bound pipeline was made, in a pass's words: "how not
+ *            known" for one the cache does not hold, then each kind (alone,
+ *            a batch, the background set, the twins' queue) with its batch,
+ *            threads and time, no time where it is not known. */
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -150,6 +154,29 @@ int main(void)
     CHECK(strstr(text, "vs 9 program 1 blend 4 atst 0 split 0 ztst 2 zwrite 1 mask 15 nodual 0 "
                        "date 0 fba 0 pipeline 0x00100009 (turned) mode 00000005 00000000 00000000 "
                        "00000000 alpha 0x44") != NULL);
+    /* the origin: a pipeline the cache does not hold (no device here) */
+    CHECK(strstr(text, "alpha 0x44 made how not known") != NULL);
+    {
+        RdPipeOrigin o;
+        CHECK(!rd__pipeline_origin(0x00100009u, &o) && o.how == RD_PIPE_MADE_UNKNOWN &&
+              o.ms < 0.0f);
+        RdCdiagPass q = *rd__cdiag_get(1, 1);
+        q.made = (RdPipeOrigin){RD_PIPE_MADE_BATCH, 4u, 4u, 0u, 0.0f};
+        rd__cdiag_pass_text(&q, text, sizeof(text));
+        CHECK(strstr(text, "alpha 0x44 made in a batch of 4 on 4 threads in 0.0 ms") != NULL);
+        q.made = (RdPipeOrigin){RD_PIPE_MADE_ALONE, 1u, 1u, 0u, 512.7f};
+        rd__cdiag_pass_text(&q, text, sizeof(text));
+        CHECK(strstr(text, "made alone at its first use in 512.7 ms") != NULL);
+        q.made = (RdPipeOrigin){RD_PIPE_MADE_QUEUE, 4u, 7u, 0u, -1.0f};
+        rd__cdiag_pass_text(&q, text, sizeof(text));
+        CHECK(strstr(text, "made in the twins' queue's batch of 7 on 4 threads") != NULL &&
+              strstr(text, "threads in") == NULL);
+        q.made = (RdPipeOrigin){RD_PIPE_MADE_BACKGROUND, 1u, 8u, 0u, 3.0f};
+        rd__cdiag_pass_text(&q, text, sizeof(text));
+        CHECK(strstr(text, "made in the background set's batch of 8 on 1 thread in 3.0 ms") !=
+              NULL);
+        printf("origin: %s\n", text);
+    }
     rd__cdiag_passes_text(1, text, sizeof(text));
     CHECK(strncmp(text, "1: ", 3) == 0 && strstr(text, "; 2: ") != NULL &&
           strstr(text, "; 3: ") != NULL);

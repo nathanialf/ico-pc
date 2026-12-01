@@ -729,6 +729,18 @@ static bool nsDiagReplay(void *ctx, uint8_t *px, size_t size)
     return replayRead(d->f, d->t, px, size);
 }
 
+static void gatherAll(const RdFrame *f);
+
+/* texels of x apart from y */
+static uint64_t nsApart(const uint8_t *x, const uint8_t *y, size_t size)
+{
+    uint64_t n = 0;
+    for (size_t i = 0; i + 3u < size; i += 4u) {
+        n += memcmp(x + i, y + i, 4u) != 0 ? 1u : 0u;
+    }
+    return n;
+}
+
 static void nsDiagnose(const RdFrame *f, RdTargetRec *t, const uint8_t *ref, const uint8_t *nat,
                        size_t size, uint64_t differ)
 {
@@ -749,6 +761,30 @@ static void nsDiagnose(const RdFrame *f, RdTargetRec *t, const uint8_t *ref, con
     char words[2][320];
     const int self = rd__native_self();
     rd__native_self_set(1); /* the reference: every native draw held */
+    /* the reference again with its own pipelines (none turned), right after
+       the native replay, then after a gathering replay of the frame as the
+       check's own reference came after one: 0 from the native replay's
+       picture where the pipelines made again below give it too says the
+       reference's first replay, not its pipelines, drew otherwise; 0 from
+       the reference's first says its pipelines draw it so */
+    char own[2][192];
+    for (int m = 0; m < 2; m++) {
+        if (m == 1) {
+            gatherAll(f); /* nothing drawn; every key made already */
+        }
+        if (x != NULL && replayRead(f, t, x, size)) {
+            snprintf(own[m], sizeof(own[m]),
+                     "%s: %llu of %llu texels apart from the native replay's picture, %llu from "
+                     "the reference's first",
+                     m == 0 ? "with its own pipelines"
+                            : "after a gathering replay as the check's own",
+                     (unsigned long long)nsApart(x, nat, size), (unsigned long long)(size / 4u),
+                     (unsigned long long)nsApart(x, ref, size));
+        } else {
+            snprintf(own[m], sizeof(own[m]), "%s: not run (a replay or the readback failed)",
+                     m == 0 ? "with its own pipelines" : "after a gathering replay");
+        }
+    }
     NsDiagCtx ctx = {f, t};
     for (int m = 0; m < 2; m++) {
         uint64_t toNat = 0, toRef = 0, turned = 0;
@@ -769,8 +805,9 @@ static void nsDiagnose(const RdFrame *f, RdTargetRec *t, const uint8_t *ref, con
     rd__native_self_set(self);
     free(x);
     rd__log("native draw: start-up check failed: %llu of %llu pixels apart | the reference drawn "
-            "again %s | %s",
-            (unsigned long long)differ, (unsigned long long)(size / 4u), words[0], words[1]);
+            "again %s | %s | %s | %s",
+            (unsigned long long)differ, (unsigned long long)(size / 4u), own[0], own[1], words[0],
+            words[1]);
 }
 
 /* the frame's pipelines gathered and made before the timed replays (the
@@ -783,8 +820,6 @@ static bool pushMeshBatches(RdFrame *f, RdMesh mesh, int c, uint32_t key, uint32
     s_pushBatches = 1;
     return ok;
 }
-
-static void gatherAll(const RdFrame *f);
 
 static bool sideFrame(const RdFrame *fr, RdTargetRec *t, uint8_t *a, uint8_t *b, size_t size,
                       SideFrame *x)

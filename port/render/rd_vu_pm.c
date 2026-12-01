@@ -891,8 +891,16 @@ static bool vpmReplayRead(const RdFrame *f, RdTargetRec *t, uint8_t *px, size_t 
 }
 
 /* the frame's pipelines made before its compared replays (rd_vu_lean.c
-   vlGatherAll's form) */
-static void vpmGatherAll(const RdFrame *f)
+   vlGatherAll's form): the ordinary ones gathered and made on the workers;
+   the entries' keys, which a pass asks for only once its own pipeline is
+   made (rd_replay_vu.c: a pass without one is not drawn, so a gathering
+   replay never reaches the entry's hook for it), queued by the replays
+   after and made at once, waited for, until a replay queues none
+   (VPM_MAKE_ROUNDS at most): every pipeline the compared replays bind is
+   made before they draw.  The replays it took into *rounds */
+#define VPM_MAKE_ROUNDS 4
+
+static void vpmGatherAll(const RdFrame *f, uint32_t *rounds)
 {
     rd__replay_set_window(UINT32_MAX, 0);
     rd__pipeline_gather(true);
@@ -904,10 +912,14 @@ static void vpmGatherAll(const RdFrame *f)
         bool stopped = false;
         (void)rd__pipeline_create_gathered(&stopped);
     }
-    for (int round = 0; round < 2 && !rhi_device_lost(); round++) {
+    for (int round = 0; round < VPM_MAKE_ROUNDS && !rhi_device_lost(); round++) {
         (void)rd__replay_frame(f, 0, false);
         rhi_wait_idle();
-        rd__pipeline_twin_tick(true);
+        (*rounds)++;
+        if (rd__pipeline_twin_queued() == 0u) {
+            break; /* this replay bound nothing not made */
+        }
+        (void)rd__pipeline_twin_make_all();
     }
 }
 
@@ -924,6 +936,25 @@ static void vpmVerdict(bool pass, const char *words)
         }
         snprintf(s_vpm.why, sizeof(s_vpm.why), "off for the run (self-test %s)", words);
     }
+    stateLine();
+}
+
+/* the check could not get its pipelines (rd__vpm_selftest: its entries'
+   keys made at once and its arms drawn a second time, and a replay still
+   bound one not made): held, as before it ran, its modules released, its
+   verdict left to the next start's checks; never "failed", never off for
+   the run for it */
+static void vpmHeldNotRun(const char *words)
+{
+    s_vpm.state = VPM_HELD;
+    s_vpm.test = -1;
+    for (int i = 0; i < RD_VPM_ENTRIES; i++) {
+        s_vpm.entryOk[i] = false;
+    }
+    snprintf(s_vpm.why, sizeof(s_vpm.why),
+             "held (self-test %s; tried again at the next start: nothing turned until it "
+             "passes)",
+             words);
     stateLine();
 }
 
@@ -975,12 +1006,16 @@ typedef struct VpmRun {
     size_t differ, first, drawn, unsteady;
     int badArm;
     uint64_t ent[RD_VPM_ENTRIES], kept[RD_VPM_REASONS];
+    uint32_t rounds; /* the replays that made its entries' pipelines (vpmGatherAll) */
+    uint32_t tries;  /* its arms drawn (twice: a pass not made the first time) */
 } VpmRun;
 
 static void vpmArms(const RdFrame *f, RdTargetRec *t, uint8_t *a, uint8_t *b, uint8_t *c,
                     size_t size, bool native, VpmRun *r)
 {
+    const uint32_t rounds = r->rounds; /* kept over a run again */
     memset(r, 0, sizeof(*r));
+    r->rounds = rounds;
     r->badArm = -1;
     const int nativeSelf = rd__native_self();
     const int arms = native ? 2 : 1;
@@ -990,7 +1025,7 @@ static void vpmArms(const RdFrame *f, RdTargetRec *t, uint8_t *a, uint8_t *b, ui
         }
         s_vpm.holding = true;
         s_vpm.testing = true; /* the on arm's keys gathered and made first */
-        vpmGatherAll(f);
+        vpmGatherAll(f, &r->rounds);
         /* without the entries (vu_np_ps), with them, without again */
         s_vpm.testing = false;
         r->okC = vpmReplayRead(f, t, c, size);
@@ -1111,11 +1146,20 @@ void rd__vpm_selftest(RdTargetRec *t)
     r.badArm = -1;
     if (built) {
         vpmArms(&f, t, a, b, c, size, native, &r);
+        r.tries = 1;
+        if (r.okA && r.okB && r.okC && r.kept[RD_VPM_UNMADE] != 0u && !rhi_device_lost()) {
+            /* a pass drew through vu_np_ps for want of its entry's pipeline:
+               the queue made at once, the arms drawn again (never a verdict
+               on a replay that bound a pipeline not made) */
+            (void)rd__pipeline_twin_make_all();
+            vpmArms(&f, t, a, b, c, size, native, &r);
+            r.tries = 2;
+        }
     }
     g_rd.msaaBlocked = wasBlocked;
     rd__pipeline_twin_forget_queued(); /* its frame's keys */
     char words[1500];
-    bool pass = false;
+    bool pass = false, notMade = false;
     char ew[700];
     const uint64_t total = vpmEntryWords(&r, ew, sizeof(ew));
     if (!built || !r.okA || !r.okB || !r.okC) {
@@ -1143,8 +1187,17 @@ void rd__vpm_selftest(RdTargetRec *t)
                  "not run: no vu_np_ps pass in its frame (the native draw %s, SCENE at %gx%g): no "
                  "pass of play takes them here",
                  native ? "drawing" : "off", (double)t->sx, (double)t->sy);
-    } else if (r.drawn == 0u || total < 2u || r.kept[RD_VPM_TEXTURE] == 0u ||
-               r.kept[RD_VPM_UNMADE] != 0u) {
+    } else if (r.kept[RD_VPM_UNMADE] != 0u) {
+        /* the entries' pipelines not made when the replays drew: no
+           verdict on the entries, the unit held, never "failed" */
+        notMade = true;
+        snprintf(words, sizeof(words),
+                 "not run: pipelines not made (%llu passes drew through vu_np_ps for want of "
+                 "their entry's pipeline after %u replays that made them and %u draws of its "
+                 "arms; %llu passes through the entries)",
+                 (unsigned long long)r.kept[RD_VPM_UNMADE], r.rounds, r.tries,
+                 (unsigned long long)total);
+    } else if (r.drawn == 0u || total < 2u || r.kept[RD_VPM_TEXTURE] == 0u) {
         snprintf(words, sizeof(words),
                  "failed: not tested (%zu texels drawn, %llu passes through the entries, the "
                  "decal's refused %llu, not made %llu)",
@@ -1159,9 +1212,10 @@ void rd__vpm_selftest(RdTargetRec *t)
         vpmUndrawn(&r, nd, sizeof(nd));
         snprintf(words, sizeof(words),
                  "passed: the same bytes on %ux%u texels in %d arm%s, %zu drawn, the native draw "
-                 "%s, passes %s, the decal's refused %llu, %s, in %.1f ms",
+                 "%s, passes %s, the decal's refused %llu, %s, its entries' pipelines made in %u "
+                 "replays, in %.1f ms",
                  t->tw, t->th, arms, arms == 1 ? "" : "s", r.drawn, native ? "drawing" : "off", ew,
-                 (unsigned long long)r.kept[RD_VPM_TEXTURE], nd, rd__now_ms() - t0);
+                 (unsigned long long)r.kept[RD_VPM_TEXTURE], nd, r.rounds, rd__now_ms() - t0);
     }
     rd__frame_free(&f);
     const uint32_t released = rd__pipeline_forget_since(pipeMark);
@@ -1180,11 +1234,15 @@ void rd__vpm_selftest(RdTargetRec *t)
     if (pass) {
         const size_t at = strlen(words);
         snprintf(words + at, sizeof(words) - at, ", its %u pipelines released", (unsigned)released);
-    } else if (!made) {
-        rd__vpm_shutdown();
+    } else if (!made || notMade) {
+        rd__vpm_shutdown(); /* held without its check: nothing of it on the device */
     }
     free(a);
     free(b);
     free(c);
+    if (notMade) {
+        vpmHeldNotRun(words);
+        return;
+    }
     vpmVerdict(pass, words);
 }

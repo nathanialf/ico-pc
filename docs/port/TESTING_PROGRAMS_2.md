@@ -755,8 +755,13 @@ page's do ([Reading the entries](TESTING_PROGRAMS.md#reading-the-entries)).
   native draw, with and without dual-source blending: `ICO_RD_VU_PM=0` against `=1`, the pictures
   byte for byte, the stats' passes through the entries above 0 over the list with dual-source
   blending and none without it; `_selftest`: `=held` under `--game-selftests`, the self-test
-  passed with every entry drawn, the same bytes; `_sabotage`: refused, nothing through the entries, the same bytes. No
-  device: SKIP.
+  passed with every entry drawn, the same bytes; `_sabotage`: refused, nothing through the entries, the same bytes;
+  `rd_vu_pm_unmade` (`MODE=unmade`): the list's first fixture with dual-source blending, `=held`
+  with `ICO_RD_VU_LEAN=0` and `ICO_RD_TWIN_FAKE_UNMADE=once`, the self-test passed with its
+  entries' pipelines made in 2 replays or more, the same bytes; `rd_vu_pm_nevermade`
+  (`MODE=nevermade`, `=1`): "held (self-test not run: pipelines not made (", never off for the run,
+  nothing through the entries, the same bytes
+  ([RENDER_PERF_2.md](RENDER_PERF_2.md#a-checks-pipelines-made-before-it-draws)). No device: SKIP.
 - `rd_menu_lean_test.c` (`rd_menu_lean`), `rd_menu_lean_ab.cmake` (`rd_menu_lean_ab`, `_sabotage`):
   the pause menu's textured draws by their own entries, the gate on the paused frame's forms and
   its refusals, the entries' names and slots, the shader file; the fixtures byte for byte against
@@ -774,14 +779,23 @@ page's do ([Reading the entries](TESTING_PROGRAMS.md#reading-the-entries)).
   DrawCB's words, a turn kept beside the given; the bound held; two replays compared (alike but the
   entry: 0 apart; a DrawCB word apart, named by its pass; a key's Z write apart; one pipeline id for
   two keys counted); the words of a pass, of the list cut at its room, of the frame drawn again both
-  ways and "not run". CPU only.
+  ways and "not run"; how a bound pipeline was made in a pass's words (not the cache's: "how not
+  known"; alone, a batch, the background set, the twins' queue, with batch, threads and time).
+  CPU only.
 - `rd_vu_lean_ab.cmake` (`rd_vu_lean_sabotage`), case added: the sabotaged failure's diagnosis lines,
-  the failed arm's passes alike both ways (0 apart, 0 pipelines for two keys), and the frame without
-  the entries drawn again through pipelines made again without the driver's cache and through it,
-  each as far from the picture with the entries as the failure counted, binds turned.
+  the failed arm's passes alike both ways (0 apart, 0 pipelines for two keys), the frame without the
+  entries drawn again with its own pipelines after the frame without the probe (0 from the picture
+  without the entries, as far from the one with them as the failure counted), and through pipelines
+  made again without the driver's cache and through it, each as far from the picture with the
+  entries as the failure counted (the fresh one 0 from the one without), binds turned.
+  `rd_vu_lean_unmade` and `rd_vu_lean_nevermade` (`MODE=unmade`, `nevermade`): as
+  `rd_vu_pm_unmade` and `_nevermade` above, `ICO_RD_VU_LEAN=held` with
+  `ICO_RD_TWIN_FAKE_UNMADE=once` (passed, its entries' pipelines made in 2 replays or more) or `=1`
+  (held, not run, never failed, nothing through the entries).
 - `rd_native_selftest.cmake` (`rd_native_selftest`), case added: in the `failed` run (the sabotage
-  `missing`) the diagnosis's passes line, and the reference drawn again through pipelines made
-  again both ways, 0 from the reference's own picture and as far from the native replay's as the
+  `missing`) the diagnosis's passes line with how a pass's pipeline was made, and the reference
+  drawn again with its own pipelines, after a gathering replay, and through pipelines made again
+  both ways, each 0 from the reference's own picture and as far from the native replay's as the
   gate counted, binds turned to pipelines made again.
 - The effect units' A/Bs, what each holds besides its own switch: `rd_crack_work_ab.cmake`
   (`rd_crack_work_ab`, `rd_crack_work_gl`) both runs `ICO_RD_CRACK_STRAIGHT=0`;

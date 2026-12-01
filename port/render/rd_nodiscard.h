@@ -339,6 +339,17 @@ void rd__pipeline_twin_tick(bool wait);
 /* the queued twin keys not begun yet forgotten (the self-test's end: its
    frames' keys, which play asks for again where it draws them) */
 void rd__pipeline_twin_forget_queued(void);
+/* A start-up check's own keys made before it draws (rd_vu_lean.c
+ * vlGatherAll, rd_vu_pm.c vpmGatherAll): every queued key made now, a batch
+ * at a time, waited for, whichever unit is on in play (the queue's tick
+ * makes its keys only while a unit that asks through it is on: rc56's vu pm
+ * check, with the lean entries off after their own check, found its fifteen
+ * keys queued and never made, "not made 15").  The keys still queued after
+ * it (0: every one made or refused by the device), and the keys queued now
+ * (rd__pipeline_twin_queued).  The tests' ICO_RD_TWIN_FAKE_UNMADE=once or 1
+ * holds them "not made yet" once or always (rd_pipeline.c twinFakeUnmade). */
+uint32_t rd__pipeline_twin_make_all(void);
+uint32_t rd__pipeline_twin_queued(void);
 /* every made pipeline of a twin destroyed and the queue emptied (the
    GPU idle); the count */
 uint32_t rd__pipeline_drop_twins(void);
