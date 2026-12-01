@@ -1024,6 +1024,19 @@ begins the next one (still never waited for in play), and the queue runs for thi
 were on: with those off this unit's keys were never made). Both 10 s lines say how long it lasted:
 `... | a pass not made yet in P pictures, the last replay R`.
 
+**Lists 0-2 on the title and the rooms.** The same script over the captured title and room frames
+finds every VU draw of lists 0-2 on SCENE in the lean entries' set (textured, MODULATE with TCC,
+an RGBA32 texel, both filters linear, no GS levels, no DATE, no PABE or FIX factor), most under
+ATE GREATER with the Z write on (the split's two passes, the `a` and `b` entries), but these: a
+premultiplied add in list 2 (this unit's `a` and `b`), and in the rooms and the boat's effects
+list 2's flares, Cs As + Cd with FBA (`st13b_flare`, 6 to 8 draws, 0.02 to 0.17 targets of GS
+pixels), which both units refuse ("blend", "blend or FBA"). The lean line's other words on the
+bench's frames come from elsewhere: "levels" and most of "blend" are lists 4-6's passes (above),
+which reach this unit after the lean gate; "texture" is the bench's floor rows that draw list 0
+untextured. So lists 0-2's cost on these frames is the lean entries' own passes, two a split
+draw, over the pixels they cover (on the lamps frame list 0 about 2.5 targets of GS pixels and list
+2 about 6.4).
+
 ## The crack fill's snapshot on the bench
 
 `port/render/rd_crack_fill.c`. On the Pixel 4 XL the fill takes no copy of SCENE: its snapshot is
