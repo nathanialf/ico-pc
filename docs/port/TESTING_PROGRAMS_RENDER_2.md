@@ -556,7 +556,8 @@ tests, from `rd_store_plan_test.c` to `rd_glow_light_ab.cmake`. The entries read
   outside, one made or drawn during another unit's check counted during and said once a unit and
   check, the lean entries' pipeline during the native draw's check between their own two checks,
   a unit's own inside its check and anything after its last check not counted, nested checks; the
-  round's three lines and the second round's word for word; the watch off counts nothing. Its lines go to the file of
+  round's three lines and the second round's word for word; the watch off counts nothing; a line
+  the bench's switches repeat written once, with its note once. Its lines go to the file of
   argv[1]. CPU only.
 - `rd_start_checks_order.cmake` (`rd_start_checks_order`; `rd_start_checks.cmake`):
   `fx-mali-frame` under `--game-selftests` at the Pixel 4 XL's setting with

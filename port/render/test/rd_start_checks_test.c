@@ -18,13 +18,17 @@
  *            turn as their own only for the outer unit;
  *   lines    the round's three lines (sizes, times, the made-before list)
  *            and the second round's "again" lines without the turn rule;
- *   watch    ICO_RD_CHECKS_WATCH=0: nothing counted. */
+ *   watch    ICO_RD_CHECKS_WATCH=0: nothing counted;
+ *   repeat   a line written while the bench switches is written once; the
+ *            same line outside the switches is always written; the note of
+ *            the first dropped line once. */
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
 #include "rd_internal.h"
 #include "rd_start_checks.h"
+#include "rd_log_repeat.h"
 
 static int failures;
 #define CHECK(c)                                                                                   \
@@ -234,12 +238,41 @@ static void testUnwatched(void)
     setEnv("ICO_RD_CHECKS_WATCH", "");
 }
 
+static void testRepeat(void)
+{
+    logBegin();
+    rd__log("a1x: state: on (the build's default)");
+    rd__log("a1x: state: on (the build's default)");
+    rd__log_repeat_quiet(true);
+    rd__log("a1x: state: %s (%s)", "off", "the bench's variant: off");
+    rd__log("a1x: state: %s (%s)", "on", "the build's default");
+    rd__log("a1x: state: %s (%s)", "off", "the bench's variant: off");
+    rd__log("a1x: state: %s (%s)", "on", "the build's default");
+    rd__log("mask: state: %s", "off (the bench's variant: off)");
+    rd__log_repeat_quiet(false);
+    rd__log("a1x: state: on (the build's default)");
+    rd__log_repeat_quiet(true);
+    rd__log("a1x: state: %s (%s)", "off", "the bench's variant: off");
+    rd__log("mask: state: %s", "off (the bench's variant: off)");
+    rd__log_repeat_quiet(false);
+    char *log = logEnd();
+    CHECK(count(log, "rd: a1x: state: on (the build's default)") == 4);
+    CHECK(count(log, "rd: a1x: state: off (the bench's variant: off)") == 1);
+    CHECK(count(log, "rd: mask: state: off (the bench's variant: off)") == 1);
+    CHECK(count(log, "rd: bench: a line its variants' switches repeat") == 1);
+    if (failures) {
+        printf("--- the log ---\n%s\n---\n", log);
+    }
+    free(log);
+}
+
 int main(int argc, char **argv)
 {
     snprintf(s_logPath, sizeof(s_logPath), "%s", argc > 1 ? argv[1] : "rd_start_checks_test.log");
     testOwners();
     testRound();
     testUnwatched();
+    testRepeat();
     printf("rd_start_checks_test: %s\n", failures ? "FAILED" : "ok");
     return failures ? 1 : 0;
 }

@@ -756,3 +756,12 @@ modules in their init at the renderer's start (`rd__a1x_hw_init` and its kind), 
 them; moving each module into its own check is each unit's change. The counters are one atomic
 load a draw while no round is open and the watch is off. Tests: `rd_start_checks` (no device) and
 `rd_start_checks_order` (the game's order on a fixture; the lean entries' mutant `=leak` named).
+
+The bench's variants switch a unit off and back at every row, and each switch wrote the unit's
+state line again (a phone run of a release candidate: "a1x: screen draws above 1x ...: on (the build's default; self-test
+passed ...)" 19 times, the reduction's 54, the motion blur's and the untextured draws' 53, the
+plain sprites' and the blended sprites' 47, the softening's 37); the self-tests themselves ran once
+each (once a SCENE size for the blend, the shadow count and the fog). While the bench switches,
+a line already written once since is not written again (`rd_log_repeat.c`: `rd__log_repeat_quiet`,
+`rd__log_repeat_drop`), with one note the first time.
+

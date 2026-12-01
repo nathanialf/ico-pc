@@ -6,7 +6,7 @@
 # rd_start_checks (rd_start_checks_test, no device): the order and its out-of-order count, the
 # units' modules and pixel entries, the turns (outside every check, during another unit's check,
 # between a unit's own checks, nested checks), the round's lines word for word, the second round's,
-# the watch off.
+# the watch off, and the bench's repeated lines written once.
 # rd_start_checks_order (test/rd_start_checks_order.cmake): rd_replay_tool --game-selftests on
 # fx-mali-frame at the Pixel 4 XL's setting with ICO_RD_CHECKS_WATCH=1: the round's line with 0
 # out of order and 0 made or drawn by a unit during another's check, the times line naming the
