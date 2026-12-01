@@ -28,7 +28,11 @@
  *             for another pair) gives another frame than the full path's, so
  *             the frames test above would catch a stale pairing
  *   centroid  a rigid mesh's centroid kept while its stream is unchanged and
- *             made again after rd_update_vu_mesh */
+ *             made again after rd_update_vu_mesh
+ *   pivots    64 skinned meshes' bone pivots asked at two presents: all
+ *             made at the first and all kept at the second (the 32-place
+ *             table before kept fewer), the same doubles, the values the
+ *             vertices' weighted centroid; a rewritten stream made again */
 #include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -697,6 +701,101 @@ static void testCentroid(void)
     rd_destroy_vu_mesh(m);
 }
 
+/* -------------------------------------------------------------- pivots */
+
+#define PIVOT_MESHES 64
+
+/* three vertices, each bound to bone 0 alone (weight 1), from (dx, -100, 0) */
+static void pivotSkinQw(float (*qw)[4], float dx)
+{
+    static const float pos[3][3] = {
+        {0.0f, -100.0f, 0.0f}, {10.0f, -100.0f, 0.0f}, {0.0f, -90.0f, 0.0f}};
+    memset(qw, 0, 16 * sizeof(qw[0]));
+    const uint32_t tag = 0x8003u;
+    memcpy(&qw[0][0], &tag, 4);
+    for (int k = 0; k < 3; k++) {
+        qw[1 + k * 5][0] = pos[k][0] + dx;
+        qw[1 + k * 5][1] = pos[k][1];
+        qw[1 + k * 5][2] = pos[k][2];
+        qw[1 + k * 5][3] = 1.0f;
+        qw[1 + k * 5 + 3][3] = k == 0 ? 0.0f : 1.0f;
+        const uint32_t addr = 16u;
+        memcpy(&qw[1 + k * 5 + 2][0], &addr, 4);
+        qw[1 + k * 5 + 2][1] = 1.0f;
+        memcpy(&qw[1 + k * 5 + 2][2], &addr, 4);
+    }
+}
+
+static RdMesh pivotSkin(float dx)
+{
+    float qw[16][4];
+    pivotSkinQw(qw, dx);
+    const RdVuBatchDesc bd = {0, 0, 0};
+    RdVuMeshDesc md;
+    memset(&md, 0, sizeof(md));
+    md.qw = (const float (*)[4])qw;
+    md.qwCount = 16;
+    md.qwPerVertex = RD_VU_QW_SKIN;
+    md.batchCount = 1;
+    md.batches = &bd;
+    return rd_create_vu_mesh(&md);
+}
+
+/* bone 0's pivot is (10 / 3 + dx, -290 / 3, 0) of weight 3, bone 1 none */
+static bool pivotAt(const double (*p)[4], float dx)
+{
+    return p && fabs(p[0][0] - (10.0 / 3.0 + dx)) < 1e-9 && fabs(p[0][1] + 290.0 / 3.0) < 1e-9 &&
+           p[0][2] == 0.0 && p[0][3] == 3.0 && p[1][3] == 0.0;
+}
+
+static void testPivots(void)
+{
+    static double first[PIVOT_MESHES][4];
+    RdMesh m[PIVOT_MESHES];
+    for (int i = 0; i < PIVOT_MESHES; i++) {
+        m[i] = pivotSkin((float)i);
+        CHECK(m[i].id != 0, "skinned mesh %d", i);
+    }
+    uint64_t made0, kept0, made1, kept1, made2, kept2;
+    rd__interp_pivot_counts(&made0, &kept0);
+    rd__interp_pivots_present();
+    for (int i = 0; i < PIVOT_MESHES; i++) {
+        const double (*p)[4] = rd__interp_skin_pivots(m[i].id);
+        CHECK(pivotAt(p, (float)i), "mesh %d: its pivot the vertices' centroid", i);
+        if (p) {
+            memcpy(first[i], p[0], sizeof(first[i]));
+        }
+    }
+    rd__interp_pivot_counts(&made1, &kept1);
+    rd__interp_pivots_present();
+    int same = 0;
+    for (int i = 0; i < PIVOT_MESHES; i++) {
+        const double (*p)[4] = rd__interp_skin_pivots(m[i].id);
+        same += p && memcmp(first[i], p[0], sizeof(first[i])) == 0;
+    }
+    rd__interp_pivot_counts(&made2, &kept2);
+    CHECK(made1 - made0 == PIVOT_MESHES && kept1 == kept0,
+          "the first present: %llu made, %llu kept", (unsigned long long)(made1 - made0),
+          (unsigned long long)(kept1 - kept0));
+    CHECK(kept2 - kept1 == PIVOT_MESHES && made2 == made1 && same == PIVOT_MESHES,
+          "the second present: %llu kept, %llu made (%d and 0 expected), %d the same",
+          (unsigned long long)(kept2 - kept1), (unsigned long long)(made2 - made1), PIVOT_MESHES,
+          same);
+    /* a rewritten stream: made again, moved */
+    float qw[16][4];
+    pivotSkinQw(qw, 500.0f);
+    CHECK(rd_update_vu_mesh(m[3], (const float (*)[4])qw), "mesh 3 rewritten");
+    rd__interp_pivots_present();
+    CHECK(pivotAt(rd__interp_skin_pivots(m[3].id), 500.0f), "mesh 3's pivot moved with its stream");
+    uint64_t made3, kept3;
+    rd__interp_pivot_counts(&made3, &kept3);
+    CHECK(made3 - made2 == 1 && kept3 == kept2, "after the rewrite: %llu made, %llu kept",
+          (unsigned long long)(made3 - made2), (unsigned long long)(kept3 - kept2));
+    for (int i = 0; i < PIVOT_MESHES; i++) {
+        rd_destroy_vu_mesh(m[i]);
+    }
+}
+
 int main(void)
 {
     printf("rd_interp_pair_test\n");
@@ -715,6 +814,7 @@ int main(void)
     testRefused();
     testStale();
     testCentroid();
+    testPivots();
     rd_destroy_vu_mesh(s_rigid);
     rd_destroy_vu_mesh(s_skin);
     rd_shutdown();

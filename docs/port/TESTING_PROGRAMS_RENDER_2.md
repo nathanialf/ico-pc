@@ -741,7 +741,9 @@ tests, from `rd_store_plan_test.c` to `rd_glow_light_ab.cmake`. The entries read
   new tick, a shutdown between two pictures, frames with no serial and a paused game's repeated tick
   each pair again. The mutation (`rd__pair_test_stale`: a kept pairing replayed for another pair of
   as many keyed draws) gives other bytes than the full path. A rigid centroid kept on the second ask
-  and made again after `rd_update_vu_mesh`.
+  and made again after `rd_update_vu_mesh`. 64 skinned meshes' pivots made at one present and all
+  kept, the same doubles, at the next (the old table of 32 places could not keep them all), the
+  values the vertices' weighted centroid, a rewritten stream made again (`rd__interp_pivot_counts`).
 - `rd_list_draws_test.c` (`rd_list_draws`; `rd_list_draws.cmake`, CPU): a list's draws by fragment entry and DATE mode (`rd_list_draws.h`, issue 179's list 3 in the deja scene): the stencil modes' DATE words (the tests of DATE 0 and DATE 1 with their pairs and tile twins, the set-ups and clears, none), the table with the out-of-range look-ups counted apart, the list picked (the most expensive, not list 0, none above 0, list 0 first among equals), the line word for word (four replays: `vu_ps no DATE in the key 62.0, sprite_ps DATE 0 by the stencil 21.0, ...`, an entry without a name `entry 9`), the rest summed past eight kinds, a list with nothing counted, a short buffer.
 - `rd_glow_offset_test.c` (`rd_glow_offset`; `rd_glow_offset.cmake`, CPU): how far the held glow's camera is from the present's (`rd_glow_offset.h`, issue 123's right wall): a screen-view of focal 512 against itself 0, a yaw of tan 0.75 384 GS pixels, its eye moved alone 0, a pitch of tan 0.25 128, the centre direction behind the other's eye and a view with none refused; the median and largest over the held presents with the refused counted, the line word for word, past the window's 512 every one counted.
 - `rd_vu_compact_play.cmake` (`rd_vu_compact_play`; `rd_vu_compact.cmake`): the Mali-G52 form's

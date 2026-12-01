@@ -2241,6 +2241,11 @@ same bytes as making it again (`port/render/rd_interp_pair.c`, `rd_interp_pair.h
   picture as before, so a later picture decides its way from the table as the first left it.
 - **The rigid pivot.** A rigid mesh's centroid, the pivot its turn is about, kept per mesh while its
   stream serial holds (`rd__interp_mesh_centroid`), as the skinned pivots are.
+- **The skinned pivots.** A skinned mesh's bone pivots (`rd__interp_skin_pivots`) are kept per
+  mesh while its stream serial holds, in a table of 256 entries found by the mesh's hash and up to 8
+  after it (a miss takes the mesh's own stale entry, a free one, or the one the longest unused). It
+  was 32 entries at one place a mesh: the Pixel 4 XL's cutscenes, 40 to 66 skinned meshes a
+  present, kept 28 to 47 % of the asks; the rest read the mesh's vertices again.
 
 What depends on alpha in its bits stays per picture: the blended camera, the re-based blocks, the
 still test, the lights' re-pairing (on the re-based blocks), the element-wise blends, a rigid

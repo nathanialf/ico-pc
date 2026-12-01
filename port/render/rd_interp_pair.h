@@ -143,5 +143,8 @@ void rd__turn_counts(uint64_t *made, uint64_t *kept);
 /* since the start: rigid meshes' centroids made, kept (rd_interp_mesh.c
  * rd__interp_mesh_centroid, kept per stream serial) */
 void rd__interp_centroid_counts(uint64_t *made, uint64_t *kept);
+/* since the start: skinned meshes' bone pivots made, kept (rd_interp_mesh.c
+ * rd__interp_skin_pivots, kept per stream serial) */
+void rd__interp_pivot_counts(uint64_t *made, uint64_t *kept);
 
 #endif /* ICO_RD_INTERP_PAIR_H */
