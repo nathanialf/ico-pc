@@ -2137,6 +2137,47 @@ N glow reductions in two passes, K in one (...)`. The rows' entry is counted on 
 too (`window: aura rows: ...`). Tests: `rd_glow_box_ab`, `rd_glow_box_sabotage`
 ([TESTING_PROGRAMS_RENDER.md](TESTING_PROGRAMS_RENDER.md)).
 
+## The glow's rows over the lamps' band
+
+In a lamps picture (the light plan's LAMPS: the title's castle, the opening) WORK2 holds the fill's
+(0, 0, 0, 0) and the lamps' meshes, and the lamps lie in a band of its rows (on the Pixel 4 XL's
+title their tiles are the top 512 to 576 of 1440 rows). The reduction's rows pass
+([The glow's reduction in two passes](#the-glows-reduction-in-two-passes)) still draws every one of
+ROWBOX's 1440 rows, each texel 16 loads of its WORK2 row: on that phone the pass list's
+`glow ROWBOX 408x1440 1 draws` is the second dearest of the glow's pieces after the paste's pass.
+
+`port/render/rd_glow_band.c` begins the rows pass with ROWBOX cleared to 0 (an integer target: every
+channel 0) in place of DONT_CARE and draws its one triangle under a scissor over the lamps' rows
+alone. The rows come from `rd_lamps.c` (`rd__lamps_lit_rows`): the union of the lamps' and the sun's
+fans' boxes the lamps' pass area already relies on ([The lamps' glow for
+less](RENDER_POST.md#the-lamps-glow-for-less)), clipped to WORK2, given in a LAMPS picture whose scan
+knew every box, saw nothing else written into WORK2 and found the fill before the reduction, with
+WORK2 at its full size and no pass window, and whose passes on WORK2 from the fill to the reduction
+began with the fill's CLEAR to (0, 0, 0, 0), then loaded. Why the bytes are the same: a ROWBOX texel
+`(c, y)` reads WORK2's row `y` alone (`fx_kernel_row` and the fixed taps load `int2(x, pos.y)`), and
+is `R' = (16 R + Dx / 2) / Dx`; a row outside the band is all (0, 0, 0, 0), TEXA leaves a zero texel
+zero for an RGBA32 source (the gate), so `R = 0` and `R' = 0`, what the clear leaves. The rows inside
+the band, WORK0's sum and everything after it are drawn as before.
+
+On in a release candidate behind its start-up self-test (`RD_GLOW_BAND_DEFAULT`), off in a release
+and for a start after a lost one; `ICO_RD_GLOW_BAND=0|1|sabotage` ([TESTING.md](TESTING.md)). The
+self-test (`glow band`, the start-up checks' last): a random source whose rows outside a band are 0
+read into a ROWBOX three times through the rows pass's key as play picks it (every row with
+DONT_CARE, the band after the clear, every row again), read back and compared texel for texel, three
+bands (the middle at the phone's step 240, the top at 295, the bottom at 131 with both clamps); the
+sabotage leaves its band one row short, so it refuses. The rc bench's row "the glow's rows pass over
+every row of WORK2 (not the lamps' rows alone, the rest of ROWBOX cleared)" draws the other way.
+Lines: `rd: glow band: asked, held until its start-up self-test passes (a release candidate's
+default): ...`, `rd: glow band: on (self-test passed: 38016 texels of ROWBOX the same with the band
+cleared and drawn as drawn whole, three bands at steps 240, 295 and 131 by fx_aura_rows_ps)` or
+`off for the run (self-test failed at texel ...)`, once `rd: glow band: the glow's rows pass drawn
+over WORK2's rows A to B of 1440 alone (the lamps' boxes), ROWBOX cleared to 0 first, frame F
+(reported once)`, a reason it drew every row once each; the 10 s `window: glow band: N of M glow
+rows passes over the lamps' rows alone (R of T ROWBOX rows drawn, the rest cleared), K over every
+row (...)`; `--stats`: `stats: glow band on|off (self-test ...): N glow rows passes over the lamps'
+rows alone (R of T rows drawn), K over every row (...)`. Tests: `rd_glow_band`, `rd_glow_band_ab`,
+`rd_glow_band_sabotage` ([TESTING_PROGRAMS_RENDER.md](TESTING_PROGRAMS_RENDER.md)).
+
 ## The shadow tiles' masks
 
 `port/render/rd_shadow_tile.c` keeps up to four RGBA8 textures of its own (not named targets), one

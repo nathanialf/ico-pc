@@ -462,6 +462,29 @@ void rd__lamps_counts(uint64_t *areas, uint64_t *whole, uint64_t *pads);
  * rd__lamps_clip_box) */
 void rd__lamps_box_counts(uint64_t *pics, uint64_t *known, uint64_t *clipped);
 
+/* The lamps' rows of WORK2 for the glow's rows pass (rd_glow_band.h): in a
+ * LAMPS picture whose scan knew every lamp's box (and the sun's fans'), saw
+ * nothing else written into WORK2 and found the fill before the reduction,
+ * with WORK2 at its full size (not LOWRES) and no pass window, every texel
+ * of WORK2 outside the union of those boxes holds (0, 0, 0, 0) when the
+ * reduction reads it, once the replay's passes on WORK2 from the fill to
+ * the reduction began with the fill's CLEAR to (0, 0, 0, 0) and then loaded
+ * (rd__pass_area_begin's hook notes each; any other begin there breaks
+ * it).  rd__lamps_lit_rows answers at the reduction (the walk at the
+ * scan's reduction ordinal): RD_LAMPS_LIT_ROWS with *y0 .. *y1 the box's
+ * rows clipped to [0, texH) (empty when no lamp lies on WORK2), else why
+ * not.  WORK2 rows outside them are wholly (0, 0, 0, 0). */
+enum {
+    RD_LAMPS_LIT_ROWS = 0,
+    RD_LAMPS_LIT_PLAN,  /* not a LAMPS picture's scan, or another replay's */
+    RD_LAMPS_LIT_BOX,   /* a box not known, another write into WORK2, a pass window */
+    RD_LAMPS_LIT_CLEAR, /* WORK2 not begun with the fill's CLEAR to 0, or begun otherwise */
+    RD_LAMPS_LIT_ORDER, /* not the scan's reduction, LOWRES, or another height */
+    RD_LAMPS_LIT_COUNT
+};
+
+int rd__lamps_lit_rows(uint32_t texH, uint32_t *y0, uint32_t *y1);
+
 #ifdef __cplusplus
 }
 #endif

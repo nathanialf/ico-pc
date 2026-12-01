@@ -643,6 +643,7 @@
 #include "rd_glow_box.h"         /* --stats: the glow's reduction in two passes */
 #include "rd_depth_alone.h"      /* --stats: the depth copied without its stencil */
 #include "rd_tail_depth.h"       /* --stats: the last step without SCENE's dead depth */
+#include "rd_glow_band.h"        /* --stats: the glow's rows over the lamps' rows alone */
 #include "rd_fog_early.h"        /* --stats: the fog inside SCENE's pass */
 #include "rd_turn_all.h"         /* the present turned whole: its self-test, its line */
 #include "rd_mblur_pass.h"       /* --stats: the motion blur in SCENE's open pass */
@@ -3072,6 +3073,12 @@ int main(int argc, char **argv)
         if (getenv("ICO_RD_COUNT_STRAIGHT") != NULL) {
             (void)rd__count_straight_selftest();
         }
+        /* the glow's rows over the lamps' rows alone where ICO_RD_GLOW_BAND
+         * asks (rd_glow_band.c: the game runs it with rd_fog_selftest's last
+         * checks; held until it passes, so its A/B needs it here) */
+        if (getenv("ICO_RD_GLOW_BAND") != NULL) {
+            (void)rd__glow_band_selftest();
+        }
         /* the rate card, as the window runs it after the fog's self-test
            (rd_ratecard.h: only under ICO_RD_RATECARD=1 or a results file) */
         rd_rate_card();
@@ -3994,6 +4001,8 @@ int main(int argc, char **argv)
                 printf("%s: stats: %s\n", dump, ct);
             }
             rd__mblur_axis_text(ct, sizeof(ct)); /* rd_mblur_axis.c */
+            printf("%s: stats: %s\n", dump, ct);
+            rd__glow_band_text(ct, sizeof(ct)); /* rd_glow_band.c */
             printf("%s: stats: %s\n", dump, ct);
         }
         /* the screen sprites', the fold's and the present's straight-line

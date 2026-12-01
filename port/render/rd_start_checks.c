@@ -27,6 +27,7 @@
 #include "rd_count_straight.h"
 #include "rd_depth_alone.h"
 #include "rd_tail_depth.h"
+#include "rd_glow_band.h"
 #include "rd_vu_early.h"
 #include "rd_paste_spec.h"
 #include "rd_reduce_spec.h"
@@ -160,6 +161,8 @@ static const CheckEntry kChecks[RD_CHECK_COUNT] = {
                              "the last step without SCENE's dead depth", false},
     [RD_CHECK_VU_EARLY] = {"vu early", NULL, rd__vez_selftest,
                            "the premultiplied passes' depth test before their pixels", false},
+    [RD_CHECK_GLOW_BAND] = {"glow band", NULL, rd__glow_band_selftest,
+                            "the glow's rows over the lamps' rows alone", false},
 };
 
 /* the units' own modules by name: an entry ending in '_' a prefix, else the

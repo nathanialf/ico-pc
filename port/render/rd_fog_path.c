@@ -1603,7 +1603,9 @@ bool rd_fog_selftest(void)
            entries' checks, at SCENE's own size where it and DISPLAY are
            made), the last step without SCENE's dead depth (rd_tail_depth.c),
            the early twins of the entries with a discard (rd_vu_early.c:
-           after the lean and premultiplied entries' own checks, on SCENE) */
+           after the lean and premultiplied entries' own checks, on SCENE),
+           the glow's rows over the lamps' rows alone (rd_glow_band.c: after
+           the rows pass's own entries' check, textures of its own) */
         rd__checks_run(RD_CHECK_MBLUR_AXIS, (RdCheckId)(RD_CHECK_COUNT - 1), selftestName);
         /* what the window does after them is not the last test's */
         selftestName("the start after the self-tests");

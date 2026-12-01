@@ -190,5 +190,7 @@ include("${CMAKE_CURRENT_LIST_DIR}/rd_vu_early.cmake")
 include("${CMAKE_CURRENT_LIST_DIR}/rd_depth_alone.cmake")
 # the last step without SCENE's dead depth (rd_tail_depth.c) and its tests
 include("${CMAKE_CURRENT_LIST_DIR}/rd_tail_depth.cmake")
+# the glow's rows pass over the lamps' rows alone (rd_glow_band.c) and its tests
+include("${CMAKE_CURRENT_LIST_DIR}/rd_glow_band.cmake")
 # the start-up checks' order, times, sizes and turns (rd_start_checks.c)
 include("${CMAKE_CURRENT_LIST_DIR}/rd_start_checks.cmake")

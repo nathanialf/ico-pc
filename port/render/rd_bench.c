@@ -56,6 +56,7 @@
 #include "rd_shadow_box.h"     /* the triangles clipped (RD_BENCH_S_SB_CLIP) */
 #include "rd_count_straight.h" /* the count by a fixed window (RD_BENCH_S_COUNT_STRAIGHT) */
 #include "rd_glow_box.h"       /* the glow's reduction in two passes (RD_BENCH_S_GLOW_BOX) */
+#include "rd_glow_band.h"      /* the glow's rows over the lamps' rows (RD_BENCH_S_GLOW_BAND) */
 #include "rd_depth_alone.h"    /* the depth copied without its stencil (RD_BENCH_S_DEPTH_ALONE) */
 #include "rd_post_lean.h"  /* the paste's and the motion blur's lean entries (RD_BENCH_S_PL_*) */
 #include "rd_mblur_axis.h" /* the motion blur's inside by its table (RD_BENCH_S_MBLUR_AXIS) */
@@ -577,6 +578,9 @@ static void switchesRestore(void)
     if (s_sw.set[RD_BENCH_S_GLOW_BOX]) {
         rd__glow_box_force(-1); /* rd_glow_box.c */
     }
+    if (s_sw.set[RD_BENCH_S_GLOW_BAND]) {
+        rd__glow_band_force(-1); /* rd_glow_band.c */
+    }
     if (s_sw.set[RD_BENCH_S_DEPTH_ALONE]) {
         rd__depth_alone_force(-1); /* rd_depth_alone.c */
     }
@@ -956,6 +960,9 @@ static void switchSetHere(int sw)
         break;
     case RD_BENCH_S_GLOW_BOX:
         rd__glow_box_force(rd__glow_box_wanted() ? 0 : 1);
+        break;
+    case RD_BENCH_S_GLOW_BAND:
+        rd__glow_band_force(rd__glow_band_on() ? 0 : 1);
         break;
     case RD_BENCH_S_DEPTH_ALONE:
         rd__depth_alone_force(rd__depth_alone_on() ? 0 : 1);
@@ -2264,6 +2271,19 @@ int rd_bench_candidates(const RdBenchFrame *b, RdBenchVariant *out, int max)
                    "sum)",
              RD_BENCH_S_GLOW_BOX, 1);
     }
+    /* the glow's rows pass over the lamps' rows alone the other way, where
+     * its self-test passed and the reduction is drawn in two passes
+     * (rd_glow_band.c): exact; the row changes only which of ROWBOX's rows
+     * the rows pass draws (the rest cleared to the 0 their rows give) */
+    if (HAS(RD_BENCH_C_CHAIN) && rd__glow_box_wanted() && rd__glow_band_test_state(NULL) == 1) {
+        cand(out, max, &n,
+             rd__glow_band_on()
+                 ? "the glow's rows pass over every row of WORK2 (not the lamps' rows alone, the "
+                   "rest of ROWBOX cleared)"
+                 : "the glow's rows pass over the lamps' rows of WORK2 alone (the rest of ROWBOX "
+                   "cleared)",
+             RD_BENCH_S_GLOW_BAND, 1);
+    }
     /* the depth copies the other way, where the self-test passed
      * (rd_depth_alone.c): exact; the row changes only whether a depth copy
      * (the fog's, taken at the shadow break or at the fog) carries its
@@ -2977,6 +2997,7 @@ static unsigned swFamily(int sw)
     case RD_BENCH_S_ARENA_OLD:
     case RD_BENCH_S_HELD_TWICE:
     case RD_BENCH_S_GLOW_BOX:
+    case RD_BENCH_S_GLOW_BAND:
         return ICO_BENCH_FAM_GLOW;
     case RD_BENCH_S_FX_PLAIN:
     case RD_BENCH_S_FX_BLEND:
