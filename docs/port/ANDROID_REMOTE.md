@@ -277,7 +277,10 @@ python3 -I tools/phone_run.py --device HOST:PORT pull --label LABEL
   address, whose port changes when wireless debugging is turned off and on. A dropped connection
   is tried again at each health check.
 - **The waits.** A wait reads `status.txt` and blocks on the `IcoRemote` lines (`adb logcat -s
-  IcoRemote:I`) with a timeout; a command's wait ends on its `cmd_last`.
+  IcoRemote:I`) with a timeout; a command's wait ends on its `cmd_last`. While the status says
+  `bench=running` a command's timeout does not count down: the run holds the game's pump and the
+  command waits behind it (a title run the game began by itself lasts up to the bench's cap,
+  300 s on a phone). `bench-run`'s own wait counts down throughout.
 - **The phone's health**, checked during every wait: the status's `seq` standing still for 20 s
   (`--hung-after`: the window's loop is held) once the game's Main tick has begun (before it the
   app may be preparing its graphics, minutes on a phone's first start, without turning that
@@ -291,8 +294,14 @@ python3 -I tools/phone_run.py --device HOST:PORT pull --label LABEL
   command at all until the status says `stage=title` (the opening plays to the title by
   itself), until the bench's run at the title begins (at most `--title-bench-wait`, 60 s; none
   begins when no frame of the opening was kept, said in the summary) and until it has ended by
-  itself; its files pulled into `<out>/<label>/title/` and each of its frames' baseline (the
-  CSV's first row of the frame: the picture and GPU ms) named in the summary. With
+  itself; its files pulled into `<out>/<label>/title/1/` and each of its frames' baseline (the
+  CSV's first row of the frame: the picture and GPU ms) named in the summary. A run that reached
+  the bench's cap leaves frames held (the manifest's `held`), and the game begins another run at
+  the title by itself for them: while any is held, still nothing is sent, the next run is waited
+  for (its start at most `--title-bench-wait`, its end at most `--bench-timeout`) and pulled into
+  `title/2/`, `title/3/`, ..., its new frames' baselines named, at most `--title-benches` runs
+  (default 4). At the bound with frames still held the summary says so and the plan goes on (the
+  game may begin one more run before it takes New Game; the command's wait does not count it). With
   `--skip-opening-scenes`: `title` and the title run stopped instead. Then `new-game`, then no
   command at all until the status says `control=1` and `first_room=1` and keeps saying it for
   `--control-settle` Main ticks (30; on a phone a scene's change was seen to show the
@@ -318,7 +327,10 @@ python3 -I tools/phone_run.py --device HOST:PORT pull --label LABEL
 - **The pull.** The manifest's files, `status.txt` and `manifest.txt` into `<out>/<label>/`.
 - **The end.** One line, `phone_run: <label> <plan>: ok: ...` with the load, the frame kept, the
   bench's end, its rows and differences, the battery and the folder, or `FAILED (<kind>): ...`.
-  Exit 0, 1 on a failure, 2 for a bad call.
+  Exit 0, 1 on a failure, 2 for a bad call. A failed plan leaves the app as it is (it is not
+  stopped; a bench run in progress ends by itself): the last status is printed whole, the latest
+  bench run's files are pulled into `<out>/<label>/at-failure/` and the line says `the app left
+  running as it is, not stopped (last status: ...)`.
 
 ## The release build holds none of it
 
@@ -357,7 +369,7 @@ input: a key pressed and let go between two reads of the pad kept down for the g
 | `remote_cmd` (`port/platform/test/remote_cmd_test.c`) | every verb with its arguments and defaults, the refusals, the buttons' and sticks' words, the presses' pad scripts, the command files' names and completeness, the helpers' presses on every screen |
 | `remote_status` (`port/platform/test/remote_status_test.c`) | the status's keys in order, what is a change of state, the system log line, the atomic write (whole, replaced, no temporary name left, a missing folder refused), the manifest, the bench's screen words |
 | `key_hold` (`port/input/test/key_hold_test.c`) | a key pressed and let go in one pump kept down until a read, let go after it, the bound, the focus lost |
-| `phone_run` (`tools/test/phone_run_test.py`) | the host's tool against a fake adb: the waits, a timeout, the status standing still, the process gone, the app not in front, too warm, the reconnect by mDNS, the manifest's pull, the first-room plan end to end |
+| `phone_run` (`tools/test/phone_run_test.py`) | the host's tool against a fake adb: the waits, a timeout, the status standing still, the process gone, the app not in front, too warm, the reconnect by mDNS, the manifest's pull, the first-room plan end to end; `new-game-through` with three frames at the title and one timed a run (three title runs pulled, nothing sent before the third ended), the `--title-benches` bound (said, and New Game waiting out a title run longer than its timeout), a failed run (the app not stopped, the last status, the files pulled) |
 | `rc_tools_gate`, `rc_tools_binary` | above |
 
 What no test here can show: the remote on a phone. The window's side is checked by compiling it

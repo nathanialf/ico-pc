@@ -17,7 +17,12 @@ page's do ([Reading the entries](TESTING_PROGRAMS.md#reading-the-entries)).
   `new-game-through` over a scripted opening and scenes (no command file written from the start
   until the title bench has ended, nor between New Game and the boy in play in the first room,
   none that skips content, the title bench's files and baselines, the opening's rows, the scenes' CSV, each stage's ranges in the
-  summary, a pause again while frames are held, the bound `--pauses`).
+  summary, a pause again while frames are held, the bound `--pauses`); three frames at the title
+  with one timed a run (three title runs waited for and pulled into `title/1` to `title/3`, nothing
+  sent before the third ended, each run's new baselines), the bound `--title-benches` (said in the
+  summary; New Game sent while the game begins another title run, its wait not counting the run),
+  and a failed run (exit 1, the app not stopped, the last status printed, the latest bench files
+  pulled into `at-failure/`).
 - `check_drop_ledger.py` (`drop_ledger_gate`, `drop_ledger_gate_selftest`; `rd_ledger.cmake`,
   [SCENE_LEDGER.md](SCENE_LEDGER.md#the-gate)): every place that leaves a model's draw out names a
   ledger reason. The reasons of `RdLedgerReason` and `rd_ledger.c`'s words agree in number and
