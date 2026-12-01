@@ -15,6 +15,9 @@
 #   blur's two passes where the run drew the blur as two passes ("glow blur: the glow's");
 #   list 3's extra break said when taken (not required: it takes the first draw on SCENE in
 #   SCENE's open pass after the composites, which a frame may not have),
+#   on a fixture with the word glowpin (a LAMPS frame) say that a glow row kept the frame's light
+#   plan ("the rc bench's glow row keeps frame": the lamps' meshes not drawn would have made it
+#   DARK) and offer "the glow: none of it drawn (priced)",
 #   print the baseline's traffic by piece once ("bench: frame 1 | traffic a picture by piece",
 #   with its " all: loaded " total),
 #   and give the picture after the bench the bytes of the one before it (or say that the frame's
@@ -141,6 +144,19 @@ foreach(name IN LISTS names)
       math(EXPR failures "${failures} + 1")
     endif()
   endforeach()
+  rd_fixture_list_word(${name} glowpin wantPin)
+  if(wantPin)
+    string(FIND "${flatErr}" "the rc bench's glow row keeps frame" atPin)
+    if(atPin LESS 0)
+      message(SEND_ERROR "${name}: no glow row kept the frame's light plan (${OUT}/d${i}.txt)")
+      math(EXPR failures "${failures} + 1")
+    endif()
+    string(FIND "${flat}" "| the glow: none of it drawn (priced) | " atNone)
+    if(atNone LESS 0)
+      message(SEND_ERROR "${name}: no row of the whole glow (${OUT}/d${i}.txt)")
+      math(EXPR failures "${failures} + 1")
+    endif()
+  endif()
   message(STATUS "${name}: rows offered and ran: list 3 ${fam3}, list 0 ${fam0}, the glow "
                  "${famGlow}")
   math(EXPR i "${i} + 1")

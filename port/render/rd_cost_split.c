@@ -114,6 +114,8 @@ typedef struct Group {
 
 #define GLOW_GROUPS 40
 
+static void glowPassRows(const RdBenchFrame *b);
+
 static Group s_g[GLOW_GROUPS];
 
 static bool isWork2(uint32_t t)
@@ -175,6 +177,20 @@ static void cmdsRow(const char *name, const Group *from, int nGroups)
 }
 
 static void glowRows(const RdBenchFrame *b)
+{
+    const int firstRow = s_nRows;
+    glowPassRows(b);
+    /* every row of the glow's passes keeps the frame's light plan (the
+     * header); the chain as a whole is the row without the pin */
+    for (int k = firstRow; k < s_nRows; k++) {
+        s_rows[k].glowPin = 1;
+    }
+    if (s_nRows > firstRow) {
+        knockRow("the glow: none of it drawn (priced)", GLOW_BITS);
+    }
+}
+
+static void glowPassRows(const RdBenchFrame *b)
 {
     const RdFrame *f = &b->f;
     RdStateBlock st = f->startState;
@@ -398,6 +414,11 @@ void rd__cost_split_force(int row)
 {
     s_force = row >= 0 && row < s_nRows ? row : -1;
     s_breakTaken = false;
+}
+
+bool rd__cost_split_glow_pin(void)
+{
+    return s_force >= 0 && s_rows[s_force].glowPin != 0;
 }
 
 /* the row in force when it is of kind, else NULL; its line once a plan */

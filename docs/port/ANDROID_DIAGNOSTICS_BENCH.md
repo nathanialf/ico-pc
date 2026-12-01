@@ -157,6 +157,42 @@ default) `the glow: its blur's across pass not drawn (priced)` and `... down pas
 (`rd_glow_blur.c` leaves that pass out), else each pair alone (`the glow: its blur pair 2 of 10
 not drawn (priced)`). At most 24 rows a frame, 96 commands a row.
 
+These rows keep the frame's glow plan (`rd_glow_light.c`, "The glow where it adds light" in
+[RENDER_POST.md](RENDER_POST.md)). The plan is chosen from the frame's commands, and a command
+left out changes what it chooses: with the lamps' meshes left out a lamps frame (WORK2's fill as
+(0, 0, 0, 0), the mask not drawn, the lamps the only light) becomes a dark one, where none of the
+chain is drawn, and with the fill, the mask, the blur, the eye blur, WORK0's sprite or the paste
+left out the chain is not in its known form and is drawn whole, its grey fill and the mask's
+full-size pass among it. So on the Pixel 4 XL's opening lamps frame (a picture of 88.4 ms)
+the lamps' row's -18.9 ms was the whole chain, and the rows of the mask (+8.1), the fill's second
+pass (+9.3), the draws into WORK3 (+9.7) and WORK0 (+9.5), the paste (+4.5) and the blur (+4.0)
+came out slower because each drew the chain whole. Now, while a glow row is in force, the plan of
+the frame's last replay without one (the baseline's) is kept with its chain as scanned then
+(`rd__cost_split_glow_pin`), and the row leaves out its own pass and nothing more; where that
+plan differs from what the row's own scan would choose the log says so once: `rd: glow: light
+plan: the rc bench's glow row keeps frame 427's plan, lamps (the mask not drawn), where its own
+scan would draw dark (the chain not drawn) (reported once)`. A row whose pass the plan does not
+draw (the mask in a lamps frame) then prices nothing. The chain as a whole is a row of its own,
+`the glow: none of it drawn (priced)` (every glow command left out, no plan kept).
+
+Where the lamps are drawn, `the lamps' pass on WORK2 over its area (the PowerVR's form)` (exact)
+draws their pass over the 32 x 32 tiles of their screen boxes and of the region the frame before
+lit, the rest of WORK2 holding the fill's (0, 0, 0, 0) already (`rd_lamps.c` `RD_LAMPS_AREA`; the
+Qualcomm, Arm and Apple classes leave it off). It is offered where that form's start-up self-test
+passed; a release candidate runs that self-test also on those classes, for this row alone
+(`rd__lamps_area_force`), and nothing else turns the area on there. A frame with a lamp whose
+screen box is not known (a vertex at or behind the eye: `window: lamps: ... boxes not known`) is
+drawn whole either way.
+
+**Rows a refresh apart.** On the opening's lamps frame several rows came out 15.8 to 16.7 ms slower
+with the same passes as the baseline or fewer draws: the motion blur by `fx_sprite_ps` (+15.8),
+list 0's alpha-tested draws not drawn (+15.8), the shadow count's pass not drawn (+16.4), the
+extra break in list 0 (+16.7, against +2.4 to +2.9 on the other frames). One period of the 60
+pictures a second the bench's replays run at is 16.7 ms, and a row that takes work away cannot
+cost a reload's worth of time; so these deltas are read as the replay moving by one refresh, not
+as the work of the row (not proven: a row that times the replay without the present's wait would
+say it).
+
 **What a frame is offered.** Each frame says how many variants it was offered and what no variant
 holds: `bench: frame 2 | the variants: 64 offered, the baseline and 63 rows (the bench holds 128);
 0 left out`. A row is left out where the bench's variants are full (`ICO_BENCH_VARIANTS`, 128),

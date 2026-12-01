@@ -458,6 +458,9 @@ void rd_bench_switches_restore(void)
     if (s_sw.set[RD_BENCH_S_AA0_QUADS]) {
         rd__aa0_quads_force(-1);
     }
+    if (s_sw.set[RD_BENCH_S_LAMPS_AREA]) {
+        rd__lamps_area_force(-1);
+    }
     if (s_sw.set[RD_BENCH_S_FOG_EARLY]) {
         rd__fog_early_force(-1);
     }
@@ -702,6 +705,9 @@ static void switchSet(int sw)
         break;
     case RD_BENCH_S_AA0_QUADS:
         rd__aa0_quads_force(rd__aa0_quads_on() ? 0 : 1);
+        break;
+    case RD_BENCH_S_LAMPS_AREA:
+        rd__lamps_area_force((rd__lamps_bits() & RD_LAMPS_AREA) ? 0 : 1);
         break;
     case RD_BENCH_S_FOG_EARLY:
         rd__fog_early_force(rd__fog_early_on() ? 0 : 1);
@@ -1686,6 +1692,22 @@ int rd_bench_candidates(const RdBenchFrame *b, RdBenchVariant *out, int max)
                  ? "the softening's AA0 read of SCENE without bilinear quads (pairs and loads)"
                  : "the softening's AA0 read of SCENE by bilinear quads (priced: within a level)",
              RD_BENCH_S_AA0_QUADS, 0);
+    }
+    /* the lamps' pass on WORK2 over its area the other way (the PowerVR's
+     * and the desktop classes' form; on the other tile-based classes in a
+     * release candidate alone, behind the same self-test: rd_lamps.h
+     * rd__lamps_area_force): exact (the rest of WORK2 holds the fill's
+     * (0, 0, 0, 0) already); a frame whose lamp's box is not known (a
+     * vertex at or behind the eye) is drawn whole either way, and the
+     * area's first frame after the switch is drawn whole to learn the
+     * region (the warm-up replays) */
+    if (HAS(RD_BENCH_C_LAMPS) && rhi_backend() == RHI_BACKEND_VULKAN &&
+        rd__lamps_area_test_state() == 1) {
+        cand(out, max, &n,
+             (rd__lamps_bits() & RD_LAMPS_AREA) ? "the lamps' pass on WORK2 whole (not its area)"
+                                                : "the lamps' pass on WORK2 over its area (the "
+                                                  "PowerVR's form)",
+             RD_BENCH_S_LAMPS_AREA, 1);
     }
     /* the blur sprites without a blend by their own entry the other way,
      * where its self-test passed: exact (rd_fx_plain.c) */

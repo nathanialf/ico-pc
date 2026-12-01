@@ -296,6 +296,9 @@ enum {
                                 (within its gate, not the same bytes) */
     RD_BENCH_S_AA0_QUADS,    /* the softening's SCENE into AA0 by bilinear quads
                                 (rd_aa0_quads.c), the other way; priced (within its gate) */
+    RD_BENCH_S_LAMPS_AREA,   /* the lamps' pass on WORK2 over its area (rd_lamps.c
+                                rd__lamps_area_force), the other way, behind AREA's
+                                self-test; exact */
     RD_BENCH_S_COUNT
 };
 

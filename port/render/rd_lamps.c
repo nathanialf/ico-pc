@@ -545,14 +545,53 @@ uint32_t rd__lamps_wanted(void)
     return wanted();
 }
 
+/* the rc bench's row (rd__lamps_area_force): -1 none, 0 AREA off, 1 on */
+static int s_areaForce = -1;
+
+static uint32_t areaForced(uint32_t b)
+{
+    return s_areaForce == 1 ? b | RD_LAMPS_AREA : s_areaForce == 0 ? b & ~RD_LAMPS_AREA : b;
+}
+
 static uint32_t wanted(void)
 {
     if (s_sw.force >= 0) {
-        return (uint32_t)s_sw.force & RD_LAMPS_ALL;
+        return areaForced((uint32_t)s_sw.force & RD_LAMPS_ALL);
     }
     envRead();
     const uint32_t b = s_sw.env == 1 ? s_sw.envBits : s_sw.def;
-    return s_sw.noGlowBlur ? b & ~RD_LAMPS_GLOWBLUR : b;
+    return areaForced(s_sw.noGlowBlur ? b & ~RD_LAMPS_GLOWBLUR : b);
+}
+
+/* AREA's self-test is run where the class asks for AREA, and in a release
+ * candidate (ICO_RC_TOOLS) also where the tile-based classes' pass area is
+ * on under Vulkan (the Arm, Qualcomm and Apple classes, which leave AREA
+ * off): for the rc bench's row alone, which draws the lamps' pass over its
+ * area where the self-test passed; nothing else turns AREA on there */
+static bool areaBench(void)
+{
+#if defined(ICO_RC_TOOLS) && ICO_RC_TOOLS
+    return rd__pass_area_on() && rd__profile_tile_class() != 2;
+#else
+    return false;
+#endif
+}
+
+int rd__lamps_area_test_state(void)
+{
+    return s_test.state;
+}
+
+static void note(void);
+
+void rd__lamps_area_force(int on)
+{
+    const int was = s_areaForce;
+    s_areaForce = on < 0 ? -1 : (on ? 1 : 0);
+    if (was != s_areaForce) {
+        memset(&s_w2, 0, sizeof(s_w2)); /* the region learnt again, as rd__lamps_force */
+        note();
+    }
 }
 
 void rd__lamps_glowblur_pin(bool off)
@@ -866,7 +905,7 @@ bool rd__lamps_selftest(void)
 
 static bool areaSelftest(void)
 {
-    if (!g_rd.inited || !g_rd.hasDevice || !(wanted() & RD_LAMPS_AREA) ||
+    if (!g_rd.inited || !g_rd.hasDevice || !((wanted() & RD_LAMPS_AREA) || areaBench()) ||
         rhi_backend() != RHI_BACKEND_VULKAN) {
         return true; /* not asked here: nothing to check */
     }

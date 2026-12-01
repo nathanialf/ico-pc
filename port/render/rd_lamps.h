@@ -125,6 +125,15 @@ extern "C" {
  * off whatever RD_GLOW_BLUR_DEFAULT says, every other bit as before
  * (ICO_RD_LAMPS=noglowblur does the same for a tool run) */
 void rd__lamps_glowblur_pin(bool off);
+/* The rc bench's row "the lamps' pass on WORK2 over its area" (rd_bench.c
+ * RD_BENCH_S_LAMPS_AREA): AREA turned on (1) or off (0) over the class's
+ * choice, -1 the class's again; behind AREA's own self-test as ever.  In a
+ * release candidate (ICO_RC_TOOLS) that self-test also runs on the
+ * tile-based classes under Vulkan whose class leaves AREA off (the Arm,
+ * Qualcomm and Apple classes), for this row alone; its state (0 not run,
+ * 1 passed, 2 failed or not run with a reason) */
+void rd__lamps_area_force(int on);
+int rd__lamps_area_test_state(void);
 #ifndef RD_LAMPS_FILLPASTE_DEFAULT
 #define RD_LAMPS_FILLPASTE_DEFAULT 1
 #endif
