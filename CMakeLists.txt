@@ -496,6 +496,12 @@ if(Python3_FOUND)
     # the reader of an rc's cut watch's tile means (tools/cut_watch_read.py,
     # docs/port/ANDROID_DIAGNOSTICS_CUTS.md; no build, no game)
     add_test(NAME cut_watch_read COMMAND "${Python3_EXECUTABLE}" -I "${CMAKE_SOURCE_DIR}/tools/cut_watch_read.py" --selftest)
+    # the host's side of an rc build's remote (tools/phone_run.py,
+    # docs/port/ANDROID_REMOTE.md) against a fake adb written into the build
+    # folder: the waits, the timeouts, the phone's health, the reconnect by
+    # mDNS, the manifest's pull and a plan end to end (no phone, no game)
+    add_test(NAME phone_run COMMAND "${Python3_EXECUTABLE}" -I "${CMAKE_SOURCE_DIR}/tools/test/phone_run_test.py"
+             WORKING_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}")
     # no test list or test script names a path outside the repository
     # (tools/check_test_paths.py, its allow-list of the lists not converted to
     # committed fixtures yet, docs/port/TESTING_FIXTURES.md; no build, no game)
@@ -731,6 +737,19 @@ if(TARGET ico_pc AND NOT ICO_HEADLESS)
                                       port/render/rd_bench_run.c
                                       port/render/rd_bench_live.c
                                       port/render/rd_bench_why.c)
+        # the remote a host drives the phone through over adb: commands in,
+        # the status and the bench's manifest out (window_remote.h,
+        # docs/port/ANDROID_REMOTE.md), the rc paths' states it reports
+        # (rd_rc_paths.h), and the title's presses of issue 179's test build
+        # it reuses (diag179_plan.c, in the renderer's library already in
+        # that variant)
+        target_sources(ico_pc PRIVATE port/platform/window_remote.c
+                                      port/platform/remote_cmd.c
+                                      port/platform/remote_status.c
+                                      port/render/rd_rc_paths.c)
+        if(NOT ICO_DIAG179)
+            target_sources(ico_pc PRIVATE port/platform/diag179_plan.c)
+        endif()
         if(ICO_DIAG179)
             # issue 179's test build (window_diag179.h), in place of the bench
             target_sources(ico_pc PRIVATE port/platform/window_diag179.c)

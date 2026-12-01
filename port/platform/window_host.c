@@ -110,6 +110,7 @@
 #include "share_report.h" /* an rc build's Share a bug report (settings.h) */
 #include "window_bench.h"
 #include "window_capture.h"
+#include "window_remote.h" /* the remote a host drives the phone through (adb) */
 #include "strings.h"
 #if ICO_DIAG179
 #include "window_diag179.h" /* window_diag179_video */
@@ -2718,6 +2719,7 @@ open_window:
     ui_settings_set_share_report_handler(share_report_arm);
     window_capture_start(); /* and the opening's frames saved by themselves */
     window_bench_start();   /* and measured (window_bench.h) */
+    window_remote_start();  /* and driven over adb (window_remote.h) */
 #endif
 #ifdef __ANDROID__
     /* the Graphics driver page, and "Quit game" for the
@@ -3501,6 +3503,7 @@ int ico_window_pump(void)
     window_bones_pump(); /* issue 123's ladder (window_bones.c) */
 #if ICO_RC_TOOLS && defined(__ANDROID__)
     window_bench_pump(); /* the bench holds the pump while it runs */
+    window_remote_pump();
     share_report_pump();
 #endif
     /* the Settings menu's changes; forced when the
@@ -4258,6 +4261,7 @@ static void perf_drain(void)
 #if ICO_RC_TOOLS && defined(__ANDROID__)
         window_capture_picture(&r);
         window_bench_picture(&r);
+        window_remote_picture(&r);
 #endif
         window_perf_hint_picture(&r);
         auto_res_sample(&r);

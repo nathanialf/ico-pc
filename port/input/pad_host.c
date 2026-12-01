@@ -75,6 +75,8 @@ static unsigned short s_rumble_high[ICO_INPUT_PLAYERS], s_rumble_low[ICO_INPUT_P
 static unsigned int s_tap_prev[ICO_INPUT_PLAYERS], s_tap_held[ICO_INPUT_PLAYERS];
 static unsigned int s_tap_age[ICO_INPUT_PLAYERS]; /* calls since the held press, no read */
 static unsigned long s_tap_kept, s_tap_dropped;
+/* the game's reads of each connected port (ico_input_pad_reads) */
+static unsigned long s_reads[ICO_INPUT_PLAYERS];
 
 void ico_input_set_live(int on)
 {
@@ -139,6 +141,11 @@ unsigned int ico_input_tap_held(int port)
 unsigned long ico_input_tap_kept(void)
 {
     return s_tap_kept;
+}
+
+unsigned long ico_input_pad_reads(int port)
+{
+    return (unsigned int)port < ICO_INPUT_PLAYERS ? s_reads[port] : 0ul;
 }
 
 /* the game has read port's frame: the kept presses are handed out; the
@@ -365,6 +372,9 @@ int scePadRead(int port, int slot, void *data)
         return 0;
     }
     ico_input_frame_for_port(port, &f);
+    if ((unsigned int)port < ICO_INPUT_PLAYERS) {
+        s_reads[port]++;
+    }
     if (s_live && !(port == 0 && ico_pad_script_active()) &&
         !(port == 1 && ico_pad_script_port1())) {
         tap_read(port);

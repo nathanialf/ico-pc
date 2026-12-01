@@ -39,7 +39,10 @@ native draw's release candidate default's start line (NATIVE_MARKS,
 port/render/rd_native.c), the flicker watch's and its cut watch's line marks (FLICK_MARKS:
 port/render/rd_live_flick.c, port/platform/window_live.c; a release program
 links neither: ico_render is a static library and only the rc window and
-rd_replay_tool turn the watch on), and
+rd_replay_tool turn the watch on), the remote's line marks and its system log
+tag (REMOTE_MARKS: port/platform/window_remote.c, remote_status.h; the
+channel a host drives an rc build through over adb, docs/port/
+ANDROID_REMOTE.md), and
 issue 179's test build's marks (DIAG_MARKS, port/platform/window_diag179.c),
 which only that rc variant holds. Exit 0 when
 the check passes, 1 when it fails (each file named), 2 for a bad call.
@@ -63,6 +66,10 @@ NATIVE_MARKS = ["native draw: on: release candidate default"]
 # port/platform/window_live.c, port/render/rd_bench_live.c), which only an rc
 # build holds
 FLICK_MARKS = ["flicker watch: ", "cut watch: "]
+# the remote's lines and its system log tag (port/platform/window_remote.c,
+# remote_status.h ICO_REMOTE_LOG_TAG), which only an rc build's Android
+# program holds
+REMOTE_MARKS = ["window: remote: ", "IcoRemote"]
 RC_LABEL = re.compile(r"-rc[0-9]+$")
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
@@ -77,7 +84,8 @@ def needles(utf16):
     out = [TEXT.encode("utf-8")]
     if utf16:
         out += [TEXT.encode("utf-16-le"), TEXT.encode("utf-16-be")]
-        out += [m.encode("utf-8") for m in BENCH_MARKS + DIAG_MARKS + NATIVE_MARKS + FLICK_MARKS]
+        out += [m.encode("utf-8") for m in
+                BENCH_MARKS + DIAG_MARKS + NATIVE_MARKS + FLICK_MARKS + REMOTE_MARKS]
     return out
 
 
@@ -113,7 +121,8 @@ def check(expect, files):
                 print("check_rc_text: FAIL: %s holds \"%s\" or a bench line's mark (%s): the "
                       "rc-only tooling is in a build that is not a release candidate's"
                       % (where, TEXT,
-                         ", ".join('"%s"' % m for m in BENCH_MARKS + NATIVE_MARKS + FLICK_MARKS)))
+                         ", ".join('"%s"' % m for m in
+                                   BENCH_MARKS + NATIVE_MARKS + FLICK_MARKS + REMOTE_MARKS)))
             bad += 1
         elif expect == "present" and not h:
             print("check_rc_text: FAIL: %s lacks \"%s\": an rc package without its rc "
@@ -194,7 +203,7 @@ def rc_outside(text, pattern, all_code, macro="ICO_RC_TOOLS"):
                 stack.pop()
             continue
         if not line.strip() or (all_code and not stack and
-                                re.match(r'\s*#\s*include\s+"window_(capture|bench|diag179)\.h"',
+                                re.match(r'\s*#\s*include\s+"window_(capture|bench|diag179|remote)\.h"',
                                          line)):
             continue
         if re.search(pattern, line) and not any(stack):
@@ -250,6 +259,8 @@ def selftest():
         tables = put("tables.bin", b"\x7fELF" + b"\0" * 64 + b"bench: frame %d of %d\0")
         native = put("native.bin", b"\x7fELF" + b"\0" * 64 +
                      b"native draw: on: release candidate default (no test word\0")
+        remote = put("remote.bin", b"\x7fELF" + b"\0" * 64 + b"window: remote: on (a release\0")
+        rtag = put("rtag.bin", b"\x7fELF" + b"\0" * 64 + b"IcoRemote\0seq=%llu stage=%s\0")
         wide = put("wide.bin", b"\0" * 16 + TEXT.encode("utf-16-le") + b"\0\0")
         zin = os.path.join(d, "marked.apk")
         with zipfile.ZipFile(zin, "w", zipfile.ZIP_DEFLATED) as z:
@@ -272,6 +283,10 @@ def selftest():
         ok(hits(native, True) == [native] and hits(native, False) == [] and
            check("absent", [native]) == 1,
            "absent fails on the native draw's release candidate default")
+        ok(hits(remote, True) == [remote] and hits(rtag, True) == [rtag] and
+           hits(remote, False) == [] and check("absent", [remote]) == 1 and
+           check("absent", [rtag]) == 1,
+           "absent fails on the remote's line mark and its system log tag")
         ok(hits(marked, False) == [marked], "a file with the text")
         ok(hits(wide, True) == [wide] and hits(wide, False) == [],
            "UTF-16 is looked for in the absent check alone")
@@ -334,7 +349,7 @@ def selftest():
     # (port/platform/window_capture.h) and the bench that measures kept
     # frames (port/platform/window_bench.h): compiled on Android with
     # ICO_RC_TOOLS on alone, every call in window_host.c inside the #if
-    for part in ("capture", "bench"):
+    for part in ("capture", "bench", "remote"):
         pat_call = r"\bwindow_%s_\w+\s*\(" % part
         for rel, pat in [("port/platform/window_host.c", pat_call),
                          ("port/platform/window_%s.h" % part, pat_call),
@@ -346,16 +361,45 @@ def selftest():
             ok(outside == [], "%s: lines %s outside #if ICO_RC_TOOLS" % (rel, outside))
     rc_sources = ("window_capture.c", "capture_trigger.c", "window_bench.c", "bench_plan.c",
                   "bench_pic.c", "rd_bench_run.c", "window_live.c", "bench_live.c",
-                  "rd_bench_live.c", "rd_bench_why.c", "window_diag179.c", "diag179_plan.c")
+                  "rd_bench_live.c", "rd_bench_why.c", "window_diag179.c", "diag179_plan.c",
+                  "window_remote.c", "remote_cmd.c", "remote_status.c", "rd_rc_paths.c")
     for rel in ["CMakeLists.txt", "port/platform/CMakeLists.txt"]:
         bad = cmake_outside_rc(read(rel), rc_sources)
         ok(bad == [], "%s: the rc tooling's sources outside if(ICO_RC_TOOLS AND ANDROID) at %s"
            % (rel, bad))
     for name in ("window_capture.c", "window_bench.c", "bench_plan.c", "bench_pic.c",
                  "rd_bench_run.c", "window_live.c", "bench_live.c", "rd_bench_live.c",
-                 "rd_bench_why.c"):
+                 "rd_bench_why.c", "window_remote.c", "remote_cmd.c", "remote_status.c",
+                 "rd_rc_paths.c", "diag179_plan.c"):
         ok(cmake_outside_rc(read("CMakeLists.txt"), (name,), strict=False) != [],
            "CMakeLists.txt adds %s (inside the rc block)" % name)
+    # the remote (window_remote.h): window_bench.c's call of it and the rc
+    # paths' reader wholly inside #if ICO_RC_TOOLS; the menu cursor's reader
+    # it shares with issue 179's test build compiled for these two alone; no
+    # broadcast receiver or service in the manifest (the channel is a file in
+    # the app's own folder: no component is exported for it)
+    for rel, pat in [("port/platform/window_bench.c", r"\bwindow_remote_\w+\s*\("),
+                     ("port/render/rd_rc_paths.c", r"\S")]:
+        text = read(rel)
+        if rel.endswith("rd_rc_paths.c"):
+            # the reader's own file: listed in the rc block (above); its
+            # code is the renderer's plain reads
+            ok(re.search(r"\brd_rc_path\b", text) is not None, "%s defines rd_rc_path" % rel)
+            continue
+        seen = [ln for ln, _ in code_lines(text) if re.search(pat, _)]
+        ok(seen != [], "%s names window_remote" % rel)
+        ok(rc_outside(text, pat, False) == [], "%s: window_remote calls outside #if ICO_RC_TOOLS"
+           % rel)
+    um = read("port/ui/ui_mouse.c")
+    ok(re.search(r"#if ICO_DIAG179 \|\| \(defined\(ICO_RC_TOOLS\) && ICO_RC_TOOLS && "
+                 r"defined\(__ANDROID__\)\)\s*\nint ui_mouse_d179_menu", um) is not None,
+       "ui_mouse.c: ui_mouse_d179_menu for issue 179's test build and an rc Android build alone")
+    man = read("android/app/src/main/AndroidManifest.xml")
+    ok("<receiver" not in man and "<service" not in man,
+       "AndroidManifest.xml declares no receiver or service (the remote is a file channel)")
+    ok(read("port/platform/remote_status.h").count('#define ICO_REMOTE_LOG_TAG "IcoRemote"') == 1
+       and "window: remote: " in read("port/platform/window_remote.c"),
+       "REMOTE_MARKS are the remote's own tag and line mark")
     # issue 179's test build: off unless asked for, an rc variant alone, every
     # call and its whole source inside #if ICO_DIAG179
     cm = read("CMakeLists.txt")

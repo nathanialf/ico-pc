@@ -26,6 +26,7 @@ others.
 | `port/input/mouse_camera.h`, `mouse_camera.c` | the mouse camera's speed and range for the game's hand camera |
 | `port/input/pointer.h`, `pointer.c` | the mouse pointer in the menus |
 | `port/input/touch.h`, `touch.c` | the touch overlay's input mapper |
+| `port/input/key_hold.h`, `key_hold.c` | a key pressed and let go before the game read the pad, kept down until that read |
 | `port/input/pad_kind.h`, `pad_kind.c` | the kind of controller pressed last (`ico_input_last_pad_kind`): SDL's gamepad types mapped, for the button pictures |
 | `port/input/touch_edit.h`, `touch_edit.c` | the layout edits (per posture and control), their config text and rails, and the layout editor's state machine |
 | `port/input/CMakeLists.txt` | `ico_input` and the input tests |
@@ -52,6 +53,14 @@ window (`port/platform/window_host.c`) drives it (`port/input/input_sdl.h`, head
 - `ico_input_sdl_event(e)` takes one SDL event: keys by scancode, mouse buttons (SDL's middle
   and right swapped to the port's 2 right, 3 middle), motion, wheel, fingers, gamepad hotplug
   (`input: gamepad "<name>"`). Focus loss and going to the background release what is held.
+  A key whose press and release both come before the next read of the pad (in one pump: a
+  quick tap when the game makes few pictures a second, or Android's injected keys, whose down
+  and up come milliseconds apart) is kept down until the game's next read of port 0 after its
+  press (`port/input/key_hold.c`; `ico_input_pad_reads`, `pad_host.c`'s count of `scePadRead`),
+  so the game sees it once, as a pad's press held that long; a key no read took within
+  `ICO_INPUT_TAP_MAX_CALLS` samples is let go. Lines: `input: a key pressed and let go between
+  two reads of the pad kept down for the game's next read (N so far)` (the first 8, then every
+  100th), `input: a short key press dropped: no read of the pad in 30 samples (N so far)`.
 - `ico_input_sdl_update()` runs once per vsync: sample up to 8 gamepads (buttons as 0 or 1, the
   triggers as 0..1; one snapshot per pad, `s_pad_raw`, and one with every pad merged by maximum
   and the sticks by the largest magnitude for the remap screen and the start sources), record
@@ -726,12 +735,13 @@ The editor is driven by the Edit layout page (`port/ui/touch_edit_ui.c` (`ui_tou
 | `input_record` (`input_record_test.c`) | the recording's line format, the round trip through the script reader over a long session, the "only when it changes" rule, a second read in a tick, the poll's timing, a scripted session recorded through libpad and loaded back |
 | `touch` (`touch_test.c`) | the mapper's layouts over phones, a notch, foldables, a tablet and monitors at every size, the hinge rule, the floating stick, the d-pad and face buttons, sliding, cancel, the look pad's decay, hiding and fades, the merged pad with the stick fix off and on |
 | `touch_edit` (`touch_edit_test.c`) | an unedited layout equal to the default field by field and byte for byte over the screen table, the anchor arithmetic on four screens with and without insets, the clamp into the bounds and out of the band, a camera hole on the left and an inset on the right (`test_cutout`: negative offsets kept, saved and parsed, clamped to the window, `l0` flush with the safe edge, a drop with its centre inside kept inside, a gamepad nudge past the safe edge, the band carried to the window's top, TABLETOP's bounds), the region-clamped forms on four inset screens (`test_v084_forms`: the region's formulas, the stick's area and the look pad in it, SPLIT beside the region's band, `ico_touch_edit_outside`), Hidden and Off controls and the rails (no floor, every control), the stick's and the look pad's areas, the flat crease seeing the edits, the config text round trip with bad and out-of-range lines (`hidden` and `off` alone and after a place), the format-1 reading of `hidden` and `o0` as Off (`test_format_migration`), the opacity steps through Hidden and Off on the gamepad with Undo and the overlap and refuse rules counting Hidden and skipping Off (`test_hidden_off_editor`), sizes to 300 % on screen in the three postures on a phone and a 3000 x 2000 tablet (`test_size_300`), the editor fed synthetic fingers and gamepad words (tap, drag and snap, the refused drop, overlap, cancel, pinch, a pinch from a fresh two-finger touch, the steppers, All, the posture switch, Undo, Reset, Done, a readout tap doing nothing), and the toolbar strip and the hint on the screen table and the smallest region of each posture (the strip inside the region, over the top row by 2.5 q at most with 5.5 q left, clear of every other control; SPLIT's second row on a hand-built narrow side) |
+| `key_hold` (`key_hold_test.c`) | a key pressed and let go in one pump kept down until a read came after its press, then let go; a pump without a read keeps it; a key held past a read let go at once; a release with no press, a repeat, a new press of a kept key; the bound; the focus lost |
 | `pad_kind` (`pad_kind_test.c`) | every SDL gamepad type's kind and name, values out of range, the kind the reported presses leave (a keyboard, mouse or touch press PlayStation) and the changes counted once each |
 | `mouse_camera` (`mouse_camera_test.c`) | the camera step arithmetic, and the speed and range applied only while the mouse drives the camera |
 | `pad_script` (`pad_script_test.c`) | the script reader and what libpad then shows the game's pad state machine, replayed from `pad.c`'s libpad calls in their order |
 | `movie_pad` (`port/platform/test/movie_pad_test.c`) | the Start edge through the game's own pad code during a movie ([FMV.md](FMV.md)) |
 
-The first six are registered in `port/input/CMakeLists.txt`, `pad_script` in
+The first seven are registered in `port/input/CMakeLists.txt`, `pad_script` in
 `port/null/CMakeLists.txt`, `movie_pad` in `port/platform/CMakeLists.txt`. Run them with
-`ctest --preset linux-x64 -R '^(input|input_record|touch|touch_edit|pad_kind|mouse_camera|pad_script|movie_pad)$'`
+`ctest --preset linux-x64 -R '^(input|input_record|touch|touch_edit|key_hold|pad_kind|mouse_camera|pad_script|movie_pad)$'`
 ([TESTING_PROGRAMS.md](TESTING_PROGRAMS.md)).

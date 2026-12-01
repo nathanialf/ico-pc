@@ -421,6 +421,14 @@ void ico_state_set_done_callback(IcoStateDoneFn fn, void *user)
     s_done_user = user;
 }
 
+IcoStateDoneFn ico_state_get_done_callback(void **user)
+{
+    if (user != NULL) {
+        *user = s_done_user;
+    }
+    return s_done_fn;
+}
+
 static const char *const s_action_names[3] = {"save", "load", "delete"};
 
 static void done(int action, int slot, IcoStateResult r, const char *detail)

@@ -1000,6 +1000,11 @@ three things, all on Android alone:
   `port/render/rd_bench.c`; the lines, the variants and the time in
   [ANDROID_DIAGNOSTICS.md](port/ANDROID_DIAGNOSTICS.md#the-bench-in-a-release-candidate)). Share a
   bug report sends its `logs/bench-*.csv`.
+- **The remote**: a build host drives the game over adb with command files in the app's own
+  folder and reads a status file, the bench's manifest and the system log's `IcoRemote` lines
+  (`port/platform/window_remote.c`, `remote_cmd.c`, `remote_status.c`,
+  `port/render/rd_rc_paths.c`; `tools/phone_run.py` is the host's side;
+  [ANDROID_REMOTE.md](port/ANDROID_REMOTE.md)). No component of the app is exported for it.
 
 The gate is mechanical at every step:
 
@@ -1015,7 +1020,8 @@ The gate is mechanical at every step:
 - After the build, each script runs `tools/check_rc_text.py --label <label>` on what it built (the
   Linux and Windows program, the unsigned APK with every entry inflated, the macOS and iOS
   executables): for a release label the row's English text, "Share a bug report", must be absent
-  (UTF-8 and UTF-16), and so must the bench's line marks `window: bench: ` and `bench: frame `;
+  (UTF-8 and UTF-16), and so must the bench's line marks `window: bench: ` and `bench: frame `
+  and the remote's `window: remote: ` and `IcoRemote`;
   for an rc label the row's text must be present; the script fails otherwise. CI's debug APK is
   checked the same way with the label `ci`.
 - In the sources, the row, its strings in all seven tables, the host's handler and the JNI call are

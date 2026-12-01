@@ -45,8 +45,9 @@ int ui_mouse_menu_active(void);
 /* Back to the start: no view, nothing hidden or queued (tests). */
 void ui_mouse_reset(void);
 
-#if ICO_DIAG179
-/* issue 179's test build (port/platform/window_diag179.c): the item under
+#if ICO_DIAG179 || (defined(ICO_RC_TOOLS) && ICO_RC_TOOLS && defined(__ANDROID__))
+/* issue 179's test build (port/platform/window_diag179.c) and an rc build's
+   remote (port/platform/window_remote.c): the item under
    the cursor of the layout in play (-1 none) into *item, and 1 when the
    layout takes a press now (its fade over, its procs' item select on) */
 int ui_mouse_d179_menu(int *item);

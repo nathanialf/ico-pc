@@ -1,0 +1,526 @@
+/*
+ * port/platform/remote_cmd.c
+ *
+ * A release candidate's remote: the commands' parser and the helpers'
+ * decisions (remote_cmd.h).  Pure C.
+ */
+#include "remote_cmd.h"
+
+#include <ctype.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+#include "bench_plan.h" /* the bench's kinds */
+
+/* the pad word's bits (pad_script.h ICO_PAD_*), by name */
+static const struct {
+    const char *name;
+    unsigned bit;
+} k_buttons[] = {
+    {"l2", 0x0001u},       {"r2", 0x0002u},     {"l1", 0x0004u},    {"r1", 0x0008u},
+    {"triangle", 0x0010u}, {"circle", 0x0020u}, {"cross", 0x0040u}, {"square", 0x0080u},
+    {"select", 0x0100u},   {"l3", 0x0200u},     {"r3", 0x0400u},    {"start", 0x0800u},
+    {"up", 0x1000u},       {"right", 0x2000u},  {"down", 0x4000u},  {"left", 0x8000u},
+};
+
+static const char *const k_verbs[ICO_RV_COUNT] = {
+    "?",          "ping",         "press",      "hold",       "release",    "stick",
+    "idle",       "skip-opening", "title",      "play",       "skip",       "pause",
+    "unpause",    "state-load",   "state-save", "bench-keep", "bench-file", "bench-run",
+    "bench-stop", "snap",         "quit",
+};
+
+static const struct {
+    const char *name;
+    int kind;
+} k_kinds[] = {
+    {"lamps-volume", ICO_BENCH_LAMPS_VOLUME},
+    {"lamps", ICO_BENCH_LAMPS_PLAIN},
+    {"dark", ICO_BENCH_DARK},
+    {"sun", ICO_BENCH_SUN},
+    {"pause", ICO_BENCH_PAUSE},
+    {"boat", ICO_BENCH_BOAT},
+    {"hall43", ICO_BENCH_HALL43},
+    {"hall45", ICO_BENCH_HALL45},
+    {"room3", ICO_BENCH_ROOM3},
+    {"effects", ICO_BENCH_EFFECTS},
+    {"play3", ICO_BENCH_PLAY3},
+};
+
+const char *ico_remote_verb_name(int verb)
+{
+    return verb > 0 && verb < ICO_RV_COUNT ? k_verbs[verb] : "?";
+}
+
+int ico_remote_kind_from_name(const char *name)
+{
+    for (size_t i = 0; i < sizeof(k_kinds) / sizeof(k_kinds[0]); i++) {
+        if (strcmp(name, k_kinds[i].name) == 0) {
+            return k_kinds[i].kind;
+        }
+    }
+    return -1;
+}
+
+const char *ico_remote_kind_name(int kind)
+{
+    for (size_t i = 0; i < sizeof(k_kinds) / sizeof(k_kinds[0]); i++) {
+        if (k_kinds[i].kind == kind) {
+            return k_kinds[i].name;
+        }
+    }
+    return "?";
+}
+
+int ico_remote_buttons(const char *names, unsigned *mask, char *why, size_t n)
+{
+    char word[32];
+    const char *p = names;
+
+    *mask = 0;
+    if (names == NULL || *names == '\0') {
+        snprintf(why, n, "no button named");
+        return -1;
+    }
+    while (*p != '\0') {
+        const char *end = strchr(p, '+');
+        const size_t len = end != NULL ? (size_t)(end - p) : strlen(p);
+        size_t i;
+
+        if (len == 0 || len >= sizeof(word)) {
+            snprintf(why, n, "a button name is empty or too long in \"%s\"", names);
+            return -1;
+        }
+        memcpy(word, p, len);
+        word[len] = '\0';
+        for (i = 0; i < sizeof(k_buttons) / sizeof(k_buttons[0]); i++) {
+            if (strcmp(word, k_buttons[i].name) == 0) {
+                *mask |= k_buttons[i].bit;
+                break;
+            }
+        }
+        if (i == sizeof(k_buttons) / sizeof(k_buttons[0])) {
+            snprintf(why, n,
+                     "no button \"%s\" (cross, circle, square, triangle, start, select, "
+                     "l1, r1, l2, r2, l3, r3, up, down, left, right)",
+                     word);
+            return -1;
+        }
+        p += len;
+        if (*p == '+') {
+            p++;
+            if (*p == '\0') {
+                snprintf(why, n, "a '+' with no button after it in \"%s\"", names);
+                return -1;
+            }
+        }
+    }
+    return 0;
+}
+
+const char *ico_remote_buttons_words(unsigned mask, char *buf, size_t n)
+{
+    size_t at = 0;
+
+    if (n == 0) {
+        return buf;
+    }
+    buf[0] = '\0';
+    for (size_t i = 0; i < sizeof(k_buttons) / sizeof(k_buttons[0]); i++) {
+        if ((mask & k_buttons[i].bit) != 0 && at < n) {
+            const int w = snprintf(buf + at, n - at, "%s%s", at ? "+" : "", k_buttons[i].name);
+            at = w > 0 ? at + (size_t)w : at;
+        }
+    }
+    if (buf[0] == '\0') {
+        snprintf(buf, n, "none");
+    }
+    return buf;
+}
+
+/* a decimal number lo .. hi in the whole text: 0 and *v, -1 */
+static int number(const char *text, unsigned long lo, unsigned long hi, unsigned long *v)
+{
+    char *end = NULL;
+    unsigned long x;
+
+    if (text == NULL || !isdigit((unsigned char)text[0])) {
+        return -1;
+    }
+    x = strtoul(text, &end, 10);
+    if (end == NULL || *end != '\0' || x < lo || x > hi) {
+        return -1;
+    }
+    *v = x;
+    return 0;
+}
+
+int ico_remote_stick(const char *dir, unsigned char *x, unsigned char *y)
+{
+    static const struct {
+        const char *name;
+        unsigned char x, y;
+    } k_dirs[] = {
+        {"centre", 128, 128}, {"up", 128, 0},        {"down", 128, 255},
+        {"left", 0, 128},     {"right", 255, 128},   {"up-left", 0, 0},
+        {"up-right", 255, 0}, {"down-left", 0, 255}, {"down-right", 255, 255},
+    };
+
+    const char *comma;
+
+    for (size_t i = 0; i < sizeof(k_dirs) / sizeof(k_dirs[0]); i++) {
+        if (strcmp(dir, k_dirs[i].name) == 0) {
+            *x = k_dirs[i].x;
+            *y = k_dirs[i].y;
+            return 0;
+        }
+    }
+    comma = strchr(dir, ',');
+    if (comma != NULL && (size_t)(comma - dir) < 8) {
+        char a[8];
+        unsigned long vx, vy;
+
+        memcpy(a, dir, (size_t)(comma - dir));
+        a[comma - dir] = '\0';
+        if (number(a, 0, 255, &vx) == 0 && number(comma + 1, 0, 255, &vy) == 0) {
+            *x = (unsigned char)vx;
+            *y = (unsigned char)vy;
+            return 0;
+        }
+    }
+    return -1;
+}
+
+#define ARGS_MAX 6
+
+int ico_remote_parse_line(const char *line, IcoRemoteCmd *out, char *why, size_t n)
+{
+    char buf[ICO_REMOTE_LINE_MAX];
+    char *arg[ARGS_MAX + 1];
+    int argc = 0;
+    size_t len;
+    unsigned long v;
+    char *p;
+
+    memset(out, 0, sizeof(*out));
+    why[0] = '\0';
+    len = strlen(line);
+    while (len > 0 && (line[len - 1] == '\n' || line[len - 1] == '\r')) {
+        len--;
+    }
+    if (len >= sizeof(buf)) {
+        snprintf(why, n, "the line is longer than %d bytes", ICO_REMOTE_LINE_MAX - 1);
+        return -1;
+    }
+    memcpy(buf, line, len);
+    buf[len] = '\0';
+    if ((p = strchr(buf, '#')) != NULL) {
+        *p = '\0';
+    }
+    p = buf;
+    while (argc <= ARGS_MAX) {
+        while (*p == ' ' || *p == '\t') {
+            p++;
+        }
+        if (*p == '\0') {
+            break;
+        }
+        arg[argc++] = p;
+        while (*p != '\0' && *p != ' ' && *p != '\t') {
+            p++;
+        }
+        if (*p != '\0') {
+            *p++ = '\0';
+        }
+    }
+    if (argc == 0) {
+        return 0;
+    }
+    if (number(arg[0], 1, 2147483647ul, &v) != 0) {
+        snprintf(why, n, "no command id (a number 1 .. 2147483647) first: \"%s\"", arg[0]);
+        return -1;
+    }
+    out->id = (uint32_t)v;
+    if (argc > ARGS_MAX) {
+        snprintf(why, n, "too many words");
+        return -1;
+    }
+    if (argc < 2) {
+        snprintf(why, n, "no verb after the id");
+        return -1;
+    }
+    for (int i = 1; i < argc; i++) {
+        const size_t at = strlen(out->text);
+        snprintf(out->text + at, sizeof(out->text) - at, "%s%s", i > 1 ? " " : "", arg[i]);
+    }
+    for (int i = 1; i < ICO_RV_COUNT; i++) {
+        if (strcmp(arg[1], k_verbs[i]) == 0) {
+            out->verb = i;
+            break;
+        }
+    }
+    const int extra = argc - 2; /* the arguments after the verb */
+    switch (out->verb) {
+    case ICO_RV_PING:
+    case ICO_RV_RELEASE:
+    case ICO_RV_SKIP_OPENING:
+    case ICO_RV_PAUSE:
+    case ICO_RV_UNPAUSE:
+    case ICO_RV_BENCH_RUN:
+    case ICO_RV_BENCH_STOP:
+    case ICO_RV_SNAP:
+    case ICO_RV_QUIT:
+        if (extra != 0) {
+            snprintf(why, n, "%s takes no argument", arg[1]);
+            return -1;
+        }
+        out->ticks =
+            out->verb == ICO_RV_PAUSE || out->verb == ICO_RV_UNPAUSE ? ICO_REMOTE_HELPER_TICKS : 0;
+        return 1;
+    case ICO_RV_PRESS:
+    case ICO_RV_HOLD:
+        if (extra < 1 || extra > (out->verb == ICO_RV_PRESS ? 2 : 1)) {
+            snprintf(why, n, out->verb == ICO_RV_PRESS ? "press BUTTONS [TICKS]" : "hold BUTTONS");
+            return -1;
+        }
+        if (ico_remote_buttons(arg[2], &out->buttons, why, n) != 0) {
+            return -1;
+        }
+        out->ticks = out->verb == ICO_RV_HOLD ? 0u : ICO_REMOTE_TICKS_DEFAULT;
+        if (extra == 2) {
+            if (number(arg[3], 1, ICO_REMOTE_TICKS_MAX, &v) != 0) {
+                snprintf(why, n, "TICKS is a number 1 .. %u, not \"%s\"", ICO_REMOTE_TICKS_MAX,
+                         arg[3]);
+                return -1;
+            }
+            out->ticks = (unsigned)v;
+        }
+        return 1;
+    case ICO_RV_STICK:
+        if (extra < 2 || extra > 3 || (strcmp(arg[2], "l") != 0 && strcmp(arg[2], "r") != 0)) {
+            snprintf(why, n, "stick l|r DIR|X,Y [TICKS]");
+            return -1;
+        }
+        out->stick = arg[2][0] == 'r';
+        if (ico_remote_stick(arg[3], &out->x, &out->y) != 0) {
+            snprintf(why, n,
+                     "no stick direction \"%s\" (up, down, left, right, up-left, up-right, "
+                     "down-left, down-right, centre, or X,Y 0 .. 255)",
+                     arg[3]);
+            return -1;
+        }
+        out->ticks = ICO_REMOTE_TICKS_DEFAULT;
+        if (extra == 3) {
+            if (number(arg[4], 1, ICO_REMOTE_TICKS_MAX, &v) != 0) {
+                snprintf(why, n, "TICKS is a number 1 .. %u, not \"%s\"", ICO_REMOTE_TICKS_MAX,
+                         arg[4]);
+                return -1;
+            }
+            out->ticks = (unsigned)v;
+        }
+        return 1;
+    case ICO_RV_IDLE:
+        if (extra != 1 || number(arg[2], 1, ICO_REMOTE_TICKS_MAX, &v) != 0) {
+            snprintf(why, n, "idle TICKS (1 .. %u)", ICO_REMOTE_TICKS_MAX);
+            return -1;
+        }
+        out->ticks = (unsigned)v;
+        return 1;
+    case ICO_RV_TITLE:
+    case ICO_RV_PLAY:
+    case ICO_RV_SKIP:
+        out->ticks = ICO_REMOTE_HELPER_TICKS;
+        if (extra > 1) {
+            snprintf(why, n, "%s [TICKS]", arg[1]);
+            return -1;
+        }
+        if (extra == 1) {
+            if (number(arg[2], 1, ICO_REMOTE_HELPER_TICKS_MAX, &v) != 0) {
+                snprintf(why, n, "TICKS is a number 1 .. %u, not \"%s\"",
+                         ICO_REMOTE_HELPER_TICKS_MAX, arg[2]);
+                return -1;
+            }
+            out->ticks = (unsigned)v;
+        }
+        return 1;
+    case ICO_RV_STATE_LOAD:
+    case ICO_RV_STATE_SAVE:
+        if (extra != 1 || number(arg[2], 1, 4, &v) != 0) {
+            snprintf(why, n, "%s SLOT (1 .. 4)", arg[1]);
+            return -1;
+        }
+        out->slot = (int)v;
+        return 1;
+    case ICO_RV_BENCH_KEEP:
+    case ICO_RV_BENCH_FILE:
+        if (extra != (out->verb == ICO_RV_BENCH_KEEP ? 1 : 2)) {
+            snprintf(why, n,
+                     out->verb == ICO_RV_BENCH_KEEP ? "bench-keep KIND" : "bench-file KIND NAME");
+            return -1;
+        }
+        if ((out->kind = ico_remote_kind_from_name(arg[2])) < 0) {
+            snprintf(why, n,
+                     "no frame kind \"%s\" (lamps-volume, lamps, dark, sun, pause, boat, hall43, "
+                     "hall45, room3, effects, play3)",
+                     arg[2]);
+            return -1;
+        }
+        if (out->verb == ICO_RV_BENCH_FILE) {
+            const char *nm = arg[3];
+            const size_t nl = strlen(nm);
+            /* a plain name in the remote folder: no folder part, no hidden
+               file, the frame files' ending */
+            if (nl >= sizeof(out->name) || nl < 8 || strchr(nm, '/') != NULL ||
+                strchr(nm, '\\') != NULL || nm[0] == '.' || strcmp(nm + nl - 7, ".rddump") != 0) {
+                snprintf(why, n,
+                         "NAME is a file name ending in .rddump in the remote folder, "
+                         "with no folder part");
+                return -1;
+            }
+            memcpy(out->name, nm, nl + 1);
+        }
+        return 1;
+    default:
+        snprintf(why, n, "no verb \"%s\"", arg[1]);
+        return -1;
+    }
+}
+
+int ico_remote_press_script(char *out, size_t n, unsigned from, unsigned buttons,
+                            const unsigned char sticks[4], unsigned ticks, unsigned rest,
+                            unsigned *end)
+{
+    int w;
+
+    if (ticks == 0) {
+        w = snprintf(out, n, "%u %x %u %u %u %u\n", from, buttons & 0xFFFFu, sticks[0], sticks[1],
+                     sticks[2], sticks[3]);
+        *end = from;
+        return w;
+    }
+    w = snprintf(out, n, "%u %x %u %u %u %u\n%u %x\n", from, buttons & 0xFFFFu, sticks[0],
+                 sticks[1], sticks[2], sticks[3], from + ticks, rest & 0xFFFFu);
+    *end = from + ticks;
+    return w;
+}
+
+int ico_remote_file_complete(const char *text, size_t len)
+{
+    return text != NULL && len > 0 && text[len - 1] == '\n';
+}
+
+uint32_t ico_remote_file_id(const char *name)
+{
+    unsigned long v;
+    char digits[16];
+    size_t len;
+
+    if (strncmp(name, "cmd-", 4) != 0) {
+        return 0;
+    }
+    len = strlen(name);
+    if (len < 9 || strcmp(name + len - 4, ".txt") != 0 || len - 8 >= sizeof(digits)) {
+        return 0;
+    }
+    memcpy(digits, name + 4, len - 8);
+    digits[len - 8] = '\0';
+    if (number(digits, 1, 2147483647ul, &v) != 0) {
+        return 0;
+    }
+    return (uint32_t)v;
+}
+
+/* ---------------------------------------------------------- the helpers */
+
+int ico_remote_control(int titleStage, int playLayout, int movie, int loading, int paused, int boy)
+{
+    return !titleStage && playLayout && !movie && !loading && !paused && boy;
+}
+
+int ico_remote_go(int verb, const IcoRemoteSeen *s, const char **why)
+{
+    const char *w = NULL;
+    int r = ICO_RG_WAIT;
+
+    switch (verb) {
+    case ICO_RV_TITLE:
+        if (!s->titleStage) {
+            r = ICO_RG_FAILED;
+            w = "not at the title (the game is past it: quit and start again)";
+        } else if (s->titleMenu) {
+            r = ICO_RG_DONE;
+            w = "the title menu is up";
+        } else if (s->movie || s->sceneLayout) {
+            r = ICO_RG_START;
+            w = "the opening or the attract movie: START";
+        } else if (s->loading) {
+            w = "loading";
+        } else {
+            r = ICO_RG_MENU;
+            w = "a screen of the title";
+        }
+        break;
+    case ICO_RV_PLAY:
+    case ICO_RV_SKIP:
+        if (s->control) {
+            r = ICO_RG_DONE;
+            w = "the boy is in play";
+        } else if (s->titleStage) {
+            if (verb == ICO_RV_SKIP) {
+                r = ICO_RG_FAILED;
+                w = "at the title (play starts a new game)";
+            } else if (s->movie || s->sceneLayout) {
+                r = ICO_RG_START;
+                w = "the opening or the attract movie: START";
+            } else if (s->loading) {
+                w = "loading";
+            } else {
+                r = ICO_RG_MENU;
+                w = "the title's screens: towards New Game";
+            }
+        } else if (s->loading) {
+            w = "loading";
+        } else if (s->movie || s->sceneLayout) {
+            r = ICO_RG_START;
+            w = "a scene or a movie: START";
+        } else if (s->pauseLayout) {
+            r = ICO_RG_START;
+            w = "the pause menu: START";
+        } else {
+            w = "waiting for play";
+        }
+        break;
+    case ICO_RV_PAUSE:
+        if (s->pauseLayout) {
+            r = ICO_RG_DONE;
+            w = "the pause menu is up";
+        } else if (s->control) {
+            r = ICO_RG_START;
+            w = "in play: START";
+        } else if (s->titleStage) {
+            r = ICO_RG_FAILED;
+            w = "at the title: no pause menu there";
+        } else {
+            w = "waiting for play (a scene, a load)";
+        }
+        break;
+    case ICO_RV_UNPAUSE:
+        if (!s->pauseLayout) {
+            r = ICO_RG_DONE;
+            w = "the pause menu is not up";
+        } else {
+            r = ICO_RG_START;
+            w = "the pause menu: START";
+        }
+        break;
+    default:
+        r = ICO_RG_FAILED;
+        w = "not a helper";
+        break;
+    }
+    if (why != NULL) {
+        *why = w;
+    }
+    return r;
+}

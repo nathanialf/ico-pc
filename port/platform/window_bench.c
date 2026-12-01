@@ -29,6 +29,7 @@
 #include "rhi.h"
 #include "video_options.h" /* the effect switches: what a play picture can hold */
 #include "window_live.h"   /* the live picture check (run with the bench) */
+#include "window_remote.h" /* the remote's status and stop while a run holds the pump */
 #if ICO_DIAG179
 #include "diag179_plan.h"   /* ICO_D179_PIC_SAVES */
 #include "window_diag179.h" /* issue 179's test build, in place of the bench */
@@ -36,6 +37,13 @@
 #include "window_present.h"
 
 #define s_pres g_windowPres
+/* issue 179's test build runs its steps in place of the bench: the
+   remote's bench commands are refused there */
+#if ICO_DIAG179
+#define BENCH_D179 1
+#else
+#define BENCH_D179 0
+#endif
 
 extern int stage_no;          /* common/src/main.c: 1 the boot, the opening and the title */
 extern int current_layout_id; /* common/src/layout_texture.c: the menu screen */
@@ -85,6 +93,13 @@ static uint32_t s_fxChecked;    /* the last held frame the effects were looked f
 static unsigned s_followSaid;   /* bit per kind: its arm's follow said */
 static unsigned s_fxNeedSaid;   /* the need last said (0: not yet) */
 static uint32_t s_play3Checked; /* the last held frame the first room's play pick looked in */
+/* the remote's report (window_bench_report) and its stop (window_bench_stop) */
+static WindowBenchReport s_rep;
+static volatile int s_remoteStop;
+static char s_remoteWhy[128];
+/* the remote drives the pad: no run at the title or the pause by itself;
+   the remote kept a frame: no frame kept by itself from then on */
+static int s_remoteDrives, s_remoteKeeps;
 
 _Static_assert(RD_BENCH_FX_MBLUR == ICO_BENCH_FX_MBLUR &&
                    RD_BENCH_FX_SOFTEN == ICO_BENCH_FX_SOFTEN &&
@@ -216,7 +231,7 @@ void window_bench_picture(const struct RdPerfRecord *r)
     window_diag179_picture(r);
     return;
 #endif
-    if (!WINDOW_BENCH_DEFAULT || s_nKept >= ICO_BENCH_FRAMES) {
+    if (!WINDOW_BENCH_DEFAULT || s_nKept >= ICO_BENCH_FRAMES || s_remoteKeeps) {
         return;
     }
     const int opening = in_opening();
@@ -309,6 +324,7 @@ static void bench_status(void *user, const char *text)
     (void)user;
     snprintf(s_text[next], sizeof(s_text[next]), "%s", text);
     s_textAt = next;
+    snprintf(s_rep.text, sizeof(s_rep.text), "%s", text);
 }
 
 static void bench_line(void *user, const char *text)
@@ -323,6 +339,7 @@ static void bench_csv(void *user, const char *text)
     if (s_csv != NULL) {
         fprintf(s_csv, "%s\n", text);
     }
+    s_rep.rows++; /* the header too: run() takes it off */
 }
 
 static const char *input_name(Uint32 type)
@@ -367,6 +384,14 @@ static int bench_poll(void *user)
     int tap = 0;
 
     (void)user;
+    /* the remote's status and commands while the run holds the pump
+       (window_remote.h), and its stop */
+    window_remote_bench_tick();
+    if (s_remoteStop) {
+        s_remoteStop = 0;
+        s_stopWhy = s_remoteWhy;
+        return RD_BENCH_SKIPPED;
+    }
     SDL_PumpEvents();
     for (size_t i = 0; i < sizeof(k_leave) / sizeof(k_leave[0]); i++) {
         if (SDL_PeepEvents(&e, 1, SDL_PEEKEVENT, k_leave[i], k_leave[i]) == 1) {
@@ -528,6 +553,9 @@ static void bench_picture(void *user, const RdBenchPicSave *s)
                 s->diff.y0, s->diff.x1, s->diff.y1, (unsigned long long)s->diff.pixels);
         if (rc >= 0) {
             s_saves++;
+            if (s_rep.zips < WINDOW_BENCH_ZIPS) {
+                snprintf(s_rep.zip[s_rep.zips++], sizeof(s_rep.zip[0]), "%s", name);
+            }
         }
     }
     free(ref);
@@ -588,10 +616,18 @@ static void run(const char *where)
         }
     }
     s_firstHeld = s_nKept;
+    s_rep.running = 1;
+    s_rep.rows = 0;
+    s_rep.zips = 0;
+    s_remoteStop = 0;
     ico_host_pref_dir(pref, sizeof(pref));
     if (ico_path_join(tmp, sizeof(tmp), pref, "bench-frame.rddump") != 0) {
         fprintf(stderr, "window: bench: no path for the frames' file: not run\n");
+        s_rep.running = 0;
         return;
+    }
+    if (s_csvHead) {
+        s_rep.rows = 1; /* no header this run: none to take off */
     }
     csv_open();
     fprintf(stderr,
@@ -697,6 +733,19 @@ static void run(const char *where)
                     s_passedOver, s_passedOver == 1 ? "" : "es", s_passedFirst,
                     (double)ICO_BENCH_SKIP_GUARD_NS / 1e9);
         }
+        /* the remote's report of this run (window_bench_report) */
+        snprintf(s_rep.where, sizeof(s_rep.where), "%s", where);
+        snprintf(s_rep.ended, sizeof(s_rep.ended), "%s%s%s", rd_bench_stop_words(out.stopped),
+                 s_stopWhy != NULL ? ": " : "", s_stopWhy != NULL ? s_stopWhy : "");
+        snprintf(s_rep.csv, sizeof(s_rep.csv), "%s", s_csvName);
+        s_rep.rows = s_rep.rows > 0 ? s_rep.rows - 1 : 0;
+        s_rep.frames = count;
+        s_rep.framesRun = framesRun;
+        s_rep.variants = out.variants;
+        s_rep.ran = out.ran;
+        s_rep.picCompared = out.picCompared;
+        s_rep.picDiffering = out.picDiffering;
+        s_rep.seconds = (double)dt / 1e9;
     }
     /* the frames the cap left unbegun: held for the next pause (a slow
        device times one frame in the cap: the Pixel 4 XL's 41 rows took
@@ -717,6 +766,8 @@ static void run(const char *where)
                 ico_bench_kind_name(s_kept[s_firstHeld].kind), s_kept[s_firstHeld].number,
                 count - begun == 1 ? "it" : "them");
     }
+    s_rep.running = 0;
+    s_rep.runs++;
     ico_host_log_flush();
 }
 
@@ -930,8 +981,8 @@ void window_bench_pump(void)
     } else {
         s_titleSince = 0;
     }
-    if (s_titleSince && now - s_titleSince >= BENCH_TITLE_HOLD_NS &&
-        (s_firstHeld < s_nKept || window_live_held() > 0)) {
+    if (s_titleSince && now - s_titleSince >= BENCH_TITLE_HOLD_NS && !s_remoteDrives &&
+        !s_remoteKeeps && (s_firstHeld < s_nKept || window_live_held() > 0)) {
         run("at the title");
         s_titleSince = 0;
         return;
@@ -943,7 +994,8 @@ void window_bench_pump(void)
         s_pauseSince = 0;
         s_pauseDone = 0;
     }
-    if (s_pauseSince && !s_pauseDone && now - s_pauseSince >= BENCH_PAUSE_HOLD_NS) {
+    if (s_pauseSince && !s_pauseDone && !s_remoteDrives && !s_remoteKeeps &&
+        now - s_pauseSince >= BENCH_PAUSE_HOLD_NS) {
         s_pauseDone = 1;
         /* the paused picture once a run; the scenes' frames held since */
         if (s_nKept < ICO_BENCH_FRAMES && (s_pick.used & (1u << ICO_BENCH_PAUSE)) == 0) {
@@ -952,5 +1004,129 @@ void window_bench_pump(void)
         }
         run("at the pause");
     }
+}
+
+/* ------------------------------------------------------ the remote's side */
+
+void window_bench_report(WindowBenchReport *out)
+{
+    *out = s_rep;
+    out->on = WINDOW_BENCH_DEFAULT && !BENCH_D179;
+    out->kept = s_nKept;
+    out->held = s_nKept - s_firstHeld;
+}
+
+/* a frame's bytes into the kept list: 1 kept (the bench owns them), 0 not
+   (freed) */
+static int keep_given(int kind, void *buf, size_t len, uint32_t number, const char *from, char *why,
+                      size_t n)
+{
+    if (!WINDOW_BENCH_DEFAULT || BENCH_D179) {
+        snprintf(why, n, "the bench is off in this build");
+        free(buf);
+        return 0;
+    }
+    if (s_rep.running) {
+        snprintf(why, n, "a bench run is in progress");
+        free(buf);
+        return 0;
+    }
+    if (s_nKept >= ICO_BENCH_FRAMES) {
+        snprintf(why, n,
+                 "%d frames kept this run already (the bench's bound; a new start begins "
+                 "again)",
+                 ICO_BENCH_FRAMES);
+        free(buf);
+        return 0;
+    }
+    if (len == 0 || len > ICO_BENCH_FRAME_BYTES || s_bytesHeld + len > BENCH_BYTES_HELD) {
+        snprintf(why, n, "%zu bytes, over the bench's bound of %u a frame or %zu held", len,
+                 ICO_BENCH_FRAME_BYTES, BENCH_BYTES_HELD);
+        free(buf);
+        return 0;
+    }
+    if (!s_remoteKeeps) {
+        /* the remote's frames run alone: the frames the bench kept by
+           itself and has not run are let go, and it keeps none from here */
+        const int let = s_nKept - s_firstHeld;
+        for (int i = s_firstHeld; i < s_nKept; i++) {
+            free((void *)s_kept[i].bytes);
+            s_bytesHeld -= s_kept[i].len;
+            s_kept[i].bytes = NULL;
+            s_kept[i].len = 0;
+        }
+        s_nKept = s_firstHeld;
+        s_pick.armed = -1;
+        s_remoteKeeps = 1;
+        fprintf(stderr,
+                "window: bench: the remote keeps frames from here: %d frame%s the bench kept by "
+                "itself and had not run let go; none kept by itself and no run at the title or "
+                "the pause by itself for the rest of this process\n",
+                let, let == 1 ? "" : "s");
+    }
+    s_kept[s_nKept].bytes = buf;
+    s_kept[s_nKept].len = len;
+    s_kept[s_nKept].kind = kind;
+    s_kept[s_nKept].number = number;
+    s_nKept++;
+    s_bytesHeld += len;
+    if (kind >= 0 && kind < ICO_BENCH_KINDS) {
+        s_pick.used |= 1u << kind; /* the bench's own pick takes no second one */
+    }
+    fprintf(stderr,
+            "window: bench: kept %s: frame %u, stage %d, %zu bytes, %s (frame %d of at most %d "
+            "this run)\n",
+            ico_bench_kind_name(kind), number, stage_no, len, from, s_nKept, ICO_BENCH_FRAMES);
+    snprintf(why, n, "kept as frame %d of at most %d", s_nKept, ICO_BENCH_FRAMES);
+    return 1;
+}
+
+int window_bench_keep_now(int kind, char *why, size_t n)
+{
+    void *buf = NULL;
+    size_t len = 0;
+    uint32_t dumped = 0;
+    const uint32_t newest = rd_frame_number();
+
+    if (!rd_frame_retained(newest) || !rd_dump_retained_frame_mem(newest, &buf, &len, &dumped) ||
+        buf == NULL) {
+        snprintf(why, n, "the renderer no longer holds frame %u or could not copy it", newest);
+        free(buf);
+        return 0;
+    }
+    return keep_given(kind, buf, len, dumped, "taken by a command", why, n);
+}
+
+int window_bench_keep_bytes(int kind, void *bytes, size_t len, char *why, size_t n)
+{
+    return keep_given(kind, bytes, len, 0, "read from a file by a command", why, n);
+}
+
+int window_bench_run_now(void)
+{
+    if (!WINDOW_BENCH_DEFAULT || BENCH_D179 || s_rep.running ||
+        (s_firstHeld >= s_nKept && window_live_held() == 0)) {
+        return 0;
+    }
+    run("by a command");
+    return 1;
+}
+
+void window_bench_remote_drives(int on)
+{
+    if ((on != 0) != s_remoteDrives) {
+        s_remoteDrives = on != 0;
+        fprintf(stderr, "window: bench: %s\n",
+                s_remoteDrives ? "the remote drives the pad: no run at the title or the pause by "
+                                 "itself while it does (bench-run runs the frames held)"
+                               : "the remote let go of the pad: the runs at the title and the "
+                                 "pause as before");
+    }
+}
+
+void window_bench_stop(const char *why)
+{
+    snprintf(s_remoteWhy, sizeof(s_remoteWhy), "%s", why != NULL ? why : "a command");
+    s_remoteStop = s_rep.running;
 }
 #endif

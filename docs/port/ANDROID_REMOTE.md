@@ -1,0 +1,298 @@
+# The remote: driving a test phone over adb (release candidates)
+
+A release candidate on Android carries a remote: the build host drives the game with plain adb,
+and reads exactly where the game is from a status file and the system log. No touch on the
+screen, no reading of the human log with grep. It exists in release candidates alone (see [The
+release build holds none of it](#the-release-build-holds-none-of-it)). The host's side is
+`tools/phone_run.py` ([The host's tool](#the-hosts-tool)).
+
+| path | what it holds |
+| --- | --- |
+| `port/platform/window_remote.h`, `window_remote.c` | the window's side: the command files taken, the commands run, the status written, the manifest, the system log lines |
+| `port/platform/remote_cmd.h`, `remote_cmd.c` | the commands' parser, the presses' pad scripts, the helpers' decisions (pure C) |
+| `port/platform/remote_status.h`, `remote_status.c` | the status's text, the change rule, the system log line, the manifest, the atomic write (pure C) |
+| `port/render/rd_rc_paths.h`, `rd_rc_paths.c` | the start-up state of each renderer path a release candidate turns on behind a self-test |
+| `port/platform/window_bench.h` | the bench's side of it: its report, a frame kept by a command, a run by a command, a stop |
+| `tools/phone_run.py` | the host's tool: connect, install, launch, commands, waits, the phone's health, the pull |
+
+## Why a command file
+
+The commands come in as files the host writes into the app's own files folder,
+`/sdcard/Android/data/com.defnf.icopc/files/remote/`. An Android broadcast or an intent with
+extras was the other way. A file was chosen because:
+
+- **Nothing is exported.** A broadcast receiver the shell can reach must be exported (one that is
+  not exported takes no broadcast from another user id, the shell's included), so any app on the
+  phone could send to it unless it asked for a permission the shell holds. A file needs no
+  component at all: `AndroidManifest.xml` declares no receiver and no service, and the gate
+  checks that (`rc_tools_gate`).
+- **Only adb and the app write there.** From Android 11 on, the shared storage's
+  `Android/data/<package>/` folders are closed to other apps, the ones with full storage access
+  included; the shell user (adb) and the app itself can write there. Before Android 11 an app
+  holding the storage permission could also write into it; the commands only press buttons and
+  time the bench, and they exist in release candidates alone.
+- **The release's Java and resources are untouched.** The channel is native code inside the rc
+  conditions; a broadcast would have needed Java in the activity, which every build's dex holds.
+- **It does not depend on the frame rate.** The window looks at the folder at most every 100 ms
+  of its own pumps (`POLL_MS`); a command waits in a queue, and a press is held for Main ticks
+  the game counts, not for wall time.
+
+`adb shell` can write the file in one step through a temporary name, which is how
+`tools/phone_run.py` writes it:
+
+```
+adb shell "echo '5 press cross 3' > /sdcard/Android/data/com.defnf.icopc/files/remote/.cmd-5.tmp && mv /sdcard/Android/data/com.defnf.icopc/files/remote/.cmd-5.tmp /sdcard/Android/data/com.defnf.icopc/files/remote/cmd-5.txt"
+```
+
+A file named `cmd-<id>.txt` is taken when its last line ends in a newline (a file seen without
+one is read again at the next look, and refused after 5 s); its lines are queued in order and the
+file is removed. Files are taken in the order of their ids; a file whose id is not above the
+highest taken is removed unread. The files in the folder when the app starts are this start's
+(`tools/phone_run.py` removes the old ones before it starts the app), which is how
+`skip-opening` reaches the boot before it reads the option.
+
+## The commands
+
+A line is `<id> <verb> [arguments]`; `<id>` is a number from 1 to 2147483647 the host chooses,
+increasing (`remote_cmd.h`, header comment; `ico_remote_parse_line`). `#` starts a comment.
+
+| command | what it does | done when |
+| --- | --- | --- |
+| `ping` | nothing | at once |
+| `press BUTTONS [TICKS]` | holds BUTTONS (names joined by `+`: `cross`, `circle`, `square`, `triangle`, `start`, `select`, `l1`, `r1`, `l2`, `r2`, `l3`, `r3`, `up`, `down`, `left`, `right`) for TICKS Main ticks (default 3, at most 3600), then lets go | the tick after the last held one has passed |
+| `hold BUTTONS` | holds them until `release` (the presses after it add to them) | at once |
+| `release` | lets go of everything; the touch controls, keys and pads are the pad again | at once |
+| `stick l\|r DIR\|X,Y [TICKS]` | a stick pushed for TICKS (default 3): `up`, `down`, `left`, `right`, `up-left`, `up-right`, `down-left`, `down-right`, `centre`, or `X,Y` from 0 to 255 (128 the centre) | as `press` |
+| `idle TICKS` | nothing pressed for TICKS ticks | as `press` |
+| `skip-opening` | Skip the opening on for this process alone (never written to the settings) | at once; it applies only when its file was in the folder before the start |
+| `title [TICKS]` | Start through the opening and the attract movie, the title's own presses on its other screens, until the title menu is up | the menu is up; failed at the bound (default 3600 ticks, and 10 minutes) |
+| `play [TICKS]` | from the title: New Game (as the screen offers it), then Start through every scene and movie | the boy is in play |
+| `skip [TICKS]` | Start through scenes and movies | the boy is in play |
+| `pause` / `unpause` | Start in play / on the pause menu | the pause menu is up / not up |
+| `state-load SLOT` / `state-save SLOT` | save states' slot 1 to 4 ([SAVES.md](SAVES.md#loading-a-state-from-its-checkpoint)); a save needs the pause menu | the save states' own result |
+| `bench-keep KIND` | the newest frame the renderer holds, kept for the bench as KIND | at once |
+| `bench-file KIND NAME` | the frame file `remote/NAME` (an `.rddump`) kept as KIND | at once |
+| `bench-run` | the held frames timed now (the bench's own run: its lines, its CSV, its cap) | the run ended (the pump is held meanwhile) |
+| `bench-stop` | a run in progress stops at its next poll (taken at once, even while the bench runs) | at once |
+| `snap` | Settings' Save a picture for a bug report (its dump follows in about 3 s) | at once |
+| `quit` | the app closes through its own quit event (taken at once) | at once |
+
+KIND is the bench's frame kind (`bench_plan.h`): `lamps-volume`, `lamps`, `dark`, `sun`, `pause`,
+`boat`, `hall43`, `hall45`, `room3`, `effects`, `play3` (every kind of `bench_plan.h`; the
+`remote_cmd` test fails when a kind has no name here). The kind decides which of the bench's rows apply
+([ANDROID_DIAGNOSTICS_BENCH.md](ANDROID_DIAGNOSTICS_BENCH.md)).
+
+**The presses.** A press is a pad script (`port/input/pad_script.h`) loaded at the next Main
+tick: the game reads it at its own reads of the pad, the line `<tick> <buttons> lx ly rx ry` from
+the tick after the command begins, the rest (the buttons `hold` keeps) from the tick after the
+last held one (`ico_remote_press_script`). It does not depend on the frame rate, on the touch
+controls or on adb's input injection. While a script is loaded the pad is the remote's: the
+touch controls, the keys and the pads do nothing until `release`. The status says whose the pad
+is (`pad=`).
+
+**The helpers.** `title`, `play`, `skip`, `pause` and `unpause` decide a press at each pump from
+what the game shows (`ico_remote_go`): Start where a scene, a movie or the opening plays, the
+title's screens through the presses of issue 179's test build (`diag179_plan.h`
+`ico_d179_journey_press`: the boot's signs, the title menu's cursor read from the game, the
+vibration choice, the New Game screen's Start, Back on the Continue path). A press is 3 ticks;
+the next waits for the screen to change or 40 ticks (`ICO_REMOTE_PRESS_GAP`).
+
+**The boy in play** (`control=1`, `ico_remote_control`): past the title's stage, the play
+layout in front, no movie, no load, nothing paused (`systemStatus[5]`) and the boy there. A
+scene's own layout (an opening shot, a cutscene, the letterboxed camera at a room's start) is not
+play.
+
+**The bench and the remote.** While the remote holds the pad, the bench runs nothing at the
+title or the pause by itself. Once the remote keeps a frame, the frames the bench had kept by
+itself and not run are let go, and it keeps and runs none by itself for the rest of the
+process: a run by command times the remote's frames alone (`window_bench_remote_drives`,
+`window_bench_keep_now`). A run the bench began by itself before (at the title, with the
+opening's frames) is stopped with `bench-stop`; `tools/phone_run.py` does that for its plans.
+
+## The status
+
+`remote/status.txt` is rewritten whole at each change of state and at least once a second
+(`ICO_REMOTE_EVERY_MS`): written to `status.txt.tmp` and renamed over it, so a reader sees the
+last file or the new one, never part of one (`ico_remote_write_atomic`; the folder is not synced,
+so a power cut may leave the older status). While the bench holds the pump, its poll between
+replays keeps the status written. One `key=value` a line, in this order, the last `end=1`
+(`ico_remote_status_text`):
+
+| key | value |
+| --- | --- |
+| `seq` | one more at each write; a reader that sees it stand still for long knows the window's loop is held |
+| `version`, `commit` | the build's label and commit (`ico_version.h`, `ico_build_commit.h`) |
+| `run` | this start's id: its local time and process id |
+| `uptime` | seconds since the process started (the heartbeat's clock) |
+| `stage` | `opening`, `title`, `menu` (another screen of the title), `play`, `scene`, `pause`, `movie`, `loading`, `other` |
+| `stage_no`, `screen` | the game's `stage_no` and `current_layout_id` (the log's `menu screen` numbers) |
+| `control` | the boy is in play (above) |
+| `pause_menu` | the pause menu is up (the pause menu's layout; the heartbeat's `pause` is another flag, set nearly always) |
+| `scene` | a scene's layout or a movie |
+| `movie` | a movie plays |
+| `main_tick`, `vsync` | the Main ticks and the vsyncs counted |
+| `pictures` | the replays' records the window took |
+| `fps`, `gpu_ms` | the pictures presented in the last second and their mean GPU time (`none` without one) |
+| `thermal`, `headroom` | Android's thermal status 0 to 6 and its headroom as the app reads them (`window_thermal.h`; -1 and `none` when not read) |
+| `battery_c` | the battery's temperature from `/sys/class/power_supply/battery/temp`, or `none (why)` where the system does not let the app read it |
+| `path.<name>` | each rc path's start-up state (below) |
+| `bench` | `idle`, `running`, `ended` (a run ended this process) or `off` |
+| `bench_phase`, `bench_frame`, `bench_frames`, `bench_percent`, `bench_round`, `bench_rounds`, `bench_text` | while it runs: timing (`frame F of N`, the percent of its blocks), checking the pictures (`round R of M`) or getting ready, and the screen's own words (`ico_remote_bench_words`) |
+| `bench_kept`, `bench_held`, `bench_runs` | frames kept this process, of them not run yet, runs ended |
+| `bench_ended` | the last run's stop words and why |
+| `pad` | `remote` while a press script is loaded, `live` |
+| `cmd_seen` | the highest command id taken |
+| `cmd_queued`, `cmd_running`, `cmd_running_verb` | waiting, running |
+| `cmd_last`, `cmd_last_verb`, `cmd_last_state`, `cmd_last_result` | the last command that ended: `done`, `refused` or `failed`, with the words |
+| `load`, `load_tick` | the last state load: `exact slot N` or `checkpoint slot N (a state of V)`, and the Main tick it ended at |
+| `ready` | nothing queued or running and no bench run: a command is taken at once |
+
+**The rc paths** (`rd_rc_paths.c` `rd_rc_path`, and the window's two): `remote` and `bench` (on
+or off), then the renderer's paths behind a self-test, each `on`, `off (...)`, `failed: <its
+self-test's words>`, `not applicable: <words>` or `not run yet`: `fog-fill`, `fog-early`,
+`mblur-pass`, `mblur-local`, `soft-fold`, `aura-move`, `aa0-pairs`, `turn-all`, and
+`native-draw` (`on`, `counting only`, `off`). Each is read from the path's own state
+(`rd__*_on`, `rd__*_test_state`); the self-tests run at the renderer's start, so the first
+statuses may say `not run yet`.
+
+**The system log.** Each change of state also goes to the system log under the tag `IcoRemote`,
+one line of the status's state fields (`ico_remote_status_line`):
+
+```
+seq=41 stage=play stage_no=3 screen=56 control=1 pause_menu=0 scene=0 movie=0 main_tick=5120 fps=11.8 bench=idle bench_frame=0/0 bench_runs=0 cmd_seen=7 cmd_last=7 cmd_last_state=done load_tick=4980 ready=1
+```
+
+and a manifest's line, `manifest bench_run=1 rows=41 frames_timed=1 files=3`. A host can block on
+one with logcat itself instead of reading a file in a loop:
+
+```
+adb logcat -T 1 -s IcoRemote -m 1 -e 'bench_runs=1 .*ready=1'
+```
+
+## The manifest
+
+When a bench run ends, `remote/manifest.txt` is written the same way (`ico_remote_manifest_text`):
+`run`, `bench_run` (its number this process), `where` (`at the title`, `at the pause`, `by a
+command`), `ended`, `frames`, `frames_timed`, `rows` (the CSV's rows of this run, its header
+left out), `variants`, `variants_timed`, `pictures_compared`, `pictures_differing`, `seconds`,
+`files` and one `file=` line for each file to pull, a path under the files folder:
+`logs/ico-pc.log`, the run's `logs/bench-<time>.csv` and its first differences'
+`logs/bench-pictures-<time>-<n>.zip`. Then `end=1`.
+
+## The deterministic start
+
+Every build should be benched on the same picture. There are three ways, from the most exact:
+
+1. **A frame file.** `bench-file KIND NAME` times the bytes of a frame dump pushed to the phone:
+   the same commands for every build, whatever the game does. The renderer under test draws them
+   as it draws a kept frame (the bench writes kept frames to a file and replays it). A build
+   reads a dump of version 3 to its own whose command record has its size (`rd_dump.c`), so the
+   bytes are the same input on each build that reads them; one that cannot read them says so in
+   its bench lines. What it does not time: the game's own work on the frame (the CPU's part, the
+   uploads of a live frame). `tools/phone_run.py run frame-file-bench`.
+2. **A save state, then a fixed number of ticks.** `state-load` puts the game's whole memory back,
+   the Main tick with it ([SAVES.md](SAVES.md)); then `idle N`, `stick l up M` and `bench-keep`
+   take the newest frame at a fixed tick after the load (the status's `main_tick` against
+   `load_tick`). On the build that made the state the load is exact, and the game is a function
+   of its inputs and the vsync count ([REPLAY_CAPSULE.md](REPLAY_CAPSULE.md#what-a-replay-reproduces)),
+   so the same ticks give the same game. Not proven exact: what the game took from the wall clock
+   or the sound device's clock (a stream's timing, a disc read against the vsyncs), and which
+   frame is the newest at the pump after the tick (the render thread's timing). A state of another
+   build loads exactly only where its translation holds; else the load continues from the state's
+   checkpoint, the room's start from the game's own load, which is not the same start: the status
+   says `load=checkpoint ...` and `tools/phone_run.py` refuses to bench it unless asked
+   (`--allow-checkpoint`). States are not promised to resume exactly across versions before 1.0
+   ([SAVES.md](SAVES.md#loading-a-state-from-its-checkpoint)).
+3. **A new game, then presses.** `play` reaches the first moment of control by the game's own
+   screens: the same route every time, but its timing follows the disc reads and the frame
+   rate, so the frame at a tick differs from run to run. It is for making the state of way 2.
+
+The replay capsule's inputs ([REPLAY_CAPSULE.md](REPLAY_CAPSULE.md)) need an anchor state, and a
+phone keeps none, so they are not a start on the phone.
+
+## Keys from adb and keyboards
+
+Keys sent with `adb shell input keyevent` reached SDL (the bench counted them as a key) but never
+the game. The window samples the keyboard once a pump, after every event the pump took; a key
+whose press and release came in one pump was never seen down, and adb's key events come within a
+few milliseconds of each other, while a pump on a phone drawing 11 to 15 pictures a second is 70
+to 90 ms. A quick tap on a real keyboard was lost the same way. `port/input/key_hold.c` keeps such
+a key down until the game's next read of the pad after its press ([INPUT.md](INPUT.md#devices)),
+in every build: it is a keyboard fix, not a release candidate's tool. The commands above do not
+use keys.
+
+## The host's tool
+
+`tools/phone_run.py` (Python's standard library alone; run with `python3 -I`):
+
+```
+python3 -I tools/phone_run.py --device HOST:PORT status
+python3 -I tools/phone_run.py --device HOST:PORT cmd press cross 3
+python3 -I tools/phone_run.py --device HOST:PORT --out phone-runs run first-room-bench --label LABEL --slot 4 --settle 30 --walk 60 --kind play3
+python3 -I tools/phone_run.py --device HOST:PORT run frame-file-bench --label LABEL --frame first-room.rddump --kind room3
+python3 -I tools/phone_run.py --device HOST:PORT pull --label LABEL
+```
+
+- **The connection.** The fixed address first (`--device`, else `$ICO_PHONE`); when it does not
+  answer, the phone's wireless debugging services by mDNS (`adb mdns services`) on the same
+  address, whose port changes when wireless debugging is turned off and on. A dropped connection
+  is tried again at each health check.
+- **The waits.** A wait reads `status.txt` and blocks on the `IcoRemote` lines (`adb logcat -s
+  IcoRemote:I`) with a timeout; a command's wait ends on its `cmd_last`.
+- **The phone's health**, checked during every wait: the status's `seq` standing still for 20 s
+  (`--hung-after`: the window's loop is held), and every 5 s the connection, the app's process
+  (`pidof`: gone means a crash or a close), the activity in front (`dumpsys activity`) and the
+  battery's temperature (`dumpsys battery`). Above `--max-temp` (42.0 C by default) the bench is
+  stopped with `bench-stop` and the run ends. Each failure names its kind.
+- **The plans.** `first-room-bench`: restart the app (data kept), `title`, stop a bench run the
+  app began by itself, `state-load`, `idle`, `stick`, `bench-keep`, `bench-run`, pull.
+  `frame-file-bench`: push the frame, (`--restart` first), `bench-file`, `bench-run`, pull.
+  `new-game`: restart and `play`. `--apk` installs first (`adb install -r`), `--skip-opening`
+  leaves a `skip-opening` command for the start.
+- **The pull.** The manifest's files, `status.txt` and `manifest.txt` into `<out>/<label>/`.
+- **The end.** One line, `phone_run: <label> <plan>: ok: ...` with the load, the frame kept, the
+  bench's end, its rows and differences, the battery and the folder, or `FAILED (<kind>): ...`.
+  Exit 0, 1 on a failure, 2 for a bad call.
+
+## The release build holds none of it
+
+- `window_remote.c`, `remote_cmd.c`, `remote_status.c` and `rd_rc_paths.c` are added to the
+  program inside the root `CMakeLists.txt`'s `if(ICO_RC_TOOLS AND ANDROID)` alone (with
+  `diag179_plan.c`, the title's presses, which the issue 179 variant has in the renderer's
+  library already); `window_remote.c` is all inside `#if ICO_RC_TOOLS && defined(__ANDROID__)`,
+  and so are its calls in `window_host.c` and `window_bench.c` and the bench's side of it.
+- `ui_mouse_d179_menu` (the title menu's cursor) is compiled for issue 179's test build and an
+  rc Android build alone.
+- `tools/check_rc_text.py --label` fails a release package whose program holds the remote's line
+  mark `window: remote: ` or its log tag `IcoRemote` (`REMOTE_MARKS`), as it does for the bench's.
+- `rc_tools_gate` checks the sources, the CMake lines, the calls and the manifest (no receiver,
+  no service); `rc_tools_binary` checks this build's program.
+- The two generic pieces outside the conditions are a getter of the save states' result callback
+  (`ico_state_get_done_callback`, so the remote can hand every result on) and the key fix above.
+
+## Lines
+
+```
+window: remote: on (a release candidate): run <run>; commands from <dir>/cmd-<id>.txt (adb alone writes there), the status in status.txt (...), a bench's files in manifest.txt, the changes in the system log under IcoRemote
+window: remote: command <id> (<text>): begins at Main tick <t>
+window: remote: command <id> (<text>): pressed 0x800 at Main tick <t> (stage <s>, screen <l>): <why>
+window: remote: command <id> (<text>): done|failed|refused at Main tick <t>: <result>
+window: remote: manifest.txt written for bench run <n> (<ended>): <f> files, <r> rows, <a> of <b> frames timed
+window: bench: the remote drives the pad: no run at the title or the pause by itself while it does (bench-run runs the frames held)
+window: bench: the remote keeps frames from here: <n> frames the bench kept by itself and had not run let go; ...
+window: bench: kept <kind>: frame <n>, stage <s>, <bytes> bytes, taken by a command (frame 1 of at most 11 this run)
+input: a key pressed and let go between two reads of the pad kept down for the game's next read (<n> so far)
+```
+
+## Tests
+
+| test | checks |
+| --- | --- |
+| `remote_cmd` (`port/platform/test/remote_cmd_test.c`) | every verb with its arguments and defaults, the refusals, the buttons' and sticks' words, the presses' pad scripts, the command files' names and completeness, the helpers' presses on every screen |
+| `remote_status` (`port/platform/test/remote_status_test.c`) | the status's keys in order, what is a change of state, the system log line, the atomic write (whole, replaced, no temporary name left, a missing folder refused), the manifest, the bench's screen words |
+| `key_hold` (`port/input/test/key_hold_test.c`) | a key pressed and let go in one pump kept down until a read, let go after it, the bound, the focus lost |
+| `phone_run` (`tools/test/phone_run_test.py`) | the host's tool against a fake adb: the waits, a timeout, the status standing still, the process gone, the app not in front, too warm, the reconnect by mDNS, the manifest's pull, the first-room plan end to end |
+| `rc_tools_gate`, `rc_tools_binary` | above |
+
+What no test here can show: the remote on a phone. The window's side is checked by compiling it
+for Android with the rc conditions on; its first run is on the test phone.

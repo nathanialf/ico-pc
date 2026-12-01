@@ -25,6 +25,7 @@
 #include "host_config.h"
 #include "input.h"
 #include "input_sdl.h"
+#include "key_hold.h" /* a key let go before the game read the pad */
 #include "mouse_look.h"
 #include "options.h" /* port/game: Look at Yorda and Camera reset, for the touch gate */
 #include "pad_kind.h"
@@ -62,6 +63,10 @@ static void swap_mouse_face(IcoBindings *b)
    edits in place */
 #define s_bind (*ico_input_live_bindings())
 static IcoInputRaw s_raw;
+/* a key pressed and let go inside one pump: kept down until the game's next
+   read of the pad (key_hold.h) */
+static IcoKeyHold s_keyHold;
+_Static_assert(ICO_KEY_COUNT <= ICO_KEY_HOLD_KEYS, "key_hold.h holds every key");
 /* SDL's open-pad slots are assigned once per connection and stay attached to
     their joystick IDs until removal; slot 0 is Ico, slot 1 is Yorda. */
 static IcoInputRaw s_pad_raw[MAX_PADS];
@@ -536,6 +541,7 @@ void ico_input_sdl_init(const char *config_path)
     }
     touch_rebuild();
     ico_input_set_live(1);
+    ico_key_hold_init(&s_keyHold);
     s_ready = 1;
 }
 
@@ -735,6 +741,7 @@ static void touch_cancel(void)
 static void clear_held(void)
 {
     memset(s_raw.key, 0, sizeof(s_raw.key));
+    ico_key_hold_clear(&s_keyHold);
     memset(s_raw.mouse, 0, sizeof(s_raw.mouse));
     s_acc_dx = s_acc_dy = 0.0f;
     s_left_menu = 0;
@@ -778,7 +785,11 @@ void ico_input_sdl_event(const SDL_Event *e)
     case SDL_EVENT_KEY_DOWN:
     case SDL_EVENT_KEY_UP:
         if ((unsigned)e->key.scancode < SDL_SCANCODE_COUNT && s_sdl_to_key[e->key.scancode] != 0) {
-            s_raw.key[s_sdl_to_key[e->key.scancode]] = e->type == SDL_EVENT_KEY_DOWN;
+            /* a release before the game read the press keeps the key down
+               for that read (key_hold.h) */
+            s_raw.key[s_sdl_to_key[e->key.scancode]] = (unsigned char)ico_key_hold_event(
+                &s_keyHold, s_sdl_to_key[e->key.scancode], e->type == SDL_EVENT_KEY_DOWN,
+                ico_input_pad_reads(0));
             if (e->type == SDL_EVENT_KEY_DOWN && !e->key.repeat) {
                 ico_input_note_press(ICO_SRC_KEY, s_sdl_to_key[e->key.scancode]);
                 ico_input_note_pad_kind(ICO_PAD_KIND_PLAYSTATION, "keyboard");
@@ -1275,6 +1286,28 @@ void ico_input_sdl_update(void)
         return;
     }
     sample_pads();
+    {
+        /* keys kept down for a read they missed (key_hold.h): let go once
+           the game's read after their press came */
+        const unsigned long dropped = s_keyHold.dropped;
+        const int released = ico_key_hold_sample(&s_keyHold, s_raw.key, ICO_KEY_COUNT,
+                                                 ico_input_pad_reads(0), ICO_INPUT_TAP_MAX_CALLS);
+        static unsigned long s_keyKeptSaid;
+
+        if (released > 0 && (++s_keyKeptSaid <= 8 || s_keyKeptSaid % 100 == 0)) {
+            fprintf(stderr,
+                    "input: a key pressed and let go between two reads of the pad kept down for "
+                    "the game's next read (%lu so far)\n",
+                    s_keyHold.kept);
+        }
+        if (s_keyHold.dropped != dropped &&
+            (s_keyHold.dropped <= 8 || s_keyHold.dropped % 100 == 0)) {
+            fprintf(stderr,
+                    "input: a short key press dropped: no read of the pad in %d samples (%lu so "
+                    "far)\n",
+                    ICO_INPUT_TAP_MAX_CALLS, s_keyHold.dropped);
+        }
+    }
     /* port 1: a second controller, or Yorda's keys with Keyboard for
        player 2 on (kb2.c) */
     ico_input_set_gamepad_present(1, ico_kb2_port1_present(&s_bind, s_pad[1] != NULL));

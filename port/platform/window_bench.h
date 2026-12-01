@@ -27,6 +27,7 @@
 #endif
 
 #if ICO_RC_TOOLS && defined(__ANDROID__)
+#include <stddef.h>
 struct RdPerfRecord;
 
 /* the start line, once a process */
@@ -35,6 +36,45 @@ void window_bench_start(void);
 void window_bench_picture(const struct RdPerfRecord *r);
 /* the pump's turn: keep, or run (the bench holds the pump while it runs) */
 void window_bench_pump(void);
+
+/* The remote's side (window_remote.h, docs/port/ANDROID_REMOTE.md): what
+   the bench is doing and did, and the commands that keep a frame, run the
+   bench and stop it.  A run started here is the bench's own run (its lines,
+   its CSV, its cap). */
+#define WINDOW_BENCH_ZIPS 8
+
+typedef struct WindowBenchReport {
+    int on;         /* the bench keeps and runs frames in this build */
+    int running;    /* a run holds the pump now */
+    char text[192]; /* the screen's words of the run now */
+    int kept, held; /* frames kept this process, of them not run yet */
+    int runs;       /* runs ended this process */
+    /* the last run that ended */
+    char where[48], ended[192], csv[96];
+    int frames, framesRun, rows, variants, ran, picCompared, picDiffering;
+    double seconds;
+    int zips;
+    char zip[WINDOW_BENCH_ZIPS][64]; /* its pictures' zips, in the logs folder */
+} WindowBenchReport;
+
+void window_bench_report(WindowBenchReport *out);
+/* the newest frame the renderer holds kept as kind (bench_plan.h): 1 kept,
+   0 not (why says it) */
+int window_bench_keep_now(int kind, char *why, size_t n);
+/* a frame's bytes (an .rddump read from a file, malloc'd: the bench owns
+   them from here, kept or not) kept as kind: 1 kept, 0 not */
+int window_bench_keep_bytes(int kind, void *bytes, size_t len, char *why, size_t n);
+/* the held frames run now ("by a command"): 1 run, 0 nothing held */
+int window_bench_run_now(void);
+/* a run in progress stops at its next poll, said with why */
+void window_bench_stop(const char *why);
+/* the remote drives the pad (1) or let go of it (0): while it drives, the
+   bench runs nothing at the title or the pause by itself.  Once the remote
+   keeps a frame (window_bench_keep_now, _bytes) the frames the bench kept by
+   itself and had not run are let go, and it keeps and runs none by itself
+   for the rest of the process: a remote run times the remote's frames
+   alone */
+void window_bench_remote_drives(int on);
 #if ICO_DIAG179
 /* Issue 179's test build (window_diag179.h): the three calls above go to it
    in place of the bench, and it runs its steps through this: the kept

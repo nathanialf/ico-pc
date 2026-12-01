@@ -7,6 +7,13 @@ page's do ([Reading the entries](TESTING_PROGRAMS.md#reading-the-entries)).
 
 ## tools
 
+- `test/phone_run_test.py` (`phone_run`; [ANDROID_REMOTE.md](ANDROID_REMOTE.md#the-hosts-tool)):
+  `tools/phone_run.py` against a fake adb written into the build folder: the status's parse, a
+  command's id and its file written through a temporary name, a refused and a failed result, a
+  timeout, the status standing still, the app's process gone, the app not in front, too warm, the
+  fixed address and a new port found by mDNS, the connection lost, the manifest's files pulled and
+  a missing one refused, a new run told by its id, and the first-room plan end to end through
+  `main()` (the commands in order, the summary line; a load through the checkpoint refused).
 - `check_drop_ledger.py` (`drop_ledger_gate`, `drop_ledger_gate_selftest`; `rd_ledger.cmake`,
   [SCENE_LEDGER.md](SCENE_LEDGER.md#the-gate)): every place that leaves a model's draw out names a
   ledger reason. The reasons of `RdLedgerReason` and `rd_ledger.c`'s words agree in number and
@@ -184,6 +191,12 @@ page's do ([Reading the entries](TESTING_PROGRAMS.md#reading-the-entries)).
 
 ## port/input/test
 
+- `key_hold_test.c`: a key pressed and let go before the game read the pad
+  (`port/input/key_hold.c`, [INPUT.md](INPUT.md#devices)) over made-up pumps: kept down in its
+  pump's sample and until a read came after its press, then up; a pump with no read keeps it; a
+  key held past a read let go at once; a release with no press seen, a repeat, a new press of a
+  kept key; the bound (`ICO_INPUT_TAP_MAX_CALLS` samples) and its count; the focus lost
+  (`key_hold`).
 - `pad_kind_test.c`: the kind of controller pressed last (`port/input/pad_kind.c`,
   [INPUT.md](INPUT.md#devices)): every value of SDL 3.4.18's gamepad type to its kind (Xbox 360,
   Xbox One, Steam: Xbox; Switch Pro, Joy-Con pair: Nintendo; the rest PlayStation) and name,
@@ -192,6 +205,17 @@ page's do ([Reading the entries](TESTING_PROGRAMS.md#reading-the-entries)).
 
 ## port/platform/test
 
+- `remote_cmd_test.c`: an rc build's remote's commands (`remote_cmd.h`,
+  [ANDROID_REMOTE.md](ANDROID_REMOTE.md#the-commands)): every verb with its arguments and
+  defaults, the refusals word for word in part, the buttons' and sticks' words both ways, the
+  presses' pad scripts (a hold's buttons as the rest), the command files' names and completeness,
+  the helpers' presses on every screen and the boy in play (`remote_cmd`).
+- `remote_status_test.c`: the remote's status (`remote_status.h`,
+  [ANDROID_REMOTE.md](ANDROID_REMOTE.md#the-status)): every key once and in order, a value's line
+  breaks flattened, `none` where nothing was read, a short buffer; what is a change of state and
+  what is not; the system log line; the atomic write into a folder under the build folder (whole,
+  replaced by a second write, no temporary name left, a missing folder refused); the manifest;
+  the bench's screen words (`remote_status`).
 - `code_hash_corpus_test.c` (`code_hash_corpus`): the arm64 code hash's C twin against the
   Python twin's hashes on their shared corpus (`tools/test/code_hash_a64_corpus.txt`, the
   argument): real functions of two Android builds of one game source (the bird's brain thread

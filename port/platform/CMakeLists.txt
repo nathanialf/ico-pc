@@ -857,6 +857,25 @@ if(ICO_RUN_TESTS)
     add_test(NAME capture_trigger COMMAND capture_trigger_test)
 endif()
 
+# An rc build's remote (docs/port/ANDROID_REMOTE.md): its commands' parser,
+# the presses' pad scripts and the helpers' decisions (remote_cmd.c), and its
+# status, logcat line, manifest and atomic writes over a folder under the
+# build folder (remote_status.c), both compiled into the program only with
+# ICO_RC_TOOLS on Android; tested in every build
+add_executable(remote_cmd_test test/remote_cmd_test.c remote_cmd.c)
+target_compile_options(remote_cmd_test PRIVATE ${ICO_SEMANTIC_OPTIONS} ${ICO_PORT_WARNINGS})
+target_include_directories(remote_cmd_test PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
+if(ICO_RUN_TESTS)
+    add_test(NAME remote_cmd COMMAND remote_cmd_test)
+endif()
+add_executable(remote_status_test test/remote_status_test.c remote_status.c)
+target_compile_options(remote_status_test PRIVATE ${ICO_SEMANTIC_OPTIONS} ${ICO_PORT_WARNINGS})
+target_include_directories(remote_status_test PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
+target_link_libraries(remote_status_test PRIVATE ico_host_fs)
+if(ICO_RUN_TESTS)
+    add_test(NAME remote_status COMMAND remote_status_test "${CMAKE_CURRENT_BINARY_DIR}")
+endif()
+
 # The rc bench's pure parts (bench_plan.c and bench_pic.c, compiled into the
 # program only with ICO_RC_TOOLS on Android, and into rd_replay_tool): the
 # picks of the opening's and the new game's scenes' frames, the schedule, the

@@ -1,0 +1,601 @@
+#!/usr/bin/env python3
+"""phone_run.py: drive a test phone's release candidate from the build host
+over adb (docs/port/ANDROID_REMOTE.md).
+
+The game's remote (an rc build alone) takes command files in its own files
+folder (<files>/remote/cmd-<id>.txt), rewrites <files>/remote/status.txt at
+every change and every second, writes manifest.txt when a bench run ends and
+puts each change of state in the system log under the tag IcoRemote.  This
+tool writes the commands, blocks on those signals with timeouts, watches the
+phone (its battery temperature, the app's process, the activity in front,
+the status's sequence) and pulls a run's files.
+
+  phone_run.py status [--json]
+  phone_run.py cmd VERB [ARG...] [--no-wait] [--timeout S]
+  phone_run.py run PLAN --label LABEL [options]
+  phone_run.py pull --label LABEL
+
+The plans:
+  first-room-bench   restart the app, the title, load save state slot
+                     --slot (default 4), --settle ticks with nothing pressed,
+                     --walk ticks of the left stick up, keep the newest frame
+                     as --kind (default play3, the first room in play), run the
+                     bench, pull
+  frame-file-bench   push --frame FILE.rddump into the remote folder, the
+                     title, keep it as --kind (default room3), run the bench,
+                     pull: every build timed on the same bytes
+  new-game           restart the app and play a new game to the first moment
+                     of control (for saving the start a state is made from)
+
+Common options: --device HOST:PORT (else $ICO_PHONE; the fixed address is
+tried first, then the phone's wireless debugging services by mDNS), --adb
+PATH (else $ADB, adb on PATH, $ANDROID_HOME or $ANDROID_SDK_ROOT's
+platform-tools), --out DIR (else $ICO_PHONE_OUT, else ./phone-runs), --apk
+FILE (installed first, data kept), --max-temp C (default 42.0: the bench is
+stopped gently and the run ends above it), --skip-opening (the boot skips
+the opening for this start alone).
+
+Each run prints one summary line last, "phone_run: ..." , and exits 0 when
+the plan ended as asked, 1 when it failed (the reason named: a timeout, the
+connection lost, the app's process gone, the app not in front, the status
+standing still, too warm, a command refused or failed), 2 for a bad call.
+Python's standard library only; run with python3 -I.
+"""
+import argparse
+import json
+import os
+import queue
+import re
+import shlex
+import shutil
+import subprocess
+import sys
+import threading
+import time
+
+APP = "com.defnf.icopc"
+ACTIVITY = APP + "/.IcoActivity"
+FILES = "/sdcard/Android/data/%s/files" % APP
+REMOTE = FILES + "/remote"
+TAG = "IcoRemote"
+TOKEN = re.compile(r"^[A-Za-z0-9_.,+-]+$")
+
+
+class PhoneError(Exception):
+    """kind: timeout, connection, crashed, background, hung, warm, refused,
+    failed, usage"""
+
+    def __init__(self, kind, msg):
+        Exception.__init__(self, msg)
+        self.kind = kind
+        self.msg = msg
+
+
+def find_adb(given):
+    if given:
+        return given
+    if os.environ.get("ADB"):
+        return os.environ["ADB"]
+    found = shutil.which("adb")
+    if found:
+        return found
+    for var in ("ANDROID_HOME", "ANDROID_SDK_ROOT"):
+        root = os.environ.get(var)
+        if root and os.path.isfile(os.path.join(root, "platform-tools", "adb")):
+            return os.path.join(root, "platform-tools", "adb")
+    raise PhoneError("usage", "no adb: give --adb, set $ADB or put adb on PATH")
+
+
+def parse_kv(text):
+    """a remote file's key=value lines: (the keys, whole: its last line is
+    end=1). path.<name> keys go into "paths", file= lines into "file" (a
+    list)."""
+    out = {"paths": {}, "file": []}
+    whole = False
+    for line in text.splitlines():
+        if "=" not in line:
+            continue
+        k, v = line.split("=", 1)
+        whole = False
+        if k == "end":
+            whole = v == "1"
+        elif k.startswith("path."):
+            out["paths"][k[5:]] = v
+        elif k == "file":
+            out["file"].append(v)
+        else:
+            out[k] = v
+    return out, whole
+
+
+def parse_status(text):
+    """status.txt; None when it is not whole or has no seq"""
+    out, whole = parse_kv(text)
+    del out["file"]
+    return out if whole and "seq" in out else None
+
+
+def parse_line(line):
+    """an IcoRemote logcat line's key=value words"""
+    out = {}
+    for w in line.split():
+        if "=" in w:
+            k, v = w.split("=", 1)
+            out[k] = v
+    return out
+
+
+def num(st, key, default=0):
+    try:
+        return int(str(st.get(key, default)).split()[0])
+    except (ValueError, IndexError):
+        return default
+
+
+class Phone:
+    def __init__(self, adb, device, tick=1.0, hung_after=20.0, max_temp=42.0, log=None,
+                 health_every=5.0):
+        # the adb program, or a list (a program and its first arguments: the
+        # tests' fake)
+        self.adb = list(adb) if isinstance(adb, (list, tuple)) else [adb]
+        self.health_every = health_every
+        self.health_at = None
+        self.device = device
+        self.serial = device
+        self.tick = tick
+        self.hung_after = hung_after
+        self.max_temp = max_temp
+        self.log = log or (lambda s: print("[phone_run] " + s, flush=True))
+        self.next_id = 0
+        self.last_seq = None
+        self.last_seq_at = None
+
+    # ------------------------------------------------------------ adb
+
+    def run(self, args, timeout=60, serial=True, check=False):
+        cmd = self.adb + (["-s", self.serial] if serial and self.serial else []) + args
+        try:
+            r = subprocess.run(cmd, capture_output=True, text=True, timeout=timeout)
+        except subprocess.TimeoutExpired:
+            raise PhoneError("timeout", "adb %s gave no answer in %d s" % (" ".join(args), timeout))
+        except OSError as e:
+            raise PhoneError("usage", "adb could not be run (%s): %s" % (self.adb, e))
+        if check and r.returncode != 0:
+            raise PhoneError("failed", "adb %s: %s" % (" ".join(args),
+                                                        (r.stderr or r.stdout).strip()))
+        return r.returncode, r.stdout, r.stderr
+
+    def shell(self, command, timeout=60, check=False):
+        return self.run(["shell", command], timeout=timeout, check=check)
+
+    def online(self):
+        rc, out, _ = self.run(["get-state"], timeout=15)
+        return rc == 0 and out.strip() == "device"
+
+    def connect(self):
+        """the fixed address first, then the phone's wireless debugging
+        services by mDNS (their port changes when it is turned off and on)"""
+        if self.serial and self.online():
+            return self.serial
+        if not self.device:
+            raise PhoneError("usage", "no phone: give --device HOST:PORT or set $ICO_PHONE")
+        tried = []
+        rc, out, _ = self.run(["connect", self.device], timeout=20, serial=False)
+        tried.append(self.device)
+        self.serial = self.device
+        if rc == 0 and ("connected to" in out) and self.online():
+            self.log("connected to %s" % self.device)
+            return self.serial
+        host = self.device.rsplit(":", 1)[0]
+        rc, out, _ = self.run(["mdns", "services"], timeout=20, serial=False)
+        for line in out.splitlines():
+            m = re.search(r"(_adb-tls-connect|_adb)\._tcp\.?\s+(\d+\.\d+\.\d+\.\d+):(\d+)", line)
+            if not m or m.group(2) != host:
+                continue
+            addr = "%s:%s" % (m.group(2), m.group(3))
+            if addr in tried:
+                continue
+            tried.append(addr)
+            rc, out2, _ = self.run(["connect", addr], timeout=20, serial=False)
+            self.serial = addr
+            if rc == 0 and "connected to" in out2 and self.online():
+                self.log("connected to %s (found by mDNS; %s did not answer)"
+                         % (addr, self.device))
+                return self.serial
+        self.serial = self.device
+        raise PhoneError("connection", "the phone does not answer at %s (tried %s)"
+                         % (self.device, ", ".join(tried)))
+
+    def ensure(self):
+        if not self.online():
+            self.log("the connection dropped: connecting again")
+            self.connect()
+
+    # ------------------------------------------------------------ reads
+
+    def status(self):
+        rc, out, _ = self.shell("cat %s/status.txt 2>/dev/null" % REMOTE, timeout=20)
+        st = parse_status(out) if rc == 0 else None
+        if st is not None:
+            seq = num(st, "seq", -1)
+            now = time.monotonic()
+            if seq != self.last_seq:
+                self.last_seq = seq
+                self.last_seq_at = now
+        return st
+
+    def battery_c(self):
+        rc, out, _ = self.shell("dumpsys battery", timeout=20)
+        m = re.search(r"temperature:\s*(-?\d+)", out) if rc == 0 else None
+        return int(m.group(1)) / 10.0 if m else None
+
+    def pid(self):
+        rc, out, _ = self.shell("pidof %s" % APP, timeout=20)
+        return out.strip() if rc == 0 else ""
+
+    def in_front(self):
+        rc, out, _ = self.shell("dumpsys activity activities | grep -E "
+                                "'topResumedActivity|mResumedActivity'", timeout=20)
+        return rc == 0 and APP in out
+
+    def health(self, st, running=True):
+        """raises PhoneError naming what is wrong: the status standing still
+        (each call), then once every health_every seconds the connection,
+        the process, the activity in front and the heat"""
+        now = time.monotonic()
+        if (running and self.last_seq_at is not None
+                and now - self.last_seq_at > self.hung_after):
+            raise PhoneError("hung", "the status stopped advancing (seq %s for %.0f s): the "
+                             "game's loop is held" % (self.last_seq, now - self.last_seq_at))
+        if self.health_at is not None and now - self.health_at < self.health_every:
+            return
+        self.health_at = now
+        if not self.online():
+            try:
+                self.connect()
+            except PhoneError as e:
+                raise PhoneError("connection", "the connection was lost: " + e.msg)
+        if running and not self.pid():
+            raise PhoneError("crashed", "the app's process is gone (a crash or a close)")
+        if running and not self.in_front():
+            raise PhoneError("background", "the app is not in front")
+        c = self.battery_c()
+        if c is not None and c > self.max_temp:
+            raise PhoneError("warm", "the battery is at %.1f C (the limit %.1f C)"
+                             % (c, self.max_temp))
+
+    # ------------------------------------------------------------ waits
+
+    def _logcat(self):
+        """the IcoRemote lines from now, on a queue (None at their end)"""
+        q = queue.Queue()
+        cmd = self.adb + ["-s", self.serial, "logcat", "-v", "raw", "-s", TAG + ":I", "-T", "1"]
+        try:
+            p = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
+                                 text=True)
+        except OSError:
+            q.put(None)
+            return None, q
+
+        def pump():
+            for line in p.stdout:
+                q.put(line.rstrip("\n"))
+            q.put(None)
+
+        threading.Thread(target=pump, daemon=True).start()
+        return p, q
+
+    def wait(self, pred, what, timeout, running=True):
+        """block until pred(status) is true: on each IcoRemote line (or a tick
+        without one) the status is read and the phone's health checked; a
+        timeout or a health problem raises PhoneError"""
+        deadline = time.monotonic() + timeout
+        st = self.status()
+        if st is not None and pred(st):
+            return st
+        p, q = self._logcat()
+        ended = False
+        try:
+            while True:
+                left = deadline - time.monotonic()
+                if left <= 0:
+                    raise PhoneError("timeout", "%s: not seen in %.0f s (last status: %s)"
+                                     % (what, timeout, brief(st)))
+                if not ended:
+                    try:
+                        item = q.get(timeout=min(self.tick, left))
+                        if item is None:
+                            ended = True
+                    except queue.Empty:
+                        pass
+                else:
+                    # the log stream ended: the status file alone, read once a
+                    # tick (a blocking read on a queue that gets nothing more)
+                    try:
+                        q.get(timeout=min(self.tick, left))
+                    except queue.Empty:
+                        pass
+                st = self.status() or st
+                if st is not None and pred(st):
+                    return st
+                self.health(st, running)
+        finally:
+            if p is not None:
+                p.kill()
+                p.wait()
+
+    # ------------------------------------------------------------ commands
+
+    def send(self, words):
+        for w in words:
+            if not TOKEN.match(w):
+                raise PhoneError("usage", "a command word may hold letters, digits and _.,+- "
+                                 "alone: %r" % w)
+        st = self.status()
+        base = max(num(st or {}, "cmd_seen"), num(st or {}, "cmd_last"), self.next_id)
+        cid = base + 1
+        self.next_id = cid
+        line = "%d %s" % (cid, " ".join(words))
+        tmp = "%s/.cmd-%d.tmp" % (REMOTE, cid)
+        dst = "%s/cmd-%d.txt" % (REMOTE, cid)
+        rc, out, err = self.shell("mkdir -p %s && echo %s > %s && mv %s %s"
+                                  % (REMOTE, shlex.quote(line), tmp, tmp, dst), timeout=20)
+        if rc != 0:
+            raise PhoneError("failed", "the command could not be written: %s"
+                             % (err or out).strip())
+        return cid
+
+    def cmd(self, words, timeout=120, wait=True):
+        cid = self.send(words)
+        self.log("command %d: %s" % (cid, " ".join(words)))
+        if not wait:
+            return cid, None
+        st = self.wait(lambda s: num(s, "cmd_last") >= cid and num(s, "cmd_running") != cid,
+                       "command %d (%s) to end" % (cid, " ".join(words)), timeout)
+        if num(st, "cmd_last") == cid and st.get("cmd_last_state") != "done":
+            raise PhoneError("refused" if st.get("cmd_last_state") == "refused" else "failed",
+                             "command %d (%s) %s: %s" % (cid, " ".join(words),
+                                                         st.get("cmd_last_state"),
+                                                         st.get("cmd_last_result")))
+        self.log("command %d: %s: %s" % (cid, st.get("cmd_last_state"),
+                                         st.get("cmd_last_result")))
+        return cid, st
+
+    # ------------------------------------------------------------ the app
+
+    def install(self, apk):
+        self.log("installing %s (data kept)" % apk)
+        rc, out, err = self.run(["install", "-r", apk], timeout=600)
+        if rc != 0 or "Success" not in out:
+            raise PhoneError("failed", "the install failed: %s" % (err or out).strip())
+
+    def launch(self, boot=(), timeout=600):
+        """a fresh start: the stale command files removed, boot's commands
+        left for the start (skip-opening), the app stopped and started; the
+        status of the new run returned"""
+        old = (self.status() or {}).get("run")
+        self.shell("mkdir -p %s && rm -f %s/cmd-*.txt %s/.cmd-*.tmp" % (REMOTE, REMOTE, REMOTE),
+                   timeout=20, check=True)
+        for words in boot:
+            self.send(words)
+        self.shell("am force-stop %s" % APP, timeout=30, check=True)
+        self.shell("am start -n %s" % ACTIVITY, timeout=30, check=True)
+        self.last_seq = self.last_seq_at = None
+        st = self.wait(lambda s: s.get("run") and s.get("run") != old,
+                       "the app's new run", timeout, running=False)
+        self.next_id = num(st, "cmd_seen")
+        self.log("the app runs: %s %s (commit %s), run %s"
+                 % (st.get("version"), st.get("stage"), st.get("commit"), st.get("run")))
+        return st
+
+    def manifest(self):
+        rc, out, _ = self.shell("cat %s/manifest.txt 2>/dev/null" % REMOTE, timeout=20)
+        if rc != 0:
+            return None
+        m, whole = parse_kv(out)
+        return m if whole and "bench_run" in m else None
+
+    def bench_quiet(self, timeout):
+        """a bench run the app began by itself (at the title, with the
+        opening's frames) stopped, so the commands after it are not held"""
+        st = self.status() or {}
+        if st.get("bench") != "running":
+            return
+        self.log("a bench run began by itself: stopping it")
+        self.send(["bench-stop"])
+        self.wait(lambda s: s.get("bench") != "running", "the bench to stop", timeout)
+
+    def pull(self, dest, extra=("remote/status.txt", "remote/manifest.txt")):
+        """the manifest's files (and extra) into dest; the paths pulled"""
+        m = self.manifest()
+        if m is None:
+            raise PhoneError("failed", "no whole manifest.txt on the phone (no bench run ended?)")
+        os.makedirs(dest, exist_ok=True)
+        got = []
+        for rel in list(m["file"]) + list(extra):
+            src = rel if rel.startswith("/") else "%s/%s" % (FILES, rel)
+            local = os.path.join(dest, os.path.basename(rel))
+            rc, out, err = self.run(["pull", src, local], timeout=300)
+            if rc != 0:
+                raise PhoneError("failed", "%s could not be pulled: %s" % (rel,
+                                                                          (err or out).strip()))
+            got.append(local)
+        return m, got
+
+
+def brief(st):
+    if not st:
+        return "none read"
+    return "seq %s stage %s screen %s control %s bench %s cmd %s %s" % (
+        st.get("seq"), st.get("stage"), st.get("screen"), st.get("control"), st.get("bench"),
+        st.get("cmd_last"), st.get("cmd_last_state"))
+
+
+# ------------------------------------------------------------ the plans
+
+
+def bench_and_pull(ph, args, label, steps):
+    """bench-run with the heat watched, then the manifest's files pulled"""
+    try:
+        ph.cmd(["bench-run"], timeout=args.bench_timeout)
+    except PhoneError as e:
+        if e.kind == "warm":
+            ph.log("too warm: stopping the bench gently")
+            try:
+                ph.send(["bench-stop"])
+            except PhoneError:
+                pass
+        raise
+    dest = os.path.join(args.out, label)
+    m, got = ph.pull(dest)
+    steps.append("bench ended (%s): %s of %s frames timed, %s rows, %s of %s pictures differing"
+                 % (m.get("ended"), m.get("frames_timed"), m.get("frames"), m.get("rows"),
+                    m.get("pictures_differing"), m.get("pictures_compared")))
+    return dest, got
+
+
+def plan_first_room(ph, args, steps):
+    boot = [["skip-opening"]] if args.skip_opening else []
+    ph.launch(boot, timeout=args.start_timeout)
+    ph.cmd(["title"], timeout=args.helper_timeout)
+    ph.bench_quiet(args.helper_timeout)
+    _, st = ph.cmd(["state-load", str(args.slot)], timeout=180)
+    load = st.get("load", "")
+    steps.append("load %s" % load)
+    if not load.startswith("exact") and not args.allow_checkpoint:
+        raise PhoneError("failed", "slot %d did not resume exactly (%s): this build's frame is "
+                         "not the same start (--allow-checkpoint to bench it anyway)"
+                         % (args.slot, load))
+    if args.settle > 0:
+        ph.cmd(["idle", str(args.settle)], timeout=args.helper_timeout)
+    if args.walk > 0:
+        ph.cmd(["stick", "l", "up", str(args.walk)], timeout=args.helper_timeout)
+    _, st = ph.cmd(["bench-keep", args.kind], timeout=60)
+    steps.append("kept %s at Main tick %s (%s ticks after the load): %s"
+                 % (args.kind, st.get("main_tick"),
+                    num(st, "main_tick") - num(st, "load_tick"), st.get("cmd_last_result")))
+    return bench_and_pull(ph, args, args.label, steps)
+
+
+def plan_frame_file(ph, args, steps):
+    if not args.frame or not os.path.isfile(args.frame):
+        raise PhoneError("usage", "frame-file-bench needs --frame FILE.rddump")
+    name = os.path.basename(args.frame)
+    if not name.endswith(".rddump") or not TOKEN.match(name):
+        raise PhoneError("usage", "the frame's name must end in .rddump and hold letters, digits "
+                         "and _.,+- alone")
+    ph.run(["push", args.frame, "%s/%s" % (REMOTE, name)], timeout=300, check=True)
+    if args.restart:
+        boot = [["skip-opening"]] if args.skip_opening else []
+        ph.launch(boot, timeout=args.start_timeout)
+        ph.cmd(["title"], timeout=args.helper_timeout)
+    ph.bench_quiet(args.helper_timeout)
+    _, st = ph.cmd(["bench-file", args.kind, name], timeout=120)
+    steps.append("frame %s as %s" % (name, args.kind))
+    return bench_and_pull(ph, args, args.label, steps)
+
+
+def plan_new_game(ph, args, steps):
+    boot = [["skip-opening"]] if args.skip_opening else []
+    ph.launch(boot, timeout=args.start_timeout)
+    _, st = ph.cmd(["play"], timeout=args.helper_timeout)
+    steps.append("in play at stage %s, Main tick %s" % (st.get("stage_no"), st.get("main_tick")))
+    return None, []
+
+
+PLANS = {"first-room-bench": (plan_first_room, "play3"),
+         "frame-file-bench": (plan_frame_file, "room3"),
+         "new-game": (plan_new_game, None)}
+
+
+def main(argv, adb=None):
+    """adb: the program as a list (the tests' fake), else --adb's search"""
+    ap = argparse.ArgumentParser(prog="phone_run.py", add_help=True)
+    ap.add_argument("--device", default=os.environ.get("ICO_PHONE", ""))
+    ap.add_argument("--adb", default="")
+    ap.add_argument("--out", default=os.environ.get("ICO_PHONE_OUT", "phone-runs"))
+    ap.add_argument("--max-temp", type=float, default=42.0)
+    ap.add_argument("--tick", type=float, default=1.0, help=argparse.SUPPRESS)
+    ap.add_argument("--hung-after", type=float, default=20.0)
+    sub = ap.add_subparsers(dest="what")
+    s = sub.add_parser("status")
+    s.add_argument("--json", action="store_true")
+    c = sub.add_parser("cmd")
+    c.add_argument("words", nargs="+")
+    c.add_argument("--no-wait", action="store_true")
+    c.add_argument("--timeout", type=float, default=300.0)
+    r = sub.add_parser("run")
+    r.add_argument("plan", choices=sorted(PLANS))
+    r.add_argument("--label", required=True)
+    r.add_argument("--apk", default="")
+    r.add_argument("--slot", type=int, default=4)
+    r.add_argument("--settle", type=int, default=30)
+    r.add_argument("--walk", type=int, default=60)
+    r.add_argument("--kind", default="")
+    r.add_argument("--frame", default="")
+    r.add_argument("--restart", action="store_true")
+    r.add_argument("--skip-opening", action="store_true")
+    r.add_argument("--allow-checkpoint", action="store_true")
+    r.add_argument("--start-timeout", type=float, default=600.0)
+    r.add_argument("--helper-timeout", type=float, default=300.0)
+    r.add_argument("--bench-timeout", type=float, default=1200.0)
+    p = sub.add_parser("pull")
+    p.add_argument("--label", required=True)
+    args = ap.parse_args(argv)
+    if not args.what:
+        ap.print_usage(sys.stderr)
+        return 2
+    if args.what == "run" and not TOKEN.match(args.label):
+        print("phone_run: --label holds letters, digits and _.,+- alone", file=sys.stderr)
+        return 2
+    label = getattr(args, "label", "") or ""
+    steps = []
+    try:
+        ph = Phone(adb or find_adb(args.adb), args.device, tick=args.tick,
+                   hung_after=args.hung_after, max_temp=args.max_temp)
+        ph.connect()
+        if args.what == "status":
+            st = ph.status()
+            if st is None:
+                raise PhoneError("failed", "no whole status.txt (is an rc build running?)")
+            print(json.dumps(st, indent=1, sort_keys=True) if args.json else
+                  "\n".join("%s=%s" % (k, v) for k, v in sorted(st.items()) if k != "paths") +
+                  "".join("\npath.%s=%s" % kv for kv in sorted(st["paths"].items())))
+            return 0
+        if args.what == "cmd":
+            cid, st = ph.cmd(args.words, timeout=args.timeout, wait=not args.no_wait)
+            print("phone_run: command %d %s%s" % (cid, " ".join(args.words),
+                                                  ": sent" if st is None else
+                                                  ": %s: %s" % (st.get("cmd_last_state"),
+                                                                st.get("cmd_last_result"))))
+            return 0
+        if args.what == "pull":
+            m, got = ph.pull(os.path.join(args.out, label))
+            print("phone_run: %s: %d files pulled into %s (bench run %s, %s)"
+                  % (label, len(got), os.path.join(args.out, label), m.get("bench_run"),
+                     m.get("ended")))
+            return 0
+        fn, kind = PLANS[args.plan]
+        args.kind = args.kind or kind or "effects"
+        c0 = ph.battery_c()
+        if c0 is not None and c0 > args.max_temp:
+            raise PhoneError("warm", "the battery is at %.1f C before the start (the limit %.1f C)"
+                             % (c0, args.max_temp))
+        if args.apk:
+            ph.install(args.apk)
+        dest, got = fn(ph, args, steps)
+        c1 = ph.battery_c()
+        print("phone_run: %s %s: ok: %s; battery %s C%s" % (
+            label, args.plan, "; ".join(steps), "%.1f" % c1 if c1 is not None else "?",
+            "; %d files in %s" % (len(got), dest) if dest else ""))
+        return 0
+    except PhoneError as e:
+        print("phone_run: %s %s: FAILED (%s): %s%s" % (label, getattr(args, "plan", args.what),
+                                                       e.kind, e.msg,
+                                                       "; after: " + "; ".join(steps)
+                                                       if steps else ""))
+        return 2 if e.kind == "usage" else 1
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))
