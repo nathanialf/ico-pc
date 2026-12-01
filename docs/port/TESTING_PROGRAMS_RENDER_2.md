@@ -417,8 +417,10 @@ tests, from `rd_store_plan_test.c` to `rd_glow_light_ab.cmake`. The entries read
 - `rd_fog_early_ab.cmake` (`rd_fog_early_ab`, `rd_fog_early_sabotage`; `rd_fog_early.cmake`): the
   fixtures of `test/fixtures/lists/fog_early.txt`, `ICO_RD_FOG_EARLY=0` against `=1`, at the Pixel
   4 XL's Enhanced window and Original 1x under the tile fakes without the local read, Enhanced 2x
-  with the depth copied and without dual-source blending: every PNG the same bytes, the same
-  draws, fewer passes (one or two a fog in the pass), arm 1 on with every fog in SCENE's pass; the
+  with the depth copied and without dual-source blending, each replayed twice (`--repeat 2`: the
+  run's first fogged replay takes the fog's probe and edge read, which end the pass after the fog):
+  every PNG the same bytes, the same draws, fewer passes in the second replay (one or two a fog
+  held, none or one a fog drawn here), arm 1 on with every fog in SCENE's pass; the
   path ran (`fog_early_seen`, `fog_early_inpass`, `fog_early_held`); `_sabotage` at the Pixel 4
   XL's setting with and without dual-source blending: the self-test refuses (`failed at texel`),
   arm 1 off with the same bytes and passes.

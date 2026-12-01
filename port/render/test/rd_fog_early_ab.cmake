@@ -3,7 +3,8 @@
 # on every fixture of the list (port/render/test/fixtures/lists/fog_early.txt: committed frames
 # with no art, docs/port/TESTING_FIXTURES.md), rd_replay_tool --pass-dump --stats, arm 0
 # ICO_RD_FOG_EARLY=0 against arm 1 ICO_RD_FOG_EARLY=1 (ICO_RD_FOG_EARLY=sabotage with
-# -DSABOTAGE=1), at:
+# -DSABOTAGE=1), --repeat 2 in both arms (the stats' replay the second: see the passes below),
+# at:
 #   p4xl    the Pixel 4 XL's Enhanced at its window (3040x1440, full height) under the tile
 #           class's fakes without the local read (ICO_VK_FAKE_LIMITS=moltenvk
 #           ICO_VK_FAKE_NO_DST=1, the phone's "local read no"): the fog reads the depth in
@@ -23,10 +24,13 @@
 #   - the same draws ("stats: N draws, M passes");
 #   - arm 0 "fog early off" with no fog in SCENE's pass;
 #   - arm 1 "fog early on (self-test passed" with every fog in SCENE's pass (none as before),
-#     and fewer passes than arm 0 by at least one and at most two a fog so drawn (the fog's own
-#     pass, and the pass begun again after it where something followed on SCENE's depth), and
-#     one more as a margin for the fog's first probe (each arm's first fogged replay takes it:
-#     the self-test's replays leave it armed, rd_fog_early.c);
+#     and fewer passes than arm 0: at least one a fog held (its own pass) and at most two (and
+#     the pass begun again after it where a draw on SCENE's depth followed), at most one a fog
+#     drawn here (that pass begun again, saved only where such a draw follows the fog before
+#     SCENE's pass ends anyway).  The passes are the second replay's: the run's first fogged
+#     replay takes the fog's probe and its first edge read (rd_fog_path.c), each of which ends
+#     the pass after the fog to read back, so there arm 1's pass after the fog is begun again
+#     as arm 0's is (held 1 fewer, here 0: what the set3 check saw on every fixture);
 #   - sabotage: arm 1 "off" with its self-test failed at a texel, no fog in the pass, the same
 #     passes;
 #   - the path ran: at the Pixel 4 XL's setting arm 1 shows what the fixture declares
@@ -44,9 +48,11 @@ set(failures 0)
 rd_fixture_list("${LIST}" names)
 list(LENGTH names ndumps)
 
-set(args_p4xl --enhanced --resolution 3040x1440 --full-height --present 3040x1440)
-set(args_orig --aspect 4:3)
-set(args_desk2x --enhanced --resolution 2x --aspect 1.3333 --full-height --present 1280x960)
+# --repeat 2: the probe and the first edge read in the first replay, the stats from the second
+set(args_p4xl --enhanced --resolution 3040x1440 --full-height --present 3040x1440 --repeat 2)
+set(args_orig --aspect 4:3 --repeat 2)
+set(args_desk2x --enhanced --resolution 2x --aspect 1.3333 --full-height --present 1280x960
+                --repeat 2)
 set(args_nodual ${args_p4xl})
 set(env_p4xl ICO_VK_FAKE_LIMITS=moltenvk ICO_VK_FAKE_NO_DST=1)
 set(env_orig ICO_VK_FAKE_LIMITS=moltenvk ICO_VK_FAKE_NO_DST=1)
@@ -161,14 +167,14 @@ foreach(index IN LISTS names)
         message(SEND_ERROR "${tag}: arm 1 (${arm1}) says ${word_1} (self-test ${test_1}) with ${kept_1} of ${fogs_1} fogs as before (want on, passed, none but in place)")
         math(EXPR failures "${failures} + 1")
       endif()
-      # the passes not drawn: one or two a fog in the pass (held up to two, here one), and
-      # one more as a margin for the fog's first probe (rd_fog_path.c: the first fogged
-      # replay after start ends the pass to copy its texels; the self-test's replays leave
-      # it armed, so each arm's first fixture replay takes it)
-      math(EXPR most "${held_1} * 2 + ${here_1} + 1")
+      # the passes not drawn in the second replay (no probe, no edge read): a held fog its own
+      # pass and the pass begun again after it where a draw on SCENE's depth followed, a fog
+      # drawn here that pass alone
+      math(EXPR least "${held_1}")
+      math(EXPR most "${held_1} * 2 + ${here_1}")
       math(EXPR fewer "${passes_0} - ${passes_1}")
-      if(inpass_1 GREATER 0 AND (fewer LESS 1 OR fewer GREATER most))
-        message(SEND_ERROR "${tag}: passes ${passes_0} against ${passes_1} (${fewer} fewer) for ${held_1} held and ${here_1} here (want 1 to ${most} fewer)")
+      if(inpass_1 GREATER 0 AND (fewer LESS least OR fewer GREATER most))
+        message(SEND_ERROR "${tag}: passes ${passes_0} against ${passes_1} (${fewer} fewer) for ${held_1} held and ${here_1} here (want ${least} to ${most} fewer)")
         math(EXPR failures "${failures} + 1")
       endif()
     endif()

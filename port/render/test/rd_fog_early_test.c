@@ -216,7 +216,8 @@ int main(void)
         CHECK(strncmp(line, "window: fog early: 3 fogs in SCENE's open pass", 46) == 0);
         CHECK(strstr(line, "1 with the depth bound after its copy, 2 as before (1 off, 1 the fog "
                            "reads the depth in place") != NULL);
-        CHECK(strstr(line, "of 6; 7 full-target passes fewer (30.7 Mpx of 3042x1440") != NULL);
+        CHECK(strstr(line, "of 6; at most 7 full-target passes fewer (30.7 Mpx of 3042x1440") !=
+              NULL);
         printf("%s\n", line);
     }
     /* the keys: SCENE's depth bound, ALWAYS, no write */

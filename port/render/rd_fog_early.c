@@ -352,8 +352,9 @@ void rd__fog_early_drawn(int how, int why, uint32_t w, uint32_t h)
         if (!s_fe.firstHeldSaid) {
             s_fe.firstHeldSaid = true;
             rd__log("fog early: the fog drawn inside SCENE's open pass from the depth copied at "
-                    "an earlier pass's begin (command %u, %ux%u; two full-target passes fewer: "
-                    "the fog's own and the one begun again after it; reported once)",
+                    "an earlier pass's begin (command %u, %ux%u; up to two full-target passes "
+                    "fewer: the fog's own, and the one begun again after it where a draw on "
+                    "SCENE's depth follows; reported once)",
                     (unsigned)g_rdStoreOrd, w, h);
         }
     } else if (how == RD_FE_HERE) {
@@ -362,8 +363,9 @@ void rd__fog_early_drawn(int how, int why, uint32_t w, uint32_t h)
         if (!s_fe.firstHereSaid) {
             s_fe.firstHereSaid = true;
             rd__log("fog early: the fog drawn with SCENE's depth bound after its copy (command %u, "
-                    "%ux%u; no pass on SCENE's depth began after its last write: one full-target "
-                    "pass fewer, the one begun again after it; reported once)",
+                    "%ux%u; no pass on SCENE's depth began after its last write: up to one "
+                    "full-target pass fewer, the one begun again after it where a draw on SCENE's "
+                    "depth follows; reported once)",
                     (unsigned)g_rdStoreOrd, w, h);
         }
     } else {
@@ -399,8 +401,11 @@ int rd__fog_early_line_text(char *buf, size_t n, uint64_t held, uint64_t here, u
                             const uint64_t why[RD_FE_WHY_COUNT], uint32_t w, uint32_t h)
 {
     const uint64_t fogs = held + here + kept;
-    /* the passes not drawn against drawing each fog as before: 2 held, 1
-     * here; a full-target pass is w x h texels loaded and stored */
+    /* the passes not drawn against drawing each fog as before, at most: 2
+     * held, 1 here (the pass begun again after the fog is saved only where a
+     * draw on SCENE's depth follows it, and the fog's probe and edge reads,
+     * rd_fog_path.c, end the pass after it in the pictures that take them);
+     * a full-target pass is w x h texels loaded and stored */
     const uint64_t passes = held * 2u + here;
     const double mpx = (double)passes * (double)w * (double)h / 1e6;
     char whyText[512] = "";
@@ -419,8 +424,8 @@ int rd__fog_early_line_text(char *buf, size_t n, uint64_t held, uint64_t here, u
     return snprintf(buf, n,
                     "window: fog early: %llu fogs in SCENE's open pass from the depth copied at "
                     "an earlier pass's begin, %llu with the depth bound after its copy, %llu as "
-                    "before%s%s, of %llu; %llu full-target passes fewer (%.1f Mpx of %ux%u not "
-                    "loaded and stored again)",
+                    "before%s%s, of %llu; at most %llu full-target passes fewer (%.1f Mpx of %ux%u "
+                    "not loaded and stored again)",
                     (unsigned long long)held, (unsigned long long)here, (unsigned long long)kept,
                     whyText, at ? ")" : "", (unsigned long long)fogs, (unsigned long long)passes,
                     mpx, w, h);

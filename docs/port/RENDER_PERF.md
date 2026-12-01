@@ -1866,7 +1866,14 @@ fog nor the one after it ends.
 
 **Here.** Where no such pass began (the write in the fog's own list, or no break since it) the
 copy is taken at the fog as before, and the fog draws in a pass with SCENE's depth bound, so the
-draws after it stay in its pass: one pass fewer.
+draws after it stay in its pass: one pass fewer where a draw on SCENE's depth follows the fog
+before SCENE's pass ends anyway, none where nothing does.
+
+**The probe and the edge read.** The fog's probe (the run's first fogged picture and each new
+scene size) and its edge read (every 32nd fogged picture, `rd_fog_path.c`) read back after the
+fog and end the pass after it, so in those pictures the pass after the fog is begun again as
+before: a held fog saves its own pass alone there, a fog drawn here none. `rd_fog_early_ab`
+therefore counts the passes of a second replay of each fixture (`--repeat 2`).
 
 **Exact.** The same depth bytes in the copy, the same fog draw (shader, blend, DrawCB, the
 two-pass blend's pair without dual-source blending); only the pass it lies in differs. Not
@@ -1906,8 +1913,9 @@ Lines:
 rd: fog early: asked, held until its start-up self-test passes (a release candidate's default): ...
 rd: fog early: on (self-test passed: SCENE the same at 256 texels of 3042x1440 both ways, the fog drawn in the open pass from the depth copied at list 4's pass)
 rd: fog early: off for the run (self-test failed at texel N of 256 (D differ): RRGGBBAA for RRGGBBAA): the fog's pass as before
-rd: fog early: the fog drawn inside SCENE's open pass from the depth copied at an earlier pass's begin (command C, 3042x1440; two full-target passes fewer: the fog's own and the one begun again after it; reported once)
-window: fog early: H fogs in SCENE's open pass from the depth copied at an earlier pass's begin, E with the depth bound after its copy, K as before (reasons), of N; P full-target passes fewer (M Mpx of WxH not loaded and stored again)
+rd: fog early: the fog drawn inside SCENE's open pass from the depth copied at an earlier pass's begin (command C, 3042x1440; up to two full-target passes fewer: the fog's own, and the one begun again after it where a draw on SCENE's depth follows; reported once)
+rd: fog early: the fog drawn with SCENE's depth bound after its copy (command C, 3042x1440; no pass on SCENE's depth began after its last write: up to one full-target pass fewer, the one begun again after it where a draw on SCENE's depth follows; reported once)
+window: fog early: H fogs in SCENE's open pass from the depth copied at an earlier pass's begin, E with the depth bound after its copy, K as before (reasons), of N; at most P full-target passes fewer (M Mpx of WxH not loaded and stored again)
 ```
 
 The 10 s line is said only where a fog was drawn in the pass or kept for a reason other than

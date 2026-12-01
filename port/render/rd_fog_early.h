@@ -27,7 +27,14 @@
  *          or the copy could not be taken then): the copy is taken at the
  *          fog as before, after ending the pass, and the fog draws in a pass
  *          with SCENE's depth bound, so the draws after it stay in that pass
- *          (one pass fewer than before).
+ *          (one pass fewer than before where a draw on SCENE's depth follows
+ *          the fog before SCENE's pass ends anyway; none where nothing does).
+ *
+ * Both forms keep the pass after the fog open only where nothing ends it: the
+ * fog's probe (the run's first fogged replay and each new scene size) and its
+ * edge read (every 32nd fogged replay, rd_fog_path.c) read back after the
+ * fog and end the pass, so in those pictures the pass after it is begun
+ * again as before (held: one pass fewer, here: none).
  *
  * The scan (rd__fog_early_scan_step: pure, from rd_store_plan.c's walk):
  * the last command before the replay's first fog that may write SCENE's
