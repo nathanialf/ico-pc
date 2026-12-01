@@ -10,17 +10,23 @@
 #      the word gives that order on any device: lavapipe under these fakes has no tile row,
 #      RhiLimits.tiler false, and its own order is in place first)
 #   1  ICO_RD_FOG_FILL=0: the depth read in place first (the default)
-#   2  ICO_RD_FOG_FILL=1: and the crack fill in the fog's own pass
+#   2  ICO_RD_FOG_FILL=bench: and the crack fill in the fog's own pass, drawn as the rc bench's
+#      row draws it (behind its self-test's case without a draw after the fog: the case with one
+#      refuses the form on every device, rd_fog_one.c, so ICO_RD_FOG_FILL=1 would draw nothing)
 # and asserts:
 #   - arm 0's fog self-test took the copy ("fog: depth path copy (self-test: copy ok"), arm 1's
 #     and arm 2's the in-place read ("fog: depth path inplace (self-test: inplace ok"), and the
 #     stats line's depth path the same (the path ran);
 #   - arm 1 every PNG of --pass-dump the same bytes as arm 0's (the same set of targets), the same
 #     draws, at most as many passes;
-#   - arm 2's "stats: fog fill on (self-test passed" with every fog seen drawn with the fill in
-#     its pass (at least one a fixture: the path ran), arms 0 and 1 "off" with none;
+#   - arm 2's "stats: fog fill on (self-test passed" or "(self-test failed with a draw after the
+#     fog" (its first case passed, the second refused it) with every fog seen drawn with the fill
+#     in its pass (at least one a fixture: the path ran), arms 0 and 1 "off" with none;
 #   - arm 2 against arm 1 within the gate (rd_fog_one.h RD_FOG_FILL_GATE_*, read from the
-#     header; tools/png_dirs_diff.py --gate), at most as many passes;
+#     header; tools/png_dirs_diff.py --gate), at most as many passes.  The gate is not loosened:
+#     on fx-phone-4657 the form is outside it (a crack the fill coloured before lists 4-6 that a
+#     later draw blends over, rd_fog_one.h), the open defect the self-test's second case refuses;
+#     this test fails there until the form holds the gate;
 # rd_fog_one_sabotage (-DSABOTAGE=1), three arms a fixture:
 #   0  ICO_RD_FOG_TILER=0 ICO_RD_FOG_FILL=0 (the copy)
 #   1  ICO_RD_FOG_SABOTAGE=inplace ICO_RD_FOG_FILL=0: the in-place reads give 0, so the fog's
@@ -66,7 +72,7 @@ if(SABOTAGE)
 else()
   set(arm0 ICO_RD_FOG_TILER=0 ICO_RD_FOG_FILL=0)
   set(arm1 ICO_RD_FOG_FILL=0)
-  set(arm2 ICO_RD_FOG_FILL=1)
+  set(arm2 ICO_RD_FOG_FILL=bench)
   set(path0 copy)
   set(path1 inplace)
   set(path2 inplace)
@@ -141,9 +147,9 @@ foreach(index IN LISTS names)
       math(EXPR failures "${failures} + 1")
     endif()
   else()
-    if(NOT word_2 STREQUAL "on" OR NOT test_2 MATCHES "^passed" OR taken_2 LESS 1 OR
-       NOT taken_2 EQUAL seen_2)
-      message(SEND_ERROR "${tag}: arm 2 (${arm2}) says fog fill ${word_2} (self-test ${test_2}) with ${taken_2} of ${seen_2} fogs (want on, passed, every one)")
+    if(NOT word_2 STREQUAL "on" OR NOT test_2 MATCHES "^(passed|failed with a draw after the fog)" OR
+       taken_2 LESS 1 OR NOT taken_2 EQUAL seen_2)
+      message(SEND_ERROR "${tag}: arm 2 (${arm2}) says fog fill ${word_2} (self-test ${test_2}) with ${taken_2} of ${seen_2} fogs (want on, passed or failed with a draw after the fog only, every one)")
       math(EXPR failures "${failures} + 1")
     endif()
     math(EXPR taken "${taken} + ${taken_2}")
@@ -189,7 +195,7 @@ foreach(index IN LISTS names)
     string(REGEX MATCH "png_dirs_diff: gate [^\n]*" diffLine "${diff}")
     message(STATUS "${tag}: the fill in the fog's pass against its own pass: ${diffLine}")
     if(NOT drc EQUAL 0)
-      message(SEND_ERROR "${tag}: outside the gate (${gate}):\n${diff}${derr}")
+      message(SEND_ERROR "${tag}: outside the gate (${gate}), the fill in the fog's pass against its own pass (the open defect its self-test's case with a draw after the fog refuses: self-test ${test_2}):\n${diff}${derr}")
       math(EXPR failures "${failures} + 1")
     endif()
     if(passes_2 GREATER passes_1)

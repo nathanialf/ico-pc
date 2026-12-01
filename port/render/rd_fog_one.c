@@ -48,11 +48,12 @@ const char *rd__fog_fill_why_text(int why)
 }
 
 static struct {
-    int env;   /* rd__fog_fill_env, read at init */
-    long lost; /* ICO_LOSS_ROW: the lost starts in a row before this one */
-    int test;  /* 0 not run, 1 passed, 2 failed or not run with a reason, 3 not
+    int env;    /* rd__fog_fill_env, read at init */
+    long lost;  /* ICO_LOSS_ROW: the lost starts in a row before this one */
+    int test;   /* 0 not run, 1 passed, 2 failed or not run with a reason, 3 not
                   applicable (the fog's depth on another path: rd_fog_one.h) */
-    char words[240];
+    bool basic; /* the case without a draw after the fog passed (the bench's row) */
+    char words[320];
     int testing;     /* the self-test's replays: 1 the take refused, 2 forced, 0 none */
     uint32_t replay; /* g_rd.replayCounter of rTaken, rSeen */
     uint32_t rTaken, rSeen;
@@ -60,7 +61,7 @@ static struct {
     uint64_t keyFallbacks; /* a pass drawn by fog_lut_ps after the fill (its twin's pipeline) */
     int lastWhy;
     bool said[RD_FOG_FILL_WHY_COUNT], firstSaid;
-    char stateSaid[448];
+    char stateSaid[640];
 } s_ff = {.env = -1};
 
 /* the 10 s block's counts (__atomic: the render thread adds, the window's
@@ -82,6 +83,9 @@ int rd__fog_fill_env(const char *env)
     if (strcmp(e, "sabotage") == 0) {
         return 2;
     }
+    if (strcmp(e, "bench") == 0) {
+        return 3;
+    }
     return e[0] == '0' ? 0 : 1;
 }
 
@@ -96,6 +100,34 @@ static bool wanted(void)
         return s_ffForce == 1;
     }
     return s_ff.env >= 1 || (s_ff.env < 0 && RD_FOG_FILL_DEFAULT);
+}
+
+/* the self-test and the modules: where asked, and in a release candidate
+ * where nothing turned it off, so the bench can draw it the other way */
+static bool testWanted(void)
+{
+    return wanted() || (RD_FOG_FILL_BENCH && s_ff.env < 0 && s_ff.lost == 0);
+}
+
+/* drawn as the bench's row draws it: its force, or ICO_RD_FOG_FILL=bench */
+static bool benchMode(void)
+{
+    return s_ffForce == 1 || (s_ffForce < 0 && s_ff.env == 3);
+}
+
+bool rd__fog_fill_ready(int test, bool basic, bool bench)
+{
+    return test == 1 || (bench && basic && test == 2);
+}
+
+bool rd__fog_fill_bench_ok(void)
+{
+    return s_ff.test == 1 || (s_ff.test == 2 && s_ff.basic);
+}
+
+static int readyTest(void)
+{
+    return rd__fog_fill_ready(s_ff.test, s_ff.basic, benchMode()) ? 1 : s_ff.test;
 }
 
 /* the modules this device draws the fog with: the two-pass twin where the
@@ -136,7 +168,7 @@ void rd__fog_fill_force(int v)
 
 bool rd__fog_fill_on(void)
 {
-    return wanted() && modules() && s_ff.test == 1;
+    return wanted() && modules() && readyTest() == 1;
 }
 
 RdPipeKeyInt rd__fog_fill_twin(const RdPipeKeyInt *k)
@@ -153,7 +185,7 @@ RdPipeKeyInt rd__fog_fill_twin(const RdPipeKeyInt *k)
 
 uint32_t rd__fog_fill_keys(RdPipeKeyInt *out, uint32_t max, uint32_t n, uint32_t n0)
 {
-    if (!wanted() || !g_rd.fs[RD_FS_FOG_CRACK].id) {
+    if (!testWanted() || !g_rd.fs[RD_FS_FOG_CRACK].id) {
         return n;
     }
     for (uint32_t i = 0; i < n0 && i < max; i++) {
@@ -202,7 +234,7 @@ bool rd__fog_fill_take(struct Replay *r, RdTargetRec *tc, const RdTargetRec *tz,
         s_ff.seen++;
         blkAdd(&s_blk.seen, 1);
     }
-    int why = rd__fog_fill_gate(self || wanted(), modules(), self ? 1 : s_ff.test,
+    int why = rd__fog_fill_gate(self || wanted(), modules(), self ? 1 : readyTest(),
                                 otherPath || !tc || tz != tc);
     if (why == RD_FOG_FILL_WHY_NONE) {
         why = rd__crack_fill_fog_why(tc);
@@ -284,16 +316,21 @@ static void stateNote(void)
              "graphics device or hung its driver, ICO_LOSS_ROW %ld; nothing written to the "
              "settings",
              s_ff.lost, s_ff.lost == 1 ? "" : "s", s_ff.lost);
-    const char *how = s_ff.lost > 0    ? lostWords
-                      : s_ffForce == 0 ? "the bench's variant: off"
-                      : s_ffForce == 1 ? "the bench's variant: on"
-                      : s_ff.env == 0  ? "ICO_RD_FOG_FILL=0"
-                      : s_ff.env == 1  ? "ICO_RD_FOG_FILL=1"
-                      : s_ff.env == 2  ? "ICO_RD_FOG_FILL=sabotage"
-                      : RD_FOG_FILL_DEFAULT
-                          ? "a release candidate's default"
-                          : "a release's default: off until the owner has seen it";
-    if (!wanted()) {
+    const char *how = s_ff.lost > 0         ? lostWords
+                      : s_ffForce == 0      ? "the bench's variant: off"
+                      : s_ffForce == 1      ? "the bench's variant: on"
+                      : s_ff.env == 0       ? "ICO_RD_FOG_FILL=0"
+                      : s_ff.env == 1       ? "ICO_RD_FOG_FILL=1"
+                      : s_ff.env == 2       ? "ICO_RD_FOG_FILL=sabotage"
+                      : s_ff.env == 3       ? "ICO_RD_FOG_FILL=bench"
+                      : RD_FOG_FILL_DEFAULT ? "the build's RD_FOG_FILL_DEFAULT"
+                      : RD_FOG_FILL_BENCH
+                          ? "a release candidate's default: off, its self-test run for the "
+                            "bench's priced row"
+                          : "a release's default: off";
+    if (!wanted() && testWanted() && s_ff.words[0]) {
+        snprintf(line, sizeof(line), "off (%s; self-test %s)", how, s_ff.words);
+    } else if (!wanted()) {
         snprintf(line, sizeof(line), "off (%s)", how);
     } else if (!modules()) {
         snprintf(line, sizeof(line), "off (%s): %s", how,
@@ -302,6 +339,11 @@ static void stateNote(void)
                                    "the fill keeps a pass of its own");
     } else if (s_ff.test == 1) {
         snprintf(line, sizeof(line), "on (%s; self-test %s)", how, s_ff.words);
+    } else if (readyTest() == 1) {
+        snprintf(line, sizeof(line),
+                 "on as the bench's row draws it, although its self-test refuses it (%s; "
+                 "self-test %s)",
+                 how, s_ff.words);
     } else if (s_ff.test == 3) {
         snprintf(line, sizeof(line), "not applicable here (%s; %s)", how, s_ff.words);
     } else {
@@ -328,7 +370,7 @@ void rd__fog_fill_init(void)
     s_ff.lost = s_ff.lost > 0 ? s_ff.lost : 0;
     /* both builds where the fog's own are made (rd_init sets g_rd.noDual
      * after this: the one its blend draws with is picked then, modules()) */
-    if (g_rd.hasDevice && wanted()) {
+    if (g_rd.hasDevice && testWanted()) {
         if (g_rd.fs[RD_FS_FOG].id && ico_find_shader(RD_FOG_FILL_NAME)) {
             g_rd.fs[RD_FS_FOG_CRACK] = rd__make_shader(RD_FOG_FILL_NAME);
         }
@@ -435,8 +477,20 @@ void rd__fog_fill_line(void)
  * differ from the reference there, or the frame proved nothing).  Under
  * ICO_RD_FOG_FILL=sabotage the second replay's fog leaves the crack's shift
  * out (fog_crack_ps's g_aux1.x bit 0): its cracks take their own depth's fog
- * (the table's entry 0), so the test must refuse.  MSAA is held off and the
- * fog's probes stand down (rd__fog_timing) for the three replays. */
+ * (the table's entry 0), so the test must refuse.
+ * The second case, the play frame's situation (rd_fog_one_ab's
+ * fx-phone-4657: lists 4-6 draw on SCENE after the fog): the same frame
+ * with list 5 drawing a blended rectangle (LERP As, As one half) that tests
+ * and writes the depth in front of the cells, over the right half of the
+ * first row of cells and so over its slits, replayed with the fill where it
+ * is due and with the fill in the fog's pass.  Due after lists 4-6, the
+ * fill finds those slits no cracks (list 5 wrote their depth) and they keep
+ * list 5's blend over the crack's own fogged colour; in the fog's pass the
+ * fill coloured them first, and list 5 blends over the end's.  They must
+ * give the same bytes too; the form does not, so this case refuses it on
+ * every device (the bench's priced row may still draw it where the first
+ * case passed).  MSAA is held off and the fog's probes stand down
+ * (rd__fog_timing) for the five replays. */
 #define FF_COLS RD_FOG_FILL_COLS
 #define FF_ROWS 2u
 #define FF_BAND 32u
@@ -491,7 +545,46 @@ static int32_t ffSlit(uint32_t k, uint32_t w, const RdTargetRec *t)
     return rd__fog_fill_slit(k, w, t->sx, t->ox);
 }
 
-static bool ffBuildFrame(RdFrame *f, uint32_t scene, uint32_t w, uint32_t h)
+/* list 5 of the second case: a rectangle over the right half of the
+ * first row of cells (GS x from w / 2, y to h / 2), LERP As with As one
+ * half, Z GEQUAL and written in front of every cell */
+static bool ffAfter(RdFrame *f, uint32_t scene, uint32_t w, uint32_t h)
+{
+    bool ok = rd__st_target(f, 5, scene, w, h) && rd__st_push(f, 5, RDC_TEXTURE_OFF) &&
+              rd__st_push1(f, 5, RDC_PABE, 0);
+    RdCmd *c = rd__st_push(f, 5, RDC_ALPHA);
+    if (c) {
+        c->b[0] = RD_BLEND_LERP_AS;
+        c->b[1] = 128;
+    }
+    ok = ok && c && rd__st_push1(f, 5, RDC_ABE, 1) && rd__st_test(f, 5, RD_TEST_Z_GEQUAL) &&
+         rd__st_push1(f, 5, RDC_ZWRITE, RD_ZWRITE_ON) && rd__st_push1(f, 5, RDC_FBA, 0) &&
+         rd__st_push1(f, 5, RDC_SHADE, 0);
+    const int32_t ox = (2048 - (int32_t)(w / 2)) * 16, oy = (2048 - (int32_t)(h / 2)) * 16;
+    const int32_t x0 = (int32_t)(w / 2u) * 16, x1 = (int32_t)w * 16;
+    const int32_t y0 = 0, y1 = (int32_t)(h / FF_ROWS) * 16;
+    static const uint8_t kRight[6] = {0, 1, 0, 0, 1, 1}, kDown[6] = {0, 0, 1, 1, 0, 1};
+    static const uint8_t kRgba[4] = {200, 40, 120, 0x40};
+    RdScreenVtx v[6];
+    memset(v, 0, sizeof(v));
+    for (int k = 0; k < 6; k++) {
+        v[k].x = ox + (kRight[k] ? x1 : x0);
+        v[k].y = oy + (kDown[k] ? y1 : y0);
+        v[k].z = (240u << 16) | 0x8000u; /* in front of every cell (20 .. 228 in row 0) */
+        v[k].q = 1.0f;
+        memcpy(v[k].rgba, kRgba, 4);
+    }
+    c = rd__st_push(f, 5, RDC_SCREEN);
+    if (c) {
+        c->b[0] = RD_PRIM_TRIANGLES;
+        c->b[1] = RD_SPACE_WORLD;
+        c->u[0] = rd__frame_payload(f, v, (uint32_t)sizeof(v));
+        c->u[1] = 6;
+    }
+    return ok && c;
+}
+
+static bool ffBuildFrame(RdFrame *f, uint32_t scene, uint32_t w, uint32_t h, bool after)
 {
     memset(f, 0, sizeof(*f));
     rd__reset_state_block(&f->startState);
@@ -590,7 +683,8 @@ static bool ffBuildFrame(RdFrame *f, uint32_t scene, uint32_t w, uint32_t h)
         c->u[1] = rd__frame_payload(f, &p, (uint32_t)sizeof(p));
         c->u[2] = (uint32_t)sizeof(p);
     }
-    return ok && c;
+    ok = ok && c;
+    return ok && (!after || ffAfter(f, scene, w, h));
 }
 
 static struct {
@@ -650,13 +744,40 @@ static bool ffRun(const RdFrame *f, uint32_t y0, uint8_t *out, size_t size)
     return rd__read_rhi_texture(s_band.tex, &s_band.state, t->tw, FF_BAND, out, size);
 }
 
+/* the band's first texel that differs between a and b, their bytes, the
+ * count and the largest channel difference */
+static long ffCompare(const uint8_t *a, const uint8_t *b, size_t n, uint8_t want[4], uint8_t got[4],
+                      uint64_t *count, int *largest)
+{
+    long first = -1;
+    *count = 0;
+    *largest = 0;
+    for (size_t i = 0; i < n; i++) {
+        if (memcmp(a + i * 4u, b + i * 4u, 4) == 0) {
+            continue;
+        }
+        ++*count;
+        for (int ch = 0; ch < 4; ch++) {
+            const int d = abs((int)a[i * 4u + (size_t)ch] - (int)b[i * 4u + (size_t)ch]);
+            *largest = d > *largest ? d : *largest;
+        }
+        if (first < 0) {
+            first = (long)i;
+            memcpy(want, a + i * 4u, 4);
+            memcpy(got, b + i * 4u, 4);
+        }
+    }
+    return first;
+}
+
 bool rd__fog_fill_selftest(void)
 {
     s_ff.test = 0;
+    s_ff.basic = false;
     s_ff.words[0] = '\0';
-    if (!g_rd.inited || !g_rd.hasDevice || !modules() || !wanted()) {
+    if (!g_rd.inited || !g_rd.hasDevice || !modules() || !testWanted()) {
         stateNote();
-        return true; /* not asked here: nothing to check */
+        return true; /* not asked here, nor a release candidate's bench: nothing to check */
     }
     if (g_rd.fogPath == RD_FOG_LOCAL || g_rd.fogPath == RD_FOG_BUFFER) {
         notApplicable(g_rd.fogPath);
@@ -675,35 +796,52 @@ bool rd__fog_fill_selftest(void)
         stateNote();
         return false;
     }
-    static RdFrame f;
+    /* the frames: [0] nothing after the fog, [1] list 5's blended draw */
+    static RdFrame f[2];
     const size_t size = (size_t)t->tw * FF_BAND * 4u;
-    uint8_t *px[3] = {(uint8_t *)malloc(size), (uint8_t *)malloc(size), (uint8_t *)malloc(size)};
-    const uint32_t y0 = t->th / 4u; /* inside the first row of cells, across every slit */
-    const char *why = NULL;
-    if (!px[0] || !px[1] || !px[2]) {
-        why = "no memory for its readback";
-    } else if (!ffBuildFrame(&f, rd_target(RD_TARGET_SCENE).id, t->w, t->h)) {
-        why = "could not build its frame";
+
+    enum { NPX = 5 };
+
+    uint8_t *px[NPX];
+    bool mem = true;
+    for (int i = 0; i < NPX; i++) {
+        px[i] = (uint8_t *)malloc(size);
+        mem = mem && px[i];
     }
-    uint32_t taken = 0;
+    const uint32_t y0 = t->th / 4u; /* inside the first row of cells, across every slit */
+    /* the first texel list 5 covers in the band (GS x w / 2) */
+    const double coverX = (double)(t->w / 2u) * (double)t->sx - (double)t->ox;
+    const char *why = NULL;
+    if (!mem) {
+        why = "no memory for its readback";
+    } else if (!ffBuildFrame(&f[0], rd_target(RD_TARGET_SCENE).id, t->w, t->h, false) ||
+               !ffBuildFrame(&f[1], rd_target(RD_TARGET_SCENE).id, t->w, t->h, true)) {
+        why = "could not build its frames";
+    }
+    uint32_t taken = 0, takenAfter = 0;
     int lastWhy = RD_FOG_FILL_WHY_NONE;
     if (!why) {
         const bool wasBlocked = g_rd.msaaBlocked;
         g_rd.msaaBlocked = true; /* the frame single-sampled, as the fill needs */
         rd__fog_timing(true);    /* no probe; the fog as in a game frame */
-        static const int kTesting[3] = {1, 2, 1};
-        static const int kMode[3] = {1, 1, 2};
-        for (int arm = 0; arm < 3 && !why; arm++) {
+        /* the reference, the fill in the fog's pass, no fill; then the
+           second case's reference and its fill in the fog's pass */
+        static const int kTesting[NPX] = {1, 2, 1, 1, 2};
+        static const int kMode[NPX] = {1, 1, 2, 1, 1};
+        static const int kFrame[NPX] = {0, 0, 0, 1, 1};
+        for (int arm = 0; arm < NPX && !why; arm++) {
             s_ff.testing = kTesting[arm];
             rd__crack_fill_test_mode(kMode[arm]);
             s_ff.rTaken = 0;
             s_ff.lastWhy = RD_FOG_FILL_WHY_NONE;
-            if (!ffRun(&f, y0, px[arm], size)) {
+            if (!ffRun(&f[kFrame[arm]], y0, px[arm], size)) {
                 why = "a replay or its readback failed";
             }
             if (arm == 1) {
                 taken = s_ff.rTaken;
                 lastWhy = s_ff.lastWhy;
+            } else if (arm == 4) {
+                takenAfter = s_ff.rTaken;
             }
         }
         s_ff.testing = 0;
@@ -716,22 +854,24 @@ bool rd__fog_fill_selftest(void)
             t->clearPending = 1;
         }
     }
-    rd__frame_free(&f);
+    rd__frame_free(&f[0]);
+    rd__frame_free(&f[1]);
     if (s_band.tex.id) {
         rhi_destroy_texture(s_band.tex);
     }
     s_band.tex = (RhiTexture){0};
     const uint32_t tw = t ? t->tw : 0u;
-    long bad = -1;
-    uint64_t slits = 0;
-    uint8_t got[4] = {0}, want[4] = {0};
+    long bad = -1, badAfter = -1;
+    uint64_t slits = 0, covered = 0, apart = 0, apartAfter = 0;
+    int largest = 0, largestAfter = 0;
+    uint8_t got[4] = {0}, want[4] = {0}, gotA[4] = {0}, wantA[4] = {0};
     char whyTaken[96];
     if (!why && taken == 0 && lastWhy == RD_FOG_FILL_WHY_PATH) {
         /* the frame's fog took another depth path (the local read, the
            MSAA epoch, the buffer): the fill has no place there */
-        free(px[0]);
-        free(px[1]);
-        free(px[2]);
+        for (int i = 0; i < NPX; i++) {
+            free(px[i]);
+        }
         notApplicable(-1);
         return true;
     }
@@ -743,20 +883,30 @@ bool rd__fog_fill_selftest(void)
     }
     if (!why) {
         for (size_t i = 0; i < (size_t)tw * FF_BAND; i++) {
-            slits += memcmp(px[0] + i * 4u, px[2] + i * 4u, 4) != 0;
-            if (bad < 0 && memcmp(px[0] + i * 4u, px[1] + i * 4u, 4) != 0) {
-                bad = (long)i;
-                memcpy(want, px[0] + i * 4u, 4);
-                memcpy(got, px[1] + i * 4u, 4);
+            if (memcmp(px[0] + i * 4u, px[2] + i * 4u, 4) != 0) {
+                slits++;
+                covered += (double)(i % tw) >= coverX + 1.0;
             }
         }
+        bad = ffCompare(px[0], px[1], (size_t)tw * FF_BAND, want, got, &apart, &largest);
         if (slits == 0 && bad < 0) {
             why = "no crack in its frame at this scale";
         }
     }
-    free(px[0]);
-    free(px[1]);
-    free(px[2]);
+    if (!why && bad < 0) {
+        /* the second case, run only where the first passed */
+        if (takenAfter == 0) {
+            why = "the fill not drawn in the fog's pass with a draw after the fog";
+        } else if (covered == 0) {
+            why = "no crack under the draw after the fog at this scale";
+        } else {
+            badAfter = ffCompare(px[3], px[4], (size_t)tw * FF_BAND, wantA, gotA, &apartAfter,
+                                 &largestAfter);
+        }
+    }
+    for (int i = 0; i < NPX; i++) {
+        free(px[i]);
+    }
     const bool sabotage = s_ff.env == 2;
     if (why) {
         s_ff.test = 2;
@@ -772,16 +922,42 @@ bool rd__fog_fill_selftest(void)
                 (unsigned long)((unsigned long)bad / tw), y0, tw, FF_BAND, got[0], got[1], got[2],
                 got[3], want[0], want[1], want[2], want[3],
                 sabotage ? " (ICO_RD_FOG_FILL=sabotage)" : "");
+    } else if (badAfter >= 0) {
+        s_ff.test = 2;
+        s_ff.basic = true;
+        /* no brackets in the words: the tool's stats line holds them in its own */
+        snprintf(s_ff.words, sizeof(s_ff.words),
+                 "failed with a draw after the fog: %llu of %u texels differ, the largest by %d, "
+                 "first at texel %ld; without it the same bytes, %llu cracks",
+                 (unsigned long long)apartAfter, tw * FF_BAND, largestAfter, badAfter,
+                 (unsigned long long)slits);
+        rd__log("fog fill: self-test failed with a draw after the fog: %llu of %u texels of the "
+                "band differ, the largest by %d, the first at (%lu, %lu of the band from row %u): "
+                "%02X%02X%02X%02X for %02X%02X%02X%02X, over %llu cracks a blended draw of list 5 "
+                "covers (a crack the fill coloured in the fog's pass is still a crack to the "
+                "depth test of lists 4-6, so a draw that blends over it blends over its end's "
+                "colour; drawn after lists 4-6 the fill finds no crack where that draw wrote the "
+                "depth); without the draw the same bytes, %llu cracks: the crack fill keeps a "
+                "pass of its own (a release candidate's bench may still price it)",
+                (unsigned long long)apartAfter, tw * FF_BAND, largestAfter,
+                (unsigned long)((unsigned long)badAfter % tw),
+                (unsigned long)((unsigned long)badAfter / tw), y0, gotA[0], gotA[1], gotA[2],
+                gotA[3], wantA[0], wantA[1], wantA[2], wantA[3], (unsigned long long)covered,
+                (unsigned long long)slits);
     } else {
         s_ff.test = 1;
+        s_ff.basic = true;
         /* no brackets in the words: the tool's stats line holds them in its own */
         snprintf(s_ff.words, sizeof(s_ff.words),
                  "passed: %u texels the same as the fill drawn after the fog, %llu of them "
-                 "cracks the fill filled, at %ux%u texels",
-                 tw * FF_BAND, (unsigned long long)slits, t ? t->tw : 0u, t ? t->th : 0u);
+                 "cracks the fill filled, %llu under a draw after the fog, at %ux%u texels",
+                 tw * FF_BAND, (unsigned long long)slits, (unsigned long long)covered,
+                 t ? t->tw : 0u, t ? t->th : 0u);
         rd__log("fog fill: self-test: the fill first in the fog's pass gives the bytes of the fill "
-                "drawn after the fog (%u texels of SCENE, %llu of them cracks, at %ux%u texels)",
-                tw * FF_BAND, (unsigned long long)slits, t ? t->tw : 0u, t ? t->th : 0u);
+                "drawn after the fog (%u texels of SCENE, %llu of them cracks, %llu under a draw "
+                "after the fog, at %ux%u texels)",
+                tw * FF_BAND, (unsigned long long)slits, (unsigned long long)covered,
+                t ? t->tw : 0u, t ? t->th : 0u);
     }
     stateNote();
     return s_ff.test == 1;

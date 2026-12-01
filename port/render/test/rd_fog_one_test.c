@@ -3,6 +3,9 @@
  *   the tile-based order's switch: in place first unless ICO_RD_FOG_TILER=0
  *     or a start after a lost one (ICO_LOSS_ROW), each with its words
  *   ICO_RD_FOG_FILL's and ICO_RD_FOG_TILER's words
+ *   rd__fog_fill_ready: drawn where the self-test passed, or where only its
+ *     case with a draw after the fog failed and the bench's row draws it;
+ *     never after a failed first case, a not-run or not-applicable test
  *   rd__fog_fill_gate: each reason in its order (the switch, the modules,
  *     the depth path, the self-test), none when all hold
  *   rd__fog_fill_slit: every slit of the self-test's frame leaves one to
@@ -15,7 +18,9 @@
  *     the rest kept; any other key is kept
  *   rd__fog_fill_keys: with the switch on and the module (a stand-in id),
  *     the twin of each fog key and no other, once; without the module, or
- *     after a lost start, none
+ *     after a lost start, none; unset, the default: off in every build, the
+ *     twins made only in a release candidate's build (RD_FOG_FILL_BENCH, for
+ *     the bench's row), not drawn before the self-test ran
  *   rd__fog_fill_take: a fog before the self-test passed is counted and
  *     kept out with its reason (no replay touched), the replay's counts
  *   rd__fog_fill_cb: the words copied into aux0, aux1 cleared
@@ -82,6 +87,8 @@ static void testWords(void)
     CHECK(rd__fog_fill_env("0") == 0);
     CHECK(rd__fog_fill_env("1") == 1);
     CHECK(rd__fog_fill_env("sabotage") == 2);
+    CHECK(rd__fog_fill_env("bench") == 3);
+    CHECK(RD_FOG_FILL_DEFAULT == 0); /* off by default in every build */
     for (int i = 0; i < RD_FOG_FILL_WHY_COUNT; i++) {
         CHECK(strcmp(rd__fog_fill_why_text(i), "?") != 0);
     }
@@ -104,6 +111,19 @@ static void testGate(void)
     CHECK(rd__fog_fill_gate(true, true, 0, true) == RD_FOG_FILL_WHY_PATH);
     CHECK(rd__fog_fill_gate(true, true, 3, true) == RD_FOG_FILL_WHY_PATH);
     CHECK(rd__fog_fill_gate(true, true, 3, false) == RD_FOG_FILL_WHY_TEST);
+}
+
+static void testReady(void)
+{
+    for (int bench = 0; bench < 2; bench++) {
+        CHECK(rd__fog_fill_ready(1, true, bench != 0));
+        CHECK(rd__fog_fill_ready(1, false, bench != 0)); /* passed sets basic; either way */
+        CHECK(!rd__fog_fill_ready(0, false, bench != 0));
+        CHECK(!rd__fog_fill_ready(3, false, bench != 0));
+        CHECK(!rd__fog_fill_ready(2, false, bench != 0)); /* the first case failed */
+    }
+    CHECK(!rd__fog_fill_ready(2, true, false)); /* the after case refuses it */
+    CHECK(rd__fog_fill_ready(2, true, true));   /* the bench's row draws it */
 }
 
 static void testTwin(void)
@@ -198,7 +218,18 @@ static void testKeys(void)
     rd__fog_fill_init();
     g_rd.fs[RD_FS_FOG_CRACK].id = 0x7F000021u;
     CHECK(rd__fog_fill_keys(keys, 16, nk, nk) == nk);
+    /* unset: the default, off everywhere; a release candidate's build makes
+       the twins for the self-test and the bench's row */
     unsetenv("ICO_RD_FOG_FILL");
+    rd__fog_fill_init();
+    g_rd.fs[RD_FS_FOG_CRACK].id = 0x7F000021u;
+    g_rd.fsNoDual[RD_FS_FOG_CRACK].id = 0x7F000022u;
+    CHECK(rd__fog_fill_keys(keys, 16, nk, nk) == (RD_FOG_FILL_BENCH ? n1 : nk));
+    CHECK(!rd__fog_fill_on());
+    CHECK(!rd__fog_fill_bench_ok());
+    CHECK(!rd__fog_fill_take(NULL, &scene, &scene, false, dp, n, aux));
+    rd__fog_fill_counts(&t, &s, &w);
+    CHECK(t == 0u && s == 1u && w == RD_FOG_FILL_WHY_OFF);
     g_rd.fs[RD_FS_FOG_CRACK] = keep;
     g_rd.fsNoDual[RD_FS_FOG_CRACK] = keepNd;
 }
@@ -277,6 +308,7 @@ int main(void)
     testTiler();
     testWords();
     testGate();
+    testReady();
     testTwin();
     testKeys();
     testCb();

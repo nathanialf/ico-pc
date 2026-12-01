@@ -2475,7 +2475,11 @@ same arithmetic over the same colour), and so is a crack whose end lists 4-6 lea
   slit), the fog after them and nothing between the fog and
   the fill, replayed with the fill where it is due, with the fill in the fog's pass and without any
   fill: a band of SCENE across every slit must be the same bytes in the first two, and differ in the
-  third (cracks were there). Where the fog reads SCENE's depth by the local read inside SCENE's
+  third (cracks were there). A second case, the play frame's situation: the same frame with list 5
+  drawing a blended rectangle (LERP As, As one half) that writes the depth in front of the cells
+  over the right half of the band's slits, replayed with the fill where it is due and in the fog's
+  pass: the band must be the same bytes. The form fails it on every device (below), so the self-test
+  refuses it ("failed with a draw after the fog"); Where the fog reads SCENE's depth by the local read inside SCENE's
   pass, or through the buffer path, the fill does not apply (it saves a pass only where the fog
   has a pass of its own): the self-test says "not applicable" and every fog is counted under the
   depth path's reason, not the self-test's (`rd__fog_fill_gate` takes the path before the test).
@@ -2485,10 +2489,28 @@ same arithmetic over the same colour), and so is a crack whose end lists 4-6 lea
   pixels at most 500 a million (or 16) of a work target and 2,189 of a shown one (500 a million of
   3040 x 1440), none in a 2 x 2 block, at most 500 a million differing at all.
 
-On by default in a release candidate (`RD_FOG_FILL_DEFAULT` follows `ICO_RC_TOOLS`) until the
-owner has seen it, off in a release; the tests' `ICO_RD_FOG_FILL=0|1|sabotage`; off for a start
-after a lost one. The rc bench prices it the other way (`the crack fill in a pass of its own after
-lists 4-6 (not in the fog's pass; priced: the cracks' colour)`).
+**Why it is off: the host A/B is outside its gate.** On `fx-phone-4657` (`rd_fog_one_ab`, the
+Pixel 4 XL's setting) the fill in the fog's pass differs from its own pass on 14 SCENE pixels, the
+largest by 118 levels, two of them a 2 x 2 block, while the self-test's first case passed. The
+cause, from the code and the A/B's PNGs: a crack the fill coloured in the fog's pass is still a
+crack to the depth test of lists 4-6 (the fill writes no depth), so a later draw that blends over
+it blends over the end's colour; the fill drawn after lists 4-6 finds no crack where that draw
+wrote the depth, and leaves its blend over the crack's own fogged colour. At (1010, 630) the fill
+in its own pass keeps a draw's dark 899194 over the crack, the fill in the fog's pass white; the
+difference is the contrast between the end and what lay in the crack, not a level. The 2 x 2
+block: at the Pixel 4 XL's play scale (3.73) the fill's reach is 2 texels
+(`rd__crack_fill_reach`, ceil(scale / 2)), so cracks of 2 texels on both axes are the fill's own
+case, where the gate assumed a crack under a texel wide. The self-test's first frame had nothing
+after the fog, so it could not show this; its second case is built from this situation. Which of
+the frame's draws after the fog wrote those depths is not read here (the decisive run: the dump's
+lists 4-6 replayed with `--pass-dump` after each list).
+
+Off by default in every build (`RD_FOG_FILL_DEFAULT` 0). A release candidate (`RD_FOG_FILL_BENCH`
+follows `ICO_RC_TOOLS`) still runs the self-test and makes `fog_crack_ps`'s pipelines, and where the
+first case passed the rc bench's priced row `the crack fill first in the fog's own pass (priced:
+the cracks' colour)` draws the form for its timing (the picture is not held there). The tests'
+`ICO_RD_FOG_FILL=0|1|sabotage|bench` (`bench`: drawn as the bench's row draws it, the A/B's arm);
+off for a start after a lost one.
 
 What the two parts remove on the Pixel 4 XL's play frame at Enhanced (SCENE 3042 x 1440, 4.38 Mpx),
 in counts: the depth copy (a transfer of SCENE's depth and stencil, D32F_S8: about 22 MB each way), the fill's
@@ -2519,8 +2541,9 @@ store and the next pass's load; its fragments would move, not go).
 rd: fog: depth path inplace at start (tile-based GPU)
 rd: fog: the tile-based order without the local read: the depth read in place first, the copy after it (no copy of the depth, no pass of its own; the stencil kept with the depth)
 rd: fog: depth path inplace (self-test: inplace ok 0, copy not tried, buffer not tried) on SCENE 816x448 at 3042x1440 texels
-rd: fog fill: the crack fill as the first draw of the fog's own pass (fog_crack_ps after it; no pass of its own after lists 4-6, the fog's pass not loaded): on (a release candidate's default; self-test passed: 97344 texels the same as the fill drawn after the fog, N of them cracks the fill filled, at 3042x1440 texels)
-rd: fog fill: self-test: the fill first in the fog's pass gives the bytes of the fill drawn after the fog (97344 texels of SCENE, N of them cracks, at 3042x1440 texels)
+rd: fog fill: the crack fill as the first draw of the fog's own pass (fog_crack_ps after it; no pass of its own after lists 4-6, the fog's pass not loaded): off (a release candidate's default: off, its self-test run for the bench's priced row; self-test failed with a draw after the fog: N of 97344 texels differ, the largest by L, first at texel T; without it the same bytes, C cracks)
+rd: fog fill: self-test failed with a draw after the fog: N of 97344 texels of the band differ, the largest by L, the first at (X, Y of the band from row R): RRGGBBAA for RRGGBBAA, over K cracks a blended draw of list 5 covers (a crack the fill coloured in the fog's pass is still a crack to the depth test of lists 4-6, so a draw that blends over it blends over its end's colour; drawn after lists 4-6 the fill finds no crack where that draw wrote the depth); without the draw the same bytes, C cracks: the crack fill keeps a pass of its own (a release candidate's bench may still price it)
+rd: fog fill: self-test: the fill first in the fog's pass gives the bytes of the fill drawn after the fog (97344 texels of SCENE, N of them cracks, K under a draw after the fog, at 3042x1440 texels)
 rd: fog fill: self-test failed at texel N (x, y of the band from row R, Wx32 texels): RRGGBBAA for RRGGBBAA: the crack fill keeps a pass of its own
 rd: fog fill: not applicable: the fog reads SCENE's depth by the local read inside SCENE's pass, where the crack fill has no pass of its own to save
 rd: crack fill: drawn as the first draw of the fog's own pass (SCENE's colour swapped with its snapshot at the fog, the pass not loaded; the fog after it through fog_crack_ps), not in a pass of its own after lists 4-6 (reported once)

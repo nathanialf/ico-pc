@@ -1393,8 +1393,10 @@ int rd_bench_candidates(const RdBenchFrame *b, RdBenchVariant *out, int max)
         cand(out, max, &n, "the crack fill off (priced: the picture changes)", RD_BENCH_S_NO_CRACK,
              0);
         /* the crack fill in the fog's own pass the other way, where its
-           self-test passed (rd_fog_one.c: a crack's colour within the gate) */
-        if (rd__fog_fill_test_state(NULL) == 1) {
+           self-test's case without a draw after the fog passed (rd_fog_one.c:
+           off by default in every build, its case with a draw after the fog
+           refuses it; a release candidate runs the self-test for this row) */
+        if (rd__fog_fill_bench_ok()) {
             cand(out, max, &n,
                  rd__fog_fill_on() ? "the crack fill in a pass of its own after lists 4-6 (not "
                                      "in the fog's pass; priced: the cracks' colour)"
@@ -1800,7 +1802,7 @@ bool rd_bench_one_applies(const RdBenchFrame *b, int sw)
     case RD_BENCH_S_NO_CRACK:
         return HAS(RD_BENCH_C_FOG);
     case RD_BENCH_S_FOG_FILL:
-        return HAS(RD_BENCH_C_FOG) && rd__fog_fill_test_state(NULL) == 1;
+        return HAS(RD_BENCH_C_FOG) && rd__fog_fill_bench_ok();
     case RD_BENCH_S_SCENE:
         return HAS(RD_BENCH_C_REDUCTION);
     case RD_BENCH_S_SCOPES_NARROW:

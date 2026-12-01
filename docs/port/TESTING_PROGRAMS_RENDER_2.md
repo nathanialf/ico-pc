@@ -585,9 +585,12 @@ tests, from `rd_store_plan_test.c` to `rd_glow_light_ab.cmake`. The entries read
   tile-based order with the copy first on any device: no fake gives lavapipe a tile row) against the
   depth read in place, every PNG the same bytes, the same draws, at most as many passes, each
   arm's fog self-test seen taking its path; the crack fill in the fog's pass
-  (`ICO_RD_FOG_FILL=1`) against its own pass within the gate (`rd_fog_one.h`
-  `RD_FOG_FILL_GATE_*`, `tools/png_dirs_diff.py --gate`), its self-test passed and every fog
-  seen drawn with the fill (the path ran). `_sabotage`: `ICO_RD_FOG_SABOTAGE=inplace` refused by
+  (`ICO_RD_FOG_FILL=bench`, as the rc bench's row draws it) against its own pass within the gate
+  (`rd_fog_one.h` `RD_FOG_FILL_GATE_*`, `tools/png_dirs_diff.py --gate`), its self-test passed or
+  failed only in its case with a draw after the fog, and every fog seen drawn with the fill (the
+  path ran). Expected to fail on `fx-phone-4657` (14 pixels, the largest 118, a 2 x 2 block) until
+  the form holds the gate: the open defect the self-test's second case refuses
+  ([RENDER_PERF.md](RENDER_PERF.md#the-fog-in-one-pass)). `_sabotage`: `ICO_RD_FOG_SABOTAGE=inplace` refused by
   the fog's self-test (the copy taken), `ICO_RD_FOG_FILL=sabotage` refused by its own (none drawn
   so), both pictures the copy's byte for byte.
 - `rd_volume_fs_test.c` (`rd_volume_fs`; `rd_volume_fs.cmake`, CPU): the shadow volumes' stencil-only entry (`rd_volume_fs.c`): the gate's reasons in order, the `date_clear_ps` twin (the fragment entry alone differs), the volume key without a device (`sprite_ps`, seen, none taken), no twin in the start-up set there, `ICO_RD_VOLUME_FS`'s words, the bench's force, the ledger's row.

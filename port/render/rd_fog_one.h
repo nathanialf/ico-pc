@@ -44,12 +44,25 @@
  *    do not touch is the same bytes too.  Held to a measured gate per
  *    fixture (rd_fog_one_ab: tools/png_dirs_diff.py --gate, the numbers in
  *    rd_fog_one.cmake) and to a start-up self-test on the device
- *    (rd__fog_fill_selftest: a frame with cracks and nothing between the fog
- *    and the fill, where the two orders must give the same bytes).  On by
- *    default in a release candidate (ICO_RC_TOOLS) until the owner has seen
- *    it, off in a release (RD_FOG_FILL_DEFAULT); ICO_RD_FOG_FILL=0|1|sabotage
- *    is the tests' switch (no config key); a start after a lost one keeps it
- *    off (the loss ladder). */
+ *    (rd__fog_fill_selftest: a frame with cracks, replayed once with
+ *    nothing between the fog and the fill, where the two orders must give
+ *    the same bytes, and once with a blended draw of list 5 that writes its
+ *    depth over some of the cracks, where they must too).
+ *    The second case is the form's known difference and fails on every
+ *    device: a crack the fill coloured in the fog's pass is still a crack
+ *    to the depth test of lists 4-6 (the fill writes no depth), so a later
+ *    draw that blends over it blends over the end's colour; the fill drawn
+ *    after lists 4-6 finds that texel no crack any more (the draw wrote its
+ *    depth) and leaves the draw's blend over the crack's own fogged colour.
+ *    The difference is the contrast between the end and what lay in the
+ *    crack (rd_fog_one_ab's fx-phone-4657: 118 levels), and at a scale
+ *    from 2x up the reach is 2 texels (rd__crack_fill_reach), so two
+ *    cracks crossing make a 2 x 2 block.  Off by default everywhere: a
+ *    release candidate (ICO_RC_TOOLS, RD_FOG_FILL_BENCH) still runs the
+ *    self-test, and where its first case passed the bench's priced row may
+ *    draw the form; ICO_RD_FOG_FILL=0|1|sabotage|bench is the tests' switch
+ *    (no config key; bench: drawn as the bench's row draws it); a start
+ *    after a lost one keeps it off (the loss ladder). */
 #ifndef PORT_RENDER_RD_FOG_ONE_H
 #define PORT_RENDER_RD_FOG_ONE_H
 
@@ -79,14 +92,17 @@ void rd__fog_tiler_reset(void);
 
 /* -------------------------------------- 2. the crack fill in the fog's pass */
 
-/* on in a release candidate (ICO_RC_TOOLS) until the owner has seen it,
- * off in a release */
+/* off by default in every build: its self-test refuses it after a draw
+ * over a crack (above), which the host A/B measured on a play frame */
 #ifndef RD_FOG_FILL_DEFAULT
-#if defined(ICO_RC_TOOLS) && ICO_RC_TOOLS
-#define RD_FOG_FILL_DEFAULT 1
-#else
 #define RD_FOG_FILL_DEFAULT 0
 #endif
+/* a release candidate's build: the self-test run where the form is not
+ * asked, for the bench's priced row (rd_mblur_pass.h's pattern) */
+#if defined(ICO_RC_TOOLS) && ICO_RC_TOOLS
+#define RD_FOG_FILL_BENCH 1
+#else
+#define RD_FOG_FILL_BENCH 0
 #endif
 
 #define RD_FOG_FILL_NAME "fog_crack_ps"
@@ -101,7 +117,10 @@ void rd__fog_tiler_reset(void);
  *     instead of after them (any difference), at most
  *     RD_FOG_FILL_GATE_WIDE_PPM a million of a work target's pixels or
  *     RD_FOG_FILL_GATE_WIDE_MIN, whichever is more, none in a 2 x 2 block
- *     (a crack is under a texel wide at every scale the fill draws at);
+ *     (a crack is under a GS pixel wide; at 3.73 texels a GS pixel the
+ *     fill's reach is 2 texels, so two crossing 2-texel cracks can make
+ *     one: the gate is kept as ruled, rd_fog_one_ab's fx-phone-4657 is
+ *     outside it, the open defect above);
  *   - pixels differing at all at most RD_FOG_FILL_GATE_ANY_PPM a million;
  *   - the shown targets (SCENE, DISPLAY, the presented picture) at most
  *     RD_FOG_FILL_GATE_SHOWN_WIDE wide pixels: 500 a million of the Pixel
@@ -136,9 +155,17 @@ enum {
 
 const char *rd__fog_fill_why_text(int why);
 
-/* ICO_RD_FOG_FILL: -1 unset, 0, 1, 2 sabotage (env NULL reads the
- * environment) */
+/* ICO_RD_FOG_FILL: -1 unset, 0, 1, 2 sabotage, 3 bench (env NULL reads
+ * the environment) */
 int rd__fog_fill_env(const char *env);
+
+/* drawn, pure: the self-test passed (test 1), or failed in its case with a
+ * draw after the fog alone (test 2 with basic: the case without one passed)
+ * where the bench's row draws it (bench: its force, or ICO_RD_FOG_FILL=bench) */
+bool rd__fog_fill_ready(int test, bool basic, bool bench);
+/* the self-test's case without a draw after the fog passed: the bench's
+ * priced row is offered (rd_bench.c) */
+bool rd__fog_fill_bench_ok(void);
 
 /* The fog's own gate, pure: why the fill cannot be drawn in this fog's
  * pass before the crack fill's own conditions (RD_FOG_FILL_WHY_NONE: it
@@ -148,10 +175,11 @@ int rd__fog_fill_env(const char *env);
  * colour target's own */
 int rd__fog_fill_gate(bool wanted, bool module, int test, bool otherPath);
 
-/* in force: the switch, the modules, the self-test passed */
+/* in force: the switch, the modules, rd__fog_fill_ready */
 bool rd__fog_fill_on(void);
 /* the bench's switch (rd_bench.c): 0 off, 1 on (behind the modules and the
- * self-test), -1 the environment's and the default again */
+ * self-test's case without a draw after the fog), -1 the environment's and
+ * the default again */
 void rd__fog_fill_force(int v);
 
 /* fog_crack_ps's key for a fog key (fs RD_FS_FOG; any other key as it is) */
@@ -180,9 +208,10 @@ void rd__fog_fill_init(void);
 void rd__fog_fill_shutdown(void);
 
 /* The start-up self-test (rd_fog_path.c rd_fog_selftest, and again at a
- * new SCENE size, rd__fog_scene_remade): true when passed, not asked or not
- * applicable (the fog's depth by the local read or the buffer path, where
- * the fill has no pass of its own to save) */
+ * new SCENE size, rd__fog_scene_remade): true when passed, not asked (nor
+ * a release candidate's bench) or not applicable (the fog's depth by the
+ * local read or the buffer path, where the fill has no pass of its own to
+ * save) */
 bool rd__fog_fill_selftest(void);
 /* 0 not run, 1 passed, 2 failed or not run with a reason, 3 not applicable;
  * words its line's */
