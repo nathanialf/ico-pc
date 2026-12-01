@@ -73,8 +73,15 @@ void window_bench_report(WindowBenchReport *out);
    0 not (why says it) */
 int window_bench_keep_now(int kind, char *why, size_t n);
 /* a frame's bytes (an .rddump read from a file, malloc'd: the bench owns
-   them from here, kept or not) kept as kind: 1 kept, 0 not */
+   them from here, kept or not) kept as kind, its number the dump's own (its
+   header's): 1 kept, 0 not */
 int window_bench_keep_bytes(int kind, void *bytes, size_t len, char *why, size_t n);
+/* bench-save: every frame held now and every frame kept from here (by
+   itself or by a command, not one read from a file) also written to dir as
+   <kind>-<frame>.rddump (the remote's kind names), through a temporary name
+   and a rename, for the rest of the process.  The frames written now, or -1
+   (why says it); later writes are said in the log */
+int window_bench_save_to(const char *dir, char *why, size_t n);
 /* the held frames run now ("by a command"): 1 run, 0 nothing held */
 int window_bench_run_now(void);
 /* the same with the rows the remote's bench-run chose (bench_rows.h; NULL or

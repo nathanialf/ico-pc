@@ -61,6 +61,14 @@
  *                                 by '+' or ',') the rows each frame times
  *                                 beside its baseline, every row without
  *   bench-stop                    the bench stopped between replays
+ *   bench-save                    every frame the bench holds now and keeps
+ *                                 from here (by itself or by a command)
+ *                                 also written to <files>/remote/frames/
+ *                                 <kind>-<frame>.rddump, for this process
+ *                                 (the frames bench-file times later)
+ *   frame-save NAME               the newest frame the renderer holds
+ *                                 written to <files>/remote/frames/NAME
+ *                                 (an .rddump; nothing kept for the bench)
  *   snap                          the bug report's picture (F12's dump)
  *   quit                          the app closed cleanly
  *
@@ -106,6 +114,8 @@ enum {
     ICO_RV_SNAP,
     ICO_RV_QUIT,
     ICO_RV_NEW_GAME,
+    ICO_RV_BENCH_SAVE,
+    ICO_RV_FRAME_SAVE,
     ICO_RV_COUNT
 };
 
@@ -118,7 +128,7 @@ typedef struct IcoRemoteCmd {
     unsigned char x, y;             /* stick: 0 .. 255 */
     int slot;                       /* state-load, state-save: 1 .. 4 */
     int kind;                       /* bench-keep, bench-file: the bench's kind (bench_plan.h) */
-    char name[ICO_REMOTE_NAME_MAX]; /* bench-file: the file's name in the remote folder */
+    char name[ICO_REMOTE_NAME_MAX]; /* bench-file, frame-save: the file's name (an .rddump) */
     char text[ICO_REMOTE_LINE_MAX]; /* the line as given, without its id */
     char rows[ICO_BENCH_ROWS_TEXT]; /* bench-run: ROWS as given ("" every row) */
     IcoBenchRows rowSel;            /* bench-run: ROWS read */
@@ -138,8 +148,8 @@ const char *ico_remote_buttons_words(unsigned mask, char *buf, size_t n);
 /* A stick direction or "X,Y": 0 and the axes, -1 refused */
 int ico_remote_stick(const char *dir, unsigned char *x, unsigned char *y);
 /* The bench's kind by name ("lamps-volume", "lamps", "dark", "sun",
-   "pause", "boat", "hall43", "hall45", "room3", "effects", "play3"), -1
-   none */
+   "pause", "boat", "hall43", "hall45", "room3", "effects", "play3",
+   "deja"), -1 none */
 int ico_remote_kind_from_name(const char *name);
 const char *ico_remote_kind_name(int kind);
 

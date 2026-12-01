@@ -28,7 +28,7 @@ static const char *const k_verbs[ICO_RV_COUNT] = {
     "?",          "ping",         "press",      "hold",       "release",    "stick",
     "idle",       "skip-opening", "title",      "play",       "skip",       "pause",
     "unpause",    "state-load",   "state-save", "bench-keep", "bench-file", "bench-run",
-    "bench-stop", "snap",         "quit",       "new-game",
+    "bench-stop", "snap",         "quit",       "new-game",   "bench-save", "frame-save",
 };
 
 static const struct {
@@ -195,6 +195,23 @@ int ico_remote_stick(const char *dir, unsigned char *x, unsigned char *y)
 
 #define ARGS_MAX 6
 
+/* bench-file's and frame-save's NAME: a plain name in the remote folder (no
+   folder part, no hidden file) ending in .rddump, the frame files' ending */
+static int frame_name(const char *nm, IcoRemoteCmd *out, char *why, size_t n)
+{
+    const size_t nl = strlen(nm);
+
+    if (nl >= sizeof(out->name) || nl < 8 || strchr(nm, '/') != NULL || strchr(nm, '\\') != NULL ||
+        nm[0] == '.' || strcmp(nm + nl - 7, ".rddump") != 0) {
+        snprintf(why, n,
+                 "NAME is a file name ending in .rddump in the remote folder, with no folder "
+                 "part");
+        return -1;
+    }
+    memcpy(out->name, nm, nl + 1);
+    return 1;
+}
+
 int ico_remote_parse_line(const char *line, IcoRemoteCmd *out, char *why, size_t n)
 {
     char buf[ICO_REMOTE_LINE_MAX];
@@ -269,6 +286,7 @@ int ico_remote_parse_line(const char *line, IcoRemoteCmd *out, char *why, size_t
     case ICO_RV_PAUSE:
     case ICO_RV_UNPAUSE:
     case ICO_RV_BENCH_STOP:
+    case ICO_RV_BENCH_SAVE:
     case ICO_RV_SNAP:
     case ICO_RV_QUIT:
         if (extra != 0) {
@@ -366,6 +384,12 @@ int ico_remote_parse_line(const char *line, IcoRemoteCmd *out, char *why, size_t
         }
         out->slot = (int)v;
         return 1;
+    case ICO_RV_FRAME_SAVE:
+        if (extra != 1) {
+            snprintf(why, n, "frame-save NAME");
+            return -1;
+        }
+        return frame_name(arg[2], out, why, n);
     case ICO_RV_BENCH_KEEP:
     case ICO_RV_BENCH_FILE:
         if (extra != (out->verb == ICO_RV_BENCH_KEEP ? 1 : 2)) {
@@ -376,23 +400,12 @@ int ico_remote_parse_line(const char *line, IcoRemoteCmd *out, char *why, size_t
         if ((out->kind = ico_remote_kind_from_name(arg[2])) < 0) {
             snprintf(why, n,
                      "no frame kind \"%s\" (lamps-volume, lamps, dark, sun, pause, boat, hall43, "
-                     "hall45, room3, effects, play3)",
+                     "hall45, room3, effects, play3, deja)",
                      arg[2]);
             return -1;
         }
         if (out->verb == ICO_RV_BENCH_FILE) {
-            const char *nm = arg[3];
-            const size_t nl = strlen(nm);
-            /* a plain name in the remote folder: no folder part, no hidden
-               file, the frame files' ending */
-            if (nl >= sizeof(out->name) || nl < 8 || strchr(nm, '/') != NULL ||
-                strchr(nm, '\\') != NULL || nm[0] == '.' || strcmp(nm + nl - 7, ".rddump") != 0) {
-                snprintf(why, n,
-                         "NAME is a file name ending in .rddump in the remote folder, "
-                         "with no folder part");
-                return -1;
-            }
-            memcpy(out->name, nm, nl + 1);
+            return frame_name(arg[3], out, why, n);
         }
         return 1;
     default:

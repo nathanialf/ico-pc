@@ -612,6 +612,41 @@ static void begin(const IcoRemoteCmd *c)
                rep.ended, rep.framesRun, rep.frames, rep.rows, rep.rowsChosen);
         break;
     }
+    case ICO_RV_BENCH_SAVE:
+    case ICO_RV_FRAME_SAVE: {
+        /* the frames a later bench-file times: <files>/remote/frames/ */
+        char dir[ICO_PATH_MAX];
+        if (ico_path_join(dir, sizeof(dir), s_dir, "frames") != 0 || ico_make_dir(dir) != 0) {
+            finish("failed", "no frames folder under %s (errno %d)", s_dir, errno);
+            break;
+        }
+        if (c->verb == ICO_RV_BENCH_SAVE) {
+            if (window_bench_save_to(dir, why, sizeof(why)) < 0) {
+                finish("failed", "%s", why);
+            } else {
+                finish("done", "%s", why);
+            }
+            break;
+        }
+        void *buf = NULL;
+        size_t len = 0;
+        uint32_t dumped = 0;
+        const uint32_t newest = rd_frame_number();
+        if (!rd_frame_retained(newest) ||
+            !rd_dump_retained_frame_mem(newest, &buf, &len, &dumped) || buf == NULL) {
+            free(buf);
+            finish("failed", "the renderer no longer holds frame %u or could not copy it", newest);
+            break;
+        }
+        if (ico_remote_write_atomic(dir, c->name, (const char *)buf, len, why, sizeof(why)) != 0) {
+            finish("failed", "%s", why);
+        } else {
+            finish("done", "frame %u (stage %d, screen %d, %zu bytes) written to frames/%s", dumped,
+                   stage_no, current_layout_id, len, c->name);
+        }
+        free(buf);
+        break;
+    }
     case ICO_RV_SNAP:
         report_picture_arm();
         finish("done", "the bug report's picture armed: its dump follows in about 3 s (logs)");

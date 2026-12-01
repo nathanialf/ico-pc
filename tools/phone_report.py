@@ -48,7 +48,12 @@ compare: per stage the change of the median span, beyond the noise when
   larger than either run's block-to-block spread (the blocks' IQR from 4
   blocks, their range from 2); per frame kind the baseline's change against
   the larger of the two baselines' IQR; the rows whose verdict changed; the
-  paths whose start-up state changed; one overall line.
+  paths whose start-up state changed; one overall line.  Two frames-bench
+  runs (a frames.txt index, tools/phone_run.py) are matched frame by frame by
+  name, the same file (a SHA-256 that differs is said), and a section more
+  gives each frame's rows' spread between the runs (|B - A|: median, 90th
+  percentile, the largest): the instrument's repeatability on identical
+  bytes when both runs are of one build.
 history: one line a run folder of DIR (one holding status.txt, scenes.csv,
   a bench CSV or ico-pc.log): label, version, commit, the first room in
   play, the lamps frame's baseline, the slowest stage (the pause left out),
@@ -128,7 +133,7 @@ def f2(x, sign=False):
 
 def find_files(path, logs_dir=None, label=None):
     """{kind: [paths]} of a run: a folder walked whole, or one file"""
-    out = {"log": [], "csv": [], "scenes": [], "status": [], "manifest": []}
+    out = {"log": [], "csv": [], "scenes": [], "status": [], "manifest": [], "frames": None}
     if os.path.isfile(path):
         out["csv" if path.endswith(".csv") else "log"].append(path)
         return out
@@ -146,6 +151,10 @@ def find_files(path, logs_dir=None, label=None):
                 out["status"].append(p)
             elif f == "manifest.txt":
                 out["manifest"].append(p)
+    # a frames-bench run (tools/phone_run.py): its frames by name, each
+    # frame's rows cut into frames/<name>.csv
+    if os.path.isfile(os.path.join(path, "frames.txt")):
+        out["frames"] = os.path.join(path, "frames.txt")
     if logs_dir and label and os.path.isdir(logs_dir):
         pat = re.compile(r"(^|[-_])" + re.escape(label) + r"\.log$")
         for f in sorted(os.listdir(logs_dir)):
@@ -434,6 +443,44 @@ def analyse_frame(fr):
             "layout": fr["layout"], "file": fr["file"], "baseline": b, "rows": out}
 
 
+def read_index(path):
+    """a frames-bench run's frames.txt: one frame a line, key=value words
+    joined by tabs, in the order run"""
+    out = []
+    try:
+        with open(path, errors="replace") as fp:
+            for line in fp:
+                d = dict(w.split("=", 1) for w in line.rstrip("\n").split("\t") if "=" in w)
+                if d.get("name"):
+                    out.append(d)
+    except OSError:
+        pass
+    return out
+
+
+def frames_of_index(path):
+    """a frames-bench run's frames, each from its own rows (frames/<name>.csv),
+    named by its file and its SHA-256: two runs' frames are matched by name,
+    the same bytes"""
+    out = []
+    base = os.path.dirname(path)
+    for e in read_index(path):
+        rel = e.get("csv") or ""
+        frames = parse_bench([os.path.join(base, rel)]) if rel else {}
+        if not frames:
+            continue
+        fr = analyse_frame(max(frames.values(), key=lambda c: len(c["rows"])))
+        fr["name"] = e["name"]
+        fr["sha256"] = e.get("sha256", "")
+        fr["holds"] = e.get("holds", "")
+        out.append(fr)
+    return out
+
+
+def frame_label(f):
+    return f.get("name") or "%s#%d" % (f["kind"], f["number"])
+
+
 def agreement(frames):
     """{row name: agreement} over the frames that time it"""
     by = {}
@@ -481,8 +528,13 @@ class Run:
         self.status = max(statuses, key=lambda s: num(s.get("seq"), -1)) if statuses else {}
         self.manifests = [dict(read_kv(p), _file=os.path.relpath(p, path)
                                if os.path.isdir(path) else p) for p in files["manifest"]]
-        frames = parse_bench(files["csv"])
-        self.frames = [analyse_frame(frames[k]) for k in sorted(frames, key=lambda k: (k[0], k[1]))]
+        self.named = files["frames"] is not None
+        if self.named:
+            self.frames = frames_of_index(files["frames"])
+        else:
+            frames = parse_bench(files["csv"])
+            self.frames = [analyse_frame(frames[k])
+                           for k in sorted(frames, key=lambda k: (k[0], k[1]))]
         self.agree = agreement(self.frames)
 
     def empty(self):
@@ -612,7 +664,7 @@ def summary_data(run):
     return {
         "label": run.label, "path": run.path, "version": run.version(), "commit": run.commit(),
         "files": {k: [os.path.relpath(p, run.path) if os.path.isdir(run.path) else p for p in v]
-                  for k, v in run.files.items()},
+                  for k, v in run.files.items() if isinstance(v, list)},
         "log": log.get("path"),
         "missing": [k for k in ("log", "csv", "scenes", "status", "manifest")
                     if not run.files[k]],
@@ -738,8 +790,9 @@ def render_rows(d):
     for f in d["frames"]:
         b = f["baseline"]
         o.append("")
-        o.append("-- %s#%d (%s columns): baseline %s ms (IQR %s, n %d); %s; %d not timed" % (
-            f["kind"], f["number"], f["layout"], f2(b["ms"]), f2(b["spread"]), b["n"],
+        o.append("-- %s (%s columns): baseline %s ms (IQR %s, n %d); %s; %d not timed" % (
+            frame_label(f) + (" as %s#%d" % (f["kind"], f["number"]) if f.get("name") else ""),
+            f["layout"], f2(b["ms"]), f2(b["spread"]), b["n"],
             ", ".join("%s %d" % kv for kv in sorted(f["counts"].items())) or "no row timed",
             len(f["untimed"])))
         o.append("%8s %17s %-12s %-16s %s" % ("ms", "range", "verdict", "frames", "row"))
@@ -782,17 +835,27 @@ def compare_data(ra, rb):
         stages.append({"stage": k[0], "kind": k[1], "name": (ga or gb)["name"],
                        "n": [ga and ga["n"], gb and gb["n"]],
                        "change": c or {"word": "only in " + (ra.label if ga else rb.label)}})
-    ka = {f["kind"]: f for f in ra.frames}
-    kb = {f["kind"]: f for f in rb.frames}
+    # two frames-bench runs: their frames matched by name (the same file;
+    # a SHA-256 that differs is said), else by kind (different pictures)
+    named = ra.named and rb.named
+    key = (lambda f: f["name"]) if named else (lambda f: f["kind"])
+    ka = {key(f): f for f in ra.frames}
+    kb = {key(f): f for f in rb.frames}
+    order = [key(f) for f in ra.frames] + [key(f) for f in rb.frames if key(f) not in ka]
+    if not named:
+        order = sorted(set(ka) | set(kb), key=lambda k: KINDS.index(k) if k in KINDS else 99)
     bases = []
-    for k in sorted(set(ka) | set(kb), key=lambda k: KINDS.index(k) if k in KINDS else 99):
+    for k in order:
         fa, fb = ka.get(k), kb.get(k)
         c = change(fa and fa["baseline"]["ms"], fb and fb["baseline"]["ms"],
                    fa and fa["baseline"]["spread"], fb and fb["baseline"]["spread"])
         bases.append({"kind": k, "numbers": [fa and fa["number"], fb and fb["number"]],
+                      "same_bytes": None if not named or not (fa and fb) else
+                      fa.get("sha256") == fb.get("sha256"),
                       "change": c or {"word": "not timed in both"}})
+    repeat = repeat_data(ka, kb, [k for k in order if k in ka and k in kb]) if named else None
     verdicts = []
-    for k in sorted(set(ka) & set(kb), key=lambda k: KINDS.index(k) if k in KINDS else 99):
+    for k in [k for k in order if k in ka and k in kb]:
         ea = {e["name"]: e for e in ka[k]["rows"] if e["value"] is not None}
         eb = {e["name"]: e for e in kb[k]["rows"] if e["value"] is not None}
         for n in sorted(set(ea) & set(eb)):
@@ -854,10 +917,56 @@ def compare_data(ra, rb):
             parts.append("%s never reached the first room in play (a partial run: %s)" % (
                 r.label, ", ".join("no " + k for k in ("log", "csv", "scenes", "status")
                                    if not r.files[k]) or "its files end before it"))
+    if repeat:
+        parts.append(repeat["line"])
     return {"a": ra.label, "b": rb.label, "versions": [ra.version(), rb.version()],
             "check_sizes": [(ra.log or {}).get("check_size"), (rb.log or {}).get("check_size")],
             "stages": stages, "baselines": bases, "verdicts": verdicts, "paths": paths,
-            "first_room_play": first, "overall": word, "line": "; ".join(parts)}
+            "first_room_play": first, "overall": word, "line": "; ".join(parts), "named": named,
+            "repeat": repeat}
+
+
+def pct(xs, p):
+    """the p-th percentile (0..100) of xs, linear between the order
+    statistics (type 7); None for none"""
+    if not xs:
+        return None
+    v = sorted(xs)
+    at = (len(v) - 1) * p / 100.0
+    lo = int(at)
+    hi = min(lo + 1, len(v) - 1)
+    return v[lo] + (v[hi] - v[lo]) * (at - lo)
+
+
+def repeat_data(ka, kb, names):
+    """two runs on the same frames: per frame its baseline's change and the
+    spread of its rows between the runs (|B - A| of each row timed in both:
+    the median, the 90th percentile and the largest); then over every frame"""
+    frames, all_d, base_d = [], [], []
+    for n in names:
+        fa, fb = ka[n], kb[n]
+        ea = {e["name"]: e for e in fa["rows"] if e["value"] is not None}
+        eb = {e["name"]: e for e in fb["rows"] if e["value"] is not None}
+        d = sorted(((abs(eb[r]["value"] - ea[r]["value"]), eb[r]["value"] - ea[r]["value"], r)
+                    for r in set(ea) & set(eb)), reverse=True)
+        a = [x[0] for x in d]
+        all_d += a
+        ba, bb = fa["baseline"]["ms"], fb["baseline"]["ms"]
+        if ba is not None and bb is not None:
+            base_d.append(abs(bb - ba))
+        frames.append({"name": n, "rows": len(d), "median": pct(a, 50), "p90": pct(a, 90),
+                       "max": d[0][1] if d else None, "max_row": d[0][2] if d else None,
+                       "largest": [{"row": x[2], "a": ea[x[2]]["value"], "b": eb[x[2]]["value"],
+                                    "delta": x[1]} for x in d[:3]]})
+    line = "the same frames: baselines moved |B - A| median %s ms, at most %s ms over %d frames;" \
+           " rows moved median %s ms, 90th percentile %s ms, at most %s ms over %d rows" % (
+               f2(pct(base_d, 50)), f2(max(base_d) if base_d else None), len(base_d),
+               f2(pct(all_d, 50)), f2(pct(all_d, 90)), f2(max(all_d) if all_d else None),
+               len(all_d))
+    return {"frames": frames, "baseline_median": pct(base_d, 50),
+            "baseline_max": max(base_d) if base_d else None, "rows_median": pct(all_d, 50),
+            "rows_p90": pct(all_d, 90), "rows_max": max(all_d) if all_d else None,
+            "rows": len(all_d), "line": line}
 
 
 def render_compare(d):
@@ -877,15 +986,32 @@ def render_compare(d):
         else:
             o.append("%-6d %-6s %-20s %s" % (s["stage"], s["kind"], s["name"][:20], c["word"]))
     o.append("")
-    o.append("-- per frame kind: the baseline's picture ms, the noise the larger baseline IQR")
+    if d.get("named"):
+        o.append("-- per frame (the same file in both runs): the baseline's picture ms, the "
+                 "noise the larger baseline IQR")
+    else:
+        o.append("-- per frame kind: the baseline's picture ms, the noise the larger baseline IQR")
     for b in d["baselines"]:
         c = b["change"]
         nums = "#%s -> #%s" % tuple("-" if n is None else n for n in b["numbers"])
+        same = " (NOT the same bytes)" if b.get("same_bytes") is False else ""
+        width = 24 if d.get("named") else 13
         if "delta" in c:
-            o.append("  %-13s %-15s %7.2f -> %7.2f  %+6.2f (bound %s) %s" % (
-                b["kind"], nums, c["a"], c["b"], c["delta"], f2(c["bound"]), c["word"]))
+            o.append("  %-*s %-15s %7.2f -> %7.2f  %+6.2f (bound %s) %s%s" % (
+                width, b["kind"], nums, c["a"], c["b"], c["delta"], f2(c["bound"]), c["word"],
+                same))
         else:
-            o.append("  %-13s %-15s %s" % (b["kind"], nums, c["word"]))
+            o.append("  %-*s %-15s %s%s" % (width, b["kind"], nums, c["word"], same))
+    if d.get("repeat"):
+        r = d["repeat"]
+        o.append("")
+        o.append("-- each row between the two runs, the same frame: |B - A| of its value (ms)")
+        o.append("  %-24s %5s %7s %7s %8s  %s" % ("frame", "rows", "median", "p90", "largest",
+                                                  "the largest's row"))
+        for f in r["frames"]:
+            o.append("  %-24s %5d %7s %7s %8s  %s" % (f["name"][:24], f["rows"], f2(f["median"]),
+                                                     f2(f["p90"]), f2(f["max"], True),
+                                                     (f["max_row"] or "-")[:90]))
     o.append("")
     o.append("-- rows whose verdict changed (%d)" % len(d["verdicts"]))
     for v in d["verdicts"]:

@@ -19,8 +19,8 @@ frames the bench kept from the scenes ([The host's tool](#the-hosts-tool)).
 **What skips game content**, and is for comparing builds on one frame, not for measuring how
 the game plays ([What skips game content](#what-skips-game-content)): the commands `skip` and
 `play` (Start through every scene), `skip-opening` (the boot's opening), and the plans
-`first-room-bench` (a save state loaded in the first room) and `frame-file-bench` (a frame file,
-no game at all).
+`first-room-bench` (a save state loaded in the first room), `frame-file-bench` and `frames-bench`
+(frame files, no game at all).
 
 | path | what it holds |
 | --- | --- |
@@ -90,6 +90,10 @@ increasing (`remote_cmd.h`, header comment; `ico_remote_parse_line`). `#` starts
 | `bench-keep KIND` | the newest frame the renderer holds, kept for the bench as KIND | at once |
 | `bench-file KIND NAME` | the frame file `remote/NAME` (an `.rddump`) kept as KIND | at once |
 | `bench-run [ROWS]` | the held frames timed now (the bench's own run: its lines, its CSV, its cap); ROWS (one word) the rows each frame times beside its baseline: families `effects`, `scene`, `shadows`, `glow`, `nodual`, `floor`, `all`, or parts of row names with `_` for a space, joined by `+` or `,` ([rows chosen by the host](ANDROID_DIAGNOSTICS_BENCH.md#rows-chosen-by-the-host)); every row without it | the run ended (the pump is held meanwhile) |
+| `bench-file KIND NAME` | the frame file `remote/NAME` (an `.rddump`) kept as KIND, its CSV rows carrying the dump's own frame number | at once |
+| `bench-save` | every frame the bench holds now and keeps from here (by itself or by `bench-keep`, not one from a file) also written to `remote/frames/<kind>-<frame>.rddump`, for the rest of the process ([frame files](ANDROID_DIAGNOSTICS_BENCH.md#frame-files-every-build-timed-on-the-same-frames)) | at once (the frames held now written) |
+| `frame-save NAME` | the newest frame the renderer holds written to `remote/frames/NAME` (an `.rddump`); nothing kept for the bench | the file written |
+| `bench-run [ROWS]` | the held frames timed now (the bench's own run: its lines, its CSV, its cap); ROWS (one word) the rows each frame times beside its baseline: families `effects`, `scene`, `shadows`, `glow`, `nodual`, `all`, or parts of row names with `_` for a space, joined by `+` or `,` ([rows chosen by the host](ANDROID_DIAGNOSTICS_BENCH.md#rows-chosen-by-the-host)); every row without it | the run ended (the pump is held meanwhile) |
 | `bench-stop` | a run in progress stops at its next poll (taken at once, even while the bench runs) | at once |
 | `snap` | Settings' Save a picture for a bug report (its dump follows in about 3 s) | at once |
 | `quit` | the app closes through its own quit event (taken at once) | at once |
@@ -210,7 +214,7 @@ drawn:
 | `skip`, `play` | every scene and movie of the new game (Start pressed through them) |
 | `skip-opening`, `--skip-opening` | the boot's opening scene before the title |
 | `first-room-bench` | everything before the first room: it loads a save state there |
-| `frame-file-bench` | the game itself: it times a frame file |
+| `frame-file-bench`, `frames-bench` | the game itself: they time frame files |
 | `new-game-through --skip-opening-scenes` | the opening's lamp scenes before the title (Start through them) and the bench's run at the title |
 
 `new-game-through` without it sends nothing from the start until the bench's run at the title
@@ -269,6 +273,8 @@ python3 -I tools/phone_run.py --device HOST:PORT cmd press cross 3
 python3 -I tools/phone_run.py --device HOST:PORT --out phone-runs run new-game-through --label LABEL --walk 60 --pauses 4
 python3 -I tools/phone_run.py --device HOST:PORT --out phone-runs run first-room-bench --label LABEL --slot 4 --settle 30 --walk 60 --kind play3
 python3 -I tools/phone_run.py --device HOST:PORT run frame-file-bench --label LABEL --frame first-room.rddump --kind room3
+python3 -I tools/phone_run.py --device HOST:PORT --out phone-runs run frames-capture --label LABEL
+python3 -I tools/phone_run.py --device HOST:PORT --out phone-runs run frames-bench --label LABEL --frames DIR --rows effects
 python3 -I tools/phone_run.py --device HOST:PORT pull --label LABEL
 ```
 
@@ -290,6 +296,14 @@ python3 -I tools/phone_run.py --device HOST:PORT pull --label LABEL
   (`pidof`: gone means a crash or a close), the activity in front (`dumpsys activity`) and the
   battery's temperature (`dumpsys battery`). Above `--max-temp` (42.0 C by default) the bench is
   stopped with `bench-stop` and the run ends. Each failure names its kind.
+- **The battery guard**, every plan: the level and status (`dumpsys battery`) read before the
+  start, at every health check and between benches. Under `--min-battery` (30 %) nothing is
+  started, installed or sent (`FAILED (battery-start)`). Under `--stop-battery` (15 %), or when
+  the phone is not charging (status other than 2 or 5) and the level has fallen under
+  `--falling-under` (25 %), the run stops gently: a bench run stopped, the game paused where it is
+  in play, the latest bench run's files pulled into `<label>/at-battery/`, the game quit (stopped
+  if it does not close), and the line says `FAILED (battery): ...; battery stop: ...`. The game's
+  load on a phone can drain the battery faster than its charger fills it.
 - **The plans.** `new-game-through` (how the game plays): restart the app (data kept), then no
   command at all until the status says `stage=title` (the opening plays to the title by
   itself), until the bench's run at the title begins (at most `--title-bench-wait`, 60 s; none
@@ -321,6 +335,29 @@ python3 -I tools/phone_run.py --device HOST:PORT pull --label LABEL
   `first-room-bench`: restart the app (data kept), `title`, stop a bench run the
   app began by itself, `state-load`, `idle`, `stick`, `bench-keep`, `bench-run`, pull.
   `frame-file-bench`: push the frame, (`--restart` first), `bench-file`, `bench-run`, pull.
+  `frames-bench --frames DIR [--rows ROWS]`: every frame of DIR (its `manifest.tsv` in order,
+  else each `*.rddump`, the kind from the name's head, else `--kind`, default `room3`; a manifest
+  SHA-256 that is not the file's refused before anything is sent) pushed once into the remote
+  folder (passed over where `sha256sum` on the phone gives the same SHA-256; each push checked
+  the same way); a fresh start with the opening skipped (`--no-restart` leaves the app as it is),
+  `title`, a title bench stopped; then for each frame the battery read (above `--max-temp` the run
+  ends; with `--cool-to C` it waits, nothing sent, until the battery is under C, at most
+  `--cool-timeout` s), `bench-file`, `bench-run` with the rows, a pull, the frame's rows cut from
+  the process's one CSV into `<label>/frames/<name>.csv`, and a line in `<label>/frames.txt`
+  (name, kind, number, SHA-256, bytes, rows, baseline, how the run ended, the battery, and the
+  bench's `holds` words for it); a new start where the bench's bound of frames a process is
+  reached. `tools/phone_report.py compare` matches two such runs frame by frame.
+  `frames-capture`: as `new-game-through` (nothing skipped: the opening to the title, the new
+  game's scenes, play in the first room), with `bench-save` sent first and the title bench
+  stopped once begun (its frames written at their keep); `frame-save` at the horsemen
+  (`horsemen-41`, stage 41, `--capture-after` s in, default 10), the first room's letterboxed shot
+  (`room3-shot`, 3 s into it) and the pause (`pause`); the frames pulled into
+  `<label>/frames/` with `manifest.tsv` (name, kind, stage, number, effects, bytes, SHA-256,
+  build, commit, settings from `config.toml`'s `[video]`, source) and `config.toml`. A build
+  without `bench-save` (the command refused): `snap` (the picture for a bug report, its frame 3 s
+  after the command, at least 5 s apart) at each frame the bench keeps and at each moment, each
+  zip's own frame and presented picture taken from `dumps/`; their manifest says
+  `not checked`.
   `new-game`: restart and `play`. `--apk` installs first (`adb install -r`), `--skip-opening`
   leaves a `skip-opening` command for the start, `--rows ROWS` gives every `bench-run` of the
   plan its ROWS (a run aimed at one piece times only its rows on every kept frame).
@@ -371,6 +408,11 @@ data of any of them for other tools.
   in sign (`agree - 4/6`, `DIFFER 1-/2+ /5`, `noise 8/8`). A row within half a millisecond of
   one or two refreshes at 60 Hz is marked `(a refresh apart?)` ([the bench's
   rows](ANDROID_DIAGNOSTICS_BENCH.md#the-cost-splits-rows)). Sorted by size.
+- **compare** of two `frames-bench` runs (a `frames.txt` each): the frames matched by name (the
+  same file; another SHA-256 under one name is said), each frame's baseline change, and a section
+  more: each frame's rows' `|B - A|` between the runs (the median, the 90th percentile, the
+  largest and its row), and over every frame in the overall line. On one build twice it is the
+  instrument's repeatability on identical bytes.
 - **compare**: per stage, the change of the median block against a noise bound from the stages'
   own blocks (the larger of the two runs' IQR from four blocks, their range from two; one block
   has no bound); per frame kind, the baseline's change against the larger baseline IQR; the rows
@@ -410,6 +452,8 @@ window: remote: manifest.txt written for bench run <n> (<ended>): <f> files, <r>
 window: bench: the remote drives the pad: no run at the title or the pause by itself while it does (bench-run runs the frames held)
 window: bench: the remote keeps frames from here: <n> frames the bench kept by itself and had not run let go; ...
 window: bench: kept <kind>: frame <n>, stage <s>, <bytes> bytes, taken by a command (frame 1 of at most 11 this run)
+window: bench: bench-save: every frame kept from here also written to remote/frames/<kind>-<frame>.rddump for the rest of this process; <w> of the <h> held now written
+window: bench: <kind> (frame <n>, stage <s>, <bytes> bytes) written to remote/frames/<name> for bench-file, <ms> ms on the game thread (<w> written this process)
 input: a key pressed and let go between two reads of the pad kept down for the game's next read (<n> so far)
 ```
 
@@ -420,8 +464,8 @@ input: a key pressed and let go between two reads of the pad kept down for the g
 | `remote_cmd` (`port/platform/test/remote_cmd_test.c`) | every verb with its arguments and defaults, the refusals, the buttons' and sticks' words, the presses' pad scripts, the command files' names and completeness, the helpers' presses on every screen |
 | `remote_status` (`port/platform/test/remote_status_test.c`) | the status's keys in order, what is a change of state, the system log line, the atomic write (whole, replaced, no temporary name left, a missing folder refused), the manifest, the bench's screen words |
 | `key_hold` (`port/input/test/key_hold_test.c`) | a key pressed and let go in one pump kept down until a read, let go after it, the bound, the focus lost |
-| `phone_run` (`tools/test/phone_run_test.py`) | the host's tool against a fake adb: the waits, a timeout, the status standing still, the process gone, the app not in front, too warm, the reconnect by mDNS, the manifest's pull, the first-room plan end to end; `new-game-through` with three frames at the title and one timed a run (three title runs pulled, nothing sent before the third ended), the `--title-benches` bound (said, and New Game waiting out a title run longer than its timeout), a failed run (the app not stopped, the last status, the files pulled) |
-| `phone_report` (`tools/test/phone_report_test.py`) | the runs' reader over made-up runs: the CSV's old and paired columns, a header repeated and a shorter copy of a frame, a CSV with no header, each verdict, the signs across frames, a failed run's partial files and `--logs`, the compare's stages, baselines, verdicts and paths, the history, the exits |
+| `phone_run` (`tools/test/phone_run_test.py`) | the host's tool against a fake adb: the waits, a timeout, the status standing still, the process gone, the app not in front, too warm, the reconnect by mDNS, the manifest's pull, the first-room plan end to end; `frames-bench` over three frames (pushed once, the phone's same SHA-256 passed over, each frame's rows cut and indexed, a changed file refused, too warm before a frame, `--cool-to`); `new-game-through` with three frames at the title and one timed a run (three title runs pulled, nothing sent before the third ended), the `--title-benches` bound (said, and New Game waiting out a title run longer than its timeout), a failed run (the app not stopped, the last status, the files pulled) |
+| `phone_report` (`tools/test/phone_report_test.py`) | the runs' reader over made-up runs: the CSV's old and paired columns, a header repeated and a shorter copy of a frame, a CSV with no header, each verdict, the signs across frames, a failed run's partial files and `--logs`, the compare's stages, baselines, verdicts and paths, two `frames-bench` runs matched by name with each row's spread, the history, the exits |
 | `rc_tools_gate`, `rc_tools_binary` | above |
 
 What no test here can show: the remote on a phone. The window's side is checked by compiling it

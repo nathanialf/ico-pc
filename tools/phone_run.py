@@ -54,13 +54,36 @@ the game plays):
   frame-file-bench   push --frame FILE.rddump into the remote folder, the
                      title, keep it as --kind (default room3), run the bench,
                      pull: every build timed on the same bytes
+  frames-bench       every frame of --frames DIR (its manifest.tsv, else
+                     each *.rddump, the kind from the name's head) pushed
+                     once (passed over where the phone holds the same
+                     SHA-256), a fresh start with the opening skipped, then
+                     for each frame: bench-file, bench-run (--rows), pull,
+                     the frame's rows cut into <label>/frames/<name>.csv and
+                     indexed in <label>/frames.txt (tools/phone_report.py
+                     compares two such runs frame by frame); the heat
+                     checked before each frame (--cool-to waits for it)
+  frames-capture     one play-through with nothing skipped (as
+                     new-game-through, the title bench stopped once begun):
+                     bench-save first, so every frame the bench keeps (the
+                     opening's lamps and dark pictures, the boat's effects
+                     frame, the halls, stage 40's aura frame, the first
+                     room, the first room in play) is written as a file;
+                     frame-save at the horsemen (stage 41, --capture-after
+                     s in), the first room's letterboxed shot and the
+                     pause; the files pulled into <label>/frames/ with
+                     manifest.tsv (name, kind, stage, number, effects,
+                     bytes, SHA-256, build, settings).  A build without
+                     bench-save: the picture for a bug report (snap) at
+                     each keep and moment instead, its zip's frame taken
   new-game           restart the app and play a new game to the first moment
                      of control, pressing Start through every scene (for
                      saving the start a state is made from)
 
 What skips game content: the commands skip and play (Start through the
-scenes), skip-opening (the boot's opening), and first-room-bench's state
-load (it starts in the first room); --skip-opening adds skip-opening to any
+scenes), skip-opening (the boot's opening), first-room-bench's state
+load (it starts in the first room), and frame-file-bench and frames-bench
+(frame files, no game); --skip-opening adds skip-opening to any
 plan; --skip-opening-scenes makes new-game-through press Start through the
 opening before the title and stop the title bench (the lamp scenes and
 their bench left out).  By default new-game-through sends nothing from the
@@ -89,6 +112,7 @@ Python's standard library only; run with python3 -I.
 """
 import argparse
 import csv
+import hashlib
 import json
 import os
 import queue
@@ -99,6 +123,7 @@ import subprocess
 import sys
 import threading
 import time
+import zipfile
 
 APP = "com.defnf.icopc"
 ACTIVITY = APP + "/.IcoActivity"
@@ -174,6 +199,13 @@ def parse_line(line):
     return out
 
 
+def fnum(st, key, default=0.0):
+    try:
+        return float(str(st.get(key, default)).split()[0])
+    except (ValueError, IndexError):
+        return default
+
+
 def num(st, key, default=0):
     try:
         return int(str(st.get(key, default)).split()[0])
@@ -183,7 +215,7 @@ def num(st, key, default=0):
 
 class Phone:
     def __init__(self, adb, device, tick=1.0, hung_after=20.0, max_temp=42.0, log=None,
-                 health_every=5.0):
+                 health_every=5.0, stop_battery=15, falling_under=25):
         # the adb program, or a list (a program and its first arguments: the
         # tests' fake)
         self.adb = list(adb) if isinstance(adb, (list, tuple)) else [adb]
@@ -194,6 +226,13 @@ class Phone:
         self.tick = tick
         self.hung_after = hung_after
         self.max_temp = max_temp
+        # the battery guard: the level (percent) at which a run stops gently,
+        # and the level under which a falling level while not charging stops
+        # it too (the game's load can drain it faster than a charger fills it)
+        self.stop_battery = stop_battery
+        self.falling_under = falling_under
+        self.last_level = None
+        self.guard = True  # off while a battery stop itself runs
         self.log = log or (lambda s: print("[phone_run] " + s, flush=True))
         self.next_id = 0
         self.last_seq = None
@@ -274,9 +313,39 @@ class Phone:
         return st
 
     def battery_c(self):
+        return self.battery()["temp"]
+
+    def battery(self):
+        """dumpsys battery: the level (percent), the status (2 charging, 3
+        discharging, 4 not charging, 5 full) and the temperature (C); None
+        for a field not read"""
         rc, out, _ = self.shell("dumpsys battery", timeout=20)
-        m = re.search(r"temperature:\s*(-?\d+)", out) if rc == 0 else None
-        return int(m.group(1)) / 10.0 if m else None
+        out = out if rc == 0 else ""
+
+        def field(name):
+            m = re.search(r"^\s*%s:\s*(-?\d+)" % name, out, re.M)
+            return int(m.group(1)) if m else None
+
+        t = field("temperature")
+        return {"level": field("level"), "status": field("status"),
+                "temp": t / 10.0 if t is not None else None}
+
+    def battery_guard(self, b=None):
+        """raises PhoneError("battery") when the level is under stop_battery,
+        or when the phone is not charging (status not 2 or 5) and the level
+        has fallen since the last read while under falling_under"""
+        b = b or self.battery()
+        lv, stt = b["level"], b["status"]
+        prev, self.last_level = self.last_level, lv if lv is not None else self.last_level
+        if lv is None:
+            return b
+        if lv < self.stop_battery:
+            raise PhoneError("battery", "the battery is at %d %% (status %s), under the stop "
+                             "level %d %%" % (lv, stt, self.stop_battery))
+        if (stt not in (2, 5) and lv < self.falling_under and prev is not None and lv < prev):
+            raise PhoneError("battery", "the battery fell from %d to %d %% while not charging "
+                             "(status %s), under %d %%" % (prev, lv, stt, self.falling_under))
+        return b
 
     def pid(self):
         rc, out, _ = self.shell("pidof %s" % APP, timeout=20)
@@ -312,7 +381,8 @@ class Phone:
             raise PhoneError("crashed", "the app's process is gone (a crash or a close)")
         if running and not self.in_front():
             raise PhoneError("background", "the app is not in front")
-        c = self.battery_c()
+        b = self.battery_guard() if self.guard else self.battery()
+        c = b["temp"]
         if c is not None and c > self.max_temp:
             raise PhoneError("warm", "the battery is at %.1f C (the limit %.1f C)"
                              % (c, self.max_temp))
@@ -776,6 +846,7 @@ def plan_new_game_through(ph, args, steps):
     runs = 0
     m = {}
     for n in range(max(1, args.pauses)):
+        ph.battery_guard()  # between benches
         if n > 0:
             ph.cmd(["unpause"], timeout=args.helper_timeout)
         ph.cmd(["pause"], timeout=args.helper_timeout)
@@ -799,8 +870,9 @@ def bench_run_gently(ph, args):
         ph.cmd(["bench-run"] + ([rows] if rows else []), timeout=args.bench_timeout,
                bench_holds=False)
     except PhoneError as e:
-        if e.kind == "warm":
-            ph.log("too warm: stopping the bench gently")
+        if e.kind in ("warm", "battery"):
+            ph.log("%s: stopping the bench gently" % ("too warm" if e.kind == "warm"
+                                                       else "the battery low"))
             try:
                 ph.send(["bench-stop"])
             except PhoneError:
@@ -816,9 +888,493 @@ def plan_new_game(ph, args, steps):
     return None, []
 
 
+# ------------------------------------------------------------ frame files
+
+FRAMES = REMOTE + "/frames"
+DUMPS = FILES + "/dumps"
+MANIFEST_COLS = ("name", "kind", "stage", "number", "effects", "bytes", "sha256", "build",
+                 "commit", "settings", "source")
+# what the bench checked a kept frame for (window_bench.c's picks), by kind
+KIND_HOLDS = {"lamps-volume": "the lamps (drawn into the glow's WORK2) and a shadow volume",
+              "lamps": "the lamps (drawn into the glow's WORK2), no shadow volume",
+              "dark": "the glow's dark plan", "sun": "the glow's whole plan",
+              "boat": "the stage's most VU triangles so far",
+              "hall43": "the statue or a guard", "hall45": "the statue or a guard",
+              "room3": "the first room, 300 pictures into it",
+              "effects": "the motion blur, the softening and the aura (each where its switch "
+                         "is on)",
+              "play3": "the first room in play, the motion blur where its switch is on",
+              "deja": "an aura object (a Shadow drawn into AURA_WORK)",
+              "pause": "the paused picture"}
+
+
+def sha256_file(path):
+    h = hashlib.sha256()
+    with open(path, "rb") as f:
+        for block in iter(lambda: f.read(1 << 20), b""):
+            h.update(block)
+    return h.hexdigest()
+
+
+def rddump_number(path):
+    """an .rddump's own frame number (rd_dump.c's header: the magic, the
+    version and three sizes, gsW and gsH, three words more from version 10,
+    the region's 8 bytes from version 12, then the number); None when it is
+    not a dump"""
+    try:
+        with open(path, "rb") as f:
+            head = f.read(64)
+    except OSError:
+        return None
+    if len(head) < 12 or head[:8] != b"ICORDMP\0":
+        return None
+    ver = int.from_bytes(head[8:12], "little")
+    at = 32 + (12 if ver >= 10 else 0) + (8 if ver >= 12 else 0)
+    if len(head) < at + 4:
+        return None
+    return int.from_bytes(head[at:at + 4], "little")
+
+
+def read_manifest(path):
+    """manifest.tsv's rows as dicts (its header the first line)"""
+    with open(path, newline="") as f:
+        return list(csv.DictReader(f, delimiter="\t"))
+
+
+def write_manifest(path, rows):
+    with open(path, "w", newline="") as f:
+        w = csv.DictWriter(f, fieldnames=MANIFEST_COLS, delimiter="\t", extrasaction="ignore",
+                           lineterminator="\n")
+        w.writeheader()
+        for r in rows:
+            w.writerow({k: r.get(k, "") for k in MANIFEST_COLS})
+
+
+def frames_of(folder, default_kind):
+    """the frames of a folder: manifest.tsv's rows in order, else every
+    *.rddump by name, the kind the name's head where it is a kind
+    ("hall43-5841.rddump"), else default_kind"""
+    if not os.path.isdir(folder):
+        raise PhoneError("usage", "--frames %s is not a folder" % folder)
+    man = os.path.join(folder, "manifest.tsv")
+    out = []
+    if os.path.isfile(man):
+        for r in read_manifest(man):
+            out.append({"name": r["name"], "kind": r.get("kind") or default_kind,
+                        "path": os.path.join(folder, r["name"]), "sha256": r.get("sha256", "")})
+    else:
+        for n in sorted(os.listdir(folder)):
+            if n.endswith(".rddump"):
+                head = n[:-7].rsplit("-", 1)[0]
+                out.append({"name": n, "kind": head if head in KINDS else default_kind,
+                            "path": os.path.join(folder, n), "sha256": ""})
+    if not out:
+        raise PhoneError("usage", "--frames %s holds no .rddump" % folder)
+    for f in out:
+        if not f["name"].endswith(".rddump") or not TOKEN.match(f["name"]):
+            raise PhoneError("usage", "a frame's name must end in .rddump and hold letters, "
+                             "digits and _.,+- alone: %r" % f["name"])
+        if f["kind"] not in KINDS:
+            raise PhoneError("usage", "%s: no frame kind %r" % (f["name"], f["kind"]))
+        if not os.path.isfile(f["path"]):
+            raise PhoneError("usage", "%s is not in %s" % (f["name"], folder))
+        sha = sha256_file(f["path"])
+        if f["sha256"] and f["sha256"] != sha:
+            raise PhoneError("usage", "%s: its SHA-256 is not the manifest's (%s, the file %s)"
+                             % (f["name"], f["sha256"][:12], sha[:12]))
+        f["sha256"] = sha
+        f["bytes"] = os.path.getsize(f["path"])
+        f["number"] = rddump_number(f["path"])
+        if f["number"] is None:
+            raise PhoneError("usage", "%s is not an .rddump (no ICORDMP header)" % f["name"])
+    return out
+
+
+def phone_sha(ph, path):
+    """the SHA-256 of a file on the phone, None where it is not there"""
+    rc, out, _ = ph.shell("sha256sum %s 2>/dev/null" % path, timeout=120)
+    m = re.match(r"([0-9a-f]{64})\s", out or "") if rc == 0 else None
+    return m.group(1) if m else None
+
+
+def push_frames(ph, frames, steps):
+    """each frame pushed into the remote folder once: passed over where the
+    phone already holds the same bytes, checked after a push"""
+    pushed = same = 0
+    for f in frames:
+        dst = "%s/%s" % (REMOTE, f["name"])
+        if phone_sha(ph, dst) == f["sha256"]:
+            same += 1
+            continue
+        ph.run(["push", f["path"], dst], timeout=600, check=True)
+        got = phone_sha(ph, dst)
+        if got != f["sha256"]:
+            raise PhoneError("failed", "%s on the phone after the push: SHA-256 %s, not %s"
+                             % (f["name"], (got or "none")[:12], f["sha256"][:12]))
+        pushed += 1
+    steps.append("%d frames pushed, %d already on the phone (same SHA-256)" % (pushed, same))
+
+
+def csv_slice(path, seen):
+    """the CSV's rows after its first `seen` lines: (header, rows, lines
+    now); the header the last one before or among them (the bench writes it
+    once a process and again where a run begins with it)"""
+    header, rows, lines = None, [], 0
+    with open(path, newline="", errors="replace") as f:
+        for cells in csv.reader(f):
+            lines += 1
+            if cells and cells[0] == "frame":
+                header = cells
+                continue
+            if lines > seen and cells:
+                rows.append(cells)
+    return header, rows, lines
+
+
+HOLDS_RE = re.compile(r"bench: frame \d+ of \d+: (.*?) holds (.*?) \(commands of each\)")
+
+
+def last_holds(log_path):
+    """the log's last "bench: frame i of n: <kind> holds <effects>" words"""
+    last = None
+    try:
+        with open(log_path, errors="replace") as f:
+            for line in f:
+                m = HOLDS_RE.search(line)
+                if m:
+                    last = m.group(2)
+    except OSError:
+        pass
+    return last
+
+
+def baseline_of(header, rows):
+    """(picture ms, q1, q3, n) of the baseline's row, None without one"""
+    for cells in rows:
+        r = dict(zip(header or [], cells))
+        if r.get("variant") == "baseline":
+            return r.get("picture_ms"), r.get("picture_q1"), r.get("picture_q3"), \
+                r.get("picture_n")
+    return None
+
+
+def cool_down(ph, args):
+    """before a frame: above --max-temp the run ends; above --cool-to (when
+    given) the app is left idle until the battery is back under it, at most
+    --cool-timeout s (a wait on the status, nothing sent)"""
+    c = ph.battery_guard()["temp"]  # the level, between benches
+    if c is not None and c > args.max_temp:
+        raise PhoneError("warm", "the battery is at %.1f C before a frame (the limit %.1f C)"
+                         % (c, args.max_temp))
+    if args.cool_to and c is not None and c > args.cool_to:
+        ph.log("battery %.1f C: waiting for %.1f C before the next frame" % (c, args.cool_to))
+        ph.wait(lambda s: (ph.battery_c() or 0.0) <= args.cool_to,
+                "the battery under %.1f C" % args.cool_to, args.cool_timeout)
+    return c
+
+
+def frames_start(ph, args):
+    """a fresh start for the frames: the opening skipped (no frame of it
+    kept by the bench), the title, a title bench stopped"""
+    ph.launch([["skip-opening"]], timeout=args.start_timeout)
+    # the title helper refuses the boot's stage 0 as "past the title": the
+    # game's first stage waited for
+    ph.wait(lambda s: s.get("stage") in ("opening", "title", "menu", "movie"),
+            "the boot reaching the opening or the title", args.start_timeout)
+    ph.cmd(["title"], timeout=args.helper_timeout)
+    ph.bench_quiet(args.helper_timeout)
+
+
+def plan_frames_bench(ph, args, steps):
+    if not args.frames:
+        raise PhoneError("usage", "frames-bench needs --frames DIR")
+    frames = frames_of(args.frames, args.kind or "room3")
+    dest = os.path.join(args.out, args.label)
+    os.makedirs(os.path.join(dest, "frames"), exist_ok=True)
+    push_frames(ph, frames, steps)
+    if args.restart or not args.no_restart:
+        frames_start(ph, args)
+    else:
+        ph.bench_quiet(args.helper_timeout)
+    csv_name, seen = None, 0
+    index = []
+    got = []
+    for i, f in enumerate(frames):
+        c = cool_down(ph, args)
+        try:
+            ph.cmd(["bench-file", f["kind"], f["name"]], timeout=120)
+        except PhoneError as e:
+            # the bench's bound of frames kept a process: a new start
+            if e.kind != "failed" or "bound" not in e.msg:
+                raise
+            ph.log("the bench's bound of frames a process: a new start")
+            frames_start(ph, args)
+            ph.cmd(["bench-file", f["kind"], f["name"]], timeout=120)
+        bench_run_gently(ph, args)
+        m, got = ph.pull(dest)
+        csvs = [x for x in m.get("file", []) if x.endswith(".csv")]
+        row = {"name": f["name"], "kind": f["kind"], "sha256": f["sha256"],
+               "number": f["number"], "bytes": f["bytes"], "ended": m.get("ended", ""),
+               "rows": 0, "battery_c": "" if c is None else "%.1f" % c, "csv": ""}
+        if csvs:
+            name = os.path.basename(csvs[0])
+            if name != csv_name:
+                csv_name, seen = name, 0  # a new process: its own CSV
+            header, rows, seen = csv_slice(os.path.join(dest, name), seen)
+            stem = f["name"][:-7]
+            rel = os.path.join("frames", stem + ".csv")
+            with open(os.path.join(dest, rel), "w", newline="") as fh:
+                w = csv.writer(fh, lineterminator="\n")
+                if header:
+                    w.writerow(header)
+                w.writerows(rows)
+            row["csv"], row["rows"] = rel, len(rows)
+            base = baseline_of(header, rows)
+            row["baseline"] = "%s ms (IQR %s-%s, n %s)" % base if base else "none"
+        else:
+            row["baseline"] = "no CSV"
+        row["holds"] = last_holds(os.path.join(dest, "ico-pc.log")) or "not said"
+        index.append(row)
+        steps.append("%s as %s: baseline %s, %d rows, %s; holds %s" % (
+            f["name"], f["kind"], row["baseline"], row["rows"], row["ended"], row["holds"]))
+        with open(os.path.join(dest, "frames.txt"), "w") as fh:
+            for r in index:
+                fh.write("\t".join("%s=%s" % (k, r[k]) for k in
+                                   ("name", "kind", "number", "sha256", "bytes", "csv", "rows",
+                                    "baseline", "ended", "battery_c", "holds")) + "\n")
+    got.append(os.path.join(dest, "frames.txt"))
+    return dest, got
+
+
+class Capture:
+    """frames-capture's moments: the frames the bench keeps (its status's
+    bench_list) and the named moments (the horsemen, the first room's shot),
+    each due once; snap mode (a build without bench-save) takes a picture for
+    a bug report at each, at least SNAP_GAP s apart (a second snap inside its
+    3 s delay would replace the first)"""
+
+    SNAP_GAP = 5.0
+
+    def __init__(self, ph, mode, after):
+        self.ph = ph
+        self.mode = mode
+        self.after = after
+        self.seen = set()
+        self.first = {}
+        self.done = set()
+        self.taken = []  # (name, kind, stage, how, uptime)
+        self.last_snap = None
+
+    def moments(self, st):
+        up = fnum(st, "uptime")
+        out = []
+        for e in (st.get("bench_list") or "").split(","):
+            m = re.match(r"([a-z0-9-]+)@(-?\d+)#(\d+):", e)
+            if m and e.split(":")[0] not in self.seen:
+                out.append(("bench", m.group(1), m.group(2), m.group(3), e.split(":")[0]))
+        for name, kind, cond in (("horsemen-41", "boat", st.get("stage_no") == "41"),
+                                 ("room3-shot", "room3", st.get("first_room") == "1" and
+                                  st.get("scene") == "1" and st.get("control") != "1")):
+            if name in self.done:
+                continue
+            if not cond:
+                self.first.pop(name, None)
+                continue
+            t0 = self.first.setdefault(name, up)
+            if up - t0 >= (self.after if name == "horsemen-41" else 3.0):
+                out.append(("moment", kind, st.get("stage_no"), name, name))
+        return out
+
+    def due(self, st):
+        if st is None:
+            return None
+        for m in self.moments(st):
+            if m[0] == "bench" and self.mode == "save":
+                self.seen.add(m[4])  # the game writes it at its keep
+                self.taken.append(("%s-%s" % (m[1], m[3]), m[1], m[2], "bench-save", None))
+                continue
+            if (self.mode == "snap" and self.last_snap is not None and
+                    time.monotonic() - self.last_snap < self.SNAP_GAP):
+                return None
+            return m
+        return None
+
+    def take(self, m, st):
+        kind, stage, key = m[1], m[2], m[4]
+        name = "%s-%s" % (kind, m[3]) if m[0] == "bench" else m[3]
+        if m[0] == "bench":
+            self.seen.add(key)
+        else:
+            self.done.add(key)
+        self.shot(name, kind, stage, st)
+
+    def shot(self, name, kind, stage, st):
+        if self.mode == "save":
+            _, r = self.ph.cmd(["frame-save", name + ".rddump"], timeout=120)
+            self.taken.append((name, kind, stage, "frame-save: " + str(r.get("cmd_last_result")),
+                               fnum(st, "uptime")))
+        else:
+            self.ph.cmd(["snap"], timeout=120)
+            self.last_snap = time.monotonic()
+            self.taken.append((name, kind, stage, "snap (the picture for a bug report, 3 s "
+                               "after the command)", fnum(st, "uptime")))
+
+
+def settings_words(path):
+    """the [video] keys of a config.toml that decide the picture"""
+    keys = ("preset", "resolution", "aspect", "full_height", "framerate")
+    out, sect = [], ""
+    try:
+        with open(path, errors="replace") as f:
+            for line in f:
+                t = line.strip()
+                if t.startswith("["):
+                    sect = t.strip("[]")
+                    continue
+                k, eq, v = t.partition("=")
+                k = k.strip()
+                if sect == "video" and eq and (k in keys or k.startswith("effect_")):
+                    out.append("%s=%s" % (k, v.strip().strip('"')))
+    except OSError:
+        return "config.toml not read"
+    return " ".join(out) or "no [video] keys"
+
+
+def ls_phone(ph, folder, suffix):
+    rc, out, _ = ph.shell("ls %s 2>/dev/null" % folder, timeout=30)
+    return sorted(n.strip() for n in (out or "").split() if n.strip().endswith(suffix)) \
+        if rc == 0 else []
+
+
+def plan_frames_capture(ph, args, steps):
+    dest = os.path.join(args.out, args.label)
+    fdir = os.path.join(dest, "frames")
+    os.makedirs(fdir, exist_ok=True)
+    log = SceneLog(os.path.join(dest, "scenes.csv"), every=args.tick)
+    zips_before = set(ls_phone(ph, DUMPS, ".zip"))
+    st0 = ph.launch([], timeout=args.start_timeout)
+    log.add(st0)
+    build, commit = st0.get("version", "?"), st0.get("commit", "?")
+    mode = "save"
+    try:
+        ph.cmd(["bench-save"], timeout=120)
+    except PhoneError as e:
+        if e.kind not in ("refused", "failed"):
+            raise
+        mode = "snap"
+        steps.append("bench-save not taken (%s): this build cannot write the frames the bench "
+                     "keeps; a picture for a bug report taken at each keep and moment instead "
+                     "(its frame 3 s after the keep, not the kept one)" % e.msg)
+    cap = Capture(ph, mode, args.capture_after)
+
+    def watch(goal, what, timeout):
+        """wait for goal, taking every moment due on the way"""
+        deadline = time.monotonic() + timeout
+        while True:
+            left = deadline - time.monotonic()
+            if left <= 0:
+                raise PhoneError("timeout", "%s: not seen in %.0f s" % (what, timeout))
+            st = ph.wait(lambda s: log.add(s) or goal(s) or cap.due(s) is not None, what, left,
+                         bench_holds=True)
+            m = cap.due(st)
+            if m is not None:
+                cap.take(m, st)
+                continue
+            return st
+
+    watch(lambda s: s.get("stage") == "title", "the game reaching the title by itself",
+          args.scenes_timeout)
+    try:
+        watch(lambda s: s.get("bench") == "running" or num(s, "bench_runs") > 0,
+              "the title bench to begin", args.title_bench_wait)
+        ph.bench_quiet(args.helper_timeout)
+        steps.append("the title bench stopped once begun (its frames written at their keep)")
+    except PhoneError as e:
+        if e.kind != "timeout":
+            raise
+        steps.append("no title bench began (kept: %s)" % (ph.status() or {}).get("bench_list"))
+    _, st = ph.cmd(["new-game"], timeout=args.helper_timeout)
+    held = Settled(args.control_settle)
+    watch(held, "the boy in play in the first room (the scenes played through)",
+          args.scenes_timeout)
+    if args.walk > 0:
+        ph.cmd(["stick", "l", "up", str(args.walk)], timeout=args.helper_timeout)
+    try:
+        watch(lambda s: "play3@" in s.get("bench_list", ""), "the first room's play frame kept",
+              args.keep_timeout)
+    except PhoneError as e:
+        if e.kind != "timeout":
+            raise
+        steps.append("no first room play frame kept in %.0f s" % args.keep_timeout)
+    # a play3 keep seen on the last status is taken before the pause
+    st = ph.status() or {}
+    m = cap.due(st)
+    while m is not None:
+        cap.take(m, st)
+        m = cap.due(st)
+    # a snap's picture is taken 3 s after its command: the pause waits it out,
+    # or the play frame's picture would be the paused one
+    def gap_past(s):
+        return cap.last_snap is None or time.monotonic() - cap.last_snap >= cap.SNAP_GAP
+
+    watch(gap_past, "the last picture's delay before the pause", 60)
+    _, st = ph.cmd(["pause"], timeout=args.helper_timeout)
+    watch(gap_past, "the last picture's delay", 60)
+    cap.shot("pause", "pause", st.get("stage_no"), st)
+    log.add(ph.status() or st)
+    # the files
+    rc, _, _ = ph.run(["pull", FILES + "/config.toml", os.path.join(dest, "config.toml")],
+                      timeout=60)
+    settings = settings_words(os.path.join(dest, "config.toml"))
+    ph.run(["pull", FILES + "/logs/ico-pc.log", os.path.join(dest, "ico-pc.log")], timeout=300)
+    rows = []
+    if mode == "save":
+        for n in ls_phone(ph, FRAMES, ".rddump"):
+            ph.run(["pull", "%s/%s" % (FRAMES, n), os.path.join(fdir, n)], timeout=600,
+                   check=True)
+    else:
+        # the snaps' zips in the order taken, each zip's own frame (not its
+        # -prev or -blended one) and its presented picture
+        watch(lambda s: len(set(ls_phone(ph, DUMPS, ".zip")) - zips_before) >=
+              sum(1 for t in cap.taken if t[3].startswith("snap")), "every snap's zip", 120)
+        new = sorted(set(ls_phone(ph, DUMPS, ".zip")) - zips_before)
+        snaps = [t for t in cap.taken if t[3].startswith("snap")]
+        for t, z in zip(snaps, new):
+            local = os.path.join(dest, "snaps", z)
+            os.makedirs(os.path.dirname(local), exist_ok=True)
+            ph.run(["pull", "%s/%s" % (DUMPS, z), local], timeout=600, check=True)
+            with zipfile.ZipFile(local) as zf:
+                names = zf.namelist()
+                main = [n for n in names if n.endswith(".rddump") and
+                        not n.endswith("-prev.rddump") and not n.endswith("-blended.rddump")]
+                pngs = [n for n in names if n.endswith("-present.png")]
+                if main:
+                    with open(os.path.join(fdir, t[0] + ".rddump"), "wb") as out:
+                        out.write(zf.read(main[0]))
+                if pngs:
+                    with open(os.path.join(fdir, t[0] + ".png"), "wb") as out:
+                        out.write(zf.read(pngs[0]))
+    for name, kind, stage, how, _ in cap.taken:
+        path = os.path.join(fdir, name + ".rddump")
+        if not os.path.isfile(path):
+            steps.append("%s: no file (%s)" % (name, how))
+            continue
+        rows.append({"name": name + ".rddump", "kind": kind, "stage": stage,
+                     "number": rddump_number(path),
+                     "effects": ("checked by the bench: " + KIND_HOLDS.get(kind, "?"))
+                     if how == "bench-save" else "not checked (%s)" % how,
+                     "bytes": os.path.getsize(path), "sha256": sha256_file(path),
+                     "build": build, "commit": commit, "settings": settings, "source": how})
+    write_manifest(os.path.join(fdir, "manifest.tsv"), rows)
+    steps.append("%d frames in %s (%s)" % (len(rows), fdir, ", ".join(r["name"] for r in rows)))
+    return dest, [os.path.join(fdir, r["name"]) for r in rows]
+
+
 PLANS = {"new-game-through": (plan_new_game_through, None),
          "first-room-bench": (plan_first_room, "play3"),
          "frame-file-bench": (plan_frame_file, "room3"),
+         "frames-bench": (plan_frames_bench, None),
+         "frames-capture": (plan_frames_capture, None),
          "new-game": (plan_new_game, None)}
 
 
@@ -865,6 +1421,21 @@ def main(argv, adb=None):
     r.add_argument("--title-benches", type=int, default=4)
     r.add_argument("--control-settle", type=int, default=30)
     r.add_argument("--play-seconds", type=float, default=25.0)
+    r.add_argument("--min-battery", type=int, default=30,
+                   help="refuse to start under this battery level (percent)")
+    r.add_argument("--stop-battery", type=int, default=15,
+                   help="stop gently (pause, pull, quit the game) under this level")
+    r.add_argument("--falling-under", type=int, default=25,
+                   help="stop gently when not charging and the level falls under this")
+    r.add_argument("--frames", default="",
+                   help="frames-bench: the folder of frames (manifest.tsv or *.rddump)")
+    r.add_argument("--no-restart", action="store_true",
+                   help="frames-bench: no fresh start first")
+    r.add_argument("--cool-to", type=float, default=0.0,
+                   help="frames-bench: before each frame, wait until the battery is under this")
+    r.add_argument("--cool-timeout", type=float, default=900.0)
+    r.add_argument("--capture-after", type=float, default=10.0,
+                   help="frames-capture: seconds into the horsemen (stage 41) before its frame")
     p = sub.add_parser("pull")
     p.add_argument("--label", required=True)
     args = ap.parse_args(argv)
@@ -883,7 +1454,9 @@ def main(argv, adb=None):
     ph = None
     try:
         ph = Phone(adb or find_adb(args.adb), args.device, tick=args.tick,
-                   hung_after=args.hung_after, max_temp=args.max_temp)
+                   hung_after=args.hung_after, max_temp=args.max_temp,
+                   stop_battery=getattr(args, "stop_battery", 15),
+                   falling_under=getattr(args, "falling_under", 25))
         ph.connect()
         if args.what == "status":
             st = ph.status()
@@ -907,8 +1480,16 @@ def main(argv, adb=None):
                      m.get("ended")))
             return 0
         fn, kind = PLANS[args.plan]
-        args.kind = args.kind or kind or "effects"
-        c0 = ph.battery_c()
+        if args.plan != "frames-bench":
+            args.kind = args.kind or kind or "effects"
+        b0 = ph.battery()
+        if b0["level"] is not None and b0["level"] < args.min_battery:
+            # refused before anything is sent or installed
+            raise PhoneError("battery-start", "the battery is at %d %% (status %s): under "
+                             "--min-battery %d %%, nothing started (let it charge)"
+                             % (b0["level"], b0["status"], args.min_battery))
+        ph.battery_guard(b0)
+        c0 = b0["temp"]
         if c0 is not None and c0 > args.max_temp:
             raise PhoneError("warm", "the battery is at %.1f C before the start (the limit %.1f C)"
                              % (c0, args.max_temp))
@@ -921,13 +1502,54 @@ def main(argv, adb=None):
             "; %d files in %s" % (len(got), dest) if dest else ""))
         return 0
     except PhoneError as e:
-        if ph is not None and args.what == "run" and e.kind not in ("usage", "connection"):
+        if ph is not None and args.what == "run" and e.kind == "battery":
+            steps.append(battery_stop(ph, os.path.join(args.out, label, "at-battery")))
+        elif ph is not None and args.what == "run" and e.kind not in ("usage", "connection",
+                                                                      "battery-start"):
             steps.append(left_as_it_is(ph, os.path.join(args.out, label, "at-failure")))
         print("phone_run: %s %s: FAILED (%s): %s%s" % (label, getattr(args, "plan", args.what),
                                                        e.kind, e.msg,
                                                        "; after: " + "; ".join(steps)
                                                        if steps else ""))
         return 2 if e.kind == "usage" else 1
+
+
+def battery_stop(ph, dest):
+    """the battery low: a bench run stopped, the game paused where it can be,
+    the latest bench run's files pulled, the game quit so the phone charges;
+    the words for the summary"""
+    words = []
+    ph.guard = False
+    try:
+        st = ph.status() or {}
+        if st.get("bench") == "running":
+            ph.send(["bench-stop"])
+            ph.wait(lambda s: s.get("bench") != "running", "the bench to stop", 120,
+                    running=False)
+            words.append("the bench stopped")
+        st = ph.status() or {}
+        if st.get("control") == "1" and st.get("pause_menu") != "1":
+            ph.cmd(["pause"], timeout=60)
+            words.append("the game paused")
+    except PhoneError as e2:
+        words.append("no pause (%s)" % e2.msg)
+    try:
+        m, _ = ph.pull(dest)
+        words.append("the latest bench run's files (run %s) pulled into %s"
+                     % (m.get("bench_run"), dest))
+    except PhoneError as e2:
+        words.append("no bench files pulled (%s)" % e2.msg)
+    try:
+        ph.send(["quit"])
+        ph.wait(lambda s: not ph.pid(), "the game to close", 30, running=False)
+    except PhoneError:
+        pass
+    if ph.pid():
+        ph.shell("am force-stop %s" % APP, timeout=30)
+        words.append("the game stopped (it did not close by its quit)")
+    else:
+        words.append("the game quit so the phone can charge")
+    return "battery stop: " + "; ".join(words)
 
 
 def left_as_it_is(ph, dest):
