@@ -509,6 +509,16 @@ tests, from `rd_store_plan_test.c` to `rd_glow_light_ab.cmake`. The entries read
   draws seen a group, arm 0 off with none turned, arm 1 on with none more than seen; over the list
   each group turned at least once at its setting; `_sabotage`: the sprites' and the present's
   self-tests refuse, none turned, the same bytes.
+- `rd_glow_straight_test.c` (`rd_glow_straight`; `rd_glow_straight.cmake`): the glow's paste, mask
+  and constant fold's straight-line entries: the switch; the slots; the gate (the fixtures' paste and
+  mask taken with FBA, CLAMP, FIX, AREF either way; DECAL, no TCC, nearest, another register or
+  texel format, no or another alpha test, no source scale refused); `rd__glow_straight_cover` under
+  a mirror of the float steps; the inside on the phone's forms; fx_premul for 0x68 for every Cs and
+  FIX; one branch in the mask's text, none in the others'.
+- `rd_glow_straight_ab.cmake` (`rd_glow_straight_ab`, `_sabotage`): `lists/glow_straight.txt`,
+  `ICO_RD_GLOW_STRAIGHT=0` against `=1` at the Pixel 4 XL's window with and without the local read,
+  2x and without dual-source blending: the same bytes, passes, sprites seen, no fewer draws; each
+  entry split at least once over the list; `_sabotage`: refused, none split, the same bytes.
 - `rd_fog_early_test.c` (`rd_fog_early`; `rd_fog_early.cmake`): the fog inside SCENE's pass's pure
   parts: the scan (the last command that may write SCENE's depth before the frame's first fog and
   its list for each command kind: a draw or post sprite with the write on, a clear of the depth, a

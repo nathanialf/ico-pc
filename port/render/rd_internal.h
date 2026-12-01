@@ -1793,6 +1793,11 @@ typedef enum RdFsId {
     RD_FS_SSTR_FOLD_TWO,    /* soft_fold_two_ps: two */
     RD_FS_SSTR_BLIT,        /* blit_copy_ps: the present */
     RD_FS_SSTR_BLIT_TONE,   /* blit_copy_tone_ps: with the colour adjustment */
+    /* the glow's paste, its mask and the constant fold by straight-line
+       entries (rd_glow_straight.h) */
+    RD_FS_GLS_PASTE, /* fx_paste_straight_ps */
+    RD_FS_GLS_MASK,  /* fx_mask_straight_ps */
+    RD_FS_GLS_CONST, /* fx_const_straight_ps */
     RD_FS_SLOTS
 } RdFsId;
 

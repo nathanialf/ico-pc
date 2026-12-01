@@ -352,6 +352,12 @@ enum {
        way; exact.  RD_BENCH_S_SSTR0 + group (RD_SSTR_G_*) */
     RD_BENCH_S_SSTR0,
     RD_BENCH_S_SSTR_LAST = RD_BENCH_S_SSTR0 + 5,
+    /* the glow's paste, its mask and the constant fold by straight-line
+       entries over their inside (rd_glow_straight.c rd__glow_straight_force),
+       each the other way; exact */
+    RD_BENCH_S_GLS_PASTE, /* fx_paste_straight_ps */
+    RD_BENCH_S_GLS_MASK,  /* fx_mask_straight_ps */
+    RD_BENCH_S_GLS_CONST, /* fx_const_straight_ps */
     /* the floor's rows (rd_floor.h): row k of the frame's plan (rd__floor_plan)
        is RD_BENCH_S_FL0 + k */
     RD_BENCH_S_FL0,

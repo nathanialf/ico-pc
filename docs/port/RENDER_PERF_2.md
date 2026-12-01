@@ -801,6 +801,9 @@ address.
 | **`sprite_straight_flat_fix_ps`** (for `sprite_flat_ps`: LERP FIX) | 401 | 86 | 1 | 0 | 0 | 0 | 0 | 0 |
 | **`soft_fold_one_ps`**, **`soft_fold_two_ps`** (for `soft_fold_ps`) | 1,054; 1,359 | 218; 279 | 1 | 0 | 0 | 0 | 2; 3 (0) | 0 |
 | **`blit_copy_ps`**, **`blit_copy_tone_ps`** (for `blit_ps`, `blit_tone_ps`: the present) | 257; 586 | 58; 120 | 1 | 0 | 0 | 0 | 1 (0) | 0 |
+| **`fx_paste_straight_ps`** (the glow's paste) | 1,738 | 360 | 1 | 0 | 0 | 0 | 4 (4) | 0 |
+| **`fx_mask_straight_ps`** (the glow's mask) | 1,697 | 358 | 3 | 0 | 1 (D: the alpha test's discard) | 1 | 4 (4) | 0 |
+| **`fx_const_straight_ps`** (the constant fold) | 317 | 69 | 1 | 0 | 0 | 0 | 0 | 0 |
 
 **What was built.** The two full-target blended sprites with the most control flow, each for the one
 DrawCB form the phone draws, as an entry of its own (one basic block, no loop, no branch, no
@@ -935,10 +938,8 @@ each saves on the phone is not measured yet.
 - `crack_fill_ps`: built since, below ("The crack fill's inside"): its early leave kept as the one
   branch, the rest straight.
 - `fog_lut_ps`: built since, below ("The fog by one entry for its one case"): one case occurs.
-- `fx_paste_ps`, `fx_mask_ps`: the glow's, drawn on sun frames (the lamp frames' plan does not draw
-  the mask); no loop; per-draw branches only besides the coverage. Not built here.
-- `fx_const_ps`: 13 blocks, no fetch, uniform branches only: close to straight already (not this
-  package's).
+- `fx_paste_ps`, `fx_mask_ps`, `fx_const_ps`: built since, below ("The glow's paste, its mask and
+  the constant fold").
 - `fx_glowblur_ps`, `fx_box9x13_ps`, `fx_aura_sum_ps`: small targets (0.03 to 0.05 Mpx a pass).
 
 ### The crack fill's inside
@@ -1049,6 +1050,55 @@ reported once)`, a kept reason once each; the 10 s `window: fog straight: N of M
 fog_straight_ps, K kept (reasons)`; `--stats`: `stats: fog straight on (self-test ...): T of S fogs by
 fog_straight_ps`. Counts illustrative.
 
+### The glow's paste, its mask and the constant fold
+
+`port/render/rd_glow_straight.c` (`rd_glow_straight.h`), `port/shaders/glow_straight.hlsl`.
+
+**The cases that occur.** Read from the 82 committed fixtures' commands (the state before each
+staticBlur sprite: `RDC_TEXTURE`, `RDC_FILTER`, `RDC_WRAP`, `RDC_ALPHA`, `RDC_ABE`, `RDC_PABE`,
+`RDC_FBA`, `RDC_TEST`, `RDC_TEXA` and the `RdPostRec`): the glow's paste (WORK3 over SCENE) is one
+case in 47 of 47, MODULATE with TCC, LINEAR, CLAMP on both axes, ALPHA 0x68 (Cs FIX + Cd) FIX 128,
+PABE 0, FBA 0, no alpha test; the glow's mask (SCENE's alpha into WORK2) one case in 47 of 47,
+MODULATE with TCC, LINEAR, CLAMP on both axes, PABE 1, FBA 0, ATE with ATST LESS and AFAIL KEEP;
+cleanUpFB's two untextured sprites over SCENE (94, the constant fold's) one form. Which of them a
+frame draws is the light plan's: the dark plan draws none, the lamps' plan no mask.
+
+**What was built.** One entry a case, each the spec entry's statements (`fx_paste_ps`,
+`fx_mask_ps`, `fx_const_ps`) with every per-draw choice the gate fixes left out and the rest
+arithmetic: FIX, FBA, AREF and the colour read as values; CLAMP and REPEAT the identity inside;
+`fx_src_crop16`'s test left out (round(0) is 0). The GS bilinear's four taps as loads at constant
+offsets from one base texel; the position tests (the coverage and the taps' edges) moved to the
+CPU: the entry draws the texels the sprite covers with both taps of each axis inside the source and
+its TEX0 size (`rd__fx_straight_inside`), the constant fold the covered texels
+(`rd__glow_straight_cover`), each float step taken over its reach with a margin; the spec entry
+draws the rest under scissors in the same pass (`rd_fx_plan.c` fxDraw, not on the local read).
+
+| replaced | words | blocks | cond. branches | new entry | words | blocks | cond. branches | fetches (const.) |
+|---|---|---|---|---|---|---|---|---|
+| `fx_paste_ps` | 3,430 | 72 | 26 (U 22, P 4) | `fx_paste_straight_ps` | 1,738 | 1 | 0 | 4 (4) |
+| `fx_mask_ps` | 7,501 | 276 | 99 (U 94, P 4, D 1) | `fx_mask_straight_ps` | 1,697 | 3 | 1 (D, the alpha test) | 4 (4) |
+| `fx_const_ps` | 1,003 | 13 | 6 (U 2, P 4) | `fx_const_straight_ps` | 317 | 1 | 0 | 0 |
+
+**Exact.** Its own start-up check (`RD_CHECK_GLOW_STRAIGHT`, after the straight-line entries' of
+`rd_fx_straight.c` in the lamps' list, the spec entries' checks before it) makes the three modules
+and per entry draws the sprite three times into one random destination (the spec entry whole, the
+split, whole again) at 3.75 x 3.214 and 2x, three DrawCB forms each (FIX, FBA, AREF, CLAMP and
+REPEAT varied), every byte compared; the inside must hold texels. `ICO_RD_GLOW_STRAIGHT=sabotage`
+gives the split's first band another RGBAQ. Default on; off for a start after a lost one.
+
+**Rows and lines.** The rc bench's "the glow's paste by fx_paste_ps alone (not fx_paste_straight_ps
+inside)", "the glow's mask by fx_mask_ps alone (not fx_mask_straight_ps inside)" and "the constant
+fold by fx_const_ps alone (not fx_const_straight_ps inside)": each turns off its own entry alone
+(exact, the picture check). Lines: `rd: glow straight: the glow's paste, its mask and the constant
+fold by straight-line entries (...) over their inside, their own entries beside them: paste on (...;
+self-test passed: ...); mask on (...); const on (...)`, `rd: glow straight: self-test of
+fx_paste_straight_ps against fx_paste_ps whole: passed: ...`, `rd: glow straight: the glow's paste
+drawn by fx_paste_straight_ps over WxH at X,Y of 3042x1440 (...; N rects beside it by fx_paste_ps,
+...), frame F (flags 0x...; reported once)`, a kept reason once each; the 10 s `window: glow
+straight: the glow's paste: N of M with its inside by fx_paste_straight_ps (...), K kept whole
+(...); ...`; `--stats`: `stats: glow straight paste on (self-test ...): T of S split, I texels by
+fx_paste_straight_ps, R beside it`, a line an entry.
+
 ## The start-up checks' order
 
 The renderer's start-up checks run in one order, the entries of `RdCheckId`
@@ -1074,7 +1124,7 @@ new SCENE size (the blend's, the shadow count's, the fog's, the MSAA count's, th
 the same order in a round of their own.
 
 Each round ends with two lines (three in the first round where the rule is watched):
-`rd: start-up checks: 55 of 55 in the fixed order (rd_start_checks.h) at SCENE 3040x1440 texels
+`rd: start-up checks: 56 of 56 in the fixed order (rd_start_checks.h) at SCENE 3040x1440 texels
 (every one) | 0 out of order | 0 made or drawn by a unit during another's check, 9 outside every
 check before the unit's turn`; where checks ran at two sizes the size line names each run of
 them (`3040x1286 texels (blend to depth first: 11), 3040x1440 texels (DATE to fog fill: 40)`).

@@ -47,6 +47,7 @@
 #include "rd_crack_straight.h"
 #include "rd_fog_straight.h"
 #include "rd_sprite_straight.h"
+#include "rd_glow_straight.h"
 #include "rd_fog_early.h"
 #include "rd_turn_all.h"
 #include "rd_mblur_pass.h"
@@ -533,6 +534,11 @@ static void switchesRestore(void)
             rd__sstr_force(g, -1); /* rd_sprite_straight.c */
         }
     }
+    for (int e = 0; e < RD_GLS_COUNT; e++) {
+        if (s_sw.set[RD_BENCH_S_GLS_PASTE + e]) {
+            rd__glow_straight_force(e, -1); /* rd_glow_straight.c */
+        }
+    }
     if (s_sw.set[RD_BENCH_S_FOG_EARLY]) {
         rd__fog_early_force(-1);
     }
@@ -866,6 +872,13 @@ static void switchSetHere(int sw)
     case RD_BENCH_S_SSTR_LAST:
         rd__sstr_force(sw - RD_BENCH_S_SSTR0, rd__sstr_group_on(sw - RD_BENCH_S_SSTR0) ? 0 : 1);
         break;
+    case RD_BENCH_S_GLS_PASTE:
+    case RD_BENCH_S_GLS_MASK:
+    case RD_BENCH_S_GLS_CONST: {
+        const int e = sw - RD_BENCH_S_GLS_PASTE;
+        rd__glow_straight_force(e, rd__glow_straight_on(e) ? 0 : 1);
+        break;
+    }
     case RD_BENCH_S_FOG_EARLY:
         rd__fog_early_force(rd__fog_early_on() ? 0 : 1);
         break;
@@ -1858,6 +1871,33 @@ int rd_bench_candidates(const RdBenchFrame *b, RdBenchVariant *out, int max)
                               : "untextured sprites (the fog's offset, the pause dim) by their "
                                 "own entry (sprite_flat_ps)",
              RD_BENCH_S_FLAT_HW, 1);
+    }
+    /* the glow's paste, its mask and the constant fold by their
+     * straight-line entries the other way, each where its self-test passed
+     * (rd_glow_straight.c: exact); each row changes only its own entry's
+     * inside (the entry it replaces draws the whole sprite instead) */
+    if (HAS(RD_BENCH_C_PASTE) && rd__glow_straight_test_state(RD_GLS_PASTE, NULL) == 1) {
+        cand(out, max, &n,
+             rd__glow_straight_on(RD_GLS_PASTE)
+                 ? "the glow's paste by fx_paste_ps alone (not fx_paste_straight_ps inside)"
+                 : "the glow's paste with its inside by fx_paste_straight_ps",
+             RD_BENCH_S_GLS_PASTE, 1);
+    }
+    if ((HAS(RD_BENCH_C_LAMPS_SETUP) || HAS(RD_BENCH_C_CHAIN)) &&
+        rd__glow_straight_test_state(RD_GLS_MASK, NULL) == 1) {
+        cand(out, max, &n,
+             rd__glow_straight_on(RD_GLS_MASK)
+                 ? "the glow's mask by fx_mask_ps alone (not fx_mask_straight_ps inside)"
+                 : "the glow's mask with its inside by fx_mask_straight_ps",
+             RD_BENCH_S_GLS_MASK, 1);
+    }
+    if ((HAS(RD_BENCH_C_AURA) || HAS(RD_BENCH_C_CHAIN) || HAS(RD_BENCH_C_PASTE)) &&
+        rd__glow_straight_test_state(RD_GLS_CONST, NULL) == 1) {
+        cand(out, max, &n,
+             rd__glow_straight_on(RD_GLS_CONST)
+                 ? "the constant fold by fx_const_ps alone (not fx_const_straight_ps inside)"
+                 : "the constant fold with its inside by fx_const_straight_ps",
+             RD_BENCH_S_GLS_CONST, 1);
     }
     /* the glow's mask by its own entry the other way, where its self-test
      * passed: exact (rd_mask_spec.c) */

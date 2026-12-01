@@ -88,6 +88,7 @@ typedef enum RdCheckId {
        entries (rd_sprite_straight.c): after the lean sprite entries' and the
        fold's checks */
     RD_CHECK_SPRITE_STRAIGHT,
+    RD_CHECK_GLOW_STRAIGHT, /* the glow's paste, mask and the constant fold (rd_glow_straight.c) */
     RD_CHECK_TURN_FOLD,
     RD_CHECK_TURN_ALL,
     RD_CHECK_FOG,         /* the fog's depth path (rd_fog_path.c runSelftest) */

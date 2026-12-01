@@ -117,6 +117,7 @@
 #include "rd_crack_straight.h"
 #include "rd_fog_straight.h"
 #include "rd_sprite_straight.h"
+#include "rd_glow_straight.h"
 #include "rd_mblur_forms.h"
 #include "rd_mblur_gather.h"
 #include "rd_soft_fold.h"
@@ -1447,6 +1448,9 @@ static void keyFsName(const RdPipeKeyInt *k, char *out, size_t size)
     }
     if (rd__sstr_fs_name(k->fs)) {
         f = rd__sstr_fs_name(k->fs); /* rd_sprite_straight.c */
+    }
+    if (rd__glow_straight_fs_name(k->fs)) {
+        f = rd__glow_straight_fs_name(k->fs); /* rd_glow_straight.c */
     }
     if (k->dst == RHI_DST_READ_STORAGE) {
         snprintf(out, size, "%s_dstrov", f);
@@ -4820,6 +4824,9 @@ RdKeyFamily rd__pipe_key_family(const RdPipeKeyInt *k)
     case RD_FS_FX_BOX:
     case RD_FS_FX_STRAIGHT_AURA:
     case RD_FS_FX_STRAIGHT_MBLUR:
+    case RD_FS_GLS_PASTE:
+    case RD_FS_GLS_MASK:
+    case RD_FS_GLS_CONST:
     case RD_FS_FX_MBLUR_FORMS:
     case RD_FS_FX_MBLUR_GATHER:
     case RD_FS_FX_LOCAL:
@@ -4946,6 +4953,10 @@ static uint32_t enumerateAll(RdPipeKeyInt *out, uint32_t max)
     /* the straight-line entries (rd_fx_straight.c): the twins of fx_blend_ps's
      * and the motion blur's keys, once their self-test passed */
     n = rd__fx_straight_keys(out, max, n, n);
+    /* the glow's paste, its mask and the constant fold by straight-line
+     * entries (rd_glow_straight.c): the twins of their own entries' keys,
+     * once their self-test passed */
+    n = rd__glow_straight_keys(out, max, n, n);
     /* the shadow composites' and levels' twins (rd_comp_spec.c), of every key
      * above of their forms, and the reduction's above 1x (rd_reduce_hw.c) */
     const uint32_t n0 = n;

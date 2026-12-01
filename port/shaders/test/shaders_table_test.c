@@ -189,7 +189,10 @@ static const char *const expectedDiet[] = {"vu_np_ps",
                                            "blit_copy_ps",
                                            "blit_copy_tone_ps",
                                            "soft_fold_one_ps",
-                                           "soft_fold_two_ps"};
+                                           "soft_fold_two_ps",
+                                           "fx_paste_straight_ps",
+                                           "fx_mask_straight_ps",
+                                           "fx_const_straight_ps"};
 
 /* Motion blur: Smooth's accumulator (fx_sprite.hlsl; port/render/rd_blur_smooth.c) */
 static const char *const expectedSmooth[] = {"fx_acc_ps", "fx_acc_resolve_ps"};
