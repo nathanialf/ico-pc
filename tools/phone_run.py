@@ -132,6 +132,11 @@ REMOTE = FILES + "/remote"
 TAG = "IcoRemote"
 # a fresh start waits at most this long (s) for the stopped process to be gone
 GONE_TIMEOUT = 30.0
+# and then this many ticks more (10 s at the default tick) before the start:
+# the kernel's GPU driver frees a dead process's work after its /proc entry is
+# gone, and both device losses of 2026-12-01 (rc50's second start, rc57's
+# first) were starts within a second of the previous process's end
+START_SETTLE_TICKS = 10
 TOKEN = re.compile(r"^[A-Za-z0-9_.,+-]+$")
 # bench-run's ROWS (port/platform/bench_rows.h): one word of items joined by + or ,
 ROWS = re.compile(r"^[A-Za-z0-9_'():.-]+([+,][A-Za-z0-9_'():.-]+)*$")
@@ -545,6 +550,7 @@ class Phone:
         # been closing (two starts of this kind each met a GPU fault in their
         # first seconds; docs/port/ANDROID_REMOTE.md)
         gone = self.wait_gone(before) if before else 0.0
+        threading.Event().wait(START_SETTLE_TICKS * self.tick)
         self.shell("am start -n %s" % ACTIVITY, timeout=30, check=True)
         self.log("the app stopped%s; started %.1f s after the stop"
                  % (" (process %s gone %.1f s after it)" % (" ".join(before), gone)
