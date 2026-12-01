@@ -1,0 +1,347 @@
+#!/usr/bin/env python3
+"""phone_report_test.py: tools/phone_report.py over small made-up runs.
+
+Written into a folder of the current directory (the build folder under
+ctest): a run with the bench CSV's old columns (a header row repeated, a
+second CSV holding a shorter copy of a frame), a run with the paired columns
+whose first room is 9 ms slower and whose native draw's start-up check
+failed, a failed run with partial results (a title folder alone, a frame cut
+short, no scenes.csv, no compare blocks), a CSV with no header row, and an
+empty folder.  Run with python3 -I.
+"""
+import contextlib
+import io
+import json
+import os
+import shutil
+import subprocess
+import sys
+import tempfile
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+TOOL = os.path.join(os.path.dirname(HERE), "phone_report.py")
+sys.path.insert(0, os.path.dirname(HERE))
+import phone_report  # noqa: E402
+
+FAILS = []
+
+
+def check(cond, what):
+    if not cond:
+        FAILS.append(what)
+        print("FAIL: " + what)
+
+
+OLD_HEAD = ("frame,kind,number,variant,knock,removed,passes,draws,triangles,picture_ms,picture_q1,"
+            "picture_q3,picture_n,gpu_ms,gpu_q1,gpu_q3,gpu_n,wait_ms,delta_ms,delta_lo_ms,"
+            "delta_hi_ms,delta_rounds,drift_ms,plan,no_volume,empty_composites,merged,"
+            "crack_fills,present_scene,excluded")
+NEW_HEAD = OLD_HEAD + (",loaded_mb,stored_mb,area_mpx,d_passes,d_draws,d_loaded_mb,d_stored_mb,"
+                       "d_area_mpx,pair_ms,pair_q1_ms,pair_q3_ms,pair_n,pair_lo_ms,pair_hi_ms,"
+                       "pair_runs,removes,pinned,families,flags")
+
+
+def old_row(frame, kind, number, name, passes, pic, q1, q3, n, delta, lo, hi, rounds,
+            removed=0):
+    return ('%d,%d,%d,"%s",0,%d,%d,100,1000,%.3f,%.3f,%.3f,%d,%.3f,0,0,%d,0,%.3f,%.3f,%.3f,%d,'
+            '1.0,lamps,0,0,1,1,0,0' % (frame, kind, number, name, removed, passes, pic, q1, q3, n,
+                                       pic, n, delta, lo, hi, rounds))
+
+
+def new_row(frame, kind, number, name, passes, pic, q1, q3, n, pair, plo, phi, pn, flags="none",
+            delta=0.0, rounds=2, removes=0):
+    return (old_row(frame, kind, number, name, passes, pic, q1, q3, n, delta, delta - 0.1,
+                    delta + 0.1, rounds) +
+            ',1,1,1,0,0,0,0,0,%.3f,%.3f,%.3f,%d,%.3f,%.3f,%d,%d,0,scene,%s' % (
+                pair, plo, phi, pn, plo, phi, 3 if pn else 0, removes, flags))
+
+
+def write(path, text):
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    with open(path, "w") as fp:
+        fp.write(text)
+
+
+def log_text(version, room_spans, native, size, extra=""):
+    lines = [
+        "ico_pc: version %s (commit v0.0.0-1-gabc)" % version,
+        "rd: native draw: on, held until its start-up check passes (a release candidate's "
+        "default): every prelit draw",
+        "rd: blend: fixed-function (self-test: ok 1) on SCENE 512x512 at %s texels" % size,
+        "rd: display: scene 5.9x2.8 (%s), aspect 2.111" % size,
+        native,
+        "rd: soft fold: the screen softening applied in the reduction (soft_fold_ps; its own "
+        "pass on SCENE not drawn): on (a release candidate's default; start-up check passed: "
+        "0 of 10 apart)",
+        "rd: one-pass blend: off for the run (check not run: not applicable here: two outputs)",
+        "rd: one-pass blend: off (for the run (check not run: not applicable here)), 0 alive",
+        "rd: fog fill: self-test failed with a draw after the fog: 256 of 97280 texels differ",
+        "rd: pipelines: 14 of the 14 keys created in 3.0 ms (0 failed)",
+        "window: thermal in the block: status 0-1 (steady), headroom 0.80-0.85, no zone read",
+    ]
+    for stage, kind, name, spans in [(1, "scene", "logo", [70.0, 80.0, 75.0, 72.0, 90.0]),
+                                     (41, "scene", "op2", [40.0, 41.0]),
+                                     (3, "play", "st13b (SACRIFICE)", room_spans),
+                                     (3, "pause", "st13b (SACRIFICE)", [70.0])]:
+        for s in spans:
+            lines.append("window: compare: stage %d %s (%s): 200 pictures (0 keep frames); a "
+                         "picture 29k triangles, 273 draws, 24.4 passes, 4.0 breaks; GPU ms a "
+                         "picture: span %.1f, before list 0 0.0, list 0 11.0; vertex invocations"
+                         % (stage, kind, name, s))
+    lines.append("rd: native draw: off (the bench's variant)")  # after the first block
+    lines.append(extra)
+    return "\n".join(lines) + "\n"
+
+
+def scenes_text(rows):
+    out = ["uptime,stage_no,stage,screen,control,first_room,fps,gpu_ms,main_tick,thermal,"
+           "battery_c"]
+    tick = 0
+    for i, (st, word, ctl, fr, fps, gpu, battery) in enumerate(rows):
+        tick += 30
+        out.append("%d.0,%d,%s,0,%d,%d,%.1f,%s,%d,0,%s" % (i, st, word, ctl, fr, fps, gpu, tick,
+                                                         battery))
+    return "\n".join(out) + "\n"
+
+
+def status_text(version, native):
+    return ("seq=10\nversion=%s\ncommit=v0.0.0-1-gabc\npath.native-draw=%s\npath.fog-fill=failed: "
+            "failed with a draw after the fog\npath.soft-fold=on\nbattery_c=none\nend=1\n"
+            % (version, native))
+
+
+def make_runs(root):
+    # run A: the old columns, a header repeated, a shorter copy of frame lamps#100 in title/
+    a = os.path.join(root, "rcA")
+    lamps = [old_row(1, 1, 100, "baseline", 20, 80.0, 79.0, 81.0, 400, 0, 0, 0, 0),
+             old_row(1, 1, 100, "row win", 20, 76.0, 0, 0, 20, -4.0, -4.5, -3.5, 2),
+             old_row(1, 1, 100, "row spans zero", 20, 80.5, 0, 0, 20, 0.5, -0.5, 1.5, 2),
+             old_row(1, 1, 100, "row small", 20, 80.5, 0, 0, 20, 1.2, 1.0, 1.4, 2),
+             old_row(1, 1, 100, "row knock passes up", 22, 83.0, 0, 0, 20, 3.0, 2.5, 3.5, 2,
+                     removed=5),
+             old_row(1, 1, 100, "row signs", 20, 77.0, 0, 0, 20, -3.0, -3.5, -2.5, 2)]
+    play = [old_row(1, 10, 200, "baseline", 20, 52.0, 51.0, 53.0, 300, 0, 0, 0, 0),
+            old_row(1, 10, 200, "row signs", 20, 55.0, 0, 0, 20, 3.0, 2.5, 3.5, 2),
+            old_row(1, 10, 200, "row win", 20, 47.0, 0, 0, 20, -5.0, -5.5, -4.5, 2)]
+    write(os.path.join(a, "bench-1.csv"), "\n".join([OLD_HEAD] + lamps + [OLD_HEAD] + play) + "\n")
+    write(os.path.join(a, "title", "bench-1.csv"), "\n".join([OLD_HEAD] + lamps[:3]) + "\n")
+    write(os.path.join(a, "ico-pc.log"),
+          log_text("v1-rcA", [53.0, 53.2, 52.8],
+                   "rd: native draw: on (start-up check: 16 draws native)", "3040x1440"))
+    write(os.path.join(a, "title", "ico-pc.log"), "ico_pc: version v1-rcA (commit x)\n")
+    write(os.path.join(a, "scenes.csv"), scenes_text(
+        [(1, "opening", 0, 0, 12.0, 80.0, "31.5"), (1, "opening", 0, 0, 14.0, 70.0, "32.0"),
+         (3, "play", 1, 1, 18.0, 53.0, "33.0"), (3, "play", 1, 1, 19.0, 52.0, "33.5")]))
+    write(os.path.join(a, "status.txt"), status_text("v1-rcA", "on"))
+    write(os.path.join(a, "manifest.txt"), "where=by a command\nended=stopped at the bench's "
+          "time cap\nframes=2\nframes_timed=2\nheld=0\nvariants=8\nvariants_timed=8\n"
+          "seconds=300.1\nend=1\n")
+    # run B: the paired columns; the first room 9 ms slower; the native draw off for the run
+    b = os.path.join(root, "rcB")
+    lamps = [new_row(1, 1, 101, "baseline", 20, 81.0, 80.0, 82.0, 900, 0, 0, 0, 0),
+             new_row(1, 1, 101, "row win", 20, 76.0, 0, 0, 12, -4.2, -4.6, -3.8, 12),
+             new_row(1, 1, 101, "row spans zero", 20, 81.0, 0, 0, 12, -2.0, -2.5, 0.3, 12,
+                     flags="inside_noise"),
+             new_row(1, 1, 101, "row small", 20, 82.0, 0, 0, 12, 1.5, 1.2, 1.8, 12,
+                     flags="slower", removes=1),
+             new_row(1, 1, 101, "row knock passes up", 22, 83.0, 0, 0, 12, 3.1, 2.6, 3.6, 12,
+                     flags="passes_up+loaded_up", removes=1),
+             new_row(1, 1, 101, "row loss", 20, 90.0, 0, 0, 12, 9.0, 8.5, 9.5, 12),
+             new_row(1, 1, 101, "row fallback to delta", 20, 79.0, 0, 0, 20, 0, 0, 0, 0,
+                     delta=-2.5, rounds=2),
+             new_row(1, 1, 101, "row not timed", 20, 0, 0, 0, 0, 0, 0, 0, 0, rounds=0),
+             new_row(1, 1, 101, "row a refresh apart", 20, 97.7, 0, 0, 12, 16.7, 16.5, 16.9,
+                     12),
+             new_row(1, 1, 101, "row signs", 20, 86.0, 0, 0, 12, 5.0, 4.5, 5.5, 12)]
+    write(os.path.join(b, "bench-2.csv"), "\n".join([NEW_HEAD] + lamps) + "\n")
+    write(os.path.join(b, "ico-pc.log"),
+          log_text("v1-rcB", [62.0, 62.1, 61.9],
+                   "rd: native draw: off for the run (start-up check: the gate failed: 81435 of "
+                   "4377600 pixels differ)", "3040x1286"))
+    write(os.path.join(b, "scenes.csv"), scenes_text(
+        [(1, "opening", 0, 0, 12.0, 80.0, "none (not readable)"),
+         (3, "play", 1, 1, 16.0, 62.0, "none (not readable)")]))
+    write(os.path.join(b, "status.txt"), status_text("v1-rcB", "off"))
+    # run C: failed at the title: a title folder alone, a frame cut short, no blocks
+    c = os.path.join(root, "rcC")
+    write(os.path.join(c, "title", "bench-3.csv"), "\n".join(
+        [NEW_HEAD, new_row(1, 1, 102, "baseline", 20, 85.0, 84.0, 86.0, 400, 0, 0, 0, 0),
+         new_row(1, 1, 102, "row win", 20, 80.0, 0, 0, 12, -5.0, -5.5, -4.5, 12)]) + "\n")
+    write(os.path.join(c, "title", "ico-pc.log"),
+          "ico_pc: version v1-rcC (commit v0.0.0-2-gdef)\n"
+          "rd: native draw: on (start-up check: 16 draws native)\n")
+    write(os.path.join(c, "title", "status.txt"), status_text("v1-rcC", "on"))
+    # a CSV with no header row (the old columns), and an empty folder
+    write(os.path.join(root, "loose", "bench-0.csv"), "\n".join(
+        [old_row(1, 8, 300, "baseline", 20, 50.0, 49.0, 51.0, 100, 0, 0, 0, 0),
+         old_row(1, 8, 300, "row loss", 20, 56.0, 0, 0, 20, 6.0, 5.5, 6.5, 2)]) + "\n")
+    os.makedirs(os.path.join(root, "empty"), exist_ok=True)
+    # an extra log named for run C, larger than its own (--logs)
+    write(os.path.join(root, "extra-logs", "phone-rcC.log"),
+          log_text("v1-rcC", [], "rd: native draw: on (start-up check: 16 draws native)",
+                   "3040x1440"))
+
+
+def run(argv):
+    out = io.StringIO()
+    with contextlib.redirect_stdout(out), contextlib.redirect_stderr(io.StringIO()):
+        code = phone_report.main(argv)
+    return code, out.getvalue()
+
+
+def row(frame, name):
+    return next(e for e in frame["rows"] if e["name"] == name)
+
+
+def main():
+    base = os.path.abspath("phone_report_test.d")
+    shutil.rmtree(base, ignore_errors=True)
+    os.makedirs(base)
+    root = tempfile.mkdtemp(dir=base)
+    make_runs(root)
+    d = ["--dir", root]
+
+    # ---- summary
+    code, text = run(d + ["summary", "rcA"])
+    check(code == 0, "summary rcA exits 0")
+    check("first room in play: 53.0 ms" in text, "summary: the first room's median block")
+    check("start-up checks ran at 3040x1440" in text, "summary: the checks' size")
+    check("native draw: log on; status on" in text, "summary: native draw on, log and status")
+    check("one-pass blend: log not applicable" in text,
+          "summary: a later plain off does not hide off for the run")
+    check("rd: fog fill: self-test failed" in text, "summary: a start-up failed line listed")
+    check("(0 failed)" not in text, "summary: '0 failed' is not a failure")
+    check("battery 31.5 to 33.5 C" in text, "summary: battery from scenes.csv")
+    check("headroom 0.80 to 0.85" in text, "summary: thermal headroom from the log")
+    code, js = run(d + ["--json", "summary", "rcA"])
+    s = json.loads(js)
+    st = {(g["stage"], g["kind"]): g for g in s["stages_log"]}
+    check(st[(1, "scene")]["median"] == 75.0 and st[(1, "scene")]["n"] == 5,
+          "summary json: stage 1's blocks")
+    check(st[(41, "scene")]["spread"] == 1.0, "summary json: two blocks' spread is their range")
+    sc = {(g["stage"], g["kind"]): g for g in s["stages_scenes"]}
+    check(sc[(1, "opening")]["n"] == 1, "summary json: the first sample (no step seen) left out")
+    check(s["paths"]["native draw"]["log"]["state"] == "on", "summary json: native draw on")
+    check(s["paths"]["fog fill"]["status"]["state"] == "failed", "summary json: status fog fill")
+    check(s["paths"]["soft fold"]["log"]["state"] == "on" and
+          s["paths"]["soft fold"]["status"]["state"] == "on",
+          "summary json: the log's long name joined with the status's")
+    check(s["manifests"][0]["ended"].startswith("stopped"), "summary json: the manifest")
+
+    # ---- rows (old columns; frame lamps#100 kept from the longer copy)
+    code, js = run(d + ["--json", "rows", "rcA"])
+    r = json.loads(js)
+    fr = {f["kind"]: f for f in r["frames"]}
+    lam = fr["lamps"]
+    check(len(lam["rows"]) == 5, "rows: the longer copy of a frame kept")
+    check(lam["layout"] == "old" and lam["baseline"]["spread"] == 2.0, "rows: old layout")
+    check(row(lam, "row win")["verdict"] == "WIN", "rows old: WIN")
+    check(row(lam, "row spans zero")["verdict"] == "INSIDE NOISE", "rows old: spans zero")
+    check(row(lam, "row small")["verdict"] == "INSIDE NOISE", "rows old: under the spread")
+    check(row(lam, "row knock passes up")["verdict"] == "SUSPECT" and
+          "passes_up" in row(lam, "row knock passes up")["flags"], "rows old: passes up")
+    check(row(lam, "row signs")["agree"].startswith("DIFFER"), "rows: signs differ across frames")
+    check(row(lam, "row win")["agree"] == "agree - 2/2", "rows: signs agree across frames")
+    check([e["name"] for e in lam["rows"]][:2] == ["row win", "row knock passes up"],
+          "rows: sorted by size")
+    code, text = run(d + ["rows", "rcA", "--kind", "play3", "--top", "1"])
+    check("play3#200" in text and "lamps#100" not in text and text.count("row ") == 1,
+          "rows: --kind and --top")
+
+    # ---- rows (paired columns)
+    code, js = run(d + ["--json", "rows", "rcB"])
+    lam = json.loads(js)["frames"][0]
+    check(lam["layout"] == "paired", "rows: paired layout")
+    check(row(lam, "row win")["source"] == "paired" and row(lam, "row win")["value"] == -4.2,
+          "rows paired: the paired median read")
+    check(row(lam, "row spans zero")["verdict"] == "INSIDE NOISE", "rows paired: spans zero")
+    check(row(lam, "row small")["verdict"] == "INSIDE NOISE",
+          "rows paired: the device's slower under the baseline's spread is noise")
+    check(row(lam, "row knock passes up")["verdict"] == "SUSPECT", "rows paired: flags")
+    check(row(lam, "row loss")["verdict"] == "LOSS", "rows paired: LOSS")
+    fb = row(lam, "row fallback to delta")
+    check(fb["source"] == "delta" and fb["value"] == -2.5 and fb["verdict"] == "WIN",
+          "rows paired: the old delta where the pair is empty")
+    check("row not timed" in lam["untimed"] and
+          all(e["name"] != "row not timed" for e in lam["rows"]),
+          "rows paired: a row not timed")
+    check(row(lam, "row a refresh apart")["refresh"], "rows: a refresh apart noted")
+
+    # ---- a failed run with partial results
+    code, text = run(d + ["summary", "rcC"])
+    check(code == 0 and "first room in play: not reached" in text, "partial: summary")
+    check("missing: csv" not in text and "scenes" in text.split("missing:")[1].split("\n")[0],
+          "partial: the missing files named")
+    code, text = run(d + ["--logs", os.path.join(root, "extra-logs"), "summary", "rcC"])
+    check("phone-rcC.log" in text and "stage" in text, "partial: --logs takes the larger log")
+
+    # ---- compare
+    code, js = run(d + ["--json", "compare", "rcA", "rcB"])
+    c = json.loads(js)
+    play = next(x for x in c["stages"] if x["stage"] == 3 and x["kind"] == "play")
+    check(play["change"]["word"] == "slower" and abs(play["change"]["delta"] - 9.0) < 1e-6,
+          "compare: the first room's +9 ms is slower beyond its noise")
+    one = next(x for x in c["stages"] if x["stage"] == 1)
+    check(one["change"]["word"] == "unchanged", "compare: inside the blocks' spread")
+    check(c["overall"] == "slower", "compare: overall slower")
+    check("stage 3 play +9.0" in c["line"], "compare: the line names the scene")
+    nd = [p for p in c["paths"] if p["path"] == "native draw"]
+    check(any(p["source"] == "log" and p["b"] == "failed (off for the run)" for p in nd) and
+          any(p["source"] == "status" and p["b"] == "off" for p in nd),
+          "compare: the native draw's start-up state changed")
+    check("native draw failed (off for the run)" in c["line"], "compare: paths in the line")
+    check("ran at 3040x1440 and 3040x1286" in c["line"], "compare: the checks' sizes differ")
+    v = {x["name"]: x for x in c["verdicts"]}
+    check("row loss" not in v, "compare: a row of one run alone is not a change")
+    check("row knock passes up" not in v and "row small" not in v,
+          "compare: an unchanged verdict not listed")
+    check(v.get("row signs", {}).get("a") == "WIN" and v["row signs"]["b"] == "LOSS",
+          "compare: a verdict changed")
+    bl = next(x for x in c["baselines"] if x["kind"] == "lamps")
+    check(bl["change"]["word"] == "unchanged" and bl["numbers"] == [100, 101],
+          "compare: the baseline's change inside its spread")
+    code, text = run(d + ["compare", "rcA", "rcC"])
+    check("rcC never reached the first room in play" in text, "compare: a partial run said")
+
+    # ---- history
+    code, js = run(d + ["--json", "history"])
+    h = json.loads(js)
+    labels = [x["label"] for x in h["runs"]]
+    check(labels == ["loose", "rcA", "rcB", "rcC"], "history: the runs with files, in order")
+    hb = h["runs"][2]
+    check(hb["first_room_play"] == 62.0 and hb["lamps_baseline"]["ms"] == 81.0,
+          "history: the first room and the lamps baseline")
+    check(any(p.startswith("native draw: failed") for p in hb["paths_off"]),
+          "history: the native draw off for the run")
+    check(h["runs"][1]["slowest"]["stage"] == 1, "history: the slowest stage (pause left out)")
+    check(h["runs"][3]["first_room_play"] is None and "scenes" in h["runs"][3]["missing"],
+          "history: the partial run")
+    code, text = run(d + ["history"])
+    check(code == 0 and "rcB" in text and "native draw: failed" in text, "history: text")
+
+    # ---- the no-header CSV, the bad calls
+    code, js = run(["--json", "rows", os.path.join(root, "loose", "bench-0.csv")])
+    f = json.loads(js)["frames"][0]
+    check(f["kind"] == "room3" and row(f, "row loss")["verdict"] == "LOSS",
+          "rows: a CSV with no header row")
+    check(run(d + ["summary", "empty"])[0] == 1, "an empty run: exit 1")
+    check(run(d + ["summary", "nothing-here"])[0] == 1, "a missing run: exit 1")
+    check(run(d + ["bogus"])[0] == 2, "a bad call: exit 2")
+    check(run([])[0] == 2, "no command: exit 2")
+
+    # ---- the script itself, as run by hand
+    p = subprocess.run([sys.executable, "-I", TOOL, "--dir", root, "compare", "rcA", "rcB"],
+                       capture_output=True, text=True)
+    check(p.returncode == 0 and "overall: rcB against rcA: slower" in p.stdout,
+          "the script under python3 -I")
+
+    shutil.rmtree(base, ignore_errors=True)
+    if FAILS:
+        print("phone_report_test: %d failed" % len(FAILS))
+        return 1
+    print("phone_report_test: ok")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
