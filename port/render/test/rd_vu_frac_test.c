@@ -17,6 +17,15 @@
  *           one, for vu_texa_ps, with the flag off, at Original or under an
  *           exact blend; the start-up set (rd__enumerate_reachable) at
  *           2.8125 x 2.41071 is the set at 2x and one twin per vu_ps key
+ *   built   with a device: vu_np_ps counts as made in either build, the
+ *           _nodual one alone being a device without dual-source blending
+ *           (rd_replay.c rd__gpu_init makes no gs_dual_out entry there):
+ *           the VU passes drop the planes there as on a device with the
+ *           feature and the start-up set has the twin; with neither build
+ *           made the planes stay (vu_ps).  Reading g_rd.fs alone kept the
+ *           planes on every device without the feature: fx-mali-frame's two
+ *           texels a level apart from the dual-source picture
+ *           (rd_nodual_bench_ab)
  *   cb      rd__fill_draw_cb_extra leaves the DrawCB as fillDrawCB made it
  *           and counts the passes drawn through vu_np_ps
  *           (RdPerfRecord.vuNoPlanes)
@@ -243,6 +252,64 @@ static void testEnum(void)
           np1, vu0, n1);
     CHECK(base == np1 && others == 0, "every twin's vu_ps key in the set (%u of %u), %u keys new",
           base, np1, others);
+    g_rd.sceneSx = g_rd.sceneSy = 1.0f;
+    g_rd.settings.preset = RD_PRESET_ORIGINAL;
+}
+
+/* ------------------------------------------------ the twin's builds made */
+
+static void testBuilt(void)
+{
+    g_rd.profile.vuPlanesFrac = true;
+    g_rd.settings.preset = RD_PRESET_ENHANCED;
+    g_rd.dstMode = RD_BLEND_EXACT_OFF;
+    RdTargetRec tc;
+    memset(&tc, 0, sizeof(tc));
+    tc.w = 688;
+    tc.h = 448;
+    tc.sx = 2.8125f;
+    tc.sy = 2.41071f;
+    tc.tw = 1935;
+    tc.th = 1080;
+    RdStateBlock s;
+    rd__reset_state_block(&s);
+    RdDrawPass p;
+    memset(&p, 0, sizeof(p));
+    RdPipeKeyInt k;
+    memset(&k, 0, sizeof(k));
+    k.fs = RD_FS_VU;
+    const bool hadDevice = g_rd.hasDevice;
+    const RhiShader np = g_rd.fs[RD_FS_VU_NP], npNd = g_rd.fsNoDual[RD_FS_VU_NP];
+    g_rd.hasDevice = true;
+    g_rd.sceneSx = tc.sx;
+    g_rd.sceneSy = tc.sy;
+
+    /* dual: both builds; nodual: the _nodual one alone; none: neither */
+    static const struct {
+        const char *name;
+        uint32_t dual, nodual;
+        int dropped;
+    } kCase[] = {
+        {"both builds", 7, 8, 1}, {"the _nodual build alone", 0, 8, 1}, {"neither build", 0, 0, 0}};
+
+    for (size_t i = 0; i < sizeof(kCase) / sizeof(kCase[0]); i++) {
+        g_rd.fs[RD_FS_VU_NP].id = kCase[i].dual;
+        g_rd.fsNoDual[RD_FS_VU_NP].id = kCase[i].nodual;
+        const RdFsId got = rd__vu_pixel_fs(RD_FS_VU, &s, &tc, &p);
+        const RdFsId want = kCase[i].dropped ? RD_FS_VU_NP : RD_FS_VU;
+        CHECK(got == want, "%s: fs %d, want %d", kCase[i].name, (int)got, (int)want);
+        CHECK(rd__vu_np_made() == (kCase[i].dropped != 0), "%s: rd__vu_np_made %d", kCase[i].name,
+              (int)rd__vu_np_made());
+        RdPipeKeyInt out[2];
+        out[0] = k;
+        const uint32_t n = rd__vu_pixel_fs_enum(out, 2, 1, &k);
+        CHECK(n == (kCase[i].dropped ? 2u : 1u) && (n < 2 || out[1].fs == RD_FS_VU_NP),
+              "%s: the start-up set's twin: %u keys", kCase[i].name, n);
+        printf("  built: %s: %s\n", kCase[i].name, got == RD_FS_VU_NP ? "vu_np_ps" : "vu_ps");
+    }
+    g_rd.fs[RD_FS_VU_NP] = np;
+    g_rd.fsNoDual[RD_FS_VU_NP] = npNd;
+    g_rd.hasDevice = hadDevice;
     g_rd.sceneSx = g_rd.sceneSy = 1.0f;
     g_rd.settings.preset = RD_PRESET_ORIGINAL;
 }
@@ -604,6 +671,7 @@ int main(void)
     }
     testRule();
     testEnum();
+    testBuilt();
     testDrawCb();
     testPrefix();
     testSkip();

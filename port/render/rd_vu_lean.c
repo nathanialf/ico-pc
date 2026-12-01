@@ -329,8 +329,14 @@ void rd__vl_init(void)
         s_vl.state = VL_OFF;
         snprintf(s_vl.why, sizeof(s_vl.why), "off (no device)");
     } else if (!g_rd.fs[RD_FS_VU_NP].id) {
+        /* without dual-source blending only vu_np_ps_nodual is made: list 0's
+           passes draw through it (rd_pixel_plan.c rd__vu_np_made), and this
+           unit's start waits on vu_np_ps itself */
         s_vl.state = VL_OFF;
-        snprintf(s_vl.why, sizeof(s_vl.why), "off (vu_np_ps not loaded: no pass for them)");
+        snprintf(s_vl.why, sizeof(s_vl.why), "%s",
+                 rd__vu_np_made() ? "off (no dual-source blending: vu_np_ps made in its two-pass "
+                                    "build alone, the passes drawn by vu_np_ps_nodual)"
+                                  : "off (vu_np_ps not loaded: no pass for them)");
     } else if (s_vl.env == 1 || s_vl.env == 4) {
         /* the tests' words that need the modules now: =1 (on without the
            self-test) and =leak (the mutant) */

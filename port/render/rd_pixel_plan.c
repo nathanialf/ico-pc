@@ -91,11 +91,23 @@ bool rd__planes_dropped(const RdStateBlock *s, const RdTargetRec *tc)
     return true;
 }
 
-/* vu_np_ps is there: its optional module loaded (rd_internal.h
- * RD_FS_OPTIONAL_FIRST); without a device (the CPU tests' plans) assumed */
+/* vu_np_ps is there in the build the device's passes take: its optional
+ * module loaded (rd_internal.h RD_FS_OPTIONAL_FIRST), on a device without
+ * dual-source blending its _nodual twin alone (rd_replay.c rd__gpu_init makes
+ * no gs_dual_out entry there, and every VU pass there is a _nodual key:
+ * rd__expand_no_dual, drawKeyTurned).  Reading g_rd.fs alone kept the planes
+ * on every such device, so its VU passes took vu_ps's planes where a device
+ * with the feature takes the GPU's interpolation (VD-19): a texel a level
+ * apart between the two (fx-mali-frame: 2, rd_nodual_bench_ab) */
+bool rd__vu_np_made(void)
+{
+    return g_rd.fs[RD_FS_VU_NP].id != 0 || g_rd.fsNoDual[RD_FS_VU_NP].id != 0;
+}
+
+/* without a device (the CPU tests' plans) assumed */
 static bool twinLoaded(void)
 {
-    if (!g_rd.hasDevice || g_rd.fs[RD_FS_VU_NP].id) {
+    if (!g_rd.hasDevice || rd__vu_np_made()) {
         return true;
     }
     static bool logged; /* once a run */
