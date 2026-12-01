@@ -481,10 +481,10 @@ const RhiDeviceChoices *rhi_device_table_current(void);
 /* The start-up lines (no prefix, no newline; each cut at cap - 1; the length
  * written):
  *   the header: "device table: <name> (device vvvv:dddd; driver ID n,
- *     version v; Vulkan a.b.c; <OS>): 8 of the table's 29 rows: id, id, ..."
+ *     version v; Vulkan a.b.c; <OS>): 8 of the table's 30 rows: id, id, ..."
  *     (another backend: "(device vvvv:dddd; OpenGL; <OS>)", no driver ID)
  *     (the rows in force; "; overridden here: id, ..." for rows that matched
- *     with every setting overridden), or "...: none of the table's 29 rows:
+ *     with every setting overridden), or "...: none of the table's 30 rows:
  *     every choice as capability and self-tests decide"
  *   a row in force: "device table: <id> (<match words>): <what> (<issue>,
  *     <since>; revisit: <revisit>); ..." (a setting another row or a test's
@@ -493,8 +493,8 @@ const RhiDeviceChoices *rhi_device_table_current(void);
 size_t rhi_device_table_header(char *out, size_t cap, const RhiDeviceId *id,
                                const RhiDeviceChoices *c);
 size_t rhi_device_table_row_line(char *out, size_t cap, const RhiDeviceChoices *c, int row);
-/* the summary's clause: "device table rows: 13 of 29 (the start lines name
-   them)" or "device table rows: none of 29"; the ids are the start-up
+/* the summary's clause: "device table rows: 13 of 30 (the start lines name
+   them)" or "device table rows: none of 30"; the ids are the start-up
    header's alone (a line of its own, and a key line of report.txt,
    port/platform/report.c): the summary line holds at most
    diag_host.c's 2048 bytes, and issue 123's tablet filled 1810 of them in

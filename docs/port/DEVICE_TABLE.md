@@ -96,7 +96,7 @@ strings name no vendor does the same.
 
 The header is the line that names the rows; it is a key line of a report's `report.txt`
 (`port/platform/report.c`). The renderer's summary line carries their count alone, "device table
-rows: 13 of 29 (the start lines name them)" or "device table rows: none of 29": the summary holds
+rows: 13 of 30 (the start lines name them)" or "device table rows: none of 30": the summary holds
 at most 2047 bytes (`diag_host.c` `SUMMARY_MAX_BYTES`), issue 123's tablet filled 1810 of them in
 v0.11.6, and the clause of ids would have taken 210 more. `rhi_device_table` builds the longest
 summary (that line, the longest GPU name and driver text of every logged device, the clause with
@@ -104,7 +104,7 @@ every row in force) and fails with less than 128 bytes left. Example on the Mali
 179:
 
 ```
-rhi_vk: device table: Mali-G52 MC2 (device 13b5:74021000; driver ID 9, version 32.1.0; Vulkan 1.1.177; Android): 9 of the table's 29 rows: tile-vendors, android, tiler, tile-phone, arm, arm-android, mali, mali-g52, tile-classes; overridden here: other-tiler
+rhi_vk: device table: Mali-G52 MC2 (device 13b5:74021000; driver ID 9, version 32.1.0; Vulkan 1.1.177; Android): 9 of the table's 30 rows: tile-vendors, android, tiler, tile-phone, arm, arm-android, mali, mali-g52, tile-classes; overridden here: other-tiler
 rhi_vk: device table: mali-g52 (vendor 0x13B5, not MoltenVK, a device name with "Mali-G52"): the index compaction's Mali-G52 class (issue 179, ...); the index compaction tried by its own start-up test (its lists written by the CPU first), on where it passes (issue 179, ...)
 ```
 
@@ -392,7 +392,7 @@ Left where they are, and why:
 | `AA0_FIXED` | no | - |
 | `A1X_FORMS` | no | - |
 
-### The rows (29, in table order)
+### The rows (30, in table order)
 
 #### `tile-vendors`
 
@@ -547,6 +547,14 @@ Matches Vulkan, Qualcomm's own driver by its id on device 0x43050A01: backend Vu
 | `VU_FALLBACK_PLAIN` | table | the VU fallback's plain set ("Adreno 740, issue 107") | issue 107 | v0.7.8 | the whole device froze compiling v0.7.5 to v0.7.7's VU vertex shaders (driver 512.676.53, compiler E031.41.03.47; commit d3f88bd03) | a driver newer than 512.676 building the extended set |
 | `CAREFUL_PIPELINES` | yes | the careful start-up set ("Adreno 740, issues 93 and 107") | issues 93 and 107 | v0.7.8 | both devices died inside the blind set's 2D half with v0.7.7 (commit 4dd2f86c7) | a driver newer than 512.676 making the start-up set in parallel |
 | `VU_PREPASS_OFF` | yes | the VU pre-pass off ("Adreno 740 on Qualcomm's driver, issue 123") | issue 123 | v0.11.1 | the first scene's replays drew noise and submission 369 never finished (driver 512.676.1, compiler E031.41.03.64; commit 85adff65e) | a driver newer than 512.676 (compiler E031.41.03.64) running the pre-pass without a hang |
+
+#### `adreno-640-qualcomm`
+
+Matches Vulkan, Qualcomm's own driver by its id on device 0x06040001: backend Vulkan; vendor 0x5143; device 0x06040001 under mask 0xFFFFFFFF; driver: Qualcomm's own driver by its id (vendor 0x5143, driver id 8 or 0).
+
+| Choice | Value | What | Issue | Since | Evidence | Revisit |
+| --- | --- | --- | --- | --- | --- | --- |
+| `COMPILER_SERIAL` | yes | pipeline compiles one at a time, a 60 s pre-game limit ("Adreno 640 on Qualcomm's driver") | - | v0.11.17 | the owner's Pixel 4 XL (512.490): three device losses and three recovered GPU hangs, each at the first draws of pipelines made just before, those of rc50, rc57, rc58 and rc47 made on several threads at once; its cold-start checks drew wrong pixels through batch-made pipelines alone (v01117/handbacks/LOSS3.md, FIXCHK2.md); inferred, not proven | the Pixel's next ten starts without a hang, or a hang whose new pipelines were made alone (the stall's bound-pipelines line) |
 
 #### `stock-qualcomm-android`
 

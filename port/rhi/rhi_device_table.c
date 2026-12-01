@@ -271,6 +271,34 @@ static const RhiDeviceSetting kAdreno740[] = {
      "a driver newer than 512.676 (compiler E031.41.03.64) running the pre-pass without a hang"},
 };
 
+/* vk_pipeline.c vkr_compile_serial_init: the owner's Pixel 4 XL (Adreno 640,
+ * device 0x06040001, Qualcomm's driver 512.490, compiler EV031.31.04.01).
+ * Its three device losses of v0.11.17's release candidates (rc50, rc57,
+ * rc58) and its recovered GPU hangs (rc47, rc42) are GPU hangs of about
+ * 0.42 s with no progress, repeated on the next pictures of the same kind,
+ * each at the first draws of pipelines made just before: rc50 and rc57 at
+ * the first replay drawing the VU pre-pass self-test's 14 pipelines, made
+ * from the cache on 7 threads at once on an idle GPU; rc58 at the first
+ * pictures drawing the premultiplied lean entries, made by the twins'
+ * queue's background batches beside the drawing thread's own creations;
+ * rc47 at the skin probe's 3 pipelines made on 3 threads.  The same
+ * driver's cold-start checks drew wrong pixels through batch-made objects
+ * where objects of the same description made one at a time drew right
+ * (FIXCHK2).  Inferred, not proven: no hang is seen with a pipeline the
+ * log knows was made alone; the stall's bound-pipelines line
+ * (rd_perf_rare.h) settles it at the next hang */
+static const RhiDeviceSetting kAdreno640[] = {
+    {RHI_DC_COMPILER_SERIAL, 1, "pipeline compiles one at a time, a 60 s pre-game limit",
+     "Adreno 640 on Qualcomm's driver", "",
+     "the owner's Pixel 4 XL (512.490): three device losses and three recovered GPU hangs, each "
+     "at the first draws of pipelines made just before, those of rc50, rc57, rc58 and rc47 made "
+     "on several threads at once; its cold-start checks drew wrong pixels through batch-made "
+     "pipelines alone (v01117/handbacks/LOSS3.md, FIXCHK2.md); inferred, not proven",
+     "v0.11.17",
+     "the Pixel's next ten starts without a hang, or a hang whose new pipelines were made alone "
+     "(the stall's bound-pipelines line)"},
+};
+
 /* gpu_driver_android.c ico_gpu_driver_android_device_up (s_onStock) */
 static const RhiDeviceSetting kStockQualcommAndroid[] = {
     {RHI_DC_TURNIP_NOTE, 1, "the hang and loss boxes name a Turnip package", NULL, "",
@@ -586,6 +614,17 @@ static const RhiDeviceRow kRows[] = {
      "turnip",
      kAdreno740,
      N(kAdreno740)},
+    {"adreno-640-qualcomm",
+     "Vulkan, Qualcomm's own driver by its id on device 0x06040001",
+     {.backends = VK,
+      .vendorCount = 1,
+      .vendors = {0x5143u},
+      .deviceMask = 0xFFFFFFFFu,
+      .device = 0x06040001u,
+      .driver = RHI_DT_DRV_QCOM_ID},
+     "",
+     kAdreno640,
+     N(kAdreno640)},
     {"stock-qualcomm-android",
      "Android, no driver package, vendor 0x5143",
      {.oses = OS_ANDROID, .vendorCount = 1, .vendors = {0x5143u}, .customDriver = RHI_DT_NO},

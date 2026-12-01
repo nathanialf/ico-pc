@@ -321,6 +321,13 @@ static const char *ref_compiler_serial(const RefIn *in)
     if (in->vendor == 0x1010u && in->text != NULL && ref_has_word(in->text, "b-series")) {
         why = "PowerVR B-Series";
     }
+    /* v0.11.17's row adreno-640-qualcomm (not a copy of older code: the
+       rule it adds, the owner's Pixel 4 XL on Qualcomm's own driver by its
+       id, v01117/handbacks/LOSS3.md) */
+    if (in->vendor == 0x5143u && in->device == 0x06040001u &&
+        (in->driverId == 8u || in->driverId == 0u)) {
+        why = "Adreno 640 on Qualcomm's driver";
+    }
     const char *fake = in->fakeSerial;
     if (why == NULL && fake != NULL && fake[0] == '1') {
         why = "ICO_VK_FAKE_SERIAL";

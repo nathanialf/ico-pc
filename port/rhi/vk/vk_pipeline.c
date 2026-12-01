@@ -43,6 +43,20 @@ static SDL_Mutex *s_compileLock;
 #endif
 static char s_serialWhy[64];
 
+/* the start line's words for the row that set the rule: the B-Series row's
+   as since issue 188; the Adreno 640 row's (rhi_device_table.c kAdreno640,
+   v0.11.17) say what is inferred there and what the rule changes */
+static const char *serialWords(void)
+{
+    if (strstr(s_serialWhy, "Adreno 640") != NULL) {
+        return "the device table's row: this driver's GPU hung at the first draws of pipelines made "
+               "on several threads at once (inferred); every pipeline creation runs alone, the "
+               "start-up batches and the background queue on one worker, a first use on the "
+               "drawing thread waits for a creation in flight";
+    }
+    return "the driver's compiler is not thread-safe";
+}
+
 void vkr_compile_serial_init(void)
 {
     RhiLimits *o = &g_vkr.limits;
@@ -63,13 +77,13 @@ void vkr_compile_serial_init(void)
         s_compileLock = SDL_CreateMutex();
     }
     if (s_compileLock == NULL) {
-        VKR_LOG("pipelines: one at a time (%s: the driver's compiler is not thread-safe), but no "
-                "lock could be made (%s): one compile thread only",
-                s_serialWhy, SDL_GetError());
+        VKR_LOG("pipelines: one at a time (%s: %s), but no lock could be made (%s): one compile "
+                "thread only",
+                s_serialWhy, serialWords(), SDL_GetError());
         return;
     }
 #endif
-    VKR_LOG("pipelines: one at a time (%s: the driver's compiler is not thread-safe)", s_serialWhy);
+    VKR_LOG("pipelines: one at a time (%s: %s)", s_serialWhy, serialWords());
 }
 
 void vkr_compile_serial_shutdown(void)

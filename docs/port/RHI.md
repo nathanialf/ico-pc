@@ -569,6 +569,22 @@ the driver 60 s per creation before the game starts ([PLATFORM.md](PLATFORM.md#d
 `ICO_VK_FAKE_SERIAL=1` takes the rule on any Vulkan device (`rhi_vk_serial`). The D-Series DXT-48
 (driver 26.1, Vulkan 1.4) keeps the parallel compiles.
 
+The same rule holds on one Adreno: the row `adreno-640-qualcomm` (Qualcomm's own driver by its id
+on device 0x06040001, the owner's Pixel 4 XL on driver 512.490). There the cause is inferred, not
+proven: its three device losses and three recovered GPU hangs were GPU hangs of about 0.42 s with
+no progress at the first draws of pipelines made just before, and those the log can name were made
+on several threads at once (the VU pre-pass self-test's batch of 14 on 7 threads, the twins'
+queue's background batches beside the drawing thread's own creations, the skin probe's 3); the same
+driver's cold-start checks drew wrong pixels through batch-made pipelines where pipelines of the
+same description made one at a time drew right. Its start line: `rhi_vk: pipelines: one at a time
+(Adreno 640 on Qualcomm's driver: the device table's row: this driver's GPU hung at the first draws
+of pipelines made on several threads at once (inferred); every pipeline creation runs alone, the
+start-up batches and the background queue on one worker, a first use on the drawing thread waits
+for a creation in flight)`. A GPU hang's stall lines then name every pipeline the hung picture bound
+that is new to the 10 s block and how each was made
+([ANDROID_DIAGNOSTICS.md](ANDROID_DIAGNOSTICS.md)), which settles the cause at the next hang: a hang
+through pipelines made alone refutes it.
+
 **Several pipelines while the caller goes on.** `rhi_create_pipelines_begin(descs, n, maxThreads,
 lowPriority)` makes on the calling thread what `rhi_create_pipelines` makes there before its workers
 start, starts the workers (at most `maxThreads`, each at `SDL_THREAD_PRIORITY_LOW` with

@@ -697,8 +697,8 @@ typedef struct VendorSet {
     bool allApis; /* the Vulkan version is read for this vendor (Intel's row) */
 } VendorSet;
 
-static const uint32_t kQcomDevices[] = {0x43050A01u, 0x43050A00u, 0x43050B00u,
-                                        0x43051401u, 0x07030001u, 0u};
+static const uint32_t kQcomDevices[] = {0x43050A01u, 0x43050A00u, 0x43050B00u, 0x43051401u,
+                                        0x07030001u, 0x06040001u, 0u};
 static const uint32_t kOneDevice[] = {0u};
 static const uint32_t kAdrenoLikeDevice[] = {0x43050A01u, 0u}; /* the id on another vendor */
 static const char *const kQcomNames[] = {"Adreno (TM) 740", NULL, ""};
