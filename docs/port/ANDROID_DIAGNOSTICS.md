@@ -1354,11 +1354,11 @@ looks for the marks `window: bench: ` and `bench: frame ` in a release's program
   (written to `bench-frame.rddump` beside the settings, read by `rd__load_frame`, removed), the frame
   numbered 2^30 + its own (so the game's own records are never taken for the bench's). Its commands
   are classified once by the perf classes' own walk (`rd_bench.c` `rd_bench_classify`). Every
-  variant is drawn once untimed (its pipelines and uploads made before any timed replay); K is cut
-  from 10 where the baseline's picture time would take the frame past 22 s (never below 5). Then
-  R = 2 rounds of every variant, the second round's order turned by half the list, a baseline block
-  at each round's start and end and after every 4 variants; a block is W = 3 warm-up replays (the
-  variant's first replay and the two frames in flight of the block before) and K timed ones, each
+  variant is drawn once untimed (its pipelines and uploads made before any timed replay); Then each
+  row runs beside the baseline in 3 alternations of two halves, ABBA ([the paired
+  schedule](ANDROID_DIAGNOSTICS_BENCH.md#the-paired-schedule)): a half is W = 2 replays passed over
+  after the switch and K = 4 timed ones (the tool's `--bench`: 2 rounds of blocks of W = 1
+  and K, a baseline block after every 4), each
   posted one a present as play posts them (`rd__replay_frame_async`, the same passes, pipelines,
   waits and present; no picture between ticks). The present mode is the run's (mailbox and
   uncapped on the Pixel); the bench never rebuilds the swapchain and says the mode. Three baseline
@@ -1456,7 +1456,8 @@ looks for the marks `window: bench: ` and `bench: frame ` in a release's program
   draw's (its row leaves the draw out, the levels reading the count an earlier replay left), the crack fill from the
   fog (the fog's knock-out takes the fill with it; the fill's own switch takes the fill alone), and
   any part from the passes it ends or begins.
-- **The lines** (`bench_plan.c`, `window: bench: ...`). Per frame: `bench: frame 2 of 4: a lamps
+- **The lines** (`bench_plan.c`, `window: bench: ...`). Per frame (the tool's; the window's:
+  [paired](ANDROID_DIAGNOSTICS_BENCH.md#the-paired-schedule)): `bench: frame 2 of 4: a lamps
   picture without a shadow volume (frame 1234, 1500 commands, 9000 KB): 31 variants, 2 rounds of 3
   warm-up and 10 timed replays each, a baseline after every 4; present mode mailbox; GPU stamps
   yes` (written after the frame's run: `no` where the baseline's timed replays came back without

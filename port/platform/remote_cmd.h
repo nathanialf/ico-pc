@@ -54,7 +54,12 @@
  *                                 kept for the bench as KIND
  *   bench-file KIND NAME          the frame file <files>/remote/NAME (an
  *                                 .rddump: the same frame for every build)
- *   bench-run                     the kept frames timed now
+ *   bench-run [ROWS]              the kept frames timed now; ROWS (one word,
+ *                                 bench_rows.h: families effects, scene,
+ *                                 shadows, glow, nodual, all, or parts of
+ *                                 rows' names with '_' for a space, joined
+ *                                 by '+' or ',') the rows each frame times
+ *                                 beside its baseline, every row without
  *   bench-stop                    the bench stopped between replays
  *   snap                          the bug report's picture (F12's dump)
  *   quit                          the app closed cleanly
@@ -68,6 +73,8 @@
 
 #include <stddef.h>
 #include <stdint.h>
+
+#include "bench_rows.h" /* bench-run's ROWS */
 
 #define ICO_REMOTE_LINE_MAX 256
 #define ICO_REMOTE_NAME_MAX 96
@@ -113,6 +120,8 @@ typedef struct IcoRemoteCmd {
     int kind;                       /* bench-keep, bench-file: the bench's kind (bench_plan.h) */
     char name[ICO_REMOTE_NAME_MAX]; /* bench-file: the file's name in the remote folder */
     char text[ICO_REMOTE_LINE_MAX]; /* the line as given, without its id */
+    char rows[ICO_BENCH_ROWS_TEXT]; /* bench-run: ROWS as given ("" every row) */
+    IcoBenchRows rowSel;            /* bench-run: ROWS read */
 } IcoRemoteCmd;
 
 /* One line (no newline needed): 1 a command into *out, 0 a blank or comment

@@ -414,9 +414,17 @@ int rd__cost_split_plan(const RdBenchFrame *b)
             knockRow("list 0: its draws over a quarter of the picture not drawn (priced)",
                      CBIT(RD_BENCH_C_L0_LARGE));
         }
+        /* the break's pass begins loaded, so it is no pass begun with its
+           stencil cleared: the shadow volumes' merge into it (rd_shadow_merge.c)
+           is refused and they take a pass of their own (the Pixel 4 XL: the
+           row's replays "volumes merged 0" against the baseline's 1, two
+           passes more); the name says so where the merge is on */
+        const bool merged = rd__shadow_merge_on() && HAS(RD_BENCH_C_VOLUMES);
         RdCostSplitRow *r =
-            add(RD_CS_BREAK, "list 0: SCENE's pass ended and begun once more at its middle "
-                             "(priced)");
+            add(RD_CS_BREAK, merged ? "list 0: SCENE's pass ended and begun once more at its "
+                                      "middle (the volumes' merge lost; priced)"
+                                    : "list 0: SCENE's pass ended and begun once more at its "
+                                      "middle (priced)");
         if (r) {
             r->armList = 0;
             r->armIndex = b->f.lists[0].count / 2u;

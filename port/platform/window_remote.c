@@ -600,14 +600,16 @@ static void begin(const IcoRemoteCmd *c)
     }
     case ICO_RV_BENCH_RUN: {
         WindowBenchReport rep;
-        if (!window_bench_run_now()) {
+        if (!window_bench_run_rows(c->rows[0] ? &c->rowSel : NULL)) {
             finish("failed", "no frame held for the bench (bench-keep or bench-file first), or "
                              "the bench is off or running");
             break;
         }
         window_bench_report(&rep);
-        finish("done", "the bench ended (%s): %d of %d frames, %d rows; manifest.txt written",
-               rep.ended, rep.framesRun, rep.frames, rep.rows);
+        finish("done",
+               "the bench ended (%s): %d of %d frames, %d rows (rows chosen: %s); "
+               "manifest.txt written",
+               rep.ended, rep.framesRun, rep.frames, rep.rows, rep.rowsChosen);
         break;
     }
     case ICO_RV_SNAP:

@@ -18,6 +18,7 @@
 #include "audio_host.h"
 #include "bench_pic.h"
 #include "bench_plan.h"
+#include "bench_rows.h" /* the rows the remote's bench-run chose */
 #include "diag_host.h"
 #include "dump_zip.h"
 #include "font.h" /* port/ui: the line on the screen */
@@ -101,6 +102,10 @@ static uint32_t s_play3Checked; /* the last held frame the first room's play pic
 static WindowBenchReport s_rep;
 static volatile int s_remoteStop;
 static char s_remoteWhy[128];
+/* the rows the remote's bench-run chose for the run it starts (bench_rows.h),
+   none: every row */
+static IcoBenchRows s_rows;
+static int s_rowsSet;
 /* the remote drives the pad: no run at the title or the pause by itself;
    the remote kept a frame: no frame kept by itself from then on */
 static int s_remoteDrives, s_remoteKeeps;
@@ -666,11 +671,15 @@ static void run(const char *where)
     rd_set_present_overlay(bench_overlay, NULL);
     rd_set_present_overlay_top(NULL, NULL);
     memset(&cfg, 0, sizeof(cfg));
-    cfg.w = ICO_BENCH_W;
-    cfg.k = ICO_BENCH_K;
+    /* the paired schedule: each row beside its own baseline halves, ABBA
+       (bench_plan.h ico_bench_schedule_pairs) */
+    cfg.pairs = ICO_BENCH_PAIRS;
+    cfg.w = ICO_BENCH_PAIR_W;
+    cfg.k = ICO_BENCH_PAIR_K;
     cfg.rounds = ICO_BENCH_R;
     cfg.every = ICO_BENCH_EVERY;
     cfg.frameBudgetMs = ICO_BENCH_FRAME_BUDGET_MS;
+    cfg.rows = s_rowsSet ? &s_rows : NULL; /* the remote's choice, this run alone */
     cfg.capMs = ICO_BENCH_TOTAL_CAP_MS;
     cfg.presentMode = rhi_present_mode_name();
     cfg.csvHeader = !s_csvHead;
@@ -1160,11 +1169,27 @@ int window_bench_keep_bytes(int kind, void *bytes, size_t len, char *why, size_t
 
 int window_bench_run_now(void)
 {
+    return window_bench_run_rows(NULL);
+}
+
+int window_bench_run_rows(const IcoBenchRows *rows)
+{
     if (!WINDOW_BENCH_DEFAULT || BENCH_D179 || s_rep.running ||
         (s_firstHeld >= s_nKept && window_live_held() == 0)) {
         return 0;
     }
+    s_rowsSet = rows != NULL && rows->any;
+    if (s_rowsSet) {
+        char words[256];
+        s_rows = *rows;
+        fprintf(stderr,
+                "window: bench: the rows chosen by the remote (bench-run %s): %s, the baseline "
+                "with them on every kept frame\n",
+                rows->text, ico_bench_rows_words(rows, words, sizeof(words)));
+    }
+    snprintf(s_rep.rowsChosen, sizeof(s_rep.rowsChosen), "%s", s_rowsSet ? rows->text : "all");
     run("by a command");
+    s_rowsSet = 0;
     return 1;
 }
 

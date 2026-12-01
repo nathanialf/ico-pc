@@ -94,6 +94,8 @@ FILES = "/sdcard/Android/data/%s/files" % APP
 REMOTE = FILES + "/remote"
 TAG = "IcoRemote"
 TOKEN = re.compile(r"^[A-Za-z0-9_.,+-]+$")
+# bench-run's ROWS (port/platform/bench_rows.h): one word of items joined by + or ,
+ROWS = re.compile(r"^[A-Za-z0-9_'():.-]+([+,][A-Za-z0-9_'():.-]+)*$")
 
 
 class PhoneError(Exception):
@@ -725,8 +727,9 @@ def plan_new_game_through(ph, args, steps):
 
 def bench_run_gently(ph, args):
     """bench-run with the heat watched: too warm, the bench stopped gently"""
+    rows = getattr(args, "rows", "") or ""
     try:
-        ph.cmd(["bench-run"], timeout=args.bench_timeout)
+        ph.cmd(["bench-run"] + ([rows] if rows else []), timeout=args.bench_timeout)
     except PhoneError as e:
         if e.kind == "warm":
             ph.log("too warm: stopping the bench gently")
@@ -782,6 +785,10 @@ def main(argv, adb=None):
     r.add_argument("--start-timeout", type=float, default=600.0)
     r.add_argument("--helper-timeout", type=float, default=300.0)
     r.add_argument("--bench-timeout", type=float, default=1200.0)
+    r.add_argument("--rows", default="",
+                   help="the rows each kept frame times beside its baseline (bench-run ROWS: "
+                        "effects, scene, shadows, glow, nodual, all, or parts of row names with _ "
+                        "for a space, joined by +)")
     r.add_argument("--scenes-timeout", type=float, default=3600.0)
     r.add_argument("--pauses", type=int, default=4)
     r.add_argument("--keep-timeout", type=float, default=120.0)
@@ -797,6 +804,10 @@ def main(argv, adb=None):
         return 2
     if args.what == "run" and not TOKEN.match(args.label):
         print("phone_run: --label holds letters, digits and _.,+- alone", file=sys.stderr)
+        return 2
+    if args.what == "run" and args.rows and not ROWS.match(args.rows):
+        print("phone_run: --rows is one word: letters, digits and _-'():. joined by + or ,",
+              file=sys.stderr)
         return 2
     label = getattr(args, "label", "") or ""
     steps = []

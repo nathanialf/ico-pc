@@ -212,7 +212,9 @@ page's do ([Reading the entries](TESTING_PROGRAMS.md#reading-the-entries)).
 - `remote_cmd_test.c`: an rc build's remote's commands (`new-game`: nothing pressed once the game
   left the title) (`remote_cmd.h`,
   [ANDROID_REMOTE.md](ANDROID_REMOTE.md#the-commands)): every verb with its arguments and
-  defaults, the refusals word for word in part, the buttons' and sticks' words both ways, the
+  defaults (`bench-run ROWS`: every row without it or with `all`, a family and a part of a
+  name, families in any case; refused: two words, an empty item, a character not taken), the
+  refusals word for word in part, the buttons' and sticks' words both ways, the
   presses' pad scripts (a hold's buttons as the rest), the command files' names and completeness,
   the helpers' presses on every screen and the boy in play (`remote_cmd`).
 - `remote_status_test.c`: the remote's status (`remote_status.h`,

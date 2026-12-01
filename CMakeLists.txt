@@ -731,6 +731,7 @@ if(TARGET ico_pc AND NOT ICO_HEADLESS)
                                       port/platform/capture_trigger.c
                                       port/platform/window_bench.c
                                       port/platform/bench_plan.c
+                                      port/platform/bench_rows.c
                                       port/platform/bench_pic.c
                                       port/platform/bench_live.c
                                       port/platform/window_live.c

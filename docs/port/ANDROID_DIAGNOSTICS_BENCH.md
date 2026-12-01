@@ -118,8 +118,9 @@ made NOPs`.
 
 **List 3, the shadow** (the bench's classes, `rd_bench.h` `RD_BENCH_C_*`):
 - `list 3: the shadow window off: no reset, volumes, count, levels or composites (priced)`: every
-  command of the shadow knocked out, list 3's upper bound (nothing of it drawn, no pass ended for
-  it, SCENE's stencil not stored for a count);
+  command of the shadow passed over at the walk (pinned, below), list 3's upper bound with every
+  scan's plan the baseline's (so the plans' own work for them stays: SCENE's pass in list 0 still
+  stores its stencil for the count);
 - `list 3: the shadow volumes' stencil draws not drawn, their box kept (priced)`: the strips' draws
   left out in `doShadowStripIn` after the box took their vertices, so the count reads 0 and the
   composites are drawn over the same box, failing their alpha test everywhere;
@@ -264,3 +265,123 @@ colour 0.0/16.7 depth 0.0/20.9; 3 list 3 count colour 0.0/0.4 depth
 With a break row's delta (the ms a reload of SCENE costs) and the MB a reload moves from this
 line, a reader can multiply out what the other reloads of the frame cost. Test: `rd_cost_split_ab`
 ([TESTING_PROGRAMS_RENDER_2.md](TESTING_PROGRAMS_RENDER_2.md)).
+
+## Rows that keep the baseline's plans
+
+A knock-out row made its commands NOPs in the bench's copy of the frame, so every scan before the
+walk saw the frame without them and planned the rest anew. Three rows measured more than their
+name on the Pixel 4 XL: `list 11 not drawn` let the softening fold into the reduction (the pause
+menu's draws onto SCENE refuse that fold, `rd_soft_fold.c`), so the row also took the softening's
+composite pass away; `list 3: the shadow count's pass not drawn` came out 3 passes and 6 draws
+above the baseline (the volumes' merge, the count target's clear and the shadow box planned
+without the resolve); `list 0: its alpha-tested and blended draws not drawn` read 15.9 ms slower
+with 17 draws fewer on the lamps frame.
+
+A row whose commands are a part of the picture without a plan of their own is now pinned
+(`rd_bench.c` `rd_bench_pins`, `RdBenchVariant.pin`): a list whole, list 0's classes (its
+alpha-tested and blended draws, its large draws) and list 3's (the volumes, the window, the count,
+the levels, the composites, each alone). Its commands stay in the frame for every scan, and the
+walk passes over them (`port/render/rd_bench_skip.h`, one test a command in `rd_replay.c`): every
+plan is the baseline's, the row's draws are not drawn. What stays is the plans' own work for them:
+a pass held open for them, a store a later read of theirs asked for, the vertex pre-pass of their
+meshes. Of the cost split's list 3 rows, the window and the three composites are pinned; the
+volumes', the count's and the levels' rows, the DATE copies and the extra break are modes read at
+their own sites (above), which keep every scan's plan as well and also keep the shadow box. Where
+the shadow count or a level is passed over by a pinned knock-out (the parts set's rows,
+`rd_replay_tool --bench`), the shadow box has no count of this replay to bound the composites by
+(`rd_shadow_box.c` `rd__shadow_box_count_done` runs with the count's draw), so the composites after
+it are drawn whole: those rows still hold that much of the composites' work.
+
+An effect's knock-out is not pinned: the fog, the glow's classes, the aura, the motion blur, the
+softening and its parts, the reduction. Their plans are their own work (the softening's fold into
+the reduction, the glow's light plan as a whole); the glow's single passes keep the frame's light
+plan by their own pin (`rd__cost_split_glow_pin`, above).
+
+Three rows change a plan that is not theirs by what they are, and say it in their names:
+`the present from SCENE, the softening then in its own pass (priced: the picture changes)` (where
+the softening folds into the reduction: the fold refuses the present from SCENE,
+`rd_soft_fold.c`, so the row also draws the softening's composite pass again; the Pixel 4 XL's
+row read one pass and two draws more, as the softening's own-pass row);
+`list 0: SCENE's pass ended and begun once more at its middle (the volumes' merge lost; priced)`
+(where the volumes are merged into SCENE's pass: the pass begun again loads its stencil, so the
+merge, which wants a pass begun with its stencil cleared, refuses it and the volumes take a pass
+of their own, `rd_shadow_merge.c`; the Pixel 4 XL's rows read "volumes merged 0" against the
+baseline's 1 and two passes more); and the knock-out of every glow class, `the glow: none of it
+drawn (priced)`, which is the whole chain with its plan.
+
+## What each row changed
+
+Every row's line and CSV row say what it changed beside its time, so a row that measures more than
+its name shows it. Each timed replay's record gives the passes, draws and VU triangles, and the
+attachments' megabytes loaded and stored by the passes' load and store ops (colour and depth,
+`RdPerfRecord.colorLoadBytes` ... `depthStoreBytes`, as `rhi_traffic.h` counts them) and the
+passes' render areas in megapixels (`passTexels`: the texels each pass covers, not fragments
+shaded; no fragment count exists). A row's line ends with each against its baselines:
+
+`... | cuts: ... | against its baselines: passes +1, draws +0, loaded +16.7 MB, stored +0.0 MB,
+pass area +0.00 Mpx | paired +3.00 ms (IQR +3.00 to +3.00, n 12; alternations +2.80 to +3.10, 3)
+| pinned: its commands passed over at the replay, every plan the baseline's | FLAGGED, not what
+its name says: passes_up+loaded_up+slower` (the figures illustrative)
+
+Each difference is the median of the row's timed replays less its alternation's baseline replays
+at the same place (the paired schedule below). A row that leaves work out (`RdBenchVariant.removes`:
+a knock-out, a cost split row but the extra breaks, the crack fill off or without its taps, the
+motion blur's and the softening's parts left out, DATE's set-ups left out) is flagged
+(`bench_plan.h` `ICO_BENCH_FLAG_*`) where its passes rose (`passes_up`), its loaded megabytes rose
+by more than 0.25 MB (`loaded_up`), or its picture came out slower outside the noise (`slower`);
+any row whose alternations' range spans 0 is `inside_noise`. A flagged row is mislabelled until
+the code explains it.
+
+The CSV keeps its first 30 columns as they were (tools read the frame at 0, the name at 3, the
+picture at 9 and the delta at 18) and adds after them: `loaded_mb, stored_mb, area_mpx` (the row's
+medians), `d_passes, d_draws, d_loaded_mb, d_stored_mb, d_area_mpx` (against its baselines),
+`pair_ms, pair_q1_ms, pair_q3_ms, pair_n, pair_lo_ms, pair_hi_ms, pair_runs` (the paired times),
+`removes, pinned, families, flags` (the flags' words joined by `+`, `none` for none).
+
+## The paired schedule
+
+The rounds' schedule timed each row as one block of 10 replays in each of 2 rounds, against the
+mean of the baseline blocks before and after it, a baseline block after every 4 rows. On the
+Pixel 4 XL (two runs of one build and one run of the next, the same eight kinds of frame):
+
+- within one frame, the baseline's single replays spread 1.1 to 4.6 ms between their quartiles,
+  and its block medians drifted 0.6 to 4.1 ms over a run (6.6 and 9.3 ms in one run of the first
+  room's play frame);
+- a row's two rounds differed by 0.2 to 0.8 ms at the median of a frame's rows, 0.6 to 2.1 ms at
+  their 90th percentile (5.3 and 12.1 ms in that run), and 5 to 23 of a frame's 14 to 70 rows
+  timed in both rounds had rounds on both sides of 0;
+- the same row on the same kind of frame in the two runs of one build differed by 0.2 to 0.6 ms at
+  the median of the rows and 0.5 to 1.8 ms at their 90th percentile, but by up to 18 ms on single
+  rows (the shadow levels above the cap on the hall's frame; list 11 not drawn on the dark frame,
+  whose two runs kept different pictures 7 ms apart), and by 2.8 ms at the median on the first
+  room's play frame in the run whose baseline drifted 9.3 ms.
+
+The window now times each row beside its own baseline (`bench_plan.h`
+`ico_bench_schedule_pairs`): 3 alternations a row of a baseline half and the row's half, ABBA (the
+first alternation the baseline first, the second the row first, the third the baseline first), so
+a drift slower than a half cancels in each alternation and a linear one over two; a half is 2
+replays passed over after the switch (the first after the threads were idle times the idle gap,
+the second the render thread's walk before the frames in flight are full; the pipelines are made
+in the untimed pass before) and 4 timed. A row's paired differences are its timed replays less
+the baseline half's at the same place (12 a row), their median and quartiles printed; each
+alternation's median gives the range the noise flag reads. That is 36 replays a row where the
+rounds' schedule took about 32.5 (its 26 and a quarter of a baseline block's 13 in each round);
+the baseline's own replays come from every row's halves. The old delta (column 18) is still
+computed on the same blocks: each row's half against its alternation's baseline half. Which of
+the two is tighter on the phone is not known until a run prints both.
+
+## Rows chosen by the host
+
+The run's cap times about two frames of 70 rows on the Pixel 4 XL. The remote's `bench-run ROWS`
+([ANDROID_REMOTE.md](ANDROID_REMOTE.md)) names the rows each kept frame times beside its baseline
+(`port/platform/bench_rows.h`): one word of items joined by `+` or `,`, each a family (`effects`:
+the motion blur, the softening, the aura, the fog and the crack fill, the reduction and the
+present, the pause menu; `scene`: list 0 and the scene's draw paths; `shadows`: list 3; `glow`:
+the glow's chain, lamps, mask and paste; `nodual`: the scene without dual-source blending and its
+helpers; `all`) or a part of a row's name with `_` for a space, matched without case
+(`motion_blur_off`). Each frame then says `bench: frame 1 | the rows chosen by the host (effects,
+rows named like "list 3: the shadow count"): 21 of the 69 offered rows run, the baseline with
+them`, and the window `window: bench: the rows chosen by the remote (bench-run
+effects+list_3:_the_shadow_count): ...` (the figures illustrative). `tools/phone_run.py run ...
+--rows ROWS` sends it; rd_replay_tool's bench takes the tests' `ICO_RD_BENCH_ROWS=ROWS` and
+`ICO_RD_BENCH_PAIRED=N` (no config key).

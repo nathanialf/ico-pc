@@ -26,6 +26,7 @@
 #include "rd_onepass.h"      /* the one-pass blend's candidate */
 #include "rd_nodual_bench.h" /* the scene without dual-source blending */
 #include "rd_bench_pipes.h"  /* the lamp frames' undoings (rd_bench_undo.c) */
+#include "rd_bench_skip.h"   /* the pinned rows' actions passed over at the walk */
 #include "rd_why_fake.h"
 #include "rd_comp_spec.h"
 #include "rd_alpha_drop.h"
@@ -862,7 +863,8 @@ static bool prepare(RdBenchFrame *b)
         }
         b->orig[l] = malloc((size_t)n * sizeof(RdCmd));
         b->cls[l] = calloc(n, sizeof(uint32_t));
-        ok = b->orig[l] && b->cls[l];
+        b->skip[l] = calloc(n, 1);
+        ok = b->orig[l] && b->cls[l] && b->skip[l];
         if (ok) {
             memcpy(b->orig[l], b->f.lists[l].cmds, (size_t)n * sizeof(RdCmd));
         }
@@ -982,9 +984,12 @@ static void releaseCopies(RdBenchFrame *b)
         }
         free(b->orig[l]);
         free(b->cls[l]);
+        free(b->skip[l]);
         b->orig[l] = NULL;
         b->cls[l] = NULL;
+        b->skip[l] = NULL;
     }
+    rd__bench_skip_clear(); /* nothing of this frame read at a walk after it */
 }
 
 bool rd_bench_frame_load(RdBenchFrame *b, const void *bytes, size_t len, const char *path)
@@ -1896,10 +1901,19 @@ int rd_bench_candidates(const RdBenchFrame *b, RdBenchVariant *out, int max)
              RD_BENCH_S_WALK_KEEP, 1);
     }
     if (HAS(RD_BENCH_C_REDUCTION)) {
+        /* the softening's fold into the reduction refuses the present from
+           SCENE (rd_soft_fold.c RD_SF_WHY_PRESENT): where it folds, this row
+           also draws the softening's composite pass again (the Pixel 4 XL:
+           +1 pass, +2 draws, as the softening's own-pass row), so its name
+           says so */
+        const bool unfolds =
+            !rd__present_scene_on() && HAS(RD_BENCH_C_SOFTEN) && rd__soft_fold_on();
         cand(out, max, &n,
              rd__present_scene_on()
                  ? "the present from DISPLAY, the reduction drawn (priced: the picture changes)"
-                 : "the present from SCENE (priced: the picture changes)",
+             : unfolds ? "the present from SCENE, the softening then in its own pass (priced: the "
+                         "picture changes)"
+                       : "the present from SCENE (priced: the picture changes)",
              RD_BENCH_S_SCENE, 0);
     }
     /* list 3, list 0 and the glow split into their parts (rd_cost_split.h):
@@ -2078,8 +2092,12 @@ int rd_bench_variants_of(const RdBenchFrame *b, int set, RdBenchVariant *out, in
         return oneSet(b, out, max);
     }
 #endif
-    return set == RD_BENCH_SET_CANDIDATES ? rd_bench_candidates(b, out, max)
-                                          : rd_bench_variants(b, out, max);
+    const int n = set == RD_BENCH_SET_CANDIDATES ? rd_bench_candidates(b, out, max)
+                                                 : rd_bench_variants(b, out, max);
+    for (int v = 0; v < n; v++) {
+        rd_bench_variant_marks(&out[v]); /* pin, removes, families */
+    }
+    return n;
 }
 
 #undef HAS
@@ -2285,10 +2303,205 @@ uint32_t rd_bench_apply(RdBenchFrame *b, const RdBenchVariant *v)
             }
         }
     }
+    rd__bench_skip_clear(); /* the threads idle: no walk reads it now */
     const uint32_t n = rd_bench_mask(&b->f, b->orig, b->cls, v->classes, lists);
     rd__bench_undo_frame(&b->f); /* the frame the lamp frames' undoings act on */
     switchSet(v->sw);
-    return n + rd__cost_split_knock(&b->f); /* a cost split row's commands (rd_cost_split.h) */
+    const uint32_t k = rd__cost_split_knock(&b->f); /* a cost split row's commands */
+    if (v->pin) {
+        /* the pinned form: the commands back in the frame for every scan,
+           passed over at the walk (rd_bench_skip.h) */
+        const uint32_t m = rd_bench_pin_skips(&b->f, b->orig, b->skip);
+        for (int l = 0; l < RD_LIST_COUNT; l++) {
+            rd__bench_skip_set(l, b->skip[l], b->f.lists[l].count);
+        }
+        return m;
+    }
+    return n + k;
+}
+
+/* ------------------------------------------------- pinned rows, the marks */
+
+#define PIN_CLASSES                                                                                \
+    (RD_BENCH_BIT(RD_BENCH_C_ACTION) | RD_BENCH_BIT(RD_BENCH_C_VOLUMES) |                          \
+     RD_BENCH_BIT(RD_BENCH_C_WINDOW) | RD_BENCH_BIT(RD_BENCH_C_LEVELS) |                           \
+     RD_BENCH_BIT(RD_BENCH_C_COMPOSITES) | RD_BENCH_BIT(RD_BENCH_C_RESOLVE) |                      \
+     RD_BENCH_BIT(RD_BENCH_C_LEVEL0) | RD_BENCH_BIT(RD_BENCH_C_LEVEL1) |                           \
+     RD_BENCH_BIT(RD_BENCH_C_LEVEL2) | RD_BENCH_BIT(RD_BENCH_C_COMP0) |                            \
+     RD_BENCH_BIT(RD_BENCH_C_COMP1) | RD_BENCH_BIT(RD_BENCH_C_COMP2) |                             \
+     RD_BENCH_BIT(RD_BENCH_C_L0_ALPHA) | RD_BENCH_BIT(RD_BENCH_C_L0_LARGE))
+
+bool rd_bench_pins(uint32_t classes, uint32_t lists)
+{
+    if (lists != 0u) {
+        return true;
+    }
+    return classes != 0u && (classes & ~PIN_CLASSES) == 0u;
+}
+
+uint32_t rd_bench_pin_skips(RdFrame *f, RdCmd *const orig[RD_LIST_COUNT],
+                            uint8_t *const skip[RD_LIST_COUNT])
+{
+    uint32_t n = 0;
+    for (int l = 0; l < RD_LIST_COUNT; l++) {
+        RdCmdList *list = &f->lists[l];
+        if (!list->count || !orig[l] || !skip[l]) {
+            continue;
+        }
+        memset(skip[l], 0, list->count);
+        for (uint32_t i = 0; i < list->count; i++) {
+            if (list->cmds[i].type == RDC_NOP && orig[l][i].type != RDC_NOP &&
+                !rd__cmd_is_state(orig[l][i].type)) {
+                list->cmds[i] = orig[l][i];
+                skip[l][i] = 1;
+                n++;
+            }
+        }
+    }
+    return n;
+}
+
+/* a switch's families (../platform/bench_rows.h) */
+static unsigned swFamily(int sw)
+{
+    switch (sw) {
+    case RD_BENCH_S_NV_BREAK:
+    case RD_BENCH_S_NV_OPEN:
+    case RD_BENCH_S_DATE_ONE:
+    case RD_BENCH_S_OWN_PASS:
+    case RD_BENCH_S_VOLUME_FS:
+    case RD_BENCH_S_COMP_SPEC:
+    case RD_BENCH_S_NO_DATE_SETUP:
+    case RD_BENCH_S_NO_BOX:
+    case RD_BENCH_S_SHADOW_PS2:
+    case RD_BENCH_S_SHADOW_UNCAP:
+    case RD_BENCH_S_TENT_SKIP:
+    case RD_BENCH_S_TENT_TWO:
+    case RD_BENCH_S_STEP_HOIST:
+        return ICO_BENCH_FAM_SHADOWS;
+    case RD_BENCH_S_ALPHA_DROP:
+        return ICO_BENCH_FAM_SHADOWS | ICO_BENCH_FAM_NODUAL;
+    case RD_BENCH_S_LAMPS_1X:
+    case RD_BENCH_S_LAMPS_FULL:
+    case RD_BENCH_S_PASTE_SPEC:
+    case RD_BENCH_S_MASK_SPEC:
+    case RD_BENCH_S_GLOW_FOLD:
+    case RD_BENCH_S_LAMPS_AREA:
+    case RD_BENCH_S_PIPES_FRESH:
+    case RD_BENCH_S_PIPES_CACHED:
+    case RD_BENCH_S_PIPES_LAMPS4:
+    case RD_BENCH_S_ARENA_OLD:
+    case RD_BENCH_S_HELD_TWICE:
+        return ICO_BENCH_FAM_GLOW;
+    case RD_BENCH_S_FX_PLAIN:
+    case RD_BENCH_S_FX_BLEND:
+        return ICO_BENCH_FAM_GLOW | ICO_BENCH_FAM_EFFECTS;
+    case RD_BENCH_S_FILTER:
+    case RD_BENCH_S_SCOPES:
+    case RD_BENCH_S_PASSES:
+    case RD_BENCH_S_CULL:
+    case RD_BENCH_S_NATIVE:
+    case RD_BENCH_S_NATIVE_SHARE:
+    case RD_BENCH_S_VTX_POS:
+    case RD_BENCH_S_SETS_APART:
+    case RD_BENCH_S_WALK_KEEP:
+    case RD_BENCH_S_ZFIRST:
+    case RD_BENCH_S_ALPHA_PLAN:
+    case RD_BENCH_S_VU_LEAN:
+    case RD_BENCH_S_VU_LEAN_ND:
+        return ICO_BENCH_FAM_SCENE;
+    case RD_BENCH_S_ONEPASS:
+    case RD_BENCH_S_RUN_PASSES:
+        return ICO_BENCH_FAM_SCENE | ICO_BENCH_FAM_NODUAL;
+    case RD_BENCH_S_NO_DUAL:
+    case RD_BENCH_S_NO_DUAL_ONEPASS:
+    case RD_BENCH_S_NO_DUAL_ADROP:
+    case RD_BENCH_S_NO_DUAL_FASTPS:
+    case RD_BENCH_S_NO_DUAL_ALL:
+    case RD_BENCH_S_NO_DUAL_NARROW:
+        return ICO_BENCH_FAM_NODUAL;
+    case RD_BENCH_S_FAKE:
+    case RD_BENCH_S_WHY_FAKE:
+        return ICO_BENCH_FAM_ALL; /* the tests' planted rows: run under every choice */
+    case RD_BENCH_S_NONE:
+        return 0u;
+    default:
+        /* the effects' own forms and splits: the present, the crack fill and the
+           fog, the reduction, the motion blur, the softening, the aura, the pause
+           menu's dim, the clear cut of AURA_WORK, the post cost and aura cost
+           rows */
+        return ICO_BENCH_FAM_EFFECTS;
+    }
+}
+
+/* classes' families */
+static unsigned classFamily(uint32_t classes)
+{
+    unsigned fam = 0;
+    const uint32_t shadows =
+        PIN_CLASSES & ~(RD_BENCH_BIT(RD_BENCH_C_ACTION) | RD_BENCH_BIT(RD_BENCH_C_L0_ALPHA) |
+                        RD_BENCH_BIT(RD_BENCH_C_L0_LARGE));
+    const uint32_t glow = RD_BENCH_BIT(RD_BENCH_C_LAMPS_SETUP) | RD_BENCH_BIT(RD_BENCH_C_LAMPS) |
+                          RD_BENCH_BIT(RD_BENCH_C_MASK) | RD_BENCH_BIT(RD_BENCH_C_CHAIN) |
+                          RD_BENCH_BIT(RD_BENCH_C_PASTE) | RD_BENCH_BIT(RD_BENCH_C_GLOW_OTHER);
+    const uint32_t scene = RD_BENCH_BIT(RD_BENCH_C_L0_ALPHA) | RD_BENCH_BIT(RD_BENCH_C_L0_LARGE);
+    fam |= (classes & shadows) ? ICO_BENCH_FAM_SHADOWS : 0u;
+    fam |= (classes & glow) ? ICO_BENCH_FAM_GLOW : 0u;
+    fam |= (classes & scene) ? ICO_BENCH_FAM_SCENE : 0u;
+    fam |= (classes & ~(shadows | glow | scene | RD_BENCH_BIT(RD_BENCH_C_ACTION)))
+               ? ICO_BENCH_FAM_EFFECTS
+               : 0u;
+    return fam;
+}
+
+/* name begins with prefix */
+static bool starts(const char *name, const char *prefix)
+{
+    return strncmp(name, prefix, strlen(prefix)) == 0;
+}
+
+void rd_bench_variant_marks(RdBenchVariant *v)
+{
+    unsigned fam = classFamily(v->classes);
+    for (int l = 0; l < RD_LIST_COUNT; l++) {
+        if ((v->lists >> l) & 1u) {
+            fam |= l == 3   ? ICO_BENCH_FAM_SHADOWS
+                   : l <= 6 ? ICO_BENCH_FAM_SCENE
+                   : l == 7 ? ICO_BENCH_FAM_GLOW | ICO_BENCH_FAM_EFFECTS
+                            : ICO_BENCH_FAM_EFFECTS;
+        }
+    }
+    bool removes = v->classes != 0u || v->lists != 0u;
+    if (v->sw >= RD_BENCH_S_CS0 && v->sw <= RD_BENCH_S_CS_LAST) {
+        /* the cost split's rows: their family by their name's head, all but
+           the extra break leave work out (rd_cost_split.h) */
+        const RdCostSplitRow *row = rd__cost_split_row(v->sw - RD_BENCH_S_CS0);
+        fam |= starts(v->name, "list 3")     ? ICO_BENCH_FAM_SHADOWS
+               : starts(v->name, "list 0")   ? ICO_BENCH_FAM_SCENE
+               : starts(v->name, "the glow") ? ICO_BENCH_FAM_GLOW
+                                             : ICO_BENCH_FAM_EFFECTS;
+        removes = row == NULL || row->kind != RD_CS_BREAK;
+    } else if (v->sw != RD_BENCH_S_NONE) {
+        fam |= swFamily(v->sw);
+        switch (v->sw) {
+        case RD_BENCH_S_NO_CRACK:
+        case RD_BENCH_S_CRACK_TAPS:
+        case RD_BENCH_S_NO_DATE_SETUP:
+        case RD_BENCH_S_PC_MB_NO_DRAW:
+        case RD_BENCH_S_PC_MB_OFF:
+        case RD_BENCH_S_PC_MB_NEAREST:
+        case RD_BENCH_S_PC_MB_NO_DISPLAY:
+        case RD_BENCH_S_PC_MB_NO_SCENE:
+        case RD_BENCH_S_PC_SOFT_ONE_TAP:
+            removes = true;
+            break;
+        default:
+            break;
+        }
+    }
+    v->fam = (uint8_t)(strcmp(v->name, "baseline") == 0 ? ICO_BENCH_FAM_ALL : fam);
+    v->removes = (uint8_t)(removes && v->sw != RD_BENCH_S_FAKE);
+    v->pin = (uint8_t)(v->sw != RD_BENCH_S_FAKE && rd_bench_pins(v->classes, v->lists));
 }
 
 bool rd_bench_post(RdBenchFrame *b)

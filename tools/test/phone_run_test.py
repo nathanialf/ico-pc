@@ -19,8 +19,9 @@ done at the next read.  The cases:
     refused;
   - a new run told from the old by its run id;
   - the plan first-room-bench end to end through main(): the commands in
-    order, the load exact, the summary line; a load through the checkpoint
-    refused unless allowed.
+    order, the load exact, the summary line; --rows carried by its bench-run
+    and a malformed one refused; a load through the checkpoint refused unless
+    allowed.
 """
 import io
 import json
@@ -384,6 +385,23 @@ def case_plan(root):
                 r"of 1 frames timed, 41 rows, 3 of 100 pictures differing; battery 30\.0 C; 4 "
                 r"files in .*rc9$", last) is not None, "the summary line: %r" % last)
     ok(os.path.isfile(os.path.join(out, "rc9", "bench-1.csv")), "the CSV pulled")
+    # --rows: the bench-run carries the host's rows (bench_rows.h); a word with a
+    # space or an empty item refused before anything is sent
+    f.put({"game": game(), "files": {"logs/ico-pc.log": "log\n", "logs/bench-1.csv": "csv\n",
+                                     "remote/status.txt": "seq=1\nend=1\n"},
+           "connect_10.0.0.5:5555": "connected to 10.0.0.5:5555"})
+    buf = io.StringIO()
+    with redirect_stdout(buf):
+        rc = pr.main(["--device", "10.0.0.5:5555", "--out", out, "--tick", "0.01", "run",
+                      "first-room-bench", "--label", "rc9rows", "--rows",
+                      "effects+motion_blur_off"], adb=f.adb())
+    verbs = f.get()["game"].get("verbs", [])
+    ok(rc == 0 and verbs[-1:] == ["bench-run effects+motion_blur_off"],
+       "--rows: bench-run ROWS sent (%d): %s" % (rc, verbs))
+    for bad in ("effects glow", "effects++glow", "glow;scene"):
+        ok(pr.main(["--device", "10.0.0.5:5555", "--out", out, "run", "first-room-bench",
+                    "--label", "rc9bad", "--rows", bad], adb=f.adb()) == 2,
+           "--rows %r refused" % bad)
     # a load through the checkpoint: refused unless allowed
     f.put({"game": game(load_word="checkpoint"), "files": {},
            "connect_10.0.0.5:5555": "connected to 10.0.0.5:5555"})

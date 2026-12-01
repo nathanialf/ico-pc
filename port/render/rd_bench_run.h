@@ -227,6 +227,13 @@ typedef struct RdBenchRunCfg {
 #if ICO_DIAG179
     int d179PicOnly; /* issue 179's test build: the picture check alone (no timed blocks) */
 #endif
+    /* the paired schedule (bench_plan.h ico_bench_schedule_pairs): its
+       alternations a row (w the replays passed over after each switch, k the
+       timed ones a half); 0 the rounds' schedule (rounds, every) */
+    int pairs;
+    /* the rows the host chose (../platform/bench_rows.h; NULL every row): every
+       kept frame runs the baseline and those alone */
+    const struct IcoBenchRows *rows;
 } RdBenchRunCfg;
 
 typedef struct RdBenchRunOut {
