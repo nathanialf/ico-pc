@@ -215,7 +215,7 @@ def num(st, key, default=0):
 
 class Phone:
     def __init__(self, adb, device, tick=1.0, hung_after=20.0, max_temp=42.0, log=None,
-                 health_every=5.0):
+                 health_every=5.0, stop_battery=15, falling_under=25):
         # the adb program, or a list (a program and its first arguments: the
         # tests' fake)
         self.adb = list(adb) if isinstance(adb, (list, tuple)) else [adb]
@@ -226,6 +226,13 @@ class Phone:
         self.tick = tick
         self.hung_after = hung_after
         self.max_temp = max_temp
+        # the battery guard: the level (percent) at which a run stops gently,
+        # and the level under which a falling level while not charging stops
+        # it too (the game's load can drain it faster than a charger fills it)
+        self.stop_battery = stop_battery
+        self.falling_under = falling_under
+        self.last_level = None
+        self.guard = True  # off while a battery stop itself runs
         self.log = log or (lambda s: print("[phone_run] " + s, flush=True))
         self.next_id = 0
         self.last_seq = None
@@ -306,9 +313,39 @@ class Phone:
         return st
 
     def battery_c(self):
+        return self.battery()["temp"]
+
+    def battery(self):
+        """dumpsys battery: the level (percent), the status (2 charging, 3
+        discharging, 4 not charging, 5 full) and the temperature (C); None
+        for a field not read"""
         rc, out, _ = self.shell("dumpsys battery", timeout=20)
-        m = re.search(r"temperature:\s*(-?\d+)", out) if rc == 0 else None
-        return int(m.group(1)) / 10.0 if m else None
+        out = out if rc == 0 else ""
+
+        def field(name):
+            m = re.search(r"^\s*%s:\s*(-?\d+)" % name, out, re.M)
+            return int(m.group(1)) if m else None
+
+        t = field("temperature")
+        return {"level": field("level"), "status": field("status"),
+                "temp": t / 10.0 if t is not None else None}
+
+    def battery_guard(self, b=None):
+        """raises PhoneError("battery") when the level is under stop_battery,
+        or when the phone is not charging (status not 2 or 5) and the level
+        has fallen since the last read while under falling_under"""
+        b = b or self.battery()
+        lv, stt = b["level"], b["status"]
+        prev, self.last_level = self.last_level, lv if lv is not None else self.last_level
+        if lv is None:
+            return b
+        if lv < self.stop_battery:
+            raise PhoneError("battery", "the battery is at %d %% (status %s), under the stop "
+                             "level %d %%" % (lv, stt, self.stop_battery))
+        if (stt not in (2, 5) and lv < self.falling_under and prev is not None and lv < prev):
+            raise PhoneError("battery", "the battery fell from %d to %d %% while not charging "
+                             "(status %s), under %d %%" % (prev, lv, stt, self.falling_under))
+        return b
 
     def pid(self):
         rc, out, _ = self.shell("pidof %s" % APP, timeout=20)
@@ -344,7 +381,8 @@ class Phone:
             raise PhoneError("crashed", "the app's process is gone (a crash or a close)")
         if running and not self.in_front():
             raise PhoneError("background", "the app is not in front")
-        c = self.battery_c()
+        b = self.battery_guard() if self.guard else self.battery()
+        c = b["temp"]
         if c is not None and c > self.max_temp:
             raise PhoneError("warm", "the battery is at %.1f C (the limit %.1f C)"
                              % (c, self.max_temp))
@@ -808,6 +846,7 @@ def plan_new_game_through(ph, args, steps):
     runs = 0
     m = {}
     for n in range(max(1, args.pauses)):
+        ph.battery_guard()  # between benches
         if n > 0:
             ph.cmd(["unpause"], timeout=args.helper_timeout)
         ph.cmd(["pause"], timeout=args.helper_timeout)
@@ -831,8 +870,9 @@ def bench_run_gently(ph, args):
         ph.cmd(["bench-run"] + ([rows] if rows else []), timeout=args.bench_timeout,
                bench_holds=False)
     except PhoneError as e:
-        if e.kind == "warm":
-            ph.log("too warm: stopping the bench gently")
+        if e.kind in ("warm", "battery"):
+            ph.log("%s: stopping the bench gently" % ("too warm" if e.kind == "warm"
+                                                       else "the battery low"))
             try:
                 ph.send(["bench-stop"])
             except PhoneError:
@@ -1022,7 +1062,7 @@ def cool_down(ph, args):
     """before a frame: above --max-temp the run ends; above --cool-to (when
     given) the app is left idle until the battery is back under it, at most
     --cool-timeout s (a wait on the status, nothing sent)"""
-    c = ph.battery_c()
+    c = ph.battery_guard()["temp"]  # the level, between benches
     if c is not None and c > args.max_temp:
         raise PhoneError("warm", "the battery is at %.1f C before a frame (the limit %.1f C)"
                          % (c, args.max_temp))
@@ -1381,6 +1421,12 @@ def main(argv, adb=None):
     r.add_argument("--title-benches", type=int, default=4)
     r.add_argument("--control-settle", type=int, default=30)
     r.add_argument("--play-seconds", type=float, default=25.0)
+    r.add_argument("--min-battery", type=int, default=30,
+                   help="refuse to start under this battery level (percent)")
+    r.add_argument("--stop-battery", type=int, default=15,
+                   help="stop gently (pause, pull, quit the game) under this level")
+    r.add_argument("--falling-under", type=int, default=25,
+                   help="stop gently when not charging and the level falls under this")
     r.add_argument("--frames", default="",
                    help="frames-bench: the folder of frames (manifest.tsv or *.rddump)")
     r.add_argument("--no-restart", action="store_true",
@@ -1408,7 +1454,9 @@ def main(argv, adb=None):
     ph = None
     try:
         ph = Phone(adb or find_adb(args.adb), args.device, tick=args.tick,
-                   hung_after=args.hung_after, max_temp=args.max_temp)
+                   hung_after=args.hung_after, max_temp=args.max_temp,
+                   stop_battery=getattr(args, "stop_battery", 15),
+                   falling_under=getattr(args, "falling_under", 25))
         ph.connect()
         if args.what == "status":
             st = ph.status()
@@ -1434,7 +1482,14 @@ def main(argv, adb=None):
         fn, kind = PLANS[args.plan]
         if args.plan != "frames-bench":
             args.kind = args.kind or kind or "effects"
-        c0 = ph.battery_c()
+        b0 = ph.battery()
+        if b0["level"] is not None and b0["level"] < args.min_battery:
+            # refused before anything is sent or installed
+            raise PhoneError("battery-start", "the battery is at %d %% (status %s): under "
+                             "--min-battery %d %%, nothing started (let it charge)"
+                             % (b0["level"], b0["status"], args.min_battery))
+        ph.battery_guard(b0)
+        c0 = b0["temp"]
         if c0 is not None and c0 > args.max_temp:
             raise PhoneError("warm", "the battery is at %.1f C before the start (the limit %.1f C)"
                              % (c0, args.max_temp))
@@ -1447,13 +1502,54 @@ def main(argv, adb=None):
             "; %d files in %s" % (len(got), dest) if dest else ""))
         return 0
     except PhoneError as e:
-        if ph is not None and args.what == "run" and e.kind not in ("usage", "connection"):
+        if ph is not None and args.what == "run" and e.kind == "battery":
+            steps.append(battery_stop(ph, os.path.join(args.out, label, "at-battery")))
+        elif ph is not None and args.what == "run" and e.kind not in ("usage", "connection",
+                                                                      "battery-start"):
             steps.append(left_as_it_is(ph, os.path.join(args.out, label, "at-failure")))
         print("phone_run: %s %s: FAILED (%s): %s%s" % (label, getattr(args, "plan", args.what),
                                                        e.kind, e.msg,
                                                        "; after: " + "; ".join(steps)
                                                        if steps else ""))
         return 2 if e.kind == "usage" else 1
+
+
+def battery_stop(ph, dest):
+    """the battery low: a bench run stopped, the game paused where it can be,
+    the latest bench run's files pulled, the game quit so the phone charges;
+    the words for the summary"""
+    words = []
+    ph.guard = False
+    try:
+        st = ph.status() or {}
+        if st.get("bench") == "running":
+            ph.send(["bench-stop"])
+            ph.wait(lambda s: s.get("bench") != "running", "the bench to stop", 120,
+                    running=False)
+            words.append("the bench stopped")
+        st = ph.status() or {}
+        if st.get("control") == "1" and st.get("pause_menu") != "1":
+            ph.cmd(["pause"], timeout=60)
+            words.append("the game paused")
+    except PhoneError as e2:
+        words.append("no pause (%s)" % e2.msg)
+    try:
+        m, _ = ph.pull(dest)
+        words.append("the latest bench run's files (run %s) pulled into %s"
+                     % (m.get("bench_run"), dest))
+    except PhoneError as e2:
+        words.append("no bench files pulled (%s)" % e2.msg)
+    try:
+        ph.send(["quit"])
+        ph.wait(lambda s: not ph.pid(), "the game to close", 30, running=False)
+    except PhoneError:
+        pass
+    if ph.pid():
+        ph.shell("am force-stop %s" % APP, timeout=30)
+        words.append("the game stopped (it did not close by its quit)")
+    else:
+        words.append("the game quit so the phone can charge")
+    return "battery stop: " + "; ".join(words)
 
 
 def left_as_it_is(ph, dest):

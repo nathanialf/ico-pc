@@ -294,6 +294,14 @@ python3 -I tools/phone_run.py --device HOST:PORT pull --label LABEL
   (`pidof`: gone means a crash or a close), the activity in front (`dumpsys activity`) and the
   battery's temperature (`dumpsys battery`). Above `--max-temp` (42.0 C by default) the bench is
   stopped with `bench-stop` and the run ends. Each failure names its kind.
+- **The battery guard**, every plan: the level and status (`dumpsys battery`) read before the
+  start, at every health check and between benches. Under `--min-battery` (30 %) nothing is
+  started, installed or sent (`FAILED (battery-start)`). Under `--stop-battery` (15 %), or when
+  the phone is not charging (status other than 2 or 5) and the level has fallen under
+  `--falling-under` (25 %), the run stops gently: a bench run stopped, the game paused where it is
+  in play, the latest bench run's files pulled into `<label>/at-battery/`, the game quit (stopped
+  if it does not close), and the line says `FAILED (battery): ...; battery stop: ...`. The game's
+  load on a phone can drain the battery faster than its charger fills it.
 - **The plans.** `new-game-through` (how the game plays): restart the app (data kept), then no
   command at all until the status says `stage=title` (the opening plays to the title by
   itself), until the bench's run at the title begins (at most `--title-bench-wait`, 60 s; none

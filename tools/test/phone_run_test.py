@@ -35,7 +35,10 @@ done at the next read.  The cases:
     rows cut from the process's one CSV into frames/<name>.csv and indexed
     in frames.txt with its baseline and what it holds; a manifest SHA that
     is not the file's refused before anything is sent; too warm before a
-    frame ends the run; --cool-to waits for the battery.
+    frame ends the run; --cool-to waits for the battery;
+  - the battery guard: no start under --min-battery; a gentle stop (files
+    pulled, the game quit) under --stop-battery or when falling while not
+    charging under --falling-under; a low level while charging runs on.
 """
 import io
 import json
@@ -136,6 +139,8 @@ def game_take(g, line):
             % (g["run"], g["runs"], g.get("held", 0)))
     elif verb == "bench-file":
         g["cur"] = rest[1]
+    elif verb == "quit":
+        st["pidof"] = [""]  # the process closes
     if verb == "bench-run" and g.get("cur"):
         # frames-bench: the frame's rows added to the process's one CSV (the
         # header once a process), its holds line to the log
@@ -199,7 +204,8 @@ elif args[:1] == ["shell"]:
         sha = st.get("phone_sha", {}).get(path)
         out = "%s  %s\n" % (sha, path) if sha else ""
     elif cmd.startswith("dumpsys battery"):
-        out = "  temperature: %d\n" % take("battery", 300)
+        out = "  status: %d\n  level: %d\n  temperature: %d\n" % (
+            take("bstatus", 2), take("level", 80), take("battery", 300))
     elif cmd.startswith("pidof"):
         out = take("pidof", "4242") + "\n"
     elif cmd.startswith("dumpsys activity"):
@@ -785,6 +791,65 @@ def case_frames_bench(root):
        "--cool-to waited, then the frames ran (%d): %s" % (rc, text))
 
 
+def case_battery(root):
+    """the battery guard: refused to start under --min-battery; under
+    --stop-battery, or falling while not charging under --falling-under, the
+    run stops gently (the files pulled, the game quit) with its summary; a
+    low level while charging runs on"""
+    f = Fake(root, {})
+    frames = os.path.join(f.dir, "frames")
+    os.makedirs(frames)
+    with open(os.path.join(frames, "room3-1.rddump"), "wb") as fh:
+        fh.write(fake_dump(1, "a"))
+    rows = {"room3-1.rddump": ("1,8,1,\"baseline\",0,0,30,800,8000,50.0,49.0,51.0,96,40\n",
+                               "the softening (3)")}
+
+    def put(**kw):
+        b = {"game": game(frames={k: {"rows": v[0], "holds": v[1]} for k, v in rows.items()},
+                          header=FRAME_HEAD),
+             "files": {"logs/ico-pc.log": "log\n", "remote/status.txt": "seq=1\nend=1\n",
+                       "remote/manifest.txt": ""},
+             "connect_10.0.0.5:5555": "connected to 10.0.0.5:5555"}
+        b.update(kw)
+        f.put(b)
+
+    out = os.path.join(f.dir, "runs")
+
+    def run(label, *extra):
+        buf = io.StringIO()
+        with redirect_stdout(buf):
+            rc = pr.main(["--device", "10.0.0.5:5555", "--out", out, "--tick", "0.01", "run",
+                          "frames-bench", "--label", label, "--frames", frames] + list(extra),
+                         adb=f.adb())
+        text = buf.getvalue()
+        return rc, text, (text.strip().splitlines()[-1] if text.strip() else "")
+
+    put(level=[20])
+    rc, text, last = run("bat1")
+    st = f.get()
+    ok(rc == 1 and "FAILED (battery-start)" in last and "under --min-battery 30 %" in last and
+       not st.get("sent") and not st.get("pushed") and
+       not any("am start" in " ".join(c) for c in st.get("calls", [])),
+       "under --min-battery: refused before anything is pushed, sent or started: %r" % last)
+    put(level=[80, 12])
+    rc, text, last = run("bat2")
+    st = f.get()
+    sent = [x["line"].split(" ", 1)[1] for x in st.get("sent", [])]
+    ok(rc == 1 and "FAILED (battery): the battery is at 12 %" in last and
+       "battery stop:" in last and "quit" in sent and
+       "the game quit so the phone can charge" in last,
+       "under --stop-battery: a gentle stop, the game quit (%s): %r" % (sent, last))
+    put(level=[80, 24, 23], bstatus=[4])
+    rc, text, last = run("bat3")
+    ok(rc == 1 and "fell from 80 to 24 % while not charging (status 4)" in last and
+       "battery stop:" in last,
+       "falling while not charging under --falling-under: stopped: %r" % last)
+    put(level=[80, 22, 21, 20, 19, 18], bstatus=[2])
+    rc, text, last = run("bat4")
+    ok(rc == 0 and "room3-1.rddump as room3: baseline 50.0 ms" in last,
+       "a low level while charging runs on (%d): %r" % (rc, last))
+
+
 def main():
     root = tempfile.mkdtemp(prefix="phone_run_test-", dir=os.getcwd())
     try:
@@ -797,6 +862,7 @@ def main():
         case_through(root)
         case_title_held(root)
         case_frames_bench(root)
+        case_battery(root)
     finally:
         shutil.rmtree(root, ignore_errors=True)
     print("phone_run_test: %s" % ("ok" if not fails else "%d failures" % len(fails)))
