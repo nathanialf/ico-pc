@@ -39,6 +39,16 @@ bool rd_frame_retained_classes(uint32_t number, uint32_t *classes);
    does not hold it */
 bool rd_frame_retained_effects(uint32_t number, unsigned *fx);
 
+/* The deja vu scene's frame (bench_plan.h ICO_BENCH_DEJA) is kept only when
+   it draws an aura object: a VU draw (a mesh, a skinned mesh, a grid,
+   particles) into AURA_WORK, the Shadows drawn into the aura's buffer in
+   list 8, which keep the aura's paste from being proven alpha 0 (its paste
+   drawn whole: the Pixel 4 XL's slowest blocks of the stage).  The count of
+   such draws in f; in frame number while the ring holds it closed (false,
+   and *n 0, when it does not) */
+uint32_t rd_bench_aura_objects(const struct RdFrame *f);
+bool rd_frame_retained_aura_objects(uint32_t number, uint32_t *n);
+
 #ifdef __cplusplus
 }
 #endif

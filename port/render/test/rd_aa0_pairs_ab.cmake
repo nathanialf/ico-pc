@@ -1,5 +1,5 @@
 # rd_aa0_pairs_ab: the softening's SCENE into AA0 with the area box's x axis fetched by bilinear
-# pairs (port/render/rd_aa0_pairs.c; docs/port/RENDER_PERF.md "The softening's decimation by
+# pairs (port/render/rd_aa0_pairs.c; docs/port/RENDER_PERF_2.md "The softening's decimation by
 # bilinear pairs") against the box's every tap loaded, on every fixture of the list
 # (port/render/test/fixtures/lists/aa0_pairs.txt), rd_replay_tool DUMP OUT.png at the Pixel 4
 # XL's setting (Enhanced 3040x1440 Full height), run A ICO_RD_AA0_PAIRS=0 against run B

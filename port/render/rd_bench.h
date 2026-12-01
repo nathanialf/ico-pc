@@ -301,6 +301,12 @@ enum {
     RD_BENCH_S_ALPHA_PLAN,   /* the alpha plan off (rd_zfirst.c rd__zf_bench_alpha_plan:
                                 no draw proven one pass by its As range); priced (the native
                                 draw's forms read the same range) */
+    RD_BENCH_S_LAMPS_AREA,   /* the lamps' pass on WORK2 over its area (rd_lamps.c
+                                rd__lamps_area_force), the other way, behind AREA's
+                                self-test; exact */
+    RD_BENCH_S_FX_BLEND,     /* blended blur sprites with their destination read (the aura's
+                                paste drawn whole) by their own entry (rd_fx_blend.c), the other
+                                way, exact */
     RD_BENCH_S_COUNT
 };
 

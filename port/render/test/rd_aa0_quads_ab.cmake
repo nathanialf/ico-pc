@@ -1,5 +1,5 @@
 # rd_aa0_quads_ab: the softening's SCENE into AA0 with the area box's whole-weight 2 x 2 blocks
-# fetched by bilinear quads (port/render/rd_aa0_quads.c; docs/port/RENDER_PERF.md "The softening's
+# fetched by bilinear quads (port/render/rd_aa0_quads.c; docs/port/RENDER_PERF_2.md "The softening's
 # decimation by bilinear quads") against the box by pairs and loads, on every fixture of the list
 # (port/render/test/fixtures/lists/aa0_quads.txt), rd_replay_tool DUMP OUT.png at the Pixel 4
 # XL's setting (Enhanced 3040x1440 Full height), run A ICO_RD_AA0_QUADS=0 against run B

@@ -1,6 +1,6 @@
 # rd_aa0_pairs.cmake: the softening's SCENE into AA0 with the area box's x axis fetched by
 # bilinear pairs (rd_aa0_pairs.c, rd_aa0_pairs.h; sprite.hlsl sprite_above1x DF_A1X_PAIRS;
-# docs/port/RENDER_PERF.md, "The softening's decimation by bilinear pairs"), included from
+# docs/port/RENDER_PERF_2.md, "The softening's decimation by bilinear pairs"), included from
 # rd_lamps.cmake after rd_mblur_local.cmake.
 #
 # rd_aa0_pairs_test (rd_aa0_pairs): the pairs on the CPU (the shader's path written out in C)

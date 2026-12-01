@@ -1,5 +1,5 @@
 /* rd_nodual_count.h: the two-pass blend's counts (rd_nodual_count.c;
- * docs/port/RENDER_PERF.md "The scene without dual-source blending on the
+ * docs/port/RENDER_PERF_2.md "The scene without dual-source blending on the
  * bench").
  *
  * Why.  The rc bench's rows without dual-source blending (rd_nodual_bench.h)

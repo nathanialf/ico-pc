@@ -317,6 +317,28 @@ uint4 fx_load(Texture2D<float4> t, int2 c)
                               defined(ICO_FX_MBLUR) || defined(ICO_FX_CONST))
 #error "fx_plain_ps is fx_sprite_ps's default build (UNORM, no frame-size forms)"
 #endif
+// fx_blend_ps (ICO_FX_BLEND=1): fx_sprite_ps for a sprite that blends over
+// its destination read from the snapshot (the aura's paste drawn whole
+// into SCENE where its source is not proven alpha 0, the aura's AURA_WORK
+// into WORK0, the glow's and the eye blur's blended WORK sprites;
+// port/render/rd_fx_blend.c), the same functions called in the same order
+// with the words such a sprite can never change held as constants, so the
+// unblended paths, DATE and the fades fold are not in the module:
+//   FX_FLAGS        ABE and DST set; DATE, DATM, FOLD clear; TEXTURED, TFX,
+//                   TCC, LINEAR, CLAMP_S, CLAMP_T, PABE, FBA and ABOVE1X
+//                   read from g_mode.x as fx_sprite_ps reads them
+//   FX_TEXA_WORD, FX_ATEST_WORD, fx_src_scale, fx_src_crop16, the blend's
+//                   register, FIX and COLCLAMP  read as fx_sprite_ps reads
+//                   them
+// The CPU draws through it only a sprite whose DrawCB holds exactly those
+// values (rd_fx_blend.c rd__fx_blend_why); a start-up self-test compares the
+// two draws byte for byte on the device (rd__fx_blend_selftest).
+#if defined(ICO_FX_BLEND) && (defined(ICO_FX_FRAME) || defined(ICO_UINT_SRC) ||                 \
+                              defined(ICO_FX_DST_LOCAL) || defined(ICO_FX_REDUCE) ||             \
+                              defined(ICO_FX_MBLUR) || defined(ICO_FX_CONST) ||                  \
+                              defined(ICO_FX_PLAIN))
+#error "fx_blend_ps is fx_sprite_ps's default build (UNORM, no frame-size forms)"
+#endif
 #ifdef ICO_FX_PASTE
 #define FX_PASTE_FIXED (FXF_TEXTURED | FXF_OUT_PREMUL)
 #define FX_PASTE_FREE                                                                              \
@@ -352,6 +374,14 @@ uint4 fx_load(Texture2D<float4> t, int2 c)
     (FXF_TEXTURED | (3u << FXF_TFX_SHIFT) | FXF_TCC | FXF_LINEAR | FXF_CLAMP_S | FXF_CLAMP_T |     \
      FXF_PABE | FXF_FBA | FXF_ABOVE1X)
 #define FX_FLAGS (g_mode.x & FX_PLAIN_FREE)
+#define FX_TEXA_WORD g_mode.y
+#define FX_ATEST_WORD g_mode.z
+#elif defined(ICO_FX_BLEND)
+#define FX_BLEND_FIXED (FXF_ABE | FXF_DST)
+#define FX_BLEND_FREE                                                                              \
+    (FXF_TEXTURED | (3u << FXF_TFX_SHIFT) | FXF_TCC | FXF_LINEAR | FXF_CLAMP_S | FXF_CLAMP_T |     \
+     FXF_PABE | FXF_FBA | FXF_ABOVE1X)
+#define FX_FLAGS ((g_mode.x & FX_BLEND_FREE) | FX_BLEND_FIXED)
 #define FX_TEXA_WORD g_mode.y
 #define FX_ATEST_WORD g_mode.z
 #elif defined(ICO_FX_CONST)
@@ -477,7 +507,7 @@ uint4 fx_texel(int2 c, uint flags)
 #ifdef FX_MB_FORMS
 // fx_mblur_forms_ps (ICO_FX_MBLUR=1 ICO_FX_MB_FORMS=1): fx_mblur_ps with the
 // motion blur's forms (port/render/rd_mblur_forms.c, rd_mblur_forms.h
-// RD_MBF_*; docs/port/RENDER_PERF.md, "The motion blur's forms"), chosen by
+// RD_MBF_*; docs/port/RENDER_PERF_2.md, "The motion blur's forms"), chosen by
 // DrawCB g_aux0.x, which fx_mblur_ps reads for nothing else (FXF_FOLD is held
 // clear); fx_mblur_ps itself is built without them.  With g_aux0.x 0 every
 // statement is fx_mblur_ps's.

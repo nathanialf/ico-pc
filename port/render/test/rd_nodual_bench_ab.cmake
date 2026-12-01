@@ -1,5 +1,5 @@
 # rd_nodual_bench_ab: the rc bench's rows without dual-source blending (port/render/
-# rd_nodual_bench.h; docs/port/RENDER_PERF.md "The scene without dual-source blending on the
+# rd_nodual_bench.h; docs/port/RENDER_PERF_2.md "The scene without dual-source blending on the
 # bench") on lavapipe, which blends with two outputs, over every fixture of -DLIST
 # (port/render/test/fixtures/lists/nodual_bench.txt), at one setting (-DSETTING):
 #   local  the PowerVR phone's class with the local read on (ICO_VK_FAKE_LIMITS=moltenvk

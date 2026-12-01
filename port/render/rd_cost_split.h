@@ -36,6 +36,18 @@
  *            pairs not drawn (all of them; each pair alone where the chain
  *            is drawn as recorded), and where the blur is drawn as two
  *            passes (rd_glow_blur.h) its across and its down pass each
+ * The glow's rows keep the frame's light plan (rd_glow_light.c): the plan
+ * of the last replay of the frame without a glow row in force (the
+ * baseline's) is pinned while a glow row is in force, so a row leaves out
+ * its own pass and nothing else.  Without the pin a row whose pass the
+ * plan's scan names (the lamps' meshes, the fill, the mask, the blur, the
+ * eye blur, WORK0's sprite, the paste) changed the plan itself: the lamps
+ * not drawn turned a LAMPS frame DARK (none of the chain drawn: the
+ * Pixel 4 XL's -18.9 ms was the whole chain, not the meshes), any other
+ * pass not drawn broke the chain's known form and drew it WHOLE (the
+ * mask's full-size pass and the fill's among it: the rows that came out
+ * 4 to 10 ms slower).  The chain as a whole is its own row, "the glow:
+ * none of it drawn (priced)": every glow command NOP, no pin.
  * A row is a knock-out of the bench's classes (rd_bench.h RD_BENCH_C_*),
  * a set of commands made NOPs before the replay (as a knock-out is:
  * every scan before the walk sees the NOPs), or a mode one site reads: the
@@ -110,6 +122,7 @@ typedef struct RdCostSplitRow {
     RdCsCmd cmd[RD_CS_CMDS];
     int armList; /* RD_CS_BREAK: the command the break is armed from */
     uint32_t armIndex;
+    uint8_t glowPin; /* a glow row: the frame's light plan pinned while in force */
 } RdCostSplitRow;
 
 /* The rows for frame b (classified: b->cls, b->classCount), planned anew;
@@ -127,6 +140,10 @@ void rd__cost_split_force(int row);
 /* the CMDS row in force: its commands of f made NOPs (f's lists are the
    bench's copy, made whole again by the next variant's mask); the count */
 uint32_t rd__cost_split_knock(struct RdFrame *f);
+/* rd_glow_light.c rd__glow_light_scan_end: the row in force is a glow row,
+   so the frame's light plan as its last replay without one planned it is
+   kept (RdCostSplitRow.glowPin) */
+bool rd__cost_split_glow_pin(void);
 /* a start after a lost one (ICO_LOSS_ROW): no row */
 bool rd__cost_split_lost(void);
 

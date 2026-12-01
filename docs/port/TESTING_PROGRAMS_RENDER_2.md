@@ -407,6 +407,20 @@ tests, from `rd_store_plan_test.c` to `rd_glow_light_ab.cmake`. The entries read
   same bytes, the same draws and passes, arm 1 on with at least one sprite by `fx_plain_ps` and
   none more than seen; the path ran (`fx_plain_seen`, `fx_plain_taken`); `_sabotage`: the
   self-test refuses, arm 1 off with the same bytes.
+- `rd_fx_blend_test.c` (`rd_fx_blend`; `rd_fx_blend.cmake`): a blended blur sprite with its
+  destination read by its own entry's pure parts: ABE and DST with the free bits taken (above 1x,
+  without the kernel, untextured), ABE or DST alone and neither refused, each held flag refused, a
+  key of another entry (the UINT twin, `fx_frame_ps`, `fx_plain_ps`, `fx_mblur_ps`, the twin),
+  format, the local read or sample count refused; the twin; the start-up set's twin of the key
+  without a hardware blend alone; a draw another entry took not counted; the counts (no module,
+  the loss ladder's rung, the switch's 0, the bench's force); `ICO_RD_FX_BLEND`'s words.
+- `rd_fx_blend_ab.cmake` (`rd_fx_blend_ab`, `rd_fx_blend_sabotage`; `rd_fx_blend.cmake`): the
+  fixtures of `test/fixtures/lists/fx_blend.txt` (the word `pastewhole`: both arms with
+  `ICO_RD_AURA_PASTE=0`), `ICO_RD_FX_BLEND=0` against `=1`, at the Pixel 4 XL's Enhanced window,
+  Original 1x, Enhanced 2x and without dual-source blending: every PNG the same bytes, the same
+  draws and passes, arm 1 on with at least one sprite by `fx_blend_ps` and none more than seen;
+  the path ran (`fx_blend_seen`, `fx_blend_taken`), some seen over the list at the two settings
+  without the local read; `_sabotage`: the self-test refuses, arm 1 off with the same bytes.
 - `rd_fog_early_test.c` (`rd_fog_early`; `rd_fog_early.cmake`): the fog inside SCENE's pass's pure
   parts: the scan (the last command that may write SCENE's depth before the frame's first fog and
   its list for each command kind: a draw or post sprite with the write on, a clear of the depth, a
@@ -1723,18 +1737,22 @@ tests, from `rd_store_plan_test.c` to `rd_glow_light_ab.cmake`. The entries read
 - `rd_cost_split_ab.cmake` (`rd_cost_split_ab`; `rd_bench.cmake`): `rd_replay_tool --bench 1
   --bench-candidates` on lavapipe over the fixtures of
   `port/render/test/fixtures/lists/cost_split.txt` (a character's shadow at 21:9, the opening's
-  sun, the boot's glow; a listed fixture that is absent FAILS) at the Pixel 4 XL's setting
+  sun, the boot's glow, the Pixel's opening lamps frame; a listed fixture that is absent FAILS)
+  at the Pixel 4 XL's setting
   without the local read (`ICO_VK_FAKE_LIMITS=moltenvk ICO_VK_FAKE_NO_DST=1`): every variant
   ran (the path ran: `bench_variants`), a row of each family the list line names offered
   (`list 3: `, `list 0: `, `the glow: `; `rd_cost_split.h`), each row that leaves commands out
   with `removed N` above 0, each mode row's `cost split:` line in the log (the textures' rows,
   list 0's extra break and the DATE snapshots held required; the glow blur's two passes where
   the run drew the blur as two passes; list 3's extra break reported), the baseline's traffic
-  line with its total, and the picture after the bench the one before it. No device: SKIP.
+  line with its total, and the picture after the bench the one before it; on a fixture with
+  the word `glowpin` (a lamps frame) the log's `the rc bench's glow row keeps frame` (a glow row
+  kept the frame's light plan, which the lamps' meshes left out would have made dark) and the
+  row `the glow: none of it drawn (priced)`. No device: SKIP.
 
 - `rd_nodual_bench_ab.cmake` (`rd_nodual_bench_ab_local`, `rd_nodual_bench_ab_plain`;
   `rd_bench.cmake`): the rc bench's rows without dual-source blending (`rd_nodual_bench.h`;
-  [RENDER_PERF.md](RENDER_PERF.md#the-scene-without-dual-source-blending-on-the-bench)) on
+  [RENDER_PERF.md](RENDER_PERF_2.md#the-scene-without-dual-source-blending-on-the-bench)) on
   lavapipe, which has the feature, over the fixtures of
   `port/render/test/fixtures/lists/nodual_bench.txt` (issue 179's five Mali-G52 frames, the
   PowerVR phone's aura frame, the Adreno's frame, the cards, the opening's lamps view; a listed

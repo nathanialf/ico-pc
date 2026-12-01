@@ -1,0 +1,341 @@
+# The renderer's performance records, continued
+
+The renderer's performance records continued from [RENDER_PERF.md](RENDER_PERF.md) (the repo keeps
+every file under 256 KiB): the softening's decimation by bilinear pairs and quads, the motion
+blur's forms, the scene without dual-source blending on the bench and the alpha-test split by depth
+first.
+
+## The softening's decimation by bilinear pairs
+
+`port/render/rd_aa0_pairs.c` (`rd_aa0_pairs.h`), `port/shaders/sprite.hlsl` `sprite_above1x`
+(`DF_A1X_PAIRS`). The softening's first sprite draws SCENE (W x 512 GS) into AA0 (W/2 x 256, at
+scale 1). Above 1x that draw takes the area box (`DF_ABOVE1X`): at the Pixel 4 XL's 3.75 x 3.214
+texels a GS pixel an AA0 texel covers 7.5 x 6.43 of SCENE's texels, 8 or 9 taps across by 7 or 8
+down, each loaded, its weight in 32nds of a texel and the rows rounded in integers (per row
+R' = (16 R + Dx / 2) / Dx, then (sum(wy R') + 8 Dy) / (16 Dy)). The rc bench measured the step at
+10.0 ms a picture there (not drawn) and 9.6 ms by one bilinear tap (the picture changes).
+
+**The form.** Inside a row every tap but the two ends weighs 32, so two neighbours of weight 32
+add 32 (a + b): one hardware bilinear tap at their shared edge returns their mean, and 510 times
+it is a + b. Pairs are taken along x alone: a 2 x 2 tap would add two rows before each row's own
+rounding, which the box does not, so the quarter of the fetches a 2 x 2 form would take is not
+the same sum. On the build host's model (random bytes, every fifth and third phase) a texel at the
+Pixel 4 XL's steps takes 41 fetches by pairs where the box takes 63 loads. TEXFMT RGBA32 only, a
+pair inside the texture on a row inside it; every other tap loaded as before.
+
+**Exact only where the filter is.** The sum is the box's when the filter returns the pair's mean
+to better than half an 8-bit level. Vulkan leaves the filter's arithmetic to the device; a filter
+that rounds the mean to 8 bits gives a + b - 1 or + 1 for an odd sum, and the CPU model
+(`rd_aa0_pairs`) bounds that at one level of AA0 on every channel (each row's R' moves by at most
+16 x 32 x pairs / Dx, under 8.5 of its 16ths). So it is gated: the start-up self-test draws a
+frame of its own (SCENE in stripes about a texel wide, each its own colour, then the decimation
+into AA0 at their real sizes) with the pairs off and on and reads AA0 whole: on must draw the
+pairs, off must not, every channel within 1 level (`RD_A0P_GATE_LEVELS`).
+
+**Where.** On in a release candidate (`RD_AA0_PAIRS_RC_DEFAULT`, `ICO_RC_TOOLS`), held until the
+self-test passes; a release reads the device table's `AA0_PAIRS`, which no row sets
+([DEVICE_TABLE.md](DEVICE_TABLE.md)); off for a start after a lost one. `ICO_RD_AA0_PAIRS=0|1` is
+the tests' switch ([TESTING.md](TESTING.md)). Lines: `rd: aa0 pairs: asked, held until its start-up
+self-test passes (a release candidate's default): ...`, `rd: aa0 pairs: on (self-test passed: N of
+WxH texels of AA0 differ, the largest by 1 level; SCENE WxH at SxS, the gate 1)` or `rd: aa0
+pairs: off for the run (self-test failed at texel ...)`, once `rd: aa0 pairs: the softening's SCENE
+into AA0 (WxH) drawn with the box's whole-weight neighbours on x by bilinear pairs (reported
+once)`. The rc bench prices it the other way: "the softening's AA0 read of SCENE by loads alone
+(not bilinear pairs)". Tests: `rd_aa0_pairs`, `rd_aa0_pairs_ab`
+
+## The softening's decimation by bilinear quads
+
+`port/render/rd_aa0_quads.c` (`rd_aa0_quads.h`), `port/shaders/sprite.hlsl` `sprite_a1x_quads`
+(`sprite_a1x_ps` alone: `sprite_ps` is unchanged). What a fragment of the softening's SCENE into AA0
+fetches at the Pixel 4 XL's setting (3.75 x 3.214 texels a GS pixel, an AA0 texel 7.5 x 6.43 of
+SCENE's texels): the area box by loads, 62.8 loads on average (8 or 9 across by 7 or 8 down, each
+TEXA'd and weighted in 32nds); with the x pairs above, about 41 fetches. The rc bench priced the
+step at -5.7 ms a picture (not drawn), -5.4 ms by one bilinear tap (the picture changes) and +2.2
+ms by loads instead of pairs.
+
+**The form.** Inside the box every texel but the end rows' and columns' weighs 32 on both axes.
+Where two rows of weight 32 are inside the texture they are summed together: a 2 x 2 block of
+whole-weight texels by one hardware bilinear tap at its centre corner (1020 times its value the
+four's sum), an end column's two texels by one tap between the rows (510 times it their sum), the
+rest loaded; a row alone keeps the x pairs. The two rows' sum is rounded once,
+(16 (R0 + R1) + Dx / 2) / Dx, where the box rounds each row (R0' + R1'). About 28 fetches an AA0
+texel at the phone's steps (the CPU model), against 63 loads and 41 by pairs.
+
+**Within a level, not the box's bytes.** One rounding for two rows is within a sixteenth of a
+level of two, and a filter that rounds a quad's mean to a level moves the four's sum by up to 2.
+The CPU model (`rd_aa0_quads`) holds every channel within one level of the box at every phase of
+the phones' steps and a sweep, on random images and single-texel stripes of 0 and 255, with the
+mean exact, floored, ceiled or rounded and with each axis's lerp truncated or rounded in turn (an
+8-bit fixed-point filter); about one texel in 400 is apart with the exact mean, one in four with a
+rounded one. AA0 is then blurred into AA1, magnified and laid over SCENE at LERP FIX, so a level
+of AA0 is at most a level of the composites' source. Gated as the pairs are: the start-up
+self-test draws the same frame of its own with the quads off (the box by loads, the pairs off) and
+on, AA0 read whole: on must draw the quads, off must not, every channel within 1 level
+(`RD_A0Q_GATE_LEVELS`). It needs `sprite_a1x_ps` to draw the decimation; `sprite_ps` reads the
+word for nothing and keeps the pairs or the loads.
+
+**Where.** On in a release candidate (`RD_AA0_QUADS_RC_DEFAULT`), held until the self-test passes;
+a release reads the device table's `AA0_QUADS`, which no row sets ([DEVICE_TABLE.md](DEVICE_TABLE.md));
+off for a start after a lost one. `ICO_RD_AA0_QUADS=0|1|sabotage` is the tests' switch
+([TESTING.md](TESTING.md)). Lines: `rd: aa0 quads: asked, held until its start-up self-test passes
+(a release candidate's default): ...`, `rd: aa0 quads: on (self-test passed: N of WxH texels of AA0
+differ, the largest by D level; SCENE WxH at SxS, the gate 1)` or `rd: aa0 quads: off for the run
+(self-test failed at texel ...)`, once `rd: aa0 quads: the softening's SCENE into AA0 (WxH) drawn
+with the box's whole-weight 2 x 2 blocks by bilinear quads (reported once)`. The rc bench prices
+it the other way: "the softening's AA0 read of SCENE without bilinear quads (pairs and loads)".
+Tests: `rd_aa0_quads`, `rd_aa0_quads_ab`, `rd_aa0_quads_sabotage`.
+
+**Forms not built.** A separable two-pass box through a narrow target (as the aura's
+`rd_aura_box.c`: the box's row sums into a target AA0's width by SCENE's height, then AA0 summing
+them) is the box's bytes, but at these steps its first pass reads every SCENE row for every AA0
+column, about 408 x 1440 x 8.5 loads (5.0 million) plus 408 x 256 x 7.4 (0.8 million), more than
+the 4.3 million of the pairs' single pass and the 2.9 million of the quads': fewer fetches only
+against the loads alone. The hardware's own downsample (a linear blit, in stages) takes 2 x 2
+texels an output texel at each stage: at 3.75 x 3.214 no chain of such stages is the box, and a
+detail one texel wide is counted at full weight, halved or missed by where it falls, so no level
+bound holds on AA0 for every picture; it would fail a one-level gate by construction.
+
+**The softening's composites and AA1.** A composite onto SCENE (`sprite_reduce_ps`, or the fold
+into the reduction where it applies) takes one hardware bilinear sample of AA0 or AA1 a fragment,
+and AA0 into AA1 is at scale 1 (one sample a fragment): one fetch a fragment each, nothing to
+take away by a kernel. The rc bench priced the composites at -1.2 to -2.4 ms (not drawn) and
+AA1's pass at +0.2 to -0.6 ms.
+
+## The motion blur's forms
+
+`port/render/rd_mblur_forms.c` (`rd_mblur_forms.h`), `port/shaders/fx_sprite.hlsl`
+`ICO_FX_MB_FORMS` (`fx_mblur_forms_ps`; `fx_mblur_ps` itself is unchanged).
+
+**What a fragment of the motion blur does** (`fx_mblur_ps`, the Pixel 4 XL's setting: SCENE
+3040x1440, DISPLAY 3040x1440 at 3.725 x 6.43 texels a GS texel, the sprite's flags 0x1099: MODULATE
+with RGBAQ 128, TCC, LINEAR, REPEAT, ABE, the destination read; TEXA word 0x100, FIX 36): the
+coverage test (two float divides by the scale); U and V by the GS's divide (`gs_div_trunc_rcp`,
+twice); the GS bilinear's four taps, each column and row addressed by `fx_axis`, which under
+REPEAT with the TEX0 size at the scale no power of two (1024 x 3.725 = 3815 across, 512 x 6.43 =
+3291 down) is two integer modulos an axis call, eight a fragment, and a clamp each; four Loads of
+DISPLAY, four TEXA expansions, `gs_bilerp`; the texture function; one Load of the snapshot (the
+swap's old colour) at the fragment's own texel; the GS's LERP FIX blend in integers; the write.
+Five fetches. The rc bench on the Pixel 4 XL: the draw not drawn (its swap kept) -11.0 ms, DISPLAY read nearest
+(one load, not four) -3.65 ms (-2.0 and -2.4 on two other frames), the general entry
+(`fx_sprite_ps`) +15.5 to +19.6 ms.
+
+**The forms**, per draw by DrawCB `aux0[0]` (`RD_MBF_*`), each for the fragments whose four taps
+are inside the texture and the TEX0 size (every texel of the motion blur at the phone's setting
+but its last column and row; the others take `fx_mblur_ps`'s own path):
+- **Direct taps** (`RD_MBF_DIRECT`): `fx_axis` is the identity there under CLAMP and REPEAT alike,
+  so the eight modulos and the clamps are left out; the same four Loads. Exact by construction;
+  on by default wherever the module is made and its self-test passed. Five fetches.
+- **Two hardware taps** (`RD_MBF_TWO`): each of the two rows by one bilinear tap at the row's centre
+  and x + 0.5 + fu / 16: the exact lerp a + (b - a) fu / 16 has a fraction that is a whole number of
+  sixteenths, so its floor after 1/32 of a level is the GS's step `a + (((b - a) fu) >> 4)`
+  wherever the device's filter is within 1/32 of a level of it; the down step in integers as the
+  GS's. The same bytes where that precision holds, which the self-test checks byte for byte (its
+  gate is 0 levels). Two fetches of DISPLAY (one where fv is 0) and the snapshot's: three. On in a
+  release candidate behind the self-test; a release reads the device table's `MBLUR_TWO_TAPS`,
+  which no row sets.
+- **One hardware tap** (`RD_MBF_ONE`): the four taps by one bilinear tap at x + fu / 16, y + fv /
+  16. The GS truncates each of its three steps, so its value lies in (r - 2, r] of the exact r;
+  floor(r - 0.375) is within a level of it, and where a fraction is 0 the floor after 1/32 of a
+  level is the GS's own; with the texture function and the blend the gate admits (RGBAQ at most
+  128, LERP FIX at 128 or less, no PABE over an RGBA32 alpha) a level of the texel is a level of
+  SCENE at most. Within one level (`RD_MBF_ONE_GATE_LEVELS`), held by the self-test. One fetch of
+  DISPLAY and the snapshot's: two. Off by default: the rc bench's priced row.
+Both hardware forms need an alpha that filters (TEXFMT RGBA32, or RGB24 under a TEXA without AEM:
+TA0 on every tap) and LINEAR.
+
+**Not built, and why.**
+- The snapshot's read against the copy the swap makes: the swap makes no copy (SCENE's colour and
+  its snapshot change places), and the GS's `((Cs - Cd) FIX >> 7) + Cd` needs Cd at the fragment.
+  Without the local read Cd reaches the fragment only from the snapshot or through the
+  fixed-function blend, which rounds where the GS floors: that form exists (`rd_mblur_pass.c`,
+  the constant blend in the open pass), fails its gate on the shown picture after the later
+  effects, and priced +43.8 to +49.6 ms on the Pixel 4 XL.
+- The draw restricted to where the history differs, or to the GS draw's own pixels: the game's
+  sprite covers the whole frame (corners a quarter pixel before pixel 0), and in the swap form the
+  swapped colour holds nothing until the draw writes every texel, so no texel can be left out; in
+  the copy form a fragment that writes Cd unchanged still runs to know it.
+- Per-fragment work that a vertex or a constant could hold: U, V and their fractions depend on each
+  texel's GS coordinate through floors (not linear across the triangle), so a vertex cannot
+  interpolate them exactly; the direct taps take the addressing's modulos out, the largest
+  integer work.
+
+**The bench's rows.** "the motion blur by fx_mblur_ps (not fx_mblur_forms_ps: its taps by their
+general addressing, four loads)" (exact), "the motion blur's DISPLAY by four loads (not two
+hardware taps)" or "... by two hardware taps, one a row (the same bytes)" (exact: the picture check
+holds it), "the motion blur's DISPLAY by one hardware bilinear tap (priced: within a level)".
+Lines: `rd: mblur forms: the motion blur's forms by fx_mblur_forms_ps: direct taps on (...);
+two hardware taps on (...); one hardware tap off (...)`, `rd: mblur forms: self-test at WxH
+(SCENE's own size) and three more cases, five bands each: direct taps passed: N of M texels apart,
+the largest by 0, the gate 0; ...`, once a form `rd: mblur forms: the motion blur drawn by
+fx_mblur_forms_ps with two hardware taps of DISPLAY, frame F (flags 0x1099, TEXA word 0x100, FIX
+36, form word 0x3; reported once a form)`; 10 s `window: mblur forms: N motion blurs by
+fx_mblur_forms_ps of M by fx_mblur_ps (T with two hardware taps of DISPLAY, O with one)`;
+`--stats`: `stats: mblur forms direct on (self-test ...), two taps on (self-test ...), one tap off
+(self-test ...): R motion blurs by fx_mblur_forms_ps of S; the run: ...`. Tests:
+`rd_mblur_forms`, `rd_mblur_forms_ab`, `rd_mblur_forms_sabotage`.
+
+## The scene without dual-source blending on the bench
+
+`port/render/rd_nodual_bench.c` (`rd_nodual_bench.h`). Every device should draw the same lean
+form, and that form must not depend on dual-source blending. A device with the feature (the
+Pixel 4 XL's Adreno 640, the Pixel 10 Pro Fold's PowerVR) draws the scene's blended draws and the
+shadow composites in one pass through it; a device without it (the Mali-G52) draws each LERP and
+Cd*FIX + Cs in two passes (`rd_pipeline.c` `rd__expand_no_dual`: a colour pass, then an alpha pass)
+and has three ways of its own to draw fewer of them: the one-pass blend
+([PIPELINES.md](PIPELINES.md#the-one-pass-blend)), the composites' alpha passes not drawn
+([above](RENDER_PERF.md#the-composites-alpha-passes-not-drawn)) and the fast pixel build
+([PIPELINES.md](PIPELINES.md#the-fast-pixel-build)). None of these was ever timed on a GPU other
+than the reporter's. The rc bench's candidates (`rd_bench.c` `rd_bench_candidates`; every rc
+build runs the bench with nothing to set) hold six rows that draw the kept frame in the two-pass
+form on a device that has the feature, each timed on the same frame against the dual-source
+baseline:
+- "the scene without dual-source blending: two passes, every alpha pass drawn": the two-pass
+  blend alone (every pair in two passes, every composite's alpha pass drawn, every VU pass through
+  `vu_ps_nodual`);
+- "... the one-pass blend on": with the one-pass blend's plain class and the shadow composites in
+  one pass (`rd_onepass_comp.h`);
+- "... the alpha passes not drawn where proven": with the alpha drop;
+- "... the fast pixel build on": with the fast pixel build;
+- "... the one-pass blend, alpha drop and fast build on": the three together, the form the Mali
+  draws where its checks pass;
+- "... the one-pass blend on without the screen draws' and the fog's pairs": the one-pass row with
+  those pairs in two passes ([PIPELINES.md](PIPELINES.md#the-one-pass-blend),
+  `rd_onepass_screen.h`): its row against the one-pass row prices them.
+Each way is priced on and off under the two-pass blend (its row against the first), and the whole
+form against the baseline. Every row is exact: the two forms are made to give the same bytes, so
+the picture check holds each row to the baseline's picture, and a row that differs on a real GPU
+is a finding (its count, box and both pictures in the bench's folder).
+
+**What a row sets**, between replays with the render and submit threads idle as every bench
+switch: `g_rd.noDual` (the planner splits the pairs, the command memo keys on it, every key turns
+to its `*_nodual` entry), the twins' applicability (`rd__nd_bench_nodual`, so the fast build's
+pass rule runs on a device with the feature), each way on or off, and once a run the one module a
+start leaves out on such a device, `sprite_reduce_ps_nodual` (the reduction's and the softening's
+own entry), where the dual-source build was made. Every other `*_nodual` module is made at every
+start; the composites' own entry keeps `sprite_ps_nodual` on every class but the Mali's, as a
+device of that class without the feature would. The pipelines are made by the bench's untimed
+replay of each variant and its warm-ups (the one-pass blend's in the draw, the fast build's at the
+next replay's start, waited for), never in a timed replay. After the row every state is the one it
+found (a background fault in between leaves that way off for the run, as play's).
+
+**What is not as on a device without the feature.** The three ways run without their start-up
+checks (as the tests' `ICO_RD_ONEPASS=plain` and `ICO_RD_VU_FASTPS=1`): the picture check on the
+frame is their check. No mark is written, no probation counted, and the in-play judge and its
+ledger rows never see the rows. The reduction's two-pass build draws under the self-test its
+dual-source build passed. The discard-free twins stay as the run has them (off on such a device:
+their clipper check measures the device's clipper at the start, which no bench row repeats), and
+the native draw's pairs go to one pass under the one-pass rows without the native draw's own
+check's one-pass arm (as under `ICO_RD_ONEPASS=plain`).
+
+**Never drawn on hardware before the rows** (each is first drawn by the rows on the owner's
+phones): the two-pass blend on an Adreno or a PowerVR GPU; the two-pass blend with the local read
+(the PowerVR phone, "fx local read on": the fog, the motion blur and the aura read SCENE in its open
+pass while the pairs before them draw in two passes); the one-pass blend, the one-pass composites,
+the alpha drop and the fast pixel build on either; `sprite_reduce_ps_nodual` on either. The host
+test draws each of them on lavapipe.
+
+**Offered** on a Vulkan device whose features have dual-source blending, with the fixed-function
+blend and the two-pass blend not already in force (a device that fell back to it after the blend's
+self-test has nothing to compare); never on a start after a lost one (the loss ladder,
+`ICO_LOSS_ROW`, logged once: `rd: bench rows without dual-source blending: not offered for this
+start (the loss ladder: ...)`); each way's row only where that way may run in this start (not off
+for the run, not switched off by its test switch). The first row applied logs `rd: bench rows
+without dual-source blending: the two-pass blend of a device without the feature drawn on this
+one, which has it (...)`; the fast build's modules `rd: fast pixel build: trying it: ... for the rc
+bench's rows without dual-source blending (no mark)`.
+
+**Reading it.** Each row's timed line is `bench: frame F | <row> | P passes, D draws, T triangles
+| picture ... ms | GPU ... ms | ... | +X ms against the baselines (...)`, and after the picture
+check `bench: frame F | <row> | candidate: picture ... against the baseline's ... | pictures
+compared N, differing M`. The draws column says how many draws the two-pass blend added and each
+way took back; the picture and GPU columns are what the device measured. When a row ends, its
+counts a replay (`rd_nodual_count.h`) are said once a row and frame, again where they change:
+`rd: bench rows without dual-source blending: <row>: R replays, a replay: D draws (two-pass
+entries: colour passes C, alpha passes A, one-pass carries O, single passes S; other modules X);
+pairs: VU P (in one pass Q, N of them native draws'; kept two-pass: fused f, ...), shadow
+composites ..., screen draws ..., the fog ...; composites' alpha passes not drawn K of L (...);
+modules: vu_np_ps_nodual colour c alpha a one o single s, ...`. The pairs are counted where the row
+has the one-pass blend off too (by their proof's reason, a pair it would take as "class not in
+use"), so the plain row says what the two-pass form drew and the other rows what each way took
+back and why the rest stayed; the modules are the ten that drew the most draws a replay, each
+by role. `rd_replay_tool --stats` prints the run's as `stats: two-pass blend in force: the run:
+...`. The draws counted are those recorded through `rd__replay_draw` after a bind through
+`rd__set_pipeline` (every pipeline bind goes through it). What the rows cannot say: the Mali's own
+cost (another GPU) and the twins' share. Test:
+`rd_nodual_bench_ab_local`, `rd_nodual_bench_ab_plain`
+([TESTING_PROGRAMS_RENDER_2.md](TESTING_PROGRAMS_RENDER_2.md)).
+
+## The alpha-test split by depth first
+
+`port/render/rd_zfirst.c` (`rd_zfirst.h`). Every VU draw of list 0 is drawn under the game's state
+for its world: the alpha test GREATER 0x60 with AFAIL FB_ONLY, Z GEQUAL and the Z write. Where the
+alpha plan ([above](RENDER_PERF.md#performance-notes), `rd_alpha_plan.c`) cannot prove a draw's alpha on one
+side of the reference, the planner draws it as two passes, each with the discard
+(`rd_pipeline.c` `rd__plan_screen_draw_ex`): pass 1 the passing pixels with the depth test, the Z
+write and the colour; pass 2 the failing pixels with the depth test and the colour, no Z write. pass 1
+discards and writes Z, so the GPU tests its depth after the pixel shader and shades every pixel the
+triangle covers, hidden or not.
+
+**The form.** The same draw as three passes: A, pass 1 with its colour masked (the passing pixels'
+depth alone: the same entry, discard and Z write); B, pass 1 without the alpha test and without the Z
+write (every pixel's colour where the depth test passes against the depth A left, no discard, so
+the depth can be tested before the pixel is shaded); C, pass 2 as it is. B's pipeline is pass 2's; A's is
+pass 1's with the colour mask 0.
+
+**Why the bytes are the same**, for a draw with no blending, ZTST GEQUAL or ALWAYS and the same
+colour mask in both passes (FB_ONLY): A writes the depth pass 1 writes (Zf). Under GEQUAL every passing
+fragment is at Zf or behind it; the last passing fragment at Zf passes every test before it, and
+after it no fragment passes, so it is pass 1's last writer. B tests against Zf: of the passing
+fragments only those at Zf pass, in the same order, so the same one is B's last. B also writes the
+failing fragments at Zf or nearer; C, after B as pass 2 after pass 1, writes them again against the same
+Zf in the same order, so where one passes C's last write is the pixel's in both forms, and where
+none does B wrote none. Under ALWAYS pass 1's last writer is the last passing fragment, pass 2's the last
+failing one; B writes every fragment and C the failing ones again: the same. `rd_zfirst_test`
+models a pixel over every sequence of up to four fragments at four depths and every start depth
+(18720 sequences): no difference under GEQUAL or ALWAYS; under GREATER (a tie at Zf keeps pass 1's
+first writer, B's last) and without C, differences. Refused, each counted: a blended split (B
+would blend the failing pixels twice), masks that differ (RGB_ONLY, ZB_ONLY), another depth test,
+a destination read, the exact blend's modes, the GS state as shader data, DATE. A and B rasterise
+the same triangles twice through the same vertex entry, so their depths must be the same at every
+pixel: the start-up self-test draws that on the device.
+
+**Without dual-source blending** the form takes only splits without blending, which are one pass
+each there too, so the same three passes; B has no alpha test, so the discard-free twins
+([PIPELINES.md](PIPELINES.md#the-discard-free-twins)) may take it where their other conditions
+hold. A blended split there is four passes (each of pass 1 and pass 2 a colour and an alpha pass,
+`rd__expand_no_dual`), which the form leaves as they are.
+
+**The count**, on every device with the form on or off: each VU draw's plan says whether it is an
+alpha-test split, why (its As range not known, 0..255; or known and on both sides of the
+reference) and whether the form takes it. The 10 s line `window: alpha splits: S of D VU draws
+split in two by the alpha test (U with As not known (0..255), B with As known on both sides of the
+reference); depth first off: T drawn by it, E it takes (the rc bench's row) (refused: blended b,
+RGB or Z only on failing f, depth test z, path p)`; `rd_replay_tool --stats`: `stats: alpha splits
+...`. On the real frames kept on the build machine (32 dumps, 2238 VU draws of list 0, read
+offline) the alpha plan's arithmetic proves 2029 of them one pass and leaves 209 split, every one
+by a texture whose own alphas lie on both sides of 0x60; the line says what the phone's frames do.
+
+**The self-test** (`rd_vuprepass_selftest.c`, after the native draw's check): SCENE at its start
+size cleared; the world's state with an 8 x 8 RGBA32 texture of random colours whose alphas lie in
+0..128; two prelit meshes in both windings whose triangles overlap each other and themselves at
+several depths, one pair coplanar, one tilted through the others; then an untextured quad over the
+target at a depth between them with the Z write off, so a depth one arm wrote and the other did not
+shows in the colour. Drawn with the form off and on, SCENE read whole: the same bytes, the on
+arm's splits taken, the off arm's none. Its pipelines are released after it.
+
+**Defaults**: off in play; in a release candidate the self-test runs at start-up and the rc bench
+prices the form by an exact row, "list 0's alpha-test splits by depth first: ..." (the picture
+check holds it to the baseline's bytes), offered where the self-test passed and the frame has list
+0's alpha-tested draws. Off and not tested on a start after a lost one (`ICO_LOSS_ROW`).
+`ICO_RD_ZFIRST=0|1|sabotage` (the tests' word, no setting). The bench also prices the alpha plan
+off ("the alpha plan off: no draw made one pass by its As range (priced)"): what its proofs save,
+and by the row's draw count how many draws they take on the phone's frames; priced because the
+native draw's forms read the same As range and some are held to a gate, not to the bytes.
+
+**Not built**: one draw whose fragment writes colour for every pixel and depth for the passing
+ones. A depth write controlled per fragment cannot leave the stored depth where the fragment fails
+(the shader would need the stored depth, a read of the depth attachment this path does not have),
+and a depth that fails the test drops the colour too; sample-mask and alpha-to-coverage forms are
+not the GS's arithmetic. The bench's "list 0: its alpha test off" row bounds what any one-draw form
+could save. A depth pass through an entry of its own that computes the texture's alpha alone (A
+without the colour arithmetic) is the next step where the form's row shows A's cost.

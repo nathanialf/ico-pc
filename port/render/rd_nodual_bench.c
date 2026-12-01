@@ -1,6 +1,6 @@
 /* rd_nodual_bench.c: the rc bench's rows without dual-source blending
  * (rd_nodual_bench.h says what, why and what differs from a device without
- * the feature; docs/port/RENDER_PERF.md "The scene without dual-source
+ * the feature; docs/port/RENDER_PERF_2.md "The scene without dual-source
  * blending on the bench").  Called by rd_bench.c alone, so a release program
  * links none of it. */
 #include "rd_nodual_bench.h"

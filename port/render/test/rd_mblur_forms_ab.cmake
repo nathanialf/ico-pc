@@ -1,5 +1,5 @@
 # rd_mblur_forms_ab: the motion blur's forms by fx_mblur_forms_ps (port/render/rd_mblur_forms.c;
-# docs/port/RENDER_PERF.md "The motion blur's forms") against fx_mblur_ps, on every fixture of the
+# docs/port/RENDER_PERF_2.md "The motion blur's forms") against fx_mblur_ps, on every fixture of the
 # list (port/render/test/fixtures/lists/mblur_forms.txt: committed frames with the motion blur,
 # docs/port/TESTING_FIXTURES.md), rd_replay_tool --pass-dump --stats, at:
 #   p4xl    the Pixel 4 XL's Enhanced at its window (3040x1440, full height) under the tile

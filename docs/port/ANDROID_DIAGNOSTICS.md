@@ -1326,7 +1326,7 @@ looks for the marks `window: bench: ` and `bench: frame ` in a release's program
   play picture with the effects** the switches let the game draw, checked on its own commands; an
   arm whose frame left the renderer's ring takes the newest it holds; the first room in play and the
   effects' frame run first and frames the cap leaves unbegun wait for the next pause: all in
-  [ANDROID_DIAGNOSTICS_BENCH.md](ANDROID_DIAGNOSTICS_BENCH.md). At most 11 frames a run, at most
+  [ANDROID_DIAGNOSTICS_BENCH.md](ANDROID_DIAGNOSTICS_BENCH.md). At most 12 frames a run, at most
   64 MiB each and 192 MiB held (about 80 MB in practice).
 - **When it runs.** The title menu held for 2 s after the opening runs the opening's frames; a pause
   menu held for 1 s runs the paused picture and every scene's frame kept since (the boat, the halls,
@@ -1395,7 +1395,7 @@ looks for the marks `window: bench: ` and `bench: frame ` in a release's program
   reduction above 1x by `sprite_ps` (not its own entry, where its self-test passed:
   `rd__reduce_hw_force`); the scene without dual-source blending, alone and with each of its three
   ways (a Vulkan device that has the feature:
-  [RENDER_PERF.md](RENDER_PERF.md#the-scene-without-dual-source-blending-on-the-bench)). **Priced** (they change the picture
+  [RENDER_PERF.md](RENDER_PERF_2.md#the-scene-without-dual-source-blending-on-the-bench)). **Priced** (they change the picture
   by design and do not ship on; the bench only times them): the shadow levels at the PS2's sizes
   (`rd__shadow_fine_bench_force`, the tests' `ICO_RD_SHADOW_FINE=0`), the shadow levels at the
   scene's scale above the cap of 3 (where the frame's count is above it, as on the Pixel 4 XL's

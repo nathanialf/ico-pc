@@ -23,10 +23,10 @@ void ico_bench_pick_init(IcoBenchPick *p)
 
 int ico_bench_kind_is_scene(int kind)
 {
-    return kind >= ICO_BENCH_BOAT && kind <= ICO_BENCH_ROOM3;
+    return (kind >= ICO_BENCH_BOAT && kind <= ICO_BENCH_ROOM3) || kind == ICO_BENCH_DEJA;
 }
 
-int ico_bench_stage_kind(int stage, int boat, int hall43, int hall45, int room3)
+int ico_bench_stage_kind(int stage, int boat, int hall43, int hall45, int room3, int deja)
 {
     if (stage < 0) {
         return -1;
@@ -35,6 +35,7 @@ int ico_bench_stage_kind(int stage, int boat, int hall43, int hall45, int room3)
            : stage == hall43 ? ICO_BENCH_HALL43
            : stage == hall45 ? ICO_BENCH_HALL45
            : stage == room3  ? ICO_BENCH_ROOM3
+           : stage == deja   ? ICO_BENCH_DEJA
                              : -1;
 }
 
@@ -77,6 +78,7 @@ int ico_bench_pick_stage(IcoBenchPick *p, int kind, uint64_t tris, uint32_t fram
         break;
     case ICO_BENCH_HALL43:
     case ICO_BENCH_HALL45:
+    case ICO_BENCH_DEJA:
         if (p->stagePics <= ICO_BENCH_HALL_SETTLE) {
             return -1;
         }
@@ -150,11 +152,14 @@ int ico_bench_pick_follow(IcoBenchPick *p, uint32_t newest, int newestHeld)
 void ico_bench_run_order(const int *kinds, int n, int *order)
 {
     int at = 0;
-    for (int pass = 0; pass < 3; pass++) {
+    for (int pass = 0; pass < 5; pass++) {
         for (int i = 0; i < n; i++) {
-            const int rank = kinds[i] == ICO_BENCH_PLAY3     ? 0
-                             : kinds[i] == ICO_BENCH_EFFECTS ? 1
-                                                             : 2;
+            const int rank =
+                kinds[i] == ICO_BENCH_PLAY3                                                 ? 0
+                : kinds[i] == ICO_BENCH_EFFECTS                                             ? 1
+                : kinds[i] == ICO_BENCH_DEJA                                                ? 2
+                : (kinds[i] == ICO_BENCH_LAMPS_PLAIN || kinds[i] == ICO_BENCH_LAMPS_VOLUME) ? 3
+                                                                                            : 4;
             if (rank == pass) {
                 order[at++] = i;
             }
@@ -286,6 +291,8 @@ const char *ico_bench_kind_name(int kind)
     case ICO_BENCH_PLAY3:
         return "the first room in play (stage 3, the player in control; the motion blur where "
                "its switch is on)";
+    case ICO_BENCH_DEJA:
+        return "the deja vu scene (stage 40, an aura object drawn)";
     default:
         return "a picture";
     }

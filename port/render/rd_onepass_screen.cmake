@@ -1,7 +1,7 @@
 # rd_onepass_screen.cmake: the screen draws' and the fog's pairs in one pass
 # (rd_onepass_screen.c, rd_onepass_screen.h) and the two-pass blend's counts
 # (rd_nodual_count.c, rd_nodual_count.h; docs/port/PIPELINES.md, "The one-pass
-# blend"; docs/port/RENDER_PERF.md, "The scene without dual-source blending on the
+# blend"; docs/port/RENDER_PERF_2.md, "The scene without dual-source blending on the
 # bench"), included from rd_onepass.cmake after the composites' (a file of its own:
 # port/render/CMakeLists.txt is near the 256 KiB cap, tools/check_no_rom.sh).
 target_sources(ico_render PRIVATE rd_onepass_screen.c rd_nodual_count.c)

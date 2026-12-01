@@ -1,5 +1,5 @@
 # rd_zfirst_ab: an alpha-test split drawn by depth first (port/render/rd_zfirst.c;
-# docs/port/RENDER_PERF.md "The alpha-test split by depth first") against its two passes, on every
+# docs/port/RENDER_PERF_2.md "The alpha-test split by depth first") against its two passes, on every
 # fixture of the list (port/render/test/fixtures/lists/zfirst.txt), rd_replay_tool DUMP OUT.png
 # --stats at the Pixel 4 XL's setting (Enhanced 3040x1440 Full height), run A ICO_RD_ZFIRST=0
 # against run B ICO_RD_ZFIRST=1 (ICO_RD_ZFIRST=sabotage with -DSABOTAGE=1).

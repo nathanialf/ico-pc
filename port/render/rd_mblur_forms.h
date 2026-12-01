@@ -1,6 +1,6 @@
 /* rd_mblur_forms.h: the motion blur's cheaper forms, drawn by fx_mblur_forms_ps
  * (port/render/rd_mblur_forms.c; port/shaders/fx_sprite.hlsl ICO_FX_MB_FORMS;
- * docs/port/RENDER_PERF.md, "The motion blur's forms").
+ * docs/port/RENDER_PERF_2.md, "The motion blur's forms").
  *
  * Why.  On the Pixel 4 XL (Adreno 640, Enhanced, SCENE 3040x1440) the rc31
  * bench priced the motion blur's one full-target draw at 11.0 ms a picture

@@ -1,5 +1,5 @@
 # rd_mblur_forms.cmake: the motion blur's forms by fx_mblur_forms_ps (rd_mblur_forms.c,
-# rd_mblur_forms.h; fx_sprite.hlsl ICO_FX_MB_FORMS; docs/port/RENDER_PERF.md, "The motion blur's
+# rd_mblur_forms.h; fx_sprite.hlsl ICO_FX_MB_FORMS; docs/port/RENDER_PERF_2.md, "The motion blur's
 # forms"), included from rd_lamps.cmake after rd_fx_plain.cmake.
 #
 # rd_mblur_forms_test (rd_mblur_forms): the CPU parts: the gate on the motion blur's DrawCB, the

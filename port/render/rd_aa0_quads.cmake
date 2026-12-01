@@ -1,6 +1,6 @@
 # rd_aa0_quads.cmake: the softening's SCENE into AA0 with the area box's whole-weight 2 x 2 blocks
 # fetched by one bilinear tap each (rd_aa0_quads.c, rd_aa0_quads.h; sprite.hlsl sprite_a1x_quads,
-# sprite_a1x_ps alone; docs/port/RENDER_PERF.md, "The softening's decimation by bilinear quads"),
+# sprite_a1x_ps alone; docs/port/RENDER_PERF_2.md, "The softening's decimation by bilinear quads"),
 # included from rd_lamps.cmake after rd_mblur_forms.cmake.
 #
 # rd_aa0_quads_test (rd_aa0_quads): the quads on the CPU (the shader's path written out in C)

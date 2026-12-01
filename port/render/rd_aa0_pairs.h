@@ -1,7 +1,7 @@
 /* rd_aa0_pairs.h: the softening's SCENE into AA0 with the area box's x axis
  * fetched by bilinear pairs (port/render/rd_aa0_pairs.c; port/shaders/
  * sprite.hlsl sprite_above1x, common.hlsli DF_A1X_PAIRS; docs/port/
- * RENDER_PERF.md, "The softening's decimation by bilinear pairs").
+ * RENDER_PERF_2.md, "The softening's decimation by bilinear pairs").
  *
  * Why.  gsb_antiAlias's first sprite (rd_post.c postAaDownsample) draws
  * SCENE (W x 512 GS) into AA0 (W/2 x 256) at scale 1.  Above 1x the GS's

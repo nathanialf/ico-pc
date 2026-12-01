@@ -1,7 +1,7 @@
 /* rd_aa0_quads.h: the softening's SCENE into AA0 with the area box's
  * whole-weight 2 x 2 blocks fetched by one bilinear tap each
  * (port/render/rd_aa0_quads.c; port/shaders/sprite.hlsl sprite_a1x_quads,
- * sprite_a1x_ps alone; docs/port/RENDER_PERF.md, "The softening's
+ * sprite_a1x_ps alone; docs/port/RENDER_PERF_2.md, "The softening's
  * decimation by bilinear quads").
  *
  * Why.  gsb_antiAlias's first sprite (rd_post.c postAaDownsample) draws SCENE

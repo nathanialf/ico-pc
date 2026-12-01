@@ -44,6 +44,24 @@ room (the play layout, 63 pictures of it in a row; it holds the motion blur, the
 aura): kept, run first at the next pause`. It runs first at a pause, before the play picture
 with the effects; the other kinds are kept as before.
 
+## The deja vu scene and the opening's lamps
+
+The deja vu scene (stage 40) is a kind of its own (`ICO_BENCH_DEJA`, `ico_bench_stage_kind`'s fifth
+scene): on the Pixel 4 XL its slowest blocks (up to 112 ms a picture) are those where a Shadow is
+drawn into the aura's buffer, which keeps the aura's paste from being proven empty, so the paste is
+drawn over the whole picture. After 60 pictures of the stage the first held picture is armed and
+kept only where its own commands draw an aura object (`rd_bench_fx.c`
+`rd_frame_retained_aura_objects`: a VU draw into AURA_WORK), the arm moving on with the later
+pictures until one does: `window: bench: frame 10463 of stage 40 draws 16 aura objects (VU draws
+into AURA_WORK): kept for the bench`. It runs at the next pause.
+
+The opening's two lamps kinds are kept only where the frame's own commands draw the lamps' meshes
+into the glow's WORK2 (the class `RD_BENCH_C_LAMPS`): an arm that followed to a frame of another
+moment is let go and the next lamps picture arms it again, once said a kind: `window: bench: a
+lamps picture with a shadow volume: frame 627 draws no lamps into the glow's WORK2 (its commands'
+classes): not kept, the next lamps picture armed in its place (said once a kind)` (the frame number illustrative: the Pixel 4 XL's kept lamps frames held the
+lamps; the check is for an arm that follows to another moment's frame).
+
 ## An arm whose frame left the ring
 
 The renderer holds the last two closed frames (`rd_frame_retained`), and a replay's record reaches
@@ -69,8 +87,8 @@ frame has the class the row acts on.
 
 ## The order and the cap
 
-A run takes the first room in play first, then the play picture with the effects
-(`ico_bench_run_order`), then the rest as kept. The run is capped at 300 s; on the Pixel 4 XL a
+A run takes the first room in play first, then the play picture with the effects, then the deja
+vu scene, then the opening's lamps pictures (`ico_bench_run_order`), then the rest as kept. The run is capped at 300 s; on the Pixel 4 XL a
 frame's 64 variants took about 150 s, so a run times about two frames. The frames the cap leaves unbegun (`RdBenchRunOut.begun`, the cap also checked
 before each frame is loaded) are held for the next pause, not let go:
 
@@ -140,7 +158,7 @@ made NOPs`.
 - `list 0's alpha-test splits by depth first: the passing pixels' depth, every pixel's colour
   without the discard, then the failing pixels (the same bytes)` (exact; `rd_zfirst.c`, where its
   start-up self-test passed): each split without blending drawn as three passes, B without the
-  discard ([RENDER_PERF.md](RENDER_PERF.md#the-alpha-test-split-by-depth-first)); and `the alpha
+  discard ([RENDER_PERF.md](RENDER_PERF_2.md#the-alpha-test-split-by-depth-first)); and `the alpha
   plan off: no draw made one pass by its As range (priced)`: what the alpha plan's proofs save,
   its draw count against the baseline's the draws they take;
 - `list 0: SCENE's pass ended and begun once more at its middle (priced)`: the extra break as
@@ -162,6 +180,42 @@ recorded, not drawn (priced)`; where the blur is drawn as two passes (`rd_glow_b
 default) `the glow: its blur's across pass not drawn (priced)` and `... down pass ...`
 (`rd_glow_blur.c` leaves that pass out), else each pair alone (`the glow: its blur pair 2 of 10
 not drawn (priced)`). At most 24 rows a frame, 96 commands a row.
+
+These rows keep the frame's glow plan (`rd_glow_light.c`, "The glow where it adds light" in
+[RENDER_POST.md](RENDER_POST.md)). The plan is chosen from the frame's commands, and a command
+left out changes what it chooses: with the lamps' meshes left out a lamps frame (WORK2's fill as
+(0, 0, 0, 0), the mask not drawn, the lamps the only light) becomes a dark one, where none of the
+chain is drawn, and with the fill, the mask, the blur, the eye blur, WORK0's sprite or the paste
+left out the chain is not in its known form and is drawn whole, its grey fill and the mask's
+full-size pass among it. So on the Pixel 4 XL's opening lamps frame (a picture of 88.4 ms)
+the lamps' row's -18.9 ms was the whole chain, and the rows of the mask (+8.1), the fill's second
+pass (+9.3), the draws into WORK3 (+9.7) and WORK0 (+9.5), the paste (+4.5) and the blur (+4.0)
+came out slower because each drew the chain whole. Now, while a glow row is in force, the plan of
+the frame's last replay without one (the baseline's) is kept with its chain as scanned then
+(`rd__cost_split_glow_pin`), and the row leaves out its own pass and nothing more; where that
+plan differs from what the row's own scan would choose the log says so once: `rd: glow: light
+plan: the rc bench's glow row keeps frame 427's plan, lamps (the mask not drawn), where its own
+scan would draw dark (the chain not drawn) (reported once)`. A row whose pass the plan does not
+draw (the mask in a lamps frame) then prices nothing. The chain as a whole is a row of its own,
+`the glow: none of it drawn (priced)` (every glow command left out, no plan kept).
+
+Where the lamps are drawn, `the lamps' pass on WORK2 over its area (the PowerVR's form)` (exact)
+draws their pass over the 32 x 32 tiles of their screen boxes and of the region the frame before
+lit, the rest of WORK2 holding the fill's (0, 0, 0, 0) already (`rd_lamps.c` `RD_LAMPS_AREA`; the
+Qualcomm, Arm and Apple classes leave it off). It is offered where that form's start-up self-test
+passed; a release candidate runs that self-test also on those classes, for this row alone
+(`rd__lamps_area_force`), and nothing else turns the area on there. A frame with a lamp whose
+screen box is not known (a vertex at or behind the eye: `window: lamps: ... boxes not known`) is
+drawn whole either way.
+
+**Rows a refresh apart.** On the opening's lamps frame several rows came out 15.8 to 16.7 ms slower
+with the same passes as the baseline or fewer draws: the motion blur by `fx_sprite_ps` (+15.8),
+list 0's alpha-tested draws not drawn (+15.8), the shadow count's pass not drawn (+16.4), the
+extra break in list 0 (+16.7, against +2.4 to +2.9 on the other frames). One period of the 60
+pictures a second the bench's replays run at is 16.7 ms, and a row that takes work away cannot
+cost a reload's worth of time; so these deltas are read as the replay moving by one refresh, not
+as the work of the row (not proven: a row that times the replay without the present's wait would
+say it).
 
 **What a frame is offered.** Each frame says how many variants it was offered and what no variant
 holds: `bench: frame 2 | the variants: 64 offered, the baseline and 63 rows (the bench holds 128);

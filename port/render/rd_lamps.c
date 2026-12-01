@@ -96,6 +96,7 @@
 #include "rd_mask_spec.h"
 #include "rd_a1x_hw.h"
 #include "rd_fx_plain.h"
+#include "rd_fx_blend.h"
 #include "rd_mblur_forms.h"
 #include "rd_soft_fold.h"
 #include "rd_alpha_drop.h"
@@ -546,14 +547,53 @@ uint32_t rd__lamps_wanted(void)
     return wanted();
 }
 
+/* the rc bench's row (rd__lamps_area_force): -1 none, 0 AREA off, 1 on */
+static int s_areaForce = -1;
+
+static uint32_t areaForced(uint32_t b)
+{
+    return s_areaForce == 1 ? b | RD_LAMPS_AREA : s_areaForce == 0 ? b & ~RD_LAMPS_AREA : b;
+}
+
 static uint32_t wanted(void)
 {
     if (s_sw.force >= 0) {
-        return (uint32_t)s_sw.force & RD_LAMPS_ALL;
+        return areaForced((uint32_t)s_sw.force & RD_LAMPS_ALL);
     }
     envRead();
     const uint32_t b = s_sw.env == 1 ? s_sw.envBits : s_sw.def;
-    return s_sw.noGlowBlur ? b & ~RD_LAMPS_GLOWBLUR : b;
+    return areaForced(s_sw.noGlowBlur ? b & ~RD_LAMPS_GLOWBLUR : b);
+}
+
+/* AREA's self-test is run where the class asks for AREA, and in a release
+ * candidate (ICO_RC_TOOLS) also where the tile-based classes' pass area is
+ * on under Vulkan (the Arm, Qualcomm and Apple classes, which leave AREA
+ * off): for the rc bench's row alone, which draws the lamps' pass over its
+ * area where the self-test passed; nothing else turns AREA on there */
+static bool areaBench(void)
+{
+#if defined(ICO_RC_TOOLS) && ICO_RC_TOOLS
+    return rd__pass_area_on() && rd__profile_tile_class() != 2;
+#else
+    return false;
+#endif
+}
+
+int rd__lamps_area_test_state(void)
+{
+    return s_test.state;
+}
+
+static void note(void);
+
+void rd__lamps_area_force(int on)
+{
+    const int was = s_areaForce;
+    s_areaForce = on < 0 ? -1 : (on ? 1 : 0);
+    if (was != s_areaForce) {
+        memset(&s_w2, 0, sizeof(s_w2)); /* the region learnt again, as rd__lamps_force */
+        note();
+    }
 }
 
 void rd__lamps_glowblur_pin(bool off)
@@ -646,6 +686,7 @@ void rd__lamps_init(void)
     rd__mask_spec_init();   /* the glow's mask by its own entry (rd_mask_spec.c) */
     rd__a1x_hw_init();      /* a screen draw above 1x by its own entry (rd_a1x_hw.c) */
     rd__fx_plain_init();    /* a blur sprite without a blend by its own entry (rd_fx_plain.c) */
+    rd__fx_blend_init();    /* a blended blur sprite by its own entry (rd_fx_blend.c) */
     rd__mblur_forms_init(); /* the motion blur's forms (rd_mblur_forms.c) */
     rd__fog_fill_init();    /* the crack fill in the fog's pass, fog_crack_ps (rd_fog_one.c) */
     rd__adrop_init();       /* the composites' alpha passes not drawn (rd_alpha_drop.c) */
@@ -860,6 +901,7 @@ bool rd__lamps_selftest(void)
     (void)rd__mask_spec_selftest();   /* the glow's mask (rd_mask_spec.c) */
     (void)rd__a1x_hw_selftest();      /* a screen draw above 1x (rd_a1x_hw.c) */
     (void)rd__fx_plain_selftest();    /* a blur sprite without a blend (rd_fx_plain.c) */
+    (void)rd__fx_blend_selftest();    /* a blended blur sprite (rd_fx_blend.c) */
     (void)rd__mblur_forms_selftest(); /* the motion blur's forms (rd_mblur_forms.c) */
     note();
     return area;
@@ -867,7 +909,7 @@ bool rd__lamps_selftest(void)
 
 static bool areaSelftest(void)
 {
-    if (!g_rd.inited || !g_rd.hasDevice || !(wanted() & RD_LAMPS_AREA) ||
+    if (!g_rd.inited || !g_rd.hasDevice || !((wanted() & RD_LAMPS_AREA) || areaBench()) ||
         rhi_backend() != RHI_BACKEND_VULKAN) {
         return true; /* not asked here: nothing to check */
     }
@@ -1658,6 +1700,7 @@ void rd__lamps_shutdown(void)
     rd__mask_spec_shutdown();   /* fx_mask_ps's module (rd_mask_spec.c) */
     rd__a1x_hw_shutdown();      /* sprite_a1x_ps's modules (rd_a1x_hw.c) */
     rd__fx_plain_shutdown();    /* fx_plain_ps's module (rd_fx_plain.c) */
+    rd__fx_blend_shutdown();    /* fx_blend_ps's module (rd_fx_blend.c) */
     rd__mblur_forms_shutdown(); /* fx_mblur_forms_ps's module (rd_mblur_forms.c) */
     rd__fog_fill_shutdown();    /* fog_crack_ps's modules (rd_fog_one.c) */
     rd__comp_spec_shutdown();   /* sprite_comp_ps's module (rd_comp_spec.c) */
@@ -2406,6 +2449,7 @@ void rd_lamps_line(void)
     rd__mask_spec_line();   /* the glow's mask by its own entry (rd_mask_spec.c) */
     rd__a1x_hw_line();      /* a screen draw above 1x (rd_a1x_hw.c) */
     rd__fx_plain_line();    /* a blur sprite without a blend (rd_fx_plain.c) */
+    rd__fx_blend_line();    /* a blended blur sprite (rd_fx_blend.c) */
     rd__mblur_forms_line(); /* the motion blur's forms (rd_mblur_forms.c) */
     rd__fog_fill_line();    /* the crack fill in the fog's pass (rd_fog_one.c) */
     rd__adrop_line();       /* the composites' alpha passes not drawn (rd_alpha_drop.c) */

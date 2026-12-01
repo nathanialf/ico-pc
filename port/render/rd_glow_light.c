@@ -98,6 +98,7 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "rd_cost_split.h" /* the rc bench's glow rows keep the plan */
 #include "rd_lamps.h"
 #include "rd_replay.h"
 
@@ -1197,6 +1198,54 @@ static void logOnce(uint8_t plan, uint8_t why, const char *detail)
     }
 }
 
+/* The rc bench's glow rows (rd_cost_split.h rd__cost_split_glow_pin): the
+ * plan of the frame's last replay without such a row (the baseline's),
+ * its chain as scanned then, kept while a row leaves one of the chain's
+ * commands out (a NOP the scan passes over).  The commands keep their
+ * ordinals and addresses from replay to replay of the bench's copy, so
+ * every act planActs gives is for the same command; a command made a NOP
+ * is never drawn whatever its act.  Anything else keeps its own scan. */
+static struct {
+    bool valid;
+    uint32_t frameNo, n, lamps;
+    uint8_t plan, why;
+    bool pasteFix;
+    GlCmd cmd[GL_MAX];
+    uint64_t pinned;
+    bool said;
+} s_pin;
+
+static void pinPlan(uint8_t *plan, uint8_t *why)
+{
+    if (!rd__cost_split_glow_pin()) {
+        s_pin.valid = true;
+        s_pin.frameNo = s_gl.frameNo;
+        s_pin.n = s_gl.n;
+        s_pin.lamps = s_gl.lamps;
+        s_pin.pasteFix = s_gl.pasteFix;
+        s_pin.plan = *plan;
+        s_pin.why = *why;
+        memcpy(s_pin.cmd, s_gl.cmd, sizeof(GlCmd) * s_gl.n);
+        return;
+    }
+    if (!s_pin.valid || s_pin.frameNo != s_gl.frameNo) {
+        return; /* no replay of this frame without the row: its own scan */
+    }
+    s_gl.n = s_pin.n;
+    s_gl.lamps = s_pin.lamps;
+    s_gl.pasteFix = s_pin.pasteFix;
+    memcpy(s_gl.cmd, s_pin.cmd, sizeof(GlCmd) * s_pin.n);
+    s_pin.pinned++;
+    if ((*plan != s_pin.plan) && !s_pin.said) {
+        s_pin.said = true;
+        rd__log("glow: light plan: the rc bench's glow row keeps frame %u's plan, %s, where its "
+                "own scan would draw %s (reported once)",
+                s_gl.frameNo, rd_glow_light_text(s_pin.plan), rd_glow_light_text(*plan));
+    }
+    *plan = s_pin.plan;
+    *why = s_pin.why;
+}
+
 void rd__glow_light_scan_end(void)
 {
     if (!s_gl.scanning) {
@@ -1254,6 +1303,7 @@ void rd__glow_light_scan_end(void)
     if (why != RD_GLOW_LIGHT_WHY_NONE) {
         plan = RD_GLOW_LIGHT_WHOLE;
     }
+    pinPlan(&plan, &why);
     s_gl.plan = plan;
     s_gl.replay = g_rd.replayCounter;
     g_rdPerf.glowLight = plan;

@@ -2288,7 +2288,7 @@ one-pass blend draws a proven pair once. `port/render/rd_onepass.h` says it all.
   `stats: one-pass screen draws: S of P screen draws' pairs and F of Q fog pairs in one pass (kept
   two-pass: ...)`. The rc bench prices it: the row `the scene without dual-source blending, the
   one-pass blend on without the screen draws' and the fog's pairs` against the one-pass row
-  ([RENDER_PERF.md](RENDER_PERF.md#the-scene-without-dual-source-blending-on-the-bench)). Tests:
+  ([RENDER_PERF.md](RENDER_PERF_2.md#the-scene-without-dual-source-blending-on-the-bench)). Tests:
   `rd_onepass_screen`, `rd_onepass_screen_ab`, `rd_onepass_screen_sabotage`
   (`ICO_RD_ONEPASS_SCREEN=0`, `ICO_RD_ONEPASS_SABOTAGE=screen`, [TESTING.md](TESTING.md)).
 

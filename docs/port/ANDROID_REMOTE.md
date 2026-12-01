@@ -95,7 +95,7 @@ increasing (`remote_cmd.h`, header comment; `ico_remote_parse_line`). `#` starts
 | `quit` | the app closes through its own quit event (taken at once) | at once |
 
 KIND is the bench's frame kind (`bench_plan.h`): `lamps-volume`, `lamps`, `dark`, `sun`, `pause`,
-`boat`, `hall43`, `hall45`, `room3`, `effects`, `play3` (every kind of `bench_plan.h`; the
+`boat`, `hall43`, `hall45`, `room3`, `effects`, `play3`, `deja` (every kind of `bench_plan.h`; the
 `remote_cmd` test fails when a kind has no name here). The kind decides which of the bench's rows apply
 ([ANDROID_DIAGNOSTICS_BENCH.md](ANDROID_DIAGNOSTICS_BENCH.md)).
 

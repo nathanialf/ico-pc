@@ -1,7 +1,7 @@
 /*
  * port/render/rd_nodual_bench.h
  *
- * The rc bench's rows without dual-source blending (docs/port/RENDER_PERF.md
+ * The rc bench's rows without dual-source blending (docs/port/RENDER_PERF_2.md
  * "The scene without dual-source blending on the bench").
  *
  * Why.  Every device should draw the same lean form, and the common form

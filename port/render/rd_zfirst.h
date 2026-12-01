@@ -1,5 +1,5 @@
 /* rd_zfirst.h: an alpha-test split drawn by depth first (port/render/rd_zfirst.c;
- * docs/port/RENDER_PERF.md, "The alpha-test split by depth first").
+ * docs/port/RENDER_PERF_2.md, "The alpha-test split by depth first").
  *
  * Why.  Every VU draw of list 0 is drawn under TEST GREATER 0x60 AFAIL
  * FB_ONLY with the Z write (the game's state for its world).  Where the
