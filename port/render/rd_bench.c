@@ -46,6 +46,7 @@
 #include "rd_fx_straight.h"
 #include "rd_crack_straight.h"
 #include "rd_fog_straight.h"
+#include "rd_sprite_straight.h"
 #include "rd_fog_early.h"
 #include "rd_turn_all.h"
 #include "rd_mblur_pass.h"
@@ -527,6 +528,11 @@ static void switchesRestore(void)
     if (s_sw.set[RD_BENCH_S_FOG_STRAIGHT]) {
         rd__fog_straight_force(-1); /* rd_fog_straight.c */
     }
+    for (int g = 0; g < RD_SSTR_G_COUNT; g++) {
+        if (s_sw.set[RD_BENCH_S_SSTR0 + g]) {
+            rd__sstr_force(g, -1); /* rd_sprite_straight.c */
+        }
+    }
     if (s_sw.set[RD_BENCH_S_FOG_EARLY]) {
         rd__fog_early_force(-1);
     }
@@ -851,6 +857,14 @@ static void switchSetHere(int sw)
         break;
     case RD_BENCH_S_FOG_STRAIGHT:
         rd__fog_straight_force(rd__fog_straight_on() ? 0 : 1);
+        break;
+    case RD_BENCH_S_SSTR0:
+    case RD_BENCH_S_SSTR0 + 1:
+    case RD_BENCH_S_SSTR0 + 2:
+    case RD_BENCH_S_SSTR0 + 3:
+    case RD_BENCH_S_SSTR0 + 4:
+    case RD_BENCH_S_SSTR_LAST:
+        rd__sstr_force(sw - RD_BENCH_S_SSTR0, rd__sstr_group_on(sw - RD_BENCH_S_SSTR0) ? 0 : 1);
         break;
     case RD_BENCH_S_FOG_EARLY:
         rd__fog_early_force(rd__fog_early_on() ? 0 : 1);
@@ -2034,6 +2048,52 @@ int rd_bench_candidates(const RdBenchFrame *b, RdBenchVariant *out, int max)
                  : "the motion blur with its inside by its straight-line entry "
                    "fx_straight_mblur_ps (not its own entry alone)",
              RD_BENCH_S_FXS_MBLUR, 1);
+    }
+    /* the screen sprites', the fold's and the present's straight-line
+     * entries the other way, a group each where its self-test passed: exact
+     * (rd_sprite_straight.c); each row changes only its own group's entries
+     * (the lean entry draws those draws instead) */
+    {
+        static const char *const kOn[RD_SSTR_G_COUNT] = {
+            "the reduction and the shadow levels by their lean entries alone (not their "
+            "straight-line entry sprite_straight_tex_ps)",
+            "the softening's composites by sprite_reduce_ps alone (not their straight-line entry "
+            "sprite_straight_tex_fix_ps)",
+            "the shadow composites by sprite_comp_date_ps alone (not their straight-line entry "
+            "sprite_straight_date_gt_ps)",
+            "untextured sprites (the fog's offset, the pause dim) by sprite_flat_ps alone (not "
+            "their straight-line entries sprite_straight_flat_ps)",
+            "the softening in the reduction by soft_fold_ps alone (not its straight-line entries "
+            "soft_fold_one_ps, soft_fold_two_ps)",
+            "the present by blit_ps alone (not its straight-line entry blit_copy_ps)",
+        };
+        static const char *const kOff[RD_SSTR_G_COUNT] = {
+            "the reduction and the shadow levels by their straight-line entry "
+            "sprite_straight_tex_ps (not their lean entries alone)",
+            "the softening's composites by their straight-line entry sprite_straight_tex_fix_ps "
+            "(not sprite_reduce_ps alone)",
+            "the shadow composites by their straight-line entry sprite_straight_date_gt_ps (not "
+            "sprite_comp_date_ps alone)",
+            "untextured sprites (the fog's offset, the pause dim) by their straight-line entries "
+            "sprite_straight_flat_ps (not sprite_flat_ps alone)",
+            "the softening in the reduction by its straight-line entries soft_fold_one_ps, "
+            "soft_fold_two_ps (not soft_fold_ps alone)",
+            "the present by its straight-line entry blit_copy_ps (not blit_ps alone)",
+        };
+        const bool has[RD_SSTR_G_COUNT] = {
+            HAS(RD_BENCH_C_REDUCTION) || HAS(RD_BENCH_C_LEVELS),
+            HAS(RD_BENCH_C_SOFTEN),
+            HAS(RD_BENCH_C_COMPOSITES),
+            HAS(RD_BENCH_C_FOG) || b->listActions[11],
+            HAS(RD_BENCH_C_SOFTEN) && rd__soft_fold_on(),
+            true,
+        };
+        for (int g = 0; g < RD_SSTR_G_COUNT; g++) {
+            if (has[g] && rd__sstr_test_state(rd__sstr_group_test(g), NULL) == 1) {
+                cand(out, max, &n, rd__sstr_group_on(g) ? kOn[g] : kOff[g], RD_BENCH_S_SSTR0 + g,
+                     1);
+            }
+        }
     }
     /* the softening's SCENE into AA0 above 1x by its own entry the other
      * way, where its self-test passed: exact (rd_a1x_hw.c) */

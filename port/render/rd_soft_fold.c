@@ -56,6 +56,7 @@
 #include "rd_layer.h"
 #include "rd_replay.h"
 #include "rd_soft_fold.h"
+#include "rd_sprite_straight.h" /* rd__sstr_fold_pipe */
 #include "rd_upscale.h"
 #include "shader_consts.h"
 #include "shaders_gen.h"
@@ -824,7 +825,11 @@ bool rd__soft_fold_draw(Replay *r, const RdCmd *c)
         }
         cb.scale[0] = (float)s_plan.dx;
         cb.scale[1] = (float)s_plan.dy;
-        rd__set_pipeline(cl, pipe, &k);
+        /* the straight-line entry of the DrawCB's case where on
+           (rd_sprite_straight.c), else soft_fold_ps */
+        RdPipeKeyInt sk;
+        const RhiPipeline sp = rd__sstr_fold_pipe(&cb, &k, pipe, &sk);
+        rd__set_pipeline(cl, sp, &sk);
         rd__bind_uniform(cl, 0, r->frameBG);
         rd__bind_uniform(cl, 1, rd__draw_group(&cb));
         rhi_cmd_set_bind_group(cl, 2, g);

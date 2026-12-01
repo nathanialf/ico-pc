@@ -490,6 +490,25 @@ tests, from `rd_store_plan_test.c` to `rd_glow_light_ab.cmake`. The entries read
   the same fogs seen, arm 0 off with none drawn by the entry, arm 1 on with none more than seen
   (none where its self-test did not pass); over the list at least one fog drawn by the entry at the
   Pixel 4 XL's setting; `_sabotage`: the self-test refuses, none drawn by it, the same bytes.
+- `rd_sprite_straight_test.c` (`rd_sprite_straight`; `rd_sprite_straight.cmake`): the sprites'
+  straight-line entries' pure parts: the switch's words; the cases of the screen planner's passes for
+  the fixtures' draw kinds (the reduction and a level TEX, the softening's composite TEX_FIX, the
+  shadow composite DATE_GT, the untextured LERP As, LERP As 7, LERP FIX and unblended sprites) with
+  dual-source blending and as the two-pass blend's colour and alpha passes (the one-pass colour pass
+  the same case, the discard-free build none); every flag the entries hold otherwise, another texel
+  format, an alpha test on TEX or FLAT, another compare or an AFAIL split on DATE_GT, pass bits on a
+  dual-source key and other two-pass builds refused; which cases have a dual-source and a `_nodual`
+  module; the fold's cases (one composite, two) and the present's, and their refusals; the slots,
+  names and layouts, no key added while every entry is off; the shaders' text (no loop, the discard
+  the one branch, the constants the C side assumes).
+- `rd_sprite_straight_ab.cmake` (`rd_sprite_straight_ab`, `rd_sprite_straight_sabotage`;
+  `rd_sprite_straight.cmake`): the fixtures of `test/fixtures/lists/sprite_straight.txt`,
+  `ICO_RD_SPRITE_STRAIGHT=0` against `=1`, at the Pixel 4 XL's Enhanced window, without the local
+  read, with the softening in the reduction, Enhanced 2x and without dual-source blending, with
+  `--present`: every PNG the same bytes (PRESENT.png among them), the same passes and draws, the same
+  draws seen a group, arm 0 off with none turned, arm 1 on with none more than seen; over the list
+  each group turned at least once at its setting; `_sabotage`: the sprites' and the present's
+  self-tests refuse, none turned, the same bytes.
 - `rd_fog_early_test.c` (`rd_fog_early`; `rd_fog_early.cmake`): the fog inside SCENE's pass's pure
   parts: the scan (the last command that may write SCENE's depth before the frame's first fog and
   its list for each command kind: a draw or post sprite with the write on, a clear of the depth, a

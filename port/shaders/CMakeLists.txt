@@ -608,6 +608,44 @@ ico_add_shader(fx_straight_aura_ps fx_straight.hlsl fx_straight_aura_ps fragment
                DEFINES ICO_FX_BLEND=1 ICO_FX_STRAIGHT=1)
 ico_add_shader(fx_straight_mblur_ps fx_straight.hlsl fx_straight_mblur_ps fragment
                DEFINES ICO_FX_MBLUR=1 ICO_FX_STRAIGHT=2)
+# the straight-line entries of the screen sprites the lean sprite entries draw over the whole
+# picture (sprite_straight.hlsl: one entry a per-draw case, SS_IN the input, SS_OUT the output; no
+# loop, no branch on a DrawCB word; port/render/rd_sprite_straight.c, chosen by the pipeline key,
+# behind its start-up self-test against sprite_ps), on every backend, and their two-pass twins
+# (ICO_NO_DUAL: made in their place on a device without dual-source blending); the two colour
+# passes of LERP As (SS_OUT 2) only as _nodual twins
+ico_add_shader(sprite_straight_tex_ps sprite_straight.hlsl sprite_straight_ps fragment
+               DEFINES SS_IN=1 SS_OUT=0)
+ico_add_shader(sprite_straight_tex_ps sprite_straight.hlsl sprite_straight_ps fragment
+               DEFINES SS_IN=1 SS_OUT=0 ICO_NO_DUAL=1 SUFFIX _nodual)
+ico_add_shader(sprite_straight_tex_fix_ps sprite_straight.hlsl sprite_straight_ps fragment
+               DEFINES SS_IN=1 SS_OUT=1)
+ico_add_shader(sprite_straight_tex_fix_ps sprite_straight.hlsl sprite_straight_ps fragment
+               DEFINES SS_IN=1 SS_OUT=1 ICO_NO_DUAL=1 SUFFIX _nodual)
+ico_add_shader(sprite_straight_date_gt_ps sprite_straight.hlsl sprite_straight_ps fragment
+               DEFINES SS_IN=2 SS_OUT=0)
+ico_add_shader(sprite_straight_date_gt_ps sprite_straight.hlsl sprite_straight_ps fragment
+               DEFINES SS_IN=2 SS_OUT=0 ICO_NO_DUAL=1 SUFFIX _nodual)
+ico_add_shader(sprite_straight_date_gt_asf_ps sprite_straight.hlsl sprite_straight_ps fragment
+               DEFINES SS_IN=2 SS_OUT=2 ICO_NO_DUAL=1 SUFFIX _nodual)
+ico_add_shader(sprite_straight_flat_ps sprite_straight.hlsl sprite_straight_ps fragment
+               DEFINES SS_IN=3 SS_OUT=0)
+ico_add_shader(sprite_straight_flat_ps sprite_straight.hlsl sprite_straight_ps fragment
+               DEFINES SS_IN=3 SS_OUT=0 ICO_NO_DUAL=1 SUFFIX _nodual)
+ico_add_shader(sprite_straight_flat_fix_ps sprite_straight.hlsl sprite_straight_ps fragment
+               DEFINES SS_IN=3 SS_OUT=1)
+ico_add_shader(sprite_straight_flat_fix_ps sprite_straight.hlsl sprite_straight_ps fragment
+               DEFINES SS_IN=3 SS_OUT=1 ICO_NO_DUAL=1 SUFFIX _nodual)
+ico_add_shader(sprite_straight_flat_asf_ps sprite_straight.hlsl sprite_straight_ps fragment
+               DEFINES SS_IN=3 SS_OUT=2 ICO_NO_DUAL=1 SUFFIX _nodual)
+# the straight-line entries of the softening in the reduction (soft_fold_ps for one composite and
+# for two) and of the present's box blit (blit_ps and blit_tone_ps for its one DrawCB), behind
+# blit_vs (blit_straight.hlsl; port/render/rd_sprite_straight.c, behind its start-up self-test), on
+# every backend
+ico_add_shader(blit_copy_ps blit_straight.hlsl blit_copy_ps fragment DEFINES BS_ENTRY=1)
+ico_add_shader(blit_copy_tone_ps blit_straight.hlsl blit_copy_tone_ps fragment DEFINES BS_ENTRY=2)
+ico_add_shader(soft_fold_one_ps blit_straight.hlsl soft_fold_one_ps fragment DEFINES BS_ENTRY=3)
+ico_add_shader(soft_fold_two_ps blit_straight.hlsl soft_fold_two_ps fragment DEFINES BS_ENTRY=4)
 # sprite_ps for the shadow composites and levels alone (ICO_SPRITE_COMP: the flags they draw with
 # held as constants, every other branch left out; port/render/rd_comp_spec.c, behind its start-up
 # self-test against sprite_ps): Vulkan only in use (rd_comp_spec.c makes the module on Vulkan

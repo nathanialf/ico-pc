@@ -116,6 +116,7 @@
 #include "rd_fx_straight.h"
 #include "rd_crack_straight.h"
 #include "rd_fog_straight.h"
+#include "rd_sprite_straight.h"
 #include "rd_mblur_forms.h"
 #include "rd_mblur_gather.h"
 #include "rd_soft_fold.h"
@@ -1014,8 +1015,9 @@ static bool pipelineDesc(const RdPipeKeyInt *k, RhiPipelineDesc *d, RhiBindGroup
     const bool dstAttach = k->dst == RHI_DST_READ_ATTACHMENT;
     layouts[0] = g_rd.layoutFrame;
     layouts[1] = vu ? g_rd.layoutVu : g_rd.layoutDraw;
-    layouts[2] = k->fs == RD_FS_BLEND_INT   ? g_rd.layoutInt
-                 : k->fs == RD_FS_SOFT_FOLD ? g_rd.layoutTex3 /* rd_soft_fold.c: t1..t3 */
+    layouts[2] = k->fs == RD_FS_BLEND_INT ? g_rd.layoutInt
+                 : k->fs == RD_FS_SOFT_FOLD || rd__sstr_fs_tex3(k->fs)
+                     ? g_rd.layoutTex3 /* rd_soft_fold.c, its straight-line twins: t1..t3 */
                  : rd__fs_local_read(k->fs) ? g_rd.layoutLocal
                                             : g_rd.layoutTex;
     layouts[3] = dstStorage ? g_rd.layoutDstStorage : g_rd.layoutDstAttach;
@@ -1442,6 +1444,9 @@ static void keyFsName(const RdPipeKeyInt *k, char *out, size_t size)
     }
     if (k->fs == RD_FS_FOG_STRAIGHT) {
         f = RD_FOG_STRAIGHT_NAME; /* rd_fog_straight.c */
+    }
+    if (rd__sstr_fs_name(k->fs)) {
+        f = rd__sstr_fs_name(k->fs); /* rd_sprite_straight.c */
     }
     if (k->dst == RHI_DST_READ_STORAGE) {
         snprintf(out, size, "%s_dstrov", f);
@@ -2091,6 +2096,9 @@ void rd__set_pipeline(RhiCommandList cl, RhiPipeline p, const RdPipeKeyInt *k)
            (rd_nodual_count.h rd__ndc_bind) */
         turn = q.id != p.id ? 1 : sh.id != p.id ? 2 : fh.id != p.id ? 3 : ah.id != p.id ? 4 : 0;
         p = ah;
+        /* and a lean entry's bind turned again to the straight-line entry of
+           its draw's case (rd_sprite_straight.c) */
+        p = rd__sstr_turn(p, k, turn);
     }
     rd__ndc_bind(k, turn); /* the draws' module and role (rd_nodual_count.h) */
     if (g_rdBenchPipeTurn != NULL && k != NULL && p.id) {
@@ -4949,7 +4957,10 @@ static uint32_t enumerateAll(RdPipeKeyInt *out, uint32_t max)
     n = rd__flat_hw_keys(out, max, n, n0);
     /* and a screen draw's above 1x (rd_a1x_hw.c), sprite_a1x_ps */
     n = rd__a1x_hw_keys(out, max, n, n0);
-    return rd__soft_fold_keys(out, max, n); /* the softening in the reduction (rd_soft_fold.c) */
+    n = rd__soft_fold_keys(out, max, n); /* the softening in the reduction (rd_soft_fold.c) */
+    /* the straight-line entries' twins of the lean, the fold's and the
+       present's keys, once their self-tests passed (rd_sprite_straight.c) */
+    return rd__sstr_keys(out, max, n);
 }
 
 /* In the two-pass fallback every key is what rd__expand_no_dual

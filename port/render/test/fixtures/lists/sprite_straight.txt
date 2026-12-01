@@ -1,0 +1,17 @@
+# rd_sprite_straight_ab and rd_sprite_straight_sabotage (port/render/test/rd_sprite_straight_ab.cmake):
+# the reduction, the shadow levels and composites, the softening's composites, the untextured
+# sprites, the softening in the reduction and the present by the straight-line entries
+# (port/render/rd_sprite_straight.c) against their lean entries.  A name a line; no QUANTITY words:
+# what each fixture's draws take at each setting is the test's report (over the list, at the Pixel
+# 4 XL's setting, at least one of each group is required).  The walk of every committed fixture's
+# lists (tools/fixture_draw_states.py --summary) found one DrawCB combination a draw kind; these
+# hold each kind:
+#
+# the lightning: AA1's composite alone (level 24), the shadows, the fog's offset, the pause dim's form
+fx-lightning-0300
+# the deja vu frame at 48:9: two composites (levels 39 then 38), the shadows
+fx-deja
+# the cards at 16:10: AA0's composite alone (level 64)
+fx-cards-189
+# the boot frame: five untextured sprites in list 11
+fx-boot-0400

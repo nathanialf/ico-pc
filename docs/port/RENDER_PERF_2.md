@@ -794,6 +794,13 @@ address.
 | **`crack_straight_22_ps`** (the crack fill at a reach of 2 x 2) | 1,818 | 358 | 5 | 0 | 1 (D: the early leave) | 0 | 15 (13) | 1 (the end's colour) |
 | **`crack_straight_32_ps`** (the crack fill at a reach of 3 x 2) | 2,092 | 409 | 5 | 0 | 1 (D: the early leave) | 0 | 19 (17) | 1 (the end's colour) |
 | **`fog_straight_ps`** (the fog's one case) | 1,740 | 358 | 3 | 0 | 1 (D: the Z test's discard) | 1 | 3 (0) | 2 (the table) |
+| **`sprite_straight_tex_ps`** (for `sprite_reduce_ps`, `sprite_comp_ps`: the reduction, the levels) | 470 | 99 | 1 | 0 | 0 | 0 | 1 (0) | 0 |
+| **`sprite_straight_tex_fix_ps`** (for `sprite_reduce_ps`: the softening's composites) | 630 | 132 | 1 | 0 | 0 | 0 | 1 (0) | 0 |
+| **`sprite_straight_date_gt_ps`** (for `sprite_comp_date_ps`: the shadow composites) | 772 | 164 | 3 | 0 | 1 (D, the discard) | 1 | 2 (0) | 0 |
+| **`sprite_straight_flat_ps`** (for `sprite_flat_ps`: LERP As, unblended) | 241 | 53 | 1 | 0 | 0 | 0 | 0 | 0 |
+| **`sprite_straight_flat_fix_ps`** (for `sprite_flat_ps`: LERP FIX) | 401 | 86 | 1 | 0 | 0 | 0 | 0 | 0 |
+| **`soft_fold_one_ps`**, **`soft_fold_two_ps`** (for `soft_fold_ps`) | 1,054; 1,359 | 218; 279 | 1 | 0 | 0 | 0 | 2; 3 (0) | 0 |
+| **`blit_copy_ps`**, **`blit_copy_tone_ps`** (for `blit_ps`, `blit_tone_ps`: the present) | 257; 586 | 58; 120 | 1 | 0 | 0 | 0 | 1 (0) | 0 |
 
 **What was built.** The two full-target blended sprites with the most control flow, each for the one
 DrawCB form the phone draws, as an entry of its own (one basic block, no loop, no branch, no
@@ -842,22 +849,96 @@ fx_straight_aura_ps over its inside)": each turns off its own entry alone, so it
 entry's worth against the entry the phone draws today. With the straight entry on, the motion
 blur's gathers row prices the gathers over the edge strips only (the inside is the straight entry's).
 
+**The screen sprites, the fold and the present, one entry a case** (`port/render/rd_sprite_straight.c`,
+`rd_sprite_straight.h`; `port/shaders/sprite_straight.hlsl`, `blit_straight.hlsl`). The lean sprite
+entries that draw over the whole picture still choose every arm by a DrawCB word at every texel:
+`sprite_reduce_ps` (the reduction above 1x and the softening's composites), `sprite_comp_ps` and
+`sprite_comp_date_ps` (the shadow levels and composites), `sprite_flat_ps` (the fog's offset, the
+pause dim), `soft_fold_ps` (the reduction with the softening folded, a release candidate's), and
+`blit_ps` / `blit_tone_ps` (the present). Which per-draw cases occur was read from the committed
+real-frame fixtures, not from the log (no line prints these DrawCBs): every list of every fixture
+walked with the state in force at each draw (`tools/fixture_draw_states.py --summary` over the
+commands' state deltas: TEST, ALPHA, ABE, FBA, PABE, COLCLAMP, TEXA, TEX1, CLAMP, TEXTURE) gives
+one combination of the words those entries read a draw kind:
+
+| draw kind (fixtures' draws) | the words in force | the case |
+|---|---|---|
+| the reduction's textured sprite (81) | MODULATE, TCC, bilinear, no alpha test, no blend, FBA 0, PABE 0, an RGBA32 texel | `TEX`: `sprite_straight_tex_ps` |
+| the shadow levels (234) | the same (ALPHA FIX 0x80 with ABE off) | `TEX` |
+| the softening's composites (6, five fixtures; two in `fx-deja`) | the same under LERP FIX (the level 24, 38, 39 or 64: a per-draw value read as data) | `TEX_FIX`: `sprite_straight_tex_fix_ps` |
+| the shadow composites (234) | MODULATE, TCC, DATE with DATM 0, ATST GREATER AREF 0 AFAIL KEEP, LERP As | `DATE_GT`: `sprite_straight_date_gt_ps` (the phone, no local read: DATE by the snapshot) |
+| the untextured full-frame sprites (lists 4 and 11) | LERP As (modes 4 and 7), LERP FIX, or no blend; no alpha test, FBA 0, PABE 0 | `FLAT`, `FLAT_FIX` |
+| the softening in the reduction | one composite or two, each MODULATE with TCC and no FBA, the fixed-function rounding (64), the reduction's MODULATE with TCC, no fades fold | `soft_fold_one_ps`, `soft_fold_two_ps` |
+| the present | `rd_present.c` blit's one DrawCB: the tint 0x80 on every channel, MODULATE, TCC, RGBA32 | `blit_copy_ps`, `blit_copy_tone_ps` |
+
+Without dual-source blending each LERP is two passes (or the one-pass blend's colour pass): the
+colour pass carries the factor in c0.a, the alpha pass c0 alone, so the cases' `_nodual` twins are
+the plain output (`TEX`, `DATE_GT`, `FLAT`: one pass and every alpha pass) and the factor outputs
+(`TEX_FIX`, `FLAT_FIX` with FIX; `sprite_straight_date_gt_asf_ps_nodual` and
+`sprite_straight_flat_asf_ps_nodual` with As). Each entry is the lean entry's statements for its
+case with the run-time flags as constants: no loop (the fades fold's count is never in a case), no
+branch on a DrawCB word, no position branch (those were the fold's bars and DF_NEAREST's rounding:
+never in a case, so no draw is split into an inside and edges); the one data branch kept is the
+shadow composites' discard, DATE and the alpha test as one integer test (it skips the fragment's
+write, colour, alpha and depth alike, which no select can). The alpha test's reference is read as
+data (the case is the compare). The gate (`rd__sstr_case`, pure) takes a DrawCB only when every flag
+`sprite_ps` reads is the case's (DECAL, FBA, PABE, the premultiplied and Cd x FIX forms, nearest,
+the GS's levels, above 1x, the fades fold, DATM, the planes, AA1 all clear) and the pass bits fit
+the key's build; the general lean entry keeps every other draw.
+
+Where: `rd_pixel_plan.c` notes each screen draw's case with its key and command (`rd__sstr_note`,
+the DrawCB final there); `rd_pipeline.c rd__set_pipeline` turns a bind the lean entries turned
+(`rd_comp_spec.c`, `rd_reduce_hw.c`, `rd_soft_hw.c`, `rd_flat_hw.c`) to the case's entry when every
+note of the run's commands names the same case (`rd__sstr_turn`: the same key, the run's
+commands); `rd_soft_fold.c` and `rd_present.c` ask `rd__sstr_fold_pipe` and `rd__sstr_blit_pipe`
+with the DrawCB they draw. Each pipeline is the general key's with the fragment entry alone changed
+(the fold's on the three-texture layout), so every fixed-function state is the same; the twins join
+the start-up set once their self-test passed (`rd__sstr_keys`). Three start-up self-tests (one
+check, `RD_CHECK_SPRITE_STRAIGHT`, after the lean entries', the fold's and the `fx straight` checks;
+the modules made there, lesson 8) draw the references (`sprite_ps`, `soft_fold_ps`, `blit_ps` and
+`blit_tone_ps`), the entries, the references again into one random destination at 3040 x 1440 (an
+816 x 448 GS frame) and 2x, and compare every byte: ten sprite bands (the reduction's tint and
+corners apart, LERP FIX 24 and 100, the shadow composite at AREF 0 and 60 over a random DATE
+snapshot, the untextured LERP As, As 7, FIX 48 and unblended; on a device without dual-source
+blending each through the two-pass blend's passes), four fold bands (one composite at FIX 24 and
+128, two at 39 then 38 and 64 then 100), six present bands (linear, nearest mirrored, linear with a
+crop, each with and without the colour adjustment). Every entry of the build must be drawn. Default
+on (exact); off for a start after a lost one (`ICO_LOSS_ROW`); `ICO_RD_SPRITE_STRAIGHT=0|1|sabotage`
+the tests' switch (sabotage: the straight arm's first band with another vertex colour, FIX or
+source rect).
+
+Lines: `rd: sprite straight: the reduction, the shadow levels and composites, the softening's
+composites, the untextured sprites, the softening in the reduction and the present by straight-line
+entries, one a per-draw case (no loop, no branch on a DrawCB word): reduce on (the build's default);
+softcomp on; shadow on; flat on; fold off, its self-test not run; present on`, `rd: sprite straight: self-test of the sprite entries against sprite_ps: passed: 5295104
+texels the same, 5 entries, at 3040x1440 and 2x` (and of the fold entries against soft_fold_ps, of
+the present entries against blit_ps and blit_tone_ps), `rd: sprite straight: the shadow composites
+by sprite_straight_date_gt_ps, frame F (sprite_straight_date_gt_ps; reported once)`, a kept reason
+once a group; the 10 s line `window: sprite straight: reduce: T of S, K kept (...); softcomp: ...;
+N lean draws of no built case kept their lean entry`; `--stats` a line a group: `stats: sprite
+straight shadow on (self-test passed: ...): T of S turned`. Counts illustrative. The rc bench's
+rows (exact, the picture check), a group each, drawn the other way round so each delta is the
+group's entries' worth against the lean entries the phone draws today: "the reduction and the
+shadow levels by their lean entries alone (not their straight-line entry sprite_straight_tex_ps)",
+"the softening's composites by sprite_reduce_ps alone (not their straight-line entry
+sprite_straight_tex_fix_ps)", "the shadow composites by sprite_comp_date_ps alone (not their
+straight-line entry sprite_straight_date_gt_ps)", "untextured sprites (the fog's offset, the pause
+dim) by sprite_flat_ps alone (not their straight-line entries sprite_straight_flat_ps)", "the
+softening in the reduction by soft_fold_ps alone (not its straight-line entries soft_fold_one_ps,
+soft_fold_two_ps)", "the present by blit_ps alone (not its straight-line entry blit_copy_ps)". What
+each saves on the phone is not measured yet.
+
 **Left as it is, and why.**
-- `sprite_comp_ps` and `sprite_comp_date_ps` (the shadow composites): already one entry for one
-  set of flags, no loop; what is left is the alpha test's compare chosen by a per-draw word (10
-  uniform branches) and its discard. Entries a compare would need the phone's alpha-test words for
-  the composites, which no log line prints yet.
-- `sprite_reduce_ps` and `soft_fold_ps` (the reduction, the softening's composites): one fetch by
-  the sampler, a loop over the fades fold's steps (a per-draw count) and the texture function, TEXA
-  and alpha test chosen by per-draw words. Their entries a case need the phone's DrawCB words for
-  the reduction and the composites, not printed by any line; not built in this round.
+- The cases the fixtures do not hold (the fades fold on the reduction and in the fold: its count
+  and its bars are per-draw words and the bars a position branch; DECAL, FBA, nearest, an alpha
+  test on the levels): the lean entries draw them as before.
 - `crack_fill_ps`: built since, below ("The crack fill's inside"): its early leave kept as the one
   branch, the rest straight.
 - `fog_lut_ps`: built since, below ("The fog by one entry for its one case"): one case occurs.
 - `fx_paste_ps`, `fx_mask_ps`: the glow's, drawn on sun frames (the lamp frames' plan does not draw
   the mask); no loop; per-draw branches only besides the coverage. Not built here.
-- `fx_const_ps`, `blit_ps`, `blit_tone_ps`: 13 to 23 blocks, one or no fetch, uniform branches only:
-  close to straight already.
+- `fx_const_ps`: 13 blocks, no fetch, uniform branches only: close to straight already (not this
+  package's).
 - `fx_glowblur_ps`, `fx_box9x13_ps`, `fx_aura_sum_ps`: small targets (0.03 to 0.05 Mpx a pass).
 
 ### The crack fill's inside
@@ -981,7 +1062,8 @@ blur fold, the paste, the reduction at 1x and above, the softening's composite, 
 draws, the motion blur, the softening fold, the constant fold, the mask, the screen draws above
 1x, their forms and fixed taps, the plain and blended sprites, the box, the motion blur's forms
 and gathers, then the straight-line entries, after the motion blur's and the blended sprites'
-checks whose entries they are held to; they make their modules in their own check), the turn fold and the present turned whole, the fog's depth path, the local read's
+checks whose entries they are held to, then the screen sprites', the fold's and the present's
+straight-line entries; they make their modules in their own check), the turn fold and the present turned whole, the fog's depth path, the local read's
 timing, the shadow count under MSAA, the stencil cut, the shadow tiles, the fog early, the motion
 blur and the aura in SCENE's pass, the motion blur on the local read, the softening's AA0 by pairs
 and by quads, the fog fill. The lists of plain checks are run from the table
@@ -992,7 +1074,7 @@ new SCENE size (the blend's, the shadow count's, the fog's, the MSAA count's, th
 the same order in a round of their own.
 
 Each round ends with two lines (three in the first round where the rule is watched):
-`rd: start-up checks: 54 of 54 in the fixed order (rd_start_checks.h) at SCENE 3040x1440 texels
+`rd: start-up checks: 55 of 55 in the fixed order (rd_start_checks.h) at SCENE 3040x1440 texels
 (every one) | 0 out of order | 0 made or drawn by a unit during another's check, 9 outside every
 check before the unit's turn`; where checks ran at two sizes the size line names each run of
 them (`3040x1286 texels (blend to depth first: 11), 3040x1440 texels (DATE to fog fill: 40)`).

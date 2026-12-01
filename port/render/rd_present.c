@@ -107,6 +107,7 @@
 #include "rd_present_scene.h"
 #include "rd_turn_fold.h"
 #include "rd_turn_all.h"
+#include "rd_sprite_straight.h" /* rd__sstr_blit_pipe: the present by its straight-line entry */
 #include "shader_consts.h"
 
 typedef struct RdPresentPreset {
@@ -840,7 +841,13 @@ static void blit(RhiCommandList cl, RhiTexture src, uint32_t sw, uint32_t sh, Rh
         cb.tex[2] = 1.0f / (float)sw;
         cb.tex[3] = 1.0f / (float)sh;
         cb.aux1[3] = s_blitTurns; /* blit_vs: the source read at the turned position */
-        rd__set_pipeline(cl, pipe, &k);
+        /* the straight-line entry of the present's DrawCB where on
+           (rd_sprite_straight.c), else blit_ps or blit_tone_ps */
+        RdPipeKeyInt bk = k;
+        if (!s_blitScene) {
+            pipe = rd__sstr_blit_pipe(&cb, tone, &k, pipe, &bk);
+        }
+        rd__set_pipeline(cl, pipe, &bk);
         rd__bind_uniform(cl, 0, rd__frame_group(dw, dh, 0.0f, 0.0f));
         rd__bind_uniform(cl, 1, rd__draw_group(&cb));
         rhi_cmd_set_bind_group(

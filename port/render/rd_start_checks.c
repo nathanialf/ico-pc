@@ -36,6 +36,7 @@
 #include "rd_mblur_forms.h"
 #include "rd_mblur_gather.h"
 #include "rd_fx_straight.h"
+#include "rd_sprite_straight.h"
 #include "rd_stencil_selftest.h"
 #include "rd_shadow_tile.h"
 #include "rd_fog_early.h"
@@ -103,6 +104,7 @@ static const CheckEntry kChecks[RD_CHECK_COUNT] = {
     [RD_CHECK_MBLUR_FORMS] = {"mblur forms", NULL, rd__mblur_forms_selftest, NULL, true},
     [RD_CHECK_MBG] = {"mblur gather", NULL, rd__mbg_selftest, NULL, true},
     [RD_CHECK_FX_STRAIGHT] = {"fx straight", NULL, rd__fx_straight_selftest, NULL, true},
+    [RD_CHECK_SPRITE_STRAIGHT] = {"sprite straight", NULL, rd__sstr_selftest, NULL, true},
     [RD_CHECK_TURN_FOLD] = {"turn fold", NULL, rd__turn_fold_selftest, NULL, false},
     [RD_CHECK_TURN_ALL] = {"turn all", NULL, rd__turn_all_selftest, NULL, false},
     [RD_CHECK_FOG] = {"fog", NULL, NULL, NULL, false},
@@ -166,6 +168,11 @@ static const ModOwner kModOwners[] = {
     {"fx_straight_", RD_CHECK_FX_STRAIGHT},
     {"crack_straight_", RD_CHECK_CRACK_STRAIGHT},
     {"fog_straight_ps", RD_CHECK_FOG_STRAIGHT},
+    {"sprite_straight_", RD_CHECK_SPRITE_STRAIGHT},
+    {"soft_fold_one_ps", RD_CHECK_SPRITE_STRAIGHT},
+    {"soft_fold_two_ps", RD_CHECK_SPRITE_STRAIGHT},
+    {"blit_copy_ps", RD_CHECK_SPRITE_STRAIGHT},
+    {"blit_copy_tone_ps", RD_CHECK_SPRITE_STRAIGHT},
 };
 
 /* the units' own pixel entries past the table's count, by RdFsId */
@@ -216,6 +223,17 @@ static const FsOwner kFsOwners[] = {
     {RD_FS_CRACK_STRAIGHT_22, RD_CHECK_CRACK_STRAIGHT, "crack_straight_22_ps"},
     {RD_FS_CRACK_STRAIGHT_32, RD_CHECK_CRACK_STRAIGHT, "crack_straight_32_ps"},
     {RD_FS_FOG_STRAIGHT, RD_CHECK_FOG_STRAIGHT, "fog_straight_ps"},
+    {RD_FS_SSTR_TEX, RD_CHECK_SPRITE_STRAIGHT, "sprite_straight_tex_ps"},
+    {RD_FS_SSTR_TEX_FIX, RD_CHECK_SPRITE_STRAIGHT, "sprite_straight_tex_fix_ps"},
+    {RD_FS_SSTR_DATE_GT, RD_CHECK_SPRITE_STRAIGHT, "sprite_straight_date_gt_ps"},
+    {RD_FS_SSTR_DATE_GT_ASF, RD_CHECK_SPRITE_STRAIGHT, "sprite_straight_date_gt_asf_ps"},
+    {RD_FS_SSTR_FLAT, RD_CHECK_SPRITE_STRAIGHT, "sprite_straight_flat_ps"},
+    {RD_FS_SSTR_FLAT_FIX, RD_CHECK_SPRITE_STRAIGHT, "sprite_straight_flat_fix_ps"},
+    {RD_FS_SSTR_FLAT_ASF, RD_CHECK_SPRITE_STRAIGHT, "sprite_straight_flat_asf_ps"},
+    {RD_FS_SSTR_FOLD_ONE, RD_CHECK_SPRITE_STRAIGHT, "soft_fold_one_ps"},
+    {RD_FS_SSTR_FOLD_TWO, RD_CHECK_SPRITE_STRAIGHT, "soft_fold_two_ps"},
+    {RD_FS_SSTR_BLIT, RD_CHECK_SPRITE_STRAIGHT, "blit_copy_ps"},
+    {RD_FS_SSTR_BLIT_TONE, RD_CHECK_SPRITE_STRAIGHT, "blit_copy_tone_ps"},
 };
 
 #define DEPTH_MAX 8

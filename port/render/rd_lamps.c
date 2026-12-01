@@ -104,6 +104,7 @@
 #include "rd_fx_box.h"
 #include "rd_fx_straight.h"
 #include "rd_fog_straight.h"
+#include "rd_sprite_straight.h"
 #include "rd_mblur_forms.h"
 #include "rd_mblur_gather.h"
 #include "rd_soft_fold.h"
@@ -862,7 +863,8 @@ void rd__lamps_init(void)
     rd__mblur_forms_init(); /* the motion blur's forms (rd_mblur_forms.c) */
     rd__mbg_init();         /* its three gathers' entry (rd_mblur_gather.c) */
     rd__fx_straight_init(); /* the straight-line entries: nothing made here (rd_fx_straight.c) */
-    rd__fog_fill_init();    /* the crack fill in the fog's pass, fog_crack_ps (rd_fog_one.c) */
+    rd__sstr_init(); /* the sprites' straight-line entries: nothing made (rd_sprite_straight.c) */
+    rd__fog_fill_init();     /* the crack fill in the fog's pass, fog_crack_ps (rd_fog_one.c) */
     rd__fog_straight_init(); /* the fog's one case by its own entry: nothing made here */
     rd__adrop_init();        /* the composites' alpha passes not drawn (rd_alpha_drop.c) */
     rd__volume_fs_init();    /* the volumes' stencil-only entry: this renderer's (rd_volume_fs.c) */
@@ -1072,9 +1074,9 @@ bool rd__lamps_selftest(void)
        softening's AA0 by one entry a form and at fixed taps, a blur sprite
        without and with a blend, the glow's reduction at fixed taps, the
        motion blur's forms and its three gathers, the straight-line entries
-       (rd_fx_straight.c, their modules made there): each logged in its own
-       file, in the table's order (rd_start_checks.c) */
-    rd__checks_run(RD_CHECK_BLUR_FOLD4, RD_CHECK_FX_STRAIGHT, NULL);
+       (rd_fx_straight.c, rd_sprite_straight.c: their modules made there):
+       each logged in its own file, in the table's order (rd_start_checks.c) */
+    rd__checks_run(RD_CHECK_BLUR_FOLD4, RD_CHECK_SPRITE_STRAIGHT, NULL);
     note();
     return area;
 }
@@ -1941,6 +1943,7 @@ void rd__lamps_shutdown(void)
     rd__mblur_forms_shutdown();  /* fx_mblur_forms_ps's module (rd_mblur_forms.c) */
     rd__mbg_shutdown();          /* fx_mblur_gather_ps's module (rd_mblur_gather.c) */
     rd__fx_straight_shutdown();  /* the straight-line entries' modules (rd_fx_straight.c) */
+    rd__sstr_shutdown();         /* the sprites' straight-line entries (rd_sprite_straight.c) */
     rd__fog_fill_shutdown();     /* fog_crack_ps's modules (rd_fog_one.c) */
     rd__fog_straight_shutdown(); /* fog_straight_ps's module (rd_fog_straight.c) */
     rd__comp_spec_shutdown();    /* sprite_comp_ps's module (rd_comp_spec.c) */
@@ -2696,6 +2699,7 @@ void rd_lamps_line(void)
     rd__mblur_forms_line(); /* the motion blur's forms (rd_mblur_forms.c) */
     rd__mbg_line();         /* its three gathers' entry (rd_mblur_gather.c) */
     rd__fx_straight_line(); /* the straight-line entries (rd_fx_straight.c) */
+    rd__sstr_line();        /* the sprites' straight-line entries (rd_sprite_straight.c) */
     rd__fog_fill_line();    /* the crack fill in the fog's pass (rd_fog_one.c) */
     rd__fog_straight_line(); /* the fog's one case by its own entry (rd_fog_straight.c) */
     rd__adrop_line();        /* the composites' alpha passes not drawn (rd_alpha_drop.c) */

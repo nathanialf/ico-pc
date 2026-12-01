@@ -1780,6 +1780,19 @@ typedef enum RdFsId {
     RD_FS_CRACK_STRAIGHT_22, /* crack_straight_22_ps */
     RD_FS_CRACK_STRAIGHT_32, /* crack_straight_32_ps */
     RD_FS_FOG_STRAIGHT,      /* fog_straight_ps: the fog's one case (rd_fog_straight.h) */
+    /* the straight-line entries of the screen sprites, the fold and the
+       present, one a per-draw case (rd_sprite_straight.h), in its order */
+    RD_FS_SSTR_TEX,         /* sprite_straight_tex_ps: the reduction, the levels */
+    RD_FS_SSTR_TEX_FIX,     /* sprite_straight_tex_fix_ps: the softening's composites */
+    RD_FS_SSTR_DATE_GT,     /* sprite_straight_date_gt_ps: the shadow composites */
+    RD_FS_SSTR_DATE_GT_ASF, /* sprite_straight_date_gt_asf_ps_nodual: their colour pass */
+    RD_FS_SSTR_FLAT,        /* sprite_straight_flat_ps: untextured */
+    RD_FS_SSTR_FLAT_FIX,    /* sprite_straight_flat_fix_ps */
+    RD_FS_SSTR_FLAT_ASF,    /* sprite_straight_flat_asf_ps_nodual */
+    RD_FS_SSTR_FOLD_ONE,    /* soft_fold_one_ps: the softening in the reduction, one composite */
+    RD_FS_SSTR_FOLD_TWO,    /* soft_fold_two_ps: two */
+    RD_FS_SSTR_BLIT,        /* blit_copy_ps: the present */
+    RD_FS_SSTR_BLIT_TONE,   /* blit_copy_tone_ps: with the colour adjustment */
     RD_FS_SLOTS
 } RdFsId;
 
