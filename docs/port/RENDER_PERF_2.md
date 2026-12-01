@@ -2,8 +2,8 @@
 
 The renderer's performance records continued from [RENDER_PERF.md](RENDER_PERF.md) (the repo keeps
 every file under 256 KiB): the softening's decimation by bilinear pairs and quads, the motion
-blur's forms, the scene without dual-source blending on the bench and the alpha-test split by depth
-first.
+blur's forms, the scene without dual-source blending on the bench, the alpha-test split by depth
+first, the scene's own fragments by lean entries and the crack fill's snapshot on the bench.
 
 ## The softening's decimation by bilinear pairs
 
@@ -418,3 +418,91 @@ and a depth that fails the test drops the colour too; sample-mask and alpha-to-c
 not the GS's arithmetic. The bench's "list 0: its alpha test off" row bounds what any one-draw form
 could save. A depth pass through an entry of its own that computes the texture's alpha alone (A
 without the colour arithmetic) is the next step where the form's row shows A's cost.
+
+## The scene's own fragments by lean entries
+
+`port/render/rd_vu_lean.c` (`rd_vu_lean.h`). At Enhanced on a phone with dual-source blending the
+native draw takes list 0's world draws and draws their passes through `vu_np_ps` (the reference's
+passes take it too at a fractional scale). `vu_np_ps` is one program for every DrawCB a VU draw
+gives it: the GS levels' and the nearest filter's paths, TEXA, DATE, the clip plane, every alpha
+test and every blend form are branches on DrawCB words at each pixel, and its discards keep every
+pass's depth test after shading, the one-pass draws' too (the discard-free twins and the fast
+build exist only for `vu_ps_nodual`, [PIPELINES.md](PIPELINES.md#the-discard-free-twins)).
+
+**What a list 0 fragment does** (`vu_common.hlsli` `vu_pixel`, the integers of "the pixel side's
+integers"): the colour rounded (`floor(c + 0.5)`); S/Q and T/Q (one divide); one texture fetch
+by the sampler at the interpolated coordinate (`Sample`: the Enhanced filter's trilinear or
+anisotropic over the port's mips; no GS-level or GS-grid path at Enhanced for these draws, those
+are the Original preset's and the TIM2's own levels', `gs_sample`); the texel to its byte; TEXA
+(none: an RGBA32 texel is returned as it is; a CLUT texture is decoded to RGBA8 once on the CPU,
+`rd_tex.c`, so no dependent read); MODULATE (`(t c) >> 7`); the alpha test; the dual-source outputs
+(`c0` the colour over 255, `c1` the As factor over 128). The fog is not in it (the fog's own pass).
+The colour clamp is the modulate's `min(., 255)`. Nothing of it is a per-draw constant that could
+move to the vertices exactly: the divide and the floors are per pixel by the GS's arithmetic.
+
+**The census** (committed fixtures, 82 frames, 8,549 mesh, skinned and grid draws of list 0, read
+from the commands offline): every one textured, MODULATE with TCC, an RGBA32 texel, both filters
+linear, no GS levels, no TEXA per texel, no DATE; 99.2 % under ATST GREATER (AREF 0x60 with AFAIL
+FB_ONLY, 0.8 % AREF 1 with RGB_ONLY), 14.2 % blended LERP As, 8.0 % with FBA. The fixtures' meshes
+are generated strips, so their area is not the game's; on the real dumps the alpha plan takes 91 %
+of the draws to one pass without the test (the depth-first split's section above).
+
+**The entries**: one module a state combination, each compiled alone with the other forms' code
+absent (a second form riding in one module as a run-time arm made the softening's lean entry 6 to
+7 ms slower on the phone with the arm off). Each holds the set's words as constants (textured,
+MODULATE with TCC, RGBA32, no GS levels, nearest, DATE, clip plane, Full pixel crop, PABE, FIX
+factor or premultiplied form) and FBA off or on (the `_fba` entries), by the alpha test's form:
+`vu_np_lean_nd_ps` no test and no discard at all, with early fragment tests declared; `vu_np_lean_s_ps`
+no test, the side band's discard kept; `vu_np_lean_a_ps` GREATER, the passing fragments kept (the
+split's first pass, or AFAIL KEEP); `vu_np_lean_b_ps` GREATER, the failing ones kept (its second).
+Each has its `_nodual` twin. AREF, the fused kick's mark (an interpolated input) and the two-pass
+blend's words stay run-time reads. SPIR-V (DXC with the build's flags; words, instructions,
+blocks, conditional branches, OpKill): `vu_np_ps` 5695, 1145, 201, 75, 4; nd 732, 59, 5, 1, 0;
+s 1508, 163, 17, 6, 1; a and b 1534, 171, 19, 7, 2; the `_fba` forms 57 to 61 words more, the
+`_nodual` twins 52 to 74 more (`vu_np_ps_nodual` 5760).
+
+**Why the bytes are the same**: a pass takes an entry (`rd_vl_eligible`) only when its DrawCB holds
+exactly that entry's constants, so every value the entry reads is the DrawCB's own and it runs
+`vu_np_ps`'s statements on `vu_np_ps`'s values. The nd entry in addition needs the side band's flag 0
+at every pixel: a native draw of an exact command (every corner at its GS position with w 1, so a
+clipper adds no corner whose flag is not a number; the native vertex shaders output the flag 0 at
+every corner); every other pass without the test takes the s entry. With no discard and no depth
+output a pixel's depth test early or late changes no byte; the declaration lets the GPU test and
+write the depth before shading the pass's hidden pixels. `rd_vu_lean_test` holds the CPU's checked
+bits to the shader's own `VU_LEAN_FIXED_MASK` line.
+
+**The self-test** (`rd_vuprepass_selftest.c`, after the native draw's check and the depth-first
+split's): SCENE at its size cleared; the world's state with an 8 x 8 RGBA32 texture whose alphas
+lie in 0..128; prelit code 34 meshes, one a case: no test, the split, LERP As, FBA, the split with
+FBA, DECAL (must be refused); then an untextured quad at GS Z 0 with the Z write off (a depth one
+arm wrote and the other did not shows in the colour). Drawn by the native draw where it is on, then
+with it held (the reference's passes), each arm with the entries and without them: the same bytes,
+two passes through the entries at least, DECAL and the probe refused. An entry that drew nothing is
+not used in play (an nd pass then takes the s entry). Its pipelines are released after it.
+`ICO_RD_VU_LEAN=sabotage` lets DECAL through the CPU's rule, so it must refuse.
+
+**In play** its pipelines are made in the background between pictures (the twins' queue): a pass
+whose lean pipeline is not made yet draws through `vu_np_ps`. On by default behind the self-test
+(exact); off for a start after a lost one (`ICO_LOSS_ROW`); a pipeline the background could not make
+turns it off for the run. The 10 s line: `window: vu lean: passes a picture through the lean
+entries over R replays: nd N, nd_fba N, s N, s_fba N, a N, a_fba N, b N, b_fba N | kept on vu_np_ps
+or moved (passes): texture t, ...`; `rd_replay_tool --stats`: `stats: vu lean: ...`. The rc bench's
+rows (exact, the picture check): "list 0's no-planes passes by vu_np_ps (not the lean entries
+vu_np_lean_ps and vu_np_lean_nd_ps)" (every pass by `vu_np_ps`: the entries' worth) and "list 0's
+one-pass native draws by vu_np_lean_ps (not the discard-free vu_np_lean_nd_ps: their depth tested
+after shading)" (the nd passes by the s entries: early depth's worth alone). `ICO_RD_VU_LEAN=0|1|held|sabotage`
+(the tests' word, no setting).
+
+## The crack fill's snapshot on the bench
+
+`port/render/rd_crack_fill.c`. On the Pixel 4 XL the fill takes no copy of SCENE: its snapshot is
+taken by the swap (FILLSWAP, its self-test passed in the phone's log: "SCENE's colour swapped with its
+snapshot texture where the fill takes its snapshot, the fill drawn over every texel ...: no copy of
+the picture, no load"), so the fill's draw writes every texel of SCENE, a texel that is no crack
+its own snapshot texel. The "pass and copy" share of its cost ("the crack fill's taps off" row) is
+that full-target draw and its pass, not a copy, and there is no copy to share with the motion blur's
+swap or the DATE snapshot. A fill restricted to tiles with a crack candidate cannot take the swap
+(every texel must be written after it), so it needs the copy and the loaded pass back, the traffic
+the swap removed; it is not built. The rc bench prices the swap itself, exact (its self-test holds
+the two forms' bytes): "the crack fill's snapshot by a copy of SCENE, its pass loaded (not the
+swap)" where the swap is on, "the crack fill's snapshot by the swap: ..." where it is off.

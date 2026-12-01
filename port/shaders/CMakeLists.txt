@@ -487,6 +487,32 @@ ico_add_shader(vu_texa_np_ps vu_prelit.hlsl vu_texa_ps fragment DEFINES ICO_VU_N
 # passes under GS state as shader data: a 24- or 16-bit texture under AEM)
 ico_add_shader(vu_texa_np_ps vu_prelit.hlsl vu_texa_ps fragment DEFINES ICO_VU_NO_PLANES=1
                ICO_DST_READ=2 SUFFIX _dstatt)
+# vu_np_ps's lean entries for list 0's world (ICO_VU_LEAN: textured, MODULATE with TCC, an RGBA32
+# texel, no GS levels, nearest, DATE, clip plane, Full pixel crop, PABE, FIX factor or premultiplied
+# form; port/render/rd_vu_lean.c, behind its start-up self-test against vu_np_ps), one module a
+# state combination, each compiled alone: the alpha test's form (ICO_VU_LEAN_FORM: nd no test and no
+# discard with early fragment tests, s no test with the side band's discard, a and b the GREATER
+# split's two passes) and FBA (ICO_VU_LEAN_FBA), each with its two-pass twin; made on every backend
+# where it is asked
+foreach(_v nd:0 s:1 a:2 b:3)
+    string(REGEX REPLACE ":.*" "" _n "${_v}")
+    string(REGEX REPLACE ".*:" "" _f "${_v}")
+    set(_x "")
+    if(_n STREQUAL "nd")
+        set(_x ICO_VU_NODISCARD=1)
+    endif()
+    foreach(_fba 0 1)
+        set(_e vu_np_lean_${_n}_ps)
+        if(_fba)
+            set(_e vu_np_lean_${_n}_fba_ps)
+        endif()
+        ico_add_shader(${_e} vu_prelit.hlsl vu_ps fragment DEFINES ICO_VU_NO_PLANES=1 ICO_VU_LEAN=1
+                       ICO_VU_LEAN_FORM=${_f} ICO_VU_LEAN_FBA=${_fba} ${_x})
+        ico_add_shader(${_e} vu_prelit.hlsl vu_ps fragment DEFINES ICO_VU_NO_PLANES=1 ICO_VU_LEAN=1
+                       ICO_VU_LEAN_FORM=${_f} ICO_VU_LEAN_FBA=${_fba} ${_x} ICO_NO_DUAL=1
+                       SUFFIX _nodual)
+    endforeach()
+endforeach()
 ico_add_shader(fx_frame_ps fx_sprite.hlsl fx_sprite_ps fragment DEFINES ICO_FX_FRAME=1)
 # fx_frame_ps for the glow's paste alone (ICO_FX_PASTE: the words the paste never changes held as
 # constants, the branches it never takes left out; port/render/rd_paste_spec.c, behind its

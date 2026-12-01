@@ -49,6 +49,7 @@
 #include "rd_aa0_pairs.h"   /* the softening's AA0 by bilinear pairs */
 #include "rd_aa0_quads.h"   /* and by bilinear quads */
 #include "rd_zfirst.h"      /* the alpha-test splits by depth first, the alpha plan's row */
+#include "rd_vu_lean.h"     /* list 0's lean pixel entries' rows */
 #include "rd_mblur_forms.h" /* the motion blur's forms */
 #include "rd_mblur_gather.h"
 #include "rd_mblur_local.h"
@@ -476,6 +477,12 @@ void rd_bench_switches_restore(void)
     if (s_sw.set[RD_BENCH_S_MB_GATHER]) {
         rd__mblur_gather_bench(-1); /* the motion blur's three gathers (rd_mblur_gather.c) */
     }
+    if (s_sw.set[RD_BENCH_S_VU_LEAN] || s_sw.set[RD_BENCH_S_VU_LEAN_ND]) {
+        rd__vl_force(-1); /* list 0's lean pixel entries (rd_vu_lean.c) */
+    }
+    if (s_sw.set[RD_BENCH_S_CRACK_SWAP]) {
+        rd__crack_swap_force(-1); /* the crack fill's swap (rd_crack_fill.c) */
+    }
     if (s_sw.set[RD_BENCH_S_FOG_EARLY]) {
         rd__fog_early_force(-1);
     }
@@ -735,6 +742,15 @@ static void switchSet(int sw)
         break;
     case RD_BENCH_S_MB_GATHER:
         rd__mblur_gather_bench(1);
+        break;
+    case RD_BENCH_S_VU_LEAN:
+        rd__vl_force(0); /* vu_np_ps for every pass */
+        break;
+    case RD_BENCH_S_VU_LEAN_ND:
+        rd__vl_force(2); /* vu_np_lean_ps for the discard-free entry's passes */
+        break;
+    case RD_BENCH_S_CRACK_SWAP:
+        rd__crack_swap_force(rd__crack_swap_on() ? 0 : 1);
         break;
     case RD_BENCH_S_FOG_EARLY:
         rd__fog_early_force(rd__fog_early_on() ? 0 : 1);
@@ -1504,6 +1520,18 @@ int rd_bench_candidates(const RdBenchFrame *b, RdBenchVariant *out, int max)
                                        : "the crack fill's early test by two gathers",
                  RD_BENCH_S_CRACK_GATHER, 1);
         }
+        /* the fill's snapshot the other way, where the swap's self-test
+           passed (rd_crack_fill.c FILLSWAP: the same bytes): with the swap
+           no copy of SCENE and no load, the fill writing every texel; without
+           it SCENE copied into its snapshot and the fill's pass loaded */
+        if (rd__crack_swap_test() == 1) {
+            cand(out, max, &n,
+                 rd__crack_swap_on() ? "the crack fill's snapshot by a copy of SCENE, its pass "
+                                       "loaded (not the swap)"
+                                     : "the crack fill's snapshot by the swap: no copy of SCENE, "
+                                       "no load, every texel written",
+                 RD_BENCH_S_CRACK_SWAP, 1);
+        }
     }
     /* the reduction above 1x by its own entry the other way, where its
      * self-test passed: exact */
@@ -1760,6 +1788,21 @@ int rd_bench_candidates(const RdBenchFrame *b, RdBenchVariant *out, int max)
     if (HAS(RD_BENCH_C_L0_ALPHA) && g_rd.profile.alphaPlan) {
         cand(out, max, &n, "the alpha plan off: no draw made one pass by its As range (priced)",
              RD_BENCH_S_ALPHA_PLAN, 0);
+    }
+    /* list 0's lean pixel entries the other way, where their self-test
+     * passed (rd_vu_lean.c: the same bytes): every vu_np_ps pass by vu_np_ps,
+     * and the discard-free entry's passes by vu_np_lean_ps (late depth) */
+    if (HAS(RD_BENCH_C_L0_ALPHA) && rd__vl_bench_can(false)) {
+        cand(out, max, &n,
+             "list 0's no-planes passes by vu_np_ps (not the lean entries vu_np_lean_ps and "
+             "vu_np_lean_nd_ps)",
+             RD_BENCH_S_VU_LEAN, 1);
+    }
+    if (HAS(RD_BENCH_C_L0_ALPHA) && rd__vl_bench_can(true)) {
+        cand(out, max, &n,
+             "list 0's one-pass native draws by vu_np_lean_ps (not the discard-free "
+             "vu_np_lean_nd_ps: their depth tested after shading)",
+             RD_BENCH_S_VU_LEAN_ND, 1);
     }
     /* the lamps' pass on WORK2 over its area the other way (the PowerVR's
      * and the desktop classes' form; on the other tile-based classes in a

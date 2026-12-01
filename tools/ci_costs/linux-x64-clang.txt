@@ -1513,3 +1513,7 @@ rd_mblur_gather_sabotage 162.00  # estimate: 100 s local (MB2, never run: 4 rd_r
 rd_aa0_quads 3.00  # estimate: PIECES, never run: about 1.5 million texels of the box and six quad forms on the CPU
 rd_aa0_quads_ab 243.00  # estimate: 150 s local (PIECES, never run: as rd_aa0_pairs_ab) x 1.62
 rd_aa0_quads_sabotage 243.00  # estimate: 150 s local (PIECES, never run: as rd_aa0_pairs_ab) x 1.62
+rd_vu_lean 0.50  # estimate: SCENEPS, never run: a CPU table and one file read
+rd_vu_lean_ab 486.00  # estimate: 300 s local (SCENEPS, never run: 8 tool runs at 3040x1440) x 1.62
+rd_vu_lean_selftest 583.20  # estimate: 360 s local (SCENEPS, never run: 8 tool runs, 4 with --game-selftests) x 1.62
+rd_vu_lean_sabotage 583.20  # estimate: 360 s local (SCENEPS, never run: 8 tool runs, 4 with --game-selftests) x 1.62

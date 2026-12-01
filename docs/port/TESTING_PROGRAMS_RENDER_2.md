@@ -492,6 +492,19 @@ tests, from `rd_store_plan_test.c` to `rd_glow_light_ab.cmake`. The entries read
   splits drawn by it (the line once and the stats' count above 0: the path ran), the two pictures
   byte for byte; `_sabotage` (`ICO_RD_ZFIRST=sabotage`): B's self-test failed, no split drawn by
   the form, A's bytes. No device: SKIP.
+- `rd_vu_lean_test.c` (`rd_vu_lean`; `rd_vu_lean.cmake`): list 0's lean pixel entries
+  (`rd_vu_lean.h`): the entry a pass takes at its DrawCB (no test on an exact native draw nd,
+  elsewhere s; GREATER split 1 and AFAIL KEEP a; split 2 b; each by FBA), the words read at run
+  time leaving it, every refusal in its order, the passes the entries do not exist for, the CPU's
+  checked bits against the shader's own `VU_LEAN_FIXED_MASK` and `VU_LEAN_FIXED` lines
+  (`port/shaders/common.hlsli`, argv[1]), the words. CPU only.
+- `rd_vu_lean_ab.cmake` (`rd_vu_lean_ab`, `rd_vu_lean_selftest`, `rd_vu_lean_sabotage`;
+  `rd_vu_lean.cmake`): the fixtures of `port/render/test/fixtures/lists/vu_lean.txt` at the Pixel
+  4 XL's setting with the native draw (`ICO_RD_NATIVE_DRAW=1`), with and without dual-source
+  blending: `ICO_RD_VU_LEAN=0` against `=1`, the pictures byte for byte and the stats' passes through
+  the entries above 0 over the list (the path ran); `_selftest`: `=held` under `--game-selftests`,
+  the self-test passed, the same bytes; `_sabotage`: refused, nothing through the entries, the same
+  bytes. No device: SKIP.
 - `rd_mblur_forms_test.c` (`rd_mblur_forms`; `rd_mblur_forms.cmake`): the motion blur's forms on
   the CPU (`rd_mblur_forms.h`; `fx_sprite.hlsl` `ICO_FX_MB_FORMS` written out in C): the gate on
   the motion blur's DrawCB (the Pixel 4 XL's motion blur's flags 0x1099, TEXA word 0x100, FIX 36 take both hardware forms;

@@ -331,6 +331,50 @@ float4 vu_fast_scale() { return g_scale; }
 #define g_scale float4(vu_fast_scale().x, vu_fast_scale().y, 0.0, vu_fast_scale().w)
 #endif
 
+#ifdef ICO_VU_LEAN
+// The lean entries of vu_np_ps (port/render/rd_vu_lean.h), one module a
+// state combination, each compiled alone: the words every list 0 world
+// draw of the committed frames holds (textured, MODULATE with TCC, an
+// RGBA32 texel, no GS levels, no nearest, no DATE, no clip plane, no Full
+// pixel crop, no PABE, no FIX factor, no premultiplied form) read as
+// constants, and the alpha test's form by ICO_VU_LEAN_FORM:
+//   0  vu_np_lean_nd_ps  no alpha test and no discard at all (with
+//      ICO_VU_NODISCARD; early fragment tests, vu_prelit.hlsl VU_PS_ATTR)
+//   1  vu_np_lean_s_ps   no alpha test, the side band's discard kept
+//   2  vu_np_lean_a_ps   ATST GREATER, the fragments that pass kept (the
+//      AFAIL split's first pass, or AFAIL KEEP: the same discard)
+//   3  vu_np_lean_b_ps   ATST GREATER, the failing ones kept (its second)
+// and FBA by ICO_VU_LEAN_FBA (0 off, 1 on: the _fba entries).  AREF
+// (mode.w), the fused kick's mark (an interpolated input) and the two-pass
+// blend's words are read at run time.  The CPU binds an entry only for a pass whose
+// DrawCB holds exactly its constants (rd_vl_eligible), so every value it
+// reads is the DrawCB's own (AFAIL KEEP's split word 0 discards as the
+// split's 1: gs_alpha_discard), and it writes what vu_np_ps writes.
+// mode.y reads 0: with the texel RGBA32 TEXA's mode is never read.
+uint4 vu_lean_mode() { return g_mode; }
+float4 vu_lean_scale() { return g_scale; }
+// TEXTURED DECAL TCC FBA PABE FIX PREMUL DATE DATM PLANE GS_LOD NEAREST GS_BILINEAR_GRID DATE_DST
+#define VU_LEAN_FIXED_MASK                                                                         \
+    (1u | 2u | 4u | 8u | 16u | 32u | 64u | 128u | 256u | 8388608u | 262144u | 16777216u |         \
+     67108864u | 1073741824u)
+#if ICO_VU_LEAN_FBA
+#define VU_LEAN_FIXED (1u | 4u | 8u) // DF_TEXTURED | DF_TCC_RGBA | DF_FBA
+#else
+#define VU_LEAN_FIXED (1u | 4u) // DF_TEXTURED | DF_TCC_RGBA
+#endif
+#if ICO_VU_LEAN_FORM == 2
+#define VU_LEAN_Z (6u | 256u | 65536u) // ATST GREATER, ate, split 1
+#elif ICO_VU_LEAN_FORM == 3
+#define VU_LEAN_Z (6u | 256u | 131072u) // ATST GREATER, ate, split 2
+#else
+#define VU_LEAN_Z 0u // the alpha test off
+#endif
+#define g_mode                                                                                     \
+    uint4((vu_lean_mode().x & ~VU_LEAN_FIXED_MASK) | VU_LEAN_FIXED, 0u, VU_LEAN_Z,                \
+          vu_lean_mode().w)
+#define g_scale float4(vu_lean_scale().x, vu_lean_scale().y, 0.0, vu_lean_scale().w)
+#endif
+
 #define DF_TEXTURED 1u    // PRIM.TME
 #define DF_DECAL 2u       // TFX DECAL (else MODULATE)
 #define DF_TCC_RGBA 4u    // TCC: texture alpha used (else vertex alpha)

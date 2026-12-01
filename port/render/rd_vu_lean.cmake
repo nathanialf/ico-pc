@@ -1,0 +1,48 @@
+# rd_vu_lean.cmake: list 0's no-planes passes by lean pixel entries (rd_vu_lean.c, rd_vu_lean.h;
+# docs/port/RENDER_PERF_2.md, "The scene's own fragments by lean entries"), included from
+# rd_lamps.cmake after rd_zfirst.cmake.
+#
+# rd_vu_lean_test (rd_vu_lean): the entry a pass takes at its DrawCB (the four forms of the alpha
+# test by FBA), the words read at run time, every refusal in its order, the passes the entries do
+# not exist for, the bits the CPU checks against the shader's own VU_LEAN_FIXED_MASK and
+# VU_LEAN_FIXED lines (port/shaders/common.hlsli), the reasons', entries' and switch's words.
+# rd_vu_lean_ab (test/rd_vu_lean_ab.cmake, MODE=ab): the fixtures of
+# test/fixtures/lists/vu_lean.txt at the Pixel 4 XL's setting with the native draw, with and
+# without dual-source blending, ICO_RD_VU_LEAN=1 against =0: the pictures byte for byte, passes
+# through the entries above 0 over the list (the path ran); rd_vu_lean_selftest (MODE=selftest):
+# =held under --game-selftests, the self-test passed, the same bytes; rd_vu_lean_sabotage
+# (MODE=sabotage): refused, nothing through the entries, the same bytes.  No device: SKIP.
+target_sources(ico_render PRIVATE rd_vu_lean.c)
+
+add_executable(rd_vu_lean_test test/rd_vu_lean_test.c)
+target_compile_options(rd_vu_lean_test PRIVATE ${ICO_SEMANTIC_OPTIONS} ${ICO_PORT_WARNINGS})
+target_include_directories(rd_vu_lean_test PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}"
+                                                   "${CMAKE_SOURCE_DIR}/port/rhi"
+                                                   "${CMAKE_SOURCE_DIR}/port/shaders"
+                                                   "${CMAKE_SOURCE_DIR}/port/platform")
+target_link_libraries(rd_vu_lean_test PRIVATE ico_render)
+if(COMMAND ico_copy_sdl3_dll)
+    ico_copy_sdl3_dll(rd_vu_lean_test)
+endif()
+if(ICO_RUN_TESTS)
+    add_test(NAME rd_vu_lean
+             COMMAND rd_vu_lean_test "${CMAKE_SOURCE_DIR}/port/shaders/common.hlsli")
+endif()
+
+include(rd_fixture.cmake)
+if(ICO_RUN_TESTS AND TARGET rd_replay_tool)
+    foreach(_vl ab selftest sabotage)
+        add_test(NAME rd_vu_lean_${_vl}
+                 COMMAND "${CMAKE_COMMAND}" -DTOOL=$<TARGET_FILE:rd_replay_tool>
+                         -DFIXTURE_TOOL=$<TARGET_FILE:rd_fixture_tool>
+                         "-DFIXTURES=${ICO_FIXTURE_DIR}" "-DFIXTURE_HELPERS=${ICO_FIXTURE_HELPERS}"
+                         "-DLIST=${ICO_FIXTURE_DIR}/lists/vu_lean.txt"
+                         "-DOUT=${CMAKE_CURRENT_BINARY_DIR}/vu_lean_${_vl}" -DMODE=${_vl}
+                         -P "${CMAKE_CURRENT_SOURCE_DIR}/test/rd_vu_lean_ab.cmake")
+        set_tests_properties(rd_vu_lean_${_vl} PROPERTIES SKIP_REGULAR_EXPRESSION "SKIP:"
+                             TIMEOUT 3600)
+        if(_dc_env)
+            set_tests_properties(rd_vu_lean_${_vl} PROPERTIES ENVIRONMENT "${_dc_env}")
+        endif()
+    endforeach()
+endif()

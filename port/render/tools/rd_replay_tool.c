@@ -635,6 +635,7 @@
 #include "rd_aa0_pairs.h"        /* the softening's AA0 by bilinear pairs: its self-test */
 #include "rd_aa0_quads.h"        /* and by bilinear quads: its self-test */
 #include "rd_zfirst.h"           /* an alpha-test split by depth first: its self-test, --stats */
+#include "rd_vu_lean.h"          /* list 0's lean pixel entries: the --stats line */
 #include "rd_mblur_local.h"      /* --stats: the motion blur on the local read */
 #include "rd_soft_fold.h"        /* --stats: the softening applied in the reduction */
 #include "rd_reduce_spec.h"      /* --stats: the reduction by its own entry */
@@ -3792,6 +3793,12 @@ int main(int argc, char **argv)
             char zt[640];
             (void)rd__zf_stats_text(zt, sizeof(zt));
             printf("%s: stats: %s\n", dump, zt);
+        }
+        /* list 0's no-planes passes by lean entries (rd_vu_lean.c) */
+        {
+            char vl[1024];
+            (void)rd__vl_stats_text(vl, sizeof(vl));
+            printf("%s: stats: %s\n", dump, vl);
         }
         /* the softening's composite by the lean sprite entry (rd_soft_hw.c) */
         {

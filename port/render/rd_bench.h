@@ -309,6 +309,13 @@ enum {
                                 way, exact */
     RD_BENCH_S_MB_GATHER,    /* the motion blur's DISPLAY by three gathers (rd_mblur_forms.c
                                 RD_MBF_GATHER), the other way; exact */
+    RD_BENCH_S_VU_LEAN,      /* list 0's no-planes passes by vu_np_ps, not the lean entries
+                                (rd_vu_lean.c rd__vl_force 0), exact */
+    RD_BENCH_S_VU_LEAN_ND,   /* the lean entries without the discard-free one (rd__vl_force 2:
+                                its passes by vu_np_lean_ps, late depth), exact */
+    RD_BENCH_S_CRACK_SWAP,   /* the crack fill's snapshot by a copy of SCENE and its pass
+                                loaded, not the swap (rd_crack_fill.c rd__crack_swap_force),
+                                the other way, exact */
     RD_BENCH_S_COUNT
 };
 
@@ -434,6 +441,11 @@ bool rd__crack_gather_on(void);
 int rd__crack_gather_test(void);
 int rd__crack_early_test(void);
 uint64_t rd__crack_gather_draws(void);
+/* rd_crack_fill.c FILLSWAP (also in rd_replay.h): the bench's variant (0
+ * the copy, 1 the swap, -1 the environment's), in force, its self-test */
+void rd__crack_swap_force(int on);
+bool rd__crack_swap_on(void);
+int rd__crack_swap_test(void);
 /* rd_shadow_box.c: the box as if ICO_RD_SHADOW_BOX were 0 (1), the
  * environment's again (-1) */
 void rd__shadow_box_bench_force(int off);

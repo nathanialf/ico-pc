@@ -72,9 +72,18 @@ VuPreOut vu_prelit_pre_vs(uint vid : SV_VertexID)
 VU_PRE_CS(vu_prelit_pre_cs, vu_prelit_pre_vs)
 #endif
 
+// The entry's attribute: the build's (GS_PS_ATTR), or early fragment tests
+// in the discard-free lean entry (vu_np_lean_nd_ps: no discard and no depth
+// output, so the tests' place changes no byte; common.hlsli ICO_VU_LEAN)
+#if defined(ICO_VU_LEAN) && defined(ICO_VU_NODISCARD) && ICO_DST_MODE == 0
+#define VU_PS_ATTR [earlydepthstencil]
+#else
+#define VU_PS_ATTR GS_PS_ATTR
+#endif
+
 // VuPSIn: VuVSOut, or its first three locations alone under
 // ICO_VU_NO_PLANES (vu_common.hlsli)
-GS_PS_ATTR GS_PS_OUT vu_ps(VuPSIn i)
+VU_PS_ATTR GS_PS_OUT vu_ps(VuPSIn i)
 {
     const float4 col = vu_pixel(i);
     VU_RETURN(col, i);

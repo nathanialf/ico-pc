@@ -179,6 +179,12 @@ take from either ([RENDER.md](PIPELINES.md#the-vertex-and-triangle-pre-passes)).
   (the title's and the boot's, 2 commands each, 0 of 18 targets differ); a level's difference is
   possible in principle at a fractional scale, not seen
   ([WORK_BUFFERS.md](WORK_BUFFERS.md#without-the-sprite-planes)).
+- the lean entries of `vu_np_ps` (`ICO_VU_LEAN=1` with `ICO_VU_LEAN_FORM` and `ICO_VU_LEAN_FBA`,
+  `common.hlsli`): `vu_np_lean_nd_ps` (with `ICO_VU_NODISCARD=1`: no discard, early fragment
+  tests), `vu_np_lean_s_ps`, `vu_np_lean_a_ps` and `vu_np_lean_b_ps`, each with its `_fba` form and
+  each of the eight with its `_nodual` twin: one module a state combination of list 0's world
+  passes, the set's DrawCB words held as constants (`port/render/rd_vu_lean.c`,
+  [RENDER_PERF_2.md](RENDER_PERF_2.md#the-scenes-own-fragments-by-lean-entries)).
 - the no-planes build (`ICO_VU_NO_PLANES=1`): `vu_ps` and `vu_texa_ps` built again as `vu_np_ps`
   and `vu_texa_np_ps`, each with its `_nodual` twin, for a target at a fractional scale
   (`port/render/rd_pixel_plan.c` (`rd__vu_pixel_fs`), [RENDER.md](RENDER.md#screen-planes)). Their
@@ -1036,7 +1042,7 @@ executable): `tools/spirv_to_glsl.py` runs
 `SKIP_SPIRV_CROSS=1`; [THIRD_PARTY.md](../THIRD_PARTY.md)); nothing of it is linked or shipped.
 `embed_shaders.py` deflates each file (zlib) into the table's `glsl` column, with the text length in
 `glsl_text_len`; the backend inflates it with `rhi_gl_inflate_glsl` (`port/rhi/gl/gl_glsl.c`, miniz)
-when it creates the shader. The deflated GLSL of the 258 translatable modules (310 entries, less the 21 below and the 31
+when it creates the shader. The deflated GLSL of the 274 translatable modules (326 entries, less the 21 below and the 31
 compute builds) is about 2.0 MB.
 
 **The binding map** (observed on the compiled modules; the SPIR-V numbers carry over unchanged):
@@ -1083,7 +1089,7 @@ the same way into `rhi_test_glsl.h`.
 
 | test | checks |
 | --- | --- |
-| `shaders_table` (`port/shaders/test/shaders_table_test.c`) | every embedded entry: SPIR-V with its magic, DXIL a signed DXBC container (none with `ICO_SHADERS_DXIL=OFF`), a known stage and entry, unique names, the expected names present, and with GLSL on a zlib stream for every entry but the 21 of `expectedNoGlsl` and the compute builds; the table's count (310 entries, 31 of them compute) from its lists |
+| `shaders_table` (`port/shaders/test/shaders_table_test.c`) | every embedded entry: SPIR-V with its magic, DXIL a signed DXBC container (none with `ICO_SHADERS_DXIL=OFF`), a known stage and entry, unique names, the expected names present, and with GLSL on a zlib stream for every entry but the 21 of `expectedNoGlsl` and the compute builds; the table's count (326 entries, 31 of them compute) from its lists |
 | `shaders_opaque_store` (`port/shaders/test/shaders_opaque_store_test.c`) | every embedded entry's SPIR-V through `vkr_spirv_opaque` (`port/rhi/vk/vk_spirv_scan.c`): no store through a pointer to an image, a sampler or a sampled image (`OpStore`, `OpCopyMemory`) and no `Function` or `Private` variable of one, the form a compiler gives a texture or sampler handed to a helper by value, which Vulkan forbids (`VUID-StandaloneSpirv-OpTypeImage-06924`) and through which a Mali GPU has been seen to sample garbage (one reference port's comment); the image and sampler types met counted, so a table where the scan met none fails; CPU only. DXC legalises the HLSL's texture and sampler parameters away: a helper that takes `Texture2D` or `SamplerState` stays allowed while this passes |
 | `gs_math` (`gs_math_test.c`) | `gs_math.hlsli` as C against `port/test/gs_blend_test.c`'s formulas and the GS rules for TEXA, the alpha test and the Z mapping: exhaustive where the domain is small; the shared constants pinned; the [integer forms](#integer-forms) against the operators they replace |
 | `shaders_pixel` (`shaders_pixel_test.c`) | `sprite.hlsl`, `blit.hlsl` and `blend_int.hlsl` through the Vulkan RHI, texel by texel against `gs_math.hlsli` as C: untextured, modulate, the alpha test, dual-source lerps, additive with `DF_PREMUL`, PABE, FBA, tinted blits, three integer blends, `blit_vs`'s quarter turns against hand-written corners (`checkTurns`, the pre-rotated present's direction); `shaders_pixel_nodual` (`--nodual`, `ICO_VK_FAKE_NO_DUAL=1`) the two-pass fallback; `shaders_pixel_mali` under `ICO_VK_FAKE_LIMITS=mali` |
