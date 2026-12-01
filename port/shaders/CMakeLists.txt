@@ -836,6 +836,36 @@ ico_add_shader(fx_mblur_lean_ps post_lean.hlsl fx_mblur_lean_ps fragment
 # bytes as fx_mblur_ps over the straight-line entry's inside (port/render/rd_mblur_axis.c, behind
 # its start-up self-test), on every backend
 ico_add_shader(fx_mblur_axis_ps mblur_axis.hlsl fx_mblur_axis_ps fragment DEFINES ICO_FX_MBLUR=1)
+# the premultiplied lean entries' s, a and b forms again with early fragment tests (ICO_VU_EARLY:
+# vu_prelit.hlsl VU_PS_ATTR, [earlydepthstencil]; nothing else in the module changes): vu_np_ps's
+# twelve as vu_early_pm[fix][_lod]_<form>_ps, vu_ps's six as vu_early_planes_pm[fix]_lod_<form>_ps,
+# for the passes that write no depth and no stencil (port/render/rd_vu_early.c, behind its start-up
+# self-test against the entries); dual-source blending only, as the entries
+foreach(_pm pm:1 pmfix:2)
+    string(REGEX REPLACE ":.*" "" _pn "${_pm}")
+    string(REGEX REPLACE ".*:" "" _pv "${_pm}")
+    foreach(_lod 0 1)
+        set(_ln "")
+        if(_lod)
+            set(_ln "_lod")
+        endif()
+        foreach(_v s:1 a:2 b:3)
+            string(REGEX REPLACE ":.*" "" _n "${_v}")
+            string(REGEX REPLACE ".*:" "" _f "${_v}")
+            ico_add_shader(vu_early_${_pn}${_ln}_${_n}_ps vu_prelit.hlsl vu_ps fragment
+                           DEFINES ICO_VU_NO_PLANES=1 ICO_VU_LEAN=1 ICO_VU_LEAN_FORM=${_f}
+                           ICO_VU_LEAN_FBA=0 ICO_VU_LEAN_PM=${_pv} ICO_VU_LEAN_LOD=${_lod}
+                           ICO_VU_EARLY=1)
+        endforeach()
+    endforeach()
+    foreach(_v s:1 a:2 b:3)
+        string(REGEX REPLACE ":.*" "" _n "${_v}")
+        string(REGEX REPLACE ".*:" "" _f "${_v}")
+        ico_add_shader(vu_early_planes_${_pn}_lod_${_n}_ps vu_prelit.hlsl vu_ps fragment
+                       DEFINES ICO_VU_LEAN=1 ICO_VU_LEAN_FORM=${_f} ICO_VU_LEAN_FBA=0
+                       ICO_VU_LEAN_PM=${_pv} ICO_VU_LEAN_LOD=1 ICO_VU_EARLY=1)
+    endforeach()
+endforeach()
 
 # the table of every entry above, the fences included (ico_shaders_library reads
 # the manifest where it is called: it must come after every ico_add_shader)

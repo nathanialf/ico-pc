@@ -1599,6 +1599,9 @@ bool rd_fog_selftest(void)
            fx_mblur_ps's and the straight-line entries' checks, at SCENE's own
            size where it and DISPLAY are made */
         rd__checks_run(RD_CHECK_MBLUR_AXIS, RD_CHECK_MBLUR_AXIS, selftestName);
+        /* the premultiplied passes' early twins (rd_vu_early.c): after their
+           entries' own check (rd_vu_pm.c, with the VU checks), on SCENE */
+        rd__checks_run(RD_CHECK_VU_EARLY, RD_CHECK_VU_EARLY, selftestName);
         /* what the window does after them is not the last test's */
         selftestName("the start after the self-tests");
         /* the checks' sizes, times and turns (rd_start_checks.h) */

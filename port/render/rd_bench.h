@@ -403,6 +403,10 @@ enum {
        writes still off (force 1); exact */
     RD_BENCH_S_TAIL_DEPTH,
     RD_BENCH_S_TAIL_DEPTH_ATTACHED,
+    /* the premultiplied VU passes with a discard by their premultiplied
+       entries, not the early twins (rd_vu_early.c rd__vez_force 0): the
+       depth test after the pixel; exact */
+    RD_BENCH_S_VU_EARLY,
     RD_BENCH_S_COUNT
 };
 

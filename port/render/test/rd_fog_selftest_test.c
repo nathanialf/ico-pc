@@ -273,8 +273,10 @@ int main(int argc, char **argv)
                           "SCENE's pass|the motion blur inside SCENE's pass|the aura at the "
                           "shadow break|the motion blur on the local read|the softening's AA0 "
                           "by bilinear pairs|the softening's AA0 by bilinear quads|the crack "
-                          "fill in the fog's pass|the fog by its own entry|the start after the "
-                          "self-tests|") == 0,
+                          "fill in the fog's pass|the fog by its own entry|the shadow count by "
+                          "a fixed window|the depth copied without its stencil|the motion blur's "
+                          "inside by its table|the premultiplied passes' depth test before their "
+                          "pixels|the start after the self-tests|") == 0,
           "the self-tests' names: %s", s_names);
     printf("  self-test %s, path %s\n", passed ? "passed" : "failed",
            rd__fog_path_name(g_rd.fogPath));

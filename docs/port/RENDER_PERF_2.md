@@ -1037,6 +1037,95 @@ untextured. So lists 0-2's cost on these frames is the lean entries' own passes,
 draw, over the pixels they cover (on the lamps frame list 0 about 2.5 targets of GS pixels and list
 2 about 6.4).
 
+## The premultiplied passes' depth test before their pixels
+
+`port/render/rd_vu_early.c` (`rd_vu_early.h`), the entries' attribute in
+`port/shaders/vu_prelit.hlsl` (`VU_PS_ATTR`, `ICO_VU_EARLY`).
+
+**What lists 4-6 shade now.** With the premultiplied entries above in force the floor staircase
+still puts lists 4-6 at +14.4 ms on the title's lamps, +17.1 on the boat's effects and +9.6 on the
+deja vu scene (the step's rows on the Pixel 4 XL), and the probe rows put one full-target draw
+through a minimal entry at 0 to 1.4 ms: what is left is the texels shaded times the entry's cost.
+A build-host model of the captured frames at the GS's resolution (each list 4-6 mesh projected
+through its program's matrix, VU memory 16..19; the depth of lists 0-2's mesh draws with the Z
+write rasterised with their alpha test, skinned and grid draws left out, so the passing counts are
+an upper bound; the colour by the texture, the vertex colour and the factor) gives, in targets of
+the GS's 816x448:
+
+| frame | covered | passing the depth test | changing the colour | where most of the failing texels are |
+| --- | --- | --- | --- | --- |
+| lamps | 10.9 | 3.3 | 2.3 | the "fogs" mesh (code 36 across the screen: 4.0 covered, 0.9 passing) and three clouds with vertices behind the eye (2.9, 0.03) |
+| effects | 10.4 | 6.5 | 2.8 | three clouds behind the eye (3.0, none passing) |
+| deja | 5.6 | 3.6 | 2.1 | four rain sheets and three clouds (2.6, 0.6) |
+
+(the lamps' four particle draws are not modelled). Those passes are the `s` form: no exact
+command, so the side band's discard stays in the entry. Qualcomm's guide for Adreno ("Adreno GPU
+on Mobile: Best Practices", Early Z rejection) says early Z rejection is disabled where a shader
+uses discard, and that the GPU rejects occluded pixels at up to four times its fill rate where it
+is not: every texel of those passes is shaded before the depth test throws most of it away. The
+`nd` form (no discard) declares early fragment tests already. Mesa's turnip driver (the open
+driver for this GPU) tests the depth early for a discarding shader when the pass writes no depth
+or stencil; what the phone's own driver does is not public: the bench row prices it.
+
+**The form.** Eighteen entries, the premultiplied entries' `s`, `a` and `b` forms built again with
+`ICO_VU_EARLY` (`[earlydepthstencil]`, the SPIR-V `EarlyFragmentTests` mode; nothing else in the
+module changes, the pinned compiler's output compared): `vu_early_pm[fix][_lod]_<form>_ps` for
+`vu_np_ps`'s twelve and `vu_early_planes_pm[fix]_lod_<form>_ps` for `vu_ps`'s six. A pass the
+premultiplied entries took (`rd_vu_pm.c` asks this unit after its own turn) takes the twin of its
+entry when its key writes no depth (the Z write off) and no stencil (no stencil mode): the alpha
+plan's one draw without the test (every list 4-6 pass of the three frames) and a split's second
+pass. A pass with the Z write on keeps its entry ("Z write"): the test before the shader would
+write the depth of a fragment the shader then discards.
+
+**The same bytes.** With nothing written to depth or stencil, the tests read the same buffer
+before the shader as after it and decide the same; a fragment they fail writes nothing either way,
+one they pass is shaded by the same statements on the same inputs and its discard drops it in both.
+No query reads these passes' samples. The start-up self-test (`vu early`, the last check, after
+the premultiplied entries' own) draws on SCENE at its size an occluder over the left part of six
+bands (code 36 across the program's clip window, so no exact command: As add, FIX add, both on the
+GS levels, a FIX subtract and an As subtract split with the Z write on), then a depth probe at GS
+Z 0 over them that is drawn only where no pass wrote depth; as play draws them and, where the
+native draw is drawing, again with it held (the reference's passes, `vu_ps`'s entries on the
+levels); each without the twins, with them, without again; every texel compared, the splits' first
+passes refused for their Z write. Sabotage: the rule does not look at the Z write, so a split's
+first pass takes its twin too, the depth of every fragment its alpha test discards is written
+before the discard, the probe is not drawn there, and the check refuses. A twin that drew nothing
+in it is not used in play.
+
+**Where.** `rd_vu_pm.c` `rd__vpm_pass`, after it turned a pass. On in a release candidate
+(`RD_VU_EARLY_DEFAULT`) behind its self-test, where the premultiplied entries are on; off in a
+release, for a start after a lost one, without dual-source blending, and for the run where a
+pipeline of it cannot be made (the twins' background queue makes them; a pass whose twin is not
+made keeps its entry). `ICO_RD_VU_EARLY=0|1|held|sabotage` is the tests' switch
+([TESTING.md](TESTING.md)). Lines: `rd: vu early: the premultiplied VU passes with a discard (...)
+by early twins (...) where the pass writes no depth and no stencil: held until its start-up
+self-test passes (...)`, then `...: on (self-test passed: the same bytes on WxH texels in N arms,
+...)` or `...: off for the run (self-test ...)`; once a twin `rd: vu early: a premultiplied pass
+with a discard drawn by vu_early_pmfix_s_ps (...), frame F (reported once a twin)`; 10 s `window:
+vu early: P of N pictures drew premultiplied passes with a discard by their early twins (the depth
+test before the pixel), X passes a picture (vu_early_pmfix_s_ps X, ...) | kept on the
+premultiplied entries (passes): K Z write, ...`; `--stats` `stats: vu early: ... | N premultiplied
+passes through the early twins (...) | kept on the premultiplied entries: ...`. The rc bench's row
+`the additive and subtractive VU passes with a discard by their lean entries, the depth test after
+the pixel (not their early twins vu_early_*_ps)` (exact, the picture check), offered on a frame
+with such a draw on SCENE where both self-tests passed, measures what the early test is worth on
+the same frame. Tests: `rd_vu_early`, `rd_vu_early_ab`, `rd_vu_early_selftest`,
+`rd_vu_early_sabotage`.
+
+**What the model says is left.** On the three frames the texels that change the destination's
+colour are 2.1 to 2.8 targets of GS pixels, a small part of the 5.6 to 10.9 covered. Of the
+covered texels that pass the depth test, two kinds change nothing the CPU cannot know: a pass
+whose factor makes every texel's term 0 (Cd - Cs FIX with FIX 0, one full-target sheet on deja;
+two of the effects' sheets at FIX 2, whose texture and vertex colour keep `floor(Cs FIX / 128)` at
+0, 1.5 targets), and the parts of a light volume's texture whose texels are black (the effects'
+sheets: a box of the texture's live texels, widened by the bilinear footprint, keeps 4.5 of the
+7.3 targets their passes cover). Neither is drawn away here: every one of those texels still
+writes the destination's alpha (As, the mask has A), so leaving them out is exact only where that
+alpha is written again before anything reads it (on the lamps' title the glow's first sprite of
+list 7, on the boat and deja the motion blur's sprite, by the frames' commands; the composites'
+alpha passes rest on the same proof, `rd_alpha_drop.c`). On the lamps' title the textures' GS levels spread their live texels to the
+edges, so the box keeps everything.
+
 ## The crack fill's snapshot on the bench
 
 `port/render/rd_crack_fill.c`. On the Pixel 4 XL the fill takes no copy of SCENE: its snapshot is

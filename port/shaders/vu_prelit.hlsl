@@ -74,8 +74,15 @@ VU_PRE_CS(vu_prelit_pre_cs, vu_prelit_pre_vs)
 
 // The entry's attribute: the build's (GS_PS_ATTR), or early fragment tests
 // in the discard-free lean entry (vu_np_lean_nd_ps: no discard and no depth
-// output, so the tests' place changes no byte; common.hlsli ICO_VU_LEAN)
-#if defined(ICO_VU_LEAN) && defined(ICO_VU_NODISCARD) && ICO_DST_MODE == 0
+// output, so the tests' place changes no byte; common.hlsli ICO_VU_LEAN),
+// and in the premultiplied lean entries' early builds (ICO_VU_EARLY:
+// vu_early_*_ps, port/render/rd_vu_early.h), which keep their discards but
+// are bound only to a pass that writes no depth and no stencil: a fragment
+// the test fails is never shaded, one it passes is shaded as before, and a
+// discard after the test leaves nothing behind (nothing is written before
+// the shader), so the tests' place changes no byte there either
+#if defined(ICO_VU_LEAN) && (defined(ICO_VU_NODISCARD) || defined(ICO_VU_EARLY)) &&               \
+    ICO_DST_MODE == 0
 #define VU_PS_ATTR [earlydepthstencil]
 #else
 #define VU_PS_ATTR GS_PS_ATTR

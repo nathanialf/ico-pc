@@ -1588,3 +1588,7 @@ rd_vu_lean_unmade 41.40  # estimate: 90 s local (FIXCHK2, never run: 2 tool runs
 rd_vu_lean_nevermade 41.40  # estimate: 90 s local (FIXCHK2, never run: 2 tool runs, 1 with --game-selftests, one fixture) x 0.46
 rd_vu_pm_unmade 41.40  # estimate: 90 s local (FIXCHK2, never run: 2 tool runs, 1 with --game-selftests, one fixture) x 0.46
 rd_vu_pm_nevermade 41.40  # estimate: 90 s local (FIXCHK2, never run: 2 tool runs, 1 with --game-selftests, one fixture) x 0.46
+rd_vu_early 0.50  # estimate: VOL7, never run: a CPU table and one file read
+rd_vu_early_ab 207.00  # estimate: 450 s local (VOL7, never run: 12 tool runs at 3040x1440, rd_vu_pm_ab's) x 0.46
+rd_vu_early_selftest 276.00  # estimate: 600 s local (VOL7, never run: 12 tool runs, 6 with --game-selftests and two units held) x 0.46
+rd_vu_early_sabotage 276.00  # estimate: 600 s local (VOL7, never run: 12 tool runs, 6 with --game-selftests and two units held) x 0.46

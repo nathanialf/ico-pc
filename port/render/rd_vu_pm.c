@@ -16,6 +16,7 @@
 
 #include "rd_vu_pm.h"
 #include "rd_internal.h"
+#include "rd_vu_early.h" /* the s, a and b forms' early twins */
 #include "rd_mesh.h"
 #include "rd_native.h"
 #include "rd_nodiscard.h"     /* RD_NODUAL_ON */
@@ -328,6 +329,9 @@ static bool isNd(int e)
 /* a pass through entry e (>= 0), or kept for reason why (e < 0) */
 static void count(int e, int why)
 {
+    if (!s_vpm.holding && rd__vez_self()) {
+        return; /* the early twins' start-up check (rd_vu_early.c): not play's */
+    }
     if (s_vpm.holding) {
         if (e >= 0) {
             s_vpm.selfEntries[e]++;
@@ -372,9 +376,11 @@ void rd__vpm_pass(RdPipeKeyInt *key, RhiPipeline *pipe, const IcoDrawCB *cb, boo
     }
     /* another start-up check's replays: never turned (the rule: no other
        path draws in a path's start-up check) */
-    if (!s_vpm.holding && (rd__attempt_selftest_name() != NULL ||
-                           rd__vu_prepass_selftest_running() || rd__native_self() != 0)) {
-        return;
+    if (!s_vpm.holding &&
+        (rd__attempt_selftest_name() != NULL || rd__vu_prepass_selftest_running() ||
+         (rd__native_self() != 0 && !rd__vez_self()))) {
+        return; /* (the early twins' check holds the native draw for its reference arm and
+                   draws its passes through these entries, rd_vu_early.c) */
     }
     if (key->fs != RD_FS_VU_NP && key->fs != RD_FS_VU) {
         return; /* another entry took it (the lean entries, the twins) */
@@ -422,6 +428,9 @@ void rd__vpm_pass(RdPipeKeyInt *key, RhiPipeline *pipe, const IcoDrawCB *cb, boo
     *key = t;
     *pipe = tp;
     count(e, 0);
+    /* the s, a and b forms with no depth or stencil written: their early
+       twins (rd_vu_early.h) */
+    rd__vez_pass(key, pipe, e, s_vpm.holding);
 }
 
 void rd__vpm_replay_begin(void)
@@ -432,6 +441,7 @@ void rd__vpm_replay_begin(void)
     if (s_vpm.forced && s_vpm.state == VPM_ON && g_rd.hasDevice) {
         rd__pipeline_twin_tick(true); /* the tests' =1: made now, waited for */
     }
+    rd__vez_replay_begin(); /* the early twins' (rd_vu_early.h) */
 }
 
 void rd__vpm_fault(const char *what)

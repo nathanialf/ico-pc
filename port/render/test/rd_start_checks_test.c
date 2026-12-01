@@ -119,6 +119,9 @@ static void testOwners(void)
     CHECK(rd__checks_unit_of_key(0, RD_FS_SPRITE_A1X) == RD_CHECK_A1X_HW);
     CHECK(rd__checks_unit_of_key(0, RD_FS_VU_LEAN_B_FBA) == RD_CHECK_VL_TWOWAY);
     CHECK(rd__checks_unit_of_key(0, RD_FS_VU_PM + 15) == RD_CHECK_VU_PM);
+    CHECK(rd__checks_unit_of_key(0, RD_FS_VU_EARLY_LAST) == RD_CHECK_VU_EARLY);
+    CHECK(rd__checks_unit_of_module("vu_early_planes_pmfix_lod_s_ps") == RD_CHECK_VU_EARLY);
+    CHECK(rd__checks_unit_of_module("vu_early_pm_b_ps") == RD_CHECK_VU_EARLY);
     CHECK(rd__checks_unit_of_key(0, RD_FS_VU_PM_PLANES_LAST) == RD_CHECK_VU_PM);
     CHECK(rd__checks_unit_of_module("vu_pmfix_lod_s_ps") == RD_CHECK_VU_PM);
     CHECK(rd__checks_unit_of_key(RD_VS_VU_NATIVE_LIT, RD_FS_VU) == RD_CHECK_NATIVE);
@@ -201,7 +204,7 @@ static void testRound(void)
     CHECK(count(log, "rd: start-up checks: box drew through a pipeline of fx_box9x13_ps during "
                      "the aa0 fixed check, before its turn") == 1);
     CHECK(count(log, "rd: start-up checks: out of order: shadow count begun after fog") == 1);
-    CHECK(count(log, "rd: start-up checks: 13 of 65 in the fixed order (rd_start_checks.h) at "
+    CHECK(count(log, "rd: start-up checks: 13 of 66 in the fixed order (rd_start_checks.h) at "
                      "SCENE 0x0 texels (every one) | 1 out of order | 5 made or drawn by a unit "
                      "during another's check, 3 outside every check before the unit's turn") == 1);
     CHECK(count(log, "rd: start-up checks: their times (ms of its own, the checks inside it "
@@ -211,7 +214,7 @@ static void testRound(void)
     CHECK(count(log, "rd: start-up checks: made or drawn before the unit's turn outside every "
                      "check (the renderer's start, the pipeline set): vu lean 2 modules "
                      "(vu_np_lean_nd_ps first); a1x 1 module (sprite_a1x_ps first)") == 1);
-    CHECK(count(log, "rd: start-up checks again: a new SCENE size, 3040x1440 texels: 2 of 65 in "
+    CHECK(count(log, "rd: start-up checks again: a new SCENE size, 3040x1440 texels: 2 of 66 in "
                      "the fixed order (rd_start_checks.h) at SCENE 0x0 texels (every one) | 0 out "
                      "of order | the turn rule watched in the first round alone") == 1);
     CHECK(count(log, "rd: start-up checks again: their times") == 1);

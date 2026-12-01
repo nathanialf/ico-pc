@@ -123,6 +123,7 @@
 #include "rd_adreno_rows.h"
 #include "rd_aura_rows.h"
 #include "rd_vu_pm.h"
+#include "rd_vu_early.h" /* their early twins: names, faults */
 #include "rd_menu_lean.h"
 #include "rd_count_straight.h"
 #include "rd_post_lean.h"
@@ -1478,6 +1479,9 @@ static void keyFsName(const RdPipeKeyInt *k, char *out, size_t size)
     }
     if (rd__vpm_fs_name(k->fs)) {
         f = rd__vpm_fs_name(k->fs); /* rd_vu_pm.c */
+    }
+    if (rd__vez_fs_name(k->fs)) {
+        f = rd__vez_fs_name(k->fs); /* rd_vu_early.c */
     }
     if (rd__mlean_fs_name(k->fs)) {
         f = rd__mlean_fs_name(k->fs); /* rd_menu_lean.c */
@@ -3692,6 +3696,8 @@ static void twinKeep(const RhiPipeline *bp)
                 rd__vl_fault_of(s_twin.bk[j].gs.nodual != 0u, what);
             } else if (rd__vpm_key_is_pm(s_twin.bk[j].fs)) {
                 rd__vpm_fault(what); /* the premultiplied passes' entries (rd_vu_pm.h) */
+            } else if (rd__vez_key_is(s_twin.bk[j].fs)) {
+                rd__vez_fault(what); /* their early twins (rd_vu_early.h) */
             } else if ((s_twin.bk[j].gs.nodual & RD_NODUAL_ONEPASS) ||
                        !(s_twin.bk[j].gs.nodual & (RD_NODUAL_NODISCARD | RD_NODUAL_FAST))) {
                 /* the one-pass blend's (rd_onepass.h): its keys, and the
@@ -3776,8 +3782,9 @@ static void twinBegin(void)
            limit, port/platform/gpu_hang.c ico_pipe_note_creating) */
         int w = snprintf(s_batchNote, sizeof(s_batchNote),
                          "creating %u pipelines of the %s in the background: %s", nb,
-                         rd__vl_key_is_lean(s_twin.bk[0].fs)  ? "lean pixel entries"
-                         : rd__vpm_key_is_pm(s_twin.bk[0].fs) ? "premultiplied lean entries"
+                         rd__vl_key_is_lean(s_twin.bk[0].fs) ? "lean pixel entries"
+                         : rd__vpm_key_is_pm(s_twin.bk[0].fs) || rd__vez_key_is(s_twin.bk[0].fs)
+                             ? "premultiplied lean entries"
                          : (s_twin.bk[0].gs.nodual & RD_NODUAL_ONEPASS) ||
                                  !(s_twin.bk[0].gs.nodual & (RD_NODUAL_NODISCARD | RD_NODUAL_FAST))
                              ? "one-pass blend"

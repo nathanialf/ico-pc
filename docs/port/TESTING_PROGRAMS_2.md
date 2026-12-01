@@ -762,6 +762,22 @@ page's do ([Reading the entries](TESTING_PROGRAMS.md#reading-the-entries)).
   (`MODE=nevermade`, `=1`): "held (self-test not run: pipelines not made (", never off for the run,
   nothing through the entries, the same bytes
   ([RENDER_PERF_2.md](RENDER_PERF_2.md#a-checks-pipelines-made-before-it-draws)). No device: SKIP.
+- `rd_vu_early_test.c` (`rd_vu_early`; `rd_vu_early.cmake`): the premultiplied passes' early
+  twins (`rd_vu_early.h`): every premultiplied entry's twin (the `nd` forms refused, the `s`, `a`
+  and `b` forms to the twin of the same factor, levels and form, and back), the Z write and the
+  stencil refused in that order, the sabotage letting the Z write through and never the stencil,
+  the hook before any self-test turning nothing, the names against the slots, the switch's words,
+  and `port/shaders/vu_prelit.hlsl`'s attribute condition taking `ICO_VU_EARLY` (argv[1]). CPU
+  only.
+- `rd_vu_early_ab.cmake` (`rd_vu_early_ab`, `rd_vu_early_selftest`, `rd_vu_early_sabotage`;
+  `rd_vu_early.cmake`): the fixtures of `port/render/test/fixtures/lists/vu_early.txt` at the Pixel
+  4 XL's setting with the native draw and `ICO_RD_VU_PM=1`, with and without dual-source blending:
+  `ICO_RD_VU_EARLY=0` against `=1`, the pictures byte for byte, the stats' passes through the
+  twins above 0 over the list with dual-source blending and none without it; `_selftest`: both
+  units `=held` under `--game-selftests`, the twins' self-test passed, the same bytes; `_sabotage`:
+  refused, nothing through the twins, the same bytes
+  ([RENDER_PERF_2.md](RENDER_PERF_2.md#the-premultiplied-passes-depth-test-before-their-pixels)).
+  No device: SKIP.
 - `rd_menu_lean_test.c` (`rd_menu_lean`), `rd_menu_lean_ab.cmake` (`rd_menu_lean_ab`, `_sabotage`):
   the pause menu's textured draws by their own entries, the gate on the paused frame's forms and
   its refusals, the entries' names and slots, the shader file; the fixtures byte for byte against
