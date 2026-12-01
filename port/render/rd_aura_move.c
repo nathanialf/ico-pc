@@ -403,7 +403,8 @@ static void note(int why, uint32_t w, uint32_t h)
     s_am.said[why] = true;
     if (why == RD_AM_WHY_MOVED) {
         rd__log("aura move: the aura's small passes drawn at the shadow break and its paste "
-                "inside SCENE's open pass (%ux%u; one end and begin of SCENE fewer; reported once)",
+                "by the one-pass blend (%ux%u; the paste begins its own pass on SCENE, FEED128 "
+                "made readable there: the passes are its break's; reported once)",
                 w, h);
     } else if (why != RD_AM_WHY_OFF) {
         rd__log("aura move: an aura keeps its break: %s (reported once for each reason)",
@@ -581,13 +582,11 @@ int rd__aura_move_line_text(char *buf, size_t n, uint64_t moved,
         }
         at += (size_t)m;
     }
-    /* SCENE's colour stored and loaded once fewer (2 w h) */
+    /* no passes claimed: the paste begins its own pass (rd_aura_move.h) */
     return snprintf(buf, n,
                     "window: aura move: %llu auras with the small passes at the shadow break and "
-                    "the paste in SCENE's open pass, %llu kept the break%s%s; %llu full-target "
-                    "passes fewer (%.1f Mpx of %ux%u not stored and loaded again)",
-                    (unsigned long long)moved, (unsigned long long)kept, whyText, at ? ")" : "",
-                    (unsigned long long)moved, 2.0 * (double)moved * (double)w * (double)h / 1e6, w,
+                    "the paste by the one-pass blend, %llu kept the break%s%s (%ux%u)",
+                    (unsigned long long)moved, (unsigned long long)kept, whyText, at ? ")" : "", w,
                     h);
 }
 

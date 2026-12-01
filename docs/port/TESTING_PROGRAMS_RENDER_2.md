@@ -466,7 +466,8 @@ tests, from `rd_store_plan_test.c` to `rd_glow_light_ab.cmake`. The entries read
 - `rd_aura_move_ab.cmake` (`rd_aura_move_ab`, `rd_aura_move_sabotage`; `rd_aura_move.cmake`): the
   fixtures of `test/fixtures/lists/aura_move.txt` without the local read
   (`ICO_VK_FAKE_LIMITS=moltenvk ICO_VK_FAKE_NO_DST=1`), `ICO_RD_AURA_MOVE=1` against `=0`: at the
-  Pixel 4 XL's setting one picture within 1 level, fewer passes and every aura moved (at the
+  Pixel 4 XL's setting one picture within 1 level, as many passes (the paste's own pass: the move
+  saves none on these frames) and every aura moved (at the
   glow's break in list 7 for `fx-adreno`: `aura_move_break_list`); at 1x with
   `--repeat 12` the last picture within `RD_AM_DRIFT_LEVELS` (`tools/png_dirs_diff.py --gate`, the
   numbers read from `rd_aura_move.h`); `_sabotage`: the self-test refuses and the pictures are
@@ -479,7 +480,8 @@ tests, from `rd_store_plan_test.c` to `rd_glow_light_ab.cmake`. The entries read
 - `rd_mblur_pass_ab.cmake` (`rd_mblur_pass_ab`, `rd_mblur_pass_sabotage`;
   `rd_mblur_pass.cmake`): the fixtures of `test/fixtures/lists/mblur_pass.txt` without the local
   read, `ICO_RD_MBLUR_PASS=1` against `=0`: at the Pixel 4 XL's setting one picture within 1
-  level, fewer passes and every motion blur drawn by the blend; at 1x with `--repeat 300` the
+  level, as many passes (the sprite's own pass: the form saves none on these frames) and every
+  motion blur drawn by the blend; at 1x with `--repeat 300` the
   last picture within 2 levels (`tools/png_dirs_diff.py --gate`, the numbers read from
   `rd_mblur_pass.h`); `_sabotage`: the self-test refuses and the pictures are byte for byte.
 - `rd_soft_fold_test.c` (`rd_soft_fold`; `rd_soft_fold.cmake`): the softening in the reduction

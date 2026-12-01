@@ -12,7 +12,7 @@
 #include "rd_replay.h"
 
 static const char *const kWhy[RD_MP_WHY_COUNT] = {
-    [RD_MP_WHY_DRAWN] = "drawn in the open pass",
+    [RD_MP_WHY_DRAWN] = "drawn by the constant blend",
     [RD_MP_WHY_OFF] = "off",
     [RD_MP_WHY_TEST] = "its self-test has not passed",
     [RD_MP_WHY_FIX] = "FIX above 64",
@@ -277,9 +277,10 @@ void rd__mblur_pass_note(int why, uint32_t w, uint32_t h)
     }
     s_mp.said[why] = true;
     if (why == RD_MP_WHY_DRAWN) {
-        rd__log("mblur pass: the motion blur drawn inside SCENE's open pass by the constant blend "
-                "(%ux%u; one full-target pass fewer, SCENE not ended and begun again for its "
-                "swap; reported once)",
+        rd__log("mblur pass: the motion blur drawn by the constant blend in place of its swap "
+                "(%ux%u; in SCENE's open pass only where that pass binds no depth: its key has "
+                "none, so a pass with SCENE's depth is ended for it and the passes are the "
+                "swap's; reported once)",
                 w, h);
     } else if (why != RD_MP_WHY_OFF) {
         rd__log("mblur pass: a motion blur keeps its swap: %s (reported once for each reason)",
@@ -319,13 +320,12 @@ int rd__mblur_pass_line_text(char *buf, size_t n, uint64_t drawn,
         }
         at += (size_t)m;
     }
-    /* a full-target pass: SCENE's colour stored and loaded again (2 w h) */
+    /* no passes claimed: the draw begins a pass of its own where SCENE's
+     * open pass binds its depth (rd_mblur_pass.h), every committed frame */
     return snprintf(buf, n,
-                    "window: mblur pass: %llu motion blurs drawn inside SCENE's open pass by the "
-                    "constant blend, %llu kept the swap%s%s; %llu full-target passes fewer (%.1f "
-                    "Mpx of %ux%u not stored and loaded again)",
-                    (unsigned long long)drawn, (unsigned long long)kept, whyText, at ? ")" : "",
-                    (unsigned long long)drawn, 2.0 * (double)drawn * (double)w * (double)h / 1e6, w,
+                    "window: mblur pass: %llu motion blurs drawn by the constant blend in place of "
+                    "the swap, %llu kept the swap%s%s (%ux%u)",
+                    (unsigned long long)drawn, (unsigned long long)kept, whyText, at ? ")" : "", w,
                     h);
 }
 

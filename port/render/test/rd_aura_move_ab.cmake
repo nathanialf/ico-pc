@@ -13,7 +13,10 @@
 # B: its self-test passed ("aura move: on (self-test passed"), every aura seen moved, at the
 # p4xl setting the auras the fixture declares (aura_move_seen, aura_move_moved; and
 # aura_move_break_list, the list of the break the range ran after, where declared: 7 for the
-# glow's break) and fewer passes than A ("stats: N draws, M passes"); A: off, none moved.
+# glow's break) and as many passes as A ("stats: N draws, M passes": the paste begins its own
+# pass on SCENE, FEED128 made readable there and the crack fill's pass before it, so the move
+# saves no pass on these frames, rd_aura_move.h; a change that makes it land in the open pass
+# must say so here and in its lines); A: off, none moved.
 # With -DSABOTAGE=1 (rd_aura_move_sabotage) the p4xl setting alone: B's self-test failed ("off
 # for the run (self-test failed at texel"), no aura moved, the two pictures the same bytes.
 # -DTOOL=<rd_replay_tool> -DFIXTURE_TOOL=<rd_fixture_tool> -DFIXTURES=<the fixtures folder>
@@ -115,8 +118,8 @@ foreach(name IN LISTS names)
     endif()
     if(s STREQUAL "p4xl")
       rd_fixture_require(${name} "${out_b}" aura_move_seen aura_move_moved aura_move_break_list)
-      if(NOT passes_b LESS passes_a)
-        message(SEND_ERROR "${tag}: run B drew ${passes_b} passes against run A's ${passes_a} (want fewer)")
+      if(NOT passes_b EQUAL passes_a)
+        message(SEND_ERROR "${tag}: run B drew ${passes_b} passes against run A's ${passes_a} (want as many: the paste's own pass, rd_aura_move.h)")
         math(EXPR failures "${failures} + 1")
       endif()
     endif()

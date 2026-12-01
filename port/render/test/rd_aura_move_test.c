@@ -402,10 +402,10 @@ int main(void)
     char line[1200];
     (void)rd__aura_move_line_text(line, sizeof(line), 598, why, 3040, 1440);
     printf("%s\n", line);
-    CHECK(strstr(line,
-                 "window: aura move: 598 auras with the small passes at the shadow break "
-                 "and the paste in SCENE's open pass, 2 kept the break (2 an aura target "
-                 "used between); 598 full-target passes fewer (5235.6 Mpx of 3040x1440") != NULL);
+    CHECK(strstr(line, "window: aura move: 598 auras with the small passes at the shadow break "
+                       "and the paste by the one-pass blend, 2 kept the break (2 an aura target "
+                       "used between) (3040x1440)") != NULL);
+    CHECK(strstr(line, "fewer") == NULL); /* no passes claimed: the paste has a pass of its own */
 
     if (failures) {
         printf("rd_aura_move_test: %d failures\n", failures);

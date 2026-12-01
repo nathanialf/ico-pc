@@ -167,11 +167,10 @@ int main(void)
     why[RD_MP_WHY_FIX] = 2;
     char line[1024];
     (void)rd__mblur_pass_line_text(line, sizeof(line), 600, why, 3040, 1440);
-    CHECK(strstr(line,
-                 "window: mblur pass: 600 motion blurs drawn inside SCENE's open pass by "
-                 "the constant blend, 2 kept the swap (2 FIX above 64); 600 full-target "
-                 "passes fewer (5253.1 Mpx of 3040x1440 not stored and loaded again)") == line);
-    CHECK(strcmp(rd__mblur_pass_why_text(RD_MP_WHY_DRAWN), "drawn in the open pass") == 0);
+    CHECK(strstr(line, "window: mblur pass: 600 motion blurs drawn by the constant blend in "
+                       "place of the swap, 2 kept the swap (2 FIX above 64) (3040x1440)") == line);
+    CHECK(strstr(line, "fewer") == NULL); /* no passes claimed: the draw has a pass of its own */
+    CHECK(strcmp(rd__mblur_pass_why_text(RD_MP_WHY_DRAWN), "drawn by the constant blend") == 0);
     CHECK(strcmp(rd__mblur_pass_why_text(RD_MP_WHY_COUNT), "?") == 0);
 
     if (failures) {

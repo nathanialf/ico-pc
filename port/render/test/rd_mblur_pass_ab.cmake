@@ -13,7 +13,10 @@
 #          picture held to RD_MP_DRIFT_LEVELS (2: the steady state's bound at FIX <= 64).
 # B: its self-test passed ("mblur pass: on (self-test passed"), every motion blur seen drawn by
 # the blend, at the p4xl setting the motion blurs the fixture declares (mblur_pass_seen,
-# mblur_pass_drawn) and fewer passes than A ("stats: N draws, M passes"); A: off, none drawn.
+# mblur_pass_drawn) and as many passes as A ("stats: N draws, M passes": the sprite's key has
+# no depth, so SCENE's open pass with its depth is ended for it and it draws in a pass of its
+# own, as the swap did, rd_mblur_pass.h; a change that makes it land in the open pass must say
+# so here and in its lines); A: off, none drawn.
 # With -DSABOTAGE=1 (rd_mblur_pass_sabotage) the p4xl setting alone: B's self-test failed ("off
 # for the run (self-test failed at texel"), no motion blur drawn by the blend, the two pictures
 # byte for byte.  No device: SKIP (77).
@@ -116,8 +119,8 @@ foreach(name IN LISTS names)
     endif()
     if(s STREQUAL "p4xl")
       rd_fixture_require(${name} "${out_b}" mblur_pass_seen mblur_pass_drawn)
-      if(NOT passes_b LESS passes_a)
-        message(SEND_ERROR "${tag}: run B drew ${passes_b} passes against run A's ${passes_a} (want fewer)")
+      if(NOT passes_b EQUAL passes_a)
+        message(SEND_ERROR "${tag}: run B drew ${passes_b} passes against run A's ${passes_a} (want as many: the sprite's own pass, rd_mblur_pass.h)")
         math(EXPR failures "${failures} + 1")
       endif()
     endif()

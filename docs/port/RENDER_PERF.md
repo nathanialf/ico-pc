@@ -2029,9 +2029,10 @@ bit: ONE / ONE_MINUS_CONSTANT; alpha ONE / ZERO). No dual-source blending and no
 same frame structure on every device. The first form, Cs k + Cd (1 - k) by CONSTANT /
 ONE_MINUS_CONSTANT, failed its start-up check on lavapipe by 2 levels: an 8-bit blender holds k
 at 8 bits and rounds each product (Cs 250, Cd 5, FIX 36: 71 + 4 = 75 where the GS gives 73);
-the shader's source term is an exact level, so only Cd's term is rounded. The sprite
-draws in SCENE's open pass, which goes on to list 8. With the local read `fx_local_ps` already
-draws it in the open pass exactly, and that form keeps it.
+the shader's source term is an exact level, so only Cd's term is rounded. The intent was that
+the sprite draws in SCENE's open pass, which goes on to list 8; it does not on any committed
+frame (see "Where it draws" below). With the local read `fx_local_ps` already draws it in the
+open pass exactly, and that form keeps it.
 
 **Not exact, held to a gate.** The GS floors ((Cs - Cd) FIX >> 7); the form takes Cs's term at
 the GS's floor and the blender rounds Cd's term to the nearest level, so a pixel may be one level
@@ -2064,8 +2065,8 @@ draw it the other way. Refused (the swap kept, counted by reason): FIX above 64,
 blur's state (LERP FIX, no PABE, DATE or alpha test), the exact blend, GS state as shader data,
 the MSAA epoch, no `fx_frame_ps`. `ICO_RD_MBLUR_PASS=0|1|sabotage` is the tests' switch
 ([TESTING.md](TESTING.md)). The 10 s line: `window: mblur pass: N motion blurs drawn inside
-SCENE's open pass by the constant blend, K kept the swap (reasons); N full-target passes fewer
-(M Mpx of WxH not stored and loaded again)`; `--stats`: `stats: mblur pass on (self-test
+by the constant blend in place of the swap, K kept the swap (reasons) (WxH)`, which claims no
+passes (below); `--stats`: `stats: mblur pass on (self-test
 ...): 1 of 1 motion blurs in SCENE's open pass by the constant blend; the run: ...`. A rc bench
 row prices it the other way.
 
@@ -2078,12 +2079,17 @@ In one picture: SCENE's pass (lists 3 to 8, this sprite among them), then the en
 the other way, the swap in place of this form, took a kept frame from 127.6 to 84.5 ms: this form
 was 42.8 ms slower a picture there. Its draw did not land in an open pass: the log's classes give
 the motion blur 1.0 passes of its own with SCENE's colour loaded and stored (16.7 MB each way),
-48.2 ms, where the swap's pass (not loaded) measured 22 to 30 ms. What can begin that pass in the
-code: the key has no depth (Z ALWAYS, no write), so an open pass on SCENE with its depth bound
-is ended for it (`bindDrawEx`: the pass's depth must be the draw's), and a source not in its
-sampled state ends the open pass (`endPassFor`). Which of them did it on the phone is not known.
-The 10 s line's "full-target passes fewer" counts the draws drawn this way, not passes the
-picture saved.
+48.2 ms, where the swap's pass (not loaded) measured 22 to 30 ms.
+
+**Where it draws.** The key has no depth (Z ALWAYS, no write: `rd__blur_key` binds none), and
+SCENE's open pass at list 7 binds SCENE's depth (the draws of lists 4 to 6 test it), so
+`bindDrawEx` (the pass's depth must be the draw's) ends that pass and the sprite begins one of
+SCENE's colour alone, as the swap did, and list 8 begins SCENE again with its depth: the same
+passes. `rd_mblur_pass_ab` measured it on lavapipe at the Pixel 4 XL's setting: 44, 46 and 53
+passes both ways on its three fixtures. Only an open pass on SCENE without its depth would take
+the sprite, which no committed frame has at list 7, so the form saves no pass; the 10 s line and
+the once line say so and claim none. (A source not in its sampled state would end the open pass
+too, `endPassFor`.)
 
 ## The aura at the shadow break
 
@@ -2121,7 +2127,8 @@ were refused. The range now runs at the last break instead, which in those frame
 own (the `TARGET` on SCENE after its last small pass, 7:314 in `fx-adreno`): after the glow, as
 in place, so WORK0 holds what the glow left, FEED128 and AURA_WORK hold the last picture's, and
 SCENE's depth is list 8's (no depth write after it). The same bytes; the glow's paste and list 8's
-paste then draw in the one SCENE pass begun after the glow's passes. On the committed fixtures 44
+paste were meant to draw in the one SCENE pass begun after the glow's passes (they do not: the
+paste begins its own, below). On the committed fixtures 44
 of the 50 frames with an aura qualify (build-host evidence `auramove2_scan.py`; the 6 left draw an
 aura object's meshes in the range), every Adreno play frame among them. Lines: once a kind `rd:
 aura move: the aura's small passes drawn at the break of SCENE's pass by small passes (SCENE bound
@@ -2129,7 +2136,12 @@ again after them: the glow's) (after list 7 command 314; reported once for each 
 shadow break`), and `--stats`' clause `; the range after list L command I (small passes|the
 resolve)`.
 
-**The paste.** SCENE's pass then goes on to the paste, which draws in it without reading SCENE:
+**The paste.** The paste draws without reading SCENE (meant to draw in SCENE's open pass; on
+every committed frame it begins its own pass, as with its break: FEED128, the range's last
+target, is still an attachment at the paste, so `fxDraw` ends the open pass to make it readable,
+and above 1x the crack fill's own pass comes before the paste; `rd_aura_move_ab` measured 53, 48,
+50 and 50 passes both ways on lavapipe, the Pixel 4 XL's rc29 bench 20 both ways, so the move
+saves no pass and its lines claim none):
 `fx_frame_ps` with `RD_FXF_AS_FACTOR` writes the source term premultiplied as the GS floors it,
 `(Cs a') >> 7` with `a' = min(As, 128)`, and the factor `a = a' / 128` as its alpha, and the
 pipeline (`rd_onepass.h`'s one-pass key, `RD_NODUAL_ONEPASS`, with `RD_NODUAL_CONSTLERP`) adds
@@ -2163,11 +2175,11 @@ row "the aura at the shadow break and its paste in the open pass (not with its b
 the other way. Lines: `rd: aura move: off (its self-test still run for the bench's priced row)
 (the build's default: it priced slower than its break on the Adreno 640): ...`, `rd: aura move:
 off by default, the bench's priced row may draw it (self-test passed: N of 256 texels of WxH
-differ, the largest by 1 level; As 0 to 128, the gate 1)` (`on (self-test ...` where asked), once `rd: aura move: the aura's small passes drawn at the shadow break and its paste inside
-SCENE's open pass (WxH; one end and begin of SCENE fewer; reported once)`, the 10 s line `window:
-aura move: N auras with the small passes at the shadow break and the paste in SCENE's open pass,
-K kept the break (reasons); N full-target passes fewer (X Mpx of WxH not stored and loaded
-again)`, `--stats` `stats: aura move on (self-test ...): 1 of 1 auras moved to the shadow break;
+differ, the largest by 1 level; As 0 to 128, the gate 1)` (`on (self-test ...` where asked), once `rd: aura move: the aura's small passes drawn at the shadow break and its paste by
+the one-pass blend (WxH; the paste begins its own pass on SCENE, FEED128 made readable there: the
+passes are its break's; reported once)`, the 10 s line `window: aura move: N auras with the small
+passes at the shadow break and the paste by the one-pass blend, K kept the break (reasons)
+(WxH)`, `--stats` `stats: aura move on (self-test ...): 1 of 1 auras moved to the shadow break;
 the run: ...`, the rc bench's row (priced). Tests: `rd_aura_move`, `rd_aura_move_ab`,
 `rd_aura_move_sabotage` ([TESTING_PROGRAMS_RENDER_2.md](TESTING_PROGRAMS_RENDER_2.md)).
 

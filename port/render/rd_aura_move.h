@@ -45,7 +45,13 @@
  * FEED128 and AURA_WORK untouched since the last picture, SCENE's depth
  * the same (no depth write between), so the same bytes; the glow's paste
  * and list 8's paste then draw in the one SCENE pass begun after it.
- * (b) The paste then draws in SCENE's open pass without reading SCENE: a
+ * (b) The paste then draws without reading SCENE (the intent: in SCENE's
+ * open pass; it does not on any committed frame: FEED128, the range's last
+ * target, is still an attachment at the paste, so fxDraw ends the open pass
+ * to make it readable, and above 1x the crack fill's own pass comes before
+ * the paste: the passes are its break's, rd_aura_move_ab's 53, 48, 50 and
+ * 50 both ways on lavapipe and the Pixel 4 XL's rc29 bench's 20 both
+ * ways): a
  * per-texel factor, so not a constant: fx_frame_ps writes the source term
  * premultiplied, (Cs a') >> 7 with a' = min(As, 128) as the GS floors it,
  * and the factor a = a' / 128 as c0.a (RD_FXF_AS_FACTOR), the pipeline adds

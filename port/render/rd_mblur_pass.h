@@ -19,8 +19,16 @@
  * Cd (1 - k), k the blend constant FIX / 128 (key.gs.nodual's
  * RD_NODUAL_CONSTLERP: the factors ONE / ONE_MINUS_CONSTANT; alpha ONE /
  * ZERO, the GS writing As).  No dual-source blending, no local read: the
- * same on every device.  The sprite then draws in the open pass on SCENE,
- * which goes on to list 8.  (The first form, Cs k + Cd (1 - k) by
+ * same on every device.  The intent: the sprite draws in the open pass on
+ * SCENE, which goes on to list 8.  It does not on any committed frame: its
+ * key has no depth (Z ALWAYS, no write: rd__blur_key binds none), and the
+ * open pass on SCENE at list 7 binds SCENE's depth, so bindDrawEx
+ * (rd_replay.c: the pass's depth must be the draw's) ends it and the sprite
+ * draws in a pass of SCENE's colour alone, as the swap's did, and list 8
+ * begins SCENE again: the same passes (rd_mblur_pass_ab: 44, 46 and 53 both
+ * ways on lavapipe at the Pixel 4 XL's setting; the phone's log gave the
+ * draw a pass of its own).  Only an open pass on SCENE without its depth
+ * would take it.  (The first form, Cs k + Cd (1 - k) by
  * CONSTANT / ONE_MINUS_CONSTANT, failed its self-test on lavapipe by 2
  * levels: an 8-bit blender holds k at 8 bits and rounds each product, so
  * Cs 250, Cd 5, FIX 36 gave 71 + 4 = 75 where the GS gives 73.  The source
@@ -115,7 +123,7 @@ extern "C" {
 
 /* why a motion blur kept the swap (the 10 s line, --stats) */
 enum {
-    RD_MP_WHY_DRAWN = 0, /* drawn in the open pass by the constant blend */
+    RD_MP_WHY_DRAWN = 0, /* drawn by the constant blend (rd_mblur_pass.h: its own pass) */
     RD_MP_WHY_OFF,       /* off: the word, the default, the loss ladder, the bench */
     RD_MP_WHY_TEST,      /* its self-test has not passed */
     RD_MP_WHY_FIX,       /* FIX above RD_MP_FIX_MAX (or 0) */
