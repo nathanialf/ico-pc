@@ -8,7 +8,7 @@
 #include "rd_internal.h"
 
 static int s_mode; /* RD_AC_*, the bench's alone */
-static bool s_said[RD_AC_COUNT];
+static bool s_said[RD_AC_COUNT], s_keptSaid[RD_AC_COUNT];
 
 static const char *const kText[RD_AC_COUNT] = {
     [RD_AC_NONE] = "none",
@@ -47,6 +47,17 @@ bool rd__aura_cost_take(int mode)
                 g_rd.replayCounter);
     }
     return true;
+}
+
+void rd__aura_cost_kept(int mode, const char *why)
+{
+    if (mode <= RD_AC_NONE || mode >= RD_AC_COUNT || s_mode != mode || s_keptSaid[mode]) {
+        return;
+    }
+    s_keptSaid[mode] = true;
+    rd__log("aura cost: %s: not taken on this frame: %s (the rc bench's row; replay %u; reported "
+            "once)",
+            kText[mode], why ? why : "?", g_rd.replayCounter);
 }
 
 bool rd__aura_cost_lost(void)

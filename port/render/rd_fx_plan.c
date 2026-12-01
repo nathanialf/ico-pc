@@ -864,7 +864,13 @@ static int fxAuraSplitSnap(Replay *r, const RdFxDraw *x)
 static int fxAuraMoveCost(Replay *r, const RdFxDraw *x, const RdPipeKeyInt *k)
 {
     uint32_t c0, c1;
-    if (rd__aura_cost_mode() != RD_AC_SPLIT || !rd__aura_paste_due(x, &c0, &c1)) {
+    if (rd__aura_cost_mode() != RD_AC_SPLIT) {
+        return -1;
+    }
+    if (!rd__aura_paste_due(x, &c0, &c1)) {
+        /* the row's line says it priced nothing here (rd_aura_cost.h) */
+        rd__aura_cost_kept(RD_AC_SPLIT, "no split planned for the moved paste (rd_aura_paste.c: "
+                                        "no row of its source proven alpha 0, or another form)");
         return -1;
     }
     const uint32_t th = x->tc->th;
@@ -881,6 +887,9 @@ static int fxAuraMoveCost(Replay *r, const RdFxDraw *x, const RdPipeKeyInt *k)
     uint8_t ident = 0, rgb[3];
     const bool fold = rd__fx_fold(x->d, p.rgba, &ident, rgb) && (ident & 7u) == 7u;
     if (c1 > th || c0 >= c1 || !fold || !rd__get_pipeline(k).id || !rd__get_pipeline(&kc).id) {
+        rd__aura_cost_kept(RD_AC_SPLIT, c1 > th || c0 >= c1 ? "its rows outside the target"
+                                        : !fold ? "its blend does not keep RGB at alpha 0"
+                                                : "a pipeline not made");
         return -1;
     }
     (void)rd__aura_cost_take(RD_AC_SPLIT);
@@ -952,6 +961,9 @@ static bool fxPlanDraw(Replay *r, const RdFxDraw *x)
             RdFxDraw g = *x;
             if (x->steps && rd__aura_cost_take(RD_AC_GS_TAPS)) {
                 g.steps = 0; /* the GS's own taps, not the above-1x kernel (priced) */
+            } else if (!x->steps) {
+                rd__aura_cost_kept(RD_AC_GS_TAPS, "the moved paste reads FEED128 by the GS's "
+                                                  "own taps already (no above-1x kernel)");
             }
             if (rd__aura_cost_take(RD_AC_UNBLENDED)) {
                 k.gs.blend = RD_BLEND_COUNT; /* the blend off (priced) */
