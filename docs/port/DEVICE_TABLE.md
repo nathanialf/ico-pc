@@ -176,6 +176,7 @@ class, no tile-based GPU, no phone), whatever evaluation an earlier device left.
 | `AA0_PAIRS` | `rd_aa0_pairs.c` `rd__aa0_pairs_asked` (the softening's SCENE into AA0 with the area box's whole-weight neighbours on x fetched by one bilinear tap each, held to its picture gate (one level) by its start-up self-test; no row sets it, so a release has it off until the owner rules and a release candidate has it on by `ICO_RC_TOOLS`; off for a start after a lost one; the tests' `ICO_RD_AA0_PAIRS` over it) |
 | `MBLUR_TWO_TAPS` | `rd_mblur_forms.c` `asked` (the motion blur's DISPLAY read by two hardware bilinear taps, one a row, the GS's down step in integers: the same bytes where the device's filter returns a row's lerp to better than 1/32 of a level, held to the same bytes by its start-up self-test; no row sets it, so a release has it off until the owner rules and a release candidate has it on by `ICO_RC_TOOLS`; off for a start after a lost one; the tests' `ICO_RD_MBLUR_TWO` over it) |
 | `AA0_QUADS` | `rd_aa0_quads.c` `rd__aa0_quads_asked` (the softening's SCENE into AA0 with the area box's whole-weight 2 x 2 blocks fetched by one bilinear tap each, held to its picture gate (one level) by its start-up self-test; no row sets it, so a release has it off until the owner rules and a release candidate has it on by `ICO_RC_TOOLS`; off for a start after a lost one; the tests' `ICO_RD_AA0_QUADS` over it) |
+| `MBLUR_GATHER` | `rd_mblur_gather.c` `asked` (the motion blur's DISPLAY read by three gathers, one a colour channel, at the corner the GS bilinear's four taps share, in its own entry `fx_mblur_gather_ps`: the same texels, so the same bytes, held to them by its start-up self-test; an RGB24 texel only; no row sets it, so a release has it off until the owner rules and a release candidate has it on by `ICO_RC_TOOLS`; off for a start after a lost one; the tests' `ICO_RD_MBLUR_GATHER` over it) |
 
 The release-wide switches the renderer ANDs with a class (`RD_LAMPS_MS_DEFAULT`,
 `RD_LAMPS_FILLPASTE_DEFAULT`, `RD_SHADOW_TILE_DEFAULT`, `RD_FILL11_DEFAULT`,
@@ -385,6 +386,7 @@ Left where they are, and why:
 | `AA0_PAIRS` | no | - |
 | `MBLUR_TWO_TAPS` | no | - |
 | `AA0_QUADS` | no | - |
+| `MBLUR_GATHER` | no | - |
 
 ### The rows (29, in table order)
 

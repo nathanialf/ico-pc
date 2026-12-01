@@ -1731,6 +1731,8 @@ typedef enum RdFsId {
     RD_FS_FX_MBLUR_FORMS, /* fx_mblur_forms_ps: the motion blur's forms (rd_mblur_forms.h) */
     RD_FS_FX_BLEND,       /* fx_blend_ps: a blended blur sprite with its destination read
                              (rd_fx_blend.h) */
+    /* fx_mblur_gather_ps: the motion blur's DISPLAY by three gathers (rd_mblur_gather.h) */
+    RD_FS_FX_MBLUR_GATHER,
     RD_FS_SLOTS
 } RdFsId;
 

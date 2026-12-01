@@ -70,6 +70,7 @@
 #include "rd_reduce_hw.h"
 #include "rd_mblur_spec.h"
 #include "rd_mblur_forms.h"
+#include "rd_mblur_gather.h"
 #include "rd_fx_plain.h"
 #include "rd_fx_blend.h"
 #include "rd_reduce_spec.h"
@@ -5365,6 +5366,8 @@ static void doBlurSpriteDraw(Replay *r, const RdFrame *f, const RdCmd *c)
     pipe = rd__mblur_spec_pipe(&cb, c->b[0], &pkey, pipe, &mk, &uk); /* rd_mblur_spec.c */
     RdPipeKeyInt fk;
     pipe = rd__mblur_forms_pipe(&cb, c->b[0], pipe, &fk, &uk); /* rd_mblur_forms.c */
+    RdPipeKeyInt gk;
+    pipe = rd__mblur_gather_pipe(&cb, c->b[0], pipe, &gk, &uk); /* rd_mblur_gather.c */
     RdPipeKeyInt xk;
     pipe = rd__fx_plain_pipe(&cb, &pkey, pipe, &xk, &uk); /* rd_fx_plain.c */
     RdPipeKeyInt bk;
