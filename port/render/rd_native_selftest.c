@@ -1170,9 +1170,14 @@ void rd__native_selftest(RdTargetRec *t)
         const bool compared = okB && rd_native_gate(a, b, t->tw, t->th, t->tw * 4u, &gate);
         if (compared && gate.differ != 0u) {
             diffByCase(t, a, b, byCase, sizeof(byCase)); /* before a is drawn again */
-            /* what the two replays drew (rd_check_diag.h), the native draw's
-               word 2 again after */
-            nsDiagnose(&f, t, a, b, size, gate.differ);
+            if (!gate.holdsShown) {
+                /* what the two replays drew (rd_check_diag.h), the native
+                   draw's word 2 again after: a failed gate's only (a gate
+                   held with pixels apart within its levels is a pass, not
+                   a failure to diagnose: no "start-up check failed" lines
+                   and no frames drawn again at a start that passed) */
+                nsDiagnose(&f, t, a, b, size, gate.differ);
+            }
         }
         order = okB ? orderDiffers(a, b, size) : 0u;
         /* the shared vertices off: the same frame natively again into a */
