@@ -4,9 +4,15 @@
 # rd_replay_tool DUMP OUT.png --stats at the Pixel 4 XL's setting (Enhanced 3040x1440 Full height)
 # with the native draw on (ICO_RD_NATIVE_DRAW=1), with dual-source blending and without it
 # (ICO_VK_FAKE_NO_DUAL=1: the unit off, no pass through the entries).
-# MODE=ab: run A ICO_RD_VU_PM=0 against run B =1 (on without the self-test): the pictures byte for
+# MODE=ab: run A ICO_RD_VU_PM=0 against run B =1 (on without the self-test; both arms --repeat 2:
+# =1 asks for the entries' pipelines in the first replay and waits for them at the next one's start,
+# rd__vpm_replay_begin, so one replay drew every pass "not made yet"): the pictures byte for
 # byte, B's stats line "N premultiplied passes through the lean entries" with N above 0 over the
 # list with dual-source blending (the path ran; each fixture's count printed), A's 0, 0 without it.
+# That count is required in MODE=ab alone (and MODE=unmade's verdict, below): after a self-test
+# the play replays ask for the pipelines in the background, never waited for, so whether a pass
+# of the tool's one replay drew through an entry is the queue's timing, not the unit's (the
+# self-test's own passes, "every entry drawn", are the path that ran there).
 # MODE=selftest: B under --game-selftests and ICO_RD_VU_PM=held: its self-test passed ("vu pm: ...
 # on (self-test passed") with every entry drawn ("every entry drawn"), A's bytes.  MODE=sabotage:
 # the same with =sabotage: refused ("off for the run (self-test failed"), no pass through the
@@ -65,7 +71,13 @@ foreach(name IN LISTS names)
         set(sw ICO_RD_VU_PM=held ICO_RD_VU_LEAN=0 ${fake})
         set(extra --game-selftests)
       else()
+        # =1 asks for the entries' pipelines in the first replay and waits for them at the next
+        # one's start (rd__vpm_replay_begin): --repeat 2, the stats from the second replay
         set(sw ICO_RD_VU_PM=1)
+        set(extra --repeat 2)
+      endif()
+      if(arm STREQUAL "a" AND MODE STREQUAL "ab")
+        set(extra --repeat 2) # as run B's: the same replays, the same picture before
       endif()
       execute_process(COMMAND "${CMAKE_COMMAND}" -E env ICO_RD_NATIVE_DRAW=1 ${sw} ${modeEnv}
                               "${TOOL}" "${dump}" "${dir}/${arm}/picture.png" ${args} ${extra}
@@ -166,7 +178,7 @@ endforeach()
 if(i EQUAL 0)
   message(FATAL_ERROR "rd_vu_pm_ab: no fixture ran from ${LIST}")
 endif()
-if(NOT MODE STREQUAL "sabotage" AND NOT MODE STREQUAL "nevermade" AND total EQUAL 0)
+if(MODE STREQUAL "ab" AND total EQUAL 0)
   message(FATAL_ERROR "rd_vu_pm_ab: no pass went through the premultiplied entries over the list")
 endif()
 if(failures GREATER 0)
