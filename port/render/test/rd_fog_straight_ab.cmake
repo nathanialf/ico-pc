@@ -2,7 +2,11 @@
 # port/shaders/fog_straight.hlsl) against fog_lut_ps, byte for byte, on every fixture of the list
 # (port/render/test/fixtures/lists/fog_straight.txt), rd_replay_tool --pass-dump --stats, arm 0
 # ICO_RD_FOG_STRAIGHT=0 against arm 1 ICO_RD_FOG_STRAIGHT=1 (=sabotage with -DSABOTAGE=1; the tool
-# runs the entry's self-test only where the word is set), at:
+# runs the entry's self-test only where the word is set), --repeat 2 in both arms (the stats from the
+# second replay: the run's first fogged replay takes the fog's probe, drawn as at 1x, the table read
+# at its entries (rd_fog_path.c rd__fog_exact), which the entry's gate refuses; and arm 1's
+# self-test replays come before the frame's, so a first replay would count the targets' first
+# clears in arm 0 alone), at:
 #   p4xl    the Pixel 4 XL's Enhanced window (3040x1440, full height) under the tile class's fakes
 #           without the local read (ICO_VK_FAKE_LIMITS=moltenvk ICO_VK_FAKE_NO_DST=1, as on the phone);
 #   desk3x  Enhanced 3x at 4:3, full height (lavapipe's desktop class);
@@ -54,7 +58,8 @@ foreach(index IN LISTS names)
       file(REMOVE_RECURSE "${dir}")
       file(MAKE_DIRECTORY "${dir}")
       execute_process(COMMAND "${CMAKE_COMMAND}" -E env ${env_${s}} ${arm${arm}}
-                              "${TOOL}" "${dump}" - --pass-dump "${dir}" --stats ${args_${s}}
+                              "${TOOL}" "${dump}" - --pass-dump "${dir}" --stats --repeat 2
+                              ${args_${s}}
                       RESULT_VARIABLE rc OUTPUT_VARIABLE out ERROR_VARIABLE err)
       if(rc EQUAL 77)
         message(STATUS "SKIP: no device: ${err}")

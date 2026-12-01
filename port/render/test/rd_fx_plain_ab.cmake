@@ -5,8 +5,9 @@
 # 0 ICO_RD_FX_PLAIN=0 against arm 1 ICO_RD_FX_PLAIN=1 (ICO_RD_FX_PLAIN=sabotage with -DSABOTAGE=1),
 # at the Pixel 4 XL's Enhanced window (moltenvk fakes), Original 4:3 1x, Enhanced 2x 4:3 and the
 # Pixel 4 XL's setting without dual-source blending; with -DSABOTAGE=1 the Pixel 4 XL's setting
-# and nodual.  Per fixture and setting: every PNG the same bytes, the same draws and passes, arm 0
-# off with none taken, arm 1 on and passed with at least one taken and none more than seen
+# and nodual; both arms ICO_RD_FX_BOX=0.  Per fixture and setting: every PNG the same bytes, the
+# same draws and passes, arm 0 off with none taken, arm 1 on and passed with at least one taken (at
+# orig and desk2x none allowed where the UINT views' key refusal is logged) and none more than seen
 # (sabotage: off, failed at texel), the path ran at the Pixel 4 XL's setting (fx_plain_seen,
 # fx_plain_taken); over the list at least one seen at every setting and, without the sabotage,
 # taken.  No device: SKIP (77).
@@ -31,6 +32,14 @@ else()
   set(settings p4xl orig desk2x nodual)
 endif()
 set(needSeen ${settings})
+# the settings of lavapipe's desktop class, whose UINT views (the profile's) draw most blur sprites
+# by fx_sprite_u_ps, a key fx_plain_ps does not take: there a fixture may show none taken, and then
+# the reason logged must be the key's
+set(uintSettings orig desk2x)
+# the glow's reduction at fixed taps (rd_fx_box.c, on in a release candidate) held off in both
+# arms: it takes only fx_plain_ps's draws, so on arm 1 alone it would split the reduction into its
+# inside and the rects beside it (more draws); its own A/B is rd_fx_box_ab
+set(held ICO_RD_FX_BOX=0)
 set(arm0 ICO_RD_FX_PLAIN=0)
 if(SABOTAGE)
   set(arm1 ICO_RD_FX_PLAIN=sabotage)
@@ -54,7 +63,7 @@ foreach(index IN LISTS names)
   foreach(s IN LISTS settings)
     set(skipped FALSE)
     foreach(arm 0 1)
-      set(env ${env_${s}} ${arm${arm}})
+      set(env ${env_${s}} ${held} ${arm${arm}})
       set(dir "${OUT}/${index}-${s}-${arm}")
       file(REMOVE_RECURSE "${dir}")
       file(MAKE_DIRECTORY "${dir}")
@@ -83,6 +92,7 @@ foreach(index IN LISTS names)
       set(taken_${arm} "${CMAKE_MATCH_3}")
       set(seen_${arm} "${CMAKE_MATCH_4}")
       set(out_${arm} "${out}")
+      set(err_${arm} "${err}")
       set(draws_${arm} -1)
       set(passes_${arm} -1)
       if(flat MATCHES "${drawsRe}")
@@ -118,8 +128,18 @@ foreach(index IN LISTS names)
         math(EXPR failures "${failures} + 1")
       endif()
     else()
-      if(NOT word_1 STREQUAL "on" OR NOT test_1 MATCHES "^passed" OR taken_1 GREATER seen_1 OR taken_1 LESS 1)
-        message(SEND_ERROR "${tag}: arm 1 (${arm1}) says ${word_1} (self-test ${test_1}) with ${taken_1} of ${seen_1} sprites without a blend by fx_plain_ps (want on, passed, at least one)")
+      list(FIND uintSettings ${s} isUint)
+      set(least 1)
+      if(NOT isUint EQUAL -1 AND taken_1 EQUAL 0)
+        set(least 0)
+        string(FIND "${out_1}${err_1}" "plain: a sprite without a blend kept fx_sprite_ps: not fx_sprite_ps's key" keyAt)
+        if(keyAt LESS 0 AND seen_1 GREATER 0)
+          message(SEND_ERROR "${tag}: arm 1 took none of ${seen_1} sprites without a blend and logged no key refusal (the desktop class's UINT views: want the key's reason)")
+          math(EXPR failures "${failures} + 1")
+        endif()
+      endif()
+      if(NOT word_1 STREQUAL "on" OR NOT test_1 MATCHES "^passed" OR taken_1 GREATER seen_1 OR taken_1 LESS least)
+        message(SEND_ERROR "${tag}: arm 1 (${arm1}) says ${word_1} (self-test ${test_1}) with ${taken_1} of ${seen_1} sprites without a blend by fx_plain_ps (want on, passed, at least ${least})")
         math(EXPR failures "${failures} + 1")
       endif()
     endif()

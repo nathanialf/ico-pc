@@ -435,7 +435,7 @@ tests, from `rd_store_plan_test.c` to `rd_glow_light_ab.cmake`. The entries read
   `test/fixtures/lists/fx_box.txt`, `ICO_RD_FX_BOX=0` against `=1`, at the Pixel 4 XL's Enhanced
   window, Original 1x, Enhanced 2x and without dual-source blending: every PNG the same bytes, the
   same passes and no fewer draws, arm 1 on with none more than seen; the path ran (`fx_box_seen`,
-  `fx_box_taken`), taken over the list at the scaled settings; `_sabotage`: the self-test refuses,
+  `fx_box_taken`), taken over the list at the tile settings; `_sabotage`: the self-test refuses,
   arm 1 off with the same bytes.
 - `rd_fx_straight_test.c` (`rd_fx_straight`; `rd_fx_straight.cmake`): the straight-line entries'
   pure parts: the switch's words; which entries each replaces (`fx_blend_ps` the aura's;
@@ -470,8 +470,8 @@ tests, from `rd_store_plan_test.c` to `rd_glow_light_ab.cmake`. The entries read
 - `rd_crack_straight_ab.cmake` (`rd_crack_straight_ab`, `rd_crack_straight_sabotage`;
   `rd_crack_straight.cmake`): the fixtures of `test/fixtures/lists/crack_straight.txt`,
   `ICO_RD_CRACK_STRAIGHT=0` against `=1`, at the Pixel 4 XL's Enhanced window without the local
-  read, the PowerVR phone's setting and Enhanced 3x: every PNG the same bytes, the same draws and
-  passes, the same fills seen, arm 0 off with none split, arm 1 on with none more than seen; over
+  read, the PowerVR phone's setting and Enhanced 3x: every PNG the same bytes, the same passes, at
+  most 4 draws more a split, the same fills seen, arm 0 off with none split, arm 1 on with none more than seen; over
   the list each entry split at least one fill; `_sabotage` (the Pixel 4 XL's setting): the
   self-test refuses, none split, the same bytes.
 - `rd_fog_straight_test.c` (`rd_fog_straight`; `rd_fog_straight.cmake`): the fog's straight-line
@@ -485,9 +485,9 @@ tests, from `rd_store_plan_test.c` to `rd_glow_light_ab.cmake`. The entries read
   verdict; the entry's text: one branch, no alpha test, no flag the gate fixes read.
 - `rd_fog_straight_ab.cmake` (`rd_fog_straight_ab`, `rd_fog_straight_sabotage`;
   `rd_fog_straight.cmake`): the fixtures of `test/fixtures/lists/fog_straight.txt`,
-  `ICO_RD_FOG_STRAIGHT=0` against `=1`, at the Pixel 4 XL's Enhanced window without the local read,
-  Enhanced 3x and without dual-source blending: every PNG the same bytes, the same draws and passes,
-  the same fogs seen, arm 0 off with none drawn by the entry, arm 1 on with none more than seen
+  `ICO_RD_FOG_STRAIGHT=0` against `=1` (`--repeat 2`), at the Pixel 4 XL's window without the
+  local read, Enhanced 3x and without dual-source blending: every PNG the same bytes, the same
+  draws and passes, the same fogs seen, arm 0 off with none drawn by the entry, arm 1 on with none more than seen
   (none where its self-test did not pass); over the list at least one fog drawn by the entry at the
   Pixel 4 XL's setting; `_sabotage`: the self-test refuses, none drawn by it, the same bytes.
 - `rd_sprite_straight_test.c` (`rd_sprite_straight`; `rd_sprite_straight.cmake`): the sprites'
@@ -564,7 +564,7 @@ tests, from `rd_store_plan_test.c` to `rd_glow_light_ab.cmake`. The entries read
 - `rd_aa0_pairs_ab.cmake` (`rd_aa0_pairs_ab`; `rd_aa0_pairs.cmake`): the fixtures of
   `port/render/test/fixtures/lists/aa0_pairs.txt` (a listed fixture that is absent FAILS) at the
   Pixel 4 XL's setting, `ICO_RD_AA0_PAIRS=0` against `=1`: A off with no draw by the pairs, B's
-  self-test passed and the pairs drawn (the path ran), the two pictures within the gate (one
+  self-test passed and the pairs drawn (the path ran), AA0 within the gate (one
   level, `tools/png_dirs_diff.py --gate`, the gate read from `rd_aa0_pairs.h`). No device: SKIP.
 - `rd_aa0_quads_test.c` (`rd_aa0_quads`; `rd_aa0_quads.cmake`): the softening's SCENE into AA0
   with the area box's whole-weight 2 x 2 blocks by bilinear quads (`rd_aa0_quads.h`;
@@ -577,7 +577,7 @@ tests, from `rd_store_plan_test.c` to `rd_glow_light_ab.cmake`. The entries read
 - `rd_aa0_quads_ab.cmake` (`rd_aa0_quads_ab`, `rd_aa0_quads_sabotage`; `rd_aa0_quads.cmake`): the
   fixtures of `port/render/test/fixtures/lists/aa0_quads.txt` at the Pixel 4 XL's setting,
   `ICO_RD_AA0_QUADS=0` against `=1`: A off with no draw by the quads, B's self-test passed and the
-  quads drawn (the path ran), the two pictures within the gate (one level, `tools/png_dirs_diff.py
+  quads drawn (the path ran), AA0 within the gate (one level, `tools/png_dirs_diff.py
   --gate`, the gate read from `rd_aa0_quads.h`); `_sabotage` (`ICO_RD_AA0_QUADS=sabotage`): B's
   self-test failed, no quads drawn, A's bytes. No device: SKIP.
 - `rd_aa0_fixed_test.c` (`rd_aa0_fixed`; `rd_aa0_fixed.cmake`): each fixed-taps entry
@@ -621,8 +621,8 @@ tests, from `rd_store_plan_test.c` to `rd_glow_light_ab.cmake`. The entries read
   (`port/shaders/common.hlsli`, argv[1]), the words. CPU only.
 - `rd_vu_lean_ab.cmake` (`rd_vu_lean_ab`, `rd_vu_lean_selftest`, `rd_vu_lean_sabotage`;
   `rd_vu_lean.cmake`): the fixtures of `port/render/test/fixtures/lists/vu_lean.txt` at the Pixel
-  4 XL's setting with the native draw (`ICO_RD_NATIVE_DRAW=1`), with and without dual-source
-  blending: `ICO_RD_VU_LEAN=0` against `=1`, the pictures byte for byte and the stats' passes through
+  4 XL's setting with the native draw (`ICO_RD_NATIVE_DRAW=1`), with dual-source blending and
+  `ICO_RD_NO_DUAL=1`: `ICO_RD_VU_LEAN=0` against `=1` (`--repeat 2`), the pictures byte for byte and the stats' passes through
   the entries above 0 over the list (the path ran); `_selftest`: `=held` under `--game-selftests`,
   the self-test passed, the same bytes; `_sabotage`: refused, nothing through the entries, the same
   bytes. No device: SKIP.

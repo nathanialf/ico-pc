@@ -16,7 +16,9 @@
 # own --stats line): every PNG the same bytes; the same passes and no fewer draws (the rects beside
 # the inside); the same sprites seen; arm 0 off with none split; arm 1 on and passed with none more
 # than seen (sabotage: off, failed at texel, none split).  Over the list, without the sabotage, at
-# least one sprite of each entry split at p4xl (the path ran).  No device: SKIP (77).
+# least one sprite of each entry split at p4xlnd (the path ran: the phone's setting; at p4xl, with
+# lavapipe's local read, the fx plan draws the motion blur and the aura's paste in the open pass by
+# fx_local_ps, rd_fx_plan.c, so neither entry sees a sprite there).  No device: SKIP (77).
 # -DTOOL=<rd_replay_tool> -DFIXTURE_TOOL=<rd_fixture_tool> -DFIXTURES=<the fixtures' folder>
 # -DFIXTURE_HELPERS=<rd_fixture_helpers.cmake> -DLIST=<the list> -DOUT=<a folder> [-DSABOTAGE=1]
 cmake_policy(VERSION 3.10) # a -P script: every CMake reads it alike (tools/check_cmake_policy.py)
@@ -188,8 +190,8 @@ foreach(e IN LISTS entries)
   foreach(s IN LISTS settings)
     message(STATUS "rd_fx_straight_ab ${e} ${s}: ${taken_${e}_${s}} split over ${ndumps} fixtures")
   endforeach()
-  if(NOT SABOTAGE AND taken_${e}_p4xl EQUAL 0)
-    message(SEND_ERROR "${e}: none split at the Pixel 4 XL's setting over the list (the path did not run)")
+  if(NOT SABOTAGE AND taken_${e}_p4xlnd EQUAL 0)
+    message(SEND_ERROR "${e}: none split at the Pixel 4 XL's setting (p4xlnd) over the list (the path did not run)")
     math(EXPR failures "${failures} + 1")
   endif()
 endforeach()

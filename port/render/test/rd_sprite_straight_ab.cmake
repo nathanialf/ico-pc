@@ -5,7 +5,8 @@
 # sprite_comp_date_ps, sprite_flat_ps, soft_fold_ps, blit_ps), byte for byte, on every fixture of
 # the list (port/render/test/fixtures/lists/sprite_straight.txt), rd_replay_tool --pass-dump
 # --present --stats, arm 0 ICO_RD_SPRITE_STRAIGHT=0 against arm 1 ICO_RD_SPRITE_STRAIGHT=1
-# (ICO_RD_SPRITE_STRAIGHT=sabotage with -DSABOTAGE=1), at:
+# (ICO_RD_SPRITE_STRAIGHT=sabotage with -DSABOTAGE=1), both arms ICO_RD_COMP_SPEC=1 (the shadow
+# composites and levels by their lean entry, which the straight-line entries turn), at:
 #   p4xl     the Pixel 4 XL's Enhanced window (3040x1440, full height) under the tile class's fakes
 #            (ICO_VK_FAKE_LIMITS=moltenvk);
 #   p4xlnd   the same without the local read (ICO_VK_FAKE_NO_DST=1: the shadow composites under
@@ -21,7 +22,9 @@
 # passed with none more than seen (sabotage: off, its self-test failed at texel or not run, none
 # turned; the sprites' and the present's self-tests failed at texel).  Over the list, without the
 # sabotage, at least one draw of each group turned: reduce, softcomp, flat and present at p4xl,
-# shadow at p4xlnd, fold at p4xlfold (the path ran).  No device: SKIP (77).
+# shadow at p4xlnd, fold at p4xlfold (the path ran; the present counted from its own context's
+# once line, "sprite straight: the present by blit_copy_ps, frame", the stats being the first
+# context's).  No device: SKIP (77).
 # -DTOOL=<rd_replay_tool> -DFIXTURE_TOOL=<rd_fixture_tool> -DFIXTURES=<the fixtures' folder>
 # -DFIXTURE_HELPERS=<rd_fixture_helpers.cmake> -DLIST=<the list> -DOUT=<a folder> [-DSABOTAGE=1]
 cmake_policy(VERSION 3.10) # a -P script: every CMake reads it alike (tools/check_cmake_policy.py)
@@ -53,6 +56,11 @@ else()
   set(arm1 ICO_RD_SPRITE_STRAIGHT=1)
 endif()
 set(groups reduce softcomp shadow flat fold present)
+# the shadow composites and levels by their own entry in both arms (ICO_RD_COMP_SPEC=1: the tool
+# runs rd_comp_spec.c's self-test only where the word is set; without it every composite and level
+# is kept on sprite_ps, "comp spec off (self-test not run)", so no lean entry's bind is there for the
+# straight-line entries of the shadow and reduce groups to turn)
+set(held ICO_RD_COMP_SPEC=1)
 # where each group must have turned a draw over the list (the path ran)
 set(need_reduce p4xl)
 set(need_softcomp p4xl)
@@ -78,7 +86,7 @@ foreach(index IN LISTS names)
   foreach(s IN LISTS settings)
     set(skipped FALSE)
     foreach(arm 0 1)
-      set(env ${env_${s}} ${arm${arm}})
+      set(env ${env_${s}} ${held} ${arm${arm}})
       set(dir "${OUT}/${index}-${s}-${arm}")
       file(REMOVE_RECURSE "${dir}")
       file(MAKE_DIRECTORY "${dir}")
@@ -96,6 +104,7 @@ foreach(index IN LISTS names)
       endif()
       string(REPLACE ";" "," flat "${out}")
       file(WRITE "${dir}.txt" "${out}\n--- stderr ---\n${err}")
+      set(log_${arm} "${out}${err}")
       if(NOT rc EQUAL 0)
         message(SEND_ERROR "${index} ${s} arm ${arm}: exit ${rc} (${dir}.txt)")
         math(EXPR failures "${failures} + 1")
@@ -167,6 +176,26 @@ foreach(index IN LISTS names)
       math(EXPR taken_${g}_${s} "${taken_${g}_${s}} + ${taken_${g}_1}")
       string(APPEND report " ${g} ${taken_${g}_1} of ${seen_${g}_1}")
     endforeach()
+    # the present: drawn in the tool's second context (--pass-dump with --present: PRESENT.png from a
+    # renderer made again after the stats were printed), so the stats line's present counts are the
+    # first context's, where nothing is presented; the unit's once line of the second context says
+    # the present was drawn by the entry
+    set(presentLine "sprite straight: the present by blit_copy_ps, frame")
+    string(FIND "${log_0}" "${presentLine}" presAt0)
+    string(FIND "${log_1}" "${presentLine}" presAt1)
+    if(presAt0 GREATER_EQUAL 0)
+      message(SEND_ERROR "${tag} present: arm 0 (${arm0}) drew the present by blit_copy_ps")
+      math(EXPR failures "${failures} + 1")
+    endif()
+    if(presAt1 GREATER_EQUAL 0)
+      if(SABOTAGE)
+        message(SEND_ERROR "${tag} present: the sabotaged arm drew the present by blit_copy_ps")
+        math(EXPR failures "${failures} + 1")
+      else()
+        math(EXPR taken_present_${s} "${taken_present_${s}} + 1")
+        string(APPEND report " (the present's context: by blit_copy_ps)")
+      endif()
+    endif()
     # every target byte for byte, the present's among them
     set(d0 "${OUT}/${index}-${s}-0")
     set(d1 "${OUT}/${index}-${s}-1")

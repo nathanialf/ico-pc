@@ -56,6 +56,11 @@ else()
   set(settings p4xl orig desk2x nodual)
 endif()
 set(needSeen ${settings})
+# the motion blur's straight-line entry (rd_fx_straight.c, on in a release candidate) held off in
+# both arms: it takes only fx_mblur_ps's draws, so on arm 1 alone it would split the motion blur
+# into its inside and the rects beside it (up to four draws more); its own A/B is
+# rd_fx_straight_ab
+set(held ICO_RD_FX_STRAIGHT=0)
 set(arm0 ICO_RD_MBLUR_SPEC=0 ICO_RD_SWAP_LOAD=1)
 if(SABOTAGE)
   set(arm1 ICO_RD_MBLUR_SPEC=sabotage)
@@ -78,7 +83,7 @@ foreach(index IN LISTS names)
   foreach(s IN LISTS settings)
     set(skipped FALSE)
     foreach(arm 0 1)
-      set(env ${env_${s}} ${arm${arm}})
+      set(env ${env_${s}} ${held} ${arm${arm}})
       set(dir "${OUT}/${index}-${s}-${arm}")
       file(REMOVE_RECURSE "${dir}")
       file(MAKE_DIRECTORY "${dir}")
