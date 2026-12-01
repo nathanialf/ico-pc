@@ -4,11 +4,11 @@
  * definitions):
  *   - the window by the steps as the shader picks it (9 x 8 up to 256 x 224,
  *     13 x 8 up to 384 x 224 in 32nds) holds every phase's box: the count
- *     never past the window, for every c16 at every step up to each class's
- *     limit;
+ *     never past the window, for every c16 at every step pair up to each
+ *     class's limits;
  *   - every texel whose window lies inside the image the same bytes as the
- *     box, at the Pixel 4 XL's steps (play 239 and 240 x 206, the title's
- *     380 x 161) and a sweep of steps in both classes, on images of random
+ *     box, at the Pixel 4 XL's steps (play 240 x 206, 239 x 180 at its
+ *     3.725 x 2.871, the title's 380 x 161) and a sweep of steps in both classes, on images of random
  *     bytes and of single-texel stripes of 0 and 255; most texels inside
  *     (the path is not trivially empty);
  *   - the offsets inside Vulkan's guaranteed -8 .. 7;
@@ -117,20 +117,23 @@ static int fixedTexel(int c16x, int c16y, int sx, int sy, uint32_t out[4])
     return 1;
 }
 
-/* every phase of the class's steps: the box's count within the window */
+/* every step pair a window class takes: the box's count at every phase
+   within the window on both axes */
 static void testWindows(void)
 {
+    static int most[385];
     for (int s = 65; s <= 384; s++) {
-        int wx, wy, ox, oy;
-        const int cls = windowOf(s, s <= 224 ? s : 224, &wx, &wy, &ox, &oy);
-        CHECK(cls != 0, "steps %d: no window", s);
         for (int c16 = 0; c16 < 32 * 16; c16++) {
-            CHECK(boxCount(c16, s) <= wx, "steps %d c16 %d: %d taps across, window %d", s, c16,
-                  boxCount(c16, s), wx);
-            if (s <= 224) {
-                CHECK(boxCount(c16, s) <= wy, "steps %d c16 %d: %d taps down, window %d", s, c16,
-                      boxCount(c16, s), wy);
-            }
+            most[s] = boxCount(c16, s) > most[s] ? boxCount(c16, s) : most[s];
+        }
+    }
+    for (int sx = 65; sx <= 384; sx++) {
+        for (int sy = 65; sy <= 224; sy++) {
+            int wx, wy, ox, oy;
+            CHECK(windowOf(sx, sy, &wx, &wy, &ox, &oy) != 0, "steps %d x %d: no window", sx, sy);
+            CHECK(most[sx] <= wx && most[sy] <= wy,
+                  "steps %d x %d: up to %d x %d taps, window %d x %d", sx, sy, most[sx], most[sy],
+                  wx, wy);
         }
     }
     int wx, wy, ox, oy;
@@ -203,9 +206,10 @@ int main(void)
                 }
             }
         }
-        /* the Pixel 4 XL's: play at 3.73 and 3.75 x 3.21, the title at 5.94 x 2.51 */
-        runSteps(239, 206, round == 0);
+        /* the Pixel 4 XL's: play (SCENE at 3.75 x 3.214, two GS texels an AA0
+           texel), its 3.725 x 2.871, the title at 5.94 x 2.51 */
         runSteps(240, 206, round == 0);
+        runSteps(239, 180, round == 0);
         runSteps(380, 161, round == 0);
         /* a sweep of steps in both windows */
         for (int sx = 65; sx <= 384; sx += 29) {

@@ -482,9 +482,10 @@ tests, from `rd_store_plan_test.c` to `rd_glow_light_ab.cmake`. The entries read
   the area box's taps at fixed offsets (`rd_aa0_fixed.h`; `sprite.hlsl` `sprite_a1x_fixed` written
   out in C) against the box of `test/above1x_ref.c`: the window the shader picks by the steps (9 x
   8 up to 256 x 224, 13 x 8 up to 384 x 224, in 32nds) holds the box's count at every c16 of every
-  step of its class, none past those limits; every texel whose window lies inside the image the
-  box's bytes, over images of random bytes and single-texel stripes at the Pixel 4 XL's steps (239
-  and 240 x 206 in play, 380 x 161 at the title) and a sweep of both classes, most texels inside;
+  step pair of its class, none past those limits; every texel whose window lies inside the image
+  the box's bytes, over images of random bytes and single-texel stripes at the Pixel 4 XL's steps
+  (240 x 206 in play, 239 x 180 at its 3.725 x 2.871, 380 x 161 at the title) and a sweep of both
+  classes, most texels inside;
   every offset inside -8 .. 7; the shader's `A1X_FIXED` and `A1X_FIXED_MARK` words read from
   `sprite.hlsl`. CPU only.
 - `rd_aa0_fixed_ab.cmake` (`rd_aa0_fixed_ab`, `rd_aa0_fixed_sabotage`; `rd_aa0_fixed.cmake`): the

@@ -7,7 +7,8 @@
  * into AA0 at scale 1; above 1x the GS's 2:1 bilinear is the area box
  * (DF_ABOVE1X): at the Pixel 4 XL's 3.73 x 3.21 texels a GS pixel an AA0
  * texel covers 7.5 x 6.43 of SCENE's texels, 8 or 9 taps across by 7 or 8
- * down.  Its loops (sprite_above1x: per tap a weight computed through the
+ * down (its play: SCENE 3042 x 1440 at 3.75 x 3.214 into AA0 408 x 256,
+ * steps 240 x 206; AA0's last rows read past SCENE's, clamped).  Its loops (sprite_above1x: per tap a weight computed through the
  * kernel's branches, a loop counter, the pairs' or quads' choice per tap,
  * then the load) put a branch and address arithmetic between every two
  * fetches.  The rc37 bench on that phone priced the step 14.5 to 15.7 ms a
@@ -22,8 +23,8 @@
  * (OpImageFetch with ConstOffset), the loops unrolled: no loop counter, no
  * branch and no address arithmetic between the loads.  The window by the
  * draw's steps (one per draw): steps up to 256 x 224 (32nds; the phone's
- * 239 or 240 x 206 in play) 9 x 8 taps, up to 384 x 224 (its 380 x 161 at
- * the title, 5.94 x 2.51, and a 16:10 frame's) 13 x 8; else the general
+ * 240 x 206 in play) 9 x 8 taps, up to 384 x 224 (its 380 x 161 at the
+ * title, 5.94 x 2.51, and a 16:10 frame's) 13 x 8; else the general
  * path.  A fragment whose
  * window leaves the texture (the last columns and rows of AA0) takes the
  * general path.  More loads than the loop (72 for 63 at the phone's play
@@ -38,8 +39,9 @@
  * start-up self-test on the device).
  *
  * Gated: a start-up self-test (rd__aa0_fixed_selftest) draws a random source
- * at the phone's two scales (3042x1440 into 408x224 at 3.73x3.21, 3040x1286
- * into 256x256 at 5.94x2.51), three bands of states, through sprite_a1x_ps
+ * at the phone's steps (240 x 206, its play's at 3.75x3.214; 239 x 180, its
+ * 3.725x2.871; 380 x 161, its title's at 5.94x2.51),
+ * three bands of states, through sprite_a1x_ps
  * three times: the box by loads, the fixed taps, and the fixed taps with
  * RD_A0F_MARK (each texel the fixed path drew one level up): the first two
  * the same bytes at every texel, the third apart at every texel but the

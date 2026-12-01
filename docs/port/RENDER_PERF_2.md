@@ -101,7 +101,9 @@ with the pairs, and against the quads row on each frame it puts the lean entry w
 to 1.2 ms ahead of sprite_ps with the pairs: the slower draw was the quads' path, not the entry.
 
 What the code says, from DXC's SPIR-V of the three forms alone (entries of a probe file with the
-axes as `sprite_above1x` computes them, the build's flags) and of the module:
+axes as `sprite_above1x` computes them, the build's flags) and of the module, at the phone's play
+(its log: SCENE 3042 x 1440 at 3.75 x 3.214 into AA0 408 x 256, two GS texels an AA0 texel: steps
+240 x 206 in 32nds, 8 or 9 taps across by 7 or 8 down):
 
 | form | fetches an AA0 texel (model) | inner-loop steps a 64-lane wave (model) | inner loop: instructions, conditional branches | fetch sites in the inner loop |
 |---|---|---|---|---|
@@ -109,9 +111,9 @@ axes as `sprite_above1x` computes them, the build's flags) and of the module:
 | pairs | 40.9 | 48 | 289, 26 | 1 sample, 1 load |
 | quads | 27.5 | 30 | 550, 47 | 3 samples, 3 loads, in five arms |
 
-The model steps a wave of AA0 texels (8 x 8, 16 x 4, 32 x 2 or 64 x 1) through the loops in lock
-step, a step's fetch issued once where any lane takes its arm: the quads issue 36 fetch
-instructions a wave against the pairs' 48 and run fewer row divisions. So on a machine that runs
+The model steps a wave of AA0 texels (8 x 8 or 16 x 4) through the loops in lock step, a step's
+fetch issued once where any lane takes its arm: the quads issue 36 fetch instructions a wave
+against the pairs' 48 and run fewer row divisions. So on a machine that runs
 the SPIR-V's control flow as written, the quads do less in every count the code holds. The
 module: `sprite_a1x_ps` was 7132 words (287 blocks, 3 loops) without the quads and 10972 (474
 blocks, 5 loops) with them, the same in every draw whether the quads are on or not. What the code
@@ -158,19 +160,21 @@ a window of a fixed size at immediate offsets from one base texel (`Load` with a
 SPIR-V's OpImageFetch with ConstOffset, GLSL's texelFetchOffset), the rows and taps written out:
 no loop counter, no branch and no address arithmetic between the loads. The window by the draw's
 steps (the same for every fragment of a draw): up to 256 x 224 in 32nds 9 x 8 taps (the Pixel 4
-XL's play, 239 or 240 x 206), up to 384 x 224 13 x 8 (its title, 380 x 161, and a 16:10 frame's);
+XL's play, SCENE at 3.75 x 3.214: 240 x 206), up to 384 x 224 13 x 8 (its title, 380 x 161, and a
+16:10 frame's);
 other steps, and a fragment whose window leaves the texture (the last column and row of AA0),
 take the loops. Offsets -6 .. 6 across and -4 .. 3 down, inside Vulkan's guaranteed -8 .. 7. The
-window loads more than the loop (72 for 63 at the phone's play steps): its taps past the box's
-count are loaded with weight 0.
+window loads more than the loop (72 for 63 at the phone's play steps): its taps past the
+box's count are loaded with weight 0.
 
 **The same bytes.** `gs_box_w` is 0 outside the box's `[lo, hi)`, so the extra taps add 0; every
 other tap is the loads form's texel (inside the texture the clamp and the repeat are both the
 identity, and TEXFMT RGBA32 passes TEXA), with its weight, each row's `R' = (16 R + Dx / 2) / Dx`
 and the column's `(sum(wy R') + 8 Dy) / (16 Dy)` in the same integers. `rd_aa0_fixed` holds it on
 the CPU (every phase, random images and stripes, both windows); the start-up self-test on the
-device: a random source drawn by `sprite_a1x_ps` at the phone's three scales (3042x1440 and
-3060x1440 into 408x224, 3040x1286 into 256x256), three bands of states (the decimation's own,
+device: a random source drawn by `sprite_a1x_ps` at the phone's steps (240 x 206 in play, 239 x
+180 at its 3.725 x 2.871, 380 x 161 at the title: 3060x1440 into 408x224, 3042x1440 into 408x256,
+3040x1286 into 256x256), three bands of states (the decimation's own,
 DECAL on REPEAT, an alpha test with a TEXA word), three arms: the box by loads, the fixed taps (the
 same bytes at every texel), and the fixed taps with a mark that puts each texel the path drew one
 level up (apart at every texel two or more in from each edge: the path ran on this device).
@@ -186,8 +190,8 @@ self-test passes; a release reads the device table's `AA0_FIXED`, which no row s
 ([DEVICE_TABLE.md](DEVICE_TABLE.md)); off and not tested for a start after a lost one.
 `ICO_RD_AA0_FIXED=0|1|sabotage` is the tests' switch ([TESTING.md](TESTING.md)). Lines: `rd: aa0
 fixed: asked, held until its start-up self-test passes (a release candidate's default): ...`, `rd:
-aa0 fixed: on (self-test passed: N texels the same as the box by loads from 3042x1440, 3060x1440
-and 3040x1286, three forms each; the fixed taps drawn at all M inner texels)` or `rd: aa0 fixed:
+aa0 fixed: on (self-test passed: N texels the same as the box by loads at steps 240x206, 239x180
+and 380x161, three forms each; the fixed taps drawn at all M inner texels)` or `rd: aa0 fixed:
 off for the run (self-test failed at texel ...)`, once `rd: aa0 fixed: the softening's SCENE into
 AA0 (WxH) drawn with the box's taps at fixed offsets, frame F (reported once)`, 10 s `window: aa0
 fixed: N of the softening's SCENE into AA0 drawn with the box's taps at fixed offsets (the run:

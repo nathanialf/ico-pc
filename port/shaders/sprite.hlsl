@@ -327,12 +327,12 @@ uint4 sprite_a1x_quads(GsAxis ax, GsAxis ay, uint divx, uint divy, int2 size)
 // have weight 0 (gs_box_w is 0 outside [lo, hi)), so the sum, the per-row
 // rounding and the column's are the box's own integers: the same bytes.
 // The window by the draw's steps (the same for every fragment): steps up
-// to 256 x 224 (32nds: at most 9 x 8 taps, the Pixel 4 XL's 3.73 x 3.21 in
-// play, 239 or 240 x 206) 9 x 8; up to 384 x 224 (13 x 8: its 5.94 x 2.51
-// at the title, 380 x 161, and a 16:10 frame's) 13 x 8; else the general
-// path.  A fragment whose window
-// leaves the texture (the last columns and rows) takes the general path
-// too.  Offsets -6 .. 6, inside Vulkan's guaranteed -8 .. 7.  A1X_FIXED_MARK
+// to 256 x 224 (32nds: at most 9 x 8 taps; the Pixel 4 XL's play, SCENE at
+// 3.75 x 3.214 into AA0 408 x 256, 240 x 206) 9 x 8; up to 384 x 224 (at
+// most 13 x 8: its title, 380 x 161, a 16:10 frame's) 13 x 8; else the
+// general path.  A fragment whose window leaves the
+// texture (the last columns and rows) takes the general path too.  Offsets
+// -6 .. 6 by -4 .. 3, inside Vulkan's guaranteed -8 .. 7.  A1X_FIXED_MARK
 // (the start-up self-test's third arm alone, rd_aa0_fixed.c) puts each
 // texel this path drew one level up, so the test sees where it ran.
 #define A1X_FIXED 2u

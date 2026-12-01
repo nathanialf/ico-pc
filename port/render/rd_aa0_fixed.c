@@ -136,10 +136,12 @@ void rd__aa0_fixed_line(void)
  *   0  postAaDownsample's: MODULATE at 128, TCC, PABE, the TEXA clamps
  *   1  DECAL with TCC, REPEAT (no clamp flags)
  *   2  MODULATE at 128 with an alpha test GREATER 50 and a TEXA word 0x81
- * Cases (the Pixel 4 XL's, its log's scales):
- *   play  3042x1440 into 408x224 (3.73 x 3.21: steps 239 x 206, 9 x 8)
- *   p375  3060x1440 into 408x224 (3.75 x 3.21: steps 240 x 206, 9 x 8)
- *   title 3040x1286 into 256x256 (5.94 x 2.51: steps 380 x 161, 13 x 8) */
+ * Cases (the Pixel 4 XL's steps, from its logs' scales; each case's steps
+ * its source over its target, the UVs over the whole source):
+ *   play  3060x1440 into 408x224: 240 x 206 (its play, SCENE at 3.75x3.214
+ *         and two GS texels an AA0 texel), 9 x 8
+ *   p3725 3042x1440 into 408x256: 239 x 180 (its 3.725x2.871), 9 x 8
+ *   title 3040x1286 into 256x256: 380 x 161 (its title, 5.94x2.51), 13 x 8 */
 #define AF_BANDS 3u
 #define AF_ARMS 3
 #define AF_MARGIN 2u
@@ -472,8 +474,8 @@ bool rd__aa0_fixed_selftest(void)
                       "its alone)");
     }
     static const AfCase cases[3] = {
-        {"play", 408, 224, 3042, 1440},
-        {"p375", 408, 224, 3060, 1440},
+        {"play", 408, 224, 3060, 1440},
+        {"p3725", 408, 256, 3042, 1440},
         {"title", 256, 256, 3040, 1286},
     };
     const bool sabotage = rd__aa0_fixed_env() == 2;
@@ -517,8 +519,8 @@ bool rd__aa0_fixed_selftest(void)
     s_af.inSelftest = false;
     s_af.test = 1;
     snprintf(s_af.words, sizeof(s_af.words),
-             "passed: %llu texels the same as the box by loads from 3042x1440, 3060x1440 and "
-             "3040x1286, three forms each; the fixed taps drawn at all %llu inner texels",
+             "passed: %llu texels the same as the box by loads at steps 240x206, 239x180 and "
+             "380x161, three forms each; the fixed taps drawn at all %llu inner texels",
              (unsigned long long)res.texels, (unsigned long long)marked);
     rd__log("aa0 fixed: %s (self-test %s)", rd__aa0_fixed_asked() ? "on" : "off", s_af.words);
     return true;
