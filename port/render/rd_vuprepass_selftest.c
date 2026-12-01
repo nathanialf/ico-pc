@@ -901,7 +901,9 @@ bool rd_vuprepass_selftest(void)
         /* the one-pass blend's check (rd_onepass.h): its frames drawn
            through the programs' own entries, as play draws them here */
         rd__op_selftest(rd__target_rec(rd_target(RD_TARGET_SCENE).id));
-        /* the native draw's own check (rd_native.h): it needs no pre-pass */
+        /* the native draw's own check (rd_native.h): it needs no pre-pass;
+           the lean entries' two-way line before it (rd_vu_lean.h) */
+        rd__vl_twoway(rd__target_rec(rd_target(RD_TARGET_SCENE).id));
         rd__native_selftest(rd__target_rec(rd_target(RD_TARGET_SCENE).id));
         /* an alpha-test split by depth first (rd_zfirst.h): no pre-pass needed */
         rd__zf_selftest(rd__target_rec(rd_target(RD_TARGET_SCENE).id));
@@ -1031,6 +1033,9 @@ bool rd_vuprepass_selftest(void)
     attemptTest("the one-pass blend's", rd__op_selftest, rd__op_selftest_skip, t);
     /* the native draw's own check (rd_native_selftest.c), last: every other
        attempt held off in its replays as in play's self-tests */
+    /* the lean entries' two-way line (rd_vu_lean.h): the native draw's check
+       drawn without and with their modules made, before its own run */
+    rd__vl_twoway(t);
     attemptTest("the native draw's", rd__native_selftest, rd__native_selftest_skip, t);
     /* an alpha-test split by depth first (rd_zfirst.h), with every other
        attempt in its run state */

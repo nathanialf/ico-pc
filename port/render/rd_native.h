@@ -206,6 +206,11 @@ bool rd_native_gate(const uint8_t *a, const uint8_t *b, uint32_t w, uint32_t h, 
 struct RdTargetRec;
 void rd__native_selftest(struct RdTargetRec *t);
 void rd__native_selftest_skip(const char *why);
+/* the start-up check drawn and judged as rd__native_selftest draws it, its
+   words ("passed: ..." or "failed: <why>: ...") into out, no verdict given
+   and nothing of the path's state changed (the lean entries' two-way
+   start-up line, rd_vu_lean.c); false where it did not run */
+bool rd__native_selftest_probe(struct RdTargetRec *t, char *out, size_t cap);
 /* the check's replays: 0 none, 1 the reference replay (every native draw
    held), 2 the native replay (drawn natively although a self-test runs) */
 int rd__native_self(void);

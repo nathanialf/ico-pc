@@ -913,9 +913,17 @@ static void diffByCase(const RdTargetRec *t, const uint8_t *a, const uint8_t *b,
 
 static bool s_skipped; /* the check ran or was skipped this run */
 
+/* rd__native_selftest_probe: the check drawn and judged, its words into
+   out, no verdict given (another unit's two-way start-up line) */
+static struct {
+    bool on;
+    char *out;
+    size_t cap;
+} s_probe;
+
 void rd__native_selftest_skip(const char *why)
 {
-    if (!rd_native_draw_on() || s_skipped) {
+    if (!rd_native_draw_on() || s_skipped || s_probe.on) {
         return;
     }
     s_skipped = true;
@@ -1223,6 +1231,20 @@ void rd__native_selftest(RdTargetRec *t)
     free(a);
     free(b);
     t->clearPending = 1; /* the next replay starts SCENE from its clear */
+    if (s_probe.on) {
+        /* the probe (rd__native_selftest_probe): its words, no verdict, the
+           check's counts not play's */
+        snprintf(s_probe.out, s_probe.cap,
+                 "%s%s%s: %llu of %llu pixels differ, the largest by %u levels, %llu wide%s, %llu "
+                 "where the later triangles' order differs%s%s; %llu draws native",
+                 pass ? "passed" : "failed", pass ? "" : ": ", pass ? "" : why,
+                 (unsigned long long)gate.differ, (unsigned long long)gate.pixels, gate.largest,
+                 (unsigned long long)gate.wide, gate.block ? ", a 2 x 2 block" : ", no 2 x 2 block",
+                 (unsigned long long)order, gate.differ ? "; the differing pixels by case: " : "",
+                 gate.differ ? byCase : "", (unsigned long long)natDraws);
+        rd__native_counts_reset();
+        return;
+    }
     s_skipped = true;
     const bool forced = rd__native_forced();
     rd__native_verdict(pass, why);
@@ -1271,4 +1293,26 @@ void rd__native_selftest(RdTargetRec *t)
     if (opRan) {
         rd__op_native_verdict(pass && opPass, pass ? opWhy : "the native draw's check failed");
     }
+}
+
+bool rd__native_selftest_probe(RdTargetRec *t, char *out, size_t cap)
+{
+    if (!out || cap == 0u) {
+        return false;
+    }
+    snprintf(out, cap, "not run (the native draw not asked here)");
+    if (!rd_native_draw_on()) {
+        return false;
+    }
+    s_probe.on = true;
+    s_probe.out = out;
+    s_probe.cap = cap;
+    out[0] = '\0';
+    rd__native_selftest(t);
+    s_probe.on = false;
+    if (!out[0]) {
+        snprintf(out, cap, "not run (no SCENE target to run it on)");
+        return false;
+    }
+    return true;
 }

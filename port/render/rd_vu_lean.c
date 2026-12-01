@@ -1039,3 +1039,42 @@ void rd__vl_selftest(RdTargetRec *t)
     free(a);
     free(b);
 }
+
+/* ------------------------------------------------------- the two-way line
+ * Before the native draw's own start-up check (rd_vuprepass_selftest.c), in a
+ * release candidate or under the tests' ICO_RD_VU_LEAN_TWOWAY=1, where this
+ * unit is asked (held): the native draw's check drawn and judged twice
+ * without giving its verdict (rd__native_selftest_probe), first as this
+ * unit stands held (nothing of it on the device), then with its eight
+ * modules made, as a held unit made them at its init in the builds before
+ * (rc39: the native draw's check failed with the unit asked, passed with it
+ * not asked in rc40); the modules released after, so the native draw's own
+ * check runs on the state play has.  One line names both verdicts, so a
+ * phone run says whether the modules' existence changes the check. */
+void rd__vl_twoway(struct RdTargetRec *t)
+{
+#ifdef ICO_RC_TOOLS
+    const bool rc = true;
+#else
+    const bool rc = false;
+#endif
+    const char *e = getenv("ICO_RD_VU_LEAN_TWOWAY"); /* the tests only: no config key */
+    if (!(rc || (e && e[0] == '1')) || s_vl.state != VL_HELD || !g_rd.hasDevice ||
+        !rd_native_draw_on() || !rd__native_held()) {
+        return;
+    }
+    static char bare[640], made[640];
+    const double t0 = rd__now_ms();
+    const bool okBare = rd__native_selftest_probe(t, bare, sizeof(bare));
+    const bool built = makeModules();
+    const bool okMade = built && rd__native_selftest_probe(t, made, sizeof(made));
+    if (!built) {
+        snprintf(made, sizeof(made), "not run (its modules not in the shader table)");
+    }
+    rd__vl_shutdown(); /* released: the native draw's own check sees none of them */
+    const bool same = okBare && okMade && strcmp(bare, made) == 0;
+    rd__log("vu lean: two-way: the native draw's start-up check drawn before its own run with this "
+            "unit held, %s | without its modules made: %s | with its eight modules made: %s "
+            "(in %.1f ms; the modules released)",
+            same ? "the same words both ways" : "the words differ", bare, made, rd__now_ms() - t0);
+}

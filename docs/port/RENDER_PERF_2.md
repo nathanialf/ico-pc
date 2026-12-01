@@ -672,7 +672,14 @@ check draws (an attempt's self-test, the VU pre-pass's, the native draw's own wo
 unit's state. The self-test's line ends with `vu lean: N passes through the entries during the other
 start-up checks (the native draw's among them)`, 0; `rd_vu_lean_order` holds the native draw's
 verdict to the same words with the unit asked as without it, at the phone's scale and at 1x, and
-catches the mutant `ICO_RD_VU_LEAN=leak` (its entries taken during those checks).
+catches the mutant `ICO_RD_VU_LEAN=leak` (its entries taken during those checks). On the Pixel 4 XL
+the native draw's check failed with the unit asked (held) and passed with it not asked; the unit
+asked then made its eight modules at the renderer's start, before that check. Now it makes them at
+its own self-test, and in a release candidate (or under `ICO_RD_VU_LEAN_TWOWAY=1`) the native draw's
+check is drawn twice before its own run, without and with the modules made, its verdict not given,
+the modules released after: `vu lean: two-way: the native draw's start-up check drawn before its own
+run with this unit held, the same words both ways | without its modules made: passed: ... | with its
+eight modules made: ...`.
 
 **In play** its pipelines are made in the background between pictures (the twins' queue): a pass
 whose lean pipeline is not made yet draws through `vu_np_ps`. On by default behind the self-test

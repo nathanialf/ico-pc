@@ -188,6 +188,10 @@ bool rd__vl_key_is_lean(uint8_t fs);
    and its skip */
 void rd__vl_selftest(struct RdTargetRec *t);
 void rd__vl_selftest_skip(const char *why);
+/* before the native draw's own start-up check: that check drawn twice without
+   its verdict, without and with this unit's modules made, one line naming
+   both (a release candidate, or the tests' ICO_RD_VU_LEAN_TWOWAY=1) */
+void rd__vl_twoway(struct RdTargetRec *t);
 /* the rc bench's rows: 0 vu_np_ps for every pass, 2 the nd entries' passes
    by the s entries, -1 back to the run's state */
 void rd__vl_force(int v);

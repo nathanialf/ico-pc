@@ -7,7 +7,10 @@
 # tests' mutant: its entries taken during the other checks).  Held to: the native draw's verdict
 # line the same words in the first two runs (its timing left out) and its check passed; the
 # second run's "vu lean: 0 passes through the entries during the other start-up checks"; the
-# mutant's count above 0 (the test catches a leak).
+# mutant's count above 0 (the test catches a leak).  The held run also asks for the two-way line
+# (ICO_RD_VU_LEAN_TWOWAY=1: the native draw's check drawn without and with this unit's modules made,
+# before its own run): the line must be there; its two verdicts are printed (a difference there is
+# the mechanism the phone's rc39 showed: the native check failing with the unit asked).
 # -DTOOL=<rd_replay_tool> -DFIXTURE_TOOL=<rd_fixture_tool> -DFIXTURES=<the fixtures folder>
 # -DFIXTURE_HELPERS=<rd_fixture_helpers.cmake> -DFIXTURE=<a fixture's name> -DOUT=<a folder>
 cmake_policy(VERSION 3.10) # a -P script: every CMake reads it alike (tools/check_cmake_policy.py)
@@ -26,6 +29,8 @@ foreach(setting phone 1x)
   foreach(run off held leak)
     if(run STREQUAL "off")
       set(sw ICO_RD_VU_LEAN=0)
+    elseif(run STREQUAL "held")
+      set(sw ICO_RD_VU_LEAN=held ICO_RD_VU_LEAN_TWOWAY=1)
     else()
       set(sw ICO_RD_VU_LEAN=${run})
     endif()
@@ -53,6 +58,10 @@ foreach(setting phone 1x)
       string(REGEX REPLACE " in [0-9.]+ ms" "" nv "${CMAKE_MATCH_0}")
       set(nv_${run} "${nv}")
     endif()
+    set(tw_${run} "")
+    if(log MATCHES "vu lean: two-way: [^\n]*")
+      set(tw_${run} "${CMAKE_MATCH_0}")
+    endif()
     set(n_${run} -1)
     if(log MATCHES "vu lean: ([0-9]+) passes through the entries during the other start-up checks")
       set(n_${run} ${CMAKE_MATCH_1})
@@ -67,6 +76,12 @@ foreach(setting phone 1x)
   if(nativeOn LESS 0)
     message(SEND_ERROR "${setting}: the native draw's check did not pass without the unit: ${nv_off}")
     math(EXPR failures "${failures} + 1")
+  endif()
+  if(tw_held STREQUAL "")
+    message(SEND_ERROR "${setting}: no two-way line in the held run (${OUT}/${setting}/held.txt)")
+    math(EXPR failures "${failures} + 1")
+  else()
+    message(STATUS "${setting}: ${tw_held}")
   endif()
   if(NOT n_held EQUAL 0)
     message(SEND_ERROR "${setting}: ${n_held} passes through the entries during the other start-up "
