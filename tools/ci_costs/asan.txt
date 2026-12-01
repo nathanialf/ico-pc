@@ -342,8 +342,8 @@ rd_bench_ab 299.18
 rd_bench_lamp_undo_ab 115.20  # estimate: 120 s local (LAMPSLOW2, never run: one --bench 1 --bench-candidates run as rd_bench_pic_ab's one dump with five more candidates and their pipelines compiled again twice) x 0.96
 rd_bench_pic_ab 143.61  # estimate: 150 s local (BENCHPIC, never run: rd_bench_ab's 312.5 s scaled by a third of its replays) x 0.96
 rd_cost_split_ab 576.00  # estimate: 600 s local (COST2, never run: three --bench 1 --bench-candidates runs as rd_aura_cost_ab's, at 3040x1440 with the list 3, list 0 and glow split rows) x 0.96
-rd_nodual_bench_ab_local 1440.00  # estimate: 1500 s local (NODUAL, never run: eight fixtures, each a --bench 1 --bench-candidates run of the baseline and five rows with the picture check and three --stats --repeat 2 runs, at 2364x1080 under the validation layers) x 0.96
-rd_nodual_bench_ab_plain 864.00  # estimate: 900 s local (NODUAL, never run: eight fixtures, each a --bench 1 --bench-candidates run of the baseline and five rows with the picture check and three --stats --repeat 2 runs, at 1612x720 under the validation layers) x 0.96
+rd_nodual_bench_ab_local 1872.00  # estimate: 1950 s local (ONEPASS2, never run: nine fixtures, each a --bench 1 --bench-candidates run of the baseline and six rows with the picture check, three --stats --repeat 2 runs and two --pass-dump runs, at 2364x1080 under the validation layers) x 0.96
+rd_nodual_bench_ab_plain 1123.20  # estimate: 1170 s local (ONEPASS2, never run: nine fixtures, each a --bench 1 --bench-candidates run of the baseline and six rows with the picture check, three --stats --repeat 2 runs and two --pass-dump runs, at 1612x720 under the validation layers) x 0.96
 rd_post_cost_ab 192.00  # estimate: 200 s local (MBCOST, never run: one --bench 1 --bench-candidates run as rd_bench_pic_ab's one dump, at 3040x1440 with the cost split's rows) x 0.96
 rd_bisect_plan 0.02
 rd_blend_selftest 0.85
@@ -691,6 +691,9 @@ rd_onepass_ab 44.92  # estimate: rd_fastps_ab x 0.68 (two fixtures under two set
 rd_onepass_comp 0.01  # estimate: a CPU unit test of 129 cases a form (not run here)
 rd_onepass_comp_ab 473.66  # estimate: rd_comp_spec_ab x 1 (the same five fixtures at one setting of its four, two settings here, each on the whole and the cut frame; not run here)
 rd_onepass_comp_sabotage 236.83  # estimate: rd_onepass_comp_ab x 0.5 (the cut frame alone; not run here)
+rd_onepass_screen 0.01  # estimate: a CPU unit test (ONEPASS2, not run here)
+rd_onepass_screen_ab 473.66  # estimate: rd_onepass_comp_ab x 1 (the same five fixtures at two settings, each on the whole and the cut frame; ONEPASS2, not run here)
+rd_onepass_screen_sabotage 236.83  # estimate: rd_onepass_screen_ab x 0.5 (the cut frame alone; ONEPASS2, not run here)
 rd_onepass_native_ab 22.46  # estimate: rd_onepass_ab x 0.5 (two fixtures under one setting, three runs each, the native draw on; not run here)
 rd_onepass_native_mutation_ab 22.46  # estimate: rd_onepass_ab x 0.5 (as rd_onepass_native_ab, the sabotage on; not run here)
 rd_overlap 0.01  # estimate: a CPU unit test of the gap in numbers over a faked GPU's ends (not run here)

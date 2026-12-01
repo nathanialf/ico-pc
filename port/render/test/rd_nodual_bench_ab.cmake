@@ -11,16 +11,22 @@
 #          "fx local read off"), Enhanced 1612x720 Full height.
 # Per fixture, four runs of rd_replay_tool:
 #   bench  the device as it is (dual-source blending) with ICO_RD_BENCH_NODUAL_ONLY=1:
-#          DUMP OUT.png --bench 1 --bench-candidates DIR, the baseline and the five rows;
+#          DUMP OUT.png --bench 1 --bench-candidates DIR, the baseline and the six rows;
 #   dual   the device as it is, DUMP dual.png --stats --repeat 2;
 #   fplain ICO_VK_FAKE_NO_DUAL=1 (the device without the feature) with the one-pass blend,
 #          the fast pixel build and the alpha drop off: --stats --repeat 2;
 #   fall   ICO_VK_FAKE_NO_DUAL=1 with the three on without their checks
-#          (ICO_RD_ONEPASS=plain ICO_RD_VU_FASTPS=1 ICO_RD_ALPHA_DROP=1): --stats --repeat 2.
+#          (ICO_RD_ONEPASS=plain ICO_RD_VU_FASTPS=1 ICO_RD_ALPHA_DROP=1): --stats --repeat 2;
+#   targets the device as it is and fplain's again, each with --pass-dump: every target the
+#          frame leaves (SCENE's alpha among them, which the presented picture shows only
+#          where a later pass reads it: the glow's mask on a lamps frame, the aura) the
+#          same bytes in both (the two-pass form stores the dual-source form's alpha).
 # Each fixture must
 #   - bench: exit 0, "bench: done; every variant ran: N of N" with the list's
-#     bench_variants (the path ran), a timed line for each of the five rows, the rows' log
-#     line ("bench rows without dual-source blending: the two-pass blend"), the picture after
+#     bench_variants (the path ran), a timed line for each of the six rows, the rows' log
+#     line ("bench rows without dual-source blending: the two-pass blend") and each row's
+#     counts line ("bench rows without dual-source blending: <row>: N replays, a replay: "),
+#     the narrow row's draws between the one-pass row's and the plain row's, the picture after
 #     the bench the one before it (every switch put back) or the frame's baseline not
 #     reproducing its own, and, where the baseline reproduces its own picture, "differing 0"
 #     on each row's picture check (the same bytes as the dual-source picture);
@@ -55,12 +61,13 @@ else()
   message(FATAL_ERROR "rd_nodual_bench_ab: -DSETTING=local|plain, not '${SETTING}'")
 endif()
 # the rows (rd_nodual_bench.c kName)
-set(rows plain onepass adrop fastps all)
+set(rows plain onepass adrop fastps all narrow)
 set(row_plain "the scene without dual-source blending: two passes, every alpha pass drawn")
 set(row_onepass "the scene without dual-source blending, the one-pass blend on")
 set(row_adrop "the scene without dual-source blending, the alpha passes not drawn where proven")
 set(row_fastps "the scene without dual-source blending, the fast pixel build on")
 set(row_all "the scene without dual-source blending, the one-pass blend, alpha drop and fast build on")
+set(row_narrow "the scene without dual-source blending, the one-pass blend on without the screen draws' and the fog's pairs")
 set(env_dual "")
 set(env_fplain ICO_VK_FAKE_NO_DUAL=1 ICO_RD_ONEPASS=0 ICO_RD_VU_FASTPS=0 ICO_RD_ALPHA_DROP=0)
 set(env_fall ICO_VK_FAKE_NO_DUAL=1 ICO_RD_ONEPASS=plain ICO_RD_VU_FASTPS=1 ICO_RD_ALPHA_DROP=1)
@@ -70,6 +77,7 @@ set(failures 0)
 set(first TRUE)
 set(sumTwice 0)
 set(sumOne 0)
+set(sumScreen 0)
 set(sawFast FALSE)
 set(i 0)
 foreach(name IN LISTS names)
@@ -171,7 +179,22 @@ foreach(name IN LISTS names)
   endif()
   message(STATUS "${tag}: bench draws/passes: baseline ${d_base}/${p_base}, plain ${d_plain}/${p_plain}, "
                  "onepass ${d_onepass}/${p_onepass}, adrop ${d_adrop}/${p_adrop}, fastps "
-                 "${d_fastps}/${p_fastps}, all ${d_all}/${p_all}")
+                 "${d_fastps}/${p_fastps}, all ${d_all}/${p_all}, narrow ${d_narrow}/${p_narrow}")
+  # each row's counts (rd_nodual_count.h), and the narrow row between the one-pass row and
+  # the plain row (the screen draws' and the fog's pairs withheld, nothing else)
+  foreach(r IN LISTS rows)
+    string(FIND "${flat}" "bench rows without dual-source blending: ${row_${r}}: " atCounts)
+    if(atCounts LESS 0)
+      message(SEND_ERROR "${tag}: no counts line for \"${row_${r}}\" (${OUT}/${tag}-bench.txt)")
+      math(EXPR failures "${failures} + 1")
+    endif()
+  endforeach()
+  if(d_narrow LESS d_onepass OR d_narrow GREATER d_plain)
+    message(SEND_ERROR "${tag}: the narrow row draws ${d_narrow}: not between the one-pass row's "
+                       "${d_onepass} and the plain row's ${d_plain}")
+    math(EXPR failures "${failures} + 1")
+  endif()
+  math(EXPR sumScreen "${sumScreen} + ${d_narrow} - ${d_onepass}")
   # the plain tool runs: the device as it is and the device without the feature
   foreach(run dual fplain fall)
     execute_process(COMMAND "${CMAKE_COMMAND}" -E env ${fakes} ${env_${run}}
@@ -211,6 +234,42 @@ foreach(name IN LISTS names)
   endforeach()
   message(STATUS "${tag}: tool draws/passes: dual ${sd_dual}/${sp_dual}, fplain "
                  "${sd_fplain}/${sp_fplain}, fall ${sd_fall}/${sp_fall}")
+  # every target the frame leaves: the dual-source form's and the two-pass form's bytes
+  foreach(run dual fplain)
+    set(tdir "${OUT}/${tag}-targets-${run}")
+    file(REMOVE_RECURSE "${tdir}")
+    file(MAKE_DIRECTORY "${tdir}")
+    execute_process(COMMAND "${CMAKE_COMMAND}" -E env ${fakes} ${env_${run}}
+                            "${TOOL}" "${dump}" - ${args} --pass-dump "${tdir}"
+                    RESULT_VARIABLE rc OUTPUT_VARIABLE o ERROR_VARIABLE e)
+    if(NOT rc EQUAL 0)
+      message(FATAL_ERROR "${tag}: the ${run} --pass-dump run exited ${rc}:\n${o}\n${e}")
+    endif()
+  endforeach()
+  file(GLOB tpngs RELATIVE "${OUT}/${tag}-targets-dual" "${OUT}/${tag}-targets-dual/*.png")
+  file(GLOB tpngs2 RELATIVE "${OUT}/${tag}-targets-fplain" "${OUT}/${tag}-targets-fplain/*.png")
+  list(SORT tpngs)
+  list(SORT tpngs2)
+  list(LENGTH tpngs ntp)
+  if(ntp EQUAL 0 OR NOT "${tpngs}" STREQUAL "${tpngs2}")
+    message(SEND_ERROR "${tag}: the targets written differ or none: ${tpngs} against ${tpngs2}")
+    math(EXPR failures "${failures} + 1")
+  endif()
+  set(tdiffer "")
+  foreach(png IN LISTS tpngs)
+    execute_process(COMMAND "${CMAKE_COMMAND}" -E compare_files
+                            "${OUT}/${tag}-targets-dual/${png}" "${OUT}/${tag}-targets-fplain/${png}"
+                    RESULT_VARIABLE same)
+    if(NOT same EQUAL 0)
+      list(APPEND tdiffer "${png}")
+    endif()
+  endforeach()
+  if(tdiffer)
+    message(SEND_ERROR "${tag}: targets not the dual-source form's bytes under the two-pass "
+                       "blend: ${tdiffer} (${OUT}/${tag}-targets-dual, ${OUT}/${tag}-targets-fplain)")
+    math(EXPR failures "${failures} + 1")
+  endif()
+  message(STATUS "${tag}: ${ntp} targets compared, dual against the two-pass blend")
   # the switch takes: the rows' change from the baseline is the fake device's from dual
   foreach(pair "plain@fplain" "all@fall")
     string(REPLACE "@" ";" pr "${pair}")
@@ -235,7 +294,8 @@ if(i EQUAL 0)
   message(FATAL_ERROR "rd_nodual_bench_ab: no fixture in ${LIST}")
 endif()
 message(STATUS "rd_nodual_bench_ab ${SETTING}: over the list the plain row draws ${sumTwice} more "
-               "than the baseline, the one-pass row ${sumOne} fewer than the plain row")
+               "than the baseline, the one-pass row ${sumOne} fewer than the plain row, the "
+               "narrow row ${sumScreen} more than the one-pass row")
 if(NOT sumTwice GREATER 0)
   message(SEND_ERROR "rd_nodual_bench_ab ${SETTING}: no draw drawn twice by the plain row over "
                      "the list (the two-pass blend did not take)")

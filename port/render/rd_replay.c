@@ -84,7 +84,8 @@
 #include "rd_turn_all.h"  /* the overlay turned into the image (the present) */
 #include "rd_shadow_box.h"
 #include "rd_onepass_comp.h"
-#include "rd_fog_one.h" /* the crack fill in the fog's pass (doFog) */
+#include "rd_onepass_screen.h" /* the screen draws' and the fog's pairs */
+#include "rd_fog_one.h"        /* the crack fill in the fog's pass (doFog) */
 #include "rd_shadowres.h"
 #include "rd_shadow_tile.h"
 #include "rd_soft_fold.h"  /* the softening in the reduction: the hooks */
@@ -3745,6 +3746,8 @@ static void doScreen(Replay *r, const RdFrame *f, const RdCmd *c)
         int ne = expandPasses(r, &one, 1, ex);
         rd__opc_take(ex, &ne);   /* a shadow composite in one pass (rd_onepass_comp.c) */
         rd__adrop_take(ex, &ne); /* or its alpha pass not drawn (rd_alpha_drop.c) */
+        /* any other screen draw's pair in one pass (rd_onepass_screen.c) */
+        rd__ops_take(ex, &ne, as.hi, RD_OPS_SCREEN);
         const bool runnable = ne == 1 || (ne == 2 && (ex[0].key.dst == RHI_DST_READ_STORAGE) ==
                                                          (ex[1].key.dst == RHI_DST_READ_STORAGE));
         if (!runnable) {
@@ -4637,8 +4640,10 @@ static void doFog(Replay *r, const RdFrame *f, const RdCmd *c)
     }
     /* the planned passes as drawn in this pass: the exact blend's (the fog
      * is a LERP, ALPHA 0x44), the two-pass fallback's */
-    const int np = fogEpoch ? expandPassesMode(pl, npl, RD_BLEND_EXACT_OFF, false, dp)
-                            : expandPasses(r, pl, npl, dp);
+    int np = fogEpoch ? expandPassesMode(pl, npl, RD_BLEND_EXACT_OFF, false, dp)
+                      : expandPasses(r, pl, npl, dp);
+    /* its pairs in one pass where the table bounds As (rd_onepass_screen.c) */
+    rd__ops_take(dp, &np, rd_ops_fog_hi(f->payload + p.lutOffset, p.rgba[3]), RD_OPS_FOG);
     /* per sample in the epoch the sprite covers whole pixels, as doScreen's
      * integer-aligned sprites (msaaSpriteExpand): drawn as is, its top and
      * left edges would lie on the pixel centres of the frame's first row

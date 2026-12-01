@@ -2264,6 +2264,33 @@ one-pass blend draws a proven pair once. `port/render/rd_onepass.h` says it all.
   composites' pairs in one pass (kept two-pass: ...)`. Tests: `rd_onepass_comp`,
   `rd_onepass_comp_ab`, `rd_onepass_comp_sabotage` (`ICO_RD_ONEPASS_COMP=0`,
   `ICO_RD_ONEPASS_SABOTAGE=comp`, [TESTING.md](TESTING.md)).
+- **The other screen draws' and the fog's pairs** (`port/render/rd_onepass_screen.c`,
+  `rd_onepass_screen.h`): every other LERP As screen draw (`doScreen`: the menus, the pause screen's
+  dim, the sprites of every list) and the fog (`doFog`: a sprite over the whole picture through
+  fog_lut_ps or its local-read, buffer and MSAA forms) are two passes on such a device as well, the
+  alpha pass of a whole-picture sprite shading every texel once more. Where the one-pass blend is in
+  use (or the rc bench's rows force it) and not at the judge's off arm, such a pair takes the same
+  form, on the same proof (`rd_op_why`), where the entry's alpha is As (the sprite entries, their
+  STQ, TEXA and planes forms, the fog's; never the text shaders or PRIM.AA1, whose alpha is
+  coverage), where no lean entry of its own takes the draw at bind (a shadow composite or level:
+  the composites' bullet above; the softening's composite, `rd_soft_hw.c`; the reduction,
+  `rd_reduce_hw.c`: the one-pass key is not their key), and with its pipeline made (the fog's key
+  with its crack fill's twin too: `rd__fog_fill_key` turns a fog pass after the fill to
+  fog_crack_ps, and one without that twin's pipeline is drawn by fog_lut_ps). The As bound: a
+  screen draw's alpha plan range (`rd__alpha_range_of_draw`); the fog's from its 256 table entries
+  and the sprite's alpha (`rd_ops_fog_hi`: `gs_fog_channel` above 1x and the texture function at 1x
+  each write at most ceil(top x mul / 128) of the table's largest alpha top, mul the vertex alpha or
+  128 under DECAL; without TCC the vertex alpha). The device's check is arm A's, as for the
+  composites: sprite_ps's and fog_lut_ps's `gs_dual_out` give f/128 and a/255 of the same integer.
+  Lines: `rd: one-pass blend: a screen draw drawn in one pass, frame F (command C, its As at most
+  A; reported once)` (and `the fog drawn in one pass`); the 10 s clause above ends `; screen draws
+  in one pass: S a picture of P, the fog's: F of Q (kept two-pass: ...)`; `rd_replay_tool --stats`:
+  `stats: one-pass screen draws: S of P screen draws' pairs and F of Q fog pairs in one pass (kept
+  two-pass: ...)`. The rc bench prices it: the row `the scene without dual-source blending, the
+  one-pass blend on without the screen draws' and the fog's pairs` against the one-pass row
+  ([RENDER_PERF.md](RENDER_PERF.md#the-scene-without-dual-source-blending-on-the-bench)). Tests:
+  `rd_onepass_screen`, `rd_onepass_screen_ab`, `rd_onepass_screen_sabotage`
+  (`ICO_RD_ONEPASS_SCREEN=0`, `ICO_RD_ONEPASS_SABOTAGE=screen`, [TESTING.md](TESTING.md)).
 
 #### The index compaction
 

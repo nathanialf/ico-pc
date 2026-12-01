@@ -2,19 +2,23 @@
 # the rc bench's rows without dual-source blending (port/render/rd_nodual_bench.h) on
 # lavapipe, which has the feature, against the same frame under ICO_VK_FAKE_NO_DUAL=1.  A
 # name a line, then the line's own properties (rd_fixture_list_props.cmake): bench_variants,
-# the baseline and the five rows (the tests' ICO_RD_BENCH_NODUAL_ONLY=1 keeps no other
+# the baseline and the six rows (the tests' ICO_RD_BENCH_NODUAL_ONLY=1 keeps no other
 # candidate), every one offered on every fixture at both settings.
 #
 # issue 179's Mali-G52 frames (the two-pass blend's own device): the first room (three
 # shadow composites, the aura's paste over SCENE), the stage 42 slow scene, the loss
 # captures before and at the loss, the 17008 frame
-fx-mali-frame bench_variants=6
-fx-mali-slow541 bench_variants=6
-fx-mali-loss-before bench_variants=6
-fx-mali-loss bench_variants=6
-fx-mali-17008 bench_variants=6
+fx-mali-frame bench_variants=7
+fx-mali-slow541 bench_variants=7
+fx-mali-loss-before bench_variants=7
+fx-mali-loss bench_variants=7
+fx-mali-17008 bench_variants=7
 # the PowerVR phone's F12 frame (the aura), the Adreno's frame, the cards (the motion blur and
 # the softening)
-fx-phone-4657 bench_variants=6
-fx-adreno bench_variants=6
-fx-cards-189 bench_variants=6
+fx-phone-4657 bench_variants=7
+fx-adreno bench_variants=7
+fx-cards-189 bench_variants=7
+# the opening's lamps view without a volume: the glow reads SCENE's alpha (its mask), the
+# frame class whose two-pass pictures differed from the dual-source ones on the PowerVR phone
+# (rc30's bench, "a lamps picture without a shadow volume")
+fx-lamps-novolume bench_variants=7

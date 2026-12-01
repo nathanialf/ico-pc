@@ -212,3 +212,12 @@ int rd__opc_stats_text(char *out, size_t cap)
                     "one-pass composites: %llu of %llu shadow composites' pairs in one pass (%s)",
                     (unsigned long long)s_run.one, (unsigned long long)s_run.pairs, kept);
 }
+
+void rd__opc_run_counts(uint64_t *pairs, uint64_t *one, uint64_t *refused)
+{
+    *pairs = __atomic_load_n(&s_run.pairs, __ATOMIC_RELAXED);
+    *one = __atomic_load_n(&s_run.one, __ATOMIC_RELAXED);
+    for (int i = 0; i < RD_OP_REASONS; i++) {
+        refused[i] = __atomic_load_n(&s_run.refused[i], __ATOMIC_RELAXED);
+    }
+}

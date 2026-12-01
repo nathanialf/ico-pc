@@ -362,6 +362,14 @@ void rd__op_bench_off(int off);
 bool rd__op_bench_can(void);
 void rd__op_bench_nodual(int on);
 bool rd__op_bench_forced(void);
+/* the rc bench's rows (rd_nodual_bench.c, every row): 1 the pairs counted
+   where the blend is held or off (their proof's reason, or "class not in
+   use"; nothing taken), so a row's line says the pairs it drew in two
+   passes; 0 not (play's: nothing counted while held or off) */
+void rd__op_bench_count(int on);
+/* the run's counts (rd_nodual_count.c): pairs seen, in one pass, of them the
+   native draws', refused by reason (RD_OP_REASONS entries) */
+void rd__op_run_counts(uint64_t *pairs, uint64_t *one, uint64_t *oneNative, uint64_t *refused);
 
 /* rd_pipeline.c: the made pipelines of one-pass keys (none under the
    device's dynamic blend state: folded into the colour pass's own) */

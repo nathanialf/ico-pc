@@ -1415,6 +1415,28 @@ tests, from `rd_store_plan_test.c` to `rd_glow_light_ab.cmake`. The entries read
   differs on every fixture where a composite was taken, but a fixture without a volume
   (`shadow_volume_draws=0`: its levels hold no alpha, so the composites store nothing), and on
   one at least at each setting. No device: SKIP.
+- `rd_onepass_screen_test.c` (`rd_onepass_screen`; `rd_onepass_screen.cmake`, CPU): the other
+  screen draws' and the fog's pairs in one pass, its pure part: the entries whose alpha is As (the
+  sprite entries and the fog's, not the text shaders, PRIM.AA1 or the VU entries); a screen
+  sprite's LERP As pair (UI and world space, with and without depth) taken at every As bound 0 to
+  128, each refusal alone (As above 128, FBA, PABE, FIX, Z GREATER with Z write, two samples, the
+  blend not in use, a lean entry, its pipeline not made, the judge's off arm, a coverage entry);
+  the fog's As bound against `gs_fog_channel` and the texture function, enumerated over tables,
+  fractions, dither cells and vertex alphas; the two-pass blend's counts' roles and forms
+  (`rd_nodual_count.h`); the words; without a device the take leaves a pair as it is, counted as
+  the blend not in use.
+- `rd_onepass_screen_ab.cmake` (`rd_onepass_screen_ab`, `rd_onepass_screen_sabotage`;
+  `rd_onepass_screen.cmake`): the fixtures of `test/fixtures/lists/comp_spec.txt` without
+  dual-source blending at 1x presented at 1612x720, at the Mali fakes (the fog from its copy) and at
+  the PowerVR phone's class with the local read (the fog inside SCENE's pass), the one-pass blend
+  on without its check in both arms (`ICO_RD_ONEPASS=plain`, the alpha drop off), the screen
+  draws' and the fog's pairs left in two passes (`ICO_RD_ONEPASS_SCREEN=0`) against taken, each on
+  the whole frame and on the frame cut after list 4 (`--nop` on lists 5 to 12, so SCENE.png shows
+  the fog's stored alpha): every PNG byte for byte, the same passes and traffic, the two-pass
+  blend's alpha passes (its `--stats` line) fewer by 1 to the pairs taken, arm 0 taking none, and
+  over the list a pair in one pass at each setting and frame. `_sabotage`
+  (`ICO_RD_ONEPASS_SABOTAGE=screen` in arm 1, the cut frame alone): some PNG differs on some
+  fixture at each setting. No device: SKIP.
 - `rd_vuprepass_selftest_onepass`, `_onepass_dynamic`, `_onepass_sabotage`, `_onepass_cut`,
   `_onepass_unchecked`, `_onepass_sliver`, `_onepass_readfail` (`rd_onepass.cmake`, through
   `rd_vuprepass_selftest_test` and `test/rd_vuprepass_selftest.cmake`, the Mali fakes without
@@ -1632,17 +1654,22 @@ tests, from `rd_store_plan_test.c` to `rd_glow_light_ab.cmake`. The entries read
   [RENDER_PERF.md](RENDER_PERF.md#the-scene-without-dual-source-blending-on-the-bench)) on
   lavapipe, which has the feature, over the fixtures of
   `port/render/test/fixtures/lists/nodual_bench.txt` (issue 179's five Mali-G52 frames, the
-  PowerVR phone's aura frame, the Adreno's frame, the cards; a listed fixture that is absent
+  PowerVR phone's aura frame, the Adreno's frame, the cards, the opening's lamps view; a listed
+  fixture that is absent
   FAILS), at the PowerVR phone's class with the local read on (`local`:
   `ICO_VK_FAKE_LIMITS=moltenvk ICO_VK_FAKE_VENDOR=0x1010`, 2364x1080, "fx local read on": the
   two-pass blend with the open pass's local reads, which no shipped device combines) and
   without the destination and local read (`plain`: `ICO_VK_FAKE_NO_DST=1`, 1612x720). Per
   fixture `--bench 1 --bench-candidates` with `ICO_RD_BENCH_NODUAL_ONLY=1` (the baseline and
-  the five rows), and three `--stats --repeat 2` runs: the device as it is, and
+  the six rows), and three `--stats --repeat 2` runs: the device as it is, and
   `ICO_VK_FAKE_NO_DUAL=1` with the one-pass blend, the fast pixel build and the alpha drop off,
-  then on without their checks. Every variant ran (`bench_variants=6`), each row's timed line
-  and picture check ("differing 0" where the baseline reproduces its own picture), the rows'
-  log line, the picture after the bench the one before it; the plain and the whole form's
+  then on without their checks; then the device as it is and the first faked run again with
+  `--pass-dump`. Every variant ran (`bench_variants=7`), each row's timed line, counts line
+  and picture check ("differing 0" where the baseline reproduces its own picture), the narrow
+  row's draws between the one-pass row's and the plain row's, the rows' log line, the picture
+  after the bench the one before it; every target the frame leaves the same bytes under the
+  two-pass blend as under dual-source blending (SCENE's alpha, which the presented picture
+  shows only where a later pass reads it: the glow's mask on the lamps frame); the plain and the whole form's
   draws and passes less the baseline's equal the faked device's less the device's own (the
   switch takes as on a device without the feature), and the faked device's pictures the
   device's own bytes. Over the list some draw drawn twice, some pair in one pass under the

@@ -92,6 +92,9 @@ enum {
 };
 
 const char *rd__adrop_why_text(int why);
+/* the run's counts (rd_nodual_count.c): composites' pairs seen, their alpha
+   passes not drawn, the drawn ones by why (RD_ADROP_WHY_COUNT entries) */
+void rd__adrop_run_counts(uint64_t *pairs, uint64_t *dropped, uint64_t *why);
 
 /* ICO_RD_ALPHA_DROP: -1 unset, 0, 1, 2 sabotage; env NULL reads it */
 int rd__adrop_env(const char *env);

@@ -30,7 +30,8 @@
 #include "rd_native.h"    /* rd__native_self: the native draw's own check */
 #include "rd_nodiscard.h" /* rd__nd_applicable: the device's own features */
 #include "rd_onepass.h"
-#include "rd_onepass_comp.h" /* the shadow composites' clause */
+#include "rd_onepass_comp.h"   /* the shadow composites' clause */
+#include "rd_onepass_screen.h" /* the screen draws' and the fog's clause */
 
 enum { O_HELD, O_ON, O_OFF };
 
@@ -56,6 +57,7 @@ static struct {
     uint64_t chkOne[2], chkUnfused, chkUnmade; /* the check's, since rd__op_check_take */
     RdOpUse use;                               /* the replay being made, for the judge */
     bool benchOff;                             /* the rc-only bench's candidate */
+    bool benchCount; /* the rc bench's rows: pairs counted while held or off */
 } s_o = {.arm = -1};
 
 /* the native draws' pairs (rd_onepass.h "the native draw's pairs"): held
@@ -389,11 +391,58 @@ static bool madeOrAsked(const RdPipeKeyInt *t)
     return rd__pipeline_twin(t).id != 0;
 }
 
+void rd__op_bench_count(int on)
+{
+    s_o.benchCount = on > 0;
+}
+
+void rd__op_run_counts(uint64_t *pairs, uint64_t *one, uint64_t *oneNative, uint64_t *refused)
+{
+    *pairs = __atomic_load_n(&s_run.pairs, __ATOMIC_RELAXED);
+    *one = __atomic_load_n(&s_run.one, __ATOMIC_RELAXED);
+    *oneNative = __atomic_load_n(&s_run.oneNative, __ATOMIC_RELAXED);
+    for (int i = 0; i < RD_OP_REASONS; i++) {
+        refused[i] = __atomic_load_n(&s_run.refused[i], __ATOMIC_RELAXED);
+    }
+}
+
+/* the rc bench's rows with the blend held or off (rd__op_bench_count): each
+   pair of dp[0 .. np) counted by its proof's reason, a pair the proof takes
+   as its class not in use (a fused one as fused, one a corner of which may
+   be behind the eye as such); nothing changed */
+static void countOnly(const RdDrawPass *dp, int np, uint8_t hi, uint32_t vuBits, uint32_t count3,
+                      bool particle, bool proven, const RdPipeKeyInt *keys, bool native)
+{
+    for (int i = 0; i + 1 < np; i++) {
+        if (!rd__no_dual_second(dp, i + 1)) {
+            continue;
+        }
+        RdDrawPass c = dp[i], a = dp[i + 1];
+        if (keys != NULL) {
+            c.key = keys[i];
+            a.key = keys[i + 1];
+        }
+        int why = rd_op_why(&c, &a, hi, g_rd.passSamples);
+        const uint32_t cls = rd_op_class_of(vuBits, s_o.cmdFused);
+        if (why == RD_OP_ONE && cls == 0u) {
+            why = RD_OP_FUSED;
+        } else if (why == RD_OP_ONE && !rd_op_safe_draw(vuBits, particle, proven)) {
+            why = RD_OP_EYE;
+        } else if (why == RD_OP_ONE) {
+            why = RD_OP_CLASS;
+        }
+        count(why, cls, count3 / 3u, native);
+    }
+}
+
 void rd__op_take(RdDrawPass *dp, int *np, uint8_t hi, uint32_t vuBits, uint32_t count3,
                  bool particle, bool proven)
 {
     const bool check = s_o.arm >= 0;
     if ((!check && s_o.state != O_ON) || s_o.benchOff) {
+        if (!check && s_o.benchCount) {
+            countOnly(dp, *np, hi, vuBits, count3, particle, proven, NULL, false);
+        }
         return; /* held, off (or the bench's candidate): nothing asked, nothing counted */
     }
     const uint32_t use = useNow();
@@ -459,6 +508,9 @@ void rd__op_take_native(RdDrawPass *dp, int *np, RdPipeKeyInt *keys, RhiPipeline
        (the native draw's own check draws its arm alone), not the bench's
        candidate */
     if (!check && (s_o.state != O_ON || s_o.arm >= 0 || rd__native_self() != 0)) {
+        if (s_o.benchCount && s_o.state != O_ON && s_o.arm < 0 && rd__native_self() == 0) {
+            countOnly(dp, *np, hi, vuBits, count3, false, exact, keys, true);
+        }
         return;
     }
     if (s_o.benchOff) {
@@ -836,6 +888,10 @@ size_t rd_op_text(char *out, size_t cap, unsigned n)
     if (at > 0 && (size_t)at < cap) {
         /* the shadow composites' pairs (rd_onepass_comp.c) */
         at += (int)rd__opc_text(out + at, cap - (size_t)at, n);
+    }
+    if (at > 0 && (size_t)at < cap) {
+        /* the other screen draws' and the fog's (rd_onepass_screen.c) */
+        at += (int)rd__ops_text(out + at, cap - (size_t)at, n);
     }
     return at < 0 ? 0u : ((size_t)at < cap ? (size_t)at : cap - 1u);
 }
