@@ -130,6 +130,8 @@ ACTIVITY = APP + "/.IcoActivity"
 FILES = "/sdcard/Android/data/%s/files" % APP
 REMOTE = FILES + "/remote"
 TAG = "IcoRemote"
+# a fresh start waits at most this long (s) for the stopped process to be gone
+GONE_TIMEOUT = 30.0
 TOKEN = re.compile(r"^[A-Za-z0-9_.,+-]+$")
 # bench-run's ROWS (port/platform/bench_rows.h): one word of items joined by + or ,
 ROWS = re.compile(r"^[A-Za-z0-9_'():.-]+([+,][A-Za-z0-9_'():.-]+)*$")
@@ -507,17 +509,46 @@ class Phone:
         if rc != 0 or "Success" not in out:
             raise PhoneError("failed", "the install failed: %s" % (err or out).strip())
 
+    def wait_gone(self, pids, timeout=None):
+        """after a stop: pidof read once a tick until it names none of pids
+        (the stopped process reaped, its files and its GPU device closed by
+        the kernel); the seconds it took.  A process still there after
+        timeout s raises PhoneError: a start beside it is not a fresh one"""
+        timeout = GONE_TIMEOUT if timeout is None else timeout
+        t0 = time.monotonic()
+        tick = threading.Event()
+        while True:
+            now = self.pid().split()
+            left = [p for p in pids if p in now]
+            if not left:
+                return time.monotonic() - t0
+            if time.monotonic() - t0 >= timeout:
+                raise PhoneError("failed", "the app's process %s still there %.0f s after its "
+                                 "stop: no new start beside it" % (" ".join(left), timeout))
+            tick.wait(self.tick)
+
     def launch(self, boot=(), timeout=600):
         """a fresh start: the stale command files removed, boot's commands
-        left for the start (skip-opening), the app stopped and started; the
-        status of the new run returned"""
+        left for the start (skip-opening), the app stopped, its process
+        waited for until it is gone, and started; the status of the new run
+        returned"""
         old = (self.status() or {}).get("run")
         self.shell("mkdir -p %s && rm -f %s/cmd-*.txt %s/.cmd-*.tmp" % (REMOTE, REMOTE, REMOTE),
                    timeout=20, check=True)
         for words in boot:
             self.send(words)
+        before = self.pid().split()
+        t0 = time.monotonic()
         self.shell("am force-stop %s" % APP, timeout=30, check=True)
+        # the stopped process gone before the new one starts: a start a second
+        # after a stop began its GPU work while the old process may still have
+        # been closing (two starts of this kind each met a GPU fault in their
+        # first seconds; docs/port/ANDROID_REMOTE.md)
+        gone = self.wait_gone(before) if before else 0.0
         self.shell("am start -n %s" % ACTIVITY, timeout=30, check=True)
+        self.log("the app stopped%s; started %.1f s after the stop"
+                 % (" (process %s gone %.1f s after it)" % (" ".join(before), gone)
+                    if before else " (no process was running)", time.monotonic() - t0))
         self.last_seq = self.last_seq_at = None
         st = self.wait(lambda s: s.get("run") and s.get("run") != old,
                        "the app's new run", timeout, running=False)

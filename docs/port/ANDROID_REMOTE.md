@@ -296,6 +296,16 @@ python3 -I tools/phone_run.py --device HOST:PORT pull --label LABEL
   (`pidof`: gone means a crash or a close), the activity in front (`dumpsys activity`) and the
   battery's temperature (`dumpsys battery`). Above `--max-temp` (42.0 C by default) the bench is
   stopped with `bench-stop` and the run ends. Each failure names its kind.
+- **A fresh start** (every plan that restarts the app): the stale command files removed, the
+  start's own commands written, the app stopped (`am force-stop`), then `pidof` read once a tick
+  until it names none of the processes it named before the stop (at most 30 s; a process still
+  there refuses the start, `FAILED (failed): the app's process N still there 30 s after its
+  stop: no new start beside it`), then `am start`. The line says how long each step took: `the
+  app stopped (process 4610 gone 0.1 s after it); started 0.4 s after the stop`. Two starts that
+  began about a second after a stop each met a GPU fault in their first seconds (one of them a
+  device loss), so no start is made beside a process still closing; the game's own line at the
+  start says how long before it the previous process ended
+  ([CRASH_LOGS.md](CRASH_LOGS.md#the-gpu-drivers-fault-lines)).
 - **The battery guard**, every plan: the level and status (`dumpsys battery`) read before the
   start, at every health check and between benches. Under `--min-battery` (30 %) nothing is
   started, installed or sent (`FAILED (battery-start)`). Under `--stop-battery` (15 %), or when
@@ -464,7 +474,7 @@ input: a key pressed and let go between two reads of the pad kept down for the g
 | `remote_cmd` (`port/platform/test/remote_cmd_test.c`) | every verb with its arguments and defaults, the refusals, the buttons' and sticks' words, the presses' pad scripts, the command files' names and completeness, the helpers' presses on every screen |
 | `remote_status` (`port/platform/test/remote_status_test.c`) | the status's keys in order, what is a change of state, the system log line, the atomic write (whole, replaced, no temporary name left, a missing folder refused), the manifest, the bench's screen words |
 | `key_hold` (`port/input/test/key_hold_test.c`) | a key pressed and let go in one pump kept down until a read, let go after it, the bound, the focus lost |
-| `phone_run` (`tools/test/phone_run_test.py`) | the host's tool against a fake adb: the waits, a timeout, the status standing still, the process gone, the app not in front, too warm, the reconnect by mDNS, the manifest's pull, the first-room plan end to end; `frames-bench` over three frames (pushed once, the phone's same SHA-256 passed over, each frame's rows cut and indexed, a changed file refused, too warm before a frame, `--cool-to`); `new-game-through` with three frames at the title and one timed a run (three title runs pulled, nothing sent before the third ended), the `--title-benches` bound (said, and New Game waiting out a title run longer than its timeout), a failed run (the app not stopped, the last status, the files pulled) |
+| `phone_run` (`tools/test/phone_run_test.py`) | the host's tool against a fake adb: the waits, a timeout, the status standing still, the process gone, the app not in front, too warm, a fresh start waiting for the stopped process (started only after `pidof` names it no more, the line with both times; no process before the stop: no wait; one that never goes: refused and not started), the reconnect by mDNS, the manifest's pull, the first-room plan end to end; `frames-bench` over three frames (pushed once, the phone's same SHA-256 passed over, each frame's rows cut and indexed, a changed file refused, too warm before a frame, `--cool-to`); `new-game-through` with three frames at the title and one timed a run (three title runs pulled, nothing sent before the third ended), the `--title-benches` bound (said, and New Game waiting out a title run longer than its timeout), a failed run (the app not stopped, the last status, the files pulled) |
 | `phone_report` (`tools/test/phone_report_test.py`) | the runs' reader over made-up runs: the CSV's old and paired columns, a header repeated and a shorter copy of a frame, a CSV with no header, each verdict, the signs across frames, a failed run's partial files and `--logs`, the compare's stages, baselines, verdicts and paths, two `frames-bench` runs matched by name with each row's spread, the history, the exits |
 | `rc_tools_gate`, `rc_tools_binary` | above |
 

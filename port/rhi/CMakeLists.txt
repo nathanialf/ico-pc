@@ -232,6 +232,18 @@ if(ICO_RUN_TESTS)
     add_test(NAME rhi_vk_spirv_scan COMMAND rhi_vk_spirv_scan_test)
 endif()
 
+# --- The pipeline cache's seal (CPU only, every target) ----------------------
+# rhi_cache_seal.c: the bytes appended after the driver's cache data
+# (vk_pipeline.c vkr_cache_write) and checked before the file is handed back
+# to the driver (vkr_cache_load): a file cut short, changed or written
+# without one starts the cache empty (docs/port/RHI.md).
+add_executable(rhi_cache_seal_test test/rhi_cache_seal_test.c rhi_cache_seal.c)
+target_include_directories(rhi_cache_seal_test PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
+target_compile_options(rhi_cache_seal_test PRIVATE ${ICO_SEMANTIC_OPTIONS} ${ICO_PORT_WARNINGS})
+if(ICO_RUN_TESTS)
+    add_test(NAME rhi_cache_seal COMMAND rhi_cache_seal_test)
+endif()
+
 # --- The render pass breadcrumb (CPU only, every target) ---------------------
 # rhi_pass_crumb.c: the pass a backend last began, stored before the driver's
 # begin call (vk_renderpass.c vkr_pass_begin) and printed by the crash report
@@ -389,7 +401,7 @@ endif()
 
 # --- ico_rhi_vulkan -------------------------------------------------------------
 if(_ico_have_vk)
-    set(_ico_vk_sources rhi_adapter.c rhi_bind_cache.c rhi_driver_version.c rhi_pass_row.c rhi_tile_rule.c vk/vk_cmd.c vk/vk_device.c vk/vk_memory.c vk/vk_native.c
+    set(_ico_vk_sources rhi_adapter.c rhi_bind_cache.c rhi_cache_seal.c rhi_driver_version.c rhi_pass_row.c rhi_tile_rule.c vk/vk_cmd.c vk/vk_device.c vk/vk_memory.c vk/vk_native.c
                         vk/vk_pipeline.c vk/vk_present_mode.c vk/vk_renderpass.c vk/vk_resource.c
                         vk/vk_spirv_scan.c vk/vk_swapchain.c vk/vk_sync.c vk/vk_tsclock.c vk/vk_range.c
                         vk/vk_glass.c vk/vk_device_table.c vk/vk_drv_time.c)

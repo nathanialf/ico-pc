@@ -17,7 +17,9 @@ done at the next read.  The cases:
     when neither answers;
   - the manifest's files pulled into the label's folder, a file missing
     refused;
-  - a new run told from the old by its run id;
+  - a new run told from the old by its run id; a fresh start only after the
+    stopped process is gone (pidof), its line with both times, no wait with
+    no process, a process that never goes refused and the app not started;
   - the plan first-room-bench end to end through main(): the commands in
     order, the load exact, the summary line; --rows carried by its bench-run
     and a malformed one refused; a load through the checkpoint refused unless
@@ -207,7 +209,17 @@ elif args[:1] == ["shell"]:
         out = "  status: %d\n  level: %d\n  temperature: %d\n" % (
             take("bstatus", 2), take("level", 80), take("battery", 300))
     elif cmd.startswith("pidof"):
-        out = take("pidof", "4242") + "\n"
+        if st.get("stopped"):
+            # after a force-stop: the old process still there for "linger"
+            # reads (-1: never gone), then none
+            if st.get("linger", 0) != 0:
+                st["linger"] = st["linger"] - 1 if st["linger"] > 0 else -1
+                out = "4242\n"
+            else:
+                out = "\n"
+            st.setdefault("pidof_stopped", []).append(out.strip())
+        else:
+            out = take("pidof", "4242") + "\n"
     elif cmd.startswith("dumpsys activity"):
         out = take("front", "  topResumedActivity=ActivityRecord{1 u0 com.defnf.icopc/.IcoActivity}")
     elif "/.cmd-" in cmd and " mv " in cmd:
@@ -221,6 +233,9 @@ elif args[:1] == ["shell"]:
         if g is not None:
             g.setdefault("pending", []).append(m.group(1))
     elif cmd.startswith("am start"):
+        # the order seen: whether the old process was gone at the start
+        st.setdefault("started_after", []).append(list(st.get("pidof_stopped", [])))
+        st["stopped"] = False
         if g is not None:
             g["starts"] = g.get("starts", 0) + 1
             g["run"] = "run-%d" % g["starts"]
@@ -228,7 +243,10 @@ elif args[:1] == ["shell"]:
             g["seen"] = g["last"] = 0
             g["state"] = g["result"] = ""
             g["script"] = [dict(r) for r in g.get("opening", [])]
-    elif cmd.startswith("am force-stop") or cmd.startswith("mkdir"):
+    elif cmd.startswith("am force-stop"):
+        st["stopped"] = True
+        st["pidof_stopped"] = []
+    elif cmd.startswith("mkdir"):
         pass
     else:
         st.setdefault("other_shell", []).append(cmd)
@@ -368,6 +386,39 @@ def case_waits(root):
        any("am force-stop com.defnf.icopc" in c for c in calls) and
        any("am start -n com.defnf.icopc/.IcoActivity" in c for c in calls),
        "the stale commands removed, the app stopped and started: %s" % calls)
+    # the stopped process waited for: still there for three reads, then gone;
+    # the start only after it was gone, and the line says how long
+    f.put({"status": [status(1, run="old"), status(2, run="new")], "linger": 3})
+    said = []
+    ph = f.phone(log=said.append)
+    st = ph.launch(timeout=10)
+    s = f.get()
+    ok(st["run"] == "new", "the new run after the wait (%s)" % st.get("run"))
+    ok(s.get("started_after") == [["4242", "4242", "4242", ""]],
+       "the start only after the old process was gone: %s" % s.get("started_after"))
+    ok(any(re.search(r"the app stopped \(process 4242 gone [0-9.]+ s after it\); started "
+                     r"[0-9.]+ s after the stop", x) for x in said),
+       "the stop's line: %s" % said)
+    # no process before the stop: nothing waited for
+    f.put({"status": [status(1, run="old"), status(2, run="new")], "pidof": [""]})
+    said = []
+    f.phone(log=said.append).launch(timeout=10)
+    ok(f.get().get("started_after") == [[]] and
+       any("(no process was running)" in x for x in said),
+       "no process: no wait (%s, %s)" % (f.get().get("started_after"), said))
+    # a process that never goes: refused, and the app not started beside it
+    f.put({"status": [status(1, run="old"), status(2, run="new")], "linger": -1})
+    ph = f.phone()
+    raises(lambda: ph.wait_gone(["4242"], timeout=0.05), "failed", "still there")
+    f.put({"status": [status(1, run="old"), status(2, run="new")], "linger": -1})
+    old_timeout = pr.GONE_TIMEOUT
+    pr.GONE_TIMEOUT = 0.05
+    try:
+        ph = f.phone()
+        raises(lambda: ph.launch(timeout=10), "failed", "no new start beside it")
+    finally:
+        pr.GONE_TIMEOUT = old_timeout
+    ok(not f.get().get("started_after"), "not started beside a process that stayed")
 
 
 def case_connect(root):

@@ -1576,3 +1576,5 @@ rd_depth_alone_sabotage 128.83  # estimate: rd_count_straight_ab's (PASS6, never
 rd_post_lean 0.2  # estimate: a CPU unit test with exhaustive float loops (9.4 M cases; not run here under this suite)
 rd_post_lean_ab 544.04  # estimate: rd_glow_straight_ab x 1.0 (4 fixtures, the same settings; not run here)
 rd_post_lean_sabotage 401.26  # estimate: rd_glow_straight_sabotage x 1.0 (4 fixtures; not run here)
+rhi_cache_seal 0.01  # estimate: CPU only, one 4 KB blob hashed a few times (LOSS50, by hand)
+gsl_faults 0.01  # estimate: CPU only, a few short texts and one small file (LOSS50, by hand)
