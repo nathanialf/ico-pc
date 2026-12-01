@@ -526,6 +526,99 @@ static void testRows(void)
           "the floor's words: %s", words);
 }
 
+/* the floor's account (ico_bench_floor_line): each layer over the nearest one below it the run
+   has, the spread from the two rows' quartiles, the running total; the baseline closes the
+   picture and the passes; the other rows against A or the baseline */
+static void testFloor(void)
+{
+    static IcoBenchRun run;
+    memset(&run, 0, sizeof(run));
+    run.frame = 2;
+    run.pairs = 3;
+    run.nVariants = 7;
+    static IcoBenchResult res[7];
+    memset(res, 0, sizeof(res));
+    char line[1024];
+    snprintf(run.info[0].name, sizeof(run.info[0].name), "baseline");
+    CHECK(ico_bench_floor_line(line, sizeof(line), &run, res, 0) == 0 && line[0] == '\0',
+          "no floor row: no account");
+
+    /* the rows' places and paired differences (median, quartiles) */
+    static const struct {
+        int place;
+        double m, q1, q3;
+    } rows[6] = {
+        {ICO_BENCH_FLOOR_A, -20.0, -21.0, -19.0},  {ICO_BENCH_FLOOR_C, -38.0, -39.0, -37.0},
+        {ICO_BENCH_FLOOR_L3, -14.0, -15.0, -13.0}, {ICO_BENCH_FLOOR_E, -44.0, -45.0, -43.0},
+        {ICO_BENCH_FLOOR_D, -40.0, -41.0, -39.0},  {ICO_BENCH_FLOOR_X_COLOR, 2.0, 1.5, 2.5}};
+
+    res[0].pic.median = 48.0;
+    for (int v = 1; v < 7; v++) {
+        run.info[v].floor = (uint8_t)rows[v - 1].place;
+        run.info[v].fam = ICO_BENCH_FAM_FLOOR;
+        res[v].pair.n = 12;
+        res[v].pair.median = rows[v - 1].m;
+        res[v].pair.q1 = rows[v - 1].q1;
+        res[v].pair.q3 = rows[v - 1].q3;
+    }
+    res[4].flags = ICO_BENCH_FLAG_NOISE;
+    res[6].dLoadMB = 16.7;
+    res[6].dStoreMB = 16.7;
+    res[6].dPasses = 1.0;
+    static const char *const want[] = {
+        "bench: frame 2 | floor: the account of a picture of 48.00 ms (the baseline's median, 6 "
+        "floor rows): each row is the picture with layers left out, built on the one below; a "
+        "layer's time is its row's paired difference against the baseline less the one below's, "
+        "the spread from their quartiles",
+        "bench: frame 2 | floor | the picture: the passes of lists 0 to 2 and DISPLAY's with "
+        "nothing drawn in them, and the present (C) | 10.00 ms (9.00 to 11.00) | 10.00 ms of 48.00 "
+        "so far | passes +0, draws +0, loaded +0.0 MB, stored +0.0 MB",
+        "bench: frame 2 | floor | the picture: + list 0's draws (A: lists 0 to 2, the reduction, "
+        "the present) (A) | adds +18.00 ms over C (+16.00 to +20.00) | 28.00 ms of 48.00 so far | "
+        "passes +0, draws +0, loaded +0.0 MB, stored +0.0 MB",
+        "bench: frame 2 | floor | the picture: + list 3, the shadows (A3) | adds +6.00 ms over A "
+        "(+4.00 to +8.00) | 34.00 ms of 48.00 so far | passes +0, draws +0, loaded +0.0 MB, stored "
+        "+0.0 MB",
+        "bench: frame 2 | floor | the picture: + lists 11 and 12 (the baseline) (baseline) | adds "
+        "+14.00 ms over A3 (+13.00 to +15.00) | 48.00 ms of 48.00 so far | passes +0, draws +0, "
+        "loaded +0.0 MB, stored +0.0 MB",
+        "bench: frame 2 | floor | the passes: every list's actions passed over: the uploads, the "
+        "vertex pre-pass and the present (E) | 4.00 ms (3.00 to 5.00) | 4.00 ms of 48.00 so far | "
+        "passes +0, draws +0, loaded +0.0 MB, stored +0.0 MB | its row inside_noise",
+        "bench: frame 2 | floor | the passes: + every pass of the lists begun, loaded, cleared and "
+        "stored, nothing drawn in them (D) | adds +4.00 ms over E (+2.00 to +6.00) | 8.00 ms of "
+        "48.00 so far | passes +0, draws +0, loaded +0.0 MB, stored +0.0 MB",
+        "bench: frame 2 | floor | the passes: + every draw of the lists (the baseline) (baseline) | "
+        "adds +40.00 ms over D (+39.00 to +41.00) | 48.00 ms of 48.00 so far | passes +0, draws "
+        "+0, loaded +0.0 MB, stored +0.0 MB",
+        "bench: frame 2 | floor | the loads and stores: one pass more loading and storing SCENE's "
+        "colour, nothing drawn (X-colour) | changes +2.00 ms over the baseline (+1.50 to +2.50) | "
+        "passes +1, draws +0, loaded +16.7 MB, stored +16.7 MB",
+    };
+    const int nWant = (int)(sizeof(want) / sizeof(want[0]));
+    for (int i = 0; i < nWant; i++) {
+        CHECK(ico_bench_floor_line(line, sizeof(line), &run, res, i) > 0 &&
+                  strcmp(line, want[i]) == 0,
+              "floor line %d:\n  got  %s\n  want %s", i, line, want[i]);
+    }
+    CHECK(ico_bench_floor_line(line, sizeof(line), &run, res, nWant) == 0, "past the last line");
+    /* the rounds' schedule: the deltas and their range */
+    run.pairs = 0;
+    for (int v = 1; v < 7; v++) {
+        res[v].pair.n = 0;
+        res[v].delta = rows[v - 1].m;
+        res[v].deltaLo = rows[v - 1].q1;
+        res[v].deltaHi = rows[v - 1].q3;
+        res[v].deltaRounds = 2;
+    }
+    CHECK(ico_bench_floor_line(line, sizeof(line), &run, res, 0) > 0 &&
+              strstr(line, "rounds' difference against the baseline") != NULL &&
+              strstr(line, "the spread from their ranges") != NULL &&
+              ico_bench_floor_line(line, sizeof(line), &run, res, 2) > 0 &&
+              strstr(line, "| adds +18.00 ms over C (+16.00 to +20.00) |") != NULL,
+          "the rounds' account: %s", line);
+}
+
 /* the skip (the phone's pause bench "skipped by a tap" 0.2-0.3 s in: the
    touch that opened the pause): only a new press at least the guard after
    the start skips; one from before it, inside the guard, a key's repeat or
@@ -1406,6 +1499,7 @@ int main(void)
     testResults();
     testPairs();
     testRows();
+    testFloor();
     testUndo();
     if (fails) {
         printf("bench_plan_test: %d failures\n", fails);

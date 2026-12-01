@@ -1276,6 +1276,14 @@ int rd_bench_run_frame(RdBenchFrame *b, int frame, int frames, int kind, const R
             say(cb, line);
         }
     }
+    {
+        /* the floor's account of the picture, a line a layer (bench_plan.h
+           ico_bench_floor_line; none without a floor row) */
+        static char line[1024];
+        for (int i = 0; ico_bench_floor_line(line, sizeof(line), &s_run, s_res, i) > 0; i++) {
+            say(cb, line);
+        }
+    }
     /* the lamp frames' undoings (rd_bench_pipes.h): what each made again,
        placed or held on this frame, every one put back above */
     for (int v = 1; v < s_run.nVariants; v++) {

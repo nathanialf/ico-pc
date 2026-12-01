@@ -522,4 +522,18 @@ enum {
     ICO_BENCH_FLOOR_KINDS
 };
 
+/* The floor's account of run (res its results: ico_bench_results), one line
+   at a time: line i (0 ..) into out, its length; 0 past the last, and for a
+   run without a floor row.  The lines: a head with the baseline's picture;
+   the picture from the bottom up (each layer the time it adds to the
+   nearest layer below it the run has: its row's difference against the
+   baseline less that one's, the spread from their quartiles; the bottom
+   layer's own time and the running total); the passes (E, D, the
+   baseline's draws); list 0's work (each form against A or the baseline);
+   the loads and stores (each against the baseline).  The differences are
+   the paired ones where the schedule is paired, else the rounds' deltas
+   (their range as the spread). */
+int ico_bench_floor_line(char *out, size_t size, const IcoBenchRun *run, const IcoBenchResult *res,
+                         int i);
+
 #endif /* ICO_PLATFORM_BENCH_PLAN_H */
