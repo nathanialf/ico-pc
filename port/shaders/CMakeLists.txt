@@ -796,6 +796,7 @@ foreach(_mls 2 3 4)
                    DEFINES ML_KIND=2 ML_SCALE=${_mls})
     ico_add_shader(menu_sheet${_mls}_ps menu_lean.hlsl menu_sheet_ps fragment
                    DEFINES ML_KIND=2 ML_SCALE=${_mls} ICO_NO_DUAL=1 SUFFIX _nodual)
+endforeach()
 # the shadow count by a fixed window of stencil gathers (shadow_count_straight.hlsl over
 # blit.hlsl's bindings, behind blit_vs: N x N terms from (N + 1) / 2 squared gathers at constant
 # offsets, no loop, no branch; the same bytes as shadow_count_ps; port/render/rd_count_straight.c,
