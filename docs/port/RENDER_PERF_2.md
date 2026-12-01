@@ -972,9 +972,18 @@ statements on them, the arms it never takes absent. The two gates never take the
 lean entries refuse `DF_PREMUL`, this one takes nothing without it: `rd_vu_pm` checks both over the
 forms). The start-up self-test (`vu pm`, after the lean entries' check) draws a frame of nine cells
 on SCENE (both factors, add and subtract, the alpha plan's one draw and the split, a texture with
-two GS levels under MMIN 5, a DECAL cell the CPU must refuse) and the depth probe, by the native
-draw and by the reference's passes, each without the entries, with them and without again, and
-compares every texel; sabotage lets DECAL through.
+two GS levels under MMIN 5, a DECAL cell the CPU must refuse), two bands at code 36 across the
+program's clip window on the levels (FIX add and As add, the alpha plan's one draw) and the depth
+probe, by the native draw and by the reference's passes, each without the entries, with them and
+without again, and compares every texel; sabotage lets DECAL through. The bands are the only
+drawing of the lod entries' `s` form: a texture with GS levels keeps the attribute planes on the
+reference's passes, so `vu_np_ps` draws it only through the native draw, where a pass without the
+test takes `nd` unless its command is not exact (code 36 across the clip window, drawn once within
+the gate). Without them `vu_np_pm_lod_s_ps` and `vu_np_pmfix_lod_s_ps` drew nothing at the start
+and were not used in play: rc50's 10 s lines read "584 its entry not tested" on the lamps frame and
+"1111" on lamps-volume (the lamps' "fogs" mesh, code 36, about four targets of GS pixels). The
+verdict names any entry that drew nothing (`not drawn (not used in play): ...`), else `every entry
+drawn`.
 
 **Where.** `rd_replay_vu.c` asks it after the lean entries for each VU pass still on `vu_np_ps`. On
 in a release candidate (`RD_VU_PM_DEFAULT`) behind its self-test; off in a release and for a start

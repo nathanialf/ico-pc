@@ -8,8 +8,9 @@
 # byte, B's stats line "N premultiplied passes through the lean entries" with N above 0 over the
 # list with dual-source blending (the path ran; each fixture's count printed), A's 0, 0 without it.
 # MODE=selftest: B under --game-selftests and ICO_RD_VU_PM=held: its self-test passed ("vu pm: ...
-# on (self-test passed"), A's bytes.  MODE=sabotage: the same with =sabotage: refused ("off for the
-# run (self-test failed"), no pass through the entries, A's bytes.
+# on (self-test passed") with every entry drawn ("every entry drawn"), A's bytes.  MODE=sabotage:
+# the same with =sabotage: refused ("off for the run (self-test failed"), no pass through the
+# entries, A's bytes.
 # -DTOOL=<rd_replay_tool> -DFIXTURE_TOOL=<rd_fixture_tool> -DFIXTURES=<the fixtures folder>
 # -DFIXTURE_HELPERS=<rd_fixture_helpers.cmake> -DLIST=<the list> -DOUT=<a folder> -DMODE=<mode>
 cmake_policy(VERSION 3.10) # a -P script: every CMake reads it alike (tools/check_cmake_policy.py)
@@ -99,6 +100,14 @@ foreach(name IN LISTS names)
       string(FIND "${log_b}" "on (self-test passed" onB)
       if(onB LESS 0)
         message(SEND_ERROR "${name} dual: the self-test did not pass (${dir}/b.txt)")
+        math(EXPR failures "${failures} + 1")
+      endif()
+      # every entry drawn in it (the code 36 bands: the lod entries' s form through the native
+      # draw), so none is left out of play as not tested
+      string(FIND "${log_b}" "every entry drawn" allB)
+      if(allB LESS 0)
+        message(SEND_ERROR "${name} dual: the self-test left an entry undrawn (${dir}/b.txt: "
+                           "\"not drawn (not used in play): ...\")")
         math(EXPR failures "${failures} + 1")
       endif()
     endif()
