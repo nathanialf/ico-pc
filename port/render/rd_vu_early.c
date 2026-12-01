@@ -975,7 +975,7 @@ bool rd__vez_selftest(void)
         vezVerdict(false, "not run: no SCENE target with a depth to run it on");
         return false;
     }
-    if (!rd__vpm_on() || rd__vpm_test_state() != 1) {
+    if (!rd__vpm_on()) {
         /* no premultiplied entry in play: no pass for the twins */
         vezVerdict(false, "not run: the premultiplied entries are not on (rd_vu_pm.c), so no "
                           "pass takes them");
