@@ -4,6 +4,7 @@
  * The rc-only bench, the renderer's side (rd_bench.h).
  */
 #include "rd_bench.h"
+#include "rd_log_repeat.h" /* rd__log_repeat_quiet */
 #if ICO_DIAG179
 #include "../platform/diag179_plan.h" /* the test build's steps' switches */
 #include "rd_ab_run.h"                /* rd__ab_bench_force */
@@ -330,7 +331,18 @@ static void takeBefore(void)
 /* the tests' fake (RD_BENCH_S_FAKE): its applications so far */
 static unsigned s_fakeApplied;
 
+static void switchesRestore(void);
+
+/* a unit's state line its switch and restore repeat at every row: written
+   the first time alone (rd_start_checks.h rd__log_repeat_quiet) */
 void rd_bench_switches_restore(void)
+{
+    rd__log_repeat_quiet(true);
+    switchesRestore();
+    rd__log_repeat_quiet(false);
+}
+
+static void switchesRestore(void)
 {
     if (!s_sw.taken) {
         return;
@@ -588,7 +600,16 @@ void rd_bench_switches_restore(void)
 }
 
 /* the variant's switch set (after every other restored) */
+static void switchSetHere(int sw);
+
 static void switchSet(int sw)
+{
+    rd__log_repeat_quiet(true); /* as rd_bench_switches_restore */
+    switchSetHere(sw);
+    rd__log_repeat_quiet(false);
+}
+
+static void switchSetHere(int sw)
 {
     if (sw <= RD_BENCH_S_NONE || sw >= RD_BENCH_S_COUNT) {
         return;

@@ -566,6 +566,26 @@ tests, from `rd_store_plan_test.c` to `rd_glow_light_ab.cmake`. The entries read
   other start-up checks; the mutant `=leak` counted above 0 (the test catches a leak); the held run
   with `ICO_RD_VU_LEAN_TWOWAY=1` prints the two-way line (the native draw's check without and with
   the entries' modules made). No device: SKIP.
+- `rd_start_checks_test.c` (`rd_start_checks`; `rd_start_checks.cmake`): the start-up checks'
+  registry without a device (`rd_start_checks.h`): a round in the table's order with nothing out
+  of order, a check begun after a later one counted and said, a new round after a round's end; the
+  units' modules by name (exact, with `_nodual`, by prefix, the exact name first) and their
+  pipelines by pixel entry and the native draw's vertex shaders, the general modules no unit's;
+  with `ICO_RD_CHECKS_WATCH=1` a unit's module made outside every check before its turn counted
+  outside, one made or drawn during another unit's check counted during and said once a unit and
+  check, the lean entries' pipeline during the native draw's check between their own two checks,
+  a unit's own inside its check and anything after its last check not counted, nested checks; the
+  round's three lines and the second round's word for word; the watch off counts nothing; a line
+  the bench's switches repeat written once, with its note once. Its lines go to the file of
+  argv[1]. CPU only.
+- `rd_start_checks_order.cmake` (`rd_start_checks_order`; `rd_start_checks.cmake`):
+  `fx-mali-frame` under `--game-selftests` at the Pixel 4 XL's setting with
+  `ICO_RD_NATIVE_DRAW=held` and `ICO_RD_CHECKS_WATCH=1`, two runs: `ICO_RD_VU_LEAN=held`, its round
+  line with 0 out of order and 0 made or drawn by a unit during another's check, its times line
+  naming the blend's, the VU skin check's, the native draw's, DATE's, the crack fill swap's, the
+  lamps', the fog's and the fog fill's checks, its line of what was made before a unit's turn
+  (printed); `=leak` (the mutant), a line naming the lean entries during another check. No device:
+  SKIP.
 - `rd_mblur_forms_test.c` (`rd_mblur_forms`; `rd_mblur_forms.cmake`): the motion blur's forms on
   the CPU (`rd_mblur_forms.h`; `fx_sprite.hlsl` `ICO_FX_MB_FORMS` written out in C): the gate on
   the motion blur's DrawCB (the Pixel 4 XL's motion blur's flags 0x1099, TEXA word 0x100, FIX 36 take both hardware forms;

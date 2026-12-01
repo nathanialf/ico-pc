@@ -58,6 +58,8 @@
 #include "rd_vu_skin_check.h"
 #include "rhi_device_table.h" /* the summary's device table rows */
 #include "rd_device_rows.h"   /* rd__device_value */
+#include "rd_start_checks.h"  /* the start-up checks' order, times and turns */
+#include "rd_log_repeat.h"    /* the bench's repeated lines written once */
 #include "texpack.h"
 
 RdContext g_rd;
@@ -137,6 +139,17 @@ void rd__log(const char *fmt, ...)
 {
     va_list ap;
     va_start(ap, fmt);
+    {
+        /* a line the bench's variants repeat, written once (rd_start_checks.h) */
+        va_list q;
+        va_copy(q, ap);
+        const bool drop = rd__log_repeat_drop(fmt, q);
+        va_end(q);
+        if (drop) {
+            va_end(ap);
+            return;
+        }
+    }
     (void)rd_log_line_write(stderr, "rd: ", NULL, fmt, ap);
     va_end(ap);
 }
@@ -1856,6 +1869,7 @@ bool rd_init(uint32_t gsWidth, uint32_t gsHeight, const RdSettings *settings, vo
     if (g_rd.inited) {
         rd_shutdown();
     }
+    rd__checks_init(); /* before the device: its modules counted (rd_start_checks.h) */
     initCommon(gsWidth, gsHeight, settings);
     if (!g_rd.textures || !g_rd.meshes) {
         return false;

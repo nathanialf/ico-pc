@@ -151,6 +151,7 @@
 #include "rd_fog_one.h" /* the fill in the fog's pass (rd__crack_fill_at_fog) */
 #include "rd_lamps.h"
 #include "rd_replay.h"
+#include "rd_start_checks.h" /* the start-up checks' order */
 #include "rd_upscale.h"
 
 /* crack_count_ps's block (blit.hlsl CRACK_BLOCK) */
@@ -2035,8 +2036,10 @@ bool rd__crack_swap_selftest(void)
 {
     const bool ok = swapSelftest();
     tapSelftest(); /* the fill shader's early leave and gathers (CRACKTAP, CRACKGATHER) */
-    (void)rd__fill11_selftest(); /* the fill's depth twins (rd_fill11.c), logged there */
-    (void)rd__lamps_selftest();  /* the lamps' pass area (rd_lamps.c), logged there */
+    /* the fill's depth twins (rd_fill11.c) and the lamps' pass area with the
+       lamps' list (rd_lamps.c), each logged there: the table's order
+       (rd_start_checks.c) */
+    rd__checks_run(RD_CHECK_FILL11, RD_CHECK_LAMPS_AREA, NULL);
     return ok;
 }
 

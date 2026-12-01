@@ -1525,6 +1525,9 @@ rd_vu_lean_ab 486.00  # estimate: 300 s local (SCENEPS, never run: 8 tool runs a
 rd_vu_lean_selftest 583.20  # estimate: 360 s local (SCENEPS, never run: 8 tool runs, 4 with --game-selftests) x 1.62
 rd_vu_lean_sabotage 583.20  # estimate: 360 s local (SCENEPS, never run: 8 tool runs, 4 with --game-selftests) x 1.62
 rd_vu_lean_order 486.00  # estimate: 300 s local (SCENEPS, never run: 6 tool runs with --game-selftests) x 1.62
+settle_size 0.01  # estimate: STARTSIZE, never run: a table of reads, no device
+rd_start_checks 0.10  # estimate: STARTSIZE, never run: the registry without a device, its lines read back from a file
+rd_start_checks_order 162.00  # estimate: 100 s local (STARTSIZE, never run: 2 tool runs with --game-selftests) x 1.62
 rd_aa0_fixed 2.00  # estimate: SOFTREG, never run: about 0.4 million texels of the box and its window form on the CPU
 rd_aa0_fixed_ab 243.00  # estimate: 150 s local (SOFTREG, never run: as rd_aa0_quads_ab) x 1.62
 rd_aa0_fixed_sabotage 243.00  # estimate: 150 s local (SOFTREG, never run: as rd_aa0_quads_ab) x 1.62
