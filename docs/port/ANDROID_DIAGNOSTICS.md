@@ -1503,6 +1503,9 @@ looks for the marks `window: bench: ` and `bench: frame ` in a release's program
   2364x1080, repeat 3, box 100,200-300,400, 5000 pixels)`, and the run's end line gains `N pictures
   compared and K differing, S differences saved this run`. [REPORT_READING.md](REPORT_READING.md)'s
   section 10 reads them.
+- **The check's history.** The targets the frame reads before it writes them (DISPLAY, FEED128)
+  are read back before the check and written back before each compared replay: `bench: frame 2 |
+  the picture check's history: ...` (`rd_bench_run.c`, `rd_bench_hist_ab`).
 - **Why: the condition** (`rd_bench_run.c` `whyPhase`). For each exact variant (the baseline's own
   check included) with a difference, right after the check: its read replays again, 6 rounds a
   factor, with one factor changed at a time (each other exact candidate's switch the frame has: the

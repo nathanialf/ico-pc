@@ -341,6 +341,7 @@ rd_bench 0.00
 rd_bench_ab 504.92  # estimate: 312.5 s local (merge-wt_FIX-P5b-20261115T232657Z.lvp.log) x 1.62
 rd_bench_lamp_undo_ab 194.40  # estimate: 120 s local (LAMPSLOW2, never run: one --bench 1 --bench-candidates run as rd_bench_pic_ab's one dump with five more candidates and their pipelines compiled again twice) x 1.62
 rd_bench_pic_ab 242.36  # estimate: 150 s local (BENCHPIC, never run: rd_bench_ab's 312.5 s scaled by a third of its replays) x 1.62
+rd_bench_hist_ab 486.00  # estimate: 300 s local (BENCHFIX, never run: two --bench 1 --bench-candidates runs at 640x480, against rd_bench_pic_ab's 150 s for one) x 1.62
 rd_cost_split_ab 972.00  # estimate: 600 s local (COST2, never run: three --bench 1 --bench-candidates runs as rd_aura_cost_ab's, at 3040x1440 with the list 3, list 0 and glow split rows) x 1.62
 rd_nodual_bench_ab_local 3159.00  # estimate: 1950 s local (ONEPASS2, never run: nine fixtures, each a --bench 1 --bench-candidates run of the baseline and six rows with the picture check, three --stats --repeat 2 runs and two --pass-dump runs, at 2364x1080 under the validation layers) x 1.62
 rd_nodual_bench_ab_plain 1895.40  # estimate: 1170 s local (ONEPASS2, never run: nine fixtures, each a --bench 1 --bench-candidates run of the baseline and six rows with the picture check, three --stats --repeat 2 runs and two --pass-dump runs, at 1612x720 under the validation layers) x 1.62

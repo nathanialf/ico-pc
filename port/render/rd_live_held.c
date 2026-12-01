@@ -3,6 +3,7 @@
 #include "rd_live_held.h"
 
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 
 #include "rd_internal.h"
@@ -298,6 +299,116 @@ int rd_live_held_unkept(const RdFrame *f, const RdLiveHeld *kept, char *out, siz
                 snprintf(out + at, cap - at, "%s%s", at ? ", " : "", rd_live_held_name(slot));
             at += w > 0 ? (size_t)w : 0u;
         }
+    }
+    return n;
+}
+
+/* ------------------------------------------------ the bench's history */
+
+int rd_live_held_take(const RdFrame *f, RdLiveHeld *h, char *names, size_t cap, int *over)
+{
+    static char text[160];
+    memset(h, 0, sizeof(*h));
+    *over = 0;
+    size_t at = 0;
+    if (cap) {
+        names[0] = '\0';
+    }
+    if (!f) {
+        return 0;
+    }
+    /* the frame's read-first targets: the scene's and the display layer's */
+    uint32_t slots[RD_TARGET_COUNT + RD_LAYER_SLOTS];
+    int n = 0;
+    for (uint32_t k = 0; k < (uint32_t)RD_TARGET_COUNT + RD_LAYER_SLOTS; k++) {
+        const uint32_t slot = k < (uint32_t)RD_TARGET_COUNT
+                                  ? k
+                                  : (uint32_t)RD_LAYER_SLOT_FIRST + (k - RD_TARGET_COUNT);
+        const uint32_t id = rd_live_held_id(slot);
+        if (id == 0) {
+            continue;
+        }
+        Touch t;
+        memset(&t, 0, sizeof(t));
+        t.id = id;
+        t.stopL = -1;
+        walk(f, firstTouch, &t);
+        if (t.c == NULL || !t.reads) {
+            continue;
+        }
+        if (n < RD_LIVE_HELD_MAX) {
+            slots[n++] = slot;
+        } else {
+            ++*over;
+            if (at < cap) {
+                const int w = snprintf(names + at, cap - at, "%s%s",
+                                       *over == 1 ? "; not kept: " : ", ", rd_live_held_name(slot));
+                at += w > 0 ? (size_t)w : 0u;
+            }
+        }
+    }
+    if (n == 0) {
+        return 0;
+    }
+    const uint32_t pa = rhi_limits()->copyRowPitchAlign ? rhi_limits()->copyRowPitchAlign : 1u;
+    const uint32_t oa = rhi_limits()->copyOffsetAlign ? rhi_limits()->copyOffsetAlign : 1u;
+    size_t len = 0;
+    RdTargetRec *rec[RD_LIVE_HELD_MAX];
+    for (int k = 0; k < n; k++) {
+        RdTargetRec *t = rd__target_rec(rd_live_held_id(slots[k]));
+        const char *what = NULL;
+        if (!t || !t->live || !t->color.id) {
+            what = "is not made here";
+        } else if (t->format != RHI_FMT_RGBA8_UNORM && t->format != RHI_FMT_RGBA8_UINT) {
+            what = "is not of a four-byte format";
+        } else if ((t->tw * 4u) % pa != 0) {
+            what = "has rows the copy's row pitch does not take";
+        }
+        if (what) {
+            snprintf(text, sizeof(text), "%s %s", rd_live_held_name(slots[k]), what);
+            h->why = text;
+            return -1;
+        }
+        rec[k] = t;
+        len = (len + oa - 1u) / oa * oa;
+        h->e[k].slot = slots[k];
+        h->e[k].alsoSlot = RD_LIVE_HELD_NONE;
+        h->e[k].w = t->tw;
+        h->e[k].h = t->th;
+        h->e[k].offset = (uint32_t)len;
+        len += (size_t)t->tw * t->th * 4u;
+    }
+    h->bytes = (uint8_t *)malloc(len);
+    if (!h->bytes) {
+        h->why = "no memory for the history's bytes";
+        return -1;
+    }
+    h->len = len;
+    for (int k = 0; k < n; k++) {
+        RdTargetRec *t = rec[k];
+        const size_t size = (size_t)t->tw * t->th * 4u;
+        if (!rd__read_rhi_texture(t->color, &t->colorState, t->tw, t->th, h->bytes + h->e[k].offset,
+                                  size)) {
+            snprintf(text, sizeof(text), "%s could not be read back", rd_live_held_name(slots[k]));
+            h->why = text;
+            free(h->bytes);
+            h->bytes = NULL;
+            h->len = 0;
+            return -1;
+        }
+    }
+    h->n = n;
+    /* the names first, the ones not kept after them */
+    char tail[256];
+    snprintf(tail, sizeof(tail), "%s", cap ? names : "");
+    at = 0;
+    for (int k = 0; k < n && at < cap; k++) {
+        const int w = snprintf(names + at, cap - at, "%s%s %ux%u", k ? ", " : "",
+                               rd_live_held_name(slots[k]), h->e[k].w, h->e[k].h);
+        at += w > 0 ? (size_t)w : 0u;
+    }
+    if (at < cap && tail[0]) {
+        snprintf(names + at, cap - at, "%s", tail);
     }
     return n;
 }

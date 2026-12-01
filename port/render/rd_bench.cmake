@@ -126,6 +126,29 @@ if(ICO_RUN_TESTS AND TARGET rd_replay_tool)
     endif()
 endif()
 
+# rd_bench_hist_ab (test/rd_bench_hist_ab.cmake): rd_replay_tool --bench 1
+# --bench-candidates on lavapipe over the fixtures of
+# test/fixtures/lists/bench_hist.txt (a motion blur reading DISPLAY) at
+# Original 4:3, with the tests' fake: the picture check's history (the
+# targets the frame reads before it writes them, rd_live_held_take) written
+# back before each compared replay, the baseline against itself 0 differing
+# and every exact candidate but the fake 0; the mutant ICO_RD_BENCH_HIST=0
+# must show a difference.  No device: SKIP.
+if(ICO_RUN_TESTS AND TARGET rd_replay_tool)
+    file(MAKE_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/bench_hist_ab")
+    add_test(NAME rd_bench_hist_ab
+             COMMAND "${CMAKE_COMMAND}" -DTOOL=$<TARGET_FILE:rd_replay_tool>
+                     -DFIXTURE_TOOL=$<TARGET_FILE:rd_fixture_tool>
+                     "-DFIXTURES=${ICO_FIXTURE_DIR}" "-DFIXTURE_HELPERS=${ICO_FIXTURE_HELPERS}"
+                     "-DLIST=${ICO_FIXTURE_DIR}/lists/bench_hist.txt"
+                     "-DOUT=${CMAKE_CURRENT_BINARY_DIR}/bench_hist_ab"
+                     -P "${CMAKE_CURRENT_SOURCE_DIR}/test/rd_bench_hist_ab.cmake")
+    set_tests_properties(rd_bench_hist_ab PROPERTIES SKIP_REGULAR_EXPRESSION "SKIP:" TIMEOUT 3600)
+    if(_env)
+        set_tests_properties(rd_bench_hist_ab PROPERTIES ENVIRONMENT "${_env}")
+    endif()
+endif()
+
 # rd_bench_lamp_undo_ab (test/rd_bench_lamp_undo_ab.cmake): rd_replay_tool
 # --bench 1 --bench-candidates on lavapipe over the fixtures of
 # test/fixtures/lists/bench_lamp_undo.txt (the PowerVR phone's lamps frame,

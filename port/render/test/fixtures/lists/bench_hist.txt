@@ -1,0 +1,7 @@
+# Fixtures for rd_bench_hist_ab (port/render/test/rd_bench_hist_ab.cmake: the bench's picture
+# check on a frame whose picture reads the picture before, the history written back before each
+# compared replay against a mutant that skips it): fixture names of this repository
+# (port/render/test/fixtures/NAME.rdfix), a name a line.
+#
+# the lightning at 4:3: list 7's motion blur at FIX 36 reads DISPLAY (rd_mblur_pass_ab's list)
+fx-lightning-0300

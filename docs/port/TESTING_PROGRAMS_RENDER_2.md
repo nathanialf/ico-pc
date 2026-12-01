@@ -1621,6 +1621,24 @@ tests, from `rd_store_plan_test.c` to `rd_glow_light_ab.cmake`. The entries read
   FAILS): every variant ran (the path ran: each fixture's declared `bench_variants`), a baseline's presented picture after the bench byte for byte the one
   before it (unless two baselines before it already differ: a feedback effect, said so), and each
   variant line the list names. No device: SKIP.
+- `rd_bench_hist_ab.cmake` (`rd_bench_hist_ab`; `rd_bench.cmake`): `rd_replay_tool --bench 1
+  --bench-candidates` on lavapipe over the fixtures of
+  `port/render/test/fixtures/lists/bench_hist.txt` (a motion blur reading DISPLAY; a listed fixture
+  that is absent FAILS) at Original 4:3 with a 640x480 present and the tests' fake
+  (`ICO_RD_BENCH_FAKE=1`): the picture check's history written back (its line names DISPLAY, its
+  replays above 0), the baseline against itself 0 differing of at least 1, and every exact
+  candidate but the fake 0 differing; the mutant `ICO_RD_BENCH_HIST=0` says it skipped the write
+  back and shows a difference (the replay after the fake's reads the DISPLAY the fake left). No
+  device: SKIP. Why: a frame whose picture reads the picture before (the motion blur's DISPLAY, the
+  aura's FEED128 or FEED_HELD, DISPLAY_HELD, PRE_HELD) drew each compared replay over what the
+  replay before left, so on the Pixel 4 XL 103 of 103 comparisons of such a frame differed on one
+  pause, the baseline against itself included. `rd_bench_run.c` `histOn` reads those targets back
+  once before the check (`rd_live_held.h` `rd_live_held_take`, at most 4) and the live check's
+  write back (`rd_upload.c`) puts them back at the head of every replay of the check, the why's
+  and the gated candidates', off before the last records. Its line: `bench: frame 2 | the picture
+  check's history: 2 targets' bytes written back before each compared replay (DISPLAY 3040x1440,
+  FEED128 256x128; 17216 KB), 412 replays started from them`, or `none (...)`, or `not written
+  back (<why>): ...`.
 - `rd_bench_lamp_undo_ab.cmake` (`rd_bench_lamp_undo_ab`; `rd_bench.cmake`): `rd_replay_tool
   --bench 1 --bench-candidates` on lavapipe over the fixtures of
   `port/render/test/fixtures/lists/bench_lamp_undo.txt` (the Pixel's opening lamps frame; a listed

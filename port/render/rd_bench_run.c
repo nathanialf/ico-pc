@@ -8,6 +8,7 @@
 #include "rd_bench.h"
 #include "rd_bench_why.h"
 #include "rd_cost_split.h" /* the baseline's traffic by piece */
+#include "rd_live_held.h"  /* the picture check's history written back */
 #include "rd_native.h"     /* the native draw's gate (the gated candidate) */
 #if ICO_DIAG179
 #include "../platform/diag179_plan.h" /* IcoD179Res */
@@ -895,6 +896,97 @@ static int whyPhase(RdBenchFrame *b, const RdBenchRunCfg *cfg, const RdBenchRunC
     return stopped;
 }
 
+/* The picture check's history (rd_live_held.h rd_live_held_take): a frame
+   whose picture reads the picture before (the motion blur's DISPLAY, the
+   aura's FEED128 or FEED_HELD) drew each compared replay over what the
+   replay before it left, so on the Pixel 4 XL every comparison of such a
+   frame differed, the baseline against itself included.  The targets the
+   frame reads before it writes them are read back once before the check,
+   as the timed replays left them, and written back at the head of every
+   replay of the check, the why's and the gated candidates' (rd_upload.c
+   rd__live_held_restore_head, the live check's write back), so each starts
+   from the same bytes.  ICO_RD_BENCH_HIST=0 (the tests' mutant, no config
+   key) leaves them out. */
+static struct {
+    RhiBuffer up;
+    bool on, skipped;
+    int n, over;
+    size_t bytes;
+    const char *why;
+    char names[384];
+} s_hist;
+
+static void histOn(const RdBenchFrame *b)
+{
+    memset(&s_hist, 0, sizeof(s_hist));
+    rd_bench_settle();
+    RdLiveHeld h;
+    s_hist.n = rd_live_held_take(&b->f, &h, s_hist.names, sizeof(s_hist.names), &s_hist.over);
+    if (s_hist.n <= 0) {
+        s_hist.why = s_hist.n < 0 ? h.why : NULL;
+        return;
+    }
+    const char *e = getenv("ICO_RD_BENCH_HIST");
+    if (e != NULL && e[0] == '0') {
+        free(h.bytes);
+        s_hist.skipped = true;
+        s_hist.why = "ICO_RD_BENCH_HIST=0, the tests' mutant";
+        return;
+    }
+    s_hist.up = rhi_create_buffer(
+        &(RhiBufferDesc){h.len, RHI_BUF_COPY_SRC, RHI_MEM_UPLOAD, "rd bench history"});
+    uint8_t *m = s_hist.up.id ? rhi_map_buffer(s_hist.up) : NULL;
+    if (m == NULL) {
+        free(h.bytes);
+        if (s_hist.up.id) {
+            rhi_destroy_buffer(s_hist.up);
+            s_hist.up = (RhiBuffer){0};
+        }
+        s_hist.why = "no memory for the write back's buffer";
+        return;
+    }
+    memcpy(m, h.bytes, h.len);
+    rhi_unmap_buffer(s_hist.up);
+    s_hist.bytes = h.len;
+    free(h.bytes);
+    rd_live_held_restore_on(s_hist.up, &h); /* the entries; the bytes are the buffer's */
+    s_hist.on = true;
+}
+
+/* off again, and the line: the targets, the replays that started from them */
+static void histOff(const RdBenchRunCb *cb, int frame)
+{
+    rd_bench_settle();
+    const char *why = NULL;
+    const uint32_t done = s_hist.on ? rd_live_held_restore_status(&why) : 0u;
+    rd_live_held_restore_off();
+    if (s_hist.up.id) {
+        rhi_destroy_buffer(s_hist.up); /* waits for the frames in flight (rhi.h) */
+        s_hist.up = (RhiBuffer){0};
+    }
+    char line[768];
+    if (s_hist.on) {
+        snprintf(line, sizeof(line),
+                 "bench: frame %d | the picture check's history: %d target%s bytes written back "
+                 "before each compared replay (%s; %zu KB), %u replays started from them%s%s",
+                 frame, s_hist.n, s_hist.n == 1 ? "'s" : "s'", s_hist.names, s_hist.bytes / 1024u,
+                 done, why ? "; the last not: " : "", why ? why : "");
+    } else if (s_hist.n == 0 && s_hist.over == 0) {
+        snprintf(line, sizeof(line),
+                 "bench: frame %d | the picture check's history: none (the frame reads no target "
+                 "before it writes it)",
+                 frame);
+    } else {
+        snprintf(line, sizeof(line),
+                 "bench: frame %d | the picture check's history: not written back (%s): each "
+                 "compared replay starts from what the one before left%s%s",
+                 frame, s_hist.why ? s_hist.why : "?", s_hist.skipped ? " in " : "",
+                 s_hist.skipped ? s_hist.names : "");
+    }
+    s_hist.on = false;
+    say(cb, line);
+}
+
 /* the check's lines (after the timed ones) */
 static void picEmit(const RdBenchRunCb *cb, RdBenchRunOut *out)
 {
@@ -1084,6 +1176,10 @@ int rd_bench_run_frame(RdBenchFrame *b, int frame, int frames, int kind, const R
     }
     /* the picture check, after every timed block (bench_pic.h), and the
        condition of each difference it found */
+    const bool hist = !stopped && picSet(cfg->set) && cfg->picRounds > 0;
+    if (hist) {
+        histOn(b); /* every compared replay from the same history */
+    }
     if (!stopped) {
         stopped = picPhase(b, frame, frames, cfg, cb);
         if (!stopped && picSet(cfg->set)) {
@@ -1096,6 +1192,9 @@ int rd_bench_run_frame(RdBenchFrame *b, int frame, int frames, int kind, const R
         }
         if (!stopped && picSet(cfg->set)) {
             stopped = gatePhase(b, frame, cfg, cb);
+        }
+        if (hist) {
+            histOff(cb, frame);
         }
     } else {
         s_pic.why = "the bench stopped before it";
