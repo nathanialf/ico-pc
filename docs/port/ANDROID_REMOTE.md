@@ -294,12 +294,16 @@ python3 -I tools/phone_run.py --device HOST:PORT pull --label LABEL
   itself; its files pulled into `<out>/<label>/title/` and each of its frames' baseline (the
   CSV's first row of the frame: the picture and GPU ms) named in the summary. With
   `--skip-opening-scenes`: `title` and the title run stopped instead. Then `new-game`, then no
-  command at all until the status says `control=1` and `first_room=1`
-  (every scene plays in full), the status written once a second from the start's first one to
+  command at all until the status says `control=1` and `first_room=1` and keeps saying it for
+  `--control-settle` Main ticks (30; on a phone a scene's change was seen to show the
+  play layout, and `control=1`, for three or four ticks, the first room's among them, before
+  its letterboxed shot) (every scene plays in full), the status written once a second from the start's first one to
   `<out>/<label>/scenes.csv` (`uptime`, `stage_no`, `stage`, `screen`, `control`, `first_room`,
   `fps`, `gpu_ms`, `main_tick`, `thermal`, `battery_c`); then `stick l up` for `--walk` ticks,
   a wait (nothing sent, at most `--keep-timeout`, 120 s) until `bench_list` holds the first
-  room's play frame (`play3`, kept by the bench after 60 pictures of play), `pause`, `bench-run` (the bench's own order: the first room in play first, then the effects'
+  room's play frame (`play3`, kept by the bench after 60 pictures of play), `--play-seconds`
+  (25) of play with nothing sent and the status recorded (the log's 10 s blocks of play in the
+  first room; the summary names it `stage 3 play` apart from the room's shot), `pause`, `bench-run` (the bench's own order: the first room in play first, then the effects'
   frame, then the scenes' frames as kept: the boat, the halls) and a pull; while the manifest's
   `held` is above 0, `unpause`, `pause`, `bench-run` and a pull again, at most `--pauses` runs
   (default 4). Its summary names each stage's range of pictures a second and GPU ms:
