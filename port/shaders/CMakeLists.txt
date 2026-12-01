@@ -535,6 +535,11 @@ ico_add_shader(fx_plain_ps fx_sprite.hlsl fx_sprite_ps fragment DEFINES ICO_FX_P
 # AURA_WORK into WORK0, the glow's blended WORK sprites; port/render/rd_fx_blend.c, behind its
 # start-up self-test against fx_sprite_ps), on every backend
 ico_add_shader(fx_blend_ps fx_sprite.hlsl fx_sprite_ps fragment DEFINES ICO_FX_BLEND=1)
+# fx_plain_ps for a sprite drawn by the area box on both axes from an RGBA32 source over a window of
+# 9 x 13 taps at immediate offsets (ICO_FX_BOX, box_fixed.hlsli: the glow's WORK2 into WORK0 at the
+# Pixel 4 XL's 3.75 x 3.214; port/render/rd_fx_box.c, over the fragments whose taps lie inside the
+# source, behind its start-up self-test against fx_plain_ps), on every backend
+ico_add_shader(fx_box9x13_ps fx_sprite.hlsl fx_sprite_ps fragment DEFINES ICO_FX_BOX=1)
 # sprite_ps for the shadow composites and levels alone (ICO_SPRITE_COMP: the flags they draw with
 # held as constants, every other branch left out; port/render/rd_comp_spec.c, behind its start-up
 # self-test against sprite_ps): Vulkan only in use (rd_comp_spec.c makes the module on Vulkan

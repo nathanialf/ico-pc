@@ -83,7 +83,8 @@ static const char *const expectedTiler[] = {"date_clear_ps",    "date_stencil_ps
  * port/render/rd_fx_plain.c), and fx_mblur_ps with the motion blur's forms
  * (ICO_FX_MB_FORMS; port/render/rd_mblur_forms.c), and fx_sprite_ps with the
  * blend and the destination read held on (ICO_FX_BLEND;
- * port/render/rd_fx_blend.c) */
+ * port/render/rd_fx_blend.c), and fx_plain_ps with the area box at fixed taps
+ * (ICO_FX_BOX; port/render/rd_fx_box.c) */
 static const char *const expectedDiet[] = {"vu_np_ps",
                                            "vu_np_ps_nodual",
                                            "vu_texa_np_ps",
@@ -110,6 +111,7 @@ static const char *const expectedDiet[] = {"vu_np_ps",
                                            "sprite_a1x_ps_nodual",
                                            "fx_plain_ps",
                                            "fx_blend_ps",
+                                           "fx_box9x13_ps",
                                            "fx_mblur_forms_ps"};
 
 /* Motion blur: Smooth's accumulator (fx_sprite.hlsl; port/render/rd_blur_smooth.c) */

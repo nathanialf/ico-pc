@@ -40,6 +40,7 @@
 #include "rd_a1x_hw.h"
 #include "rd_fx_plain.h"
 #include "rd_fx_blend.h"
+#include "rd_fx_box.h"
 #include "rd_fog_early.h"
 #include "rd_turn_all.h"
 #include "rd_mblur_pass.h"
@@ -472,6 +473,9 @@ void rd_bench_switches_restore(void)
     if (s_sw.set[RD_BENCH_S_FX_BLEND]) {
         rd__fx_blend_force(-1);
     }
+    if (s_sw.set[RD_BENCH_S_FX_BOX]) {
+        rd__fx_box_force(-1);
+    }
     if (s_sw.set[RD_BENCH_S_FOG_EARLY]) {
         rd__fog_early_force(-1);
     }
@@ -728,6 +732,9 @@ static void switchSet(int sw)
         break;
     case RD_BENCH_S_FX_BLEND:
         rd__fx_blend_force(rd__fx_blend_on() ? 0 : 1);
+        break;
+    case RD_BENCH_S_FX_BOX:
+        rd__fx_box_force(rd__fx_box_on() ? 0 : 1);
         break;
     case RD_BENCH_S_FOG_EARLY:
         rd__fog_early_force(rd__fog_early_on() ? 0 : 1);
@@ -1761,10 +1768,22 @@ int rd_bench_candidates(const RdBenchFrame *b, RdBenchVariant *out, int max)
     if ((HAS(RD_BENCH_C_CHAIN) || HAS(RD_BENCH_C_AURA)) && rd__fx_plain_test_state(NULL) == 1) {
         cand(out, max, &n,
              rd__fx_plain_on()
-                 ? "the glow's WORK2 into WORK0 and other unblended sprites by fx_sprite_ps "
-                   "(not their own entry)"
+                 ? (rd__fx_box_on()
+                        ? "the glow's WORK2 into WORK0 and other unblended sprites by fx_sprite_ps "
+                          "(not their own entries: fx_plain_ps and the reduction's fixed taps)"
+                        : "the glow's WORK2 into WORK0 and other unblended sprites by fx_sprite_ps "
+                          "(not their own entry)")
                  : "the glow's WORK2 into WORK0 and other unblended sprites by fx_plain_ps",
              RD_BENCH_S_FX_PLAIN, 1);
+    }
+    /* the glow's reduction at fixed taps the other way, where its self-test
+     * passed: exact (rd_fx_box.c); with fx_plain_ps on (the split needs it) */
+    if (HAS(RD_BENCH_C_CHAIN) && rd__fx_box_test_state(NULL) == 1 && rd__fx_plain_on()) {
+        cand(out, max, &n,
+             rd__fx_box_on() ? "the glow's WORK2 into WORK0 by fx_plain_ps whole (not its fixed "
+                               "taps, fx_box9x13_ps)"
+                             : "the glow's WORK2 into WORK0 at fixed taps (fx_box9x13_ps)",
+             RD_BENCH_S_FX_BOX, 1);
     }
     /* the softening's SCENE into AA0 above 1x by its own entry the other
      * way, where its self-test passed: exact (rd_a1x_hw.c) */

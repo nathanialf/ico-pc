@@ -421,6 +421,22 @@ tests, from `rd_store_plan_test.c` to `rd_glow_light_ab.cmake`. The entries read
   draws and passes, arm 1 on with at least one sprite by `fx_blend_ps` and none more than seen;
   the path ran (`fx_blend_seen`, `fx_blend_taken`), some seen over the list at the two settings
   without the local read; `_sabotage`: the self-test refuses, arm 1 off with the same bytes.
+- `rd_fx_box_test.c` (`rd_fx_box`; `rd_fx_box.cmake`): the glow's reduction at fixed taps' pure
+  parts: the box's most taps an axis (9 across up to step 257, 13 down up to 385); the gate (the
+  glow's DrawCB, flags 0x2179 and steps 240 x 360, taken under `fx_plain_ps`'s key; another key, a
+  multisampled one, a blend, the destination read, DATE, the fades fold, at 1x, untextured, a TEXA
+  format, steps past the window or not the box refused); `rd__fx_box_inside` on the self-test's two
+  cases and the Pixel 4 XL's glow with Full pixel's crop: every texel of the inside has its whole
+  window inside the source and its TEX0 size under both roundings of U s and either neighbour of the
+  crop's round (a C mirror of `fx_sprite_ps`'s su and the first tap), and the inside holds all but a
+  few edge columns and rows; a source too small has none; `rd__fx_box_rest` tiles the scissor with
+  the inside, each texel once; `box_fixed.hlsli`'s 9 x 13 window and `common.hlsli`'s box bounds.
+- `rd_fx_box_ab.cmake` (`rd_fx_box_ab`, `rd_fx_box_sabotage`; `rd_fx_box.cmake`): the fixtures of
+  `test/fixtures/lists/fx_box.txt`, `ICO_RD_FX_BOX=0` against `=1`, at the Pixel 4 XL's Enhanced
+  window, Original 1x, Enhanced 2x and without dual-source blending: every PNG the same bytes, the
+  same passes and no fewer draws, arm 1 on with none more than seen; the path ran (`fx_box_seen`,
+  `fx_box_taken`), taken over the list at the scaled settings; `_sabotage`: the self-test refuses,
+  arm 1 off with the same bytes.
 - `rd_fog_early_test.c` (`rd_fog_early`; `rd_fog_early.cmake`): the fog inside SCENE's pass's pure
   parts: the scan (the last command that may write SCENE's depth before the frame's first fog and
   its list for each command kind: a draw or post sprite with the write on, a clear of the depth, a

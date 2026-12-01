@@ -1,0 +1,11 @@
+# rd_fx_box_ab and rd_fx_box_sabotage (port/render/test/rd_fx_box_ab.cmake): the glow's WORK2 into
+# WORK0 above 1x with its inside by fx_box9x13_ps against fx_plain_ps whole.  A name a line; a
+# QUANTITY OP VALUE word declares what the fixture shows at the Pixel 4 XL's setting
+# (rd_fixture_list_props.cmake).
+#
+# the Pixel 4 XL's opening lamps (848x448 GS: WORK2 at 3.585 x 3.214, steps 229 x 360): split
+fx-lamps-opening fx_box_seen>=1 fx_box_taken>=1
+# the opening's sun (848x448 GS): the chain drawn whole, the same reduction
+fx-opening-sun fx_box_seen>=1 fx_box_taken>=1
+# the title's castle (512x512 GS: 5.94 x 2.81, steps 380 x 360: past the window), kept whole
+fx-boot-0200 fx_box_seen>=1
