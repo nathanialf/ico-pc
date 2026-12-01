@@ -11,7 +11,7 @@
 # fx-mali-frame at the Pixel 4 XL's setting with ICO_RD_CHECKS_WATCH=1: the round's line with 0
 # out of order and 0 made or drawn by a unit during another's check, the times line naming the
 # checks the tool runs; the mutant ICO_RD_VU_LEAN=leak named by its line.  No device: SKIP.
-target_sources(ico_render PRIVATE rd_start_checks.c)
+target_sources(ico_render PRIVATE rd_start_checks.c rd_log_repeat.c)
 
 add_executable(rd_start_checks_test test/rd_start_checks_test.c)
 target_compile_options(rd_start_checks_test PRIVATE ${ICO_SEMANTIC_OPTIONS} ${ICO_PORT_WARNINGS})
