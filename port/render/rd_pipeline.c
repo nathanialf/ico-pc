@@ -123,6 +123,7 @@
 #include "rd_aura_rows.h"
 #include "rd_vu_pm.h"
 #include "rd_menu_lean.h"
+#include "rd_count_straight.h"
 #include "rd_mblur_forms.h"
 #include "rd_mblur_gather.h"
 #include "rd_soft_fold.h"
@@ -1471,6 +1472,9 @@ static void keyFsName(const RdPipeKeyInt *k, char *out, size_t size)
     }
     if (rd__mlean_fs_name(k->fs)) {
         f = rd__mlean_fs_name(k->fs); /* rd_menu_lean.c */
+    }
+    if (rd__count_straight_fs_name(k->fs)) {
+        f = rd__count_straight_fs_name(k->fs); /* rd_count_straight.c */
     }
     if (k->dst == RHI_DST_READ_STORAGE) {
         snprintf(out, size, "%s_dstrov", f);
@@ -4808,6 +4812,10 @@ RdKeyFamily rd__pipe_key_family(const RdPipeKeyInt *k)
     case RD_FS_BOX_REDUCE:
     case RD_FS_SHADOW_COUNT:
     case RD_FS_SHADOW_COUNT_LOAD:
+    case RD_FS_SCS3: /* the count by a fixed window (rd_count_straight.c) */
+    case RD_FS_SCS4:
+    case RD_FS_SCS5:
+    case RD_FS_SCS6:
         return RD_KF_SHADOW;
     case RD_FS_FOG:
     case RD_FS_FOG_BUFFER:

@@ -45,7 +45,8 @@
 #include <stdlib.h>
 #include <string.h>
 
-#include "rd_cost_split.h" /* the rc bench's row: the count's pass left out */
+#include "rd_cost_split.h"     /* the rc bench's row: the count's pass left out */
+#include "rd_count_straight.h" /* the count by a fixed window (rd_count_straight.c) */
 #include "rd_internal.h"
 #include "rd_replay.h"
 #include "rd_shadow_box.h"
@@ -651,11 +652,17 @@ bool rd__shadow_one_draw(Replay *r, RdTargetRec *tc, RdTargetRec *td, uint32_t s
     cb.mode[0] = lim->stencilViewChannel; /* the stencil's channel in its view */
     cb.mode[1] = load ? 1u : 0u;          /* the loads, else four texels a gather */
     if (!off) {
+        /* this draw by the fixed window where its gate takes it
+         * (rd_count_straight.c); the full-size pass keeps shadow_count_ps */
+        IcoDrawCB drawCb = cb;
+        RdPipeKeyInt drawKey = k;
+        RhiPipeline drawPipe = pipe;
+        rd__count_straight_pick(&drawCb, &drawKey, &drawPipe);
         rd__replay_viewport(tc->w, tc->h);
         rhi_cmd_set_scissor(cl, boxed ? &box : &all);
-        rd__set_pipeline(cl, pipe, &k);
+        rd__set_pipeline(cl, drawPipe, &drawKey);
         rd__bind_uniform(cl, 0, rd__frame_group(tc->w, tc->h, 0.0f, 0.0f));
-        rd__bind_uniform(cl, 1, rd__draw_group(&cb));
+        rd__bind_uniform(cl, 1, rd__draw_group(&drawCb));
         rhi_cmd_set_bind_group(cl, 2, g2);
         if (!boxed || (box.w && box.h)) {
             rd__replay_draw(cl, 3, 0, 1); /* an empty box: the clear alone */

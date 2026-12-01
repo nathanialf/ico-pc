@@ -1905,6 +1905,28 @@ median, the volumes' own box 25 % (a model of the map over the dumps' list 3; th
 itself is their vertices' extent, already the bound of their triangles). The replayed vertices are the ones mapped
 (after the keep frame's hold and the Full pixel extension).
 
+**The triangles clipped to the picture** (`rd_sb_extent_add_tri`, `rd__shadow_box_clip_mode`). A
+volume's triangle can reach far past the picture (one from a light low to the side, or a strip whole
+past an edge), and its vertices then take the count's box to that edge although nothing of it is
+drawn there. With the clip on, each triangle of `rd__shadow_box_strip_v` / `_f` is clipped to the
+target 4 GS pixels wider each side (in double, from its clamped 12.4 vertices) and the corners of
+its part inside, rounded outward to whole sixteenths, make the extent; a triangle wholly outside adds
+nothing. A triangle's pixels inside the target lie inside its clipped part, so the stencil outside
+that extent is the reset's 0 as before: the same bytes, a box never larger. On the Pixel 4 XL's
+fixed frames (a model of the box over the dumps' list 3) the hall's statue frame goes from 68.4 % of
+the picture to 28.5 %, the title's dark picture from 100 % to 80.8 %, the lamps picture with a
+volume from 87.9 % to 79.8 %; the frames whose volumes stay inside are unchanged (the volumes'
+footprints themselves cover 48 to 60 % of the dear frames' pictures, so no box from the CPU's data
+alone goes much lower there). On in a release candidate (`RD_SB_CLIP_DEFAULT`), off in a release;
+`ICO_RD_SHADOW_CLIP=0|1|sabotage` ([TESTING.md](TESTING.md)); the rc bench's row "the shadow
+count's box from the volumes' vertices (not their triangles clipped to the picture)" draws the other
+way. The 10 s clause after the box's: `; triangles clipped: N of M counts' boxes smaller than the
+vertices' (P % of their GS pixels)`; once: `rd: shadow box: the count's box from the volumes'
+triangles clipped to the picture, A of the vertices' B GS pixels (...), frame F (the same bytes;
+reported once)`; `--stats`: `stats: shadow clip on|off|sabotage: the last count's box A GS pixels,
+the volumes' vertices' B`. Tests: `rd_shadow_box` (the clip's cases), `rd_shadow_clip_ab` and
+`rd_shadow_clip_sabotage` ([TESTING_PROGRAMS_RENDER_2.md](TESTING_PROGRAMS_RENDER_2.md)).
+
 **Which commands are what** (`rd__shadow_box_scan_cmd`, in the store plan's walk, by its
 ordinals): a resolve makes its colour target a source; a screen sprite textured from a source (its
 RGBA view, RGBA32 texels) in the level's form that covers its whole target at scale 1 makes that
@@ -1939,6 +1961,74 @@ and `1` at the PowerVR phone's profile, the Mali's, the B-spline at 2x and MSAA 
 every target byte for byte ([TESTING_PROGRAMS_RENDER.md](TESTING_PROGRAMS_RENDER.md)). The shadow
 count's own self-test (`rd_shadow_selftest`) compares the one draw, now over its box, with the
 seven draws byte for byte on the device at start.
+
+## The shadow count by a fixed window
+
+The shadow count's one draw (`shadow_count_ps`, [The shadow count in one draw](#the-shadow-count-in-one-draw))
+averages at each GS pixel the table texels of the stencil texels its box covers: two loops over the
+box (3.73 x 3.21 stencil texels a GS pixel on the Pixel 4 XL), a branch a texel and one a run of equal
+values. On that phone it is list 3's one module with loops (3,553 SPIR-V words, 100 blocks, 42
+conditional branches), and its pass measured 1.7 to 3.5 ms on the frames whose volumes' box is most
+of the picture against about none where the box is small. `shadow_count_straight3_ps` to
+`shadow_count_straight6_ps` (`port/shaders/shadow_count_straight.hlsl`,
+`port/render/rd_count_straight.c`) draw the same pass with the same DrawCB and bindings over a fixed
+window of N x N stencil texels from the box's first one (N = floor(f) + 2 for the larger scale f,
+which no box exceeds: 5 on the Pixel 4 XL, 6 on the PowerVR phone): the stencil by gathers at
+constant offsets from one corner, each term's weight its overlap inside the box and +0.0 past it,
+each term's table texel loaded. One block, no loop, no branch (the window of 5: 2,558 words, 9
+gathers and 25 table loads). The same terms are added in the same order and every extra term is
++0.0, which leaves the sum as it is, so the count holds the same bytes; the unit test
+`rd_count_straight` writes both entries out in C and compares every GS pixel at six scales. The
+gate: the gathers in force (not the loads), the stencil in the view's red channel, a window for
+the scale. The full-size count above the cap of 3 (the levels at the scene's scale) keeps
+`shadow_count_ps`.
+
+The start-up check `count straight` (after the fog's, so the shadow count's own check has chosen
+its gathers; again at a new SCENE size) makes the window's module and replays the shadow count's
+band frame on SCENE three times: `shadow_count_ps`, the window, `shadow_count_ps` again, the count
+compared texel for texel. On in a release candidate (`RD_COUNT_STRAIGHT_DEFAULT`), off in a release
+and for a start after a lost one (`ICO_LOSS_ROW`); `ICO_RD_COUNT_STRAIGHT=0|1|sabotage`
+([TESTING.md](TESTING.md)). The rc bench's row "the shadow count by shadow_count_ps (not its fixed
+window, ...)" draws the other way. Lines: `rd: count straight: on (self-test passed: N texels of
+the count the same as shadow_count_ps's at WxH from TWxTH stencil texels, by
+shadow_count_straight5_ps)`; once `rd: count straight: the shadow count by
+shadow_count_straight5_ps (3.728 x 3.214 stencil texels a GS pixel, 5 x 5 texels a window), frame
+F (reported once)`; a reason it kept `shadow_count_ps` once each; the 10 s `window: count straight:
+N of M shadow counts by a fixed window (...), K by shadow_count_ps (... off, ... scale, ... form,
+... pipeline)`; `--stats`: `stats: count straight on|off (self-test ...): N shadow counts by a
+fixed window (...)`. Tests: `rd_count_straight`, `rd_count_straight_ab`,
+`rd_count_straight_sabotage` ([TESTING_PROGRAMS_RENDER.md](TESTING_PROGRAMS_RENDER.md)).
+
+## The glow's reduction in two passes
+
+On the opening's lamp and dark pictures on the Pixel 4 XL the glow draws WORK2's clear, the mask of
+SCENE into WORK2 (`fx_mask_straight_ps`) or the lamps' meshes into it (`vu_np_ps`), the reduction of
+WORK2 into WORK0 above 1x, the blur (`fx_glowblur_ps`, two small passes) and the paste of WORK3 onto
+SCENE (`fx_paste_straight_ps`: 4 loads, one block). The rc bench put the whole glow at 10.6 to
+11.2 ms there, the reduction alone at 4.35 to 4.5 and the paste at 3.1 to 4.0, the rest inside the
+noise. The reduction is 408 x 128 WORK0 texels, each the area box of 7.5 x 11.25 WORK2 texels:
+`fx_box9x13_ps`, 117 loads at fixed offsets and their weights for each of only 52,224 texels.
+
+The aura's feedback read ([The aura's feedback read](#the-auras-feedback-read), `rd_aura_box.c`)
+reads through the same area box and is already drawn in two passes: the box's rounded rows into a
+ROWBOX (RGBA16 UINT, the destination's width x the source's height) by `fx_aura_rows16_ps` (16 loads
+at immediate offsets) or `fx_aura_rows_ps`, then the destination's own draw summing them
+(`fx_aura_sum_ps`). Its proof of the same bytes holds for any destination at its GS size at scale 1
+read through that box, so `rd_glow_box.c` lets the path take the glow's WORK2 into WORK0 as well
+(WORK0 checked as FEED128 is), with a ROWBOX of its own (408 x 1440 on the phone, 4.5 MB) so the
+aura's and the glow's never remake each other's: 587,520 ROWBOX texels of 16 loads and 52,224 WORK0
+texels of about 12 row reads, one pass more. On in a release candidate (`RD_GLOW_BOX_DEFAULT`), off
+in a release and for a start after a lost one; `ICO_RD_GLOW_BOX=0|1|sabotage`
+([TESTING.md](TESTING.md)); no start-up check of its own (the aura's two passes have none: integer
+arithmetic, proven; the rows' fixed window has `aura rows`). The rc bench's row "the glow's WORK2
+into WORK0 in one pass (not two: its rows into ROWBOX, then their sum)" draws the other way. Lines:
+`rd: glow box: on (...)` at the first glow read, `rd: glow box: ROWBOX 408x1440 made (RGBA16 UINT,
+4.5 MB)`, once `rd: glow box: the glow's WORK2 into WORK0 in two passes (ROWBOX WxH, then WORK0's
+sum), frame F (reported once)`, a reason it kept one pass once each; the 10 s `window: glow box: N
+of M glow reductions in two passes (ROWBOX WxH), K in one (...)`; `--stats`: `stats: glow box on|off:
+N glow reductions in two passes, K in one (...)`. The rows' entry is counted on the aura rows' line
+too (`window: aura rows: ...`). Tests: `rd_glow_box_ab`, `rd_glow_box_sabotage`
+([TESTING_PROGRAMS_RENDER.md](TESTING_PROGRAMS_RENDER.md)).
 
 ## The shadow tiles' masks
 

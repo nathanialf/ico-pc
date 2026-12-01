@@ -1,0 +1,13 @@
+# rd_count_straight_ab and rd_count_straight_sabotage (port/render/test/rd_count_straight_ab.cmake):
+# the shadow count at its GS size by a fixed window of stencil gathers (rd_count_straight.c)
+# against shadow_count_ps, at the Pixel 4 XL's setting (Enhanced 3040x1440 Full height: 3.73 x
+# 3.21 stencil texels a GS pixel, the 5 window) and the PowerVR phone's Enhanced (2364x1080 Full
+# height and pixel: the 6 window).  A name a line, no QUANTITY words: each fixture's counts by the
+# window are the test's report (over the list and the settings, at least one is required).  Each
+# draws a shadow window with volumes (lists/shadow_cuts.txt declares shadow_volume_draws>=1).
+#
+# a character's shadow at 21:9
+fx-shadow-wide
+# the opening's dark and sun pictures
+fx-opening-dark
+fx-opening-sun

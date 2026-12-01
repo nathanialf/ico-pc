@@ -377,6 +377,16 @@ enum {
     /* the pause menu's textured screen draws by their own entries
        (rd_menu_lean.c rd__mlean_force), the other way; exact */
     RD_BENCH_S_MENU_LEAN,
+    /* the shadow count's box from the volumes' triangles clipped to the
+       picture (rd_shadow_box.c rd__shadow_box_clip_force), the other way:
+       their vertices' extent; exact */
+    RD_BENCH_S_SB_CLIP,
+    /* the shadow count by a fixed window of stencil gathers (rd_count_straight.c
+       rd__count_straight_force), the other way; exact */
+    RD_BENCH_S_COUNT_STRAIGHT,
+    /* the glow's WORK2 into WORK0 in two passes (rd_glow_box.c rd__glow_box_force), the other
+       way; exact */
+    RD_BENCH_S_GLOW_BOX,
     RD_BENCH_S_COUNT
 };
 

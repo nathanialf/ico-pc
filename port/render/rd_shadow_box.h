@@ -55,6 +55,16 @@ typedef struct RdSbExtent {
 /* a vertex (12.4, clamped to 0..0xFFFF as rd_replay.c convVtx clamps it)
  * relative to the origin ox16, oy16 (12.4) into e */
 void rd_sb_extent_add(RdSbExtent *e, int32_t x16, int32_t y16, int32_t ox16, int32_t oy16);
+/* a triangle's three vertices (12.4, clamped as rd_sb_extent_add clamps
+ * them) relative to the origin, clipped to the w x h target
+ * RD_SB_COUNT_MARGIN GS pixels wider each side, its clipped polygon's
+ * corners (outward to whole 1/16 pixels) into e; false when none of it is
+ * inside (nothing added).  A triangle's pixels inside the target are inside
+ * its polygon there, so the extent of the clipped triangles bounds the
+ * stencil the volumes write inside the target as their vertices' extent
+ * does, and is never larger (rd__shadow_box_clip_mode) */
+bool rd_sb_extent_add_tri(RdSbExtent *e, const int32_t x16[3], const int32_t y16[3], int32_t ox16,
+                          int32_t oy16, uint32_t w, uint32_t h);
 /* the count's box of a w x h target: the extent's pixels, RD_SB_COUNT_MARGIN
  * wider each side, clipped to the target */
 RdSbBox rd_sb_count_box(const RdSbExtent *e, uint32_t w, uint32_t h);
@@ -152,5 +162,34 @@ void rd__shadow_box_empty_force(int mode);
 void rd__shadow_box_pop(const struct RdPerfRecord *rec);
 void rd__shadow_box_text(char *out, size_t size, size_t *at);
 void rd__shadow_box_stats(const struct RdPerfRecord *rec, char *out, size_t size);
+/* --stats: "shadow clip on|off|sabotage: the last count's box A GS pixels, the
+ * volumes' vertices' B" */
+void rd__shadow_box_clip_stats(char *out, size_t size);
+
+/* The count's box from the volumes' triangles clipped to the picture
+ * (rd_sb_extent_add_tri), not their vertices' extent: the same bytes (the
+ * stencil outside every triangle's part inside the target is the reset's
+ * 0, as outside the vertices' extent), a box no larger.  On the rc47
+ * frames of the Pixel 4 XL (build-host's SHADOW5 model over the dumps): the
+ * hall at stage 45 68.4 % of the picture to 28.5 %, the title's dark
+ * picture 100 % to 80.8 %, the lamps picture with a volume 87.9 % to 79.8
+ * %, the rest unchanged (a volume reaching past an edge is what it cuts).
+ * Defaults: on in a release candidate (ICO_RC_TOOLS), off in a release;
+ * ICO_RD_SHADOW_CLIP=0|1 (the tests' word, no config key); the rc bench's
+ * row draws the other way (rd_bench.c RD_BENCH_S_SB_CLIP). */
+#if defined(ICO_RC_TOOLS) && ICO_RC_TOOLS
+#define RD_SB_CLIP_DEFAULT 1
+#else
+#define RD_SB_CLIP_DEFAULT 0
+#endif
+/* 1 on, 0 off, 2 the sabotage (on, then the count's box cut at the target's
+ * middle column: the A/B's twin must see the picture change): the bench's
+ * force, else ICO_RD_SHADOW_CLIP, else the default; read at each shadow
+ * reset */
+int rd__shadow_box_clip_mode(void);
+/* ICO_RD_SHADOW_CLIP: -1 unset, 0, 1, 2 (sabotage) */
+int rd__shadow_box_clip_env(void);
+/* the bench: 0 off, 1 on, -1 back */
+void rd__shadow_box_clip_force(int on);
 
 #endif

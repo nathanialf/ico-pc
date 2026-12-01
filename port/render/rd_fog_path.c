@@ -1589,6 +1589,9 @@ bool rd_fog_selftest(void)
            in a game frame (rd_fog_one.c), and the fog's one case by its own
            entry (rd_fog_straight.c) */
         rd__checks_run(RD_CHECK_FOG_FILL, RD_CHECK_FOG_STRAIGHT, selftestName);
+        /* the shadow count by a fixed window (rd_count_straight.c), after the
+           count's own check chose its gathers or loads */
+        rd__checks_run(RD_CHECK_COUNT_STRAIGHT, RD_CHECK_COUNT_STRAIGHT, selftestName);
         /* what the window does after them is not the last test's */
         selftestName("the start after the self-tests");
         /* the checks' sizes, times and turns (rd_start_checks.h) */
@@ -1651,6 +1654,8 @@ void rd__fog_scene_remade(void)
         (void)rd__msaa_shadow_selftest(rd_aa_samples(rd__aa_requested()));
         rd__check_end(RD_CHECK_MSAA_SHADOW);
         rd__checks_run(RD_CHECK_FOG_FILL, RD_CHECK_FOG_STRAIGHT, NULL);
+        /* the count's window at the new scale (rd_count_straight.c) */
+        rd__checks_run(RD_CHECK_COUNT_STRAIGHT, RD_CHECK_COUNT_STRAIGHT, NULL);
     }
     char why[64];
     snprintf(why, sizeof(why), "a new SCENE size, %ux%u texels", t->tw, t->th);

@@ -52,6 +52,9 @@
 #include "rd_aura_rows.h"
 #include "rd_vu_pm.h"
 #include "rd_menu_lean.h"
+#include "rd_shadow_box.h"     /* the triangles clipped (RD_BENCH_S_SB_CLIP) */
+#include "rd_count_straight.h" /* the count by a fixed window (RD_BENCH_S_COUNT_STRAIGHT) */
+#include "rd_glow_box.h"       /* the glow's reduction in two passes (RD_BENCH_S_GLOW_BOX) */
 #include "rd_fog_early.h"
 #include "rd_turn_all.h"
 #include "rd_mblur_pass.h"
@@ -556,6 +559,15 @@ static void switchesRestore(void)
     if (s_sw.set[RD_BENCH_S_MENU_LEAN]) {
         rd__mlean_force(-1); /* rd_menu_lean.c */
     }
+    if (s_sw.set[RD_BENCH_S_SB_CLIP]) {
+        rd__shadow_box_clip_force(-1); /* rd_shadow_box.c */
+    }
+    if (s_sw.set[RD_BENCH_S_COUNT_STRAIGHT]) {
+        rd__count_straight_force(-1); /* rd_count_straight.c */
+    }
+    if (s_sw.set[RD_BENCH_S_GLOW_BOX]) {
+        rd__glow_box_force(-1); /* rd_glow_box.c */
+    }
     if (s_sw.set[RD_BENCH_S_FOG_EARLY]) {
         rd__fog_early_force(-1);
     }
@@ -909,6 +921,15 @@ static void switchSetHere(int sw)
         break;
     case RD_BENCH_S_MENU_LEAN:
         rd__mlean_force(rd__mlean_on() ? 0 : 1);
+        break;
+    case RD_BENCH_S_SB_CLIP:
+        rd__shadow_box_clip_force(rd__shadow_box_clip_mode() == 1 ? 0 : 1);
+        break;
+    case RD_BENCH_S_COUNT_STRAIGHT:
+        rd__count_straight_force(rd__count_straight_on() ? 0 : 1);
+        break;
+    case RD_BENCH_S_GLOW_BOX:
+        rd__glow_box_force(rd__glow_box_wanted() ? 0 : 1);
         break;
     case RD_BENCH_S_GLS_PASTE:
     case RD_BENCH_S_GLS_MASK:
@@ -2151,6 +2172,41 @@ int rd_bench_candidates(const RdBenchFrame *b, RdBenchVariant *out, int max)
                 : "the pause menu's textured draws by menu_tex_ps, menu_sheet*_ps (not sprite_ps, font_sheet_ps)",
             RD_BENCH_S_MENU_LEAN, 1);
     }
+    /* the shadow count's box from the volumes' triangles clipped to the
+     * picture the other way (rd_shadow_box.c): exact; the row moves only the
+     * count's box and what follows it (the levels', the composites', their
+     * DATE snapshot's areas) */
+    if (HAS(RD_BENCH_C_COMPOSITES) && HAS(RD_BENCH_C_VOLUMES)) {
+        cand(out, max, &n,
+             rd__shadow_box_clip_mode() == 1
+                 ? "the shadow count's box from the volumes' vertices (not their triangles "
+                   "clipped to the picture)"
+                 : "the shadow count's box from the volumes' triangles clipped to the picture",
+             RD_BENCH_S_SB_CLIP, 1);
+    }
+    /* the shadow count by a fixed window the other way, where its self-test
+     * passed (rd_count_straight.c): exact; the row changes only the count's
+     * entry at its GS size */
+    if (HAS(RD_BENCH_C_VOLUMES) && rd__count_straight_test_state(NULL) == 1) {
+        cand(out, max, &n,
+             rd__count_straight_on()
+                 ? "the shadow count by shadow_count_ps (not its fixed window, "
+                   "shadow_count_straight3_ps to _6_ps)"
+                 : "the shadow count by its fixed window (shadow_count_straight3_ps to _6_ps; "
+                   "not shadow_count_ps)",
+             RD_BENCH_S_COUNT_STRAIGHT, 1);
+    }
+    /* the glow's reduction in two passes the other way (rd_glow_box.c):
+     * exact; the row changes only how WORK2 is read into WORK0 */
+    if (HAS(RD_BENCH_C_CHAIN)) {
+        cand(out, max, &n,
+             rd__glow_box_wanted()
+                 ? "the glow's WORK2 into WORK0 in one pass (not two: its rows into ROWBOX, then "
+                   "their sum)"
+                 : "the glow's WORK2 into WORK0 in two passes (its rows into ROWBOX, then their "
+                   "sum)",
+             RD_BENCH_S_GLOW_BOX, 1);
+    }
     /* the straight-line entries the other way, each where its self-test
      * passed: exact (rd_fx_straight.c); each row changes only its own entry's
      * inside (the entry it replaces draws the whole sprite instead) */
@@ -2781,6 +2837,8 @@ static unsigned swFamily(int sw)
     case RD_BENCH_S_TENT_SKIP:
     case RD_BENCH_S_TENT_TWO:
     case RD_BENCH_S_STEP_HOIST:
+    case RD_BENCH_S_SB_CLIP:
+    case RD_BENCH_S_COUNT_STRAIGHT:
         return ICO_BENCH_FAM_SHADOWS;
     case RD_BENCH_S_ALPHA_DROP:
         return ICO_BENCH_FAM_SHADOWS | ICO_BENCH_FAM_NODUAL;
@@ -2795,6 +2853,7 @@ static unsigned swFamily(int sw)
     case RD_BENCH_S_PIPES_LAMPS4:
     case RD_BENCH_S_ARENA_OLD:
     case RD_BENCH_S_HELD_TWICE:
+    case RD_BENCH_S_GLOW_BOX:
         return ICO_BENCH_FAM_GLOW;
     case RD_BENCH_S_FX_PLAIN:
     case RD_BENCH_S_FX_BLEND:

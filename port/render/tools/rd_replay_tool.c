@@ -637,6 +637,8 @@
 #include "rd_aa0_rows.h"         /* --stats: the softening's AA0 in two steps */
 #include "rd_aura_rows.h"        /* --stats: the aura's rows at fixed taps */
 #include "rd_menu_lean.h"        /* --stats: the pause menu's textured draws' entries */
+#include "rd_count_straight.h"   /* --stats: the shadow count by a fixed window */
+#include "rd_glow_box.h"         /* --stats: the glow's reduction in two passes */
 #include "rd_fog_early.h"        /* --stats: the fog inside SCENE's pass */
 #include "rd_turn_all.h"         /* the present turned whole: its self-test, its line */
 #include "rd_mblur_pass.h"       /* --stats: the motion blur in SCENE's open pass */
@@ -3570,6 +3572,8 @@ int main(int argc, char **argv)
             printf("%s: stats: %s\n", dump, sc);
             rd__shadow_box_stats(pr, sc, sizeof sc); /* rd_shadow_box.c */
             printf("%s: stats: %s\n", dump, sc);
+            rd__shadow_box_clip_stats(sc, sizeof sc); /* the triangles clipped */
+            printf("%s: stats: %s\n", dump, sc);
             rd__shadow_tile_stats(pr, sc, sizeof sc); /* rd_shadow_tile.c */
             printf("%s: stats: %s\n", dump, sc);
             rd__no_volume_stats(pr, sc, sizeof sc); /* rd_no_volume.c */
@@ -3955,7 +3959,10 @@ int main(int argc, char **argv)
             printf("%s: stats: %s\n", dump, ct);
             rd__aura_rows_text(ct, sizeof(ct)); /* rd_aura_rows.c */
             printf("%s: stats: %s\n", dump, ct);
-            rd__mlean_text(ct, sizeof(ct)); /* rd_menu_lean.c */
+            rd__mlean_text(ct, sizeof(ct));          /* rd_menu_lean.c */
+            rd__count_straight_text(ct, sizeof(ct)); /* rd_count_straight.c */
+            printf("%s: stats: %s\n", dump, ct);
+            rd__glow_box_text(ct, sizeof(ct)); /* rd_glow_box.c */
             printf("%s: stats: %s\n", dump, ct);
         }
         /* the screen sprites', the fold's and the present's straight-line

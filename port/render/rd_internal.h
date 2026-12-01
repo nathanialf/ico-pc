@@ -1824,6 +1824,11 @@ typedef enum RdFsId {
     RD_FS_MENU_SHEET2, /* menu_sheet2_ps: font_sheet_ps's strip at scale 2 */
     RD_FS_MENU_SHEET3, /* menu_sheet3_ps */
     RD_FS_MENU_SHEET4, /* menu_sheet4_ps */
+    /* the shadow count by a fixed window of stencil gathers (rd_count_straight.h) */
+    RD_FS_SCS3, /* shadow_count_straight3_ps */
+    RD_FS_SCS4, /* shadow_count_straight4_ps */
+    RD_FS_SCS5, /* shadow_count_straight5_ps */
+    RD_FS_SCS6, /* shadow_count_straight6_ps */
     RD_FS_SLOTS
 } RdFsId;
 

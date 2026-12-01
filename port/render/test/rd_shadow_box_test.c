@@ -13,7 +13,11 @@
  *   3. whole-cover of a level (the GS's ceil rule), one pixel short not;
  *   4. a composite: SHADOW2 (106x64) over the 848x448 frame;
  *   5. union and clip;
- *   6. the 10 s clause and the --stats words from a made-up record. */
+ *   6. the 10 s clause and the --stats words from a made-up record;
+ *   7. the triangles clipped to the picture (rd_sb_extent_add_tri): one
+ *      inside (the vertices' box), one past the right edge and one above the
+ *      top (nothing), the margin's edge, a long one from far off the left
+ *      (its part inside); the mode's force. */
 #include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -68,6 +72,79 @@ static void testCount(void)
     b = rd_sb_count_box(&e, 848, 448);
     CHECK(!b.empty && b.x0 == 0 && b.x1 == 847 && b.y0 == 10 - RD_SB_COUNT_MARGIN,
           "clipped count box %d..%d x %d..%d", b.x0, b.x1, b.y0, b.y1);
+}
+
+/* the triangles clipped to the picture (rd_sb_extent_add_tri): the shapes
+ * the Pixel 4 XL's rc47 frames show (a hall at stage 45: a volume wholly
+ * past the right edge and long ones past the bottom; the title's dark
+ * picture: one from far off the left) */
+static void testTri(void)
+{
+    const int32_t ox16 = 1624 * 16, oy16 = 1824 * 16; /* 848x448 */
+    RdSbExtent e, v;
+    memset(&e, 0, sizeof(e));
+    memset(&v, 0, sizeof(v));
+    /* inside: the clipped triangle is the triangle, the box the vertices' */
+    const int32_t ax[3] = {(1624 + 100) * 16 + 8, (1624 + 140) * 16, (1624 + 120) * 16 + 3};
+    const int32_t ay[3] = {(1824 + 50) * 16, (1824 + 52) * 16 + 5, (1824 + 90) * 16 + 15};
+    bool any = rd_sb_extent_add_tri(&e, ax, ay, ox16, oy16, 848, 448);
+    for (int k = 0; k < 3; k++) {
+        rd_sb_extent_add(&v, ax[k], ay[k], ox16, oy16);
+    }
+    RdSbBox b = rd_sb_count_box(&e, 848, 448), c = rd_sb_count_box(&v, 848, 448);
+    CHECK(any && !b.empty && b.x0 == c.x0 && b.x1 == c.x1 && b.y0 == c.y0 && b.y1 == c.y1,
+          "inside: %d..%d x %d..%d against %d..%d x %d..%d", b.x0, b.x1, b.y0, b.y1, c.x0, c.x1,
+          c.y0, c.y1);
+    /* wholly past the right edge (GS 1047..1083 of 848, as the hall's):
+       nothing added, though its vertices take the box to the edge */
+    const int32_t rx[3] = {(1624 + 1047) * 16, (1624 + 1083) * 16, (1624 + 1060) * 16};
+    const int32_t ry[3] = {(1824 + 10) * 16, (1824 + 20) * 16, (1824 + 60) * 16};
+    any = rd_sb_extent_add_tri(&e, rx, ry, ox16, oy16, 848, 448);
+    for (int k = 0; k < 3; k++) {
+        rd_sb_extent_add(&v, rx[k], ry[k], ox16, oy16);
+    }
+    b = rd_sb_count_box(&e, 848, 448);
+    c = rd_sb_count_box(&v, 848, 448);
+    CHECK(!any && b.x1 == 140 + RD_SB_COUNT_MARGIN && c.x1 == 847,
+          "past the right edge: clipped to %d, vertices to %d", b.x1, c.x1);
+    /* wholly above the top (GS rows -224..-169, as the hall's): nothing */
+    const int32_t tx[3] = {(1624 + 392) * 16, (1624 + 405) * 16, (1624 + 400) * 16};
+    const int32_t ty[3] = {(1824 - 224) * 16, (1824 - 200) * 16, (1824 - 169) * 16};
+    CHECK(!rd_sb_extent_add_tri(&e, tx, ty, ox16, oy16, 848, 448), "above the top: nothing");
+    /* the margin: a triangle 3 pixels past the left edge is kept (inside
+       RD_SB_COUNT_MARGIN), one 5 past is not */
+    const int32_t m3[3] = {(1624 - 6) * 16, (1624 - 3) * 16, (1624 - 5) * 16};
+    const int32_t m5[3] = {(1624 - 9) * 16, (1624 - 5) * 16, (1624 - 7) * 16};
+    const int32_t my[3] = {(1824 + 100) * 16, (1824 + 100) * 16, (1824 + 104) * 16};
+    RdSbExtent f;
+    memset(&f, 0, sizeof(f));
+    CHECK(rd_sb_extent_add_tri(&f, m3, my, ox16, oy16, 848, 448) && f.maxX == -3 * 16,
+          "3 pixels past the left edge: kept to %d", f.maxX);
+    CHECK(!rd_sb_extent_add_tri(&f, m5, my, ox16, oy16, 848, 448), "5 past the left: nothing");
+    /* a long one from far off the left into the picture (the dark
+       picture's x -926..112): its part inside, not its vertices' */
+    RdSbExtent g;
+    memset(&g, 0, sizeof(g));
+    const int32_t lx[3] = {(1624 - 926) * 16, (1624 + 112) * 16, (1624 - 400) * 16};
+    const int32_t ly[3] = {(1824 + 400) * 16, (1824 + 200) * 16, (1824 + 440) * 16};
+    CHECK(rd_sb_extent_add_tri(&g, lx, ly, ox16, oy16, 848, 448), "the long one: kept");
+    b = rd_sb_count_box(&g, 848, 448);
+    /* the edge from (112, 200) to (-400, 440) crosses x = -4 at y 254.375;
+       from (112, 200) to (-926, 400) at y 222.35 */
+    CHECK(!b.empty && b.x0 == 0 && b.x1 == 112 + RD_SB_COUNT_MARGIN &&
+              b.y0 == 200 - RD_SB_COUNT_MARGIN && b.y1 == 255 + RD_SB_COUNT_MARGIN,
+          "the long one: %d..%d x %d..%d", b.x0, b.x1, b.y0, b.y1);
+    /* the mode's words: unset by the tests' default environment */
+    CHECK(rd__shadow_box_clip_env() == -1 || getenv("ICO_RD_SHADOW_CLIP") != NULL,
+          "ICO_RD_SHADOW_CLIP unset: -1");
+    rd__shadow_box_clip_force(0);
+    CHECK(rd__shadow_box_clip_mode() == 0, "forced off");
+    rd__shadow_box_clip_force(1);
+    CHECK(rd__shadow_box_clip_mode() == 1, "forced on");
+    rd__shadow_box_clip_force(-1);
+    CHECK(rd__shadow_box_clip_mode() ==
+              (getenv("ICO_RD_SHADOW_CLIP") ? rd__shadow_box_clip_env() : RD_SB_CLIP_DEFAULT),
+          "back to the default");
 }
 
 static void testAxis(void)
@@ -202,6 +279,7 @@ int main(void)
 {
     printf("rd_shadow_box_test\n");
     testCount();
+    testTri();
     testAxis();
     testCovers();
     testComposite();
