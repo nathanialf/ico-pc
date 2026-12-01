@@ -330,6 +330,8 @@ enum {
     RD_BENCH_S_A1XF_QUADS,   /* sprite_a1x_quads_ps */
     RD_BENCH_S_A1XF_FIXED,   /* the fixed taps at the draw's own steps */
     RD_BENCH_S_A1XF_GENERAL, /* sprite_a1x_ps, every form a run-time arm */
+    RD_BENCH_S_FX_BOX,       /* the glow's WORK2 into WORK0 at fixed taps (rd_fx_box.c), the other
+                                way: fx_plain_ps whole; exact */
     RD_BENCH_S_COUNT
 };
 

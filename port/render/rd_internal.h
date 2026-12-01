@@ -1756,6 +1756,7 @@ typedef enum RdFsId {
     RD_FS_FX_MB_DIRECT, /* fx_mblur_direct_ps */
     RD_FS_FX_MB_TWO,    /* fx_mblur_two_ps */
     RD_FS_FX_MB_ONE,    /* fx_mblur_one_ps */
+    RD_FS_FX_BOX,       /* fx_box9x13_ps: the glow's reduction at fixed taps (rd_fx_box.h) */
     RD_FS_SLOTS
 } RdFsId;
 

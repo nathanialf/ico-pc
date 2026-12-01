@@ -446,7 +446,19 @@ passes, the same bytes in every target:
   near the eye putting a corner of its bound behind it.) A lamp whose box is not known names its
   part once (`rd: lamps: a lamp's screen box not known: <why> (command type T at ordinal O, mesh
   "N" of V vertices, program P code C clip mode M, B vertices behind the eye; frame F) ...`) and
-  in the 10 s line's last clause (`boxes not known: k <why>, ...`). Outside it WORK2 already holds (0, 0, 0, 0): the tracker
+  in the 10 s line's last clause (`boxes not known: k <why>, ...`). A lamp with a vertex at or
+  behind the eye (codes 32 and 36; the phone's opening, mesh `st26a_near`, in 45 to 100 % of its
+  lamps pictures) takes its box from its triangles instead (`rd__lamps_clip_box`, a budget of
+  16,384 triangles a picture): each triangle of the mesh's index list in homogeneous
+  coordinates, clipped in double to the four planes of the target's edges moved out by the
+  corners' error (the shader's float error of h and the GS's rounding as homogeneous offsets),
+  the hull of the clipped corners' interval projections (every point the GPU draws of the
+  triangle on the target, its own clip at the eye's plane included, lies there; a triangle
+  through the eye itself still refuses). Once `rd: lamps: a lamp's screen box from its
+  triangles clipped at WORK2's edges (mesh "N" ...; K such lamps; frame F): every lamp's box
+  known in this picture (reported once)`; the 10 s line ends `; every lamp's box known in K of
+  N lamps pictures (C with a lamp behind the eye, its box from its triangles clipped at WORK2's
+  edges)`, and `rd_replay_tool --stats` prints `stats: lamps boxes: ...` the same. Outside it WORK2 already holds (0, 0, 0, 0): the tracker
   holds the region a confirmed lamps pass may have lit (its lamps' boxes), every other texel
   stored as (0, 0, 0, 0) by that pass, and the area covers that region, so the texels it leaves
   are the fill's colour before and after. SCENE's depth outside the area is untouched by the

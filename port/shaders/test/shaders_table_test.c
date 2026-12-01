@@ -89,7 +89,9 @@ static const char *const expectedTiler[] = {"date_clear_ps",    "date_stencil_ps
  * (ICO_VU_LEAN: one entry a form of the alpha test and FBA, each with its
  * two-pass twin; port/render/rd_vu_lean.c), and one entry a form of the
  * softening's SCENE into AA0 (ICO_A1X_FORM; port/render/rd_a1x_form.c) and
- * of the motion blur (ICO_FX_MB_FORM; port/render/rd_mblur_forms.c) */
+ * of the motion blur (ICO_FX_MB_FORM; port/render/rd_mblur_forms.c), and
+ * fx_plain_ps with the area box at fixed taps (ICO_FX_BOX;
+ * port/render/rd_fx_box.c) */
 static const char *const expectedDiet[] = {"vu_np_ps",
                                            "vu_np_ps_nodual",
                                            "vu_texa_np_ps",
@@ -150,7 +152,8 @@ static const char *const expectedDiet[] = {"vu_np_ps",
                                            "sprite_a1x_fixed_380x161_ps_nodual",
                                            "fx_mblur_direct_ps",
                                            "fx_mblur_two_ps",
-                                           "fx_mblur_one_ps"};
+                                           "fx_mblur_one_ps",
+                                           "fx_box9x13_ps"};
 
 /* Motion blur: Smooth's accumulator (fx_sprite.hlsl; port/render/rd_blur_smooth.c) */
 static const char *const expectedSmooth[] = {"fx_acc_ps", "fx_acc_resolve_ps"};

@@ -222,6 +222,13 @@ plan: the rc bench's glow row keeps frame 427's plan, lamps (the mask not drawn)
 scan would draw dark (the chain not drawn) (reported once)`. A row whose pass the plan does not
 draw (the mask in a lamps frame) then prices nothing. The chain as a whole is a row of its own,
 `the glow: none of it drawn (priced)` (every glow command left out, no plan kept).
+The plan kept, one more choice still read the row's commands: the glow blur's two passes
+(`rd_glow_blur.c`) take the chain only where the eye blur follows its last pair, so `the glow: its
+draws into WORK3 from WORK0 not drawn (priced)` drew the chain as recorded (rc38's lamps frame:
+31 passes against the baseline's 23, +4.7 ms: the two passes' worth, not the eye blur's). Now,
+while a glow row is in force, the eye blur's command left out (a NOP of the same kind) counts as
+the chain's end (`rd_replay_tiler.c` `rd__replay_blur_chain`), so that row leaves out the eye
+blur alone.
 
 Where the lamps are drawn, `the lamps' pass on WORK2 over its area (the PowerVR's form)` (exact)
 draws their pass over the 32 x 32 tiles of their screen boxes and of the region the frame before

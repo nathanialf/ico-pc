@@ -628,6 +628,7 @@
 #include "rd_a1x_hw.h"           /* --stats: a screen draw above 1x by its own entry */
 #include "rd_fx_plain.h"         /* --stats: a blur sprite without a blend by its own entry */
 #include "rd_fx_blend.h"         /* --stats: a blended blur sprite by its own entry */
+#include "rd_fx_box.h"           /* --stats: the glow's reduction at fixed taps */
 #include "rd_fog_early.h"        /* --stats: the fog inside SCENE's pass */
 #include "rd_turn_all.h"         /* the present turned whole: its self-test, its line */
 #include "rd_mblur_pass.h"       /* --stats: the motion blur in SCENE's open pass */
@@ -3655,6 +3656,12 @@ int main(int argc, char **argv)
                    pr->lampsFold4Why ? rd__lamps_f4_why_text((int)pr->lampsFold4Why) : "",
                    pr->lampsBoxWhy ? "; a lamp's box not known: " : "",
                    pr->lampsBoxWhy ? rd__lamps_box_why_text((int)pr->lampsBoxWhy) : "");
+            uint64_t bp = 0, bk = 0, bc = 0;
+            rd__lamps_box_counts(&bp, &bk, &bc);
+            printf("%s: stats: lamps boxes: every lamp's box known in %llu of %llu lamps "
+                   "pictures (%llu with a lamp behind the eye, its box from its triangles "
+                   "clipped at WORK2's edges)\n",
+                   dump, (unsigned long long)bk, (unsigned long long)bp, (unsigned long long)bc);
         }
         /* the lamps' glow at the GS frame's size above 1x (rd_lamps.h
          * RD_LAMPS_LOWRES): the run's draws into WORK2 on its own depth, the
@@ -3894,6 +3901,19 @@ int main(int argc, char **argv)
                 dump, rd__fx_blend_on() ? "on" : "off", qtw, rt, rs, (unsigned long long)qt,
                 (unsigned long long)qs, qt < qs ? ", last kept on fx_sprite_ps: " : "",
                 qt < qs ? rd__fx_blend_why_text(qw) : "");
+        }
+        /* the glow's reduction at fixed taps (rd_fx_box.c): the run's */
+        {
+            uint64_t bt = 0, bs = 0, bi = 0, br = 0;
+            int bw = 0;
+            const char *btw = NULL;
+            rd__fx_box_counts(&bt, &bs, &bi, &br, &bw);
+            (void)rd__fx_box_test_state(&btw);
+            printf("%s: stats: fx box %s (self-test %s): %llu glow reductions at fixed taps of "
+                   "%llu by fx_plain_ps, %llu texels by fx_box9x13_ps, %llu beside them%s%s\n",
+                   dump, rd__fx_box_on() ? "on" : "off", btw, (unsigned long long)bt,
+                   (unsigned long long)bs, (unsigned long long)bi, (unsigned long long)br,
+                   bt < bs ? "; last kept whole: " : "", bt < bs ? rd__fx_box_why_text(bw) : "");
         }
         /* the fog inside SCENE's pass (rd_fog_early.c): this replay's fogs
          * drawn held (the depth copied at an earlier pass's begin), here

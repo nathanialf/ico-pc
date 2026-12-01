@@ -100,6 +100,7 @@
 #include "rd_a1x_form.h"  /* and one entry a form */
 #include "rd_fx_plain.h"
 #include "rd_fx_blend.h"
+#include "rd_fx_box.h"
 #include "rd_mblur_forms.h"
 #include "rd_mblur_gather.h"
 #include "rd_soft_fold.h"
@@ -119,6 +120,7 @@
 #include "rd_volume_fs.h"
 #include "rd_zfirst.h" /* the alpha-test splits' 10 s line */
 #include "rhi_traffic.h"
+#include "shader_consts.h" /* ICO_VU_INDEX_MASK */
 
 /* the WORK2 writes a frame's scan keeps (past it: the pass whole) */
 #define LAMPS_MAX 128u
@@ -162,6 +164,8 @@ typedef struct W2Write {
     uint8_t why; /* not known: RD_LAMPS_BOX_* */
     uint8_t prog, code, clip;
     uint32_t verts, behind;
+    bool clipped;  /* its box from its triangles clipped at the target's edges
+                     (a vertex behind the eye: rd__lamps_clip_box) */
     char name[24]; /* the mesh's (RdMeshRec.name) */
     RhiRect box;   /* the texels it can touch (w 0: none) */
 } W2Write;
@@ -205,7 +209,16 @@ static const char *const kBoxWhy[RD_LAMPS_BOX_COUNT] = {
 };
 static uint64_t s_boxSum[RD_LAMPS_BOX_COUNT];
 static bool s_saidBox[RD_LAMPS_BOX_COUNT];
-static uint32_t s_budgetUsed;
+static uint32_t s_budgetUsed, s_triUsed;
+
+/* the lamps pictures (a LAMPS plan's scan), those with every lamp's box
+ * known and those among them with a box from clipped triangles: the 10 s
+ * sums and the run's (rd__lamps_box_counts) */
+static struct {
+    uint64_t pics, known, clipped;
+} s_boxPics, s_boxRun;
+
+static bool s_saidClip;
 
 static void sumAdd(uint64_t *v, uint64_t n)
 {
@@ -518,6 +531,157 @@ int rd__lamps_vertex_box(const float (*m)[4], const float (*stream)[4], uint32_t
     return RD_LAMPS_BOX_NONE;
 }
 
+/* a point of a triangle in homogeneous coordinates (z plays no part: the
+ * target's edges are planes in x, y and w) */
+typedef struct LampsHp {
+    double x, y, w;
+} LampsHp;
+
+/* a plane a x + b y + c w + d >= 0 */
+typedef struct LampsPlane {
+    double a, b, c, d;
+} LampsPlane;
+
+static double lampsPlaneAt(const LampsPlane *p, const LampsHp *q)
+{
+    return p->a * q->x + p->b * q->y + p->c * q->w + p->d;
+}
+
+/* poly (n corners, at most 7) clipped to p in place (Sutherland-Hodgman on
+ * a convex polygon: the triangle's points are convex combinations of its
+ * corners, so a corner made on an edge is one too); the corners left */
+static uint32_t lampsClipPoly(LampsHp *poly, uint32_t n, const LampsPlane *p)
+{
+    LampsHp out[8];
+    uint32_t k = 0;
+    for (uint32_t i = 0; i < n; i++) {
+        const LampsHp *a = &poly[i], *b = &poly[(i + 1u) % n];
+        const double da = lampsPlaneAt(p, a), db = lampsPlaneAt(p, b);
+        if (da >= 0.0 && k < 8u) {
+            out[k++] = *a;
+        }
+        if ((da >= 0.0) != (db >= 0.0) && k < 8u) {
+            const double t = da / (da - db);
+            out[k++] = (LampsHp){a->x + (b->x - a->x) * t, a->y + (b->y - a->y) * t,
+                                 a->w + (b->w - a->w) * t};
+        }
+    }
+    memcpy(poly, out, sizeof(LampsHp) * k);
+    return k;
+}
+
+int rd__lamps_clip_box(const float (*m)[4], const float (*stream)[4], uint32_t n, uint32_t qpv,
+                       const uint32_t *index, uint32_t indexCount, bool scissor,
+                       const double clip[4], double box[4], uint32_t *tris)
+{
+    *tris = 0;
+    if (!m || !stream || !index || n == 0 || qpv == 0 || indexCount < 3 || !clip) {
+        return RD_LAMPS_BOX_MESH;
+    }
+    for (int i = 0; i < 4; i++) {
+        for (int c = 0; c < 4; c++) {
+            if (!isfinite(m[i][c])) {
+                return RD_LAMPS_BOX_FINITE;
+            }
+        }
+        if (!isfinite(clip[i])) {
+            return RD_LAMPS_BOX_FINITE;
+        }
+    }
+    /* the GS's rounding in GS pixels (rd__lamps_vertex_box's margins: ftoi4's
+     * 1/16, the snap, the GS-to-clip mapping), the divide's apart (it scales
+     * with the position) */
+    const double ulp = 1.0 / 1048576.0, gsRound = 1.0 / 16.0 + 1.0 / 8.0 + 1.0 / 1024.0;
+    double x0 = 0.0, y0 = 0.0, x1 = 0.0, y1 = 0.0;
+    bool any = false;
+    const int nw = scissor ? 2 : 1;
+    for (int j = 0; j < nw; j++) {
+        for (uint32_t t = 0; t + 3u <= indexCount; t += 3u) {
+            LampsHp poly[8];
+            double tx = 0.0, ty = 0.0, tw = 0.0;
+            for (uint32_t c = 0; c < 3u; c++) {
+                const uint32_t v = index[t + c] & ICO_VU_INDEX_MASK;
+                const uint32_t kick = v >> 2, corner = v & 3u;
+                if (corner > 2u || kick < 2u || kick - 2u + corner >= n) {
+                    return RD_LAMPS_BOX_MESH;
+                }
+                const float *p = stream[(size_t)(kick - 2u + corner) * qpv];
+                if (!isfinite(p[0]) || !isfinite(p[1]) || !isfinite(p[2]) || !isfinite(p[3])) {
+                    return RD_LAMPS_BOX_FINITE;
+                }
+                const double q[4] = {p[0], p[1], p[2], j == 0 && scissor ? (double)p[3] : 1.0};
+                double h[4], mag[4];
+                for (int l = 0; l < 4; l++) {
+                    h[l] = mag[l] = 0.0;
+                    for (int k = 0; k < 4; k++) {
+                        h[l] += (double)m[k][l] * q[k];
+                        mag[l] += fabs((double)m[k][l] * q[k]);
+                    }
+                }
+                /* the corner the GPU takes lies within these of h (up to a
+                 * positive scale, which draws the same points): each lane's
+                 * float error, and on x and y the GS's rounding of x / w and
+                 * y / w carried to the homogeneous form (times |w| and its
+                 * error) */
+                const double ew = RD_VIS_TOL * mag[3];
+                const double ex = RD_VIS_TOL * mag[0] + ulp * mag[0] + gsRound * (fabs(h[3]) + ew);
+                const double ey = RD_VIS_TOL * mag[1] + ulp * mag[1] + gsRound * (fabs(h[3]) + ew);
+                tx = fmax(tx, ex);
+                ty = fmax(ty, ey);
+                tw = fmax(tw, ew);
+                poly[c] = (LampsHp){h[0], h[1], h[3]};
+            }
+            /* the target's edges, each moved out by what the corners' errors
+             * can move a point of the triangle across it (a point of the
+             * GPU's triangle is the same convex combination of corners each
+             * within (tx, ty, tw) of these) */
+            const LampsPlane edge[4] = {
+                {1.0, 0.0, -clip[0], tx + fabs(clip[0]) * tw},
+                {-1.0, 0.0, clip[2], tx + fabs(clip[2]) * tw},
+                {0.0, 1.0, -clip[1], ty + fabs(clip[1]) * tw},
+                {0.0, -1.0, clip[3], ty + fabs(clip[3]) * tw},
+            };
+            uint32_t k = 3;
+            for (int e = 0; e < 4 && k; e++) {
+                k = lampsClipPoly(poly, k, &edge[e]);
+            }
+            if (!k) {
+                continue; /* off the target, or wholly behind the eye */
+            }
+            (*tris)++;
+            for (uint32_t i = 0; i < k; i++) {
+                const LampsHp *q = &poly[i];
+                const double wl = q->w - tw, wh = q->w + tw;
+                if (!(wl > 0.0)) {
+                    return RD_LAMPS_BOX_BEHIND; /* through the eye itself */
+                }
+                const double xl = q->x - tx, xh = q->x + tx;
+                const double yl = q->y - ty, yh = q->y + ty;
+                const double ax = fmin(xl / wl, xl / wh), bx = fmax(xh / wl, xh / wh);
+                const double ay = fmin(yl / wl, yl / wh), by = fmax(yh / wl, yh / wh);
+                x0 = any ? fmin(x0, ax) : ax;
+                x1 = any ? fmax(x1, bx) : bx;
+                y0 = any ? fmin(y0, ay) : ay;
+                y1 = any ? fmax(y1, by) : by;
+                any = true;
+            }
+        }
+    }
+    if (!any) {
+        box[0] = box[1] = box[2] = box[3] = -1.0e7; /* nothing on the target */
+        return RD_LAMPS_BOX_NONE;
+    }
+    if (!isfinite(x0) || !isfinite(x1) || !isfinite(y0) || !isfinite(y1)) {
+        return RD_LAMPS_BOX_FINITE;
+    }
+    const double snap = 1.0 / 8.0, ndc = 1.0 / 1024.0;
+    box[0] = x0 - fabs(x0) * ulp - 1.0 / 16.0 - snap - ndc;
+    box[1] = y0 - fabs(y0) * ulp - 1.0 / 16.0 - snap - ndc;
+    box[2] = x1 + fabs(x1) * ulp + snap + ndc;
+    box[3] = y1 + fabs(y1) * ulp + snap + ndc;
+    return RD_LAMPS_BOX_NONE;
+}
+
 /* ------------------------------------------------------------- the switch */
 
 static void envRead(void)
@@ -691,6 +855,7 @@ void rd__lamps_init(void)
     rd__a1x_hw_init();      /* a screen draw above 1x by its own entry (rd_a1x_hw.c) */
     rd__fx_plain_init();    /* a blur sprite without a blend by its own entry (rd_fx_plain.c) */
     rd__fx_blend_init();    /* a blended blur sprite by its own entry (rd_fx_blend.c) */
+    rd__fx_box_init();      /* the glow's reduction at fixed taps (rd_fx_box.c) */
     rd__mblur_forms_init(); /* the motion blur's forms (rd_mblur_forms.c) */
     rd__mbg_init();         /* its three gathers' entry (rd_mblur_gather.c) */
     rd__fog_fill_init();    /* the crack fill in the fog's pass, fog_crack_ps (rd_fog_one.c) */
@@ -910,6 +1075,7 @@ bool rd__lamps_selftest(void)
     (void)rd__aa0_fixed_selftest();   /* and the softening's AA0 at fixed taps (rd_aa0_fixed.c) */
     (void)rd__fx_plain_selftest();    /* a blur sprite without a blend (rd_fx_plain.c) */
     (void)rd__fx_blend_selftest();    /* a blended blur sprite (rd_fx_blend.c) */
+    (void)rd__fx_box_selftest();      /* the glow's reduction at fixed taps (rd_fx_box.c) */
     (void)rd__mblur_forms_selftest(); /* the motion blur's forms (rd_mblur_forms.c) */
     (void)rd__mbg_selftest();         /* its three gathers' entry (rd_mblur_gather.c) */
     note();
@@ -1071,6 +1237,9 @@ static bool writesW2(const RdCmd *c, const RdStateBlock *st, uint32_t id)
 /* the vertices a frame's lamps may transform one by one (a lamp is a few
  * dozen; past this the corners' box of the stream's bound is taken) */
 #define LAMPS_VERTEX_BUDGET 16384u
+/* the triangles a frame's lamps may clip one by one where a vertex lies
+ * behind the eye (rd__lamps_clip_box; past it the box is not known) */
+#define LAMPS_TRI_BUDGET 16384u
 
 /* a mesh draw's texels on tc (RD_LAMPS_BOX_NONE), or why not: every vertex
  * of its stream (the draws' batches and a sheet's tiles lie in it,
@@ -1115,9 +1284,24 @@ static int meshBox(const RdFrame *f, const RdCmd *c, const RdStateBlock *st, con
     double gb[4];
     if (s_budgetUsed + m->vertexCount <= LAMPS_VERTEX_BUDGET) {
         s_budgetUsed += m->vertexCount;
-        const int why =
+        int why =
             rd__lamps_vertex_box((const float (*)[4]) & mem[16], (const float (*)[4])m->stream,
                                  m->vertexCount, m->qwPerVertex, scissor, gb, &w->behind);
+        /* a vertex at or behind the eye (the phone's opening: 45 to 100 %
+         * of its lamps pictures): the mesh's triangles clipped at the
+         * target's edges, where the GPU draws them clipped (codes 32 and 36;
+         * code 34 draws its corners at their GS positions, unclipped) */
+        if (why == RD_LAMPS_BOX_BEHIND && !none && m->index && m->indexCount >= 3u &&
+            s_triUsed + m->indexCount / 3u <= LAMPS_TRI_BUDGET) {
+            s_triUsed += m->indexCount / 3u;
+            const double ox = 2048.0 - (double)(st->gsW >> 1), oy = 2048.0 - (double)(st->gsH >> 1);
+            const double clip[4] = {ox, oy, ox + (double)tc->w, oy + (double)tc->h};
+            uint32_t tris = 0;
+            why = rd__lamps_clip_box((const float (*)[4]) & mem[16], (const float (*)[4])m->stream,
+                                     m->vertexCount, m->qwPerVertex, m->index, m->indexCount,
+                                     scissor, clip, gb, &tris);
+            w->clipped = why == RD_LAMPS_BOX_NONE;
+        }
         if (why != RD_LAMPS_BOX_NONE) {
             return why;
         }
@@ -1190,7 +1374,7 @@ void rd__lamps_scan_begin(const RdFrame *f)
     s_scan.areaRect = s_scan.box = (RhiRect){0, 0, 0, 0};
     s_scan.fillOrd = s_scan.redOrd = UINT32_MAX;
     s_scan.why = RD_LAMPS_WHY_NONE;
-    s_budgetUsed = 0;
+    s_budgetUsed = s_triUsed = 0;
 }
 
 void rd__lamps_scan_cmd(const RdFrame *f, const RdCmd *c, const RdStateBlock *st, bool state,
@@ -1239,6 +1423,50 @@ static void boxNot(const W2Write *w)
             (unsigned)s_scan.frame);
 }
 
+/* a lamps picture's boxes: every one known (boxOk), and how many of its
+ * lamps had a vertex behind the eye and took the clipped triangles' box
+ * (once a run a line naming the first) */
+static void boxPicture(bool boxOk)
+{
+    uint32_t clipped = 0;
+    const W2Write *first = NULL;
+    for (uint32_t i = 0; i < s_scan.n; i++) {
+        if (s_scan.w[i].clipped) {
+            clipped++;
+            first = first ? first : &s_scan.w[i];
+        }
+    }
+    sumAdd(&s_boxPics.pics, 1);
+    s_boxRun.pics++;
+    if (!boxOk) {
+        return;
+    }
+    sumAdd(&s_boxPics.known, 1);
+    s_boxRun.known++;
+    if (!clipped) {
+        return;
+    }
+    sumAdd(&s_boxPics.clipped, 1);
+    s_boxRun.clipped++;
+    if (!s_saidClip) {
+        s_saidClip = true;
+        rd__log("lamps: a lamp's screen box from its triangles clipped at WORK2's edges (mesh "
+                "\"%s\" of %u vertices, program %u code %u clip mode %u, %u vertices behind the "
+                "eye; %u such lamps; frame %u): every lamp's box known in this picture (reported "
+                "once)",
+                first->name[0] ? first->name : "-", first->verts, (unsigned)first->prog,
+                (unsigned)first->code, (unsigned)first->clip, first->behind, clipped,
+                (unsigned)s_scan.frame);
+    }
+}
+
+void rd__lamps_box_counts(uint64_t *pics, uint64_t *known, uint64_t *clipped)
+{
+    *pics = s_boxRun.pics;
+    *known = s_boxRun.known;
+    *clipped = s_boxRun.clipped;
+}
+
 /* WORK2's texture still the tracker's */
 static bool sameTexture(const RdTargetRec *t)
 {
@@ -1285,6 +1513,7 @@ void rd__lamps_scan_end(void)
         }
         return;
     }
+    boxPicture(boxOk);
     s_scan.fillOrd = rd__glow_light_role_ord(RD_GLOW_ROLE_FILL);
     s_scan.redOrd = rd__glow_light_role_ord(RD_GLOW_ROLE_REDUCTION);
     const int aw = areaWhy();
@@ -1711,6 +1940,7 @@ void rd__lamps_shutdown(void)
     rd__a1x_hw_shutdown();      /* sprite_a1x_ps's modules (rd_a1x_hw.c) */
     rd__fx_plain_shutdown();    /* fx_plain_ps's module (rd_fx_plain.c) */
     rd__fx_blend_shutdown();    /* fx_blend_ps's module (rd_fx_blend.c) */
+    rd__fx_box_shutdown();      /* fx_box9x13_ps's module (rd_fx_box.c) */
     rd__mblur_forms_shutdown(); /* fx_mblur_forms_ps's module (rd_mblur_forms.c) */
     rd__mbg_shutdown();         /* fx_mblur_gather_ps's module (rd_mblur_gather.c) */
     rd__fog_fill_shutdown();    /* fog_crack_ps's modules (rd_fog_one.c) */
@@ -2463,6 +2693,7 @@ void rd_lamps_line(void)
     rd__a1x_form_line();    /* the softening's AA0, one entry a form (rd_a1x_form.c) */
     rd__fx_plain_line();    /* a blur sprite without a blend (rd_fx_plain.c) */
     rd__fx_blend_line();    /* a blended blur sprite (rd_fx_blend.c) */
+    rd__fx_box_line();      /* the glow's reduction at fixed taps (rd_fx_box.c) */
     rd__mblur_forms_line(); /* the motion blur's forms (rd_mblur_forms.c) */
     rd__mbg_line();         /* its three gathers' entry (rd_mblur_gather.c) */
     rd__fog_fill_line();    /* the crack fill in the fog's pass (rd_fog_one.c) */
@@ -2521,7 +2752,7 @@ void rd_lamps_line(void)
         }
         at += (size_t)m;
     }
-    char box[400] = "";
+    char box[640] = "";
     size_t bat = 0;
     for (int i = 1; i < RD_LAMPS_BOX_COUNT; i++) {
         const uint64_t n = __atomic_exchange_n(&s_boxSum[i], 0, __ATOMIC_RELAXED);
@@ -2535,6 +2766,15 @@ void rd_lamps_line(void)
             break;
         }
         bat += (size_t)m;
+    }
+    const uint64_t bp = __atomic_exchange_n(&s_boxPics.pics, 0, __ATOMIC_RELAXED);
+    const uint64_t bk = __atomic_exchange_n(&s_boxPics.known, 0, __ATOMIC_RELAXED);
+    const uint64_t bc = __atomic_exchange_n(&s_boxPics.clipped, 0, __ATOMIC_RELAXED);
+    if (bp && bat + 1 < sizeof(box)) {
+        snprintf(box + bat, sizeof(box) - bat,
+                 "; every lamp's box known in %llu of %llu lamps pictures (%llu with a lamp "
+                 "behind the eye, its box from its triangles clipped at WORK2's edges)",
+                 (unsigned long long)bk, (unsigned long long)bp, (unsigned long long)bc);
     }
     const double mb = 1.0 / 1048576.0;
     fprintf(stderr,

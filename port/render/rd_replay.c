@@ -73,6 +73,7 @@
 #include "rd_mblur_gather.h"
 #include "rd_fx_plain.h"
 #include "rd_fx_blend.h"
+#include "rd_fx_box.h"
 #include "rd_reduce_spec.h"
 #include "rd_alpha_drop.h"
 #include "rd_comp_spec.h"  /* rd__comp_spec_joined */
@@ -5387,12 +5388,16 @@ static void doBlurSpriteDraw(Replay *r, const RdFrame *f, const RdCmd *c)
     pipe = rd__fx_plain_pipe(&cb, &pkey, pipe, &xk, &uk); /* rd_fx_plain.c */
     RdPipeKeyInt bk;
     pipe = rd__fx_blend_pipe(&cb, &pkey, pipe, &bk, &uk); /* rd_fx_blend.c */
-    rd__set_pipeline(s_cl, pipe, uk);
-    rd__bind_uniform(s_cl, 0, r->frameBG);
-    rd__bind_uniform(s_cl, 1, rd__draw_group(&cb));
-    rhi_cmd_set_bind_group(s_cl, 2, g2);
-    drawCmd(s_cl, 3, 0, 1);
-    rd__stats_here()->draws++;
+    const RdUniform du = rd__draw_group(&cb);
+    /* the glow's reduction at fixed taps where fx_plain_ps took it (rd_fx_box.c) */
+    if (!rd__fx_box_draw(r, s_cl, &cb, uk, pipe, tc, du, g2)) {
+        rd__set_pipeline(s_cl, pipe, uk);
+        rd__bind_uniform(s_cl, 0, r->frameBG);
+        rd__bind_uniform(s_cl, 1, du);
+        rhi_cmd_set_bind_group(s_cl, 2, g2);
+        drawCmd(s_cl, 3, 0, 1);
+        rd__stats_here()->draws++;
+    }
     if (key.gs.colorMask & 8) {
         r->writeSerial++;
     }
