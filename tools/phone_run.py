@@ -22,8 +22,13 @@ the game plays):
                      the title by itself (the opening's lamp scenes play in
                      full) and the bench's title run on the opening's frames
                      has ended by itself (its files pulled into
-                     <out>/<label>/title, each frame's baseline in the
-                     summary); then New Game chosen with the game's own menu
+                     <out>/<label>/title/1, each frame's baseline in the
+                     summary); while the manifest says frames are still
+                     held at the title (the bench's cap reached), the
+                     game's next title bench waited to its own end too,
+                     nothing sent (title/2, ...; at most --title-benches
+                     runs, default 4, the bound said in the summary);
+                     then New Game chosen with the game's own menu
                      presses, then NOTHING sent until the status shows the boy in play
                      in the first room for --control-settle Main ticks (30;
                      a scene's change shows the play layout for a few ticks)
@@ -69,10 +74,17 @@ FILE (installed first, data kept), --max-temp C (default 42.0: the bench is
 stopped gently and the run ends above it), --skip-opening (the boot skips
 the opening for this start alone).
 
+A command's wait does not count down while the status says a bench run is
+in progress (the run holds the game's pump and the command behind it);
+bench-run's own wait does.
+
 Each run prints one summary line last, "phone_run: ..." , and exits 0 when
 the plan ended as asked, 1 when it failed (the reason named: a timeout, the
 connection lost, the app's process gone, the app not in front, the status
 standing still, too warm, a command refused or failed), 2 for a bad call.
+A failed run leaves the app as it is (not stopped): the last status is
+printed whole, the latest bench run's files are pulled into
+<out>/<label>/at-failure and the summary says the app was left running.
 Python's standard library only; run with python3 -I.
 """
 import argparse
@@ -324,22 +336,33 @@ class Phone:
         threading.Thread(target=pump, daemon=True).start()
         return p, q
 
-    def wait(self, pred, what, timeout, running=True):
+    def wait(self, pred, what, timeout, running=True, bench_holds=False):
         """block until pred(status) is true: on each IcoRemote line (or a tick
         without one) the status is read and the phone's health checked; a
-        timeout or a health problem raises PhoneError"""
+        timeout or a health problem raises PhoneError.  bench_holds: while the
+        status says a bench run is in progress (it holds the game's pump, a
+        command waits behind it) the timeout does not count down"""
         deadline = time.monotonic() + timeout
         st = self.status()
         if st is not None and pred(st):
             return st
         p, q = self._logcat()
         ended = False
+        held_s = 0.0
+        then = time.monotonic()
         try:
             while True:
-                left = deadline - time.monotonic()
+                now = time.monotonic()
+                if bench_holds and st is not None and st.get("bench") == "running":
+                    deadline += now - then
+                    held_s += now - then
+                then = now
+                left = deadline - now
                 if left <= 0:
-                    raise PhoneError("timeout", "%s: not seen in %.0f s (last status: %s)"
-                                     % (what, timeout, brief(st)))
+                    raise PhoneError("timeout", "%s: not seen in %.0f s%s (last status: %s)"
+                                     % (what, timeout,
+                                        " (and %.0f s of a bench run not counted)" % held_s
+                                        if held_s >= 1 else "", brief(st)))
                 if not ended:
                     try:
                         item = q.get(timeout=min(self.tick, left))
@@ -384,13 +407,17 @@ class Phone:
                              % (err or out).strip())
         return cid
 
-    def cmd(self, words, timeout=120, wait=True):
+    def cmd(self, words, timeout=120, wait=True, bench_holds=True):
+        """a command sent and its end waited for; bench_holds (all but
+        bench-run's own wait): a bench run in progress holds the command
+        behind it, so its time is not counted against the timeout"""
         cid = self.send(words)
         self.log("command %d: %s" % (cid, " ".join(words)))
         if not wait:
             return cid, None
         st = self.wait(lambda s: num(s, "cmd_last") >= cid and num(s, "cmd_running") != cid,
-                       "command %d (%s) to end" % (cid, " ".join(words)), timeout)
+                       "command %d (%s) to end" % (cid, " ".join(words)), timeout,
+                       bench_holds=bench_holds)
         if num(st, "cmd_last") == cid and st.get("cmd_last_state") != "done":
             raise PhoneError("refused" if st.get("cmd_last_state") == "refused" else "failed",
                              "command %d (%s) %s: %s" % (cid, " ".join(words),
@@ -605,10 +632,14 @@ KINDS = ("lamps-volume", "lamps", "dark", "sun", "pause", "boat", "hall43", "hal
          "effects", "play3", "deja")  # bench_plan.h's ICO_BENCH_* order
 
 
-def bench_baselines(path):
+def bench_baselines(path, seen=None):
     """each frame's baseline (its first row, variant 0) in a bench CSV:
-    "<kind>#<number> <picture> ms GPU <gpu> ms" joined by ', '"""
-    out, seen = [], set()
+    "<kind>#<number> <picture> ms GPU <gpu> ms" joined by ', '.  seen: the
+    frames named already (the process's CSV holds every run before), left
+    out and added to"""
+    out = []
+    seen = set() if seen is None else seen
+    earlier = bool(seen)
     try:
         with open(path, newline="") as f:
             for row in csv.DictReader(f):
@@ -626,7 +657,52 @@ def bench_baselines(path):
                                                       row.get("picture_ms"), row.get("gpu_ms")))
     except OSError:
         return "no CSV"
-    return ", ".join(out) if out else "no rows"
+    return ", ".join(out) if out else ("no new frame's rows" if earlier else "no rows")
+
+
+def title_benches(ph, args, dest, log, steps):
+    """the title bench (begun) waited to its end by itself, its files pulled
+    into title/1; while the frames it could not time in its cap are held at
+    the title, the game begins another title bench by itself: each waited
+    for (its start at most --title-bench-wait, its end --bench-timeout) and
+    pulled into title/<n>, nothing sent, at most --title-benches runs"""
+    seen = set()
+    n = runs = held = 0
+    while True:
+        n += 1
+        before = runs
+        if n > 1:
+            try:
+                ph.wait(lambda s: log.add(s) or s.get("bench") == "running" or
+                        num(s, "bench_runs") > before,
+                        "title bench %d to begin" % n, args.title_bench_wait)
+            except PhoneError as e:
+                if e.kind != "timeout":
+                    raise
+                steps.append("no title bench %d began in %.0f s with %d frames held: on to New "
+                             "Game" % (n, args.title_bench_wait, held))
+                return
+        floor = 1 if n == 1 else before + 1
+        st = ph.wait(lambda s: log.add(s) or (num(s, "bench_runs") >= floor and
+                                              s.get("bench") != "running"),
+                     "title bench %d to end" % n, args.bench_timeout)
+        runs = num(st, "bench_runs")
+        sub = os.path.join(dest, "title", str(n))
+        m, _ = ph.pull(sub)
+        held = num(m, "held") if "held" in m else num(st, "bench_held")
+        csvs = [f for f in m.get("file", []) if f.endswith(".csv")]
+        base = bench_baselines(os.path.join(sub, os.path.basename(csvs[0])), seen) \
+            if csvs else "no CSV"
+        steps.append("title bench %d ended (%s): %s of %s frames timed, %s rows, %d held; "
+                     "baselines: %s" % (n, m.get("ended"), m.get("frames_timed"),
+                                        m.get("frames"), m.get("rows"), held, base))
+        if held == 0:
+            return
+        if n >= args.title_benches:
+            steps.append("%d frames still held at the title after %d title benches "
+                         "(--title-benches): on to New Game (the game may begin another title "
+                         "bench before it takes New Game)" % (held, n))
+            return
 
 
 def plan_new_game_through(ph, args, steps):
@@ -659,16 +735,7 @@ def plan_new_game_through(ph, args, steps):
             steps.append("no title bench in %.0f s (no frame of the opening kept: %s)"
                          % (args.title_bench_wait, (ph.status() or {}).get("bench_list")))
         else:
-            st = ph.wait(lambda s: log.add(s) or (num(s, "bench_runs") > 0 and
-                                                  s.get("bench") != "running"),
-                         "the title bench to end", args.bench_timeout)
-            m, _ = ph.pull(os.path.join(dest, "title"))
-            csvs = [f for f in m.get("file", []) if f.endswith(".csv")]
-            base = bench_baselines(os.path.join(dest, "title", os.path.basename(csvs[0]))) \
-                if csvs else "no CSV"
-            steps.append("title bench ended (%s): %s of %s frames timed, %s rows; baselines: %s"
-                         % (m.get("ended"), m.get("frames_timed"), m.get("frames"),
-                            m.get("rows"), base))
+            title_benches(ph, args, dest, log, steps)
     # the first command since the start: the title's own presses to New
     # Game (Start through the attract movie if the menu gave way to it)
     _, st0 = ph.cmd(["new-game"], timeout=args.helper_timeout)
@@ -726,7 +793,7 @@ def plan_new_game_through(ph, args, steps):
 def bench_run_gently(ph, args):
     """bench-run with the heat watched: too warm, the bench stopped gently"""
     try:
-        ph.cmd(["bench-run"], timeout=args.bench_timeout)
+        ph.cmd(["bench-run"], timeout=args.bench_timeout, bench_holds=False)
     except PhoneError as e:
         if e.kind == "warm":
             ph.log("too warm: stopping the bench gently")
@@ -787,6 +854,7 @@ def main(argv, adb=None):
     r.add_argument("--keep-timeout", type=float, default=120.0)
     r.add_argument("--skip-opening-scenes", action="store_true")
     r.add_argument("--title-bench-wait", type=float, default=60.0)
+    r.add_argument("--title-benches", type=int, default=4)
     r.add_argument("--control-settle", type=int, default=30)
     r.add_argument("--play-seconds", type=float, default=25.0)
     p = sub.add_parser("pull")
@@ -800,6 +868,7 @@ def main(argv, adb=None):
         return 2
     label = getattr(args, "label", "") or ""
     steps = []
+    ph = None
     try:
         ph = Phone(adb or find_adb(args.adb), args.device, tick=args.tick,
                    hung_after=args.hung_after, max_temp=args.max_temp)
@@ -840,11 +909,36 @@ def main(argv, adb=None):
             "; %d files in %s" % (len(got), dest) if dest else ""))
         return 0
     except PhoneError as e:
+        if ph is not None and args.what == "run" and e.kind not in ("usage", "connection"):
+            steps.append(left_as_it_is(ph, os.path.join(args.out, label, "at-failure")))
         print("phone_run: %s %s: FAILED (%s): %s%s" % (label, getattr(args, "plan", args.what),
                                                        e.kind, e.msg,
                                                        "; after: " + "; ".join(steps)
                                                        if steps else ""))
         return 2 if e.kind == "usage" else 1
+
+
+def left_as_it_is(ph, dest):
+    """a failed run: the app is not stopped (the game stays where it is, a
+    bench run in progress ends by itself); its last status printed whole and
+    the latest bench run's files pulled into dest; the words for the
+    summary"""
+    try:
+        st = ph.status()
+    except PhoneError:
+        st = None
+    if st is not None:
+        print("[phone_run] the last status:\n" +
+              "\n".join("  %s=%s" % (k, v) for k, v in sorted(st.items()) if k != "paths"),
+              flush=True)
+    words = "the app left running as it is, not stopped (last status: %s)" % brief(st)
+    try:
+        m, _ = ph.pull(dest)
+        words += "; the latest bench run's files (run %s, %s) pulled into %s" % (
+            m.get("bench_run"), m.get("where"), dest)
+    except PhoneError as e2:
+        words += "; no bench files pulled (%s)" % e2.msg
+    return words
 
 
 if __name__ == "__main__":

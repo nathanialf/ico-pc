@@ -20,7 +20,13 @@ done at the next read.  The cases:
   - a new run told from the old by its run id;
   - the plan first-room-bench end to end through main(): the commands in
     order, the load exact, the summary line; a load through the checkpoint
-    refused unless allowed.
+    refused unless allowed;
+  - new-game-through over a scripted opening and scenes; with three frames
+    at the title and one timed a title run, the game's title runs waited
+    for and pulled (title/1 to title/3) with nothing sent, the bound
+    --title-benches (said; New Game held behind a title run longer than its
+    timeout, the wait not counting it), a failed run (the app not stopped,
+    the last status printed, the latest bench files pulled).
 """
 import io
 import json
@@ -62,11 +68,20 @@ def status_text(g):
         if isinstance(row, dict):
             # the opening and the title bench, with no input
             if row.pop("title_bench_ends", False):
+                # a title run's end: its frames, those timed and those held
+                # for the next title run (the bench's cap); its CSV rows
+                # added to the process's one CSV
                 g["runs"] += 1
+                g["held"] = row.pop("held", 0)
+                fr, timed = row.pop("frames", 2), row.pop("timed", 2)
+                if "csv_add" in row:
+                    st["files"]["logs/bench-1.csv"] += row.pop("csv_add")
                 st["files"]["remote/manifest.txt"] = (
-                    "run=%s\nbench_run=%d\nwhere=at the title\nended=done\nframes=2\n"
-                    "frames_timed=2\nrows=50\nheld=0\nlist=lamps-volume@1#746:run\nfiles=2\n"
-                    "file=logs/ico-pc.log\nfile=logs/bench-1.csv\nend=1\n" % (g["run"], g["runs"]))
+                    "run=%s\nbench_run=%d\nwhere=at the title\nended=%s\nframes=%d\n"
+                    "frames_timed=%d\nrows=50\nheld=%d\nlist=lamps-volume@1#746:run\nfiles=2\n"
+                    "file=logs/ico-pc.log\nfile=logs/bench-1.csv\nend=1\n"
+                    % (g["run"], g["runs"], "done" if g["held"] == 0 else "cap", fr, timed,
+                       g["held"]))
             g.update(row)
         else:
             g["stage_no"], g["stage"], g["control"], g["first_room"], g["fps"], g["gpu"] = row
@@ -145,8 +160,10 @@ elif args[:1] == ["shell"]:
     g = st.get("game")
     if cmd.startswith("cat ") and "status.txt" in cmd:
         if g is not None:
-            for line in g.pop("pending", []):
-                game_take(g, line)
+            # a bench run holds the game's pump: the commands wait behind it
+            if g.get("bench") != "running":
+                for line in g.pop("pending", []):
+                    game_take(g, line)
             out = status_text(g)
         else:
             out = take("status", "")
@@ -438,8 +455,8 @@ def case_through(root):
     ok(st.get("sent") and all(x["runs"] >= 1 for x in st.get("sent", [])),
        "no command file written from the start until the title bench ended: %s"
        % [(x["line"], x["runs"]) for x in st.get("sent", [])])
-    ok(os.path.isfile(os.path.join(out, "rc11", "title", "bench-1.csv")),
-       "the title bench's files pulled into title/")
+    ok(os.path.isfile(os.path.join(out, "rc11", "title", "1", "bench-1.csv")),
+       "the title bench's files pulled into title/1")
     sent = st.get("sent", [])
     at = [i for i, x in enumerate(sent) if x["line"].split()[1:2] == ["new-game"]]
     ok(len(at) == 1, "one new-game command")
@@ -465,7 +482,8 @@ def case_through(root):
        "stage 3 " in last and "pause 3: bench ended" in last and "0 held" in last and
        "stage 1 11.0-30.0 fps GPU 20.0-75.5 ms" in last and
        "25 s of play recorded" in last and "stage 3 play 12.5-" in last and
-       "title bench ended (done): 2 of 2 frames timed, 50 rows; baselines: lamps-volume#746 "
+       "title bench 1 ended (done): 2 of 2 frames timed, 50 rows, 0 held; baselines: "
+       "lamps-volume#746 "
        "21.500 ms GPU 19.000 ms, dark#1545 25.250 ms GPU 23.500 ms" in last,
        "the summary's ranges by stage and the pauses: %r" % last)
     # the bound: the pauses stop at --pauses with frames still held
@@ -495,6 +513,111 @@ def case_through(root):
        "--skip-opening-scenes: title first, said in the summary: %s" % verbs)
 
 
+def csv_frame(number, kind, picture, gpu):
+    return ("frame,kind,number,variant,knock,removed,passes,draws,triangles,picture_ms,"
+            "picture_q1,picture_q3,picture_n,gpu_ms\n"
+            "1,%d,%d,\"baseline\",0,0,40,900,9000,%s,21,22,20,%s\n"
+            % (kind, number, picture, gpu))
+
+
+def title_opening(benches):
+    """the opening to the title, then title runs by themselves: each one
+    a few reads running, then its end with the frames it left held"""
+    rows = [dict(r) for r in OPENING[:3]]
+    for held, frames, add, running in benches:
+        rows += [{"bench": "running"} for _ in range(running)]
+        rows.append({"bench": "ended", "title_bench_ends": True, "held": held, "frames": frames,
+                     "timed": 1, "csv_add": add})
+    return rows
+
+
+def case_title_held(root):
+    """three frames kept at the title, the bench's cap times one a run: the
+    game begins a title run again by itself while frames are held; the tool
+    sends nothing until none is held (or --title-benches is reached), and a
+    command sent while a bench runs waits behind it without its timeout
+    counting down"""
+    scenes = [[41, "scene", 0, 0, "11.0", "70.0"], [3, "play", 1, 1, "12.0", "55.0"]]
+    three = [(2, 3, csv_frame(746, 0, "21.500", "19.000"), 2),
+             (1, 2, csv_frame(627, 0, "30.000", "28.000"), 2),
+             (0, 1, csv_frame(1545, 2, "25.250", "23.500"), 2)]
+
+    def put(benches, held_after=(0,)):
+        f.put({"game": game(scenes=scenes, held_after=list(held_after),
+                            opening=title_opening(benches)),
+               "files": {"logs/ico-pc.log": "log\n", "logs/bench-1.csv": "",
+                         "remote/status.txt": "seq=1\nend=1\n"},
+               "connect_10.0.0.5:5555": "connected to 10.0.0.5:5555"})
+
+    def run(label, *extra):
+        buf = io.StringIO()
+        with redirect_stdout(buf):
+            rc = pr.main(["--device", "10.0.0.5:5555", "--out", out, "--tick", "0.01", "run",
+                          "new-game-through", "--label", label, "--walk", "0",
+                          "--play-seconds", "0", "--keep-timeout", "0.2",
+                          "--control-settle", "0"] + list(extra), adb=f.adb())
+        text = buf.getvalue()
+        return rc, text, (text.strip().splitlines()[-1] if text.strip() else "")
+
+    f = Fake(root, {})
+    out = os.path.join(f.dir, "runs")
+    put(three)
+    rc, text, last = run("rc14")
+    st = f.get()
+    verbs = st["game"].get("verbs", [])
+    ok(rc == 0, "three title runs then New Game (%d): %s" % (rc, text))
+    ok(st["game"]["runs"] >= 3 and verbs[:1] == ["new-game"],
+       "New Game the first command, after the third title run: %s" % verbs)
+    sent = st.get("sent", [])
+    ok(sent and sent[0]["line"].split()[1] == "new-game" and sent[0]["runs"] == 3,
+       "nothing sent before the third title run ended: %s"
+       % [(x["line"], x["runs"]) for x in sent])
+    for n in (1, 2, 3):
+        ok(os.path.isfile(os.path.join(out, "rc14", "title", str(n), "bench-1.csv")),
+           "title run %d's files pulled into title/%d" % (n, n))
+    ok("title bench 1 ended (cap): 1 of 3 frames timed, 50 rows, 2 held; baselines: "
+       "lamps-volume#746 21.500 ms GPU 19.000 ms" in last and
+       "title bench 2 ended (cap): 1 of 2 frames timed, 50 rows, 1 held; baselines: "
+       "lamps-volume#627 30.000 ms GPU 28.000 ms" in last and
+       "title bench 3 ended (done): 1 of 1 frames timed, 50 rows, 0 held; baselines: "
+       "dark#1545 25.250 ms GPU 23.500 ms" in last and "still held" not in last,
+       "each title run in the summary, its new frames' baselines alone: %r" % last)
+
+    # the bound: --title-benches 2 leaves a frame held; the summary says so,
+    # New Game is sent, and the game's third title run (it begins before it
+    # takes the command) holds the command for longer than --helper-timeout
+    put([three[0], three[1], (0, 1, csv_frame(1545, 2, "25.250", "23.500"), 40)])
+    rc, text, last = run("rc15", "--title-benches", "2", "--helper-timeout", "0.5")
+    st = f.get()
+    verbs = st["game"].get("verbs", [])
+    sent = st.get("sent", [])
+    ok(rc == 0 and verbs[:1] == ["new-game"],
+       "the bound reached, then New Game waited out the third title run (%d): %s %s"
+       % (rc, verbs, text))
+    ok(sent and sent[0]["runs"] == 2, "New Game sent after the second title run: %s"
+       % [(x["line"], x["runs"]) for x in sent])
+    ok("title bench 2 ended (cap)" in last and "title bench 3" not in last and
+       "1 frames still held at the title after 2 title benches (--title-benches)" in last,
+       "the bound said in the summary: %r" % last)
+    ok(not os.path.exists(os.path.join(out, "rc15", "title", "3")), "no third title pull")
+
+    # a failed run: the boy never in play; the app left as it is (no stop
+    # after the start), the last status printed, the latest bench files pulled
+    put([three[2]])
+    f.put(dict(f.get(), game=dict(f.get()["game"], scenes=[[41, "scene", 0, 0, "11.0",
+                                                              "70.0"]])))
+    rc, text, last = run("rc16", "--scenes-timeout", "0.5")
+    calls = [" ".join(c) for c in f.get()["calls"]]
+    ok(rc == 1 and "FAILED (timeout)" in last and "the app left running as it is, not stopped"
+       in last and "pulled into" in last,
+       "a timeout exits 1, says the app was left running: %r" % last)
+    ok("[phone_run] the last status:" in text and "  stage=scene" in text,
+       "the last status printed whole: %r" % text)
+    ok(sum("am force-stop" in c for c in calls) == 1, "the app not stopped after the failure")
+    ok(os.path.isfile(os.path.join(out, "rc16", "at-failure", "bench-1.csv")),
+       "the latest bench run's files pulled into at-failure/")
+
+
 def main():
     root = tempfile.mkdtemp(prefix="phone_run_test-", dir=os.getcwd())
     try:
@@ -505,6 +628,7 @@ def main():
         case_pull(root)
         case_plan(root)
         case_through(root)
+        case_title_held(root)
     finally:
         shutil.rmtree(root, ignore_errors=True)
     print("phone_run_test: %s" % ("ok" if not fails else "%d failures" % len(fails)))
