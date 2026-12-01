@@ -461,7 +461,14 @@ baseline:
   draws where its checks pass;
 - "... the one-pass blend on without the screen draws' and the fog's pairs": the one-pass row with
   those pairs in two passes ([PIPELINES.md](PIPELINES.md#the-one-pass-blend),
-  `rd_onepass_screen.h`): its row against the one-pass row prices them.
+  `rd_onepass_screen.h`): its row against the one-pass row prices them;
+- the three together less one form each, each against the three-together row its form's worth:
+  "..., list 0's two-pass passes by vu_np_ps_nodual (not the lean entries' two-pass role builds)"
+  (offered where those are made and tested here: the lean entries' self-test's arm under the
+  two-pass blend in a release candidate; "The scene's own fragments by lean entries" below), "...,
+  code 36's cuts and kicks drawn apart in two passes" (`rd_op_admit`,
+  [PIPELINES.md](PIPELINES.md#the-one-pass-blend)) and "..., a screen pair a lean entry's form
+  matches in two passes" (the screen draws' rule before, `rd__ops_bench_lean_old`).
 Each way is priced on and off under the two-pass blend (its row against the first), and the whole
 form against the baseline. Every row is exact: the two forms are made to give the same bytes, so
 the picture check holds each row to the baseline's picture, and a row that differs on a real GPU

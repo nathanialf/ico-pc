@@ -10,8 +10,10 @@
 #   plain  the same fakes without the destination and local read (ICO_VK_FAKE_NO_DST=1,
 #          "fx local read off"), Enhanced 1612x720 Full height.
 # Per fixture, four runs of rd_replay_tool:
-#   bench  the device as it is (dual-source blending) with ICO_RD_BENCH_NODUAL_ONLY=1:
-#          DUMP OUT.png --bench 1 --bench-candidates DIR, the baseline and the six rows;
+#   bench  the device as it is (dual-source blending) with ICO_RD_BENCH_NODUAL_ONLY=1 and
+#          list 0's lean entries on without their self-test (ICO_RD_VU_LEAN=1: their two-pass
+#          role builds made too, so the row without them is offered): DUMP OUT.png --bench 1
+#          --bench-candidates DIR, the baseline and the nine rows;
 #   dual   the device as it is, DUMP dual.png --stats --repeat 2;
 #   fplain ICO_VK_FAKE_NO_DUAL=1 (the device without the feature) with the one-pass blend,
 #          the fast pixel build and the alpha drop off: --stats --repeat 2;
@@ -23,10 +25,13 @@
 #          same bytes in both (the two-pass form stores the dual-source form's alpha).
 # Each fixture must
 #   - bench: exit 0, "bench: done; every variant ran: N of N" with the list's
-#     bench_variants (the path ran), a timed line for each of the six rows, the rows' log
+#     bench_variants (the path ran), a timed line for each of the nine rows, the rows' log
 #     line ("bench rows without dual-source blending: the two-pass blend") and each row's
 #     counts line ("bench rows without dual-source blending: <row>: N replays, a replay: "),
-#     the narrow row's draws between the one-pass row's and the plain row's, the picture after
+#     the narrow row's draws between the one-pass row's and the plain row's, the last three rows'
+#     draws (each the all row less one form: the lean entries' two-pass builds, code 36's
+#     pairs drawn apart, the screen pairs a lean entry's form matches) the all row's for the
+#     first and at least the all row's for the other two, the picture after
 #     the bench the one before it (every switch put back) or the frame's baseline not
 #     reproducing its own, and, where the baseline reproduces its own picture, "differing 0"
 #     on each row's picture check (the same bytes as the dual-source picture);
@@ -37,8 +42,10 @@
 #   - each run's profile line at the setting ("fx local read on" or "off"), the fake's
 #     "no dualSrcBlend (ICO_VK_FAKE_NO_DUAL)".
 # Over the list: some draw drawn twice (the plain row above the baseline), some pair in one
-# pass (the one-pass row below the plain row) and the fast pixel build's modules made for the
-# rows (its "for the rc bench's rows" line in some run: a frame without a VU pass asks none).
+# pass (the one-pass row below the plain row), the fast pixel build's modules made for the
+# rows (its "for the rc bench's rows" line in some run: a frame without a VU pass asks none)
+# and a lean entry's two-pass role build in the all row's module counts ("_col_ps_nodual" or
+# "_alp_ps_nodual"; a frame without a list 0 pair asks none).
 # No device (77): SKIP.
 # -DTOOL=<rd_replay_tool> -DFIXTURE_TOOL=<rd_fixture_tool> -DFIXTURES=<the fixtures folder>
 # -DFIXTURE_HELPERS=<rd_fixture_helpers.cmake> -DLIST=<the list> -DOUT=<a folder>
@@ -61,13 +68,16 @@ else()
   message(FATAL_ERROR "rd_nodual_bench_ab: -DSETTING=local|plain, not '${SETTING}'")
 endif()
 # the rows (rd_nodual_bench.c kName)
-set(rows plain onepass adrop fastps all narrow)
+set(rows plain onepass adrop fastps all narrow nolean noapart leanold)
 set(row_plain "the scene without dual-source blending: two passes, every alpha pass drawn")
 set(row_onepass "the scene without dual-source blending, the one-pass blend on")
 set(row_adrop "the scene without dual-source blending, the alpha passes not drawn where proven")
 set(row_fastps "the scene without dual-source blending, the fast pixel build on")
 set(row_all "the scene without dual-source blending, the one-pass blend, alpha drop and fast build on")
 set(row_narrow "the scene without dual-source blending, the one-pass blend on without the screen draws' and the fog's pairs")
+set(row_nolean "${row_all}, list 0's two-pass passes by vu_np_ps_nodual (not the lean entries' two-pass role builds)")
+set(row_noapart "${row_all}, code 36's cuts and kicks drawn apart in two passes")
+set(row_leanold "${row_all}, a screen pair a lean entry's form matches in two passes")
 set(env_dual "")
 set(env_fplain ICO_VK_FAKE_NO_DUAL=1 ICO_RD_ONEPASS=0 ICO_RD_VU_FASTPS=0 ICO_RD_ALPHA_DROP=0)
 set(env_fall ICO_VK_FAKE_NO_DUAL=1 ICO_RD_ONEPASS=plain ICO_RD_VU_FASTPS=1 ICO_RD_ALPHA_DROP=1)
@@ -79,6 +89,7 @@ set(sumTwice 0)
 set(sumOne 0)
 set(sumScreen 0)
 set(sawFast FALSE)
+set(sawRole FALSE)
 set(i 0)
 foreach(name IN LISTS names)
   rd_fixture_expand(${name} "${OUT}/fixtures" dump)
@@ -88,6 +99,7 @@ foreach(name IN LISTS names)
   set(pics "${OUT}/${tag}-pics")
   file(MAKE_DIRECTORY "${pics}")
   execute_process(COMMAND "${CMAKE_COMMAND}" -E env ${fakes} ICO_RD_BENCH_NODUAL_ONLY=1
+                          ICO_RD_VU_LEAN=1
                           "${TOOL}" "${dump}" "${OUT}/${tag}-bench.png" ${args} --bench 1
                           --bench-candidates "${pics}"
                   RESULT_VARIABLE rc OUTPUT_VARIABLE out ERROR_VARIABLE err)
@@ -195,6 +207,19 @@ foreach(name IN LISTS names)
     math(EXPR failures "${failures} + 1")
   endif()
   math(EXPR sumScreen "${sumScreen} + ${d_narrow} - ${d_onepass}")
+  if(NOT d_nolean EQUAL d_all OR d_noapart LESS d_all OR d_leanold LESS d_all)
+    message(SEND_ERROR "${tag}: the all row draws ${d_all}, without the lean two-pass builds "
+                       "${d_nolean} (want the same), without code 36's pairs drawn apart "
+                       "${d_noapart} and with the screen pairs' old rule ${d_leanold} (want at "
+                       "least the all row's)")
+    math(EXPR failures "${failures} + 1")
+  endif()
+  foreach(l IN LISTS lines)
+    string(FIND "${l}" "bench rows without dual-source blending: ${row_all}: " atAll)
+    if(atAll GREATER -1 AND (l MATCHES "_col_ps_nodual" OR l MATCHES "_alp_ps_nodual"))
+      set(sawRole TRUE)
+    endif()
+  endforeach()
   # the plain tool runs: the device as it is and the device without the feature
   foreach(run dual fplain fall)
     execute_process(COMMAND "${CMAKE_COMMAND}" -E env ${fakes} ${env_${run}}
@@ -309,6 +334,11 @@ endif()
 if(NOT sawFast)
   message(SEND_ERROR "rd_nodual_bench_ab ${SETTING}: the fast pixel build's modules were never "
                      "made for the rows (no \"for the rc bench's rows\" line over the list)")
+  math(EXPR failures "${failures} + 1")
+endif()
+if(NOT sawRole)
+  message(SEND_ERROR "rd_nodual_bench_ab ${SETTING}: no lean entry's two-pass role build in the "
+                     "all row's module counts over the list")
   math(EXPR failures "${failures} + 1")
 endif()
 if(failures GREATER 0 OR RDFX_FAILURES GREATER 0)

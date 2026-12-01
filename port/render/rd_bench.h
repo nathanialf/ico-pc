@@ -178,6 +178,12 @@ enum {
     /* and the one-pass blend on without the screen draws' and the fog's pairs
        (rd_onepass_screen.h): its row against the one-pass row prices them */
     RD_BENCH_S_NO_DUAL_NARROW,
+    /* and the three together without one of this release's no-dual forms
+       each (rd_nodual_bench.h NOLEAN, NOAPART, LEANOLD): its row against the
+       three-together row prices it */
+    RD_BENCH_S_NO_DUAL_NOLEAN,
+    RD_BENCH_S_NO_DUAL_NOAPART,
+    RD_BENCH_S_NO_DUAL_LEANOLD,
     RD_BENCH_S_RUN_PASSES, /* the two-pass runs each drawn whole, not pass by pass after the
                                run before (rd_drawjoin.h rd__dj_bench_force), exact */
     RD_BENCH_S_SETS_APART, /* the descriptor sets bound one a call, not together

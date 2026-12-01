@@ -345,8 +345,8 @@ rd_bench_lamp_undo_ab 55.20  # estimate: 120 s local (LAMPSLOW2, never run: one 
 rd_bench_pic_ab 69.20  # estimate: 150 s local (BENCHPIC, never run: rd_bench_ab's 312.5 s scaled by a third of its replays) x 0.46
 rd_bench_hist_ab 138.00  # estimate: 300 s local (BENCHFIX, never run: two --bench 1 --bench-candidates runs at 640x480, against rd_bench_pic_ab's 150 s for one) x 0.46
 rd_cost_split_ab 368.00  # estimate: the three-fixture figure x 4/3 (HOTSCENE: fx-lamps-opening added; not run here); before: estimate: 600 s local (COST2, never run: three --bench 1 --bench-candidates runs as rd_aura_cost_ab's, at 3040x1440 with the list 3, list 0 and glow split rows) x 0.46
-rd_nodual_bench_ab_local 897.00  # estimate: 1950 s local (ONEPASS2, never run: nine fixtures, each a --bench 1 --bench-candidates run of the baseline and six rows with the picture check, three --stats --repeat 2 runs and two --pass-dump runs, at 2364x1080 under the validation layers) x 0.46
-rd_nodual_bench_ab_plain 538.20  # estimate: 1170 s local (ONEPASS2, never run: nine fixtures, each a --bench 1 --bench-candidates run of the baseline and six rows with the picture check, three --stats --repeat 2 runs and two --pass-dump runs, at 1612x720 under the validation layers) x 0.46
+rd_nodual_bench_ab_local 1166.10  # estimate: 1950 s local (NODUAL4: x 1.3 for three more rows; ONEPASS2, never run: nine fixtures, each a --bench 1 --bench-candidates run of the baseline and nine rows with the picture check, three --stats --repeat 2 runs and two --pass-dump runs, at 2364x1080 under the validation layers) x 0.46
+rd_nodual_bench_ab_plain 699.66  # estimate: 1170 s local (NODUAL4: x 1.3 for three more rows; ONEPASS2, never run: nine fixtures, each a --bench 1 --bench-candidates run of the baseline and nine rows with the picture check, three --stats --repeat 2 runs and two --pass-dump runs, at 1612x720 under the validation layers) x 0.46
 rd_post_cost_ab 92.00  # estimate: 200 s local (MBCOST, never run: one --bench 1 --bench-candidates run as rd_bench_pic_ab's one dump, at 3040x1440 with the cost split's rows) x 0.46
 rd_bisect_plan 0.00
 rd_blend_selftest 0.51
