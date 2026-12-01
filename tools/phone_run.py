@@ -1268,9 +1268,14 @@ def plan_frames_capture(ph, args, steps):
     while m is not None:
         cap.take(m, st)
         m = cap.due(st)
+    # a snap's picture is taken 3 s after its command: the pause waits it out,
+    # or the play frame's picture would be the paused one
+    def gap_past(s):
+        return cap.last_snap is None or time.monotonic() - cap.last_snap >= cap.SNAP_GAP
+
+    watch(gap_past, "the last picture's delay before the pause", 60)
     _, st = ph.cmd(["pause"], timeout=args.helper_timeout)
-    watch(lambda s: cap.last_snap is None or time.monotonic() - cap.last_snap >= cap.SNAP_GAP,
-          "the last picture's delay", 60)
+    watch(gap_past, "the last picture's delay", 60)
     cap.shot("pause", "pause", st.get("stage_no"), st)
     log.add(ph.status() or st)
     # the files
