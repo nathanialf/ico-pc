@@ -441,8 +441,10 @@ static void native(void)
     }
     rd__op_take_native(dp, &np, keys, pipes, 120, (uint32_t)ICO_VU_CLIP_REGION, 30u, false);
     CHECK(np == 3);
-    rd__op_take_native(dp, &np, keys, pipes, 120,
-                       (uint32_t)(ICO_VU_CLIP_SCISSOR | ICO_VU_KICK_ONLY), 30u, true);
+    /* a cut not proven in front of the eye: the cut class, not admitted
+       under the plain class (a kick drawn apart is, rd_op_admit) */
+    rd__op_take_native(dp, &np, keys, pipes, 120, (uint32_t)(ICO_VU_CLIP_SCISSOR | ICO_VU_CUT_ONLY),
+                       30u, false);
     CHECK(np == 3);
     rd__op_take_native(dp, &np, keys, pipes, 129, N, 30u, true);
     CHECK(np == 3);
