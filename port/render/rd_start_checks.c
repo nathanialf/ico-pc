@@ -21,6 +21,7 @@
 #include "rd_glow_straight.h"
 #include "rd_aa0_rows.h"
 #include "rd_aura_rows.h"
+#include "rd_menu_lean.h"
 #include "rd_paste_spec.h"
 #include "rd_reduce_spec.h"
 #include "rd_reduce_hw.h"
@@ -111,6 +112,7 @@ static const CheckEntry kChecks[RD_CHECK_COUNT] = {
     [RD_CHECK_GLOW_STRAIGHT] = {"glow straight", NULL, rd__glow_straight_selftest, NULL, true},
     [RD_CHECK_AA0_ROWS] = {"aa0 rows", NULL, rd__aa0_rows_selftest, NULL, true},
     [RD_CHECK_AURA_ROWS] = {"aura rows", NULL, rd__aura_rows_selftest, NULL, true},
+    [RD_CHECK_MENU_LEAN] = {"menu lean", NULL, rd__mlean_selftest, NULL, true},
     [RD_CHECK_TURN_FOLD] = {"turn fold", NULL, rd__turn_fold_selftest, NULL, false},
     [RD_CHECK_TURN_ALL] = {"turn all", NULL, rd__turn_all_selftest, NULL, false},
     [RD_CHECK_FOG] = {"fog", NULL, NULL, NULL, false},
@@ -187,6 +189,7 @@ static const ModOwner kModOwners[] = {
     {"aa0_", RD_CHECK_AA0_ROWS},
     {"fx_aura_rows16_ps", RD_CHECK_AURA_ROWS},
     {"fx_aura_rows24_ps", RD_CHECK_AURA_ROWS},
+    {"menu_", RD_CHECK_MENU_LEAN},
 };
 
 /* the units' own pixel entries past the table's count, by RdFsId */
@@ -259,6 +262,10 @@ static const FsOwner kFsOwners[] = {
     {RD_FS_AA0_COL13, RD_CHECK_AA0_ROWS, "aa0_col13_ps"},
     {RD_FS_AURA_ROWS16, RD_CHECK_AURA_ROWS, "fx_aura_rows16_ps"},
     {RD_FS_AURA_ROWS24, RD_CHECK_AURA_ROWS, "fx_aura_rows24_ps"},
+    {RD_FS_MENU_TEX, RD_CHECK_MENU_LEAN, "menu_tex_ps"},
+    {RD_FS_MENU_SHEET2, RD_CHECK_MENU_LEAN, "menu_sheet2_ps"},
+    {RD_FS_MENU_SHEET3, RD_CHECK_MENU_LEAN, "menu_sheet3_ps"},
+    {RD_FS_MENU_SHEET4, RD_CHECK_MENU_LEAN, "menu_sheet4_ps"},
 };
 
 #define DEPTH_MAX 8

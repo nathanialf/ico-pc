@@ -50,6 +50,7 @@
 #include "rd_glow_straight.h"
 #include "rd_aa0_rows.h"
 #include "rd_aura_rows.h"
+#include "rd_menu_lean.h"
 #include "rd_fog_early.h"
 #include "rd_turn_all.h"
 #include "rd_mblur_pass.h"
@@ -548,6 +549,9 @@ static void switchesRestore(void)
     if (s_sw.set[RD_BENCH_S_AURA_ROWS]) {
         rd__aura_rows_force(-1); /* rd_aura_rows.c */
     }
+    if (s_sw.set[RD_BENCH_S_MENU_LEAN]) {
+        rd__mlean_force(-1); /* rd_menu_lean.c */
+    }
     if (s_sw.set[RD_BENCH_S_FOG_EARLY]) {
         rd__fog_early_force(-1);
     }
@@ -895,6 +899,9 @@ static void switchSetHere(int sw)
         break;
     case RD_BENCH_S_AURA_ROWS:
         rd__aura_rows_force(rd__aura_rows_on() ? 0 : 1);
+        break;
+    case RD_BENCH_S_MENU_LEAN:
+        rd__mlean_force(rd__mlean_on() ? 0 : 1);
         break;
     case RD_BENCH_S_GLS_PASTE:
     case RD_BENCH_S_GLS_MASK:
@@ -2115,6 +2122,18 @@ int rd_bench_candidates(const RdBenchFrame *b, RdBenchVariant *out, int max)
                  : "the aura's SCENE into ROWBOX at fixed taps (fx_aura_rows16_ps, "
                    "fx_aura_rows24_ps; not fx_aura_rows_ps)",
              RD_BENCH_S_AURA_ROWS, 1);
+    }
+    /* the pause menu's textured draws by their own entries the other way,
+     * where its self-test passed and list 11 draws (rd_menu_lean.c: exact);
+     * the row changes only the fragment entry of sprite_ps's image draws and
+     * font_sheet_ps's scaled strips */
+    if (b->listActions[11] && rd__mlean_test_state(NULL) == 1) {
+        cand(
+            out, max, &n,
+            rd__mlean_on()
+                ? "the pause menu's textured draws by sprite_ps, font_sheet_ps (not menu_tex_ps, menu_sheet*_ps)"
+                : "the pause menu's textured draws by menu_tex_ps, menu_sheet*_ps (not sprite_ps, font_sheet_ps)",
+            RD_BENCH_S_MENU_LEAN, 1);
     }
     /* the straight-line entries the other way, each where its self-test
      * passed: exact (rd_fx_straight.c); each row changes only its own entry's

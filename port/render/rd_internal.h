@@ -1814,6 +1814,12 @@ typedef enum RdFsId {
     /* the fold's straight-line entries with the fades fold (rd_sprite_straight.h) */
     RD_FS_SSTR_FOLD_ONE_FADES, /* soft_fold_one_fades_ps */
     RD_FS_SSTR_FOLD_TWO_FADES, /* soft_fold_two_fades_ps */
+    /* the pause menu's textured screen draws by their own entries
+       (rd_menu_lean.h), in its order */
+    RD_FS_MENU_TEX,    /* menu_tex_ps: sprite_ps's image texture, MODULATE with TCC */
+    RD_FS_MENU_SHEET2, /* menu_sheet2_ps: font_sheet_ps's strip at scale 2 */
+    RD_FS_MENU_SHEET3, /* menu_sheet3_ps */
+    RD_FS_MENU_SHEET4, /* menu_sheet4_ps */
     RD_FS_SLOTS
 } RdFsId;
 

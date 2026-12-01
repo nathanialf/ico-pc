@@ -734,3 +734,8 @@ page's do ([Reading the entries](TESTING_PROGRAMS.md#reading-the-entries)).
   drawn over SCENE in a pass of its own, or in SCENE's open pass or the reason none was open), the
   exact rows' pictures the baseline's (`differing 0`), and the picture after the bench the one
   before it. No device: SKIP.
+- `rd_menu_lean_test.c` (`rd_menu_lean`), `rd_menu_lean_ab.cmake` (`rd_menu_lean_ab`, `_sabotage`):
+  the pause menu's textured draws by their own entries, the gate on the paused frame's forms and
+  its refusals, the entries' names and slots, the shader file; the fixtures byte for byte against
+  `sprite_ps` and `font_sheet_ps`
+  ([RENDER_PERF_2.md](RENDER_PERF_2.md#the-pause-menus-draws-by-their-own-entries)).

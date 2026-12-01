@@ -109,6 +109,7 @@
 #include "rd_aa0_rows.h"
 #include "rd_adreno_rows.h"
 #include "rd_aura_rows.h"
+#include "rd_menu_lean.h"
 #include "rd_mblur_forms.h"
 #include "rd_mblur_gather.h"
 #include "rd_soft_fold.h"
@@ -873,6 +874,7 @@ void rd__lamps_init(void)
     rd__glow_straight_init(); /* the paste, mask, constant fold straight: nothing made here */
     rd__aa0_rows_init();      /* the softening's AA0 in two steps: nothing made here */
     rd__aura_rows_init();     /* the aura's rows at fixed taps: nothing made here */
+    rd__mlean_init();         /* the pause menu's textured draws' entries: nothing made here */
     rd__adrop_init();         /* the composites' alpha passes not drawn (rd_alpha_drop.c) */
     rd__volume_fs_init(); /* the volumes' stencil-only entry: this renderer's (rd_volume_fs.c) */
     rd__comp_spec_init(); /* the shadow composites' own entry (rd_comp_spec.c) */
@@ -1089,6 +1091,9 @@ bool rd__lamps_selftest(void)
     rd__checks_run(RD_CHECK_AA0_ROWS, RD_CHECK_AA0_ROWS, NULL);
     /* the aura's rows at fixed taps (rd_aura_rows.c: its modules made there) */
     rd__checks_run(RD_CHECK_AURA_ROWS, RD_CHECK_AURA_ROWS, NULL);
+    /* the pause menu's textured draws by their own entries (rd_menu_lean.c:
+       its modules made there) */
+    rd__checks_run(RD_CHECK_MENU_LEAN, RD_CHECK_MENU_LEAN, NULL);
     note();
     return area;
 }
@@ -1961,6 +1966,7 @@ void rd__lamps_shutdown(void)
     rd__glow_straight_shutdown(); /* their straight-line modules (rd_glow_straight.c) */
     rd__aa0_rows_shutdown();      /* ROWS, its modules (rd_aa0_rows.c) */
     rd__aura_rows_shutdown();     /* its modules (rd_aura_rows.c) */
+    rd__mlean_shutdown();         /* its modules (rd_menu_lean.c) */
     rd__comp_spec_shutdown();     /* sprite_comp_ps's module (rd_comp_spec.c) */
     msFree();                     /* the 4-sample pair (LOWRESMS) */
     /* the rc bench's probe draws' modules (rd_adreno_rows.c) */
@@ -2723,6 +2729,7 @@ void rd_lamps_line(void)
     rd__glow_straight_line(); /* the paste, mask, constant fold straight (rd_glow_straight.c) */
     rd__aa0_rows_line();      /* the softening's AA0 in two steps (rd_aa0_rows.c) */
     rd__aura_rows_line();     /* the aura's rows at fixed taps (rd_aura_rows.c) */
+    rd__mlean_line();         /* the pause menu's textured draws' entries (rd_menu_lean.c) */
     rd__adrop_line();         /* the composites' alpha passes not drawn (rd_alpha_drop.c) */
     rd__volume_fs_line();     /* the volumes' stencil-only entry (rd_volume_fs.c) */
     rd__comp_spec_line();     /* the shadow composites' own entry (rd_comp_spec.c) */

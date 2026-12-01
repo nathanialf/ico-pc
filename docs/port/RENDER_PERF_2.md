@@ -387,6 +387,73 @@ ROWBOX by fx_aura_rows_ps (not its fixed taps, fx_aura_rows16_ps, fx_aura_rows24
 picture check) prices the fixed taps against the loop on the same frame. Tests: `rd_aura_rows`,
 `rd_aura_rows_ab`, `rd_aura_rows_sabotage`.
 
+## The pause menu's draws by their own entries
+
+`port/render/rd_menu_lean.c` (`rd_menu_lean.h`), `port/shaders/menu_lean.hlsl`.
+
+**What the paused picture adds.** On the Pixel 4 XL's bench a paused picture of the first room is
+about 23 ms dearer than the same scene in play, and the floor rows put all of it at list 11 (the
+row that passes over lists 11 and 12 but the reduction against the frame whole). List 11 of the
+paused frame, read from its dump: the dim (the whole frame black at As 76, LERP As: 4.38 Mpx of
+SCENE, `sprite_straight_flat_ps`), two bands of a 512 x 256 RGBA8 image at one UV (815 x 68 and
+815 x 58 GS pixels: 1.13 Mpx, `sprite_ps`), the menu's words (17 sprites of two sheet textures of
+3072 x 1536, the strips' scale 3: 0.86 Mpx, `font_sheet_ps`), a black box (0.48 Mpx, flat) and the
+brightness step every picture draws. In play list 11 holds the step and the dim at As 0 alone. List
+11 draws on SCENE after the softening's composites, so the softening is drawn in its own pass, not
+folded into the reduction (the log's `soft fold` line counts these pictures under `SCENE or an AA
+target touched between the composites and the reduction`), and the log's per-pass time puts the
+composites and list 11 together in that pass. Of those draws two go through general modules:
+`sprite_ps` (11,558 SPIR-V words, 461 blocks, 4 loops) and `font_sheet_ps` (17,783 words: the 1x
+sheet's 14 x 10 grid of gathered coverage beside the scaled strip's path, chosen at every pixel by
+a DrawCB word). On the same phone one full-target draw by the largest general module costs tens of
+milliseconds in a pass and blend where a minimal straight-line entry costs about a millisecond.
+
+**The form.** `menu_tex_ps` is `sprite_ps`'s textured path for one DrawCB form: the vertex colour
+rounded, the sampler's texel (`gs_sample` with neither the GS's levels nor nearest), MODULATE with
+TCC, the outputs (447 words, one block). `menu_sheet2_ps`, `menu_sheet3_ps` and `menu_sheet4_ps`
+are `font_sheet_ps`'s scaled strip at one scale each: the same bilinear read of four sheet
+texels, each from `sheet_scaled` with the scale a constant (its divisions by it), then MODULATE
+with TCC (3,357 words, one block: one gather and four loads a pixel). Each `_nodual` twin takes the
+two-pass blend's pass bits from the DrawCB as `sprite_comp_ps_nodual` does.
+
+**The same bytes.** The gate (`rd__mlean_case`) takes a key of the softening composite's form
+(`rd__soft_hw_key_ok`: the plain build or its `_nodual` pass, Z ALWAYS without a write or no
+depth, the mask whole or the two-pass pair, RGBA8, single-sampled triangles of a screen program,
+no DATE, stencil or alpha-test split) whose fragment slot is `sprite_ps`'s or `font_sheet_ps`'s,
+and a DrawCB whose flags of the ones `sprite_ps` reads are TEXTURED and TCC alone (no DECAL, DATE,
+FBA, PABE, FIX factor, premultiplied or Cd*FIX output, GS levels, nearest, above-1x kernel, planes,
+AA1 or fades fold), no alpha test; for `sprite_ps` an image (a target's view is the reduction's,
+the softening's and the shadows' lean units' draw) of RGBA32 texels (TEXA leaves them); for
+`font_sheet_ps` a strip scale of 2 or more read from the same DrawCB word the shader reads (above
+4 the shader draws at 4). For such a draw every statement the entry runs is the general entry's,
+in its order, on the same values. A note waits for the bind of its command's pass (the flat
+entry's way); the bind takes the entry where no lean unit turned it. `rd_menu_lean` holds the gate
+on the paused frame's forms and its refusals; the start-up self-test (`menu lean`, after the
+aura's rows; its modules made there) draws nine bands over a random destination three times
+(the general modules, the entries, the general modules again) at the Pixel 4 XL's 3040 x 1440 and
+at 2x through the screen planner's passes on the device: a random RGBA8 image at the menu's one UV,
+magnified with Gouraud colours and minified, and a random sheet of 3072 x 1536 at scales 2, 3 and
+4 in the paused frame's style and another, and compares every byte; sabotage gives the entries'
+first band another vertex colour.
+
+**Where.** On in a release candidate (`RD_MENU_LEAN_DEFAULT`, `ICO_RC_TOOLS`) behind its
+self-test; off in a release and for a start after a lost one. `ICO_RD_MENU_LEAN=0|1|sabotage` is
+the tests' switch ([TESTING.md](TESTING.md)). The twins of the start-up set's keys of the form are
+made with it once the self-test passed. Lines: `rd: menu lean: the pause menu's textured screen
+draws by their own entries (...): asked, held until its start-up self-test passes (a release
+candidate's default)`, then `on (a release candidate's default; self-test passed: N texels the same
+as sprite_ps's and font_sheet_ps's, 4 entries, at 3040x1440 and 2x)` or `off for the run (...;
+self-test ...)`; once an entry `rd: menu lean: a textured screen draw drawn by menu_sheet3_ps,
+frame F (command C; reported once)`; once a reason `rd: menu lean: a textured screen draw kept
+sprite_ps or font_sheet_ps: <reason> (frame F, command C; reported once for this reason)`; 10 s
+`window: menu lean: N of M textured screen draws of sprite_ps and font_sheet_ps by their own
+entries (A by menu_tex_ps, B by menu_sheet2_ps, C by menu_sheet3_ps, D by menu_sheet4_ps), K kept
+(...)`; `--stats` `stats: menu lean on (self-test ...): N of M drawn by their own entries (...);
+kept: ...`. The rc bench's row `the pause menu's textured draws by sprite_ps, font_sheet_ps (not
+menu_tex_ps, menu_sheet*_ps)` (exact, the picture check), offered where list 11 draws, prices the
+entries against the general modules on the same frame. Tests: `rd_menu_lean`, `rd_menu_lean_ab`,
+`rd_menu_lean_sabotage`.
+
 ## The motion blur's forms
 
 `port/render/rd_mblur_forms.c` (`rd_mblur_forms.h`), `port/shaders/fx_sprite.hlsl`

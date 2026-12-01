@@ -1559,3 +1559,6 @@ rd_adreno_ab 980.00  # estimate: 500 s local (ADRENO2, never run: five --bench 1
 rd_aura_rows 2.00  # estimate: AURA5, never run: about 0.1 million rows of the box on the CPU
 rd_aura_rows_ab 401.89  # estimate: rd_aura_box_ab x 0.5 (4 fixtures against 11, two settings each; AURA5, never run)
 rd_aura_rows_sabotage 401.89  # estimate: rd_aura_box_ab x 0.5 (AURA5, never run)
+rd_menu_lean 2.00  # estimate: PAUSE5, never run: the gate's forms and the shader file on the CPU
+rd_menu_lean_ab 160.76  # estimate: rd_aura_rows_ab x 0.4 (3 fixtures at one setting against 4 at two; PAUSE5, never run)
+rd_menu_lean_sabotage 160.76  # estimate: rd_aura_rows_ab x 0.4 (PAUSE5, never run)

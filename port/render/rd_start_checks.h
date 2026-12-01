@@ -91,6 +91,7 @@ typedef enum RdCheckId {
     RD_CHECK_GLOW_STRAIGHT, /* the glow's paste, mask and the constant fold (rd_glow_straight.c) */
     RD_CHECK_AA0_ROWS, /* the softening's AA0 in two steps (rd_aa0_rows.c): sprite_a1x_ps's after */
     RD_CHECK_AURA_ROWS, /* the aura's rows at fixed taps (rd_aura_rows.c): fx_aura_rows_ps's after */
+    RD_CHECK_MENU_LEAN, /* the pause menu's textured draws (rd_menu_lean.c): sprite_ps's after */
     RD_CHECK_TURN_FOLD,
     RD_CHECK_TURN_ALL,
     RD_CHECK_FOG,         /* the fog's depth path (rd_fog_path.c runSelftest) */
