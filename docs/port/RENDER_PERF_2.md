@@ -1395,7 +1395,7 @@ draw, from the frames' commands, the phone's once lines and the bench's rows (a 
 | draw | target, pass | entry | texels | loads a texel | bench row (not drawn) |
 |---|---|---|---|---|---|
 | WORK2's fill | WORK2 3040x1440, SCENE's depth loaded and stored | the pass's clear (the lamps plan's (0, 0, 0, 0)) | - | - | about 0 |
-| the lamps' meshes (6, 2, 2) | the same pass, Z GEQUAL against SCENE's depth | `vu_np_pmfix_*` (the premultiplied lean entries; `_lod_nd` 1,180 words, 22 blocks) | not modelled | 1 sample | +4.1 lamps, +1.4 dark (slower: not explained) |
+| the lamps' meshes (6, 2, 2) | the same pass, Z GEQUAL against SCENE's depth, no Z write | a VU entry (no line names the lamps' own: `vu_np_ps` or a lean one) | not modelled | 1 sample | +4.1 lamps, +1.4 dark (slower: not explained) |
 | the reduction | WORK0 408x128 | `fx_box9x13_ps` over 405x127, `fx_plain_ps` beside it | 51,435 | 117 | -4.5, -4.35 |
 | the blur | WORK1 and WORK0 408x128 | `fx_glowblur_ps` (2,179 words, 27 blocks) | 2 x 52,224 | 7 filtered + 11 | about 0 |
 | the eye blur, WORK0's clear | WORK3, WORK0 408x128 | small | 52,224 each | - | about 0 |
