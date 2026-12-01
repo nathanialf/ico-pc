@@ -25,7 +25,9 @@ the game plays):
                      <out>/<label>/title, each frame's baseline in the
                      summary); then New Game chosen with the game's own menu
                      presses, then NOTHING sent until the status shows the boy in play
-                     in the first room (every scene of the new game plays in
+                     in the first room for --control-settle Main ticks (30;
+                     a scene's change shows the play layout for a few ticks)
+                     (every scene of the new game plays in
                      full: the horsemen, the boat, the hall); the status
                      recorded once a second meanwhile into
                      <out>/<label>/scenes.csv from the start's first status on;
@@ -574,6 +576,28 @@ class SceneLog:
                          for k, r in ((k, self.ranges[k]) for k in self.order))
 
 
+class Settled:
+    """the boy in play in the first room, held: control=1 and first_room=1
+    for at least `ticks` Main ticks across the statuses read.  On a
+    phone the layout of each scene's change was seen to flip to the play layout
+    for three or four ticks, and control reads 1 there: at the first room's
+    start that is before its letterboxed camera shot, not play
+    (docs/port/ANDROID_REMOTE.md).  A status read outside it starts again."""
+
+    def __init__(self, ticks):
+        self.ticks = ticks
+        self.since = None
+
+    def __call__(self, st):
+        if st.get("control") == "1" and st.get("first_room") == "1":
+            t = num(st, "main_tick")
+            if self.since is None or t < self.since:
+                self.since = t
+            return t - self.since >= self.ticks
+        self.since = None
+        return False
+
+
 KINDS = ("lamps-volume", "lamps", "dark", "sun", "pause", "boat", "hall43", "hall45", "room3",
          "effects", "play3")  # bench_plan.h's ICO_BENCH_* order
 
@@ -648,10 +672,10 @@ def plan_new_game_through(ph, args, steps):
     # from here nothing is sent until the boy is in play in the first room:
     # every scene of the new game plays in full
     log.add(st0)
-    st = ph.wait(lambda s: log.add(s) or (s.get("control") == "1" and
-                                          s.get("first_room") == "1"),
-                 "the boy in play in the first room (the scenes played through)",
-                 args.scenes_timeout)
+    held = Settled(args.control_settle)
+    st = ph.wait(lambda s: log.add(s) or held(s),
+                 "the boy in play in the first room for %d ticks (the scenes played through)"
+                 % args.control_settle, args.scenes_timeout)
     steps.append("in play in the first room at Main tick %s; %s" % (st.get("main_tick"),
                                                                      log.summary()))
     if args.walk > 0:
@@ -751,6 +775,7 @@ def main(argv, adb=None):
     r.add_argument("--keep-timeout", type=float, default=120.0)
     r.add_argument("--skip-opening-scenes", action="store_true")
     r.add_argument("--title-bench-wait", type=float, default=60.0)
+    r.add_argument("--control-settle", type=int, default=30)
     p = sub.add_parser("pull")
     p.add_argument("--label", required=True)
     args = ap.parse_args(argv)

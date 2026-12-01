@@ -162,6 +162,7 @@ elif args[:1] == ["shell"]:
         st.setdefault("sent", []).append({"line": m.group(1), "tmp": m.group(2),
                                           "dst": m.group(4),
                                           "control": (g or {}).get("control", 0),
+                                          "script_left": len((g or {}).get("script") or []),
                                           "runs": (g or {}).get("runs", 0),
                                           "first_room": (g or {}).get("first_room", 0)})
         if g is not None:
@@ -410,8 +411,11 @@ TITLE_CSV = ("frame,kind,number,variant,knock,removed,passes,draws,triangles,pic
 def case_through(root):
     scenes = [[41, "scene", 0, 0, "11.2", "70.1"], [41, "scene", 0, 0, "14.0", "61.5"],
               [42, "scene", 0, 0, "10.5", "88.0"], [42, "loading", 0, 0, "0.0", "none"],
-              [43, "scene", 0, 0, "12.0", "64.0"], [3, "scene", 0, 1, "13.0", "55.0"],
-              [3, "play", 1, 1, "12.5", "56.0"]]
+              [43, "scene", 0, 0, "12.0", "64.0"],
+              # the first room's change: the play layout for a status read
+              # (control 1) before its letterboxed shot, then the shot, then play
+              [3, "play", 1, 1, "13.0", "55.0"], [3, "scene", 0, 1, "13.0", "55.0"],
+              [3, "scene", 0, 1, "13.0", "55.0"], [3, "play", 1, 1, "12.5", "56.0"]]
     f = Fake(root, {"game": game(scenes=scenes, held_after=[2, 1, 0], opening=OPENING),
                     "files": {"logs/ico-pc.log": "log\n", "logs/bench-1.csv": TITLE_CSV,
                               "remote/status.txt": "seq=1\nend=1\n"},
@@ -442,6 +446,9 @@ def case_through(root):
     ok(after and all(x["control"] == 1 and x["first_room"] == 1 for x in after),
        "nothing sent between New Game and control in the first room: %s"
        % [(x["line"], x["control"], x["first_room"]) for x in after])
+    ok(after and after[0]["script_left"] == 0,
+       "the first command after New Game waits out the play layout's flicker before the "
+       "first room's shot: %s" % [(x["line"], x["script_left"]) for x in after])
     ok(not any(x["line"].split()[1] in ("skip", "play", "skip-opening") for x in sent),
        "no command that skips game content")
     with open(os.path.join(out, "rc11", "scenes.csv")) as fh:
