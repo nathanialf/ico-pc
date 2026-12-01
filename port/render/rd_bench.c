@@ -49,6 +49,7 @@
 #include "rd_aa0_pairs.h"   /* the softening's AA0 by bilinear pairs */
 #include "rd_aa0_quads.h"   /* and by bilinear quads */
 #include "rd_zfirst.h"      /* the alpha-test splits by depth first, the alpha plan's row */
+#include "rd_vu_lean.h"     /* list 0's lean pixel entries' rows */
 #include "rd_mblur_forms.h" /* the motion blur's forms */
 #include "rd_mblur_local.h"
 #include "rd_soft_fold.h"
@@ -472,6 +473,9 @@ void rd_bench_switches_restore(void)
     if (s_sw.set[RD_BENCH_S_FX_BLEND]) {
         rd__fx_blend_force(-1);
     }
+    if (s_sw.set[RD_BENCH_S_VU_LEAN] || s_sw.set[RD_BENCH_S_VU_LEAN_ND]) {
+        rd__vl_force(-1); /* list 0's lean pixel entries (rd_vu_lean.c) */
+    }
     if (s_sw.set[RD_BENCH_S_FOG_EARLY]) {
         rd__fog_early_force(-1);
     }
@@ -728,6 +732,12 @@ static void switchSet(int sw)
         break;
     case RD_BENCH_S_FX_BLEND:
         rd__fx_blend_force(rd__fx_blend_on() ? 0 : 1);
+        break;
+    case RD_BENCH_S_VU_LEAN:
+        rd__vl_force(0); /* vu_np_ps for every pass */
+        break;
+    case RD_BENCH_S_VU_LEAN_ND:
+        rd__vl_force(2); /* vu_np_lean_ps for the discard-free entry's passes */
         break;
     case RD_BENCH_S_FOG_EARLY:
         rd__fog_early_force(rd__fog_early_on() ? 0 : 1);
@@ -1729,6 +1739,21 @@ int rd_bench_candidates(const RdBenchFrame *b, RdBenchVariant *out, int max)
     if (HAS(RD_BENCH_C_L0_ALPHA) && g_rd.profile.alphaPlan) {
         cand(out, max, &n, "the alpha plan off: no draw made one pass by its As range (priced)",
              RD_BENCH_S_ALPHA_PLAN, 0);
+    }
+    /* list 0's lean pixel entries the other way, where their self-test
+     * passed (rd_vu_lean.c: the same bytes): every vu_np_ps pass by vu_np_ps,
+     * and the discard-free entry's passes by vu_np_lean_ps (late depth) */
+    if (HAS(RD_BENCH_C_L0_ALPHA) && rd__vl_bench_can(false)) {
+        cand(out, max, &n,
+             "list 0's no-planes passes by vu_np_ps (not the lean entries vu_np_lean_ps and "
+             "vu_np_lean_nd_ps)",
+             RD_BENCH_S_VU_LEAN, 1);
+    }
+    if (HAS(RD_BENCH_C_L0_ALPHA) && rd__vl_bench_can(true)) {
+        cand(out, max, &n,
+             "list 0's one-pass native draws by vu_np_lean_ps (not the discard-free "
+             "vu_np_lean_nd_ps: their depth tested after shading)",
+             RD_BENCH_S_VU_LEAN_ND, 1);
     }
     /* the lamps' pass on WORK2 over its area the other way (the PowerVR's
      * and the desktop classes' form; on the other tile-based classes in a

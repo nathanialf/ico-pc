@@ -1731,6 +1731,15 @@ typedef enum RdFsId {
     RD_FS_FX_MBLUR_FORMS, /* fx_mblur_forms_ps: the motion blur's forms (rd_mblur_forms.h) */
     RD_FS_FX_BLEND,       /* fx_blend_ps: a blended blur sprite with its destination read
                              (rd_fx_blend.h) */
+    /* vu_np_ps's lean entries (rd_vu_lean.h), RD_FS_VU_LEAN_ND + 2 form + fba */
+    RD_FS_VU_LEAN_ND,     /* vu_np_lean_nd_ps: no alpha test, no discard */
+    RD_FS_VU_LEAN_ND_FBA, /* vu_np_lean_nd_fba_ps */
+    RD_FS_VU_LEAN_S,      /* vu_np_lean_s_ps: no alpha test, the side band's discard */
+    RD_FS_VU_LEAN_S_FBA,  /* vu_np_lean_s_fba_ps */
+    RD_FS_VU_LEAN_A,      /* vu_np_lean_a_ps: GREATER, the split's first pass */
+    RD_FS_VU_LEAN_A_FBA,  /* vu_np_lean_a_fba_ps */
+    RD_FS_VU_LEAN_B,      /* vu_np_lean_b_ps: GREATER, the split's second pass */
+    RD_FS_VU_LEAN_B_FBA,  /* vu_np_lean_b_fba_ps */
     RD_FS_SLOTS
 } RdFsId;
 

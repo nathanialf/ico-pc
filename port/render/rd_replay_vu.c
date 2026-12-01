@@ -36,6 +36,7 @@
 #include "rd_ab_run.h"
 #include "rd_vu_zero.h"
 #include "rd_fastps.h"
+#include "rd_vu_lean.h" /* list 0's no-planes passes by lean entries */
 #include "rd_nodiscard.h"
 #include "rd_vis.h"       /* rd__vis_mesh_gs_proof: the twins' proof in front of the eye */
 #include "rd_walk_cost.h" /* the pre-pass's parts and memo (the render CPU line) */
@@ -2059,6 +2060,11 @@ static void vuDraw(Replay *r, const RdStateBlock *s, const DrawSetup *ds, RhiBin
             if (!nativeDrawn) {
                 rd__fps_pass(&keys[i], &pipes[i], &cb[i], count / 3u);
             }
+            /* list 0's lean pixel entries (rd_vu_lean.h): a vu_np_ps pass
+               whose DrawCB is in their set, the discard-free one for a
+               native draw of an exact command (vu_rec.w bit 2) */
+            rd__vl_pass(&keys[i], &pipes[i], &cb[i], nativeDrawn && (vcbAt.rec[3] & 4u) != 0u,
+                        count / 3u);
             rd__replay_dst_pass_mode(r, &keys[i]); /* a storage pass ends first (its run drawn) */
         }
         if (vuRunTake(r, mp, keys, pipes, g1, g2, cb, vcb, bonesOff, ix, first, count)) {
@@ -2140,6 +2146,11 @@ static void vuDraw(Replay *r, const RdStateBlock *s, const DrawSetup *ds, RhiBin
            native draw (the fast build reads the planes) */
         if (!g_rdSkinArm && !g_rdSkinTwin && !nativeDrawn) {
             rd__fps_pass(&key, &p, &cb, trisAsked);
+        }
+        /* list 0's lean pixel entries (rd_vu_lean.h), as in the run above;
+           not the skin check's draws */
+        if (!g_rdSkinArm && !g_rdSkinTwin) {
+            rd__vl_pass(&key, &p, &cb, nativeDrawn && (vcbAt.rec[3] & 4u) != 0u, trisAsked);
         }
         /* PC port: through the 2D draws' content cache, so equal DrawCBs
          * (across draws and passes) share one ring copy and one b1 offset */
@@ -2930,6 +2941,7 @@ void rd__vu_prepass(const RdFrame *f, int keep)
     vuVelBegin();           /* the velocity pass's replay (rd_velocity.h) */
     rd__nd_replay_begin();  /* the discard-free twins' picture count (rd_nodiscard.h) */
     rd__fps_replay_begin(); /* the fast pixel build's (rd_fastps.h) */
+    rd__vl_replay_begin();  /* list 0's lean pixel entries' (rd_vu_lean.h) */
     rd__op_replay_begin();  /* the one-pass blend's (rd_onepass.h) */
     if (!g_rd.vuPrepass) {
         return;

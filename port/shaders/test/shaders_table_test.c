@@ -83,7 +83,9 @@ static const char *const expectedTiler[] = {"date_clear_ps",    "date_stencil_ps
  * port/render/rd_fx_plain.c), and fx_mblur_ps with the motion blur's forms
  * (ICO_FX_MB_FORMS; port/render/rd_mblur_forms.c), and fx_sprite_ps with the
  * blend and the destination read held on (ICO_FX_BLEND;
- * port/render/rd_fx_blend.c) */
+ * port/render/rd_fx_blend.c), and vu_np_ps's lean builds for list 0's world
+ * (ICO_VU_LEAN: one entry a form of the alpha test and FBA, each with its
+ * two-pass twin; port/render/rd_vu_lean.c) */
 static const char *const expectedDiet[] = {"vu_np_ps",
                                            "vu_np_ps_nodual",
                                            "vu_texa_np_ps",
@@ -110,7 +112,23 @@ static const char *const expectedDiet[] = {"vu_np_ps",
                                            "sprite_a1x_ps_nodual",
                                            "fx_plain_ps",
                                            "fx_blend_ps",
-                                           "fx_mblur_forms_ps"};
+                                           "fx_mblur_forms_ps",
+                                           "vu_np_lean_nd_ps",
+                                           "vu_np_lean_nd_ps_nodual",
+                                           "vu_np_lean_nd_fba_ps",
+                                           "vu_np_lean_nd_fba_ps_nodual",
+                                           "vu_np_lean_s_ps",
+                                           "vu_np_lean_s_ps_nodual",
+                                           "vu_np_lean_s_fba_ps",
+                                           "vu_np_lean_s_fba_ps_nodual",
+                                           "vu_np_lean_a_ps",
+                                           "vu_np_lean_a_ps_nodual",
+                                           "vu_np_lean_a_fba_ps",
+                                           "vu_np_lean_a_fba_ps_nodual",
+                                           "vu_np_lean_b_ps",
+                                           "vu_np_lean_b_ps_nodual",
+                                           "vu_np_lean_b_fba_ps",
+                                           "vu_np_lean_b_fba_ps_nodual"};
 
 /* Motion blur: Smooth's accumulator (fx_sprite.hlsl; port/render/rd_blur_smooth.c) */
 static const char *const expectedSmooth[] = {"fx_acc_ps", "fx_acc_resolve_ps"};

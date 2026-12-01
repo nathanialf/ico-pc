@@ -161,6 +161,12 @@ made NOPs`.
   discard ([RENDER_PERF.md](RENDER_PERF_2.md#the-alpha-test-split-by-depth-first)); and `the alpha
   plan off: no draw made one pass by its As range (priced)`: what the alpha plan's proofs save,
   its draw count against the baseline's the draws they take;
+- `list 0's no-planes passes by vu_np_ps (not the lean entries vu_np_lean_ps and
+  vu_np_lean_nd_ps)` (exact; `rd_vu_lean.c`, where its start-up self-test passed): every pass the
+  lean entries take drawn by `vu_np_ps` again, their worth; and `list 0's one-pass native draws by
+  vu_np_lean_ps (not the discard-free vu_np_lean_nd_ps: their depth tested after shading)` (exact):
+  the nd entries' passes by the s entries, early depth's worth alone
+  ([RENDER_PERF_2.md](RENDER_PERF_2.md#the-scenes-own-fragments-by-lean-entries));
 - `list 0: SCENE's pass ended and begun once more at its middle (priced)`: the extra break as
   list 3's, armed from list 0's middle command.
 A row drawing list 0 into a smaller target is not built (it would price a different picture, not

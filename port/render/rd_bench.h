@@ -307,6 +307,10 @@ enum {
     RD_BENCH_S_FX_BLEND,     /* blended blur sprites with their destination read (the aura's
                                 paste drawn whole) by their own entry (rd_fx_blend.c), the other
                                 way, exact */
+    RD_BENCH_S_VU_LEAN,      /* list 0's no-planes passes by vu_np_ps, not the lean entries
+                                (rd_vu_lean.c rd__vl_force 0), exact */
+    RD_BENCH_S_VU_LEAN_ND,   /* the lean entries without the discard-free one (rd__vl_force 2:
+                                its passes by vu_np_lean_ps, late depth), exact */
     RD_BENCH_S_COUNT
 };
 

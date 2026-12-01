@@ -109,6 +109,7 @@
 #include "rd_a1x_hw.h"
 #include "rd_fx_plain.h"
 #include "rd_fx_blend.h"
+#include "rd_vu_lean.h" /* list 0's lean pixel entries: names, the twins' queue */
 #include "rd_mblur_forms.h"
 #include "rd_soft_fold.h"
 #include "rd_mblur_local.h"
@@ -1407,6 +1408,9 @@ static void keyFsName(const RdPipeKeyInt *k, char *out, size_t size)
     }
     if (k->fs == RD_FS_FX_MBLUR_FORMS) {
         f = RD_MBLUR_FORMS_NAME; /* rd_mblur_forms.c */
+    }
+    if (rd__vl_key_is_lean(k->fs)) {
+        f = rd_vl_entry_name(k->fs - RD_FS_VU_LEAN_ND); /* rd_vu_lean.c */
     }
     if (k->dst == RHI_DST_READ_STORAGE) {
         snprintf(out, size, "%s_dstrov", f);
@@ -3582,8 +3586,10 @@ static void twinKeep(const RhiPipeline *bp)
                      s_twin.bk[j].gs.program, s_twin.bk[j].gs.blend, s_twin.bk[j].vs,
                      s_twin.bk[j].fs, why);
             __atomic_add_fetch(&s_twin.blockFailed, 1u, __ATOMIC_RELAXED);
-            if ((s_twin.bk[j].gs.nodual & RD_NODUAL_ONEPASS) ||
-                !(s_twin.bk[j].gs.nodual & (RD_NODUAL_NODISCARD | RD_NODUAL_FAST))) {
+            if (rd__vl_key_is_lean(s_twin.bk[j].fs)) {
+                rd__vl_fault(what); /* list 0's lean entries' (rd_vu_lean.h) */
+            } else if ((s_twin.bk[j].gs.nodual & RD_NODUAL_ONEPASS) ||
+                       !(s_twin.bk[j].gs.nodual & (RD_NODUAL_NODISCARD | RD_NODUAL_FAST))) {
                 /* the one-pass blend's (rd_onepass.h): its keys, and the
                    ordinary kick keys it asks for before it unfuses */
                 rd__op_fault(what);
@@ -3661,7 +3667,8 @@ static void twinBegin(void)
            limit, port/platform/gpu_hang.c ico_pipe_note_creating) */
         int w = snprintf(s_batchNote, sizeof(s_batchNote),
                          "creating %u pipelines of the %s in the background: %s", nb,
-                         (s_twin.bk[0].gs.nodual & RD_NODUAL_ONEPASS) ||
+                         rd__vl_key_is_lean(s_twin.bk[0].fs) ? "lean pixel entries"
+                         : (s_twin.bk[0].gs.nodual & RD_NODUAL_ONEPASS) ||
                                  !(s_twin.bk[0].gs.nodual & (RD_NODUAL_NODISCARD | RD_NODUAL_FAST))
                              ? "one-pass blend"
                          : (s_twin.bk[0].gs.nodual & RD_NODUAL_FAST) ? "fast pixel build"
@@ -3706,7 +3713,7 @@ void rd__pipeline_twin_tick(bool wait)
         }
     }
     if (s_twin.n == 0 || s_fin.on || s_fin.jobs != NULL ||
-        !(rd__nd_on() || rd__fps_on() || rd__op_on())) {
+        !(rd__nd_on() || rd__fps_on() || rd__op_on() || rd__vl_on())) {
         return;
     }
     if (!wait && (double)__atomic_load_n(&s_finHoldUs, __ATOMIC_ACQUIRE) / 1000.0 > rd__now_ms()) {
@@ -3719,7 +3726,7 @@ void rd__pipeline_twin_tick(bool wait)
            the whole queue, a batch at a time, so the next replay draws every
            pass the CPU gives a twin through it (play: one batch a picture) */
         while (s_twin.n > 0 && s_twin.jobs == NULL &&
-               (rd__nd_on() || rd__fps_on() || rd__op_on()) && !s_createStopped) {
+               (rd__nd_on() || rd__fps_on() || rd__op_on() || rd__vl_on()) && !s_createStopped) {
             twinBegin();
             (void)twinEnd(true);
         }

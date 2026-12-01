@@ -1,0 +1,14 @@
+# rd_vu_lean_ab, rd_vu_lean_selftest and rd_vu_lean_sabotage
+# (port/render/test/rd_vu_lean_ab.cmake): list 0's no-planes passes by the lean entries
+# (port/render/rd_vu_lean.c) against vu_np_ps, at the Pixel 4 XL's setting (Enhanced 3040x1440 Full
+# height) with the native draw on (ICO_RD_NATIVE_DRAW=1).  A name a line.  Read from the
+# fixtures' commands by a build-host script (list 0's mesh, skinned and grid draws by state): every
+# one textured, MODULATE TCC, an RGBA32 texel, linear, no GS levels, no DATE, under ATE GREATER 0x60
+# AFAIL FB_ONLY; the texture's pattern decides the alpha plan (the SCENE1P hand-back's count).
+#
+# 108 draws, 14 of them blended LERP As; alpha_ramp textures: the split's two passes (the a and b
+# entries)
+fx-phone-4657
+# 161 draws, 35 with FBA, 11 blended; opaque-pattern textures on 150 (the alpha plan's one pass:
+# the nd entries on the native draw's exact commands), the rest split (a, b and their _fba forms)
+fx-mobile-164
