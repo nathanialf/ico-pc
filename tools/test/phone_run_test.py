@@ -72,6 +72,7 @@ def status_text(g):
             g["stage_no"], g["stage"], g["control"], g["first_room"], g["fps"], g["gpu"] = row
     lines = ["seq=%d" % g["seq"], "version=v0.0.0-rc1", "commit=abc", "run=%s" % g["run"],
              "stage=%s" % g["stage"], "main_tick=%d" % g["tick"], "bench=%s" % g["bench"],
+             "uptime=%.1f" % (g["tick"] / 30.0),
              "bench_runs=%d" % g["runs"], "cmd_seen=%d" % g["seen"], "cmd_queued=0",
              "cmd_running=0", "cmd_last=%d" % g["last"], "cmd_last_state=%s" % g["state"],
              "cmd_last_result=%s" % g["result"], "load=%s" % g["load"],
@@ -463,6 +464,7 @@ def case_through(root):
        "stage 42 0.0-10.5 fps GPU 88.0-88.0 ms" in last and
        "stage 3 " in last and "pause 3: bench ended" in last and "0 held" in last and
        "stage 1 11.0-30.0 fps GPU 20.0-75.5 ms" in last and
+       "25 s of play recorded" in last and "stage 3 play 12.5-" in last and
        "title bench ended (done): 2 of 2 frames timed, 50 rows; baselines: lamps-volume#746 "
        "21.500 ms GPU 19.000 ms, dark#1545 25.250 ms GPU 23.500 ms" in last,
        "the summary's ranges by stage and the pauses: %r" % last)

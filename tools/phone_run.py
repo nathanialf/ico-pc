@@ -33,7 +33,9 @@ the game plays):
                      <out>/<label>/scenes.csv from the start's first status on;
                      then --walk ticks of the left
                      stick up, a wait (at most --keep-timeout s) for the bench
-                     to keep the first room's play frame, pause, run the bench (the first room in play
+                     to keep the first room's play frame, --play-seconds (25)
+                     of play with nothing sent (the status recorded, the
+                     log's 10 s blocks of play), pause, run the bench (the first room in play
                      first, then the frames kept from the scenes), and while
                      frames are held for the next pause unpause, pause and run
                      again (at most --pauses runs, default 4); pull after
@@ -548,7 +550,8 @@ class SceneLog:
         with open(self.path, "a") as f:
             f.write(",".join(str(st.get(k, "")).replace(",", " ") for k in self.COLUMNS) + "\n")
         self.rows += 1
-        stage = st.get("stage_no", "?")
+        # play apart from the stage's scenes (the first room's shot)
+        stage = st.get("stage_no", "?") + (" play" if st.get("control") == "1" else "")
         try:
             fps = float(st.get("fps", ""))
         except ValueError:
@@ -676,14 +679,13 @@ def plan_new_game_through(ph, args, steps):
     st = ph.wait(lambda s: log.add(s) or held(s),
                  "the boy in play in the first room for %d ticks (the scenes played through)"
                  % args.control_settle, args.scenes_timeout)
-    steps.append("in play in the first room at Main tick %s; %s" % (st.get("main_tick"),
-                                                                     log.summary()))
+    steps.append("in play in the first room at Main tick %s" % st.get("main_tick"))
     if args.walk > 0:
         ph.cmd(["stick", "l", "up", str(args.walk)], timeout=args.helper_timeout)
     # the bench keeps the first room's play frame by itself after 60 pictures
     # of play (bench_plan.h ICO_BENCH_PLAY3): waited for before the pause
     try:
-        st = ph.wait(lambda s: "play3@" in s.get("bench_list", ""),
+        st = ph.wait(lambda s: log.add(s) or "play3@" in s.get("bench_list", ""),
                      "the first room's play frame kept", args.keep_timeout)
         steps.append("kept: %s" % st.get("bench_list"))
     except PhoneError as e:
@@ -691,6 +693,16 @@ def plan_new_game_through(ph, args, steps):
             raise
         steps.append("no first room play frame kept in %.0f s (kept: %s)"
                      % (args.keep_timeout, (ph.status() or {}).get("bench_list")))
+    if args.play_seconds > 0:
+        # play measured before the pause: nothing sent, the status recorded
+        # (the game's log closes a 10 s block of "stage 3 play" in it)
+        t0 = float((ph.status() or {}).get("uptime", 0) or 0)
+        st = ph.wait(lambda s: log.add(s) or
+                     float(s.get("uptime", 0) or 0) >= t0 + args.play_seconds,
+                     "%.0f s of play in the first room" % args.play_seconds,
+                     args.play_seconds + 60)
+        steps.append("%.0f s of play recorded" % args.play_seconds)
+    steps.append(log.summary())
     got = []
     runs = 0
     m = {}
@@ -776,6 +788,7 @@ def main(argv, adb=None):
     r.add_argument("--skip-opening-scenes", action="store_true")
     r.add_argument("--title-bench-wait", type=float, default=60.0)
     r.add_argument("--control-settle", type=int, default=30)
+    r.add_argument("--play-seconds", type=float, default=25.0)
     p = sub.add_parser("pull")
     p.add_argument("--label", required=True)
     args = ap.parse_args(argv)
