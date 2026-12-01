@@ -1830,6 +1830,20 @@ tests, from `rd_store_plan_test.c` to `rd_glow_light_ab.cmake`. The entries read
   WORK0 not drawn (priced)` with no more passes than the baseline (the glow blur's two passes
   kept). No device: SKIP.
 
+- `rd_floor_ab.cmake` (`rd_floor_ab`; `rd_bench.cmake`): `rd_replay_tool --bench 1
+  --bench-candidates` on lavapipe over the fixtures of `port/render/test/fixtures/lists/floor.txt`
+  (a character's shadow at 21:9, the deja vu scene; a listed fixture that is absent FAILS) at the
+  Pixel 4 XL's setting without the local read (`ICO_VK_FAKE_LIMITS=moltenvk
+  ICO_VK_FAKE_NO_DST=1`), the pass area on (`ICO_RD_PASS_AREA=on`) and the floor's rows alone
+  (`ICO_RD_BENCH_ROWS=floor`; `rd_floor.h`,
+  [ANDROID_DIAGNOSTICS_BENCH.md](ANDROID_DIAGNOSTICS_BENCH.md#the-floor)): every variant ran
+  (`bench_variants`), the rows `floor A` to `floor E` the list line names offered, each floor
+  row's `floor: NAME:` line in the log (it took effect), floor A's actions passed over and floor
+  D's draws left out at the RHI each above 0, each extra pass said and its picture the
+  baseline's (`differing 0`), floor E with fewer passes than the baseline, the account's lines
+  (`floor: the account of a picture`, the picture's and the passes'), and the picture after the
+  bench the one before it. No device: SKIP.
+
 - `rd_nodual_bench_ab.cmake` (`rd_nodual_bench_ab_local`, `rd_nodual_bench_ab_plain`;
   `rd_bench.cmake`): the rc bench's rows without dual-source blending (`rd_nodual_bench.h`;
   [RENDER_PERF.md](RENDER_PERF_2.md#the-scene-without-dual-source-blending-on-the-bench)) on
