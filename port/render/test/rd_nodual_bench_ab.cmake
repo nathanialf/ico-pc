@@ -39,6 +39,11 @@
 #     less dual's ("stats: N draws, M passes"), and the same for the all row against fall;
 #   - fplain's and fall's presented pictures the bytes of dual's (the two-pass form on a
 #     device without the feature draws the dual-source picture);
+#   - where dual draws VU passes without the attribute planes ("vu no-planes N" above 0 in its
+#     stats: the scene at a fractional scale), fplain and fall draw some too: a device without
+#     the feature makes vu_np_ps in its two-pass build alone (rd_pixel_plan.c rd__vu_np_made);
+#     while the pixel plan read the dual-source build alone it kept the planes there, and
+#     fx-mali-frame-local's SCENE was two texels a level apart (docs/port/DIVERGENCES.md VD-19);
 #   - each run's profile line at the setting ("fx local read on" or "off"), the fake's
 #     "no dualSrcBlend (ICO_VK_FAKE_NO_DUAL)".
 # Over the list: some draw drawn twice (the plain row above the baseline), some pair in one
@@ -236,6 +241,13 @@ foreach(name IN LISTS names)
     endif()
     set(sd_${run} "${CMAKE_MATCH_1}")
     set(sp_${run} "${CMAKE_MATCH_2}")
+    # the VU passes without the planes (--stats: "pixel diet: ... vu no-planes N"), the last
+    # replay's
+    set(np_${run} 0)
+    string(REGEX MATCHALL "pixel diet: [^\n]*vu no-planes [0-9]+" npAll "${f}")
+    foreach(m IN LISTS npAll)
+      string(REGEX REPLACE ".*vu no-planes ([0-9]+)$" "\\1" np_${run} "${m}")
+    endforeach()
     string(FIND "${f}" "${profileWord}" at)
     if(at LESS 0)
       message(SEND_ERROR "${tag}: the ${run} run does not say \"${profileWord}\"")
@@ -259,6 +271,14 @@ foreach(name IN LISTS names)
   endforeach()
   message(STATUS "${tag}: tool draws/passes: dual ${sd_dual}/${sp_dual}, fplain "
                  "${sd_fplain}/${sp_fplain}, fall ${sd_fall}/${sp_fall}")
+  message(STATUS "${tag}: VU passes without the planes: dual ${np_dual}, fplain ${np_fplain}, "
+                 "fall ${np_fall}")
+  if(np_dual GREATER 0 AND (np_fplain EQUAL 0 OR np_fall EQUAL 0))
+    message(SEND_ERROR "${tag}: dual draws ${np_dual} VU passes without the planes, the device "
+                       "without the feature ${np_fplain} (fplain) and ${np_fall} (fall): its "
+                       "vu_np_ps build not taken (rd_pixel_plan.c rd__vu_np_made)")
+    math(EXPR failures "${failures} + 1")
+  endif()
   # every target the frame leaves: the dual-source form's and the two-pass form's bytes
   foreach(run dual fplain)
     set(tdir "${OUT}/${tag}-targets-${run}")

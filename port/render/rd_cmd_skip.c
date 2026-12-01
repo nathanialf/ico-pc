@@ -100,7 +100,7 @@ bool rd__cmdskip_key(const Replay *r, const RdStateBlock *s, const DrawSetup *ds
     k->flags = (g_rd.profile.alphaPlan ? 1u << 0 : 0u) |
                (g_rd.profile.vuPlanesFrac ? 1u << 1 : 0u) | (g_rd.uber ? 1u << 2 : 0u) |
                (g_rd.uberPremul ? 1u << 3 : 0u) | (g_rd.uberDate ? 1u << 4 : 0u) |
-               (g_rd.hasDevice ? 1u << 5 : 0u) | (g_rd.fs[RD_FS_VU_NP].id ? 1u << 6 : 0u) |
+               (g_rd.hasDevice ? 1u << 5 : 0u) | (rd__vu_np_made() ? 1u << 6 : 0u) |
                (g_rd.fsDstAtt[RD_FS_VU_NP].id ? 1u << 7 : 0u) |
                (g_rd.fsDstAtt[RD_FS_VU_TEXA_NP].id ? 1u << 8 : 0u) | (g_rd.noDual ? 1u << 9 : 0u) |
                (g_rd.passMerge ? 1u << 10 : 0u) | (g_rd.dynBlend ? 1u << 11 : 0u) |

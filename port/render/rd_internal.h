@@ -1983,6 +1983,8 @@ RdFsId rd__vu_pixel_fs(RdFsId today, const RdStateBlock *s, const RdTargetRec *t
  * rule rd__vu_pixel_fs and rd__screen_planes_want apply) */
 bool rd__planes_dropped(const RdStateBlock *s, const RdTargetRec *tc);
 uint32_t rd__vu_pixel_fs_enum(RdPipeKeyInt *out, uint32_t max, uint32_t n, const RdPipeKeyInt *k);
+/* vu_np_ps made in either build (the _nodual one alone without the feature) */
+bool rd__vu_np_made(void);
 /* An alpha-tested draw with Z write off whose failing fragments write what
  * its passing ones write (AFAIL FB_ONLY, or RGB_ONLY with the alpha channel
  * masked) is one draw without the test, every fragment in the GS's

@@ -256,10 +256,10 @@ void rd__vpm_init(void)
     } else if (!g_rd.hasDevice) {
         s_vpm.state = VPM_OFF;
         snprintf(s_vpm.why, sizeof(s_vpm.why), "off (no device)");
-    } else if (!g_rd.fs[RD_FS_VU_NP].id) {
+    } else if (!rd__vu_np_made()) {
         s_vpm.state = VPM_OFF;
         snprintf(s_vpm.why, sizeof(s_vpm.why), "off (vu_np_ps not loaded: no pass for them)");
-    } else if (!rhi_limits()->dualSourceBlend) {
+    } else if (!rhi_limits()->dualSourceBlend || !g_rd.fs[RD_FS_VU_NP].id) {
         s_vpm.state = VPM_OFF;
         snprintf(s_vpm.why, sizeof(s_vpm.why),
                  "off (no dual-source blending: the two-pass passes keep vu_np_ps_nodual, no "
