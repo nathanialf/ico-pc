@@ -1026,3 +1026,188 @@ int ico_bench_csv_row(char *out, size_t size, const IcoBenchRun *run, int v,
     }
     return (int)at;
 }
+
+/* ------------------------------------------------------------ the floor */
+
+/* a row's difference against the baseline and its spread: the paired
+   median and quartiles where the schedule is paired, else the rounds' delta
+   and range; 0 where it has none */
+static int floorDiff(const IcoBenchRun *run, const IcoBenchResult *r, double d[3])
+{
+    if (run->pairs > 0 && r->pair.n > 0) {
+        d[0] = r->pair.median;
+        d[1] = r->pair.q1;
+        d[2] = r->pair.q3;
+        return 1;
+    }
+    if (run->pairs <= 0 && r->deltaRounds > 0) {
+        d[0] = r->delta;
+        d[1] = r->deltaLo;
+        d[2] = r->deltaHi;
+        return 1;
+    }
+    return 0;
+}
+
+/* the variant at floor place p with a difference (d set), -1 none */
+static int floorRow(const IcoBenchRun *run, const IcoBenchResult *res, int p, double d[3])
+{
+    for (int v = 1; v < run->nVariants; v++) {
+        if (run->info[v].floor == p && floorDiff(run, &res[v], d)) {
+            return v;
+        }
+    }
+    return -1;
+}
+
+/* the account's places: the stack (0 the picture, 1 the passes, 2 list 0's
+   work, 3 the loads and stores), its tag and its words; the baseline is
+   ICO_BENCH_FLOOR_KINDS here */
+typedef struct FloorPlace {
+    int place, stack;
+    const char *tag, *words;
+} FloorPlace;
+
+#define FLOOR_BASE ICO_BENCH_FLOOR_KINDS
+
+static const FloorPlace k_floor[] = {
+    {ICO_BENCH_FLOOR_C, 0, "C",
+     "the passes of lists 0 to 2 and DISPLAY's with nothing drawn in them, and the present"},
+    {ICO_BENCH_FLOOR_B, 0, "B", "+ the reduction's draws into DISPLAY"},
+    {ICO_BENCH_FLOOR_B0, 0, "B0", "+ the draws of lists 1 and 2"},
+    {ICO_BENCH_FLOOR_A, 0, "A", "+ list 0's draws (A: lists 0 to 2, the reduction, the present)"},
+    {ICO_BENCH_FLOOR_L3, 0, "A3", "+ list 3, the shadows"},
+    {ICO_BENCH_FLOOR_L6, 0, "A6", "+ lists 4 to 6 with the fog"},
+    {ICO_BENCH_FLOOR_CRACK, 0, "A6c", "+ the crack fill"},
+    {ICO_BENCH_FLOOR_L7, 0, "A7", "+ list 7, the glow's first level and the motion blur"},
+    {ICO_BENCH_FLOOR_L9, 0, "A9", "+ lists 8 and 9, the aura and the glow's other levels"},
+    {ICO_BENCH_FLOOR_L10, 0, "A10", "+ list 10, the softening and its fold into the reduction"},
+    {FLOOR_BASE, 0, "baseline", "+ lists 11 and 12 (the baseline)"},
+    {ICO_BENCH_FLOOR_E, 1, "E",
+     "every list's actions passed over: the uploads, the vertex "
+     "pre-pass and the present"},
+    {ICO_BENCH_FLOOR_D, 1, "D",
+     "+ every pass of the lists begun, loaded, cleared and stored, "
+     "nothing drawn in them"},
+    {FLOOR_BASE, 1, "baseline", "+ every draw of the lists (the baseline)"},
+    {ICO_BENCH_FLOOR_A_UNTEX, 2, "A-untextured",
+     "A with list 0 untextured (no texture, alpha test or blending)"},
+    {ICO_BENCH_FLOOR_A_DEPTH, 2, "A-depth", "A with list 0 depth-only (its colour writes masked)"},
+    {ICO_BENCH_FLOOR_UNTEX, 2, "untextured",
+     "list 0 untextured (no texture, alpha test or blending)"},
+    {ICO_BENCH_FLOOR_DEPTH, 2, "depth", "list 0 depth-only (its colour writes masked)"},
+    {ICO_BENCH_FLOOR_X_COLOR, 3, "X-colour",
+     "one pass more loading and storing SCENE's colour, nothing drawn"},
+    {ICO_BENCH_FLOOR_X_ALL, 3, "X-all",
+     "one pass more loading and storing SCENE's colour, depth and stencil, nothing drawn"},
+    {ICO_BENCH_FLOOR_AREA, 3, "area",
+     "SCENE's passes over their draws' boxes (meshes and DATE draws too)"},
+};
+
+#define FLOOR_PLACES ((int)(sizeof(k_floor) / sizeof(k_floor[0])))
+
+static const char *const k_floorStack[] = {"the picture", "the passes", "list 0's work",
+                                           "the loads and stores"};
+
+/* the place k_floor[k] has in run: its difference (d), its variant (-1:
+   the baseline, -2: not in the run) */
+static int floorAt(const IcoBenchRun *run, const IcoBenchResult *res, int k, double d[3])
+{
+    if (k_floor[k].place == FLOOR_BASE) {
+        d[0] = d[1] = d[2] = 0.0;
+        return -1;
+    }
+    const int v = floorRow(run, res, k_floor[k].place, d);
+    return v >= 0 ? v : -2;
+}
+
+int ico_bench_floor_line(char *out, size_t size, const IcoBenchRun *run, const IcoBenchResult *res,
+                         int i)
+{
+    size_t at = 0;
+    if (size) {
+        out[0] = '\0';
+    }
+    int rows = 0;
+    for (int v = 1; v < run->nVariants; v++) {
+        rows += run->info[v].floor != ICO_BENCH_FLOOR_NONE;
+    }
+    if (rows == 0 || i < 0) {
+        return 0;
+    }
+    const double base = res[0].pic.median;
+    if (i == 0) {
+        PUTS("bench: frame %d | floor: the account of a picture of %.2f ms (the baseline's median, "
+             "%d floor rows): each row is the picture with layers left out, built on the one "
+             "below; a layer's time is its row's %s difference against the baseline less the one "
+             "below's, the spread from their %s",
+             run->frame, base, rows, run->pairs > 0 ? "paired" : "rounds'",
+             run->pairs > 0 ? "quartiles" : "ranges");
+        return (int)at;
+    }
+    /* line i: the i-th place the run has (the baseline closes each stack
+       that has a row below it) */
+    int n = 0;
+    for (int k = 0; k < FLOOR_PLACES; k++) {
+        double d[3];
+        const int v = floorAt(run, res, k, d);
+        if (v == -2) {
+            continue;
+        }
+        /* the nearest place below in the same stack the run has */
+        int below = -1, vb = -2;
+        double db[3] = {0.0, 0.0, 0.0};
+        const int stack = k_floor[k].stack;
+        if (stack <= 1) {
+            for (int j = k - 1; j >= 0 && k_floor[j].stack == stack; j--) {
+                if ((vb = floorAt(run, res, j, db)) != -2) {
+                    below = j;
+                    break;
+                }
+            }
+            if (v == -1 && below < 0) {
+                continue; /* a stack with no row: no baseline line */
+            }
+        } else if (k_floor[k].place == ICO_BENCH_FLOOR_A_UNTEX ||
+                   k_floor[k].place == ICO_BENCH_FLOOR_A_DEPTH) {
+            vb = floorRow(run, res, ICO_BENCH_FLOOR_A, db);
+            if (vb < 0) {
+                continue; /* A not in the run: no account against it */
+            }
+        } else {
+            vb = -1; /* against the baseline */
+        }
+        if (++n != i) {
+            continue;
+        }
+        PUTS("bench: frame %d | floor | %s: %s (%s) | ", run->frame, k_floorStack[stack],
+             k_floor[k].words, k_floor[k].tag);
+        if (stack <= 1 && below < 0) {
+            /* the bottom of the stack: its own time */
+            PUTS("%.2f ms (%.2f to %.2f) | %.2f ms of %.2f so far", base + d[0], base + d[1],
+                 base + d[2], base + d[0], base);
+        } else {
+            const double add = d[0] - db[0], lo = d[1] - db[2], hi = d[2] - db[1];
+            const char *over = stack <= 1 ? k_floor[below].tag : vb == -1 ? "the baseline" : "A";
+            PUTS("%s %+.2f ms over %s (%+.2f to %+.2f)", stack <= 1 ? "adds" : "changes", add, over,
+                 lo, hi);
+            if (stack <= 1) {
+                PUTS(" | %.2f ms of %.2f so far", base + d[0], base);
+            }
+        }
+        /* what the layer moved, against the one below (the baseline's 0) */
+        const IcoBenchResult *r = v >= 0 ? &res[v] : NULL;
+        const IcoBenchResult *rb = vb >= 0 ? &res[vb] : NULL;
+        const double dp = (r ? r->dPasses : 0.0) - (rb ? rb->dPasses : 0.0);
+        const double dd = (r ? r->dDraws : 0.0) - (rb ? rb->dDraws : 0.0);
+        const double dl = (r ? r->dLoadMB : 0.0) - (rb ? rb->dLoadMB : 0.0);
+        const double ds = (r ? r->dStoreMB : 0.0) - (rb ? rb->dStoreMB : 0.0);
+        PUTS(" | passes %+.0f, draws %+.0f, loaded %+.1f MB, stored %+.1f MB", dp, dd, dl, ds);
+        if (r && r->flags) {
+            char words[96];
+            PUTS(" | its row %s", ico_bench_flag_words(r->flags, words, sizeof(words)));
+        }
+        return (int)at;
+    }
+    return 0;
+}

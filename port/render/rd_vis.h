@@ -499,6 +499,11 @@ int rd__vis_hiz_mesh_ex(const RdMeshRec *m, const RdVuPayload *p, const float (*
  * between those of b's corners (the mediant, every w > 0), inside the
  * region test's bounds. */
 bool rd__vis_hiz_screen_area(const float (*m)[4], const RdVisBox *b, bool scissor, double *area);
+/* The box itself (window pixels: out[0], out[1] the least x and y, out[2],
+ * out[3] the most; a corner's x or y is the box's or between), the bound
+ * rd__vis_hiz_screen_area takes its area of: false as it is.  The rc
+ * bench's pass area row reads it (rd_floor.h) */
+bool rd__vis_hiz_screen_box(const float (*m)[4], const RdVisBox *b, bool scissor, double out[4]);
 
 /* rd_vis_hiz_fast.c: what the collect keeps.
  *

@@ -47,6 +47,9 @@ target_sources(ico_render PRIVATE rd_bench_skip.c)
 # baseline's traffic by piece (rd_cost_split.h); its sites read it in every build (off
 # but on the bench's rows)
 target_sources(ico_render PRIVATE rd_cost_split.c)
+# rd_floor.c: the rc bench's floor rows, a top-down account of a picture (rd_floor.h),
+# called by rd_bench.c, rd_replay.c and rd_pass_area.c (one test each outside the bench)
+target_sources(ico_render PRIVATE rd_floor.c)
 # rd_nodual_bench.c: the bench's rows without dual-source blending
 # (rd_nodual_bench.h), called by rd_bench.c alone
 target_sources(ico_render PRIVATE rd_nodual_bench.c)
@@ -236,6 +239,28 @@ if(ICO_RUN_TESTS AND TARGET rd_replay_tool)
     set_tests_properties(rd_cost_split_ab PROPERTIES SKIP_REGULAR_EXPRESSION "SKIP:" TIMEOUT 3600)
     if(_env)
         set_tests_properties(rd_cost_split_ab PROPERTIES ENVIRONMENT "${_env}")
+    endif()
+endif()
+
+# rd_floor_ab (test/rd_floor_ab.cmake): rd_replay_tool --bench 1 --bench-candidates on lavapipe
+# over the fixtures of test/fixtures/lists/floor.txt at the Pixel 4 XL's setting without the local
+# read, the pass area on and the floor's rows alone (ICO_RD_BENCH_ROWS=floor): the rows of the
+# floor's account (rd_floor.h) offered, each one's "floor:" line (it took effect), floor A's
+# actions passed over and floor D's draws left out, the extra passes' pictures the baseline's,
+# floor E with fewer passes than the baseline, the account printed, the picture after the bench
+# the one before it.  No device: SKIP.
+if(ICO_RUN_TESTS AND TARGET rd_replay_tool)
+    file(MAKE_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/floor_ab")
+    add_test(NAME rd_floor_ab
+             COMMAND "${CMAKE_COMMAND}" -DTOOL=$<TARGET_FILE:rd_replay_tool>
+                     -DFIXTURE_TOOL=$<TARGET_FILE:rd_fixture_tool>
+                     "-DFIXTURES=${ICO_FIXTURE_DIR}" "-DFIXTURE_HELPERS=${ICO_FIXTURE_HELPERS}"
+                     "-DLIST=${ICO_FIXTURE_DIR}/lists/floor.txt"
+                     "-DOUT=${CMAKE_CURRENT_BINARY_DIR}/floor_ab"
+                     -P "${CMAKE_CURRENT_SOURCE_DIR}/test/rd_floor_ab.cmake")
+    set_tests_properties(rd_floor_ab PROPERTIES SKIP_REGULAR_EXPRESSION "SKIP:" TIMEOUT 3600)
+    if(_env)
+        set_tests_properties(rd_floor_ab PROPERTIES ENVIRONMENT "${_env}")
     endif()
 endif()
 

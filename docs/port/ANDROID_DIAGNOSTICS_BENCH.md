@@ -385,10 +385,93 @@ The run's cap times about two frames of 70 rows on the Pixel 4 XL. The remote's 
 the motion blur, the softening, the aura, the fog and the crack fill, the reduction and the
 present, the pause menu; `scene`: list 0 and the scene's draw paths; `shadows`: list 3; `glow`:
 the glow's chain, lamps, mask and paste; `nodual`: the scene without dual-source blending and its
-helpers; `all`) or a part of a row's name with `_` for a space, matched without case
+helpers; `floor`: the floor's account of the picture, [below](#the-floor), run only when named; `all`:
+every row but the floor's) or a part of a row's name with `_` for a space, matched without case
 (`motion_blur_off`). Each frame then says `bench: frame 1 | the rows chosen by the host (effects,
 rows named like "list 3: the shadow count"): 21 of the 69 offered rows run, the baseline with
 them`, and the window `window: bench: the rows chosen by the remote (bench-run
 effects+list_3:_the_shadow_count): ...` (the figures illustrative). `tools/phone_run.py run ...
 --rows ROWS` sends it; rd_replay_tool's bench takes the tests' `ICO_RD_BENCH_ROWS=ROWS` and
 `ICO_RD_BENCH_PAIRED=N` (no config key).
+
+## The floor
+
+The rows above price the frame's pieces one at a time. On the Pixel 4 XL's play frames they add
+up to about 20 ms of a picture of about 48 ms, and what the rest is had not been measured. The
+floor's rows (`port/render/rd_floor.c`, `rd_floor.h`) take the picture apart from the top: each
+is the kept frame with layers of it left out, every one built on the one below, so the
+difference of two neighbours is what the upper one adds. `bench-run floor` (the family `floor`)
+times these rows alone, beside the baseline, on every kept frame; the run takes the first room
+in play first, as always (`ico_bench_run_order`). They run only where ROWS names them (the family
+or a part of a floor row's name, `bench_rows.h` `ico_bench_rows_offer`): a run without ROWS, or
+with `all`, leaves them out and keeps its length. Each row is offered where the frame has what it
+acts on, none on a start after a lost one, and logs once a frame what it did: `rd: floor:
+<row>: <what> (the rc bench's row; replay R; reported once a frame)`.
+
+**The picture, the bottom up.** Rows A and those above it are pinned (`rd_bench_skip.h`): their
+actions are passed over at the walk, every scan's plan is the baseline's, and what stays is the
+plans' own work for what they pass over (a store the plan asked for, the fog's depth copy planned
+early, the vertex pre-pass of the meshes left out), as for every pinned row.
+
+- `floor A: lists 0-2, the reduction and the present; the rest passed over (priced)`: every
+  action of lists 3 to 12 but the reduction's two sprites (list 12) passed over, the crack fill
+  off and the softening not folded into the reduction (`rd_soft_fold.c`), the two effects of the
+  lists that are not commands;
+- `floor A less list 0's draws, its passes kept (priced)`, `floor B: A less the draws of lists
+  0-2, their passes kept (priced)`, `floor C: B less the reduction's draws, DISPLAY's pass kept
+  (priced)`: A with those draws left out at the RHI (`rhi_native.h` `rhi_bench_draw_gate`: a draw
+  is not recorded where its command, the screen run's opener or the command replayed, is one
+  the row leaves out; a clear command's own draws are kept), so every pass is still begun,
+  loaded, cleared and stored: C is the frame's skeleton under the scene and the present;
+- `floor A with list 3, the shadows (priced)`, `... with lists 3-6, the shadows and the fog`,
+  `... with lists 3-6 and the crack fill`, `... with lists 3-7 and the crack fill: + the glow,
+  the motion blur`, `... with lists 3-9 and the crack fill: + the aura`, `... with lists 3-10,
+  the crack fill and the softening's fold` (the last is the baseline less lists 11 and 12).
+
+**The passes.** `floor D: every list's draws left out, every pass kept, the present (priced)`
+(every draw of the walk left out at the RHI, a clear command's kept; the copies and the vertex
+pre-pass's dispatches stay) and `floor E: every list's actions passed over, no pass of theirs;
+the present (priced)` (pinned: no pass of the lists is begun; the uploads, the vertex pre-pass and
+the present remain). E, D over E (the passes' loads, clears and stores against their contents)
+and the baseline over D (every draw) are a second stack.
+
+**List 0's work**, on A and on the baseline: `... list 0 untextured: no texture, alpha test or
+blending (priced)` (list 0's state at the walk with TME, the alpha test and ABE off, put back at
+list 1: its pixels the vertex colour alone, every covered pixel written where the alpha test
+discarded some; the vertices, raster and depth test as drawn) and `... list 0 depth-only: its
+colour writes masked (priced)` (FRAME.FBMSK all ones for list 0: the pipelines' write mask 0; the
+pixel shader still runs where it can discard). Against A and the baseline these two price the
+scene's fragment shading against its vertices, raster and depth.
+
+**The loads and stores**, against the baseline: `floor: one pass more loading and storing
+SCENE's colour, nothing drawn` and `... SCENE's colour, depth and stencil` (exact: their
+pictures go through the picture check) begin one render pass more on SCENE after the walk's
+last, LOAD and STORE on each attachment, and end it: with the row's `loaded` and `stored` MB
+against the baseline (the CSV's `d_loaded_mb`, `d_stored_mb`) they give this GPU's milliseconds
+per megabyte loaded and stored. `floor: SCENE's passes over their draws' boxes, meshes and DATE
+draws too (priced)` (where the pass area is on: the tile-based classes) widens the pass area
+(`rd_pass_area.c`, [WORK_BUFFERS.md](WORK_BUFFERS.md#the-pass-area)). The pass area covers a
+pass on a target with its own depth (SCENE) whose draws are all flat sprites and shapes with a
+known place or the aura's sprite; it keeps whole every pass begun with a clear and every pass
+holding a 3D draw, the fog, a post sprite or a flat draw under DATE, or whose draws cover the
+picture (the Pixel 4 XL's 10 s lines: about one pass a replay for each of a clear as its load, a
+post sprite, a flat draw under DATE and draws covering the picture). The row gives a mesh draw
+(RDC_MESH under a region test) the culler's bound of its triangles under its VU matrix (`rd_vis.h`
+`rd__vis_hiz_screen_box`) and a flat draw under DATE the box of its own vertices in its scissor,
+so those passes take an area where their draws leave tiles untouched; skinned meshes, grids,
+particles, the shadow volumes, the fog and the post sprites keep a pass whole as before. Its
+line says how many mesh boxes the scan gave.
+
+**The account.** At each frame's end, after its tables and traffic line, the bench prints the
+floor's account (`port/platform/bench_plan.h` `ico_bench_floor_line`), a line a layer: the
+picture from the bottom up, each layer what it adds over the nearest layer below it the run has
+(its row's paired median against the baseline less that one's, the spread from the two rows'
+quartiles, and the running total), closed by the baseline; then the passes (E, D, the
+baseline's draws), list 0's forms against A or the baseline, and the loads and stores against
+the baseline; each line with the passes, draws and MB loaded and stored the layer moved. The
+form (the figures illustrative, not measured):
+
+`bench: frame 1 | floor | the picture: + list 3, the shadows (A3) | adds +6.00 ms over A (+4.00
+to +8.00) | 34.00 ms of 48.00 so far | passes +4, draws +23, loaded +38.0 MB, stored +40.1 MB`
+
+Test: `rd_floor_ab` ([TESTING_PROGRAMS_RENDER_2.md](TESTING_PROGRAMS_RENDER_2.md)).

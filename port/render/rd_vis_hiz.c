@@ -308,9 +308,9 @@ bool rd__vis_hiz_occludee(const float (*m)[4], const RdVisBox *b, bool scissor, 
            out->zmax < HIZ_DTOP;
 }
 
-bool rd__vis_hiz_screen_area(const float (*m)[4], const RdVisBox *b, bool scissor, double *area)
+bool rd__vis_hiz_screen_box(const float (*m)[4], const RdVisBox *b, bool scissor, double out[4])
 {
-    if (!m || !b || !area || b->n == 0) {
+    if (!m || !b || !out || b->n == 0) {
         return false;
     }
     for (int i = 0; i < 4; i++) {
@@ -368,13 +368,24 @@ bool rd__vis_hiz_screen_area(const float (*m)[4], const RdVisBox *b, bool scisso
      * 4096; HIZ_NDC is far more, and the divides' rounding is HIZ_ULP's.
      * An accepted corner also lies inside the region test's bounds
      * (HIZ_LO < p, p < HIZ_HI), so the box is cut to them. */
-    double e[2];
     for (int a = 0; a < 2; a++) {
         double x0 = lo[a] - fabs(lo[a]) * HIZ_ULP - 1.0 / 32.0 - HIZ_NDC;
         double x1 = hi[a] + fabs(hi[a]) * HIZ_ULP - 1.0 / 32.0 + HIZ_NDC;
-        x0 = dmax(x0, HIZ_LO - 1.0 / 16.0);
-        x1 = dmin(x1, HIZ_HI);
-        e[a] = x1 - x0;
+        out[a] = dmax(x0, HIZ_LO - 1.0 / 16.0);
+        out[2 + a] = dmin(x1, HIZ_HI);
+    }
+    return true;
+}
+
+bool rd__vis_hiz_screen_area(const float (*m)[4], const RdVisBox *b, bool scissor, double *area)
+{
+    double box[4];
+    if (!area || !rd__vis_hiz_screen_box(m, b, scissor, box)) {
+        return false;
+    }
+    double e[2];
+    for (int a = 0; a < 2; a++) {
+        e[a] = box[2 + a] - box[a];
         e[a] = e[a] > 0.0 ? e[a] : 0.0;
     }
     /* a triangle's area is (x1 - x0) (y1 - y0) of its corners, each

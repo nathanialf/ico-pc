@@ -1022,12 +1022,13 @@ static void picEmit(const RdBenchRunCb *cb, RdBenchRunOut *out)
 }
 
 /* the host's rows (../platform/bench_rows.h): the baseline and the rows sel
-   takes, in their order; the count */
+   takes, in their order (the floor's only where sel names them:
+   ico_bench_rows_offer); the count */
 static int chooseRows(const IcoBenchRows *sel, RdBenchVariant *v, int n)
 {
     int k = 0;
     for (int i = 0; i < n; i++) {
-        if (i == 0 || ico_bench_rows_match(sel, v[i].name, v[i].fam)) {
+        if (i == 0 || ico_bench_rows_offer(sel, v[i].name, v[i].fam)) {
             if (k != i) {
                 v[k] = v[i];
             }
@@ -1075,6 +1076,7 @@ int rd_bench_run_frame(RdBenchFrame *b, int frame, int frames, int kind, const R
         s_run.info[v].removes = s_var[v].removes;
         s_run.info[v].pin = s_var[v].pin;
         s_run.info[v].fam = s_var[v].fam;
+        s_run.info[v].floor = s_var[v].floor;
     }
     {
         /* what the frame was offered and what no variant holds (the
@@ -1272,6 +1274,14 @@ int rd_bench_run_frame(RdBenchFrame *b, int frame, int frames, int kind, const R
         static char tl[4096], line[4160];
         if (rd__cost_traffic_line(tl, sizeof(tl)) > 0) {
             snprintf(line, sizeof(line), "bench: frame %d | %s", frame, tl);
+            say(cb, line);
+        }
+    }
+    {
+        /* the floor's account of the picture, a line a layer (bench_plan.h
+           ico_bench_floor_line; none without a floor row) */
+        static char line[1024];
+        for (int i = 0; ico_bench_floor_line(line, sizeof(line), &s_run, s_res, i) > 0; i++) {
             say(cb, line);
         }
     }

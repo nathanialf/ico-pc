@@ -18,6 +18,11 @@
  *            DATE, the shadow box
  *   glow     the glow's chain, its lamps, mask and paste
  *   nodual   the scene without dual-source blending and its helpers
+ *   floor    the floor's account of the picture (port/render/rd_floor.h),
+ *            run only when ROWS names it (or a part of a floor row's name):
+ *            never in a run without ROWS or under "all" (ico_bench_rows_offer):
+ *            the frame with its layers left out one on another, the
+ *            empty frame, list 0's forms, the loads and stores
  *   all      every row (as no ROWS)
  * or a part of a row's name: '_' stands for a space, matched without case
  * anywhere in the name ("motion_blur_off" takes "the motion blur off: no
@@ -36,7 +41,8 @@
 #define ICO_BENCH_FAM_SHADOWS 4u
 #define ICO_BENCH_FAM_GLOW 8u
 #define ICO_BENCH_FAM_NODUAL 16u
-#define ICO_BENCH_FAM_ALL 31u
+#define ICO_BENCH_FAM_FLOOR 32u
+#define ICO_BENCH_FAM_ALL 63u
 
 #define ICO_BENCH_ROWS_TEXT 160 /* ROWS's length at most, with its end */
 #define ICO_BENCH_ROWS_WORDS 8  /* parts of names at most */
@@ -57,6 +63,11 @@ int ico_bench_rows_parse(const char *rows, IcoBenchRows *out, char *why, size_t 
 /* whether a row of that name and families is run under sel (NULL: every
    row); the baseline (name "baseline") always */
 int ico_bench_rows_match(const IcoBenchRows *sel, const char *name, unsigned fam);
+/* whether a row of that name and families is run under sel: as
+   ico_bench_rows_match, but a row of the floor's family alone
+   (ICO_BENCH_FAM_FLOOR) only where sel chooses rows and takes it, so a run
+   without ROWS (or "all") keeps its length */
+int ico_bench_rows_offer(const IcoBenchRows *sel, const char *name, unsigned fam);
 /* "effects, glow, rows named like \"motion blur off\"" for the lines; "every row" for none */
 const char *ico_bench_rows_words(const IcoBenchRows *sel, char *buf, size_t n);
 /* the families' names, "effects+scene" ("none" for 0) */

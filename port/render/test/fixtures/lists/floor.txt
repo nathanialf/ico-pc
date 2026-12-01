@@ -1,0 +1,15 @@
+# rd_floor_ab (port/render/test/rd_floor_ab.cmake): the rc bench's floor rows, a top-down
+# account of a picture (port/render/rd_floor.h), at the Pixel 4 XL's setting without the local
+# read and with the pass area on.  A name a line; the words A, B, C, D and E: the floor rows the
+# frame must be offered (each needs list 0's actions and the reduction's sprites, A to C; any
+# list's actions, D and E); a QUANTITY OP VALUE word declares what the fixture shows there
+# (rd_fixture_list_props.cmake): bench_variants, the baseline and the floor rows the run offers.
+# The counts below were read from the fixtures' own commands (actions by list; the reduction's
+# two sprites in list 12):
+#
+# a character's shadow at 21:9: actions by list 187 11 33 15 2 0 8 29 6 0 0 2 2; rows A, B0, B,
+# C, A3, A6, A7, A9, D, E, the four of list 0's forms, the two extra passes and the area row (17)
+fx-shadow-wide A B C D E bench_variants>=18
+# the deja vu scene: actions by list 89 11 15 9 1 57 0 1 6 0 4 2 2 (list 10: the softening);
+# those rows and A10 (18)
+fx-deja A B C D E bench_variants>=19

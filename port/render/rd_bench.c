@@ -50,6 +50,7 @@
 #include "rd_aura_move.h"
 #include "rd_aura_cost.h"   /* the aura's move's and list 11's cost split */
 #include "rd_cost_split.h"  /* list 3's, list 0's and the glow's cost split */
+#include "rd_floor.h"       /* the floor's account of a picture */
 #include "rd_aa0_pairs.h"   /* the softening's AA0 by bilinear pairs */
 #include "rd_aa0_quads.h"   /* and by bilinear quads */
 #include "rd_aa0_fixed.h"   /* and at fixed taps */
@@ -550,6 +551,11 @@ static void switchesRestore(void)
             rd__cost_split_force(-1); /* the cost split's row off */
         }
     }
+    for (int sw = RD_BENCH_S_FL0; sw <= RD_BENCH_S_FL_LAST; sw++) {
+        if (s_sw.set[sw]) {
+            rd__floor_force(-1); /* the floor's row off, its switches put back */
+        }
+    }
     for (int sw = AC_FIRST; sw <= AC_LAST; sw++) {
         if (s_sw.set[sw]) {
             rd__aura_cost_force(RD_AC_NONE); /* the aura's split's mode off */
@@ -618,6 +624,10 @@ static void switchSetHere(int sw)
     s_sw.set[sw] = true;
     if (sw >= RD_BENCH_S_CS0 && sw <= RD_BENCH_S_CS_LAST) {
         rd__cost_split_force(sw - RD_BENCH_S_CS0); /* rd_cost_split.h: the plan's row */
+        return;
+    }
+    if (sw >= RD_BENCH_S_FL0 && sw <= RD_BENCH_S_FL_LAST) {
+        rd__floor_force(sw - RD_BENCH_S_FL0); /* rd_floor.h: the plan's row */
         return;
     }
     switch (sw) {
@@ -2079,6 +2089,12 @@ int rd_bench_candidates(const RdBenchFrame *b, RdBenchVariant *out, int max)
             cand(out, max, &n, row->name, RD_BENCH_S_CS0 + k, 0);
         }
     }
+    /* the floor's account of the picture (rd_floor.h): timed, each; the
+     * two extra passes exact */
+    const int floors = rd__floor_plan(b);
+    for (int k = 0; k < floors && k <= RD_BENCH_S_FL_LAST - RD_BENCH_S_FL0; k++) {
+        cand(out, max, &n, rd__floor_name(k), RD_BENCH_S_FL0 + k, rd__floor_exact(k) ? 1 : 0);
+    }
     /* the tests' fake: a difference the check must catch, box and save */
     const char *fake = getenv("ICO_RD_BENCH_FAKE");
     if (fake && strcmp(fake, "1") == 0) {
@@ -2460,6 +2476,10 @@ uint32_t rd_bench_apply(RdBenchFrame *b, const RdBenchVariant *v)
     rd__bench_undo_frame(&b->f); /* the frame the lamp frames' undoings act on */
     switchSet(v->sw);
     const uint32_t k = rd__cost_split_knock(&b->f); /* a cost split row's commands */
+    uint32_t fl = 0;
+    if (rd__floor_apply(b, &fl)) {
+        return fl; /* a floor row: its walk skips and draws left out (rd_floor.h) */
+    }
     if (v->pin) {
         /* the pinned form: the commands back in the frame for every scan,
            passed over at the walk (rd_bench_skip.h) */
@@ -2637,6 +2657,12 @@ void rd_bench_variant_marks(RdBenchVariant *v)
                : starts(v->name, "the glow") ? ICO_BENCH_FAM_GLOW
                                              : ICO_BENCH_FAM_EFFECTS;
         removes = row == NULL || row->kind != RD_CS_BREAK;
+    } else if (v->sw >= RD_BENCH_S_FL0 && v->sw <= RD_BENCH_S_FL_LAST) {
+        /* the floor's rows: their own family alone (rd_floor.h) */
+        const int k = v->sw - RD_BENCH_S_FL0;
+        fam |= ICO_BENCH_FAM_FLOOR;
+        removes = rd__floor_removes(k);
+        v->floor = (uint8_t)rd__floor_place(k);
     } else if (v->sw != RD_BENCH_S_NONE) {
         fam |= swFamily(v->sw);
         switch (v->sw) {
@@ -2658,6 +2684,9 @@ void rd_bench_variant_marks(RdBenchVariant *v)
     v->fam = (uint8_t)(strcmp(v->name, "baseline") == 0 ? ICO_BENCH_FAM_ALL : fam);
     v->removes = (uint8_t)(removes && v->sw != RD_BENCH_S_FAKE);
     v->pin = (uint8_t)(v->sw != RD_BENCH_S_FAKE && rd_bench_pins(v->classes, v->lists));
+    if (v->sw >= RD_BENCH_S_FL0 && v->sw <= RD_BENCH_S_FL_LAST) {
+        v->pin = (uint8_t)rd__floor_pinned(v->sw - RD_BENCH_S_FL0);
+    }
 }
 
 bool rd_bench_post(RdBenchFrame *b)
