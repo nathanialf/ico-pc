@@ -8,10 +8,10 @@
 #          class's fakes keeps its local read, so the profile's fxDstLocal is on and
 #          rd_fx_plan.c draws the motion blur in the open pass by the local form, as the
 #          owner's phone does, "fx local read on"), Enhanced 2364x1080 Full height Full pixel;
-#   orig   the same fakes at Original 4:3 1x.
+#   orig   the same fakes at Original 4:3 1x, no --present (the targets alone, no PRESENT.png).
 # Per fixture and setting:
 #   - every PNG of --pass-dump the same bytes in both arms (the same set, PRESENT.png among
-#     them), the same draws and passes ("stats: N draws, M passes");
+#     them where the setting has --present), the same draws and passes ("stats: N draws, M passes");
 #   - arm 0 "stats: mblur local off" with 0 taken;
 #   - arm 1 "mblur local on (self-test passed" with every motion blur on the local read seen
 #     taken (N of N, N > 0); at the phone's setting the fixture's declared mblur_local_seen
@@ -119,9 +119,14 @@ foreach(name IN LISTS names)
     file(GLOB pb RELATIVE "${OUT}/${tag}/b" "${OUT}/${tag}/b/*.png")
     list(LENGTH pa na)
     list(LENGTH pb nb)
+    # the present is written only where the setting asks for one (--present WxH: the tool's
+    # second context, rd_replay_tool.c); orig asks for none (18 targets, no PRESENT.png)
+    list(SORT pa)
+    list(SORT pb)
     list(FIND pa "PRESENT.png" hasPresent)
-    if(na EQUAL 0 OR NOT na EQUAL nb OR hasPresent LESS 0)
-      message(SEND_ERROR "${tag}: ${na} PNGs against ${nb} (PRESENT.png among them: ${hasPresent})")
+    list(FIND args_${s} --present wantPresent)
+    if(na EQUAL 0 OR NOT "${pa}" STREQUAL "${pb}" OR (wantPresent GREATER -1 AND hasPresent LESS 0))
+      message(SEND_ERROR "${tag}: ${na} PNGs against ${nb} (PRESENT.png among them: ${hasPresent}, asked: ${wantPresent})")
       math(EXPR failures "${failures} + 1")
     endif()
     foreach(png IN LISTS pa)

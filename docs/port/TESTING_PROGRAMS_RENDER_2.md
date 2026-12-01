@@ -326,7 +326,8 @@ tests, from `rd_store_plan_test.c` to `rd_glow_light_ab.cmake`. The entries read
   `rd_mblur_local.cmake`): the fixtures of `test/fixtures/lists/mblur_local.txt` under the tile
   class's fakes with lavapipe's local read (`ICO_VK_FAKE_LIMITS=moltenvk`) at the PowerVR phone's
   setting and at Original 1x, `ICO_RD_MBLUR_LOCAL=1` against `=0`: every PNG of `--pass-dump`
-  (PRESENT.png among them) the same bytes, the same draws and passes, arm 1's self-test passed
+  (PRESENT.png among them at the phone's setting; Original 1x has no `--present`, so its
+  targets alone) the same bytes, the same draws and passes, arm 1's self-test passed
   and every motion blur on the local read drawn by `fx_local_mblur_ps` (the fixture's declared
   `mblur_local_seen`, `mblur_local_taken` at the phone's setting); `_sabotage`: the self-test
   refuses ("failed at texel"), none drawn by the entry, the PNGs byte for byte.
@@ -496,7 +497,8 @@ tests, from `rd_store_plan_test.c` to `rd_glow_light_ab.cmake`. The entries read
   without the local read) and the same without dual-source blending, the softenings applied
   (`soft_fold_seen`, `soft_fold_taken`), fewer passes and draws, every PNG and the presented
   picture within 3 levels (2 on the softened texel, the fixtures' reduction tints up to 156 / 128);
-  at Original 1x and Enhanced 2x nothing folded, every PNG the same bytes;
+  at Original 1x and Enhanced 2x nothing folded, every PNG the same bytes (Original 1x has no
+  `--present`: its targets alone, no PRESENT.png);
   `_sabotage`: the start-up check refuses (`failed in case`), arm 1 off with the same bytes;
   `_drift`: the fixtures with a motion blur at the Pixel 4 XL's setting with `--repeat 12`, every
   PNG within 6 levels; `_gl`: `_ab`'s rules at the Pixel 4 XL's resolution on OpenGL (llvmpipe: the

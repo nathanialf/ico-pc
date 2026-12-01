@@ -9,7 +9,8 @@
 #           ICO_VK_FAKE_NO_DST=1, as its driver): the reduction reads SCENE texel for texel;
 #   nodual  the same without dual-source blending (ICO_VK_FAKE_NO_DUAL=1: the composites'
 #           two-pass blend, the start-up check through it);
-#   orig    Original 4:3 at 1x: the reduction's GS sprite model, nothing folded;
+#   orig    Original 4:3 at 1x: the reduction's GS sprite model, nothing folded; no --present,
+#           so the targets alone (no PRESENT.png);
 #   desk2x  Enhanced 2x at 4:3, full height: a whole scale, the reduction's sample between two
 #           texels (not one SCENE texel a DISPLAY texel at a whole offset), nothing folded;
 #   gl      (MODE gl, rd_soft_fold_gl) the Pixel 4 XL's resolution on OpenGL (llvmpipe): the
@@ -19,7 +20,7 @@
 #   - arm 0 "stats: soft fold off" with none applied; arm 1 "on (start-up check passed";
 #   - no "the reduction took another way" in arm 1 (a planned fold the reduction left);
 #   - where arm 1 folded: fewer passes and fewer draws than arm 0, and every PNG of --pass-dump
-#     and the presented picture within RD_SOFT_FOLD_TINT_LEVELS (3) of arm 0's on every channel
+#     and the presented picture (where the setting has --present) within RD_SOFT_FOLD_TINT_LEVELS (3) of arm 0's on every channel
 #     (png_level_diff.py; SCENE drawn with its owed softening at the read, the channels apart
 #     counted and printed); where it folded nothing, every PNG byte for byte, the reason printed;
 #   - the path ran: at p4xl and nodual arm 1 shows the softenings the fixture declares
@@ -205,8 +206,11 @@ foreach(index IN LISTS names)
       message(SEND_ERROR "${tag}: the targets written differ or none: ${pngs0} against ${pngs1}")
       math(EXPR failures "${failures} + 1")
     endif()
+    # the present is written only where the setting asks for one (--present WxH: the tool's
+    # second context, rd_replay_tool.c); orig asks for none (18 targets, no PRESENT.png)
     list(FIND pngs0 PRESENT.png atPresent)
-    if(atPresent LESS 0)
+    list(FIND args_${s} --present wantPresent)
+    if(wantPresent GREATER -1 AND atPresent LESS 0)
       message(SEND_ERROR "${tag}: no presented picture (PRESENT.png) written")
       math(EXPR failures "${failures} + 1")
     endif()
