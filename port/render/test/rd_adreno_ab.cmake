@@ -13,7 +13,10 @@
 #   what it did: FRAME_MB "drawn whole by fx_frame_ps", CLERP "the blend off", LRZ0 and LRZ3
 #   "an empty draw", NOZ a count of states above 0, the probe draws (the word PROBES) their
 #   module drawn over SCENE in a pass of its own, or in SCENE's open pass where one is open at
-#   lists 4 to 7's starts (else the line says it was not),
+#   lists 4 to 7's starts (else the line says it was not), the motion blur's pass's probes (the
+#   word MBPROBES) their module drawn over the target in the motion blur's pass in place of its
+#   draws (DISPLAY bound as the snapshot too for MB_FULL_DD), MB_NO_EDGE (the word MBEDGE) the
+#   motion blur's inside drawn alone with its edge rects left out,
 #   give the exact rows' pictures the baseline's (their picture check: "differing 0"),
 #   and give the picture after the bench the bytes of the one before it (or say that the frame's
 #   picture differs from one baseline replay to the next).
@@ -71,6 +74,25 @@ set(said_PR_POINT_OPEN_NB "${open_said}")
 set(exact_PR_POINT_OPEN_NB FALSE)
 set(probes PR_CONST_OWN PR_POINT_OWN PR_BIL_OWN PR_POINT_OWN_NB PR_POINT_OWN_Z PR_CONST_OPEN
            PR_POINT_OPEN PR_BIL_OPEN PR_POINT_OPEN_NB)
+# the motion blur's pass: a probe in place of its draws (all priced), and its inside alone
+set(mb_said ": adreno_(const|mb_[a-z0-9]+)_ps drawn over [0-9]+x[0-9]+ in the motion blur's pass \\((colour alone|with a depth attachment)\\) in place of its draws: ")
+set(row_MB_CONST "adreno: the motion blur's draw by a constant colour in its pass (priced)")
+set(row_MB_D1 "adreno: the motion blur's draw by one load of DISPLAY (priced)")
+set(row_MB_D4 "adreno: the motion blur's draw by four loads of DISPLAY (priced)")
+set(row_MB_S1 "adreno: the motion blur's draw by one load of its snapshot (priced)")
+set(row_MB_D1S1 "adreno: the motion blur's draw by one load of DISPLAY and one of its snapshot (priced)")
+set(row_MB_FULL "adreno: the motion blur's draw by its arithmetic at fixed offsets (priced)")
+set(row_MB_NOLERP "adreno: the motion blur's draw by its arithmetic, no snapshot, no lerp (priced)")
+set(row_MB_FULL_DD "adreno: the motion blur's draw by its arithmetic, DISPLAY as its snapshot (priced)")
+set(mbprobes MB_CONST MB_D1 MB_D4 MB_S1 MB_D1S1 MB_FULL MB_NOLERP MB_FULL_DD)
+foreach(w IN LISTS mbprobes)
+  set(said_${w} "${mb_said}")
+  set(exact_${w} FALSE)
+endforeach()
+set(said_MB_FULL_DD ": adreno_mb_full_ps drawn over [0-9]+x[0-9]+ in the motion blur's pass \\([a-z ]+\\) in place of its draws: its source read four times, and once more bound as the snapshot ")
+set(row_MB_NO_EDGE "adreno: the motion blur's inside alone, its edge rects left out (priced)")
+set(said_MB_NO_EDGE ": the motion blur's inside drawn alone, [1-9][0-9]* edge rects beside it left out")
+set(exact_MB_NO_EDGE FALSE)
 set(failures 0)
 set(first TRUE)
 set(i 0)
@@ -86,7 +108,7 @@ foreach(name IN LISTS names)
     if(run STREQUAL "swap")
       set(envs ICO_VK_FAKE_LIMITS=moltenvk ICO_VK_FAKE_NO_DST=1 ICO_RD_MBLUR_PASS=0
                ICO_RD_BENCH_ROWS=adreno)
-      set(words FRAME_MB LRZ0 LRZ3 NOZ ${probes})
+      set(words FRAME_MB LRZ0 LRZ3 NOZ ${probes} ${mbprobes} MB_NO_EDGE)
     else()
       set(envs ICO_VK_FAKE_LIMITS=moltenvk ICO_VK_FAKE_NO_DST=1 ICO_RD_MBLUR_PASS=bench
                "ICO_RD_BENCH_ROWS=constant_form's_motion_blur")
@@ -128,6 +150,10 @@ foreach(name IN LISTS names)
       rd_fixture_list_word(${name} ${word} want)
       if(word MATCHES "^PR_")
         rd_fixture_list_word(${name} PROBES want) # every probe row on a fixture with the word
+      elseif(word STREQUAL "MB_NO_EDGE")
+        rd_fixture_list_word(${name} MBEDGE want)
+      elseif(word MATCHES "^MB_")
+        rd_fixture_list_word(${name} MBPROBES want) # the motion blur's pass's probes
       endif()
       if(NOT want)
         continue()

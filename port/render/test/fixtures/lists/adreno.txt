@@ -9,13 +9,16 @@
 #   PROBES    the nine probe draws: in a pass of its own after the walk (a constant colour, a point
 #             load, a bilinear tap, blended; the point load unblended and with SCENE's depth) and
 #             in SCENE's open pass at lists 4 to 7's starts (drawn where one is open)
+#   MBPROBES  the eight probes in the motion blur's pass in place of its draws (MB_CONST .. MB_FULL_DD)
+#   MBEDGE    the motion blur's inside alone, its edge rects left out (where fx_straight_mblur_ps
+#             takes its inside: lists/fx_straight.txt names this fixture as the Pixel's form)
 # Read from the fixtures' own commands (build-host evidence lrzscan.py and the actions by list):
 #
 # the title's menu with the sun off the picture: one motion blur (list 7's POST_STUB kind 14,
 # LERP FIX 32); actions by list 103 11 28 10 5 3 0 38 0 0 0 4 2
-fx-title-dark-0300 FRAME_MB CLERP LRZ0 LRZ3 NOZ PROBES
+fx-title-dark-0300 FRAME_MB CLERP LRZ0 LRZ3 NOZ PROBES MBPROBES
 # the lightning at 4:3: one motion blur (FIX 36); actions by list 189 19 14 20 10 6 0 1 5 0 3 3 2
-fx-lightning-0300 FRAME_MB CLERP LRZ0 LRZ3 NOZ
+fx-lightning-0300 FRAME_MB CLERP LRZ0 LRZ3 NOZ MBPROBES MBEDGE
 # the Pixel 4 XL's play frame (no motion blur in its list 7): list 0's 97 draws on SCENE with its
 # depth all GEQUAL/GREATER with Z write and the alpha test GREATER, the first blended one with Z
 # write its ninth; lists 1 and 2 blended with Z write throughout; actions by list 98 26 36 12 7

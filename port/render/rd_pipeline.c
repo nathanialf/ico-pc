@@ -5000,6 +5000,12 @@ RdKeyFamily rd__pipe_key_family(const RdPipeKeyInt *k)
     case RD_FS_ADR_CONST:
     case RD_FS_ADR_POINT:
     case RD_FS_ADR_BILINEAR:
+    case RD_FS_ADR_MB_D1: /* the probes in the motion blur's pass (rd_adreno_rows.c) */
+    case RD_FS_ADR_MB_D4:
+    case RD_FS_ADR_MB_S1:
+    case RD_FS_ADR_MB_D1S1:
+    case RD_FS_ADR_MB_FULL:
+    case RD_FS_ADR_MB_NOLERP:
     case RD_FS_FX_MBLUR_FORMS:
     case RD_FS_FX_MBLUR_GATHER:
     case RD_FS_FX_LOCAL:

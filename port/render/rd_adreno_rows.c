@@ -5,15 +5,33 @@
 #include <stdio.h>
 #include <string.h>
 
-#include "rd_cost_split.h" /* rd__cost_split_lost: no row on a start after a lost one */
-#include "rd_mblur_pass.h" /* the constant form, RD_NODUAL_CONSTLERP, rd__mblur_pass_bind */
+#include "rd_cost_split.h"  /* rd__cost_split_lost: no row on a start after a lost one */
+#include "rd_fx_straight.h" /* rd__fx_straight_on: the motion blur's inside and edge rects */
+#include "rd_mblur_pass.h"  /* the constant form, RD_NODUAL_CONSTLERP, rd__mblur_pass_bind */
 #include "rd_replay.h"
+#include "rd_thread.h"   /* rd__stats_here: a probe's draw counted */
 #include "shaders_gen.h" /* ico_find_shader */
 
 /* where a row draws, what its probe draws */
-enum { AP_NONE = 0, AP_L0, AP_L3, AP_OPEN, AP_END };
+enum { AP_NONE = 0, AP_L0, AP_L3, AP_OPEN, AP_END, AP_MB };
 
-enum { AK_NONE = 0, AK_EMPTY, AK_CONST, AK_POINT, AK_BIL };
+/* the probe kinds from AK_CONST on index k_mod and k_fs (kind - AK_CONST);
+   AK_MB_EDGE draws no probe (the motion blur's own entries, its edge rects
+   left out) */
+enum {
+    AK_NONE = 0,
+    AK_EMPTY,
+    AK_CONST,
+    AK_POINT,
+    AK_BIL,
+    AK_MB_D1,
+    AK_MB_D4,
+    AK_MB_S1,
+    AK_MB_D1S1,
+    AK_MB_FULL,
+    AK_MB_NOLERP,
+    AK_MB_EDGE
+};
 
 static const struct {
     const char *name; /* under 96 bytes: RdBenchVariant.name */
@@ -22,54 +40,86 @@ static const struct {
     uint8_t kind;     /* AK_* */
     uint8_t blend;    /* the probe's blend on (the exact form) */
     uint8_t depth;    /* the probe's pass with SCENE's depth attached */
+    uint8_t dd;       /* AP_MB: DISPLAY bound as the snapshot too */
 } k_rows[RD_ADR_ROWS] = {
     [RD_ADR_FRAME_MB] = {"adreno: the motion blur by fx_frame_ps in its swap's pass (the constant "
                          "form's module)",
-                         1, AP_NONE, AK_NONE, 0, 0},
+                         1, AP_NONE, AK_NONE, 0, 0, 0},
     [RD_ADR_CLERP_NOBLEND] = {"adreno: the constant form's motion blur, its blend off, not its "
                               "swap (priced)",
-                              0, AP_NONE, AK_NONE, 0, 0},
+                              0, AP_NONE, AK_NONE, 0, 0, 0},
     [RD_ADR_LRZ_L0] = {"adreno: LRZ ended at list 0's first draw by an empty draw, Z ALWAYS with Z "
                        "write",
-                       1, AP_L0, AK_EMPTY, 0, 0},
+                       1, AP_L0, AK_EMPTY, 0, 0, 0},
     [RD_ADR_LRZ_L3] = {"adreno: the same empty draw at list 2's end in SCENE's open pass", 1, AP_L3,
-                       AK_EMPTY, 0, 0},
+                       AK_EMPTY, 0, 0, 0},
     [RD_ADR_BLEND_NOZ] = {"adreno: lists 0-2's blended draws without their Z write (priced)", 0,
-                          AP_NONE, AK_NONE, 0, 0},
+                          AP_NONE, AK_NONE, 0, 0, 0},
     [RD_ADR_PR_CONST_OWN] = {"adreno: one full-target draw in a pass of its own, a constant colour "
                              "(blend on)",
-                             1, AP_END, AK_CONST, 1, 0},
+                             1, AP_END, AK_CONST, 1, 0, 0},
     [RD_ADR_PR_POINT_OWN] = {"adreno: one full-target draw in a pass of its own, one point load "
                              "(blend on)",
-                             1, AP_END, AK_POINT, 1, 0},
+                             1, AP_END, AK_POINT, 1, 0, 0},
     [RD_ADR_PR_BIL_OWN] = {"adreno: one full-target draw in a pass of its own, one bilinear tap "
                            "(blend on)",
-                           1, AP_END, AK_BIL, 1, 0},
+                           1, AP_END, AK_BIL, 1, 0, 0},
     [RD_ADR_PR_POINT_OWN_NB] =
         {"adreno: one full-target draw in a pass of its own, one point load, "
          "blend off",
-         0, AP_END, AK_POINT, 0, 0},
+         0, AP_END, AK_POINT, 0, 0, 0},
     [RD_ADR_PR_POINT_OWN_Z] = {"adreno: one full-target draw in a pass of its own with SCENE's "
                                "depth, one point load",
-                               1, AP_END, AK_POINT, 1, 1},
+                               1, AP_END, AK_POINT, 1, 1, 0},
     [RD_ADR_PR_CONST_OPEN] =
         {"adreno: one full-target draw in SCENE's open pass, a constant colour "
          "(blend on)",
-         1, AP_OPEN, AK_CONST, 1, 1},
+         1, AP_OPEN, AK_CONST, 1, 1, 0},
     [RD_ADR_PR_POINT_OPEN] = {"adreno: one full-target draw in SCENE's open pass, one point load "
                               "(blend on)",
-                              1, AP_OPEN, AK_POINT, 1, 1},
+                              1, AP_OPEN, AK_POINT, 1, 1, 0},
     [RD_ADR_PR_BIL_OPEN] = {"adreno: one full-target draw in SCENE's open pass, one bilinear tap "
                             "(blend on)",
-                            1, AP_OPEN, AK_BIL, 1, 1},
+                            1, AP_OPEN, AK_BIL, 1, 1, 0},
     [RD_ADR_PR_POINT_OPEN_NB] = {"adreno: one full-target draw in SCENE's open pass, one point "
                                  "load, blend off (priced)",
-                                 0, AP_OPEN, AK_POINT, 0, 1},
+                                 0, AP_OPEN, AK_POINT, 0, 1, 0},
+    /* the motion blur's own pass (rd__adreno_mb_draw, rd__adreno_mb_rest) */
+    [RD_ADR_MB_CONST] = {"adreno: the motion blur's draw by a constant colour in its pass (priced)",
+                         0, AP_MB, AK_CONST, 0, 0, 0},
+    [RD_ADR_MB_D1] = {"adreno: the motion blur's draw by one load of DISPLAY (priced)", 0, AP_MB,
+                      AK_MB_D1, 0, 0, 0},
+    [RD_ADR_MB_D4] = {"adreno: the motion blur's draw by four loads of DISPLAY (priced)", 0, AP_MB,
+                      AK_MB_D4, 0, 0, 0},
+    [RD_ADR_MB_S1] = {"adreno: the motion blur's draw by one load of its snapshot (priced)", 0,
+                      AP_MB, AK_MB_S1, 0, 0, 0},
+    [RD_ADR_MB_D1S1] = {"adreno: the motion blur's draw by one load of DISPLAY and one of its "
+                        "snapshot (priced)",
+                        0, AP_MB, AK_MB_D1S1, 0, 0, 0},
+    [RD_ADR_MB_FULL] = {"adreno: the motion blur's draw by its arithmetic at fixed offsets "
+                        "(priced)",
+                        0, AP_MB, AK_MB_FULL, 0, 0, 0},
+    [RD_ADR_MB_NOLERP] = {"adreno: the motion blur's draw by its arithmetic, no snapshot, no lerp "
+                          "(priced)",
+                          0, AP_MB, AK_MB_NOLERP, 0, 0, 0},
+    [RD_ADR_MB_FULL_DD] = {"adreno: the motion blur's draw by its arithmetic, DISPLAY as its "
+                           "snapshot (priced)",
+                           0, AP_MB, AK_MB_FULL, 0, 0, 1},
+    [RD_ADR_MB_NO_EDGE] = {"adreno: the motion blur's inside alone, its edge rects left out "
+                           "(priced)",
+                           0, AP_MB, AK_MB_EDGE, 0, 0, 0},
 };
 
-/* the probe modules (adreno_probe.hlsl), by AK_CONST .. AK_BIL */
-static const char *const k_mod[3] = {"adreno_const_ps", "adreno_point_ps", "adreno_bilinear_ps"};
-static const int k_fs[3] = {RD_FS_ADR_CONST, RD_FS_ADR_POINT, RD_FS_ADR_BILINEAR};
+/* the probe modules (adreno_probe.hlsl), by AK_CONST .. AK_MB_NOLERP */
+enum { AK_MODS = AK_MB_NOLERP - AK_CONST + 1 };
+
+static const char *const k_mod[AK_MODS] = {
+    "adreno_const_ps",   "adreno_point_ps",   "adreno_bilinear_ps",
+    "adreno_mb_d1_ps",   "adreno_mb_d4_ps",   "adreno_mb_s1_ps",
+    "adreno_mb_d1s1_ps", "adreno_mb_full_ps", "adreno_mb_nolerp_ps"};
+static const int k_fs[AK_MODS] = {RD_FS_ADR_CONST,   RD_FS_ADR_POINT,   RD_FS_ADR_BILINEAR,
+                                  RD_FS_ADR_MB_D1,   RD_FS_ADR_MB_D4,   RD_FS_ADR_MB_S1,
+                                  RD_FS_ADR_MB_D1S1, RD_FS_ADR_MB_FULL, RD_FS_ADR_MB_NOLERP};
 
 static struct {
     int force;         /* the row in force, -1 none */
@@ -95,7 +145,7 @@ bool rd__adreno_exact(int k)
 
 const char *rd__adreno_fs_name(int fs)
 {
-    for (int i = 0; i < 3; i++) {
+    for (int i = 0; i < AK_MODS; i++) {
         if (fs == k_fs[i]) {
             return k_mod[i];
         }
@@ -105,7 +155,7 @@ const char *rd__adreno_fs_name(int fs)
 
 void rd__adreno_shutdown(void)
 {
-    for (int i = 0; i < 3; i++) {
+    for (int i = 0; i < AK_MODS; i++) {
         if (g_rd.fs[k_fs[i]].id && g_rd.hasDevice) {
             rhi_destroy_shader(g_rd.fs[k_fs[i]]);
         }
@@ -126,6 +176,15 @@ bool rd__adreno_offer(int k, bool motionBlur, bool list0, bool list3)
         return false;
     }
     RdTargetRec *scene = NULL;
+    if (k_rows[k].place == AP_MB) {
+        /* the motion blur by its swap (no local read, the constant form
+           off), the probe's module in the program's table; the edge row
+           where the straight-line entry takes its inside */
+        const bool swap = motionBlur && !rd__mblur_pass_on() && !g_rd.profile.fxDstLocal;
+        return swap && (k_rows[k].kind == AK_MB_EDGE
+                            ? rd__fx_straight_on(RD_FXS_MBLUR)
+                            : ico_find_shader(k_mod[k_rows[k].kind - AK_CONST]) != NULL);
+    }
     switch (k) {
     case RD_ADR_FRAME_MB:
         /* the motion blur takes its swap (no local read, the constant form
@@ -478,6 +537,108 @@ void rd__adreno_draw(Replay *r, int l)
     } else if (k_rows[s_adr.force].kind != AK_NONE) {
         probeDraw(r, l);
     }
+}
+
+/* ------------------------------------------------------------ the motion blur's pass */
+
+bool rd__adreno_mb_draw(Replay *r, const IcoDrawCB *cb, uint8_t post, const RdTargetRec *tc,
+                        const RdTargetRec *src)
+{
+    const int k = s_adr.force;
+    if (k < 0 || k_rows[k].place != AP_MB || k_rows[k].kind == AK_MB_EDGE ||
+        post != RD_POST_MOTION_BLUR) {
+        return false; /* not a probe of the motion blur's pass, or not the motion blur */
+    }
+    const int m = k_rows[k].kind - AK_CONST;
+    const char *no = NULL;
+    if (!tc || !tc->color.id || !tc->snap.id || !src || !src->color.id || src == tc) {
+        no = "no target, no snapshot, or the source is not another target";
+    } else if (src->tw < 2 || src->th < 2 || g_rd.passSamples > 1) {
+        no = "a source under 2 x 2 texels, or multisampled";
+    } else if (!r->passOpen || r->passColor != r->st.color || r->passStorage) {
+        no = "the motion blur's pass is not open";
+    }
+    if (no == NULL && !g_rd.fs[k_fs[m]].id) {
+        g_rd.fs[k_fs[m]] = rd__make_shader(k_mod[m]); /* at the first probe of its kind */
+    }
+    RdPipeKeyInt key = rd__post_key(RD_VS_FX_RECT, (RdFsId)k_fs[m], tc->format);
+    if (r->passDepth) {
+        /* a pass with a depth attachment: its format, never tested or written */
+        key.depthFmt = (uint8_t)RHI_FMT_D32F_S8;
+        key.gs.ztst = RD_ZTST_ALWAYS;
+        key.gs.zwrite = RD_ZWRITE_OFF;
+    }
+    const RhiPipeline pipe =
+        no == NULL && g_rd.fs[k_fs[m]].id ? rd__get_pipeline(&key) : (RhiPipeline){0};
+    if (no == NULL && !pipe.id) {
+        no = "the probe's module or pipeline not made";
+    }
+    if (no != NULL) {
+        char what[160];
+        snprintf(what, sizeof(what), "no draw: %s (the motion blur drawn as it is)", no);
+        taken(what);
+        return false;
+    }
+    const RhiCommandList cl = rd__replay_cl();
+    IcoDrawCB pc;
+    memset(&pc, 0, sizeof(pc));
+    if (k_rows[k].kind == AK_CONST) {
+        pc.col[0] = pc.col[1] = pc.col[2] = 77u;
+        pc.col[3] = 128u;
+    } else {
+        pc.col[0] = 1u; /* the bilinear's weights in sixteenths (fu, fv): constant */
+        pc.col[1] = 8u;
+    }
+    pc.blend[0] = 255u;         /* adreno_const_ps: its colour as it is */
+    pc.blend[1] = cb->blend[1]; /* the motion blur's FIX */
+    pc.tex[2] = (float)src->tw; /* the loads held 2 texels inside the source */
+    pc.tex[3] = (float)src->th;
+    const RhiTexture dest = k_rows[k].dd ? src->color : tc->snap;
+    const RhiSampler smp =
+        rd__sampler(RD_FILTER_LINEAR, RD_FILTER_LINEAR, RD_WRAP_CLAMP, RD_WRAP_CLAMP);
+    const RhiRect full = {0, 0, tc->tw, tc->th};
+    rhi_cmd_set_scissor(cl, &full);
+    rd__set_pipeline(cl, pipe, &key);
+    rd__bind_uniform(cl, 0, r->frameBG);
+    rd__bind_uniform(cl, 1, rd__draw_group(&pc));
+    rhi_cmd_set_bind_group(cl, 2, rd__tex_group_date(src->color, smp, dest));
+    rd__replay_draw(cl, 3, 0, 1);
+    rhi_cmd_set_scissor(cl, &r->sc);
+    rd__stats_here()->draws++;
+    /* what the probe reads a pixel, by AK_CONST .. AK_MB_NOLERP */
+    static const char *const reads[AK_MODS] = {"nothing read",
+                                               "",
+                                               "",
+                                               "its source read once",
+                                               "its source read four times",
+                                               "its snapshot read once",
+                                               "its source and its snapshot read once each",
+                                               "its source read four times, its snapshot once",
+                                               "its source read four times, its snapshot not read"};
+    char what[240];
+    snprintf(what, sizeof(what),
+             "%s drawn over %ux%u in the motion blur's pass (%s) in place of its draws: %s (the "
+             "source %ux%u, FIX %u)",
+             k_mod[m], tc->tw, tc->th, r->passDepth ? "with a depth attachment" : "colour alone",
+             k_rows[k].dd ? "its source read four times, and once more bound as the snapshot"
+                          : reads[m],
+             src->tw, src->th, cb->blend[1]);
+    taken(what);
+    return true;
+}
+
+uint32_t rd__adreno_mb_rest(bool mblur, uint32_t n)
+{
+    if (!mblur || s_adr.force < 0 || k_rows[s_adr.force].kind != AK_MB_EDGE) {
+        return n;
+    }
+    char what[160];
+    snprintf(what, sizeof(what),
+             "the motion blur's inside drawn alone, %u edge rects beside it left out (their "
+             "texels not written)",
+             n);
+    taken(what);
+    return 0;
 }
 
 /* ------------------------------------------------------------ BLEND_NOZ */

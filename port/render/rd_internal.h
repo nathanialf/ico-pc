@@ -1847,6 +1847,14 @@ typedef enum RdFsId {
        the lean entries' from + 18: vu_early_lean_s_ps .. _b_fba_ps */
     RD_FS_VU_EARLY,
     RD_FS_VU_EARLY_LAST = RD_FS_VU_EARLY + 23,
+    /* the rc bench's probe draws in the motion blur's pass (rd_adreno_rows.h
+       MB_*), made at their first use */
+    RD_FS_ADR_MB_D1,     /* adreno_mb_d1_ps */
+    RD_FS_ADR_MB_D4,     /* adreno_mb_d4_ps */
+    RD_FS_ADR_MB_S1,     /* adreno_mb_s1_ps */
+    RD_FS_ADR_MB_D1S1,   /* adreno_mb_d1s1_ps */
+    RD_FS_ADR_MB_FULL,   /* adreno_mb_full_ps */
+    RD_FS_ADR_MB_NOLERP, /* adreno_mb_nolerp_ps */
     RD_FS_SLOTS
 } RdFsId;
 

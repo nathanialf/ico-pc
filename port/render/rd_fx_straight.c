@@ -19,6 +19,7 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "rd_adreno_rows.h"
 #include "rd_fx_blend.h"
 #include "rd_fx_box.h" /* rd__fx_box_rest: the rects beside the inside */
 #include "rd_mblur_forms.h"
@@ -447,7 +448,8 @@ bool rd__fx_straight_draw(Replay *r, RhiCommandList cl, const IcoDrawCB *cb,
         (void)rd__mblur_axis_pick(cb, &view, inside, tc, &kb, &pb, &gIn);
     }
     RhiRect rest[4];
-    const uint32_t nRest = rd__fx_box_rest(r->sc, inside, rest);
+    const uint32_t nRest =
+        rd__adreno_mb_rest(e == RD_FXS_MBLUR, rd__fx_box_rest(r->sc, inside, rest));
     const uint32_t draws =
         splitDraw(cl, pb, &kb, pipe, use, r->frameBG, draw, gIn, g2, inside, rest, nRest);
     rhi_cmd_set_scissor(cl, &r->sc); /* the replay's own again */

@@ -66,11 +66,46 @@
  *                (fx-adreno, fx-163-blended; the twelfth in fx-123-blended)
  *                and every draw of lists 1 and 2 is one (priced: the depth,
  *                and so what later draws test against, changes)
+ *   the motion blur's own pass (MB_*; all priced: the picture changes).  On
+ *   the Pixel the motion blur's draw costs 3.5 to 4.5 ms (its "draw not
+ *   drawn, its swap kept" row: one pass less, colour DONT_CARE and a store
+ *   of 16.7 MB, 5 draws, 4.38 Mpx; the swap itself free) where a probe
+ *   draw with one load in a pass of its own cost 0 to 1.4 and the
+ *   motion blur's entry with less arithmetic changed nothing.  These rows
+ *   draw in the motion blur's pass, after its swap, in place of its draws
+ *   (the inside and the four edge rects), one full-target draw each
+ *   through adreno_probe.hlsl, t1 the motion blur's source (DISPLAY) and
+ *   t2 its snapshot (the target before the sprite, written by the pass
+ *   just before):
+ *     MB_CONST   a constant colour: the pass and a draw, no read
+ *     MB_D1      one load of DISPLAY
+ *     MB_D4      four loads of DISPLAY at constant offsets
+ *     MB_S1      one load of the snapshot
+ *     MB_D1S1    one of each
+ *     MB_FULL    the motion blur's arithmetic at constant offsets and
+ *                weights: four loads of DISPLAY, the GS bilinear, one load
+ *                of the snapshot, the lerp by FIX (no position, no table)
+ *     MB_NOLERP  MB_FULL without the lerp: the snapshot not read
+ *     MB_FULL_DD MB_FULL with DISPLAY bound as the snapshot too: no second
+ *                full-size image
+ *   and on the motion blur's own entries:
+ *     MB_NO_EDGE its inside alone (the straight-line entry's, by its lean
+ *                or table entry), the four edge rects fx_mblur_gather_ps
+ *                draws beside it left out (their texels not written)
+ *   so MB_CONST against the "not drawn" row is the pass with a minimal
+ *   draw, MB_D1 less MB_CONST a read of DISPLAY, MB_D4 less MB_D1 three
+ *   more, MB_S1 against MB_D1 the snapshot's read against DISPLAY's (the
+ *   image the pass before wrote against last picture's), MB_FULL against
+ *   the baseline the entry's position and table reads, MB_FULL less
+ *   MB_NOLERP the snapshot and the lerp, MB_FULL less MB_FULL_DD the second
+ *   image, the baseline against MB_NO_EDGE the edge draws
  *
  * Sites (one call each): rd_bench.c (switchSet, the restore, the
  * candidates, the marks), rd_replay.c doBlurSpriteDraw
- * (rd__adreno_frame_pipe), replayFrame (each list's start: rd__adreno_list,
- * rd__adreno_probe_due and rd__adreno_draw; the walk's end the same) and
+ * (rd__adreno_frame_pipe; rd__adreno_mb_draw before its draws),
+ * rd_fx_straight.c (rd__adreno_mb_rest: the edge rects), replayFrame (each
+ * list's start: rd__adreno_list, rd__adreno_probe_due and rd__adreno_draw;
+ * the walk's end the same) and
  * replayCmd (a state command: rd__adreno_state; before an action:
  * rd__adreno_probe_due and rd__adreno_draw), rd_fx_plan.c's constant form
  * (rd__adreno_clerp_key), rd_pipeline.c (the probe modules' names).  Every
@@ -111,6 +146,15 @@ enum {
     RD_ADR_PR_POINT_OPEN,
     RD_ADR_PR_BIL_OPEN,
     RD_ADR_PR_POINT_OPEN_NB,
+    RD_ADR_MB_CONST,
+    RD_ADR_MB_D1,
+    RD_ADR_MB_D4,
+    RD_ADR_MB_S1,
+    RD_ADR_MB_D1S1,
+    RD_ADR_MB_FULL,
+    RD_ADR_MB_NOLERP,
+    RD_ADR_MB_FULL_DD,
+    RD_ADR_MB_NO_EDGE,
     RD_ADR_ROWS
 };
 
@@ -142,6 +186,18 @@ RhiPipeline rd__adreno_frame_pipe(const IcoDrawCB *cb, uint8_t post, const RdPip
 /* rd_fx_plan.c, the constant form's key k (rd__mblur_pass_key_of) on a
    target w x h: CLERP_NOBLEND in force, its blend off */
 void rd__adreno_clerp_key(RdPipeKeyInt *k, uint32_t w, uint32_t h);
+
+/* doBlurSpriteDraw, the motion blur's pass begun for its sprite (cb its
+   DrawCB, post the sprite's kind, tc its target, src its source target, NULL
+   for an image): an MB_* probe row in force and the sprite the motion blur:
+   the probe drawn over tc whole in that pass in place of the sprite's draws,
+   true; else false (nothing done) */
+bool rd__adreno_mb_draw(struct Replay *r, const IcoDrawCB *cb, uint8_t post, const RdTargetRec *tc,
+                        const RdTargetRec *src);
+/* rd_fx_straight.c, the rects beside a straight-line entry's inside (n of
+   them; mblur: the motion blur's): 0 under MB_NO_EDGE for the motion blur,
+   else n */
+uint32_t rd__adreno_mb_rest(bool mblur, uint32_t n);
 
 /* where the row in force draws (once a replay): replayCmd before action c
    of list l (LRZ_L0: list 0's first draw), replayFrame at list l's start

@@ -750,6 +750,17 @@ ico_add_shader(adreno_point_ps adreno_probe.hlsl adreno_point_ps fragment
                DEFINES ICO_ADRENO_PROBE=2)
 ico_add_shader(adreno_bilinear_ps adreno_probe.hlsl adreno_bilinear_ps fragment
                DEFINES ICO_ADRENO_PROBE=3)
+# and in the motion blur's pass in place of its draws (the adreno rows MB_*): DISPLAY's loads, the
+# snapshot's, both, the motion blur's arithmetic at fixed offsets with and without its lerp
+ico_add_shader(adreno_mb_d1_ps adreno_probe.hlsl adreno_mb_d1_ps fragment DEFINES ICO_ADRENO_PROBE=4)
+ico_add_shader(adreno_mb_d4_ps adreno_probe.hlsl adreno_mb_d4_ps fragment DEFINES ICO_ADRENO_PROBE=5)
+ico_add_shader(adreno_mb_s1_ps adreno_probe.hlsl adreno_mb_s1_ps fragment DEFINES ICO_ADRENO_PROBE=6)
+ico_add_shader(adreno_mb_d1s1_ps adreno_probe.hlsl adreno_mb_d1s1_ps fragment
+               DEFINES ICO_ADRENO_PROBE=7)
+ico_add_shader(adreno_mb_full_ps adreno_probe.hlsl adreno_mb_full_ps fragment
+               DEFINES ICO_ADRENO_PROBE=8)
+ico_add_shader(adreno_mb_nolerp_ps adreno_probe.hlsl adreno_mb_nolerp_ps fragment
+               DEFINES ICO_ADRENO_PROBE=9)
 # the aura's SCENE into ROWBOX by a fixed window of loads (aura_rows.hlsl over fx_sprite.hlsl's
 # functions, behind fx_rect_vs: 16 or 24 loads at immediate offsets, no loop; the same bytes as
 # fx_aura_rows_ps; port/render/rd_aura_rows.c, behind its start-up self-test), on every backend

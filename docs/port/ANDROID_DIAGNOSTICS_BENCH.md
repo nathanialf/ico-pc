@@ -538,6 +538,10 @@ alone beside the baseline on every kept frame; they are never in a run without R
 | LRZ ended at list 0's first draw by an empty draw | a draw writing no fragment under the depth test ALWAYS with Z write on before list 0's first draw: the frame without the low-resolution depth test in SCENE's first pass | yes |
 | the same empty draw at list 2's end | its own cost (LRZ then past its use) | yes |
 | lists 0-2's blended draws without their Z write | a blended draw writing Z stops the low-resolution depth's writes for the rest of the pass | priced |
+| the motion blur's draw by a constant colour in its pass | the motion blur's draws (its inside and four edge rects) replaced, in its own pass after its swap, by one full-target draw of a constant colour: the pass with a minimal draw | priced |
+| the motion blur's draw by one load of DISPLAY; four loads of DISPLAY; one load of its snapshot; one of each | the same place, one draw through `adreno_probe.hlsl` reading the motion blur's source (DISPLAY: the picture before, at constant offsets), its snapshot (the target before the sprite, written by the pass just before), or both | priced |
+| the motion blur's draw by its arithmetic at fixed offsets; without its lerp (no snapshot); with DISPLAY as its snapshot | the motion blur's sums (the GS bilinear of four DISPLAY texels, the lerp with the snapshot by FIX / 128) with constant offsets and weights, no position or table read; the same writing the bilinear alone; the same with DISPLAY bound in the snapshot's place (no second full-size image) | priced |
+| the motion blur's inside alone, its edge rects left out | the motion blur's own entries, the four rects beside its inside not drawn (their texels not written) | priced |
 
 "Blend on" in the probe draws is the constant blend ONE / ONE_MINUS_CONSTANT with the constant 0
 over an output of 0 and the alpha masked: the destination read and written back unchanged. The
@@ -546,12 +550,26 @@ probe row in the open pass less the same row in a pass of its own is what the op
 that work; the point load less the constant colour a texture read a pixel; the bilinear tap less
 the point load the filter; the unblended row less the blended one the destination read.
 
+The motion blur's rows price what is left of its draw's cost on the Pixel (3.5 to 4.5 ms for its
+draws: its "draw not drawn, its swap kept" row takes one pass, a colour store of 16.7 MB, 5 draws
+and 4.38 Mpx away, and the bench's pass and megabyte columns read the same for that row and the
+motion blur off), each against the "not drawn" row and the others on the same frame: the constant
+colour the pass with a minimal draw; one load of DISPLAY less that a read; four less one three
+more at constant offsets; the snapshot's one load against DISPLAY's the image the pass just before
+wrote against the picture before; one of each two images; the arithmetic at fixed offsets against
+the baseline the motion blur's position and table reads and its edge draws; the arithmetic less
+the same without its lerp the snapshot and the lerp; less the same with DISPLAY as its snapshot
+the second full-size image; the baseline against the inside alone the edge draws.
+
 Lines, once a frame each: `rd: adreno: <row>: <what> (the rc bench's row; replay R; reported
 once a frame)`, for example `rd: adreno: adreno: one full-target draw in a pass of its own, one
 point load (blend on): adreno_point_ps drawn over SCENE 3040x1440 in a pass of its own after the
 walk (list -1), DISPLAY 3040x1440 read (...)`, or `no draw: <why>` where the frame had no place
 for it (SCENE's pass with its depth not open at lists 4 to 7's starts, DISPLAY not readable
-inside the open pass, the walk's target not SCENE with its depth).
+inside the open pass, the walk's target not SCENE with its depth). The motion blur's probes say
+`adreno_mb_d4_ps drawn over 3040x1440 in the motion blur's pass (colour alone) in place of its
+draws: its source read four times (the source 3040x1440, FIX 36)`, and its inside alone `the
+motion blur's inside drawn alone, 4 edge rects beside it left out (their texels not written)`.
 
 Test: `rd_adreno_ab` ([TESTING_PROGRAMS_2.md](TESTING_PROGRAMS_2.md#portrendertest)).
 ## Frame files: every build timed on the same frames

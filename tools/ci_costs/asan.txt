@@ -1549,7 +1549,7 @@ rd_aa0_rows_ab 216.00  # estimate: rd_aa0_fixed_ab x 1.5 (3 fixtures against 2; 
 rd_aa0_rows_sabotage 216.00  # estimate: rd_aa0_fixed_sabotage x 1.5 (3 fixtures against 2; SOFT5, never run)
 rd_a1x_form_ab 144.00  # estimate: 150 s local (SOFTREG round 2, never run: as rd_aa0_quads_ab) x 0.96
 rd_a1x_form_sabotage 144.00  # estimate: 150 s local (SOFTREG round 2, never run: as rd_aa0_quads_ab) x 0.96
-rd_adreno_ab 480.00  # estimate: 500 s local (ADRENO2, never run: five --bench 1 --bench-candidates runs at 3040x1440 with the adreno rows alone, up to 13 rows) x 0.96
+rd_adreno_ab 670.00  # estimate: 700 s local (ADRENO2 500 s, MBPROBE + 9 motion blur rows on two of its fixtures; never run: five --bench 1 --bench-candidates runs at 3040x1440 with the adreno rows alone, up to 22 rows) x 0.96
 rd_aura_rows 2.00  # estimate: AURA5, never run: about 0.1 million rows of the box on the CPU
 rd_aura_rows_ab 203.49  # estimate: rd_aura_box_ab x 0.5 (4 fixtures against 11, two settings each; AURA5, never run)
 rd_aura_rows_sabotage 203.49  # estimate: rd_aura_box_ab x 0.5 (AURA5, never run)

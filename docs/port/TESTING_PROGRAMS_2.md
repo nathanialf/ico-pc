@@ -739,8 +739,9 @@ page's do ([Reading the entries](TESTING_PROGRAMS.md#reading-the-entries)).
   form drawn (`ICO_RD_MBLUR_PASS=bench`) and that row alone: every variant ran, each row the list
   names offered and its `adreno: NAME:` line in the log saying what it drew (the motion blur by
   `fx_frame_ps`, the blend off, the empty draw, the states without Z write, each probe module
-  drawn over SCENE in a pass of its own, or in SCENE's open pass or the reason none was open), the
-  exact rows' pictures the baseline's (`differing 0`), and the picture after the bench the one
+  drawn over SCENE in a pass of its own, or in SCENE's open pass or the reason none was open, each
+  probe of the motion blur's pass drawn there in place of its draws (`MBPROBES`), its inside drawn
+  alone with its edge rects left out (`MBEDGE`)), the exact rows' pictures the baseline's (`differing 0`), and the picture after the bench the one
   before it. No device: SKIP.
 - `rd_vu_pm_test.c` (`rd_vu_pm`; `rd_vu_pm.cmake`): the premultiplied passes' lean entries
   (`rd_vu_pm.h`): the entry a pass takes at its DrawCB (the factor As or FIX, the GS levels, the

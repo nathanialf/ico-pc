@@ -5421,7 +5421,8 @@ static void doBlurSpriteDraw(Replay *r, const RdFrame *f, const RdCmd *c)
      * its inside (rd_fx_straight.c; the motion blur's source for its table's
      * group, rd_mblur_axis.c) */
     rd__mblur_axis_note_src(srcTex);
-    if (!rd__fx_box_draw(r, s_cl, &cb, uk, pipe, tc, du, g2) &&
+    if (!rd__adreno_mb_draw(r, &cb, c->b[0], tc, src) && /* an adreno row's probe in its place */
+        !rd__fx_box_draw(r, s_cl, &cb, uk, pipe, tc, du, g2) &&
         !rd__fx_straight_draw(r, s_cl, &cb, uk, pipe, tc, du, g2)) {
         rd__set_pipeline(s_cl, pipe, uk);
         rd__bind_uniform(s_cl, 0, r->frameBG);
