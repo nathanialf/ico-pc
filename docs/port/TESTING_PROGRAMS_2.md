@@ -737,7 +737,9 @@ page's do ([Reading the entries](TESTING_PROGRAMS.md#reading-the-entries)).
 - `rd_vu_pm_test.c` (`rd_vu_pm`; `rd_vu_pm.cmake`): the premultiplied passes' lean entries
   (`rd_vu_pm.h`): the entry a pass takes at its DrawCB (the factor As or FIX, the GS levels, the
   four alpha-test forms), the words read at run time leaving it, every refusal in its order, that
-  the lean entries' set and this one never meet, the passes the entries do not exist for, the
+  the lean entries' set and this one never meet, `vu_ps`'s passes on the GS levels by the six
+  planes entries (no `nd` form; without the levels refused), the passes the entries do not exist
+  for, the
   shader's `VU_LEAN_PM_BITS` and `VU_LEAN_LOD_BITS` lines and the held mask's bits
   (`port/shaders/common.hlsli`, argv[1]), the names against the slots, the words. CPU only.
 - `rd_vu_pm_ab.cmake` (`rd_vu_pm_ab`, `rd_vu_pm_selftest`, `rd_vu_pm_sabotage`; `rd_vu_pm.cmake`):
@@ -745,7 +747,7 @@ page's do ([Reading the entries](TESTING_PROGRAMS.md#reading-the-entries)).
   native draw, with and without dual-source blending: `ICO_RD_VU_PM=0` against `=1`, the pictures
   byte for byte, the stats' passes through the entries above 0 over the list with dual-source
   blending and none without it; `_selftest`: `=held` under `--game-selftests`, the self-test
-  passed, the same bytes; `_sabotage`: refused, nothing through the entries, the same bytes. No
+  passed with every entry drawn, the same bytes; `_sabotage`: refused, nothing through the entries, the same bytes. No
   device: SKIP.
 - `rd_menu_lean_test.c` (`rd_menu_lean`), `rd_menu_lean_ab.cmake` (`rd_menu_lean_ab`, `_sabotage`):
   the pause menu's textured draws by their own entries, the gate on the paused frame's forms and

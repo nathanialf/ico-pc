@@ -7,9 +7,9 @@
  *   rd__vpm_selftest  the entries against vu_np_ps on the device, byte for
  *                     byte (the file's end)
  *
- * The modules are made in the self-test into g_rd.fs[RD_FS_VU_PM + entry],
- * slots past the name table's count (rd_internal.h RD_FS_SLOTS); dual-source
- * builds alone. */
+ * The modules are made in the self-test into g_rd.fs[rd_vpm_slot(entry)]
+ * (RD_FS_VU_PM + entry, vu_ps's six from RD_FS_VU_PM_PLANES), slots past the
+ * name table's count (rd_internal.h RD_FS_SLOTS); dual-source builds alone. */
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -36,7 +36,10 @@ int rd_vpm_eligible(const RdVlPass *p, int *entry)
        bit changes the blend state alone); not a destination read, nor a key
        the discard-free twins or the fast build took */
     const uint8_t nd = (uint8_t)(p->nodual & ~RD_NODUAL_ONEPASS);
-    if (p->fs != RD_FS_VU_NP || (nd != 0u && nd != RD_NODUAL_ON) || p->dst != RHI_DST_READ_NONE) {
+    /* vu_ps: a reference pass that keeps the attribute planes (rd_pixel_plan.c) */
+    const bool planes = p->fs == RD_FS_VU;
+    if ((p->fs != RD_FS_VU_NP && !planes) || (nd != 0u && nd != RD_NODUAL_ON) ||
+        p->dst != RHI_DST_READ_NONE) {
         return -1;
     }
     const uint32_t x = p->mode[0];
@@ -82,7 +85,7 @@ int rd_vpm_eligible(const RdVlPass *p, int *entry)
     const uint32_t z = p->mode[2];
     int form;
     if ((z & 0x100u) == 0u) {
-        form = p->exact ? RD_VL_FORM_ND : RD_VL_FORM_S;
+        form = p->exact && !planes ? RD_VL_FORM_ND : RD_VL_FORM_S;
     } else if ((z & 0xFFu) != 6u || ((z >> 16) & 3u) == 3u) {
         return RD_VPM_TEST;
     } else {
@@ -90,8 +93,11 @@ int rd_vpm_eligible(const RdVlPass *p, int *entry)
     }
     const int fix = (x & (uint32_t)ICO_DF_FIX_FACTOR) != 0u ? 1 : 0;
     const int lod = (x & (uint32_t)ICO_DF_GS_LOD) != 0u ? 1 : 0;
+    if (planes && !lod) {
+        return RD_VPM_FLAT; /* a whole scale's reference pass: no entry of the planes' own */
+    }
     if (entry) {
-        *entry = fix * 8 + lod * 4 + form;
+        *entry = planes ? RD_VPM_NP + fix * 3 + form - 1 : fix * 8 + lod * 4 + form;
     }
     return RD_VPM_ENTRY;
 }
@@ -110,7 +116,8 @@ const char *rd_vpm_reason_name(int why)
                                                        "blend or FBA",
                                                        "alpha test",
                                                        "not made yet",
-                                                       "its entry not tested"};
+                                                       "its entry not tested",
+                                                       "planes without GS levels"};
     return why >= 0 && why < RD_VPM_REASONS ? kNames[why] : "?";
 }
 
@@ -122,8 +129,15 @@ const char *rd_vpm_entry_name(int entry)
         "vu_np_pm_lod_a_ps",     "vu_np_pm_lod_b_ps",    "vu_np_pmfix_nd_ps",
         "vu_np_pmfix_s_ps",      "vu_np_pmfix_a_ps",     "vu_np_pmfix_b_ps",
         "vu_np_pmfix_lod_nd_ps", "vu_np_pmfix_lod_s_ps", "vu_np_pmfix_lod_a_ps",
-        "vu_np_pmfix_lod_b_ps"};
+        "vu_np_pmfix_lod_b_ps",  "vu_pm_lod_s_ps",       "vu_pm_lod_a_ps",
+        "vu_pm_lod_b_ps",        "vu_pmfix_lod_s_ps",    "vu_pmfix_lod_a_ps",
+        "vu_pmfix_lod_b_ps"};
     return entry >= 0 && entry < RD_VPM_ENTRIES ? kNames[entry] : "?";
+}
+
+int rd_vpm_slot(int entry)
+{
+    return entry < RD_VPM_NP ? RD_FS_VU_PM + entry : RD_FS_VU_PM_PLANES + entry - RD_VPM_NP;
 }
 
 int rd_vpm_env(const char *env)
@@ -187,7 +201,7 @@ static void stateLine(void)
 void rd__vpm_shutdown(void)
 {
     for (int i = 0; i < RD_VPM_ENTRIES; i++) {
-        const int fs = RD_FS_VU_PM + i;
+        const int fs = rd_vpm_slot(i);
         if (g_rd.hasDevice && g_rd.fs[fs].id) {
             rhi_destroy_shader(g_rd.fs[fs]);
         }
@@ -195,12 +209,12 @@ void rd__vpm_shutdown(void)
     }
 }
 
-/* the sixteen dual-source modules; false (none kept) where one is missing */
+/* the twenty-two dual-source modules; false (none kept) where one is missing */
 static bool makeModules(void)
 {
     bool all = true;
     for (int i = 0; all && i < RD_VPM_ENTRIES; i++) {
-        const int fs = RD_FS_VU_PM + i;
+        const int fs = rd_vpm_slot(i);
         if (g_rd.fs[fs].id) {
             continue;
         }
@@ -288,11 +302,15 @@ int rd__vpm_test_state(void)
 
 bool rd__vpm_key_is_pm(uint8_t fs)
 {
-    return fs >= RD_FS_VU_PM && fs < RD_FS_VU_PM + RD_VPM_ENTRIES;
+    return (fs >= RD_FS_VU_PM && fs <= RD_FS_VU_PM_LAST) ||
+           (fs >= RD_FS_VU_PM_PLANES && fs <= RD_FS_VU_PM_PLANES_LAST);
 }
 
 const char *rd__vpm_fs_name(uint8_t fs)
 {
+    if (fs >= RD_FS_VU_PM_PLANES && fs <= RD_FS_VU_PM_PLANES_LAST) {
+        return rd_vpm_entry_name(RD_VPM_NP + fs - RD_FS_VU_PM_PLANES);
+    }
     return rd__vpm_key_is_pm(fs) ? rd_vpm_entry_name(fs - RD_FS_VU_PM) : NULL;
 }
 
@@ -304,7 +322,7 @@ static int ndToS(int e)
 
 static bool isNd(int e)
 {
-    return (e & 3) == RD_VL_FORM_ND;
+    return e < RD_VPM_NP && (e & 3) == RD_VL_FORM_ND;
 }
 
 /* a pass through entry e (>= 0), or kept for reason why (e < 0) */
@@ -358,7 +376,7 @@ void rd__vpm_pass(RdPipeKeyInt *key, RhiPipeline *pipe, const IcoDrawCB *cb, boo
                            rd__vu_prepass_selftest_running() || rd__native_self() != 0)) {
         return;
     }
-    if (key->fs != RD_FS_VU_NP) {
+    if (key->fs != RD_FS_VU_NP && key->fs != RD_FS_VU) {
         return; /* another entry took it (the lean entries, the twins) */
     }
     const bool gathering = rd__pipeline_gathering();
@@ -395,7 +413,7 @@ void rd__vpm_pass(RdPipeKeyInt *key, RhiPipeline *pipe, const IcoDrawCB *cb, boo
         return;
     }
     RdPipeKeyInt t = *key;
-    t.fs = (uint8_t)(RD_FS_VU_PM + e);
+    t.fs = (uint8_t)rd_vpm_slot(e);
     const RhiPipeline tp = rd__pipeline_twin(&t); /* made, or asked for in the background */
     if (!tp.id || gathering) {
         count(-1, RD_VPM_UNMADE);
@@ -580,7 +598,8 @@ int rd__vpm_stats_text(char *out, size_t cap)
  * exact (the lamps' "fogs" mesh, code 36 across the screen's edge: rc50's
  * "584 its entry not tested").  Drawn in two arms where the native draw is
  * on (its exact commands: the nd entries; the bands: s), then held (the
- * reference's passes: the s entries); each arm
+ * reference's passes: the s entries; on the levels, cells 4 to 7 and the
+ * bands, vu_ps's entries, the planes kept there); each arm
  * replayed without the entries, with them, without again, SCENE read whole
  * each time: the same bytes, at least two passes through the entries, the
  * decal refused, the picture not the clear.  An entry that drew nothing is

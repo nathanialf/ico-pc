@@ -43,6 +43,21 @@
  * blending (rd_replay_vu.c vuDraw calls rd__vpm_pass after rd__vl_pass); a
  * two-pass key (no dual-source blending) keeps vu_np_ps_nodual (not built).
  *
+ * The planes kept.  A pass of the reference's (not the native draw's) on a
+ * texture with GS levels keeps the attribute planes at a fractional scale
+ * too (rd_pixel_plan.c: the level by Q), so it draws through vu_ps, the
+ * planes' general module (6,223 SPIR-V words, 209 blocks, 77 conditional
+ * branches): on the title's lamps two of the lamps' code 32 meshes whose
+ * region proof fails (about 0.4 targets of GS pixels), one on
+ * lamps-volume.  Six more entries are vu_ps's lean build with the same
+ * words held (no ICO_VU_NO_PLANES): vu_pm[fix]_lod_<s|a|b>_ps (entry 16 +
+ * 3 fix + form - 1; no nd form: the reference's passes are never a native
+ * draw's), vu_pmfix_lod_s_ps 2,353 words, 38 blocks, 13 conditional
+ * branches.  A vu_ps pass without GS levels (a whole scale's, where every
+ * reference pass keeps its planes) has no entry ("planes without GS
+ * levels").  The self-test's reference arm draws all six (cells 4 to 7 and
+ * the bands, on vu_ps there).
+ *
  * Proven: by construction (above); on the device at the start
  * (rd__vpm_selftest, its own start-up check RD_CHECK_VU_PM after the lean
  * entries': a frame of its forms replayed with the entries and without,
@@ -81,7 +96,8 @@ extern "C" {
 #endif
 #endif
 
-#define RD_VPM_ENTRIES 16
+#define RD_VPM_ENTRIES 22 /* the sixteen vu_np_ps entries, then vu_ps's six */
+#define RD_VPM_NP 16      /* the first planes entry (vu_pm_lod_s_ps) */
 
 /* a pass's verdict (rd_vpm_eligible): an entry, or why it keeps vu_np_ps */
 enum {
@@ -98,13 +114,15 @@ enum {
     RD_VPM_TEST,      /* an alpha test other than GREATER */
     RD_VPM_UNMADE,    /* its pipeline not made yet (asked for in the background) */
     RD_VPM_UNTESTED,  /* its entry drew nothing in the start-up self-test */
+    RD_VPM_FLAT,      /* vu_ps (the planes kept) without GS levels: no entry */
     RD_VPM_REASONS
 };
 
-/* -1: not a pass the entries exist for (not vu_np_ps's plain build, a
-   destination read, a discard-free twin's or the fast build's key); else
-   RD_VPM_ENTRY with *entry (0 .. RD_VPM_ENTRIES - 1: 8 fix + 4 lod + form,
-   form RD_VL_FORM_*) or the first reason that applies, in the enum's order.
+/* -1: not a pass the entries exist for (not vu_np_ps's or vu_ps's plain
+   build, a destination read, a discard-free twin's or the fast build's
+   key); else RD_VPM_ENTRY with *entry (0 .. RD_VPM_NP - 1: 8 fix + 4 lod +
+   form, form RD_VL_FORM_*; vu_ps's: RD_VPM_NP + 3 fix + form - 1) or the
+   first reason that applies, in the enum's order.
    p->skipDecal: the tests' sabotage, DECAL not looked at */
 int rd_vpm_eligible(const RdVlPass *p, int *entry);
 /* a reason's words and an entry's module name ("vu_np_pmfix_lod_s_ps") */
@@ -134,7 +152,9 @@ void rd__vpm_pass(struct RdPipeKeyInt *key, RhiPipeline *pipe, const struct IcoD
    made now */
 void rd__vpm_replay_begin(void);
 /* the key's fragment entry is one of these, and its module's name (NULL
-   else: rd_pipeline.c keyFsName) */
+   else: rd_pipeline.c keyFsName); entry e's slot (RD_FS_VU_PM + e, vu_ps's
+   from RD_FS_VU_PM_PLANES) */
+int rd_vpm_slot(int entry);
 bool rd__vpm_key_is_pm(uint8_t fs);
 const char *rd__vpm_fs_name(uint8_t fs);
 /* rd_pipeline.c: a pipeline of these the background could not make (off

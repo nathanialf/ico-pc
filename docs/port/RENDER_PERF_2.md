@@ -966,6 +966,19 @@ reads them. `vu_np_pmfix_s_ps` is 1,583 words, 17 blocks, 6 conditional branches
 `vu_np_pmfix_nd_ps` 807, 5, 1; `vu_np_pmfix_lod_s_ps` 1,948, 34, 12 (the level's MMIN and LCM arms
 on DrawCB words). Dual-source blending only: a two-pass key keeps `vu_np_ps_nodual`.
 
+**The planes kept.** A pass of the reference's (not the native draw's) on a texture with GS levels
+keeps the attribute planes at a fractional scale too (`rd_pixel_plan.c`: the level by Q), so it
+draws through `vu_ps` (6,223 words, 209 blocks, 77 conditional branches), which no entry above
+takes. On the phone's captured frames (a build-host script: each mesh's batches through VU memory
+16..19, the region proof's box test) two of the lamps' code 32 meshes on the GS levels fail the
+region proof (about 0.4 targets of GS pixels between them) and one on lamps-volume. Six more
+entries, `vu_pm[fix]_lod_<s|a|b>_ps`, are `vu_ps`'s lean build with the same words held (the same
+defines without `ICO_VU_NO_PLANES`); no `nd` form (a reference pass is never an exact native draw).
+`vu_pmfix_lod_s_ps` is 2,353 words, 38 blocks, 13 conditional branches. A `vu_ps` pass without GS
+levels (at a whole scale every reference pass keeps its planes) has none: "planes without GS
+levels". The self-test's reference arm draws all six (its cells 4 to 7 and the bands are on `vu_ps`
+there).
+
 **The same bytes.** A pass takes an entry (`rd_vpm_eligible`) only when its DrawCB holds exactly the
 entry's constants, so every value the entry reads is the DrawCB's own and it runs `vu_np_ps`'s
 statements on them, the arms it never takes absent. The two gates never take the same pass (the
@@ -980,7 +993,7 @@ drawing of the lod entries' `s` form: a texture with GS levels keeps the attribu
 reference's passes, so `vu_np_ps` draws it only through the native draw, where a pass without the
 test takes `nd` unless its command is not exact (code 36 across the clip window, drawn once within
 the gate). Without them `vu_np_pm_lod_s_ps` and `vu_np_pmfix_lod_s_ps` drew nothing at the start
-and were not used in play: rc50's 10 s lines read "584 its entry not tested" on the lamps frame and
+and were not used in play: the phone's 10 s lines read "584 its entry not tested" on the lamps frame and
 "1111" on lamps-volume (the lamps' "fogs" mesh, code 36, about four targets of GS pixels). The
 verdict names any entry that drew nothing (`not drawn (not used in play): ...`), else `every entry
 drawn`.
@@ -996,13 +1009,13 @@ draw drawn by vu_np_pmfix_s_ps, frame F (reported once an entry)`; 10 s `window:
 pictures drew additive or subtractive VU passes through the lean entries, X passes a picture
 (vu_np_pmfix_s_ps X, ...) | kept on vu_np_ps (passes): K two-pass, ...`; `--stats` `stats: vu pm:
 ... | N premultiplied passes through the lean entries (...) | kept on vu_np_ps: ...`. The rc
-bench's row `the additive and subtractive VU passes by vu_np_ps (not their lean entries
-vu_np_pm*_ps)` (exact, the picture check), offered on a frame with such a draw on SCENE, prices the
-entries against `vu_np_ps` on the same frame. Tests: `rd_vu_pm`, `rd_vu_pm_ab`,
+bench's row `the additive and subtractive VU passes by vu_np_ps and vu_ps (not their lean entries
+vu_np_pm*_ps, vu_pm*_lod_*_ps)` (exact, the picture check), offered on a frame with such a draw on
+SCENE, prices the entries against `vu_np_ps` and `vu_ps` on the same frame. Tests: `rd_vu_pm`, `rd_vu_pm_ab`,
 `rd_vu_pm_selftest`, `rd_vu_pm_sabotage`.
 
 **Not made yet.** Its pipelines, and the lean entries', are made by the twins' background queue
-(`rd_pipeline.c`), batches of eight on the workers at low priority. rc50's first 10 s block on the
+(`rd_pipeline.c`), batches of eight on the workers at low priority. The phone's first 10 s block on the
 title read "986 not made yet" here and "not made yet 7559" in the lean entries' line: the queue
 took a batch every other picture (a step to take the finished batch, the next to begin another),
 so the title's keys waited for some tens of pictures. Now the step that takes a finished batch

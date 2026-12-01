@@ -784,6 +784,21 @@ foreach(_pm pm:1 pmfix:2)
         endforeach()
     endforeach()
 endforeach()
+# vu_ps's premultiplied lean entries on the GS levels (the same build with the attribute planes: a
+# reference pass on a texture with GS levels keeps them at every scale, port/render/rd_pixel_plan.c),
+# one module a state combination by the alpha test's form (s, a, b: never a native draw's, so no
+# nd); port/render/rd_vu_pm.c, behind its start-up self-test against vu_ps; dual-source blending only
+foreach(_pm pm:1 pmfix:2)
+    string(REGEX REPLACE ":.*" "" _pn "${_pm}")
+    string(REGEX REPLACE ".*:" "" _pv "${_pm}")
+    foreach(_v s:1 a:2 b:3)
+        string(REGEX REPLACE ":.*" "" _n "${_v}")
+        string(REGEX REPLACE ".*:" "" _f "${_v}")
+        ico_add_shader(vu_${_pn}_lod_${_n}_ps vu_prelit.hlsl vu_ps fragment
+                       DEFINES ICO_VU_LEAN=1 ICO_VU_LEAN_FORM=${_f} ICO_VU_LEAN_FBA=0
+                       ICO_VU_LEAN_PM=${_pv} ICO_VU_LEAN_LOD=1)
+    endforeach()
+endforeach()
 # the pause menu's textured screen draws by straight-line entries of their own (menu_lean.hlsl:
 # sprite_ps's image texture and font_sheet_ps's scaled strips at scale 2, 3 and 4, MODULATE with TCC,
 # one basic block each; the same bytes; port/render/rd_menu_lean.c, behind its start-up self-test),

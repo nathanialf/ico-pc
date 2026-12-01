@@ -14,15 +14,20 @@
  *   lean     every pass the lean entries take (rd_vl_eligible) is refused
  *            here as plain, and every pass taken here is refused there as
  *            blend: the two sets never meet
- *   none     the passes the entries do not exist for (vu_ps, sprite_ps, a
- *            destination read, a discard-free twin's or the fast build's
+ *   planes   vu_ps's passes (the planes kept): on the GS levels the six
+ *            entries vu_pm[fix]_lod_<s|a|b>_ps by the factor and the
+ *            form (no nd: an exact native draw's flag does not reach
+ *            them), without the levels refused ("planes without GS
+ *            levels"), the other refusals as vu_np_ps's
+ *   none     the passes the entries do not exist for (sprite_ps, vu_texa_ps,
+ *            a destination read, a discard-free twin's or the fast build's
  *            key): -1
  *   mask     the shader's VU_LEAN_PM_BITS and VU_LEAN_LOD_BITS lines
  *            (common.hlsli) against the CPU's words, and every bit of the
  *            lean entries' VU_LEAN_FIXED_MASK flipped moves the pass off its
  *            entry (to another of the sixteen for FIX and GS_LOD, refused
  *            for the rest), every other bit leaves it there
- *   names    every reason's words, the sixteen entries' names against the
+ *   names    every reason's words, the twenty-two entries' names against the
  *            slots, the switch's words */
 #include <stdio.h>
 #include <stdlib.h>
@@ -181,10 +186,51 @@ static void lean(void)
     }
 }
 
+static void planes(void)
+{
+    for (int fix = 0; fix < 2; fix++) {
+        RdVlPass p = base();
+        p.fs = RD_FS_VU;
+        p.mode[0] = TEX | PM | (fix ? FIX : 0u) | LOD;
+        const int at = RD_VPM_NP + fix * 3;
+        CHECK(entryOf(&p) == at); /* exact or not: the s form */
+        p.exact = false;
+        CHECK(entryOf(&p) == at);
+        p.mode[2] = Z_A;
+        CHECK(entryOf(&p) == at + 1);
+        p.mode[2] = 6u | 0x100u; /* AFAIL KEEP */
+        CHECK(entryOf(&p) == at + 1);
+        p.mode[2] = Z_B;
+        CHECK(entryOf(&p) == at + 2);
+        p.mode[3] = 0x60u;
+        p.mode[0] |= (uint32_t)ICO_DF_C1_DST;
+        CHECK(entryOf(&p) == at + 2);
+        p.mode[0] &= ~LOD; /* a whole scale's reference pass */
+        CHECK(entryOf(&p) == -100 - RD_VPM_FLAT);
+    }
+    RdVlPass p = base();
+    p.fs = RD_FS_VU;
+    p.mode[0] |= LOD | (uint32_t)ICO_DF_PLANE; /* a clip plane: vu_ps's discard */
+    CHECK(entryOf(&p) == -100 - RD_VPM_PLANE);
+    p = base();
+    p.fs = RD_FS_VU;
+    p.mode[0] |= LOD | (uint32_t)ICO_DF_FBA;
+    CHECK(entryOf(&p) == -100 - RD_VPM_BLEND);
+    p = base();
+    p.fs = RD_FS_VU;
+    p.mode[0] = TEX | LOD; /* not premultiplied */
+    CHECK(entryOf(&p) == -100 - RD_VPM_PLAIN);
+    p = base();
+    p.fs = RD_FS_VU;
+    p.mode[0] |= LOD;
+    p.nodual = RD_NODUAL_ON;
+    CHECK(entryOf(&p) == -100 - RD_VPM_NODUAL);
+}
+
 static void none(void)
 {
     RdVlPass p = base();
-    p.fs = RD_FS_VU;
+    p.fs = RD_FS_VU_TEXA;
     CHECK(rd_vpm_eligible(&p, NULL) == -1);
     p.fs = RD_FS_SPRITE;
     CHECK(rd_vpm_eligible(&p, NULL) == -1);
@@ -283,18 +329,26 @@ static void names(void)
         "vu_np_pm_lod_a_ps",     "vu_np_pm_lod_b_ps",    "vu_np_pmfix_nd_ps",
         "vu_np_pmfix_s_ps",      "vu_np_pmfix_a_ps",     "vu_np_pmfix_b_ps",
         "vu_np_pmfix_lod_nd_ps", "vu_np_pmfix_lod_s_ps", "vu_np_pmfix_lod_a_ps",
-        "vu_np_pmfix_lod_b_ps"};
+        "vu_np_pmfix_lod_b_ps",  "vu_pm_lod_s_ps",       "vu_pm_lod_a_ps",
+        "vu_pm_lod_b_ps",        "vu_pmfix_lod_s_ps",    "vu_pmfix_lod_a_ps",
+        "vu_pmfix_lod_b_ps"};
     for (int i = 0; i < RD_VPM_ENTRIES; i++) {
+        const int slot = rd_vpm_slot(i);
         CHECK(strcmp(rd_vpm_entry_name(i), kEntries[i]) == 0);
-        CHECK(rd__vpm_key_is_pm((uint8_t)(RD_FS_VU_PM + i)));
-        CHECK(strcmp(rd__vpm_fs_name((uint8_t)(RD_FS_VU_PM + i)), kEntries[i]) == 0);
+        CHECK(slot == (i < RD_VPM_NP ? RD_FS_VU_PM + i : RD_FS_VU_PM_PLANES + i - RD_VPM_NP));
+        CHECK(rd__vpm_key_is_pm((uint8_t)slot));
+        CHECK(strcmp(rd__vpm_fs_name((uint8_t)slot), kEntries[i]) == 0);
     }
     CHECK(strcmp(rd_vpm_entry_name(RD_VPM_ENTRIES), "?") == 0);
     CHECK(!rd__vpm_key_is_pm(RD_FS_VU_NP));
+    CHECK(!rd__vpm_key_is_pm(RD_FS_VU));
     CHECK(!rd__vpm_key_is_pm((uint8_t)(RD_FS_VU_PM - 1)));
+    CHECK(!rd__vpm_key_is_pm((uint8_t)(RD_FS_VU_PM_LAST + 1)));
+    CHECK(!rd__vpm_key_is_pm((uint8_t)(RD_FS_VU_PM_PLANES - 1)));
     CHECK(rd__vpm_fs_name(RD_FS_VU_NP) == NULL);
-    CHECK(RD_FS_VU_PM_LAST == RD_FS_VU_PM + RD_VPM_ENTRIES - 1);
-    CHECK(RD_FS_VU_PM_LAST < RD_FS_SLOTS && RD_FS_SLOTS <= 256);
+    CHECK(RD_FS_VU_PM_LAST == RD_FS_VU_PM + RD_VPM_NP - 1);
+    CHECK(RD_FS_VU_PM_PLANES_LAST == RD_FS_VU_PM_PLANES + RD_VPM_ENTRIES - RD_VPM_NP - 1);
+    CHECK(RD_FS_VU_PM_PLANES_LAST < RD_FS_SLOTS && RD_FS_SLOTS <= 256);
     for (int i = 0; i < RD_VPM_REASONS; i++) {
         CHECK(strcmp(rd_vpm_reason_name(i), "?") != 0);
     }
@@ -310,6 +364,7 @@ int main(int argc, char **argv)
 {
     table();
     lean();
+    planes();
     none();
     mask(argc > 1 ? argv[1] : NULL);
     names();
