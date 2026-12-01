@@ -57,6 +57,7 @@
 #include "rd_flat_hw.h"         /* an untextured screen draw by its own entry */
 #include "rd_a1x_hw.h"          /* a screen draw above 1x by its own entry */
 #include "rd_a1x_form.h"        /* the softening's AA0 form's entry */
+#include "rd_menu_lean.h"       /* the pause menu's textured draws by their own entries */
 
 static bool wholeScale(float s)
 {
@@ -154,5 +155,8 @@ void rd__fill_draw_cb_extra(const Replay *r, const RdDrawPass *dp, const DrawSet
         /* its case for the straight-line entries, at the lean entries' bind
            (rd_sprite_straight.c) */
         rd__sstr_note(&dp->key, cb);
+        /* a textured draw of sprite_ps or font_sheet_ps by its own entry
+           (rd_menu_lean.c), at a bind no lean unit turned */
+        rd__mlean_note(&dp->key, cb, r && ds && ds->textured ? rd__tex_rec(r->st.tex) : NULL);
     }
 }

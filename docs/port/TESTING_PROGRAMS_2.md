@@ -747,3 +747,8 @@ page's do ([Reading the entries](TESTING_PROGRAMS.md#reading-the-entries)).
   blending and none without it; `_selftest`: `=held` under `--game-selftests`, the self-test
   passed, the same bytes; `_sabotage`: refused, nothing through the entries, the same bytes. No
   device: SKIP.
+- `rd_menu_lean_test.c` (`rd_menu_lean`), `rd_menu_lean_ab.cmake` (`rd_menu_lean_ab`, `_sabotage`):
+  the pause menu's textured draws by their own entries, the gate on the paused frame's forms and
+  its refusals, the entries' names and slots, the shader file; the fixtures byte for byte against
+  `sprite_ps` and `font_sheet_ps`
+  ([RENDER_PERF_2.md](RENDER_PERF_2.md#the-pause-menus-draws-by-their-own-entries)).

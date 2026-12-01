@@ -1559,3 +1559,6 @@ rd_vu_pm 0.50  # estimate: FOG5, never run: a CPU table and one file read
 rd_vu_pm_ab 904.50  # estimate: 450 s local (FOG5, never run: 12 tool runs at 3040x1440, rd_vu_lean_ab x 1.5) x 2.01
 rd_vu_pm_selftest 1085.40  # estimate: 540 s local (FOG5, never run: 12 tool runs, 6 with --game-selftests) x 2.01
 rd_vu_pm_sabotage 1085.40  # estimate: 540 s local (FOG5, never run: 12 tool runs, 6 with --game-selftests) x 2.01
+rd_menu_lean 2.00  # estimate: PAUSE5, never run: the gate's forms and the shader file on the CPU
+rd_menu_lean_ab 164.34  # estimate: rd_aura_rows_ab x 0.4 (3 fixtures at one setting against 4 at two; PAUSE5, never run)
+rd_menu_lean_sabotage 164.34  # estimate: rd_aura_rows_ab x 0.4 (PAUSE5, never run)

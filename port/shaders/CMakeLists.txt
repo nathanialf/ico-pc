@@ -783,6 +783,18 @@ foreach(_pm pm:1 pmfix:2)
                            ICO_VU_LEAN_FBA=0 ICO_VU_LEAN_PM=${_pv} ICO_VU_LEAN_LOD=${_lod} ${_x})
         endforeach()
     endforeach()
+# the pause menu's textured screen draws by straight-line entries of their own (menu_lean.hlsl:
+# sprite_ps's image texture and font_sheet_ps's scaled strips at scale 2, 3 and 4, MODULATE with TCC,
+# one basic block each; the same bytes; port/render/rd_menu_lean.c, behind its start-up self-test),
+# on every backend, and their _nodual twins (the two-pass blend's pass bits from the DrawCB)
+ico_add_shader(menu_tex_ps menu_lean.hlsl menu_tex_ps fragment DEFINES ML_KIND=1)
+ico_add_shader(menu_tex_ps menu_lean.hlsl menu_tex_ps fragment DEFINES ML_KIND=1 ICO_NO_DUAL=1
+               SUFFIX _nodual)
+foreach(_mls 2 3 4)
+    ico_add_shader(menu_sheet${_mls}_ps menu_lean.hlsl menu_sheet_ps fragment
+                   DEFINES ML_KIND=2 ML_SCALE=${_mls})
+    ico_add_shader(menu_sheet${_mls}_ps menu_lean.hlsl menu_sheet_ps fragment
+                   DEFINES ML_KIND=2 ML_SCALE=${_mls} ICO_NO_DUAL=1 SUFFIX _nodual)
 endforeach()
 
 # the table of every entry above, the fences included (ico_shaders_library reads

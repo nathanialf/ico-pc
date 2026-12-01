@@ -122,6 +122,7 @@
 #include "rd_adreno_rows.h"
 #include "rd_aura_rows.h"
 #include "rd_vu_pm.h"
+#include "rd_menu_lean.h"
 #include "rd_mblur_forms.h"
 #include "rd_mblur_gather.h"
 #include "rd_soft_fold.h"
@@ -1468,6 +1469,9 @@ static void keyFsName(const RdPipeKeyInt *k, char *out, size_t size)
     if (rd__vpm_fs_name(k->fs)) {
         f = rd__vpm_fs_name(k->fs); /* rd_vu_pm.c */
     }
+    if (rd__mlean_fs_name(k->fs)) {
+        f = rd__mlean_fs_name(k->fs); /* rd_menu_lean.c */
+    }
     if (k->dst == RHI_DST_READ_STORAGE) {
         snprintf(out, size, "%s_dstrov", f);
     } else if (k->dst == RHI_DST_READ_ATTACHMENT) {
@@ -2115,7 +2119,9 @@ void rd__set_pipeline(RhiCommandList cl, RhiPipeline p, const RdPipeKeyInt *k)
         /* the two-pass blend's counts: which entry the bind turned to
            (rd_nodual_count.h rd__ndc_bind) */
         turn = q.id != p.id ? 1 : sh.id != p.id ? 2 : fh.id != p.id ? 3 : ah.id != p.id ? 4 : 0;
-        p = ah;
+        /* else a textured draw of sprite_ps or font_sheet_ps noted for its
+           own entry (rd_menu_lean.c); counted as the general module's */
+        p = ah.id != p.id ? ah : rd__mlean_turn(p, k);
         /* and a lean entry's bind turned again to the straight-line entry of
            its draw's case (rd_sprite_straight.c) */
         p = rd__sstr_turn(p, k, turn);
@@ -4993,6 +4999,9 @@ static uint32_t enumerateAll(RdPipeKeyInt *out, uint32_t max)
     n = rd__flat_hw_keys(out, max, n, n0);
     /* and a screen draw's above 1x (rd_a1x_hw.c), sprite_a1x_ps */
     n = rd__a1x_hw_keys(out, max, n, n0);
+    /* and a textured draw's of sprite_ps or font_sheet_ps (rd_menu_lean.c),
+       once its self-test passed */
+    n = rd__mlean_keys(out, max, n, n0);
     n = rd__soft_fold_keys(out, max, n); /* the softening in the reduction (rd_soft_fold.c) */
     /* the straight-line entries' twins of the lean, the fold's and the
        present's keys, once their self-tests passed (rd_sprite_straight.c) */

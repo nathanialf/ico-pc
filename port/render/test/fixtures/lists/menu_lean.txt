@@ -1,0 +1,13 @@
+# rd_menu_lean_ab and rd_menu_lean_sabotage (port/render/test/rd_menu_lean_ab.cmake): the pause
+# menu's textured screen draws by their own entries (rd_menu_lean.c) against sprite_ps and
+# font_sheet_ps at the Pixel 4 XL's setting (Enhanced 3040x1440 Full height).  A name a line, no
+# QUANTITY words: each fixture's draws by the entries are the test's report (over the list, at least
+# one by menu_tex_ps and one by a menu_sheet entry are required).  Read from the commands: each
+# draws in list 11, LERP As, MODULATE with TCC, no alpha test:
+#
+# a band of an RGBA32 image (408x43 GS, one UV) beside 1x sheets (font_sheet_baked_ps's)
+fx-mali-loss
+# small images of the play layout (21x19, 17x19 GS)
+fx-vu-3086
+# 34 strips of two sheets at scale 4 (a version 11 dump's halo sheets), font_sheet_ps
+fx-issue91-1279
