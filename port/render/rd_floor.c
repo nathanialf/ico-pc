@@ -19,7 +19,7 @@
 /* what a row draws (the account's rows, k_rows) */
 enum { FL_DROP_NONE = 0, FL_DROP_L0, FL_DROP_L02, FL_DROP_L02_RED, FL_DROP_ALL };
 
-enum { FL_ST_NONE = 0, FL_ST_UNTEX, FL_ST_DEPTH };
+enum { FL_ST_NONE = 0, FL_ST_UNTEX, FL_ST_DEPTH, FL_ST_SCISSOR };
 
 enum { FL_X_NONE = 0, FL_X_COLOR, FL_X_ALL };
 
@@ -93,6 +93,9 @@ static const FlRow k_rows[] = {
     {ICO_BENCH_FLOOR_X_COPY,
      "floor: SCENE's depth not copied for the fog, the copy the replay before took read (priced)",
      NO_SKIP, 0, 0, 0, FL_DROP_NONE, FL_ST_NONE, FL_X_NONE, 0, 0, 1},
+    {ICO_BENCH_FLOOR_A_SCISSOR,
+     "floor A, list 0 under a one-pixel scissor: its vertices and draws, no pixel (priced)", 3, 0,
+     1, 1, FL_DROP_NONE, FL_ST_SCISSOR, FL_X_NONE, 0, 0, 0},
 };
 
 #define KROWS ((int)(sizeof(k_rows) / sizeof(k_rows[0])))
@@ -123,6 +126,7 @@ static struct {
     bool inL0;
     uint8_t texEnabled, ate, abe, colorMask;
     uint32_t fbmsk;
+    int32_t scissor[4];                  /* list 0's own scissor (SCISSOR_1, the target's reset) */
     uint32_t boxes;                      /* the area row's mesh boxes this replay */
     uint32_t copiesSkipped, copiesTaken; /* the copy row's this replay */
     bool said[RD_FL_ROWS]; /* each row's line said this frame (a plan says each anew) */
@@ -204,6 +208,7 @@ static bool applies(const RdBenchFrame *b, int k, bool red)
         return anyActions(b, 0, RD_LIST_COUNT - 1);
     case ICO_BENCH_FLOOR_A_UNTEX:
     case ICO_BENCH_FLOOR_A_DEPTH:
+    case ICO_BENCH_FLOOR_A_SCISSOR:
         return b->listActions[0] && red;
     case ICO_BENCH_FLOOR_UNTEX:
     case ICO_BENCH_FLOOR_DEPTH:
@@ -436,13 +441,29 @@ static int drawGate(void)
     return d;
 }
 
-/* list 0's form forced onto st */
+/* list 0's form forced onto st.  The scissor row: one GS pixel at the
+   scissor's first corner inside the target (SCISSOR_1 is inclusive), so
+   every draw of list 0 is recorded, bound and drawn as before, its
+   vertices shaded and its triangles binned, and its pixels are the few of
+   that one GS pixel (rd_replay.c bindDrawEx: the scissor clipped to the
+   target, in texels; never empty, so no draw is passed over for it) */
 static void form(RdStateBlock *st)
 {
     if (s_fl.r->st == FL_ST_UNTEX) {
         st->ds.texEnabled = 0;
         st->ds.test.ate = 0;
         st->ds.abe = 0;
+    } else if (s_fl.r->st == FL_ST_SCISSOR) {
+        int32_t x = s_fl.scissor[0] > 0 ? s_fl.scissor[0] : 0;
+        int32_t y = s_fl.scissor[1] > 0 ? s_fl.scissor[1] : 0;
+        if (st->gsW && x > (int32_t)st->gsW - 1) {
+            x = (int32_t)st->gsW - 1;
+        }
+        if (st->gsH && y > (int32_t)st->gsH - 1) {
+            y = (int32_t)st->gsH - 1;
+        }
+        st->scissor[0] = st->scissor[2] = x;
+        st->scissor[1] = st->scissor[3] = y;
     } else {
         st->ds.colorMask = 0;
         st->ds.fbmsk = 0xFFFFFFFFu;
@@ -468,6 +489,7 @@ void rd__floor_list(int l, RdStateBlock *st)
         s_fl.abe = st->ds.abe;
         s_fl.colorMask = st->ds.colorMask;
         s_fl.fbmsk = st->ds.fbmsk;
+        memcpy(s_fl.scissor, st->scissor, sizeof(s_fl.scissor));
         s_fl.inL0 = true;
         form(st);
     } else if (s_fl.inL0) {
@@ -477,6 +499,7 @@ void rd__floor_list(int l, RdStateBlock *st)
         st->ds.abe = s_fl.abe;
         st->ds.colorMask = s_fl.colorMask;
         st->ds.fbmsk = s_fl.fbmsk;
+        memcpy(st->scissor, s_fl.scissor, sizeof(s_fl.scissor));
         s_fl.inL0 = false;
     }
 }
@@ -501,6 +524,10 @@ void rd__floor_state(int l, const RdCmd *c, RdStateBlock *st)
     case RDC_COLORMASK:
         s_fl.colorMask = st->ds.colorMask;
         s_fl.fbmsk = st->ds.fbmsk;
+        break;
+    case RDC_SCISSOR:
+    case RDC_TARGET:
+        memcpy(s_fl.scissor, st->scissor, sizeof(s_fl.scissor));
         break;
     default:
         break;
@@ -566,8 +593,9 @@ void rd__floor_walk_end(struct Replay *r)
                  (unsigned long long)s_fl.dropped);
     } else if (row->st != FL_ST_NONE) {
         snprintf(what, sizeof(what), "list 0's state %s at the walk",
-                 row->st == FL_ST_UNTEX ? "without texture, alpha test or blending"
-                                        : "with its colour writes masked");
+                 row->st == FL_ST_UNTEX     ? "without texture, alpha test or blending"
+                 : row->st == FL_ST_SCISSOR ? "under a one-pixel scissor"
+                                            : "with its colour writes masked");
     } else if (row->area) {
         snprintf(what, sizeof(what), "%u mesh boxes given to the pass area's scan", s_fl.boxes);
     } else if (row->noCopy) {

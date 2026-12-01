@@ -40,6 +40,12 @@
  *     depth-only  list 0's colour writes masked (FRAME.FBMSK all ones: the
  *                 pipelines' write mask 0; the pixel shader still runs where
  *                 it can discard)
+ *     scissor     (on A) list 0's scissor one GS pixel at its first corner:
+ *                 every draw recorded, bound and drawn as before (its
+ *                 vertices shaded, its triangles binned, its state set),
+ *                 its pixels those of one GS pixel: against A less list
+ *                 0's draws it prices the draws and vertices, against A
+ *                 the raster, depth and pixels
  *   the loads and stores, on the baseline
  *     SCENE's depth not copied for the fog (rd_core.c rd__depth_copy_take:
  *     the copy an earlier replay of the same frame took read again; the

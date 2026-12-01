@@ -468,6 +468,12 @@ discarded some; the vertices, raster and depth test as drawn) and `... list 0 de
 colour writes masked (priced)` (FRAME.FBMSK all ones for list 0: the pipelines' write mask 0; the
 pixel shader still runs where it can discard). Against A and the baseline these two price the
 scene's fragment shading against its vertices, raster and depth.
+`floor A, list 0 under a one-pixel scissor: its vertices and draws, no pixel (priced)` (on A
+alone) sets list 0's scissor at the walk to one GS pixel at its first corner inside the target
+(after each SCISSOR and TARGET command of list 0, put back at list 1): every draw of list 0 is
+recorded, bound and drawn as before, its vertices shaded and its triangles binned, and almost
+none of its pixels are drawn. A less this row prices list 0's raster, depth test and pixels; this
+row less `floor A less list 0's draws` prices its draws, state changes, vertices and binning.
 
 **The loads and stores**, against the baseline: `floor: one pass more loading and storing
 SCENE's colour, nothing drawn` and `... SCENE's colour, depth and stencil` (exact: their

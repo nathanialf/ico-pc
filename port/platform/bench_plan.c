@@ -1104,6 +1104,8 @@ static const FloorPlace k_floor[] = {
      "SCENE's passes over their draws' boxes (meshes and DATE draws too)"},
     {ICO_BENCH_FLOOR_X_COPY, 3, "X-copy",
      "SCENE's depth not copied for the fog (the copy an earlier replay took read again)"},
+    {ICO_BENCH_FLOOR_A_SCISSOR, 2, "A-scissor",
+     "A with list 0 under a one-pixel scissor (its vertices, binning and draws; no pixel)"},
 };
 
 #define FLOOR_PLACES ((int)(sizeof(k_floor) / sizeof(k_floor[0])))
