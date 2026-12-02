@@ -1337,7 +1337,7 @@ static uint64_t vlEntryWords(const VlRun *r, char *ew, size_t cap)
 static void vlNoDualArm(const RdFrame *f, RdTargetRec *t, uint8_t *a, uint8_t *b, uint8_t *c,
                         size_t size, bool native)
 {
-#ifdef ICO_RC_TOOLS
+#if defined(ICO_RC_TOOLS) && ICO_RC_TOOLS
     const bool rc = true;
 #else
     const bool rc = false;
@@ -1584,7 +1584,7 @@ void rd__vl_selftest(RdTargetRec *t)
  * phone run says whether the modules' existence changes the check. */
 void rd__vl_twoway(struct RdTargetRec *t)
 {
-#ifdef ICO_RC_TOOLS
+#if defined(ICO_RC_TOOLS) && ICO_RC_TOOLS
     const bool rc = true;
 #else
     const bool rc = false;

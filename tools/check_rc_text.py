@@ -42,7 +42,10 @@ links neither: ico_render is a static library and only the rc window and
 rd_replay_tool turn the watch on), the remote's line marks and its system log
 tag (REMOTE_MARKS: port/platform/window_remote.c, remote_status.h; the
 channel a host drives an rc build through over adb, docs/port/
-ANDROID_REMOTE.md), and
+ANDROID_REMOTE.md), the rc bench's rows that price this release's units
+(BENCH_ROW_MARKS: port/render/rd_bench.c, which a release program does not
+link; the selftest checks each mark is in rd_bench.c and in no other source a
+release links, and that none of those calls rd_bench.c), and
 issue 179's test build's marks (DIAG_MARKS, port/platform/window_diag179.c),
 which only that rc variant holds. Exit 0 when
 the check passes, 1 when it fails (each file named), 2 for a bad call.
@@ -70,6 +73,32 @@ FLICK_MARKS = ["flicker watch: ", "cut watch: "]
 # remote_status.h ICO_REMOTE_LOG_TAG), which only an rc build's Android
 # program holds
 REMOTE_MARKS = ["window: remote: ", "IcoRemote"]
+# the rc bench's rows that price this release's units (port/render/rd_bench.c, which no
+# release program links: nothing outside the bench and the tools calls it), one a unit:
+# each the row's own text, held by rd_bench.c alone (the selftest checks the sources)
+BENCH_ROW_MARKS = [
+    "the shadow count's box from the volumes' vertices",
+    "the shadow count by shadow_count_ps (not its fixed window",
+    "the glow's WORK2 into WORK0 in one pass (not two",
+    "the glow's rows pass over every row of WORK2",
+    "the aura's AURA_WORK into WORK0 by fx_frame_ps",
+    "the pause menu's textured draws by sprite_ps, font_sheet_ps",
+    "the additive and subtractive VU passes by vu_np_ps and vu_ps",
+    "the early twins vu_early_*_ps off",
+    "lists 4-6's zero work drawn",
+    "the shadow count and composites over the volumes' box (not once",
+    "the shadow composites drawn whole on the snapshot path",
+    "the depth copies with their stencil",
+    "the last step's dead Z writes drawn",
+    "the softening's SCENE into AA0 in one pass by its form's entry",
+    "the aura's SCENE into ROWBOX by fx_aura_rows_ps (not its fixed taps",
+    "the glow's paste's inside by fx_paste_straight_ps (not its lean entry",
+    "the motion blur's inside by fx_mblur_lean_ps (not its table's entry",
+    "the motion blur's DISPLAY by four loads in its other entry",
+    "the fog in its own pass (not inside SCENE's pass)",
+    "the present with its turn pass (not turned in one pass)",
+    "the aura at the shadow break and its paste in the open pass",
+]
 RC_LABEL = re.compile(r"-rc[0-9]+$")
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
@@ -85,7 +114,8 @@ def needles(utf16):
     if utf16:
         out += [TEXT.encode("utf-16-le"), TEXT.encode("utf-16-be")]
         out += [m.encode("utf-8") for m in
-                BENCH_MARKS + DIAG_MARKS + NATIVE_MARKS + FLICK_MARKS + REMOTE_MARKS]
+                BENCH_MARKS + DIAG_MARKS + NATIVE_MARKS + FLICK_MARKS + REMOTE_MARKS +
+                BENCH_ROW_MARKS]
     return out
 
 
@@ -122,7 +152,8 @@ def check(expect, files):
                       "rc-only tooling is in a build that is not a release candidate's"
                       % (where, TEXT,
                          ", ".join('"%s"' % m for m in
-                                   BENCH_MARKS + NATIVE_MARKS + FLICK_MARKS + REMOTE_MARKS)))
+                                   BENCH_MARKS + NATIVE_MARKS + FLICK_MARKS + REMOTE_MARKS +
+                                   BENCH_ROW_MARKS)))
             bad += 1
         elif expect == "present" and not h:
             print("check_rc_text: FAIL: %s lacks \"%s\": an rc package without its rc "
@@ -461,6 +492,59 @@ def selftest():
        "cmake_outside_rc's own case %s" % cmake_outside_rc(cm, ("window_capture.c",
                                                                 "capture_trigger.c",
                                                                 "bench_plan.c")))
+    # the switch read by value everywhere: a bare #ifdef ICO_RC_TOOLS (or #if defined(...)
+    # alone) is true where a header defined it 0 (eight headers do, for builds without it), so
+    # it is refused; #ifndef ICO_RC_TOOLS only as such a header's default (#define ... 0 next)
+    bare = []
+    for top, dirs, names in os.walk(os.path.join(ROOT, "port")):
+        for nm in names:
+            if not nm.endswith((".c", ".h", ".cpp", ".m", ".mm")):
+                continue
+            path = os.path.join(top, nm)
+            with open(path, encoding="utf-8", errors="replace") as f:
+                lines = f.read().split("\n")
+            for i, ln in enumerate(lines):
+                if re.match(r"\s*#\s*(ifdef\s+ICO_RC_TOOLS\b|(el)?if\s+defined\s*\(?\s*ICO_RC_TOOLS"
+                            r"\s*\)?\s*(//.*|/\*.*)?$)", ln):
+                    bare.append("%s:%d" % (os.path.relpath(path, ROOT), i + 1))
+                elif re.match(r"\s*#\s*ifndef\s+ICO_RC_TOOLS\b", ln) and not (
+                        i + 1 < len(lines) and
+                        re.match(r"\s*#\s*define\s+ICO_RC_TOOLS\s+0\b", lines[i + 1])):
+                    bare.append("%s:%d" % (os.path.relpath(path, ROOT), i + 1))
+    ok(bare == [], "ICO_RC_TOOLS tested by its definition alone (use #if defined(ICO_RC_TOOLS) "
+       "&& ICO_RC_TOOLS): %s" % bare)
+    # the bench rows' marks: each in rd_bench.c's code, in no other source a release program
+    # links (port/: every .c but rd_bench.c, the rc tooling's sources, the tests and the tools),
+    # and rd_bench.c itself called from none of them; a binary holding one fails --label
+    bench_src = read("port/render/rd_bench.c")
+    # (rd_diag179_tool.c: rd_replay_tool's alone, port/render/rd_bench.cmake)
+    rc_only = set(rc_sources) | {"rd_bench.c", "rd_bench_fx.c", "rd_nodual_bench.c",
+                                 "rd_bench_undo.c", "window_diag179.c", "rd_diag179_tool.c"}
+    linked = {}
+    for top, dirs, names in os.walk(os.path.join(ROOT, "port")):
+        dirs[:] = [x for x in dirs if x not in ("test", "tools")]
+        for nm in names:
+            if nm.endswith(".c") and nm not in rc_only:
+                with open(os.path.join(top, nm), encoding="utf-8", errors="replace") as f:
+                    linked[os.path.relpath(os.path.join(top, nm), ROOT)] = f.read()
+    for mark in BENCH_ROW_MARKS:
+        ok(mark in bench_src, "rd_bench.c holds the bench row mark %r" % mark)
+        where = [rel for rel, text in linked.items() if mark in text]
+        ok(where == [], "the bench row mark %r is in a source a release links: %s" % (mark, where))
+    bench_fns = set(re.findall(r"^[A-Za-z_][\w \*]*?\b(rd_bench_\w+|rd__bench_\w+)\(",
+                               bench_src, re.M))
+    ok(len(bench_fns) > 5, "rd_bench.c's functions found (%d)" % len(bench_fns))
+    for rel, text in linked.items():
+        if rel.endswith(("rd_bench_skip.c", "rd_bench_pipes.c", "rd_bench_live.c")):
+            continue
+        calls = sorted(fn for fn in bench_fns if re.search(r"\b%s\s*\(" % fn, text))
+        ok(calls == [], "%s calls rd_bench.c (%s): its rows would reach a release" % (rel, calls))
+    with tempfile.TemporaryDirectory() as d:
+        rowbin = os.path.join(d, "rows.bin")
+        with open(rowbin, "wb") as f:
+            f.write(b"\x7fELF" + b"\0" * 64 + BENCH_ROW_MARKS[0].encode() + b" (not\0")
+        ok(hits(rowbin, True) == [rowbin] and hits(rowbin, False) == [] and
+           check("absent", [rowbin]) == 1, "absent fails on a bench row's mark")
     for f in fails:
         print("check_rc_text: selftest FAIL: %s" % f)
     print("check_rc_text: selftest %s" % ("ok" if not fails else "%d failures" % len(fails)))
