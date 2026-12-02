@@ -76,6 +76,17 @@ endif()
 #                                         failed without a device loss
 #                                         (=read): A not checked, no
 #                                         verdict, the mark removed
+#   _onepass_provencut                    the constant 127/255 in the
+#                                         proven-cut frame's one-pass replay
+#                                         alone (=provencut): the frame
+#                                         differs, A the same bytes: the
+#                                         plain class in use, code 36's cuts
+#                                         proven in front of the eye kept in
+#                                         two passes (the second review's
+#                                         M2; _onepass and _onepass_dynamic
+#                                         assert the frame drew such a cut
+#                                         in one pass the same bytes and
+#                                         admitted it)
 if(ICO_RUN_TESTS AND DEFINED _vst AND TARGET rd_vuprepass_selftest_test)
     set(_opA "the check's arm A \\(one pass on the pairs outside code 36\\) over 13 cases: ")
     set(_opB "the check's arm B \\(code 36 unfused where C unfuses it, its two passes kept, a measurement, never used in play\\) over 13 cases: ")
@@ -85,15 +96,25 @@ if(ICO_RUN_TESTS AND DEFINED _vst AND TARGET rd_vuprepass_selftest_test)
     set(_opDrawn "rd: one-pass blend: the check, case [0-9]+ of 13 [^:]*: 32 A 0 pairs, [0-9]+ texels differ[^:]*, 34 A [1-9][0-9]* pairs, [0-9]+ texels differ[^:]*, 36 fused [1-9][0-9]*, B unfused [1-9][0-9]*, [0-9]+ texels differ, C unfused [1-9][0-9]*, [1-9][0-9]* pairs, [0-9]+ texels differ")
     set(_opMark "test: the one-pass blend's mark after the self-test: ")
     set(_opNot "over 13 cases: (not checked|not tested|nothing fused|its control did not differ|the device failed)")
+    set(_opProven "rd: one-pass blend: the check's proven cut \\(code 36's cut drawn apart, every corner in front of the eye, the GPU clipping it at the frame\\) on SCENE [0-9]+x[0-9]+ at [0-9]+x[0-9]+ texels: ")
+    set(_opCuts "rd: one-pass blend: code 36's cuts drawn apart and proven in front of the eye: ")
     set(_openv ${_env_mali_pre} "ICO_VK_FAKE_NO_DUAL=1")
     set(_opmark "ICO_ONEPASS_VERSION=v0.0.0;ICO_ONEPASS_MARK=${CMAKE_CURRENT_BINARY_DIR}/onepass_mark")
     foreach(_op onepass onepass_dynamic)
         add_test(NAME rd_vuprepass_selftest_${_op}
                  COMMAND "${CMAKE_COMMAND}" -DTOOL=$<TARGET_FILE:rd_vuprepass_selftest_test>
                          -DMODE=on "-DLINE=${_vst_on}"
-                         "-DEXTRA=${_opDrawn}.*${_opA}the same bytes.*${_opB}the same bytes.*${_opC}${_opMeasured}.*${_opD}.*rd: one-pass blend: on \\(check: in use: the pairs outside code 36, arms A the same bytes, B the same bytes, C ${_opMeasured}, D none\\).*rd: one-pass blend: on \\(the pairs outside code 36\\), 0 of its pipelines alive.*${_opMark}counting v0.0.0"
-                         "-DNOT_=${_opNot}|in use: the pairs outside code 36 and code 36" -P "${_vst}")
+                         "-DEXTRA=${_opDrawn}.*${_opA}the same bytes.*${_opB}the same bytes.*${_opC}${_opMeasured}.*${_opD}.*${_opProven}the same bytes: [1-9][0-9]* cuts in one pass over [1-9][0-9]* texels, its control differed at [1-9][0-9]*.*${_opCuts}in use with the plain class.*rd: one-pass blend: on \\(check: in use: the pairs outside code 36, arms A the same bytes, B the same bytes, C ${_opMeasured}, D none\\).*rd: one-pass blend: on \\(the pairs outside code 36\\), 0 of its pipelines alive.*${_opMark}counting v0.0.0"
+                         "-DNOT_=${_opNot}|in use: the pairs outside code 36 and code 36|${_opCuts}kept" -P "${_vst}")
     endforeach()
+    add_test(NAME rd_vuprepass_selftest_onepass_provencut
+             COMMAND "${CMAKE_COMMAND}" -DTOOL=$<TARGET_FILE:rd_vuprepass_selftest_test> -DMODE=on
+                     "-DLINE=${_vst_on}"
+                     "-DEXTRA=rd: one-pass blend: ICO_RD_ONEPASS_SABOTAGE: the constant's alpha 127/255 in the check's proven-cut frame alone.*${_opA}the same bytes.*${_opProven}differs: [1-9][0-9]* of [0-9]+x[0-9]+ texels.*${_opCuts}kept in two passes for the run, its kicks drawn apart alone in use \\(differs.*rd: one-pass blend: on \\(check: in use: the pairs outside code 36, arms A the same bytes.*${_opMark}counting v0.0.0"
+                     "-DNOT_=${_opCuts}in use|outside code 36\\) over 13 cases: differs" -P "${_vst}")
+    set_tests_properties(rd_vuprepass_selftest_onepass_provencut PROPERTIES
+                         SKIP_REGULAR_EXPRESSION "SKIP:" ENVIRONMENT
+                         "${_openv};ICO_VK_FAKE_NO_DYNAMIC=1;ICO_RD_ONEPASS_SABOTAGE=provencut;${_opmark}_provencut.txt")
     add_test(NAME rd_vuprepass_selftest_onepass_sabotage
              COMMAND "${CMAKE_COMMAND}" -DTOOL=$<TARGET_FILE:rd_vuprepass_selftest_test> -DMODE=on
                      "-DLINE=${_vst_on}"

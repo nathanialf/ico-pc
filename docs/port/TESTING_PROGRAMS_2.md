@@ -739,6 +739,18 @@ page's do ([Reading the entries](TESTING_PROGRAMS.md#reading-the-entries)).
 
 ## port/render/test
 
+- The one-pass blend's proven cuts (`rd_onepass_test.c`'s `cuts`, `rd_onepass`; the device check's
+  proven-cut frame through `rd_vuprepass_selftest_onepass`, `_onepass_dynamic` and
+  `_onepass_provencut`, `rd_onepass.cmake`; entries in
+  [TESTING_PROGRAMS_RENDER_2.md](TESTING_PROGRAMS_RENDER_2.md)): a code 36 cut drawn apart and
+  proven in front of the eye is "class not in use" until the check's proven-cut frame passed (a
+  kick drawn apart admitted meanwhile; `rd_op_apart_safe`), admitted under arm A and after a
+  passed frame, kept for the run after a failed one, taken under `=plain`. On lavapipe the frame
+  (form 36a, one triangle at model z 2 whose third corner lies past the frame) is the same bytes
+  with a cut in one pass and its control differing, and such cuts are in use; with 127/255 in that
+  frame alone (`ICO_RD_ONEPASS_SABOTAGE=provencut`) it differs, A the same bytes, such cuts kept in
+  two passes for the run while the plain class stays in use
+  ([PIPELINES.md](PIPELINES.md#the-one-pass-blend)).
 - `rd_adreno_ab.cmake` (`rd_adreno_ab`; `rd_bench.cmake`): `rd_replay_tool --bench 1
   --bench-candidates` on lavapipe over the fixtures of `port/render/test/fixtures/lists/adreno.txt`
   (the title's menu, the lightning, the Pixel 4 XL's play frame; a listed fixture that is absent

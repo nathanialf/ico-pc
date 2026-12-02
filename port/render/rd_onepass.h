@@ -219,6 +219,15 @@ uint32_t rd_op_admit(uint32_t cls, uint32_t use, bool safe, bool apart);
    from corners of at most 127 at case 7, code 36, on lavapipe), and the
    carry clamps As above 128 to 128 where the alpha pass stores As */
 bool rd_op_safe_draw(uint32_t vuBits, bool particle, bool proven);
+/* rd_op_admit's safe for a pair of the cut class (a code 36 cut or kick
+   drawn apart): a kick drawn apart as rd_op_safe_draw says; a cut drawn
+   apart only where it is proven in front of the eye AND cutsDrawn, the
+   check's proven-cut frame drew such a cut in one pass on this device the
+   same bytes as its two passes (rd__op_cuts_verdict; the second review's
+   M2: arm A's 13 cases cross the eye plane, so their cuts are never
+   proven and a proven cut went one pass in play without a device draw).
+   Every other draw: rd_op_safe_draw */
+bool rd_op_apart_safe(uint32_t vuBits, bool particle, bool proven, bool cutsDrawn);
 /* the stored alpha of the carry and of the alpha pass under a blender
    model (rd_onepass_test's table): each value quantised to an unsigned
    normalised fixed point of bits (8..24) or to a float of 16 or 32 bits
@@ -303,11 +312,27 @@ void rd__op_check_take(uint64_t one[2], uint64_t *unfused, uint64_t *unmade);
    did not pass was not checked: the mark removed, nothing written as
    failed; the check runs again at the next start) */
 void rd__op_verdict(uint32_t classes, bool measured, const char *why);
+/* the check's proven cuts (code 36's cuts drawn apart in one pass, every
+   corner proven in front of the eye) since the last call: the proven-cut
+   frame asserts its cut was the pair it took */
+uint64_t rd__op_check_proven_cuts(void);
+/* the proven-cut frame's verdict (rd_onepass_selftest.c, after arm A
+   passed): pass, code 36's cuts drawn apart and proven in front of the eye
+   admitted under the plain class (rd_op_apart_safe); else (failed, not
+   run, not tested, its control blind) its kicks drawn apart alone for the
+   run, why logged.  Until it passes (held, a start whose check did not
+   reach it) such cuts keep their two passes; the tests' forced state and
+   the rc bench's rows take them without it */
+void rd__op_cuts_verdict(bool pass, const char *why);
+/* "in use", "held (...)" or "kicks alone (...)": the proven cuts' state */
+const char *rd__op_cuts_text(void);
 /* the check's mark "trying" (synced; false: not written, not tried) */
 bool rd__op_try_begin(void);
 /* the tests' sabotage words: 0 none, 1 constant, 2 cut, 3 unmade, 4 sliver
    (arm C's picture changed on a code 36 frame today's drew nothing on),
-   5 read (the first frame's reference read taken as failed, no loss) */
+   5 read (the first frame's reference read taken as failed, no loss),
+   6 native, 7 provencut (the constant 127/255 in the proven-cut frame's
+   one-pass replay alone: it must differ, arm A not) */
 int rd__op_sabotage(void);
 /* the tests' forced state (ICO_RD_ONEPASS=plain|full): no check */
 bool rd__op_forced(void);
