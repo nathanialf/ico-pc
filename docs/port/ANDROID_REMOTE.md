@@ -491,9 +491,9 @@ python3 -I tools/phone_run.py --device HOST:PORT --out phone-runs run release-ch
   file (`cmd-2.txt`, `bench-run`) are left in the remote folder, the time and size of
   `status.txt` and `manifest.txt` and the bench's files in `logs/` noted; the settle; `am start`.
   The log is read on the phone once a tick (`grep` of the milestone lines `stage_no A -> B` and
-  `menu screen A -> B`, the New Game screen's `newgame:` lines, the disc's boot file from the start's `ico_pc: playing`
-  line, else the game journal's `disc_tables` line):
-  the disc's boot file picks its region table (`port/core/region_<disc>.c`: the title's stage,
+  `menu screen A -> B`, the New Game screen's `newgame:` lines, the disc's boot file from the
+  start's `ico_pc: playing` line, else the game journal's `disc_tables` line): the disc's boot
+  file picks its region table (`port/core/region_<disc>.c`: the title's stage,
   the title menus', the vibration choice's and the scenes' screens, confirm and back). Keys go in
   with `adb shell input keyevent`: SDL's Android glue hands a key from a device that is not a
   controller to the keyboard, and the game's default keyboard bindings take Space for Cross, E for
