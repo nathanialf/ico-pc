@@ -4,7 +4,7 @@
  * The shadow composites' own entry through the two-pass blend, its mark on
  * the install (issue 179; port/render/rd_comp_spec.h): logs/compspec-mark.txt
  * beside the activity file, one stage word and the version that was running
- * when the renderer wrote it ("trying v0.11.17"), read at the next start.  The stages, the end kinds
+ * when the renderer wrote it ("trying v0.12.0"), read at the next start.  The stages, the end kinds
  * and the table are the zero-area cull's (vu_zero_mark.h, whose pure
  * functions this one calls):
  *

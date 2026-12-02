@@ -294,7 +294,7 @@ static const RhiDeviceSetting kAdreno640[] = {
      "at the first draws of pipelines made just before, those of rc50, rc57, rc58 and rc47 made "
      "on several threads at once; its cold-start checks drew wrong pixels through batch-made "
      "pipelines alone (v01117/handbacks/LOSS3.md, FIXCHK2.md); inferred, not proven",
-     "v0.11.17",
+     "v0.12.0",
      "the Pixel's next ten starts without a hang, or a hang whose new pipelines were made alone "
      "(the stall's bound-pipelines line)"},
 };
@@ -325,7 +325,7 @@ static const RhiDeviceSetting kArmAndroid[] = {
      "87 to 90 ms against medians of 47 to 66; with one at a time (v0.11.13, v0.11.16's second "
      "start) they did not (a correlation, not a proven cause; v01117/handbacks/PERF.md). No log "
      "of another vendor or of a Mac shows it, so they keep v0.11.16's order",
-     "v0.11.17",
+     "v0.12.0",
      "the Mali-G52's next log: the stall table and the hand-over clause (0 in N) with one at a "
      "time; another Arm GPU's log whose rate falls by the GPU's idle gap"},
 };
@@ -345,7 +345,7 @@ static const RhiDeviceSetting kMali[] = {
      "nine full-picture draws through sprite_ps_nodual (10030 SPIR-V words) where the "
      "composites' path is 1127; the same bytes by construction, the self-test on the device "
      "(v01117/handbacks/PIXPASS.md)",
-     "v0.11.17", "a Mali log with it on: list 3's ms and the composites' 10 s line"},
+     "v0.12.0", "a Mali log with it on: list 3's ms and the composites' 10 s line"},
     {RHI_DC_NATIVE_DRAW, 1,
      "the native draw of the world meshes on by default (rd_native.c: held until its own "
      "start-up picture check passes and off for the run where it fails, held during the other "
@@ -354,7 +354,7 @@ static const RhiDeviceSetting kMali[] = {
      "the owner's ruling (2026-11-28: a device default for Mali); rd_native_ab's gate and "
      "coverage on the Mali-G52 frames (v01117/handbacks/NATIVE.md); no device-table row reads "
      "the tests' vendor fake for it, so the host's Arm fakes keep it off",
-     "v0.11.17",
+     "v0.12.0",
      "the owner's check on a Mali phone and its log: the start-up check's line and the 10 s "
      "native draw line"},
     {RHI_DC_NATIVE_SHARE, 1,
@@ -367,7 +367,7 @@ static const RhiDeviceSetting kMali[] = {
      "and its triangle's marks alone); no draw of fillers alone and every draw's smallest value "
      "a multiple of 4, asserted by rd_vu_share_native (v01117/handbacks/VTXSHARE.md); the real "
      "GPU's, as NATIVE_DRAW",
-     "v0.11.17",
+     "v0.12.0",
      "a Mali log with it on: the start-up line, the 10 s native draw line's shared vertices part "
      "and the bench's candidate with them off"},
 };
@@ -393,7 +393,7 @@ static const RhiDeviceSetting kMaliG52[] = {
      "the moto g24 power's v0.11.6 pictures black from the first 3D picture on "
      "(v0117/evidence/179), its v0.11.16 start lost in the first self-test replay after the "
      "compaction's own test (v01117/evidence/179)",
-     "v0.11.17", "the cause found on a Mali-G52 the project can run"},
+     "v0.12.0", "the cause found on a Mali-G52 the project can run"},
 #endif
 };
 
@@ -440,7 +440,7 @@ static const RhiDeviceSetting kPowervrAndroid[] = {
      "(v01117/review/BOATPERF.md); the losses under these scopes were a Mali-G52 and an Adreno "
      "710 (v0114/evidence/179, v0114/evidence/211), no PowerVR log under them; the gain is "
      "unmeasured",
-     "v0.11.17",
+     "v0.12.0",
      "the Pixel's next log: the VU pre-pass's compute-stage line (the record of K of M replays "
      "ended before the one before ended) and the GPU span; a PowerVR that loses the device"},
 };

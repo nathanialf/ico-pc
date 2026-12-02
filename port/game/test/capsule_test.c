@@ -162,7 +162,7 @@ static void test_manifest(void)
     int n;
 
     memset(&m, 0, sizeof m);
-    m.commit = "v0.11.17-test";
+    m.commit = "v0.12.0-test";
     m.build_id = "0123456789abcdef";
     m.platform = "linux-x64";
     m.slug = "ntsc";
@@ -178,7 +178,7 @@ static void test_manifest(void)
     m.inputs_header = "# a header\n";
     n = ico_capsule_manifest_text(text, sizeof text, &m);
     CHECK(n > 0 && (size_t)n < sizeof text);
-    CHECK(strstr(text, "version v0.11.17-test\nbuild 0123456789abcdef\nplatform linux-x64\n"
+    CHECK(strstr(text, "version v0.12.0-test\nbuild 0123456789abcdef\nplatform linux-x64\n"
                        "disc ntsc SCUS-97113\n") != NULL);
     CHECK(strstr(text, "anchor: stage 22, Main tick 9000, vsync 18000, taken at a stage change") !=
           NULL);

@@ -3,7 +3,7 @@
  * (vu_zero_mark.h says what and why).
  *
  *   ico_pc: the previous run: zero-area cull: was being tried when it
- *     ended (no end written and no record from Android) (v0.11.17 (commit
+ *     ended (no end written and no record from Android) (v0.12.0 (commit
  *     ...)): a record of that run, not a gate: tried again
  */
 #include "vu_zero_mark.h"
@@ -187,7 +187,7 @@ int vu_zero_mark_parse(const char *mark, char *ver, size_t verSize)
         const char e = mark[n];
         if (e == ' ') {
             /* the rest of the line: the version is "v0.11.16 (commit ...)"
-               (main_host.c); before v0.11.17 only its first word was read,
+               (main_host.c); before v0.12.0 only its first word was read,
                so no same-version block ever held (issue 179) */
             snprintf(ver, verSize, "%.*s", (int)strcspn(mark + n + 1, "\r\n"), mark + n + 1);
             return kStage[i].stage;
@@ -242,7 +242,7 @@ void vu_zero_mark_decide_beside(const char *mark, int endKind, const char *endWo
                  (int)strcspn(mark, "\r\n") > 40 ? 40 : (int)strcspn(mark, "\r\n"), mark, ends);
         break;
     }
-    /* a mark is a record of the run before, never a gate (issue 179, v0.11.17:
+    /* a mark is a record of the run before, never a gate (issue 179, v0.12.0:
        the attempt is tried again whatever its stage, version or end; the file
        is removed, as every release since the marks shipped did, and the
        renderer writes it again while it tries the attempt) */

@@ -1,9 +1,9 @@
 ico_pc: started 2026-11-27 10:00:00 in /games/ico
 ico_pc: AppImage /games/ico/ico-pc-linux-x86_64.AppImage; program folder /games/ico; a restart starts the AppImage again
-ico_pc: version v0.11.17 (commit v0.11.16-40-g0123456789)
+ico_pc: version v0.12.0 (commit v0.11.16-40-g0123456789)
 ico_pc: start: the AppImage's files noted for the exit: 6 mappings, 10.2 MB (the program and its libraries under /games/ico); they are read in on a helper thread once the window is up
 ico_pc: playing SCES-50760 (the European disc), boot file SCES_507.60
-ico_pc: summary: version v0.11.17 (commit v0.11.16-40-g0123456789); Linux x64; GPU AMD Custom GPU 0932 (RADV VANGOGH) (device 1002:1435; driver radv Mesa 26.2.0, version 26.2.0); Vulkan; Custom preset, resolution window, aspect 16:10, framerate 50; window mode borderless; blend fixed-function
+ico_pc: summary: version v0.12.0 (commit v0.11.16-40-g0123456789); Linux x64; GPU AMD Custom GPU 0932 (RADV VANGOGH) (device 1002:1435; driver radv Mesa 26.2.0, version 26.2.0); Vulkan; Custom preset, resolution window, aspect 16:10, framerate 50; window mode borderless; blend fixed-function
 game: stage change: stage 3 to stage 4 at Main tick 900
 game: capture: stage 4, Main tick 1200, by a shadow (fixture words)
 game: capture: stage 4, Main tick 1800, by a shadow (fixture words)

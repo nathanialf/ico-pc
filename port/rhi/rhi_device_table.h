@@ -48,7 +48,7 @@
  * (the discard-free twins', the zero-area cull on too) lost the graphics
  * device, so the released game closed on its first start there (issue
  * 179's v0.11.16 report, build-host/tmp/v01117/handbacks/I179.md; the
- * cause not proven).  0 again since v0.11.17: two releases lost that
+ * cause not proven).  0 again since v0.12.0: two releases lost that
  * phone's device with the compaction on (v0.11.6's black pictures,
  * v0.11.16's loss).  The tests still run the form through
  * ICO_RD_VU_COMPACT_ARM=form (rd_vu_compact.c).  A -D on the compiler's

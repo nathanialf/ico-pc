@@ -45,7 +45,7 @@ static char s_serialWhy[64];
 
 /* the start line's words for the row that set the rule: the B-Series row's
    as since issue 188; the Adreno 640 row's (rhi_device_table.c kAdreno640,
-   v0.11.17) say what is inferred there and what the rule changes */
+   v0.12.0) say what is inferred there and what the rule changes */
 static const char *serialWords(void)
 {
     if (strstr(s_serialWhy, "Adreno 640") != NULL) {

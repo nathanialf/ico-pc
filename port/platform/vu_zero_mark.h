@@ -25,12 +25,12 @@
  * line when a mark was found and removes the file:
  *
  *   ico_pc: the previous run: zero-area cull: was on, its first pictures
- *     being counted, when it ended (a lost graphics device) (v0.11.17
+ *     being counted, when it ended (a lost graphics device) (v0.12.0
  *     (commit ...)): a record of that run, not a gate: tried again
  *
  * A mark is a record, never a gate: whatever its stage, version or the
  * end, the attempt is tried again at this start by its own start-up
- * self-test (issue 179, v0.11.17: no release since the marks shipped let
+ * self-test (issue 179, v0.12.0: no release since the marks shipped let
  * one block, because their version was read to its first space; with that
  * read fixed the rules would have kept attempts off for a whole version
  * after any loss, crash or close while one was on or tried).  The stage

@@ -2104,7 +2104,7 @@ static void test_window_page(void)
               strstr(v.why, "its 8 bytes from the word on lie here more than once") != NULL,
           "its forward bytes twice here: refused: %d %s", k, v.why);
     ico_xb_verdict_free(&v);
-    /* the owner's slot 3 under v0.11.17: the constant after kObjA again (at
+    /* the owner's slot 3 under v0.12.0: the constant after kObjA again (at
        its end, 0x8ff0, which the save reads as outside it), the decoy past
        kObjB and another inside kObjB (a new shader's words held the 8 bytes
        inside a named array): the one place with the saving build's

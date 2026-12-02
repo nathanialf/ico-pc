@@ -268,7 +268,7 @@ endif()
 # run spans 10 s (rd_present_scene.c tenSeconds: the line at the first
 # replay's start 10 s or more after the first), the line's rate above 0.
 # The line is a clock's and a replay's time is the machine's and its load's
-# (this script once took 1.4 s of lavapipe a replay; in the v0.11.17 suite
+# (this script once took 1.4 s of lavapipe a replay; in the v0.12.0 suite
 # the shadow count's timed replays were 118 to 147 ms and 31 presents ended
 # under 10 s, no line), so the count grows until the line comes: 31, 121,
 # then 481 presents (481 under 10 s would be 21 ms a replay)

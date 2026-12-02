@@ -4,7 +4,7 @@
  * are vu_zero_mark.c's).
  *
  *   ico_pc: the previous run: one-pass blend: was being tried when it
- *     ended (a crash) (v0.11.17 (commit ...)): a record of that run, not a
+ *     ended (a crash) (v0.12.0 (commit ...)): a record of that run, not a
  *     gate: tried again
  */
 #include "onepass_mark.h"
@@ -68,7 +68,7 @@ void onepass_mark_decide_beside(const char *mark, int endKind, const char *endWo
                  (int)strcspn(mark, "\r\n") > 40 ? 40 : (int)strcspn(mark, "\r\n"), mark, ends);
         break;
     }
-    /* a mark is a record of the run before, never a gate (issue 179, v0.11.17:
+    /* a mark is a record of the run before, never a gate (issue 179, v0.12.0:
        the attempt is tried again whatever its stage, version or end; the file
        is removed, as every release since the marks shipped did, and the
        renderer writes it again while it tries the attempt) */

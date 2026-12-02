@@ -559,11 +559,11 @@ static void compare(const RefIn *in, bool withRun)
     /* no rule before the table: v0.11.12's row (rd_submit_thread.c), every
        Android device under Vulkan */
     SAME(in, "PRESENT_FREE", vulkan && in->os == RHI_DT_ANDROID, v[RHI_DC_PRESENT_FREE]);
-    /* no rule before the table either: v0.11.17's row arm-android
+    /* no rule before the table either: v0.12.0's row arm-android
        (rd_submit_thread.c), Arm's GPUs on Android under Vulkan, nothing else */
     SAME(in, "ONE_AT_A_TIME", vulkan && in->os == RHI_DT_ANDROID && in->vendor == 0x13B5u,
          v[RHI_DC_ONE_AT_A_TIME]);
-    /* no rule before the table: v0.11.17's row powervr-android
+    /* no rule before the table: v0.12.0's row powervr-android
        (rhi_tile_rule.c through vk_device.c vkr_tile_rule_apply), Imagination's
        GPUs on Android under Vulkan; ICO_VK_FAKE_VENDOR gives the faked vendor's
        Android value */
@@ -573,7 +573,7 @@ static void compare(const RefIn *in, bool withRun)
         SAME(in, "NARROW_SCOPES",
              vulkan && (faked ? fv == 0x1010u : in->os == RHI_DT_ANDROID && in->vendor == 0x1010u),
              v[RHI_DC_NARROW_SCOPES]);
-        /* no rule before the table: v0.11.17's setting of the row mali
+        /* no rule before the table: v0.12.0's setting of the row mali
            (rd_profile.c compTwoPass, read by rd_comp_spec.c), the Mali
            profile class; ICO_VK_FAKE_VENDOR gives the faked vendor's value
            on the device's own backend */
@@ -581,7 +581,7 @@ static void compare(const RefIn *in, bool withRun)
              faked ? vulkan && !in->moltenvk && fv == 0x13B5u
                    : ref_classOf(in) == RHI_DT_CLASS_MALI,
              v[RHI_DC_COMP_TWO_PASS]);
-        /* no rule before the table: v0.11.17's setting of the row mali
+        /* no rule before the table: v0.12.0's setting of the row mali
            (rd_native.c rd_native_draw_mode, the owner's ruling), Arm's GPUs
            under Vulkan but MoltenVK; no vendor fake read (the real GPU's) */
         SAME(in, "NATIVE_DRAW", vulkan && !in->moltenvk && in->vendor == 0x13B5u,
@@ -607,7 +607,7 @@ static void compare(const RefIn *in, bool withRun)
         /* no rule before the table (rd_mblur_local.c rd__mblur_local_asked):
            set by no row, off on every identity until the owner rules */
         SAME(in, "MBLUR_LOCAL", false, v[RHI_DC_MBLUR_LOCAL]);
-        /* no rule before the table: v0.11.17's setting of the row mali
+        /* no rule before the table: v0.12.0's setting of the row mali
            (rd_native_share.c rd__native_share_asked), the same identities
            as NATIVE_DRAW; no vendor fake read */
         SAME(in, "NATIVE_SHARE", vulkan && !in->moltenvk && in->vendor == 0x13B5u,

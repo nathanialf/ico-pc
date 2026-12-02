@@ -333,7 +333,7 @@ static int armRow(void)
 
 /* ICO_RD_VU_COMPACT_ARM=form (the tests only, no setting): the Mali-G52's
    class with its default taken as on, so the tests still run the class's
-   form and its own start-up test while the row says off (0 since v0.11.17,
+   form and its own start-up test while the row says off (0 since v0.12.0,
    issue 179) */
 static bool s_armForm;
 

@@ -10,7 +10,7 @@
  *           block exported, the mark's path and version exported
  *   and     issue 179's install after v0.11.16's first start (its five
  *           marks word for word, "clean, after: graphics device lost"): at
- *           v0.11.16 and at v0.11.17 every one tried again, every file
+ *           v0.11.16 and at v0.12.0 every one tried again, every file
  *           removed, the compaction's line word for word
  * argv[1]: a folder the test may write in (a folder of its own).
  */

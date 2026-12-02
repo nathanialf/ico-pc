@@ -60,7 +60,7 @@
 #include <stdint.h>
 
 /* The lost starts in a row from which a phone draws without the VU
- * pre-pass.  Before v0.11.17 it was 1: the first start after a loss turned
+ * pre-pass.  Before v0.12.0 it was 1: the first start after a loss turned
  * the pre-pass off with every other attempt, so a loss in another
  * attempt's start-up test (issue 179's v0.11.16: the index compaction on,
  * the loss in the discard-free twins' self-test replay 28) cost the phone

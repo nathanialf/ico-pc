@@ -1,4 +1,4 @@
-ico_pc: version v0.11.17 (commit v0.11.16-900-g0000000000)
+ico_pc: version v0.12.0 (commit v0.11.16-900-g0000000000)
 ico_pc: started 2026-12-02 10:00:00 in /storage/emulated/0/Android/data/com.defnf.icopc/files
 window: device: Android 14 (API 34), motorola moto g24 power (fogorow)
 rhi_vk: device table: Mali-G52 MC2 (device 13b5:74021000; driver ID 9, version 32.1.0; Vulkan 1.1.177; Android): 8 of the table's 27 rows: tile-vendors, android, tiler, tile-phone, arm, mali, mali-g52, tile-classes

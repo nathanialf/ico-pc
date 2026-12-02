@@ -2,7 +2,7 @@ report_read: units.log
 files: units.log
 == 1. identity
 units.log (32 lines):
-  version: v0.11.17 (commit v0.11.16-900-g0000000000)
+  version: v0.12.0 (commit v0.11.16-900-g0000000000)
   started: 2026-12-02 10:00:00
   platform: Android; device Android 14 (API 34), motorola moto g24 power (fogorow)
   GPU: not found (no summary or rhi device line)
@@ -12,7 +12,7 @@ units.log (32 lines):
   video: not found (no `video: ... preset:` line, no summary)
 the form's claims: none given (--form-disc, --form-version, --form-platform, --form-gpu)
 == 2. how each run ended
-run 1 of 1: units.log (version v0.11.17, started 2026-12-02 10:00:00)
+run 1 of 1: units.log (version v0.12.0, started 2026-12-02 10:00:00)
   end (its own lines): no end in this log (still running when the report was made, or it ended without a word: see the other sources)
     attempts at the log's end: one-pass blend on (line 9)
 == 3. time against load (the `window: per second` lines; seconds bucketed by the median VU triangles of a picture, 4k wide)

@@ -75,7 +75,7 @@
  * came back with its stamps unwritten from its SCENE pass on and the
  * graphics device was lost: the game closed on its first start.  Which of
  * them faulted is not proven.  So the class is off by default again (0
- * since v0.11.17).  Before it is tried on that class again its own test
+ * since v0.12.0).  Before it is tried on that class again its own test
  * must hold the conditions that broke it: run after every other attempt's
  * start-up test, with their pipelines made and their passes on, on the
  * record at the play's size, with replays of their frames (the cull's,
@@ -89,7 +89,7 @@
  * take it).  By class: RD_VU_COMPACT_ARM_DEFAULT (the Mali-G52: Arm's
  * vendor id under Vulkan with RD_VU_CMP_G52_NAME in the device name, the
  * one Arm device measured, issue 179: 0 from v0.11.7 to v0.11.15, 1 in
- * v0.11.16 with the Mali-G52's form above, 0 again since v0.11.17; the
+ * v0.11.16 with the Mali-G52's form above, 0 again since v0.12.0; the
  * tests' ICO_RD_VU_COMPACT_ARM=form takes it as 1), RD_VU_COMPACT_DEFAULT (the PowerVR
  * D-Series DXT-48-1536, whose compute record the PowerVR rule ships,
  * rd_vu_class.h); every other device on the compute record is off by
@@ -118,7 +118,7 @@
    other device on the compute record is off by default (measured on the
    Mali-G52 only).  RD_VU_COMPACT_DEFAULT (1, the DXT's) and
    RD_VU_COMPACT_ARM_DEFAULT (0 from v0.11.7: issue 179's black pictures;
-   1 in v0.11.16 with the Mali-G52's form; 0 again since v0.11.17: the
+   1 in v0.11.16 with the Mali-G52's form; 0 again since v0.12.0: the
    v0.11.16 start lost the device) are the device table's values
    (port/rhi/rhi_device_table.h, its rows powervr-dxt-48-1536 and mali-g52;
    docs/port/DEVICE_TABLE.md), and rd_vu_compact.c reads them from the

@@ -2,7 +2,7 @@ report_read: appimage_end.log
 files: appimage_end.log
 == 1. identity
 appimage_end.log (18 lines):
-  version: v0.11.17 (commit v0.11.16-40-g0123456789)
+  version: v0.12.0 (commit v0.11.16-40-g0123456789)
   started: 2026-11-27 10:00:00
   platform: Linux x64; an AppImage
   GPU: AMD Custom GPU 0932 (RADV VANGOGH) (device 1002:1435; driver radv Mesa 26.2.0, version 26.2.0)
@@ -13,7 +13,7 @@ appimage_end.log (18 lines):
   display: window mode borderless; framerate 50; present fifo
 the form's claims: none given (--form-disc, --form-version, --form-platform, --form-gpu)
 == 2. how each run ended
-run 1 of 1: appimage_end.log (version v0.11.17, started 2026-11-27 10:00:00)
+run 1 of 1: appimage_end.log (version v0.12.0, started 2026-11-27 10:00:00)
   end (its own lines): closed: the AppImage's files could not be read at the very end (not a crash)
     the AppImage's end (line 18): the AppImage's files could not be read while the game was closing (most likely its mount was ended from outside; at libSDL3.so.0+0x1b02c0, address 0x7fbaa7bb02c0; the quit: the title's Quit to desktop); the saves, sav...
     the quit (line 16): the title's Quit to desktop
