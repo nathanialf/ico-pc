@@ -758,10 +758,13 @@ is a finding (its count, box and both pictures in the bench's folder).
 **What a row sets**, between replays with the render and submit threads idle as every bench
 switch: `g_rd.noDual` (the planner splits the pairs, the command memo keys on it, every key turns
 to its `*_nodual` entry), the twins' applicability (`rd__nd_bench_nodual`, so the fast build's
-pass rule runs on a device with the feature), each way on or off, and once a run the one module a
-start leaves out on such a device, `sprite_reduce_ps_nodual` (the reduction's and the softening's
-own entry), where the dual-source build was made. Every other `*_nodual` module is made at every
-start; the composites' own entry keeps `sprite_ps_nodual` on every class but the Mali's, as a
+pass rule runs on a device with the feature), each way on or off, and once a run the modules a
+start leaves out on such a device, each where its dual-source build was made:
+`sprite_reduce_ps_nodual` (the reduction's and the softening's own entry), `sprite_flat_ps_nodual`
+(the untextured screen draws' entry) and the `_nodual` builds of the softening's SCENE into AA0
+(`sprite_a1x_ps`, its forms and fixed taps, and aa0 rows' columns). Without the last the rows drew
+AA0 in one pass where a device without the feature draws aa0 rows' two: one draw and one pass
+fewer than that device on fx-cards-189. Every other `*_nodual` module is made at every start; the composites' own entry keeps `sprite_ps_nodual` on every class but the Mali's, as a
 device of that class without the feature would. The pipelines are made by the bench's untimed
 replay of each variant and its warm-ups (the one-pass blend's in the draw, the fast build's at the
 next replay's start, waited for), never in a timed replay. After the row every state is the one it
@@ -770,8 +773,8 @@ found (a background fault in between leaves that way off for the run, as play's)
 **What is not as on a device without the feature.** The three ways run without their start-up
 checks (as the tests' `ICO_RD_ONEPASS=plain` and `ICO_RD_VU_FASTPS=1`): the picture check on the
 frame is their check. No mark is written, no probation counted, and the in-play judge and its
-ledger rows never see the rows. The reduction's two-pass build draws under the self-test its
-dual-source build passed. The discard-free twins stay as the run has them (off on such a device:
+ledger rows never see the rows. The two-pass builds made for the rows draw under the self-tests
+their dual-source builds passed. The discard-free twins stay as the run has them (off on such a device:
 their clipper check measures the device's clipper at the start, which no bench row repeats), and
 the native draw's pairs go to one pass under the one-pass rows without the native draw's own
 check's one-pass arm (as under `ICO_RD_ONEPASS=plain`).
@@ -780,7 +783,8 @@ check's one-pass arm (as under `ICO_RD_ONEPASS=plain`).
 phones): the two-pass blend on an Adreno or a PowerVR GPU; the two-pass blend with the local read
 (the PowerVR phone, "fx local read on": the fog, the motion blur and the aura read SCENE in its open
 pass while the pairs before them draw in two passes); the one-pass blend, the one-pass composites,
-the alpha drop and the fast pixel build on either; `sprite_reduce_ps_nodual` on either. The host
+the alpha drop and the fast pixel build on either; `sprite_reduce_ps_nodual`, `sprite_flat_ps_nodual`
+and the AA0 entries' `_nodual` builds on either. The host
 test draws each of them on lavapipe.
 
 **Offered** on a Vulkan device whose features have dual-source blending, with the fixed-function

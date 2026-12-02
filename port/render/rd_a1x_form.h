@@ -44,6 +44,7 @@
 #define PORT_RENDER_RD_A1X_FORM_H
 
 #include <stdbool.h>
+#include <stddef.h>
 #include <stdint.h>
 
 #include "rd_internal.h"
@@ -105,6 +106,14 @@ int rd__a1x_form_current(void);
 void rd__a1x_form_force(int form);
 /* the bench's form in force, -1 none (rd_aa0_rows.c draws no rows then) */
 int rd__a1x_form_forced(void);
+/* the rc bench's rows without dual-source blending (rd_nodual_bench.c
+   makeModules) on a device that has the feature: the _nodual build of every
+   entry of the table whose dual-source build was made (sprite_a1x_ps, the
+   forms, the fixed taps, the quads and rd_aa0_rows.c's columns), as a device
+   without the feature makes them at its start; each drawn under the verdict
+   its dual-source build's self-test gave.  Returns the count made; made:
+   their names */
+int rd__a1x_form_bench_nodual(char *made, size_t size);
 
 /* rd_lamps.c after sprite_a1x_ps's self-test, and rd_aa0_fixed.c: run once
    a renderer where the forms, the fixed taps or the quads are wanted */

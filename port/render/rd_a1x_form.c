@@ -169,6 +169,34 @@ void rd__a1x_form_shutdown(void)
     }
 }
 
+int rd__a1x_form_bench_nodual(char *made, size_t size)
+{
+    int n = 0;
+    size_t at = 0;
+    if (made && size) {
+        made[0] = '\0';
+    }
+    /* freed by their owners' shutdowns: rd__a1x_hw_shutdown (sprite_a1x_ps),
+       rd__a1x_form_shutdown (the forms), rd_aa0_rows.c modulesFree (the
+       columns), each both builds */
+    for (int f = RD_A1XF_GENERAL; f < RD_A1XF_COUNT; f++) {
+        const int fs = kForm[f].fs;
+        if (!g_rd.fs[fs].id || g_rd.fsNoDual[fs].id || !ico_find_shader(kForm[f].nodual)) {
+            continue;
+        }
+        g_rd.fsNoDual[fs] = rd__make_shader(kForm[f].nodual);
+        if (!g_rd.fsNoDual[fs].id) {
+            continue;
+        }
+        n++;
+        if (made && at < size) {
+            const int w = snprintf(made + at, size - at, "%s%s", at ? ", " : "", kForm[f].nodual);
+            at += w > 0 ? (size_t)w : 0u;
+        }
+    }
+    return n;
+}
+
 const char *rd__a1x_form_name(uint32_t fs)
 {
     for (int f = RD_A1XF_LOADS; f < RD_A1XF_COUNT; f++) {

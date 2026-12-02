@@ -9,8 +9,10 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "rd_a1x_form.h"
 #include "rd_alpha_drop.h"
 #include "rd_fastps.h"
+#include "rd_flat_hw.h"
 #include "rd_internal.h"
 #include "rd_nodiscard.h"
 #include "rd_nodual_count.h"
@@ -127,6 +129,28 @@ static void makeModules(void)
                 ? "made (the reduction's own entry under the two-pass blend, on the "
                   "self-test its dual-source build passed)"
                 : "could not be made: the reduction draws through sprite_ps_nodual in the rows");
+    }
+    /* the untextured screen draws' entry, and the softening's SCENE into AA0
+       (sprite_a1x_ps, its forms and aa0 rows' columns): without their
+       _nodual builds the rows drew AA0 in one pass by sprite_ps_nodual where
+       a device without the feature draws aa0 rows' two (fx-cards-189: one
+       draw and one pass fewer than ICO_VK_FAKE_NO_DUAL=1, rd_nodual_bench_ab) */
+    if (g_rd.fs[RD_FS_SPRITE_FLAT].id && !g_rd.fsNoDual[RD_FS_SPRITE_FLAT].id &&
+        ico_find_shader(RD_FLAT_HW_NAME_NODUAL) != NULL) {
+        g_rd.fsNoDual[RD_FS_SPRITE_FLAT] = rd__make_shader(RD_FLAT_HW_NAME_NODUAL);
+        rd__log("bench rows without dual-source blending: %s %s", RD_FLAT_HW_NAME_NODUAL,
+                g_rd.fsNoDual[RD_FS_SPRITE_FLAT].id
+                    ? "made (the untextured screen draws' entry under the two-pass blend, on "
+                      "the self-test its dual-source build passed)"
+                    : "could not be made: the untextured screen draws through sprite_ps_nodual "
+                      "in the rows");
+    }
+    static char made[512];
+    if (rd__a1x_form_bench_nodual(made, sizeof(made)) > 0) {
+        rd__log("bench rows without dual-source blending: %s made (the softening's SCENE into "
+                "AA0 under the two-pass blend, on the self-tests their dual-source builds "
+                "passed)",
+                made);
     }
 }
 
