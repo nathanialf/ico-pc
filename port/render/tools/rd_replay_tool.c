@@ -3083,12 +3083,32 @@ int main(int argc, char **argv)
         if (getenv("ICO_RD_GLOW_BAND") != NULL) {
             (void)rd__glow_band_selftest();
         }
+        /* the shadow composites over the live tiles on DATE's snapshot path
+         * where ICO_RD_SNAP_TILE asks (rd_snap_tile.c: the game runs it with
+         * rd_fog_selftest's last checks; held until it passes, so without
+         * this its A/B stayed "self-test not run" and drew nothing) */
+        if (getenv("ICO_RD_SNAP_TILE") != NULL) {
+            (void)rd__snap_tile_selftest();
+        }
         /* the aura's AURA_WORK into WORK0 at fixed taps where
          * ICO_RD_AURA_ALPHA asks (rd_aura_alpha.c: the game runs it with
          * rd_fog_selftest's last checks; held until it passes, so its A/B
          * needs it here) */
         if (getenv("ICO_RD_AURA_ALPHA") != NULL) {
             (void)rd__aura_alpha_selftest();
+        }
+        /* the shadow count and composites over the volumes' rectangles and
+         * the glow's WORK2 into WORK0 in two passes where ICO_RD_SHADOW_RECTS
+         * and ICO_RD_GLOW_BOX ask (rd_shadow_rects.c, rd_glow_box.c: the game
+         * runs them with rd_fog_selftest's last checks, in the table's order;
+         * each is held until it passes, so without this their A/Bs stayed
+         * "self-test not run" and drew nothing, and the glow band's A/B,
+         * which asks for the glow box, found no rows pass to band) */
+        if (getenv("ICO_RD_SHADOW_RECTS") != NULL) {
+            (void)rd__shadow_rects_selftest();
+        }
+        if (getenv("ICO_RD_GLOW_BOX") != NULL) {
+            (void)rd__glow_box_selftest();
         }
         /* the motion blur's inside by its table and the depth copied
          * without its stencil where ICO_RD_MBLUR_AXIS and ICO_RD_DEPTH_ALONE
