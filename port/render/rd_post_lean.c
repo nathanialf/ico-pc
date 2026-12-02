@@ -270,7 +270,7 @@ static void stateNote(void)
                           : s_pl.env == 0        ? "ICO_RD_POST_LEAN=0"
                           : s_pl.env == 1        ? "ICO_RD_POST_LEAN=1"
                           : s_pl.env == 2        ? "ICO_RD_POST_LEAN=sabotage"
-                          : RD_POST_LEAN_DEFAULT ? "a release candidate's default"
+                          : RD_POST_LEAN_DEFAULT ? "the build's default, on in a release"
                                                  : "a release's default: off";
         const char *state = !wanted(e)            ? "off"
                             : rd__post_lean_on(e) ? "on"

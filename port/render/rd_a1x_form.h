@@ -33,9 +33,9 @@
  * entry and the fixed taps the first's bytes, the pairs entry the second's.
  * An entry that differs is not bound for the run.
  *
- * Defaults: the loads and pairs entries on in a release candidate
- * (ICO_RC_TOOLS) where the self-test passed; a release reads the device
- * table's A1X_FORMS, which no row sets; off for a start after a lost one.
+ * Defaults: the loads and pairs entries on in a release and a release
+ * candidate where the self-test passed (the device table's A1X_FORMS also
+ * asks for them, no row sets it); off for a start after a lost one.
  * ICO_RD_A1X_FORM=0|1|sabotage the tests' word (sabotage draws the loads
  * entry's arm at another step, so it must refuse).  The fixed taps and the
  * quads keep their own switches.  The rc bench draws each form on the same
@@ -54,11 +54,7 @@ extern "C" {
 
 struct IcoDrawCB;
 
-#if defined(ICO_RC_TOOLS) && ICO_RC_TOOLS
-#define RD_A1X_FORM_RC_DEFAULT 1
-#else
-#define RD_A1X_FORM_RC_DEFAULT 0
-#endif
+#define RD_A1X_FORM_RC_DEFAULT 1 /* on in a release too (behind its start-up self-test) */
 
 enum {
     RD_A1XF_GENERAL = 0, /* sprite_a1x_ps */

@@ -38,8 +38,8 @@
  * spec entry whole, the split with the lean entry inside, the spec entry
  * whole again) at the Pixel 4 XL's 3.75 x 3.214 and at 2x, three DrawCB
  * forms the gate admits each, and compares every byte; the inside must
- * hold texels.  On in a release candidate (ICO_RC_TOOLS), off in a release;
- * off for a start after a lost one (ICO_LOSS_ROW).  ICO_RD_POST_LEAN=0|1|
+ * hold texels.  On in a release and a release candidate behind
+ * that self-test; off for a start after a lost one (ICO_LOSS_ROW).  ICO_RD_POST_LEAN=0|1|
  * sabotage (the tests' word, no config key): sabotage moves the inside's U
  * by one source texel, so it must refuse.  The rc bench's rows draw each
  * entry's inside by its straight-line entry instead (rd_bench.c
@@ -60,11 +60,7 @@ extern "C" {
 struct IcoDrawCB;
 
 #ifndef RD_POST_LEAN_DEFAULT
-#if defined(ICO_RC_TOOLS) && ICO_RC_TOOLS
-#define RD_POST_LEAN_DEFAULT 1
-#else
-#define RD_POST_LEAN_DEFAULT 0
-#endif
+#define RD_POST_LEAN_DEFAULT 1 /* on in a release too (behind its start-up self-test) */
 #endif
 
 enum { RD_PL_PASTE = 0, RD_PL_MBLUR, RD_PL_COUNT };

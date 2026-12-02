@@ -42,8 +42,8 @@
  * placed at clamp(lo >> 5, 0, W - WX)).  The integers are the same; R' the
  * same; ROWBOX the same at every column the sum pass reads.
  *
- * Defaults: on in a release candidate (ICO_RC_TOOLS) behind its self-test,
- * off in a release (no device-table column); off for a start after a lost
+ * Defaults: on in a release and a release candidate behind its self-test
+ * (no device-table column); off for a start after a lost
  * one (ICO_LOSS_ROW).  ICO_RD_AURA_ROWS=0|1|sabotage (the tests' word, no
  * config key); sabotage draws the self-test's fixed arm one GS texel of U
  * off, so it must refuse.  The rc bench's row draws the rows the other way
@@ -63,11 +63,7 @@ extern "C" {
 
 struct IcoDrawCB;
 
-#if defined(ICO_RC_TOOLS) && ICO_RC_TOOLS
-#define RD_AURA_ROWS_DEFAULT 1
-#else
-#define RD_AURA_ROWS_DEFAULT 0
-#endif
+#define RD_AURA_ROWS_DEFAULT 1 /* on in a release too (behind its start-up self-test) */
 
 /* why a rows pass kept fx_aura_rows_ps (the 10 s line, --stats) */
 enum {

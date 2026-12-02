@@ -115,7 +115,7 @@ bool rd__count_straight_asked(void)
                 : e == 1                    ? "ICO_RD_COUNT_STRAIGHT=1"
                 : e == 2                    ? "ICO_RD_COUNT_STRAIGHT=sabotage"
                 : lost                      ? "the loss ladder: a start after a lost one"
-                : RD_COUNT_STRAIGHT_DEFAULT ? "a release candidate's default"
+                : RD_COUNT_STRAIGHT_DEFAULT ? "the build's default, on in a release"
                                             : "the build's default");
     }
     return s_cst.asked != 0;

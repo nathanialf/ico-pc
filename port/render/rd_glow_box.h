@@ -31,7 +31,7 @@
  * destination at its GS size at scale 1 (WORK0 is, checked as FEED128 is)
  * read through that box; nothing in it is the aura's.
  *
- * Defaults: on in a release candidate (ICO_RC_TOOLS), off in a release;
+ * Defaults: on in a release and a release candidate behind its self-test;
  * off for a start after a lost one (ICO_LOSS_ROW).  ICO_RD_GLOW_BOX=0|1|
  * sabotage (the tests' word, no config key); sabotage draws the rows pass
  * one GS texel of U on, so the pictures must change.  The rc bench's row
@@ -47,11 +47,7 @@
 extern "C" {
 #endif
 
-#if defined(ICO_RC_TOOLS) && ICO_RC_TOOLS
-#define RD_GLOW_BOX_DEFAULT 1
-#else
-#define RD_GLOW_BOX_DEFAULT 0
-#endif
+#define RD_GLOW_BOX_DEFAULT 1 /* on in a release too (behind its start-up self-test) */
 
 /* why a reduction kept its one pass (the 10 s line, --stats) */
 enum {

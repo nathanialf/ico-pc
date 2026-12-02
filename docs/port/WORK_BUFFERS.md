@@ -2069,8 +2069,8 @@ the scale. The full-size count above the cap of 3 (the levels at the scene's sca
 The start-up check `count straight` (after the fog's, so the shadow count's own check has chosen
 its gathers; again at a new SCENE size) makes the window's module and replays the shadow count's
 band frame on SCENE three times: `shadow_count_ps`, the window, `shadow_count_ps` again, the count
-compared texel for texel. On in a release candidate (`RD_COUNT_STRAIGHT_DEFAULT`), off in a release
-and for a start after a lost one (`ICO_LOSS_ROW`); `ICO_RD_COUNT_STRAIGHT=0|1|sabotage`
+compared texel for texel. On in a release and a release candidate behind its self-test
+(`RD_COUNT_STRAIGHT_DEFAULT`), off for a start after a lost one (`ICO_LOSS_ROW`); `ICO_RD_COUNT_STRAIGHT=0|1|sabotage`
 ([TESTING.md](TESTING.md)). The rc bench's row "the shadow count by shadow_count_ps (not its fixed
 window, ...)" draws the other way. Lines: `rd: count straight: on (self-test passed: N texels of
 the count the same as shadow_count_ps's at WxH from TWxTH stencil texels, by
@@ -2207,8 +2207,8 @@ at immediate offsets) or `fx_aura_rows_ps`, then the destination's own draw summ
 read through that box, so `rd_glow_box.c` lets the path take the glow's WORK2 into WORK0 as well
 (WORK0 checked as FEED128 is), with a ROWBOX of its own (408 x 1440 on the phone, 4.5 MB) so the
 aura's and the glow's never remake each other's: 587,520 ROWBOX texels of 16 loads and 52,224 WORK0
-texels of about 12 row reads, one pass more. On in a release candidate (`RD_GLOW_BOX_DEFAULT`), off
-in a release and for a start after a lost one; `ICO_RD_GLOW_BOX=0|1|sabotage`
+texels of about 12 row reads, one pass more. On in a release and a release candidate
+(`RD_GLOW_BOX_DEFAULT`), off for a start after a lost one; `ICO_RD_GLOW_BOX=0|1|sabotage`
 ([TESTING.md](TESTING.md)); no start-up check of its own (the aura's two passes have none: integer
 arithmetic, proven; the rows' fixed window has `aura rows`). The rc bench's row "the glow's WORK2
 into WORK0 in one pass (not two: its rows into ROWBOX, then their sum)" draws the other way. Lines:
@@ -2242,16 +2242,16 @@ is `R' = (16 R + Dx / 2) / Dx`; a row outside the band is all (0, 0, 0, 0), TEXA
 zero for an RGBA32 source (the gate), so `R = 0` and `R' = 0`, what the clear leaves. The rows inside
 the band, WORK0's sum and everything after it are drawn as before.
 
-On in a release candidate behind its start-up self-test (`RD_GLOW_BAND_DEFAULT`), off in a release
-and for a start after a lost one; `ICO_RD_GLOW_BAND=0|1|sabotage` ([TESTING.md](TESTING.md)). The
+On in a release and a release candidate behind its start-up self-test (`RD_GLOW_BAND_DEFAULT`),
+off for a start after a lost one; `ICO_RD_GLOW_BAND=0|1|sabotage` ([TESTING.md](TESTING.md)). The
 self-test (`glow band`, the start-up checks' last): a random source whose rows outside a band are 0
 read into a ROWBOX three times through the rows pass's key as play picks it (every row with
 DONT_CARE, the band after the clear, every row again), read back and compared texel for texel, three
 bands (the middle at the phone's step 240, the top at 295, the bottom at 131 with both clamps); the
 sabotage leaves its band one row short, so it refuses. The rc bench's row "the glow's rows pass over
 every row of WORK2 (not the lamps' rows alone, the rest of ROWBOX cleared)" draws the other way.
-Lines: `rd: glow band: asked, held until its start-up self-test passes (a release candidate's
-default): ...`, `rd: glow band: on (self-test passed: 38016 texels of ROWBOX the same with the band
+Lines: `rd: glow band: asked, held until its start-up self-test passes (the build's default, on in a
+release): ...`, `rd: glow band: on (self-test passed: 38016 texels of ROWBOX the same with the band
 cleared and drawn as drawn whole, three bands at steps 240, 295 and 131 by fx_aura_rows_ps)` or
 `off for the run (self-test failed at texel ...)`, once `rd: glow band: the glow's rows pass drawn
 over WORK2's rows A to B of 1440 alone (the lamps' boxes), ROWBOX cleared to 0 first, frame F

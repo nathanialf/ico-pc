@@ -30,8 +30,8 @@
  * times (shadow_count_ps, the window, shadow_count_ps) and compares the
  * count byte for byte.
  *
- * Defaults: on in a release candidate (ICO_RC_TOOLS) behind its self-test,
- * off in a release (no device-table column); off for a start after a lost
+ * Defaults: on in a release and a release candidate behind its self-test
+ * (no device-table column); off for a start after a lost
  * one (ICO_LOSS_ROW).  ICO_RD_COUNT_STRAIGHT=0|1|sabotage (the tests' word,
  * no config key); sabotage draws the self-test's window arm with the box's
  * rows a sixteenth taller, so it must refuse.  The rc bench's row draws the
@@ -51,11 +51,7 @@ extern "C" {
 
 struct IcoDrawCB;
 
-#if defined(ICO_RC_TOOLS) && ICO_RC_TOOLS
-#define RD_COUNT_STRAIGHT_DEFAULT 1
-#else
-#define RD_COUNT_STRAIGHT_DEFAULT 0
-#endif
+#define RD_COUNT_STRAIGHT_DEFAULT 1 /* on in a release too (behind its start-up self-test) */
 
 /* the windows: 3 to 6 texels a side */
 #define RD_CST_MIN 3

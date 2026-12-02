@@ -180,7 +180,7 @@ bool rd__aa0_rows_asked(void)
                 : e == 2              ? "ICO_RD_AA0_ROWS=sabotage"
                 : e == 3              ? "ICO_RD_AA0_ROWS=leak"
                 : lost                ? "the loss ladder: a start after a lost one"
-                : RD_AA0_ROWS_DEFAULT ? "a release candidate's default"
+                : RD_AA0_ROWS_DEFAULT ? "the build's default, on in a release"
                                       : "the build's default");
     }
     return s_ar.asked != 0;

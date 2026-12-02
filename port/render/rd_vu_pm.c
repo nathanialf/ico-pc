@@ -252,7 +252,7 @@ void rd__vpm_init(void)
     } else if (!asked) {
         s_vpm.state = VPM_OFF;
         snprintf(s_vpm.why, sizeof(s_vpm.why), "off (%s)",
-                 s_vpm.env == 0 ? "ICO_RD_VU_PM=0" : "RD_VU_PM_DEFAULT 0, a release's default");
+                 s_vpm.env == 0 ? "ICO_RD_VU_PM=0" : "RD_VU_PM_DEFAULT 0");
     } else if (!g_rd.hasDevice) {
         s_vpm.state = VPM_OFF;
         snprintf(s_vpm.why, sizeof(s_vpm.why), "off (no device)");
@@ -286,7 +286,7 @@ void rd__vpm_init(void)
                  "lean entries' check)",
                  s_vpm.env == 2   ? "ICO_RD_VU_PM=sabotage"
                  : s_vpm.env == 3 ? "ICO_RD_VU_PM=held"
-                                  : "a release candidate's default");
+                                  : "the build's default, on in a release");
     }
     stateLine();
 }

@@ -146,7 +146,7 @@ bool rd__aura_alpha_asked(void)
                 : e == 1                ? "ICO_RD_AURA_ALPHA=1"
                 : e == 2                ? "ICO_RD_AURA_ALPHA=sabotage"
                 : lost                  ? "the loss ladder: a start after a lost one"
-                : RD_AURA_ALPHA_DEFAULT ? "a release candidate's default"
+                : RD_AURA_ALPHA_DEFAULT ? "the build's default, on in a release"
                                         : "the build's default");
     }
     return s_aal.asked != 0;

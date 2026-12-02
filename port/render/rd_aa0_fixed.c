@@ -59,7 +59,7 @@ bool rd__aa0_fixed_asked(void)
                 : e == 2 ? "ICO_RD_AA0_FIXED=sabotage"
                 : lost   ? "the loss ladder: a start after a lost one"
                 : row    ? "the device table's AA0_FIXED"
-                : rc     ? "a release candidate's default"
+                : rc     ? "the build's default, on in a release"
                          : "the build's default");
     }
     return s_af.asked != 0;

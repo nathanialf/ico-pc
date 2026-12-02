@@ -47,9 +47,8 @@
  * rd_aa0_rows_test against the box of above1x_ref.c; the start-up
  * self-test on the device).
  *
- * Defaults: on in a release candidate (ICO_RC_TOOLS) behind its self-test;
- * off in a release (no device-table column: a ruling turns it on);
- * off for a start after a lost one (ICO_LOSS_ROW).  ICO_RD_AA0_ROWS=0|1|
+ * Defaults: on in a release and a release candidate behind its self-test
+ * (no device-table column); off for a start after a lost one (ICO_LOSS_ROW).  ICO_RD_AA0_ROWS=0|1|
  * sabotage|leak (the tests' word, no config key); sabotage draws the
  * self-test's rows one column's sample point off, so it must refuse; leak
  * is on, but not held off in the aa0 pairs' and quads' self-tests, which
@@ -74,11 +73,7 @@ struct DrawSetup;
 struct IcoDrawCB;
 struct IcoSpriteVertex;
 
-#if defined(ICO_RC_TOOLS) && ICO_RC_TOOLS
-#define RD_AA0_ROWS_DEFAULT 1
-#else
-#define RD_AA0_ROWS_DEFAULT 0
-#endif
+#define RD_AA0_ROWS_DEFAULT 1 /* on in a release too (behind its start-up self-test) */
 
 /* the least distance of the reference's floor argument from a rounding
    edge, in 16ths of a SCENE texel (its interpolation's error is about

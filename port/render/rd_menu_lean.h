@@ -58,8 +58,8 @@
  * (rd_flat_hw.c's way); the bind takes the twin's pipeline made in the
  * background (rd__pipeline_twin: the general module draws until it is made).
  *
- * Default: on in a release candidate (RD_MENU_LEAN_DEFAULT), off in a
- * release; off for a start after a lost one (ICO_LOSS_ROW).
+ * Default: on in a release and a release candidate (RD_MENU_LEAN_DEFAULT)
+ * behind its self-test; off for a start after a lost one (ICO_LOSS_ROW).
  * ICO_RD_MENU_LEAN=0|1|sabotage (the tests' switch, no config key): sabotage
  * gives the self-test's entry arm another vertex colour in its first band, so
  * it must refuse. */
@@ -78,11 +78,7 @@ extern "C" {
 
 struct IcoDrawCB;
 
-#if defined(ICO_RC_TOOLS) && ICO_RC_TOOLS
-#define RD_MENU_LEAN_DEFAULT 1
-#else
-#define RD_MENU_LEAN_DEFAULT 0
-#endif
+#define RD_MENU_LEAN_DEFAULT 1 /* on in a release too (behind its start-up self-test) */
 
 enum { RD_MLEAN_TEX = 0, RD_MLEAN_SHEET2, RD_MLEAN_SHEET3, RD_MLEAN_SHEET4, RD_MLEAN_COUNT };
 

@@ -47,8 +47,8 @@
  * weight (a box of S 32nds touches at most floor((S + 30) / 32) + 1:
  * 9 for S <= 257, 14 for S <= 417).  The same integers, the same byte.
  *
- * Defaults: on in a release candidate (ICO_RC_TOOLS) behind its self-test,
- * off in a release (no device-table column); off for a start after a lost
+ * Defaults: on in a release and a release candidate behind its self-test
+ * (no device-table column); off for a start after a lost
  * one (ICO_LOSS_ROW).  ICO_RD_AURA_ALPHA=0|1|sabotage (the tests' word, no
  * config key); sabotage draws the self-test's fixed arm one GS texel of U
  * on, so it must refuse.  The rc bench's row draws it the other way
@@ -68,11 +68,7 @@ extern "C" {
 
 struct IcoDrawCB;
 
-#if defined(ICO_RC_TOOLS) && ICO_RC_TOOLS
-#define RD_AURA_ALPHA_DEFAULT 1
-#else
-#define RD_AURA_ALPHA_DEFAULT 0
-#endif
+#define RD_AURA_ALPHA_DEFAULT 1 /* on in a release too (behind its start-up self-test) */
 
 #define RD_AURA_ALPHA_NAME "fx_aura_alpha_ps"
 /* aura_alpha.hlsl AAL_NX, AAL_NY: the window's taps across and down */

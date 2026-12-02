@@ -110,7 +110,7 @@ bool rd__glow_band_asked(void)
                 : e == 1               ? "ICO_RD_GLOW_BAND=1"
                 : e == 2               ? "ICO_RD_GLOW_BAND=sabotage"
                 : lost                 ? "the loss ladder: a start after a lost one"
-                : RD_GLOW_BAND_DEFAULT ? "a release candidate's default"
+                : RD_GLOW_BAND_DEFAULT ? "the build's default, on in a release"
                                        : "the build's default");
     }
     return s_gbd.asked != 0;

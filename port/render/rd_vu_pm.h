@@ -67,8 +67,8 @@
  * not made yet draws through vu_np_ps.  Held, nothing of it exists on the
  * device until its self-test, which makes its modules.
  *
- * Default: on in a release candidate (RD_VU_PM_DEFAULT), off in a release;
- * off for a start after a lost one (ICO_LOSS_ROW); off for the run where a
+ * Default: on in a release and a release candidate (RD_VU_PM_DEFAULT) behind
+ * its self-test; off for a start after a lost one (ICO_LOSS_ROW); off for the run where a
  * pipeline of it cannot be made.  The rc bench's row: every such pass by
  * vu_np_ps.  ICO_RD_VU_PM (tests only, no setting): 0 off, 1 on without the
  * self-test (its pipelines made at the next replay's start), held (the
@@ -89,11 +89,7 @@ extern "C" {
 #endif
 
 #ifndef RD_VU_PM_DEFAULT
-#if defined(ICO_RC_TOOLS) && ICO_RC_TOOLS
-#define RD_VU_PM_DEFAULT 1
-#else
-#define RD_VU_PM_DEFAULT 0
-#endif
+#define RD_VU_PM_DEFAULT 1 /* on in a release too (behind its start-up self-test) */
 #endif
 
 #define RD_VPM_ENTRIES 22 /* the sixteen vu_np_ps entries, then vu_ps's six */

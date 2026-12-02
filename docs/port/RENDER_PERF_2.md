@@ -198,11 +198,11 @@ not bound for the run. Drawn through the entry's own pipeline, so a pass is the 
 device. Sabotage: `ICO_RD_A1X_FORM=sabotage` draws the loads entry's arm at the next step down,
 `ICO_RD_AA0_FIXED=sabotage` each case through another case's fixed-taps entry.
 
-**Where.** The loads and pairs entries on in a release candidate (`RD_A1X_FORM_RC_DEFAULT`) where
-the self-test passed; a release reads the device table's `A1X_FORMS`, which no row sets
-([DEVICE_TABLE.md](DEVICE_TABLE.md)); off for a start after a lost one. The fixed taps and the
+**Where.** The loads and pairs entries on in a release and a release candidate
+(`RD_A1X_FORM_RC_DEFAULT`) where the self-test passed (the device table's `A1X_FORMS` also asks for
+them, no row sets it: [DEVICE_TABLE.md](DEVICE_TABLE.md)); off for a start after a lost one. The fixed taps and the
 quads keep their own switches. Lines: `rd: a1x forms: asked, held until its start-up self-test
-passes (a release candidate's default): ...`, `rd: a1x forms: self-test: the loads entry passed:
+passes (the build's default, on in a release): ...`, `rd: a1x forms: self-test: the loads entry passed:
 N texels the same as sprite_a1x_ps's at steps 240x206, 239x180 and 380x161, three forms each; the
 pairs entry passed: ...; the fixed taps at 240x206 passed: ..., at 239x180 ..., at 380x161 ...`,
 `rd: a1x forms: on (self-test of the loads and pairs entries passed)`, once a form `rd: a1x forms:
@@ -241,11 +241,11 @@ and the column's `(sum(wy R') + 8 Dy) / (16 Dy)` are the loads form's integers a
 from one body with no branch. `rd_aa0_fixed` holds it on the CPU (every phase, sample points past
 every edge, random images and stripes, each entry); the self-test above on the device.
 
-**Where.** On in a release candidate (`RD_AA0_FIXED_RC_DEFAULT`, `ICO_RC_TOOLS`) where the three
-entries passed the self-test; a release reads the device table's `AA0_FIXED`, which no row sets;
+**Where.** On in a release and a release candidate (`RD_AA0_FIXED_RC_DEFAULT`) where the three
+entries passed the self-test (the device table's `AA0_FIXED` also asks for it, no row sets it);
 off and not tested for a start after a lost one. `ICO_RD_AA0_FIXED=0|1|sabotage` is the tests'
 switch ([TESTING.md](TESTING.md)). Lines: `rd: aa0 fixed: asked, held until its start-up self-test
-passes (a release candidate's default): ...`, `rd: aa0 fixed: on (self-test passed: the entries at
+passes (the build's default, on in a release): ...`, `rd: aa0 fixed: on (self-test passed: the entries at
 240x206, 239x180 and 380x161 the same bytes as sprite_a1x_ps's loads, three forms each)` or `rd:
 aa0 fixed: off for the run (self-test failed at texel ... (the entry at 240x206))`, once `rd: aa0
 fixed: the softening's SCENE into AA0 (WxH) drawn with the box's taps at fixed offsets, frame F
@@ -309,13 +309,13 @@ crop, the title's 380 x 180, a tall 224 x 308), three DrawCB forms each, byte fo
 drawn with A and B the fit gives for the case's own sprite; sabotage draws them one sample point
 on.
 
-**Where.** On in a release candidate (`RD_AA0_ROWS_DEFAULT`, `ICO_RC_TOOLS`) behind its self-test;
-off in a release (no device-table column) and for a start after a lost one.
+**Where.** On in a release and a release candidate (`RD_AA0_ROWS_DEFAULT`) behind its self-test
+(no device-table column); off for a start after a lost one.
 `ICO_RD_AA0_ROWS=0|1|sabotage|leak` is the tests' switch ([TESTING.md](TESTING.md)). Not drawn in two
 under a bench row forcing another form, `sprite_a1x_ps` off, the one-tap row, DATE, a texture other
 than SCENE's colour, AA0 scaled or cropped, a jittered frame, steps no window holds, a refused fit.
-Lines: `rd: aa0 rows: asked, held until its start-up self-test passes (a release candidate's
-default): ...`, `rd: aa0 rows: on (self-test passed: N texels the same as sprite_a1x_ps's box at
+Lines: `rd: aa0 rows: asked, held until its start-up self-test passes (the build's default, on in a
+release): ...`, `rd: aa0 rows: on (self-test passed: N texels the same as sprite_a1x_ps's box at
 steps 240x206, 380x180 and 224x308, three forms each)` or `rd: aa0 rows: off for the run
 (self-test failed at texel ...)`, `rd: aa0 rows: ROWS 408x1440 made (RGBA16F, 4.5 MB)`, once `rd:
 aa0 rows: the softening's SCENE into AA0 (408x256, steps 240x206) drawn in two passes, ROWS
@@ -382,10 +382,10 @@ rows check) draws ROWBOX three times on the device (`fx_aura_rows_ps`, the fixed
 the PowerVR phone's Auto (512 at 4.617: 590) and an edge case (256 at 2 with U three GS texels past
 both ends: 262), and compares every texel; sabotage moves the fixed arm's U by a GS texel.
 
-**Where.** On in a release candidate (`RD_AURA_ROWS_DEFAULT`, `ICO_RC_TOOLS`) behind its self-test;
-off in a release (no device-table column) and for a start after a lost one.
+**Where.** On in a release and a release candidate (`RD_AURA_ROWS_DEFAULT`) behind its self-test
+(no device-table column); off for a start after a lost one.
 `ICO_RD_AURA_ROWS=0|1|sabotage` is the tests' switch ([TESTING.md](TESTING.md)). Lines: `rd: aura
-rows: asked, held until its start-up self-test passes (a release candidate's default): ...`, `rd:
+rows: asked, held until its start-up self-test passes (the build's default, on in a release): ...`, `rd:
 aura rows: on (self-test passed: N texels of ROWBOX the same as fx_aura_rows_ps's at steps 480, 590
 and 262, windows 16 and 24)` or `rd: aura rows: off for the run (self-test ...)`, once `rd: aura
 rows: the aura's SCENE into ROWBOX by fx_aura_rows16_ps (the box of 480 32nds, 16 loads a texel at
@@ -447,10 +447,10 @@ Pixel 4 XL's geometry (GS 816 at 3.75 x 3.214 with the crop of 9: steps 240 x 41
 forms each, with the pipelines of both made before anything is drawn, and compares every byte;
 sabotage moves the entry's U by a GS texel.
 
-**Where.** On in a release candidate (`RD_AURA_ALPHA_DEFAULT`, `ICO_RC_TOOLS`) behind its
-self-test; off in a release (no device-table column) and for a start after a lost one.
+**Where.** On in a release and a release candidate (`RD_AURA_ALPHA_DEFAULT`) behind its
+self-test (no device-table column); off for a start after a lost one.
 `ICO_RD_AURA_ALPHA=0|1|sabotage` is the tests' switch ([TESTING.md](TESTING.md)). Lines: `rd: aura
-alpha: asked, held until its start-up self-test passes (a release candidate's default): ...`, `rd:
+alpha: asked, held until its start-up self-test passes (the build's default, on in a release): ...`, `rd:
 aura alpha: on (self-test passed: N texels of WORK0 the same as fx_frame_ps's at steps 240 x 411,
 128 x 256 and 134 x 304, three forms each)`, or `rd: aura alpha: off for the run (self-test failed
 ...)` or `held for the run (self-test not run: ...)`; once `rd: aura alpha: the aura's AURA_WORK into
@@ -516,8 +516,8 @@ magnified with Gouraud colours and minified, and a random sheet of 3072 x 1536 a
 4 in the paused frame's style and another, and compares every byte; sabotage gives the entries'
 first band another vertex colour.
 
-**Where.** On in a release candidate (`RD_MENU_LEAN_DEFAULT`, `ICO_RC_TOOLS`) behind its
-self-test; off in a release and for a start after a lost one. `ICO_RD_MENU_LEAN=0|1|sabotage` is
+**Where.** On in a release and a release candidate (`RD_MENU_LEAN_DEFAULT`) behind its
+self-test; off for a start after a lost one. `ICO_RD_MENU_LEAN=0|1|sabotage` is
 the tests' switch ([TESTING.md](TESTING.md)). The twins of the start-up set's keys of the form are
 made with it once the self-test passed. Lines: `rd: menu lean: the pause menu's textured screen
 draws by their own entries (...): asked, held until its start-up self-test passes (a release
@@ -1068,8 +1068,8 @@ verdict names any entry that drew nothing (`not drawn (not used in play): ...`),
 drawn`.
 
 **Where.** `rd_replay_vu.c` asks it after the lean entries for each VU pass still on `vu_np_ps`. On
-in a release candidate (`RD_VU_PM_DEFAULT`) behind its self-test; off in a release and for a start
-after a lost one; off for the run where a pipeline of it cannot be made. `ICO_RD_VU_PM=0|1|held|
+in a release and a release candidate (`RD_VU_PM_DEFAULT`) behind its self-test; off for a start
+after a lost one and without dual-source blending (no two-pass build of the entries); off for the run where a pipeline of it cannot be made. `ICO_RD_VU_PM=0|1|held|
 sabotage` is the tests' switch ([TESTING.md](TESTING.md)). Lines: `rd: vu pm: the additive and
 subtractive VU passes (vu_np_ps's premultiplied forms) by lean entries (...): held until its
 start-up self-test passes (...)`, then `...: on (self-test passed: the same bytes on WxH texels in
@@ -1729,8 +1729,8 @@ only, so the texels drawn and the draws are the same.
 menu's in the lamps' list) makes the two modules and per entry draws the sprite three times into
 one random destination (the spec entry whole, the split with the lean entry inside, the spec entry
 whole again) at 3.75 x 3.214 and 2x, three DrawCB forms each, every byte compared.
-`ICO_RD_POST_LEAN=sabotage` moves the inside's U one source texel. On in a release candidate,
-off in a release; off for a start after a lost one.
+`ICO_RD_POST_LEAN=sabotage` moves the inside's U one source texel. On in a release and a release
+candidate behind that self-test; off for a start after a lost one.
 
 **Rows and lines.** The rc bench's "the glow's paste's inside by fx_paste_straight_ps (not its
 lean entry fx_paste_lean_ps)" and "the motion blur's inside by fx_straight_mblur_ps (not its lean

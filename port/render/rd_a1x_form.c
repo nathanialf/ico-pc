@@ -90,7 +90,7 @@ bool rd__a1x_form_asked(void)
                 : e == 2 ? "ICO_RD_A1X_FORM=sabotage"
                 : lost   ? "the loss ladder: a start after a lost one"
                 : row    ? "the device table's A1X_FORMS"
-                : rc     ? "a release candidate's default"
+                : rc     ? "the build's default, on in a release"
                          : "the build's default");
     }
     return s_fm.asked != 0;

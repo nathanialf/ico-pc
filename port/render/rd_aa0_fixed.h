@@ -44,9 +44,9 @@
  * on where all three passed.  Sabotage (ICO_RD_AA0_FIXED=sabotage) draws
  * each case through another case's entry, so it must refuse.
  *
- * Defaults: on in a release candidate (ICO_RC_TOOLS), held until the
- * self-test passes; a release reads the device table's AA0_FIXED, which no
- * row sets; off for a start after a lost one (ICO_LOSS_ROW).
+ * Defaults: on in a release and a release candidate, held until the
+ * self-test passes (the device table's AA0_FIXED also asks for it, no row
+ * sets it); off for a start after a lost one (ICO_LOSS_ROW).
  * ICO_RD_AA0_FIXED=0|1|sabotage (the tests' word, no config key) over all of
  * them.  The rc bench prices each form's entry (rd_bench.c). */
 #ifndef PORT_RENDER_RD_AA0_FIXED_H
@@ -62,11 +62,7 @@
 extern "C" {
 #endif
 
-#if defined(ICO_RC_TOOLS) && ICO_RC_TOOLS
-#define RD_AA0_FIXED_RC_DEFAULT 1
-#else
-#define RD_AA0_FIXED_RC_DEFAULT 0
-#endif
+#define RD_AA0_FIXED_RC_DEFAULT 1 /* on in a release too (behind its start-up self-test) */
 
 /* ICO_RD_AA0_FIXED: -1 unset, 0, 1, 2 sabotage */
 int rd__aa0_fixed_env(void);

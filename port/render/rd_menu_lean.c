@@ -431,7 +431,7 @@ static void stateNote(void)
                       : s_ml.env == 0        ? "ICO_RD_MENU_LEAN=0"
                       : s_ml.env == 1        ? "ICO_RD_MENU_LEAN=1"
                       : s_ml.env == 2        ? "ICO_RD_MENU_LEAN=sabotage"
-                      : RD_MENU_LEAN_DEFAULT ? "a release candidate's default"
+                      : RD_MENU_LEAN_DEFAULT ? "the build's default, on in a release"
                                              : "the build's default";
     if (!wanted()) {
         snprintf(line, sizeof(line), "off (%s)", how);

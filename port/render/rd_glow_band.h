@@ -33,8 +33,8 @@
  * the same integers in every texel the sum pass reads (and 0 in the
  * discarded columns the sum never reads), and WORK0 the same bytes.
  *
- * Defaults: on in a release candidate (ICO_RC_TOOLS) behind its start-up
- * self-test, off in a release; off for a start after a lost one
+ * Defaults: on in a release and a release candidate behind its start-up
+ * self-test; off for a start after a lost one
  * (ICO_LOSS_ROW).  ICO_RD_GLOW_BAND=0|1|sabotage (the tests' word, no
  * config key); sabotage leaves the self-test's banded arm one row short,
  * so the self-test must refuse and the unit stay off.  The self-test
@@ -59,11 +59,7 @@ extern "C" {
 
 struct IcoDrawCB;
 
-#if defined(ICO_RC_TOOLS) && ICO_RC_TOOLS
-#define RD_GLOW_BAND_DEFAULT 1
-#else
-#define RD_GLOW_BAND_DEFAULT 0
-#endif
+#define RD_GLOW_BAND_DEFAULT 1 /* on in a release too (behind its start-up self-test) */
 
 /* why a glow rows pass was drawn over every row (the 10 s line, --stats) */
 enum {
