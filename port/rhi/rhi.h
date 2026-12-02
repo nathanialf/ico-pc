@@ -319,6 +319,11 @@ typedef enum RhiShaderStage {
  * time (shader model 5.0 has no build-time compiler on the build hosts):
  * it receives the source file's name, the entry, the macros and the table
  * of embedded sources instead of a blob. */
+/* The most embedded sources a caller hands over (rd_replay.c's copy of the
+ * table); rhi_d3d11_shader_plan fails when port/shaders and the vendored
+ * headers hold more, as the table would past it. */
+#define RHI_SHADER_SOURCES_MAX 256
+
 typedef struct RhiShaderSource {
     const char *name; /* the file name as the sources include it ("common.hlsli") */
     const char *text;

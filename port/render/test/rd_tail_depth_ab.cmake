@@ -22,7 +22,10 @@
 #   - the same draws; arm 1 no more passes than arm 0 (form 2 may join an open pass), arm 2 as
 #     many;
 #   - arm 0's "stats: tail depth off" with 0 draws changed;
-#   - arm 1's "tail depth on (self-test passed", arm 2's the same with 0 draws without the depth;
+#   - arm 1's "tail depth on (self-test passed", arm 2's the same with 0 draws without the depth
+#     (where the self-test's way without the depth differed, "; without the depth refused: ...",
+#     arm 1 keeps the writes off alone: lavapipe's linear path draws the corners' band apart
+#     without a depth attached; printed);
 #   - sabotage: arm 1 "off" with its self-test failed and 0 draws changed;
 #   - the path ran: at the Pixel 4 XL's setting arm 1 shows the replays the fixture declares
 #     (tail_replays); a fixture no setting ran fails;
@@ -181,6 +184,9 @@ foreach(index IN LISTS names)
         endif()
       endforeach()
     endforeach()
+    if(test_1 MATCHES "without the depth refused: [^)]*")
+      message(STATUS "${tag}: arm 1's self-test ${CMAKE_MATCH_0} (the writes off alone)")
+    endif()
     message(STATUS "${tag}: ${np} targets, arm 1: ${replays_1} replays with the dead depth, ${changed_1} draws changed (${writes_1} writes off, ${nodepth_1} without the depth), passes ${passes_0} -> ${passes_1}")
   endforeach()
   if(NOT checked)

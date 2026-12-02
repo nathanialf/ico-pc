@@ -192,8 +192,12 @@ static void testTestShaders(void)
 /* ----------------------------------------------- the game's sources
  * The embedded table when the build has one, else port/shaders' files read
  * from the source tree (the same set embed_shaders.py takes: *.hlsl,
- * *.hlsli, *.h, sorted by name). */
-#define GAME_SOURCES_MAX 48
+ * *.hlsli, *.h, sorted by name). A source past the cap is counted, not
+ * dropped in silence: at 48 the 49th file and the vendored headers read
+ * after the directory were left out, and the include check failed on them. */
+#define GAME_SOURCES_MAX (RHI_SHADER_SOURCES_MAX + 1)
+
+static unsigned s_gameOver; /* sources past GAME_SOURCES_MAX, not read */
 
 static RhiShaderSource s_game[GAME_SOURCES_MAX];
 
@@ -223,6 +227,9 @@ static void loadGameSources(void)
         s_game[i].len = g_icoShaderSources[i].len;
         s_gameCount = i + 1;
     }
+    if (g_icoShaderSourceCount > GAME_SOURCES_MAX) {
+        s_gameOver = (unsigned)(g_icoShaderSourceCount - GAME_SOURCES_MAX);
+    }
     printf("rhi_d3d11_shader_plan_test: %u embedded sources\n", s_gameCount);
 #elif defined(ICO_GAME_SHADER_DIR) && !defined(_WIN32)
     /* the shader directory, then the vendored headers its sources include
@@ -236,10 +243,14 @@ static void loadGameSources(void)
     for (unsigned d = 0; d < sizeof(dirs) / sizeof(dirs[0]); d++) {
         DIR *dir = opendir(dirs[d]);
         struct dirent *e;
-        while (dir && (e = readdir(dir)) != NULL && s_gameCount < GAME_SOURCES_MAX) {
+        while (dir && (e = readdir(dir)) != NULL) {
             if (!(hasSuffix(e->d_name, ".hlsl") || hasSuffix(e->d_name, ".hlsli") ||
                   hasSuffix(e->d_name, ".h")) ||
                 strlen(e->d_name) >= sizeof(s_gameName[0])) {
+                continue;
+            }
+            if (s_gameCount >= GAME_SOURCES_MAX) {
+                s_gameOver++;
                 continue;
             }
             char path[1024];
@@ -275,6 +286,15 @@ static void testGameSources(void)
         printf("rhi_d3d11_shader_plan_test: no game sources in this build; skipped that part\n");
         return;
     }
+    CHECK(s_gameOver == 0, "%u sources past the test's cap of %d were not read (GAME_SOURCES_MAX)",
+          s_gameOver, GAME_SOURCES_MAX);
+    /* the renderer copies at most RHI_SHADER_SOURCES_MAX of the table for
+     * the Direct3D 11 compile (rd_replay.c shaderSources): the sources
+     * sorted after it would be missing from every include (at 32 the
+     * vendored headers and every source after snap_tile.hlsl were) */
+    CHECK(s_gameCount + s_gameOver <= RHI_SHADER_SOURCES_MAX,
+          "%u sources, the renderer's copy holds %d (RHI_SHADER_SOURCES_MAX)",
+          s_gameCount + s_gameOver, RHI_SHADER_SOURCES_MAX);
     char why[512];
     CHECK(d3d11_shader_check_sources(s_game, s_gameCount, why, sizeof(why)), "game sources: %s",
           why);

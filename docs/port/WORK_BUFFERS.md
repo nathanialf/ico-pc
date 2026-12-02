@@ -2172,7 +2172,11 @@ forms (the dim at As 0 and at 76, the brightness at 7, a fade at 126, the bars a
 write on, a band of corners apart under Cs As + Cd with the write on) through `sprite_ps` by the
 screen planner's passes over a random destination three ways (the depth attached with the game's
 writes, the depth attached with none, no depth) at 3040 x 1440 and at SCENE's own size, and
-compares every byte; sabotage draws the bars at FIX 0x7F without the depth. On in a release
+compares every byte, each form on its own: the second way decides the writes off, the third the
+depth off, so a device that draws a form apart without the depth (lavapipe's linear path on the
+corners' band) keeps the writes off with the depth attached. Without dual-source blending the
+two-pass blend's alpha pass writes no Z and is left as it is. Sabotage draws the bars at FIX 0x7F
+in the second and third ways (both forms refused). On in a release
 candidate (`RD_TAIL_DEPTH_DEFAULT`), off in a release and for a start after a lost one;
 `ICO_RD_TAIL_DEPTH=0|1|writes|sabotage` ([TESTING.md](TESTING.md)). The rc bench's exact rows `the
 last step's dead Z writes drawn and SCENE's depth attached (not left out)` and `the last step's
@@ -2180,13 +2184,16 @@ passes with SCENE's depth attached (its dead Z writes off)` draw the other way
 ([ANDROID_DIAGNOSTICS_BENCH.md](ANDROID_DIAGNOSTICS_BENCH.md#rows-that-keep-the-baselines-plans)).
 Lines: `rd: tail depth: asked, held until its start-up self-test passes (a release candidate's
 default): ...`; `rd: tail depth: on (self-test passed: 8758080 texels the same at 3040x1440 and
-SCENE's 3042x1440, six last-step forms each, ...)`; `rd: tail depth: off for the run (self-test
+SCENE's 3042x1440, six last-step forms each, ...)`, where the third way differed `...; without the
+depth refused: texel T, X Y, of case C, ...): the dead Z writes left out, the depth kept attached`;
+`rd: tail depth: off for the run (self-test
 failed at texel N, X Y, of case C, ...)`; once `rd: tail depth: SCENE's dead Z writes left out from
 list 11, frame F (...; reported once)`; once `rd: tail depth: a screen draw on SCENE drawn without
 its depth in list 11, frame F (...; reported once)`; a reason a replay kept the depth once each; the
 10 s `window: tail depth: R of S replays with SCENE's depth dead in the last step, W dead Z writes
 left out, D draws without the depth (P passes begun without it, J open passes joined without it;
-K draws kept on an open pass with it, L by their state); kept: ...; the depth attached: ...`;
+K draws kept on an open pass with it, L by their state); kept: ...; the depth attached: N the
+writes alone, N its self-test refused the depth off, ...`;
 `--stats`: `stats: tail depth on|off (self-test ...): R of S replays with SCENE's depth dead in the
 last step, C draws changed: W dead Z writes left out, D draws without the depth (P passes begun
 without it, J open passes joined)`. Tests: `rd_tail_depth`, `rd_tail_depth_ab`,

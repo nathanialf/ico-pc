@@ -63,8 +63,12 @@
  * sprite_ps over a random destination three ways: with SCENE's kind of
  * depth attached and the writes as the game sets them, with the depth and
  * every write off, and without the depth, at the Pixel 4 XL's 3040 x 1440
- * and at SCENE's own size, and compares every byte.  Sabotage
- * (ICO_RD_TAIL_DEPTH=sabotage): the bars at FIX 127 in the third arm.
+ * and at SCENE's own size, and compares every byte.  Each form has its own
+ * verdict: the second arm against the first decides form 1, the third arm
+ * form 2, and a device that draws a form apart without the depth (lavapipe's
+ * linear path on the corners' band) keeps form 1 with form 2 refused.
+ * Sabotage (ICO_RD_TAIL_DEPTH=sabotage): the bars at FIX 127 in the second
+ * and third arms, so both forms are refused and the unit is off.
  *
  * Defaults: on in a release candidate (ICO_RC_TOOLS) behind its self-test,
  * off in a release; never on a start after a lost one (ICO_LOSS_ROW above
@@ -76,7 +80,8 @@
  *
  * Lines:
  *   rd: tail depth: asked, held until its start-up self-test passes ...
- *   rd: tail depth: on (self-test passed: ...)     (the self-test)
+ *   rd: tail depth: on (self-test passed: ...)     (the self-test; "...; without
+ *       the depth refused: texel T, X Y, of case C, ..." where form 2 failed)
  *   rd: tail depth: off for the run (self-test failed at texel ...)
  *   rd: tail depth: SCENE's dead Z writes left out from list L, frame F
  *       (...; reported once)
@@ -127,6 +132,7 @@ enum {
     RD_TD2_WHY_OFF,      /* form 1 alone: ICO_RD_TAIL_DEPTH=writes or the bench's row */
     RD_TD2_WHY_TEXTURED, /* a textured screen draw on SCENE at a fractional scale */
     RD_TD2_WHY_OTHER,    /* a draw on SCENE that is no screen prim (a post sprite, a VU draw) */
+    RD_TD2_WHY_TEST,     /* its self-test's arm without the depth differed on this device */
     RD_TD2_WHY_COUNT
 };
 
@@ -167,7 +173,7 @@ int rd__tail_depth_env(const char *env);
 bool rd__tail_depth_asked(void);
 /* in force (form 1): asked or the bench's variant, the self-test passed */
 bool rd__tail_depth_on(void);
-/* form 2 wanted besides */
+/* form 2 wanted besides (and its own arm of the self-test passed) */
 bool rd__tail_depth_form2(void);
 /* the bench (rd_bench.c): 0 off, 1 form 1 alone, 2 both, -1 back */
 void rd__tail_depth_force(int v);

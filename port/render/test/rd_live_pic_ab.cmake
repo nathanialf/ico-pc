@@ -15,7 +15,10 @@
 #              "differs from its quiet redraw" with exactly that box and 256
 #              pixels, its two pictures written ("the difference saved:
 #              written: A and B", both there), and the why's condition line
-#              names no condition (none gives the live picture)
+#              names no condition (none gives the live picture); on a
+#              fixture the why may stop at the check's 40 s bound (exit 1)
+#              with none of the conditions tried giving it, and DUMP's (when
+#              there) must reach the verdict
 # The dumps: DUMP (rd_pixel's, may be absent) at the tool's own setting with
 # a 640x480 present, and the fixtures LIST names (a listed fixture that is
 # absent or does not expand to its pinned SHA-256 FAILS) at the PowerVR
@@ -50,6 +53,7 @@ endif()
 
 set(first TRUE)
 set(sameSeen 0)
+set(fullWhy 0)
 math(EXPR last "${ndumps} - 1")
 foreach(i RANGE ${last})
   list(GET dumps ${i} dump)
@@ -77,7 +81,16 @@ foreach(i RANGE ${last})
     set(first FALSE)
     set(log "${OUT}/d${i}-${fake}.txt")
     file(WRITE "${log}" "${out}\n--- stderr ---\n${err}")
-    if(NOT rc EQUAL 0)
+    # the fake on a fixture: the why may stop at the check's own time bound (ICO_LIVE_CAP_MS,
+    # 40 s, fixed): fx-phone-4657's redraw takes about 0.5 s on lavapipe at any present size, so
+    # three rounds of its 43 conditions do not fit (26 tried); the tool then exits 1.  Taken
+    # there alone, with no tried condition giving the live picture; the full verdict is
+    # required of DUMP's fake below
+    set(capped FALSE)
+    if(NOT rc EQUAL 0 AND fake EQUAL 1 AND NOT dump STREQUAL "${DUMP}" AND
+       out MATCHES "bench: live check: stopped at the bench's time cap")
+      set(capped TRUE)
+    elseif(NOT rc EQUAL 0)
       message(FATAL_ERROR "${dump} (fake ${fake}): the run exited ${rc} (${log}):\n${out}")
     endif()
     if(NOT out MATCHES "bench: live check: the picture of frame [0-9]+ taken as play drew it: replay [0-9]+, ([0-9]+)x([0-9]+)")
@@ -119,12 +132,24 @@ foreach(i RANGE ${last})
         message(FATAL_ERROR "${dump}: the saved picture ${f} is not there")
       endif()
     endforeach()
-    if(NOT out MATCHES "bench: live 1 \\| why \\(which condition gives the live picture, [0-9]+ rounds each\\): [^\n]*none of them gives the live picture")
+    if(capped)
+      if(NOT out MATCHES "bench: live 1 \\| why \\(which condition gives the live picture, [0-9]+ rounds each\\): stopped at the bench's time cap after ([0-9]+) of [0-9]+ conditions: no verdict \\(of those tried: 0 give the live picture every round, 0 in some\\)" OR CMAKE_MATCH_1 LESS 1)
+        message(FATAL_ERROR "${dump}: the fake's why, stopped at the time cap, named a condition "
+                            "or tried none (${log})")
+      endif()
+      message(STATUS "${dump}: the fake's why stopped at the time cap after ${CMAKE_MATCH_1} "
+                     "conditions, none of them the live picture")
+    elseif(NOT out MATCHES "bench: live 1 \\| why \\(which condition gives the live picture, [0-9]+ rounds each\\): [^\n]*none of them gives the live picture")
       message(FATAL_ERROR "${dump}: the fake's why named a condition or did not run (${log})")
+    else()
+      math(EXPR fullWhy "${fullWhy} + 1")
     endif()
     message(STATUS "${dump}: the fake caught, boxed (${x0},${y0}-${x1},${y1}) and saved")
   endforeach()
 endforeach()
+if(DUMP AND EXISTS "${DUMP}" AND fullWhy EQUAL 0)
+  message(FATAL_ERROR "no fake's why ran to its verdict (DUMP's must)")
+endif()
 if(sameSeen EQUAL 0)
   message(FATAL_ERROR "no dump's live picture was compared byte for byte with its quiet redraw "
                       "(every verdict above is a \"not compared\")")

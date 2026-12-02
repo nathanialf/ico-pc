@@ -5308,7 +5308,8 @@ uint32_t rd__enumerate_reachable_fog(RdPipeKeyInt *out, uint32_t max, uint32_t n
     s.ds.blend = RD_BLEND_LERP_AS;
     /* the shader of the path the self-test picks, or the override; the
      * local read's where the profile has it (rd_fog_path.c) */
-    const int local = g_rd.profile.fogLocal && g_rd.fs[RD_FS_FOG_LOCAL].id != 0;
+    const int local = g_rd.profile.fogLocal &&
+                      (g_rd.fs[RD_FS_FOG_LOCAL].id != 0 || g_rd.fsNoDual[RD_FS_FOG_LOCAL].id != 0);
     static const int kPaths[3] = {RD_FOG_INPLACE, RD_FOG_BUFFER, RD_FOG_LOCAL};
     for (int j = 0; j < 2 + local; j++) {
         RdDrawPass dp[2];
