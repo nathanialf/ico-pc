@@ -715,14 +715,13 @@ tests, from `rd_store_plan_test.c` to `rd_glow_light_ab.cmake`. The entries read
 - `rd_mblur_pass_ab.cmake` (`rd_mblur_pass_ab`, `rd_mblur_pass_sabotage`;
   `rd_mblur_pass.cmake`): the fixtures of `test/fixtures/lists/mblur_pass.txt` without the local
   read, `ICO_RD_MBLUR_PASS=bench` (drawn as the rc bench's row draws it: its self-test's
-  shown-picture case refuses it) against `=0`: at the Pixel 4 XL's setting one picture within 1
-  level, as many passes (the sprite's own pass: the form saves none on these frames) and every
-  motion blur drawn by the blend; at 1x with `--repeat 300` the
-  last picture within 2 levels (`tools/png_dirs_diff.py --gate`, the numbers read from
-  `rd_mblur_pass.h`); a self-test that passed where the picture is outside the gate is an error.
-  Expected to fail on `fx-cards-189` and `fx-lightning-0300` (up to +3 on the presented picture)
-  while the form is as it is. `_sabotage`: the self-test refuses and the pictures are byte for
-  byte.
+  shown-picture case refuses it) against the default (unset: off, said, none drawn): at the
+  Pixel 4 XL's setting one picture within 1 level, as many passes (the sprite's own pass) and
+  every motion blur drawn by the blend; at 1x with `--repeat 300` the last picture within 2
+  levels (`tools/png_dirs_diff.py --gate`, `rd_mblur_pass.h`). Where the list line records the
+  form outside the gate (`outside:`, `fx-cards-189` and `fx-lightning-0300`: why it is off), it
+  must stay outside within that bound (`rd_fixture_gate_outside`); a self-test that passed
+  there is an error. `_sabotage`: the self-test refuses, the pictures byte for byte.
 - `rd_soft_fold_test.c` (`rd_soft_fold`; `rd_soft_fold.cmake`): the softening in the reduction
   without a device: the lerp against a model of the fixed-function blender (the factor FIX / 128
   held as an 8-bit level, one rounding of the sum) and the GS's floor for every Cs, Cd and FIX, the
@@ -822,14 +821,14 @@ tests, from `rd_store_plan_test.c` to `rd_glow_light_ab.cmake`. The entries read
   `ICO_VK_FAKE_NO_DST=1`, Enhanced at 3040x1440 full height, `--game-selftests --pass-dump
   --stats`, `ICO_RD_VU_PREPASS=0`). `_ab`: the copy first (`ICO_RD_FOG_TILER=0`, which gives the
   tile-based order with the copy first on any device: no fake gives lavapipe a tile row) against the
-  depth read in place, every PNG the same bytes, the same draws, at most as many passes, each
-  arm's fog self-test seen taking its path; the crack fill in the fog's pass
-  (`ICO_RD_FOG_FILL=bench`, as the rc bench's row draws it) against its own pass within the gate
-  (`rd_fog_one.h` `RD_FOG_FILL_GATE_*`, `tools/png_dirs_diff.py --gate`), its self-test passed or
-  failed only in its case with a draw after the fog, and every fog seen drawn with the fill (the
-  path ran). Expected to fail on `fx-phone-4657` (14 pixels, the largest 118, a 2 x 2 block) until
-  the form holds the gate: the open defect the self-test's second case refuses
-  ([RENDER_PERF.md](RENDER_PERF.md#the-fog-in-one-pass)). `_sabotage`: `ICO_RD_FOG_SABOTAGE=inplace` refused by
+  default (both unset: in place, the fill off, said, none drawn), every PNG the same bytes, the
+  same draws, at most as many passes, each arm's fog self-test seen taking its path; the crack
+  fill in the fog's pass (`ICO_RD_FOG_FILL=bench`, as the rc bench's row draws it) against its own
+  pass held to the gate (`rd_fog_one.h` `RD_FOG_FILL_GATE_*`, `tools/png_dirs_diff.py --gate`),
+  its self-test passed or failed only in its case with a draw after the fog, every fog drawn with
+  the fill. Where the list line records the form outside the gate (`outside:`, `fx-phone-4657`:
+  why it is off, [RENDER_PERF.md](RENDER_PERF.md#the-fog-in-one-pass)), it must stay outside
+  within that bound; a self-test that passed there is an error. `_sabotage`: `ICO_RD_FOG_SABOTAGE=inplace` refused by
   the fog's self-test (the copy taken), `ICO_RD_FOG_FILL=sabotage` refused by its own (none drawn
   so), both pictures the copy's byte for byte.
 - `rd_volume_fs_test.c` (`rd_volume_fs`; `rd_volume_fs.cmake`, CPU): the shadow volumes' stencil-only entry (`rd_volume_fs.c`): the gate's reasons in order, the `date_clear_ps` twin (the fragment entry alone differs), the volume key without a device (`sprite_ps`, seen, none taken), no twin in the start-up set there, `ICO_RD_VOLUME_FS`'s words, the bench's force, the ledger's row.

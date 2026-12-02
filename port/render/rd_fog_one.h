@@ -42,8 +42,8 @@
  *    4-6 write theirs.  A texel that is no crack is the same bytes (the
  *    same fog arithmetic over the same colour); a crack whose end lists 4-6
  *    do not touch is the same bytes too.  Held to a measured gate per
- *    fixture (rd_fog_one_ab: tools/png_dirs_diff.py --gate, the numbers in
- *    rd_fog_one.cmake) and to a start-up self-test on the device
+ *    fixture (rd_fog_one_ab: tools/png_dirs_diff.py --gate, the numbers
+ *    below) and to a start-up self-test on the device
  *    (rd__fog_fill_selftest: a frame with cracks, replayed once with
  *    nothing between the fog and the fill, where the two orders must give
  *    the same bytes, and once with a blended draw of list 5 that writes its
@@ -120,7 +120,10 @@ void rd__fog_tiler_reset(void);
  *     (a crack is under a GS pixel wide; at 3.73 texels a GS pixel the
  *     fill's reach is 2 texels, so two crossing 2-texel cracks can make
  *     one: the gate is kept as ruled, rd_fog_one_ab's fx-phone-4657 is
- *     outside it, the open defect above);
+ *     outside it, the open defect above and the reason the fill is off by
+ *     default; its measured bound is recorded on its line of
+ *     test/fixtures/lists/fog_one.txt, outside:..., which the A/B holds it
+ *     to);
  *   - pixels differing at all at most RD_FOG_FILL_GATE_ANY_PPM a million;
  *   - the shown targets (SCENE, DISPLAY, the presented picture) at most
  *     RD_FOG_FILL_GATE_SHOWN_WIDE wide pixels: 500 a million of the Pixel

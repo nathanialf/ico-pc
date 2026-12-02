@@ -2155,8 +2155,13 @@ GS's MODULATE floors it). `ICO_RD_MBLUR_PASS=sabotage` draws Cs not premultiplie
 **Its gate does not hold on the shown picture.** The form's error is +1 where the source is
 above the destination (a trail is), one-sided, and the effects after it scale it: the glow's
 bright pass, the aura, the softening, the reduction's tint (up to 156/128 on these fixtures).
-`rd_mblur_pass_ab` measured the presented picture of `fx-cards-189` and `fx-lightning-0300` at
-the Pixel 4 XL's setting up to +3 (B always brighter), `fx-title-dark-0300` byte for byte. The
+`rd_mblur_pass_ab` measured the presented picture of `fx-cards-189` and `fx-lightning-0300`
+outside the gate on lavapipe: the largest difference 2 at the Pixel 4 XL's setting (3,792 and
+11,771 pixels beyond a level, 2 x 2 blocks among them) and 3 and 4 after 300 pictures at 1x;
+`fx-title-dark-0300` within the gate at both. The A/B holds those two to the measured bounds
+(the `outside:` words on their lines of `lists/mblur_pass.txt`): worse fails it, and so does a
+change that brings them inside the gate, until the fixture joins those that hold and the default
+is reconsidered. The
 self-test's shown case refuses it for that reason (under every blender model of the unit test
 its cells are within a level on SCENE and 2 apart after the tint), so the device table's
 `MBLUR_PASS` must not turn it on for any device; the rc bench's priced row still draws it where
@@ -2617,7 +2622,11 @@ difference is the contrast between the end and what lay in the crack, not a leve
 block: at the Pixel 4 XL's play scale (3.73) the fill's reach is 2 texels
 (`rd__crack_fill_reach`, ceil(scale / 2)), so cracks of 2 texels on both axes are the fill's own
 case, where the gate assumed a crack under a texel wide. The self-test's first frame had nothing
-after the fog, so it could not show this; its second case is built from this situation. Which of
+after the fog, so it could not show this; its second case is built from this situation. The A/B
+holds `fx-phone-4657` to its measured state (the `outside:` word on its line of
+`lists/fog_one.txt`: the largest difference 118, at most 24 wide pixels in a target, 3 targets
+outside the gate): worse fails it, and so does a change that brings it inside the gate, until the
+fixture joins those that hold and the default is reconsidered. Which of
 the frame's draws after the fog wrote those depths is not read here (the decisive run: the dump's
 lists 4-6 replayed with `--pass-dump` after each list).
 

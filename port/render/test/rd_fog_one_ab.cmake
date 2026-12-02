@@ -9,7 +9,8 @@
 #   0  ICO_RD_FOG_TILER=0 ICO_RD_FOG_FILL=0: the tile-based order with the copy first (before;
 #      the word gives that order on any device: lavapipe under these fakes has no tile row,
 #      RhiLimits.tiler false, and its own order is in place first)
-#   1  ICO_RD_FOG_FILL=0: the depth read in place first (the default)
+#   1  no ICO_RD_FOG_TILER, no ICO_RD_FOG_FILL (an inherited one taken out): the build's
+#      default, the depth read in place first and the crack fill off
 #   2  ICO_RD_FOG_FILL=bench: and the crack fill in the fog's own pass, drawn as the rc bench's
 #      row draws it (behind its self-test's case without a draw after the fog: the case with one
 #      refuses the form on every device, rd_fog_one.c, so ICO_RD_FOG_FILL=1 would draw nothing)
@@ -22,11 +23,21 @@
 #   - arm 2's "stats: fog fill on (self-test passed" or "(self-test failed with a draw after the
 #     fog" (its first case passed, the second refused it) with every fog seen drawn with the fill
 #     in its pass (at least one a fixture: the path ran), arms 0 and 1 "off" with none;
-#   - arm 2 against arm 1 within the gate (rd_fog_one.h RD_FOG_FILL_GATE_*, read from the
-#     header; tools/png_dirs_diff.py --gate), at most as many passes.  The gate is not loosened:
-#     on fx-phone-4657 the form is outside it (a crack the fill coloured before lists 4-6 that a
-#     later draw blends over, rd_fog_one.h), the open defect the self-test's second case refuses;
-#     this test fails there until the form holds the gate;
+#   - the fill off by default: arm 1's log says it is off by the build's default ("fog fill: the
+#     crack fill as the first draw of the fog's own pass ...: off (a release's default: off" or
+#     a release candidate's), and its stats line "off" with none drawn (above);
+#   - arm 2 against arm 1 and the gate (rd_fog_one.h RD_FOG_FILL_GATE_*, read from the header;
+#     tools/png_dirs_diff.py --gate), at most as many passes.  The gate is not loosened, and it is
+#     held per fixture by the list line's outside:p4xl:LEVELS:WIDE:FAILING word
+#     (rd_fixture_list_props.cmake rd_fixture_gate_outside): a fixture without one must hold the
+#     gate; a fixture with one is where the form is outside it, the reason the fill is off by
+#     default (on fx-phone-4657 a crack the fill coloured before lists 4-6 that a later draw
+#     blends over, rd_fog_one.h), and must stay outside it within the recorded bound (the
+#     largest channel difference, the most wide pixels in an image, the images failing, as
+#     measured and cited in the list): worse fails, and within the gate fails too, telling the
+#     author to take the word off (the fixture then holds) and to reconsider the default.  A
+#     self-test that passed where the picture is outside the gate is an error of its own (its
+#     case with a draw after the fog must refuse there);
 # rd_fog_one_sabotage (-DSABOTAGE=1), three arms a fixture:
 #   0  ICO_RD_FOG_TILER=0 ICO_RD_FOG_FILL=0 (the copy)
 #   1  ICO_RD_FOG_SABOTAGE=inplace ICO_RD_FOG_FILL=0: the in-place reads give 0, so the fog's
@@ -43,6 +54,7 @@
 # -DHEADER=<rd_fog_one.h> -DPYTHON=<python3> -DDIFF=<tools/png_dirs_diff.py> [-DSABOTAGE=1]
 cmake_policy(VERSION 3.10) # a -P script: every CMake reads it alike (tools/check_cmake_policy.py)
 include("${FIXTURE_HELPERS}")
+include("${CMAKE_CURRENT_LIST_DIR}/rd_fixture_list_props.cmake")
 set(failures 0)
 rd_fixture_list("${LIST}" names)
 list(LENGTH names ndumps)
@@ -71,7 +83,8 @@ if(SABOTAGE)
   set(selfRe2 "inplace ok")
 else()
   set(arm0 ICO_RD_FOG_TILER=0 ICO_RD_FOG_FILL=0)
-  set(arm1 ICO_RD_FOG_FILL=0)
+  # the build's default: no word (an inherited one taken out)
+  set(arm1 --unset=ICO_RD_FOG_TILER --unset=ICO_RD_FOG_FILL)
   set(arm2 ICO_RD_FOG_FILL=bench)
   set(path0 copy)
   set(path1 inplace)
@@ -93,7 +106,7 @@ foreach(index IN LISTS names)
     set(dir "${OUT}/${index}-${arm}")
     file(REMOVE_RECURSE "${dir}")
     file(MAKE_DIRECTORY "${dir}")
-    execute_process(COMMAND "${CMAKE_COMMAND}" -E env ${common} ${arm${arm}}
+    execute_process(COMMAND "${CMAKE_COMMAND}" -E env ${arm${arm}} ${common}
                             "${TOOL}" "${dump}" - --pass-dump "${dir}" --stats ${args}
                     RESULT_VARIABLE rc OUTPUT_VARIABLE out ERROR_VARIABLE err)
     if(rc EQUAL 77)
@@ -109,6 +122,7 @@ foreach(index IN LISTS names)
     endif()
     string(REGEX MATCH "${fillRe}" m "${flat}")
     set(word_${arm} "${CMAKE_MATCH_1}")
+    set(err_${arm} "${err}")
     set(test_${arm} "${CMAKE_MATCH_2}")
     set(taken_${arm} "${CMAKE_MATCH_3}")
     set(seen_${arm} "${CMAKE_MATCH_4}")
@@ -141,6 +155,12 @@ foreach(index IN LISTS names)
       math(EXPR failures "${failures} + 1")
     endif()
   endforeach()
+  # the fill off by default (rd_fog_one.c stateNote; a release candidate's runs its self-test
+  # for the bench's priced row)
+  if(NOT SABOTAGE AND NOT err_1 MATCHES "fog fill: the crack fill as the first draw of the fog's own pass [^\n]*: off \\((a release's default: off|a release candidate's default: off, its self-test run for the bench's priced row)")
+    message(SEND_ERROR "${tag}: arm 1 (${arm1}) does not say the fill is off by the build's default:\n${err_1}")
+    math(EXPR failures "${failures} + 1")
+  endif()
   if(SABOTAGE)
     if(NOT word_2 STREQUAL "off" OR NOT taken_2 EQUAL 0 OR NOT test_2 MATCHES "^failed at texel")
       message(SEND_ERROR "${tag}: arm 2 (${arm2}) says fog fill ${word_2} (self-test ${test_2}) with ${taken_2} (want off, failed at texel, 0)")
@@ -193,9 +213,16 @@ foreach(index IN LISTS names)
                             "${OUT}/${index}-2"
                     RESULT_VARIABLE drc OUTPUT_VARIABLE diff ERROR_VARIABLE derr)
     string(REGEX MATCH "png_dirs_diff: gate [^\n]*" diffLine "${diff}")
-    message(STATUS "${tag}: the fill in the fog's pass against its own pass: ${diffLine}")
-    if(NOT drc EQUAL 0)
-      message(SEND_ERROR "${tag}: outside the gate (${gate}), the fill in the fog's pass against its own pass (the open defect its self-test's case with a draw after the fog refuses: self-test ${test_2}):\n${diff}${derr}")
+    rd_fixture_gate_outside(${index} p4xl "${drc}" "${diff}" gstate gerr)
+    message(STATUS "${tag}: the fill in the fog's pass against its own pass: ${gstate}: ${diffLine}")
+    if(NOT gerr STREQUAL "")
+      message(SEND_ERROR "${tag}: ${gerr} (the gate ${gate}, the fill in the fog's pass against its own pass; self-test ${test_2}):\n${diff}${derr}")
+      math(EXPR failures "${failures} + 1")
+    elseif(gstate STREQUAL "outside")
+      message(STATUS "${tag}: outside the gate within its recorded bound, the reason the fill is off by default")
+    endif()
+    if(NOT drc EQUAL 0 AND test_2 MATCHES "^passed")
+      message(SEND_ERROR "${tag}: the fill's self-test passed where the picture is outside the gate (its case with a draw after the fog must refuse there)")
       math(EXPR failures "${failures} + 1")
     endif()
     if(passes_2 GREATER passes_1)

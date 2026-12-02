@@ -78,13 +78,16 @@
  * where the source is above the destination (a trail is), one-sided, and
  * the effects after it (the glow's bright pass, the aura, the softening,
  * the reduction's tint up to 156/128 on the A/B's fixtures) scale it: the
- * host A/B (rd_mblur_pass_ab, the Pixel 4 XL's setting) measured up to +3
- * on the presented picture of fx-cards-189 and fx-lightning-0300, B always
- * brighter.  The self-test's shown case refuses it for that reason on
- * every blender whose +1 reaches its cells, so no device-table row may
- * turn it on; the rc bench's priced row still draws it where SCENE alone
- * held the gate (rd__mblur_pass_bench_ok), and ICO_RD_MBLUR_PASS=bench
- * draws it so for the A/B.
+ * host A/B (rd_mblur_pass_ab on lavapipe) measured the presented picture of
+ * fx-cards-189 and fx-lightning-0300 outside the gate, up to 2 levels at
+ * the Pixel 4 XL's setting and 3 and 4 after 300 pictures at 1x, with
+ * their bounds recorded on the fixtures' lines of
+ * test/fixtures/lists/mblur_pass.txt (outside:...), which the A/B holds
+ * them to: the reason this is off by default.  The self-test's shown case
+ * refuses it for that reason on every blender whose +1 reaches its cells,
+ * so no device-table row may turn it on; the rc bench's priced row still
+ * draws it where SCENE alone held the gate (rd__mblur_pass_bench_ok), and
+ * ICO_RD_MBLUR_PASS=bench draws it so for the A/B.
  *
  * Defaults: off everywhere.  On the Pixel 4 XL (Adreno 640, no local read)
  * the rc bench priced this form 42.8 ms slower a picture than the swap it

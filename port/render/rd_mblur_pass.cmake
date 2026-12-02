@@ -7,9 +7,12 @@
 # on the CPU within the drift bound, the 10 s line's text.
 # rd_mblur_pass_ab (test/rd_mblur_pass_ab.cmake): the fixtures of
 # test/fixtures/lists/mblur_pass.txt at the Pixel 4 XL's setting without the local read (one
-# picture, the picture gate) and at 1x with --repeat 300 (the drift gate), ICO_RD_MBLUR_PASS=1
-# against =0; rd_mblur_pass_sabotage (ICO_RD_MBLUR_PASS=sabotage): the self-test refuses and the
-# pictures are byte for byte.  No device: SKIP.
+# picture, the picture gate) and at 1x with --repeat 300 (the drift gate),
+# ICO_RD_MBLUR_PASS=bench against the build's default (off: none drawn), each fixture and setting
+# held to the gate or, where the list line records it outside (outside:...), to that recorded
+# bound, the reason the unit is off by default; rd_mblur_pass_sabotage
+# (ICO_RD_MBLUR_PASS=sabotage against =0): the self-test refuses and the pictures are byte for
+# byte.  No device: SKIP.
 target_sources(ico_render PRIVATE rd_mblur_pass.c)
 
 add_executable(rd_mblur_pass_test test/rd_mblur_pass_test.c)

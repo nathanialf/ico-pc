@@ -21,9 +21,11 @@ endif()
 
 # rd_fog_one_ab and rd_fog_one_sabotage (test/rd_fog_one_ab.cmake): the fixtures of
 # test/fixtures/lists/fog_one.txt at the Pixel 4 XL's setting (the tile fakes without the local
-# read, 3040x1440, the game's self-tests): the depth read in place against its copy byte for
-# byte, the crack fill in the fog's pass against its own pass within the gate (rd_fog_one.h
-# RD_FOG_FILL_GATE_*), each path seen to run; the sabotage: the in-place read giving 0 refused by
+# read, 3040x1440, the game's self-tests): the depth read in place (the build's default, the
+# fill off) against its copy byte for byte, the crack fill in the fog's pass against its own pass
+# within the gate (rd_fog_one.h RD_FOG_FILL_GATE_*) or, where the list line records it outside
+# (outside:...), within that recorded bound, the reason the fill is off by default, each path seen
+# to run; the sabotage: the in-place read giving 0 refused by
 # the fog's self-test, fog_crack_ps's shift left out refused by its own, both pictures the
 # copy's byte for byte.  No device: SKIP.
 include(rd_fixture.cmake)
