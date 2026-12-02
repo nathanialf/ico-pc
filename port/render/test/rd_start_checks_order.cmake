@@ -4,9 +4,7 @@
 # rule watched (ICO_RD_CHECKS_WATCH=1) and the native draw held until its own check
 # (ICO_RD_NATIVE_DRAW=held).  Two runs: ICO_RD_VU_LEAN=held (the build's way) and =leak (the
 # tests' mutant: the lean entries taken during the other start-up checks).  Held to: the held
-# run's round line ("start-up checks: N of 72 in the fixed order ... | 0 out of order | 0 made or
 # run's round line ("start-up checks: N of M in the fixed order ... | 0 out of order | 0 made or
-# run's round line ("start-up checks: N of 73 in the fixed order ... | 0 out of order | 0 made or
 # drawn by a unit during another's check, ...") and its times line naming the checks the tool
 # runs (blend, VU skin check, native draw, DATE, crack fill swap, lamps, fog, fog fill, and the
 # table's last ones: mblur axis, tail depth, vu early, glow band), and no "never begun" line (a
@@ -42,13 +40,9 @@ foreach(run held leak)
   endif()
   set(log "${out}${err}")
   if(run STREQUAL "held")
-    if(log MATCHES "rd: start-up checks: ([0-9]+) of 72 in the fixed order[^\n]*")
-endif()
     # M is the table's own count (RD_CHECK_COUNT), never typed here: a check added to
     # rd_start_checks.h changes no line of this script
     if(log MATCHES "rd: start-up checks: ([0-9]+) of ([0-9]+) in the fixed order[^\n]*")
-endif()
-    if(log MATCHES "rd: start-up checks: ([0-9]+) of 73 in the fixed order[^\n]*")
       set(round "${CMAKE_MATCH_0}")
       message(STATUS "held: ${round}")
       if(NOT round MATCHES "\\| 0 out of order \\| 0 made or drawn by a unit during another's check")

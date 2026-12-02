@@ -31,14 +31,13 @@
  * destination at its GS size at scale 1 (WORK0 is, checked as FEED128 is)
  * read through that box; nothing in it is the aura's.
  *
- * Defaults: on in a release and a release candidate behind its self-test;
- * off for a start after a lost one (ICO_LOSS_ROW).  ICO_RD_GLOW_BOX=0|1|
- * Defaults: on in a release candidate (ICO_RC_TOOLS), off in a release;
- * off for a start after a lost one (ICO_LOSS_ROW); asked, it is held until
- * its own start-up self-test (rd__glow_box_selftest) drew both forms on the
- * device byte for byte.  ICO_RD_GLOW_BOX=0|1|
- * sabotage (the tests' word, no config key); sabotage draws the rows pass
- * one GS texel of U on, so the pictures must change.  The rc bench's row
+ * Defaults: on in a release and a release candidate; off for a start after
+ * a lost one (ICO_LOSS_ROW); asked, it is held until its own start-up
+ * self-test (rd__glow_box_selftest) drew both forms on the device byte for
+ * byte.  ICO_RD_GLOW_BOX=0|1|sabotage|checksabotage (the tests' words, no
+ * config key); sabotage draws the rows pass one GS texel of U on in play, so
+ * the pictures must change; checksabotage does so in the self-test alone,
+ * which must then fail.  The rc bench's row
  * draws the reduction the other way (rd_bench.c RD_BENCH_S_GLOW_BOX). */
 #ifndef PORT_RENDER_RD_GLOW_BOX_H
 #define PORT_RENDER_RD_GLOW_BOX_H

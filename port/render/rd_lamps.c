@@ -901,16 +901,10 @@ void rd__lamps_init(void)
     rd__post_lean_init();      /* the paste's and the motion blur's lean entries: nothing made */
     rd__mblur_axis_init();     /* the motion blur's inside by its table: nothing made here */
     rd__adrop_init();          /* the composites' alpha passes not drawn (rd_alpha_drop.c) */
-    rd__fog_fill_init();       /* the crack fill in the fog's pass, fog_crack_ps (rd_fog_one.c) */
-    rd__fog_straight_init();   /* the fog's one case by its own entry: nothing made here */
-    rd__glow_straight_init();  /* the paste, mask, constant fold straight: nothing made here */
-    rd__aa0_rows_init();       /* the softening's AA0 in two steps: nothing made here */
-    rd__aura_rows_init();      /* the aura's rows at fixed taps: nothing made here */
     rd__count_straight_init(); /* the shadow count by a fixed window: nothing made here */
     rd__depth_alone_init();    /* the depth copied without its stencil: nothing made here */
     rd__glow_box_init();       /* the glow's reduction in two passes: its counts */
     rd__aura_alpha_init();     /* the aura's AURA_WORK into WORK0 at fixed taps: nothing made */
-    rd__adrop_init();          /* the composites' alpha passes not drawn (rd_alpha_drop.c) */
     rd__volume_fs_init();  /* the volumes' stencil-only entry: this renderer's (rd_volume_fs.c) */
     rd__comp_spec_init();  /* the shadow composites' own entry (rd_comp_spec.c) */
     rd__vl_init();         /* list 0's no-planes passes by lean entries (rd_vu_lean.c) */
@@ -2070,33 +2064,6 @@ void rd__lamps_shutdown(void)
     rd__mlean_shutdown();          /* its modules (rd_menu_lean.c) */
     rd__post_lean_shutdown();      /* its modules (rd_post_lean.c) */
     rd__mblur_axis_shutdown();     /* its module and AXIS (rd_mblur_axis.c) */
-    rd__comp_spec_shutdown();      /* sprite_comp_ps's module (rd_comp_spec.c) */
-    msFree();                      /* the 4-sample pair (LOWRESMS) */
-    msFree();                      /* the 4-sample pair (LOWRESMS) */
-    rd__glow_blur_shutdown();      /* its table texture (rd_glow_blur.c) */
-    rd__paste_spec_shutdown();     /* fx_paste_ps's module (rd_paste_spec.c) */
-    rd__reduce_spec_shutdown();    /* fx_reduce_ps's module (rd_reduce_spec.c) */
-    rd__reduce_hw_shutdown();      /* sprite_reduce_ps's modules (rd_reduce_hw.c) */
-    rd__flat_hw_shutdown();        /* sprite_flat_ps's modules (rd_flat_hw.c) */
-    rd__mblur_spec_shutdown();     /* fx_mblur_ps's module (rd_mblur_spec.c) */
-    rd__mblur_local_shutdown();    /* fx_local_mblur_ps's module (rd_mblur_local.c) */
-    rd__soft_fold_shutdown();      /* soft_fold_ps's module, SCENE's copy (rd_soft_fold.c) */
-    rd__const_spec_shutdown();     /* fx_const_ps's module (rd_const_spec.c) */
-    rd__mask_spec_shutdown();      /* fx_mask_ps's module (rd_mask_spec.c) */
-    rd__vl_shutdown();             /* vu_np_lean_ps's modules (rd_vu_lean.c) */
-    rd__a1x_hw_shutdown();         /* sprite_a1x_ps's modules (rd_a1x_hw.c) */
-    rd__fx_plain_shutdown();       /* fx_plain_ps's module (rd_fx_plain.c) */
-    rd__fx_blend_shutdown();       /* fx_blend_ps's module (rd_fx_blend.c) */
-    rd__fx_box_shutdown();         /* fx_box9x13_ps's module (rd_fx_box.c) */
-    rd__mblur_forms_shutdown();    /* fx_mblur_forms_ps's module (rd_mblur_forms.c) */
-    rd__mbg_shutdown();            /* fx_mblur_gather_ps's module (rd_mblur_gather.c) */
-    rd__fx_straight_shutdown();    /* the straight-line entries' modules (rd_fx_straight.c) */
-    rd__sstr_shutdown();           /* the sprites' straight-line entries (rd_sprite_straight.c) */
-    rd__fog_fill_shutdown();       /* fog_crack_ps's modules (rd_fog_one.c) */
-    rd__fog_straight_shutdown();   /* fog_straight_ps's module (rd_fog_straight.c) */
-    rd__glow_straight_shutdown();  /* their straight-line modules (rd_glow_straight.c) */
-    rd__aa0_rows_shutdown();       /* ROWS, its modules (rd_aa0_rows.c) */
-    rd__aura_rows_shutdown();      /* its modules (rd_aura_rows.c) */
     rd__count_straight_shutdown(); /* its modules (rd_count_straight.c) */
     rd__aura_alpha_shutdown();     /* its module (rd_aura_alpha.c) */
     rd__comp_spec_shutdown();      /* sprite_comp_ps's module (rd_comp_spec.c) */
