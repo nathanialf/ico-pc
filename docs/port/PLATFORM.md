@@ -1154,11 +1154,20 @@ gets it), a second attempt places the word **by content, not proven**: the windo
 read-only data place it there, when they are not one repeated byte (zeros, 0xff or other fill,
 whose place says nothing of an object; "exactly once" turns away most other common patterns
 itself) and the record holds no page word of that value (an ADRP of a function with a live
-frame makes such a page: the page rule decides it, never the bytes). An 8-byte coincidence
+frame makes such a page: the page rule decides it, never the bytes). When those bytes lie at
+two to eight places here, the one place with the saving build's neighbour is taken, when exactly
+one has it: the named item nearest below it is the one the record names for the word (one item
+of that name here, ending at or before the word's offset from it there), and the place lies
+inside no named item (the end of a sized item counts as outside it). The record's window itself
+says the word lay inside no named item in the saving build, since a word inside a variable or a
+named constant is recorded by its name; a place inside a named item here (a new shader's code
+words that happen to hold the same 8 bytes) is another object. An 8-byte coincidence
 could misplace a live pointer, which would show as wrong behaviour after the resume. Each
 placement is logged: `state: the read-only word 0x.. (<symbol>+0x.. in the saving build), a word
 of <region> at 0x.., placed at 0x.. (<symbol>+0x.. here) by its N bytes from the word on (<bytes>...)
-alone (not proven): its two-sided window is found nowhere here`, and the resume's line counts
+alone (not proven): its two-sided window is found nowhere here`, with `(not proven; they lie at N
+places here, this one alone after <symbol> as in the saving build and inside no named item)`
+when the neighbour chose among places, and the resume's line counts
 them (`N words placed by forward bytes alone, not proven`). The Save states page's verdict
 goes through the same check, so such a slot is listed as resuming. Otherwise the refusal says
 where the save found the word and whether its bytes from the word on lie here once or more
