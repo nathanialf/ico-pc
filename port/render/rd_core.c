@@ -1012,7 +1012,8 @@ bool rd__target_create_gpu(RdTargetRec *t, const char *name)
         /* the fog's local read (RD_FOG_LOCAL): the scene-class depth read
          * by its own pass as an input attachment, where the profile has it */
         if (g_rd.profile.fogLocal && rhi_limits()->localRead && namedSlot >= 0 &&
-            sceneClass(namedSlot) && g_rd.fs[RD_FS_FOG_LOCAL].id) {
+            sceneClass(namedSlot) &&
+            (g_rd.fs[RD_FS_FOG_LOCAL].id || g_rd.fsNoDual[RD_FS_FOG_LOCAL].id)) {
             dsUsage |= RHI_TEX_INPUT_ATTACHMENT;
             t->dstUsage |= RD_DST_USAGE_LOCAL_DEPTH;
         }

@@ -4552,9 +4552,9 @@ void rd__fog_lut_upload(const RdFrame *f, int keep)
 static bool fogLocalFor(const Replay *r, uint32_t zid, const RdTargetRec *tz, const RdTargetRec *tc)
 {
     return g_rd.fogPath == RD_FOG_LOCAL && zid == r->st.color && tz == tc &&
-           depthWantsReadable(tc, tz) && g_rd.layoutLocal.id && g_rd.fs[RD_FS_FOG_LOCAL].id &&
-           (!g_rd.noDual || g_rd.fsNoDual[RD_FS_FOG_LOCAL].id) && !s_ms.active &&
-           !(s_ms.want > 1u && !s_ms.ended) && g_rd.dstMode == RD_BLEND_EXACT_OFF;
+           depthWantsReadable(tc, tz) && g_rd.layoutLocal.id &&
+           (g_rd.noDual ? g_rd.fsNoDual[RD_FS_FOG_LOCAL].id : g_rd.fs[RD_FS_FOG_LOCAL].id) &&
+           !s_ms.active && !(s_ms.want > 1u && !s_ms.ended) && g_rd.dstMode == RD_BLEND_EXACT_OFF;
 }
 
 static void doFog(Replay *r, const RdFrame *f, const RdCmd *c)

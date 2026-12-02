@@ -194,11 +194,17 @@ bool rd__fog_path_supported(int path)
 }
 
 /* the local read where the profile has it, with the pieces it needs (the
- * device's local read, the shader, rd_replay.c's layout) */
+ * device's local read, the shader in either build, rd_replay.c's layout).
+ * A device without dual-source blending makes fog_lut_local_ps's _nodual
+ * build alone (rd_replay.c rd__gpu_init), the one its fog draws through:
+ * reading g_rd.fs alone left every such device on the in-place path where
+ * a device with the feature, and the rc bench's rows without it, take the
+ * local read (rd_nodual_bench_ab_local: 1 or 2 passes more) */
 bool rd__fog_local_offered(void)
 {
     return g_rd.hasDevice && g_rd.profile.fogLocal && rhi_limits()->localRead &&
-           rhi_backend() == RHI_BACKEND_VULKAN && g_rd.fs[RD_FS_FOG_LOCAL].id &&
+           rhi_backend() == RHI_BACKEND_VULKAN &&
+           (g_rd.fs[RD_FS_FOG_LOCAL].id || g_rd.fsNoDual[RD_FS_FOG_LOCAL].id) &&
            g_rd.layoutLocal.id;
 }
 
