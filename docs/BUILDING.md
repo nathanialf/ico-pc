@@ -1052,7 +1052,9 @@ The gate is mechanical at every step:
   executables): for a release label the row's English text, "Share a bug report", must be absent
   (UTF-8 and UTF-16), and so must the bench's line marks `window: bench: ` and `bench: frame `
   and the remote's `window: remote: ` and `IcoRemote`;
-  for an rc label the row's text must be present; the script fails otherwise. CI's debug APK is
+  for an rc label the row's text must be present; for either, the native draw's start line
+  (`native draw: on: the build's default, on in a release`) must be present, as the native draw
+  is on by default in every build; the script fails otherwise. CI's debug APK is
   checked the same way with the label `ci`.
 - In the sources, the row, its strings in all seven tables, the host's handler and the JNI call are
   inside `#if ICO_RC_TOOLS` (`port/ui/settings.h` and `strings.h` default it to 0);

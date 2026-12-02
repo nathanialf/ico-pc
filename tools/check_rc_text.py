@@ -35,8 +35,9 @@ check also looks for the rc bench's line marks (BENCH_MARKS: the window's
 "window: bench: " lines, port/platform/window_bench.c, and the tables'
 "bench: frame ", port/platform/bench_plan.c), which only an rc build's
 Android program holds, so they are not asked for by the present check, the
-native draw's release candidate default's start line (NATIVE_MARKS,
-port/render/rd_native.c), the flicker watch's and its cut watch's line marks (FLICK_MARKS:
+native draw's old release candidate default's start line (NATIVE_MARKS,
+port/render/rd_native.c: in no build since the native draw is on in a
+release too), the flicker watch's and its cut watch's line marks (FLICK_MARKS:
 port/render/rd_live_flick.c, port/platform/window_live.c; a release program
 links neither: ico_render is a static library and only the rc window and
 rd_replay_tool turn the watch on), the remote's line marks and its system log
@@ -50,7 +51,14 @@ start line gives for a release candidate's own default (RC_WORDS_MARKS:
 port/render/rd_rc_words.h RD_RC_DEFAULT_WORDS, the native draw's; the
 selftest checks they are inside #if ICO_RC_TOOLS alone), and
 issue 179's test build's marks (DIAG_MARKS, port/platform/window_diag179.c),
-which only that rc variant holds. The rc bench's hooks a release links by
+which only that rc variant holds. Both checks (absent and present) also
+ask every FILE for the native draw's release start line (NATIVE_ON_MARK:
+the native draw is on by default in a release and a release candidate
+alike, the owner's ruling of 2026-12-02, so a program without that line
+lacks the release's default); the selftest checks the sources of the four
+units the ruling turned on in a release (RELEASE_ON_UNITS) give their
+release words outside any #if ICO_RC_TOOLS and their default macros 1 in
+every build. The rc bench's hooks a release links by
 design, dormant, are a written list (DORMANT_HOOKS: the floor and adreno rows,
 the cost splits, the pinned rows' skips, the live check's held targets, the
 RHI's draw gate), each switch checked to be called from the bench's sources
@@ -69,9 +77,29 @@ BENCH_MARKS = ["window: bench: ", "bench: frame "]
 DIAG_MARKS = ["window: diag179: "]
 # the owner's dry-run variant's loss steps (ICO_DIAG179_DRYLOSS)
 DRY_MARKS = ["window: diag179: dry run: "]
-# the native draw's release candidate default (port/render/rd_native.c
-# RD_NATIVE_DRAW_RC_DEFAULT): its start line, which only an rc build holds
+# the native draw's old release candidate default's start line (port/render/rd_native.c before
+# the owner's ruling of 2026-12-02 put the native draw on in a release): in no build now, still
+# refused in a release's program
 NATIVE_MARKS = ["native draw: on: release candidate default"]
+# the native draw's start line in every build (port/render/rd_native.c RD_NATIVE_DRAW_DEFAULT,
+# on in a release and a release candidate alike): every program checked holds it
+NATIVE_ON_MARK = "native draw: on: the build's default, on in a release (no test word"
+# the units on in a release by the owner's ruling of 2026-12-02, none of them byte-exact, each
+# held to its own gate by its start-up check: (source, its default macro's source and line, the
+# release words its start line gives); the selftest checks the words are outside any #if
+# ICO_RC_TOOLS, the macro 1 in every build and no candidate-only words in the source
+RELEASE_ON_WORDS = "the build's default, on in a release"
+RELEASE_ON_UNITS = [
+    ("port/render/rd_native.c", "port/render/rd_native.c", "#define RD_NATIVE_DRAW_DEFAULT 1"),
+    ("port/render/rd_native_share.c", "port/render/rd_native_share.c",
+     "#define RD_NATIVE_SHARE_DEFAULT 1"),
+    ("port/render/rd_vtx_pos.c", "port/render/rd_vtx_pos.c", "#define RD_VTX_POS_DEFAULT 1"),
+    ("port/render/rd_turn_all.c", "port/render/rd_turn_all.h", "#define RD_TURN_ALL_DEFAULT 1"),
+    ("port/render/rd_soft_fold.c", "port/render/rd_soft_fold.h", "#define RD_SOFT_FOLD_DEFAULT 1"),
+    ("port/render/rd_aa0_pairs.c", "port/render/rd_aa0_pairs.h", "#define RD_AA0_PAIRS_DEFAULT 1"),
+    ("port/render/rd_sprite_straight.c", "port/render/rd_sprite_straight.h",
+     "#define RD_SSTR_FADES_DEFAULT 1"),
+]
 # the flicker watch's lines and its cut watch's (port/render/rd_live_flick.c,
 # port/platform/window_live.c, port/render/rd_bench_live.c), which only an rc
 # build holds
@@ -178,6 +206,12 @@ def check(expect, files):
             bad += 1
             continue
         h = hits(path, utf16=expect == "absent")
+        if not hits(path, False, [NATIVE_ON_MARK.encode("utf-8")]):
+            print("check_rc_text: FAIL: %s lacks the native draw's start line \"%s\": the "
+                  "native draw is on by default in a release and a release candidate alike"
+                  % (path, NATIVE_ON_MARK))
+            bad += 1
+            continue
         if expect == "absent" and h:
             for where in h:
                 print("check_rc_text: FAIL: %s holds \"%s\" or a bench line's mark (%s): the "
@@ -316,26 +350,31 @@ def selftest():
                 f.write(data)
             return p
 
-        plain = put("plain.bin", b"\x7fELF" + b"\0" * 64 + b"Save a picture for a bug report\0")
-        marked = put("marked.bin", b"\x7fELF" + b"\0" * 64 + TEXT.encode() + b"\0")
-        bench = put("bench.bin", b"\x7fELF" + b"\0" * 64 + b"window: bench: on (a release\0")
-        tables = put("tables.bin", b"\x7fELF" + b"\0" * 64 + b"bench: frame %d of %d\0")
+        on = NATIVE_ON_MARK.encode() + b", no device-table row on this GPU)\0"
+        plain = put("plain.bin", b"\x7fELF" + b"\0" * 64 + b"Save a picture for a bug report\0" +
+                    on)
+        marked = put("marked.bin", b"\x7fELF" + b"\0" * 64 + TEXT.encode() + b"\0" + on)
+        bare = put("bare.bin", b"\x7fELF" + b"\0" * 64 + b"Save a picture for a bug report\0")
+        bench = put("bench.bin", b"\x7fELF" + b"\0" * 64 + b"window: bench: on (a release\0" + on)
+        tables = put("tables.bin", b"\x7fELF" + b"\0" * 64 + b"bench: frame %d of %d\0" + on)
         native = put("native.bin", b"\x7fELF" + b"\0" * 64 +
-                     b"native draw: on: release candidate default (no test word\0")
-        remote = put("remote.bin", b"\x7fELF" + b"\0" * 64 + b"window: remote: on (a release\0")
-        rtag = put("rtag.bin", b"\x7fELF" + b"\0" * 64 + b"IcoRemote\0seq=%llu stage=%s\0")
-        wide = put("wide.bin", b"\0" * 16 + TEXT.encode("utf-16-le") + b"\0\0")
+                     b"native draw: on: release candidate default (no test word\0" + on)
+        remote = put("remote.bin", b"\x7fELF" + b"\0" * 64 + b"window: remote: on (a release\0" + on)
+        rtag = put("rtag.bin", b"\x7fELF" + b"\0" * 64 + b"IcoRemote\0seq=%llu stage=%s\0" + on)
+        wide = put("wide.bin", b"\0" * 16 + TEXT.encode("utf-16-le") + b"\0\0" + on)
         zin = os.path.join(d, "marked.apk")
         with zipfile.ZipFile(zin, "w", zipfile.ZIP_DEFLATED) as z:
             z.writestr("classes.dex", b"dex\n035\0" + b"x" * 100)
-            z.writestr("lib/arm64-v8a/libmain.so", b"\x7fELF" + b"y" * 4000 + TEXT.encode())
+            z.writestr("lib/arm64-v8a/libmain.so", b"\x7fELF" + b"y" * 4000 + TEXT.encode() + on)
         zout = os.path.join(d, "plain.apk")
         with zipfile.ZipFile(zout, "w", zipfile.ZIP_DEFLATED) as z:
             z.writestr("classes.dex", b"dex\n035\0" + b"x" * 100)
+            z.writestr("lib/arm64-v8a/libmain.so", b"\x7fELF" + b"y" * 4000 + on)
             z.writestr("resources.arsc", "Share a bug".encode("utf-16-le"))
         zwide = os.path.join(d, "wide.apk")
         with zipfile.ZipFile(zwide, "w", zipfile.ZIP_DEFLATED) as z:
             z.writestr("resources.arsc", TEXT.encode("utf-16-le"))
+            z.writestr("lib/arm64-v8a/libmain.so", b"\x7fELF" + on)
         ok(hits(plain, True) == [], "a file without the text")
         ok(hits(bench, True) == [bench] and hits(tables, True) == [tables],
            "the bench's marks are looked for in the absent check")
@@ -362,6 +401,10 @@ def selftest():
         ok(check("present", [marked, zin]) == 0, "present passes on the marked files")
         ok(check("present", [plain]) == 1, "present fails on a plain file")
         ok(check("absent", [os.path.join(d, "missing")]) == 1, "a missing file fails")
+        ok(check("absent", [bare]) == 1 and check("present", [bare]) == 1,
+           "a program without the native draw's release start line fails both checks")
+        ok(hits(plain, True) == [] and hits(zout, True) == [],
+           "the native draw's release start line is no rc mark")
         me = os.path.abspath(__file__)
         for args, rc in [(["--label", "v0.8.5", plain], 0), (["--label", "v0.8.5", marked], 1),
                          (["--label", "v0.8.5-rc2", marked], 0),
@@ -579,6 +622,28 @@ def selftest():
            % (rel, out))
     ok("a release candidate's default" in read("port/render/rd_rc_words.h"),
        "rd_rc_words.h defines RD_RC_DEFAULT_WORDS")
+    # the units the owner's ruling of 2026-12-02 turned on in a release: their release words
+    # reachable in a release (outside any #if ICO_RC_TOOLS), their default macros 1 in every
+    # build, no candidate-only words or rc-only default left in their sources
+    for src, mrel, macro in RELEASE_ON_UNITS:
+        text, mtext = read(src), read(mrel)
+        if src.endswith("rd_sprite_straight.c"):
+            words = []  # (the fades cases' default: no start line of its own)
+        else:
+            ok(rc_outside(text, re.escape(RELEASE_ON_WORDS), False) != [],
+               "%s: its start line's release words \"%s\" outside #if ICO_RC_TOOLS"
+               % (src, RELEASE_ON_WORDS))
+        name = macro.split()[1]
+        ok(re.search(r"^%s\b" % re.escape(macro), mtext, re.M) is not None and
+           len(re.findall(r"#\s*define\s+%s\b" % re.escape(name), mtext)) == 1,
+           "%s: %s, once, in every build" % (mrel, macro))
+        for t in (text, mtext):
+            ok("ICO_RC_TOOLS" not in "\n".join(c for _, c in code_lines(t)),
+               "%s: an rc-only arm in a unit on in a release" % src)
+            ok("RD_RC_DEFAULT_WORDS" not in t and "release candidate default" not in t,
+               "%s: a candidate's default's words in a unit on in a release" % src)
+    ok(NATIVE_ON_MARK in read("port/render/rd_native.c").replace('"\n            "', ""),
+       "rd_native.c's start line holds NATIVE_ON_MARK")
     bench_fns = set(re.findall(r"^[A-Za-z_][\w \*]*?\b(rd_bench_\w+|rd__bench_\w+)\(",
                                bench_src, re.M))
     ok(len(bench_fns) > 5, "rd_bench.c's functions found (%d)" % len(bench_fns))
@@ -590,7 +655,8 @@ def selftest():
     with tempfile.TemporaryDirectory() as d:
         rowbin = os.path.join(d, "rows.bin")
         with open(rowbin, "wb") as f:
-            f.write(b"\x7fELF" + b"\0" * 64 + BENCH_ROW_MARKS[0].encode() + b" (not\0")
+            f.write(b"\x7fELF" + b"\0" * 64 + BENCH_ROW_MARKS[0].encode() + b" (not\0" +
+                    NATIVE_ON_MARK.encode() + b"\0")
         ok(hits(rowbin, True) == [rowbin] and hits(rowbin, False) == [] and
            check("absent", [rowbin]) == 1, "absent fails on a bench row's mark")
     for f in fails:

@@ -17,7 +17,6 @@
    decides, as it asks for the native draw (on in a release: the owner's
    ruling of 2026-12-02) */
 #define RD_NATIVE_SHARE_DEFAULT 1
-#define RD_NATIVE_SHARE_DEFAULT_WHY "on: the build's default, on in a release"
 
 static struct {
     int asked; /* -1: not read */
@@ -62,7 +61,7 @@ bool rd__native_share_asked(void)
                      "on by the device table's row mali (NATIVE_SHARE)");
         } else if (RD_NATIVE_SHARE_DEFAULT) {
             asked = true;
-            snprintf(s_ns.why, sizeof(s_ns.why), "%s", RD_NATIVE_SHARE_DEFAULT_WHY);
+            snprintf(s_ns.why, sizeof(s_ns.why), "on: the build's default, on in a release");
         } else {
             snprintf(s_ns.why, sizeof(s_ns.why),
                      "off: no device-table row turns them on for this GPU (the row mali does)");
