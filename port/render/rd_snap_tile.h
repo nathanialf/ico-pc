@@ -77,7 +77,8 @@ struct Replay;
 struct DrawSetup;
 
 #if defined(ICO_RC_TOOLS) && ICO_RC_TOOLS
-#define RD_SNAP_TILE_DEFAULT 1
+#define RD_SNAP_TILE_DEFAULT                                                                       \
+    0 /* off: on the Adreno 640 it cost 4 to 31 ms a picture (rc62: its row -3.9 to -30.9), 68 thousand instanced quads a composite */
 #else
 #define RD_SNAP_TILE_DEFAULT 0
 #endif
