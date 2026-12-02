@@ -739,6 +739,17 @@ page's do ([Reading the entries](TESTING_PROGRAMS.md#reading-the-entries)).
 
 ## port/render/test
 
+- `rd_release_mali_gate.cmake` (`rd_release_mali_gate`; `rd_onepass.cmake`, label `mali`): the
+  release's defaults on a device without dual-source blending (the Mali's class:
+  `ICO_VK_FAKE_LIMITS=mali ICO_VK_FAKE_NO_DST=1 ICO_VK_FAKE_NO_DUAL=1 ICO_VK_FAKE_NO_DYNAMIC=1`, the
+  native draw off in both arms) against every renderer unit the previous release did not have off (each unit's
+  switch at 0), over the fixtures of `port/render/test/fixtures/lists/release_mali.txt` at 1x and at
+  Enhanced 2x, presented at 1612x720, both arms `rd_replay_tool --game-selftests --repeat 3
+  --pass-dump --stats` (the one-pass blend chosen by its own device check, its install mark under
+  the test's folder): the one-pass blend on in both, the release's pairs in one pass at least the
+  base's, its draws drawn twice at most the base's, its render passes at most the base's plus the
+  two-step units' own (the softening's AA0 rows, the glow's reduction in two passes), every target
+  byte for byte, and a pair in one pass over the list. No device: SKIP.
 - `rd_adreno_ab.cmake` (`rd_adreno_ab`; `rd_bench.cmake`): `rd_replay_tool --bench 1
   --bench-candidates` on lavapipe over the fixtures of `port/render/test/fixtures/lists/adreno.txt`
   (the title's menu, the lightning, the Pixel 4 XL's play frame; a listed fixture that is absent

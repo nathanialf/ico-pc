@@ -215,4 +215,25 @@ if(ICO_RUN_TESTS AND TARGET rd_replay_tool)
             set_tests_properties(rd_onepass_${_opn}_ab PROPERTIES ENVIRONMENT "${_op_ab_env}")
         endif()
     endforeach()
+    # rd_release_mali_gate (test/rd_release_mali_gate.cmake): the release's
+    # defaults on the Mali's class without dual-source blending against every
+    # unit new since v0.11.16 off, on the fixtures of
+    # test/fixtures/lists/release_mali.txt at 1x and Enhanced 2x, both arms
+    # through the game's start-up checks: the one-pass blend chosen in both, no
+    # fewer pairs in one pass, no more draws drawn twice, no more render
+    # passes but the two-step units' own, every target byte for byte, a pair
+    # in one pass over the list. No device: SKIP.
+    file(MAKE_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/release_mali_gate")
+    add_test(NAME rd_release_mali_gate
+             COMMAND "${CMAKE_COMMAND}" -DTOOL=$<TARGET_FILE:rd_replay_tool>
+                     -DFIXTURE_TOOL=$<TARGET_FILE:rd_fixture_tool>
+                     "-DFIXTURES=${ICO_FIXTURE_DIR}" "-DFIXTURE_HELPERS=${ICO_FIXTURE_HELPERS}"
+                     "-DLIST=${ICO_FIXTURE_DIR}/lists/release_mali.txt"
+                     "-DOUT=${CMAKE_CURRENT_BINARY_DIR}/release_mali_gate"
+                     -P "${CMAKE_CURRENT_SOURCE_DIR}/test/rd_release_mali_gate.cmake")
+    set_tests_properties(rd_release_mali_gate PROPERTIES SKIP_REGULAR_EXPRESSION "SKIP:"
+                         TIMEOUT 3600 LABELS mali)
+    if(_op_ab_env)
+        set_tests_properties(rd_release_mali_gate PROPERTIES ENVIRONMENT "${_op_ab_env}")
+    endif()
 endif()

@@ -1,0 +1,14 @@
+# Fixtures for rd_release_mali_gate (port/render/test/rd_release_mali_gate.cmake: the
+# release's defaults against every unit new since v0.11.16 off, on a device without
+# dual-source blending): fixture names of this repository
+# (port/render/test/fixtures/NAME.rdfix), a name a line.
+#
+# issue 179's Mali-G52 frames: the reporter's frame, its slow-scene capture and the
+# 17008 frame, with their VU textures as dumped
+fx-mali-frame
+fx-mali-slow541
+fx-mali-17008
+# the same frame and capture with every VU texture date_split (the draw pattern gate's
+# rules): pairs the one-pass blend takes (lists/onepass.txt)
+fx-pattern-mali-frame
+fx-pattern-mali-slow541
