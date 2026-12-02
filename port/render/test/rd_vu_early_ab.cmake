@@ -8,12 +8,15 @@
 # The lean entries are on in every run (ICO_RD_VU_LEAN=1, or held with the self-tests), and over the
 # list at least one fixture draws through a lean entry's twin (vu_early_lean_*_ps).
 # MODE=ab: run A ICO_RD_VU_PM=1 ICO_RD_VU_EARLY=0 against run B ICO_RD_VU_PM=1 ICO_RD_VU_EARLY=1 (on
-# without the self-test): the pictures byte for byte, B's stats line "N premultiplied passes
-# through the early twins" with N above 0 over the list with dual-source blending (the path ran;
-# each fixture's count printed), A's 0, 0 without it.  MODE=selftest: B under --game-selftests with
-# ICO_RD_VU_PM=held and ICO_RD_VU_EARLY=held: the twins' self-test passed ("vu early: ... on
-# (self-test passed"), A's bytes.  MODE=sabotage: the same with ICO_RD_VU_EARLY=sabotage: refused
-# ("off for the run (self-test failed"), no pass through the twins, A's bytes.
+# without the self-test; both --repeat 2, =1's pipelines made at the second replay's start): the
+# pictures byte for byte, B's stats line "N premultiplied passes through the early twins" with N
+# above 0 over the list with dual-source blending (the path ran; each fixture's count printed),
+# A's 0, 0 without it.  MODE=selftest: B under --game-selftests with ICO_RD_VU_PM=held and
+# ICO_RD_VU_EARLY=held: the twins' self-test passed ("vu early: ... on (self-test passed"), its
+# passes naming a lean twin on at least one fixture, A's bytes (the play replay's own passes not
+# required: its pipelines are made in the background, not waited for).  MODE=sabotage: the same
+# with ICO_RD_VU_EARLY=sabotage: refused ("off for the run (self-test failed"), no pass through
+# the twins, A's bytes.
 # -DTOOL=<rd_replay_tool> -DFIXTURE_TOOL=<rd_fixture_tool> -DFIXTURES=<the fixtures folder>
 # -DFIXTURE_HELPERS=<rd_fixture_helpers.cmake> -DLIST=<the list> -DOUT=<a folder> -DMODE=<mode>
 cmake_policy(VERSION 3.10) # a -P script: every CMake reads it alike (tools/check_cmake_policy.py)
@@ -26,6 +29,7 @@ set(failures 0)
 set(first TRUE)
 set(total 0)
 set(leanTotal 0)
+set(leanChecked 0)
 set(i 0)
 foreach(name IN LISTS names)
   rd_fixture_expand(${name} "${OUT}/fixtures" dump)
@@ -41,6 +45,12 @@ foreach(name IN LISTS names)
       set(extra "")
       if(arm STREQUAL "a")
         set(sw ICO_RD_VU_LEAN=1 ICO_RD_VU_PM=1 ICO_RD_VU_EARLY=0)
+        # =1 asks for the entries' and the twins' pipelines in the first replay and makes them
+        # at the next one's start (rd__vpm_replay_begin; one replay drew every pass "not made
+        # yet"): --repeat 2 in both arms of MODE=ab, the same replays, the same picture before
+        if(MODE STREQUAL "ab")
+          set(extra --repeat 2)
+        endif()
       elseif(MODE STREQUAL "selftest")
         set(sw ICO_RD_VU_LEAN=held ICO_RD_VU_PM=held ICO_RD_VU_EARLY=held)
         set(extra --game-selftests)
@@ -49,6 +59,7 @@ foreach(name IN LISTS names)
         set(extra --game-selftests)
       else()
         set(sw ICO_RD_VU_LEAN=1 ICO_RD_VU_PM=1 ICO_RD_VU_EARLY=1)
+        set(extra --repeat 2)
       endif()
       execute_process(COMMAND "${CMAKE_COMMAND}" -E env ICO_RD_NATIVE_DRAW=1 ${sw} ${modeEnv}
                               "${TOOL}" "${dump}" "${dir}/${arm}/picture.png" ${args} ${extra}
@@ -109,6 +120,9 @@ foreach(name IN LISTS names)
         message(SEND_ERROR "${name} dual: the twins' self-test did not pass (${dir}/b.txt)")
         math(EXPR failures "${failures} + 1")
       endif()
+      if(log_b MATCHES "vu early: [^\n]*on \\(self-test passed[^\n]*vu_early_lean_")
+        math(EXPR leanChecked "${leanChecked} + 1")
+      endif()
     endif()
     message(STATUS "${name} ${blendMode}: ${n_b} passes through the twins ${e_b}")
     if(blendMode STREQUAL "dual")
@@ -124,11 +138,19 @@ endforeach()
 if(i EQUAL 0)
   message(FATAL_ERROR "rd_vu_early_ab: no fixture ran from ${LIST}")
 endif()
-if(NOT MODE STREQUAL "sabotage" AND leanTotal EQUAL 0)
+# the passes through the twins over the list in MODE=ab alone: after the self-tests the play
+# replay's pipelines are made in the background and never waited for (the selftest run's play
+# replay kept every pass "not made yet"); there the self-test's own passes line is the path that
+# ran ("passes vu_early_lean_b_ps N" among them)
+if(MODE STREQUAL "ab" AND leanTotal EQUAL 0)
   message(FATAL_ERROR "rd_vu_early_ab: no fixture drew a pass through a lean entry's twin "
                       "(vu_early_lean_*_ps) with dual-source blending")
 endif()
-if(NOT MODE STREQUAL "sabotage" AND total EQUAL 0)
+if(MODE STREQUAL "selftest" AND leanChecked EQUAL 0)
+  message(FATAL_ERROR "rd_vu_early_ab: no fixture's self-test drew a lean entry's twin "
+                      "(its passes line names no vu_early_lean_*_ps)")
+endif()
+if(MODE STREQUAL "ab" AND total EQUAL 0)
   message(FATAL_ERROR "rd_vu_early_ab: no pass went through the early twins over the list")
 endif()
 if(failures GREATER 0)
