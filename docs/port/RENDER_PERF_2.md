@@ -33,11 +33,14 @@ frame of its own (SCENE in stripes about a texel wide, each its own colour, then
 into AA0 at their real sizes) with the pairs off and on and reads AA0 whole: on must draw the
 pairs, off must not, every channel within 1 level (`RD_A0P_GATE_LEVELS`).
 
-**Where.** On in a release candidate (`RD_AA0_PAIRS_RC_DEFAULT`, `ICO_RC_TOOLS`), held until the
-self-test passes; a release reads the device table's `AA0_PAIRS`, which no row sets
-([DEVICE_TABLE.md](DEVICE_TABLE.md)); off for a start after a lost one. `ICO_RD_AA0_PAIRS=0|1` is
+**Where.** On in a release and a release candidate alike (`RD_AA0_PAIRS_DEFAULT`, the owner's
+ruling), held until the self-test passes; the device table's `AA0_PAIRS` asks for it too (no row
+sets it, [DEVICE_TABLE.md](DEVICE_TABLE.md)); off for a start after a lost one. It changes the
+draw only where the softening's AA0 is drawn in one pass by the pairs entry or `sprite_a1x_ps`:
+where the rows (two steps) or the fixed taps take the decimation, those are drawn and the pairs'
+flag is not read; its draws in play are the `a1x forms` 10 s line's "by the pairs entry". `ICO_RD_AA0_PAIRS=0|1` is
 the tests' switch ([TESTING.md](TESTING.md)). Lines: `rd: aa0 pairs: asked, held until its start-up
-self-test passes (a release candidate's default): ...`, `rd: aa0 pairs: on (self-test passed: N of
+self-test passes (the build's default, on in a release): ...`, `rd: aa0 pairs: on (self-test passed: N of
 WxH texels of AA0 differ, the largest by 1 level; SCENE WxH at SxS, the gate 1)` or `rd: aa0
 pairs: off for the run (self-test failed at texel ...)`, once `rd: aa0 pairs: the softening's SCENE
 into AA0 (WxH) drawn with the box's whole-weight neighbours on x by bilinear pairs (reported
@@ -1435,7 +1438,7 @@ blur's gathers row prices the gathers over the edge strips only (the inside is t
 entries that draw over the whole picture still choose every arm by a DrawCB word at every texel:
 `sprite_reduce_ps` (the reduction above 1x and the softening's composites), `sprite_comp_ps` and
 `sprite_comp_date_ps` (the shadow levels and composites), `sprite_flat_ps` (the fog's offset, the
-pause dim), `soft_fold_ps` (the reduction with the softening folded, a release candidate's), and
+pause dim), `soft_fold_ps` (the reduction with the softening folded), and
 `blit_ps` / `blit_tone_ps` (the present). Which per-draw cases occur was read from the committed
 real-frame fixtures, not from the log (no line prints these DrawCBs): every list of every fixture
 walked with the state in force at each draw (`tools/fixture_draw_states.py --summary` over the
@@ -1450,7 +1453,7 @@ one combination of the words those entries read a draw kind:
 | the shadow composites (234) | MODULATE, TCC, DATE with DATM 0, ATST GREATER AREF 0 AFAIL KEEP, LERP As | `DATE_GT`: `sprite_straight_date_gt_ps` (the phone, no local read: DATE by the snapshot) |
 | the untextured full-frame sprites (lists 4 and 11) | LERP As (modes 4 and 7), LERP FIX, or no blend; no alpha test, FBA 0, PABE 0 | `FLAT`, `FLAT_FIX` |
 | the softening in the reduction | one composite or two, each MODULATE with TCC and no FBA, the fixed-function rounding (64), the reduction's MODULATE with TCC, no fades fold | `soft_fold_one_ps`, `soft_fold_two_ps` |
-| the same with the fades fold (the Pixel 4 XL's play: not in the fixtures, below) | the same with DF_FOLD and one to four steps | `soft_fold_one_fades_ps`, `soft_fold_two_fades_ps` (a release candidate's) |
+| the same with the fades fold (the Pixel 4 XL's play: not in the fixtures, below) | the same with DF_FOLD and one to four steps | `soft_fold_one_fades_ps`, `soft_fold_two_fades_ps` |
 | the present | `rd_present.c` blit's one DrawCB: the tint 0x80 on every channel, MODULATE, TCC, RGBA32 | `blit_copy_ps`, `blit_copy_tone_ps` |
 
 Without dual-source blending each LERP is two passes (or the one-pass blend's colour pass): the
@@ -1526,9 +1529,10 @@ rest the plain cases' words; DF_FOLD with no step is the plain case. The same by
 reference's statement under the same condition, in the same order). The fold's self-test draws two
 bands more: one composite with two steps (the second bars-only, the fixed-function rounding of the
 steps) and two composites with four (the second and fourth bars-only, the GS's floor), the bars a
-few rows inside each band. On in a release candidate (`RD_SSTR_FADES_DEFAULT`, `ICO_RC_TOOLS`, or
-`ICO_RD_SPRITE_STRAIGHT=1`), off in a release (the fold's draw kept on `soft_fold_ps`, counted as
-not a built case); the fold group's bench row switches them with the other two.
+few rows inside each band. On in every build with the softening in the reduction
+(`RD_SSTR_FADES_DEFAULT`, or `ICO_RD_SPRITE_STRAIGHT=1`; without them the fold's draw is kept on
+`soft_fold_ps`, counted as not a built case); the fold group's bench row switches them with the
+other two.
 
 **Left as it is, and why.**
 - The cases the fixtures do not hold (the fades fold on the reduction without the softening;

@@ -509,6 +509,23 @@ without it, nothing written to the settings. The attempt ledger's row `the nativ
 prelit meshes` says which of these holds, and counts the draws drawn natively and those kept on
 the reference path.
 
+**On every backend.** The path asks nothing of a backend that the reference VU path does not: its
+vertex shaders read the mesh's stream from the storage buffer at t0 of the VU group (the same
+binding the reference's shaders read; the position-only copy in the same arena) by the vertex id
+through the mesh's index list, write the reference's GS position or the homogeneous form the GPU
+clips against 0 <= z <= w, and feed the pixel shaders' no-planes builds; no vertex buffer of its
+own and no depth bias. So it runs on Vulkan (Android, Linux, Windows, and macOS through
+MoltenVK), Direct3D 12, Direct3D 11 (its merge builds compiled at their first pipeline, as the
+reference's) and OpenGL (storage buffers in the vertex stage and the zero-to-one clip depth are
+the backend's own requirements on every driver it accepts). Where a backend cannot make one of
+its pipelines the draw keeps the reference (`RD_NATIVE_NO_PIPE`), where a pass reads the
+destination by a storage image (the opt-in exact blend) the pass keeps it (`RD_NATIVE_NO_PASS`),
+and where a merge build fails to compile the VU merge falls back for both paths. Its start-up
+check runs on every backend before play and requires every case drawn natively and the picture
+within the gate, so a backend that cannot hold the gate has the path off for the run, its reason
+in the start line and the attempt ledger. The host tests run it on Vulkan (lavapipe, under the
+Arm and tile classes' fakes); none runs it on Direct3D or OpenGL.
+
 ## The live check against the reference
 
 A release candidate's live picture check ([ANDROID_DIAGNOSTICS.md](ANDROID_DIAGNOSTICS.md#the-live-picture-check);

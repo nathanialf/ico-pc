@@ -2082,10 +2082,10 @@ opaque and half alpha, after the fill rule's measure: the blit and sprites uprig
 pass, against the blit and sprites drawn turned; each held to the gate. `ICO_RD_TURN_ALL=sabotage`
 turns the sprites the wrong way, so it must refuse.
 
-**Where.** On by default in a release candidate (`ICO_RC_TOOLS`) on every device with a turned
-swapchain, behind its self-test; in a release where the device table's `TURN_ALL` says so (no
-row sets it: off until the owner rules, [DEVICE_TABLE.md](DEVICE_TABLE.md)); off for a start
-after a lost one. `ICO_RD_TURN_ALL=0|1|sabotage` is the tests' switch ([TESTING.md](TESTING.md)).
+**Where.** On by default in a release and a release candidate alike (the owner's ruling) on every
+device with a turned swapchain, behind its self-test; the device table's `TURN_ALL` asks for it
+too (no row sets it, [DEVICE_TABLE.md](DEVICE_TABLE.md)); off for a start after a lost one. Its
+start line names the build's default as `the build's default, on in a release`. `ICO_RD_TURN_ALL=0|1|sabotage` is the tests' switch ([TESTING.md](TESTING.md)).
 
 **What it saves (an estimate).** One full-window pass a picture: on the Pixel 4 XL about 35 MB
 of traffic, 1 to 1.5 ms; on the Mali-G52's 1612 x 720 window about 1.5 ms of its 3.5 ms present
@@ -2302,8 +2302,8 @@ frames with an aura object's meshes in the range keep the break.
 
 ## The softening in the reduction
 
-On by default in a release candidate's build and off in a release (`RD_SOFT_FOLD_DEFAULT`,
-`port/render/rd_soft_fold.h`: the owner checks its pictures on his phone first), on every device
+On by default in a release and a release candidate alike (`RD_SOFT_FOLD_DEFAULT`,
+`port/render/rd_soft_fold.h`: the owner's ruling, after his candidates' pictures), on every device
 and backend where its start-up check passes, off after a lost start (`ICO_LOSS_ROW`).
 `ICO_RD_SOFT_FOLD=0|1|sabotage` is the tests' switch ([TESTING.md](TESTING.md)), no config key.
 Not byte for byte: [DIVERGENCES.md](DIVERGENCES.md) VD-37 holds its gate.
@@ -2383,7 +2383,7 @@ so the picture's distance stays under (3 + 1) / (1 - h), 6 levels at the fixture
 (`RD_SOFT_FOLD_DRIFT_LEVELS`, measured by `rd_soft_fold_drift` over twelve replays).
 
 ```
-rd: soft fold: the screen softening applied in the reduction (soft_fold_ps; its own pass on SCENE not drawn): on (a release candidate's default; start-up check passed: N of M channels apart, the largest by L levels, the mean +m level at SCENE's own 5.938x2.812, 3.728x3.214 and 2.790x2.411, two composites and two bands each)
+rd: soft fold: the screen softening applied in the reduction (soft_fold_ps; its own pass on SCENE not drawn): on (the build's default, on in a release; start-up check passed: N of M channels apart, the largest by L levels, the mean +m level at SCENE's own 5.938x2.812, 3.728x3.214 and 2.790x2.411, two composites and two bands each)
 rd: soft fold: start-up check: the composites and the reduction against soft_fold_ps with dual-source blending: N of M channels apart, the largest by L (the gate 2), the mean +m level (the gate 0.50); case p4xl at 3.728x3.214: N of M apart, the mean +m, the largest by L at texel (X, Y) G: the two passes V, the fold W; case pixel at 2.790x2.411: ...
 rd: soft fold: start-up check failed in case <case>: N of M channels apart, the largest by L (the gate 2), the mean +m level (the gate 0.50): the softening keeps its pass; case p4xl at 3.728x3.214: ...; case pixel at 2.790x2.411: ...
 rd: soft fold: the softening applied in the reduction, frame F (2 composites, FIX 39 then 38; DISPLAY reads SCENE 3042x1440 at a whole offset (1, 0); the composites' pass on SCENE not drawn; reported once)
