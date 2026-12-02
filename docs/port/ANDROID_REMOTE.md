@@ -461,7 +461,7 @@ python3 -I tools/phone_run.py --device HOST:PORT pull --label LABEL
   Exit 0, 1 on a failure, 2 for a bad call. A failed plan leaves the app as it is (it is not
   stopped; a bench run in progress ends by itself): the last status is printed whole, the latest
   bench run's files are pulled into `<out>/<label>/at-failure/` and the line says `the app left
-  running as it is, not stopped (last status: ...)`.
+  as it was at the failure (last status: ...)`, and then the game is quit so the phone is not left drawing unattended (`then the game quit`).
 
 ## Reading the runs
 

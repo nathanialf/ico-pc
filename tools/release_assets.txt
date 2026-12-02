@@ -1,0 +1,26 @@
+# The files every GitHub release carries, one per line: the group that
+# attaches it, then its name with {tag} for the release's tag (vX.Y.Z).
+# tools/release_assets.py reads this list (the release script's
+# `gh release create` files, the Apple packages workflow's final check, the
+# check after a release). Groups:
+#   local  made on the maintainer's host (tools/package_win.sh,
+#          package_linux.sh, package_android.sh) and given to
+#          `gh release create`
+#   arm64  the tag's ci.yml run (the linux-arm64 job's attach step)
+#   apple  the Apple packages workflow (.github/workflows/ios.yml)
+local ico-pc-{tag}-win.zip
+local ico-pc-{tag}-win-portable.zip
+local ico-pc-{tag}-linux.tar.gz
+local ico-pc-{tag}-linux-portable.tar.gz
+local ico-pc-{tag}-linux-x86_64.AppImage
+local ico-pc-{tag}-linux-x86_64.AppImage.sha256
+local ico-pc-{tag}-android.apk
+arm64 ico-pc-{tag}-linux-arm64.tar.gz
+arm64 ico-pc-{tag}-linux-arm64.tar.gz.sha256
+arm64 ico-pc-{tag}-linux-arm64-portable.tar.gz
+arm64 ico-pc-{tag}-linux-arm64-portable.tar.gz.sha256
+arm64 ico-pc-{tag}-linux-aarch64.AppImage
+arm64 ico-pc-{tag}-linux-aarch64.AppImage.sha256
+apple ico-pc-{tag}-ios-unsigned.ipa
+apple ico-pc-{tag}-macos-arm64.zip
+apple ico-pc-{tag}-macos-arm64.dmg

@@ -11,8 +11,12 @@
 #           without the local read (ICO_VK_FAKE_LIMITS=moltenvk ICO_VK_FAKE_NO_DST=1, as on the phone);
 #   desk3x  Enhanced 3x at 4:3, full height (lavapipe's desktop class);
 #   nodual  the Pixel 4 XL's setting without dual-source blending (ICO_VK_FAKE_NO_DUAL=1: the
-#           entry is the dual-source build's, so none drawn by it).
-# With -DSABOTAGE=1, p4xl alone.  Per fixture and setting: every PNG the same bytes; the same draws
+#           fog's colour and alpha passes, fog_lut_ps_nodual against fog_straight_ps_nodual);
+#   mali    the same setting on the Mali reporter's class (docs/port/TESTING.md's mali fakes)
+#           with the one-pass blend on in both arms (ICO_RD_ONEPASS=plain): the fog's pair in
+#           one pass, its carry by fog_straight_ps_nodual.
+# With -DSABOTAGE=1, p4xl and nodual (its alpha pass reads FBA, which the sabotage turns; the
+# one-pass carry does not read it, so not mali).  Per fixture and setting: every PNG the same bytes; the same draws
 # and passes; the same fogs seen; arm 0 off with none drawn by the entry; arm 1 on and passed with
 # none more than seen (sabotage: off, failed at texel, none drawn by it); where the self-test did
 # not pass, none drawn by it.  Over the list, without the sabotage, at least one fog drawn by the
@@ -32,11 +36,19 @@ set(args_nodual ${args_p4xl})
 set(env_p4xl ICO_VK_FAKE_LIMITS=moltenvk ICO_VK_FAKE_NO_DST=1)
 set(env_desk3x "")
 set(env_nodual ICO_VK_FAKE_LIMITS=moltenvk ICO_VK_FAKE_NO_DUAL=1)
+set(args_mali ${args_p4xl})
+set(env_mali ICO_VK_FAKE_LIMITS=mali ICO_VK_FAKE_VENDOR=0x13B5 ICO_VK_FAKE_API=1.1
+             ICO_VK_FAKE_NO_DUAL=1 ICO_VK_FAKE_NO_VERTEX_STORES=1 ICO_VK_FAKE_NO_DST=1
+             ICO_VK_FAKE_NO_DYNAMIC=1 ICO_RD_ONEPASS=plain)
+set(opsRe "stats: one-pass screen draws: [0-9]+ of [0-9]+ screen draws' pairs and ([0-9]+) of ([0-9]+) fog pairs in one pass")
+set(takenNd 0)
+set(takenMali 0)
+set(fogOneMali 0)
 if(SABOTAGE)
-  set(settings p4xl)
+  set(settings p4xl nodual)
   set(arm1 ICO_RD_FOG_STRAIGHT=sabotage)
 else()
-  set(settings p4xl desk3x nodual)
+  set(settings p4xl desk3x nodual mali)
   set(arm1 ICO_RD_FOG_STRAIGHT=1)
 endif()
 set(arm0 ICO_RD_FOG_STRAIGHT=0)
@@ -94,6 +106,11 @@ foreach(index IN LISTS names)
         set(draws_${arm} "${CMAKE_MATCH_1}")
         set(passes_${arm} "${CMAKE_MATCH_2}")
       endif()
+      set(fogOne_${arm} 0)
+      if(flat MATCHES "${opsRe}")
+        set(fogOne_${arm} "${CMAKE_MATCH_1}")
+      endif()
+      set(log_${arm} "${out}${err}")
     endforeach()
     if(skipped)
       continue()
@@ -130,6 +147,19 @@ foreach(index IN LISTS names)
     endif()
     if(s STREQUAL "p4xl")
       math(EXPR takenP4xl "${takenP4xl} + ${taken_1}")
+    elseif(s STREQUAL "nodual")
+      math(EXPR takenNd "${takenNd} + ${taken_1}")
+    elseif(s STREQUAL "mali")
+      math(EXPR takenMali "${takenMali} + ${taken_1}")
+      math(EXPR fogOneMali "${fogOneMali} + ${fogOne_1}")
+    endif()
+    if(NOT SABOTAGE AND (s STREQUAL "nodual" OR s STREQUAL "mali"))
+      # the state line names the no-dual form (a release log of such a device)
+      string(FIND "${log_1}" "no dual-source blending: fog_straight_ps_nodual in place of" ndLine)
+      if(ndLine LESS 0)
+        message(SEND_ERROR "${tag}: no state line naming fog_straight_ps_nodual (${OUT}/${index}-${s}-1.txt)")
+        math(EXPR failures "${failures} + 1")
+      endif()
     endif()
     # every target byte for byte
     set(d0 "${OUT}/${index}-${s}-0")
@@ -166,6 +196,15 @@ if(NOT SABOTAGE AND takenP4xl EQUAL 0)
   message(SEND_ERROR "no fog drawn by fog_straight_ps at the Pixel 4 XL's setting over the list (the path did not run)")
   math(EXPR failures "${failures} + 1")
 endif()
+if(NOT SABOTAGE AND takenNd EQUAL 0)
+  message(SEND_ERROR "no fog pass drawn by fog_straight_ps_nodual without dual-source blending over the list (the path did not run)")
+  math(EXPR failures "${failures} + 1")
+endif()
+if(NOT SABOTAGE AND (takenMali EQUAL 0 OR fogOneMali EQUAL 0))
+  message(SEND_ERROR "the mali setting: ${takenMali} fog passes by fog_straight_ps_nodual, ${fogOneMali} fog pairs in one pass over the list (want both above 0: the carry by the entry)")
+  math(EXPR failures "${failures} + 1")
+endif()
+message(STATUS "rd_fog_straight_ab: without dual-source blending ${takenNd} fog passes by fog_straight_ps_nodual; the mali setting ${takenMali}, ${fogOneMali} fog pairs in one pass")
 math(EXPR failures "${failures} + ${RDFX_FAILURES}")
 if(failures GREATER 0)
   message(FATAL_ERROR "rd_fog_straight_ab: ${failures} failures over ${ndumps} fixtures")

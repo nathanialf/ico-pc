@@ -24,12 +24,21 @@
 // gs_fog_channel over the Bayer cell, gs_dual_out's blended form.  A
 // start-up self-test compares it with fog_lut_ps on a frame of its own,
 // byte for byte (rd__fog_straight_selftest).
+//
+// fog_straight_ps_nodual (ICO_NO_DUAL): the same for a device without
+// dual-source blending, whose fog is fog_lut_ps_nodual's pair (a colour
+// pass and an alpha pass) or the one-pass blend's carry (its colour pass
+// with the alpha by the blend constant: one pass, rd_onepass_screen.c).  The
+// statements are gs_dual_out's ICO_NO_DUAL blended form: c0 = (RGB, the
+// stored alpha) / 255, its alpha the factor As / 128 in the colour pass and
+// the carry (DF_NODUAL_FACTOR, a DrawCB word read as a select: no branch);
+// the alpha pass's RGB is masked off by its key.
 #ifndef FOG_STRAIGHT
 #error "fog_straight.hlsl: FOG_STRAIGHT=1"
 #endif
 #if defined(FOG_LOCAL) || defined(FOG_MS) || defined(FOG_BUFFER) || defined(FOG_CRACK) ||        \
-    defined(ICO_NO_DUAL) || defined(ICO_DST_READ)
-#error "fog_straight.hlsl: the plain dual-source build alone"
+    defined(ICO_DST_READ)
+#error "fog_straight.hlsl: the plain build and its two-pass build alone"
 #endif
 #include "fog_lut.hlsl"
 
@@ -87,6 +96,12 @@ DualOut fog_straight_ps(FogPSIn i)
     DualOut r;
     const uint a = o.a | ((g_mode.x & DF_FBA) << 4); // DF_FBA is 8: 0x80
     r.c0 = float4(float3(o.rgb), float(a)) * (1.0 / 255.0);
+#ifdef ICO_NO_DUAL
+    // the colour pass and the carry: the factor in c0.a (gs_dual_out's
+    // float(f) * (1.0 / 128.0)); the alpha pass: the stored alpha
+    r.c0.a = FS_SEL((g_mode.x & DF_NODUAL_FACTOR) != 0u, float(o.a) * (1.0 / 128.0), r.c0.a);
+#else
     r.c1 = float4(o.a, o.a, o.a, o.a) * (1.0 / 128.0);
+#endif
     return r;
 }

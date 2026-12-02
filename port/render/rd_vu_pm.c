@@ -9,7 +9,9 @@
  *
  * The modules are made in the self-test into g_rd.fs[rd_vpm_slot(entry)]
  * (RD_FS_VU_PM + entry, vu_ps's six from RD_FS_VU_PM_PLANES), slots past the
- * name table's count (rd_internal.h RD_FS_SLOTS); dual-source builds alone. */
+ * name table's count (rd_internal.h RD_FS_SLOTS): the dual-source builds, or
+ * on a device without dual-source blending their _nodual builds into
+ * g_rd.fsNoDual[slot] (rd_vu_pm.h "Without dual-source blending"). */
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -49,9 +51,13 @@ int rd_vpm_eligible(const RdVlPass *p, int *entry)
     if ((x & (uint32_t)ICO_DF_PREMUL) == 0u) {
         return RD_VPM_PLAIN;
     }
-    if (nd != 0u) {
-        return RD_VPM_NODUAL; /* no _nodual build of these (the one-pass bit alone: the
-                                 blend state's, as rd_vl_eligible has it) */
+    /* a two-pass key: the additive and subtractive forms are never split
+       (rd__expand_no_dual), so a pass with a pass bit or the one-pass bit
+       is none of theirs; without one it is the single pass, which the
+       _nodual builds draw (whether they are made: rd__vpm_pass) */
+    const uint32_t passBits = (uint32_t)ICO_DF_NODUAL_FACTOR | (uint32_t)ICO_DF_NODUAL_ALPHA_PASS;
+    if (nd != 0u && ((x & passBits) != 0u || (p->nodual & RD_NODUAL_ONEPASS) != 0u)) {
+        return RD_VPM_NODUAL;
     }
     /* the texture function: textured, MODULATE, TCC */
     const uint32_t tex = (uint32_t)ICO_DF_TEXTURED | (uint32_t)ICO_DF_TCC_RGBA |
@@ -168,6 +174,7 @@ static struct {
     int force;         /* the rc bench's row: -1 none, 0 vu_np_ps */
     int test;          /* the self-test: -1 not run, 0 failed or not run, 1 passed */
     bool faulted;      /* off for the run after it was on (a pipeline not made) */
+    bool ndMade;       /* the _nodual builds made (a device without dual-source blending) */
     uint32_t tookAt;   /* the replay whose first pass through an entry was counted */
     uint32_t unmadeAt; /* the replay whose first pass not made yet was counted */
     bool entryOk[RD_VPM_ENTRIES];
@@ -193,9 +200,15 @@ static void blkAdd(uint64_t *v, uint64_t n)
 
 static void stateLine(void)
 {
+    /* without dual-source blending: which builds, so a release log of that
+       device says the form it drew (one pass each, no destination read) */
+    const bool nd = g_rd.hasDevice && !rhi_limits()->dualSourceBlend;
     rd__log("vu pm: the additive and subtractive VU passes (vu_np_ps's premultiplied forms) by "
             "lean entries (vu_np_pm_*_ps, vu_np_pmfix_*_ps and their _lod forms, one module a "
-            "state): %s",
+            "state%s): %s",
+            nd ? "; no dual-source blending: their _nodual builds against vu_np_ps_nodual, one "
+                 "pass each as today's, no destination read"
+               : "",
             s_vpm.why);
 }
 
@@ -206,26 +219,37 @@ void rd__vpm_shutdown(void)
         if (g_rd.hasDevice && g_rd.fs[fs].id) {
             rhi_destroy_shader(g_rd.fs[fs]);
         }
+        if (g_rd.hasDevice && g_rd.fsNoDual[fs].id) {
+            rhi_destroy_shader(g_rd.fsNoDual[fs]);
+        }
         g_rd.fs[fs] = (RhiShader){0};
+        g_rd.fsNoDual[fs] = (RhiShader){0};
     }
+    s_vpm.ndMade = false;
 }
 
-/* the twenty-two dual-source modules; false (none kept) where one is missing */
+/* the twenty-two modules: the dual-source builds where the device blends
+   so, else their _nodual builds into g_rd.fsNoDual (the same slots; one
+   pass each, rd_vu_pm.h); false (none kept) where one is missing */
 static bool makeModules(void)
 {
+    const bool dual = !g_rd.hasDevice || rhi_limits()->dualSourceBlend;
     bool all = true;
     for (int i = 0; all && i < RD_VPM_ENTRIES; i++) {
         const int fs = rd_vpm_slot(i);
-        if (g_rd.fs[fs].id) {
+        RhiShader *slot = dual ? &g_rd.fs[fs] : &g_rd.fsNoDual[fs];
+        if (slot->id) {
             continue;
         }
-        const char *n = rd_vpm_entry_name(i);
-        g_rd.fs[fs] = ico_find_shader(n) ? rd__make_shader(n) : (RhiShader){0};
-        all = g_rd.fs[fs].id != 0;
+        char n[64];
+        snprintf(n, sizeof(n), "%s%s", rd_vpm_entry_name(i), dual ? "" : "_nodual");
+        *slot = ico_find_shader(n) ? rd__make_shader(n) : (RhiShader){0};
+        all = slot->id != 0;
     }
     if (!all) {
         rd__vpm_shutdown();
     }
+    s_vpm.ndMade = all && !dual;
     return all;
 }
 
@@ -259,11 +283,12 @@ void rd__vpm_init(void)
     } else if (!rd__vu_np_made()) {
         s_vpm.state = VPM_OFF;
         snprintf(s_vpm.why, sizeof(s_vpm.why), "off (vu_np_ps not loaded: no pass for them)");
-    } else if (!rhi_limits()->dualSourceBlend || !g_rd.fs[RD_FS_VU_NP].id) {
+    } else if (rhi_limits()->dualSourceBlend && !g_rd.fs[RD_FS_VU_NP].id) {
+        /* (without dual-source blending vu_np_ps_nodual alone is made: the
+           _nodual builds draw its additive and subtractive passes, one pass
+           each, rd_vu_pm.h) */
         s_vpm.state = VPM_OFF;
-        snprintf(s_vpm.why, sizeof(s_vpm.why),
-                 "off (no dual-source blending: the two-pass passes keep vu_np_ps_nodual, no "
-                 "two-pass build of these entries)");
+        snprintf(s_vpm.why, sizeof(s_vpm.why), "off (vu_np_ps not loaded: no pass for them)");
     } else if (s_vpm.env == 1) {
         if (!makeModules()) {
             s_vpm.state = VPM_OFF;
@@ -358,9 +383,9 @@ static void count(int e, int why)
     }
     if (!s_vpm.said[e]) {
         s_vpm.said[e] = true;
-        rd__log("vu pm: a pass of a VU draw drawn by %s%s, frame %u (reported once an entry)",
-                rd_vpm_entry_name(e), isNd(e) ? " (no discard, early fragment tests)" : "",
-                g_rd.replayCounter);
+        rd__log("vu pm: a pass of a VU draw drawn by %s%s%s, frame %u (reported once an entry)",
+                rd_vpm_entry_name(e), s_vpm.ndMade ? "_nodual" : "",
+                isNd(e) ? " (no discard, early fragment tests)" : "", g_rd.replayCounter);
     }
 }
 
@@ -406,6 +431,13 @@ void rd__vpm_pass(RdPipeKeyInt *key, RhiPipeline *pipe, const IcoDrawCB *cb, boo
     }
     if (v != RD_VPM_ENTRY) {
         count(-1, v);
+        return;
+    }
+    if (key->gs.nodual != 0u && !s_vpm.ndMade) {
+        /* a two-pass key where the _nodual builds are not made (a device
+           with dual-source blending: the forced two-pass blend, the rc
+           bench's rows): vu_np_ps_nodual, never the dual-source module */
+        count(-1, RD_VPM_NODUAL);
         return;
     }
     if (s_vpm.force == 0 && !s_vpm.holding) {

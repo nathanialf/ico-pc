@@ -135,6 +135,9 @@ typedef enum RdCheckId {
     RD_CHECK_SHADOW_RECTS,   /* the shadow count and composites over the volumes' rectangles
                                 (rd_shadow_rects.c): the count's and the composites' entries'
                                 after, on SCENE; makes nothing of its own */
+    RD_CHECK_ONEPASS_SCREEN, /* the one-pass blend's screen draws' and fog's pairs on the device
+                                (rd_onepass_check.c): the VU check's verdict, the fog's depth
+                                path and every screen entry's check before it, on SCENE */
     RD_CHECK_COUNT
 } RdCheckId;
 

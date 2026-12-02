@@ -8,9 +8,10 @@
 # for, the shader's VU_LEAN_PM_BITS and VU_LEAN_LOD_BITS lines (port/shaders/common.hlsli) and the
 # held mask's bits, the names against the slots, the switch's words.
 # rd_vu_pm_ab (test/rd_vu_pm_ab.cmake, MODE=ab): the fixtures of test/fixtures/lists/vu_pm.txt at
-# the Pixel 4 XL's setting with the native draw, with and without dual-source blending,
-# ICO_RD_VU_PM=1 against =0: the pictures byte for byte, passes through the entries above 0 over
-# the list with dual-source blending (the path ran), none without it; rd_vu_pm_selftest
+# the Pixel 4 XL's setting with the native draw, with and without dual-source blending and on the
+# Mali reporter's class, ICO_RD_VU_PM=1 against =0: the pictures byte for byte, no more passes or
+# draws, passes through the entries above 0 over the list with dual-source blending and without it
+# (the _nodual builds: the path ran on both); rd_vu_pm_selftest
 # (MODE=selftest): =held under --game-selftests, the self-test passed, the same bytes;
 # rd_vu_pm_sabotage (MODE=sabotage): refused, nothing through the entries, the same bytes;
 # rd_vu_pm_unmade (MODE=unmade): one fixture, the lean entries off and the tests'

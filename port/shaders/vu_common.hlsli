@@ -2554,7 +2554,7 @@ DualOut vu_dual_out_f(float4 col, uint flags, uint fix VU_FUSED_ARG)
 // negative plane in the no-planes twins (vu_fused_out; a twin never draws a
 // clip plane's draw, and under one a negative plane's pixel is discarded
 // before this)
-#if defined(ICO_NO_DUAL) && defined(ICO_VU_NO_PLANES) && defined(ICO_VU_LEAN)
+#if defined(ICO_NO_DUAL) && defined(ICO_VU_NO_PLANES) && defined(ICO_VU_LEAN) && ICO_VU_LEAN_PM == 0
 // vu_np_ps's lean two-pass entries (common.hlsli ICO_VU_LEAN_ROLE; the
 // CPU's rd_vl_eligible): vu_dual_out_f's statements for the role's words
 // held (no PABE, FIX, premultiplied form or C1_DST; the role's two-pass
@@ -2575,6 +2575,10 @@ DualOut vu_lean_role_out(float4 col, float fused)
     return o;
 }
 #define VU_RETURN(col, i) return vu_lean_role_out(col, i.plane.x < 0.0 ? 1.0 : 0.0)
+// (the premultiplied lean entries' _nodual builds, ICO_VU_LEAN_PM, take the
+// arm below: vu_dual_out_f's premultiplied statements on their held words,
+// c0 as the dual-source build writes it; an add or subtract is one pass
+// without dual-source blending, port/render/rd_vu_pm.h)
 #elif defined(ICO_NO_DUAL) && defined(ICO_VU_NO_PLANES)
 #define VU_RETURN(col, i)                                                                          \
     return vu_dual_out_f(col, g_mode.x, g_blend.y, i.plane.x < 0.0 ? 1.0 : 0.0)

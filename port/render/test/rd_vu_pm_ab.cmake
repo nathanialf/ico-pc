@@ -2,19 +2,26 @@
 # (port/render/rd_vu_pm.c; docs/port/RENDER_PERF_2.md "The premultiplied VU draws by lean entries")
 # against vu_np_ps, on every fixture of the list (port/render/test/fixtures/lists/vu_pm.txt),
 # rd_replay_tool DUMP OUT.png --stats at the Pixel 4 XL's setting (Enhanced 3040x1440 Full height)
-# with the native draw on (ICO_RD_NATIVE_DRAW=1), with dual-source blending and without it
-# (ICO_VK_FAKE_NO_DUAL=1: the unit off, no pass through the entries).
+# with the native draw on (ICO_RD_NATIVE_DRAW=1), with dual-source blending (dual), without it
+# (nodual: ICO_VK_FAKE_NO_DUAL=1, vu_np_ps_nodual alone made, the entries' _nodual builds) and on
+# the Mali reporter's class (mali: docs/port/TESTING.md's mali fakes, Arm's vendor, Vulkan 1.1
+# without dynamic state, no destination read, no dual-source blending).  Without dual-source
+# blending an additive or subtractive pass is one pass (rd_vu_pm.h): every leg asserts that run B
+# draws no more passes and no more draws than run A ("stats: N draws, M passes"), and the no-dual
+# legs that the unit's line names its _nodual builds.
 # MODE=ab: run A ICO_RD_VU_PM=0 against run B =1 (on without the self-test; both arms --repeat 2:
 # =1 asks for the entries' pipelines in the first replay and waits for them at the next one's start,
 # rd__vpm_replay_begin, so one replay drew every pass "not made yet"): the pictures byte for
 # byte, B's stats line "N premultiplied passes through the lean entries" with N above 0 over the
-# list with dual-source blending (the path ran; each fixture's count printed), A's 0, 0 without it.
+# list with dual-source blending and over it without (the path ran on both; each fixture's count
+# printed), A's 0.
 # That count is required in MODE=ab alone (and MODE=unmade's verdict, below): after a self-test
 # the play replays ask for the pipelines in the background, never waited for, so whether a pass
 # of the tool's one replay drew through an entry is the queue's timing, not the unit's (the
 # self-test's own passes, "every entry drawn", are the path that ran there).
 # MODE=selftest: B under --game-selftests and ICO_RD_VU_PM=held: its self-test passed ("vu pm: ...
-# on (self-test passed") with every entry drawn ("every entry drawn"), A's bytes.  MODE=sabotage:
+# on (self-test passed") with every entry drawn ("every entry drawn"), A's bytes, in every leg (the
+# no-dual legs' check draws the _nodual builds against vu_np_ps_nodual).  MODE=sabotage:
 # the same with =sabotage: refused ("off for the run (self-test failed"), no pass through the
 # entries, A's bytes.  MODE=unmade: the first fixture with dual-source blending, B as selftest's with
 # the lean entries off (ICO_RD_VU_LEAN=0: rc56's start, no other unit asking through the twins'
@@ -30,7 +37,12 @@ include("${FIXTURE_HELPERS}")
 file(REMOVE_RECURSE "${OUT}")
 file(MAKE_DIRECTORY "${OUT}")
 rd_fixture_list("${LIST}" names)
-set(blendModes dual nodual)
+set(blendModes dual nodual mali)
+set(env_nodual ICO_VK_FAKE_NO_DUAL=1)
+set(env_mali ICO_VK_FAKE_LIMITS=mali ICO_VK_FAKE_VENDOR=0x13B5 ICO_VK_FAKE_API=1.1
+             ICO_VK_FAKE_NO_DUAL=1 ICO_VK_FAKE_NO_VERTEX_STORES=1 ICO_VK_FAKE_NO_DST=1
+             ICO_VK_FAKE_NO_DYNAMIC=1)
+set(totalNd 0)
 set(fake "")
 if(MODE STREQUAL "unmade" OR MODE STREQUAL "nevermade")
   # the check's own frame decides: one fixture, the device's dual-source blending (the unit's)
@@ -51,8 +63,8 @@ foreach(name IN LISTS names)
   rd_fixture_expand(${name} "${OUT}/fixtures" dump)
   foreach(blendMode IN LISTS blendModes)
     set(modeEnv "")
-    if(blendMode STREQUAL "nodual")
-      set(modeEnv ICO_VK_FAKE_NO_DUAL=1)
+    if(NOT blendMode STREQUAL "dual")
+      set(modeEnv ${env_${blendMode}})
     endif()
     set(dir "${OUT}/${name}/${blendMode}")
     file(MAKE_DIRECTORY "${dir}/a" "${dir}/b")
@@ -103,6 +115,13 @@ foreach(name IN LISTS names)
         set(e_${arm} "${CMAKE_MATCH_2}")
       endif()
       set(log_${arm} "${out}${err}")
+      # the frame's draws and passes (rd_replay_tool's stats line): one pass each, never more
+      set(draws_${arm} -1)
+      set(passes_${arm} -1)
+      if("${out}" MATCHES "stats: ([0-9]+) draws, ([0-9]+) passes")
+        set(draws_${arm} ${CMAKE_MATCH_1})
+        set(passes_${arm} ${CMAKE_MATCH_2})
+      endif()
     endforeach()
     if(bad)
       continue()
@@ -117,29 +136,41 @@ foreach(name IN LISTS names)
       message(SEND_ERROR "${name} ${blendMode}: run A drew ${n_a} passes through the entries")
       math(EXPR failures "${failures} + 1")
     endif()
-    if(blendMode STREQUAL "nodual" AND NOT n_b EQUAL 0)
-      message(SEND_ERROR "${name} nodual: ${n_b} passes through the entries without dual-source "
-                         "blending (none is built for it)")
+    if(draws_a LESS 0 OR passes_a LESS 0 OR draws_b GREATER draws_a OR
+       passes_b GREATER passes_a OR draws_b LESS 0 OR passes_b LESS 0)
+      message(SEND_ERROR "${name} ${blendMode}: draws ${draws_a} -> ${draws_b}, passes ${passes_a} "
+                         "-> ${passes_b} (run B must not draw more of either; no stats line: -1)")
       math(EXPR failures "${failures} + 1")
     endif()
-    if(blendMode STREQUAL "dual" AND MODE STREQUAL "sabotage")
+    if(NOT blendMode STREQUAL "dual" AND NOT MODE STREQUAL "nevermade")
+      # the unit's state line names the form it draws on such a device
+      string(FIND "${log_b}" "their _nodual builds against vu_np_ps_nodual, one pass each" ndB)
+      if(ndB LESS 0)
+        message(SEND_ERROR "${name} ${blendMode}: no state line naming the _nodual builds "
+                           "(${dir}/b.txt)")
+        math(EXPR failures "${failures} + 1")
+      endif()
+    endif()
+    if(MODE STREQUAL "sabotage")
       string(FIND "${log_b}" "off for the run (self-test failed" offB)
       if(offB LESS 0 OR NOT n_b EQUAL 0)
-        message(SEND_ERROR "${name} dual: the sabotaged self-test was not refused, or ${n_b} "
+        message(SEND_ERROR "${name} ${blendMode}: the sabotaged self-test was not refused, or ${n_b} "
                            "passes went through the entries (${dir}/b.txt)")
         math(EXPR failures "${failures} + 1")
       endif()
-    elseif(blendMode STREQUAL "dual" AND MODE STREQUAL "selftest")
+    elseif(MODE STREQUAL "selftest")
       string(FIND "${log_b}" "on (self-test passed" onB)
       if(onB LESS 0)
-        message(SEND_ERROR "${name} dual: the self-test did not pass (${dir}/b.txt)")
+        message(SEND_ERROR "${name} ${blendMode}: the self-test did not pass (${dir}/b.txt)")
         math(EXPR failures "${failures} + 1")
       endif()
       # every entry drawn in it (the code 36 bands: the lod entries' s form through the native
       # draw), so none is left out of play as not tested
+      # (not asked on the mali leg: whether its native draw draws there is the fakes', and an
+      # entry left undrawn is only kept out of play)
       string(FIND "${log_b}" "every entry drawn" allB)
-      if(allB LESS 0)
-        message(SEND_ERROR "${name} dual: the self-test left an entry undrawn (${dir}/b.txt: "
+      if(allB LESS 0 AND NOT blendMode STREQUAL "mali")
+        message(SEND_ERROR "${name} ${blendMode}: the self-test left an entry undrawn (${dir}/b.txt: "
                            "\"not drawn (not used in play): ...\")")
         math(EXPR failures "${failures} + 1")
       endif()
@@ -168,9 +199,12 @@ foreach(name IN LISTS names)
         math(EXPR failures "${failures} + 1")
       endif()
     endif()
-    message(STATUS "${name} ${blendMode}: ${n_b} passes through the entries ${e_b}")
+    message(STATUS "${name} ${blendMode}: ${n_b} passes through the entries ${e_b}, draws "
+                   "${draws_a} -> ${draws_b}, passes ${passes_a} -> ${passes_b}")
     if(blendMode STREQUAL "dual")
       math(EXPR total "${total} + ${n_b}")
+    else()
+      math(EXPR totalNd "${totalNd} + ${n_b}")
     endif()
     math(EXPR i "${i} + 1")
   endforeach()
@@ -180,6 +214,10 @@ if(i EQUAL 0)
 endif()
 if(MODE STREQUAL "ab" AND total EQUAL 0)
   message(FATAL_ERROR "rd_vu_pm_ab: no pass went through the premultiplied entries over the list")
+endif()
+if(MODE STREQUAL "ab" AND totalNd EQUAL 0)
+  message(FATAL_ERROR "rd_vu_pm_ab: no pass went through the entries' _nodual builds over the list "
+                      "without dual-source blending")
 endif()
 if(failures GREATER 0)
   message(FATAL_ERROR "rd_vu_pm_ab: ${failures} failures")

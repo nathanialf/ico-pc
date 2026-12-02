@@ -84,7 +84,10 @@ enum { RD_OPS_SCREEN = 0, RD_OPS_FOG, RD_OPS_KINDS };
    an entry whose alpha is not As */
 #define RD_OPS_LEAN RD_OP_REASONS
 #define RD_OPS_ENTRY (RD_OP_REASONS + 1)
-#define RD_OPS_REASONS (RD_OP_REASONS + 2)
+/* its kind's device check (rd_onepass_check.c) has not passed on this
+   device: held, or off for the run after it failed or could not run */
+#define RD_OPS_UNCHECKED (RD_OP_REASONS + 2)
+#define RD_OPS_REASONS (RD_OP_REASONS + 3)
 
 /* ------------------------------------------------ the pure part (tests) */
 
@@ -144,5 +147,25 @@ int rd__ops_stats_text(char *out, size_t cap);
 /* the run's counts of kind: pairs seen, in one pass, refused by reason
    (RD_OPS_REASONS entries) */
 void rd__ops_run_counts(int kind, uint64_t *pairs, uint64_t *one, uint64_t *refused);
+
+/* ------------------------------------------------ the device check's part
+ * (rd_onepass_check.c, its own start-up check RD_CHECK_ONEPASS_SCREEN).
+ * In play a kind's pairs go to one pass only once its arm of the check
+ * passed on this device (RD_OPS_UNCHECKED before, and for the run after
+ * an arm that failed or could not run); the tests' forced one-pass blend
+ * (ICO_RD_ONEPASS=plain|full) and the rc bench's rows take them without
+ * it, as before. */
+/* the check's arm for the replays that follow: -1 none (play), 0 every
+   pair two-pass, 1 the pairs taken as play's would be, 2 the control (the
+   alpha's constant 127/255, rd_opc_key's sabotage); its counts apart from
+   play's and the judge's */
+void rd__ops_check_arm(int arm);
+/* the counts of kind since the last call (one: pairs in one pass; unmade:
+   pairs kept for want of a pipeline), then zeroed */
+void rd__ops_check_take(int kind, uint64_t *one, uint64_t *unmade);
+/* the verdict of kind: 1 passed (in use), 0 not in use (failed, not run) */
+void rd__ops_check_set(int kind, int verdict);
+/* -1 not run yet, 0 not in use, 1 in use */
+int rd__ops_check_state(int kind);
 
 #endif /* PORT_RENDER_RD_ONEPASS_SCREEN_H */
