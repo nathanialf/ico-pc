@@ -71,8 +71,8 @@ static const char *const kWhy[RD_SF_WHY_COUNT] = {
     [RD_SF_WHY_UPSCALE] = "a temporal upscaler takes SCENE",
     [RD_SF_WHY_PRESENT] = "the present from SCENE reads SCENE",
     [RD_SF_WHY_HOLD] = "the paused scene's hold copies SCENE",
-    [RD_SF_WHY_COMPOSITE] = "a composite not of the form folded (its blend, texture, sampler, "
-                            "tests, mask or sprite)",
+    [RD_SF_WHY_COMPOSITE] = ("a composite not of the form folded (its blend, texture, sampler, "
+                             "tests, mask or sprite)"),
     [RD_SF_WHY_COVER] = "a composite not over every SCENE texel",
     [RD_SF_WHY_BETWEEN] = "SCENE or an AA target touched between the composites and the reduction",
     [RD_SF_WHY_NO_REDUCTION] = "no reduction reads SCENE after the composites",
