@@ -6,9 +6,10 @@ bench-*.csv, scenes.csv, status.txt, manifest.txt, and the same under
 title/, title/N/ and at-failure/), or a single log or bench CSV.  Python's
 standard library alone; run with `python3 -I`.
 
-  phone_report.py [--dir DIR] [--logs DIR] [--json] summary RUN
+  phone_report.py [--dir DIR] [--logs DIR] [--json] summary RUN [--threshold F]
   phone_report.py [--dir DIR] [--logs DIR] [--json] rows RUN [--kind K] [--top N]
-  phone_report.py [--dir DIR] [--logs DIR] [--json] compare RUN_A RUN_B
+  phone_report.py [--dir DIR] [--logs DIR] [--json] stair RUN [--kind K]
+  phone_report.py [--dir DIR] [--logs DIR] [--json] compare RUN_A RUN_B [--threshold F]
   phone_report.py [--dir DIR] [--logs DIR] [--json] history
   phone_report.py [--dir DIR] [--json] under RUN [--fps F] [--frames DIR] [--near T]
 
@@ -18,7 +19,14 @@ a file named `<anything>-<label>.log` or `<label>.log` there is taken as the
 run's log where it is larger than the folder's own (a run that failed before
 its pull keeps only the title's part of its log).
 
-summary: per stage, the pictures a second and GPU ms a picture (min, median,
+summary: the settings the run was made at (preset, motion blur, screen
+  softening: the run's pulled config.toml, a key it lacks the game's
+  default; else the log's `video:` line and a release candidate's bench line
+  that says Screen softening is Off, the softening else not known); the
+  frame rate over the seconds of scenes.csv in which the game stepped (its
+  Main tick moved) outside the menu: the mean and the median, the share of
+  seconds at or above --threshold (29.5) and under 20, and each stage's
+  seconds under the threshold; per stage, the pictures a second and GPU ms a picture (min, median,
   max) from scenes.csv (the seconds the game stepped: its Main tick moved)
   and from the log's `window: compare: stage` 10 s blocks (span); the first
   room in play (the median of its play blocks); the start-up state of every
@@ -27,6 +35,13 @@ summary: per stage, the pictures a second and GPU ms a picture (min, median,
   start-up checks ran at; every `off for the run` and start-up `failed`
   line; the thermal status, headroom and battery temperature; the bench
   runs' manifests.
+stair: each frame's picture built up one stage at a time from the floor
+  family's rows (a run made with --rows floor), read from the run's CSVs
+  (frames/<name>.csv of a frames-bench run): present | passes | +world
+  (lists 0-2) | +shadows (list 3) | +lists 4-6 | +crack fill | +glow (list 7,
+  the motion blur) | +aura (lists 8-9) | +softening (list 10's fold) | all
+  (the baseline), each the baseline plus its row's paired median, and the
+  baseline's IQR; a stage the frame did not time is `-`.
 rows: per frame of the bench CSV (header rows repeat; a frame is its kind
   and number, the longest copy of it kept across the run's CSVs), each row's
   paired median and the alternations' range (pair_ms, pair_lo_ms ..
@@ -44,8 +59,12 @@ rows: per frame of the bench CSV (header rows repeat; a frame is its kind
   and, for a row named on several frames, whether the frames outside the
   noise agree in sign.  The device's `slower` flag under the frame's baseline
   spread is not taken as evidence.  A row within 0.5 ms of one or two 60 Hz
-  refreshes is marked "(a refresh apart?)".  Sorted by |delta|.
-compare: per stage the change of the median span, beyond the noise when
+  refreshes is marked "(a refresh apart?)".  Sorted by |delta|.  A row's
+  name is printed whole (a cut name cannot be told from its neighbours).
+compare: each run's settings and frame rate (as summary), and a line in
+  capitals first when the settings differ or are not known in one of them
+  (numbers made at different settings are never compared silently); per
+  stage the change of the median span, beyond the noise when
   larger than either run's block-to-block spread (the blocks' IQR from 4
   blocks, their range from 2); per frame kind the baseline's change against
   the larger of the two baselines' IQR; the rows whose verdict changed; the
@@ -142,7 +161,8 @@ def f2(x, sign=False):
 
 def find_files(path, logs_dir=None, label=None):
     """{kind: [paths]} of a run: a folder walked whole, or one file"""
-    out = {"log": [], "csv": [], "scenes": [], "status": [], "manifest": [], "frames": None}
+    out = {"log": [], "csv": [], "scenes": [], "status": [], "manifest": [], "frames": None,
+           "config": []}
     if os.path.isfile(path):
         out["csv" if path.endswith(".csv") else "log"].append(path)
         return out
@@ -150,7 +170,11 @@ def find_files(path, logs_dir=None, label=None):
         dn.sort(key=natural)
         for f in sorted(fn, key=natural):
             p = os.path.join(dp, f)
-            if f.endswith(".log"):
+            if f == "config.toml":
+                # the app's settings as the run pulled them (the copies a
+                # `phone_run.py set` saved are config-<time>.toml: not these)
+                out["config"].append(p)
+            elif f.endswith(".log"):
                 out["log"].append(p)
             elif f == "scenes.csv":
                 out["scenes"].append(p)
@@ -183,6 +207,100 @@ def read_kv(path):
     except OSError:
         pass
     return d
+
+
+# ------------------------------------------------------------------ the settings
+
+# the [video] keys that decide what a measurement is made at, and the game's
+# value when the file has no line (port/game/video_options.c reads
+# video.effect_motion_blur and video.effect_softening with 1, video.preset
+# with "original")
+SETTING_KEYS = (("preset", "preset", "original"), ("motion blur", "effect_motion_blur", "true"),
+                ("screen softening", "effect_softening", "true"))
+SOFT_OFF = "Screen softening is Off in Options > Effects"
+VIDEO_LINE_RE = re.compile(r"^video: (\w+) preset: .*?\bmotion blur (on|off)\b")
+
+
+def toml_video(path):
+    """a config.toml's [video] keys: {key: value} (quotes taken off); None
+    when it cannot be read"""
+    out, sect = {}, ""
+    try:
+        with open(path, errors="replace") as fp:
+            for line in fp:
+                t = line.strip()
+                if t.startswith("["):
+                    sect = t.strip("[]").strip()
+                    continue
+                if sect != "video" or not t or t.startswith("#"):
+                    continue
+                k, eq, v = t.partition("=")
+                if eq:
+                    v = v.strip()
+                    if v.startswith('"'):
+                        v = v[1:].split('"', 1)[0]
+                    else:
+                        v = v.split("#", 1)[0].strip()
+                    out[k.strip()] = v
+    except OSError:
+        return None
+    return out
+
+
+def run_settings(config_paths, log_path):
+    """what a run was made at: {"preset", "motion blur", "screen softening",
+    "source", "words"}; from the run's pulled config.toml (a key absent is
+    the game's default), else the log's `video:` line (preset and motion
+    blur) and a release candidate's bench line saying the softening is Off
+    (else the softening not known)"""
+    d = {k: None for k, _, _ in SETTING_KEYS}
+    src = None
+    cfg = None
+    for p in config_paths:
+        cfg = toml_video(p)
+        if cfg is not None:
+            src = os.path.basename(p)
+            break
+    if cfg is not None:
+        for name, key, default in SETTING_KEYS:
+            v = cfg.get(key, default).lower()
+            d[name] = v if name == "preset" else ("on" if v in ("true", "1") else "off")
+    elif log_path:
+        try:
+            with open(log_path, errors="replace") as fp:
+                for line in fp:
+                    m = VIDEO_LINE_RE.match(line)
+                    if m and src is None:
+                        d["preset"], d["motion blur"] = m.group(1).lower(), m.group(2)
+                        src = "the log's video line"
+                    elif SOFT_OFF in line:
+                        # a release candidate's bench says why it left the
+                        # softening's rows out (window_bench.c)
+                        d["screen softening"] = "off"
+                    elif line.startswith("window: compare: "):
+                        break  # the start-up lines end at the first 10 s block
+        except OSError:
+            pass
+    d["source"] = src
+    if src is None:
+        d["words"] = "not known (no config.toml in the run, no video line in its log)"
+    else:
+        d["words"] = "preset %s, motion blur %s, screen softening %s (%s)" % (
+            d["preset"] or "not known", d["motion blur"] or "not known",
+            d["screen softening"] or "not known", src)
+    return d
+
+
+def settings_differ(sa, sb):
+    """the settings two runs differ in, or are not known in: [words]"""
+    out = []
+    for name, _, _ in SETTING_KEYS:
+        a, b = sa.get(name), sb.get(name)
+        if a is None or b is None:
+            out.append("%s not known" % name)
+        elif a != b:
+            out.append("%s %s against %s" % (name, a, b))
+    return out
 
 
 # ------------------------------------------------------------------ the log
@@ -546,6 +664,8 @@ class Run:
             self.frames = [analyse_frame(frames[k])
                            for k in sorted(frames, key=lambda k: (k[0], k[1]))]
         self.agree = agreement(self.frames)
+        cfgs = sorted(files["config"], key=lambda p: (p.count(os.sep), p))
+        self.settings = run_settings(cfgs, (self.log or {}).get("path"))
 
     def empty(self):
         return not (self.log or self.scenes or self.status or self.frames)
@@ -662,10 +782,117 @@ class Run:
                 "max": g["max"], "n": g["n"]}
 
 
+# ------------------------------------------------------------------ the frame rate
+
+RATE_THRESHOLD = 29.5
+RATE_LOW = 20.0
+
+
+def rate_data(run, threshold=RATE_THRESHOLD):
+    """the play-through's pictures a second over the seconds of scenes.csv in
+    which the game stepped (its Main tick moved since the row before) and
+    the stage is not the menu: the mean and the median, the share at or
+    above threshold and under RATE_LOW, and the seconds under threshold a
+    stage (in the run's order); None without such a second"""
+    secs = [r for r in run.scenes or []
+            if r["stepped"] and r["stage"] != "menu" and r["fps"] is not None]
+    if not secs:
+        return None
+    fps = [r["fps"] for r in secs]
+    stages, order = {}, []
+    for r in secs:
+        k = r["stage_no"]
+        if k not in stages:
+            stages[k] = {"stage": k, "seconds": 0, "under": 0, "low": None}
+            order.append(k)
+        g = stages[k]
+        g["seconds"] += 1
+        if r["fps"] < threshold:
+            g["under"] += 1
+        g["low"] = r["fps"] if g["low"] is None else min(g["low"], r["fps"])
+    n = len(fps)
+    at = sum(1 for x in fps if x >= threshold)
+    low = sum(1 for x in fps if x < RATE_LOW)
+    return {"seconds": n, "mean": sum(fps) / n, "median": med(fps), "threshold": threshold,
+            "at_or_above": at, "at_or_above_share": 100.0 * at / n, "low": RATE_LOW,
+            "under_low": low, "under_low_share": 100.0 * low / n,
+            "stages": [stages[k] for k in order]}
+
+
+def rate_lines(rate, settings, label=None):
+    """the frame rate and the settings, as summary and compare print them"""
+    head = ("%s: " % label) if label else ""
+    o = ["%ssettings: %s" % (head, settings["words"])]
+    if rate is None:
+        o.append("%sframe rate: no second in scenes.csv in which the game stepped" % head)
+        return o
+    o.append("%sframe rate (the %d seconds the game stepped, the menu left out): mean %.1f, "
+             "median %.1f pictures a second; %.1f %% of the seconds at or above %.1f, %.1f %% "
+             "under %.0f" % (head, rate["seconds"], rate["mean"], rate["median"],
+                             rate["at_or_above_share"], rate["threshold"],
+                             rate["under_low_share"], rate["low"]))
+    o.append("%sseconds under %.1f a stage: %s" % (
+        head, rate["threshold"], ", ".join("%d %d/%d (lowest %.1f)" % (
+            g["stage"], g["under"], g["seconds"], g["low"]) for g in rate["stages"])))
+    return o
+
+
+# ------------------------------------------------------------------ the staircase
+
+# the floor family's rows (port/render/rd_floor.c), each the picture built
+# up to one more stage: the row whose name begins with the words, timed
+# against the frame's baseline (everything); the columns in order
+STAIR = (("present", "floor E: "), ("passes", "floor D: "), ("+world", "floor A: lists 0-2"),
+         ("+shadows", "floor A with list 3, "), ("+lists 4-6", "floor A with lists 3-6, "),
+         ("+crack fill", "floor A with lists 3-6 and the crack fill"),
+         ("+glow", "floor A with lists 3-7 "), ("+aura", "floor A with lists 3-9 "),
+         ("+softening", "floor A with lists 3-10"))
+
+
+def stair_data(run, kind=None):
+    """each frame's picture built up a stage at a time (ms): the baseline
+    plus the floor row's paired median (its delta where the paired columns
+    are absent); a stage not timed None; the last column the baseline"""
+    out = []
+    for f in run.frames:
+        if kind and f["kind"] != kind:
+            continue
+        base = f["baseline"]["ms"]
+        cols = {}
+        for col, head in STAIR:
+            e = next((e for e in f["rows"] if e["name"].startswith(head)), None)
+            cols[col] = (base + e["value"]) if (e is not None and e["value"] is not None and
+                                               base is not None) else None
+        if all(v is None for v in cols.values()):
+            continue
+        name = frame_label(f)
+        out.append({"frame": name[:-7] if name.endswith(".rddump") else name,
+                    "kind": f["kind"], "number": f["number"], "stages": cols, "all": base,
+                    "spread": f["baseline"]["spread"]})
+    return {"label": run.label, "version": run.version(), "settings": run.settings,
+            "columns": [c for c, _ in STAIR] + ["all"], "frames": out}
+
+
+def render_stair(d):
+    o = ["== %s: %s; the picture built up a stage at a time, ms a picture (the floor rows "
+         "against each frame's baseline, `all`)" % (d["label"], d["version"] or
+                                                    "version not known"),
+         "settings: %s" % d["settings"]["words"]]
+    w = max([13] + [len(f["frame"]) for f in d["frames"]])
+    o.append("%-*s" % (w, "frame") + "".join("%12s" % c for c in d["columns"]) + "%8s" % "IQR")
+    for f in d["frames"]:
+        o.append("%-*s" % (w, f["frame"]) +
+                 "".join("%12s" % f1(f["stages"][c]) for c in d["columns"][:-1]) +
+                 "%12s" % f1(f["all"]) + "%8s" % f2(f["spread"]))
+    if not d["frames"]:
+        o.append("(no frame with a floor row: a run made with --rows floor holds them)")
+    return "\n".join(o)
+
+
 # ------------------------------------------------------------------ summary
 
 
-def summary_data(run):
+def summary_data(run, threshold=RATE_THRESHOLD):
     log = run.log or {}
     scenes = run.scenes or []
     bat = [r["battery_c"] for r in scenes if r["battery_c"]]
@@ -690,6 +917,7 @@ def summary_data(run):
         "battery_c": ([min(bat_num), max(bat_num)] if bat_num
                       else (bat[-1] if bat else run.status.get("battery_c"))),
         "manifests": run.manifests,
+        "settings": run.settings, "rate": rate_data(run, threshold),
         "bench_frames": [{"kind": f["kind"], "number": f["number"], "layout": f["layout"],
                           "baseline_ms": f["baseline"]["ms"],
                           "rows": len(f["rows"]),
@@ -705,6 +933,7 @@ def render_summary(d):
     o.append("log: %s" % (d["log"] or "none"))
     if d["missing"]:
         o.append("missing: " + ", ".join(d["missing"]))
+    o.extend(rate_lines(d["rate"], d["settings"]))
     fr = d["first_room_play"]
     o.append("first room in play: " + ("%.1f ms GPU a picture (median of %d %s, spread %s)"
                                         % (fr["ms"], fr["blocks"], fr["source"],
@@ -810,7 +1039,7 @@ def render_rows(d):
             rng = "%s..%s" % (f2(e["lo"], True), f2(e["hi"], True)) if e["lo"] is not None \
                 else "-"
             o.append("%8s %17s %-12s %-16s %s%s" % (
-                f2(e["value"], True), rng, e["verdict"], e["agree"], e["name"][:120],
+                f2(e["value"], True), rng, e["verdict"], e["agree"], e["name"],
                 ((" [" + "+".join(e["flags"]) + "]") if e["flags"] else "")
                 + (" (a refresh apart?)" if e.get("refresh") else "")))
     return "\n".join(o)
@@ -834,7 +1063,7 @@ def change(a, b, sa, sb):
     return {"a": a, "b": b, "delta": dlt, "bound": bound, "word": word}
 
 
-def compare_data(ra, rb):
+def compare_data(ra, rb, threshold=RATE_THRESHOLD):
     sa = {(g["stage"], g["kind"]): g for g in ra.stage_blocks()}
     sb = {(g["stage"], g["kind"]): g for g in rb.stage_blocks()}
     stages = []
@@ -907,6 +1136,16 @@ def compare_data(ra, rb):
     else:
         word = "not known (no stage in both runs)"
     parts = ["%s against %s: %s" % (rb.label, ra.label, word)]
+    differ = settings_differ(ra.settings, rb.settings)
+    if differ:
+        # numbers made at different settings are never compared silently
+        parts.insert(1, "NOT THE SAME SETTINGS (%s): not a like-for-like "
+                        "comparison" % ", ".join(differ))
+    rates = [rate_data(ra, threshold), rate_data(rb, threshold)]
+    if rates[0] and rates[1]:
+        parts.append("frame rate median %.1f -> %.1f, at or above %.1f %.1f -> %.1f %%" % (
+            rates[0]["median"], rates[1]["median"], threshold, rates[0]["at_or_above_share"],
+            rates[1]["at_or_above_share"]))
     if counted:
         parts.append("%d of %d stages beyond their noise faster%s, %d slower%s" % (
             len(faster), len(counted), (" (" + names(faster) + ")") if faster else "",
@@ -933,7 +1172,8 @@ def compare_data(ra, rb):
             "check_sizes": [(ra.log or {}).get("check_size"), (rb.log or {}).get("check_size")],
             "stages": stages, "baselines": bases, "verdicts": verdicts, "paths": paths,
             "first_room_play": first, "overall": word, "line": "; ".join(parts), "named": named,
-            "repeat": repeat}
+            "repeat": repeat, "settings": [ra.settings, rb.settings], "settings_differ": differ,
+            "rates": rates}
 
 
 def pct(xs, p):
@@ -983,6 +1223,11 @@ def render_compare(d):
     o = ["== %s (%s) against %s (%s)" % (d["b"], d["versions"][1], d["a"], d["versions"][0])]
     o.append("start-up checks at %s and %s" % (d["check_sizes"][0] or "-",
                                                d["check_sizes"][1] or "-"))
+    if d["settings_differ"]:
+        o.append("NOT THE SAME SETTINGS: %s" % ", ".join(d["settings_differ"]))
+    for lab, rate, st in (("A " + d["a"], d["rates"][0], d["settings"][0]),
+                          ("B " + d["b"], d["rates"][1], d["settings"][1])):
+        o.extend(rate_lines(rate, st, lab))
     o.append("")
     o.append("-- per stage: the median block's GPU ms (span), the noise the larger block IQR")
     o.append("%-6s %-6s %-20s %7s %7s %7s %6s %-10s" % ("stage", "kind", "name", "A", "B",
@@ -1021,12 +1266,12 @@ def render_compare(d):
         for f in r["frames"]:
             o.append("  %-24s %5d %7s %7s %8s  %s" % (f["name"][:24], f["rows"], f2(f["median"]),
                                                      f2(f["p90"]), f2(f["max"], True),
-                                                     (f["max_row"] or "-")[:90]))
+                                                     f["max_row"] or "-"))
     o.append("")
     o.append("-- rows whose verdict changed (%d)" % len(d["verdicts"]))
     for v in d["verdicts"]:
         o.append("  %-12s %-12s -> %-12s %+7.2f -> %+7.2f  %s" % (
-            v["kind"], v["a"], v["b"], v["a_ms"], v["b_ms"], v["name"][:110]))
+            v["kind"], v["a"], v["b"], v["a_ms"], v["b_ms"], v["name"]))
     o.append("")
     o.append("-- paths whose start-up state changed (%d)" % len(d["paths"]))
     for p in d["paths"]:
@@ -1200,6 +1445,11 @@ def main(argv=None):
     sub = ap.add_subparsers(dest="cmd")
     s = sub.add_parser("summary")
     s.add_argument("run")
+    s.add_argument("--threshold", type=float, default=RATE_THRESHOLD,
+                   help="the frame rate's line: the share of seconds at or above this (29.5)")
+    s = sub.add_parser("stair")
+    s.add_argument("run")
+    s.add_argument("--kind", help="one frame kind (lamps, room3, ...)")
     s = sub.add_parser("rows")
     s.add_argument("run")
     s.add_argument("--kind", help="one frame kind (play3, lamps, ...)")
@@ -1207,6 +1457,8 @@ def main(argv=None):
     s = sub.add_parser("compare")
     s.add_argument("run_a")
     s.add_argument("run_b")
+    s.add_argument("--threshold", type=float, default=RATE_THRESHOLD,
+                   help="the frame rate's line: the share of seconds at or above this (29.5)")
     sub.add_parser("history")
     s = sub.add_parser("under")
     s.add_argument("run")
@@ -1243,15 +1495,18 @@ def main(argv=None):
         ra, rb = load(a.run_a), load(a.run_b)
         if ra is None or rb is None:
             return 1
-        d = compare_data(ra, rb)
+        d = compare_data(ra, rb, a.threshold)
         text = render_compare(d)
     else:
         r = load(a.run)
         if r is None:
             return 1
         if a.cmd == "summary":
-            d = summary_data(r)
+            d = summary_data(r, a.threshold)
             text = render_summary(d)
+        elif a.cmd == "stair":
+            d = stair_data(r, a.kind)
+            text = render_stair(d)
         elif a.cmd == "under":
             if not r.scenes:
                 print("phone_report: %s: no scenes.csv" % r.path, file=sys.stderr)

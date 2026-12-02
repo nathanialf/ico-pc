@@ -9,7 +9,12 @@ failed, a failed run with partial results (a title folder alone, a frame cut
 short, no scenes.csv, no compare blocks), a CSV with no header row, an
 empty folder, two frames-bench runs (frames.txt) compared frame by frame
 by name, and a run's seconds under 30 pictures a second by stage with the
-frames of a frames folder that cover them (under).  Run with python3 -I.
+frames of a frames folder that cover them (under), the staircase from a
+run's CSV with the floor rows named as port/render/rd_floor.c names them (a
+long row name printed whole by rows), and the frame rate over the seconds
+the game stepped outside the menu with the settings of the run's
+config.toml (a compare at other settings, or settings not known, said in
+capitals).  Run with python3 -I.
 """
 import contextlib
 import io
@@ -193,6 +198,117 @@ def run(argv):
 
 def row(frame, name):
     return next(e for e in frame["rows"] if e["name"] == name)
+
+
+def floor_names():
+    """the floor family's row names, from the renderer's own table
+    (port/render/rd_floor.c)"""
+    import re
+    with open(os.path.join(os.path.dirname(os.path.dirname(HERE)), "port", "render",
+                           "rd_floor.c")) as fp:
+        return re.findall(r'"(floor [A-E][^"]*)"', fp.read())
+
+
+def case_stair(root, d):
+    """the staircase from a run's CSV: each stage the baseline plus its floor
+    row (the row names the renderer's own), a stage not timed `-`; a long
+    row name printed whole by rows"""
+    names = floor_names()
+    for col, head in phone_report.STAIR:
+        hits = [n for n in names if n.startswith(head)]
+        check(len(hits) == 1, "stair: %r names one row of rd_floor.c: %s" % (head, hits))
+    by = {col: next((n for n in names if n.startswith(head)), head)
+          for col, head in phone_report.STAIR}
+    deltas = {"present": -46.0, "passes": -43.0, "+world": -35.0, "+shadows": -20.0,
+              "+lists 4-6": -10.0, "+crack fill": -8.0, "+glow": -2.0, "+softening": -0.5}
+    rows = [new_row(1, 8, 500, "baseline", 20, 50.0, 49.0, 51.5, 200, 0, 0, 0, 0)]
+    for col, v in deltas.items():
+        rows.append(new_row(1, 8, 500, by[col], 20, 50.0 + v, 0, 0, 12, v, v - 0.4, v + 0.4, 12))
+    long_name = ("the scene without dual-source blending, the one-pass blend, alpha drop and "
+                 "fast build on, list 0's draws through the lean entries and the screen draws' "
+                 "own pass (the end of this name is what tells it apart)")
+    rows.append(new_row(1, 8, 500, long_name, 20, 60.0, 0, 0, 12, 10.0, 9.5, 10.5, 12))
+    rows.append(new_row(1, 10, 600, "baseline", 20, 40.0, 39.0, 41.0, 200, 0, 0, 0, 0))
+    rows.append(new_row(1, 10, 600, "row with no floor", 20, 41.0, 0, 0, 12, 1.0, 0.5, 1.5, 12))
+    s = os.path.join(root, "stair")
+    write(os.path.join(s, "bench-1.csv"), "\n".join([NEW_HEAD] + rows) + "\n")
+    write(os.path.join(s, "config.toml"), "version = 1\n[video]\npreset = \"enhanced\"\n"
+          "effect_motion_blur = false\neffect_softening = false\n")
+    code, text = run(d + ["stair", "stair"])
+    line = next((ln for ln in text.splitlines() if ln.startswith("room3#500")), "")
+    check(code == 0 and line.split() == ["room3#500", "4.0", "7.0", "15.0", "30.0", "40.0",
+                                         "42.0", "48.0", "-", "49.5", "50.0", "2.50"],
+          "stair: each stage the baseline plus its row, the aura not timed: %r" % text)
+    check("settings: preset enhanced, motion blur off, screen softening off (config.toml)" in text
+          and "effects#600" not in text,
+          "stair: the settings said; a frame with no floor row left out: %r" % text)
+    code, js = run(d + ["--json", "stair", "stair"])
+    j = json.loads(js) if code == 0 else {}
+    check(j.get("columns", [])[-1:] == ["all"] and j["frames"][0]["stages"]["+aura"] is None,
+          "stair --json")
+    code, text = run(d + ["rows", "stair"])
+    check(code == 0 and long_name in text, "rows: a long row name printed whole")
+
+
+def case_rate(root, d):
+    """the frame rate over the seconds the game stepped outside the menu,
+    the settings from the pulled config.toml, and a compare at different
+    settings said in capitals"""
+    def scenes(rows):
+        out = ["uptime,stage_no,stage,screen,control,first_room,fps,gpu_ms,main_tick,thermal,"
+               "battery_c"]
+        for i, (st, word, fps, tick) in enumerate(rows):
+            out.append("%d.0,%d,%s,0,0,0,%.1f,30.0,%d,0,none" % (i, st, word, fps, tick))
+        return "\n".join(out) + "\n"
+
+    a = os.path.join(root, "rateA")
+    # the first row (no step seen), a menu second and a second whose tick
+    # stood still are left out: 6 seconds counted
+    write(os.path.join(a, "scenes.csv"), scenes(
+        [(1, "opening", 10.0, 30), (1, "opening", 30.0, 60), (1, "opening", 18.0, 90),
+         (1, "menu", 5.0, 120), (1, "title", 12.0, 120), (41, "scene", 29.5, 150),
+         (41, "scene", 29.0, 180), (42, "scene", 30.0, 210), (42, "scene", 15.0, 240)]))
+    write(os.path.join(a, "config.toml"), "[video]\npreset = \"enhanced\"\n"
+          "effect_motion_blur = false # a comment\neffect_softening = false\n")
+    write(os.path.join(a, "status.txt"), "seq=1\nversion=v1-rateA\nend=1\n")
+    code, text = run(d + ["summary", "rateA"])
+    check(code == 0 and "settings: preset enhanced, motion blur off, screen softening off "
+          "(config.toml)" in text and
+          "frame rate (the 6 seconds the game stepped, the menu left out): mean 25.2, median "
+          "29.2 pictures a second; 50.0 % of the seconds at or above 29.5, 33.3 % under 20"
+          in text and
+          "seconds under 29.5 a stage: 1 1/2 (lowest 18.0), 41 1/2 (lowest 29.0), 42 1/2 "
+          "(lowest 15.0)" in text, "summary: the frame rate and the settings: %r" % text)
+    code, text = run(d + ["summary", "rateA", "--threshold", "29"])
+    check("66.7 % of the seconds at or above 29.0" in text and "41 0/2" in text,
+          "summary --threshold 29: %r" % text)
+    b = os.path.join(root, "rateB")
+    write(os.path.join(b, "scenes.csv"), scenes(
+        [(1, "opening", 20.0, 30), (1, "opening", 30.0, 60), (41, "scene", 30.0, 90)]))
+    # the keys absent (a commented line is not a key): the game's defaults
+    # (motion blur and softening on, the Original preset)
+    write(os.path.join(b, "config.toml"), "[video]\n# effect_motion_blur = false\n")
+    write(os.path.join(b, "status.txt"), "seq=1\nversion=v1-rateB\nend=1\n")
+    code, text = run(d + ["compare", "rateA", "rateB"])
+    check(code == 0 and "NOT THE SAME SETTINGS: preset enhanced against original, motion blur "
+          "off against on, screen softening off against on" in text and
+          "B rateB: settings: preset original, motion blur on, screen softening on "
+          "(config.toml)" in text and
+          "A rateA: frame rate (the 6 seconds" in text and
+          "B rateB: frame rate (the 2 seconds" in text and
+          "overall: rateB against rateA" in text and
+          "; NOT THE SAME SETTINGS (preset enhanced against original" in text and
+          "frame rate median 29.2 -> 30.0, at or above 29.5 50.0 -> 100.0 %" in text,
+          "compare: both runs' settings and rates, the difference in capitals: %r" % text)
+    write(os.path.join(b, "config.toml"), "[video]\npreset = \"enhanced\"\n"
+          "effect_motion_blur = false\neffect_softening = false\n")
+    code, text = run(d + ["compare", "rateA", "rateB"])
+    check(code == 0 and "NOT THE SAME SETTINGS" not in text,
+          "compare at the same settings: no warning: %r" % text)
+    os.remove(os.path.join(b, "config.toml"))
+    code, text = run(d + ["compare", "rateA", "rateB"])
+    check("NOT THE SAME SETTINGS: preset not known, motion blur not known, screen softening not "
+          "known" in text, "compare: a run whose settings are not known is said: %r" % text)
 
 
 def main():
@@ -430,6 +546,9 @@ def main():
     code, text = run(d + ["under", u, "--near", "0", "--frames", os.path.join(u, "frames")])
     check(code == 0 and "overall: 4 of 6 seconds under 30.0; 1 of them covered" in text,
           "under --near 0: a frame 6 ticks after its second covers it no more")
+
+    case_stair(root, d)
+    case_rate(root, d)
 
     # ---- the script itself, as run by hand
     p = subprocess.run([sys.executable, "-I", TOOL, "--dir", root, "compare", "rcA", "rcB"],
