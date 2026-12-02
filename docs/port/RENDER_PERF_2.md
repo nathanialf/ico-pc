@@ -626,7 +626,7 @@ Lines: `rd: mblur forms: the motion blur's forms by fx_mblur_forms_ps: direct ta
 two hardware taps on (...); one hardware tap off (...)`, `rd: mblur forms: self-test at WxH
 (SCENE's own size) and three more cases, five bands each: direct taps passed: N of M texels apart,
 the largest by 0, the gate 0; ...` (a release draws only the arms of the forms it asks for, the
-direct taps alone by default: the others say `not run: not asked for (its arm not drawn)`, and with
+direct taps alone by default: the others say `not run: not asked for, its arm not drawn`, and with
 no form asked nothing is drawn; a release candidate draws every arm, so its bench can turn on a
 form the start did not ask for), once a form `rd: mblur forms: the motion blur drawn by
 fx_mblur_forms_ps with two hardware taps of DISPLAY, frame F (flags 0x1099, TEXA word 0x100, FIX

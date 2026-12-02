@@ -769,7 +769,7 @@ bool rd__mblur_forms_selftest(void)
         if (o.skip[arm]) {
             s_mf.test[f] = 0;
             snprintf(s_mf.words[f], sizeof(s_mf.words[f]),
-                     "not run: not asked for (its arm not drawn)");
+                     "not run: not asked for, its arm not drawn");
         } else if (why) {
             s_mf.test[f] = 2;
             snprintf(s_mf.words[f], sizeof(s_mf.words[f]), "not run: %s, case %s", why,
