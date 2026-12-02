@@ -595,6 +595,24 @@ uint vu_vertex_qw(uint v)
     return vu_batch_qw(v) + vu_batch.x + k * vu_draw.y;
 }
 
+// The position-only stream (port/render/rd_vtx_pos.h): the native draw's
+// builds of the prelit, lit and skinned programs (vu_native.hlsl,
+// vu_native_lit.hlsl and vu_native_skin.hlsl define ICO_VU_NATIVE_POS before
+// the program's header) read vertex v's position qword, and a skinned
+// vertex's weight qword, at vu_rec.z + v * vu_rec.y of vu_stream where the
+// draw's vu_rec.y is not 0: the mesh's own copy of those qwords, vu_rec.y a
+// vertex (1, or 2 with the weights), in the device arena after its index
+// lists, the same words as the stream's.  With vu_rec.y 0, and in every
+// other build, the stream's own qwords (at: vu_vertex_qw(v)).  The program
+// reads every other qword from the stream.
+#ifdef ICO_VU_NATIVE_POS
+#define VU_POS_QW(v, at) (vu_rec.y != 0u ? vu_rec.z + (v) * vu_rec.y : (at))
+#define VU_WT_QW(v, at) (vu_rec.y != 0u ? vu_rec.z + (v) * vu_rec.y + 1u : (at) + 2u)
+#else
+#define VU_POS_QW(v, at) (at)
+#define VU_WT_QW(v, at) ((at) + 2u)
+#endif
+
 // ------------------------------------------------------------- one vertex
 
 // What one VU loop iteration computes for a vertex.
@@ -2536,7 +2554,32 @@ DualOut vu_dual_out_f(float4 col, uint flags, uint fix VU_FUSED_ARG)
 // negative plane in the no-planes twins (vu_fused_out; a twin never draws a
 // clip plane's draw, and under one a negative plane's pixel is discarded
 // before this)
-#if defined(ICO_NO_DUAL) && defined(ICO_VU_NO_PLANES)
+#if defined(ICO_NO_DUAL) && defined(ICO_VU_NO_PLANES) && defined(ICO_VU_LEAN) && ICO_VU_LEAN_PM == 0
+// vu_np_ps's lean two-pass entries (common.hlsli ICO_VU_LEAN_ROLE; the
+// CPU's rd_vl_eligible): vu_dual_out_f's statements for the role's words
+// held (no PABE, FIX, premultiplied form or C1_DST; the role's two-pass
+// bit), straight-line: the single pass and the alpha pass c0 = (Cs, the
+// stored alpha) / 255, the colour pass (and the one-pass carry) its
+// factor As/128 in c0.a, 1.0 at a fused kick's pixel (a select, no branch)
+DualOut vu_lean_role_out(float4 col, float fused)
+{
+    float a = col.a;
+    if ((g_mode.x & DF_FBA) != 0u) {
+        a = float(uint(col.a) | 0x80u); /* a constant word: folded */
+    }
+    DualOut o;
+    o.c0 = float4(col.rgb, a) * (1.0 / 255.0);
+#if ICO_VU_LEAN_ROLE == 1
+    o.c0.a = ICO_SELECT(fused != 0.0, 1.0, col.a * (1.0 / 128.0));
+#endif
+    return o;
+}
+#define VU_RETURN(col, i) return vu_lean_role_out(col, i.plane.x < 0.0 ? 1.0 : 0.0)
+// (the premultiplied lean entries' _nodual builds, ICO_VU_LEAN_PM, take the
+// arm below: vu_dual_out_f's premultiplied statements on their held words,
+// c0 as the dual-source build writes it; an add or subtract is one pass
+// without dual-source blending, port/render/rd_vu_pm.h)
+#elif defined(ICO_NO_DUAL) && defined(ICO_VU_NO_PLANES)
 #define VU_RETURN(col, i)                                                                          \
     return vu_dual_out_f(col, g_mode.x, g_blend.y, i.plane.x < 0.0 ? 1.0 : 0.0)
 #elif defined(ICO_NO_DUAL)

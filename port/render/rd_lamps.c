@@ -86,21 +86,66 @@
 
 #include "rd_glow_blur.h"
 #include "rd_lamps.h"
+#include "rd_start_checks.h"
 #include "rd_mesh.h"
 #include "rd_paste_spec.h"
 #include "rd_comp_spec.h"
 #include "rd_reduce_hw.h"
 #include "rd_mblur_spec.h"
 #include "rd_soft_hw.h"
+#include "rd_flat_hw.h"
+#include "rd_vu_lean.h"
+#include "rd_vu_pm.h"
+#include "rd_vu_early.h"
+#include "rd_zero_cut.h"
+#include "rd_mask_spec.h"
+#include "rd_a1x_hw.h"
+#include "rd_aa0_fixed.h" /* the softening's AA0 at fixed taps */
+#include "rd_a1x_form.h"  /* and one entry a form */
+#include "rd_fx_plain.h"
+#include "rd_fx_blend.h"
+#include "rd_fx_box.h"
+#include "rd_fx_straight.h"
+#include "rd_fog_straight.h"
+#include "rd_sprite_straight.h"
+#include "rd_glow_straight.h"
+#include "rd_aa0_rows.h"
+#include "rd_adreno_rows.h"
+#include "rd_aura_rows.h"
+#include "rd_menu_lean.h"
+#include "rd_post_lean.h"
+#include "rd_mblur_axis.h"
+#include "rd_count_straight.h"
+#include "rd_depth_alone.h"  /* the depth copied without its stencil */
+#include "rd_snap_tile.h"    /* the composites over the live tiles on the snapshot path */
+#include "rd_aura_alpha.h"   /* the aura's AURA_WORK into WORK0 at fixed taps */
+#include "rd_tail_depth.h"   /* the last step without SCENE's dead depth */
+#include "rd_depth_alone.h"  /* the depth copied without its stencil */
+#include "rd_snap_tile.h"    /* the composites over the live tiles on the snapshot path */
+#include "rd_shadow_rects.h" /* the count and composites over the volumes' rectangles */
+#include "rd_tail_depth.h"   /* the last step without SCENE's dead depth */
+#include "rd_glow_box.h"
+#include "rd_glow_band.h" /* the glow's rows over the lamps' rows alone */
+#include "rd_mblur_forms.h"
+#include "rd_mblur_gather.h"
+#include "rd_soft_fold.h"
 #include "rd_alpha_drop.h"
 #include "rd_const_spec.h"
+#include "rd_fog_early.h"
+#include "rd_turn_all.h"
+#include "rd_mblur_pass.h"
+#include "rd_aura_move.h"
+#include "rd_mblur_local.h"
+#include "rd_fog_one.h" /* the crack fill in the fog's pass */
 #include "rd_reduce_spec.h"
 #include "rd_replay.h"
 #include "rd_shadow_tile.h"
 #include "rd_device_rows.h" /* rd__device_value */
 #include "rd_vis.h"
 #include "rd_volume_fs.h"
+#include "rd_zfirst.h" /* the alpha-test splits' 10 s line */
 #include "rhi_traffic.h"
+#include "shader_consts.h" /* ICO_VU_INDEX_MASK */
 
 /* the WORK2 writes a frame's scan keeps (past it: the pass whole) */
 #define LAMPS_MAX 128u
@@ -144,6 +189,8 @@ typedef struct W2Write {
     uint8_t why; /* not known: RD_LAMPS_BOX_* */
     uint8_t prog, code, clip;
     uint32_t verts, behind;
+    bool clipped;  /* its box from its triangles clipped at the target's edges
+                     (a vertex behind the eye: rd__lamps_clip_box) */
     char name[24]; /* the mesh's (RdMeshRec.name) */
     RhiRect box;   /* the texels it can touch (w 0: none) */
 } W2Write;
@@ -159,6 +206,13 @@ static struct {
     RhiRect areaRect, box;
     uint32_t fillOrd, redOrd;
     int why;
+    /* the glow's rows pass (rd__lamps_lit_rows): the scan's verdict on
+     * every class (lit: WORK2 holds (0, 0, 0, 0) outside litBox at the
+     * reduction, given its passes), and those passes as begun: the fill's
+     * CLEAR to 0 seen (litCleared), any other begin from the fill to the
+     * reduction (litBroken) */
+    bool lit, litCleared, litBroken;
+    RhiRect litBox;
 } s_scan;
 
 /* the 10 s sums (the window thread reads them) */
@@ -187,7 +241,16 @@ static const char *const kBoxWhy[RD_LAMPS_BOX_COUNT] = {
 };
 static uint64_t s_boxSum[RD_LAMPS_BOX_COUNT];
 static bool s_saidBox[RD_LAMPS_BOX_COUNT];
-static uint32_t s_budgetUsed;
+static uint32_t s_budgetUsed, s_triUsed;
+
+/* the lamps pictures (a LAMPS plan's scan), those with every lamp's box
+ * known and those among them with a box from clipped triangles: the 10 s
+ * sums and the run's (rd__lamps_box_counts) */
+static struct {
+    uint64_t pics, known, clipped;
+} s_boxPics, s_boxRun;
+
+static bool s_saidClip;
 
 static void sumAdd(uint64_t *v, uint64_t n)
 {
@@ -500,6 +563,157 @@ int rd__lamps_vertex_box(const float (*m)[4], const float (*stream)[4], uint32_t
     return RD_LAMPS_BOX_NONE;
 }
 
+/* a point of a triangle in homogeneous coordinates (z plays no part: the
+ * target's edges are planes in x, y and w) */
+typedef struct LampsHp {
+    double x, y, w;
+} LampsHp;
+
+/* a plane a x + b y + c w + d >= 0 */
+typedef struct LampsPlane {
+    double a, b, c, d;
+} LampsPlane;
+
+static double lampsPlaneAt(const LampsPlane *p, const LampsHp *q)
+{
+    return p->a * q->x + p->b * q->y + p->c * q->w + p->d;
+}
+
+/* poly (n corners, at most 7) clipped to p in place (Sutherland-Hodgman on
+ * a convex polygon: the triangle's points are convex combinations of its
+ * corners, so a corner made on an edge is one too); the corners left */
+static uint32_t lampsClipPoly(LampsHp *poly, uint32_t n, const LampsPlane *p)
+{
+    LampsHp out[8];
+    uint32_t k = 0;
+    for (uint32_t i = 0; i < n; i++) {
+        const LampsHp *a = &poly[i], *b = &poly[(i + 1u) % n];
+        const double da = lampsPlaneAt(p, a), db = lampsPlaneAt(p, b);
+        if (da >= 0.0 && k < 8u) {
+            out[k++] = *a;
+        }
+        if ((da >= 0.0) != (db >= 0.0) && k < 8u) {
+            const double t = da / (da - db);
+            out[k++] = (LampsHp){a->x + (b->x - a->x) * t, a->y + (b->y - a->y) * t,
+                                 a->w + (b->w - a->w) * t};
+        }
+    }
+    memcpy(poly, out, sizeof(LampsHp) * k);
+    return k;
+}
+
+int rd__lamps_clip_box(const float (*m)[4], const float (*stream)[4], uint32_t n, uint32_t qpv,
+                       const uint32_t *index, uint32_t indexCount, bool scissor,
+                       const double clip[4], double box[4], uint32_t *tris)
+{
+    *tris = 0;
+    if (!m || !stream || !index || n == 0 || qpv == 0 || indexCount < 3 || !clip) {
+        return RD_LAMPS_BOX_MESH;
+    }
+    for (int i = 0; i < 4; i++) {
+        for (int c = 0; c < 4; c++) {
+            if (!isfinite(m[i][c])) {
+                return RD_LAMPS_BOX_FINITE;
+            }
+        }
+        if (!isfinite(clip[i])) {
+            return RD_LAMPS_BOX_FINITE;
+        }
+    }
+    /* the GS's rounding in GS pixels (rd__lamps_vertex_box's margins: ftoi4's
+     * 1/16, the snap, the GS-to-clip mapping), the divide's apart (it scales
+     * with the position) */
+    const double ulp = 1.0 / 1048576.0, gsRound = 1.0 / 16.0 + 1.0 / 8.0 + 1.0 / 1024.0;
+    double x0 = 0.0, y0 = 0.0, x1 = 0.0, y1 = 0.0;
+    bool any = false;
+    const int nw = scissor ? 2 : 1;
+    for (int j = 0; j < nw; j++) {
+        for (uint32_t t = 0; t + 3u <= indexCount; t += 3u) {
+            LampsHp poly[8];
+            double tx = 0.0, ty = 0.0, tw = 0.0;
+            for (uint32_t c = 0; c < 3u; c++) {
+                const uint32_t v = index[t + c] & ICO_VU_INDEX_MASK;
+                const uint32_t kick = v >> 2, corner = v & 3u;
+                if (corner > 2u || kick < 2u || kick - 2u + corner >= n) {
+                    return RD_LAMPS_BOX_MESH;
+                }
+                const float *p = stream[(size_t)(kick - 2u + corner) * qpv];
+                if (!isfinite(p[0]) || !isfinite(p[1]) || !isfinite(p[2]) || !isfinite(p[3])) {
+                    return RD_LAMPS_BOX_FINITE;
+                }
+                const double q[4] = {p[0], p[1], p[2], j == 0 && scissor ? (double)p[3] : 1.0};
+                double h[4], mag[4];
+                for (int l = 0; l < 4; l++) {
+                    h[l] = mag[l] = 0.0;
+                    for (int k = 0; k < 4; k++) {
+                        h[l] += (double)m[k][l] * q[k];
+                        mag[l] += fabs((double)m[k][l] * q[k]);
+                    }
+                }
+                /* the corner the GPU takes lies within these of h (up to a
+                 * positive scale, which draws the same points): each lane's
+                 * float error, and on x and y the GS's rounding of x / w and
+                 * y / w carried to the homogeneous form (times |w| and its
+                 * error) */
+                const double ew = RD_VIS_TOL * mag[3];
+                const double ex = RD_VIS_TOL * mag[0] + ulp * mag[0] + gsRound * (fabs(h[3]) + ew);
+                const double ey = RD_VIS_TOL * mag[1] + ulp * mag[1] + gsRound * (fabs(h[3]) + ew);
+                tx = fmax(tx, ex);
+                ty = fmax(ty, ey);
+                tw = fmax(tw, ew);
+                poly[c] = (LampsHp){h[0], h[1], h[3]};
+            }
+            /* the target's edges, each moved out by what the corners' errors
+             * can move a point of the triangle across it (a point of the
+             * GPU's triangle is the same convex combination of corners each
+             * within (tx, ty, tw) of these) */
+            const LampsPlane edge[4] = {
+                {1.0, 0.0, -clip[0], tx + fabs(clip[0]) * tw},
+                {-1.0, 0.0, clip[2], tx + fabs(clip[2]) * tw},
+                {0.0, 1.0, -clip[1], ty + fabs(clip[1]) * tw},
+                {0.0, -1.0, clip[3], ty + fabs(clip[3]) * tw},
+            };
+            uint32_t k = 3;
+            for (int e = 0; e < 4 && k; e++) {
+                k = lampsClipPoly(poly, k, &edge[e]);
+            }
+            if (!k) {
+                continue; /* off the target, or wholly behind the eye */
+            }
+            (*tris)++;
+            for (uint32_t i = 0; i < k; i++) {
+                const LampsHp *q = &poly[i];
+                const double wl = q->w - tw, wh = q->w + tw;
+                if (!(wl > 0.0)) {
+                    return RD_LAMPS_BOX_BEHIND; /* through the eye itself */
+                }
+                const double xl = q->x - tx, xh = q->x + tx;
+                const double yl = q->y - ty, yh = q->y + ty;
+                const double ax = fmin(xl / wl, xl / wh), bx = fmax(xh / wl, xh / wh);
+                const double ay = fmin(yl / wl, yl / wh), by = fmax(yh / wl, yh / wh);
+                x0 = any ? fmin(x0, ax) : ax;
+                x1 = any ? fmax(x1, bx) : bx;
+                y0 = any ? fmin(y0, ay) : ay;
+                y1 = any ? fmax(y1, by) : by;
+                any = true;
+            }
+        }
+    }
+    if (!any) {
+        box[0] = box[1] = box[2] = box[3] = -1.0e7; /* nothing on the target */
+        return RD_LAMPS_BOX_NONE;
+    }
+    if (!isfinite(x0) || !isfinite(x1) || !isfinite(y0) || !isfinite(y1)) {
+        return RD_LAMPS_BOX_FINITE;
+    }
+    const double snap = 1.0 / 8.0, ndc = 1.0 / 1024.0;
+    box[0] = x0 - fabs(x0) * ulp - 1.0 / 16.0 - snap - ndc;
+    box[1] = y0 - fabs(y0) * ulp - 1.0 / 16.0 - snap - ndc;
+    box[2] = x1 + fabs(x1) * ulp + snap + ndc;
+    box[3] = y1 + fabs(y1) * ulp + snap + ndc;
+    return RD_LAMPS_BOX_NONE;
+}
+
 /* ------------------------------------------------------------- the switch */
 
 static void envRead(void)
@@ -533,14 +747,53 @@ uint32_t rd__lamps_wanted(void)
     return wanted();
 }
 
+/* the rc bench's row (rd__lamps_area_force): -1 none, 0 AREA off, 1 on */
+static int s_areaForce = -1;
+
+static uint32_t areaForced(uint32_t b)
+{
+    return s_areaForce == 1 ? b | RD_LAMPS_AREA : s_areaForce == 0 ? b & ~RD_LAMPS_AREA : b;
+}
+
 static uint32_t wanted(void)
 {
     if (s_sw.force >= 0) {
-        return (uint32_t)s_sw.force & RD_LAMPS_ALL;
+        return areaForced((uint32_t)s_sw.force & RD_LAMPS_ALL);
     }
     envRead();
     const uint32_t b = s_sw.env == 1 ? s_sw.envBits : s_sw.def;
-    return s_sw.noGlowBlur ? b & ~RD_LAMPS_GLOWBLUR : b;
+    return areaForced(s_sw.noGlowBlur ? b & ~RD_LAMPS_GLOWBLUR : b);
+}
+
+/* AREA's self-test is run where the class asks for AREA, and in a release
+ * candidate (ICO_RC_TOOLS) also where the tile-based classes' pass area is
+ * on under Vulkan (the Arm, Qualcomm and Apple classes, which leave AREA
+ * off): for the rc bench's row alone, which draws the lamps' pass over its
+ * area where the self-test passed; nothing else turns AREA on there */
+static bool areaBench(void)
+{
+#if defined(ICO_RC_TOOLS) && ICO_RC_TOOLS
+    return rd__pass_area_on() && rd__profile_tile_class() != 2;
+#else
+    return false;
+#endif
+}
+
+int rd__lamps_area_test_state(void)
+{
+    return s_test.state;
+}
+
+static void note(void);
+
+void rd__lamps_area_force(int on)
+{
+    const int was = s_areaForce;
+    s_areaForce = on < 0 ? -1 : (on ? 1 : 0);
+    if (was != s_areaForce) {
+        memset(&s_w2, 0, sizeof(s_w2)); /* the region learnt again, as rd__lamps_force */
+        note();
+    }
 }
 
 void rd__lamps_glowblur_pin(bool off)
@@ -625,11 +878,41 @@ void rd__lamps_init(void)
     rd__reduce_spec_init(); /* the reduction by its own entry (rd_reduce_spec.c) */
     rd__reduce_hw_init();   /* and above 1x (rd_reduce_hw.c) */
     rd__soft_hw_init();     /* the softening's composite by its module (rd_soft_hw.c) */
+    rd__flat_hw_init();     /* an untextured screen draw by its own entry (rd_flat_hw.c) */
     rd__mblur_spec_init();  /* the motion blur by its own entry (rd_mblur_spec.c) */
+    rd__mblur_local_init(); /* and on the local read (rd_mblur_local.c) */
+    rd__soft_fold_init();   /* the softening in the reduction (rd_soft_fold.c) */
     rd__const_spec_init();  /* the constant fold's alpha alone by its own entry (rd_const_spec.c) */
-    rd__adrop_init();       /* the composites' alpha passes not drawn (rd_alpha_drop.c) */
-    rd__volume_fs_init();   /* the volumes' stencil-only entry: this renderer's (rd_volume_fs.c) */
-    rd__comp_spec_init();   /* the shadow composites' own entry (rd_comp_spec.c) */
+    rd__mask_spec_init();   /* the glow's mask by its own entry (rd_mask_spec.c) */
+    rd__a1x_hw_init();      /* a screen draw above 1x by its own entry (rd_a1x_hw.c) */
+    rd__fx_plain_init();    /* a blur sprite without a blend by its own entry (rd_fx_plain.c) */
+    rd__fx_blend_init();    /* a blended blur sprite by its own entry (rd_fx_blend.c) */
+    rd__fx_box_init();      /* the glow's reduction at fixed taps (rd_fx_box.c) */
+    rd__mblur_forms_init(); /* the motion blur's forms (rd_mblur_forms.c) */
+    rd__mbg_init();         /* its three gathers' entry (rd_mblur_gather.c) */
+    rd__fx_straight_init(); /* the straight-line entries: nothing made here (rd_fx_straight.c) */
+    rd__sstr_init(); /* the sprites' straight-line entries: nothing made (rd_sprite_straight.c) */
+    rd__fog_fill_init();       /* the crack fill in the fog's pass, fog_crack_ps (rd_fog_one.c) */
+    rd__fog_straight_init();   /* the fog's one case by its own entry: nothing made here */
+    rd__glow_straight_init();  /* the paste, mask, constant fold straight: nothing made here */
+    rd__aa0_rows_init();       /* the softening's AA0 in two steps: nothing made here */
+    rd__aura_rows_init();      /* the aura's rows at fixed taps: nothing made here */
+    rd__mlean_init();          /* the pause menu's textured draws' entries: nothing made here */
+    rd__post_lean_init();      /* the paste's and the motion blur's lean entries: nothing made */
+    rd__mblur_axis_init();     /* the motion blur's inside by its table: nothing made here */
+    rd__adrop_init();          /* the composites' alpha passes not drawn (rd_alpha_drop.c) */
+    rd__count_straight_init(); /* the shadow count by a fixed window: nothing made here */
+    rd__depth_alone_init();    /* the depth copied without its stencil: nothing made here */
+    rd__glow_box_init();       /* the glow's reduction in two passes: its counts */
+    rd__aura_alpha_init();     /* the aura's AURA_WORK into WORK0 at fixed taps: nothing made */
+    rd__volume_fs_init();  /* the volumes' stencil-only entry: this renderer's (rd_volume_fs.c) */
+    rd__comp_spec_init();  /* the shadow composites' own entry (rd_comp_spec.c) */
+    rd__vl_init();         /* list 0's no-planes passes by lean entries (rd_vu_lean.c) */
+    rd__vpm_init();        /* the premultiplied passes' lean entries: nothing made here */
+    rd__vez_init();        /* their early twins (rd_vu_early.c): nothing made here */
+    rd__tail_depth_init(); /* the last step without SCENE's dead depth: nothing made here */
+    rd__glow_band_init();  /* the glow's rows over the lamps' rows alone: nothing made here */
+    rd__zc_init();         /* lists 4-6's zero work not drawn (rd_zero_cut.c): nothing made */
 }
 
 void rd__lamps_force(int bits)
@@ -827,20 +1110,34 @@ static bool areaSelftest(void);
 bool rd__lamps_selftest(void)
 {
     const bool area = areaSelftest();
-    (void)rd__blur_fold4_selftest();  /* the fold of two pairs (rd_replay_tiler.c), logged there */
-    (void)rd__paste_spec_selftest();  /* the glow's paste by its own entry (rd_paste_spec.c) */
-    (void)rd__reduce_spec_selftest(); /* the reduction by its own entry (rd_reduce_spec.c) */
-    (void)rd__reduce_hw_selftest();   /* and above 1x (rd_reduce_hw.c) */
-    (void)rd__soft_hw_selftest();     /* the softening's composite (rd_soft_hw.c) */
-    (void)rd__mblur_spec_selftest();  /* the motion blur (rd_mblur_spec.c) */
-    (void)rd__const_spec_selftest();  /* the constant fold's alpha alone (rd_const_spec.c) */
+    /* the fold of two pairs (rd_replay_tiler.c), the glow's paste, the
+       reduction at 1x and above, the softening's composite, an untextured
+       screen draw, the motion blur, the softening in the reduction, the
+       constant fold's alpha, the glow's mask, a screen draw above 1x, the
+       softening's AA0 by one entry a form and at fixed taps, a blur sprite
+       without and with a blend, the glow's reduction at fixed taps, the
+       motion blur's forms and its three gathers, the straight-line entries
+       (rd_fx_straight.c, rd_sprite_straight.c: their modules made there),
+       the glow's paste, mask and constant fold by theirs (rd_glow_straight.c):
+       each logged in its own file, in the table's order (rd_start_checks.c) */
+    rd__checks_run(RD_CHECK_BLUR_FOLD4, RD_CHECK_GLOW_STRAIGHT, NULL);
+    /* the softening's AA0 in two steps (rd_aa0_rows.c: its modules made there) */
+    rd__checks_run(RD_CHECK_AA0_ROWS, RD_CHECK_AA0_ROWS, NULL);
+    /* the aura's rows at fixed taps (rd_aura_rows.c: its modules made there) */
+    rd__checks_run(RD_CHECK_AURA_ROWS, RD_CHECK_AURA_ROWS, NULL);
+    /* the pause menu's textured draws by their own entries (rd_menu_lean.c:
+       its modules made there) */
+    rd__checks_run(RD_CHECK_MENU_LEAN, RD_CHECK_MENU_LEAN, NULL);
+    /* the glow's paste and the motion blur by lean entries over their
+       straight-line entries' inside (rd_post_lean.c: its modules made there) */
+    rd__checks_run(RD_CHECK_POST_LEAN, RD_CHECK_POST_LEAN, NULL);
     note();
     return area;
 }
 
 static bool areaSelftest(void)
 {
-    if (!g_rd.inited || !g_rd.hasDevice || !(wanted() & RD_LAMPS_AREA) ||
+    if (!g_rd.inited || !g_rd.hasDevice || !((wanted() & RD_LAMPS_AREA) || areaBench()) ||
         rhi_backend() != RHI_BACKEND_VULKAN) {
         return true; /* not asked here: nothing to check */
     }
@@ -993,6 +1290,9 @@ static bool writesW2(const RdCmd *c, const RdStateBlock *st, uint32_t id)
 /* the vertices a frame's lamps may transform one by one (a lamp is a few
  * dozen; past this the corners' box of the stream's bound is taken) */
 #define LAMPS_VERTEX_BUDGET 16384u
+/* the triangles a frame's lamps may clip one by one where a vertex lies
+ * behind the eye (rd__lamps_clip_box; past it the box is not known) */
+#define LAMPS_TRI_BUDGET 16384u
 
 /* a mesh draw's texels on tc (RD_LAMPS_BOX_NONE), or why not: every vertex
  * of its stream (the draws' batches and a sheet's tiles lie in it,
@@ -1037,9 +1337,24 @@ static int meshBox(const RdFrame *f, const RdCmd *c, const RdStateBlock *st, con
     double gb[4];
     if (s_budgetUsed + m->vertexCount <= LAMPS_VERTEX_BUDGET) {
         s_budgetUsed += m->vertexCount;
-        const int why =
+        int why =
             rd__lamps_vertex_box((const float (*)[4]) & mem[16], (const float (*)[4])m->stream,
                                  m->vertexCount, m->qwPerVertex, scissor, gb, &w->behind);
+        /* a vertex at or behind the eye (the phone's opening: 45 to 100 %
+         * of its lamps pictures): the mesh's triangles clipped at the
+         * target's edges, where the GPU draws them clipped (codes 32 and 36;
+         * code 34 draws its corners at their GS positions, unclipped) */
+        if (why == RD_LAMPS_BOX_BEHIND && !none && m->index && m->indexCount >= 3u &&
+            s_triUsed + m->indexCount / 3u <= LAMPS_TRI_BUDGET) {
+            s_triUsed += m->indexCount / 3u;
+            const double ox = 2048.0 - (double)(st->gsW >> 1), oy = 2048.0 - (double)(st->gsH >> 1);
+            const double clip[4] = {ox, oy, ox + (double)tc->w, oy + (double)tc->h};
+            uint32_t tris = 0;
+            why = rd__lamps_clip_box((const float (*)[4]) & mem[16], (const float (*)[4])m->stream,
+                                     m->vertexCount, m->qwPerVertex, m->index, m->indexCount,
+                                     scissor, clip, gb, &tris);
+            w->clipped = why == RD_LAMPS_BOX_NONE;
+        }
         if (why != RD_LAMPS_BOX_NONE) {
             return why;
         }
@@ -1112,7 +1427,9 @@ void rd__lamps_scan_begin(const RdFrame *f)
     s_scan.areaRect = s_scan.box = (RhiRect){0, 0, 0, 0};
     s_scan.fillOrd = s_scan.redOrd = UINT32_MAX;
     s_scan.why = RD_LAMPS_WHY_NONE;
-    s_budgetUsed = 0;
+    s_scan.lit = s_scan.litCleared = s_scan.litBroken = false;
+    s_scan.litBox = (RhiRect){0, 0, 0, 0};
+    s_budgetUsed = s_triUsed = 0;
 }
 
 void rd__lamps_scan_cmd(const RdFrame *f, const RdCmd *c, const RdStateBlock *st, bool state,
@@ -1161,6 +1478,80 @@ static void boxNot(const W2Write *w)
             (unsigned)s_scan.frame);
 }
 
+/* a lamps picture's boxes: every one known (boxOk), and how many of its
+ * lamps had a vertex behind the eye and took the clipped triangles' box
+ * (once a run a line naming the first) */
+static void boxPicture(bool boxOk)
+{
+    uint32_t clipped = 0;
+    const W2Write *first = NULL;
+    for (uint32_t i = 0; i < s_scan.n; i++) {
+        if (s_scan.w[i].clipped) {
+            clipped++;
+            first = first ? first : &s_scan.w[i];
+        }
+    }
+    sumAdd(&s_boxPics.pics, 1);
+    s_boxRun.pics++;
+    if (!boxOk) {
+        return;
+    }
+    sumAdd(&s_boxPics.known, 1);
+    s_boxRun.known++;
+    if (!clipped) {
+        return;
+    }
+    sumAdd(&s_boxPics.clipped, 1);
+    s_boxRun.clipped++;
+    if (!s_saidClip) {
+        s_saidClip = true;
+        rd__log("lamps: a lamp's screen box from its triangles clipped at WORK2's edges (mesh "
+                "\"%s\" of %u vertices, program %u code %u clip mode %u, %u vertices behind the "
+                "eye; %u such lamps; frame %u): every lamp's box known in this picture (reported "
+                "once)",
+                first->name[0] ? first->name : "-", first->verts, (unsigned)first->prog,
+                (unsigned)first->code, (unsigned)first->clip, first->behind, clipped,
+                (unsigned)s_scan.frame);
+    }
+}
+
+void rd__lamps_box_counts(uint64_t *pics, uint64_t *known, uint64_t *clipped)
+{
+    *pics = s_boxRun.pics;
+    *known = s_boxRun.known;
+    *clipped = s_boxRun.clipped;
+}
+
+int rd__lamps_lit_rows(uint32_t texH, uint32_t *y0, uint32_t *y1)
+{
+    *y0 = 0;
+    *y1 = texH;
+    if (!s_scan.on || s_scan.replay != g_rd.replayCounter ||
+        rd__glow_light_plan() != RD_GLOW_LIGHT_LAMPS) {
+        return RD_LAMPS_LIT_PLAN;
+    }
+    if (!s_scan.lit) {
+        return RD_LAMPS_LIT_BOX;
+    }
+    if (!s_scan.litCleared || s_scan.litBroken) {
+        return RD_LAMPS_LIT_CLEAR;
+    }
+    const RdTargetRec *t2 = rd__target_rec(s_scan.w2);
+    if (g_rdStoreOrd != s_scan.redOrd || !t2 || t2->th != texH || rd__lamps_lowres_on()) {
+        return RD_LAMPS_LIT_ORDER;
+    }
+    const RhiRect b = s_scan.litBox;
+    if (b.w == 0u || b.h == 0u || b.y >= (int32_t)texH || (int64_t)b.y + (int64_t)b.h <= 0) {
+        *y0 = *y1 = 0; /* no lamp on WORK2: every row (0, 0, 0, 0) */
+        return RD_LAMPS_LIT_ROWS;
+    }
+    const int64_t lo = b.y < 0 ? 0 : b.y;
+    const int64_t hi = (int64_t)b.y + (int64_t)b.h;
+    *y0 = (uint32_t)lo;
+    *y1 = hi > (int64_t)texH ? texH : (uint32_t)hi;
+    return RD_LAMPS_LIT_ROWS;
+}
+
 /* WORK2's texture still the tracker's */
 static bool sameTexture(const RdTargetRec *t)
 {
@@ -1207,8 +1598,17 @@ void rd__lamps_scan_end(void)
         }
         return;
     }
+    boxPicture(boxOk);
     s_scan.fillOrd = rd__glow_light_role_ord(RD_GLOW_ROLE_FILL);
     s_scan.redOrd = rd__glow_light_role_ord(RD_GLOW_ROLE_REDUCTION);
+    /* the glow's rows pass (rd__lamps_lit_rows), on every class: the area's
+     * own conditions on the scan (no other write into WORK2, every box
+     * known, the fill before the reduction, no pass window), WORK2 at its
+     * full size; its passes are checked as they begin (litNote) */
+    s_scan.lit = !other && boxOk && !g_rdWin.first && t2 && t2->color.id &&
+                 s_scan.fillOrd != UINT32_MAX && s_scan.redOrd != UINT32_MAX &&
+                 s_scan.redOrd > s_scan.fillOrd && !rd__lamps_lowres_on();
+    s_scan.litBox = box;
     const int aw = areaWhy();
     int why = RD_LAMPS_WHY_NONE;
     if (aw != RD_LAMPS_WHY_NONE) {
@@ -1358,6 +1758,22 @@ static bool lampsPassArea(RhiRenderPassDesc *p, uint32_t cid, bool ms, bool stor
     const bool clear0 = p->color[0].load == RHI_LOAD_CLEAR && k[0] == 0.0f && k[1] == 0.0f &&
                         k[2] == 0.0f && k[3] == 0.0f && p->color[0].store == RHI_STORE_STORE &&
                         p->colorCount == 1;
+    /* the glow's rows pass (rd__lamps_lit_rows): every pass on WORK2's
+     * colour from the fill to the reduction, on every class.  The first
+     * begins with the fill's CLEAR to 0 (whole, or over the area, outside
+     * which the tracker's texels are 0 already: the area's own proof), the
+     * later ones load (the lamps after it) or clear to 0 again; anything
+     * else breaks the rows */
+    if (s_scan.lit && s_scan.replay == g_rd.replayCounter && ord >= s_scan.fillOrd &&
+        ord <= s_scan.redOrd) {
+        if (cid != s_scan.w2 || ms || storage) {
+            s_scan.litBroken = true;
+        } else if (clear0) {
+            s_scan.litCleared = true;
+        } else if (!s_scan.litCleared || p->color[0].load != RHI_LOAD_LOAD) {
+            s_scan.litBroken = true;
+        }
+    }
     if (inRange && clear0 && !s_scan.confirmed) {
         /* the planned pass: WORK2 cleared to (0, 0, 0, 0) where it is not
          * already, the lamps drawn inside their box, stored */
@@ -1618,14 +2034,42 @@ void rd__lamps_shutdown(void)
     }
     memset(&s_lr.copy, 0, sizeof(s_lr.copy));
     s_lr.fresh = false;
-    msFree();                   /* the 4-sample pair (LOWRESMS) */
-    rd__glow_blur_shutdown();   /* its table texture (rd_glow_blur.c) */
-    rd__paste_spec_shutdown();  /* fx_paste_ps's module (rd_paste_spec.c) */
-    rd__reduce_spec_shutdown(); /* fx_reduce_ps's module (rd_reduce_spec.c) */
-    rd__reduce_hw_shutdown();   /* sprite_reduce_ps's modules (rd_reduce_hw.c) */
-    rd__mblur_spec_shutdown();  /* fx_mblur_ps's module (rd_mblur_spec.c) */
-    rd__const_spec_shutdown();  /* fx_const_ps's module (rd_const_spec.c) */
-    rd__comp_spec_shutdown();   /* sprite_comp_ps's module (rd_comp_spec.c) */
+    msFree();                      /* the 4-sample pair (LOWRESMS) */
+    rd__glow_blur_shutdown();      /* its table texture (rd_glow_blur.c) */
+    rd__paste_spec_shutdown();     /* fx_paste_ps's module (rd_paste_spec.c) */
+    rd__reduce_spec_shutdown();    /* fx_reduce_ps's module (rd_reduce_spec.c) */
+    rd__reduce_hw_shutdown();      /* sprite_reduce_ps's modules (rd_reduce_hw.c) */
+    rd__flat_hw_shutdown();        /* sprite_flat_ps's modules (rd_flat_hw.c) */
+    rd__mblur_spec_shutdown();     /* fx_mblur_ps's module (rd_mblur_spec.c) */
+    rd__mblur_local_shutdown();    /* fx_local_mblur_ps's module (rd_mblur_local.c) */
+    rd__soft_fold_shutdown();      /* soft_fold_ps's module, SCENE's copy (rd_soft_fold.c) */
+    rd__const_spec_shutdown();     /* fx_const_ps's module (rd_const_spec.c) */
+    rd__mask_spec_shutdown();      /* fx_mask_ps's module (rd_mask_spec.c) */
+    rd__vl_shutdown();             /* vu_np_lean_ps's modules (rd_vu_lean.c) */
+    rd__vpm_shutdown();            /* vu_np_pm*_ps's modules (rd_vu_pm.c) */
+    rd__vez_shutdown();            /* vu_early_*_ps's modules (rd_vu_early.c) */
+    rd__a1x_hw_shutdown();         /* sprite_a1x_ps's modules (rd_a1x_hw.c) */
+    rd__fx_plain_shutdown();       /* fx_plain_ps's module (rd_fx_plain.c) */
+    rd__fx_blend_shutdown();       /* fx_blend_ps's module (rd_fx_blend.c) */
+    rd__fx_box_shutdown();         /* fx_box9x13_ps's module (rd_fx_box.c) */
+    rd__mblur_forms_shutdown();    /* fx_mblur_forms_ps's module (rd_mblur_forms.c) */
+    rd__mbg_shutdown();            /* fx_mblur_gather_ps's module (rd_mblur_gather.c) */
+    rd__fx_straight_shutdown();    /* the straight-line entries' modules (rd_fx_straight.c) */
+    rd__sstr_shutdown();           /* the sprites' straight-line entries (rd_sprite_straight.c) */
+    rd__fog_fill_shutdown();       /* fog_crack_ps's modules (rd_fog_one.c) */
+    rd__fog_straight_shutdown();   /* fog_straight_ps's module (rd_fog_straight.c) */
+    rd__glow_straight_shutdown();  /* their straight-line modules (rd_glow_straight.c) */
+    rd__aa0_rows_shutdown();       /* ROWS, its modules (rd_aa0_rows.c) */
+    rd__aura_rows_shutdown();      /* its modules (rd_aura_rows.c) */
+    rd__mlean_shutdown();          /* its modules (rd_menu_lean.c) */
+    rd__post_lean_shutdown();      /* its modules (rd_post_lean.c) */
+    rd__mblur_axis_shutdown();     /* its module and AXIS (rd_mblur_axis.c) */
+    rd__count_straight_shutdown(); /* its modules (rd_count_straight.c) */
+    rd__aura_alpha_shutdown();     /* its module (rd_aura_alpha.c) */
+    rd__comp_spec_shutdown();      /* sprite_comp_ps's module (rd_comp_spec.c) */
+    msFree();                      /* the 4-sample pair (LOWRESMS) */
+    /* the rc bench's probe draws' modules (rd_adreno_rows.c) */
+    rd__adreno_shutdown();
 }
 
 /* WORK2's own depth (w2) from SCENE's (sc): a depth-only pass of WORK2's
@@ -2364,11 +2808,50 @@ void rd_lamps_line(void)
     rd__reduce_spec_line(); /* the reduction by its own entry (rd_reduce_spec.c) */
     rd__reduce_hw_line();   /* and above 1x (rd_reduce_hw.c) */
     rd__soft_hw_line();     /* the softening's composite (rd_soft_hw.c) */
+    rd__flat_hw_line();     /* an untextured screen draw (rd_flat_hw.c) */
     rd__mblur_spec_line();  /* the motion blur (rd_mblur_spec.c) */
+    rd__soft_fold_line();   /* the softening in the reduction (rd_soft_fold.c) */
     rd__const_spec_line();  /* the constant fold's alpha alone by its own entry (rd_const_spec.c) */
-    rd__adrop_line();       /* the composites' alpha passes not drawn (rd_alpha_drop.c) */
-    rd__volume_fs_line();   /* the volumes' stencil-only entry (rd_volume_fs.c) */
-    rd__comp_spec_line();   /* the shadow composites' own entry (rd_comp_spec.c) */
+    rd__mask_spec_line();   /* the glow's mask by its own entry (rd_mask_spec.c) */
+    rd__a1x_hw_line();      /* a screen draw above 1x (rd_a1x_hw.c) */
+    rd__aa0_fixed_line();   /* the softening's AA0 at fixed taps (rd_aa0_fixed.c) */
+    rd__a1x_form_line();    /* the softening's AA0, one entry a form (rd_a1x_form.c) */
+    rd__fx_plain_line();    /* a blur sprite without a blend (rd_fx_plain.c) */
+    rd__fx_blend_line();    /* a blended blur sprite (rd_fx_blend.c) */
+    rd__fx_box_line();      /* the glow's reduction at fixed taps (rd_fx_box.c) */
+    rd__mblur_forms_line(); /* the motion blur's forms (rd_mblur_forms.c) */
+    rd__mbg_line();         /* its three gathers' entry (rd_mblur_gather.c) */
+    rd__fx_straight_line(); /* the straight-line entries (rd_fx_straight.c) */
+    rd__sstr_line();        /* the sprites' straight-line entries (rd_sprite_straight.c) */
+    rd__fog_fill_line();    /* the crack fill in the fog's pass (rd_fog_one.c) */
+    rd__fog_straight_line();   /* the fog's one case by its own entry (rd_fog_straight.c) */
+    rd__glow_straight_line();  /* the paste, mask, constant fold straight (rd_glow_straight.c) */
+    rd__aa0_rows_line();       /* the softening's AA0 in two steps (rd_aa0_rows.c) */
+    rd__aura_rows_line();      /* the aura's rows at fixed taps (rd_aura_rows.c) */
+    rd__mlean_line();          /* the pause menu's textured draws' entries (rd_menu_lean.c) */
+    rd__post_lean_line();      /* the paste's and the motion blur's lean entries (rd_post_lean.c) */
+    rd__mblur_axis_line();     /* the motion blur's inside by its table (rd_mblur_axis.c) */
+    rd__adrop_line();          /* the composites' alpha passes not drawn (rd_alpha_drop.c) */
+    rd__volume_fs_line();      /* the volumes' stencil-only entry (rd_volume_fs.c) */
+    rd__comp_spec_line();      /* the shadow composites' own entry (rd_comp_spec.c) */
+    rd__vl_line();             /* list 0's lean pixel entries (rd_vu_lean.c) */
+    rd__vpm_line();            /* the premultiplied passes' lean entries (rd_vu_pm.c) */
+    rd__vez_line();            /* their early twins (rd_vu_early.c) */
+    rd__zc_line();             /* lists 4-6's zero work not drawn (rd_zero_cut.c) */
+    rd__fog_early_line();      /* the fog inside SCENE's pass (rd_fog_early.c) */
+    rd__turn_all_line();       /* the present turned in one pass (rd_turn_all.c) */
+    rd__mblur_pass_line();     /* the motion blur in SCENE's open pass (rd_mblur_pass.c) */
+    rd__aura_move_line();      /* the aura at the shadow break (rd_aura_move.c) */
+    rd__mblur_local_line();    /* the motion blur on the local read (rd_mblur_local.c) */
+    rd__zf_line();             /* the alpha-test splits, by depth first (rd_zfirst.c) */
+    rd__count_straight_line(); /* the shadow count by a fixed window (rd_count_straight.c) */
+    rd__depth_alone_line();    /* the depth copied without its stencil (rd_depth_alone.c) */
+    rd__snap_tile_line();      /* the composites over the live tiles (rd_snap_tile.c) */
+    rd__shadow_rects_line();   /* the count and composites over rectangles (rd_shadow_rects.c) */
+    rd__tail_depth_line();     /* the last step without SCENE's dead depth (rd_tail_depth.c) */
+    rd__glow_box_line();       /* the glow's reduction in two passes (rd_glow_box.c) */
+    rd__glow_band_line();      /* the glow's rows over the lamps' rows (rd_glow_band.c) */
+    rd__aura_alpha_line();     /* the aura's AURA_WORK into WORK0 at fixed taps (rd_aura_alpha.c) */
     uint64_t v[9];
     uint64_t *const src[9] = {&s_sum.areas,      &s_sum.whole,  &s_sum.pads,
                               &s_sum.areaTexels, &s_sum.texels, &s_sum.clear,
@@ -2414,7 +2897,7 @@ void rd_lamps_line(void)
         }
         at += (size_t)m;
     }
-    char box[400] = "";
+    char box[640] = "";
     size_t bat = 0;
     for (int i = 1; i < RD_LAMPS_BOX_COUNT; i++) {
         const uint64_t n = __atomic_exchange_n(&s_boxSum[i], 0, __ATOMIC_RELAXED);
@@ -2428,6 +2911,15 @@ void rd_lamps_line(void)
             break;
         }
         bat += (size_t)m;
+    }
+    const uint64_t bp = __atomic_exchange_n(&s_boxPics.pics, 0, __ATOMIC_RELAXED);
+    const uint64_t bk = __atomic_exchange_n(&s_boxPics.known, 0, __ATOMIC_RELAXED);
+    const uint64_t bc = __atomic_exchange_n(&s_boxPics.clipped, 0, __ATOMIC_RELAXED);
+    if (bp && bat + 1 < sizeof(box)) {
+        snprintf(box + bat, sizeof(box) - bat,
+                 "; every lamp's box known in %llu of %llu lamps pictures (%llu with a lamp "
+                 "behind the eye, its box from its triangles clipped at WORK2's edges)",
+                 (unsigned long long)bk, (unsigned long long)bp, (unsigned long long)bc);
     }
     const double mb = 1.0 / 1048576.0;
     fprintf(stderr,

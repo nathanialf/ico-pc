@@ -42,6 +42,15 @@ struct RdPerfRecord;
 #define RD_SR_LEVEL_CAP 3u
 /* the count's scales cx, cy within the cap (and RD_SR_SCALE_MAX) */
 bool rd_sr_within_cap(float cx, float cy);
+/* The cap lifted (rd_shadowres.c): the rc bench's priced candidate
+ * (rd_bench.h RD_BENCH_S_SHADOW_UNCAP: 1 lifted, 0 kept, -1 the
+ * environment's again) and the tests' ICO_RD_SHADOW_FINE=uncap; never a
+ * default.  Lifted, the levels are drawn at the scene's scale up to
+ * RD_SR_SCALE_MAX (with the tests' empty skip up to a level scale of 5).
+ * rd__shadow_fine_above_cap: the last chain's count was above the cap */
+void rd__shadow_fine_uncap_force(int on);
+bool rd__shadow_fine_uncapped(void);
+bool rd__shadow_fine_above_cap(void);
 /* The tent's empty skip (rd_shadowres.c): a level's mask texel stands for
  * a cell of RD_SR_SKIP_CELL x RD_SR_SKIP_CELL level texels, so a tent's
  * 2 L - 1 texels on an axis (5 at the scales up to the cap) touch at most
@@ -150,7 +159,9 @@ void rd_sr_tent_texel(const uint8_t *src, uint32_t w, uint32_t h, int down, floa
 /* The cuts (rd_shadowres.c "The cuts"; each exact, the CPU test's):
  * the GS pixels lo..hi of a level of dstSize GS pixels that can be nonzero
  * when its source (srcSize GS pixels) is nonzero only in srcLo..srcHi, the
- * sprite's whole offset `whole`, its axis repeating or held; false when none */
+ * sprite's whole offset `whole`, its axis repeating or held (repeating: also
+ * the pixels whose taps run past the source's size and wrap back onto
+ * srcLo..srcHi); false when none */
 bool rd_sr_step_box(int srcLo, int srcHi, int srcSize, int whole, int dstSize, int repeat, int *lo,
                     int *hi);
 /* the fine texels the tent of scale L spreads lo..hi to, clipped to size */

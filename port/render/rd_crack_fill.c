@@ -147,9 +147,13 @@
 #include <stdlib.h>
 #include <string.h>
 
-#include "rd_bench.h" /* the bench's switch below */
+#include "rd_bench.h"          /* the bench's switch below */
+#include "rd_crack_straight.h" /* the inside by straight-line entries (fullscreenAt) */
+#include "rd_floor.h"          /* the floor rows' quiet switch */
+#include "rd_fog_one.h"        /* the fill in the fog's pass (rd__crack_fill_at_fog) */
 #include "rd_lamps.h"
 #include "rd_replay.h"
+#include "rd_start_checks.h" /* the start-up checks' order */
 #include "rd_upscale.h"
 
 /* crack_count_ps's block (blit.hlsl CRACK_BLOCK) */
@@ -236,6 +240,15 @@ static struct {
 /* the replay tool's --no-crack-fill and the tests: -1 none, else the switch */
 static int s_forced = -1;
 
+/* the rc bench's floor rows: the fill left out without a line at each of
+   their variants (rd_floor.h), every other switch as it is */
+static bool s_floorOff;
+
+void rd__crack_fill_floor_off(bool off)
+{
+    s_floorOff = off;
+}
+
 /* crack_fill_ps's DrawCB.mode.x (blit.hlsl CRACK_MODE_*), set by the draws
  * around fullscreenAt: COPY a texel that is no crack takes its own
  * snapshot texel (the swap: the attachment holds nothing yet), KEEP_A with
@@ -292,11 +305,15 @@ static int s_benchEarlyOff, s_benchNoTaps;
 /* the fill shader's own start-up self-test (tapSelftest, rd__crack_swap_selftest):
  * the early leave at every reach and the gathers against the full path,
  * byte for byte; a failed early leave is off for the run (earlyBad), the
- * gathers usable only where they passed.  CRACKGATHER is off by default
- * (RD_CRACK_GATHER_DEFAULT 0: the rc bench prices it with its picture
- * check), ICO_RD_CRACK_GATHER=0|1 the tests' switch */
+ * gathers usable only where they passed.  CRACKGATHER is on by default
+ * (RD_CRACK_GATHER_DEFAULT 1) wherever that self-test passed: a gather
+ * returns the four texels' own depths, so the verdict is the same bytes
+ * (the Pixel 4 XL's rc31 bench priced it at -0.46 to -0.91 ms a picture on
+ * four frames, its picture check 0 differing where the baseline reproduced
+ * itself; the rc bench prices it the other way); ICO_RD_CRACK_GATHER=0|1
+ * the tests' switch */
 #ifndef RD_CRACK_GATHER_DEFAULT
-#define RD_CRACK_GATHER_DEFAULT 0
+#define RD_CRACK_GATHER_DEFAULT 1
 #endif
 static struct {
     int earlyTest, gatherTest; /* 0 not run, 1 passed, 2 failed or not run */
@@ -408,8 +425,9 @@ void rd__crack_fill_init(void)
     memset(&s_late, 0, sizeof(s_late));
     s_cf.said1 = -1;
     memset(&s_f11, 0, sizeof(s_f11));
-    rd__fill11_init();   /* the fill in list 11's pass (rd_fill11.c) */
-    s_cf.countTex = tex; /* freed by rd__crack_fill_shutdown */
+    rd__fill11_init();         /* the fill in list 11's pass (rd_fill11.c) */
+    rd__crack_straight_init(); /* its inside by straight-line entries: nothing made here */
+    s_cf.countTex = tex;       /* freed by rd__crack_fill_shutdown */
     s_cf.buf = buf;
     s_cf.countAll = countAll;
     /* the replay tool's switch, else [dev] crack_fill (0, false, off or no:
@@ -476,7 +494,8 @@ void rd__crack_fill_shutdown(void)
     countFree();
     stripFree(); /* FILLPASTE's border strips */
     memset(&s_f11, 0, sizeof(s_f11));
-    rd__fill11_shutdown(); /* its scratch depth and self-test (rd_fill11.c) */
+    rd__fill11_shutdown();         /* its scratch depth and self-test (rd_fill11.c) */
+    rd__crack_straight_shutdown(); /* the straight-line entries' modules */
 }
 
 /* the count of a replay the GPU is past (now: the caller waited for it) */
@@ -538,6 +557,7 @@ void rd__crack_fill_counts(RdCrackCounts *out)
 void rd__crack_fill_block(void)
 {
     note();
+    rd__crack_straight_line(); /* the inside by straight-line entries (rd_crack_straight.c) */
     char fold[640] = "";
     int at = 0;
     if (s_cf.bLate) {
@@ -694,10 +714,15 @@ static void fullscreenAt(RhiCommandList cl, const RdPipeKeyInt *k, RhiPipeline p
         return;
     }
     rd__set_pipeline(cl, pipe, k);
-    rd__bind_uniform(cl, 0, rd__frame_group(w, h, 0.0f, 0.0f));
-    rd__bind_uniform(cl, 1, rd__draw_group(&cb));
+    const RdUniform fu = rd__frame_group(w, h, 0.0f, 0.0f), du = rd__draw_group(&cb);
+    rd__bind_uniform(cl, 0, fu);
+    rd__bind_uniform(cl, 1, du);
     rhi_cmd_set_bind_group(cl, 2, g);
-    rd__replay_draw(cl, 3, 0, 1);
+    /* the inside by a straight-line entry where one takes the fill, the
+     * rest by this pipeline (rd_crack_straight.c) */
+    if (!rd__crack_straight_draw(cl, k, &cb, w, h, sc, fu, du, g)) {
+        rd__replay_draw(cl, 3, 0, 1);
+    }
 }
 
 static void fullscreen(RhiCommandList cl, const RdPipeKeyInt *k, RhiPipeline pipe, uint32_t w,
@@ -1120,6 +1145,12 @@ static bool fillTakeSwap(Replay *r, RdTargetRec *tc, RhiPipeline pCount, const R
     s_swap.swapping = true;
     const bool ok = rd__replay_blur_swap(r, tc);
     s_swap.swapping = false;
+    /* the fill draws the swapped-in colour in its own pass (or the fog's),
+     * not through the next bind: the swap's "fresh" colour (rd_replay.c
+     * blurSwapTarget, the pass after a staticBlur swap not loaded) must not
+     * reach the next pass a later draw begins on SCENE, which would then
+     * not load the fill's picture (rd_crack_work_ab's colour loads) */
+    rd__replay_swap_fresh_clear();
     if (!ok) {
         return false;
     }
@@ -1206,13 +1237,23 @@ static bool fillWork(Replay *r, RdTargetRec *tc, RhiPipeline pFill, const RdPipe
     return true;
 }
 
+/* the fog fill's self-test replays (rd_fog_one.c, rd__crack_fill_test_mode):
+ * 1 the fill armed as under Enhanced, 2 not armed, 0 the settings' */
+static int s_fogTestMode;
+
+void rd__crack_fill_test_mode(int mode)
+{
+    s_fogTestMode = mode;
+}
+
 void rd__crack_fill(Replay *r, RdTargetRec *tc, const RdTargetRec *tz, int msaa)
 {
     harvest(false);
     /* SCENE's own fog above 1x under Enhanced; not the fog's self-test
      * (rd__fog_exact without the probe), which measures the depth read */
-    if (!s_cf.enabled || !g_rd.hasDevice || g_rd.settings.preset != RD_PRESET_ENHANCED || !tc ||
-        tz != tc || r->st.color != RD_TARGET_SCENE + 1u || !(tc->sx > 1.0f || tc->sy > 1.0f) ||
+    if (!s_cf.enabled || s_floorOff || !g_rd.hasDevice || s_fogTestMode == 2 ||
+        (g_rd.settings.preset != RD_PRESET_ENHANCED && s_fogTestMode != 1) || !tc || tz != tc ||
+        r->st.color != RD_TARGET_SCENE + 1u || !(tc->sx > 1.0f || tc->sy > 1.0f) ||
         (rd__fog_exact() && !rd__fog_probe_wanted())) {
         return;
     }
@@ -1235,8 +1276,9 @@ void rd__crack_fill(Replay *r, RdTargetRec *tc, const RdTargetRec *tz, int msaa)
 bool rd__crack_fill_may(const RdStateBlock *st)
 {
     const RdTargetRec *tc = sceneRec();
-    return s_cf.enabled && g_rd.hasDevice && g_rd.settings.preset == RD_PRESET_ENHANCED && tc &&
-           st->color == RD_TARGET_SCENE + 1u && (tc->sx > 1.0f || tc->sy > 1.0f);
+    return s_cf.enabled && !s_floorOff && g_rd.hasDevice &&
+           g_rd.settings.preset == RD_PRESET_ENHANCED && tc && st->color == RD_TARGET_SCENE + 1u &&
+           (tc->sx > 1.0f || tc->sy > 1.0f);
 }
 
 /* the fill's pipelines: false (said, skipped) when there are none */
@@ -2014,8 +2056,11 @@ bool rd__crack_swap_selftest(void)
 {
     const bool ok = swapSelftest();
     tapSelftest(); /* the fill shader's early leave and gathers (CRACKTAP, CRACKGATHER) */
-    (void)rd__fill11_selftest(); /* the fill's depth twins (rd_fill11.c), logged there */
-    (void)rd__lamps_selftest();  /* the lamps' pass area (rd_lamps.c), logged there */
+    /* the fill's inside by straight-line entries (rd_crack_straight.c: their
+       modules made in its own check), the fill's depth twins (rd_fill11.c)
+       and the lamps' pass area with the lamps' list (rd_lamps.c), each logged
+       there: the table's order (rd_start_checks.c) */
+    rd__checks_run(RD_CHECK_CRACK_STRAIGHT, RD_CHECK_LAMPS_AREA, NULL);
     return ok;
 }
 
@@ -2412,11 +2457,75 @@ static void tapSelftest(void)
         rd__log("crack fill: early leave: self-test passed (%ux%u texels at reaches 1x1, 2x2, "
                 "3x2 and 3x3 the same bytes as the full path); the gathers: %s%s",
                 TP_W, TP_H, bad[2] < 0 ? "passed (reaches 1x1 and 2x2), " : "failed, off",
-                bad[2] < 0 ? (gatherOn() ? "on" : "off by default (the rc bench prices them)")
+                bad[2] < 0 ? (gatherOn() ? "on (the same bytes; the rc bench prices them off)"
+                                         : "off (ICO_RD_CRACK_GATHER=0 or the bench's variant)")
                            : "");
     }
     if (bad[2] >= 0 && bad[1] < 0) {
         rd__log("crack fill: gathers: self-test failed at texel %d (%u, %u): off for the run",
                 bad[2], (uint32_t)bad[2] % tw, (uint32_t)bad[2] / tw);
     }
+}
+
+/* ------------------------------------------------ the fill in the fog's pass
+ * rd_fog_one.c (FOGFILL; rd_fog_one.h): the fill armed by this fog drawn as
+ * the first draw of the fog's own pass instead of in a pass of its own after
+ * lists 4-6.  Its snapshot is SCENE before the fog, taken by the swap (the
+ * scene pass has ended at the fog on this path: the depth is read in place
+ * or copied), so the pass loads nothing: the fill writes every texel (COPY),
+ * and fog_crack_ps draws each crack what its end is drawn. */
+int rd__crack_fill_fog_why(const RdTargetRec *tc)
+{
+    if (!s_late.armed || s_late.replay != g_rd.replayCounter || s_late.taken || s_late.deferred ||
+        s_late.paste || s_late.alpha || !tc || tc != sceneRec() || rd__crack_fill11_pending()) {
+        return RD_FOG_FILL_WHY_FILL;
+    }
+    if (swapWhyNot() != SWAP_WHY_NONE) {
+        return RD_FOG_FILL_WHY_SWAP;
+    }
+    return RD_FOG_FILL_WHY_NONE;
+}
+
+bool rd__crack_fill_at_fog(Replay *r, RdTargetRec *tc, uint32_t aux0[4])
+{
+    RdPipeKeyInt kFill, kCount, kS;
+    RhiPipeline pFill, pCount, pS = {0};
+    if (rd__crack_fill_fog_why(tc) != RD_FOG_FILL_WHY_NONE ||
+        !fillPipes(tc, &kFill, &pFill, &kCount, &pCount) || !swapPipe(&kFill, &kS, &pS)) {
+        return false;
+    }
+    /* the swap and the count are the fill's effect; the pass is the fog's
+     * (begun as its bindDraw would begin it, but not loaded) */
+    const int post = r->perfPost;
+    r->perfPost = RD_PERF_POST_CRACK;
+    rd__replay_perf_post(r, RD_PERF_POST_CRACK);
+    const bool taken = fillTakeSwap(r, tc, pCount, &kCount);
+    r->perfPost = post;
+    rd__replay_perf_post(r, post);
+    if (!taken) {
+        return false; /* still armed: drawn where it is due, its snapshot by a copy */
+    }
+    swapCounted(SWAP_WHY_NONE, tc);
+    rd__replay_begin_pass(r, tc, NULL, RD_TARGET_SCENE + 1u, 0, RHI_LOAD_DONT_CARE, NULL,
+                          RHI_LOAD_LOAD, 0.0f, false);
+    s_mode = tapMode(&kFill) | CRACK_MODE_COPY;
+    fillDraw(r, tc, pS, &kS);
+    s_mode = 0;
+    s_late.armed = s_late.paste = s_late.taken = s_late.deferred = s_late.glow = false;
+    s_late.flushWhy = 0;
+    /* fog_crack_ps's words: the same reach and share as the fill's draw
+     * (fullscreenAt), EARLY (the same verdict, crack_test.hlsli) */
+    const float share = 1.0f / (float)RD_CRACK_BEHIND;
+    aux0[0] = s_benchNoTaps ? 0u : s_cf.rx;
+    aux0[1] = s_benchNoTaps ? 0u : s_cf.ry;
+    memcpy(&aux0[2], &share, sizeof(share));
+    aux0[3] = CRACK_MODE_EARLY;
+    static bool s_said;
+    if (!s_said) {
+        s_said = true;
+        rd__log("crack fill: drawn as the first draw of the fog's own pass (SCENE's colour "
+                "swapped with its snapshot at the fog, the pass not loaded; the fog after it "
+                "through fog_crack_ps), not in a pass of its own after lists 4-6 (reported once)");
+    }
+    return true;
 }

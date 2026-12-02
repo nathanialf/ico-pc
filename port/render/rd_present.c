@@ -106,6 +106,8 @@
 #include "rd_icon_hold.h"
 #include "rd_present_scene.h"
 #include "rd_turn_fold.h"
+#include "rd_turn_all.h"
+#include "rd_sprite_straight.h" /* rd__sstr_blit_pipe: the present by its straight-line entry */
 #include "shader_consts.h"
 
 typedef struct RdPresentPreset {
@@ -645,6 +647,9 @@ static bool s_turnFailed;
 /* this present's box blit drew the turned image itself (rd_turn_fold.h):
  * no turn pass at its end */
 static bool s_folded;
+/* the overlay and the deferred text drawn into the turned image too
+ * (rd_turn_all.h): the quarter turns, 0 every other present */
+static uint32_t s_ovTurns;
 
 static bool presentAcquire(void);
 
@@ -836,7 +841,13 @@ static void blit(RhiCommandList cl, RhiTexture src, uint32_t sw, uint32_t sh, Rh
         cb.tex[2] = 1.0f / (float)sw;
         cb.tex[3] = 1.0f / (float)sh;
         cb.aux1[3] = s_blitTurns; /* blit_vs: the source read at the turned position */
-        rd__set_pipeline(cl, pipe, &k);
+        /* the straight-line entry of the present's DrawCB where on
+           (rd_sprite_straight.c), else blit_ps or blit_tone_ps */
+        RdPipeKeyInt bk = k;
+        if (!s_blitScene) {
+            pipe = rd__sstr_blit_pipe(&cb, tone, &k, pipe, &bk);
+        }
+        rd__set_pipeline(cl, pipe, &bk);
         rd__bind_uniform(cl, 0, rd__frame_group(dw, dh, 0.0f, 0.0f));
         rd__bind_uniform(cl, 1, rd__draw_group(&cb));
         rhi_cmd_set_bind_group(
@@ -1957,25 +1968,33 @@ static void drawBatchesAt(RhiCommandList cl, RhiTexture out, RhiFormat fmt, uint
         (dst && (!dst->w || !dst->h))) {
         return;
     }
+    /* drawn into the turned image (rd_turn_all.h): its size, the viewport,
+     * the scissors and FrameCB the image's, each vertex turned */
+    const uint32_t q = dst ? 0u : s_ovTurns;
+    const uint32_t iw = (q & 1u) ? oh : ow, ih = (q & 1u) ? ow : oh;
     if (!inPass) {
         RhiRenderPassDesc p;
         memset(&p, 0, sizeof(p));
         p.color[0].texture = out;
         p.color[0].load = RHI_LOAD_LOAD;
         p.colorCount = 1;
-        p.width = tw;
-        p.height = th;
+        p.width = q ? iw : tw;
+        p.height = q ? ih : th;
         rhi_cmd_begin_render_pass(cl, &p);
     }
     const RhiRect all = {0, 0, ow, oh};
-    const RhiRect area = dst ? *dst : all;
+    const RhiRect area = dst ? *dst : (RhiRect){0, 0, iw, ih};
     RhiViewport vp = {(float)area.x, (float)area.y, (float)area.w, (float)area.h, 0.0f, 1.0f};
     rhi_cmd_set_viewport(cl, &vp);
     RhiRect cur = all;
-    rhi_cmd_set_scissor(cl, dst ? &area : &cur);
+    const RhiRect curT = rd__turn_rect(q, ow, oh, cur);
+    rhi_cmd_set_scissor(cl, dst ? &area : &curT);
     /* sprite_ui_vs: x / 16 - origin + g_origin.zw = x / 16, so 12.4 output
-     * pixels land 1:1 with integers on pixel edges (rd.h rd_overlay_prims) */
-    const RdUniform frame = rd__frame_group(ow, oh, 0.5f, 0.5f);
+     * pixels land 1:1 with integers on pixel edges (rd.h rd_overlay_prims);
+     * turned, moved by the fill rule's nudge (rd__turn_all_frame: a sprite
+     * edge's tie on the side the turn pass shows) */
+    const RdUniform frame = rd__turn_all_frame(q, iw, ih);
+    rd__turn_all_overlay_set(q, ow, oh);
     for (uint32_t i = from; i < to; i++) {
         const OverlayBatch *b = &s_ov.buf.b[i];
         /* the deferred text's batches carry their regions */
@@ -1985,12 +2004,14 @@ static void drawBatchesAt(RhiCommandList cl, RhiTexture out, RhiFormat fmt, uint
                 const RhiRect sc = scaleRect(cur, dst, ow, oh);
                 rhi_cmd_set_scissor(cl, &sc);
             } else {
-                rhi_cmd_set_scissor(cl, &cur);
+                const RhiRect sc = rd__turn_rect(q, ow, oh, cur);
+                rhi_cmd_set_scissor(cl, &sc);
             }
         }
         rd__overlay_draw(cl, fmt, frame, b->prim, s_ov.buf.v + b->first, b->count, b->tex,
                          b->blend);
     }
+    rd__turn_all_overlay_set(0, 0, 0);
     if (!inPass) {
         rhi_cmd_end_render_pass(cl);
     }
@@ -2785,10 +2806,14 @@ void rd__present_record(RhiCommandList cl)
      * depth keep a pass each */
     bool open = false;
     s_folded = false;
+    s_ovTurns = 0;
     /* the turn in the box blit (rd_turn_fold.h): the ledger's row as this
      * present's swapchain has it (on: the fold may run; each present still
      * checks what it draws) */
     const bool foldOn = rd__turn_fold_on(s_turns != 0 && !s_turnFailed);
+    /* and the present drawn turned whole, scaled and with the overlay
+     * (rd_turn_all.h), where the fold refuses it */
+    const bool allAsked = s_turns != 0 && !s_turnFailed && rd__turn_all_asked();
     if (!filtered) {
         /* with the effects depth when asked for and an
          * effects program is loaded (never under the CRT filter, even when
@@ -2828,7 +2853,7 @@ void rd__present_record(RhiCommandList cl)
          * rows; rd_tone.h): the finished picture's colour, the box alone
          * (the bars stay the cleared black) */
         const bool tone = rd__tone_active();
-        if (foldOn && s_turns && !s_turnFailed) {
+        if ((foldOn || allAsked) && s_turns && !s_turnFailed) {
             /* the box blit alone, one texel a pixel (snapped, or after the
              * reduce or FSR 1.0): drawn turned into the image itself; any
              * other draw of this present keeps the turn pass */
@@ -2842,21 +2867,39 @@ void rd__present_record(RhiCommandList cl)
                 .capture = s_cap.armed || s_shot.armed || s_shot.copied || rd__icon_hold_asked(),
                 .formatOk = s_outFormat == rd__turn_fold_format(),
             };
-            int why = rd__turn_fold_why(&fp);
+            int why = foldOn ? rd__turn_fold_why(&fp) : RD_TF_COUNT;
+            int whyAll = RD_TA_OFF;
+            if (why != RD_TF_FOLD && allAsked && rd__turn_all_on()) {
+                RdTurnFoldPresent fa = fp;
+                fa.formatOk = s_outFormat == rd__turn_all_format();
+                whyAll = rd__turn_all_why(
+                    &fa, s_ov.grid != 0,
+                    rd__turn_all_range_ok(s_ov.buf.v, s_ov.buf.vCount, s_turns, s_outW, s_outH));
+            }
             RhiTexture ft = {0};
             RhiState *fst = NULL;
-            if (why == RD_TF_FOLD) {
+            if (why == RD_TF_FOLD || whyAll == RD_TA_FOLD) {
                 if (s_window) {
                     ft = s_backbuffer;
                     fst = &s_backbufferState;
                 } else if (!rd__prerotate_twin_target(s_outW, s_outH, s_turns, &ft, &fst)) {
                     ft.id = 0;
                 }
-                why = ft.id ? RD_TF_FOLD : RD_TF_FORMAT;
+                if (why == RD_TF_FOLD) {
+                    why = ft.id ? RD_TF_FOLD : RD_TF_FORMAT;
+                } else {
+                    whyAll = ft.id ? RD_TA_FOLD : RD_TA_FORMAT;
+                }
             }
-            rd__turn_fold_note(why, s_outW, s_outH, s_turns);
-            if (why == RD_TF_FOLD) {
+            if (foldOn) {
+                rd__turn_fold_note(why, s_outW, s_outH, s_turns);
+            }
+            if (allAsked && why != RD_TF_FOLD) {
+                rd__turn_all_note(whyAll, !fp.oneToOne, fp.batches, s_outW, s_outH);
+            }
+            if (why == RD_TF_FOLD || whyAll == RD_TA_FOLD) {
                 s_folded = true;
+                s_ovTurns = why == RD_TF_FOLD ? 0u : s_turns;
                 out = ft;
                 outState = fst;
             }
@@ -2915,6 +2958,7 @@ void rd__present_record(RhiCommandList cl)
      * rd_icon_hold; nothing without a hold) */
     rd__icon_hold_record(cl, out, outState, s_outFormat, s_outW, s_outH, open);
     overlayRecord(cl, out, &box, uiInPicture, open);
+    s_ovTurns = 0;
     if (open) {
         rhi_cmd_end_render_pass(cl);
     }

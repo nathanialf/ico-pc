@@ -47,6 +47,23 @@
  *     ; the pipeline look-ups 2416 a picture, 1300 of them answered by the
  *     last hit's entry (no hash)
  *
+ * - the VuCB copies the walk makes between a command's source and its
+ *   draws' blocks (rd_replay_vu.c: doVuDraw's under the pre-pass's record
+ *   words, vuDraw's a draw, which adds the draw's own flags), against the
+ *   copying form's (a copy of the command's VuCB a command and one more for
+ *   each of its once, fused, cut and kick draws, before vuDraw's); the
+ *   bytes the draws read the same:
+ *
+ *     ; the commands' VuCB copies 1100 a picture of the copying form's 3900
+ *
+ * - the VU passes' DrawCBs (rd_walk_keep.h): those asked a picture, those
+ *   in the memo's reach (a VU pixel shader's pass over no texture or an
+ *   image) and those taken from the memo, kept under every input word the
+ *   same:
+ *
+ *     ; the VU DrawCBs 1900 a picture, 1850 in the memo's reach, 1700 of
+ *     them kept from an equal key
+ *
  * The pre-pass's memo.  An entry's record stages' pipeline keys are a pure
  * function of its pre-pass entry, its rule stage and whether it has ticks
  * (rd_replay_vu.c vuPreKeys: every other field of the keys is the
@@ -89,6 +106,12 @@ typedef struct RdWalkCost {
      * folded a picture by rd_cpu_picture): the pictures, the look-ups, and
      * those the thread's last hit's entry answered without the hash */
     uint64_t pipePictures, pipeLookups, pipeLast;
+    /* the VU passes' DrawCBs (rd_walk_keep.h): the replays counted, the
+     * DrawCBs asked, in the memo's reach and kept */
+    uint64_t cbPictures, cbAsked, cbReach, cbKept;
+    /* the commands' VuCB copies (rd_replay_vu.c): the replays counted, the
+     * copies made and the copying form's */
+    uint64_t copyPictures, copies, copiesStack;
 } RdWalkCost;
 
 /* one pre-pass's parts (ms) and its stages' look-ups (render thread) */
@@ -105,6 +128,15 @@ void rd_walk_cost_plans(uint32_t pictures, uint64_t asked, uint64_t kept, uint64
 void rd_walk_cost_vu_totals(uint64_t *pictures, uint64_t *bytes, uint64_t *bytesStack);
 /* one picture's pipeline look-ups and those answered by the last hit */
 void rd_walk_cost_pipes(uint32_t lookups, uint32_t last);
+/* one replay's VuCB copies in the walk and the copying form's (render
+   thread) */
+void rd_walk_cost_vu_copies(uint32_t copies, uint32_t copiesStack);
+/* those since the start (never zeroed: rd_replay_tool --stats; any
+   thread) */
+void rd_walk_cost_vu_copy_totals(uint64_t *pictures, uint64_t *copies, uint64_t *copiesStack);
+/* one replay's VU DrawCBs asked, in the memo's reach and kept (render
+   thread) */
+void rd_walk_cost_cbs(uint32_t pictures, uint64_t asked, uint64_t reach, uint64_t kept);
 /* the sums since the last take, then zeroed (any thread) */
 void rd_walk_cost_take(RdWalkCost *out);
 /* the clauses after the render CPU line's own ("; the pre-pass ..."),

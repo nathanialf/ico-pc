@@ -110,7 +110,8 @@
 #include <stdlib.h>
 #include <string.h>
 
-#include "rd_lamps.h" /* rd__lamps_fill_hold_ok */
+#include "rd_aura_cost.h" /* the rc bench's row: the join without the local read */
+#include "rd_lamps.h"     /* rd__lamps_fill_hold_ok */
 #include "rd_replay.h"
 #include "rd_upscale.h"
 
@@ -619,6 +620,11 @@ void rd__late_pass_cmd(const RdCmd *c)
     s_join.type = c->type;
 }
 
+uint8_t rd__late_pass_cmd_type(void)
+{
+    return s_join.type;
+}
+
 void rd__late_pass_join(Replay *r, DrawSetup *ds)
 {
     if (!ds->tdId || s_join.type != RDC_SCREEN || rd__replay_list() != 11) {
@@ -637,7 +643,8 @@ void rd__late_pass_join(Replay *r, DrawSetup *ds)
      * settings); on OpenGL, whose destination reads go another way, the
      * joined passes' pictures differed (rd_late_pass_gl, 2026-11-11: issue
      * 102's and 164's frames), the cause not found */
-    if (!g_rd.profile.fxDstLocal || !g_rd.profile.fxPlan) {
+    const bool bench = rd__aura_cost_mode() == RD_AC_L11_JOIN; /* the rc bench's row alone */
+    if ((!g_rd.profile.fxDstLocal || !g_rd.profile.fxPlan) && !bench) {
         static bool s_said;
         if (!s_said) {
             s_said = true;
@@ -665,6 +672,9 @@ void rd__late_pass_join(Replay *r, DrawSetup *ds)
      * in the start-up set beside the key with the depth
      * (rd__enumerate_reachable_screen draws each state with and without
      * it), so no pipeline is made during play */
+    if (bench) {
+        (void)rd__aura_cost_take(RD_AC_L11_JOIN); /* its line once (rd_aura_cost.h) */
+    }
     ds->tdId = 0;
     ds->depthFmt = RHI_FMT_UNKNOWN;
     g_rdPerf.latePassJoined++;

@@ -89,7 +89,10 @@ typedef struct IcoDrawCB {
      * (no blend there), in sprite_ps (ICO_DF_FOLD) in aux1.xyz.  The
      * present's turn into a pre-rotated swapchain (port/render/
      * rd_prerotate.c): aux1.w the quarter turns clockwise blit_vs reads its
-     * source at (blit.hlsl).  Zero in every other draw. */
+     * source at (blit.hlsl).  The fog after the crack fill in its own pass
+     * (fog_crack_ps, port/render/rd_fog_one.c): aux0 the crack's reach, share
+     * and mode, aux1.x bit 0 its self-test's sabotage (fog_lut.hlsl).  Zero
+     * in every other draw. */
     uint32_t aux0[4];
     uint32_t aux1[4];
 } IcoDrawCB;
@@ -186,6 +189,13 @@ enum {
  * not the bound target's (rd_replay.c fillDrawCB), resampled by the step
  * (sprite.hlsl sprite_above1x), the wrap in ICO_DF_TEXA_CLAMP_S/T. */
 enum { ICO_DF_ABOVE1X = 33554432 };
+
+/* DrawCB.mode[0] bit 31 (common.hlsli DF_A1X_PAIRS): with ICO_DF_ABOVE1X,
+ * the area box's x axis fetched by pairs of whole-weight taps, one bilinear
+ * tap at their shared edge (sprite.hlsl sprite_above1x; port/render/
+ * rd_aa0_pairs.c: the softening's SCENE into AA0 where its gate is on).  A
+ * define: the value does not fit an int enum constant. */
+#define ICO_DF_A1X_PAIRS 2147483648u
 
 /* DrawCB.mode[0] bit 26 (common.hlsli DF_GS_BILINEAR_GRID): a draw with
  * ICO_DF_GS_LOD in the Original preset whose texture takes no TEXA per

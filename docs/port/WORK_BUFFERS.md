@@ -1894,8 +1894,38 @@ source's box only where its UV comes within 3 source texels of it (bilinear taps
 the B-spline two, the above-1x snap a GS pixel); the inverse of the sprite's UV map over that range,
 2 pixels wider, inside the sprite. A clamped axis whose box reaches an edge takes every UV past it
 (the level 0 of v3677 reads rows 0.25 to 512.25 of a 448-row count); a repeated axis that reaches an
-edge, or whose UVs leave the texture, is taken whole. The replayed vertices are the ones mapped
+edge, or whose UVs leave the texture, takes every copy of the box a whole number of texture sizes
+away that its UVs reach (under REPEAT the texel at u is the one at u minus that many sizes; the
+margin covers the filter's reach on each copy as on an unwrapped axis), each mapped as above, and
+their hull; more than 8 copies, the whole axis. Before, that axis was taken whole, and since the
+game's first level reads the count's rows past its size under REPEAT, every composite of the
+maintainer's 244 dumps with a shadow was drawn over the whole picture (the Pixel 4 XL's log: "100 %
+of their picture" in 51 of 56 blocks); the copies' hull leaves them 46 % of it on average, 32 % the
+median, the volumes' own box 25 % (a model of the map over the dumps' list 3; the volumes' box
+itself is their vertices' extent, already the bound of their triangles). The replayed vertices are the ones mapped
 (after the keep frame's hold and the Full pixel extension).
+
+**The triangles clipped to the picture** (`rd_sb_extent_add_tri`, `rd__shadow_box_clip_mode`). A
+volume's triangle can reach far past the picture (one from a light low to the side, or a strip whole
+past an edge), and its vertices then take the count's box to that edge although nothing of it is
+drawn there. With the clip on, each triangle of `rd__shadow_box_strip_v` / `_f` is clipped to the
+target 4 GS pixels wider each side (in double, from its clamped 12.4 vertices) and the corners of
+its part inside, rounded outward to whole sixteenths, make the extent; a triangle wholly outside adds
+nothing. A triangle's pixels inside the target lie inside its clipped part, so the stencil outside
+that extent is the reset's 0 as before: the same bytes, a box never larger. On the Pixel 4 XL's
+fixed frames (a model of the box over the dumps' list 3) the hall's statue frame goes from 68.4 % of
+the picture to 28.5 %, the title's dark picture from 100 % to 80.8 %, the lamps picture with a
+volume from 87.9 % to 79.8 %; the frames whose volumes stay inside are unchanged (the volumes'
+footprints themselves cover 48 to 60 % of the dear frames' pictures, so no box from the CPU's data
+alone goes much lower there). On in a release candidate (`RD_SB_CLIP_DEFAULT`), off in a release;
+`ICO_RD_SHADOW_CLIP=0|1|sabotage` ([TESTING.md](TESTING.md)); the rc bench's row "the shadow
+count's box from the volumes' vertices (not their triangles clipped to the picture)" draws the other
+way. The 10 s clause after the box's: `; triangles clipped: N of M counts' boxes smaller than the
+vertices' (P % of their GS pixels)`; once: `rd: shadow box: the count's box from the volumes'
+triangles clipped to the picture, A of the vertices' B GS pixels (...), frame F (the same bytes;
+reported once)`; `--stats`: `stats: shadow clip on|off|sabotage: the last count's box A GS pixels,
+the volumes' vertices' B`. Tests: `rd_shadow_box` (the clip's cases), `rd_shadow_clip_ab` and
+`rd_shadow_clip_sabotage` ([TESTING_PROGRAMS_RENDER_2.md](TESTING_PROGRAMS_RENDER_2.md)).
 
 **Which commands are what** (`rd__shadow_box_scan_cmd`, in the store plan's walk, by its
 ordinals): a resolve makes its colour target a source; a screen sprite textured from a source (its
@@ -1931,6 +1961,346 @@ and `1` at the PowerVR phone's profile, the Mali's, the B-spline at 2x and MSAA 
 every target byte for byte ([TESTING_PROGRAMS_RENDER.md](TESTING_PROGRAMS_RENDER.md)). The shadow
 count's own self-test (`rd_shadow_selftest`) compares the one draw, now over its box, with the
 seven draws byte for byte on the device at start.
+
+## The shadows over the volumes' rectangles
+
+The box above is one rectangle: the hull of every volume triangle's part inside the picture, and
+through the levels the hull of the box's copies under REPEAT. Where the casters stand apart, or a
+box reaches an edge of a repeated level, the box is most or all of the picture while the casters'
+own boxes are a part of it. `port/render/rd_shadow_rects.c` (header comment in
+`rd_shadow_rects.h`) keeps the same boxes one a triangle and one a copy, and draws the count and
+each composite once a rectangle, scissored to it:
+
+- **The count.** Each volume triangle's clipped extent, 4 GS pixels wider each side (its own count
+  box, `rd_sb_count_box`), is marked on a grid of 8 x 8 GS-pixel tiles; the marked tiles become at
+  most 8 disjoint bands (`rd_srect_bands`: runs of tile rows, or of tile columns, each band one span,
+  the hull of its rows' marks, chosen by dynamic programming for the fewest pixels), cut to the box.
+  The one draw is drawn once a band in its pass; the pass's clear writes the rest.
+- **The levels** are drawn whole as before; each keeps its rectangles: each of its source's through
+  the level's sprite (`rd_sb_map_axis_n`, `rd_sb_map_sprite_n`: one interval a copy of a repeated
+  axis, not their hull), at most 64, else their hull (the level's box).
+- **The composites.** Each of the level's rectangles through the composite's sprite, marked on the
+  destination's tiles, as at most 8 disjoint bands cut to the box; in texels (`rd_srect_texels`) an
+  edge two bands share is split at the texels' centres (each texel in one band), every other edge
+  rounds outward as `rd__gs_rect_texels`; each cut to the draw's scissor. The composite's run is
+  drawn once a band, its scissor set to it (the same vertices, pipeline and bindings; the two-pass
+  fallback's alpha pass likewise after its colour pass). A run with rectangles joins no other.
+
+**The same bytes.** The box's argument holds rectangle by rectangle: a count texel outside every
+triangle's box reads only the reset's stencil and is (0, 0, 0, 0), which the clear writes; a level
+texel whose taps all fall outside every source rectangle's copies (with the 3-texel margin) is (0,
+0, 0, 0); a composite pixel there reads alpha 0 only, fails its alpha test and keeps the
+destination, whatever DATE holds. The bands cover every marked tile and share no pixel, so every
+pixel that may change is drawn once (a blended composite drawn twice would not be the same bytes).
+The DATE snapshot or stencil set-up keeps the box: a composite reads it only where it draws.
+
+**What it adds.** No pass, no shader, no instancing, no readback: the count's draw and each
+composite's become at most 8 scissored draws of the same vertices (3 vertices for the count, 6 for
+a composite's sprite), at most 28 draws more a picture (7 for the count, 7 for each of the three composites); on the CPU a box and a grid mark a volume
+triangle and a dynamic programme over at most 512 tile lines a count and a composite.
+
+**What it can cut, on the Pixel 4 XL's worst frames** (a model of the design over the dumps' list
+3: the triangles' boxes, the bands, the levels' sprites with their margins; the composites'
+first, second and third, in % of the picture):
+
+| frame | count: box, rectangles | composites: box | composites: rectangles |
+|---|---|---|---|
+| the title's worst and a slow second | 100, 100 | 100, 100, 100 | 100, 100, 100 |
+| stage 40's worst | 94, 92 | 100, 100, 100 | 100, 100, 100 |
+| stage 43's worst | 64, 56 | 100, 100, 100 | 99, 88, 78 |
+| stage 45's worst | 78, 35 | 100, 100, 100 | 89, 65, 55 |
+| stage 42's worst | 10, 3 | 32, 21, 15 | 30, 16, 10 |
+
+On the title the volumes' triangles cover the whole picture (their footprint 98 to 100 %), so no
+rectangle from the CPU's data cuts there; the shadow that shows is 50 % of it there, 28 % on stage
+40's, 12 % on stage 43's, 2 % on stage 45's (the depth model).
+
+**Where.** Every backend; the count by the one draw at a scale of 1 or more, the composites the box
+takes drawn as a run (not the shadow tiles' forms, not a draw split into its passes, not the MSAA
+epoch). On in a release candidate where its start-up self-test passed (`RD_SHADOW_RECTS_DEFAULT`),
+off in a release and after a lost start; `ICO_RD_SHADOW_RECTS=0|1|sabotage`
+([TESTING.md](TESTING.md)); no setting. The rc bench's row "the shadow count and composites over
+the volumes' box (not once a rectangle of the volumes' own boxes)" draws the box.
+
+**The self-test** (start-up check "shadow rects", last): the shadow tiles' frame with two casters at
+opposite corners (the count, SHADOW0, one composite under DATE) at SCENE's size, replayed with the
+rectangles off and on, SCENE byte for byte, the count and the composite over rectangles of fewer
+texels than their box; the sabotage leaves each composite's largest rectangle out and must be
+refused. It makes nothing on the device.
+
+**The log.** `rd: shadow rects: asked, held until its start-up self-test passes (...)`; `rd: shadow
+rects: on (self-test passed: SCENE the same bytes over N texels, C counts over A of their box's B
+texels, D composites over E of F)` or `off for the run (self-test ...)`; once: `rd: shadow rects:
+the first composite over its rectangles (command N, frame F, R rectangles, A of the box's B
+texels)`; once a reason: `rd: shadow rects: a composite drawn over its box: <why> (...)`. The 10 s
+line: `window: shadow rects: C counts over P % of their box; D of E shadow composites over their
+rectangles (R a composite, Q % of their box's texels, S % of the whole target's) | over the box: <n
+why>, ...`. `rd_replay_tool --stats`: `stats: shadow rects on|off (self-test ...): C counts over R
+rectangles (A of B texels), D composites over R rectangles (A of B texels, T the targets'), K over
+their box`.
+
+**The tests.** `rd_shadow_rects` (CPU: the bands over random grids, their texels at four scales,
+the per-copy map against `rd_sb_map_axis`), `rd_shadow_rects_selftest`,
+`rd_shadow_rects_selftest_stencil`, `rd_shadow_rects_sabotage`, `rd_shadow_rects_ab`,
+`rd_shadow_rects_ab_sabotage` ([TESTING_PROGRAMS_RENDER.md](TESTING_PROGRAMS_RENDER.md),
+[TESTING_FIXTURES.md](TESTING_FIXTURES.md)).
+
+## The shadow count by a fixed window
+
+The shadow count's one draw (`shadow_count_ps`, [The shadow count in one draw](#the-shadow-count-in-one-draw))
+averages at each GS pixel the table texels of the stencil texels its box covers: two loops over the
+box (3.73 x 3.21 stencil texels a GS pixel on the Pixel 4 XL), a branch a texel and one a run of equal
+values. On that phone it is list 3's one module with loops (3,553 SPIR-V words, 100 blocks, 42
+conditional branches), and its pass measured 1.7 to 3.5 ms on the frames whose volumes' box is most
+of the picture against about none where the box is small. `shadow_count_straight3_ps` to
+`shadow_count_straight6_ps` (`port/shaders/shadow_count_straight.hlsl`,
+`port/render/rd_count_straight.c`) draw the same pass with the same DrawCB and bindings over a fixed
+window of N x N stencil texels from the box's first one (N = floor(f) + 2 for the larger scale f,
+which no box exceeds: 5 on the Pixel 4 XL, 6 on the PowerVR phone): the stencil by gathers at
+constant offsets from one corner, each term's weight its overlap inside the box and +0.0 past it,
+each term's table texel loaded. One block, no loop, no branch (the window of 5: 2,558 words, 9
+gathers and 25 table loads). The same terms are added in the same order and every extra term is
++0.0, which leaves the sum as it is, so the count holds the same bytes; the unit test
+`rd_count_straight` writes both entries out in C and compares every GS pixel at six scales. The
+gate: the gathers in force (not the loads), the stencil in the view's red channel, a window for
+the scale. The full-size count above the cap of 3 (the levels at the scene's scale) keeps
+`shadow_count_ps`.
+
+The start-up check `count straight` (after the fog's, so the shadow count's own check has chosen
+its gathers; again at a new SCENE size) makes the window's module and replays the shadow count's
+band frame on SCENE three times: `shadow_count_ps`, the window, `shadow_count_ps` again, the count
+compared texel for texel. On in a release and a release candidate behind its self-test
+(`RD_COUNT_STRAIGHT_DEFAULT`), off for a start after a lost one (`ICO_LOSS_ROW`); `ICO_RD_COUNT_STRAIGHT=0|1|sabotage`
+([TESTING.md](TESTING.md)). The rc bench's row "the shadow count by shadow_count_ps (not its fixed
+window, ...)" draws the other way. Lines: `rd: count straight: on (self-test passed: N texels of
+the count the same as shadow_count_ps's at WxH from TWxTH stencil texels, by
+shadow_count_straight5_ps)`, where the check could not run at this SCENE `rd: count straight:
+held until a SCENE of another size (self-test not run: no window holds the scale 5.938 x 2.812):
+...` (it runs again at the next size), on a failed check `rd: count straight: off for the run
+(self-test failed ...)`; once `rd: count straight: the shadow count by
+shadow_count_straight5_ps (3.728 x 3.214 stencil texels a GS pixel, 5 x 5 texels a window), frame
+F (reported once)`; a reason it kept `shadow_count_ps` once each; the 10 s `window: count straight:
+N of M shadow counts by a fixed window (...), K by shadow_count_ps (... off, ... scale, ... form,
+... pipeline)`; `--stats`: `stats: count straight on|off (self-test ...): N shadow counts by a
+fixed window (...)`. Tests: `rd_count_straight`, `rd_count_straight_ab`,
+`rd_count_straight_sabotage` ([TESTING_PROGRAMS_RENDER.md](TESTING_PROGRAMS_RENDER.md)).
+
+## The depth copied without its stencil
+
+A depth a pass samples away from its own pass is copied whole first (`rd_core.c`
+`rd__depth_copy_take`): the fog's, taken where SCENE's pass is ended anyway (the pass begun after
+the shadow window, [The fog inside SCENE's pass](RENDER_POST.md)) or at the fog on the copy path,
+the lamps' where the depth cannot be sampled in place, the upscaler's capture. Every reader reads
+the copy's depth (`RHI_ASPECT_DEPTH`); none reads its stencil. On the Pixel 4 XL SCENE's depth is
+`D32_SFLOAT_S8_UINT` at 3042 x 1440: of each 21.9 MB the copy reads and writes, 4.4 MB is the
+stencil. The rc bench's floor rows put the cost there: with every draw left out and every pass and
+copy kept (floor D) the GPU took 2.1 to 2.5 ms more than floor C on each frame with a shadow window
+and 0.03 to 0.07 ms more on the three without one (the lamps, the effects and the deja vu frames),
+while the extra empty passes themselves cost nothing measurable (the driver skips a pass with no
+draw in it, so a load or store row with nothing drawn prices nothing).
+
+`port/render/rd_depth_alone.c` makes the copy's texture with `RHI_TEX_DEPTH_ALONE`
+([RHI.md](RHI.md)): the Vulkan backend then copies the depth aspect alone (`VkImageCopy`'s aspect
+mask `DEPTH` on both sides) and leaves the copy's stencil undefined. The depth's bytes are the
+copy's by definition and nothing reads the stencil, so every picture is the same bytes. The other
+backends ignore the bit and copy both aspects. The two forms of the copy's texture are kept side by
+side (`RdDepthCopy.spare`), so the bench's variants switch between them without making either
+again.
+
+The start-up check `depth alone` (the last of the round, after the count's window) clears sixteen
+depth and stencil values into a 96 x 40 `D32F_S8` texture, each in a render area of its own,
+copies it whole into a twin with both aspects and into one made `RHI_TEX_DEPTH_ALONE`, reads the
+three depths back and compares them float for float, and the source against the values cleared;
+any difference keeps both aspects for the run. On in a release candidate (`RD_DEPTH_ALONE_DEFAULT`),
+off in a release and for a start after a lost one (`ICO_LOSS_ROW`), Vulkan alone;
+`ICO_RD_DEPTH_ALONE=0|1|sabotage` ([TESTING.md](TESTING.md)). The rc bench's exact row "the depth
+copies with their stencil (both aspects, not the depth alone)" draws the other way, and the floor
+row "floor: SCENE's depth not copied for the fog, the copy the replay before took read (priced)"
+prices the copy itself ([ANDROID_DIAGNOSTICS_BENCH.md](ANDROID_DIAGNOSTICS_BENCH.md#the-floor)).
+Lines: `rd: depth alone: asked, held until its start-up self-test passes (a release candidate's
+default): ...`; `rd: depth alone: on (self-test passed: 3840 texels of a 96x40 depth, 16 values
+cleared in areas of their own, the same in the copy without its stencil as in the one with both
+aspects)`; `rd: depth alone: off for the run (self-test failed at texel N, X Y, the copy without the
+stencil: ...)`; once `rd: depth alone: a depth copied without its stencil, frame F (rd fog depth;
+reported once)`; a reason a copy kept both aspects once each; the 10 s `window: depth alone: N of
+M depth copies without their stencil (K with both aspects: ... off, ... not Vulkan, ... its
+self-test not passed)`; `--stats`: `stats: depth alone on|off (self-test ...): N of M depth copies
+without their stencil`. Tests: `rd_depth_alone`, `rd_depth_alone_ab`, `rd_depth_alone_sabotage`
+([TESTING_PROGRAMS_RENDER.md](TESTING_PROGRAMS_RENDER.md)).
+
+## The last step without SCENE's dead depth
+
+After list 10 the game draws into SCENE only full-frame lerps of one colour (the dim, the
+brightness step, a fade: Z ALWAYS, no Z write), the letterbox's two bars (black, LERP FIX, Z ALWAYS
+with the Z write on) and, paused, the pause menu; list 12 reduces SCENE into DISPLAY. In play the
+fades fold applies that run in the reduction ([RENDER_POST.md](RENDER_POST.md)) and list 11 draws
+nothing. Where it cannot (two steps between levels on a row, the bars fading in, the pause menu),
+the sprites are drawn with SCENE's depth attached: the bars' Z write is a key the flat entries'
+form refuses (`sprite_ps` draws them), and their write makes the store plan load SCENE's depth
+into that pass (20.9 MB on the Pixel 4 XL's effects and hall frames).
+
+Those writes are read by nothing. The store plan's scan ([The store plan](#the-store-plan)) knows
+every read of SCENE's depth in the replay (a Z test, DATE's stencil bit, PRIM.AA1's stencil pairs,
+a depth view, the shadow commands, the fog and the crack fill's read after it, a command it does
+not know) and past it (the present's effects depth, the temporal upscaler's capture at the upscale
+point, a later replay that reads the depth before its clear, a readback, a pass window). A screen
+draw's write under Z ALWAYS after the last of those is read neither by a later list nor by the
+next picture (whose list 0 clears the depth first, or the plan keeps every store), and the DATE
+snapshot, the softening and the fog's copy read SCENE's colour or the depth before the fog. So
+`PlanDepth.lastKept` holds SCENE depth's last touch that is a read or a write other than a screen
+draw's, and from it on (not before list 10: `port/render/rd_tail_depth.c` takes the last step
+alone) the walk leaves such a write out and the plan counts it as no touch, so a pass begun after
+that point loads and stores no depth. Two forms, chosen per replay by the scan:
+
+- the writes off: a screen draw whose key keeps the depth attached, has Z ALWAYS, the Z write on,
+  no DATE, stencil, PRIM.AA1 or alpha test's split has its Z write turned off (`rd_replay.c`
+  `doScreen`, after the alpha planner). Its key is then the flat entries' form, so the bars are
+  drawn by `sprite_straight_flat_fix_ps` instead of `sprite_ps`;
+- the depth off: a screen draw on SCENE that reads no depth gets no depth target
+  (`prepareDrawEx`: `DrawSetup.tdId` 0), so its pass begins without SCENE's depth or joins the open
+  pass on SCENE that has none (the title's motion blur pass). Taken in a replay only where every
+  screen draw on SCENE from the dead point is untextured or the scale is whole (the DATE cut's rule:
+  at a fractional scale lavapipe sampled a textured draw a level apart with and without the depth
+  attached) and no other draw kind lands on SCENE there; a draw while the open pass on SCENE has the
+  depth joins it with the depth (the writes off alone). So at the Pixel 4 XL's fractional scale the
+  rooms' softening composite (textured) keeps the depth attached and the title's untextured last
+  step leaves it off.
+
+Both keep every colour byte: the test is ALWAYS either way and the depth is not read in the dead
+zone or after it. The start-up check `tail depth` (the last of the round) draws the last step's
+forms (the dim at As 0 and at 76, the brightness at 7, a fade at 126, the bars at FIX 128 with the
+write on, a band of corners apart under Cs As + Cd with the write on) through `sprite_ps` by the
+screen planner's passes over a random destination three ways (the depth attached with the game's
+writes, the depth attached with none, no depth) at 3040 x 1440 and at SCENE's own size, and
+compares every byte, each form on its own: the second way decides the writes off, the third the
+depth off, so a device that draws a form apart without the depth (lavapipe's linear path on the
+corners' band) keeps the writes off with the depth attached. Without dual-source blending the
+two-pass blend's alpha pass writes no Z and is left as it is. Sabotage draws the bars at FIX 0x7F
+in the second and third ways (both forms refused). On in a release
+candidate (`RD_TAIL_DEPTH_DEFAULT`), off in a release and for a start after a lost one;
+`ICO_RD_TAIL_DEPTH=0|1|writes|sabotage` ([TESTING.md](TESTING.md)). The rc bench's exact rows `the
+last step's dead Z writes drawn and SCENE's depth attached (not left out)` and `the last step's
+passes with SCENE's depth attached (its dead Z writes off)` draw the other way
+([ANDROID_DIAGNOSTICS_BENCH.md](ANDROID_DIAGNOSTICS_BENCH.md#rows-that-keep-the-baselines-plans)).
+Lines: `rd: tail depth: asked, held until its start-up self-test passes (a release candidate's
+default): ...`; `rd: tail depth: on (self-test passed: 8758080 texels the same at 3040x1440 and
+SCENE's 3042x1440, six last-step forms each, ...)`, where the third way differed `...; without the
+depth refused: texel T, X Y, of case C, ...): the dead Z writes left out, the depth kept attached`;
+`rd: tail depth: off for the run (self-test
+failed at texel N, X Y, of case C, ...)`; once `rd: tail depth: SCENE's dead Z writes left out from
+list 11, frame F (...; reported once)`; once `rd: tail depth: a screen draw on SCENE drawn without
+its depth in list 11, frame F (...; reported once)`; a reason a replay kept the depth once each; the
+10 s `window: tail depth: R of S replays with SCENE's depth dead in the last step, W dead Z writes
+left out, D draws without the depth (P passes begun without it, J open passes joined without it;
+K draws kept on an open pass with it, L by their state); kept: ...; the depth attached: N the
+writes alone, N its self-test refused the depth off, ...`;
+K draws kept on an open pass with it, L by their state); kept: ... (an unknown command, one met
+earlier in the run, ...); the depth attached: ...`;
+`--stats`: `stats: tail depth on|off (self-test ...): R of S replays with SCENE's depth dead in the
+last step, C draws changed: W dead Z writes left out, D draws without the depth (P passes begun
+without it, J open passes joined)`. Tests: `rd_tail_depth`, `rd_tail_depth_ab`,
+`rd_tail_depth_sabotage` ([TESTING_PROGRAMS_RENDER.md](TESTING_PROGRAMS_RENDER.md)).
+
+The one picture after. The writes left out are read only by a later picture that reads SCENE's
+depth before its own clear, and the store plan learns that in that later picture's own scan (a
+read before its clear: the stores kept from then on), when the picture before, the unit's, has
+already left them out. That one picture then reads a depth without the last step's Z writes under
+the letterbox rows; it can differ on screen only where those rows are not drawn over opaquely again
+(the bars fading in). A game whose pictures all read before their clear never has the point taken
+(each picture's own scan refuses it as the depth read after the replay), so the case is a switch
+from pictures that clear first to one that reads first: the store plan's own one-picture rule
+for a carried depth, which it shares. A command the store plan does not know reads every depth and
+never marks it as carried, so after the first one met in a replay of the game (not a start-up
+check's) the unit keeps SCENE's depth for the run (`rd: tail depth: a replay kept SCENE's depth in
+its last step: a command the store plan does not know met earlier in the run ...`). Holding the unit
+until the plan has seen a picture would not help: a picture's scan only knows that picture's own
+reads, and refuses the point for it already.
+
+## The glow's reduction in two passes
+
+On the opening's lamp and dark pictures on the Pixel 4 XL the glow draws WORK2's clear, the mask of
+SCENE into WORK2 (`fx_mask_straight_ps`) or the lamps' meshes into it (`vu_np_ps`), the reduction of
+WORK2 into WORK0 above 1x, the blur (`fx_glowblur_ps`, two small passes) and the paste of WORK3 onto
+SCENE (`fx_paste_straight_ps`: 4 loads, one block). The rc bench put the whole glow at 10.6 to
+11.2 ms there, the reduction alone at 4.35 to 4.5 and the paste at 3.1 to 4.0, the rest inside the
+noise. The reduction is 408 x 128 WORK0 texels, each the area box of 7.5 x 11.25 WORK2 texels:
+`fx_box9x13_ps`, 117 loads at fixed offsets and their weights for each of only 52,224 texels.
+
+The aura's feedback read ([The aura's feedback read](#the-auras-feedback-read), `rd_aura_box.c`)
+reads through the same area box and is already drawn in two passes: the box's rounded rows into a
+ROWBOX (RGBA16 UINT, the destination's width x the source's height) by `fx_aura_rows16_ps` (16 loads
+at immediate offsets) or `fx_aura_rows_ps`, then the destination's own draw summing them
+(`fx_aura_sum_ps`). Its proof of the same bytes holds for any destination at its GS size at scale 1
+read through that box, so `rd_glow_box.c` lets the path take the glow's WORK2 into WORK0 as well
+(WORK0 checked as FEED128 is), with a ROWBOX of its own (408 x 1440 on the phone, 4.5 MB) so the
+aura's and the glow's never remake each other's: 587,520 ROWBOX texels of 16 loads and 52,224 WORK0
+texels of about 12 row reads, one pass more. On in a release and a release candidate
+(`RD_GLOW_BOX_DEFAULT`), off for a start after a lost one; `ICO_RD_GLOW_BOX=0|1|sabotage`
+([TESTING.md](TESTING.md)); no start-up check of its own (the aura's two passes have none: integer
+arithmetic, proven; the rows' fixed window has `aura rows`). The rc bench's row "the glow's WORK2
+texels of about 12 row reads, one pass more. On in a release candidate (`RD_GLOW_BOX_DEFAULT`), off
+in a release and for a start after a lost one; `ICO_RD_GLOW_BOX=0|1|sabotage|checksabotage`
+([TESTING.md](TESTING.md)). Asked for, it is held until its own start-up check passed
+(`rd__glow_box_selftest`, `glow box` in the checks' order, run again at a new SCENE size): the
+aura's two passes are on only on the tile-based classes, so on desktop Vulkan, D3D12, D3D11 and
+OpenGL the integer ROWBOX and its integer read back had never been drawn in play. The check draws a
+random RGBA8 source into an RGBA8 destination at scale 1 three times (the one-pass reduction by
+`fx_sprite_ps`; the rows pass as `rd_aura_box.c` picks it into a ROWBOX, then `fx_aura_sum_ps`; the
+one pass again, which must give its own bytes twice) and compares the two forms texel for texel, at
+SCENE's own GS frame, texels, scale and Full pixel crop (left out at 1x) and at 2x. A difference:
+off for the run (`rd: glow box: off for the run (self-test failed at texel ...)`); a case it could
+not draw: held, "not run", never "failed" (`rd: glow box: held (self-test not run: ...)`), tried
+again at the next SCENE size; passed: `rd: glow box: on (self-test passed: N texels of WORK0 the
+same ...)`. The rc bench's row "the glow's WORK2
+into WORK0 in one pass (not two: its rows into ROWBOX, then their sum)" draws the other way. Lines:
+`rd: glow box: on (...)` at the first glow read, `rd: glow box: ROWBOX 408x1440 made (RGBA16 UINT,
+4.5 MB)`, once `rd: glow box: the glow's WORK2 into WORK0 in two passes (ROWBOX WxH, then WORK0's
+sum), frame F (reported once)`, a reason it kept one pass once each; the 10 s `window: glow box: N
+of M glow reductions in two passes (ROWBOX WxH), K in one (...)`; `--stats`: `stats: glow box on|off:
+N glow reductions in two passes, K in one (...)`. The rows' entry is counted on the aura rows' line
+too (`window: aura rows: ...`). Tests: `rd_glow_box_ab`, `rd_glow_box_sabotage`,
+`rd_glow_box_checksabotage` ([TESTING_PROGRAMS_RENDER.md](TESTING_PROGRAMS_RENDER.md)).
+
+## The glow's rows over the lamps' band
+
+In a lamps picture (the light plan's LAMPS: the title's castle, the opening) WORK2 holds the fill's
+(0, 0, 0, 0) and the lamps' meshes, and the lamps lie in a band of its rows (on the Pixel 4 XL's
+title their tiles are the top 512 to 576 of 1440 rows). The reduction's rows pass
+([The glow's reduction in two passes](#the-glows-reduction-in-two-passes)) still draws every one of
+ROWBOX's 1440 rows, each texel 16 loads of its WORK2 row: on that phone the pass list's
+`glow ROWBOX 408x1440 1 draws` is the second dearest of the glow's pieces after the paste's pass.
+
+`port/render/rd_glow_band.c` begins the rows pass with ROWBOX cleared to 0 (an integer target: every
+channel 0) in place of DONT_CARE and draws its one triangle under a scissor over the lamps' rows
+alone. The rows come from `rd_lamps.c` (`rd__lamps_lit_rows`): the union of the lamps' and the sun's
+fans' boxes the lamps' pass area already relies on ([The lamps' glow for
+less](RENDER_POST.md#the-lamps-glow-for-less)), clipped to WORK2, given in a LAMPS picture whose scan
+knew every box, saw nothing else written into WORK2 and found the fill before the reduction, with
+WORK2 at its full size and no pass window, and whose passes on WORK2 from the fill to the reduction
+began with the fill's CLEAR to (0, 0, 0, 0), then loaded. Why the bytes are the same: a ROWBOX texel
+`(c, y)` reads WORK2's row `y` alone (`fx_kernel_row` and the fixed taps load `int2(x, pos.y)`), and
+is `R' = (16 R + Dx / 2) / Dx`; a row outside the band is all (0, 0, 0, 0), TEXA leaves a zero texel
+zero for an RGBA32 source (the gate), so `R = 0` and `R' = 0`, what the clear leaves. The rows inside
+the band, WORK0's sum and everything after it are drawn as before.
+
+On in a release and a release candidate behind its start-up self-test (`RD_GLOW_BAND_DEFAULT`),
+off for a start after a lost one; `ICO_RD_GLOW_BAND=0|1|sabotage` ([TESTING.md](TESTING.md)). The
+self-test (`glow band`, the start-up checks' last): a random source whose rows outside a band are 0
+read into a ROWBOX three times through the rows pass's key as play picks it (every row with
+DONT_CARE, the band after the clear, every row again), read back and compared texel for texel, three
+bands (the middle at the phone's step 240, the top at 295, the bottom at 131 with both clamps); the
+sabotage leaves its band one row short, so it refuses. The rc bench's row "the glow's rows pass over
+every row of WORK2 (not the lamps' rows alone, the rest of ROWBOX cleared)" draws the other way.
+Lines: `rd: glow band: asked, held until its start-up self-test passes (the build's default, on in a
+release): ...`, `rd: glow band: on (self-test passed: 38016 texels of ROWBOX the same with the band
+cleared and drawn as drawn whole, three bands at steps 240, 295 and 131 by fx_aura_rows_ps)` or
+`off for the run (self-test failed at texel ...)`, once `rd: glow band: the glow's rows pass drawn
+over WORK2's rows A to B of 1440 alone (the lamps' boxes), ROWBOX cleared to 0 first, frame F
+(reported once)`, a reason it drew every row once each; the 10 s `window: glow band: N of M glow
+rows passes over the lamps' rows alone (R of T ROWBOX rows drawn, the rest cleared), K over every
+row (...)`; `--stats`: `stats: glow band on|off (self-test ...): N glow rows passes over the lamps'
+rows alone (R of T rows drawn), K over every row (...)`. Tests: `rd_glow_band`, `rd_glow_band_ab`,
+`rd_glow_band_sabotage` ([TESTING_PROGRAMS_RENDER.md](TESTING_PROGRAMS_RENDER.md)).
 
 ## The shadow tiles' masks
 

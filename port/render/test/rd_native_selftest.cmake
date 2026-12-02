@@ -3,7 +3,8 @@
 # one committed fixture (FIXTURE) under the Arm fakes, four runs:
 #   forced  ICO_RD_NATIVE_DRAW=1: the check's line "native draw: on
 #           (start-up check: N draws native, K in the marks form, L lit, S skinned, G grid, X in
-#           the exact cut form, U fused, the order case P pixels beyond the gate's levels, the largest by D of its bound B, the split case S beyond, the blend order case E beyond, the largest by Q of its bound R, the gate held: ..., 0 where the later triangles' order differs)" with N
+#           the exact cut form, U fused, the order case P pixels beyond the gate's levels, the largest by D of its bound B, the split case S beyond, the blend order case E beyond, the largest by Q of its bound R, the gate held: ..., 0 where the later triangles' order differs[; the differing pixels by case: ...]) on SCENE ..." (the by-case part when
+#           pixels differ within the gate's levels; ";" reads "," in the log here) with N
 #           at least its fourteen cases, K at least one (the later case's mesh
 #           in the marks form), L and S at least one (the lit and skinned
 #           cases), X at least two or U at least one (the cut case's cut and kick draws, or
@@ -17,7 +18,11 @@
 #   failed  =held with ICO_RD_NATIVE_SELFTEST_SABOTAGE=missing (the native
 #           replay leaves a case out): "native draw: off for the run
 #           (start-up check: the gate failed: ...)" and the run's line
-#           "native draw: off" (only the native path off);
+#           "native draw: off" (only the native path off); the failure's
+#           diagnosis (rd_check_diag.h): its passes line, and the reference
+#           drawn again through pipelines made again without the driver's
+#           cache and through it, each 0 from the reference's picture and
+#           as far from the native one as the gate counted, binds turned;
 #   skin1/2 =held with ICO_RD_VU_SKIN_CHECK=1 and =2 (the skin check on, as
 #           on an Adreno with a window): the check passes (its skinned case
 #           is not held as the skin check's draw);
@@ -79,7 +84,7 @@ macro(native_run name words)
   endif()
 endmacro()
 
-set(onRe "native draw: on \\(start-up check: ([0-9]+) draws native, ([0-9]+) in the marks form, ([0-9]+) lit, ([0-9]+) skinned, ([0-9]+) grid, ([0-9]+) in the exact cut form, ([0-9]+) fused, the order case ([0-9]+) pixels beyond the gate's levels, the largest by [0-9]+ of its bound [0-9]+, the split case [0-9]+ beyond, the blend order case [0-9]+ beyond, the largest by [0-9]+ of its bound [0-9]+, the gate held: [^)]*, 0 where the later triangles' order differs\\)")
+set(onRe "native draw: on \\(start-up check: ([0-9]+) draws native, ([0-9]+) in the marks form, ([0-9]+) lit, ([0-9]+) skinned, ([0-9]+) grid, ([0-9]+) in the exact cut form, ([0-9]+) fused, the order case ([0-9]+) pixels beyond the gate's levels, the largest by [0-9]+ of its bound [0-9]+, the split case [0-9]+ beyond, the blend order case [0-9]+ beyond, the largest by [0-9]+ of its bound [0-9]+, the gate held: [^)]*, 0 where the later triangles' order differs(, the differing pixels by case: [^\n]*)?\\) on SCENE")
 set(drawsRe "native draw: on: ([0-9]+) draws of mesh commands")
 
 native_run(forced "ICO_RD_NATIVE_DRAW=1")
@@ -288,6 +293,29 @@ elseif(NOT all MATCHES "stats: native draw: off")
 else()
   string(REGEX MATCH "native draw: off for the run \\(start-up check: [^\n]*" line "${all}")
   message(STATUS "rd_native_selftest: failed (sabotage): ${line}")
+endif()
+# the failure's diagnosis (rd_check_diag.h): the two replays' passes (each
+# with how its pipeline was made), and the reference drawn again with its own
+# pipelines, again after a gathering replay as the check's own, then through
+# pipelines made again without the driver's cache and through it; the
+# sabotage is no pipeline's and no replay order's, so each is the reference's
+# own picture (0 from it) and as far from the native replay's as the gate's
+# count, with binds turned to pipelines made again (the path ran)
+set(diagRe "native draw: start-up check failed: ([0-9]+) of [0-9]+ pixels apart \\| the reference drawn again with its own pipelines: ([0-9]+) of [0-9]+ texels apart from the native replay's picture, 0 from the reference's first \\| after a gathering replay as the check's own: ([0-9]+) of [0-9]+ texels apart from the native replay's picture, 0 from the reference's first \\| without the driver's cache: ([0-9]+) of [0-9]+ texels apart from the native replay's picture \\(([0-9]+) binds turned to ([0-9]+) pipelines made again, 0 failed\\), 0 from the reference's first \\| through the driver's cache: ([0-9]+) of [0-9]+ texels apart from the native replay's picture \\([0-9]+ binds turned to [0-9]+ pipelines made again, 0 failed\\), 0 from the reference's first")
+if(NOT all MATCHES "native draw: start-up check failed: its replays' passes, the reference's and the native draw's: [0-9]+ and [0-9]+ passes, [0-9]+ apart[^\n]* made (in a batch of [0-9]+ on [0-9]+ threads?|alone at its first use)")
+  message(SEND_ERROR "rd_native_selftest: failed: no line of the two replays' passes, or a pass without how its pipeline was made")
+  math(EXPR failures "${failures} + 1")
+elseif(NOT all MATCHES "${diagRe}")
+  string(REGEX MATCH "native draw: start-up check failed: [0-9][^\n]*" line "${all}")
+  message(SEND_ERROR "rd_native_selftest: failed: no diagnosis line, or the reference drawn again was not its own picture: ${line}")
+  math(EXPR failures "${failures} + 1")
+elseif(NOT CMAKE_MATCH_1 EQUAL CMAKE_MATCH_2 OR NOT CMAKE_MATCH_1 EQUAL CMAKE_MATCH_3 OR
+       NOT CMAKE_MATCH_1 EQUAL CMAKE_MATCH_4 OR NOT CMAKE_MATCH_1 EQUAL CMAKE_MATCH_7 OR
+       CMAKE_MATCH_5 LESS 1 OR CMAKE_MATCH_6 LESS 1)
+  message(SEND_ERROR "rd_native_selftest: failed: the diagnosis's counts (${CMAKE_MATCH_1} apart; ${CMAKE_MATCH_2} with its own pipelines, ${CMAKE_MATCH_3} after a gathering replay, ${CMAKE_MATCH_4} and ${CMAKE_MATCH_7} through pipelines made again; ${CMAKE_MATCH_5} binds turned to ${CMAKE_MATCH_6} pipelines)")
+  math(EXPR failures "${failures} + 1")
+else()
+  message(STATUS "rd_native_selftest: failed: the diagnosis: ${CMAKE_MATCH_0}")
 endif()
 
 # the shared vertices off by the tests' word: the check passes without them

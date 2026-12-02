@@ -1,0 +1,12 @@
+# rd_native_vtxpos_ab (port/render/test/rd_native_vtxpos_ab.cmake): the native
+# draw's position-only stream and its grids' shared vertices (rd_vtx_pos.h)
+# against the whole vertex and each grid corner's own value, every target byte
+# for byte; a fixture, then the aspect it is replayed at (21:9 where none).
+# Issue 179's Mali-G52 frames, each with prelit, lit and skinned mesh commands
+# and 5 grid commands (their commands counted from the fixtures' lists:
+# fx-mali-frame 224 mesh (210 prelit, 14 lit) and 16 skinned, fx-mali-17008
+# 197 mesh (186 prelit, 11 lit) and 16 skinned, fx-mali-slow541 51 mesh (37
+# prelit, 14 lit) and 48 skinned).
+fx-mali-frame
+fx-mali-17008
+fx-mali-slow541

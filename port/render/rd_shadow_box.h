@@ -10,8 +10,15 @@
  * of it (the bilinear taps, the B-spline's, the above-1x snap), so the
  * destination's box is the inverse of the sprite's UV map over that range,
  * RD_SB_PIX_MARGIN pixels wider; a clamped axis whose box reaches an edge
- * takes every UV past it, a repeated axis that reaches an edge (or whose UVs
- * leave the texture) is taken whole. */
+ * takes every UV past it; a repeated axis that reaches an edge (or whose UVs
+ * leave the texture) takes every copy of the box a whole number of sizes
+ * away that its UVs reach, mapped as one, and their hull (up to
+ * RD_SB_WRAP_COPIES copies, else the whole axis).  Before this the whole
+ * axis: over the maintainer's dumps (244 frames with a shadow and the
+ * three composites) every composite came out the whole picture, the first
+ * level's 2:1 sprite reading the count's rows 0..512 of 448 under REPEAT;
+ * the copies' hull leaves them 46 % of it on average, 32 % the median (the
+ * count's own box, from the volumes' vertices, 25 % on average). */
 #ifndef ICO_RD_SHADOW_BOX_H
 #define ICO_RD_SHADOW_BOX_H
 
@@ -31,6 +38,7 @@ struct RdPerfRecord;
 #define RD_SB_TEX_MARGIN 3   /* source texels */
 #define RD_SB_PIX_MARGIN 2   /* destination GS pixels */
 #define RD_SB_COUNT_MARGIN 4 /* the count's GS pixels about the volumes' vertices */
+#define RD_SB_WRAP_COPIES 8  /* a repeated axis's copies of the box mapped at most */
 
 /* inclusive GS pixels; empty: nothing */
 typedef struct RdSbBox {
@@ -47,6 +55,16 @@ typedef struct RdSbExtent {
 /* a vertex (12.4, clamped to 0..0xFFFF as rd_replay.c convVtx clamps it)
  * relative to the origin ox16, oy16 (12.4) into e */
 void rd_sb_extent_add(RdSbExtent *e, int32_t x16, int32_t y16, int32_t ox16, int32_t oy16);
+/* a triangle's three vertices (12.4, clamped as rd_sb_extent_add clamps
+ * them) relative to the origin, clipped to the w x h target
+ * RD_SB_COUNT_MARGIN GS pixels wider each side, its clipped polygon's
+ * corners (outward to whole 1/16 pixels) into e; false when none of it is
+ * inside (nothing added).  A triangle's pixels inside the target are inside
+ * its polygon there, so the extent of the clipped triangles bounds the
+ * stencil the volumes write inside the target as their vertices' extent
+ * does, and is never larger (rd__shadow_box_clip_mode) */
+bool rd_sb_extent_add_tri(RdSbExtent *e, const int32_t x16[3], const int32_t y16[3], int32_t ox16,
+                          int32_t oy16, uint32_t w, uint32_t h);
 /* the count's box of a w x h target: the extent's pixels, RD_SB_COUNT_MARGIN
  * wider each side, clipped to the target */
 RdSbBox rd_sb_count_box(const RdSbExtent *e, uint32_t w, uint32_t h);
@@ -62,6 +80,18 @@ bool rd_sb_map_axis(float xa, float xb, float ua, float ub, int32_t b0, int32_t 
 RdSbBox rd_sb_map_sprite(const RdScreenVtx *a, const RdScreenVtx *b, float uOff, float vOff,
                          int32_t ox16, int32_t oy16, const RdSbBox *src, uint32_t sw, uint32_t sh,
                          bool repS, bool repT);
+/* rd_sb_map_axis with each copy of a repeated axis its own interval
+ * (rd_shadow_rects.c): the intervals iv[0..n) (inclusive destination
+ * pixels), n returned (0: none); their hull is rd_sb_map_axis's interval;
+ * more than max copies, or more than RD_SB_WRAP_COPIES: the hull alone */
+unsigned rd_sb_map_axis_n(float xa, float xb, float ua, float ub, int32_t b0, int32_t b1,
+                          uint32_t size, bool repeat, int32_t (*iv)[2], unsigned max);
+/* rd_sb_map_sprite by rd_sb_map_axis_n: a box a pair of the axes' intervals
+ * (unclipped), the count returned; more than max: rd_sb_map_sprite's hull
+ * alone */
+unsigned rd_sb_map_sprite_n(const RdScreenVtx *a, const RdScreenVtx *b, float uOff, float vOff,
+                            int32_t ox16, int32_t oy16, const RdSbBox *src, uint32_t sw,
+                            uint32_t sh, bool repS, bool repT, RdSbBox *out, unsigned max);
 /* whether the sprite a..b covers every pixel of a w x h target (the GS's
  * rule: pixel p when ceil(x0) <= p < ceil(x1)) */
 bool rd_sb_covers(const RdScreenVtx *a, const RdScreenVtx *b, int32_t ox16, int32_t oy16,
@@ -144,5 +174,34 @@ void rd__shadow_box_empty_force(int mode);
 void rd__shadow_box_pop(const struct RdPerfRecord *rec);
 void rd__shadow_box_text(char *out, size_t size, size_t *at);
 void rd__shadow_box_stats(const struct RdPerfRecord *rec, char *out, size_t size);
+/* --stats: "shadow clip on|off|sabotage: the last count's box A GS pixels, the
+ * volumes' vertices' B" */
+void rd__shadow_box_clip_stats(char *out, size_t size);
+
+/* The count's box from the volumes' triangles clipped to the picture
+ * (rd_sb_extent_add_tri), not their vertices' extent: the same bytes (the
+ * stencil outside every triangle's part inside the target is the reset's
+ * 0, as outside the vertices' extent), a box no larger.  On the rc47
+ * frames of the Pixel 4 XL (build-host's SHADOW5 model over the dumps): the
+ * hall at stage 45 68.4 % of the picture to 28.5 %, the title's dark
+ * picture 100 % to 80.8 %, the lamps picture with a volume 87.9 % to 79.8
+ * %, the rest unchanged (a volume reaching past an edge is what it cuts).
+ * Defaults: on in a release candidate (ICO_RC_TOOLS), off in a release;
+ * ICO_RD_SHADOW_CLIP=0|1 (the tests' word, no config key); the rc bench's
+ * row draws the other way (rd_bench.c RD_BENCH_S_SB_CLIP). */
+#if defined(ICO_RC_TOOLS) && ICO_RC_TOOLS
+#define RD_SB_CLIP_DEFAULT 1
+#else
+#define RD_SB_CLIP_DEFAULT 0
+#endif
+/* 1 on, 0 off, 2 the sabotage (on, then the count's box cut at the target's
+ * middle column: the A/B's twin must see the picture change): the bench's
+ * force, else ICO_RD_SHADOW_CLIP, else the default; read at each shadow
+ * reset */
+int rd__shadow_box_clip_mode(void);
+/* ICO_RD_SHADOW_CLIP: -1 unset, 0, 1, 2 (sabotage) */
+int rd__shadow_box_clip_env(void);
+/* the bench: 0 off, 1 on, -1 back */
+void rd__shadow_box_clip_force(int on);
 
 #endif

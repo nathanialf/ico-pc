@@ -1,9 +1,10 @@
 # The Apple builds, once: the macOS app (tools/package_macos.sh) or the
 # unsigned iPhone IPA (tools/package_ios.sh) on macos-15. Called by ci.yml
-# (every push to main, pull request and v* tag: built and packaged, nothing
-# kept) and by ios.yml (a published release: kept as the run's artifact for
-# its publish jobs; a check-only dispatch: kept as the run's artifact).
-# Nothing here writes to the repository or a release.
+# (every push to main and pull request: built and packaged, nothing kept)
+# and by ios.yml (a release's draft, dispatched by the release script: kept
+# as the run's artifact for its publish jobs, a first build and, when that
+# one did not succeed, a second; a check-only or rehearsal dispatch: kept as
+# the run's artifact). Nothing here writes to the repository or a release.
 # docs/BUILDING.md ("Continuous integration") describes the jobs.
 name: Apple build
 
@@ -30,7 +31,17 @@ on:
         type: boolean
         default: false
       upload:
-        description: "true: keep the package as the artifact ico-pc-<platform>-<run number>"
+        description: "true: keep the package as the artifact ico-pc-<platform>-<run number>-a<attempt>"
+        required: false
+        type: boolean
+        default: false
+      attempt:
+        description: "which build of the platform in the calling run (1, or 2 for ios.yml's second build); names the artifact"
+        required: false
+        type: string
+        default: '1'
+      fail_on_purpose:
+        description: "true: stop at the first step (ios.yml's rehearsal: its second build runs)"
         required: false
         type: boolean
         default: false
@@ -43,6 +54,15 @@ env:
   # must resolve to
   ICO_MAC_DXC_TAG: v1.9.2602
   ICO_MAC_DXC_COMMIT: 21d28f727ad395b59394815ef76012e432f7e4e5
+  # the Xcode every Apple build selects (the one macos-15 used for every
+  # release from v0.11.7 to v0.11.16: Xcode_16.4.app, the macOS 15.5 and
+  # iOS 18.5 SDKs), so a change of the image's default Xcode is not a change
+  # of the build; when the image drops it, main's push fails at "Xcode"
+  # naming the ones it has, before any release
+  ICO_XCODE: '16.4'
+  # brew installs only what the image lacks, and never updates itself first
+  HOMEBREW_NO_AUTO_UPDATE: '1'
+  HOMEBREW_NO_INSTALL_CLEANUP: '1'
 
 jobs:
   build:
@@ -54,9 +74,14 @@ jobs:
       PLATFORM: ${{ inputs.platform }}
       LABEL: ${{ inputs.label }}
       RELEASE: ${{ inputs.release }}
+      FAIL_ON_PURPOSE: ${{ inputs.fail_on_purpose }}
     steps:
       - name: The inputs
         run: |
+          if [[ "$FAIL_ON_PURPOSE" == true ]]; then
+              echo "::warning::a rehearsal: this build stops here on purpose so the second build runs"
+              exit 1
+          fi
           case "$PLATFORM" in
               macos|ios) ;;
               *) echo "platform must be macos or ios, not '$PLATFORM'" >&2; exit 1 ;;
@@ -86,12 +111,42 @@ jobs:
           rm -f $files
           git checkout -- $files
 
+      - name: Xcode
+        run: |
+          app="/Applications/Xcode_${ICO_XCODE}.app"
+          if [[ ! -d "$app" ]]; then
+              echo "::error::no $app on this image ($ImageOS $ImageVersion); it has: $(ls -d /Applications/Xcode_*.app | xargs -n1 basename | tr '\n' ' ')"
+              exit 1
+          fi
+          sudo xcode-select -s "$app/Contents/Developer"
+          echo "DEVELOPER_DIR=$app/Contents/Developer" >>"$GITHUB_ENV"
+          echo "image $ImageOS $ImageVersion"
+          xcodebuild -version
+          xcrun --sdk macosx --show-sdk-version
+          xcrun --sdk iphoneos --show-sdk-version
+
+      # cmake and ninja come with the image (cmake 4.5.1 and ninja 1.13.2 on
+      # v0.11.16's runs); brew only when one is missing. The downloads (brew,
+      # pip) are tried three times, 30 s apart, each try logged
       - name: Host tools
         timeout-minutes: 15
         run: |
-          brew install cmake ninja
+          try3() {
+              local n
+              for n in 1 2 3; do
+                  "$@" && return 0
+                  echo "::warning::try $n of 3 failed: $*"
+                  [[ $n == 3 ]] || sleep 30
+              done
+              return 1
+          }
+          for t in cmake ninja; do
+              command -v "$t" >/dev/null || try3 brew install "$t"
+          done
+          cmake --version | head -1
+          echo "ninja $(ninja --version)"
           python3 -m venv .venv
-          .venv/bin/pip install PyYAML
+          try3 .venv/bin/pip install PyYAML
 
       # Two caches, both saved by main's pushes (a release's run, on its tag,
       # may restore main's caches but saves where no later tag can read):
@@ -150,7 +205,7 @@ jobs:
       - if: inputs.upload
         uses: actions/upload-artifact@v4
         with:
-          name: ico-pc-${{ inputs.platform }}-${{ github.run_number }}
+          name: ico-pc-${{ inputs.platform }}-${{ github.run_number }}-a${{ inputs.attempt }}
           path: apple-out/
           retention-days: 30
           if-no-files-found: error

@@ -29,6 +29,16 @@
  *       the texel of every point between its vertices; a stream with a vertex
  *       behind the eye refused (BEHIND, the count); a matrix lane not
  *       finite refused (FINITE)
+ *   t9  rd__lamps_clip_box (a lamp with a vertex behind the eye): a strip of
+ *       two triangles from 10 units in front of the eye to 40 behind it,
+ *       left of its axis, on the corpus's 512 x 512 frame and the phone's
+ *       848 x 448 under Full pixel's crop: the vertex box refuses it
+ *       (BEHIND), the clipped box holds the texel of every point of the
+ *       triangles in front of the eye on the target (160 x 160 barycentric
+ *       steps a triangle) and stays left of and below where they lie (not
+ *       the whole target); a triangle through the eye itself refused
+ *       (BEHIND), one wholly behind it on no texel (0 triangles), an index
+ *       past the stream refused (MESH), code 36's two forms both clipped
  *   t8  rd__lamps_fold4_axis on the chain's first two pairs at 4:3 (list
  *       7:114, 7:124, 7:134, 7:144 of the boot corpus's rd-00400: WORK0 256 x
  *       128 at origin (30720, 31744), WORK1 256 x 256): windows 4 and 5 on x,
@@ -44,6 +54,7 @@
 #include "rd_glow_blur.h"
 #include "rd_lamps.h"
 #include "rd_vis.h"
+#include "shader_consts.h" /* ICO_VU_INDEX */
 
 static int failures;
 
@@ -85,6 +96,97 @@ static RdTargetRec target(uint32_t w, uint32_t h, uint32_t tw, uint32_t th, floa
     t.sy = sy;
     t.ox = ox;
     return t;
+}
+
+/* t9: rd__lamps_clip_box on target t (its GS size t->w x t->h) */
+static void clipBoxChecks(const RdTargetRec *t)
+{
+    /* t5's perspective matrix: h.x = 30 x + 2048 w, h.y = 30 y + 2048 w,
+     * w = 1 + z / 20 (behind the eye where z <= -20) */
+    static const float persp[4][4] = {{30, 0, 0, 0},
+                                      {0, 30, 0, 0},
+                                      {2048.0f / 20.0f, 2048.0f / 20.0f, 100, 0.05f},
+                                      {2048, 2048, 1000, 1}};
+    /* a strip of two triangles left of the eye's axis from 10 units in
+     * front (w 1.5) to 40 behind it (w -1): X = 2048 + 30 x / w at most
+     * 2048 - 150 / 1.5 = 1948, Y = 2048 + 30 y / w at least 2048 */
+    static const float strip[4][4] = {
+        {-10, 0, 10, 1}, {-5, 1, 10, 1}, {-10, 1, -40, 1}, {-6, 2, -40, 1}};
+    static const uint32_t idx[6] = {ICO_VU_INDEX(2, 0), ICO_VU_INDEX(2, 1), ICO_VU_INDEX(2, 2),
+                                    ICO_VU_INDEX(3, 0), ICO_VU_INDEX(3, 1), ICO_VU_INDEX(3, 2)};
+    const uint32_t gsW = t->w, gsH = t->h;
+    const double ox = 2048.0 - (double)(gsW >> 1), oy = 2048.0 - (double)(gsH >> 1);
+    const double clip[4] = {ox, oy, ox + (double)gsW, oy + (double)gsH};
+    double gb[4];
+    uint32_t behind = 0, tris = 0;
+    CHECK(rd__lamps_vertex_box(persp, strip, 4, 1, false, gb, &behind) == RD_LAMPS_BOX_BEHIND &&
+              behind == 2,
+          "t9 %u: the strip's vertex box refused (%u behind)", gsW, behind);
+    const int why = rd__lamps_clip_box(persp, strip, 4, 1, idx, 6, false, clip, gb, &tris);
+    CHECK(why == RD_LAMPS_BOX_NONE && tris == 2, "t9 %u: the clipped box: %d, %u triangles", gsW,
+          why, tris);
+    RhiRect r = {0, 0, 0, 0};
+    CHECK(rd__lamps_box_texels(t, gsW, gsH, gb[0], gb[1], gb[2], gb[3], 2, &r), "t9 %u: texels",
+          gsW);
+    /* every point of the triangles in front of the eye whose texel is on
+     * the target lies in the rect */
+    int bad = 0, seen = 0;
+    const int steps = 160;
+    for (int tri = 0; tri < 2; tri++) {
+        for (int i = 0; i <= steps; i++) {
+            for (int j = 0; j <= steps - i; j++) {
+                const double a = (double)i / steps, b = (double)j / steps, c = 1.0 - a - b;
+                double h[4];
+                for (int l = 0; l < 4; l++) {
+                    h[l] = persp[3][l];
+                    for (int k = 0; k < 3; k++) {
+                        const double q =
+                            a * strip[tri][k] + b * strip[tri + 1][k] + c * strip[tri + 2][k];
+                        h[l] += (double)persp[k][l] * q;
+                    }
+                }
+                if (!(h[3] > 1e-9)) {
+                    continue;
+                }
+                int32_t tx, ty;
+                texelOf(t, gsW, gsH, h[0] / h[3], h[1] / h[3], &tx, &ty);
+                if (tx >= 0 && ty >= 0 && tx < (int32_t)t->tw && ty < (int32_t)t->th) {
+                    seen++;
+                    bad += !inRect(&r, tx, ty);
+                }
+            }
+        }
+    }
+    CHECK(seen > 100 && bad == 0, "t9 %u: %d of %d points outside %ux%u at %d,%d", gsW, bad, seen,
+          r.w, r.h, r.x, r.y);
+    /* and the rect stays where the triangles are: left of GS x 1954, below
+     * GS y 2044 (not the whole target) */
+    int32_t xr, yt;
+    texelOf(t, gsW, gsH, 1954.0, 2044.0, &xr, &yt);
+    CHECK(r.x + (int32_t)r.w - 1 <= xr && r.y >= yt && r.w < t->tw && r.h < t->th,
+          "t9 %u: the rect %ux%u at %d,%d past texel %d across or above texel %d", gsW, r.w, r.h,
+          r.x, r.y, xr, yt);
+    /* a triangle through the eye itself (z = -20: w 0 at x = y = 0):
+     * refused; one wholly behind it: no triangle on the target; an index
+     * past the stream: refused */
+    static const float eye[3][4] = {{-5, -5, -20, 1}, {5, -5, -20, 1}, {0, 5, -20, 1}};
+    CHECK(rd__lamps_clip_box(persp, eye, 3, 1, idx, 3, false, clip, gb, &tris) ==
+              RD_LAMPS_BOX_BEHIND,
+          "t9 %u: a triangle through the eye refused", gsW);
+    static const float back[3][4] = {{-10, 0, -40, 1}, {10, 0, -40, 1}, {0, 5, -40, 1}};
+    CHECK(rd__lamps_clip_box(persp, back, 3, 1, idx, 3, false, clip, gb, &tris) ==
+                  RD_LAMPS_BOX_NONE &&
+              tris == 0 && !rd__lamps_box_texels(t, gsW, gsH, gb[0], gb[1], gb[2], gb[3], 2, &r),
+          "t9 %u: a triangle behind the eye: %u triangles", gsW, tris);
+    CHECK(rd__lamps_clip_box(persp, eye, 3, 1, idx + 3, 3, false, clip, gb, &tris) ==
+              RD_LAMPS_BOX_MESH,
+          "t9 %u: an index past the stream refused", gsW);
+    /* code 36's two forms (pos.w and 1): pos.w 1 here, the same box */
+    double gs[4];
+    CHECK(rd__lamps_clip_box(persp, strip, 4, 1, idx, 6, true, clip, gs, &tris) ==
+                  RD_LAMPS_BOX_NONE &&
+              tris == 4,
+          "t9 %u: code 36's forms: %u triangles", gsW, tris);
 }
 
 /* every texel centre of the box's GS points (a grid of steps a side) in
@@ -325,6 +427,13 @@ int main(void)
         CHECK(rd__lamps_vertex_box((const float (*)[4])bad4, two, 2, 1, false, gb, &behind) ==
                   RD_LAMPS_BOX_FINITE,
               "a lane not finite");
+    }
+    /* t9 */
+    clipBoxChecks(&t512);
+    {
+        const float sx9 = 2366.0f / (848.0f - 2.0f * 3.73f);
+        const RdTargetRec t848b = target(848, 448, 2366, 1080, sx9, 1080.0f / 448.0f, 3.73f * sx9);
+        clipBoxChecks(&t848b);
     }
     /* t8 */
     {

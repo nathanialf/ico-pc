@@ -125,6 +125,15 @@ extern "C" {
  * off whatever RD_GLOW_BLUR_DEFAULT says, every other bit as before
  * (ICO_RD_LAMPS=noglowblur does the same for a tool run) */
 void rd__lamps_glowblur_pin(bool off);
+/* The rc bench's row "the lamps' pass on WORK2 over its area" (rd_bench.c
+ * RD_BENCH_S_LAMPS_AREA): AREA turned on (1) or off (0) over the class's
+ * choice, -1 the class's again; behind AREA's own self-test as ever.  In a
+ * release candidate (ICO_RC_TOOLS) that self-test also runs on the
+ * tile-based classes under Vulkan whose class leaves AREA off (the Arm,
+ * Qualcomm and Apple classes), for this row alone; its state (0 not run,
+ * 1 passed, 2 failed or not run with a reason) */
+void rd__lamps_area_force(int on);
+int rd__lamps_area_test_state(void);
 #ifndef RD_LAMPS_FILLPASTE_DEFAULT
 #define RD_LAMPS_FILLPASTE_DEFAULT 1
 #endif
@@ -264,6 +273,31 @@ bool rd__lamps_box_texels(const RdTargetRec *tc, uint32_t gsW, uint32_t gsH, dou
  * RD_LAMPS_BOX_NONE, or why not (MESH, FINITE, BEHIND). */
 int rd__lamps_vertex_box(const float (*m)[4], const float (*stream)[4], uint32_t n, uint32_t qpv,
                          bool scissor, double box[4], uint32_t *behind);
+/* The same box where a vertex lies at or behind the eye, from the mesh's
+ * triangles (index: indexCount ICO_VU_INDEX values, corner c of kick K the
+ * vertex K - 2 + c of the n vertices of stream; every triangle of the mesh,
+ * which holds the draw's), on a target whose GS pixels lie in clip[0..3]
+ * (x0, y0, x1, y1, GS primitive coordinates): each triangle's h (as
+ * rd__lamps_vertex_box's: w = 1, or under code 36 pos.w and 1, each form
+ * apart) clipped in double, as a polygon in homogeneous coordinates, to the
+ * four planes of the target's edges, each plane moved out by the corners'
+ * error: the shader's float error of h (RD_VIS_TOL of the sum of the
+ * absolute products) and the GS's rounding (the divide, ftoi4's 1/16, the
+ * snap, the GS-to-clip mapping) carried as homogeneous offsets.  Every point
+ * the GPU draws of a triangle on the target (its own clip at 0 <= z <= w and
+ * the target's edges included; a corner's homogeneous form or its GS
+ * position, a positive scale of a corner drawing the same points) is the
+ * projection of a point within those offsets of the clipped polygon, so the
+ * hull of its corners' interval projections (x / w over x +- the offset, w
+ * +- its offset, w less its offset above 0) holds it; the box then widened
+ * by rd__lamps_vertex_box's margins.  *tris the triangles that reach the
+ * target (0: none, the box then far off every target).  RD_LAMPS_BOX_NONE,
+ * or why not: MESH (no list, an index past the stream), FINITE, BEHIND (a
+ * clipped corner whose w less its offset is not above 0: a triangle through
+ * the eye itself) */
+int rd__lamps_clip_box(const float (*m)[4], const float (*stream)[4], uint32_t n, uint32_t qpv,
+                       const uint32_t *index, uint32_t indexCount, bool scissor,
+                       const double clip[4], double box[4], uint32_t *tris);
 
 /* The area of a LAMPS frame's pass on WORK2 (tw x th texels): the lamps'
  * box (texels) with the region an earlier frame left lit (lit, when
@@ -422,6 +456,34 @@ void rd__lamps_shutdown(void);
 /* the counts since rd_init (the tests): passes with the lamps' area, drawn
  * whole, bands left lazy */
 void rd__lamps_counts(uint64_t *areas, uint64_t *whole, uint64_t *pads);
+/* the run's lamps pictures (a LAMPS plan's scan), those with every lamp's
+ * screen box known, and those among them where a lamp's box came from its
+ * triangles clipped at WORK2's edges (a vertex behind the eye:
+ * rd__lamps_clip_box) */
+void rd__lamps_box_counts(uint64_t *pics, uint64_t *known, uint64_t *clipped);
+
+/* The lamps' rows of WORK2 for the glow's rows pass (rd_glow_band.h): in a
+ * LAMPS picture whose scan knew every lamp's box (and the sun's fans'), saw
+ * nothing else written into WORK2 and found the fill before the reduction,
+ * with WORK2 at its full size (not LOWRES) and no pass window, every texel
+ * of WORK2 outside the union of those boxes holds (0, 0, 0, 0) when the
+ * reduction reads it, once the replay's passes on WORK2 from the fill to
+ * the reduction began with the fill's CLEAR to (0, 0, 0, 0) and then loaded
+ * (rd__pass_area_begin's hook notes each; any other begin there breaks
+ * it).  rd__lamps_lit_rows answers at the reduction (the walk at the
+ * scan's reduction ordinal): RD_LAMPS_LIT_ROWS with *y0 .. *y1 the box's
+ * rows clipped to [0, texH) (empty when no lamp lies on WORK2), else why
+ * not.  WORK2 rows outside them are wholly (0, 0, 0, 0). */
+enum {
+    RD_LAMPS_LIT_ROWS = 0,
+    RD_LAMPS_LIT_PLAN,  /* not a LAMPS picture's scan, or another replay's */
+    RD_LAMPS_LIT_BOX,   /* a box not known, another write into WORK2, a pass window */
+    RD_LAMPS_LIT_CLEAR, /* WORK2 not begun with the fill's CLEAR to 0, or begun otherwise */
+    RD_LAMPS_LIT_ORDER, /* not the scan's reduction, LOWRES, or another height */
+    RD_LAMPS_LIT_COUNT
+};
+
+int rd__lamps_lit_rows(uint32_t texH, uint32_t *y0, uint32_t *y1);
 
 #ifdef __cplusplus
 }

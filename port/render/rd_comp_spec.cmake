@@ -41,7 +41,7 @@ if(ICO_RUN_TESTS AND TARGET rd_fog_selftest_test)
              COMMAND "${CMAKE_COMMAND}" -DTOOL=$<TARGET_FILE:rd_fog_selftest_test>
                      "-DPATH=(one|seven) draws?"
                      "-DRESULTS=[^)]*"
-                     "-DEXTRA=composites: the shadow composites and levels by their own entry \\(self-test: SCENE the same at [0-9]+ texels, [0-9]+x[0-9]+ at [0-9]+x[0-9]+ texels, [4-9] composite and level draws each way\\): the same bytes"
+                     "-DEXTRA=composites: the shadow composites and levels by their own entry \\(self-test: SCENE the same at [0-9]+ texels, [0-9]+x[0-9]+ at [0-9]+x[0-9]+ texels, [5-9] composite and level draws each way[^)]*\\): the same bytes"
                      "-DEXTRA2=sprite_ps's path for them alone\\): on \\(the build's default; self-test passed: "
                      -P "${CMAKE_CURRENT_SOURCE_DIR}/test/rd_shadow_selftest.cmake")
     add_test(NAME rd_comp_spec_selftest_sabotage
@@ -75,7 +75,7 @@ if(ICO_RUN_TESTS AND TARGET rd_fog_selftest_test)
              COMMAND "${CMAKE_COMMAND}" -DTOOL=$<TARGET_FILE:rd_fog_selftest_test>
                      "-DPATH=(one|seven) draws?"
                      "-DRESULTS=[^)]*"
-                     "-DEXTRA=composites: the shadow composites and levels by their own entry \\(self-test: SCENE the same at [0-9]+ texels, [0-9]+x[0-9]+ at [0-9]+x[0-9]+ texels, [7-9] composite and level draws each way through the two-pass blend, [3-4] of them its alpha passes\\): the same bytes"
+                     "-DEXTRA=composites: the shadow composites and levels by their own entry \\(self-test: SCENE the same at [0-9]+ texels, [0-9]+x[0-9]+ at [0-9]+x[0-9]+ texels, 9 composite and level draws each way through the two-pass blend, 4 of them its alpha passes, [1-9][0-9]* under DATE by the snapshot\\): the same bytes"
                      "-DEXTRA2=sprite_ps's path for them alone\\): on \\(the build's default, the two-pass blend's sprite_comp_ps_nodual; self-test passed: "
                      -P "${CMAKE_CURRENT_SOURCE_DIR}/test/rd_shadow_selftest.cmake")
     add_test(NAME rd_comp_spec_selftest_mali_sabotage
@@ -95,6 +95,21 @@ if(ICO_RUN_TESTS AND TARGET rd_fog_selftest_test)
                          rd_comp_spec_selftest_mali_lossrow
                          PROPERTIES SKIP_REGULAR_EXPRESSION "SKIP:")
     set_tests_properties(rd_comp_spec_selftest_mali PROPERTIES ENVIRONMENT "${_cs_mali}")
+    # rd_comp_spec_selftest_date_sabotage: the Pixel 4 XL's class without the local read
+    # (ICO_VK_FAKE_NO_DST=1: DATE by the R8 snapshot, read by both entries in the shader),
+    # the self-test's second arm drawing its DATE band with DATM 1
+    # (ICO_RD_COMP_SPEC=sabotage-date): SCENE differs and the entry stays off, so a
+    # sprite_comp_ps that tested DATE otherwise than sprite_ps is refused
+    add_test(NAME rd_comp_spec_selftest_date_sabotage
+             COMMAND "${CMAKE_COMMAND}" -DTOOL=$<TARGET_FILE:rd_fog_selftest_test>
+                     "-DPATH=(one|seven) draws?"
+                     "-DRESULTS=[^)]*"
+                     "-DEXTRA=composites: self-test failed: SCENE differs at [1-9][0-9]* of [0-9]+ texels, the first \\([0-9]+,[0-9]+\\): [0-9A-F]+ for [0-9A-F]+ \\(ICO_RD_COMP_SPEC=sabotage-date\\)"
+                     "-DEXTRA2=sprite_ps's path for them alone\\): off until its self-test passes \\(ICO_RD_COMP_SPEC=sabotage-date; self-test failed at texel "
+                     -P "${CMAKE_CURRENT_SOURCE_DIR}/test/rd_shadow_selftest.cmake")
+    set_tests_properties(rd_comp_spec_selftest_date_sabotage PROPERTIES
+                         SKIP_REGULAR_EXPRESSION "SKIP:" ENVIRONMENT
+                         "${_cs_st_env};ICO_VK_FAKE_LIMITS=moltenvk;ICO_VK_FAKE_NO_DST=1;ICO_RD_COMP_SPEC=sabotage-date")
     set_tests_properties(rd_comp_spec_selftest_mali_lossrow PROPERTIES ENVIRONMENT
                          "${_cs_mali};ICO_LOSS_ROW=1")
     set_tests_properties(rd_comp_spec_selftest_mali_sabotage PROPERTIES ENVIRONMENT
@@ -106,8 +121,10 @@ endif()
 # docs/port/TESTING_FIXTURES.md; a listed fixture that is absent fails) with the
 # composites and levels by sprite_comp_ps (ICO_RD_COMP_SPEC=1) against sprite_ps
 # (ICO_RD_COMP_SPEC=0) at the PowerVR phone's setting, a desktop Enhanced 2x at 16:9,
-# the Mali reporter's class (the two-pass blend's passes by sprite_comp_ps_nodual) and
-# MSAA 4x at 2x: every
+# the Mali reporter's class (the two-pass blend's passes by sprite_comp_ps_nodual),
+# MSAA 4x at 2x and the Pixel 4 XL's Enhanced without the local read (DATE by the
+# snapshot, with and without dual-source blending), then test/fixtures/lists/
+# comp_spec_join.txt's (draws joining another command's run): every
 # PNG byte for byte, the same draws, passes and traffic, the self-test passed, at least
 # one draw by it, the fixtures' declared properties shown (the path ran);
 # rd_comp_spec_sabotage the phone's setting with the self-test sabotaged
@@ -131,6 +148,7 @@ if(ICO_RUN_TESTS AND TARGET rd_replay_tool)
                          -DFIXTURE_TOOL=$<TARGET_FILE:rd_fixture_tool>
                          "-DFIXTURES=${ICO_FIXTURE_DIR}" "-DFIXTURE_HELPERS=${ICO_FIXTURE_HELPERS}"
                          "-DLIST=${ICO_FIXTURE_DIR}/lists/comp_spec.txt"
+                         "-DLIST2=${ICO_FIXTURE_DIR}/lists/comp_spec_join.txt"
                          "-DOUT=${CMAKE_CURRENT_BINARY_DIR}/comp_spec_${_cs}"
                          ${_cs_sab} -P "${CMAKE_CURRENT_SOURCE_DIR}/test/rd_comp_spec_ab.cmake")
         set_tests_properties(rd_comp_spec_${_cs} PROPERTIES SKIP_REGULAR_EXPRESSION "SKIP:"

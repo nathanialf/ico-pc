@@ -91,6 +91,20 @@ const char *rd_live_held_name(uint32_t slot);
    before through one of them cannot be compared: the lines name them */
 int rd_live_held_unkept(const struct RdFrame *f, const RdLiveHeld *kept, char *out, size_t cap);
 
+/* The bench's compared replays (rd_bench_run.c's picture check): every
+   target frame f reads before any of its commands writes it, its picture's
+   history (DISPLAY where the motion blur reads the picture before, FEED128
+   or FEED_HELD where the aura's feedback does, DISPLAY_HELD, PRE_HELD; any
+   other target so read too), read back now as the replay before left it
+   into h (slots, sizes, offsets aligned for the copy back, bytes malloc'd:
+   free(h->bytes)), at most RD_LIVE_HELD_MAX.  Written back at the head of
+   every compared replay (rd_live_held_restore_on), each starts from the
+   same bytes.  The count kept (0: the frame reads none so); -1 a target
+   could not be kept (h->why, with its name).  names: the kept ones with
+   their sizes, ", " between them; *over the ones past RD_LIVE_HELD_MAX
+   (not kept, named after the kept with "not kept:") */
+int rd_live_held_take(const struct RdFrame *f, RdLiveHeld *h, char *names, size_t cap, int *over);
+
 /* the write back: on with the upload buffer holding h's bytes at 0; off */
 void rd_live_held_restore_on(RhiBuffer buf, const RdLiveHeld *h);
 void rd_live_held_restore_off(void);

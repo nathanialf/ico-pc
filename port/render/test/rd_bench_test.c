@@ -7,6 +7,8 @@
  * a NOP and the deferred text none).  Checked:
  *   - rd_bench_classify gives exactly kWant (its texture sources and list
  *     0's screen boxes from the test's own functions);
+ *   - rd_bench_frame_classes (the rc window's effects' pick) gives the
+ *     frame's effects as kWant has them (the aura);
  *   - each class's mask makes NOPs of exactly the commands kWant puts in
  *     it, the others left byte for byte;
  *   - a list's mask takes that list's actions and none of its state;
@@ -16,6 +18,10 @@
  *     (the shadow chain's draw-at-a-time rows after the levels': the count's
  *     draw, the level the frame has, SHADOW0, and its composite's source,
  *     SHADOW2);
+ *   - the rows' marks (rd_bench_variant_marks): a list's, list 0's and list 3's
+ *     knock-outs pinned, an effect's not, every knock-out leaving work out, the
+ *     families; the pinned form (rd_bench_pin_skips): the NOPs put back and marked,
+ *     the walk's test (rd_bench_skip.h) true at exactly those until cleared;
  *   - rd_bench_held_read (the live check's held verdict): a tick's later
  *     present's head copies from FEED_HELD and DISPLAY_HELD and the held
  *     glow's copy back from WORK3_HELD found at their place; the first
@@ -33,6 +39,8 @@
 #include <stdlib.h>
 #include <string.h>
 #include "rd_bench.h"
+#include "rd_bench_fx.h"   /* the frame's classes for the effects' pick */
+#include "rd_bench_skip.h" /* the pinned rows' actions passed over at the walk */
 #include "rd_live_held.h"
 
 static int s_fail;
@@ -360,6 +368,21 @@ int main(void)
               r, at[r][0], at[r][1], kWant[r].type, got, kWant[r].cls);
     }
 
+    /* the effects' pick's classes of the whole frame (rd_bench_fx.c, the
+       renderer's sources, no area test): the motion blur, the softening
+       and the aura as the table's, the aura among them */
+    {
+        const uint32_t fx = RD_BENCH_BIT(RD_BENCH_C_MOTION_BLUR) | RD_BENCH_BIT(RD_BENCH_C_SOFTEN) |
+                            RD_BENCH_BIT(RD_BENCH_C_AURA);
+        uint32_t want = 0;
+        for (int r = 0; r < nWant; r++) {
+            want |= kWant[r].cls & fx;
+        }
+        const uint32_t got = rd_bench_frame_classes(&f) & fx;
+        CHECK(got == want && (want & RD_BENCH_BIT(RD_BENCH_C_AURA)) != 0,
+              "the frame's effects 0x%x, want 0x%x with the aura", got, want);
+        CHECK(rd_bench_frame_classes(NULL) == 0, "no frame: no class");
+    }
     /* each class's mask: exactly its commands */
     for (int c = 1; c < RD_BENCH_C_COUNT; c++) {
         const uint32_t n = rd_bench_mask(&f, orig, cls, RD_BENCH_BIT(c), 0);
@@ -461,6 +484,79 @@ int main(void)
         CHECK(v[0].knock == 0 && v[0].classes == 0 && v[0].lists == 0, "the baseline");
         /* the list counts the variants took: one action each in a list */
         CHECK(b.listActions[11] == 1 && b.listActions[12] == 1, "lists 11 and 12: one action");
+    }
+
+    /* the rows' marks (rd_bench_variant_marks): a list's and list 0's and
+       list 3's knock-outs pinned (passed over at the walk, every plan the baseline's), an
+       effect's not; every knock-out leaves work out; the families the host chooses rows by */
+    {
+        static const struct {
+            const char *name;
+            uint32_t classes, lists;
+            int pin, removes;
+            unsigned fam;
+        } kMarks[] = {
+            {"baseline", 0, 0, 0, 0, ICO_BENCH_FAM_ALL},
+            {"without list 11", 0, 1u << 11, 1, 1, ICO_BENCH_FAM_EFFECTS},
+            {"without list 3", 0, 1u << 3, 1, 1, ICO_BENCH_FAM_SHADOWS},
+            {"without list 0", 0, 1u << 0, 1, 1, ICO_BENCH_FAM_SCENE},
+            {"without the fog", B(FOG), 0, 0, 1, ICO_BENCH_FAM_EFFECTS},
+            {"without the glow mask", B(MASK), 0, 0, 1, ICO_BENCH_FAM_GLOW},
+            {"the softening not drawn", B(SOFTEN), 0, 0, 1, ICO_BENCH_FAM_EFFECTS},
+            {"list 0 alpha", B(L0_ALPHA), 0, 1, 1, ICO_BENCH_FAM_SCENE},
+            {"the count", B(RESOLVE), 0, 1, 1, ICO_BENCH_FAM_SHADOWS},
+            {"the window", B(WINDOW) | B(VOLUMES) | B(LEVELS), 0, 1, 1, ICO_BENCH_FAM_SHADOWS},
+            {"a mixed knock-out", B(VOLUMES) | B(AURA), 0, 0, 1,
+             ICO_BENCH_FAM_SHADOWS | ICO_BENCH_FAM_EFFECTS},
+        };
+
+        for (size_t i = 0; i < sizeof(kMarks) / sizeof(kMarks[0]); i++) {
+            RdBenchVariant v;
+            memset(&v, 0, sizeof(v));
+            snprintf(v.name, sizeof(v.name), "%s", kMarks[i].name);
+            v.classes = kMarks[i].classes;
+            v.lists = kMarks[i].lists;
+            rd_bench_variant_marks(&v);
+            CHECK(v.pin == kMarks[i].pin && v.removes == kMarks[i].removes &&
+                      v.fam == kMarks[i].fam,
+                  "%s: pin %u removes %u families 0x%x, want %d %d 0x%x", kMarks[i].name, v.pin,
+                  v.removes, v.fam, kMarks[i].pin, kMarks[i].removes, kMarks[i].fam);
+        }
+        CHECK(!rd_bench_pins(0, 0), "nothing knocked out: not pinned");
+    }
+
+    /* the pinned form (rd_bench_pin_skips, rd_bench_skip.h): list 0's alpha-tested draws
+       made NOPs by the mask, then put back in the frame with a skip mark each; the walk's
+       test true at exactly those, false after the clear */
+    {
+        uint8_t *sk[RD_LIST_COUNT];
+        for (int l = 0; l < RD_LIST_COUNT; l++) {
+            sk[l] = calloc(f.lists[l].count ? f.lists[l].count : 1u, 1);
+        }
+        const uint32_t knocked = rd_bench_mask(&f, orig, cls, B(L0_ALPHA), 0);
+        const uint32_t marked = rd_bench_pin_skips(&f, orig, sk);
+        CHECK(knocked > 0 && marked == knocked, "pinned: %u marked, %u knocked out", marked,
+              knocked);
+        for (int l = 0; l < RD_LIST_COUNT; l++) {
+            CHECK(memcmp(f.lists[l].cmds, orig[l], sizeof(RdCmd) * f.lists[l].count) == 0,
+                  "pinned: list %d whole in the frame (every scan sees it)", l);
+            rd__bench_skip_set(l, sk[l], f.lists[l].count);
+        }
+        uint32_t seen = 0;
+        for (int r = 0; r < nWant; r++) {
+            const bool want = (kWant[r].cls & B(L0_ALPHA)) != 0;
+            const bool got = rd__bench_skip(at[r][0], (uint32_t)at[r][1]);
+            seen += got;
+            CHECK(got == want, "pinned: row %d passed over %d, want %d", r, got, want);
+        }
+        CHECK(seen == marked && rd__bench_skip_taken() == marked, "pinned: %u passed over", seen);
+        rd__bench_skip_clear();
+        for (int r = 0; r < nWant; r++) {
+            CHECK(!rd__bench_skip(at[r][0], (uint32_t)at[r][1]), "cleared: row %d drawn", r);
+        }
+        for (int l = 0; l < RD_LIST_COUNT; l++) {
+            free(sk[l]);
+        }
     }
 
     heldReads();

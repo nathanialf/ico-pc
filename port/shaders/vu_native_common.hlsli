@@ -82,7 +82,7 @@ float4 vu_native_position(VuVtx v)
 // on the same words, so the same bits as the corner's own clipf.
 uint vu_native_clipf(uint v)
 {
-    const float4 pos = vu_stream_f(vu_vertex_qw(v));
+    const float4 pos = vu_stream_f(VU_POS_QW(v, vu_vertex_qw(v)));
     return vu_clipw(vu_matm(20u, pos, pos.w));
 }
 

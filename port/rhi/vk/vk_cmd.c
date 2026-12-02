@@ -2738,10 +2738,14 @@ void rhi_cmd_copy_texture(RhiCommandList cl, RhiTexture src, RhiRect srcRegion, 
         VKR_LOG("rhi_cmd_copy_texture: a multisampled texture is not copied (resolve it)");
         return;
     }
+    /* a destination whose stencil nothing reads (rhi.h RHI_TEX_DEPTH_ALONE):
+     * the depth aspect alone, from a source that has one */
+    const VkImageAspectFlags alone =
+        d->depthAlone && (s->aspects & VK_IMAGE_ASPECT_DEPTH_BIT) ? VK_IMAGE_ASPECT_DEPTH_BIT : 0u;
     VkImageCopy r = {
-        .srcSubresource = {s->aspects, 0, 0, 1},
+        .srcSubresource = {alone ? alone : s->aspects, 0, 0, 1},
         .srcOffset = {srcRegion.x, srcRegion.y, 0},
-        .dstSubresource = {d->aspects, 0, 0, 1},
+        .dstSubresource = {alone ? alone : d->aspects, 0, 0, 1},
         .dstOffset = {dstX, dstY, 0},
         .extent = {srcRegion.w, srcRegion.h, 1},
     };

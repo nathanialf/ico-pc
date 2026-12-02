@@ -41,6 +41,11 @@ folder or one bare log.  The tool prints, in this order:
                   and the candidates summed over the frames; the live
                   check's pictures and verdicts; the flicker watch's
                   events, its 10 s counts summed and each event's verdict
+  13. units       the renderer's units a release turns on (UNITS): the device
+                  table's line, dual-source blending, each unit's last start-up
+                  verdict before the first 10 s block, its 10 s lines (blocks
+                  and the last), the VU line's one-pass clause, the two-pass
+                  blend's draws drawn twice a picture, the start-up checks' time
 
 Every section says what it could not find; an unknown line is skipped, and a
 section that fails on an input prints why instead of stopping the others.
@@ -210,6 +215,32 @@ R_STARTED = re.compile(r"^ico_pc: started (\d{4}-\d\d-\d\d \d\d:\d\d:\d\d)")
 R_PLAYING = re.compile(r"^ico_pc: playing (\S+) \(([^)]*)\)")
 R_DISC = re.compile(r"^ico_pc: disc (\S+) \(([^)]*)\)")
 R_DEVICE = re.compile(r"^window: device: (.+)$")
+# section 13: the renderer's units a release turns on, by the names their lines carry (the
+# start-up verdict `rd: NAME: ...`, the 10 s line `window: NAME: ...`)
+UNITS = ["vu lean", "vu pm", "one-pass blend", "discard-free twins", "fast pixel build",
+         "composites", "shadow volumes", "count straight", "paste", "reduce", "soft", "flat",
+         "const", "mask", "plain", "box", "blended sprites", "a1x", "a1x forms", "aa0 fixed",
+         "aa0 rows", "aura rows", "aura alpha", "glow box", "glow band", "glow straight",
+         "post lean", "menu lean", "fx straight", "sprite straight", "crack straight",
+         "fog straight", "mblur", "mblur forms",
+         # on in a release by the owner's ruling of 2026-12-02 (each held to its own gate, not
+         # byte-exact): the native draw (its verdict `rd: native draw: on (start-up check: ...)`,
+         # its 10 s line `rd: native draw: on: N draws ...`), the one-pass present (`rd: present:
+         # turn all: ...`, `window: turn all: ...`), the softening in the reduction, the
+         # softening's pairs (its counts in play: the a1x forms' line, "by the pairs entry")
+         "native draw", "turn all", "soft fold", "aa0 pairs"]
+_UNIT_ALT = "|".join(re.escape(u) for u in sorted(UNITS, key=len, reverse=True))
+R_UNIT_VERDICT = re.compile(r"^rd: (?:present: )?(%s): (.+)$" % _UNIT_ALT)
+# the native draw's 10 s line, written by the render thread (rd_native.c replaySeen)
+R_NATIVE_TEN = re.compile(r"^rd: (native draw): (on: \d+ draws .+)$")
+# the native draw's lines that are no verdict (its parts' start lines, its keys, its modules)
+R_NATIVE_PART = re.compile(r"^rd: native draw: (shared vertices|the position-only stream|vu_native"
+                           r"|\d+ (keys|of the start-up set))")
+R_UNIT_STATE = re.compile(r"(^|: )(on|off|held|failed|not applicable)\b")
+R_UNIT_TEN = re.compile(r"^window: (%s): (.+)$" % _UNIT_ALT)
+R_UNIT_ONEPASS = re.compile(r"; (one-pass blend[ (][^;]*)")
+R_UNIT_TWOPASS = re.compile(r"two-pass blend ([0-9.]+) draws drawn twice")
+R_UNIT_CHECKS = re.compile(r"\| ([0-9.]+) ms in all")
 R_API = re.compile(r"^window: Graphics API (.+)$")
 R_VIDEO = re.compile(r"^video: (.* preset: .*)$")
 R_DISPLAY = re.compile(r"^window: display refresh: ([\d.]+) Hz, (\d+x\d+)")
@@ -409,6 +440,17 @@ class Log:
         self.persec_lines = 0
         self.bench = []  # (line, text) of the `window: bench: ` lines
         self.diag = []  # (line, text) of the `window: diag179: ` lines (issue 179's test build)
+        # the renderer's units (section 13): the device table's line, dual-source blending,
+        # each unit's last start-up verdict before the first 10 s block, its 10 s lines, the
+        # VU line's one-pass clause, the two-pass draws a picture, the start-up checks' time
+        self.u_table = None
+        self.u_dual = None
+        self.u_verdict = {}  # unit -> (line, text)
+        self.u_ten = {}  # unit -> [blocks, (line, text) of the last]
+        self.u_onepass = []  # (line, clause)
+        self.u_twopass = []  # draws drawn twice a picture, per block
+        self.u_checks = None  # (line, ms in all)
+        self.u_in_play = False
         self._parse(text)
 
     def _snapshot(self):
@@ -427,6 +469,8 @@ class Log:
             if not line:
                 continue
             c0 = line[0]
+            if c0 in "rw":
+                self._unit(n, line)
             if c0 == "w" and line.startswith("window: bench: "):
                 self.bench.append((n, line[len("window: bench: "):]))
                 continue
@@ -463,6 +507,47 @@ class Log:
                         del e[1][0]
         if cur is not None:
             self._close(cur)
+
+    def _unit(self, n, line):
+        """a line section 13 reads (it is read by the others too)"""
+        if line.startswith("rhi_vk: "):
+            if self.u_table is None and line.startswith("rhi_vk: device table: ") and \
+                    "of the table's" in line:
+                self.u_table = (n, line[len("rhi_vk: device table: "):])
+            elif line.startswith("rhi_vk: no dualSrcBlend"):
+                self.u_dual = (n, "no (%s)" % line[len("rhi_vk: "):])
+            return
+        if line.startswith("window: logging: "):
+            self.u_in_play = True
+            return
+        m = R_UNIT_TEN.match(line) or R_NATIVE_TEN.match(line)
+        if m:
+            e = self.u_ten.setdefault(m.group(1), [0, None])
+            e[0] += 1
+            e[1] = (n, m.group(2))
+            return
+        if line.startswith("window: VU: "):
+            m = R_UNIT_ONEPASS.search(line)
+            if m:
+                self.u_onepass.append((n, m.group(1)))
+            return
+        if line.startswith("window: costs a picture: "):
+            m = R_UNIT_TWOPASS.search(line)
+            if m:
+                self.u_twopass.append(float(m.group(1)))
+            return
+        if line.startswith("rd: start-up checks: their times"):
+            m = R_UNIT_CHECKS.search(line)
+            if m and self.u_checks is None:
+                self.u_checks = (n, float(m.group(1)))
+            return
+        if self.u_in_play:
+            return
+        m = R_UNIT_VERDICT.match(line)
+        if m and not R_NATIVE_PART.match(line):
+            states = list(R_UNIT_STATE.finditer(m.group(2)))
+            if states:  # the verdict from its last state word on
+                self.u_verdict[m.group(1)] = (n, m.group(2)[states[-1].start(2):])
 
     def _close(self, b):
         b.game_rate = b.game_rate or self.game_rate
@@ -1901,6 +1986,49 @@ def section_diag(r, logs):
     return out
 
 
+def section_units(logs):
+    out = ["== 13. the renderer's units (the device table's line, dual-source blending, each "
+           "unit's start-up verdict, its 10 s lines in play, the one-pass blend's clause, the "
+           "two-pass draws a picture, the start-up checks' time)"]
+    for lg in logs:
+        if lg.u_table is None and not lg.u_verdict and not lg.u_ten:
+            out.append("%s: not found: no device table line, no unit's verdict or 10 s line"
+                       % lg.name)
+            continue
+        out.append("%s:" % lg.name)
+        out.append("  device table: %s" % (short(lg.u_table[1], 300) if lg.u_table
+                                           else "not found"))
+        out.append("  dual-source blending: %s" % (
+            lg.u_dual[1] if lg.u_dual else "yes (no `no dualSrcBlend` line)" if lg.u_table
+            else "not known"))
+        if lg.u_checks:
+            out.append("  start-up checks: %.1f ms in all (line %d)" % (lg.u_checks[1],
+                                                                      lg.u_checks[0]))
+        out.append("  %-20s %-60s %s" % ("unit", "start-up verdict", "10 s lines"))
+        for u in UNITS:
+            v = lg.u_verdict.get(u)
+            t = lg.u_ten.get(u)
+            if v is None and t is None:
+                continue
+            out.append("  %-20s %-60s %s" % (
+                u, short(v[1], 60) if v else "-",
+                "%d, the last (line %d): %s" % (t[0], t[1][0], short(t[1][1], 200)) if t
+                else "none"))
+        if lg.u_onepass:
+            n, c = lg.u_onepass[-1]
+            out.append("  the VU line's one-pass clause in %d blocks, the last (line %d): %s"
+                       % (len(lg.u_onepass), n, short(c, 300)))
+        else:
+            out.append("  the VU line's one-pass clause: not found (held, off from the start, or "
+                       "no VU line)")
+        if lg.u_twopass:
+            v = lg.u_twopass
+            out.append("  two-pass blend: draws drawn twice a picture in %d blocks: min %s, "
+                       "median %s, max %s" % (len(v), f1(min(v)), f1(statistics.median(v)),
+                                              f1(max(v))))
+    return out
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     ap.add_argument("report", help="a report zip, an unzipped report folder or a log")
@@ -1935,6 +2063,7 @@ def main(argv=None):
         ("bench", lambda: section_bench(logs)),
         ("gap", lambda: section_gap(logs)),
         ("diag", lambda: section_diag(r, logs)),
+        ("units", lambda: section_units(logs)),
     ]
     for name, fn in sections:
         try:

@@ -1,7 +1,8 @@
 # port/input: the input layers: the libpad
 # subset (pad_host.c), the pad script reader (pad_script.c, the headless and
 # test source), the virtual pad's arithmetic (vpad.c), the binding layer
-# (bindings.c, input_config.c), the touch overlay's mapper (touch.c) and the
+# (bindings.c, input_config.c), a key let go before the game read the pad
+# (key_hold.c), the touch overlay's mapper (touch.c) and the
 # mouse camera's capture rule and photo look accumulator (mouse_look.c), the
 # camera speed and range the game's hand camera asks for (mouse_camera.c),
 # the menus' mouse pointer (pointer.c) and the kind of controller pressed last
@@ -14,6 +15,7 @@ add_library(ico_input STATIC
     input_config.c
     input_record.c
     kb2.c
+    key_hold.c
     mouse_camera.c
     mouse_look.c
     pad_host.c
@@ -70,6 +72,16 @@ target_compile_options(pad_kind_test PRIVATE ${ICO_SEMANTIC_OPTIONS} ${ICO_PORT_
 target_link_libraries(pad_kind_test PRIVATE ico_input)
 if(ICO_RUN_TESTS)
     add_test(NAME pad_kind COMMAND pad_kind_test)
+endif()
+
+# a key pressed and let go before the game read the pad (key_hold.c, every
+# build): kept down until the read after its press, let go after it, the
+# bound, the focus lost
+add_executable(key_hold_test test/key_hold_test.c key_hold.c)
+target_compile_options(key_hold_test PRIVATE ${ICO_SEMANTIC_OPTIONS} ${ICO_PORT_WARNINGS})
+target_include_directories(key_hold_test PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
+if(ICO_RUN_TESTS)
+    add_test(NAME key_hold COMMAND key_hold_test)
 endif()
 
 # the touch overlay's mapper (touch.c): layouts, the floating

@@ -128,6 +128,7 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "rd_floor.h" /* the rc bench's floor row: the area widened */
 #include "rd_lamps.h"
 #include "rd_replay.h"
 
@@ -433,8 +434,8 @@ static int screenKind(const RdFrame *f, const RdCmd *c, const RdStateBlock *st, 
     if ((g_rd.deferText && c->b[3] == RD_SCREEN_TEXT_QUADS) || rd__fades_fold_skip(ord)) {
         return PA_NONE; /* drawn on the output, or by the reduction */
     }
-    if (rd__wrap_applies(st) || st->ds.test.date != RD_DATE_OFF) {
-        return PA_WHOLE;
+    if (rd__wrap_applies(st) || (st->ds.test.date != RD_DATE_OFF && !rd__floor_area_wide())) {
+        return PA_WHOLE; /* (a DATE draw by its own box under the rc bench's floor row) */
     }
     uint32_t n = c->u[1];
     if (n == 0) {
@@ -528,6 +529,8 @@ int rd__pass_area_cmd(const RdFrame *f, const RdCmd *c, const RdStateBlock *st, 
         return aura ? auraKind(f, c, st, tc, box) : screenKind(f, c, st, ord, tc, box);
     }
     case RDC_MESH:
+        /* the rc bench's floor row: a mesh by the culler's bound (rd_floor.h) */
+        return rd__floor_mesh_box(f, c, st, box) ? PA_BOX : PA_WHOLE;
     case RDC_SKINNED:
     case RDC_GRID:
     case RDC_PARTICLES:

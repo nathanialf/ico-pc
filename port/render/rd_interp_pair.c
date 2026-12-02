@@ -744,6 +744,98 @@ const RdPairNode *rd__pair_nodes(uint32_t *count)
 
 /* ------------------------------------------------------- the bones' turns */
 
+/* The bones' polar decompositions kept by their matrix.  A bone's
+ * rotation (rdcb_polar_rotation: Higham's iteration, up to 64 steps of a
+ * 3 x 3 cofactor inverse and nine divisions) is asked up to three times a
+ * tick pair: prev's and cur's in turnMake and cur's again for its pose
+ * (rd__turn_pose, turnKeep's), and the next pair's prev is this pair's cur.
+ * Each is the same function of the same nine doubles, so an answer is kept
+ * with them (compared whole, bit for bit) and given again for the same nine;
+ * a miss makes it as before.  POLAR_KEEP entries (a power of two), found by
+ * the doubles' hash and up to POLAR_PROBE after it; a miss takes a free
+ * entry, else the one the longest unused (by picture, rd__turn_present).
+ * Off (made at every ask) with ICO_RD_PAIR_EVERY, and when the table could
+ * not be allocated */
+#define POLAR_KEEP 4096u
+#define POLAR_PROBE 8u
+
+typedef struct PolarKeep {
+    double a[9], r[9];
+    uint32_t used; /* the picture that last asked (0: free) */
+    int ok;
+} PolarKeep;
+
+static PolarKeep *s_polar;
+static bool s_polarFailed;
+static uint32_t s_polarUse = 1;
+static uint64_t s_polarAsked, s_polarKept;
+
+void rd__polar_counts(uint64_t *asked, uint64_t *kept)
+{
+    if (asked) {
+        *asked = s_polarAsked;
+    }
+    if (kept) {
+        *kept = s_polarKept;
+    }
+}
+
+static uint32_t polarHash(const double a[9])
+{
+    uint64_t h = 0x9E3779B97F4A7C15ull;
+    for (int i = 0; i < 9; i++) {
+        uint64_t w;
+        memcpy(&w, &a[i], sizeof(w));
+        h = (h ^ w) * 0xFF51AFD7ED558CCDull;
+        h ^= h >> 29;
+    }
+    return (uint32_t)(h >> 32);
+}
+
+/* rdcb_polar_rotation(a, r), its answer kept for the same nine doubles */
+static int polarKept(const double a[3][3], double r[3][3])
+{
+    if (rd__pair_every()) {
+        return rdcb_polar_rotation(a, r);
+    }
+    if (!s_polar && !s_polarFailed) {
+        s_polar = calloc(POLAR_KEEP, sizeof(PolarKeep));
+        s_polarFailed = s_polar == NULL;
+    }
+    s_polarAsked++;
+    if (!s_polar) {
+        rd__interp_keep_note(RD_KEEP_POLAR, false);
+        return rdcb_polar_rotation(a, r);
+    }
+    const uint32_t at = polarHash(&a[0][0]);
+    PolarKeep *free_ = NULL, *old = NULL;
+    for (uint32_t k = 0; k < POLAR_PROBE; k++) {
+        PolarKeep *e = &s_polar[(at + k) & (POLAR_KEEP - 1u)];
+        if (!e->used) {
+            free_ = free_ ? free_ : e;
+            continue;
+        }
+        if (memcmp(e->a, a, sizeof(e->a)) == 0) {
+            e->used = s_polarUse;
+            memcpy(r, e->r, sizeof(e->r));
+            s_polarKept++;
+            rd__interp_keep_note(RD_KEEP_POLAR, true);
+            return e->ok;
+        }
+        if (!old || s_polarUse - e->used > s_polarUse - old->used) {
+            old = e;
+        }
+    }
+    rd__interp_keep_note(RD_KEEP_POLAR, false);
+    PolarKeep *e = free_ ? free_ : old;
+    const int ok = rdcb_polar_rotation(a, r);
+    memcpy(e->a, a, sizeof(e->a));
+    memcpy(e->r, r, sizeof(e->r));
+    e->ok = ok;
+    e->used = s_polarUse;
+    return ok;
+}
+
 typedef struct TurnKeep {
     float p[16], c[16]; /* the bone's two ticks as recorded */
     double pivot[3];
@@ -758,6 +850,7 @@ static uint64_t s_turnMade, s_turnKept;
 void rd__turn_present(void)
 {
     s_tkeepAt = 0;
+    s_polarUse = s_polarUse + 1u ? s_polarUse + 1u : 1u; /* 0 is a free entry's */
 }
 
 void rd__turn_counts(uint64_t *made, uint64_t *kept)
@@ -781,7 +874,7 @@ bool rd__turn_pose(const double *m, double q[4])
             a[i][j] = m[j * 4 + i];
         }
     }
-    if (!rdcb_polar_rotation((const double (*)[3])a, r)) {
+    if (!polarKept((const double (*)[3])a, r)) {
         return false;
     }
     if (rdcb_det3((const double (*)[3])r) < 0.0) {
@@ -813,8 +906,7 @@ static void turnMake(const double *p, const double *c, const double *pivot, RdTu
             ac[i][j] = c[j * 4 + i];
         }
     }
-    if (!rdcb_polar_rotation((const double (*)[3])ap, rp) ||
-        !rdcb_polar_rotation((const double (*)[3])ac, rc)) {
+    if (!polarKept((const double (*)[3])ap, rp) || !polarKept((const double (*)[3])ac, rc)) {
         return;
     }
     dp = rdcb_det3((const double (*)[3])rp);

@@ -1,0 +1,10 @@
+# rd_aura_cost_ab (port/render/test/rd_aura_cost_ab.cmake): the rc bench's splits of the aura's
+# move and of list 11 (port/render/rd_aura_cost.h) at the Pixel 4 XL's setting without the local
+# read.  A name a line; a QUANTITY OP VALUE word declares what the fixture shows there
+# (rd_fixture_list_props.cmake).
+#
+# a phone's play frame: the aura moved at the shadow break (fixtures/lists/aura_move.txt), its
+# paste split by rows at the PowerVR phone's setting (fixtures/lists/aura_paste.txt)
+fx-phone-4657 bench_variants>=4
+# the title's menu frame: list 11's draws (fixtures/lists/late_pass.txt)
+fx-title-0300 bench_variants>=2

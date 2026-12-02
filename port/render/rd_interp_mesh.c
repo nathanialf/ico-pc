@@ -31,6 +31,7 @@
  * present on lavapipe; the game's own frames share one mesh between the
  * ticks where it did not change, the same buffer, not compared.) */
 #include <math.h>
+#include <stdlib.h>
 #include <string.h>
 
 #include "rd_internal.h"
@@ -58,11 +59,12 @@ void rd__interp_keeps_log(void)
     rd__alpha_span_take(&spans, &spansKept);
     rd__log("interp: kept from an earlier present (the rest made again): %llu of %llu "
             "comparisons of two ticks' mesh streams, %llu of %llu skinned meshes' pivots, %llu "
-            "of %llu shadow volumes' prism pairs; the replays' mesh alpha spans: %llu of %llu "
-            "kept",
+            "of %llu shadow volumes' prism pairs, %llu of %llu bones' polar decompositions; the "
+            "replays' mesh alpha spans: %llu of %llu kept",
             (unsigned long long)h[RD_KEEP_SHAPE], (unsigned long long)a[RD_KEEP_SHAPE],
             (unsigned long long)h[RD_KEEP_PIVOTS], (unsigned long long)a[RD_KEEP_PIVOTS],
             (unsigned long long)h[RD_KEEP_PRISMS], (unsigned long long)a[RD_KEEP_PRISMS],
+            (unsigned long long)h[RD_KEEP_POLAR], (unsigned long long)a[RD_KEEP_POLAR],
             (unsigned long long)spansKept, (unsigned long long)spans);
     memset(s_keepAsk, 0, sizeof(s_keepAsk));
     memset(s_keepHit, 0, sizeof(s_keepHit));
@@ -70,47 +72,107 @@ void rd__interp_keeps_log(void)
 
 /* ---------------------------------------------------------------- pivots */
 
-#define PIVOT_MEMO 32
+/* The pivots kept by mesh: PIVOT_MEMO entries (a power of two) found by
+ * the mesh's hash and up to PIVOT_PROBE after it, allocated at the first
+ * ask.  A miss takes the mesh's own stale entry, else a free one, else the
+ * one the longest unused (by present).  It was 32 entries at one place a
+ * mesh: a phone's cutscenes with 40 to 66 skinned meshes a present kept 28
+ * to 47 % of the asks (meshes whose places met made them again at every
+ * present); the values are the same function of the same stream
+ * either way, so only how often they are made changes */
+#define PIVOT_MEMO 256u
+#define PIVOT_PROBE 8u
 
-static struct {
+typedef struct PivotMemo {
     uint64_t serial;
     const void *stream;
     uint32_t mesh, vertices;
+    uint32_t used;                    /* the present that last asked (0: free) */
     double pivot[RD_INTERP_BONES][4]; /* x, y, z, weight */
-} s_pivots[PIVOT_MEMO + 1];           /* the last: a record's with no serial */
+} PivotMemo;
+
+static PivotMemo *s_pivots;    /* PIVOT_MEMO, made at the first ask */
+static bool s_pivotsFailed;    /* the allocation failed: made at every ask */
+static PivotMemo s_pivotOwn;   /* a record's with no serial, or no table */
+static PivotMemo *s_pivotLast; /* the last answer's entry */
+static uint32_t s_pivotUse = 1;
+static uint64_t s_pivotMade, s_pivotKept; /* the tests' counts */
 
 /* the mesh of the last answer this present (0: none) */
 static uint32_t s_pivotMesh;
-static int s_pivotAt = PIVOT_MEMO;
 
 void rd__interp_pivots_present(void)
 {
     s_pivotMesh = 0;
+    s_pivotUse = s_pivotUse + 1u ? s_pivotUse + 1u : 1u; /* 0 is a free entry's */
+}
+
+void rd__interp_pivot_counts(uint64_t *made, uint64_t *kept)
+{
+    if (made) {
+        *made = s_pivotMade;
+    }
+    if (kept) {
+        *kept = s_pivotKept;
+    }
+}
+
+/* the entry mesh's pivots are kept in, or will be made into */
+static PivotMemo *pivotEntry(uint32_t meshId, const RdMeshRec *m, bool *kept)
+{
+    *kept = false;
+    if (!s_pivots && !s_pivotsFailed) {
+        s_pivots = calloc(PIVOT_MEMO, sizeof(PivotMemo));
+        s_pivotsFailed = s_pivots == NULL;
+    }
+    if (!s_pivots) {
+        return &s_pivotOwn;
+    }
+    const uint32_t at = (meshId * 2654435761u) >> 24;
+    PivotMemo *own = NULL, *free_ = NULL, *old = NULL;
+    for (uint32_t k = 0; k < PIVOT_PROBE; k++) {
+        PivotMemo *e = &s_pivots[(at + k) & (PIVOT_MEMO - 1u)];
+        if (e->used && e->mesh == meshId) {
+            if (e->serial == m->streamSerial && e->stream == m->stream &&
+                e->vertices == m->vertexCount) {
+                *kept = true;
+                return e;
+            }
+            own = e; /* the mesh's, of a stream since rewritten */
+        } else if (!e->used) {
+            free_ = free_ ? free_ : e;
+        } else if (!old || s_pivotUse - e->used > s_pivotUse - old->used) {
+            old = e;
+        }
+    }
+    return own ? own : (free_ ? free_ : old);
 }
 
 const double (*rd__interp_skin_pivots(uint32_t meshId))[4]
 {
-    if (meshId == s_pivotMesh) {
-        return (const double (*)[4])s_pivots[s_pivotAt].pivot;
+    if (meshId == s_pivotMesh && s_pivotLast) {
+        return (const double (*)[4])s_pivotLast->pivot;
     }
     s_pivotMesh = meshId;
     const RdMeshRec *m = rd__mesh_rec(meshId);
     const bool ok = m && m->vu && m->qwPerVertex == RD_VU_QW_SKIN && m->stream;
-    const int at = ok && m->streamSerial ? (int)((meshId * 2654435761u) >> 27) : PIVOT_MEMO;
-    double (*pivot)[4] = s_pivots[at].pivot;
-    s_pivotAt = at;
-    const bool kept = at < PIVOT_MEMO && s_pivots[at].mesh == meshId &&
-                      s_pivots[at].serial == m->streamSerial && s_pivots[at].stream == m->stream &&
-                      s_pivots[at].vertices == m->vertexCount;
+    bool kept = false;
+    PivotMemo *e = ok && m->streamSerial ? pivotEntry(meshId, m, &kept) : &s_pivotOwn;
+    double (*pivot)[4] = e->pivot;
+    s_pivotLast = e;
     rd__interp_keep_note(RD_KEEP_PIVOTS, kept);
     if (kept) {
+        e->used = s_pivotUse;
+        s_pivotKept++;
         return (const double (*)[4])pivot; /* the same stream's */
     }
-    memset(pivot, 0, sizeof(s_pivots[at].pivot));
-    s_pivots[at].mesh = 0; /* made below, or none */
+    memset(pivot, 0, sizeof(e->pivot));
+    e->mesh = 0; /* made below, or none */
+    e->used = 0;
     if (!ok) {
         return (const double (*)[4])pivot;
     }
+    s_pivotMade++;
     for (uint32_t v = 0; v < m->vertexCount; v++) {
         const float *pos = m->stream[(size_t)v * RD_VU_QW_SKIN];
         const float *wt = m->stream[(size_t)v * RD_VU_QW_SKIN + 2];
@@ -136,10 +198,13 @@ const double (*rd__interp_skin_pivots(uint32_t meshId))[4]
             }
         }
     }
-    s_pivots[at].mesh = meshId;
-    s_pivots[at].serial = m->streamSerial;
-    s_pivots[at].stream = m->stream;
-    s_pivots[at].vertices = m->vertexCount;
+    if (e != &s_pivotOwn) {
+        e->mesh = meshId;
+        e->serial = m->streamSerial;
+        e->stream = m->stream;
+        e->vertices = m->vertexCount;
+        e->used = s_pivotUse;
+    }
     return (const double (*)[4])pivot;
 }
 

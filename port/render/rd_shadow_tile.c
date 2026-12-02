@@ -75,6 +75,7 @@
 #include "rd_shadow_box.h"
 #include "rd_lamps.h" /* rd__lamps_lowres_on */
 #include "rd_shadow_tile.h"
+#include "rd_snap_tile.h"   /* rd__snap_tile_shutdown */
 #include "rd_shadowres.h"   /* rd__shadow_fine_level */
 #include "rd_device_rows.h" /* rd__device_value */
 
@@ -297,6 +298,83 @@ static int32_t clamp16(int32_t v)
     return v < 0 ? 0 : (v > 0xFFFF ? 0xFFFF : v);
 }
 
+int rd__shadow_tile_masks_for(Replay *r, uint32_t src, bool repS, bool repT, int *why)
+{
+    int mi = maskFind(src);
+    if (mi < 0) {
+        if (anyMaskThisReplay() || (r->passOpen && r->passColor == r->st.color)) {
+            /* the masks are drawn once, before the composites' pass */
+            *why = RD_ST_WHY_PASS;
+            return -1;
+        }
+        uint32_t srcs[RD_ST_MASKS];
+        const unsigned ns = rd__shadow_box_composite_sources(g_rdStoreOrd, srcs, RD_ST_MASKS);
+        rd__replay_end_pass(r); /* the levels' pass (it ends at this draw's pass anyway) */
+        for (unsigned k = 0; k < ns && k < RD_ST_MASKS; k++) {
+            (void)maskDraw(r, (int)k, srcs[k], repS, repT);
+        }
+        mi = maskFind(src);
+    }
+    if (mi < 0 || !s_t.mask[mi].ok) {
+        *why = RD_ST_WHY_MASK;
+        return -1;
+    }
+    if (s_t.mask[mi].repS != repS || s_t.mask[mi].repT != repT) {
+        *why = RD_ST_WHY_FORM;
+        return -1;
+    }
+    return mi;
+}
+
+bool rd__shadow_tile_mask_get(int slot, RdShadowTileMask *out)
+{
+    if (slot < 0 || slot >= RD_ST_MASKS || !s_t.mask[slot].ok ||
+        s_t.mask[slot].replay != g_rd.replayCounter || !s_t.mask[slot].tex.id) {
+        return false;
+    }
+    out->tex = s_t.mask[slot].tex;
+    out->state = &s_t.mask[slot].state;
+    out->target = s_t.mask[slot].target;
+    out->w = s_t.mask[slot].w;
+    out->h = s_t.mask[slot].h;
+    out->lw = s_t.mask[slot].lw;
+    out->lh = s_t.mask[slot].lh;
+    out->repS = s_t.mask[slot].repS;
+    out->repT = s_t.mask[slot].repT;
+    return true;
+}
+
+bool rd__shadow_tile_affine(const Replay *r, const DrawSetup *ds, const RdScreenVtx *v, uint32_t n,
+                            int slot, float affine[4])
+{
+    const RdTargetRec *tc = ds->tc;
+    if (n != 2 || slot < 0 || slot >= RD_ST_MASKS || !tc || !(tc->sx > 0.0f) || !(tc->sy > 0.0f)) {
+        return false;
+    }
+    /* the sprite's map in the level's texels per target texel: GS pixel g of
+     * the target's texel centre p is (p + ox) / sx (rd__gs_texel_x), and the
+     * sprite takes u = ua + (g - xa) (ub - ua) / (xb - xa) */
+    const double ox16 = 16.0 * (2048.0 - (double)(r->st.gsW >> 1));
+    const double oy16 = 16.0 * (2048.0 - (double)(r->st.gsH >> 1));
+    const double xa = ((double)clamp16(v[0].x) - ox16) / 16.0,
+                 xb = ((double)clamp16(v[1].x) - ox16) / 16.0;
+    const double ya = ((double)clamp16(v[0].y) - oy16) / 16.0,
+                 yb = ((double)clamp16(v[1].y) - oy16) / 16.0;
+    const double uo = (double)r->st.uvOffset[0] * s_t.mask[slot].lw;
+    const double vo = (double)r->st.uvOffset[1] * s_t.mask[slot].lh;
+    const double ua = v[0].s / 16.0 + uo, ub = v[1].s / 16.0 + uo;
+    const double va = v[0].t / 16.0 + vo, vb = v[1].t / 16.0 + vo;
+    if (xb == xa || yb == ya) {
+        return false;
+    }
+    const double du = (ub - ua) / (xb - xa), dv = (vb - va) / (yb - ya);
+    affine[0] = (float)(du / tc->sx);
+    affine[1] = (float)(ua + ((double)tc->ox / tc->sx - xa) * du);
+    affine[2] = (float)(dv / tc->sy);
+    affine[3] = (float)(va - ya * dv);
+    return true;
+}
+
 void rd__shadow_tile_prepare(Replay *r, DrawSetup *ds, const RdScreenVtx *v, uint32_t n)
 {
     uint32_t src = 0;
@@ -316,53 +394,16 @@ void rd__shadow_tile_prepare(Replay *r, DrawSetup *ds, const RdScreenVtx *v, uin
         return; /* off by default: not counted, no 10 s clause */
     }
     const bool repS = r->st.ds.wrap.s == RD_WRAP_REPEAT, repT = r->st.ds.wrap.t == RD_WRAP_REPEAT;
-    int mi = maskFind(src);
+    int why = RD_ST_WHY_MASK;
+    const int mi = rd__shadow_tile_masks_for(r, src, repS, repT, &why);
     if (mi < 0) {
-        if (anyMaskThisReplay() || (r->passOpen && r->passColor == r->st.color)) {
-            /* the masks are drawn once, before the composites' pass */
-            whole(RD_ST_WHY_PASS);
-            return;
-        }
-        uint32_t srcs[RD_ST_MASKS];
-        const unsigned ns = rd__shadow_box_composite_sources(g_rdStoreOrd, srcs, RD_ST_MASKS);
-        rd__replay_end_pass(r); /* the levels' pass (it ends at this draw's pass anyway) */
-        for (unsigned k = 0; k < ns && k < RD_ST_MASKS; k++) {
-            (void)maskDraw(r, (int)k, srcs[k], repS, repT);
-        }
-        mi = maskFind(src);
-    }
-    if (mi < 0 || !s_t.mask[mi].ok) {
-        whole(RD_ST_WHY_MASK);
+        whole(why);
         return;
     }
-    const RdTargetRec *tc = ds->tc;
-    if (n != 2 || s_t.mask[mi].repS != repS || s_t.mask[mi].repT != repT || !tc ||
-        !(tc->sx > 0.0f) || !(tc->sy > 0.0f)) {
+    if (!rd__shadow_tile_affine(r, ds, v, n, mi, s_t.affine)) {
         whole(RD_ST_WHY_FORM);
         return;
     }
-    /* the sprite's map in the level's texels per target texel: GS pixel g of
-     * the target's texel centre p is (p + ox) / sx (rd__gs_texel_x), and the
-     * sprite takes u = ua + (g - xa) (ub - ua) / (xb - xa) */
-    const double ox16 = 16.0 * (2048.0 - (double)(r->st.gsW >> 1));
-    const double oy16 = 16.0 * (2048.0 - (double)(r->st.gsH >> 1));
-    const double xa = ((double)clamp16(v[0].x) - ox16) / 16.0,
-                 xb = ((double)clamp16(v[1].x) - ox16) / 16.0;
-    const double ya = ((double)clamp16(v[0].y) - oy16) / 16.0,
-                 yb = ((double)clamp16(v[1].y) - oy16) / 16.0;
-    const double uo = (double)r->st.uvOffset[0] * s_t.mask[mi].lw;
-    const double vo = (double)r->st.uvOffset[1] * s_t.mask[mi].lh;
-    const double ua = v[0].s / 16.0 + uo, ub = v[1].s / 16.0 + uo;
-    const double va = v[0].t / 16.0 + vo, vb = v[1].t / 16.0 + vo;
-    if (xb == xa || yb == ya) {
-        whole(RD_ST_WHY_FORM);
-        return;
-    }
-    const double du = (ub - ua) / (xb - xa), dv = (vb - va) / (yb - ya);
-    s_t.affine[0] = (float)(du / tc->sx);
-    s_t.affine[1] = (float)(ua + ((double)tc->ox / tc->sx - xa) * du);
-    s_t.affine[2] = (float)(dv / tc->sy);
-    s_t.affine[3] = (float)(va - ya * dv);
     s_t.curOrd = g_rdStoreOrd;
     s_t.curMask = mi;
     ds->shadowTile = 1;
@@ -705,6 +746,12 @@ static bool buildFrame(RdFrame *f, int variant, uint32_t scene, uint32_t work, u
     return ok;
 }
 
+bool rd__shadow_tile_build_frame(RdFrame *f, int variant, uint32_t scene, uint32_t work,
+                                 uint32_t level, uint32_t w, uint32_t h, uint32_t lw, uint32_t lh)
+{
+    return buildFrame(f, variant, scene, work, level, w, h, lw, lh);
+}
+
 static bool readScene(RdTargetRec *t, uint8_t *px, size_t size)
 {
     return rd__read_rhi_texture(t->color, &t->colorState, t->tw, t->th, px, size);
@@ -829,6 +876,7 @@ bool rd__shadow_tile_test_ok(void)
 
 void rd__shadow_tile_shutdown(void)
 {
+    rd__snap_tile_shutdown(); /* the snapshot form's buffers and modules (rd_snap_tile.c) */
     for (int i = 0; i < RD_ST_MASKS; i++) {
         if (s_t.mask[i].tex.id && g_rd.hasDevice) {
             rhi_destroy_texture(s_t.mask[i].tex);

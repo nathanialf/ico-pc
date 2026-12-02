@@ -16,6 +16,7 @@
 
 #include <string.h>
 
+#include "rd_cost_split.h" /* the rc bench's traffic by piece */
 #include "rd_internal.h"
 #include "rd_perf_more.h"
 #include "shader_consts.h" /* ICO_DF_NODUAL_* */
@@ -44,6 +45,7 @@ void rd__perf_hooks_begin(void)
 {
     memset(&s_h, 0, sizeof(s_h));
     s_h.pending = s_h.finishing = -1;
+    rd__cost_traffic_begin(); /* the rc bench's traffic by piece (rd_cost_split.h) */
 }
 
 /* the SCENE pass begun at s_h.at: its loads (0) or stores (1), KB */
@@ -56,6 +58,7 @@ static uint32_t sinceKB(const uint64_t now[4], int stores)
 
 void rd__perf_hooks_pass(int kind, int target, int post)
 {
+    rd__cost_traffic_pass(kind, target, post);
     const bool scene = kind == RD_PERF_PASS_RENDER && target == RD_TARGET_SCENE;
     uint64_t now[4] = {0, 0, 0, 0};
     bool have = false;
@@ -92,6 +95,7 @@ void rd__perf_hooks_pass(int kind, int target, int post)
 
 void rd__perf_hooks_end(void)
 {
+    rd__cost_traffic_end();
     if (s_h.finishing >= 0) {
         uint64_t now[4] = {0, 0, 0, 0};
         counters(now);

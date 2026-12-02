@@ -1,0 +1,568 @@
+#!/usr/bin/env python3
+"""phone_report_test.py: tools/phone_report.py over small made-up runs.
+
+Written into a folder of the current directory (the build folder under
+ctest): a run with the bench CSV's old columns (a header row repeated, a
+second CSV holding a shorter copy of a frame), a run with the paired columns
+whose first room is 9 ms slower and whose native draw's start-up check
+failed, a failed run with partial results (a title folder alone, a frame cut
+short, no scenes.csv, no compare blocks), a CSV with no header row, an
+empty folder, two frames-bench runs (frames.txt) compared frame by frame
+by name, and a run's seconds under 30 pictures a second by stage with the
+frames of a frames folder that cover them (under), the staircase from a
+run's CSV with the floor rows named as port/render/rd_floor.c names them (a
+long row name printed whole by rows), and the frame rate over the seconds
+the game stepped outside the menu with the settings of the run's
+config.toml (a compare at other settings, or settings not known, said in
+capitals).  Run with python3 -I.
+"""
+import contextlib
+import io
+import json
+import os
+import shutil
+import subprocess
+import sys
+import tempfile
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+TOOL = os.path.join(os.path.dirname(HERE), "phone_report.py")
+sys.path.insert(0, os.path.dirname(HERE))
+import phone_report  # noqa: E402
+
+FAILS = []
+
+
+def check(cond, what):
+    if not cond:
+        FAILS.append(what)
+        print("FAIL: " + what)
+
+
+OLD_HEAD = ("frame,kind,number,variant,knock,removed,passes,draws,triangles,picture_ms,picture_q1,"
+            "picture_q3,picture_n,gpu_ms,gpu_q1,gpu_q3,gpu_n,wait_ms,delta_ms,delta_lo_ms,"
+            "delta_hi_ms,delta_rounds,drift_ms,plan,no_volume,empty_composites,merged,"
+            "crack_fills,present_scene,excluded")
+NEW_HEAD = OLD_HEAD + (",loaded_mb,stored_mb,area_mpx,d_passes,d_draws,d_loaded_mb,d_stored_mb,"
+                       "d_area_mpx,pair_ms,pair_q1_ms,pair_q3_ms,pair_n,pair_lo_ms,pair_hi_ms,"
+                       "pair_runs,removes,pinned,families,flags")
+
+
+def old_row(frame, kind, number, name, passes, pic, q1, q3, n, delta, lo, hi, rounds,
+            removed=0):
+    return ('%d,%d,%d,"%s",0,%d,%d,100,1000,%.3f,%.3f,%.3f,%d,%.3f,0,0,%d,0,%.3f,%.3f,%.3f,%d,'
+            '1.0,lamps,0,0,1,1,0,0' % (frame, kind, number, name, removed, passes, pic, q1, q3, n,
+                                       pic, n, delta, lo, hi, rounds))
+
+
+def new_row(frame, kind, number, name, passes, pic, q1, q3, n, pair, plo, phi, pn, flags="none",
+            delta=0.0, rounds=2, removes=0):
+    return (old_row(frame, kind, number, name, passes, pic, q1, q3, n, delta, delta - 0.1,
+                    delta + 0.1, rounds) +
+            ',1,1,1,0,0,0,0,0,%.3f,%.3f,%.3f,%d,%.3f,%.3f,%d,%d,0,scene,%s' % (
+                pair, plo, phi, pn, plo, phi, 3 if pn else 0, removes, flags))
+
+
+def write(path, text):
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    with open(path, "w") as fp:
+        fp.write(text)
+
+
+def log_text(version, room_spans, native, size, extra=""):
+    lines = [
+        "ico_pc: version %s (commit v0.0.0-1-gabc)" % version,
+        "rd: native draw: on, held until its start-up check passes (a release candidate's "
+        "default): every prelit draw",
+        "rd: blend: fixed-function (self-test: ok 1) on SCENE 512x512 at %s texels" % size,
+        "rd: display: scene 5.9x2.8 (%s), aspect 2.111" % size,
+        native,
+        "rd: soft fold: the screen softening applied in the reduction (soft_fold_ps; its own "
+        "pass on SCENE not drawn): on (a release candidate's default; start-up check passed: "
+        "0 of 10 apart)",
+        "rd: one-pass blend: off for the run (check not run: not applicable here: two outputs)",
+        "rd: one-pass blend: off (for the run (check not run: not applicable here)), 0 alive",
+        "rd: fog fill: self-test failed with a draw after the fog: 256 of 97280 texels differ",
+        "rd: pipelines: 14 of the 14 keys created in 3.0 ms (0 failed)",
+        "window: thermal in the block: status 0-1 (steady), headroom 0.80-0.85, no zone read",
+    ]
+    for stage, kind, name, spans in [(1, "scene", "logo", [70.0, 80.0, 75.0, 72.0, 90.0]),
+                                     (41, "scene", "op2", [40.0, 41.0]),
+                                     (3, "play", "st13b (SACRIFICE)", room_spans),
+                                     (3, "pause", "st13b (SACRIFICE)", [70.0])]:
+        for s in spans:
+            lines.append("window: compare: stage %d %s (%s): 200 pictures (0 keep frames); a "
+                         "picture 29k triangles, 273 draws, 24.4 passes, 4.0 breaks; GPU ms a "
+                         "picture: span %.1f, before list 0 0.0, list 0 11.0; vertex invocations"
+                         % (stage, kind, name, s))
+    lines.append("rd: native draw: off (the bench's variant)")  # after the first block
+    lines.append(extra)
+    return "\n".join(lines) + "\n"
+
+
+def scenes_text(rows):
+    out = ["uptime,stage_no,stage,screen,control,first_room,fps,gpu_ms,main_tick,thermal,"
+           "battery_c"]
+    tick = 0
+    for i, (st, word, ctl, fr, fps, gpu, battery) in enumerate(rows):
+        tick += 30
+        out.append("%d.0,%d,%s,0,%d,%d,%.1f,%s,%d,0,%s" % (i, st, word, ctl, fr, fps, gpu, tick,
+                                                         battery))
+    return "\n".join(out) + "\n"
+
+
+def status_text(version, native):
+    return ("seq=10\nversion=%s\ncommit=v0.0.0-1-gabc\npath.native-draw=%s\npath.fog-fill=failed: "
+            "failed with a draw after the fog\npath.soft-fold=on\nbattery_c=none\nend=1\n"
+            % (version, native))
+
+
+def make_runs(root):
+    # run A: the old columns, a header repeated, a shorter copy of frame lamps#100 in title/
+    a = os.path.join(root, "rcA")
+    lamps = [old_row(1, 1, 100, "baseline", 20, 80.0, 79.0, 81.0, 400, 0, 0, 0, 0),
+             old_row(1, 1, 100, "row win", 20, 76.0, 0, 0, 20, -4.0, -4.5, -3.5, 2),
+             old_row(1, 1, 100, "row spans zero", 20, 80.5, 0, 0, 20, 0.5, -0.5, 1.5, 2),
+             old_row(1, 1, 100, "row small", 20, 80.5, 0, 0, 20, 1.2, 1.0, 1.4, 2),
+             old_row(1, 1, 100, "row knock passes up", 22, 83.0, 0, 0, 20, 3.0, 2.5, 3.5, 2,
+                     removed=5),
+             old_row(1, 1, 100, "row signs", 20, 77.0, 0, 0, 20, -3.0, -3.5, -2.5, 2)]
+    play = [old_row(1, 10, 200, "baseline", 20, 52.0, 51.0, 53.0, 300, 0, 0, 0, 0),
+            old_row(1, 10, 200, "row signs", 20, 55.0, 0, 0, 20, 3.0, 2.5, 3.5, 2),
+            old_row(1, 10, 200, "row win", 20, 47.0, 0, 0, 20, -5.0, -5.5, -4.5, 2)]
+    write(os.path.join(a, "bench-1.csv"), "\n".join([OLD_HEAD] + lamps + [OLD_HEAD] + play) + "\n")
+    write(os.path.join(a, "title", "bench-1.csv"), "\n".join([OLD_HEAD] + lamps[:3]) + "\n")
+    write(os.path.join(a, "ico-pc.log"),
+          log_text("v1-rcA", [53.0, 53.2, 52.8],
+                   "rd: native draw: on (start-up check: 16 draws native)", "3040x1440"))
+    write(os.path.join(a, "title", "ico-pc.log"), "ico_pc: version v1-rcA (commit x)\n")
+    write(os.path.join(a, "scenes.csv"), scenes_text(
+        [(1, "opening", 0, 0, 12.0, 80.0, "31.5"), (1, "opening", 0, 0, 14.0, 70.0, "32.0"),
+         (3, "play", 1, 1, 18.0, 53.0, "33.0"), (3, "play", 1, 1, 19.0, 52.0, "33.5")]))
+    write(os.path.join(a, "status.txt"), status_text("v1-rcA", "on"))
+    write(os.path.join(a, "manifest.txt"), "where=by a command\nended=stopped at the bench's "
+          "time cap\nframes=2\nframes_timed=2\nheld=0\nvariants=8\nvariants_timed=8\n"
+          "seconds=300.1\nend=1\n")
+    # run B: the paired columns; the first room 9 ms slower; the native draw off for the run
+    b = os.path.join(root, "rcB")
+    lamps = [new_row(1, 1, 101, "baseline", 20, 81.0, 80.0, 82.0, 900, 0, 0, 0, 0),
+             new_row(1, 1, 101, "row win", 20, 76.0, 0, 0, 12, -4.2, -4.6, -3.8, 12),
+             new_row(1, 1, 101, "row spans zero", 20, 81.0, 0, 0, 12, -2.0, -2.5, 0.3, 12,
+                     flags="inside_noise"),
+             new_row(1, 1, 101, "row small", 20, 82.0, 0, 0, 12, 1.5, 1.2, 1.8, 12,
+                     flags="slower", removes=1),
+             new_row(1, 1, 101, "row knock passes up", 22, 83.0, 0, 0, 12, 3.1, 2.6, 3.6, 12,
+                     flags="passes_up+loaded_up", removes=1),
+             new_row(1, 1, 101, "row loss", 20, 90.0, 0, 0, 12, 9.0, 8.5, 9.5, 12),
+             new_row(1, 1, 101, "row fallback to delta", 20, 79.0, 0, 0, 20, 0, 0, 0, 0,
+                     delta=-2.5, rounds=2),
+             new_row(1, 1, 101, "row not timed", 20, 0, 0, 0, 0, 0, 0, 0, 0, rounds=0),
+             new_row(1, 1, 101, "row a refresh apart", 20, 97.7, 0, 0, 12, 16.7, 16.5, 16.9,
+                     12),
+             new_row(1, 1, 101, "row signs", 20, 86.0, 0, 0, 12, 5.0, 4.5, 5.5, 12)]
+    write(os.path.join(b, "bench-2.csv"), "\n".join([NEW_HEAD] + lamps) + "\n")
+    write(os.path.join(b, "ico-pc.log"),
+          log_text("v1-rcB", [62.0, 62.1, 61.9],
+                   "rd: native draw: off for the run (start-up check: the gate failed: 81435 of "
+                   "4377600 pixels differ)", "3040x1286"))
+    write(os.path.join(b, "scenes.csv"), scenes_text(
+        [(1, "opening", 0, 0, 12.0, 80.0, "none (not readable)"),
+         (3, "play", 1, 1, 16.0, 62.0, "none (not readable)")]))
+    write(os.path.join(b, "status.txt"), status_text("v1-rcB", "off"))
+    # run C: failed at the title: a title folder alone, a frame cut short, no blocks
+    c = os.path.join(root, "rcC")
+    write(os.path.join(c, "title", "bench-3.csv"), "\n".join(
+        [NEW_HEAD, new_row(1, 1, 102, "baseline", 20, 85.0, 84.0, 86.0, 400, 0, 0, 0, 0),
+         new_row(1, 1, 102, "row win", 20, 80.0, 0, 0, 12, -5.0, -5.5, -4.5, 12)]) + "\n")
+    write(os.path.join(c, "title", "ico-pc.log"),
+          "ico_pc: version v1-rcC (commit v0.0.0-2-gdef)\n"
+          "rd: native draw: on (start-up check: 16 draws native)\n")
+    write(os.path.join(c, "title", "status.txt"), status_text("v1-rcC", "on"))
+    # a CSV with no header row (the old columns), and an empty folder
+    write(os.path.join(root, "loose", "bench-0.csv"), "\n".join(
+        [old_row(1, 8, 300, "baseline", 20, 50.0, 49.0, 51.0, 100, 0, 0, 0, 0),
+         old_row(1, 8, 300, "row loss", 20, 56.0, 0, 0, 20, 6.0, 5.5, 6.5, 2)]) + "\n")
+    os.makedirs(os.path.join(root, "empty"), exist_ok=True)
+    # an extra log named for run C, larger than its own (--logs)
+    write(os.path.join(root, "extra-logs", "phone-rcC.log"),
+          log_text("v1-rcC", [], "rd: native draw: on (start-up check: 16 draws native)",
+                   "3040x1440"))
+
+
+def run(argv):
+    out = io.StringIO()
+    with contextlib.redirect_stdout(out), contextlib.redirect_stderr(io.StringIO()):
+        code = phone_report.main(argv)
+    return code, out.getvalue()
+
+
+def row(frame, name):
+    return next(e for e in frame["rows"] if e["name"] == name)
+
+
+def floor_names():
+    """the floor family's row names, from the renderer's own table
+    (port/render/rd_floor.c)"""
+    import re
+    with open(os.path.join(os.path.dirname(os.path.dirname(HERE)), "port", "render",
+                           "rd_floor.c")) as fp:
+        return re.findall(r'"(floor [A-E][^"]*)"', fp.read())
+
+
+def case_stair(root, d):
+    """the staircase from a run's CSV: each stage the baseline plus its floor
+    row (the row names the renderer's own), a stage not timed `-`; a long
+    row name printed whole by rows"""
+    names = floor_names()
+    for col, head in phone_report.STAIR:
+        hits = [n for n in names if n.startswith(head)]
+        check(len(hits) == 1, "stair: %r names one row of rd_floor.c: %s" % (head, hits))
+    by = {col: next((n for n in names if n.startswith(head)), head)
+          for col, head in phone_report.STAIR}
+    deltas = {"present": -46.0, "passes": -43.0, "+world": -35.0, "+shadows": -20.0,
+              "+lists 4-6": -10.0, "+crack fill": -8.0, "+glow": -2.0, "+softening": -0.5}
+    rows = [new_row(1, 8, 500, "baseline", 20, 50.0, 49.0, 51.5, 200, 0, 0, 0, 0)]
+    for col, v in deltas.items():
+        rows.append(new_row(1, 8, 500, by[col], 20, 50.0 + v, 0, 0, 12, v, v - 0.4, v + 0.4, 12))
+    long_name = ("the scene without dual-source blending, the one-pass blend, alpha drop and "
+                 "fast build on, list 0's draws through the lean entries and the screen draws' "
+                 "own pass (the end of this name is what tells it apart)")
+    rows.append(new_row(1, 8, 500, long_name, 20, 60.0, 0, 0, 12, 10.0, 9.5, 10.5, 12))
+    rows.append(new_row(1, 10, 600, "baseline", 20, 40.0, 39.0, 41.0, 200, 0, 0, 0, 0))
+    rows.append(new_row(1, 10, 600, "row with no floor", 20, 41.0, 0, 0, 12, 1.0, 0.5, 1.5, 12))
+    s = os.path.join(root, "stair")
+    write(os.path.join(s, "bench-1.csv"), "\n".join([NEW_HEAD] + rows) + "\n")
+    write(os.path.join(s, "config.toml"), "version = 1\n[video]\npreset = \"enhanced\"\n"
+          "effect_motion_blur = false\neffect_softening = false\n")
+    code, text = run(d + ["stair", "stair"])
+    line = next((ln for ln in text.splitlines() if ln.startswith("room3#500")), "")
+    check(code == 0 and line.split() == ["room3#500", "4.0", "7.0", "15.0", "30.0", "40.0",
+                                         "42.0", "48.0", "-", "49.5", "50.0", "2.50"],
+          "stair: each stage the baseline plus its row, the aura not timed: %r" % text)
+    check("settings: preset enhanced, motion blur off, screen softening off (config.toml)" in text
+          and "effects#600" not in text,
+          "stair: the settings said; a frame with no floor row left out: %r" % text)
+    code, js = run(d + ["--json", "stair", "stair"])
+    j = json.loads(js) if code == 0 else {}
+    check(j.get("columns", [])[-1:] == ["all"] and j["frames"][0]["stages"]["+aura"] is None,
+          "stair --json")
+    code, text = run(d + ["rows", "stair"])
+    check(code == 0 and long_name in text, "rows: a long row name printed whole")
+
+
+def case_rate(root, d):
+    """the frame rate over the seconds the game stepped outside the menu,
+    the settings from the pulled config.toml, and a compare at different
+    settings said in capitals"""
+    def scenes(rows):
+        out = ["uptime,stage_no,stage,screen,control,first_room,fps,gpu_ms,main_tick,thermal,"
+               "battery_c"]
+        for i, (st, word, fps, tick) in enumerate(rows):
+            out.append("%d.0,%d,%s,0,0,0,%.1f,30.0,%d,0,none" % (i, st, word, fps, tick))
+        return "\n".join(out) + "\n"
+
+    a = os.path.join(root, "rateA")
+    # the first row (no step seen), a menu second and a second whose tick
+    # stood still are left out: 6 seconds counted
+    write(os.path.join(a, "scenes.csv"), scenes(
+        [(1, "opening", 10.0, 30), (1, "opening", 30.0, 60), (1, "opening", 18.0, 90),
+         (1, "menu", 5.0, 120), (1, "title", 12.0, 120), (41, "scene", 29.5, 150),
+         (41, "scene", 29.0, 180), (42, "scene", 30.0, 210), (42, "scene", 15.0, 240)]))
+    write(os.path.join(a, "config.toml"), "[video]\npreset = \"enhanced\"\n"
+          "effect_motion_blur = false # a comment\neffect_softening = false\n")
+    write(os.path.join(a, "status.txt"), "seq=1\nversion=v1-rateA\nend=1\n")
+    code, text = run(d + ["summary", "rateA"])
+    check(code == 0 and "settings: preset enhanced, motion blur off, screen softening off "
+          "(config.toml)" in text and
+          "frame rate (the 6 seconds the game stepped, the menu left out): mean 25.2, median "
+          "29.2 pictures a second; 50.0 % of the seconds at or above 29.5, 33.3 % under 20"
+          in text and
+          "seconds under 29.5 a stage: 1 1/2 (lowest 18.0), 41 1/2 (lowest 29.0), 42 1/2 "
+          "(lowest 15.0)" in text, "summary: the frame rate and the settings: %r" % text)
+    code, text = run(d + ["summary", "rateA", "--threshold", "29"])
+    check("66.7 % of the seconds at or above 29.0" in text and "41 0/2" in text,
+          "summary --threshold 29: %r" % text)
+    b = os.path.join(root, "rateB")
+    write(os.path.join(b, "scenes.csv"), scenes(
+        [(1, "opening", 20.0, 30), (1, "opening", 30.0, 60), (41, "scene", 30.0, 90)]))
+    # the keys absent (a commented line is not a key): the game's defaults
+    # (motion blur and softening on, the Original preset)
+    write(os.path.join(b, "config.toml"), "[video]\n# effect_motion_blur = false\n")
+    write(os.path.join(b, "status.txt"), "seq=1\nversion=v1-rateB\nend=1\n")
+    code, text = run(d + ["compare", "rateA", "rateB"])
+    check(code == 0 and "NOT THE SAME SETTINGS: preset enhanced against original, motion blur "
+          "off against on, screen softening off against on" in text and
+          "B rateB: settings: preset original, motion blur on, screen softening on "
+          "(config.toml)" in text and
+          "A rateA: frame rate (the 6 seconds" in text and
+          "B rateB: frame rate (the 2 seconds" in text and
+          "overall: rateB against rateA" in text and
+          "; NOT THE SAME SETTINGS (preset enhanced against original" in text and
+          "frame rate median 29.2 -> 30.0, at or above 29.5 50.0 -> 100.0 %" in text,
+          "compare: both runs' settings and rates, the difference in capitals: %r" % text)
+    write(os.path.join(b, "config.toml"), "[video]\npreset = \"enhanced\"\n"
+          "effect_motion_blur = false\neffect_softening = false\n")
+    code, text = run(d + ["compare", "rateA", "rateB"])
+    check(code == 0 and "NOT THE SAME SETTINGS" not in text,
+          "compare at the same settings: no warning: %r" % text)
+    os.remove(os.path.join(b, "config.toml"))
+    code, text = run(d + ["compare", "rateA", "rateB"])
+    check("NOT THE SAME SETTINGS: preset not known, motion blur not known, screen softening not "
+          "known" in text, "compare: a run whose settings are not known is said: %r" % text)
+
+
+def main():
+    base = os.path.abspath("phone_report_test.d")
+    shutil.rmtree(base, ignore_errors=True)
+    os.makedirs(base)
+    root = tempfile.mkdtemp(dir=base)
+    make_runs(root)
+    d = ["--dir", root]
+
+    # ---- summary
+    code, text = run(d + ["summary", "rcA"])
+    check(code == 0, "summary rcA exits 0")
+    check("first room in play: 53.0 ms" in text, "summary: the first room's median block")
+    check("start-up checks ran at 3040x1440" in text, "summary: the checks' size")
+    check("native draw: log on; status on" in text, "summary: native draw on, log and status")
+    check("one-pass blend: log not applicable" in text,
+          "summary: a later plain off does not hide off for the run")
+    check("rd: fog fill: self-test failed" in text, "summary: a start-up failed line listed")
+    check("(0 failed)" not in text, "summary: '0 failed' is not a failure")
+    check("battery 31.5 to 33.5 C" in text, "summary: battery from scenes.csv")
+    check("headroom 0.80 to 0.85" in text, "summary: thermal headroom from the log")
+    code, js = run(d + ["--json", "summary", "rcA"])
+    s = json.loads(js)
+    st = {(g["stage"], g["kind"]): g for g in s["stages_log"]}
+    check(st[(1, "scene")]["median"] == 75.0 and st[(1, "scene")]["n"] == 5,
+          "summary json: stage 1's blocks")
+    check(st[(41, "scene")]["spread"] == 1.0, "summary json: two blocks' spread is their range")
+    sc = {(g["stage"], g["kind"]): g for g in s["stages_scenes"]}
+    check(sc[(1, "opening")]["n"] == 1, "summary json: the first sample (no step seen) left out")
+    check(s["paths"]["native draw"]["log"]["state"] == "on", "summary json: native draw on")
+    check(s["paths"]["fog fill"]["status"]["state"] == "failed", "summary json: status fog fill")
+    check(s["paths"]["soft fold"]["log"]["state"] == "on" and
+          s["paths"]["soft fold"]["status"]["state"] == "on",
+          "summary json: the log's long name joined with the status's")
+    check(s["manifests"][0]["ended"].startswith("stopped"), "summary json: the manifest")
+
+    # ---- rows (old columns; frame lamps#100 kept from the longer copy)
+    code, js = run(d + ["--json", "rows", "rcA"])
+    r = json.loads(js)
+    fr = {f["kind"]: f for f in r["frames"]}
+    lam = fr["lamps"]
+    check(len(lam["rows"]) == 5, "rows: the longer copy of a frame kept")
+    check(lam["layout"] == "old" and lam["baseline"]["spread"] == 2.0, "rows: old layout")
+    check(row(lam, "row win")["verdict"] == "WIN", "rows old: WIN")
+    check(row(lam, "row spans zero")["verdict"] == "INSIDE NOISE", "rows old: spans zero")
+    check(row(lam, "row small")["verdict"] == "INSIDE NOISE", "rows old: under the spread")
+    check(row(lam, "row knock passes up")["verdict"] == "SUSPECT" and
+          "passes_up" in row(lam, "row knock passes up")["flags"], "rows old: passes up")
+    check(row(lam, "row signs")["agree"].startswith("DIFFER"), "rows: signs differ across frames")
+    check(row(lam, "row win")["agree"] == "agree - 2/2", "rows: signs agree across frames")
+    check([e["name"] for e in lam["rows"]][:2] == ["row win", "row knock passes up"],
+          "rows: sorted by size")
+    code, text = run(d + ["rows", "rcA", "--kind", "play3", "--top", "1"])
+    check("play3#200" in text and "lamps#100" not in text and text.count("row ") == 1,
+          "rows: --kind and --top")
+
+    # ---- rows (paired columns)
+    code, js = run(d + ["--json", "rows", "rcB"])
+    lam = json.loads(js)["frames"][0]
+    check(lam["layout"] == "paired", "rows: paired layout")
+    check(row(lam, "row win")["source"] == "paired" and row(lam, "row win")["value"] == -4.2,
+          "rows paired: the paired median read")
+    check(row(lam, "row spans zero")["verdict"] == "INSIDE NOISE", "rows paired: spans zero")
+    check(row(lam, "row small")["verdict"] == "INSIDE NOISE",
+          "rows paired: the device's slower under the baseline's spread is noise")
+    check(row(lam, "row knock passes up")["verdict"] == "SUSPECT", "rows paired: flags")
+    check(row(lam, "row loss")["verdict"] == "LOSS", "rows paired: LOSS")
+    fb = row(lam, "row fallback to delta")
+    check(fb["source"] == "delta" and fb["value"] == -2.5 and fb["verdict"] == "WIN",
+          "rows paired: the old delta where the pair is empty")
+    check("row not timed" in lam["untimed"] and
+          all(e["name"] != "row not timed" for e in lam["rows"]),
+          "rows paired: a row not timed")
+    check(row(lam, "row a refresh apart")["refresh"], "rows: a refresh apart noted")
+
+    # ---- a failed run with partial results
+    code, text = run(d + ["summary", "rcC"])
+    check(code == 0 and "first room in play: not reached" in text, "partial: summary")
+    check("missing: csv" not in text and "scenes" in text.split("missing:")[1].split("\n")[0],
+          "partial: the missing files named")
+    code, text = run(d + ["--logs", os.path.join(root, "extra-logs"), "summary", "rcC"])
+    check("phone-rcC.log" in text and "stage" in text, "partial: --logs takes the larger log")
+
+    # ---- compare
+    code, js = run(d + ["--json", "compare", "rcA", "rcB"])
+    c = json.loads(js)
+    play = next(x for x in c["stages"] if x["stage"] == 3 and x["kind"] == "play")
+    check(play["change"]["word"] == "slower" and abs(play["change"]["delta"] - 9.0) < 1e-6,
+          "compare: the first room's +9 ms is slower beyond its noise")
+    one = next(x for x in c["stages"] if x["stage"] == 1)
+    check(one["change"]["word"] == "unchanged", "compare: inside the blocks' spread")
+    check(c["overall"] == "slower", "compare: overall slower")
+    check("stage 3 play +9.0" in c["line"], "compare: the line names the scene")
+    nd = [p for p in c["paths"] if p["path"] == "native draw"]
+    check(any(p["source"] == "log" and p["b"] == "failed (off for the run)" for p in nd) and
+          any(p["source"] == "status" and p["b"] == "off" for p in nd),
+          "compare: the native draw's start-up state changed")
+    check("native draw failed (off for the run)" in c["line"], "compare: paths in the line")
+    check("ran at 3040x1440 and 3040x1286" in c["line"], "compare: the checks' sizes differ")
+    v = {x["name"]: x for x in c["verdicts"]}
+    check("row loss" not in v, "compare: a row of one run alone is not a change")
+    check("row knock passes up" not in v and "row small" not in v,
+          "compare: an unchanged verdict not listed")
+    check(v.get("row signs", {}).get("a") == "WIN" and v["row signs"]["b"] == "LOSS",
+          "compare: a verdict changed")
+    bl = next(x for x in c["baselines"] if x["kind"] == "lamps")
+    check(bl["change"]["word"] == "unchanged" and bl["numbers"] == [100, 101],
+          "compare: the baseline's change inside its spread")
+    code, text = run(d + ["compare", "rcA", "rcC"])
+    check("rcC never reached the first room in play" in text, "compare: a partial run said")
+
+    # ---- history
+    code, js = run(d + ["--json", "history"])
+    h = json.loads(js)
+    labels = [x["label"] for x in h["runs"]]
+    check(labels == ["loose", "rcA", "rcB", "rcC"], "history: the runs with files, in order")
+    hb = h["runs"][2]
+    check(hb["first_room_play"] == 62.0 and hb["lamps_baseline"]["ms"] == 81.0,
+          "history: the first room and the lamps baseline")
+    check(any(p.startswith("native draw: failed") for p in hb["paths_off"]),
+          "history: the native draw off for the run")
+    check(h["runs"][1]["slowest"]["stage"] == 1, "history: the slowest stage (pause left out)")
+    check(h["runs"][3]["first_room_play"] is None and "scenes" in h["runs"][3]["missing"],
+          "history: the partial run")
+    code, text = run(d + ["history"])
+    check(code == 0 and "rcB" in text and "native draw: failed" in text, "history: text")
+
+    # ---- the no-header CSV, the bad calls
+    code, js = run(["--json", "rows", os.path.join(root, "loose", "bench-0.csv")])
+    f = json.loads(js)["frames"][0]
+    check(f["kind"] == "room3" and row(f, "row loss")["verdict"] == "LOSS",
+          "rows: a CSV with no header row")
+    check(run(d + ["summary", "empty"])[0] == 1, "an empty run: exit 1")
+    check(run(d + ["summary", "nothing-here"])[0] == 1, "a missing run: exit 1")
+    check(run(d + ["bogus"])[0] == 2, "a bad call: exit 2")
+    check(run([])[0] == 2, "no command: exit 2")
+
+    # ---- two frames-bench runs (frames.txt): two frames of one kind and number
+    # (bench-file of a build that gives a file frame number 0) told apart by
+    # name, the same bytes; the baselines' change and each row's spread
+    def frames_run(label, base1, base2, r1, r2, sha2="b" * 64):
+        rd = os.path.join(root, label)
+        lines = []
+        for name, sha, b, r in (("room3-shot.rddump", "a" * 64, base1, r1),
+                                ("horsemen-41.rddump", sha2, base2, r2)):
+            text = NEW_HEAD + "\n" + "\n".join([
+                new_row(1, 8, 0, "baseline", 30, b, b - 1.0, b + 1.0, 96, 0.0, 0.0, 0.0, 0),
+                new_row(1, 8, 0, "the motion blur off", 29, b - 5, b - 6, b - 4, 48, r[0],
+                        r[0] - 0.5, r[0] + 0.5, 12),
+                new_row(1, 8, 0, "the softening not drawn", 29, b - 4, b - 5, b - 3, 48, r[1],
+                        r[1] - 0.5, r[1] + 0.5, 12)]) + "\n"
+            write(os.path.join(rd, "frames", name[:-7] + ".csv"), text)
+            lines.append("name=%s\tkind=room3\tnumber=0\tsha256=%s\tcsv=frames/%s.csv\t"
+                         "holds=the motion blur (2)" % (name, sha, name[:-7]))
+        write(os.path.join(rd, "frames.txt"), "\n".join(lines) + "\n")
+        # the process's whole CSV beside it, not read for a frames run
+        write(os.path.join(rd, "bench-1.csv"), NEW_HEAD + "\n" + new_row(
+            1, 8, 0, "baseline", 30, 99.0, 98.0, 100.0, 96, 0.0, 0.0, 0.0, 0) + "\n")
+
+    frames_run("fbA", 50.0, 60.0, (-5.0, -4.0), (-6.0, -3.0))
+    frames_run("fbB", 50.5, 59.0, (-5.5, -4.2), (-3.0, -3.1))
+    code, data = run(d + ["--json", "compare", "fbA", "fbB"])
+    cd = json.loads(data) if code == 0 else {}
+    bases = {b["kind"]: b for b in cd.get("baselines", [])}
+    check(code == 0 and cd.get("named") and
+          set(bases) == {"room3-shot.rddump", "horsemen-41.rddump"},
+          "compare: two frames-bench runs matched by name, not by kind (%s)" % list(bases))
+    check(abs(bases.get("room3-shot.rddump", {}).get("change", {}).get("delta", 0) - 0.5) < 1e-6
+          and abs(bases.get("horsemen-41.rddump", {}).get("change", {}).get("delta", 0) + 1.0)
+          < 1e-6, "compare: each frame's baseline change")
+    rp = cd.get("repeat") or {}
+    fr = {f["name"]: f for f in rp.get("frames", [])}
+    h = fr.get("horsemen-41.rddump", {})
+    check(h.get("rows") == 2 and abs(h.get("max", 0) - 3.0) < 1e-6 and
+          h.get("max_row") == "the motion blur off" and abs(h.get("median", 0) - 1.55) < 1e-6,
+          "compare: a frame's rows' spread between the runs (%s)" % h)
+    check(rp.get("rows") == 4 and abs(rp.get("rows_max", 0) - 3.0) < 1e-6 and
+          abs(rp.get("baseline_max", 0) - 1.0) < 1e-6,
+          "compare: the spread over every frame (%s)" % {k: rp.get(k) for k in
+                                                         ("rows", "rows_max", "baseline_max")})
+    code, text = run(d + ["compare", "fbA", "fbB"])
+    check(code == 0 and "per frame (the same file in both runs)" in text and
+          "each row between the two runs" in text and
+          "the same frames: baselines moved |B - A| median 0.75 ms, at most 1.00 ms over 2 "
+          "frames" in text, "compare: the frames' sections and the overall words")
+    frames_run("fbC", 50.0, 60.0, (-5.0, -4.0), (-6.0, -3.0), sha2="c" * 64)
+    code, text = run(d + ["compare", "fbA", "fbC"])
+    check(code == 0 and "(NOT the same bytes)" in text, "compare: another file under one name said")
+    code, text = run(d + ["rows", "fbA"])
+    check(code == 0 and "-- horsemen-41.rddump as room3#0" in text, "rows: a frame by its name")
+
+    # ---- under: a run's seconds under 30 by stage, covered by a frames folder
+    u = os.path.join(root, "under")
+    write(os.path.join(u, "scenes.csv"),
+          "uptime,stage_no,stage,screen,control,first_room,fps,gpu_ms,main_tick,thermal,"
+          "battery_c\n"
+          "1.0,1,opening,55,0,0,0.0,none,0,0,none\n"
+          "2.0,1,opening,55,0,0,18.5,54.70,1000,0,none\n"
+          "3.0,1,opening,55,0,0,31.0,30.00,1030,0,none\n"
+          "4.0,1,title,50,0,0,30.0,25.00,1030,0,none\n"
+          "5.0,42,scene,55,0,0,24.0,41.10,4428,0,none\n"
+          "6.0,42,scene,55,0,0,23.5,41.70,4458,0,none\n"
+          "7.0,40,scene,55,0,0,17.4,57.37,11714,0,none\n"
+          "8.0,40,scene,55,0,0,30.6,33.35,11744,0,none\n")
+    write(os.path.join(u, "frames", "manifest.tsv"),
+          "name\tkind\tstage\tnumber\teffects\tbytes\tsha256\tbuild\tcommit\tsettings\t"
+          "source\ttick\tgpu_ms\n"
+          "worst-40-11720.rddump\tdeja\t40\t11719\tx\t1\ts\tb\tc\tst\tsrc\t11720\t57.40\n"
+          "effects-4450.rddump\teffects\t42\t4450\tx\t1\ts\tb\tc\tst\tsrc\t\t\n"
+          "worst-41-4450.rddump\tboat\t41\t4450\tx\t1\ts\tb\tc\tst\tsrc\t4450\t\n")
+    code, text = run(d + ["under", u, "--frames", os.path.join(u, "frames")])
+    check(code == 0 and "stage 1   1 of 2 seconds under; GPU 54.7-54.7 ms, the worst at Main tick "
+          "1000; 0 of them covered" in text and
+          "stage 42  2 of 2 seconds under; GPU 41.1-41.7 ms, the worst at Main tick 4458; 1 of "
+          "them covered" in text and
+          "stage 40  1 of 2 seconds under" in text and
+          "overall: 4 of 6 seconds under 30.0; 2 of them covered" in text,
+          "under: the seconds under 30 by stage, a second whose tick stood still left out: %s"
+          % text)
+    lines = text.splitlines()
+    check(any(ln.split()[:4] == ["2.0", "1000", "18.5", "54.70"] and "NOT COVERED" in ln
+              for ln in lines) and
+          any(ln.split()[:2] == ["6.0", "4458"] and ln.endswith("effects-4450.rddump")
+              for ln in lines) and
+          any(ln.split()[:2] == ["5.0", "4428"] and "NOT COVERED" in ln for ln in lines) and
+          any(ln.split()[:2] == ["7.0", "11714"] and ln.endswith("worst-40-11720.rddump")
+              for ln in lines),
+          "under: each second's tick, fps, GPU ms and its covering frame (the manifest's tick, "
+          "else its number; another stage's frame does not cover): %s" % text)
+    code, text = run(d + ["--json", "under", u, "--fps", "20"])
+    j = json.loads(text) if code == 0 else {}
+    check(j.get("under") == 2 and [len(g["under"]) for g in j.get("stages", [])] == [1, 0, 1],
+          "under --fps 20: two seconds (%s)" % j.get("under"))
+    code, text = run(d + ["under", u, "--near", "0", "--frames", os.path.join(u, "frames")])
+    check(code == 0 and "overall: 4 of 6 seconds under 30.0; 1 of them covered" in text,
+          "under --near 0: a frame 6 ticks after its second covers it no more")
+
+    case_stair(root, d)
+    case_rate(root, d)
+
+    # ---- the script itself, as run by hand
+    p = subprocess.run([sys.executable, "-I", TOOL, "--dir", root, "compare", "rcA", "rcB"],
+                       capture_output=True, text=True)
+    check(p.returncode == 0 and "overall: rcB against rcA: slower" in p.stdout,
+          "the script under python3 -I")
+
+    shutil.rmtree(base, ignore_errors=True)
+    if FAILS:
+        print("phone_report_test: %d failed" % len(FAILS))
+        return 1
+    print("phone_report_test: ok")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

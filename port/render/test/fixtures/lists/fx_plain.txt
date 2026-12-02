@@ -1,0 +1,12 @@
+# rd_fx_plain_ab and rd_fx_plain_sabotage (port/render/test/rd_fx_plain_ab.cmake): staticBlur
+# sprites without a blend or a destination read (the glow's WORK2 into WORK0 above 1x, the eye
+# blur's first sprite, the aura's FEED128 copy) by fx_plain_ps against fx_sprite_ps.  A name a
+# line; a QUANTITY OP VALUE word declares what the fixture shows at the Pixel 4 XL's setting
+# (rd_fixture_list_props.cmake).
+#
+# the opening's sun (848x448 GS): the glow's chain drawn whole
+fx-opening-sun fx_plain_seen>=1 fx_plain_taken>=1
+# the title's castle with the sun's two volumes (512x512 GS): the same
+fx-boot-0200 fx_plain_seen>=1 fx_plain_taken>=1
+# the PowerVR phone's F12 frame in play (848x448 GS): the aura's sprites
+fx-phone-4657 fx_plain_seen>=1 fx_plain_taken>=1

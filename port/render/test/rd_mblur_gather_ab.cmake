@@ -1,0 +1,162 @@
+# rd_mblur_gather_ab: the motion blur's DISPLAY by three gathers in its own entry,
+# fx_mblur_gather_ps (port/render/rd_mblur_gather.c; docs/port/RENDER_PERF_2.md "The motion blur's
+# three gathers"), against the gathers off, on every fixture of the list
+# (port/render/test/fixtures/lists/mblur_forms.txt: committed frames whose motion blur is LINEAR,
+# RGB24 under TEXA 0), rd_replay_tool --pass-dump --stats, at:
+#   p4xl    the Pixel 4 XL's Enhanced at its window (3040x1440, full height) under the tile
+#           class's fakes without the local read (ICO_VK_FAKE_LIMITS=moltenvk
+#           ICO_VK_FAKE_NO_DST=1: the motion blur through its swap, as there);
+#   desk2x  Enhanced 2x at 4:3, full height (lavapipe's desktop class);
+#   nodual  the Pixel 4 XL's setting with no dual-source blending (ICO_VK_FAKE_NO_DUAL=1).
+# Arms (the tests' words, no config key; both with the forms' hardware taps off,
+# ICO_RD_MBLUR_TWO=0 ICO_RD_MBLUR_ONE=0, so neither takes the draw first): 0 ICO_RD_MBLUR_GATHER=0;
+# 1 ICO_RD_MBLUR_GATHER=1.  Per fixture and setting:
+#   - the same draws and passes in both arms, the same motion blurs the gathers could take;
+#   - arm 0: none by fx_mblur_gather_ps;
+#   - arm 1: where its self-test passed, on and every motion blur it could take drawn by it (at
+#     least one: the path ran); where it failed, none by it; every PNG arm 0's bytes either way.
+# With -DSABOTAGE=1 (rd_mblur_gather_sabotage), the Pixel 4 XL's setting, arm 1 with
+# ICO_RD_MBLUR_GATHER=sabotage: its self-test failed, none by it, every PNG arm 0's bytes.
+# No device: SKIP (77).
+# -DTOOL=<rd_replay_tool> -DFIXTURE_TOOL=<rd_fixture_tool> -DFIXTURES=<the fixtures' folder>
+# -DFIXTURE_HELPERS=<rd_fixture_helpers.cmake> -DLIST=<the list> -DOUT=<a folder> [-DSABOTAGE=1]
+cmake_policy(VERSION 3.10) # a -P script: every CMake reads it alike (tools/check_cmake_policy.py)
+include("${FIXTURE_HELPERS}")
+include("${CMAKE_CURRENT_LIST_DIR}/rd_fixture_list_props.cmake")
+set(failures 0)
+rd_fixture_list("${LIST}" names)
+list(LENGTH names ndumps)
+
+set(args_p4xl --enhanced --resolution 3040x1440 --full-height --present 3040x1440)
+set(args_desk2x --enhanced --resolution 2x --aspect 1.3333 --full-height --present 1280x960)
+set(args_nodual ${args_p4xl})
+set(env_p4xl ICO_VK_FAKE_LIMITS=moltenvk ICO_VK_FAKE_NO_DST=1)
+set(env_desk2x "")
+set(env_nodual ICO_VK_FAKE_LIMITS=moltenvk ICO_VK_FAKE_NO_DST=1 ICO_VK_FAKE_NO_DUAL=1)
+set(arm0 ICO_RD_MBLUR_TWO=0 ICO_RD_MBLUR_ONE=0 ICO_RD_MBLUR_GATHER=0)
+if(SABOTAGE)
+  set(settings p4xl)
+  set(arm1 ICO_RD_MBLUR_TWO=0 ICO_RD_MBLUR_ONE=0 ICO_RD_MBLUR_GATHER=sabotage)
+else()
+  set(settings p4xl desk2x nodual)
+  set(arm1 ICO_RD_MBLUR_TWO=0 ICO_RD_MBLUR_ONE=0 ICO_RD_MBLUR_GATHER=1)
+endif()
+
+# (the output's semicolons read as commas)
+set(gatherRe "stats: mblur gather (on|off) \\(self-test ([^)]*)\\): ([0-9]+) of ([0-9]+) in the last replay, ([0-9]+) of ([0-9]+) in the run")
+set(drawsRe "stats: ([0-9]+) draws, ([0-9]+) passes")
+foreach(s IN LISTS settings)
+  set(drawn_${s} 0)
+endforeach()
+
+# every PNG of dir a the same bytes in dir b; ok FALSE where not
+function(same_bytes a b tag ok)
+  file(GLOB pa RELATIVE "${a}" "${a}/*.png")
+  file(GLOB pb RELATIVE "${b}" "${b}/*.png")
+  list(SORT pa)
+  list(SORT pb)
+  list(LENGTH pa np)
+  set(r TRUE)
+  if(np EQUAL 0 OR NOT "${pa}" STREQUAL "${pb}")
+    message(SEND_ERROR "${tag}: the targets written differ or none: ${pa} against ${pb}")
+    set(r FALSE)
+  endif()
+  foreach(png IN LISTS pa)
+    if(EXISTS "${b}/${png}")
+      execute_process(COMMAND "${CMAKE_COMMAND}" -E compare_files "${a}/${png}" "${b}/${png}"
+                      RESULT_VARIABLE same)
+      if(NOT same EQUAL 0)
+        message(SEND_ERROR "${tag}: ${png} differs")
+        set(r FALSE)
+      endif()
+    endif()
+  endforeach()
+  set(${ok} ${r} PARENT_SCOPE)
+endfunction()
+
+foreach(index IN LISTS names)
+  rd_fixture_expand(${index} "${OUT}/fixtures" dump)
+  set(checked FALSE)
+  foreach(s IN LISTS settings)
+    set(skipped FALSE)
+    foreach(arm 0 1)
+      set(dir "${OUT}/${index}-${s}-${arm}")
+      file(REMOVE_RECURSE "${dir}")
+      file(MAKE_DIRECTORY "${dir}")
+      execute_process(COMMAND "${CMAKE_COMMAND}" -E env ${env_${s}} ${arm${arm}}
+                              "${TOOL}" "${dump}" - --pass-dump "${dir}" --stats ${args_${s}}
+                      RESULT_VARIABLE rc OUTPUT_VARIABLE out ERROR_VARIABLE err)
+      if(rc EQUAL 77)
+        message(STATUS "SKIP: no device: ${err}")
+        return()
+      endif()
+      if(NOT rc EQUAL 0 AND arm EQUAL 0 AND "${err}" MATCHES "cannot show")
+        message(STATUS "${index} ${s}: skipped (drawn narrower than the setting's aspect)")
+        set(skipped TRUE)
+        break()
+      endif()
+      string(REPLACE ";" "," flat "${out}")
+      file(WRITE "${dir}.txt" "${out}\n--- stderr ---\n${err}")
+      if(NOT rc EQUAL 0 OR NOT flat MATCHES "${gatherRe}")
+        message(SEND_ERROR "${index} ${s} arm ${arm}: exit ${rc}, no mblur gather line (${dir}.txt)")
+        math(EXPR failures "${failures} + 1")
+        set(skipped TRUE)
+        break()
+      endif()
+      set(on_${arm} "${CMAKE_MATCH_1}")
+      set(test_${arm} "${CMAKE_MATCH_2}")
+      set(drawn_${arm} "${CMAKE_MATCH_5}")
+      set(seen_${arm} "${CMAKE_MATCH_6}")
+      set(draws_${arm} -1)
+      set(passes_${arm} -1)
+      if(flat MATCHES "${drawsRe}")
+        set(draws_${arm} "${CMAKE_MATCH_1}")
+        set(passes_${arm} "${CMAKE_MATCH_2}")
+      endif()
+    endforeach()
+    if(skipped)
+      continue()
+    endif()
+    set(checked TRUE)
+    set(tag "${index} ${s}")
+    if(NOT draws_1 EQUAL draws_0 OR NOT passes_1 EQUAL passes_0 OR draws_0 LESS 0 OR
+       NOT seen_1 EQUAL seen_0)
+      message(SEND_ERROR "${tag}: draws ${draws_1}/${draws_0}, passes ${passes_1}/${passes_0}, seen ${seen_1}/${seen_0} (want arm 0's)")
+      math(EXPR failures "${failures} + 1")
+    endif()
+    if(NOT drawn_0 EQUAL 0 OR NOT on_0 STREQUAL "off")
+      message(SEND_ERROR "${tag} arm 0: gather ${on_0}, ${drawn_0} by fx_mblur_gather_ps (want off, 0)")
+      math(EXPR failures "${failures} + 1")
+    endif()
+    if(SABOTAGE)
+      if(NOT test_1 MATCHES "^failed at texel" OR NOT drawn_1 EQUAL 0)
+        message(SEND_ERROR "${tag}: the sabotaged self-test says \"${test_1}\" (${drawn_1} drawn) (want failed, none)")
+        math(EXPR failures "${failures} + 1")
+      endif()
+    elseif(test_1 MATCHES "^passed")
+      if(NOT on_1 STREQUAL "on" OR drawn_1 LESS 1 OR NOT drawn_1 EQUAL seen_1)
+        message(SEND_ERROR "${tag} arm 1: gather ${on_1} (self-test ${test_1}), ${drawn_1} of ${seen_1} by fx_mblur_gather_ps (want on, every one, at least one)")
+        math(EXPR failures "${failures} + 1")
+      endif()
+      math(EXPR drawn_${s} "${drawn_${s}} + ${drawn_1}")
+    elseif(NOT drawn_1 EQUAL 0)
+      message(SEND_ERROR "${tag} arm 1: self-test ${test_1}, yet ${drawn_1} by fx_mblur_gather_ps")
+      math(EXPR failures "${failures} + 1")
+    else()
+      message(STATUS "${tag}: the gathers' self-test ${test_1}: none by them")
+    endif()
+    same_bytes("${OUT}/${index}-${s}-0" "${OUT}/${index}-${s}-1" "${tag} arm 1" ok)
+    if(NOT ok)
+      math(EXPR failures "${failures} + 1")
+    endif()
+    message(STATUS "${tag}: ${seen_0} motion blurs it could take; ${drawn_1} by the gathers (self-test ${test_1})")
+  endforeach()
+  if(NOT checked)
+    message(SEND_ERROR "${index}: no setting ran it")
+    math(EXPR failures "${failures} + 1")
+  endif()
+endforeach()
+math(EXPR failures "${failures} + ${RDFX_FAILURES}")
+if(failures GREATER 0)
+  message(FATAL_ERROR "rd_mblur_gather_ab: ${failures} failures over ${ndumps} fixtures")
+endif()

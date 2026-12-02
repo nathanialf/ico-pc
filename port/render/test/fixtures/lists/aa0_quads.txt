@@ -1,0 +1,11 @@
+# rd_aa0_quads_ab and rd_aa0_quads_sabotage (port/render/test/rd_aa0_quads_ab.cmake): the
+# softening's SCENE into AA0 with the area box's whole-weight 2 x 2 blocks fetched by bilinear
+# quads (rd_aa0_quads.c) against the box's every tap loaded, at the Pixel 4 XL's setting (Enhanced
+# 3040x1440 Full height: SCENE above 1x, AA0 at the GS's size, the box on both axes).  A name a
+# line.  Each fixture draws the softening's SCENE into AA0 (list 10, bilinear, clamped: read from
+# its commands by build-host's mbcheck.py).
+#
+# the cards at 16:10: AA0 alone (10:17)
+fx-cards-189
+# the deja vu frame at 48:9: AA1 then AA0 (10:17)
+fx-deja

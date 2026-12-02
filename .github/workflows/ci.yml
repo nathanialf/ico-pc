@@ -7,8 +7,8 @@
 # fptrap) each split into shards by measured cost, `windows`, the renderer's
 # tests from the `linux` job's win-x64 build run on Direct3D 11 through WARP
 # on a Windows runner (after `linux`), `extra`, the Windows clang build,
-# `linux-arm64`, the arm64 Linux build and tests on an arm64 runner (and on a
-# pushed v* tag the arm64 package) with `linux-arm64-filtered`, the tests it
+# `linux-arm64`, the arm64 Linux build and tests on an arm64 runner (and,
+# dispatched for a release, the arm64 package) with `linux-arm64-filtered`, the tests it
 # leaves out in two shards, `android`, the APK build and
 # its structural checks, and `apple`, the macOS app and the iPhone IPA built
 # and packaged on macos-15 (.github/workflows/apple-build.yml, the steps the
@@ -18,20 +18,30 @@ name: ci
 on:
   push:
     branches: [main]
-    # a release tag builds the Linux arm64 package and nothing else (the
-    # linux-arm64 job; every other job is main's run on the same commit)
-    tags: ['v*']
   pull_request:
-  # the arm64 package of a release whose tag's run failed its tests for a
-  # reason fixed since (a test's tolerance): only the linux-arm64 job runs,
-  # from the dispatched branch, labelled with the tag, after checking that
-  # the branch differs from the tag only under tests, docs and .github
+  # A release's Linux arm64 package: only the linux-arm64 job runs (main's
+  # run on the same commit is the gate), labelled with `tag`, and attaches
+  # the six files to the release while it is still a DRAFT. The release
+  # script dispatches it on the tag itself (tools/release_assets.py build:
+  # `--ref <tag>`), watches the run and publishes only once the draft holds
+  # all sixteen files (docs/BUILDING.md, "Packages"). A pushed tag starts
+  # nothing: the release is no longer published first and filled after.
+  # Dispatched on a branch instead, the branch must differ from the tag only
+  # under tests, docs and .github (the game's sources are the tag's); with
+  # rehearse, the branch is built as it is, labelled with a throwaway
+  # draft's tag, and attached to that draft only
+  # (tools/release_assets.py rehearse).
   workflow_dispatch:
     inputs:
       tag:
-        description: "Release tag whose linux-arm64 package to build from this branch (vX.Y.Z); the release must exist"
+        description: "Release tag whose linux-arm64 package to build and attach (vX.Y.Z; a draft, or a published release lacking files)"
         required: true
         type: string
+      rehearse:
+        description: "tag is a throwaway draft: build the dispatched branch as it is, attach to that draft only"
+        required: false
+        default: false
+        type: boolean
 
 permissions:
   contents: read
@@ -66,10 +76,9 @@ jobs:
   # The hygiene checks and the win-x64 cross build (for the `windows` job);
   # the Linux test suites are the `tests` jobs below.
   linux:
-    # not on a release tag either: main's run on the same commit is the gate
-    # (the release is cut only after it is green), and the tag's run only
-    # builds and attaches the Linux arm64 package
-    if: github.event_name != 'workflow_dispatch' && github.ref_type != 'tag'
+    # not for a dispatched release package either: main's run on the same
+    # commit is the gate (the release is cut only after it is green)
+    if: github.event_name != 'workflow_dispatch'
     runs-on: ubuntu-24.04
     timeout-minutes: 90
     steps:
@@ -237,7 +246,7 @@ jobs:
   # rd_glow_light_ab, so more shards do not shorten it), fptrap 2 (35); the
   # run about 61 minutes, modelled. Shard 1 of each suite saves its ccache.
   tests:
-    if: github.event_name != 'workflow_dispatch' && github.ref_type != 'tag'
+    if: github.event_name != 'workflow_dispatch'
     name: ${{ matrix.suite }} ${{ matrix.shard }}/${{ matrix.shards }}
     runs-on: ubuntu-24.04
     # a shard is estimated at 35 to 55 minutes of tests (tools/ci_costs_update.py
@@ -373,7 +382,7 @@ jobs:
   # nothing. docs/port/TESTING.md ("The render suite on Direct3D 11 (WARP)")
   # lists what runs.
   windows:
-    if: github.event_name != 'workflow_dispatch' && github.ref_type != 'tag'
+    if: github.event_name != 'workflow_dispatch'
     needs: linux
     runs-on: windows-2022
     timeout-minutes: 180
@@ -420,7 +429,7 @@ jobs:
   # restores the toolchain the `linux` job caches (and fetches it on a
   # miss); only `linux` saves it.
   extra:
-    if: github.event_name != 'workflow_dispatch' && github.ref_type != 'tag'
+    if: github.event_name != 'workflow_dispatch'
     runs-on: ubuntu-24.04
     timeout-minutes: 120
     strategy:
@@ -489,9 +498,10 @@ jobs:
   linux-arm64:
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 120
-    # contents: write for this job alone: a tag run attaches the arm64
-    # packages to the tag's release (the step "Attach the linux-arm64
-    # package to the release"); the workflow's own permissions stay read
+    # contents: write for this job alone: a dispatched run attaches the
+    # arm64 packages to the release's draft (the step "Attach the
+    # linux-arm64 package to the release"; GitHub lists a draft only to a
+    # token with push access); the workflow's own permissions stay read
     permissions:
       contents: write
     steps:
@@ -557,8 +567,8 @@ jobs:
         run: |
           $CMAKE/cmake --preset linux-arm64 -DCMAKE_C_COMPILER=$ICO_CC
           $CMAKE/cmake --build build-host/linux-arm64 --parallel --target all tests
-          if [ "$GITHUB_REF_TYPE" = tag ]; then
-            echo "a release tag: main's run on this commit ran the tests; the package steps follow"
+          if [ "$GITHUB_EVENT_NAME" = workflow_dispatch ]; then
+            echo "a release's package: main's run on this commit ran the tests; the package steps follow"
             exit 0
           fi
           # the tests that replay the committed fixtures run in the
@@ -589,30 +599,36 @@ jobs:
           path: ~/.cache/ccache
           key: ccache-linux-arm64-${{ runner.os }}-${{ hashFiles('tools/fetch_toolchain.sh', 'tools/fetch_deps.sh', 'tools/fetch_common.sh', 'tools/fetch_android.sh') }}-${{ github.sha }}
 
-      # A pushed release tag (never a pull request): the Linux arm64 package
-      # (normal and portable archives, and the aarch64 AppImage) of the tagged commit, which the maintainer's x86-64 machine cannot
-      # build, kept as an artifact named after the tag with their SHA-256s and
-      # the packaging log (docs/BUILDING.md, "Packages"). package_linux.sh
-      # writes the AppImage's .sha256 itself; the AppImage tools come with
-      # the toolchain fetch above (tools/fetch_deps.sh), so apt needs
-      # nothing more. The preset names
-      # plain gcc; a gcc directory first on PATH makes that the gcc 14 the
-      # tests above were built with.
-      # A dispatched run names a tag instead: the package is built from the
-      # dispatched branch, which must match the tag's commit everywhere but
-      # the tests, the docs and the workflows (the tag's own run failed a
-      # test since fixed; the game's sources are the tag's).
-      - name: The dispatched branch matches the tag outside tests, docs and workflows
-        if: github.event_name == 'workflow_dispatch'
-        run: |
-          git fetch --depth=1 origin "refs/tags/${{ inputs.tag }}:refs/tags/${{ inputs.tag }}"
-          changed=$(git diff --name-only "${{ inputs.tag }}" HEAD -- . ':!*/test/*' ':!docs/*' ':!.github/*')
-          [ -z "$changed" ] || { echo "differs from ${{ inputs.tag }}:"; echo "$changed"; exit 1; }
-
-      - name: Package linux-arm64 (release tags only)
-        if: (github.event_name == 'push' && github.ref_type == 'tag') || github.event_name == 'workflow_dispatch'
+      # A dispatched run (never a push or pull request): the Linux arm64
+      # package (normal and portable archives, and the aarch64 AppImage),
+      # which the maintainer's x86-64 machine cannot build, kept as an
+      # artifact named after the tag with their SHA-256s and the packaging
+      # log (docs/BUILDING.md, "Packages"). package_linux.sh writes the
+      # AppImage's .sha256 itself; the AppImage tools come with the toolchain
+      # fetch above (tools/fetch_deps.sh), so apt needs nothing more. The
+      # preset names plain gcc; a gcc directory first on PATH makes that the
+      # gcc 14 the tests were built with.
+      # Dispatched on the tag (the release script) the tag is what is built;
+      # dispatched on a branch, the branch must match the tag's commit
+      # everywhere but the tests, the docs and the workflows; a rehearsal
+      # builds its branch as it is.
+      - name: The dispatched ref is the tag, or matches it outside tests, docs and workflows
+        if: github.event_name == 'workflow_dispatch' && !inputs.rehearse
         env:
-          LABEL: ${{ inputs.tag || github.ref_name }}
+          TAG: ${{ inputs.tag }}
+        run: |
+          if [ "$GITHUB_REF_TYPE" = tag ]; then
+            [ "$GITHUB_REF_NAME" = "$TAG" ] || { echo "dispatched on the tag $GITHUB_REF_NAME, not $TAG"; exit 1; }
+            exit 0
+          fi
+          git fetch --depth=1 origin "refs/tags/$TAG:refs/tags/$TAG"
+          changed=$(git diff --name-only "$TAG" HEAD -- . ':!*/test/*' ':!docs/*' ':!.github/*')
+          [ -z "$changed" ] || { echo "differs from $TAG:"; echo "$changed"; exit 1; }
+
+      - name: Package linux-arm64 (dispatched runs only)
+        if: github.event_name == 'workflow_dispatch'
+        env:
+          LABEL: ${{ inputs.tag }}
         run: |
           mkdir -p "$RUNNER_TEMP/gcc14"
           ln -sf "$(command -v "$ICO_CC")" "$RUNNER_TEMP/gcc14/gcc"
@@ -623,62 +639,42 @@ jobs:
             sha256sum "$n" > "$n.sha256"
           done
 
-      - name: Upload the linux-arm64 package (release tags only)
-        if: ${{ !cancelled() && ((github.event_name == 'push' && github.ref_type == 'tag') || github.event_name == 'workflow_dispatch') }}
+      - name: Upload the linux-arm64 package (dispatched runs only)
+        if: ${{ !cancelled() && github.event_name == 'workflow_dispatch' }}
         uses: actions/upload-artifact@v4
         with:
-          name: ico-pc-${{ inputs.tag || github.ref_name }}-linux-arm64
+          name: ico-pc-${{ inputs.tag }}-linux-arm64
           path: |
-            dist/ico-pc-${{ inputs.tag || github.ref_name }}-linux-arm64.tar.gz
-            dist/ico-pc-${{ inputs.tag || github.ref_name }}-linux-arm64.tar.gz.sha256
-            dist/ico-pc-${{ inputs.tag || github.ref_name }}-linux-arm64-portable.tar.gz
-            dist/ico-pc-${{ inputs.tag || github.ref_name }}-linux-arm64-portable.tar.gz.sha256
-            dist/ico-pc-${{ inputs.tag || github.ref_name }}-linux-aarch64.AppImage
-            dist/ico-pc-${{ inputs.tag || github.ref_name }}-linux-aarch64.AppImage.sha256
-            build-host/pkg-linux-arm64-${{ inputs.tag || github.ref_name }}.log
+            dist/ico-pc-${{ inputs.tag }}-linux-arm64.tar.gz
+            dist/ico-pc-${{ inputs.tag }}-linux-arm64.tar.gz.sha256
+            dist/ico-pc-${{ inputs.tag }}-linux-arm64-portable.tar.gz
+            dist/ico-pc-${{ inputs.tag }}-linux-arm64-portable.tar.gz.sha256
+            dist/ico-pc-${{ inputs.tag }}-linux-aarch64.AppImage
+            dist/ico-pc-${{ inputs.tag }}-linux-aarch64.AppImage.sha256
+            build-host/pkg-linux-arm64-${{ inputs.tag }}.log
           retention-days: 30
           if-no-files-found: error
 
-      # A pushed release tag: the six files above go onto the GitHub release
-      # of that tag as well (README.md lists them for every release). The
-      # release is made by hand from the maintainer's local packages, usually
-      # before this run ends: the step waits up to 20 minutes for it, then
-      # fails saying so (the artifact above still holds the files).
-      # --clobber replaces files a re-run or a hand upload put there.
-      - name: Attach the linux-arm64 package to the release (release tags only)
-        if: github.event_name == 'push' && github.ref_type == 'tag'
+      # The six files onto the release (README.md lists them for every
+      # release) through tools/release_assets.py attach: the release waited
+      # for up to 20 minutes; on its draft each file uploaded with --clobber
+      # (a second run replaces them; nobody sees a draft); on a release
+      # already published only the files absent or broken there (a good
+      # file is never replaced); a rehearsal attaches to a draft only;
+      # three tries, then each file's size on the release checked. The
+      # release script reads the draft, not this job's colour.
+      - name: Attach the linux-arm64 package to the release (dispatched runs only)
+        if: github.event_name == 'workflow_dispatch'
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           GH_REPO: ${{ github.repository }}
-          TAG: ${{ github.ref_name }}
-        run: |
-          command -v gh > /dev/null || { echo "no gh on the runner: attach the artifact's files by hand"; exit 1; }
-          files=(dist/ico-pc-$TAG-linux-arm64.tar.gz dist/ico-pc-$TAG-linux-arm64.tar.gz.sha256
-                 dist/ico-pc-$TAG-linux-arm64-portable.tar.gz dist/ico-pc-$TAG-linux-arm64-portable.tar.gz.sha256
-                 dist/ico-pc-$TAG-linux-aarch64.AppImage dist/ico-pc-$TAG-linux-aarch64.AppImage.sha256)
-          for f in "${files[@]}"; do test -f "$f" || { echo "missing $f"; exit 1; }; done
-          waited=0
-          until gh release view "$TAG" > /dev/null 2>&1; do
-            if [ $waited -ge 1200 ]; then
-              echo "::error::no GitHub release named $TAG after 20 minutes: create it, then re-run this job or download the artifact ico-pc-$TAG-linux-arm64 and run: gh release upload $TAG <its six files> --clobber"
-              exit 1
-            fi
-            echo "waiting for the release $TAG (${waited} s)"
-            sleep 30; waited=$((waited + 30))
-          done
-          gh release upload "$TAG" "${files[@]}" --clobber
-          echo "attached to $TAG:"; printf '  %s\n' "${files[@]}"
-
-      # A dispatched run (the arm64 package of a tag whose own run failed a
-      # test): its release may not exist yet, so nothing is attached; the
-      # command to attach the artifact's files is printed instead.
-      - name: The command that attaches the dispatched package
-        if: github.event_name == 'workflow_dispatch'
-        env:
           TAG: ${{ inputs.tag }}
         run: |
-          echo "download the artifact ico-pc-$TAG-linux-arm64 of this run, then:"
-          echo "gh -R ${{ github.repository }} release upload $TAG ico-pc-$TAG-linux-arm64.tar.gz ico-pc-$TAG-linux-arm64.tar.gz.sha256 ico-pc-$TAG-linux-arm64-portable.tar.gz ico-pc-$TAG-linux-arm64-portable.tar.gz.sha256 ico-pc-$TAG-linux-aarch64.AppImage ico-pc-$TAG-linux-aarch64.AppImage.sha256 --clobber"
+          python3 -I tools/release_assets.py attach "$TAG" \
+            dist/ico-pc-$TAG-linux-arm64.tar.gz dist/ico-pc-$TAG-linux-arm64.tar.gz.sha256 \
+            dist/ico-pc-$TAG-linux-arm64-portable.tar.gz dist/ico-pc-$TAG-linux-arm64-portable.tar.gz.sha256 \
+            dist/ico-pc-$TAG-linux-aarch64.AppImage dist/ico-pc-$TAG-linux-aarch64.AppImage.sha256 \
+            ${{ inputs.rehearse && '--draft-only' || '' }}
 
   # The tests the linux-arm64 job leaves out (lavapipe on arm64 misses their
   # pixel comparisons by an LSB or two), run for the log only: a failure here
@@ -689,7 +685,7 @@ jobs:
   # `tests` shards do; a fixture's tests (rd_pixel and the rd_replay_tool runs
   # on its dump) stay in one shard. Never run for a dispatched package.
   linux-arm64-filtered:
-    if: github.event_name != 'workflow_dispatch' && github.ref_type != 'tag'
+    if: github.event_name != 'workflow_dispatch'
     name: linux-arm64 filtered ${{ matrix.shard }}/2
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 60
@@ -763,12 +759,12 @@ jobs:
   # The tests that replay the committed fixtures (docs/port/TESTING_FIXTURES.md)
   # on arm64, gating, in shards by tools/ci_costs/linux-arm64.txt
   # (ci_shard.py split --fixture-tests only): the linux-arm64 job leaves them
-  # out so that it (the gating tests and a tag's package) stays about 25
+  # out so that it (the gating tests and a release's package) stays about 25
   # minutes. A fixture test the filtered-pixel names match
   # (rd_present_scene_ab) runs in linux-arm64-filtered instead, as every test
   # of those names does. Never run for a dispatched package.
   linux-arm64-fixtures:
-    if: github.event_name != 'workflow_dispatch' && github.ref_type != 'tag'
+    if: github.event_name != 'workflow_dispatch'
     name: linux-arm64 fixtures ${{ matrix.shard }}/${{ matrix.shards }}
     runs-on: ubuntu-24.04-arm
     # a shard is estimated at about 30 minutes (tools/ci_costs_update.py plan)
@@ -849,7 +845,7 @@ jobs:
   # cache has its own key (it also holds the Android SDL3 build) and is saved by
   # this job.
   android:
-    if: github.event_name != 'workflow_dispatch' && github.ref_type != 'tag'
+    if: github.event_name != 'workflow_dispatch'
     runs-on: ubuntu-24.04
     timeout-minutes: 90
     steps:
@@ -1039,7 +1035,7 @@ jobs:
   # attached. Each platform is its own job; the caches they save on main are
   # the ones a release's run restores.
   apple:
-    if: github.event_name != 'workflow_dispatch' && github.ref_type != 'tag'
+    if: github.event_name != 'workflow_dispatch'
     strategy:
       fail-fast: false
       matrix:

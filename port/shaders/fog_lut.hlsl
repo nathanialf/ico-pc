@@ -64,6 +64,20 @@
 // The pipeline binds the depth with its test ALWAYS and no write (the test
 // is done here, as on every path). Its DXIL is the plain entry's (never
 // used: D3D12 has no local read).
+// fog_crack_ps (FOG_CRACK, port/render/rd_fog_one.c): fog_lut_ps drawn in
+// the fog's own pass right after the crack fill (crack_fill_ps over every
+// texel from SCENE's colour before the fog: the fill no longer has a pass of
+// its own after lists 4-6). A texel the fill gave its nearer end's colour
+// (crack_test.hlsli crack_at, the same test on the same depth, so the same
+// texels) takes that end's fog: the depth texel and the dither cell shifted
+// by the end's offset, so it is drawn what the end is drawn, over the end's
+// colour. Every other texel runs fog_lut_ps's own arithmetic. Its words:
+//   g_aux0.xy  the reach across columns and across rows (crack_fill_ps's
+//              g_param.xy); 0 and 0: no texel is a crack
+//   g_aux0.z   the share (asfloat; crack_fill_ps's g_param.z)
+//   g_aux0.w   crack_at's mode (EARLY 4; GATHER is left out of this build)
+//   g_aux1.x   bit 0: the shift left out (the start-up self-test's
+//              sabotage, ICO_RD_FOG_FILL=sabotage), else 0
 // The Z test is done here because the depth buffer being read cannot also be
 // the bound attachment; it compares the same depth values the pipeline
 // would (gs_z_to_depth of the sprite Z against the stored depth).
@@ -92,6 +106,14 @@ Texture2D<uint> g_fogDepth : ICO_REG(t1, 2);
 Texture2D<float> g_fogDepth : ICO_REG(t1, 2);
 #endif
 Texture2D<float4> g_fogLut : ICO_REG(t2, 2);
+
+#ifdef FOG_CRACK
+// the crack fill's test on the depth the fog reads (no sampler of its own:
+// the gather form left out; the mode word is g_aux0.w)
+#define CRACK_MODE_WORD g_aux0.w
+#define CRACK_NO_GATHER 1
+#include "crack_test.hlsli"
+#endif
 
 #define FOG_ZTST_NEVER 0u
 #define FOG_ZTST_ALWAYS 1u
@@ -132,6 +154,23 @@ GS_PS_ATTR GS_PS_OUT fog_lut_ps(FogPSIn i)
     }
     int2 size = int2(round(fsize));
     int2 tc = clamp(int2(floor(i.uv * fsize)), int2(0, 0), size - 1);
+#endif
+#ifdef FOG_CRACK
+    // a crack the fill drawn before in this pass filled: its end's depth
+    // texel and, above 1x, its end's dither cell (the header)
+    int2 crackShift = int2(0, 0);
+    if (g_aux0.x != 0u || g_aux0.y != 0u) {
+        uint cw, ch;
+        g_fogDepth.GetDimensions(cw, ch);
+        const int2 pp = int2(i.pos.xy);
+        int2 from;
+        if (crack_at(g_fogDepth, pp, int2(int(cw), int(ch)), int2(g_aux0.xy), asfloat(g_aux0.z),
+                     from) &&
+            (g_aux1.x & 1u) == 0u) {
+            crackShift = from - pp;
+            tc = clamp(tc + crackShift, int2(0, 0), size - 1);
+        }
+    }
 #endif
 #ifdef FOG_LOCAL_READ
     float d = g_fogDepthIn.SubpassLoad();
@@ -190,8 +229,13 @@ GS_PS_ATTR GS_PS_OUT fog_lut_ps(FogPSIn i)
         // k + 0.5 less a jitter under half a texel floors to k. g_jitter is
         // exactly 0.0 without an upscaler, where the term is 0 and the
         // pattern is byte for byte the one before
+#ifdef FOG_CRACK
+        const int2 p = int2(floor(i.pos.xy)) - int2(g_uvRect.xy) +
+                       int2(floor(g_jitter.xy * 16.0 + 0.5)) + crackShift;
+#else
         const int2 p = int2(floor(i.pos.xy)) - int2(g_uvRect.xy) +
                        int2(floor(g_jitter.xy * 16.0 + 0.5));
+#endif
         const uint b = gs_bayer8(uint(p.x), uint(p.y));
         const bool decal = (g_mode.x & DF_DECAL) != 0u;
         uint4 o;

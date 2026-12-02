@@ -195,6 +195,17 @@ uint32_t rd_op_class_of(uint32_t vuBits, bool cmdFused);
    where A passed, never the cut class (its one-pass form is inexact by
    construction, rd_op_safe_draw: B and C are logged measurements only) */
 uint32_t rd_op_classes(int a, int b, int c);
+/* The class in use that admits a pair of class cls (0: none): cls itself
+   where use has it; else a code 36 cut or kick drawn apart (cls RD_OP_CUT,
+   of a command the state draws apart, never one unfused for it) whose draw
+   is safe (rd_op_safe_draw: every corner at w = 1, a kick drawn apart or a
+   draw proven in front of the eye) under the plain class, where apart is
+   true: the plain class's proof holds for it word for word (As bounded by
+   the alpha plan at every pixel, the blender's arithmetic arm A's), and
+   what kept the cut class out (corners behind the eye at the GPU's
+   clipper, the unfuse) is absent from such a pair.  Arm A draws them too,
+   on the check's code 36 frames whose state draws cut and kick apart. */
+uint32_t rd_op_admit(uint32_t cls, uint32_t use, bool safe, bool apart);
 /* Whether every corner of the draw reaches the rasteriser at w = 1 (its GS
    position), so the noperspective colour, and with it As, interpolates
    within its corners' values and the alpha plan's hi bounds every pixel:
@@ -208,6 +219,15 @@ uint32_t rd_op_classes(int a, int b, int c);
    from corners of at most 127 at case 7, code 36, on lavapipe), and the
    carry clamps As above 128 to 128 where the alpha pass stores As */
 bool rd_op_safe_draw(uint32_t vuBits, bool particle, bool proven);
+/* rd_op_admit's safe for a pair of the cut class (a code 36 cut or kick
+   drawn apart): a kick drawn apart as rd_op_safe_draw says; a cut drawn
+   apart only where it is proven in front of the eye AND cutsDrawn, the
+   check's proven-cut frame drew such a cut in one pass on this device the
+   same bytes as its two passes (rd__op_cuts_verdict; the second review's
+   M2: arm A's 13 cases cross the eye plane, so their cuts are never
+   proven and a proven cut went one pass in play without a device draw).
+   Every other draw: rd_op_safe_draw */
+bool rd_op_apart_safe(uint32_t vuBits, bool particle, bool proven, bool cutsDrawn);
 /* the stored alpha of the carry and of the alpha pass under a blender
    model (rd_onepass_test's table): each value quantised to an unsigned
    normalised fixed point of bits (8..24) or to a float of 16 or 32 bits
@@ -292,11 +312,27 @@ void rd__op_check_take(uint64_t one[2], uint64_t *unfused, uint64_t *unmade);
    did not pass was not checked: the mark removed, nothing written as
    failed; the check runs again at the next start) */
 void rd__op_verdict(uint32_t classes, bool measured, const char *why);
+/* the check's proven cuts (code 36's cuts drawn apart in one pass, every
+   corner proven in front of the eye) since the last call: the proven-cut
+   frame asserts its cut was the pair it took */
+uint64_t rd__op_check_proven_cuts(void);
+/* the proven-cut frame's verdict (rd_onepass_selftest.c, after arm A
+   passed): pass, code 36's cuts drawn apart and proven in front of the eye
+   admitted under the plain class (rd_op_apart_safe); else (failed, not
+   run, not tested, its control blind) its kicks drawn apart alone for the
+   run, why logged.  Until it passes (held, a start whose check did not
+   reach it) such cuts keep their two passes; the tests' forced state and
+   the rc bench's rows take them without it */
+void rd__op_cuts_verdict(bool pass, const char *why);
+/* "in use", "held (...)" or "kicks alone (...)": the proven cuts' state */
+const char *rd__op_cuts_text(void);
 /* the check's mark "trying" (synced; false: not written, not tried) */
 bool rd__op_try_begin(void);
 /* the tests' sabotage words: 0 none, 1 constant, 2 cut, 3 unmade, 4 sliver
    (arm C's picture changed on a code 36 frame today's drew nothing on),
-   5 read (the first frame's reference read taken as failed, no loss) */
+   5 read (the first frame's reference read taken as failed, no loss),
+   6 native, 7 provencut (the constant 127/255 in the proven-cut frame's
+   one-pass replay alone: it must differ, arm A not) */
 int rd__op_sabotage(void);
 /* the tests' forced state (ICO_RD_ONEPASS=plain|full): no check */
 bool rd__op_forced(void);
@@ -351,6 +387,28 @@ const char *rd__op_native_state_text(void);
 /* the rc-only bench's candidate (rd_bench.c RD_BENCH_S_ONEPASS): 1 every
    pair in two passes, 0 as the run decided */
 void rd__op_bench_off(int off);
+/* the rc bench's rows without dual-source blending (rd_nodual_bench.h) on a
+   device that has the feature: whether this run may take them (not off for
+   the run, not ICO_RD_ONEPASS=0, not the loss ladder's start, Vulkan); 1
+   the plain class on without the check (as ICO_RD_ONEPASS=plain: the
+   native draws' pairs with it, its pipelines and the one-pass composites'
+   made in the draw, outside the in-play judge, no mark), 0 the state the
+   rows found (off for the run
+   instead where a fault came in between); forced: 1 in force */
+bool rd__op_bench_can(void);
+void rd__op_bench_nodual(int on);
+bool rd__op_bench_forced(void);
+/* the rc bench's rows (rd_nodual_bench.c, every row): 1 the pairs counted
+   where the blend is held or off (their proof's reason, or "class not in
+   use"; nothing taken), so a row's line says the pairs it drew in two
+   passes; 0 not (play's: nothing counted while held or off) */
+void rd__op_bench_count(int on);
+/* the rc bench's row without code 36's pairs drawn apart (rd_op_admit's
+   apart false): 1 kept two-pass ("class not in use"), 0 back */
+void rd__op_bench_apart_off(int off);
+/* the run's counts (rd_nodual_count.c): pairs seen, in one pass, of them the
+   native draws', refused by reason (RD_OP_REASONS entries) */
+void rd__op_run_counts(uint64_t *pairs, uint64_t *one, uint64_t *oneNative, uint64_t *refused);
 
 /* rd_pipeline.c: the made pipelines of one-pass keys (none under the
    device's dynamic blend state: folded into the colour pass's own) */

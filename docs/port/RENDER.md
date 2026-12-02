@@ -69,6 +69,7 @@ commands and [replays](ARCHITECTURE.md#terms) them on the [RHI](ARCHITECTURE.md#
 | `port/render/rd_vis_cost.c`, `rd_vis_cost.h` | what the visibility test costs the render thread: its walks' time and the corners its early verdict left out, in the 10 s `window: render CPU:` line with the render thread's clock and the performance hints in force ([Culling](RENDER_PERF.md#culling)) |
 | `port/render/rd_walk_cost.c`, `rd_walk_cost.h` | the walk's CPU work counted where a cut leaves the GPU's commands the same, in clauses of the same `window: render CPU:` line: the VU pre-pass's recording by part and its record stages' pipelines looked up once a pre-pass entry, rule stage and tick class (the memo); the VU blocks' bytes written outside the ring; the VU plans asked and kept, the cut rule's look-ups; the pipeline look-ups the last hit's entry answered ([The walk's CPU](RENDER_PERF.md#the-walks-cpu)) |
 | `port/render/rd_cmd_skip.c`, `rd_cmd_skip.h`, `rd_cmd_skip.cmake` | a VU draw's plan (`rd_replay_vu.c` `vuPlan`'s body) and the memo that keeps it by its every input word, the tests' modes and key mutation, its counts and totals ([The walk's CPU](RENDER_PERF.md#the-walks-cpu)) |
+| `port/render/rd_walk_keep.c`, `rd_walk_keep.h`, `rd_walk_keep.cmake` | a VU pass's DrawCB (`fillDrawCB`) kept across pictures by its every input word, the start's check and its sabotage arm, the tests' modes and key mutation, the loss ladder's rung and the bench's force, its counts and totals ([The walk's CPU](RENDER_PERF.md#the-walks-cpu)) |
 | `port/render/rd_vis_hiz_fast.c` | what the occlusion test's collect keeps: the occluder triangles of a draw read as before (the collect cache) and a pending texture's alpha scan once a picture ([Culling](RENDER_PERF.md#culling)) |
 | `port/render/rd_occ_pay.c`, `rd_occ_pay_run.c`, `rd_occ_pay.h` | the occlusion test measured in play under the default `full`: its render-thread time against the GPU and walk time of the draws it hid, per 10 s block; left out in a stage where it costs over 10 times what it saves two blocks in a row, each stage's verdict kept for the run (forgotten when the resolution, preset, anti-aliasing, renderer or device changes or a save state is loaded) and measured again every 18 blocks of play in that stage ([Culling](RENDER_PERF.md#culling)) |
 | `port/render/rd_occlusion.c` | every GPU draw of a replay (`rd__replay_draw`, `rd__replay_draw_indexed`: the pass window's take) and the hidden-draw measurement around them ([Culling](RENDER_PERF.md#culling)) |
@@ -373,7 +374,7 @@ above 1x the composites read twins at the scene's scale,
 [RENDER_POST.md](RENDER_POST.md#the-shadows-levels-above-1x);
 `port/render/rd_core.c` (`rd__target_scale_of`)). A temporary target of any other size is drawn
 at its GS size, except a render-to-texture block, which takes the scene's scale
-([below](RENDER_POST.md#water-and-render-to-texture-blocks)). Under
+([below](RENDER_WATER.md#water-and-render-to-texture-blocks)). Under
 [Full pixel](ARCHITECTURE.md#terms) a frame-wide scene target holds the frame's exact visible width
 plus `RD_FULL_PIXEL_GUARD` texels each side, centred, so the window's pixels are its texels
 (`port/render/rd_core.c` (`rd__target_scale_of`)). [Scene scale](ARCHITECTURE.md#terms) and the
@@ -1870,7 +1871,7 @@ it); the `rhi_vk:` device line has it.
 The passes over a replayed frame and the effects that read its targets are in
 [RENDER_POST.md](RENDER_POST.md): [Post passes](RENDER_POST.md#post-passes),
 [Above 1x](RENDER_POST.md#above-1x), [Shadows](RENDER_POST.md#shadows),
-[Water and render-to-texture blocks](RENDER_POST.md#water-and-render-to-texture-blocks),
+[Water and render-to-texture blocks](RENDER_WATER.md#water-and-render-to-texture-blocks),
 [The fog path and its self-test](RENDER_POST.md#the-fog-path-and-its-self-test) and
 [Crack filling above 1x](RENDER_POST.md#crack-filling-above-1x).
 
@@ -2240,6 +2241,21 @@ same bytes as making it again (`port/render/rd_interp_pair.c`, `rd_interp_pair.h
   picture as before, so a later picture decides its way from the table as the first left it.
 - **The rigid pivot.** A rigid mesh's centroid, the pivot its turn is about, kept per mesh while its
   stream serial holds (`rd__interp_mesh_centroid`), as the skinned pivots are.
+- **The skinned pivots.** A skinned mesh's bone pivots (`rd__interp_skin_pivots`) are kept per
+  mesh while its stream serial holds, in a table of 256 entries found by the mesh's hash and up to 8
+  after it (a miss takes the mesh's own stale entry, a free one, or the one the longest unused). It
+  was 32 entries at one place a mesh: the Pixel 4 XL's cutscenes, 40 to 66 skinned meshes a
+  present, kept 28 to 47 % of the asks; the rest read the mesh's vertices again.
+
+The bones' polar decompositions are kept by their matrix, across pairs as well
+(`rd_interp_pair.c` `polarKept`): a bone's rotation (`rdcb_polar_rotation`, Higham's iteration of
+up to 64 steps of a 3 x 3 cofactor inverse) is asked for the tick before's bone and the tick's in
+`rd__turn_prep`, and for the tick's again for its pose (`rd__turn_pose`, the rotation memory's);
+when every tick is shown, the next pair's tick before is this pair's tick. Each answer is kept with
+its nine doubles in a table of 4096 (found by their hash, up to 8 after it; a miss takes a free
+entry or the one the longest unused, by picture) and given again only for the same nine doubles,
+bit for bit, so the second and third asks of a matrix cost a compare. Off under
+`ICO_RD_PAIR_EVERY`.
 
 What depends on alpha in its bits stays per picture: the blended camera, the re-based blocks, the
 still test, the lights' re-pairing (on the re-based blocks), the element-wise blends, a rigid
@@ -2418,7 +2434,7 @@ The options:
 | `--present WxH` | renders the presenter into a W x H output |
 | `--backend vulkan\|d3d12` | picks the RHI backend, to compare backends |
 | `--enhanced`, `--aspect`, `--resolution`, `--full-height`, `--full-pixel`, `--border-mask` (Full pixel off as the game has it), `--water-ps2` (the water's blocks at their GS size, the retired Water reflections row's Original; `ICO_RD_WATER_SCALE=0`; `--water-sharp` is accepted, the default), `--filter`, `--mirror`, `--crt` | the display options a dump does not carry; the PS2 picture by default |
-| `--list` | every command of the replayed lists, with textures, prims, boxes and state, then the water summary (`water: ...`, [above](RENDER_POST.md#water-and-render-to-texture-blocks)); `[display layer begins]` before the command where a temporal upscaler's display layer would begin, `[keep copy]` after a keep frame's keep sprite the layer holds 1:1, and ` new history (<reason>)` after an upscale point's `src ... dst ...` that resets the upscaler's history (first, size, cut, keep run, camera, forgotten) ([DISPLAY_LAYER.md](DISPLAY_LAYER.md)); the plan needs no device |
+| `--list` | every command of the replayed lists, with textures, prims, boxes and state, then the water summary (`water: ...`, [above](RENDER_WATER.md#water-and-render-to-texture-blocks)); `[display layer begins]` before the command where a temporal upscaler's display layer would begin, `[keep copy]` after a keep frame's keep sprite the layer holds 1:1, and ` new history (<reason>)` after an upscale point's `src ... dst ...` that resets the upscaler's history (first, size, cut, keep run, camera, forgotten) ([DISPLAY_LAYER.md](DISPLAY_LAYER.md)); the plan needs no device |
 | `--fine-check` | after the replay, the shadow's levels at the scene's scale ([RENDER_POST.md](RENDER_POST.md), "The shadow's levels above 1x") read back with the count and compared with the CPU reference (`rd_shadowres_math.c`) on the same input: a line a level (`fine check: level K: step WxH: N texels, D not the reference's bytes ..., O outside the rule ...; tent: T not the reference's ...`) and `fine check: 3 levels, O step texels outside the rule, T tent texels not the reference's: ok` or `FAILED`; exit 1 outside the rule or with no chain to check (`port/render/tools/rd_replay_fine.c` derives the rule) |
 | `--no-device` | loads into a record-only renderer for `--list`, `--mesh`, `--dump-textures`, `--region-stats`, `--crack-model` |
 | `--crack-model SPEC`, `--crack-model-sub N` | a developer's measure ([RENDER_POST.md](RENDER_POST.md#crack-filling-above-1x); `port/render/tools/rd_replay_crack.c`): at each scale of SPEC (`Nx`, `N.Nx` or SCENE's texels `WxH`, up to four, comma separated) SCENE's depth after lists 0-6 drawn on the CPU twice, the VU's X and Y on the GS's 1/16 grid and off it (the same GS Z), each corner on the GPU's sub-pixel grid (N bits, default 8), the crack filler's test (`crack_at`) over each; `<dump>: crack model: SXxSY: SCENE WxH texels, reach RXxRY, sub-pixel B bits: D VU draws ... and P screen-prim draws of lists 0-6 write SCENE's depth (A alpha-tested), T triangles drawn (C cut by the GPU's clip), K depth clears`, then the snapped depth's cracks by the draws at their ends (`one triangle`, `one draw`, `one matrix`, `two matrices`, `VU and GIF`, `GIF`, `the clear`; with a cut end, with an alpha-tested end) and those of them that stay unsnapped, the unsnapped depth's cracks (those that stay, the new ones by class), and the 12 draw pairs with the most cracks (`pair L:I KIND NAME and L:I KIND NAME: n snapped (k stay), m new unsnapped`). A model: no textures, no region-rule drops; the GPU's own count is `--stats`' crack fill line, and with `ICO_RD_VU_OFFGRID=1` the same count off the grid |

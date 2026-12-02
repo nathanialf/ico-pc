@@ -77,6 +77,7 @@
 #include <string.h>
 #include "attempt_ledger.h" /* the camera rule on the plain set's row */
 #include "rd_lamps.h"
+#include "rd_start_checks.h"
 #include "rd_glow_blur.h"
 #include "rd_cache_name.h"
 #include "rd_fill11.h"
@@ -91,19 +92,53 @@
 #include "rd_native.h" /* rd__native_made_in_play */
 #include "rd_drawjoin.h"
 #include "rd_internal.h"
-#include "rd_bench_pipes.h" /* the rc bench's pipelines made again: the bind's turn */
-#include "rd_vu_zero.h"     /* rd__pipeline_drop_vs */
-#include "rd_fastps.h"      /* the fast pixel build's modules and pipelines */
-#include "rd_nodiscard.h"   /* the discard-free twins' modules and pipelines */
-#include "rd_onepass.h"     /* the one-pass blend's blend state and pipelines */
+#include "rd_bench_pipes.h"  /* the rc bench's pipelines made again: the bind's turn */
+#include "rd_check_diag.h"   /* RdPipeOrigin: how each entry was made */
+#include "rd_vu_zero.h"      /* rd__pipeline_drop_vs */
+#include "rd_fastps.h"       /* the fast pixel build's modules and pipelines */
+#include "rd_nodiscard.h"    /* the discard-free twins' modules and pipelines */
+#include "rd_onepass.h"      /* the one-pass blend's blend state and pipelines */
+#include "rd_nodual_count.h" /* the two-pass blend's draws by module */
 #include "rd_passring.h"
 #include "rd_paste_spec.h"
 #include "rd_comp_spec.h"
 #include "rd_reduce_hw.h"
 #include "rd_mblur_spec.h"
+#include "rd_mblur_pass.h" /* the constant-factor blend of the motion blur */
 #include "rd_soft_hw.h"
+#include "rd_flat_hw.h"
+#include "rd_mask_spec.h"
+#include "rd_a1x_hw.h"
+#include "rd_a1x_form.h" /* the softening's AA0, one entry a form */
+#include "rd_fx_plain.h"
+#include "rd_fx_blend.h"
+#include "rd_vu_lean.h" /* list 0's lean pixel entries: names, the twins' queue */
+#include "rd_fx_box.h"
+#include "rd_fx_straight.h"
+#include "rd_crack_straight.h"
+#include "rd_fog_straight.h"
+#include "rd_sprite_straight.h"
+#include "rd_glow_straight.h"
+#include "rd_aa0_rows.h"
+#include "rd_adreno_rows.h"
+#include "rd_aura_rows.h"
+#include "rd_vu_pm.h"
+#include "rd_vu_early.h" /* their early twins: names, faults */
+#include "rd_menu_lean.h"
+#include "rd_perf_rare.h" /* rd__perf_bind_note */
+#include "rd_count_straight.h"
+#include "rd_post_lean.h"
+#include "rd_mblur_axis.h"
+#include "rd_snap_tile.h"  /* the snapshot path's tiles: their composite's name */
+#include "rd_aura_alpha.h" /* the aura's AURA_WORK into WORK0 at fixed taps: its entry's name */
+#include "rd_mblur_forms.h"
+#include "rd_mblur_gather.h"
+#include "rd_soft_fold.h"
+#include "rd_mblur_local.h"
 #include "rd_reduce_spec.h"
 #include "rd_const_spec.h"
+#include "rd_fog_early.h" /* the fog with SCENE's depth bound: its keys */
+#include "rd_fog_one.h"   /* fog_crack_ps's name and keys */
 #include "rd_pipe_finish.h"
 #include "rd_plain_camera.h"
 #include "rd_present_scene.h"
@@ -130,6 +165,12 @@ typedef struct RdPipeEntry {
 } RdPipeEntry;
 
 static RdPipeEntry s_cache[RD_PIPELINE_CACHE_MAX];
+
+/* how each entry's pipeline was made (rd_check_diag.h RdPipeOrigin), by the
+ * entry's place; keepPipeline writes s_keepHow's words into the entry it
+ * fills and clears them (a caller that says nothing: "how not known") */
+static RdPipeOrigin s_origin[RD_PIPELINE_CACHE_MAX];
+static RdPipeOrigin s_keepHow;
 
 /* s_used: the entries, made and failed (s_cache[0 .. s_used)); s_count: the
  * made ones (rd__pipeline_count, the lines' "created" counts) */
@@ -574,6 +615,7 @@ bool rd__fs_has_no_dual(uint8_t fs)
     case RD_FS_FOG_BUFFER:
     case RD_FS_FOG_MS:
     case RD_FS_FOG_LOCAL:
+    case RD_FS_FOG_CRACK:
     case RD_FS_VU:
     case RD_FS_VU_TEXA:
     case RD_FS_SPRITE_PLANES:
@@ -589,7 +631,8 @@ bool rd__fs_has_no_dual(uint8_t fs)
 
 bool rd__fs_local_read(uint8_t fs)
 {
-    return fs == RD_FS_FOG_LOCAL || fs == RD_FS_DATE_STENCIL || fs == RD_FS_FX_LOCAL;
+    return fs == RD_FS_FOG_LOCAL || fs == RD_FS_DATE_STENCIL || fs == RD_FS_FX_LOCAL ||
+           fs == RD_FS_FX_LOCAL_MBLUR; /* fx_local_mblur_ps (rd_mblur_local.c) */
 }
 
 static RdBlendPath keyBlendPath(const RdPipeKeyInt *k)
@@ -662,6 +705,24 @@ static RhiBlendState blendState(RdBlendPath bp, uint8_t mask, uint8_t nodual)
     b.alphaOp = RHI_BO_ADD;
     b.colorOp = RHI_BO_ADD;
     b.enable = bp != RD_BP_NONE;
+    if (bp == RD_BP_LERP && (nodual & RD_NODUAL_CONSTLERP)) {
+        /* the LERP's source term premultiplied by fx_frame_ps ((Cs k) >> 7
+         * as the GS floors it), so the blender adds Cd's term alone (an
+         * 8-bit blender rounds each product: Cs's own at the constant's 8
+         * bits put it 2 levels off, rd_mblur_pass.h).  With
+         * RD_NODUAL_ONEPASS and A (the aura's paste, rd_aura_move.h): Cd
+         * (1 - c0.a), c0.a = min(As, 128) / 128, the alpha by the constant
+         * as rd_onepass's colour pass; else (the motion blur): Cd (1 - FIX
+         * / 128), the constant set by rd__mblur_pass_bind */
+        b.srcColor = RHI_BF_ONE;
+        if ((nodual & RD_NODUAL_ONEPASS) && (mask & 8u)) {
+            b.dstColor = RHI_BF_ONE_MINUS_SRC_ALPHA;
+            b.srcAlpha = RHI_BF_CONSTANT;
+        } else {
+            b.dstColor = RHI_BF_ONE_MINUS_CONSTANT;
+        }
+        return b;
+    }
     if (bp == RD_BP_LERP && (nodual & RD_NODUAL_ONEPASS) && (mask & 8u)) {
         /* the one-pass blend's colour pass (rd_onepass.h): c0.a is the
          * factor As/128, stored as (As/128) * the constant's alpha 128/255
@@ -710,6 +771,13 @@ static RhiBlendState blendState(RdBlendPath bp, uint8_t mask, uint8_t nodual)
         break;
     }
     return b;
+}
+
+/* the blend state a key's pipeline is made with (and a dynamic-blend
+ * device binds): its blend path, mask and nodual bits */
+RhiBlendState rd__key_blend_state(const RdPipeKeyInt *k)
+{
+    return blendState(keyBlendPath(k), k->gs.colorMask, k->gs.nodual);
 }
 
 static RhiCompare depthCompare(uint8_t ztst)
@@ -809,6 +877,19 @@ static void shadowStencil(uint8_t mode, RhiDepthStencilState *ds)
         ds->stencilReadMask = RD_DATE_STENCIL_BIT | RD_TILE_STENCIL_BIT;
         ds->stencilWriteMask = 0;
         break;
+    /* the shadow tiles on the snapshot path (rd_snap_tile.c; rd.h
+     * RD_STENCIL_TILE_CLEAR7 on): bit 7 marks a live tile */
+    case RD_STENCIL_TILE_CLEAR7:
+    case RD_STENCIL_TILE_LIVE7:
+        f.pass = RHI_SO_REPLACE; /* the reference 0, or RD_TILE_STENCIL_BIT */
+        ds->stencilReadMask = 0;
+        ds->stencilWriteMask = RD_TILE_STENCIL_BIT;
+        break;
+    case RD_STENCIL_TILE_TEST7:
+        f.compare = RHI_CMP_EQUAL; /* (0x80 & 0x80) == (s & 0x80): bit 7 is 1 */
+        ds->stencilReadMask = RD_TILE_STENCIL_BIT;
+        ds->stencilWriteMask = 0;
+        break;
     default:
         f.compare = RHI_CMP_EQUAL;
         ds->stencilReadMask = (uint8_t)(1u << ((mode - RD_STENCIL_RESOLVE_BIT0) & 7));
@@ -880,6 +961,10 @@ static bool pipelineDesc(const RdPipeKeyInt *k, RhiPipelineDesc *d, RhiBindGroup
         {9, 0, RHI_VTX_F32x4, offsetof(IcoSpritePlaneVertex, sx)},
         {10, 0, RHI_VTX_F32x4, offsetof(IcoSpritePlaneVertex, sy)},
     };
+    /* the snapshot path's tile quads (rd_snap_tile.c, snap_tile.hlsl): one
+     * instance a mask texel, the texel (RGBA8) its input */
+    static const RhiVertexBinding vbSnapTile = {0, 4u, true};
+    static const RhiVertexAttr vaSnapTile[1] = {{0, 0, RHI_VTX_U8x4_UNORM, 0}};
     if (rd__vs_is_vu_pre(k->vs) || rd__vs_is_vu_stage(k->vs) || rd__vs_is_vu_zero(k->vs)) {
         /* the vertex pre-pass and the record stages (rd_replay_vu.c
          * rd__vu_prepass): the entry reads group 1 as the VU programs do;
@@ -967,9 +1052,11 @@ static bool pipelineDesc(const RdPipeKeyInt *k, RhiPipelineDesc *d, RhiBindGroup
     const bool dstAttach = k->dst == RHI_DST_READ_ATTACHMENT;
     layouts[0] = g_rd.layoutFrame;
     layouts[1] = vu ? g_rd.layoutVu : g_rd.layoutDraw;
-    layouts[2] = k->fs == RD_FS_BLEND_INT   ? g_rd.layoutInt
-                 : rd__fs_local_read(k->fs) ? g_rd.layoutLocal
-                                            : g_rd.layoutTex;
+    layouts[2] = k->fs == RD_FS_BLEND_INT ? g_rd.layoutInt
+                 : k->fs == RD_FS_SOFT_FOLD || rd__sstr_fs_tex3(k->fs) ||
+                         k->fs == RD_FS_MBLUR_AXIS /* rd_mblur_axis.c: t3 its table */
+                     ? g_rd.layoutTex3 /* rd_soft_fold.c, its straight-line twins: t1..t3 */
+                     : rd__fs_local_read(k->fs) ? g_rd.layoutLocal : g_rd.layoutTex;
     layouts[3] = dstStorage ? g_rd.layoutDstStorage : g_rd.layoutDstAttach;
     memset(d, 0, sizeof(*d));
     /* a program entry's key: the fallback's module (rd__vu_policy_init,
@@ -1030,6 +1117,11 @@ static bool pipelineDesc(const RdPipeKeyInt *k, RhiPipelineDesc *d, RhiBindGroup
         d->vertexBindingCount = 1;
         d->vertexAttrs = vaPlane;
         d->vertexAttrCount = 11;
+    } else if (k->vs == RD_VS_SNAP_TILE_QUAD) {
+        d->vertexBindings = &vbSnapTile;
+        d->vertexBindingCount = 1;
+        d->vertexAttrs = vaSnapTile;
+        d->vertexAttrCount = 1;
     }
     d->topology = k->gs.prim == RD_PRIM_LINES ? RHI_TOPO_LINE_LIST : RHI_TOPO_TRIANGLE_LIST;
     d->cullNone = true;
@@ -1344,7 +1436,96 @@ static void keyFsName(const RdPipeKeyInt *k, char *out, size_t size)
                     : k->fs == RD_FS_SPRITE_REDUCE ? RD_REDUCE_HW_NAME
                     : k->fs == RD_FS_FX_MBLUR      ? RD_MBLUR_SPEC_NAME
                     : k->fs == RD_FS_FX_CONST      ? RD_CONST_SPEC_NAME
+                    : k->fs == RD_FS_FOG_CRACK     ? RD_FOG_FILL_NAME
+                    : k->fs == RD_FS_SOFT_FOLD     ? RD_SOFT_FOLD_NAME
                                                    : rd__fs_name(k->fs);
+    if (k->fs == RD_FS_FX_LOCAL_MBLUR) {
+        f = RD_MBLUR_LOCAL_NAME; /* rd_mblur_local.c */
+    }
+    if (k->fs == RD_FS_SPRITE_FLAT) {
+        f = RD_FLAT_HW_NAME; /* rd_flat_hw.c */
+    }
+    if (k->fs == RD_FS_FX_MASK) {
+        f = RD_MASK_SPEC_NAME; /* rd_mask_spec.c */
+    }
+    if (k->fs == RD_FS_SPRITE_A1X) {
+        f = RD_A1X_HW_NAME; /* rd_a1x_hw.c */
+    }
+    if (k->fs == RD_FS_FX_PLAIN) {
+        f = RD_FX_PLAIN_NAME; /* rd_fx_plain.c */
+    }
+    if (k->fs == RD_FS_FX_BLEND) {
+        f = RD_FX_BLEND_NAME; /* rd_fx_blend.c */
+    }
+    if (k->fs == RD_FS_SPRITE_COMP_DATE) {
+        f = RD_COMP_SPEC_NAME_DATE; /* rd_comp_spec.c: the DATE form */
+    }
+    if (k->fs == RD_FS_SNAP_TILE_COMP) {
+        f = RD_SNAP_TILE_COMP_NAME; /* rd_snap_tile.c: the composite's early twin */
+    }
+    if (rd__aura_alpha_fs_name(k->fs)) {
+        f = rd__aura_alpha_fs_name(k->fs); /* rd_aura_alpha.c */
+    }
+    if (k->fs == RD_FS_FX_BOX) {
+        f = RD_FX_BOX_NAME; /* rd_fx_box.c */
+    }
+    if (k->fs == RD_FS_FX_MBLUR_FORMS) {
+        f = RD_MBLUR_FORMS_NAME; /* rd_mblur_forms.c */
+    }
+    if (k->fs == RD_FS_FX_MBLUR_GATHER) {
+        f = RD_MBLUR_GATHER_NAME; /* rd_mblur_gather.c */
+    }
+    if (rd__vl_key_is_lean(k->fs)) {
+        f = rd_vl_entry_name(k->fs - RD_FS_VU_LEAN_ND); /* rd_vu_lean.c */
+    }
+    if (rd__a1x_form_name(k->fs)) {
+        f = rd__a1x_form_name(k->fs); /* rd_a1x_form.c: one entry a form */
+    }
+    if (rd__mblur_forms_fs_name(k->fs)) {
+        f = rd__mblur_forms_fs_name(k->fs); /* rd_mblur_forms.c: one entry a form */
+    }
+    if (rd__fx_straight_fs_name(k->fs)) {
+        f = rd__fx_straight_fs_name(k->fs); /* rd_fx_straight.c */
+    }
+    if (rd__crack_straight_fs_name(k->fs)) {
+        f = rd__crack_straight_fs_name(k->fs); /* rd_crack_straight.c */
+    }
+    if (k->fs == RD_FS_FOG_STRAIGHT) {
+        f = RD_FOG_STRAIGHT_NAME; /* rd_fog_straight.c */
+    }
+    if (rd__sstr_fs_name(k->fs)) {
+        f = rd__sstr_fs_name(k->fs); /* rd_sprite_straight.c */
+    }
+    if (rd__glow_straight_fs_name(k->fs)) {
+        f = rd__glow_straight_fs_name(k->fs); /* rd_glow_straight.c */
+    }
+    if (rd__aa0_rows_fs_name(k->fs)) {
+        f = rd__aa0_rows_fs_name(k->fs); /* rd_aa0_rows.c */
+    }
+    if (rd__adreno_fs_name(k->fs)) {
+        f = rd__adreno_fs_name(k->fs); /* rd_adreno_rows.c: the bench's probe draws */
+    }
+    if (rd__aura_rows_fs_name(k->fs)) {
+        f = rd__aura_rows_fs_name(k->fs); /* rd_aura_rows.c */
+    }
+    if (rd__vpm_fs_name(k->fs)) {
+        f = rd__vpm_fs_name(k->fs); /* rd_vu_pm.c */
+    }
+    if (rd__vez_fs_name(k->fs)) {
+        f = rd__vez_fs_name(k->fs); /* rd_vu_early.c */
+    }
+    if (rd__mlean_fs_name(k->fs)) {
+        f = rd__mlean_fs_name(k->fs); /* rd_menu_lean.c */
+    }
+    if (rd__count_straight_fs_name(k->fs)) {
+        f = rd__count_straight_fs_name(k->fs); /* rd_count_straight.c */
+    }
+    if (rd__post_lean_fs_name(k->fs)) {
+        f = rd__post_lean_fs_name(k->fs); /* rd_post_lean.c */
+    }
+    if (rd__mblur_axis_fs_name(k->fs)) {
+        f = rd__mblur_axis_fs_name(k->fs); /* rd_mblur_axis.c */
+    }
     if (k->dst == RHI_DST_READ_STORAGE) {
         snprintf(out, size, "%s_dstrov", f);
     } else if (k->dst == RHI_DST_READ_ATTACHMENT) {
@@ -1362,6 +1543,11 @@ static void keyFsName(const RdPipeKeyInt *k, char *out, size_t size)
     } else {
         snprintf(out, size, "%s", f);
     }
+}
+
+void rd__key_fs_name(const RdPipeKeyInt *k, char *out, size_t size)
+{
+    keyFsName(k, out, size);
 }
 
 /* "vu_lit_plain_vs 23305 words + vu_ps 9876 words": the key's modules and
@@ -1539,7 +1725,7 @@ void rd__key_dynamic_normalise(RdPipeKeyInt *k)
         k->gs.colorMask = 0xF;
         /* the one-pass blend's colour pass (rd_onepass.h) draws with the
          * colour pass's module; its blend state is the bind's: one pipeline */
-        k->gs.nodual = (uint8_t)(k->gs.nodual & ~RD_NODUAL_ONEPASS);
+        k->gs.nodual = (uint8_t)(k->gs.nodual & ~(RD_NODUAL_ONEPASS | RD_NODUAL_CONSTLERP));
     }
 }
 
@@ -1722,6 +1908,9 @@ static bool fakeMergeFail(void)
 static RhiPipeline keepPipeline(const RdPipeKeyInt *k, RhiPipeline p, uint32_t at, const char *when,
                                 const char *why)
 {
+    rd__checks_note_pipeline(k->vs, k->fs, true); /* the start-up checks' turns */
+    const RdPipeOrigin how = s_keepHow;           /* the caller's words, this entry's alone */
+    memset(&s_keepHow, 0, sizeof(s_keepHow));
     const bool viaMerge = g_rd.vuMerge && g_rd.vsMerge[k->vs].id;
     if (p.id && viaMerge && fakeMergeFail()) {
         static bool s_faked; /* once a run */
@@ -1786,6 +1975,7 @@ static RhiPipeline keepPipeline(const RdPipeKeyInt *k, RhiPipeline p, uint32_t a
     }
     s_cache[s_used].key = *k;
     s_cache[s_used].pipe = p;
+    s_origin[s_used] = how;
     s_used++;
     s_count++;
     s_hash[at] = (uint16_t)s_used;
@@ -1969,6 +2159,7 @@ void rd__set_pipeline(RhiCommandList cl, RhiPipeline p, const RdPipeKeyInt *k)
 {
     /* a shadow composite's or level's run noted for its own entry: the twin's
      * pipeline, every fixed-function state the same (rd_comp_spec.c) */
+    int turn = 0; /* the two-pass blend's counts: the lean entry the bind took */
     {
         const RhiPipeline q = rd__comp_spec_turn(p, k);
         /* else the reduction's hardware sprite above 1x noted for its own
@@ -1976,8 +2167,23 @@ void rd__set_pipeline(RhiCommandList cl, RhiPipeline p, const RdPipeKeyInt *k)
         const RhiPipeline h = q.id != p.id ? q : rd__reduce_hw_turn(p, k);
         /* else the softening's composite noted for the same lean module
            (rd_soft_hw.c) */
-        p = h.id != p.id ? h : rd__soft_hw_turn(p, k);
+        const RhiPipeline sh = h.id != p.id ? h : rd__soft_hw_turn(p, k);
+        /* else an untextured screen draw noted for its own entry
+           (rd_flat_hw.c) */
+        const RhiPipeline fh = sh.id != p.id ? sh : rd__flat_hw_turn(p, k);
+        /* else a screen draw above 1x noted for its own entry (rd_a1x_hw.c) */
+        const RhiPipeline ah = fh.id != p.id ? fh : rd__a1x_hw_turn(p, k);
+        /* the two-pass blend's counts: which entry the bind turned to
+           (rd_nodual_count.h rd__ndc_bind) */
+        turn = q.id != p.id ? 1 : sh.id != p.id ? 2 : fh.id != p.id ? 3 : ah.id != p.id ? 4 : 0;
+        /* else a textured draw of sprite_ps or font_sheet_ps noted for its
+           own entry (rd_menu_lean.c); counted as the general module's */
+        p = ah.id != p.id ? ah : rd__mlean_turn(p, k);
+        /* and a lean entry's bind turned again to the straight-line entry of
+           its draw's case (rd_sprite_straight.c) */
+        p = rd__sstr_turn(p, k, turn);
     }
+    rd__ndc_bind(k, turn); /* the draws' module and role (rd_nodual_count.h) */
     if (g_rdBenchPipeTurn != NULL && k != NULL && p.id) {
         /* the rc bench's pipelines made again (rd_bench_pipes.h): NULL
            outside its variants, so play binds what it always binds */
@@ -1985,6 +2191,8 @@ void rd__set_pipeline(RhiCommandList cl, RhiPipeline p, const RdPipeKeyInt *k)
     }
     rd__dj_pipe_note(p, k); /* the depth-state-only changes (rd_drawjoin.h) */
     rhi_cmd_set_pipeline(cl, p);
+    /* the object bound, for a hang's new pipelines (rd_perf_rare.h) */
+    rd__perf_bind_note(p.id, k ? k->vs : 255u, k ? k->fs : 255u);
     if (g_rhiFoldOn && k != NULL) {
         /* the tests' command fold names the pipeline by its key (rhi_fold.h) */
         uint32_t w[(sizeof(*k) + 3u) / 4u] = {0};
@@ -2047,7 +2255,8 @@ RhiPipeline rd__get_pipeline(const RdPipeKeyInt *k)
         const RhiPipeline p = s_cache[entry].pipe;
         if (p.id) {
             rd__passring_pipeline(p.id, k->vs, k->fs, k->dst);
-            rd__list_draws_note(k->fs, k->gs.stencil); /* rd_list_draws.h */
+            rd__list_draws_note(k->fs, k->gs.stencil);     /* rd_list_draws.h */
+            rd__checks_note_pipeline(k->vs, k->fs, false); /* rd_start_checks.h */
         }
         return p;
     }
@@ -2112,6 +2321,7 @@ RhiPipeline rd__get_pipeline(const RdPipeKeyInt *k)
         rhiPipeCounts(&st1);
         failReason(&st0, &st1, why, sizeof(why));
     }
+    s_keepHow = (RdPipeOrigin){RD_PIPE_MADE_ALONE, 1u, 1u, 0u, ms};
     p = keepPipeline(k, p, at, when, why);
     return p;
 }
@@ -2950,6 +3160,9 @@ static void createKeys(const RdPipeKeyInt *keys, uint32_t m, bool resolved, PreT
                     rhi_destroy_pipeline(bp[j]);
                     continue;
                 }
+                s_keepHow = (RdPipeOrigin){RD_PIPE_MADE_BATCH,
+                                           (uint8_t)(batch.threads < 255u ? batch.threads : 255u),
+                                           (uint8_t)(made < 255u ? made : 255u), 0u, bms[j]};
                 keepPipeline(&bk[j], bp[j], at, when, "");
             }
         }
@@ -3108,6 +3321,9 @@ static bool finEnd(bool wait)
             rhi_destroy_pipeline(bp[j]);
             continue;
         }
+        s_keepHow =
+            (RdPipeOrigin){RD_PIPE_MADE_BACKGROUND, (uint8_t)(threads < 255u ? threads : 255u),
+                           (uint8_t)(s_fin.nb < 255u ? s_fin.nb : 255u), 0u, bms[j]};
         keepPipeline(&s_fin.bk[j], bp[j], at, "in the background set", "");
         s_fin.made++;
     }
@@ -3319,6 +3535,7 @@ static bool finWaitLine(uint32_t n)
 }
 
 static bool twinBusy(void);
+static int twinFakeUnmade(void);
 
 void rd__pipe_finish_tick(double pictureMs)
 {
@@ -3398,8 +3615,8 @@ void rd__pipe_finish_tick(double pictureMs)
  * its *_nodual build and asks for the twin here (rd__pipeline_twin: queued
  * once, never made in the draw).  Between pictures (rd__pipe_finish_tick)
  * the queue's next batch is begun on the workers at low priority, as the
- * background finisher's are, and taken once its compiles have ended: never
- * waited for in play, none begun while the finisher's hold is in force (a
+ * background finisher's are, and taken once its compiles have ended (the
+ * batch after it begun in the same step): never waited for in play, none begun while the finisher's hold is in force (a
  * late game step, a slow picture) or while the finisher runs, and one
  * background set in flight at a time (RhiGpuProgress.bgPipesLeft counts the
  * one set in flight).  A backend without background creation
@@ -3422,8 +3639,10 @@ static struct {
     RhiPipelineDesc bd[RD_FINISH_BATCH];
     RhiBindGroupLayout bl[RD_FINISH_BATCH][4];
     RhiStats st0;
-    uint32_t background; /* made by the background's workers or here, the run */
-    double t0;           /* the batch in flight's begin (rd__now_ms) */
+    float ms[RD_FINISH_BATCH]; /* the batch taken's driver times (-1 not known) */
+    uint32_t threads;          /* its workers */
+    uint32_t background;       /* made by the background's workers or here, the run */
+    double t0;                 /* the batch in flight's begin (rd__now_ms) */
     /* the block's (the 10 s line's, __atomic): pipelines made, failed,
        batches, and the batches' wall time in microseconds */
     uint32_t blockMade, blockFailed, blockBatches;
@@ -3460,7 +3679,9 @@ RhiPipeline rd__pipeline_twin(const RdPipeKeyInt *k)
         return p;
     }
     if (s_gatherOn) {
-        gatherKey(k); /* the self-test's: made with its other keys, on the workers */
+        if (twinFakeUnmade() == 0) {
+            gatherKey(k); /* the self-test's: made with its other keys, on the workers */
+        }
         return (RhiPipeline){0};
     }
     if (!g_rd.hasDevice || s_createStopped) {
@@ -3503,8 +3724,15 @@ static void twinKeep(const RhiPipeline *bp)
                      s_twin.bk[j].gs.program, s_twin.bk[j].gs.blend, s_twin.bk[j].vs,
                      s_twin.bk[j].fs, why);
             __atomic_add_fetch(&s_twin.blockFailed, 1u, __ATOMIC_RELAXED);
-            if ((s_twin.bk[j].gs.nodual & RD_NODUAL_ONEPASS) ||
-                !(s_twin.bk[j].gs.nodual & (RD_NODUAL_NODISCARD | RD_NODUAL_FAST))) {
+            if (rd__vl_key_is_lean(s_twin.bk[j].fs)) {
+                /* list 0's lean entries' (rd_vu_lean.h) */
+                rd__vl_fault_of(s_twin.bk[j].gs.nodual != 0u, what);
+            } else if (rd__vpm_key_is_pm(s_twin.bk[j].fs)) {
+                rd__vpm_fault(what); /* the premultiplied passes' entries (rd_vu_pm.h) */
+            } else if (rd__vez_key_is(s_twin.bk[j].fs)) {
+                rd__vez_fault(what); /* their early twins (rd_vu_early.h) */
+            } else if ((s_twin.bk[j].gs.nodual & RD_NODUAL_ONEPASS) ||
+                       !(s_twin.bk[j].gs.nodual & (RD_NODUAL_NODISCARD | RD_NODUAL_FAST))) {
                 /* the one-pass blend's (rd_onepass.h): its keys, and the
                    ordinary kick keys it asks for before it unfuses */
                 rd__op_fault(what);
@@ -3519,6 +3747,9 @@ static void twinKeep(const RhiPipeline *bp)
             rhi_destroy_pipeline(bp[j]); /* made meanwhile (the self-test's), or no room */
             continue;
         }
+        s_keepHow =
+            (RdPipeOrigin){RD_PIPE_MADE_QUEUE, (uint8_t)s_twin.threads,
+                           (uint8_t)(s_twin.nb < 255u ? s_twin.nb : 255u), 0u, s_twin.ms[j]};
         keepPipeline(&s_twin.bk[j], bp[j], at, "in the discard-free twins' set", "");
         s_twin.background++;
         __atomic_add_fetch(&s_twin.blockMade, 1u, __ATOMIC_RELAXED);
@@ -3540,9 +3771,11 @@ static bool twinEnd(bool wait)
     if (s_twin.jobs == NULL) {
         return true;
     }
-    if (!rhi_create_pipelines_end(s_twin.jobs, wait, bp, NULL, NULL)) {
+    uint32_t threads = 1;
+    if (!rhi_create_pipelines_end(s_twin.jobs, wait, bp, s_twin.ms, &threads)) {
         return false;
     }
+    s_twin.threads = threads < 255u ? threads : 255u;
     s_twin.jobs = NULL;
     twinKeep(bp);
     return true;
@@ -3582,7 +3815,10 @@ static void twinBegin(void)
            limit, port/platform/gpu_hang.c ico_pipe_note_creating) */
         int w = snprintf(s_batchNote, sizeof(s_batchNote),
                          "creating %u pipelines of the %s in the background: %s", nb,
-                         (s_twin.bk[0].gs.nodual & RD_NODUAL_ONEPASS) ||
+                         rd__vl_key_is_lean(s_twin.bk[0].fs) ? "lean pixel entries"
+                         : rd__vpm_key_is_pm(s_twin.bk[0].fs) || rd__vez_key_is(s_twin.bk[0].fs)
+                             ? "premultiplied lean entries"
+                         : (s_twin.bk[0].gs.nodual & RD_NODUAL_ONEPASS) ||
                                  !(s_twin.bk[0].gs.nodual & (RD_NODUAL_NODISCARD | RD_NODUAL_FAST))
                              ? "one-pass blend"
                          : (s_twin.bk[0].gs.nodual & RD_NODUAL_FAST) ? "fast pixel build"
@@ -3602,10 +3838,22 @@ static void twinBegin(void)
            pictures */
         RhiPipeline bp[RD_FINISH_BATCH];
         for (uint32_t j = 0; j < nb; j++) {
+            const double t0 = rd__now_ms();
             bp[j] = rhi_create_pipeline(&s_twin.bd[j]);
+            s_twin.ms[j] = (float)(rd__now_ms() - t0);
         }
+        s_twin.threads = 1;
         twinKeep(bp);
     }
+}
+
+/* a unit that asks for pipelines through the queue is on: the discard-free
+   twins, the fast build, the one-pass blend, the lean entries, the
+   premultiplied passes' entries (rd_vu_pm.h: on with the lean entries off,
+   their keys were queued and never made) */
+static bool twinUsers(void)
+{
+    return rd__nd_on() || rd__fps_on() || rd__op_on() || rd__vl_on() || rd__vpm_on();
 }
 
 void rd__pipeline_twin_tick(bool wait)
@@ -3622,16 +3870,23 @@ void rd__pipeline_twin_tick(bool wait)
                 return;
             }
         }
-        if (!twinEnd(wait) || !wait) {
-            return; /* one step a picture in play */
+        if (!twinEnd(wait)) {
+            return;
         }
+        /* the batch taken: the next one begun in the same step (below), so
+           the workers are not left idle for a picture between batches
+           (rc50: the title's lean and premultiplied passes kept vu_np_ps
+           for some 150 pictures while the queue drained one batch every
+           other picture); still never waited for in play */
     }
-    if (s_twin.n == 0 || s_fin.on || s_fin.jobs != NULL ||
-        !(rd__nd_on() || rd__fps_on() || rd__op_on())) {
+    if (s_twin.n == 0 || s_fin.on || s_fin.jobs != NULL || !twinUsers()) {
         return;
     }
     if (!wait && (double)__atomic_load_n(&s_finHoldUs, __ATOMIC_ACQUIRE) / 1000.0 > rd__now_ms()) {
         return; /* the finisher's hold: a late game step or a slow picture */
+    }
+    if (twinFakeUnmade() == 1) {
+        return; /* the tests' queue that never makes them */
     }
     twinBegin();
     if (wait) {
@@ -3639,12 +3894,82 @@ void rd__pipeline_twin_tick(bool wait)
         /* the tests' waited path (ICO_RD_VU_NODISCARD=1, rd__nd_replay_begin):
            the whole queue, a batch at a time, so the next replay draws every
            pass the CPU gives a twin through it (play: one batch a picture) */
-        while (s_twin.n > 0 && s_twin.jobs == NULL &&
-               (rd__nd_on() || rd__fps_on() || rd__op_on()) && !s_createStopped) {
+        while (s_twin.n > 0 && s_twin.jobs == NULL && twinUsers() && !s_createStopped) {
             twinBegin();
             (void)twinEnd(true);
         }
     }
+}
+
+/* the tests' fake (rd_nodiscard.h rd__pipeline_twin_make_all; no setting):
+ * ICO_RD_TWIN_FAKE_UNMADE=once  the first waited make of a start-up check
+ *                               makes nothing (the phone's queue that had
+ *                               not made them yet), the next ones do;
+ *                               =1  none makes anything (a queue that never
+ *                               makes them);
+ * either way a gathering replay does not name a twin's key (the phone's
+ * check frames, whose own pipelines are not made while they gather: the
+ * entry's hook is reached only once they are, in a later replay); under =1
+ * the queue's own step begins no batch either */
+static int twinFakeUnmade(void)
+{
+    static int s_mode = -1;
+    if (s_mode < 0) {
+        const char *e = getenv("ICO_RD_TWIN_FAKE_UNMADE");
+        s_mode = e == NULL ? 0 : strcmp(e, "once") == 0 ? 2 : strcmp(e, "1") == 0 ? 1 : 0;
+    }
+    return s_mode;
+}
+
+uint32_t rd__pipeline_twin_queued(void)
+{
+    return s_twin.n + (s_twin.jobs != NULL ? s_twin.nb : 0u);
+}
+
+uint32_t rd__pipeline_twin_make_all(void)
+{
+    if (!g_rd.hasDevice || s_gatherOn) {
+        return rd__pipeline_twin_queued();
+    }
+    const int fake = twinFakeUnmade();
+    static bool s_fakedOnce;
+    if (fake == 1 || (fake == 2 && !s_fakedOnce)) {
+        s_fakedOnce = true;
+        return rd__pipeline_twin_queued(); /* the tests: nothing made this time */
+    }
+    finJoin(); /* one background set in flight at a time */
+    (void)twinEnd(true);
+    /* every queued key, a batch at a time, whatever unit is on (a start-up
+       check's own keys: twinUsers counts the units on in play, not the one
+       whose check runs) and whatever the finisher's hold */
+    while (s_twin.n > 0 && s_twin.jobs == NULL && !s_createStopped) {
+        const uint32_t before = s_twin.n;
+        twinBegin();
+        (void)twinEnd(true);
+        if (s_twin.n >= before) {
+            break; /* nothing taken from the queue: no room */
+        }
+    }
+    return rd__pipeline_twin_queued();
+}
+
+bool rd__pipeline_origin(uint32_t id, RdPipeOrigin *out)
+{
+    memset(out, 0, sizeof(*out));
+    out->ms = -1.0f;
+    if (id == 0u) {
+        return false;
+    }
+    for (uint32_t i = 0; i < s_used; i++) {
+        if (s_cache[i].pipe.id == id) {
+            *out = s_origin[i];
+            if (out->how == RD_PIPE_MADE_UNKNOWN) {
+                out->ms = -1.0f;
+            }
+            return true;
+        }
+    }
+    return false;
 }
 
 /* the batch in flight ended (its pipelines destroyed), the queue emptied */
@@ -4652,6 +4977,10 @@ RdKeyFamily rd__pipe_key_family(const RdPipeKeyInt *k)
     case RD_FS_BOX_REDUCE:
     case RD_FS_SHADOW_COUNT:
     case RD_FS_SHADOW_COUNT_LOAD:
+    case RD_FS_SCS3: /* the count by a fixed window (rd_count_straight.c) */
+    case RD_FS_SCS4:
+    case RD_FS_SCS5:
+    case RD_FS_SCS6:
         return RD_KF_SHADOW;
     case RD_FS_FOG:
     case RD_FS_FOG_BUFFER:
@@ -4665,6 +4994,10 @@ RdKeyFamily rd__pipe_key_family(const RdPipeKeyInt *k)
     case RD_FS_CRACK_FILL:
     case RD_FS_CRACK_COUNT:
     case RD_FS_CRACK_FILL1:
+    case RD_FS_CRACK_STRAIGHT_22:
+    case RD_FS_CRACK_STRAIGHT_32:
+    case RD_FS_FOG_STRAIGHT:
+    case RD_FS_FOG_CRACK:
         return RD_KF_FOG;
     case RD_FS_CRT_BLOOM:
     case RD_FS_CRT_BLUR:
@@ -4682,9 +5015,38 @@ RdKeyFamily rd__pipe_key_family(const RdPipeKeyInt *k)
     case RD_FS_FX_REDUCE:
     case RD_FS_FX_MBLUR:
     case RD_FS_FX_CONST:
+    case RD_FS_FX_MASK:
+    case RD_FS_FX_PLAIN:
+    case RD_FS_FX_BLEND:
+    case RD_FS_FX_BOX:
+    case RD_FS_FX_STRAIGHT_AURA:
+    case RD_FS_FX_STRAIGHT_MBLUR:
+    case RD_FS_GLS_PASTE:
+    case RD_FS_GLS_MASK:
+    case RD_FS_GLS_CONST:
+    case RD_FS_PL_PASTE: /* the paste's and the motion blur's lean entries (rd_post_lean.c) */
+    case RD_FS_PL_MBLUR:
+    case RD_FS_MBLUR_AXIS: /* the motion blur's inside by its table (rd_mblur_axis.c) */
+    case RD_FS_ADR_CONST:
+    case RD_FS_ADR_POINT:
+    case RD_FS_ADR_BILINEAR:
+    case RD_FS_ADR_MB_D1: /* the probes in the motion blur's pass (rd_adreno_rows.c) */
+    case RD_FS_ADR_MB_D4:
+    case RD_FS_ADR_MB_S1:
+    case RD_FS_ADR_MB_D1S1:
+    case RD_FS_ADR_MB_FULL:
+    case RD_FS_ADR_MB_NOLERP:
+    case RD_FS_FX_MBLUR_FORMS:
+    case RD_FS_FX_MBLUR_GATHER:
     case RD_FS_FX_LOCAL:
+    case RD_FS_FX_LOCAL_MBLUR:
     case RD_FS_FX_AURA_ROWS:
     case RD_FS_FX_AURA_SUM:
+    case RD_FS_AA0_ROWS9: /* the softening's rows into ROWS (rd_aa0_rows.c) */
+    case RD_FS_AA0_ROWS13:
+    case RD_FS_AURA_ROWS16: /* the aura's rows at fixed taps (rd_aura_rows.c) */
+    case RD_FS_AURA_ROWS24:
+    case RD_FS_AURA_ALPHA: /* the aura's AURA_WORK into WORK0 at fixed taps (rd_aura_alpha.c) */
         return RD_KF_FX;
     default:
         break;
@@ -4786,16 +5148,54 @@ static uint32_t enumerateAll(RdPipeKeyInt *out, uint32_t max)
     n = rd__enumerate_reachable_blur(out, max, n);
     n = rd__reduce_spec_keys(out, max, n); /* fx_reduce_ps's twin (rd_reduce_spec.c) */
     n = rd__mblur_spec_keys(out, max, n);  /* fx_mblur_ps's twin (rd_mblur_spec.c) */
+    n = rd__mblur_forms_keys(out, max, n); /* and its forms' (rd_mblur_forms.c) */
+    n = rd__mbg_keys(out, max, n);         /* and its gathers' (rd_mblur_gather.c) */
     /* the constant fold's alpha-alone twins (rd_const_spec.c), of the blur
      * family's keys of their form above */
     n = rd__const_spec_keys(out, max, n, n);
+    /* the glow's mask by its own entry (rd_mask_spec.c), of the blur
+     * family's alpha-alone keys above */
+    n = rd__mask_spec_keys(out, max, n, n);
+    /* the blur sprites without a blend by their own entry (rd_fx_plain.c) */
+    n = rd__fx_plain_keys(out, max, n, n);
+    /* the blended blur sprites with their destination read by their own
+     * entry (rd_fx_blend.c): the twins of the same fx_sprite_ps keys */
+    n = rd__fx_blend_keys(out, max, n, n);
+    /* the glow's reduction at fixed taps (rd_fx_box.c): the twins of
+     * fx_plain_ps's keys */
+    n = rd__fx_box_keys(out, max, n, n);
+    /* the straight-line entries (rd_fx_straight.c): the twins of fx_blend_ps's
+     * and the motion blur's keys, once their self-test passed */
+    n = rd__fx_straight_keys(out, max, n, n);
+    /* the glow's paste, its mask and the constant fold by straight-line
+     * entries (rd_glow_straight.c): the twins of their own entries' keys,
+     * once their self-test passed */
+    n = rd__glow_straight_keys(out, max, n, n);
+    /* the paste's and the motion blur's lean entries (rd_post_lean.c): the
+     * twins of their straight-line entries' keys above, once their self-test
+     * passed */
+    n = rd__post_lean_keys(out, max, n, n);
+    /* the motion blur's inside by its table (rd_mblur_axis.c): the twins of
+     * fx_straight_mblur_ps's keys above, once its self-test passed */
+    n = rd__mblur_axis_keys(out, max, n, n);
     /* the shadow composites' and levels' twins (rd_comp_spec.c), of every key
      * above of their forms, and the reduction's above 1x (rd_reduce_hw.c) */
     const uint32_t n0 = n;
     n = rd__comp_spec_keys(out, max, n, n0);
     n = rd__reduce_hw_keys(out, max, n, n0);
     /* and the softening's composite's (rd_soft_hw.c), the same module */
-    return rd__soft_hw_keys(out, max, n, n0);
+    n = rd__soft_hw_keys(out, max, n, n0);
+    /* and an untextured screen draw's (rd_flat_hw.c), sprite_flat_ps */
+    n = rd__flat_hw_keys(out, max, n, n0);
+    /* and a screen draw's above 1x (rd_a1x_hw.c), sprite_a1x_ps */
+    n = rd__a1x_hw_keys(out, max, n, n0);
+    /* and a textured draw's of sprite_ps or font_sheet_ps (rd_menu_lean.c),
+       once its self-test passed */
+    n = rd__mlean_keys(out, max, n, n0);
+    n = rd__soft_fold_keys(out, max, n); /* the softening in the reduction (rd_soft_fold.c) */
+    /* the straight-line entries' twins of the lean, the fold's and the
+       present's keys, once their self-tests passed (rd_sprite_straight.c) */
+    return rd__sstr_keys(out, max, n);
 }
 
 /* In the two-pass fallback every key is what rd__expand_no_dual
@@ -4908,7 +5308,8 @@ uint32_t rd__enumerate_reachable_fog(RdPipeKeyInt *out, uint32_t max, uint32_t n
     s.ds.blend = RD_BLEND_LERP_AS;
     /* the shader of the path the self-test picks, or the override; the
      * local read's where the profile has it (rd_fog_path.c) */
-    const int local = g_rd.profile.fogLocal && g_rd.fs[RD_FS_FOG_LOCAL].id != 0;
+    const int local = g_rd.profile.fogLocal &&
+                      (g_rd.fs[RD_FS_FOG_LOCAL].id != 0 || g_rd.fsNoDual[RD_FS_FOG_LOCAL].id != 0);
     static const int kPaths[3] = {RD_FOG_INPLACE, RD_FOG_BUFFER, RD_FOG_LOCAL};
     for (int j = 0; j < 2 + local; j++) {
         RdDrawPass dp[2];
@@ -4917,6 +5318,11 @@ uint32_t rd__enumerate_reachable_fog(RdPipeKeyInt *out, uint32_t max, uint32_t n
             n = rd__add_pipe_key(out, max, n, &dp[i].key);
         }
     }
+    /* the fog with SCENE's depth bound (rd_fog_early.c) */
+    n = rd__fog_early_keys(out, max, n);
+    /* the fog's one case by its own entry, once its self-test passed
+     * (rd_fog_straight.c) */
+    n = rd__fog_straight_keys(out, max, n, n);
     /* the crack filler before the fog above 1x (rd_crack_fill.c) */
     if (g_rd.fs[RD_FS_CRACK_FILL].id && g_rd.fs[RD_FS_CRACK_COUNT].id) {
         /* the fills, the count, and each fill's RGB alone (after the
@@ -4933,6 +5339,11 @@ uint32_t rd__enumerate_reachable_fog(RdPipeKeyInt *out, uint32_t max, uint32_t n
         }
         /* the fills' depth twins for list 11's pass (rd_fill11.c) */
         n = rd__fill11_enumerate(out, max, n);
+        /* the fog after the fill in its own pass (rd_fog_one.c) */
+        n = rd__fog_fill_keys(out, max, n, n);
+        /* the fill's inside by its straight-line entries, once their
+         * self-test passed (rd_crack_straight.c) */
+        n = rd__crack_straight_keys(out, max, n, n);
     }
     /* the MSAA epoch's single-sampled resolves into SCENE (rd_replay.c
      * msaaEnd): the colour and depth together, the depth alone */

@@ -13,6 +13,7 @@
 
 #include "rd_native.h"    /* the cut rule's counts (rd__native_lerp_take) */
 #include "rd_walk_cost.h" /* the 10 s line's clause */
+#include "rd_zfirst.h"    /* an alpha-test split by depth first */
 
 /* ------------------------------------------------------------- the plan */
 
@@ -25,10 +26,13 @@ int rd__cmdskip_plan_compute(const Replay *r, const RdStateBlock *s, const DrawS
      * VU keys (vs, the program, vu_ps or vu_texa_ps, the clip plane, the
      * twin without the planes at a fractional scale), the exact blend's and
      * the two-pass blend's expansion; their count */
-    RdDrawPass pl[2];
+    RdDrawPass pl[3];
     int npl = rd__plan_screen_draw(s, RD_PRIM_TRIANGLES, RD_SPACE_WORLD, ds->tc->format,
                                    ds->depthFmt, pl);
     rd__plan_screen_draw_alpha(s, as, pl, &npl); /* the command's As range (doVuDraw) */
+    /* an alpha-test split noted, and drawn by depth first where that is on
+       (rd_zfirst.h: three passes, the same bytes) */
+    npl = rd__zf_plan(s, as, r->dateStNow != 0, pl, npl);
     for (int i = 0; i < npl; i++) {
         /* the meshes' main shader serves every program (RD_PROG_PRELIT);
          * the sprites' keeps the particles' program */
@@ -45,8 +49,17 @@ int rd__cmdskip_plan_compute(const Replay *r, const RdStateBlock *s, const DrawS
         /* the pixel side at a fractional scale (rd_pixel_plan.c) */
         pl[i].key.fs = (uint8_t)rd__vu_pixel_fs((RdFsId)pl[i].key.fs, s, ds->tc, &pl[i]);
     }
-    /* the exact blend's passes, two passes without dual-source blend */
-    return rd__replay_expand_passes(r, pl, npl, dp);
+    /* the exact blend's passes, two passes without dual-source blend (the
+       expansion takes two passes a call: depth first's third after them) */
+    int m = rd__replay_expand_passes(r, pl, npl < 2 ? npl : 2, dp);
+    if (npl == 3) {
+        RdDrawPass ex[8];
+        const int k = rd__replay_expand_passes(r, &pl[2], 1, ex);
+        for (int i = 0; i < k && m < 8; i++) {
+            dp[m++] = ex[i];
+        }
+    }
+    return m;
 }
 
 /* ------------------------------------------------------------- the key */
@@ -87,13 +100,14 @@ bool rd__cmdskip_key(const Replay *r, const RdStateBlock *s, const DrawSetup *ds
     k->flags = (g_rd.profile.alphaPlan ? 1u << 0 : 0u) |
                (g_rd.profile.vuPlanesFrac ? 1u << 1 : 0u) | (g_rd.uber ? 1u << 2 : 0u) |
                (g_rd.uberPremul ? 1u << 3 : 0u) | (g_rd.uberDate ? 1u << 4 : 0u) |
-               (g_rd.hasDevice ? 1u << 5 : 0u) | (g_rd.fs[RD_FS_VU_NP].id ? 1u << 6 : 0u) |
+               (g_rd.hasDevice ? 1u << 5 : 0u) | (rd__vu_np_made() ? 1u << 6 : 0u) |
                (g_rd.fsDstAtt[RD_FS_VU_NP].id ? 1u << 7 : 0u) |
                (g_rd.fsDstAtt[RD_FS_VU_TEXA_NP].id ? 1u << 8 : 0u) | (g_rd.noDual ? 1u << 9 : 0u) |
                (g_rd.passMerge ? 1u << 10 : 0u) | (g_rd.dynBlend ? 1u << 11 : 0u) |
                (rd__alpha_merge_on() ? 1u << 12 : 0u) | (r->passOpen ? 1u << 13 : 0u) |
                (r->passReadable ? 1u << 14 : 0u) | (r->passStorage ? 1u << 15 : 0u) |
-               (r->dateStNow ? 1u << 16 : 0u) | (r->tileNow ? 1u << 17 : 0u);
+               (r->dateStNow ? 1u << 16 : 0u) | (r->tileNow ? 1u << 17 : 0u) |
+               (rd__zf_key_on() ? 1u << 18 : 0u);
     k->modes = (uint32_t)g_rd.dstMode | (uint32_t)g_rd.passSamples << 8;
     k->preset = (uint32_t)g_rd.settings.preset;
     const RdTargetRec *pc = rd__target_rec(r->passColor);
@@ -110,6 +124,7 @@ typedef struct PlanSlot {
     RdPlanKey key;
     uint8_t used, np;
     uint8_t onePass, opaque; /* the planner's counts it added */
+    uint8_t zf;              /* its alpha split's note (rd_zfirst.h rd__zf_last) */
     RdDrawPass dp[RD_CMDSKIP_PASSES];
 } PlanSlot;
 
@@ -260,6 +275,7 @@ int rd__cmdskip_plan(const Replay *r, const RdStateBlock *s, const DrawSetup *ds
         }
         g_rdPerf.alphaOnePass += e->onePass;
         g_rdPerf.alphaOpaque += e->opaque;
+        rd__zf_set_last(e->zf);
         s_kept++;
         return e->np;
     }
@@ -293,6 +309,7 @@ int rd__cmdskip_plan(const Replay *r, const RdStateBlock *s, const DrawSetup *ds
         e->np = (uint8_t)np;
         e->onePass = (uint8_t)(one1 - one0);
         e->opaque = (uint8_t)(opq1 - opq0);
+        e->zf = rd__zf_last();
         for (int i = 0; i < np; i++) {
             e->dp[i] = dp[i];
         }

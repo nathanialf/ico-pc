@@ -1,0 +1,10 @@
+# rd_aa0_pairs_ab (port/render/test/rd_aa0_pairs_ab.cmake): the softening's SCENE into AA0 with
+# the area box's x axis fetched by bilinear pairs (rd_aa0_pairs.c) against the box's every tap
+# loaded, at the Pixel 4 XL's setting (Enhanced 3040x1440 Full height: SCENE above 1x, AA0 at the
+# GS's size, the box on both axes).  A name a line.  Each fixture draws the softening (list 10:
+# SCENE into AA0, fixtures/lists/soft_hw.txt).
+#
+# the cards at 16:10: AA0 alone (level 64)
+fx-cards-189
+# the deja vu frame at 48:9: AA1 then AA0
+fx-deja

@@ -1,0 +1,12 @@
+# rd_a1x_hw_ab and rd_a1x_hw_sabotage (port/render/test/rd_a1x_hw_ab.cmake): textured screen draws
+# above 1x (the softening's SCENE into AA0 by the area box, by loads or with its x by bilinear
+# pairs) by sprite_a1x_ps against sprite_ps.  A name a line; a QUANTITY OP VALUE word declares what
+# the fixture shows at the Pixel 4 XL's setting (rd_fixture_list_props.cmake).  The fixtures whose
+# list 10 draws the softening (fixtures/lists/soft_hw.txt's).
+#
+# the lightning, 4:3
+fx-lightning-0300 a1x_hw_seen>=1 a1x_hw_taken>=1
+# the deja vu frame at 48:9
+fx-deja a1x_hw_seen>=1 a1x_hw_taken>=1
+# the cards at 16:10
+fx-cards-189 a1x_hw_seen>=1 a1x_hw_taken>=1

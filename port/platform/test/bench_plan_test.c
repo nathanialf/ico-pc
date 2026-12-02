@@ -17,7 +17,17 @@
  * verdict lines, the kept set over made-up runs of more pictures and stages
  * than places, with two mutations of its rule that must fail, the run's
  * order and the end line's stages; the flicker watch's pictures in it, its
- * verdict line, the end line's part and the let-go reason).
+ * verdict line, the end line's part and the let-go reason).  The paired
+ * schedule (ABBA, its serials and bounds), its arithmetic over made-up
+ * samples (each row's replay less its alternation's baseline replay at the
+ * same place, an excluded place left out, the median and quartiles, the
+ * alternations' range, the old delta on the same blocks), the check
+ * counters and flags (a removing row slower with a pass and 16.7 MB more
+ * flagged, a row straddling 0 inside the noise, a row that leaves nothing
+ * out never contradicted), the paired head line, the variant line's end and
+ * the CSV's new columns after the old 30; the host's choice of rows
+ * (bench_rows.h: families, parts of names without case, the baseline always,
+ * "all", the words, the refusals).
  */
 #include <math.h>
 #include <stdio.h>
@@ -25,6 +35,7 @@
 #include "bench_live.h"
 #include "bench_pic.h"
 #include "bench_plan.h"
+#include "bench_rows.h"
 
 static int fails;
 
@@ -121,7 +132,7 @@ static void testSchedule(void)
     CHECK(ico_bench_schedule(6, ICO_BENCH_ROUNDS + 1, 4, b, 64) == 0, "too many rounds");
     CHECK(ico_bench_schedule(6, 2, 0, b, 64) == 0, "every 0");
     CHECK(ico_bench_schedule(6, 2, 4, b, 15) == 0, "no room");
-    /* the window's: 48 variants, 3 rounds fit the block bound */
+    /* the window's: ICO_BENCH_VARIANTS variants, 3 rounds fit the block bound */
     static IcoBenchBlock big[ICO_BENCH_BLOCKS];
     CHECK(ico_bench_schedule(ICO_BENCH_VARIANTS, ICO_BENCH_ROUNDS, 4, big, ICO_BENCH_BLOCKS) > 0,
           "the largest schedule fits");
@@ -229,7 +240,8 @@ static void testResults(void)
                        "| picture 18.00 ms (18.00-18.00, n 3) | GPU 17.00 ms (17.00-17.00) | wait "
                        "6.00 ms | -2.50 ms against the baselines (rounds -2.50 to -2.50) | removed "
                        "7 | cuts: plan lamps, no volume 1, composites skipped 3, volumes merged 0, "
-                       "crack fills 1, SCENE presented 0") == 0,
+                       "crack fills 1, SCENE presented 0 | against its baselines: passes +0, draws "
+                       "+0, loaded +0.0 MB, stored +0.0 MB, pass area +0.00 Mpx") == 0,
           "variant: %s", line);
     ico_bench_variant_line(line, sizeof(line), &run, 0, &res[0]);
     CHECK(strstr(line, "| picture 21.00 ms (20.25-21.00, n 6) |") != NULL &&
@@ -259,7 +271,8 @@ static void testResults(void)
     ico_bench_csv_row(line, sizeof(line), &run, 1, &res[1], &d);
     CHECK(strcmp(line, "2,1,1234,\"without the fog\",1,7,14,500,25000,18.000,18.000,18.000,3,"
                        "17.000,17.000,17.000,3,6.000,-2.500,-2.500,-2.500,1,1.000,lamps,1,3,0,1,"
-                       "0,1") == 0,
+                       "0,1,0.00,0.00,0.000,0.0,0.0,0.00,0.00,0.000,0.000,0.000,0.000,0,0.000,"
+                       "0.000,0,0,0,none,none") == 0,
           "csv row: %s", line);
     /* the GPU stamps: none timed is not known, not "no" (the head line is
        written after the run) */
@@ -272,6 +285,374 @@ static void testResults(void)
     char small[16];
     ico_bench_variant_line(small, sizeof(small), &run, 1, &res[1]);
     CHECK(strlen(small) < sizeof(small), "a short buffer");
+}
+
+/* the paired schedule's sample: a picture time, the passes, the MB loaded,
+   excluded or not */
+static void pairSample(IcoBenchRun *run, int b, float pic, uint32_t passes, float loadMB,
+                       int excluded)
+{
+    IcoBenchSample *s = &run->s[b][run->ns[b]++];
+    memset(s, 0, sizeof(*s));
+    s->pictureMs = pic;
+    s->passes = passes;
+    s->draws = 100;
+    s->loadMB = loadMB;
+    s->storeMB = 30.0f;
+    s->areaMpx = 4.5f;
+    s->excluded = (uint8_t)excluded;
+    run->excluded += (uint32_t)excluded;
+}
+
+/* the paired schedule (ico_bench_schedule_pairs: ABBA, a serial an
+   alternation) and its arithmetic (each row's replay less its alternation's
+   baseline replay at the same place, an excluded one's place left out; the
+   median and quartiles of those, each alternation's median for the range),
+   the check counters against the baseline's, the flags, the lines and the
+   CSV's new columns after the old ones */
+static void testPairs(void)
+{
+    IcoBenchBlock b[64];
+    const int n = ico_bench_schedule_pairs(4, 3, b, 64);
+    CHECK(n == 18, "3 rows, 3 alternations, 2 halves: 18 blocks (%d)", n);
+    static const uint8_t want[6][3] = {{0, 0, 1}, {1, 0, 1}, {1, 1, 2},
+                                       {0, 1, 2}, {0, 2, 3}, {1, 2, 3}};
+    for (int i = 0; i < 6 && i < n; i++) {
+        CHECK(b[i].variant == want[i][0] && b[i].round == want[i][1] && b[i].pair == want[i][2],
+              "block %d: variant %u round %u pair %u, want %u %u %u", i, b[i].variant, b[i].round,
+              b[i].pair, want[i][0], want[i][1], want[i][2]);
+    }
+    CHECK(n == 18 && b[6].variant == 0 && b[7].variant == 2 && b[7].pair == 4 &&
+              b[17].variant == 3 && b[17].pair == 9,
+          "row 2 from serial 4, row 3's last half the row's (%u %u %u)", b[7].variant, b[7].pair,
+          b[17].pair);
+    CHECK(ico_bench_schedule_pairs(1, 3, b, 64) == 1 && b[0].variant == 0 && b[0].pair == 0,
+          "the baseline alone: one block");
+    CHECK(ico_bench_schedule_pairs(0, 3, b, 64) == 0, "no variant");
+    CHECK(ico_bench_schedule_pairs(4, 0, b, 64) == 0, "no alternation");
+    CHECK(ico_bench_schedule_pairs(4, ICO_BENCH_PAIRS_MAX + 1, b, 64) == 0, "too many");
+    CHECK(ico_bench_schedule_pairs(4, 3, b, 17) == 0, "no room");
+    static IcoBenchBlock big[ICO_BENCH_BLOCKS];
+    CHECK(ico_bench_schedule_pairs(ICO_BENCH_VARIANTS, ICO_BENCH_PAIRS_MAX, big, ICO_BENCH_BLOCKS) >
+              0,
+          "the largest paired schedule fits");
+
+    static IcoBenchRun run;
+    memset(&run, 0, sizeof(run));
+    run.frame = 1;
+    run.frames = 1;
+    run.kind = ICO_BENCH_PLAY3;
+    run.number = 77;
+    run.w = 2;
+    run.k = 3;
+    run.pairs = 2;
+    run.nVariants = 4;
+    snprintf(run.info[0].name, sizeof(run.info[0].name), "baseline");
+    snprintf(run.info[1].name, sizeof(run.info[1].name), "the softening not drawn");
+    run.info[1].removes = 1;
+    run.info[1].fam = ICO_BENCH_FAM_EFFECTS;
+    snprintf(run.info[2].name, sizeof(run.info[2].name), "list 3: the count not drawn");
+    run.info[2].removes = 1;
+    run.info[2].pin = 1;
+    run.info[2].fam = ICO_BENCH_FAM_SHADOWS;
+    snprintf(run.info[3].name, sizeof(run.info[3].name), "an entry the other way");
+    run.info[3].fam = ICO_BENCH_FAM_SCENE;
+    run.nBlocks = ico_bench_schedule_pairs(4, 2, run.block, ICO_BENCH_BLOCKS);
+    CHECK(run.nBlocks == 12, "12 blocks (%d)", run.nBlocks);
+    /* row 1: alternation 1 A B (A's third replay excluded), alternation 2 B A */
+    pairSample(&run, 0, 20.0f, 14, 50.0f, 0);
+    pairSample(&run, 0, 21.0f, 14, 50.0f, 0);
+    pairSample(&run, 0, 99.0f, 14, 50.0f, 1);
+    pairSample(&run, 1, 18.0f, 13, 40.0f, 0);
+    pairSample(&run, 1, 18.0f, 13, 40.0f, 0);
+    pairSample(&run, 1, 19.0f, 13, 40.0f, 0);
+    pairSample(&run, 2, 19.0f, 13, 40.0f, 0);
+    pairSample(&run, 2, 18.0f, 13, 40.0f, 0);
+    pairSample(&run, 2, 18.0f, 13, 40.0f, 0);
+    pairSample(&run, 3, 21.0f, 14, 50.0f, 0);
+    pairSample(&run, 3, 21.0f, 14, 50.0f, 0);
+    pairSample(&run, 3, 20.0f, 14, 50.0f, 0);
+    /* row 2: slower by 3 with a pass and a load more though it removes work */
+    for (int j = 0; j < 3; j++) {
+        pairSample(&run, 4, 21.0f, 14, 50.0f, 0);
+        pairSample(&run, 5, j == 2 ? 25.0f : 24.0f, 15, 66.7f, 0);
+        pairSample(&run, 6, j == 0 ? 23.0f : 24.0f, 15, 66.7f, 0);
+        pairSample(&run, 7, j == 0 ? 20.0f : 21.0f, 14, 50.0f, 0);
+    }
+    /* row 3: -1 in one alternation, +1 in the other: inside the noise */
+    for (int j = 0; j < 3; j++) {
+        pairSample(&run, 8, 20.0f, 14, 50.0f, 0);
+        pairSample(&run, 9, 19.0f, 14, 50.0f, 0);
+        pairSample(&run, 10, 21.0f, 14, 50.0f, 0);
+        pairSample(&run, 11, 20.0f, 14, 50.0f, 0);
+    }
+    IcoBenchResult res[4];
+    IcoBenchDrift d;
+    ico_bench_results(&run, res, &d);
+    /* row 1's differences: -2, -3 (the third place left out), then -2, -3, -2 */
+    CHECK(res[1].pair.n == 5 && near(res[1].pair.median, -2.0) && near(res[1].pair.q1, -3.0) &&
+              near(res[1].pair.q3, -2.0),
+          "row 1 paired: n %d median %f IQR %f %f", res[1].pair.n, res[1].pair.median,
+          res[1].pair.q1, res[1].pair.q3);
+    CHECK(res[1].pairRuns == 2 && near(res[1].pairLo, -2.5) && near(res[1].pairHi, -2.0),
+          "row 1 alternations: %d, %f to %f", res[1].pairRuns, res[1].pairLo, res[1].pairHi);
+    CHECK(near(res[1].dPasses, -1.0) && near(res[1].dLoadMB, -10.0) && near(res[1].dStoreMB, 0.0),
+          "row 1 counters: passes %f loaded %f stored %f", res[1].dPasses, res[1].dLoadMB,
+          res[1].dStoreMB);
+    /* the old delta on the same blocks: each half against its alternation's
+       baseline half (18 - 20.5, 18 - 21) */
+    CHECK(res[1].deltaRounds == 2 && near(res[1].delta, -2.75) && near(res[1].deltaLo, -3.0) &&
+              near(res[1].deltaHi, -2.5),
+          "row 1 delta %f (%d: %f to %f)", res[1].delta, res[1].deltaRounds, res[1].deltaLo,
+          res[1].deltaHi);
+    CHECK(res[1].flags == 0, "row 1: no flag (0x%x)", res[1].flags);
+    CHECK(res[2].pair.n == 6 && near(res[2].pair.median, 3.0) && near(res[2].pairLo, 3.0) &&
+              near(res[2].pairHi, 3.0) && near(res[2].dPasses, 1.0) &&
+              fabs(res[2].dLoadMB - 16.7) < 1e-4,
+          "row 2: median %f passes %f loaded %f", res[2].pair.median, res[2].dPasses,
+          res[2].dLoadMB);
+    CHECK(res[2].flags ==
+              (ICO_BENCH_FLAG_PASSES_UP | ICO_BENCH_FLAG_LOAD_UP | ICO_BENCH_FLAG_SLOWER),
+          "row 2 flagged: 0x%x", res[2].flags);
+    CHECK(res[3].flags == ICO_BENCH_FLAG_NOISE && near(res[3].pairLo, -1.0) &&
+              near(res[3].pairHi, 1.0),
+          "row 3 inside the noise: 0x%x (%f to %f)", res[3].flags, res[3].pairLo, res[3].pairHi);
+    /* the same differences for a row that leaves nothing out: never more
+       than the noise flag */
+    CHECK(ico_bench_flags_of(&res[2], 0) == 0, "not a removing row: no contradiction");
+    char words[96];
+    CHECK(strcmp(ico_bench_flag_words(res[2].flags | ICO_BENCH_FLAG_NOISE, words, sizeof(words)),
+                 "inside_noise+passes_up+loaded_up+slower") == 0 &&
+              strcmp(ico_bench_flag_words(0, words, sizeof(words)), "none") == 0,
+          "flag words: %s", words);
+    CHECK(res[0].pic.n == 17, "the baseline: every kept replay of its halves (%d)", res[0].pic.n);
+
+    char line[2048];
+    ico_bench_head_line(line, sizeof(line), &run, 900, 6000, "mailbox", 1);
+    CHECK(strcmp(line, "bench: frame 1 of 1: the first room in play (stage 3, the player in "
+                       "control; the motion blur where its switch is on) (frame 77, 900 commands, "
+                       "6000 KB): 4 variants, 2 alternations a row of the baseline's half and the "
+                       "row's (ABBA), each 2 replays passed over after the switch and 3 timed; "
+                       "present mode mailbox; GPU stamps yes") == 0,
+          "paired head: %s", line);
+    ico_bench_variant_line(line, sizeof(line), &run, 2, &res[2]);
+    CHECK(strstr(line, " | against its baselines: passes +1, draws +0, loaded +16.7 MB, stored "
+                       "+0.0 MB, pass area +0.00 Mpx | paired +3.00 ms (IQR +3.00 to +3.00, n 6; "
+                       "alternations +3.00 to +3.00, 2) | pinned: its commands passed over at "
+                       "the replay, every plan the baseline's | FLAGGED, not what its name says: "
+                       "passes_up+loaded_up+slower") != NULL,
+          "row 2's line: %s", line);
+    ico_bench_variant_line(line, sizeof(line), &run, 3, &res[3]);
+    CHECK(strstr(line, "| inside the noise") != NULL && strstr(line, "FLAGGED") == NULL,
+          "row 3's line: %s", line);
+    ico_bench_csv_header(line, sizeof(line));
+    CHECK(strcmp(line, "frame,kind,number,variant,knock,removed,passes,draws,triangles,picture_ms,"
+                       "picture_q1,picture_q3,picture_n,gpu_ms,gpu_q1,gpu_q3,gpu_n,wait_ms,"
+                       "delta_ms,delta_lo_ms,delta_hi_ms,delta_rounds,drift_ms,plan,no_volume,"
+                       "empty_composites,merged,crack_fills,present_scene,excluded,loaded_mb,"
+                       "stored_mb,area_mpx,d_passes,d_draws,d_loaded_mb,d_stored_mb,d_area_mpx,"
+                       "pair_ms,pair_q1_ms,pair_q3_ms,pair_n,pair_lo_ms,pair_hi_ms,pair_runs,"
+                       "removes,pinned,families,flags") == 0,
+          "csv head: the old 30 columns first, the new after: %s", line);
+    ico_bench_csv_row(line, sizeof(line), &run, 2, &res[2], &d);
+    const char *tail = strstr(line, ",none,0,0,0,0,0,1,");
+    CHECK(tail != NULL && strcmp(tail, ",none,0,0,0,0,0,1,66.70,30.00,4.500,1.0,0.0,16.70,0.00,"
+                                       "0.000,3.000,3.000,3.000,6,3.000,3.000,2,1,1,shadows,"
+                                       "passes_up+loaded_up+slower") == 0,
+          "csv row 2: %s", line);
+}
+
+/* the rows a host chooses (bench_rows.h) */
+static void testRows(void)
+{
+    IcoBenchRows r;
+    char why[256], words[256];
+    CHECK(ico_bench_rows_parse(NULL, &r, why, sizeof(why)) == 0 && !r.any &&
+              strcmp(r.text, "all") == 0,
+          "no ROWS: every row");
+    CHECK(ico_bench_rows_match(&r, "list 0: textures nearest", ICO_BENCH_FAM_SCENE) &&
+              ico_bench_rows_match(NULL, "x", 0),
+          "every row matches without a choice");
+    CHECK(ico_bench_rows_parse("effects+Motion_Blur_Off", &r, why, sizeof(why)) == 0 && r.any &&
+              r.fam == ICO_BENCH_FAM_EFFECTS && r.nWords == 1 &&
+              strcmp(r.word[0], "motion blur off") == 0,
+          "a family and a part of a name (%s)", why);
+    CHECK(ico_bench_rows_match(&r, "the softening not drawn (priced)", ICO_BENCH_FAM_EFFECTS),
+          "a row of the family");
+    CHECK(!ico_bench_rows_match(&r, "list 3: the shadow count's pass not drawn (priced)",
+                                ICO_BENCH_FAM_SHADOWS),
+          "a row of another family");
+    CHECK(ico_bench_rows_parse("glow,the_motion_blur_off", &r, why, sizeof(why)) == 0 &&
+              ico_bench_rows_match(&r, "The motion blur off: no swap, no draw",
+                                   ICO_BENCH_FAM_EFFECTS) &&
+              !ico_bench_rows_match(&r, "the motion blur by fx_sprite_ps", ICO_BENCH_FAM_EFFECTS) &&
+              ico_bench_rows_match(&r, "baseline", 0),
+          "a part of a name, without case; the baseline always");
+    CHECK(strcmp(ico_bench_rows_words(&r, words, sizeof(words)),
+                 "glow, rows named like \"the motion blur off\"") == 0,
+          "words: %s", words);
+    CHECK(ico_bench_rows_parse("glow+all", &r, why, sizeof(why)) == 0 && !r.any &&
+              strcmp(ico_bench_rows_words(&r, words, sizeof(words)), "every row") == 0,
+          "all: every row");
+    CHECK(strcmp(
+              ico_bench_fam_words(ICO_BENCH_FAM_SCENE | ICO_BENCH_FAM_NODUAL, words, sizeof(words)),
+              "scene+nodual") == 0 &&
+              strcmp(ico_bench_fam_words(0, words, sizeof(words)), "none") == 0,
+          "family words: %s", words);
+    CHECK(ico_bench_rows_parse("glow++scene", &r, why, sizeof(why)) == -1 &&
+              strstr(why, "an empty item") != NULL,
+          "an empty item: %s", why);
+    CHECK(ico_bench_rows_parse("a+b+c+d+e+f+g+h+i", &r, why, sizeof(why)) == -1 &&
+              strstr(why, "more than 8") != NULL,
+          "too many parts: %s", why);
+    CHECK(ico_bench_rows_parse("this_part_of_a_name_is_much_longer_than_its_bound_of_47", &r, why,
+                               sizeof(why)) == -1 &&
+              strstr(why, "longer than") != NULL,
+          "a part too long: %s", why);
+    CHECK(ico_bench_rows_parse("glow scene", &r, why, sizeof(why)) == -1 && strstr(why, "' '"),
+          "a space: %s", why);
+    /* the floor's rows (port/render/rd_floor.h): a family of their own, in every choice's all */
+    CHECK(
+        ico_bench_rows_parse("floor", &r, why, sizeof(why)) == 0 && r.any &&
+            r.fam == ICO_BENCH_FAM_FLOOR && r.nWords == 0 &&
+            ico_bench_rows_match(&r, "floor A: lists 0-2, the reduction and the present",
+                                 ICO_BENCH_FAM_FLOOR) &&
+            !ico_bench_rows_match(&r, "the softening not drawn (priced)", ICO_BENCH_FAM_EFFECTS) &&
+            ico_bench_rows_match(&r, "a planted fault", ICO_BENCH_FAM_ALL),
+        "floor: its rows alone (%s)", why);
+    CHECK(strcmp(ico_bench_fam_words(ICO_BENCH_FAM_ALL, words, sizeof(words)),
+                 "effects+scene+shadows+glow+nodual+floor+adreno") == 0 &&
+              strcmp(ico_bench_rows_words(&r, words, sizeof(words)), "floor") == 0,
+          "the floor's words: %s", words);
+    /* offered only where ROWS takes them: not without ROWS, not under all */
+    CHECK(ico_bench_rows_offer(&r, "floor E: every list's actions passed over",
+                               ICO_BENCH_FAM_FLOOR) &&
+              !ico_bench_rows_offer(NULL, "floor E: every list's actions passed over",
+                                    ICO_BENCH_FAM_FLOOR) &&
+              ico_bench_rows_offer(NULL, "the softening not drawn", ICO_BENCH_FAM_EFFECTS) &&
+              ico_bench_rows_offer(NULL, "a planted fault", ICO_BENCH_FAM_ALL),
+          "the floor's rows offered under floor alone");
+    CHECK(ico_bench_rows_parse("all", &r, why, sizeof(why)) == 0 &&
+              !ico_bench_rows_offer(&r, "floor A: lists 0-2", ICO_BENCH_FAM_FLOOR) &&
+              ico_bench_rows_parse("effects+floor_E", &r, why, sizeof(why)) == 0 &&
+              ico_bench_rows_offer(&r, "floor E: every list's actions passed over",
+                                   ICO_BENCH_FAM_FLOOR) &&
+              !ico_bench_rows_offer(&r, "floor A: lists 0-2", ICO_BENCH_FAM_FLOOR),
+          "all leaves them out; a part of a name takes its row");
+    /* the adreno rows (port/render/rd_adreno_rows.h): a family of their own, offered as the
+       floor's, only where ROWS takes them */
+    CHECK(ico_bench_rows_parse("adreno", &r, why, sizeof(why)) == 0 && r.any &&
+              r.fam == ICO_BENCH_FAM_ADRENO && r.nWords == 0 &&
+              ico_bench_rows_offer(&r, "adreno: the same empty draw at list 2's end",
+                                   ICO_BENCH_FAM_ADRENO) &&
+              !ico_bench_rows_offer(&r, "floor E: every list's actions passed over",
+                                    ICO_BENCH_FAM_FLOOR) &&
+              !ico_bench_rows_offer(&r, "the softening not drawn", ICO_BENCH_FAM_EFFECTS) &&
+              !ico_bench_rows_offer(NULL, "adreno: the same empty draw at list 2's end",
+                                    ICO_BENCH_FAM_ADRENO) &&
+              strcmp(ico_bench_rows_words(&r, words, sizeof(words)), "adreno") == 0,
+          "adreno: its rows alone, never without ROWS (%s)", why);
+    CHECK(ico_bench_rows_parse("all", &r, why, sizeof(why)) == 0 &&
+              !ico_bench_rows_offer(&r, "adreno: lists 0-2's blended draws without their Z write",
+                                    ICO_BENCH_FAM_ADRENO) &&
+              ico_bench_rows_parse("floor+adreno", &r, why, sizeof(why)) == 0 &&
+              r.fam == (ICO_BENCH_FAM_FLOOR | ICO_BENCH_FAM_ADRENO) &&
+              ico_bench_rows_offer(&r, "adreno: lists 0-2's blended draws without their Z write",
+                                   ICO_BENCH_FAM_ADRENO),
+          "all leaves the adreno rows out; floor+adreno takes both");
+}
+
+/* the floor's account (ico_bench_floor_line): each layer over the nearest one below it the run
+   has, the spread from the two rows' quartiles, the running total; the baseline closes the
+   picture and the passes; the other rows against A or the baseline */
+static void testFloor(void)
+{
+    static IcoBenchRun run;
+    memset(&run, 0, sizeof(run));
+    run.frame = 2;
+    run.pairs = 3;
+    run.nVariants = 7;
+    static IcoBenchResult res[7];
+    memset(res, 0, sizeof(res));
+    char line[1024];
+    snprintf(run.info[0].name, sizeof(run.info[0].name), "baseline");
+    CHECK(ico_bench_floor_line(line, sizeof(line), &run, res, 0) == 0 && line[0] == '\0',
+          "no floor row: no account");
+
+    /* the rows' places and paired differences (median, quartiles) */
+    static const struct {
+        int place;
+        double m, q1, q3;
+    } rows[6] = {
+        {ICO_BENCH_FLOOR_A, -20.0, -21.0, -19.0},  {ICO_BENCH_FLOOR_C, -38.0, -39.0, -37.0},
+        {ICO_BENCH_FLOOR_L3, -14.0, -15.0, -13.0}, {ICO_BENCH_FLOOR_E, -44.0, -45.0, -43.0},
+        {ICO_BENCH_FLOOR_D, -40.0, -41.0, -39.0},  {ICO_BENCH_FLOOR_X_COLOR, 2.0, 1.5, 2.5}};
+
+    res[0].pic.median = 48.0;
+    for (int v = 1; v < 7; v++) {
+        run.info[v].floor = (uint8_t)rows[v - 1].place;
+        run.info[v].fam = ICO_BENCH_FAM_FLOOR;
+        res[v].pair.n = 12;
+        res[v].pair.median = rows[v - 1].m;
+        res[v].pair.q1 = rows[v - 1].q1;
+        res[v].pair.q3 = rows[v - 1].q3;
+    }
+    res[4].flags = ICO_BENCH_FLAG_NOISE;
+    res[6].dLoadMB = 16.7;
+    res[6].dStoreMB = 16.7;
+    res[6].dPasses = 1.0;
+    static const char *const want[] = {
+        "bench: frame 2 | floor: the account of a picture of 48.00 ms (the baseline's median, 6 "
+        "floor rows): each row is the picture with layers left out, built on the one below; a "
+        "layer's time is its row's paired difference against the baseline less the one below's, "
+        "the spread from their quartiles",
+        "bench: frame 2 | floor | the picture: the passes of lists 0 to 2 and DISPLAY's with "
+        "nothing drawn in them, and the present (C) | 10.00 ms (9.00 to 11.00) | 10.00 ms of 48.00 "
+        "so far | passes +0, draws +0, loaded +0.0 MB, stored +0.0 MB",
+        "bench: frame 2 | floor | the picture: + list 0's draws (A: lists 0 to 2, the reduction, "
+        "the present) (A) | adds +18.00 ms over C (+16.00 to +20.00) | 28.00 ms of 48.00 so far | "
+        "passes +0, draws +0, loaded +0.0 MB, stored +0.0 MB",
+        "bench: frame 2 | floor | the picture: + list 3, the shadows (A3) | adds +6.00 ms over A "
+        "(+4.00 to +8.00) | 34.00 ms of 48.00 so far | passes +0, draws +0, loaded +0.0 MB, stored "
+        "+0.0 MB",
+        "bench: frame 2 | floor | the picture: + lists 11 and 12 (the baseline) (baseline) | adds "
+        "+14.00 ms over A3 (+13.00 to +15.00) | 48.00 ms of 48.00 so far | passes +0, draws +0, "
+        "loaded +0.0 MB, stored +0.0 MB",
+        "bench: frame 2 | floor | the passes: every list's actions passed over: the uploads, the "
+        "vertex pre-pass and the present (E) | 4.00 ms (3.00 to 5.00) | 4.00 ms of 48.00 so far | "
+        "passes +0, draws +0, loaded +0.0 MB, stored +0.0 MB | its row inside_noise",
+        "bench: frame 2 | floor | the passes: + every pass of the lists begun, loaded, cleared and "
+        "stored, nothing drawn in them (D) | adds +4.00 ms over E (+2.00 to +6.00) | 8.00 ms of "
+        "48.00 so far | passes +0, draws +0, loaded +0.0 MB, stored +0.0 MB",
+        "bench: frame 2 | floor | the passes: + every draw of the lists (the baseline) (baseline) | "
+        "adds +40.00 ms over D (+39.00 to +41.00) | 48.00 ms of 48.00 so far | passes +0, draws "
+        "+0, loaded +0.0 MB, stored +0.0 MB",
+        "bench: frame 2 | floor | the loads and stores: one pass more loading and storing SCENE's "
+        "colour, nothing drawn (X-colour) | changes +2.00 ms over the baseline (+1.50 to +2.50) | "
+        "passes +1, draws +0, loaded +16.7 MB, stored +16.7 MB",
+    };
+    const int nWant = (int)(sizeof(want) / sizeof(want[0]));
+    for (int i = 0; i < nWant; i++) {
+        CHECK(ico_bench_floor_line(line, sizeof(line), &run, res, i) > 0 &&
+                  strcmp(line, want[i]) == 0,
+              "floor line %d:\n  got  %s\n  want %s", i, line, want[i]);
+    }
+    CHECK(ico_bench_floor_line(line, sizeof(line), &run, res, nWant) == 0, "past the last line");
+    /* the rounds' schedule: the deltas and their range */
+    run.pairs = 0;
+    for (int v = 1; v < 7; v++) {
+        res[v].pair.n = 0;
+        res[v].delta = rows[v - 1].m;
+        res[v].deltaLo = rows[v - 1].q1;
+        res[v].deltaHi = rows[v - 1].q3;
+        res[v].deltaRounds = 2;
+    }
+    CHECK(ico_bench_floor_line(line, sizeof(line), &run, res, 0) > 0 &&
+              strstr(line, "rounds' difference against the baseline") != NULL &&
+              strstr(line, "the spread from their ranges") != NULL &&
+              ico_bench_floor_line(line, sizeof(line), &run, res, 2) > 0 &&
+              strstr(line, "| adds +18.00 ms over C (+16.00 to +20.00) |") != NULL,
+          "the rounds' account: %s", line);
 }
 
 /* the skip (the phone's pause bench "skipped by a tap" 0.2-0.3 s in: the
@@ -311,11 +692,13 @@ static void testStagePick(void)
 {
     IcoBenchPick p;
     ico_bench_pick_init(&p);
-    CHECK(ico_bench_stage_kind(42, 42, 43, 45, 3) == ICO_BENCH_BOAT &&
-              ico_bench_stage_kind(45, 42, 43, 45, 3) == ICO_BENCH_HALL45 &&
-              ico_bench_stage_kind(3, 42, 43, 45, 3) == ICO_BENCH_ROOM3 &&
-              ico_bench_stage_kind(7, 42, 43, 45, 3) == -1 &&
-              ico_bench_stage_kind(-1, -1, 43, 45, 3) == -1,
+    CHECK(ico_bench_stage_kind(42, 42, 43, 45, 3, 40) == ICO_BENCH_BOAT &&
+              ico_bench_stage_kind(45, 42, 43, 45, 3, 40) == ICO_BENCH_HALL45 &&
+              ico_bench_stage_kind(3, 42, 43, 45, 3, 40) == ICO_BENCH_ROOM3 &&
+              ico_bench_stage_kind(40, 42, 43, 45, 3, 40) == ICO_BENCH_DEJA &&
+              ico_bench_stage_kind(40, 42, 43, 45, 3, -1) == -1 &&
+              ico_bench_stage_kind(7, 42, 43, 45, 3, 40) == -1 &&
+              ico_bench_stage_kind(-1, -1, 43, 45, 3, -1) == -1,
           "stage kinds");
     uint32_t f = 100;
     int got = -2;
@@ -360,11 +743,220 @@ static void testStagePick(void)
     }
     CHECK(got == -1, "300 room pictures (%d)", got);
     CHECK(ico_bench_pick_stage(&p, ICO_BENCH_ROOM3, 5u, f++) == ICO_BENCH_ROOM3, "the room");
-    CHECK(ico_bench_kind_is_scene(ICO_BENCH_BOAT) && !ico_bench_kind_is_scene(ICO_BENCH_PAUSE) &&
-              !ico_bench_kind_is_scene(-1),
+    ico_bench_pick_done(&p, 1);
+    /* the deja vu scene: the hall's settle, then armed; a later picture
+       moves the arm (the window keeps it where an aura object is drawn) */
+    for (uint32_t i = 0; i < ICO_BENCH_HALL_SETTLE; i++) {
+        got = ico_bench_pick_stage(&p, ICO_BENCH_DEJA, 5u, f++);
+    }
+    CHECK(got == -1, "60 deja pictures (%d)", got);
+    got = ico_bench_pick_stage(&p, ICO_BENCH_DEJA, 5u, f++);
+    CHECK(got == ICO_BENCH_DEJA && p.armedFrame == f - 1, "the 61st arms the deja vu scene (%d)",
+          got);
+    got = ico_bench_pick_stage(&p, ICO_BENCH_DEJA, 1u, f++);
+    CHECK(got == ICO_BENCH_DEJA && p.armedFrame == f - 1, "a later deja picture moves it");
+    CHECK(ico_bench_kind_is_scene(ICO_BENCH_BOAT) && ico_bench_kind_is_scene(ICO_BENCH_DEJA) &&
+              !ico_bench_kind_is_scene(ICO_BENCH_PAUSE) &&
+              !ico_bench_kind_is_scene(ICO_BENCH_PLAY3) && !ico_bench_kind_is_scene(-1),
           "scene kinds");
+    CHECK(strcmp(ico_bench_kind_name(ICO_BENCH_DEJA),
+                 "the deja vu scene (stage 40, an aura object drawn)") == 0,
+          "deja name");
     CHECK(strcmp(ico_bench_kind_name(ICO_BENCH_ROOM3), "the first room (stage 3)") == 0,
           "room name");
+}
+
+/* the effects' play picture (ico_bench_pick_effects): none in the opening,
+   none before the settle or without all three effects, the first after it
+   armed, a later one moving the arm, another kind's arm first, used once
+   kept; the words */
+static void testEffectsPick(void)
+{
+    IcoBenchPick p;
+    ico_bench_pick_init(&p);
+    uint32_t f = 1;
+    CHECK(ico_bench_pick_effects(&p, 1, ICO_BENCH_FX_ALL, f++) == -1 && p.playPics == 0,
+          "the opening's pictures not counted");
+    int got = 0;
+    for (uint32_t i = 0; i < ICO_BENCH_EFFECTS_SETTLE; i++) {
+        got = ico_bench_pick_effects(&p, 0, ICO_BENCH_FX_ALL, f++);
+    }
+    CHECK(got == -1 && p.armed == -1, "60 pictures of play (%d)", got);
+    got = ico_bench_pick_effects(&p, 0, ICO_BENCH_FX_MBLUR | ICO_BENCH_FX_AURA, f++);
+    CHECK(got == -1 && p.armed == -1, "the softening missing (%d)", got);
+    got = ico_bench_pick_effects(&p, 0, ICO_BENCH_FX_ALL, f++);
+    CHECK(got == ICO_BENCH_EFFECTS && p.armedFrame == f - 1 && p.fxKept == ICO_BENCH_FX_ALL,
+          "all three after the settle arm it (%d)", got);
+    got = ico_bench_pick_effects(&p, 0, ICO_BENCH_FX_SOFTEN, f++);
+    CHECK(got == -1 && p.armed == ICO_BENCH_EFFECTS && p.armedFrame == f - 2,
+          "a picture without them leaves the arm (%d)", got);
+    got = ico_bench_pick_effects(&p, 0, ICO_BENCH_FX_ALL, f++);
+    CHECK(got == ICO_BENCH_EFFECTS && p.armedFrame == f - 1, "a later one moves it (%d)", got);
+    /* a scene's arm is not taken while the effects' waits, and the
+       effects' is not taken while a scene's waits */
+    CHECK(ico_bench_pick_stage(&p, ICO_BENCH_ROOM3, 5u, f++) == -1, "one arm at a time");
+    ico_bench_pick_done(&p, 1);
+    CHECK((p.used & (1u << ICO_BENCH_EFFECTS)) != 0 && p.armed == -1, "used once kept");
+    CHECK(ico_bench_pick_effects(&p, 0, ICO_BENCH_FX_ALL, f++) == -1, "not again");
+    IcoBenchPick q;
+    ico_bench_pick_init(&q);
+    q.armed = ICO_BENCH_BOAT;
+    for (uint32_t i = 0; i <= ICO_BENCH_EFFECTS_SETTLE; i++) {
+        got = ico_bench_pick_effects(&q, 0, ICO_BENCH_FX_ALL, f++);
+    }
+    CHECK(got == -1 && q.armed == ICO_BENCH_BOAT, "a scene's arm first (%d)", got);
+    char w[96];
+    CHECK(strcmp(ico_bench_fx_words(ICO_BENCH_FX_ALL, w, sizeof(w)),
+                 "the motion blur, the softening, the aura") == 0,
+          "words (%s)", w);
+    CHECK(strcmp(ico_bench_fx_words(ICO_BENCH_FX_AURA, w, sizeof(w)), "the aura") == 0,
+          "one word (%s)", w);
+    CHECK(strcmp(ico_bench_fx_words(0u, w, sizeof(w)), "none") == 0, "none (%s)", w);
+    CHECK(strcmp(ico_bench_kind_name(ICO_BENCH_EFFECTS),
+                 "a play picture with the effects (the motion blur, the softening and the "
+                 "aura, each where its switch is on)") == 0,
+          "the kind's name");
+    /* the switches: the motion blur Off (the Pixel 4 XL's rc29 and rc30
+       logs) leaves it out of the need, and a picture with the softening and
+       the aura then arms the kind */
+    CHECK(ico_bench_fx_need(1, 1) == ICO_BENCH_FX_ALL, "both on: all three");
+    CHECK(ico_bench_fx_need(0, 1) == (ICO_BENCH_FX_SOFTEN | ICO_BENCH_FX_AURA),
+          "the motion blur off");
+    CHECK(ico_bench_fx_need(0, 0) == ICO_BENCH_FX_AURA, "both off: the aura");
+    IcoBenchPick r;
+    ico_bench_pick_init(&r);
+    CHECK(r.fxNeed == ICO_BENCH_FX_ALL, "the init needs all three");
+    r.fxNeed = ico_bench_fx_need(0, 1);
+    for (uint32_t i = 0; i < ICO_BENCH_EFFECTS_SETTLE; i++) {
+        got = ico_bench_pick_effects(&r, 0, ICO_BENCH_FX_SOFTEN | ICO_BENCH_FX_AURA, f++);
+    }
+    CHECK(got == -1 && r.armed == -1, "the settle first (%d)", got);
+    got = ico_bench_pick_effects(&r, 0, ICO_BENCH_FX_AURA, f++);
+    CHECK(got == -1 && r.armed == -1, "the softening still needed (%d)", got);
+    got = ico_bench_pick_effects(&r, 0, ICO_BENCH_FX_SOFTEN | ICO_BENCH_FX_AURA, f++);
+    CHECK(got == ICO_BENCH_EFFECTS && r.fxKept == (ICO_BENCH_FX_SOFTEN | ICO_BENCH_FX_AURA),
+          "the softening and the aura arm it without the motion blur (%d)", got);
+}
+
+/* the first room in play (ico_bench_pick_play): counted only in real play
+   in the first room's stage, a run of ICO_BENCH_PLAY_SETTLE first, the
+   count started anew out of play (a camera shot, a pause) and the arm
+   dropped there; the motion blur held where the need asks for it, not
+   where its switch is off; one arm at a time; used once kept; its name and
+   ICO_BENCH_FRAMES holding every kind but the paused one's twin */
+static void testPlayPick(void)
+{
+    IcoBenchPick p;
+    ico_bench_pick_init(&p);
+    uint32_t f = 1;
+    int got = 0;
+    /* the boat and the first room's camera shot: play to the effects' pick,
+       not to this one */
+    for (uint32_t i = 0; i < 2u * ICO_BENCH_PLAY_SETTLE; i++) {
+        got = ico_bench_pick_play(&p, 0, 1, ICO_BENCH_FX_ALL, f++);
+    }
+    CHECK(got == -1 && p.play3Pics == 0 && p.armed == -1, "the camera shot not counted (%d)", got);
+    for (uint32_t i = 0; i < 2u * ICO_BENCH_PLAY_SETTLE; i++) {
+        got = ico_bench_pick_play(&p, 1, 0, ICO_BENCH_FX_ALL, f++);
+    }
+    CHECK(got == -1 && p.play3Pics == 0, "play in another stage not counted (%d)", got);
+    for (uint32_t i = 0; i < ICO_BENCH_PLAY_SETTLE; i++) {
+        got = ico_bench_pick_play(&p, 1, 1, ICO_BENCH_FX_ALL, f++);
+    }
+    CHECK(got == -1 && p.armed == -1 && p.play3Pics == ICO_BENCH_PLAY_SETTLE,
+          "the settle first (%d)", got);
+    got = ico_bench_pick_play(&p, 1, 1, ICO_BENCH_FX_AURA, f++);
+    CHECK(got == -1 && p.armed == -1, "the motion blur needed where it is on (%d)", got);
+    got = ico_bench_pick_play(&p, 1, 1, ICO_BENCH_FX_ALL, f++);
+    CHECK(got == ICO_BENCH_PLAY3 && p.armedFrame == f - 1, "armed after the settle (%d)", got);
+    got = ico_bench_pick_play(&p, 1, 1, ICO_BENCH_FX_ALL, f++);
+    CHECK(got == ICO_BENCH_PLAY3 && p.armedFrame == f - 1, "a later one moves it (%d)", got);
+    CHECK(ico_bench_pick_effects(&p, 0, ICO_BENCH_FX_ALL, f++) == -1 || p.armed == ICO_BENCH_PLAY3,
+          "one arm at a time");
+    got = ico_bench_pick_play(&p, 0, 1, ICO_BENCH_FX_ALL, f++);
+    CHECK(got == -1 && p.armed == -1 && p.play3Pics == 0, "out of play: dropped (%d)", got);
+    for (uint32_t i = 0; i <= ICO_BENCH_PLAY_SETTLE; i++) {
+        got = ico_bench_pick_play(&p, 1, 1, ICO_BENCH_FX_ALL, f++);
+    }
+    CHECK(got == ICO_BENCH_PLAY3, "armed again by the next run of play (%d)", got);
+    ico_bench_pick_done(&p, 1);
+    CHECK((p.used & (1u << ICO_BENCH_PLAY3)) != 0 && p.armed == -1, "used once kept");
+    CHECK(ico_bench_pick_play(&p, 1, 1, ICO_BENCH_FX_ALL, f++) == -1, "not again");
+    /* the motion blur Off: not needed */
+    IcoBenchPick q;
+    ico_bench_pick_init(&q);
+    q.fxNeed = ico_bench_fx_need(0, 1);
+    for (uint32_t i = 0; i <= ICO_BENCH_PLAY_SETTLE; i++) {
+        got = ico_bench_pick_play(&q, 1, 1, ICO_BENCH_FX_AURA, f++);
+    }
+    CHECK(got == ICO_BENCH_PLAY3, "the motion blur off: armed without it (%d)", got);
+    /* another kind armed first */
+    IcoBenchPick r;
+    ico_bench_pick_init(&r);
+    r.armed = ICO_BENCH_ROOM3;
+    for (uint32_t i = 0; i <= ICO_BENCH_PLAY_SETTLE; i++) {
+        got = ico_bench_pick_play(&r, 1, 1, ICO_BENCH_FX_ALL, f++);
+    }
+    CHECK(got == -1 && r.armed == ICO_BENCH_ROOM3, "the room's scene arm first (%d)", got);
+    CHECK(!ico_bench_kind_is_scene(ICO_BENCH_PLAY3), "not a scene kind");
+    CHECK(strcmp(ico_bench_kind_name(ICO_BENCH_PLAY3),
+                 "the first room in play (stage 3, the player in control; the motion blur where "
+                 "its switch is on)") == 0,
+          "the kind's name");
+    CHECK(ICO_BENCH_FRAMES >= ICO_BENCH_KINDS, "every kind fits a run (%d of %d)", ICO_BENCH_FRAMES,
+          ICO_BENCH_KINDS);
+}
+
+/* the arm's follow (ico_bench_pick_follow): an armed frame the ring let go
+   moves to the newest held frame when that is later; never with none held,
+   an older or the same newest, no arm, or the paused picture's arm; the
+   run's order puts the effects' frame first and keeps the rest as kept */
+static void testFollow(void)
+{
+    IcoBenchPick p;
+    ico_bench_pick_init(&p);
+    CHECK(ico_bench_pick_follow(&p, 50u, 1) == 0 && p.followed == 0, "no arm: nothing");
+    p.armed = ICO_BENCH_ROOM3;
+    p.armedFrame = 40u;
+    CHECK(ico_bench_pick_follow(&p, 50u, 0) == 0 && p.armedFrame == 40u, "none held");
+    CHECK(ico_bench_pick_follow(&p, 40u, 1) == 0 && p.armedFrame == 40u, "the same frame");
+    CHECK(ico_bench_pick_follow(&p, 39u, 1) == 0 && p.armedFrame == 40u, "an older one");
+    CHECK(ico_bench_pick_follow(&p, 45u, 1) == 1 && p.armedFrame == 45u && p.followed == 1,
+          "moved to the newest");
+    p.armed = ICO_BENCH_LAMPS_PLAIN;
+    CHECK(ico_bench_pick_follow(&p, 47u, 1) == 1 && p.armedFrame == 47u && p.followed == 2,
+          "an opening kind follows too");
+    p.armed = ICO_BENCH_EFFECTS;
+    CHECK(ico_bench_pick_follow(&p, 49u, 1) == 1 && p.armedFrame == 49u, "the effects' kind");
+    p.armed = ICO_BENCH_PAUSE;
+    CHECK(ico_bench_pick_follow(&p, 60u, 1) == 0 && p.armedFrame == 49u, "never the pause's");
+    const int kinds[4] = {ICO_BENCH_BOAT, ICO_BENCH_ROOM3, ICO_BENCH_EFFECTS, ICO_BENCH_PAUSE};
+    int order[4] = {-1, -1, -1, -1};
+    ico_bench_run_order(kinds, 4, order);
+    CHECK(order[0] == 2 && order[1] == 0 && order[2] == 1 && order[3] == 3,
+          "the effects first, the rest as kept (%d %d %d %d)", order[0], order[1], order[2],
+          order[3]);
+    /* the first room in play before the effects' frame, wherever it was kept */
+    const int k5[5] = {ICO_BENCH_BOAT, ICO_BENCH_EFFECTS, ICO_BENCH_HALL43, ICO_BENCH_PLAY3,
+                       ICO_BENCH_PAUSE};
+    int o5[5] = {-1, -1, -1, -1, -1};
+    ico_bench_run_order(k5, 5, o5);
+    CHECK(o5[0] == 3 && o5[1] == 1 && o5[2] == 0 && o5[3] == 2 && o5[4] == 4,
+          "the first room in play first, then the effects, the rest as kept (%d %d %d %d %d)",
+          o5[0], o5[1], o5[2], o5[3], o5[4]);
+    /* then the deja vu scene, then the opening's lamps pictures, then the
+       rest as kept */
+    const int k6[6] = {ICO_BENCH_DARK,         ICO_BENCH_LAMPS_PLAIN, ICO_BENCH_DEJA,
+                       ICO_BENCH_LAMPS_VOLUME, ICO_BENCH_PAUSE,       ICO_BENCH_EFFECTS};
+    int o6[6] = {-1, -1, -1, -1, -1, -1};
+    ico_bench_run_order(k6, 6, o6);
+    CHECK(o6[0] == 5 && o6[1] == 2 && o6[2] == 1 && o6[3] == 3 && o6[4] == 0 && o6[5] == 4,
+          "the effects, the deja vu scene, the lamps, the rest as kept (%d %d %d %d %d %d)", o6[0],
+          o6[1], o6[2], o6[3], o6[4], o6[5]);
+    const int none[2] = {ICO_BENCH_PAUSE, ICO_BENCH_DARK};
+    int o2[2] = {-1, -1};
+    ico_bench_run_order(none, 2, o2);
+    CHECK(o2[0] == 0 && o2[1] == 1, "no effects' frame: as kept");
 }
 
 static void testPic(void)
@@ -931,6 +1523,9 @@ int main(void)
     testLiveSpread();
     testLiveFlick();
     testStagePick();
+    testEffectsPick();
+    testFollow();
+    testPlayPick();
     testPic();
     testSkip();
     testPick();
@@ -938,6 +1533,9 @@ int main(void)
     testK();
     testQuantiles();
     testResults();
+    testPairs();
+    testRows();
+    testFloor();
     testUndo();
     if (fails) {
         printf("bench_plan_test: %d failures\n", fails);

@@ -81,11 +81,15 @@
 #include <string.h>
 
 #include "rd_alpha_drop.h" /* the composites' alpha passes: its scan */
+#include "rd_zero_cut.h"   /* lists 4-6's zero work: its scan */
+#include "rd_fog_early.h"  /* the fog's depth copy: its scan */
 #include "rd_lamps.h"
 #include "rd_layer.h"
 #include "rd_replay.h"
 #include "rd_shadow_box.h"
-#include "rd_shadowres.h" /* rd__shadow_count_end */
+#include "rd_shadowres.h"  /* rd__shadow_count_end */
+#include "rd_soft_fold.h"  /* the softening's composites: its scan and end */
+#include "rd_tail_depth.h" /* the last step's dead depth: its scan and verdict */
 #include "rd_upscale.h"
 
 /* the command the walk replays (rd_replay.c replayFrame), counted as the
@@ -105,6 +109,10 @@ typedef struct PlanDepth {
      * (PLAN_NONE: none) */
     uint32_t last, firstRead, firstClear;
     int firstList;
+    /* the last touch that is a read or a write other than a screen draw's,
+     * plus one (0: none; PLAN_AFTER with last's): from it on, a screen
+     * draw's write under Z ALWAYS is read by nothing (rd_tail_depth.c) */
+    uint32_t lastKept;
     bool dropped; /* its last pass begun so far dropped the store */
     /* fresh: its target is new this replay (clearPending: no replay before
      * wrote it); frameClear: the frame's own first clear of it (PLAN_NONE:
@@ -219,6 +227,7 @@ static PlanDepth *planDepth(uint32_t id, bool add)
     const bool effects = s_plan.effects && id == RD_TARGET_SCENE + 1u;
     if (effects || planHas(s_plan.keep, s_plan.nKeep, p->tex)) {
         p->last = PLAN_AFTER;
+        p->lastKept = PLAN_AFTER;
         p->why = effects ? RD_STORE_WHY_EFFECTS : RD_STORE_WHY_KEEP;
     }
     p->lastList = -1;
@@ -234,6 +243,9 @@ static void planTouch(uint32_t id, uint32_t ord, int l, bool read)
     }
     if (p->last != PLAN_AFTER) {
         p->last = ord + 1u;
+    }
+    if (p->lastKept != PLAN_AFTER && (read || s_plan.curType != RDC_SCREEN)) {
+        p->lastKept = ord + 1u;
     }
     p->lastIn = ord + 1u;
     p->lastType = s_plan.curType;
@@ -400,6 +412,9 @@ static void planLateAfter(uint32_t ord, int l, uint32_t i)
         if (p->lastIn < ord) {
             p->lastIn = ord;
         }
+        if (p->lastKept != PLAN_AFTER && p->lastKept < ord) {
+            p->lastKept = ord; /* a read (rd_tail_depth.c) */
+        }
         if (p->firstRead == PLAN_NONE || p->firstRead > ord - 1u) {
             p->firstRead = ord - 1u;
             p->firstList = l;
@@ -414,6 +429,7 @@ void rd__store_plan_scan(const RdFrame *f, int keep)
     rd__layer_scan(f, keep);      /* the display layer's plan (rd_layer.c; the upscaler only) */
     rd_cpu_mark(RD_CPU_U_LAYER);  /* the upload's phases (rd_cpu_phase.c) */
     rd__fades_fold_scan(f, keep); /* the sprites the reduction draws (rd_fades_fold.c) */
+    rd__soft_fold_scan(f, keep);  /* and the softening's composites (rd_soft_fold.c) */
     rd_cpu_mark(RD_CPU_U_FADES);
     rd__shadow_merge_scan_begin(); /* the resets the volumes' merge looks for */
     /* one walk of the lists for the passes' areas (after the fold, whose
@@ -439,9 +455,13 @@ void rd__store_plan_scan(const RdFrame *f, int keep)
     /* and the shadows' sources and composites (rd_shadow_box.c) */
     const bool box = rd__shadow_box_scan_begin(f);
     rd__adrop_scan_begin(f); /* the composites' alpha passes (rd_alpha_drop.c) */
+    rd__zc_scan_begin(f);    /* lists 4-6's zero work (rd_zero_cut.c) */
     /* and a shadow window with no volume (rd_no_volume.c: after the box's
      * roles, which it reads) */
     rd__no_volume_scan_begin(f, keep);
+    /* and the fog's depth: where its copy may be taken (rd_fog_early.c) */
+    rd__fog_early_scan_begin(f);
+    rd__tail_depth_scan_begin(f); /* the last step's dead depth (rd_tail_depth.c) */
     s_plan.n = s_plan.nUndef = 0;
     s_plan.full = false;
     s_plan.anyTouch = 0;
@@ -518,10 +538,14 @@ void rd__store_plan_scan(const RdFrame *f, int keep)
             }
             /* after the box's roles, which name the composites */
             rd__adrop_scan_cmd(f, c, &st, state, ord);
+            rd__zc_scan_cmd(f, c, &st, state, ord,
+                            l); /* the same rule, lists 4-6's (rd_zero_cut.c) */
             if (dateCut) {
                 rd__date_cut_scan_cmd(c, &st, state, ord);
             }
             rd__no_volume_scan_cmd(f, c, &st, state, ord);
+            rd__fog_early_scan_cmd(c, &st, state, ord, l);
+            rd__tail_depth_scan_cmd(c, &st, state, ord, l);
             if (state || !plan) {
                 continue;
             }
@@ -623,8 +647,10 @@ void rd__store_plan_scan(const RdFrame *f, int keep)
         rd__shadow_box_scan_end();
     }
     rd__adrop_scan_end();
+    rd__zc_scan_end();
     rd__no_volume_scan_end();
     if (!plan) {
+        (void)rd__tail_depth_scan_end(0, false, 0u, 0u, 0u, false); /* no plan: said */
         return;
     }
     rd__shadow_merge_scan_end();
@@ -653,6 +679,7 @@ void rd__store_plan_scan(const RdFrame *f, int keep)
         }
         planKeep(p->tex, p->target, f->number);
         p->last = PLAN_AFTER;
+        p->lastKept = PLAN_AFTER;
         p->why = RD_STORE_WHY_KEEP;
         if (s_carriedLogged < 4) {
             s_carriedLogged++;
@@ -664,6 +691,19 @@ void rd__store_plan_scan(const RdFrame *f, int keep)
                     was ? " (the replay before had dropped its last store: this picture may "
                           "show a depth left undefined)"
                         : "");
+        }
+    }
+    {
+        /* the last step's dead Z writes (rd_tail_depth.c): from SCENE depth's
+         * last kept touch on, the walk leaves a screen draw's write under Z
+         * ALWAYS out, so those writes are no touch here; the passes begun
+         * at or after the dead point load and store no depth */
+        PlanDepth *p = planDepth(rd_target(RD_TARGET_SCENE).id, false);
+        const bool after = p && (p->last == PLAN_AFTER || p->lastKept == PLAN_AFTER);
+        const uint32_t back = rd__tail_depth_scan_end(s_plan.mode, p != NULL, p ? p->last : 0u,
+                                                      p ? p->lastKept : 0u, s_plan.anyTouch, after);
+        if (p && !after && back != UINT32_MAX && back < p->last) {
+            p->last = back;
         }
     }
     planKeepNote();
@@ -896,6 +936,7 @@ void rd__store_plan_count_color(const RdTargetRec *c, RhiColorAttachment *a)
 void rd__store_plan_end(void)
 {
     rd__fades_fold_end();        /* a fold no reduction took (rd_fades_fold.c) */
+    rd__soft_fold_end();         /* the softening's likewise (rd_soft_fold.c) */
     rd__glow_fold_end();         /* the glow's likewise (rd_glow_fold.c) */
     rd__last_store_replay_end(); /* why a last touch's pass kept its store (rd_pass_cut.c) */
     rd__date_cut_end();          /* no run outside the walk (rd_date_cut.c) */

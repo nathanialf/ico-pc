@@ -78,6 +78,30 @@ if(ICO_RUN_TESTS AND TARGET rd_replay_tool AND Python3_FOUND)
     endif()
 endif()
 
+# rd_shadow_uncap_ab (test/rd_shadow_uncap_ab.cmake): the shadow levels at the
+# scene's scale above the cap of 3 (the rc bench's priced candidate
+# RD_BENCH_S_SHADOW_UNCAP, the tests' ICO_RD_SHADOW_FINE=uncap; never a
+# default) on test/fixtures/lists/shadow_uncap.txt at the PowerVR phone's and
+# the Pixel 4 XL's settings: the cap by default, one shadow at the scene's
+# scale with it lifted (levels above 3, more passes, SCENE changed), the
+# levels the CPU reference's (--fine-check), and the rc bench's row offered
+# and run.  No device: SKIP (77).
+if(ICO_RUN_TESTS AND TARGET rd_replay_tool)
+    file(MAKE_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/shadow_uncap_ab")
+    add_test(NAME rd_shadow_uncap_ab
+             COMMAND "${CMAKE_COMMAND}" -DTOOL=$<TARGET_FILE:rd_replay_tool>
+                     -DFIXTURE_TOOL=$<TARGET_FILE:rd_fixture_tool>
+                     "-DFIXTURES=${ICO_FIXTURE_DIR}" "-DFIXTURE_HELPERS=${ICO_FIXTURE_HELPERS}"
+                     "-DLIST=${ICO_FIXTURE_DIR}/lists/shadow_uncap.txt"
+                     "-DOUT=${CMAKE_CURRENT_BINARY_DIR}/shadow_uncap_ab"
+                     -P "${CMAKE_CURRENT_SOURCE_DIR}/test/rd_shadow_uncap_ab.cmake")
+    set_tests_properties(rd_shadow_uncap_ab PROPERTIES SKIP_REGULAR_EXPRESSION "SKIP:"
+                         TIMEOUT 7200)
+    if(ICO_SANITIZE MATCHES "address")
+        set_tests_properties(rd_shadow_uncap_ab PROPERTIES ENVIRONMENT "ASAN_OPTIONS=detect_leaks=0")
+    endif()
+endif()
+
 # rd_shadow_count_check, rd_shadow_count_check_sabotage
 # (test/rd_shadow_count_check.cmake): the check of the full-size count's
 # forms on the device at the first shadowed scene (rd_shadow_count.h): passed

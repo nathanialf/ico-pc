@@ -1,0 +1,81 @@
+/* rd_aura_cost.h: the rc bench's rows that split what the aura's move costs
+ * on a device without the local read, and what the pause menu's list 11
+ * costs (port/render/rd_aura_cost.c; docs/port/RENDER_PERF.md, "The aura's
+ * move and list 11 on the Adreno 640").
+ *
+ * Why.  On the Pixel 4 XL (Adreno 640, no local read) the rc29 bench's row
+ * "the aura with its break" took the paused picture from 115.8 to 76.1 ms
+ * a picture: the aura's move (rd_aura_move.h) was the slower form, though
+ * it was meant to save one end and begin of SCENE.  The code shows what
+ * differs (RENDER_PERF.md): both forms give that frame 20 passes and 241
+ * draws (the bench's own counts); the move draws the paste over every row
+ * of SCENE through fx_frame_ps, FEED128 sampled by the above-1x kernel and
+ * blended, where its break draws the rows whose source is proven alpha 0
+ * (1429 of 1440 there) as the alpha alone, untextured, and only the band's
+ * 11 rows as the paste (rd_fx_plan.c fxAuraSplitSnap).  Which of the
+ * textured rows, the kernel and the blend the time is spent on is not
+ * known; each mode here changes one of them on a kept frame, the move
+ * forced on (rd__aura_move_force), so the bench's rows measure it:
+ *   RD_AC_SPLIT      the moved paste split by rows as its break's is: the
+ *                    alpha alone (the constant fold, its key in the
+ *                    start-up set) over the rows rd_aura_paste.c proved
+ *                    alpha 0, the move's blend over the band's rows; the
+ *                    same bytes as the move (a' 0 there: Cd kept, alpha 0)
+ *   RD_AC_GS_TAPS    the moved paste reading FEED128 by the GS's own taps
+ *                    (its bilinear: four loads), not the above-1x kernel
+ *                    (priced: the picture changes)
+ *   RD_AC_UNBLENDED  the moved paste with the blend off: its premultiplied
+ *                    term and factor written over SCENE (priced)
+ *   RD_AC_L11_JOIN   list 11's draws that use no depth joining the open
+ *                    pass on SCENE without its depth (rd_late_pass.c
+ *                    rd__late_pass_join, VD-31), here where the fx plan
+ *                    does not read by the local read (priced: VD-31's
+ *                    looks-the-same bound was measured on the local read's
+ *                    profile)
+ * and one row with no mode: list 11's draws not drawn (a knock-out of the
+ * list's actions, rd_bench.c), the pause menu's whole cost.
+ *
+ * Safety: every mode draws through pipelines and pass kinds today's paths
+ * use (the alpha alone's and the move's keys are in the start-up set where
+ * the move's self-test ran; GS_TAPS and UNBLENDED change the DrawCB's
+ * flags or the blend state of the move's key, made at first use outside
+ * the set like any key the set missed); the move's rows are offered only
+ * where its self-test passed, which a start after a lost one does not run
+ * (ICO_LOSS_ROW), and the join's only where no loss step is set.
+ *
+ * Set by the bench alone (rd__aura_cost_force, restored to RD_AC_NONE after
+ * each variant): no config key, no player setting.  The first draw a mode
+ * changes is logged once a mode ("aura cost: ..."), the tests' proof that
+ * the row did what it says. */
+#ifndef PORT_RENDER_RD_AURA_COST_H
+#define PORT_RENDER_RD_AURA_COST_H
+
+#include <stdbool.h>
+#include <stdint.h>
+
+#ifdef __cplusplus
+extern "C" {
+#endif
+
+enum { RD_AC_NONE = 0, RD_AC_SPLIT, RD_AC_GS_TAPS, RD_AC_UNBLENDED, RD_AC_L11_JOIN, RD_AC_COUNT };
+
+/* the bench (rd_bench.c): a mode, RD_AC_NONE back */
+void rd__aura_cost_force(int mode);
+int rd__aura_cost_mode(void);
+/* what the mode does, for its line */
+const char *rd__aura_cost_text(int mode);
+/* mode in force (noted as taken: its line once) */
+bool rd__aura_cost_take(int mode);
+/* mode in force but its moved paste not changed, why (its line once: "aura
+   cost: TEXT: not taken on this frame: WHY (the rc bench's row; replay N;
+   reported once)"), so a row that priced nothing says so */
+void rd__aura_cost_kept(int mode, const char *why);
+/* whether a start after a lost one set the loss ladder (ICO_LOSS_ROW): the
+   join's row is not offered then */
+bool rd__aura_cost_lost(void);
+
+#ifdef __cplusplus
+}
+#endif
+
+#endif

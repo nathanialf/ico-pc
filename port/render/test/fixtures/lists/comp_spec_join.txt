@@ -1,0 +1,17 @@
+# Fixtures rd_comp_spec_ab and rd_comp_spec_sabotage replay after
+# lists/comp_spec.txt (port/render/test/rd_comp_spec_ab.cmake, LIST2): frames
+# whose draws of the forms join another command's run, fixture names of this
+# repository (port/render/test/fixtures/NAME.rdfix), a name a line, then the
+# line's own properties (rd_fixture_list_props.cmake: the fixture was made for
+# the VU families and declares none of this test's quantities).
+#
+# list 11's 2D sprites (commands 334 and 344, 450 and 460): textured MODULATE
+# with TCC, LERP As, no Z write, the same texture, state and scissor, only
+# state commands between, so each second one joins the first one's run
+# (rd_replay.c joinsRun).  Their As is 0x7F everywhere (the fixture's
+# "gradient" art: alpha 0x80; the vertices' 0x7F), so the alpha planner keeps
+# the blend (rd_alpha_plan.c blendRule: a factor of exactly 0x80 or 0 turns it
+# off, and with it the composite's form).  fx-vu-plain-0300's list 11 pair,
+# listed here before, has vertex alpha 0x80: As 0x80, the blend planned off,
+# not a draw of the forms, so it never joined.
+fx-vu-3112 comp_spec_seen>=1 comp_spec_taken>=1 comp_spec_joined>=1

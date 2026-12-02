@@ -114,7 +114,10 @@ void rd__opc_take(RdDrawPass *ex, int *ne)
         !rd__shadow_box_comp_alpha(&hi) || rd__comp_spec_testing() || envOff()) {
         return;
     }
-    const bool on = rd__op_triable();
+    /* the rc bench's rows without dual-source blending take it as play's
+       one-pass blend would (rd_nodual_bench.h), outside the judge */
+    const bool judged = rd__op_triable();
+    const bool on = judged || rd__op_bench_forced();
     const bool sab = sabotage();
     const RdPipeKeyInt t = rd_opc_key(&ex[0].key, sab);
     /* the pipelines asked for only for a pair the proof takes */
@@ -125,7 +128,7 @@ void rd__opc_take(RdDrawPass *ex, int *ne)
             const RdPipeKeyInt tw = rd__comp_spec_twin(&t);
             m = made(&tw);
         }
-        why = rd_opc_why(ex, *ne, hi, on, m, rd__ab_off(RD_AB_ONEPASS), g_rd.passSamples);
+        why = rd_opc_why(ex, *ne, hi, on, m, judged && rd__ab_off(RD_AB_ONEPASS), g_rd.passSamples);
     }
     if (why < 0) {
         return;
@@ -134,9 +137,9 @@ void rd__opc_take(RdDrawPass *ex, int *ne)
     if (why != RD_OP_ONE) {
         add(&s_block.refused[why], &s_run.refused[why], 1u);
     }
-    if (on && (why == RD_OP_ONE || why == RD_OP_TRIAL)) {
+    if (judged && (why == RD_OP_ONE || why == RD_OP_TRIAL)) {
         rd__ab_used(RD_AB_ONEPASS); /* a replay the rule changes (its off arm: would have) */
-    } else if (on && why == RD_OP_UNMADE) {
+    } else if (judged && why == RD_OP_UNMADE) {
         rd__ab_unused(RD_AB_ONEPASS);
         rd__ab_unmade();
     }
@@ -208,4 +211,13 @@ int rd__opc_stats_text(char *out, size_t cap)
     return snprintf(out, cap,
                     "one-pass composites: %llu of %llu shadow composites' pairs in one pass (%s)",
                     (unsigned long long)s_run.one, (unsigned long long)s_run.pairs, kept);
+}
+
+void rd__opc_run_counts(uint64_t *pairs, uint64_t *one, uint64_t *refused)
+{
+    *pairs = __atomic_load_n(&s_run.pairs, __ATOMIC_RELAXED);
+    *one = __atomic_load_n(&s_run.one, __ATOMIC_RELAXED);
+    for (int i = 0; i < RD_OP_REASONS; i++) {
+        refused[i] = __atomic_load_n(&s_run.refused[i], __ATOMIC_RELAXED);
+    }
 }

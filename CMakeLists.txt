@@ -496,6 +496,20 @@ if(Python3_FOUND)
     # the reader of an rc's cut watch's tile means (tools/cut_watch_read.py,
     # docs/port/ANDROID_DIAGNOSTICS_CUTS.md; no build, no game)
     add_test(NAME cut_watch_read COMMAND "${Python3_EXECUTABLE}" -I "${CMAKE_SOURCE_DIR}/tools/cut_watch_read.py" --selftest)
+    # the host's side of an rc build's remote (tools/phone_run.py,
+    # docs/port/ANDROID_REMOTE.md) against a fake adb written into the build
+    # folder: the waits, the timeouts, the phone's health, the reconnect by
+    # mDNS, the manifest's pull, the plans end to end, set and restore, a
+    # sequence and a release build's check (no phone, no game)
+    add_test(NAME phone_run COMMAND "${Python3_EXECUTABLE}" -I "${CMAKE_SOURCE_DIR}/tools/test/phone_run_test.py"
+             WORKING_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}")
+    # the reader of the phone's runs (tools/phone_report.py,
+    # docs/port/ANDROID_REMOTE.md) over made-up runs written into the build
+    # folder: both CSV layouts, a failed run's partial files, the verdicts
+    # and the compare, the staircase, the frame rate and the settings (no
+    # phone, no game)
+    add_test(NAME phone_report COMMAND "${Python3_EXECUTABLE}" -I "${CMAKE_SOURCE_DIR}/tools/test/phone_report_test.py"
+             WORKING_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}")
     # no test list or test script names a path outside the repository
     # (tools/check_test_paths.py, its allow-list of the lists not converted to
     # committed fixtures yet, docs/port/TESTING_FIXTURES.md; no build, no game)
@@ -559,17 +573,23 @@ if(Python3_FOUND)
     add_test(NAME rc_tools_gate
              COMMAND "${Python3_EXECUTABLE}" -I "${CMAKE_SOURCE_DIR}/tools/check_rc_text.py" --selftest)
     # (the row's text is in the menus' tables, which the window build links;
-    # a headless rc build is not checked for it)
-    if(TARGET ico_pc AND NOT ANDROID AND NOT CMAKE_CROSSCOMPILING AND
-       (NOT ICO_RC_TOOLS OR NOT ICO_HEADLESS))
+    # a headless rc build is not checked for it). The program is read, never
+    # run, so an Android (libmain.so) or other cross build is checked too.
+    if(TARGET ico_pc AND (NOT ICO_RC_TOOLS OR NOT ICO_HEADLESS))
         if(ICO_RC_TOOLS)
             set(_ico_rc_expect present)
         else()
             set(_ico_rc_expect absent)
         endif()
+        # a headless ico_pc links no renderer, so the native draw's start line
+        # the checker asks of every program with one is not in it
+        set(_ico_rc_headless "")
+        if(ICO_HEADLESS)
+            set(_ico_rc_headless --headless)
+        endif()
         add_test(NAME rc_tools_binary
                  COMMAND "${Python3_EXECUTABLE}" -I "${CMAKE_SOURCE_DIR}/tools/check_rc_text.py"
-                         --expect ${_ico_rc_expect} "$<TARGET_FILE:ico_pc>")
+                         ${_ico_rc_headless} --expect ${_ico_rc_expect} "$<TARGET_FILE:ico_pc>")
     endif()
 endif()
 
@@ -698,6 +718,7 @@ if(TARGET ico_pc AND NOT ICO_HEADLESS)
                                   port/platform/window_bones.c
                                   port/platform/window_pipe_finish.c
                                   port/platform/window_display_rate.c
+                                  port/platform/window_settle.c
                                   port/platform/window_present_fallback.c
                                   port/platform/window_stall.c
                                   port/platform/window_thermal.c
@@ -725,12 +746,31 @@ if(TARGET ico_pc AND NOT ICO_HEADLESS)
                                       port/platform/capture_trigger.c
                                       port/platform/window_bench.c
                                       port/platform/bench_plan.c
+                                      port/platform/bench_rows.c
                                       port/platform/bench_pic.c
                                       port/platform/bench_live.c
                                       port/platform/window_live.c
                                       port/render/rd_bench_run.c
                                       port/render/rd_bench_live.c
                                       port/render/rd_bench_why.c)
+        # the remote a host drives the phone through over adb: commands in,
+        # the status and the bench's manifest out (window_remote.h,
+        # docs/port/ANDROID_REMOTE.md), the rc paths' states it reports
+        # (rd_rc_paths.h), and the title's presses of issue 179's test build
+        # it reuses (diag179_plan.c, in the renderer's library already in
+        # that variant)
+        target_sources(ico_pc PRIVATE port/platform/window_remote.c
+                                      port/platform/remote_cmd.c
+                                      port/platform/remote_status.c
+                                      port/render/rd_rc_paths.c)
+        # the held frames the remote asks for: named moments and each
+        # stage's slowest picture kept for the bench (window_held.h,
+        # bench_held.h)
+        target_sources(ico_pc PRIVATE port/platform/window_held.c
+                                      port/platform/bench_held.c)
+        if(NOT ICO_DIAG179)
+            target_sources(ico_pc PRIVATE port/platform/diag179_plan.c)
+        endif()
         if(ICO_DIAG179)
             # issue 179's test build (window_diag179.h), in place of the bench
             target_sources(ico_pc PRIVATE port/platform/window_diag179.c)

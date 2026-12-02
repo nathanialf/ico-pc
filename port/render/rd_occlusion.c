@@ -25,6 +25,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include "rd_internal.h"
+#include "rd_nodual_count.h"
 #include "rd_replay.h"
 
 uint32_t g_rdDrawOwner;
@@ -60,6 +61,11 @@ void rd__occlusion_arm(int list)
     }
     s_occ.list = list;
     s_occ.armed = true;
+}
+
+bool rd__occlusion_armed(void)
+{
+    return s_occ.armed;
 }
 
 /* the command's entry, the table grown to hold it; NULL when it cannot be */
@@ -127,6 +133,7 @@ void rd__replay_draw(RhiCommandList cl, uint32_t vertexCount, uint32_t firstVert
     if (g_rdWin.first && !rd__win_take()) {
         return;
     }
+    rd__ndc_draw(); /* the two-pass blend's draws by module (rd_nodual_count.h) */
     const int q = s_occ.armed ? occBegin(cl, vertexCount, instanceCount) : -1;
     rhi_cmd_draw(cl, vertexCount, firstVertex, instanceCount);
     occEnd(cl, q);
@@ -138,6 +145,7 @@ void rd__replay_draw_indexed(RhiCommandList cl, uint32_t indexCount, uint32_t fi
     if (g_rdWin.first && !rd__win_take()) {
         return;
     }
+    rd__ndc_draw();
     const int q = s_occ.armed ? occBegin(cl, indexCount, instanceCount) : -1;
     rhi_cmd_draw_indexed(cl, indexCount, firstIndex, vertexOffset, instanceCount);
     occEnd(cl, q);

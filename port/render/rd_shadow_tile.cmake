@@ -66,3 +66,9 @@ if(ICO_RUN_TESTS AND TARGET rd_replay_tool)
         set_tests_properties(rd_shadow_tile_ab PROPERTIES ENVIRONMENT "${_tl_env}")
     endif()
 endif()
+
+# the shadow tiles on DATE's snapshot path (rd_snap_tile.c) and their tests
+include("${CMAKE_CURRENT_LIST_DIR}/rd_snap_tile.cmake")
+
+# the shadow count and composites over the volumes' rectangles (rd_shadow_rects.c) and their tests
+include("${CMAKE_CURRENT_LIST_DIR}/rd_shadow_rects.cmake")

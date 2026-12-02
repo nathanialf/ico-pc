@@ -17,6 +17,11 @@
  *            cut of a fused command; the classes from the arms' verdicts
  *            (C used only with A and B passed or nothing fused; A's failure
  *            puts nothing in use; C's failure leaves A's class)
+ *   cuts     a code 36 cut drawn apart and proven in front of the eye:
+ *            "class not in use" until the check's proven-cut frame passed
+ *            (a kick drawn apart admitted meanwhile), admitted under arm A
+ *            and after a passed frame, kept for the run after a failed
+ *            one, taken under =plain (rd_op_apart_safe)
  *   take     the run's choice (ICO_RD_ONEPASS=full, no device): a plain
  *            pair in one pass (the alpha pass dropped, the colour key with
  *            A and the bit), a fused kick and a fused command's cut kept,
@@ -214,6 +219,47 @@ static void classes(void)
                            false, false));
     CHECK(strcmp(rd_op_classes_name(0u), "none") == 0);
     CHECK(strcmp(rd_op_classes_name(RD_OP_PLAIN), "the pairs outside code 36") == 0);
+    /* the class that admits a pair (rd_op_admit): its own where in use; a
+       code 36 cut or kick drawn apart and safe under the plain class (where
+       apart is on); never a fused pair (class 0), never an unsafe one, never
+       without the plain class */
+    const uint32_t PL = RD_OP_PLAIN, CU = RD_OP_CUT;
+    CHECK(rd_op_admit(PL, PL, true, true) == PL);
+    CHECK(rd_op_admit(PL, PL, false, true) == PL); /* the eye rule after it */
+    CHECK(rd_op_admit(PL, 0u, true, true) == 0u);
+    CHECK(rd_op_admit(CU, PL, true, true) == PL);
+    CHECK(rd_op_admit(CU, PL, false, true) == 0u);
+    CHECK(rd_op_admit(CU, PL, true, false) == 0u);
+    CHECK(rd_op_admit(CU, PL | CU, false, false) == CU); /* arm C's */
+    CHECK(rd_op_admit(CU, 0u, true, true) == 0u);
+    CHECK(rd_op_admit(0u, PL | CU, true, true) == 0u);
+    const uint32_t kick =
+        rd_op_class_of((uint32_t)ICO_VU_CLIP_SCISSOR | (uint32_t)ICO_VU_KICK_ONLY, false);
+    CHECK(rd_op_admit(kick, PL,
+                      rd_op_safe_draw((uint32_t)ICO_VU_CLIP_SCISSOR | (uint32_t)ICO_VU_KICK_ONLY,
+                                      false, false),
+                      true) == PL);
+    const uint32_t cut =
+        rd_op_class_of((uint32_t)ICO_VU_CLIP_SCISSOR | (uint32_t)ICO_VU_CUT_ONLY, false);
+    CHECK(rd_op_admit(cut, PL,
+                      rd_op_safe_draw((uint32_t)ICO_VU_CLIP_SCISSOR | (uint32_t)ICO_VU_CUT_ONLY,
+                                      false, false),
+                      true) == 0u);
+    CHECK(rd_op_admit(cut, PL,
+                      rd_op_safe_draw((uint32_t)ICO_VU_CLIP_SCISSOR | (uint32_t)ICO_VU_CUT_ONLY,
+                                      false, true),
+                      true) == PL); /* a cut proven in front of the eye */
+    /* ... but only once the device drew one (rd_op_apart_safe, the second
+       review's M2): a kick drawn apart whatever; a proven cut not before */
+    const uint32_t cutB = (uint32_t)ICO_VU_CLIP_SCISSOR | (uint32_t)ICO_VU_CUT_ONLY;
+    const uint32_t kickB = (uint32_t)ICO_VU_CLIP_SCISSOR | (uint32_t)ICO_VU_KICK_ONLY;
+    CHECK(rd_op_apart_safe(kickB, false, false, false));
+    CHECK(!rd_op_apart_safe(cutB, false, true, false));
+    CHECK(rd_op_apart_safe(cutB, false, true, true));
+    CHECK(!rd_op_apart_safe(cutB, false, false, true));
+    CHECK(!rd_op_apart_safe(cutB, true, true, true));                          /* particles never */
+    CHECK(rd_op_apart_safe((uint32_t)ICO_VU_CLIP_REGION, false, true, false)); /* not a cut */
+    CHECK(rd_op_admit(cut, PL, rd_op_apart_safe(cutB, false, true, false), true) == 0u);
 }
 
 /* a draw's planned passes: the pair, then one more pass after it (the
@@ -370,6 +416,80 @@ static void take(void)
     CHECK(one[0] == 0u && one[1] == 0u && unf == 0u && unmade == 2u);
 }
 
+/* code 36's cuts drawn apart and proven in front of the eye (the second
+   review's M2): held until the check's proven-cut frame ("class not in
+   use"), a kick drawn apart admitted meanwhile; a passed frame admits the
+   cut, a failed one keeps it two-pass for the run (no second verdict);
+   the check's arm A admits it to draw the frame; =plain without the check */
+static void cuts(void)
+{
+    char buf[1024];
+    env("ICO_LOSS_ROW", NULL);
+    env("ICO_ONEPASS_BLOCK", NULL);
+    env("ICO_ONEPASS_MARK", NULL);
+    env("ICO_RD_ONEPASS_SABOTAGE", NULL);
+    env("ICO_RD_ONEPASS", NULL);
+    g_rd.passSamples = 0;
+    const uint32_t cutB = (uint32_t)(ICO_VU_CLIP_SCISSOR | ICO_VU_CUT_ONLY);
+    const uint32_t kickB = (uint32_t)(ICO_VU_CLIP_SCISSOR | ICO_VU_KICK_ONLY);
+    RdDrawPass dp[8];
+    int np;
+    rd__op_init();
+    CHECK(strncmp(rd__op_cuts_text(), "held (", 6) == 0);
+    rd__op_verdict(RD_OP_PLAIN, true, "");
+    (void)rd_op_text(buf, sizeof(buf), 1);
+    rd__op_cut_fused(false);
+    /* held: the proven cut "class not in use", the kick admitted (its
+       pipeline not made without a device: "not made yet") */
+    np = plan(dp);
+    rd__op_take(dp, &np, 120, cutB, 30u, false, true);
+    CHECK(np == 3);
+    np = plan(dp);
+    rd__op_take(dp, &np, 120, kickB, 30u, false, false);
+    CHECK(np == 3);
+    (void)rd_op_text(buf, sizeof(buf), 1);
+    CHECK(strstr(buf, "class not in use 1, not made yet 1,") != NULL);
+    if (strstr(buf, "class not in use 1, not made yet 1,") == NULL) {
+        printf("  held clause: %s\n", buf);
+    }
+    /* the check's arm A admits it (its pipeline then asked for), counted as
+       a proven cut where taken (none without a device) */
+    rd__op_check_arm(RD_OP_ARM_A, false);
+    np = plan(dp);
+    rd__op_take(dp, &np, 120, cutB, 30u, false, true);
+    rd__op_check_arm(-1, false);
+    uint64_t one[2], unf = 0, unmade = 0;
+    rd__op_check_take(one, &unf, &unmade);
+    CHECK(unmade == 1u && rd__op_check_proven_cuts() == 0u);
+    /* passed: admitted in play */
+    rd__op_cuts_verdict(true, "the test's");
+    CHECK(strcmp(rd__op_cuts_text(), "in use") == 0);
+    np = plan(dp);
+    rd__op_take(dp, &np, 120, cutB, 30u, false, true);
+    (void)rd_op_text(buf, sizeof(buf), 1);
+    CHECK(strstr(buf, "class not in use 0, not made yet 1,") != NULL);
+    rd__op_cuts_verdict(false, "again"); /* no second verdict */
+    CHECK(strcmp(rd__op_cuts_text(), "in use") == 0);
+    /* failed: kicks alone for the run */
+    rd__op_init();
+    rd__op_verdict(RD_OP_PLAIN, true, "");
+    (void)rd_op_text(buf, sizeof(buf), 1);
+    rd__op_cuts_verdict(false, "differs: the test's");
+    CHECK(strcmp(rd__op_cuts_text(), "kicks alone (differs: the test's)") == 0);
+    np = plan(dp);
+    rd__op_take(dp, &np, 120, cutB, 30u, false, true);
+    (void)rd_op_text(buf, sizeof(buf), 1);
+    CHECK(strstr(buf, "class not in use 1, not made yet 0,") != NULL);
+    /* =plain (no check): taken in the draw */
+    env("ICO_RD_ONEPASS", "plain");
+    rd__op_init();
+    rd__op_cut_fused(false);
+    np = plan(dp);
+    rd__op_take(dp, &np, 120, cutB, 30u, false, true);
+    CHECK(np == 2);
+    env("ICO_RD_ONEPASS", NULL);
+}
+
 /* the native draws' pairs (rd__op_take_native): the passes' native keys
    and pipelines rewritten with the plan, the same proof, class and eye rule
    (exact: VU_NATIVE_EXACT), held until the native draw's check, its arm and
@@ -411,8 +531,10 @@ static void native(void)
     }
     rd__op_take_native(dp, &np, keys, pipes, 120, (uint32_t)ICO_VU_CLIP_REGION, 30u, false);
     CHECK(np == 3);
-    rd__op_take_native(dp, &np, keys, pipes, 120,
-                       (uint32_t)(ICO_VU_CLIP_SCISSOR | ICO_VU_KICK_ONLY), 30u, true);
+    /* a cut not proven in front of the eye: the cut class, not admitted
+       under the plain class (a kick drawn apart is, rd_op_admit) */
+    rd__op_take_native(dp, &np, keys, pipes, 120, (uint32_t)(ICO_VU_CLIP_SCISSOR | ICO_VU_CUT_ONLY),
+                       30u, false);
     CHECK(np == 3);
     rd__op_take_native(dp, &np, keys, pipes, 129, N, 30u, true);
     CHECK(np == 3);
@@ -610,6 +732,7 @@ int main(void)
     proof();
     classes();
     take();
+    cuts();
     native();
     compose();
     names();

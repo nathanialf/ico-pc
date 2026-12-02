@@ -50,6 +50,7 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "rd_cost_split.h" /* the rc bench's row: the snapshot held */
 #include "rd_date_cut.h"
 #include "rd_date_one.h"
 #include "rd_replay.h"
@@ -347,6 +348,12 @@ RhiTexture rd__date_snapshot(Replay *r, RdTargetRec *tc, uint32_t tcId, const Rh
     }
     RhiCommandList cl = rd__replay_cl();
     rd__replay_end_pass(r);
+    /* the rc bench's row (rd_cost_split.h): the snapshot held read, the
+     * copy alone left out (the pass ended as for the copy, so the draw
+     * begins SCENE's pass as it would after it) */
+    if (rd__cost_split_date_held(sn->colorState == RHI_STATE_SHADER_READ)) {
+        return sn->color;
+    }
     rd__perf_pass(cl, RD_PERF_PASS_DATE, tcId, take.w, take.h, r->perfPost);
     g_rdPerf.dateSnapshots++;
     rd__date_snap(tc, closing, ended);

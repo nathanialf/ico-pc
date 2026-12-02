@@ -191,14 +191,14 @@ bool rd_native_gate(const uint8_t *a, const uint8_t *b, uint32_t w, uint32_t h, 
  * A run the tests' ICO_RD_NATIVE_DRAW=1 forces keeps the path on whatever
  * the check says (its line says so); the check fails where O is not 0 (the
  * later case: a quad's second triangulation over its first, rd_native_selftest.c);
- * a run that turned it on otherwise (a
- * release candidate's default, the tests' ICO_RD_NATIVE_DRAW=held) holds
+ * a run that turned it on otherwise (the
+ * build's default, a device-table row, the tests' ICO_RD_NATIVE_DRAW=held) holds
  * every native draw (RD_NATIVE_NO_HELD)
  * until the check passes, and turns only the native path off when it fails
  * or does not run.  Without the tests' word the path is asked for by the
- * device table's NATIVE_DRAW (the row mali, Arm's GPUs under Vulkan; off on
- * every other device in a release; a release candidate's build on by
- * default where no row decides); a start
+ * device table's NATIVE_DRAW (the row mali, Arm's GPUs under Vulkan) and
+ * else by the build's default, on on every device in a release and a
+ * release candidate alike (the owner's ruling of 2026-12-02); a start
  * after a lost one (ICO_LOSS_ROW) draws without it; the attempt ledger's
  * row ICO_ATT_NATIVE_DRAW says which and counts its draws.
  * ICO_RD_NATIVE_SELFTEST_SABOTAGE=missing (tests): the native replay leaves
@@ -206,6 +206,11 @@ bool rd_native_gate(const uint8_t *a, const uint8_t *b, uint32_t w, uint32_t h, 
 struct RdTargetRec;
 void rd__native_selftest(struct RdTargetRec *t);
 void rd__native_selftest_skip(const char *why);
+/* the start-up check drawn and judged as rd__native_selftest draws it, its
+   words ("passed: ..." or "failed: <why>: ...") into out, no verdict given
+   and nothing of the path's state changed (the lean entries' two-way
+   start-up line, rd_vu_lean.c); false where it did not run */
+bool rd__native_selftest_probe(struct RdTargetRec *t, char *out, size_t cap);
 /* the check's replays: 0 none, 1 the reference replay (every native draw
    held), 2 the native replay (drawn natively although a self-test runs) */
 int rd__native_self(void);

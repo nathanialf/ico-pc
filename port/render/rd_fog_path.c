@@ -46,9 +46,11 @@
  * cell centres and the probe's five points are read back and compared with
  * the GS arithmetic (index = Z >> 16, LUT, MODULATE by 0x80, the LERP with
  * As, alpha As; rd_fog_test's model) for each path in the platform's order
- * (desktop: inplace, copy, buffer; tile-based or D24S8: copy, inplace,
- * buffer; local first wherever the profile offers it, so the desktop's is
- * local, inplace, copy, buffer).  The first that passes is the path from
+ * (desktop: inplace, copy, buffer; tile-based without the local read:
+ * inplace, copy, buffer (rd_fog_one.h: the copy first, as before, under
+ * ICO_RD_FOG_TILER=0 and after a lost start); D24S8 on a desktop GPU: copy,
+ * inplace, buffer; local first wherever the profile offers it, so the
+ * desktop's is local, inplace, copy, buffer).  The first that passes is the path from
  * then on; none passing, buffer is kept (if the device has it) and the log
  * says so loudly:
  *   fog: depth path <name> (self-test: inplace ok 0, copy ok 0, buffer ok 0)
@@ -80,13 +82,22 @@
 #include <string.h>
 
 #include "rd_internal.h"
-#include "rd_device_rows.h" /* rd__device_value */
+#include "rd_start_checks.h" /* the start-up checks' order (its table runs them) */
+#include "rd_device_rows.h"  /* rd__device_value */
 #include "rd_turn_fold.h"
-#include "rd_replay.h" /* rd__msaa_shadow_selftest */
+#include "rd_fog_early.h"  /* the fog inside SCENE's pass: its self-test */
+#include "rd_turn_all.h"   /* the present turned whole: its self-test */
+#include "rd_mblur_pass.h" /* the motion blur in SCENE's pass: its self-test */
+#include "rd_aura_move.h"  /* the aura at the shadow break: its self-test */
+#include "rd_aa0_pairs.h"  /* the softening's AA0 by bilinear pairs: its self-test */
+#include "rd_aa0_quads.h"  /* and by bilinear quads: its self-test */
+#include "rd_replay.h"     /* rd__msaa_shadow_selftest */
+#include "rd_mblur_local.h"
 #include "rd_stencil_selftest.h"
 #include "rd_shadow_tile.h"
 #include "rd_volume_fs.h" /* the volumes' stencil-only entry's self-test */
 #include "rd_comp_spec.h" /* the shadow composites' own entry's self-test */
+#include "rd_fog_one.h"   /* the tile-based order in place first, the fog fill's self-test */
 
 static const char *const s_pathNames[RD_FOG_PATH_COUNT] = {"inplace", "copy", "buffer", "local"};
 
@@ -96,6 +107,12 @@ static const uint8_t kOrderDesktop[RD_FOG_PATH_COUNT] = {RD_FOG_INPLACE, RD_FOG_
                                                          RD_FOG_LOCAL};
 static const uint8_t kOrderTiler[RD_FOG_PATH_COUNT] = {RD_FOG_COPY, RD_FOG_INPLACE, RD_FOG_BUFFER,
                                                        RD_FOG_LOCAL};
+/* the tile-based order without the local read, the depth read in place
+ * first (rd__fog_tiler_inplace): no copy of the depth and no pass of its
+ * own before the fog's; the stencil kept with the depth there
+ * (rd_stencil_selftest.c decide) */
+static const uint8_t kOrderTilerInplace[RD_FOG_PATH_COUNT] = {RD_FOG_INPLACE, RD_FOG_COPY,
+                                                              RD_FOG_BUFFER, RD_FOG_LOCAL};
 static const uint8_t kOrderLocal[RD_FOG_PATH_COUNT] = {RD_FOG_LOCAL, RD_FOG_COPY, RD_FOG_INPLACE,
                                                        RD_FOG_BUFFER};
 /* the desktop class with its local read: local, then the desktop order */
@@ -177,11 +194,17 @@ bool rd__fog_path_supported(int path)
 }
 
 /* the local read where the profile has it, with the pieces it needs (the
- * device's local read, the shader, rd_replay.c's layout) */
+ * device's local read, the shader in either build, rd_replay.c's layout).
+ * A device without dual-source blending makes fog_lut_local_ps's _nodual
+ * build alone (rd_replay.c rd__gpu_init), the one its fog draws through:
+ * reading g_rd.fs alone left every such device on the in-place path where
+ * a device with the feature, and the rc bench's rows without it, take the
+ * local read (rd_nodual_bench_ab_local: 1 or 2 passes more) */
 bool rd__fog_local_offered(void)
 {
     return g_rd.hasDevice && g_rd.profile.fogLocal && rhi_limits()->localRead &&
-           rhi_backend() == RHI_BACKEND_VULKAN && g_rd.fs[RD_FS_FOG_LOCAL].id &&
+           rhi_backend() == RHI_BACKEND_VULKAN &&
+           (g_rd.fs[RD_FS_FOG_LOCAL].id || g_rd.fsNoDual[RD_FS_FOG_LOCAL].id) &&
            g_rd.layoutLocal.id;
 }
 
@@ -215,7 +238,61 @@ static const uint8_t *platformOrder(void)
         (g_rd.profile.selfTestOff & RD_PROFILE_FOG_LOCAL) != 0 && !g_rd.profile.desktopLocal;
     /* the device table's FOG_ORDER_TILER (the row tiler) */
     const bool tiler = g_rd.hasDevice && rd__device_value(RHI_DC_FOG_ORDER_TILER) != 0;
-    return localOff || tiler || depthIs24() ? kOrderTiler : kOrderDesktop;
+    if ((localOff || tiler) && rd__fog_tiler_inplace()) {
+        return kOrderTilerInplace;
+    }
+    /* ICO_RD_FOG_TILER=0 (the tests' A/B): the tile-based order with the
+     * copy first on any device, so a device the table gives no tile row
+     * (lavapipe under the phone fakes: RhiLimits.tiler is set only by the
+     * device table's rows, and no fake sets it) can run the order the
+     * phone ran before */
+    const bool copyFirst = rd__fog_tiler_env(NULL) == 0;
+    return localOff || tiler || copyFirst || depthIs24() ? kOrderTiler : kOrderDesktop;
+}
+
+/* ICO_RD_FOG_TILER (the tests' A/B only, docs/port/TESTING.md; no config
+ * key): 0 the tile-based order with the copy first, as before, on any
+ * device without the local read (platformOrder); unset or 1 the depth read
+ * in place first.  A start after a lost one (the loss
+ * ladder, ICO_LOSS_ROW) keeps the copy first.  Read once a run. */
+static int s_tilerInplace = -1;
+static long s_tilerLost;
+
+int rd__fog_tiler_env(const char *env)
+{
+    const char *e = env ? env : getenv("ICO_RD_FOG_TILER");
+    if (!e || !e[0]) {
+        return -1;
+    }
+    return e[0] == '0' ? 0 : 1;
+}
+
+bool rd__fog_tiler_inplace(void)
+{
+    if (s_tilerInplace < 0) {
+        const int env = rd__fog_tiler_env(NULL);
+        const char *row = getenv("ICO_LOSS_ROW");
+        s_tilerLost = row != NULL ? strtol(row, NULL, 10) : 0;
+        s_tilerLost = s_tilerLost > 0 ? s_tilerLost : 0;
+        s_tilerInplace = env != 0 && s_tilerLost == 0;
+    }
+    return s_tilerInplace == 1;
+}
+
+const char *rd__fog_tiler_words(void)
+{
+    if (rd__fog_tiler_inplace()) {
+        return "the depth read in place first, the copy after it (no copy of the depth, no pass "
+               "of its own; the stencil kept with the depth)";
+    }
+    return s_tilerLost > 0 ? "the copy first: the loss ladder (a start after a lost one; nothing "
+                             "written to the settings)"
+                           : "the copy first (ICO_RD_FOG_TILER=0)";
+}
+
+void rd__fog_tiler_reset(void)
+{
+    s_tilerInplace = -1;
 }
 
 static int pathOf(const char *s, size_t n)
@@ -267,6 +344,7 @@ void rd__fog_path_init(void)
     const char *why = s_override >= 0                         ? s_overrideWhy
                       : rd__fog_local_offered()               ? "the profile's local read"
                       : g_rd.hasDevice && rhi_limits()->tiler ? "tile-based GPU"
+                      : rd__fog_tiler_env(NULL) == 0          ? "ICO_RD_FOG_TILER=0"
                       : depthIs24()                           ? "D24S8"
                                                               : "desktop GPU";
     if (!rd__fog_path_supported(path)) {
@@ -282,6 +360,11 @@ void rd__fog_path_init(void)
     }
     rd__set_fog_path(path);
     rd__log("fog: depth path %s at start (%s)", rd__fog_path_name(path), why);
+    if (g_rd.hasDevice && (rhi_limits()->tiler || rd__fog_tiler_env(NULL) == 0) &&
+        !rd__fog_local_offered()) {
+        /* the tile-based order without the local read (platformOrder) */
+        rd__log("fog: the tile-based order without the local read: %s", rd__fog_tiler_words());
+    }
     if (s_sabotage) {
         rd__log("fog: ICO_RD_FOG_SABOTAGE: the depth reads of%s%s%s%s give 0",
                 (s_sabotage & 1) ? " inplace" : "", (s_sabotage & 2) ? " copy" : "",
@@ -1451,7 +1534,7 @@ void rd_set_selftest_fn(void (*fn)(const char *name))
 
 static void selftestName(const char *name)
 {
-    if (s_selftestFn != NULL) {
+    if (s_selftestFn != NULL && name != NULL) {
         s_selftestFn(name);
     }
 }
@@ -1463,51 +1546,77 @@ bool rd_fog_selftest(void)
     }
     /* DATE's self-test once a renderer (rd_init clears it), before the
        fog's first; each named before it runs (issue 215: logs/last-run.txt
-       said "the fog self-test" for all of them; twelve names, each one
+       said "the fog self-test" for all of them; seventeen names, each one
        synced write of that file) */
     const bool first = !g_rd.dateRan;
     if (first) {
         g_rd.dateRan = true;
-        selftestName("DATE");
-        (void)rd_date_selftest();
-        selftestName("the effects' local read");
-        (void)rd__fx_local_selftest(); /* it reads the readable passes DATE's path keeps */
-        selftestName("the shadow count");
-        (void)rd__shadow_selftest(); /* the shadow count's one draw (rd_shadow_selftest.c) */
-        selftestName("the volumes' stencil entry");
-        (void)rd__volume_fs_selftest(); /* the volumes' stencil-only entry (rd_volume_fs.c) */
-        selftestName("the shadow composites' entry");
-        (void)rd__comp_spec_selftest(); /* the shadow composites' own entry (rd_comp_spec.c) */
-        selftestName("the crack fill's swap and the present's turn");
-        (void)rd__crack_swap_selftest(); /* the crack fill's swap (rd_crack_fill.c) */
-        (void)rd__turn_fold_selftest();  /* the turn in the present's blit (rd_turn_fold.c) */
-        selftestName("the fog's depth path");
+        /* DATE, the effects' local read (it reads the readable passes
+           DATE's path keeps), the shadow count's one draw, the volumes'
+           stencil entry, the shadow composites' own entry, the crack fill's
+           swap (with the lamps' list inside it), the turn in the present's
+           blit and the present turned whole: the table's order
+           (rd_start_checks.c) */
+        rd__checks_run(RD_CHECK_DATE, RD_CHECK_TURN_ALL, selftestName);
+        selftestName(rd__check_hook(RD_CHECK_FOG));
     }
     s_st.armed = true;
+    rd__check_begin(RD_CHECK_FOG);
     bool ok = runSelftest();
+    rd__check_end(RD_CHECK_FOG);
     /* the desktop's local reads timed against the snapshots, once a
        renderer after its self-tests (rd_local_probe.c); turned off, the
        depth path is chosen again without the local read */
     if (first) {
-        selftestName("the local read's timing (the depth path again when it is off)");
-    }
-    if (first && rd__local_probe(probeOffPath()) == 0) {
-        ok = runSelftest();
+        selftestName(rd__check_hook(RD_CHECK_LOCAL_PROBE));
+        rd__check_begin(RD_CHECK_LOCAL_PROBE);
+        if (rd__local_probe(probeOffPath()) == 0) {
+            ok = runSelftest();
+        }
+        rd__check_end(RD_CHECK_LOCAL_PROBE);
     }
     if (first) {
         /* the shadow count in the MSAA epoch, where it is asked for */
-        selftestName("the shadow count under MSAA");
+        selftestName(rd__check_hook(RD_CHECK_MSAA_SHADOW));
+        rd__check_begin(RD_CHECK_MSAA_SHADOW);
         (void)rd__msaa_shadow_selftest(rd_aa_samples(rd__aa_requested()));
-        /* the stencil outside the shadow window on the path chosen
-           (rd_stencil_selftest.c): its fogs read the exact entry, no probe */
+        rd__check_end(RD_CHECK_MSAA_SHADOW);
         s_st.running = true;
-        selftestName("the stencil outside the shadow window");
-        (void)rd__stencil_cut_selftest();
-        selftestName("the shadow tiles");
-        (void)rd__shadow_tile_selftest(); /* the shadow tiles (rd_shadow_tile.c) */
+        /* the stencil outside the shadow window on the path chosen (its fogs
+           read the exact entry, no probe), the shadow tiles, the fog
+           inside SCENE's pass on the depth path just chosen (its fog reads
+           the exact entry, no probe), the motion blur and the aura's paste
+           in SCENE's open pass, the motion blur on the local read, the
+           softening's AA0 by bilinear pairs and by quads: the table's order
+           (rd_start_checks.c) */
+        rd__checks_run(RD_CHECK_STENCIL_CUT, RD_CHECK_AA0_QUADS, selftestName);
         s_st.running = false;
+        /* the crack fill in the fog's pass on the path chosen, the fog as
+           in a game frame (rd_fog_one.c), and the fog's one case by its own
+           entry (rd_fog_straight.c) */
+        rd__checks_run(RD_CHECK_FOG_FILL, RD_CHECK_FOG_STRAIGHT, selftestName);
+        /* the shadow count by a fixed window (rd_count_straight.c), after the
+           count's own check chose its gathers or loads */
+        rd__checks_run(RD_CHECK_COUNT_STRAIGHT, RD_CHECK_COUNT_STRAIGHT, selftestName);
+        /* the depth copied without its stencil (rd_depth_alone.c): small
+           textures of its own, once a renderer (no SCENE size in it) */
+        rd__checks_run(RD_CHECK_DEPTH_ALONE, RD_CHECK_DEPTH_ALONE, selftestName);
+        /* the table's last checks, in its order, to its end (every check
+           appended there runs here; the last step's dead depth was in the
+           table but outside every range, so it was never run and its unit
+           stayed held): the motion blur's inside by its table
+           (rd_mblur_axis.c: after fx_mblur_ps's and the straight-line
+           entries' checks, at SCENE's own size where it and DISPLAY are
+           made), the last step without SCENE's dead depth (rd_tail_depth.c),
+           the early twins of the entries with a discard (rd_vu_early.c:
+           after the lean and premultiplied entries' own checks, on SCENE),
+           the glow's rows over the lamps' rows alone (rd_glow_band.c: after
+           the rows pass's own entries' check, textures of its own) */
+        rd__checks_run(RD_CHECK_MBLUR_AXIS, (RdCheckId)(RD_CHECK_COUNT - 1), selftestName);
         /* what the window does after them is not the last test's */
         selftestName("the start after the self-tests");
+        /* the checks' sizes, times and turns (rd_start_checks.h) */
+        rd__checks_round_end("the start");
     }
     return ok;
 }
@@ -1537,6 +1646,37 @@ void rd__fog_aa_reconcile(void)
     (void)rd__msaa_shadow_selftest(n);
 }
 
+/* The checks run again at a new SCENE size, in the table's order
+ * (rd_start_checks.h), each through rd__checks_run but the fog's depth path
+ * and the count under MSAA, bracketed here.  A check is here when its
+ * verdict holds at the SCENE size and scale it drew at and no other: a
+ * case at SCENE's own size or scale ("own"), a fit or a window chosen by
+ * the steps, a table, or a gate measured within a level.  The rest of the
+ * table keeps the start's verdict: exact by construction at any scale, a
+ * property of the device, or off in a release (tools/check_scene_rerun.py
+ * holds every check that draws at SCENE's size to this list or to its
+ * reasons; the first render review's L2):
+ *   SHADOW          the count's one draw at the new size and scale
+ *   PASTE .. MASK   the glow's paste, the reduction, the motion blur's entry,
+ *                   the softening fold's gate, the constant fold, the mask:
+ *                   each a case at SCENE's own size
+ *   MBLUR_FORMS     its forms' filter precision, measured ("own")
+ *   MBG             the motion blur's gathers ("own")
+ *   FOG, MSAA       the depth path, the count in the MSAA epoch
+ *   AA0_PAIRS/QUADS the softening's AA0 within a level at SCENE's scale
+ *   FOG_FILL ..     the fill in the fog's pass, the fog's one case
+ *   COUNT_STRAIGHT  the count's window at the new scale
+ *   MBLUR_AXIS      the motion blur's table at SCENE's own size
+ *   TAIL_DEPTH      the last step's dead depth at SCENE's own size
+ *   GLOW_BOX        the glow's two passes at SCENE's own scale */
+static const RdCheckId kSceneRerun[] = {
+    RD_CHECK_SHADOW,     RD_CHECK_PASTE,      RD_CHECK_REDUCE,       RD_CHECK_MBLUR_SPEC,
+    RD_CHECK_SOFT_FOLD,  RD_CHECK_CONST,      RD_CHECK_MASK,         RD_CHECK_MBLUR_FORMS,
+    RD_CHECK_MBG,        RD_CHECK_FOG,        RD_CHECK_MSAA_SHADOW,  RD_CHECK_AA0_PAIRS,
+    RD_CHECK_AA0_QUADS,  RD_CHECK_FOG_FILL,   RD_CHECK_FOG_STRAIGHT, RD_CHECK_COUNT_STRAIGHT,
+    RD_CHECK_MBLUR_AXIS, RD_CHECK_TAIL_DEPTH, RD_CHECK_GLOW_BOX,
+};
+
 void rd__fog_scene_remade(void)
 {
     if (!g_rd.hasDevice) {
@@ -1545,6 +1685,7 @@ void rd__fog_scene_remade(void)
     rd__blend_scene_remade(); /* the blend's self-test first, as at start */
     const RdTargetRec *t = rd__target_rec(rd_target(RD_TARGET_SCENE).id);
     if (!t || (t->w == s_st.w && t->h == s_st.h && t->tw == s_st.tw && t->th == s_st.th)) {
+        rd__checks_round_end("a new SCENE size"); /* the blend's alone, when it ran */
         return;
     }
     s_st.w = t->w;
@@ -1553,11 +1694,27 @@ void rd__fog_scene_remade(void)
     s_st.th = t->th;
     s_probe.armed = true;
     if (s_st.armed) {
-        (void)rd__shadow_selftest(); /* the count's one draw at the new size and scale */
-        (void)runSelftest();
-        /* and in the MSAA epoch, where it is asked for (rd_msaa_shadow.c) */
-        (void)rd__msaa_shadow_selftest(rd_aa_samples(rd__aa_requested()));
+        /* the start's order (rd_start_checks.h), kSceneRerun's checks: the
+           depth path and the count in the MSAA epoch where it is asked for
+           (rd_msaa_shadow.c) bracketed here, the rest from the table */
+        for (size_t i = 0; i < sizeof(kSceneRerun) / sizeof(kSceneRerun[0]); i++) {
+            const RdCheckId id = kSceneRerun[i];
+            if (id == RD_CHECK_FOG) {
+                rd__check_begin(RD_CHECK_FOG);
+                (void)runSelftest();
+                rd__check_end(RD_CHECK_FOG);
+            } else if (id == RD_CHECK_MSAA_SHADOW) {
+                rd__check_begin(RD_CHECK_MSAA_SHADOW);
+                (void)rd__msaa_shadow_selftest(rd_aa_samples(rd__aa_requested()));
+                rd__check_end(RD_CHECK_MSAA_SHADOW);
+            } else {
+                rd__checks_run(id, id, NULL);
+            }
+        }
     }
+    char why[64];
+    snprintf(why, sizeof(why), "a new SCENE size, %ux%u texels", t->tw, t->th);
+    rd__checks_round_end(why);
 }
 
 void rd__fog_path_shutdown(void)

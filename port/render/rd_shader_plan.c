@@ -41,10 +41,12 @@ uint32_t rd__shader_plan(const RhiLimits *lim, bool dstStorage, bool dstAttach)
     for (int i = 0; i < RD_VS_COUNT; i++) {
         /* the zero-area cull's rule stage: not made at the start; the plain
            draw's vertex shader only under the tests' ICO_RD_PLAIN_DRAW=1,
-           the native draw's under ICO_RD_NATIVE_DRAW=1 */
+           the native draw's under ICO_RD_NATIVE_DRAW=1, the snapshot path's
+           tile quads by their self-test */
         n += planMade(rd__vs_name((uint8_t)i)) && !rd__vs_is_vu_zero((uint8_t)i) &&
                      (i != RD_VS_VU_PLAIN || rd_plain_draw_on()) &&
-                     (!rd__vs_is_native((uint8_t)i) || rd_native_draw_on())
+                     (!rd__vs_is_native((uint8_t)i) || rd_native_draw_on()) &&
+                     i != RD_VS_SNAP_TILE_QUAD /* rd_snap_tile.c: its self-test's */
                  ? 1u
                  : 0u;
     }

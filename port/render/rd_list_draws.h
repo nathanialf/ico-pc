@@ -31,7 +31,7 @@
 #include <stdint.h>
 
 #define RD_LIST_DRAWS_LISTS 13u /* rd.h RD_LIST_COUNT */
-#define RD_LIST_DRAWS_FS 96u    /* the fragment entries counted apart (RD_FS_SLOTS at most) */
+#define RD_LIST_DRAWS_FS 224u   /* the fragment entries counted apart (RD_FS_SLOTS at most) */
 #define RD_LIST_DRAWS_DATES 4u  /* RD_LIST_DRAWS_DATE_* */
 #define RD_LIST_DRAWS_SHOW 8u   /* the kinds a line names (then the rest summed) */
 

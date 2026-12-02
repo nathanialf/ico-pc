@@ -7,6 +7,8 @@
 target_sources(ico_render PRIVATE rd_onepass.c rd_onepass_run.c rd_onepass_selftest.c)
 # the shadow composites in one pass (rd_onepass_comp.c, its tests)
 include(rd_onepass_comp.cmake)
+# the screen draws' and the fog's pairs in one pass, the two-pass blend's counts
+include(rd_onepass_screen.cmake)
 
 # rd_onepass_test (test/rd_onepass_test.c, CPU): the blender model (the
 # carried alpha against the alpha pass's for every As at every precision,
@@ -74,6 +76,17 @@ endif()
 #                                         failed without a device loss
 #                                         (=read): A not checked, no
 #                                         verdict, the mark removed
+#   _onepass_provencut                    the constant 127/255 in the
+#                                         proven-cut frame's one-pass replay
+#                                         alone (=provencut): the frame
+#                                         differs, A the same bytes: the
+#                                         plain class in use, code 36's cuts
+#                                         proven in front of the eye kept in
+#                                         two passes (the second review's
+#                                         M2; _onepass and _onepass_dynamic
+#                                         assert the frame drew such a cut
+#                                         in one pass the same bytes and
+#                                         admitted it)
 if(ICO_RUN_TESTS AND DEFINED _vst AND TARGET rd_vuprepass_selftest_test)
     set(_opA "the check's arm A \\(one pass on the pairs outside code 36\\) over 13 cases: ")
     set(_opB "the check's arm B \\(code 36 unfused where C unfuses it, its two passes kept, a measurement, never used in play\\) over 13 cases: ")
@@ -83,15 +96,25 @@ if(ICO_RUN_TESTS AND DEFINED _vst AND TARGET rd_vuprepass_selftest_test)
     set(_opDrawn "rd: one-pass blend: the check, case [0-9]+ of 13 [^:]*: 32 A 0 pairs, [0-9]+ texels differ[^:]*, 34 A [1-9][0-9]* pairs, [0-9]+ texels differ[^:]*, 36 fused [1-9][0-9]*, B unfused [1-9][0-9]*, [0-9]+ texels differ, C unfused [1-9][0-9]*, [1-9][0-9]* pairs, [0-9]+ texels differ")
     set(_opMark "test: the one-pass blend's mark after the self-test: ")
     set(_opNot "over 13 cases: (not checked|not tested|nothing fused|its control did not differ|the device failed)")
+    set(_opProven "rd: one-pass blend: the check's proven cut \\(code 36's cut drawn apart, every corner in front of the eye, the GPU clipping it at the frame\\) on SCENE [0-9]+x[0-9]+ at [0-9]+x[0-9]+ texels: ")
+    set(_opCuts "rd: one-pass blend: code 36's cuts drawn apart and proven in front of the eye: ")
     set(_openv ${_env_mali_pre} "ICO_VK_FAKE_NO_DUAL=1")
     set(_opmark "ICO_ONEPASS_VERSION=v0.0.0;ICO_ONEPASS_MARK=${CMAKE_CURRENT_BINARY_DIR}/onepass_mark")
     foreach(_op onepass onepass_dynamic)
         add_test(NAME rd_vuprepass_selftest_${_op}
                  COMMAND "${CMAKE_COMMAND}" -DTOOL=$<TARGET_FILE:rd_vuprepass_selftest_test>
                          -DMODE=on "-DLINE=${_vst_on}"
-                         "-DEXTRA=${_opDrawn}.*${_opA}the same bytes.*${_opB}the same bytes.*${_opC}${_opMeasured}.*${_opD}.*rd: one-pass blend: on \\(check: in use: the pairs outside code 36, arms A the same bytes, B the same bytes, C ${_opMeasured}, D none\\).*rd: one-pass blend: on \\(the pairs outside code 36\\), 0 of its pipelines alive.*${_opMark}counting v0.0.0"
-                         "-DNOT_=${_opNot}|in use: the pairs outside code 36 and code 36" -P "${_vst}")
+                         "-DEXTRA=${_opDrawn}.*${_opA}the same bytes.*${_opB}the same bytes.*${_opC}${_opMeasured}.*${_opD}.*${_opProven}the same bytes: [1-9][0-9]* cuts in one pass over [1-9][0-9]* texels, its control differed at [1-9][0-9]*.*${_opCuts}in use with the plain class.*rd: one-pass blend: on \\(check: in use: the pairs outside code 36, arms A the same bytes, B the same bytes, C ${_opMeasured}, D none\\).*rd: one-pass blend: on \\(the pairs outside code 36\\), 0 of its pipelines alive.*${_opMark}counting v0.0.0"
+                         "-DNOT_=${_opNot}|in use: the pairs outside code 36 and code 36|${_opCuts}kept" -P "${_vst}")
     endforeach()
+    add_test(NAME rd_vuprepass_selftest_onepass_provencut
+             COMMAND "${CMAKE_COMMAND}" -DTOOL=$<TARGET_FILE:rd_vuprepass_selftest_test> -DMODE=on
+                     "-DLINE=${_vst_on}"
+                     "-DEXTRA=rd: one-pass blend: ICO_RD_ONEPASS_SABOTAGE: the constant's alpha 127/255 in the check's proven-cut frame alone.*${_opA}the same bytes.*${_opProven}differs: [1-9][0-9]* of [0-9]+x[0-9]+ texels.*${_opCuts}kept in two passes for the run, its kicks drawn apart alone in use \\(differs.*rd: one-pass blend: on \\(check: in use: the pairs outside code 36, arms A the same bytes.*${_opMark}counting v0.0.0"
+                     "-DNOT_=${_opCuts}in use|outside code 36\\) over 13 cases: differs" -P "${_vst}")
+    set_tests_properties(rd_vuprepass_selftest_onepass_provencut PROPERTIES
+                         SKIP_REGULAR_EXPRESSION "SKIP:" ENVIRONMENT
+                         "${_openv};ICO_VK_FAKE_NO_DYNAMIC=1;ICO_RD_ONEPASS_SABOTAGE=provencut;${_opmark}_provencut.txt")
     add_test(NAME rd_vuprepass_selftest_onepass_sabotage
              COMMAND "${CMAKE_COMMAND}" -DTOOL=$<TARGET_FILE:rd_vuprepass_selftest_test> -DMODE=on
                      "-DLINE=${_vst_on}"
@@ -194,7 +217,11 @@ if(ICO_RUN_TESTS AND TARGET rd_replay_tool)
     # native draws'"); rd_onepass_native_mutation_ab (-DMODE=native_mutation)
     # the same with the tests' sabotage in those keys (=native): a target
     # must differ (the test catches a wrong one pass)
-    foreach(_opn native native_mutation)
+    # rd_onepass_apart_ab (-DMODE=apart): code 36's cuts and kicks drawn
+    # apart under the plain class (rd_op_admit) against the plain class
+    # without them (ICO_RD_ONEPASS_APART=0): every target byte for byte, a
+    # code 36 pair in one pass over the list
+    foreach(_opn native native_mutation apart)
         file(MAKE_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/onepass_${_opn}_ab")
         add_test(NAME rd_onepass_${_opn}_ab
                  COMMAND "${CMAKE_COMMAND}" -DTOOL=$<TARGET_FILE:rd_replay_tool>
@@ -209,4 +236,34 @@ if(ICO_RUN_TESTS AND TARGET rd_replay_tool)
             set_tests_properties(rd_onepass_${_opn}_ab PROPERTIES ENVIRONMENT "${_op_ab_env}")
         endif()
     endforeach()
+    # rd_release_mali_gate (test/rd_release_mali_gate.cmake): the release's
+    # defaults on the Mali's class without dual-source blending, its swapchain
+    # turned, against every unit new since v0.11.16 off, on the fixtures of
+    # test/fixtures/lists/release_mali.txt at 1x, Enhanced 2x and Enhanced at
+    # the window's size, every arm through the game's start-up checks: the
+    # one-pass blend chosen, no fewer pairs in one pass, no more draws drawn
+    # twice, no more render passes but the two-step units' own; the exact units
+    # byte for byte; the four units on in a release by their own gates (the
+    # native draw's "looks the same", turn all's, the softening in the
+    # reduction's levels, the softening's pairs' on AA0) on the targets each
+    # touches and byte for byte elsewhere, each one's start-up check passed; a
+    # pair in one pass and a native draw over the list. No device: SKIP.
+    if(Python3_FOUND)
+        file(MAKE_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/release_mali_gate")
+        add_test(NAME rd_release_mali_gate
+                 COMMAND "${CMAKE_COMMAND}" -DTOOL=$<TARGET_FILE:rd_replay_tool>
+                         -DFIXTURE_TOOL=$<TARGET_FILE:rd_fixture_tool>
+                         "-DFIXTURES=${ICO_FIXTURE_DIR}" "-DFIXTURE_HELPERS=${ICO_FIXTURE_HELPERS}"
+                         "-DLIST=${ICO_FIXTURE_DIR}/lists/release_mali.txt"
+                         "-DOUT=${CMAKE_CURRENT_BINARY_DIR}/release_mali_gate"
+                         "-DPYTHON=${Python3_EXECUTABLE}"
+                         "-DDIFF=${CMAKE_SOURCE_DIR}/tools/png_dirs_diff.py"
+                         "-DHEADERS=${CMAKE_CURRENT_SOURCE_DIR}"
+                         -P "${CMAKE_CURRENT_SOURCE_DIR}/test/rd_release_mali_gate.cmake")
+        set_tests_properties(rd_release_mali_gate PROPERTIES SKIP_REGULAR_EXPRESSION "SKIP:"
+                             TIMEOUT 7200 LABELS mali)
+        if(_op_ab_env)
+            set_tests_properties(rd_release_mali_gate PROPERTIES ENVIRONMENT "${_op_ab_env}")
+        endif()
+    endif()
 endif()

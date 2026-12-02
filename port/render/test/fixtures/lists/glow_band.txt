@@ -1,0 +1,13 @@
+# rd_glow_band_ab and rd_glow_band_sabotage (port/render/test/rd_glow_band_ab.cmake): the glow's
+# rows pass into ROWBOX over the lamps' rows of WORK2 alone (rd_glow_band.c) against over every
+# row, with the glow's reduction in two passes on (ICO_RD_GLOW_BOX=1), at the Pixel 4 XL's
+# setting (Enhanced 3040x1440 Full height) and the PowerVR phone's Enhanced (2364x1080 Full height
+# and pixel).  A name a line, no QUANTITY words: each fixture's banded rows passes are the test's
+# report (over the list and the settings, at least one is required).
+#
+# LAMPS: the lamps' meshes generated on WORK2 (the placement rules): the title's castle (512x512
+# GS), the Pixel's opening (848x448 GS)
+fx-lamps-title
+fx-lamps-opening
+# WHOLE: the sun's fans on the picture (the mask drawn: no band, nothing changed)
+fx-opening-sun

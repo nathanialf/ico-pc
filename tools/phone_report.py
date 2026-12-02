@@ -1,0 +1,1536 @@
+#!/usr/bin/env python3
+"""tools/phone_report.py: a phone run's files read into decisions.
+
+A run is the folder tools/phone_run.py pulls (`<out>/<label>/`: ico-pc.log,
+bench-*.csv, scenes.csv, status.txt, manifest.txt, and the same under
+title/, title/N/ and at-failure/), or a single log or bench CSV.  Python's
+standard library alone; run with `python3 -I`.
+
+  phone_report.py [--dir DIR] [--logs DIR] [--json] summary RUN [--threshold F]
+  phone_report.py [--dir DIR] [--logs DIR] [--json] rows RUN [--kind K] [--top N]
+  phone_report.py [--dir DIR] [--logs DIR] [--json] stair RUN [--kind K]
+  phone_report.py [--dir DIR] [--logs DIR] [--json] compare RUN_A RUN_B [--threshold F]
+  phone_report.py [--dir DIR] [--logs DIR] [--json] history
+  phone_report.py [--dir DIR] [--json] under RUN [--fps F] [--frames DIR] [--near T]
+
+RUN is a path, or a label looked up under --dir (default $ICO_PHONE_OUT, else
+./phone-runs, as phone_run.py writes).  --logs names a folder of extra logs:
+a file named `<anything>-<label>.log` or `<label>.log` there is taken as the
+run's log where it is larger than the folder's own (a run that failed before
+its pull keeps only the title's part of its log).
+
+summary: the settings the run was made at (preset, motion blur, screen
+  softening: the run's pulled config.toml, a key it lacks the game's
+  default; else the log's `video:` line and a release candidate's bench line
+  that says Screen softening is Off, the softening else not known); the
+  frame rate over the seconds of scenes.csv in which the game stepped (its
+  Main tick moved) outside the menu: the mean and the median, the share of
+  seconds at or above --threshold (29.5) and under 20, and each stage's
+  seconds under the threshold; per stage, the pictures a second and GPU ms a picture (min, median,
+  max) from scenes.csv (the seconds the game stepped: its Main tick moved)
+  and from the log's `window: compare: stage` 10 s blocks (span); the first
+  room in play (the median of its play blocks); the start-up state of every
+  path (`rd: <path>: on|off|off for the run|held|failed ...` lines before the
+  first compare block, and status.txt's path.* fields); the picture size the
+  start-up checks ran at; every `off for the run` and start-up `failed`
+  line; the thermal status, headroom and battery temperature; the bench
+  runs' manifests.
+stair: each frame's picture built up one stage at a time from the floor
+  family's rows (a run made with --rows floor), read from the run's CSVs
+  (frames/<name>.csv of a frames-bench run): present | passes | +world
+  (lists 0-2) | +shadows (list 3) | +lists 4-6 | +crack fill | +glow (list 7,
+  the motion blur) | +aura (lists 8-9) | +softening (list 10's fold) | all
+  (the baseline), each the baseline plus its row's paired median, and the
+  baseline's IQR; a stage the frame did not time is `-`.
+rows: per frame of the bench CSV (header rows repeat; a frame is its kind
+  and number, the longest copy of it kept across the run's CSVs), each row's
+  paired median and the alternations' range (pair_ms, pair_lo_ms ..
+  pair_hi_ms; the old delta_ms and its rounds' delta_lo_ms .. delta_hi_ms
+  where the paired columns are absent or empty), and a verdict:
+    SUSPECT       the row's own flags: passes_up, loaded_up, slower (a row
+                  that removes work and came out slower); in a CSV without
+                  flags, a row that removes commands (knock or removed above
+                  0) with more passes than its baseline or slower outside
+                  its range
+    INSIDE NOISE  its range spans 0, or |delta| is under the frame's
+                  baseline spread (the baseline's picture IQR,
+                  picture_q3 - picture_q1)
+    WIN / LOSS    the row's picture faster / slower than the baseline's
+  and, for a row named on several frames, whether the frames outside the
+  noise agree in sign.  The device's `slower` flag under the frame's baseline
+  spread is not taken as evidence.  A row within 0.5 ms of one or two 60 Hz
+  refreshes is marked "(a refresh apart?)".  Sorted by |delta|.  A row's
+  name is printed whole (a cut name cannot be told from its neighbours).
+compare: each run's settings and frame rate (as summary), and a line in
+  capitals first when the settings differ or are not known in one of them
+  (numbers made at different settings are never compared silently); per
+  stage the change of the median span, beyond the noise when
+  larger than either run's block-to-block spread (the blocks' IQR from 4
+  blocks, their range from 2); per frame kind the baseline's change against
+  the larger of the two baselines' IQR; the rows whose verdict changed; the
+  paths whose start-up state changed; one overall line.  Two frames-bench
+  runs (a frames.txt index, tools/phone_run.py) are matched frame by frame by
+  name, the same file (a SHA-256 that differs is said), and a section more
+  gives each frame's rows' spread between the runs (|B - A|: median, 90th
+  percentile, the largest): the instrument's repeatability on identical
+  bytes when both runs are of one build.
+under: the seconds of the run's scenes.csv the game stepped with fewer than
+  --fps (30) pictures, by stage in the run's order: each second's uptime, Main
+  tick, pictures and GPU ms, a line a stage with its count of all its
+  seconds, its GPU range and the tick of its worst; with --frames DIR (a
+  frames folder's manifest.tsv: frames-capture, worst-capture) whether a
+  frame of that stage lies inside the second's ticks (from the row before's
+  tick, at most 30 ticks back, to its own, widened by --near ticks, 15) and
+  which.
+history: one line a run folder of DIR (one holding status.txt, scenes.csv,
+  a bench CSV or ico-pc.log): label, version, commit, the first room in
+  play, the lamps frame's baseline, the slowest stage (the pause left out),
+  the size the checks ran at, the paths off for the run or failed.
+
+Exit 0, 1 when a run has none of the files, 2 for a bad call.
+"""
+import argparse
+import csv
+import json
+import os
+import re
+import statistics
+import sys
+
+KINDS = ["lamps-volume", "lamps", "dark", "sun", "pause", "boat", "hall43", "hall45", "room3",
+         "effects", "play3", "deja"]
+# the bench CSV's first 30 columns (a CSV with no header row has these)
+OLD_COLS = ["frame", "kind", "number", "variant", "knock", "removed", "passes", "draws",
+            "triangles", "picture_ms", "picture_q1", "picture_q3", "picture_n", "gpu_ms", "gpu_q1",
+            "gpu_q3", "gpu_n", "wait_ms", "delta_ms", "delta_lo_ms", "delta_hi_ms",
+            "delta_rounds", "drift_ms", "plan", "no_volume", "empty_composites", "merged",
+            "crack_fills", "present_scene", "excluded"]
+SUSPECT_FLAGS = ("passes_up", "loaded_up", "slower")
+FIRST_ROOM_STAGE = 3  # the default when scenes.csv names none
+REFRESH_MS = 1000.0 / 60.0
+
+COMPARE_RE = re.compile(r"window: compare: stage (\d+) (\w+) \((.*?)\)(?: \(keep frames\))?: "
+                        r"(\d+) pictures.*?GPU ms a picture: span ([\d.]+)")
+VERSION_RE = re.compile(r"^ico_pc: version (\S+) \(commit ([^)\s]+)\)")
+CHECK_SIZE_RE = re.compile(r"on SCENE \d+x\d+ at (\d+x\d+) texels")
+DISPLAY_RE = re.compile(r"^rd: display: scene \S+ \((\d+x\d+)\)")
+THERMAL_RE = re.compile(r"thermal in the block: status (-?\d+)-(-?\d+).*?headroom "
+                        r"([\d.]+)-([\d.]+)")
+STRONG = ("off for the run", "failed", "failed (off for the run)", "not applicable")
+STATE_WORDS = ("off for the run", "not applicable", "failed", "asked", "held", "off", "on")
+
+
+def natural(s):
+    return [int(t) if t.isdigit() else t for t in re.split(r"(\d+)", s)]
+
+
+def num(v, default=None):
+    try:
+        return float(v)
+    except (TypeError, ValueError):
+        return default
+
+
+def med(xs):
+    return statistics.median(xs) if xs else None
+
+
+def iqr(xs):
+    if len(xs) < 2:
+        return None
+    if len(xs) < 4:
+        return max(xs) - min(xs)
+    q = statistics.quantiles(xs, n=4, method="inclusive")
+    return q[2] - q[0]
+
+
+def f1(x, sign=False):
+    if x is None:
+        return "-"
+    return ("%+.1f" if sign else "%.1f") % x
+
+
+def f2(x, sign=False):
+    if x is None:
+        return "-"
+    return ("%+.2f" if sign else "%.2f") % x
+
+
+# ------------------------------------------------------------------ files
+
+
+def find_files(path, logs_dir=None, label=None):
+    """{kind: [paths]} of a run: a folder walked whole, or one file"""
+    out = {"log": [], "csv": [], "scenes": [], "status": [], "manifest": [], "frames": None,
+           "config": []}
+    if os.path.isfile(path):
+        out["csv" if path.endswith(".csv") else "log"].append(path)
+        return out
+    for dp, dn, fn in os.walk(path):
+        dn.sort(key=natural)
+        for f in sorted(fn, key=natural):
+            p = os.path.join(dp, f)
+            if f == "config.toml":
+                # the app's settings as the run pulled them (the copies a
+                # `phone_run.py set` saved are config-<time>.toml: not these)
+                out["config"].append(p)
+            elif f.endswith(".log"):
+                out["log"].append(p)
+            elif f == "scenes.csv":
+                out["scenes"].append(p)
+            elif f.endswith(".csv") and f.startswith("bench"):
+                out["csv"].append(p)
+            elif f == "status.txt":
+                out["status"].append(p)
+            elif f == "manifest.txt":
+                out["manifest"].append(p)
+    # a frames-bench run (tools/phone_run.py): its frames by name, each
+    # frame's rows cut into frames/<name>.csv
+    if os.path.isfile(os.path.join(path, "frames.txt")):
+        out["frames"] = os.path.join(path, "frames.txt")
+    if logs_dir and label and os.path.isdir(logs_dir):
+        pat = re.compile(r"(^|[-_])" + re.escape(label) + r"\.log$")
+        for f in sorted(os.listdir(logs_dir)):
+            if pat.search(f):
+                out["log"].append(os.path.join(logs_dir, f))
+    return out
+
+
+def read_kv(path):
+    d = {}
+    try:
+        with open(path, errors="replace") as fp:
+            for line in fp:
+                k, sep, v = line.rstrip("\n").partition("=")
+                if sep:
+                    d[k] = v
+    except OSError:
+        pass
+    return d
+
+
+# ------------------------------------------------------------------ the settings
+
+# the [video] keys that decide what a measurement is made at, and the game's
+# value when the file has no line (port/game/video_options.c reads
+# video.effect_motion_blur and video.effect_softening with 1, video.preset
+# with "original")
+SETTING_KEYS = (("preset", "preset", "original"), ("motion blur", "effect_motion_blur", "true"),
+                ("screen softening", "effect_softening", "true"))
+SOFT_OFF = "Screen softening is Off in Options > Effects"
+VIDEO_LINE_RE = re.compile(r"^video: (\w+) preset: .*?\bmotion blur (on|off)\b")
+
+
+def toml_video(path):
+    """a config.toml's [video] keys: {key: value} (quotes taken off); None
+    when it cannot be read"""
+    out, sect = {}, ""
+    try:
+        with open(path, errors="replace") as fp:
+            for line in fp:
+                t = line.strip()
+                if t.startswith("["):
+                    sect = t.strip("[]").strip()
+                    continue
+                if sect != "video" or not t or t.startswith("#"):
+                    continue
+                k, eq, v = t.partition("=")
+                if eq:
+                    v = v.strip()
+                    if v.startswith('"'):
+                        v = v[1:].split('"', 1)[0]
+                    else:
+                        v = v.split("#", 1)[0].strip()
+                    out[k.strip()] = v
+    except OSError:
+        return None
+    return out
+
+
+def run_settings(config_paths, log_path):
+    """what a run was made at: {"preset", "motion blur", "screen softening",
+    "source", "words"}; from the run's pulled config.toml (a key absent is
+    the game's default), else the log's `video:` line (preset and motion
+    blur) and a release candidate's bench line saying the softening is Off
+    (else the softening not known)"""
+    d = {k: None for k, _, _ in SETTING_KEYS}
+    src = None
+    cfg = None
+    for p in config_paths:
+        cfg = toml_video(p)
+        if cfg is not None:
+            src = os.path.basename(p)
+            break
+    if cfg is not None:
+        for name, key, default in SETTING_KEYS:
+            v = cfg.get(key, default).lower()
+            d[name] = v if name == "preset" else ("on" if v in ("true", "1") else "off")
+    elif log_path:
+        try:
+            with open(log_path, errors="replace") as fp:
+                for line in fp:
+                    m = VIDEO_LINE_RE.match(line)
+                    if m and src is None:
+                        d["preset"], d["motion blur"] = m.group(1).lower(), m.group(2)
+                        src = "the log's video line"
+                    elif SOFT_OFF in line:
+                        # a release candidate's bench says why it left the
+                        # softening's rows out (window_bench.c)
+                        d["screen softening"] = "off"
+                    elif line.startswith("window: compare: "):
+                        break  # the start-up lines end at the first 10 s block
+        except OSError:
+            pass
+    d["source"] = src
+    if src is None:
+        d["words"] = "not known (no config.toml in the run, no video line in its log)"
+    else:
+        d["words"] = "preset %s, motion blur %s, screen softening %s (%s)" % (
+            d["preset"] or "not known", d["motion blur"] or "not known",
+            d["screen softening"] or "not known", src)
+    return d
+
+
+def settings_differ(sa, sb):
+    """the settings two runs differ in, or are not known in: [words]"""
+    out = []
+    for name, _, _ in SETTING_KEYS:
+        a, b = sa.get(name), sb.get(name)
+        if a is None or b is None:
+            out.append("%s not known" % name)
+        elif a != b:
+            out.append("%s %s against %s" % (name, a, b))
+    return out
+
+
+# ------------------------------------------------------------------ the log
+
+
+def path_state(text):
+    """(state, reason) of a path's words after its name, or None"""
+    t = text.strip()
+    low = t.lower()
+    for w in STATE_WORDS:
+        if low.startswith(w) and (len(low) == len(w) or not low[len(w)].isalnum()):
+            break
+    else:
+        return None
+    m = re.search(r"\((.*)\)", t)
+    reason = m.group(1) if m else t[len(w):].strip(" :;,")
+    head = low[:60]
+    if w == "off for the run":
+        state = "off for the run"
+        if "not applicable" in low:
+            state = "not applicable"
+        elif "failed" in low:
+            state = "failed (off for the run)"
+    elif w == "not applicable":
+        state = "not applicable"
+    elif w == "failed":
+        state = "failed"
+    elif w in ("asked", "held") or "held until" in head or "until its" in head:
+        state = "held"
+    elif w == "off":
+        state = "failed" if re.search(r"(self-test|check)[^;)]*failed", low) else "off"
+    else:
+        state = "on"
+    return state, reason[:300]
+
+
+def split_top(s):
+    """s split at ': ' outside brackets"""
+    parts, depth, cur, i = [], 0, [], 0
+    while i < len(s):
+        c = s[i]
+        if c == "(":
+            depth += 1
+        elif c == ")":
+            depth = max(0, depth - 1)
+        if depth == 0 and s.startswith(": ", i):
+            parts.append("".join(cur))
+            cur = []
+            i += 2
+            continue
+        cur.append(c)
+        i += 1
+    parts.append("".join(cur))
+    return parts
+
+
+def rd_path_line(line):
+    """(path, state, reason) of a start-up `rd: <path>: <state> ...` line"""
+    if not line.startswith("rd: ") or line.startswith("rd: cost split"):
+        return None
+    parts = split_top(line[4:].rstrip("\n"))
+    if len(parts) < 2:
+        return None
+    for i in range(1, min(len(parts), 3)):
+        st = path_state(": ".join(parts[i:]))
+        if st:
+            name = parts[0].strip()
+            if i == 2:
+                name += ": " + parts[1].split(" (")[0].strip()
+            return name, st[0], st[1]
+    return None
+
+
+def norm_line(s):
+    return re.sub(r"\d+(\.\d+)?", "N", s)
+
+
+def parse_log(path):
+    d = {"path": path, "version": None, "commit": None, "blocks": [], "paths": {},
+         "check_size": None, "display_sizes": [], "off_for_run": [], "failed": [],
+         "thermal": [], "headroom": [], "lines": 0}
+    seen_off, seen_failed = {}, {}
+    startup = True
+    try:
+        fp = open(path, errors="replace")
+    except OSError:
+        return None
+    with fp:
+        for line in fp:
+            d["lines"] += 1
+            line = line.rstrip("\n")
+            if d["version"] is None:
+                m = VERSION_RE.match(line)
+                if m:
+                    d["version"], d["commit"] = m.group(1), m.group(2)
+            if line.startswith("window: compare: stage"):
+                m = COMPARE_RE.search(line)
+                if m:
+                    startup = False
+                    d["blocks"].append({"stage": int(m.group(1)), "kind": m.group(2),
+                                        "name": m.group(3), "pictures": int(m.group(4)),
+                                        "span": float(m.group(5))})
+                continue
+            m = DISPLAY_RE.match(line)
+            if m and (not d["display_sizes"] or d["display_sizes"][-1] != m.group(1)):
+                d["display_sizes"].append(m.group(1))
+            if d["check_size"] is None:
+                m = CHECK_SIZE_RE.search(line)
+                if m:
+                    d["check_size"] = m.group(1)
+            m = THERMAL_RE.search(line)
+            if m:
+                d["thermal"] += [int(m.group(1)), int(m.group(2))]
+                d["headroom"] += [float(m.group(3)), float(m.group(4))]
+            if not (line.startswith("rd: ") or line.startswith("window: ")):
+                continue
+            if "off for the run" in line:
+                k = norm_line(line)
+                if k in seen_off:
+                    seen_off[k]["count"] += 1
+                else:
+                    seen_off[k] = {"line": line[:400], "count": 1}
+                    d["off_for_run"].append(seen_off[k])
+            if startup:
+                st = rd_path_line(line)
+                if st:
+                    was = d["paths"].get(st[0])
+                    # a later plain off or held does not hide a verdict said before it
+                    # (`off for the run (...)` and then `off (for the run ...), 0 alive`)
+                    if not (was and was["state"] in STRONG and st[1] in ("off", "held")):
+                        d["paths"][st[0]] = {"state": st[1], "reason": st[2]}
+                if re.search(r"(?<!\b0 )\bfailed\b", line) and "off for the run" not in line:
+                    k = norm_line(line)
+                    if k in seen_failed:
+                        seen_failed[k]["count"] += 1
+                    else:
+                        seen_failed[k] = {"line": line[:400], "count": 1}
+                        d["failed"].append(seen_failed[k])
+    return d
+
+
+# ------------------------------------------------------------------ scenes.csv
+
+
+def parse_scenes(path):
+    rows = []
+    try:
+        with open(path, newline="", errors="replace") as fp:
+            for r in csv.DictReader(fp):
+                rows.append(r)
+    except OSError:
+        return None
+    out, prev_tick = [], None
+    for r in rows:
+        tick = num(r.get("main_tick"))
+        stepped = prev_tick is not None and tick is not None and tick > prev_tick
+        prev_tick = tick if tick is not None else prev_tick
+        out.append({"stage_no": int(num(r.get("stage_no"), -1)), "stage": r.get("stage", "?"),
+                    "control": r.get("control") == "1", "first_room": r.get("first_room") == "1",
+                    "fps": num(r.get("fps")), "gpu_ms": num(r.get("gpu_ms")),
+                    "thermal": num(r.get("thermal")), "battery_c": r.get("battery_c", ""),
+                    "stepped": stepped, "tick": tick, "uptime": num(r.get("uptime")),
+                    "prev_tick": out[-1]["tick"] if out else None})
+    return out
+
+
+# ------------------------------------------------------------------ the bench CSV
+
+
+def parse_bench(paths):
+    """{(kind, number): frame} with each frame's longest copy over the CSVs"""
+    frames = {}
+    for path in paths:
+        try:
+            fp = open(path, newline="", errors="replace")
+        except OSError:
+            continue
+        with fp:
+            header, cur, key = OLD_COLS, None, None
+            for cells in csv.reader(fp):
+                if not cells:
+                    continue
+                if cells[0] == "frame":
+                    header, cur, key = cells, None, None
+                    continue
+                r = dict(zip(header, cells))
+                k = (int(num(r.get("kind"), -1)), int(num(r.get("number"), -1)))
+                if k != key:
+                    cur = {"kind": k[0], "number": k[1], "file": path,
+                           "layout": "paired" if "pair_ms" in header else "old", "rows": []}
+                    key = k
+                    frames.setdefault(("_copies", k), []).append(cur)
+                cur["rows"].append(r)
+    out = {}
+    for k, copies in frames.items():
+        out[k[1]] = max(copies, key=lambda c: len(c["rows"]))
+    return out
+
+
+def kind_name(k):
+    return KINDS[k] if 0 <= k < len(KINDS) else "kind %d" % k
+
+
+def analyse_frame(fr):
+    rows = fr["rows"]
+    base = next((r for r in rows if r.get("variant") == "baseline"), None)
+    b = {"ms": None, "spread": None, "passes": None, "n": 0}
+    if base is not None and num(base.get("picture_n"), 0) > 0:
+        q1, q3 = num(base.get("picture_q1")), num(base.get("picture_q3"))
+        b = {"ms": num(base.get("picture_ms")),
+             "spread": (q3 - q1) if None not in (q1, q3) else None,
+             "passes": num(base.get("passes")), "n": int(num(base.get("picture_n"), 0)),
+             "drift": num(base.get("drift_ms"))}
+    out = []
+    for r in rows:
+        if r is base:
+            continue
+        name = r.get("variant", "?")
+        e = {"name": name, "value": None, "lo": None, "hi": None, "q1": None, "q3": None,
+             "source": None, "flags": [], "verdict": "NOT TIMED", "noise_why": None}
+        pn = num(r.get("pair_n"), 0)
+        if fr["layout"] == "paired" and pn > 0:
+            e["source"] = "paired"
+            e["value"] = num(r.get("pair_ms"))
+            e["q1"], e["q3"] = num(r.get("pair_q1_ms")), num(r.get("pair_q3_ms"))
+            if num(r.get("pair_runs"), 0) >= 2:
+                e["lo"], e["hi"] = num(r.get("pair_lo_ms")), num(r.get("pair_hi_ms"))
+            else:
+                e["lo"], e["hi"] = e["q1"], e["q3"]
+        elif num(r.get("picture_n"), 0) > 0 and num(r.get("delta_rounds"), 0) > 0:
+            e["source"] = "delta"
+            e["value"] = num(r.get("delta_ms"))
+            if num(r.get("delta_rounds"), 0) >= 2:
+                e["lo"], e["hi"] = num(r.get("delta_lo_ms")), num(r.get("delta_hi_ms"))
+        if e["value"] is None:
+            out.append(e)
+            continue
+        v = e["value"]
+        flags = r.get("flags")
+        if flags is not None and fr["layout"] == "paired":
+            e["flags"] = [w for w in flags.split("+") if w in SUSPECT_FLAGS]
+        else:
+            removing = num(r.get("knock"), 0) > 0 or num(r.get("removed"), 0) > 0
+            if removing and b["passes"] is not None and num(r.get("passes"), 0) > b["passes"] + 0.5:
+                e["flags"].append("passes_up")
+            if removing and v > 0 and e["lo"] is not None and e["lo"] > 0:
+                e["flags"].append("slower")
+        if e["lo"] is not None and e["hi"] is not None and e["lo"] <= 0 <= e["hi"]:
+            e["noise_why"] = "range spans 0"
+        elif b["spread"] is not None and abs(v) < b["spread"]:
+            e["noise_why"] = "under the baseline's spread %.2f" % b["spread"]
+        # a row one display refresh (60 Hz) or two away from its baseline: the replay may
+        # have moved by a refresh, not by the row's work (ANDROID_DIAGNOSTICS_BENCH.md)
+        e["refresh"] = any(abs(abs(v) - n * REFRESH_MS) <= 0.5 for n in (1, 2))
+        if "slower" in e["flags"] and e["noise_why"] and not e["noise_why"].startswith("range"):
+            # the device's `slower` reads the row's own range alone; under the frame's
+            # baseline spread it is not taken as evidence
+            e["flags"].remove("slower")
+            e["slower_in_noise"] = True
+        if e["flags"]:
+            e["verdict"] = "SUSPECT"
+        elif e["noise_why"]:
+            e["verdict"] = "INSIDE NOISE"
+        else:
+            e["verdict"] = "WIN" if v < 0 else "LOSS"
+        out.append(e)
+    return {"kind": kind_name(fr["kind"]), "kind_no": fr["kind"], "number": fr["number"],
+            "layout": fr["layout"], "file": fr["file"], "baseline": b, "rows": out}
+
+
+def read_index(path):
+    """a frames-bench run's frames.txt: one frame a line, key=value words
+    joined by tabs, in the order run"""
+    out = []
+    try:
+        with open(path, errors="replace") as fp:
+            for line in fp:
+                d = dict(w.split("=", 1) for w in line.rstrip("\n").split("\t") if "=" in w)
+                if d.get("name"):
+                    out.append(d)
+    except OSError:
+        pass
+    return out
+
+
+def frames_of_index(path):
+    """a frames-bench run's frames, each from its own rows (frames/<name>.csv),
+    named by its file and its SHA-256: two runs' frames are matched by name,
+    the same bytes"""
+    out = []
+    base = os.path.dirname(path)
+    for e in read_index(path):
+        rel = e.get("csv") or ""
+        frames = parse_bench([os.path.join(base, rel)]) if rel else {}
+        if not frames:
+            continue
+        fr = analyse_frame(max(frames.values(), key=lambda c: len(c["rows"])))
+        fr["name"] = e["name"]
+        fr["sha256"] = e.get("sha256", "")
+        fr["holds"] = e.get("holds", "")
+        out.append(fr)
+    return out
+
+
+def frame_label(f):
+    return f.get("name") or "%s#%d" % (f["kind"], f["number"])
+
+
+def agreement(frames):
+    """{row name: agreement} over the frames that time it"""
+    by = {}
+    for f in frames:
+        for e in f["rows"]:
+            if e["value"] is None:
+                continue
+            a = by.setdefault(e["name"], {"frames": 0, "neg": 0, "pos": 0, "noise": 0})
+            a["frames"] += 1
+            if e["noise_why"]:
+                a["noise"] += 1
+            elif e["value"] < 0:
+                a["neg"] += 1
+            else:
+                a["pos"] += 1
+    for a in by.values():
+        # the frames outside the noise: "agree - 4/6" (4 of the 6 frames timing it, all
+        # faster), "DIFFER 1-/2+" (signs differ), "noise 8/8", "one frame"
+        if a["frames"] < 2:
+            a["word"] = "one frame"
+        elif a["neg"] and a["pos"]:
+            a["word"] = "DIFFER %d-/%d+ /%d" % (a["neg"], a["pos"], a["frames"])
+        elif a["neg"] or a["pos"]:
+            a["word"] = "agree %s %d/%d" % ("-" if a["neg"] else "+", a["neg"] + a["pos"],
+                                            a["frames"])
+        else:
+            a["word"] = "noise %d/%d" % (a["frames"], a["frames"])
+    return by
+
+
+# ------------------------------------------------------------------ a run
+
+
+class Run:
+    def __init__(self, path, logs_dir=None, label=None):
+        self.path = path
+        self.label = label or os.path.basename(os.path.normpath(path))
+        files = find_files(path, logs_dir, self.label)
+        self.files = files
+        logs = [p for p in files["log"] if os.path.isfile(p)]
+        self.log = parse_log(max(logs, key=os.path.getsize)) if logs else None
+        sc = files["scenes"]
+        self.scenes = parse_scenes(max(sc, key=os.path.getsize)) if sc else None
+        statuses = [read_kv(p) for p in files["status"]]
+        self.status = max(statuses, key=lambda s: num(s.get("seq"), -1)) if statuses else {}
+        self.manifests = [dict(read_kv(p), _file=os.path.relpath(p, path)
+                               if os.path.isdir(path) else p) for p in files["manifest"]]
+        self.named = files["frames"] is not None
+        if self.named:
+            self.frames = frames_of_index(files["frames"])
+        else:
+            frames = parse_bench(files["csv"])
+            self.frames = [analyse_frame(frames[k])
+                           for k in sorted(frames, key=lambda k: (k[0], k[1]))]
+        self.agree = agreement(self.frames)
+        cfgs = sorted(files["config"], key=lambda p: (p.count(os.sep), p))
+        self.settings = run_settings(cfgs, (self.log or {}).get("path"))
+
+    def empty(self):
+        return not (self.log or self.scenes or self.status or self.frames)
+
+    def version(self):
+        return self.status.get("version") or (self.log or {}).get("version")
+
+    def commit(self):
+        return self.status.get("commit") or (self.log or {}).get("commit")
+
+    def first_room_stage(self):
+        for r in self.scenes or []:
+            if r["first_room"]:
+                return r["stage_no"]
+        return FIRST_ROOM_STAGE
+
+    def stage_blocks(self):
+        groups = {}
+        for b in (self.log or {}).get("blocks", []):
+            g = groups.setdefault((b["stage"], b["kind"]), {"stage": b["stage"], "kind": b["kind"],
+                                                           "name": b["name"], "spans": [],
+                                                           "pictures": 0})
+            g["spans"].append(b["span"])
+            g["pictures"] += b["pictures"]
+        out = []
+        for k in sorted(groups, key=lambda k: (k[0] != 1, k[0], k[1])):
+            g = groups[k]
+            s = g.pop("spans")
+            g.update(n=len(s), min=min(s), median=med(s), max=max(s), spread=iqr(s))
+            out.append(g)
+        return out
+
+    def stage_seconds(self):
+        groups = {}
+        for r in self.scenes or []:
+            if not r["stepped"] or not r["fps"] or r["gpu_ms"] is None:
+                continue
+            g = groups.setdefault((r["stage_no"], r["stage"]), {"fps": [], "gpu": []})
+            g["fps"].append(r["fps"])
+            g["gpu"].append(r["gpu_ms"])
+        out = []
+        for k in sorted(groups, key=lambda k: (k[0] != 1, k[0], k[1])):
+            g = groups[k]
+            out.append({"stage": k[0], "kind": k[1], "n": len(g["fps"]),
+                        "fps": [min(g["fps"]), med(g["fps"]), max(g["fps"])],
+                        "gpu": [min(g["gpu"]), med(g["gpu"]), max(g["gpu"])],
+                        "spread": iqr(g["gpu"])})
+        return out
+
+    def first_room_play(self):
+        st = self.first_room_stage()
+        spans = [b["span"] for b in (self.log or {}).get("blocks", [])
+                 if b["stage"] == st and b["kind"] == "play"]
+        if spans:
+            return {"ms": med(spans), "blocks": len(spans), "source": "log blocks",
+                    "spread": iqr(spans)}
+        g = [r["gpu_ms"] for r in self.scenes or []
+             if r["first_room"] and r["control"] and r["stepped"] and r["gpu_ms"] is not None]
+        if g:
+            return {"ms": med(g), "blocks": len(g), "source": "scenes.csv seconds",
+                    "spread": iqr(g)}
+        return None
+
+    def paths(self):
+        """{path: {"log": state, "status": state}} (names as the log's, '-' a space)"""
+        out = {}
+        for k, v in (self.log or {}).get("paths", {}).items():
+            out.setdefault(k, {})["log"] = v
+        for k, v in self.status.items():
+            if not k.startswith("path."):
+                continue
+            name = k[5:].replace("-", " ")
+            if name not in out:
+                # the log's name may carry its description (`fog fill: the crack fill ...`)
+                longer = [n for n in out if n.startswith(name + ": ") and "status" not in out[n]]
+                if len(longer) == 1:
+                    out[name] = out.pop(longer[0])
+            low = v.lower()
+            if low.startswith("on"):
+                st = "on"
+            elif low.startswith("not applicable"):
+                st = "not applicable"
+            elif low.startswith("failed"):
+                st = "failed"
+            elif low.startswith("off"):
+                st = "off"
+            else:
+                st = low.split(" ")[0] or "?"
+            out.setdefault(name, {})["status"] = {"state": st, "reason": v}
+        return out
+
+    def paths_off(self):
+        out = []
+        for k, v in sorted(self.paths().items()):
+            states = [s["state"] for s in v.values()]
+            if any(s.startswith("failed") or s == "off for the run" for s in states):
+                out.append("%s: %s" % (k.split(": ")[0], "/".join(sorted(set(states)))))
+        return out
+
+    def lamps_baseline(self):
+        for want in ("lamps", "lamps-volume"):
+            for f in self.frames:
+                if f["kind"] == want and f["baseline"]["ms"] is not None:
+                    return {"kind": want, "number": f["number"], "ms": f["baseline"]["ms"],
+                            "spread": f["baseline"]["spread"]}
+        return None
+
+    def slowest_stage(self):
+        st = [g for g in self.stage_blocks() if g["kind"] not in ("pause",)]
+        if not st:
+            return None
+        g = max(st, key=lambda g: g["median"])
+        return {"stage": g["stage"], "kind": g["kind"], "name": g["name"], "median": g["median"],
+                "max": g["max"], "n": g["n"]}
+
+
+# ------------------------------------------------------------------ the frame rate
+
+RATE_THRESHOLD = 29.5
+RATE_LOW = 20.0
+
+
+def rate_data(run, threshold=RATE_THRESHOLD):
+    """the play-through's pictures a second over the seconds of scenes.csv in
+    which the game stepped (its Main tick moved since the row before) and
+    the stage is not the menu: the mean and the median, the share at or
+    above threshold and under RATE_LOW, and the seconds under threshold a
+    stage (in the run's order); None without such a second"""
+    secs = [r for r in run.scenes or []
+            if r["stepped"] and r["stage"] != "menu" and r["fps"] is not None]
+    if not secs:
+        return None
+    fps = [r["fps"] for r in secs]
+    stages, order = {}, []
+    for r in secs:
+        k = r["stage_no"]
+        if k not in stages:
+            stages[k] = {"stage": k, "seconds": 0, "under": 0, "low": None}
+            order.append(k)
+        g = stages[k]
+        g["seconds"] += 1
+        if r["fps"] < threshold:
+            g["under"] += 1
+        g["low"] = r["fps"] if g["low"] is None else min(g["low"], r["fps"])
+    n = len(fps)
+    at = sum(1 for x in fps if x >= threshold)
+    low = sum(1 for x in fps if x < RATE_LOW)
+    return {"seconds": n, "mean": sum(fps) / n, "median": med(fps), "threshold": threshold,
+            "at_or_above": at, "at_or_above_share": 100.0 * at / n, "low": RATE_LOW,
+            "under_low": low, "under_low_share": 100.0 * low / n,
+            "stages": [stages[k] for k in order]}
+
+
+def rate_lines(rate, settings, label=None):
+    """the frame rate and the settings, as summary and compare print them"""
+    head = ("%s: " % label) if label else ""
+    o = ["%ssettings: %s" % (head, settings["words"])]
+    if rate is None:
+        o.append("%sframe rate: no second in scenes.csv in which the game stepped" % head)
+        return o
+    o.append("%sframe rate (the %d seconds the game stepped, the menu left out): mean %.1f, "
+             "median %.1f pictures a second; %.1f %% of the seconds at or above %.1f, %.1f %% "
+             "under %.0f" % (head, rate["seconds"], rate["mean"], rate["median"],
+                             rate["at_or_above_share"], rate["threshold"],
+                             rate["under_low_share"], rate["low"]))
+    o.append("%sseconds under %.1f a stage: %s" % (
+        head, rate["threshold"], ", ".join("%d %d/%d (lowest %.1f)" % (
+            g["stage"], g["under"], g["seconds"], g["low"]) for g in rate["stages"])))
+    return o
+
+
+# ------------------------------------------------------------------ the staircase
+
+# the floor family's rows (port/render/rd_floor.c), each the picture built
+# up to one more stage: the row whose name begins with the words, timed
+# against the frame's baseline (everything); the columns in order
+STAIR = (("present", "floor E: "), ("passes", "floor D: "), ("+world", "floor A: lists 0-2"),
+         ("+shadows", "floor A with list 3, "), ("+lists 4-6", "floor A with lists 3-6, "),
+         ("+crack fill", "floor A with lists 3-6 and the crack fill"),
+         ("+glow", "floor A with lists 3-7 "), ("+aura", "floor A with lists 3-9 "),
+         ("+softening", "floor A with lists 3-10"))
+
+
+def stair_data(run, kind=None):
+    """each frame's picture built up a stage at a time (ms): the baseline
+    plus the floor row's paired median (its delta where the paired columns
+    are absent); a stage not timed None; the last column the baseline"""
+    out = []
+    for f in run.frames:
+        if kind and f["kind"] != kind:
+            continue
+        base = f["baseline"]["ms"]
+        cols = {}
+        for col, head in STAIR:
+            e = next((e for e in f["rows"] if e["name"].startswith(head)), None)
+            cols[col] = (base + e["value"]) if (e is not None and e["value"] is not None and
+                                               base is not None) else None
+        if all(v is None for v in cols.values()):
+            continue
+        name = frame_label(f)
+        out.append({"frame": name[:-7] if name.endswith(".rddump") else name,
+                    "kind": f["kind"], "number": f["number"], "stages": cols, "all": base,
+                    "spread": f["baseline"]["spread"]})
+    return {"label": run.label, "version": run.version(), "settings": run.settings,
+            "columns": [c for c, _ in STAIR] + ["all"], "frames": out}
+
+
+def render_stair(d):
+    o = ["== %s: %s; the picture built up a stage at a time, ms a picture (the floor rows "
+         "against each frame's baseline, `all`)" % (d["label"], d["version"] or
+                                                    "version not known"),
+         "settings: %s" % d["settings"]["words"]]
+    w = max([13] + [len(f["frame"]) for f in d["frames"]])
+    o.append("%-*s" % (w, "frame") + "".join("%12s" % c for c in d["columns"]) + "%8s" % "IQR")
+    for f in d["frames"]:
+        o.append("%-*s" % (w, f["frame"]) +
+                 "".join("%12s" % f1(f["stages"][c]) for c in d["columns"][:-1]) +
+                 "%12s" % f1(f["all"]) + "%8s" % f2(f["spread"]))
+    if not d["frames"]:
+        o.append("(no frame with a floor row: a run made with --rows floor holds them)")
+    return "\n".join(o)
+
+
+# ------------------------------------------------------------------ summary
+
+
+def summary_data(run, threshold=RATE_THRESHOLD):
+    log = run.log or {}
+    scenes = run.scenes or []
+    bat = [r["battery_c"] for r in scenes if r["battery_c"]]
+    bat_num = [num(b) for b in bat if num(b) is not None]
+    therm = [r["thermal"] for r in scenes if r["thermal"] is not None]
+    return {
+        "label": run.label, "path": run.path, "version": run.version(), "commit": run.commit(),
+        "files": {k: [os.path.relpath(p, run.path) if os.path.isdir(run.path) else p for p in v]
+                  for k, v in run.files.items() if isinstance(v, list)},
+        "log": log.get("path"),
+        "missing": [k for k in ("log", "csv", "scenes", "status", "manifest")
+                    if not run.files[k]],
+        "stages_log": run.stage_blocks(), "stages_scenes": run.stage_seconds(),
+        "first_room_play": run.first_room_play(), "paths": run.paths(),
+        "check_size": log.get("check_size"), "display_sizes": log.get("display_sizes", []),
+        "off_for_run": log.get("off_for_run", []), "failed": log.get("failed", []),
+        "thermal": {"scenes": [min(therm), max(therm)] if therm else None,
+                    "log_status": [min(log["thermal"]), max(log["thermal"])]
+                    if log.get("thermal") else None,
+                    "log_headroom": [min(log["headroom"]), max(log["headroom"])]
+                    if log.get("headroom") else None},
+        "battery_c": ([min(bat_num), max(bat_num)] if bat_num
+                      else (bat[-1] if bat else run.status.get("battery_c"))),
+        "manifests": run.manifests,
+        "settings": run.settings, "rate": rate_data(run, threshold),
+        "bench_frames": [{"kind": f["kind"], "number": f["number"], "layout": f["layout"],
+                          "baseline_ms": f["baseline"]["ms"],
+                          "rows": len(f["rows"]),
+                          "timed": sum(1 for e in f["rows"] if e["value"] is not None)}
+                         for f in run.frames],
+    }
+
+
+def render_summary(d):
+    o = []
+    o.append("== %s: %s (commit %s)" % (d["label"], d["version"] or "version not known",
+                                        d["commit"] or "-"))
+    o.append("log: %s" % (d["log"] or "none"))
+    if d["missing"]:
+        o.append("missing: " + ", ".join(d["missing"]))
+    o.extend(rate_lines(d["rate"], d["settings"]))
+    fr = d["first_room_play"]
+    o.append("first room in play: " + ("%.1f ms GPU a picture (median of %d %s, spread %s)"
+                                        % (fr["ms"], fr["blocks"], fr["source"],
+                                           f2(fr["spread"])) if fr else "not reached"))
+    o.append("start-up checks ran at %s; the display's sizes in order: %s"
+             % (d["check_size"] or "not known", ", ".join(d["display_sizes"]) or "none"))
+    t = d["thermal"]
+    o.append("thermal: status %s (scenes.csv), %s (log blocks), headroom %s; battery %s" % (
+        " to ".join("%d" % x for x in t["scenes"]) if t["scenes"] else "-",
+        " to ".join("%d" % x for x in t["log_status"]) if t["log_status"] else "-",
+        " to ".join("%.2f" % x for x in t["log_headroom"]) if t["log_headroom"] else "-",
+        ("%.1f to %.1f C" % tuple(d["battery_c"])) if isinstance(d["battery_c"], list)
+        else (d["battery_c"] or "-")))
+    o.append("")
+    o.append("-- per stage, the log's 10 s blocks (GPU ms a picture, span)")
+    o.append("%-6s %-6s %-22s %4s %7s %7s %7s %7s" % ("stage", "kind", "name", "n", "min",
+                                                     "median", "max", "IQR"))
+    for g in d["stages_log"]:
+        o.append("%-6d %-6s %-22s %4d %7.1f %7.1f %7.1f %7s" % (
+            g["stage"], g["kind"], g["name"][:22], g["n"], g["min"], g["median"], g["max"],
+            f1(g["spread"])))
+    if not d["stages_log"]:
+        o.append("(no compare blocks)")
+    o.append("")
+    o.append("-- per stage, scenes.csv (the seconds the game stepped)")
+    o.append("%-6s %-8s %4s %17s %20s" % ("stage", "kind", "n", "fps min/med/max",
+                                          "GPU ms min/med/max"))
+    for g in d["stages_scenes"]:
+        o.append("%-6d %-8s %4d %5.1f %5.1f %5.1f %6.1f %6.1f %6.1f" % (
+            g["stage"], g["kind"], g["n"], *g["fps"], *g["gpu"]))
+    if not d["stages_scenes"]:
+        o.append("(no scenes.csv rows)")
+    o.append("")
+    o.append("-- the paths at start-up (log: the last `rd: <path>:` verdict before the first "
+             "block; status: path.*)")
+    for k in sorted(d["paths"]):
+        v = d["paths"][k]
+        parts = []
+        for src in ("log", "status"):
+            if src in v:
+                s = v[src]
+                why = s["reason"]
+                parts.append("%s %s%s" % (src, s["state"],
+                                          (" (" + why[:160] + ")")
+                                          if why and s["state"] != "on" and why != s["state"]
+                                          else ""))
+        o.append("  %s: %s" % (k, "; ".join(parts)))
+    o.append("")
+    o.append("-- off for the run (%d) and start-up failed (%d)" % (len(d["off_for_run"]),
+                                                                    len(d["failed"])))
+    for e in d["off_for_run"] + d["failed"]:
+        o.append("  %s%s" % (e["line"][:240], " (x%d)" % e["count"] if e["count"] > 1 else ""))
+    o.append("")
+    o.append("-- bench runs")
+    for m in d["manifests"]:
+        o.append("  %s: %s, %s, frames %s timed %s held %s, variants %s of %s timed, %s s" % (
+            m["_file"], m.get("where", "?"), m.get("ended", "?"), m.get("frames", "?"),
+            m.get("frames_timed", "?"), m.get("held", "?"), m.get("variants_timed", "?"),
+            m.get("variants", "?"), m.get("seconds", "?")))
+    for f in d["bench_frames"]:
+        o.append("  frame %s#%d (%s columns): baseline %s ms, %d of %d rows timed" % (
+            f["kind"], f["number"], f["layout"], f1(f["baseline_ms"]), f["timed"], f["rows"]))
+    if not d["manifests"] and not d["bench_frames"]:
+        o.append("  none")
+    return "\n".join(o)
+
+
+# ------------------------------------------------------------------ rows
+
+
+def rows_data(run, kind=None, top=None):
+    frames = []
+    for f in run.frames:
+        if kind and f["kind"] != kind:
+            continue
+        rows = [dict(e, agree=run.agree.get(e["name"], {}).get("word", "-")) for e in f["rows"]]
+        timed = sorted([e for e in rows if e["value"] is not None],
+                       key=lambda e: -abs(e["value"]))
+        untimed = [e for e in rows if e["value"] is None]
+        counts = {}
+        for e in timed:
+            counts[e["verdict"]] = counts.get(e["verdict"], 0) + 1
+        if top:
+            timed = timed[:top]
+        frames.append(dict(f, rows=timed, untimed=[e["name"] for e in untimed], counts=counts))
+    return {"label": run.label, "version": run.version(), "frames": frames}
+
+
+def render_rows(d):
+    o = ["== %s: %s" % (d["label"], d["version"] or "version not known")]
+    if not d["frames"]:
+        o.append("no bench frames")
+    for f in d["frames"]:
+        b = f["baseline"]
+        o.append("")
+        o.append("-- %s (%s columns): baseline %s ms (IQR %s, n %d); %s; %d not timed" % (
+            frame_label(f) + (" as %s#%d" % (f["kind"], f["number"]) if f.get("name") else ""),
+            f["layout"], f2(b["ms"]), f2(b["spread"]), b["n"],
+            ", ".join("%s %d" % kv for kv in sorted(f["counts"].items())) or "no row timed",
+            len(f["untimed"])))
+        o.append("%8s %17s %-12s %-16s %s" % ("ms", "range", "verdict", "frames", "row"))
+        for e in f["rows"]:
+            rng = "%s..%s" % (f2(e["lo"], True), f2(e["hi"], True)) if e["lo"] is not None \
+                else "-"
+            o.append("%8s %17s %-12s %-16s %s%s" % (
+                f2(e["value"], True), rng, e["verdict"], e["agree"], e["name"],
+                ((" [" + "+".join(e["flags"]) + "]") if e["flags"] else "")
+                + (" (a refresh apart?)" if e.get("refresh") else "")))
+    return "\n".join(o)
+
+
+# ------------------------------------------------------------------ compare
+
+
+def change(a, b, sa, sb):
+    if a is None or b is None:
+        return None
+    dlt = b - a
+    bounds = [s for s in (sa, sb) if s is not None]
+    bound = max(bounds) if bounds else None
+    if bound is None:
+        word = "no bound"
+    elif abs(dlt) <= bound:
+        word = "unchanged"
+    else:
+        word = "faster" if dlt < 0 else "slower"
+    return {"a": a, "b": b, "delta": dlt, "bound": bound, "word": word}
+
+
+def compare_data(ra, rb, threshold=RATE_THRESHOLD):
+    sa = {(g["stage"], g["kind"]): g for g in ra.stage_blocks()}
+    sb = {(g["stage"], g["kind"]): g for g in rb.stage_blocks()}
+    stages = []
+    for k in sorted(set(sa) | set(sb), key=lambda k: (k[0] != 1, k[0], k[1])):
+        ga, gb = sa.get(k), sb.get(k)
+        c = change(ga and ga["median"], gb and gb["median"], ga and ga["spread"],
+                   gb and gb["spread"])
+        stages.append({"stage": k[0], "kind": k[1], "name": (ga or gb)["name"],
+                       "n": [ga and ga["n"], gb and gb["n"]],
+                       "change": c or {"word": "only in " + (ra.label if ga else rb.label)}})
+    # two frames-bench runs: their frames matched by name (the same file;
+    # a SHA-256 that differs is said), else by kind (different pictures)
+    named = ra.named and rb.named
+    key = (lambda f: f["name"]) if named else (lambda f: f["kind"])
+    ka = {key(f): f for f in ra.frames}
+    kb = {key(f): f for f in rb.frames}
+    order = [key(f) for f in ra.frames] + [key(f) for f in rb.frames if key(f) not in ka]
+    if not named:
+        order = sorted(set(ka) | set(kb), key=lambda k: KINDS.index(k) if k in KINDS else 99)
+    bases = []
+    for k in order:
+        fa, fb = ka.get(k), kb.get(k)
+        c = change(fa and fa["baseline"]["ms"], fb and fb["baseline"]["ms"],
+                   fa and fa["baseline"]["spread"], fb and fb["baseline"]["spread"])
+        bases.append({"kind": k, "numbers": [fa and fa["number"], fb and fb["number"]],
+                      "same_bytes": None if not named or not (fa and fb) else
+                      fa.get("sha256") == fb.get("sha256"),
+                      "change": c or {"word": "not timed in both"}})
+    repeat = repeat_data(ka, kb, [k for k in order if k in ka and k in kb]) if named else None
+    verdicts = []
+    for k in [k for k in order if k in ka and k in kb]:
+        ea = {e["name"]: e for e in ka[k]["rows"] if e["value"] is not None}
+        eb = {e["name"]: e for e in kb[k]["rows"] if e["value"] is not None}
+        for n in sorted(set(ea) & set(eb)):
+            if ea[n]["verdict"] != eb[n]["verdict"]:
+                verdicts.append({"kind": k, "name": n, "a": ea[n]["verdict"],
+                                 "b": eb[n]["verdict"], "a_ms": ea[n]["value"],
+                                 "b_ms": eb[n]["value"]})
+    pa, pb = ra.paths(), rb.paths()
+    paths = []
+    for n in sorted(set(pa) | set(pb)):
+        for src in ("log", "status"):
+            xa = pa.get(n, {}).get(src)
+            xb = pb.get(n, {}).get(src)
+            if xa is None and xb is None:
+                continue
+            sta = xa["state"] if xa else "absent"
+            stb = xb["state"] if xb else "absent"
+            if sta != stb:
+                paths.append({"path": n, "source": src, "a": sta, "b": stb,
+                              "b_reason": xb["reason"] if xb else ""})
+    fa, fb = ra.first_room_play(), rb.first_room_play()
+    first = change(fa and fa["ms"], fb and fb["ms"], fa and fa["spread"], fb and fb["spread"])
+    counted = [s for s in stages if s["kind"] != "pause" and "delta" in s["change"]]
+    faster = [s for s in counted if s["change"]["word"] == "faster"]
+    slower = [s for s in counted if s["change"]["word"] == "slower"]
+
+    def names(lst):
+        return ", ".join("stage %d %s %+.1f" % (s["stage"], s["kind"], s["change"]["delta"])
+                         for s in lst)
+
+    if faster and slower:
+        word = "mixed"
+    elif faster:
+        word = "faster"
+    elif slower:
+        word = "slower"
+    elif counted:
+        word = "unchanged"
+    else:
+        word = "not known (no stage in both runs)"
+    parts = ["%s against %s: %s" % (rb.label, ra.label, word)]
+    differ = settings_differ(ra.settings, rb.settings)
+    if differ:
+        # numbers made at different settings are never compared silently
+        parts.insert(1, "NOT THE SAME SETTINGS (%s): not a like-for-like "
+                        "comparison" % ", ".join(differ))
+    rates = [rate_data(ra, threshold), rate_data(rb, threshold)]
+    if rates[0] and rates[1]:
+        parts.append("frame rate median %.1f -> %.1f, at or above %.1f %.1f -> %.1f %%" % (
+            rates[0]["median"], rates[1]["median"], threshold, rates[0]["at_or_above_share"],
+            rates[1]["at_or_above_share"]))
+    if counted:
+        parts.append("%d of %d stages beyond their noise faster%s, %d slower%s" % (
+            len(faster), len(counted), (" (" + names(faster) + ")") if faster else "",
+            len(slower), (" (" + names(slower) + ")") if slower else ""))
+    if first:
+        parts.append("first room in play %.1f -> %.1f ms (%+.1f, %s)" % (
+            first["a"], first["b"], first["delta"], first["word"]))
+    changed = [p for p in paths if p["source"] == "log"] or paths
+    if changed:
+        parts.append("%d paths changed at start-up (%s)" % (
+            len(changed), ", ".join("%s %s" % (p["path"].split(": ")[0], p["b"])
+                                    for p in changed)))
+    sizes = [(r.log or {}).get("check_size") for r in (ra, rb)]
+    if sizes[0] and sizes[1] and sizes[0] != sizes[1]:
+        parts.append("the start-up checks ran at %s and %s" % tuple(sizes))
+    for r, f in ((ra, fa), (rb, fb)):
+        if f is None:
+            parts.append("%s never reached the first room in play (a partial run: %s)" % (
+                r.label, ", ".join("no " + k for k in ("log", "csv", "scenes", "status")
+                                   if not r.files[k]) or "its files end before it"))
+    if repeat:
+        parts.append(repeat["line"])
+    return {"a": ra.label, "b": rb.label, "versions": [ra.version(), rb.version()],
+            "check_sizes": [(ra.log or {}).get("check_size"), (rb.log or {}).get("check_size")],
+            "stages": stages, "baselines": bases, "verdicts": verdicts, "paths": paths,
+            "first_room_play": first, "overall": word, "line": "; ".join(parts), "named": named,
+            "repeat": repeat, "settings": [ra.settings, rb.settings], "settings_differ": differ,
+            "rates": rates}
+
+
+def pct(xs, p):
+    """the p-th percentile (0..100) of xs, linear between the order
+    statistics (type 7); None for none"""
+    if not xs:
+        return None
+    v = sorted(xs)
+    at = (len(v) - 1) * p / 100.0
+    lo = int(at)
+    hi = min(lo + 1, len(v) - 1)
+    return v[lo] + (v[hi] - v[lo]) * (at - lo)
+
+
+def repeat_data(ka, kb, names):
+    """two runs on the same frames: per frame its baseline's change and the
+    spread of its rows between the runs (|B - A| of each row timed in both:
+    the median, the 90th percentile and the largest); then over every frame"""
+    frames, all_d, base_d = [], [], []
+    for n in names:
+        fa, fb = ka[n], kb[n]
+        ea = {e["name"]: e for e in fa["rows"] if e["value"] is not None}
+        eb = {e["name"]: e for e in fb["rows"] if e["value"] is not None}
+        d = sorted(((abs(eb[r]["value"] - ea[r]["value"]), eb[r]["value"] - ea[r]["value"], r)
+                    for r in set(ea) & set(eb)), reverse=True)
+        a = [x[0] for x in d]
+        all_d += a
+        ba, bb = fa["baseline"]["ms"], fb["baseline"]["ms"]
+        if ba is not None and bb is not None:
+            base_d.append(abs(bb - ba))
+        frames.append({"name": n, "rows": len(d), "median": pct(a, 50), "p90": pct(a, 90),
+                       "max": d[0][1] if d else None, "max_row": d[0][2] if d else None,
+                       "largest": [{"row": x[2], "a": ea[x[2]]["value"], "b": eb[x[2]]["value"],
+                                    "delta": x[1]} for x in d[:3]]})
+    line = "the same frames: baselines moved |B - A| median %s ms, at most %s ms over %d frames;" \
+           " rows moved median %s ms, 90th percentile %s ms, at most %s ms over %d rows" % (
+               f2(pct(base_d, 50)), f2(max(base_d) if base_d else None), len(base_d),
+               f2(pct(all_d, 50)), f2(pct(all_d, 90)), f2(max(all_d) if all_d else None),
+               len(all_d))
+    return {"frames": frames, "baseline_median": pct(base_d, 50),
+            "baseline_max": max(base_d) if base_d else None, "rows_median": pct(all_d, 50),
+            "rows_p90": pct(all_d, 90), "rows_max": max(all_d) if all_d else None,
+            "rows": len(all_d), "line": line}
+
+
+def render_compare(d):
+    o = ["== %s (%s) against %s (%s)" % (d["b"], d["versions"][1], d["a"], d["versions"][0])]
+    o.append("start-up checks at %s and %s" % (d["check_sizes"][0] or "-",
+                                               d["check_sizes"][1] or "-"))
+    if d["settings_differ"]:
+        o.append("NOT THE SAME SETTINGS: %s" % ", ".join(d["settings_differ"]))
+    for lab, rate, st in (("A " + d["a"], d["rates"][0], d["settings"][0]),
+                          ("B " + d["b"], d["rates"][1], d["settings"][1])):
+        o.extend(rate_lines(rate, st, lab))
+    o.append("")
+    o.append("-- per stage: the median block's GPU ms (span), the noise the larger block IQR")
+    o.append("%-6s %-6s %-20s %7s %7s %7s %6s %-10s" % ("stage", "kind", "name", "A", "B",
+                                                       "change", "bound", "verdict"))
+    for s in d["stages"]:
+        c = s["change"]
+        if "delta" in c:
+            o.append("%-6d %-6s %-20s %7.1f %7.1f %+7.1f %6s %-10s" % (
+                s["stage"], s["kind"], s["name"][:20], c["a"], c["b"], c["delta"],
+                f1(c["bound"]), c["word"]))
+        else:
+            o.append("%-6d %-6s %-20s %s" % (s["stage"], s["kind"], s["name"][:20], c["word"]))
+    o.append("")
+    if d.get("named"):
+        o.append("-- per frame (the same file in both runs): the baseline's picture ms, the "
+                 "noise the larger baseline IQR")
+    else:
+        o.append("-- per frame kind: the baseline's picture ms, the noise the larger baseline IQR")
+    for b in d["baselines"]:
+        c = b["change"]
+        nums = "#%s -> #%s" % tuple("-" if n is None else n for n in b["numbers"])
+        same = " (NOT the same bytes)" if b.get("same_bytes") is False else ""
+        width = 24 if d.get("named") else 13
+        if "delta" in c:
+            o.append("  %-*s %-15s %7.2f -> %7.2f  %+6.2f (bound %s) %s%s" % (
+                width, b["kind"], nums, c["a"], c["b"], c["delta"], f2(c["bound"]), c["word"],
+                same))
+        else:
+            o.append("  %-*s %-15s %s%s" % (width, b["kind"], nums, c["word"], same))
+    if d.get("repeat"):
+        r = d["repeat"]
+        o.append("")
+        o.append("-- each row between the two runs, the same frame: |B - A| of its value (ms)")
+        o.append("  %-24s %5s %7s %7s %8s  %s" % ("frame", "rows", "median", "p90", "largest",
+                                                  "the largest's row"))
+        for f in r["frames"]:
+            o.append("  %-24s %5d %7s %7s %8s  %s" % (f["name"][:24], f["rows"], f2(f["median"]),
+                                                     f2(f["p90"]), f2(f["max"], True),
+                                                     f["max_row"] or "-"))
+    o.append("")
+    o.append("-- rows whose verdict changed (%d)" % len(d["verdicts"]))
+    for v in d["verdicts"]:
+        o.append("  %-12s %-12s -> %-12s %+7.2f -> %+7.2f  %s" % (
+            v["kind"], v["a"], v["b"], v["a_ms"], v["b_ms"], v["name"]))
+    o.append("")
+    o.append("-- paths whose start-up state changed (%d)" % len(d["paths"]))
+    for p in d["paths"]:
+        o.append("  %s (%s): %s -> %s%s" % (p["path"], p["source"], p["a"], p["b"],
+                                             (" (" + p["b_reason"][:200] + ")")
+                                             if p["b_reason"] and p["b"] != "on"
+                                             and p["b_reason"] != p["b"] else ""))
+    o.append("")
+    o.append("overall: " + d["line"])
+    return "\n".join(o)
+
+
+# ------------------------------------------------------------------ history
+
+
+def history_data(root, logs_dir=None):
+    runs = []
+    try:
+        names = sorted((n for n in os.listdir(root) if os.path.isdir(os.path.join(root, n))),
+                       key=natural)
+    except OSError:
+        names = []
+    for n in names:
+        r = Run(os.path.join(root, n), logs_dir, n)
+        f = r.files
+        # a run: what phone_run.py pulls (a folder of other logs is not one)
+        if r.empty() or not (f["status"] or f["scenes"] or f["csv"] or
+                             any(os.path.basename(p) == "ico-pc.log" for p in f["log"])):
+            continue
+        fr, lb, sl = r.first_room_play(), r.lamps_baseline(), r.slowest_stage()
+        runs.append({"label": n, "version": r.version(), "commit": r.commit(),
+                     "first_room_play": fr and fr["ms"], "lamps_baseline": lb,
+                     "slowest": sl, "paths_off": r.paths_off(),
+                     "check_size": (r.log or {}).get("check_size"),
+                     "missing": [k for k in ("log", "csv", "scenes", "status") if not r.files[k]],
+                     "log": (r.log or {}).get("path")})
+    return {"root": root, "runs": runs}
+
+
+def render_history(d):
+    o = ["%-10s %-15s %-25s %7s %-16s %-26s %-9s %s" % (
+        "run", "version", "commit", "room3", "lamps baseline", "slowest stage", "checks",
+        "paths off")]
+    for r in d["runs"]:
+        lb = r["lamps_baseline"]
+        sl = r["slowest"]
+        o.append("%-10s %-15s %-25s %7s %-16s %-26s %-9s %s%s" % (
+            r["label"][:10], (r["version"] or "-")[-15:], (r["commit"] or "-")[:25],
+            f1(r["first_room_play"]),
+            ("%.1f %s#%d" % (lb["ms"], "l" if lb["kind"] == "lamps" else "lv", lb["number"]))
+            if lb else "-",
+            ("%d %s %.1f (max %.1f)" % (sl["stage"], sl["kind"], sl["median"], sl["max"]))
+            if sl else "-", r["check_size"] or "-",
+            "; ".join(r["paths_off"]) or "none",
+            ("  [missing: " + ", ".join(r["missing"]) + "]") if r["missing"] else ""))
+    if not d["runs"]:
+        o.append("(no runs under %s)" % d["root"])
+    return "\n".join(o)
+
+
+# ------------------------------------------------------------------ main
+
+
+# ------------------------------------------------------------------ under
+
+
+def frames_manifest(folder):
+    """a frames folder's manifest.tsv (tools/phone_run.py: frames-capture,
+    worst-capture): (name, stage, tick) a frame, the tick its own column
+    where given, else the dump's frame number (a frame's number is the Main
+    tick before it in a run without a state load)"""
+    path = os.path.join(folder, "manifest.tsv")
+    out = []
+    with open(path, newline="", errors="replace") as f:
+        for r in csv.DictReader(f, delimiter="\t"):
+            tick = num(r.get("tick")) if r.get("tick") not in (None, "", "-") else num(
+                r.get("number"))
+            stage = num(r.get("stage"))
+            if tick is None or stage is None:
+                continue
+            out.append({"name": r.get("name", "?"), "stage": int(stage), "tick": int(tick)})
+    return out
+
+
+def under_data(run, fps, frames_dir=None, near=15):
+    """the seconds of the run's scenes.csv the game stepped (its Main tick
+    moved) with fewer than fps pictures, by stage in the run's order: each
+    second's uptime, Main tick, fps and GPU ms, and the frame of frames_dir
+    that covers it (same stage, its tick inside the second's ticks widened by
+    near on each side)"""
+    frames = frames_manifest(frames_dir) if frames_dir else []
+    stages, order = {}, []
+    for r in run.scenes or []:
+        if not r["stepped"] or r["fps"] is None:
+            continue
+        k = r["stage_no"]
+        if k not in stages:
+            stages[k] = {"stage": k, "seconds": 0, "under": []}
+            order.append(k)
+        g = stages[k]
+        g["seconds"] += 1
+        if r["fps"] >= fps:
+            continue
+        # the second's ticks: from the row before's (at most a second, 30
+        # ticks, back: a bench run or a load between two rows) to its own
+        lo = max(r["prev_tick"] if r["prev_tick"] is not None else r["tick"],
+                 r["tick"] - 30) - near
+        hi = r["tick"] + near
+        cover = [f["name"] for f in frames if f["stage"] == k and lo <= f["tick"] <= hi]
+        g["under"].append({"uptime": r["uptime"], "tick": int(r["tick"]), "fps": r["fps"],
+                           "gpu_ms": r["gpu_ms"], "frames": cover})
+    out = []
+    for k in order:
+        g = stages[k]
+        gpus = [u["gpu_ms"] for u in g["under"] if u["gpu_ms"] is not None]
+        g["gpu_lo"] = min(gpus) if gpus else None
+        g["gpu_hi"] = max(gpus) if gpus else None
+        worst = max(g["under"], key=lambda u: u["gpu_ms"] or 0.0) if g["under"] else None
+        g["worst_tick"] = worst["tick"] if worst else None
+        g["covered"] = sum(1 for u in g["under"] if u["frames"])
+        out.append(g)
+    n = sum(g["seconds"] for g in out)
+    u = sum(len(g["under"]) for g in out)
+    return {"run": run.label, "fps": fps, "frames_dir": frames_dir, "frames": len(frames),
+            "near": near, "stages": out, "seconds": n, "under": u,
+            "covered": sum(g["covered"] for g in out)}
+
+
+def render_under(d):
+    L = ["== %s: the seconds under %.1f pictures a second (the seconds the game stepped), by "
+         "stage%s" % (d["run"], d["fps"], "; frames of %s (%d), a second covered by a frame "
+                      "of its stage inside its ticks +-%d" % (d["frames_dir"], d["frames"],
+                                                               d["near"])
+                      if d["frames_dir"] else "")]
+    for g in d["stages"]:
+        if not g["under"]:
+            L.append("stage %-3d 0 of %d seconds under" % (g["stage"], g["seconds"]))
+            continue
+        L.append("stage %-3d %d of %d seconds under; GPU %s-%s ms, the worst at Main tick %s%s"
+                 % (g["stage"], len(g["under"]), g["seconds"], f1(g["gpu_lo"]), f1(g["gpu_hi"]),
+                    g["worst_tick"], "; %d of them covered" % g["covered"]
+                    if d["frames_dir"] else ""))
+        L.append("  %8s %8s %6s %8s  %s" % ("uptime", "tick", "fps", "gpu_ms",
+                                            "frame" if d["frames_dir"] else ""))
+        for u in g["under"]:
+            L.append("  %8s %8d %6s %8s  %s" % (f1(u["uptime"]), u["tick"], f1(u["fps"]),
+                                                f2(u["gpu_ms"]),
+                                                ", ".join(u["frames"]) if u["frames"]
+                                                else ("NOT COVERED" if d["frames_dir"] else "")))
+    L.append("overall: %d of %d seconds under %.1f%s" % (
+        d["under"], d["seconds"], d["fps"],
+        "; %d of them covered by a frame of %s" % (d["covered"], d["frames_dir"])
+        if d["frames_dir"] else ""))
+    return "\n".join(L)
+
+
+def resolve(arg, root):
+    if os.path.exists(arg):
+        return arg
+    p = os.path.join(root, arg)
+    return p if os.path.exists(p) else None
+
+
+def main(argv=None):
+    ap = argparse.ArgumentParser(prog="phone_report.py",
+                                 description="a phone run's files read into decisions")
+    ap.add_argument("--dir", default=os.environ.get("ICO_PHONE_OUT") or "phone-runs",
+                    help="the runs' folder (labels are looked up there)")
+    ap.add_argument("--logs", help="a folder of extra logs named <...->LABEL.log")
+    ap.add_argument("--json", action="store_true", help="the data as JSON")
+    sub = ap.add_subparsers(dest="cmd")
+    s = sub.add_parser("summary")
+    s.add_argument("run")
+    s.add_argument("--threshold", type=float, default=RATE_THRESHOLD,
+                   help="the frame rate's line: the share of seconds at or above this (29.5)")
+    s = sub.add_parser("stair")
+    s.add_argument("run")
+    s.add_argument("--kind", help="one frame kind (lamps, room3, ...)")
+    s = sub.add_parser("rows")
+    s.add_argument("run")
+    s.add_argument("--kind", help="one frame kind (play3, lamps, ...)")
+    s.add_argument("--top", type=int, help="the N largest rows a frame")
+    s = sub.add_parser("compare")
+    s.add_argument("run_a")
+    s.add_argument("run_b")
+    s.add_argument("--threshold", type=float, default=RATE_THRESHOLD,
+                   help="the frame rate's line: the share of seconds at or above this (29.5)")
+    sub.add_parser("history")
+    s = sub.add_parser("under")
+    s.add_argument("run")
+    s.add_argument("--fps", type=float, default=30.0,
+                   help="the seconds with fewer pictures than this (default 30)")
+    s.add_argument("--frames", help="a frames folder (its manifest.tsv): which seconds a frame "
+                                    "covers")
+    s.add_argument("--near", type=int, default=15,
+                   help="Main ticks a frame may lie outside a second's own and still cover it")
+    try:
+        a = ap.parse_args(argv)
+    except SystemExit as e:
+        return 2 if e.code else 0
+    if not a.cmd:
+        ap.print_usage(sys.stderr)
+        return 2
+
+    def load(arg):
+        p = resolve(arg, a.dir)
+        if p is None:
+            print("phone_report: %s: no such run (looked in %s)" % (arg, a.dir), file=sys.stderr)
+            return None
+        label = arg if not os.path.exists(arg) else None
+        r = Run(p, a.logs, label)
+        if r.empty():
+            print("phone_report: %s: no log, CSV, scenes.csv or status.txt" % p, file=sys.stderr)
+            return None
+        return r
+
+    if a.cmd == "history":
+        d = history_data(a.dir, a.logs)
+        text = render_history(d)
+    elif a.cmd == "compare":
+        ra, rb = load(a.run_a), load(a.run_b)
+        if ra is None or rb is None:
+            return 1
+        d = compare_data(ra, rb, a.threshold)
+        text = render_compare(d)
+    else:
+        r = load(a.run)
+        if r is None:
+            return 1
+        if a.cmd == "summary":
+            d = summary_data(r, a.threshold)
+            text = render_summary(d)
+        elif a.cmd == "stair":
+            d = stair_data(r, a.kind)
+            text = render_stair(d)
+        elif a.cmd == "under":
+            if not r.scenes:
+                print("phone_report: %s: no scenes.csv" % r.path, file=sys.stderr)
+                return 1
+            if a.frames and not os.path.isfile(os.path.join(a.frames, "manifest.tsv")):
+                print("phone_report: --frames %s: no manifest.tsv" % a.frames, file=sys.stderr)
+                return 1
+            d = under_data(r, a.fps, a.frames, a.near)
+            text = render_under(d)
+        else:
+            d = rows_data(r, a.kind, a.top)
+            text = render_rows(d)
+    try:
+        if a.json:
+            json.dump(d, sys.stdout, indent=1, sort_keys=True, default=str)
+            sys.stdout.write("\n")
+        else:
+            print(text)
+        sys.stdout.flush()
+    except BrokenPipeError:
+        # a reader that stopped early (| head)
+        os.dup2(os.open(os.devnull, os.O_WRONLY), sys.stdout.fileno())
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

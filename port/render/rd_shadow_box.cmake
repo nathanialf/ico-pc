@@ -48,6 +48,27 @@ if(ICO_RUN_TESTS AND TARGET rd_replay_tool)
     if(_sb_env)
         set_tests_properties(rd_shadow_box_ab PROPERTIES ENVIRONMENT "${_sb_env}")
     endif()
+    # rd_shadow_clip_ab, rd_shadow_clip_sabotage (test/rd_shadow_clip_ab.cmake):
+    # the count's box from the volumes' vertices against their triangles
+    # clipped to the picture (ICO_RD_SHADOW_CLIP=0 and 1) at the Pixel 4 XL's
+    # and the PowerVR phone's settings, every target the same bytes; the
+    # sabotage's box cut at the middle must change a target
+    file(MAKE_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/shadow_clip_ab")
+    foreach(_sc_mode ab sabotage)
+        if(_sc_mode STREQUAL "ab")
+            set(_sc_name rd_shadow_clip_ab)
+        else()
+            set(_sc_name rd_shadow_clip_sabotage)
+        endif()
+        add_test(NAME ${_sc_name}
+                 COMMAND "${CMAKE_COMMAND}" -DTOOL=$<TARGET_FILE:rd_replay_tool> ${_sb_fx}
+                         "-DOUT=${CMAKE_CURRENT_BINARY_DIR}/shadow_clip_ab" -DMODE=${_sc_mode}
+                         -P "${CMAKE_CURRENT_SOURCE_DIR}/test/rd_shadow_clip_ab.cmake")
+        set_tests_properties(${_sc_name} PROPERTIES SKIP_REGULAR_EXPRESSION "SKIP:" TIMEOUT 7200)
+        if(_sb_env)
+            set_tests_properties(${_sc_name} PROPERTIES ENVIRONMENT "${_sb_env}")
+        endif()
+    endforeach()
     if(ICO_RHI_OPENGL AND ICO_SHADERS_GLSL AND TARGET ico_rhi_opengl)
         file(MAKE_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/gl/shadow_box_ab")
         add_test(NAME rd_shadow_box_ab_gl

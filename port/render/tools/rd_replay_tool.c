@@ -19,7 +19,8 @@
  * --pass-dump DIR renders the frame once and writes every one of those
  * targets to DIR/<NAME>.png (DIR must exist; <out.png> is unused, give -),
  * and with --present WxH the presented picture to DIR/PRESENT.png (a second
- * replay in a fresh context, so it equals a run of its own); a target that
+ * replay in a fresh context, so it equals a run of its own; with
+ * --game-selftests the context runs them again first); a target that
  * cannot be read back is named on stderr and the exit is 1, the others are
  * still written.  --present renders the Original presenter into a W x H
  * output and writes that instead.  Commands the replayer does not model are
@@ -619,11 +620,51 @@
 #include "rd_comp_spec.h"        /* --stats: the shadow composites' own entry */
 #include "rd_reduce_hw.h"        /* --stats: the reduction above 1x by its own entry */
 #include "rd_mblur_spec.h"       /* --stats: the motion blur by its own entry */
+#include "rd_mblur_forms.h"      /* --stats: the motion blur's forms */
+#include "rd_mblur_gather.h"     /* --stats: its three gathers */
 #include "rd_soft_hw.h"          /* --stats: the softening's composite by the lean entry */
+#include "rd_flat_hw.h"          /* --stats: an untextured screen draw by its own entry */
+#include "rd_mask_spec.h"        /* --stats: the glow's mask by its own entry */
+#include "rd_a1x_hw.h"           /* --stats: a screen draw above 1x by its own entry */
+#include "rd_fx_plain.h"         /* --stats: a blur sprite without a blend by its own entry */
+#include "rd_fx_blend.h"         /* --stats: a blended blur sprite by its own entry */
+#include "rd_fx_box.h"           /* --stats: the glow's reduction at fixed taps */
+#include "rd_fx_straight.h"      /* --stats: the straight-line entries */
+#include "rd_crack_straight.h"   /* --stats: the crack fill's straight-line entries */
+#include "rd_fog_straight.h"     /* --stats: the fog by its own entry */
+#include "rd_sprite_straight.h"  /* --stats: the sprites' straight-line entries */
+#include "rd_glow_straight.h"    /* --stats: the paste, mask, constant fold straight */
+#include "rd_aa0_rows.h"         /* --stats: the softening's AA0 in two steps */
+#include "rd_aura_rows.h"        /* --stats: the aura's rows at fixed taps */
+#include "rd_aura_alpha.h"       /* --stats, its self-test: the aura's alpha at fixed taps */
+#include "rd_menu_lean.h"        /* --stats: the pause menu's textured draws' entries */
+#include "rd_count_straight.h"   /* --stats: the shadow count by a fixed window */
+#include "rd_post_lean.h"        /* --stats: the paste's and the motion blur's lean entries */
+#include "rd_mblur_axis.h"       /* --stats: the motion blur's inside by its table */
+#include "rd_glow_box.h"         /* --stats: the glow's reduction in two passes */
+#include "rd_depth_alone.h"      /* --stats: the depth copied without its stencil */
+#include "rd_snap_tile.h"        /* --stats: the composites over the live tiles */
+#include "rd_shadow_rects.h"     /* --stats: the count and composites over rectangles */
+#include "rd_tail_depth.h"       /* --stats: the last step without SCENE's dead depth */
+#include "rd_glow_band.h"        /* --stats: the glow's rows over the lamps' rows alone */
+#include "rd_fog_early.h"        /* --stats: the fog inside SCENE's pass */
+#include "rd_turn_all.h"         /* the present turned whole: its self-test, its line */
+#include "rd_mblur_pass.h"       /* --stats: the motion blur in SCENE's open pass */
+#include "rd_aura_move.h"        /* --stats: the aura at the shadow break */
+#include "rd_aa0_pairs.h"        /* the softening's AA0 by bilinear pairs: its self-test */
+#include "rd_aa0_quads.h"        /* and by bilinear quads: its self-test */
+#include "rd_zfirst.h"           /* an alpha-test split by depth first: its self-test, --stats */
+#include "rd_vu_lean.h"          /* list 0's lean pixel entries: the --stats line */
+#include "rd_vu_pm.h"            /* the premultiplied passes' lean entries: --stats */
+#include "rd_vu_early.h"         /* their early twins: --stats */
+#include "rd_zero_cut.h"         /* lists 4-6's zero work: --stats */
+#include "rd_mblur_local.h"      /* --stats: the motion blur on the local read */
+#include "rd_soft_fold.h"        /* --stats: the softening applied in the reduction */
 #include "rd_reduce_spec.h"      /* --stats: the reduction by its own entry */
 #include "rd_const_spec.h"       /* --stats: the constant fold's alpha alone by its own entry */
 #include "rd_turn_fold.h"        /* the turn in the present's blit's self-test */
 #include "rd_fill11.h"           /* --stats: the crack fill in list 11's pass */
+#include "rd_fog_one.h"          /* --stats: the crack fill in the fog's pass */
 #include "rd_present_scene.h"    /* --stats: the present from SCENE */
 #include "rd_stencil_selftest.h" /* --stats: the stencil outside the shadow window */
 #include "rd_vu_compact.h"       /* --stats: the index compaction's counts */
@@ -631,6 +672,7 @@
 #include "rd_drawjoin.h"         /* --stats: the draw joins */
 #include "rd_vu_zero.h"          /* --stats: the zero-area cull */
 #include "rd_cmd_skip.h"         /* --stats: the VU plans kept by their inputs */
+#include "rd_walk_keep.h"        /* --stats: the VU DrawCBs kept by their inputs */
 #include "rd_walk_cost.h"        /* --stats: the VU blocks' copies */
 #include "rd_drv_share.h"        /* --stats: the driver's recording time */
 #include "rhi_fold.h"            /* --stats: the tests' command fold */
@@ -642,6 +684,8 @@
 #include "rd_onepass.h"          /* --stats: the one-pass blend */
 #include "rd_onepass_comp.h"     /* --stats: the shadow composites in one pass */
 #include "rd_alpha_drop.h"       /* --stats: their alpha passes not drawn */
+#include "rd_onepass_screen.h"   /* --stats: the screen draws' and the fog's pairs */
+#include "rd_nodual_count.h"     /* --stats: the two-pass blend's draws by module */
 #include "rd_nodiscard.h"        /* --stats: the discard-free twins */
 #include "rd_ratecard.h"         /* --game-selftests: the rate card */
 #include "rd_shadow_box.h"       /* --stats: the shadows over the volumes' box */
@@ -2952,6 +2996,9 @@ int main(int argc, char **argv)
          * rd_fog_selftest, which the tool does not run) */
         (void)rd__crack_swap_selftest();
         (void)rd__turn_fold_selftest(); /* where ICO_RD_TURN_FOLD asks (rd_turn_fold.c) */
+        if (getenv("ICO_RD_TURN_ALL") != NULL) {
+            (void)rd__turn_all_selftest(); /* the present turned whole (rd_turn_all.c) */
+        }
         /* the volumes' stencil-only entry where ICO_RD_VOLUME_FS asks
          * (rd_volume_fs.c: the game runs it with rd_fog_selftest; its replays
          * of the shadow count's frame are left out of every other test's run) */
@@ -2963,6 +3010,116 @@ int main(int argc, char **argv)
          * replays on SCENE are left out of every other test's run) */
         if (getenv("ICO_RD_COMP_SPEC") != NULL) {
             (void)rd__comp_spec_selftest();
+        }
+        /* the fog inside SCENE's pass where ICO_RD_FOG_EARLY asks
+         * (rd_fog_early.c: the game runs it with rd_fog_selftest on the depth
+         * path it chose; its two replays on SCENE are left out of every other
+         * test's run) */
+        if (getenv("ICO_RD_FOG_EARLY") != NULL) {
+            (void)rd__fog_early_selftest();
+        }
+        /* the motion blur in SCENE's open pass where ICO_RD_MBLUR_PASS asks
+         * (rd_mblur_pass.c: the game runs it with rd_fog_selftest; its two
+         * replays are left out of every other test's run) */
+        if (getenv("ICO_RD_MBLUR_PASS") != NULL) {
+            (void)rd__mblur_pass_selftest();
+        }
+        /* the aura at the shadow break where ICO_RD_AURA_MOVE asks
+         * (rd_aura_move.c: the game runs it with rd_fog_selftest) */
+        if (getenv("ICO_RD_AURA_MOVE") != NULL) {
+            (void)rd__aura_move_selftest();
+        }
+        /* the softening's AA0 by bilinear pairs where ICO_RD_AA0_PAIRS asks
+         * (rd_aa0_pairs.c: the game runs it with rd_fog_selftest) */
+        if (getenv("ICO_RD_AA0_PAIRS") != NULL) {
+            (void)rd__aa0_pairs_selftest();
+        }
+        /* and by bilinear quads where ICO_RD_AA0_QUADS asks (rd_aa0_quads.c) */
+        if (getenv("ICO_RD_AA0_QUADS") != NULL) {
+            (void)rd__aa0_quads_selftest();
+        }
+        /* an alpha-test split by depth first where ICO_RD_ZFIRST asks
+         * (rd_zfirst.c: the game runs it after the native draw's check) */
+        if (getenv("ICO_RD_ZFIRST") != NULL) {
+            rd__zf_selftest(rd__target_rec(rd_target(RD_TARGET_SCENE).id));
+        }
+        /* the motion blur on the local read by its own entry where
+         * ICO_RD_MBLUR_LOCAL asks (rd_mblur_local.c: the game runs it with
+         * rd_fog_selftest; its two replays are left out of every other
+         * test's run) */
+        if (getenv("ICO_RD_MBLUR_LOCAL") != NULL) {
+            (void)rd__mblur_local_selftest();
+        }
+        /* the crack fill in the fog's pass where ICO_RD_FOG_FILL asks
+         * (rd_fog_one.c: the game runs it with rd_fog_selftest, after the
+         * swap's; its three replays on SCENE are left out of every other
+         * test's run) */
+        if (getenv("ICO_RD_FOG_FILL") != NULL) {
+            (void)rd__fog_fill_selftest();
+        }
+        /* the fog's one case by its own entry where ICO_RD_FOG_STRAIGHT asks
+         * (rd_fog_straight.c: the game runs it with rd_fog_selftest, after the
+         * fog fill's; its two replays on SCENE are left out of every other
+         * test's run) */
+        if (getenv("ICO_RD_FOG_STRAIGHT") != NULL) {
+            (void)rd__fog_straight_selftest();
+        }
+        /* the last step without SCENE's dead depth where ICO_RD_TAIL_DEPTH
+         * asks (rd_tail_depth.c: the game runs it with rd_fog_selftest's last
+         * checks; held until it passes, so its A/B needs it here) */
+        if (getenv("ICO_RD_TAIL_DEPTH") != NULL) {
+            (void)rd__tail_depth_selftest();
+        }
+        /* the shadow count by a fixed window where ICO_RD_COUNT_STRAIGHT asks
+         * (rd_count_straight.c: the game runs it with rd_fog_selftest, after
+         * the fog's straight entry; held until it passes, so its A/B needs it
+         * here: without it the unit stayed "asked, held" and drew nothing) */
+        if (getenv("ICO_RD_COUNT_STRAIGHT") != NULL) {
+            (void)rd__count_straight_selftest();
+        }
+        /* the glow's rows over the lamps' rows alone where ICO_RD_GLOW_BAND
+         * asks (rd_glow_band.c: the game runs it with rd_fog_selftest's last
+         * checks; held until it passes, so its A/B needs it here) */
+        if (getenv("ICO_RD_GLOW_BAND") != NULL) {
+            (void)rd__glow_band_selftest();
+        }
+        /* the shadow composites over the live tiles on DATE's snapshot path
+         * where ICO_RD_SNAP_TILE asks (rd_snap_tile.c: the game runs it with
+         * rd_fog_selftest's last checks; held until it passes, so without
+         * this its A/B stayed "self-test not run" and drew nothing) */
+        if (getenv("ICO_RD_SNAP_TILE") != NULL) {
+            (void)rd__snap_tile_selftest();
+        }
+        /* the aura's AURA_WORK into WORK0 at fixed taps where
+         * ICO_RD_AURA_ALPHA asks (rd_aura_alpha.c: the game runs it with
+         * rd_fog_selftest's last checks; held until it passes, so its A/B
+         * needs it here) */
+        if (getenv("ICO_RD_AURA_ALPHA") != NULL) {
+            (void)rd__aura_alpha_selftest();
+        }
+        /* the shadow count and composites over the volumes' rectangles and
+         * the glow's WORK2 into WORK0 in two passes where ICO_RD_SHADOW_RECTS
+         * and ICO_RD_GLOW_BOX ask (rd_shadow_rects.c, rd_glow_box.c: the game
+         * runs them with rd_fog_selftest's last checks, in the table's order;
+         * each is held until it passes, so without this their A/Bs stayed
+         * "self-test not run" and drew nothing, and the glow band's A/B,
+         * which asks for the glow box, found no rows pass to band) */
+        if (getenv("ICO_RD_SHADOW_RECTS") != NULL) {
+            (void)rd__shadow_rects_selftest();
+        }
+        if (getenv("ICO_RD_GLOW_BOX") != NULL) {
+            (void)rd__glow_box_selftest();
+        }
+        /* the motion blur's inside by its table and the depth copied
+         * without its stencil where ICO_RD_MBLUR_AXIS and ICO_RD_DEPTH_ALONE
+         * ask (the game runs both with rd_fog_selftest's checks; each is
+         * held until it passes, so without this their A/Bs stayed "self-test
+         * not run" and drew nothing) */
+        if (getenv("ICO_RD_MBLUR_AXIS") != NULL) {
+            (void)rd__mblur_axis_selftest();
+        }
+        if (getenv("ICO_RD_DEPTH_ALONE") != NULL) {
+            (void)rd__depth_alone_selftest();
         }
         /* the rate card, as the window runs it after the fog's self-test
            (rd_ratecard.h: only under ICO_RD_RATECARD=1 or a results file) */
@@ -3482,6 +3639,8 @@ int main(int argc, char **argv)
             printf("%s: stats: %s\n", dump, sc);
             rd__shadow_box_stats(pr, sc, sizeof sc); /* rd_shadow_box.c */
             printf("%s: stats: %s\n", dump, sc);
+            rd__shadow_box_clip_stats(sc, sizeof sc); /* the triangles clipped */
+            printf("%s: stats: %s\n", dump, sc);
             rd__shadow_tile_stats(pr, sc, sizeof sc); /* rd_shadow_tile.c */
             printf("%s: stats: %s\n", dump, sc);
             rd__no_volume_stats(pr, sc, sizeof sc); /* rd_no_volume.c */
@@ -3584,6 +3743,12 @@ int main(int argc, char **argv)
                    pr->lampsFold4Why ? rd__lamps_f4_why_text((int)pr->lampsFold4Why) : "",
                    pr->lampsBoxWhy ? "; a lamp's box not known: " : "",
                    pr->lampsBoxWhy ? rd__lamps_box_why_text((int)pr->lampsBoxWhy) : "");
+            uint64_t bp = 0, bk = 0, bc = 0;
+            rd__lamps_box_counts(&bp, &bk, &bc);
+            printf("%s: stats: lamps boxes: every lamp's box known in %llu of %llu lamps "
+                   "pictures (%llu with a lamp behind the eye, its box from its triangles "
+                   "clipped at WORK2's edges)\n",
+                   dump, (unsigned long long)bk, (unsigned long long)bp, (unsigned long long)bc);
         }
         /* the lamps' glow at the GS frame's size above 1x (rd_lamps.h
          * RD_LAMPS_LOWRES): the run's draws into WORK2 on its own depth, the
@@ -3695,6 +3860,46 @@ int main(int argc, char **argv)
                    qt < qs ? rd__mblur_spec_why_text(qw) : "",
                    (unsigned long long)rd__swap_loads_cut());
         }
+        /* the motion blur's forms (rd_mblur_forms.c) */
+        {
+            uint64_t fd = 0, fs = 0, f2 = 0, f1 = 0;
+            uint32_t rd = 0, rs = 0;
+            const char *w0 = NULL, *w2 = NULL, *w1 = NULL;
+            rd__mblur_forms_counts(&fd, &fs, &f2, &f1);
+            rd__mblur_forms_replay(&rd, &rs);
+            (void)rd__mblur_forms_test_state(RD_MBF_DIRECT, &w0);
+            (void)rd__mblur_forms_test_state(RD_MBF_TWO, &w2);
+            (void)rd__mblur_forms_test_state(RD_MBF_ONE, &w1);
+            printf("%s: stats: mblur forms direct %s (self-test %s), two taps %s (self-test %s), "
+                   "one tap %s (self-test %s): %u motion blurs by fx_mblur_forms_ps of %u; the "
+                   "run: %llu of %llu, %llu with two taps, %llu with one\n",
+                   dump, rd__mblur_forms_on(RD_MBF_DIRECT) ? "on" : "off", w0,
+                   rd__mblur_forms_on(RD_MBF_TWO) ? "on" : "off", w2,
+                   rd__mblur_forms_on(RD_MBF_ONE) ? "on" : "off", w1, rd, rs,
+                   (unsigned long long)fd, (unsigned long long)fs, (unsigned long long)f2,
+                   (unsigned long long)f1);
+            char gt[320];
+            rd__mblur_gather_text(gt, sizeof(gt)); /* its three gathers (rd_mblur_gather.c) */
+            printf("%s: stats: %s\n", dump, gt);
+        }
+        /* the alpha-test splits and the depth-first form (rd_zfirst.c) */
+        {
+            char zt[640];
+            (void)rd__zf_stats_text(zt, sizeof(zt));
+            printf("%s: stats: %s\n", dump, zt);
+        }
+        /* list 0's no-planes passes by lean entries (rd_vu_lean.c) */
+        {
+            char vl[1024];
+            (void)rd__vl_stats_text(vl, sizeof(vl));
+            printf("%s: stats: %s\n", dump, vl);
+            (void)rd__vpm_stats_text(vl, sizeof(vl)); /* rd_vu_pm.c */
+            printf("%s: stats: %s\n", dump, vl);
+            (void)rd__vez_stats_text(vl, sizeof(vl)); /* rd_vu_early.c */
+            printf("%s: stats: %s\n", dump, vl);
+            (void)rd__zc_stats_text(vl, sizeof(vl)); /* rd_zero_cut.c */
+            printf("%s: stats: %s\n", dump, vl);
+        }
         /* the softening's composite by the lean sprite entry (rd_soft_hw.c) */
         {
             uint64_t qt = 0, qs = 0;
@@ -3709,6 +3914,263 @@ int main(int argc, char **argv)
                    dump, rd__soft_hw_on() ? "on" : "off", qtw, rt, rs, (unsigned long long)qt,
                    (unsigned long long)qs, qt < qs ? ", last kept on sprite_ps: " : "",
                    qt < qs ? rd__soft_hw_why_text(qw) : "");
+        }
+        /* an untextured screen draw (the pause menu's dim) by its own entry
+         * (rd_flat_hw.c) */
+        {
+            uint64_t qt = 0, qs = 0;
+            int qw = 0;
+            uint32_t rt = 0, rs = 0;
+            const char *qtw = NULL;
+            rd__flat_hw_counts(&qt, &qs, &qw);
+            rd__flat_hw_replay(&rt, &rs);
+            (void)rd__flat_hw_test_state(&qtw);
+            printf("%s: stats: flat hw %s (self-test %s): %u untextured screen draws by "
+                   "sprite_flat_ps of %u; the run: %llu of %llu%s%s\n",
+                   dump, rd__flat_hw_on() ? "on" : "off", qtw, rt, rs, (unsigned long long)qt,
+                   (unsigned long long)qs, qt < qs ? ", last kept on sprite_ps: " : "",
+                   qt < qs ? rd__flat_hw_why_text(qw) : "");
+        }
+        /* the glow's mask by its own entry (rd_mask_spec.c) */
+        {
+            uint64_t qt = 0, qs = 0;
+            int qw = 0;
+            uint32_t rt = 0, rs = 0;
+            const char *qtw = NULL;
+            rd__mask_spec_counts(&qt, &qs, &qw);
+            rd__mask_spec_replay(&rt, &rs);
+            (void)rd__mask_spec_test_state(&qtw);
+            printf("%s: stats: mask spec %s (self-test %s): %u glow masks by fx_mask_ps of %u; "
+                   "the run: %llu of %llu%s%s\n",
+                   dump, rd__mask_spec_on() ? "on" : "off", qtw, rt, rs, (unsigned long long)qt,
+                   (unsigned long long)qs, qt < qs ? ", last kept on fx_frame_ps: " : "",
+                   qt < qs ? rd__mask_spec_why_text(qw) : "");
+        }
+        /* a screen draw above 1x by its own entry (rd_a1x_hw.c) */
+        {
+            uint64_t qt = 0, qs = 0;
+            int qw = 0;
+            uint32_t rt = 0, rs = 0;
+            const char *qtw = NULL;
+            rd__a1x_hw_counts(&qt, &qs, &qw);
+            rd__a1x_hw_replay(&rt, &rs);
+            (void)rd__a1x_hw_test_state(&qtw);
+            printf(
+                "%s: stats: a1x hw %s (self-test %s): %u screen draws above 1x by sprite_a1x_ps of %u; "
+                "the run: %llu of %llu%s%s\n",
+                dump, rd__a1x_hw_on() ? "on" : "off", qtw, rt, rs, (unsigned long long)qt,
+                (unsigned long long)qs, qt < qs ? ", last kept on sprite_ps: " : "",
+                qt < qs ? rd__a1x_hw_why_text(qw) : "");
+        }
+        /* a blur sprite without a blend by its own entry (rd_fx_plain.c) */
+        {
+            uint64_t qt = 0, qs = 0;
+            int qw = 0;
+            uint32_t rt = 0, rs = 0;
+            const char *qtw = NULL;
+            rd__fx_plain_counts(&qt, &qs, &qw);
+            rd__fx_plain_replay(&rt, &rs);
+            (void)rd__fx_plain_test_state(&qtw);
+            printf(
+                "%s: stats: fx plain %s (self-test %s): %u sprites without a blend by fx_plain_ps of %u; "
+                "the run: %llu of %llu%s%s\n",
+                dump, rd__fx_plain_on() ? "on" : "off", qtw, rt, rs, (unsigned long long)qt,
+                (unsigned long long)qs, qt < qs ? ", last kept on fx_sprite_ps: " : "",
+                qt < qs ? rd__fx_plain_why_text(qw) : "");
+        }
+        /* a blended blur sprite with its destination read by its own entry
+         * (rd_fx_blend.c) */
+        {
+            uint64_t qt = 0, qs = 0;
+            int qw = 0;
+            uint32_t rt = 0, rs = 0;
+            const char *qtw = NULL;
+            rd__fx_blend_counts(&qt, &qs, &qw);
+            rd__fx_blend_replay(&rt, &rs);
+            (void)rd__fx_blend_test_state(&qtw);
+            printf(
+                "%s: stats: fx blend %s (self-test %s): %u blended sprites by fx_blend_ps of %u; "
+                "the run: %llu of %llu%s%s\n",
+                dump, rd__fx_blend_on() ? "on" : "off", qtw, rt, rs, (unsigned long long)qt,
+                (unsigned long long)qs, qt < qs ? ", last kept on fx_sprite_ps: " : "",
+                qt < qs ? rd__fx_blend_why_text(qw) : "");
+        }
+        /* the glow's reduction at fixed taps (rd_fx_box.c): the run's */
+        {
+            uint64_t bt = 0, bs = 0, bi = 0, br = 0;
+            int bw = 0;
+            const char *btw = NULL;
+            rd__fx_box_counts(&bt, &bs, &bi, &br, &bw);
+            (void)rd__fx_box_test_state(&btw);
+            printf("%s: stats: fx box %s (self-test %s): %llu glow reductions at fixed taps of "
+                   "%llu by fx_plain_ps, %llu texels by fx_box9x13_ps, %llu beside them%s%s\n",
+                   dump, rd__fx_box_on() ? "on" : "off", btw, (unsigned long long)bt,
+                   (unsigned long long)bs, (unsigned long long)bi, (unsigned long long)br,
+                   bt < bs ? "; last kept whole: " : "", bt < bs ? rd__fx_box_why_text(bw) : "");
+        }
+        /* the straight-line entries (rd_fx_straight.c): the run's, a line
+         * an entry */
+        for (int e = 0; e < RD_FXS_COUNT; e++) {
+            char ft[640];
+            rd__fx_straight_text(e, ft, sizeof(ft));
+            printf("%s: stats: %s\n", dump, ft);
+        }
+        /* the crack fill's straight-line entries (rd_crack_straight.c) */
+        {
+            char ct[640];
+            rd__crack_straight_text(ct, sizeof(ct));
+            printf("%s: stats: %s\n", dump, ct);
+            rd__fog_straight_text(ct, sizeof(ct)); /* rd_fog_straight.c */
+            printf("%s: stats: %s\n", dump, ct);
+            for (int e = 0; e < RD_GLS_COUNT; e++) {
+                rd__glow_straight_text(e, ct, sizeof(ct)); /* rd_glow_straight.c */
+                printf("%s: stats: %s\n", dump, ct);
+            }
+            rd__aa0_rows_text(ct, sizeof(ct)); /* rd_aa0_rows.c */
+            printf("%s: stats: %s\n", dump, ct);
+            rd__aura_rows_text(ct, sizeof(ct)); /* rd_aura_rows.c */
+            printf("%s: stats: %s\n", dump, ct);
+            rd__aura_alpha_text(ct, sizeof(ct)); /* rd_aura_alpha.c */
+            printf("%s: stats: %s\n", dump, ct);
+            rd__mlean_text(ct, sizeof(ct)); /* rd_menu_lean.c */
+            printf("%s: stats: %s\n", dump, ct);
+            rd__count_straight_text(ct, sizeof(ct)); /* rd_count_straight.c */
+            printf("%s: stats: %s\n", dump, ct);
+            rd__glow_box_text(ct, sizeof(ct)); /* rd_glow_box.c */
+            printf("%s: stats: %s\n", dump, ct);
+            rd__depth_alone_text(ct, sizeof(ct)); /* rd_depth_alone.c */
+            printf("%s: stats: %s\n", dump, ct);
+            rd__snap_tile_text(ct, sizeof(ct)); /* rd_snap_tile.c */
+            printf("%s: stats: %s\n", dump, ct);
+            rd__shadow_rects_text(ct, sizeof(ct)); /* rd_shadow_rects.c */
+            printf("%s: stats: %s\n", dump, ct);
+            rd__tail_depth_text(ct, sizeof(ct)); /* rd_tail_depth.c */
+            printf("%s: stats: %s\n", dump, ct);
+            for (int e = 0; e < RD_PL_COUNT; e++) {
+                rd__post_lean_text(e, ct, sizeof(ct)); /* rd_post_lean.c */
+                printf("%s: stats: %s\n", dump, ct);
+            }
+            rd__mblur_axis_text(ct, sizeof(ct)); /* rd_mblur_axis.c */
+            printf("%s: stats: %s\n", dump, ct);
+            rd__glow_band_text(ct, sizeof(ct)); /* rd_glow_band.c */
+            printf("%s: stats: %s\n", dump, ct);
+        }
+        /* the screen sprites', the fold's and the present's straight-line
+         * entries (rd_sprite_straight.c): a line a group */
+        for (int g = 0; g < RD_SSTR_G_COUNT; g++) {
+            char st[640];
+            rd__sstr_text(g, st, sizeof(st));
+            printf("%s: stats: %s\n", dump, st);
+        }
+        /* the fog inside SCENE's pass (rd_fog_early.c): this replay's fogs
+         * drawn held (the depth copied at an earlier pass's begin), here
+         * (copied at the fog, the depth bound after it) and as before */
+        {
+            uint32_t fh = 0, fe = 0, fk = 0;
+            int fw = 0;
+            uint64_t th = 0, te = 0, tk = 0;
+            const char *ftw = NULL;
+            rd__fog_early_replay(&fh, &fe, &fk, &fw);
+            rd__fog_early_counts(&th, &te, &tk);
+            (void)rd__fog_early_test_state(&ftw);
+            printf("%s: stats: fog early %s (self-test %s): %u of %u fogs in SCENE's pass (%u "
+                   "held, %u with the depth bound after its copy), %u as before%s%s; the run: "
+                   "%llu held, %llu here, %llu as before\n",
+                   dump, rd__fog_early_on() ? "on" : "off", ftw, fh + fe, fh + fe + fk, fh, fe, fk,
+                   fk ? ", the last: " : "", fk ? rd__fog_early_why_text(fw) : "",
+                   (unsigned long long)th, (unsigned long long)te, (unsigned long long)tk);
+        }
+        /* the motion blur in SCENE's open pass (rd_mblur_pass.c): this
+         * replay's motion blurs by the constant blend and kept, the run's */
+        {
+            uint32_t md = 0, mk = 0;
+            int mw = 0;
+            uint64_t td = 0, tk = 0;
+            const char *mtw = NULL;
+            rd__mblur_pass_replay(&md, &mk, &mw);
+            rd__mblur_pass_counts(&td, &tk);
+            (void)rd__mblur_pass_test_state(&mtw);
+            printf("%s: stats: mblur pass %s (self-test %s): %u of %u motion blurs in SCENE's "
+                   "open pass by the constant blend%s%s; the run: %llu of %llu\n",
+                   dump, rd__mblur_pass_on() ? "on" : "off", mtw, md, md + mk,
+                   mk ? ", the last kept: " : "", mk ? rd__mblur_pass_why_text(mw) : "",
+                   (unsigned long long)td, (unsigned long long)(td + tk));
+        }
+        /* the aura at the shadow break (rd_aura_move.c): this replay's auras
+         * moved and kept, the run's */
+        {
+            uint32_t am = 0, ak = 0;
+            int aw = 0;
+            uint64_t tm = 0, tk = 0;
+            const char *atw = NULL;
+            rd__aura_move_replay(&am, &ak, &aw);
+            rd__aura_move_counts(&tm, &tk);
+            (void)rd__aura_move_test_state(&atw);
+            /* the break the range ran at (rd_aura_move.h RD_AM_BREAK_*):
+             * the shadow resolve or a TARGET binding SCENE after small passes */
+            int bl = -1;
+            uint32_t bi = 0;
+            const int bk = rd__aura_move_replay_break(&bl, &bi);
+            char brk[96] = "";
+            if (bk >= 0) {
+                snprintf(brk, sizeof(brk), "; the range after list %d command %u (%s)", bl, bi,
+                         bk == RD_AM_BREAK_SMALL ? "small passes" : "the resolve");
+            }
+            printf("%s: stats: aura move %s (self-test %s): %u of %u auras moved to the shadow "
+                   "break%s%s; the run: %llu of %llu%s\n",
+                   dump, rd__aura_move_on() ? "on" : "off", atw, am, am + ak,
+                   ak ? ", the last kept: " : "", ak ? rd__aura_move_why_text(aw) : "",
+                   (unsigned long long)tm, (unsigned long long)(tm + tk), brk);
+        }
+        /* the motion blur on the local read by its own entry
+         * (rd_mblur_local.c): this replay's motion blurs on the local read
+         * taken and seen, the run's */
+        {
+            uint32_t lt = 0, ls = 0;
+            int lw = 0;
+            uint64_t rt = 0, rs = 0;
+            const char *ltw = NULL;
+            rd__mblur_local_replay(&lt, &ls, &lw);
+            rd__mblur_local_counts(&rt, &rs);
+            (void)rd__mblur_local_test_state(&ltw);
+            printf("%s: stats: mblur local %s (self-test %s): %u of %u motion blurs on the local "
+                   "read by fx_local_mblur_ps%s%s; the run: %llu of %llu\n",
+                   dump, rd__mblur_local_on() ? "on" : "off", ltw, lt, ls,
+                   lt < ls ? ", the last kept: " : "", lt < ls ? rd__mblur_local_why_text(lw) : "",
+                   (unsigned long long)rt, (unsigned long long)rs);
+        }
+        /* the present turned whole (rd_turn_all.c): the run's presents on a
+         * turned image drawn in one pass and kept, the last reason */
+        {
+            uint64_t af = 0, ak = 0;
+            int aw = 0;
+            const char *atw = NULL;
+            rd__turn_all_counts(&af, &ak, &aw);
+            (void)rd__turn_all_test_state(&atw);
+            printf("%s: stats: turn all %s (self-test %s): %llu presents turned in one pass, %llu "
+                   "kept the turn pass%s%s\n",
+                   dump, rd__turn_all_on() ? "on" : "off", atw, (unsigned long long)af,
+                   (unsigned long long)ak, ak ? ", the last: " : "",
+                   ak ? rd__turn_all_words(aw) : "");
+        }
+        /* the softening applied in the reduction (rd_soft_fold.c): this
+         * replay's pictures with the softening folded of those with it; the
+         * run's, the last reason one kept its pass, SCENE's owed softenings
+         * drawn */
+        {
+            uint64_t ft = 0, fs = 0, fd = 0;
+            int fw = 0;
+            uint32_t rt = 0, rs = 0;
+            const char *ftw = NULL;
+            rd__soft_fold_counts(&ft, &fs, &fw, &fd);
+            rd__soft_fold_replay(&rt, &rs);
+            (void)rd__soft_fold_test_state(&ftw);
+            printf("%s: stats: soft fold %s (start-up check %s): %u softenings applied in the "
+                   "reduction of %u; the run: %llu of %llu%s%s; %llu owed softenings of SCENE "
+                   "drawn\n",
+                   dump, rd__soft_fold_on() ? "on" : "off", ftw, rt, rs, (unsigned long long)ft,
+                   (unsigned long long)fs, ft < fs ? ", last drawn in its own pass: " : "",
+                   ft < fs ? rd__soft_fold_why_text(fw) : "", (unsigned long long)fd);
         }
         /* the constant fold's alpha alone by its own entry (rd_const_spec.c):
          * this replay's alpha-alone sprites drawn by fx_const_ps of those
@@ -3726,6 +4188,23 @@ int main(int argc, char **argv)
                    dump, rd__const_spec_on() ? "on" : "off", ctw, rt, rs, (unsigned long long)ct,
                    (unsigned long long)cs, ct < cs ? ", last kept on fx_sprite_ps: " : "",
                    ct < cs ? rd__const_spec_why_text(cw) : "");
+        }
+        /* the crack fill in the fog's pass (rd_fog_one.c): this replay's
+         * fogs that drew it first in their pass of those seen; the run's,
+         * and the last reason one did not; the tile-based fog order */
+        {
+            uint64_t ft = 0, fs = 0;
+            int fw = 0;
+            uint32_t rt = 0, rs = 0;
+            const char *ftw = NULL;
+            rd__fog_fill_counts(&ft, &fs, &fw);
+            rd__fog_fill_replay(&rt, &rs);
+            (void)rd__fog_fill_test_state(&ftw);
+            printf("%s: stats: fog fill %s (self-test %s): %u fogs with the crack fill in their "
+                   "pass of %u; the run: %llu of %llu%s%s; fog depth path %s\n",
+                   dump, rd__fog_fill_on() ? "on" : "off", ftw, rt, rs, (unsigned long long)ft,
+                   (unsigned long long)fs, ft < fs ? ", last without: " : "",
+                   ft < fs ? rd__fog_fill_why_text(fw) : "", rd__fog_path_name(g_rd.fogPath));
         }
         /* the shadow volumes' stencil-only entry (rd_volume_fs.c): this
          * replay's volume draws by date_clear_ps of those seen; the run's,
@@ -3761,6 +4240,17 @@ int main(int argc, char **argv)
                    dump, rd__comp_spec_on() ? "on" : "off", ctw, rt, rs, (unsigned long long)ct,
                    (unsigned long long)cs, ct < cs ? ", last kept on sprite_ps: " : "",
                    ct < cs ? rd__comp_spec_why_text(cw) : "");
+            /* this replay's split: the draws by it under DATE by the
+             * snapshot and in another command's run, the kept by flag */
+            uint32_t cd = 0, cj = 0, cf[RD_COMP_SPEC_FLAG_COUNT];
+            rd__comp_spec_replay_split(&cd, &cj, cf);
+            printf("%s: stats: comp spec split: %u under DATE by the snapshot, %u in another "
+                   "command's run; kept for a flag:",
+                   dump, cd, cj);
+            for (int i = 0; i < RD_COMP_SPEC_FLAG_COUNT; i++) {
+                printf(" %s %u%s", rd__comp_spec_flag_text(i), cf[i],
+                       i + 1 < RD_COMP_SPEC_FLAG_COUNT ? "," : "\n");
+            }
         }
         /* the aura's paste as the alpha alone (rd_aura_paste.c) */
         printf("%s: stats: aura paste %s: %u split (%u rows as the alpha alone, %u band rows), %u "
@@ -3927,6 +4417,20 @@ int main(int argc, char **argv)
                                                 : "on",
                        (unsigned long long)ck.cutAsks, (unsigned long long)ck.cutSteps,
                        (unsigned long long)vuBytes, (unsigned long long)vuReplays);
+                /* the VU passes' DrawCBs kept by their every input word
+                   (rd_walk_keep.h) and the VU blocks' copies against the
+                   walk's form with a copy of the command's VuCB a draw */
+                RdWalkKeepTotals wk;
+                rd_walk_keep_totals(&wk);
+                uint64_t cpReplays = 0, cp = 0, cpStack = 0;
+                rd_walk_cost_vu_copy_totals(&cpReplays, &cp, &cpStack);
+                printf("%s: stats: VU DrawCBs: %llu asked, %llu in the memo's reach, %llu kept "
+                       "from an equal key, %llu checked, %llu differ (%s); the commands' VuCB "
+                       "copies %llu of the copying form's %llu over %llu replays\n",
+                       dump, (unsigned long long)wk.asked, (unsigned long long)wk.reach,
+                       (unsigned long long)wk.kept, (unsigned long long)wk.checked,
+                       (unsigned long long)wk.differ, rd__walk_keep_tag(), (unsigned long long)cp,
+                       (unsigned long long)cpStack, (unsigned long long)cpReplays);
                 if (g_rhiFoldOn) {
                     /* the tests' command fold (rhi_fold.h, ICO_RHI_FOLD=1) */
                     RhiFoldSums fo;
@@ -3989,6 +4493,15 @@ int main(int argc, char **argv)
             /* their alpha passes not drawn (rd_alpha_drop.h) */
             (void)rd__adrop_stats_text(op, sizeof(op));
             printf("%s: stats: %s\n", dump, op);
+            /* the other screen draws' and the fog's pairs (rd_onepass_screen.h) */
+            (void)rd__ops_stats_text(op, sizeof(op));
+            printf("%s: stats: %s\n", dump, op);
+            /* the two-pass blend's pairs and draws by module (rd_nodual_count.h) */
+            {
+                char ndc[4096];
+                (void)rd__ndc_stats_text(ndc, sizeof(ndc));
+                printf("%s: stats: %s\n", dump, ndc);
+            }
             /* the in-play judge (rd_ab_run.h): the replays at each arm (five
                subjects) */
             char ab[768];
@@ -4146,13 +4659,29 @@ int main(int argc, char **argv)
                 return 1;
             }
             rd__set_not_implemented_fatal(false);
-            (void)rd__crack_swap_selftest(); /* the new renderer's (rd_crack_fill.c) */
-            (void)rd__turn_fold_selftest();  /* the new renderer's (rd_turn_fold.c) */
-            if (getenv("ICO_RD_VOLUME_FS") != NULL) {
-                (void)rd__volume_fs_selftest(); /* the new renderer's (rd_volume_fs.c) */
-            }
-            if (getenv("ICO_RD_COMP_SPEC") != NULL) {
-                (void)rd__comp_spec_selftest(); /* the new renderer's (rd_comp_spec.c) */
+            if (gameSelftests) {
+                /* the game window's start-up self-tests again, as the first
+                 * context ran them: without them the present's replay drew
+                 * with the paths no self-test had checked (the fog's first
+                 * path read in place even where ICO_RD_FOG_SABOTAGE=inplace
+                 * made the first context's self-test refuse it, and no
+                 * crack fill in the fog's pass), so PRESENT was not the
+                 * picture of the targets beside it */
+                (void)rd_blend_selftest();
+                (void)rd_vuprepass_selftest();
+                (void)rd_fog_selftest();
+            } else {
+                (void)rd__crack_swap_selftest(); /* the new renderer's (rd_crack_fill.c) */
+                (void)rd__turn_fold_selftest();  /* the new renderer's (rd_turn_fold.c) */
+                if (getenv("ICO_RD_TURN_ALL") != NULL) {
+                    (void)rd__turn_all_selftest(); /* the new renderer's (rd_turn_all.c) */
+                }
+                if (getenv("ICO_RD_VOLUME_FS") != NULL) {
+                    (void)rd__volume_fs_selftest(); /* the new renderer's (rd_volume_fs.c) */
+                }
+                if (getenv("ICO_RD_COMP_SPEC") != NULL) {
+                    (void)rd__comp_spec_selftest(); /* the new renderer's (rd_comp_spec.c) */
+                }
             }
             if (overlay) {
                 rd_set_present_overlay(overlayTest, NULL);

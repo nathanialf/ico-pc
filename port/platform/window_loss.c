@@ -26,6 +26,7 @@
 #include "rd_shape.h"     /* the optional paths' draw shapes */
 #include "rhi.h"
 #include "system_log.h" /* the app's own system log lines (Android) */
+#include "gsl_faults.h" /* the GPU driver's fault lines in them */
 
 /* the overlap step's rounds of the two frames (rd.h rd_loss_overlap): eight
    replays, a few seconds at the most on a phone */
@@ -218,6 +219,14 @@ static int loss_extras(const char *logs, const char *stamp, const RdLossTestInfo
                     "older left out) in %.0f ms, to %s\n",
                     (unsigned)c.lines, (unsigned)((c.bytes + 1023u) >> 10), (unsigned)(c.cut >> 10),
                     c.ms, paths[n]);
+            /* the faults the kernel driver recovered before the loss and
+               the submissions it refused (gsl_faults.h) */
+            IcoGslFaults g;
+            char gl[600];
+            if (ico_gsl_faults_scan_file(paths[n], &g) == 0) {
+                ico_gsl_faults_line(&g, gl, sizeof gl);
+                fprintf(stderr, "window: loss dump: the GPU driver's lines: %s\n", gl);
+            }
             n++;
         } else {
             fprintf(stderr, "window: loss dump: the app's own system log lines not read: %s\n",

@@ -19,7 +19,9 @@
  * The decision (rd__stencil_cut_forced), made again at each fog path
  * (rd__stencil_cut_path from rd__set_fog_path):
  *   - ICO_RD_STENCIL_PACKED=1: forced; =0: the window only (the tests);
- *   - the in-place path (the desktop): the window only, as since v0.4.5;
+ *   - the in-place path on the desktop: the window only, as since v0.4.5;
+ *     on a tile-based GPU (RhiLimits.tiler; the tile-based order without
+ *     the local read takes it first, rd_fog_one.h): forced;
  *   - the copy and buffer paths: forced, as a54e2f896 has it;
  *   - the local path: the window only where the device profile's class is
  *     Imagination's (PowerVR; never an Adreno class, rd__profile_adreno)
@@ -97,6 +99,13 @@ static struct {
     uint32_t changes;
 } s_sc = {-1, -1, SC_NOT_RUN, "", false, false, false, 0, 0};
 
+/* the self-test's cut replay's own counters, kept from its record: the
+ * start-up checks after it replay frames of their own into g_rdPerf */
+static struct {
+    uint32_t stores, loads;
+    uint64_t storeTexels, loadTexels;
+} s_cutRec;
+
 /* the 10 s sums (rd__stencil_cut_pop under rd_perf.c's queue lock) */
 static struct {
     uint64_t stores, loads, storeTexels, loadTexels;
@@ -119,6 +128,16 @@ static bool decide(char *why, size_t n)
     if (s_sc.env == 0) {
         snprintf(why, n, "ICO_RD_STENCIL_PACKED=0");
         return false;
+    }
+    if (s_sc.path == RD_FOG_INPLACE && g_rd.hasDevice && rhi_limits()->tiler) {
+        /* a tile-based GPU reading the depth in place (rd_fog_one.h: the
+         * tile-based order without the local read): the stencil kept with
+         * the depth, the sequence the crack fill's in-place read has always
+         * run on these GPUs */
+        snprintf(why, n,
+                 "the fog reads the depth in place on a tile-based GPU: an Adreno 710 read it "
+                 "as far without the stencil kept");
+        return true;
     }
     if (s_sc.path < 0 || s_sc.path == RD_FOG_INPLACE) {
         snprintf(why, n, "the fog reads the depth in place: the desktop's path, never forced");
@@ -482,6 +501,10 @@ static void runTest(void)
     const bool doneCut = run(&f, t, k, cut);
     const uint32_t localCut = g_rdPerf.fogLocalDraws;
     const uint32_t storesCut = g_rdPerf.stencilCutStores;
+    s_cutRec.stores = g_rdPerf.stencilCutStores;
+    s_cutRec.loads = g_rdPerf.stencilCutLoads;
+    s_cutRec.storeTexels = g_rdPerf.stencilCutStoreTexels;
+    s_cutRec.loadTexels = g_rdPerf.stencilCutLoadTexels;
     s_sc.testing = 0;
     g_rd.depthCopy = wasCopy;
     g_rd.msaaBlocked = wasBlocked;
@@ -589,6 +612,15 @@ bool rd__stencil_cut_test_ok(void)
 const char *rd__stencil_cut_test_words(void)
 {
     return s_sc.testWords;
+}
+
+void rd__stencil_cut_test_counts(uint32_t *stores, uint32_t *loads, uint64_t *storeTexels,
+                                 uint64_t *loadTexels)
+{
+    *stores = s_cutRec.stores;
+    *loads = s_cutRec.loads;
+    *storeTexels = s_cutRec.storeTexels;
+    *loadTexels = s_cutRec.loadTexels;
 }
 
 /* ------------------------------------------------------- the passes' ops */

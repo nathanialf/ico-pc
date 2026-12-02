@@ -1,6 +1,6 @@
 # The renderer's performance records
 
-The per-replay performance record, its GPU timestamps, the 10 s lines built from it and the measurements kept from the phones. The rest of the subject is [RENDER.md](RENDER.md)'s.
+The per-replay performance record, its GPU timestamps, the 10 s lines built from it and the measurements kept from the phones. The rest of the subject is [RENDER.md](RENDER.md)'s. Continued in [RENDER_PERF_2.md](RENDER_PERF_2.md).
 
 A record (`RdPerfRecord`) is filled while a replay runs (its CPU phases and counts), closed with the
 RHI's counters, and then waits in a slot per frame in flight until its GPU timestamps can be read
@@ -472,7 +472,7 @@ pipelines, bind groups, ring bytes and offsets, in the same order) are counted i
 culler's:
 
 ```
-; the pre-pass 1.85 ms a picture over 172 pictures: entries 0.60, pipelines 0.05 (120 looked up, 2145 from the memo), items 0.70, sort 0.10, batch draws 0.40; the VU blocks' copies outside the ring 760 KB a picture of the stack form's 3270 KB (962 sources, 54 with a VuBoneCB, 860 merge takes); the VU plans 1240 a picture, 1105 of them kept from an equal key; the cut rule's bound 60 looked up a picture (1.20 M loop steps left out); the pipeline look-ups 2416 a picture, 1300 of them answered by the last hit's entry (no hash)
+; the pre-pass 1.85 ms a picture over 172 pictures: entries 0.60, pipelines 0.05 (120 looked up, 2145 from the memo), items 0.70, sort 0.10, batch draws 0.40; the VU blocks' copies outside the ring 760 KB a picture of the stack form's 3270 KB (962 sources, 54 with a VuBoneCB, 860 merge takes); the VU plans 1240 a picture, 1105 of them kept from an equal key; the cut rule's bound 60 looked up a picture (1.20 M loop steps left out); the pipeline look-ups 2416 a picture, 1300 of them answered by the last hit's entry (no hash); the commands' VuCB copies 1100 a picture of the copying form's 3900; the VU DrawCBs 1900 a picture, 1850 in the memo's reach, 1700 of them kept from an equal key
 ```
 
 - *The pre-pass's parts.* The VU pre-pass's recording (`rd_replay_vu.c` `vuPrepassRun`, the CPU
@@ -541,6 +541,43 @@ culler's:
   for is answered without the hash. The hit does all else a hit does (its count, the pass ring,
   the list draws' note), so the pipelines bound are the same. The clause gives the look-ups a
   picture (the CPU phases' figure) and those the last hit answered.
+- *The commands' VuCB copies left out.* A VU command's VuCB is read where its source holds it
+  (`rd_replay_vu.c` `doVuDraw`), copied only where the pre-pass's record words go over it
+  (`vuPreRecord`); each draw of the command hands `vuDraw` the flags its own draw word takes (a
+  code 36 batch's cut or kick, the once draw's two, a fused run's), which `vuDraw` adds to the one
+  copy it makes for the draw's block (and the velocity note to its own). The command's copy and
+  the once, fused, cut and kick draws' copies the walk made before are gone; every block the draws
+  read holds the same bytes. The clause `; the commands' VuCB copies 1100 a picture of the copying
+  form's 3900` counts the copies made against those the copying form made, a replay, handed over
+  at the next one's pre-pass.
+- *A VU pass's DrawCB kept by its inputs* (`port/render/rd_walk_keep.h`). Every pass of every VU
+  draw fills a DrawCB (`fillDrawCB`), two a draw without dual-source blending: about 1900 a
+  picture in the phone's first room, of a few hundred distinct states. For a pass of the VU pixel
+  shaders (`vu_ps`, `vu_texa_ps` and their twins without the planes) over no texture or an image
+  texture (no render target, no font or sheet, no Full pixel crop) the DrawCB is a pure function
+  of the words in its key (`RdCbKey`): the draw state from the blend to TME (the TEST fields and
+  FBMSK are not read: the pass carries its own alpha test), the texture's id and TEX1's mipmap
+  fields; under TME the texture's record (kind, format, source format, pack replacement, GS levels,
+  generated levels, whether it holds the GS's own levels); the draw's setup (textured, mipmapped,
+  pack replacement, GS levels, TEXFMT, size); the pass's pixel shader, flags, modeZ, aref, FIX and
+  Cs alone; the preset and the filter's upgrade. A pass whose key equals a kept DrawCB's takes it,
+  the counts `fillDrawCB` adds (the GS grid's and the TEXA filter's draws) and the notes it makes
+  (`rd__fill_draw_cb_extra`, run again on the kept DrawCB, which they leave as it is); any other
+  fills and is kept, 1024 in slots picked by the key's words, across pictures. The start's check
+  fills the first 64 kept DrawCBs again and compares them: one differing turns the memo off for
+  the run (`VU DrawCBs kept: off for this run (the start's check: ...)`); a debug build fills every
+  16th kept DrawCB again as it goes. A start the loss ladder marks (`ICO_LOSS_ROW` above 0) runs
+  without it. The clause `; the VU DrawCBs 1900 a picture, 1850 in the memo's reach, 1700 of them
+  kept from an equal key` gives the DrawCBs asked, those in the memo's reach and those kept; the rc
+  bench prices it ("the VU passes' DrawCBs filled every time (not kept)", exact).
+- *Not kept: a command's VuCB between the pictures of one tick.* With interpolation every present
+  replays a blended frame, and between a blended picture and its tick's own every VU command's VU
+  block differs (the matrices re-based onto the blended camera: qwords 12 to 15 in every command,
+  most of 16 to 30) and every command draws through the ticks' cameras, whose two matrices in VuCB
+  are the blended camera's too; only the payload's fixed part (and so the draw, batch, mark and
+  strip words) stays (the three blended fixture pairs, `fx-gate`, `fx-gate2`, `fx-adreno`). Keeping
+  the rest would mean a VuCB split into a block a tick and a block a picture, a change of the
+  programs' uniform layout on every backend; at Frame rate Original every picture is its own tick.
 
 ### Performance notes
 
@@ -588,8 +625,18 @@ phone's log has it at each summary: `204 of 3000 comparisons of two ticks' mesh 
 alpha spans: 46190 of 54853 kept`:
 
 ```
-interp: kept from an earlier present (the rest made again): A of B comparisons of two ticks' mesh streams, C of D skinned meshes' pivots, E of F shadow volumes' prism pairs; the replays' mesh alpha spans: G of H kept
+interp: kept from an earlier present (the rest made again): A of B comparisons of two ticks' mesh streams, C of D skinned meshes' pivots, E of F shadow volumes' prism pairs, P of Q bones' polar decompositions; the replays' mesh alpha spans: G of H kept
 ```
+
+C of D was 28 to 47 % on the Pixel 4 XL's cutscenes at 40 to 66 skinned meshes a present (62 % at
+16) while the pivots' table had 32 places, one a mesh, so meshes whose places met made their pivots again at every
+present; the table now has 256 entries and a probe of 8 (RENDER.md, "What a tick pair keeps"), so
+a present's skinned meshes all fit and a mesh's pivots are made again only when its stream is
+written. P of Q counts the bones' polar decompositions answered from an earlier ask of the same
+matrix (RENDER.md, "What a tick pair keeps"): where the pictures skip ticks (fewer pictures than
+ticks, the Pixel 4 XL's GPU-bound cutscenes) the pose's ask alone, one in three of a bone's asks;
+where every tick is shown, also the next pair's tick before, two in three.
+The time is the CPU phases line's `blend`.
 
 The blends' per-vertex loops (`lerpFloats`) are vectorised by the Android build's clang at `-O2`
 (four lanes, `-Rpass=loop-vectorize`). What is left of the walk on lavapipe is mostly the driver's
@@ -1523,7 +1570,8 @@ on, `doBlurSpriteDraw` keeps the UNORM views for it instead (`fx_sprite_u_ps` wr
 Where the profile reads destinations by local read (`fxDstLocal`: the PowerVR class, a tile class
 on a driver that offers it) the frame-size post sprites' plan (`rd_fx_plan.c`) draws the motion
 blur in SCENE's open pass through `fx_local_ps` before `doBlurSpriteDraw`'s snapshot path, so this
-entry is not reached there and the line counts no motion blur.
+entry is not reached there and the line counts no motion blur: its twin on the local read is the
+next section's.
 
 The motion blur covers SCENE and writes every channel, so it draws into SCENE's snapshot texture,
 which becomes SCENE's colour (`rd_replay.c` `blurSwapTarget`, issue 103). The pass begun for it
@@ -1543,6 +1591,46 @@ window: mblur: M motion blurs by fx_mblur_ps of S, K kept on fx_sprite_ps (count
 ```
 
 Tests: `rd_mblur_spec` (CPU), `rd_mblur_spec_ab` and `rd_mblur_spec_sabotage`
+([TESTING_PROGRAMS_RENDER_2.md](TESTING_PROGRAMS_RENDER_2.md)).
+
+## The motion blur by its own entry on the local read
+
+`port/render/rd_mblur_local.c` (`rd_mblur_local.h`). Where the profile reads destinations by local
+read (the owner's PowerVR phone: "fx local read on") the motion blur is drawn in SCENE's open pass
+by the local form (`rd_fx_plan.c` `fxDraw`, `FX_LOCAL`) through `fx_local_ps`, the general local
+twin of `fx_sprite_ps` with the above-1x kernel's loops, the fades fold, DATE and the alpha test in
+the module. `fx_local_mblur_ps` is the same source built with `ICO_FX_MBLUR` and
+`ICO_FX_DST_LOCAL`: the previous section's constants (`TEXTURED`, `ABE` and `DST` set; `ABOVE1X`,
+`DATE`, `DATM`, `FOLD` clear; no alpha test) on `fx_local_ps`'s bindings (`layoutLocal`: slot 1 the
+input attachment, slot 2 the texture). The local form's draw asks `rd__mblur_local_pipe`: a motion
+blur whose DrawCB holds those values on `fx_local_ps`'s key is drawn through the same key with the
+twin's module. One draw in the same pass, the same bindings, no blend state: the same on every
+device with the local read. The SPIR-V is 5,429 words against `fx_local_ps`'s 8,569 (DXC here).
+
+**Exact.** Every value the twin computes is `fx_local_ps`'s from the same words. The start-up
+self-test (`rd__mblur_local_selftest`, from `rd_fog_selftest` after the aura's; in
+`rd_replay_tool` where `ICO_RD_MBLUR_LOCAL` is set) replays `rd_mblur_pass.c`'s frame (cells into
+DISPLAY and SCENE, list 7's MotionBlur at FIX 36) with the twin off and on and compares every byte
+of SCENE; both replays must have drawn the motion blur by the local read, the second through the
+twin. `ICO_RD_MBLUR_LOCAL=sabotage` gives the twin's draw FIX 37 there: it must refuse.
+
+**Switch and lines.** The pattern of the fog inside SCENE's pass: on in release candidates
+(`RD_MBLUR_LOCAL_RC_DEFAULT`, `ICO_RC_TOOLS`) on every device with the local read, held until the
+self-test passes; a release reads the device table's `MBLUR_LOCAL`, which no row sets; off for a
+start after a lost one; not applicable without the local read. `ICO_RD_MBLUR_LOCAL=0|1|sabotage`
+is the tests' word ([TESTING.md](TESTING.md)), no setting. The rc bench's exact row `the motion
+blur on the local read by fx_local_ps (not its own entry)` (or the other way) prices it.
+
+```
+rd: mblur local: asked, held until its start-up self-test passes (a release candidate's default): the motion blur on the local read by its own entry (fx_local_mblur_ps: fx_local_ps without the above-1x kernel, the fades fold, DATE and the alpha test), the same bytes as fx_local_ps by its start-up self-test
+rd: mblur local: on (self-test passed: every texel of 2364x1080 the same bytes, FIX 36 by the local read)
+rd: mblur local: off for the run (self-test failed at texel X, Y of WxH (N texels differ): RRGGBBAA for RRGGBBAA; ICO_RD_MBLUR_LOCAL=sabotage): fx_local_ps draws the motion blur
+rd: mblur local: the motion blur drawn by fx_local_mblur_ps in the open pass, frame F (flags 0x..., TEXA word 0x..., FIX 36; reported once)
+window: mblur local: M motion blurs on the local read by fx_local_mblur_ps of S, K kept on fx_local_ps (counts by why)
+<dump>: stats: mblur local on (self-test passed: ...): 1 of 1 motion blurs on the local read by fx_local_mblur_ps; the run: 1 of 1
+```
+
+Tests: `rd_mblur_local` (CPU), `rd_mblur_local_ab` and `rd_mblur_local_sabotage`
 ([TESTING_PROGRAMS_RENDER_2.md](TESTING_PROGRAMS_RENDER_2.md)).
 
 ## The softening's composite by the lean sprite entry
@@ -1587,6 +1675,735 @@ window: soft: C softening composites by sprite_reduce_ps of S, K kept on sprite_
 Tests: `rd_soft_hw` (CPU), `rd_soft_hw_ab` and `rd_soft_hw_sabotage`
 ([TESTING_PROGRAMS_RENDER_2.md](TESTING_PROGRAMS_RENDER_2.md)).
 
+## Untextured screen draws by their own entry
+
+`port/render/rd_flat_hw.c` (`rd_flat_hw.h`). The pause menu is list 11: a sprite over the whole
+frame, untextured, black at As 76 through LERP As (the dim), the menu's words as small textured
+sprites, and the brightness step at the list's end. The fades fold
+([RENDER_POST.md](RENDER_POST.md#the-fades-fold)) takes the list's last run of full-frame lerp
+sprites into the reduction: in play that is the whole list (the dim at As 0 and the step), so list
+11 draws nothing; on the pause menu the run is the step alone (the words come after the dim), so
+the dim and the words are drawn, in a pass on SCENE of their own. A release candidate's bench on
+the Pixel 4 XL (a paused picture, 73.6 ms) priced list 11 not drawn at 29.5 ms: its draws, its
+pass on SCENE with SCENE's depth, and the softening's composites, which the softening's fold into
+the reduction cannot take while list 11 draws on SCENE after them. On the same bench one
+full-target draw through `sprite_ps` cost 11.9 ms (the reduction) and 14.0 ms (the softening's
+composite) more than through `sprite_reduce_ps`. The fog's offset (`ZFog.c` `fog_DrawFog`, where
+the stage's `fogOffsetA` is above 0) is another such draw, in every picture of a fogged room: list
+4, after the fog, one sprite over the whole frame in the stage's fog colour at As `fogOffsetA`
+through LERP As, Z ALWAYS without a write (the committed play frames `fx-phone-4657`,
+`fx-opening-sun`, `fx-cards-189`, `fx-gate`).
+
+`sprite_flat_ps` (`sprite.hlsl` `ICO_SPRITE_FLAT`, and `sprite_flat_ps_nodual`) is `sprite_ps`'s
+untextured path alone: the vertex colour rounded, the alpha test and the outputs (`gs_dual_out`),
+each on the same run-time words. For a DrawCB without `DF_TEXTURED` and without
+`RD_REDUCE_HW_HELD` (DATE, the above-1x kernel, the GS's levels, the planes, AA1) those are the
+statements `sprite_ps` runs, in its order. The gate (`rd__flat_hw_key_ok`,
+`rd__flat_hw_flags_why`) takes `sprite_ps`'s keys of the softening composite's form (any
+fixed-function blend or none, no depth or one neither tested nor written, the colour mask whole or
+the two-pass blend's pair, RGBA8, no stencil, DATE, AA1 or AFAIL split, single-sampled) and
+untextured DrawCBs; the twin changes only each pass's fragment module, so the blend stays the
+screen planner's. Every list: the dim and the fog's offset are the draws it is for, and any other
+untextured screen draw of the form is the same statements. A note waits for the bind of the command that drew it, keyed by
+its pass's key, as the softening composite's. A start-up self-test (`rd__flat_hw_selftest`) draws
+five untextured forms both ways through the planner's passes for each on the device over random
+destinations and compares every byte: the dim (black at As 76, LERP As), LERP As with PABE and the
+corners' colours apart (As across and above 0x80), LERP FIX 0x30 with FBA, the premultiplied add
+`Cs As + Cd`, and no blend with the alpha test GREATER 0x40; at 3040 x 1440, 2366 x 1080 and 2x.
+It is on where that passes. The draw draws over every column and row of SCENE as before: the
+pass, its loads and stores and the softening's composites are as they were.
+
+**Switch and lines.** `RD_FLAT_HW_DEFAULT` 1, every device and backend where the module is made,
+off on the loss ladder's rung (`ICO_LOSS_ROW`); the tests' `ICO_RD_FLAT_HW=0`, `1` and `sabotage`
+(the twin's arm given FBA in its first band). No setting. The rc bench's exact row `untextured
+sprites (the fog's offset, the pause dim) by sprite_ps (not their own entry)`, offered on a frame
+with the fog or an action in list 11, prices it.
+
+```
+rd: flat: untextured screen draws (the pause menu's dim) by their own entry (sprite_flat_ps, sprite_ps's untextured path alone): on (the build's default; self-test passed: N texels the same at 3040x1440, 2366x1080 and 2x, five untextured forms each)
+rd: flat: an untextured screen draw drawn by sprite_flat_ps, frame F (command C; reported once)
+rd: flat: an untextured screen draw kept sprite_ps: <why> (frame F, command C; reported once for this reason)
+window: flat: T untextured screen draws by sprite_flat_ps of S, K kept on sprite_ps (counts by why)
+<dump>: stats: flat hw on (self-test passed: ...): 1 untextured screen draws by sprite_flat_ps of 1; the run: 1 of 1
+```
+
+Tests: `rd_flat_hw` (CPU), `rd_flat_hw_ab` and `rd_flat_hw_sabotage`
+([TESTING_PROGRAMS_RENDER_2.md](TESTING_PROGRAMS_RENDER_2.md)).
+
+## The glow's mask by its own entry
+
+`port/render/rd_mask_spec.c` (`rd_mask_spec.h`). The glow's first step (`makeMaskPatternToWork2`,
+list 7) draws SCENE's alpha into WORK2: MODULATE with RGBAQ's RGB 0 and no blend. WORK2 has SCENE's
+size, scale and crop, so above 1x it is a full-size target (3040 x 1440 on the Pixel 4 XL). Where
+the glow fold is off (the tile-based class, the Pixel 4 XL among it) the fx plan draws it in the
+open pass as the alpha alone (`RD_FXF_ALPHA_ONLY`) through `fx_frame_ps`, the largest module of the
+fx family (18,110 SPIR-V words on the integration build): it holds the above-1x box and B-spline
+kernels, the glow fold's `fx_glow_texel`, the texture function, the destination read, DATE and the
+blend besides the alpha's own loads. The mask is drawn in every picture whose glow's light plan
+draws the chain whole (the opening's sun and lamps).
+
+`fx_mask_ps` (`fx_sprite.hlsl` built with `ICO_FX_FRAME` and `ICO_FX_MASK`) is `fx_frame_ps` with
+TEXTURED and ALPHA_ONLY held set and ABOVE1X, ABE, DATE, DATM, DST, OUT_PREMUL, FOLD, GLOW_MASK,
+GLOW_KEPT and AS_FACTOR held clear; every other word is read at run time as `fx_frame_ps` reads it,
+so the paths the mask never takes are not in the module. For a DrawCB whose first word is exactly
+those set bits plus TFX, TCC, LINEAR, the clamps, PABE and FBA, every value is `fx_frame_ps`'s, in
+the same statements: the coverage test against the rect, U and V, `fx_alpha_only`, and
+`fx_sprite_out`'s alpha test and FBA. The gate (`rd__mask_spec_why`) takes `fx_frame_ps`'s keys
+(RGBA8, no destination read, single-sampled) and such DrawCBs; the hook is `rd_fx_plan.c` `fxDraw`'s
+alpha alone. A start-up self-test (`rd__mask_spec_selftest`) draws the mask both ways from a random
+source over a random destination at SCENE's own size and scale, 1x, 2x and 2.812 x 2.411, five
+DrawCB forms each (the mask's own; nearest with FBA and the alpha's clamp; RGBAQ's alpha alone with
+both clamps; the alpha test GREATER 0x40 with the unread TFX and PABE bits; a rect inside the frame
+by fractions of a pixel), and compares every byte.
+
+**Switch and lines.** `RD_MASK_SPEC_DEFAULT` 1, every backend where `fx_frame_ps` and the module
+are made, off on the loss ladder's rung; the tests' `ICO_RD_MASK_SPEC=0`, `1` and `sabotage` (the
+twin's arm at another alpha in its first band). No setting. The rc bench's exact row `the glow's
+mask by fx_frame_ps (not its own entry)`, offered on a frame with the glow's chain, prices it.
+
+```
+rd: mask: the glow's mask by its own entry (fx_mask_ps, fx_frame_ps's alpha alone without the kernels, the blend and DATE): on (the build's default; self-test passed: N texels the same at 3040x1440, SCENE's own size, and at 1x, a 2x target and 2.812x2.411, five DrawCB forms each)
+rd: mask: the glow's mask drawn by fx_mask_ps, frame F (flags 0x4019, alpha 128; reported once)
+window: mask: M glow masks by fx_mask_ps of S, K kept on fx_frame_ps (counts by why)
+<dump>: stats: mask spec on (self-test passed: ...): 1 glow masks by fx_mask_ps of 1; the run: 1 of 1
+```
+
+Tests: `rd_mask_spec` (CPU), `rd_mask_spec_ab` and `rd_mask_spec_sabotage`
+([TESTING_PROGRAMS_RENDER_2.md](TESTING_PROGRAMS_RENDER_2.md)).
+
+## Screen draws above 1x by their own entry
+
+`port/render/rd_a1x_hw.c` (`rd_a1x_hw.h`). The softening's first sprite (`gsb_antiAlias`,
+`rd_post.c` `postAaDownsample`, list 10) reads SCENE into AA0, a work buffer at the PS2's size, by
+`sprite_ps`'s above-1x kernel (`sprite.hlsl` `sprite_above1x`: the area box, its x axis by
+bilinear pairs under `DF_A1X_PAIRS` where `rd_aa0_pairs.c` turns them on). On the Pixel 4 XL's
+release-candidate bench that draw not drawn took 7.9 ms off a 73.6 ms paused picture. The
+reduction's and the softening composite's lean entry (`sprite_reduce_ps`) leaves the kernel out,
+so it never took this draw.
+
+`sprite_a1x_ps` (`ICO_SPRITE_A1X`, and `sprite_a1x_ps_nodual`) is `sprite_ps` with DATE, the GS's
+levels (`gs_sample`'s `DF_GS_LOD` branches) and the fades fold left out; the kernels, the pairs,
+TEXA, the texture function, the alpha test and the outputs are kept, each on the same run-time
+words, so the loads form and the pairs form alike are `sprite_ps`'s statements. The gate
+(`rd__a1x_hw_key_ok`, `rd__a1x_hw_flags_why`) takes `sprite_ps`'s keys of the softening
+composite's form and DrawCBs with `DF_TEXTURED` and `DF_ABOVE1X` and none of `RD_A1X_HW_HELD`
+(DATE, DATM, the destination's DATE, the GS's levels and grid, the fades fold, the planes, AA1);
+the note and the turn are the softening composite's. A start-up self-test (`rd__a1x_hw_selftest`)
+draws five forms both ways through the planner's passes from a random source at 3040 x 1440 into
+408 x 224 and from 1696 x 896 into 424 x 224, and compares every byte: the box by loads with PABE
+and the clamps (postAaDownsample's), the same with the pairs, nearest DECAL with FBA, the B-spline,
+and an alpha test with a TEXA word over a LERP As blend.
+
+**Switch and lines.** `RD_A1X_HW_DEFAULT` 1, every device and backend where the module is made,
+off on the loss ladder's rung; the tests' `ICO_RD_A1X_HW=0`, `1` and `sabotage` (FBA on the twin's
+first band). No setting. The rc bench's exact row `the softening's SCENE into AA0 by sprite_ps
+(not its own entry)` prices it.
+
+```
+rd: a1x: screen draws above 1x (the softening's SCENE into AA0) by their own entry (sprite_a1x_ps, sprite_ps without DATE, the GS's levels and the fades fold): on (the build's default; self-test passed: N texels the same from 3040x1440 and 1696x896, five forms each, the box by loads and by pairs among them)
+window: a1x: T screen draws above 1x by sprite_a1x_ps of S, K kept on sprite_ps (counts by why)
+<dump>: stats: a1x hw on (self-test passed: ...): 1 screen draws above 1x by sprite_a1x_ps of 1; the run: 1 of 1
+```
+
+Tests: `rd_a1x_hw` (CPU), `rd_a1x_hw_ab` and `rd_a1x_hw_sabotage`
+([TESTING_PROGRAMS_RENDER_2.md](TESTING_PROGRAMS_RENDER_2.md)).
+
+## Sprites without a blend by their own entry
+
+`port/render/rd_fx_plain.c` (`rd_fx_plain.h`). The glow's second step reads WORK2 into WORK0 at
+the PS2's size. Where the glow fold is off (the tile-based class) WORK2 has SCENE's size and scale,
+so the sprite is drawn by `fx_sprite_ps`'s above-1x area box, about 7 x 13 WORK2 texels a WORK0
+texel on the Pixel 4 XL, in every glow picture of the opening; the eye blur's first sprite and the
+aura's FEED128 copy are the same kind of draw: a staticBlur sprite that neither blends nor reads
+its destination, drawn by `rd_replay.c` `doBlurSpriteDraw`'s own path.
+
+`fx_plain_ps` (`fx_sprite.hlsl` `ICO_FX_PLAIN`) is `fx_sprite_ps` with ABE, DST, DATE, DATM and FOLD
+held clear; every other word (TEXTURED, TFX, TCC, LINEAR, the clamps, PABE, FBA, ABOVE1X, the TEXA
+and alpha test words, the source's scale and crop) is read at run time as `fx_sprite_ps` reads it,
+so the kernels stay and the destination read, the GS blend's arithmetic, DATE and the fades fold
+leave the module. The gate (`rd__fx_plain_why`) takes `fx_sprite_ps`'s UNORM keys (RGBA8, no
+destination read, single-sampled; not the UINT twin) and DrawCBs whose first word holds only those
+bits; the hook follows the reduction's and the motion blur's own entries in `doBlurSpriteDraw`. A
+start-up self-test (`rd__fx_plain_selftest`) draws five forms both ways from a random source at
+3.75 x 3.214 and at 2x into targets at scale 1 (the area box with TCC and the GS bilinear, nearest
+with FBA and the clamps, the B-spline with DECAL, the box with an alpha test and a TEXA word,
+untextured with FBA) and compares every byte.
+
+**Switch and lines.** `RD_FX_PLAIN_DEFAULT` 1, every backend where the module is made, off on the
+loss ladder's rung; the tests' `ICO_RD_FX_PLAIN=0`, `1` and `sabotage` (another RGBAQ on the twin's
+first band). No setting. The rc bench's exact row `the glow's WORK2 into WORK0 and other unblended
+sprites by fx_sprite_ps (not their own entry)` prices it, and `the glow fold on (the mask computed
+in its reduction)` prices the fold on the tile-based class, where its profile keeps it off
+([RENDER_POST.md](RENDER_POST.md#the-glows-mask-in-its-reduction): its rules and why it is off on
+a tiler): the same bytes on
+DISPLAY, WORK2's own bytes not the mask after a folded picture (the next picture's fill covers
+them).
+
+```
+rd: plain: the sprites without a blend or a destination read by their own entry (fx_plain_ps, fx_sprite_ps without the destination read, the blend, DATE and the fades fold): on (the build's default; self-test passed: N texels the same from sources at 3.75x3.214 and 2x, five forms each)
+window: plain: T sprites without a blend by fx_plain_ps of S, K kept on fx_sprite_ps (counts by why)
+<dump>: stats: fx plain on (self-test passed: ...): 3 sprites without a blend by fx_plain_ps of 3; the run: 3 of 3
+```
+
+Tests: `rd_fx_plain` (CPU), `rd_fx_plain_ab` and `rd_fx_plain_sabotage`
+([TESTING_PROGRAMS_RENDER_2.md](TESTING_PROGRAMS_RENDER_2.md)).
+
+## Blended sprites by their own entry
+
+`port/render/rd_fx_blend.c` (`rd_fx_blend.h`). Where an aura object is on screen (a Shadow drawn
+into AURA_WORK), the aura's paste cannot be proven alpha 0 ([RENDER_POST.md](RENDER_POST.md#the-auras-paste-as-its-constant-part))
+and is drawn whole into SCENE through its snapshot by `fx_sprite_ps`, and AURA_WORK into WORK0 reads
+the whole of AURA_WORK by the area box (on the Pixel 4 XL's stage 40 the worst block's `aura SCENE
+3042x1440 1 draws 23.03 ms`). `fx_blend_ps` (`fx_sprite.hlsl` `ICO_FX_BLEND`) is `fx_sprite_ps`
+with ABE and DST held set and DATE, DATM and FOLD held clear; every other word is read at run time
+as `fx_sprite_ps` reads it (the kernels, TEXA, the texture function, the alpha test, the blend's
+register, FIX and COLCLAMP, PABE, FBA). The gate (`rd__fx_blend_why`) takes `fx_sprite_ps`'s UNORM
+keys (the destination from the snapshot, single-sampled; not the UINT twin) and DrawCBs blended
+with the destination read; the hook follows `rd_fx_plain.c`'s in `doBlurSpriteDraw`. A start-up
+self-test draws five blended forms both ways over a random destination and its snapshot (the
+paste's B-spline under the As lerp, the box under Cs As + Cd, untextured Cs FIX + Cd, PABE with an
+alpha test, the Ad lerp without COLCLAMP with AFAIL RGB_ONLY) into targets at 3.75 x 3.214, 2x
+and 1x, and compares every byte. `RD_FX_BLEND_DEFAULT` 1, every backend where the module is made,
+off on the loss ladder's rung; the tests' `ICO_RD_FX_BLEND=0`, `1` and `sabotage`. The rc bench's
+exact row `blended sprites (the aura's paste drawn whole) by fx_sprite_ps (not their own entry)`
+prices it.
+
+```
+rd: blend: the blended sprites by their own entry (fx_blend_ps, fx_sprite_ps with the blend and the destination read held on, without the unblended paths, DATE and the fades fold): on (the build's default; self-test passed: 91680 texels the same at 3.75x3.214, 2x and 1x, five blended forms each)
+window: blend: T blended sprites by fx_blend_ps of S, K kept on fx_sprite_ps (counts by why)
+<dump>: stats: fx blend on (self-test passed: ...): 2 blended sprites by fx_blend_ps of 2; the run: 2 of 2
+```
+
+Tests: `rd_fx_blend` (CPU), `rd_fx_blend_ab` and `rd_fx_blend_sabotage`
+([TESTING_PROGRAMS_RENDER_2.md](TESTING_PROGRAMS_RENDER_2.md)).
+
+## The glow's reduction at fixed taps
+
+`port/render/rd_fx_box.c` (`rd_fx_box.h`, `port/shaders/box_fixed.hlsli`). The glow's WORK2 into
+WORK0 above 1x is the chain's largest step on the Pixel 4 XL's opening lamp frames (the rc bench's
+`the glow: the reduction of WORK2 into WORK0 not drawn (priced)` -12.8 and -13.5 ms on the two lamp
+frames). There WORK2 is 3040 x 1440 texels (the GS frame 816 x 448 at 3.75 x 3.214, Full pixel's
+2.67 columns a side cut) and WORK0 408 x 128 at scale 1, so a WORK0 texel's area box covers 7.5 x
+11.25 WORK2 texels (steps 240 x 360 in 32nds): 8 or 9 taps across by 12 or 13 down, about 106
+loads a texel and 5.5 M a picture. `fx_plain_ps` takes each tap in two nested loops through
+`fx_texel` (the clamp or repeat of each coordinate with the crop added and taken off, TEXA's test, a
+computed address). `fx_box9x13_ps` (`fx_sprite.hlsl` `ICO_FX_BOX`) is `fx_plain_ps` with the texel
+the same box over a window of 9 x 13 taps at immediate offsets from one base texel, the rows
+written out (`box_fixed.hlsli` `GS_BOX_WINDOW_9X13`: 117 `OpImageFetch` with `ConstOffset`, no
+loop); the taps past a row's or column's count weigh 0, so its integers are the loops' (the same
+row rounding and column rounding). TEXTURED and ABOVE1X are held set and TEXA held RGBA32 (left
+out); one form a module, no run-time arm of another. The bytes are the same where every tap of
+the window is read at its own texel, that is where the addressing is the identity, so the sprite
+is drawn in two parts in the same pass (`rd__fx_box_draw`, after `fx_plain_ps` took it): the
+destination texels whose windows lie inside the source and its TEX0 size (`rd__fx_box_inside`,
+from the DrawCB with a texel's margin for the GPU's rounding of U s and of the crop) by
+`fx_box9x13_ps` under a scissor, the rest (a few edge columns and rows: 916 of 52,224 texels at
+the Pixel 4 XL's glow by the CPU's mirror) by `fx_plain_ps` under theirs, the replay's scissor set
+again after. The gate (`rd__fx_box_why`): a sprite `fx_plain_ps` took, textured above 1x, no flag
+outside `FX_BOX_FREE`, an RGBA32 source, both steps the box with at most 9 taps across and 13 down
+(steps up to 257 x 385 in 32nds); the destination at scale 1 without a crop. A start-up self-test
+draws three forms (the glow's flags 0x2179; REPEAT with FBA; DECAL with an alpha test GREATER 50
+AFAIL FB_ONLY) both ways, `fx_plain_ps` whole against the split, from a random source at 3.75 x
+3.214 with WORK0's 3.5 GS rows a texel and at 2x, compares every byte and requires texels inside
+(the path ran). `RD_FX_BOX_DEFAULT` 1, every backend where the module is made, off on the loss
+ladder's rung; the tests' `ICO_RD_FX_BOX=0`, `1` and `sabotage`. The rc bench's exact row `the
+glow's WORK2 into WORK0 by fx_plain_ps whole (not its fixed taps, fx_box9x13_ps)` prices it on a
+frame with the chain; with it on, the row `... by fx_sprite_ps (not their own entries: fx_plain_ps
+and the reduction's fixed taps)` turns both off, so its delta less this row's is `fx_sprite_ps`
+against `fx_plain_ps`. Module sizes by the pinned DXC (SPIR-V, the build's flags as `dxc.sh`):
+`fx_box9x13_ps` 9,514 words, 1,873 instructions, 117 fetches (all `ConstOffset`), 17 conditional
+branches, 0 loops, 15 `OpUDiv`; `fx_plain_ps` 5,901 words, 1,287 instructions, 6 fetches, 42
+conditional branches, 2 loops, 3 `OpUDiv`. The softening's SCENE into AA0 is the same kind of
+step: `box_fixed.hlsli` is written so its own entries can include it (another window is another
+`GS_BOX_WINDOW_*`).
+
+```
+rd: box: the glow's reduction at fixed taps (fx_box9x13_ps: the area box over 9 x 13 taps at immediate offsets where the source's addressing is the identity, fx_plain_ps beside it): on (the build's default; self-test passed: 18432 texels the same, 17865 of them by the fixed taps, from sources at 3.75x3.214 and 2x, three forms each)
+rd: box: the glow's reduction drawn by fx_box9x13_ps over 404x127 at 2,1 of 408x128 (51308 texels; 3 rects beside it by fx_plain_ps, 916 texels), frame F (flags 0x2179, steps 240 x 360; reported once)
+rd: box: the glow's reduction kept fx_plain_ps whole: <why> (frame F, flags 0x..., steps X x Y; reported once for this reason)
+window: box: T glow reductions at fixed taps of S by fx_plain_ps (I texels by fx_box9x13_ps, R beside them by fx_plain_ps), K kept whole (counts by why)
+<dump>: stats: fx box on (self-test passed: ...): 1 glow reductions at fixed taps of 1 by fx_plain_ps, 51308 texels by fx_box9x13_ps, 916 beside them
+```
+
+(The texel counts above are the CPU mirror's for the Pixel 4 XL's glow and the self-test's two
+cases, not a device's log.)
+
+Tests: `rd_fx_box` (CPU), `rd_fx_box_ab` and `rd_fx_box_sabotage`
+([TESTING_PROGRAMS_RENDER_2.md](TESTING_PROGRAMS_RENDER_2.md)).
+
+## The fog inside SCENE's pass
+
+`port/render/rd_fog_early.c` (`rd_fog_early.h`). On a device without the local read the fog
+(list 4, `rd_replay.c` `doFog`) reads SCENE's depth through a copy (the copy path,
+[The fog path and its self-test](RENDER_POST.md#the-fog-path-and-its-self-test)): the walk
+ended SCENE's pass to copy the depth, drew the fog in a pass of SCENE's colour alone, and the
+next draw that needs the depth (the rest of list 4, lists 5 and 6) began SCENE's pass again. On
+the Pixel 4 XL at 3042 x 1440 those are the breaks `copies` (52.8 MB a picture) and one of the
+three `again` of its 10 s cost line: two full-target passes a fogged picture.
+
+**Held.** In a fogged room with shadows SCENE's pass is ended already by the shadow count (it
+reads the stencil as a texture: without a read of the tile it cannot be inside the pass), and
+on every committed fixture with a fog and a shadow window nothing between the window's resolve
+and the fog writes SCENE's depth: the composites and list 4's draws before the fog run under
+ZWRITE off. The scan (`rd__fog_early_scan_step`, pure, from the store plan's walk) finds the
+last command before the frame's first fog that may write SCENE's depth (a draw or post sprite
+on SCENE's depth with ZWRITE on, a clear of its depth, a copy, an exact blend, an upscale point
+or a command it does not know) and its list. At the first pass on SCENE's depth begun in a
+later list and not after the fog (`rd_replay.c` `beginPass`, with no pass open, the depth
+loaded), the depth is copied into the fog's copy texture. A list's end flushes the screen run
+and the VU merge, so every draw of the write's list is recorded before that pass. The depth
+cannot change between that copy and the fog, so the fog draws in the open pass from it, with
+SCENE's depth still bound (not sampled: the copy is another texture), the depth test ALWAYS
+and no write (`fog_lut_ps` tests Z itself, as on the local read). Neither the pass before the
+fog nor the one after it ends.
+
+**Here.** Where no such pass began (the write in the fog's own list, or no break since it) the
+copy is taken at the fog as before, and the fog draws in a pass with SCENE's depth bound, so the
+draws after it stay in its pass: one pass fewer where a draw on SCENE's depth follows the fog
+before SCENE's pass ends anyway, none where nothing does.
+
+**The probe and the edge read.** The fog's probe (the run's first fogged picture and each new
+scene size) and its edge read (every 32nd fogged picture, `rd_fog_path.c`) read back after the
+fog and end the pass after it, so in those pictures the pass after the fog is begun again as
+before: a held fog saves its own pass alone there, a fog drawn here none. `rd_fog_early_ab`
+therefore counts the passes of a second replay of each fixture (`--repeat 2`).
+
+**Exact.** The same depth bytes in the copy, the same fog draw (shader, blend, DrawCB, the
+two-pass blend's pair without dual-source blending); only the pass it lies in differs. Not
+taken: on the local read (the fog is in the scene pass already), the buffer path, the depth
+sampled in place, the MSAA epoch, the exact blend or GS state as shader data, a fog whose
+colour and depth are not SCENE's one target. Counted by reason.
+
+**Where.** Every backend and class whose fog reads a copy. On by default in a release
+candidate (`ICO_RC_TOOLS`) behind its start-up self-test; in a release where the device table's
+`FOG_EARLY` says so, which no row does: off until the owner rules
+([DEVICE_TABLE.md](DEVICE_TABLE.md)). Off for a start after a lost one (`ICO_LOSS_ROW`).
+`ICO_RD_FOG_EARLY=0|1|sabotage` is the tests' switch ([TESTING.md](TESTING.md)); no setting.
+
+**The self-test** (`rd__fog_early_selftest`, from `rd_fog_selftest`'s first run after the
+depth path is chosen; in `rd_replay_tool` where `ICO_RD_FOG_EARLY` is set): a frame of its own
+on SCENE at its real size and scale: list 0 an 8 x 8 grid of cells, each with its own colour and
+GS Z, the depth written, with a sprite into AA1 between the top four rows and the bottom four
+(SCENE's pass begun again with its depth loaded); list 3 a sprite into AA1 (SCENE's pass ends, as the shadow count ends
+it); list 4 a sprite over SCENE's top left quarter with the depth bound and not written, then
+the fog with a table whose every entry differs; list 5 a sprite over the bottom right quarter.
+Replayed with the path off and on, MSAA held off, SCENE read back at a 16 x 16 grid of texels:
+the same bytes both ways, the fog held on and drawn as before off. Neither replay takes the
+fog's first probe, so both read the fog's table alike (the probe's replay reads the exact entry,
+any other replay above 1x reads between entries). Anything else keeps the fog's own pass for the
+run. The targets owed their first clear are owed it again afterwards. `ICO_RD_FOG_EARLY=sabotage` takes
+the copy at the first pass on SCENE's depth begun with it loaded, before the bottom four rows of
+cells: the fog reads the clear's depth there, so it must refuse.
+
+**What it saves (an estimate).** On the Pixel 4 XL's play frame about 107 MB of attachment
+loads and stores a fogged picture (SCENE's colour and depth stored and loaded again at the
+copy, the fog's own pass's colour), about 10 ms at the log's 0.10 ms a MB; on the Mali-G52 at
+688 x 512 about 6 MB in a fogged room. The copy itself is the same 20.9 MB, moved earlier.
+
+Lines:
+
+```
+rd: fog early: asked, held until its start-up self-test passes (a release candidate's default): ...
+rd: fog early: on (self-test passed: SCENE the same at 256 texels of 3042x1440 both ways, the fog drawn in the open pass from the depth copied at list 4's pass)
+rd: fog early: off for the run (self-test failed at texel N of 256 (D differ): RRGGBBAA for RRGGBBAA): the fog's pass as before
+rd: fog early: the fog drawn inside SCENE's open pass from the depth copied at an earlier pass's begin (command C, 3042x1440; up to two full-target passes fewer: the fog's own, and the one begun again after it where a draw on SCENE's depth follows; reported once)
+rd: fog early: the fog drawn with SCENE's depth bound after its copy (command C, 3042x1440; no pass on SCENE's depth began after its last write: up to one full-target pass fewer, the one begun again after it where a draw on SCENE's depth follows; reported once)
+window: fog early: H fogs in SCENE's open pass from the depth copied at an earlier pass's begin, E with the depth bound after its copy, K as before (reasons), of N; at most P full-target passes fewer (M Mpx of WxH not loaded and stored again)
+```
+
+The 10 s line is said only where a fog was drawn in the pass or kept for a reason other than
+the path being off. `rd_replay_tool --stats`: `stats: fog early on|off (self-test <words>): I of
+N fogs in SCENE's pass (H held, E with the depth bound after its copy), K as before[, the last:
+<why>]; the run: ...`. The rc bench has a variant each way (`the fog in its own pass (not inside
+SCENE's pass)`), exact.
+
+Tests: `rd_fog_early` (CPU), `rd_fog_early_ab` and `rd_fog_early_sabotage`
+([TESTING_PROGRAMS_RENDER_2.md](TESTING_PROGRAMS_RENDER_2.md)).
+
+## The present drawn turned in one pass
+
+`port/render/rd_turn_all.c` (`rd_turn_all.h`). On a turned swapchain (every Android phone held
+sideways, [DISPLAY.md](DISPLAY.md)) the present draws its picture upright into a texture of
+the window's size and one more full-window pass turns it into the swapchain image: on the Pixel
+4 XL at 3040 x 1440, 17.5 MB written and read again a picture. The turn in the present's blit
+(`rd_turn_fold.c`, [RENDER_POST.md](RENDER_POST.md)) draws the box blit turned into the image
+itself, but only exactly: it refuses a box blit that is not one texel a pixel (every 1x present,
+every Enhanced window whose scene is not the window's size) and any present that draws the
+port's overlay or the deferred text (the touch controls are drawn in every picture of play on a
+phone), so on a phone it never takes the turn away. This takes both refusals away, held to a
+measured gate:
+
+- **the box blit scaled**: drawn turned by `blit_vs`'s own turn of its source position (the
+  turn fold's mechanism). A linear tap's weight then comes from a position the GPU interpolates
+  over other vertices, so a byte may move by one level where it lies within the interpolator's
+  rounding of a 1/256 step;
+- **the overlay and the deferred text**: each batch's vertices, expanded as before
+  (`rd_replay.c` `rd__overlay_draw`), turned in 12.4 by the picture's size (`rd__turn_xy16`:
+  the pixel (x, y) to the image's (h - 1 - y, x) for a quarter turn, the turn pass's table), the
+  viewport, the scissors and FrameCB the image's. A rotation keeps each triangle's colours and
+  texture coordinates; what can move is the interpolator's last bit (one level), and a pixel
+  centre exactly on an edge (a 12.4 coordinate at a half pixel). The device's fill rule gives
+  such a tie to one side of each framebuffer axis, and a turn reverses one axis (90 and 270
+  degrees) or both (180), so unmoved a turned sprite edge's tie goes to the other side: a pixel
+  line lost at one edge and one gained at the other, for every overlay sprite on half pixels (the
+  self-test's own sprites: 85 of 1440 pixels at 180 degrees, past the gate). The self-test
+  therefore first measures the rule (an opaque sprite at half-pixel corners into an 8 x 8
+  target: which column and row the ties cover), and the turned overlay's FrameCB moves the
+  drawing 1/32 pixel along each image axis whose rule would give a tie the other side, toward
+  the side the upright picture gives it (`rd__turn_all_nudge`, `rd__turn_all_frame`). 1/32 is
+  below the 12.4 grid's step, so no other edge crosses a pixel centre, and above a sub-pixel
+  snap of 5 bits (every device the port knows reports 8; a coarser one fails the self-test).
+  Moving the drawing moves where its interpolated texture coordinates are read at each pixel
+  centre by the same 1/32 pixel, and a linear tap's weights with it: on lavapipe the test
+  overlay's textured sprites then differed by up to 14 levels along their edges (2696 to 4673
+  pixels, past the gate, while the self-test's flat sprites passed). So each turned triangle's
+  texture coordinates are moved back along its own plane by the nudge (a line's along it,
+  `rd__turn_all_shift_attrs`): at every pixel centre they read what the unmoved primitive gave,
+  and only the coverage at a tie moves. Vertex colours (8 bits) are not moved: a shaded overlay
+  changes by its gradient over 1/32 pixel, under a level below 32 levels a pixel.
+  Every sprite edge then covers what the turn pass shows; a slanted edge's tie can still move.
+
+**The gate** (`rd__turn_all_gate`; the A/B test's `tools/png_dirs_diff.py --gate` with the same
+numbers from `rd_turn_all.h`): a pixel's difference is its largest channel difference; beyond
+1 level a pixel is wide; at most 500 ppm of the picture (or 64 pixels) wide and never a 2 x 2
+block of wide pixels; at most 2000 ppm differing at all (or 128 pixels, the self-test's small
+pictures).
+
+**Refused** (the turn pass kept, counted by reason): the CRT filter, the effects depth, the box
+blit from SCENE, a capture, a shot or the icon hold, the overlay on the CRT filter's grid, an
+overlay vertex the turn would put outside 12.4's range, the image's format not the self-test's.
+Where the turn fold is on and takes a present exactly, it keeps it.
+
+**The self-test** (`rd__turn_all_selftest`, from `rd_fog_selftest`'s first run beside the turn
+fold's; in `rd_replay_tool` where `ICO_RD_TURN_ALL` is set): a 48 x 30 picture, for each quarter
+turn and two cases (an 11 x 7 pattern into a 23 x 15 box linear mirrored, into a 17 x 13 box
+nearest with a scissor inset), with four overlay sprites at whole, quarter and half pixel corners,
+opaque and half alpha, after the fill rule's measure: the blit and sprites upright then the turn
+pass, against the blit and sprites drawn turned; each held to the gate. `ICO_RD_TURN_ALL=sabotage`
+turns the sprites the wrong way, so it must refuse.
+
+**Where.** On by default in a release and a release candidate alike (the owner's ruling) on every
+device with a turned swapchain, behind its self-test; the device table's `TURN_ALL` asks for it
+too (no row sets it, [DEVICE_TABLE.md](DEVICE_TABLE.md)); off for a start after a lost one. Its
+start line names the build's default as `the build's default, on in a release`. `ICO_RD_TURN_ALL=0|1|sabotage` is the tests' switch ([TESTING.md](TESTING.md)).
+
+**What it saves (an estimate).** One full-window pass a picture: on the Pixel 4 XL about 35 MB
+of traffic, 1 to 1.5 ms; on the Mali-G52's 1612 x 720 window about 1.5 ms of its 3.5 ms present
+(PIXPASS's measured present).
+
+Lines: `rd: present: turn all: asked, held until its start-up self-test passes (...)`; `rd:
+present: turn all: on (self-test passed: 6 cases, at most N of 1440 pixels differ, the largest by
+L, W wide: ...)` or `... off for the run (self-test failed at D degrees: ...)` (or `failed before
+its cases: ...`: the rule not measured); once: `rd: present: turn all: the 3040x1440 picture drawn
+turned into the image in one pass, the box blit scaled, with the overlay (no turn pass; reported
+once)`; each reason once; the 10 s line `window: turn all: F presents drawn turned in one pass (S
+with the box blit scaled, O with the overlay), K kept the turn pass (reasons); F full-window
+passes fewer (M Mpx of WxH not written and read again)`; `rd_replay_tool --stats`: `stats: turn
+all on|off (self-test <words>): F presents turned in one pass, K kept the turn pass[, the last:
+<why>]`. The rc bench: `the present with its turn pass (not turned in one pass)`, priced.
+
+Tests: `rd_turn_all` (CPU), `rd_turn_all_ab` and `rd_turn_all_sabotage`
+([TESTING_PROGRAMS_RENDER_2.md](TESTING_PROGRAMS_RENDER_2.md)).
+
+## The motion blur inside SCENE's pass
+
+`port/render/rd_mblur_pass.c` (`rd_mblur_pass.h`). The motion blur (staticBlur.c MotionBlur,
+list 7: DISPLAY over SCENE, ALPHA LERP FIX) reads SCENE. Where the pass cannot read its own
+colour (no local read: every Adreno, the Mali class) it read SCENE from a swap: SCENE's pass
+ended, the sprite drew the whole target in a pass of its own, and list 8 began SCENE again. On
+the Pixel 4 XL that is one full-target pass and one end and begin of SCENE a picture (its
+"again" break, about 33 MB at 3042 x 1440).
+
+**What it does.** The blend's factor is one constant, FIX / 128, so the fixed-function blender
+does it: `fx_frame_ps` writes the source term premultiplied as the GS floors it, (Cs FIX) >> 7
+(`FXF_OUT_PREMUL`; and As with FBA), its blend and destination read taken off its flags, and
+the pipeline adds Cd (1 - k), k the blend constant FIX / 128 (the key's `RD_NODUAL_CONSTLERP`
+bit: ONE / ONE_MINUS_CONSTANT; alpha ONE / ZERO). No dual-source blending and no local read: the
+same frame structure on every device. The first form, Cs k + Cd (1 - k) by CONSTANT /
+ONE_MINUS_CONSTANT, failed its start-up check on lavapipe by 2 levels: an 8-bit blender holds k
+at 8 bits and rounds each product (Cs 250, Cd 5, FIX 36: 71 + 4 = 75 where the GS gives 73);
+the shader's source term is an exact level, so only Cd's term is rounded. The intent was that
+the sprite draws in SCENE's open pass, which goes on to list 8; it does not on any committed
+frame (see "Where it draws" below). With the local read `fx_local_ps` already draws it in the
+open pass exactly, and that form keeps it.
+
+**Not exact, held to a gate.** The GS floors ((Cs - Cd) FIX >> 7); the form takes Cs's term at
+the GS's floor and the blender rounds Cd's term to the nearest level, so a pixel may be one level
+either side of the GS's. Across the table of blender models of the unit test (the constant exact
+or at 10, 12 or 16 bits with exact, half or single floats, an 8-bit constant with single floats,
+and lavapipe's 8-bit fixed point with each product rounded) every Cs, Cd and FIX from 1 to 64 is
+within one level, FIX 0 and 128 exact. An 8-bit constant with half floats reaches 2 levels at
+FIX 60 and is left out of the table; a device's own blender is checked by the start-up check at
+FIX 36. No other FIX is exact, so `rd_onepass`'s check (a product the blender rounds once) does
+not apply.
+DISPLAY feeds the next picture's motion blur, so an error goes round: e' <= ceil(e FIX / 128) +
+1 through the reduction and the bilinear (averages: an integer shift of their inputs shifts
+their outputs by the same), so it stays within ceil(128 / (128 - FIX)): 2 levels for FIX up to
+64. FIX above 64 keeps the swap (the bound is 8 at 112, and an 8-bit constant with half-float
+arithmetic reaches 2 levels a picture above 64). The committed frames' motion blurs are FIX 24,
+32 and 36. The gate: every channel within 1 level in a picture, within 2 in the steady state.
+
+**The self-test** (`rd__mblur_pass_selftest`, from `rd_fog_selftest`; in `rd_replay_tool`
+where `ICO_RD_MBLUR_PASS` is set): its own frame at SCENE's size, bright cells into DISPLAY,
+dark cells into SCENE, list 7's motion blur at FIX 36, replayed with the swap and with the
+blend; SCENE read at 256 texels: the blend must have drawn it and every channel be within the
+gate, on SCENE and on the shown picture after a later effect (each texel both ways through the
+reduction's tint at 156/128, `RD_MP_SHOWN_TINT`, the largest the A/B's fixtures carry, as the
+GS's MODULATE floors it). `ICO_RD_MBLUR_PASS=sabotage` draws Cs not premultiplied (Cs + Cd
+(1 - k)), at least 140 levels off on the cells, so it must refuse.
+
+**Its gate does not hold on the shown picture.** The form's error is +1 where the source is
+above the destination (a trail is), one-sided, and the effects after it scale it: the glow's
+bright pass, the aura, the softening, the reduction's tint (up to 156/128 on these fixtures).
+`rd_mblur_pass_ab` measured the presented picture of `fx-cards-189` and `fx-lightning-0300`
+outside the gate on lavapipe: the largest difference 2 at the Pixel 4 XL's setting (3,792 and
+11,771 pixels beyond a level, 2 x 2 blocks among them) and 3 and 4 after 300 pictures at 1x;
+`fx-title-dark-0300` within the gate at both. The A/B holds those two to the measured bounds
+(the `outside:` words on their lines of `lists/mblur_pass.txt`): worse fails it, and so does a
+change that brings them inside the gate, until the fixture joins those that hold and the default
+is reconsidered. The
+self-test's shown case refuses it for that reason (under every blender model of the unit test
+its cells are within a level on SCENE and 2 apart after the tint), so the device table's
+`MBLUR_PASS` must not turn it on for any device; the rc bench's priced row still draws it where
+SCENE alone held the gate. Its lines: `rd: mblur pass: off for the run (self-test failed on the
+shown picture: N of 256 texels beyond 1 level after the tint 156/128, the largest by L, first at
+texel T RRGGBB for RRGGBB; SCENE within the gate, the largest by 1): every motion blur keeps its
+swap; the form's one-sided level grows through the effects after it, so its gate does not hold
+on the shown picture (a release candidate's bench may still price it)`, and the start line says
+the gate does not hold on the shown picture.
+
+**Where.** Off by default on every device and build: in a release where the device table's
+`MBLUR_PASS` says so (no row sets it, [DEVICE_TABLE.md](DEVICE_TABLE.md)); off for a start after
+a lost one. A release candidate (`ICO_RC_TOOLS`) runs its self-test with the path off, so the
+bench's priced row "the motion blur by the constant blend in the open pass (not its swap)" can
+draw it the other way. Refused (the swap kept, counted by reason): FIX above 64, not the motion
+blur's state (LERP FIX, no PABE, DATE or alpha test), the exact blend, GS state as shader data,
+the MSAA epoch, no `fx_frame_ps`. `ICO_RD_MBLUR_PASS=0|1|sabotage|bench` is the tests' switch
+([TESTING.md](TESTING.md)). The 10 s line: `window: mblur pass: N motion blurs drawn inside
+by the constant blend in place of the swap, K kept the swap (reasons) (WxH)`, which claims no
+passes (below); `--stats`: `stats: mblur pass on (self-test
+...): 1 of 1 motion blurs in SCENE's open pass by the constant blend; the run: ...`. A rc bench
+row prices it the other way.
+
+**With the softening in the reduction.** That fold reads SCENE after list 10 and writes DISPLAY
+in the end pass; this draws list 7 inside SCENE's pass from the DISPLAY the last picture left.
+In one picture: SCENE's pass (lists 3 to 8, this sprite among them), then the end pass
+(softening and reduction into DISPLAY), whose DISPLAY the next picture's sprite reads.
+
+**What the phone measured.** On the Pixel 4 XL (Adreno 640, no local read) the rc bench's row
+the other way, the swap in place of this form, took a kept frame from 127.6 to 84.5 ms: this form
+was 42.8 ms slower a picture there. Its draw did not land in an open pass: the log's classes give
+the motion blur 1.0 passes of its own with SCENE's colour loaded and stored (16.7 MB each way),
+48.2 ms, where the swap's pass (not loaded) measured 22 to 30 ms.
+
+**Where it draws.** The key has no depth (Z ALWAYS, no write: `rd__blur_key` binds none), and
+SCENE's open pass at list 7 binds SCENE's depth (the draws of lists 4 to 6 test it), so
+`bindDrawEx` (the pass's depth must be the draw's) ends that pass and the sprite begins one of
+SCENE's colour alone, as the swap did, and list 8 begins SCENE again with its depth: the same
+passes. `rd_mblur_pass_ab` measured it on lavapipe at the Pixel 4 XL's setting: 44, 46 and 53
+passes both ways on its three fixtures. Only an open pass on SCENE without its depth would take
+the sprite, which no committed frame has at list 7, so the form saves no pass; the 10 s line and
+the once line say so and claim none. (A source not in its sampled state would end the open pass
+too, `endPassFor`.)
+
+## The aura at the shadow break
+
+`port/render/rd_aura_move.c` (`rd_aura_move.h`). The aura (staticBlur.c auraInspireBefore and
+auraInspireAfter, list 8) draws the AURA_WORK fill under SCENE's Z test (AURA_WORK bound with
+SCENE's depth), AURA_WORK into WORK0, WORK0 into FEED128 over the last picture's FEED128, then
+the paste of FEED128 over SCENE (LERP As: `((Cs - Cd) As >> 7) + Cd`, As each FEED128 texel's
+alpha) and SCENE into FEED128 for the next picture. Where the pass cannot read its own colour
+SCENE's pass ends at the first of the small passes and begins again for the paste: one end and
+begin of SCENE a picture with an aura (about 32.5 MB at 3042 x 1440).
+
+**The move.** Before the walk the plan (`rd__aura_move_plan`, `rd__aura_move_scan`) reads the
+frame with its state: the last break of SCENE's pass before list 8, a shadow resolve or a `TARGET`
+binding SCENE again after a draw on another target (SCENE's pass ended there for the small
+passes); from there to list 8 no draw writing SCENE's depth and nothing naming AURA_WORK, WORK0,
+FEED128 or AURA_TAP (a target bound, a texture, a clear, a copy); list 8's commands up to its first `TARGET`
+on SCENE only the aura's sprites on those targets (SCENE's depth or none, no DATE: an aura
+object's VU meshes refuse); the paste after it LERP As with no PABE, FBA, DATE or alpha test. The
+plan records the state block the walk will have at list 8's start. The walk then replays those
+commands right after the resolve (the shadow break: SCENE's pass ended there anyway, its depth
+and stencil stored) through its own command step (`rd_replay.c` `replayCmd`, `auraMoveRun`)
+with that state, at their own ordinals (their lazy clears and store plans as in place), and
+restores its state, its effect and its fold list after; at list 8 it applies those commands'
+state and draws nothing of them (`auraMovedState`). The same commands on the same inputs: the
+same bytes in AURA_WORK, WORK0 and FEED128. A fold reading past the range takes those commands
+too, and the paste then draws as before (logged).
+
+**The glow's break.** The glow (list 7: WORK2 from SCENE, WORK0 and WORK1 twelve times, WORK3,
+cleanUpFB's alpha of 128 into all of WORK0, then SCENE again for its paste) uses WORK0 after the
+shadow resolve, and the aura reads it: 8:39 blends AURA_WORK over WORK0's rows 0 to 111 (`Cs As +
+Cd` with RGBAQ's RGB 0: WORK0's RGB kept, its alpha the sprite's) and 8:47 reads all 128 rows into
+FEED128, so FEED128's rows 112 to 127 take the alpha the glow's last sprite left. Drawn at the
+shadow break, before the glow, they would take the last picture's: the reason the glow frames
+were refused. The range now runs at the last break instead, which in those frames is the glow's
+own (the `TARGET` on SCENE after its last small pass, 7:314 in `fx-adreno`): after the glow, as
+in place, so WORK0 holds what the glow left, FEED128 and AURA_WORK hold the last picture's, and
+SCENE's depth is list 8's (no depth write after it). The same bytes; the glow's paste and list 8's
+paste were meant to draw in the one SCENE pass begun after the glow's passes (they do not: the
+paste begins its own, below). On the committed fixtures 44
+of the 50 frames with an aura qualify (build-host evidence `auramove2_scan.py`; the 6 left draw an
+aura object's meshes in the range), every Adreno play frame among them. Lines: once a kind `rd:
+aura move: the aura's small passes drawn at the break of SCENE's pass by small passes (SCENE bound
+again after them: the glow's) (after list 7 command 314; reported once for each kind)` (or `at the
+shadow break`), and `--stats`' clause `; the range after list L command I (small passes|the
+resolve)`.
+
+**The paste.** The paste draws without reading SCENE (meant to draw in SCENE's open pass; on
+every committed frame it begins its own pass, as with its break: FEED128, the range's last
+target, is still an attachment at the paste, so `fxDraw` ends the open pass to make it readable,
+and above 1x the crack fill's own pass comes before the paste; `rd_aura_move_ab` measured 53, 48,
+50 and 50 passes both ways on lavapipe, the Pixel 4 XL's bench 20 both ways, so the move
+saves no pass and its lines claim none):
+`fx_frame_ps` with `RD_FXF_AS_FACTOR` writes the source term premultiplied as the GS floors it,
+`(Cs a') >> 7` with `a' = min(As, 128)`, and the factor `a = a' / 128` as its alpha, and the
+pipeline (`rd_onepass.h`'s one-pass key, `RD_NODUAL_ONEPASS`, with `RD_NODUAL_CONSTLERP`) adds
+`Cd (1 - a)` (ONE / ONE_MINUS_SRC_ALPHA) and stores alpha as `a` times the blend constant's alpha
+128/255 (`rd__op_bind`): `As / 255`, the GS's stored As. (The first form, `Cs a + Cd (1 - a)` by
+SRC_ALPHA / ONE_MINUS_SRC_ALPHA, failed its start-up check on lavapipe by 2 levels, as the motion
+blur's did.) One draw, no dual-source
+blending, no local read. The destination alpha is written: SCENE into FEED128 copies it, and
+FEED128's alpha is the next picture's factor in the rows the feedback sprite leaves.
+
+**The gate.** Not exact: the GS floors `(Cs - Cd) As >> 7`, the form rounds Cd's term alone, so
+one level either side at most (0 and 128 exact; `rd_aura_move_test` over every Cs, Cd and As
+and the blender models, lavapipe's 8-bit fixed point among them). SCENE feeds FEED128, whose
+texel the next paste takes through MODULATE by its RGBAQ (the game's 64: half the texel), so an
+error goes round at a gain of at most a half: after 12 pictures within 2 levels for every As up
+to 128 on the CPU loop (with RGBAQ 128 it would reach 7 for As 97 to 127, so a paste whose
+RGBAQ's RGB is above 64 keeps its break); the A/B holds the fixtures' twelfth picture to
+`RD_AM_DRIFT_LEVELS` (4). An As above 128 (a factor above one) is drawn at one. [DIVERGENCES.md](DIVERGENCES.md) VD-38.
+
+**The self-test** (`rd__aura_move_selftest`, from `rd_fog_selftest`; in `rd_replay_tool` where
+`ICO_RD_AURA_MOVE` is set): a frame of its own (cells of alpha 0 to 128 into DISPLAY, dark cells
+into SCENE, an aura paste of DISPLAY over SCENE) replayed off and on, SCENE read at 256 texels:
+on must draw the paste by the form, off must not, every channel within 1 level.
+`ICO_RD_AURA_MOVE=sabotage` draws without the factor output (Cs whole, not premultiplied): it
+must refuse.
+
+**Switch.** Off by default on every device and build: a release reads the device table's
+`AURA_MOVE`, which no row sets; off for a start after a lost one. A release candidate
+(`RD_AURA_MOVE_BENCH`, `ICO_RC_TOOLS`) runs its self-test with the path off, so the bench's priced
+row "the aura at the shadow break and its paste in the open pass (not with its break)" can draw it
+the other way. Lines: `rd: aura move: off (its self-test still run for the bench's priced row)
+(the build's default: it priced slower than its break on the Adreno 640): ...`, `rd: aura move:
+off by default, the bench's priced row may draw it (self-test passed: N of 256 texels of WxH
+differ, the largest by 1 level; As 0 to 128, the gate 1)` (`on (self-test ...` where asked), once `rd: aura move: the aura's small passes drawn at the shadow break and its paste by
+the one-pass blend (WxH; the paste begins its own pass on SCENE, FEED128 made readable there: the
+passes are its break's; reported once)`, the 10 s line `window: aura move: N auras with the small
+passes at the shadow break and the paste by the one-pass blend, K kept the break (reasons)
+(WxH)`, `--stats` `stats: aura move on (self-test ...): 1 of 1 auras moved to the shadow break;
+the run: ...`, the rc bench's row (priced). Tests: `rd_aura_move`, `rd_aura_move_ab`,
+`rd_aura_move_sabotage` ([TESTING_PROGRAMS_RENDER_2.md](TESTING_PROGRAMS_RENDER_2.md)).
+
+**What the phone measured.** On the Pixel 4 XL (Adreno 640, no local read) the rc bench's row the
+other way, the aura with its break, took a kept frame from 115.8 to 76.1 ms: this form was 40.3 ms
+slower a picture there, about what the motion blur's constant blend in the open pass cost (above).
+With the aura moved, the motion blur's constant blend added 0.7 ms more: the two do not add. On
+the committed fixtures 44 of the 50 frames with an aura qualify (the glow's break above); the
+frames with an aura object's meshes in the range keep the break.
+
+## The softening in the reduction
+
+On by default in a release and a release candidate alike (`RD_SOFT_FOLD_DEFAULT`,
+`port/render/rd_soft_fold.h`: the owner's ruling, after his candidates' pictures), on every device
+and backend where its start-up check passes, off after a lost start (`ICO_LOSS_ROW`).
+`ICO_RD_SOFT_FOLD=0|1|sabotage` is the tests' switch ([TESTING.md](TESTING.md)), no config key.
+Not byte for byte: [DIVERGENCES.md](DIVERGENCES.md) VD-37 holds its gate.
+
+**What it saves.** The screen softening (`gsb_antiAlias`, `rd_post.c` `postAaComposite`) ends
+list 10 with AA1 and then AA0 composited over the whole of SCENE, each a LERP FIX sprite: a pass of
+its own on SCENE, SCENE loaded and stored, two whole-target draws. On the Pixel 4 XL's Enhanced
+window (SCENE 3042 x 1440) that is 8.76 Mpx of fragments and 35 MB of traffic a picture, the
+largest part of the softening's cost in its log. Where the reduction reads SCENE texel for texel
+(above 1x at a scale that is not whole, full height: [The present from
+SCENE](RENDER_POST.md#the-present-from-scene-off-by-default-until-measured)'s map, `rd__present_scene_axis`),
+DISPLAY(x, y) is g(soften(SCENE(x + dx, y + dy))), and one pass computes it: `soft_fold_ps`
+(`port/shaders/blit.hlsl`) loads SCENE's texel, samples each composite's AA texel where its sprite
+puts that texel (the sprite's line as `rd_replay.c` draws it: `snapAxis`'s corners, its sample
+shift, FrameCB's half texel: `rd__soft_fold_axis`), applies the composite's texture function and
+lerp in the blender's arithmetic (the factor FIX / 128 held as an 8-bit level F, then Cs F + Cd
+(1 - F) to the nearest level, `soft_fold_blend_ch`; the alpha the source's), then the reduction's own steps (the fades fold's, at SCENE's rows, and the tint). The
+composites are not drawn (`rd__soft_fold_skip`, through `rd__fades_fold_skip`, so every scan and
+the walk read them as the fades fold's sprites), and the reduction's hardware sprite is drawn by
+`soft_fold_ps` instead, in DISPLAY's pass under its own scissor. No blend at all: one pass on every
+device, dual-source blending or not. Group 2 of the module holds three textures and one sampler
+(t1 SCENE, s1, t2 and t3 the AA targets: `g_rd.layoutTex3`, made by `rd__gpu_init` on every
+backend, [RHI.md](RHI.md)'s group 2 of t1..t4 and s1..s4; a backend that refuses it leaves the
+fold off).
+
+**Where it applies** (`rd__soft_fold_plan`, the frame read before the walk, after the fades fold's
+plan): one or two composites in list 10 (a full-frame sprite of UVs from AA0 or AA1 at the PS2's
+size, LERP FIX at most 0x80, PABE 0, nothing masked or tested, no Z write, bilinear, every SCENE
+texel covered); nothing between them and the reduction touches SCENE or an AA target but the fades
+fold's sprites (the menus' sprites, a copy or a clear keep the pass); the reduction's textured
+sprite of the form [The present from SCENE](RENDER_POST.md#the-present-from-scene-off-by-default-until-measured)
+reads (any flat tint) and its map; nothing after it in the frame touches SCENE. Kept, each with its
+reason counted: MSAA, the exact blend, GS state as shader data, a temporal upscaler (the display
+layer), the present from SCENE, the paused scene's hold (its take and its held replays), the open
+border's repeated columns at the exact width, a pass window, Original and 1x (the reduction's GS
+sprite model), a whole scale (2x: the reduction's sample between two texels).
+
+**SCENE's readers.** SCENE holds the picture without the softening after a folded frame. The
+reduction and the fades fold's sprites are folded; list 11's other draws, list 12's after the
+reduction, the present from SCENE, the hold and the border's strips refuse the fold. A later replay
+that reads SCENE before clearing it (a keep frame's lists 11-12) gets SCENE's softening drawn first
+in its list (`rd__soft_fold_begin`: SCENE copied, `soft_fold_ps` from the copy back into SCENE
+with no offset and the identity for g); one that clears SCENE first drops it. A read outside a
+replay (`rd_readback.c` `rd__read_target`: the F12 dump, a save state's picture, the tools' PNGs)
+gets the same in a frame of its own. The motion blur and the keep sprite read DISPLAY, which holds
+the folded picture.
+
+**The motion blur in the same pass: not built.** The motion blur (list 7) mixes DISPLAY's
+history into SCENE, and the aura (list 8) and the softening's own downsample (list 10) read that
+SCENE before the reduction: every play frame with the softening or the aura needs SCENE as the GS
+has it after the motion blur, so the mix cannot move into the reduction there, whatever the swap
+(`rd_mblur_spec.c`) arranges for reading DISPLAY as history and target.
+
+**The gate.** The fixed-function blender holds the factor FIX / 128 at the attachment's 8 bits
+(FIX 64 is 128 / 255, not a half) and rounds Cs F + Cd (1 - F) in its own precision; `soft_fold_ps`
+takes the same 8-bit factor and one rounding of the sum. The first form took the exact quotient
+FIX / 128: on the Pixel 4 XL and the owner's Pixel the check failed in the owner's Pixel's case
+(the largest by 3; 638379 and 667177 of 6935760 channels apart, mean +0.0495 and +0.0550 level),
+and a model of the blender with the 8-bit factor gives 607373 apart and +0.0504 on the check's own
+sources, the exact quotient's 0 and 0.0000 (a CPU model, not a device). What stays: a blender that
+rounds each product (lavapipe) or works at more bits, and the composite's AA texel sampled at the
+map's coordinate where the sprite took the rasterizer's interpolation of the same line. The start-up check (`rd__soft_fold_selftest`) draws the composites and
+the reduction through the screen planner's own passes and the fold through `soft_fold_ps` from the
+same random sources at SCENE's own GS frame and scale (its texels the frame's whole width at that
+scale; Full pixel's crop not drawn; left out at 1x, where nothing is folded) and at the Pixel 4
+XL's and the owner's Pixel's play scales (3.728 x 3.214 and 2.790 x 2.411 at half their SCENE
+sizes), every case run, two bands each (the
+identity; a tint under 0x80 with two fold steps, one on bars), and holds DISPLAY to at most 2 levels a channel
+(`RD_SOFT_FOLD_GATE_LEVELS`) with a mean signed difference of at most half a level
+(`RD_SOFT_FOLD_GATE_BIAS256`); otherwise the softening keeps its pass for the run. The check runs
+again at every new SCENE size (a resolution or window change): its verdict is that size's, and a
+failed gate keeps the softening's pass for the run at that size. DISPLAY is the
+reduction's tint scales the softened texel's difference on DISPLAY: up to 156 / 128 in the
+fixtures, 3 levels (`RD_SOFT_FOLD_TINT_LEVELS`, the A/B's bound). DISPLAY is the motion blur's
+history: an error e a picture decays by the history's weight h (FIX / 128) at each later picture,
+so the picture's distance stays under (3 + 1) / (1 - h), 6 levels at the fixtures' FIX 36
+(`RD_SOFT_FOLD_DRIFT_LEVELS`, measured by `rd_soft_fold_drift` over twelve replays).
+
+```
+rd: soft fold: the screen softening applied in the reduction (soft_fold_ps; its own pass on SCENE not drawn): on (the build's default, on in a release; start-up check passed: N of M channels apart, the largest by L levels, the mean +m level at SCENE's own 5.938x2.812, 3.728x3.214 and 2.790x2.411, two composites and two bands each)
+rd: soft fold: start-up check: the composites and the reduction against soft_fold_ps with dual-source blending: N of M channels apart, the largest by L (the gate 2), the mean +m level (the gate 0.50); case p4xl at 3.728x3.214: N of M apart, the mean +m, the largest by L at texel (X, Y) G: the two passes V, the fold W; case pixel at 2.790x2.411: ...
+rd: soft fold: start-up check failed in case <case>: N of M channels apart, the largest by L (the gate 2), the mean +m level (the gate 0.50): the softening keeps its pass; case p4xl at 3.728x3.214: ...; case pixel at 2.790x2.411: ...
+rd: soft fold: the softening applied in the reduction, frame F (2 composites, FIX 39 then 38; DISPLAY reads SCENE 3042x1440 at a whole offset (1, 0); the composites' pass on SCENE not drawn; reported once)
+rd: soft fold: a picture's softening drawn in its own pass on SCENE: <why> (frame F; reported once for this reason)
+rd: soft fold: SCENE's softening drawn on demand (<why>; frame F's; the first 8, then every 100th: N so far)
+window: soft fold: N pictures with the softening applied in the reduction of M with it, K drawn in its own pass (<n why>, ...); S owed softenings of SCENE drawn
+```
+
+the last every 10 s where a picture had the softening; `rd_replay_tool --stats` `stats: soft fold
+on|off (start-up check ...): N softenings applied in the reduction of M; the run: ...`; the rc
+bench's row `the softening applied in the reduction (priced: within two levels)` (or the other way
+where it is on). Tests: `rd_soft_fold` (the map, the lerp, the gate, the plan on recorded frames),
+`rd_soft_fold_ab`, `rd_soft_fold_sabotage`, `rd_soft_fold_drift`, `rd_soft_fold_gl`
+([TESTING_PROGRAMS_RENDER_2.md](TESTING_PROGRAMS_RENDER_2.md)).
+
 ## The crack fill's early test by gathers
 
 `port/render/rd_crack_fill.c` (CRACKGATHER; `port/shaders/blit.hlsl` `crack_at`). At a reach of
@@ -1594,9 +2411,11 @@ at most 2 on both axes the fill's early leave (`g_mode.x` bit 2) reads the texel
 neighbours; with bit 3 (GATHER) the four neighbours come from two gathers of SCENE's depth (the
 2x2 quads whose corners are the texel's top left and bottom right), away from the target's edges,
 where the sampler's clamp is not `crack_depth`'s 0 outside. A gather returns the texels' own
-values, so the verdict is the same. **Off by default** (`RD_CRACK_GATHER_DEFAULT` 0): the rc
-bench's exact row `the crack fill's early test by two gathers` prices it with its picture check,
-offered where the self-test below passed. `ICO_RD_CRACK_GATHER=0|1` is the tests' switch.
+values, so the verdict is the same. **On by default** (`RD_CRACK_GATHER_DEFAULT` 1) wherever the
+self-test below passed: the Pixel 4 XL's bench priced the gathers at -0.46 to -0.91 ms a picture on
+four play frames, its picture check 0 differing on every frame whose baseline reproduced itself.
+The rc bench's exact row `the crack fill's early test by its loads (not gathers)` prices it the
+other way. `ICO_RD_CRACK_GATHER=0|1` is the tests' switch.
 
 The fill shader's own start-up self-test (`tapSelftest`, from `rd__crack_swap_selftest`): a 96 x 64
 depth of three kinds of texel (a near surface in blocks, a farther one with its own small slope,
@@ -1607,7 +2426,7 @@ compared byte for byte. The depth is an RGBA16F texture read through the fill's 
 format is held by the bench's picture check. A failed early leave is off for the run (the full
 path draws every fill); failed gathers stay off. Lines: `rd: crack fill: early leave: self-test
 passed (96x64 texels at reaches 1x1, 2x2, 3x2 and 3x3 the same bytes as the full path); the
-gathers: passed (reaches 1x1 and 2x2), off by default (the rc bench prices them)`, or `... failed
+gathers: passed (reaches 1x1 and 2x2), on (the same bytes; the rc bench prices them off)`, or `... failed
 at texel N (x, y, reach block B): the early leave off for the run ...`; the crack fill's 10 s line
 `; N with the early leave (...), G of them by two gathers`; `--stats`: `early leave on|off: T draws
 (self-test S); gathers on|off (self-test S): G draws`. Tested by `rd_crack_work_ab` (arm 1 with the
@@ -1725,3 +2544,314 @@ stats: alpha drop on: 3 of 3 composites' alpha passes not drawn (0 already in on
 
 Tests: `rd_alpha_drop`, `rd_alpha_drop_ab`, `rd_alpha_drop_sabotage`
 ([TESTING_PROGRAMS_RENDER_2.md](TESTING_PROGRAMS_RENDER_2.md)).
+
+## The fog in one pass
+
+For a tile-based GPU without the local read (the Adreno 640 of the Pixel 4 XL: its driver has no
+`VK_KHR_dynamic_rendering_local_read`; every tile-based phone whose driver lacks it). The fog of
+SCENE cost three passes over the whole picture there: the depth copied into a texture of its own
+(`port/render/rd_core.c` `rd__depth_copy_take`, the copy path the tile-based order took first),
+the fog in a pass of SCENE's colour alone, and above 1x the crack fill in a pass of its own after
+lists 4-6 ([Crack filling above 1x](RENDER_POST.md#crack-filling-above-1x)). Two parts take two of
+them away (`port/render/rd_fog_one.h` says what and why).
+
+**1. The depth read in place first.** The tile-based order without the local read is inplace,
+copy, buffer (`port/render/rd_fog_path.c` `platformOrder`), not copy, inplace, buffer: the fog
+samples SCENE's depth where it is (`RHI_STATE_DEPTH_READ` in a pass that binds no depth: Vulkan's
+`DEPTH_STENCIL_READ_ONLY_OPTIMAL`, Direct3D 11's shader resource view of a depth no view binds,
+OpenGL's depth texture no framebuffer holds), so no copy is made. The same bytes: a copy holds the
+depth's bits, and the fog's start-up self-test still takes the first path that passes, so a device
+whose in-place read fails keeps the copy. The stencil stays loaded and stored with the depth on a
+tile-based GPU reading in place (`port/render/rd_stencil_selftest.c`): the Adreno 710 that read
+the depth as far in place did so with the stencil cut, and the crack fill's own in-place read has
+run with the stencil kept on these GPUs all along. The tests' `ICO_RD_FOG_TILER=0` and a start
+after a lost one (`ICO_LOSS_ROW`) keep the copy first. On by default, every build.
+
+**2. The crack fill in the fog's own pass.** Where the fog of SCENE reads SCENE's own depth in
+place or through its copy (not by the local read, in the MSAA epoch or through the buffer path)
+and arms the crack fill (Enhanced, above 1x), `port/render/rd_replay.c` `doFog` asks
+`rd__fog_fill_take`: SCENE's colour is swapped with its snapshot texture at the fog (the scene pass
+has ended there on this path anyway), the fog's own pass begins without a load, the fill is its
+first draw (`crack_fill_ps` over every texel from the picture before the fog,
+`port/render/rd_crack_fill.c` `rd__crack_fill_at_fog`) and the fog its second, through
+`fog_crack_ps` (`port/shaders/fog_lut.hlsl` with `FOG_CRACK`): `fog_lut_ps`'s arithmetic where the
+fill copied the texel, and at a texel the fill gave its nearer end's colour (the same test on the
+same depth, `port/shaders/crack_test.hlsli`, so the same texels) the end's depth texel and dither
+cell, so the crack is drawn what the end is drawn. The fill then has no pass of its own after
+lists 4-6, and the fog's pass loads nothing. Without dual-source blending the fog's two passes both
+draw `fog_crack_ps_nodual`; nothing here needs dual-source blending.
+
+Not byte for byte: the crack takes its end's colour before lists 4-6 rather than after them, and
+is found on the depth before lists 4-6 write theirs. A texel that is no crack is the same bytes (the
+same arithmetic over the same colour), and so is a crack whose end lists 4-6 leave alone. Held to:
+
+- a start-up self-test on the device (`rd__fog_fill_selftest`, after the fog's own self-test and
+  again at each new SCENE size): a frame of its own on SCENE at its real size and scale, seventeen
+  columns of cells drawn as triangles apart by sixteen slits 2/16 GS pixel wide, each placed around
+  a texel centre (`rd__fog_fill_slit`: texel i's centre is GS (i + ox) / sx, FrameCB's half texel
+  putting GS integers on texel centres, Full pixel's ox left-out texels included; cracks of depth 0
+  between drawn texels at any scale above 1x, checked by `rd_fog_one` at the phones' start and play
+  scales and every sixteenth up to 16 with crops; sprites would not
+  do: a sprite on a scaled target has its corners snapped to whole GS pixels, which closes such a
+  slit), the fog after them and nothing between the fog and
+  the fill, replayed with the fill where it is due, with the fill in the fog's pass and without any
+  fill: a band of SCENE across every slit must be the same bytes in the first two, and differ in the
+  third (cracks were there). A second case, the play frame's situation: the same frame with list 5
+  drawing a blended rectangle (LERP As, As one half) that writes the depth in front of the cells
+  over the right half of the band's slits, replayed with the fill where it is due and in the fog's
+  pass: the band must be the same bytes. The form fails it on every device (below), so the self-test
+  refuses it ("failed with a draw after the fog"); Where the fog reads SCENE's depth by the local read inside SCENE's
+  pass, or through the buffer path, the fill does not apply (it saves a pass only where the fog
+  has a pass of its own): the self-test says "not applicable" and every fog is counted under the
+  depth path's reason, not the self-test's (`rd__fog_fill_gate` takes the path before the test).
+  Anything else keeps the fill's own pass for the run, said;
+- a measured gate per fixture (`rd_fog_one_ab`, `port/render/rd_fog_one.h`
+  `RD_FOG_FILL_GATE_*`, `tools/png_dirs_diff.py --gate`): at most 2 levels a pixel but for wide
+  pixels at most 500 a million (or 16) of a work target and 2,189 of a shown one (500 a million of
+  3040 x 1440), none in a 2 x 2 block, at most 500 a million differing at all.
+
+**Why it is off: the host A/B is outside its gate.** On `fx-phone-4657` (`rd_fog_one_ab`, the
+Pixel 4 XL's setting) the fill in the fog's pass differs from its own pass on 14 SCENE pixels, the
+largest by 118 levels, two of them a 2 x 2 block, while the self-test's first case passed. The
+cause, from the code and the A/B's PNGs: a crack the fill coloured in the fog's pass is still a
+crack to the depth test of lists 4-6 (the fill writes no depth), so a later draw that blends over
+it blends over the end's colour; the fill drawn after lists 4-6 finds no crack where that draw
+wrote the depth, and leaves its blend over the crack's own fogged colour. At (1010, 630) the fill
+in its own pass keeps a draw's dark 899194 over the crack, the fill in the fog's pass white; the
+difference is the contrast between the end and what lay in the crack, not a level. The 2 x 2
+block: at the Pixel 4 XL's play scale (3.73) the fill's reach is 2 texels
+(`rd__crack_fill_reach`, ceil(scale / 2)), so cracks of 2 texels on both axes are the fill's own
+case, where the gate assumed a crack under a texel wide. The self-test's first frame had nothing
+after the fog, so it could not show this; its second case is built from this situation. The A/B
+holds `fx-phone-4657` to its measured state (the `outside:` word on its line of
+`lists/fog_one.txt`: the largest difference 118, at most 24 wide pixels in a target, 3 targets
+outside the gate): worse fails it, and so does a change that brings it inside the gate, until the
+fixture joins those that hold and the default is reconsidered. Which of
+the frame's draws after the fog wrote those depths is not read here (the decisive run: the dump's
+lists 4-6 replayed with `--pass-dump` after each list).
+
+Off by default in every build (`RD_FOG_FILL_DEFAULT` 0). A release candidate (`RD_FOG_FILL_BENCH`
+follows `ICO_RC_TOOLS`) still runs the self-test and makes `fog_crack_ps`'s pipelines, and where the
+first case passed the rc bench's priced row `the crack fill first in the fog's own pass (priced:
+the cracks' colour)` draws the form for its timing (the picture is not held there). The tests'
+`ICO_RD_FOG_FILL=0|1|sabotage|bench` (`bench`: drawn as the bench's row draws it, the A/B's arm);
+off for a start after a lost one.
+
+What the two parts remove on the Pixel 4 XL's play frame at Enhanced (SCENE 3042 x 1440, 4.38 Mpx),
+in counts: the depth copy (a transfer of SCENE's depth and stencil, D32F_S8: about 22 MB each way), the fill's
+own pass (a 4.38 Mpx pass that read the snapshot and stored SCENE, 17.5 MB) and the fog pass's
+colour load (17.5 MB). The fill and the fog are one pass of 8.76 Mpx of fragments (two draws), as
+before in two passes. What that saves in milliseconds is not measured: the phone's next log and
+the bench rows say.
+
+**With the fog inside SCENE's pass.** Where the fog is drawn inside SCENE's open pass (the
+section above's held form) this part is refused and the fill keeps its own pass after lists 4-6.
+No exact form puts the fill inside the open pass: it reads SCENE's depth along its row and column
+(up to 3 texels each way) and the colour of the crack's nearer end as lists 4-6 left them, and a
+draw without the local read reads no other texel of its own target, so a copy of both after list
+6 is needed, which exists only where SCENE is stored after list 6. On the Pixel 4 XL's play frames
+the first such store is the glow's break in list 7 (after the motion blur and cleanUpFB) or, without
+the glow, the end pass (after lists 7 to 10): a fill drawn from either puts the end's colour after
+draws that blend over the cracks (the motion blur's history, the glow's and the aura's pastes, the
+softening), not after lists 4-6. The early depth copy is no help either: it is taken at the shadow
+break, before list 5's Z writes. Over that span the fog inside SCENE's pass with the fill's own
+pass is two passes, the fill in the fog's pass without it three (the fog's own pass cannot bind
+the depth it reads, so lists 4-6 begin another), so the fog inside SCENE's pass is the better of
+the two; the fill's pass costs about 33 MB of colour traffic a fogged picture at 3042 x 1440 (its
+store and the next pass's load; its fragments would move, not go).
+
+**Lines.**
+
+```
+rd: fog: depth path inplace at start (tile-based GPU)
+rd: fog: the tile-based order without the local read: the depth read in place first, the copy after it (no copy of the depth, no pass of its own; the stencil kept with the depth)
+rd: fog: depth path inplace (self-test: inplace ok 0, copy not tried, buffer not tried) on SCENE 816x448 at 3042x1440 texels
+rd: fog fill: the crack fill as the first draw of the fog's own pass (fog_crack_ps after it; no pass of its own after lists 4-6, the fog's pass not loaded): off (a release candidate's default: off, its self-test run for the bench's priced row; self-test failed with a draw after the fog: N of 97344 texels differ, the largest by L, first at texel T; without it the same bytes, C cracks)
+rd: fog fill: self-test failed with a draw after the fog: N of 97344 texels of the band differ, the largest by L, the first at (X, Y of the band from row R): RRGGBBAA for RRGGBBAA, over K cracks a blended draw of list 5 covers (a crack the fill coloured in the fog's pass is still a crack to the depth test of lists 4-6, so a draw that blends over it blends over its end's colour; drawn after lists 4-6 the fill finds no crack where that draw wrote the depth); without the draw the same bytes, C cracks: the crack fill keeps a pass of its own (a release candidate's bench may still price it)
+rd: fog fill: self-test: the fill first in the fog's pass gives the bytes of the fill drawn after the fog (97344 texels of SCENE, N of them cracks, K under a draw after the fog, at 3042x1440 texels)
+rd: fog fill: self-test failed at texel N (x, y of the band from row R, Wx32 texels): RRGGBBAA for RRGGBBAA: the crack fill keeps a pass of its own
+rd: fog fill: not applicable: the fog reads SCENE's depth by the local read inside SCENE's pass, where the crack fill has no pass of its own to save
+rd: crack fill: drawn as the first draw of the fog's own pass (SCENE's colour swapped with its snapshot at the fog, the pass not loaded; the fog after it through fog_crack_ps), not in a pass of its own after lists 4-6 (reported once)
+rd: fog fill: the crack fill kept out of the fog's pass: <why> (replay R; reported once for this reason)
+window: fog fill: T fogs drew the crack fill first in their own pass of S, K without (counts by why)
+```
+
+`rd_replay_tool --stats`: `stats: fog fill on|off (self-test <words>): T fogs with the crack fill
+in their pass of S; the run: ...; fog depth path <path>`. Tests: `rd_fog_one`, `rd_fog_one_ab`,
+`rd_fog_one_sabotage` ([TESTING_PROGRAMS_RENDER_2.md](TESTING_PROGRAMS_RENDER_2.md)).
+
+## What a full-target post draw reads
+
+What one post draw over the whole of SCENE samples, and with which sampler, read from the code
+(the Pixel 4 XL's figures are the target sizes its log names: SCENE 3042 x 1440 for a GS frame
+of 816 x 448, DISPLAY 3040 x 1440, AA0 408 x 256, AA1 204 x 128). What each part costs on a
+device is measured by the rc bench's rows, never worked out from these counts
+([The bench's splits of the motion blur and the softening](#the-benchs-splits-of-the-motion-blur-and-the-softening)).
+
+**The samplers.** `port/render/rd_replay.c` makes four sets of sixteen samplers at start-up.
+Set 0 is the one every post pass binds (`rd__sampler`, whatever the filter and wrap): maximum
+anisotropy 1, the mip filter nearest, minimum and maximum LOD 0, no LOD bias; the Vulkan backend
+(`port/rhi/vk/vk_resource.c` `rhi_create_sampler`) turns anisotropy on only for a description
+above 1, so set 0's samplers have it off. Sets 1 and 2 (trilinear, anisotropic: the Enhanced
+filter's) and 3 are taken only by `texSampler` and `gsLodSampler` for an image texture with more
+than one level; a target read as a texture has neither (`resolveTexture` leaves `mipmapped` 0
+for it, `drawGsLevels` returns 0 for anything but an image), so it is sampled through set 0.
+Every target is made with one level (`rd__target_create_gpu`). So no post pass inherits the
+scene's anisotropic or trilinear filter, and the "texture filter anisotropic" a log's settings
+line names reaches the game's own textures alone. There is nothing to fix here.
+
+**What each draw fetches.**
+- The motion blur (list 7, DISPLAY over SCENE): `fx_sprite_ps`, `fx_mblur_ps` or `fx_frame_ps`
+  read with `Load` (a texel fetch: no sampler state applies). DISPLAY maps onto SCENE one texel
+  to one (`blurAbove1xSteps`: 32 32nds of a texel a texel on both axes), so no above-1x kernel:
+  the GS's bilinear, four loads of DISPLAY a fragment, integer weights. In its swap form one
+  load of SCENE's old colour (the snapshot) as well. RGBA8 both.
+- The softening's composites (list 10, AA1 and AA0 over SCENE): `sprite_reduce_ps` (or
+  `sprite_ps`) takes one hardware bilinear `Sample` at LOD 0 a fragment from a work buffer
+  (never above 1x: `rd__sprite_above1x` refuses a work buffer), AA0 magnified about 7.5 x 6.4,
+  AA1 about 15 x 13. One fetch a fragment: no kernel to trade for the hardware's filter.
+- The softening's decimation (SCENE into AA0): the above-1x area box (`sprite.hlsl`
+  `sprite_above1x`), an AA0 texel spanning about 7.46 x 6.43 SCENE texels: 8 or 9 by 7 or 8
+  loads a fragment (56 to 72) over AA0's 104,448 texels. AA0 into AA1 is at scale 1: one
+  bilinear `Sample`.
+- The reduction (SCENE into DISPLAY): one hardware bilinear `Sample` a fragment, near one to one.
+
+**The passes' loads.** Of the softening's three passes only the composites' loads SCENE: its
+draws blend over the picture (LERP FIX reads Cd). The AA0 and AA1 passes load their own targets
+(the log's 17.2 MB loaded is SCENE's 16.7 and the two work buffers' 0.5). The motion blur in its
+swap form begins its pass on the swapped colour without a load (`swapLoadCut`); drawn by the
+constant blend it draws over SCENE's own colour, which the pass must load.
+
+**Not settled by the code.** Why one such draw costs 20 to 60 ms on the Adreno 640 where the
+fog's costs 0.2: the attachment traffic's rate there (the rate the log's perf rates line
+estimates with, 0.34 ms a MB, against 0.03 ms a MB it measured for copies), the dual-source blend of the softening's composites, a pass
+whose first draw covers the target with blending, and the per-piece stamps on a tile-based GPU
+(written inside passes the driver bins) are each possible and none is shown. The bench's rows
+split the cost on the device.
+
+## The bench's splits of the motion blur and the softening
+
+`port/render/rd_post_cost.c` (`rd_post_cost.h`). On the Pixel 4 XL the log measured the motion
+blur's one full-target draw at 22 to 30 ms in its swap form and the softening at about 60 ms a
+picture, where the fog's draw is 0.2 ms, and a lean shader for either changed little. The code
+does not say where that time goes ([What a full-target post draw reads](#what-a-full-target-post-draw-reads)),
+so the rc bench's candidates split each effect into parts the device prices one at a time on a
+kept frame: each row takes one part away, and the differences between rows name the cost. A row
+is a mode of `rd__post_cost_force`, set by the bench alone and put back after each variant; the
+first draw a mode changes logs `rd: post cost: <what> (the rc bench's row; replay R; reported
+once)`. No setting, no config key.
+
+**The motion blur** (list 7, DISPLAY over SCENE by LERP FIX), on a frame with it. Where it takes
+the swap (no local read, the constant blend off, no exact blend: `rd__post_cost_mblur_swaps`):
+- "the motion blur's draw not drawn, its swap kept": the swap is taken (SCENE's pass ended, its
+  colour and snapshot change places), the draw and its pass are not; the next pass on SCENE loads.
+  Against the baseline: the draw's pass (its fragments, its store, its load where not cut);
+- "the motion blur by a copy of SCENE into its snapshot (not the swap)": exact, the form
+  `ICO_RD_SNAP_SWAP=0` draws (a copy of the whole of SCENE, then the draw into SCENE loaded);
+- "the motion blur's pass after its swap loaded (not DONT_CARE)": exact, the load of SCENE's
+  colour the swap's pass skips. Where the baseline's pass is loaded already (the Pixel 4 XL's
+  log counts its motion blur's colour as loaded, 16.6 MB, in the swap form) it shows nothing;
+Wherever the frame has it:
+- "the motion blur off: no swap, no draw": the whole effect. Against the row without the draw:
+  the swap's break of SCENE's pass alone (a store and a load of SCENE);
+- "the motion blur reading DISPLAY nearest, 1 load not 4": the GS's nearest texel, one load a
+  fragment for the bilinear's four;
+- "the motion blur without DISPLAY's read: its four loads left out" and "the motion blur without
+  SCENE's read: the snapshot's load left out" (where `fx_mblur_forms_ps`'s self-test passed,
+  [The motion blur's forms](RENDER_PERF_2.md#the-motion-blurs-forms)): the draw as it is, its swap, pass and
+  entry kept, the shader leaving DISPLAY's four loads out (RGBAQ for Cs) or the snapshot's load
+  (Cd 0). Before, these rows changed the draw's state: untextured, the draw went to
+  `fx_sprite_ps` (`fx_mblur_ps` refuses an untextured draw); without the blend, to `fx_plain_ps`
+  (a module holding the above-1x kernels: `rd_fx_plain.c` takes a blur sprite without a blend or
+  a destination read) and without the swap, in a pass of its own on SCENE loaded. So the Pixel 4
+  XL's +15.8 ms for "DISPLAY alone" priced that entry and that pass, of the size the row
+  "the motion blur by fx_sprite_ps" prices (+15.5 to +19.6), not SCENE's read.
+With the constant blend's self-test passed (a release candidate runs it with the path off): "the
+motion blur by the constant blend in the open pass (not its swap)", priced, the other form whole
+([The motion blur inside SCENE's pass](#the-motion-blur-inside-scenes-pass)).
+
+**The softening** (list 10: SCENE into AA0, AA0 into AA1, then AA1 and AA0 over SCENE), on a
+frame with it. Its commands are classed by part (`rd_bench.c` `softBit`: a command whose target
+is AA0, one whose target is AA1, one onto SCENE reading AA0 or AA1) and knocked out by class:
+- "the softening not drawn": all of it;
+- "the softening's AA0 decimation not drawn", "the softening's AA1 pass not drawn" (where the
+  frame draws AA1), "the softening's composites onto SCENE not drawn": one part each (the parts
+  after a missing one read what an earlier replay left);
+- "the softening's AA0 read of SCENE by one bilinear tap": the decimation without the above-1x
+  area box (`rd__sprite_above1x` gives no `DF_ABOVE1X` for a draw into AA0), one hardware
+  bilinear tap a texel as at 1x where the box takes 8 or 9 by 7 or 8 loads on the Pixel 4 XL.
+The composites take one hardware bilinear sample a fragment already, so there is no shader
+kernel to trade for the hardware's filter there. Of the softening's three passes only the
+composites' loads SCENE (their LERP FIX reads Cd); that pass's figure in the log (the "GPU top
+passes" line's softening pass on SCENE) against the knock-out rows says whether the composites'
+draws or the pass around them cost it.
+
+Every row but the copy and the loaded pass changes the picture: priced, timed only. Test:
+`rd_post_cost_ab` ([TESTING_PROGRAMS_RENDER_2.md](TESTING_PROGRAMS_RENDER_2.md)).
+
+## The aura's move and list 11 on the Adreno 640
+
+On the Pixel 4 XL (Adreno 640, no local read, SCENE 3042 x 1440) the rc bench's row "the aura with its break" took the paused picture of stage
+3 from 115.8 to 76.1 ms: the aura's move ([The aura at the shadow break](#the-aura-at-the-shadow-break))
+was the slower form by 40.3 ms. The log's per-piece timing gave the moved aura 41 ms in 3 passes
+with SCENE's colour loaded and stored (17.0 MB each way), and list 11 (the pause menu) 37 ms
+for 3 draws in one pass loading and storing 16.7 MB; an earlier run gave the aura with its break
+1.2 to 3.5 ms in 5.5 passes with about the same traffic.
+
+**What the code shows** (each a fact of the code or of that run's bench lines):
+- Both forms give that frame the same pass and draw counts: the bench's lines say 20 passes and
+  241 draws for the baseline (moved) and for "the aura with its break". The move takes the break
+  at list 8's small passes away, but on this device the crack fill draws in a pass of its own
+  just before the paste (the log's `crack fill: the aura's paste cannot take the fill as its
+  pass's first draw ...: its own pass before the paste`), and the paste's source, FEED128, is
+  still an attachment when the paste comes (nothing between the moved range and the paste makes
+  it readable), so `fxDraw` ends the open pass for its read (`rd__replay_end_pass_for`) and the
+  paste begins a pass of its own on SCENE, loaded. The paste never lands in the pass of lists 4
+  to 7 on this frame, in either form.
+- The draw differs. With its break, the paste is split by rows (`rd_fx_plan.c`
+  `fxAuraSplitSnap`, the log's `aura paste: ... rows 0-1428 as the alpha alone ..., as the paste
+  over the other 11 rows`): 1429 of the 1440 rows are the alpha alone, untextured, the colour
+  mask A alone; 11 rows sample FEED128. Moved, `fxPlanDraw` takes the move's form before the
+  split is reached: every row of SCENE through `fx_frame_ps`, FEED128 sampled by the above-1x
+  kernel at every texel and blended (ONE, ONE_MINUS_SRC_ALPHA, the alpha by the blend constant).
+  So the move turned 11 textured rows into 1440.
+- The motion blur's constant blend (slower by 42.8 ms in the release candidate before) is the
+  same kind of draw: one full-target draw through `fx_frame_ps` with a blend constant, in a pass
+  of its own after the crack fill's. This run's row of that form measured nothing: the paused
+  frame has no motion blur (its lines give it the baseline's 20 passes and 241 draws, the
+  effect's GPU time 0.00), and that row was offered without asking whether the frame has one.
+  So the two costs are not shown to overlap.
+- List 11's three draws are screen prims that bind SCENE's depth (`rd_replay.c` `prepareDrawEx`),
+  so they begin a pass of their own after the softening's; the join into the open pass without
+  the depth is refused where the fx plan does not read by the local read (the log's `late pass:
+  list 11's draws not joined to the open pass on this device`). The store plan keeps no depth
+  there (0 MB loaded and stored). The code does not say why that pass costs what the log gives it.
+
+**Not settled by the code.** Which of the textured rows (FEED128 sampled at every texel), the
+above-1x kernel's arithmetic, the blend (its constant, its read of Cd) or list 11's pass of its
+own the time is spent on: the bench's rows below price each on the device.
+
+**The bench's rows** (`port/render/rd_aura_cost.c`, `rd_aura_cost.h`), one a hypothesis each (the move forced on for the first three, `rd__aura_move_force`;
+a mode of `rd__aura_cost_force` each, set by the bench alone and put back after each variant;
+the first draw a mode changes logs `rd: aura cost: <what> (the rc bench's row; replay R;
+reported once)`):
+- the time is the textured rows: "the aura at the shadow break, its paste split by rows (the
+  alpha alone where FEED128 is 0)" draws the moved paste as its break draws it, the alpha alone
+  over the proven rows and the move's blend over the band's (the same bytes as the move: a' is 0
+  there, so the blend keeps Cd and stores alpha 0). Near "the aura with its break" if so;
+- the time is the above-1x kernel's loads and arithmetic: "the aura at the shadow break, its
+  paste by the GS's own taps (no above-1x kernel, priced)", the GS's bilinear, four loads;
+- the time is the blend (its constant, its read of Cd): "the aura at the shadow break, its paste
+  unblended (priced: the picture changes)", the premultiplied term written over SCENE;
+- list 11's time is its pass: "list 11 joined to the open pass without SCENE's depth (priced:
+  the join's bound)", `rd__late_pass_join` taken where the fx plan does not read by the local read
+  (offered where no loss step is set; it joins only where the pass open before list 11 has no
+  depth, and its line says when it did), against "list 11 not drawn (the pause menu, priced:
+  the picture changes)", the list's whole cost.
+A row "the paste's source made readable before it" was not built: on this frame the crack fill's
+own pass comes between, so the paste would still begin a pass.
+
+Every row changes the picture against the baseline (the move is off there): priced, timed only.
+The move's rows are offered where the frame has the aura and the move's self-test passed (a
+release candidate runs it with the path off; a start after a lost one does not). Test:
+`rd_aura_cost_ab` ([TESTING_PROGRAMS_RENDER_2.md](TESTING_PROGRAMS_RENDER_2.md)).

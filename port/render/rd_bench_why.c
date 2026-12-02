@@ -478,6 +478,20 @@ int rd_bench_why_steps(RdBenchFrame *b, const char *head, const RdWhyRun *a, con
                  out->passes);
     }
     out->draws = pa.st.lastDraws;
+    /* the halving below compares A and B after the same number of draws of
+       the pass: only the same commands where both draw as many (a row that
+       adds or removes draws, the two-pass blend's alpha passes or the
+       one-pass blend's, shifts B's draw numbers, and its draw and inputs
+       would be another command's) */
+    if (pb.st.lastDraws != pa.st.lastDraws) {
+        snprintf(out->where, sizeof(out->where),
+                 "%swhere (A %s, B %s; %s): %s differs first; its draws not halved: B draws %u "
+                 "in it where A draws %u (the same draw number is not the same command in the "
+                 "two runs)",
+                 head, a->name, bRun->name, modeWords, passWords, (unsigned)pb.st.lastDraws,
+                 (unsigned)pa.st.lastDraws);
+        goto done;
+    }
     budget(2u + 2u * halvings(out->draws) + 4u, behind);
     if (out->draws == 0) {
         snprintf(out->where, sizeof(out->where),

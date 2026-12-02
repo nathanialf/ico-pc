@@ -1,0 +1,23 @@
+# rd_vu_early_ab, rd_vu_early_selftest and rd_vu_early_sabotage (port/render/test/rd_vu_early_ab.cmake):
+# the premultiplied VU passes with a discard by their early twins (port/render/rd_vu_early.c; docs/
+# port/RENDER_PERF_2.md "The premultiplied passes' depth test before their pixels") against their
+# premultiplied entries, at the Pixel 4 XL's setting (Enhanced 3040x1440 Full height) with the
+# native draw on (ICO_RD_NATIVE_DRAW=1).  A name a line, no QUANTITY words: each fixture's passes
+# through the twins are the test's report (over the list at least one is required).  Read from the
+# fixtures' commands by a build-host script (VOL7's fixlod.py: the VU draws on SCENE with ABE and
+# mode 0, 1, 5 or 6, by the bound texture's levels, AFAIL, the Z write and FBA).
+#
+# the title's lamps without a shadow volume: 27 Cs FIX + Cd meshes in list 5, AFAIL FB_ONLY with
+# the Z write off (the alpha plan's one draw: the s form where the command is not exact, 3 of them
+# without GS levels, 24 on them); one Cs As + Cd mesh in list 2 with the Z write on (the split: its
+# first pass writes depth and is refused, its second takes a twin)
+fx-lamps-novolume
+# the deja vu frame: Cs FIX + Cd and Cd - Cs FIX in list 5 with the Z write off, 17 of them under
+# AFAIL RGB_ONLY (the split's two passes, neither writing depth)
+fx-deja
+# a phone frame of rc4: Cs As + Cd in list 2 with the Z write on (split; three with FBA, refused by
+# the premultiplied entries) and 4 in list 4 with the Z write off
+fx-phone-7583
+# the dark title: list 2's 24 LERP As splits under FB_ONLY with the Z write on (pass a keeps the late
+# test, pass b takes vu_early_lean_b_ps), lists 4 and 5's premultiplied meshes with the Z write off
+fx-title-dark-0300

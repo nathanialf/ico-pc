@@ -1,0 +1,14 @@
+# rd_aura_alpha_ab and rd_aura_alpha_sabotage (port/render/test/rd_aura_alpha_ab.cmake): the aura's
+# AURA_WORK into WORK0 above 1x by fx_aura_alpha_ps (rd_aura_alpha.c) against fx_frame_ps, at the
+# Pixel 4 XL's setting (Enhanced 3040x1440 Full height and pixel) and at 2x (Enhanced, 4:3).  Each
+# draws an aura object into AURA_WORK in list 8 (skinned draws, read from the commands), so the
+# sprite reads AURA_WORK as a texture: the premultiplied add above 1x, not the constant read.  A
+# name a line, no QUANTITY words: each fixture's sprites by the entry are the test's report (over
+# the list and the settings, at least one is required).
+#
+# the PowerVR phone's vertex frame (512x448 GS): 30 skinned draws and two grids into AURA_WORK
+fx-vu-3086
+# the same session's frame 1985: 30 skinned draws and two grids
+fx-vu-1985
+# the ripple room's water frame: six skinned draws into AURA_WORK
+fx-water-13782

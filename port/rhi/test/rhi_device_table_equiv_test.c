@@ -591,11 +591,46 @@ static void compare(const RefIn *in, bool withRun)
            (release candidate 25's setting of the row android taken off:
            the right side flashed on the owner's Pixel, rhi_device_table.c) */
         SAME(in, "PRESENT_SCENE", false, v[RHI_DC_PRESENT_SCENE]);
+        /* no rule before the table (rd_fog_early.c rd__fog_early_asked): set by
+           no row, so off on every identity until the owner rules; a release
+           candidate's default is the build's, not the table's */
+        SAME(in, "FOG_EARLY", false, v[RHI_DC_FOG_EARLY]);
+        /* no rule before the table (rd_turn_all.c rd__turn_all_asked): set by
+           no row, off on every identity until the owner rules */
+        SAME(in, "TURN_ALL", false, v[RHI_DC_TURN_ALL]);
+        /* no rule before the table (rd_mblur_pass.c rd__mblur_pass_asked):
+           set by no row, off on every identity until the owner rules */
+        SAME(in, "MBLUR_PASS", false, v[RHI_DC_MBLUR_PASS]);
+        /* no rule before the table (rd_aura_move.c rd__aura_move_asked):
+           set by no row, off on every identity until the owner rules */
+        SAME(in, "AURA_MOVE", false, v[RHI_DC_AURA_MOVE]);
+        /* no rule before the table (rd_mblur_local.c rd__mblur_local_asked):
+           set by no row, off on every identity until the owner rules */
+        SAME(in, "MBLUR_LOCAL", false, v[RHI_DC_MBLUR_LOCAL]);
         /* no rule before the table: v0.11.17's setting of the row mali
            (rd_native_share.c rd__native_share_asked), the same identities
            as NATIVE_DRAW; no vendor fake read */
         SAME(in, "NATIVE_SHARE", vulkan && !in->moltenvk && in->vendor == 0x13B5u,
              v[RHI_DC_NATIVE_SHARE]);
+        /* no rule before the table (rd_vtx_pos.c rd__vtx_pos_asked): set by
+           no row, off on every identity until the owner rules; a release
+           candidate's default is the build's, not the table's */
+        SAME(in, "NATIVE_VTXPOS", false, v[RHI_DC_NATIVE_VTXPOS]);
+        /* no rule before the table (rd_aa0_pairs.c rd__aa0_pairs_asked): set by
+           no row, off on every identity until the owner rules */
+        SAME(in, "AA0_PAIRS", false, v[RHI_DC_AA0_PAIRS]);
+        /* no rule before the table (rd_mblur_forms.c, rd_aa0_quads.c): set by
+           no row, off on every identity until the owner rules */
+        SAME(in, "MBLUR_TWO_TAPS", false, v[RHI_DC_MBLUR_TWO_TAPS]);
+        SAME(in, "AA0_QUADS", false, v[RHI_DC_AA0_QUADS]);
+        /* no rule before the table (rd_mblur_gather.c's three gathers): set by
+           no row, off on every identity until the owner rules */
+        SAME(in, "MBLUR_GATHER", false, v[RHI_DC_MBLUR_GATHER]);
+        /* no rule before the table (rd_aa0_fixed.c): set by no row, off on
+           every identity until the owner rules */
+        SAME(in, "AA0_FIXED", false, v[RHI_DC_AA0_FIXED]);
+        /* no rule before the table (rd_a1x_form.c): set by no row */
+        SAME(in, "A1X_FORMS", false, v[RHI_DC_A1X_FORMS]);
     }
     rendererReads(in, &c, true, NULL);
 
@@ -662,8 +697,8 @@ typedef struct VendorSet {
     bool allApis; /* the Vulkan version is read for this vendor (Intel's row) */
 } VendorSet;
 
-static const uint32_t kQcomDevices[] = {0x43050A01u, 0x43050A00u, 0x43050B00u,
-                                        0x43051401u, 0x07030001u, 0u};
+static const uint32_t kQcomDevices[] = {0x43050A01u, 0x43050A00u, 0x43050B00u, 0x43051401u,
+                                        0x07030001u, 0x06040001u, 0u};
 static const uint32_t kOneDevice[] = {0u};
 static const uint32_t kAdrenoLikeDevice[] = {0x43050A01u, 0u}; /* the id on another vendor */
 static const char *const kQcomNames[] = {"Adreno (TM) 740", NULL, ""};

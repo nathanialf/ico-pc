@@ -18,7 +18,7 @@ VuVtx vu_prelit_vertex(uint v, uint mode)
 {
     VuVtx o = vu_vtx_init();
     uint at = vu_vertex_qw(v);
-    float4 pos = vu_stream_f(at);
+    float4 pos = vu_stream_f(VU_POS_QW(v, at));
     float4 st = vu_stream_f(at + 1u);
     float4 col = vu_stream_f(at + 2u);
     // :152-155 M * pos with vf00.w; the scissor loop uses pos.w (:337)
@@ -72,12 +72,35 @@ VuPreOut vu_prelit_pre_vs(uint vid : SV_VertexID)
 VU_PRE_CS(vu_prelit_pre_cs, vu_prelit_pre_vs)
 #endif
 
+// The entry's attribute: the build's (GS_PS_ATTR), or early fragment tests
+// in the discard-free lean entry (vu_np_lean_nd_ps: no discard and no depth
+// output, so the tests' place changes no byte; common.hlsli ICO_VU_LEAN),
+// and in the premultiplied lean entries' early builds (ICO_VU_EARLY:
+// vu_early_*_ps, port/render/rd_vu_early.h), which keep their discards but
+// are bound only to a pass that writes no depth and no stencil: a fragment
+// the test fails is never shaded, one it passes is shaded as before, and a
+// discard after the test leaves nothing behind (nothing is written before
+// the shader), so the tests' place changes no byte there either
+#if defined(ICO_VU_LEAN) && (defined(ICO_VU_NODISCARD) || defined(ICO_VU_EARLY)) &&               \
+    ICO_DST_MODE == 0
+#define VU_PS_ATTR [earlydepthstencil]
+#else
+#define VU_PS_ATTR GS_PS_ATTR
+#endif
+
 // VuPSIn: VuVSOut, or its first three locations alone under
 // ICO_VU_NO_PLANES (vu_common.hlsli)
-GS_PS_ATTR GS_PS_OUT vu_ps(VuPSIn i)
+VU_PS_ATTR GS_PS_OUT vu_ps(VuPSIn i)
 {
     const float4 col = vu_pixel(i);
+#if defined(ICO_VU_LEAN) && defined(ICO_NO_DUAL) && ICO_VU_LEAN_ROLE == 2
+    // the lean alpha pass (common.hlsli ICO_VU_LEAN_ROLE 2): its mask is A
+    // alone (rd_vl_eligible), so the RGB it would write is never stored and
+    // is not computed; the alpha, every test and every discard as vu_np_ps
+    VU_RETURN(float4(0.0, 0.0, 0.0, col.a), i);
+#else
     VU_RETURN(col, i);
+#endif
 }
 
 GS_PS_ATTR GS_PS_OUT vu_texa_ps(VuPSIn i)

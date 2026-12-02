@@ -166,7 +166,8 @@ typedef enum RhiDeviceChoice {
                                   start-up self-test) */
     RHI_DC_NATIVE_DRAW,        /* bool: the native draw of the world meshes on by default,
                                   behind its start-up check (rd_native.c; the row mali, Arm's
-                                  GPUs under Vulkan; off on every other device in a release) */
+                                  GPUs under Vulkan; every other device has it on by the
+                                  build's default, in a release too) */
     RHI_DC_PRESENT_SCENE,      /* bool: the present from SCENE on by default (rd_present_scene.c:
                                   the reduction not drawn where only the present reads DISPLAY,
                                   within 2 levels of its picture; no row sets it: the
@@ -174,6 +175,58 @@ typedef enum RhiDeviceChoice {
     RHI_DC_NATIVE_SHARE,       /* bool: the native draw's shared vertices of the skinned and
                                   later-marked meshes (rd_native_share.c; the row mali, as
                                   NATIVE_DRAW; held to the same bytes by its start-up check) */
+    RHI_DC_FOG_EARLY,          /* bool: the fog drawn inside SCENE's open pass from a copy of
+                                  the depth taken where SCENE's pass is ended anyway
+                                  (rd_fog_early.c; the same bytes, behind its start-up
+                                  self-test; no row sets it: on in release candidates alone
+                                  until the owner rules) */
+    RHI_DC_TURN_ALL,           /* bool: the present drawn turned in one pass, the scaled box
+                                  blit and the overlay too (rd_turn_all.c: held to a picture
+                                  gate by its start-up self-test; no row sets it: on by the
+                                  build's default, in a release too, the owner's ruling) */
+    RHI_DC_MBLUR_PASS,         /* bool: the motion blur drawn inside SCENE's open pass by a
+                                  constant-factor blend (rd_mblur_pass.c: held to a picture
+                                  gate by its start-up self-test; no row sets it: on in
+                                  release candidates alone until the owner rules) */
+    RHI_DC_AURA_MOVE,          /* bool: the aura's small passes drawn at the shadow break and
+                                  its paste inside SCENE's open pass (rd_aura_move.c: held to a
+                                  picture gate by its start-up self-test; no row sets it: on in
+                                  release candidates alone until the owner rules) */
+    RHI_DC_MBLUR_LOCAL,        /* bool: the motion blur on the local read by its own entry,
+                                  fx_local_mblur_ps (rd_mblur_local.c: the same bytes as
+                                  fx_local_ps by its start-up self-test; no row sets it: on in
+                                  release candidates alone until the owner rules) */
+    RHI_DC_NATIVE_VTXPOS,      /* bool: the native draw's position-only stream and its grids'
+                                  shared vertices (rd_vtx_pos.c: the same bytes, held by the
+                                  native draw's start-up check; no row sets it: on by the
+                                  build's default, in a release too, the owner's ruling) */
+    RHI_DC_AA0_PAIRS,          /* bool: the softening's SCENE into AA0 with the area box's x
+                                  axis fetched by bilinear pairs (rd_aa0_pairs.c: held to a
+                                  picture gate by its start-up self-test; no row sets it: on by
+                                  the build's default, in a release too, the owner's ruling) */
+    RHI_DC_MBLUR_TWO_TAPS,     /* bool: the motion blur's DISPLAY read by two hardware bilinear
+                                  taps, one a row (rd_mblur_forms.c: held to the same bytes by
+                                  its start-up self-test; no row sets it: on in release
+                                  candidates alone until the owner rules) */
+    RHI_DC_AA0_QUADS,          /* bool: the softening's SCENE into AA0 with the area box's
+                                  whole-weight 2 x 2 blocks fetched by one bilinear tap each
+                                  (rd_aa0_quads.c: held to a picture gate by its start-up
+                                  self-test; no row sets it: on in release candidates alone
+                                  until the owner rules) */
+    RHI_DC_MBLUR_GATHER,       /* bool: the motion blur's DISPLAY read by three gathers, one a
+                                  colour channel (rd_mblur_gather.c: the same texels, held to the
+                                  same bytes by its start-up self-test; no row sets it: on in
+                                  release candidates alone until the owner rules) */
+    RHI_DC_AA0_FIXED,          /* bool: the softening's SCENE into AA0 by the area box's taps
+                                  loaded at fixed offsets over a window of a fixed size
+                                  (rd_aa0_fixed.c: the same bytes, held by its start-up
+                                  self-test; no row sets it: on in release candidates alone
+                                  until the owner rules) */
+    RHI_DC_A1X_FORMS,          /* bool: the softening's SCENE into AA0 by one entry a form of
+                                  the area box (rd_a1x_form.c: the loads and pairs entries,
+                                  held to sprite_a1x_ps's bytes by their start-up self-test; no
+                                  row sets it: on in release candidates alone until the owner
+                                  rules) */
     RHI_DC_COUNT
 } RhiDeviceChoice;
 
@@ -429,10 +482,10 @@ const RhiDeviceChoices *rhi_device_table_current(void);
 /* The start-up lines (no prefix, no newline; each cut at cap - 1; the length
  * written):
  *   the header: "device table: <name> (device vvvv:dddd; driver ID n,
- *     version v; Vulkan a.b.c; <OS>): 8 of the table's 29 rows: id, id, ..."
+ *     version v; Vulkan a.b.c; <OS>): 8 of the table's 30 rows: id, id, ..."
  *     (another backend: "(device vvvv:dddd; OpenGL; <OS>)", no driver ID)
  *     (the rows in force; "; overridden here: id, ..." for rows that matched
- *     with every setting overridden), or "...: none of the table's 29 rows:
+ *     with every setting overridden), or "...: none of the table's 30 rows:
  *     every choice as capability and self-tests decide"
  *   a row in force: "device table: <id> (<match words>): <what> (<issue>,
  *     <since>; revisit: <revisit>); ..." (a setting another row or a test's
@@ -441,8 +494,8 @@ const RhiDeviceChoices *rhi_device_table_current(void);
 size_t rhi_device_table_header(char *out, size_t cap, const RhiDeviceId *id,
                                const RhiDeviceChoices *c);
 size_t rhi_device_table_row_line(char *out, size_t cap, const RhiDeviceChoices *c, int row);
-/* the summary's clause: "device table rows: 13 of 29 (the start lines name
-   them)" or "device table rows: none of 29"; the ids are the start-up
+/* the summary's clause: "device table rows: 13 of 30 (the start lines name
+   them)" or "device table rows: none of 30"; the ids are the start-up
    header's alone (a line of its own, and a key line of report.txt,
    port/platform/report.c): the summary line holds at most
    diag_host.c's 2048 bytes, and issue 123's tablet filled 1810 of them in

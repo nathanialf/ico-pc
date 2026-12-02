@@ -461,3 +461,13 @@ int rd__adrop_stats_text(char *out, size_t cap)
                     now ? s_ad.rOne : 0u, (unsigned long long)s_ad.dropped,
                     (unsigned long long)s_ad.pairs, (unsigned long long)s_ad.one, why);
 }
+
+void rd__adrop_run_counts(uint64_t *pairs, uint64_t *dropped, uint64_t *why)
+{
+    /* written on the replaying thread (plain adds); read between replays */
+    *pairs = s_ad.pairs;
+    *dropped = s_ad.dropped;
+    for (int i = 0; i < RD_ADROP_WHY_COUNT; i++) {
+        why[i] = s_ad.why[i];
+    }
+}

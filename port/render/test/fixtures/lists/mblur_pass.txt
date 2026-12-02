@@ -1,0 +1,27 @@
+# rd_mblur_pass_ab and rd_mblur_pass_sabotage (port/render/test/rd_mblur_pass_ab.cmake): the
+# motion blur drawn inside SCENE's open pass by the constant-factor blend (rd_mblur_pass.c)
+# against its swap, held to the gate.  A name a line; a QUANTITY OP VALUE word declares what the
+# fixture shows at the Pixel 4 XL's setting (rd_fixture_list_props.cmake).  Each fixture draws
+# one motion blur (list 7's RD_POST_MOTION_BLUR, the POST_STUB kind 14) under ALPHA blend 2
+# (LERP FIX) with the FIX below, PABE 0, ZWRITE off, on SCENE, read from its commands
+# (build-host evidence mblurscan.py).
+#
+# outside:SETTING:LEVELS:WIDE:FAILING (rd_fixture_list_props.cmake rd_fixture_gate_outside): at
+# that setting of the test (p4xl, drift) the form's picture is outside its gate, the reason the
+# unit is off by default (rd_mblur_pass.h): the test wants it outside the gate and within this
+# bound (png_dirs_diff's largest channel difference, most wide pixels in an image, images
+# failing), so worse fails and within the gate fails too (then take the word off: the fixture
+# holds, and the default is to be reconsidered).  A fixture or setting without the word must hold
+# the gate.  The numbers: rd_mblur_pass_ab on lavapipe in the int-linux-x64 merge check of
+# 2026-12-02 (its log fail-SET8-5/rd_mblur_pass_ab.txt), the form as it is there; B brighter in
+# each first wide pixel but fx-lightning-0300's drift, where B is 3 below on red.
+#
+# the title's menu with the sun off the picture: 7:380, FIX 32
+# (held the gate at both settings in that run: no outside word)
+fx-title-dark-0300 mblur_pass_seen>=1 mblur_pass_drawn>=1
+# the cards: 7:324, FIX 24; outside: p4xl the largest 2, 3792 wide (866 ppm, a 2 x 2 block),
+# drift the largest 3, 8 wide
+fx-cards-189 mblur_pass_seen>=1 mblur_pass_drawn>=1 outside:p4xl:2:3792:1 outside:drift:3:8:1
+# the lightning at 4:3: 7:18, FIX 36; outside: p4xl the largest 2, 11771 wide (2689 ppm, a 2 x 2
+# block), drift the largest 4, 30 wide
+fx-lightning-0300 mblur_pass_seen>=1 mblur_pass_drawn>=1 outside:p4xl:2:11771:1 outside:drift:4:30:1

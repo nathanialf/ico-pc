@@ -179,7 +179,11 @@ copied or read back, only resolved by `rhi_cmd_resolve_color` or read by a shade
 resolve** (`RhiLimits.resolveInPass`): a colour attachment's `resolve` texture (single-sampled, its
 format and size) takes the mean of each pixel's samples at the pass's end, inside the pass, so the
 multisampled one can be `RHI_STORE_DONT_CARE`; `RHI_TEX_TRANSIENT` makes an attachment that lives in
-its passes only (never loaded, stored, sampled, copied or read back). Vulkan with dynamic rendering
+its passes only (never loaded, stored, sampled, copied or read back). `RHI_TEX_DEPTH_ALONE` on a
+`D32F_S8` copy destination whose stencil nothing reads makes `rhi_cmd_copy_texture` into it copy the
+source's depth aspect alone (Vulkan: `VkImageCopy`'s aspect mask `DEPTH` on both sides), the stencil
+left undefined; the other backends copy both aspects
+([WORK_BUFFERS.md](WORK_BUFFERS.md#the-depth-copied-without-its-stencil)). Vulkan with dynamic rendering
 and 4 samples: `VkRenderingAttachmentInfo.resolveMode` AVERAGE, `VK_IMAGE_USAGE_TRANSIENT_ATTACHMENT_BIT`
 in lazily allocated memory where the device has it (`vk_resource.c`); the VkRenderPass path (no
 resolve attachments), OpenGL, Direct3D 11 and 12 say false (the caller asks for neither there).
@@ -565,6 +569,22 @@ the driver 60 s per creation before the game starts ([PLATFORM.md](PLATFORM.md#d
 `ICO_VK_FAKE_SERIAL=1` takes the rule on any Vulkan device (`rhi_vk_serial`). The D-Series DXT-48
 (driver 26.1, Vulkan 1.4) keeps the parallel compiles.
 
+The same rule holds on one Adreno: the row `adreno-640-qualcomm` (Qualcomm's own driver by its id
+on device 0x06040001, the owner's Pixel 4 XL on driver 512.490). There the cause is inferred, not
+proven: its three device losses and three recovered GPU hangs were GPU hangs of about 0.42 s with
+no progress at the first draws of pipelines made just before, and those the log can name were made
+on several threads at once (the VU pre-pass self-test's batch of 14 on 7 threads, the twins'
+queue's background batches beside the drawing thread's own creations, the skin probe's 3); the same
+driver's cold-start checks drew wrong pixels through batch-made pipelines where pipelines of the
+same description made one at a time drew right. Its start line: `rhi_vk: pipelines: one at a time
+(Adreno 640 on Qualcomm's driver: the device table's row: this driver's GPU hung at the first draws
+of pipelines made on several threads at once (inferred); every pipeline creation runs alone, the
+start-up batches and the background queue on one worker, a first use on the drawing thread waits
+for a creation in flight)`. A GPU hang's stall lines then name every pipeline the hung picture bound
+that is new to the 10 s block and how each was made
+([CRASH_LOGS.md](CRASH_LOGS.md)), which settles the cause at the next hang: a hang
+through pipelines made alone or on 1 thread refutes it.
+
 **Several pipelines while the caller goes on.** `rhi_create_pipelines_begin(descs, n, maxThreads,
 lowPriority)` makes on the calling thread what `rhi_create_pipelines` makes there before its workers
 start, starts the workers (at most `maxThreads`, each at `SDL_THREAD_PRIORITY_LOW` with
@@ -832,7 +852,10 @@ without blending, <b> of them replacing a dual-source one)`). A draw on a dynami
 pipeline's own values and is logged once (`rhi_vk: dynamic state: a draw with its pipeline's depth
 left unset since the bind ...`). The device's line: `rhi_vk: dynamic state: depth test, write and
 compare yes (Vulkan 1.3); blend enable, equation and write mask yes
-(VK_EXT_extended_dynamic_state3)` (or `no`, with why). `ICO_VK_FAKE_NO_DYNAMIC=1` reports both
+(VK_EXT_extended_dynamic_state3)` (or `no`, with why). On a tile-based GPU (the device table's
+`DYNAMIC_STATE_OFF`) the depth's `no` also says whether the driver offers it (`no (tile-based GPU;
+the driver offers it, ...)` or `... the driver does not offer it: no Vulkan 1.3, no
+VK_EXT_extended_dynamic_state with its feature)`). `ICO_VK_FAKE_NO_DYNAMIC=1` reports both
 false, `=blend` the blend alone, for an A/B of the same frames; `[dev] dynamic_state = false` or
 `depth` exports them ([CONFIG.md](CONFIG.md#dev)), and the line then says `no ([dev] dynamic_state =
 false, ICO_VK_FAKE_NO_DYNAMIC=1)` or `no ([dev] dynamic_state = depth, ICO_VK_FAKE_NO_DYNAMIC=blend)` (`rhi_vk_test`'s dynamic cell draws
@@ -1551,7 +1574,8 @@ file and its `.tmp` stay, files of other names stay, a folder that cannot be lis
 `pipeline cache: could not list <dir>; no other cache dropped` and goes on, a missing one nothing), one
 line each: `pipeline cache: dropped <name> (made for other shaders, or named after a build)`, the build-named `pipelines-<commit>.vkcache` files among them
 (`port/rhi/vk/vk_pipeline.c` (`vkr_cache_drop_others`); not done for a path whose file name does
-not start `pipelines` and end `.vkcache`). It then loads the file when the file is 32 bytes to 64 MB and its
+not start `pipelines` and end `.vkcache`). It then loads the file when the file is 32 bytes to 64 MB, its
+seal holds ([The pipeline cache's seal](#the-pipeline-caches-seal)) and its
 header (`VkPipelineCacheHeaderVersionOne`: header size, version one, vendor id, device id,
 `pipelineCacheUUID`) names this device; anything else starts empty with the part that differs
 (issue 123): "is not a
@@ -1575,6 +1599,24 @@ written after a device loss. D3D12 writes nothing (`port/rhi/vk/vk_pipeline.c` (
 `vkr_pipeline_cache_shutdown`)). `rhi_pipeline_cache_loaded` says whether a file was loaded; the
 window passes it to the crash diagnostics, whose start-up retry deletes the file first
 (`port/platform/window_host.c` (`ico_window_open`)).
+
+### The pipeline cache's seal
+
+The name says which shader set and pipeline format a cache file is for, and the data's header
+which device and driver, but neither says the bytes after the header are the ones the driver gave.
+Every write (`vkr_cache_write`, at a save and at exit) appends a seal after the driver's data:
+the eight bytes `ICOPSEAL`, the data's size and its 64-bit FNV-1a hash, both little-endian (24
+bytes; `port/rhi/rhi_cache_seal.c`, `rhi_cache_seal.h`). `vkr_cache_load` checks the seal before
+the header and hands the driver only the part before it, and only when the seal's size is that
+part's size and its hash that part's hash; otherwise the cache starts empty and one line says why:
+`pipeline cache <path> not handed to the driver: <reason> (N bytes): starting empty`, the reason
+"no seal at its end (a file this game's seal never closed: written without one, or cut short)",
+"its seal's size is not the file's (a file cut short or grown after its write)" or "its bytes are
+not the ones sealed (a file changed after its write)". A file written without a seal starts the
+cache empty once, and the next write seals it. A loaded file says so:
+`pipeline cache: N bytes from <path> (its seal held: the driver's own bytes as written, whole)`,
+N the driver's part. So whatever the driver reads back at a start is exactly what that driver
+wrote for this shader set on this device, or nothing (ctest `rhi_cache_seal`).
 
 **Bindings and synchronisation.** A layout slot is a descriptor binding at the slot plus its type's
 shift (`port/rhi/vk/vk_enums.h` (`vkr_bindTypeMap`): b 0, t 16, s 32, u 48, the shifts DXC compiles
@@ -2708,6 +2750,7 @@ bound), so the renderer leaves the VU vertex pre-pass (48 bytes a pixel) off on 
 | `rhi_vk_drvtime.c` | the driver's recording time ([The driver's recording time](#the-drivers-recording-time)): 25 pictures of one list (a pass, three empty sets, ten draws through two pipelines in turn); the first and every eighth timed, the calls by kind as the backend's own counts of the picture (draws, pipeline binds, two pass calls a pass, set calls at most the set binds), the list's end on the timing thread counted and on another thread not, the tests' mutation (`vkr_test_drv_drop`: the draws made, not counted) caught by the same check, the target drawn; 0 validation errors; also inside `rhi_vk`'s run; ctests `rhi_vk_driver_time`, `_mali_vk11` |
 | `rhi_vk_scope.c` | the buffer barriers' scopes ([Buffer barriers' scopes](#buffer-barriers-scopes)): seven lists under synchronisation validation with the shader access analysis, counted by `RhiStats.fragmentHolds`: a picture's mesh upload, VU record (compute and stores) and pass after the picture before's hold no fragment work (0), a texture upload over a sampled texture 1, the bracket's held-back end joined to a transition out of `SHADER_READ` 1 (0 on the global path), and after a fragment shader that declares a storage buffer the copy and the bracket wait for fragment work (2) and a copy over a buffer that shader read is clean; the record read back word for word; also inside `rhi_vk`'s run; ctests `rhi_vk_scopes`, `_vk11`, `_global`, `_novs` |
 | `rhi_vk_spirv_scan_test.c` | `vk_spirv_scan.c` over the tests' modules, a fragment shader that reads a storage buffer (`rhi_vk_ps_storage.h`, with its vertex shader) and hand-built and unreadable modules, and `vkr_spirv_opaque`'s stores of an image or sampler over the tests' modules and hand-built ones; ctest `rhi_vk_spirv_scan` (the game's own modules: `shaders_opaque_store`, [SHADERS.md](SHADERS.md#tests)) |
+| `rhi_cache_seal_test.c` | `rhi_cache_seal.c` ([The pipeline cache's seal](#the-pipeline-caches-seal)): FNV-1a's published vectors, a sealed blob read back whole, and each failing file refused with its own reason and no size (no seal, shorter than a seal, a byte cut, a byte added, a byte of the data or of the seal's hash changed); ctest `rhi_cache_seal` |
 | `rhi_native_test.c`, `rhi_test_native.c` | `rhi_native.h`: `rhi_test_native.c` runs inside the common cells on every backend (Vulkan and D3D12 hand out a device, a queue and, with a device-level loader or the command list, the handles; Direct3D 11 and OpenGL answer "not offered" with zeroed outputs, a reason for the capability query, and refuse a null and a real texture and list); `rhi_native_test.c` on Vulkan (lavapipe): the device handles, a vkCmdPipelineBarrier recorded through the `getDeviceProcAddr` handed out, RGBA16F and RGBA8 textures granted storage with their image, format, extent and layouts (a texture without the flag reports none, D32F with it is accepted), the storage barriers passing the layer's synchronisation checks, the external begin refused inside a pass and twice, and a two-pass picture byte-identical without the pair, around an empty stretch and around a native barrier (the second pass drawing with no pipeline or vertex buffer call after the pair), the pair counting two barriers; ctest `rhi_native` (exit 77 without a device; a validation message fails it) |
 | `rhi_vk_swapchain_test.c` | the window path on SDL's offscreen driver: frames, readback order, surface release and recreation, suboptimal and lost presents, resizes, the surface poll, submits per frame, the present-wait stand-in and a hanging wait; the display's times read back by the stand-in (`vkr_test_fake_glass`: ids one apart, 8 times of 12 presents, a refresh of 8333333 ns) and by the driver where it offers `VK_GOOGLE_display_timing` (ids one apart, times oldest first with presented ids and a desired time of 0, no validation error); ctest `rhi_vk_swapchain` |
 | `rhi_vk_present_mode_test.c` | `vkr_choose_present_mode` over the mode sets drivers offer, and `vkr_present_wait_wanted`; ctest `rhi_vk_present_mode` |

@@ -1013,7 +1013,8 @@ default, is tested by `vu1`, `rd_native` (`checkStripCamera`), `rd_region_stats`
   no validation errors (`rd_icon_hold`, and `rd_icon_hold_gl` on OpenGL).
 - `rd_fog_selftest_test.c` with `rd_fog_selftest.cmake`: the fog's self-test and probe (its first
   run's twelve self-test names to `rd_set_selftest_fn` in order, issue 215); its log line
-  matched for each path, MSAA counts, odd widths and [Full pixel](ARCHITECTURE.md#terms)
+  matched for each path (`<path>/<path after>` and `-DFOG_PATH_AFTER`: another path at the
+  second size), MSAA counts, odd widths and [Full pixel](ARCHITECTURE.md#terms)
   (`rd_fog_selftest*`; the local read's first under `ICO_RD_FOG_PATH=local`,
   `rd_fog_selftest_local`). With `rd_date_selftest.cmake` and `ICO_RD_DATE_PATH=stencil`, DATE's
   self-test, which the fog's first run runs first: `DATE: stencil path (self-test: stencil ok 5,
@@ -1024,8 +1025,10 @@ default, is tested by `vu1`, `rd_native` (`checkStripCamera`), `rd_region_stats`
   `ICO_VK_FAKE_LIMITS=moltenvk` (the profile's Apple row: `fogLocal` and `dateStencil` the
   profile's own, not `[dev]`'s): with `ICO_RD_DATE_SABOTAGE=1`, `DATE: snapshot path (self-test:
   stencil fail ...` and `profile: DATE stencil off (self-test)` (`rd_date_selftest_sabotage`);
-  with `ICO_RD_FOG_SABOTAGE=local`, `local fail N, copy ok N`, the copy taken at both sizes and
-  `profile: fog local off (self-test)` (`rd_fog_selftest_local_sabotage`). On the Vulkan
+  with `ICO_RD_FOG_SABOTAGE=local`, `local fail N, copy ok N`, the copy taken at the first size,
+  the depth read in place at the next (the tile-based order without the local read, in place
+  first: `inplace ok N, copy not tried`) and `profile: fog local off (self-test)`
+  (`rd_fog_selftest_local_sabotage`). On the Vulkan
   `VkRenderPass` path's subpass read ([RHI.md](RHI.md#local-read); `test/rd_date_subpass.cmake`):
   each with `ICO_VK_SUBPASS_READ=1` (the read forced on without its probe):
   `rd_date_selftest_vk11` (`ICO_VK_FAKE_API=1.1`) and `_vk10` (`=1.0`, all-static pipelines) with
@@ -1990,10 +1993,138 @@ default, is tested by `vu1`, `rd_native` (`checkStripCamera`), `rd_region_stats`
   flag, the preset, the exact blend, nine scales (whole and fractional on either axis), the two
   filters, a texture with and without GS levels, the chain clip plane and the entries; the
   start-up set at 2.8125 x 2.41071 being the 2x set and one `vu_np_ps` twin per `vu_ps` key; the
-  `vuNoPlanes` count; and in the embedded SPIR-V every input of `vu_np_ps`, `vu_texa_np_ps` and
+  `vuNoPlanes` count; with a device, the twin taken where either build of `vu_np_ps` is made (the
+  `_nodual` one alone being a device without dual-source blending: `rd__vu_np_made`) and the
+  planes kept where neither is; and in the embedded SPIR-V every input of `vu_np_ps`, `vu_texa_np_ps` and
   their `_nodual` builds at location 0, 1 or 2 with `vu_ps`'s type and interpolation there, and
   `vu_ps`'s inputs matching the outputs of every VU vertex shader that draws (the main shaders,
   the programs' entries and their plain builds).
+- `rd_count_straight_test.c` (`rd_count_straight`, CPU): the window (floor(f) + 2, 3 to 6) and the
+  gate; both entries' sums written out in C (`shadow_count_ps`'s loops with their skips and held
+  texel, the window's N x N terms) over random stencils at the Pixel 4 XL's scales (with its bars
+  and with Full pixel's crop), the PowerVR phone's, 2x and 1x: every GS pixel the same bits, no box
+  wider than its window; the words. `rd_count_straight_ab.cmake` (`rd_count_straight_ab`,
+  `rd_count_straight_sabotage`): the fixtures of `lists/count_straight.txt` with
+  `ICO_RD_COUNT_STRAIGHT=0` and `1` at the Pixel 4 XL's and the PowerVR phone's settings: the self-test
+  passed, every PNG byte for byte, the same draws and passes, at least one count by the window over
+  the list; `_sabotage`: refused, none by the window, the same bytes
+  ([WORK_BUFFERS.md](WORK_BUFFERS.md#the-shadow-count-by-a-fixed-window)). No device: SKIP.
+- `rd_depth_alone_test.c` (`rd_depth_alone`, CPU): the gate (asked, Vulkan, the self-test passed),
+  `ICO_RD_DEPTH_ALONE`'s words, a copy picked without a device (both aspects, counted), the
+  `--stats` words. `rd_depth_alone_ab.cmake` (`rd_depth_alone_ab`, `rd_depth_alone_sabotage`): the
+  fixtures of `lists/depth_alone.txt` with `ICO_RD_DEPTH_ALONE=0` and `1` (the fog inside SCENE's
+  pass asked) at the Pixel 4 XL's setting and at 2x with the fog's copy path: the self-test passed,
+  every PNG byte for byte, the same draws and passes, at least one copy without its stencil over the
+  list; `_sabotage`: refused, none without the stencil, the same bytes
+  ([WORK_BUFFERS.md](WORK_BUFFERS.md#the-depth-copied-without-its-stencil)). No device: SKIP.
+- `rd_snap_tile_test.c` (`rd_snap_tile`, CPU): the gate (asked, Vulkan, the self-test passed),
+  `ICO_RD_SNAP_TILE`'s words, and the live quads' arithmetic (`rd__snap_tile_span`,
+  `rd__snap_tile_copies`, `snap_tile_quad_vs`'s in C) over 4000 random maps, clamped and
+  repeated: every pixel centre `shadow_tile_mark_ps`'s rule keeps live lies under its block's
+  quad at one of the copies. `rd_snap_tile_selftest` (`frames`, `ICO_RD_SNAP_TILE=1`,
+  `ICO_RD_DATE_PATH=snapshot`, a 640x448 scene at 2x, 16:9, Full pixel): the start-up self-test
+  passed, then its three frames (a shadow in a corner, shadows at the edges, no shadow) with the
+  B-spline composites off and on, SCENE byte for byte with the tiles off and on, no validation
+  error; `rd_snap_tile_sabotage` (`ICO_RD_SNAP_TILE=sabotage`): the self-test refused, the unit
+  off. `rd_snap_tile_ab.cmake` (`rd_snap_tile_ab`, `rd_snap_tile_ab_sabotage`): the fixtures of
+  `lists/snap_tile.txt` at the Pixel 4 XL's setting with DATE by the snapshot,
+  `ICO_RD_SNAP_TILE=0` and `1`: the self-test passed, every PNG byte for byte, no fewer passes, at
+  least one composite over the live tiles over the list; `_sabotage`: refused, none tiled, the same
+  bytes ([RENDER_POST.md](RENDER_POST.md#the-shadow-tiles-on-the-snapshot-path)). No device: SKIP.
+- `rd_shadow_rects_test.c` (`rd_shadow_rects`, CPU): `ICO_RD_SHADOW_RECTS`'s words; the bands
+  (`rd_srect_bands`) over 600 random grids: at most the cap asked, every marked pixel inside one,
+  no pixel in two; their texels (`rd_srect_texels`) at the Pixel 4 XL's scale, 2x, 1x and 3x with a
+  Full pixel crop: no texel in two rectangles, every texel whose centre lies in a band drawn; the
+  per-copy map (`rd_sb_map_axis_n`) over 20000 maps, each interval inside `rd_sb_map_axis`'s and
+  their hull its. `rd_shadow_rects_selftest` (`frames`, `ICO_RD_SHADOW_RECTS=1`,
+  `ICO_RD_DATE_PATH=snapshot`, a 640x448 scene at 2x, 16:9, Full pixel) and
+  `rd_shadow_rects_selftest_stencil` (`ICO_RD_DATE_PATH=stencil`): the start-up self-test passed,
+  then the shadow tiles' three frames (one caster in a corner, two casters apart, none) with the
+  B-spline composites off and on, SCENE byte for byte with the rectangles off and on, the two
+  casters' count and composite over rectangles of fewer texels than their box, no validation error;
+  `rd_shadow_rects_sabotage` (`ICO_RD_SHADOW_RECTS=sabotage`): the self-test refused, the unit off.
+  `rd_shadow_rects_ab.cmake` (`rd_shadow_rects_ab`, `rd_shadow_rects_ab_sabotage`): the fixtures of
+  `lists/shadow_rects.txt` at the Pixel 4 XL's setting with DATE by the snapshot,
+  `ICO_RD_SHADOW_RECTS=0` and `1`: the self-test passed, every PNG byte for byte, the same passes,
+  at least one count and one composite over rectangles over the list; `_sabotage`: refused, none
+  over rectangles, the same bytes
+  ([WORK_BUFFERS.md](WORK_BUFFERS.md#the-shadows-over-the-volumes-rectangles)). No device: SKIP.
+- `rd_tail_depth_test.c` (`rd_tail_depth`, CPU): the dead point (the last kept touch, an unknown
+  command, list 10's first ordinal), the writes-off key and every field that refuses it, the
+  depth-off state and scale rules, `ICO_RD_TAIL_DEPTH`'s words, a replay's verdict without a device
+  (kept for the self-test), the `--stats` words. `rd_tail_depth_ab.cmake` (`rd_tail_depth_ab`,
+  `rd_tail_depth_sabotage`): the fixtures of `lists/tail_depth.txt` with the fades fold off, the
+  store plan and its poison, `ICO_RD_TAIL_DEPTH=0` against `1` (and `writes` at the Pixel 4 XL's
+  setting) at the Pixel 4 XL's setting, Enhanced 2x and without dual-source blending: the self-test
+  passed, every PNG byte for byte, the same draws, no more passes, the replays each fixture
+  declares, over the list at least one draw changed and one dead Z write left out with the writes
+  alone; `_sabotage`: refused, nothing changed, the same bytes
+  ([WORK_BUFFERS.md](WORK_BUFFERS.md#the-last-step-without-scenes-dead-depth)). No device: SKIP.
+- `rd_glow_box_ab.cmake` (`rd_glow_box_ab`, `rd_glow_box_sabotage`, `rd_glow_box_checksabotage`): the fixtures of
+  `lists/glow_box.txt` with `ICO_RD_GLOW_BOX=0` and `1` (the glow's WORK2 into WORK0 in one pass,
+  in two) at the Pixel 4 XL's and the PowerVR phone's settings: every PNG byte for byte, one pass
+  more a reduction in two passes and at most one draw more, at least one in two passes over the
+  list, the start-up check passed in run B; `_sabotage`: `=sabotage` (the rows pass one GS texel
+  of U on) must change a target; `_checksabotage`: `=checksabotage` (the same in the check alone)
+  fails the check, no reduction in two passes, every target the same bytes
+  ([WORK_BUFFERS.md](WORK_BUFFERS.md#the-glows-reduction-in-two-passes)). No device: SKIP.
+- `rd_glow_band_test.c` (`rd_glow_band`, CPU): the verdict from each input (the switch, each of the
+  lamps' answers, the source's format, an empty band, a band of every row, rows past the target),
+  `ICO_RD_GLOW_BAND`'s words, a rows pass asked without a device (over every row, counted), the
+  `--stats` words. `rd_glow_band_ab.cmake` (`rd_glow_band_ab`, `rd_glow_band_sabotage`): the
+  fixtures of `lists/glow_band.txt` with the reduction in two passes (`ICO_RD_GLOW_BOX=1`) and
+  `ICO_RD_GLOW_BAND=0` against `1` at the Pixel 4 XL's and the PowerVR phone's settings: the
+  self-test passed, every PNG byte for byte, the same passes, no more draws, at least one rows pass
+  over the lamps' rows alone that leaves a row out over the list; `_sabotage`: refused (failed at
+  texel), none banded, the same bytes
+  ([WORK_BUFFERS.md](WORK_BUFFERS.md#the-glows-rows-over-the-lamps-band)). No device: SKIP.
+- `rd_aura_alpha_test.c` (`rd_aura_alpha`, CPU): `fx_frame_ps`'s above-1x box on the aura's
+  AURA_WORK into WORK0 (two loops under CLAMP with a crop and TEX0 sizes, each row's rounding,
+  MODULATE with TCC, FBA) against `fx_aura_alpha_ps`'s 9 x 14 window with clamped weights, written
+  out in C, at random steps, sample points, sizes and alphas and texel by texel at the phone's
+  geometry; the window holds the box; the gate and each refusal; the shader's tap lists.
+  `rd_aura_alpha_ab.cmake` (`rd_aura_alpha_ab`, `rd_aura_alpha_sabotage`): the fixtures of
+  `lists/aura_alpha.txt` with `ICO_RD_AURA_ALPHA=0` against `1` at the Pixel 4 XL's setting and at
+  2x: the self-test passed, every PNG byte for byte, the same passes and draws, at least one sprite
+  by the entry over the list; `_sabotage`: refused (failed at texel), none by the entry, the same
+  bytes ([RENDER_PERF_2.md](RENDER_PERF_2.md#the-auras-alpha-into-work0-at-fixed-taps)). No device:
+  SKIP.
+- `rd_post_lean_test.c` (`rd_post_lean`, CPU): `ICO_RD_POST_LEAN`'s words, the slots, the gate
+  (the phone's paste and motion blur taken with PABE, FBA and CLAMP either way where the entry
+  allows; another RGBAQ, the paste's FIX 100 or FBA, the motion blur's FIX 129 and the straight-line
+  gate's refusals refused with their reasons), the entries' float arithmetic against the integers
+  it stands for over every value (the GS bilinear's step, the motion blur's lerp by FIX 0..128,
+  MODULATE by 128, the premultiplied add by 128, the alpha with PABE and FBA), no branch keyword in
+  either entry. `rd_post_lean_ab.cmake` (`rd_post_lean_ab`, `rd_post_lean_sabotage`): the fixtures
+  of `lists/post_lean.txt` with `ICO_RD_POST_LEAN=0` and `1` at the Pixel 4 XL's setting with and
+  without the local read, Enhanced 2x and without dual-source blending: every PNG byte for byte,
+  the same passes and no fewer draws, the same insides seen, at least one inside of each entry
+  drawn lean over the list; `_sabotage`: refused (failed at texel), none lean, the same bytes
+  ([RENDER_PERF_2.md](RENDER_PERF_2.md#the-pastes-and-the-motion-blurs-lean-entries)). No device:
+  SKIP.
+- `rd_mblur_axis_test.c` (`rd_mblur_axis`, CPU): `ICO_RD_MBLUR_AXIS`'s words, every reason's words,
+  the slot's name; the table's values against `fx_mblur_ps`'s statements in C floats at every texel
+  of the Pixel 4 XL's play (3.75 x 3.214 with and without Full pixel's crop), its title (5.9375 x
+  2.8125), the self-test's cases, 3042 x 1440 and 40 random geometries (every texel proven at the
+  phone's and the self-test's), and again with the divide two ulps either way and the add and the
+  product rounded the other way; the crop's round; the refusals (scale 0, an empty rect, a quotient
+  past the division's proof); the play's table bytes, its shift and a table past 4096 refused; no
+  branch keyword in the entry. `rd_mblur_axis_ab.cmake` (`rd_mblur_axis_ab`,
+  `rd_mblur_axis_sabotage`): the fixtures of `lists/mblur_axis.txt`, each replayed after itself
+  (`--prev`), with `ICO_RD_MBLUR_AXIS=0` and `1` at the Pixel 4 XL's setting (Full pixel) with and
+  without the local read, Enhanced 2x and without dual-source blending: every PNG byte for byte, the
+  same passes and no fewer draws, the same insides seen, at least one inside by `fx_mblur_axis_ps`
+  over the list; `_sabotage`: refused (failed at texel), none by it, the same bytes
+  ([RENDER_PERF_2.md](RENDER_PERF_2.md#the-motion-blurs-axis-table)). No device: SKIP.
+- `rd_shadow_clip_ab.cmake` (`rd_shadow_clip_ab`, `rd_shadow_clip_sabotage`; with
+  `rd_shadow_box_test.c`'s clip cases in `rd_shadow_box`): the fixtures of `lists/shadow_box.txt`
+  with `ICO_RD_SHADOW_CLIP=0` and `1` (the shadow count's box from the volumes' vertices, from their
+  triangles clipped to the picture) at the Pixel 4 XL's setting (`ICO_VK_FAKE_LIMITS=moltenvk`,
+  `ICO_VK_FAKE_NO_DST=1`, Enhanced 3040x1440, Full height) and the PowerVR phone's: every PNG byte
+  for byte, the same draws and passes, `stats: shadow clip on` with the box no larger than the
+  vertices', a count boxed on the fixture with volumes; `_sabotage`: `=sabotage` (the box cut at
+  the middle column) must change a target of a fixture with volumes
+  ([WORK_BUFFERS.md](WORK_BUFFERS.md#the-shadows-over-the-volumes-box)). No device: SKIP.
 - `rd_water_test.c`: the surfaces that render to and sample from textures (`rd_water`).
 - `texpack_disc_test.c`: the PCSX2 names of every texture on the disc (the walk of
   `port/render/texpack_walk.h`), and how many of a pack's files they reach (`texpack_disc`).

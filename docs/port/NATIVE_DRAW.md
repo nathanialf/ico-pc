@@ -6,10 +6,10 @@ The native draw of the world meshes (moved out of [PIPELINES.md](PIPELINES.md#th
 The native draw is the way a world mesh command can be drawn the way a native port draws
 world geometry: from the mesh's own stream on the GPU, one vertex shader invocation a vertex, the GPU's
 own clipping and interpolation, and no per-triangle work anywhere: the prelit, lit, skinned and
-grid meshes. It is on with the tests' env word `ICO_RD_NATIVE_DRAW=1`, where a device-table row sets
-`NATIVE_DRAW` (the row `mali`: Arm's Mali GPUs under Vulkan, the owner's ruling; off on every
-other device in a release), and by default in a release candidate's build, and unlike every
-other path here it
+grid meshes. It is on by default on every device in a release and a release candidate alike (the
+owner's ruling: on in a release, held to its gate and its start-up check), where a device-table
+row sets `NATIVE_DRAW` (the row `mali`: Arm's Mali GPUs under Vulkan), and with the tests' env
+word `ICO_RD_NATIVE_DRAW=1`, and unlike every other path here it
 is not held to the reference's bytes: it is held to a stated "looks the same" gate (below).
 
 **What is static and what is not.** A static mesh's stream (the VIF payload's quadwords: position,
@@ -83,7 +83,9 @@ reference (`region`). The skin check's draws keep the reference.
 grids of cloth, flags and the barrier) take the same draw through `port/shaders/vu_native_grid.hlsl`
 `vu_native_grid_vs` (`RD_VS_VU_NATIVE_GRID`): the mesh program's own vertex statements
 (`vu_grid.hlsl` `vu_grid_vertex`) from the draw's payload stream in the ring, through the list the
-CPU writes for the draw, the variant in `vu_rec.w`. A grid has no facing data and is drawn
+CPU writes for the draw (its shared values where they are on: [The position-only stream and the
+grids' shared vertices](#the-position-only-stream-and-the-grids-shared-vertices)), the variant in
+`vu_rec.w`. A grid has no facing data and is drawn
 two-sided under the camera rule (`ICO_VU_TWO_SIDED`: every triangle its region rule drops is drawn
 clipped), so there the GPU's clipping is the whole rule and no proof is asked for; elsewhere
 (`[dev] region_rule = ps2`) the draw is taken where every vertex of its strips is proved inside the
@@ -293,8 +295,8 @@ draw shades (two bones, their normals, the lights).
   reference either), else by the marks form on the mesh's own list. `rd_vu_share_native` holds
   both over 2000 random meshes.
 - **Contained.** Asked for where the native draw is on and the device table's `NATIVE_SHARE` says
-  so (the row `mali`, as `NATIVE_DRAW`), by a release candidate's default, or by the tests'
-  `ICO_RD_NATIVE_DRAW`; off with the tests' `ICO_RD_NATIVE_SHARE=0` and on a start after a lost one
+  so (the row `mali`, as `NATIVE_DRAW`), by the build's default (on in a release and a release
+  candidate alike), or by the tests' `ICO_RD_NATIVE_DRAW`; off with the tests' `ICO_RD_NATIVE_SHARE=0` and on a start after a lost one
   (the loss ladder: the native draw is off then too). Off, the native draw is as before them:
   every list byte it reads and every draw is the same. The native draw's start-up check draws its
   frame natively once more with them off (its skinned case a strip of four vertices, so a value is
@@ -313,6 +315,76 @@ draw shades (two bones, their normals, the lights).
   own frames.
 - **The bench.** A release candidate's bench prices them: the exact candidate `the native draw's
   skinned and later-marked shared vertices off` (`rd_bench.c`), its picture held to the
+  baseline's bytes.
+
+## The position-only stream and the grids' shared vertices
+
+`port/render/rd_vtx_pos.h`, `rd_vtx_pos.c`, `rd_vtx_pos_lay.c`. On a tile-based GPU the vertex shader
+runs first for its position alone, for every vertex of every draw, to bin the triangles; the rest
+runs later for the vertices of the triangles that are seen. The native draw reads a mesh's stream
+as the VIF unpacked it, a vertex's qwords together (prelit 48 bytes, lit 64, skinned 80), so that
+first part's reads of the position touch the cache lines of every other qword between them. And a
+grid's native draw shaded each corner by its own index value, three invocations a triangle, where
+its vertex alone decides the output.
+
+- **The position-only stream.** At a mesh's first upload where it is asked for, the CPU writes a
+  copy of the mesh's position qwords (and of a skinned vertex's weight qword after each: the
+  cluster program's position reads both) after the mesh's index lists in the same arena range: 16
+  bytes a prelit or lit vertex, 32 a skinned one, the stream's own words. It is never written by
+  the GPU or again a picture: a mesh written again (a morph) takes its lists, and the copy with
+  them, into a fresh range (`rd_upload.c`). A native draw of the mesh from that range names it in
+  its VuCB (`vu_rec.y` its qwords a vertex, `vu_rec.z` its first qword in the bound storage range:
+  words nothing else reads in a native draw), and `vu_native_prelit_vs`, `vu_native_lit_vs`, their
+  marks forms and `vu_native_skin_vs` read the position, the weights and the exact cut form's
+  neighbours' positions there (`vu_common.hlsli` `VU_POS_QW`, `VU_WT_QW` under
+  `ICO_VU_NATIVE_POS`), every other qword from the stream. `vu_rec.y` 0 reads the stream's own
+  qwords: a mesh drawn from the ring, a range being written again, a copy past the bound storage
+  range (counted by why). The reference's modules are not changed (the macros' default is the
+  stream's own place), and no list, descriptor, pipeline or key is added.
+- **The grids' shared vertices.** A grid the native draw takes is drawn through a second list the
+  CPU writes into the ring for the draw, as it writes the grid's own: every value is its vertex's
+  canonical one (vertex k: (k + 2) x 4, corner 0 of the triangle it would kick), so a strip of n
+  vertices shades n of its 3 (n - 2) values where the GPU reuses them. The draw merge rewrites it
+  from the grid's shape (`rd_replay_vu.c` `vuRunWrite`, `RD_VU_GRID_SHARED`). Every value is a
+  multiple of 4, the smallest 8 as the own list's, and none is a filler: neither shape the index
+  compaction lost the Mali-G52's device on.
+- **The same pixels.** The copy holds the stream's words, so the shader computes the same floats.
+  `vu_native_grid_vs`'s output at a value is its vertex's alone (no mark, no triangle, no flat
+  output), so one invocation a vertex writes what each corner's own did; the triangles and their
+  order are the list's.
+- **What cannot share a vertex, and why.** The exact cut form's two draws, code 36 drawn once
+  within the gate and the one fused draw: each corner reads its two neighbours' clip flags and
+  gives its triangle the reference's verdict, which decides whether the triangle is drawn and
+  whether the corner takes its GS position or the corner-cut position, so a vertex of a cut
+  triangle and of a kicked one needs two outputs. A mesh's marks form without a shared list (a
+  sheet of the content table: `rd_vu_share.c` refuses a tiled mesh's list): each value reads its
+  triangle's marks. None of the fixtures here has a command with a chain plane, so a mesh only
+  ever drawn with one (no shared list made for it, `rd__vu_share_candidate`) is left as it is.
+- **Contained.** Asked for where the native draw is on and the device table's `NATIVE_VTXPOS` says
+  so (no row sets it), by the build's default (on in a release and a release candidate alike,
+  the owner's ruling), or by the tests' `ICO_RD_NATIVE_DRAW`; off with the tests' `ICO_RD_VTX_POS=0` and on a
+  start after a lost one (the loss ladder: the native draw is off then too). The native draw's
+  start-up check draws its frames with them off but once: the main frame natively again with them
+  on, held to the native replay's bytes; where they differ, or a part of them drew nothing, they
+  are off for the run and the native draw stays on (`ICO_RD_NATIVE_SELFTEST_SABOTAGE=vtxpos`
+  takes that way: the copies written one vertex on, the grids' values a neighbour's).
+- **The lines.** At the start: `native draw: the position-only stream and the grids' shared
+  vertices: on (the tests' ICO_RD_NATIVE_DRAW=1), held to the same bytes as without them by the
+  native draw's start-up check` (or `on: the build's default, on in a release`, `off ...` with
+  why), then
+  the check's `...: on (start-up check: the same bytes through them as through the whole vertex
+  and each corner's own value: D draws through the position stream, G grid draws through shared
+  values)` or `...: off for the run (start-up check: ...; the native draw is not changed by it)`.
+  The native draw's 10 s line and `--stats` line end with `| the position-only stream and the
+  grids' shared vertices: on: D draws through the position stream (I vertex invocations), W read
+  the whole vertex (O off, N without a stream, R past the bound range; J vertex invocations): the
+  position stage's reads P bytes a picture, Q through the whole vertex; G grid draws through
+  shared values, K vertex invocations of V index values; M meshes with a position stream (B bytes
+  once)`. P and Q are the invocations times the bytes a vertex the position stage reads (an upper
+  bound, not a measurement: a GPU that reuses a vertex reads it once), so Q less P is the read the
+  stream saves on the player's own frames, and V less K the grids' invocations saved.
+- **The bench.** A release candidate's bench prices them: the exact candidate `the native draw's
+  position-only stream and grids' shared vertices off` (`rd_bench.c`), its picture held to the
   baseline's bytes.
 
 ## The alpha-test split over several batches
@@ -428,14 +500,31 @@ Without the tests' word the path is asked for by the device table's choice `NATI
 ([DEVICE_TABLE.md](DEVICE_TABLE.md)), which the row `mali` sets (Arm's Mali GPUs under Vulkan,
 the real GPU's: the tests' vendor fake does not reach it), and its start line says so (`native
 draw: on, held until its start-up check passes (on by the device table's row mali
-(NATIVE_DRAW)): ...`); every other device has it off in a release. A release candidate's build
-(`ICO_RC_TOOLS`) has it on by default on every device where neither the tests' word nor a row
-decides (`native draw: on: release candidate default (no test word, no device-table row on this
-GPU), held until its start-up check passes`), the same check, holds and loss rung in force; a
-release's build holds none of that default. A start after a lost one (the loss ladder's `ICO_LOSS_ROW`) draws
+(NATIVE_DRAW)): ...`). Every other device has it on by the build's default, in a release and a
+release candidate alike (the owner's ruling), where neither the tests' word nor a row decides
+(`native draw: on: the build's default, on in a release (no test word, no device-table row on
+this GPU), held until its start-up check passes`), the same check, holds and loss rung in force.
+`tools/check_rc_text.py` asks every program it checks for that line. A start after a lost one (the loss ladder's `ICO_LOSS_ROW`) draws
 without it, nothing written to the settings. The attempt ledger's row `the native draw of the
 prelit meshes` says which of these holds, and counts the draws drawn natively and those kept on
 the reference path.
+
+**On every backend.** The path asks nothing of a backend that the reference VU path does not: its
+vertex shaders read the mesh's stream from the storage buffer at t0 of the VU group (the same
+binding the reference's shaders read; the position-only copy in the same arena) by the vertex id
+through the mesh's index list, write the reference's GS position or the homogeneous form the GPU
+clips against 0 <= z <= w, and feed the pixel shaders' no-planes builds; no vertex buffer of its
+own and no depth bias. So it runs on Vulkan (Android, Linux, Windows, and macOS through
+MoltenVK), Direct3D 12, Direct3D 11 (its merge builds compiled at their first pipeline, as the
+reference's) and OpenGL (storage buffers in the vertex stage and the zero-to-one clip depth are
+the backend's own requirements on every driver it accepts). Where a backend cannot make one of
+its pipelines the draw keeps the reference (`RD_NATIVE_NO_PIPE`), where a pass reads the
+destination by a storage image (the opt-in exact blend) the pass keeps it (`RD_NATIVE_NO_PASS`),
+and where a merge build fails to compile the VU merge falls back for both paths. Its start-up
+check runs on every backend before play and requires every case drawn natively and the picture
+within the gate, so a backend that cannot hold the gate has the path off for the run, its reason
+in the start line and the attempt ledger. The host tests run it on Vulkan (lavapipe, under the
+Arm and tile classes' fakes); none runs it on Direct3D or OpenGL.
 
 ## The live check against the reference
 

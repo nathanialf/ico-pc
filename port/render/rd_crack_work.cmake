@@ -47,3 +47,18 @@ endif()
 # the crack fill and list 11 in one pass on SCENE (rd_fill11.c in ico_render) and
 # its tests
 include(rd_fill11.cmake)
+
+# the fill's inside by straight-line entries of its own, one a reach (rd_crack_straight.c in
+# ico_render) and its tests
+include(rd_crack_straight.cmake)
+# the fog's one case by its own entry (rd_fog_straight.c in ico_render) and its tests
+include(rd_fog_straight.cmake)
+# the glow's paste, its mask and the constant fold by straight-line entries (rd_glow_straight.c in
+# ico_render) and their tests
+include(rd_glow_straight.cmake)
+# the glow's paste and the motion blur by lean entries over their straight-line entries' inside
+# (rd_post_lean.c in ico_render) and their tests
+include(rd_post_lean.cmake)
+# the motion blur's inside with its sample points from a table (rd_mblur_axis.c in ico_render)
+# and its tests
+include(rd_mblur_axis.cmake)

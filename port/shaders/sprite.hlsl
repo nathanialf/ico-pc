@@ -285,11 +285,36 @@ bool sprite_above1x(float2 uv, out uint4 t)
     const uint divx = gs_resample_div(ax), divy = gs_resample_div(ay);
     uint4 sum = uint4(0u, 0u, 0u, 0u);
     const int nx = min(ax.count, GS_RS_TAPS_MAX), ny = min(ay.count, GS_RS_TAPS_MAX);
+    // DF_A1X_PAIRS: the box's whole-weight neighbours on x by one bilinear
+    // tap at their shared edge (its value times 510 their sum), the rest
+    // loaded; the row's rounding as before (rd_aa0_pairs.h)
+    const bool pairs = (g_mode.x & DF_A1X_PAIRS) != 0u && ax.kind == GS_RS_BOX &&
+                       (g_mode.y >> 8) == 0u;
     [loop] for (int j = 0; j < ny; j++) {
         uint4 row = uint4(0u, 0u, 0u, 0u);
-        [loop] for (int i = 0; i < nx; i++) {
-            row += gs_texa_load(g_texture, int2(ax.first + i, ay.first + j), size, g_mode.x) *
-                   gs_resample_weight(ax, i);
+        const int yj = ay.first + j;
+        [branch] if (pairs && yj >= 0 && yj < size.y) {
+            const float v = (float(yj) + 0.5) / float(size.y);
+            int i = 0;
+            [loop] while (i < nx) {
+                const int x = ax.first + i;
+                const uint wi = gs_resample_weight(ax, i);
+                if (i + 1 < nx && wi == 32u && gs_resample_weight(ax, i + 1) == 32u && x >= 0 &&
+                    x + 1 < size.x) {
+                    const float4 m = g_texture.SampleLevel(
+                        g_sampler, float2(float(x + 1) / float(size.x), v), 0.0);
+                    row += uint4(floor(saturate(m) * 510.0 + 0.5)) * 32u;
+                    i += 2;
+                } else {
+                    row += gs_texa_load(g_texture, int2(x, yj), size, g_mode.x) * wi;
+                    i += 1;
+                }
+            }
+        } else {
+            [loop] for (int i = 0; i < nx; i++) {
+                row += gs_texa_load(g_texture, int2(ax.first + i, yj), size, g_mode.x) *
+                       gs_resample_weight(ax, i);
+            }
         }
         sum += ((row * 16u + divx / 2u) / divx) * gs_resample_weight(ay, j);
     }
@@ -385,11 +410,15 @@ GS_PS_ATTR GS_PS_OUT sprite_ps(SpriteVSOut i)
 // behind its start-up self-test against sprite_ps).  The CPU takes this
 // entry only for a key of the plain build (no destination read,
 // single-sampled) whose DrawCB has, of the flags sprite_ps reads, TEXTURED
-// and TCC alone (RD_COMP_SPEC_FIXED: MODULATE, no DATE in the shader, no
-// above-1x kernel, no GS levels, nearest or fold, no FBA, PABE, FIX factor,
-// premultiplied or Cd*FIX output) and an RGBA32 texel (TEXA's expansion
-// returns it unchanged).  sprite_ps's path for that DrawCB, statement for
-// statement: the vertex colour rounded, the sampler's texel (gs_sample with
+// and TCC alone (RD_COMP_SPEC_FIXED: MODULATE, no above-1x kernel, no GS
+// levels, nearest or fold, no FBA, PABE, FIX factor, premultiplied or
+// Cd*FIX output) and an RGBA32 texel (TEXA's expansion returns it
+// unchanged), with or without DATE by the snapshot (RD_COMP_SPEC_DATE: the
+// shadow composites where DATE is not the stencil bit's test, a device
+// without the local read).  sprite_ps's path for that DrawCB, statement for
+// statement: under DF_DATE the snapshot's test at t2 first, as sprite_ps's
+// first statement (DF_DATM read inside gs_date_discard, a run-time word);
+// the vertex colour rounded, the sampler's texel (gs_sample with
 // neither DF_GS_LOD nor DF_NEAREST), MODULATE with TCC, the alpha test from
 // the DrawCB (a real one: g_mode.z and g_mode.w stay run-time words), the
 // two outputs (the blend's factor As / 128 in c1: LERP draws need it).
@@ -408,8 +437,20 @@ GS_PS_ATTR GS_PS_OUT sprite_ps(SpriteVSOut i)
 #define SPRITE_COMP_OUT_FLAGS SPRITE_COMP_FLAGS
 #endif
 
+// The DATE test by the snapshot is a form of its own, never a run-time arm:
+// built with ICO_SPRITE_COMP_DATE=1 the module is sprite_comp_date_ps (and
+// sprite_comp_date_ps_nodual), whose first statement is sprite_ps's DATE
+// test (the CPU takes it only for a DrawCB with DF_DATE; DATM stays a
+// run-time word inside gs_date_discard); built without it sprite_comp_ps
+// holds no DATE code (the CPU takes it only for a DrawCB without DF_DATE:
+// the levels, the composites whose DATE is the stencil bit's test).
 GS_PS_OUT sprite_comp_ps(SpriteVSOut i)
 {
+#ifdef ICO_SPRITE_COMP_DATE
+    if (gs_date_discard(g_mode.x, GS_DATE_SNAP(g_dateSnap, int2(i.pos.xy)))) {
+        discard;
+    }
+#endif
     uint4 col = uint4(floor(i.col + 0.5));
     uint4 t = uint4(floor(g_texture.Sample(g_sampler, i.uv) * 255.0 + 0.5));
     col = gs_texture_function(t, col, SPRITE_COMP_FLAGS);
@@ -446,6 +487,324 @@ GS_PS_ATTR GS_PS_OUT sprite_reduce_ps(SpriteVSOut i)
         }
         col = gs_texture_function(t, col, g_mode.x);
     }
+    if (gs_alpha_discard(g_mode.z, g_mode.w, col.a)) {
+        GS_DISCARD;
+    }
+    GS_RETURN(col, i.pos);
+}
+#endif
+
+#ifdef ICO_SPRITE_FLAT
+// sprite_flat_ps (built with ICO_SPRITE_FLAT=1, and with ICO_NO_DUAL=1 as
+// sprite_flat_ps_nodual): sprite_ps for an untextured screen draw (the
+// pause menu's dim over the whole picture, port/render/rd_flat_hw.c, behind
+// its start-up self-test against sprite_ps).  The CPU takes this entry only
+// for a DrawCB without DF_TEXTURED and without RD_REDUCE_HW_HELD's flags
+// (DATE, the above-1x kernel, the GS's levels, the planes, AA1), so of
+// sprite_ps's statements these are the ones that run, in its order: the
+// vertex colour rounded, the alpha test and the outputs, each from the same
+// run-time words (g_mode, g_blend).
+GS_PS_ATTR GS_PS_OUT sprite_flat_ps(SpriteVSOut i)
+{
+    uint4 col = uint4(floor(i.col + 0.5));
+    if (gs_alpha_discard(g_mode.z, g_mode.w, col.a)) {
+        GS_DISCARD;
+    }
+    GS_RETURN(col, i.pos);
+}
+#endif
+
+#ifdef ICO_SPRITE_A1X
+// sprite_a1x_ps (built with ICO_SPRITE_A1X=1, and with ICO_NO_DUAL=1 as
+// sprite_a1x_ps_nodual): sprite_ps for a textured screen draw above 1x
+// (DF_ABOVE1X: the softening's SCENE into AA0 by the area box, its x by
+// bilinear pairs under DF_A1X_PAIRS; port/render/rd_a1x_hw.c, behind its
+// start-up self-test against sprite_ps).  The CPU takes this entry only for
+// a DrawCB without DF_DATE, DF_DATM, DF_DATE_DST, DF_GS_LOD,
+// DF_GS_BILINEAR_GRID, DF_FOLD, the planes and AA1, so DATE, the GS's
+// levels and the fades fold are left out; every other statement is
+// sprite_ps's in its order: the vertex colour rounded, sprite_above1x (the
+// kernels, the pairs), else gs_sample's nearest-or-sampler form and TEXA's
+// expansion, the texture function, the alpha test and the outputs, each
+// from the same run-time words.
+GS_PS_ATTR GS_PS_OUT sprite_a1x_ps(SpriteVSOut i)
+{
+    uint4 col = uint4(floor(i.col + 0.5));
+    if ((g_mode.x & DF_TEXTURED) != 0u) {
+        uint4 t;
+        if (!sprite_above1x(i.uv, t)) {
+            const float4 tf =
+                (g_mode.x & DF_NEAREST) != 0u
+                    ? g_texture.SampleLevel(g_sampler, gs_nearest_uv(g_texture, i.uv), 0.0)
+                    : g_texture.Sample(g_sampler, i.uv);
+            t = uint4(floor(tf * 255.0 + 0.5));
+            t = gs_texa_expand(t, g_mode.y & 0xFFu, g_mode.y >> 8);
+        }
+        col = gs_texture_function(t, col, g_mode.x);
+    }
+    if (gs_alpha_discard(g_mode.z, g_mode.w, col.a)) {
+        GS_DISCARD;
+    }
+    GS_RETURN(col, i.pos);
+}
+#endif
+
+#ifdef ICO_A1X_FORM
+// The softening's SCENE into AA0 by one form of the area box alone
+// (port/render/rd_a1x_form.c; docs/port/RENDER_PERF_2.md, "One entry a
+// form"): each entry built with ICO_A1X_FORM (and ICO_NO_DUAL=1 as its
+// _nodual twin), the other forms' code absent, so no run-time word chooses
+// a form inside a module: the pipeline's entry is the form.  The CPU binds
+// an entry only for a draw sprite_a1x_ps would draw (rd_a1x_hw.c's gate)
+// into AA0 with TEXFMT RGBA32, DF_TEXTURED and DF_ABOVE1X, and the steps
+// word giving the box on both axes (both above 64 32nds); the fixed-taps
+// entries only at their own steps with both TEXA clamps.  Every statement
+// is sprite_a1x_ps's on that path, in its order: the vertex colour rounded,
+// the box (sprite_above1x's axes, each axis's kind the box as a constant so
+// the kernels' other branches fold away), the texture function, the alpha
+// test and the outputs.
+//   1  sprite_a1x_loads_ps   every tap loaded (sprite_above1x's loop)
+//   2  sprite_a1x_pairs_ps   the x pairs by one bilinear tap
+//                            (sprite_above1x's DF_A1X_PAIRS arm)
+//   3  sprite_a1x_quads_ps   the 2 x 2 blocks by one bilinear tap (the rc
+//                            bench's form, rd_aa0_quads.c)
+//   4  sprite_a1x_fixed_<SX>x<SY>_ps  the loads at fixed offsets over a
+//                            window of A1XF_WX x A1XF_WY taps, the rows
+//                            written out, the steps A1XF_SX x A1XF_SY
+//                            constants (rd_aa0_fixed.c)
+#define A1XF_LOADS 1
+#define A1XF_PAIRS 2
+#define A1XF_QUADS 3
+#define A1XF_FIXED 4
+
+// a box axis: gs_resample_axis's fields for kind GS_RS_BOX, the kind a
+// constant
+GsAxis a1x_box_axis(int c16, int step32)
+{
+    GsAxis a;
+    a.bilinear = 1u;
+    a.kind = GS_RS_BOX;
+    a.c16 = c16;
+    a.step32 = step32;
+    a.first = gs_rs_box_lo(c16, step32) >> 5;
+    a.count = gs_rs_count(GS_RS_BOX, c16, step32, 1u);
+    return a;
+}
+
+#if ICO_A1X_FORM == A1XF_LOADS
+uint4 a1x_form_box(GsAxis ax, GsAxis ay, uint divx, uint divy, int2 size)
+{
+    uint4 sum = uint4(0u, 0u, 0u, 0u);
+    const int nx = min(ax.count, GS_RS_TAPS_MAX), ny = min(ay.count, GS_RS_TAPS_MAX);
+    [loop] for (int j = 0; j < ny; j++) {
+        uint4 row = uint4(0u, 0u, 0u, 0u);
+        const int yj = ay.first + j;
+        [loop] for (int i = 0; i < nx; i++) {
+            row += gs_texa_load(g_texture, int2(ax.first + i, yj), size, g_mode.x) *
+                   gs_resample_weight(ax, i);
+        }
+        sum += ((row * 16u + divx / 2u) / divx) * gs_resample_weight(ay, j);
+    }
+    return (sum + 8u * divy) / (16u * divy);
+}
+#elif ICO_A1X_FORM == A1XF_PAIRS
+uint4 a1x_form_box(GsAxis ax, GsAxis ay, uint divx, uint divy, int2 size)
+{
+    uint4 sum = uint4(0u, 0u, 0u, 0u);
+    const int nx = min(ax.count, GS_RS_TAPS_MAX), ny = min(ay.count, GS_RS_TAPS_MAX);
+    [loop] for (int j = 0; j < ny; j++) {
+        uint4 row = uint4(0u, 0u, 0u, 0u);
+        const int yj = ay.first + j;
+        [branch] if (yj >= 0 && yj < size.y) {
+            const float v = (float(yj) + 0.5) / float(size.y);
+            int i = 0;
+            [loop] while (i < nx) {
+                const int x = ax.first + i;
+                const uint wi = gs_resample_weight(ax, i);
+                if (i + 1 < nx && wi == 32u && gs_resample_weight(ax, i + 1) == 32u && x >= 0 &&
+                    x + 1 < size.x) {
+                    const float4 m = g_texture.SampleLevel(
+                        g_sampler, float2(float(x + 1) / float(size.x), v), 0.0);
+                    row += uint4(floor(saturate(m) * 510.0 + 0.5)) * 32u;
+                    i += 2;
+                } else {
+                    row += gs_texa_load(g_texture, int2(x, yj), size, g_mode.x) * wi;
+                    i += 1;
+                }
+            }
+        } else {
+            [loop] for (int i = 0; i < nx; i++) {
+                row += gs_texa_load(g_texture, int2(ax.first + i, yj), size, g_mode.x) *
+                       gs_resample_weight(ax, i);
+            }
+        }
+        sum += ((row * 16u + divx / 2u) / divx) * gs_resample_weight(ay, j);
+    }
+    return (sum + 8u * divy) / (16u * divy);
+}
+#elif ICO_A1X_FORM == A1XF_QUADS
+// a row of weight 32 summed with the next where both are inside: a 2 x 2
+// whole-weight block by one bilinear tap at its centre corner (1020 times
+// it the four's sum), an end column's two texels by one tap between the
+// rows (510 times it), the rest loaded, the two rows rounded once; a row
+// alone by the x pairs.  Within RD_A0Q_GATE_LEVELS (1) of the box
+// (rd_aa0_quads.h, the CPU model rd_aa0_quads_test).
+uint4 a1x_form_box(GsAxis ax, GsAxis ay, uint divx, uint divy, int2 size)
+{
+    const float2 inv = 1.0 / float2(size);
+    const int nx = min(ax.count, GS_RS_TAPS_MAX), ny = min(ay.count, GS_RS_TAPS_MAX);
+    uint4 sum = uint4(0u, 0u, 0u, 0u);
+    int j = 0;
+    [loop] while (j < ny) {
+        const int y = ay.first + j;
+        const uint wj = gs_resample_weight(ay, j);
+        const bool two = j + 1 < ny && wj == 32u && gs_resample_weight(ay, j + 1) == 32u &&
+                         y >= 0 && y + 1 < size.y;
+        const bool inRow = y >= 0 && y < size.y;
+        uint4 row = uint4(0u, 0u, 0u, 0u);
+        int i = 0;
+        [loop] while (i < nx) {
+            const int x = ax.first + i;
+            const uint wi = gs_resample_weight(ax, i);
+            const bool pair = i + 1 < nx && wi == 32u && gs_resample_weight(ax, i + 1) == 32u &&
+                              x >= 0 && x + 1 < size.x;
+            if (two && pair) {
+                const float4 m = g_texture.SampleLevel(
+                    g_sampler, float2(float(x + 1), float(y + 1)) * inv, 0.0);
+                row += uint4(floor(saturate(m) * 1020.0 + 0.5)) * 32u;
+                i += 2;
+            } else if (two && x >= 0 && x < size.x) {
+                const float4 m = g_texture.SampleLevel(
+                    g_sampler, float2(float(x) + 0.5, float(y + 1)) * inv, 0.0);
+                row += uint4(floor(saturate(m) * 510.0 + 0.5)) * wi;
+                i += 1;
+            } else if (two) {
+                row += (gs_texa_load(g_texture, int2(x, y), size, g_mode.x) +
+                        gs_texa_load(g_texture, int2(x, y + 1), size, g_mode.x)) *
+                       wi;
+                i += 1;
+            } else if (pair && inRow) {
+                const float4 m = g_texture.SampleLevel(
+                    g_sampler, float2(float(x + 1), float(y) + 0.5) * inv, 0.0);
+                row += uint4(floor(saturate(m) * 510.0 + 0.5)) * 32u;
+                i += 2;
+            } else {
+                row += gs_texa_load(g_texture, int2(x, y), size, g_mode.x) * wi;
+                i += 1;
+            }
+        }
+        sum += ((row * 16u + divx / 2u) / divx) * (two ? 32u : wj);
+        j += two ? 2 : 1;
+    }
+    return (sum + 8u * divy) / (16u * divy);
+}
+#elif ICO_A1X_FORM == A1XF_FIXED
+#if !defined(A1XF_SX) || !defined(A1XF_SY) || !defined(A1XF_WX) || !defined(A1XF_WY)
+#error "a fixed-taps entry needs A1XF_SX, A1XF_SY, A1XF_WX and A1XF_WY"
+#endif
+// the window's base texel: offsets -A1XF_OX .. A1XF_WX - 1 - A1XF_OX across,
+// -A1XF_OY .. A1XF_WY - 1 - A1XF_OY down, inside Vulkan's guaranteed -8 .. 7
+#define A1XF_OX (A1XF_WX / 2)
+#define A1XF_OY (A1XF_WY / 2)
+// one tap at the immediate offset (DX, DY) from base, its x weight wx[K]
+// (DXC's SPIR-V needs literal offsets, not unrolled loop counters)
+#define A1X_TAP(DX, DY, K)                                                                         \
+    row += uint4(floor(g_texture.Load(int3(base, 0), int2(DX, DY)) * 255.0 + 0.5)) * wx[K];
+#define A1X_ROW_END(J) sum += ((row * 16u + A1XF_SX / 2u) / uint(A1XF_SX)) * wy[J];
+#if A1XF_WX == 9
+#define A1X_COLS(DY)                                                                               \
+    A1X_TAP(-4, DY, 0) A1X_TAP(-3, DY, 1) A1X_TAP(-2, DY, 2) A1X_TAP(-1, DY, 3) A1X_TAP(0, DY, 4)  \
+    A1X_TAP(1, DY, 5) A1X_TAP(2, DY, 6) A1X_TAP(3, DY, 7) A1X_TAP(4, DY, 8)
+#elif A1XF_WX == 13
+#define A1X_COLS(DY)                                                                               \
+    A1X_TAP(-6, DY, 0) A1X_TAP(-5, DY, 1) A1X_TAP(-4, DY, 2) A1X_TAP(-3, DY, 3)                    \
+    A1X_TAP(-2, DY, 4) A1X_TAP(-1, DY, 5) A1X_TAP(0, DY, 6) A1X_TAP(1, DY, 7) A1X_TAP(2, DY, 8)    \
+    A1X_TAP(3, DY, 9) A1X_TAP(4, DY, 10) A1X_TAP(5, DY, 11) A1X_TAP(6, DY, 12)
+#else
+#error "no column list for this A1XF_WX"
+#endif
+#define A1X_ROW(DY, J)                                                                             \
+    {                                                                                              \
+        uint4 row = uint4(0u, 0u, 0u, 0u);                                                         \
+        A1X_COLS(DY)                                                                               \
+        A1X_ROW_END(J)                                                                             \
+    }
+#if A1XF_WY == 8
+#define A1X_ROWS                                                                                   \
+    A1X_ROW(-4, 0) A1X_ROW(-3, 1) A1X_ROW(-2, 2) A1X_ROW(-1, 3) A1X_ROW(0, 4) A1X_ROW(1, 5)        \
+    A1X_ROW(2, 6) A1X_ROW(3, 7)
+#elif A1XF_WY == 7
+#define A1X_ROWS                                                                                   \
+    A1X_ROW(-3, 0) A1X_ROW(-2, 1) A1X_ROW(-1, 2) A1X_ROW(0, 3) A1X_ROW(1, 4) A1X_ROW(2, 5)         \
+    A1X_ROW(3, 6)
+#elif A1XF_WY == 6
+#define A1X_ROWS                                                                                   \
+    A1X_ROW(-3, 0) A1X_ROW(-2, 1) A1X_ROW(-1, 2) A1X_ROW(0, 3) A1X_ROW(1, 4) A1X_ROW(2, 5)
+#else
+#error "no row list for this A1XF_WY"
+#endif
+
+// texel t's weight in the clamped box [lo, hi) on an axis of n texels: its
+// cell's overlap, the first texel's cell reaching to minus infinity and the
+// last's to plus infinity (the taps a clamp sends to them: under both TEXA
+// clamps the loads form adds each such tap at that texel with its own
+// weight, and the weights of a texel's taps sum to this)
+uint a1x_clamp_w(int lo, int hi, int t, int n)
+{
+    const int a = ICO_SELECT(t <= 0, -1073741824, 32 * t);
+    const int b = ICO_SELECT(t >= n - 1, 1073741824, 32 * t + 32);
+    return uint(max(0, min(hi, b) - max(lo, a)));
+}
+
+// The window holds every phase's box at these steps (the box's count at
+// most A1XF_WX x A1XF_WY: rd_aa0_fixed_test), placed at the box's first
+// texel or, where that would leave the texture, moved inside it (the clamp
+// sends the box's taps past an edge to the edge texel, which the window then
+// holds); each texel weighs its clamped overlap with the box and a texel
+// outside the box 0.  So each row's sum is the loads form's, each row's
+// rounding and the column's the same integers: the same bytes, at every
+// fragment, through one body of loads at immediate offsets from one base.
+uint4 a1x_form_box(GsAxis ax, GsAxis ay, uint divx, uint divy, int2 size)
+{
+    const int lox = gs_rs_box_lo(ax.c16, A1XF_SX), hix = lox + A1XF_SX;
+    const int loy = gs_rs_box_lo(ay.c16, A1XF_SY), hiy = loy + A1XF_SY;
+    const int2 first = clamp(int2(ax.first, ay.first), int2(0, 0),
+                             max(size - int2(A1XF_WX, A1XF_WY), int2(0, 0)));
+    uint wx[A1XF_WX], wy[A1XF_WY];
+    [unroll] for (int k = 0; k < A1XF_WX; k++) {
+        wx[k] = a1x_clamp_w(lox, hix, first.x + k, size.x);
+    }
+    [unroll] for (int j = 0; j < A1XF_WY; j++) {
+        wy[j] = a1x_clamp_w(loy, hiy, first.y + j, size.y);
+    }
+    const int2 base = first + int2(A1XF_OX, A1XF_OY);
+    uint4 sum = uint4(0u, 0u, 0u, 0u);
+    A1X_ROWS
+    return (sum + 8u * uint(A1XF_SY)) / (16u * uint(A1XF_SY));
+}
+#else
+#error "ICO_A1X_FORM is 1, 2, 3 or 4"
+#endif
+
+GS_PS_ATTR GS_PS_OUT sprite_a1x_form_ps(SpriteVSOut i)
+{
+    uint4 col = uint4(floor(i.col + 0.5));
+    uint w, h;
+    g_texture.GetDimensions(w, h);
+    const int2 size = max(int2(int(w), int(h)), int2(1, 1));
+    const float2 tc = i.uv * float2(size);
+#if ICO_A1X_FORM == A1XF_FIXED
+    const int sx = A1XF_SX, sy = A1XF_SY; // the CPU binds it at these steps alone
+#else
+    const uint steps = uint(g_scale.w);
+    const int sx = int(steps >> 12), sy = int(steps & 4095u);
+#endif
+    const int2 c16 = int2(floor(tc * 16.0 + 0.5));
+    const GsAxis ax = a1x_box_axis(c16.x, sx);
+    const GsAxis ay = a1x_box_axis(c16.y, sy);
+    const uint divx = uint(min(sx, GS_RS_BOX_MAX32)), divy = uint(min(sy, GS_RS_BOX_MAX32));
+    const uint4 t = a1x_form_box(ax, ay, divx, divy, size);
+    col = gs_texture_function(t, col, g_mode.x);
     if (gs_alpha_discard(g_mode.z, g_mode.w, col.a)) {
         GS_DISCARD;
     }

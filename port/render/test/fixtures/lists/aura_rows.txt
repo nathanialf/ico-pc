@@ -1,0 +1,15 @@
+# rd_aura_rows_ab and rd_aura_rows_sabotage (port/render/test/rd_aura_rows_ab.cmake): the aura's
+# SCENE into ROWBOX by a fixed window of loads (rd_aura_rows.c) against fx_aura_rows_ps, with the
+# aura's read in two passes (ICO_RD_AURA_BOX=1), at the Pixel 4 XL's setting (Enhanced 3040x1440
+# Full height: the step 480, the 16 window) and the PowerVR phone's Resolution Auto (2364x1080
+# Full pixel: the 24 window).  A name a line, no QUANTITY words: each fixture's rows passes at
+# fixed taps are the test's report (over the list and the settings, at least one is required).
+# Each reads SCENE into FEED128 above 1x (lists/aura_box.txt declares aura_box_reads>=1 for them).
+#
+# the PowerVR phone's F12 frame of 2026-10-28
+fx-phone-4657
+# issue 163's lamps room, a blended frame
+fx-163-blended
+# the deja vu frame at 48:9 and a 2026-10-07 capture
+fx-deja
+fx-vu-3086

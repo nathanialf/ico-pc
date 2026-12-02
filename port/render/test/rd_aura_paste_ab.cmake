@@ -11,8 +11,9 @@
 # into 1612x720 (TESTING.md's mali profile: no local read, so the split by
 # the band's snapshot, RdProfile.auraBand): every PNG byte for byte, the
 # same passes and attachment bytes (the split draws in the paste's own pass;
-# at the Mali's setting the copy of the band's rows may add copied bytes,
-# never loads or stores), the off run splitting nothing, every split at the
+# at the Mali's setting the copy of the band's rows may add copied bytes and
+# SCENE's colour one load, the one the whole paste's swap skips, never more
+# loads or any stores), the off run splitting nothing, every split at the
 # phone's setting with at most 32 band rows, at least one split over the
 # list, and at the Mali's setting at least one split by the band's snapshot,
 # each shading at most a quarter of SCENE's rows (the counter: the rows the
@@ -126,6 +127,8 @@ foreach(dump IN LISTS dumps)
       set(traffic_${ap} "${CMAKE_MATCH_1}/${CMAKE_MATCH_2} ${CMAKE_MATCH_3}/${CMAKE_MATCH_4} ${CMAKE_MATCH_5}")
       set(moved_${ap} "${CMAKE_MATCH_1}/${CMAKE_MATCH_2} ${CMAKE_MATCH_3}/${CMAKE_MATCH_4}")
       set(copied_${ap} "${CMAKE_MATCH_5}")
+      set(loaded_${ap} "${CMAKE_MATCH_1}")
+      set(rest_${ap} "${CMAKE_MATCH_2} ${CMAKE_MATCH_3}/${CMAKE_MATCH_4}")
       message(STATUS "${dump} ${s} aura paste ${ap}: ${passes_${ap}} passes; ${split_${ap}} split "
                      "(${rows_${ap}} rows as the alpha alone, ${band_${ap}} band rows), "
                      "${whole_${ap}} whole; traffic ${traffic_${ap}}")
@@ -139,12 +142,34 @@ foreach(dump IN LISTS dumps)
     endif()
     # the split draws in the paste's own pass: the same passes and bytes moved
     # (at the Mali's setting the band's copy stands for the swap: the copies
-    # may grow, the passes' loads and stores may not)
+    # may grow; the stores and the depth's traffic may not, and SCENE's colour
+    # loads only by the one load the swap's pass skips: the whole paste's
+    # swap leaves the pass begun after it unloaded, rd_replay.c s_swapFresh,
+    # ICO_RD_SWAP_LOAD, while the band's pass keeps SCENE's rows outside the
+    # band and so loads them)
     if(s STREQUAL "mali")
-      set(cmp_0 "${moved_0}")
-      set(cmp_1 "${moved_1}")
+      set(cmp_0 "${rest_0}")
+      set(cmp_1 "${rest_1}")
       if(copied_1 LESS copied_0)
         message(SEND_ERROR "${dump} ${s}: ${copied_1} MB copied with the split, ${copied_0} without")
+        math(EXPR failures "${failures} + 1")
+      endif()
+      # SCENE's colour in hundredths of a MB (the traffic line's MiB, 2
+      # places), its size from the off run's SCENE.png (the PNG header's
+      # width and height)
+      file(READ "${OUT}/${index}-${s}-0/SCENE.png" wh OFFSET 16 LIMIT 8 HEX)
+      string(SUBSTRING "${wh}" 0 8 sw)
+      string(SUBSTRING "${wh}" 8 8 sh)
+      math(EXPR sceneC "(0x${sw} * 0x${sh} * 4 * 100 + 524288) / 1048576")
+      string(REPLACE "." "" l0 "${loaded_0}")
+      string(REPLACE "." "" l1 "${loaded_1}")
+      math(EXPR dl "${l1} - ${l0}")
+      math(EXPR dlOff "${dl} - ${sceneC}")
+      message(STATUS "${dump} ${s}: SCENE's colour loaded ${loaded_1} MB with the split, "
+                     "${loaded_0} without (one SCENE load ${sceneC} hundredths)")
+      if(NOT dl EQUAL 0 AND (dlOff GREATER 1 OR dlOff LESS -1))
+        message(SEND_ERROR "${dump} ${s}: ${loaded_1} MB of colour loaded with the split, "
+                           "${loaded_0} without: neither the same nor one SCENE load more")
         math(EXPR failures "${failures} + 1")
       endif()
     else()

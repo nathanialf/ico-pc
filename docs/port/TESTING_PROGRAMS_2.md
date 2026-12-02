@@ -7,6 +7,29 @@ page's do ([Reading the entries](TESTING_PROGRAMS.md#reading-the-entries)).
 
 ## tools
 
+- `check_scene_rerun.py` (`scene_rerun_gate`, `scene_rerun_gate_selftest`; `rd_start_checks.cmake`,
+  [RENDER_PERF_2.md](RENDER_PERF_2.md)): every start-up check of the table whose function reads
+  SCENE's target runs again at a new SCENE size (`rd_fog_path.c` `kSceneRerun`) or has its reason
+  in the script's `NOT_SCALED` (exact by construction at any scale, a property of the device, off
+  in a release); the list in the table's order, no row in both lists, no stale row. The selftest
+  finds a left-out check, a list out of order, a stale row and a row in both on synthetic sources,
+  and passes a whole list.
+- `test/phone_run_test.py` (`phone_run`; [ANDROID_REMOTE.md](ANDROID_REMOTE.md#the-hosts-tool)):
+  `tools/phone_run.py` against a fake adb written into the build folder: the status's parse, a
+  command's id and its file written through a temporary name, a refused and a failed result, a
+  timeout, the status standing still (no alarm before the first Main tick), the app's process gone, the app not in front, too warm, the
+  fixed address and a new port found by mDNS, the connection lost, the manifest's files pulled and
+  a missing one refused, a new run told by its id, the first-room plan end to end through
+  `main()` (the commands in order, the summary line; a load through the checkpoint refused), and
+  `new-game-through` over a scripted opening and scenes (no command file written from the start
+  until the title bench has ended, nor between New Game and the boy in play in the first room,
+  none that skips content, the title bench's files and baselines, the opening's rows, the scenes' CSV, each stage's ranges in the
+  summary, a pause again while frames are held, the bound `--pauses`); three frames at the title
+  with one timed a run (three title runs waited for and pulled into `title/1` to `title/3`, nothing
+  sent before the third ended, each run's new baselines), the bound `--title-benches` (said in the
+  summary; New Game sent while the game begins another title run, its wait not counting the run),
+  and a failed run (exit 1, the app not stopped, the last status printed, the latest bench files
+  pulled into `at-failure/`).
 - `check_drop_ledger.py` (`drop_ledger_gate`, `drop_ledger_gate_selftest`; `rd_ledger.cmake`,
   [SCENE_LEDGER.md](SCENE_LEDGER.md#the-gate)): every place that leaves a model's draw out names a
   ledger reason. The reasons of `RdLedgerReason` and `rd_ledger.c`'s words agree in number and
@@ -184,6 +207,12 @@ page's do ([Reading the entries](TESTING_PROGRAMS.md#reading-the-entries)).
 
 ## port/input/test
 
+- `key_hold_test.c`: a key pressed and let go before the game read the pad
+  (`port/input/key_hold.c`, [INPUT.md](INPUT.md#devices)) over made-up pumps: kept down in its
+  pump's sample and until a read came after its press, then up; a pump with no read keeps it; a
+  key held past a read let go at once; a release with no press seen, a repeat, a new press of a
+  kept key; the bound (`ICO_INPUT_TAP_MAX_CALLS` samples) and its count; the focus lost
+  (`key_hold`).
 - `pad_kind_test.c`: the kind of controller pressed last (`port/input/pad_kind.c`,
   [INPUT.md](INPUT.md#devices)): every value of SDL 3.4.18's gamepad type to its kind (Xbox 360,
   Xbox One, Steam: Xbox; Switch Pro, Joy-Con pair: Nintendo; the rest PlayStation) and name,
@@ -192,6 +221,30 @@ page's do ([Reading the entries](TESTING_PROGRAMS.md#reading-the-entries)).
 
 ## port/platform/test
 
+- `remote_cmd_test.c`: an rc build's remote's commands (`new-game`: nothing pressed once the game
+  left the title) (`remote_cmd.h`,
+  [ANDROID_REMOTE.md](ANDROID_REMOTE.md#the-commands)): every verb with its arguments and
+  defaults (`bench-run ROWS`: every row without it or with `all`, a family and a part of a
+  name, families in any case; refused: two words, an empty item, a character not taken), the
+  refusals word for word in part, the buttons' and sticks' words both ways, the
+  presses' pad scripts (a hold's buttons as the rest), the command files' names and completeness,
+  the helpers' presses on every screen and the boy in play; `held-at`'s moments kept as given,
+  `held-worst` and `held-save`, and their refusals (`remote_cmd`).
+- `bench_held_test.c`: an rc build's held frames (`bench_held.h`,
+  [ANDROID_REMOTE.md](ANDROID_REMOTE.md#held-frames)): `held-at`'s moments read and refused and
+  their bound of 16; the worst mode over made-up records (nothing in a stage's first 30 pictures,
+  the median of three so one picture's spike is not taken, a record of the pause ending the run,
+  the guard after a copy, the margin and the gap before a replacement, an arm moved by a higher
+  score and dropped at a stage's change, the held frame's own GPU time from its own record); the
+  moments due, late and missed; the slots' bounds (10 stages, 16 frames, 160 MB, 64 MB a frame,
+  a stage's replacement giving its bytes back); `held-save`'s names, its index line and the
+  status's words (`bench_held`).
+- `remote_status_test.c`: the remote's status (`remote_status.h`,
+  [ANDROID_REMOTE.md](ANDROID_REMOTE.md#the-status)): every key once and in order, a value's line
+  breaks flattened, `none` where nothing was read, a short buffer; what is a change of state and
+  what is not; the system log line; the atomic write into a folder under the build folder (whole,
+  replaced by a second write, no temporary name left, a missing folder refused); the manifest;
+  the bench's screen words (`remote_status`).
 - `code_hash_corpus_test.c` (`code_hash_corpus`): the arm64 code hash's C twin against the
   Python twin's hashes on their shared corpus (`tools/test/code_hash_a64_corpus.txt`, the
   argument): real functions of two Android builds of one game source (the bird's brain thread
@@ -674,6 +727,14 @@ page's do ([Reading the entries](TESTING_PROGRAMS.md#reading-the-entries)).
   rows with every piece inked, an L3 raster failed (`pad_glyphs__test_fail_raster`) leaving L3 out
   alone with its cell clear and the rest kept, a Cross raster failed dropping the atlas; the raster
   range 1 to 256 rows (`pad_glyphs`).
+- `gsl_faults_test.c` (`gsl_faults`; [CRASH_LOGS.md](CRASH_LOGS.md#the-gpu-drivers-fault-lines)),
+  CPU only, writing under the build folder: lines in the form of a phone's loss counted (two
+  `EPROTO` answers at 1.337 and 1.760 s from the first stamped line, two `EDEADLK` at 2.612 s, an
+  ioctl of another kind and another tag's line not counted, twelve lines), another errno on a
+  submission counted apart with its number, a run across midnight, six faults with four times
+  kept and "and 2 more", the words with no fault, the scan through a file and a missing file
+  (-1, nothing counted); the previous process's end line (0.7 s, its `/proc` entry gone, still
+  there, not looked at, an unknown end).
 - `system_log_test.c` (`system_log`; [CRASH_LOGS.md](CRASH_LOGS.md)), CPU only, writing under the
   build folder: the logcat command for one pid (`-d`, the three buffers, `--pid`, `-t`, the
   game's own tag left out) word for word and refused in a buffer too small; the tail copy of a
@@ -682,3 +743,224 @@ page's do ([Reading the entries](TESTING_PROGRAMS.md#reading-the-entries)).
   that line; nothing read off Android (`not read on this system`); the bug report's words
   appended after a blank line and cut to the box with its NUL, the end box naming the report zip
   or the log and ending with the words, a full box unchanged.
+
+## port/render/test
+
+- `rd_release_mali_gate.cmake` (`rd_release_mali_gate`; `rd_onepass.cmake`, label `mali`): the
+  release's defaults on a device without dual-source blending (the Mali's class:
+  `ICO_VK_FAKE_LIMITS=mali ICO_VK_FAKE_NO_DST=1 ICO_VK_FAKE_NO_DUAL=1 ICO_VK_FAKE_NO_DYNAMIC=1`,
+  its swapchain turned 90 degrees as the reporter's, `ICO_VK_FAKE_TRANSFORM=90`) against every
+  renderer unit the previous release did not have (each unit's switch at 0, the native draw's
+  too), over the fixtures of `port/render/test/fixtures/lists/release_mali.txt` at 1x, at
+  Enhanced 2x and at Enhanced at the window's size with full height, presented at 1612x720, every
+  arm `rd_replay_tool --game-selftests --repeat 3 --pass-dump --stats` (the one-pass blend chosen
+  by its own device check, its install mark under the test's folder). Arms: base (every new unit
+  off), exact (the release's defaults with the four units held to gates of their own off:
+  `ICO_RD_NATIVE_DRAW=0 ICO_RD_TURN_ALL=0 ICO_RD_SOFT_FOLD=0 ICO_RD_AA0_PAIRS=0`), release (no
+  switch), and one arm a gated unit with only that one on (the native draw at every setting, the
+  one-pass present at 1x, the softening in the reduction and the softening's pairs at the
+  window's size). Asserts: the one-pass blend on in base and release, the release's pairs in one
+  pass at least the base's, its draws drawn twice at most the base's, its render passes at most
+  the base's plus the two-step units' own (the softening's AA0 rows, the glow's reduction in two
+  passes); exact against base every target byte for byte; each gated unit's arm against exact by
+  its own gate on the targets it touches (the native draw every target by its "looks the same"
+  gate from `rd_native.h`; the one-pass present the presented picture by `rd_turn_all.h`'s gate;
+  the softening in the reduction SCENE, DISPLAY and the presented picture within
+  `RD_SOFT_FOLD_TINT_LEVELS`; the softening's pairs AA0 within `RD_A0P_GATE_LEVELS`, the targets
+  drawn from it after said, not gated), every other target byte for byte, its start-up check
+  passed; a pair in one pass and a native draw over the list. No device: SKIP.
+- The one-pass blend's proven cuts (`rd_onepass_test.c`'s `cuts`, `rd_onepass`; the device check's
+  proven-cut frame through `rd_vuprepass_selftest_onepass`, `_onepass_dynamic` and
+  `_onepass_provencut`, `rd_onepass.cmake`; entries in
+  [TESTING_PROGRAMS_RENDER_2.md](TESTING_PROGRAMS_RENDER_2.md)): a code 36 cut drawn apart and
+  proven in front of the eye is "class not in use" until the check's proven-cut frame passed (a
+  kick drawn apart admitted meanwhile; `rd_op_apart_safe`), admitted under arm A and after a
+  passed frame, kept for the run after a failed one, taken under `=plain`. On lavapipe the frame
+  (form 36a, one triangle at model z 2 whose third corner lies past the frame) is the same bytes
+  with a cut in one pass and its control differing, and such cuts are in use; with 127/255 in that
+  frame alone (`ICO_RD_ONEPASS_SABOTAGE=provencut`) it differs, A the same bytes, such cuts kept in
+  two passes for the run while the plain class stays in use
+  ([PIPELINES.md](PIPELINES.md#the-one-pass-blend)).
+- The checks' replays kept out of play's counts (`rd_start_checks_test.c`'s `quiet`,
+  `rd_start_checks`): `rd__checks_quiet` true while another unit's check runs, false in play,
+  between checks, in the unit's own check and in its unit's other checks. ICO_RD_NO_DUAL read
+  once a renderer by the composites' entry (`rd_comp_spec_test.c`, `rd_comp_spec`: at most one
+  read over the notes). The glow's mask and paste and the lean paste and motion blur entries
+  drawn under Full pixel's crop by their own start-up checks (their third case, `crop`).
+- The last step's dead depth after an unknown command (`rd_tail_depth_test.c`'s `testVerdict`,
+  `rd_tail_depth`): a replay's verdict in its order (off, the self-test, the plan, the depth read
+  after, an unknown command), and a command the store plan does not know met in an earlier replay
+  keeping the depth for the run, with its words.
+- The softening fold's gate at SCENE's own size (`rd_soft_fold_ab.cmake`, `rd_soft_fold_ab`): at
+  the p4xl and nodual settings arm 1's start-up check words name its case at SCENE's own size and
+  scale (`SCENE's own 5.938x2.812`, ...), not the two phone scales alone
+  ([RENDER_PERF.md](RENDER_PERF.md)).
+- `rd_adreno_ab.cmake` (`rd_adreno_ab`; `rd_bench.cmake`): `rd_replay_tool --bench 1
+  --bench-candidates` on lavapipe over the fixtures of `port/render/test/fixtures/lists/adreno.txt`
+  (the title's menu, the lightning, the Pixel 4 XL's play frame; a listed fixture that is absent
+  FAILS) at the Pixel 4 XL's setting without the local read (`ICO_VK_FAKE_LIMITS=moltenvk
+  ICO_VK_FAKE_NO_DST=1`) and the adreno rows alone (`ICO_RD_BENCH_ROWS=adreno`; `rd_adreno_rows.h`,
+  [ANDROID_DIAGNOSTICS_BENCH.md](ANDROID_DIAGNOSTICS_BENCH.md#the-adreno-rows)), the motion blur by
+  its swap (`ICO_RD_MBLUR_PASS=0`), and where the list names `CLERP` a second run with the constant
+  form drawn (`ICO_RD_MBLUR_PASS=bench`) and that row alone: every variant ran, each row the list
+  names offered and its `adreno: NAME:` line in the log saying what it drew (the motion blur by
+  `fx_frame_ps`, the blend off, the empty draw, the states without Z write, each probe module
+  drawn over SCENE in a pass of its own, or in SCENE's open pass or the reason none was open, each
+  probe of the motion blur's pass drawn there in place of its draws (`MBPROBES`), its inside drawn
+  alone with its edge rects left out (`MBEDGE`)), the exact rows' pictures the baseline's (`differing 0`), and the picture after the bench the one
+  before it. No device: SKIP.
+- `rd_vu_pm_test.c` (`rd_vu_pm`; `rd_vu_pm.cmake`): the premultiplied passes' lean entries
+  (`rd_vu_pm.h`): the entry a pass takes at its DrawCB (the factor As or FIX, the GS levels, the
+  four alpha-test forms), the words read at run time leaving it, every refusal in its order, that
+  the lean entries' set and this one never meet, `vu_ps`'s passes on the GS levels by the six
+  planes entries (no `nd` form; without the levels refused), the passes the entries do not exist
+  for, the
+  shader's `VU_LEAN_PM_BITS` and `VU_LEAN_LOD_BITS` lines and the held mask's bits
+  (`port/shaders/common.hlsli`, argv[1]), the names against the slots, the words. CPU only.
+- `rd_vu_pm_ab.cmake` (`rd_vu_pm_ab`, `rd_vu_pm_selftest`, `rd_vu_pm_sabotage`; `rd_vu_pm.cmake`):
+  the fixtures of `port/render/test/fixtures/lists/vu_pm.txt` at the Pixel 4 XL's setting with the
+  native draw, with dual-source blending, without it (`ICO_VK_FAKE_NO_DUAL=1`) and on the Mali
+  reporter's class (the mali fakes of [TESTING.md](TESTING.md)): `ICO_RD_VU_PM=0` against `=1`,
+  both `--repeat 2` (`=1` waits for its pipelines at the second replay's start), the pictures
+  byte for byte, run B no more draws or passes than run A ("stats: N draws, M passes": an add or
+  a subtract is one pass on every device), the stats' passes through the entries above 0 over the
+  list with dual-source blending and above 0 without it (the `_nodual` builds), the no-dual legs'
+  state line naming "their _nodual builds against vu_np_ps_nodual, one pass each";
+  `_selftest`: `=held` under `--game-selftests` (run A `=0` under it too, so the units the start-up
+  checks turn on draw in both arms), the self-test passed in every leg with every
+  entry drawn (the mali leg: passed), the same bytes (the play replay's passes not required: after the
+  check its pipelines are made in the background, never waited for); `_sabotage`: refused, nothing through the entries, the same bytes;
+  `rd_vu_pm_unmade` (`MODE=unmade`): the list's first fixture with dual-source blending, `=held`
+  with `ICO_RD_VU_LEAN=0` and `ICO_RD_TWIN_FAKE_UNMADE=once`, the self-test passed with its
+  entries' pipelines made in 2 replays or more, the same bytes; `rd_vu_pm_nevermade`
+  (`MODE=nevermade`, `=1`): "held (self-test not run: pipelines not made (", never off for the run,
+  nothing through the entries, the same bytes
+  ([RENDER_PERF_2.md](RENDER_PERF_2.md#a-checks-pipelines-made-before-it-draws)). No device: SKIP.
+- `rd_vu_early_test.c` (`rd_vu_early`; `rd_vu_early.cmake`): the premultiplied passes' early
+  twins (`rd_vu_early.h`): every premultiplied entry's twin (the `nd` forms refused, the `s`, `a`
+  and `b` forms to the twin of the same factor, levels and form, and back), the Z write and the
+  stencil refused in that order, the sabotage letting the Z write through and never the stencil,
+  the lean entries' six twins (`nd` and the two-pass roles and keys refused; the alpha-test split's
+  passes by AFAIL and the draw's Z write: the title's FB_ONLY with the Z write, pass a refused,
+  pass b taken), every twin in the embedded table (its entry's SPIR-V word for word but one
+  `OpExecutionMode EarlyFragmentTests`, an `OpKill`, the entry's defines with `ICO_VU_EARLY=1`),
+  the hook before any self-test turning nothing, the names against the slots, the switch's words,
+  and `port/shaders/vu_prelit.hlsl`'s attribute condition taking `ICO_VU_EARLY` (argv[1]). CPU
+  only.
+- `rd_vu_early_ab.cmake` (`rd_vu_early_ab`, `rd_vu_early_selftest`, `rd_vu_early_sabotage`;
+  `rd_vu_early.cmake`): the fixtures of `port/render/test/fixtures/lists/vu_early.txt` at the Pixel
+  4 XL's setting with the native draw, `ICO_RD_VU_LEAN=1` and `ICO_RD_VU_PM=1`, with and without
+  dual-source blending (a lean entry's twin drawn by one fixture at least):
+  `ICO_RD_VU_EARLY=0` against `=1`, the pictures byte for byte, the stats' passes through the
+  twins above 0 over the list with dual-source blending and none without it; `_selftest`: both
+  units `=held` under `--game-selftests`, the twins' self-test passed, the same bytes; `_sabotage`:
+  refused, nothing through the twins, the same bytes
+  ([RENDER_PERF_2.md](RENDER_PERF_2.md#the-premultiplied-passes-depth-test-before-their-pixels)).
+  No device: SKIP.
+- `rd_zero_cut_test.c` (`rd_zero_cut`; `rd_zero_cut.cmake`): lists 4-6's zero work's pure part
+  (`rd_zero_cut.h`): the states it takes, the live rule a bound of every bilinear sample's term
+  (random footprints, weights on a 1/16 grid, the four blends, TCC RGBA and RGB), the GS's
+  arithmetic, an image's live box under REPEAT and CLAMP, a sprite's live box against a sweep of
+  its pixel centres (dead, minified, flipped ST, the sabotage's smaller box), the runs (every live
+  sprite in one, every box held, in order, at most four), the switch's words. CPU only.
+- `rd_zero_cut_ab.cmake` (`rd_zero_cut_ab`, `rd_zero_cut_selftest`, `rd_zero_cut_sabotage`;
+  `rd_zero_cut.cmake`): the fixtures of `port/render/test/fixtures/lists/zero_cut.txt` at the Pixel
+  4 XL's setting, with and without dual-source blending: `ICO_RD_ZERO_CUT=0` against `=1`, the
+  pictures byte for byte, the stats' commands left out or cut above 0 over the list; `_selftest`:
+  `=held` under `--game-selftests`, its self-test passed, the same bytes; `_sabotage`: refused,
+  nothing left out, the same bytes
+  ([RENDER_PERF_2.md](RENDER_PERF_2.md#lists-4-6s-zero-work-not-drawn)). No device: SKIP.
+- `rd_menu_lean_test.c` (`rd_menu_lean`), `rd_menu_lean_ab.cmake` (`rd_menu_lean_ab`, `_sabotage`):
+  the pause menu's textured draws by their own entries, the gate on the paused frame's forms and
+  its refusals, the entries' names and slots, the shader file; the fixtures byte for byte against
+  `sprite_ps` and `font_sheet_ps`
+  ([RENDER_PERF_2.md](RENDER_PERF_2.md#the-pause-menus-draws-by-their-own-entries)).
+- `rd_aa0_rows_later_checks.cmake` (`rd_aa0_rows_later_checks`; `rd_aa0_rows.cmake`):
+  `fx-lightning-0300` under `--game-selftests` at the Pixel 4 XL's setting with
+  `ICO_RD_AA0_PAIRS=1` and `ICO_RD_AA0_QUADS=1`, two runs: `ICO_RD_AA0_ROWS=1`, the two steps' check
+  passed and the pairs' and quads' checks after it passed, none refused for the two steps;
+  `=leak` (the mutant: the two steps not held off for them), both refused with "the decimation
+  drawn in two steps in its arms". The verdict lines are printed. No device: SKIP.
+- `rd_check_diag_test.c` (`rd_check_diag`; `rd_vu_lean.cmake`): a failed start-up check's
+  diagnosis's CPU part ([RENDER_PERF_2.md](RENDER_PERF_2.md#a-failed-checks-diagnosis)): nothing
+  recorded while off; a replay's passes from its begin, each key's words, the pipeline id and the
+  DrawCB's words, a turn kept beside the given; the bound held; two replays compared (alike but the
+  entry: 0 apart; a DrawCB word apart, named by its pass; a key's Z write apart; one pipeline id for
+  two keys counted, but not for keys apart only in the depth and blend words the device leaves
+  dynamic, `rd__key_dynamic_normalise`); the words of a pass, of the list cut at its room, of the frame drawn again both
+  ways and "not run"; how a bound pipeline was made in a pass's words (not the cache's: "how not
+  known"; alone, a batch, the background set, the twins' queue, with batch, threads and time).
+  CPU only.
+- `rd_onepass_check_ab.cmake` (`rd_onepass_check_ab`, `rd_onepass_check_sabotage`;
+  `rd_onepass_screen.cmake`): the one-pass blend's device check of the screen draws' and the fog's
+  pairs (`rd_onepass_check.c`) under `--game-selftests` at the Mali reporter's class (the mali
+  fakes, 1x presented at 1612x720) on the first fixture of `lists/comp_spec.txt`, the blend not
+  forced. `MODE=ab`: both arms "the same bytes" with pairs in one pass and the control differing,
+  "in use", the summary "screen in use, fog in use"; the picture byte for byte against
+  `ICO_RD_ONEPASS_SCREEN=0`, no more draws or passes. `MODE=sabotage`
+  (`ICO_RD_ONEPASS_SABOTAGE=screen`: the taking arm drawn as the control): both arms "failed",
+  "two-pass for the run", no screen or fog pair in one pass in play, the same picture.
+- `rd_fog_straight_ab.cmake` (`rd_fog_straight_ab`, `rd_fog_straight_sabotage`), the settings: `p4xl`
+  (the Pixel 4 XL's window without the local read), `desk3x` (Enhanced 3x), `nodual` (`p4xl`'s
+  fakes and `ICO_VK_FAKE_NO_DUAL=1`: the fog in place, its colour and alpha passes,
+  `fog_lut_ps_nodual` against `fog_straight_ps_nodual`), `mali` (the mali fakes with
+  `ICO_RD_ONEPASS=plain`: the fog's pair in one pass, its carry by `fog_straight_ps_nodual`),
+  `ndlocal` (`ICO_VK_FAKE_NO_DUAL=1` with the local read kept, the first fixture alone: the
+  fog's depth path local, `fog_lut_local_ps_nodual`, which has no form of the entry). Each: every
+  PNG the same bytes, the same draws and passes, the same fogs seen, arm 0 off with none by the
+  entry, arm 1 on with none more than seen (none where its self-test did not pass); `nodual`,
+  `mali` and `ndlocal`: the state line names `fog_straight_ps_nodual`; `ndlocal`: the self-test
+  "not run: the fog's depth path is local", the state "off, nothing of it on the fog's depth
+  path", 0 of 0 fogs by the entry, the fog drawn by the local read. Over the list: a fog by the
+  entry at `p4xl`, a fog pass by the `_nodual` build at `nodual`, and at `mali` both a pass by it
+  and a fog pair in one pass. `_sabotage`: `p4xl` and `nodual` (whose alpha pass reads the FBA
+  the sabotage turns), refused with the entry drawn in the check's second replay (its words
+  count the draws: the check caught wrong bytes, not a draw that never happened), none by it in
+  play.
+- `rd_vu_lean_ab.cmake` (`rd_vu_lean_ab`, `rd_vu_lean_selftest`, `rd_vu_lean_sabotage`), the legs:
+  `dual`; `nodual` (`ICO_RD_NO_DUAL=1`, the two-pass blend forced); `fake` (`ICO_VK_FAKE_NO_DUAL=1`,
+  a device without dual-source blending: `vu_np_ps` in its `_nodual` build alone, the unit's
+  twenty role modules); `mali` (the mali fakes with `ICO_RD_ONEPASS=plain`: a pair the one-pass
+  blend takes draws its colour pass, the carry, through a `_col` role module in one pass). Every
+  leg: run B no more draws or passes than run A (outside `MODE=ab` run A under `--game-selftests`
+  and the twins' fake as B, the unit off); `fake` and `mali`: the state line names "their
+  twenty _nodual role modules"; `MODE=ab`: the mali leg's colour-role passes above 0 over the list.
+- `rd_vu_lean_ab.cmake` (`rd_vu_lean_sabotage`), case added: the sabotaged failure's diagnosis lines,
+  the failed arm's passes alike both ways (0 apart, 0 pipelines for two keys), the frame without the
+  entries drawn again with its own pipelines after the frame without the probe (0 from the picture
+  without the entries, as far from the one with them as the failure counted), and through pipelines
+  made again without the driver's cache and through it, each as far from the picture with the
+  entries as the failure counted (the fresh one 0 from the one without), binds turned.
+  `rd_vu_lean_unmade` and `rd_vu_lean_nevermade` (`MODE=unmade`, `nevermade`): as
+  `rd_vu_pm_unmade` and `_nevermade` above, `ICO_RD_VU_LEAN=held` with
+  `ICO_RD_TWIN_FAKE_UNMADE=once` (passed, its entries' pipelines made in 2 replays or more) or `=1`
+  (held, not run, never failed, nothing through the entries).
+- `rd_native_selftest.cmake` (`rd_native_selftest`), case added: in the `failed` run (the sabotage
+  `missing`) the diagnosis's passes line with how a pass's pipeline was made, and the reference
+  drawn again with its own pipelines, after a gathering replay, and through pipelines made again
+  both ways, each 0 from the reference's own picture and as far from the native replay's as the
+  gate counted, binds turned to pipelines made again.
+- The effect units' A/Bs, what each holds besides its own switch: `rd_crack_work_ab.cmake`
+  (`rd_crack_work_ab`, `rd_crack_work_gl`) both runs `ICO_RD_CRACK_STRAIGHT=0`;
+  `rd_paste_spec_ab.cmake`, `rd_mask_spec_ab.cmake`, `rd_const_spec_ab.cmake` both arms
+  `ICO_RD_GLOW_STRAIGHT=0`; `rd_mblur_spec_ab.cmake` and `rd_fx_blend_ab.cmake` both arms
+  `ICO_RD_FX_STRAIGHT=0`; `rd_fx_plain_ab.cmake` both arms `ICO_RD_FX_BOX=0` (each straight-line
+  or fixed-taps entry takes only the spec entry's draws, so on arm 1 alone it would split them
+  into an inside and the rects beside it: more draws). `rd_crack_straight_ab` allows up to four
+  draws more a split fill. `rd_fx_blend_ab` at p4xl and nodual without the local read
+  (`ICO_VK_FAKE_NO_DST=1`: with it the fx plan draws the blended sprites by `fx_local_ps`);
+  `rd_fx_plain_ab` and `rd_fx_blend_ab` allow none taken at orig and desk2x where the key's
+  refusal is logged (lavapipe's desktop class draws by `fx_sprite_u_ps`, its UINT views), and
+  `rd_fx_box_ab` wants its reductions seen and taken at p4xl and nodual alone, for that reason;
+  `lists/fx_plain.txt` declares `fx-phone-4657`'s `fx_plain_seen>=1 fx_plain_taken>=1`.
+  `rd_fx_straight_ab` wants each entry split at p4xlnd (the phone's: at p4xl the fx plan's local
+  read takes both sprites). `rd_fog_straight_ab` and `rd_vu_lean_ab` (`=1`) replay twice
+  (`--repeat 2`): the first fogged replay takes the fog's probe, drawn as at 1x, and the lean
+  entries' pipelines are made at the second replay's start. `rd_vu_lean_ab`'s second leg forces
+  the two-pass blend (`ICO_RD_NO_DUAL=1`): without dual-source blending `vu_np_ps` is never made,
+  so no pass is drawn without the planes. `rd_sprite_straight_ab` both arms `ICO_RD_COMP_SPEC=1`
+  (the composites' and levels' lean entry, which its shadow and reduce groups turn) and counts the
+  present from the second context's once line (the stats are the first context's).
+  `rd_lamps_ab`: colour loaded the same both ways (the fold's WORK0 passes begin after a swap,
+  whose pass loads nothing). `rd_aa0_pairs_ab`, `rd_aa0_quads_ab`: the gate on AA0 from
+  `--pass-dump` (the decimation's claim), the presented picture's difference printed.

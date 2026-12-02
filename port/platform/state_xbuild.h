@@ -458,6 +458,11 @@ typedef struct IcoXbForward {
     uint64_t where_at;      /* the word's address there */
     unsigned char bytes[8]; /* the first forward bytes (n_bytes of them shown) */
     unsigned n_bytes;       /* how many forward bytes matched in all */
+    /* how many places here hold those bytes: 1, or more when the one taken
+       is the only one with the saving build's neighbour (the read-only item
+       old_sym nearest below it here too, one of that name, and the place
+       inside no named item, as the record's window says it lay there) */
+    unsigned places;
 } IcoXbForward;
 
 /* a page word whose producers make two pages here, taken from the ones

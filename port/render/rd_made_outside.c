@@ -6,6 +6,7 @@
 #include <string.h>
 
 #include "rd_internal.h"
+#include "rd_start_checks.h"
 
 /* the names seen in play, each with its count; past RD_MADE_NAMES the
    last entry is the shared one ("other names") */
@@ -50,6 +51,7 @@ static void where(char *out, size_t size)
 
 static void hook(int kind, const char *name, uint64_t bytes)
 {
+    rd__checks_note_rhi(kind); /* a start-up check's buffers (rd_start_checks.h) */
     if (!__atomic_load_n(&s_made.watch, __ATOMIC_ACQUIRE) || kind < 1 || kind > 2) {
         return;
     }

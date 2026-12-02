@@ -86,9 +86,18 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "rd_adreno_rows.h"
+#include "rd_aura_alpha.h" /* the aura's AURA_WORK into WORK0 at fixed taps */
 #include "rd_const_spec.h"
+#include "rd_mblur_pass.h" /* the motion blur by the constant blend in the open pass */
+#include "rd_aura_move.h"  /* the aura's paste by the As blend in the open pass */
+#include "rd_aura_cost.h"  /* the rc bench's splits of the move's paste */
+#include "rd_mask_spec.h"
+#include "rd_mblur_local.h"
+#include "rd_glow_straight.h" /* the paste, the mask, the constant fold over their inside */
 #include "rd_paste_spec.h"
 #include "rd_perf_hooks.h"
+#include "rd_post_cost.h" /* the rc bench's one-tap row (rd__sprite_above1x) */
 #include "rd_replay.h"
 #include "rd_shadowres.h" /* rd__shadow_fine_tex */
 
@@ -166,7 +175,16 @@ static int fxPremulForm(uint8_t blend)
     }
 }
 
-enum { FX_CONSTANT = 0, FX_ADDITIVE = 1, FX_LOCAL = 2, FX_ALPHA = 3, FX_GLOW = 4, FX_SNAP = 5 };
+enum {
+    FX_CONSTANT = 0,
+    FX_ADDITIVE = 1,
+    FX_LOCAL = 2,
+    FX_ALPHA = 3,
+    FX_GLOW = 4,
+    FX_SNAP = 5,
+    FX_CLERP = 6, /* the motion blur by the constant blend (rd_mblur_pass.c) */
+    FX_ALERP = 7  /* the aura's paste by the As blend in the open pass (rd_aura_move.c) */
+};
 
 /* once a run each: what the plan drew, for a reporter's log */
 static void fxNote(int kind)
@@ -475,18 +493,42 @@ static bool fxDraw(Replay *r, const RdFxDraw *x, const RdPipeKeyInt *key, uint32
     RdPipeKeyInt specKey;
     const RdPipeKeyInt *drawKey = key;
     if (kind == FX_ADDITIVE) {
-        pipe = rd__paste_spec_pipe(&cb, key, pipe, &specKey, &drawKey);
+        /* the aura's AURA_WORK into WORK0 above 1x through fx_aura_alpha_ps
+         * where its gate takes the DrawCB (rd_aura_alpha.c: fx_frame_ps's
+         * alpha alone at fixed taps, the same bytes); else the paste's */
+        if (!rd__aura_alpha_pipe(&cb, key, &pipe, &specKey, &drawKey)) {
+            pipe = rd__paste_spec_pipe(&cb, key, pipe, &specKey, &drawKey);
+        }
     } else if (kind == FX_CONSTANT) {
         /* the alpha alone through fx_const_ps where its gate takes the
          * DrawCB (rd_const_spec.c: fx_sprite_ps's coverage test and colour
          * alone, the same bytes) */
         pipe = rd__const_spec_pipe(&cb, key, pipe, &specKey, &drawKey);
+    } else if (kind == FX_ALPHA) {
+        /* the glow's mask through fx_mask_ps where its gate takes the DrawCB
+         * (rd_mask_spec.c: fx_frame_ps's alpha alone, the same bytes) */
+        pipe = rd__mask_spec_pipe(&cb, key, pipe, &specKey, &drawKey);
+    } else if (kind == FX_LOCAL) {
+        /* the motion blur on the local read through fx_local_mblur_ps where
+         * its gate takes the DrawCB (rd_mblur_local.c: fx_local_ps's motion
+         * blur alone, the same bytes) */
+        pipe = rd__mblur_local_pipe(&cb, x->c->b[0], key, pipe, &specKey, &drawKey);
     }
     rd__set_pipeline(cl, pipe, drawKey);
+    if (kind == FX_CLERP) {
+        rd__mblur_pass_bind(cl, d->blendFix); /* the blend constant FIX / 128 */
+    }
     rd__bind_uniform(cl, 0, r->frameBG);
-    rd__bind_uniform(cl, 1, rd__draw_group(&cb));
+    const RdUniform du = rd__draw_group(&cb);
+    rd__bind_uniform(cl, 1, du);
     rhi_cmd_set_bind_group(cl, 2, g2);
-    rd__replay_draw(cl, 3, 0, 1);
+    /* the paste, the mask and the constant fold with their inside by a
+     * straight-line entry where its gate takes the sprite, the rest by the
+     * entry bound above (rd_glow_straight.c) */
+    if (local || !rd__glow_straight_draw(r, cl, &cb, drawKey, x->tc,
+                                         s_clip.on ? s_clip.rect : r->sc, du, g2)) {
+        rd__replay_draw(cl, 3, 0, 1);
+    }
     if (local) {
         rhi_cmd_local_read_barrier(cl, RHI_LOCAL_READ_BACK);
     }
@@ -818,6 +860,56 @@ static int fxAuraSplitSnap(Replay *r, const RdFxDraw *x)
     return 1;
 }
 
+/* The rc bench's split of the moved paste (rd_aura_cost.h RD_AC_SPLIT): the
+ * rows rd_aura_paste.c proved read only alpha 0 of FEED128 as the alpha
+ * alone (fxAuraSplit's constant fold: a' 0 there, so the move's blend keeps
+ * Cd and stores alpha 0, the bytes the fold writes), the band's rows by
+ * the move's key k, in the open pass.  -1: not taken (no split planned, a
+ * pipeline missing: the whole paste as the move draws it), else whether
+ * anything was drawn (1) */
+static int fxAuraMoveCost(Replay *r, const RdFxDraw *x, const RdPipeKeyInt *k)
+{
+    uint32_t c0, c1;
+    if (rd__aura_cost_mode() != RD_AC_SPLIT) {
+        return -1;
+    }
+    if (!rd__aura_paste_due(x, &c0, &c1)) {
+        /* the row's line says it priced nothing here (rd_aura_cost.h) */
+        rd__aura_cost_kept(RD_AC_SPLIT, "no split planned for the moved paste (rd_aura_paste.c: "
+                                        "no row of its source proven alpha 0, or another form)");
+        return -1;
+    }
+    const uint32_t th = x->tc->th;
+    RdPipeKeyInt kc = *x->key;
+    kc.gs.colorMask = 8; /* the constant fold's key: the alpha alone (rd__fx_enumerate) */
+    RdFxDraw y = *x;
+    RdPostRec p = *x->p;
+    p.rgba[3] = 0;
+    y.p = &p;
+    y.textured = 0;
+    y.src = NULL;
+    y.srcTex = g_rd.dummy;
+    y.steps = 0;
+    uint8_t ident = 0, rgb[3];
+    const bool fold = rd__fx_fold(x->d, p.rgba, &ident, rgb) && (ident & 7u) == 7u;
+    if (c1 > th || c0 >= c1 || !fold || !rd__get_pipeline(k).id || !rd__get_pipeline(&kc).id) {
+        rd__aura_cost_kept(RD_AC_SPLIT, c1 > th || c0 >= c1 ? "its rows outside the target"
+                                        : !fold ? "its blend does not keep RGB at alpha 0"
+                                                : "a pipeline not made");
+        return -1;
+    }
+    (void)rd__aura_cost_take(RD_AC_SPLIT);
+    const uint32_t set = rd__aura_move_flags();
+    const uint32_t clear = RD_FXF_ABE | RD_FXF_DST | RD_FXF_PABE | RD_FXF_FBA;
+    s_many = true; /* more than one sprite into the pass: no last-store promise */
+    fxDrawRows(r, x, k, set, clear, NULL, 0, FX_ALERP, 0, c0);
+    fxDrawRows(r, x, k, set, clear, NULL, 0, FX_ALERP, c1, th);
+    fxDrawRows(r, &y, &kc, 0, RD_FXF_ABE | RD_FXF_DST | RD_FXF_PABE, rgb, 0, FX_CONSTANT, c0, c1);
+    s_many = false;
+    rd__aura_paste_split(c0, c1, th);
+    return 1;
+}
+
 static bool fxPlanDraw(Replay *r, const RdFxDraw *x)
 {
     if (fxGlowFold(r, x)) {
@@ -859,6 +951,56 @@ static bool fxPlanDraw(Replay *r, const RdFxDraw *x)
                 return split != 0;
             }
             return fxDraw(r, x, &k, 0, 0, NULL, 1, FX_LOCAL, NULL, NULL);
+        }
+        /* no local read: the aura's paste in the open pass where its small
+         * passes were drawn at the shadow break (rd_aura_move.c): (Cs a) >>
+         * 7 premultiplied and the factor a = min(As, 128) / 128, the
+         * pipeline adding Cd (1 - a), alpha by the constant */
+        if (rd__aura_move_paste_due(x)) {
+            RdPipeKeyInt k = *x->key;
+            rd__aura_move_key_of(&k);
+            const int split = fxAuraMoveCost(r, x, &k); /* the rc bench's row (rd_aura_cost.h) */
+            if (split >= 0) {
+                rd__aura_move_paste_note(true, x->tc->tw, x->tc->th);
+                return true;
+            }
+            RdFxDraw g = *x;
+            if (x->steps && rd__aura_cost_take(RD_AC_GS_TAPS)) {
+                g.steps = 0; /* the GS's own taps, not the above-1x kernel (priced) */
+            } else if (!x->steps) {
+                rd__aura_cost_kept(RD_AC_GS_TAPS, "the moved paste reads FEED128 by the GS's "
+                                                  "own taps already (no above-1x kernel)");
+            }
+            if (rd__aura_cost_take(RD_AC_UNBLENDED)) {
+                k.gs.blend = RD_BLEND_COUNT; /* the blend off (priced) */
+                k.gs.nodual = 0;
+            }
+            const bool drew = fxDraw(r, &g, &k, rd__aura_move_flags(),
+                                     RD_FXF_ABE | RD_FXF_DST | RD_FXF_PABE | RD_FXF_FBA, NULL, 0,
+                                     FX_ALERP, NULL, NULL);
+            rd__aura_move_paste_note(drew, x->tc->tw, x->tc->th);
+            if (drew) {
+                return true;
+            }
+        }
+        /* no local read: the motion blur by the constant blend in the open
+         * pass (rd_mblur_pass.c), not its swap: (Cs FIX) >> 7 premultiplied
+         * (FXF_OUT_PREMUL with Cd's term 0), the pipeline adding Cd (1 -
+         * FIX / 128) */
+        const int mp = rd__mblur_pass_why(x);
+        if (mp == RD_MP_WHY_DRAWN) {
+            RdPipeKeyInt k = *x->key;
+            rd__mblur_pass_key_of(&k);
+            rd__adreno_clerp_key(&k, x->tc->tw, x->tc->th); /* the rc bench's adreno row */
+            const bool drew =
+                fxDraw(r, x, &k, rd__mblur_pass_flags(), RD_FXF_ABE | RD_FXF_DST | RD_FXF_PABE,
+                       NULL, 0, FX_CLERP, NULL, NULL);
+            rd__mblur_pass_note(drew ? RD_MP_WHY_DRAWN : RD_MP_WHY_PIPE, x->tc->tw, x->tc->th);
+            if (drew) {
+                return true;
+            }
+        } else {
+            rd__mblur_pass_note(mp, x->tc->tw, x->tc->th);
         }
         const int split = fxAuraSplitSnap(r, x); /* no local read: the band's snapshot */
         if (split >= 0) {
@@ -947,12 +1089,20 @@ uint32_t rd__fx_enumerate(RdPipeKeyInt *out, uint32_t max, uint32_t n)
             }
         }
     }
+    /* the motion blur on the local read by its own entry (rd_mblur_local.c) */
+    if (local && dstForms) {
+        n = rd__mblur_local_keys(out, max, n);
+    }
     /* the glow's paste by its own entry (rd_paste_spec.c): fx_paste_ps's
      * twin of the premultiplied add at Z ALWAYS without the Z write, where
      * its module is made */
     if (frame && dstForms) {
         n = rd__paste_spec_keys(out, max, n);
     }
+    /* the motion blur by the constant blend (rd_mblur_pass.c) */
+    n = rd__mblur_pass_keys(out, max, n);
+    /* the aura's paste by the As blend (rd_aura_move.c) */
+    n = rd__aura_move_keys(out, max, n);
     return n;
 }
 
@@ -1078,7 +1228,9 @@ int rd__sprite_above1x(const Replay *r, const RdDrawPass *dp, const DrawSetup *d
         }
         return 0;
     }
-    return 1;
+    /* the rc bench's row (rd_post_cost.h): the softening's read of SCENE
+     * into AA0 by one bilinear tap, as at 1x */
+    return rd__post_cost_soft_one_tap(ds->tc) ? 0 : 1;
 }
 
 /* -------------------------------------------- the reduction's black sprite

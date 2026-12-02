@@ -11,6 +11,9 @@
 //   blit_scene_ps the present's box blit reading SCENE where the reduction
 //                was not drawn, and DISPLAY drawn from SCENE on demand
 //                (port/render/rd_present_scene.c)
+//   soft_fold_ps the reduction's DISPLAY with the screen softening's
+//                composite applied to each SCENE texel it reads
+//                (port/render/rd_soft_fold.c)
 //   aa_reduce_ps the supersampled DISPLAY box-averaged to the present box
 //   flick_tiles_ps a release candidate's flicker watch: the presented
 //                picture (DISPLAY, or SCENE through the reduction's steps)
@@ -180,6 +183,106 @@ float4 blit_scene_ps(BlitVSOut i) : SV_Target0
         c.rgb = saturate(tone_adjust(c.rgb, g_param));
     }
     return c;
+}
+
+// soft_fold_ps (port/render/rd_soft_fold.c; docs/port/RENDER_PERF.md "The
+// softening in the reduction"): the reduction's texel of DISPLAY with the
+// screen softening's composite applied to the SCENE texel it reads, so the
+// composite's own pass on SCENE is not drawn.  t1 SCENE, read by Load: the
+// reduction's sample of DISPLAY texel x, y is the centre of SCENE texel
+// q = (x, y) + g_scale.xy (a whole offset), clamped to SCENE as the
+// reduction's CLAMP holds it.  t2 and t3 the composites' textures (AA1 and
+// AA0, the PS2's sizes), drawn first and second, sampled with s1 (the
+// composites' own sampler) where each composite's sprite puts SCENE texel
+// q: normalised (q.x A + B, q.y C + D), the first's map in g_param, the
+// second's in g_uvRect (A, B, C, D each).  g_blend.x: the first's FIX in
+// bits 0..7, the second's in 8..15, the blend's rounding in 16..23 (64: the
+// fixed-function blend; 0: the GS's floor), bits 24
+// and 25 which of the two are drawn.  Each composite's texel goes through
+// its texture function with its vertex colour (g_blend.y, g_blend.z: R | G
+// << 8 | B << 16 | A << 24) and flags (g_mode.z, g_mode.w: DF_DECAL,
+// DF_TCC_RGBA, DF_FBA), then its lerp onto the texel in the blender's
+// arithmetic (soft_fold_blend_ch: the factor FIX / 128 as an 8-bit level,
+// one rounding of the sum), the alpha the source's (the GS does not blend
+// it).  Then the reduction's g as
+// blit_scene_ps's: the fades fold's steps (DF_FOLD: g_aux0, g_aux1.x the
+// count, rounding and bar flags, .y their alphas, .z the bars' SCENE rows at
+// the texel's row q.y), the texture function with the tint (g_col,
+// g_mode.x).  The settle of a SCENE owed its softening draws this entry
+// into SCENE from a copy of it: offset 0, no step, the tint 0x80 under
+// MODULATE with TCC (the identity).  g_aux1.w stays 0 (blit_vs's turns).
+Texture2D<float4> g_softFirst : ICO_REG(t2, 2);
+Texture2D<float4> g_softSecond : ICO_REG(t3, 2);
+
+// a composite's texel after its texture function, FBA's MSB added
+uint4 soft_fold_texel(float4 tf, uint col, uint flags)
+{
+    const uint4 t = uint4(floor(tf * 255.0 + 0.5));
+    const uint4 c = uint4(col & 255u, (col >> 8) & 255u, (col >> 16) & 255u, col >> 24);
+    uint4 s = gs_texture_function(t, c, flags);
+    if ((flags & DF_FBA) != 0u) {
+        s.a |= 0x80u;
+    }
+    return s;
+}
+
+// One channel of a composite's lerp of cs onto cd at FIX k.  r 0 (the
+// exact blend): the GS's floor, ((cs - cd) k >> 7) + cd.  Else the
+// fixed-function blender's arithmetic as the composite's pass gets it: the
+// factor k / 128 (dual-source c1, or the two-pass colour pass's alpha) held
+// as the 8-bit level f = k 255 / 128 to the nearest (k 64: 128), then
+// cs f / 255 + cd (255 - f) / 255 rounded once to the nearest level (no
+// ties: 255 is odd).  rd_soft_fold.c rd__soft_fold_lerp is the same on the
+// CPU; the start-up check holds the device to it.
+uint soft_fold_blend_ch(uint cs, uint cd, uint k, int r)
+{
+    if (r == 0) {
+        return (uint)(((((int)cs - (int)cd) * (int)k) >> 7) + (int)cd);
+    }
+    const uint f = (k * 255u + 64u) >> 7;
+    return (cs * f + cd * (255u - f) + 127u) / 255u;
+}
+
+// the composite's lerp of source s onto the texel d at FIX k, rounding r
+uint4 soft_fold_lerp(uint4 d, uint4 s, uint k, int r)
+{
+    return uint4(soft_fold_blend_ch(s.r, d.r, k, r), soft_fold_blend_ch(s.g, d.g, k, r),
+                 soft_fold_blend_ch(s.b, d.b, k, r), s.a);
+}
+
+float4 soft_fold_ps(BlitVSOut i) : SV_Target0
+{
+    uint w, h;
+    g_texture.GetDimensions(w, h);
+    const int2 last = int2(int(max(w, 1u)), int(max(h, 1u))) - int2(1, 1);
+    const int2 q = clamp(int2(i.pos.xy) + int2(g_scale.xy), int2(0, 0), last);
+    uint4 t = uint4(floor(g_texture.Load(int3(q, 0)) * 255.0 + 0.5));
+    const float2 qf = float2(q);
+    const uint b = g_blend.x;
+    const int r = int((b >> 16) & 255u);
+    [branch] if ((b & 0x1000000u) != 0u) {
+        const float2 uv = float2(qf.x * g_param.x + g_param.y, qf.y * g_param.z + g_param.w);
+        const float4 tf = g_softFirst.SampleLevel(g_sampler, uv, 0.0);
+        t = soft_fold_lerp(t, soft_fold_texel(tf, g_blend.y, g_mode.z), b & 255u, r);
+    }
+    [branch] if ((b & 0x2000000u) != 0u) {
+        const float2 uv = float2(qf.x * g_uvRect.x + g_uvRect.y, qf.y * g_uvRect.z + g_uvRect.w);
+        const float4 tf = g_softSecond.SampleLevel(g_sampler, uv, 0.0);
+        t = soft_fold_lerp(t, soft_fold_texel(tf, g_blend.z, g_mode.w), (b >> 8) & 255u, r);
+    }
+    [branch] if ((g_mode.x & DF_FOLD) != 0u) {
+        const uint meta = g_aux1.x, alphas = g_aux1.y, bars = g_aux1.z;
+        const int fr = (meta & 8u) != 0u ? 64 : 0;
+        [loop] for (uint k = 0u; k < (meta & 7u); k++) {
+            // step k without a dynamic index into the constant block (FXC)
+            const uint s = k == 0u ? g_aux0.x : (k == 1u ? g_aux0.y : (k == 2u ? g_aux0.z : g_aux0.w));
+            if (gs_fold_applies(k, meta, bars, q.y)) {
+                t = uint4(gs_fold_ch(s, 0u, t.r, fr), gs_fold_ch(s, 1u, t.g, fr),
+                          gs_fold_ch(s, 2u, t.b, fr), (alphas >> (8u * k)) & 255u);
+            }
+        }
+    }
+    return float4(gs_texture_function(t, g_col, g_mode.x)) * (1.0 / 255.0);
 }
 
 // box_reduce_ps (rd_replay.c doShadowResolve): the exact box
@@ -567,156 +670,11 @@ float depth_down_at(float2 at)
 // there) per output texel, the count n of cracks written as (n & 255,
 // n >> 8) / 255 in R and G of an RGBA8 target (the filled pixels, read back
 // by rd_crack_fill.c for its counters).
-#define CRACK_REACH_MAX 3
-#define CRACK_BLOCK 16
-
 Texture2D<float> g_crackDepth : ICO_REG(t1, 2);
 
-// texel q of the depth copy z, 0 (unwritten) outside it
-float crack_depth(Texture2D<float> z, int2 q, int2 size)
-{
-    int2 c = clamp(q, int2(0, 0), size - int2(1, 1));
-    float v = z.Load(int3(c, 0));
-    bool inside = q.x >= 0 && q.y >= 0 && q.x < size.x && q.y < size.y;
-    return inside ? v : 0.0;
-}
-
-// depth dq in front of depth dp: written, and nearer by more than the share
-// of dq (any written texel in front of depth 0)
-bool crack_front(float dq, float dp, float share)
-{
-    return dq > 0.0 && dq - dp > dq * share;
-}
-
-// the distance (1..reach) to the first texel from p by step in front of
-// depth dp, 0 none; d its depth
-int crack_end(Texture2D<float> z, int2 p, int2 step, int reach, int2 size, float dp, float share,
-              out float d)
-{
-    int found = 0;
-    d = 0.0;
-    [unroll] for (int k = CRACK_REACH_MAX; k >= 1; k--) {
-        if (k <= reach) { // the taps past the reach not read
-            float dk = crack_depth(z, p + step * k, size);
-            if (crack_front(dk, dp, share)) {
-                found = k;
-                d = dk;
-            }
-        }
-    }
-    return found;
-}
-
-// a texel in front of depth dp at most h (0..2) from p along step, either
-// side (crack_at's early leave)
-bool crack_near(Texture2D<float> z, int2 p, int2 step, int h, int2 size, float dp, float share)
-{
-    bool hit = false;
-    [unroll] for (int k = 1; k <= (CRACK_REACH_MAX + 1) / 2; k++) {
-        if (k <= h && !hit) {
-            hit = crack_front(crack_depth(z, p - step * k, size), dp, share) ||
-                  crack_front(crack_depth(z, p + step * k, size), dp, share);
-        }
-    }
-    return hit;
-}
-
-// a drawn texel of depth dp, the ends a texels before it (depth da) and b
-// after it (db) along step: behind both by a step in depth, not on a surface
-bool crack_behind(Texture2D<float> z, int2 p, int2 step, int a, int b, float da, float db,
-                  float dp, int2 size, float share)
-{
-    float drop = min(da, db) - dp;
-    if (abs(da - db) > 0.5 * drop) {
-        return false;
-    }
-    // each end's surface carried on to the texel: the end and the texel beyond it
-    float ea = da + (da - crack_depth(z, p - step * (a + 1), size)) * float(a);
-    float eb = db + (db - crack_depth(z, p + step * (b + 1), size)) * float(b);
-    float e = min(ea, eb);
-    return e - dp > e * share;
-}
-
-#ifdef CRACK_REACH_1
-// crack_fill1_ps's crack_at (CRACK_REACH_1: the reach is 0 or 1 on each axis,
-// 2x on a whole scale): a run of one texel has the immediate neighbours for
-// its ends, so the decision below is crack_at's with l = r = u = d = 1 and
-// reads nothing farther than crack_behind does. The four neighbours are read
-// first and a texel with no pair of them in front of it along an enabled axis
-// (every ordinary surface texel) is left at once.
-bool crack_at(Texture2D<float> z, int2 p, int2 size, int2 reach, float share, out int2 from)
-{
-    from = p;
-    float dp = crack_depth(z, p, size);
-    float dl = crack_depth(z, p + int2(-1, 0), size);
-    float dr = crack_depth(z, p + int2(1, 0), size);
-    float du = crack_depth(z, p + int2(0, -1), size);
-    float dd = crack_depth(z, p + int2(0, 1), size);
-    bool hx = reach.x >= 1 && crack_front(dl, dp, share) && crack_front(dr, dp, share);
-    bool hy = reach.y >= 1 && crack_front(du, dp, share) && crack_front(dd, dp, share);
-    if (!hx && !hy) {
-        return false;
-    }
-    if (hx && (dp == 0.0 || crack_behind(z, p, int2(1, 0), 1, 1, dl, dr, dp, size, share))) {
-        from = p + int2(-1, 0);
-        return true;
-    }
-    if (hy && (dp == 0.0 || crack_behind(z, p, int2(0, 1), 1, 1, du, dd, dp, size, share))) {
-        from = p + int2(0, -1);
-        return true;
-    }
-    return false;
-}
-#else
-// p a crack of the depth copy z: from the texel it takes
-bool crack_at(Texture2D<float> z, int2 p, int2 size, int2 reach, float share, out int2 from)
-{
-    from = p;
-    float dp = crack_depth(z, p, size);
-    if ((g_mode.x & 4u) != 0u) {
-        // EARLY (g_mode.x bit 2): a run on an axis of reach R has ends l and r
-        // away with l + r - 1 <= R, so one of them at most (R + 1) / 2 away;
-        // no texel in front that close on either side, no run on the axis
-        bool nx, ny;
-        [branch] if ((g_mode.x & 8u) != 0u && reach.x <= 2 && reach.y <= 2 && p.x >= 1 &&
-                     p.y >= 1 && p.x <= size.x - 2 && p.y <= size.y - 2) {
-            // GATHER (bit 3, CRACKGATHER): the four neighbours by two gathers,
-            // the 2x2 quads whose corner is the texel's top left (left,
-            // centre, up) and its bottom right (down, right, centre): the
-            // texels' own values, away from the edges (where crack_depth's 0
-            // outside is not the sampler's clamp)
-            const float2 inv = 1.0 / float2(size);
-            const float4 g0 = z.Gather(g_sampler, float2(p) * inv);
-            const float4 g1 = z.Gather(g_sampler, float2(p + int2(1, 1)) * inv);
-            nx = reach.x >= 1 && (crack_front(g0.x, dp, share) || crack_front(g1.z, dp, share));
-            ny = reach.y >= 1 && (crack_front(g0.z, dp, share) || crack_front(g1.x, dp, share));
-        } else {
-            nx = crack_near(z, p, int2(1, 0), (reach.x + 1) / 2, size, dp, share);
-            ny = crack_near(z, p, int2(0, 1), (reach.y + 1) / 2, size, dp, share);
-        }
-        if (!nx && !ny) {
-            return false;
-        }
-    }
-    int run = CRACK_REACH_MAX + 1;
-    float da, db;
-    int l = crack_end(z, p, int2(-1, 0), reach.x, size, dp, share, da);
-    int r = crack_end(z, p, int2(1, 0), reach.x, size, dp, share, db);
-    if (l > 0 && r > 0 && l + r - 1 <= reach.x &&
-        (dp == 0.0 || crack_behind(z, p, int2(1, 0), l, r, da, db, dp, size, share))) {
-        run = l + r - 1;
-        from = p + int2(l <= r ? -l : r, 0);
-    }
-    int u = crack_end(z, p, int2(0, -1), reach.y, size, dp, share, da);
-    int d = crack_end(z, p, int2(0, 1), reach.y, size, dp, share, db);
-    if (u > 0 && d > 0 && u + d - 1 <= reach.y && u + d - 1 < run &&
-        (dp == 0.0 || crack_behind(z, p, int2(0, 1), u, d, da, db, dp, size, share))) {
-        run = u + d - 1;
-        from = p + int2(0, u <= d ? -u : d);
-    }
-    return run <= CRACK_REACH_MAX;
-}
-#endif
+// crack_at and its parts (CRACK_REACH_MAX 3, CRACK_BLOCK 16; fog_lut.hlsl's
+// fog_crack_ps reads the same text)
+#include "crack_test.hlsli"
 
 float4 crack_fill_ps(BlitVSOut i) : SV_Target0
 {

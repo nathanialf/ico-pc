@@ -115,6 +115,7 @@
 #include <string.h>
 
 #include "rd_internal.h"
+#include "rd_start_checks.h"
 #include "rd_early_plan.h" /* rd_early_start_rows: the play record's size */
 #include "rd_health.h"     /* the test's own pictures' stamps */
 #include "rd_mesh.h"
@@ -128,6 +129,9 @@
 #include "rd_onepass.h" /* the one-pass blend's check, after the fast build's */
 #include "rd_vu_zero.h"
 #include "rd_velocity.h"
+#include "rd_zfirst.h"     /* an alpha-test split by depth first, after the native draw's check */
+#include "rd_vu_lean.h"    /* list 0's lean pixel entries, after the native draw's check */
+#include "rd_vu_pm.h"      /* the premultiplied passes' lean entries, after the lean ones */
 #include "shader_consts.h" /* ICO_VU_REC_W */
 
 #define ST_W 256 /* the block, GS pixels */
@@ -850,8 +854,8 @@ static const char kLostBefore[] =
 
 /* runs one attempt's self-test under its name, or skips it when the device
    is already lost */
-static void attemptTest(const char *name, void (*test)(RdTargetRec *), void (*skip)(const char *),
-                        RdTargetRec *t)
+static void attemptTest(RdCheckId id, const char *name, void (*test)(RdTargetRec *),
+                        void (*skip)(const char *), RdTargetRec *t)
 {
     /* the tests' fake (no setting): the device taken as lost here, through
        the rhi's own answer (rhi__test_lost_fake), so the test drives the
@@ -873,7 +877,9 @@ static void attemptTest(const char *name, void (*test)(RdTargetRec *), void (*sk
         return;
     }
     s_attemptTest = name;
+    rd__check_begin(id); /* its place in the start-up checks' order (rd_start_checks.h) */
     test(t);
+    rd__check_end(id);
     s_attemptTest = NULL;
 }
 
@@ -882,11 +888,16 @@ bool rd_vuprepass_selftest(void)
     if (!g_rd.inited || !g_rd.hasDevice) {
         /* the native draw held for the whole run otherwise (rd_native.h) */
         rd__native_selftest_skip("no device for the self-tests");
+        rd__zf_selftest_skip("no device for the self-tests");  /* rd_zfirst.h */
+        rd__vl_selftest_skip("no device for the self-tests");  /* rd_vu_lean.h */
+        rd__vpm_selftest_skip("no device for the self-tests"); /* rd_vu_pm.h */
         return false;
     }
     /* first, whatever the pre-pass: the skin check's start-up probe and its
      * start line (rd_vu_skin_selftest.c; issue 163) */
+    rd__check_begin(RD_CHECK_VU_SKIN);
     (void)rd__vu_skin_selftest();
+    rd__check_end(RD_CHECK_VU_SKIN);
     if (!g_rd.vuPrepass) {
         snprintf(g_rdSumPrepass, sizeof g_rdSumPrepass, "off %s (self-test not run)",
                  g_rd.vuPrepassWhy);
@@ -896,9 +907,30 @@ bool rd_vuprepass_selftest(void)
         rd__fps_selftest_skip("the VU pre-pass is off");     /* rd_fastps.h */
         /* the one-pass blend's check (rd_onepass.h): its frames drawn
            through the programs' own entries, as play draws them here */
-        rd__op_selftest(rd__target_rec(rd_target(RD_TARGET_SCENE).id));
-        /* the native draw's own check (rd_native.h): it needs no pre-pass */
-        rd__native_selftest(rd__target_rec(rd_target(RD_TARGET_SCENE).id));
+        RdTargetRec *sc = rd__target_rec(rd_target(RD_TARGET_SCENE).id);
+        rd__check_begin(RD_CHECK_ONEPASS);
+        rd__op_selftest(sc);
+        rd__check_end(RD_CHECK_ONEPASS);
+        /* the native draw's own check (rd_native.h): it needs no pre-pass;
+           the lean entries' two-way line before it (rd_vu_lean.h) */
+        rd__check_begin(RD_CHECK_VL_TWOWAY);
+        rd__vl_twoway(sc);
+        rd__check_end(RD_CHECK_VL_TWOWAY);
+        rd__check_begin(RD_CHECK_NATIVE);
+        rd__native_selftest(sc);
+        rd__check_end(RD_CHECK_NATIVE);
+        /* an alpha-test split by depth first (rd_zfirst.h): no pre-pass needed */
+        rd__check_begin(RD_CHECK_ZFIRST);
+        rd__zf_selftest(sc);
+        rd__check_end(RD_CHECK_ZFIRST);
+        /* list 0's lean pixel entries (rd_vu_lean.h): no pre-pass needed */
+        rd__check_begin(RD_CHECK_VU_LEAN);
+        rd__vl_selftest(sc);
+        rd__check_end(RD_CHECK_VU_LEAN);
+        /* the premultiplied passes' lean entries (rd_vu_pm.h), after the lean ones */
+        rd__check_begin(RD_CHECK_VU_PM);
+        rd__vpm_selftest(sc);
+        rd__check_end(RD_CHECK_VU_PM);
         rd__vu_zero_start_line();
         return true;
     }
@@ -912,10 +944,14 @@ bool rd_vuprepass_selftest(void)
         rd__fps_selftest_skip("no SCENE target to run it on");
         rd__op_selftest_skip("no SCENE target to run it on");
         rd__native_selftest_skip("no SCENE target to run it on");
+        rd__zf_selftest_skip("no SCENE target to run it on");
+        rd__vl_selftest_skip("no SCENE target to run it on");
+        rd__vpm_selftest_skip("no SCENE target to run it on");
         rd__vu_zero_start_line();
         return true;
     }
     readSabotage();
+    rd__check_begin(RD_CHECK_VU_PREPASS);
     const double t0 = rd__now_ms();
     Verdict v;
     /* the record's write is judged as it starts (rd_vu_record.h): a
@@ -1003,14 +1039,18 @@ bool rd_vuprepass_selftest(void)
     }
     rd__log("VU pre-pass: %s%s) on SCENE %ux%u at %ux%u texels in %.1f ms, record %s", head, v.text,
             t->w, t->h, t->tw, t->th, rd__now_ms() - t0, rec);
+    rd__check_end(RD_CHECK_VU_PREPASS);
     /* the zero-area cull's own (rd_vu_zero_selftest.c), on the pre-pass that
        passed */
     if (v.on) {
-        attemptTest("the zero-area cull's", rd__vu_zero_selftest, rd__vu_zero_selftest_skip, t);
+        attemptTest(RD_CHECK_VU_ZERO, "the zero-area cull's", rd__vu_zero_selftest,
+                    rd__vu_zero_selftest_skip, t);
         /* the discard-free twins' (rd_nodiscard_selftest.c) */
-        attemptTest("the discard-free twins'", rd__nd_selftest, rd__nd_selftest_skip, t);
+        attemptTest(RD_CHECK_NODISCARD, "the discard-free twins'", rd__nd_selftest,
+                    rd__nd_selftest_skip, t);
         /* the fast pixel build's (rd_fastps_selftest.c), after them */
-        attemptTest("the fast pixel build's", rd__fps_selftest, rd__fps_selftest_skip, t);
+        attemptTest(RD_CHECK_FASTPS, "the fast pixel build's", rd__fps_selftest,
+                    rd__fps_selftest_skip, t);
     } else {
         rd__vu_zero_selftest_skip("the VU pre-pass failed its self-test");
         rd__nd_selftest_skip("the VU pre-pass failed its self-test");
@@ -1018,10 +1058,27 @@ bool rd_vuprepass_selftest(void)
     }
     /* the one-pass blend's check (rd_onepass_selftest.c), with the pre-pass,
        the twins and the fast build as play will have them */
-    attemptTest("the one-pass blend's", rd__op_selftest, rd__op_selftest_skip, t);
+    attemptTest(RD_CHECK_ONEPASS, "the one-pass blend's", rd__op_selftest, rd__op_selftest_skip, t);
     /* the native draw's own check (rd_native_selftest.c), last: every other
        attempt held off in its replays as in play's self-tests */
-    attemptTest("the native draw's", rd__native_selftest, rd__native_selftest_skip, t);
+    /* the lean entries' two-way line (rd_vu_lean.h): the native draw's check
+       drawn without and with their modules made, before its own run */
+    rd__check_begin(RD_CHECK_VL_TWOWAY);
+    rd__vl_twoway(t);
+    rd__check_end(RD_CHECK_VL_TWOWAY);
+    attemptTest(RD_CHECK_NATIVE, "the native draw's", rd__native_selftest, rd__native_selftest_skip,
+                t);
+    /* an alpha-test split by depth first (rd_zfirst.h), with every other
+       attempt in its run state */
+    attemptTest(RD_CHECK_ZFIRST, "the depth-first split's", rd__zf_selftest, rd__zf_selftest_skip,
+                t);
+    /* list 0's lean pixel entries (rd_vu_lean.h), drawn by the native draw
+       where its check passed */
+    attemptTest(RD_CHECK_VU_LEAN, "the lean pixel entries'", rd__vl_selftest, rd__vl_selftest_skip,
+                t);
+    /* the premultiplied passes' lean entries (rd_vu_pm.h), after the lean ones */
+    attemptTest(RD_CHECK_VU_PM, "the premultiplied lean entries'", rd__vpm_selftest,
+                rd__vpm_selftest_skip, t);
     /* its state and the modules of it made, then the in-play judge's line,
        which knows both attempts' states */
     rd__vu_zero_start_line();

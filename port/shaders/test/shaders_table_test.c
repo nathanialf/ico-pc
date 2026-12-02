@@ -65,13 +65,39 @@ static const char *const expectedTiler[] = {"date_clear_ps",    "date_stencil_ps
  * ICO_FX_DST_LOCAL), fx_frame_ps for the glow's paste alone (ICO_FX_PASTE;
  * port/render/rd_paste_spec.c) and sprite_ps for the shadow composites and
  * levels alone (ICO_SPRITE_COMP; port/render/rd_comp_spec.c), with its
- * two-pass twin (ICO_NO_DUAL), and fx_sprite_ps for the reduction alone at
+ * two-pass twin (ICO_NO_DUAL), its DATE form (ICO_SPRITE_COMP_DATE) with
+ * its twin, and fx_sprite_ps for the reduction alone at
  * scale 1 (ICO_FX_REDUCE; port/render/rd_reduce_spec.c), and sprite_ps for
  * the reduction's hardware sprite above 1x (ICO_SPRITE_REDUCE;
  * port/render/rd_reduce_hw.c) with its two-pass twin, and fx_sprite_ps for
  * the motion blur alone (ICO_FX_MBLUR; port/render/rd_mblur_spec.c), and
  * fx_sprite_ps for the constant fold alone (ICO_FX_CONST;
- * port/render/rd_const_spec.c) */
+ * port/render/rd_const_spec.c), and fog_lut_ps after the crack fill in the
+ * fog's own pass (FOG_CRACK; port/render/rd_fog_one.c) with its two-pass
+ * twin, and the motion blur's alone on the local read (ICO_FX_MBLUR with
+ * ICO_FX_DST_LOCAL; port/render/rd_mblur_local.c), and sprite_ps for an
+ * untextured screen draw (ICO_SPRITE_FLAT; port/render/rd_flat_hw.c) with
+ * its two-pass twin, and fx_frame_ps for the glow's mask alone (ICO_FX_FRAME
+ * with ICO_FX_MASK; port/render/rd_mask_spec.c), sprite_ps above 1x
+ * (ICO_SPRITE_A1X; port/render/rd_a1x_hw.c) with its two-pass twin, and
+ * fx_sprite_ps without the blend or the destination read (ICO_FX_PLAIN;
+ * port/render/rd_fx_plain.c), and fx_mblur_ps with the motion blur's forms
+ * (ICO_FX_MB_FORMS; port/render/rd_mblur_forms.c) and its three gathers'
+ * entry (fx_mblur_gather.hlsl; port/render/rd_mblur_gather.c), and fx_sprite_ps with the
+ * blend and the destination read held on (ICO_FX_BLEND;
+ * port/render/rd_fx_blend.c), and vu_np_ps's lean builds for list 0's world
+ * (ICO_VU_LEAN: one entry a form of the alpha test and FBA, each with its
+ * two-pass twin, and the two-pass colour and alpha passes' entries,
+ * ICO_VU_LEAN_ROLE; port/render/rd_vu_lean.c), and one entry a form of the
+ * softening's SCENE into AA0 (ICO_A1X_FORM; port/render/rd_a1x_form.c) and
+ * of the motion blur (ICO_FX_MB_FORM; port/render/rd_mblur_forms.c), and
+ * fx_plain_ps with the area box at fixed taps (ICO_FX_BOX;
+ * port/render/rd_fx_box.c), and the straight-line entries of the aura's
+ * paste and the motion blur (fx_straight.hlsl; port/render/rd_fx_straight.c),
+ * the fog's one case (fog_straight.hlsl; port/render/rd_fog_straight.c), and
+ * the screen sprites, the fold and the present (sprite_straight.hlsl,
+ * blit_straight.hlsl; port/render/rd_sprite_straight.c), and the rc bench's
+ * probe draws (adreno_probe.hlsl; port/render/rd_adreno_rows.c) */
 static const char *const expectedDiet[] = {"vu_np_ps",
                                            "vu_np_ps_nodual",
                                            "vu_texa_np_ps",
@@ -82,18 +108,207 @@ static const char *const expectedDiet[] = {"vu_np_ps",
                                            "fx_paste_ps",
                                            "sprite_comp_ps",
                                            "sprite_comp_ps_nodual",
+                                           "sprite_comp_date_ps",
+                                           "sprite_comp_date_ps_nodual",
                                            "vu_texa_np_ps_dstatt",
                                            "fx_reduce_ps",
                                            "sprite_reduce_ps",
                                            "sprite_reduce_ps_nodual",
                                            "fx_mblur_ps",
-                                           "fx_const_ps"};
+                                           "fx_const_ps",
+                                           "fog_crack_ps",
+                                           "fog_crack_ps_nodual",
+                                           "fx_local_mblur_ps",
+                                           "sprite_flat_ps",
+                                           "sprite_flat_ps_nodual",
+                                           "fx_mask_ps",
+                                           "sprite_a1x_ps",
+                                           "sprite_a1x_ps_nodual",
+                                           "fx_plain_ps",
+                                           "fx_blend_ps",
+                                           "fx_mblur_forms_ps",
+                                           "fx_mblur_gather_ps",
+                                           "vu_np_lean_nd_ps",
+                                           "vu_np_lean_nd_ps_nodual",
+                                           "vu_np_lean_nd_fba_ps",
+                                           "vu_np_lean_nd_fba_ps_nodual",
+                                           "vu_np_lean_s_ps",
+                                           "vu_np_lean_s_ps_nodual",
+                                           "vu_np_lean_s_fba_ps",
+                                           "vu_np_lean_s_fba_ps_nodual",
+                                           "vu_np_lean_a_ps",
+                                           "vu_np_lean_a_ps_nodual",
+                                           "vu_np_lean_a_fba_ps",
+                                           "vu_np_lean_a_fba_ps_nodual",
+                                           "vu_np_lean_b_ps",
+                                           "vu_np_lean_b_ps_nodual",
+                                           "vu_np_lean_b_fba_ps",
+                                           "vu_np_lean_b_fba_ps_nodual",
+                                           "vu_np_lean_nd_col_ps_nodual",
+                                           "vu_np_lean_s_col_ps_nodual",
+                                           "vu_np_lean_a_col_ps_nodual",
+                                           "vu_np_lean_b_col_ps_nodual",
+                                           "vu_np_lean_nd_alp_ps_nodual",
+                                           "vu_np_lean_nd_fba_alp_ps_nodual",
+                                           "vu_np_lean_s_alp_ps_nodual",
+                                           "vu_np_lean_s_fba_alp_ps_nodual",
+                                           "vu_np_lean_a_alp_ps_nodual",
+                                           "vu_np_lean_a_fba_alp_ps_nodual",
+                                           "vu_np_lean_b_alp_ps_nodual",
+                                           "vu_np_lean_b_fba_alp_ps_nodual",
+                                           "sprite_a1x_loads_ps",
+                                           "sprite_a1x_loads_ps_nodual",
+                                           "sprite_a1x_pairs_ps",
+                                           "sprite_a1x_pairs_ps_nodual",
+                                           "sprite_a1x_quads_ps",
+                                           "sprite_a1x_quads_ps_nodual",
+                                           "sprite_a1x_fixed_240x206_ps",
+                                           "sprite_a1x_fixed_240x206_ps_nodual",
+                                           "sprite_a1x_fixed_239x180_ps",
+                                           "sprite_a1x_fixed_239x180_ps_nodual",
+                                           "sprite_a1x_fixed_380x161_ps",
+                                           "sprite_a1x_fixed_380x161_ps_nodual",
+                                           "fx_mblur_direct_ps",
+                                           "fx_mblur_two_ps",
+                                           "fx_mblur_one_ps",
+                                           "fx_box9x13_ps",
+                                           "fx_straight_aura_ps",
+                                           "fx_straight_mblur_ps",
+                                           "fog_straight_ps",
+                                           "sprite_straight_tex_ps",
+                                           "sprite_straight_tex_ps_nodual",
+                                           "sprite_straight_tex_fix_ps",
+                                           "sprite_straight_tex_fix_ps_nodual",
+                                           "sprite_straight_date_gt_ps",
+                                           "sprite_straight_date_gt_ps_nodual",
+                                           "sprite_straight_date_gt_asf_ps_nodual",
+                                           "sprite_straight_flat_ps",
+                                           "sprite_straight_flat_ps_nodual",
+                                           "sprite_straight_flat_fix_ps",
+                                           "sprite_straight_flat_fix_ps_nodual",
+                                           "sprite_straight_flat_asf_ps_nodual",
+                                           "blit_copy_ps",
+                                           "blit_copy_tone_ps",
+                                           "soft_fold_one_ps",
+                                           "soft_fold_two_ps",
+                                           "fx_paste_straight_ps",
+                                           "fx_mask_straight_ps",
+                                           "fx_const_straight_ps",
+                                           "aa0_rows9_ps",
+                                           "aa0_rows13_ps",
+                                           "aa0_col8_ps",
+                                           "aa0_col8_ps_nodual",
+                                           "aa0_col13_ps",
+                                           "aa0_col13_ps_nodual",
+                                           "adreno_const_ps",
+                                           "adreno_point_ps",
+                                           "adreno_bilinear_ps",
+                                           "fx_aura_rows16_ps",
+                                           "fx_aura_rows24_ps",
+                                           "soft_fold_one_fades_ps",
+                                           "soft_fold_two_fades_ps",
+                                           "vu_np_pm_nd_ps",
+                                           "vu_np_pm_s_ps",
+                                           "vu_np_pm_a_ps",
+                                           "vu_np_pm_b_ps",
+                                           "vu_np_pm_lod_nd_ps",
+                                           "vu_np_pm_lod_s_ps",
+                                           "vu_np_pm_lod_a_ps",
+                                           "vu_np_pm_lod_b_ps",
+                                           "vu_np_pmfix_nd_ps",
+                                           "vu_np_pmfix_s_ps",
+                                           "vu_np_pmfix_a_ps",
+                                           "vu_np_pmfix_b_ps",
+                                           "vu_np_pmfix_lod_nd_ps",
+                                           "vu_np_pmfix_lod_s_ps",
+                                           "vu_np_pmfix_lod_a_ps",
+                                           "vu_np_pmfix_lod_b_ps",
+                                           "menu_tex_ps",
+                                           "menu_tex_ps_nodual",
+                                           "menu_sheet2_ps",
+                                           "menu_sheet2_ps_nodual",
+                                           "menu_sheet3_ps",
+                                           "menu_sheet3_ps_nodual",
+                                           "menu_sheet4_ps",
+                                           "menu_sheet4_ps_nodual",
+                                           "shadow_count_straight3_ps",
+                                           "shadow_count_straight4_ps",
+                                           "shadow_count_straight5_ps",
+                                           "shadow_count_straight6_ps",
+                                           "vu_pm_lod_s_ps",
+                                           "vu_pm_lod_a_ps",
+                                           "vu_pm_lod_b_ps",
+                                           "vu_pmfix_lod_s_ps",
+                                           "vu_pmfix_lod_a_ps",
+                                           "vu_pmfix_lod_b_ps",
+                                           "fx_paste_lean_ps",
+                                           "fx_mblur_lean_ps",
+                                           "fx_mblur_axis_ps",
+                                           "vu_early_pm_s_ps",
+                                           "vu_early_pm_a_ps",
+                                           "vu_early_pm_b_ps",
+                                           "vu_early_pm_lod_s_ps",
+                                           "vu_early_pm_lod_a_ps",
+                                           "vu_early_pm_lod_b_ps",
+                                           "vu_early_pmfix_s_ps",
+                                           "vu_early_pmfix_a_ps",
+                                           "vu_early_pmfix_b_ps",
+                                           "vu_early_pmfix_lod_s_ps",
+                                           "vu_early_pmfix_lod_a_ps",
+                                           "vu_early_pmfix_lod_b_ps",
+                                           "vu_early_planes_pm_lod_s_ps",
+                                           "vu_early_planes_pm_lod_a_ps",
+                                           "vu_early_planes_pm_lod_b_ps",
+                                           "vu_early_planes_pmfix_lod_s_ps",
+                                           "vu_early_planes_pmfix_lod_a_ps",
+                                           "vu_early_planes_pmfix_lod_b_ps",
+                                           "vu_early_lean_s_ps",
+                                           "vu_early_lean_s_fba_ps",
+                                           "vu_early_lean_a_ps",
+                                           "vu_early_lean_a_fba_ps",
+                                           "vu_early_lean_b_ps",
+                                           "vu_early_lean_b_fba_ps",
+                                           "adreno_mb_d1_ps",
+                                           "adreno_mb_d4_ps",
+                                           "adreno_mb_s1_ps",
+                                           "adreno_mb_d1s1_ps",
+                                           "adreno_mb_full_ps",
+                                           "adreno_mb_nolerp_ps",
+                                           "snap_tile_quad_vs",
+                                           "snap_tile_comp_ps",
+                                           "snap_tile_comp_ps_nodual",
+                                           "fx_aura_alpha_ps",
+                                           "vu_np_pm_nd_ps_nodual",
+                                           "vu_np_pm_s_ps_nodual",
+                                           "vu_np_pm_a_ps_nodual",
+                                           "vu_np_pm_b_ps_nodual",
+                                           "vu_np_pm_lod_nd_ps_nodual",
+                                           "vu_np_pm_lod_s_ps_nodual",
+                                           "vu_np_pm_lod_a_ps_nodual",
+                                           "vu_np_pm_lod_b_ps_nodual",
+                                           "vu_np_pmfix_nd_ps_nodual",
+                                           "vu_np_pmfix_s_ps_nodual",
+                                           "vu_np_pmfix_a_ps_nodual",
+                                           "vu_np_pmfix_b_ps_nodual",
+                                           "vu_np_pmfix_lod_nd_ps_nodual",
+                                           "vu_np_pmfix_lod_s_ps_nodual",
+                                           "vu_np_pmfix_lod_a_ps_nodual",
+                                           "vu_np_pmfix_lod_b_ps_nodual",
+                                           "vu_pm_lod_s_ps_nodual",
+                                           "vu_pm_lod_a_ps_nodual",
+                                           "vu_pm_lod_b_ps_nodual",
+                                           "vu_pmfix_lod_s_ps_nodual",
+                                           "vu_pmfix_lod_a_ps_nodual",
+                                           "vu_pmfix_lod_b_ps_nodual",
+                                           "fog_straight_ps_nodual"};
 
 /* Motion blur: Smooth's accumulator (fx_sprite.hlsl; port/render/rd_blur_smooth.c) */
 static const char *const expectedSmooth[] = {"fx_acc_ps", "fx_acc_resolve_ps"};
 
-/* the crack filler above 1x (blit.hlsl; port/render/rd_crack_fill.c) */
-static const char *const expectedCrack[] = {"crack_fill_ps", "crack_count_ps", "crack_fill1_ps"};
+/* the crack filler above 1x (blit.hlsl; port/render/rd_crack_fill.c), and its
+ * straight-line entries a reach (crack_straight.hlsl; port/render/rd_crack_straight.c) */
+static const char *const expectedCrack[] = {"crack_fill_ps", "crack_count_ps", "crack_fill1_ps",
+                                            "crack_straight_22_ps", "crack_straight_32_ps"};
 
 /* the shadow count's loads-only build (blit.hlsl SHADOW_COUNT_LOAD: no gather
  * in the module, for Direct3D's stencil view; port/render/rd_shadow_one.c) */
@@ -108,6 +323,8 @@ static const char *const expectedTone[] = {"blit_tone_ps", "blit_depth_tone_ps"}
 
 /* the present from SCENE (blit.hlsl; port/render/rd_present_scene.c) */
 static const char *const expectedPresentScene[] = {"blit_scene_ps"};
+/* the softening in the reduction (blit.hlsl; port/render/rd_soft_fold.c) */
+static const char *const expectedSoftFold[] = {"soft_fold_ps"};
 /* the shadow tiles' mask and mark (blit.hlsl; port/render/rd_shadow_tile.c) */
 static const char *const expectedShadowTile[] = {"shadow_tile_mask_ps", "shadow_tile_mark_ps"};
 
@@ -348,6 +565,7 @@ static const char *const expectedNoGlsl[] = {
     "font_sheet_baked_ps_dstatt",
     "font_sheet_ps_dstatt",
     "fx_local_ps",
+    "fx_local_mblur_ps",
     "sprite_aa1_ps_dstatt",
     "sprite_ps_dstatt",
     "sprite_ps_planes_dstatt",
@@ -630,6 +848,14 @@ int main(void)
             failures++;
         }
     }
+    const size_t nSoftFold = sizeof(expectedSoftFold) / sizeof(expectedSoftFold[0]);
+    for (size_t i = 0; i < nSoftFold; i++) {
+        const IcoShaderBlob *b = ico_find_shader(expectedSoftFold[i]);
+        if (!b || b->stage != ICO_SHADER_STAGE_FRAGMENT) {
+            printf("FAIL %s: not in the table as a fragment shader\n", expectedSoftFold[i]);
+            failures++;
+        }
+    }
     const size_t nShadowTile = sizeof(expectedShadowTile) / sizeof(expectedShadowTile[0]);
     for (size_t i = 0; i < nShadowTile; i++) {
         const IcoShaderBlob *b = ico_find_shader(expectedShadowTile[i]);
@@ -806,7 +1032,7 @@ int main(void)
                         nFast + nVariants + nDst + nUint + nTiler + nDiet + nPlanes + nPlain +
                         nPrepass + nBatch + nMerge + nSmooth + nCrack + nShadowLoad + nAuraBox +
                         nBaked + nTone + nFsr1 + nVelocity + nPlainDraw + nStore + nCompute +
-                        nZero + nPresentScene + nShadowTile +
+                        nZero + nPresentScene + nSoftFold + nShadowTile +
                         sizeof(expectedShadowFine) / sizeof(expectedShadowFine[0]) +
                         sizeof(expectedNativeDraw) / sizeof(expectedNativeDraw[0]);
     if (g_icoShaderCount != nAll) {

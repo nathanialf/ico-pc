@@ -28,7 +28,19 @@
  *             for another pair) gives another frame than the full path's, so
  *             the frames test above would catch a stale pairing
  *   centroid  a rigid mesh's centroid kept while its stream is unchanged and
- *             made again after rd_update_vu_mesh */
+ *             made again after rd_update_vu_mesh
+ *   polar     the bones' polar decompositions kept by their nine doubles:
+ *             rd__turn_pose against the same steps through
+ *             rdcb_polar_rotation, bit for bit, over 14000 asks of 5000
+ *             matrices (more than the table's 4096, so entries are taken
+ *             again); a chain of three
+ *             ticks' bones (p0 -> p1, p1 -> p2) takes p1's from the first
+ *             pair and gives rdcb_blend_affine_turn's turns bit for bit;
+ *             nothing kept under ICO_RD_PAIR_EVERY's path
+ *   pivots    64 skinned meshes' bone pivots asked at two presents: all
+ *             made at the first and all kept at the second (the 32-place
+ *             table before kept fewer), the same doubles, the values the
+ *             vertices' weighted centroid; a rewritten stream made again */
 #include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -697,10 +709,224 @@ static void testCentroid(void)
     rd_destroy_vu_mesh(m);
 }
 
+/* --------------------------------------------------------------- polar */
+
+/* rd__turn_pose's steps through rdcb_polar_rotation itself (the made form) */
+static bool poseMade(const double *m, double q[4])
+{
+    double a[3][3], r[3][3];
+    if (!rdcb_is_affine(m)) {
+        return false;
+    }
+    for (int i = 0; i < 3; i++) {
+        for (int j = 0; j < 3; j++) {
+            a[i][j] = m[j * 4 + i];
+        }
+    }
+    if (!rdcb_polar_rotation((const double (*)[3])a, r)) {
+        return false;
+    }
+    if (rdcb_det3((const double (*)[3])r) < 0.0) {
+        for (int i = 0; i < 3; i++) {
+            for (int j = 0; j < 3; j++) {
+                r[i][j] = -r[i][j];
+            }
+        }
+    }
+    rdcb_quat_from_rot((const double (*)[3])r, q);
+    return isfinite(q[0]) && isfinite(q[1]) && isfinite(q[2]) && isfinite(q[3]);
+}
+
+#define POLAR_MATS 5000
+#define POLAR_ASKS (2 * POLAR_MATS + 4000)
+
+static void testPolar(void)
+{
+    static double mats[POLAR_MATS][16];
+    for (int n = 0; n < POLAR_MATS; n++) {
+        const double ax[3] = {rnd() - 0.5, rnd() - 0.5, rnd() - 0.5 + 0.01};
+        const double sc[3] = {0.5 + rnd() * 1.5, 0.5 + rnd() * 1.5, 0.5 + rnd() * 1.5};
+        const double tr[3] = {rnd() * 200 - 100, rnd() * 200 - 100, rnd() * 200 - 100};
+        double d[16];
+        float f[4][4];
+        affine(d, rnd() * 360.0, ax, sc, tr);
+        if (n % 11 == 4) {
+            memset(d + 4, 0, 4 * sizeof(double)); /* singular */
+        }
+        toQw(d, f, mats[n]); /* the doubles of a recorded bone's floats */
+    }
+    uint64_t asked0, kept0, asked1, kept1;
+    rd__polar_counts(&asked0, &kept0);
+    uint32_t differ = 0, failed = 0;
+    for (int ask = 0; ask < POLAR_ASKS; ask++) {
+        if (ask % 40 == 0) {
+            rd__turn_present(); /* a picture: the table's age */
+        }
+        /* each matrix asked twice in a row, then asked again much later
+           (after more matrices than the table holds) */
+        const int n =
+            ask < 2 * POLAR_MATS ? ask / 2 : (int)((uint32_t)ask * 7919u % (uint32_t)POLAR_MATS);
+        double qa[4] = {9, 9, 9, 9}, qb[4] = {9, 9, 9, 9};
+        const bool ra = poseMade(mats[n], qa);
+        const bool rb = rd__turn_pose(mats[n], qb);
+        failed += !ra;
+        if (ra != rb || (ra && memcmp(qa, qb, sizeof(qa)) != 0)) {
+            if (++differ <= 5) {
+                CHECK(0, "ask %d (matrix %d): made %d, through the keep %d", ask, n, ra, rb);
+            }
+        }
+    }
+    rd__polar_counts(&asked1, &kept1);
+    CHECK(differ == 0, "%u of %d poses through the keep not the made ones bit for bit", differ,
+          POLAR_ASKS);
+    CHECK(failed > 0 && failed < POLAR_ASKS, "the asks cover singular matrices (%u)", failed);
+    CHECK(asked1 - asked0 == POLAR_ASKS && kept1 - kept0 >= POLAR_MATS &&
+              kept1 - kept0 < asked1 - asked0,
+          "the keep answered %llu of %llu asks", (unsigned long long)(kept1 - kept0),
+          (unsigned long long)(asked1 - asked0));
+    /* a chain of three ticks: the second pair's prev is the first's cur */
+    const double ax[3] = {0.3, 1, 0.2}, s1[3] = {1, 1.2, 0.9}, t0[3] = {1, 2, 3};
+    double d0[16], d1[16], d2[16], m0[16], m1[16], m2[16];
+    float f0[4][4], f1[4][4], f2[4][4];
+    affine(d0, 10.0, ax, s1, t0);
+    affine(d1, 40.0, ax, s1, t0);
+    affine(d2, 75.0, ax, s1, t0);
+    toQw(d0, f0, m0);
+    toQw(d1, f1, m1);
+    toQw(d2, f2, m2);
+    const double pivot[3] = {0.5, -1, 2};
+    rd__turn_present();
+    const RdTurnPrep *k1 = rd__turn_prep((const float (*)[4])f0, (const float (*)[4])f1, pivot);
+    rd__polar_counts(&asked0, &kept0);
+    rd__turn_present();
+    const RdTurnPrep *k2 = rd__turn_prep((const float (*)[4])f1, (const float (*)[4])f2, pivot);
+    rd__polar_counts(&asked1, &kept1);
+    CHECK(k1 && k2 && asked1 - asked0 == 2 && kept1 - kept0 == 1,
+          "the chain's second pair: %llu asked, %llu kept (2 and 1 expected)",
+          (unsigned long long)(asked1 - asked0), (unsigned long long)(kept1 - kept0));
+    for (int i = 0; k2 && i < 5; i++) {
+        const double t = i * 0.25;
+        double a[16], b[16], da, db, va[3], vb[3];
+        int wa, wb;
+        const int ra = rdcb_blend_affine_turn(m1, m2, t, pivot, NULL, RD_INTERP_TURN_KEEP,
+                                              RD_INTERP_TURN_LONG, a, &da, va, &wa);
+        const int rb =
+            rd__turn_apply(k2, t, NULL, RD_INTERP_TURN_KEEP, RD_INTERP_TURN_LONG, b, &db, vb, &wb);
+        CHECK(ra == rb && ra && memcmp(a, b, sizeof(a)) == 0 && memcmp(&da, &db, sizeof(da)) == 0,
+              "the chain's second pair at t %.2f: kept %d, made %d", t, rb, ra);
+    }
+    /* ICO_RD_PAIR_EVERY's path: nothing asked of the keep */
+    rd__pair_set_every(1);
+    double q[4];
+    rd__polar_counts(&asked0, &kept0);
+    (void)rd__turn_pose(m1, q);
+    rd__polar_counts(&asked1, &kept1);
+    rd__pair_set_every(-1);
+    CHECK(asked1 == asked0 && kept1 == kept0, "ICO_RD_PAIR_EVERY's path asked the keep");
+    printf("rd_interp_pair_test: polar: %d poses compared, %llu asks kept since the start\n",
+           POLAR_ASKS, (unsigned long long)kept1);
+}
+
+/* -------------------------------------------------------------- pivots */
+
+#define PIVOT_MESHES 64
+
+/* three vertices, each bound to bone 0 alone (weight 1), from (dx, -100, 0) */
+static void pivotSkinQw(float (*qw)[4], float dx)
+{
+    static const float pos[3][3] = {
+        {0.0f, -100.0f, 0.0f}, {10.0f, -100.0f, 0.0f}, {0.0f, -90.0f, 0.0f}};
+    memset(qw, 0, 16 * sizeof(qw[0]));
+    const uint32_t tag = 0x8003u;
+    memcpy(&qw[0][0], &tag, 4);
+    for (int k = 0; k < 3; k++) {
+        qw[1 + k * 5][0] = pos[k][0] + dx;
+        qw[1 + k * 5][1] = pos[k][1];
+        qw[1 + k * 5][2] = pos[k][2];
+        qw[1 + k * 5][3] = 1.0f;
+        qw[1 + k * 5 + 3][3] = k == 0 ? 0.0f : 1.0f;
+        const uint32_t addr = 16u;
+        memcpy(&qw[1 + k * 5 + 2][0], &addr, 4);
+        qw[1 + k * 5 + 2][1] = 1.0f;
+        memcpy(&qw[1 + k * 5 + 2][2], &addr, 4);
+    }
+}
+
+static RdMesh pivotSkin(float dx)
+{
+    float qw[16][4];
+    pivotSkinQw(qw, dx);
+    const RdVuBatchDesc bd = {0, 0, 0};
+    RdVuMeshDesc md;
+    memset(&md, 0, sizeof(md));
+    md.qw = (const float (*)[4])qw;
+    md.qwCount = 16;
+    md.qwPerVertex = RD_VU_QW_SKIN;
+    md.batchCount = 1;
+    md.batches = &bd;
+    return rd_create_vu_mesh(&md);
+}
+
+/* bone 0's pivot is (10 / 3 + dx, -290 / 3, 0) of weight 3, bone 1 none */
+static bool pivotAt(const double (*p)[4], float dx)
+{
+    return p && fabs(p[0][0] - (10.0 / 3.0 + dx)) < 1e-9 && fabs(p[0][1] + 290.0 / 3.0) < 1e-9 &&
+           p[0][2] == 0.0 && p[0][3] == 3.0 && p[1][3] == 0.0;
+}
+
+static void testPivots(void)
+{
+    static double first[PIVOT_MESHES][4];
+    RdMesh m[PIVOT_MESHES];
+    for (int i = 0; i < PIVOT_MESHES; i++) {
+        m[i] = pivotSkin((float)i);
+        CHECK(m[i].id != 0, "skinned mesh %d", i);
+    }
+    uint64_t made0, kept0, made1, kept1, made2, kept2;
+    rd__interp_pivot_counts(&made0, &kept0);
+    rd__interp_pivots_present();
+    for (int i = 0; i < PIVOT_MESHES; i++) {
+        const double (*p)[4] = rd__interp_skin_pivots(m[i].id);
+        CHECK(pivotAt(p, (float)i), "mesh %d: its pivot the vertices' centroid", i);
+        if (p) {
+            memcpy(first[i], p[0], sizeof(first[i]));
+        }
+    }
+    rd__interp_pivot_counts(&made1, &kept1);
+    rd__interp_pivots_present();
+    int same = 0;
+    for (int i = 0; i < PIVOT_MESHES; i++) {
+        const double (*p)[4] = rd__interp_skin_pivots(m[i].id);
+        same += p && memcmp(first[i], p[0], sizeof(first[i])) == 0;
+    }
+    rd__interp_pivot_counts(&made2, &kept2);
+    CHECK(made1 - made0 == PIVOT_MESHES && kept1 == kept0,
+          "the first present: %llu made, %llu kept", (unsigned long long)(made1 - made0),
+          (unsigned long long)(kept1 - kept0));
+    CHECK(kept2 - kept1 == PIVOT_MESHES && made2 == made1 && same == PIVOT_MESHES,
+          "the second present: %llu kept, %llu made (%d and 0 expected), %d the same",
+          (unsigned long long)(kept2 - kept1), (unsigned long long)(made2 - made1), PIVOT_MESHES,
+          same);
+    /* a rewritten stream: made again, moved */
+    float qw[16][4];
+    pivotSkinQw(qw, 500.0f);
+    CHECK(rd_update_vu_mesh(m[3], (const float (*)[4])qw), "mesh 3 rewritten");
+    rd__interp_pivots_present();
+    CHECK(pivotAt(rd__interp_skin_pivots(m[3].id), 500.0f), "mesh 3's pivot moved with its stream");
+    uint64_t made3, kept3;
+    rd__interp_pivot_counts(&made3, &kept3);
+    CHECK(made3 - made2 == 1 && kept3 == kept2, "after the rewrite: %llu made, %llu kept",
+          (unsigned long long)(made3 - made2), (unsigned long long)(kept3 - kept2));
+    for (int i = 0; i < PIVOT_MESHES; i++) {
+        rd_destroy_vu_mesh(m[i]);
+    }
+}
+
 int main(void)
 {
     printf("rd_interp_pair_test\n");
     testTurn();
+    testPolar();
     if (!rd__init_record_only(512, 512)) {
         printf("rd_interp_pair_test: no context\n");
         return 1;
@@ -715,6 +941,7 @@ int main(void)
     testRefused();
     testStale();
     testCentroid();
+    testPivots();
     rd_destroy_vu_mesh(s_rigid);
     rd_destroy_vu_mesh(s_skin);
     rd_shutdown();

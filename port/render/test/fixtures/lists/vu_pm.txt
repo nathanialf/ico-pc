@@ -1,0 +1,16 @@
+# rd_vu_pm_ab, rd_vu_pm_selftest and rd_vu_pm_sabotage (port/render/test/rd_vu_pm_ab.cmake): the
+# additive and subtractive VU passes by the premultiplied lean entries (port/render/rd_vu_pm.c)
+# against vu_np_ps, at the Pixel 4 XL's setting (Enhanced 3040x1440 Full height) with the native
+# draw on (ICO_RD_NATIVE_DRAW=1).  A name a line, no QUANTITY words: each fixture's passes through
+# the entries are the test's report (over the list at least one is required).  Read from the
+# fixtures' commands by a build-host script (FOG5's fixlod.py: the VU draws on SCENE with ABE and
+# mode 0, 1, 5 or 6, by the bound texture's levels, AFAIL, the Z write and FBA).
+#
+# the title's lamps without a shadow volume: 27 Cs FIX + Cd meshes in list 5 (24 on a texture with
+# GS levels, TEX1 MMIN 5 MXL 2), AFAIL FB_ONLY with the Z write off; one Cs As + Cd mesh in list 2
+# with the Z write on (the split's two passes)
+fx-lamps-novolume
+# the deja vu frame: Cs FIX + Cd and Cd - Cs FIX in list 5, 17 under AFAIL RGB_ONLY (the split)
+fx-deja
+# a phone frame of rc4: Cs As + Cd in list 2 with FBA (refused) and on GS levels (L2, L3)
+fx-phone-7583

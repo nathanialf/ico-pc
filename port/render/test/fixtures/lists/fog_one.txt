@@ -1,0 +1,26 @@
+# rd_fog_one_ab and rd_fog_one_sabotage (port/render/test/rd_fog_one_ab.cmake): the fog in
+# one pass at the Pixel 4 XL's setting (a tile-based GPU without the local read): the depth
+# read in place against its copy (the same bytes), the crack fill in the fog's own pass
+# against its own pass after lists 4-6 (held to the gate, rd_fog_one.h RD_FOG_FILL_GATE_*).
+# A name a line: a frame whose list 4 fogs SCENE reading SCENE's depth (RDC_POST_STUB of
+# RD_POST_FOG with SCENE the colour target, read from the fixtures' commands: fx-phone-4657
+# list 4 command 50, fx-boot-0200 list 4 command 42), each with draws on SCENE after the fog in
+# lists 4-6 (55 and 4), where the two places of the fill may differ.  The test asserts each
+# replay fogs (its own count of fogs seen), not a declared property.
+#
+# outside:p4xl:LEVELS:WIDE:FAILING (rd_fixture_list_props.cmake rd_fixture_gate_outside): the crack
+# fill in the fog's pass is outside its gate on that fixture, the reason the fill is off by
+# default (rd_fog_one.h): the test wants it outside the gate and within this bound
+# (png_dirs_diff's largest channel difference, most wide pixels in an image, images failing), so
+# worse fails and within the gate fails too (then take the word off: the fixture holds, and the
+# default is to be reconsidered).  A fixture without the word must hold the gate.  The numbers:
+# rd_fog_one_ab on lavapipe in the int-linux-x64 merge check of 2026-12-02 (its log
+# fail-SET8-5/rd_fog_one_ab.txt), the form as it is there.
+#
+# the PowerVR phone's F12 frame of 2026-10-28 (play: the fill in a pass of its own there);
+# outside: SCENE, DISPLAY and PRESENT fail it on a 2 x 2 block of wide pixels (14, 14 and 24 wide,
+# the largest 118, 112 and 52), FEED128 within it (2 pixels by 1), the other 15 targets the same
+fx-phone-4657 outside:p4xl:118:24:3
+# the title's castle with the sun's fans (the fill after the glow's alpha at 2x); held the gate
+# in that run (its 19 targets the same bytes): no outside word
+fx-boot-0200

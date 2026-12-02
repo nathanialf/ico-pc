@@ -446,7 +446,19 @@ passes, the same bytes in every target:
   near the eye putting a corner of its bound behind it.) A lamp whose box is not known names its
   part once (`rd: lamps: a lamp's screen box not known: <why> (command type T at ordinal O, mesh
   "N" of V vertices, program P code C clip mode M, B vertices behind the eye; frame F) ...`) and
-  in the 10 s line's last clause (`boxes not known: k <why>, ...`). Outside it WORK2 already holds (0, 0, 0, 0): the tracker
+  in the 10 s line's last clause (`boxes not known: k <why>, ...`). A lamp with a vertex at or
+  behind the eye (codes 32 and 36; the phone's opening, mesh `st26a_near`, in 45 to 100 % of its
+  lamps pictures) takes its box from its triangles instead (`rd__lamps_clip_box`, a budget of
+  16,384 triangles a picture): each triangle of the mesh's index list in homogeneous
+  coordinates, clipped in double to the four planes of the target's edges moved out by the
+  corners' error (the shader's float error of h and the GS's rounding as homogeneous offsets),
+  the hull of the clipped corners' interval projections (every point the GPU draws of the
+  triangle on the target, its own clip at the eye's plane included, lies there; a triangle
+  through the eye itself still refuses). Once `rd: lamps: a lamp's screen box from its
+  triangles clipped at WORK2's edges (mesh "N" ...; K such lamps; frame F): every lamp's box
+  known in this picture (reported once)`; the 10 s line ends `; every lamp's box known in K of
+  N lamps pictures (C with a lamp behind the eye, its box from its triangles clipped at WORK2's
+  edges)`, and `rd_replay_tool --stats` prints `stats: lamps boxes: ...` the same. Outside it WORK2 already holds (0, 0, 0, 0): the tracker
   holds the region a confirmed lamps pass may have lit (its lamps' boxes), every other texel
   stored as (0, 0, 0, 0) by that pass, and the area covers that region, so the texels it leaves
   are the fill's colour before and after. SCENE's depth outside the area is untouched by the
@@ -964,7 +976,10 @@ In the reduction:
 SCENE then holds the picture without the sprites (its pass dump differs by design,
 [WORK_BUFFERS.md](WORK_BUFFERS.md#the-store-plan)); DISPLAY, the present and the next frames read
 DISPLAY. A reduction that does not take a planned fold (a way the plan does not foresee) leaves the
-frame without the sprites; it is logged and the fold is off from then on. With the menus up (the
+frame without the sprites; it is logged and the fold is off from then on (not during an rc
+bench frame, `rd__fold_bench_hold`: a row that passes over or leaves out the reduction then
+lacks the sprites in its own replays alone, and the fold, and the softening's fold, stay on for
+the frame's other rows and its baseline, as in play). With the menus up (the
 pause menu's layout drawn after the fade) or film noise, the keep sprite or text drawn into SCENE
 after the sprites, nothing folds. The saving on a tiler is the list 11 pass's load and store of
 SCENE's colour and depth only when list 11 then has no other draw; elsewhere one full-frame draw.
@@ -993,6 +1008,7 @@ rd: fades fold: list 11's last sprites are drawn into SCENE: two steps between l
 rd: fades fold: list 11's last sprites are drawn into SCENE: a step between two levels after the hardware filter (above 1x), whose rounding is not the sprite's (frame 720; the first 8, then every 100th: 3 so far)
 rd: fades fold: SCENE's depth is read in list 11 before this replay clears it (frame 1234): the letterbox bars, which write it, are drawn into SCENE from now on (reported once)
 rd: fades fold: the reduction took another way (the hardware sprite, not as planned): frame 1234's picture lacks list 11's last 3 sprites; the fold is off from now on
+rd: fades fold: a bench row's walk did not take the planned fold (no reduction sprite reached): that row's picture lacks what the fold applies; the fold stays on for the frame's other rows and its baseline, as in play (reported once a bench frame)
 ```
 
 ctest `rd_fades_fold` (the step against the GS blend, rd_gsbase's fade, brightness and letterbox
@@ -1556,7 +1572,8 @@ staircase along a slanted edge). Now, up to the release's cap of 3 texels a GS p
 at 2.8125 x 2.41, and the tests' 3 x 3; the levels' cost grows about as the scale's fourth power
 and nothing above it was measured on hardware; above it the PS2's sizes, the release before's shadow, the
 reason `scale` and `rd: shadow levels: the PS2's sizes: the scene at CxC texels a GS pixel, above
-the cap of 3 ...` at each change; `rd_shadow_fine_ab` check 8):
+the cap of 3 ...` at each change; `rd_shadow_fine_ab` check 8; the rc bench's priced candidate
+`the shadow levels at the scene's scale above the cap of 3` lifts it, to price it on a phone):
 
 1. the count is also kept at its full size (after the one draw the first level's step reads it from
    the stencil, or a pass draws it again at the count target's own texels, as the device's own
@@ -1741,6 +1758,72 @@ weight's last bit. Nothing exact is left to cut here on such a GPU.
 **The tests.** `rd_shadow_tile` and `rd_shadow_tile_selftest` (`port/render/test/rd_shadow_tile_test.c`)
 and `rd_shadow_tile_ab` (the fixtures of `test/fixtures/lists/shadow_tile.txt`, each one's live
 texels under the bounds its own alpha boxes give) ([TESTING_PROGRAMS_RENDER.md](TESTING_PROGRAMS_RENDER.md)).
+
+### The shadow tiles on the snapshot path
+
+Where DATE takes the R8 snapshot (the Adreno, Mali and Apple classes), the three composites run
+their entry at every texel of the volumes' box, and on the Pixel 4 XL's dear frames that box is the
+whole picture while the shadow that lands is small: a model over the phone's captured frames (the
+depth of lists 0-2's meshes, the volumes counted against it, the levels and composites from the
+frame's own sprites; characters' and grids' depth not drawn) puts the composites' passing texels
+at 3 % of the picture on the opening's dark frame, 16 % on the lamps' volume frame and 17 % on the
+yard's close shot, 0.2 % on the yard's wide frame, against a box of 100 %, 100 %, 100 % and a few
+percent. `port/render/rd_snap_tile.c` culls those composites by the stencil before their entry
+runs, with the tiles' masks (above):
+
+- **The masks** as above, drawn at the first boxed composite of a replay, then each copied into a
+  vertex buffer of its own (RGBA8, a texel an instance).
+- **The marks**, in the composite's own pass (SCENE with its depth and stencil): once a pass,
+  `RD_STENCIL_TILE_CLEAR7` writes 0 into the stencil's bit 7 over the target (`date_clear_ps`, no
+  output); then for each composite one instanced draw a copy of a repeated axis,
+  `snap_tile_quad_vs` (`port/shaders/snap_tile.hlsl`): an instance a mask texel, a live texel's
+  quad over every target texel whose UV under the composite's map falls in its block (the map
+  `shadow_tile_mark_ps` reads, inverted; one level texel and two target texels wider each side; a
+  clamped axis's edge blocks reaching past the level's edge), a dead texel's corners one point (no
+  area); `RD_STENCIL_TILE_LIVE7` writes 1 into bit 7 under them. A later composite of the pass adds
+  its quads to the bit.
+- **The composite** keeps its sprite, its interpolation and its statements; its passes test bit 7
+  (`RD_STENCIL_TILE_TEST7`, EQUAL under read mask 0x80), and its straight-line entry is turned to
+  `snap_tile_comp_ps`, `sprite_straight_date_gt_ps` with `[earlydepthstencil]` (the SPIR-V differs
+  in the EarlyFragmentTests mode alone), so the test runs before the entry.
+
+**The same bytes.** A pixel under no live quad has its UV in a dead mask block (the quads cover
+the mark's every live pixel: `rd_snap_tile`'s check over 4000 random maps), and the tiles' proof
+above holds: the composite writes nothing there, as the cull does. Under a live quad the composite
+is the same draw; its tests early instead of late change nothing, as it writes no depth and no
+stencil. Bit 7 is read by TEST7 alone; bits 0-6 are not written. The composite is not split into
+quads (see above): the quads only mark the stencil, where an overlap writes the same bit.
+
+**Where.** Vulkan, DATE by the snapshot, the composite's pass with SCENE's writable single-sampled
+depth and stencil (the DATE cut's passes without the depth, the MSAA epoch and a readable depth are
+drawn whole), one sprite, a mask this replay, at most four copies of a repeated axis. On in a
+release candidate where its start-up self-test passed (`RD_SNAP_TILE_DEFAULT`), off in a release
+and after a lost start; `ICO_RD_SNAP_TILE=0|1|sabotage` for the tests, no setting. The rc bench's
+row `the shadow composites drawn whole on the snapshot path (...)` draws them whole.
+
+**The self-test** (`rd__snap_tile_selftest`, the start-up check `snap tiles`, the table's last):
+the tiles' frame (above) at SCENE's size, a corner's caster then the edges' two, with the DATE cut
+held off (the corner's shadow lies under the ground's top half, whose alpha MSB DATE DATM 0
+refuses, so its frame alone cannot see a wrong cull; the edges' bottom right one can); its
+pipelines named by a
+gathering replay and made first; replayed with the tiles off and on, MSAA held off; SCENE byte for
+byte, the on replay's composite over the live tiles of a mask with dead texels. Not run (never
+failed) where it cannot draw its case: DATE's stencil path, no SCENE of the frame's size, the
+shaders missing. The sabotage draws every quad half the mask away from its block: SCENE differs and
+the unit stays off.
+
+**The lines.** At start `rd: snap tiles: asked, held until its start-up self-test passes (...)`,
+then `rd: snap tiles: on (self-test passed: SCENE the same bytes over N texels, 1 composites over
+the live tiles, L of T mask texels live)` or `off for the run (self-test ...)`; once `rd: snap
+tiles: the first composite over the live tiles (...)`; once a reason `rd: snap tiles: a composite
+drawn whole: <why> (...)`. Every 10 s `window: snap tiles: N of M shadow composites under DATE by
+the snapshot over the live tiles of their level's mask (Q quads' instances, ...) | drawn whole:
+<count why>, ...`. `rd_replay_tool --stats`: `stats: snap tiles on|off (self-test ...): N
+composites over the live tiles, K drawn whole, Q quads' instances`.
+
+**The tests.** `rd_snap_tile`, `rd_snap_tile_selftest`, `rd_snap_tile_sabotage`
+(`port/render/test/rd_snap_tile_test.c`), `rd_snap_tile_ab` and `rd_snap_tile_ab_sabotage` (the
+fixtures of `test/fixtures/lists/snap_tile.txt`) ([TESTING_PROGRAMS_RENDER.md](TESTING_PROGRAMS_RENDER.md)).
 
 ### A shadow window with no volume
 
@@ -1974,19 +2057,19 @@ Without a volume nothing of the composites is drawn (skipped). With the box off 
 
 **The bench's rows for the split.** Knock-outs: `without the shadow count's draw (the levels read the count as it was)`, `without the shadow level SHADOW0` (1, 2), `without the shadow composite of SHADOW2 (the first)` (SHADOW1 the second, SHADOW0 the third: the one after takes DATE's shared set-up). Switches: `without DATE's stencil set-ups (each DATE draw tests the bit as it was)` (`rd__date_setup_bench_skip`, read by `rd__replay_date_take`), `the shadow box off (the count and the composites drawn whole)` (`rd__shadow_box_bench_force`), `without the shadow volumes' draws, the composites drawn whole (the box off)` (the composites over levels of zeros: their cost with every fragment discarded), and `the shadow composites by sprite_ps (not their own entry)`. None is in the parts' sum.
 
-**What it changes.** The composites and the levels drew with `sprite_ps`, the screen prims' general entry (9942 SPIR-V words, 2377 instructions, 378 blocks, three loops: the above-1x kernels, the fades fold, the GS levels, DATE by the snapshot), of which they take one path. `sprite_comp_ps` (`port/shaders/sprite.hlsl`, built with `ICO_SPRITE_COMP=1`; 1014 words, 246 instructions, 31 blocks, no loop) is that path alone: the vertex colour rounded, the sampler's texel (what `gs_sample` returns without `DF_GS_LOD` and `DF_NEAREST`), MODULATE with TCC (`gs_texture_function` with the flags `DF_TEXTURED | DF_TCC_RGBA` as constants), the alpha test from the DrawCB (a real one: its words stay run-time), the two outputs (`gs_dual_out`: the LERP needs the factor As / 128 in the second). The draw's pipeline is its general key's with the fragment entry `RD_FS_SPRITE_COMP` in place of `RD_FS_SPRITE` (`rd__comp_spec_twin`), so the blend, the depth and stencil tests and the masks are the same state.
+**What it changes.** The composites and the levels drew with `sprite_ps`, the screen prims' general entry (9942 SPIR-V words, 2377 instructions, 378 blocks, three loops: the above-1x kernels, the fades fold, the GS levels, DATE by the snapshot), of which they take one path. `sprite_comp_ps` (`port/shaders/sprite.hlsl`, built with `ICO_SPRITE_COMP=1`; 1014 words, 246 instructions, 31 blocks, no loop, no DATE code; DATE by the snapshot is its own module `sprite_comp_date_ps`, 1198 words, 291 instructions, 37 blocks, picked by the DrawCB's DATE flag, never a run-time arm) is that path alone: the vertex colour rounded, the sampler's texel (what `gs_sample` returns without `DF_GS_LOD` and `DF_NEAREST`), MODULATE with TCC (`gs_texture_function` with the flags `DF_TEXTURED | DF_TCC_RGBA` as constants), the alpha test from the DrawCB (a real one: its words stay run-time), the two outputs (`gs_dual_out`: the LERP needs the factor As / 128 in the second). The draw's pipeline is its general key's with the fragment entry `RD_FS_SPRITE_COMP` in place of `RD_FS_SPRITE` (`rd__comp_spec_twin`), so the blend, the depth and stencil tests and the masks are the same state.
 
-**Exact.** A draw takes the entry only when its key is of the composite's form (a LERP, no Z write, the alpha test left out of the key as the planner leaves it: its words are the DrawCB's, colour mask RGBA, the stencil off or DATE's test of the bit) or the level's (no blend, no alpha test, no depth, no stencil), sprite_ps's dual-source plain build of a triangle list into RGBA8, single-sampled, without the exact blend (`rd_comp_spec_key_form`), and its final DrawCB holds, of the flags `sprite_ps` reads, exactly TEXTURED and TCC and an RGBA32 texel (`rd_comp_spec_flags_why`; a UI sprite of the same key under DECAL, DATE by the snapshot, above 1x, the GS levels, nearest, FBA, PABE or the FIX factor keeps `sprite_ps`). On that DrawCB `sprite_ps` runs the same statements in the same order. The check on the device: a start-up self-test (`rd__comp_spec_selftest`, from `rd_fog_selftest`'s first run after the volumes' own) draws a frame on SCENE at its real size and scale: a random destination (DECAL, nearest, both ways by `sprite_ps`), then in bands the composites' form from random sources with a third of their alphas 0 (the game's vertex colour and a 106x64 source from a quarter texel, another vertex colour clamped, AREF 40 from a 424x256 source, the same under DATE) and the levels' form, by `sprite_ps` and by `sprite_comp_ps`, reads SCENE back and compares every byte. It passes when every byte is the same, the second replay took the entry for every draw the gate took (at least the four bands without DATE) and the first none. Without the dual-source blend the replays draw the bands as the game's draws are drawn there (`expandPasses` through `rd__expand_no_dual`): each composite band a colour pass and an alpha pass, by `sprite_ps_nodual` and by `sprite_comp_ps_nodual`, so the comparison holds both passes of the two-pass blend; it then needs the three composite bands' six passes and the level's taken, three of them alpha passes (its line ends `N composite and level draws each way through the two-pass blend, A of them its alpha passes`). Anything else keeps `sprite_ps` for the run.
+**Exact.** A draw takes the entry only when its key is of the composite's form (a LERP, no Z write, the alpha test left out of the key as the planner leaves it: its words are the DrawCB's, colour mask RGBA, the stencil off or DATE's test of the bit) or the level's (no blend, no alpha test, no depth, no stencil), sprite_ps's dual-source plain build of a triangle list into RGBA8, single-sampled, without the exact blend (`rd_comp_spec_key_form`), and its final DrawCB holds, of the flags `sprite_ps` reads, exactly TEXTURED and TCC, with or without DATE, and an RGBA32 texel (`rd_comp_spec_flags_why`; a sprite of this key untextured or under DECAL, above 1x, the GS levels, nearest, FBA, PABE or the FIX factor keeps `sprite_ps`). On that DrawCB `sprite_ps` runs the same statements in the same order; DATE by the snapshot (no local read) is its first statement and `sprite_comp_ps`'s under the same run-time flag. The check on the device: a start-up self-test (`rd__comp_spec_selftest`, from `rd_fog_selftest`'s first run after the volumes' own) draws a frame on SCENE at its real size and scale: a random destination (DECAL, nearest, both ways by `sprite_ps`), then in bands the composites' form from random sources with a third of their alphas 0 (the game's vertex colour and a 106x64 source from a quarter texel, another vertex colour clamped, AREF 40 from a 424x256 source, the same under DATE) and the levels' form, by `sprite_ps` and by `sprite_comp_ps`, reads SCENE back and compares every byte. It passes when every byte is the same, the second replay took the entry for every draw the gate took (the five bands) and the first none. Without the dual-source blend the replays draw the bands as the game's draws are drawn there (`expandPasses` through `rd__expand_no_dual`): each composite band a colour pass and an alpha pass, by `sprite_ps_nodual` and by `sprite_comp_ps_nodual`, so the comparison holds both passes of the two-pass blend; it then needs nine passes taken, four of them alpha passes (its line ends `... through the two-pass blend, A of them its alpha passes[, D under DATE by the snapshot]`). Anything else keeps `sprite_ps` for the run.
 
-**Where.** Vulkan alone (OpenGL and Direct3D keep `sprite_ps`, said once); without the dual-source blend only on a class whose device-table row takes the two-pass entry (below: the Mali class; elsewhere said once), never with the exact blend; a multisampled pass keeps `sprite_ps`. How: `rd_pixel_plan.c` `rd__fill_draw_cb_extra` notes a draw the gate takes (the DrawCB is final there, `rd__comp_spec_note`); `rd_pipeline.c` `rd__set_pipeline` binds the twin's pipeline when the screen run that command opened is drawn (`rd__comp_spec_turn`: the run's owner, the same key); the twins of every enumerated key of the two forms are in the start-up set (`rd__comp_spec_keys`). A command drawn outside a run of its own keeps `sprite_ps` (none in the shadow chain).
+**Where.** Vulkan alone (OpenGL and Direct3D keep `sprite_ps`, said once); without the dual-source blend only on a class whose device-table row takes the two-pass entry (below: the Mali class; elsewhere said once), never with the exact blend; a multisampled pass keeps `sprite_ps`. How: `rd_pixel_plan.c` `rd__fill_draw_cb_extra` notes a draw the gate takes (the DrawCB is final there, `rd__comp_spec_note`); `rd_pipeline.c` `rd__set_pipeline` binds the twin's pipeline when the screen run that command opened is drawn (`rd__comp_spec_turn`: the run's owner, the same key); the twins of every enumerated key of the two forms are in the start-up set (`rd__comp_spec_keys`). A command that joins the open run is drawn and counted with its owner (`rd__comp_spec_joined`); one drawn outside a run keeps `sprite_ps`.
 
-**Without the dual-source blend.** A composite there is two passes (`rd_pipeline.c` `rd__expand_no_dual`): the colour pass under mask RGB, its DrawCB with `DF_NODUAL_FACTOR` (c0.a the factor As / 128, blended `SRC_ALPHA` / `ONE_MINUS_SRC_ALPHA`), then the alpha pass under mask A with blending off, its DrawCB with `DF_NODUAL_ALPHA_PASS` (c0.a the stored alpha); a level is one pass. All drawn by `sprite_ps_nodual` (10,030 words, 2,401 instructions, 384 blocks, three loops). Its twin is `sprite_comp_ps_nodual` (`ICO_SPRITE_COMP=1` with `ICO_NO_DUAL=1`; 1,127 words, 275 instructions, 37 blocks, no loop): the same path, `gs_dual_out` given `DF_TEXTURED | DF_TCC_RGBA` and the DrawCB's two pass bits, the words `sprite_ps_nodual`'s `GS_RETURN` reads from the same DrawCB word. The gate takes each pass alone: the colour pass's key (the composite's form with `gs.nodual` 1 and mask RGB), the alpha pass's (`RD_COMP_SPEC_FORM_ALPHA`: `gs.nodual` 1, blending off, mask A, no Z write, the stencil off or DATE's test of the bit) and the level's (`gs.nodual` 1), with `gs.nodual` exactly 1: the one-pass blend's (`RD_NODUAL_ONEPASS`), the discard-free twins' and the fast build's bits pick other modules or blends (`pipelineDesc`, `blendState`) and keep theirs. The pass bits are not among the flags the gate holds fixed: both builds read them at run time. The twin's pipeline is the pass's own key with the fragment entry changed, `gs.nodual` kept, so `pipelineDesc` takes `g_rd.fsNoDual[RD_FS_SPRITE_COMP]`. The start-up set holds the twins of the passes `rd__expand_no_dual` makes of each enumerated key of the forms (the set's own expansion keeps a twin as it is). The module is made only on a class whose device-table row sets `COMP_TWO_PASS` (`RdProfile.compTwoPass`: the row `mali`, every Mali under Vulkan; [DEVICE_TABLE.md](DEVICE_TABLE.md)), or with the tests' `ICO_RD_COMP_SPEC=1` or `sabotage` on any class; the build with the dual-source output is never made on a device without the feature. The ways back there, each logged and none written to the settings: the self-test (a byte differs: `sprite_ps_nodual` for the run); the loss ladder (a start after a lost one, `ICO_LOSS_ROW`, draws every composite by `sprite_ps` on every device, the module not made); the install's mark `logs/compspec-mark.txt` (`port/platform/comp_mark.h`: `trying` synced before the module is made, `counting` when the self-test passed, `on` after 250 pictures with a pass by it, `failed`), read and removed at the next start as a record, never a gate. The 10 s line there names the build and counts the alpha passes: `window: composites: T shadow composites and levels by sprite_comp_ps_nodual of S (the two-pass blend's passes, A of them alpha passes), K kept on sprite_ps_nodual (...)`.
+**Without the dual-source blend.** A composite there is two passes (`rd_pipeline.c` `rd__expand_no_dual`): the colour pass under mask RGB, its DrawCB with `DF_NODUAL_FACTOR` (c0.a the factor As / 128, blended `SRC_ALPHA` / `ONE_MINUS_SRC_ALPHA`), then the alpha pass under mask A with blending off, its DrawCB with `DF_NODUAL_ALPHA_PASS` (c0.a the stored alpha); a level is one pass. All drawn by `sprite_ps_nodual` (10,030 words, 2,401 instructions, 384 blocks, three loops). Its twin is `sprite_comp_ps_nodual` (`ICO_SPRITE_COMP=1` with `ICO_NO_DUAL=1`; 1,315 words, 323 instructions, 45 blocks, no loop): the same path, `gs_dual_out` given `DF_TEXTURED | DF_TCC_RGBA` and the DrawCB's two pass bits, the words `sprite_ps_nodual`'s `GS_RETURN` reads from the same DrawCB word. The gate takes each pass alone: the colour pass's key (the composite's form with `gs.nodual` 1 and mask RGB), the alpha pass's (`RD_COMP_SPEC_FORM_ALPHA`: `gs.nodual` 1, blending off, mask A, no Z write, the stencil off or DATE's test of the bit) and the level's (`gs.nodual` 1), with `gs.nodual` exactly 1: the one-pass blend's (`RD_NODUAL_ONEPASS`), the discard-free twins' and the fast build's bits pick other modules or blends (`pipelineDesc`, `blendState`) and keep theirs. The pass bits are not among the flags the gate holds fixed: both builds read them at run time. The twin's pipeline is the pass's own key with the fragment entry changed, `gs.nodual` kept, so `pipelineDesc` takes `g_rd.fsNoDual[RD_FS_SPRITE_COMP]`. The start-up set holds the twins of the passes `rd__expand_no_dual` makes of each enumerated key of the forms (the set's own expansion keeps a twin as it is). The module is made only on a class whose device-table row sets `COMP_TWO_PASS` (`RdProfile.compTwoPass`: the row `mali`, every Mali under Vulkan; [DEVICE_TABLE.md](DEVICE_TABLE.md)), or with the tests' `ICO_RD_COMP_SPEC=1` or `sabotage` on any class; the build with the dual-source output is never made on a device without the feature. The ways back there, each logged and none written to the settings: the self-test (a byte differs: `sprite_ps_nodual` for the run); the loss ladder (a start after a lost one, `ICO_LOSS_ROW`, draws every composite by `sprite_ps` on every device, the module not made); the install's mark `logs/compspec-mark.txt` (`port/platform/comp_mark.h`: `trying` synced before the module is made, `counting` when the self-test passed, `on` after 250 pictures with a pass by it, `failed`), read and removed at the next start as a record, never a gate. The 10 s line there names the build and counts the alpha passes: `window: composites: T shadow composites and levels by sprite_comp_ps_nodual of S (the two-pass blend's passes, A of them alpha passes), K kept on sprite_ps_nodual (...)`.
 
-**What it may save.** Not measured on a device. The paste's own entry saved 0.94 and 1.36 ms on its one full-picture draw (the bench's `the glow paste by fx_frame_ps (not its own entry)` row) for a module 5.2 times smaller; this one is 9.8 times smaller for three full-picture draws, so the composites' 3.7 to 4.1 ms (with the DATE set-up's share, not split yet) is the ceiling and up to about 1 ms a composite the hope. The levels draw 0.14 M texels in all: about nothing. The bench's row `the shadow composites by sprite_ps (not their own entry)` says it.
+**What it may save.** Not measured on a device. The paste's own entry saved 0.94 and 1.36 ms on its one full-picture draw (the bench's `the glow paste by fx_frame_ps (not its own entry)` row) for a module 5.2 times smaller; this one is 9.8 times smaller for three full-picture draws, so the composites' 3.7 to 4.1 ms is the ceiling and up to about 1 ms a composite the hope. The bench's row `the shadow composites by sprite_ps (not their own entry)` says it.
 
 **Not built, with their ceilings.** The DATE set-up's draws are already their own entries (`date_clear_ps` 43 words, `date_stencil_ps` a load and a discard); the count's is `shadow_count_ps`, its own entry too: no specialisation left. The DATE set-up's two full-picture draws and two barriers could go if each composite read SCENE's alpha by local read and discarded where its top bit is set (exact while no composite can set that bit, the DATE one set-up's rule): a new kind of work in the composites (an input attachment in a blended draw), so a proposal; its ceiling is the bench's `without DATE's stencil set-ups` row.
 
-**Switch and lines.** The tests' `ICO_RD_COMP_SPEC=0` (off), `1` (on whatever the build's default, and through the two-pass blend on any class; the module, the device's blend and the self-test still decide) and `sabotage` (the self-test's second arm draws one band with its vertex alpha one lower, so it must refuse). `rd_replay_tool` runs the self-test only where `ICO_RD_COMP_SPEC` is set; the game runs it at every start. No setting. Lines:
+**Switch and lines.** The tests' `ICO_RD_COMP_SPEC=0` (off), `1` (on whatever the build's default, and through the two-pass blend on any class; the module, the device's blend and the self-test still decide) `sabotage` (one band's vertex alpha one lower in the self-test's second arm) and `sabotage-date` (its DATE band with DATM 1): both must refuse. `rd_replay_tool` runs the self-test only where `ICO_RD_COMP_SPEC` is set; the game runs it at every start. No setting. Lines:
 
 ```
 rd: composites: the shadow composites and levels by their own entry (sprite_comp_ps, sprite_ps's path for them alone): on (the build's default; self-test passed: SCENE the same at 2553120 texels of 2364x1080, 5 draws of the two forms by each entry)
@@ -1994,150 +2077,10 @@ rd: composites: the shadow composites and levels by their own entry (self-test: 
 rd: composites: self-test failed: SCENE differs at N of M texels, the first (x,y): RRGGBBAA for RRGGBBAA: sprite_ps draws the shadow composites and levels
 rd: composites: a shadow composite or level drawn by sprite_comp_ps, frame F (command C; reported once)
 rd: composites: a shadow composite or level kept sprite_ps: <why> (frame F, command C; reported once for this reason)
-window: composites: T shadow composites and levels by sprite_comp_ps of S, K kept on sprite_ps (counts by why)
+window: composites: T shadow composites and levels by sprite_comp_ps of S (D of them under DATE by the snapshot, J in another command's run), K kept on sprite_ps (counts by why); kept for a flag: <flag> n, ...
 ```
 
-`rd_replay_tool --stats`: `stats: comp spec on|off (self-test <words>): T composites and levels by sprite_comp_ps of S; the run: ...`. The attempt ledger's row `the shadow composites by their own entry` counts the draws by it and those kept on `sprite_ps` where it is offered ([ANDROID_DIAGNOSTICS.md](ANDROID_DIAGNOSTICS_LEDGERS.md#the-attempt-ledger)). Tests: `rd_comp_spec`, `rd_comp_spec_selftest`, `rd_comp_spec_selftest_sabotage`, `rd_comp_spec_ab`, `rd_comp_spec_sabotage` ([TESTING_PROGRAMS_RENDER.md](TESTING_PROGRAMS_RENDER.md)).
-
-## Water and render-to-texture blocks
-
-`puddle.c`, `pool.c` and `queen_barrier_disp.c` draw into the VRAM block `tex_AllocVramAuto` hands
-out after `tex_ResetVramPri`, TBP 0x2800 in their lists, which the register decoder maps to AA0.
-`rd_water.c` supplies what the decoder cannot know (`port/render/rd_water.c`, header comment):
-
-- `rd_gs_named_block` and `rd_block_target`: a per-frame target of the block's own GS size, with
-  its own depth when asked, the same target for the same (TBP, size) for the rest of the frame,
-  marked as a block (`RdTargetRec.block`, `rd__block_temp_target`);
-- `rd_alias_target`: from here on in the current list, `rd_set_target`, `rd_clear_target` and
-  `rd_texture` of `from` record `to` (at most 4 aliases a list), so replay and dumps see an
-  ordinary target;
-- `rd_push_camera` / `rd_pop_camera`: the reflection camera of a mid-frame `gsb_SetVSMatrix`,
-  kept for the Enhanced projection and interpolation and not dumped; nesting depth 4, 8 scopes a
-  frame;
-- `rd_grid_screen_st`: the formula and scales of pool.c's screen-space STs for the next
-  `rd_draw_vu_grid`, written into its command so dumps carry it, so the interpolation can compute
-  the STs again through the blended camera (`port/render/rd.h` (`RdGridSt`)).
-
-The records live per frame slot and are cleared when the slot is reused
-(`port/render/rd_water.c` (`rd__water_frame_reset`)).
-
-**The blocks' scale** (issue 97; the retired Water reflections row). A block
-the game sizes as the native frame (the dark volume's, `gsFrame.w x ScreenHeight`) is scene-class
-and takes the scene's scale. Every other block, the puddle's and the pool's reflection (`bw x 256`,
-`ico2/sugipon/src/puddle.c` (`puddleHostBlockBegin`), `pool.c` (`poolHostBlockBegin`)) and the
-queen barrier's copy of the frame (`gsFrame.w x 256`, `ico2/ito/src/queen_barrier_disp.c`
-(`barrierHostBlock`)), takes the scene's scale too, in every preset and at every aspect, both ways
-as SCENE has it (`sceneSx`, `sceneSy`) (`port/render/rd_core.c` (`rd__target_scale_of`)): drawn at
-its own GS size, the PS2's texels, the reflection above 1x was softer than the scene around it.
-Its depth buffer is made at the same texture size, the clears and scissors are in GS pixels
-through the target's `sx`/`sy` as on any scaled target, and what samples it (the reflecting
-grid's GS-texel STs, pool.c's screen STs normalised by the screen size, the barrier mesh's UVs,
-the copy sprites) addresses it in GS texels, so only the texel count changes. The queen barrier's
-copy follows the same rule: it is the frame seen through the barrier. At scale 1 the scene's scale
-is the GS size, so the 1x picture is the PS2-size one byte for byte. This is the retired row's Sharp, the
-same branch of `rd__target_scale_of`; its Original (the GS size at every scale) is
-`ICO_RD_WATER_SCALE=0`, the tests' switch ([TESTING.md](TESTING.md)), read at `rd_init`
-(`g_rd.waterPs2`). `rd_init` logs `water reflections: the blocks at the scene's scale (at 1x their
-GS size)` (or `water reflections: the blocks at their GS size, the PS2's (ICO_RD_WATER_SCALE=0,
-the tests' switch)`). A block at the scene's scale that does not fit comes down with the scene
-(`rd__note_target_pressure`). Cost: at the scene's scale a block is `tw x th` RGBA8 plus its
-`D32F_S8` depth where it has one (the puddle's and the pool's; the barrier's copy has none), drawn only in
-the rooms with a puddle, a pool, the mill's water or the queen's barrier; on a tile-based phone the
-scene cap ([DEVICE_TABLE.md](DEVICE_TABLE.md), 4096) bounds the scene's scale and with it every
-block. Dumps carry the mark in the temporary target's keep word (bit 1), not the option a dump
-was made with: the replay tool draws marked blocks at the scene's scale as the game does now, and
-`--water-ps2` (`ICO_RD_WATER_SCALE=0`) replays a dump made under the row's Original as it was
-drawn (`--water-sharp` is accepted and is the default); a dump from before the mark replays at the
-GS size either way (`port/render/rd_dump.c`, header comment).
-
-**What the log says about the water** (issue 106). The puddles are four steps in list 4
-(`ico2/sugipon/src/puddle.c` (`PuddleDL`)): `baseSetup` clears SCENE's alpha with a full-frame
-sprite (ALPHA mode 5, colour 0) and draws the puddle surface, whose pixels set the alpha bit;
-`drawAreaSetup` and the reflection draw into the block; `leveldown` (LERP FIX 0x10), `drawRipples`
-(ADD FIX 0x60, the ripple a ring of eight segments, `t` to `t + 5` from where a foot landed, its STs
-the block's at the ring's projected place) and `copy` (ADD FIX 0x60, the block over the frame) test
-DATE with DATM 1, so they draw only where the surface set the bit; leveldown and copy with the alpha
-test NEVER and AFAIL RGB_ONLY. An F12 adds one line to the log after the box cull's,
-
-```
-rd: dump: frame N: water reflections original|sharp; scene SXxSY; block WxH GS with depth at TWxTH texels (SXxSY, the scene's scale|not the scene's scale): D draws into it, R read it (DATE off a, alpha 0 b, alpha 1 c, AFAIL rgb-only, blends 0, REPEAT r, k of them kept on REPEAT); DATE draws on SCENE: alpha 0 b, alpha 1 c, AFAIL rgb-only, blends 0 2; Full pixel on|off, border mask on|off: N render-target reads clamped, M block reads kept on REPEAT|border closed; blend exact (interlock|rov|attachment read)|fixed-function (rounds up), storage pass merge on|off; K draws sampled a texture-pack replacement (blank in the dump), P of them DATE draws; MSAA 8x (resolve: colour the mean of the samples, depth the smallest sample): the last replay's DATE snapshots of SCENE S, A of them read the resolved picture (C closed the epoch), of other targets O
-```
-
-(one line; a part with nothing to say is left out): each render-to-texture block a draw of the frame
-wrote or read, at which scale it was drawn, the draws into it and the DATE, AFAIL, blends and wrap
-of the draws that read it (`REPEAT r`: the reads on REPEAT on an axis; `k of them`: screen prims,
-which keep the wrap under an open border: the ripples, [DISPLAY.md](DISPLAY.md)), the DATE draws by
-target, the border (N, M: the open border's clamp) and the blend path in
-force (Full pixel, the border mask, the destination read and the storage pass merge), and how many draws sampled a texture pack's picture,
-which a dump carries blank, so a replay of that dump cannot show what they drew
-(`port/render/rd_water.c` (`rd__water_dump_line`); `port/render/rd_dump.c` (`rd_dump_on_demand`)).
-It walks the dumped frame once, on the key press, never per frame. The replay tool's `--list` ends
-with the same summary as `water: ...`, at the replay's options. The 10 s block adds `window: water: N
-draws per replay read a reflection block drawn at a scale other than the scene's (M in the block)`
-when any draw did: the other-size rule above in force (Water reflections Original with the scene
-above 1x), counted where the replay resolves a draw's texture (`port/render/rd_replay.c`
-(`resolveTexture`); `port/render/rd_water.c` (`rd__block_read`); `RdPerfRecord.blockOtherScaleReads`; `port/platform/window_host.c`). `rd_water_test`
-checks the line on the puddle's frame and the count at 2x under Original (the copy's read) and Sharp
-(none).
-
-The MSAA part (or `no MSAA: the last replay's DATE snapshots of SCENE S, of other targets O`)
-tests the first of issue 106's two candidates: with MSAA a DATE draw on SCENE reads the alpha bit
-through the snapshot of SCENE as the epoch resolved it, the colour the mean of the samples, so an
-edge pixel's bit can differ from what each sample drew (`rd_date_cut.c` `rd__date_snapshot`, `rd_core.c`
-`rd__date_msaa_last`). `P of them DATE draws` tests the second: a texture pack's picture sampled
-by the puddle's mask readers themselves.
-
-What it was (a dump from an RTX 3090 on the interlock path, Enhanced at 3840x2160, Full pixel on):
-neither of the two, nor the blend path. The bright, flat ring segments were the ripples sampling
-the block's corner texel: an open border clamped their read, whose STs run 1.05 to 1.95 on REPEAT. A
-lavapipe replay of the same dump with `--full-pixel` drew them so (the attachment read, so not the
-interlock path); with the read kept on REPEAT they are the faint reflection rings of the replay
-without the option ([DISPLAY.md](DISPLAY.md), `rd__repeat_kept`). `rd_water_test` draws a ripple
-and requires SCENE byte for byte the same with Full pixel on and off.
-
-**What the GS draws from the game's own data (issue 106, the shapes).** The ring and the puddle
-outline were checked against the disc and the byte-matched game code, not the port's decode. The
-ring is nine spokes 45 degrees apart (`ico2/sugipon/src/puddle.c` (`InitPuddleGeo`): `i * 8192` of
-a 65536 turn) drawn as two nine-point rings at `t` and `t + 5` interleaved into one strip of 18
-vertices (`drawRipple`, `gif_DrawStripFST(..., 0x12, 1)`; `ico2/seki/src/GifPacket.c`
-(`gif_DrawStripFST`): PRIM 0x94 | 1 << 6, a triangle strip with TME, ABE and AA1, FST 0 so ST with
-Q 1 from RGBAQ): eight flat quads, an octagon on any GS, whose outer ring is turned by
-`age * 10.24` so the sampled reflection twists. The mask is `object/sdf/st02a/model/../texture/
-puddle.tm2` (also st13a's): TIM2 PSMT4 128 x 128, one level, a 16-entry RGBA32 CLUT whose entry 0
-is `00000000` and entries 1 to 15 `00000080`, the image using indices 0 and 1 only, so every texel
-is alpha 0 or 0x80 on the disc. The game's `tex_setTexReg` writes TEX0 with TCC 1 and TFX 0 for every
-texture (`ico2/seki/src/Texture.c` (`tex_setTexReg`), bit 34 always set; the TIM2 header's own TEX0
-field, TCC 0, is not what it writes), so the alpha test GREATER 1 (`TEST 0x3F000` family, AREF 1
-from the record's TEST) runs on the bilinear blend of a 0 / 0x80 mask times the vertex alpha 127: a
-pixel passes wherever the four texels under it hold any 0x80, which is the texel grid dilated by
-one texel, stepped at the texel size (about 3 GS pixels at 1x on the drained room's floor, the mask
-repeating about six times across the puddle mesh's STs of -3.4 to 2.9). PCSX2's software renderer
-follows the same arithmetic (`GSDrawScanline.cpp` `TestAlpha`: `(ga >> 16) < aref` fails GREATER;
-the bilinear `lerp16` of the four texels; AA1 only as coverage on the edges, `GSRendererSW.cpp`
-`IsCoverageAlpha`), so at its native resolution it draws the same octagon and the same stepped
-outline, 3 pixels a step; its display scaling softens them. Sad Origami's PCSX2 pack carries a
-smooth 1024 x 1024 BC7 replacement of this very mask
-(`02 - World/04 - Particles/c2d383ac71c5d893-cd153d44d14cf0c9-00001dd4.dds`), and
-`texpack_disc_test` names puddle.tm2 exactly so, so with the pack installed and the option on the
-port's puddle outlines follow the replacement (the pack does not touch the ring). No run with the
-pack on has been dumped; the reporting run's log said `textures: no texture pack`.
-
-**The ring's edges (issue 106, the corners and the strength).** The ring is drawn with PRIM.AA1:
-in `frame-20261015-223424-v2585.rddump` it is list 4 command 147, `SCREEN tris n 240 aa1`, 80
-triangles (five ripples), ALPHA `Cs * FIX + Cd` with FIX 0x60, ATE 0, DATE DATM 1, Z write, the
-reflection block as its texture (TCC 1, modulate, bilinear) and vertex alpha 0x80. ALPHA mode 0
-ignores As, so each of its edge pixels adds the full `Cs * 0.75`, as an interior pixel does, and
-an edge two quads share gets both fringes: the ring's rim is as strong as its body, on the GS and
-in PCSX2's software renderer alike (`IsCoverageAlpha`: AA1 on a line or triangle, ABE aside). The
-spurs at the octagon's corners in the issue's port picture came from fringes run past their
-vertices; a fringe ends at the GS's wedge and box (the **AA1** paragraph of
-[The replay](RENDER.md#the-replay)).
-PCSX2's hardware renderer draws the edge pixels only on a device whose features have `aa1`
-(`GSRendererHW.cpp`: `draw_aa1 = !no_rt && PRIM->AA1 && features.aa1`, and `aa1` needs feedback
-loops); the devices' code is not in the tree, and the investigation of the issue found it off on
-Vulkan and Direct3D, where a ring looks thinner and fainter than the GS's. The renderer of the
-reporter's PCSX2 picture is not known. The port's doubled rows along the shared edges were DATE's
-order inside the strip (**DATE and AA1**, DIVERGENCES.md VD-17).
+`rd_replay_tool --stats`: `stats: comp spec on|off (self-test <words>): T composites and levels by sprite_comp_ps of S; the run: ...` and `stats: comp spec split: D under DATE by the snapshot, J in another command's run; kept for a flag: <flag> n, ...`. The attempt ledger's row `the shadow composites by their own entry` counts the draws by it and those kept on `sprite_ps` where it is offered ([ANDROID_DIAGNOSTICS.md](ANDROID_DIAGNOSTICS_LEDGERS.md#the-attempt-ledger)). Tests: `rd_comp_spec`, `rd_comp_spec_selftest`, `rd_comp_spec_selftest_sabotage`, `rd_comp_spec_selftest_date_sabotage`, `rd_comp_spec_ab`, `rd_comp_spec_sabotage` ([TESTING_PROGRAMS_RENDER.md](TESTING_PROGRAMS_RENDER.md)).
 
 ## The fog path and its self-test
 
@@ -2157,13 +2100,13 @@ so the index is bits 16..23 of the 32-bit Z and only pixels with Z <= 0xFFFFFF a
 `rd_fog_selftest` replays a frame of its own (never recorded or presented) on SCENE at its real
 size and scale: a 16 x 16 grid of cells at known GS Z and the fog with a LUT whose every entry
 differs, read back and compared with the GS arithmetic, for each path in the platform's order
-(desktop: inplace, copy, buffer; tile-based or D24S8: copy, inplace, buffer; local first wherever
+(desktop: inplace, copy, buffer; tile-based: inplace, copy, buffer, [RENDER_PERF.md](RENDER_PERF.md#the-fog-in-one-pass); desktop D24S8: copy first; local first wherever
 it is offered, and left out of the line where not). The first that passes is the path from then
 on, and one log line `fog: depth path` names it with every result (`rd: fog: depth path local
 (self-test: local ok 0, copy not tried, inplace not tried, buffer not tried) on SCENE ...`; run
 again when the desktop's probe turns local off); a
 local read that fails turns `fogLocal` off (`(self-test)`), and the order is then the local one
-without it (desktop: inplace, copy, buffer; else copy, inplace, buffer). The local trial counts only where the fog drew through the
+without it (inplace, copy, buffer). The local trial counts only where the fog drew through the
 local read (`g_rdPerf.fogLocalDraws`). Under MSAA it never does (`port/render/rd_replay.c`
 (`fogLocalFor`): the epoch), and the path draws its MSAA fallback there (the per-sample fog or the
 copy), which is what the trial measured: the line says `local not measured (MSAA: its fallback ok

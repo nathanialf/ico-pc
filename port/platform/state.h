@@ -134,6 +134,9 @@ int ico_state_last_load_checkpoint(char *saved_version, size_t n);
 typedef void (*IcoStateDoneFn)(int action /* 0 save, 1 load, 2 delete */, int slot,
                                IcoStateResult result, const char *detail, void *user);
 void ico_state_set_done_callback(IcoStateDoneFn fn, void *user);
+/* the callback set (NULL none) and its user, so a caller that sets its own
+   can hand each result on (an rc build's remote, window_remote.c) */
+IcoStateDoneFn ico_state_get_done_callback(void **user);
 
 /* Slot listing for the UI: fills out[0..ICO_STATE_SLOTS-1]; cheap (reads
    the headers; cached until a save or delete). */

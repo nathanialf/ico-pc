@@ -4,6 +4,7 @@
  * The rc-only bench, the renderer's side (rd_bench.h).
  */
 #include "rd_bench.h"
+#include "rd_log_repeat.h" /* rd__log_repeat_quiet */
 #if ICO_DIAG179
 #include "../platform/diag179_plan.h" /* the test build's steps' switches */
 #include "rd_ab_run.h"                /* rd__ab_bench_force */
@@ -17,20 +18,77 @@
 #include "host_fs.h"
 #include "rd_date_one.h"
 #include "rd_lamps.h"
-#include "rd_layer.h" /* PRE_HELD (rd_bench_held_read) */
+#include "rd_late_pass.h" /* rd__late_pass_bits: the join's row */
+#include "rd_layer.h"     /* PRE_HELD (rd_bench_held_read) */
 #include "rd_mesh.h"
 #include "rd_native.h"       /* the native draw's switch */
 #include "rd_native_share.h" /* its skinned and later-marked shared vertices */
+#include "rd_vtx_pos.h"      /* its position-only stream, the grids' shared vertices */
 #include "rd_onepass.h"      /* the one-pass blend's candidate */
+#include "rd_nodual_bench.h" /* the scene without dual-source blending */
 #include "rd_bench_pipes.h"  /* the lamp frames' undoings (rd_bench_undo.c) */
+#include "rd_bench_skip.h"   /* the pinned rows' actions passed over at the walk */
 #include "rd_why_fake.h"
 #include "rd_comp_spec.h"
 #include "rd_alpha_drop.h"
 #include "rd_const_spec.h"
+#include "rd_fog_one.h"
 #include "rd_paste_spec.h"
 #include "rd_reduce_hw.h"
 #include "rd_mblur_spec.h"
 #include "rd_soft_hw.h"
+#include "rd_flat_hw.h"
+#include "rd_mask_spec.h"
+#include "rd_a1x_hw.h"
+#include "rd_fx_plain.h"
+#include "rd_fx_blend.h"
+#include "rd_fx_box.h"
+#include "rd_fx_straight.h"
+#include "rd_crack_straight.h"
+#include "rd_fog_straight.h"
+#include "rd_sprite_straight.h"
+#include "rd_glow_straight.h"
+#include "rd_aa0_rows.h"
+#include "rd_aura_rows.h"
+#include "rd_vu_pm.h"
+#include "rd_vu_early.h"     /* their early twins (RD_BENCH_S_VU_EARLY) */
+#include "rd_snap_tile.h"    /* the composites over the live tiles (RD_BENCH_S_SNAP_TILE) */
+#include "rd_aura_alpha.h"   /* the aura's AURA_WORK into WORK0 (RD_BENCH_S_AURA_ALPHA) */
+#include "rd_vu_early.h"     /* their early twins (RD_BENCH_S_VU_EARLY) */
+#include "rd_snap_tile.h"    /* the composites over the live tiles (RD_BENCH_S_SNAP_TILE) */
+#include "rd_zero_cut.h"     /* lists 4-6's zero work (RD_BENCH_S_ZERO_CUT) */
+#include "rd_vu_early.h"     /* their early twins (RD_BENCH_S_VU_EARLY) */
+#include "rd_snap_tile.h"    /* the composites over the live tiles (RD_BENCH_S_SNAP_TILE) */
+#include "rd_shadow_rects.h" /* the count and composites over rectangles (RD_BENCH_S_SHADOW_RECTS) */
+#include "rd_menu_lean.h"
+#include "rd_shadow_box.h"     /* the triangles clipped (RD_BENCH_S_SB_CLIP) */
+#include "rd_count_straight.h" /* the count by a fixed window (RD_BENCH_S_COUNT_STRAIGHT) */
+#include "rd_glow_box.h"       /* the glow's reduction in two passes (RD_BENCH_S_GLOW_BOX) */
+#include "rd_glow_band.h"      /* the glow's rows over the lamps' rows (RD_BENCH_S_GLOW_BAND) */
+#include "rd_depth_alone.h"    /* the depth copied without its stencil (RD_BENCH_S_DEPTH_ALONE) */
+#include "rd_post_lean.h"  /* the paste's and the motion blur's lean entries (RD_BENCH_S_PL_*) */
+#include "rd_mblur_axis.h" /* the motion blur's inside by its table (RD_BENCH_S_MBLUR_AXIS) */
+#include "rd_tail_depth.h" /* the last step without SCENE's dead depth (RD_BENCH_S_TAIL_*) */
+#include "rd_post_lean.h"  /* the paste's and the motion blur's lean entries (RD_BENCH_S_PL_*) */
+#include "rd_fog_early.h"
+#include "rd_turn_all.h"
+#include "rd_mblur_pass.h"
+#include "rd_aura_move.h"
+#include "rd_aura_cost.h"   /* the aura's move's and list 11's cost split */
+#include "rd_cost_split.h"  /* list 3's, list 0's and the glow's cost split */
+#include "rd_floor.h"       /* the floor's account of a picture */
+#include "rd_adreno_rows.h" /* the adreno rows: one mechanism of a tiler each */
+#include "rd_aa0_pairs.h"   /* the softening's AA0 by bilinear pairs */
+#include "rd_aa0_quads.h"   /* and by bilinear quads */
+#include "rd_aa0_fixed.h"   /* and at fixed taps */
+#include "rd_a1x_form.h"    /* and one entry a form */
+#include "rd_zfirst.h"      /* the alpha-test splits by depth first, the alpha plan's row */
+#include "rd_vu_lean.h"     /* list 0's lean pixel entries' rows */
+#include "rd_mblur_forms.h" /* the motion blur's forms */
+#include "rd_mblur_gather.h"
+#include "rd_mblur_local.h"
+#include "rd_soft_fold.h"
+#include "rd_post_cost.h" /* the motion blur's and the softening's cost split */
 #include "rd_reduce_spec.h"
 #include "rd_shadowres.h" /* the shadow levels' tent forms */
 #include "rd_present_scene.h"
@@ -39,6 +97,7 @@
 #include "rhi_native.h"     /* rhi_bench_scopes */
 #include "rd_drawjoin.h"    /* the two-pass runs drawn pass by pass */
 #include "rhi_bind_cache.h" /* the sets bound together */
+#include "rd_walk_keep.h"   /* the VU passes' DrawCBs kept by their inputs */
 
 /* ------------------------------------------------------- classification */
 
@@ -138,6 +197,22 @@ static uint32_t effectBit(int post)
     }
 }
 
+/* the softening's part (the cost split's rows): the decimation into AA0,
+   the pass into AA1, a composite onto SCENE reading AA0 or AA1; 0 else */
+static uint32_t softBit(uint32_t dst, uint32_t src)
+{
+    const uint32_t aa0 = tid(RD_TARGET_AA0), aa1 = tid(RD_TARGET_AA1);
+    if (dst == aa0) {
+        return RD_BENCH_BIT(RD_BENCH_C_SOFT_AA0);
+    }
+    if (dst == aa1) {
+        return RD_BENCH_BIT(RD_BENCH_C_SOFT_AA1);
+    }
+    return dst == tid(RD_TARGET_SCENE) && src && (src == aa0 || src == aa1)
+               ? RD_BENCH_BIT(RD_BENCH_C_SOFT_COMP)
+               : 0u;
+}
+
 static uint32_t classOf(const RdFrame *f, int l, const RdCmd *c, const RdStateBlock *st, int post,
                         uint32_t src, RdBenchAreaFn area, void *user)
 {
@@ -157,7 +232,7 @@ static uint32_t classOf(const RdFrame *f, int l, const RdCmd *c, const RdStateBl
             k |= RD_BENCH_BIT(RD_BENCH_C_RESOLVE);
         }
     } else if (effect) {
-        k |= effectBit(post);
+        k |= effectBit(post) | (post == RD_PERF_POST_SOFTEN ? softBit(dst, src) : 0u);
     } else if (isShadowLevel(dst)) {
         k |= RD_BENCH_BIT(RD_BENCH_C_LEVELS) | levelBit(dst, RD_BENCH_C_LEVEL0);
     } else if (dst == scene && isShadowLevel(src)) {
@@ -255,6 +330,12 @@ uint32_t rd_bench_mask(RdFrame *f, RdCmd *const orig[RD_LIST_COUNT],
 
 /* ------------------------------------------------------------ switches */
 
+/* the cost split's switches (rd_post_cost.h), one mode each in its order */
+#define PC_FIRST RD_BENCH_S_PC_MB_NO_DRAW
+#define PC_LAST RD_BENCH_S_PC_SOFT_ONE_TAP
+#define AC_FIRST RD_BENCH_S_AC_SPLIT /* rd_aura_cost.h's modes, in its order */
+#define AC_LAST RD_BENCH_S_AC_L11_JOIN
+
 /* what each switch was before the bench changed it (taken at its first
    change, given back by rd_bench_switches_restore) */
 static struct {
@@ -278,7 +359,18 @@ static void takeBefore(void)
 /* the tests' fake (RD_BENCH_S_FAKE): its applications so far */
 static unsigned s_fakeApplied;
 
+static void switchesRestore(void);
+
+/* a unit's state line its switch and restore repeat at every row: written
+   the first time alone (rd_start_checks.h rd__log_repeat_quiet) */
 void rd_bench_switches_restore(void)
+{
+    rd__log_repeat_quiet(true);
+    switchesRestore();
+    rd__log_repeat_quiet(false);
+}
+
+static void switchesRestore(void)
 {
     if (!s_sw.taken) {
         return;
@@ -319,6 +411,9 @@ void rd_bench_switches_restore(void)
     if (s_sw.set[RD_BENCH_S_ALPHA_DROP]) {
         rd__adrop_force(-1);
     }
+    if (s_sw.set[RD_BENCH_S_FOG_FILL]) {
+        rd__fog_fill_force(-1);
+    }
     if (s_sw.set[RD_BENCH_S_COMP_SPEC]) {
         rd__comp_spec_force(-1);
     }
@@ -343,6 +438,12 @@ void rd_bench_switches_restore(void)
     if (s_sw.set[RD_BENCH_S_SHADOW_PS2]) {
         rd__shadow_fine_bench_force(-1);
     }
+    if (s_sw.set[RD_BENCH_S_SHADOW_UNCAP]) {
+        rd__shadow_fine_uncap_force(-1);
+    }
+    if (s_sw.set[RD_BENCH_S_MBLUR_LOCAL]) {
+        rd__mblur_local_force(-1);
+    }
     if (s_sw.set[RD_BENCH_S_TENT_SKIP] || s_sw.set[RD_BENCH_S_TENT_TWO]) {
         rd__shadow_fine_tent_bench_force(-1, -1);
     }
@@ -365,6 +466,9 @@ void rd_bench_switches_restore(void)
     if (s_sw.set[RD_BENCH_S_NATIVE_SHARE]) {
         (void)rd__native_share_force(-1);
     }
+    if (s_sw.set[RD_BENCH_S_VTX_POS]) {
+        (void)rd__vtx_pos_force(-1);
+    }
     if (s_sw.set[RD_BENCH_S_CRACK_EARLY]) {
         rd__crack_bench_early_off(0);
     }
@@ -380,11 +484,197 @@ void rd_bench_switches_restore(void)
     if (s_sw.set[RD_BENCH_S_SOFT_HW]) {
         rd__soft_hw_force(-1);
     }
+    if (s_sw.set[RD_BENCH_S_FLAT_HW]) {
+        rd__flat_hw_force(-1);
+    }
+    if (s_sw.set[RD_BENCH_S_MASK_SPEC]) {
+        rd__mask_spec_force(-1);
+    }
+    if (s_sw.set[RD_BENCH_S_A1X_HW]) {
+        rd__a1x_hw_force(-1);
+    }
+    if (s_sw.set[RD_BENCH_S_FX_PLAIN]) {
+        rd__fx_plain_force(-1);
+    }
+    if (s_sw.set[RD_BENCH_S_GLOW_FOLD]) {
+        rd__glow_fold_force(-1);
+    }
+    for (int sw = RD_BENCH_S_MB_FORMS_OFF; sw <= RD_BENCH_S_MB_ONE; sw++) {
+        if (s_sw.set[sw]) {
+            rd__mblur_forms_bench(-1); /* the motion blur's forms (rd_mblur_forms.c) */
+        }
+    }
+    if (s_sw.set[RD_BENCH_S_AA0_QUADS]) {
+        rd__aa0_quads_force(-1);
+        rd__aa0_fixed_force(-1); /* the quads drawn with the fixed taps off */
+    }
+    if (s_sw.set[RD_BENCH_S_AA0_FIXED]) {
+        rd__aa0_fixed_force(-1);
+    }
+    for (int sw = RD_BENCH_S_A1XF_LOADS; sw <= RD_BENCH_S_A1XF_GENERAL; sw++) {
+        if (s_sw.set[sw]) {
+            rd__a1x_form_force(-1); /* the softening's AA0 form (rd_a1x_form.c) */
+        }
+    }
+    if (s_sw.set[RD_BENCH_S_ZFIRST]) {
+        rd__zf_force(-1); /* the alpha-test splits by depth first (rd_zfirst.c) */
+    }
+    if (s_sw.set[RD_BENCH_S_ALPHA_PLAN]) {
+        rd__zf_bench_alpha_plan(-1);
+    }
+    if (s_sw.set[RD_BENCH_S_LAMPS_AREA]) {
+        rd__lamps_area_force(-1);
+    }
+    if (s_sw.set[RD_BENCH_S_FX_BLEND]) {
+        rd__fx_blend_force(-1);
+    }
+    if (s_sw.set[RD_BENCH_S_MB_GATHER]) {
+        rd__mblur_gather_bench(-1); /* the motion blur's three gathers (rd_mblur_gather.c) */
+    }
+    if (s_sw.set[RD_BENCH_S_VU_LEAN] || s_sw.set[RD_BENCH_S_VU_LEAN_ND]) {
+        rd__vl_force(-1); /* list 0's lean pixel entries (rd_vu_lean.c) */
+    }
+    if (s_sw.set[RD_BENCH_S_CRACK_SWAP]) {
+        rd__crack_swap_force(-1); /* the crack fill's swap (rd_crack_fill.c) */
+    }
+    if (s_sw.set[RD_BENCH_S_FX_BOX]) {
+        rd__fx_box_force(-1);
+    }
+    if (s_sw.set[RD_BENCH_S_FXS_AURA]) {
+        rd__fx_straight_force(RD_FXS_AURA, -1); /* rd_fx_straight.c */
+    }
+    if (s_sw.set[RD_BENCH_S_FXS_MBLUR]) {
+        rd__fx_straight_force(RD_FXS_MBLUR, -1);
+    }
+    if (s_sw.set[RD_BENCH_S_CRACK_STRAIGHT]) {
+        rd__crack_straight_force(-1); /* rd_crack_straight.c */
+    }
+    if (s_sw.set[RD_BENCH_S_FOG_STRAIGHT]) {
+        rd__fog_straight_force(-1); /* rd_fog_straight.c */
+    }
+    for (int g = 0; g < RD_SSTR_G_COUNT; g++) {
+        if (s_sw.set[RD_BENCH_S_SSTR0 + g]) {
+            rd__sstr_force(g, -1); /* rd_sprite_straight.c */
+        }
+    }
+    for (int e = 0; e < RD_GLS_COUNT; e++) {
+        if (s_sw.set[RD_BENCH_S_GLS_PASTE + e]) {
+            rd__glow_straight_force(e, -1); /* rd_glow_straight.c */
+        }
+    }
+    if (s_sw.set[RD_BENCH_S_AA0_ROWS]) {
+        rd__aa0_rows_force(-1); /* rd_aa0_rows.c */
+    }
+    if (s_sw.set[RD_BENCH_S_VU_PM]) {
+        rd__vpm_force(-1); /* rd_vu_pm.c */
+    }
+    if (s_sw.set[RD_BENCH_S_VU_EARLY]) {
+        rd__vez_force(-1); /* rd_vu_early.c */
+    }
+    if (s_sw.set[RD_BENCH_S_SNAP_TILE]) {
+        rd__snap_tile_force(-1); /* rd_snap_tile.c */
+    }
+    if (s_sw.set[RD_BENCH_S_ZERO_CUT]) {
+        rd__zc_force(-1); /* rd_zero_cut.c */
+    }
+    if (s_sw.set[RD_BENCH_S_SHADOW_RECTS]) {
+        rd__shadow_rects_force(-1); /* rd_shadow_rects.c */
+    }
+    if (s_sw.set[RD_BENCH_S_AURA_ROWS]) {
+        rd__aura_rows_force(-1); /* rd_aura_rows.c */
+    }
+    if (s_sw.set[RD_BENCH_S_AURA_ALPHA]) {
+        rd__aura_alpha_force(-1); /* rd_aura_alpha.c */
+    }
+    if (s_sw.set[RD_BENCH_S_MENU_LEAN]) {
+        rd__mlean_force(-1); /* rd_menu_lean.c */
+    }
+    if (s_sw.set[RD_BENCH_S_SB_CLIP]) {
+        rd__shadow_box_clip_force(-1); /* rd_shadow_box.c */
+    }
+    if (s_sw.set[RD_BENCH_S_COUNT_STRAIGHT]) {
+        rd__count_straight_force(-1); /* rd_count_straight.c */
+    }
+    if (s_sw.set[RD_BENCH_S_GLOW_BOX]) {
+        rd__glow_box_force(-1); /* rd_glow_box.c */
+    }
+    if (s_sw.set[RD_BENCH_S_GLOW_BAND]) {
+        rd__glow_band_force(-1); /* rd_glow_band.c */
+    }
+    if (s_sw.set[RD_BENCH_S_DEPTH_ALONE]) {
+        rd__depth_alone_force(-1); /* rd_depth_alone.c */
+    }
+    if (s_sw.set[RD_BENCH_S_TAIL_DEPTH] || s_sw.set[RD_BENCH_S_TAIL_DEPTH_ATTACHED]) {
+        rd__tail_depth_force(-1); /* rd_tail_depth.c */
+    }
+    for (int e = 0; e < RD_PL_COUNT; e++) {
+        if (s_sw.set[RD_BENCH_S_PL_PASTE + e]) {
+            rd__post_lean_force(e, -1); /* rd_post_lean.c */
+        }
+    }
+    if (s_sw.set[RD_BENCH_S_MBLUR_AXIS]) {
+        rd__mblur_axis_force(-1); /* rd_mblur_axis.c */
+    }
+    if (s_sw.set[RD_BENCH_S_FOG_EARLY]) {
+        rd__fog_early_force(-1);
+    }
+    if (s_sw.set[RD_BENCH_S_TURN_ALL]) {
+        rd__turn_all_force(-1);
+    }
+    if (s_sw.set[RD_BENCH_S_MBLUR_PASS]) {
+        rd__mblur_pass_force(-1);
+    }
+    if (s_sw.set[RD_BENCH_S_AURA_MOVE]) {
+        rd__aura_move_force(-1);
+    }
+    if (s_sw.set[RD_BENCH_S_SOFT_FOLD]) {
+        rd__soft_fold_force(-1);
+    }
+    if (s_sw.set[RD_BENCH_S_WALK_KEEP]) {
+        rd__walk_keep_bench_force(-1);
+    }
+    for (int sw = PC_FIRST; sw <= PC_LAST; sw++) {
+        if (s_sw.set[sw]) {
+            rd__post_cost_force(RD_PC_NONE); /* the cost split's mode off */
+        }
+    }
+    if (s_sw.set[RD_BENCH_S_AA0_PAIRS]) {
+        rd__aa0_pairs_force(-1);
+        rd__aa0_fixed_force(-1); /* the loops drawn with the fixed taps off */
+    }
+    for (int sw = RD_BENCH_S_CS0; sw <= RD_BENCH_S_CS_LAST; sw++) {
+        if (s_sw.set[sw]) {
+            rd__cost_split_force(-1); /* the cost split's row off */
+        }
+    }
+    for (int sw = RD_BENCH_S_FL0; sw <= RD_BENCH_S_FL_LAST; sw++) {
+        if (s_sw.set[sw]) {
+            rd__floor_force(-1); /* the floor's row off, its switches put back */
+        }
+    }
+    for (int sw = RD_BENCH_S_ADR0; sw <= RD_BENCH_S_ADR_LAST; sw++) {
+        if (s_sw.set[sw]) {
+            rd__adreno_force(-1); /* the adreno row off, the constant form put back */
+        }
+    }
+    for (int sw = AC_FIRST; sw <= AC_LAST; sw++) {
+        if (s_sw.set[sw]) {
+            rd__aura_cost_force(RD_AC_NONE); /* the aura's split's mode off */
+            if (sw != RD_BENCH_S_AC_L11_JOIN) {
+                rd__aura_move_force(-1);
+            }
+        }
+    }
     if (s_sw.set[RD_BENCH_S_CRACK_GATHER]) {
         rd__crack_bench_gather(-1);
     }
     if (s_sw.set[RD_BENCH_S_ONEPASS]) {
         rd__op_bench_off(0);
+    }
+    for (int sw = RD_BENCH_S_NO_DUAL; sw <= RD_BENCH_S_NO_DUAL_LEANOLD; sw++) {
+        if (s_sw.set[sw]) {
+            rd__ndb_force(RD_NDB_NONE); /* the rows without dual-source blending */
+        }
     }
     for (int sw = RD_BENCH_S_PIPES_FRESH; sw <= RD_BENCH_S_HELD_TWICE; sw++) {
         if (s_sw.set[sw]) {
@@ -417,13 +707,34 @@ void rd_bench_switches_restore(void)
 }
 
 /* the variant's switch set (after every other restored) */
+static void switchSetHere(int sw);
+
 static void switchSet(int sw)
+{
+    rd__log_repeat_quiet(true); /* as rd_bench_switches_restore */
+    switchSetHere(sw);
+    rd__log_repeat_quiet(false);
+}
+
+static void switchSetHere(int sw)
 {
     if (sw <= RD_BENCH_S_NONE || sw >= RD_BENCH_S_COUNT) {
         return;
     }
     takeBefore();
     s_sw.set[sw] = true;
+    if (sw >= RD_BENCH_S_CS0 && sw <= RD_BENCH_S_CS_LAST) {
+        rd__cost_split_force(sw - RD_BENCH_S_CS0); /* rd_cost_split.h: the plan's row */
+        return;
+    }
+    if (sw >= RD_BENCH_S_FL0 && sw <= RD_BENCH_S_FL_LAST) {
+        rd__floor_force(sw - RD_BENCH_S_FL0); /* rd_floor.h: the plan's row */
+        return;
+    }
+    if (sw >= RD_BENCH_S_ADR0 && sw <= RD_BENCH_S_ADR_LAST) {
+        rd__adreno_force(sw - RD_BENCH_S_ADR0); /* rd_adreno_rows.h: RD_ADR_* */
+        return;
+    }
     switch (sw) {
     case RD_BENCH_S_NV_BREAK:
         rd__no_volume_bench_force(0, rd__no_volume_bench_mode() == 1 ? 0 : 1);
@@ -469,6 +780,9 @@ static void switchSet(int sw)
     case RD_BENCH_S_ALPHA_DROP:
         rd__adrop_force(rd__adrop_on() ? 0 : 1);
         break;
+    case RD_BENCH_S_FOG_FILL:
+        rd__fog_fill_force(rd__fog_fill_on() ? 0 : 1);
+        break;
     case RD_BENCH_S_COMP_SPEC:
         rd__comp_spec_force(rd__comp_spec_on() ? 0 : 1);
         break;
@@ -492,6 +806,12 @@ static void switchSet(int sw)
         break;
     case RD_BENCH_S_SHADOW_PS2:
         rd__shadow_fine_bench_force(1);
+        break;
+    case RD_BENCH_S_SHADOW_UNCAP:
+        rd__shadow_fine_uncap_force(1);
+        break;
+    case RD_BENCH_S_MBLUR_LOCAL:
+        rd__mblur_local_force(rd__mblur_local_on() ? 0 : 1);
         break;
     case RD_BENCH_S_TENT_SKIP:
         rd__shadow_fine_tent_bench_force(rd__shadow_fine_skip_default() ? 0 : 1, -1);
@@ -523,6 +843,9 @@ static void switchSet(int sw)
     case RD_BENCH_S_NATIVE_SHARE:
         (void)rd__native_share_force(0); /* each corner its own value again */
         break;
+    case RD_BENCH_S_VTX_POS:
+        (void)rd__vtx_pos_force(0); /* the whole vertex read, each grid corner its own value */
+        break;
     case RD_BENCH_S_CRACK_EARLY:
         rd__crack_bench_early_off(1); /* every tap of the runs read */
         break;
@@ -538,11 +861,226 @@ static void switchSet(int sw)
     case RD_BENCH_S_SOFT_HW:
         rd__soft_hw_force(rd__soft_hw_on() ? 0 : 1);
         break;
+    case RD_BENCH_S_FLAT_HW:
+        rd__flat_hw_force(rd__flat_hw_on() ? 0 : 1);
+        break;
+    case RD_BENCH_S_MASK_SPEC:
+        rd__mask_spec_force(rd__mask_spec_on() ? 0 : 1);
+        break;
+    case RD_BENCH_S_A1X_HW:
+        rd__a1x_hw_force(rd__a1x_hw_on() ? 0 : 1);
+        break;
+    case RD_BENCH_S_FX_PLAIN:
+        rd__fx_plain_force(rd__fx_plain_on() ? 0 : 1);
+        break;
+    case RD_BENCH_S_GLOW_FOLD:
+        rd__glow_fold_force(rd__glow_fold_on() ? 0 : 1);
+        break;
+    case RD_BENCH_S_MB_FORMS_OFF:
+        rd__mblur_forms_bench(RD_MBF_BENCH_ALL_OFF);
+        break;
+    case RD_BENCH_S_MB_TWO:
+        rd__mblur_forms_bench(RD_MBF_BENCH_TWO_FLIP);
+        break;
+    case RD_BENCH_S_MB_ONE:
+        rd__mblur_forms_bench(RD_MBF_BENCH_ONE_ON);
+        break;
+    case RD_BENCH_S_AA0_QUADS:
+        /* the fixed taps come first in sprite_a1x_ps: off, so the quads draw */
+        if (rd__aa0_fixed_on()) {
+            rd__aa0_fixed_force(0);
+        }
+        rd__aa0_quads_force(rd__aa0_quads_on() ? 0 : 1);
+        break;
+    case RD_BENCH_S_AA0_FIXED:
+        rd__aa0_fixed_force(rd__aa0_fixed_on() ? 0 : 1);
+        break;
+    case RD_BENCH_S_A1XF_LOADS:
+        rd__a1x_form_force(RD_A1XF_LOADS);
+        break;
+    case RD_BENCH_S_A1XF_PAIRS:
+        rd__a1x_form_force(RD_A1XF_PAIRS);
+        break;
+    case RD_BENCH_S_A1XF_QUADS:
+        rd__a1x_form_force(RD_A1XF_QUADS);
+        break;
+    case RD_BENCH_S_A1XF_FIXED:
+        rd__a1x_form_force(RD_A1XF_FIX240); /* the draw's own steps' entry (rd_a1x_form.c) */
+        break;
+    case RD_BENCH_S_A1XF_GENERAL:
+        rd__a1x_form_force(RD_A1XF_GENERAL);
+        break;
+    case RD_BENCH_S_ZFIRST:
+        rd__zf_force(rd__zf_on() ? 0 : 1);
+        break;
+    case RD_BENCH_S_ALPHA_PLAN:
+        rd__zf_bench_alpha_plan(1);
+        break;
+    case RD_BENCH_S_LAMPS_AREA:
+        rd__lamps_area_force((rd__lamps_bits() & RD_LAMPS_AREA) ? 0 : 1);
+        break;
+    case RD_BENCH_S_FX_BLEND:
+        rd__fx_blend_force(rd__fx_blend_on() ? 0 : 1);
+        break;
+    case RD_BENCH_S_MB_GATHER:
+        rd__mblur_gather_bench(1);
+        break;
+    case RD_BENCH_S_VU_LEAN:
+        rd__vl_force(0); /* vu_np_ps for every pass */
+        break;
+    case RD_BENCH_S_VU_LEAN_ND:
+        rd__vl_force(2); /* vu_np_lean_ps for the discard-free entry's passes */
+        break;
+    case RD_BENCH_S_CRACK_SWAP:
+        rd__crack_swap_force(rd__crack_swap_on() ? 0 : 1);
+        break;
+    case RD_BENCH_S_FX_BOX:
+        rd__fx_box_force(rd__fx_box_on() ? 0 : 1);
+        break;
+    case RD_BENCH_S_FXS_AURA:
+        rd__fx_straight_force(RD_FXS_AURA, rd__fx_straight_on(RD_FXS_AURA) ? 0 : 1);
+        break;
+    case RD_BENCH_S_FXS_MBLUR:
+        rd__fx_straight_force(RD_FXS_MBLUR, rd__fx_straight_on(RD_FXS_MBLUR) ? 0 : 1);
+        break;
+    case RD_BENCH_S_CRACK_STRAIGHT:
+        rd__crack_straight_force(rd__crack_straight_on(RD_CRS_22) ? 0 : 1);
+        break;
+    case RD_BENCH_S_FOG_STRAIGHT:
+        rd__fog_straight_force(rd__fog_straight_on() ? 0 : 1);
+        break;
+    case RD_BENCH_S_SSTR0:
+    case RD_BENCH_S_SSTR0 + 1:
+    case RD_BENCH_S_SSTR0 + 2:
+    case RD_BENCH_S_SSTR0 + 3:
+    case RD_BENCH_S_SSTR0 + 4:
+    case RD_BENCH_S_SSTR_LAST:
+        rd__sstr_force(sw - RD_BENCH_S_SSTR0, rd__sstr_group_on(sw - RD_BENCH_S_SSTR0) ? 0 : 1);
+        break;
+    case RD_BENCH_S_AA0_ROWS:
+        rd__aa0_rows_force(rd__aa0_rows_on() ? 0 : 1);
+        break;
+    case RD_BENCH_S_VU_PM:
+        rd__vpm_force(0); /* vu_np_ps for every premultiplied pass */
+        break;
+    case RD_BENCH_S_VU_EARLY:
+        rd__vez_force(0); /* the premultiplied entries, the depth test after the pixel */
+        break;
+    case RD_BENCH_S_SNAP_TILE:
+        rd__snap_tile_force(0); /* the composites drawn whole */
+        break;
+    case RD_BENCH_S_ZERO_CUT:
+        rd__zc_force(0); /* every list 4-6 command drawn whole */
+        break;
+    case RD_BENCH_S_SHADOW_RECTS:
+        rd__shadow_rects_force(0); /* the count and composites over their box */
+        break;
+    case RD_BENCH_S_AURA_ROWS:
+        rd__aura_rows_force(rd__aura_rows_on() ? 0 : 1);
+        break;
+    case RD_BENCH_S_AURA_ALPHA:
+        rd__aura_alpha_force(rd__aura_alpha_on() ? 0 : 1);
+        break;
+    case RD_BENCH_S_MENU_LEAN:
+        rd__mlean_force(rd__mlean_on() ? 0 : 1);
+        break;
+    case RD_BENCH_S_SB_CLIP:
+        rd__shadow_box_clip_force(rd__shadow_box_clip_mode() == 1 ? 0 : 1);
+        break;
+    case RD_BENCH_S_COUNT_STRAIGHT:
+        rd__count_straight_force(rd__count_straight_on() ? 0 : 1);
+        break;
+    case RD_BENCH_S_GLOW_BOX:
+        rd__glow_box_force(rd__glow_box_wanted() ? 0 : 1);
+        break;
+    case RD_BENCH_S_GLOW_BAND:
+        rd__glow_band_force(rd__glow_band_on() ? 0 : 1);
+        break;
+    case RD_BENCH_S_DEPTH_ALONE:
+        rd__depth_alone_force(rd__depth_alone_on() ? 0 : 1);
+        break;
+    case RD_BENCH_S_TAIL_DEPTH:
+        rd__tail_depth_force(0); /* both forms off: the depth and its writes kept */
+        break;
+    case RD_BENCH_S_TAIL_DEPTH_ATTACHED:
+        rd__tail_depth_force(1); /* the writes off, the depth attached */
+        break;
+    case RD_BENCH_S_PL_PASTE:
+    case RD_BENCH_S_PL_MBLUR: {
+        const int e = sw - RD_BENCH_S_PL_PASTE;
+        rd__post_lean_force(e, rd__post_lean_on(e) ? 0 : 1);
+        break;
+    }
+    case RD_BENCH_S_MBLUR_AXIS:
+        rd__mblur_axis_force(rd__mblur_axis_on() ? 0 : 1);
+        break;
+    case RD_BENCH_S_GLS_PASTE:
+    case RD_BENCH_S_GLS_MASK:
+    case RD_BENCH_S_GLS_CONST: {
+        const int e = sw - RD_BENCH_S_GLS_PASTE;
+        rd__glow_straight_force(e, rd__glow_straight_on(e) ? 0 : 1);
+        break;
+    }
+    case RD_BENCH_S_FOG_EARLY:
+        rd__fog_early_force(rd__fog_early_on() ? 0 : 1);
+        break;
+    case RD_BENCH_S_TURN_ALL:
+        rd__turn_all_force(rd__turn_all_on() ? 0 : 1);
+        break;
+    case RD_BENCH_S_MBLUR_PASS:
+        rd__mblur_pass_force(rd__mblur_pass_on() ? 0 : 1);
+        break;
+    case RD_BENCH_S_AURA_MOVE:
+        rd__aura_move_force(rd__aura_move_on() ? 0 : 1);
+        break;
+    case RD_BENCH_S_SOFT_FOLD:
+        rd__soft_fold_force(rd__soft_fold_on() ? 0 : 1);
+        break;
+    case RD_BENCH_S_WALK_KEEP:
+        rd__walk_keep_bench_force(0); /* every DrawCB filled */
+        break;
+    case RD_BENCH_S_PC_MB_NO_DRAW:
+    case RD_BENCH_S_PC_MB_OFF:
+    case RD_BENCH_S_PC_MB_NEAREST:
+    case RD_BENCH_S_PC_MB_NO_DISPLAY:
+    case RD_BENCH_S_PC_MB_NO_SCENE:
+    case RD_BENCH_S_PC_MB_COPY:
+    case RD_BENCH_S_PC_MB_LOAD:
+    case RD_BENCH_S_PC_SOFT_ONE_TAP:
+        rd__post_cost_force(sw - PC_FIRST + RD_PC_MB_NO_DRAW); /* rd_post_cost.h's order */
+        break;
+    case RD_BENCH_S_AC_SPLIT:
+    case RD_BENCH_S_AC_GS_TAPS:
+    case RD_BENCH_S_AC_UNBLENDED:
+        rd__aura_move_force(1);                           /* the move, behind its self-test */
+        rd__aura_cost_force(sw - AC_FIRST + RD_AC_SPLIT); /* rd_aura_cost.h's order */
+        break;
+    case RD_BENCH_S_AC_L11_JOIN:
+        rd__aura_cost_force(RD_AC_L11_JOIN);
+        break;
+    case RD_BENCH_S_AA0_PAIRS:
+        /* the fixed taps come first in sprite_a1x_ps: off, so the loops draw */
+        if (rd__aa0_fixed_on()) {
+            rd__aa0_fixed_force(0);
+        }
+        rd__aa0_pairs_force(rd__aa0_pairs_on() ? 0 : 1);
+        break;
     case RD_BENCH_S_CRACK_GATHER:
         rd__crack_bench_gather(rd__crack_gather_on() ? 0 : 1);
         break;
     case RD_BENCH_S_ONEPASS:
         rd__op_bench_off(1); /* every pair in two passes */
+        break;
+    case RD_BENCH_S_NO_DUAL:
+    case RD_BENCH_S_NO_DUAL_ONEPASS:
+    case RD_BENCH_S_NO_DUAL_ADROP:
+    case RD_BENCH_S_NO_DUAL_FASTPS:
+    case RD_BENCH_S_NO_DUAL_ALL:
+    case RD_BENCH_S_NO_DUAL_NARROW:
+    case RD_BENCH_S_NO_DUAL_NOLEAN:
+    case RD_BENCH_S_NO_DUAL_NOAPART:
+    case RD_BENCH_S_NO_DUAL_LEANOLD:
+        rd__ndb_force(rd__ndb_form_of(sw)); /* rd_nodual_bench.h */
         break;
     case RD_BENCH_S_PIPES_FRESH:
     case RD_BENCH_S_PIPES_CACHED:
@@ -600,7 +1138,8 @@ static bool prepare(RdBenchFrame *b)
         }
         b->orig[l] = malloc((size_t)n * sizeof(RdCmd));
         b->cls[l] = calloc(n, sizeof(uint32_t));
-        ok = b->orig[l] && b->cls[l];
+        b->skip[l] = calloc(n, 1);
+        ok = b->orig[l] && b->cls[l] && b->skip[l];
         if (ok) {
             memcpy(b->orig[l], b->f.lists[l].cmds, (size_t)n * sizeof(RdCmd));
         }
@@ -720,9 +1259,12 @@ static void releaseCopies(RdBenchFrame *b)
         }
         free(b->orig[l]);
         free(b->cls[l]);
+        free(b->skip[l]);
         b->orig[l] = NULL;
         b->cls[l] = NULL;
+        b->skip[l] = NULL;
     }
+    rd__bench_skip_clear(); /* nothing of this frame read at a walk after it */
 }
 
 bool rd_bench_frame_load(RdBenchFrame *b, const void *bytes, size_t len, const char *path)
@@ -814,10 +1356,25 @@ void rd_bench_frame_free(RdBenchFrame *b)
 
 /* ------------------------------------------------------------- variants */
 
+/* the candidates the last set could not hold (rd_bench_dropped): their
+   count and names */
+static struct {
+    int n;
+    size_t at;
+    char text[768];
+} s_drop;
+
 static void put(RdBenchVariant *out, int max, int *n, const char *name, uint32_t classes,
                 uint32_t lists, int sw, int knock, int sum)
 {
     if (*n >= max) {
+        s_drop.n++;
+        if (s_drop.at < sizeof(s_drop.text)) {
+            const int w =
+                snprintf(s_drop.text + s_drop.at, sizeof(s_drop.text) - s_drop.at,
+                         "%s%s (past the bench's %d variants)", s_drop.at ? ", " : "", name, max);
+            s_drop.at += w > 0 ? (size_t)w : 0u;
+        }
         return;
     }
     RdBenchVariant *v = &out[(*n)++];
@@ -1053,6 +1610,38 @@ static void cand(RdBenchVariant *out, int max, int *n, const char *name, int sw,
     }
 }
 
+/* a priced candidate that knocks the commands of classes out (the cost
+   split's softening rows): timed only, the picture changes */
+static void candKnock(RdBenchVariant *out, int max, int *n, const char *name, uint32_t classes)
+{
+    const int was = *n;
+    put(out, max, n, name, classes, 0, RD_BENCH_S_NONE, 0, 0);
+    if (*n > was) {
+        out[*n - 1].priced = 1;
+    }
+}
+
+int rd_bench_dropped(const char **variants, const char **rows)
+{
+    const char *t = NULL;
+    const int nr = rd__cost_split_dropped(&t);
+    if (variants) {
+        *variants = s_drop.text;
+    }
+    if (rows) {
+        *rows = nr > 0 ? t : "";
+    }
+    return s_drop.n + nr;
+}
+
+/* the softening's AA0 rows by each form's entry: sprite_a1x_ps draws the
+   decimation and the loads and pairs entries passed their self-test */
+static bool formRows(void)
+{
+    return rd__a1x_hw_on() && rd__a1x_form_usable(RD_A1XF_LOADS) &&
+           rd__a1x_form_usable(RD_A1XF_PAIRS);
+}
+
 int rd_bench_candidates(const RdBenchFrame *b, RdBenchVariant *out, int max)
 {
     int n = 0;
@@ -1107,6 +1696,13 @@ int rd_bench_candidates(const RdBenchFrame *b, RdBenchVariant *out, int max)
         cand(out, max, &n, "the native draw's skinned and later-marked shared vertices off",
              RD_BENCH_S_NATIVE_SHARE, 1);
     }
+    /* exact: the native draw's position-only stream and its grids' shared
+       vertices off (the whole vertex read, each grid corner its own value:
+       the same pixels), where the path draws with them */
+    if (rd_native_draw_on() && !rd__native_held() && rd__vtx_pos_on()) {
+        cand(out, max, &n, "the native draw's position-only stream and grids' shared vertices off",
+             RD_BENCH_S_VTX_POS, 1);
+    }
     /* the one-pass blend off where it draws pairs in one pass (exact: the
        same bytes in two passes, rd_onepass.h), so its saving is priced on
        the frame */
@@ -1114,6 +1710,10 @@ int rd_bench_candidates(const RdBenchFrame *b, RdBenchVariant *out, int max)
         cand(out, max, &n, "the one-pass blend off (every pair in two passes)", RD_BENCH_S_ONEPASS,
              1);
     }
+    /* the scene without dual-source blending, on a device that has it, alone
+       and with each of the two-pass blend's own ways (rd_nodual_bench.h;
+       exact, each) */
+    n = rd__ndb_candidates(out, max, n);
     /* the lamp scene's rise between two release candidates (rc21 to rc22 on
        the PowerVR phone), each suspect undone on a lamps frame, exact
        (rd_bench_pipes.h, rd_bench_undo.c): the pipelines the frame binds
@@ -1166,9 +1766,31 @@ int rd_bench_candidates(const RdBenchFrame *b, RdBenchVariant *out, int max)
         cand(out, max, &n, "the shadow levels at the PS2's sizes (priced: the picture changes)",
              RD_BENCH_S_SHADOW_PS2, 0);
     }
+    /* the levels at the scene's scale above the cap (the owner: "we want the
+       shadows to scale"), where the frame's count was above it and the cap
+       is in force: what removing the cap costs, priced (the picture changes:
+       the scaled levels' shadow, not the PS2 sizes') */
+    if (HAS(RD_BENCH_C_LEVELS) && rd__shadow_fine_above_cap() && !rd__shadow_fine_uncapped()) {
+        cand(out, max, &n,
+             "the shadow levels at the scene's scale above the cap of 3 (priced: the picture "
+             "changes)",
+             RD_BENCH_S_SHADOW_UNCAP, 0);
+    }
     if (HAS(RD_BENCH_C_FOG)) {
         cand(out, max, &n, "the crack fill off (priced: the picture changes)", RD_BENCH_S_NO_CRACK,
              0);
+        /* the crack fill in the fog's own pass the other way, where its
+           self-test's case without a draw after the fog passed (rd_fog_one.c:
+           off by default in every build, its case with a draw after the fog
+           refuses it; a release candidate runs the self-test for this row) */
+        if (rd__fog_fill_bench_ok()) {
+            cand(out, max, &n,
+                 rd__fog_fill_on() ? "the crack fill in a pass of its own after lists 4-6 (not "
+                                     "in the fog's pass; priced: the cracks' colour)"
+                                   : "the crack fill first in the fog's own pass (priced: the "
+                                     "cracks' colour)",
+                 RD_BENCH_S_FOG_FILL, 0);
+        }
         /* what the fill's cost is (PIXFILL): its taps, or its pass and copy;
            the early leave off is exact (the same verdict at every texel), a
            reach of 0 fills no crack */
@@ -1179,12 +1801,47 @@ int rd_bench_candidates(const RdBenchFrame *b, RdBenchVariant *out, int max)
         cand(out, max, &n,
              "the crack fill's taps off (its pass and copy alone; priced: the picture changes)",
              RD_BENCH_S_CRACK_TAPS, 0);
+        /* the fill's inside by its straight-line entries the other way, where
+           their self-test passed (rd_crack_straight.c: exact); the row changes
+           only the fills a straight-line entry takes (crack_fill_ps draws them
+           whole instead) */
+        if (rd__crack_straight_test_state(NULL) == 1) {
+            cand(out, max, &n,
+                 rd__crack_straight_on(RD_CRS_22)
+                     ? "the crack fill by crack_fill_ps alone (not crack_straight_22_ps, _32_ps "
+                       "over its inside)"
+                     : "the crack fill's inside by crack_straight_22_ps, _32_ps (not "
+                       "crack_fill_ps alone)",
+                 RD_BENCH_S_CRACK_STRAIGHT, 1);
+        }
+        /* the fog's one case by its own entry the other way, where its
+           self-test passed (rd_fog_straight.c: exact); the row changes only
+           the fog's pipeline (fog_lut_ps draws it instead) */
+        if (rd__fog_straight_test_state(NULL) == 1) {
+            cand(out, max, &n,
+                 rd__fog_straight_on()
+                     ? "the fog by fog_lut_ps (not its own entry fog_straight_ps)"
+                     : "the fog by its own entry fog_straight_ps (not fog_lut_ps)",
+                 RD_BENCH_S_FOG_STRAIGHT, 1);
+        }
         /* the early test by two gathers (exact where its self-test passed) */
         if (rd__crack_gather_test() == 1) {
             cand(out, max, &n,
                  rd__crack_gather_on() ? "the crack fill's early test by its loads (not gathers)"
                                        : "the crack fill's early test by two gathers",
                  RD_BENCH_S_CRACK_GATHER, 1);
+        }
+        /* the fill's snapshot the other way, where the swap's self-test
+           passed (rd_crack_fill.c FILLSWAP: the same bytes): with the swap
+           no copy of SCENE and no load, the fill writing every texel; without
+           it SCENE copied into its snapshot and the fill's pass loaded */
+        if (rd__crack_swap_test() == 1) {
+            cand(out, max, &n,
+                 rd__crack_swap_on() ? "the crack fill's snapshot by a copy of SCENE, its pass "
+                                       "loaded (not the swap)"
+                                     : "the crack fill's snapshot by the swap: no copy of SCENE, "
+                                       "no load, every texel written",
+                 RD_BENCH_S_CRACK_SWAP, 1);
         }
     }
     /* the reduction above 1x by its own entry the other way, where its
@@ -1211,12 +1868,740 @@ int rd_bench_candidates(const RdBenchFrame *b, RdBenchVariant *out, int max)
                               : "the softening's composite by the lean entry (sprite_reduce_ps)",
              RD_BENCH_S_SOFT_HW, 1);
     }
+    /* the fog inside SCENE's pass the other way, where its self-test
+     * passed: exact */
+    if (HAS(RD_BENCH_C_FOG) && rd__fog_early_test_state(NULL) == 1) {
+        cand(out, max, &n,
+             rd__fog_early_on() ? "the fog in its own pass (not inside SCENE's pass)"
+                                : "the fog inside SCENE's pass (the depth copied early)",
+             RD_BENCH_S_FOG_EARLY, 1);
+    }
+    /* the present turned whole the other way, where its self-test passed:
+     * priced (held to its gate, not to bytes) */
+    if (rd__turn_all_test_state(NULL) == 1) {
+        cand(out, max, &n,
+             rd__turn_all_on() ? "the present with its turn pass (not turned in one pass)"
+                               : "the present turned in one pass (priced: within its gate)",
+             RD_BENCH_S_TURN_ALL, 0);
+    }
+    /* the motion blur by the constant blend in SCENE's open pass, where its
+     * self-test held SCENE to the gate (a release candidate runs it with the
+     * path off: it priced slower than the swap on the Adreno 640, and its
+     * gate does not hold on the shown picture): priced (not held to bytes
+     * or to the shown picture's gate) */
+    if (HAS(RD_BENCH_C_MOTION_BLUR) && rd__mblur_pass_bench_ok()) {
+        cand(out, max, &n,
+             rd__mblur_pass_on()
+                 ? "the motion blur by its swap (not by the constant blend in the open pass)"
+                 : "the motion blur by the constant blend in the open pass (not its swap)",
+             RD_BENCH_S_MBLUR_PASS, 0);
+    }
+    /* the motion blur's one full-target draw split into its parts
+     * (rd_post_cost.h): 22 to 30 ms on the Pixel 4 XL in its swap form,
+     * where the fog's draw is 0.2 ms.  The swap's parts where the motion
+     * blur takes the swap; the copy for the swap and the swap's pass
+     * loaded are the same bytes (exact), the rest priced */
+    if (HAS(RD_BENCH_C_MOTION_BLUR) && g_rd.hasDevice) {
+        if (rd__post_cost_mblur_swaps()) {
+            cand(out, max, &n,
+                 "the motion blur's draw not drawn, its swap kept (priced: the picture changes)",
+                 RD_BENCH_S_PC_MB_NO_DRAW, 0);
+            cand(out, max, &n,
+                 "the motion blur by a copy of SCENE into its snapshot (not the swap)",
+                 RD_BENCH_S_PC_MB_COPY, 1);
+            cand(out, max, &n, "the motion blur's pass after its swap loaded (not DONT_CARE)",
+                 RD_BENCH_S_PC_MB_LOAD, 1);
+        }
+        /* DISPLAY's loads or the snapshot's load left out of the draw as it
+         * is, in fx_mblur_forms_ps (rd_post_cost.h): before, these rows
+         * changed the draw's state and so its entry (fx_sprite_ps, fx_plain_ps
+         * and, without the blend, no swap), which the rows priced too */
+        if (rd__mblur_forms_ready()) {
+            cand(out, max, &n,
+                 rd__mblur_gather_on()
+                     ? "the motion blur without DISPLAY's read: its four loads left out in "
+                       "fx_mblur_forms_ps, not the gathers' entry (priced: the picture changes)"
+                     : "the motion blur without DISPLAY's read: its four loads left out (priced: "
+                       "the picture changes)",
+                 RD_BENCH_S_PC_MB_NO_DISPLAY, 0);
+            cand(out, max, &n,
+                 rd__mblur_gather_on()
+                     ? "the motion blur without SCENE's read: the snapshot's load left out in "
+                       "fx_mblur_forms_ps, not the gathers' entry (priced: the picture changes)"
+                     : "the motion blur without SCENE's read: the snapshot's load left out "
+                       "(priced: the picture changes)",
+                 RD_BENCH_S_PC_MB_NO_SCENE, 0);
+        }
+        cand(out, max, &n, "the motion blur off: no swap, no draw (priced: the picture changes)",
+             RD_BENCH_S_PC_MB_OFF, 0);
+        cand(out, max, &n,
+             "the motion blur reading DISPLAY nearest, 1 load not 4 (priced: the picture changes)",
+             RD_BENCH_S_PC_MB_NEAREST, 0);
+    }
+    /* the softening split into its parts (rd_post_cost.h): about 60 ms a
+     * picture on the Pixel 4 XL, 50 of it its composites' pass on SCENE.
+     * Each part's commands knocked out, and the decimation's area box
+     * (8 or 9 by 7 or 8 loads an AA0 texel there) for one bilinear tap */
+    if (HAS(RD_BENCH_C_SOFTEN)) {
+        candKnock(out, max, &n, "the softening not drawn (priced: the picture changes)",
+                  BIT(RD_BENCH_C_SOFTEN));
+        if (HAS(RD_BENCH_C_SOFT_AA0)) {
+            candKnock(out, max, &n,
+                      "the softening's AA0 decimation not drawn (priced: the picture changes)",
+                      BIT(RD_BENCH_C_SOFT_AA0));
+        }
+        if (HAS(RD_BENCH_C_SOFT_AA1)) {
+            candKnock(out, max, &n,
+                      "the softening's AA1 pass not drawn (priced: the picture changes)",
+                      BIT(RD_BENCH_C_SOFT_AA1));
+        }
+        if (HAS(RD_BENCH_C_SOFT_COMP)) {
+            candKnock(
+                out, max, &n,
+                "the softening's composites onto SCENE not drawn (priced: the picture changes)",
+                BIT(RD_BENCH_C_SOFT_COMP));
+        }
+        if (HAS(RD_BENCH_C_SOFT_AA0) && g_rd.hasDevice) {
+            cand(out, max, &n,
+                 "the softening's AA0 read of SCENE by one bilinear tap (priced: the picture "
+                 "changes)",
+                 RD_BENCH_S_PC_SOFT_ONE_TAP, 0);
+        }
+        /* the decimation in two steps the other way, where its self-test
+         * passed (rd_aa0_rows.c: exact): with it on, the row draws the
+         * decimation by the entry the form note gives without it (the fixed
+         * taps in a release candidate) and no rows pass */
+        if (HAS(RD_BENCH_C_SOFT_AA0) && rd__aa0_rows_test_state(NULL) == 1) {
+            cand(out, max, &n,
+                 rd__aa0_rows_on()
+                     ? "the softening's SCENE into AA0 in one pass by its form's entry (not its "
+                       "rows into ROWS, then its column: aa0_rows_ps, aa0_col_ps)"
+                     : "the softening's SCENE into AA0 in two passes: its rows into ROWS, then "
+                       "its column (aa0_rows_ps, aa0_col_ps)",
+                 RD_BENCH_S_AA0_ROWS, 1);
+        }
+        /* the box's x by bilinear pairs the other way, where its self-test
+         * passed (rd_aa0_pairs.c): priced (held to its gate, not to bytes) */
+        if (HAS(RD_BENCH_C_SOFT_AA0) && rd__aa0_pairs_test_state(NULL) == 1 && !formRows()) {
+            cand(out, max, &n,
+                 rd__aa0_pairs_on()
+                     ? "the softening's AA0 read of SCENE by loads alone (not bilinear pairs)"
+                     : "the softening's AA0 read of SCENE by bilinear pairs (priced: within a "
+                       "level)",
+                 RD_BENCH_S_AA0_PAIRS, 0);
+        }
+    }
+    /* the aura at the shadow break the other way, where its self-test
+     * passed (a release candidate runs it with the path off: it priced
+     * slower than its break on the Adreno 640): priced (held to its gate,
+     * not to bytes) */
+    if (HAS(RD_BENCH_C_AURA) && rd__aura_move_test_state(NULL) == 1) {
+        cand(out, max, &n,
+             rd__aura_move_on()
+                 ? "the aura with its break (not at the shadow break)"
+                 : "the aura at the shadow break and its paste in the open pass (not with its "
+                   "break)",
+             RD_BENCH_S_AURA_MOVE, 0);
+        /* what the move's paste costs, a part at a time (rd_aura_cost.h),
+         * the move forced on: priced, each */
+        cand(out, max, &n,
+             "the aura at the shadow break, its paste split by rows (the alpha alone where "
+             "FEED128 is 0)",
+             RD_BENCH_S_AC_SPLIT, 0);
+        cand(out, max, &n,
+             "the aura at the shadow break, its paste by the GS's own taps (no above-1x kernel, "
+             "priced)",
+             RD_BENCH_S_AC_GS_TAPS, 0);
+        cand(out, max, &n,
+             "the aura at the shadow break, its paste unblended (priced: the picture changes)",
+             RD_BENCH_S_AC_UNBLENDED, 0);
+    }
+    /* the untextured sprites over the whole frame (the fog's offset in list
+     * 4, the pause menu's dim in list 11) by their own entry the other way,
+     * where its self-test passed: exact (rd_flat_hw.c) */
+    if ((HAS(RD_BENCH_C_FOG) || b->listActions[11]) && rd__flat_hw_test_state(NULL) == 1) {
+        cand(out, max, &n,
+             rd__flat_hw_on() ? "untextured sprites (the fog's offset, the pause dim) by "
+                                "sprite_ps (not their own entry)"
+                              : "untextured sprites (the fog's offset, the pause dim) by their "
+                                "own entry (sprite_flat_ps)",
+             RD_BENCH_S_FLAT_HW, 1);
+    }
+    /* the glow's paste, its mask and the constant fold by their
+     * straight-line entries the other way, each where its self-test passed
+     * (rd_glow_straight.c: exact); each row changes only its own entry's
+     * inside (the entry it replaces draws the whole sprite instead) */
+    if (HAS(RD_BENCH_C_PASTE) && rd__glow_straight_test_state(RD_GLS_PASTE, NULL) == 1) {
+        cand(out, max, &n,
+             rd__glow_straight_on(RD_GLS_PASTE)
+                 ? "the glow's paste by fx_paste_ps alone (not fx_paste_straight_ps inside)"
+                 : "the glow's paste with its inside by fx_paste_straight_ps",
+             RD_BENCH_S_GLS_PASTE, 1);
+    }
+    if ((HAS(RD_BENCH_C_LAMPS_SETUP) || HAS(RD_BENCH_C_CHAIN)) &&
+        rd__glow_straight_test_state(RD_GLS_MASK, NULL) == 1) {
+        cand(out, max, &n,
+             rd__glow_straight_on(RD_GLS_MASK)
+                 ? "the glow's mask by fx_mask_ps alone (not fx_mask_straight_ps inside)"
+                 : "the glow's mask with its inside by fx_mask_straight_ps",
+             RD_BENCH_S_GLS_MASK, 1);
+    }
+    if ((HAS(RD_BENCH_C_AURA) || HAS(RD_BENCH_C_CHAIN) || HAS(RD_BENCH_C_PASTE)) &&
+        rd__glow_straight_test_state(RD_GLS_CONST, NULL) == 1) {
+        cand(out, max, &n,
+             rd__glow_straight_on(RD_GLS_CONST)
+                 ? "the constant fold by fx_const_ps alone (not fx_const_straight_ps inside)"
+                 : "the constant fold with its inside by fx_const_straight_ps",
+             RD_BENCH_S_GLS_CONST, 1);
+    }
+    /* the glow's mask by its own entry the other way, where its self-test
+     * passed: exact (rd_mask_spec.c) */
+    if ((HAS(RD_BENCH_C_LAMPS_SETUP) || HAS(RD_BENCH_C_CHAIN)) &&
+        rd__mask_spec_test_state(NULL) == 1) {
+        cand(out, max, &n,
+             rd__mask_spec_on() ? "the glow's mask by fx_frame_ps (not its own entry)"
+                                : "the glow's mask by its own entry (fx_mask_ps)",
+             RD_BENCH_S_MASK_SPEC, 1);
+    }
+    /* the glow's mask computed in its reduction the other way (off on the
+     * tile-based class by its profile: rd_internal.h RdProfile.glowFold),
+     * where the fx plan can draw it: the same bytes on DISPLAY (WORK2's own
+     * bytes are not the mask then; the next picture's fill covers them) */
+    if ((HAS(RD_BENCH_C_LAMPS_SETUP) || HAS(RD_BENCH_C_CHAIN)) && g_rd.profile.fxPlan &&
+        g_rd.fs[RD_FS_FX_FRAME].id) {
+        cand(out, max, &n,
+             rd__glow_fold_on() ? "the glow fold off (the mask drawn into WORK2)"
+                                : "the glow fold on (the mask computed in its reduction)",
+             RD_BENCH_S_GLOW_FOLD, 1);
+    }
+    /* the motion blur's forms (rd_mblur_forms.c): every form off (exact),
+     * its two hardware taps the other way (held to the same bytes by its
+     * self-test: the picture check holds it too), one hardware tap (priced:
+     * within a level); each where its self-test passed */
+    if (HAS(RD_BENCH_C_MOTION_BLUR) && rd__mblur_forms_ready()) {
+        /* not where the gathers' entry is on: it takes fx_mblur_ps's draw
+         * too (rd_mblur_gather.c), so the row would change nothing */
+        if (!rd__mblur_gather_on()) {
+            cand(out, max, &n,
+                 "the motion blur by fx_mblur_ps (not fx_mblur_forms_ps: its taps by their "
+                 "general addressing, four loads)",
+                 RD_BENCH_S_MB_FORMS_OFF, 1);
+        }
+        if (rd__mblur_forms_test_state(RD_MBF_TWO, NULL) == 1) {
+            cand(out, max, &n,
+                 rd__mblur_forms_on(RD_MBF_TWO)
+                     ? "the motion blur's DISPLAY by four loads (not two hardware taps)"
+                     : "the motion blur's DISPLAY by two hardware taps, one a row (the same bytes)",
+                 RD_BENCH_S_MB_TWO, 1);
+        }
+        if (rd__mblur_forms_test_state(RD_MBF_ONE, NULL) == 1 && !rd__mblur_forms_on(RD_MBF_ONE)) {
+            cand(out, max, &n,
+                 "the motion blur's DISPLAY by one hardware bilinear tap (priced: within a level)",
+                 RD_BENCH_S_MB_ONE, 0);
+        }
+    }
+    /* the motion blur's three gathers by their own entry the other way
+     * (rd_mblur_gather.c; exact: the same texels), its delta the gathers'
+     * entry against the four loads of the entry that draws it otherwise
+     * (fx_mblur_direct_ps's direct taps, or fx_mblur_ps) */
+    if (HAS(RD_BENCH_C_MOTION_BLUR) && rd__mblur_gather_test_state(NULL) == 1 &&
+        !rd__mblur_forms_on(RD_MBF_TWO) && !rd__mblur_forms_on(RD_MBF_ONE)) {
+        cand(out, max, &n,
+             rd__mblur_gather_on()
+                 ? "the motion blur's DISPLAY by four loads in its other entry (not "
+                   "fx_mblur_gather_ps's three gathers)"
+                 : "the motion blur's DISPLAY by three gathers in fx_mblur_gather_ps (not four "
+                   "loads)",
+             RD_BENCH_S_MB_GATHER, 1);
+    }
+    /* the softening's SCENE into AA0 by each form's own entry (rd_a1x_form.c),
+     * one switch each, every row against the same baseline on the same
+     * frame: a row less the pairs entry's row prices that entry against the
+     * pairs entry; the sprite_a1x_ps row prices the one module of run-time
+     * arms; priced (the forms are held to their gates, not to one another's
+     * bytes) */
+    if (HAS(RD_BENCH_C_SOFT_AA0) && formRows()) {
+        cand(out, max, &n, "the softening's SCENE into AA0 by sprite_a1x_loads_ps (priced)",
+             RD_BENCH_S_A1XF_LOADS, 0);
+        cand(out, max, &n, "the softening's SCENE into AA0 by sprite_a1x_pairs_ps (priced)",
+             RD_BENCH_S_A1XF_PAIRS, 0);
+        if (rd__aa0_quads_test_state(NULL) == 1 && rd__a1x_form_usable(RD_A1XF_QUADS)) {
+            cand(out, max, &n,
+                 "the softening's SCENE into AA0 by sprite_a1x_quads_ps (priced: within a level)",
+                 RD_BENCH_S_A1XF_QUADS, 0);
+        }
+        if (rd__a1x_form_usable(RD_A1XF_FIX240) || rd__a1x_form_usable(RD_A1XF_FIX239) ||
+            rd__a1x_form_usable(RD_A1XF_FIX380)) {
+            cand(out, max, &n,
+                 "the softening's SCENE into AA0 by sprite_a1x_fixed_<steps>_ps, the frame's "
+                 "steps' entry (priced)",
+                 RD_BENCH_S_A1XF_FIXED, 0);
+        }
+        cand(out, max, &n,
+             "the softening's SCENE into AA0 by sprite_a1x_ps, every form a run-time arm "
+             "(priced)",
+             RD_BENCH_S_A1XF_GENERAL, 0);
+    }
+    /* list 0's alpha-test splits by depth first the other way, where its
+     * self-test passed (rd_zfirst.c: the same bytes), and the alpha plan off
+     * (what its proofs save; priced: the plan's own passes are the same
+     * bytes, but the native draw's forms read the same As range and some of
+     * them are held to a gate, not to the bytes) */
+    if (HAS(RD_BENCH_C_L0_ALPHA) && rd__zf_test_state(NULL) == 1) {
+        cand(out, max, &n,
+             rd__zf_on() ? "list 0's alpha-test splits as two passes (not by depth first)"
+                         : "list 0's alpha-test splits by depth first: the passing pixels' "
+                           "depth, every pixel's colour without the discard, then the failing "
+                           "pixels (the same bytes)",
+             RD_BENCH_S_ZFIRST, 1);
+    }
+    if (HAS(RD_BENCH_C_L0_ALPHA) && g_rd.profile.alphaPlan) {
+        cand(out, max, &n, "the alpha plan off: no draw made one pass by its As range (priced)",
+             RD_BENCH_S_ALPHA_PLAN, 0);
+    }
+    /* list 0's lean pixel entries the other way, where their self-test
+     * passed (rd_vu_lean.c: the same bytes): every vu_np_ps pass by vu_np_ps,
+     * and the discard-free entry's passes by vu_np_lean_ps (late depth) */
+    if (HAS(RD_BENCH_C_L0_ALPHA) && rd__vl_bench_can(false)) {
+        cand(out, max, &n,
+             "list 0's no-planes passes by vu_np_ps (not the lean entries vu_np_lean_ps and "
+             "vu_np_lean_nd_ps)",
+             RD_BENCH_S_VU_LEAN, 1);
+    }
+    if (HAS(RD_BENCH_C_L0_ALPHA) && rd__vl_bench_can(true)) {
+        cand(out, max, &n,
+             "list 0's one-pass native draws by vu_np_lean_ps (not the discard-free "
+             "vu_np_lean_nd_ps: their depth tested after shading)",
+             RD_BENCH_S_VU_LEAN_ND, 1);
+    }
+    /* the lamps' pass on WORK2 over its area the other way (the PowerVR's
+     * and the desktop classes' form; on the other tile-based classes in a
+     * release candidate alone, behind the same self-test: rd_lamps.h
+     * rd__lamps_area_force): exact (the rest of WORK2 holds the fill's
+     * (0, 0, 0, 0) already); a frame whose lamp's box is not known (a
+     * vertex at or behind the eye) is drawn whole either way, and the
+     * area's first frame after the switch is drawn whole to learn the
+     * region (the warm-up replays) */
+    if (HAS(RD_BENCH_C_LAMPS) && rhi_backend() == RHI_BACKEND_VULKAN &&
+        rd__lamps_area_test_state() == 1) {
+        cand(out, max, &n,
+             (rd__lamps_bits() & RD_LAMPS_AREA) ? "the lamps' pass on WORK2 whole (not its area)"
+                                                : "the lamps' pass on WORK2 over its area (the "
+                                                  "PowerVR's form)",
+             RD_BENCH_S_LAMPS_AREA, 1);
+    }
+    /* the blended blur sprites with their destination read by their own
+     * entry the other way, where its self-test passed: exact (rd_fx_blend.c) */
+    if ((HAS(RD_BENCH_C_AURA) || HAS(RD_BENCH_C_CHAIN)) && rd__fx_blend_test_state(NULL) == 1) {
+        cand(out, max, &n,
+             rd__fx_blend_on()
+                 ? "blended sprites (the aura's paste drawn whole) by fx_sprite_ps (not their own "
+                   "entry)"
+                 : "blended sprites (the aura's paste drawn whole) by fx_blend_ps",
+             RD_BENCH_S_FX_BLEND, 1);
+    }
+    /* the blur sprites without a blend by their own entry the other way,
+     * where its self-test passed: exact (rd_fx_plain.c) */
+    if ((HAS(RD_BENCH_C_CHAIN) || HAS(RD_BENCH_C_AURA)) && rd__fx_plain_test_state(NULL) == 1) {
+        cand(out, max, &n,
+             rd__fx_plain_on()
+                 ? (rd__fx_box_on()
+                        ? "the glow's WORK2 into WORK0 and other unblended sprites by fx_sprite_ps "
+                          "(not their own entries: fx_plain_ps and the reduction's fixed taps)"
+                        : "the glow's WORK2 into WORK0 and other unblended sprites by fx_sprite_ps "
+                          "(not their own entry)")
+                 : "the glow's WORK2 into WORK0 and other unblended sprites by fx_plain_ps",
+             RD_BENCH_S_FX_PLAIN, 1);
+    }
+    /* the glow's reduction at fixed taps the other way, where its self-test
+     * passed: exact (rd_fx_box.c); with fx_plain_ps on (the split needs it) */
+    if (HAS(RD_BENCH_C_CHAIN) && rd__fx_box_test_state(NULL) == 1 && rd__fx_plain_on()) {
+        cand(out, max, &n,
+             rd__fx_box_on() ? "the glow's WORK2 into WORK0 by fx_plain_ps whole (not its fixed "
+                               "taps, fx_box9x13_ps)"
+                             : "the glow's WORK2 into WORK0 at fixed taps (fx_box9x13_ps)",
+             RD_BENCH_S_FX_BOX, 1);
+    }
+    /* the aura's rows at fixed taps the other way, where its self-test
+     * passed and the aura's read is drawn in two passes (rd_aura_rows.c:
+     * exact); the row changes only the rows pass's entry */
+    if (HAS(RD_BENCH_C_AURA) && rd__aura_rows_test_state(NULL) == 1 && rd__aura_box_on()) {
+        cand(out, max, &n,
+             rd__aura_rows_on()
+                 ? "the aura's SCENE into ROWBOX by fx_aura_rows_ps (not its fixed taps, "
+                   "fx_aura_rows16_ps, fx_aura_rows24_ps)"
+                 : "the aura's SCENE into ROWBOX at fixed taps (fx_aura_rows16_ps, "
+                   "fx_aura_rows24_ps; not fx_aura_rows_ps)",
+             RD_BENCH_S_AURA_ROWS, 1);
+    }
+    /* the aura's AURA_WORK into WORK0 at fixed taps the other way, where its
+     * self-test passed (rd_aura_alpha.c: exact); the row changes only that
+     * sprite's entry, drawn only where an aura object drew into AURA_WORK
+     * (elsewhere the constant read draws it untextured: the row reads 0) */
+    if (HAS(RD_BENCH_C_AURA) && rd__aura_alpha_test_state(NULL) == 1) {
+        cand(out, max, &n,
+             rd__aura_alpha_on()
+                 ? "the aura's AURA_WORK into WORK0 by fx_frame_ps (not its fixed taps, "
+                   "fx_aura_alpha_ps)"
+                 : "the aura's AURA_WORK into WORK0 at fixed taps (fx_aura_alpha_ps; not "
+                   "fx_frame_ps)",
+             RD_BENCH_S_AURA_ALPHA, 1);
+    }
+    /* the premultiplied VU passes' lean entries the other way, where their
+     * self-test passed and the frame draws such a pass on SCENE
+     * (rd_vu_pm.c: exact); the row changes only those passes' entry */
+    if (rd__vpm_on() && rd__vpm_test_state() == 1 && rd__vpm_frame_has(&b->f)) {
+        cand(out, max, &n,
+             "the additive and subtractive VU passes by vu_np_ps and vu_ps (not their lean "
+             "entries vu_np_pm*_ps, vu_pm*_lod_*_ps)",
+             RD_BENCH_S_VU_PM, 1);
+    }
+    /* the same passes' early twins the other way, where both self-tests
+     * passed and the frame draws such a pass (rd_vu_early.c: exact); the row
+     * changes only the entry of the passes with a discard and no depth or
+     * stencil written (the depth test after the pixel, as without the unit) */
+    if (rd__vez_on() && rd__vez_test_state() == 1 &&
+        ((rd__vpm_on() && rd__vpm_test_state() == 1 && rd__vpm_frame_has(&b->f)) ||
+         (rd__vl_on() && rd__vez_frame_has_lean(&b->f)))) {
+        cand(out, max, &n,
+             "the early twins vu_early_*_ps off: the VU passes with a discard that write no "
+             "depth by their lean entries, the depth test after the pixel (list 2's splits, lists "
+             "4-6)",
+             RD_BENCH_S_VU_EARLY, 1);
+    }
+    /* the shadow composites on the snapshot path drawn whole, where its
+     * self-test passed and the frame has a boxed composite (rd_snap_tile.c:
+     * exact); the row changes only whether bit 7 culls the composites'
+     * fragments outside the live tiles (its clear and quads not drawn) */
+    if (HAS(RD_BENCH_C_COMPOSITES) && rd__snap_tile_on() && rd__snap_tile_test_state(NULL) == 1) {
+        cand(out, max, &n,
+             "the shadow composites drawn whole on the snapshot path (not over the live tiles "
+             "of their level's mask, the stencil's bit 7)",
+             RD_BENCH_S_SNAP_TILE, 1);
+    }
+    /* lists 4-6's zero work drawn, where its self-test passed and the frame
+     * has a list 4-6 command on SCENE it may take (rd_zero_cut.c: exact); the
+     * row changes only whether those commands are drawn whole (their FIX 0
+     * meshes, their sprites that add nothing, their texels outside the live
+     * boxes' scissors) */
+    if (rd__zc_on() && rd__zc_test_state() == 1 && rd__zc_frame_has(&b->f)) {
+        cand(out, max, &n,
+             "lists 4-6's zero work drawn: FIX 0 meshes, particle sprites and texels that add "
+             "nothing, drawn whole (not left out where SCENE's alpha is dead)",
+             RD_BENCH_S_ZERO_CUT, 1);
+    }
+    /* the shadow count and composites over the volumes' box, where its
+     * self-test passed and the frame has a composite (rd_shadow_rects.c:
+     * exact); the row changes only the scissors the count's draw and the
+     * composites' runs are drawn with (one draw over the box, not one a
+     * rectangle) */
+    if (HAS(RD_BENCH_C_COMPOSITES) && rd__shadow_rects_on() &&
+        rd__shadow_rects_test_state(NULL) == 1) {
+        cand(out, max, &n,
+             "the shadow count and composites over the volumes' box (not once a rectangle of "
+             "the volumes' own boxes)",
+             RD_BENCH_S_SHADOW_RECTS, 1);
+    }
+    /* the pause menu's textured draws by their own entries the other way,
+     * where its self-test passed and list 11 draws (rd_menu_lean.c: exact);
+     * the row changes only the fragment entry of sprite_ps's image draws and
+     * font_sheet_ps's scaled strips */
+    if (b->listActions[11] && rd__mlean_test_state(NULL) == 1) {
+        cand(
+            out, max, &n,
+            rd__mlean_on()
+                ? "the pause menu's textured draws by sprite_ps, font_sheet_ps (not menu_tex_ps, menu_sheet*_ps)"
+                : "the pause menu's textured draws by menu_tex_ps, menu_sheet*_ps (not sprite_ps, font_sheet_ps)",
+            RD_BENCH_S_MENU_LEAN, 1);
+    }
+    /* the shadow count's box from the volumes' triangles clipped to the
+     * picture the other way (rd_shadow_box.c): exact; the row moves only the
+     * count's box and what follows it (the levels', the composites', their
+     * DATE snapshot's areas) */
+    if (HAS(RD_BENCH_C_COMPOSITES) && HAS(RD_BENCH_C_VOLUMES)) {
+        cand(out, max, &n,
+             rd__shadow_box_clip_mode() == 1
+                 ? "the shadow count's box from the volumes' vertices (not their triangles "
+                   "clipped to the picture)"
+                 : "the shadow count's box from the volumes' triangles clipped to the picture",
+             RD_BENCH_S_SB_CLIP, 1);
+    }
+    /* the shadow count by a fixed window the other way, where its self-test
+     * passed (rd_count_straight.c): exact; the row changes only the count's
+     * entry at its GS size */
+    if (HAS(RD_BENCH_C_VOLUMES) && rd__count_straight_test_state(NULL) == 1) {
+        cand(out, max, &n,
+             rd__count_straight_on()
+                 ? "the shadow count by shadow_count_ps (not its fixed window, "
+                   "shadow_count_straight3_ps to _6_ps)"
+                 : "the shadow count by its fixed window (shadow_count_straight3_ps to _6_ps; "
+                   "not shadow_count_ps)",
+             RD_BENCH_S_COUNT_STRAIGHT, 1);
+    }
+    /* the glow's reduction in two passes the other way (rd_glow_box.c):
+     * exact; the row changes only how WORK2 is read into WORK0 */
+    if (HAS(RD_BENCH_C_CHAIN)) {
+        cand(out, max, &n,
+             rd__glow_box_wanted()
+                 ? "the glow's WORK2 into WORK0 in one pass (not two: its rows into ROWBOX, then "
+                   "their sum)"
+                 : "the glow's WORK2 into WORK0 in two passes (its rows into ROWBOX, then their "
+                   "sum)",
+             RD_BENCH_S_GLOW_BOX, 1);
+    }
+    /* the glow's rows pass over the lamps' rows alone the other way, where
+     * its self-test passed and the reduction is drawn in two passes
+     * (rd_glow_band.c): exact; the row changes only which of ROWBOX's rows
+     * the rows pass draws (the rest cleared to the 0 their rows give) */
+    if (HAS(RD_BENCH_C_CHAIN) && rd__glow_box_wanted() && rd__glow_band_test_state(NULL) == 1) {
+        cand(out, max, &n,
+             rd__glow_band_on()
+                 ? "the glow's rows pass over every row of WORK2 (not the lamps' rows alone, the "
+                   "rest of ROWBOX cleared)"
+                 : "the glow's rows pass over the lamps' rows of WORK2 alone (the rest of ROWBOX "
+                   "cleared)",
+             RD_BENCH_S_GLOW_BAND, 1);
+    }
+    /* the depth copies the other way, where the self-test passed
+     * (rd_depth_alone.c): exact; the row changes only whether a depth copy
+     * (the fog's, taken at the shadow break or at the fog) carries its
+     * stencil, which nothing reads */
+    if (HAS(RD_BENCH_C_FOG) && rd__depth_alone_test_state(NULL) == 1) {
+        cand(out, max, &n,
+             rd__depth_alone_on()
+                 ? "the depth copies with their stencil (both aspects, not the depth alone)"
+                 : "the depth copies without their stencil (the depth alone)",
+             RD_BENCH_S_DEPTH_ALONE, 1);
+    }
+    /* the last step with SCENE's dead depth, where the self-test passed and
+     * list 11 draws (rd_tail_depth.c): exact; the first row draws the last
+     * step's dead Z writes and keeps the depth attached (both forms off),
+     * the second keeps the depth attached with the writes off (form 2 off) */
+    if (b->listActions[11] && rd__tail_depth_test_state(NULL) == 1 && rd__tail_depth_on()) {
+        cand(out, max, &n,
+             "the last step's dead Z writes drawn and SCENE's depth attached (not left out)",
+             RD_BENCH_S_TAIL_DEPTH, 1);
+        if (rd__tail_depth_form2()) {
+            cand(out, max, &n,
+                 "the last step's passes with SCENE's depth attached (its dead Z writes off)",
+                 RD_BENCH_S_TAIL_DEPTH_ATTACHED, 1);
+        }
+    }
+    /* the glow's paste's and the motion blur's insides by their lean entries
+     * the other way, each where its self-test passed (rd_post_lean.c:
+     * exact); each row changes only its own entry's inside (its
+     * straight-line entry draws it instead), never the split */
+    if (HAS(RD_BENCH_C_PASTE) && rd__post_lean_test_state(RD_PL_PASTE, NULL) == 1) {
+        cand(out, max, &n,
+             rd__post_lean_on(RD_PL_PASTE)
+                 ? "the glow's paste's inside by fx_paste_straight_ps (not its lean entry "
+                   "fx_paste_lean_ps)"
+                 : "the glow's paste's inside by its lean entry fx_paste_lean_ps (not "
+                   "fx_paste_straight_ps)",
+             RD_BENCH_S_PL_PASTE, 1);
+    }
+    /* (not offered while the motion blur's table takes its inside: the lean
+       entry's row would change nothing there) */
+    if (HAS(RD_BENCH_C_MOTION_BLUR) && rd__post_lean_test_state(RD_PL_MBLUR, NULL) == 1 &&
+        !rd__mblur_axis_on()) {
+        cand(out, max, &n,
+             rd__post_lean_on(RD_PL_MBLUR)
+                 ? "the motion blur's inside by fx_straight_mblur_ps (not its lean entry "
+                   "fx_mblur_lean_ps)"
+                 : "the motion blur's inside by its lean entry fx_mblur_lean_ps (not "
+                   "fx_straight_mblur_ps)",
+             RD_BENCH_S_PL_MBLUR, 1);
+    }
+    /* the motion blur's inside by its table's entry the other way, where its
+     * self-test passed (rd_mblur_axis.c: exact); the row changes only that
+     * inside's entry (the one it stands in for draws it: fx_mblur_lean_ps
+     * where that is on), never the split */
+    if (HAS(RD_BENCH_C_MOTION_BLUR) && rd__mblur_axis_test_state(NULL) == 1) {
+        cand(out, max, &n,
+             rd__mblur_axis_on()
+                 ? (rd__post_lean_on(RD_PL_MBLUR)
+                        ? "the motion blur's inside by fx_mblur_lean_ps (not its table's entry "
+                          "fx_mblur_axis_ps)"
+                        : "the motion blur's inside by fx_straight_mblur_ps (not its table's "
+                          "entry fx_mblur_axis_ps)")
+                 : "the motion blur's inside by its table's entry fx_mblur_axis_ps (not the "
+                   "entry it stands in for)",
+             RD_BENCH_S_MBLUR_AXIS, 1);
+    }
+    /* the straight-line entries the other way, each where its self-test
+     * passed: exact (rd_fx_straight.c); each row changes only its own entry's
+     * inside (the entry it replaces draws the whole sprite instead) */
+    if (HAS(RD_BENCH_C_AURA) && rd__fx_straight_test_state(RD_FXS_AURA, NULL) == 1 &&
+        rd__fx_blend_on()) {
+        cand(out, max, &n,
+             rd__fx_straight_on(RD_FXS_AURA)
+                 ? "the aura's paste drawn whole by fx_blend_ps alone (not its straight-line "
+                   "entry fx_straight_aura_ps over its inside)"
+                 : "the aura's paste drawn whole with its inside by its straight-line entry "
+                   "fx_straight_aura_ps (not fx_blend_ps alone)",
+             RD_BENCH_S_FXS_AURA, 1);
+    }
+    if (HAS(RD_BENCH_C_MOTION_BLUR) && rd__fx_straight_test_state(RD_FXS_MBLUR, NULL) == 1) {
+        cand(out, max, &n,
+             rd__fx_straight_on(RD_FXS_MBLUR)
+                 ? "the motion blur by its own entry alone (not its straight-line entry "
+                   "fx_straight_mblur_ps over its inside)"
+                 : "the motion blur with its inside by its straight-line entry "
+                   "fx_straight_mblur_ps (not its own entry alone)",
+             RD_BENCH_S_FXS_MBLUR, 1);
+    }
+    /* the screen sprites', the fold's and the present's straight-line
+     * entries the other way, a group each where its self-test passed: exact
+     * (rd_sprite_straight.c); each row changes only its own group's entries
+     * (the lean entry draws those draws instead) */
+    {
+        static const char *const kOn[RD_SSTR_G_COUNT] = {
+            "the reduction and the shadow levels by their lean entries alone (not their "
+            "straight-line entry sprite_straight_tex_ps)",
+            "the softening's composites by sprite_reduce_ps alone (not their straight-line entry "
+            "sprite_straight_tex_fix_ps)",
+            "the shadow composites by sprite_comp_date_ps alone (not their straight-line entry "
+            "sprite_straight_date_gt_ps)",
+            "untextured sprites (the fog's offset, the pause dim) by sprite_flat_ps alone (not "
+            "their straight-line entries sprite_straight_flat_ps)",
+            "the softening in the reduction by soft_fold_ps alone (not its straight-line entries "
+            "soft_fold_one_ps, soft_fold_two_ps and their fades forms)",
+            "the present by blit_ps alone (not its straight-line entry blit_copy_ps)",
+        };
+        static const char *const kOff[RD_SSTR_G_COUNT] = {
+            "the reduction and the shadow levels by their straight-line entry "
+            "sprite_straight_tex_ps (not their lean entries alone)",
+            "the softening's composites by their straight-line entry sprite_straight_tex_fix_ps "
+            "(not sprite_reduce_ps alone)",
+            "the shadow composites by their straight-line entry sprite_straight_date_gt_ps (not "
+            "sprite_comp_date_ps alone)",
+            "untextured sprites (the fog's offset, the pause dim) by their straight-line entries "
+            "sprite_straight_flat_ps (not sprite_flat_ps alone)",
+            "the softening in the reduction by its straight-line entries soft_fold_one_ps, "
+            "soft_fold_two_ps and their fades forms (not soft_fold_ps alone)",
+            "the present by its straight-line entry blit_copy_ps (not blit_ps alone)",
+        };
+        const bool has[RD_SSTR_G_COUNT] = {
+            HAS(RD_BENCH_C_REDUCTION) || HAS(RD_BENCH_C_LEVELS),
+            HAS(RD_BENCH_C_SOFTEN),
+            HAS(RD_BENCH_C_COMPOSITES),
+            HAS(RD_BENCH_C_FOG) || b->listActions[11],
+            HAS(RD_BENCH_C_SOFTEN) && rd__soft_fold_on(),
+            true,
+        };
+        for (int g = 0; g < RD_SSTR_G_COUNT; g++) {
+            if (has[g] && rd__sstr_test_state(rd__sstr_group_test(g), NULL) == 1) {
+                cand(out, max, &n, rd__sstr_group_on(g) ? kOn[g] : kOff[g], RD_BENCH_S_SSTR0 + g,
+                     1);
+            }
+        }
+    }
+    /* the softening's SCENE into AA0 above 1x by its own entry the other
+     * way, where its self-test passed: exact (rd_a1x_hw.c) */
+    if (HAS(RD_BENCH_C_SOFT_AA0) && rd__a1x_hw_test_state(NULL) == 1) {
+        /* sprite_ps draws the pairs or the loads; the lean entry may draw the
+           fixed taps (the box's bytes) or the quads (within a level): the
+           row is exact where both draw the same form */
+        const bool on = rd__a1x_hw_on(), pairs = rd__aa0_pairs_on();
+        const bool fixedAny = rd__aa0_fixed_on(), quadsAny = !fixedAny && rd__aa0_quads_on();
+        const bool fixed = on && fixedAny, quads = on && quadsAny;
+        (void)fixed;
+        cand(out, max, &n,
+             !on     ? "the softening's SCENE into AA0 by its own entry (sprite_a1x_ps)"
+             : quads ? "the softening's SCENE into AA0 by sprite_ps (not its own entry with the "
+                       "quads; priced: within a level)"
+             : formRows()
+                 ? "the softening's SCENE into AA0 by sprite_ps (not its own entries; priced)"
+                 : "the softening's SCENE into AA0 by sprite_ps (not its own entry)",
+             RD_BENCH_S_A1X_HW, (fixedAny && pairs) || quadsAny || formRows() ? 0 : 1);
+    }
+    /* list 11 (the pause menu over the paused picture): its draws joined
+     * to the open pass without SCENE's depth where the fx plan does not
+     * read by the local read (rd_late_pass.c refuses it there), and the
+     * list not drawn: priced, each (rd_aura_cost.h) */
+    if (b->listActions[11] && g_rd.hasDevice) {
+        if (!(g_rd.profile.fxDstLocal && g_rd.profile.fxPlan) &&
+            (rd__late_pass_bits() & RD_LATE_JOIN) && !rd__aura_cost_lost()) {
+            cand(out, max, &n,
+                 "list 11 joined to the open pass without SCENE's depth (priced: the join's "
+                 "bound)",
+                 RD_BENCH_S_AC_L11_JOIN, 0);
+        }
+        const int was = n;
+        put(out, max, &n, "list 11 not drawn (the pause menu, priced: the picture changes)", 0,
+            1u << 11, RD_BENCH_S_NONE, 0, 0);
+        if (n > was) {
+            out[n - 1].priced = 1;
+        }
+    }
+    /* the motion blur on the local read by its own entry the other way,
+     * where its self-test passed: exact */
+    if (HAS(RD_BENCH_C_MOTION_BLUR) && rd__mblur_local_test_state(NULL) == 1) {
+        cand(out, max, &n,
+             rd__mblur_local_on()
+                 ? "the motion blur on the local read by fx_local_ps (not its own entry)"
+                 : "the motion blur on the local read by its own entry (fx_local_mblur_ps)",
+             RD_BENCH_S_MBLUR_LOCAL, 1);
+    }
+    /* the softening applied in the reduction the other way, where its
+     * start-up check passed: within its gate, so priced, not checked byte
+     * for byte */
+    if (HAS(RD_BENCH_C_SOFTEN) && rd__soft_fold_test_state(NULL) == 1) {
+        cand(out, max, &n,
+             rd__soft_fold_on()
+                 ? "the softening in its own pass, not in the reduction (priced: within two levels)"
+                 : "the softening applied in the reduction (priced: within two levels)",
+             RD_BENCH_S_SOFT_FOLD, 0);
+    }
+    /* the VU passes' DrawCBs kept by their inputs (rd_walk_keep.h): where
+     * on, off; exact (the same DrawCBs, so the picture must be the
+     * baseline's) */
+    if (rd__walk_keep_on()) {
+        cand(out, max, &n, "the VU passes' DrawCBs filled every time (not kept)",
+             RD_BENCH_S_WALK_KEEP, 1);
+    }
     if (HAS(RD_BENCH_C_REDUCTION)) {
+        /* the softening's fold into the reduction refuses the present from
+           SCENE (rd_soft_fold.c RD_SF_WHY_PRESENT): where it folds, this row
+           also draws the softening's composite pass again (the Pixel 4 XL:
+           +1 pass, +2 draws, as the softening's own-pass row), so its name
+           says so */
+        const bool unfolds =
+            !rd__present_scene_on() && HAS(RD_BENCH_C_SOFTEN) && rd__soft_fold_on();
         cand(out, max, &n,
              rd__present_scene_on()
                  ? "the present from DISPLAY, the reduction drawn (priced: the picture changes)"
-                 : "the present from SCENE (priced: the picture changes)",
+             : unfolds ? "the present from SCENE, the softening then in its own pass (priced: the "
+                         "picture changes)"
+                       : "the present from SCENE (priced: the picture changes)",
              RD_BENCH_S_SCENE, 0);
+    }
+    /* list 3, list 0 and the glow split into their parts (rd_cost_split.h):
+     * a knock-out of classes, or the plan's row as a switch; priced, each */
+    const int rows = rd__cost_split_plan(b);
+    for (int k = 0; k < rows && k <= RD_BENCH_S_CS_LAST - RD_BENCH_S_CS0; k++) {
+        const RdCostSplitRow *row = rd__cost_split_row(k);
+        if (row->kind == RD_CS_KNOCK) {
+            candKnock(out, max, &n, row->name, row->classes);
+        } else {
+            cand(out, max, &n, row->name, RD_BENCH_S_CS0 + k, 0);
+        }
+    }
+    /* the adreno rows (rd_adreno_rows.h): one mechanism of a tile-based
+     * GPU each; run only where the host's ROWS names them */
+    rd__adreno_plan();
+    for (int k = 0; k < RD_ADR_ROWS && k <= RD_BENCH_S_ADR_LAST - RD_BENCH_S_ADR0; k++) {
+        if (rd__adreno_offer(k, HAS(RD_BENCH_C_MOTION_BLUR), b->listActions[0] != 0,
+                             b->listActions[3] != 0)) {
+            cand(out, max, &n, rd__adreno_name(k), RD_BENCH_S_ADR0 + k,
+                 rd__adreno_exact(k) ? 1 : 0);
+        }
+    }
+    /* the floor's account of the picture (rd_floor.h): timed, each; the
+     * two extra passes exact */
+    const int floors = rd__floor_plan(b);
+    for (int k = 0; k < floors && k <= RD_BENCH_S_FL_LAST - RD_BENCH_S_FL0; k++) {
+        cand(out, max, &n, rd__floor_name(k), RD_BENCH_S_FL0 + k, rd__floor_exact(k) ? 1 : 0);
     }
     /* the tests' fake: a difference the check must catch, box and save */
     const char *fake = getenv("ICO_RD_BENCH_FAKE");
@@ -1228,7 +2613,7 @@ int rd_bench_candidates(const RdBenchFrame *b, RdBenchVariant *out, int max)
     if (rd__why_fake_mode() != RD_WHY_FAKE_NONE) {
         cand(out, max, &n, "a planted fault (the tests' ICO_RD_WHY_FAKE)", RD_BENCH_S_WHY_FAKE, 1);
     }
-    return n;
+    return rd__ndb_only(out, n); /* the tests' ICO_RD_BENCH_NODUAL_ONLY=1 */
 }
 
 #if ICO_DIAG179
@@ -1340,6 +2725,8 @@ bool rd_bench_one_applies(const RdBenchFrame *b, int sw)
         return HAS(RD_BENCH_C_AURA) && rd__pass_cut_on(RD_CUT_SKIP);
     case RD_BENCH_S_NO_CRACK:
         return HAS(RD_BENCH_C_FOG);
+    case RD_BENCH_S_FOG_FILL:
+        return HAS(RD_BENCH_C_FOG) && rd__fog_fill_bench_ok();
     case RD_BENCH_S_SCENE:
         return HAS(RD_BENCH_C_REDUCTION);
     case RD_BENCH_S_SCOPES_NARROW:
@@ -1375,13 +2762,18 @@ static int oneSet(const RdBenchFrame *b, RdBenchVariant *out, int max)
 
 int rd_bench_variants_of(const RdBenchFrame *b, int set, RdBenchVariant *out, int max)
 {
+    memset(&s_drop, 0, sizeof(s_drop));
 #if ICO_DIAG179
     if (set == RD_BENCH_SET_ONE) {
         return oneSet(b, out, max);
     }
 #endif
-    return set == RD_BENCH_SET_CANDIDATES ? rd_bench_candidates(b, out, max)
-                                          : rd_bench_variants(b, out, max);
+    const int n = set == RD_BENCH_SET_CANDIDATES ? rd_bench_candidates(b, out, max)
+                                                 : rd_bench_variants(b, out, max);
+    for (int v = 0; v < n; v++) {
+        rd_bench_variant_marks(&out[v]); /* pin, removes, families */
+    }
+    return n;
 }
 
 #undef HAS
@@ -1587,10 +2979,231 @@ uint32_t rd_bench_apply(RdBenchFrame *b, const RdBenchVariant *v)
             }
         }
     }
+    rd__bench_skip_clear(); /* the threads idle: no walk reads it now */
     const uint32_t n = rd_bench_mask(&b->f, b->orig, b->cls, v->classes, lists);
     rd__bench_undo_frame(&b->f); /* the frame the lamp frames' undoings act on */
     switchSet(v->sw);
+    const uint32_t k = rd__cost_split_knock(&b->f); /* a cost split row's commands */
+    uint32_t fl = 0;
+    if (rd__floor_apply(b, &fl)) {
+        return fl; /* a floor row: its walk skips and draws left out (rd_floor.h) */
+    }
+    if (v->pin) {
+        /* the pinned form: the commands back in the frame for every scan,
+           passed over at the walk (rd_bench_skip.h) */
+        const uint32_t m = rd_bench_pin_skips(&b->f, b->orig, b->skip);
+        for (int l = 0; l < RD_LIST_COUNT; l++) {
+            rd__bench_skip_set(l, b->skip[l], b->f.lists[l].count);
+        }
+        return m;
+    }
+    return n + k;
+}
+
+/* ------------------------------------------------- pinned rows, the marks */
+
+#define PIN_CLASSES                                                                                \
+    (RD_BENCH_BIT(RD_BENCH_C_ACTION) | RD_BENCH_BIT(RD_BENCH_C_VOLUMES) |                          \
+     RD_BENCH_BIT(RD_BENCH_C_WINDOW) | RD_BENCH_BIT(RD_BENCH_C_LEVELS) |                           \
+     RD_BENCH_BIT(RD_BENCH_C_COMPOSITES) | RD_BENCH_BIT(RD_BENCH_C_RESOLVE) |                      \
+     RD_BENCH_BIT(RD_BENCH_C_LEVEL0) | RD_BENCH_BIT(RD_BENCH_C_LEVEL1) |                           \
+     RD_BENCH_BIT(RD_BENCH_C_LEVEL2) | RD_BENCH_BIT(RD_BENCH_C_COMP0) |                            \
+     RD_BENCH_BIT(RD_BENCH_C_COMP1) | RD_BENCH_BIT(RD_BENCH_C_COMP2) |                             \
+     RD_BENCH_BIT(RD_BENCH_C_L0_ALPHA) | RD_BENCH_BIT(RD_BENCH_C_L0_LARGE))
+
+bool rd_bench_pins(uint32_t classes, uint32_t lists)
+{
+    if (lists != 0u) {
+        return true;
+    }
+    return classes != 0u && (classes & ~PIN_CLASSES) == 0u;
+}
+
+uint32_t rd_bench_pin_skips(RdFrame *f, RdCmd *const orig[RD_LIST_COUNT],
+                            uint8_t *const skip[RD_LIST_COUNT])
+{
+    uint32_t n = 0;
+    for (int l = 0; l < RD_LIST_COUNT; l++) {
+        RdCmdList *list = &f->lists[l];
+        if (!list->count || !orig[l] || !skip[l]) {
+            continue;
+        }
+        memset(skip[l], 0, list->count);
+        for (uint32_t i = 0; i < list->count; i++) {
+            if (list->cmds[i].type == RDC_NOP && orig[l][i].type != RDC_NOP &&
+                !rd__cmd_is_state(orig[l][i].type)) {
+                list->cmds[i] = orig[l][i];
+                skip[l][i] = 1;
+                n++;
+            }
+        }
+    }
     return n;
+}
+
+/* a switch's families (../platform/bench_rows.h) */
+static unsigned swFamily(int sw)
+{
+    switch (sw) {
+    case RD_BENCH_S_NV_BREAK:
+    case RD_BENCH_S_NV_OPEN:
+    case RD_BENCH_S_DATE_ONE:
+    case RD_BENCH_S_OWN_PASS:
+    case RD_BENCH_S_VOLUME_FS:
+    case RD_BENCH_S_COMP_SPEC:
+    case RD_BENCH_S_NO_DATE_SETUP:
+    case RD_BENCH_S_NO_BOX:
+    case RD_BENCH_S_SHADOW_PS2:
+    case RD_BENCH_S_SHADOW_UNCAP:
+    case RD_BENCH_S_TENT_SKIP:
+    case RD_BENCH_S_TENT_TWO:
+    case RD_BENCH_S_STEP_HOIST:
+    case RD_BENCH_S_SB_CLIP:
+    case RD_BENCH_S_COUNT_STRAIGHT:
+        return ICO_BENCH_FAM_SHADOWS;
+    case RD_BENCH_S_ALPHA_DROP:
+        return ICO_BENCH_FAM_SHADOWS | ICO_BENCH_FAM_NODUAL;
+    case RD_BENCH_S_LAMPS_1X:
+    case RD_BENCH_S_LAMPS_FULL:
+    case RD_BENCH_S_PASTE_SPEC:
+    case RD_BENCH_S_MASK_SPEC:
+    case RD_BENCH_S_GLOW_FOLD:
+    case RD_BENCH_S_LAMPS_AREA:
+    case RD_BENCH_S_PIPES_FRESH:
+    case RD_BENCH_S_PIPES_CACHED:
+    case RD_BENCH_S_PIPES_LAMPS4:
+    case RD_BENCH_S_ARENA_OLD:
+    case RD_BENCH_S_HELD_TWICE:
+    case RD_BENCH_S_GLOW_BOX:
+    case RD_BENCH_S_GLOW_BAND:
+        return ICO_BENCH_FAM_GLOW;
+    case RD_BENCH_S_FX_PLAIN:
+    case RD_BENCH_S_FX_BLEND:
+    case RD_BENCH_S_FX_BOX:
+        return ICO_BENCH_FAM_GLOW | ICO_BENCH_FAM_EFFECTS;
+    case RD_BENCH_S_FILTER:
+    case RD_BENCH_S_SCOPES:
+    case RD_BENCH_S_PASSES:
+    case RD_BENCH_S_CULL:
+    case RD_BENCH_S_NATIVE:
+    case RD_BENCH_S_NATIVE_SHARE:
+    case RD_BENCH_S_VTX_POS:
+    case RD_BENCH_S_SETS_APART:
+    case RD_BENCH_S_WALK_KEEP:
+    case RD_BENCH_S_ZFIRST:
+    case RD_BENCH_S_ALPHA_PLAN:
+    case RD_BENCH_S_VU_LEAN:
+    case RD_BENCH_S_VU_LEAN_ND:
+        return ICO_BENCH_FAM_SCENE;
+    case RD_BENCH_S_ONEPASS:
+    case RD_BENCH_S_RUN_PASSES:
+        return ICO_BENCH_FAM_SCENE | ICO_BENCH_FAM_NODUAL;
+    case RD_BENCH_S_NO_DUAL:
+    case RD_BENCH_S_NO_DUAL_ONEPASS:
+    case RD_BENCH_S_NO_DUAL_ADROP:
+    case RD_BENCH_S_NO_DUAL_FASTPS:
+    case RD_BENCH_S_NO_DUAL_ALL:
+    case RD_BENCH_S_NO_DUAL_NARROW:
+    case RD_BENCH_S_NO_DUAL_NOLEAN:
+    case RD_BENCH_S_NO_DUAL_NOAPART:
+    case RD_BENCH_S_NO_DUAL_LEANOLD:
+        return ICO_BENCH_FAM_NODUAL;
+    case RD_BENCH_S_FAKE:
+    case RD_BENCH_S_WHY_FAKE:
+        return ICO_BENCH_FAM_ALL; /* the tests' planted rows: run under every choice */
+    case RD_BENCH_S_NONE:
+        return 0u;
+    default:
+        /* the effects' own forms and splits: the present, the crack fill and the
+           fog, the reduction, the motion blur, the softening, the aura, the pause
+           menu's dim, the clear cut of AURA_WORK, the post cost and aura cost
+           rows */
+        return ICO_BENCH_FAM_EFFECTS;
+    }
+}
+
+/* classes' families */
+static unsigned classFamily(uint32_t classes)
+{
+    unsigned fam = 0;
+    const uint32_t shadows =
+        PIN_CLASSES & ~(RD_BENCH_BIT(RD_BENCH_C_ACTION) | RD_BENCH_BIT(RD_BENCH_C_L0_ALPHA) |
+                        RD_BENCH_BIT(RD_BENCH_C_L0_LARGE));
+    const uint32_t glow = RD_BENCH_BIT(RD_BENCH_C_LAMPS_SETUP) | RD_BENCH_BIT(RD_BENCH_C_LAMPS) |
+                          RD_BENCH_BIT(RD_BENCH_C_MASK) | RD_BENCH_BIT(RD_BENCH_C_CHAIN) |
+                          RD_BENCH_BIT(RD_BENCH_C_PASTE) | RD_BENCH_BIT(RD_BENCH_C_GLOW_OTHER);
+    const uint32_t scene = RD_BENCH_BIT(RD_BENCH_C_L0_ALPHA) | RD_BENCH_BIT(RD_BENCH_C_L0_LARGE);
+    fam |= (classes & shadows) ? ICO_BENCH_FAM_SHADOWS : 0u;
+    fam |= (classes & glow) ? ICO_BENCH_FAM_GLOW : 0u;
+    fam |= (classes & scene) ? ICO_BENCH_FAM_SCENE : 0u;
+    fam |= (classes & ~(shadows | glow | scene | RD_BENCH_BIT(RD_BENCH_C_ACTION)))
+               ? ICO_BENCH_FAM_EFFECTS
+               : 0u;
+    return fam;
+}
+
+/* name begins with prefix */
+static bool starts(const char *name, const char *prefix)
+{
+    return strncmp(name, prefix, strlen(prefix)) == 0;
+}
+
+void rd_bench_variant_marks(RdBenchVariant *v)
+{
+    unsigned fam = classFamily(v->classes);
+    for (int l = 0; l < RD_LIST_COUNT; l++) {
+        if ((v->lists >> l) & 1u) {
+            fam |= l == 3   ? ICO_BENCH_FAM_SHADOWS
+                   : l <= 6 ? ICO_BENCH_FAM_SCENE
+                   : l == 7 ? ICO_BENCH_FAM_GLOW | ICO_BENCH_FAM_EFFECTS
+                            : ICO_BENCH_FAM_EFFECTS;
+        }
+    }
+    bool removes = v->classes != 0u || v->lists != 0u;
+    if (v->sw >= RD_BENCH_S_CS0 && v->sw <= RD_BENCH_S_CS_LAST) {
+        /* the cost split's rows: their family by their name's head, all but
+           the extra break leave work out (rd_cost_split.h) */
+        const RdCostSplitRow *row = rd__cost_split_row(v->sw - RD_BENCH_S_CS0);
+        fam |= starts(v->name, "list 3")     ? ICO_BENCH_FAM_SHADOWS
+               : starts(v->name, "list 0")   ? ICO_BENCH_FAM_SCENE
+               : starts(v->name, "the glow") ? ICO_BENCH_FAM_GLOW
+                                             : ICO_BENCH_FAM_EFFECTS;
+        removes = row == NULL || row->kind != RD_CS_BREAK;
+    } else if (v->sw >= RD_BENCH_S_ADR0 && v->sw <= RD_BENCH_S_ADR_LAST) {
+        /* the adreno rows: their own family alone, none leaves work out
+           (rd_adreno_rows.h) */
+        fam |= ICO_BENCH_FAM_ADRENO;
+        removes = false;
+    } else if (v->sw >= RD_BENCH_S_FL0 && v->sw <= RD_BENCH_S_FL_LAST) {
+        /* the floor's rows: their own family alone (rd_floor.h) */
+        const int k = v->sw - RD_BENCH_S_FL0;
+        fam |= ICO_BENCH_FAM_FLOOR;
+        removes = rd__floor_removes(k);
+        v->floor = (uint8_t)rd__floor_place(k);
+    } else if (v->sw != RD_BENCH_S_NONE) {
+        fam |= swFamily(v->sw);
+        switch (v->sw) {
+        case RD_BENCH_S_NO_CRACK:
+        case RD_BENCH_S_CRACK_TAPS:
+        case RD_BENCH_S_NO_DATE_SETUP:
+        case RD_BENCH_S_PC_MB_NO_DRAW:
+        case RD_BENCH_S_PC_MB_OFF:
+        case RD_BENCH_S_PC_MB_NEAREST:
+        case RD_BENCH_S_PC_MB_NO_DISPLAY:
+        case RD_BENCH_S_PC_MB_NO_SCENE:
+        case RD_BENCH_S_PC_SOFT_ONE_TAP:
+            removes = true;
+            break;
+        default:
+            break;
+        }
+    }
+    v->fam = (uint8_t)(strcmp(v->name, "baseline") == 0 ? ICO_BENCH_FAM_ALL : fam);
+    v->removes = (uint8_t)(removes && v->sw != RD_BENCH_S_FAKE);
+    v->pin = (uint8_t)(v->sw != RD_BENCH_S_FAKE && rd_bench_pins(v->classes, v->lists));
+    if (v->sw >= RD_BENCH_S_FL0 && v->sw <= RD_BENCH_S_FL_LAST) {
+        v->pin = (uint8_t)rd__floor_pinned(v->sw - RD_BENCH_S_FL0);
+    }
 }
 
 bool rd_bench_post(RdBenchFrame *b)

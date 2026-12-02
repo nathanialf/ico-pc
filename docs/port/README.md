@@ -21,6 +21,8 @@ In reading order.
 | [ANDROID_DIAGNOSTICS.md](ANDROID_DIAGNOSTICS.md) | Android's log diagnostics: the kernel GPU driver's sampler on its own thread, the thermal state and screen recording from the Java side. |
 | [ANDROID_DIAGNOSTICS_TEST_BUILD.md](ANDROID_DIAGNOSTICS_TEST_BUILD.md) | Android's diagnostics, continued: issue 179's test build for one report (its stages, its gentle rules, its starts and answers). |
 | [ANDROID_DIAGNOSTICS_LEDGERS.md](ANDROID_DIAGNOSTICS_LEDGERS.md) | Android's diagnostics, continued: the issue and attempt ledgers, the cost counters and the lines that rank the costs. |
+| [ANDROID_REMOTE.md](ANDROID_REMOTE.md) | Android's release candidates, continued: the remote a build host drives a test phone through over adb (the command files, the status, the manifest, the system log's lines, the deterministic start, `tools/phone_run.py`). |
+| [ANDROID_DIAGNOSTICS_BENCH.md](ANDROID_DIAGNOSTICS_BENCH.md) | Android's diagnostics, continued: the release candidates' bench, how its frames are chosen on a slow device and the rows that split list 3, list 0 and the glow. |
 | [GAME_CODE.md](GAME_CODE.md) | How `ico2/` is compiled: the sources, options, host paths, layout asserts and audits. |
 | [CONVENTIONS.md](CONVENTIONS.md) | The pre-commit hook, formatting, names, log lines, tests and scripts. |
 | [DATA.md](DATA.md) | The disc layer: the VFS, disc images, `ico.o2r`, the extractor, libcdvd, SIF and the data tables. |
@@ -29,7 +31,9 @@ In reading order.
 | [VU1_PROGRAMS.md](VU1_PROGRAMS.md) | The five VU1 microprograms, their shaders, their CPU oracles and the region rule. |
 | [RENDER.md](RENDER.md) | rd: recording, state, the replay, the device profile, camera blending, performance records, dumps and the replay tool. |
 | [RENDER_PERF.md](RENDER_PERF.md) | rd's performance record: the GPU timestamps, the 10 s lines built from it and the measurements kept from the phones. |
-| [RENDER_POST.md](RENDER_POST.md) | rd's post passes: the fades fold, the motion blur, above 1x, shadows, water blocks, the fog path and crack filling. |
+| [RENDER_PERF_2.md](RENDER_PERF_2.md) | rd's performance records, continued (the softening's decimation by pairs and quads to the alpha-test split by depth first). |
+| [RENDER_POST.md](RENDER_POST.md) | rd's post passes: the fades fold, the motion blur, above 1x, shadows, the fog path and crack filling. |
+| [RENDER_WATER.md](RENDER_WATER.md) | rd's water and render-to-texture blocks (moved out of RENDER_POST.md). |
 | [DISPLAY_LAYER.md](DISPLAY_LAYER.md) | The display layer under a temporal upscaler: the game's 2D drawn over the upscaled picture at the display scale, keep frames held 1:1, the history resets by reason, the motion blur's pre-upscale copy, its lines and tests. |
 | [PIPELINES.md](PIPELINES.md) | the pipeline key and blend paths, the start-up set, the fallback entries, the vertex and triangle pre-passes. |
 | [NATIVE_DRAW.md](NATIVE_DRAW.md) | The native draw of the world meshes from their own streams: the forms per kind and per code 36 command, what it does not reproduce, its gate, its start-up check and lines (moved out of PIPELINES.md). |

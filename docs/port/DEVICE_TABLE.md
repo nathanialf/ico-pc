@@ -96,7 +96,7 @@ strings name no vendor does the same.
 
 The header is the line that names the rows; it is a key line of a report's `report.txt`
 (`port/platform/report.c`). The renderer's summary line carries their count alone, "device table
-rows: 13 of 29 (the start lines name them)" or "device table rows: none of 29": the summary holds
+rows: 13 of 30 (the start lines name them)" or "device table rows: none of 30": the summary holds
 at most 2047 bytes (`diag_host.c` `SUMMARY_MAX_BYTES`), issue 123's tablet filled 1810 of them in
 v0.11.6, and the clause of ids would have taken 210 more. `rhi_device_table` builds the longest
 summary (that line, the longest GPU name and driver text of every logged device, the clause with
@@ -104,7 +104,7 @@ every row in force) and fails with less than 128 bytes left. Example on the Mali
 179:
 
 ```
-rhi_vk: device table: Mali-G52 MC2 (device 13b5:74021000; driver ID 9, version 32.1.0; Vulkan 1.1.177; Android): 9 of the table's 29 rows: tile-vendors, android, tiler, tile-phone, arm, arm-android, mali, mali-g52, tile-classes; overridden here: other-tiler
+rhi_vk: device table: Mali-G52 MC2 (device 13b5:74021000; driver ID 9, version 32.1.0; Vulkan 1.1.177; Android): 9 of the table's 30 rows: tile-vendors, android, tiler, tile-phone, arm, arm-android, mali, mali-g52, tile-classes; overridden here: other-tiler
 rhi_vk: device table: mali-g52 (vendor 0x13B5, not MoltenVK, a device name with "Mali-G52"): the index compaction's Mali-G52 class (issue 179, ...); the index compaction tried by its own start-up test (its lists written by the CPU first), on where it passes (issue 179, ...)
 ```
 
@@ -164,9 +164,21 @@ class, no tile-based GPU, no phone), whatever evaluation an earlier device left.
 | `ONE_AT_A_TIME` | `rd_submit_thread.c` `rd__submit_thread_start` (one picture on the GPU at a time and the ahead order held off, `rd_submit_thread.h` "one picture on the GPU at a time"; row `arm-android` only; the tests force it with `rd__submit_test_one_at_a_time`) |
 | `NARROW_SCOPES` | `rhi_tile_rule.c` `rhi_tile_rule` through `vk_device.c` `vkr_tile_rule_apply` (v0.11.3's narrow barrier scopes and upload order on a tile-based phone GPU, `rhi_tile_rule.h`; row `powervr-android` only; a start after a lost one takes the wide scopes back; `ICO_VK_FAKE_VENDOR` gives the faked vendor's Android value, `ICO_VK_FAKE_SCOPES` still overrides) |
 | `COMP_TWO_PASS` | `rd_profile.c` `rd__profile_init` (`RdProfile.compTwoPass`, read by `rd_comp_spec.c`: the shadow composites' own entry through the two-pass blend, behind its start-up self-test; row `mali` only; `ICO_VK_FAKE_VENDOR` gives the faked vendor's value, and the tests' `ICO_RD_COMP_SPEC=1` or `sabotage` takes it on any class) |
-| `NATIVE_DRAW` | `rd_native.c` `rd_native_draw_mode` (the native draw of the world meshes on by default where a row sets it, held until its own start-up check passes, held during the other start-up self-tests, off for a start after a lost one; row `mali` only, the real GPU's: no vendor fake is read for it, so the host's Arm fakes keep it off; every other device off in a release; a release candidate's build has it on by default where no row decides; the tests' `ICO_RD_NATIVE_DRAW` over it) |
+| `NATIVE_DRAW` | `rd_native.c` `rd_native_draw_mode` (the native draw of the world meshes on by default where a row sets it, held until its own start-up check passes, held during the other start-up self-tests, off for a start after a lost one; row `mali` only, the real GPU's: no vendor fake is read for it, so the host's Arm fakes keep it off; every other device has it on by the build's default, in a release and a release candidate alike (the owner's ruling); the tests' `ICO_RD_NATIVE_DRAW` over it) |
 | `PRESENT_SCENE` | `rd_profile.c` `rd__profile_init` (`RdProfile.presentScene`, read by `rd_present_scene.c` `rd__present_scene_on`: the present from SCENE on by default where a row sets it; no row sets it: release candidate 25 set it in row `android`, and on the owner's Pixel the right side of the picture flashed at cutscene changes and on the ladder, where the present went between SCENE and DISPLAY from one picture to the next, so it is off on every device until the owner has seen a fix on his phone (the reason kept in `rhi_device_table.c` where the row's setting was); no fake is read for it; off for a start after a lost one; the tests' `ICO_RD_PRESENT_SCENE` over it) |
-| `NATIVE_SHARE` | `rd_native_share.c` `rd__native_share_asked` (the native draw's shared vertices of the skinned and later-marked meshes, where the native draw is on: held to the same bytes by its start-up check, off for the run where they differ and for a start after a lost one; row `mali` only, the real GPU's as `NATIVE_DRAW`; a release candidate's build asks for them where no row decides; the tests' `ICO_RD_NATIVE_DRAW` asks for them and `ICO_RD_NATIVE_SHARE=0` turns them off) |
+| `NATIVE_SHARE` | `rd_native_share.c` `rd__native_share_asked` (the native draw's shared vertices of the skinned and later-marked meshes, where the native draw is on: held to the same bytes by its start-up check, off for the run where they differ and for a start after a lost one; row `mali` only, the real GPU's as `NATIVE_DRAW`; the build's default asks for them where no row decides, in a release too; the tests' `ICO_RD_NATIVE_DRAW` asks for them and `ICO_RD_NATIVE_SHARE=0` turns them off) |
+| `FOG_EARLY` | `rd_fog_early.c` `rd__fog_early_asked` (the fog drawn inside SCENE's open pass from a copy of the depth taken where SCENE's pass is ended anyway, or with the depth bound after its copy: the same bytes, held until its start-up self-test passes; no row sets it, so a release has it off until the owner rules and a release candidate has it on by `ICO_RC_TOOLS`; off for a start after a lost one; the tests' `ICO_RD_FOG_EARLY` over it) |
+| `TURN_ALL` | `rd_turn_all.c` `rd__turn_all_asked` (the present drawn turned into the swapchain's image in one pass, the scaled box blit and the overlay too, held to its picture gate by its start-up self-test; no row sets it: on by the build's default, in a release and a release candidate alike (the owner's ruling); off for a start after a lost one; the tests' `ICO_RD_TURN_ALL` over it) |
+| `MBLUR_PASS` | `rd_mblur_pass.c` `rd__mblur_pass_asked` (the motion blur drawn inside SCENE's open pass by a constant-factor blend where the pass cannot read its own colour, held to its picture gate by its start-up self-test; no row sets it, so it is off in a release, and off in a release candidate too (it priced slower than the swap on the Adreno 640), which runs its self-test for the bench's priced row; its gate does not hold on the shown picture (the effects after it take its one-sided level up to 3 on the host A/B) and its self-test refuses it there, so no row may set it; off for a start after a lost one; the tests' `ICO_RD_MBLUR_PASS` over it) |
+| `AURA_MOVE` | `rd_aura_move.c` `rd__aura_move_asked` (the aura's small passes drawn at the shadow break and its paste inside SCENE's open pass by a single-source blend where the pass cannot read its own colour, held to its picture gate by its start-up self-test; no row sets it, so it is off in a release, and off in a release candidate too (it priced slower than its break on the Adreno 640), which runs its self-test for the bench's priced row; off for a start after a lost one; the tests' `ICO_RD_AURA_MOVE` over it) |
+| `MBLUR_LOCAL` | `rd_mblur_local.c` `rd__mblur_local_asked` (the motion blur on the local read by its own entry, `fx_local_mblur_ps`: the same bytes as `fx_local_ps`, held until its start-up self-test passes; no row sets it, so a release has it off until the owner rules and a release candidate has it on by `ICO_RC_TOOLS`; off for a start after a lost one; the tests' `ICO_RD_MBLUR_LOCAL` over it) |
+| `NATIVE_VTXPOS` | `rd_vtx_pos.c` `rd__vtx_pos_asked` (the native draw's position-only stream and its grids' shared vertices, where the native draw is on: the same bytes, held by the native draw's start-up check and off for the run where they differ, off for a start after a lost one; no row sets it: on by the build's default, in a release and a release candidate alike (the owner's ruling); the tests' `ICO_RD_NATIVE_DRAW` asks for them and `ICO_RD_VTX_POS` is over it) |
+| `AA0_PAIRS` | `rd_aa0_pairs.c` `rd__aa0_pairs_asked` (the softening's SCENE into AA0 with the area box's whole-weight neighbours on x fetched by one bilinear tap each, held to its picture gate (one level) by its start-up self-test; no row sets it: on by the build's default, in a release and a release candidate alike (the owner's ruling); off for a start after a lost one; the tests' `ICO_RD_AA0_PAIRS` over it) |
+| `MBLUR_TWO_TAPS` | `rd_mblur_forms.c` `asked` (the motion blur's DISPLAY read by two hardware bilinear taps, one a row, the GS's down step in integers: the same bytes where the device's filter returns a row's lerp to better than 1/32 of a level, held to the same bytes by its start-up self-test; no row sets it, so a release has it off until the owner rules and a release candidate has it on by `ICO_RC_TOOLS`; off for a start after a lost one; the tests' `ICO_RD_MBLUR_TWO` over it) |
+| `AA0_QUADS` | `rd_aa0_quads.c` `rd__aa0_quads_asked` (the softening's SCENE into AA0 with the area box's whole-weight 2 x 2 blocks fetched by one bilinear tap each, held to its picture gate (one level) by its start-up self-test; no row sets it, so it is off in a release, and off in a release candidate too (it priced slower than the pairs on the Adreno 640), which runs its self-test for the bench's priced row; off for a start after a lost one; the tests' `ICO_RD_AA0_QUADS` over it) |
+| `MBLUR_GATHER` | `rd_mblur_gather.c` `asked` (the motion blur's DISPLAY read by three gathers, one a colour channel, at the corner the GS bilinear's four taps share, in its own entry `fx_mblur_gather_ps`: the same texels, so the same bytes, held to them by its start-up self-test; an RGB24 texel only; no row sets it, so a release has it off until the owner rules and a release candidate has it on by `ICO_RC_TOOLS`; off for a start after a lost one; the tests' `ICO_RD_MBLUR_GATHER` over it) |
+| `AA0_FIXED` | `rd_aa0_fixed.c` `rd__aa0_fixed_asked` (the softening's SCENE into AA0 by the area box's taps loaded at fixed offsets, through entries of their own at the steps the Pixel 4 XL logs (`rd_a1x_form.c`): the same bytes, held byte for byte by the start-up self-test; no row sets it, so a release has it off until the owner rules and a release candidate has it on by `ICO_RC_TOOLS`; off for a start after a lost one; the tests' `ICO_RD_AA0_FIXED` over it) |
+| `A1X_FORMS` | `rd_a1x_form.c` `rd__a1x_form_asked` (the softening's SCENE into AA0 by one entry a form of the area box, the loads and the pairs entries in place of `sprite_a1x_ps`'s run-time arms, held to its bytes by their start-up self-test; no row sets it, so a release has it off until the owner rules and a release candidate has it on by `ICO_RC_TOOLS`; off for a start after a lost one; the tests' `ICO_RD_A1X_FORM` over it) |
 
 The release-wide switches the renderer ANDs with a class (`RD_LAMPS_MS_DEFAULT`,
 `RD_LAMPS_FILLPASTE_DEFAULT`, `RD_SHADOW_TILE_DEFAULT`, `RD_FILL11_DEFAULT`,
@@ -367,8 +379,20 @@ Left where they are, and why:
 | `NATIVE_DRAW` | no | - |
 | `PRESENT_SCENE` | no | - |
 | `NATIVE_SHARE` | no | - |
+| `FOG_EARLY` | no | - |
+| `TURN_ALL` | no | - |
+| `MBLUR_PASS` | no | - |
+| `AURA_MOVE` | no | - |
+| `MBLUR_LOCAL` | no | - |
+| `NATIVE_VTXPOS` | no | - |
+| `AA0_PAIRS` | no | - |
+| `MBLUR_TWO_TAPS` | no | - |
+| `AA0_QUADS` | no | - |
+| `MBLUR_GATHER` | no | - |
+| `AA0_FIXED` | no | - |
+| `A1X_FORMS` | no | - |
 
-### The rows (29, in table order)
+### The rows (30, in table order)
 
 #### `tile-vendors`
 
@@ -523,6 +547,14 @@ Matches Vulkan, Qualcomm's own driver by its id on device 0x43050A01: backend Vu
 | `VU_FALLBACK_PLAIN` | table | the VU fallback's plain set ("Adreno 740, issue 107") | issue 107 | v0.7.8 | the whole device froze compiling v0.7.5 to v0.7.7's VU vertex shaders (driver 512.676.53, compiler E031.41.03.47; commit d3f88bd03) | a driver newer than 512.676 building the extended set |
 | `CAREFUL_PIPELINES` | yes | the careful start-up set ("Adreno 740, issues 93 and 107") | issues 93 and 107 | v0.7.8 | both devices died inside the blind set's 2D half with v0.7.7 (commit 4dd2f86c7) | a driver newer than 512.676 making the start-up set in parallel |
 | `VU_PREPASS_OFF` | yes | the VU pre-pass off ("Adreno 740 on Qualcomm's driver, issue 123") | issue 123 | v0.11.1 | the first scene's replays drew noise and submission 369 never finished (driver 512.676.1, compiler E031.41.03.64; commit 85adff65e) | a driver newer than 512.676 (compiler E031.41.03.64) running the pre-pass without a hang |
+
+#### `adreno-640-qualcomm`
+
+Matches Vulkan, Qualcomm's own driver by its id on device 0x06040001: backend Vulkan; vendor 0x5143; device 0x06040001 under mask 0xFFFFFFFF; driver: Qualcomm's own driver by its id (vendor 0x5143, driver id 8 or 0).
+
+| Choice | Value | What | Issue | Since | Evidence | Revisit |
+| --- | --- | --- | --- | --- | --- | --- |
+| `COMPILER_SERIAL` | yes | pipeline compiles one at a time, a 60 s pre-game limit ("Adreno 640 on Qualcomm's driver") | - | v0.11.17 | the owner's Pixel 4 XL (512.490): three device losses and three recovered GPU hangs, each at the first draws of pipelines made just before, those of rc50, rc57, rc58 and rc47 made on several threads at once; its cold-start checks drew wrong pixels through batch-made pipelines alone (v01117/handbacks/LOSS3.md, FIXCHK2.md); inferred, not proven | the Pixel's next ten starts without a hang, or a hang whose new pipelines were made alone (the stall's bound-pipelines line) |
 
 #### `stock-qualcomm-android`
 

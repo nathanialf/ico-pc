@@ -26,9 +26,37 @@
 #                   and rd_replay_tool alone, so a release program links
 #                   neither (rd_live_flick.h); with the cut watch's rule
 #                   (../platform/cut_watch.c) over the same tile means
+#   rd_post_cost.c  the motion blur's and the softening's cost split
+#                   (rd_post_cost.h): the modes the bench's rows set, read by
+#                   rd_replay.c and rd_fx_plan.c in every build (off but on
+#                   the bench's rows)
+#   rd_aura_cost.c  the aura's move's and list 11's cost split
+#                   (rd_aura_cost.h): the modes the bench's rows set, read by
+#                   rd_fx_plan.c and rd_late_pass.c in every build (off but on
+#                   the bench's rows)
 target_sources(ico_render PRIVATE rd_bench.c rd_bench_pipes.c rd_bench_undo.c rd_live_held.c
                                   rd_live_flick.c ../platform/flick_watch.c
-                                  ../platform/cut_watch.c)
+                                  ../platform/cut_watch.c rd_post_cost.c rd_aura_cost.c)
+# rd_bench_fx.c: the classes of a frame the ring still holds (rd_bench_fx.h),
+# for the rc window's pick of a play picture with the effects
+target_sources(ico_render PRIVATE rd_bench_fx.c)
+# rd_bench_skip.c: the rc bench's pinned rows' actions passed over at the walk, every plan the
+# baseline's (rd_bench_skip.h); read by rd_replay.c in every build (off but on those rows)
+target_sources(ico_render PRIVATE rd_bench_skip.c)
+# rd_cost_split.c: the rc bench's rows that split list 3, list 0 and the glow, and the
+# baseline's traffic by piece (rd_cost_split.h); its sites read it in every build (off
+# but on the bench's rows)
+target_sources(ico_render PRIVATE rd_cost_split.c)
+# rd_floor.c: the rc bench's floor rows, a top-down account of a picture (rd_floor.h),
+# called by rd_bench.c, rd_replay.c and rd_pass_area.c (one test each outside the bench)
+target_sources(ico_render PRIVATE rd_floor.c)
+# rd_adreno_rows.c: the rc bench's adreno rows, one mechanism of a tile-based GPU each
+# (rd_adreno_rows.h), called by rd_bench.c, rd_replay.c and rd_fx_plan.c (one test each outside
+# the bench)
+target_sources(ico_render PRIVATE rd_adreno_rows.c)
+# rd_nodual_bench.c: the bench's rows without dual-source blending
+# (rd_nodual_bench.h), called by rd_bench.c alone
+target_sources(ico_render PRIVATE rd_nodual_bench.c)
 if(ICO_DIAG179)
     # issue 179's test build: its pure parts (the compaction's filter reads
     # them in rd_vu_compact.c), in the renderer's library (the program and
@@ -37,7 +65,7 @@ if(ICO_DIAG179)
 endif()
 if(TARGET rd_replay_tool)
     target_sources(rd_replay_tool PRIVATE rd_bench_run.c rd_bench_live.c rd_bench_why.c
-                                          ../platform/bench_plan.c
+                                          ../platform/bench_plan.c ../platform/bench_rows.c
                                           ../platform/bench_pic.c ../platform/bench_live.c)
     if(ICO_DIAG179)
         target_sources(rd_replay_tool PRIVATE rd_diag179_tool.c) # --diag179 SPEC
@@ -108,6 +136,29 @@ if(ICO_RUN_TESTS AND TARGET rd_replay_tool)
     endif()
 endif()
 
+# rd_bench_hist_ab (test/rd_bench_hist_ab.cmake): rd_replay_tool --bench 1
+# --bench-candidates on lavapipe over the fixtures of
+# test/fixtures/lists/bench_hist.txt (a motion blur reading DISPLAY) at
+# Original 4:3, with the tests' fake: the picture check's history (the
+# targets the frame reads before it writes them, rd_live_held_take) written
+# back before each compared replay, the baseline against itself 0 differing
+# and every exact candidate but the fake 0; the mutant ICO_RD_BENCH_HIST=0
+# must show a difference.  No device: SKIP.
+if(ICO_RUN_TESTS AND TARGET rd_replay_tool)
+    file(MAKE_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/bench_hist_ab")
+    add_test(NAME rd_bench_hist_ab
+             COMMAND "${CMAKE_COMMAND}" -DTOOL=$<TARGET_FILE:rd_replay_tool>
+                     -DFIXTURE_TOOL=$<TARGET_FILE:rd_fixture_tool>
+                     "-DFIXTURES=${ICO_FIXTURE_DIR}" "-DFIXTURE_HELPERS=${ICO_FIXTURE_HELPERS}"
+                     "-DLIST=${ICO_FIXTURE_DIR}/lists/bench_hist.txt"
+                     "-DOUT=${CMAKE_CURRENT_BINARY_DIR}/bench_hist_ab"
+                     -P "${CMAKE_CURRENT_SOURCE_DIR}/test/rd_bench_hist_ab.cmake")
+    set_tests_properties(rd_bench_hist_ab PROPERTIES SKIP_REGULAR_EXPRESSION "SKIP:" TIMEOUT 3600)
+    if(_env)
+        set_tests_properties(rd_bench_hist_ab PROPERTIES ENVIRONMENT "${_env}")
+    endif()
+endif()
+
 # rd_bench_lamp_undo_ab (test/rd_bench_lamp_undo_ab.cmake): rd_replay_tool
 # --bench 1 --bench-candidates on lavapipe over the fixtures of
 # test/fixtures/lists/bench_lamp_undo.txt (the PowerVR phone's lamps frame,
@@ -128,6 +179,113 @@ if(ICO_RUN_TESTS AND TARGET rd_replay_tool)
                                                           TIMEOUT 3600)
     if(_env)
         set_tests_properties(rd_bench_lamp_undo_ab PROPERTIES ENVIRONMENT "${_env}")
+    endif()
+endif()
+
+# rd_post_cost_ab (test/rd_post_cost_ab.cmake): rd_replay_tool --bench 1
+# --bench-candidates on lavapipe over the fixtures of
+# test/fixtures/lists/post_cost.txt (the motion blur and the softening) at the
+# Pixel 4 XL's setting without the local read: the cost split's rows
+# (rd_post_cost.h) offered, each mode's "post cost:" line (it changed a draw),
+# the exact rows the baseline's bytes, the picture after the bench the one
+# before it.  No device: SKIP.
+if(ICO_RUN_TESTS AND TARGET rd_replay_tool)
+    file(MAKE_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/post_cost_ab")
+    add_test(NAME rd_post_cost_ab
+             COMMAND "${CMAKE_COMMAND}" -DTOOL=$<TARGET_FILE:rd_replay_tool>
+                     -DFIXTURE_TOOL=$<TARGET_FILE:rd_fixture_tool>
+                     "-DFIXTURES=${ICO_FIXTURE_DIR}" "-DFIXTURE_HELPERS=${ICO_FIXTURE_HELPERS}"
+                     "-DLIST=${ICO_FIXTURE_DIR}/lists/post_cost.txt"
+                     "-DOUT=${CMAKE_CURRENT_BINARY_DIR}/post_cost_ab"
+                     -P "${CMAKE_CURRENT_SOURCE_DIR}/test/rd_post_cost_ab.cmake")
+    set_tests_properties(rd_post_cost_ab PROPERTIES SKIP_REGULAR_EXPRESSION "SKIP:" TIMEOUT 3600)
+    if(_env)
+        set_tests_properties(rd_post_cost_ab PROPERTIES ENVIRONMENT "${_env}")
+    endif()
+endif()
+
+# rd_aura_cost_ab (test/rd_aura_cost_ab.cmake): rd_replay_tool --bench 1
+# --bench-candidates on lavapipe over the fixtures of
+# test/fixtures/lists/aura_cost.txt (the aura moved, list 11) at the Pixel 4
+# XL's setting without the local read: the aura's move's and list 11's split
+# rows (rd_aura_cost.h) offered, each move row's "aura cost:" line (it changed
+# the paste), the picture after the bench the one before it.  No device: SKIP.
+if(ICO_RUN_TESTS AND TARGET rd_replay_tool)
+    file(MAKE_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/aura_cost_ab")
+    add_test(NAME rd_aura_cost_ab
+             COMMAND "${CMAKE_COMMAND}" -DTOOL=$<TARGET_FILE:rd_replay_tool>
+                     -DFIXTURE_TOOL=$<TARGET_FILE:rd_fixture_tool>
+                     "-DFIXTURES=${ICO_FIXTURE_DIR}" "-DFIXTURE_HELPERS=${ICO_FIXTURE_HELPERS}"
+                     "-DLIST=${ICO_FIXTURE_DIR}/lists/aura_cost.txt"
+                     "-DOUT=${CMAKE_CURRENT_BINARY_DIR}/aura_cost_ab"
+                     -P "${CMAKE_CURRENT_SOURCE_DIR}/test/rd_aura_cost_ab.cmake")
+    set_tests_properties(rd_aura_cost_ab PROPERTIES SKIP_REGULAR_EXPRESSION "SKIP:" TIMEOUT 3600)
+    if(_env)
+        set_tests_properties(rd_aura_cost_ab PROPERTIES ENVIRONMENT "${_env}")
+    endif()
+endif()
+
+# rd_cost_split_ab (test/rd_cost_split_ab.cmake): rd_replay_tool --bench 1
+# --bench-candidates on lavapipe over the fixtures of test/fixtures/lists/cost_split.txt at the
+# Pixel 4 XL's setting without the local read: the rows that split list 3, list 0 and the glow
+# (rd_cost_split.h) offered by family, each knock-out removing commands and each mode's "cost
+# split:" line (it changed something), the baseline's traffic by piece printed, the picture after
+# the bench the one before it.  No device: SKIP.
+if(ICO_RUN_TESTS AND TARGET rd_replay_tool)
+    file(MAKE_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/cost_split_ab")
+    add_test(NAME rd_cost_split_ab
+             COMMAND "${CMAKE_COMMAND}" -DTOOL=$<TARGET_FILE:rd_replay_tool>
+                     -DFIXTURE_TOOL=$<TARGET_FILE:rd_fixture_tool>
+                     "-DFIXTURES=${ICO_FIXTURE_DIR}" "-DFIXTURE_HELPERS=${ICO_FIXTURE_HELPERS}"
+                     "-DLIST=${ICO_FIXTURE_DIR}/lists/cost_split.txt"
+                     "-DOUT=${CMAKE_CURRENT_BINARY_DIR}/cost_split_ab"
+                     -P "${CMAKE_CURRENT_SOURCE_DIR}/test/rd_cost_split_ab.cmake")
+    set_tests_properties(rd_cost_split_ab PROPERTIES SKIP_REGULAR_EXPRESSION "SKIP:" TIMEOUT 3600)
+    if(_env)
+        set_tests_properties(rd_cost_split_ab PROPERTIES ENVIRONMENT "${_env}")
+    endif()
+endif()
+
+# rd_floor_ab (test/rd_floor_ab.cmake): rd_replay_tool --bench 1 --bench-candidates on lavapipe
+# over the fixtures of test/fixtures/lists/floor.txt at the Pixel 4 XL's setting without the local
+# read, the pass area on and the floor's rows alone (ICO_RD_BENCH_ROWS=floor): the rows of the
+# floor's account (rd_floor.h) offered, each one's "floor:" line (it took effect), floor A's
+# actions passed over and floor D's draws left out, the extra passes' pictures the baseline's,
+# floor E with fewer passes than the baseline, the account printed, the picture after the bench
+# the one before it.  No device: SKIP.
+if(ICO_RUN_TESTS AND TARGET rd_replay_tool)
+    file(MAKE_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/floor_ab")
+    add_test(NAME rd_floor_ab
+             COMMAND "${CMAKE_COMMAND}" -DTOOL=$<TARGET_FILE:rd_replay_tool>
+                     -DFIXTURE_TOOL=$<TARGET_FILE:rd_fixture_tool>
+                     "-DFIXTURES=${ICO_FIXTURE_DIR}" "-DFIXTURE_HELPERS=${ICO_FIXTURE_HELPERS}"
+                     "-DLIST=${ICO_FIXTURE_DIR}/lists/floor.txt"
+                     "-DOUT=${CMAKE_CURRENT_BINARY_DIR}/floor_ab"
+                     -P "${CMAKE_CURRENT_SOURCE_DIR}/test/rd_floor_ab.cmake")
+    set_tests_properties(rd_floor_ab PROPERTIES SKIP_REGULAR_EXPRESSION "SKIP:" TIMEOUT 3600)
+    if(_env)
+        set_tests_properties(rd_floor_ab PROPERTIES ENVIRONMENT "${_env}")
+    endif()
+endif()
+
+# rd_adreno_ab (test/rd_adreno_ab.cmake): rd_replay_tool --bench 1 --bench-candidates on
+# lavapipe over the fixtures of test/fixtures/lists/adreno.txt at the Pixel 4 XL's setting without
+# the local read and the adreno rows alone (ICO_RD_BENCH_ROWS=adreno), twice a fixture: the
+# motion blur by its swap (the module, LRZ and Z write rows) and by the constant form
+# (ICO_RD_MBLUR_PASS=1: its blend's row): each row offered as the list declares, its "adreno:"
+# line (it took effect), the exact rows' pictures the baseline's.  No device: SKIP.
+if(ICO_RUN_TESTS AND TARGET rd_replay_tool)
+    file(MAKE_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/adreno_ab")
+    add_test(NAME rd_adreno_ab
+             COMMAND "${CMAKE_COMMAND}" -DTOOL=$<TARGET_FILE:rd_replay_tool>
+                     -DFIXTURE_TOOL=$<TARGET_FILE:rd_fixture_tool>
+                     "-DFIXTURES=${ICO_FIXTURE_DIR}" "-DFIXTURE_HELPERS=${ICO_FIXTURE_HELPERS}"
+                     "-DLIST=${ICO_FIXTURE_DIR}/lists/adreno.txt"
+                     "-DOUT=${CMAKE_CURRENT_BINARY_DIR}/adreno_ab"
+                     -P "${CMAKE_CURRENT_SOURCE_DIR}/test/rd_adreno_ab.cmake")
+    set_tests_properties(rd_adreno_ab PROPERTIES SKIP_REGULAR_EXPRESSION "SKIP:" TIMEOUT 3600)
+    if(_env)
+        set_tests_properties(rd_adreno_ab PROPERTIES ENVIRONMENT "${_env}")
     endif()
 endif()
 
@@ -307,6 +465,33 @@ if(ICO_DIAG179_HOST_TEST AND ICO_RUN_TESTS AND TARGET rd_replay_tool AND TARGET 
                                                              TIMEOUT 7200)
         if(_d179_env)
             set_tests_properties(rd_diag179_${_d179} PROPERTIES ENVIRONMENT "${_d179_env}")
+        endif()
+    endforeach()
+endif()
+
+# rd_nodual_bench_ab_local and rd_nodual_bench_ab_plain (test/rd_nodual_bench_ab.cmake):
+# rd_replay_tool --bench 1 --bench-candidates on lavapipe (which has dual-source blending)
+# with the tests' ICO_RD_BENCH_NODUAL_ONLY=1 over the fixtures of
+# test/fixtures/lists/nodual_bench.txt: the bench's rows without dual-source blending
+# (rd_nodual_bench.h) offered and run, each the dual-source picture's bytes, the plain and
+# the whole form changing the draws and passes as the device without the feature
+# (ICO_VK_FAKE_NO_DUAL=1) does, whose pictures are the dual-source ones; at the PowerVR
+# phone's class with the local read on (local) and without it (plain).  No device: SKIP.
+if(ICO_RUN_TESTS AND TARGET rd_replay_tool)
+    foreach(_ndb local plain)
+        file(MAKE_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/nodual_bench_ab_${_ndb}")
+        add_test(NAME rd_nodual_bench_ab_${_ndb}
+                 COMMAND "${CMAKE_COMMAND}" -DTOOL=$<TARGET_FILE:rd_replay_tool>
+                         -DFIXTURE_TOOL=$<TARGET_FILE:rd_fixture_tool>
+                         "-DFIXTURES=${ICO_FIXTURE_DIR}" "-DFIXTURE_HELPERS=${ICO_FIXTURE_HELPERS}"
+                         "-DLIST=${ICO_FIXTURE_DIR}/lists/nodual_bench.txt"
+                         "-DOUT=${CMAKE_CURRENT_BINARY_DIR}/nodual_bench_ab_${_ndb}"
+                         -DSETTING=${_ndb}
+                         -P "${CMAKE_CURRENT_SOURCE_DIR}/test/rd_nodual_bench_ab.cmake")
+        set_tests_properties(rd_nodual_bench_ab_${_ndb} PROPERTIES SKIP_REGULAR_EXPRESSION "SKIP:"
+                                                                   TIMEOUT 7200)
+        if(_env)
+            set_tests_properties(rd_nodual_bench_ab_${_ndb} PROPERTIES ENVIRONMENT "${_env}")
         endif()
     endforeach()
 endif()

@@ -765,6 +765,55 @@ static void testBoxes(void)
  * pass the texture is 0 outside the box and the draw's bytes inside it (the
  * texture as a pass over the whole would leave it), and an empty box over a
  * texture already 0 takes no pass */
+/* rd_sr_step_box against brute force where the level's footprint passes its
+ * source's size (the game's SHADOW0: 256 rows of a count 448 tall read rows
+ * 0 .. 514, rows 448 on wrapped back to 0 under REPEAT): every GS pixel whose
+ * taps 2 y + whole .. 2 y + whole + 3 (wrapped or held) meet srcLo..srcHi
+ * lies in the box.  The regression: a shadow in the count's rows 45 .. 215
+ * reaches SHADOW0's last rows through the wrap (a band and a rectangle near
+ * the count's top edge), which the box once left out */
+static void testBoxWrap(void)
+{
+    static const int kSize[][2] = {{448, 256}, {447, 256}, {848, 424}, {128, 64},
+                                   {64, 32},   {224, 128}, {512, 256}};
+    static const int kSrc[][2] = {{45, 215}, {0, 3},   {440, 447}, {60, 70}, {100, 100},
+                                  {5, 9},    {54, 63}, {66, 66},   {67, 67}, {30, 40}};
+    for (size_t z = 0; z < sizeof kSize / sizeof kSize[0]; z++) {
+        const int ss = kSize[z][0], ds = kSize[z][1];
+        for (size_t b = 0; b < sizeof kSrc / sizeof kSrc[0]; b++) {
+            const int sl = kSrc[b][0], sh = kSrc[b][1];
+            if (sh >= ss) {
+                continue;
+            }
+            for (int whole = -2; whole <= 2; whole++) {
+                for (int rep = 0; rep < 2; rep++) {
+                    int lo = 0, hi = -1;
+                    const bool any = rd_sr_step_box(sl, sh, ss, whole, ds, rep, &lo, &hi);
+                    int missed = 0, need = 0;
+                    for (int y = 0; y < ds; y++) {
+                        bool hit = false;
+                        for (int t = 0; t < 4 && !hit; t++) {
+                            const int i = rd_sr_index(2 * y + whole + t, ss, rep);
+                            hit = i >= sl && i <= sh;
+                        }
+                        need += hit;
+                        missed += hit && (!any || y < lo || y > hi);
+                    }
+                    CHECK(missed == 0,
+                          "step box %dx%d src %d..%d whole %d %s: %d of %d GS pixels the taps "
+                          "reach outside the box %d..%d",
+                          ss, ds, sl, sh, whole, rep ? "repeat" : "clamp", missed, need, lo, hi);
+                }
+            }
+        }
+    }
+    int lo = 0, hi = -1;
+    CHECK(rd_sr_step_box(45, 215, 448, 0, 256, 1, &lo, &hi) && hi == 255,
+          "SHADOW0 over a count 448 tall, rows 45..215, REPEAT: box %d..%d (want to 255)", lo, hi);
+    CHECK(rd_sr_step_box(45, 215, 448, 0, 256, 0, &lo, &hi) && hi < 255,
+          "the same held: box %d..%d (no wrap, not to 255)", lo, hi);
+}
+
 static void testArea(void)
 {
     enum { AW = 40, AH = 30 };
@@ -1074,6 +1123,7 @@ int main(void)
     testTent2();
     testMask();
     testBoxes();
+    testBoxWrap();
     testArea();
     testLines();
     testTentForms();

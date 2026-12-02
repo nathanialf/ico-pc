@@ -47,6 +47,7 @@ target_sources(ico_platform PRIVATE
     power_read.c
     memory_floor.c
     display_rate.c
+    settle_size.c
     present_hist.c
     present_latency.c
     present_stall_block.c
@@ -238,11 +239,16 @@ endif()
 # PAL and NTSC, each cell's rate against the most the stages allow and its
 # longest present interval; the Steam Deck's waterfall before (60 to 30 a
 # second) and with the frame planned whole; the step rule's pieces
+# settle_size: the window's size at start settled before the renderer
+# (settle_size.c): the Pixel 4 XL's two first reads (3040x1286 then 3040x1440,
+# and 3040x1440 at once) settle at the display's size; a window kept smaller
+# than the display settles after the hold; one that keeps changing at the
+# bound; the display's mode in either orientation; the lines' words
 foreach(t sched fiber fps_counter arena diag hotkeys pace_policy pace_loop perf_block lifecycle pump_watch ico_thread
           gpu_hang state_fiber state_frames state_guard state_port state_name state_registry pipeline_skip
           memory_floor present_fallback frame_mailbox display_rate present_hist present_stall_block gpu_sysfs
           thermal_text window_scene bones_ladder pipe_resume clock_trap pin_release
-          perf_secs pace_rate)
+          perf_secs pace_rate settle_size)
     add_executable(${t}_test test/${t}_test.c)
     target_include_directories(${t}_test PRIVATE "${ICO_COMPAT_DIR}")
     target_compile_options(${t}_test PRIVATE ${ICO_SEMANTIC_OPTIONS} ${ICO_PORT_WARNINGS})
@@ -857,13 +863,43 @@ if(ICO_RUN_TESTS)
     add_test(NAME capture_trigger COMMAND capture_trigger_test)
 endif()
 
+# An rc build's remote (docs/port/ANDROID_REMOTE.md): its commands' parser,
+# the presses' pad scripts and the helpers' decisions (remote_cmd.c), and its
+# status, logcat line, manifest and atomic writes over a folder under the
+# build folder (remote_status.c), both compiled into the program only with
+# ICO_RC_TOOLS on Android; tested in every build
+add_executable(remote_cmd_test test/remote_cmd_test.c remote_cmd.c bench_rows.c bench_held.c)
+target_compile_options(remote_cmd_test PRIVATE ${ICO_SEMANTIC_OPTIONS} ${ICO_PORT_WARNINGS})
+target_include_directories(remote_cmd_test PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
+if(ICO_RUN_TESTS)
+    add_test(NAME remote_cmd COMMAND remote_cmd_test)
+endif()
+add_executable(remote_status_test test/remote_status_test.c remote_status.c)
+target_compile_options(remote_status_test PRIVATE ${ICO_SEMANTIC_OPTIONS} ${ICO_PORT_WARNINGS})
+target_include_directories(remote_status_test PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
+target_link_libraries(remote_status_test PRIVATE ico_host_fs)
+if(ICO_RUN_TESTS)
+    add_test(NAME remote_status COMMAND remote_status_test "${CMAKE_CURRENT_BINARY_DIR}")
+endif()
+
+# An rc build's held frames (bench_held.c, compiled into the program only
+# with ICO_RC_TOOLS on Android): the remote's moments, the worst mode's picks
+# over made-up records, the slots' memory bounds, held-save's names, index
+# and status words; tested in every build
+add_executable(bench_held_test test/bench_held_test.c bench_held.c)
+target_compile_options(bench_held_test PRIVATE ${ICO_SEMANTIC_OPTIONS} ${ICO_PORT_WARNINGS})
+target_include_directories(bench_held_test PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
+if(ICO_RUN_TESTS)
+    add_test(NAME bench_held COMMAND bench_held_test)
+endif()
+
 # The rc bench's pure parts (bench_plan.c and bench_pic.c, compiled into the
 # program only with ICO_RC_TOOLS on Android, and into rd_replay_tool): the
 # picks of the opening's and the new game's scenes' frames, the schedule, the
 # statistics, the picture check's hash, box and tally, the lines and the CSV,
 # the live picture check's spacing and lines (bench_live.c), over made-up
 # records, samples and pictures; tested in every build
-add_executable(bench_plan_test test/bench_plan_test.c bench_plan.c bench_pic.c bench_live.c)
+add_executable(bench_plan_test test/bench_plan_test.c bench_plan.c bench_rows.c bench_pic.c bench_live.c)
 target_compile_options(bench_plan_test PRIVATE ${ICO_SEMANTIC_OPTIONS} ${ICO_PORT_WARNINGS})
 target_include_directories(bench_plan_test PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
 if(UNIX)

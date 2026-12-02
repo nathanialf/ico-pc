@@ -152,6 +152,23 @@ read from this input (...)` while the others still run.
    and the live configurations' lines, and the log's start line of the run. A log without
    `window: diag179:` lines says so.
 
+13. **The renderer's units**: per log the device table's line (`rhi_vk: device table: ... N of
+   the table's M rows: ...`), dual-source blending (absent where the log says `rhi_vk: no
+   dualSrcBlend`), the start-up checks' time (`rd: start-up checks: their times ... | <ms> ms in
+   all`), then one row a unit a release turns on (the tool's `UNITS`): its last start-up verdict
+   before the first 10 s block (`rd: <unit>: ... on|off|held|failed|not applicable ...`, from its
+   last state word on) and its 10 s lines (`window: <unit>: ...`: how many blocks, the last
+   whole). The units not exact but held to their own gates, on in a release by the owner's
+   ruling, are rows too: the native draw (its verdict `rd: native draw: on (start-up check: ...)`,
+   not its parts' lines; its 10 s line is the render thread's `rd: native draw: on: N draws
+   ...`), the one-pass present (`rd: present: turn all: ...`, `window: turn all: ...`), the
+   softening in the reduction (`soft fold`) and the softening's pairs (`aa0 pairs`: no 10 s line
+   of its own; its draws in play are the `a1x forms` line's "by the pairs entry"); the VU line's one-pass clause (`window: VU: ...; one-pass blend (...): P pairs a
+   picture in one pass ... (R pairs kept two-pass a picture: <reason> <n>, ...)`) and the
+   two-pass blend's draws drawn twice a picture over the blocks (`window: costs a picture:
+   two-pass blend <n> draws drawn twice`). One command over a phone's ordinary log gives each
+   unit's state on that device. A log without any of these lines says so.
+
 Long lists stop at 200 rows with a count of the rest.
 
 ## The per-picture table
@@ -270,15 +287,16 @@ A wording change in any of these forms fails the `report_read` test, whose fixtu
 | `*-mark.txt` | the attempts' marks | printed whole |
 | `window: bench: starts <where>: <n> frames ...`, `window: bench: ended (<how>) after <s> s: <f> of <n> frames, <v> of <m> variants with a timed replay, <c> pictures compared and <d> differing, <k> differences saved ...` | `window_bench.c` | the bench section's runs |
 | `window: bench: frame <f> of <n>: <kind> (frame <number>, ...` | `bench_plan.c` | the bench section's frames |
+| `window: bench: frame <f> \| the picture check's history: <n> targets' bytes written back before each compared replay (<names and sizes>; <k> KB), <r> replays started from them` (or `none (...)`, `not written back (<why>): ...`) | `rd_bench_run.c` | the bench section's frames: a frame whose picture reads the picture before compared from the same bytes |
 | `window: bench: frame <f> \| <name> \| candidate: picture <m> ms against the baseline's <b> ms (its quartiles <q1>-<q3>; <d> ms: outside them, every round the same sign \| inside them), GPU ... \| pictures compared <n>, differing <k>[ (first at repeat <i>, box <x0>,<y0>-<x1>,<y1>, <p> pixels; most <p> pixels)]`, `... \| baseline \| the baseline against itself: compared <n>, differing <k>`, `window: bench: frame <f> \| <name> \| why (which condition, <k> differing of <n> as it ran): with <factor>: <k> of <r> differ; ...; the condition: <factor> ...`, `window: bench: frame <f>: the picture check not run: <why>`, `window: bench: frame <f> \| <name> \| the first difference saved in <zip> ...` | `bench_pic.c`, `window_bench.c` | the bench section's candidates and pictures |
-| `window: bench: live check: kept picture <i> of at most <n>: frame <f> (stage <s>[, a cutscene], replay <r>[, between ticks at alpha <a> (...)]), <w>x<h>, ...; rank <k>[, in place of frame <g>'s (...): <reason>]; held <m> MB of at most <b> MB (...); in flight: <words>`, `window: bench: live <i> of <n>: frame <f> ([stage <s>, ]replay <r>, <w>x<h>): <verdict>; in flight: <words>`, `window: bench: live <i> \| why (which condition gives the live picture, <r> rounds each): ...`, `window: bench: live <i> \| the held target it reads: <target>, at list <l> command <c>, before any command of the frame writes it; its bytes not written back: <why>`, `window: bench: live <i> \| written back before each quiet redraw: <k> held target's bytes its picture read (<target> <w>x<h>, <n> KB in all)`, `window: bench: live <i> \| carried from the picture before, not kept: <targets>`, `window: bench: live check: <how>: <c> of <n> compared (<s> the same, <d> differing), <x> not compared, <k> differences saved; stages with a picture checked: <stages>; seen with none: <stage> (<why>), ...` | `window_live.c`, `bench_live.c`, `rd_bench_live.c` | the bench section's live picture check |
+| `window: bench: live check: kept picture <i> of at most <n>: frame <f> (stage <s>[, a cutscene], replay <r>[, between ticks at alpha <a> (...)]), <w>x<h>, ...; rank <k>[, in place of frame <g>'s (...): <reason>]; held <m> MB of at most <b> MB (...); in flight: <words>`, `window: bench: live <i> of <n>: frame <f> ([stage <s>, ]replay <r>, <w>x<h>): <verdict>; in flight: <words>`, `window: bench: live <i> \| why (which condition gives the live picture, <r> rounds each): ...` (where the bench stopped before its last condition: `<how> after <c> of <n> conditions: no verdict (of those tried: <w> give the live picture every round, <p> in some)`), `window: bench: live <i> \| the held target it reads: <target>, at list <l> command <c>, before any command of the frame writes it; its bytes not written back: <why>`, `window: bench: live <i> \| written back before each quiet redraw: <k> held target's bytes its picture read (<target> <w>x<h>, <n> KB in all)`, `window: bench: live <i> \| carried from the picture before, not kept: <targets>`, `window: bench: live check: <how>: <c> of <n> compared (<s> the same, <d> differing), <x> not compared, <k> differences saved; stages with a picture checked: <stages>; seen with none: <stage> (<why>), ...` | `window_live.c`, `bench_live.c`, `rd_bench_live.c` | the bench section's live picture check |
 | `window: diag179: issue 179's test build: start <n> of the run, <part>; <k> steps the last start ended inside ...`, `window: diag179: step <id>: done \| lost the device \| not applicable \| skipped \| paused: <note>[ (<s> s)]`, `window: diag179: live: <id>: <configuration> ends: <numbers>`, `window: diag179: result: <line>` | `window_diag179.c`, `diag179_plan.c` | the test build's answers |
 | `pictures.txt`: `# columns: <names>`, a row a line, `# end: ...` | [the per-picture table](#the-per-picture-table) (`pic_log.c`) | the pictures section |
 
 ## The test
 
 `report_read` (`tools/test/report_read_test.py`; no build, no game) runs the tool with `-I` from the
-build folder over five fixtures and compares each whole output with its `.expected` file:
+build folder over six fixtures and compares each whole output with its `.expected` file:
 
 - `phone/`, a report folder: a log in the per-second form with a flat stretch and an erratic one
   above it, a block short of the rate its CPU and GPU times allow, stalls, a values line and the
@@ -291,7 +309,12 @@ build folder over five fixtures and compares each whole output with its `.expect
 - `appimage_end.log`: the AppImage's unreadable end with the quit's kind, and journal lines;
 - `odd.log`: unknown and cut lines, which must not stop it;
 - `tickrate.log`: four 10 s blocks and no perf line, the first with resyncs at 57.7 Hz: the tick
-  rate is the blocks' median, 59.9 Hz.
+  rate is the blocks' median, 59.9 Hz;
+- `units.log`: a release's lines from a phone without dual-source blending: the device table's
+  line, the two-pass blend, each unit's last start-up verdict (a later line in play not taken
+  for it), its 10 s lines (the native draw's render-thread line, the one-pass present's verdict
+  under `present:`), the VU line's one-pass clause in two blocks and the two-pass draws a
+  picture.
 
 Each case also names lines its output must hold, and no output may hold a section's failure line.
 Two direct checks read the tool's own functions: the hand-over clause's counts, and the split

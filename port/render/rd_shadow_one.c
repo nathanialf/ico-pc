@@ -45,10 +45,13 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "rd_cost_split.h"     /* the rc bench's row: the count's pass left out */
+#include "rd_count_straight.h" /* the count by a fixed window (rd_count_straight.c) */
 #include "rd_internal.h"
 #include "rd_replay.h"
 #include "rd_shadow_box.h"
 #include "rd_shadow_count.h" /* the full-size count's form above 1x */
+#include "rd_shadow_rects.h" /* the count over the volumes' rectangles */
 #include "rd_shadowres.h"    /* the fine levels' full-size count */
 
 bool rd__shadow_count_loads(void)
@@ -223,6 +226,11 @@ static void fullPass(Replay *r, RdTargetRec *tc, RhiPipeline pipe, const RdPipeK
     const RhiRect box = fullBox(tc, gsBox);
     r->writeSerial++;
     rd__transition(cl, tc->color, &tc->colorState, RHI_STATE_RENDER_TARGET);
+    if (rd__cost_split_count_off()) {
+        /* the rc bench's row: the full-size pass left out, its bookkeeping kept */
+        rd__shadow_fine_count_full(r->st.color);
+        return;
+    }
     RhiRenderPassDesc p;
     memset(&p, 0, sizeof(p));
     p.color[0].texture = tc->color;
@@ -624,31 +632,54 @@ bool rd__shadow_one_draw(Replay *r, RdTargetRec *tc, RdTargetRec *td, uint32_t s
     }
     p.width = tc->w;
     p.height = tc->h;
+    /* the rc bench's row (rd_cost_split.h COUNT_OFF): the pass left out,
+     * its box and every bookkeeping step below kept */
+    const bool off = rd__cost_split_count_off();
     /* "shadow count 848x448" in the pass list (not the count target's
      * "list 3 temporary"): one colour attachment, not loaded, stored; no
      * depth attachment (the stencil is a texture here) */
-    rd__perf_pass(cl, RD_PERF_PASS_RENDER, RD_PERF_ID_SHADOW_COUNT, tc->w, tc->h, r->perfPost);
-    /* in the pass ring as the count target's pass at its GS size (the
-     * device-loss report; the seven draws' pass was the target's), before
-     * the begin, so the crash report's pass begun is this one */
-    rhi_cmd_checkpoint(cl, rd__replay_pass_push(RD_PASSK_PASS, r->st.color, tc->w, tc->h, 0, 0, 0,
-                                                0, r->perfPost));
-    rhi_cmd_begin_render_pass(cl, &p);
+    if (!off) {
+        rd__perf_pass(cl, RD_PERF_PASS_RENDER, RD_PERF_ID_SHADOW_COUNT, tc->w, tc->h, r->perfPost);
+        /* in the pass ring as the count target's pass at its GS size (the
+         * device-loss report; the seven draws' pass was the target's),
+         * before the begin, so the crash report's pass begun is this one */
+        rhi_cmd_checkpoint(cl, rd__replay_pass_push(RD_PASSK_PASS, r->st.color, tc->w, tc->h, 0, 0,
+                                                    0, 0, r->perfPost));
+        rhi_cmd_begin_render_pass(cl, &p);
+    }
     (void)rd__get_pipeline(&k); /* the cache's hit: its pipeline on this entry */
-    rd__replay_viewport(tc->w, tc->h);
     const RhiRect all = {0, 0, tc->w, tc->h};
-    rhi_cmd_set_scissor(cl, boxed ? &box : &all);
     IcoDrawCB cb = *reduceCb;
     cb.mode[0] = lim->stencilViewChannel; /* the stencil's channel in its view */
     cb.mode[1] = load ? 1u : 0u;          /* the loads, else four texels a gather */
-    rd__set_pipeline(cl, pipe, &k);
-    rd__bind_uniform(cl, 0, rd__frame_group(tc->w, tc->h, 0.0f, 0.0f));
-    rd__bind_uniform(cl, 1, rd__draw_group(&cb));
-    rhi_cmd_set_bind_group(cl, 2, g2);
-    if (!boxed || (box.w && box.h)) {
-        rd__replay_draw(cl, 3, 0, 1); /* an empty box: the clear alone */
+    if (!off) {
+        /* this draw by the fixed window where its gate takes it
+         * (rd_count_straight.c); the full-size pass keeps shadow_count_ps */
+        IcoDrawCB drawCb = cb;
+        RdPipeKeyInt drawKey = k;
+        RhiPipeline drawPipe = pipe;
+        rd__count_straight_pick(&drawCb, &drawKey, &drawPipe);
+        rd__replay_viewport(tc->w, tc->h);
+        rhi_cmd_set_scissor(cl, boxed ? &box : &all);
+        rd__set_pipeline(cl, drawPipe, &drawKey);
+        rd__bind_uniform(cl, 0, rd__frame_group(tc->w, tc->h, 0.0f, 0.0f));
+        rd__bind_uniform(cl, 1, rd__draw_group(&drawCb));
+        rhi_cmd_set_bind_group(cl, 2, g2);
+        /* the volumes' rectangles inside the box (rd_shadow_rects.c): the
+         * draw once each, scissored to it; the clear writes the rest */
+        RhiRect srs[RD_SRECT_MAX];
+        const unsigned nsr = boxed && box.w && box.h ? rd__shadow_rects_count_scissors(srs) : 0u;
+        if (nsr) {
+            for (unsigned i = 0; i < nsr; i++) {
+                rhi_cmd_set_scissor(cl, &srs[i]);
+                rd__replay_draw(cl, 3, 0, 1);
+            }
+            rd__shadow_rects_count_drawn(nsr);
+        } else if (!boxed || (box.w && box.h)) {
+            rd__replay_draw(cl, 3, 0, 1); /* an empty box: the clear alone */
+        }
+        rhi_cmd_end_render_pass(cl);
     }
-    rhi_cmd_end_render_pass(cl);
     if (dst.id == tc->color.id) {
         rd__shadow_fine_count_full(r->st.color); /* at scale 1 the count is its full size */
     } else if (rd__shadow_fine_count_wanted(tc)) {

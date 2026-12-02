@@ -70,6 +70,17 @@ uint32_t rd_op_classes(int a, int b, int c)
     return a == RD_OP_V_PASS ? RD_OP_PLAIN : 0u;
 }
 
+uint32_t rd_op_admit(uint32_t cls, uint32_t use, bool safe, bool apart)
+{
+    if ((cls & use) != 0u) {
+        return cls;
+    }
+    if (apart && cls == RD_OP_CUT && (use & RD_OP_PLAIN) != 0u && safe) {
+        return RD_OP_PLAIN;
+    }
+    return 0u;
+}
+
 bool rd_op_safe_draw(uint32_t vuBits, bool particle, bool proven)
 {
     if (particle) {
@@ -79,6 +90,15 @@ bool rd_op_safe_draw(uint32_t vuBits, bool particle, bool proven)
     const bool kickApart =
         (vuBits & (uint32_t)ICO_VU_KICK_ONLY) != 0u && (vuBits & (uint32_t)ICO_VU_FUSED) == 0u;
     return clip == (uint32_t)ICO_VU_CLIP_NONE || kickApart || proven;
+}
+
+bool rd_op_apart_safe(uint32_t vuBits, bool particle, bool proven, bool cutsDrawn)
+{
+    /* a cut drawn apart is safe only through the proof (its clip mode is
+       the scissor's, never none); the proof counts for it once the device
+       drew one so */
+    const bool cut = (vuBits & (uint32_t)ICO_VU_CUT_ONLY) != 0u;
+    return rd_op_safe_draw(vuBits, particle, proven && (cutsDrawn || !cut));
 }
 
 /* ------------------------------------------------------------ the model */

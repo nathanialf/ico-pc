@@ -616,7 +616,11 @@ captures and `rd_replay_tool` are in [port/TESTING.md](port/TESTING.md), every t
 
 The Apple builds are one reusable workflow, `.github/workflows/apple-build.yml`
 (`workflow_call`, input `platform`: `macos` or `ios`), called from two places, so the steps exist
-once. On `macos-15` it checks out the source (the Japanese sources as `EUC-JP-MS`, [Checking out on
+once. On `macos-15` it selects Xcode 16.4 (`ICO_XCODE`, the Xcode the releases so far were
+built with: the macOS 15.5 and iOS 18.5 SDKs; a runner image without it fails the
+step naming the ones it has, on main's push before any release), logs the image, Xcode, SDK, CMake
+and Ninja versions, installs CMake and Ninja with Homebrew only when the image lacks them (no
+Homebrew self-update; the downloads tried three times), checks out the source (the Japanese sources as `EUC-JP-MS`, [Checking out on
 a Mac](#checking-out-on-a-mac)), restores two caches, builds the pinned host DXC from source when
 its cache misses ([Apple Vulkan renderer](#apple-vulkan-renderer-moltenvk)), runs
 `tools/package_macos.sh` or `tools/package_ios.sh` (with the version label when one is given) and
@@ -642,23 +646,45 @@ every push to main and every pull request, beside the other jobs, with no
 label and nothing kept: an Apple compile, link or packaging error fails main's run before a release
 is made. No test runs on the Mac.
 
-`.github/workflows/ios.yml` (the "Apple packages" workflow) calls it three ways:
+`.github/workflows/ios.yml` (the "Apple packages" workflow) runs only when dispatched; no release
+event starts it ([Packages](#packages) says why). It calls `apple-build.yml` four ways:
 
-- **A published release.** `build-ios` and `build-macos` build the release's tag with the tag as
-  the label (it must be `vX.Y.Z`) and keep the files as the run's artifacts
-  (`ico-pc-ios-<run number>`, `ico-pc-macos-<run number>`, 30 days); `publish-ios` on Ubuntu then
-  attaches `ico-pc-<tag>-ios-unsigned.ipa` to that release and `publish-macos` attaches
-  `ico-pc-<tag>-macos-arm64.zip` and `.dmg` (`--clobber`, so a re-run replaces them; the app is
-  ad-hoc signed, not notarized; the link maps stay in the artifacts). Each platform is its own
-  pair of jobs, so a failure of one never touches the other's files.
-- **By hand for a release** (`gh workflow run ios.yml -R nathanialf/ico-pc -f tag=<tag>`): the
-  same, for an existing release whose run failed or did not start.
+- **A release's draft.** `tools/release_assets.py build <tag>` (the release script) dispatches it
+  on the tag (`--ref <tag>`, input `tag`) while the release is still a draft. `build-ios` and
+  `build-macos` build the tag with the tag as the label (it must be `vX.Y.Z`) and keep the files
+  as the run's artifacts (`ico-pc-ios-<run number>-a1`, `ico-pc-macos-<run number>-a1`, 30 days).
+  A platform whose first build did not succeed builds once more in the same run (`build-ios-2`,
+  `build-macos-2`, artifacts `-a2`): GitHub can fail to find a macOS runner for a job at all (a
+  release's run 45685575562: "The job was not acquired by Runner of type hosted even after
+  multiple attempts", with "Due to capacity constraints, jobs targeting macOS arm64 runners may
+  experience longer queue times"), and the second build needs no one to re-run anything.
+  `publish-ios` on Ubuntu then attaches `ico-pc-<tag>-ios-unsigned.ipa` from whichever build
+  succeeded and `publish-macos` attaches `ico-pc-<tag>-macos-arm64.zip` and `.dmg`
+  (`tools/release_assets.py attach`: each file a listed name, the release waited for up to 20
+  minutes, on a draft `gh release upload --clobber` so a second run replaces them, three tries 30 s
+  apart, each file's size on the release checked against the built one; the app is ad-hoc signed,
+  not notarized; the link maps stay in the artifacts). Each platform is its own chain of jobs, so
+  a failure of one never touches the other's files. The last job, `assets`, fails the run unless
+  the release holds the three Apple files (`release_assets.py check <tag> --group apple`); a run
+  whose first build was lost ends red with its files attached, so the files are the verdict, and
+  `release_assets.py build` reads the draft, not the run's colour. A second build starts even when
+  the run is being cancelled (it runs on `always()`, the only way to follow a lost runner): cancel
+  again to stop it.
+- **By hand for a published release that lacks its Apple files**
+  (`gh workflow run ios.yml -R nathanialf/ico-pc -f tag=<tag>`): the same, but `attach` uploads
+  only the files absent, empty or unfinished on that release and never replaces a good one, so the
+  run is harmless on a release that has them.
+- **A rehearsal** (`rehearse` with the `tag` of a throwaway draft; `tools/release_assets.py
+  rehearse` makes the draft, dispatches and deletes the draft after): the release path end to end
+  from the dispatched branch. Each platform's first build stops at its first step on purpose, so
+  the second build runs; the publish jobs attach to the throwaway draft for real (`attach
+  --draft-only`: never to a published release); `assets` checks that draft. See
+  [Packages](#packages) for the command.
 - **A check, no release** (`check_only`): builds the dispatched branch for both platforms and
   keeps the packages as the run's artifacts; nothing is attached and no release is needed. `tag`
   is optional there and only labels the files (`vX.Y.Z` or `vX.Y.Z-rcN`). The branch must be on
-  GitHub; pushing a branch other than main starts no workflow (`ci.yml` runs for main, pull
-  requests and tags alone), so this is the way to see a branch's Apple builds before it reaches
-  main:
+  GitHub; pushing a branch other than main starts no workflow (`ci.yml` runs for main and pull
+  requests alone), so this is the way to see a branch's Apple builds before it reaches main:
 
   ```sh
   git push origin <branch>
@@ -669,10 +695,13 @@ is made. No test runs on the Mac.
 
   A dispatched run uses the workflow file of the ref it is dispatched on (`--ref`, [the gh
   manual](https://cli.github.com/manual/gh_workflow_run)), and GitHub only dispatches a workflow
-  whose file is also on the default branch: `ios.yml` is there, so a branch carrying this
-  version of it can be checked before main has it.
+  whose file is also on the default branch ([Events that trigger
+  workflows](https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows#workflow_dispatch)):
+  `ios.yml` is there, so a branch carrying a changed copy of it can be checked before main has it.
 
-The two publish jobs alone may write to the repository (`contents: write`). No secret, signing
+The two publish jobs and `assets` alone may write to the repository (`contents: write`: GitHub
+lists a draft release only to a token with push access, [REST
+releases](https://docs.github.com/en/rest/releases/releases#list-releases)). No secret, signing
 identity or game data is used.
 
 `tools/apple_precheck.py` is the early look on a Linux host, before a push: it compiles the Vulkan
@@ -686,9 +715,9 @@ covers neither Apple's own clang, nor code under `__APPLE__` or `ICO_IOS`, nor t
 `apple` jobs are the gate.
 
 `.github/workflows/ci.yml` runs on every push to main and every pull request.
-`tools/ci_watch.sh <full sha>` follows a commit's run from a terminal: a line for every job that starts, ends or fails, and the failed jobs re-run up to twice once the run has completed. A pushed `v*` tag runs the `linux-arm64` job alone, which builds without its
-tests and packages for arm64 (see [Packages](#packages)): main's run on the
-same commit is the gate, and a release is cut only after it is green. On main
+`tools/ci_watch.sh <full sha>` follows a commit's run from a terminal: a line for every job that starts, ends or fails, and the failed jobs re-run up to twice once the run has completed. Dispatched with `tag` (by the release script, on the tag) it runs the `linux-arm64` job alone, which builds without its
+tests, packages for arm64 and attaches the files to the release's draft (see [Packages](#packages)): main's run on the
+same commit is the gate, and a release is cut only after it is green. A pushed tag starts no run. On main
 and pull requests: the `linux` job (`ubuntu-24.04`), the `tests` matrix
 of sixteen `ubuntu-24.04` runners (five suites in 2 to 6 shards each), the `extra` job, the
 `linux-arm64` job, the `linux-arm64-filtered` job (two shards) and the `linux-arm64-fixtures` job
@@ -761,7 +790,7 @@ fixtures are left out of the `linux-arm64` job too (`ci_shard.py split --fixture
 run gating in the `linux-arm64-fixtures` job (four shards of `--fixture-tests only` without the
 filtered-pixel names, a build on
 each, never for a dispatched package), so the `linux-arm64` job itself (build, the gating tests,
-or on a release tag the package in their place) stays about 25 minutes before the packaging. The rest gate as on `linux`: `fog_lut` runs natively,
+or, dispatched for a release, the package in their place) stays about 25 minutes before the packaging. The rest gate as on `linux`: `fog_lut` runs natively,
 `fog_lut_arm64` skips (it looks for an x86-64 NDK and qemu), and the tests
 that need the disc or saved frames skip (`fmv_fields`, `rd_boot_present`) or
 run only their synthetic part (`shadow_spawn`, `sndn2`, `fmv`).
@@ -858,28 +887,28 @@ are pinned in `tools/fetch_deps.sh` (section 2b; `SKIP_APPIMAGE=1` skips it), to
 rather than the projects' moving `continuous` ones; when a download does not match its pin, the
 fetch fails with "refresh the pin".
 
-The release's arm64 archive is built by CI on GitHub's arm64 runner. Pushing a `v*` tag runs `ci.yml`, and its `linux-arm64` job,
-once its gating tests pass, runs `tools/package_linux.sh <tag>` and uploads
-both archives (normal and portable), the aarch64 AppImage, their `.sha256` files and the packaging log as the artifact
-`ico-pc-<tag>-linux-arm64` (kept 30 days). Pull requests and pushes to main
-never package. When the tag's run failed a test for a reason fixed since (a
-test's tolerance on the arm64 runner), `gh workflow run ci.yml -f tag=<tag>`
-on main runs the `linux-arm64` job alone from main, labelled with the tag,
-after checking that main differs from the tag only under the tests, `docs/`
-and `.github/` (the game's sources are the tag's; `VERSION.txt` names main's
-commit). To fetch it (the artifact keeps the `dist/` and
-`build-host/` folders):
+The release's arm64 archive is built by CI on GitHub's arm64 runner. `ci.yml` dispatched with
+`tag` (by `tools/release_assets.py build`, on the tag: [Packages](#packages)) runs its
+`linux-arm64` job alone, without the tests (main's run on the same commit ran them), which runs
+`tools/package_linux.sh <tag>`, uploads both archives (normal and portable), the aarch64 AppImage,
+their `.sha256` files and the packaging log as the artifact `ico-pc-<tag>-linux-arm64` (kept 30
+days), and attaches the six files to the release's draft (`tools/release_assets.py attach`, as the
+Apple workflow does). Pushes to main, pull requests and pushed tags never package. Dispatched on a
+branch instead of the tag, it builds the branch labelled with the tag after checking that the
+branch differs from the tag only under the tests, `docs/` and `.github/` (the game's sources are
+the tag's; `VERSION.txt` names the branch's commit). To fetch the artifact (it keeps the `dist/`
+and `build-host/` folders):
 
 ```sh
-gh run list --workflow ci.yml --branch <tag> --limit 1     # the tag's run id
+gh run list --workflow ci.yml --event workflow_dispatch --branch <tag> --limit 1   # the run id
 gh run download <run-id> -n ico-pc-<tag>-linux-arm64 -D build-host/tmp/ci-arm64
 mv build-host/tmp/ci-arm64/dist/ico-pc-<tag>-linux-arm64*.tar.gz* build-host/tmp/ci-arm64/dist/ico-pc-<tag>-linux-aarch64.AppImage* dist/
 (cd dist && sha256sum -c ico-pc-<tag>-linux-arm64.tar.gz.sha256 ico-pc-<tag>-linux-arm64-portable.tar.gz.sha256 ico-pc-<tag>-linux-aarch64.AppImage.sha256)
 tar -xzOf dist/ico-pc-<tag>-linux-arm64.tar.gz ico-pc-<tag>/VERSION.txt  # the tag's commit
 ```
 
-Before the archive is attached to the release it is tried on an arm64
-handheld: first start from a disc image, play, sound, gamepad, quit. Its `ico_pc.map` symbolizes aarch64 crash addresses with a
+Before the draft is published the archive can be tried on an arm64
+handheld (from the run's artifact): first start from a disc image, play, sound, gamepad, quit. Its `ico_pc.map` symbolizes aarch64 crash addresses with a
 symbolizer that reads aarch64, such as llvm-mingw's `llvm-symbolizer` or
 `llvm-addr2line` on the x86-64 host.
 The three package scripts share `tools/package_common_lib.sh` (the label
@@ -951,26 +980,61 @@ the file to the false-positive forms: Microsoft
 notes may link the VirusTotal results (the FAQ tells players they can check
 there).
 
-A release carries twelve files. `gh release create` uploads nine: the Windows, Linux x86-64 and
-Linux arm64 archives, each with its portable twin, the x86-64 and aarch64 AppImages (the arm64 pair
-and the aarch64 AppImage come from CI, above), and the APK. The `.sha256` files are for checking
-the copies before the upload and are not attached. Publishing the release starts the Apple packages workflow, which attaches three more: the IPA
-and the macOS zip and dmg ([Continuous integration](#continuous-integration); run it by hand with
-`gh workflow run ios.yml -R nathanialf/ico-pc -f tag=<tag>` when the release event does not start
-it). The release is made only once main's run is green with its two Apple jobs among the green
-ones (the `apple` matrix, `macos` and `ios`): they build and package what the release's Apple run
-will, so an Apple error is never first seen after the release is published:
+A release carries sixteen files, listed in one place, `tools/release_assets.txt`, each with the
+group that attaches it: `local`, seven made on the maintainer's host and given to
+`gh release create` (the Windows and Linux x86-64 archives each with its portable twin, the x86-64
+AppImage and its `.sha256`, the APK); `arm64`, six from `ci.yml`'s `linux-arm64` job (above: the
+arm64 archives, the aarch64 AppImage, each with its `.sha256`); `apple`, three from the Apple
+packages workflow (the IPA and the macOS zip and dmg, [Continuous
+integration](#continuous-integration)).
+
+A release is never visible before all sixteen are on it. It is made as a draft, which only those
+with push access see (the API lists drafts to them alone, [REST
+releases](https://docs.github.com/en/rest/releases/releases#list-releases); the download page reads
+the public list and skips drafts besides), the two workflows build their files onto the draft,
+and it is published last. The workflows are dispatched, not started by a release event: a draft's
+`created` event starts no workflow, and `published` would come only after the release is visible
+([Events that trigger
+workflows](https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows#release)).
+A dispatch names the tag as its ref, so the workflow file and the code are the tag's, and GitHub
+answers it with the run's id ([REST: create a workflow dispatch
+event](https://docs.github.com/en/rest/actions/workflows#create-a-workflow-dispatch-event)), which
+the script follows. The release is made only once main's run is green with its two Apple jobs among
+the green ones (the `apple` matrix, `macos` and `ios`): they build and package what the release's
+Apple run will, so an Apple compile error is seen before the tag. In order:
 
 ```sh
-gh release create <tag> dist/ico-pc-<tag>-win.zip dist/ico-pc-<tag>-win-portable.zip dist/ico-pc-<tag>-linux.tar.gz dist/ico-pc-<tag>-linux-portable.tar.gz dist/ico-pc-<tag>-linux-arm64.tar.gz dist/ico-pc-<tag>-linux-arm64-portable.tar.gz dist/ico-pc-<tag>-linux-x86_64.AppImage dist/ico-pc-<tag>-linux-aarch64.AppImage dist/ico-pc-<tag>-android.apk
+git tag -a <tag> <commit> -m <tag> && git push origin <tag>
+gh release create <tag> --draft --verify-tag --title <tag> --notes-file docs/RELEASE_NOTES_<tag>.md \
+  $(python3 -I tools/release_assets.py list <tag> --group local | sed 's|^|dist/|')
+python3 -I tools/release_assets.py build <tag>          # ci.yml and ios.yml onto the draft
+python3 -I tools/release_assets.py check <tag> --draft  # all sixteen, uploaded, not empty
+python3 -I tools/release_assets.py publish <tag>        # the check again, then --draft=false
 ```
 
-After publishing, check that the release's Apple packages run went green and that the IPA and the
-macOS zip and dmg are on the release:
+`build` dispatches `ci.yml` (the arm64 files) and `ios.yml` (the Apple files) on the tag with
+`tag=<tag>`, looks at both runs and the draft every minute, and dispatches a workflow again when
+its run ended without its files, at most twice (runner weather; `ios.yml`'s own second build
+covers a single lost macOS runner inside one run). A group is done when its files are on the draft
+and its run has ended. It exits 1 after 180 minutes or when a group is still missing files after
+its third run, naming each missing file and each run's address. Nothing is published then: the
+draft stays hidden and the maintainer decides (run `build` again later, which dispatches only what
+is missing and follows a run still going; or look at the runs). `publish` publishes
+(`gh release edit <tag> --draft=false`; the release becomes the latest, GitHub's default for a
+newly published release) only when the git tag is on GitHub, the draft holds all sixteen files
+uploaded and not empty, and no dispatched `ci.yml` or `ios.yml` run on the tag is still going
+(it could replace a file after publication); then it checks the published release again.
+`release_assets.py check <tag> [--group G] [--draft]` is the one look, without waiting.
+
+The rehearsal proves the draft path on GitHub's runners without a release: a throwaway draft
+(by default the tag `REHEARSAL_TAG` of `tools/release_assets.py`, an all-zero version; it must be no
+git tag and no published release) aimed at main, both
+workflows dispatched on main with `rehearse` (the Apple first builds stop on purpose so the second
+builds run; `ci.yml` builds main as it is), their nine files attached to that draft, the draft
+checked and deleted. It never publishes. The workflows must be on main to be dispatched:
 
 ```sh
-gh run list -R nathanialf/ico-pc -w "Apple packages" -L 1
-gh release view <tag> -R nathanialf/ico-pc --json assets -q '.assets[].name'
+python3 -I tools/release_assets.py rehearse            # --ref <branch>, --keep to inspect the draft
 ```
 
 ## Release candidate tools
@@ -1000,6 +1064,13 @@ three things, all on Android alone:
   `port/render/rd_bench.c`; the lines, the variants and the time in
   [ANDROID_DIAGNOSTICS.md](port/ANDROID_DIAGNOSTICS.md#the-bench-in-a-release-candidate)). Share a
   bug report sends its `logs/bench-*.csv`.
+- **The remote**: a build host drives the game over adb with command files in the app's own
+  folder and reads a status file, the bench's manifest and the system log's `IcoRemote` lines
+  (`port/platform/window_remote.c`, `remote_cmd.c`, `remote_status.c`,
+  `port/render/rd_rc_paths.c`; `tools/phone_run.py` is the host's side;
+  [ANDROID_REMOTE.md](port/ANDROID_REMOTE.md)). No component of the app is exported for it. The
+  remote's held frames (`port/platform/window_held.c`, `bench_held.c`) keep named moments and each
+  stage's slowest picture for the bench ([held frames](port/ANDROID_REMOTE.md#held-frames)).
 
 The gate is mechanical at every step:
 
@@ -1015,8 +1086,11 @@ The gate is mechanical at every step:
 - After the build, each script runs `tools/check_rc_text.py --label <label>` on what it built (the
   Linux and Windows program, the unsigned APK with every entry inflated, the macOS and iOS
   executables): for a release label the row's English text, "Share a bug report", must be absent
-  (UTF-8 and UTF-16), and so must the bench's line marks `window: bench: ` and `bench: frame `;
-  for an rc label the row's text must be present; the script fails otherwise. CI's debug APK is
+  (UTF-8 and UTF-16), and so must the bench's line marks `window: bench: ` and `bench: frame `
+  and the remote's `window: remote: ` and `IcoRemote`;
+  for an rc label the row's text must be present; for either, the native draw's start line
+  (`native draw: on: the build's default, on in a release`) must be present, as the native draw
+  is on by default in every build; the script fails otherwise. CI's debug APK is
   checked the same way with the label `ci`.
 - In the sources, the row, its strings in all seven tables, the host's handler and the JNI call are
   inside `#if ICO_RC_TOOLS` (`port/ui/settings.h` and `strings.h` default it to 0);
@@ -1030,10 +1104,11 @@ The gate is mechanical at every step:
   the renderer's library, which a release program links only for what it calls: nothing of it).
 - ctests: `rc_tools_gate` (the checker's own cases, and the scripts, `CMakeLists.txt`,
   `build.gradle` and the manifest using it), `rc_tools_binary` (this build's `ico_pc` holds the text
-  exactly when `ICO_RC_TOOLS` is on), `settings_extra` (`testShareReport`: at 0 the Main page has
+  exactly when `ICO_RC_TOOLS` is on, and in a release none of the bench rows' or the rc defaults'
+  words; Android and cross builds included), `settings_extra` (`testShareReport`: at 0 the Main page has
   its sixteen rows and no string is the row's text), `share_report` (the files picked) and
   `capture_trigger` (the capture's moments), `bench_plan`, `rd_bench` and `rd_bench_ab` (the
-  bench); `rc_tools_gate` also scans the capture's and the bench's sources and CMake lines for
+  bench), `bench_held` (the held frames); `rc_tools_gate` also scans the capture's and the bench's sources and CMake lines for
   anything outside the rc conditions.
 
 The other settings tests pin the Main page's sixteen rows of the default build; ctest is run on a

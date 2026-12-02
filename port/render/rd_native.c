@@ -13,6 +13,7 @@
 #include "rd_mesh.h"
 #include "rd_native.h"
 #include "rd_native_share.h" /* the skinned and later-marked meshes' shared vertices */
+#include "rd_vtx_pos.h"      /* the position-only stream, the grids' shared vertices */
 #include "rd_arena_guard.h"  /* the arena's rewrites on the line */
 #include "rd_live_pic.h"     /* RD_LIVE_PIC_BENCH_BASE: the fault by frames */
 #include "rd_vis.h"
@@ -74,18 +75,13 @@ static struct {
     int self, lost;
 } s_nd = {.mode = -1};
 
-/* A release candidate (ICO_RC_TOOLS: an rc build alone) draws through the
- * native path on every device where neither the tests' word nor a row
- * decides, behind the same start-up check, held moments and loss rung, so
- * the owner checks its pictures on his own phone; a release has it off but
- * where a device-table row (mali) turns it on. */
-#if defined(ICO_RC_TOOLS) && ICO_RC_TOOLS
-#define RD_NATIVE_DRAW_RC_DEFAULT 1
-#define RD_NATIVE_DRAW_RC_WHY "a release candidate's default"
-#else
-#define RD_NATIVE_DRAW_RC_WHY "off" /* (never said: a release has no such default) */
-#define RD_NATIVE_DRAW_RC_DEFAULT 0
-#endif
+/* Every build (a release and a release candidate alike, the owner's ruling
+ * of 2026-12-02) draws through the native path on every device where
+ * neither the tests' word nor a row decides, behind the same start-up check,
+ * held moments and loss rung; the device table's row mali asks for it too
+ * (its line names the row). */
+#define RD_NATIVE_DRAW_DEFAULT 1
+#define RD_NATIVE_DRAW_DEFAULT_WHY "the build's default, on in a release"
 
 /* Read once a run.  The first read must come after the device exists (the
  * device table's row is read through the live limits; before them
@@ -96,12 +92,12 @@ int rd_native_draw_mode(void)
     if (s_nd.mode < 0) {
         const char *e = getenv("ICO_RD_NATIVE_DRAW");
         /* without the tests' word: the device table's NATIVE_DRAW (the row
-           mali, Arm's GPUs under Vulkan), else a release candidate's default
-           (on), else off */
+           mali, Arm's GPUs under Vulkan), else the build's default (on, in a
+           release too) */
         const bool row = e == NULL && rd__device_value(RHI_DC_NATIVE_DRAW) != 0;
-        const bool rc = e == NULL && !row && RD_NATIVE_DRAW_RC_DEFAULT;
-        s_nd.mode = e == NULL                 ? (row || rc ? RD_NATIVE_DRAW_ON : RD_NATIVE_DRAW_OFF)
-                    : strcmp(e, "1") == 0     ? RD_NATIVE_DRAW_ON
+        const bool dflt = e == NULL && !row && RD_NATIVE_DRAW_DEFAULT;
+        s_nd.mode = e == NULL             ? (row || dflt ? RD_NATIVE_DRAW_ON : RD_NATIVE_DRAW_OFF)
+                    : strcmp(e, "1") == 0 ? RD_NATIVE_DRAW_ON
                     : strcmp(e, "count") == 0 ? RD_NATIVE_DRAW_COUNT
                     : strcmp(e, "held") == 0  ? RD_NATIVE_DRAW_ON
                                               : RD_NATIVE_DRAW_OFF;
@@ -128,12 +124,10 @@ int rd_native_draw_mode(void)
             s_nd.max = (uint32_t)strtoul(m, NULL, 10);
             s_nd.maxSet = true;
         }
-#if defined(ICO_RC_TOOLS) && ICO_RC_TOOLS
-        if (rc && s_nd.mode == RD_NATIVE_DRAW_ON) {
-            rd__log("native draw: on: release candidate default (no test word, no device-table "
-                    "row on this GPU), held until its start-up check passes");
+        if (dflt && s_nd.mode == RD_NATIVE_DRAW_ON) {
+            rd__log("native draw: on: the build's default, on in a release (no test word, no "
+                    "device-table row on this GPU), held until its start-up check passes");
         }
-#endif
         if (s_nd.mode != RD_NATIVE_DRAW_OFF) {
             rd__log("native draw: %s (%s): every prelit, lit, skinned and grid draw (normal_c, "
                     "normal_l, cluster, mesh) of codes 34 and 36, and of the region test's codes "
@@ -143,7 +137,7 @@ int rd_native_draw_mode(void)
                                                       : "on",
                     e != NULL ? e
                     : row     ? "on by the device table's row mali (NATIVE_DRAW)"
-                              : RD_NATIVE_DRAW_RC_WHY,
+                              : RD_NATIVE_DRAW_DEFAULT_WHY,
                     s_nd.mode == RD_NATIVE_DRAW_ON
                         ? "drawn from the mesh's own stream through vu_native_prelit_vs, "
                           "vu_native_lit_vs, their marks forms, vu_native_skin_vs and "
@@ -153,6 +147,7 @@ int rd_native_draw_mode(void)
         /* the skinned and later-marked meshes' shared vertices' start line
            (rd_native_share.h; the loss ladder's rung said there too) */
         rd__native_share_start(asked);
+        rd__vtx_pos_start(asked); /* the position-only stream's (rd_vtx_pos.h) */
         (void)ico_attempt_decide_native(asked, s_nd.forced, s_nd.held ? -1 : 1, s_nd.lost, NULL);
     }
     return s_nd.mode;
@@ -236,6 +231,7 @@ uint64_t rd__native_kind_total(int kind)
 void rd__native_counts_reset(void)
 {
     rd__native_share_reset();
+    rd__vtx_pos_reset();
     s_nd.taken = 0;
     s_nd.draws = s_nd.tris = s_nd.values = s_nd.invocations = s_nd.joined = 0;
     s_nd.uniformBytes = 0;
@@ -1481,10 +1477,13 @@ size_t rd_native_draw_stats_text(char *out, size_t cap)
            range a picture not yet past its fence drew (rd_arena_guard.h);
            then the skinned and later-marked meshes' shared vertices
            (rd_native_share.h) */
-        char ar[512], sv[400];
+        char ar[512], sv[400], vp[768];
         (void)rd__arena_text(ar, sizeof(ar));
         (void)rd__native_share_text(sv, sizeof(sv));
-        const int w2 = snprintf(out + w, cap - (size_t)w, " | %s | %s", ar, sv);
+        /* the position-only stream and the grids' shared vertices
+           (rd_vtx_pos.h): the position stage's reads a picture */
+        (void)rd__vtx_pos_text(vp, sizeof(vp), s_nd.replays);
+        const int w2 = snprintf(out + w, cap - (size_t)w, " | %s | %s | %s", ar, sv, vp);
         w += w2 > 0 ? w2 : 0;
     }
     return w > 0 ? (size_t)w : 0u;

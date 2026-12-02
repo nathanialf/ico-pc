@@ -1,0 +1,24 @@
+# rd_aura_move_ab and rd_aura_move_sabotage (port/render/test/rd_aura_move_ab.cmake): the aura's
+# small passes drawn at the shadow break and its paste inside SCENE's open pass by the As blend
+# (rd_aura_move.c) against the aura's break, held to the gate.  A name a line; a QUANTITY OP
+# VALUE word declares what the fixture shows at the Pixel 4 XL's setting
+# (rd_fixture_list_props.cmake).  Each fixture, read from its commands (build-host evidence
+# auramove_scan.py, 26 of the 50 committed fixtures with an aura qualify at the shadow resolve;
+# auramove2_scan.py, 44 of 50 with the second break, SCENE bound again after small passes, the
+# 6 left the aura objects' meshes in the range): a break of SCENE's pass before list 8, no
+# SCENE depth write and no AURA_WORK, WORK0, FEED128 or AURA_TAP named from it to list 8,
+# list 8's commands 0 to 48 the aura's sprites (8:18 the AURA_WORK fill, 8:39 into WORK0, 8:47
+# into FEED128) before its first TARGET on SCENE at 8:49, the paste at 8:55 (ALPHA blend 7,
+# LERP As, PABE 0).
+#
+# the lightning at 4:3 (with a motion blur)
+fx-lightning-0300 aura_move_seen>=1 aura_move_moved>=1
+# deja vu's veil (with a motion blur)
+fx-deja aura_move_seen>=1 aura_move_moved>=1
+# a phone's play frame
+fx-phone-4657 aura_move_seen>=1 aura_move_moved>=1
+# the Adreno play frame with the glow (list 7: WORK0 twelve times, then SCENE bound again at
+# 7:314): the range at the glow's break, after it, not at the shadow break (build-host
+# evidence auramove2_scan.py: list 8's 0 to 48 after 7:314, nothing named or a depth write
+# from it to list 8)
+fx-adreno aura_move_seen>=1 aura_move_moved>=1 aura_move_break_list=7

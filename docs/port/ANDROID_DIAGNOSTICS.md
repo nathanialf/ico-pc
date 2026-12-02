@@ -1322,15 +1322,19 @@ looks for the marks `window: bench: ` and `bench: frame ` in a release's program
   wrong), with `window: bench: frame 9001 of stage 43 draws the statue 60 times and the guards 32
   times: kept for the bench`; **the first room** (stage 3): the first after 300 pictures. While an
   arm waits for a frame the renderer still holds, later pictures of the stage move it (the boat's
-  only at nine tenths of the stage's most triangles or more); leaving the stage drops it. At most 9
-  frames a run, at most 64 MiB each and 192 MiB held (a dump of the phone's frames is about 8 MB, so
-  about 72 MB in practice).
+  only at nine tenths of the stage's most triangles or more); leaving the stage drops it. And **a
+  play picture with the effects** the switches let the game draw, checked on its own commands; an
+  arm whose frame left the renderer's ring takes the newest it holds; the first room in play and the
+  effects' frame run first and frames the cap leaves unbegun wait for the next pause: all in
+  [ANDROID_DIAGNOSTICS_BENCH.md](ANDROID_DIAGNOSTICS_BENCH.md). At most 12 frames a run, at most
+  64 MiB each and 192 MiB held (about 80 MB in practice).
 - **When it runs.** The title menu held for 2 s after the opening runs the opening's frames; a pause
-  menu held for 1 s runs the paused picture and every scene's frame kept since (the boat, the halls
-  and the first room come after New Game, so the first pause after them runs them). Nothing else is
+  menu held for 1 s runs the paused picture and every scene's frame kept since (the boat, the halls,
+  the first room and the play picture with the effects come after New Game, so the first pause
+  after them runs them). Nothing else is
   asked of the player: play the opening to the title, start or load a game and pause. It holds the
   screen about 15 s a frame (the timed blocks, then the picture check's 9 s at most), so about 60 s
-  at the title and up to about 75 s at the pause, never over 150 s; a tap skips the rest. The bench holds the window's pump while it
+  at the title and up to about 75 s at the pause, never over 300 s; a tap skips the rest. The bench holds the window's pump while it
   runs (the game steps no tick, the game thread's state is not touched), pauses the sound and the
   watchdog, marks the run's phase as `the bench (a release candidate's measurement)`
   (`ico_diag_set_probe`: a device loss or GPU hang inside it is not counted on the loss ladder), and
@@ -1350,15 +1354,15 @@ looks for the marks `window: bench: ` and `bench: frame ` in a release's program
   (written to `bench-frame.rddump` beside the settings, read by `rd__load_frame`, removed), the frame
   numbered 2^30 + its own (so the game's own records are never taken for the bench's). Its commands
   are classified once by the perf classes' own walk (`rd_bench.c` `rd_bench_classify`). Every
-  variant is drawn once untimed (its pipelines and uploads made before any timed replay); K is cut
-  from 10 where the baseline's picture time would take the frame past 22 s (never below 5). Then
-  R = 2 rounds of every variant, the second round's order turned by half the list, a baseline block
-  at each round's start and end and after every 4 variants; a block is W = 3 warm-up replays (the
-  variant's first replay and the two frames in flight of the block before) and K timed ones, each
+  variant is drawn once untimed (its pipelines and uploads made before any timed replay); Then each
+  row runs beside the baseline in 3 alternations of two halves, ABBA ([the paired
+  schedule](ANDROID_DIAGNOSTICS_BENCH.md#the-paired-schedule)): a half is W = 2 replays passed over
+  after the switch and K = 4 timed ones (the tool's `--bench`: 2 rounds of blocks of W = 1
+  and K, a baseline block after every 4), each
   posted one a present as play posts them (`rd__replay_frame_async`, the same passes, pipelines,
   waits and present; no picture between ticks). The present mode is the run's (mailbox and
   uncapped on the Pixel); the bench never rebuilds the swapchain and says the mode. Three baseline
-  replays at the end bring the last records in. The whole bench stops at 150 s.
+  replays at the end bring the last records in. The whole bench stops at 300 s.
 - **What each replay gives** (its `RdPerfRecord`): the picture time (its replay's start less the
   start of the replay before, both of the block: present to present), the GPU span (first stamp to
   last), the render thread's wait for the GPU, the passes, draws and VU triangles executed, and the
@@ -1379,7 +1383,9 @@ looks for the marks `window: bench: ` and `bench: frame ` in a release's program
   whole, not pass by pass (where the device has no dual-source blending and the joins are on,
   `rd__dj_bench_force`), and the descriptor sets bound one a call, not together (Vulkan, where they
   are on, `rhi_bind_join_force`), so one bench run prices each draw join on the phone
-  ([VU1_PROGRAMS.md](VU1_PROGRAMS.md#the-two-pass-runs-drawn-pass-by-pass)); the shadow levels' tent
+  ([VU1_PROGRAMS.md](VU1_PROGRAMS.md#the-two-pass-runs-drawn-pass-by-pass)); the VU passes'
+  DrawCBs filled every time, not kept by their inputs (where the memo is on,
+  `rd__walk_keep_bench_force`: [RENDER_PERF.md](RENDER_PERF.md#the-walks-cpu)); the shadow levels' tent
   in one pass, not the default two, and their first step with its columns once (where the frame
   has levels above 1x, `rd__shadow_fine_tent_bench_force`, `rd__shadow_fine_step_bench_force`;
   [WORK_BUFFERS.md](WORK_BUFFERS.md#the-shadow-levels-tent-the-empty-skip-and-two-passes)); the crack
@@ -1387,11 +1393,19 @@ looks for the marks `window: bench: ` and `bench: frame ` in a release's program
   `rd__crack_bench_early_off`, on a frame with the fog); the crack fill's early test by two gathers
   the other way (where the fill shader's own self-test passed: `rd__crack_bench_gather`); the
   reduction above 1x by `sprite_ps` (not its own entry, where its self-test passed:
-  `rd__reduce_hw_force`). **Priced** (they change the picture
+  `rd__reduce_hw_force`); the scene without dual-source blending, alone and with each of its three
+  ways (a Vulkan device that has the feature:
+  [RENDER_PERF.md](RENDER_PERF_2.md#the-scene-without-dual-source-blending-on-the-bench)). **Priced** (they change the picture
   by design and do not ship on; the bench only times them): the shadow levels at the PS2's sizes
-  (`rd__shadow_fine_bench_force`, the tests' `ICO_RD_SHADOW_FINE=0`), the crack fill off, the crack
+  (`rd__shadow_fine_bench_force`, the tests' `ICO_RD_SHADOW_FINE=0`), the shadow levels at the
+  scene's scale above the cap of 3 (where the frame's count is above it, as on the Pixel 4 XL's
+  3.73 x 3.21: what drawing the shadow at the picture's scale there costs;
+  `rd__shadow_fine_uncap_force`, the tests' `ICO_RD_SHADOW_FINE=uncap`), the crack fill off, the crack
   fill's taps off (every fill at a reach of 0, no texel a crack: its pass and copy alone, so the
-  fill's cost splits into its taps and the rest; `rd__crack_bench_no_taps`), the present from SCENE. The tests add a fake (`ICO_RD_BENCH_FAKE=1`): marked exact, it knocks the first list
+  fill's cost splits into its taps and the rest; `rd__crack_bench_no_taps`), the present from SCENE,
+  and the motion blur's and the softening's cost split (`rd__post_cost_force`: each part taken
+  away in a row of its own, two of them exact;
+  [RENDER_PERF.md](RENDER_PERF.md#the-benchs-splits-of-the-motion-blur-and-the-softening)). The tests add a fake (`ICO_RD_BENCH_FAKE=1`): marked exact, it knocks the first list
   with actions out at every second application, so the check must catch it in some rounds and not
   all. Each candidate's timed line is followed, after the picture check, by its verdict (below).
 - **The lamp frames' undoings** (`rd_bench_pipes.h`, `rd_bench_undo.c`; exact, each, on a frame
@@ -1442,7 +1456,8 @@ looks for the marks `window: bench: ` and `bench: frame ` in a release's program
   draw's (its row leaves the draw out, the levels reading the count an earlier replay left), the crack fill from the
   fog (the fog's knock-out takes the fill with it; the fill's own switch takes the fill alone), and
   any part from the passes it ends or begins.
-- **The lines** (`bench_plan.c`, `window: bench: ...`). Per frame: `bench: frame 2 of 4: a lamps
+- **The lines** (`bench_plan.c`, `window: bench: ...`). Per frame (the tool's; the window's:
+  [paired](ANDROID_DIAGNOSTICS_BENCH.md#the-paired-schedule)): `bench: frame 2 of 4: a lamps
   picture without a shadow volume (frame 1234, 1500 commands, 9000 KB): 31 variants, 2 rounds of 3
   warm-up and 10 timed replays each, a baseline after every 4; present mode mailbox; GPU stamps
   yes` (written after the frame's run: `no` where the baseline's timed replays came back without
@@ -1489,18 +1504,22 @@ looks for the marks `window: bench: ` and `bench: frame ` in a release's program
   2364x1080, repeat 3, box 100,200-300,400, 5000 pixels)`, and the run's end line gains `N pictures
   compared and K differing, S differences saved this run`. [REPORT_READING.md](REPORT_READING.md)'s
   section 10 reads them.
+- **The check's history.** The targets the frame reads before it writes them (DISPLAY, FEED128)
+  are read back before the check and written back before each compared replay: `bench: frame 2 |
+  the picture check's history: ...` (`rd_bench_run.c`, `rd_bench_hist_ab`).
 - **Why: the condition** (`rd_bench_run.c` `whyPhase`). For each exact variant (the baseline's own
   check included) with a difference, right after the check: its read replays again, 6 rounds a
   factor, with one factor changed at a time (each other exact candidate's switch the frame has: the
   barrier scopes wide, the clear cut, the per-pass stamps, the occlusion test), each picture
-  compared with the reference. Said after that variant's verdict: `bench: frame 1 | <name> | why
-  (which condition, 2 differing of 9 as it ran): with the barrier scopes wide (not the narrow ones):
-  0 of 6 differ; with the occlusion test on: 2 of 6 differ; the condition: the barrier scopes wide
-  (not the narrow ones) (it takes the differences to 0)`; when no factor or several take them to 0
-  it says so (`no factor takes the differences to 0: the condition is not among them`, `N factors
-  each take the differences to 0: no single condition`). At most the exact variants times the
-  factors times 6 rounds of two replays (with 4 exact candidates about 5 x 3 x 12 = 180 replays,
-  about 4 s at the Pixel's times, only on a frame with a difference); a tap skips it with the rest.
+  compared with the reference. Said after that variant's verdict, its own verdict first: `bench:
+  frame 1 | <name> | why (which condition, 2 differing of 9 as it ran): the condition: the
+  barrier scopes wide (not the narrow ones) (it takes the differences to 0); with the barrier
+  scopes wide (not the narrow ones): 0 of 6 differ; with the occlusion test on: 2 of 6 differ`
+  (a cut list ends in `...`); else `no factor takes the differences to 0: the condition is not
+  among them` or `N factors each take the differences to 0: no single condition`. At most the
+  exact variants times the factors times 6 rounds of two replays (with 4 exact candidates about
+  5 x 3 x 12 = 180 replays, about 4 s at the Pixel's times, only on a frame with a difference); a
+  tap skips it with the rest.
   Which pass and draw first differ, and whether the draw's inputs differ: the next two steps
   ([Why: the pass, the draw and its inputs](#why-the-pass-the-draw-and-its-inputs)).
 - **What it cannot see.** A replay of a kept frame runs with the game's threads quiet: no game tick
@@ -1650,9 +1669,9 @@ renderer, armed only by them); a release has none of it.
   ...`, per picture `window: bench: live 1 of 3: frame 1234 (stage 43, replay 5678, 2364x1080):
   the same bytes as its quiet redraw; in flight: ...` (or `differs from its quiet redraw: box
   x0,y0-x1,y1, P pixels`, or one of the `not compared: ...` reasons), a difference's `window:
-  bench: live 1 | why (which condition gives the live picture, 3 rounds each): with the barrier
-  scopes wide (not the narrow ones): 0 of 3 the live picture; ...; posted right behind a picture
-  still on the GPU: 0 of 3 the live picture; none of them gives the live picture: ...` and its
+  bench: live 1 | why (which condition gives the live picture, 3 rounds each): none of them gives
+  the live picture: ...; the barrier scopes wide (not the narrow ones): 0 of 3 the live picture;
+  ...; posted right behind a picture still on the GPU: 0 of 3 the live picture` and its
   save line, and the end, `window: bench: live check: done: 3 of 3 compared (2 the same, 1
   differing), 0 not compared, 1 differences saved; stages with a picture checked: 43, 41, 1; seen
   with none: 2 (its picture gave way to a later stage's: more stages than the 16 places), 42 (its
@@ -2163,7 +2182,14 @@ read together, from the same 10 s block:
   (S M loop steps left out)`: P the VU draws' plans a picture and K those taken from the memo
   (its share of the walk's per-command work saved), A the code 36 cut rule's look-ups (none where
   the native draw is off) and S the loop steps the closed form left out, in millions. `the VU
-  blocks' copies outside the ring` gives the uniform blocks' bytes copied a picture.
+  blocks' copies outside the ring` gives the uniform blocks' bytes copied a picture. `the
+  commands' VuCB copies C a picture of the copying form's F` counts the VuCB copies the walk still
+  makes between a command's source and its draws' blocks against those it made before they were
+  left out. `the VU DrawCBs D a picture, R in the memo's reach, K of them kept from an equal key`:
+  D the VU passes' DrawCBs, R those the memo can keep (a VU pixel shader's pass over no texture or
+  an image) and K those taken from it; a start line `VU DrawCBs kept: off for this run (the
+  start's check: ...)` means a kept DrawCB differed from the one filled at the start, a fault to
+  report, and the pictures stayed the filled ones'.
 
 Where the render thread runs matters for the clock line. On the Pixel 10 Pro Fold the render
 thread asks for core 7 alone, and in six of the owner's seven runs on it

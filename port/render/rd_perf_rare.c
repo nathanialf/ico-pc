@@ -215,3 +215,135 @@ int rd_perf_rare_text(const RdPerfRareBlock *b, const RdPerfRareReplay *r, doubl
     }
     return o.total;
 }
+
+/* ------------------------------------------- the pipelines new to a hang */
+
+void rd_perf_first_reset(RdPerfFirstMap *m)
+{
+    memset(m, 0, sizeof(*m));
+}
+
+static uint32_t firstSlot(const RdPerfFirstMap *m, uint32_t id, bool *found)
+{
+    uint32_t s = hashOf(id) >> 19; /* 13 bits: RD_PERF_FIRST_SLOTS */
+    for (uint32_t probe = 0; probe < RD_PERF_FIRST_SLOTS; probe++) {
+        if (m->id[s] == id) {
+            *found = true;
+            return s;
+        }
+        if (m->id[s] == 0u) {
+            *found = false;
+            return s;
+        }
+        s = (s + 1u) & (RD_PERF_FIRST_SLOTS - 1u);
+    }
+    *found = false;
+    return RD_PERF_FIRST_SLOTS;
+}
+
+uint32_t rd_perf_first_note(RdPerfFirstMap *m, uint32_t id, uint32_t replay)
+{
+    if (id == 0u) {
+        return replay;
+    }
+    bool found;
+    const uint32_t s = firstSlot(m, id, &found);
+    if (found) {
+        return m->first[s];
+    }
+    /* kept at most three quarters full: the probes stay short */
+    if (s == RD_PERF_FIRST_SLOTS || m->n >= RD_PERF_FIRST_SLOTS / 4u * 3u) {
+        m->dropped++;
+        return replay;
+    }
+    m->id[s] = id;
+    m->first[s] = replay;
+    m->n++;
+    return replay;
+}
+
+uint32_t rd_perf_first_get(const RdPerfFirstMap *m, uint32_t id)
+{
+    bool found;
+    const uint32_t s = id ? firstSlot(m, id, &found) : RD_PERF_FIRST_SLOTS;
+    return id && found ? m->first[s] : UINT32_MAX;
+}
+
+int rd_perf_rare_new_text(const RdPerfRareReplay *b, const RdPerfFirstMap *m, RdPerfRareName vsName,
+                          RdPerfRareName fsName, RdPerfRareOrigin origin, char *buf, size_t n)
+{
+    Out o = {buf, n, 0, 0};
+    if (n > 0) {
+        buf[0] = '\0';
+    }
+    const uint32_t from = b->replay > RD_PERF_NEW_WITHIN ? b->replay - RD_PERF_NEW_WITHIN : 0u;
+    uint32_t fresh = 0;
+    for (uint32_t i = 0; i < b->n; i++) {
+        const uint32_t f = rd_perf_first_get(m, b->k[i].id);
+        fresh += f != UINT32_MAX && f >= from && f <= b->replay;
+    }
+    put(&o,
+        "GPU clock: replay %u's pipelines new to it (every list): %u of the %u it bound in %u "
+        "binds first bound in it or the %u replays before",
+        b->replay, fresh, b->n, b->lookups, RD_PERF_NEW_WITHIN);
+    if (b->dropped) {
+        put(&o, " (%u binds past the %u kept)", b->dropped, RD_PERF_RARE_KEYS);
+    }
+    if (m->dropped) {
+        put(&o, " (%u pipelines past the run's %u kept)", m->dropped,
+            RD_PERF_FIRST_SLOTS / 4u * 3u);
+    }
+    if (fresh == 0) {
+        put(&o, ": none");
+        return o.total;
+    }
+    /* the newest first (by its first replay), then in the order bound */
+    bool used[RD_PERF_RARE_KEYS];
+    memset(used, 0, sizeof(used));
+    for (uint32_t shown = 0; shown < fresh && shown < RD_PERF_NEW_SHOW; shown++) {
+        int best = -1;
+        uint32_t bestFirst = 0;
+        for (uint32_t i = 0; i < b->n; i++) {
+            const uint32_t f = rd_perf_first_get(m, b->k[i].id);
+            if (used[i] || f == UINT32_MAX || f < from || f > b->replay) {
+                continue;
+            }
+            if (best < 0 || f > bestFirst) {
+                best = (int)i;
+                bestFirst = f;
+            }
+        }
+        if (best < 0) {
+            break;
+        }
+        used[best] = true;
+        const RdPerfRareKey *k = &b->k[best];
+        put(&o, "%s pipeline %u (", shown ? ";" : ":", k->id);
+        if (k->vs == 255u && k->fs == 255u) {
+            put(&o, "no key");
+        } else if (vsName != NULL && fsName != NULL) {
+            put(&o, "%s/%s", vsName(k->vs), fsName(k->fs));
+        } else {
+            put(&o, "vs %u fs %u", (unsigned)k->vs, (unsigned)k->fs);
+        }
+        put(&o, ") first bound in replay %u, here first in ", bestFirst);
+        if (k->dst == 255u) {
+            put(&o, "no list (a pre-pass or the present)");
+        } else {
+            put(&o, "list %u", (unsigned)k->dst);
+        }
+        put(&o, ", %u bind%s", (unsigned)k->lookups, k->lookups == 1 ? "" : "s");
+        if (origin != NULL) {
+            char made[160];
+            made[0] = '\0';
+            origin(k->id, made, sizeof made);
+            if (made[0] != '\0') {
+                put(&o, ", made %s", made);
+            }
+        }
+    }
+    if (fresh > RD_PERF_NEW_SHOW) {
+        put(&o, " (%u more)", fresh - RD_PERF_NEW_SHOW);
+    }
+    return o.total;
+}

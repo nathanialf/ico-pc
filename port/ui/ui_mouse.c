@@ -273,7 +273,7 @@ void ui_mouse_tick(void)
     }
 }
 
-#if ICO_DIAG179
+#if ICO_DIAG179 || (defined(ICO_RC_TOOLS) && ICO_RC_TOOLS && defined(__ANDROID__))
 int ui_mouse_d179_menu(int *item)
 {
     /* read only: the cursor's item of the layout in play, and whether a

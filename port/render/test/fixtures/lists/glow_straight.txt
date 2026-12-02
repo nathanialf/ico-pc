@@ -1,0 +1,15 @@
+# rd_glow_straight_ab and rd_glow_straight_sabotage (port/render/test/rd_glow_straight_ab.cmake): the
+# glow's paste, its mask and the constant fold with their inside by the straight-line entries
+# (fx_paste_straight_ps, fx_mask_straight_ps, fx_const_straight_ps) against their own entries
+# whole.  A name a line, no QUANTITY words: what each fixture's sprites take at each setting is the
+# test's report (over the list, at least one sprite of each entry split is required).  Each holds
+# the glow's mask (SCENE's alpha into WORK2), its paste (WORK3 over SCENE) and cleanUpFB's two
+# untextured sprites over SCENE, in the one state every such sprite of the committed fixtures has
+# (read from the commands, build-host's fxcases.py: the paste MODULATE, TCC, LINEAR, CLAMP both,
+# ALPHA 0x68 FIX 128; the mask MODULATE, TCC, LINEAR, CLAMP both, PABE, ATE LESS KEEP).
+#
+# the opening's lamps and its sun, the boot's title, issue 163's lamps room
+fx-lamps-opening
+fx-opening-sun
+fx-boot-0200
+fx-163-blended

@@ -30,6 +30,7 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "rd_cost_split.h" /* the rc bench's rows: a pass left out */
 #include "rd_glow_blur.h"
 #include "rd_lamps.h"
 #include "rd_replay.h"
@@ -641,6 +642,9 @@ static void drawCb(IcoDrawCB *cb, int down, const RdTargetRec *src)
 static bool pass(Replay *r, RdTargetRec *dst, RdTargetRec *src, int down, const RhiPipeline pipe,
                  const RdPipeKeyInt *key, uint32_t h)
 {
+    if (rd__cost_split_blur_skip(down)) {
+        return true; /* the rc bench's row: this pass not drawn (rd_cost_split.h) */
+    }
     RhiCommandList cl = rd__replay_cl();
     rd__transition(cl, src->color, &src->colorState, RHI_STATE_SHADER_READ);
     DrawSetup ds;

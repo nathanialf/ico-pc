@@ -227,6 +227,13 @@ typedef struct RdBenchRunCfg {
 #if ICO_DIAG179
     int d179PicOnly; /* issue 179's test build: the picture check alone (no timed blocks) */
 #endif
+    /* the paired schedule (bench_plan.h ico_bench_schedule_pairs): its
+       alternations a row (w the replays passed over after each switch, k the
+       timed ones a half); 0 the rounds' schedule (rounds, every) */
+    int pairs;
+    /* the rows the host chose (../platform/bench_rows.h; NULL every row): every
+       kept frame runs the baseline and those alone */
+    const struct IcoBenchRows *rows;
 } RdBenchRunCfg;
 
 typedef struct RdBenchRunOut {
@@ -234,6 +241,14 @@ typedef struct RdBenchRunOut {
     int picCompared, picDiffering; /* the picture check's pictures, over the frames */
     int stopped;                   /* RD_BENCH_* */
     double ms;
+    int begun; /* rd_bench_run_kept: the kept frames begun (run, cut by the stop, or passed
+                  over unloaded); those after it were not reached */
+    /* rd_bench_run_kept at the cap: the frames not begun, held for the next
+       pause, and their variants (the baseline included), counted by loading
+       each once more after the cap (waitMs; a frame that does not load
+       counts none) */
+    int waitFrames, waitVariants;
+    double waitMs;
 } RdBenchRunOut;
 
 /* one frame (frame of frames, its bench_plan.h kind): returns out->stopped */

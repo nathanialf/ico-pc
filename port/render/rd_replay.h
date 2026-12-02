@@ -43,6 +43,11 @@ typedef struct ScreenRun {
     RhiRect sc;
     RdStateBlock st;
     uint32_t ord; /* g_rdStoreOrd of the command that opened the run (g_rdDrawOwner) */
+    /* a shadow composite over its rectangles (rd_shadow_rects.c): the run
+     * drawn once each, scissored to it (texels, inside sc); 0 none, and a
+     * run with them joins no other */
+    uint8_t nRects;
+    RhiRect rects[8]; /* RD_SR_MAX */
 } ScreenRun;
 
 typedef struct Replay {
@@ -101,6 +106,11 @@ typedef struct Replay {
     int tileNow;
     uint32_t dateStFor, dateStSerial, dateStPass;
     RhiRect dateStArea;
+    /* the shadow tiles on DATE's snapshot path (rd_snap_tile.c): the draw
+     * being planned is a composite over the live tiles' stencil bit (its
+     * passes test RD_STENCIL_TILE_TEST7, expandPasses); reset by every
+     * prepareDraw, cleared again when bindDrawEx could not mark the tiles */
+    int snapTileNow;
 } Replay;
 
 /* What a draw binds besides its geometry: doScreen and the VU draws. */
@@ -139,6 +149,10 @@ typedef struct DrawSetup {
      * over the tile mask (rd__shadow_tile_take) instead of
      * rd__replay_date_take */
     int shadowTile;
+    /* the shadow tiles on DATE's snapshot path (rd_snap_tile.c): bindDrawEx
+     * marks the composite's live tiles in the stencil's bit 7 of its pass
+     * (rd__snap_tile_take) once the pass is begun */
+    int snapTile;
 } DrawSetup;
 
 /* rd_replay.c: beginPass, bindDrawKeep, bindGroup, s_bindEpoch, dstBind,
@@ -215,6 +229,11 @@ void rd__replay_blur_aux1(IcoDrawCB *cb);
 bool rd__replay_blur_covers(const Replay *r, const RdTargetRec *tc, const RdPostRec *p,
                             const RdDrawState *d, const RdPipeKeyInt *key, int useDepth);
 bool rd__replay_blur_swap(Replay *r, RdTargetRec *tc);
+/* the swap's colour no longer fresh: a caller that draws the swapped-in
+ * colour in a pass of its own (the crack fill, rd_crack_fill.c
+ * fillTakeSwap) and not through the next bind, so the pass a later draw
+ * begins on it loads what that pass stored */
+void rd__replay_swap_fresh_clear(void);
 bool rd__replay_take_snap(Replay *r, RdTargetRec *tc, RhiRect area);
 /* rd_blur_texels.c: blurSnapArea's helpers (the texels a staticBlur sprite
  * reads).  rd__blur_uv_axis: one axis's texel range [*lo, *hi] of a sprite
@@ -735,5 +754,15 @@ void rd__msaa_shadow_retest(void);
 void rd__msaa_shadow_free(void);
 bool rd__msaa_pair(RhiTexture t[2], RhiState *st[2], uint32_t *samples);
 void rd__msaa_close(Replay *r);
+
+/* the start-up checks' FrameCB of a draw on target tc (frameGroupOf: its GS
+ * size, scale and region scale, and where tc->ox > 0 the Full pixel crop:
+ * vpo.z, the texture's own width), the lists' passes' exact viewport form
+ * where exact; and that exact viewport for a target w x h texels (the
+ * third render review's L3: no check drew the glow's mask and paste
+ * entries through the crop) */
+RdUniform rd__replay_frame_of_target(const RdTargetRec *tc, float ox, float oy, float zScale,
+                                     bool exact);
+RhiViewport rd__replay_exact_viewport(uint32_t w, uint32_t h);
 
 #endif /* PORT_RENDER_RD_REPLAY_H */

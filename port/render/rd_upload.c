@@ -20,9 +20,11 @@
 #include "rd_plain_draw.h"
 #include "rd_diag_notes.h" /* the grow line's words */
 #include "rd_layer.h"
-#include "rd_live_held.h" /* the live check's held bytes written back */
+#include "rd_mblur_axis.h" /* the motion blur's table, uploaded with the picture's */
+#include "rd_live_held.h"  /* the live check's held bytes written back */
 #include "rd_velocity.h"
 #include "rd_vu_skin_check.h"
+#include "rd_vtx_pos.h" /* the position-only stream, the grids' shared lists */
 #include "rd_vu_share.h"
 #include "rd_mesh.h"
 #include "rd_stencil_selftest.h"
@@ -155,6 +157,10 @@ uint64_t rd__estimate_ring(const RdFrame *f, int keep)
                     total += (passes / 4u + 1u) * (sizeof(IcoVuCB) + align) + sizeof(IcoDrawCB);
                 }
                 total += (uint64_t)p.batchCount * (p.vertsPerBatch + 1) * 12 + 16;
+                if (c->type == RDC_GRID) {
+                    /* the native draw's shared list (rd_vtx_pos.h) */
+                    total += rd__vtx_pos_grid_ring_bytes(p.batchCount, p.vertsPerBatch);
+                }
                 const RdMeshRec *m = c->type <= RDC_SKINNED ? rd__mesh_rec(c->u[0]) : NULL;
                 if (m) {
                     /* its upload: stream, marks and index lists, the shared
@@ -169,7 +175,8 @@ uint64_t rd__estimate_ring(const RdFrame *f, int keep)
         }
     }
     /* the skin check's probes and copies (rd_vu_skin_check.c rd__vu_skin_end) */
-    return total + rd__texture_ring_bytes() + rd__vu_skin_ring_bytes();
+    return total + rd__texture_ring_bytes() + rd__vu_skin_ring_bytes() +
+           rd__mblur_axis_ring_bytes(); /* the motion blur's table (rd_mblur_axis.c) */
 }
 
 uint64_t rd__texture_ring_bytes(void)
@@ -735,6 +742,7 @@ uint64_t rd__upload_late_reserve(const RdFrame *f, int keep)
         rd__upload_dirty_textures();
         g_rdPerf.uploadTextureBytes = rd__ring_alloc(0, 1) - texOff;
         rd__fog_lut_upload(f, keep); /* the fog's table, outside any pass (doFog) */
+        rd__mblur_axis_upload();     /* the motion blur's table (rd_mblur_axis.c) */
         s_lateDone = true;
         return ~0ull;
     }
@@ -773,6 +781,7 @@ void rd__upload_late(const RdFrame *f, int keep, uint64_t win)
     }
     rd__fog_lut_upload(f, keep); /* the fog's table, outside any pass (doFog) */
     (void)rd__ring_window(0, 0);
+    rd__mblur_axis_upload(); /* the motion blur's table, outside any pass (rd_mblur_axis.c) */
 }
 
 /* m's bytes laid in the ring as they lie in the arena and copied there:
@@ -849,6 +858,9 @@ void rd__upload_meshes(const RdFrame *f, int keep)
                 memcpy(&p, f->payload + c->u[1], sizeof(p));
                 rd__vu_share_consider(m, c, &p);
             }
+            /* the native draw's position-only stream (rd_vtx_pos.h), after
+               the lists it follows */
+            rd__vtx_pos_consider(m);
         }
     }
     for (int l = rd__first_list(keep); l < RD_LIST_COUNT; l++) {
@@ -886,7 +898,9 @@ void rd__upload_meshes(const RdFrame *f, int keep)
                 m->gpuRewriteReplay = g_rd.replayCounter;
             }
             if (again && !inPlace) {
-                const bool changed = m->gpuIndexDirty || ib != m->gpuIndexBytes;
+                /* (a position-only stream is the stream's copy: rewritten
+                   with it, rd_vtx_pos.h) */
+                const bool changed = m->gpuIndexDirty || ib != m->gpuIndexBytes || m->posQw != 0u;
                 if (!rd__mesh_gpu_restream(m, sb, ib, ua, changed, &lists)) {
                     /* no room for a fresh range: drawn from this replay's
                      * ring (doVuDraw: gpuDirty), never from a range being

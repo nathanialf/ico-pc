@@ -13,15 +13,10 @@
 #include "rd_native_share.h"
 #include "rd_vu_share.h"
 
-/* A release candidate (ICO_RC_TOOLS) asks for them where the native draw
-   draws and no row or word decides, as it asks for the native draw */
-#if defined(ICO_RC_TOOLS) && ICO_RC_TOOLS
-#define RD_NATIVE_SHARE_RC_DEFAULT 1
-#define RD_NATIVE_SHARE_RC_WHY "on: a release candidate's default"
-#else
-#define RD_NATIVE_SHARE_RC_DEFAULT 0
-#define RD_NATIVE_SHARE_RC_WHY "off" /* (never said: a release has no such default) */
-#endif
+/* Every build asks for them where the native draw draws and no row or word
+   decides, as it asks for the native draw (on in a release: the owner's
+   ruling of 2026-12-02) */
+#define RD_NATIVE_SHARE_DEFAULT 1
 
 static struct {
     int asked; /* -1: not read */
@@ -64,9 +59,9 @@ bool rd__native_share_asked(void)
             asked = true;
             snprintf(s_ns.why, sizeof(s_ns.why),
                      "on by the device table's row mali (NATIVE_SHARE)");
-        } else if (RD_NATIVE_SHARE_RC_DEFAULT) {
+        } else if (RD_NATIVE_SHARE_DEFAULT) {
             asked = true;
-            snprintf(s_ns.why, sizeof(s_ns.why), "%s", RD_NATIVE_SHARE_RC_WHY);
+            snprintf(s_ns.why, sizeof(s_ns.why), "on: the build's default, on in a release");
         } else {
             snprintf(s_ns.why, sizeof(s_ns.why),
                      "off: no device-table row turns them on for this GPU (the row mali does)");

@@ -2188,6 +2188,28 @@ one-pass blend draws a proven pair once. `port/render/rd_onepass.h` says it all.
   the alpha pass stores As. Lavapipe measured it: arm C differed at case 7 (a corner at w = -1290),
   code 36 untextured, alpha 129 against 128, from corners of at most 127. A device check of 13
   cases cannot prove such pixels absent in play.
+  **Code 36's cuts and kicks drawn apart** (a command whose state has ABE on, never one unfused for
+  the one-pass blend) are admitted under the plain class where their draw is safe as above (a kick
+  drawn apart; a cut proven in front of the eye): `rd_op_admit`. What keeps the cut class out
+  (a corner behind the eye at the GPU's clipper, the unfuse) is absent from such a pair, and the
+  plain class's proof holds for it word for word (every corner at w = 1, As bounded by the alpha
+  plan, the blender's arithmetic arm A's). Arm A now also draws the check's 36a frames (scissor, ABE
+  on): their kicks go to one pass, their cuts (across the eye plane) are refused as not proven in
+  front of the eye, and every texel must be REF's. A cut proven in front of the eye is admitted
+  only once the device drew one: once arm A passed, the check draws its **proven-cut frame**
+  (form 36a, one triangle at model z 2 whose third corner lies far past the frame's edge, so the
+  whole mesh is in the cut draw, the CPU's proof holds and the GPU clips the triangle at the
+  frame) two-pass and under arm A, byte for byte, with the constant 127/255 as its control.
+  Until that frame passed, and for the run where it differed, was not run (arm A did not pass),
+  drew nothing or no cut in one pass ("not tested") or its control did not differ, such cuts keep
+  their two passes ("class not in use") and only kicks drawn apart are admitted
+  (`rd_op_apart_safe`; the log's `rd: one-pass blend: code 36's cuts drawn apart and proven in
+  front of the eye: ...`). The tests' forced state and the rc bench's rows take them without it.
+  On the Pixel 4 XL's bench rows without
+  dual-source blending these were the "class not in use" pairs left after the one-pass row:
+  46 a replay on the dark frame (836), 20 in hall 45, 4 in play and room 3. The 10 s clause counts
+  them among "(K of code 36)". The tests' `ICO_RD_ONEPASS_APART=0` keeps them in two passes
+  (`rd_onepass_apart_ab`); the rc bench's row without them prices them.
   Only arms not checked, a failed read or a frame that could not be built: no verdict, the mark
   removed, the check again at the next start; a device loss is measured (`failed`).
 - **Never waited for:** its pipelines go through the twins' background queue: a pair whose
@@ -2264,6 +2286,55 @@ one-pass blend draws a proven pair once. `port/render/rd_onepass.h` says it all.
   composites' pairs in one pass (kept two-pass: ...)`. Tests: `rd_onepass_comp`,
   `rd_onepass_comp_ab`, `rd_onepass_comp_sabotage` (`ICO_RD_ONEPASS_COMP=0`,
   `ICO_RD_ONEPASS_SABOTAGE=comp`, [TESTING.md](TESTING.md)).
+- **The other screen draws' and the fog's pairs** (`port/render/rd_onepass_screen.c`,
+  `rd_onepass_screen.h`): every other LERP As screen draw (`doScreen`: the menus, the pause screen's
+  dim, the sprites of every list) and the fog (`doFog`: a sprite over the whole picture through
+  fog_lut_ps or its local-read, buffer and MSAA forms) are two passes on such a device as well, the
+  alpha pass of a whole-picture sprite shading every texel once more. Where the one-pass blend is in
+  use (or the rc bench's rows force it) and not at the judge's off arm, such a pair takes the same
+  form, on the same proof (`rd_op_why`), where the entry's alpha is As (the sprite entries, their
+  STQ, TEXA and planes forms, the fog's; never the text shaders or PRIM.AA1, whose alpha is
+  coverage), and with its pipeline made (the fog's key
+  with its crack fill's twin too: `rd__fog_fill_key` turns a fog pass after the fill to
+  fog_crack_ps, and one without that twin's pipeline is drawn by fog_lut_ps). The screen draws'
+  lean entries take the one-pass colour key (`rd__soft_hw_key_ok`, which the untextured and
+  above-1x entries share, and the composites' own, `rd_comp_spec_key_form`): each reads the pass's
+  role from the DrawCB, so its output for the carry is its colour pass's, and their twin's
+  pipeline for a one-pass key comes from the background queue (`rd__ops_lean_pipe`: the general
+  entry draws it until then). Before, a pair whose key such an entry's form matched was kept two
+  passes ("lean entry"): on the Pixel 4 XL's bench rows one screen pair a picture in every frame.
+  The rc bench's row with that rule back prices it (`rd__ops_bench_lean_old`). The As bound: a
+  screen draw's alpha plan range (`rd__alpha_range_of_draw`); the fog's from its 256 table entries
+  and the sprite's alpha (`rd_ops_fog_hi`: `gs_fog_channel` above 1x and the texture function at 1x
+  each write at most ceil(top x mul / 128) of the table's largest alpha top, mul the vertex alpha or
+  128 under DECAL; without TCC the vertex alpha). The device's check: arm A's (the blender's
+  arithmetic), and since arm A draws VU frames alone, a check of its own for each kind
+  (`port/render/rd_onepass_check.c`, the start-up check `RD_CHECK_ONEPASS_SCREEN` at the end of
+  the fog's round): a frame of cells of their own colour, alpha and depth with a textured and an
+  untextured LERP As sprite over them (the screen arm), and the same cells under the fog (the fog
+  arm), each drawn with every pair two-pass, with the pairs taken as play's would be, and with the
+  alpha's constant 127/255 (the control), SCENE read whole after each. A kind's pairs go to one
+  pass in play only after its arm gave the same bytes with a pair in one pass and its control
+  differing; before it, and for the run after an arm that failed, could not run or saw its
+  control alike, they stay two-pass (counted `its device check not passed`). The tests' forced
+  blend (`ICO_RD_ONEPASS=plain|full`) and the rc bench's rows take them without it. Lines (every
+  build): `rd: one-pass blend: the device check's screen arm (...) on SCENE WxH at TWxTH texels:
+  the same bytes (N pairs in one pass, the control 127/255 differed at M texels, R replays, in X
+  ms): in use` (or `failed: N of WxH texels differ, the first at X,Y: two passes ..., one pass
+  ...: its pairs two-pass for the run`, `not run: ...`, `not tested: ...`), the same for the fog
+  arm, then `rd: one-pass blend: the device check of the screen draws' and the fog's pairs: screen
+  in use, fog in use; its P pipelines released`. Not drawn by it: DATE by the stencil bit on a
+  screen draw, a joined screen run of several commands, the fog on the local read.
+  Lines: `rd: one-pass blend: a screen draw drawn in one pass, frame F (command C, its As at most
+  A; reported once)` (and `the fog drawn in one pass`); the 10 s clause above ends `; screen draws
+  in one pass: S a picture of P, the fog's: F of Q (kept two-pass: ...)`; `rd_replay_tool --stats`:
+  `stats: one-pass screen draws: S of P screen draws' pairs and F of Q fog pairs in one pass (kept
+  two-pass: ...)`. The rc bench prices it: the row `the scene without dual-source blending, the
+  one-pass blend on without the screen draws' and the fog's pairs` against the one-pass row
+  ([RENDER_PERF.md](RENDER_PERF_2.md#the-scene-without-dual-source-blending-on-the-bench)). Tests:
+  `rd_onepass_screen`, `rd_onepass_screen_ab`, `rd_onepass_screen_sabotage`, `rd_onepass_check_ab`,
+  `rd_onepass_check_sabotage` (`ICO_RD_ONEPASS_SCREEN=0`, `ICO_RD_ONEPASS_SABOTAGE=screen`,
+  [TESTING.md](TESTING.md)).
 
 #### The index compaction
 

@@ -1,22 +1,43 @@
 # The Apple packages: the unsigned iPhone IPA and the macOS app, built by
 # .github/workflows/apple-build.yml (the same steps ci.yml's apple jobs run on
 # every push to main and pull request).
-#   - a published release: each platform built from the release's tag and
-#     attached to it (a failure of one never touches the other's files);
-#   - a dispatch with `tag` (the release must exist): the same, by hand;
+#   - a release: dispatched on the release's tag with `tag` by
+#     tools/release_assets.py build (the release script), while the release
+#     is still a DRAFT that players cannot see; each platform built from the
+#     tag and attached to the draft (a failure of one never touches the
+#     other's files). The release script publishes only after
+#     release_assets.py check finds all sixteen files on the draft. No
+#     release event starts this workflow: a release used to be published
+#     first and its Apple files arrived after (v0.11.16's macOS files only
+#     after a re-run by hand), and a draft's `created` event starts no
+#     workflow (GitHub's "Events that trigger workflows", release);
+#   - a dispatch with `tag` for a release already published (one that lacks
+#     its Apple files): the same, attaching only the files absent there; a
+#     good file on a published release is never replaced;
 #   - a dispatch with check_only: the dispatched branch built for both
 #     platforms and kept as the run's artifacts, no release needed and
-#     nothing attached (`tag`, optional there, only labels the files).
-# docs/BUILDING.md ("Continuous integration") describes the jobs.
+#     nothing attached (`tag`, optional there, only labels the files);
+#   - a dispatch with rehearse and the `tag` of a throwaway DRAFT
+#     (tools/release_assets.py rehearse): the release path end to end from
+#     the dispatched branch, attached to that draft only (below).
+# Each platform builds once and, when that build did not succeed (GitHub
+# found no macOS runner for it: v0.11.16's run 45685575562, "The job was not
+# acquired by Runner of type hosted even after multiple attempts"; or the
+# build itself failed), once more in the same run; its publish job takes
+# whichever build succeeded. The last job, `assets`, fails the run unless
+# the release holds the three Apple files (tools/release_assets.txt). A run
+# whose first build was lost ends red with its files attached: the files
+# are the verdict, and release_assets.py build reads the files, not the
+# run's colour. Cancelling a run while a first build is failing still
+# starts its second build (it runs on always()); cancel again to stop it.
+# docs/BUILDING.md ("Continuous integration", "Packages") describes the jobs.
 name: Apple packages
 
 on:
-  release:
-    types: [published]
   workflow_dispatch:
     inputs:
       tag:
-        description: "Release tag to build and attach to (vX.Y.Z; the release must exist). With check_only: an optional label for the files"
+        description: "Release tag to build and attach to (vX.Y.Z; a draft, or a published release lacking files). With check_only: an optional label for the files. With rehearse: a throwaway draft's tag"
         required: false
         default: ''
         type: string
@@ -25,73 +46,149 @@ on:
         required: false
         default: false
         type: boolean
+      rehearse:
+        description: "With tag (a throwaway draft): build the dispatched branch labelled tag, each platform's first build stopped on purpose so its second runs, the files attached to that draft only, the asset check run on it"
+        required: false
+        default: false
+        type: boolean
 
 permissions:
   contents: read
 
 concurrency:
-  group: ios-${{ github.ref }}
+  group: ios-${{ github.ref }}-${{ inputs.tag }}
   cancel-in-progress: false
+
+env:
+  # the release (a draft, or a published one lacking files) the run attaches to
+  TAG: ${{ inputs.tag }}
 
 jobs:
   build-ios:
     uses: ./.github/workflows/apple-build.yml
     with:
       platform: ios
-      # a check builds the dispatched commit; a release its tag
-      ref: ${{ !(github.event_name == 'workflow_dispatch' && inputs.check_only) && (github.event.release.tag_name || inputs.tag) || '' }}
-      label: ${{ github.event.release.tag_name || inputs.tag }}
-      release: ${{ !(github.event_name == 'workflow_dispatch' && inputs.check_only) }}
+      # a check or a rehearsal builds the dispatched commit; a release its tag
+      ref: ${{ !(inputs.check_only || inputs.rehearse) && inputs.tag || '' }}
+      label: ${{ inputs.tag }}
+      release: ${{ !inputs.check_only }}
       upload: true
+      attempt: '1'
+      fail_on_purpose: ${{ inputs.rehearse && !inputs.check_only }}
+
+  # the second build: only when the first did not succeed (a lost runner, a
+  # failed step); never for a check
+  build-ios-2:
+    needs: build-ios
+    if: ${{ always() && needs.build-ios.result != 'success' && !inputs.check_only }}
+    uses: ./.github/workflows/apple-build.yml
+    with:
+      platform: ios
+      ref: ${{ !inputs.rehearse && inputs.tag || '' }}
+      label: ${{ inputs.tag }}
+      release: true
+      upload: true
+      attempt: '2'
 
   publish-ios:
-    needs: build-ios
-    if: ${{ !(github.event_name == 'workflow_dispatch' && inputs.check_only) }}
+    needs: [build-ios, build-ios-2]
+    if: ${{ always() && !inputs.check_only && (needs.build-ios.result == 'success' || needs.build-ios-2.result == 'success') }}
     runs-on: ubuntu-24.04
+    timeout-minutes: 30
     permissions:
       contents: write
     steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: |
+            tools/release_assets.py
+            tools/release_assets.txt
+          sparse-checkout-cone-mode: false
       - uses: actions/download-artifact@v4
         with:
-          name: ico-pc-ios-${{ github.run_number }}
+          name: ico-pc-ios-${{ github.run_number }}-a${{ needs.build-ios.result == 'success' && '1' || '2' }}
           path: dist
-      - name: Attach IPA to the published release
+      - name: Attach the IPA to the release
         env:
           GH_TOKEN: ${{ github.token }}
-          RELEASE_TAG: ${{ github.event.release.tag_name || inputs.tag }}
+          GH_REPO: ${{ github.repository }}
         run: |
-          gh release upload "$RELEASE_TAG" \
-            "dist/ico-pc-$RELEASE_TAG-ios-unsigned.ipa" \
-            --clobber --repo "$GITHUB_REPOSITORY"
+          python3 -I tools/release_assets.py attach "$TAG" "dist/ico-pc-$TAG-ios-unsigned.ipa" \
+            ${{ inputs.rehearse && '--draft-only' || '' }}
 
-  # The Apple-silicon macOS app: its own pair of jobs, so a failure here
-  # never touches the IPA
   build-macos:
     uses: ./.github/workflows/apple-build.yml
     with:
       platform: macos
-      ref: ${{ !(github.event_name == 'workflow_dispatch' && inputs.check_only) && (github.event.release.tag_name || inputs.tag) || '' }}
-      label: ${{ github.event.release.tag_name || inputs.tag }}
-      release: ${{ !(github.event_name == 'workflow_dispatch' && inputs.check_only) }}
+      ref: ${{ !(inputs.check_only || inputs.rehearse) && inputs.tag || '' }}
+      label: ${{ inputs.tag }}
+      release: ${{ !inputs.check_only }}
       upload: true
+      attempt: '1'
+      fail_on_purpose: ${{ inputs.rehearse && !inputs.check_only }}
+
+  build-macos-2:
+    needs: build-macos
+    if: ${{ always() && needs.build-macos.result != 'success' && !inputs.check_only }}
+    uses: ./.github/workflows/apple-build.yml
+    with:
+      platform: macos
+      ref: ${{ !inputs.rehearse && inputs.tag || '' }}
+      label: ${{ inputs.tag }}
+      release: true
+      upload: true
+      attempt: '2'
 
   publish-macos:
-    needs: build-macos
-    if: ${{ !(github.event_name == 'workflow_dispatch' && inputs.check_only) }}
+    needs: [build-macos, build-macos-2]
+    if: ${{ always() && !inputs.check_only && (needs.build-macos.result == 'success' || needs.build-macos-2.result == 'success') }}
     runs-on: ubuntu-24.04
+    timeout-minutes: 30
     permissions:
       contents: write
     steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: |
+            tools/release_assets.py
+            tools/release_assets.txt
+          sparse-checkout-cone-mode: false
       - uses: actions/download-artifact@v4
         with:
-          name: ico-pc-macos-${{ github.run_number }}
+          name: ico-pc-macos-${{ github.run_number }}-a${{ needs.build-macos.result == 'success' && '1' || '2' }}
           path: dist
-      - name: Attach the macOS app to the published release
+      - name: Attach the macOS app to the release
         env:
           GH_TOKEN: ${{ github.token }}
-          RELEASE_TAG: ${{ github.event.release.tag_name || inputs.tag }}
+          GH_REPO: ${{ github.repository }}
         run: |
-          gh release upload "$RELEASE_TAG" \
-            "dist/ico-pc-$RELEASE_TAG-macos-arm64.zip" \
-            "dist/ico-pc-$RELEASE_TAG-macos-arm64.dmg" \
-            --clobber --repo "$GITHUB_REPOSITORY"
+          python3 -I tools/release_assets.py attach "$TAG" "dist/ico-pc-$TAG-macos-arm64.zip" \
+            "dist/ico-pc-$TAG-macos-arm64.dmg" \
+            ${{ inputs.rehearse && '--draft-only' || '' }}
+
+  # The verdict: the release holds the three Apple files (the `apple` group
+  # of tools/release_assets.txt), whatever happened above. Red here = a
+  # draft without its Apple files: tools/release_assets.py build (the
+  # release script) dispatches this workflow again for the tag, and the
+  # draft is not published. contents: write because GitHub lists a draft
+  # release only to tokens with push access (REST "List releases").
+  assets:
+    needs: [publish-ios, publish-macos]
+    if: ${{ always() && !inputs.check_only }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: |
+            tools/release_assets.py
+            tools/release_assets.txt
+          sparse-checkout-cone-mode: false
+      - name: The release's Apple files
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          python3 -I tools/release_assets.py --selftest
+          python3 -I tools/release_assets.py check "$TAG" --group apple --repo "$GITHUB_REPOSITORY"

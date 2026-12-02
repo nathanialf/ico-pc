@@ -50,7 +50,7 @@ are [RHI.md](RHI.md).
 | `port/render/rd_fsr1.c`, `port/render/rd_fsr1.h`, `port/shaders/fsr1.hlsl`, `port/third_party/fsr1/` | Upscaling: FSR 1.0, AMD's EASU and RCAS at the present ([FSR 1.0 upscaling](#fsr-10-upscaling)) |
 | `port/render/rd_tone.c`, `port/render/rd_tone.h`, `port/shaders/tone.hlsli` | the colour adjustment (Options > Picture's Gamma, Picture brightness, Contrast, Saturation; [Presentation](#presentation)) |
 | `port/platform/fps_counter.h`, `fps_counter.c` | the Frame rate counter's presents per second, free of SDL and rd ([UI.md](UI.md#the-frame-rate-counter)) |
-| `port/platform/test/` | `fps_counter_test.c`, `pace_loop_test.c`, `pace_policy_test.c`, `present_fallback_test.c`, `display_rate_test.c`, `present_hist_test.c`, `perf_block_test.c`, `window_video_test.c`, `hotkeys_test.c` |
+| `port/platform/test/` | `fps_counter_test.c`, `pace_loop_test.c`, `pace_policy_test.c`, `present_fallback_test.c`, `display_rate_test.c`, `settle_size_test.c`, `present_hist_test.c`, `perf_block_test.c`, `window_video_test.c`, `hotkeys_test.c` |
 
 ## The native frame
 
@@ -409,6 +409,27 @@ output (`port/platform/window_host.c` (`ico_window_pump`, `toggle_fullscreen`)).
 fullscreen state is read back from SDL, not the option, since the window manager can refuse a
 request (`port/platform/window_video.h`; `port/platform/window_host.c` (`window_fullscreen_event`)).
 A lost device shows one message box and ends the session (`device_lost_quit`).
+
+### The window's size at start
+
+Android makes the window before the system bars are hidden and the turn to landscape is done. On
+the Pixel 4 XL the window read 3040x1286 at its creation in some starts and 3040x1440 in others
+with the same settings (its swapchain was 3040x1440 in every one), and every start-up check of the
+renderer ran at the size read there: the checks' counts differ by size, so a check that passed at
+one size said nothing about the other, and runs were not comparable. `window_settle`
+(`window_settle.c`; the decision is `settle_size.c`, pure, `settle_size_test`) reads the window's
+pixel size every 5 ms with its events taken, before the renderer is made, until it is settled: at
+once when it is the display's size (either orientation of the display's mode), else when it has
+held 250 ms without a change (a window the system keeps smaller than the display), else at 1500 ms
+from the first read. One line says it:
+`window: start-up size: 3040x1440 pixels (the display's size; the display 3040x1440; the first read
+3040x1286, 4 reads, 1 change, in 21 ms): the renderer and its start-up checks are made at it`.
+A size the window reaches while the renderer opens goes through the size event's path before the
+first check (`window_size_recheck("before the start-up checks")`, then a frame begun and discarded
+so the scene's targets are made at it); a size that changes later is the size event's, and the
+checks that run again at a new SCENE size do (rd_fog_path.c `rd__fog_scene_remade`). Each check's
+SCENE size is in the checks' round line ([RENDER_PERF_2.md](RENDER_PERF_2.md#the-start-up-checks-order)).
+Elsewhere the size is read once, as before.
 
 ## The stats lines
 

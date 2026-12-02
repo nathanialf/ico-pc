@@ -52,7 +52,12 @@
 #include "rd_replay.h"
 #include "rd_comp_spec.h" /* the composites' own entry, noted at the DrawCB */
 #include "rd_reduce_hw.h"
-#include "rd_soft_hw.h" /* the reduction above 1x, noted there too */
+#include "rd_soft_hw.h"         /* the reduction above 1x, noted there too */
+#include "rd_sprite_straight.h" /* the straight-line entries' cases, noted there too */
+#include "rd_flat_hw.h"         /* an untextured screen draw by its own entry */
+#include "rd_a1x_hw.h"          /* a screen draw above 1x by its own entry */
+#include "rd_a1x_form.h"        /* the softening's AA0 form's entry */
+#include "rd_menu_lean.h"       /* the pause menu's textured draws by their own entries */
 
 static bool wholeScale(float s)
 {
@@ -86,11 +91,23 @@ bool rd__planes_dropped(const RdStateBlock *s, const RdTargetRec *tc)
     return true;
 }
 
-/* vu_np_ps is there: its optional module loaded (rd_internal.h
- * RD_FS_OPTIONAL_FIRST); without a device (the CPU tests' plans) assumed */
+/* vu_np_ps is there in the build the device's passes take: its optional
+ * module loaded (rd_internal.h RD_FS_OPTIONAL_FIRST), on a device without
+ * dual-source blending its _nodual twin alone (rd_replay.c rd__gpu_init makes
+ * no gs_dual_out entry there, and every VU pass there is a _nodual key:
+ * rd__expand_no_dual, drawKeyTurned).  Reading g_rd.fs alone kept the planes
+ * on every such device, so its VU passes took vu_ps's planes where a device
+ * with the feature takes the GPU's interpolation (VD-19): a texel a level
+ * apart between the two (fx-mali-frame: 2, rd_nodual_bench_ab) */
+bool rd__vu_np_made(void)
+{
+    return g_rd.fs[RD_FS_VU_NP].id != 0 || g_rd.fsNoDual[RD_FS_VU_NP].id != 0;
+}
+
+/* without a device (the CPU tests' plans) assumed */
 static bool twinLoaded(void)
 {
-    if (!g_rd.hasDevice || g_rd.fs[RD_FS_VU_NP].id) {
+    if (!g_rd.hasDevice || rd__vu_np_made()) {
         return true;
     }
     static bool logged; /* once a run */
@@ -143,5 +160,15 @@ void rd__fill_draw_cb_extra(const Replay *r, const RdDrawPass *dp, const DrawSet
         rd__comp_spec_note(&dp->key, cb);
         rd__reduce_hw_note(&dp->key, cb);  /* the reduction above 1x (rd_reduce_hw.c) */
         rd__soft_hw_note(r, &dp->key, cb); /* the softening's composite (rd_soft_hw.c) */
+        rd__flat_hw_note(&dp->key, cb);    /* an untextured screen draw (rd_flat_hw.c) */
+        /* the softening's AA0 form's entry, kept for the note (rd_a1x_form.c) */
+        (void)rd__a1x_form_note(ds ? ds->tc : NULL, ds ? ds->tfmt : 1u, cb);
+        rd__a1x_hw_note(&dp->key, cb); /* a screen draw above 1x (rd_a1x_hw.c) */
+        /* its case for the straight-line entries, at the lean entries' bind
+           (rd_sprite_straight.c) */
+        rd__sstr_note(&dp->key, cb);
+        /* a textured draw of sprite_ps or font_sheet_ps by its own entry
+           (rd_menu_lean.c), at a bind no lean unit turned */
+        rd__mlean_note(&dp->key, cb, r && ds && ds->textured ? rd__tex_rec(r->st.tex) : NULL);
     }
 }

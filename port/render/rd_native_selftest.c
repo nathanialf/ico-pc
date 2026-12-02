@@ -97,17 +97,28 @@
  * drawn once more with them off and the two pictures held to the same
  * bytes (rd__native_share_verdict: off for the run where they differ, the
  * native draw not changed by it; the tests' ICO_RD_NATIVE_SELFTEST_SABOTAGE=
- * share changes a byte of the second). */
+ * share changes a byte of the second).  The position-only stream and the
+ * grids' shared vertices (rd_vtx_pos.h) are off for every replay of the
+ * check but one: where they are asked for, the main frame is drawn natively
+ * once more with them on and held to the native replay's bytes
+ * (rd__vtx_pos_verdict: off for the run where they differ or a part of
+ * them drew nothing, the native draw not changed by it; the tests'
+ * ICO_RD_NATIVE_SELFTEST_SABOTAGE=vtxpos writes the meshes' position
+ * streams one vertex on and the grids' values a neighbour's, so that
+ * replay draws other triangles). */
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
+#include "rd_bench_pipes.h" /* RD_BENCH_PIPES_FRESH, _CACHED: a failure's diagnosis */
+#include "rd_check_diag.h"  /* a failed check's passes and pipelines made again */
 #include "rd_internal.h"
 #include "rd_mesh.h"
 #include "rd_native.h"
 #include "rd_native_share.h"  /* the skinned and later-marked meshes' shared vertices */
 #include "rd_onepass.h"       /* the native draws' pairs in one pass: its arm here */
 #include "rd_vu_native_arm.h" /* the tests' words for the side frames */
+#include "rd_vtx_pos.h"       /* the position-only stream, the grids' shared vertices */
 #include "shader_consts.h"
 
 #define NS_VERTS 6        /* two triangles a mesh */
@@ -701,6 +712,104 @@ static bool replayRead(const RdFrame *f, RdTargetRec *t, uint8_t *px, size_t siz
            !rhi_device_lost();
 }
 
+/* ------------------------------------------- a failed gate's diagnosis
+ * (rd_check_diag.h): the reference's passes and the native replay's, and
+ * the reference drawn again through pipelines made again without the
+ * driver's cache and through it, each held to the native replay's picture
+ * and to the reference's own.  Once a run (the two-way line's replays and
+ * the check's own fail alike); the native draw's word put back after. */
+typedef struct NsDiagCtx {
+    const RdFrame *f;
+    RdTargetRec *t;
+} NsDiagCtx;
+
+static bool nsDiagReplay(void *ctx, uint8_t *px, size_t size)
+{
+    const NsDiagCtx *d = (const NsDiagCtx *)ctx;
+    return replayRead(d->f, d->t, px, size);
+}
+
+static void gatherAll(const RdFrame *f);
+
+/* texels of x apart from y */
+static uint64_t nsApart(const uint8_t *x, const uint8_t *y, size_t size)
+{
+    uint64_t n = 0;
+    for (size_t i = 0; i + 3u < size; i += 4u) {
+        n += memcmp(x + i, y + i, 4u) != 0 ? 1u : 0u;
+    }
+    return n;
+}
+
+static void nsDiagnose(const RdFrame *f, RdTargetRec *t, const uint8_t *ref, const uint8_t *nat,
+                       size_t size, uint64_t differ)
+{
+    static bool said;
+    if (said) {
+        return;
+    }
+    said = true;
+    char cmp[256];
+    rd__cdiag_compare_text(1, 2, cmp, sizeof(cmp));
+    static char refText[16384], natText[16384];
+    rd__cdiag_passes_text(1, refText, sizeof(refText));
+    rd__cdiag_passes_text(2, natText, sizeof(natText));
+    rd__log("native draw: start-up check failed: its replays' passes, the reference's and the "
+            "native draw's: %s | the reference: %s | the native draw: %s",
+            cmp, refText, natText);
+    uint8_t *x = malloc(size);
+    char words[2][320];
+    const int self = rd__native_self();
+    rd__native_self_set(1); /* the reference: every native draw held */
+    /* the reference again with its own pipelines (none turned), right after
+       the native replay, then after a gathering replay of the frame as the
+       check's own reference came after one: 0 from the native replay's
+       picture where the pipelines made again below give it too says the
+       reference's first replay, not its pipelines, drew otherwise; 0 from
+       the reference's first says its pipelines draw it so */
+    char own[2][192];
+    for (int m = 0; m < 2; m++) {
+        if (m == 1) {
+            gatherAll(f); /* nothing drawn; every key made already */
+        }
+        if (x != NULL && replayRead(f, t, x, size)) {
+            snprintf(own[m], sizeof(own[m]),
+                     "%s: %llu of %llu texels apart from the native replay's picture, %llu from "
+                     "the reference's first",
+                     m == 0 ? "with its own pipelines"
+                            : "after a gathering replay as the check's own",
+                     (unsigned long long)nsApart(x, nat, size), (unsigned long long)(size / 4u),
+                     (unsigned long long)nsApart(x, ref, size));
+        } else {
+            snprintf(own[m], sizeof(own[m]), "%s: not run (a replay or the readback failed)",
+                     m == 0 ? "with its own pipelines" : "after a gathering replay");
+        }
+    }
+    NsDiagCtx ctx = {f, t};
+    for (int m = 0; m < 2; m++) {
+        uint64_t toNat = 0, toRef = 0, turned = 0;
+        uint32_t made = 0, failed = 0;
+        const int mode = m == 0 ? RD_BENCH_PIPES_FRESH : RD_BENCH_PIPES_CACHED;
+        const bool ran = x != NULL && rd__cdiag_remade(mode, nsDiagReplay, &ctx, x, nat, size,
+                                                       &toNat, &turned, &made, &failed);
+        for (size_t i = 0; ran && i + 3u < size; i += 4u) {
+            toRef += memcmp(x + i, ref + i, 4u) != 0 ? 1u : 0u;
+        }
+        char one[256];
+        rd__cdiag_remade_text(m == 0, ran, toNat, size / 4u, turned, made, failed,
+                              "the native replay's picture", one, sizeof(one));
+        snprintf(words[m], sizeof(words[m]), "%s, %llu from the reference's first", one,
+                 (unsigned long long)toRef);
+    }
+    rd__cdiag_remade_end();
+    rd__native_self_set(self);
+    free(x);
+    rd__log("native draw: start-up check failed: %llu of %llu pixels apart | the reference drawn "
+            "again %s | %s | %s | %s",
+            (unsigned long long)differ, (unsigned long long)(size / 4u), own[0], own[1], words[0],
+            words[1]);
+}
+
 /* the frame's pipelines gathered and made before the timed replays (the
    reference's; the native draw's are made on first use in its replay, never
    in a gathering) */
@@ -711,8 +820,6 @@ static bool pushMeshBatches(RdFrame *f, RdMesh mesh, int c, uint32_t key, uint32
     s_pushBatches = 1;
     return ok;
 }
-
-static void gatherAll(const RdFrame *f);
 
 static bool sideFrame(const RdFrame *fr, RdTargetRec *t, uint8_t *a, uint8_t *b, size_t size,
                       SideFrame *x)
@@ -904,9 +1011,17 @@ static void diffByCase(const RdTargetRec *t, const uint8_t *a, const uint8_t *b,
 
 static bool s_skipped; /* the check ran or was skipped this run */
 
+/* rd__native_selftest_probe: the check drawn and judged, its words into
+   out, no verdict given (another unit's two-way start-up line) */
+static struct {
+    bool on;
+    char *out;
+    size_t cap;
+} s_probe;
+
 void rd__native_selftest_skip(const char *why)
 {
-    if (!rd_native_draw_on() || s_skipped) {
+    if (!rd_native_draw_on() || s_skipped || s_probe.on) {
         return;
     }
     s_skipped = true;
@@ -1000,6 +1115,14 @@ void rd__native_selftest(RdTargetRec *t)
        first */
     bool shTried = false, shRan = false;
     uint64_t shDraws = 0, shValues = 0, shInv = 0, shDiffer = 0;
+    /* the position-only stream and the grids' shared vertices
+       (rd_vtx_pos.h): off for the check's replays but their own, which
+       draws the main frame natively with them and is held to the native
+       replay's bytes; their draws there */
+    const bool vpAsked = rd__vtx_pos_on();
+    const int vpForce = rd__vtx_pos_force(0);
+    bool vpTried = false, vpRan = false;
+    uint64_t vpPos = 0, vpGrid = 0, vpDiffer = 0;
     uint32_t orderLargest = 0;
     const uint32_t orderBound = rd__native_lerp_order_worst(60u, 240u, 250u, 128u, 0x20u, 0u);
     RdNativeGate orderGate;
@@ -1013,7 +1136,9 @@ void rd__native_selftest(RdTargetRec *t)
         rd__native_self_set(1); /* the reference: every native draw held */
         gatherAll(&f);
         uint64_t d0 = rd__native_drawn_total();
+        rd__cdiag_record(true); /* the two replays' passes (rd_check_diag.h) */
         const bool okA = replayRead(&f, t, a, size);
+        rd__cdiag_keep(1);
         refDraws = rd__native_drawn_total() - d0;
         rd__native_self_set(2); /* the native draw, though a self-test runs */
         d0 = rd__native_drawn_total();
@@ -1027,6 +1152,8 @@ void rd__native_selftest(RdTargetRec *t)
         uint64_t sd0, sv0, si0;
         rd__native_share_totals(&sd0, &sv0, &si0);
         const bool okB = okA && replayRead(missing ? &g : &f, t, b, size);
+        rd__cdiag_keep(2);
+        rd__cdiag_record(false);
         rd__native_share_totals(&shDraws, &shValues, &shInv);
         shDraws -= sd0;
         shValues -= sv0;
@@ -1043,6 +1170,14 @@ void rd__native_selftest(RdTargetRec *t)
         const bool compared = okB && rd_native_gate(a, b, t->tw, t->th, t->tw * 4u, &gate);
         if (compared && gate.differ != 0u) {
             diffByCase(t, a, b, byCase, sizeof(byCase)); /* before a is drawn again */
+            if (!gate.holdsShown) {
+                /* what the two replays drew (rd_check_diag.h), the native
+                   draw's word 2 again after: a failed gate's only (a gate
+                   held with pixels apart within its levels is a pass, not
+                   a failure to diagnose: no "start-up check failed" lines
+                   and no frames drawn again at a start that passed) */
+                nsDiagnose(&f, t, a, b, size, gate.differ);
+            }
         }
         order = okB ? orderDiffers(a, b, size) : 0u;
         /* the shared vertices off: the same frame natively again into a */
@@ -1056,6 +1191,22 @@ void rd__native_selftest(RdTargetRec *t)
             }
             for (size_t i = 0; shRan && i + 3u < size; i += 4u) {
                 shDiffer += memcmp(a + i, b + i, 4u) != 0 ? 1u : 0u;
+            }
+        }
+        /* the position-only stream and the grids' shared vertices on: the
+           same frame natively again into a */
+        if (okB && vpAsked) {
+            vpTried = true;
+            uint64_t p0, g0;
+            rd__vtx_pos_totals(&p0, &g0);
+            (void)rd__vtx_pos_force(vpForce);
+            vpRan = replayRead(missing ? &g : &f, t, a, size);
+            (void)rd__vtx_pos_force(0);
+            rd__vtx_pos_totals(&vpPos, &vpGrid);
+            vpPos -= p0;
+            vpGrid -= g0;
+            for (size_t i = 0; vpRan && i + 3u < size; i += 4u) {
+                vpDiffer += memcmp(a + i, b + i, 4u) != 0 ? 1u : 0u;
             }
         }
         /* the one-pass blend on the native draws, against this replay */
@@ -1155,6 +1306,7 @@ void rd__native_selftest(RdTargetRec *t)
             pass = true;
         }
     }
+    (void)rd__vtx_pos_force(vpForce); /* as decided again (the verdict below) */
     rd__frame_free(&f);
     rd__frame_free(&g);
     rd__frame_free(&o);
@@ -1189,6 +1341,20 @@ void rd__native_selftest(RdTargetRec *t)
     free(a);
     free(b);
     t->clearPending = 1; /* the next replay starts SCENE from its clear */
+    if (s_probe.on) {
+        /* the probe (rd__native_selftest_probe): its words, no verdict, the
+           check's counts not play's */
+        snprintf(s_probe.out, s_probe.cap,
+                 "%s%s%s: %llu of %llu pixels differ, the largest by %u levels, %llu wide%s, %llu "
+                 "where the later triangles' order differs%s%s; %llu draws native",
+                 pass ? "passed" : "failed", pass ? "" : ": ", pass ? "" : why,
+                 (unsigned long long)gate.differ, (unsigned long long)gate.pixels, gate.largest,
+                 (unsigned long long)gate.wide, gate.block ? ", a 2 x 2 block" : ", no 2 x 2 block",
+                 (unsigned long long)order, gate.differ ? "; the differing pixels by case: " : "",
+                 gate.differ ? byCase : "", (unsigned long long)natDraws);
+        rd__native_counts_reset();
+        return;
+    }
     s_skipped = true;
     const bool forced = rd__native_forced();
     rd__native_verdict(pass, why);
@@ -1197,6 +1363,11 @@ void rd__native_selftest(RdTargetRec *t)
            turned the native draw off, and these with it) */
         rd__native_share_verdict(shRan && shDiffer == 0u, shRan ? shDiffer : 0u,
                                  (uint64_t)t->tw * t->th, shDraws, shValues, shInv);
+    }
+    if (vpTried && (pass || forced)) {
+        /* (a failed check turned the native draw off, and these with it) */
+        rd__vtx_pos_verdict(vpRan && vpDiffer == 0u, vpRan ? vpDiffer : 0u, (uint64_t)t->tw * t->th,
+                            vpPos, vpGrid);
     }
     rd__native_counts_reset(); /* the check's replays are not play's */
     char nums[640];
@@ -1232,4 +1403,26 @@ void rd__native_selftest(RdTargetRec *t)
     if (opRan) {
         rd__op_native_verdict(pass && opPass, pass ? opWhy : "the native draw's check failed");
     }
+}
+
+bool rd__native_selftest_probe(RdTargetRec *t, char *out, size_t cap)
+{
+    if (!out || cap == 0u) {
+        return false;
+    }
+    snprintf(out, cap, "not run (the native draw not asked here)");
+    if (!rd_native_draw_on()) {
+        return false;
+    }
+    s_probe.on = true;
+    s_probe.out = out;
+    s_probe.cap = cap;
+    out[0] = '\0';
+    rd__native_selftest(t);
+    s_probe.on = false;
+    if (!out[0]) {
+        snprintf(out, cap, "not run (no SCENE target to run it on)");
+        return false;
+    }
+    return true;
 }

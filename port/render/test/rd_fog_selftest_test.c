@@ -1,6 +1,6 @@
 /* rd_fog_selftest_test.c: the fog's self-test and probe (rd_fog_path.c).
  *
- *   rd_fog_selftest test/rd_fog_selftest_test <path> [<w> <h> [<scale> [<aa> [<texels w> <texels h>
+ *   rd_fog_selftest test/rd_fog_selftest_test <path>[/<path after>] [<w> <h> [<scale> [<aa> [<texels w> <texels h>
  *                                               [<out w> <out h> [<aspect>]]]]]]
  *
  * <texels w> <texels h> a scene of exactly that many texels (scale 0), as
@@ -23,7 +23,8 @@
  *      ICO_RD_FOG_SABOTAGE=inplace,copy makes the other two read 0) and
  *      says it passed; its first run names each self-test to the window's
  *      hook (rd_set_selftest_fn, issue 215: logs/last-run.txt's phase) in
- *      order, the twelve names word for word;
+ *      order, word for word the table's names (rd_start_checks.h
+ *      rd__check_hook) and then "the start after the self-tests";
  *   2. a frame recorded through the renderer's own calls (not the game's
  *      fog code) draws the self-test's grid, cell n at GS Z (n << 16) |
  *      0x8000, and fogs it: the first fogged replay records the probe, the
@@ -35,13 +36,17 @@
  *      the same draws, reads between entries above 1x (above1xDraws grows
  *      by its fog);
  *   3. the scene made again at another GS size runs the self-test again
- *      and arms the probe again (a second pair of lines).
+ *      and arms the probe again (a second pair of lines), and the path is
+ *      <path after> where it is given (the local read turned off by the
+ *      first run's failure: the order without it is the tile-based one,
+ *      in place first, rd_fog_path.c platformOrder), else <path>.
  * The log lines themselves are matched by test/rd_fog_selftest.cmake. */
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
 #include "rd_internal.h"
+#include "rd_start_checks.h"
 #include "vk/rhi_vk.h"
 
 static int failures;
@@ -59,7 +64,7 @@ static int failures;
 #define CELLS 16
 
 /* the names rd_fog_selftest hands the hook, each followed by '|' */
-static char s_names[1024];
+static char s_names[4096];
 
 static void name_hook(const char *name)
 {
@@ -206,13 +211,20 @@ int main(int argc, char **argv)
         printf("usage: rd_fog_selftest_test inplace|copy|buffer [w h]\n");
         return 2;
     }
-    int want = -1;
+    int want = -1, wantAfter = -1;
+    const char *slash = strchr(argv[1], '/');
+    const size_t n1 = slash ? (size_t)(slash - argv[1]) : strlen(argv[1]);
     for (int p = 0; p < RD_FOG_PATH_COUNT; p++) {
-        if (strcmp(argv[1], rd__fog_path_name(p)) == 0) {
+        const char *name = rd__fog_path_name(p);
+        if (strlen(name) == n1 && strncmp(argv[1], name, n1) == 0) {
             want = p;
         }
+        if (slash && strcmp(slash + 1, name) == 0) {
+            wantAfter = p;
+        }
     }
-    CHECK(want >= 0, "path %s", argv[1]);
+    CHECK(want >= 0 && (!slash || wantAfter >= 0), "path %s", argv[1]);
+    wantAfter = slash ? wantAfter : want;
     const uint32_t w = argc > 3 ? (uint32_t)atoi(argv[2]) : 640;
     const uint32_t h = argc > 3 ? (uint32_t)atoi(argv[3]) : 448;
     const float scale = argc > 4 ? (float)atof(argv[4]) : 2.0f;
@@ -255,13 +267,26 @@ int main(int argc, char **argv)
     rd_set_selftest_fn(name_hook);
     const bool passed = rd_fog_selftest();
     rd_set_selftest_fn(NULL);
-    CHECK(strcmp(s_names, "DATE|the effects' local read|the shadow count|the volumes' stencil "
-                          "entry|the shadow composites' entry|the crack fill's swap and the "
-                          "present's turn|the fog's depth path|the local read's timing (the "
-                          "depth path again when it is off)|the shadow count under MSAA|the "
-                          "stencil outside the shadow window|the shadow tiles|the start after "
-                          "the self-tests|") == 0,
-          "the self-tests' names: %s", s_names);
+    /* every check the table names (rd_start_checks.h rd__check_hook), in
+       its order, then the window's own step after them: from the table
+       itself, so a check added to it adds its name here */
+    static char wantNames[sizeof(s_names)];
+    wantNames[0] = '\0';
+    for (int id = 0; id < RD_CHECK_COUNT; id++) {
+        const char *hook = rd__check_hook((RdCheckId)id);
+        if (hook != NULL) {
+            const size_t n = strlen(wantNames);
+            snprintf(wantNames + n, sizeof(wantNames) - n, "%s|", hook);
+        }
+    }
+    {
+        const size_t n = strlen(wantNames);
+        snprintf(wantNames + n, sizeof(wantNames) - n, "the start after the self-tests|");
+    }
+    CHECK(strlen(wantNames) + 1u < sizeof(wantNames),
+          "the names' buffer holds them all (%zu bytes)", strlen(wantNames));
+    CHECK(strcmp(s_names, wantNames) == 0, "the self-tests' names: %s, %s expected", s_names,
+          wantNames);
     printf("  self-test %s, path %s\n", passed ? "passed" : "failed",
            rd__fog_path_name(g_rd.fogPath));
     CHECK(passed, "the self-test passed");
@@ -302,8 +327,8 @@ int main(int argc, char **argv)
 
     /* 3. another scene size: the self-test and the probe again */
     rd_reset_scene(w + 64, h);
-    CHECK(g_rd.fogPath == want, "path %s after the new size, %s expected",
-          rd__fog_path_name(g_rd.fogPath), rd__fog_path_name(want));
+    CHECK(g_rd.fogPath == wantAfter, "path %s after the new size, %s expected",
+          rd__fog_path_name(g_rd.fogPath), rd__fog_path_name(wantAfter));
     recordFogFrame(w + 64, h);
     CHECK(rd__fog_probe_pending(), "the new size armed the probe");
     checkCells();

@@ -2,7 +2,9 @@
 # (port/render/test/rd_comp_spec_ab.cmake: the shadow composites and levels by
 # their own entry against sprite_ps, byte for byte) and for rd_onepass_comp_ab
 # and rd_onepass_comp_sabotage (port/render/test/rd_onepass_comp_ab.cmake: the
-# composites in one pass against two): fixture names of this repository
+# composites in one pass against two) and for rd_onepass_screen_ab and
+# rd_onepass_screen_sabotage (port/render/test/rd_onepass_screen_ab.cmake: the
+# screen draws' and the fog's pairs in one pass against two): fixture names of this repository
 # (port/render/test/fixtures/NAME.rdfix), a name a line.
 #
 # a character's shadow at 21:9 (the count, three levels, three composites)

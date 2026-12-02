@@ -890,6 +890,10 @@ typedef struct RdMeshRec {
      * a replay that draws it as a candidate, once */
     uint32_t *indexShared, *shareUnique;
     uint8_t shareTried;
+    /* the native draw's position-only stream (rd_vtx_pos.h): its qwords a
+     * vertex (0: none), after the lists on the device; posTried: decided at
+     * the first upload of a replay that draws it, once */
+    uint8_t posQw, posTried;
     /* the native draw (rd_native.h) refused a draw of a command of this mesh
      * that it had left out of the vertex pre-pass (a late refusal): its
      * commands stay in the pre-pass from the next replay on */
@@ -1011,7 +1015,7 @@ void rd__interp_streams_counts(uint32_t *compared, uint32_t *kept);
  * ask of kind what (RD_KEEP_*) and whether an earlier present's work served
  * it; rd__interp_keeps_log writes the line "interp: kept from an earlier
  * present ..." and starts the counts again */
-enum { RD_KEEP_SHAPE, RD_KEEP_PIVOTS, RD_KEEP_PRISMS, RD_KEEP_COUNT };
+enum { RD_KEEP_SHAPE, RD_KEEP_PIVOTS, RD_KEEP_PRISMS, RD_KEEP_POLAR, RD_KEEP_COUNT };
 
 void rd__interp_keep_note(int what, bool kept);
 void rd__interp_keeps_log(void);
@@ -1514,6 +1518,9 @@ typedef enum RdVsId {
     /* vu_native_grid_vs: the same draw of a grid command (mesh: codes 20,
      * 22 and 24, the payload's stream, the variant in vu_rec.w) */
     RD_VS_VU_NATIVE_GRID,
+    /* snap_tile_quad_vs: the shadow tiles' quads on DATE's snapshot path, one
+     * instance a mask texel (rd_snap_tile.h): made only by its self-test */
+    RD_VS_SNAP_TILE_QUAD,
     RD_VS_COUNT
 } RdVsId;
 
@@ -1716,6 +1723,147 @@ typedef enum RdFsId {
     RD_FS_SPRITE_REDUCE, /* sprite_reduce_ps: the reduction above 1x (rd_reduce_hw.h) */
     RD_FS_FX_MBLUR,      /* fx_mblur_ps: the motion blur (rd_mblur_spec.h) */
     RD_FS_FX_CONST,      /* fx_const_ps: the constant fold's alpha alone (rd_const_spec.h) */
+    RD_FS_FOG_CRACK,     /* fog_crack_ps: the fog after the crack fill in its pass (rd_fog_one.h) */
+    RD_FS_SOFT_FOLD,     /* soft_fold_ps: the softening in the reduction (rd_soft_fold.h) */
+    RD_FS_FX_LOCAL_MBLUR, /* fx_local_mblur_ps: the motion blur on the local read
+                             (rd_mblur_local.h) */
+    RD_FS_SPRITE_FLAT,    /* sprite_flat_ps: an untextured screen draw (rd_flat_hw.h) */
+    RD_FS_FX_MASK,        /* fx_mask_ps: the glow's mask (rd_mask_spec.h) */
+    RD_FS_SPRITE_A1X,     /* sprite_a1x_ps: a screen draw above 1x (rd_a1x_hw.h) */
+    RD_FS_FX_PLAIN,       /* fx_plain_ps: a blur sprite without a blend (rd_fx_plain.h) */
+    RD_FS_FX_MBLUR_FORMS, /* fx_mblur_forms_ps: the motion blur's forms (rd_mblur_forms.h) */
+    RD_FS_FX_BLEND,       /* fx_blend_ps: a blended blur sprite with its destination read
+                             (rd_fx_blend.h) */
+    /* fx_mblur_gather_ps: the motion blur's DISPLAY by three gathers (rd_mblur_gather.h) */
+    RD_FS_FX_MBLUR_GATHER,
+    /* vu_np_ps's lean entries (rd_vu_lean.h), RD_FS_VU_LEAN_ND + 2 form + fba */
+    RD_FS_VU_LEAN_ND,     /* vu_np_lean_nd_ps: no alpha test, no discard */
+    RD_FS_VU_LEAN_ND_FBA, /* vu_np_lean_nd_fba_ps */
+    RD_FS_VU_LEAN_S,      /* vu_np_lean_s_ps: no alpha test, the side band's discard */
+    RD_FS_VU_LEAN_S_FBA,  /* vu_np_lean_s_fba_ps */
+    RD_FS_VU_LEAN_A,      /* vu_np_lean_a_ps: GREATER, the split's first pass */
+    RD_FS_VU_LEAN_A_FBA,  /* vu_np_lean_a_fba_ps */
+    RD_FS_VU_LEAN_B,      /* vu_np_lean_b_ps: GREATER, the split's second pass */
+    RD_FS_VU_LEAN_B_FBA,  /* vu_np_lean_b_fba_ps */
+    /* their two-pass role entries (rd_vu_lean.h "The two-pass roles", _nodual
+       modules alone): the colour pass and the one-pass carry, one a form
+       (RD_FS_VU_LEAN_COL_ND + form), then the alpha pass, one a form and FBA
+       (RD_FS_VU_LEAN_ALP_ND + 2 form + fba) */
+    RD_FS_VU_LEAN_COL_ND, /* vu_np_lean_nd_col_ps_nodual */
+    RD_FS_VU_LEAN_COL_S,  /* vu_np_lean_s_col_ps_nodual */
+    RD_FS_VU_LEAN_COL_A,  /* vu_np_lean_a_col_ps_nodual */
+    RD_FS_VU_LEAN_COL_B,  /* vu_np_lean_b_col_ps_nodual */
+    RD_FS_VU_LEAN_ALP_ND, /* vu_np_lean_nd_alp_ps_nodual */
+    RD_FS_VU_LEAN_ALP_ND_FBA,
+    RD_FS_VU_LEAN_ALP_S,
+    RD_FS_VU_LEAN_ALP_S_FBA,
+    RD_FS_VU_LEAN_ALP_A,
+    RD_FS_VU_LEAN_ALP_A_FBA,
+    RD_FS_VU_LEAN_ALP_B,
+    RD_FS_VU_LEAN_ALP_B_FBA, /* vu_np_lean_b_fba_alp_ps_nodual */
+    /* sprite_comp_date_ps: the shadow composites under DATE by the snapshot
+       (rd_comp_spec.h: a module of its own, not an arm of sprite_comp_ps) */
+    RD_FS_SPRITE_COMP_DATE,
+    /* the softening's SCENE into AA0, one entry a form (rd_a1x_form.h) */
+    RD_FS_A1X_LOADS,  /* sprite_a1x_loads_ps */
+    RD_FS_A1X_PAIRS,  /* sprite_a1x_pairs_ps */
+    RD_FS_A1X_QUADS,  /* sprite_a1x_quads_ps */
+    RD_FS_A1X_FIX240, /* sprite_a1x_fixed_240x206_ps */
+    RD_FS_A1X_FIX239, /* sprite_a1x_fixed_239x180_ps */
+    RD_FS_A1X_FIX380, /* sprite_a1x_fixed_380x161_ps */
+    /* the motion blur, one entry a form (rd_mblur_forms.h) */
+    RD_FS_FX_MB_DIRECT, /* fx_mblur_direct_ps */
+    RD_FS_FX_MB_TWO,    /* fx_mblur_two_ps */
+    RD_FS_FX_MB_ONE,    /* fx_mblur_one_ps */
+    RD_FS_FX_BOX,       /* fx_box9x13_ps: the glow's reduction at fixed taps (rd_fx_box.h) */
+    /* the straight-line entries (rd_fx_straight.h) */
+    RD_FS_FX_STRAIGHT_AURA,  /* fx_straight_aura_ps: the aura's paste drawn whole */
+    RD_FS_FX_STRAIGHT_MBLUR, /* fx_straight_mblur_ps: the motion blur */
+    /* the crack fill's straight-line entries, one a reach (rd_crack_straight.h) */
+    RD_FS_CRACK_STRAIGHT_22, /* crack_straight_22_ps */
+    RD_FS_CRACK_STRAIGHT_32, /* crack_straight_32_ps */
+    RD_FS_FOG_STRAIGHT,      /* fog_straight_ps: the fog's one case (rd_fog_straight.h) */
+    /* the straight-line entries of the screen sprites, the fold and the
+       present, one a per-draw case (rd_sprite_straight.h), in its order */
+    RD_FS_SSTR_TEX,         /* sprite_straight_tex_ps: the reduction, the levels */
+    RD_FS_SSTR_TEX_FIX,     /* sprite_straight_tex_fix_ps: the softening's composites */
+    RD_FS_SSTR_DATE_GT,     /* sprite_straight_date_gt_ps: the shadow composites */
+    RD_FS_SSTR_DATE_GT_ASF, /* sprite_straight_date_gt_asf_ps_nodual: their colour pass */
+    RD_FS_SSTR_FLAT,        /* sprite_straight_flat_ps: untextured */
+    RD_FS_SSTR_FLAT_FIX,    /* sprite_straight_flat_fix_ps */
+    RD_FS_SSTR_FLAT_ASF,    /* sprite_straight_flat_asf_ps_nodual */
+    RD_FS_SSTR_FOLD_ONE,    /* soft_fold_one_ps: the softening in the reduction, one composite */
+    RD_FS_SSTR_FOLD_TWO,    /* soft_fold_two_ps: two */
+    RD_FS_SSTR_BLIT,        /* blit_copy_ps: the present */
+    RD_FS_SSTR_BLIT_TONE,   /* blit_copy_tone_ps: with the colour adjustment */
+    /* the glow's paste, its mask and the constant fold by straight-line
+       entries (rd_glow_straight.h) */
+    RD_FS_GLS_PASTE, /* fx_paste_straight_ps */
+    RD_FS_GLS_MASK,  /* fx_mask_straight_ps */
+    RD_FS_GLS_CONST, /* fx_const_straight_ps */
+    /* the softening's SCENE into AA0 in two steps (rd_aa0_rows.h): the box's
+       rows into ROWS, then AA0's column of them */
+    RD_FS_AA0_ROWS9,  /* aa0_rows9_ps */
+    RD_FS_AA0_ROWS13, /* aa0_rows13_ps */
+    RD_FS_AA0_COL8,   /* aa0_col8_ps */
+    RD_FS_AA0_COL13,  /* aa0_col13_ps */
+    /* the rc bench's probe draws (rd_adreno_rows.h), made at their first use */
+    RD_FS_ADR_CONST,    /* adreno_const_ps */
+    RD_FS_ADR_POINT,    /* adreno_point_ps */
+    RD_FS_ADR_BILINEAR, /* adreno_bilinear_ps */
+    /* the aura's SCENE into ROWBOX by a fixed window of loads (rd_aura_rows.h) */
+    RD_FS_AURA_ROWS16, /* fx_aura_rows16_ps */
+    RD_FS_AURA_ROWS24, /* fx_aura_rows24_ps */
+    /* the fold's straight-line entries with the fades fold (rd_sprite_straight.h) */
+    RD_FS_SSTR_FOLD_ONE_FADES, /* soft_fold_one_fades_ps */
+    RD_FS_SSTR_FOLD_TWO_FADES, /* soft_fold_two_fades_ps */
+    /* vu_np_ps's premultiplied lean entries (rd_vu_pm.h), RD_FS_VU_PM + 8 fix + 4 lod + form:
+       vu_np_pm_nd_ps .. vu_np_pmfix_lod_b_ps */
+    RD_FS_VU_PM,
+    RD_FS_VU_PM_LAST = RD_FS_VU_PM + 15,
+    /* the pause menu's textured screen draws by their own entries
+       (rd_menu_lean.h), in its order */
+    RD_FS_MENU_TEX,    /* menu_tex_ps: sprite_ps's image texture, MODULATE with TCC */
+    RD_FS_MENU_SHEET2, /* menu_sheet2_ps: font_sheet_ps's strip at scale 2 */
+    RD_FS_MENU_SHEET3, /* menu_sheet3_ps */
+    RD_FS_MENU_SHEET4, /* menu_sheet4_ps */
+    /* the shadow count by a fixed window of stencil gathers (rd_count_straight.h) */
+    RD_FS_SCS3, /* shadow_count_straight3_ps */
+    RD_FS_SCS4, /* shadow_count_straight4_ps */
+    RD_FS_SCS5, /* shadow_count_straight5_ps */
+    RD_FS_SCS6, /* shadow_count_straight6_ps */
+    /* vu_ps's premultiplied lean entries on the GS levels (rd_vu_pm.h, the
+       planes kept), RD_FS_VU_PM_PLANES + 3 fix + form - 1:
+       vu_pm_lod_s_ps .. vu_pmfix_lod_b_ps */
+    RD_FS_VU_PM_PLANES,
+    RD_FS_VU_PM_PLANES_LAST = RD_FS_VU_PM_PLANES + 5,
+    /* the glow's paste and the motion blur by lean entries over their
+       straight-line entries' inside (rd_post_lean.h) */
+    RD_FS_PL_PASTE, /* fx_paste_lean_ps */
+    RD_FS_PL_MBLUR, /* fx_mblur_lean_ps */
+    /* the motion blur's inside with its sample points from a table
+       (rd_mblur_axis.h) */
+    RD_FS_MBLUR_AXIS, /* fx_mblur_axis_ps */
+    /* the premultiplied entries' s, a and b forms with early fragment tests
+       (rd_vu_early.h), RD_FS_VU_EARLY + 6 fix + 3 lod + form - 1, then
+       vu_ps's from + 12: vu_early_pm_s_ps .. vu_early_planes_pmfix_lod_b_ps;
+       the lean entries' from + 18: vu_early_lean_s_ps .. _b_fba_ps */
+    RD_FS_VU_EARLY,
+    RD_FS_VU_EARLY_LAST = RD_FS_VU_EARLY + 23,
+    /* the rc bench's probe draws in the motion blur's pass (rd_adreno_rows.h
+       MB_*), made at their first use */
+    RD_FS_ADR_MB_D1,     /* adreno_mb_d1_ps */
+    RD_FS_ADR_MB_D4,     /* adreno_mb_d4_ps */
+    RD_FS_ADR_MB_S1,     /* adreno_mb_s1_ps */
+    RD_FS_ADR_MB_D1S1,   /* adreno_mb_d1s1_ps */
+    RD_FS_ADR_MB_FULL,   /* adreno_mb_full_ps */
+    RD_FS_ADR_MB_NOLERP, /* adreno_mb_nolerp_ps */
+    /* the shadow composite over the live tiles on DATE's snapshot path, with
+       early fragment tests (rd_snap_tile.h): snap_tile_comp_ps */
+    RD_FS_SNAP_TILE_COMP,
+    /* the aura's AURA_WORK into WORK0 above 1x by a fixed window of loads
+       (rd_aura_alpha.h): fx_aura_alpha_ps */
+    RD_FS_AURA_ALPHA,
     RD_FS_SLOTS
 } RdFsId;
 
@@ -1838,6 +1986,8 @@ RdFsId rd__vu_pixel_fs(RdFsId today, const RdStateBlock *s, const RdTargetRec *t
  * rule rd__vu_pixel_fs and rd__screen_planes_want apply) */
 bool rd__planes_dropped(const RdStateBlock *s, const RdTargetRec *tc);
 uint32_t rd__vu_pixel_fs_enum(RdPipeKeyInt *out, uint32_t max, uint32_t n, const RdPipeKeyInt *k);
+/* vu_np_ps made in either build (the _nodual one alone without the feature) */
+bool rd__vu_np_made(void);
 /* An alpha-tested draw with Z write off whose failing fragments write what
  * its passing ones write (AFAIL FB_ONLY, or RGB_ONLY with the alpha channel
  * masked) is one draw without the test, every fragment in the GS's
@@ -1862,6 +2012,8 @@ int rd__expand_no_dual(const RdDrawPass *in, int n, RdDrawPass out[4]);
 bool rd__no_dual_second(const RdDrawPass *ex, int i);
 /* Whether fragment entry fs has a *_nodual twin (it calls gs_dual_out). */
 bool rd__fs_has_no_dual(uint8_t fs);
+/* the blend state a key's pipeline is made with (rd_pipeline.c blendState) */
+RhiBlendState rd__key_blend_state(const RdPipeKeyInt *k);
 
 /* ------------------------------------------------ the exact blend
  * rd_dst_read.c (the design is at its top).  rd__dst_init at rd_init
@@ -2153,6 +2305,7 @@ typedef struct RdOccResult {
 } RdOccResult;
 
 void rd__occlusion_arm(int list);
+bool rd__occlusion_armed(void); /* the measurement armed (rd_vu_early.c turns nothing then) */
 bool rd__occlusion_take(RdOccResult *out);
 /* the command a screen-prim run's draw belongs to, + 1 (rd_replay.c
  * flushScreenRun; 0 outside it: the draw is g_rdStoreOrd's) */
@@ -2473,6 +2626,27 @@ bool rd__fog_edge_may_be_due(void);
  * fades_fold = false (ICO_RD_FADES_FOLD=0, the A/B) or after a reduction
  * did not take a planned fold */
 bool rd__fades_fold_on(void);
+/* the rc bench's: the "did not take a planned fold" latch as it is, and put
+ * back after a frame's rows (rd_bench_run.c): a row that passes over or
+ * leaves out the reduction (a list whole, the floor's rows) keeps the
+ * baseline's plan, so its replay never reaches the planned sprite and would
+ * turn the fold off for the rest of the run, the picture after the bench
+ * then the sprites drawn into SCENE, not the fold's (within two levels,
+ * VD-27: not the bytes of the one before it) */
+bool rd__fades_fold_off_save(void);
+void rd__fades_fold_off_restore(bool off);
+/* the rc bench's frame (rd_bench_run.c, from its first replay to the
+ * restore above): a planned fold (the fades fold's, the softening's,
+ * rd_soft_fold.c) that a row's walk did not take, because the row passed
+ * over or left out the reduction, turns neither fold off.  Without it the
+ * first such row's priming replay latched the fades fold off, and every
+ * timed replay after it, the baseline's included, drew list 11's last
+ * sprites into SCENE and the softening in its own pass, which play does
+ * not (rc50: "the fold is off from now on" at the floor E row's priming).
+ * rd__fold_bench_note says it once a held frame and returns true while
+ * held: the caller then leaves its latch alone */
+void rd__fold_bench_hold(bool on);
+bool rd__fold_bench_note(const char *fold, const char *why);
 /* The glow's mask folded into its reduction (rd_glow_fold.c; rd_replay.h
  * has the replay's hooks).
  * rd__glow_fold_on     [dev] glow_fold (ICO_RD_GLOW_FOLD=1 on, 0 off; not
@@ -2965,6 +3139,9 @@ typedef struct RdContext {
 
     /* GPU objects (rd_replay.c / rd_pipeline.c) */
     RhiBindGroupLayout layoutFrame, layoutDraw, layoutTex, layoutInt;
+    /* group 2 of three textures and a sampler (t1, s1, t2, t3: rd_soft_fold.c's
+       soft_fold_ps); id 0 where the backend refused it (the fold off) */
+    RhiBindGroupLayout layoutTex3;
     RhiBindGroupLayout layoutVu; /* t0 stream, b1 DrawCB, b2 VuCB, b3 VuBoneCB, t4 record,
                                     t5 the ring */
     RhiShader vs[RD_VS_COUNT], fs[RD_FS_SLOTS];
@@ -3742,6 +3919,12 @@ typedef struct RdDepthCopy {
     RhiTexture tex;
     RhiState state;
     uint32_t w, h;
+    /* tex made with RHI_TEX_DEPTH_ALONE (rd_depth_alone.c: its stencil not
+     * copied); the other form's texture kept beside it (spare), so the
+     * bench's variants switch between the two without making either again */
+    bool alone;
+    RhiTexture spare;
+    RhiState spareState;
 } RdDepthCopy;
 
 /* The texture a pass samples t's depth from (RHI_ASPECT_DEPTH), left in a
@@ -3752,7 +3935,8 @@ typedef struct RdDepthCopy {
 RhiTexture rd__sampled_depth(RhiCommandList cl, RdTargetRec *t, RdDepthCopy *copy,
                              const char *name);
 /* rd__sampled_depth's copy whatever g_rd.depthCopy says: t's whole depth
- * (both aspects) copied into *copy (made or resized here), left in
+ * (both aspects, or the depth alone where rd_depth_alone.c is on) copied
+ * into *copy (made or resized here), left in
  * RHI_STATE_SHADER_READ outside any pass; id 0 when it cannot be made,
  * with no word to the scale (rd__sampled_depth notes the scene's pressure
  * then; the crack filler, rd_crack_fill.c, which writes t's depth while it

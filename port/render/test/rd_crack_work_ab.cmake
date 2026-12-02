@@ -8,7 +8,7 @@
 # early-leave draws at the phone's setting, re-derived from a run of the
 # fixture, and the line's own properties, rd_fixture_list_props.cmake),
 # expanded into OUT, rd_replay_tool's --pass-dump with --stats and
-# ICO_RD_VU_PREPASS=0, at:
+# ICO_RD_VU_PREPASS=0 and ICO_RD_CRACK_STRAIGHT=0, at:
 #   phone   the PowerVR phone's Resolution Auto (Enhanced, 2364x1080, Full height,
 #           Full pixel, presented at 2364x1080; scale about 2.8 x 2.4, reach 2x2)
 #           under the tile class's fakes (ICO_VK_FAKE_LIMITS=moltenvk) and the
@@ -78,7 +78,11 @@ foreach(name IN LISTS names)
 endforeach()
 list(LENGTH dumps ndumps)
 
-set(common ICO_RD_VU_PREPASS=0)
+# the crack fill's inside by its straight-line entries (rd_crack_straight.c, on in a release
+# candidate) held off in both runs: it takes only the early leave's fills (COPY with EARLY), so
+# on the on run alone it would split a fill into the inside and up to four rects beside it (up to
+# four draws more); its own A/B is rd_crack_straight_ab
+set(common ICO_RD_VU_PREPASS=0 ICO_RD_CRACK_STRAIGHT=0)
 set(args_phone --enhanced --resolution 2364x1080 --full-height --full-pixel --present 2364x1080)
 set(env_phone ICO_VK_FAKE_LIMITS=moltenvk ICO_RD_LATE_PASS=1)
 set(args_desk21 --enhanced --resolution 1344x1008 --aspect 1.3333 --present 1344x1008)

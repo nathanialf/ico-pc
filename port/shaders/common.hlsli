@@ -331,6 +331,103 @@ float4 vu_fast_scale() { return g_scale; }
 #define g_scale float4(vu_fast_scale().x, vu_fast_scale().y, 0.0, vu_fast_scale().w)
 #endif
 
+#ifdef ICO_VU_LEAN
+// The lean entries of vu_np_ps (port/render/rd_vu_lean.h), one module a
+// state combination, each compiled alone: the words every list 0 world
+// draw of the committed frames holds (textured, MODULATE with TCC, an
+// RGBA32 texel, no GS levels, no nearest, no DATE, no clip plane, no Full
+// pixel crop, no PABE, no FIX factor, no premultiplied form) read as
+// constants, and the alpha test's form by ICO_VU_LEAN_FORM:
+//   0  vu_np_lean_nd_ps  no alpha test and no discard at all (with
+//      ICO_VU_NODISCARD; early fragment tests, vu_prelit.hlsl VU_PS_ATTR)
+//   1  vu_np_lean_s_ps   no alpha test, the side band's discard kept
+//   2  vu_np_lean_a_ps   ATST GREATER, the fragments that pass kept (the
+//      AFAIL split's first pass, or AFAIL KEEP: the same discard)
+//   3  vu_np_lean_b_ps   ATST GREATER, the failing ones kept (its second)
+// and FBA by ICO_VU_LEAN_FBA (0 off, 1 on: the _fba entries).  AREF
+// (mode.w), the fused kick's mark (an interpolated input) and the two-pass
+// blend's words are read at run time.  The CPU binds an entry only for a pass whose
+// DrawCB holds exactly its constants (rd_vl_eligible), so every value it
+// reads is the DrawCB's own (AFAIL KEEP's split word 0 discards as the
+// split's 1: gs_alpha_discard), and it writes what vu_np_ps writes.
+// mode.y reads 0: with the texel RGBA32 TEXA's mode is never read.
+uint4 vu_lean_mode() { return g_mode; }
+float4 vu_lean_scale() { return g_scale; }
+// TEXTURED DECAL TCC FBA PABE FIX PREMUL DATE DATM PLANE GS_LOD NEAREST GS_BILINEAR_GRID DATE_DST
+#define VU_LEAN_FIXED_MASK                                                                         \
+    (1u | 2u | 4u | 8u | 16u | 32u | 64u | 128u | 256u | 8388608u | 262144u | 16777216u |         \
+     67108864u | 1073741824u)
+#if ICO_VU_LEAN_FBA
+#define VU_LEAN_FIXED (1u | 4u | 8u) // DF_TEXTURED | DF_TCC_RGBA | DF_FBA
+#else
+#define VU_LEAN_FIXED (1u | 4u) // DF_TEXTURED | DF_TCC_RGBA
+#endif
+// The premultiplied entries (port/render/rd_vu_pm.h; vu_np_pm_*_ps): the
+// additive and subtractive blends' words held set too, by ICO_VU_LEAN_PM
+// (0 none: the entries above; 1 DF_PREMUL, the factor As: modes 5 and 6;
+// 2 DF_PREMUL with DF_FIX_FACTOR, the factor FIX: modes 0 and 1), and the
+// GS levels' word by ICO_VU_LEAN_LOD (1: DF_GS_LOD, the level from TEX1's
+// fields in blend.w, nearest and the GS's grid held clear).  FIX (blend.y)
+// and TEX1's fields (blend.w) are read at run time, as vu_np_ps reads them.
+#ifndef ICO_VU_LEAN_PM
+#define ICO_VU_LEAN_PM 0
+#endif
+#ifndef ICO_VU_LEAN_LOD
+#define ICO_VU_LEAN_LOD 0
+#endif
+#if ICO_VU_LEAN_PM == 2
+#define VU_LEAN_PM_BITS (32u | 64u) // DF_FIX_FACTOR | DF_PREMUL
+#elif ICO_VU_LEAN_PM == 1
+#define VU_LEAN_PM_BITS 64u // DF_PREMUL
+#else
+#define VU_LEAN_PM_BITS 0u
+#endif
+#if ICO_VU_LEAN_LOD
+#define VU_LEAN_LOD_BITS 262144u // DF_GS_LOD
+#else
+#define VU_LEAN_LOD_BITS 0u
+#endif
+#if ICO_VU_LEAN_FORM == 2
+#define VU_LEAN_Z (6u | 256u | 65536u) // ATST GREATER, ate, split 1
+#elif ICO_VU_LEAN_FORM == 3
+#define VU_LEAN_Z (6u | 256u | 131072u) // ATST GREATER, ate, split 2
+#else
+#define VU_LEAN_Z 0u // the alpha test off
+#endif
+#ifdef ICO_NO_DUAL
+// The two-pass builds (ICO_NO_DUAL): one module a role too, its words held
+// as constants, never read at run time (port/render/rd_vu_lean.h "The
+// two-pass roles"): ICO_VU_LEAN_ROLE 0 the single pass (neither
+// DF_NODUAL_FACTOR nor DF_NODUAL_ALPHA_PASS: the base _nodual entries), 1 the
+// colour pass and the one-pass blend's carry (DF_NODUAL_FACTOR: the _col
+// entries, FBA never read there), 2 the alpha pass (DF_NODUAL_ALPHA_PASS:
+// the _alp entries, its RGB not computed: vu_prelit.hlsl); DF_C1_DST held 0
+// (Cd*FIX + Cs: the FIX factor's, which the CPU refuses).
+#ifndef ICO_VU_LEAN_ROLE
+#define ICO_VU_LEAN_ROLE 0
+#endif
+// C1_DST NODUAL_FACTOR NODUAL_ALPHA_PASS
+#define VU_LEAN_ROLE_MASK (32768u | 65536u | 131072u)
+#if ICO_VU_LEAN_ROLE == 1
+#define VU_LEAN_ROLE_BITS 65536u // DF_NODUAL_FACTOR
+#elif ICO_VU_LEAN_ROLE == 2
+#define VU_LEAN_ROLE_BITS 131072u // DF_NODUAL_ALPHA_PASS
+#else
+#define VU_LEAN_ROLE_BITS 0u
+#endif
+#define g_mode                                                                                     \
+    uint4((vu_lean_mode().x & ~(VU_LEAN_FIXED_MASK | VU_LEAN_ROLE_MASK)) | VU_LEAN_FIXED |        \
+              VU_LEAN_PM_BITS | VU_LEAN_LOD_BITS | VU_LEAN_ROLE_BITS,                              \
+          0u, VU_LEAN_Z, vu_lean_mode().w)
+#else
+#define g_mode                                                                                     \
+    uint4((vu_lean_mode().x & ~VU_LEAN_FIXED_MASK) | VU_LEAN_FIXED | VU_LEAN_PM_BITS |            \
+              VU_LEAN_LOD_BITS,                                                                    \
+          0u, VU_LEAN_Z, vu_lean_mode().w)
+#endif
+#define g_scale float4(vu_lean_scale().x, vu_lean_scale().y, 0.0, vu_lean_scale().w)
+#endif
+
 #define DF_TEXTURED 1u    // PRIM.TME
 #define DF_DECAL 2u       // TFX DECAL (else MODULATE)
 #define DF_TCC_RGBA 4u    // TCC: texture alpha used (else vertex alpha)
@@ -376,6 +473,14 @@ float4 vu_fast_scale() { return g_scale; }
 // wrap in DF_TEXA_CLAMP_S/T. Never set when the two scales are equal, so
 // never when every target is at scale 1.
 #define DF_ABOVE1X 33554432u
+// With DF_ABOVE1X, the area box's x axis fetched by pairs (rd_aa0_pairs.c:
+// the softening's SCENE into AA0 where its gate is on): two neighbouring
+// taps of weight 32 inside the texture, on a texel row inside it, by one
+// bilinear tap at their shared edge, the pair's sum taken as 510 times the
+// filtered value (exact where the filter returns their mean; within a
+// level of the box where it rounds it to 8 bits: rd_aa0_pairs.h), TEXFMT
+// RGBA32 only (no TEXA per texel). shader_consts.h ICO_DF_A1X_PAIRS.
+#define DF_A1X_PAIRS 2147483648u
 // PRIM.AA1 under DATE (rd_replay_aa1.inc aa1DateDraw): each primitive is two
 // draws, one keeping the fragments whose written alpha (As, FBA's MSB
 // added) has its MSB set, the other those whose MSB is clear, so the

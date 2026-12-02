@@ -3,6 +3,7 @@
 #include "vk_internal.h"
 #include "rhi_vk.h"
 #include "../rhi_driver_version.h"
+#include "../rhi_cache_seal.h" /* the file's seal: only the driver's own bytes, whole */
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -42,6 +43,20 @@ static SDL_Mutex *s_compileLock;
 #endif
 static char s_serialWhy[64];
 
+/* the start line's words for the row that set the rule: the B-Series row's
+   as since issue 188; the Adreno 640 row's (rhi_device_table.c kAdreno640,
+   v0.11.17) say what is inferred there and what the rule changes */
+static const char *serialWords(void)
+{
+    if (strstr(s_serialWhy, "Adreno 640") != NULL) {
+        return "the device table's row: this driver's GPU hung at the first draws of pipelines made "
+               "on several threads at once (inferred); every pipeline creation runs alone, the "
+               "start-up batches and the background queue on one worker, a first use on the "
+               "drawing thread waits for a creation in flight";
+    }
+    return "the driver's compiler is not thread-safe";
+}
+
 void vkr_compile_serial_init(void)
 {
     RhiLimits *o = &g_vkr.limits;
@@ -62,13 +77,13 @@ void vkr_compile_serial_init(void)
         s_compileLock = SDL_CreateMutex();
     }
     if (s_compileLock == NULL) {
-        VKR_LOG("pipelines: one at a time (%s: the driver's compiler is not thread-safe), but no "
-                "lock could be made (%s): one compile thread only",
-                s_serialWhy, SDL_GetError());
+        VKR_LOG("pipelines: one at a time (%s: %s), but no lock could be made (%s): one compile "
+                "thread only",
+                s_serialWhy, serialWords(), SDL_GetError());
         return;
     }
 #endif
-    VKR_LOG("pipelines: one at a time (%s: the driver's compiler is not thread-safe)", s_serialWhy);
+    VKR_LOG("pipelines: one at a time (%s: %s)", s_serialWhy, serialWords());
 }
 
 void vkr_compile_serial_shutdown(void)
@@ -241,8 +256,10 @@ uint32_t vkr_cache_drop_others(const char *path, char *log, size_t logCap)
     return dropped;
 }
 
-/* the file's blob when its header (VkPipelineCacheHeaderVersionOne: header
- * size, version, vendor id, device id, UUID) names this device; NULL else */
+/* the file's blob when its seal (rhi_cache_seal.h: the driver's bytes as
+ * this game wrote them, whole) holds and its header
+ * (VkPipelineCacheHeaderVersionOne: header size, version, vendor id, device
+ * id, UUID) names this device; NULL else */
 static void *vkr_cache_load(size_t *size)
 {
     *size = 0;
@@ -266,7 +283,25 @@ static void *vkr_cache_load(size_t *size)
     if (!blob) {
         return NULL;
     }
+    {
+        /* the seal first: a file whose last bytes do not seal the rest
+         * (written without a seal, cut short, changed on the disk) never
+         * reaches the driver */
+        size_t sealed = 0;
+        const RhiCacheSeal v = rhi_cache_seal_check(blob, (size_t)n, &sealed);
+        if (v != RHI_CACHE_SEAL_OK) {
+            VKR_LOG("pipeline cache %s not handed to the driver: %s (%ld bytes): starting empty",
+                    s_cachePath, rhi_cache_seal_words(v), n);
+            free(blob);
+            return NULL;
+        }
+        n = (long)sealed;
+    }
     uint32_t h[4];
+    if (n < 32) {
+        free(blob);
+        return NULL;
+    }
     memcpy(h, blob, sizeof(h));
     const uint8_t *uuid = (const uint8_t *)blob + 16;
     if (h[0] < 32 || h[0] > (uint32_t)n || h[1] != VK_PIPELINE_CACHE_HEADER_VERSION_ONE) {
@@ -364,7 +399,9 @@ void vkr_pipeline_cache_init(void)
     } else if (blob) {
         s_cacheLoaded = true;
         s_cacheFileSize = size;
-        VKR_LOG("pipeline cache: %zu bytes from %s", size, s_cachePath);
+        VKR_LOG("pipeline cache: %zu bytes from %s (its seal held: the driver's own bytes as "
+                "written, whole)",
+                size, s_cachePath);
     } else if (s_cachePath[0]) {
         /* the size at the start either way (issues 93 and 107: a start the
            system ended keeps what the last write saved) */
@@ -464,7 +501,12 @@ static size_t vkr_cache_write(bool skipSame, bool *same, bool sync)
     char tmp[sizeof(s_cachePath) + 8];
     snprintf(tmp, sizeof(tmp), "%s.tmp", s_cachePath);
     FILE *fp = fopen(tmp, "wb");
-    bool ok = fp && fwrite(blob, 1, size, fp) == size;
+    /* the driver's bytes, then their seal (rhi_cache_seal.h), which the
+       next start checks before it hands them back */
+    uint8_t seal[RHI_CACHE_SEAL_BYTES];
+    rhi_cache_seal_make(blob, size, seal);
+    bool ok =
+        fp && fwrite(blob, 1, size, fp) == size && fwrite(seal, 1, sizeof seal, fp) == sizeof seal;
     if (fp) {
         /* the bytes on the disk before the move, and the move over the old
          * file (never a remove first): a device that freezes or a start the

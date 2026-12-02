@@ -6,8 +6,12 @@
  *     bit) and the levels' (no blend, no alpha test, no depth) take their
  *     forms; each field the forms hold, changed alone, refuses
  *   rd_comp_spec_flags_why: the planner's flags for those keys with the
- *     texture's TEXTURED and TCC pass; each flag sprite_ps reads, added alone,
- *     refuses; a flag it never reads in this build does not; the TEXA word
+ *     texture's TEXTURED and TCC pass, DATE by the snapshot (DF_DATE, with or
+ *     without DATM) among them; each other flag sprite_ps reads, added alone,
+ *     refuses, with or without DATE; a flag it never reads in this build
+ *     does not; the TEXA word
+ *   rd_comp_spec_flag_of: each refusing flag named, the first in its order;
+ *     none for a word the gate takes; the flags' words
  *   rd__comp_spec_twin: the fragment entry alone differs
  *   the two-pass blend (g_rd.noDual): the composite's two passes as
  *     rd__expand_no_dual makes them (the colour pass under mask RGB, the
@@ -20,6 +24,7 @@
  *   without a device: a draw noted and its run's bind (rd__comp_spec_turn)
  *     leave the pipeline as it was, counted as seen and kept; the start-up
  *     set gains no twin; the self-test is not asked
+ *     ICO_RD_NO_DUAL read once whatever the notes (not at every draw)
  *   ICO_RD_COMP_SPEC's words, the bench's force and its DATE set-up switch,
  *   the reasons' words, the attempt ledger's row */
 #include <stdio.h>
@@ -162,10 +167,13 @@ static void testForms(void)
                            __FILE__, __LINE__);
                     failures++;
                 }
-                /* DATE by the snapshot: in the flags, refused */
+                /* DATE by the snapshot: in the flags, taken (both entries test it
+                 * in the shader, the same first statement) */
                 const RdDrawPass ps = planned(&cd, sp, depth);
+                CHECK((ps.flags & ICO_DF_DATE) != 0u);
+                CHECK(rd_comp_spec_key_form(&ps.key) == RD_COMP_SPEC_FORM_COMPOSITE);
                 CHECK(rd_comp_spec_flags_why(ps.flags | ICO_DF_TEXTURED | ICO_DF_TCC_RGBA, 0u) ==
-                      RD_COMP_SPEC_WHY_FLAGS);
+                      RD_COMP_SPEC_WHY_NONE);
             }
             /* the level: no depth alone */
             RdStateBlock l = levelState();
@@ -195,16 +203,48 @@ static void testFlags(void)
     CHECK(rd_comp_spec_flags_why(fixed, 0xFFu) == RD_COMP_SPEC_WHY_NONE);
     CHECK(rd_comp_spec_flags_why(fixed, 1u << 8) == RD_COMP_SPEC_WHY_TEXFMT);
     CHECK(rd_comp_spec_flags_why(fixed, 2u << 8) == RD_COMP_SPEC_WHY_TEXFMT);
+
     /* each flag sprite_ps reads, alone over the fixed ones, and each fixed
      * one taken away */
-    static const uint32_t kRead[] = {
-        ICO_DF_DECAL,  ICO_DF_FBA,    ICO_DF_PABE,    ICO_DF_FIX_FACTOR, ICO_DF_PREMUL, ICO_DF_DATE,
-        ICO_DF_C1_DST, ICO_DF_GS_LOD, ICO_DF_NEAREST, ICO_DF_ABOVE1X,    ICO_DF_FOLD,
+    static const struct {
+        uint32_t bit;
+        int flag;
+    } kRead[] = {
+        {ICO_DF_DECAL, RD_COMP_SPEC_FLAG_DECAL},     {ICO_DF_FBA, RD_COMP_SPEC_FLAG_FBA},
+        {ICO_DF_PABE, RD_COMP_SPEC_FLAG_PABE},       {ICO_DF_FIX_FACTOR, RD_COMP_SPEC_FLAG_FIX},
+        {ICO_DF_PREMUL, RD_COMP_SPEC_FLAG_PREMUL},   {ICO_DF_C1_DST, RD_COMP_SPEC_FLAG_PREMUL},
+        {ICO_DF_GS_LOD, RD_COMP_SPEC_FLAG_GS_LOD},   {ICO_DF_NEAREST, RD_COMP_SPEC_FLAG_NEAREST},
+        {ICO_DF_ABOVE1X, RD_COMP_SPEC_FLAG_ABOVE1X}, {ICO_DF_FOLD, RD_COMP_SPEC_FLAG_FOLD},
     };
+
+    const uint32_t date = (uint32_t)ICO_DF_DATE;
     for (size_t i = 0; i < sizeof(kRead) / sizeof(kRead[0]); i++) {
-        CHECK((RD_COMP_SPEC_READ & kRead[i]) != 0u);
-        CHECK(rd_comp_spec_flags_why(fixed | kRead[i], 0u) == RD_COMP_SPEC_WHY_FLAGS);
+        CHECK((RD_COMP_SPEC_READ & kRead[i].bit) != 0u);
+        CHECK(rd_comp_spec_flags_why(fixed | kRead[i].bit, 0u) == RD_COMP_SPEC_WHY_FLAGS);
+        CHECK(rd_comp_spec_flags_why(fixed | date | kRead[i].bit, 0u) == RD_COMP_SPEC_WHY_FLAGS);
+        CHECK(rd_comp_spec_flag_of(fixed | kRead[i].bit) == kRead[i].flag);
+        CHECK(rd_comp_spec_flag_of(fixed | date | kRead[i].bit) == kRead[i].flag);
     }
+    /* DATE by the snapshot: read, and taken with or without DATM */
+    CHECK(RD_COMP_SPEC_DATE == date && (RD_COMP_SPEC_READ & date) != 0u);
+    CHECK(rd_comp_spec_flags_why(fixed | date, 0u) == RD_COMP_SPEC_WHY_NONE);
+    CHECK(rd_comp_spec_flags_why(fixed | date | ICO_DF_DATM, 0u) == RD_COMP_SPEC_WHY_NONE);
+    CHECK(rd_comp_spec_flags_why(fixed | date, 1u << 8) == RD_COMP_SPEC_WHY_TEXFMT);
+    CHECK(rd_comp_spec_flags_why(ICO_DF_TEXTURED | date, 0u) == RD_COMP_SPEC_WHY_FLAGS);
+    /* the flag named: the first in the order; none for a word taken */
+    CHECK(rd_comp_spec_flag_of(fixed) == RD_COMP_SPEC_FLAG_COUNT);
+    CHECK(rd_comp_spec_flag_of(fixed | date | ICO_DF_DATM) == RD_COMP_SPEC_FLAG_COUNT);
+    CHECK(rd_comp_spec_flag_of(0u) == RD_COMP_SPEC_FLAG_UNTEXTURED);
+    CHECK(rd_comp_spec_flag_of(ICO_DF_TCC_RGBA | ICO_DF_FIX_FACTOR) ==
+          RD_COMP_SPEC_FLAG_UNTEXTURED);
+    CHECK(rd_comp_spec_flag_of(ICO_DF_TEXTURED) == RD_COMP_SPEC_FLAG_RGB);
+    CHECK(rd_comp_spec_flag_of(fixed | ICO_DF_FIX_FACTOR | ICO_DF_PABE) == RD_COMP_SPEC_FLAG_FIX);
+    CHECK(rd_comp_spec_flag_of(fixed | ICO_DF_ABOVE1X | ICO_DF_FIX_FACTOR) ==
+          RD_COMP_SPEC_FLAG_ABOVE1X);
+    for (int f = 0; f < RD_COMP_SPEC_FLAG_COUNT; f++) {
+        CHECK(rd__comp_spec_flag_text(f)[0] != '?');
+    }
+    CHECK(strcmp(rd__comp_spec_flag_text(RD_COMP_SPEC_FLAG_COUNT), "?") == 0);
     CHECK(rd_comp_spec_flags_why(ICO_DF_TEXTURED, 0u) == RD_COMP_SPEC_WHY_FLAGS);
     CHECK(rd_comp_spec_flags_why(ICO_DF_TCC_RGBA, 0u) == RD_COMP_SPEC_WHY_FLAGS);
     CHECK(rd_comp_spec_flags_why(0u, 0u) == RD_COMP_SPEC_WHY_FLAGS);
@@ -338,6 +378,19 @@ static void testNoDevice(void)
     uint32_t rt = 9, rs = 9;
     rd__comp_spec_replay(&rt, &rs);
     CHECK(rt == 0 && rs == 1);
+    /* a join with nothing noted: nothing moves; the split all 0 */
+    rd__comp_spec_joined(1u);
+    uint32_t sd = 9, sj = 9, sf[RD_COMP_SPEC_FLAG_COUNT];
+    rd__comp_spec_replay_split(&sd, &sj, sf);
+    CHECK(sd == 0 && sj == 0);
+    /* a draw the device keeps first (no module) is not counted by a flag */
+    cb.mode[0] = p.flags | ICO_DF_TEXTURED | ICO_DF_TCC_RGBA | ICO_DF_FIX_FACTOR;
+    rd__comp_spec_note(&p.key, &cb);
+    rd__comp_spec_replay_split(&sd, &sj, sf);
+    CHECK(sf[RD_COMP_SPEC_FLAG_FIX] == 0u);
+    /* ICO_RD_NO_DUAL read once for every note since the init, not a draw */
+    CHECK(rd__comp_spec_env_reads() <= 1u);
+    cb.mode[0] = p.flags | ICO_DF_TEXTURED | ICO_DF_TCC_RGBA;
     /* the run's bind: the pipeline as it was */
     const RhiPipeline general = {0x1234u};
     const RhiPipeline got = rd__comp_spec_turn(general, &p.key);
@@ -396,6 +449,7 @@ static void testWords(void)
     CHECK(rd__comp_spec_env("0") == 0);
     CHECK(rd__comp_spec_env("1") == 1);
     CHECK(rd__comp_spec_env("sabotage") == 2);
+    CHECK(rd__comp_spec_env("sabotage-date") == 3);
     CHECK(rd__comp_spec_env("") == -1);
     for (int w = 0; w < RD_COMP_SPEC_WHY_COUNT; w++) {
         CHECK(rd__comp_spec_why_text(w) != NULL && rd__comp_spec_why_text(w)[0] != '?');

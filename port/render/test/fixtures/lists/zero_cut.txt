@@ -1,0 +1,23 @@
+# rd_zero_cut_ab, rd_zero_cut_selftest and rd_zero_cut_sabotage (port/render/test/rd_zero_cut_ab.cmake):
+# lists 4-6's zero work not drawn where SCENE's alpha is written again before any read
+# (port/render/rd_zero_cut.c; docs/port/RENDER_PERF_2.md "Lists 4-6's zero work not drawn") against
+# every such command drawn whole, at the Pixel 4 XL's setting (Enhanced 3040x1440 Full height).  A
+# name a line, no QUANTITY words: each fixture's commands left out or cut are the test's report
+# (over the list at least one is required).  Read from the fixtures' commands by a build-host
+# script (VOL9's fixpart.py: the PARTICLES commands of lists 4-6 on SCENE with their blend and Z
+# write, the meshes at FIX 0 under Cs FIX + Cd or Cd - Cs FIX, the blur-kind post sprites on SCENE
+# after list 6).
+#
+# the deja vu frame: 40 meshes at FIX 0 in list 5 (Cs FIX + Cd and Cd - Cs FIX), the aura's paste
+# on SCENE in list 8
+fx-deja
+# a frame of the shadow cut's: two particle commands in list 6 under Cs As + Cd with the Z write
+# off, the aura's paste on SCENE in list 8
+fx-datecut-6100
+# a Mali reporter's frame: five particle commands in list 6, the aura's paste in list 8
+fx-mali-17008
+# the title at 05:50: six particle commands in list 6 and 22 meshes at FIX 0 in list 5, cleanUpFB's
+# sprites on SCENE in list 7
+fx-title-0550
+# the title's lamps: two particle commands in list 6, cleanUpFB's sprites in list 7
+fx-lamps-title

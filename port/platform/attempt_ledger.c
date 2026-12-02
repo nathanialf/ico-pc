@@ -856,7 +856,7 @@ int ico_attempt_decide_native(int on, int forced, int check, int lost, const cha
         why = lostWhy;
     } else if (!on) {
         st = ICO_ATT_OFF_DEFAULT;
-        why = "off by default: no device-table row turns it on for this GPU (the row mali does)";
+        why = "off: the tests' ICO_RD_NATIVE_DRAW word (on by default in every build)";
     } else if (forced) {
         st = ICO_ATT_ON;
         take = 1;

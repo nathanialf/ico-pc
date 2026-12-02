@@ -5,14 +5,17 @@
  */
 #include "rd_bench_run.h"
 
+#include "../platform/bench_rows.h" /* the host's choice of rows */
 #include "rd_bench.h"
 #include "rd_bench_why.h"
-#include "rd_native.h" /* the native draw's gate (the gated candidate) */
+#include "rd_cost_split.h" /* the baseline's traffic by piece */
+#include "rd_live_held.h"  /* the picture check's history written back */
+#include "rd_native.h"     /* the native draw's gate (the gated candidate) */
+#include "rd_nodiscard.h"  /* rd__pipeline_twin_tick (the priming's background pipelines) */
 #if ICO_DIAG179
 #include "../platform/diag179_plan.h" /* IcoD179Res */
 #include "rd_ab_run.h"                /* the judge's forced subject */
 #include "rd_fastps.h"                /* the subjects' run lines */
-#include "rd_nodiscard.h"             /* rd__pipeline_twin_tick */
 #include "rd_onepass.h"
 #include "rd_lamps.h" /* the lamps' 4-sample pass (the carry held on) */
 #include "rd_vu_zero.h"
@@ -30,9 +33,10 @@ static IcoBenchResult s_res[ICO_BENCH_VARIANTS];
 static RdBenchVariant s_var[ICO_BENCH_VARIANTS];
 
 /* the replays posted in the frame's run: the block and timed place of each
-   (-1: untimed), and when it was posted */
+   (-1: untimed: a variant's warm-ups, at most 1 + RD_BENCH_WARM_MORE), and
+   when it was posted */
 #define SEQ_MAX                                                                                    \
-    (ICO_BENCH_BLOCKS * (ICO_BENCH_W + ICO_BENCH_K_MAX) + 4 * ICO_BENCH_VARIANTS +                 \
+    (ICO_BENCH_BLOCKS * (ICO_BENCH_W + ICO_BENCH_K_MAX) + 6 * ICO_BENCH_VARIANTS +                 \
      2 * ICO_BENCH_PIC_ROUNDS_MAX * ICO_BENCH_VARIANTS + 64)
 
 static struct {
@@ -43,6 +47,19 @@ static struct {
 static double s_postMs[SEQ_MAX];
 static int s_posted, s_popped, s_prevQ;
 static double s_prevStart;
+/* the last replay before the frame's run (rd_perf_last_replay_work): a
+   record of a replay up to it is not one of the run's, though it carries the
+   bench's frame number.  A record is queued only when its frame slot comes
+   round again (rd_perf.c rd__perf_collect_gpu), so the replays of the bench
+   frame just before the run (the tool's two pictures before the bench,
+   rd_bench_tool) were still pending when the run emptied the queue: popped
+   by its first collect, they took the first two places, and every record of
+   the run after them sat one block of the tool's two replays late (each
+   row's line held the row before it's passes and draws; the host check:
+   floor E's 27 passes were floor D's, the plain row without dual-source
+   blending's 674 draws the baseline's, the crack fill off's one timed replay
+   the shadow levels row's, with its pipelines made) */
+static uint32_t s_replayBefore;
 
 /* the picture check (bench_pic.h): each variant's tally, the reference and
    the picture read now, the kept frame being run (rd_bench_run_kept) */
@@ -64,8 +81,8 @@ static void collect(const RdBenchFrame *b)
 {
     RdPerfRecord r;
     while (rd_perf_pop(&r)) {
-        if (r.frame != b->f.number || s_popped >= s_posted) {
-            continue; /* the game's own replays before the bench */
+        if (r.frame != b->f.number || r.replay <= s_replayBefore || s_popped >= s_posted) {
+            continue; /* the game's own replays, or the frame's before its run */
         }
         const int q = s_popped++;
         double pic = -1.0;
@@ -95,6 +112,10 @@ static void collect(const RdBenchFrame *b)
         s->merged = (uint16_t)r.shadowMerged;
         s->crackFills = (uint16_t)r.crackFillPasses;
         s->presentScene = (uint16_t)r.presentSceneShown;
+        /* the check counters (bench_plan.h IcoBenchSample) */
+        s->loadMB = (float)((double)(r.colorLoadBytes + r.depthLoadBytes) / 1048576.0);
+        s->storeMB = (float)((double)(r.colorStoreBytes + r.depthStoreBytes) / 1048576.0);
+        s->areaMpx = (float)((double)r.passTexels / 1e6);
         s->excluded = r.pipelineCreates > 0 || !r.presented || pic <= 0.0;
         s_run.excluded += s->excluded;
         if (s_run.ns[blk] < j + 1) {
@@ -351,6 +372,10 @@ int rd_bench_d179_took(int d179sw, const RdBenchD179Watch *w, uint32_t takes)
     return w->inForce > 0;
 }
 #endif
+
+/* the untimed replays of a variant after its first, at most, while one
+   still makes pipelines (rd_bench_run_frame) */
+#define RD_BENCH_WARM_MORE 4
 
 static bool post(RdBenchFrame *b, int block, int timed)
 {
@@ -775,7 +800,7 @@ static int whySteps(RdBenchFrame *b, int v, const RdBenchRunCb *cb)
         return 0; /* the tests' fake knocks a list out at every second application: no two
                      runs of it alike */
     }
-    char head[192];
+    char head[ICO_BENCH_NAME_MAX + 64];
     snprintf(head, sizeof(head), "bench: frame %d | %.*s | ", s_run.frame,
              (int)sizeof(s_var[v].name) - 1, s_var[v].name);
     const RdWhyRun a = {&s_var[0], s_var[0].name};
@@ -801,6 +826,21 @@ static int whySteps(RdBenchFrame *b, int v, const RdBenchRunCb *cb)
 #endif
 }
 
+/* variant v's why line: the head, the verdict, then the factors' counts as
+   many as fit (a cut list ends in "...") */
+static void whyLine(char *line, size_t size, const char *verdict, const char *list, int tried,
+                    int v)
+{
+    const int m = snprintf(line, size,
+                           "bench: frame %d | %s | why (which condition, %d differing of %d as it "
+                           "ran): %s%s%s",
+                           s_run.frame, s_var[v].name, s_tally[v].differing, s_tally[v].compared,
+                           verdict, tried > 0 ? "; " : "", tried > 0 ? list : "");
+    if (m >= 0 && (size_t)m >= size && size > 4) {
+        memcpy(line + size - 4, "...", 4); /* the terminator with it */
+    }
+}
+
 static int whyPhase(RdBenchFrame *b, const RdBenchRunCfg *cfg, const RdBenchRunCb *cb)
 {
     int stopped = 0;
@@ -815,14 +855,13 @@ static int whyPhase(RdBenchFrame *b, const RdBenchRunCfg *cfg, const RdBenchRunC
         if (!s_tally[v].exact || s_tally[v].differing == 0) {
             continue;
         }
-        char *line = s_why[v];
+        /* the factors' counts apart, the verdict before them in the line: with
+           every exact row of the frame a factor, the list outgrows the line,
+           and a cut list must not take the verdict with it */
+        static char list[8192];
         size_t at = 0;
         int zero = 0, tried = 0, zeroAt = -1;
-        at +=
-            (size_t)snprintf(line, sizeof(s_why[0]),
-                             "bench: frame %d | %s | why (which condition, %d differing of %d "
-                             "as it ran): ",
-                             s_run.frame, s_var[v].name, s_tally[v].differing, s_tally[v].compared);
+        list[0] = '\0';
         for (int f = 1; f < s_run.nVariants && !stopped; f++) {
             const int sw = s_var[f].sw;
             if (f == v || !s_var[f].exact || sw == RD_BENCH_S_FAKE || sw == RD_BENCH_S_WHY_FAKE ||
@@ -861,37 +900,121 @@ static int whyPhase(RdBenchFrame *b, const RdBenchRunCfg *cfg, const RdBenchRunC
                 zero++;
                 zeroAt = f;
             }
-            if (at < sizeof(s_why[0])) {
-                at +=
-                    (size_t)snprintf(line + at, sizeof(s_why[0]) - at, "%swith %s: %d of %d differ",
-                                     tried > 1 ? "; " : "", s_var[f].name, diff, n);
+            if (at < sizeof(list)) {
+                at += (size_t)snprintf(list + at, sizeof(list) - at, "%swith %s: %d of %d differ",
+                                       tried > 1 ? "; " : "", s_var[f].name, diff, n);
             }
         }
         if (!stopped) {
             stopped = whySteps(b, v, cb); /* where, and the draw's inputs (rd_bench_why.h) */
         }
-        if (at < sizeof(s_why[0])) {
-            if (tried == 0) {
-                snprintf(line + at, sizeof(s_why[0]) - at,
-                         "no other factor on this frame to change");
-            } else if (zero == 1) {
-                snprintf(line + at, sizeof(s_why[0]) - at,
-                         "; the condition: %s (it takes the "
-                         "differences to 0)",
-                         s_var[zeroAt].name);
-            } else if (zero > 1) {
-                snprintf(line + at, sizeof(s_why[0]) - at,
-                         "; %d factors each take the differences "
-                         "to 0: no single condition",
-                         zero);
-            } else {
-                snprintf(line + at, sizeof(s_why[0]) - at,
-                         "; no factor takes the differences to 0: "
-                         "the condition is not among them");
-            }
+        char verdict[ICO_BENCH_NAME_MAX + 64];
+        if (tried == 0) {
+            snprintf(verdict, sizeof(verdict), "no other factor on this frame to change");
+        } else if (zero == 1) {
+            snprintf(verdict, sizeof(verdict), "the condition: %s (it takes the differences to 0)",
+                     s_var[zeroAt].name);
+        } else if (zero > 1) {
+            snprintf(verdict, sizeof(verdict),
+                     "%d factors each take the differences to 0: no single condition", zero);
+        } else {
+            snprintf(verdict, sizeof(verdict),
+                     "no factor takes the differences to 0: the condition is not among them");
         }
+        whyLine(s_why[v], sizeof(s_why[0]), verdict, list, tried, v);
     }
     return stopped;
+}
+
+/* The picture check's history (rd_live_held.h rd_live_held_take): a frame
+   whose picture reads the picture before (the motion blur's DISPLAY, the
+   aura's FEED128 or FEED_HELD) drew each compared replay over what the
+   replay before it left, so on the Pixel 4 XL every comparison of such a
+   frame differed, the baseline against itself included.  The targets the
+   frame reads before it writes them are read back once before the check,
+   as the timed replays left them, and written back at the head of every
+   replay of the check, the why's and the gated candidates' (rd_upload.c
+   rd__live_held_restore_head, the live check's write back), so each starts
+   from the same bytes.  ICO_RD_BENCH_HIST=0 (the tests' mutant, no config
+   key) leaves them out. */
+static struct {
+    RhiBuffer up;
+    bool on, skipped;
+    int n, over;
+    size_t bytes;
+    const char *why;
+    char names[384];
+} s_hist;
+
+static void histOn(const RdBenchFrame *b)
+{
+    memset(&s_hist, 0, sizeof(s_hist));
+    rd_bench_settle();
+    RdLiveHeld h;
+    s_hist.n = rd_live_held_take(&b->f, &h, s_hist.names, sizeof(s_hist.names), &s_hist.over);
+    if (s_hist.n <= 0) {
+        s_hist.why = s_hist.n < 0 ? h.why : NULL;
+        return;
+    }
+    const char *e = getenv("ICO_RD_BENCH_HIST");
+    if (e != NULL && e[0] == '0') {
+        free(h.bytes);
+        s_hist.skipped = true;
+        s_hist.why = "ICO_RD_BENCH_HIST=0, the tests' mutant";
+        return;
+    }
+    s_hist.up = rhi_create_buffer(
+        &(RhiBufferDesc){h.len, RHI_BUF_COPY_SRC, RHI_MEM_UPLOAD, "rd bench history"});
+    uint8_t *m = s_hist.up.id ? rhi_map_buffer(s_hist.up) : NULL;
+    if (m == NULL) {
+        free(h.bytes);
+        if (s_hist.up.id) {
+            rhi_destroy_buffer(s_hist.up);
+            s_hist.up = (RhiBuffer){0};
+        }
+        s_hist.why = "no memory for the write back's buffer";
+        return;
+    }
+    memcpy(m, h.bytes, h.len);
+    rhi_unmap_buffer(s_hist.up);
+    s_hist.bytes = h.len;
+    free(h.bytes);
+    rd_live_held_restore_on(s_hist.up, &h); /* the entries; the bytes are the buffer's */
+    s_hist.on = true;
+}
+
+/* off again, and the line: the targets, the replays that started from them */
+static void histOff(const RdBenchRunCb *cb, int frame)
+{
+    rd_bench_settle();
+    const char *why = NULL;
+    const uint32_t done = s_hist.on ? rd_live_held_restore_status(&why) : 0u;
+    rd_live_held_restore_off();
+    if (s_hist.up.id) {
+        rhi_destroy_buffer(s_hist.up); /* waits for the frames in flight (rhi.h) */
+        s_hist.up = (RhiBuffer){0};
+    }
+    char line[768];
+    if (s_hist.on) {
+        snprintf(line, sizeof(line),
+                 "bench: frame %d | the picture check's history: %d target%s bytes written back "
+                 "before each compared replay (%s; %zu KB), %u replays started from them%s%s",
+                 frame, s_hist.n, s_hist.n == 1 ? "'s" : "s'", s_hist.names, s_hist.bytes / 1024u,
+                 done, why ? "; the last not: " : "", why ? why : "");
+    } else if (s_hist.n == 0 && s_hist.over == 0) {
+        snprintf(line, sizeof(line),
+                 "bench: frame %d | the picture check's history: none (the frame reads no target "
+                 "before it writes it)",
+                 frame);
+    } else {
+        snprintf(line, sizeof(line),
+                 "bench: frame %d | the picture check's history: not written back (%s): each "
+                 "compared replay starts from what the one before left%s%s",
+                 frame, s_hist.why ? s_hist.why : "?", s_hist.skipped ? " in " : "",
+                 s_hist.skipped ? s_hist.names : "");
+    }
+    s_hist.on = false;
+    say(cb, line);
 }
 
 /* the check's lines (after the timed ones) */
@@ -923,6 +1046,23 @@ static void picEmit(const RdBenchRunCb *cb, RdBenchRunOut *out)
     }
 }
 
+/* the host's rows (../platform/bench_rows.h): the baseline and the rows sel
+   takes, in their order (the floor's only where sel names them:
+   ico_bench_rows_offer); the count */
+static int chooseRows(const IcoBenchRows *sel, RdBenchVariant *v, int n)
+{
+    int k = 0;
+    for (int i = 0; i < n; i++) {
+        if (i == 0 || ico_bench_rows_offer(sel, v[i].name, v[i].fam)) {
+            if (k != i) {
+                v[k] = v[i];
+            }
+            k++;
+        }
+    }
+    return k;
+}
+
 int rd_bench_run_frame(RdBenchFrame *b, int frame, int frames, int kind, const RdBenchRunCfg *cfg,
                        const RdBenchRunCb *cb, RdBenchRunOut *out)
 {
@@ -948,6 +1088,9 @@ int rd_bench_run_frame(RdBenchFrame *b, int frame, int frames, int kind, const R
     s_run.every = cfg->every;
     const int most = cfg->k < 1 ? 1 : (cfg->k > ICO_BENCH_K_MAX ? ICO_BENCH_K_MAX : cfg->k);
     s_run.nVariants = rd_bench_variants_of(b, cfg->set, s_var, ICO_BENCH_VARIANTS);
+    const int offered = s_run.nVariants;
+    s_run.nVariants = chooseRows(cfg->rows, s_var, s_run.nVariants);
+    s_run.pairs = cfg->pairs > 0 ? cfg->pairs : 0;
     for (int v = 0; v < s_run.nVariants; v++) {
         snprintf(s_run.info[v].name, sizeof(s_run.info[v].name), "%.*s",
                  (int)sizeof(s_run.info[v].name) - 1, s_var[v].name);
@@ -955,13 +1098,43 @@ int rd_bench_run_frame(RdBenchFrame *b, int frame, int frames, int kind, const R
         s_run.info[v].sum = s_var[v].sum;
         s_run.info[v].exact = s_var[v].exact;
         s_run.info[v].priced = s_var[v].priced;
+        s_run.info[v].removes = s_var[v].removes;
+        s_run.info[v].pin = s_var[v].pin;
+        s_run.info[v].fam = s_var[v].fam;
+        s_run.info[v].floor = s_var[v].floor;
+    }
+    {
+        /* what the frame was offered and what no variant holds (the
+           Pixel 4 XL showed 64 of 64 on every play frame: the count the
+           candidates give there, none left out; a row past a bound is said
+           here, not dropped unseen) */
+        const char *dv = "", *dr = "";
+        const int left = rd_bench_dropped(&dv, &dr);
+        static char line[1600];
+        snprintf(line, sizeof(line),
+                 "bench: frame %d | the variants: %d offered, the baseline and %d rows (the bench "
+                 "holds %d); %d left out%s%s%s%s",
+                 frame, s_run.nVariants, s_run.nVariants > 0 ? s_run.nVariants - 1 : 0,
+                 ICO_BENCH_VARIANTS, left, left ? ": " : "", dv, dv[0] && dr[0] ? ", " : "", dr);
+        say(cb, line);
+        if (cfg->rows && cfg->rows->any) {
+            char words[256];
+            snprintf(line, sizeof(line),
+                     "bench: frame %d | the rows chosen by the host (%s): %d of the %d offered "
+                     "rows run, the baseline with them",
+                     frame, ico_bench_rows_words(cfg->rows, words, sizeof(words)),
+                     s_run.nVariants > 0 ? s_run.nVariants - 1 : 0, offered > 0 ? offered - 1 : 0);
+            say(cb, line);
+        }
     }
     memset(&s_pic, 0, sizeof(s_pic));
     memset(s_tally, 0, sizeof(s_tally));
     memset(s_why, 0, sizeof(s_why));
     s_nSteps = 0;
-    s_run.nBlocks = ico_bench_schedule(s_run.nVariants, s_run.rounds, s_run.every, s_run.block,
-                                       ICO_BENCH_BLOCKS);
+    s_run.nBlocks = s_run.pairs > 0 ? ico_bench_schedule_pairs(s_run.nVariants, s_run.pairs,
+                                                               s_run.block, ICO_BENCH_BLOCKS)
+                                    : ico_bench_schedule(s_run.nVariants, s_run.rounds, s_run.every,
+                                                         s_run.block, ICO_BENCH_BLOCKS);
     out->variants = s_run.nVariants;
     if (s_run.nVariants < 1 || s_run.nBlocks < 1) {
         out->stopped = RD_BENCH_FAILED;
@@ -982,6 +1155,14 @@ int rd_bench_run_frame(RdBenchFrame *b, int frame, int frames, int kind, const R
     /* the records before the bench are the game's */
     rd_bench_settle();
     while (rd_perf_pop(NULL)) {}
+    {
+        /* the threads idle: the last replay's number is final (its record
+           may still be pending in its slot; collect() passes over it) */
+        RdReplayWork lw;
+        s_replayBefore = rd_perf_last_replay_work(&lw) ? lw.replay : 0u;
+    }
+    const bool fadesOff = rd__fades_fold_off_save(); /* put back with the switches */
+    rd__fold_bench_hold(true); /* a row's walk past the reduction latches neither fold */
     int stopped = 0;
     if (cb && cb->status) {
         snprintf(text, sizeof(text), "Measuring the picture: frame %d of %d, getting ready", frame,
@@ -991,25 +1172,45 @@ int rd_bench_run_frame(RdBenchFrame *b, int frame, int frames, int kind, const R
     /* every variant once, untimed: what it makes is made now */
     for (int v = 0; v < s_run.nVariants && !stopped; v++) {
         s_run.info[v].removed = rd_bench_apply(b, &s_var[v]);
+        uint32_t made0 = rd__stats_here()->pipelineCreates;
         if ((stopped = stopNow(cfg, cb)) == 0 && !post(b, -1, -1)) {
             stopped = RD_BENCH_LOST;
         }
-#if ICO_DIAG179
-        /* the test build: the pipelines this variant's replay asked for in the
-           background (the discard-free twins', the fast build's, the one-pass
-           blend's: play makes them between pictures, which the held screen
-           never reaches), made now and waited for, then the variant drawn
-           once more with them, so its timed replays draw through them */
-        if (!stopped && cfg->set == RD_BENCH_SET_ONE) {
+        /* the pipelines this variant's replay asked for in the background
+           (the discard-free twins', the fast build's, the one-pass blend's,
+           the lean entries': play makes them a batch between pictures) made
+           now and waited for, with the variant's switch still in force, then
+           the variant drawn once more with them, so its timed replays draw
+           through them.  Left to the background, a batch lands on a later
+           row's replay, whose record then holds a pipeline made (collect():
+           excluded), and with the tool's one timed replay a row that row
+           "did not run" (the host check's lavapipe runs: the row after the
+           no-dual rows' batches, every other row timed) */
+        /* and again while a replay of it still makes pipelines, up to
+           RD_BENCH_WARM_MORE more: a row whose work is decided over several
+           replays (the shadow levels at the scene's scale above the cap: the
+           shadow count's check at the first shadowed scene at the new size,
+           then its forms each timed on a replay of its own) made a pipeline
+           in its one timed replay, so it had no sample ("no timed replay
+           kept") and the run exited 1 (every variant ran: N - 1 of N) */
+        for (int more = 0; more <= RD_BENCH_WARM_MORE && !stopped; more++) {
             rd_bench_settle();
             for (int t = 0; t < 8; t++) {
                 rd__pipeline_twin_tick(true);
             }
+            const uint32_t made1 = rd__stats_here()->pipelineCreates;
+            bool again = made1 != made0 && more < RD_BENCH_WARM_MORE;
+#if ICO_DIAG179
+            again = again || (more == 0 && cfg->set == RD_BENCH_SET_ONE); /* the test build */
+#endif
+            if (!again) {
+                break;
+            }
+            made0 = made1;
             if ((stopped = stopNow(cfg, cb)) == 0 && !post(b, -1, -1)) {
                 stopped = RD_BENCH_LOST;
             }
         }
-#endif
     }
 #if ICO_DIAG179
     /* the test build: after the idle gap before this frame (its gentle
@@ -1049,6 +1250,7 @@ int rd_bench_run_frame(RdBenchFrame *b, int frame, int frames, int kind, const R
     double pictureMs = 0.0;
     if (!stopped) {
         (void)rd_bench_apply(b, &s_var[0]);
+        rd__cost_traffic_arm(); /* one of these baselines' traffic by piece (rd_cost_split.h) */
         for (int j = 0; j < 3 && !stopped; j++) {
             if ((stopped = stopNow(cfg, cb)) == 0 && !post(b, -1, -1)) {
                 stopped = RD_BENCH_LOST;
@@ -1082,6 +1284,10 @@ int rd_bench_run_frame(RdBenchFrame *b, int frame, int frames, int kind, const R
     }
     /* the picture check, after every timed block (bench_pic.h), and the
        condition of each difference it found */
+    const bool hist = !stopped && picSet(cfg->set) && cfg->picRounds > 0;
+    if (hist) {
+        histOn(b); /* every compared replay from the same history */
+    }
     if (!stopped) {
         stopped = picPhase(b, frame, frames, cfg, cb);
         if (!stopped && picSet(cfg->set)) {
@@ -1094,6 +1300,9 @@ int rd_bench_run_frame(RdBenchFrame *b, int frame, int frames, int kind, const R
         }
         if (!stopped && picSet(cfg->set)) {
             stopped = gatePhase(b, frame, cfg, cb);
+        }
+        if (hist) {
+            histOff(cb, frame);
         }
     } else {
         s_pic.why = "the bench stopped before it";
@@ -1111,8 +1320,26 @@ int rd_bench_run_frame(RdBenchFrame *b, int frame, int frames, int kind, const R
     rd_bench_settle();
     collect(b);
     rd_bench_switches_restore();
+    rd__fold_bench_hold(false);
+    rd__fades_fold_off_restore(fadesOff); /* a row's left-out reduction is not the game's */
     (void)rd_bench_mask(&b->f, b->orig, b->cls, 0, 0); /* the commands whole again */
     emit(b, cfg, cb);
+    {
+        /* the baseline's traffic by piece, once a frame (rd_cost_split.h) */
+        static char tl[4096], line[4160];
+        if (rd__cost_traffic_line(tl, sizeof(tl)) > 0) {
+            snprintf(line, sizeof(line), "bench: frame %d | %s", frame, tl);
+            say(cb, line);
+        }
+    }
+    {
+        /* the floor's account of the picture, a line a layer (bench_plan.h
+           ico_bench_floor_line; none without a floor row) */
+        static char line[1024];
+        for (int i = 0; ico_bench_floor_line(line, sizeof(line), &s_run, s_res, i) > 0; i++) {
+            say(cb, line);
+        }
+    }
     /* the lamp frames' undoings (rd_bench_pipes.h): what each made again,
        placed or held on this frame, every one put back above */
     for (int v = 1; v < s_run.nVariants; v++) {
@@ -1174,7 +1401,12 @@ int rd_bench_run_kept(const RdBenchKept *kept, int n, const char *tmpPath, const
     if (!(c.startMs > 0.0)) {
         c.startMs = t0; /* the cap from here */
     }
-    for (int i = 0; i < n && stopped == RD_BENCH_DONE; i++) {
+    int i = 0;
+    for (; i < n && stopped == RD_BENCH_DONE; i++) {
+        if (i > 0 && c.capMs > 0.0 && rd__now_ms() - c.startMs > c.capMs) {
+            stopped = RD_BENCH_CAPPED; /* the cap before this frame: not begun (held on) */
+            break;
+        }
         if (!rd_bench_frame_load(&b, kept[i].bytes, kept[i].len, tmpPath)) {
             snprintf(text, sizeof(text),
                      "bench: frame %d of %d: %s (frame %u, %zu bytes) could not be loaded again "
@@ -1193,6 +1425,40 @@ int rd_bench_run_kept(const RdBenchKept *kept, int n, const char *tmpPath, const
                      b.guardDraws);
             say(cb, text);
         }
+        {
+            /* the effects the frame holds (its commands' classes), so a
+               reader sees which effect's rows apply to it */
+            static const struct {
+                int cls;
+                const char *name;
+            } kFx[] = {{RD_BENCH_C_MOTION_BLUR, "the motion blur"},
+                       {RD_BENCH_C_SOFTEN, "the softening"},
+                       {RD_BENCH_C_AURA, "the aura"},
+                       {RD_BENCH_C_FOG, "the fog"},
+                       {RD_BENCH_C_REDUCTION, "the reduction"},
+                       {RD_BENCH_C_DOF, "the depth of field"},
+                       {RD_BENCH_C_PASTE, "the glow's paste"}};
+
+            char fx[160] = "";
+            size_t at = 0;
+            for (size_t k = 0; k < sizeof(kFx) / sizeof(kFx[0]); k++) {
+                if (b.classCount[kFx[k].cls] == 0) {
+                    continue;
+                }
+                const int m = snprintf(fx + at, sizeof(fx) - at, "%s%s (%u)", at ? ", " : "",
+                                       kFx[k].name, b.classCount[kFx[k].cls]);
+                if (m < 0 || (size_t)m >= sizeof(fx) - at) {
+                    break;
+                }
+                at += (size_t)m;
+            }
+            char line[384];
+            snprintf(line, sizeof(line),
+                     "bench: frame %d of %d: %s holds %s (commands of each); list 11 %s", i + 1, n,
+                     ico_bench_kind_name(kept[i].kind), at ? fx : "none of the effects",
+                     b.listActions[11] ? "drawn" : "empty");
+            say(cb, line);
+        }
         s_keptNow = &kept[i];
         stopped = rd_bench_run_frame(&b, i + 1, n, kept[i].kind, &c, cb, &one);
         s_keptNow = NULL;
@@ -1209,6 +1475,22 @@ int rd_bench_run_kept(const RdBenchKept *kept, int n, const char *tmpPath, const
     }
     out->stopped = stopped;
     out->ms = rd__now_ms() - t0;
+    out->begun = i; /* the loop's next index: every frame before it was begun */
+    if (stopped == RD_BENCH_CAPPED && i < n) {
+        /* the frames the cap left for the next pause and their variants,
+           each loaded once to count them (the ended line says both) */
+        static RdBenchVariant v[ICO_BENCH_VARIANTS];
+        const double w0 = rd__now_ms();
+        for (int j = i; j < n; j++) {
+            out->waitFrames++;
+            if (rd_bench_frame_load(&b, kept[j].bytes, kept[j].len, tmpPath)) {
+                out->waitVariants +=
+                    chooseRows(c.rows, v, rd_bench_variants_of(&b, c.set, v, ICO_BENCH_VARIANTS));
+                rd_bench_frame_free(&b);
+            }
+        }
+        out->waitMs = rd__now_ms() - w0;
+    }
     return stopped;
 }
 
@@ -1307,6 +1589,27 @@ int rd_bench_tool(const RdFrame *f, int k, bool present, const char *picDir, con
         cfg.set = RD_BENCH_SET_CANDIDATES;
         cfg.picRounds = ICO_BENCH_PIC_ROUNDS_LEAST; /* the tests' rounds, no budget cut */
         cfg.picBudgetMs = 1.0e12;
+    }
+    /* the tests' words (no config key): the paired schedule's alternations
+       (ICO_RD_BENCH_PAIRED=N, 1 .. ICO_BENCH_PAIRS_MAX) and the rows chosen as
+       the remote's bench-run ROWS chooses them (ICO_RD_BENCH_ROWS=ROWS) */
+    static IcoBenchRows rows;
+    const char *pe = getenv("ICO_RD_BENCH_PAIRED");
+    const char *re = getenv("ICO_RD_BENCH_ROWS");
+    if (pe && pe[0] >= '1' && pe[0] <= '9') {
+        cfg.pairs = atoi(pe) > ICO_BENCH_PAIRS_MAX ? ICO_BENCH_PAIRS_MAX : atoi(pe);
+    }
+    if (re && re[0]) {
+        char why[256];
+        if (ico_bench_rows_parse(re, &rows, why, sizeof(why)) != 0) {
+            printf("bench: ICO_RD_BENCH_ROWS refused: %s\n", why);
+            for (int i = 0; i < 4; i++) {
+                free(px[i]);
+            }
+            rd_bench_frame_free(&b);
+            return 1;
+        }
+        cfg.rows = &rows;
     }
     RdBenchRunCb cb = {NULL, NULL, toolLine, toolCsv, &pics, picDir ? toolPicture : NULL};
     RdBenchRunOut out;

@@ -1,0 +1,16 @@
+# rd_post_lean_ab and rd_post_lean_sabotage (port/render/test/rd_post_lean_ab.cmake): the glow's paste
+# and the motion blur with their straight-line entries' inside drawn by the lean entries
+# (fx_paste_lean_ps, fx_mblur_lean_ps) against the straight-line entries.  A name a line, no
+# QUANTITY words: what each fixture's sprites take at each setting is the test's report (over the
+# list, at least one inside of each entry drawn lean is required).  Every paste and motion blur of
+# the committed fixtures has RGBAQ 128 128 128 128 (read from the commands, build-host's
+# postcases.py: the pastes FIX 128, the motion blurs FIX 24, 32 or 36), the lean entries' case.
+#
+# the opening's lamps (the glow's paste in the lamps plan) and the boot's title (the paste in the
+# whole plan, the motion blur FIX 32)
+fx-lamps-opening
+fx-boot-0200
+# the lightning frame: the motion blur FIX 36, REPEAT on both axes (the Pixel 4 XL's form)
+fx-lightning-0300
+# the cards at 16:10: the motion blur FIX 24, CLAMP on both axes
+fx-cards-189

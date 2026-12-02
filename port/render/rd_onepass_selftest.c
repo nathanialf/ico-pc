@@ -26,8 +26,8 @@
  * then the depth probe: a code 34 quad over the whole target at GS Z 0, Z
  * write off, blending off, so a depth one form wrote and another did not
  * shows in the colour.  Each frame drawn under each arm that changes
- * something on it (rd_onepass.h: REF; A on 32/34; B and C on 36; C on
- * 36a) and compared with REF byte for byte.  The VU record at the size play
+ * something on it (rd_onepass.h: REF; A on 32/34 and 36a; B and C on 36;
+ * C on 36a) and compared with REF byte for byte.  The VU record at the size play
  * makes it at start-up (rd_early_start_rows, made here and kept: v0.11.6's
  * compaction passed a 16-row record while play's 512 rows came back
  * black); the discard-free twins and the fast pixel build held in their run
@@ -42,6 +42,12 @@
  *     texels differ; 36t ...; 36a C P pairs, 0 texels differ
  *   rd: one-pass blend: the check's arm A (one pass on the pairs outside
  *     code 36): the same bytes (...)
+ *   rd: one-pass blend: the check's proven cut (code 36's cut drawn apart,
+ *     every corner in front of the eye, the GPU clipping it at the frame)
+ *     on SCENE WxH at TWxTH texels: the same bytes: N cuts in one pass over
+ *     T texels, its control differed at M
+ *   rd: one-pass blend: code 36's cuts drawn apart and proven in front of
+ *     the eye: in use with the plain class (...)
  *   rd: one-pass blend: on (check: in use ...; A ..., B ..., C ..., D
  *     none ...) on SCENE ...
  */
@@ -74,8 +80,10 @@ static const struct {
     {36, true, false, "36a"},
 };
 
-/* the arms a form is drawn under (REF always): A where it has no code 36,
-   B where its code 36 fuses (ABE off), C on every code 36 form */
+/* the arms a form is drawn under (REF always): A where it has no code 36
+   and on 36a (its kicks drawn apart are safe draws the plain class admits,
+   rd_op_admit; its cuts cross the eye plane: refused, not proven in front
+   of the eye), B where its code 36 fuses (ABE off), C on every code 36 form */
 static bool formArm(int x, int arm)
 {
     const bool c36 = kForm[x].code == 36;
@@ -83,7 +91,7 @@ static bool formArm(int x, int arm)
     case RD_OP_ARM_REF:
         return true;
     case RD_OP_ARM_A:
-        return !c36;
+        return !c36 || kForm[x].abe;
     case RD_OP_ARM_B:
         return c36 && !kForm[x].abe;
     case RD_OP_ARM_C:
@@ -417,6 +425,96 @@ static const char *const kArmWords[RD_OP_ARMS] = {
     "play)",
     "C (A, and code 36 unfused with its cut and kick pairs in one pass; a measurement, never used "
     "in play)"};
+
+/* The proven-cut frame (the second review's M2): form 36a (the scissor,
+   ABE on: cut and kick drawn apart) of one triangle (both windings) every
+   corner of which is in front of the eye at model z 2, two inside the
+   frame and the third at model x 200 (GS X 1600 pixels right of the
+   centre: past every frame, its clip flag set, its GS position kept), so
+   the whole mesh is in the cut draw, the CPU's proof (rd__vis_mesh_gs_proof)
+   holds, and the GPU clips the triangle at the frame.  REF two passes,
+   arm A (the proven cut admitted under the plain class, rd_op_apart_safe)
+   byte for byte, then A with the constant 127/255 (its control) must
+   differ.  1 passed; 0 not (why written); -1 the device lost */
+static int provenCut(RdTargetRec *t, uint32_t scene, RdTex tex, RdMesh probe, const uint8_t *only,
+                     uint8_t *ref, uint8_t *one, uint8_t *ctl, size_t size, int sab,
+                     uint32_t *replays, char *why, size_t ws)
+{
+    const float r = (float)(t->w < t->h ? t->w : t->h) * 0.5f;
+    const float k = r * 2.0f / 16.0f; /* model x of a GS offset of r at z 2 */
+    const float c[OC_VERTS][3] = {{-0.4f * k, -0.4f * k, 2}, {0.4f * k, -0.4f * k, 2},
+                                  {200.0f, 0.4f * k, 2},     {-0.4f * k, -0.4f * k, 2},
+                                  {200.0f, 0.4f * k, 2},     {0.4f * k, -0.4f * k, 2}};
+    RdMesh mesh = makeMesh(c, OC_VERTS, 90.0f, false);
+    static const uint8_t kNoFlip[(OC_VERTS + 7) / 8] = {0};
+    RdMeshRec *rec = mesh.id ? rd__mesh_rec(mesh.id) : NULL;
+    int rc = 0;
+    RdFrame f;
+    memset(&f, 0, sizeof(f));
+    if (rec == NULL || !rd__mesh_set_facing(rec, kNoFlip, OC_VERTS) ||
+        !buildFrame(&f, scene, t->w, t->h, mesh, OC_FORMS - 1, tex, probe)) {
+        snprintf(why, ws, "not run: its frame could not be built");
+        rd__frame_free(&f);
+        if (mesh.id) {
+            rd_destroy_vu_mesh(mesh);
+        }
+        return 0;
+    }
+    OcTake o;
+    *replays += 1u;
+    int a = armRead(&f, t, ref, size, RD_OP_ARM_REF, false, &o);
+    uint64_t took = 0;
+    if (a == 0) {
+        (void)rd__op_check_proven_cuts();
+        *replays += 1u;
+        a = armRead(&f, t, one, size, RD_OP_ARM_A, sab == 7, &o);
+        took = rd__op_check_proven_cuts();
+    }
+    size_t first = 0;
+    const uint64_t drawn = a == 0 ? texelsDiffer(ref, only, size, NULL) : 0u;
+    const uint64_t differ = a == 0 ? texelsDiffer(one, ref, size, &first) : 0u;
+    if (a < 0) {
+        snprintf(why, ws, "not run: the device was lost in its replays");
+        rc = -1;
+    } else if (a > 0) {
+        snprintf(why, ws, "not checked: a replay or read failed or a pipeline was not made");
+    } else if (differ != 0u) {
+        const size_t px = first / 4u;
+        snprintf(why, ws,
+                 "differs: %llu of %ux%u texels, the first at %u,%u: two passes %u %u %u %u, one "
+                 "pass %u %u %u %u (RGBA), %llu cuts in one pass",
+                 (unsigned long long)differ, t->tw, t->th, (unsigned)(px % t->tw),
+                 (unsigned)(px / t->tw), ref[first], ref[first + 1], ref[first + 2], ref[first + 3],
+                 one[first], one[first + 1], one[first + 2], one[first + 3],
+                 (unsigned long long)took);
+    } else if (drawn == 0u || took == 0u) {
+        snprintf(why, ws,
+                 "not tested: %llu texels drawn, %llu cuts proven in front of the eye in one pass",
+                 (unsigned long long)drawn, (unsigned long long)took);
+    } else {
+        /* the control: the constant 127/255 must show */
+        *replays += 1u;
+        const int s = armRead(&f, t, ctl, size, RD_OP_ARM_A, true, &o);
+        (void)rd__op_check_proven_cuts();
+        const uint64_t d = s == 0 ? texelsDiffer(ctl, ref, size, NULL) : 0u;
+        if (s < 0) {
+            snprintf(why, ws, "not run: the device was lost in its control");
+            rc = -1;
+        } else if (d == 0u) {
+            snprintf(why, ws, "its control did not differ (%llu cuts in one pass)",
+                     (unsigned long long)took);
+        } else {
+            snprintf(why, ws,
+                     "the same bytes: %llu cuts in one pass over %llu texels, its control "
+                     "differed at %llu",
+                     (unsigned long long)took, (unsigned long long)drawn, (unsigned long long)d);
+            rc = 1;
+        }
+    }
+    rd__frame_free(&f);
+    rd_destroy_vu_mesh(mesh);
+    return rc;
+}
 
 static void armLine(int arm, const OcArm *a, int v, int nCases, uint32_t tw, char *sum, size_t ss)
 {
@@ -783,6 +881,27 @@ void rd__op_selftest(RdTargetRec *t)
                 "passes");
     }
     const uint32_t classes = device ? rd_op_classes(v[1], v[2], v[3]) : 0u;
+    /* the proven-cut frame, once arm A passed (its admission rides on A's
+       class): code 36's cuts drawn apart and proven in front of the eye
+       admitted only where it passed too */
+    char cutWhy[320];
+    int cutRc = 0;
+    if ((classes & RD_OP_PLAIN) == 0u) {
+        snprintf(cutWhy, sizeof(cutWhy), "not run: arm A did not pass");
+    } else {
+        rd__nd_hold(ndOn);
+        rd__fps_hold(fpsOn);
+        cutRc = provenCut(t, scene, tex, probe, alone[0], buf[RD_OP_ARM_REF], buf[RD_OP_ARM_A],
+                          sabPx, size, sab, &replays, cutWhy, sizeof(cutWhy));
+        rd__nd_hold_end();
+        rd__fps_hold_end();
+        rd__op_check_arm(-1, false);
+        lost = lost || cutRc < 0;
+    }
+    rd__log("one-pass blend: the check's proven cut (code 36's cut drawn apart, every corner in "
+            "front of the eye, the GPU clipping it at the frame) on SCENE %ux%u at %ux%u texels: "
+            "%s",
+            t->w, t->h, t->tw, t->th, cutWhy);
     /* measured: a device loss, or arm A (the one class that can play)
        differed, its control did not or nothing of its class drew; A not
        checked: no verdict.  B and C are measurements of the code 36 form
@@ -791,6 +910,7 @@ void rd__op_selftest(RdTargetRec *t)
     const bool measured =
         (!device && lost) || (device && v[1] != RD_OP_V_PASS && v[1] != RD_OP_V_UNCHECKED);
     rd__op_verdict(classes, measured, device ? (sum[0] ? sum : "nothing in use") : why);
+    rd__op_cuts_verdict(cutRc > 0, cutWhy);
     const uint32_t released = rd__pipeline_forget_since(pipeMark);
     for (int k = 0; k < nCases; k++) {
         if (mesh[k].id) {
