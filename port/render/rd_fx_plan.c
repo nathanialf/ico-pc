@@ -87,6 +87,7 @@
 #include <string.h>
 
 #include "rd_adreno_rows.h"
+#include "rd_aura_alpha.h" /* the aura's AURA_WORK into WORK0 at fixed taps */
 #include "rd_const_spec.h"
 #include "rd_mblur_pass.h" /* the motion blur by the constant blend in the open pass */
 #include "rd_aura_move.h"  /* the aura's paste by the As blend in the open pass */
@@ -492,7 +493,12 @@ static bool fxDraw(Replay *r, const RdFxDraw *x, const RdPipeKeyInt *key, uint32
     RdPipeKeyInt specKey;
     const RdPipeKeyInt *drawKey = key;
     if (kind == FX_ADDITIVE) {
-        pipe = rd__paste_spec_pipe(&cb, key, pipe, &specKey, &drawKey);
+        /* the aura's AURA_WORK into WORK0 above 1x through fx_aura_alpha_ps
+         * where its gate takes the DrawCB (rd_aura_alpha.c: fx_frame_ps's
+         * alpha alone at fixed taps, the same bytes); else the paste's */
+        if (!rd__aura_alpha_pipe(&cb, key, &pipe, &specKey, &drawKey)) {
+            pipe = rd__paste_spec_pipe(&cb, key, pipe, &specKey, &drawKey);
+        }
     } else if (kind == FX_CONSTANT) {
         /* the alpha alone through fx_const_ps where its gate takes the
          * DrawCB (rd_const_spec.c: fx_sprite_ps's coverage test and colour

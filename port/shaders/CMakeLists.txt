@@ -902,6 +902,11 @@ ico_add_shader(snap_tile_comp_ps sprite_straight.hlsl sprite_straight_ps fragmen
                DEFINES SS_IN=2 SS_OUT=0 SS_EARLY=1)
 ico_add_shader(snap_tile_comp_ps sprite_straight.hlsl sprite_straight_ps fragment
                DEFINES SS_IN=2 SS_OUT=0 SS_EARLY=1 ICO_NO_DUAL=1 SUFFIX _nodual)
+# the aura's AURA_WORK into WORK0 above 1x by a fixed window of loads (aura_alpha.hlsl over
+# fx_sprite.hlsl's functions, behind fx_rect_vs: 9 x 14 loads at immediate offsets, the alpha
+# alone, no loop; the same bytes as fx_frame_ps's premultiplied add there;
+# port/render/rd_aura_alpha.c, behind its start-up self-test), on every backend
+ico_add_shader(fx_aura_alpha_ps aura_alpha.hlsl fx_aura_alpha_ps fragment)
 
 # the table of every entry above, the fences included (ico_shaders_library reads
 # the manifest where it is called: it must come after every ico_add_shader)

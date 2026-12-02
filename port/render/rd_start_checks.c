@@ -27,6 +27,7 @@
 #include "rd_count_straight.h"
 #include "rd_depth_alone.h"
 #include "rd_snap_tile.h"
+#include "rd_aura_alpha.h"
 #include "rd_tail_depth.h"
 #include "rd_glow_band.h"
 #include "rd_vu_early.h"
@@ -167,6 +168,8 @@ static const CheckEntry kChecks[RD_CHECK_COUNT] = {
     [RD_CHECK_SNAP_TILE] = {"snap tiles", NULL, rd__snap_tile_selftest,
                             "the shadow composites over the live tiles on the snapshot path",
                             false},
+    [RD_CHECK_AURA_ALPHA] = {"aura alpha", NULL, rd__aura_alpha_selftest,
+                             "the aura's AURA_WORK into WORK0 at fixed taps", false},
 };
 
 /* the units' own modules by name: an entry ending in '_' a prefix, else the
@@ -232,6 +235,7 @@ static const ModOwner kModOwners[] = {
     {"fx_mblur_axis_ps", RD_CHECK_MBLUR_AXIS},
     {"vu_early_", RD_CHECK_VU_EARLY},
     {"snap_tile_", RD_CHECK_SNAP_TILE},
+    {"fx_aura_alpha_ps", RD_CHECK_AURA_ALPHA},
 };
 
 /* the units' own pixel entries past the table's count, by RdFsId */
@@ -356,6 +360,7 @@ static const FsOwner kFsOwners[] = {
     {RD_FS_VU_EARLY + 16, RD_CHECK_VU_EARLY, "vu_early_planes_pmfix_lod_a_ps"},
     {RD_FS_VU_EARLY + 17, RD_CHECK_VU_EARLY, "vu_early_planes_pmfix_lod_b_ps"},
     {RD_FS_SNAP_TILE_COMP, RD_CHECK_SNAP_TILE, "snap_tile_comp_ps"},
+    {RD_FS_AURA_ALPHA, RD_CHECK_AURA_ALPHA, "fx_aura_alpha_ps"},
 };
 
 #define DEPTH_MAX 8

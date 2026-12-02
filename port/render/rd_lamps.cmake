@@ -192,5 +192,7 @@ include("${CMAKE_CURRENT_LIST_DIR}/rd_depth_alone.cmake")
 include("${CMAKE_CURRENT_LIST_DIR}/rd_tail_depth.cmake")
 # the glow's rows pass over the lamps' rows alone (rd_glow_band.c) and its tests
 include("${CMAKE_CURRENT_LIST_DIR}/rd_glow_band.cmake")
+# the aura's AURA_WORK into WORK0 by a fixed window of loads (rd_aura_alpha.c) and its tests
+include("${CMAKE_CURRENT_LIST_DIR}/rd_aura_alpha.cmake")
 # the start-up checks' order, times, sizes and turns (rd_start_checks.c)
 include("${CMAKE_CURRENT_LIST_DIR}/rd_start_checks.cmake")

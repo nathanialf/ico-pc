@@ -51,8 +51,9 @@
 #include "rd_aa0_rows.h"
 #include "rd_aura_rows.h"
 #include "rd_vu_pm.h"
-#include "rd_vu_early.h"  /* their early twins (RD_BENCH_S_VU_EARLY) */
-#include "rd_snap_tile.h" /* the composites over the live tiles (RD_BENCH_S_SNAP_TILE) */
+#include "rd_vu_early.h"   /* their early twins (RD_BENCH_S_VU_EARLY) */
+#include "rd_snap_tile.h"  /* the composites over the live tiles (RD_BENCH_S_SNAP_TILE) */
+#include "rd_aura_alpha.h" /* the aura's AURA_WORK into WORK0 (RD_BENCH_S_AURA_ALPHA) */
 #include "rd_menu_lean.h"
 #include "rd_shadow_box.h"     /* the triangles clipped (RD_BENCH_S_SB_CLIP) */
 #include "rd_count_straight.h" /* the count by a fixed window (RD_BENCH_S_COUNT_STRAIGHT) */
@@ -570,6 +571,9 @@ static void switchesRestore(void)
     if (s_sw.set[RD_BENCH_S_AURA_ROWS]) {
         rd__aura_rows_force(-1); /* rd_aura_rows.c */
     }
+    if (s_sw.set[RD_BENCH_S_AURA_ALPHA]) {
+        rd__aura_alpha_force(-1); /* rd_aura_alpha.c */
+    }
     if (s_sw.set[RD_BENCH_S_MENU_LEAN]) {
         rd__mlean_force(-1); /* rd_menu_lean.c */
     }
@@ -955,6 +959,9 @@ static void switchSetHere(int sw)
         break;
     case RD_BENCH_S_AURA_ROWS:
         rd__aura_rows_force(rd__aura_rows_on() ? 0 : 1);
+        break;
+    case RD_BENCH_S_AURA_ALPHA:
+        rd__aura_alpha_force(rd__aura_alpha_on() ? 0 : 1);
         break;
     case RD_BENCH_S_MENU_LEAN:
         rd__mlean_force(rd__mlean_on() ? 0 : 1);
@@ -2208,6 +2215,19 @@ int rd_bench_candidates(const RdBenchFrame *b, RdBenchVariant *out, int max)
                  : "the aura's SCENE into ROWBOX at fixed taps (fx_aura_rows16_ps, "
                    "fx_aura_rows24_ps; not fx_aura_rows_ps)",
              RD_BENCH_S_AURA_ROWS, 1);
+    }
+    /* the aura's AURA_WORK into WORK0 at fixed taps the other way, where its
+     * self-test passed (rd_aura_alpha.c: exact); the row changes only that
+     * sprite's entry, drawn only where an aura object drew into AURA_WORK
+     * (elsewhere the constant read draws it untextured: the row reads 0) */
+    if (HAS(RD_BENCH_C_AURA) && rd__aura_alpha_test_state(NULL) == 1) {
+        cand(out, max, &n,
+             rd__aura_alpha_on()
+                 ? "the aura's AURA_WORK into WORK0 by fx_frame_ps (not its fixed taps, "
+                   "fx_aura_alpha_ps)"
+                 : "the aura's AURA_WORK into WORK0 at fixed taps (fx_aura_alpha_ps; not "
+                   "fx_frame_ps)",
+             RD_BENCH_S_AURA_ALPHA, 1);
     }
     /* the premultiplied VU passes' lean entries the other way, where their
      * self-test passed and the frame draws such a pass on SCENE

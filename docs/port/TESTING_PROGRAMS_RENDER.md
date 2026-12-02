@@ -2058,6 +2058,17 @@ default, is tested by `vu1`, `rd_native` (`checkStripCamera`), `rd_region_stats`
   over the lamps' rows alone that leaves a row out over the list; `_sabotage`: refused (failed at
   texel), none banded, the same bytes
   ([WORK_BUFFERS.md](WORK_BUFFERS.md#the-glows-rows-over-the-lamps-band)). No device: SKIP.
+- `rd_aura_alpha_test.c` (`rd_aura_alpha`, CPU): `fx_frame_ps`'s above-1x box on the aura's
+  AURA_WORK into WORK0 (two loops under CLAMP with a crop and TEX0 sizes, each row's rounding,
+  MODULATE with TCC, FBA) against `fx_aura_alpha_ps`'s 9 x 14 window with clamped weights, written
+  out in C, at random steps, sample points, sizes and alphas and texel by texel at the phone's
+  geometry; the window holds the box; the gate and each refusal; the shader's tap lists.
+  `rd_aura_alpha_ab.cmake` (`rd_aura_alpha_ab`, `rd_aura_alpha_sabotage`): the fixtures of
+  `lists/aura_alpha.txt` with `ICO_RD_AURA_ALPHA=0` against `1` at the Pixel 4 XL's setting and at
+  2x: the self-test passed, every PNG byte for byte, the same passes and draws, at least one sprite
+  by the entry over the list; `_sabotage`: refused (failed at texel), none by the entry, the same
+  bytes ([RENDER_PERF_2.md](RENDER_PERF_2.md#the-auras-alpha-into-work0-at-fixed-taps)). No device:
+  SKIP.
 - `rd_post_lean_test.c` (`rd_post_lean`, CPU): `ICO_RD_POST_LEAN`'s words, the slots, the gate
   (the phone's paste and motion blur taken with PABE, FBA and CLAMP either way where the entry
   allows; another RGBAQ, the paste's FIX 100 or FBA, the motion blur's FIX 129 and the straight-line

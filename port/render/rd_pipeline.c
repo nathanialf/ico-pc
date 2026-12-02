@@ -129,7 +129,8 @@
 #include "rd_count_straight.h"
 #include "rd_post_lean.h"
 #include "rd_mblur_axis.h"
-#include "rd_snap_tile.h" /* the snapshot path's tiles: their composite's name */
+#include "rd_snap_tile.h"  /* the snapshot path's tiles: their composite's name */
+#include "rd_aura_alpha.h" /* the aura's AURA_WORK into WORK0 at fixed taps: its entry's name */
 #include "rd_mblur_forms.h"
 #include "rd_mblur_gather.h"
 #include "rd_soft_fold.h"
@@ -1461,6 +1462,9 @@ static void keyFsName(const RdPipeKeyInt *k, char *out, size_t size)
     }
     if (k->fs == RD_FS_SNAP_TILE_COMP) {
         f = RD_SNAP_TILE_COMP_NAME; /* rd_snap_tile.c: the composite's early twin */
+    }
+    if (rd__aura_alpha_fs_name(k->fs)) {
+        f = rd__aura_alpha_fs_name(k->fs); /* rd_aura_alpha.c */
     }
     if (k->fs == RD_FS_FX_BOX) {
         f = RD_FX_BOX_NAME; /* rd_fx_box.c */
@@ -5042,6 +5046,7 @@ RdKeyFamily rd__pipe_key_family(const RdPipeKeyInt *k)
     case RD_FS_AA0_ROWS13:
     case RD_FS_AURA_ROWS16: /* the aura's rows at fixed taps (rd_aura_rows.c) */
     case RD_FS_AURA_ROWS24:
+    case RD_FS_AURA_ALPHA: /* the aura's AURA_WORK into WORK0 at fixed taps (rd_aura_alpha.c) */
         return RD_KF_FX;
     default:
         break;

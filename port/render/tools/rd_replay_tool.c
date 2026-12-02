@@ -636,6 +636,7 @@
 #include "rd_glow_straight.h"    /* --stats: the paste, mask, constant fold straight */
 #include "rd_aa0_rows.h"         /* --stats: the softening's AA0 in two steps */
 #include "rd_aura_rows.h"        /* --stats: the aura's rows at fixed taps */
+#include "rd_aura_alpha.h"       /* --stats, its self-test: the aura's alpha at fixed taps */
 #include "rd_menu_lean.h"        /* --stats: the pause menu's textured draws' entries */
 #include "rd_count_straight.h"   /* --stats: the shadow count by a fixed window */
 #include "rd_post_lean.h"        /* --stats: the paste's and the motion blur's lean entries */
@@ -3080,6 +3081,13 @@ int main(int argc, char **argv)
         if (getenv("ICO_RD_GLOW_BAND") != NULL) {
             (void)rd__glow_band_selftest();
         }
+        /* the aura's AURA_WORK into WORK0 at fixed taps where
+         * ICO_RD_AURA_ALPHA asks (rd_aura_alpha.c: the game runs it with
+         * rd_fog_selftest's last checks; held until it passes, so its A/B
+         * needs it here) */
+        if (getenv("ICO_RD_AURA_ALPHA") != NULL) {
+            (void)rd__aura_alpha_selftest();
+        }
         /* the rate card, as the window runs it after the fog's self-test
            (rd_ratecard.h: only under ICO_RD_RATECARD=1 or a results file) */
         rd_rate_card();
@@ -3986,6 +3994,8 @@ int main(int argc, char **argv)
             rd__aa0_rows_text(ct, sizeof(ct)); /* rd_aa0_rows.c */
             printf("%s: stats: %s\n", dump, ct);
             rd__aura_rows_text(ct, sizeof(ct)); /* rd_aura_rows.c */
+            printf("%s: stats: %s\n", dump, ct);
+            rd__aura_alpha_text(ct, sizeof(ct)); /* rd_aura_alpha.c */
             printf("%s: stats: %s\n", dump, ct);
             rd__mlean_text(ct, sizeof(ct)); /* rd_menu_lean.c */
             printf("%s: stats: %s\n", dump, ct);

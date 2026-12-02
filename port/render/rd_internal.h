@@ -1861,6 +1861,9 @@ typedef enum RdFsId {
     /* the shadow composite over the live tiles on DATE's snapshot path, with
        early fragment tests (rd_snap_tile.h): snap_tile_comp_ps */
     RD_FS_SNAP_TILE_COMP,
+    /* the aura's AURA_WORK into WORK0 above 1x by a fixed window of loads
+       (rd_aura_alpha.h): fx_aura_alpha_ps */
+    RD_FS_AURA_ALPHA,
     RD_FS_SLOTS
 } RdFsId;
 

@@ -117,6 +117,7 @@
 #include "rd_count_straight.h"
 #include "rd_depth_alone.h" /* the depth copied without its stencil */
 #include "rd_snap_tile.h"   /* the composites over the live tiles on the snapshot path */
+#include "rd_aura_alpha.h"  /* the aura's AURA_WORK into WORK0 at fixed taps */
 #include "rd_tail_depth.h"  /* the last step without SCENE's dead depth */
 #include "rd_glow_box.h"
 #include "rd_glow_band.h" /* the glow's rows over the lamps' rows alone */
@@ -903,6 +904,7 @@ void rd__lamps_init(void)
     rd__count_straight_init(); /* the shadow count by a fixed window: nothing made here */
     rd__depth_alone_init();    /* the depth copied without its stencil: nothing made here */
     rd__glow_box_init();       /* the glow's reduction in two passes: its counts */
+    rd__aura_alpha_init();     /* the aura's AURA_WORK into WORK0 at fixed taps: nothing made */
     rd__adrop_init();          /* the composites' alpha passes not drawn (rd_alpha_drop.c) */
     rd__volume_fs_init();  /* the volumes' stencil-only entry: this renderer's (rd_volume_fs.c) */
     rd__comp_spec_init();  /* the shadow composites' own entry (rd_comp_spec.c) */
@@ -2090,6 +2092,7 @@ void rd__lamps_shutdown(void)
     rd__aa0_rows_shutdown();       /* ROWS, its modules (rd_aa0_rows.c) */
     rd__aura_rows_shutdown();      /* its modules (rd_aura_rows.c) */
     rd__count_straight_shutdown(); /* its modules (rd_count_straight.c) */
+    rd__aura_alpha_shutdown();     /* its module (rd_aura_alpha.c) */
     rd__comp_spec_shutdown();      /* sprite_comp_ps's module (rd_comp_spec.c) */
     msFree();                      /* the 4-sample pair (LOWRESMS) */
     /* the rc bench's probe draws' modules (rd_adreno_rows.c) */
@@ -2877,6 +2880,7 @@ void rd_lamps_line(void)
     rd__tail_depth_line();     /* the last step without SCENE's dead depth (rd_tail_depth.c) */
     rd__glow_box_line();       /* the glow's reduction in two passes (rd_glow_box.c) */
     rd__glow_band_line();      /* the glow's rows over the lamps' rows (rd_glow_band.c) */
+    rd__aura_alpha_line();     /* the aura's AURA_WORK into WORK0 at fixed taps (rd_aura_alpha.c) */
     rd__adrop_line();          /* the composites' alpha passes not drawn (rd_alpha_drop.c) */
     rd__volume_fs_line();      /* the volumes' stencil-only entry (rd_volume_fs.c) */
     rd__comp_spec_line();      /* the shadow composites' own entry (rd_comp_spec.c) */

@@ -127,6 +127,9 @@ typedef enum RdCheckId {
     RD_CHECK_SNAP_TILE,      /* the shadow composites over the live tiles on DATE's snapshot
                                 path (rd_snap_tile.c): the shadow tiles' masks, the
                                 straight-line entries' after, on SCENE */
+    RD_CHECK_AURA_ALPHA,     /* the aura's AURA_WORK into WORK0 at fixed taps (rd_aura_alpha.c):
+                                fx_frame_ps's premultiplied add's after (the paste's check), its
+                                own textures */
     RD_CHECK_COUNT
 } RdCheckId;
 

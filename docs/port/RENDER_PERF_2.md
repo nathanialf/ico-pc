@@ -398,6 +398,75 @@ ROWBOX by fx_aura_rows_ps (not its fixed taps, fx_aura_rows16_ps, fx_aura_rows24
 picture check) prices the fixed taps against the loop on the same frame. Tests: `rd_aura_rows`,
 `rd_aura_rows_ab`, `rd_aura_rows_sabotage`.
 
+## The aura's alpha into WORK0 at fixed taps
+
+`port/render/rd_aura_alpha.c` (`rd_aura_alpha.h`), `port/shaders/aura_alpha.hlsl`.
+
+**What the aura draws when an aura object is on screen.** In most rooms AURA_WORK holds only its
+clear and the sprite of `staticBlur.c`'s `reduceCopyAlphaChannelOfWork1ToWork0` (AURA_WORK into
+WORK0's rows 0-111, MODULATE with TCC by RGBAQ (0, 0, 0, 128), Cs As + Cd) is drawn untextured in
+the clear's colour (`rd_const_read.c`). Where an aura object is drawn into AURA_WORK (stage 40's
+deja vu scene: twelve skinned meshes and three grids at the picture's size with SCENE's depth bound;
+the fixtures `fx-vu-3086`, `fx-vu-1985`, `fx-water-13782`), the sprite reads AURA_WORK above 1x and
+the fx plan draws it as the premultiplied add (flags `0xA079`: TEXTURED, TCC, LINEAR, both clamps,
+ABOVE1X, OUT_PREMUL). `fx_paste_ps` refuses ABOVE1X, so it is drawn by `fx_frame_ps`, the general
+module (18,110 words, 814 blocks, five loops): on the Pixel 4 XL the area box of 240 x 411 32nds
+(7.5 x 12.9 AURA_WORK texels) through two nested loops at each of WORK0's 45,696 texels. The
+phone's log over that frame: `window: paste: 562 pastes by fx_paste_ps of 1124, 562 kept on
+fx_frame_ps (562 a flag fx_paste_ps holds otherwise (above 1x, ...))`. On that frame lists 8-9 add
+15.1 ms on the floor staircase (3.8 on stage 45's worst picture, which has no aura object); the
+sprite's share of it is not measured (the bench row below prices it).
+
+**The form.** `fx_aura_alpha_ps` draws the same sprite with the same key but the fragment entry,
+the same DrawCB, FrameCB and pass. RGBAQ's RGB 0 makes MODULATE's RGB `(t * 0) >> 7 = 0` and the
+premultiplied term `fx_premul` writes 0 (the add's A and B are Cs or 0), so `fx_frame_ps` writes
+(0, 0, 0, a) and the pipeline's add leaves the destination's RGB; the entry computes a alone: the
+column and row sample points from `fx_pixel_gs`, `fx_sprite_su` and `fx_sprite_sv` (the reference's
+statements), the box's edges from them, then 9 x 14 loads of the alpha at immediate offsets from one
+base texel, each texel weighted on each axis by its clamped overlap with the box, the rows' rounding
+`(16 R + Dx / 2) / Dx`, the column's `(sum + 8 Dy) / (16 Dy)`, MODULATE's `min((t A) >> 7, 255)` and
+FBA's bit. No loop, 126 fetches with constant offsets, 10 blocks, one branch on the position (the
+coverage's discard) and the sample point's three on DrawCB words (10,221 words). It adds no draw, no
+pass, no vertex and no instance: one module and one pipeline.
+
+**The same bytes.** Under CLAMP on both axes with the TEX0 sizes at least the texture and its crop,
+`fx_axis_x` and `fx_axis_y` are `clamp(c, 0, n - 1)`, so the reference's row sums t's alpha times
+the overlaps of every cell the clamp moves onto t (the clamped weight), and its column adds each
+row's R' once for every tap row the clamp moves onto it, with that tap's weight: the row's clamped
+weight. The window, placed at `clamp(lo >> 5, 0, n - N)` on each axis, holds every texel with a
+weight (a box of S 32nds touches at most `floor((S + 30) / 32) + 1` texels: 9 for S <= 257, 14 for
+S <= 417). The gate (`rd__aura_alpha_why`): the premultiplied add's start-up key with
+`fx_frame_ps`, TEXTURED, TCC, both clamps, ABOVE1X and OUT_PREMUL set, only LINEAR and FBA besides,
+MODULATE, RGBAQ's RGB 0, an RGBA32 source without an alpha test, the box on both axes within the
+window, `aux1.z >= W + ceil(scale.z W) + 1`, `aux1.w >= H`, a texture at least 9 x 14.
+`rd_aura_alpha` writes both paths out in C and compares them at random steps, sample points and
+sizes and texel by texel at the phone's geometry; the start-up self-test (`aura alpha`, the table's
+last) draws WORK0 three times on the device (`fx_frame_ps`, the entry, `fx_frame_ps` again) at the
+Pixel 4 XL's geometry (GS 816 at 3.75 x 3.214 with the crop of 9: steps 240 x 411), at 2x (128 x
+256) and an edge case (UV three GS texels past the texture on both axes: 134 x 304), three DrawCB
+forms each, with the pipelines of both made before anything is drawn, and compares every byte;
+sabotage moves the entry's U by a GS texel.
+
+**Where.** On in a release candidate (`RD_AURA_ALPHA_DEFAULT`, `ICO_RC_TOOLS`) behind its
+self-test; off in a release (no device-table column) and for a start after a lost one.
+`ICO_RD_AURA_ALPHA=0|1|sabotage` is the tests' switch ([TESTING.md](TESTING.md)). Lines: `rd: aura
+alpha: asked, held until its start-up self-test passes (a release candidate's default): ...`, `rd:
+aura alpha: on (self-test passed: N texels of WORK0 the same as fx_frame_ps's at steps 240 x 411,
+128 x 256 and 134 x 304, three forms each)`, or `rd: aura alpha: off for the run (self-test failed
+...)` or `held for the run (self-test not run: ...)`; once `rd: aura alpha: the aura's AURA_WORK into
+WORK0 by fx_aura_alpha_ps (the box of 240 x 411 32nds, 9 x 14 loads a texel at immediate offsets),
+frame F (reported once)`; once a reason `rd: aura alpha: a premultiplied add above 1x kept
+fx_frame_ps: <reason>, frame F (...; reported once for this reason)`; 10 s `window: aura alpha: N of
+M premultiplied adds above 1x by fx_aura_alpha_ps (the aura's AURA_WORK into WORK0 at fixed taps),
+K kept on fx_frame_ps (A off, B key, C flags, D colour, E TEXA or alpha test, F steps, G sizes, H
+pipeline)`, printed in a block with such a sprite unless every one was kept for the unit being off; `--stats` `stats: aura alpha on
+(self-test ...): N of M premultiplied adds above 1x by fx_aura_alpha_ps, K kept on fx_frame_ps (S
+steps, C colour)`. Where the entry takes the sprite, the paste's own line does not count it. The
+rc bench's row `the aura's AURA_WORK into WORK0 by fx_frame_ps (not its fixed taps,
+fx_aura_alpha_ps)` (exact, the picture check) prices the entry against the general module on the
+same frame; on a frame without an aura object it changes nothing. Tests: `rd_aura_alpha`,
+`rd_aura_alpha_ab`, `rd_aura_alpha_sabotage`.
+
 ## The pause menu's draws by their own entries
 
 `port/render/rd_menu_lean.c` (`rd_menu_lean.h`), `port/shaders/menu_lean.hlsl`.

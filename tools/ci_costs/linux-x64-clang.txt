@@ -1601,3 +1601,6 @@ rd_snap_tile_selftest 8.64  # estimate: SHADOW8, never run: rd_shadow_tile_selft
 rd_snap_tile_sabotage 4.32  # estimate: SHADOW8, never run: rd_shadow_tile_selftest's
 rd_snap_tile_ab 206.62  # estimate: SHADOW8, never run: rd_depth_alone_ab's x 5/6 (5 fixtures, one setting, --repeat 2)
 rd_snap_tile_ab_sabotage 206.62  # estimate: SHADOW8, never run: rd_snap_tile_ab's
+rd_aura_alpha 2.00  # estimate: AURA9, never run: about 20 thousand texels of the box on the CPU, as rd_aura_rows
+rd_aura_alpha_ab 247.94  # estimate: rd_aura_rows_ab x 0.75 (3 fixtures against 4, two settings each; AURA9, never run)
+rd_aura_alpha_sabotage 247.94  # estimate: rd_aura_rows_ab x 0.75 (AURA9, never run)

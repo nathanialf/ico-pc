@@ -414,6 +414,9 @@ enum {
        the live tiles' stencil bit (rd_snap_tile.c rd__snap_tile_force 0);
        exact */
     RD_BENCH_S_SNAP_TILE,
+    /* the aura's AURA_WORK into WORK0 at fixed taps (rd_aura_alpha.c
+       rd__aura_alpha_force), the other way: by fx_frame_ps; exact */
+    RD_BENCH_S_AURA_ALPHA,
     RD_BENCH_S_COUNT
 };
 
