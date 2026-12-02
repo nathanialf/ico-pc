@@ -19,6 +19,9 @@
 # the play replays ask for the pipelines in the background, never waited for, so whether a pass
 # of the tool's one replay drew through an entry is the queue's timing, not the unit's (the
 # self-test's own passes, "every entry drawn", are the path that ran there).
+# In every mode but ab run A runs as B does (--game-selftests; in unmade and nevermade
+# ICO_RD_VU_LEAN=0 and the twins' fake), the unit off: the other units the start-up checks turn on
+# draw in both arms, so the passes and draws compared are the unit's alone.
 # MODE=selftest: B under --game-selftests and ICO_RD_VU_PM=held: its self-test passed ("vu pm: ...
 # on (self-test passed") with every entry drawn ("every entry drawn"), A's bytes, in every leg (the
 # no-dual legs' check draws the _nodual builds against vu_np_ps_nodual).  MODE=sabotage:
@@ -90,6 +93,14 @@ foreach(name IN LISTS names)
       endif()
       if(arm STREQUAL "a" AND MODE STREQUAL "ab")
         set(extra --repeat 2) # as run B's: the same replays, the same picture before
+      elseif(arm STREQUAL "a")
+        # as run B's: the game's start-up checks (the other units they turn on, in a release too
+        # since 9294ffc35, 0e65673ac and d3b4cb8c4, draw in both arms), and in unmade and
+        # nevermade the lean entries off and the twins' fake
+        set(extra --game-selftests)
+        if(fake)
+          list(APPEND sw ICO_RD_VU_LEAN=0 ${fake})
+        endif()
       endif()
       execute_process(COMMAND "${CMAKE_COMMAND}" -E env ICO_RD_NATIVE_DRAW=1 ${sw} ${modeEnv}
                               "${TOOL}" "${dump}" "${dir}/${arm}/picture.png" ${args} ${extra}

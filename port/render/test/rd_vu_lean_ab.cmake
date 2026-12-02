@@ -14,6 +14,9 @@
 # the entries' pipelines made at the second replay's start): the pictures byte for
 # byte, B's stats line "N passes through the lean entries" with N above 0 over the list (the path
 # ran; each fixture's count printed), A's 0.
+# In every mode but ab run A runs as B does (--game-selftests and the twins' fake), the unit off: the
+# other units the start-up checks turn on draw in both arms, so the passes and draws compared are
+# the unit's alone.
 # MODE=selftest: B under --game-selftests and ICO_RD_VU_LEAN=held: its self-test passed ("vu lean:
 # ... on (self-test passed"), A's bytes.  MODE=sabotage: the same with =sabotage: refused ("off for
 # the run (self-test failed"), no pass through the entries, A's bytes.  MODE=unmade: the first
@@ -72,6 +75,11 @@ foreach(name IN LISTS names)
         set(sw ICO_RD_VU_LEAN=0)
         if(MODE STREQUAL "ab")
           set(extra --repeat 2) # as run B's: the same replays, the same picture before
+        else()
+          # as run B's: the game's start-up checks (the other units they turn on, in a release
+          # too since 9294ffc35, 0e65673ac and d3b4cb8c4, draw in both arms) and the twins' fake
+          set(extra --game-selftests)
+          list(APPEND sw ${fake})
         endif()
       elseif(MODE STREQUAL "selftest")
         set(sw ICO_RD_VU_LEAN=held)
