@@ -49,7 +49,22 @@ done at the next read.  The cases:
     reads; the summary's moments and frames; a build that refuses held-worst
     ends at once; a GPU fault line in the app's log (the run before's GPU
     driver lines, the loss ladder) ends the run at its start with the game
-    quit, --no-gpu-fault-stop goes on, and a pulled log is read the same way.
+    quit, --no-gpu-fault-stop goes on, and a pulled log is read the same way;
+  - set and restore: the app stopped, the file saved before any change, the
+    allowed keys alone (others, bad values and another section's keys
+    refused before the phone is touched), a key's own line rewritten and an
+    absent key added at the section's end, every other line kept, the
+    temporary name and the read back (a bad read back said), restore's
+    oldest copy;
+  - sequence: two steps, each its own start with its rows, the index and one
+    summary with each step's numbers; a malformed step refused; a GPU fault
+    at the first step ends it with the game quit;
+  - release-check: a release's APK installed, the two command files left
+    before the start, the keys from the log's lines (a wrong confirm at the
+    menu with Continue backed out of, New Game alone), the logs read by
+    report_read.py, nothing debug answered, the game stopped; a build that
+    answers fails; an rc's APK or version refused; the region tables read
+    from the repository.
 """
 import io
 import json
@@ -177,6 +192,46 @@ def game_take(g, line):
     if verb in g.get("refuse", {}):
         g["state"], g["result"] = "refused", g["refuse"][verb]
 
+def rel_path(p):
+    return p.split("/files/", 1)[1] if "/files/" in p else p
+
+def rel_log(line):
+    r = st["release"]
+    st["files"]["logs/ico-pc.log"] = st["files"].get("logs/ico-pc.log", "") + line + "\n"
+    m = re.search(r"menu screen -?\d+ -> (-?\d+)", line)
+    if m:
+        r["screen"] = int(m.group(1))
+
+def rel_key(code):
+    # the title's screens of a European disc: 13 New Game alone, 12 with
+    # Continue (the cursor on Continue 0, New Game 1, the Settings row 2),
+    # 9 the vibration choice, 19 the save files, 200 the Settings menu
+    r = st["release"]
+    sc = r.get("screen")
+    r.setdefault("keys", []).append([code, sc])
+    def go(to):
+        rel_log("ico_pc: [1.0 s, vsync 1, tick 1, #12 Main] menu screen %s -> %s" % (sc, to))
+    if sc == 13 and code == 62:
+        go(9)
+    elif sc == 12 and code == 20:
+        r["cursor"] = min(2, r["cursor"] + 1)
+    elif sc == 12 and code == 19:
+        r["cursor"] = max(0, r["cursor"] - 1)
+    elif sc == 12 and code == 62:
+        go({0: 19, 1: 9, 2: 200}[r["cursor"]])
+    elif sc in (19, 200) and code == 46:
+        go(12)
+    elif sc == 9 and code == 62:
+        rel_log("newgame: the screen opened: Difficulty normal (the preset), New Game+ off")
+        go(111)
+    elif sc == 111 and code == 66:
+        rel_log("newgame: start: Difficulty normal, Mirror mode off, New Game+ off")
+        rel_log("ico_pc: [2.0 s, vsync 2, tick 2, #12 Main] stage_no 1 -> 41")
+        sc2 = r["screen"]
+        rel_log("ico_pc: [2.1 s, vsync 3, tick 3, #12 Main] menu screen %s -> 55" % sc2)
+        for line in r.get("blocks", []):
+            rel_log(line)
+
 if args[:1] == ["get-state"]:
     ok = take("online", True)
     out, rc = ("device\n", 0) if ok else ("", 1)
@@ -196,9 +251,15 @@ elif args[:1] == ["install"]:
     out = "Success\n"
 elif args[:1] == ["push"]:
     st.setdefault("pushed", []).append(args[1:])
-    import hashlib
+    import base64, hashlib
     with open(args[1], "rb") as f:
-        st.setdefault("phone_sha", {})[args[2]] = hashlib.sha256(f.read()).hexdigest()
+        data = f.read()
+    st.setdefault("phone_sha", {})[args[2]] = hashlib.sha256(data).hexdigest()
+    if st.get("corrupt_push"):
+        data += b"x"
+    if "/files/" in args[2] and not args[2].endswith(".rddump"):
+        st.setdefault("files", {})[args[2].split("/files/", 1)[1]] = \
+            "b64:" + base64.b64encode(data).decode()
 elif args[:1] == ["pull"]:
     src, dst = args[1], args[2]
     rel = src.split("/files/", 1)[1] if "/files/" in src else src
@@ -226,9 +287,14 @@ elif args[:1] == ["shell"]:
     elif cmd.startswith("cat ") and "manifest.txt" in cmd:
         out = st.get("files", {}).get("remote/manifest.txt", "")
     elif cmd.startswith("grep -E "):
-        # the GPU fault lines of the app's log (the tool's own pattern)
+        # the GPU fault lines of the app's log (the tool's own pattern), and
+        # a release build's log as it grows: its next line at each read
         import shlex
         w = shlex.split(cmd)
+        r = st.get("release")
+        if r is not None and w[3].endswith("logs/ico-pc.log") and r.get("queue") and \
+                not st.get("stopped"):
+            rel_log(r["queue"].pop(0))
         text = st.get("files", {}).get(w[3].split("/files/", 1)[1], "")
         out = "".join(ln + "\n" for ln in text.splitlines() if re.search(w[2], ln))
         rc = 0 if out else 1
@@ -263,10 +329,56 @@ elif args[:1] == ["shell"]:
                                           "first_room": (g or {}).get("first_room", 0)})
         if g is not None:
             g.setdefault("pending", []).append(m.group(1))
+    elif cmd.startswith("input keyevent "):
+        if st.get("release") is not None:
+            rel_key(int(cmd.split()[2]))
+        else:
+            st.setdefault("other_shell", []).append(cmd)
+    elif cmd.startswith("stat -c "):
+        lines = []
+        for path in cmd.split()[3:]:
+            if path.startswith("2>"):
+                continue
+            rp = rel_path(path)
+            if rp in st.get("files", {}):
+                lines.append("%s %s %d" % (path, st.get("mtime", {}).get(rp, 100),
+                                           len(st["files"][rp])))
+        out = "".join(ln + "\n" for ln in lines)
+    elif cmd.startswith("ls "):
+        d = rel_path(cmd.split()[1]).rstrip("/") + "/"
+        names = sorted(k[len(d):] for k in st.get("files", {}) if k.startswith(d) and
+                       "/" not in k[len(d):])
+        out = "".join(n + "\n" for n in names)
+    elif cmd.startswith("mv "):
+        a, b = (rel_path(x) for x in cmd.split()[1:3])
+        st["files"][b] = st["files"].pop(a)
+        st.setdefault("moved", []).append([a, b])
+    elif cmd.startswith("echo ") and " > " in cmd and " mv " not in cmd:
+        m = re.match(r"echo '([^']*)' > (\S+)$", cmd)
+        st.setdefault("files", {})[rel_path(m.group(2))] = m.group(1) + "\n"
+    elif cmd.startswith("rm -f ") and "cmd-*" not in cmd:
+        for path in cmd.split()[2:]:
+            st.get("files", {}).pop(rel_path(path), None)
+        st.setdefault("removed", []).append(cmd)
     elif cmd.startswith("am start"):
         # the order seen: whether the old process was gone at the start
         st.setdefault("started_after", []).append(list(st.get("pidof_stopped", [])))
         st["stopped"] = False
+        r = st.get("release")
+        if r is not None:
+            f = st.setdefault("files", {})
+            r["starts"] = r.get("starts", 0) + 1
+            if "logs/ico-pc.log" in f:
+                f["logs/ico-pc-previous.log"] = f["logs/ico-pc.log"]
+            f["logs/ico-pc.log"] = ""
+            r["screen"] = None
+            for line in r["head"]:
+                rel_log(line.replace("@N", str(r["starts"])))
+            r["queue"] = list(r["boot"])
+            if r.get("answers"):
+                # a build whose remote answered: its status written
+                f["remote/status.txt"] = "seq=1\nend=1\n"
+                st.setdefault("mtime", {})["remote/status.txt"] = 200
         if g is not None:
             g["starts"] = g.get("starts", 0) + 1
             g["run"] = "run-%d" % g["starts"]
@@ -278,7 +390,9 @@ elif args[:1] == ["shell"]:
         st["stopped"] = True
         st["pidof_stopped"] = []
     elif cmd.startswith("mkdir"):
-        pass
+        if "rm -f" in cmd and "cmd-*" in cmd:
+            for k in [k for k in st.get("files", {}) if re.match(r"remote/cmd-\d+\.txt$", k)]:
+                del st["files"][k]
     else:
         st.setdefault("other_shell", []).append(cmd)
 with open(state_path, "w") as f:
@@ -1077,6 +1191,297 @@ def case_worst(root):
        "a build without held frames refused at once: %r" % last)
 
 
+CONFIG_TEXT = ("# ico-pc settings. Every key below is at its default; edit and restart.\n"
+               "version = 1\n\n[paths]\niso = \"\"\n\n[video]\npreset = \"enhanced\"\n"
+               "vsync = true\n  effect_softening = true\neffect_motion_blur = true # mine\n"
+               "# effect_glow_mode = \"original\"\ngamma = 50\n\n[audio]\nenabled = true\n"
+               "effect_motion_blur = true\n")
+
+
+def phone_file(f, rel):
+    """a file on the fake phone, as text"""
+    import base64
+    v = f.get()["files"].get(rel)
+    if v is None:
+        return None
+    return base64.b64decode(v[4:]).decode() if v.startswith("b64:") else v
+
+
+def case_settings(root):
+    """set: the app stopped first, the file saved under the run folder before
+    any change, only the allowed [video] keys taken, the edit read back,
+    nothing else in the file touched; restore puts the first copy back"""
+    f = Fake(root, {})
+    out = os.path.join(f.dir, "runs")
+
+    def put(**kw):
+        b = {"files": {"config.toml": CONFIG_TEXT},
+             "connect_10.0.0.5:5555": "connected to 10.0.0.5:5555"}
+        b.update(kw)
+        f.put(b)
+
+    def run(*words):
+        buf = io.StringIO()
+        with redirect_stdout(buf):
+            rc = pr.main(["--device", "10.0.0.5:5555", "--out", out, "--tick", "0.01"] +
+                         list(words), adb=f.adb())
+        text = buf.getvalue()
+        return rc, text, (text.strip().splitlines()[-1] if text.strip() else "")
+
+    put()
+    rc, text, last = run("set", "effect_motion_blur=false", "effect_softening=off",
+                         "effect_glow_mode=smooth", "--label", "s1")
+    st = f.get()
+    calls = [" ".join(c) for c in st["calls"]]
+    want = CONFIG_TEXT.replace("  effect_softening = true\n", "  effect_softening = false\n") \
+        .replace("effect_motion_blur = true # mine\n", "effect_motion_blur = false\n") \
+        .replace("gamma = 50\n", "gamma = 50\neffect_glow_mode = \"smooth\"\n")
+    ok(rc == 0 and phone_file(f, "config.toml") == want,
+       "set: the three keys changed, the absent one added at the section's end, the [audio] "
+       "key of the same name and every other line kept (%d): %r %r"
+       % (rc, last, phone_file(f, "config.toml")))
+    stop = [i for i, c in enumerate(calls) if "am force-stop" in c]
+    pull = [i for i, c in enumerate(calls) if c.startswith("pull ") and "config.toml" in c]
+    push = [i for i, c in enumerate(calls) if c.startswith("push ")]
+    ok(stop and pull and push and stop[0] < pull[0] < push[0] and
+       any(c.endswith("/files/config.toml.phone_run.tmp") for c in calls if c.startswith("push "))
+       and st.get("moved") == [["config.toml.phone_run.tmp", "config.toml"]],
+       "set: stopped, pulled, then pushed through a temporary name and moved: %s" % calls)
+    saved = [n for n in os.listdir(os.path.join(out, "s1")) if n.startswith("config-")]
+    ok(len(saved) == 1 and open(os.path.join(out, "s1", saved[0])).read() == CONFIG_TEXT and
+       "the file before saved as" in last and "read back the same" in last and
+       "effect_motion_blur true -> false" in last and "effect_glow_mode absent -> \"smooth\""
+       in last, "set: the copy before the change, the summary: %s %r" % (saved, last))
+    # refused before anything is pulled or pushed: a key outside the list, a
+    # bad value, a number off its steps, another section's key
+    for bad in ("vsync=false", "effect_motion_blur=maybe", "effect_motion_blur_strength=15",
+                "volume=1", "preset=fast", "gpu_driver=x"):
+        put()
+        rc, text, last = run("set", bad, "--label", "s2")
+        calls = [" ".join(c) for c in f.get()["calls"]]
+        ok(rc == 2 and not any(c.startswith(("pull ", "push ")) for c in calls) and
+           not any("force-stop" in c for c in calls),
+           "set %s refused before the phone is touched (%d): %r" % (bad, rc, last))
+    # restore: the oldest copy back, the file it replaces saved first
+    put(files={"config.toml": want})
+    rc, text, last = run("restore", "--label", "s1")
+    ok(rc == 0 and phone_file(f, "config.toml") == CONFIG_TEXT and "put back from" in last and
+       any(n.endswith("-before-restore.toml") for n in os.listdir(os.path.join(out, "s1"))),
+       "restore: the first copy back, the replaced file saved (%d): %r" % (rc, last))
+    rc, text, last = run("restore", "--label", "nothing-here")
+    ok(rc == 2 and "no config-<time>.toml saved" in last, "restore with no copy: %r" % last)
+    # no config.toml on the phone: nothing written
+    put(files={})
+    rc, text, last = run("set", "effect_fog=false", "--label", "s3")
+    ok(rc == 1 and "could not be pulled" in last and
+       not any(c[:1] == ["push"] for c in f.get()["calls"]),
+       "set with no file on the phone: nothing pushed: %r" % last)
+    # a read back that differs: said
+    put(corrupt_push=True)
+    rc, text, last = run("set", "effect_fog=false", "--label", "s4")
+    ok(rc == 1 and "read back is not what was written" in last, "a bad read back: %r" % last)
+    # the edit alone, on texts
+    new, done = pr.edit_video("[video]\r\neffect_fog = true\r\n[audio]\r\n",
+                              [("effect_fog", "false")])
+    ok(new == "[video]\r\neffect_fog = false\r\n[audio]\r\n" and
+       done == [("effect_fog", "true", "false")], "edit: the line's CRLF kept: %r" % new)
+    raises(lambda: pr.edit_video("[audio]\nx = 1\n", [("effect_fog", "false")]), "failed",
+           "no [video] section")
+
+
+def case_sequence(root):
+    """sequence: each step its own start in order, the rows a step, the
+    frames folder shared; an index and one summary; a GPU fault at a step's
+    start ends the sequence there with the game quit"""
+    f = Fake(root, {})
+    frames = os.path.join(f.dir, "frames")
+    os.makedirs(frames)
+    with open(os.path.join(frames, "room3-1.rddump"), "wb") as fh:
+        fh.write(fake_dump(1, "a"))
+    rows = {"room3-1.rddump": ("1,8,1,\"baseline\",0,0,30,800,8000,50.0,49.0,51.0,96,40\n",
+                               "the softening (3)")}
+
+    def put(log):
+        f.put({"game": game(frames={k: {"rows": v[0], "holds": v[1]} for k, v in rows.items()},
+                            header=FRAME_HEAD),
+               "files": {"logs/ico-pc.log": log, "remote/status.txt": "seq=1\nend=1\n",
+                         "remote/manifest.txt": "", "config.toml":
+                         "[video]\npreset = \"enhanced\"\neffect_motion_blur = false\n"},
+               "connect_10.0.0.5:5555": "connected to 10.0.0.5:5555"})
+
+    out = os.path.join(f.dir, "runs")
+
+    def run(*extra):
+        buf = io.StringIO()
+        with redirect_stdout(buf):
+            rc = pr.main(["--device", "10.0.0.5:5555", "--out", out, "--tick", "0.01", "run",
+                          "sequence", "--label", "sq", "--frames", frames] + list(extra),
+                         adb=f.adb())
+        text = buf.getvalue()
+        return rc, text, (text.strip().splitlines()[-1] if text.strip() else "")
+
+    put("log\n")
+    rc, text, last = run("--step", "frames-bench", "--step", "frames-bench:floor")
+    verbs = f.get()["game"].get("verbs", [])
+    ok(rc == 0 and verbs == ["skip-opening", "title", "bench-file room3 room3-1.rddump",
+                             "bench-run", "skip-opening", "title",
+                             "bench-file room3 room3-1.rddump", "bench-run floor"],
+       "sequence: two starts, the second step's rows (%d): %s %r" % (rc, verbs, text))
+    ok("step 1 frames-bench (sq-1-frames-bench):" in last and
+       "step 2 frames-bench:floor (sq-2-floor):" in last and
+       "the sequence's 2 steps ran: sq-1-frames-bench, sq-2-floor" in last and
+       "config.toml pulled" in last and "1 frames timed" in last and
+       "settings: preset enhanced, motion blur off, screen softening on (config.toml)" in last,
+       "sequence: one summary naming each step, its folder and its numbers: %r" % last)
+    with open(os.path.join(out, "sq-sequence.txt")) as fh:
+        idx = fh.read().splitlines()
+    ok(len(idx) == 2 and idx[1].startswith("2\tframes-bench\tfloor\tsq-2-floor\tok") and
+       os.path.isfile(os.path.join(out, "sq-2-floor", "frames", "room3-1.csv")),
+       "sequence: the index and each step's folder: %s" % idx)
+    # a malformed step refused before anything is sent
+    put("log\n")
+    rc, text, last = run("--step", "frames-bench:effects glow")
+    ok(rc == 2 and not f.get().get("sent"), "a malformed step refused: %r" % last)
+    rc, text, last = run("--step", "release-check")
+    ok(rc == 2, "release-check is not a step: %r" % last)
+    # a GPU fault at the first step's start: the sequence ends there
+    put("ico_pc: loss ladder: 1 start in a row lost the graphics device before this one\n")
+    rc, text, last = run("--step", "frames-bench", "--step", "frames-bench:floor")
+    verbs = f.get()["game"].get("verbs", [])
+    ok(rc == 1 and "FAILED (gpu-fault)" in last and "step 1 of 2 (sq-1-frames-bench)" in last
+       and "GPU fault stop:" in last and "quit" in verbs and
+       not any(v.startswith("bench-file") for v in verbs),
+       "a GPU fault ends the sequence at its first step, the game quit (%s): %r" % (verbs, last))
+
+
+REL_HEAD = [
+    "ico_pc: diagnostics: heartbeat every 2 s; the watchdog starts with the game",
+    "ico_pc: started 2026-12-02 10:00:0@N in /storage/emulated/0/Android/data/com.defnf.icopc/"
+    "files",
+    "ico_pc: version v9.9.9 (commit v9.9.8-1-gabc)",
+    "ico_pc: the run before's GPU driver lines: no GPU fault the kernel driver recovered and no "
+    "submission it refused in 10 lines",
+    "rd: vu lean: on (start-up self-test passed: 0 of 100 pixels differ)",
+    "rd: start-up checks: their times (ms of its own): blend 16.0 | 2500.5 ms in all",
+    "game: value disc_tables: tick 1, stage 1 \"logo\"; 75 rows (29657 records) read from "
+    "SCES_507.60 on the European disc at the start (the disc's own)"]
+REL_BOOT = ["ico_pc: [11.9 s, vsync 9, tick 1, #12 Main] stage_no -1 -> 1",
+            "ico_pc: [11.9 s, vsync 9, tick 1, #12 Main] menu screen -1 -> 0",
+            "ico_pc: [22.6 s, vsync 645, tick 319, #12 Main] menu screen 0 -> 55",
+            "ico_pc: [100.6 s, vsync 5317, tick 2655, #12 Main] menu screen 55 -> 12"]
+REL_BLOCKS = [
+    "window: 300 presents, 0 movie presents and 280 game frames (280 frame numbers) in 10.0 s: "
+    "30.0 presented fps, 28.0 game fps; 600 vsyncs (60.0 Hz simulated); framerate 60, present "
+    "fifo",
+    "window: perf scene: stage 41 scene (horsemen), 300 pictures (0 keep frames): 30.0 of 60.0 "
+    "fps (the game 28.0 of 30.0), bound by the GPU; the GPU's work 31.5 ms a picture",
+    "window: 290 presents, 0 movie presents and 270 game frames (270 frame numbers) in 10.0 s: "
+    "29.0 presented fps, 27.0 game fps; 600 vsyncs (60.0 Hz simulated); framerate 60, present "
+    "fifo",
+    "window: perf scene: stage 41 scene (horsemen), 290 pictures (0 keep frames): 29.0 of 60.0 "
+    "fps (the game 27.0 of 30.0), bound by the GPU; the GPU's work 33.5 ms a picture"]
+
+
+def case_release(root):
+    """release-check: a release's APK installed, the two command files left
+    before the start, the title's screens by keys from the log (the menu
+    with Continue: a wrong confirm into the Settings menu backed out of,
+    then Up and New Game), the scenes left to play, the logs pulled and read
+    by report_read.py, the proof that nothing debug answered, the game
+    stopped; a build that answers, an rc's APK and an rc's version refused"""
+    f = Fake(root, {})
+    apk = os.path.join(f.dir, "ico-pc-v9.9.9-android-arm64.apk")
+    with open(apk, "w") as fh:
+        fh.write("apk")
+    out = os.path.join(f.dir, "runs")
+
+    def put(**kw):
+        rel = {"head": REL_HEAD, "boot": REL_BOOT, "blocks": REL_BLOCKS, "cursor": 1}
+        rel.update(kw)
+        f.put({"release": rel,
+               "files": {"logs/ico-pc.log": "ico_pc: started 2026-12-01 09:00:00 in x\n"
+                         "ico_pc: version v9.9.8 (commit y)\n",
+                         "logs/last-run.txt": "end: clean\n",
+                         "remote/status.txt": "seq=9\nend=1\n", "logs/bench-1.csv": "old\n"},
+               "connect_10.0.0.5:5555": "connected to 10.0.0.5:5555"})
+
+    def run(apk_path, *extra):
+        buf = io.StringIO()
+        with redirect_stdout(buf):
+            rc = pr.main(["--device", "10.0.0.5:5555", "--out", out, "--tick", "0.01", "run",
+                          "release-check", "--label", "rel", "--apk", apk_path,
+                          "--watch-seconds", "0.05"] + list(extra), adb=f.adb())
+        text = buf.getvalue()
+        return rc, text, (text.strip().splitlines()[-1] if text.strip() else "")
+
+    put()
+    rc, text, last = run(apk)
+    st = f.get()
+    calls = [" ".join(c) for c in st["calls"]]
+    keys = [k for k, _ in st["release"].get("keys", [])]
+    ok(rc == 0, "release-check ran (%d): %s" % (rc, text))
+    ok(keys == [20, 62, 46, 19, 62, 62, 66],
+       "the keys: Down, Space into the Settings row, R back, Up, Space on New Game, Space on "
+       "the vibration choice, Enter on the New Game screen: %s" % st["release"].get("keys"))
+    inst = [i for i, c in enumerate(calls) if c.startswith("install -r")]
+    stop = [i for i, c in enumerate(calls) if "am force-stop" in c]
+    cmds = [i for i, c in enumerate(calls) if "echo '" in c and "/remote/cmd-" in c]
+    start = [i for i, c in enumerate(calls) if "am start" in c]
+    ok(inst and stop and len(cmds) == 2 and start and inst[0] < stop[0] < cmds[0] < cmds[1]
+       < start[0], "installed, stopped, the two command files, then the start: %s" % calls)
+    ok("echo '1 ping'" in calls[cmds[0]] and "echo '2 bench-run'" in calls[cmds[1]],
+       "a remote command and a bench command left")
+    ok(not any(k.startswith("remote/cmd-") for k in st["files"]) and stop[-1] > start[0],
+       "the command files removed and the game stopped at the end")
+    ok("v9.9.9 started 2026-12-02 10:00:01" in last and
+       "disc SCES_507.60 (pal): confirm cross, back triangle" in last and
+       "a new game by 7 keys (down, cross, triangle, up, cross, cross, start); stage 41" in last
+       and "nothing debug answered: no status file written, no manifest, no bench file, no "
+       "frame file, both command files (cmd-1.txt ping, cmd-2.txt bench-run) left untaken, no "
+       "remote or bench line in the log" in last and "the game quit" in last,
+       "the summary: %r" % last)
+    ok("[phone_run] start-up checks: 2500.5 ms in all" in text and
+       re.search(r"\[phone_run\]   vu lean +on \(start-up self-test passed", text) and
+       "[phone_run]   stage 41 scene horsemen: 2 blocks, GPU 32.5 / 33.5 ms, 29.5 / 29.0 fps"
+       in text and "[phone_run] the run before's GPU lines: ico_pc: the run before's GPU "
+       "driver lines: no GPU fault" in text,
+       "the report from the log by report_read.py: %r" % text)
+    dest = os.path.join(out, "rel")
+    ok(all(os.path.isfile(os.path.join(dest, n)) for n in
+           ("ico-pc.log", "ico-pc-previous.log", "last-run.txt", "release-check.txt")),
+       "the log, the run before's and the report kept: %s" % os.listdir(dest))
+    # a build whose debug path answers: the run fails, its files pulled, the game stopped
+    put(answers=True)
+    rc, text, last = run(apk)
+    ok(rc == 1 and "a debug path ANSWERED: remote/status.txt written" in last and
+       "release-check stop: 3 files pulled into" in last,
+       "a build that answers fails, its files pulled: %r" % last)
+    # an rc's APK, and an rc's version in the log: refused
+    rcapk = os.path.join(f.dir, "ico-pc-v9.9.9-rc3-android-arm64.apk")
+    with open(rcapk, "w") as fh:
+        fh.write("apk")
+    put()
+    rc, text, last = run(rcapk)
+    ok(rc == 2 and "a release candidate's" in last and
+       not any(c[:1] == ["install"] for c in f.get()["calls"]),
+       "an rc's APK refused before the install: %r" % last)
+    put(head=[h.replace("v9.9.9 ", "v9.9.9-rc3 ") for h in REL_HEAD])
+    rc, text, last = run(apk)
+    ok(rc == 2 and "a release candidate: release-check is for a release" in last and
+       not f.get()["release"].get("keys"), "an rc's version refused, no key sent: %r" % last)
+    # the menu with New Game alone: one confirm
+    put(boot=REL_BOOT[:3] + ["ico_pc: [100.6 s] menu screen 55 -> 13"])
+    rc, text, last = run(apk)
+    ok(rc == 0 and [k for k, _ in f.get()["release"]["keys"]] == [62, 62, 66],
+       "New Game alone: confirm, confirm, start (%d): %s" % (rc, f.get()["release"]["keys"]))
+    # the disc tables the drive reads, from the repository
+    t = {x["slug"]: x for x in pr.region_tables()}
+    ok(t["pal"]["layout_title_continue"] == 12 and t["pal"]["pad_confirm"] == 0x40 and
+       t["jpn"]["pad_confirm"] == 0x20 and t["jpn"]["pad_back"] == 0x40 and
+       pr.disc_table("SCUS_971.13", list(t.values()))["layout_scene"] == 51,
+       "the region tables read: %s" % sorted(t))
+
+
 def main():
     root = tempfile.mkdtemp(prefix="phone_run_test-", dir=os.getcwd())
     try:
@@ -1091,6 +1496,9 @@ def main():
         case_frames_bench(root)
         case_battery(root)
         case_worst(root)
+        case_settings(root)
+        case_sequence(root)
+        case_release(root)
     finally:
         shutil.rmtree(root, ignore_errors=True)
     print("phone_run_test: %s" % ("ok" if not fails else "%d failures" % len(fails)))

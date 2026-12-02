@@ -14,6 +14,8 @@ the status's sequence) and pulls a run's files.
   phone_run.py cmd VERB [ARG...] [--no-wait] [--timeout S]
   phone_run.py run PLAN --label LABEL [options]
   phone_run.py pull --label LABEL
+  phone_run.py set KEY=VALUE [KEY=VALUE...] [--label LABEL]
+  phone_run.py restore [--label LABEL] [--from FILE]
 
 The plans (the first measures how the game plays; the others skip game
 content and are for comparing builds on one frame, not for measuring how
@@ -88,6 +90,30 @@ the game plays):
   new-game           restart the app and play a new game to the first moment
                      of control, pressing Start through every scene (for
                      saving the start a state is made from)
+  sequence           the --step PLAN[:ROWS] given (again for each step), in
+                     order, each its own fresh start (the plan's own) with its
+                     own label <label>-<n>-<rows or plan>, --frames shared;
+                     the heat and the battery checked between steps (--cool-to
+                     waits); the first failure, a GPU fault included, ends
+                     it; each finished step's config.toml pulled and its
+                     numbers read by tools/phone_report.py; an index
+                     <label>-sequence.txt and one summary
+  release-check      a release build (no remote, no bench): --apk installed
+                     (refused when its name or the log's version is a
+                     release candidate's), a remote command file (ping) and a
+                     bench one (bench-run) left in the remote folder, the
+                     settle, the start; the title's screens to a new game by
+                     keys (adb shell input keyevent) decided from the log's
+                     stage and menu screen lines and the disc's region table
+                     (port/core/region_<disc>.c); the new game's scenes left
+                     to play --watch-seconds (600) with nothing pressed; the
+                     logs (ico-pc.log, ico-pc-previous.log, last-run*.txt) and
+                     config.toml pulled and read by tools/report_read.py (the
+                     start-up checks' time, each unit's verdict, the 10 s
+                     blocks by stage, the run before's GPU lines); the proof
+                     that nothing debug answered (no status, manifest, bench
+                     or frame file written, both command files left, no
+                     remote or bench line); the game stopped
 
 --at-from RUN (worst-capture, frames-capture): the moments (held-at) of a
 previous run's scenes.csv, each stage's --at-worst (2) seconds with the
@@ -118,6 +144,16 @@ pulled into <label>/at-gpu-fault).
 A command's wait does not count down while the status says a bench run is
 in progress (the run holds the game's pump and the command behind it);
 bench-run's own wait does.
+
+set changes [video] keys of the app's config.toml for a measurement: the
+app stopped first, the file pulled into <out>/<label>/config-<UTC
+time>.toml before any change, each key's own line rewritten (a key the
+section lacks added at its end), pushed through a temporary name and read
+back; only the keys of SET_KEYS (the measurement's keys of the file
+port/config/config.c writes: preset, show_fps, downsample, the upscaling
+rows and the effect_* rows) with their own values.  restore puts the oldest
+copy under the label back (--from FILE: that file), the file it replaces
+saved first.  Never a file outside the app's folder; no save touched.
 
 Each run prints one summary line last, "phone_run: ..." , and exits 0 when
 the plan ended as asked, 1 when it failed (the reason named: a timeout, the
@@ -958,6 +994,7 @@ def plan_new_game_through(ph, args, steps):
                         m.get("rows"), held, m.get("list")))
         if held == 0:
             break
+    steps.append(pull_config(ph, dest))
     got.append(log.path)
     return dest, got
 
@@ -1241,6 +1278,7 @@ def plan_frames_bench(ph, args, steps):
                 fh.write("\t".join("%s=%s" % (k, r[k]) for k in
                                    ("name", "kind", "number", "sha256", "bytes", "csv", "rows",
                                     "baseline", "ended", "battery_c", "holds")) + "\n")
+    steps.append(pull_config(ph, dest))
     got.append(os.path.join(dest, "frames.txt"))
     return dest, got
 
@@ -1688,13 +1726,758 @@ def plan_worst_capture(ph, args, steps):
     return dest, [os.path.join(fdir, r["name"]) for r in rows] + [log.path]
 
 
+# ------------------------------------------------------------ the app's settings
+
+CONFIG = FILES + "/config.toml"
+# the [video] keys `set` may change: the ones port/config/config.c's
+# first-run file writes that decide what a measurement is made at, each with
+# its values (a tuple of words, "bool", or (low, high, step) for a number).
+# The rest of [video] (vsync, the window, the packs, the colour rows, the
+# graphics driver) and every other section are refused.
+SET_KEYS = {
+    "preset": ("original", "enhanced", "custom"),
+    "show_fps": "bool",
+    "downsample": ("off", "box"),
+    "upscaling": ("off", "fsr1", "fsr3"),
+    "upscaling_sharpness": (0, 100, 1),
+    "upscaling_quality": ("native", "quality", "balanced", "performance"),
+    "effect_glow": "bool",
+    "effect_glow_mode": ("original", "smooth"),
+    "effect_depth_of_field": "bool",
+    "effect_softening": "bool",
+    "effect_motion_blur": "bool",
+    "effect_motion_blur_mode": ("original", "smooth"),
+    "effect_motion_blur_strength": (10, 100, 10),
+    "effect_fog": "bool",
+    "effect_cinematic_bars": "bool",
+}
+
+
+def setting_value(key, value):
+    """KEY's VALUE as config.toml writes it (true/false, a quoted word, a
+    number); PhoneError("usage") for a key or a value not allowed"""
+    if key not in SET_KEYS:
+        raise PhoneError("usage", "%s is not a [video] key set may change (it may change: %s)"
+                         % (key, ", ".join(sorted(SET_KEYS))))
+    kind = SET_KEYS[key]
+    v = value.strip().strip('"').lower()
+    if kind == "bool":
+        if v in ("true", "on", "1"):
+            return "true"
+        if v in ("false", "off", "0"):
+            return "false"
+        raise PhoneError("usage", "%s takes true or false, not %r" % (key, value))
+    if isinstance(kind[0], int):
+        lo, hi, step = kind
+        if not re.match(r"^\d+$", v) or not lo <= int(v) <= hi or (int(v) - lo) % step:
+            raise PhoneError("usage", "%s takes %d to %d in steps of %d, not %r"
+                             % (key, lo, hi, step, value))
+        return str(int(v))
+    if v not in kind:
+        raise PhoneError("usage", "%s takes %s, not %r" % (key, " or ".join(kind), value))
+    return '"%s"' % v
+
+
+def edit_video(text, changes):
+    """config.toml's text with each [video] KEY's line set to its value:
+    the key's own line rewritten (its indentation kept), a key the section
+    lacks added after the section's last line; every other line as it was.
+    (the new text, [(key, the value before or None, the value after)])"""
+    lines = text.splitlines(True)
+    start = end = None
+    for i, ln in enumerate(lines):
+        t = ln.strip()
+        if t.startswith("[") and t.endswith("]"):
+            if start is not None and end is None:
+                end = i
+            if t[1:-1].strip() == "video":
+                if start is not None:
+                    raise PhoneError("failed", "config.toml has two [video] sections: not edited")
+                start = i
+    if start is None:
+        raise PhoneError("failed", "config.toml has no [video] section (start the game once so "
+                         "it writes its file): not edited")
+    end = len(lines) if end is None else end
+    done = []
+    adds = []
+    for key, val in changes:
+        at = [i for i in range(start + 1, end)
+              if re.match(r"^\s*%s\s*=" % re.escape(key), lines[i])]
+        if len(at) > 1:
+            raise PhoneError("failed", "config.toml's [video] names %s on %d lines: not edited"
+                             % (key, len(at)))
+        if at:
+            i = at[0]
+            rhs = lines[i].split("=", 1)[1].strip()
+            if rhs.startswith('"'):
+                old = '"%s"' % rhs[1:].split('"', 1)[0]
+            else:
+                old = rhs.split("#", 1)[0].strip()
+            nl = "\r\n" if lines[i].endswith("\r\n") else ("\n" if lines[i].endswith("\n") else "")
+            indent = re.match(r"^\s*", lines[i]).group(0)
+            lines[i] = "%s%s = %s%s" % (indent, key, val, nl)
+            done.append((key, old, val))
+        else:
+            adds.append("%s = %s\n" % (key, val))
+            done.append((key, None, val))
+    if adds:
+        # after the section's last line that is not blank
+        at = end
+        while at > start + 1 and not lines[at - 1].strip():
+            at -= 1
+        if not lines[at - 1].endswith("\n"):
+            lines[at - 1] += "\n"
+        lines[at:at] = adds
+    return "".join(lines), done
+
+
+def changed_lines(before, after):
+    """the lines of after that are not before's at their place, with the
+    lines added: a check that an edit touched nothing else"""
+    import difflib
+    a, b = before.splitlines(True), after.splitlines(True)
+    out = []
+    for tag, i1, i2, j1, j2 in difflib.SequenceMatcher(a=a, b=b, autojunk=False).get_opcodes():
+        if tag == "equal":
+            continue
+        if tag == "delete" or (tag == "replace" and i2 - i1 != j2 - j1):
+            return None  # a line taken away: never an edit of ours
+        out += b[j1:j2]
+    return out
+
+
+def stamp():
+    return time.strftime("%Y%m%d-%H%M%S", time.gmtime())
+
+
+def stop_app(ph):
+    """the app stopped and its process waited for until it is gone (the
+    file is read at the app's start and written by its menus)"""
+    before = ph.pid().split()
+    ph.shell("am force-stop %s" % APP, timeout=30, check=True)
+    if before:
+        ph.wait_gone(before)
+    return before
+
+
+def config_copy(ph, folder, tag=""):
+    """the phone's config.toml pulled into folder as config-<UTC time><tag>.toml;
+    its path"""
+    os.makedirs(folder, exist_ok=True)
+    base = os.path.join(folder, "config-%s%s" % (stamp(), tag))
+    path, n = base + ".toml", 1
+    while os.path.exists(path):
+        n += 1
+        path = "%s-%d.toml" % (base, n)
+    rc, out, err = ph.run(["pull", CONFIG, path], timeout=60)
+    if rc != 0 or not os.path.isfile(path):
+        raise PhoneError("failed", "the app's config.toml could not be pulled (%s): nothing "
+                         "changed (start the game once so it writes its file)"
+                         % (err or out).strip())
+    return path
+
+
+def config_put(ph, data, folder):
+    """data written as the phone's config.toml through a temporary name in
+    the app's folder, then read back: PhoneError("failed") unless the bytes
+    read back are data's"""
+    tmp_local = os.path.join(folder, ".config-put.toml")
+    with open(tmp_local, "wb") as f:
+        f.write(data)
+    tmp = CONFIG + ".phone_run.tmp"
+    try:
+        ph.run(["push", tmp_local, tmp], timeout=60, check=True)
+        ph.shell("mv %s %s" % (tmp, CONFIG), timeout=30, check=True)
+        back = os.path.join(folder, ".config-back.toml")
+        ph.run(["pull", CONFIG, back], timeout=60, check=True)
+        with open(back, "rb") as f:
+            got = f.read()
+        os.remove(back)
+    finally:
+        os.remove(tmp_local)
+    if got != data:
+        raise PhoneError("failed", "config.toml read back is not what was written (%d bytes, "
+                         "%d expected)" % (len(got), len(data)))
+
+
+def do_set(ph, args):
+    """phone_run.py set KEY=VALUE...: the app stopped, the file saved, the
+    keys set, read back; the summary's words"""
+    changes = []
+    for kv in args.pairs:
+        k, eq, v = kv.partition("=")
+        if not eq or not k.strip():
+            raise PhoneError("usage", "a change is KEY=VALUE: %r" % kv)
+        changes.append((k.strip(), setting_value(k.strip(), v)))
+    folder = os.path.join(args.out, args.label)
+    stop_app(ph)
+    saved = config_copy(ph, folder)
+    with open(saved, "rb") as f:
+        raw = f.read()
+    text = raw.decode("utf-8", "surrogateescape")
+    new, done = edit_video(text, changes)
+    extra = changed_lines(text, new)
+    ours = set("%s = %s" % kv for kv in changes)
+    if extra is None or any(ln.strip() not in ours for ln in extra):
+        raise PhoneError("failed", "the edit would touch more than the keys asked: not written")
+    if new == text:
+        return "nothing to change (%s already as asked); the file as it was saved as %s" % (
+            ", ".join("%s = %s" % (k, v) for k, v in changes), saved)
+    config_put(ph, new.encode("utf-8", "surrogateescape"), folder)
+    return "%s; the file before saved as %s; read back the same; the app stopped (the next start " \
+           "reads it)" % (", ".join("%s %s -> %s" % (k, "absent" if o is None else o, n)
+                                    for k, o, n in done), saved)
+
+
+def do_restore(ph, args):
+    """phone_run.py restore: the oldest copy `set` saved under the label (or
+    --from FILE) put back; the file it replaces saved first"""
+    folder = os.path.join(args.out, args.label)
+    src = args.source
+    if not src:
+        copies = sorted(n for n in (os.listdir(folder) if os.path.isdir(folder) else [])
+                        if re.match(r"^config-\d{8}-\d{6}(-\d+)?\.toml$", n))
+        if not copies:
+            raise PhoneError("usage", "no config-<time>.toml saved in %s (give --from FILE)"
+                             % folder)
+        src = os.path.join(folder, copies[0])
+    if not os.path.isfile(src):
+        raise PhoneError("usage", "--from %s is not a file" % src)
+    with open(src, "rb") as f:
+        data = f.read()
+    if b"[video]" not in data:
+        raise PhoneError("usage", "%s holds no [video] section: not a config.toml" % src)
+    stop_app(ph)
+    before = config_copy(ph, folder, "-before-restore")
+    with open(before, "rb") as f:
+        if f.read() == data:
+            return "config.toml is already %s (the file saved as %s)" % (src, before)
+    config_put(ph, data, folder)
+    return "config.toml put back from %s; the file it replaced saved as %s; read back the same; " \
+           "the app stopped" % (src, before)
+
+
+def pull_config(ph, dest):
+    """the app's config.toml into a run's folder (what the run was made at:
+    tools/phone_report.py reads it); the words"""
+    rc, out, err = ph.run(["pull", CONFIG, os.path.join(dest, "config.toml")], timeout=60)
+    return "config.toml pulled" if rc == 0 else "no config.toml pulled (%s)" % (
+        (err or out).strip()[:80])
+
+
+# ------------------------------------------------------------ a sequence
+
+STEP_PLANS = ("new-game-through", "first-room-bench", "frame-file-bench", "frames-bench",
+              "frames-capture", "worst-capture", "new-game")
+
+
+def parse_steps(words):
+    """--step PLAN[:ROWS] each: [(plan, rows)]"""
+    out = []
+    for w in words:
+        plan, _, rows = w.partition(":")
+        if plan not in STEP_PLANS:
+            raise PhoneError("usage", "--step %s: a step is one of %s, with :ROWS after it"
+                             % (w, ", ".join(STEP_PLANS)))
+        if rows and not ROWS.match(rows):
+            raise PhoneError("usage", "--step %s: ROWS is one word: letters, digits and _-'():. "
+                             "joined by + or ," % w)
+        out.append((plan, rows))
+    return out
+
+
+def step_report(dest):
+    """a finished step's numbers (tools/phone_report.py over its folder):
+    the settings and the frame rate of a play-through, the frames' count of
+    a frames-bench"""
+    sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+    import phone_report
+    try:
+        r = phone_report.Run(dest)
+    except Exception as e:  # a report must not end a sequence that ran
+        return "not read (%s)" % e
+    words = []
+    if r.scenes:
+        words.append(" / ".join(phone_report.rate_lines(phone_report.rate_data(r), r.settings)))
+    else:
+        words.append("settings: " + r.settings["words"])
+    if r.frames:
+        words.append("%d frames timed" % sum(1 for f in r.frames if f["baseline"]["ms"]
+                                             is not None))
+    return "; ".join(words)
+
+
+def plan_sequence(ph, args, steps):
+    """each --step in turn, each its own fresh start (the plans' own), the
+    heat and the battery checked between them; the first failure (a GPU
+    fault included) ends the sequence; one summary"""
+    plan_steps = parse_steps(args.step)
+    if not plan_steps:
+        raise PhoneError("usage", "sequence needs --step PLAN[:ROWS] at least once")
+    if any(p == "frames-bench" for p, _ in plan_steps) and not args.frames:
+        raise PhoneError("usage", "a frames-bench step needs --frames DIR")
+    index = os.path.join(args.out, args.label + "-sequence.txt")
+    os.makedirs(args.out, exist_ok=True)
+    done = []
+    for n, (plan, rows) in enumerate(plan_steps, 1):
+        if n > 1:
+            c = cool_down(ph, args)
+            ph.log("step %d (%s): battery %s C" % (n, plan, "?" if c is None else "%.1f" % c))
+        slug = re.sub(r"[^A-Za-z0-9_.+-]", "_", rows)[:40] if rows else plan
+        sub = argparse.Namespace(**vars(args))
+        sub.label = "%s-%d-%s" % (args.label, n, slug)
+        sub.plan, sub.rows = plan, rows
+        kind = PLANS[plan][1]
+        sub.kind = args.kind if plan == "frames-bench" else (args.kind or kind or "effects")
+        sub_steps = []
+        fn = PLANS[plan][0]
+        try:
+            dest, _ = fn(ph, sub, sub_steps)
+        except PhoneError as e:
+            steps.append("step %d %s%s (%s) FAILED (%s): %s%s" % (
+                n, plan, ":" + rows if rows else "", sub.label, e.kind, e.msg,
+                "; its steps: " + "; ".join(sub_steps) if sub_steps else ""))
+            with open(index, "a") as f:
+                f.write("%d\t%s\t%s\t%s\tFAILED %s\n" % (n, plan, rows, sub.label, e.kind))
+            raise PhoneError(e.kind, "step %d of %d (%s) ended the sequence: %s"
+                             % (n, len(plan_steps), sub.label, e.msg))
+        dest = dest or os.path.join(args.out, sub.label)
+        os.makedirs(dest, exist_ok=True)
+        sub_steps.append(pull_config(ph, dest))
+        rep = step_report(dest)
+        steps.append("step %d %s%s (%s): %s; %s" % (n, plan, ":" + rows if rows else "",
+                                                    sub.label, "; ".join(sub_steps), rep))
+        done.append(sub.label)
+        with open(index, "a") as f:
+            f.write("%d\t%s\t%s\t%s\tok\t%s\n" % (n, plan, rows, sub.label, rep))
+    steps.append("the sequence's %d steps ran: %s (index %s)" % (len(done), ", ".join(done),
+                                                                 index))
+    return None, [index]
+
+
+# ------------------------------------------------------------ a release build
+
+LOGS = FILES + "/logs"
+LOG = LOGS + "/ico-pc.log"
+# the files a release build's run leaves for its report (port/platform/report.c
+# zips the same): this run's log, the run before's, and each one's end
+RELEASE_FILES = ("logs/ico-pc.log", "logs/ico-pc-previous.log", "logs/last-run.txt",
+                 "logs/last-run-previous.txt", "config.toml")
+# the keys `adb shell input keyevent` sends: SDL's Android glue
+# (SDLActivity.handleKeyEvent) hands a key from a device that is not a
+# controller to onNativeKeyDown, a keyboard key with its scancode, and the
+# game's default keyboard bindings (port/input/bindings.c default_text,
+# [input] keyboard = true) take Space for Cross, E for Circle, R for
+# Triangle, Enter for Start and the arrows for the d-pad
+KEY = {"start": 66, "cross": 62, "circle": 33, "triangle": 46, "up": 19, "down": 20, "left": 21}
+# the pad bits the region tables name for confirm and back
+PAD_KEY = {0x40: "cross", 0x20: "circle", 0x10: "triangle"}
+REGION_FIELDS = ("boot_elf", "stage_title", "pad_confirm", "pad_back", "layout_title_continue",
+                 "layout_title_new", "layout_vibe", "layout_scene", "layout_mc_files",
+                 "layout_load_files", "layout_load")
+# the log's lines the drive reads (port/platform/trace_host.c's milestones,
+# port/ui/settings_newgame.c's New Game screen, the disc's tables line)
+DRIVE_LINES = (r"stage_no -?[0-9]+ -> |menu screen -?[0-9]+ -> |^newgame: |"
+               r"^game: value disc_tables: |^ico_pc: version |^ico_pc: started ")
+RC_LABEL = re.compile(r"-rc[0-9]+")
+
+
+def region_tables(root=None):
+    """each disc's table (port/core/region_<slug>.c) read for the fields the
+    drive needs: [{slug, field: value}]"""
+    root = root or os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
+                                "port", "core")
+    out = []
+    for n in sorted(os.listdir(root)):
+        m = re.match(r"^region_(\w+)\.c$", n)
+        if not m or m.group(1) == "table":
+            continue
+        with open(os.path.join(root, n), errors="replace") as f:
+            text = f.read()
+        t = {"slug": m.group(1)}
+        for k in REGION_FIELDS:
+            v = re.search(r"\.%s\s*=\s*(\"[^\"]*\"|0x[0-9A-Fa-f]+|-?\d+)" % k, text)
+            if v:
+                w = v.group(1)
+                t[k] = w.strip('"') if w.startswith('"') else int(w, 0)
+        if all(k in t for k in REGION_FIELDS):
+            out.append(t)
+    return out
+
+
+def disc_table(boot_elf, tables):
+    """the table of the disc whose boot file the log names; tables that
+    share the name (the North American disc and its preview) must agree on
+    the drive's fields"""
+    hits = [t for t in tables if t["boot_elf"] == boot_elf]
+    if not hits:
+        raise PhoneError("failed", "the log's disc %s is none of the region tables' (%s)"
+                         % (boot_elf, ", ".join(t["boot_elf"] for t in tables)))
+    for t in hits[1:]:
+        if any(t[k] != hits[0][k] for k in REGION_FIELDS):
+            raise PhoneError("failed", "the discs %s share the boot file %s but not their screens"
+                             % (", ".join(h["slug"] for h in hits), boot_elf))
+    return hits[0]
+
+
+class LogState:
+    """where the game is, from its log's lines (DRIVE_LINES): the stage, the
+    menu screen, the New Game screen's opens and starts, the disc's boot
+    file, the version and the start's time"""
+
+    def __init__(self, text):
+        self.stage = self.screen = None
+        self.opened = self.started_ng = 0
+        self.boot_elf = self.version = self.started = None
+        for line in text.splitlines():
+            m = re.search(r"stage_no (-?\d+) -> (-?\d+)", line)
+            if m:
+                self.stage = int(m.group(2))
+                continue
+            m = re.search(r"menu screen (-?\d+) -> (-?\d+)", line)
+            if m:
+                self.screen = int(m.group(2))
+                continue
+            if line.startswith("newgame: the screen opened"):
+                self.opened += 1
+            elif line.startswith("newgame: start"):
+                self.started_ng += 1
+            elif line.startswith("game: value disc_tables: ") and self.boot_elf is None:
+                m = re.search(r"read from (\S+) on ", line)
+                self.boot_elf = m.group(1) if m else None
+            elif line.startswith("ico_pc: version ") and self.version is None:
+                self.version = line.split()[2]
+            elif line.startswith("ico_pc: started ") and self.started is None:
+                self.started = line[len("ico_pc: started "):].strip()
+
+
+class ReleaseDrive:
+    """the title's screens to a new game with keys alone, decided from the
+    log (a release build has no status): the presses of the rc remote's
+    journey (port/platform/diag179_plan.c ico_d179_journey_press) without
+    its cursor read.  The opening plays untouched to the title menu; the
+    menu with New Game alone: confirm; the menu with Continue: a move and a
+    confirm, Down first, then Up, then Down ..., Back from wherever a
+    confirm led that is not on the way (the save files, the port's Settings);
+    the vibration choice: confirm; the New Game screen: Start; the attract
+    movie once the menu was seen: Start; a boot sign held SIGN_TICKS ticks
+    before the menu was seen: Left, confirm and Start in turn.  GAP_TICKS
+    ticks between presses (a press in a screen's fade is dropped by the
+    game: the next comes after the gap); at most TRIES tries at the menu
+    with Continue."""
+
+    GAP_TICKS = 3
+    SIGN_TICKS = 30
+    TRIES = 6
+
+    def __init__(self, disc, tick=1.0):
+        self.gap = self.GAP_TICKS * tick
+        self.sign_wait = self.SIGN_TICKS * tick
+        self.d = disc
+        self.confirm = PAD_KEY[disc["pad_confirm"]]
+        self.back = PAD_KEY[disc["pad_back"]]
+        self.menu_seen = False
+        self.last = None
+        self.screen_at = None
+        self.screen_seen = None
+        self.tries = 0
+        self.move_next = True
+        self.boot_turn = 0
+        self.presses = []
+
+    def done(self, s):
+        return s.started_ng > 0 and s.stage is not None and s.stage != self.d["stage_title"]
+
+    def step(self, s, now):
+        """the key to press now (a KEY name) and why, or (None, why)"""
+        d = self.d
+        if s.screen != self.screen_seen:
+            self.screen_seen, self.screen_at = s.screen, now
+        if s.screen in (d["layout_title_continue"], d["layout_title_new"]):
+            self.menu_seen = True
+        if self.last is not None and now - self.last < self.gap:
+            return None, "the gap after a press"
+        if s.started_ng:
+            return None, "the new game began"
+        if s.opened > s.started_ng:
+            return self.press("start", "the New Game screen: start", now)
+        if s.screen == d["layout_scene"]:
+            if self.menu_seen:
+                return self.press("start", "the attract movie after the menu: start", now)
+            return None, "the opening plays"
+        if s.screen == d["layout_title_new"]:
+            return self.press(self.confirm, "the title menu with New Game alone: confirm", now)
+        if s.screen == d["layout_title_continue"]:
+            if self.move_next:
+                if self.tries >= self.TRIES:
+                    raise PhoneError("failed", "the title menu with Continue: no New Game after "
+                                     "%d tries" % self.TRIES)
+                key = "down" if self.tries % 2 == 0 else "up"
+                self.move_next = False
+                return self.press(key, "the title menu with Continue: %s" % key, now)
+            self.move_next = True
+            self.tries += 1
+            return self.press(self.confirm, "the title menu with Continue: confirm", now)
+        if s.screen == d["layout_vibe"]:
+            return self.press(self.confirm, "the vibration choice: confirm", now)
+        if self.menu_seen:
+            return self.press(self.back, "screen %s, not on the way to New Game: back"
+                              % s.screen, now)
+        if self.screen_at is not None and now - self.screen_at >= self.sign_wait:
+            key = ("left", self.confirm, "start")[self.boot_turn % 3]
+            self.boot_turn += 1
+            return self.press(key, "screen %s held %.0f s before the menu: %s"
+                              % (s.screen, now - self.screen_at, key), now)
+        return None, "the boot's screens"
+
+    def press(self, key, why, now):
+        self.last = now
+        self.presses.append((key, why))
+        return key, why
+
+
+def release_read(ph):
+    """the log's drive lines read on the phone (a LogState)"""
+    rc, out, _ = ph.shell("grep -E %s %s 2>/dev/null" % (shlex.quote(DRIVE_LINES), LOG),
+                          timeout=30)
+    return LogState(out if rc == 0 else "")
+
+
+def remote_snapshot(ph):
+    """what an rc build would write: status.txt's and manifest.txt's time and
+    size, the bench's files in logs/, the frames in remote/frames/, the
+    command files left in remote/"""
+    rc, out, _ = ph.shell("stat -c '%%n %%Y %%s' %s/status.txt %s/manifest.txt 2>/dev/null"
+                          % (REMOTE, REMOTE), timeout=30)
+    st = {}
+    for line in (out or "").splitlines():
+        w = line.split()
+        if len(w) == 3:
+            st[os.path.basename(w[0])] = (w[1], w[2])
+    bench = [n for n in ls_phone(ph, LOGS, "") if n.startswith("bench")]
+    return {"stat": st, "bench": bench, "frames": ls_phone(ph, FRAMES, ".rddump"),
+            "cmds": ls_phone(ph, REMOTE, ".txt")}
+
+
+NEGATIVE_CMDS = (("1", "ping"), ("2", "bench-run"))
+
+
+def negative_words(before, after, log_text):
+    """the proof that nothing debug answered: (answered, words)"""
+    bad, words = [], []
+    for name in ("status.txt", "manifest.txt"):
+        a, b = before["stat"].get(name), after["stat"].get(name)
+        if b is not None and b != a:
+            bad.append("remote/%s written" % name)
+    new_bench = sorted(set(after["bench"]) - set(before["bench"]))
+    if new_bench:
+        bad.append("bench files written: %s" % ", ".join(new_bench))
+    new_frames = sorted(set(after["frames"]) - set(before["frames"]))
+    if new_frames:
+        bad.append("frames written: %s" % ", ".join(new_frames))
+    left = [c for c in ("cmd-%s.txt" % i for i, _ in NEGATIVE_CMDS) if c in after["cmds"]]
+    if len(left) != len(NEGATIVE_CMDS):
+        bad.append("a command file was taken (left: %s)" % (", ".join(left) or "none"))
+    marks = [ln for ln in log_text.splitlines()
+             if ln.startswith("window: remote: ") or ln.startswith("window: bench: ")]
+    if marks:
+        bad.append("%d remote or bench lines in the log, the first: %s" % (len(marks),
+                                                                         marks[0][:120]))
+    if bad:
+        return True, "a debug path ANSWERED: " + "; ".join(bad)
+    words.append("no status file written, no manifest, no bench file, no frame file")
+    words.append("both command files (%s) left untaken" % ", ".join(
+        "cmd-%s.txt %s" % c for c in NEGATIVE_CMDS))
+    words.append("no remote or bench line in the log")
+    return False, "nothing debug answered: " + ", ".join(words)
+
+
+def release_report(dest):
+    """the run's numbers from its log alone, read by tools/report_read.py:
+    the version, the start-up checks' time, each unit's start-up verdict,
+    the 10 s blocks' GPU ms a picture and pictures a second by stage, the
+    run before's GPU fault lines; [lines]"""
+    sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+    import report_read
+    r = report_read.read_report(dest)
+    logs = [report_read.Log(n, r.files[n]) for n in report_read.run_logs(r)
+            if n == "ico-pc.log"]
+    out = []
+    if not logs:
+        return ["no ico-pc.log pulled"]
+    lg = logs[0]
+    out.append("version %s (commit %s)" % (lg.version or "?", lg.commit or "?"))
+    out.append("start-up checks: %s" % ("%.1f ms in all" % lg.u_checks[1] if lg.u_checks
+                                        else "no times line"))
+    for u in report_read.UNITS:
+        v = lg.u_verdict.get(u)
+        if v:
+            out.append("  %-20s %s" % (u, report_read.short(v[1], 120)))
+    groups, order = {}, []
+    for b in lg.blocks:
+        k = b.stage_key()
+        if k not in groups:
+            groups[k] = []
+            order.append(k)
+        groups[k].append(b)
+    out.append("10 s blocks by stage (GPU ms a picture: median, max; pictures a second shown: "
+               "median, lowest):")
+    for k in order:
+        bs = groups[k]
+        g = [b.g_c()[0] for b in bs if b.g_c()[0] is not None]
+        f = [b.shown for b in bs if b.shown is not None]
+        out.append("  stage %s %s %s: %d blocks, GPU %s / %s ms, %s / %s fps" % (
+            k[0] if k[0] is not None else "?", k[1] or "-", report_read.short(k[2] or "", 30),
+            len(bs), report_read.f1(statistics_median(g)), report_read.f1(max(g) if g else None),
+            report_read.f1(statistics_median(f)), report_read.f1(min(f) if f else None)))
+    if not lg.blocks:
+        out.append("  none")
+    text = r.files.get("ico-pc.log", "")
+    before = [ln for ln in text.splitlines() if "run before's GPU driver lines" in ln or
+              "loss ladder:" in ln]
+    out.append("the run before's GPU lines: %s" % (" | ".join(before) if before else "none"))
+    return out
+
+
+def statistics_median(xs):
+    import statistics
+    return statistics.median(xs) if xs else None
+
+
+def check_release_apk(args):
+    """release-check's APK: given, a file, its name not a release
+    candidate's"""
+    if not args.apk or not os.path.isfile(args.apk):
+        raise PhoneError("usage", "release-check needs --apk FILE (the release's APK)")
+    if RC_LABEL.search(os.path.basename(args.apk)):
+        raise PhoneError("usage", "%s is a release candidate's (-rc<N> in its name): "
+                         "release-check is for a release" % os.path.basename(args.apk))
+
+
+def plan_release_check(ph, args, steps):
+    """a release build driven with keys: the two command files left before
+    the start, the settle, the start, the title's screens with keys to a new
+    game, the scenes played --watch-seconds with nothing pressed, the logs
+    pulled, the proof that nothing debug answered, the game quit"""
+    dest = os.path.join(args.out, args.label)
+    os.makedirs(dest, exist_ok=True)
+    tables = region_tables()
+    before_run = release_read(ph).started
+    stop_app(ph)
+    # the commands an rc would take: a remote command and a bench one
+    ph.shell("mkdir -p %s && rm -f %s/cmd-*.txt %s/.cmd-*.tmp" % (REMOTE, REMOTE, REMOTE),
+             timeout=20, check=True)
+    for cid, verb in NEGATIVE_CMDS:
+        ph.shell("echo '%s %s' > %s/cmd-%s.txt" % (cid, verb, REMOTE, cid), timeout=20,
+                 check=True)
+    snap = remote_snapshot(ph)
+    threading.Event().wait(START_SETTLE_TICKS * ph.tick)
+    ph.shell("am start -n %s" % ACTIVITY, timeout=30, check=True)
+    t0 = time.monotonic()
+    tick = threading.Event()
+    s = release_read(ph)
+    while s.started is None or s.started == before_run or s.version is None:
+        if time.monotonic() - t0 > args.start_timeout:
+            raise PhoneError("timeout", "no new run's start in the log in %.0f s"
+                             % args.start_timeout)
+        tick.wait(ph.tick)
+        s = release_read(ph)
+    if RC_LABEL.search(s.version):
+        raise PhoneError("usage", "the app runs %s, a release candidate: release-check is for a "
+                         "release" % s.version)
+    steps.append("%s started %s" % (s.version, s.started))
+    ph.fault_check_phone()
+    drive = None
+    t1 = time.monotonic()
+    while True:
+        if time.monotonic() - t1 > args.scenes_timeout:
+            raise PhoneError("timeout", "the title's screens to a new game: not done in %.0f s "
+                             "(stage %s, screen %s)" % (args.scenes_timeout, s.stage, s.screen))
+        if drive is None and s.boot_elf:
+            drive = ReleaseDrive(disc_table(s.boot_elf, tables), ph.tick)
+            steps.append("disc %s (%s): confirm %s, back %s" % (
+                s.boot_elf, drive.d["slug"], drive.confirm, drive.back))
+        if drive is not None:
+            if drive.done(s):
+                break
+            key, why = drive.step(s, time.monotonic())
+            if key:
+                ph.shell("input keyevent %d" % KEY[key], timeout=20, check=True)
+                ph.log("key %s: %s (stage %s, screen %s)" % (key, why, s.stage, s.screen))
+        ph.health(None)
+        tick.wait(ph.tick)
+        s = release_read(ph)
+    steps.append("a new game by %d keys (%s); stage %s" % (
+        len(drive.presses), ", ".join(k for k, _ in drive.presses), s.stage))
+    t2 = time.monotonic()
+    while time.monotonic() - t2 < args.watch_seconds:
+        ph.health(None)
+        tick.wait(ph.tick)
+    steps.append("%.0f s of the new game's scenes with nothing pressed (stage %s at the end)"
+                 % (args.watch_seconds, release_read(ph).stage))
+    got = release_pull(ph, dest)
+    after = remote_snapshot(ph)
+    with open(os.path.join(dest, "ico-pc.log"), errors="replace") as f:
+        text = f.read()
+    answered, words = negative_words(snap, after, text)
+    steps.append(words)
+    steps.append(release_quit(ph))
+    ph.shell("rm -f %s" % " ".join("%s/cmd-%s.txt" % (REMOTE, i) for i, _ in NEGATIVE_CMDS),
+             timeout=20)
+    report = release_report(dest)
+    with open(os.path.join(dest, "release-check.txt"), "w") as f:
+        f.write("\n".join(steps + report) + "\n")
+    for ln in report:
+        print("[phone_run] " + ln, flush=True)
+    ph.fault_check_file(os.path.join(dest, "ico-pc.log"))
+    if answered:
+        raise PhoneError("failed", words)
+    steps.append("the report in %s" % os.path.join(dest, "release-check.txt"))
+    return dest, got
+
+
+def release_pull(ph, dest):
+    """the run's files (RELEASE_FILES) into dest, those that exist"""
+    os.makedirs(dest, exist_ok=True)
+    got = []
+    for rel in RELEASE_FILES:
+        local = os.path.join(dest, os.path.basename(rel))
+        rc, _, _ = ph.run(["pull", "%s/%s" % (FILES, rel), local], timeout=300)
+        if rc == 0:
+            got.append(local)
+    return got
+
+
+def release_quit(ph):
+    """the game quit (a release takes no quit command): stopped, its process
+    waited for; the words"""
+    try:
+        before = stop_app(ph)
+        return "the game quit (stopped%s)" % (", its process gone" if before else "")
+    except PhoneError as e:
+        return "the game could not be stopped (%s)" % e.msg
+
+
+def release_stop(ph, dest, what):
+    """a release-check ended early (heat, battery, a GPU fault, a failure):
+    its files pulled, the game quit; the words"""
+    try:
+        got = release_pull(ph, dest)
+        words = "%d files pulled into %s" % (len(got), dest)
+    except PhoneError as e:
+        words = "no files pulled (%s)" % e.msg
+    return "%s: %s; %s" % (what, words, release_quit(ph))
+
+
 PLANS = {"new-game-through": (plan_new_game_through, None),
          "worst-capture": (plan_worst_capture, None),
          "first-room-bench": (plan_first_room, "play3"),
          "frame-file-bench": (plan_frame_file, "room3"),
          "frames-bench": (plan_frames_bench, None),
          "frames-capture": (plan_frames_capture, None),
-         "new-game": (plan_new_game, None)}
+         "new-game": (plan_new_game, None),
+         "sequence": (plan_sequence, None),
+         "release-check": (plan_release_check, None)}
 
 
 def main(argv, adb=None):
@@ -1765,13 +2548,23 @@ def main(argv, adb=None):
                    help="--at-from: the slowest seconds a stage (by GPU ms)")
     r.add_argument("--at-gap", type=int, default=90,
                    help="--at-from: Main ticks at least between two moments of a stage")
+    r.add_argument("--step", action="append", default=[],
+                   help="sequence: a step, PLAN or PLAN:ROWS, in order (again for each step)")
+    r.add_argument("--watch-seconds", type=float, default=600.0,
+                   help="release-check: the new game's scenes played with nothing pressed")
     p = sub.add_parser("pull")
     p.add_argument("--label", required=True)
+    s2 = sub.add_parser("set")
+    s2.add_argument("pairs", nargs="+", metavar="KEY=VALUE")
+    s2.add_argument("--label", default="settings")
+    s3 = sub.add_parser("restore")
+    s3.add_argument("--label", default="settings")
+    s3.add_argument("--from", dest="source", default="")
     args = ap.parse_args(argv)
     if not args.what:
         ap.print_usage(sys.stderr)
         return 2
-    if args.what == "run" and not TOKEN.match(args.label):
+    if args.what in ("run", "set", "restore") and not TOKEN.match(args.label):
         print("phone_run: --label holds letters, digits and _.,+- alone", file=sys.stderr)
         return 2
     if args.what == "run" and args.rows and not ROWS.match(args.rows):
@@ -1803,6 +2596,10 @@ def main(argv, adb=None):
                                                   ": %s: %s" % (st.get("cmd_last_state"),
                                                                 st.get("cmd_last_result"))))
             return 0
+        if args.what in ("set", "restore"):
+            words = do_set(ph, args) if args.what == "set" else do_restore(ph, args)
+            print("phone_run: %s: %s" % (args.what, words))
+            return 0
         if args.what == "pull":
             m, got = ph.pull(os.path.join(args.out, label))
             print("phone_run: %s: %d files pulled into %s (bench run %s, %s)"
@@ -1810,8 +2607,12 @@ def main(argv, adb=None):
                      m.get("ended")))
             return 0
         fn, kind = PLANS[args.plan]
-        if args.plan != "frames-bench":
+        if args.plan not in ("frames-bench", "sequence", "release-check"):
             args.kind = args.kind or kind or "effects"
+        if args.plan == "release-check":
+            check_release_apk(args)
+        if args.plan == "sequence":
+            parse_steps(args.step)
         b0 = ph.battery()
         if b0["level"] is not None and b0["level"] < args.min_battery:
             # refused before anything is sent or installed
@@ -1832,7 +2633,12 @@ def main(argv, adb=None):
             "; %d files in %s" % (len(got), dest) if dest else ""))
         return 0
     except PhoneError as e:
-        if ph is not None and args.what == "run" and e.kind == "battery":
+        if (ph is not None and args.what == "run" and args.plan == "release-check" and
+                e.kind not in ("usage", "connection", "battery-start")):
+            # a release takes no command: its files pulled and the game stopped
+            steps.append(release_stop(ph, os.path.join(args.out, label, "at-" + e.kind),
+                                      "release-check stop"))
+        elif ph is not None and args.what == "run" and e.kind == "battery":
             steps.append(battery_stop(ph, os.path.join(args.out, label, "at-battery")))
         elif ph is not None and args.what == "run" and e.kind == "gpu-fault":
             steps.append(gentle_stop(ph, os.path.join(args.out, label, "at-gpu-fault"),
