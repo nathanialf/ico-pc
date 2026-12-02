@@ -1477,8 +1477,27 @@ def case_release(root):
     ok(rc == 0 and [k for k, _ in f.get()["release"]["keys"]] == [62, 62, 66],
        "New Game alone: confirm, confirm, start; the disc from the start's playing line "
        "(%d): %s" % (rc, f.get()["release"]["keys"]))
-    # the disc tables the drive reads, from the repository
+    # the drive alone: nothing before the game's first screen however long;
+    # a boot sign held 30 ticks: Left, confirm, Start in turn, 3 ticks apart;
+    # the opening's scene before the menu: nothing; on the Japanese disc
+    # confirm is Circle and back Cross
     t = {x["slug"]: x for x in pr.region_tables()}
+    dr = pr.ReleaseDrive(t["pal"], tick=1.0)
+    s0 = pr.LogState("")
+    ok(dr.step(s0, 0.0)[0] is None and dr.step(s0, 500.0)[0] is None,
+       "the drive: nothing before a screen")
+    s1 = pr.LogState("x stage_no -1 -> 1\nx menu screen -1 -> 7\n")
+    got = [dr.step(s1, t0)[0] for t0 in (600.0, 629.0, 630.0, 632.0, 633.0, 636.0)]
+    ok(got == [None, None, "left", None, "cross", "start"],
+       "the drive: a boot sign held 30 ticks, then Left, confirm, Start: %s" % got)
+    s2 = pr.LogState("x stage_no -1 -> 1\nx menu screen 7 -> 55\n")
+    ok(dr.step(s2, 700.0)[0] is None and dr.step(s2, 900.0)[0] is None,
+       "the drive: the opening plays untouched before the menu")
+    dj = pr.ReleaseDrive(t["jpn"], tick=1.0)
+    s3 = pr.LogState("x stage_no -1 -> 1\nx menu screen 52 -> %d\n" % t["jpn"]["layout_title_new"])
+    ok(dj.step(s3, 0.0)[0] == "circle" and (dj.confirm, dj.back) == ("circle", "cross"),
+       "the drive on the Japanese disc: confirm Circle, back Cross")
+    # the disc tables the drive reads, from the repository
     ok(t["pal"]["layout_title_continue"] == 12 and t["pal"]["pad_confirm"] == 0x40 and
        t["jpn"]["pad_confirm"] == 0x20 and t["jpn"]["pad_back"] == 0x40 and
        pr.disc_table("SCUS_971.13", list(t.values()))["layout_scene"] == 51,

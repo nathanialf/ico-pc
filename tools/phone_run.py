@@ -2164,8 +2164,9 @@ class ReleaseDrive:
     confirm, Down first, then Up, then Down ..., Back from wherever a
     confirm led that is not on the way (the save files, the port's Settings);
     the vibration choice: confirm; the New Game screen: Start; the attract
-    movie once the menu was seen: Start; a boot sign held SIGN_TICKS ticks
-    before the menu was seen: Left, confirm and Start in turn.  GAP_TICKS
+    movie once the menu was seen: Start; a boot sign (a screen of the
+    title's stage) held SIGN_TICKS ticks before the menu was seen: Left,
+    confirm and Start in turn; nothing before the game's first screen.  GAP_TICKS
     ticks between presses (a press in a screen's fade is dropped by the
     game: the next comes after the gap); at most TRIES tries at the menu
     with Continue."""
@@ -2227,6 +2228,10 @@ class ReleaseDrive:
         if self.menu_seen:
             return self.press(self.back, "screen %s, not on the way to New Game: back"
                               % s.screen, now)
+        if s.screen is None or s.stage != d["stage_title"]:
+            # the start: the graphics prepared, the shaders made (minutes on a
+            # first start), no screen of the game's yet
+            return None, "the start"
         if self.screen_at is not None and now - self.screen_at >= self.sign_wait:
             key = ("left", self.confirm, "start")[self.boot_turn % 3]
             self.boot_turn += 1
