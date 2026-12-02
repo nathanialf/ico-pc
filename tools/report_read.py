@@ -222,9 +222,20 @@ UNITS = ["vu lean", "vu pm", "one-pass blend", "discard-free twins", "fast pixel
          "const", "mask", "plain", "box", "blended sprites", "a1x", "a1x forms", "aa0 fixed",
          "aa0 rows", "aura rows", "aura alpha", "glow box", "glow band", "glow straight",
          "post lean", "menu lean", "fx straight", "sprite straight", "crack straight",
-         "fog straight", "mblur", "mblur forms"]
+         "fog straight", "mblur", "mblur forms",
+         # on in a release by the owner's ruling of 2026-12-02 (each held to its own gate, not
+         # byte-exact): the native draw (its verdict `rd: native draw: on (start-up check: ...)`,
+         # its 10 s line `rd: native draw: on: N draws ...`), the one-pass present (`rd: present:
+         # turn all: ...`, `window: turn all: ...`), the softening in the reduction, the
+         # softening's pairs (its counts in play: the a1x forms' line, "by the pairs entry")
+         "native draw", "turn all", "soft fold", "aa0 pairs"]
 _UNIT_ALT = "|".join(re.escape(u) for u in sorted(UNITS, key=len, reverse=True))
-R_UNIT_VERDICT = re.compile(r"^rd: (%s): (.+)$" % _UNIT_ALT)
+R_UNIT_VERDICT = re.compile(r"^rd: (?:present: )?(%s): (.+)$" % _UNIT_ALT)
+# the native draw's 10 s line, written by the render thread (rd_native.c replaySeen)
+R_NATIVE_TEN = re.compile(r"^rd: (native draw): (on: \d+ draws .+)$")
+# the native draw's lines that are no verdict (its parts' start lines, its keys, its modules)
+R_NATIVE_PART = re.compile(r"^rd: native draw: (shared vertices|the position-only stream|vu_native"
+                           r"|\d+ (keys|of the start-up set))")
 R_UNIT_STATE = re.compile(r"(^|: )(on|off|held|failed|not applicable)\b")
 R_UNIT_TEN = re.compile(r"^window: (%s): (.+)$" % _UNIT_ALT)
 R_UNIT_ONEPASS = re.compile(r"; (one-pass blend[ (][^;]*)")
@@ -509,7 +520,7 @@ class Log:
         if line.startswith("window: logging: "):
             self.u_in_play = True
             return
-        m = R_UNIT_TEN.match(line)
+        m = R_UNIT_TEN.match(line) or R_NATIVE_TEN.match(line)
         if m:
             e = self.u_ten.setdefault(m.group(1), [0, None])
             e[0] += 1
@@ -533,7 +544,7 @@ class Log:
         if self.u_in_play:
             return
         m = R_UNIT_VERDICT.match(line)
-        if m:
+        if m and not R_NATIVE_PART.match(line):
             states = list(R_UNIT_STATE.finditer(m.group(2)))
             if states:  # the verdict from its last state word on
                 self.u_verdict[m.group(1)] = (n, m.group(2)[states[-1].start(2):])

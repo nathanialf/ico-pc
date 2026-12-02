@@ -158,7 +158,12 @@ read from this input (...)` while the others still run.
    all`), then one row a unit a release turns on (the tool's `UNITS`): its last start-up verdict
    before the first 10 s block (`rd: <unit>: ... on|off|held|failed|not applicable ...`, from its
    last state word on) and its 10 s lines (`window: <unit>: ...`: how many blocks, the last
-   whole); the VU line's one-pass clause (`window: VU: ...; one-pass blend (...): P pairs a
+   whole). The units not exact but held to their own gates, on in a release by the owner's
+   ruling, are rows too: the native draw (its verdict `rd: native draw: on (start-up check: ...)`,
+   not its parts' lines; its 10 s line is the render thread's `rd: native draw: on: N draws
+   ...`), the one-pass present (`rd: present: turn all: ...`, `window: turn all: ...`), the
+   softening in the reduction (`soft fold`) and the softening's pairs (`aa0 pairs`: no 10 s line
+   of its own; its draws in play are the `a1x forms` line's "by the pairs entry"); the VU line's one-pass clause (`window: VU: ...; one-pass blend (...): P pairs a
    picture in one pass ... (R pairs kept two-pass a picture: <reason> <n>, ...)`) and the
    two-pass blend's draws drawn twice a picture over the blocks (`window: costs a picture:
    two-pass blend <n> draws drawn twice`). One command over a phone's ordinary log gives each
@@ -307,7 +312,8 @@ build folder over six fixtures and compares each whole output with its `.expecte
   rate is the blocks' median, 59.9 Hz;
 - `units.log`: a release's lines from a phone without dual-source blending: the device table's
   line, the two-pass blend, each unit's last start-up verdict (a later line in play not taken
-  for it), its 10 s lines, the VU line's one-pass clause in two blocks and the two-pass draws a
+  for it), its 10 s lines (the native draw's render-thread line, the one-pass present's verdict
+  under `present:`), the VU line's one-pass clause in two blocks and the two-pass draws a
   picture.
 
 Each case also names lines its output must hold, and no output may hold a section's failure line.

@@ -10,11 +10,21 @@ rd: one-pass blend: on (check: in use: the plain class; A passed over 13 cases)
 rd: count straight: on (self-test passed: 4608 texels of the count the same as shadow_count_ps's at 816x448 from 1612x720 stencil texels, by shadow_count_straight3_ps)
 rd: glow box: on (the build's default, on in a release): the glow's WORK2 into WORK0 above 1x in two passes
 rd: aa0 rows: off for the run (self-test not run: SCENE at 1x)
+rd: native draw: on: the build's default, on in a release (no test word, no device-table row on this GPU), held until its start-up check passes
+rd: native draw: shared vertices of the skinned and later-marked meshes: on (start-up check: the same bytes through them as through each corner's own value: 2 draws through them, 16 vertex invocations of 18 index values)
+rd: native draw: on (start-up check: 16 draws native, 4 in the marks form, 1 lit, 1 skinned, 1 grid, the gate held: 3 of 1160640 pixels differ, the largest by 1 levels, 0 wide, no 2 x 2 block) on SCENE 1612x720 at 1612x720 texels in 402.0 ms
+rd: native draw: 164 keys in the start-up set from its 57 reference VU keys
+rd: soft fold: the screen softening applied in the reduction (soft_fold_ps; its own pass on SCENE not drawn): on (the build's default, on in a release; start-up check passed: 1200 of 4000000 channels apart, the largest by 2 levels, the mean -0.0010 level)
+rd: present: turn all: on (self-test passed: 6 cases, at most 0 of 0 pixels differ, the largest by 0, 0 wide)
+rd: aa0 pairs: on (self-test passed: 3840 of 256x256 texels of AA0 differ, the largest by 1 level; SCENE 1612x720 at 1.98x1.61, the gate 1)
 rd: start-up checks: their times (ms of its own, the checks inside it apart; what it made): blend 14.4, one-pass blend 812.0, count straight 31.0, glow box 0.0 | 857.4 ms in all
 window: logging: 50.1 KB written to the log in the block (every thread's); the window thread's 10 s lines 4.80 ms
 window: VU: 150 draws, 11k triangles; fast pixel build off; one-pass blend (outside code 36): 96 pairs a picture in one pass (0 of code 36), 4100 triangles, 0 code 36 commands unfused, 0 of the pairs native draws' (0 triangles) (31 pairs kept two-pass a picture: not proven 31)
 window: costs a picture: two-pass blend 31.1 draws drawn twice (1.3k triangles' vertex work twice), 0.0 drawn once by the colour pass
 window: count straight: 250 of 250 shadow counts by a fixed window (250 by shadow_count_straight3_ps, 0 by _4_ps, 0 by _5_ps, 0 by _6_ps), 0 by shadow_count_ps (0 off, 0 scale, 0 form, 0 pipeline)
+rd: native draw: on: 3120 draws of mesh commands over 60 replays from the meshes' own streams: 120000 triangles submitted
+window: turn all: 600 presents drawn turned in one pass (0 with the box blit scaled, 0 with the overlay), 0 kept the turn pass
+window: soft fold: 0 pictures with the softening applied in the reduction of 600 with it, 600 drawn in its own pass (600 the reduction's GS sprite model (scale 1)); 0 owed softenings of SCENE drawn
 rd: count straight: on (a late line in play: not a start-up verdict)
 window: logging: 48.0 KB written to the log in the block (every thread's); the window thread's 10 s lines 4.70 ms
 window: VU: 148 draws, 11k triangles; fast pixel build off; one-pass blend (outside code 36): 90 pairs a picture in one pass (0 of code 36), 3900 triangles, 0 code 36 commands unfused, 0 of the pairs native draws' (0 triangles) (29 pairs kept two-pass a picture: not proven 29)

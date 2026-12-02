@@ -1,7 +1,7 @@
 report_read: units.log
 files: units.log
 == 1. identity
-units.log (22 lines):
+units.log (32 lines):
   version: v0.11.17 (commit v0.11.16-900-g0000000000)
   started: 2026-12-02 10:00:00
   platform: Android; device Android 14 (API 34), motorola moto g24 power (fogorow)
@@ -42,13 +42,17 @@ units.log: not found: no `window: diag179:` line (not the test build)
 units.log:
   device table: Mali-G52 MC2 (device 13b5:74021000; driver ID 9, version 32.1.0; Vulkan 1.1.177; Android): 8 of the table's 27 rows: tile-vendors, android, tiler, tile-phone, arm, mali, mali-g52, tile-classes
   dual-source blending: no (no dualSrcBlend: blending takes the two-pass fallback)
-  start-up checks: 857.4 ms in all (line 13)
+  start-up checks: 857.4 ms in all (line 20)
   unit                 start-up verdict                                             10 s lines
   vu lean              off (no dual-source blending: vu_np_ps made in its two-pa... none
   vu pm                off (no dual-source blending: the two-pass passes keep vu... none
   one-pass blend       on (check: in use: the plain class; A passed over 13 cases)  none
-  count straight       on (self-test passed: 4608 texels of the count the same a... 2, the last (line 22): 240 of 240 shadow counts by a fixed window (240 by shadow_count_straight3_ps, 0 by _4_ps, 0 by _5_ps, 0 by _6_ps), 0 by shadow_count_ps (0 off, 0 scale, 0 form, 0 pipeline)
+  count straight       on (self-test passed: 4608 texels of the count the same a... 2, the last (line 32): 240 of 240 shadow counts by a fixed window (240 by shadow_count_straight3_ps, 0 by _4_ps, 0 by _5_ps, 0 by _6_ps), 0 by shadow_count_ps (0 off, 0 scale, 0 form, 0 pipeline)
   aa0 rows             off for the run (self-test not run: SCENE at 1x)             none
   glow box             on (the build's default, on in a release): the glow's WOR... none
-  the VU line's one-pass clause in 2 blocks, the last (line 20): one-pass blend (outside code 36): 90 pairs a picture in one pass (0 of code 36), 3900 triangles, 0 code 36 commands unfused, 0 of the pairs native draws' (0 triangles) (29 pairs kept two-pass a picture: not proven 29)
+  native draw          on (start-up check: 16 draws native, 4 in the marks form,... 1, the last (line 25): on: 3120 draws of mesh commands over 60 replays from the meshes' own streams: 120000 triangles submitted
+  turn all             on (self-test passed: 6 cases, at most 0 of 0 pixels diff... 1, the last (line 26): 600 presents drawn turned in one pass (0 with the box blit scaled, 0 with the overlay), 0 kept the turn pass
+  soft fold            on (the build's default, on in a release; start-up check ... 1, the last (line 27): 0 pictures with the softening applied in the reduction of 600 with it, 600 drawn in its own pass (600 the reduction's GS sprite model (scale 1)); 0 owed softenings of SCENE drawn
+  aa0 pairs            on (self-test passed: 3840 of 256x256 texels of AA0 diffe... none
+  the VU line's one-pass clause in 2 blocks, the last (line 30): one-pass blend (outside code 36): 90 pairs a picture in one pass (0 of code 36), 3900 triangles, 0 code 36 commands unfused, 0 of the pairs native draws' (0 triangles) (29 pairs kept two-pass a picture: not proven 29)
   two-pass blend: draws drawn twice a picture in 2 blocks: min 29.0, median 30.1, max 31.1
