@@ -39,6 +39,7 @@ static const char *const kWhy2[RD_TD2_WHY_COUNT] = {
     [RD_TD2_WHY_OFF] = "the writes alone (ICO_RD_TAIL_DEPTH=writes or the bench's variant)",
     [RD_TD2_WHY_TEXTURED] = "a textured screen draw on SCENE at a fractional scale",
     [RD_TD2_WHY_OTHER] = "a draw on SCENE that is no screen prim",
+    [RD_TD2_WHY_TEST] = "the depth left off refused by its self-test on this device",
 };
 
 const char *rd__tail_depth_why_text(int why)
@@ -88,10 +89,11 @@ int rd__tail_depth_env(const char *env);
 /* ---------------------------------------------------------- the switch */
 
 static struct {
-    int env;   /* -2 not read */
-    int asked; /* -1 not decided */
-    int test;  /* 0 not run, 1 passed, 2 failed or not run with a reason */
-    char words[240];
+    int env;           /* -2 not read */
+    int asked;         /* -1 not decided */
+    int test;          /* 0 not run, 1 passed, 2 failed or not run with a reason */
+    bool form2Refused; /* passed, its arm without the depth apart (form 2 refused) */
+    char words[400];
     uint64_t replays, seen, writes, nodepth, passes, joined, keptOpen, keptState;
     uint64_t why[RD_TD_WHY_COUNT], why2[RD_TD2_WHY_COUNT];
     bool firstSaid, nodepthSaid, keptSaid[RD_TD_WHY_COUNT], kept2Said[RD_TD2_WHY_COUNT];
@@ -171,7 +173,7 @@ bool rd__tail_depth_on(void)
 
 bool rd__tail_depth_form2(void)
 {
-    if (!rd__tail_depth_on()) {
+    if (!rd__tail_depth_on() || s_td.form2Refused) {
         return false;
     }
     return s_tdForce >= 0 ? s_tdForce == 2 : rd__tail_depth_env(NULL) != 3;
@@ -307,7 +309,9 @@ uint32_t rd__tail_depth_scan_end(int mode, bool have, uint32_t last, uint32_t la
     s_rp.deadFrom = rd__tail_depth_dead_from(lastKept, anyTouch, s_scan.list10, false);
     s_td.replays++;
     blkAdd(&s_blk.replays, 1);
-    if (!rd__tail_depth_form2()) {
+    if (s_td.form2Refused) {
+        s_rp.why2 = RD_TD2_WHY_TEST;
+    } else if (!rd__tail_depth_form2()) {
         s_rp.why2 = RD_TD2_WHY_OFF;
     } else if (s_scan.bad > s_rp.deadFrom) {
         s_rp.why2 = s_scan.badWhy;
@@ -457,15 +461,16 @@ void rd__tail_depth_line(void)
             "it, %llu open passes joined without it; %llu draws kept on an open pass with it, "
             "%llu by their state); kept: %llu off, %llu its self-test not passed, %llu no store "
             "plan, %llu the depth read after the replay, %llu an unknown command; the depth "
-            "attached: %llu the writes alone, %llu a textured draw at a fractional scale, %llu "
-            "another draw on SCENE\n",
+            "attached: %llu the writes alone, %llu its self-test refused the depth off, %llu a "
+            "textured draw at a fractional scale, %llu another draw on SCENE\n",
             (unsigned long long)v[0], (unsigned long long)v[1], (unsigned long long)v[2],
             (unsigned long long)v[3], (unsigned long long)v[4], (unsigned long long)v[5],
             (unsigned long long)v[6], (unsigned long long)v[7],
             (unsigned long long)w[RD_TD_WHY_OFF], (unsigned long long)w[RD_TD_WHY_TEST],
             (unsigned long long)w[RD_TD_WHY_PLAN], (unsigned long long)w[RD_TD_WHY_AFTER],
             (unsigned long long)w[RD_TD_WHY_UNKNOWN], (unsigned long long)w2[RD_TD2_WHY_OFF],
-            (unsigned long long)w2[RD_TD2_WHY_TEXTURED], (unsigned long long)w2[RD_TD2_WHY_OTHER]);
+            (unsigned long long)w2[RD_TD2_WHY_TEST], (unsigned long long)w2[RD_TD2_WHY_TEXTURED],
+            (unsigned long long)w2[RD_TD2_WHY_OTHER]);
 }
 
 void rd__tail_depth_text(char *out, size_t size)
@@ -514,9 +519,11 @@ void rd__tail_depth_counts(uint64_t *replays, uint64_t *writes, uint64_t *nodept
  *      under a write)
  *   5  the pause menu's dim: black at As 76, LERP As
  * The cases: the Pixel 4 XL's 3040 x 1440 (816 x 448 GS) and SCENE's own
- * size and scale when SCENE is made and differs.  Sabotage: arm 2's bars at
- * FIX 0x7F, so their stored colour differs wherever the destination is not
- * black. */
+ * size and scale when SCENE is made and differs.  Arm 1 decides form 1 and
+ * arm 2 form 2, each against arm 0 over every texel: arm 2 apart alone keeps
+ * form 1 with form 2 refused.  Sabotage: the bars at FIX 0x7F in arms 1 and
+ * 2, so their stored colour differs wherever the destination is not black
+ * and both forms are refused. */
 #define TD_BANDS 6u
 #define TD_ARMS 3
 
@@ -559,14 +566,14 @@ static uint8_t tdLevel(uint32_t i, uint32_t seed)
 
 /* band b's state as the screen planner sees it in arm a, and its passes on
    this device */
-static int tdPasses(uint32_t b, int a, bool sabotage, RdDrawPass out[4])
+static int tdPasses(uint32_t b, int a, bool fix7f, RdDrawPass out[4])
 {
     RdStateBlock s;
     rd__reset_state_block(&s);
     s.ds.texEnabled = 0;
     s.ds.abe = 1;
     s.ds.blend = kTdBand[b].blend;
-    s.ds.blendFix = sabotage && a == 2 && b == 3 ? 0x7F : kTdBand[b].fix;
+    s.ds.blendFix = fix7f && b == 3 ? 0x7F : kTdBand[b].fix;
     s.ds.colclamp = 1;
     s.ds.colorMask = 0xF;
     s.ds.test = rd_test_from_gs(RD_TEST_Z_ALWAYS);
@@ -622,8 +629,10 @@ static void tdVerts(const TdCase *c, uint32_t b, IcoSpriteVertex v[6])
     }
 }
 
-static bool tdRun(const TdCase *c, bool sabotage, const char **why, int *bad, int *badArm,
-                  uint8_t got[4], uint8_t want[4], uint64_t *texels)
+/* bad[k], got[k], want[k]: arm k's first texel apart from arm 0's (-1 none;
+   k 1 and 2), kept from the first case that differs */
+static bool tdRun(const TdCase *c, bool sabotage, const char **why, int bad[TD_ARMS],
+                  uint8_t got[TD_ARMS][4], uint8_t want[TD_ARMS][4], uint64_t *texels)
 {
     const RhiFormat fmt = RHI_FMT_RGBA8_UNORM;
     const uint32_t usage = RHI_TEX_RENDER_TARGET | RHI_TEX_SAMPLED | RHI_TEX_COPY_SRC |
@@ -651,25 +660,46 @@ static bool tdRun(const TdCase *c, bool sabotage, const char **why, int *bad, in
         back[k] = (uint8_t *)malloc(backSize);
     }
     *why = NULL;
-    *bad = -1;
     RdDrawPass dp[TD_ARMS][TD_BANDS][4];
     int np[TD_ARMS][TD_BANDS];
+    /* arm 1's source: arm 0's passes (the walk's form 1 is arm 0's key with
+       the write off), under the sabotage arm 0's with the bars at FIX 0x7F */
+    RdDrawPass dp1[TD_BANDS][4];
+    int np1[TD_BANDS];
     if (!dst[0].id || !dst[1].id || !dst[2].id || !depth.id || !m || !vm || !back[0] || !back[1] ||
         !back[2]) {
         *why = "no memory for its targets";
     }
     for (int a = 0; !*why && a < TD_ARMS; a++) {
         for (uint32_t b = 0; !*why && b < TD_BANDS; b++) {
-            np[a][b] = tdPasses(b, a, sabotage, dp[a][b]);
+            np[a][b] = tdPasses(b, a, sabotage && a == 2, dp[a][b]);
             if (np[a][b] <= 0) {
                 *why = "the screen planner gave no pass";
             }
-            /* arm 1's keys are the ones form 1 makes of arm 0's */
-            for (int j = 0; !*why && a == 0 && j < np[a][b]; j++) {
+            if (!*why && a == 0) {
+                np1[b] = tdPasses(b, 0, sabotage, dp1[b]);
+                if (np1[b] != np[0][b]) {
+                    *why = "the screen planner gave the sabotaged bars other passes";
+                }
+            }
+            /* arm 1's keys are the ones form 1 makes of arm 0's: every pass of a band
+               with the write that writes Z is form 1's, and one does.  The two-pass
+               blend's alpha pass (rd__expand_no_dual) writes no Z: the walk leaves it
+               as it is, and so does arm 1 (it was "not of form 1's" on every device
+               without dual-source blending, the check never ran there) */
+            int zPasses = 0;
+            for (int j = 0; !*why && a == 0 && kTdBand[b].zw && j < np[a][b]; j++) {
                 RdPipeKeyInt k1 = dp[0][b][j].key;
-                if (kTdBand[b].zw && !rd__tail_depth_key_dead(&k1)) {
+                if (k1.gs.zwrite != RD_ZWRITE_ON) {
+                    continue;
+                }
+                zPasses++;
+                if (!rd__tail_depth_key_dead(&k1)) {
                     *why = "the bars' key not of form 1's";
                 }
+            }
+            if (!*why && a == 0 && kTdBand[b].zw && zPasses == 0) {
+                *why = "the bars' passes write no Z";
             }
         }
     }
@@ -754,7 +784,7 @@ static bool tdRun(const TdCase *c, bool sabotage, const char **why, int *bad, in
                         if (a == 1) {
                             /* form 1 as the walk makes it: the arm-0 key with the
                                write turned off (rd__tail_depth_key) */
-                            pass = dp[0][b][j];
+                            pass = dp1[b][j];
                             if (rd__tail_depth_key_dead(&pass.key)) {
                                 pass.key.gs.zwrite = RD_ZWRITE_OFF;
                             }
@@ -787,14 +817,17 @@ static bool tdRun(const TdCase *c, bool sabotage, const char **why, int *bad, in
                 *why = "its readback failed";
             }
         }
-        for (int k = 1; k < TD_ARMS && !*why && *bad < 0; k++) {
-            for (uint32_t i = 0; i < c->w * c->h && *bad < 0; i++) {
+        /* each arm against arm 0 on its own: its first texel apart (an arm
+           already apart in an earlier case keeps that one) */
+        for (int k = 1; k < TD_ARMS && !*why; k++) {
+            for (uint32_t i = 0; i < c->w * c->h && bad[k] < 0; i++) {
                 const uint32_t x = i % c->w, y = i / c->w;
-                memcpy(want, back[0] + (size_t)y * rp[0] + x * 4u, 4);
-                memcpy(got, back[k] + (size_t)y * rp[k] + x * 4u, 4);
-                if (memcmp(got, want, 4) != 0) {
-                    *bad = (int)i;
-                    *badArm = k;
+                const uint8_t *w0 = back[0] + (size_t)y * rp[0] + x * 4u;
+                const uint8_t *gk = back[k] + (size_t)y * rp[k] + x * 4u;
+                if (memcmp(gk, w0, 4) != 0) {
+                    bad[k] = (int)i;
+                    memcpy(want[k], w0, 4);
+                    memcpy(got[k], gk, 4);
                 }
             }
         }
@@ -830,6 +863,7 @@ static bool tdRun(const TdCase *c, bool sabotage, const char **why, int *bad, in
 bool rd__tail_depth_selftest(void)
 {
     s_td.test = 0;
+    s_td.form2Refused = false;
     s_td.words[0] = '\0';
     if (!g_rd.inited || !g_rd.hasDevice || !rd__tail_depth_asked()) {
         return true; /* not asked here: nothing made, nothing to check */
@@ -848,46 +882,66 @@ bool rd__tail_depth_selftest(void)
     const bool sabotage = rd__tail_depth_env(NULL) == 2;
     uint64_t texels = 0;
     const char *why = NULL;
-    int bad = -1, badArm = 0;
-    uint32_t badCase = 0;
-    uint8_t got[4] = {0}, want[4] = {0};
-    for (uint32_t i = 0; i < nc && !why && bad < 0; i++) {
-        badCase = i;
-        (void)tdRun(&cases[i], sabotage, &why, &bad, &badArm, got, want, &texels);
+    int bad[TD_ARMS] = {-1, -1, -1};
+    uint32_t badCase[TD_ARMS] = {0, 0, 0}, whyCase = 0;
+    uint8_t got[TD_ARMS][4] = {{0}}, want[TD_ARMS][4] = {{0}};
+    /* every case while form 1 holds: form 2's verdict needs each case too */
+    for (uint32_t i = 0; i < nc && !why && bad[1] < 0; i++) {
+        whyCase = i;
+        const int was[TD_ARMS] = {bad[0], bad[1], bad[2]};
+        (void)tdRun(&cases[i], sabotage, &why, bad, got, want, &texels);
+        for (int k = 1; k < TD_ARMS; k++) {
+            if (was[k] < 0 && bad[k] >= 0) {
+                badCase[k] = i;
+            }
+        }
     }
     /* the words carry no brackets: the tests read them up to the next ')' */
-    if (!why && bad < 0) {
+    if (!why && bad[1] < 0) {
         s_td.test = 1;
+        s_td.form2Refused = bad[2] >= 0;
+        int n;
         if (nc == 2) {
-            snprintf(s_td.words, sizeof(s_td.words),
-                     "passed: %llu texels the same at 3040x1440 and SCENE's %ux%u, six last-step "
-                     "forms each, with the depth and its writes, with the depth and no write, "
-                     "without the depth",
-                     (unsigned long long)texels, cases[1].w, cases[1].h);
+            n = snprintf(s_td.words, sizeof(s_td.words),
+                         "passed: %llu texels the same at 3040x1440 and SCENE's %ux%u, six "
+                         "last-step forms each, with the depth and its writes, with the depth "
+                         "and no write%s",
+                         (unsigned long long)texels, cases[1].w, cases[1].h,
+                         s_td.form2Refused ? "" : ", without the depth");
         } else {
-            snprintf(s_td.words, sizeof(s_td.words),
-                     "passed: %llu texels the same at 3040x1440, six last-step forms, with the "
-                     "depth and its writes, with the depth and no write, without the depth",
-                     (unsigned long long)texels);
+            n = snprintf(s_td.words, sizeof(s_td.words),
+                         "passed: %llu texels the same at 3040x1440, six last-step forms, with "
+                         "the depth and its writes, with the depth and no write%s",
+                         (unsigned long long)texels,
+                         s_td.form2Refused ? "" : ", without the depth");
         }
-        rd__log("tail depth: on (self-test %s%s)", s_td.words,
-                g_rd.noDual ? ", through the two-pass blend's passes" : "");
+        if (s_td.form2Refused && n > 0 && (size_t)n < sizeof(s_td.words)) {
+            const TdCase *c = &cases[badCase[2]];
+            snprintf(s_td.words + n, sizeof(s_td.words) - (size_t)n,
+                     "; without the depth refused: texel %d, %u %u, of case %s, %02X%02X%02X%02X "
+                     "for %02X%02X%02X%02X",
+                     bad[2], (uint32_t)bad[2] % c->w, (uint32_t)bad[2] / c->w, c->name, got[2][0],
+                     got[2][1], got[2][2], got[2][3], want[2][0], want[2][1], want[2][2],
+                     want[2][3]);
+        }
+        rd__log("tail depth: on (self-test %s%s)%s", s_td.words,
+                g_rd.noDual ? ", through the two-pass blend's passes" : "",
+                s_td.form2Refused ? ": the dead Z writes left out, the depth kept attached" : "");
     } else if (why) {
-        snprintf(s_td.words, sizeof(s_td.words), "not run: %s, case %s", why, cases[badCase].name);
+        snprintf(s_td.words, sizeof(s_td.words), "not run: %s, case %s", why, cases[whyCase].name);
         rd__log("tail depth: off for the run (self-test %s): the last step keeps SCENE's depth "
                 "and its writes",
                 s_td.words);
     } else {
-        const TdCase *c = &cases[badCase];
-        snprintf(s_td.words, sizeof(s_td.words), "failed at texel %d of case %s, arm %d", bad,
-                 c->name, badArm);
+        const TdCase *c = &cases[badCase[1]];
+        snprintf(s_td.words, sizeof(s_td.words), "failed at texel %d of case %s, arm 1", bad[1],
+                 c->name);
         rd__log("tail depth: off for the run (self-test failed at texel %d, %u %u, of case %s, "
-                "%ux%u, %s: %02X%02X%02X%02X for %02X%02X%02X%02X%s): the last step keeps "
-                "SCENE's depth and its writes",
-                bad, (uint32_t)bad % c->w, (uint32_t)bad / c->w, c->name, c->w, c->h,
-                badArm == 1 ? "the depth and no write" : "without the depth", got[0], got[1],
-                got[2], got[3], want[0], want[1], want[2], want[3],
-                sabotage ? ", ICO_RD_TAIL_DEPTH=sabotage" : "");
+                "%ux%u, the depth and no write: %02X%02X%02X%02X for %02X%02X%02X%02X%s): the "
+                "last step keeps SCENE's depth and its writes",
+                bad[1], (uint32_t)bad[1] % c->w, (uint32_t)bad[1] / c->w, c->name, c->w, c->h,
+                got[1][0], got[1][1], got[1][2], got[1][3], want[1][0], want[1][1], want[1][2],
+                want[1][3], sabotage ? ", ICO_RD_TAIL_DEPTH=sabotage" : "");
     }
     return s_td.test == 1;
 }
