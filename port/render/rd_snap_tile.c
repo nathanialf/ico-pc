@@ -9,8 +9,8 @@
  *                   then set under the composite's live quads
  *   rd__snap_tile_test_key, _comp_turn  the composite's passes: bit 7's test,
  *                   its early twin
- *   rd__snap_tile_selftest  rd_shadow_tile.c's frame off and on, byte for byte
- *                   (the file's end)
+ *   rd__snap_tile_selftest  rd_shadow_tile.c's frames (a corner, the edges)
+ *                   off and on, byte for byte (the file's end)
  *
  * Its modules (snap_tile_quad_vs, snap_tile_comp_ps and its _nodual twin)
  * are made by the self-test into g_rd.vs[RD_VS_SNAP_TILE_QUAD] and
@@ -746,10 +746,17 @@ bool rd__snap_tile_selftest(void)
     if (!g_rd.vs[RD_VS_SNAP_TILE_QUAD].id || !g_rd.fs[RD_FS_SNAP_TILE_COMP].id) {
         return snFail("not run: its shaders are not in this build or could not be made");
     }
+    /* both casters' frames: a corner (variant 0) and the edges (1).  The
+     * corner's shadow lies in the ground's top half, whose alpha MSB is set,
+     * so the composite's DATE DATM 0 writes nothing there and a wrong cull
+     * leaves SCENE's bytes as they were (ICO_RD_SNAP_TILE=sabotage passed
+     * it); the edges' bottom right caster lies under the half DATE passes,
+     * as rd_shadow_rects.c's check draws it */
     char words[sizeof(s_sn.words)];
-    const bool pass = rd__snap_tile_selftest_variant(0, words, sizeof(words));
-    if (!pass) {
-        return snFail(words);
+    for (int variant = 0; variant < 2; variant++) {
+        if (!rd__snap_tile_selftest_variant(variant, words, sizeof(words))) {
+            return snFail(words);
+        }
     }
     s_sn.test = SN_PASSED;
     snprintf(s_sn.words, sizeof(s_sn.words), "%s", words);

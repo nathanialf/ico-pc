@@ -1802,7 +1802,10 @@ and after a lost start; `ICO_RD_SNAP_TILE=0|1|sabotage` for the tests, no settin
 row `the shadow composites drawn whole on the snapshot path (...)` draws them whole.
 
 **The self-test** (`rd__snap_tile_selftest`, the start-up check `snap tiles`, the table's last):
-the tiles' frame (above) at SCENE's size with the DATE cut held off; its pipelines named by a
+the tiles' frame (above) at SCENE's size, a corner's caster then the edges' two, with the DATE cut
+held off (the corner's shadow lies under the ground's top half, whose alpha MSB DATE DATM 0
+refuses, so its frame alone cannot see a wrong cull; the edges' bottom right one can); its
+pipelines named by a
 gathering replay and made first; replayed with the tiles off and on, MSAA held off; SCENE byte for
 byte, the on replay's composite over the live tiles of a mask with dead texels. Not run (never
 failed) where it cannot draw its case: DATE's stencil path, no SCENE of the frame's size, the
