@@ -7,8 +7,9 @@ second CSV holding a shorter copy of a frame), a run with the paired columns
 whose first room is 9 ms slower and whose native draw's start-up check
 failed, a failed run with partial results (a title folder alone, a frame cut
 short, no scenes.csv, no compare blocks), a CSV with no header row, an
-empty folder, and two frames-bench runs (frames.txt) compared frame by frame
-by name.  Run with python3 -I.
+empty folder, two frames-bench runs (frames.txt) compared frame by frame
+by name, and a run's seconds under 30 pictures a second by stage with the
+frames of a frames folder that cover them (under).  Run with python3 -I.
 """
 import contextlib
 import io
@@ -383,6 +384,52 @@ def main():
     check(code == 0 and "(NOT the same bytes)" in text, "compare: another file under one name said")
     code, text = run(d + ["rows", "fbA"])
     check(code == 0 and "-- horsemen-41.rddump as room3#0" in text, "rows: a frame by its name")
+
+    # ---- under: a run's seconds under 30 by stage, covered by a frames folder
+    u = os.path.join(root, "under")
+    write(os.path.join(u, "scenes.csv"),
+          "uptime,stage_no,stage,screen,control,first_room,fps,gpu_ms,main_tick,thermal,"
+          "battery_c\n"
+          "1.0,1,opening,55,0,0,0.0,none,0,0,none\n"
+          "2.0,1,opening,55,0,0,18.5,54.70,1000,0,none\n"
+          "3.0,1,opening,55,0,0,31.0,30.00,1030,0,none\n"
+          "4.0,1,title,50,0,0,30.0,25.00,1030,0,none\n"
+          "5.0,42,scene,55,0,0,24.0,41.10,4428,0,none\n"
+          "6.0,42,scene,55,0,0,23.5,41.70,4458,0,none\n"
+          "7.0,40,scene,55,0,0,17.4,57.37,11714,0,none\n"
+          "8.0,40,scene,55,0,0,30.6,33.35,11744,0,none\n")
+    write(os.path.join(u, "frames", "manifest.tsv"),
+          "name\tkind\tstage\tnumber\teffects\tbytes\tsha256\tbuild\tcommit\tsettings\t"
+          "source\ttick\tgpu_ms\n"
+          "worst-40-11720.rddump\tdeja\t40\t11719\tx\t1\ts\tb\tc\tst\tsrc\t11720\t57.40\n"
+          "effects-4450.rddump\teffects\t42\t4450\tx\t1\ts\tb\tc\tst\tsrc\t\t\n"
+          "worst-41-4450.rddump\tboat\t41\t4450\tx\t1\ts\tb\tc\tst\tsrc\t4450\t\n")
+    code, text = run(d + ["under", u, "--frames", os.path.join(u, "frames")])
+    check(code == 0 and "stage 1   1 of 2 seconds under; GPU 54.7-54.7 ms, the worst at Main tick "
+          "1000; 0 of them covered" in text and
+          "stage 42  2 of 2 seconds under; GPU 41.1-41.7 ms, the worst at Main tick 4458; 1 of "
+          "them covered" in text and
+          "stage 40  1 of 2 seconds under" in text and
+          "overall: 4 of 6 seconds under 30.0; 2 of them covered" in text,
+          "under: the seconds under 30 by stage, a second whose tick stood still left out: %s"
+          % text)
+    lines = text.splitlines()
+    check(any(ln.split()[:4] == ["2.0", "1000", "18.5", "54.70"] and "NOT COVERED" in ln
+              for ln in lines) and
+          any(ln.split()[:2] == ["6.0", "4458"] and ln.endswith("effects-4450.rddump")
+              for ln in lines) and
+          any(ln.split()[:2] == ["5.0", "4428"] and "NOT COVERED" in ln for ln in lines) and
+          any(ln.split()[:2] == ["7.0", "11714"] and ln.endswith("worst-40-11720.rddump")
+              for ln in lines),
+          "under: each second's tick, fps, GPU ms and its covering frame (the manifest's tick, "
+          "else its number; another stage's frame does not cover): %s" % text)
+    code, text = run(d + ["--json", "under", u, "--fps", "20"])
+    j = json.loads(text) if code == 0 else {}
+    check(j.get("under") == 2 and [len(g["under"]) for g in j.get("stages", [])] == [1, 0, 1],
+          "under --fps 20: two seconds (%s)" % j.get("under"))
+    code, text = run(d + ["under", u, "--near", "0", "--frames", os.path.join(u, "frames")])
+    check(code == 0 and "overall: 4 of 6 seconds under 30.0; 1 of them covered" in text,
+          "under --near 0: a frame 6 ticks after its second covers it no more")
 
     # ---- the script itself, as run by hand
     p = subprocess.run([sys.executable, "-I", TOOL, "--dir", root, "compare", "rcA", "rcB"],

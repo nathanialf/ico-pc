@@ -10,6 +10,7 @@ standard library alone; run with `python3 -I`.
   phone_report.py [--dir DIR] [--logs DIR] [--json] rows RUN [--kind K] [--top N]
   phone_report.py [--dir DIR] [--logs DIR] [--json] compare RUN_A RUN_B
   phone_report.py [--dir DIR] [--logs DIR] [--json] history
+  phone_report.py [--dir DIR] [--json] under RUN [--fps F] [--frames DIR] [--near T]
 
 RUN is a path, or a label looked up under --dir (default $ICO_PHONE_OUT, else
 ./phone-runs, as phone_run.py writes).  --logs names a folder of extra logs:
@@ -54,6 +55,14 @@ compare: per stage the change of the median span, beyond the noise when
   gives each frame's rows' spread between the runs (|B - A|: median, 90th
   percentile, the largest): the instrument's repeatability on identical
   bytes when both runs are of one build.
+under: the seconds of the run's scenes.csv the game stepped with fewer than
+  --fps (30) pictures, by stage in the run's order: each second's uptime, Main
+  tick, pictures and GPU ms, a line a stage with its count of all its
+  seconds, its GPU range and the tick of its worst; with --frames DIR (a
+  frames folder's manifest.tsv: frames-capture, worst-capture) whether a
+  frame of that stage lies inside the second's ticks (from the row before's
+  tick, at most 30 ticks back, to its own, widened by --near ticks, 15) and
+  which.
 history: one line a run folder of DIR (one holding status.txt, scenes.csv,
   a bench CSV or ico-pc.log): label, version, commit, the first room in
   play, the lamps frame's baseline, the slowest stage (the pause left out),
@@ -335,7 +344,8 @@ def parse_scenes(path):
                     "control": r.get("control") == "1", "first_room": r.get("first_room") == "1",
                     "fps": num(r.get("fps")), "gpu_ms": num(r.get("gpu_ms")),
                     "thermal": num(r.get("thermal")), "battery_c": r.get("battery_c", ""),
-                    "stepped": stepped})
+                    "stepped": stepped, "tick": tick, "uptime": num(r.get("uptime")),
+                    "prev_tick": out[-1]["tick"] if out else None})
     return out
 
 
@@ -1080,6 +1090,99 @@ def render_history(d):
 # ------------------------------------------------------------------ main
 
 
+# ------------------------------------------------------------------ under
+
+
+def frames_manifest(folder):
+    """a frames folder's manifest.tsv (tools/phone_run.py: frames-capture,
+    worst-capture): (name, stage, tick) a frame, the tick its own column
+    where given, else the dump's frame number (a frame's number is the Main
+    tick before it in a run without a state load)"""
+    path = os.path.join(folder, "manifest.tsv")
+    out = []
+    with open(path, newline="", errors="replace") as f:
+        for r in csv.DictReader(f, delimiter="\t"):
+            tick = num(r.get("tick")) if r.get("tick") not in (None, "", "-") else num(
+                r.get("number"))
+            stage = num(r.get("stage"))
+            if tick is None or stage is None:
+                continue
+            out.append({"name": r.get("name", "?"), "stage": int(stage), "tick": int(tick)})
+    return out
+
+
+def under_data(run, fps, frames_dir=None, near=15):
+    """the seconds of the run's scenes.csv the game stepped (its Main tick
+    moved) with fewer than fps pictures, by stage in the run's order: each
+    second's uptime, Main tick, fps and GPU ms, and the frame of frames_dir
+    that covers it (same stage, its tick inside the second's ticks widened by
+    near on each side)"""
+    frames = frames_manifest(frames_dir) if frames_dir else []
+    stages, order = {}, []
+    for r in run.scenes or []:
+        if not r["stepped"] or r["fps"] is None:
+            continue
+        k = r["stage_no"]
+        if k not in stages:
+            stages[k] = {"stage": k, "seconds": 0, "under": []}
+            order.append(k)
+        g = stages[k]
+        g["seconds"] += 1
+        if r["fps"] >= fps:
+            continue
+        # the second's ticks: from the row before's (at most a second, 30
+        # ticks, back: a bench run or a load between two rows) to its own
+        lo = max(r["prev_tick"] if r["prev_tick"] is not None else r["tick"],
+                 r["tick"] - 30) - near
+        hi = r["tick"] + near
+        cover = [f["name"] for f in frames if f["stage"] == k and lo <= f["tick"] <= hi]
+        g["under"].append({"uptime": r["uptime"], "tick": int(r["tick"]), "fps": r["fps"],
+                           "gpu_ms": r["gpu_ms"], "frames": cover})
+    out = []
+    for k in order:
+        g = stages[k]
+        gpus = [u["gpu_ms"] for u in g["under"] if u["gpu_ms"] is not None]
+        g["gpu_lo"] = min(gpus) if gpus else None
+        g["gpu_hi"] = max(gpus) if gpus else None
+        worst = max(g["under"], key=lambda u: u["gpu_ms"] or 0.0) if g["under"] else None
+        g["worst_tick"] = worst["tick"] if worst else None
+        g["covered"] = sum(1 for u in g["under"] if u["frames"])
+        out.append(g)
+    n = sum(g["seconds"] for g in out)
+    u = sum(len(g["under"]) for g in out)
+    return {"run": run.label, "fps": fps, "frames_dir": frames_dir, "frames": len(frames),
+            "near": near, "stages": out, "seconds": n, "under": u,
+            "covered": sum(g["covered"] for g in out)}
+
+
+def render_under(d):
+    L = ["== %s: the seconds under %.1f pictures a second (the seconds the game stepped), by "
+         "stage%s" % (d["run"], d["fps"], "; frames of %s (%d), a second covered by a frame "
+                      "of its stage inside its ticks +-%d" % (d["frames_dir"], d["frames"],
+                                                               d["near"])
+                      if d["frames_dir"] else "")]
+    for g in d["stages"]:
+        if not g["under"]:
+            L.append("stage %-3d 0 of %d seconds under" % (g["stage"], g["seconds"]))
+            continue
+        L.append("stage %-3d %d of %d seconds under; GPU %s-%s ms, the worst at Main tick %s%s"
+                 % (g["stage"], len(g["under"]), g["seconds"], f1(g["gpu_lo"]), f1(g["gpu_hi"]),
+                    g["worst_tick"], "; %d of them covered" % g["covered"]
+                    if d["frames_dir"] else ""))
+        L.append("  %8s %8s %6s %8s  %s" % ("uptime", "tick", "fps", "gpu_ms",
+                                            "frame" if d["frames_dir"] else ""))
+        for u in g["under"]:
+            L.append("  %8s %8d %6s %8s  %s" % (f1(u["uptime"]), u["tick"], f1(u["fps"]),
+                                                f2(u["gpu_ms"]),
+                                                ", ".join(u["frames"]) if u["frames"]
+                                                else ("NOT COVERED" if d["frames_dir"] else "")))
+    L.append("overall: %d of %d seconds under %.1f%s" % (
+        d["under"], d["seconds"], d["fps"],
+        "; %d of them covered by a frame of %s" % (d["covered"], d["frames_dir"])
+        if d["frames_dir"] else ""))
+    return "\n".join(L)
+
+
 def resolve(arg, root):
     if os.path.exists(arg):
         return arg
@@ -1105,6 +1208,14 @@ def main(argv=None):
     s.add_argument("run_a")
     s.add_argument("run_b")
     sub.add_parser("history")
+    s = sub.add_parser("under")
+    s.add_argument("run")
+    s.add_argument("--fps", type=float, default=30.0,
+                   help="the seconds with fewer pictures than this (default 30)")
+    s.add_argument("--frames", help="a frames folder (its manifest.tsv): which seconds a frame "
+                                    "covers")
+    s.add_argument("--near", type=int, default=15,
+                   help="Main ticks a frame may lie outside a second's own and still cover it")
     try:
         a = ap.parse_args(argv)
     except SystemExit as e:
@@ -1141,6 +1252,15 @@ def main(argv=None):
         if a.cmd == "summary":
             d = summary_data(r)
             text = render_summary(d)
+        elif a.cmd == "under":
+            if not r.scenes:
+                print("phone_report: %s: no scenes.csv" % r.path, file=sys.stderr)
+                return 1
+            if a.frames and not os.path.isfile(os.path.join(a.frames, "manifest.tsv")):
+                print("phone_report: --frames %s: no manifest.tsv" % a.frames, file=sys.stderr)
+                return 1
+            d = under_data(r, a.fps, a.frames, a.near)
+            text = render_under(d)
         else:
             d = rows_data(r, a.kind, a.top)
             text = render_rows(d)
