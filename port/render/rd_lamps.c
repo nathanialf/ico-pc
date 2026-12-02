@@ -2877,10 +2877,6 @@ void rd_lamps_line(void)
     rd__aura_move_line();      /* the aura at the shadow break (rd_aura_move.c) */
     rd__mblur_local_line();    /* the motion blur on the local read (rd_mblur_local.c) */
     rd__zf_line();             /* the alpha-test splits, by depth first (rd_zfirst.c) */
-    rd__fog_straight_line();   /* the fog's one case by its own entry (rd_fog_straight.c) */
-    rd__glow_straight_line();  /* the paste, mask, constant fold straight (rd_glow_straight.c) */
-    rd__aa0_rows_line();       /* the softening's AA0 in two steps (rd_aa0_rows.c) */
-    rd__aura_rows_line();      /* the aura's rows at fixed taps (rd_aura_rows.c) */
     rd__count_straight_line(); /* the shadow count by a fixed window (rd_count_straight.c) */
     rd__depth_alone_line();    /* the depth copied without its stencil (rd_depth_alone.c) */
     rd__snap_tile_line();      /* the composites over the live tiles (rd_snap_tile.c) */
@@ -2889,16 +2885,6 @@ void rd_lamps_line(void)
     rd__glow_box_line();       /* the glow's reduction in two passes (rd_glow_box.c) */
     rd__glow_band_line();      /* the glow's rows over the lamps' rows (rd_glow_band.c) */
     rd__aura_alpha_line();     /* the aura's AURA_WORK into WORK0 at fixed taps (rd_aura_alpha.c) */
-    rd__adrop_line();          /* the composites' alpha passes not drawn (rd_alpha_drop.c) */
-    rd__volume_fs_line();      /* the volumes' stencil-only entry (rd_volume_fs.c) */
-    rd__comp_spec_line();      /* the shadow composites' own entry (rd_comp_spec.c) */
-    rd__vl_line();             /* list 0's lean pixel entries (rd_vu_lean.c) */
-    rd__fog_early_line();      /* the fog inside SCENE's pass (rd_fog_early.c) */
-    rd__turn_all_line();       /* the present turned in one pass (rd_turn_all.c) */
-    rd__mblur_pass_line();     /* the motion blur in SCENE's open pass (rd_mblur_pass.c) */
-    rd__aura_move_line();      /* the aura at the shadow break (rd_aura_move.c) */
-    rd__mblur_local_line();    /* the motion blur on the local read (rd_mblur_local.c) */
-    rd__zf_line();             /* the alpha-test splits, by depth first (rd_zfirst.c) */
     uint64_t v[9];
     uint64_t *const src[9] = {&s_sum.areas,      &s_sum.whole,  &s_sum.pads,
                               &s_sum.areaTexels, &s_sum.texels, &s_sum.clear,
