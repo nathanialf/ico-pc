@@ -742,9 +742,9 @@ def case_title_held(root):
                                                               "70.0"]])))
     rc, text, last = run("rc16", "--scenes-timeout", "0.5")
     calls = [" ".join(c) for c in f.get()["calls"]]
-    ok(rc == 1 and "FAILED (timeout)" in last and "the app left running as it is, not stopped"
+    ok(rc == 1 and "FAILED (timeout)" in last and "the app as it was at the failure"
        in last and "pulled into" in last,
-       "a timeout exits 1, says the app was left running: %r" % last)
+       "a timeout exits 1, says the app was stopped after its files were taken: %r" % last)
     ok("[phone_run] the last status:" in text and "  stage=scene" in text,
        "the last status printed whole: %r" % text)
     ok(sum("am force-stop" in c for c in calls) == 1, "the app not stopped after the failure")

@@ -1837,9 +1837,14 @@ def main(argv, adb=None):
         elif ph is not None and args.what == "run" and e.kind == "gpu-fault":
             steps.append(gentle_stop(ph, os.path.join(args.out, label, "at-gpu-fault"),
                                      "GPU fault stop", "the game quit, no new start"))
+        elif ph is not None and args.what == "run" and e.kind == "warm":
+            # too warm outside a bench run too: never left drawing unattended
+            steps.append(gentle_stop(ph, os.path.join(args.out, label, "at-warm"),
+                                     "heat stop", "the game quit so the phone can cool"))
         elif ph is not None and args.what == "run" and e.kind not in ("usage", "connection",
                                                                       "battery-start"):
             steps.append(left_as_it_is(ph, os.path.join(args.out, label, "at-failure")))
+            steps.append(stop_after_failure(ph))
         print("phone_run: %s %s: FAILED (%s): %s%s" % (label, getattr(args, "plan", args.what),
                                                        e.kind, e.msg,
                                                        "; after: " + "; ".join(steps)
@@ -1891,6 +1896,27 @@ def gentle_stop(ph, dest, what, quit_words):
     return what + ": " + "; ".join(words)
 
 
+def stop_after_failure(ph):
+    """after a failed run's status and files are taken: the game quit (its
+    own quit first, then a force stop), so the phone is not left drawing at
+    full load with nobody watching; the words for the summary"""
+    try:
+        ph.guard = False
+        if not ph.pid():
+            return "no game process left"
+        try:
+            ph.send(["quit"])
+            ph.wait(lambda s: not ph.pid(), "the game to close", 30, running=False)
+        except PhoneError:
+            pass
+        if ph.pid():
+            ph.shell("am force-stop %s" % APP, timeout=30)
+            return "then the game stopped (it did not close by its quit)"
+        return "then the game quit"
+    except PhoneError as e2:
+        return "the game could not be stopped (%s)" % e2.msg
+
+
 def left_as_it_is(ph, dest):
     """a failed run: the app is not stopped (the game stays where it is, a
     bench run in progress ends by itself); its last status printed whole and
@@ -1904,7 +1930,7 @@ def left_as_it_is(ph, dest):
         print("[phone_run] the last status:\n" +
               "\n".join("  %s=%s" % (k, v) for k, v in sorted(st.items()) if k != "paths"),
               flush=True)
-    words = "the app left running as it is, not stopped (last status: %s)" % brief(st)
+    words = "the app as it was at the failure (last status: %s)" % brief(st)
     try:
         m, _ = ph.pull(dest, check=False)
         words += "; the latest bench run's files (run %s, %s) pulled into %s" % (
