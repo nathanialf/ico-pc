@@ -13,7 +13,10 @@ their switch from here and check what they built with it:
     check_rc_text.py --label LABEL FILE...  an rc label: every FILE holds the
                                             text; any other label (or ""):
                                             no FILE holds it
-    check_rc_text.py --expect present|absent FILE...
+    check_rc_text.py [--headless] --expect present|absent FILE...
+                                            --headless: the program has no
+                                            renderer (CMake ICO_HEADLESS), so
+                                            NATIVE_ON_MARK is not asked of it
     check_rc_text.py --diag present|absent FILE...
                                             issue 179's test build's marks
                                             (DIAG_MARKS) in every FILE, or in
@@ -55,7 +58,8 @@ which only that rc variant holds. Both checks (absent and present) also
 ask every FILE for the native draw's release start line (NATIVE_ON_MARK:
 the native draw is on by default in a release and a release candidate
 alike, the owner's ruling of 2026-12-02, so a program without that line
-lacks the release's default); the selftest checks the sources of the four
+lacks the release's default), except a headless program (--headless: no
+renderer is linked, so no renderer's line is in it); the selftest checks the sources of the four
 units the ruling turned on in a release (RELEASE_ON_UNITS) give their
 release words outside any #if ICO_RC_TOOLS and their default macros 1 in
 every build. The rc bench's hooks a release links by
@@ -198,7 +202,9 @@ def hits(path, utf16, keys=None):
     return [path] if any(k in data for k in keys) else []
 
 
-def check(expect, files):
+def check(expect, files, renderer=True):
+    """renderer False: the program links no renderer (a headless build), so the
+    native draw's start line is not asked of it"""
     bad = 0
     for path in files:
         if not os.path.isfile(path):
@@ -206,7 +212,7 @@ def check(expect, files):
             bad += 1
             continue
         h = hits(path, utf16=expect == "absent")
-        if not hits(path, False, [NATIVE_ON_MARK.encode("utf-8")]):
+        if renderer and not hits(path, False, [NATIVE_ON_MARK.encode("utf-8")]):
             print("check_rc_text: FAIL: %s lacks the native draw's start line \"%s\": the "
                   "native draw is on by default in a release and a release candidate alike"
                   % (path, NATIVE_ON_MARK))
@@ -403,6 +409,9 @@ def selftest():
         ok(check("absent", [os.path.join(d, "missing")]) == 1, "a missing file fails")
         ok(check("absent", [bare]) == 1 and check("present", [bare]) == 1,
            "a program without the native draw's release start line fails both checks")
+        ok(check("absent", [bare], renderer=False) == 0 and
+           check("absent", [marked], renderer=False) == 1,
+           "a headless program is not asked for the native draw's line, the rest still is")
         ok(hits(plain, True) == [] and hits(zout, True) == [],
            "the native draw's release start line is no rc mark")
         me = os.path.abspath(__file__)
@@ -434,6 +443,10 @@ def selftest():
        "strings_en.c's row text is inside #if ICO_RC_TOOLS")
     # the switch is off unless asked for, and asked for by the label alone
     cm = read("CMakeLists.txt")
+    ok(re.search(r"if\(ICO_HEADLESS\)\s*set\(_ico_rc_headless --headless\)", cm) is not None and
+       "${_ico_rc_headless} --expect ${_ico_rc_expect}" in cm,
+       "CMakeLists.txt: rc_tools_binary passes --headless for a headless ico_pc (no renderer, "
+       "no native draw's line)")
     ok(re.search(r'option\(ICO_RC_TOOLS "[^"]*" OFF\)', cm) is not None,
        "CMakeLists.txt: option(ICO_RC_TOOLS ... OFF)")
     ok('MATCHES "-rc[0-9]+$"' in cm, "CMakeLists.txt refuses ICO_RC_TOOLS with a release label")
@@ -678,6 +691,9 @@ def main(argv):
         return check("present" if is_rc(argv[1]) else "absent", argv[2:])
     if len(argv) >= 3 and argv[0] == "--expect" and argv[1] in ("present", "absent"):
         return check(argv[1], argv[2:])
+    if len(argv) >= 4 and argv[:2] == ["--headless", "--expect"] and \
+            argv[2] in ("present", "absent"):
+        return check(argv[2], argv[3:], renderer=False)
     if len(argv) >= 3 and argv[0] == "--diag" and argv[1] in ("present", "absent"):
         return check_diag(argv[1], argv[2:])
     if len(argv) >= 3 and argv[0] == "--dry" and argv[1] in ("present", "absent"):

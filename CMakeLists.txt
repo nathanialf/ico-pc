@@ -581,9 +581,15 @@ if(Python3_FOUND)
         else()
             set(_ico_rc_expect absent)
         endif()
+        # a headless ico_pc links no renderer, so the native draw's start line
+        # the checker asks of every program with one is not in it
+        set(_ico_rc_headless "")
+        if(ICO_HEADLESS)
+            set(_ico_rc_headless --headless)
+        endif()
         add_test(NAME rc_tools_binary
                  COMMAND "${Python3_EXECUTABLE}" -I "${CMAKE_SOURCE_DIR}/tools/check_rc_text.py"
-                         --expect ${_ico_rc_expect} "$<TARGET_FILE:ico_pc>")
+                         ${_ico_rc_headless} --expect ${_ico_rc_expect} "$<TARGET_FILE:ico_pc>")
     endif()
 endif()
 
