@@ -218,9 +218,16 @@ static void blkAdd(uint64_t *v, uint64_t n)
 
 static void stateLine(void)
 {
+    /* without dual-source blending: the form it draws, so a release log of
+       that device says it (no destination read; the carry is one pass) */
+    const bool nd = g_rd.hasDevice && !rhi_limits()->dualSourceBlend;
     rd__log("vu lean: list 0's no-planes passes by lean entries (vu_np_lean_nd_ps without a "
             "discard and with early fragment tests, vu_np_lean_s_ps, vu_np_lean_a_ps and "
-            "vu_np_lean_b_ps, each with its _fba form, one module a state): %s",
+            "vu_np_lean_b_ps, each with its _fba form, one module a state%s): %s",
+            nd ? "; no dual-source blending: their twenty _nodual role modules against "
+                 "vu_np_ps_nodual, the single pass, the colour pass that is also the one-pass "
+                 "blend's carry (one pass) and the alpha pass, no destination read"
+               : "",
             s_vl.why);
 }
 
@@ -328,15 +335,15 @@ void rd__vl_init(void)
     } else if (!g_rd.hasDevice) {
         s_vl.state = VL_OFF;
         snprintf(s_vl.why, sizeof(s_vl.why), "off (no device)");
-    } else if (!g_rd.fs[RD_FS_VU_NP].id) {
-        /* without dual-source blending only vu_np_ps_nodual is made: list 0's
-           passes draw through it (rd_pixel_plan.c rd__vu_np_made), and this
-           unit's start waits on vu_np_ps itself */
+    } else if (!rd__vu_np_made() || (rhi_limits()->dualSourceBlend && !g_rd.fs[RD_FS_VU_NP].id)) {
+        /* vu_np_ps made in neither build (no pass for them), or a device
+           with dual-source blending without its dual-source build.  Without
+           the feature only vu_np_ps_nodual is made (rd_pixel_plan.c
+           rd__vu_np_made): its passes are the two-pass ones, which the
+           twenty two-pass modules take (makeModules), the one-pass blend's
+           carry among them (the colour role's module, one pass) */
         s_vl.state = VL_OFF;
-        snprintf(s_vl.why, sizeof(s_vl.why), "%s",
-                 rd__vu_np_made() ? "off (no dual-source blending: vu_np_ps made in its two-pass "
-                                    "build alone, the passes drawn by vu_np_ps_nodual)"
-                                  : "off (vu_np_ps not loaded: no pass for them)");
+        snprintf(s_vl.why, sizeof(s_vl.why), "off (vu_np_ps not loaded: no pass for them)");
     } else if (s_vl.env == 1 || s_vl.env == 4) {
         /* the tests' words that need the modules now: =1 (on without the
            self-test) and =leak (the mutant) */

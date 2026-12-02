@@ -772,8 +772,8 @@ ico_add_shader(fx_aura_rows24_ps aura_rows.hlsl fx_aura_rows_fixed_ps fragment
 # subtractive blends, the factor As (pm) or FIX (pmfix), and with ICO_VU_LEAN_LOD the GS levels
 # (lod); the lamps' light, the effects' meshes; port/render/rd_vu_pm.c, behind its start-up
 # self-test against vu_np_ps), one module a state combination by the alpha test's form (nd, s, a,
-# b as the lean entries'); dual-source blending only (no _nodual build: the two-pass device keeps
-# vu_np_ps_nodual)
+# b as the lean entries'), each with its _nodual build (an add or subtract is one pass without
+# dual-source blending: vu_dual_out_f's premultiplied c0 alone, the device without the feature)
 foreach(_pm pm:1 pmfix:2)
     string(REGEX REPLACE ":.*" "" _pn "${_pm}")
     string(REGEX REPLACE ".*:" "" _pv "${_pm}")
@@ -792,13 +792,18 @@ foreach(_pm pm:1 pmfix:2)
             ico_add_shader(vu_np_${_pn}${_ln}_${_n}_ps vu_prelit.hlsl vu_ps fragment
                            DEFINES ICO_VU_NO_PLANES=1 ICO_VU_LEAN=1 ICO_VU_LEAN_FORM=${_f}
                            ICO_VU_LEAN_FBA=0 ICO_VU_LEAN_PM=${_pv} ICO_VU_LEAN_LOD=${_lod} ${_x})
+            ico_add_shader(vu_np_${_pn}${_ln}_${_n}_ps vu_prelit.hlsl vu_ps fragment
+                           DEFINES ICO_VU_NO_PLANES=1 ICO_VU_LEAN=1 ICO_VU_LEAN_FORM=${_f}
+                           ICO_VU_LEAN_FBA=0 ICO_VU_LEAN_PM=${_pv} ICO_VU_LEAN_LOD=${_lod} ${_x}
+                           ICO_NO_DUAL=1 SUFFIX _nodual)
         endforeach()
     endforeach()
 endforeach()
 # vu_ps's premultiplied lean entries on the GS levels (the same build with the attribute planes: a
 # reference pass on a texture with GS levels keeps them at every scale, port/render/rd_pixel_plan.c),
 # one module a state combination by the alpha test's form (s, a, b: never a native draw's, so no
-# nd); port/render/rd_vu_pm.c, behind its start-up self-test against vu_ps; dual-source blending only
+# nd); port/render/rd_vu_pm.c, behind its start-up self-test against vu_ps; each with its _nodual
+# build, as above
 foreach(_pm pm:1 pmfix:2)
     string(REGEX REPLACE ":.*" "" _pn "${_pm}")
     string(REGEX REPLACE ".*:" "" _pv "${_pm}")
@@ -808,6 +813,9 @@ foreach(_pm pm:1 pmfix:2)
         ico_add_shader(vu_${_pn}_lod_${_n}_ps vu_prelit.hlsl vu_ps fragment
                        DEFINES ICO_VU_LEAN=1 ICO_VU_LEAN_FORM=${_f} ICO_VU_LEAN_FBA=0
                        ICO_VU_LEAN_PM=${_pv} ICO_VU_LEAN_LOD=1)
+        ico_add_shader(vu_${_pn}_lod_${_n}_ps vu_prelit.hlsl vu_ps fragment
+                       DEFINES ICO_VU_LEAN=1 ICO_VU_LEAN_FORM=${_f} ICO_VU_LEAN_FBA=0
+                       ICO_VU_LEAN_PM=${_pv} ICO_VU_LEAN_LOD=1 ICO_NO_DUAL=1 SUFFIX _nodual)
     endforeach()
 endforeach()
 # the pause menu's textured screen draws by straight-line entries of their own (menu_lean.hlsl:

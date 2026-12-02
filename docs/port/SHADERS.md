@@ -206,13 +206,15 @@ take from either ([RENDER.md](PIPELINES.md#the-vertex-and-triangle-pre-passes)).
   [RENDER_PERF_2.md](RENDER_PERF_2.md#the-scenes-own-fragments-by-lean-entries)).
 - the premultiplied lean entries of `vu_np_ps` (the same build with `ICO_VU_LEAN_PM` 1, the factor
   As, or 2, the factor FIX, and `ICO_VU_LEAN_LOD` 0 or 1, the GS levels): `vu_np_pm[fix][_lod]_<form>_ps`
-  for the forms `nd`, `s`, `a` and `b`, sixteen modules, dual-source blending only: the additive
+  for the forms `nd`, `s`, `a` and `b`, sixteen modules, each with its `_nodual` build (an add or a
+  subtract is one pass without dual-source blending; the device without the feature): the additive
   and subtractive VU draws (the lamps' light, the effects' meshes) with their words held as
   constants (`port/render/rd_vu_pm.c`,
   [RENDER_PERF_2.md](RENDER_PERF_2.md#the-premultiplied-vu-draws-by-lean-entries)); and `vu_ps`'s
   build of the same on the GS levels (the planes kept: `ICO_VU_LEAN_LOD` 1 without
-  `ICO_VU_NO_PLANES`), `vu_pm[fix]_lod_<form>_ps` for `s`, `a` and `b`, six modules: a reference
-  pass on a texture with GS levels, which keeps its planes at every scale.
+  `ICO_VU_NO_PLANES`), `vu_pm[fix]_lod_<form>_ps` for `s`, `a` and `b`, six modules and their
+  `_nodual` builds: a reference pass on a texture with GS levels, which keeps its planes at every
+  scale.
 - their early builds (`ICO_VU_EARLY`: `[earlydepthstencil]` on an entry that keeps its discard):
   the `s`, `a` and `b` forms of the sixteen above as `vu_early_pm[fix][_lod]_<form>_ps` and of
   `vu_ps`'s six as `vu_early_planes_pm[fix]_lod_<form>_ps`, eighteen modules, dual-source blending
@@ -1077,7 +1079,7 @@ executable): `tools/spirv_to_glsl.py` runs
 `SKIP_SPIRV_CROSS=1`; [THIRD_PARTY.md](../THIRD_PARTY.md)); nothing of it is linked or shipped.
 `embed_shaders.py` deflates each file (zlib) into the table's `glsl` column, with the text length in
 `glsl_text_len`; the backend inflates it with `rhi_gl_inflate_glsl` (`port/rhi/gl/gl_glsl.c`, miniz)
-when it creates the shader. The deflated GLSL of the 400 translatable modules (452 entries, less the 21 below and the 31
+when it creates the shader. The deflated GLSL of the 422 translatable modules (474 entries, less the 21 below and the 31
 compute builds) is about 2.0 MB.
 
 **The binding map** (observed on the compiled modules; the SPIR-V numbers carry over unchanged):
@@ -1124,7 +1126,7 @@ the same way into `rhi_test_glsl.h`.
 
 | test | checks |
 | --- | --- |
-| `shaders_table` (`port/shaders/test/shaders_table_test.c`) | every embedded entry: SPIR-V with its magic, DXIL a signed DXBC container (none with `ICO_SHADERS_DXIL=OFF`), a known stage and entry, unique names, the expected names present, and with GLSL on a zlib stream for every entry but the 21 of `expectedNoGlsl` and the compute builds; the table's count (452 entries, 31 of them compute) from its lists |
+| `shaders_table` (`port/shaders/test/shaders_table_test.c`) | every embedded entry: SPIR-V with its magic, DXIL a signed DXBC container (none with `ICO_SHADERS_DXIL=OFF`), a known stage and entry, unique names, the expected names present, and with GLSL on a zlib stream for every entry but the 21 of `expectedNoGlsl` and the compute builds; the table's count (474 entries, 31 of them compute) from its lists |
 | `shaders_opaque_store` (`port/shaders/test/shaders_opaque_store_test.c`) | every embedded entry's SPIR-V through `vkr_spirv_opaque` (`port/rhi/vk/vk_spirv_scan.c`): no store through a pointer to an image, a sampler or a sampled image (`OpStore`, `OpCopyMemory`) and no `Function` or `Private` variable of one, the form a compiler gives a texture or sampler handed to a helper by value, which Vulkan forbids (`VUID-StandaloneSpirv-OpTypeImage-06924`) and through which a Mali GPU has been seen to sample garbage (one reference port's comment); the image and sampler types met counted, so a table where the scan met none fails; CPU only. DXC legalises the HLSL's texture and sampler parameters away: a helper that takes `Texture2D` or `SamplerState` stays allowed while this passes |
 | `gs_math` (`gs_math_test.c`) | `gs_math.hlsli` as C against `port/test/gs_blend_test.c`'s formulas and the GS rules for TEXA, the alpha test and the Z mapping: exhaustive where the domain is small; the shared constants pinned; the [integer forms](#integer-forms) against the operators they replace |
 | `shaders_pixel` (`shaders_pixel_test.c`) | `sprite.hlsl`, `blit.hlsl` and `blend_int.hlsl` through the Vulkan RHI, texel by texel against `gs_math.hlsli` as C: untextured, modulate, the alpha test, dual-source lerps, additive with `DF_PREMUL`, PABE, FBA, tinted blits, three integer blends, `blit_vs`'s quarter turns against hand-written corners (`checkTurns`, the pre-rotated present's direction); `shaders_pixel_nodual` (`--nodual`, `ICO_VK_FAKE_NO_DUAL=1`) the two-pass fallback; `shaders_pixel_mali` under `ICO_VK_FAKE_LIMITS=mali` |

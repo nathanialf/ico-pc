@@ -40,8 +40,24 @@
  * the branches it never takes absent).
  *
  * Where.  The passes rd_vu_lean.c leaves on vu_np_ps with dual-source
- * blending (rd_replay_vu.c vuDraw calls rd__vpm_pass after rd__vl_pass); a
- * two-pass key (no dual-source blending) keeps vu_np_ps_nodual (not built).
+ * blending (rd_replay_vu.c vuDraw calls rd__vpm_pass after rd__vl_pass).
+ *
+ * Without dual-source blending (the issue 179 reporter's Mali-G52).  An
+ * additive or subtractive pass is one pass there already (rd_pipeline.c
+ * rd__expand_no_dual splits only the LERP and Cd*FIX + Cs paths): its key
+ * has gs.nodual and its DrawCB no pass bit, drawn by vu_np_ps_nodual (or
+ * vu_ps_nodual) under the same fixed-function blend (ONE + ONE, or the
+ * reverse subtract) as the dual-source device.  Each entry has a _nodual
+ * build (ICO_NO_DUAL, vu_common.hlsli: vu_dual_out_f's premultiplied c0,
+ * the dual-source build's c0 without its unread c1), made into
+ * g_rd.fsNoDual[slot] on such a device alone (rd_pipeline.c pipelineDesc
+ * takes it for a key with gs.nodual): the same one pass, the same blend
+ * state, no destination read.  The self-test then runs on the device's own
+ * passes (the _nodual builds against vu_np_ps_nodual).  On a device with
+ * dual-source blending a two-pass key (the forced two-pass blend, the rc
+ * bench's rows) keeps vu_np_ps_nodual ("two-pass": the _nodual builds are
+ * not made there), and a key with a pass bit is refused everywhere (none
+ * of these forms is split).
  *
  * The planes kept.  A pass of the reference's (not the native draw's) on a
  * texture with GS levels keeps the attribute planes at a fractional scale
@@ -103,7 +119,7 @@ extern "C" {
 enum {
     RD_VPM_ENTRY = 0, /* through the entry *entry */
     RD_VPM_PLAIN,     /* not a premultiplied form (the lean entries' or none) */
-    RD_VPM_NODUAL,    /* a two-pass key (no dual-source blending) */
+    RD_VPM_NODUAL,    /* a two-pass key whose _nodual builds are not made, or a pass bit */
     RD_VPM_TEXTURE,   /* untextured, DECAL or TCC off */
     RD_VPM_TEXEL,     /* not an RGBA32 texel (TEXA) */
     RD_VPM_LEVELS,    /* the nearest filter or the GS levels' grid */

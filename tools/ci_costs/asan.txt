@@ -1535,9 +1535,9 @@ rd_aa0_quads 3.00  # estimate: PIECES, never run: about 1.5 million texels of th
 rd_aa0_quads_ab 144.00  # estimate: 150 s local (PIECES, never run: as rd_aa0_pairs_ab) x 0.96
 rd_aa0_quads_sabotage 144.00  # estimate: 150 s local (PIECES, never run: as rd_aa0_pairs_ab) x 0.96
 rd_vu_lean 0.50  # estimate: SCENEPS, never run: a CPU table and one file read
-rd_vu_lean_ab 288.00  # estimate: 300 s local (SCENEPS, never run: 8 tool runs at 3040x1440) x 0.96
-rd_vu_lean_selftest 345.60  # estimate: 360 s local (SCENEPS, never run: 8 tool runs, 4 with --game-selftests) x 0.96
-rd_vu_lean_sabotage 345.60  # estimate: 360 s local (SCENEPS, never run: 8 tool runs, 4 with --game-selftests) x 0.96
+rd_vu_lean_ab 576.00  # estimate: 300 s local (SCENEPS, never run: 8 tool runs at 3040x1440) x 0.96; MALI1: 4 legs where 2, x 2
+rd_vu_lean_selftest 691.20  # estimate: 360 s local (SCENEPS, never run: 8 tool runs, 4 with --game-selftests) x 0.96; MALI1: 4 legs where 2, x 2
+rd_vu_lean_sabotage 691.20  # estimate: 360 s local (SCENEPS, never run: 8 tool runs, 4 with --game-selftests) x 0.96; MALI1: 4 legs where 2, x 2
 rd_vu_lean_order 288.00  # estimate: 300 s local (SCENEPS, never run: 6 tool runs with --game-selftests) x 0.96
 settle_size 0.01  # estimate: STARTSIZE, never run: a table of reads, no device
 rd_start_checks 0.10  # estimate: STARTSIZE, never run: the registry without a device, its lines read back from a file
@@ -1555,9 +1555,9 @@ rd_aura_rows 2.00  # estimate: AURA5, never run: about 0.1 million rows of the b
 rd_aura_rows_ab 203.49  # estimate: rd_aura_box_ab x 0.5 (4 fixtures against 11, two settings each; AURA5, never run)
 rd_aura_rows_sabotage 203.49  # estimate: rd_aura_box_ab x 0.5 (AURA5, never run)
 rd_vu_pm 0.50  # estimate: FOG5, never run: a CPU table and one file read
-rd_vu_pm_ab 432.00  # estimate: 450 s local (FOG5, never run: 12 tool runs at 3040x1440, rd_vu_lean_ab x 1.5) x 0.96
-rd_vu_pm_selftest 518.40  # estimate: 540 s local (FOG5, never run: 12 tool runs, 6 with --game-selftests) x 0.96
-rd_vu_pm_sabotage 518.40  # estimate: 540 s local (FOG5, never run: 12 tool runs, 6 with --game-selftests) x 0.96
+rd_vu_pm_ab 648.00  # estimate: 450 s local (FOG5, never run: 12 tool runs at 3040x1440, rd_vu_lean_ab x 1.5) x 0.96; MALI1: 3 legs where 2, x 1.5
+rd_vu_pm_selftest 777.60  # estimate: 540 s local (FOG5, never run: 12 tool runs, 6 with --game-selftests) x 0.96; MALI1: 3 legs where 2, x 1.5
+rd_vu_pm_sabotage 777.60  # estimate: 540 s local (FOG5, never run: 12 tool runs, 6 with --game-selftests) x 0.96; MALI1: 3 legs where 2, x 1.5
 rd_menu_lean 2.00  # estimate: PAUSE5, never run: the gate's forms and the shader file on the CPU
 rd_menu_lean_ab 81.40  # estimate: rd_aura_rows_ab x 0.4 (3 fixtures at one setting against 4 at two; PAUSE5, never run)
 rd_menu_lean_sabotage 81.40  # estimate: rd_aura_rows_ab x 0.4 (PAUSE5, never run)

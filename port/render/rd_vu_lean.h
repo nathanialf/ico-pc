@@ -107,9 +107,13 @@
  * A pass takes the role entry its DrawCB's role words name (rd_vl_eligible;
  * a key whose role words do not fit its mask, or C1_DST, keeps
  * vu_np_ps_nodual), and only where that module is made and tested: on a
- * device without the feature all twenty are made with the eight
- * (makeModules) and tested by the self-test's own replays, which draw two
- * passes there; on a device with it none is made in play, and in a release
+ * device without the feature all twenty are made, not the eight
+ * (makeModules), and tested by the self-test's own replays, which draw two
+ * passes there (or the one-pass blend's carry, where it is on: the colour
+ * role's module in one pass); the unit's start asks there for vu_np_ps in
+ * either build (rd__vu_np_made: the device makes vu_np_ps_nodual alone,
+ * and the start before this release asked for the dual-source build, so the
+ * unit was off on every such device); on a device with it none is made in play, and in a release
  * candidate (or under the tests' ICO_RD_VU_LEAN_NODUAL=1) the self-test
  * draws its frame once more under the two-pass blend (g_rd.noDual set as the rows set it), the
  * twenty against vu_np_ps_nodual byte for byte, for the bench's rows alone
