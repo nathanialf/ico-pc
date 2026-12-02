@@ -31,6 +31,7 @@
 #include "rd_tail_depth.h"
 #include "rd_glow_band.h"
 #include "rd_vu_early.h"
+#include "rd_zero_cut.h"
 #include "rd_paste_spec.h"
 #include "rd_reduce_spec.h"
 #include "rd_reduce_hw.h"
@@ -170,6 +171,8 @@ static const CheckEntry kChecks[RD_CHECK_COUNT] = {
                             false},
     [RD_CHECK_AURA_ALPHA] = {"aura alpha", NULL, rd__aura_alpha_selftest,
                              "the aura's AURA_WORK into WORK0 at fixed taps", false},
+    [RD_CHECK_ZERO_CUT] = {"zero cut", NULL, rd__zc_selftest,
+                           "lists 4-6's zero work not drawn where SCENE's alpha is dead", false},
 };
 
 /* the units' own modules by name: an entry ending in '_' a prefix, else the

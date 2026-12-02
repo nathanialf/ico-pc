@@ -130,6 +130,8 @@ typedef enum RdCheckId {
     RD_CHECK_AURA_ALPHA,     /* the aura's AURA_WORK into WORK0 at fixed taps (rd_aura_alpha.c):
                                 fx_frame_ps's premultiplied add's after (the paste's check), its
                                 own textures */
+    RD_CHECK_ZERO_CUT,       /* lists 4-6's zero work not drawn (rd_zero_cut.c): on SCENE, the
+                                VU entries' checks before it */
     RD_CHECK_COUNT
 } RdCheckId;
 

@@ -1175,9 +1175,7 @@ vu early: P of N pictures drew premultiplied passes with a discard by their earl
 test before the pixel), X passes a picture (vu_early_pmfix_s_ps X, ...) | kept on the
 premultiplied entries (passes): K Z write, ...`; `--stats` `stats: vu early: ... | N premultiplied
 passes through the early twins (...) | kept on the premultiplied entries: ...`. The rc bench's row
-`the VU passes with a discard that write no depth by their lean entries (list 2's splits, the
-additive and subtractive passes), the depth test after the pixel (not their early twins
-vu_early_*_ps)` (exact, the picture check), offered on a frame
+`the early twins vu_early_*_ps off: the VU passes with a discard that write no depth by their lean entries, the depth test after the pixel (list 2's splits, lists 4-6)` (exact, the picture check), offered on a frame
 with such a draw on SCENE where both self-tests passed, measures what the early test is worth on
 the same frame. Tests: `rd_vu_early`, `rd_vu_early_ab`, `rd_vu_early_selftest`,
 `rd_vu_early_sabotage`.
@@ -1210,9 +1208,7 @@ title's form: `a` refused, `b`), under RGB_ONLY with the Z write off (`a` and `b
 reached the twins or no pass with the Z write met the rule it says "not run", never "failed". The
 10 s line and `--stats` count the passes kept on their entries by reason, the `nd` forms among them
 ("no discard (early already)"). The rc bench's row is offered also on a frame with a textured VU
-pass on SCENE that writes no depth while the lean entries are on: `the VU passes with a discard
-that write no depth by their lean entries (list 2's splits, the additive and subtractive passes),
-the depth test after the pixel (not their early twins vu_early_*_ps)`. Whether the Adreno's driver
+pass on SCENE that writes no depth while the lean entries are on: `the early twins vu_early_*_ps off: the VU passes with a discard that write no depth by their lean entries, the depth test after the pixel (list 2's splits, lists 4-6)`. Whether the Adreno's driver
 tests these passes early already is not known (Mesa's turnip keeps a discarding shader without
 depth or stencil writes at `A6XX_EARLY_Z`, `tu_cmd_buffer.cc` `tu6_build_depth_plane_z_mode`;
 Qualcomm's guide says a discard turns early Z off); the row says. The fragment entry ids: 197
@@ -1231,6 +1227,67 @@ alpha is written again before anything reads it (on the lamps' title the glow's 
 list 7, on the boat and deja the motion blur's sprite, by the frames' commands; the composites'
 alpha passes rest on the same proof, `rd_alpha_drop.c`). On the lamps' title the textures' GS levels spread their live texels to the
 edges, so the box keeps everything.
+
+## Lists 4-6's zero work not drawn
+
+`port/render/rd_zero_cut.c` (`rd_zero_cut.h`), the store plan's scan (`rd_store_plan.c`, after the
+composites' alpha drop) and the VU draw (`rd_replay_vu.c` `doVuDraw` and its particle draw).
+
+Why. With the motion blur and the softening off the lists 4-6 step of the floor staircase on the
+Pixel 4 XL is +14.8 ms on stage 45's slowest picture, +12.5 and +15.0 on stage 42's two, +9.5 on
+stage 40's, while the early twins' row (above) reads about 0 on every one of them: the texels that
+fail the depth test are not the cost, the texels drawn are. A build-host model of those frames at
+the GS's 816x448 (every list 4-6 MESH and PARTICLES draw rasterised against the depth of lists
+0-2's meshes; in targets of 816x448) gives stage 45's step as two particle commands of 50 sprites
+each (Cs As + Cd, grey 128, alpha 1 to 9, the 64 x 64 corner of a 256 x 256 puff): 9.6 targets
+covered, 9.2 passing the depth test, 1.2 changing the colour. 14 of the 100 sprites add nothing
+anywhere, the others only near their centre. Stage 40's has 39 meshes at FIX 0 (Cs FIX + Cd: zero
+added at every texel), 1.9 targets covered and 0.8 passing besides two whole-target sheets behind
+the scene. Every one of these draws writes As into SCENE's alpha, and on every frame of the set
+that alpha is written whole again before any command reads it (the aura's paste in list 8,
+cleanUpFB's first sprite in list 7), by the rule of the composites' alpha drop
+(`rd_alpha_drop.c` `rd_adrop_effect`).
+
+What. Where that rule holds for a list 4-6 VU command on SCENE (the scan opens it at the command
+and closes it at the first command after that writes SCENE's alpha whole, or refuses at a read of
+that alpha or its top bit, the fog, a pass window, the upscaler's read or the replay's end) and
+its state adds a term (ABE with Cs FIX + Cd, Cd - Cs FIX, Cs As + Cd or Cd - Cs As; no PABE, no
+DATE, the Z write off):
+
+- a mesh at FIX 0 under a FIX form is not drawn;
+- a particle command on a plain RGBA32 image (MODULATE, no GS levels, no pack replacement, no
+  alpha coverage boost) has each sprite's term bounded by the 2 x 2 bilinear footprints' maxima
+  over the texels its ST rectangle reaches, one footprint more on each side, at its grey and
+  alpha (`rd_zc_live`: min((Cs F) >> 7, 255) with Cs and F the footprint's largest); a sprite with
+  no live footprint is not drawn, the others are drawn in at most four runs of consecutive sprites
+  (vertex ranges of the same draw), each under the scissor of its sprites' live boxes (the live
+  footprints mapped onto the sprite's screen rectangle, two GS pixels more on each side) inside
+  the draw's own scissor. The runs are chosen by a least-cost split over the sprites in order
+  (the texels of the sprites' rectangles inside their run's box, a run costing 1/256 of the
+  window). A sprite that may read the texture's generated levels (more than half a texel a target
+  pixel) keeps its whole rectangle and is dead only where no texel of the image can add.
+
+Exact: a texel left out adds 0 to R, G and B and its alpha is overwritten before any read; the
+drawn sprites keep their vertices and interpolation, only the scissor bounds them. It adds no
+pass, pipeline, instance or vertex; a particle command it cuts is drawn as up to four draws (one
+where its live sprites are one run). Default: on in a release candidate behind its start-up check
+(`RD_CHECK_ZERO_CUT`, the table's last: a FIX 0 band mesh, 24 sprites of a puff with alphas 0 to
+23 and a grey 0 every seventh, cleanUpFB's alpha sprite after them; without, with and without
+the unit, every texel compared; "not run" where nothing reached it), off in a release and after
+a lost start. `ICO_RD_ZERO_CUT=0|1|held|sabotage` (the sabotage shrinks every live box by twelve
+GS pixels: live texels cut, the check must refuse).
+
+Lines: `rd: zero cut: lists 4-6's additive and subtractive VU work that adds nothing to SCENE's
+colour (...) not drawn where SCENE's alpha is written again before any read: on (self-test passed:
+the same bytes on 3040x1440 texels, N drawn, 1 mesh not drawn, S sprites not drawn, B cut to their
+live boxes, in T ms, its K pipelines released)`; 10 s `window: zero cut: P pictures left out lists
+4-6's zero work: M meshes at FIX 0 and C particle commands not drawn, S sprites not drawn, X
+particle commands cut into R runs under their live boxes' scissors | drawn whole (commands): no
+overwrite before the replay's end 3, ...`; `--stats` `stats: zero cut: ...`. The rc bench's row
+`lists 4-6's zero work drawn: FIX 0 meshes, particle sprites and texels that add nothing, drawn
+whole (not left out where SCENE's alpha is dead)` (exact, the picture check) is offered where the
+self-test passed and the frame has such a command on SCENE; it measures what leaving that work out
+is worth. Tests: `rd_zero_cut`, `rd_zero_cut_ab`, `rd_zero_cut_selftest`, `rd_zero_cut_sabotage`.
 
 ## The crack fill's snapshot on the bench
 

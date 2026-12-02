@@ -182,13 +182,16 @@ made NOPs`.
   vu_np_lean_ps (not the discard-free vu_np_lean_nd_ps: their depth tested after shading)` (exact):
   the nd entries' passes by the s entries, early depth's worth alone
   ([RENDER_PERF_2.md](RENDER_PERF_2.md#the-scenes-own-fragments-by-lean-entries));
-- `the VU passes with a discard that write no depth by their lean entries (list 2's splits, the
-  additive and subtractive passes), the depth test after the pixel (not their early twins
-  vu_early_*_ps)` (exact; `rd_vu_early.c`, where its start-up self-test passed and the frame draws
+- `the early twins vu_early_*_ps off: the VU passes with a discard that write no depth by their lean entries, the depth test after the pixel (list 2's splits, lists 4-6)` (exact; `rd_vu_early.c`, where its start-up self-test passed and the frame draws
   such a pass on SCENE): every pass the early twins take drawn by its entry without the early-tests
   declaration (on the title list 2's split passes b and lists 4-6's `s` passes), the declaration's
   worth on the device; nothing beyond noise if the driver tests them early already
   ([RENDER_PERF_2.md](RENDER_PERF_2.md#the-premultiplied-passes-depth-test-before-their-pixels));
+- `lists 4-6's zero work drawn: FIX 0 meshes, particle sprites and texels that add nothing, drawn
+  whole (not left out where SCENE's alpha is dead)` (exact; `rd_zero_cut.c`, where its start-up
+  self-test passed and the frame has a list 4-6 command on SCENE it may take): every such command
+  drawn whole, what leaving its zero work out is worth
+  ([RENDER_PERF_2.md](RENDER_PERF_2.md#lists-4-6s-zero-work-not-drawn));
 - `the crack fill's snapshot by a copy of SCENE, its pass loaded (not the swap)` (exact, where the
   swap's self-test passed and the swap is on; `the crack fill's snapshot by the swap: ...` where it
   is off): the swap's worth ([RENDER_PERF_2.md](RENDER_PERF_2.md#the-crack-fills-snapshot-on-the-bench));

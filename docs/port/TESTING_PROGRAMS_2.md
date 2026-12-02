@@ -796,6 +796,19 @@ page's do ([Reading the entries](TESTING_PROGRAMS.md#reading-the-entries)).
   refused, nothing through the twins, the same bytes
   ([RENDER_PERF_2.md](RENDER_PERF_2.md#the-premultiplied-passes-depth-test-before-their-pixels)).
   No device: SKIP.
+- `rd_zero_cut_test.c` (`rd_zero_cut`; `rd_zero_cut.cmake`): lists 4-6's zero work's pure part
+  (`rd_zero_cut.h`): the states it takes, the live rule a bound of every bilinear sample's term
+  (random footprints, weights on a 1/16 grid, the four blends, TCC RGBA and RGB), the GS's
+  arithmetic, an image's live box under REPEAT and CLAMP, a sprite's live box against a sweep of
+  its pixel centres (dead, minified, flipped ST, the sabotage's smaller box), the runs (every live
+  sprite in one, every box held, in order, at most four), the switch's words. CPU only.
+- `rd_zero_cut_ab.cmake` (`rd_zero_cut_ab`, `rd_zero_cut_selftest`, `rd_zero_cut_sabotage`;
+  `rd_zero_cut.cmake`): the fixtures of `port/render/test/fixtures/lists/zero_cut.txt` at the Pixel
+  4 XL's setting, with and without dual-source blending: `ICO_RD_ZERO_CUT=0` against `=1`, the
+  pictures byte for byte, the stats' commands left out or cut above 0 over the list; `_selftest`:
+  `=held` under `--game-selftests`, its self-test passed, the same bytes; `_sabotage`: refused,
+  nothing left out, the same bytes
+  ([RENDER_PERF_2.md](RENDER_PERF_2.md#lists-4-6s-zero-work-not-drawn)). No device: SKIP.
 - `rd_menu_lean_test.c` (`rd_menu_lean`), `rd_menu_lean_ab.cmake` (`rd_menu_lean_ab`, `_sabotage`):
   the pause menu's textured draws by their own entries, the gate on the paused frame's forms and
   its refusals, the entries' names and slots, the shader file; the fixtures byte for byte against

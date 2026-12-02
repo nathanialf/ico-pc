@@ -656,6 +656,7 @@
 #include "rd_vu_lean.h"          /* list 0's lean pixel entries: the --stats line */
 #include "rd_vu_pm.h"            /* the premultiplied passes' lean entries: --stats */
 #include "rd_vu_early.h"         /* their early twins: --stats */
+#include "rd_zero_cut.h"         /* lists 4-6's zero work: --stats */
 #include "rd_mblur_local.h"      /* --stats: the motion blur on the local read */
 #include "rd_soft_fold.h"        /* --stats: the softening applied in the reduction */
 #include "rd_reduce_spec.h"      /* --stats: the reduction by its own entry */
@@ -3863,6 +3864,8 @@ int main(int argc, char **argv)
             (void)rd__vpm_stats_text(vl, sizeof(vl)); /* rd_vu_pm.c */
             printf("%s: stats: %s\n", dump, vl);
             (void)rd__vez_stats_text(vl, sizeof(vl)); /* rd_vu_early.c */
+            printf("%s: stats: %s\n", dump, vl);
+            (void)rd__zc_stats_text(vl, sizeof(vl)); /* rd_zero_cut.c */
             printf("%s: stats: %s\n", dump, vl);
         }
         /* the softening's composite by the lean sprite entry (rd_soft_hw.c) */

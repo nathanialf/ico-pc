@@ -417,6 +417,9 @@ enum {
     /* the aura's AURA_WORK into WORK0 at fixed taps (rd_aura_alpha.c
        rd__aura_alpha_force), the other way: by fx_frame_ps; exact */
     RD_BENCH_S_AURA_ALPHA,
+    /* lists 4-6's additive and subtractive VU commands drawn whole, not
+       their zero work left out (rd_zero_cut.c rd__zc_force 0); exact */
+    RD_BENCH_S_ZERO_CUT,
     RD_BENCH_S_COUNT
 };
 

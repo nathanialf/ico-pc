@@ -1605,3 +1605,7 @@ rd_snap_tile_ab_sabotage 256.78  # estimate: SHADOW8, never run: rd_snap_tile_ab
 rd_aura_alpha 2.00  # estimate: AURA9, never run: about 20 thousand texels of the box on the CPU, as rd_aura_rows
 rd_aura_alpha_ab 308.14  # estimate: rd_aura_rows_ab x 0.75 (3 fixtures against 4, two settings each; AURA9, never run)
 rd_aura_alpha_sabotage 308.14  # estimate: rd_aura_rows_ab x 0.75 (AURA9, never run)
+rd_zero_cut 0.50  # estimate: VOL9, never run: CPU tables, a random sweep of 20000 footprints
+rd_zero_cut_ab 1125.60  # estimate: 560 s local (VOL9, never run: 20 tool runs at 3040x1440, rd_vu_early_ab's per run) x 2.01
+rd_zero_cut_selftest 1507.50  # estimate: 750 s local (VOL9, never run: 20 tool runs, 10 with --game-selftests) x 2.01
+rd_zero_cut_sabotage 1507.50  # estimate: 750 s local (VOL9, never run: 20 tool runs, 10 with --game-selftests) x 2.01

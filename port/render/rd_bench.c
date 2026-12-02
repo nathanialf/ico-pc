@@ -54,6 +54,9 @@
 #include "rd_vu_early.h"   /* their early twins (RD_BENCH_S_VU_EARLY) */
 #include "rd_snap_tile.h"  /* the composites over the live tiles (RD_BENCH_S_SNAP_TILE) */
 #include "rd_aura_alpha.h" /* the aura's AURA_WORK into WORK0 (RD_BENCH_S_AURA_ALPHA) */
+#include "rd_vu_early.h"   /* their early twins (RD_BENCH_S_VU_EARLY) */
+#include "rd_snap_tile.h"  /* the composites over the live tiles (RD_BENCH_S_SNAP_TILE) */
+#include "rd_zero_cut.h"   /* lists 4-6's zero work (RD_BENCH_S_ZERO_CUT) */
 #include "rd_menu_lean.h"
 #include "rd_shadow_box.h"     /* the triangles clipped (RD_BENCH_S_SB_CLIP) */
 #include "rd_count_straight.h" /* the count by a fixed window (RD_BENCH_S_COUNT_STRAIGHT) */
@@ -568,6 +571,9 @@ static void switchesRestore(void)
     if (s_sw.set[RD_BENCH_S_SNAP_TILE]) {
         rd__snap_tile_force(-1); /* rd_snap_tile.c */
     }
+    if (s_sw.set[RD_BENCH_S_ZERO_CUT]) {
+        rd__zc_force(-1); /* rd_zero_cut.c */
+    }
     if (s_sw.set[RD_BENCH_S_AURA_ROWS]) {
         rd__aura_rows_force(-1); /* rd_aura_rows.c */
     }
@@ -956,6 +962,9 @@ static void switchSetHere(int sw)
         break;
     case RD_BENCH_S_SNAP_TILE:
         rd__snap_tile_force(0); /* the composites drawn whole */
+        break;
+    case RD_BENCH_S_ZERO_CUT:
+        rd__zc_force(0); /* every list 4-6 command drawn whole */
         break;
     case RD_BENCH_S_AURA_ROWS:
         rd__aura_rows_force(rd__aura_rows_on() ? 0 : 1);
@@ -2246,9 +2255,9 @@ int rd_bench_candidates(const RdBenchFrame *b, RdBenchVariant *out, int max)
         ((rd__vpm_on() && rd__vpm_test_state() == 1 && rd__vpm_frame_has(&b->f)) ||
          (rd__vl_on() && rd__vez_frame_has_lean(&b->f)))) {
         cand(out, max, &n,
-             "the VU passes with a discard that write no depth by their lean entries (list 2's "
-             "splits, the additive and subtractive passes), the depth test after the pixel (not "
-             "their early twins vu_early_*_ps)",
+             "the early twins vu_early_*_ps off: the VU passes with a discard that write no "
+             "depth by their lean entries, the depth test after the pixel (list 2's splits, lists "
+             "4-6)",
              RD_BENCH_S_VU_EARLY, 1);
     }
     /* the shadow composites on the snapshot path drawn whole, where its
@@ -2260,6 +2269,17 @@ int rd_bench_candidates(const RdBenchFrame *b, RdBenchVariant *out, int max)
              "the shadow composites drawn whole on the snapshot path (not over the live tiles "
              "of their level's mask, the stencil's bit 7)",
              RD_BENCH_S_SNAP_TILE, 1);
+    }
+    /* lists 4-6's zero work drawn, where its self-test passed and the frame
+     * has a list 4-6 command on SCENE it may take (rd_zero_cut.c: exact); the
+     * row changes only whether those commands are drawn whole (their FIX 0
+     * meshes, their sprites that add nothing, their texels outside the live
+     * boxes' scissors) */
+    if (rd__zc_on() && rd__zc_test_state() == 1 && rd__zc_frame_has(&b->f)) {
+        cand(out, max, &n,
+             "lists 4-6's zero work drawn: FIX 0 meshes, particle sprites and texels that add "
+             "nothing, drawn whole (not left out where SCENE's alpha is dead)",
+             RD_BENCH_S_ZERO_CUT, 1);
     }
     /* the pause menu's textured draws by their own entries the other way,
      * where its self-test passed and list 11 draws (rd_menu_lean.c: exact);
