@@ -909,7 +909,7 @@ static bool srFail(const char *words)
     return false;
 }
 
-bool rd__shadow_rects_selftest(void)
+static bool srSelftestRun(void)
 {
     s_sr.test = SR_NOT_RUN;
     s_sr.words[0] = '\0';
@@ -924,4 +924,43 @@ bool rd__shadow_rects_selftest(void)
     snprintf(s_sr.words, sizeof(s_sr.words), "%s", words);
     rd__log("shadow rects: on (self-test %s)", s_sr.words);
     return true;
+}
+
+/* The check's own draws are not the run's: the run's counts and the 10 s
+ * block's are put back as they were before it (a refused check left its count and composite in --stats: rd_shadow_rects_ab_sabotage read 1 and 1). */
+bool rd__shadow_rects_selftest(void)
+{
+    const uint64_t run[9] = {s_sr.counts,     s_sr.countRects, s_sr.countTexels,
+                             s_sr.countBox,   s_sr.comps,      s_sr.compRects,
+                             s_sr.compTexels, s_sr.compBox,    s_sr.compAll};
+    uint64_t why[RD_SRECT_WHY_COUNT];
+    memcpy(why, s_sr.why, sizeof(why));
+    const uint64_t blk[8] = {__atomic_load_n(&s_blk.counts, __ATOMIC_RELAXED),
+                             __atomic_load_n(&s_blk.countTexels, __ATOMIC_RELAXED),
+                             __atomic_load_n(&s_blk.countBox, __ATOMIC_RELAXED),
+                             __atomic_load_n(&s_blk.comps, __ATOMIC_RELAXED),
+                             __atomic_load_n(&s_blk.compRects, __ATOMIC_RELAXED),
+                             __atomic_load_n(&s_blk.compTexels, __ATOMIC_RELAXED),
+                             __atomic_load_n(&s_blk.compBox, __ATOMIC_RELAXED),
+                             __atomic_load_n(&s_blk.compAll, __ATOMIC_RELAXED)};
+    const bool ok = srSelftestRun();
+    s_sr.counts = run[0];
+    s_sr.countRects = run[1];
+    s_sr.countTexels = run[2];
+    s_sr.countBox = run[3];
+    s_sr.comps = run[4];
+    s_sr.compRects = run[5];
+    s_sr.compTexels = run[6];
+    s_sr.compBox = run[7];
+    s_sr.compAll = run[8];
+    memcpy(s_sr.why, why, sizeof(why));
+    __atomic_store_n(&s_blk.counts, blk[0], __ATOMIC_RELAXED);
+    __atomic_store_n(&s_blk.countTexels, blk[1], __ATOMIC_RELAXED);
+    __atomic_store_n(&s_blk.countBox, blk[2], __ATOMIC_RELAXED);
+    __atomic_store_n(&s_blk.comps, blk[3], __ATOMIC_RELAXED);
+    __atomic_store_n(&s_blk.compRects, blk[4], __ATOMIC_RELAXED);
+    __atomic_store_n(&s_blk.compTexels, blk[5], __ATOMIC_RELAXED);
+    __atomic_store_n(&s_blk.compBox, blk[6], __ATOMIC_RELAXED);
+    __atomic_store_n(&s_blk.compAll, blk[7], __ATOMIC_RELAXED);
+    return ok;
 }
