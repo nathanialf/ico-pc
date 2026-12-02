@@ -76,9 +76,23 @@ the game plays):
                      bytes, SHA-256, build, settings).  A build without
                      bench-save: the picture for a bug report (snap) at
                      each keep and moment instead, its zip's frame taken
+  worst-capture      one play-through with nothing skipped (as new-game-through,
+                     the title bench stopped once begun) with the game's
+                     worst mode on (held-worst, left in the folder before
+                     the start): each stage's slowest picture so far kept in
+                     memory; at the pause after --play-seconds of play,
+                     held-save writes them and they are pulled into
+                     <label>/frames/ with manifest.tsv (frames-bench's
+                     format, with each frame's Main tick and GPU ms) and
+                     held.tsv (the game's index)
   new-game           restart the app and play a new game to the first moment
                      of control, pressing Start through every scene (for
                      saving the start a state is made from)
+
+--at-from RUN (worst-capture, frames-capture): the moments (held-at) of a
+previous run's scenes.csv, each stage's --at-worst (2) seconds with the
+largest GPU ms at least --at-gap (90) Main ticks apart, left in the folder
+before the start; each kept at its tick in this run and pulled with the rest.
 
 What skips game content: the commands skip and play (Start through the
 scenes), skip-opening (the boot's opening), first-room-bench's state
@@ -95,7 +109,11 @@ PATH (else $ADB, adb on PATH, $ANDROID_HOME or $ANDROID_SDK_ROOT's
 platform-tools), --out DIR (else $ICO_PHONE_OUT, else ./phone-runs), --apk
 FILE (installed first, data kept), --max-temp C (default 42.0: the bench is
 stopped gently and the run ends above it), --skip-opening (the boot skips
-the opening for this start alone).
+the opening for this start alone), --no-gpu-fault-stop (by default a run
+stops at the first GPU fault line in the app's log, read after each start
+and in every pulled log: "the run before's GPU driver lines: N ..." or
+"loss ladder: N ..." with N from 1; the game is then quit gently, its files
+pulled into <label>/at-gpu-fault).
 
 A command's wait does not count down while the status says a bench run is
 in progress (the run holds the game's pump and the command behind it);
@@ -137,7 +155,14 @@ GONE_TIMEOUT = 30.0
 # gone, and both device losses of 2026-12-01 (rc50's second start, rc57's
 # first) were starts within a second of the previous process's end
 START_SETTLE_TICKS = 10
-TOKEN = re.compile(r"^[A-Za-z0-9_.,+-]+$")
+TOKEN = re.compile(r"^[A-Za-z0-9_.,:+-]+$")
+# a GPU fault in a log the tool reads: the kernel GPU driver's faults of the
+# run before (port/platform/exit_info.c, "the run before's GPU driver lines:
+# N GPU faults ...", "no GPU fault ..." when none) and the starts in a row
+# that lost the graphics device (port/platform/diag_host.c "loss ladder: N
+# starts ..."); the run stops at the first (--no-gpu-fault-stop: on)
+GPU_FAULT = "run before's GPU driver lines: [1-9]|loss ladder: [1-9]"
+GPU_FAULT_RE = re.compile(GPU_FAULT)
 # bench-run's ROWS (port/platform/bench_rows.h): one word of items joined by + or ,
 ROWS = re.compile(r"^[A-Za-z0-9_'():.-]+([+,][A-Za-z0-9_'():.-]+)*$")
 
@@ -150,6 +175,11 @@ class PhoneError(Exception):
         Exception.__init__(self, msg)
         self.kind = kind
         self.msg = msg
+
+
+def gpu_fault_lines(text):
+    """the lines of a log's text that name a GPU fault (GPU_FAULT)"""
+    return [ln.strip() for ln in text.splitlines() if GPU_FAULT_RE.search(ln)]
 
 
 def find_adb(given):
@@ -222,7 +252,7 @@ def num(st, key, default=0):
 
 class Phone:
     def __init__(self, adb, device, tick=1.0, hung_after=20.0, max_temp=42.0, log=None,
-                 health_every=5.0, stop_battery=15, falling_under=25):
+                 health_every=5.0, stop_battery=15, falling_under=25, fault_stop=True):
         # the adb program, or a list (a program and its first arguments: the
         # tests' fake)
         self.adb = list(adb) if isinstance(adb, (list, tuple)) else [adb]
@@ -240,6 +270,9 @@ class Phone:
         self.falling_under = falling_under
         self.last_level = None
         self.guard = True  # off while a battery stop itself runs
+        # a GPU fault line in the app's log (GPU_FAULT) ends the run: read on
+        # the phone after each start and in every pulled ico-pc.log
+        self.fault_stop = fault_stop
         self.log = log or (lambda s: print("[phone_run] " + s, flush=True))
         self.next_id = 0
         self.last_seq = None
@@ -561,7 +594,31 @@ class Phone:
         self.next_id = num(st, "cmd_seen")
         self.log("the app runs: %s %s (commit %s), run %s"
                  % (st.get("version"), st.get("stage"), st.get("commit"), st.get("run")))
+        self.fault_check_phone()
         return st
+
+    def fault_check_phone(self):
+        """the app's log on the phone read for a GPU fault line (the start's
+        own lines say whether the run before met one and how many starts
+        in a row lost the device): PhoneError("gpu-fault") at the first"""
+        if not self.fault_stop:
+            return
+        rc, out, _ = self.shell("grep -E %s %s/logs/ico-pc.log 2>/dev/null"
+                                % (shlex.quote(GPU_FAULT), FILES), timeout=30)
+        lines = gpu_fault_lines(out or "") if rc == 0 else []
+        if lines:
+            raise PhoneError("gpu-fault", "the app's log names a GPU fault: %s" % lines[0])
+
+    def fault_check_file(self, path):
+        if not self.fault_stop or os.path.basename(path) != "ico-pc.log":
+            return
+        try:
+            with open(path, errors="replace") as f:
+                lines = gpu_fault_lines(f.read())
+        except OSError:
+            return
+        if lines:
+            raise PhoneError("gpu-fault", "%s names a GPU fault: %s" % (path, lines[0]))
 
     def manifest(self):
         rc, out, _ = self.shell("cat %s/manifest.txt 2>/dev/null" % REMOTE, timeout=20)
@@ -580,8 +637,10 @@ class Phone:
         self.send(["bench-stop"])
         self.wait(lambda s: s.get("bench") != "running", "the bench to stop", timeout)
 
-    def pull(self, dest, extra=("remote/status.txt", "remote/manifest.txt")):
-        """the manifest's files (and extra) into dest; the paths pulled"""
+    def pull(self, dest, extra=("remote/status.txt", "remote/manifest.txt"), check=True):
+        """the manifest's files (and extra) into dest; the paths pulled; a
+        pulled ico-pc.log naming a GPU fault raises PhoneError("gpu-fault")
+        (check False: not read, for the pulls after a failure)"""
         m = self.manifest()
         if m is None:
             raise PhoneError("failed", "no whole manifest.txt on the phone (no bench run ended?)")
@@ -595,6 +654,9 @@ class Phone:
                 raise PhoneError("failed", "%s could not be pulled: %s" % (rel,
                                                                           (err or out).strip()))
             got.append(local)
+        if check:
+            for local in got:
+                self.fault_check_file(local)
         return m, got
 
 
@@ -930,7 +992,7 @@ def plan_new_game(ph, args, steps):
 FRAMES = REMOTE + "/frames"
 DUMPS = FILES + "/dumps"
 MANIFEST_COLS = ("name", "kind", "stage", "number", "effects", "bytes", "sha256", "build",
-                 "commit", "settings", "source")
+                 "commit", "settings", "source", "tick", "gpu_ms")
 # what the bench checked a kept frame for (window_bench.c's picks), by kind
 KIND_HOLDS = {"lamps-volume": "the lamps (drawn into the glow's WORK2) and a shadow volume",
               "lamps": "the lamps (drawn into the glow's WORK2), no shadow volume",
@@ -1289,7 +1351,8 @@ def plan_frames_capture(ph, args, steps):
     os.makedirs(fdir, exist_ok=True)
     log = SceneLog(os.path.join(dest, "scenes.csv"), every=args.tick)
     zips_before = set(ls_phone(ph, DUMPS, ".zip"))
-    st0 = ph.launch([], timeout=args.start_timeout)
+    moments = at_from(args, steps)
+    st0 = ph.launch(held_at_commands(moments), timeout=args.start_timeout)
     log.add(st0)
     build, commit = st0.get("version", "?"), st0.get("commit", "?")
     mode = "save"
@@ -1402,12 +1465,231 @@ def plan_frames_capture(ph, args, steps):
                      if how == "bench-save" else "not checked (%s)" % how,
                      "bytes": os.path.getsize(path), "sha256": sha256_file(path),
                      "build": build, "commit": commit, "settings": settings, "source": how})
+    if moments:
+        # the moments' frames (--at-from), held in memory until now
+        ph.cmd(["held-save"], timeout=600)
+        rows += pull_held(ph, fdir, build, commit, settings, steps)
     write_manifest(os.path.join(fdir, "manifest.tsv"), rows)
     steps.append("%d frames in %s (%s)" % (len(rows), fdir, ", ".join(r["name"] for r in rows)))
     return dest, [os.path.join(fdir, r["name"]) for r in rows]
 
 
+# ------------------------------------------------------------ held frames
+
+HELD_INDEX = FRAMES + "/held.tsv"
+# the game's bound of moments (port/platform/bench_held.h ICO_HELD_AT_MAX) and
+# the moments one held-at command carries (its line stays under 256 bytes)
+HELD_AT_MAX = 16
+HELD_AT_CHUNK = 8
+
+
+def scenes_rows(path):
+    """a scenes.csv's seconds the game stepped (its Main tick moved since the
+    row before), each with its stage, Main tick, the tick of the row
+    before, fps and GPU ms"""
+    out, prev = [], None
+    with open(path, newline="", errors="replace") as f:
+        for r in csv.DictReader(f):
+            try:
+                tick = int(r.get("main_tick", ""))
+            except ValueError:
+                continue
+            if prev is not None and tick > prev:
+                try:
+                    gpu = float(r.get("gpu_ms", ""))
+                except ValueError:
+                    gpu = None
+                try:
+                    fps = float(r.get("fps", ""))
+                except ValueError:
+                    fps = None
+                out.append({"stage": r.get("stage_no", ""), "tick": tick, "prev": prev,
+                            "fps": fps, "gpu": gpu})
+            prev = tick
+    return out
+
+
+def worst_seconds(path, n, gap):
+    """each stage's n seconds with the largest GPU ms of a scenes.csv, at least
+    gap Main ticks apart, in the order of the run: (stage, tick, gpu, fps), the
+    tick the middle of the second (the row's tick less half the ticks since
+    the row before: a row's fps and GPU ms are the second before it)"""
+    by = {}
+    for r in scenes_rows(path):
+        if r["gpu"] is not None and r["stage"].isdigit():
+            by.setdefault(int(r["stage"]), []).append(r)
+    out = []
+    for stage, rows in by.items():
+        picked = []
+        for r in sorted(rows, key=lambda x: (-x["gpu"], x["tick"])):
+            mid = max(1, r["tick"] - (r["tick"] - r["prev"]) // 2)
+            if len(picked) >= n:
+                break
+            if all(abs(mid - p[1]) >= gap for p in picked):
+                picked.append((stage, mid, r["gpu"], r["fps"]))
+        out += picked
+    return sorted(out, key=lambda m: m[1])
+
+
+def at_from(args, steps):
+    """--at-from: the (stage, tick) moments of a previous run's scenes.csv
+    (a file, or a run's folder or label under --out holding one), its
+    --at-worst seconds a stage at least --at-gap ticks apart; [] without it"""
+    src = getattr(args, "at_from", "") or ""
+    if not src:
+        return []
+    path = src
+    if os.path.isdir(path):
+        path = os.path.join(path, "scenes.csv")
+    elif not os.path.isfile(path):
+        path = os.path.join(args.out, src, "scenes.csv")
+    if not os.path.isfile(path):
+        raise PhoneError("usage", "--at-from %s: no scenes.csv there" % src)
+    moments = worst_seconds(path, args.at_worst, args.at_gap)
+    if not moments:
+        raise PhoneError("usage", "--at-from %s: no second with a GPU time" % path)
+    if len(moments) > HELD_AT_MAX:
+        raise PhoneError("usage", "--at-from %s: %d moments (%d a stage), more than the game "
+                         "holds (%d): lower --at-worst" % (path, len(moments), args.at_worst,
+                                                           HELD_AT_MAX))
+    steps.append("moments from %s: %s" % (path, ", ".join(
+        "%d:%d (%.1f ms)" % (m[0], m[1], m[2]) for m in moments)))
+    return moments
+
+
+def held_at_commands(moments):
+    """the held-at commands of the moments, HELD_AT_CHUNK a command"""
+    out = []
+    for i in range(0, len(moments), HELD_AT_CHUNK):
+        out.append(["held-at", ",".join("%d:%d" % (m[0], m[1])
+                                        for m in moments[i:i + HELD_AT_CHUNK])])
+    return out
+
+
+def read_tsv(path):
+    with open(path, newline="", errors="replace") as f:
+        return list(csv.DictReader(f, delimiter="\t"))
+
+
+def pull_held(ph, fdir, build, commit, settings, steps):
+    """held-save's index (frames/held.tsv) and each frame it names pulled into
+    fdir: the manifest rows (frames-bench's format, the tick and the GPU ms
+    added); a frame's file is checked against its own number"""
+    os.makedirs(fdir, exist_ok=True)
+    idx = os.path.join(fdir, "held.tsv")
+    ph.run(["pull", HELD_INDEX, idx], timeout=120, check=True)
+    rows = []
+    for r in read_tsv(idx):
+        name = r.get("name", "")
+        if not name.endswith(".rddump") or not TOKEN.match(name):
+            raise PhoneError("failed", "held.tsv names %r, not a frame file" % name)
+        path = os.path.join(fdir, name)
+        ph.run(["pull", "%s/%s" % (FRAMES, name), path], timeout=600, check=True)
+        number = rddump_number(path)
+        if number is None or str(number) != r.get("frame"):
+            raise PhoneError("failed", "%s: its own number %s is not held.tsv's frame %s"
+                             % (name, number, r.get("frame")))
+        if r.get("source") == "worst":
+            how = ("held: stage %s's slowest so far, %s ms GPU (the median of 3 pictures in a "
+                   "row; the copied frame's own %s ms; the measured record's frame %s)"
+                   % (r.get("stage"), r.get("gpu_ms"), r.get("own_ms"), r.get("record_frame")))
+        else:
+            how = ("held: the moment stage %s Main tick %s (kept at tick %s; its own GPU %s ms)"
+                   % (r.get("stage"), r.get("at_tick"), r.get("tick"), r.get("own_ms")))
+        rows.append({"name": name, "kind": r.get("kind", ""), "stage": r.get("stage", ""),
+                     "number": number, "effects": "not checked (a held frame)",
+                     "bytes": os.path.getsize(path), "sha256": sha256_file(path),
+                     "build": build, "commit": commit, "settings": settings, "source": how,
+                     "tick": r.get("tick", ""),
+                     "gpu_ms": r.get("gpu_ms") if r.get("gpu_ms") not in ("", "-")
+                     else r.get("own_ms", "")})
+    steps.append("held frames: %s" % (", ".join(
+        "%s (%s, %s ms)" % (x["name"], x["kind"], x["gpu_ms"]) for x in rows) or "none"))
+    return rows
+
+
+def rescue_held(ph, dest):
+    """a failed worst-capture: the frames held so far written and pulled into
+    <dest>/at-failure/frames (best effort, short waits); the words"""
+    try:
+        ph.cmd(["held-save"], timeout=120)
+        rows = pull_held(ph, os.path.join(dest, "at-failure", "frames"), "?", "?", "", [])
+        write_manifest(os.path.join(dest, "at-failure", "frames", "manifest.tsv"), rows)
+        return "%d held frames pulled into %s" % (len(rows), os.path.join(dest, "at-failure",
+                                                                          "frames"))
+    except PhoneError as e:
+        return "no held frames pulled (%s)" % e.msg
+
+
+def plan_worst_capture(ph, args, steps):
+    dest = os.path.join(args.out, args.label)
+    fdir = os.path.join(dest, "frames")
+    os.makedirs(fdir, exist_ok=True)
+    log = SceneLog(os.path.join(dest, "scenes.csv"), every=args.tick)
+    # the commands left before the start (the opening's stage is measured
+    # from its first picture): the worst mode, the moments of --at-from
+    boot = [["skip-opening"]] if args.skip_opening else []
+    boot.append(["held-worst"])
+    boot += held_at_commands(at_from(args, steps))
+    st0 = ph.launch(boot, timeout=args.start_timeout)
+    log.add(st0)
+    build, commit = st0.get("version", "?"), st0.get("commit", "?")
+    try:
+        def worst_on(s):
+            if s.get("cmd_last_state") == "refused":
+                raise PhoneError("refused", "a command left before the start was refused: %s "
+                                 "(a build without held frames?)" % s.get("cmd_last_result"))
+            return "worst" in s.get("held_mode", "")
+
+        st = ph.wait(lambda s: log.add(s) or worst_on(s), "the worst mode on (held-worst taken)",
+                     120)
+        # no input: the opening plays to the title by itself
+        st = ph.wait(lambda s: log.add(s) or s.get("stage") == "title",
+                     "the game reaching the title by itself", args.scenes_timeout)
+        try:
+            ph.wait(lambda s: log.add(s) or s.get("bench") == "running" or
+                    num(s, "bench_runs") > 0, "the title bench to begin", args.title_bench_wait)
+            ph.bench_quiet(args.helper_timeout)
+            steps.append("the title bench stopped once begun")
+        except PhoneError as e:
+            if e.kind != "timeout":
+                raise
+        ph.cmd(["new-game"], timeout=args.helper_timeout)
+        held = Settled(args.control_settle)
+        st = ph.wait(lambda s: log.add(s) or held(s),
+                     "the boy in play in the first room (the scenes played through)",
+                     args.scenes_timeout)
+        steps.append("in play in the first room at Main tick %s" % st.get("main_tick"))
+        if args.walk > 0:
+            ph.cmd(["stick", "l", "up", str(args.walk)], timeout=args.helper_timeout)
+        if args.play_seconds > 0:
+            t0 = fnum(ph.status() or {}, "uptime")
+            ph.wait(lambda s: log.add(s) or fnum(s, "uptime") >= t0 + args.play_seconds,
+                    "%.0f s of play in the first room" % args.play_seconds,
+                    args.play_seconds + 60)
+        ph.cmd(["pause"], timeout=args.helper_timeout)
+        _, st = ph.cmd(["held-save"], timeout=600)
+    except PhoneError as e:
+        if e.kind not in ("usage", "connection", "crashed"):
+            steps.append(rescue_held(ph, dest))
+        raise
+    log.add(st)
+    steps.append(log.summary())
+    ph.run(["pull", FILES + "/config.toml", os.path.join(dest, "config.toml")], timeout=60)
+    settings = settings_words(os.path.join(dest, "config.toml"))
+    rows = pull_held(ph, fdir, build, commit, settings, steps)
+    write_manifest(os.path.join(fdir, "manifest.tsv"), rows)
+    if st.get("held_at"):
+        steps.append("moments: %s" % st.get("held_at"))
+    log_path = os.path.join(dest, "ico-pc.log")
+    ph.run(["pull", FILES + "/logs/ico-pc.log", log_path], timeout=300)
+    ph.fault_check_file(log_path)
+    steps.append("%d frames in %s" % (len(rows), fdir))
+    return dest, [os.path.join(fdir, r["name"]) for r in rows] + [log.path]
+
+
 PLANS = {"new-game-through": (plan_new_game_through, None),
+         "worst-capture": (plan_worst_capture, None),
          "first-room-bench": (plan_first_room, "play3"),
          "frame-file-bench": (plan_frame_file, "room3"),
          "frames-bench": (plan_frames_bench, None),
@@ -1424,6 +1706,9 @@ def main(argv, adb=None):
     ap.add_argument("--max-temp", type=float, default=42.0)
     ap.add_argument("--tick", type=float, default=1.0, help=argparse.SUPPRESS)
     ap.add_argument("--hung-after", type=float, default=20.0)
+    ap.add_argument("--no-gpu-fault-stop", action="store_true",
+                    help="go on past a GPU fault line in the app's log (by default the run stops "
+                         "at the first: the run before's GPU driver lines or the loss ladder)")
     sub = ap.add_subparsers(dest="what")
     s = sub.add_parser("status")
     s.add_argument("--json", action="store_true")
@@ -1473,6 +1758,13 @@ def main(argv, adb=None):
     r.add_argument("--cool-timeout", type=float, default=900.0)
     r.add_argument("--capture-after", type=float, default=10.0,
                    help="frames-capture: seconds into the horsemen (stage 41) before its frame")
+    r.add_argument("--at-from", default="",
+                   help="worst-capture, frames-capture: a previous run's scenes.csv (or its "
+                        "folder or label): its slowest seconds kept as moments (held-at)")
+    r.add_argument("--at-worst", type=int, default=2,
+                   help="--at-from: the slowest seconds a stage (by GPU ms)")
+    r.add_argument("--at-gap", type=int, default=90,
+                   help="--at-from: Main ticks at least between two moments of a stage")
     p = sub.add_parser("pull")
     p.add_argument("--label", required=True)
     args = ap.parse_args(argv)
@@ -1493,7 +1785,8 @@ def main(argv, adb=None):
         ph = Phone(adb or find_adb(args.adb), args.device, tick=args.tick,
                    hung_after=args.hung_after, max_temp=args.max_temp,
                    stop_battery=getattr(args, "stop_battery", 15),
-                   falling_under=getattr(args, "falling_under", 25))
+                   falling_under=getattr(args, "falling_under", 25),
+                   fault_stop=not args.no_gpu_fault_stop)
         ph.connect()
         if args.what == "status":
             st = ph.status()
@@ -1541,6 +1834,9 @@ def main(argv, adb=None):
     except PhoneError as e:
         if ph is not None and args.what == "run" and e.kind == "battery":
             steps.append(battery_stop(ph, os.path.join(args.out, label, "at-battery")))
+        elif ph is not None and args.what == "run" and e.kind == "gpu-fault":
+            steps.append(gentle_stop(ph, os.path.join(args.out, label, "at-gpu-fault"),
+                                     "GPU fault stop", "the game quit, no new start"))
         elif ph is not None and args.what == "run" and e.kind not in ("usage", "connection",
                                                                       "battery-start"):
             steps.append(left_as_it_is(ph, os.path.join(args.out, label, "at-failure")))
@@ -1555,6 +1851,12 @@ def battery_stop(ph, dest):
     """the battery low: a bench run stopped, the game paused where it can be,
     the latest bench run's files pulled, the game quit so the phone charges;
     the words for the summary"""
+    return gentle_stop(ph, dest, "battery stop", "the game quit so the phone can charge")
+
+
+def gentle_stop(ph, dest, what, quit_words):
+    """a bench run stopped, the game paused where it can be, the latest bench
+    run's files pulled, the game quit; the words for the summary"""
     words = []
     ph.guard = False
     try:
@@ -1571,7 +1873,7 @@ def battery_stop(ph, dest):
     except PhoneError as e2:
         words.append("no pause (%s)" % e2.msg)
     try:
-        m, _ = ph.pull(dest)
+        m, _ = ph.pull(dest, check=False)
         words.append("the latest bench run's files (run %s) pulled into %s"
                      % (m.get("bench_run"), dest))
     except PhoneError as e2:
@@ -1585,8 +1887,8 @@ def battery_stop(ph, dest):
         ph.shell("am force-stop %s" % APP, timeout=30)
         words.append("the game stopped (it did not close by its quit)")
     else:
-        words.append("the game quit so the phone can charge")
-    return "battery stop: " + "; ".join(words)
+        words.append(quit_words)
+    return what + ": " + "; ".join(words)
 
 
 def left_as_it_is(ph, dest):
@@ -1604,7 +1906,7 @@ def left_as_it_is(ph, dest):
               flush=True)
     words = "the app left running as it is, not stopped (last status: %s)" % brief(st)
     try:
-        m, _ = ph.pull(dest)
+        m, _ = ph.pull(dest, check=False)
         words += "; the latest bench run's files (run %s, %s) pulled into %s" % (
             m.get("bench_run"), m.get("where"), dest)
     except PhoneError as e2:

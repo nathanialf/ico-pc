@@ -40,7 +40,16 @@ done at the next read.  The cases:
     frame ends the run; --cool-to waits for the battery;
   - the battery guard: no start under --min-battery; a gentle stop (files
     pulled, the game quit) under --stop-battery or when falling while not
-    charging under --falling-under; a low level while charging runs on.
+    charging under --falling-under; a low level while charging runs on;
+  - worst-capture: an earlier run's scenes.csv read into moments (each
+    stage's slowest seconds, apart, at the second's middle; eight a held-at
+    command), held-worst and held-at left in the folder before the start,
+    nothing more sent until the title bench, then New Game, the pause and
+    held-save; the frames and held.tsv pulled into a manifest frames-bench
+    reads; the summary's moments and frames; a build that refuses held-worst
+    ends at once; a GPU fault line in the app's log (the run before's GPU
+    driver lines, the loss ladder) ends the run at its start with the game
+    quit, --no-gpu-fault-stop goes on, and a pulled log is read the same way.
 """
 import io
 import json
@@ -109,7 +118,9 @@ def status_text(g):
              "first_room=%s" % g.get("first_room", 0), "fps=%s" % g.get("fps", "0.0"),
              "gpu_ms=%s" % g.get("gpu", "none"), "bench_held=%d" % g.get("held", 0),
              "bench_list=%s" % ("play3@3#5130:held" if g.get("control") else ""),
-             "load_tick=%d" % g["load_tick"], "ready=1", "path.remote=on", "end=1"]
+             "load_tick=%d" % g["load_tick"], "ready=1", "path.remote=on",
+             "held_mode=%s" % g.get("held_mode", "off"), "held_at=%s" % g.get("held_at", ""),
+             "end=1"]
     return "\n".join(lines) + "\n"
 
 def game_take(g, line):
@@ -143,6 +154,15 @@ def game_take(g, line):
         g["cur"] = rest[1]
     elif verb == "quit":
         st["pidof"] = [""]  # the process closes
+    elif verb == "held-worst":
+        g["held_mode"] = "worst" + ("+at" if g.get("held_mode", "").endswith("at") else "")
+    elif verb == "held-at":
+        g["held_mode"] = "worst+at" if g.get("held_mode", "").startswith("worst") else "at"
+        g.setdefault("held_at_asked", []).append(rest[0])
+    elif verb == "held-save":
+        # the held frames written: their index and files (made by the test)
+        st["files"].update(g.get("held_files", {}))
+        g["held_at"] = g.get("held_at_after", "")
     if verb == "bench-run" and g.get("cur"):
         # frames-bench: the frame's rows added to the process's one CSV (the
         # header once a process), its holds line to the log
@@ -182,7 +202,11 @@ elif args[:1] == ["push"]:
 elif args[:1] == ["pull"]:
     src, dst = args[1], args[2]
     rel = src.split("/files/", 1)[1] if "/files/" in src else src
-    if rel in st.get("files", {}):
+    if rel in st.get("files", {}) and st["files"][rel].startswith("b64:"):
+        import base64
+        with open(dst, "wb") as f:
+            f.write(base64.b64decode(st["files"][rel][4:]))
+    elif rel in st.get("files", {}):
         with open(dst, "w") as f:
             f.write(st["files"][rel])
     else:
@@ -201,6 +225,13 @@ elif args[:1] == ["shell"]:
             out = take("status", "")
     elif cmd.startswith("cat ") and "manifest.txt" in cmd:
         out = st.get("files", {}).get("remote/manifest.txt", "")
+    elif cmd.startswith("grep -E "):
+        # the GPU fault lines of the app's log (the tool's own pattern)
+        import shlex
+        w = shlex.split(cmd)
+        text = st.get("files", {}).get(w[3].split("/files/", 1)[1], "")
+        out = "".join(ln + "\n" for ln in text.splitlines() if re.search(w[2], ln))
+        rc = 0 if out else 1
     elif cmd.startswith("sha256sum "):
         path = cmd.split()[1]
         sha = st.get("phone_sha", {}).get(path)
@@ -901,6 +932,151 @@ def case_battery(root):
        "a low level while charging runs on (%d): %r" % (rc, last))
 
 
+SOURCE_SCENES = ("uptime,stage_no,stage,screen,control,first_room,fps,gpu_ms,main_tick,thermal,"
+                 "battery_c\n"
+                 "1.0,0,other,0,0,0,0.0,none,0,0,none\n"
+                 "2.0,1,opening,55,0,0,25.0,40.00,30,0,none\n"
+                 "3.0,1,opening,55,0,0,19.0,52.00,60,0,none\n"
+                 "4.0,1,opening,55,0,0,18.0,55.00,90,0,none\n"
+                 "5.0,1,title,50,0,0,30.0,30.00,120,0,none\n"
+                 "6.0,42,scene,55,0,0,24.0,41.00,150,0,none\n"
+                 "7.0,42,scene,55,0,0,25.0,40.00,180,0,none\n"
+                 "8.0,42,scene,55,0,0,30.0,20.00,210,0,none\n"
+                 "9.0,40,scene,55,0,0,17.0,57.00,240,0,none\n"
+                 "10.0,40,scene,55,0,0,16.7,60.00,270,0,none\n"
+                 "11.0,40,loading,55,0,0,0.0,none,300,0,none\n"
+                 "12.0,40,scene,55,0,0,16.0,90.00,300,0,none\n"
+                 "13.0,40,scene,55,0,0,29.0,33.00,330,0,none\n")
+
+
+def held_files(frames):
+    """held-save's files on the fake phone: held.tsv and each frame (base64)"""
+    import base64
+    head = ("name\tsource\tkind\tstage\ttick\tframe\tgpu_ms\tpicture_ms\town_ms\t"
+            "record_frame\tbytes\tcopy_ms\tat_tick\n")
+    files, lines = {}, []
+    for name, source, kind, stage, tick, frame, gpu, own, at_tick in frames:
+        data = fake_dump(frame, name)
+        files["remote/frames/" + name] = "b64:" + base64.b64encode(data).decode()
+        lines.append("\t".join(str(x) for x in (name, source, kind, stage, tick, frame, gpu, gpu,
+                                                 own, frame - 3, len(data), "41.0", at_tick)))
+    files["remote/frames/held.tsv"] = head + "".join(ln + "\n" for ln in lines)
+    return files
+
+
+def case_worst(root):
+    """worst-capture: the worst mode and the moments of an earlier run's
+    scenes.csv left before the start, nothing more sent until the title
+    bench (stopped once begun), New Game, the boy in play, the pause,
+    held-save; the frames pulled with a manifest frames-bench reads; a GPU
+    fault line in the log stops the run gently at its start"""
+    f = Fake(root, {})
+    src = os.path.join(f.dir, "scenes-before.csv")
+    with open(src, "w") as fh:
+        fh.write(SOURCE_SCENES)
+    got = pr.worst_seconds(src, 2, 60)
+    ok(got == [(1, 15, 40.0, 25.0), (1, 75, 55.0, 18.0), (42, 135, 41.0, 24.0),
+               (42, 195, 20.0, 30.0), (40, 255, 60.0, 16.7), (40, 315, 33.0, 29.0)],
+       "each stage's two slowest seconds at least 60 ticks apart, at the second's middle, a "
+       "second whose tick stood still left out: %s" % (got,))
+    ok([m[:2] for m in pr.worst_seconds(src, 1, 60)] == [(1, 75), (42, 135), (40, 255)],
+       "one a stage")
+    ok(pr.held_at_commands([(1, i, 0, 0) for i in range(1, 11)]) ==
+       [["held-at", "1:1,1:2,1:3,1:4,1:5,1:6,1:7,1:8"], ["held-at", "1:9,1:10"]],
+       "eight moments a held-at command")
+    scenes = [[41, "scene", 0, 0, "11.0", "70.0"], [40, "scene", 0, 0, "17.0", "59.0"],
+              [3, "play", 1, 1, "12.0", "55.0"]]
+    frames = [("worst-1-75.rddump", "worst", "lamps", 1, 75, 74, "55.20", "54.90", "-"),
+              ("worst-40-11716.rddump", "worst", "deja", 40, 11716, 11715, "57.40", "58.10", "-"),
+              ("at-42-135.rddump", "at", "boat", 42, 136, 135, "-", "40.80", "135")]
+    log_ok = ("ico_pc: the run before's GPU driver lines: no GPU fault the kernel driver "
+              "recovered and no submission it refused in 378 lines\n")
+
+    def put(log):
+        f.put({"game": game(scenes=scenes, opening=OPENING, held_files=held_files(frames),
+                            held_at_after="1@15:missed,1@75#74:saved,42@135#135:saved"),
+               "files": {"logs/ico-pc.log": log, "logs/bench-1.csv": "",
+                         "remote/status.txt": "seq=1\nend=1\n", "config.toml":
+                         "[video]\npreset = \"enhanced\"\n"},
+               "connect_10.0.0.5:5555": "connected to 10.0.0.5:5555"})
+
+    out = os.path.join(f.dir, "runs")
+
+    def run(label, *extra):
+        buf = io.StringIO()
+        with redirect_stdout(buf):
+            rc = pr.main(["--device", "10.0.0.5:5555", "--out", out, "--tick", "0.01"] +
+                         [x for x in extra if x == "--no-gpu-fault-stop"] +
+                         ["run", "worst-capture", "--label", label, "--walk", "0",
+                          "--play-seconds", "0", "--control-settle", "0"] +
+                         [x for x in extra if x != "--no-gpu-fault-stop"], adb=f.adb())
+        text = buf.getvalue()
+        return rc, text, (text.strip().splitlines()[-1] if text.strip() else "")
+
+    put(log_ok)
+    rc, text, last = run("wc1", "--at-from", src, "--at-gap", "60")
+    st = f.get()
+    verbs = st["game"].get("verbs", [])
+    ok(rc == 0, "worst-capture ran (%d): %s" % (rc, text))
+    ok(verbs == ["held-worst", "held-at 1:15,1:75,42:135,42:195,40:255,40:315", "bench-stop",
+                 "new-game", "pause", "held-save"],
+       "the worst mode and the moments before the start, then nothing until the title bench: "
+       "%s" % verbs)
+    starts = [i for i, c in enumerate(st["calls"]) if c[:2] == ["shell", "am start -n "
+                                                                 "com.defnf.icopc/.IcoActivity"]]
+    sent_at = [i for i, c in enumerate(st["calls"]) if c[:1] == ["shell"] and "/.cmd-" in c[1]]
+    ok(starts and sent_at[:2] and all(i < starts[0] for i in sent_at[:2]),
+       "both left in the folder before the start")
+    dest = os.path.join(out, "wc1")
+    rows = pr.read_manifest(os.path.join(dest, "frames", "manifest.tsv"))
+    ok([r["name"] for r in rows] == [x[0] for x in frames] and rows[1]["kind"] == "deja" and
+       rows[1]["tick"] == "11716" and rows[1]["gpu_ms"] == "57.40" and rows[2]["gpu_ms"] == "40.80"
+       and rows[1]["number"] == "11715" and rows[0]["stage"] == "1" and
+       "slowest so far, 57.40 ms GPU" in rows[1]["source"] and
+       "the moment stage 42 Main tick 135" in rows[2]["source"],
+       "the manifest's rows: %s" % rows)
+    fr = pr.frames_of(os.path.join(dest, "frames"), "room3")
+    ok([x["name"] for x in fr] == [x[0] for x in frames] and fr[1]["number"] == 11715,
+       "frames-bench reads the manifest (SHA-256 and numbers checked)")
+    ok("moments from %s: 1:15 (40.0 ms), 1:75 (55.0 ms)" % src in last and
+       "held frames: worst-1-75.rddump (lamps, 55.20 ms), worst-40-11716.rddump (deja, 57.40 ms)"
+       in last and "moments: 1@15:missed,1@75#74:saved,42@135#135:saved" in last and
+       "3 frames in " in last,
+       "the summary names the moments and the frames: %r" % last)
+    # a GPU fault line in the app's log: stopped gently at the start
+    put(log_ok + "ico_pc: the run before's GPU driver lines: 2 GPU faults the kernel driver "
+                 "recovered (a submission answered EPROTO, errno 71)\n")
+    rc, text, last = run("wc2")
+    st = f.get()
+    verbs = st["game"].get("verbs", [])
+    ok(rc == 1 and "FAILED (gpu-fault)" in last and "run before's GPU driver lines: 2" in last and
+       "GPU fault stop:" in last and "the game quit, no new start" in last and
+       "new-game" not in verbs and "quit" in verbs,
+       "a GPU fault line ends the run at its start, the game quit (%s): %r" % (verbs, last))
+    put("ico_pc: loss ladder: 1 start in a row lost the graphics device before this one\n")
+    rc, text, last = run("wc3")
+    ok(rc == 1 and "FAILED (gpu-fault)" in last and "loss ladder: 1" in last,
+       "the loss ladder's line too: %r" % last)
+    rc, text, last = run("wc4", "--no-gpu-fault-stop")
+    ok(rc == 0, "--no-gpu-fault-stop goes on (%d): %r" % (rc, last))
+    # a pulled log naming a fault
+    path = os.path.join(f.dir, "ico-pc.log")
+    with open(path, "w") as fh:
+        fh.write("x\nico_pc: loss ladder: 3 starts in a row lost the graphics device\n")
+    raises(lambda: f.phone().fault_check_file(path), "gpu-fault", "loss ladder: 3")
+    with open(path, "w") as fh:
+        fh.write(log_ok)
+    f.phone().fault_check_file(path)
+    # a build without held frames: the boot command refused
+    put(log_ok)
+    g = f.get()
+    g["game"]["refuse"] = {"held-worst": "no verb \"held-worst\""}
+    f.put(g)
+    rc, text, last = run("wc5")
+    ok(rc == 1 and "FAILED (refused)" in last and "without held frames" in last,
+       "a build without held frames refused at once: %r" % last)
+
+
 def main():
     root = tempfile.mkdtemp(prefix="phone_run_test-", dir=os.getcwd())
     try:
@@ -914,6 +1090,7 @@ def main():
         case_title_held(root)
         case_frames_bench(root)
         case_battery(root)
+        case_worst(root)
     finally:
         shutil.rmtree(root, ignore_errors=True)
     print("phone_run_test: %s" % ("ok" if not fails else "%d failures" % len(fails)))
