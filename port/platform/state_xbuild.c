@@ -2608,23 +2608,119 @@ static int page_word(const unsigned char *pg, uint32_t npg, uint64_t w)
     return 0;
 }
 
+/* the places a forward placement looks among for the saving build's
+   neighbour (more: refused, as two were before) */
+#define FWD_PLACES 8
+
+/* every place (at most cap) where the n bytes b lie in the image's read-only
+   data (the image's own addresses), anchored on their rarest byte as
+   find_in is; their count, cap + 1 when more */
+static unsigned find_each(const IcoStateImage *im, const uint32_t *freq, const unsigned char *b,
+                          size_t n, uint64_t *at, unsigned cap)
+{
+    size_t k = 0, i;
+    unsigned c = 0;
+    int r;
+
+    for (i = 1; i < n; i++) {
+        if (freq[b[i]] < freq[b[k]]) {
+            k = i;
+        }
+    }
+    for (r = 0; r < im->n_ro; r++) {
+        const unsigned char *lo = (const unsigned char *)(uintptr_t)im->ro_lo[r];
+        const unsigned char *hi = (const unsigned char *)(uintptr_t)im->ro_hi[r];
+        const unsigned char *p, *last;
+
+        if (hi <= lo || (size_t)(hi - lo) < n) {
+            continue;
+        }
+        p = lo + k;
+        last = hi - n + k; /* the anchor's last place */
+        while (p <= last) {
+            const unsigned char *q = (const unsigned char *)memchr(p, b[k], (size_t)(last - p) + 1);
+
+            if (q == NULL) {
+                break;
+            }
+            if (memcmp(q - k, b, n) == 0) {
+                if (c == cap) {
+                    return cap + 1;
+                }
+                at[c++] = (uint64_t)(uintptr_t)(q - k);
+            }
+            p = q + 1;
+        }
+    }
+    return c;
+}
+
+/* 1 when the place c here has the saving build's neighbour of a word that
+   build named old_sym+old_off: c lies inside no named data item here, and
+   the item nearest at or below it is a read-only data symbol of that name,
+   the only one of the name here, which ends at or before old_off (the
+   record's window says the word lay inside no named item there: a word in
+   a variable or a named constant is recorded by its name, not its bytes;
+   the end of a sized item counts as outside it, as the save reads it) */
+static int fwd_neighbour(const IcoSymTab *t, uint64_t c, const char *old_sym, uint64_t old_off)
+{
+    uint64_t off = 0;
+    const char *nm;
+    const IcoSymData *d;
+
+    if (t == NULL || old_sym[0] == '\0') {
+        return 0;
+    }
+    d = ico_symtab_data_at(t, c);
+    if (d != NULL && !(d->exact && c == d->start + d->size)) {
+        return 0;
+    }
+    nm = ico_symtab_nearest(t, c, &off);
+    if (nm == NULL || strcmp(nm, old_sym) != 0 || off > c) {
+        return 0;
+    }
+    d = ico_symtab_data_at(t, c - off);
+    return d != NULL && d->start == c - off && d->unique && d->size <= old_off &&
+           strcmp(ico_symtab_name(t, d->name), old_sym) == 0;
+}
+
 /* The second attempt for a read-only word whose window was found nowhere
    here (state_xbuild.h: by content, NOT proven): the window's bytes from the
-   word on, at least 8, not one repeated byte, found exactly once in this
-   build's read-only data, for a word that is no page word of the record.
-   1 and *now (the word's place here), 0 when the bytes from the word on
-   are not usable (*twice then says whether they lie here more than once) */
-static int forward_place(const IcoStateImage *im, const uint32_t *freq, const unsigned char *b,
-                         size_t stored, size_t at, int text, int hashed, const unsigned char *pg,
-                         uint32_t npg, uint64_t old, uint64_t *now, unsigned *count)
+   word on, at least 8, not one repeated byte, for a word that is no page
+   word of the record, found exactly once in this build's read-only data, or
+   found at up to FWD_PLACES places of which exactly one has the saving
+   build's neighbour (fwd_neighbour: the same named read-only item nearest
+   below it, inside no named item).  1 and *now (the word's place here),
+   *count the places; 0 when the bytes from the word on are not usable
+   (*count then says whether they lie here more than once) */
+static int forward_place(const IcoStateImage *im, const uint32_t *freq, const IcoSymTab *t,
+                         const unsigned char *b, size_t stored, size_t at, int text, int hashed,
+                         const unsigned char *pg, uint32_t npg, uint64_t old, const char *old_sym,
+                         uint64_t old_off, uint64_t *now, unsigned *count)
 {
+    uint64_t each[FWD_PLACES];
+    unsigned i, hit = 0;
+
     *count = 0;
     if (text || hashed || at == 0 || at >= stored || stored - at < 8 ||
         one_byte(b + at, stored - at) || ((old & 0xFFFu) == 0 && page_word(pg, npg, old))) {
         return 0;
     }
-    *count = find_in(im, 0, freq, b + at, stored - at, stored - at, 0, 0, 0, 2, now);
-    return *count == 1;
+    *count = find_each(im, freq, b + at, stored - at, each, FWD_PLACES);
+    if (*count == 1) {
+        *now = each[0];
+        return 1;
+    }
+    if (*count < 2 || *count > FWD_PLACES) {
+        return 0;
+    }
+    for (i = 0; i < *count; i++) {
+        if (fwd_neighbour(t, each[i], old_sym, old_off)) {
+            *now = each[i];
+            hit++;
+        }
+    }
+    return hit == 1;
 }
 
 /* a producer of a page word, for the page pass */
@@ -3689,8 +3785,8 @@ int ico_xb_check(const void *secv, size_t n, const IcoXbNow *now, IcoXbVerdict *
                    in it, so they keep the proven reading only */
                 if (found == 0 && stored == len && (int)get32(sec + H_ARCH) == ICO_CODE_A64 &&
                     now->android &&
-                    forward_place(&im, freq, pool + pool_at, stored, at, text, hashed, pg, npg, old,
-                                  &fw, &fc)) {
+                    forward_place(&im, freq, t, pool + pool_at, stored, at, text, hashed, pg, npg,
+                                  old, NAME_AT(get32(r + 40)), get64(r + 48), &fw, &fc)) {
                     /* placed by its bytes from the word on alone (not proven) */
                     if (v->forward < ICO_XB_FORWARD_LOG) {
                         IcoXbForward *e = &v->fwd[v->forward];
@@ -3707,6 +3803,7 @@ int ico_xb_check(const void *secv, size_t n, const IcoXbNow *now, IcoXbVerdict *
                         snprintf(e->where, sizeof e->where, "%s", where);
                         e->where_at = get64(r + 56);
                         e->n_bytes = stored - at;
+                        e->places = fc;
                         memcpy(e->bytes, pool + pool_at + at,
                                e->n_bytes < sizeof e->bytes ? e->n_bytes : sizeof e->bytes);
                     }

@@ -2613,13 +2613,23 @@ static void xb_log_extra(const IcoXbVerdict *v)
         } else {
             snprintf(where, sizeof where, "where the save found it not recorded");
         }
+        char places[160];
+
+        places[0] = '\0';
+        if (e->places > 1) {
+            snprintf(places, sizeof places,
+                     "; they lie at %u places here, this one alone after %s as in the saving "
+                     "build and inside no named item",
+                     e->places, e->old_sym);
+        }
         fprintf(stderr,
                 "state: the read-only word 0x%llx (%s+0x%llx in the saving build), %s, placed at "
                 "0x%llx (%s+0x%llx here) by its %u bytes from the word on (%s...) alone (not "
-                "proven): its two-sided window is found nowhere here\n",
+                "proven%s): its two-sided window is found nowhere here\n",
                 (unsigned long long)e->old, e->old_sym[0] ? e->old_sym : "?",
                 (unsigned long long)e->old_off, where, (unsigned long long)e->now,
-                e->now_sym[0] ? e->now_sym : "?", (unsigned long long)e->now_off, e->n_bytes, hex);
+                e->now_sym[0] ? e->now_sym : "?", (unsigned long long)e->now_off, e->n_bytes, hex,
+                places);
     }
     if (v->forward > ICO_XB_FORWARD_LOG) {
         fprintf(stderr, "state: %u more read-only words placed by their forward bytes alone\n",

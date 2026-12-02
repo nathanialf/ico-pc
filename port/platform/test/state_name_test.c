@@ -2080,7 +2080,7 @@ static void test_window_page(void)
     k = sec != NULL ? wp_check(sec, n, &b, &a, &v) : ICO_XB_BAD;
     CHECK(k == ICO_XB_OK && v.forward == 1 && pg_xlate(&v, stack[0], 1) == b.lo + WP_RO + 0x400u &&
               v.fwd[0].old == stack[0] && v.fwd[0].now == b.lo + WP_RO + 0x400u &&
-              v.fwd[0].n_bytes == 8 && v.fwd[0].bytes[0] == 0x01 &&
+              v.fwd[0].n_bytes == 8 && v.fwd[0].bytes[0] == 0x01 && v.fwd[0].places == 1 &&
               strcmp(v.fwd[0].where, "fiber slot 0's stack") == 0 &&
               v.fwd[0].where_at == (uint64_t)(uintptr_t)&stack[0] &&
               strcmp(v.fwd[0].old_sym, "kObjA") == 0 && v.fwd[0].old_off == 0x100,
@@ -2104,6 +2104,38 @@ static void test_window_page(void)
               strstr(v.why, "its 8 bytes from the word on lie here more than once") != NULL,
           "its forward bytes twice here: refused: %d %s", k, v.why);
     ico_xb_verdict_free(&v);
+    /* the owner's slot 3 under v0.11.17: the constant after kObjA again (at
+       its end, 0x8ff0, which the save reads as outside it), the decoy past
+       kObjB and another inside kObjB (a new shader's words held the 8 bytes
+       inside a named array): the one place with the saving build's
+       neighbour is taken, the places counted for the log */
+    memset(b.mem + WP_RO + 0x400u, 0, 16);
+    wp_put(&b, WP_RO + 0xFF0u, 0x60, 16);
+    k = sec != NULL ? wp_check(sec, n, &b, &a, &v) : ICO_XB_BAD;
+    CHECK(k == ICO_XB_OK && v.forward == 1 && pg_xlate(&v, stack[0], 1) == b.lo + WP_RO + 0xFF0u &&
+              v.fwd[0].places == 2 && strcmp(v.fwd[0].now_sym, "kObjA") == 0 &&
+              v.fwd[0].now_off == 0xF0,
+          "forward bytes twice, one after the saving build's neighbour: placed there: %d %u %s", k,
+          v.forward, v.why);
+    ico_xb_verdict_free(&v);
+    wp_put(&b, WP_RO + 0x1110u, 0x60, 8);
+    k = sec != NULL ? wp_check(sec, n, &b, &a, &v) : ICO_XB_BAD;
+    CHECK(k == ICO_XB_OK && v.forward == 1 && pg_xlate(&v, stack[0], 1) == b.lo + WP_RO + 0xFF0u &&
+              v.fwd[0].places == 3,
+          "a third place inside a named item: still the neighbour's: %d %u %s", k, v.forward,
+          v.why);
+    ico_xb_verdict_free(&v);
+    /* two places after kObjA: nothing tells them apart, refused */
+    wp_put(&b, WP_RO + 0x1020u, 0x60, 8);
+    k = sec != NULL ? wp_check(sec, n, &b, &a, &v) : ICO_XB_BAD;
+    CHECK(k == ICO_XB_DATA && v.forward == 0 &&
+              strstr(v.why, "its 8 bytes from the word on lie here more than once") != NULL,
+          "two places with the saving build's neighbour: refused: %d %s", k, v.why);
+    ico_xb_verdict_free(&v);
+    memset(b.mem + WP_RO + 0x1020u, 0, 8);
+    memset(b.mem + WP_RO + 0x1110u, 0, 8);
+    memset(b.mem + WP_RO + 0xFF0u, 0, 16);
+    wp_put(&b, WP_RO + 0x400u, 0x60, 16);
     memset(b.mem + WP_RO + 0x1C00u, 0, 8);
     /* the neighbour kept beside it in B: the two-sided window places it */
     wp_put(&b, WP_RO + 0x3F8u, 0x10, 8);
