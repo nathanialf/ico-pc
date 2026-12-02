@@ -127,6 +127,8 @@ typedef enum RdCheckId {
     RD_CHECK_SNAP_TILE,      /* the shadow composites over the live tiles on DATE's snapshot
                                 path (rd_snap_tile.c): the shadow tiles' masks, the
                                 straight-line entries' after, on SCENE */
+    RD_CHECK_ZERO_CUT,       /* lists 4-6's zero work not drawn (rd_zero_cut.c): on SCENE, the
+                                VU entries' checks before it */
     RD_CHECK_COUNT
 } RdCheckId;
 

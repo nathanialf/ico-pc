@@ -44,6 +44,7 @@
 #include "rd_cmd_skip.h"  /* a VU draw's plan kept by its every input word */
 #include "rd_drawjoin.h"  /* the two-pass runs drawn pass by pass */
 #include "rd_walk_keep.h" /* a VU pass's DrawCB kept by its every input word */
+#include "rd_zero_cut.h"  /* lists 4-6's zero work: not drawn, or in runs */
 #include "rd_zfirst.h"    /* an alpha-test split counted, drawn by depth first */
 #include "shader_consts.h"
 #include "vu1_ref.h" /* vu1ref_region_mirror: ICO_VU_MIRROR */
@@ -4945,6 +4946,13 @@ static void doVuDraw(Replay *r, const RdFrame *f, const RdCmd *c)
     if (!pre && !vuSource(f, c, &local)) {
         return;
     }
+    /* lists 4-6's zero work (rd_zero_cut.h): a FIX 0 mesh or a particle
+       command none of whose sprites adds a level not drawn, where SCENE's
+       alpha is written again before any read; a particle command it cuts
+       keeps its runs for the draw below */
+    if (rd__zc_skip(f, c, &r->st, (const float (*)[4])src->vcb.mem, rd__target_rec(r->st.color))) {
+        return;
+    }
     /* the native draw's late refusals (rd_native.h): this command left the
        pre-pass for it */
     g_rdVun.left = pre != NULL && pre->nativeLeft != 0u;
@@ -5144,6 +5152,36 @@ static void doVuDraw(Replay *r, const RdFrame *f, const RdCmd *c)
             return;
         }
         const VuIdx none = {{0}, 0, NULL, 0, 0, NULL, NULL, 0}; /* not indexed */
+        RdZcRun runs[RD_ZC_RUNS];
+        uint32_t nRuns = 0;
+        if (rd__zc_runs_of(c, runs, &nRuns)) {
+            /* the sprites that add a level, in runs of consecutive sprites
+               (their vertex ranges: vid / 6 the same sprite), each under
+               the scissor of its live boxes inside the draw's own
+               (rd_zero_cut.h); the draw's scissor set back after */
+            const RhiRect whole = r->sc;
+            for (uint32_t k = 0; k < nRuns; k++) {
+                RdStateBlock sub = r->st;
+                const int32_t *b = runs[k].box;
+                sub.scissor[0] = b[0] > sub.scissor[0] ? b[0] : sub.scissor[0];
+                sub.scissor[1] = b[1] > sub.scissor[1] ? b[1] : sub.scissor[1];
+                sub.scissor[2] = b[2] < sub.scissor[2] ? b[2] : sub.scissor[2];
+                sub.scissor[3] = b[3] < sub.scissor[3] ? b[3] : sub.scissor[3];
+                RhiRect sc;
+                if (sub.scissor[2] < sub.scissor[0] || sub.scissor[3] < sub.scissor[1] ||
+                    !rd__scissor_texels(ds.tc, &sub, r->mirror, &sc)) {
+                    continue; /* its box outside the draw's scissor: nothing of it drawn */
+                }
+                r->sc = sc;
+                rhi_cmd_set_scissor(rd__replay_cl(), &sc);
+                vuDraw(r, &r->st, &ds, g2, p.prog, vs, progVs, streamBuf, streamBufSize, streamOff,
+                       streamSize, vcb, 0u, bonesOff, &none, 6u * runs[k].first, 6u * runs[k].count,
+                       NULL);
+            }
+            r->sc = whole;
+            rhi_cmd_set_scissor(rd__replay_cl(), &whole);
+            return;
+        }
         vuDraw(r, &r->st, &ds, g2, p.prog, vs, progVs, streamBuf, streamBufSize, streamOff,
                streamSize, vcb, 0u, bonesOff, &none, 0, 6 * p.vertsPerBatch, NULL);
         return;

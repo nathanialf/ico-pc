@@ -1600,3 +1600,7 @@ rd_snap_tile_selftest 11.84  # estimate: SHADOW8, never run: rd_shadow_tile_self
 rd_snap_tile_sabotage 5.92  # estimate: SHADOW8, never run: rd_shadow_tile_selftest's
 rd_snap_tile_ab 127.18  # estimate: SHADOW8, never run: rd_depth_alone_ab's x 5/6 (5 fixtures, one setting, --repeat 2)
 rd_snap_tile_ab_sabotage 127.18  # estimate: SHADOW8, never run: rd_snap_tile_ab's
+rd_zero_cut 0.50  # estimate: VOL9, never run: CPU tables, a random sweep of 20000 footprints
+rd_zero_cut_ab 537.60  # estimate: 560 s local (VOL9, never run: 20 tool runs at 3040x1440, rd_vu_early_ab's per run) x 0.96
+rd_zero_cut_selftest 720.00  # estimate: 750 s local (VOL9, never run: 20 tool runs, 10 with --game-selftests) x 0.96
+rd_zero_cut_sabotage 720.00  # estimate: 750 s local (VOL9, never run: 20 tool runs, 10 with --game-selftests) x 0.96

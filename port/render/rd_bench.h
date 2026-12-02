@@ -414,6 +414,9 @@ enum {
        the live tiles' stencil bit (rd_snap_tile.c rd__snap_tile_force 0);
        exact */
     RD_BENCH_S_SNAP_TILE,
+    /* lists 4-6's additive and subtractive VU commands drawn whole, not
+       their zero work left out (rd_zero_cut.c rd__zc_force 0); exact */
+    RD_BENCH_S_ZERO_CUT,
     RD_BENCH_S_COUNT
 };
 
