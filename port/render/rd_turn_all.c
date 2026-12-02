@@ -8,7 +8,6 @@
 
 #include "rd_device_rows.h"
 #include "shader_consts.h"
-#include "rd_rc_words.h" /* RD_RC_DEFAULT_WORDS */
 
 static const char *const kWords[RD_TA_COUNT] = {
     [RD_TA_FOLD] = "drawn turned in one pass",
@@ -296,10 +295,10 @@ bool rd__turn_all_asked(void)
     if (s_ta.asked < 0) {
         const int e = rd__turn_all_env();
         const bool row = e < 0 && rd__device_value(RHI_DC_TURN_ALL) != 0;
-        const bool rc = e < 0 && !row && RD_TURN_ALL_RC_DEFAULT;
+        const bool dflt = e < 0 && !row && RD_TURN_ALL_DEFAULT;
         const char *lr = getenv("ICO_LOSS_ROW");
         const bool lost = e < 0 && lr != NULL && strtol(lr, NULL, 10) > 0;
-        s_ta.asked = (e >= 1 || row || rc) && !lost ? 1 : 0;
+        s_ta.asked = (e >= 1 || row || dflt) && !lost ? 1 : 0;
         rd__log("present: turn all: %s (%s): the present drawn turned into the swapchain's image "
                 "in one pass, the scaled box blit and the overlay too, held to the gate (%u level, "
                 "wide %u ppm or %u pixels, no 2 x 2 wide block, any %u ppm)",
@@ -309,7 +308,7 @@ bool rd__turn_all_asked(void)
                 : e == 2 ? "ICO_RD_TURN_ALL=sabotage"
                 : lost   ? "the loss ladder: a start after a lost one"
                 : row    ? "the device table's TURN_ALL"
-                : rc     ? RD_RC_DEFAULT_WORDS
+                : dflt   ? "the build's default, on in a release"
                          : "the build's default",
                 RD_TA_GATE_LEVELS, RD_TA_GATE_WIDE_PPM, RD_TA_GATE_WIDE_MIN, RD_TA_GATE_ANY_PPM);
     }

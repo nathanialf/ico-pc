@@ -35,9 +35,10 @@
  * into AA0 at its size) with pairs off and on and reads AA0 whole: on must
  * have drawn the pairs, off must not, every channel within the gate.
  *
- * Defaults: on in a release candidate (ICO_RC_TOOLS), held until the
- * self-test passes; a release reads the device table's AA0_PAIRS, which no
- * row sets; off for a start after a lost one (ICO_LOSS_ROW).
+ * Defaults: on in a release and a release candidate (the owner's ruling of
+ * 2026-12-02), held until the self-test passes; the device table's
+ * AA0_PAIRS asks for it too (no row sets it); off for a start after a lost
+ * one (ICO_LOSS_ROW).
  * ICO_RD_AA0_PAIRS=0|1 (the tests' word, no config key) over all of them.
  * The rc bench prices it the other way (rd_bench.c). */
 #ifndef PORT_RENDER_RD_AA0_PAIRS_H
@@ -53,11 +54,7 @@
 extern "C" {
 #endif
 
-#if defined(ICO_RC_TOOLS) && ICO_RC_TOOLS
-#define RD_AA0_PAIRS_RC_DEFAULT 1
-#else
-#define RD_AA0_PAIRS_RC_DEFAULT 0
-#endif
+#define RD_AA0_PAIRS_DEFAULT 1 /* on in a release too (behind its start-up self-test) */
 
 #define RD_A0P_GATE_LEVELS 1u /* every channel of AA0 within this of the box's */
 

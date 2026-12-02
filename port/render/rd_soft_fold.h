@@ -53,8 +53,9 @@
  * dumps, the F12 picture) get SCENE's softening drawn first
  * (rd__soft_fold_begin, rd__soft_fold_readback).
  *
- * Switch: RD_SOFT_FOLD_DEFAULT, on in a release candidate's build (the
- * owner checks its pictures on his phone), off in a release; ICO_RD_SOFT_FOLD
+ * Switch: RD_SOFT_FOLD_DEFAULT, on in a release and a release candidate
+ * alike (the owner's ruling of 2026-12-02), behind its start-up check;
+ * ICO_RD_SOFT_FOLD
  * =0|1|sabotage (the tests only, no config key; sabotage: the start-up
  * check's fold arm gets the second composite's FIX 16 higher, so the gate
  * must refuse); off for a start after a lost one (ICO_LOSS_ROW). */
@@ -75,11 +76,7 @@ struct Replay;
 #define RD_SOFT_FOLD_NAME "soft_fold_ps"
 
 #ifndef RD_SOFT_FOLD_DEFAULT
-#if defined(ICO_RC_TOOLS) && ICO_RC_TOOLS
-#define RD_SOFT_FOLD_DEFAULT 1
-#else
-#define RD_SOFT_FOLD_DEFAULT 0
-#endif
+#define RD_SOFT_FOLD_DEFAULT 1 /* on in a release too (behind its start-up check) */
 #endif
 
 /* the gate: a channel of the softened texel at most this many levels from

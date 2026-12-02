@@ -55,10 +55,13 @@
  *   RD_SSTR_FOLD_TWO_FADES  the fold's two cases with the fades fold on
  *                        (DF_FOLD, one to four steps: aux1.x & 7), its steps
  *                        written out, each by a select; on in a release
- *                        candidate (RD_SSTR_FADES_DEFAULT), off in a release
- *                        (the Pixel 4 XL's play: "fold: 0 of 257, 257 kept
- *                        (257 its DrawCB not one of the built cases)" with
- *                        "fades fold 2.0" a replay, the rc47 log)
+ *                        and a release candidate (RD_SSTR_FADES_DEFAULT:
+ *                        the softening in the reduction is on in both, the
+ *                        owner's ruling of 2026-12-02; without them the
+ *                        Pixel 4 XL's play kept the fold on soft_fold_ps:
+ *                        "fold: 0 of 257, 257 kept (257 its DrawCB not one
+ *                        of the built cases)" with "fades fold 2.0" a
+ *                        replay, the rc47 log)
  *
  * Where.  The sprite cases: rd_pixel_plan.c rd__fill_draw_cb_extra notes a
  * draw's case (rd__sstr_note, the DrawCB final there); rd_pipeline.c
@@ -97,13 +100,10 @@ struct IcoDrawCB;
 #ifndef RD_SPRITE_STRAIGHT_DEFAULT
 #define RD_SPRITE_STRAIGHT_DEFAULT 1
 #endif
-/* the fold's fades cases: a release candidate's default (ICO_RC_TOOLS), off
-   in a release; ICO_RD_SPRITE_STRAIGHT=1 asks for them too */
-#if defined(ICO_RC_TOOLS) && ICO_RC_TOOLS
+/* the fold's fades cases: on in every build, as the softening in the
+   reduction they serve (rd_soft_fold.h); ICO_RD_SPRITE_STRAIGHT=1 asks for
+   them too */
 #define RD_SSTR_FADES_DEFAULT 1
-#else
-#define RD_SSTR_FADES_DEFAULT 0
-#endif
 
 enum {
     RD_SSTR_TEX = 0,

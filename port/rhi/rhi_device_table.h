@@ -166,7 +166,8 @@ typedef enum RhiDeviceChoice {
                                   start-up self-test) */
     RHI_DC_NATIVE_DRAW,        /* bool: the native draw of the world meshes on by default,
                                   behind its start-up check (rd_native.c; the row mali, Arm's
-                                  GPUs under Vulkan; off on every other device in a release) */
+                                  GPUs under Vulkan; every other device has it on by the
+                                  build's default, in a release too) */
     RHI_DC_PRESENT_SCENE,      /* bool: the present from SCENE on by default (rd_present_scene.c:
                                   the reduction not drawn where only the present reads DISPLAY,
                                   within 2 levels of its picture; no row sets it: the
@@ -181,8 +182,8 @@ typedef enum RhiDeviceChoice {
                                   until the owner rules) */
     RHI_DC_TURN_ALL,           /* bool: the present drawn turned in one pass, the scaled box
                                   blit and the overlay too (rd_turn_all.c: held to a picture
-                                  gate by its start-up self-test; no row sets it: on in release
-                                  candidates alone until the owner rules) */
+                                  gate by its start-up self-test; no row sets it: on by the
+                                  build's default, in a release too, the owner's ruling) */
     RHI_DC_MBLUR_PASS,         /* bool: the motion blur drawn inside SCENE's open pass by a
                                   constant-factor blend (rd_mblur_pass.c: held to a picture
                                   gate by its start-up self-test; no row sets it: on in
@@ -197,12 +198,12 @@ typedef enum RhiDeviceChoice {
                                   release candidates alone until the owner rules) */
     RHI_DC_NATIVE_VTXPOS,      /* bool: the native draw's position-only stream and its grids'
                                   shared vertices (rd_vtx_pos.c: the same bytes, held by the
-                                  native draw's start-up check; no row sets it: on in release
-                                  candidates alone until the owner rules) */
+                                  native draw's start-up check; no row sets it: on by the
+                                  build's default, in a release too, the owner's ruling) */
     RHI_DC_AA0_PAIRS,          /* bool: the softening's SCENE into AA0 with the area box's x
                                   axis fetched by bilinear pairs (rd_aa0_pairs.c: held to a
-                                  picture gate by its start-up self-test; no row sets it: on in
-                                  release candidates alone until the owner rules) */
+                                  picture gate by its start-up self-test; no row sets it: on by
+                                  the build's default, in a release too, the owner's ruling) */
     RHI_DC_MBLUR_TWO_TAPS,     /* bool: the motion blur's DISPLAY read by two hardware bilinear
                                   taps, one a row (rd_mblur_forms.c: held to the same bytes by
                                   its start-up self-test; no row sets it: on in release

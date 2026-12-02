@@ -52,9 +52,9 @@
  * fresh range, rd_upload.c).
  *
  * Contained.  Asked for where the native draw is on and the device table's
- * NATIVE_VTXPOS says so (no row sets it: a release has it off until the
- * owner rules), by a release candidate's default, or by the tests'
- * ICO_RD_NATIVE_DRAW; off with the tests' ICO_RD_VTX_POS=0 and on a start
+ * NATIVE_VTXPOS says so (no row sets it), by the build's default (on in a
+ * release and a release candidate alike: the owner's ruling of 2026-12-02),
+ * or by the tests' ICO_RD_NATIVE_DRAW; off with the tests' ICO_RD_VTX_POS=0 and on a start
  * after a lost one (the loss ladder: the native draw is off then too).  A
  * draw whose mesh has no copy in the arena (the ring's meshes, a mesh
  * written again this replay) or whose copy lies past the bound storage

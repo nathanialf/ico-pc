@@ -199,7 +199,7 @@ static bool wantedGroup(int g)
 }
 
 /* the fold's fades cases (soft_fold_one_fades_ps, soft_fold_two_fades_ps):
- * a release candidate's default, or ICO_RD_SPRITE_STRAIGHT=1 */
+ * the build's default (on), or ICO_RD_SPRITE_STRAIGHT=1 */
 static bool fadesWanted(void)
 {
     return s_ss.env >= 1 || (s_ss.env < 0 && RD_SSTR_FADES_DEFAULT);
@@ -550,7 +550,7 @@ RhiPipeline rd__sstr_fold_pipe(const IcoDrawCB *cb, const RdPipeKeyInt *k, RhiPi
     }
     if (c >= RD_SSTR_FOLD_ONE_FADES && !fadesWanted()) {
         seen(RD_SSTR_G_FOLD, 1);
-        kept(RD_SSTR_G_FOLD, RD_SSTR_WHY_CASE, 1); /* a release: the fades cases not built in */
+        kept(RD_SSTR_G_FOLD, RD_SSTR_WHY_CASE, 1); /* not asked: the fades cases not built in */
         return pipe;
     }
     return directPipe(c, k, pipe, outKey);

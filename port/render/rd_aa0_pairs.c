@@ -10,7 +10,6 @@
 
 #include "rd_device_rows.h" /* rd__device_value: AA0_PAIRS */
 #include "rd_replay.h"
-#include "rd_rc_words.h" /* RD_RC_DEFAULT_WORDS */
 
 static struct {
     int env;   /* -2 not read */
@@ -43,10 +42,10 @@ bool rd__aa0_pairs_asked(void)
     if (s_ap.asked < 0) {
         const int e = rd__aa0_pairs_env();
         const bool row = e < 0 && rd__device_value(RHI_DC_AA0_PAIRS) != 0;
-        const bool rc = e < 0 && !row && RD_AA0_PAIRS_RC_DEFAULT;
+        const bool dflt = e < 0 && !row && RD_AA0_PAIRS_DEFAULT;
         const char *lr = getenv("ICO_LOSS_ROW");
         const bool lost = e < 0 && lr != NULL && strtol(lr, NULL, 10) > 0;
-        s_ap.asked = (e == 1 || row || rc) && !lost ? 1 : 0;
+        s_ap.asked = (e == 1 || row || dflt) && !lost ? 1 : 0;
         rd__log("aa0 pairs: %s (%s): the softening's SCENE into AA0 above 1x with the area box's "
                 "whole-weight neighbours on x fetched by one bilinear tap each, held to the gate "
                 "(%u level of the box's on every channel of AA0)",
@@ -55,7 +54,7 @@ bool rd__aa0_pairs_asked(void)
                 : e == 1 ? "ICO_RD_AA0_PAIRS=1"
                 : lost   ? "the loss ladder: a start after a lost one"
                 : row    ? "the device table's AA0_PAIRS"
-                : rc     ? RD_RC_DEFAULT_WORDS
+                : dflt   ? "the build's default, on in a release"
                          : "the build's default",
                 RD_A0P_GATE_LEVELS);
     }

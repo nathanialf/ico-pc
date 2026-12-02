@@ -358,7 +358,12 @@ static void p6(bool asked)
 int main(void)
 {
     const char *w = getenv("ICO_RD_VTX_POS");
-    const bool asked = getenv("ICO_RD_NATIVE_DRAW") != NULL && !(w && strcmp(w, "0") == 0);
+    /* asked wherever the native draw is not off: its tests' word (1, count,
+       held) or, without one, the build's default (on in every build) */
+    const char *n = getenv("ICO_RD_NATIVE_DRAW");
+    const bool nativeOn =
+        n == NULL || strcmp(n, "1") == 0 || strcmp(n, "count") == 0 || strcmp(n, "held") == 0;
+    const bool asked = nativeOn && !(w && (strcmp(w, "0") == 0 || strcmp(w, "off") == 0));
     p1();
     p2();
     p3();

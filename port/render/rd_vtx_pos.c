@@ -12,15 +12,11 @@
 #include "rd_vtx_pos.h"
 #include "rd_vu_share.h" /* the lists before the stream */
 #include "shader_consts.h"
-#include "rd_rc_words.h" /* RD_RC_DEFAULT_WORDS */
 
-/* A release candidate (ICO_RC_TOOLS) asks for them where the native draw
-   draws and no row or word decides, as it asks for the native draw */
-#if defined(ICO_RC_TOOLS) && ICO_RC_TOOLS
-#define RD_VTX_POS_RC_DEFAULT 1
-#else
-#define RD_VTX_POS_RC_DEFAULT 0
-#endif
+/* Every build asks for them where the native draw draws and no row or word
+   decides, as it asks for the native draw (on in a release: the owner's
+   ruling of 2026-12-02) */
+#define RD_VTX_POS_DEFAULT 1
 
 #define VP_NAME "the position-only stream and the grids' shared vertices"
 
@@ -88,13 +84,12 @@ bool rd__vtx_pos_asked(void)
         } else if (rd__device_value(RHI_DC_NATIVE_VTXPOS) != 0) {
             asked = true;
             snprintf(s_vp.why, sizeof(s_vp.why), "on by the device table (NATIVE_VTXPOS)");
-        } else if (RD_VTX_POS_RC_DEFAULT) {
+        } else if (RD_VTX_POS_DEFAULT) {
             asked = true;
-            snprintf(s_vp.why, sizeof(s_vp.why), "on: " RD_RC_DEFAULT_WORDS);
+            snprintf(s_vp.why, sizeof(s_vp.why), "on: the build's default, on in a release");
         } else {
             snprintf(s_vp.why, sizeof(s_vp.why),
-                     "off: no device-table row turns them on (NATIVE_VTXPOS; on in a release "
-                     "candidate)");
+                     "off: no device-table row turns them on (NATIVE_VTXPOS)");
         }
         /* the tests' word forces them: the start-up check's verdict is said,
            not taken */

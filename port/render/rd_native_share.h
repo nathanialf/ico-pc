@@ -51,8 +51,8 @@
  * meshes.
  *
  * Contained.  Asked for where the native draw is on and the device table's
- * NATIVE_SHARE says so (the row mali), by a release candidate's default, or
- * by the tests' ICO_RD_NATIVE_DRAW; off with the tests' ICO_RD_NATIVE_SHARE=0
+ * NATIVE_SHARE says so (the row mali), by the build's default (on in a
+ * release and a release candidate alike), or by the tests' ICO_RD_NATIVE_DRAW; off with the tests' ICO_RD_NATIVE_SHARE=0
  * and on a start after a lost one (the loss ladder: the native draw is off
  * then too).  The native draw's start-up check (rd_native_selftest.c) draws
  * its frame natively a second time with these lists off and holds the two

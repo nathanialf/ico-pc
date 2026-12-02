@@ -47,10 +47,10 @@
  * hold, the overlay laid out on the CRT filter's grid, a vertex the turn
  * would put outside the 12.4 range, the image's format not the self-test's.
  *
- * Where: on by default in a release candidate (ICO_RC_TOOLS) on every
- * device with a turned swapchain, behind its self-test; in a release where
- * the device table's TURN_ALL says so (no row sets it); off for a start
- * after a lost one (ICO_LOSS_ROW).  ICO_RD_TURN_ALL=0|1|sabotage is the
+ * Where: on by default in a release and a release candidate (the owner's
+ * ruling of 2026-12-02) on every device with a turned swapchain, behind its
+ * self-test; the device table's TURN_ALL asks for it too (no row sets it);
+ * off for a start after a lost one (ICO_LOSS_ROW).  ICO_RD_TURN_ALL=0|1|sabotage is the
  * tests' switch (sabotage turns the self-test's overlay one quarter too far,
  * so it must refuse). */
 #ifndef PORT_RENDER_RD_TURN_ALL_H
@@ -64,11 +64,7 @@
 #include "rd_turn_fold.h"
 #include "../shaders/shader_consts.h" /* IcoSpriteVertex (port/shaders: not on every includer's path) */
 
-#if defined(ICO_RC_TOOLS) && ICO_RC_TOOLS
-#define RD_TURN_ALL_RC_DEFAULT 1
-#else
-#define RD_TURN_ALL_RC_DEFAULT 0
-#endif
+#define RD_TURN_ALL_DEFAULT 1 /* on in a release too (behind its start-up self-test) */
 
 /* the gate */
 #define RD_TA_GATE_LEVELS 1u

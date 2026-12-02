@@ -191,14 +191,14 @@ bool rd_native_gate(const uint8_t *a, const uint8_t *b, uint32_t w, uint32_t h, 
  * A run the tests' ICO_RD_NATIVE_DRAW=1 forces keeps the path on whatever
  * the check says (its line says so); the check fails where O is not 0 (the
  * later case: a quad's second triangulation over its first, rd_native_selftest.c);
- * a run that turned it on otherwise (a
- * release candidate's default, the tests' ICO_RD_NATIVE_DRAW=held) holds
+ * a run that turned it on otherwise (the
+ * build's default, a device-table row, the tests' ICO_RD_NATIVE_DRAW=held) holds
  * every native draw (RD_NATIVE_NO_HELD)
  * until the check passes, and turns only the native path off when it fails
  * or does not run.  Without the tests' word the path is asked for by the
- * device table's NATIVE_DRAW (the row mali, Arm's GPUs under Vulkan; off on
- * every other device in a release; a release candidate's build on by
- * default where no row decides); a start
+ * device table's NATIVE_DRAW (the row mali, Arm's GPUs under Vulkan) and
+ * else by the build's default, on on every device in a release and a
+ * release candidate alike (the owner's ruling of 2026-12-02); a start
  * after a lost one (ICO_LOSS_ROW) draws without it; the attempt ledger's
  * row ICO_ATT_NATIVE_DRAW says which and counts its draws.
  * ICO_RD_NATIVE_SELFTEST_SABOTAGE=missing (tests): the native replay leaves
