@@ -224,6 +224,9 @@ static void sprite(void)
     CHECK(rect[0] == 1968 - ox - RD_ZC_PAD && rect[2] == 2128 - ox + RD_ZC_PAD);
     CHECK(bx[0] >= rect[0] && bx[2] <= rect[2] && bx[1] >= rect[1] && bx[3] <= rect[3]);
     CHECK(bx[2] - bx[0] < rect[2] - rect[0]);
+    /* the live box, kept: the whole cut below writes bx as the rect */
+    int32_t lb[4];
+    memcpy(lb, bx, sizeof(lb));
     /* every pixel centre whose bilinear footprint holds a live texel lies
        inside the box */
     for (int py = rect[1]; py <= rect[3]; py++) {
@@ -253,14 +256,14 @@ static void sprite(void)
     CHECK(memcmp(rect, bx, sizeof(rect)) == 0);
     int32_t sb[4];
     CHECK(rd_zc_sprite_cut(&t, &r, &s, false, ox, oy, RD_ZC_SABOTAGE_PAD, rect, sb) == RD_ZC_LIVE);
-    CHECK(sb[0] > bx[0] && sb[2] < bx[2]);
+    CHECK(sb[0] > lb[0] && sb[2] < lb[2]);
     /* flipped ST (S runs from 1 to 0): the same box */
     RdZcSprite f = s;
     f.s0 = 1.0f;
     f.s1 = 0.0f;
     int32_t fb[4];
     CHECK(rd_zc_sprite_cut(&t, &r, &f, false, ox, oy, RD_ZC_PAD, rect, fb) == RD_ZC_LIVE);
-    CHECK(fb[0] == bx[0] && fb[2] == bx[2]);
+    CHECK(fb[0] == lb[0] && fb[2] == lb[2]);
 }
 
 static void runs(void)
