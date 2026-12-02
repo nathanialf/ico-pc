@@ -53,7 +53,7 @@ static struct {
     uint64_t taken, seen, inTexels, restTexels;
     int lastWhy;
     bool said[RD_FX_BOX_WHY_COUNT], firstSaid;
-    char stateSaid[448];
+    char stateSaid[480];
 } s_xb = {.env = -1};
 
 static struct {

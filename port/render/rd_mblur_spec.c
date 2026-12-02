@@ -51,7 +51,7 @@ static struct {
     uint64_t taken, seen; /* since rd_init */
     int lastWhy;
     bool said[RD_MBLUR_SPEC_WHY_COUNT], firstSaid;
-    char stateSaid[448];
+    char stateSaid[480];
 } s_ms = {.env = -1};
 
 /* the 10 s block's counts (__atomic: the render thread adds, the window's

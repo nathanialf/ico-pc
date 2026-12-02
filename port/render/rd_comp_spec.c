@@ -115,7 +115,7 @@ static struct {
     int test;     /* 0 not run, 1 passed, 2 failed or not run with a reason */
     bool testing; /* inside the self-test's replays */
     int testArm;  /* there: 0 sprite_ps, 1 sprite_comp_ps */
-    char words[224];
+    char words[240];
     uint32_t tRefused, tFlags0, tFlags1; /* arm 1's refusals, the first's DrawCB words */
     uint32_t replay;                     /* g_rd.replayCounter of rTaken, rSeen, rNoted */
     uint32_t rTaken, rSeen, rNoted;
@@ -1199,8 +1199,10 @@ bool rd__comp_spec_selftest(void)
                                 : "");
     } else {
         s_cs.test = 1;
-        /* no brackets in the words: the tool's stats line holds them in its own */
-        char how[160] = "";
+        /* no brackets in the words: the tool's stats line holds them in its own.  Both
+           clauses at their longest (103 characters) and no more, so the words below hold
+           them whole */
+        char how[104] = "";
         if (twoPass) {
             snprintf(how, sizeof(how), " through the two-pass blend, %u of them its alpha passes",
                      alpha[1]);

@@ -63,7 +63,7 @@ static struct {
     uint64_t taken, seen;
     int lastWhy;
     bool said[RD_A1X_HW_WHY_COUNT], firstSaid;
-    char stateSaid[448];
+    char stateSaid[480];
     /* the self-test's own draw: noted and bound in turn */
     bool pend, testing;
     RdPipeKeyInt pendKey;

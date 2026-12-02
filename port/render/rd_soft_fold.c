@@ -95,7 +95,7 @@ static struct {
     int test;  /* 0 not run, 1 passed, 2 failed or not run with a reason */
     char words[288];
     bool off; /* a plan no reduction took: off from then on */
-    char stateSaid[512];
+    char stateSaid[544];
     bool said[RD_SF_WHY_COUNT], firstSaid;
     uint64_t taken, seen, settled;
     int lastWhy;
