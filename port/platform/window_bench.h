@@ -69,6 +69,9 @@ typedef struct WindowBenchReport {
 } WindowBenchReport;
 
 void window_bench_report(WindowBenchReport *out);
+/* a run holds the pump now (1), the runs ended this process into *runs (the
+   held frames' worst mode leaves out the pictures around a run) */
+int window_bench_busy(int *runs);
 /* the newest frame the renderer holds kept as kind (bench_plan.h): 1 kept,
    0 not (why says it) */
 int window_bench_keep_now(int kind, char *why, size_t n);

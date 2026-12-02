@@ -69,6 +69,18 @@
  *   frame-save NAME               the newest frame the renderer holds
  *                                 written to <files>/remote/frames/NAME
  *                                 (an .rddump; nothing kept for the bench)
+ *   held-at STAGE:TICK[,STAGE:TICK...]  moments whose frame is kept in
+ *                                 memory (bench_held.h): at the first pump in
+ *                                 stage STAGE (the disc's number) at Main
+ *                                 tick TICK or up to 90 ticks later; best
+ *                                 left in the folder before the start (at
+ *                                 most 16 moments in all)
+ *   held-worst                    each stage's slowest picture so far kept
+ *                                 in memory, for this process
+ *   held-save                     every frame held written to <files>/remote/
+ *                                 frames/ (worst-<stage>-<tick>.rddump,
+ *                                 at-<stage>-<tick>.rddump) with the index
+ *                                 frames/held.tsv
  *   snap                          the bug report's picture (F12's dump)
  *   quit                          the app closed cleanly
  *
@@ -116,6 +128,9 @@ enum {
     ICO_RV_NEW_GAME,
     ICO_RV_BENCH_SAVE,
     ICO_RV_FRAME_SAVE,
+    ICO_RV_HELD_AT,
+    ICO_RV_HELD_WORST,
+    ICO_RV_HELD_SAVE,
     ICO_RV_COUNT
 };
 
@@ -132,6 +147,7 @@ typedef struct IcoRemoteCmd {
     char text[ICO_REMOTE_LINE_MAX]; /* the line as given, without its id */
     char rows[ICO_BENCH_ROWS_TEXT]; /* bench-run: ROWS as given ("" every row) */
     IcoBenchRows rowSel;            /* bench-run: ROWS read */
+    char list[ICO_REMOTE_LINE_MAX]; /* held-at: its moments as given (checked) */
 } IcoRemoteCmd;
 
 /* One line (no newline needed): 1 a command into *out, 0 a blank or comment

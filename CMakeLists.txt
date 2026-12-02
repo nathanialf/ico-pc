@@ -755,6 +755,11 @@ if(TARGET ico_pc AND NOT ICO_HEADLESS)
                                       port/platform/remote_cmd.c
                                       port/platform/remote_status.c
                                       port/render/rd_rc_paths.c)
+        # the held frames the remote asks for: named moments and each
+        # stage's slowest picture kept for the bench (window_held.h,
+        # bench_held.h)
+        target_sources(ico_pc PRIVATE port/platform/window_held.c
+                                      port/platform/bench_held.c)
         if(NOT ICO_DIAG179)
             target_sources(ico_pc PRIVATE port/platform/diag179_plan.c)
         endif()

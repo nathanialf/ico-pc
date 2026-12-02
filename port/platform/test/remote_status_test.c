@@ -120,6 +120,11 @@ static const char *const k_keys[] = {
     "load",
     "load_tick",
     "ready",
+    "held_mode",
+    "held_frames",
+    "held_mb",
+    "held_worst",
+    "held_at",
     "end",
 };
 
@@ -163,6 +168,23 @@ static void text(void)
           "pad and ready");
     CHECK(strstr(out, "\nfps=14.6\n") != NULL && strstr(out, "\nheadroom=0.42\n") != NULL,
           "the rates");
+    CHECK(strstr(out, "\nheld_mode=off\n") != NULL && strstr(out, "\nheld_worst=\n") != NULL,
+          "no held frames: the mode off, the lists empty");
+    snprintf(s.heldMode, sizeof(s.heldMode), "worst+at");
+    snprintf(s.heldWorst, sizeof(s.heldWorst), "40@11716#11716:57.40/-,42@4430#4429:41.10/40.20");
+    snprintf(s.heldAt, sizeof(s.heldAt), "45@9923:pending");
+    s.heldFrames = 2;
+    s.heldMb = 21;
+    (void)ico_remote_status_text(&s, out, sizeof(out));
+    CHECK(strstr(out, "\nheld_mode=worst+at\nheld_frames=2\nheld_mb=21\nheld_worst=40@11716#"
+                      "11716:57.40/-,42@4430#4429:41.10/40.20\nheld_at=45@9923:pending\nend=1\n") !=
+              NULL,
+          "the held frames' lines: %s", out);
+    memset(s.heldMode, 0, sizeof(s.heldMode));
+    memset(s.heldWorst, 0, sizeof(s.heldWorst));
+    memset(s.heldAt, 0, sizeof(s.heldAt));
+    s.heldFrames = 0;
+    s.heldMb = 0;
     s.gpuMs = 31.25;
     s.batteryC = 30.2;
     (void)ico_remote_status_text(&s, out, sizeof(out));
@@ -228,6 +250,10 @@ static void changes(void)
     FIELD(b.ready = 0, "ready");
     FIELD(snprintf(b.load, sizeof(b.load), "exact slot 4"), "load");
     FIELD(b.loadTick = 77, "load_tick");
+    FIELD(snprintf(b.heldMode, sizeof(b.heldMode), "worst"), "held_mode");
+    FIELD(snprintf(b.heldWorst, sizeof(b.heldWorst), "40@1#1:1.00/-"), "held_worst");
+    FIELD(snprintf(b.heldAt, sizeof(b.heldAt), "45@9923:missed"), "held_at");
+    FIELD(b.heldFrames = 1, "held_frames");
 #undef FIELD
 }
 

@@ -1181,6 +1181,7 @@ region_literals_check 11.93
 region_literals_selftest 0.19
 region_select 0.01
 remote_cmd 0.01  # estimate: 0.0 s local (AUTOMATE, by hand), CPU only, made-up lines
+bench_held 0.01  # estimate: by hand (WORST), CPU only, made-up records and moments; not run here
 remote_status 0.01  # estimate: 0.0 s local (AUTOMATE, by hand), a few small files like share_report
 report 0.01
 report_read 0.30  # estimate: python over five small fixture reports, 0.26 s here (not run on CI yet)

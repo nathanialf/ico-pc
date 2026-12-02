@@ -868,7 +868,7 @@ endif()
 # status, logcat line, manifest and atomic writes over a folder under the
 # build folder (remote_status.c), both compiled into the program only with
 # ICO_RC_TOOLS on Android; tested in every build
-add_executable(remote_cmd_test test/remote_cmd_test.c remote_cmd.c bench_rows.c)
+add_executable(remote_cmd_test test/remote_cmd_test.c remote_cmd.c bench_rows.c bench_held.c)
 target_compile_options(remote_cmd_test PRIVATE ${ICO_SEMANTIC_OPTIONS} ${ICO_PORT_WARNINGS})
 target_include_directories(remote_cmd_test PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
 if(ICO_RUN_TESTS)
@@ -880,6 +880,17 @@ target_include_directories(remote_status_test PRIVATE ${CMAKE_CURRENT_SOURCE_DIR
 target_link_libraries(remote_status_test PRIVATE ico_host_fs)
 if(ICO_RUN_TESTS)
     add_test(NAME remote_status COMMAND remote_status_test "${CMAKE_CURRENT_BINARY_DIR}")
+endif()
+
+# An rc build's held frames (bench_held.c, compiled into the program only
+# with ICO_RC_TOOLS on Android): the remote's moments, the worst mode's picks
+# over made-up records, the slots' memory bounds, held-save's names, index
+# and status words; tested in every build
+add_executable(bench_held_test test/bench_held_test.c bench_held.c)
+target_compile_options(bench_held_test PRIVATE ${ICO_SEMANTIC_OPTIONS} ${ICO_PORT_WARNINGS})
+target_include_directories(bench_held_test PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
+if(ICO_RUN_TESTS)
+    add_test(NAME bench_held COMMAND bench_held_test)
 endif()
 
 # The rc bench's pure parts (bench_plan.c and bench_pic.c, compiled into the

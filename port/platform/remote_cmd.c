@@ -11,6 +11,7 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "bench_held.h" /* held-at's moments */
 #include "bench_plan.h" /* the bench's kinds */
 
 /* the pad word's bits (pad_script.h ICO_PAD_*), by name */
@@ -29,6 +30,7 @@ static const char *const k_verbs[ICO_RV_COUNT] = {
     "idle",       "skip-opening", "title",      "play",       "skip",       "pause",
     "unpause",    "state-load",   "state-save", "bench-keep", "bench-file", "bench-run",
     "bench-stop", "snap",         "quit",       "new-game",   "bench-save", "frame-save",
+    "held-at",    "held-worst",   "held-save",
 };
 
 static const struct {
@@ -287,6 +289,8 @@ int ico_remote_parse_line(const char *line, IcoRemoteCmd *out, char *why, size_t
     case ICO_RV_UNPAUSE:
     case ICO_RV_BENCH_STOP:
     case ICO_RV_BENCH_SAVE:
+    case ICO_RV_HELD_WORST:
+    case ICO_RV_HELD_SAVE:
     case ICO_RV_SNAP:
     case ICO_RV_QUIT:
         if (extra != 0) {
@@ -384,6 +388,18 @@ int ico_remote_parse_line(const char *line, IcoRemoteCmd *out, char *why, size_t
         }
         out->slot = (int)v;
         return 1;
+    case ICO_RV_HELD_AT: {
+        IcoHeldAt at[ICO_HELD_AT_MAX];
+        if (extra != 1) {
+            snprintf(why, n, "held-at STAGE:TICK[,STAGE:TICK...] (one word)");
+            return -1;
+        }
+        if (ico_held_at_read(arg[2], at, ICO_HELD_AT_MAX, why, n) < 0) {
+            return -1;
+        }
+        snprintf(out->list, sizeof(out->list), "%s", arg[2]);
+        return 1;
+    }
     case ICO_RV_FRAME_SAVE:
         if (extra != 1) {
             snprintf(why, n, "frame-save NAME");

@@ -41,6 +41,7 @@
 #include "trace_host.h" /* ico_host_main_ticks */
 #include "ui_mouse.h"   /* the title menu's cursor (ui_mouse_d179_menu) */
 #include "window_bench.h"
+#include "window_held.h"     /* held-at, held-worst, held-save (bench_held.h) */
 #include "window_pictures.h" /* report_picture_arm: snap */
 #include "window_thermal.h"
 
@@ -647,6 +648,28 @@ static void begin(const IcoRemoteCmd *c)
         free(buf);
         break;
     }
+    case ICO_RV_HELD_AT:
+        if (window_held_at(c->list, why, sizeof(why))) {
+            finish("done", "%s", why);
+        } else {
+            finish("failed", "%s", why);
+        }
+        break;
+    case ICO_RV_HELD_WORST:
+        (void)window_held_worst(why, sizeof(why));
+        finish("done", "%s", why);
+        break;
+    case ICO_RV_HELD_SAVE: {
+        char dir[ICO_PATH_MAX];
+        if (ico_path_join(dir, sizeof(dir), s_dir, "frames") != 0 || ico_make_dir(dir) != 0) {
+            finish("failed", "no frames folder under %s (errno %d)", s_dir, errno);
+        } else if (window_held_save(dir, why, sizeof(why)) < 0) {
+            finish("failed", "%s", why);
+        } else {
+            finish("done", "%s", why);
+        }
+        break;
+    }
     case ICO_RV_SNAP:
         report_picture_arm();
         finish("done", "the bug report's picture armed: its dump follows in about 3 s (logs)");
@@ -992,6 +1015,8 @@ static void status_fill(IcoRemoteStatus *s)
     s->ready = !s_cur.active && s_qN == 0 && !rep.running;
     snprintf(s->load, sizeof(s->load), "%s", s_load);
     s->loadTick = s_loadTick;
+    window_held_status(s->heldMode, sizeof(s->heldMode), s->heldWorst, sizeof(s->heldWorst),
+                       s->heldAt, sizeof(s->heldAt), &s->heldFrames, &s->heldMb);
 }
 
 static void status_tick(int force)

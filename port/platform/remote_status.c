@@ -116,6 +116,11 @@ size_t ico_remote_status_text(const IcoRemoteStatus *s, char *out, size_t cap)
     put(out, cap, &at, "load=%s\n", one_line(s->load, a, sizeof(a)));
     put(out, cap, &at, "load_tick=%u\n", s->loadTick);
     put(out, cap, &at, "ready=%d\n", s->ready);
+    put(out, cap, &at, "held_mode=%s\n", s->heldMode[0] ? s->heldMode : "off");
+    put(out, cap, &at, "held_frames=%d\n", s->heldFrames);
+    put(out, cap, &at, "held_mb=%u\n", s->heldMb);
+    put(out, cap, &at, "held_worst=%s\n", one_line(s->heldWorst, a, sizeof(a)));
+    put(out, cap, &at, "held_at=%s\n", one_line(s->heldAt, a, sizeof(a)));
     put(out, cap, &at, "end=1\n");
     return at;
 }
@@ -132,7 +137,9 @@ int ico_remote_status_changed(const IcoRemoteStatus *a, const IcoRemoteStatus *b
         a->benchRuns != b->benchRuns || a->nPaths != b->nPaths || a->padRemote != b->padRemote ||
         a->cmdSeen != b->cmdSeen || a->cmdQueued != b->cmdQueued || a->cmdRun != b->cmdRun ||
         a->cmdLast != b->cmdLast || strcmp(a->cmdLastState, b->cmdLastState) != 0 ||
-        a->ready != b->ready || strcmp(a->load, b->load) != 0 || a->loadTick != b->loadTick) {
+        a->ready != b->ready || strcmp(a->load, b->load) != 0 || a->loadTick != b->loadTick ||
+        strcmp(a->heldMode, b->heldMode) != 0 || strcmp(a->heldWorst, b->heldWorst) != 0 ||
+        strcmp(a->heldAt, b->heldAt) != 0 || a->heldFrames != b->heldFrames) {
         return 1;
     }
     for (int i = 0; i < a->nPaths && i < ICO_REMOTE_PATHS; i++) {

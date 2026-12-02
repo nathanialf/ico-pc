@@ -30,6 +30,7 @@
 #include "rd_bench_run.h"
 #include "rhi.h"
 #include "video_options.h" /* the effect switches: what a play picture can hold */
+#include "window_held.h"   /* the remote's held frames (bench_held.h) */
 #include "window_live.h"   /* the live picture check (run with the bench) */
 #include "remote_cmd.h"    /* bench-save's file names: the remote's kind names */
 #include "remote_status.h" /* bench-save's writes: ico_remote_write_atomic */
@@ -252,6 +253,7 @@ void window_bench_picture(const struct RdPerfRecord *r)
     window_diag179_picture(r);
     return;
 #endif
+    window_held_picture(r); /* the remote's held frames: the worst mode's records */
     if (!WINDOW_BENCH_DEFAULT || s_nKept >= ICO_BENCH_FRAMES || s_remoteKeeps) {
         return;
     }
@@ -930,6 +932,8 @@ void window_bench_pump(void)
 #endif
     const Uint64 now = SDL_GetTicksNS();
 
+    window_held_pump(); /* the remote's held frames: their copies */
+
     if (!WINDOW_BENCH_DEFAULT) {
         return;
     }
@@ -1097,6 +1101,12 @@ void window_bench_pump(void)
 }
 
 /* ------------------------------------------------------ the remote's side */
+
+int window_bench_busy(int *runs)
+{
+    *runs = s_rep.runs;
+    return s_rep.running;
+}
 
 void window_bench_report(WindowBenchReport *out)
 {

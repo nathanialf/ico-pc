@@ -203,7 +203,7 @@ def rc_outside(text, pattern, all_code, macro="ICO_RC_TOOLS"):
                 stack.pop()
             continue
         if not line.strip() or (all_code and not stack and
-                                re.match(r'\s*#\s*include\s+"window_(capture|bench|diag179|remote)\.h"',
+                                re.match(r'\s*#\s*include\s+"window_(capture|bench|diag179|remote|held)\.h"',
                                          line)):
             continue
         if re.search(pattern, line) and not any(stack):
@@ -362,7 +362,8 @@ def selftest():
     rc_sources = ("window_capture.c", "capture_trigger.c", "window_bench.c", "bench_plan.c",
                   "bench_rows.c", "bench_pic.c", "rd_bench_run.c", "window_live.c", "bench_live.c",
                   "rd_bench_live.c", "rd_bench_why.c", "window_diag179.c", "diag179_plan.c",
-                  "window_remote.c", "remote_cmd.c", "remote_status.c", "rd_rc_paths.c")
+                  "window_remote.c", "remote_cmd.c", "remote_status.c", "rd_rc_paths.c",
+                  "window_held.c", "bench_held.c")
     for rel in ["CMakeLists.txt", "port/platform/CMakeLists.txt"]:
         bad = cmake_outside_rc(read(rel), rc_sources)
         ok(bad == [], "%s: the rc tooling's sources outside if(ICO_RC_TOOLS AND ANDROID) at %s"
@@ -370,7 +371,8 @@ def selftest():
     for name in ("window_capture.c", "window_bench.c", "bench_plan.c", "bench_rows.c",
                  "bench_pic.c", "rd_bench_run.c", "window_live.c", "bench_live.c",
                  "rd_bench_live.c", "rd_bench_why.c", "window_remote.c", "remote_cmd.c",
-                 "remote_status.c", "rd_rc_paths.c", "diag179_plan.c"):
+                 "remote_status.c", "rd_rc_paths.c", "diag179_plan.c", "window_held.c",
+                 "bench_held.c"):
         ok(cmake_outside_rc(read("CMakeLists.txt"), (name,), strict=False) != [],
            "CMakeLists.txt adds %s (inside the rc block)" % name)
     # the remote (window_remote.h): window_bench.c's call of it and the rc
@@ -390,6 +392,17 @@ def selftest():
         ok(seen != [], "%s names window_remote" % rel)
         ok(rc_outside(text, pat, False) == [], "%s: window_remote calls outside #if ICO_RC_TOOLS"
            % rel)
+    # the held frames (window_held.h): its header and source wholly inside
+    # #if ICO_RC_TOOLS, and its calls from the bench and the remote
+    for rel, pat in [("port/platform/window_held.h", r"\bwindow_held_\w+\s*\("),
+                     ("port/platform/window_held.c", r"\S"),
+                     ("port/platform/window_bench.c", r"\bwindow_held_\w+\s*\("),
+                     ("port/platform/window_remote.c", r"\bwindow_held_\w+\s*\(")]:
+        text = read(rel)
+        seen = [ln for ln, _ in code_lines(text) if re.search(pat, _)]
+        ok(seen != [], "%s names window_held" % rel)
+        ok(rc_outside(text, pat, rel.endswith("window_held.c")) == [],
+           "%s: window_held lines outside #if ICO_RC_TOOLS" % rel)
     um = read("port/ui/ui_mouse.c")
     ok(re.search(r"#if ICO_DIAG179 \|\| \(defined\(ICO_RC_TOOLS\) && ICO_RC_TOOLS && "
                  r"defined\(__ANDROID__\)\)\s*\nint ui_mouse_d179_menu", um) is not None,

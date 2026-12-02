@@ -5,6 +5,9 @@
  * screens:
  *   - every verb read with its arguments and defaults, the line's text kept
  *     without its id, comments and blank lines, a trailing CR;
+ *   - held-at's moments (bench_held.h) kept as given, held-worst and
+ *     held-save; refused: no list, two words, a moment not STAGE:TICK, a
+ *     zero tick, a stage over 999, a ',' at the end, more than 16;
  *   - bench-run's ROWS (bench_rows.h): every row without it or with "all", a
  *     family and a part of a name, families in any case; refused: two words,
  *     an empty item, a character not taken;
@@ -118,6 +121,14 @@ static void verbs(void)
               strcmp(c.name, "horsemen41.rddump") == 0 &&
               strcmp(ico_remote_verb_name(ICO_RV_FRAME_SAVE), "frame-save") == 0,
           "frame-save");
+    CHECK(parse("32 held-at 42:4428,40:11714") == 1 && c.verb == ICO_RV_HELD_AT &&
+              strcmp(c.list, "42:4428,40:11714") == 0 &&
+              strcmp(ico_remote_verb_name(ICO_RV_HELD_AT), "held-at") == 0,
+          "held-at: its moments kept as given (%s)", c.list);
+    CHECK(parse("33 held-worst") == 1 && c.verb == ICO_RV_HELD_WORST, "held-worst");
+    CHECK(parse("34 held-save") == 1 && c.verb == ICO_RV_HELD_SAVE &&
+              strcmp(ico_remote_verb_name(ICO_RV_HELD_SAVE), "held-save") == 0,
+          "held-save");
     CHECK(parse("2147483647 quit") == 1 && c.verb == ICO_RV_QUIT && c.id == 2147483647u, "quit");
     CHECK(parse("") == 0 && parse("   # only a note") == 0 && parse("\n") == 0,
           "blank and comment lines");
@@ -169,6 +180,16 @@ static void refusals(void)
     refused("5 frame-save ../x.rddump", "no folder part");
     refused("5 frame-save .x.rddump", "no folder part");
     refused("5 frame-save frame.png", "ending in .rddump");
+    refused("5 held-at", "held-at STAGE:TICK");
+    refused("5 held-at 42:4428 40:11714", "held-at STAGE:TICK");
+    refused("5 held-at 42-4428", "a moment is STAGE:TICK");
+    refused("5 held-at 42:0", "a moment is STAGE:TICK");
+    refused("5 held-at 1000:5", "a moment is STAGE:TICK");
+    refused("5 held-at 42:4428,", "a ',' with no moment");
+    refused("5 held-at 1:1,1:2,1:3,1:4,1:5,1:6,1:7,1:8,1:9,1:10,1:11,1:12,1:13,1:14,1:15,1:16,1:17",
+            "more than 16 moments");
+    refused("5 held-worst on", "takes no argument");
+    refused("5 held-save now", "takes no argument");
     refused("5 a b c d e f g", "too many words");
     refused("5 bench-run glow scene", "ROWS is one word");
     refused("5 bench-run glow++scene", "an empty item");

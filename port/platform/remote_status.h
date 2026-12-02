@@ -79,6 +79,15 @@ typedef struct IcoRemoteStatus {
     int ready;         /* nothing queued or running and no bench: a command is taken at once */
     char load[96];     /* the last state load: "exact slot 4 at tick T", "checkpoint ...", "" */
     uint32_t loadTick; /* the Main tick the last load ended at (0 none) */
+    /* the held frames (bench_held.h): the mode ("off", "worst", "at",
+       "worst+at"), each stage's worst "<stage>@<tick>#<frame>:<ms>/<own>",
+       the moments "<stage>@<tick>[#<frame>]:<state>", the frames held in
+       memory and their MB */
+    char heldMode[12];
+    char heldWorst[400];
+    char heldAt[400];
+    int heldFrames;
+    unsigned heldMb;
 } IcoRemoteStatus;
 
 /* The text of s (seq as given), "key=value\n" lines; its length (as
@@ -86,7 +95,8 @@ typedef struct IcoRemoteStatus {
 size_t ico_remote_status_text(const IcoRemoteStatus *s, char *out, size_t cap);
 /* 1 when a and b differ in their state: the stage, the screen, control,
    the pause, the scene, the movie, the bench's state, frame and phase, an rc
-   path, the commands' ids and states, ready, the load; not the counters,
+   path, the commands' ids and states, ready, the load, the held frames'
+   mode, lists and count; not the counters,
    the clocks, the rates or the temperatures */
 int ico_remote_status_changed(const IcoRemoteStatus *a, const IcoRemoteStatus *b);
 /* the one-line form for logcat: "seq=N stage=S control=0 ... ready=1" */
