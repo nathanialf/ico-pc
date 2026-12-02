@@ -33,9 +33,10 @@ static IcoBenchResult s_res[ICO_BENCH_VARIANTS];
 static RdBenchVariant s_var[ICO_BENCH_VARIANTS];
 
 /* the replays posted in the frame's run: the block and timed place of each
-   (-1: untimed), and when it was posted */
+   (-1: untimed: a variant's warm-ups, at most 1 + RD_BENCH_WARM_MORE), and
+   when it was posted */
 #define SEQ_MAX                                                                                    \
-    (ICO_BENCH_BLOCKS * (ICO_BENCH_W + ICO_BENCH_K_MAX) + 4 * ICO_BENCH_VARIANTS +                 \
+    (ICO_BENCH_BLOCKS * (ICO_BENCH_W + ICO_BENCH_K_MAX) + 6 * ICO_BENCH_VARIANTS +                 \
      2 * ICO_BENCH_PIC_ROUNDS_MAX * ICO_BENCH_VARIANTS + 64)
 
 static struct {
@@ -371,6 +372,10 @@ int rd_bench_d179_took(int d179sw, const RdBenchD179Watch *w, uint32_t takes)
     return w->inForce > 0;
 }
 #endif
+
+/* the untimed replays of a variant after its first, at most, while one
+   still makes pipelines (rd_bench_run_frame) */
+#define RD_BENCH_WARM_MORE 4
 
 static bool post(RdBenchFrame *b, int block, int timed)
 {
@@ -1167,6 +1172,7 @@ int rd_bench_run_frame(RdBenchFrame *b, int frame, int frames, int kind, const R
     /* every variant once, untimed: what it makes is made now */
     for (int v = 0; v < s_run.nVariants && !stopped; v++) {
         s_run.info[v].removed = rd_bench_apply(b, &s_var[v]);
+        uint32_t made0 = rd__stats_here()->pipelineCreates;
         if ((stopped = stopNow(cfg, cb)) == 0 && !post(b, -1, -1)) {
             stopped = RD_BENCH_LOST;
         }
@@ -1180,17 +1186,28 @@ int rd_bench_run_frame(RdBenchFrame *b, int frame, int frames, int kind, const R
            excluded), and with the tool's one timed replay a row that row
            "did not run" (the host check's lavapipe runs: the row after the
            no-dual rows' batches, every other row timed) */
-        if (!stopped) {
-            const uint32_t made0 = rd__stats_here()->pipelineCreates;
+        /* and again while a replay of it still makes pipelines, up to
+           RD_BENCH_WARM_MORE more: a row whose work is decided over several
+           replays (the shadow levels at the scene's scale above the cap: the
+           shadow count's check at the first shadowed scene at the new size,
+           then its forms each timed on a replay of its own) made a pipeline
+           in its one timed replay, so it had no sample ("no timed replay
+           kept") and the run exited 1 (every variant ran: N - 1 of N) */
+        for (int more = 0; more <= RD_BENCH_WARM_MORE && !stopped; more++) {
             rd_bench_settle();
             for (int t = 0; t < 8; t++) {
                 rd__pipeline_twin_tick(true);
             }
-            bool again = rd__stats_here()->pipelineCreates != made0;
+            const uint32_t made1 = rd__stats_here()->pipelineCreates;
+            bool again = made1 != made0 && more < RD_BENCH_WARM_MORE;
 #if ICO_DIAG179
-            again = again || cfg->set == RD_BENCH_SET_ONE; /* the test build: always */
+            again = again || (more == 0 && cfg->set == RD_BENCH_SET_ONE); /* the test build */
 #endif
-            if (again && (stopped = stopNow(cfg, cb)) == 0 && !post(b, -1, -1)) {
+            if (!again) {
+                break;
+            }
+            made0 = made1;
+            if ((stopped = stopNow(cfg, cb)) == 0 && !post(b, -1, -1)) {
                 stopped = RD_BENCH_LOST;
             }
         }
