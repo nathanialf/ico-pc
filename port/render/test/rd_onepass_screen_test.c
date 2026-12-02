@@ -221,6 +221,14 @@ static void testWordsAndNoDevice(void)
 {
     CHECK(strcmp(rd_ops_reason_name(RD_OPS_LEAN), "lean entry") == 0);
     CHECK(strcmp(rd_ops_reason_name(RD_OPS_ENTRY), "alpha not As") == 0);
+    CHECK(strcmp(rd_ops_reason_name(RD_OPS_UNCHECKED), "its device check not passed") == 0);
+    /* the device check's verdicts (rd_onepass_check.c): not run yet, then
+       as set, per kind */
+    CHECK(rd__ops_check_state(RD_OPS_SCREEN) == -1 && rd__ops_check_state(RD_OPS_FOG) == -1);
+    rd__ops_check_set(RD_OPS_FOG, 1);
+    CHECK(rd__ops_check_state(RD_OPS_SCREEN) == -1 && rd__ops_check_state(RD_OPS_FOG) == 1);
+    rd__ops_check_set(RD_OPS_FOG, 0);
+    CHECK(rd__ops_check_state(RD_OPS_FOG) == 0 && rd__ops_check_state(RD_OPS_KINDS) == -1);
     CHECK(strcmp(rd_ops_reason_name(RD_OP_CLASS), "the blend not in use") == 0);
     CHECK(strcmp(rd_ops_reason_name(RD_OP_ALPHA), rd_op_reason_name(RD_OP_ALPHA)) == 0);
     RdDrawPass ex[4];

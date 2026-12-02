@@ -2,8 +2,14 @@
 # docs/port/RENDER_PERF_2.md "The scene's own fragments by lean entries") against vu_np_ps, on every
 # fixture of the list (port/render/test/fixtures/lists/vu_lean.txt), rd_replay_tool DUMP OUT.png
 # --stats at the Pixel 4 XL's setting (Enhanced 3040x1440 Full height) with the native draw on
-# (ICO_RD_NATIVE_DRAW=1), with dual-source blending and with the two-pass blend forced
-# (ICO_RD_NO_DUAL=1).
+# (ICO_RD_NATIVE_DRAW=1), with dual-source blending (dual), with the two-pass blend forced
+# (nodual: ICO_RD_NO_DUAL=1), on a device without the feature (fake: ICO_VK_FAKE_NO_DUAL=1,
+# vu_np_ps made in its _nodual build alone, the twenty two-pass role modules alone) and on the Mali
+# reporter's class with the one-pass blend on in both arms (mali: docs/port/TESTING.md's mali fakes
+# with ICO_RD_ONEPASS=plain, so a pair the one-pass blend takes draws its colour pass, the carry,
+# by a _col role module in one pass).  Every leg: run B draws no more passes and no more draws
+# than run A ("stats: N draws, M passes"); the fake and mali legs: the unit's line names its
+# _nodual role modules; in MODE=ab the mali leg's colour-role passes above 0 over the list.
 # MODE=ab: run A ICO_RD_VU_LEAN=0 against run B =1 (on without the self-test; both arms --repeat 2,
 # the entries' pipelines made at the second replay's start): the pictures byte for
 # byte, B's stats line "N passes through the lean entries" with N above 0 over the list (the path
@@ -23,7 +29,13 @@ include("${FIXTURE_HELPERS}")
 file(REMOVE_RECURSE "${OUT}")
 file(MAKE_DIRECTORY "${OUT}")
 rd_fixture_list("${LIST}" names)
-set(blendModes dual nodual)
+set(blendModes dual nodual fake mali)
+set(env_nodual ICO_RD_NO_DUAL=1)
+set(env_fake ICO_VK_FAKE_NO_DUAL=1)
+set(env_mali ICO_VK_FAKE_LIMITS=mali ICO_VK_FAKE_VENDOR=0x13B5 ICO_VK_FAKE_API=1.1
+             ICO_VK_FAKE_NO_DUAL=1 ICO_VK_FAKE_NO_VERTEX_STORES=1 ICO_VK_FAKE_NO_DST=1
+             ICO_VK_FAKE_NO_DYNAMIC=1 ICO_RD_ONEPASS=plain)
+set(colMali 0)
 set(fake "")
 if(MODE STREQUAL "unmade" OR MODE STREQUAL "nevermade")
   # the check's own frame decides: one fixture, the device's dual-source blending
@@ -43,15 +55,13 @@ set(i 0)
 foreach(name IN LISTS names)
   rd_fixture_expand(${name} "${OUT}/fixtures" dump)
   foreach(blendMode IN LISTS blendModes)
+    # nodual: the two-pass blend forced on the dual-source device (the passes the two-pass lean
+    # modules draw, rd__vl_init's makeNoDual); fake and mali: a device without the feature, where
+    # vu_np_ps is made in its _nodual build alone (rd_pixel_plan.c rd__vu_np_made) and the unit's
+    # start takes it (before this release it said "off (no dual-source blending: ...)" there)
     set(modeEnv "")
-    if(blendMode STREQUAL "nodual")
-      # the two-pass blend forced on the dual-source device (ICO_RD_NO_DUAL=1: the passes the
-      # two-pass lean modules draw, rd__vl_init's makeNoDual).  Not ICO_VK_FAKE_NO_DUAL=1: without
-      # dual-source blending vu_np_ps itself is never made (rd_replay.c makes only its _nodual
-      # twin, which the pixel plan takes: rd_pixel_plan.c rd__vu_np_made) and the unit says
-      # "off (no dual-source blending: vu_np_ps made in its two-pass build alone, ...)": nothing
-      # to compare
-      set(modeEnv ICO_RD_NO_DUAL=1)
+    if(NOT blendMode STREQUAL "dual")
+      set(modeEnv ${env_${blendMode}})
     endif()
     set(dir "${OUT}/${name}/${blendMode}")
     file(MAKE_DIRECTORY "${dir}/a" "${dir}/b")
@@ -101,6 +111,13 @@ foreach(name IN LISTS names)
         set(e_${arm} "${CMAKE_MATCH_2}")
       endif()
       set(log_${arm} "${out}${err}")
+      # the frame's draws and passes (rd_replay_tool's stats line): never more with the entries
+      set(draws_${arm} -1)
+      set(passes_${arm} -1)
+      if("${out}" MATCHES "stats: ([0-9]+) draws, ([0-9]+) passes")
+        set(draws_${arm} ${CMAKE_MATCH_1})
+        set(passes_${arm} ${CMAKE_MATCH_2})
+      endif()
     endforeach()
     if(bad)
       continue()
@@ -114,6 +131,23 @@ foreach(name IN LISTS names)
     if(NOT n_a EQUAL 0)
       message(SEND_ERROR "${name} ${blendMode}: run A drew ${n_a} passes through the lean entries")
       math(EXPR failures "${failures} + 1")
+    endif()
+    if(draws_a LESS 0 OR passes_a LESS 0 OR draws_b LESS 0 OR passes_b LESS 0 OR
+       draws_b GREATER draws_a OR passes_b GREATER passes_a)
+      message(SEND_ERROR "${name} ${blendMode}: draws ${draws_a} -> ${draws_b}, passes ${passes_a} "
+                         "-> ${passes_b} (run B must not draw more of either; no stats line: -1)")
+      math(EXPR failures "${failures} + 1")
+    endif()
+    if((blendMode STREQUAL "fake" OR blendMode STREQUAL "mali") AND NOT MODE STREQUAL "nevermade")
+      string(FIND "${log_b}" "no dual-source blending: their twenty _nodual role modules" ndB)
+      if(ndB LESS 0)
+        message(SEND_ERROR "${name} ${blendMode}: no state line naming the _nodual role modules "
+                           "(${dir}/b.txt)")
+        math(EXPR failures "${failures} + 1")
+      endif()
+    endif()
+    if(blendMode STREQUAL "mali" AND "${e_b}" MATCHES "two-pass roles: col_nd ([0-9]+)[.0-9]*, col_s ([0-9]+)[.0-9]*, col_a ([0-9]+)[.0-9]*, col_b ([0-9]+)[.0-9]*")
+      math(EXPR colMali "${colMali} + ${CMAKE_MATCH_1} + ${CMAKE_MATCH_2} + ${CMAKE_MATCH_3} + ${CMAKE_MATCH_4}")
     endif()
     if(MODE STREQUAL "sabotage")
       string(FIND "${log_b}" "off for the run (self-test failed" offB)
@@ -190,6 +224,10 @@ if(i EQUAL 0)
 endif()
 if(MODE STREQUAL "ab" AND total EQUAL 0)
   message(FATAL_ERROR "rd_vu_lean_ab: no pass went through the lean entries over the list")
+endif()
+if(MODE STREQUAL "ab" AND colMali EQUAL 0)
+  message(FATAL_ERROR "rd_vu_lean_ab: no colour-role pass (the one-pass blend's carry among them) "
+                      "through a _col module on the mali leg over the list")
 endif()
 if(failures GREATER 0)
   message(FATAL_ERROR "rd_vu_lean_ab: ${failures} failures")

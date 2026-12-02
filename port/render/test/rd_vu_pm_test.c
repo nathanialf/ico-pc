@@ -7,7 +7,8 @@
  *            the GS levels (DF_GS_LOD: lod); the words read at run time
  *            (AREF, FIX, TEX1's fields, C1_DST, the one-pass bit) leaving the entry
  *            as it is; every refusal in its order (plain: no DF_PREMUL;
- *            two-pass; texture: untextured, DECAL, TCC off; texel; levels:
+ *            two-pass (a pass bit or the one-pass bit on a two-pass key;
+ *            its single pass is the _nodual builds' entry); texture: untextured, DECAL, TCC off; texel; levels:
  *            nearest, the grid; DATE: DATE, DATM, DATE_DST; plane; crop;
  *            blend: PABE, FBA; test: an ATST other than GREATER,
  *            split 3); the sabotage letting DECAL through
@@ -112,8 +113,19 @@ static void table(void)
     CHECK(entryOf(&p) == -100 - RD_VPM_PLAIN);
     p.mode[0] = TEX | FIX; /* FIX without DF_PREMUL: a lerp's FIX, not these */
     CHECK(entryOf(&p) == -100 - RD_VPM_PLAIN);
+    /* a two-pass key: the single pass (no pass bit) is the _nodual builds'
+       (the device without dual-source blending: whether made is the
+       renderer's), a pass bit or the one-pass bit is none of these forms' */
     p = base();
+    const int single = entryOf(&p);
     p.nodual = RD_NODUAL_ON;
+    CHECK(single >= 0 && entryOf(&p) == single);
+    p.mode[0] |= (uint32_t)ICO_DF_NODUAL_FACTOR;
+    CHECK(entryOf(&p) == -100 - RD_VPM_NODUAL);
+    p.mode[0] ^= (uint32_t)ICO_DF_NODUAL_FACTOR | (uint32_t)ICO_DF_NODUAL_ALPHA_PASS;
+    CHECK(entryOf(&p) == -100 - RD_VPM_NODUAL);
+    p = base();
+    p.nodual = RD_NODUAL_ON | RD_NODUAL_ONEPASS;
     CHECK(entryOf(&p) == -100 - RD_VPM_NODUAL);
     p = base();
     p.mode[0] &= ~(uint32_t)ICO_DF_TEXTURED;
@@ -223,7 +235,9 @@ static void planes(void)
     p = base();
     p.fs = RD_FS_VU;
     p.mode[0] |= LOD;
-    p.nodual = RD_NODUAL_ON;
+    p.nodual = RD_NODUAL_ON; /* vu_ps_nodual's single pass: its entry's _nodual build */
+    CHECK(entryOf(&p) >= RD_VPM_NP);
+    p.mode[0] |= (uint32_t)ICO_DF_NODUAL_ALPHA_PASS;
     CHECK(entryOf(&p) == -100 - RD_VPM_NODUAL);
 }
 

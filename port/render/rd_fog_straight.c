@@ -10,14 +10,20 @@
  *
  * The module is made by the self-test (nothing of it exists on the device
  * before it) into g_rd.fs[RD_FS_FOG_STRAIGHT], an entry past the name
- * table's count (rd_internal.h RD_FS_SLOTS). */
+ * table's count (rd_internal.h RD_FS_SLOTS); on a device without
+ * dual-source blending its two-pass build fog_straight_ps_nodual into
+ * g_rd.fsNoDual[RD_FS_FOG_STRAIGHT] instead (pipelineDesc takes it for a
+ * key with gs.nodual): the fog's colour pass, its alpha pass, or the
+ * one-pass blend's carry (one pass), as fog_lut_ps_nodual draws them. */
 #include "rd_fog_straight.h"
 
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
-#include "rd_fog_one.h" /* rd__crack_fill_test_mode: the fill not armed in the self-test */
+#include "rd_fog_one.h"   /* rd__crack_fill_test_mode: the fill not armed in the self-test */
+#include "rd_nodiscard.h" /* RD_NODUAL_ON */
+#include "rd_onepass.h"   /* RD_NODUAL_ONEPASS */
 #include "rd_replay.h"
 #include "shader_consts.h"
 #include "shaders_gen.h"
@@ -27,7 +33,9 @@ static const char *const kWhy[RD_FST_WHY_COUNT] = {
     [RD_FST_WHY_OFF] = ("off (ICO_RD_FOG_STRAIGHT=0, the build's RD_FOG_STRAIGHT_DEFAULT 0, the "
                         "bench's variant or the loss ladder)"),
     [RD_FST_WHY_TEST] = "its self-test has not passed",
-    [RD_FST_WHY_KEY] = "not fog_lut_ps's dual-source key (a destination read, two passes or MSAA)",
+    [RD_FST_WHY_KEY] = ("not fog_lut_ps's key or its two-pass build's (a destination read, "
+                        "another build or MSAA, or two passes where the two-pass build is not "
+                        "made)"),
     [RD_FST_WHY_ZTEST] = "not the Z test GEQUAL",
     [RD_FST_WHY_DEPTH] = "not a float depth's Z scale, or 24-bit steps, or the reads sabotaged",
     [RD_FST_WHY_SCALE] = "at 1x (the table read at its entries)",
@@ -95,9 +103,24 @@ void rd__fog_straight_force(int v)
     stateNote();
 }
 
+/* its module made: the dual-source build, or the two-pass build on a device
+   without dual-source blending */
+static bool moduleMade(void)
+{
+    return g_rd.fs[RD_FS_FOG_STRAIGHT].id || g_rd.fsNoDual[RD_FS_FOG_STRAIGHT].id;
+}
+
+/* the module key k's pipeline takes is made (a key with gs.nodual: the
+   two-pass build) */
+static bool moduleFor(const RdPipeKeyInt *k)
+{
+    return k->gs.nodual ? g_rd.fsNoDual[RD_FS_FOG_STRAIGHT].id != 0
+                        : g_rd.fs[RD_FS_FOG_STRAIGHT].id != 0;
+}
+
 bool rd__fog_straight_on(void)
 {
-    return g_rd.fs[RD_FS_FOG_STRAIGHT].id && wanted() && s_fst.test == 1;
+    return moduleMade() && wanted() && s_fst.test == 1;
 }
 
 int rd__fog_straight_test_state(const char **words)
@@ -112,7 +135,13 @@ int rd__fog_straight_test_state(const char **words)
 
 int rd__fog_straight_why(const RdPipeKeyInt *k, const IcoDrawCB *cb)
 {
-    if (k->fs != RD_FS_FOG || k->dst != RHI_DST_READ_NONE || k->gs.nodual || k->gs.msaa > 1u) {
+    /* fog_lut_ps's key, or its two-pass build's (gs.nodual RD_NODUAL_ON,
+       with the one-pass blend's bit where its carry draws the pair in one
+       pass): no other build (the discard-free, the fast) */
+    const uint32_t nd = k->gs.nodual;
+    const bool ndOk = nd == 0u || nd == (uint32_t)RD_NODUAL_ON ||
+                      nd == ((uint32_t)RD_NODUAL_ON | (uint32_t)RD_NODUAL_ONEPASS);
+    if (k->fs != RD_FS_FOG || k->dst != RHI_DST_READ_NONE || !ndOk || k->gs.msaa > 1u) {
         return RD_FST_WHY_KEY;
     }
     if (cb->col[1] != RD_ZTST_GEQUAL) {
@@ -155,7 +184,9 @@ uint32_t rd__fog_straight_keys(RdPipeKeyInt *out, uint32_t max, uint32_t n, uint
         return n; /* made only once its self-test passed */
     }
     for (uint32_t i = 0; i < n0 && i < max; i++) {
-        if (out[i].fs == RD_FS_FOG && out[i].dst == RHI_DST_READ_NONE && !out[i].gs.nodual &&
+        if (out[i].fs == RD_FS_FOG && out[i].dst == RHI_DST_READ_NONE && moduleFor(&out[i]) &&
+            (out[i].gs.nodual == 0u || out[i].gs.nodual == (uint8_t)RD_NODUAL_ON ||
+             out[i].gs.nodual == (uint8_t)(RD_NODUAL_ON | RD_NODUAL_ONEPASS)) &&
             out[i].gs.msaa <= 1u) {
             const RdPipeKeyInt t = twin(&out[i]);
             n = rd__add_pipe_key(out, max, n, &t);
@@ -182,10 +213,10 @@ RhiPipeline rd__fog_straight_pipe(RdPipeKeyInt *k, IcoDrawCB *cb, RhiPipeline pi
     int why = RD_FST_WHY_NONE;
     if (!wanted()) {
         why = RD_FST_WHY_OFF;
-    } else if (!g_rd.fs[RD_FS_FOG_STRAIGHT].id || (s_fst.test != 1 && s_fst.testing != 2)) {
+    } else if (!moduleMade() || (s_fst.test != 1 && s_fst.testing != 2)) {
         why = RD_FST_WHY_TEST;
-    } else if (g_rd.passSamples > 1) {
-        why = RD_FST_WHY_KEY;
+    } else if (g_rd.passSamples > 1 || !moduleFor(k)) {
+        why = RD_FST_WHY_KEY; /* (a two-pass key where the two-pass build is not made) */
     } else {
         why = rd__fog_straight_why(k, cb);
     }
@@ -261,9 +292,14 @@ static void stateNote(void)
              s_fst.words[0] ? s_fst.words : "not run yet");
     if (strcmp(line, s_fst.stateSaid) != 0) {
         snprintf(s_fst.stateSaid, sizeof(s_fst.stateSaid), "%s", line);
+        const bool nd = g_rd.hasDevice && !rhi_limits()->dualSourceBlend;
         rd__log("fog straight: the fog of a float depth above 1x by its own entry "
                 "(fog_straight_ps: three blocks, one branch, the Z test's discard) in place of "
-                "fog_lut_ps: %s",
+                "fog_lut_ps%s: %s",
+                nd ? " (no dual-source blending: fog_straight_ps_nodual in place of "
+                     "fog_lut_ps_nodual, the one-pass blend's carry in one pass where it takes "
+                     "the fog's pair, else its colour and alpha passes; no destination read)"
+                   : "",
                 line);
     }
 }
@@ -286,7 +322,11 @@ void rd__fog_straight_shutdown(void)
     if (g_rd.fs[RD_FS_FOG_STRAIGHT].id && g_rd.hasDevice) {
         rhi_destroy_shader(g_rd.fs[RD_FS_FOG_STRAIGHT]);
     }
+    if (g_rd.fsNoDual[RD_FS_FOG_STRAIGHT].id && g_rd.hasDevice) {
+        rhi_destroy_shader(g_rd.fsNoDual[RD_FS_FOG_STRAIGHT]);
+    }
     g_rd.fs[RD_FS_FOG_STRAIGHT] = (RhiShader){0};
+    g_rd.fsNoDual[RD_FS_FOG_STRAIGHT] = (RhiShader){0};
 }
 
 void rd__fog_straight_counts(uint64_t *taken, uint64_t *seen, int *lastWhy)
@@ -516,8 +556,11 @@ bool rd__fog_straight_selftest(void)
     s_fst.test = 2;
     RdTargetRec *t = rd__target_rec(rd_target(RD_TARGET_SCENE).id);
     const char *why = NULL;
-    if (!g_rd.fs[RD_FS_FOG].id) {
-        why = "no fog_lut_ps module";
+    /* without dual-source blending fog_lut_ps is made in its two-pass build
+       alone (rd_replay.c rd__gpu_init): the reference arm draws that */
+    const bool dual = rhi_limits()->dualSourceBlend;
+    if (!(dual ? g_rd.fs[RD_FS_FOG].id : g_rd.fsNoDual[RD_FS_FOG].id)) {
+        why = dual ? "no fog_lut_ps module" : "no fog_lut_ps_nodual module";
     } else if (!t || !t->withDepth || !t->color.id || !t->depth.id ||
                t->format != RHI_FMT_RGBA8_UNORM || t->th < FS_BAND * 2u || t->w < 4u * FS_COLS) {
         why = "no SCENE target to run it on";
@@ -526,13 +569,17 @@ bool rd__fog_straight_selftest(void)
             "SCENE at 1x, where the fog reads its table at its entries: run again at the next size";
         s_fst.test = 0;
     }
-    if (!why && !g_rd.fs[RD_FS_FOG_STRAIGHT].id && ico_find_shader(RD_FOG_STRAIGHT_NAME)) {
-        /* its module made here, in its own check: nothing of it existed on
-           the device before */
-        g_rd.fs[RD_FS_FOG_STRAIGHT] = rd__make_shader(RD_FOG_STRAIGHT_NAME);
+    /* its module made here, in its own check: nothing of it existed on the
+       device before (the two-pass build alone on a device without
+       dual-source blending, whose fog draws that build's passes) */
+    const char *modName = dual ? RD_FOG_STRAIGHT_NAME : RD_FOG_STRAIGHT_NAME "_nodual";
+    RhiShader *mod = dual ? &g_rd.fs[RD_FS_FOG_STRAIGHT] : &g_rd.fsNoDual[RD_FS_FOG_STRAIGHT];
+    if (!why && !mod->id && ico_find_shader(modName)) {
+        *mod = rd__make_shader(modName);
     }
-    if (!why && !g_rd.fs[RD_FS_FOG_STRAIGHT].id) {
-        why = "no fog_straight_ps module in the shader table";
+    if (!why && !mod->id) {
+        why = dual ? "no fog_straight_ps module in the shader table"
+                   : "no fog_straight_ps_nodual module in the shader table";
     }
     static RdFrame f;
     const size_t size = t ? (size_t)t->tw * FS_BAND * 4u : 0u;
@@ -605,10 +652,11 @@ bool rd__fog_straight_selftest(void)
     } else {
         s_fst.test = 1;
         snprintf(s_fst.words, sizeof(s_fst.words),
-                 "passed: %zu texels of SCENE the same, %llu fog draws by fog_straight_ps",
-                 size / 4u, (unsigned long long)drawn[1]);
+                 "passed: %zu texels of SCENE the same, %llu fog draws by fog_straight_ps%s",
+                 size / 4u, (unsigned long long)drawn[1], dual ? "" : "_nodual");
     }
-    rd__log("fog straight: self-test of fog_straight_ps against fog_lut_ps: %s", s_fst.words);
+    rd__log("fog straight: self-test of fog_straight_ps%s against fog_lut_ps%s: %s",
+            dual ? "" : "_nodual", dual ? "" : "_nodual", s_fst.words);
     stateNote();
     return s_fst.test != 2;
 }

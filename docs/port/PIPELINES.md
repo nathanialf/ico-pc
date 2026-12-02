@@ -2297,8 +2297,24 @@ one-pass blend draws a proven pair once. `port/render/rd_onepass.h` says it all.
   screen draw's alpha plan range (`rd__alpha_range_of_draw`); the fog's from its 256 table entries
   and the sprite's alpha (`rd_ops_fog_hi`: `gs_fog_channel` above 1x and the texture function at 1x
   each write at most ceil(top x mul / 128) of the table's largest alpha top, mul the vertex alpha or
-  128 under DECAL; without TCC the vertex alpha). The device's check is arm A's, as for the
-  composites: sprite_ps's and fog_lut_ps's `gs_dual_out` give f/128 and a/255 of the same integer.
+  128 under DECAL; without TCC the vertex alpha). The device's check: arm A's (the blender's
+  arithmetic), and since arm A draws VU frames alone, a check of its own for each kind
+  (`port/render/rd_onepass_check.c`, the start-up check `RD_CHECK_ONEPASS_SCREEN` at the end of
+  the fog's round): a frame of cells of their own colour, alpha and depth with a textured and an
+  untextured LERP As sprite over them (the screen arm), and the same cells under the fog (the fog
+  arm), each drawn with every pair two-pass, with the pairs taken as play's would be, and with the
+  alpha's constant 127/255 (the control), SCENE read whole after each. A kind's pairs go to one
+  pass in play only after its arm gave the same bytes with a pair in one pass and its control
+  differing; before it, and for the run after an arm that failed, could not run or saw its
+  control alike, they stay two-pass (counted `its device check not passed`). The tests' forced
+  blend (`ICO_RD_ONEPASS=plain|full`) and the rc bench's rows take them without it. Lines (every
+  build): `rd: one-pass blend: the device check's screen arm (...) on SCENE WxH at TWxTH texels:
+  the same bytes (N pairs in one pass, the control 127/255 differed at M texels, R replays, in X
+  ms): in use` (or `failed: N of WxH texels differ, the first at X,Y: two passes ..., one pass
+  ...: its pairs two-pass for the run`, `not run: ...`, `not tested: ...`), the same for the fog
+  arm, then `rd: one-pass blend: the device check of the screen draws' and the fog's pairs: screen
+  in use, fog in use; its P pipelines released`. Not drawn by it: DATE by the stencil bit on a
+  screen draw, a joined screen run of several commands, the fog on the local read.
   Lines: `rd: one-pass blend: a screen draw drawn in one pass, frame F (command C, its As at most
   A; reported once)` (and `the fog drawn in one pass`); the 10 s clause above ends `; screen draws
   in one pass: S a picture of P, the fog's: F of Q (kept two-pass: ...)`; `rd_replay_tool --stats`:
@@ -2306,8 +2322,9 @@ one-pass blend draws a proven pair once. `port/render/rd_onepass.h` says it all.
   two-pass: ...)`. The rc bench prices it: the row `the scene without dual-source blending, the
   one-pass blend on without the screen draws' and the fog's pairs` against the one-pass row
   ([RENDER_PERF.md](RENDER_PERF_2.md#the-scene-without-dual-source-blending-on-the-bench)). Tests:
-  `rd_onepass_screen`, `rd_onepass_screen_ab`, `rd_onepass_screen_sabotage`
-  (`ICO_RD_ONEPASS_SCREEN=0`, `ICO_RD_ONEPASS_SABOTAGE=screen`, [TESTING.md](TESTING.md)).
+  `rd_onepass_screen`, `rd_onepass_screen_ab`, `rd_onepass_screen_sabotage`, `rd_onepass_check_ab`,
+  `rd_onepass_check_sabotage` (`ICO_RD_ONEPASS_SCREEN=0`, `ICO_RD_ONEPASS_SABOTAGE=screen`,
+  [TESTING.md](TESTING.md)).
 
 #### The index compaction
 

@@ -7,9 +7,11 @@
 # not exist for, the bits the CPU checks against the shader's own VU_LEAN_FIXED_MASK and
 # VU_LEAN_FIXED lines (port/shaders/common.hlsli), the reasons', entries' and switch's words.
 # rd_vu_lean_ab (test/rd_vu_lean_ab.cmake, MODE=ab): the fixtures of
-# test/fixtures/lists/vu_lean.txt at the Pixel 4 XL's setting with the native draw, with and
-# without dual-source blending, ICO_RD_VU_LEAN=1 against =0: the pictures byte for byte, passes
-# through the entries above 0 over the list (the path ran); rd_vu_lean_selftest (MODE=selftest):
+# test/fixtures/lists/vu_lean.txt at the Pixel 4 XL's setting with the native draw, with
+# dual-source blending, with the two-pass blend forced, on a device without the feature and on the
+# Mali reporter's class with the one-pass blend on, ICO_RD_VU_LEAN=1 against =0: the pictures byte
+# for byte, no more passes or draws, passes through the entries above 0 over the list (the path
+# ran), the Mali class's colour-role passes (the one-pass carry's module) above 0; rd_vu_lean_selftest (MODE=selftest):
 # =held under --game-selftests, the self-test passed, the same bytes; rd_vu_lean_sabotage
 # (MODE=sabotage): refused, nothing through the entries, the same bytes, and the failure's
 # diagnosis (rd_check_diag.h) said: the arm's passes alike both ways, the frame without the entries

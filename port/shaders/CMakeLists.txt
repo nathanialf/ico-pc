@@ -719,6 +719,10 @@ ico_add_shader(fog_crack_ps fog_lut.hlsl fog_lut_ps fragment DEFINES FOG_CRACK=1
 # discard; port/render/rd_fog_straight.c, behind its start-up self-test against fog_lut_ps), on
 # every backend
 ico_add_shader(fog_straight_ps fog_straight.hlsl fog_straight_ps fragment DEFINES FOG_STRAIGHT=1)
+# and its two-pass build (the colour pass, the one-pass blend's carry and the alpha pass by the
+# DrawCB's DF_NODUAL_FACTOR as a select), for a device without dual-source blending
+ico_add_shader(fog_straight_ps fog_straight.hlsl fog_straight_ps fragment DEFINES FOG_STRAIGHT=1
+               ICO_NO_DUAL=1 SUFFIX _nodual)
 # the glow's paste, its mask and the constant fold by straight-line entries (glow_straight.hlsl: no
 # loop, no per-draw branch, the GS bilinear's taps as loads at constant offsets), each for its one
 # case, over the texels the sprite covers with its taps inside the source
@@ -772,8 +776,8 @@ ico_add_shader(fx_aura_rows24_ps aura_rows.hlsl fx_aura_rows_fixed_ps fragment
 # subtractive blends, the factor As (pm) or FIX (pmfix), and with ICO_VU_LEAN_LOD the GS levels
 # (lod); the lamps' light, the effects' meshes; port/render/rd_vu_pm.c, behind its start-up
 # self-test against vu_np_ps), one module a state combination by the alpha test's form (nd, s, a,
-# b as the lean entries'); dual-source blending only (no _nodual build: the two-pass device keeps
-# vu_np_ps_nodual)
+# b as the lean entries'), each with its _nodual build (an add or subtract is one pass without
+# dual-source blending: vu_dual_out_f's premultiplied c0 alone, the device without the feature)
 foreach(_pm pm:1 pmfix:2)
     string(REGEX REPLACE ":.*" "" _pn "${_pm}")
     string(REGEX REPLACE ".*:" "" _pv "${_pm}")
@@ -792,13 +796,18 @@ foreach(_pm pm:1 pmfix:2)
             ico_add_shader(vu_np_${_pn}${_ln}_${_n}_ps vu_prelit.hlsl vu_ps fragment
                            DEFINES ICO_VU_NO_PLANES=1 ICO_VU_LEAN=1 ICO_VU_LEAN_FORM=${_f}
                            ICO_VU_LEAN_FBA=0 ICO_VU_LEAN_PM=${_pv} ICO_VU_LEAN_LOD=${_lod} ${_x})
+            ico_add_shader(vu_np_${_pn}${_ln}_${_n}_ps vu_prelit.hlsl vu_ps fragment
+                           DEFINES ICO_VU_NO_PLANES=1 ICO_VU_LEAN=1 ICO_VU_LEAN_FORM=${_f}
+                           ICO_VU_LEAN_FBA=0 ICO_VU_LEAN_PM=${_pv} ICO_VU_LEAN_LOD=${_lod} ${_x}
+                           ICO_NO_DUAL=1 SUFFIX _nodual)
         endforeach()
     endforeach()
 endforeach()
 # vu_ps's premultiplied lean entries on the GS levels (the same build with the attribute planes: a
 # reference pass on a texture with GS levels keeps them at every scale, port/render/rd_pixel_plan.c),
 # one module a state combination by the alpha test's form (s, a, b: never a native draw's, so no
-# nd); port/render/rd_vu_pm.c, behind its start-up self-test against vu_ps; dual-source blending only
+# nd); port/render/rd_vu_pm.c, behind its start-up self-test against vu_ps; each with its _nodual
+# build, as above
 foreach(_pm pm:1 pmfix:2)
     string(REGEX REPLACE ":.*" "" _pn "${_pm}")
     string(REGEX REPLACE ".*:" "" _pv "${_pm}")
@@ -808,6 +817,9 @@ foreach(_pm pm:1 pmfix:2)
         ico_add_shader(vu_${_pn}_lod_${_n}_ps vu_prelit.hlsl vu_ps fragment
                        DEFINES ICO_VU_LEAN=1 ICO_VU_LEAN_FORM=${_f} ICO_VU_LEAN_FBA=0
                        ICO_VU_LEAN_PM=${_pv} ICO_VU_LEAN_LOD=1)
+        ico_add_shader(vu_${_pn}_lod_${_n}_ps vu_prelit.hlsl vu_ps fragment
+                       DEFINES ICO_VU_LEAN=1 ICO_VU_LEAN_FORM=${_f} ICO_VU_LEAN_FBA=0
+                       ICO_VU_LEAN_PM=${_pv} ICO_VU_LEAN_LOD=1 ICO_NO_DUAL=1 SUFFIX _nodual)
     endforeach()
 endforeach()
 # the pause menu's textured screen draws by straight-line entries of their own (menu_lean.hlsl:

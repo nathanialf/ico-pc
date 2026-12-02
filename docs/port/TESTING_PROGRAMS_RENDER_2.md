@@ -485,11 +485,9 @@ tests, from `rd_store_plan_test.c` to `rd_glow_light_ab.cmake`. The entries read
   verdict; the entry's text: one branch, no alpha test, no flag the gate fixes read.
 - `rd_fog_straight_ab.cmake` (`rd_fog_straight_ab`, `rd_fog_straight_sabotage`;
   `rd_fog_straight.cmake`): the fixtures of `test/fixtures/lists/fog_straight.txt`,
-  `ICO_RD_FOG_STRAIGHT=0` against `=1` (`--repeat 2`), at the Pixel 4 XL's window without the
-  local read, Enhanced 3x and without dual-source blending: every PNG the same bytes, the same
-  draws and passes, the same fogs seen, arm 0 off with none drawn by the entry, arm 1 on with none more than seen
-  (none where its self-test did not pass); over the list at least one fog drawn by the entry at the
-  Pixel 4 XL's setting; `_sabotage`: the self-test refuses, none drawn by it, the same bytes.
+  `ICO_RD_FOG_STRAIGHT=0` against `=1` (`--repeat 2`), four settings
+  ([TESTING_PROGRAMS_2.md](TESTING_PROGRAMS_2.md)): every PNG the same bytes, the same draws and
+  passes, the entry drawn over the list; `_sabotage`: refused, the same bytes.
 - `rd_sprite_straight_test.c` (`rd_sprite_straight`; `rd_sprite_straight.cmake`): the sprites'
   straight-line entries' pure parts: the switch's words; the cases of the screen planner's passes for
   the fixtures' draw kinds (the reduction and a level TEX, the softening's composite TEX_FIX, the
@@ -621,11 +619,9 @@ tests, from `rd_store_plan_test.c` to `rd_glow_light_ab.cmake`. The entries read
   (`port/shaders/common.hlsli`, argv[1]), the words. CPU only.
 - `rd_vu_lean_ab.cmake` (`rd_vu_lean_ab`, `rd_vu_lean_selftest`, `rd_vu_lean_sabotage`;
   `rd_vu_lean.cmake`): the fixtures of `port/render/test/fixtures/lists/vu_lean.txt` at the Pixel
-  4 XL's setting with the native draw (`ICO_RD_NATIVE_DRAW=1`), with dual-source blending and
-  `ICO_RD_NO_DUAL=1`: `ICO_RD_VU_LEAN=0` against `=1` (`--repeat 2`), the pictures byte for byte and the stats' passes through
-  the entries above 0 over the list (the path ran); `_selftest`: `=held` under `--game-selftests`,
-  the self-test passed, the same bytes; `_sabotage`: refused, nothing through the entries, the same
-  bytes. No device: SKIP.
+  4 XL's setting with the native draw, four legs ([TESTING_PROGRAMS_2.md](TESTING_PROGRAMS_2.md)):
+  `ICO_RD_VU_LEAN=0` against `=1`, the pictures byte for byte, passes through the entries above 0;
+  `_selftest`: `=held`, passed; `_sabotage`: refused. No device: SKIP.
 - `rd_vu_lean_order.cmake` (`rd_vu_lean_order`; `rd_vu_lean.cmake`): `fx-mali-frame` under
   `--game-selftests` with `ICO_RD_NATIVE_DRAW=held`, at the Pixel 4 XL's setting and at 1x, three
   runs each (`ICO_RD_VU_LEAN=0`, `=held`, `=leak`): the native draw's verdict line the same words

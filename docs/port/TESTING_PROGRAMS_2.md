@@ -763,11 +763,15 @@ page's do ([Reading the entries](TESTING_PROGRAMS.md#reading-the-entries)).
   (`port/shaders/common.hlsli`, argv[1]), the names against the slots, the words. CPU only.
 - `rd_vu_pm_ab.cmake` (`rd_vu_pm_ab`, `rd_vu_pm_selftest`, `rd_vu_pm_sabotage`; `rd_vu_pm.cmake`):
   the fixtures of `port/render/test/fixtures/lists/vu_pm.txt` at the Pixel 4 XL's setting with the
-  native draw, with and without dual-source blending: `ICO_RD_VU_PM=0` against `=1`, both
-  `--repeat 2` (`=1` waits for its pipelines at the second replay's start), the pictures
-  byte for byte, the stats' passes through the entries above 0 over the list with dual-source
-  blending and none without it; `_selftest`: `=held` under `--game-selftests`, the self-test
-  passed with every entry drawn, the same bytes (the play replay's passes not required: after the
+  native draw, with dual-source blending, without it (`ICO_VK_FAKE_NO_DUAL=1`) and on the Mali
+  reporter's class (the mali fakes of [TESTING.md](TESTING.md)): `ICO_RD_VU_PM=0` against `=1`,
+  both `--repeat 2` (`=1` waits for its pipelines at the second replay's start), the pictures
+  byte for byte, run B no more draws or passes than run A ("stats: N draws, M passes": an add or
+  a subtract is one pass on every device), the stats' passes through the entries above 0 over the
+  list with dual-source blending and above 0 without it (the `_nodual` builds), the no-dual legs'
+  state line naming "their _nodual builds against vu_np_ps_nodual, one pass each";
+  `_selftest`: `=held` under `--game-selftests`, the self-test passed in every leg with every
+  entry drawn (the mali leg: passed), the same bytes (the play replay's passes not required: after the
   check its pipelines are made in the background, never waited for); `_sabotage`: refused, nothing through the entries, the same bytes;
   `rd_vu_pm_unmade` (`MODE=unmade`): the list's first fixture with dual-source blending, `=held`
   with `ICO_RD_VU_LEAN=0` and `ICO_RD_TWIN_FAKE_UNMADE=once`, the self-test passed with its
@@ -830,6 +834,32 @@ page's do ([Reading the entries](TESTING_PROGRAMS.md#reading-the-entries)).
   ways and "not run"; how a bound pipeline was made in a pass's words (not the cache's: "how not
   known"; alone, a batch, the background set, the twins' queue, with batch, threads and time).
   CPU only.
+- `rd_onepass_check_ab.cmake` (`rd_onepass_check_ab`, `rd_onepass_check_sabotage`;
+  `rd_onepass_screen.cmake`): the one-pass blend's device check of the screen draws' and the fog's
+  pairs (`rd_onepass_check.c`) under `--game-selftests` at the Mali reporter's class (the mali
+  fakes, 1x presented at 1612x720) on the first fixture of `lists/comp_spec.txt`, the blend not
+  forced. `MODE=ab`: both arms "the same bytes" with pairs in one pass and the control differing,
+  "in use", the summary "screen in use, fog in use"; the picture byte for byte against
+  `ICO_RD_ONEPASS_SCREEN=0`, no more draws or passes. `MODE=sabotage`
+  (`ICO_RD_ONEPASS_SABOTAGE=screen`: the taking arm drawn as the control): both arms "failed",
+  "two-pass for the run", no screen or fog pair in one pass in play, the same picture.
+- `rd_fog_straight_ab.cmake` (`rd_fog_straight_ab`, `rd_fog_straight_sabotage`), the settings: `p4xl`
+  (the Pixel 4 XL's window without the local read), `desk3x` (Enhanced 3x), `nodual`
+  (`ICO_VK_FAKE_NO_DUAL=1`: the fog's colour and alpha passes, `fog_lut_ps_nodual` against
+  `fog_straight_ps_nodual`), `mali` (the mali fakes with `ICO_RD_ONEPASS=plain`: the fog's pair
+  in one pass, its carry by `fog_straight_ps_nodual`). Each: every PNG the same bytes, the same
+  draws and passes, the same fogs seen, arm 0 off with none by the entry, arm 1 on with none more
+  than seen (none where its self-test did not pass); `nodual` and `mali`: the state line names
+  `fog_straight_ps_nodual`. Over the list: a fog by the entry at `p4xl`, a fog pass by the
+  `_nodual` build at `nodual`, and at `mali` both a pass by it and a fog pair in one pass.
+  `_sabotage`: `p4xl` and `nodual` (whose alpha pass reads the FBA the sabotage turns), refused.
+- `rd_vu_lean_ab.cmake` (`rd_vu_lean_ab`, `rd_vu_lean_selftest`, `rd_vu_lean_sabotage`), the legs:
+  `dual`; `nodual` (`ICO_RD_NO_DUAL=1`, the two-pass blend forced); `fake` (`ICO_VK_FAKE_NO_DUAL=1`,
+  a device without dual-source blending: `vu_np_ps` in its `_nodual` build alone, the unit's
+  twenty role modules); `mali` (the mali fakes with `ICO_RD_ONEPASS=plain`: a pair the one-pass
+  blend takes draws its colour pass, the carry, through a `_col` role module in one pass). Every
+  leg: run B no more draws or passes than run A; `fake` and `mali`: the state line names "their
+  twenty _nodual role modules"; `MODE=ab`: the mali leg's colour-role passes above 0 over the list.
 - `rd_vu_lean_ab.cmake` (`rd_vu_lean_sabotage`), case added: the sabotaged failure's diagnosis lines,
   the failed arm's passes alike both ways (0 apart, 0 pipelines for two keys), the frame without the
   entries drawn again with its own pipelines after the frame without the probe (0 from the picture

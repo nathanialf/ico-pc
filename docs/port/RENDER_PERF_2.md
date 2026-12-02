@@ -990,8 +990,11 @@ role"). The key's entry slot selects the module; no role word is read at run tim
 conditional branches): nd 376/0, nd_col 465/0, nd_alp 388/0; s 1200/5, s_col 1253/5, s_alp 1212/5;
 a and b 1378/6, their col 1426/6, alp 1385/6 (the twins they replace: nd 784/4, s 1560/9, a and b
 1586/10; `vu_np_ps_nodual` 5760/78). The dual-source entries and `vu_np_ps_nodual` are byte for byte
-the modules before. On a device without the feature the twenty modules are made with the eight and
-the self-test's replays (which draw two passes there) test them. On a device with it none is made
+the modules before. On a device without the feature the twenty modules are made (not the eight)
+and the self-test's replays (which draw two passes there, or the one-pass blend's carry where it is
+on) test them; the unit's start asks for `vu_np_ps` made in either build there (`rd__vu_np_made`:
+until this release it asked for the dual-source build, which such a device never makes, so the
+unit was "off (no dual-source blending: ...)" on it and none of this ran). On a device with it none is made
 in play; in a release candidate (or under the tests' `ICO_RD_VU_LEAN_NODUAL=1`) the self-test, once
 its own verdict is on, draws its frame again with the two-pass blend set as the bench's rows set it,
 the twenty against `vu_np_ps_nodual` byte for byte: `vu lean: two-pass arm (the bench's rows without
@@ -1033,7 +1036,18 @@ the GS levels' (`ICO_VU_LEAN_LOD` 1: `DF_GS_LOD`, the level from TEX1's fields, 
 and the GS's grid held clear), FBA off. FIX and TEX1's fields stay DrawCB reads, as `vu_np_ps`
 reads them. `vu_np_pmfix_s_ps` is 1,583 words, 17 blocks, 6 conditional branches;
 `vu_np_pmfix_nd_ps` 807, 5, 1; `vu_np_pmfix_lod_s_ps` 1,948, 34, 12 (the level's MMIN and LCM arms
-on DrawCB words). Dual-source blending only: a two-pass key keeps `vu_np_ps_nodual`.
+on DrawCB words). Without dual-source blending an add or a subtract is one pass already (the
+two-pass blend splits only the lerps and Cd*FIX + Cs): its key carries the two-pass bit and its
+DrawCB no pass word, and `vu_np_ps_nodual` draws it under the same fixed-function blend. Each entry
+has a `_nodual` build (`ICO_NO_DUAL`: `vu_dual_out_f`'s premultiplied output, the dual-source
+build's c0 without its unread c1; `vu_np_pmfix_s_ps_nodual` 1,345 words against the dual build's
+1,565, the same 6 conditional branches), made on such a device alone and drawn in the same one
+pass under the same blend state, no destination read; the self-test there compares them with
+`vu_np_ps_nodual`. The start line says so: `vu pm: ... (..., one module a state; no dual-source
+blending: their _nodual builds against vu_np_ps_nodual, one pass each as today's, no destination
+read): on (self-test passed: ...)`. On a device with the feature a two-pass key (the forced
+two-pass blend, the bench's rows) keeps `vu_np_ps_nodual` ("two-pass"), as a key with a pass word
+does everywhere.
 
 **The planes kept.** A pass of the reference's (not the native draw's) on a texture with GS levels
 keeps the attribute planes at a fractional scale too (`rd_pixel_plan.c`: the level by Q), so it
@@ -1608,8 +1622,18 @@ dual-source build, no destination read, one sample; the early fog's key with SCE
 too), Z GEQUAL, a float depth's GS Z scale, no 24-bit steps, no read sabotage, above 1x, MODULATE
 with TCC, no PABE, FIX or premultiplied factor, no alpha test. The draw is the fog's own (doFog):
 the twin key's pipeline in place of `fog_lut_ps`'s, nothing else changed; no CPU split (the entry
-has no position test). Without dual-source blending the fog keeps `fog_lut_ps` (its two-pass
-build): not built.
+has no position test). Without dual-source blending: `fog_straight_ps_nodual`, the same
+statements with `gs_dual_out`'s two-pass output (c0 = RGB and the stored alpha over 255, its alpha
+the factor As/128 where the DrawCB's `DF_NODUAL_FACTOR` is set, a select): it draws the fog's
+colour pass and alpha pass where `fog_lut_ps_nodual` drew them, and the one-pass blend's carry
+(the colour pass with the alpha by the blend constant: one pass) where that blend takes the fog's
+pair, so it adds no pass. The gate takes `gs.nodual` 1 or 1 with the one-pass bit, and only where
+that build is made (a device without the feature; its check then compares it with
+`fog_lut_ps_nodual`); a forced two-pass blend on a device with the feature keeps
+`fog_lut_ps_nodual`. Its start line says so: `fog straight: ... in place of fog_lut_ps (no
+dual-source blending: fog_straight_ps_nodual in place of fog_lut_ps_nodual, ...; no destination
+read): on (...; self-test passed: ...)`. On such a device the 10 s line's counts are passes (a fog
+drawn in two passes counts two).
 
 **Exact.** Its own start-up check (`RD_CHECK_FOG_STRAIGHT`, after the fog fill's) makes the module
 and replays a frame of its own on SCENE at its real size and scale twice, `fog_lut_ps` then
