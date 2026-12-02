@@ -1196,6 +1196,14 @@ void rd__soft_fold_line(void)
  * 848x448 at 2366x1080) on a frame of 224 GS lines (each texture a few MB):
  *   p4xl   1521 x 720 texels for 408 x 224 GS (3.728 x 3.214), FIX 39 then 38
  *   pixel  1183 x 540 texels for 424 x 224 GS (2.790 x 2.411), FIX 24 then 64
+ *   own    SCENE's own GS frame at its own scale (the third review's M2: the
+ *          plan takes the fold at any window size and scale, so the gate is
+ *          measured where it is taken), FIX 39 then 38; its texels the
+ *          frame's whole width at that scale (round(w sx) x th: Full
+ *          pixel's crop, which shifts the grid, is not drawn); left out at
+ *          1x (no fold there).  Run again at every new SCENE size
+ *          (rd_fog_path.c rd__fog_scene_remade): the verdict is that size's,
+ *          a failed gate the fold off for the run at that size
  * Every case runs; the line gives each case's numbers and where its largest
  * difference lies, with both pictures' levels there.
  * ICO_RD_SOFT_FOLD=sabotage: the fold arm's second FIX 16 higher, which the
@@ -1317,7 +1325,8 @@ static void sfRun(const SfCase *c, bool sabotage, SfRun *out)
     const RhiFormat fmt = RHI_FMT_RGBA8_UNORM;
     const uint32_t usage = RHI_TEX_RENDER_TARGET | RHI_TEX_SAMPLED | RHI_TEX_COPY_SRC |
                            RHI_TEX_COPY_DST | rd__dst_target_usage(fmt, NULL);
-    const uint32_t compH = c->gsH + 32u; /* gsb_antiAlias's 512 lines over 448 */
+    /* gsb_antiAlias's 512 lines over 448 (256 over 224 in the half cases) */
+    const uint32_t compH = c->gsH + c->gsH / 7u;
     const uint32_t aw[RD_SOFT_FOLD_COMPS] = {c->gsW / 4u, c->gsW / 2u};
     const uint32_t ah[RD_SOFT_FOLD_COMPS] = {compH / 4u, compH / 2u};
     const uint32_t al = rhi_limits()->copyRowPitchAlign ? rhi_limits()->copyRowPitchAlign : 1u;
@@ -1680,12 +1689,24 @@ bool rd__soft_fold_selftest(void)
         return true; /* not asked here: nothing to check */
     }
     s_sf.test = 2;
-    /* half the phones' play SCENEs at their scales: the Pixel 4 XL's 3042 x
-     * 1440 for 816 x 448 GS, the owner's Pixel's 2366 x 1080 for 848 x 448 */
-    static const SfCase cases[2] = {
+    /* SCENE's own size and scale first (where it is above 1x), then half the
+     * phones' play SCENEs at their scales: the Pixel 4 XL's 3042 x 1440 for
+     * 816 x 448 GS, the owner's Pixel's 2366 x 1080 for 848 x 448 */
+    SfCase cases[3] = {
+        {"own", 0, 0, 0, 0, 1, 0, {39, 38}},
         {"p4xl", 1521, 720, 408, 224, 1, 0, {39, 38}},
         {"pixel", 1183, 540, 424, 224, 1, 0, {24, 64}},
     };
+    const RdTargetRec *sc = rd__target_rec(rd_target(RD_TARGET_SCENE).id);
+    const bool own = sc && sc->w >= 16u && sc->h >= 16u && sc->th && sc->sx > 1.0f &&
+                     sc->sy > 1.0f && (uint32_t)lrintf((float)sc->w * sc->sx) >= sc->w;
+    if (own) {
+        cases[0].w = (uint32_t)lrintf((float)sc->w * sc->sx);
+        cases[0].h = sc->th;
+        cases[0].gsW = sc->w;
+        cases[0].gsH = sc->h;
+    }
+    const uint32_t first = own ? 0u : 1u, nCases = 3u;
     static const char kCh[4] = {'R', 'G', 'B', 'A'};
     const bool sabotage = s_sf.env == 2;
     RdSoftFoldGate sum;
@@ -1698,7 +1719,7 @@ bool rd__soft_fold_selftest(void)
     char each[320];
     size_t at = 0;
     each[0] = '\0';
-    for (uint32_t i = 0; i < 2u && !why; i++) {
+    for (uint32_t i = first; i < nCases && !why; i++) {
         SfRun run;
         sfRun(&cases[i], sabotage, &run);
         why = run.why;
@@ -1734,14 +1755,17 @@ bool rd__soft_fold_selftest(void)
     const double mean = sum.channels ? (double)sum.sum / (double)sum.channels : 0.0;
     if (!why && holds) {
         s_sf.test = 1;
-        snprintf(s_sf.words, sizeof(s_sf.words),
-                 "passed: %llu of %llu channels apart, the largest by %u level%s, the mean %+.4f "
-                 "level at %.3fx%.3f and %.3fx%.3f, two composites and two bands each",
-                 (unsigned long long)sum.differ, (unsigned long long)sum.channels, sum.largest,
-                 sum.largest == 1 ? "" : "s", mean, (double)cases[0].w / (double)cases[0].gsW,
-                 (double)cases[0].h / (double)cases[0].gsH,
-                 (double)cases[1].w / (double)cases[1].gsW,
-                 (double)cases[1].h / (double)cases[1].gsH);
+        snprintf(
+            s_sf.words, sizeof(s_sf.words),
+            "passed: %llu of %llu channels apart, the largest by %u level%s, the mean %+.4f "
+            "level at %s%.3fx%.3f, %.3fx%.3f and %.3fx%.3f, two composites and two bands "
+            "each",
+            (unsigned long long)sum.differ, (unsigned long long)sum.channels, sum.largest,
+            sum.largest == 1 ? "" : "s", mean, own ? "SCENE's own " : "no own size at 1x, ",
+            own ? (double)cases[0].w / (double)cases[0].gsW : 1.0,
+            own ? (double)cases[0].h / (double)cases[0].gsH : 1.0,
+            (double)cases[1].w / (double)cases[1].gsW, (double)cases[1].h / (double)cases[1].gsH,
+            (double)cases[2].w / (double)cases[2].gsW, (double)cases[2].h / (double)cases[2].gsH);
         rd__log("soft fold: start-up check: the composites and the reduction against soft_fold_ps "
                 "%s: %llu of %llu channels apart, the largest by %u (the gate %u), the mean "
                 "%+.4f level (the gate %.2f)%s",

@@ -2367,11 +2367,15 @@ sources, the exact quotient's 0 and 0.0000 (a CPU model, not a device). What sta
 rounds each product (lavapipe) or works at more bits, and the composite's AA texel sampled at the
 map's coordinate where the sprite took the rasterizer's interpolation of the same line. The start-up check (`rd__soft_fold_selftest`) draws the composites and
 the reduction through the screen planner's own passes and the fold through `soft_fold_ps` from the
-same random sources at the Pixel 4 XL's and the owner's Pixel's play scales (3.728 x 3.214 and
-2.790 x 2.411 at half their SCENE sizes), every case run, two bands each (the
+same random sources at SCENE's own GS frame and scale (its texels the frame's whole width at that
+scale; Full pixel's crop not drawn; left out at 1x, where nothing is folded) and at the Pixel 4
+XL's and the owner's Pixel's play scales (3.728 x 3.214 and 2.790 x 2.411 at half their SCENE
+sizes), every case run, two bands each (the
 identity; a tint under 0x80 with two fold steps, one on bars), and holds DISPLAY to at most 2 levels a channel
 (`RD_SOFT_FOLD_GATE_LEVELS`) with a mean signed difference of at most half a level
-(`RD_SOFT_FOLD_GATE_BIAS256`); otherwise the softening keeps its pass for the run. DISPLAY is the
+(`RD_SOFT_FOLD_GATE_BIAS256`); otherwise the softening keeps its pass for the run. The check runs
+again at every new SCENE size (a resolution or window change): its verdict is that size's, and a
+failed gate keeps the softening's pass for the run at that size. DISPLAY is the
 reduction's tint scales the softened texel's difference on DISPLAY: up to 156 / 128 in the
 fixtures, 3 levels (`RD_SOFT_FOLD_TINT_LEVELS`, the A/B's bound). DISPLAY is the motion blur's
 history: an error e a picture decays by the history's weight h (FIX / 128) at each later picture,
@@ -2379,7 +2383,7 @@ so the picture's distance stays under (3 + 1) / (1 - h), 6 levels at the fixture
 (`RD_SOFT_FOLD_DRIFT_LEVELS`, measured by `rd_soft_fold_drift` over twelve replays).
 
 ```
-rd: soft fold: the screen softening applied in the reduction (soft_fold_ps; its own pass on SCENE not drawn): on (a release candidate's default; start-up check passed: N of M channels apart, the largest by L levels, the mean +m level at 3.728x3.214 and 2.790x2.411, two composites and two bands each)
+rd: soft fold: the screen softening applied in the reduction (soft_fold_ps; its own pass on SCENE not drawn): on (a release candidate's default; start-up check passed: N of M channels apart, the largest by L levels, the mean +m level at SCENE's own 5.938x2.812, 3.728x3.214 and 2.790x2.411, two composites and two bands each)
 rd: soft fold: start-up check: the composites and the reduction against soft_fold_ps with dual-source blending: N of M channels apart, the largest by L (the gate 2), the mean +m level (the gate 0.50); case p4xl at 3.728x3.214: N of M apart, the mean +m, the largest by L at texel (X, Y) G: the two passes V, the fold W; case pixel at 2.790x2.411: ...
 rd: soft fold: start-up check failed in case <case>: N of M channels apart, the largest by L (the gate 2), the mean +m level (the gate 0.50): the softening keeps its pass; case p4xl at 3.728x3.214: ...; case pixel at 2.790x2.411: ...
 rd: soft fold: the softening applied in the reduction, frame F (2 composites, FIX 39 then 38; DISPLAY reads SCENE 3042x1440 at a whole offset (1, 0); the composites' pass on SCENE not drawn; reported once)

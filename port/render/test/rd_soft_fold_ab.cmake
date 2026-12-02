@@ -17,7 +17,8 @@
 #           AA targets at t2 and t3 sampled through s1 (gl_resource.c gl_texture_sampler: the
 #           lowest sampler slot), the GLSL translation's combined samplers.
 # MODE ab, per fixture and setting:
-#   - arm 0 "stats: soft fold off" with none applied; arm 1 "on (start-up check passed";
+#   - arm 0 "stats: soft fold off" with none applied; arm 1 "on (start-up check passed", at p4xl
+#     and nodual its words naming the case at SCENE's own size ("SCENE's own 3.7..");
 #   - no "the reduction took another way" in arm 1 (a planned fold the reduction left);
 #   - where arm 1 folded: fewer passes and fewer draws than arm 0, and every PNG of --pass-dump
 #     and the presented picture (where the setting has --present) within RD_SOFT_FOLD_TINT_LEVELS (3) of arm 0's on every channel
@@ -165,6 +166,11 @@ foreach(index IN LISTS names)
       endif()
     elseif(NOT word_1 STREQUAL "on" OR NOT check_1 MATCHES "^passed")
       message(SEND_ERROR "${tag}: arm 1 (${arm1}) says ${word_1} (start-up check ${check_1}): want on, passed")
+      math(EXPR failures "${failures} + 1")
+    elseif((s STREQUAL "p4xl" OR s STREQUAL "nodual") AND NOT check_1 MATCHES "SCENE's own [0-9]")
+      # the gate measured at SCENE's own size and scale too, not the two
+      # phone scales alone (the third render review's M2)
+      message(SEND_ERROR "${tag}: arm 1's start-up check (${check_1}) has no case at SCENE's own size")
       math(EXPR failures "${failures} + 1")
     endif()
     if("${err_1}${out_1}" MATCHES "soft fold: the reduction took another way \\(([^)]*)\\)")
