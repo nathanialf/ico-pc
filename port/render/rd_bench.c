@@ -51,12 +51,15 @@
 #include "rd_aa0_rows.h"
 #include "rd_aura_rows.h"
 #include "rd_vu_pm.h"
-#include "rd_vu_early.h"   /* their early twins (RD_BENCH_S_VU_EARLY) */
-#include "rd_snap_tile.h"  /* the composites over the live tiles (RD_BENCH_S_SNAP_TILE) */
-#include "rd_aura_alpha.h" /* the aura's AURA_WORK into WORK0 (RD_BENCH_S_AURA_ALPHA) */
-#include "rd_vu_early.h"   /* their early twins (RD_BENCH_S_VU_EARLY) */
-#include "rd_snap_tile.h"  /* the composites over the live tiles (RD_BENCH_S_SNAP_TILE) */
-#include "rd_zero_cut.h"   /* lists 4-6's zero work (RD_BENCH_S_ZERO_CUT) */
+#include "rd_vu_early.h"     /* their early twins (RD_BENCH_S_VU_EARLY) */
+#include "rd_snap_tile.h"    /* the composites over the live tiles (RD_BENCH_S_SNAP_TILE) */
+#include "rd_aura_alpha.h"   /* the aura's AURA_WORK into WORK0 (RD_BENCH_S_AURA_ALPHA) */
+#include "rd_vu_early.h"     /* their early twins (RD_BENCH_S_VU_EARLY) */
+#include "rd_snap_tile.h"    /* the composites over the live tiles (RD_BENCH_S_SNAP_TILE) */
+#include "rd_zero_cut.h"     /* lists 4-6's zero work (RD_BENCH_S_ZERO_CUT) */
+#include "rd_vu_early.h"     /* their early twins (RD_BENCH_S_VU_EARLY) */
+#include "rd_snap_tile.h"    /* the composites over the live tiles (RD_BENCH_S_SNAP_TILE) */
+#include "rd_shadow_rects.h" /* the count and composites over rectangles (RD_BENCH_S_SHADOW_RECTS) */
 #include "rd_menu_lean.h"
 #include "rd_shadow_box.h"     /* the triangles clipped (RD_BENCH_S_SB_CLIP) */
 #include "rd_count_straight.h" /* the count by a fixed window (RD_BENCH_S_COUNT_STRAIGHT) */
@@ -574,6 +577,9 @@ static void switchesRestore(void)
     if (s_sw.set[RD_BENCH_S_ZERO_CUT]) {
         rd__zc_force(-1); /* rd_zero_cut.c */
     }
+    if (s_sw.set[RD_BENCH_S_SHADOW_RECTS]) {
+        rd__shadow_rects_force(-1); /* rd_shadow_rects.c */
+    }
     if (s_sw.set[RD_BENCH_S_AURA_ROWS]) {
         rd__aura_rows_force(-1); /* rd_aura_rows.c */
     }
@@ -965,6 +971,9 @@ static void switchSetHere(int sw)
         break;
     case RD_BENCH_S_ZERO_CUT:
         rd__zc_force(0); /* every list 4-6 command drawn whole */
+        break;
+    case RD_BENCH_S_SHADOW_RECTS:
+        rd__shadow_rects_force(0); /* the count and composites over their box */
         break;
     case RD_BENCH_S_AURA_ROWS:
         rd__aura_rows_force(rd__aura_rows_on() ? 0 : 1);
@@ -2280,6 +2289,18 @@ int rd_bench_candidates(const RdBenchFrame *b, RdBenchVariant *out, int max)
              "lists 4-6's zero work drawn: FIX 0 meshes, particle sprites and texels that add "
              "nothing, drawn whole (not left out where SCENE's alpha is dead)",
              RD_BENCH_S_ZERO_CUT, 1);
+    }
+    /* the shadow count and composites over the volumes' box, where its
+     * self-test passed and the frame has a composite (rd_shadow_rects.c:
+     * exact); the row changes only the scissors the count's draw and the
+     * composites' runs are drawn with (one draw over the box, not one a
+     * rectangle) */
+    if (HAS(RD_BENCH_C_COMPOSITES) && rd__shadow_rects_on() &&
+        rd__shadow_rects_test_state(NULL) == 1) {
+        cand(out, max, &n,
+             "the shadow count and composites over the volumes' box (not once a rectangle of "
+             "the volumes' own boxes)",
+             RD_BENCH_S_SHADOW_RECTS, 1);
     }
     /* the pause menu's textured draws by their own entries the other way,
      * where its self-test passed and list 11 draws (rd_menu_lean.c: exact);

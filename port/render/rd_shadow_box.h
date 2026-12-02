@@ -80,6 +80,18 @@ bool rd_sb_map_axis(float xa, float xb, float ua, float ub, int32_t b0, int32_t 
 RdSbBox rd_sb_map_sprite(const RdScreenVtx *a, const RdScreenVtx *b, float uOff, float vOff,
                          int32_t ox16, int32_t oy16, const RdSbBox *src, uint32_t sw, uint32_t sh,
                          bool repS, bool repT);
+/* rd_sb_map_axis with each copy of a repeated axis its own interval
+ * (rd_shadow_rects.c): the intervals iv[0..n) (inclusive destination
+ * pixels), n returned (0: none); their hull is rd_sb_map_axis's interval;
+ * more than max copies, or more than RD_SB_WRAP_COPIES: the hull alone */
+unsigned rd_sb_map_axis_n(float xa, float xb, float ua, float ub, int32_t b0, int32_t b1,
+                          uint32_t size, bool repeat, int32_t (*iv)[2], unsigned max);
+/* rd_sb_map_sprite by rd_sb_map_axis_n: a box a pair of the axes' intervals
+ * (unclipped), the count returned; more than max: rd_sb_map_sprite's hull
+ * alone */
+unsigned rd_sb_map_sprite_n(const RdScreenVtx *a, const RdScreenVtx *b, float uOff, float vOff,
+                            int32_t ox16, int32_t oy16, const RdSbBox *src, uint32_t sw,
+                            uint32_t sh, bool repS, bool repT, RdSbBox *out, unsigned max);
 /* whether the sprite a..b covers every pixel of a w x h target (the GS's
  * rule: pixel p when ceil(x0) <= p < ceil(x1)) */
 bool rd_sb_covers(const RdScreenVtx *a, const RdScreenVtx *b, int32_t ox16, int32_t oy16,

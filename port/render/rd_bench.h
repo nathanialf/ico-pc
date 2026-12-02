@@ -420,6 +420,9 @@ enum {
     /* lists 4-6's additive and subtractive VU commands drawn whole, not
        their zero work left out (rd_zero_cut.c rd__zc_force 0); exact */
     RD_BENCH_S_ZERO_CUT,
+    /* the shadow count and composites over the volumes' box, not their
+       rectangles (rd_shadow_rects.c rd__shadow_rects_force 0); exact */
+    RD_BENCH_S_SHADOW_RECTS,
     RD_BENCH_S_COUNT
 };
 

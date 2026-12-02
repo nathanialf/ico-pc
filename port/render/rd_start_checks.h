@@ -132,6 +132,9 @@ typedef enum RdCheckId {
                                 own textures */
     RD_CHECK_ZERO_CUT,       /* lists 4-6's zero work not drawn (rd_zero_cut.c): on SCENE, the
                                 VU entries' checks before it */
+    RD_CHECK_SHADOW_RECTS,   /* the shadow count and composites over the volumes' rectangles
+                                (rd_shadow_rects.c): the count's and the composites' entries'
+                                after, on SCENE; makes nothing of its own */
     RD_CHECK_COUNT
 } RdCheckId;
 

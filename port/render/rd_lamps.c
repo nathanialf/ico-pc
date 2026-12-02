@@ -116,10 +116,14 @@
 #include "rd_post_lean.h"
 #include "rd_mblur_axis.h"
 #include "rd_count_straight.h"
-#include "rd_depth_alone.h" /* the depth copied without its stencil */
-#include "rd_snap_tile.h"   /* the composites over the live tiles on the snapshot path */
-#include "rd_aura_alpha.h"  /* the aura's AURA_WORK into WORK0 at fixed taps */
-#include "rd_tail_depth.h"  /* the last step without SCENE's dead depth */
+#include "rd_depth_alone.h"  /* the depth copied without its stencil */
+#include "rd_snap_tile.h"    /* the composites over the live tiles on the snapshot path */
+#include "rd_aura_alpha.h"   /* the aura's AURA_WORK into WORK0 at fixed taps */
+#include "rd_tail_depth.h"   /* the last step without SCENE's dead depth */
+#include "rd_depth_alone.h"  /* the depth copied without its stencil */
+#include "rd_snap_tile.h"    /* the composites over the live tiles on the snapshot path */
+#include "rd_shadow_rects.h" /* the count and composites over the volumes' rectangles */
+#include "rd_tail_depth.h"   /* the last step without SCENE's dead depth */
 #include "rd_glow_box.h"
 #include "rd_glow_band.h" /* the glow's rows over the lamps' rows alone */
 #include "rd_mblur_forms.h"
@@ -2880,6 +2884,7 @@ void rd_lamps_line(void)
     rd__count_straight_line(); /* the shadow count by a fixed window (rd_count_straight.c) */
     rd__depth_alone_line();    /* the depth copied without its stencil (rd_depth_alone.c) */
     rd__snap_tile_line();      /* the composites over the live tiles (rd_snap_tile.c) */
+    rd__shadow_rects_line();   /* the count and composites over rectangles (rd_shadow_rects.c) */
     rd__tail_depth_line();     /* the last step without SCENE's dead depth (rd_tail_depth.c) */
     rd__glow_box_line();       /* the glow's reduction in two passes (rd_glow_box.c) */
     rd__glow_band_line();      /* the glow's rows over the lamps' rows (rd_glow_band.c) */

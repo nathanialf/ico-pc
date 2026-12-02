@@ -98,12 +98,13 @@
 #include "rd_fog_one.h"        /* the crack fill in the fog's pass (doFog) */
 #include "rd_shadowres.h"
 #include "rd_shadow_tile.h"
-#include "rd_snap_tile.h"  /* the shadow tiles on the snapshot path */
-#include "rd_soft_fold.h"  /* the softening in the reduction: the hooks */
-#include "rd_post_cost.h"  /* the rc bench's splits of the motion blur and the softening */
-#include "rd_cost_split.h" /* the rc bench's splits of list 3, list 0 and the glow */
-#include "rd_floor.h"      /* the rc bench's floor rows */
-#include "rd_bench_skip.h" /* the rc bench's pinned rows: actions passed over at the walk */
+#include "rd_snap_tile.h"    /* the shadow tiles on the snapshot path */
+#include "rd_shadow_rects.h" /* the shadow composites over their rectangles */
+#include "rd_soft_fold.h"    /* the softening in the reduction: the hooks */
+#include "rd_post_cost.h"    /* the rc bench's splits of the motion blur and the softening */
+#include "rd_cost_split.h"   /* the rc bench's splits of list 3, list 0 and the glow */
+#include "rd_floor.h"        /* the rc bench's floor rows */
+#include "rd_bench_skip.h"   /* the rc bench's pinned rows: actions passed over at the walk */
 #include "rd_stencil_selftest.h"
 #include "rd_submit.h"
 #include "rd_upscale.h"
@@ -3383,6 +3384,20 @@ void rd__set_screen_merge(bool on)
     s_screenMerge = on;
 }
 
+/* the run's vertices drawn: once, or once a shadow composite's rectangle
+ * scissored to it (rd_shadow_rects.c: disjoint, each pixel drawn once) */
+static void runDraws(const ScreenRun *q)
+{
+    if (!q->nRects) {
+        drawCmd(s_cl, q->count, 0, 1);
+        return;
+    }
+    for (unsigned i = 0; i < q->nRects; i++) {
+        rhi_cmd_set_scissor(s_cl, &q->rects[i]);
+        drawCmd(s_cl, q->count, 0, 1);
+    }
+}
+
 /* the open run's one draw */
 static void flushScreenRun(Replay *r)
 {
@@ -3405,7 +3420,7 @@ static void flushScreenRun(Replay *r)
         rd__bind_uniform(s_cl, 1, rd__draw_group(&q->cb));
         rhi_cmd_set_bind_group(s_cl, 2, q->g2);
         dstBind(r, &q->key);
-        drawCmd(s_cl, q->count, 0, 1);
+        runDraws(q);
         if (q->passes == 2 && q->pipe2.id) {
             /* the two-pass fallback's alpha pass over the same vertices */
             rd__set_pipeline(s_cl, q->pipe2, &q->key2);
@@ -3413,7 +3428,11 @@ static void flushScreenRun(Replay *r)
             rd__bind_uniform(s_cl, 1, rd__draw_group(&q->cb2));
             rhi_cmd_set_bind_group(s_cl, 2, q->g2);
             dstBind(r, &q->key2);
-            drawCmd(s_cl, q->count, 0, 1);
+            runDraws(q);
+        }
+        if (q->nRects) {
+            rhi_cmd_set_scissor(s_cl, &q->sc); /* r->sc as recorded */
+            rd__shadow_rects_comp_drawn(q->nRects);
         }
         g_rdPerf.screenDraws++; /* one draw of the run, however many passes */
     }
@@ -3529,10 +3548,11 @@ static int perfTargetPost(const Replay *r, const RdCmd *c)
 static bool joinsRun(const Replay *r, const ScreenRun *n)
 {
     const ScreenRun *q = &r->run;
-    return q->count && s_screenMerge && r->passOpen && q->passSerial == r->passSerial &&
-           q->writeSerial == r->writeSerial && q->prim == n->prim && q->stride == n->stride &&
-           q->pipe.id == n->pipe.id && memcmp(&q->key, &n->key, sizeof(q->key)) == 0 &&
-           q->passes == n->passes && memcmp(&q->key2, &n->key2, sizeof(q->key2)) == 0 &&
+    return q->count && !q->nRects && !n->nRects && s_screenMerge && r->passOpen &&
+           q->passSerial == r->passSerial && q->writeSerial == r->writeSerial &&
+           q->prim == n->prim && q->stride == n->stride && q->pipe.id == n->pipe.id &&
+           memcmp(&q->key, &n->key, sizeof(q->key)) == 0 && q->passes == n->passes &&
+           memcmp(&q->key2, &n->key2, sizeof(q->key2)) == 0 &&
            q->frame.group.id == n->frame.group.id && q->frame.offset == n->frame.offset &&
            memcmp(&q->cb, &n->cb, sizeof(q->cb)) == 0 && q->g2.id == n->g2.id && q->tex == n->tex &&
            q->sampler == n->sampler && q->dateTex == n->dateTex &&
@@ -3772,6 +3792,16 @@ static void doScreen(Replay *r, const RdFrame *f, const RdCmd *c)
         nr.sc.w = nr.sc.h = 0;
     }
     rd__shadow_box_drawn(&scAll, sb ? &nr.sc : NULL);
+    /* a boxed composite over its rectangles (rd_shadow_rects.c): not the
+     * shadow tiles' forms, not the MSAA epoch */
+    nr.nRects = 0;
+    if (sb && nr.sc.w && nr.sc.h) {
+        if (ds.shadowTile || ds.snapTile || g_rd.passSamples > 1u) {
+            rd__shadow_rects_whole(RD_SRECT_WHY_FORM);
+        } else {
+            nr.nRects = (uint8_t)rd__shadow_rects_comp_scissors(ds.tc, &nr.sc, nr.rects);
+        }
+    }
     if (sb && nr.sc.w == 0) {
         r->writeSerial += (dp[0].key.gs.colorMask & 8) != 0; /* as the whole draw's */
         return;
@@ -3804,6 +3834,9 @@ static void doScreen(Replay *r, const RdFrame *f, const RdCmd *c)
         const bool runnable = ne == 1 || (ne == 2 && (ex[0].key.dst == RHI_DST_READ_STORAGE) ==
                                                          (ex[1].key.dst == RHI_DST_READ_STORAGE));
         if (!runnable) {
+            if (nr.nRects) {
+                rd__shadow_rects_whole(RD_SRECT_WHY_FORM); /* drawn over its box */
+            }
             goto immediate;
         }
         RhiPipeline p = rd__get_pipeline(&ex[0].key);
@@ -3866,6 +3899,9 @@ static void doScreen(Replay *r, const RdFrame *f, const RdCmd *c)
         }
         q->writeSerial = r->writeSerial;
         return;
+    }
+    if (nr.nRects) {
+        rd__shadow_rects_whole(RD_SRECT_WHY_FORM); /* a split draw: over its box */
     }
 
 immediate:

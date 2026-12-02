@@ -1613,3 +1613,9 @@ rd_zero_cut 0.50  # estimate: VOL9, never run: CPU tables, a random sweep of 200
 rd_zero_cut_ab 1097.60  # estimate: 560 s local (VOL9, never run: 20 tool runs at 3040x1440, rd_vu_early_ab's per run) x 1.96
 rd_zero_cut_selftest 1470.00  # estimate: 750 s local (VOL9, never run: 20 tool runs, 10 with --game-selftests) x 1.96
 rd_zero_cut_sabotage 1470.00  # estimate: 750 s local (VOL9, never run: 20 tool runs, 10 with --game-selftests) x 1.96
+rd_shadow_rects 0.50  # estimate: SHADOW9, never run: 600 random grids' bands and texels at four scales, 20000 maps
+rd_shadow_rects_selftest 9.58  # estimate: SHADOW9, never run: rd_snap_tile_selftest's (the start-up self-test, then six frames)
+rd_shadow_rects_selftest_stencil 9.58  # estimate: SHADOW9, never run: rd_shadow_rects_selftest's
+rd_shadow_rects_sabotage 4.79  # estimate: SHADOW9, never run: rd_snap_tile_sabotage's
+rd_shadow_rects_ab 251.18  # estimate: SHADOW9, never run: rd_snap_tile_ab's (5 fixtures, one setting, --repeat 2)
+rd_shadow_rects_ab_sabotage 251.18  # estimate: SHADOW9, never run: rd_shadow_rects_ab's

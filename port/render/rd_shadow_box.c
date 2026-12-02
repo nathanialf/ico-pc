@@ -86,7 +86,8 @@
 #include "rd_bench.h" /* the bench's switch (rd__shadow_box_bench_force) */
 #include "rd_internal.h"
 #include "rd_shadow_box.h"
-#include "rd_shadowres.h" /* the shadow's levels at the scene's scale */
+#include "rd_shadow_rects.h" /* the boxes kept per caster and per copy (rd_shadow_rects.c) */
+#include "rd_shadowres.h"    /* the shadow's levels at the scene's scale */
 
 static int32_t floorDiv16(int32_t a)
 {
@@ -312,6 +313,93 @@ bool rd_sb_map_axis(float xa, float xb, float ua, float ub, int32_t b0, int32_t 
         hi = hi0 >= (double)size ? umax : hi;
     }
     return mapRange(xa, xb, ua, ub, lo, hi, s0, s1, d0, d1);
+}
+
+unsigned rd_sb_map_axis_n(float xa, float xb, float ua, float ub, int32_t b0, int32_t b1,
+                          uint32_t size, bool repeat, int32_t (*iv)[2], unsigned max)
+{
+    if (max == 0) {
+        return 0;
+    }
+    const double lo0 = (double)b0 - RD_SB_TEX_MARGIN, hi0 = (double)b1 + 1.0 + RD_SB_TEX_MARGIN;
+    const double umin = ua < ub ? ua : ub, umax = ua < ub ? ub : ua;
+    const double xmin = xa < xb ? xa : xb, xmax = xa < xb ? xb : xa;
+    const int32_t s0 = (int32_t)floor(xmin) - 1, s1 = (int32_t)ceil(xmax) + 1;
+    if (repeat && (lo0 <= 0.0 || hi0 >= (double)size || umin < 0.0 || umax > (double)size)) {
+        /* rd_sb_map_axis's copies, each its own interval (not their hull);
+         * more than max of them: their hull, as rd_sb_map_axis */
+        const double sz = (double)size;
+        const double n0 = sz > 0.0 ? floor((umin - hi0) / sz) : 0.0,
+                     n1 = sz > 0.0 ? ceil((umax - lo0) / sz) : 0.0;
+        if (sz <= 0.0 || n1 - n0 > (double)RD_SB_WRAP_COPIES) {
+            iv[0][0] = s0;
+            iv[0][1] = s1;
+            return 1;
+        }
+        unsigned k = 0;
+        bool over = false;
+        int32_t e0 = 0, e1 = 0;
+        for (double n = n0; n <= n1; n += 1.0) {
+            int32_t c0, c1;
+            if (!mapRange(xa, xb, ua, ub, lo0 + n * sz, hi0 + n * sz, s0, s1, &c0, &c1)) {
+                continue;
+            }
+            e0 = k == 0 && !over ? c0 : (c0 < e0 ? c0 : e0);
+            e1 = k == 0 && !over ? c1 : (c1 > e1 ? c1 : e1);
+            if (k < max) {
+                iv[k][0] = c0;
+                iv[k][1] = c1;
+                k++;
+            } else {
+                over = true;
+            }
+        }
+        if (over) {
+            iv[0][0] = e0;
+            iv[0][1] = e1;
+            return 1;
+        }
+        return k;
+    }
+    int32_t d0, d1;
+    if (!rd_sb_map_axis(xa, xb, ua, ub, b0, b1, size, repeat, &d0, &d1)) {
+        return 0;
+    }
+    iv[0][0] = d0;
+    iv[0][1] = d1;
+    return 1;
+}
+
+unsigned rd_sb_map_sprite_n(const RdScreenVtx *a, const RdScreenVtx *b, float uOff, float vOff,
+                            int32_t ox16, int32_t oy16, const RdSbBox *src, uint32_t sw,
+                            uint32_t sh, bool repS, bool repT, RdSbBox *out, unsigned max)
+{
+    if (src->empty || max == 0) {
+        return 0;
+    }
+    const float xa = (float)(clamp16(a->x) - ox16) / 16.0f,
+                xb = (float)(clamp16(b->x) - ox16) / 16.0f;
+    const float ya = (float)(clamp16(a->y) - oy16) / 16.0f,
+                yb = (float)(clamp16(b->y) - oy16) / 16.0f;
+    const float ua = a->s / 16.0f + uOff, ub = b->s / 16.0f + uOff;
+    const float va = a->t / 16.0f + vOff, vb = b->t / 16.0f + vOff;
+    int32_t ix[RD_SB_WRAP_COPIES + 2][2], iy[RD_SB_WRAP_COPIES + 2][2];
+    const unsigned nx =
+        rd_sb_map_axis_n(xa, xb, ua, ub, src->x0, src->x1, sw, repS, ix, RD_SB_WRAP_COPIES + 2);
+    const unsigned ny =
+        rd_sb_map_axis_n(ya, yb, va, vb, src->y0, src->y1, sh, repT, iy, RD_SB_WRAP_COPIES + 2);
+    if (nx * ny > max) {
+        /* their hull, one box (rd_sb_map_sprite's) */
+        out[0] = rd_sb_map_sprite(a, b, uOff, vOff, ox16, oy16, src, sw, sh, repS, repT);
+        return out[0].empty ? 0u : 1u;
+    }
+    unsigned k = 0;
+    for (unsigned j = 0; j < ny; j++) {
+        for (unsigned i = 0; i < nx; i++) {
+            out[k++] = (RdSbBox){ix[i][0], iy[j][0], ix[i][1], iy[j][1], 0};
+        }
+    }
+    return k;
 }
 
 RdSbBox rd_sb_map_sprite(const RdScreenVtx *a, const RdScreenVtx *b, float uOff, float vOff,
@@ -787,6 +875,7 @@ void rd__shadow_box_reset(uint32_t color)
     memset(&s_rep.ext, 0, sizeof(s_rep.ext));
     memset(&s_rep.extVtx, 0, sizeof(s_rep.extVtx));
     s_rep.clip = (uint8_t)rd__shadow_box_clip_mode();
+    rd__shadow_rects_reset(); /* the triangles' own boxes (rd_shadow_rects.c) */
 }
 
 static bool stripWindow(const RdStateBlock *st, int32_t *ox16, int32_t *oy16)
@@ -838,17 +927,40 @@ int rd__shadow_box_clip_mode(void)
 
 /* the vertex extent alongside (what the box is without the clip: the 10 s
  * line's and --stats' comparison) and a triangle's clipped corners */
+static void extentJoin(RdSbExtent *e, const RdSbExtent *t)
+{
+    if (!t->any) {
+        return;
+    }
+    if (!e->any) {
+        *e = *t;
+        return;
+    }
+    e->minX = t->minX < e->minX ? t->minX : e->minX;
+    e->minY = t->minY < e->minY ? t->minY : e->minY;
+    e->maxX = t->maxX > e->maxX ? t->maxX : e->maxX;
+    e->maxY = t->maxY > e->maxY ? t->maxY : e->maxY;
+}
+
 static void stripTri(const int32_t x[3], const int32_t y[3], int32_t ox16, int32_t oy16)
 {
     for (int k = 0; k < 3; k++) {
         rd_sb_extent_add(&s_rep.extVtx, x[k], y[k], ox16, oy16);
     }
+    /* the triangle's own extent, joined into the count's (the same extent
+     * as adding its corners there) and, as its own count box, the shadow
+     * rectangles' (rd_shadow_rects.c) */
+    RdSbExtent t = {0, 0, 0, 0, 0};
     if (s_rep.clip) {
-        (void)rd_sb_extent_add_tri(&s_rep.ext, x, y, ox16, oy16, s_rep.gsW, s_rep.gsH);
+        (void)rd_sb_extent_add_tri(&t, x, y, ox16, oy16, s_rep.gsW, s_rep.gsH);
     } else {
         for (int k = 0; k < 3; k++) {
-            rd_sb_extent_add(&s_rep.ext, x[k], y[k], ox16, oy16);
+            rd_sb_extent_add(&t, x[k], y[k], ox16, oy16);
         }
+    }
+    extentJoin(&s_rep.ext, &t);
+    if (t.any) {
+        rd__shadow_rects_tri(rd_sb_count_box(&t, s_rep.gsW, s_rep.gsH), s_rep.gsW, s_rep.gsH);
     }
 }
 
@@ -870,6 +982,9 @@ void rd__shadow_box_strip_v(const RdScreenVtx *v, uint32_t n, const RdStateBlock
     for (; i < n; i++) {
         rd_sb_extent_add(&s_rep.ext, v[i].x, v[i].y, ox16, oy16);
         rd_sb_extent_add(&s_rep.extVtx, v[i].x, v[i].y, ox16, oy16);
+        RdSbExtent t = {0, 0, 0, 0, 0};
+        rd_sb_extent_add(&t, v[i].x, v[i].y, ox16, oy16);
+        rd__shadow_rects_tri(rd_sb_count_box(&t, s_rep.gsW, s_rep.gsH), s_rep.gsW, s_rep.gsH);
     }
 }
 
@@ -959,6 +1074,8 @@ bool rd__shadow_box_count_area(const RdTargetRec *tc, RhiRect *sc)
     }
     s_rep.stashBoxed = true;
     clipCount(tc);
+    /* the volumes' rectangles inside the box (rd_shadow_rects.c) */
+    (void)rd__shadow_rects_count_set(s_rep.stashBox, tc->w, tc->h);
     *sc = s_rep.stashBox.empty ? (RhiRect){0, 0, 0, 0}
                                : (RhiRect){s_rep.stashBox.x0, s_rep.stashBox.y0,
                                            (uint32_t)(s_rep.stashBox.x1 - s_rep.stashBox.x0 + 1),
@@ -971,8 +1088,17 @@ void rd__shadow_box_count_done(uint32_t color)
     if (s_rep.stashBoxed) {
         madeAdd(color, s_rep.stashBox, RD_SB_WHY_COUNT);
         g_rdPerf.shadowBoxCounts++;
+        RdSbBox r[RD_SRECT_MAX];
+        RhiRect sc[RD_SRECT_MAX];
+        const unsigned n = rd__shadow_rects_count_scissors(sc);
+        for (unsigned i = 0; i < n; i++) {
+            r[i] = (RdSbBox){sc[i].x, sc[i].y, sc[i].x + (int32_t)sc[i].w - 1,
+                             sc[i].y + (int32_t)sc[i].h - 1, 0};
+        }
+        rd__shadow_rects_made(color, g_rdStoreOrd, r, n);
     } else {
         madeAdd(color, (RdSbBox){0, 0, 0, 0, 1}, s_rep.stashWhy);
+        rd__shadow_rects_made(color, g_rdStoreOrd, NULL, 0);
         whole(s_rep.stashWhy);
     }
     s_rep.stashBoxed = false;
@@ -983,6 +1109,7 @@ void rd__shadow_box_count_whole(uint32_t color, bool msaa)
     const uint8_t why = !s_scan.env ? RD_SB_WHY_OFF : msaa ? RD_SB_WHY_MSAA : RD_SB_WHY_SEVEN;
     rd__shadow_fine_count_full(color); /* the seven draws' count is at its full size */
     madeAdd(color, (RdSbBox){0, 0, 0, 0, 1}, why);
+    rd__shadow_rects_made(color, g_rdStoreOrd, NULL, 0);
     whole(why);
 }
 
@@ -1004,6 +1131,77 @@ static RdSbBox sprites(const RdStateBlock *st, const RdScreenVtx *v, uint32_t n,
                                                 st->ds.wrap.t == RD_WRAP_REPEAT));
     }
     return out;
+}
+
+/* sprites() over the source's rectangles in[0..nin), each copy of a
+ * repeated axis its own box (rd_sb_map_sprite_n), clipped to the dw x dh
+ * destination, at most max into out; false when they do not fit or the
+ * source's size is not known (the caller keeps the box alone) */
+static bool spritesN(const RdStateBlock *st, const RdScreenVtx *v, uint32_t n, uint32_t src,
+                     const RdSbBox *in, unsigned nin, uint32_t dw, uint32_t dh, RdSbBox *out,
+                     unsigned max, unsigned *nout)
+{
+    const RdTargetRec *ts = rd__target_rec(src);
+    *nout = 0;
+    if (!ts || ts->w == 0 || ts->h == 0) {
+        return false;
+    }
+    const int32_t ox16 = 16 * (2048 - (int32_t)(st->gsW >> 1));
+    const int32_t oy16 = 16 * (2048 - (int32_t)(st->gsH >> 1));
+    const float uOff = st->uvOffset[0] * (float)ts->w, vOff = st->uvOffset[1] * (float)ts->h;
+    RdSbBox m[(RD_SB_WRAP_COPIES + 2) * (RD_SB_WRAP_COPIES + 2)];
+    unsigned k = 0;
+    for (uint32_t i = 0; i + 1 < n; i += 2) {
+        for (unsigned j = 0; j < nin; j++) {
+            const unsigned nm =
+                rd_sb_map_sprite_n(&v[i], &v[i + 1], uOff, vOff, ox16, oy16, &in[j], ts->w, ts->h,
+                                   st->ds.wrap.s == RD_WRAP_REPEAT, st->ds.wrap.t == RD_WRAP_REPEAT,
+                                   m, (unsigned)(sizeof(m) / sizeof(m[0])));
+            for (unsigned q = 0; q < nm; q++) {
+                const RdSbBox b = rd_sb_clip(m[q], dw, dh);
+                if (b.empty) {
+                    continue;
+                }
+                if (k >= max) {
+                    return false;
+                }
+                out[k++] = b;
+            }
+        }
+    }
+    *nout = k;
+    return true;
+}
+
+/* a level's or composite's rectangles from its source's (rd_shadow_rects.c),
+ * where the rectangles are on and the source holds some this replay: a
+ * level's kept until it is drawn, a composite's bands for doScreen */
+static void rectsOf(const RdStateBlock *st, const RdScreenVtx *v, uint32_t n, uint32_t src,
+                    uint32_t prod, int role, const RdTargetRec *tc)
+{
+    static RdSbBox in[RD_SRECT_SET], out[4 * RD_SRECT_SET];
+    unsigned nin = rd__shadow_rects_on() ? rd__shadow_rects_find(src, prod, in) : 0u, nout = 0;
+    const bool ok = nin && spritesN(st, v, n, src, in, nin, tc->w, tc->h, out,
+                                    role == ROLE_LEVEL ? RD_SRECT_SET : 4 * RD_SRECT_SET, &nout);
+    if (role == ROLE_LEVEL) {
+        if (ok && nout == 0) {
+            /* every rectangle maps outside the level: nothing in it */
+            rd__shadow_rects_level_set(NULL, 0);
+            return;
+        }
+        if (!ok && nin) {
+            /* more than a level keeps: their hull (the level's box) */
+            rd__shadow_rects_level_set(&s_rep.qBox, s_rep.qBox.empty ? 0u : 1u);
+            return;
+        }
+        rd__shadow_rects_level_set(ok ? out : NULL, ok ? nout : 0u);
+        return;
+    }
+    if (!ok) {
+        rd__shadow_rects_comp_set(NULL, 0, s_rep.qBox, tc->w, tc->h);
+        return;
+    }
+    rd__shadow_rects_comp_set(out, nout, s_rep.qBox, tc->w, tc->h);
 }
 
 bool rd__shadow_box_screen(const RdStateBlock *st, const RdCmd *c, const RdScreenVtx *v, uint32_t n,
@@ -1074,6 +1272,7 @@ bool rd__shadow_box_screen(const RdStateBlock *st, const RdCmd *c, const RdScree
                 s_rep.qWhy = RD_SB_WHY_FORM; /* the replayed vertices no longer cover it */
             } else {
                 s_rep.qBox = rd_sb_clip(sprites(st, v, n, src, &sb), tc->w, tc->h);
+                rectsOf(st, v, n, src, prod, ROLE_LEVEL, tc);
             }
         }
         return false;
@@ -1085,6 +1284,7 @@ bool rd__shadow_box_screen(const RdStateBlock *st, const RdCmd *c, const RdScree
     }
     (void)c;
     s_rep.qBox = rd_sb_clip(sprites(st, v, n, src, &sb), tc->w, tc->h);
+    rectsOf(st, v, n, src, prod, ROLE_COMPOSITE, tc);
     if (s_rep.qBox.empty || !rd__gs_rect_texels(tc, s_rep.qBox.x0, s_rep.qBox.y0, s_rep.qBox.x1,
                                                 s_rep.qBox.y1, 0, rect)) {
         *rect = (RhiRect){0, 0, 0, 0};
@@ -1191,6 +1391,10 @@ void rd__shadow_box_drawn(const RhiRect *all, const RhiRect *boxed)
     if (s_rep.qRole == ROLE_LEVEL) {
         madeAdd(s_rep.qDst, s_rep.qWhy == RD_SB_WHY_COUNT ? s_rep.qBox : (RdSbBox){0, 0, 0, 0, 1},
                 s_rep.qWhy);
+        /* its rectangles (rd_shadow_rects.c), where its box holds */
+        RdSbBox r[RD_SRECT_SET];
+        const unsigned nr = s_rep.qWhy == RD_SB_WHY_COUNT ? rd__shadow_rects_level_get(r) : 0u;
+        rd__shadow_rects_made(s_rep.qDst, g_rdStoreOrd, r, nr);
     } else if (boxed) {
         g_rdPerf.shadowBoxComposites++;
         g_rdPerf.shadowBoxEmpty += boxed->w == 0 || boxed->h == 0;

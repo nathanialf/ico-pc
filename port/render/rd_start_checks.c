@@ -28,6 +28,7 @@
 #include "rd_depth_alone.h"
 #include "rd_snap_tile.h"
 #include "rd_aura_alpha.h"
+#include "rd_shadow_rects.h"
 #include "rd_tail_depth.h"
 #include "rd_glow_band.h"
 #include "rd_vu_early.h"
@@ -173,6 +174,9 @@ static const CheckEntry kChecks[RD_CHECK_COUNT] = {
                              "the aura's AURA_WORK into WORK0 at fixed taps", false},
     [RD_CHECK_ZERO_CUT] = {"zero cut", NULL, rd__zc_selftest,
                            "lists 4-6's zero work not drawn where SCENE's alpha is dead", false},
+    [RD_CHECK_SHADOW_RECTS] = {"shadow rects", NULL, rd__shadow_rects_selftest,
+                               "the shadow count and composites over the volumes' rectangles",
+                               false},
 };
 
 /* the units' own modules by name: an entry ending in '_' a prefix, else the
