@@ -616,7 +616,11 @@ captures and `rd_replay_tool` are in [port/TESTING.md](port/TESTING.md), every t
 
 The Apple builds are one reusable workflow, `.github/workflows/apple-build.yml`
 (`workflow_call`, input `platform`: `macos` or `ios`), called from two places, so the steps exist
-once. On `macos-15` it checks out the source (the Japanese sources as `EUC-JP-MS`, [Checking out on
+once. On `macos-15` it selects Xcode 16.4 (`ICO_XCODE`, the Xcode every release from v0.11.7 to
+v0.11.16 was built with: the macOS 15.5 and iOS 18.5 SDKs; a runner image without it fails the
+step naming the ones it has, on main's push before any release), logs the image, Xcode, SDK, CMake
+and Ninja versions, installs CMake and Ninja with Homebrew only when the image lacks them (no
+Homebrew self-update; the downloads tried three times), checks out the source (the Japanese sources as `EUC-JP-MS`, [Checking out on
 a Mac](#checking-out-on-a-mac)), restores two caches, builds the pinned host DXC from source when
 its cache misses ([Apple Vulkan renderer](#apple-vulkan-renderer-moltenvk)), runs
 `tools/package_macos.sh` or `tools/package_ios.sh` (with the version label when one is given) and
@@ -642,17 +646,40 @@ every push to main and every pull request, beside the other jobs, with no
 label and nothing kept: an Apple compile, link or packaging error fails main's run before a release
 is made. No test runs on the Mac.
 
-`.github/workflows/ios.yml` (the "Apple packages" workflow) calls it three ways:
+`.github/workflows/ios.yml` (the "Apple packages" workflow) calls it four ways:
 
 - **A published release.** `build-ios` and `build-macos` build the release's tag with the tag as
   the label (it must be `vX.Y.Z`) and keep the files as the run's artifacts
-  (`ico-pc-ios-<run number>`, `ico-pc-macos-<run number>`, 30 days); `publish-ios` on Ubuntu then
-  attaches `ico-pc-<tag>-ios-unsigned.ipa` to that release and `publish-macos` attaches
-  `ico-pc-<tag>-macos-arm64.zip` and `.dmg` (`--clobber`, so a re-run replaces them; the app is
-  ad-hoc signed, not notarized; the link maps stay in the artifacts). Each platform is its own
-  pair of jobs, so a failure of one never touches the other's files.
+  (`ico-pc-ios-<run number>-a1`, `ico-pc-macos-<run number>-a1`, 30 days). A platform whose first
+  build did not succeed builds once more in the same run (`build-ios-2`, `build-macos-2`, artifacts
+  `-a2`): GitHub can fail to find a macOS runner for a job at all (v0.11.16's run 45685575562:
+  "The job was not acquired by Runner of type hosted even after multiple attempts", with "Due to
+  capacity constraints, jobs targeting macOS arm64 runners may experience longer queue times"), and
+  the second build needs no one to re-run anything. `publish-ios` on Ubuntu then attaches
+  `ico-pc-<tag>-ios-unsigned.ipa` from whichever build succeeded and `publish-macos` attaches
+  `ico-pc-<tag>-macos-arm64.zip` and `.dmg` (`tools/release_assets.py attach`: each file a listed
+  name, the release waited for up to 20 minutes, `gh release upload --clobber` so a re-run replaces
+  them, three tries 30 s apart, each file's size on the release checked against the built one; the
+  app is ad-hoc signed, not notarized; the link maps stay in the artifacts). Each platform is its
+  own chain of jobs, so a failure of one never touches the other's files. The last job, `assets`,
+  fails the run unless the release holds the three Apple files (`release_assets.py check <tag>
+  --group apple`); a run whose first build was lost ends red with its files attached, so `assets`
+  is the verdict. A second build starts even when the run is being cancelled (it runs on
+  `always()`, the only way to follow a lost runner): cancel again to stop it.
 - **By hand for a release** (`gh workflow run ios.yml -R nathanialf/ico-pc -f tag=<tag>`): the
-  same, for an existing release whose run failed or did not start.
+  same, for an existing release whose run failed or did not start; `release_assets.py wait`
+  starts it this way by itself.
+- **A rehearsal** (`rehearse` with the `tag` of a release that has its three Apple files): the
+  release path end to end from the dispatched branch, nothing attached. Each platform's first build
+  stops at its first step on purpose, so the second build runs; the publish jobs take its artifact,
+  run every check of the attach step and print the upload instead of making it; `assets` checks
+  that release. A branch's changes to these workflows are proved this way before a tag exists:
+
+  ```sh
+  git push origin <branch>
+  gh workflow run ios.yml -R nathanialf/ico-pc --ref <branch> -f tag=<an earlier release> -f rehearse=true
+  ```
+
 - **A check, no release** (`check_only`): builds the dispatched branch for both platforms and
   keeps the packages as the run's artifacts; nothing is attached and no release is needed. `tag`
   is optional there and only labels the files (`vX.Y.Z` or `vX.Y.Z-rcN`). The branch must be on
@@ -951,27 +978,28 @@ the file to the false-positive forms: Microsoft
 notes may link the VirusTotal results (the FAQ tells players they can check
 there).
 
-A release carries twelve files. `gh release create` uploads nine: the Windows, Linux x86-64 and
-Linux arm64 archives, each with its portable twin, the x86-64 and aarch64 AppImages (the arm64 pair
-and the aarch64 AppImage come from CI, above), and the APK. The `.sha256` files are for checking
-the copies before the upload and are not attached. Publishing the release starts the Apple packages workflow, which attaches three more: the IPA
-and the macOS zip and dmg ([Continuous integration](#continuous-integration); run it by hand with
-`gh workflow run ios.yml -R nathanialf/ico-pc -f tag=<tag>` when the release event does not start
-it). The release is made only once main's run is green with its two Apple jobs among the green
-ones (the `apple` matrix, `macos` and `ios`): they build and package what the release's Apple run
-will, so an Apple error is never first seen after the release is published:
+A release carries sixteen files, listed in one place, `tools/release_assets.txt`, each with the
+group that attaches it: `local`, seven made on the maintainer's host and given to
+`gh release create` (the Windows and Linux x86-64 archives each with its portable twin, the x86-64
+AppImage and its `.sha256`, the APK); `arm64`, six from the tag's own CI run (above: the arm64
+archives, the aarch64 AppImage, each with its `.sha256`); `apple`, three from the Apple packages
+workflow, which publishing the release starts (the IPA and the macOS zip and dmg, [Continuous
+integration](#continuous-integration)). The release is made only once main's run is green with
+its two Apple jobs among the green ones (the `apple` matrix, `macos` and `ios`): they build and
+package what the release's Apple run will, so an Apple error is never first seen after the release
+is published:
 
 ```sh
-gh release create <tag> dist/ico-pc-<tag>-win.zip dist/ico-pc-<tag>-win-portable.zip dist/ico-pc-<tag>-linux.tar.gz dist/ico-pc-<tag>-linux-portable.tar.gz dist/ico-pc-<tag>-linux-arm64.tar.gz dist/ico-pc-<tag>-linux-arm64-portable.tar.gz dist/ico-pc-<tag>-linux-x86_64.AppImage dist/ico-pc-<tag>-linux-aarch64.AppImage dist/ico-pc-<tag>-android.apk
+gh release create <tag> --verify-tag $(python3 -I tools/release_assets.py list <tag> --group local | sed 's|^|dist/|')
+python3 -I tools/release_assets.py wait <tag>
 ```
 
-After publishing, check that the release's Apple packages run went green and that the IPA and the
-macOS zip and dmg are on the release:
-
-```sh
-gh run list -R nathanialf/ico-pc -w "Apple packages" -L 1
-gh release view <tag> -R nathanialf/ico-pc --json assets -q '.assets[].name'
-```
+The release is finished when `release_assets.py wait` exits 0: it looks at the release every
+minute until all sixteen files are there (at most 150 minutes); when the tag's Apple packages run
+has ended with an Apple file missing it starts that workflow again for the tag
+(`gh workflow run ios.yml -f tag=<tag>`, at most twice), and a tag CI run that ended without the
+arm64 files is named with the way to make them. Exit 1 names each missing file.
+`release_assets.py check <tag> [--group G]` is the one look, without waiting.
 
 ## Release candidate tools
 
