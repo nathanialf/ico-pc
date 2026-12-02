@@ -50,7 +50,11 @@ start line gives for a release candidate's own default (RC_WORDS_MARKS:
 port/render/rd_rc_words.h RD_RC_DEFAULT_WORDS, the native draw's; the
 selftest checks they are inside #if ICO_RC_TOOLS alone), and
 issue 179's test build's marks (DIAG_MARKS, port/platform/window_diag179.c),
-which only that rc variant holds. Exit 0 when
+which only that rc variant holds. The rc bench's hooks a release links by
+design, dormant, are a written list (DORMANT_HOOKS: the floor and adreno rows,
+the cost splits, the pinned rows' skips, the live check's held targets, the
+RHI's draw gate), each switch checked to be called from the bench's sources
+alone. Exit 0 when
 the check passes, 1 when it fails (each file named), 2 for a bad call.
 """
 import os
@@ -79,6 +83,27 @@ REMOTE_MARKS = ["window: remote: ", "IcoRemote"]
 # the rc bench's rows that price this release's units (port/render/rd_bench.c, which no
 # release program links: nothing outside the bench and the tools calls it), one a unit:
 # each the row's own text, held by rd_bench.c alone (the selftest checks the sources)
+# the rc bench's hooks a release program links by design, dormant (written exception list):
+# ico_render is one static library for the program and rd_replay_tool, whose host tests drive
+# the bench in builds without ICO_RC_TOOLS, so these sources are in it and the program's own
+# code calls their reads (each a test of a state that starts off: one load and branch a list
+# or a draw). What turns them on is called from the bench's sources alone (rd_bench.c,
+# rd_bench_run.c: never linked into a release program) or from the hook's own file; the
+# selftest checks every call of each switch is in those files. (switch, the files that may
+# call it, the hook's source)
+DORMANT_HOOKS = [
+    ("rd__floor_force", ("rd_bench.c", "rd_floor.c"), "port/render/rd_floor.c"),
+    ("rd__floor_apply", ("rd_bench.c", "rd_floor.c"), "port/render/rd_floor.c"),
+    ("rd__adreno_force", ("rd_bench.c", "rd_adreno_rows.c"), "port/render/rd_adreno_rows.c"),
+    ("rd__cost_split_force", ("rd_bench.c", "rd_cost_split.c"), "port/render/rd_cost_split.c"),
+    ("rd__cost_traffic_arm", ("rd_bench_run.c", "rd_cost_split.c"), "port/render/rd_cost_split.c"),
+    ("rd__post_cost_force", ("rd_bench.c", "rd_post_cost.c"), "port/render/rd_post_cost.c"),
+    ("rd__aura_cost_force", ("rd_bench.c", "rd_aura_cost.c"), "port/render/rd_aura_cost.c"),
+    ("rd__bench_skip_set", ("rd_bench.c", "rd_bench_skip.c", "rd_floor.c"),
+     "port/render/rd_bench_skip.c"),
+    ("rd_live_held_take", ("rd_bench_run.c", "rd_live_held.c"), "port/render/rd_live_held.c"),
+    ("rhi_bench_draw_gate", ("rd_floor.c", "rhi_backend.c"), "port/rhi/rhi_backend.c"),
+]
 # a unit's start line naming a release candidate's own default (port/render/rd_rc_words.h
 # RD_RC_DEFAULT_WORDS and the native draw's words, inside #if ICO_RC_TOOLS alone: the selftest
 # checks the sources), which a release's program never holds
@@ -538,6 +563,14 @@ def selftest():
         ok(mark in bench_src, "rd_bench.c holds the bench row mark %r" % mark)
         where = [rel for rel, text in linked.items() if mark in text]
         ok(where == [], "the bench row mark %r is in a source a release links: %s" % (mark, where))
+    # the dormant hooks: each switch defined in its source and called from nowhere else a
+    # release links but the files listed
+    for fn, allowed, src in DORMANT_HOOKS:
+        ok(re.search(r"\b%s\s*\(" % fn, read(src)) is not None, "%s defines %s" % (src, fn))
+        callers = sorted(rel for rel, text in linked.items()
+                         if os.path.basename(rel) not in allowed and
+                         re.search(r"\b%s\s*\(" % fn, "\n".join(t for _, t in code_lines(text))))
+        ok(callers == [], "%s (a dormant hook's switch) called from %s" % (fn, callers))
     # the release candidate's default's words: a string holding them only inside #if
     # ICO_RC_TOOLS in the sources a release links
     for rel, text in linked.items():
