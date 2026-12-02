@@ -755,4 +755,14 @@ void rd__msaa_shadow_free(void);
 bool rd__msaa_pair(RhiTexture t[2], RhiState *st[2], uint32_t *samples);
 void rd__msaa_close(Replay *r);
 
+/* the start-up checks' FrameCB of a draw on target tc (frameGroupOf: its GS
+ * size, scale and region scale, and where tc->ox > 0 the Full pixel crop:
+ * vpo.z, the texture's own width), the lists' passes' exact viewport form
+ * where exact; and that exact viewport for a target w x h texels (the
+ * third render review's L3: no check drew the glow's mask and paste
+ * entries through the crop) */
+RdUniform rd__replay_frame_of_target(const RdTargetRec *tc, float ox, float oy, float zScale,
+                                     bool exact);
+RhiViewport rd__replay_exact_viewport(uint32_t w, uint32_t h);
+
 #endif /* PORT_RENDER_RD_REPLAY_H */

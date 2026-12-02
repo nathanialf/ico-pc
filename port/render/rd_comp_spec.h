@@ -257,6 +257,10 @@ void rd__comp_spec_replay(uint32_t *taken, uint32_t *seen);
  * RD_COMP_SPEC_FLAG_COUNT words) */
 void rd__comp_spec_replay_split(uint32_t *date, uint32_t *joined, uint32_t *flag);
 
+/* the tests: how often ICO_RD_NO_DUAL was read since rd__comp_spec_init
+   (once: not at every composite draw, the third render review's L4) */
+uint32_t rd__comp_spec_env_reads(void);
+
 #ifdef __cplusplus
 }
 #endif

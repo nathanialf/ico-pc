@@ -28,6 +28,7 @@
 #include "rd_mblur_spec.h"  /* fx_mblur_ps: the self-test's reference */
 #include "rd_post_lean.h"   /* rd__post_lean_why: the gate this entry shares */
 #include "rd_replay.h"
+#include "rd_start_checks.h" /* rd__checks_quiet: another unit's check replaying */
 #include "shader_consts.h"
 #include "shaders_gen.h"
 
@@ -418,8 +419,13 @@ bool rd__mblur_axis_pick(const IcoDrawCB *cb, const RdFxsView *v, RhiRect in, co
     if (!cb || !kb || !pb || !gIn) {
         return false;
     }
-    s_ax.seen++;
-    blkAdd(&s_blk.seen, 1);
+    /* another unit's start-up check replaying: its draws are not play's
+       (rd_start_checks.h rd__checks_quiet): nothing counted or said */
+    const bool quiet = rd__checks_quiet(RD_CHECK_MBLUR_AXIS);
+    if (!quiet) {
+        s_ax.seen++;
+        blkAdd(&s_blk.seen, 1);
+    }
     int why = RD_MBA_WHY_NONE;
     MbaKey k;
     if (!wanted()) {
@@ -450,6 +456,9 @@ bool rd__mblur_axis_pick(const IcoDrawCB *cb, const RdFxsView *v, RhiRect in, co
     }
     s_ax.src = (RhiTexture){0}; /* a note serves one draw */
     if (why != RD_MBA_WHY_NONE) {
+        if (quiet) {
+            return false;
+        }
         s_ax.lastWhy = why;
         blkAdd(&s_blk.why[why], 1);
         if (why != RD_MBA_WHY_OFF && why != RD_MBA_WHY_WAIT && !s_ax.said[why]) {
@@ -466,6 +475,9 @@ bool rd__mblur_axis_pick(const IcoDrawCB *cb, const RdFxsView *v, RhiRect in, co
     *pb = pa;
     *gIn = ga;
     const uint64_t texels = (uint64_t)in.w * in.h;
+    if (quiet) {
+        return true;
+    }
     s_ax.taken++;
     s_ax.inTexels += texels;
     blkAdd(&s_blk.taken, 1);

@@ -907,3 +907,15 @@ void rd__checks_round_end(const char *why)
                 outsidePairs ? made : "none");
     }
 }
+
+bool rd__checks_quiet(RdCheckId own)
+{
+    if (!__atomic_load_n(&g_rdChecksOn, __ATOMIC_ACQUIRE) || own < 0 || own >= RD_CHECK_COUNT) {
+        return false; /* play: no round open (the fast path of every draw) */
+    }
+    lock();
+    const int top = running();
+    const bool quiet = top >= 0 && unitOf(top) != unitOf((int)own);
+    unlock();
+    return quiet;
+}

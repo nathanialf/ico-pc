@@ -1687,8 +1687,10 @@ draws the rest under scissors in the same pass (`rd_fx_plan.c` fxDraw, not on th
 **Exact.** Its own start-up check (`RD_CHECK_GLOW_STRAIGHT`, after the straight-line entries' of
 `rd_fx_straight.c` in the lamps' list, the spec entries' checks before it) makes the three modules
 and per entry draws the sprite three times into one random destination (the spec entry whole, the
-split, whole again) at 3.75 x 3.214 and 2x, three DrawCB forms each (FIX, FBA, AREF, CLAMP and
-REPEAT varied), every byte compared; the inside must hold texels. `ICO_RD_GLOW_STRAIGHT=sabotage`
+split, whole again) at 3.75 x 3.214, 2x and 3.75 x 3.214 under Full pixel's crop (9 texels a
+side: the lists' passes' FrameCB with vpo.z and their exact viewport, the mask's source crop in
+DrawCB scale.z, as the phone's cropped play draws them), three DrawCB forms each (FIX, FBA, AREF,
+CLAMP and REPEAT varied), every byte compared; the inside must hold texels. `ICO_RD_GLOW_STRAIGHT=sabotage`
 gives the split's first band another RGBAQ. Default on; off for a start after a lost one.
 
 **Rows and lines.** The rc bench's "the glow's paste by fx_paste_ps alone (not fx_paste_straight_ps
@@ -1752,8 +1754,9 @@ only, so the texels drawn and the draws are the same.
 (a, b, f; Cs, Cd, FIX 0..128). Its own start-up check (`RD_CHECK_POST_LEAN`, after the pause
 menu's in the lamps' list) makes the two modules and per entry draws the sprite three times into
 one random destination (the spec entry whole, the split with the lean entry inside, the spec entry
-whole again) at 3.75 x 3.214 and 2x, three DrawCB forms each, every byte compared.
-`ICO_RD_POST_LEAN=sabotage` moves the inside's U one source texel. On in a release candidate,
+whole again) at 3.75 x 3.214, 2x and 3.75 x 3.214 under Full pixel's crop (9 texels a side, the
+lists' passes' FrameCB with vpo.z and their exact viewport), three DrawCB forms each, every byte
+compared. `ICO_RD_POST_LEAN=sabotage` moves the inside's U one source texel. On in a release candidate,
 off in a release; off for a start after a lost one.
 
 **Rows and lines.** The rc bench's "the glow's paste's inside by fx_paste_straight_ps (not its
@@ -1942,6 +1945,13 @@ the glow's two passes. Every other check keeps the start's verdict: exact by con
 scale, a property of the device, or off in a release. `tools/check_scene_rerun.py`
 (`scene_rerun_gate`) fails a check of the table that reads SCENE's target and is neither in that
 list nor in the gate's own list of reasons.
+
+A check's replays are not play's: while another unit's check runs (`rd__checks_quiet`, the
+innermost check open), the motion blur's axis table, the lean paste and motion blur entries and
+the untextured screen draws' entry count nothing and spend none of their "reported once" lines, so
+a refusal those replays meet (a check before theirs, the unit still held) is neither logged as
+play's nor counted in the 10 s lines, and the first real one in play is still said. Their own
+checks count as before.
 
 Each round ends with two lines (three in the first round where the rule is watched):
 `rd: start-up checks: 56 of 57 in the fixed order (rd_start_checks.h) at SCENE 3040x1440 texels

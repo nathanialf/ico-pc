@@ -173,6 +173,15 @@ void rd__checks_run(RdCheckId first, RdCheckId last, void (*name)(const char *))
  * rule's watch.  Nothing when no check ran since the last */
 void rd__checks_round_end(const char *why);
 
+/* Whether a check of another unit than own's is running (the innermost one
+ * open): its replays draw through own's picks, which then count nothing and
+ * spend none of their "reported once" lines (the third render review's L1:
+ * the mblur pass check's replay wrote "mblur axis: ... its self-test has not
+ * passed (... reported once ...)" on a start whose axis check then passed,
+ * and the 10 s line counted it as a refusal in play).  False in play (no
+ * round open: one atomic load) and during own unit's own checks */
+bool rd__checks_quiet(RdCheckId own);
+
 /* the counters' hooks (rd_replay.c rd__make_shader, rd_pipeline.c
  * keepPipeline and the cache's hit, rd_made_outside.c's RHI hook) */
 extern int g_rdChecksOn; /* a round open or the watch armed (an atomic word) */

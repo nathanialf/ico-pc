@@ -6193,3 +6193,26 @@ bool rd__replay_exact_readable(uint32_t target)
     const RdTargetRec *c = rd__target_rec(target);
     return c && exactReadable(c);
 }
+
+RdUniform rd__replay_frame_of_target(const RdTargetRec *tc, float ox, float oy, float zScale,
+                                     bool exact)
+{
+    const bool was = s_vpExact;
+    s_vpExact = exact;
+    const RdUniform u = frameGroupOf(tc, ox, oy, zScale);
+    s_vpExact = was;
+    return u;
+}
+
+RhiViewport rd__replay_exact_viewport(uint32_t w, uint32_t h)
+{
+    /* setViewport's exact form */
+    const uint32_t pw = vpExtent(w), ph = vpExtent(h);
+    const RhiViewport vp = {floorf(((float)w - (float)pw) * 0.5f),
+                            floorf(((float)h - (float)ph) * 0.5f),
+                            (float)pw,
+                            (float)ph,
+                            0.0f,
+                            1.0f};
+    return vp;
+}

@@ -758,6 +758,12 @@ page's do ([Reading the entries](TESTING_PROGRAMS.md#reading-the-entries)).
   frame alone (`ICO_RD_ONEPASS_SABOTAGE=provencut`) it differs, A the same bytes, such cuts kept in
   two passes for the run while the plain class stays in use
   ([PIPELINES.md](PIPELINES.md#the-one-pass-blend)).
+- The checks' replays kept out of play's counts (`rd_start_checks_test.c`'s `quiet`,
+  `rd_start_checks`): `rd__checks_quiet` true while another unit's check runs, false in play,
+  between checks, in the unit's own check and in its unit's other checks. ICO_RD_NO_DUAL read
+  once a renderer by the composites' entry (`rd_comp_spec_test.c`, `rd_comp_spec`: at most one
+  read over the notes). The glow's mask and paste and the lean paste and motion blur entries
+  drawn under Full pixel's crop by their own start-up checks (their third case, `crop`).
 - The softening fold's gate at SCENE's own size (`rd_soft_fold_ab.cmake`, `rd_soft_fold_ab`): at
   the p4xl and nodual settings arm 1's start-up check words name its case at SCENE's own size and
   scale (`SCENE's own 5.938x2.812`, ...), not the two phone scales alone

@@ -21,7 +21,10 @@
  *   watch    ICO_RD_CHECKS_WATCH=0: nothing counted;
  *   repeat   a line written while the bench switches is written once; the
  *            same line outside the switches is always written; the note of
- *            the first dropped line once. */
+ *            the first dropped line once;
+ *   quiet    rd__checks_quiet: true while another unit's check runs (the
+ *            innermost one open), false in play, between checks, in the
+ *            unit's own check and in its unit's other checks. */
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -279,6 +282,40 @@ static void testRepeat(void)
     free(log);
 }
 
+/* rd__checks_quiet (the third render review's L1): another unit's check
+   running quiets a unit's picks; its own (or its unit's other) check, a
+   round with no check open, and play do not */
+static void testQuiet(void)
+{
+    setEnv("ICO_RD_CHECKS_WATCH", "0");
+    rd__checks_init();
+    logBegin();
+    CHECK(!rd__checks_quiet(RD_CHECK_MBLUR_AXIS)); /* no round: play */
+    rd__check_begin(RD_CHECK_MBLUR_PASS);
+    CHECK(rd__checks_quiet(RD_CHECK_MBLUR_AXIS)); /* the mblur pass check's replay */
+    CHECK(rd__checks_quiet(RD_CHECK_POST_LEAN));
+    CHECK(!rd__checks_quiet(RD_CHECK_MBLUR_PASS)); /* its own */
+    rd__check_end(RD_CHECK_MBLUR_PASS);
+    CHECK(!rd__checks_quiet(RD_CHECK_MBLUR_AXIS)); /* a round open, no check running */
+    rd__check_begin(RD_CHECK_MBLUR_AXIS);
+    CHECK(!rd__checks_quiet(RD_CHECK_MBLUR_AXIS)); /* the axis's own check */
+    rd__check_end(RD_CHECK_MBLUR_AXIS);
+    rd__check_begin(RD_CHECK_VL_TWOWAY);
+    CHECK(!rd__checks_quiet(RD_CHECK_VU_LEAN)); /* the same unit's other check */
+    CHECK(rd__checks_quiet(RD_CHECK_FLAT_HW));
+    rd__check_end(RD_CHECK_VL_TWOWAY);
+    rd__check_begin(RD_CHECK_LAMPS_AREA);
+    rd__check_begin(RD_CHECK_POST_LEAN);
+    CHECK(!rd__checks_quiet(RD_CHECK_POST_LEAN)); /* its own, nested in the lamps' list */
+    rd__check_end(RD_CHECK_POST_LEAN);
+    CHECK(rd__checks_quiet(RD_CHECK_POST_LEAN)); /* the lamps' own part again */
+    rd__check_end(RD_CHECK_LAMPS_AREA);
+    rd__checks_round_end("the start");
+    CHECK(!rd__checks_quiet(RD_CHECK_FLAT_HW)); /* the round ended: play */
+    free(logEnd());
+    setEnv("ICO_RD_CHECKS_WATCH", "");
+}
+
 int main(int argc, char **argv)
 {
     snprintf(s_logPath, sizeof(s_logPath), "%s", argc > 1 ? argv[1] : "rd_start_checks_test.log");
@@ -286,6 +323,7 @@ int main(int argc, char **argv)
     testRound();
     testUnwatched();
     testRepeat();
+    testQuiet();
     printf("rd_start_checks_test: %s\n", failures ? "FAILED" : "ok");
     return failures ? 1 : 0;
 }
