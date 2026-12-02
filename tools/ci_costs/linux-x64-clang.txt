@@ -1184,7 +1184,7 @@ remote_cmd 0.01  # estimate: 0.0 s local (AUTOMATE, by hand), CPU only, made-up 
 bench_held 0.01  # estimate: by hand (WORST), CPU only, made-up records and moments; not run here
 remote_status 0.01  # estimate: 0.0 s local (AUTOMATE, by hand), a few small files like share_report
 report 0.01
-report_read 0.30  # estimate: python over five small fixture reports, 0.26 s here (not run on CI yet)
+report_read 0.30  # estimate: python over six small fixture reports, 0.26 s here (not run on CI yet)
 rhi_adapter_match 0.00
 rhi_d3d11_shader_plan 0.42
 rhi_d3d12_plan 0.01

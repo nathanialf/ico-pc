@@ -152,6 +152,18 @@ read from this input (...)` while the others still run.
    and the live configurations' lines, and the log's start line of the run. A log without
    `window: diag179:` lines says so.
 
+13. **The renderer's units**: per log the device table's line (`rhi_vk: device table: ... N of
+   the table's M rows: ...`), dual-source blending (absent where the log says `rhi_vk: no
+   dualSrcBlend`), the start-up checks' time (`rd: start-up checks: their times ... | <ms> ms in
+   all`), then one row a unit a release turns on (the tool's `UNITS`): its last start-up verdict
+   before the first 10 s block (`rd: <unit>: ... on|off|held|failed|not applicable ...`, from its
+   last state word on) and its 10 s lines (`window: <unit>: ...`: how many blocks, the last
+   whole); the VU line's one-pass clause (`window: VU: ...; one-pass blend (...): P pairs a
+   picture in one pass ... (R pairs kept two-pass a picture: <reason> <n>, ...)`) and the
+   two-pass blend's draws drawn twice a picture over the blocks (`window: costs a picture:
+   two-pass blend <n> draws drawn twice`). One command over a phone's ordinary log gives each
+   unit's state on that device. A log without any of these lines says so.
+
 Long lists stop at 200 rows with a count of the rest.
 
 ## The per-picture table
@@ -279,7 +291,7 @@ A wording change in any of these forms fails the `report_read` test, whose fixtu
 ## The test
 
 `report_read` (`tools/test/report_read_test.py`; no build, no game) runs the tool with `-I` from the
-build folder over five fixtures and compares each whole output with its `.expected` file:
+build folder over six fixtures and compares each whole output with its `.expected` file:
 
 - `phone/`, a report folder: a log in the per-second form with a flat stretch and an erratic one
   above it, a block short of the rate its CPU and GPU times allow, stalls, a values line and the
@@ -292,7 +304,11 @@ build folder over five fixtures and compares each whole output with its `.expect
 - `appimage_end.log`: the AppImage's unreadable end with the quit's kind, and journal lines;
 - `odd.log`: unknown and cut lines, which must not stop it;
 - `tickrate.log`: four 10 s blocks and no perf line, the first with resyncs at 57.7 Hz: the tick
-  rate is the blocks' median, 59.9 Hz.
+  rate is the blocks' median, 59.9 Hz;
+- `units.log`: a release's lines from a phone without dual-source blending: the device table's
+  line, the two-pass blend, each unit's last start-up verdict (a later line in play not taken
+  for it), its 10 s lines, the VU line's one-pass clause in two blocks and the two-pass draws a
+  picture.
 
 Each case also names lines its output must hold, and no output may hold a section's failure line.
 Two direct checks read the tool's own functions: the hand-over clause's counts, and the split

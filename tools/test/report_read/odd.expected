@@ -48,3 +48,10 @@ odd.log: not found: no `window: bench:` line (not an rc build, or the bench off 
 odd.log: not found: no `window: the gap in numbers` line (a build before it, or no 10 s block with a replay)
 == 12. the test build's answers (issue 179's test build: its results file, or the log's `window: diag179: result:` lines; then its steps and its live configurations as the log says them)
 odd.log: not found: no `window: diag179:` line (not the test build)
+== 13. the renderer's units (the device table's line, dual-source blending, each unit's start-up verdict, its 10 s lines in play, the one-pass blend's clause, the two-pass draws a picture, the start-up checks' time)
+odd.log:
+  device table: not found
+  dual-source blending: not known
+  unit                 start-up verdict                                             10 s lines
+  discard-free twins   on (self-test: fixture words)                                none
+  the VU line's one-pass clause: not found (held, off from the start, or no VU line)

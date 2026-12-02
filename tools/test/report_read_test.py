@@ -22,6 +22,11 @@ here.  The cases:
                 section says what it could not find
   tickrate      a bare log of four 10 s blocks and no perf line, the first
                 with resyncs (57.7 Hz): the tick rate is the blocks' median
+  units         a bare log in a release's form from a phone without
+                dual-source blending: section 13 names the device table's
+                line, the two-pass blend, each unit's last start-up verdict
+                (not a line in play), its 10 s lines, the VU line's one-pass
+                clause and the two-pass draws a picture
 
 The phone case's run before also carries the split lines in its last block
 (the VU pre-pass's end at the compute stage, the shadow levels by pass, the
@@ -100,6 +105,20 @@ CASES = [
       "disc: not found"]),
     ("tickrate", ["tickrate.log"],
      ["tick rate: vsync 59.9 Hz simulated (the median of 4 10 s blocks' presents lines)"]),
+    ("units", ["units.log"],
+     ["  dual-source blending: no (no dualSrcBlend: blending takes the two-pass fallback)",
+      "  start-up checks: 857.4 ms in all (line 13)",
+      "  vu pm                off (no dual-source blending: the two-pass passes keep vu... none",
+      "  count straight       on (self-test passed: 4608 texels of the count the same a... 2, "
+      "the last (line 22): 240 of 240 shadow counts by a fixed window (240 by "
+      "shadow_count_straight3_ps, 0 by _4_ps, 0 by _5_ps, 0 by _6_ps), 0 by shadow_count_ps (0 "
+      "off, 0 scale, 0 form, 0 pipeline)",
+      "  the VU line's one-pass clause in 2 blocks, the last (line 20): one-pass blend (outside "
+      "code 36): 90 pairs a picture in one pass (0 of code 36), 3900 triangles, 0 code 36 "
+      "commands unfused, 0 of the pairs native draws' (0 triangles) (29 pairs kept two-pass a "
+      "picture: not proven 29)",
+      "  two-pass blend: draws drawn twice a picture in 2 blocks: min 29.0, median 30.1, max "
+      "31.1"]),
 ]
 FAIL_LINE = "could not be read from this input"
 
@@ -114,7 +133,7 @@ def run_case(name, args, work):
                 for f in sorted(os.listdir(src)):
                     z.write(os.path.join(src, f), f)
             argv.append(zpath)
-        elif a in ("phone", "appimage_end.log", "odd.log", "tickrate.log"):
+        elif a in ("phone", "appimage_end.log", "odd.log", "tickrate.log", "units.log"):
             argv.append(os.path.join(FIX, a))
         else:
             argv.append(a)
