@@ -834,6 +834,16 @@ page's do ([Reading the entries](TESTING_PROGRAMS.md#reading-the-entries)).
   ways and "not run"; how a bound pipeline was made in a pass's words (not the cache's: "how not
   known"; alone, a batch, the background set, the twins' queue, with batch, threads and time).
   CPU only.
+- `rd_fog_straight_ab.cmake` (`rd_fog_straight_ab`, `rd_fog_straight_sabotage`), the settings: `p4xl`
+  (the Pixel 4 XL's window without the local read), `desk3x` (Enhanced 3x), `nodual`
+  (`ICO_VK_FAKE_NO_DUAL=1`: the fog's colour and alpha passes, `fog_lut_ps_nodual` against
+  `fog_straight_ps_nodual`), `mali` (the mali fakes with `ICO_RD_ONEPASS=plain`: the fog's pair
+  in one pass, its carry by `fog_straight_ps_nodual`). Each: every PNG the same bytes, the same
+  draws and passes, the same fogs seen, arm 0 off with none by the entry, arm 1 on with none more
+  than seen (none where its self-test did not pass); `nodual` and `mali`: the state line names
+  `fog_straight_ps_nodual`. Over the list: a fog by the entry at `p4xl`, a fog pass by the
+  `_nodual` build at `nodual`, and at `mali` both a pass by it and a fog pair in one pass.
+  `_sabotage`: `p4xl` and `nodual` (whose alpha pass reads the FBA the sabotage turns), refused.
 - `rd_vu_lean_ab.cmake` (`rd_vu_lean_ab`, `rd_vu_lean_selftest`, `rd_vu_lean_sabotage`), the legs:
   `dual`; `nodual` (`ICO_RD_NO_DUAL=1`, the two-pass blend forced); `fake` (`ICO_VK_FAKE_NO_DUAL=1`,
   a device without dual-source blending: `vu_np_ps` in its `_nodual` build alone, the unit's

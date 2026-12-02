@@ -26,6 +26,8 @@
 #include <string.h>
 
 #include "rd_fog_straight.h"
+#include "rd_nodiscard.h" /* RD_NODUAL_ON, RD_NODUAL_NODISCARD */
+#include "rd_onepass.h"   /* RD_NODUAL_ONEPASS */
 #include "shader_consts.h"
 
 static int failures;
@@ -155,9 +157,18 @@ int main(void)
         k.fs = kOther[i];
         CHECK(rd__fog_straight_why(&k, &cb) == RD_FST_WHY_KEY, "another fog entry %zu", i);
     }
+    /* the two-pass build's passes (a device without dual-source blending:
+       whether fog_straight_ps_nodual is made is the renderer's), the
+       one-pass blend's carry; no other build */
     gameFog(&k, &cb);
-    k.gs.nodual = 1;
-    CHECK(rd__fog_straight_why(&k, &cb) == RD_FST_WHY_KEY, "two-pass build");
+    k.gs.nodual = RD_NODUAL_ON;
+    CHECK(rd__fog_straight_why(&k, &cb) == RD_FST_WHY_NONE, "two-pass build");
+    k.gs.nodual = RD_NODUAL_ON | RD_NODUAL_ONEPASS;
+    CHECK(rd__fog_straight_why(&k, &cb) == RD_FST_WHY_NONE, "the one-pass carry");
+    k.gs.nodual = RD_NODUAL_ON | RD_NODUAL_NODISCARD;
+    CHECK(rd__fog_straight_why(&k, &cb) == RD_FST_WHY_KEY, "the discard-free build");
+    k.gs.nodual = RD_NODUAL_ONEPASS;
+    CHECK(rd__fog_straight_why(&k, &cb) == RD_FST_WHY_KEY, "the one-pass bit alone");
     gameFog(&k, &cb);
     k.dst = RHI_DST_READ_ATTACHMENT;
     CHECK(rd__fog_straight_why(&k, &cb) == RD_FST_WHY_KEY, "destination read");

@@ -719,6 +719,10 @@ ico_add_shader(fog_crack_ps fog_lut.hlsl fog_lut_ps fragment DEFINES FOG_CRACK=1
 # discard; port/render/rd_fog_straight.c, behind its start-up self-test against fog_lut_ps), on
 # every backend
 ico_add_shader(fog_straight_ps fog_straight.hlsl fog_straight_ps fragment DEFINES FOG_STRAIGHT=1)
+# and its two-pass build (the colour pass, the one-pass blend's carry and the alpha pass by the
+# DrawCB's DF_NODUAL_FACTOR as a select), for a device without dual-source blending
+ico_add_shader(fog_straight_ps fog_straight.hlsl fog_straight_ps fragment DEFINES FOG_STRAIGHT=1
+               ICO_NO_DUAL=1 SUFFIX _nodual)
 # the glow's paste, its mask and the constant fold by straight-line entries (glow_straight.hlsl: no
 # loop, no per-draw branch, the GS bilinear's taps as loads at constant offsets), each for its one
 # case, over the texels the sprite covers with its taps inside the source

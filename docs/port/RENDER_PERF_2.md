@@ -1622,8 +1622,18 @@ dual-source build, no destination read, one sample; the early fog's key with SCE
 too), Z GEQUAL, a float depth's GS Z scale, no 24-bit steps, no read sabotage, above 1x, MODULATE
 with TCC, no PABE, FIX or premultiplied factor, no alpha test. The draw is the fog's own (doFog):
 the twin key's pipeline in place of `fog_lut_ps`'s, nothing else changed; no CPU split (the entry
-has no position test). Without dual-source blending the fog keeps `fog_lut_ps` (its two-pass
-build): not built.
+has no position test). Without dual-source blending: `fog_straight_ps_nodual`, the same
+statements with `gs_dual_out`'s two-pass output (c0 = RGB and the stored alpha over 255, its alpha
+the factor As/128 where the DrawCB's `DF_NODUAL_FACTOR` is set, a select): it draws the fog's
+colour pass and alpha pass where `fog_lut_ps_nodual` drew them, and the one-pass blend's carry
+(the colour pass with the alpha by the blend constant: one pass) where that blend takes the fog's
+pair, so it adds no pass. The gate takes `gs.nodual` 1 or 1 with the one-pass bit, and only where
+that build is made (a device without the feature; its check then compares it with
+`fog_lut_ps_nodual`); a forced two-pass blend on a device with the feature keeps
+`fog_lut_ps_nodual`. Its start line says so: `fog straight: ... in place of fog_lut_ps (no
+dual-source blending: fog_straight_ps_nodual in place of fog_lut_ps_nodual, ...; no destination
+read): on (...; self-test passed: ...)`. On such a device the 10 s line's counts are passes (a fog
+drawn in two passes counts two).
 
 **Exact.** Its own start-up check (`RD_CHECK_FOG_STRAIGHT`, after the fog fill's) makes the module
 and replays a frame of its own on SCENE at its real size and scale twice, `fog_lut_ps` then
