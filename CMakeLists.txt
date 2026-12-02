@@ -499,13 +499,15 @@ if(Python3_FOUND)
     # the host's side of an rc build's remote (tools/phone_run.py,
     # docs/port/ANDROID_REMOTE.md) against a fake adb written into the build
     # folder: the waits, the timeouts, the phone's health, the reconnect by
-    # mDNS, the manifest's pull and a plan end to end (no phone, no game)
+    # mDNS, the manifest's pull, the plans end to end, set and restore, a
+    # sequence and a release build's check (no phone, no game)
     add_test(NAME phone_run COMMAND "${Python3_EXECUTABLE}" -I "${CMAKE_SOURCE_DIR}/tools/test/phone_run_test.py"
              WORKING_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}")
     # the reader of the phone's runs (tools/phone_report.py,
     # docs/port/ANDROID_REMOTE.md) over made-up runs written into the build
     # folder: both CSV layouts, a failed run's partial files, the verdicts
-    # and the compare (no phone, no game)
+    # and the compare, the staircase, the frame rate and the settings (no
+    # phone, no game)
     add_test(NAME phone_report COMMAND "${Python3_EXECUTABLE}" -I "${CMAKE_SOURCE_DIR}/tools/test/phone_report_test.py"
              WORKING_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}")
     # no test list or test script names a path outside the repository

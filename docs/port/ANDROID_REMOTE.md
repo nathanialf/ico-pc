@@ -4,7 +4,9 @@ A release candidate on Android carries a remote: the build host drives the game 
 and reads exactly where the game is from a status file and the system log. No touch on the
 screen, no reading of the human log with grep. It exists in release candidates alone (see [The
 release build holds none of it](#the-release-build-holds-none-of-it)). The host's side is
-`tools/phone_run.py` ([The host's tool](#the-hosts-tool)).
+`tools/phone_run.py` ([The host's tool](#the-hosts-tool)); the whole loop, from connecting to
+reading the results and checking a release build, is [The phone loop from a clean
+checkout](#the-phone-loop-from-a-clean-checkout).
 
 **Measuring how the game plays: `new-game-through`.** The slowdown the phones report is in the
 new game's opening scenes (the horsemen, the boat, the hall, stages 41, 42, 43, 45 and 40 on the
@@ -29,7 +31,8 @@ the game plays ([What skips game content](#what-skips-game-content)): the comman
 | `port/platform/remote_status.h`, `remote_status.c` | the status's text, the change rule, the system log line, the manifest, the atomic write (pure C) |
 | `port/render/rd_rc_paths.h`, `rd_rc_paths.c` | the start-up state of each renderer path a release candidate turns on behind a self-test |
 | `port/platform/window_bench.h` | the bench's side of it: its report, a frame kept by a command, a run by a command, a stop |
-| `tools/phone_run.py` | the host's tool: connect, install, launch, commands, waits, the phone's health, the pull |
+| `tools/phone_run.py` | the host's tool: connect, install, launch, commands, waits, the phone's health, the pull, the settings for a measurement, a sequence of plans, a release build's check |
+| `tools/phone_report.py` | the runs' reader: summary, rows, the staircase, compare, history, under |
 
 ## Why a command file
 
@@ -318,7 +321,8 @@ few milliseconds of each other, while a pump on a phone drawing 11 to 15 picture
 to 90 ms. A quick tap on a real keyboard was lost the same way. `port/input/key_hold.c` keeps such
 a key down until the game's next read of the pad after its press ([INPUT.md](INPUT.md#devices)),
 in every build: it is a keyboard fix, not a release candidate's tool. The commands above do not
-use keys.
+use keys; `phone_run.py run release-check` drives a release build, which has no remote, with
+them ([The host's tool](#the-hosts-tool)).
 
 ## The host's tool
 
@@ -334,6 +338,10 @@ python3 -I tools/phone_run.py --device HOST:PORT --out phone-runs run frames-cap
 python3 -I tools/phone_run.py --device HOST:PORT --out phone-runs run worst-capture --label LABEL [--at-from RUN --at-worst 2 --at-gap 90]
 python3 -I tools/phone_run.py --device HOST:PORT --out phone-runs run frames-bench --label LABEL --frames DIR --rows effects
 python3 -I tools/phone_run.py --device HOST:PORT pull --label LABEL
+python3 -I tools/phone_run.py --device HOST:PORT --out phone-runs set effect_motion_blur=false effect_softening=false --label LABEL
+python3 -I tools/phone_run.py --device HOST:PORT --out phone-runs restore --label LABEL
+python3 -I tools/phone_run.py --device HOST:PORT --out phone-runs run sequence --label LABEL --frames DIR --step frames-bench --step frames-bench:floor --step new-game-through
+python3 -I tools/phone_run.py --device HOST:PORT --out phone-runs run release-check --label LABEL --apk FILE --watch-seconds 600
 ```
 
 - **The connection.** The fixed address first (`--device`, else `$ICO_PHONE`); when it does not
@@ -446,6 +454,72 @@ python3 -I tools/phone_run.py --device HOST:PORT pull --label LABEL
   `new-game`: restart and `play`. `--apk` installs first (`adb install -r`), `--skip-opening`
   leaves a `skip-opening` command for the start, `--rows ROWS` gives every `bench-run` of the
   plan its ROWS (a run aimed at one piece times only its rows on every kept frame).
+- **The settings for a measurement** (`set`, `restore`): `set KEY=VALUE ...` changes `[video]`
+  keys of the app's `config.toml` (motion blur and screen softening off for a measurement at
+  "both off", say). The app is stopped first (the file is read at its start and written by its
+  menus) and its process waited for; the file is pulled into `<out>/<label>/config-<UTC
+  time>.toml` (`--label`, default `settings`) before any change; each key's own line is
+  rewritten (its indentation kept; a key the section lacks is added after the section's last
+  line); the result is checked to differ from the copy in those lines alone, pushed through a
+  temporary name in the app's folder, moved over `config.toml` and read back (bytes that differ
+  fail the call). Only the keys a measurement is made at, from the file `port/config/config.c`
+  writes, are taken, each with its own values: `preset` (`original`, `enhanced`, `custom`),
+  `show_fps`, `downsample` (`off`, `box`), `upscaling` (`off`, `fsr1`, `fsr3`),
+  `upscaling_sharpness` (0 to 100), `upscaling_quality`, `effect_glow`, `effect_glow_mode`
+  (`original`, `smooth`), `effect_depth_of_field`, `effect_softening`, `effect_motion_blur`,
+  `effect_motion_blur_mode`, `effect_motion_blur_strength` (10 to 100 in tens), `effect_fog` and
+  `effect_cinematic_bars` (true or false, on or off). Any other key, a value outside its list,
+  or a key of another section is refused before the phone is touched. `restore` puts the oldest
+  copy saved under the label back (`--from FILE`: that file), the file it replaces saved first
+  as `config-<time>-before-restore.toml`. Nothing outside the app's folder is written, no save
+  is touched and the app's data is never cleared. `new-game-through`, `frames-bench` and every
+  `sequence` step pull `config.toml` into the run's folder, so `phone_report.py` says what each
+  run was made at.
+- **A sequence** (`run sequence --step PLAN[:ROWS] ...`): the steps in order, each its own fresh
+  start (the plan's own launch and settle), its own label `<label>-<n>-<ROWS or PLAN>` and its own
+  rows; `--frames DIR` and every other option shared. Between steps the battery is read (above
+  `--max-temp` the sequence ends; `--cool-to C` waits, nothing sent). The first failure, a GPU
+  fault at a step's start included, ends the sequence with that plan's own stop. After each step
+  its `config.toml` is pulled and its folder read by `phone_report.py` (the settings and the
+  frame rate of a play-through, the frames timed of a `frames-bench`); `<out>/<label>-sequence.txt`
+  indexes the steps, and the one summary line names each step, its folder and its numbers.
+- **A release build** (`run release-check --apk FILE`): a release has no remote and no bench, by
+  design ([The release build holds none of it](#the-release-build-holds-none-of-it)), so it is
+  driven with keys and read from its log. An APK whose name holds `-rc<N>` is refused before
+  the install, and so is a run whose log names a release candidate's version. The app is stopped
+  and its process waited for; a remote command file (`cmd-1.txt`, `ping`) and a bench command
+  file (`cmd-2.txt`, `bench-run`) are left in the remote folder, the time and size of
+  `status.txt` and `manifest.txt` and the bench's files in `logs/` noted; the settle; `am start`.
+  The log is read on the phone once a tick (`grep` of the milestone lines `stage_no A -> B` and
+  `menu screen A -> B`, the New Game screen's `newgame:` lines, the disc's `disc_tables` line):
+  the disc's boot file picks its region table (`port/core/region_<disc>.c`: the title's stage,
+  the title menus', the vibration choice's and the scenes' screens, confirm and back). Keys go in
+  with `adb shell input keyevent`: SDL's Android glue hands a key from a device that is not a
+  controller to the keyboard, and the game's default keyboard bindings take Space for Cross, E for
+  Circle, R for Triangle, Enter for Start and the arrows for the d-pad
+  ([INPUT.md](INPUT.md#devices); [Keys from adb and keyboards](#keys-from-adb-and-keyboards)
+  says why a quick key is kept down for the game's read). Keys, not taps: the touch overlay's
+  buttons and a tap on a menu row both depend on the screen's layout and the Touch size row,
+  while a key's meaning is the bindings' alone. The presses are the rc remote's own journey to
+  New Game without its cursor read: the opening plays untouched to the title menu; the menu with
+  New Game alone, confirm; the menu with Continue, a move and confirm (Down first, then Up),
+  and Back from any screen a confirm led to that is not on the way (the save files, the
+  Settings menu); the vibration choice, confirm; the New Game screen, Start; the attract movie
+  after the menu, Start; a boot sign held 30 ticks before the menu, Left, confirm and Start in
+  turn; 3 ticks between presses. Once the stage has left the title, nothing is pressed for
+  `--watch-seconds` (600) while the health checks run (the process, the app in front, the heat,
+  the battery). Then `logs/ico-pc.log`, `ico-pc-previous.log`, `last-run.txt`,
+  `last-run-previous.txt` and `config.toml` are pulled into `<out>/<label>/`, and the remote
+  folder is read again: the proof that nothing debug answered is no `status.txt` or
+  `manifest.txt` written, no bench file and no frame file, both command files still there
+  untaken, and no `window: remote: ` or `window: bench: ` line in the log; any of them fails the
+  run (`a debug path ANSWERED: ...`). The game is stopped (a release takes no quit command) and
+  the two command files removed. The report, printed and kept as `release-check.txt`, comes from
+  the log alone through `tools/report_read.py`'s own reading: the version, the start-up checks'
+  time, each unit's start-up verdict, the 10 s blocks by stage (GPU ms a picture, median and
+  most; pictures a second shown, median and least) and the run before's GPU driver lines. A
+  heat, battery or GPU fault stop pulls the same files into `<label>/at-<kind>/` and stops the
+  game.
 - **The GPU fault stop**, every plan, on unless `--no-gpu-fault-stop`: after each start the app's
   log on the phone is read (`grep`) for `the run before's GPU driver lines: N` or `loss ladder:
   N` with N from 1 (the game's start lines: the kernel GPU driver's faults of the process
@@ -469,9 +543,10 @@ python3 -I tools/phone_run.py --device HOST:PORT pull --label LABEL
 folders `phone_run.py` pulls, so that no figure is read off the raw rows by eye:
 
 ```
-python3 -I tools/phone_report.py --dir phone-runs summary LABEL
+python3 -I tools/phone_report.py --dir phone-runs summary LABEL [--threshold 29.5]
 python3 -I tools/phone_report.py --dir phone-runs rows LABEL [--kind play3] [--top 20]
-python3 -I tools/phone_report.py --dir phone-runs compare LABEL_A LABEL_B
+python3 -I tools/phone_report.py --dir phone-runs stair LABEL [--kind lamps]
+python3 -I tools/phone_report.py --dir phone-runs compare LABEL_A LABEL_B [--threshold 29.5]
 python3 -I tools/phone_report.py --dir phone-runs [--logs DIR] history
 python3 -I tools/phone_report.py --dir phone-runs under LABEL [--fps 30] [--frames DIR] [--near 15]
 ```
@@ -482,7 +557,13 @@ A run is a folder (its `ico-pc.log`, `bench-*.csv`, `scenes.csv`, `status.txt` a
 own (a run that failed before its last pull holds only the title's part). `--json` prints the
 data of any of them for other tools.
 
-- **summary**: per stage, the pictures a second and GPU ms a picture (least, median, most) from
+- **summary**: the settings the run was made at (the preset, motion blur, screen softening:
+  from the run's pulled `config.toml`, a key it lacks at the game's default; without one, the
+  log's `video:` line and a release candidate's bench line saying Screen softening is Off, the
+  softening else `not known`); the frame rate over the seconds of `scenes.csv` in which the game
+  stepped (its Main tick moved) and the stage is not the menu: the mean and the median pictures
+  a second, the share of seconds at or above `--threshold` (29.5) and under 20, and each
+  stage's seconds under the threshold with its lowest; per stage, the pictures a second and GPU ms a picture (least, median, most) from
   `scenes.csv` (the seconds whose Main tick moved: a bench holding the pump is left out) and
   from the log's `window: compare: stage` blocks; the first room in play (the median of its play
   blocks); every path's state at start-up (the last `rd: <path>: on|off|off for the run|held|
@@ -502,13 +583,25 @@ data of any of them for other tools.
   `LOSS` (slower). A row named on several frames says whether the frames outside the noise agree
   in sign (`agree - 4/6`, `DIFFER 1-/2+ /5`, `noise 8/8`). A row within half a millisecond of
   one or two refreshes at 60 Hz is marked `(a refresh apart?)` ([the bench's
-  rows](ANDROID_DIAGNOSTICS_BENCH.md#the-cost-splits-rows)). Sorted by size.
+  rows](ANDROID_DIAGNOSTICS_BENCH.md#the-cost-splits-rows)). Sorted by size. A row's name is
+  printed whole: rows that differ only at the end of a long name cannot be told apart once cut.
+- **stair**: each frame's picture built up one stage at a time, from the floor family's rows
+  (a run made with `--rows floor`; the rows' names are `port/render/rd_floor.c`'s), read from
+  the run's CSVs (a `frames-bench` run's `frames/<name>.csv`): `present` (floor E), `passes`
+  (floor D), `+world` (lists 0-2), `+shadows` (list 3), `+lists 4-6`, `+crack fill`, `+glow`
+  (list 7, the motion blur), `+aura` (lists 8-9), `+softening` (list 10's fold) and `all` (the
+  baseline), each the baseline plus its row's paired median, and the baseline's IQR; a stage the
+  frame did not time is `-`. Read steps of 3 ms and more: a row moves 0.5 to 1.3 ms between
+  identical runs.
 - **compare** of two `frames-bench` runs (a `frames.txt` each): the frames matched by name (the
   same file; another SHA-256 under one name is said), each frame's baseline change, and a section
   more: each frame's rows' `|B - A|` between the runs (the median, the 90th percentile, the
   largest and its row), and over every frame in the overall line. On one build twice it is the
   instrument's repeatability on identical bytes.
-- **compare**: per stage, the change of the median block against a noise bound from the stages'
+- **compare**: both runs' settings and frame rates (as `summary` says them, `A` and `B`), and
+  `NOT THE SAME SETTINGS: ...` first, and in the overall line, when the preset, motion blur or
+  screen softening differ or are not known in one of them: numbers made at different settings
+  are never compared silently. Per stage, the change of the median block against a noise bound from the stages'
   own blocks (the larger of the two runs' IQR from four blocks, their range from two; one block
   has no bound); per frame kind, the baseline's change against the larger baseline IQR; the rows
   whose verdict changed; the paths whose start-up state changed (the native draw's check failing
@@ -527,6 +620,91 @@ data of any of them for other tools.
   else the dump's frame number) lies inside the second's ticks (from the row before's tick, at
   most 30 back, to its own) widened by `--near` (15) ticks, or `NOT COVERED`; the stage lines and
   the last line count the covered seconds.
+
+## The phone loop from a clean checkout
+
+Everything the loop needs is in the repository: `tools/phone_run.py`, `tools/phone_report.py`,
+`tools/report_read.py`, their tests and this page. What a run leaves (the pulled runs, the
+captured frames, the logs) goes to a folder outside the checkout: a frame dump holds the game's
+own content, which the repository's no-ROM check refuses, and `frames-capture` or
+`worst-capture` makes the frames again from the phone. The phone's rules hold in every command
+below: the app's data is never cleared, the app never uninstalled (`adb install -r` keeps the
+data), no save deleted, and nothing written outside the app's own folder (the command files in
+`remote/`, `config.toml` by `set` and `restore`).
+
+1. **Connect.** Wireless debugging on the phone; then, with the phone's own address (keep it
+   out of the repository) and adb's path:
+
+   ```
+   export ADB=/path/to/platform-tools/adb
+   export ICO_PHONE=HOST:PORT
+   export ICO_PHONE_OUT=/path/outside/the/checkout/phone-runs
+   "$ADB" connect "$ICO_PHONE" && "$ADB" -s "$ICO_PHONE" get-state
+   ```
+
+   Every command below reads the three variables (`--adb`, `--device` and `--out` say them
+   on the line instead). A port that changed is found again by mDNS on the same address.
+2. **Build a candidate.** A label ending in `-rc<N>` carries the remote and the bench
+   ([BUILDING.md](../BUILDING.md) for the toolchain):
+
+   ```
+   tools/package_android.sh <version>-rc<N>
+   ```
+
+   It writes `dist/ico-pc-<version>-rc<N>-android.apk`.
+3. **The sequence.** The first start after the install on the fixed frames, then the floor
+   rows, then the effects rows, then the play-through, each its own start, stopped at the first
+   GPU fault:
+
+   ```
+   python3 -I tools/phone_run.py run sequence --label <version>-rc<N> \
+       --apk dist/ico-pc-<version>-rc<N>-android.apk --frames FRAMES \
+       --step frames-bench --step frames-bench:floor --step frames-bench:effects \
+       --step new-game-through
+   ```
+
+   `FRAMES` is a frames folder with its `manifest.tsv`: `<out>/<capture label>/frames/` of
+   `run frames-capture --label <capture label>` or `run worst-capture --label <capture label>`
+   ([The host's tool](#the-hosts-tool)). The steps land in `<label>-1-frames-bench`,
+   `<label>-2-floor`, `<label>-3-effects` and `<label>-4-new-game-through`, indexed in
+   `<label>-sequence.txt`; the last line names each step's numbers.
+4. **Read the result.**
+
+   ```
+   python3 -I tools/phone_report.py summary <label>-4-new-game-through
+   python3 -I tools/phone_report.py stair <label>-2-floor
+   python3 -I tools/phone_report.py rows <label>-3-effects
+   python3 -I tools/phone_report.py compare <older label>-4-new-game-through <label>-4-new-game-through
+   python3 -I tools/phone_report.py compare <older label>-1-frames-bench <label>-1-frames-bench
+   python3 -I tools/phone_report.py history
+   ```
+
+   `summary` and `compare` open with the settings each run was made at; a compare of runs made
+   at different settings says `NOT THE SAME SETTINGS` ([Reading the runs](#reading-the-runs)).
+5. **The settings toggle.** A measurement at other settings (motion blur and screen softening
+   off, say), then the player's file back:
+
+   ```
+   python3 -I tools/phone_run.py set effect_motion_blur=false effect_softening=false --label settings-<date>
+   python3 -I tools/phone_run.py run sequence --label <version>-rc<N>-off ...
+   python3 -I tools/phone_run.py restore --label settings-<date>
+   ```
+
+6. **The release check.** The release's own package (a label without `-rc<N>`), driven with
+   keys, read from its log, and the proof that nothing debug answers:
+
+   ```
+   tools/package_android.sh <version>
+   python3 -I tools/phone_run.py run release-check --label <version>-release \
+       --apk dist/ico-pc-<version>-android.apk --watch-seconds 600
+   ```
+
+   Its report is printed and kept as `<out>/<version>-release/release-check.txt`, beside the
+   logs it was read from.
+
+Each command ends with one line, `phone_run: ... ok: ...` or `FAILED (<kind>): ...`, and exits 0,
+1 on a failure (the heat, the battery, a GPU fault, a timeout; the plan's own stop has run) or 2
+for a bad call.
 
 ## The release build holds none of it
 
@@ -577,8 +755,8 @@ input: a key pressed and let go between two reads of the pad kept down for the g
 | `remote_cmd` (`port/platform/test/remote_cmd_test.c`) | every verb with its arguments and defaults (`held-at`'s moments, `held-worst`, `held-save`), the refusals, the buttons' and sticks' words, the presses' pad scripts, the command files' names and completeness, the helpers' presses on every screen |
 | `remote_status` (`port/platform/test/remote_status_test.c`) | the status's keys in order (the held frames' five last), what is a change of state, the system log line, the atomic write (whole, replaced, no temporary name left, a missing folder refused), the manifest, the bench's screen words |
 | `key_hold` (`port/input/test/key_hold_test.c`) | a key pressed and let go in one pump kept down until a read, let go after it, the bound, the focus lost |
-| `phone_run` (`tools/test/phone_run_test.py`) | the host's tool against a fake adb: the waits, a timeout, the status standing still, the process gone, the app not in front, too warm, a fresh start waiting for the stopped process (started only after `pidof` names it no more, the line with both times; no process before the stop: no wait; one that never goes: refused and not started), the reconnect by mDNS, the manifest's pull, the first-room plan end to end; `frames-bench` over three frames (pushed once, the phone's same SHA-256 passed over, each frame's rows cut and indexed, a changed file refused, too warm before a frame, `--cool-to`); `new-game-through` with three frames at the title and one timed a run (three title runs pulled, nothing sent before the third ended), the `--title-benches` bound (said, and New Game waiting out a title run longer than its timeout), a failed run (the app not stopped, the last status, the files pulled); `worst-capture` with `--at-from` (an earlier `scenes.csv`'s slowest seconds a stage, apart, at their middle, eight a command; `held-worst` and `held-at` left before the start, nothing else sent before the title bench; the frames and `held.tsv` pulled into a manifest `frames-bench` reads; the moments and frames in the summary), a build that refuses `held-worst`, and the GPU fault stop (the run before's GPU driver lines and the loss ladder at the start, the game quit; `--no-gpu-fault-stop`; a pulled log read the same way) |
-| `phone_report` (`tools/test/phone_report_test.py`) | the runs' reader over made-up runs: the CSV's old and paired columns, a header repeated and a shorter copy of a frame, a CSV with no header, each verdict, the signs across frames, a failed run's partial files and `--logs`, the compare's stages, baselines, verdicts and paths, two `frames-bench` runs matched by name with each row's spread, the history, `under` (the seconds under the rate by stage, a still tick left out, the covering frame by the manifest's tick or number and stage, `--fps`, `--near`), the exits |
+| `phone_run` (`tools/test/phone_run_test.py`) | the host's tool against a fake adb: the waits, a timeout, the status standing still, the process gone, the app not in front, too warm, a fresh start waiting for the stopped process (started only after `pidof` names it no more, the line with both times; no process before the stop: no wait; one that never goes: refused and not started), the reconnect by mDNS, the manifest's pull, the first-room plan end to end; `frames-bench` over three frames (pushed once, the phone's same SHA-256 passed over, each frame's rows cut and indexed, a changed file refused, too warm before a frame, `--cool-to`); `new-game-through` with three frames at the title and one timed a run (three title runs pulled, nothing sent before the third ended), the `--title-benches` bound (said, and New Game waiting out a title run longer than its timeout), a failed run (the app not stopped, the last status, the files pulled); `worst-capture` with `--at-from` (an earlier `scenes.csv`'s slowest seconds a stage, apart, at their middle, eight a command; `held-worst` and `held-at` left before the start, nothing else sent before the title bench; the frames and `held.tsv` pulled into a manifest `frames-bench` reads; the moments and frames in the summary), a build that refuses `held-worst`, and the GPU fault stop (the run before's GPU driver lines and the loss ladder at the start, the game quit; `--no-gpu-fault-stop`; a pulled log read the same way); `set` and `restore` (the app stopped, the file saved before any change, the allowed keys alone, a key's own line rewritten or added at the section's end and every other line kept, the read back, the oldest copy restored); `sequence` (each step its own start with its rows, the index and one summary, a GPU fault ending it); `release-check` (a release's APK installed, the two command files left before the start, the keys decided from the log's lines through the menu with Continue and New Game alone, the logs read by `report_read.py`, nothing debug answered, the game stopped; a build that answers fails; an rc's APK or version refused) |
+| `phone_report` (`tools/test/phone_report_test.py`) | the runs' reader over made-up runs: the CSV's old and paired columns, a header repeated and a shorter copy of a frame, a CSV with no header, each verdict, the signs across frames, a failed run's partial files and `--logs`, the compare's stages, baselines, verdicts and paths, two `frames-bench` runs matched by name with each row's spread, the history, `under` (the seconds under the rate by stage, a still tick left out, the covering frame by the manifest's tick or number and stage, `--fps`, `--near`), `stair` (the floor rows by `port/render/rd_floor.c`'s names, a stage not timed), a long row name printed whole, the frame rate and the settings in `summary` and `compare` (`--threshold`, the menu and still seconds left out, `NOT THE SAME SETTINGS`), the exits |
 | `rc_tools_gate`, `rc_tools_binary` | above |
 
 What no test here can show: the remote on a phone. The window's side is checked by compiling it
