@@ -6,10 +6,10 @@ The native draw of the world meshes (moved out of [PIPELINES.md](PIPELINES.md#th
 The native draw is the way a world mesh command can be drawn the way a native port draws
 world geometry: from the mesh's own stream on the GPU, one vertex shader invocation a vertex, the GPU's
 own clipping and interpolation, and no per-triangle work anywhere: the prelit, lit, skinned and
-grid meshes. It is on with the tests' env word `ICO_RD_NATIVE_DRAW=1`, where a device-table row sets
-`NATIVE_DRAW` (the row `mali`: Arm's Mali GPUs under Vulkan, the owner's ruling; off on every
-other device in a release), and by default in a release candidate's build, and unlike every
-other path here it
+grid meshes. It is on by default on every device in a release and a release candidate alike (the
+owner's ruling: on in a release, held to its gate and its start-up check), where a device-table
+row sets `NATIVE_DRAW` (the row `mali`: Arm's Mali GPUs under Vulkan), and with the tests' env
+word `ICO_RD_NATIVE_DRAW=1`, and unlike every other path here it
 is not held to the reference's bytes: it is held to a stated "looks the same" gate (below).
 
 **What is static and what is not.** A static mesh's stream (the VIF payload's quadwords: position,
@@ -295,8 +295,8 @@ draw shades (two bones, their normals, the lights).
   reference either), else by the marks form on the mesh's own list. `rd_vu_share_native` holds
   both over 2000 random meshes.
 - **Contained.** Asked for where the native draw is on and the device table's `NATIVE_SHARE` says
-  so (the row `mali`, as `NATIVE_DRAW`), by a release candidate's default, or by the tests'
-  `ICO_RD_NATIVE_DRAW`; off with the tests' `ICO_RD_NATIVE_SHARE=0` and on a start after a lost one
+  so (the row `mali`, as `NATIVE_DRAW`), by the build's default (on in a release and a release
+  candidate alike), or by the tests' `ICO_RD_NATIVE_DRAW`; off with the tests' `ICO_RD_NATIVE_SHARE=0` and on a start after a lost one
   (the loss ladder: the native draw is off then too). Off, the native draw is as before them:
   every list byte it reads and every draw is the same. The native draw's start-up check draws its
   frame natively once more with them off (its skinned case a strip of four vertices, so a value is
@@ -361,8 +361,8 @@ its vertex alone decides the output.
   triangle's marks. None of the fixtures here has a command with a chain plane, so a mesh only
   ever drawn with one (no shared list made for it, `rd__vu_share_candidate`) is left as it is.
 - **Contained.** Asked for where the native draw is on and the device table's `NATIVE_VTXPOS` says
-  so (no row sets it: a release has them off until the owner rules), by a release candidate's
-  default, or by the tests' `ICO_RD_NATIVE_DRAW`; off with the tests' `ICO_RD_VTX_POS=0` and on a
+  so (no row sets it), by the build's default (on in a release and a release candidate alike,
+  the owner's ruling), or by the tests' `ICO_RD_NATIVE_DRAW`; off with the tests' `ICO_RD_VTX_POS=0` and on a
   start after a lost one (the loss ladder: the native draw is off then too). The native draw's
   start-up check draws its frames with them off but once: the main frame natively again with them
   on, held to the native replay's bytes; where they differ, or a part of them drew nothing, they
@@ -370,7 +370,8 @@ its vertex alone decides the output.
   takes that way: the copies written one vertex on, the grids' values a neighbour's).
 - **The lines.** At the start: `native draw: the position-only stream and the grids' shared
   vertices: on (the tests' ICO_RD_NATIVE_DRAW=1), held to the same bytes as without them by the
-  native draw's start-up check` (or `on: a release candidate's default`, `off ...` with why), then
+  native draw's start-up check` (or `on: the build's default, on in a release`, `off ...` with
+  why), then
   the check's `...: on (start-up check: the same bytes through them as through the whole vertex
   and each corner's own value: D draws through the position stream, G grid draws through shared
   values)` or `...: off for the run (start-up check: ...; the native draw is not changed by it)`.
@@ -499,11 +500,11 @@ Without the tests' word the path is asked for by the device table's choice `NATI
 ([DEVICE_TABLE.md](DEVICE_TABLE.md)), which the row `mali` sets (Arm's Mali GPUs under Vulkan,
 the real GPU's: the tests' vendor fake does not reach it), and its start line says so (`native
 draw: on, held until its start-up check passes (on by the device table's row mali
-(NATIVE_DRAW)): ...`); every other device has it off in a release. A release candidate's build
-(`ICO_RC_TOOLS`) has it on by default on every device where neither the tests' word nor a row
-decides (`native draw: on: release candidate default (no test word, no device-table row on this
-GPU), held until its start-up check passes`), the same check, holds and loss rung in force; a
-release's build holds none of that default. A start after a lost one (the loss ladder's `ICO_LOSS_ROW`) draws
+(NATIVE_DRAW)): ...`). Every other device has it on by the build's default, in a release and a
+release candidate alike (the owner's ruling), where neither the tests' word nor a row decides
+(`native draw: on: the build's default, on in a release (no test word, no device-table row on
+this GPU), held until its start-up check passes`), the same check, holds and loss rung in force.
+`tools/check_rc_text.py` asks every program it checks for that line. A start after a lost one (the loss ladder's `ICO_LOSS_ROW`) draws
 without it, nothing written to the settings. The attempt ledger's row `the native draw of the
 prelit meshes` says which of these holds, and counts the draws drawn natively and those kept on
 the reference path.

@@ -11,8 +11,9 @@
 #            (ICO_VK_FAKE_LIMITS=moltenvk);
 #   p4xlnd   the same without the local read (ICO_VK_FAKE_NO_DST=1: the shadow composites under
 #            DATE by the snapshot, sprite_comp_date_ps, as on the phone);
-#   p4xlfold the same with the softening in the reduction (ICO_RD_SOFT_FOLD=1, a release
-#            candidate's default);
+#   p4xlfold the same with the softening in the reduction (ICO_RD_SOFT_FOLD=1; on by default in
+#            every build, so every other setting here turns it off with ICO_RD_SOFT_FOLD=0: the
+#            softening's composites drawn in their own pass, for the softcomp group);
 #   desk2x   Enhanced 2x at 4:3, full height (lavapipe's desktop class);
 #   nodual   the Pixel 4 XL's setting without dual-source blending (ICO_VK_FAKE_NO_DUAL=1: the
 #            _nodual twins, the two-pass blend's passes).
@@ -39,11 +40,11 @@ set(args_p4xlnd ${args_p4xl})
 set(args_p4xlfold ${args_p4xl})
 set(args_desk2x --enhanced --resolution 2x --aspect 1.3333 --full-height --present 1280x960)
 set(args_nodual ${args_p4xl})
-set(env_p4xl ICO_VK_FAKE_LIMITS=moltenvk)
-set(env_p4xlnd ICO_VK_FAKE_LIMITS=moltenvk ICO_VK_FAKE_NO_DST=1)
+set(env_p4xl ICO_VK_FAKE_LIMITS=moltenvk ICO_RD_SOFT_FOLD=0)
+set(env_p4xlnd ICO_VK_FAKE_LIMITS=moltenvk ICO_VK_FAKE_NO_DST=1 ICO_RD_SOFT_FOLD=0)
 set(env_p4xlfold ICO_VK_FAKE_LIMITS=moltenvk ICO_RD_SOFT_FOLD=1)
-set(env_desk2x "")
-set(env_nodual ICO_VK_FAKE_LIMITS=moltenvk ICO_VK_FAKE_NO_DUAL=1)
+set(env_desk2x ICO_RD_SOFT_FOLD=0)
+set(env_nodual ICO_VK_FAKE_LIMITS=moltenvk ICO_VK_FAKE_NO_DUAL=1 ICO_RD_SOFT_FOLD=0)
 if(SABOTAGE)
   set(settings p4xl nodual)
 else()
