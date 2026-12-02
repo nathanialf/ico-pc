@@ -1,10 +1,10 @@
 # The Apple builds, once: the macOS app (tools/package_macos.sh) or the
 # unsigned iPhone IPA (tools/package_ios.sh) on macos-15. Called by ci.yml
 # (every push to main and pull request: built and packaged, nothing kept)
-# and by ios.yml (a published release: kept as the run's artifact for its
-# publish jobs, a first build and, when that one did not succeed, a second;
-# a check-only or rehearsal dispatch: kept as the run's artifact). Nothing
-# here writes to the repository or a release.
+# and by ios.yml (a release's draft, dispatched by the release script: kept
+# as the run's artifact for its publish jobs, a first build and, when that
+# one did not succeed, a second; a check-only or rehearsal dispatch: kept as
+# the run's artifact). Nothing here writes to the repository or a release.
 # docs/BUILDING.md ("Continuous integration") describes the jobs.
 name: Apple build
 

@@ -36,7 +36,7 @@ tests a change needs. Every test program, by area, is
 | `tools/dev_build.sh` | build a few targets of one checkout and run a few tests |
 | `tools/check_docs.py`, `tools/check_docs_allow.txt` | the documentation gate and its allow-list |
 | `.github/workflows/ci.yml`, `ios.yml`, `apple-build.yml` | CI |
-| `tools/release_assets.py`, `tools/release_assets.txt` | a release's sixteen files by pattern and group; `check`, `attach` (the Apple workflow's upload) and `wait` (after `gh release create`) ([../BUILDING.md](../BUILDING.md#packages)) |
+| `tools/release_assets.py`, `tools/release_assets.txt` | a release's sixteen files by pattern and group; `check [--draft]`, `attach` (the workflows' upload to the draft), `build` (dispatches `ci.yml` and `ios.yml` on the tag and watches them), `publish` (the draft published only when it holds all sixteen) and `rehearse` (the same on a throwaway draft) ([../BUILDING.md](../BUILDING.md#packages)) |
 | `tools/apple_precheck.py` | the Apple builds' Vulkan backend (linked to MoltenVK) compiled on a Linux host, before a push ([../BUILDING.md](../BUILDING.md#continuous-integration)) |
 | `tools/ci_shard.py`, `tools/ci_costs/*.txt`, `tools/ci_costs_update.py` | CI's split of a ctest suite into shards, the guard that every test has a cost, the cost tables (one a suite) and the script that fills and refreshes them |
 
@@ -1188,14 +1188,14 @@ Arimo's ranges `tools/subset_font_arimo.py` (`font_subset_arimo`). A gameplay op
 | `ci.yml` | `tests` | `ubuntu-24.04` | sixteen runners: the `linux-x64` headless suite in 4 shards, `linux-x64` window in 2, `linux-x64-clang` in 2, `asan` in 6, `fptrap` in 2; each builds its preset's `all tests`, checks the suite's cost table and runs one shard of its `ctest`; the tests that replay the committed fixtures run in `linux-x64` and `asan` only ([below](#the-ci-shards)) |
 | `ci.yml` | `windows` | `windows-2022` | after `linux`: the renderer's tests from the `win-x64` build on Direct3D 11 through WARP, the debug layer tried ([above](#the-render-suite-on-direct3d-11-warp)) |
 | `ci.yml` | `extra` | `ubuntu-24.04` | the `win-x64-clang` cross build |
-| `ci.yml` | `linux-arm64` | `ubuntu-24.04-arm` | the no-disc-data check, the `linux-arm64` preset with `ctest` (without the filtered-pixel render tests and the tests that replay the committed fixtures), the arm64 package on release tags (kept as an artifact and attached to the tag's release) |
+| `ci.yml` | `linux-arm64` | `ubuntu-24.04-arm` | the no-disc-data check, the `linux-arm64` preset with `ctest` (without the filtered-pixel render tests and the tests that replay the committed fixtures), dispatched for a release, the arm64 package instead of the tests (kept as an artifact and attached to the release's draft) |
 | `ci.yml` | `linux-arm64-filtered` | `ubuntu-24.04-arm` | the filtered-pixel render tests the `linux-arm64` job leaves out, in 2 shards, not gating (never run for a dispatched package) |
 | `ci.yml` | `linux-arm64-fixtures` | `ubuntu-24.04-arm` | the tests that replay the committed fixtures, which the `linux-arm64` job leaves out, in 4 gating shards, without the filtered-pixel names (never run for a dispatched package) |
 | `ci.yml` | `android` | `ubuntu-24.04` | the debug APK (`assembleDebug`), `tools/check_android_flags.sh`, the APK structure checks |
 | `ci.yml` | `apple` (`macos`, `ios`) | `macos-15` | the macOS app and the unsigned iPhone IPA built and packaged (`apple-build.yml`), nothing kept; no test runs on the Mac |
-| `ios.yml` | `build-ios`, `build-ios-2`, `publish-ios` | `macos-15`, `ubuntu-24.04` | the unsigned iPhone IPA for a published release (`apple-build.yml`; the second build only when the first did not succeed), attached to it |
-| `ios.yml` | `build-macos`, `build-macos-2`, `publish-macos` | `macos-15`, `ubuntu-24.04` | the macOS app for a published release (`apple-build.yml`; the second build likewise), attached to it |
-| `ios.yml` | `assets` | `ubuntu-24.04` | the release holds the three Apple files (`tools/release_assets.py check --group apple`); red here is a release without them |
+| `ios.yml` | `build-ios`, `build-ios-2`, `publish-ios` | `macos-15`, `ubuntu-24.04` | dispatched for a release: the unsigned iPhone IPA from the tag (`apple-build.yml`; the second build only when the first did not succeed), attached to the release's draft |
+| `ios.yml` | `build-macos`, `build-macos-2`, `publish-macos` | `macos-15`, `ubuntu-24.04` | dispatched for a release: the macOS app from the tag (`apple-build.yml`; the second build likewise), attached to the release's draft |
+| `ios.yml` | `assets` | `ubuntu-24.04` | the release's draft holds the three Apple files (`tools/release_assets.py check --group apple`); red here is a draft without them, which is not published |
 | `ios.yml`, dispatched with `check_only` | `build-ios`, `build-macos` | `macos-15` | the dispatched branch's IPA and macOS app as the run's artifacts, no release, nothing attached |
 
 (`.github/workflows/ci.yml`, jobs `linux`, `tests`, `windows`, `extra`, `linux-arm64`, `linux-arm64-filtered`, `linux-arm64-fixtures`, `android`, `apple`;
@@ -1238,7 +1238,7 @@ command, [TESTING_FIXTURES.md](TESTING_FIXTURES.md)). What each suite runs is on
 | `linux-x64-window` | skip | a fixture test compares two render paths on lavapipe; the answer is the same under gcc, clang and the window build, so a second compiler or the window link adds no coverage of it |
 | `linux-x64-clang` | skip | the same |
 | `fptrap` | skip | the same; the float traps stay on every other test |
-| `linux-arm64` | skip | its gating tests and a release tag's package stay about 25 minutes |
+| `linux-arm64` | skip | its gating tests, or a release's dispatched package, stay about 25 minutes |
 | `linux-arm64-fixtures` | only, in 4 gating shards | arm64's own float and lavapipe build on the fixture replays |
 | `linux-arm64-filtered` | the filtered-pixel names alone (`rd_present_scene_ab` is one), not gating | lavapipe on arm64 misses their comparisons by an LSB or two |
 
@@ -1339,7 +1339,7 @@ part, and the shard estimate times 1.04, the step-to-estimate factor above):
 | `linux-x64-clang` | 2 | 38.3 min | about 42 min |
 | `asan` | 6 | 54.5 min (its longest test: more shards do not shorten it; 5 would be 62.9) | about 59 min |
 | `fptrap` | 2 | 34.6 min | about 39 min |
-| `linux-arm64` (build, gating tests without the fixture tests) | 1 | | about 25 min, a release tag adds the packaging |
+| `linux-arm64` (build, gating tests without the fixture tests) | 1 | | about 25 min, a release's dispatch packages instead of testing |
 | `linux-arm64-filtered` | 2 | | about 24 min |
 | `linux-arm64-fixtures` | 4 | 29.8 min (its longest test) | about 35 min |
 | `linux` | | | about 6 |
@@ -1401,17 +1401,17 @@ sequence:
    (`gh workflow run ios.yml -R nathanialf/ico-pc --ref <branch> -f check_only=true`, the branch
    pushed first) and, earlier still, `tools/apple_precheck.py` on this host
    ([../BUILDING.md](../BUILDING.md#continuous-integration)).
-6. **The release.** The packages from the release commit, the tag, `gh release create`; the
-   tag's own run adds the arm64 packages ([../BUILDING.md](../BUILDING.md#packages)): its
-   `linux-arm64` job keeps the six files (`linux-arm64.tar.gz`, `linux-arm64-portable.tar.gz`,
-   `linux-aarch64.AppImage`, each with its `.sha256`) as the run's artifact and attaches them to
-   the tag's release with `gh release upload --clobber` (`contents: write` for that job only). It
-   waits up to 20 minutes for the release to exist and then fails, saying so: create the release
-   before the tag's run reaches its packaging, or re-run the job after. A dispatched run
-   (`gh workflow run ci.yml -f tag=<tag>`) attaches nothing and prints the upload command for its
-   artifact's files.
-   Publishing the release starts the Apple packages workflow (`ios.yml`), which attaches the IPA
-   and the macOS zip and dmg (a second build of a platform in the same run when the first did not
-   succeed); the release is finished when `tools/release_assets.py wait <tag>` exits 0: all
-   sixteen files of `tools/release_assets.txt` on the release, the Apple workflow started again by
-   the script when its run ended without them ([../BUILDING.md](../BUILDING.md#packages)).
+6. **The release.** No release is visible before its sixteen files are on it. The packages from
+   the release commit; the tag pushed; `gh release create --draft` with the seven local files (a
+   draft is seen only by those with push access); `tools/release_assets.py build <tag>`
+   dispatches `ci.yml` (its `linux-arm64` job: the six arm64 files) and `ios.yml` (the IPA and the
+   macOS zip and dmg, a second build of a platform in the same run when the first did not
+   succeed) on the tag, watches both runs and dispatches a workflow again, at most twice, when its
+   run ended without its files; both attach to the draft. `release_assets.py check <tag> --draft`
+   then finds all sixteen files of `tools/release_assets.txt` on the draft, and only then
+   `release_assets.py publish <tag>` (the same check, the tag on GitHub, no run still going)
+   publishes it. A macOS runner that never comes or a build that fails three runs stops the script
+   with nothing published, naming each missing file; the maintainer decides (run `build` again,
+   or wait). Before the first release with changed workflows, `release_assets.py rehearse` runs
+   the same path on main against a throwaway draft and deletes it
+   ([../BUILDING.md](../BUILDING.md#packages)).
