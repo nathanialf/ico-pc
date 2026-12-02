@@ -2183,11 +2183,27 @@ list 11, frame F (...; reported once)`; once `rd: tail depth: a screen draw on S
 its depth in list 11, frame F (...; reported once)`; a reason a replay kept the depth once each; the
 10 s `window: tail depth: R of S replays with SCENE's depth dead in the last step, W dead Z writes
 left out, D draws without the depth (P passes begun without it, J open passes joined without it;
-K draws kept on an open pass with it, L by their state); kept: ...; the depth attached: ...`;
+K draws kept on an open pass with it, L by their state); kept: ... (an unknown command, one met
+earlier in the run, ...); the depth attached: ...`;
 `--stats`: `stats: tail depth on|off (self-test ...): R of S replays with SCENE's depth dead in the
 last step, C draws changed: W dead Z writes left out, D draws without the depth (P passes begun
 without it, J open passes joined)`. Tests: `rd_tail_depth`, `rd_tail_depth_ab`,
 `rd_tail_depth_sabotage` ([TESTING_PROGRAMS_RENDER.md](TESTING_PROGRAMS_RENDER.md)).
+
+The one picture after. The writes left out are read only by a later picture that reads SCENE's
+depth before its own clear, and the store plan learns that in that later picture's own scan (a
+read before its clear: the stores kept from then on), when the picture before, the unit's, has
+already left them out. That one picture then reads a depth without the last step's Z writes under
+the letterbox rows; it can differ on screen only where those rows are not drawn over opaquely again
+(the bars fading in). A game whose pictures all read before their clear never has the point taken
+(each picture's own scan refuses it as the depth read after the replay), so the case is a switch
+from pictures that clear first to one that reads first: the store plan's own one-picture rule
+for a carried depth, which it shares. A command the store plan does not know reads every depth and
+never marks it as carried, so after the first one met in a replay of the game (not a start-up
+check's) the unit keeps SCENE's depth for the run (`rd: tail depth: a replay kept SCENE's depth in
+its last step: a command the store plan does not know met earlier in the run ...`). Holding the unit
+until the plan has seen a picture would not help: a picture's scan only knows that picture's own
+reads, and refuses the point for it already.
 
 ## The glow's reduction in two passes
 

@@ -112,12 +112,13 @@ extern "C" {
 /* why a replay's last step kept SCENE's depth (form 1; the 10 s line,
    --stats) */
 enum {
-    RD_TD_WHY_NONE = 0, /* the dead point found: form 1 in force */
-    RD_TD_WHY_OFF,      /* off: the switch, a release's default, the loss ladder, the bench */
-    RD_TD_WHY_TEST,     /* its self-test has not passed */
-    RD_TD_WHY_PLAN,     /* the store plan not in force (its profile, a pass window, full) */
-    RD_TD_WHY_AFTER,    /* SCENE's depth read past the replay (effects, upscaler, keep) */
-    RD_TD_WHY_UNKNOWN,  /* a command the store plan does not know (every depth) */
+    RD_TD_WHY_NONE = 0,    /* the dead point found: form 1 in force */
+    RD_TD_WHY_OFF,         /* off: the switch, a release's default, the loss ladder, the bench */
+    RD_TD_WHY_TEST,        /* its self-test has not passed */
+    RD_TD_WHY_PLAN,        /* the store plan not in force (its profile, a pass window, full) */
+    RD_TD_WHY_AFTER,       /* SCENE's depth read past the replay (effects, upscaler, keep) */
+    RD_TD_WHY_UNKNOWN,     /* a command the store plan does not know (every depth) */
+    RD_TD_WHY_UNKNOWN_RUN, /* such a command met in an earlier replay of the run (below) */
     RD_TD_WHY_COUNT
 };
 
@@ -142,6 +143,30 @@ const char *rd__tail_depth_why2_text(int why);
    UINT32_MAX: none */
 uint32_t rd__tail_depth_dead_from(uint32_t lastKept, uint32_t anyTouch, uint32_t list10,
                                   bool after);
+
+/* A replay's verdict (RD_TD_WHY_*): wanted the switch, test the self-test's
+   state, mode and have the store plan's (in force, SCENE's depth listed),
+   after the depth read past the replay, anyTouch a command the plan does not
+   know in this replay, unknownSeen one met in an earlier replay of the run.
+
+   The one picture (the second render review's L6).  The dead writes are read
+   by a later picture only where it reads SCENE's depth before its own clear.
+   The store plan learns that in the later picture's own scan (its read
+   before its clear: kept from then on), so the picture before it, the
+   unit's, has already left the writes out: that one picture reads a depth
+   without the last step's Z writes (the letterbox bars' rows), where the
+   rows are not drawn over opaquely again (the bars fading in).  For a game
+   whose pictures all read before their clear the unit never takes the
+   point (each picture's own scan refuses it: RD_TD_WHY_AFTER), so the case
+   is a switch from pictures that clear first to one that reads first, or
+   a command the plan does not know: such a command reads every depth and
+   never marks the depth as carried, so a later picture's unknown command
+   may read the writes again and again.  So after the first one met in a
+   replay of the game (not a start-up check's) the unit keeps the depth for
+   the run (RD_TD_WHY_UNKNOWN_RUN).  Inferred from the code: no picture
+   seen to differ */
+int rd__tail_depth_verdict(bool wanted, int test, int mode, bool have, bool after,
+                           uint32_t anyTouch, bool unknownSeen);
 
 /* a key form 1 takes: SCENE's depth attached (depthFmt not UNKNOWN), the
    screen program, Z ALWAYS, the Z write on, no DATE, no stencil, no PRIM.AA1,

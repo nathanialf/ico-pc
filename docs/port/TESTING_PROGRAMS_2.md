@@ -764,6 +764,10 @@ page's do ([Reading the entries](TESTING_PROGRAMS.md#reading-the-entries)).
   once a renderer by the composites' entry (`rd_comp_spec_test.c`, `rd_comp_spec`: at most one
   read over the notes). The glow's mask and paste and the lean paste and motion blur entries
   drawn under Full pixel's crop by their own start-up checks (their third case, `crop`).
+- The last step's dead depth after an unknown command (`rd_tail_depth_test.c`'s `testVerdict`,
+  `rd_tail_depth`): a replay's verdict in its order (off, the self-test, the plan, the depth read
+  after, an unknown command), and a command the store plan does not know met in an earlier replay
+  keeping the depth for the run, with its words.
 - The softening fold's gate at SCENE's own size (`rd_soft_fold_ab.cmake`, `rd_soft_fold_ab`): at
   the p4xl and nodual settings arm 1's start-up check words name its case at SCENE's own size and
   scale (`SCENE's own 5.938x2.812`, ...), not the two phone scales alone

@@ -22,6 +22,7 @@
 #include "rd_date_cut.h"  /* rd_date_cut_scale_ok */
 #include "rd_late_pass.h" /* rd__late_pass_cmd_type */
 #include "rd_replay.h"
+#include "rd_start_checks.h" /* rd__checks_quiet: a start-up check's replay */
 
 static const char *const kWhy[RD_TD_WHY_COUNT] = {
     [RD_TD_WHY_NONE] = "SCENE's depth dead in the last step",
@@ -32,6 +33,8 @@ static const char *const kWhy[RD_TD_WHY_COUNT] = {
     [RD_TD_WHY_AFTER] = ("SCENE's depth read after the replay (the effects depth, the "
                          "upscaler's capture, a later replay before its clear)"),
     [RD_TD_WHY_UNKNOWN] = "a command the store plan does not know (every depth kept)",
+    [RD_TD_WHY_UNKNOWN_RUN] = ("a command the store plan does not know met earlier in the run "
+                               "(a later picture may read the depth before its clear)"),
 };
 
 static const char *const kWhy2[RD_TD2_WHY_COUNT] = {
@@ -95,6 +98,7 @@ static struct {
     uint64_t replays, seen, writes, nodepth, passes, joined, keptOpen, keptState;
     uint64_t why[RD_TD_WHY_COUNT], why2[RD_TD2_WHY_COUNT];
     bool firstSaid, nodepthSaid, keptSaid[RD_TD_WHY_COUNT], kept2Said[RD_TD2_WHY_COUNT];
+    bool unknownSeen; /* a replay of the game met a command the store plan does not know */
 } s_td = {.env = -2, .asked = -1};
 
 static int s_tdForce = -1; /* the bench's: kept apart from s_td (init clears it) */
@@ -259,6 +263,27 @@ void rd__tail_depth_scan_cmd(const RdCmd *c, const RdStateBlock *st, bool state,
     }
 }
 
+int rd__tail_depth_verdict(bool wanted, int test, int mode, bool have, bool after,
+                           uint32_t anyTouch, bool unknownSeen)
+{
+    if (!wanted) {
+        return RD_TD_WHY_OFF;
+    }
+    if (test != 1) {
+        return RD_TD_WHY_TEST;
+    }
+    if (mode != 1 || !have) {
+        return RD_TD_WHY_PLAN;
+    }
+    if (after) {
+        return RD_TD_WHY_AFTER;
+    }
+    if (anyTouch != 0u) {
+        return RD_TD_WHY_UNKNOWN;
+    }
+    return unknownSeen ? RD_TD_WHY_UNKNOWN_RUN : RD_TD_WHY_NONE;
+}
+
 static void keptOnce(int why)
 {
     if (why == RD_TD_WHY_OFF || (why == RD_TD_WHY_TEST && s_td.test == 0) || s_td.keptSaid[why]) {
@@ -283,17 +308,12 @@ uint32_t rd__tail_depth_scan_end(int mode, bool have, uint32_t last, uint32_t la
         s_rp.valid = false; /* no list 10 on: no last step to take */
         return UINT32_MAX;
     }
-    int why = RD_TD_WHY_NONE;
-    if (!wanted()) {
-        why = RD_TD_WHY_OFF;
-    } else if (s_td.test != 1) {
-        why = RD_TD_WHY_TEST;
-    } else if (mode != 1 || !have) {
-        why = RD_TD_WHY_PLAN;
-    } else if (after) {
-        why = RD_TD_WHY_AFTER;
-    } else if (anyTouch != 0u) {
-        why = RD_TD_WHY_UNKNOWN;
+    const int why =
+        rd__tail_depth_verdict(wanted(), s_td.test, mode, have, after, anyTouch, s_td.unknownSeen);
+    /* a command the plan does not know in a replay of the game (a start-up
+       check's frames are the checks' own): the depth kept for the run */
+    if (anyTouch != 0u && mode == 1 && !rd__checks_quiet(RD_CHECK_TAIL_DEPTH)) {
+        s_td.unknownSeen = true;
     }
     s_rp.why = why;
     s_td.seen++;
@@ -456,16 +476,17 @@ void rd__tail_depth_line(void)
             "%llu dead Z writes left out, %llu draws without the depth (%llu passes begun without "
             "it, %llu open passes joined without it; %llu draws kept on an open pass with it, "
             "%llu by their state); kept: %llu off, %llu its self-test not passed, %llu no store "
-            "plan, %llu the depth read after the replay, %llu an unknown command; the depth "
-            "attached: %llu the writes alone, %llu a textured draw at a fractional scale, %llu "
-            "another draw on SCENE\n",
+            "plan, %llu the depth read after the replay, %llu an unknown command, %llu one met "
+            "earlier in the run; the depth attached: %llu the writes alone, %llu a textured draw "
+            "at a fractional scale, %llu another draw on SCENE\n",
             (unsigned long long)v[0], (unsigned long long)v[1], (unsigned long long)v[2],
             (unsigned long long)v[3], (unsigned long long)v[4], (unsigned long long)v[5],
             (unsigned long long)v[6], (unsigned long long)v[7],
             (unsigned long long)w[RD_TD_WHY_OFF], (unsigned long long)w[RD_TD_WHY_TEST],
             (unsigned long long)w[RD_TD_WHY_PLAN], (unsigned long long)w[RD_TD_WHY_AFTER],
-            (unsigned long long)w[RD_TD_WHY_UNKNOWN], (unsigned long long)w2[RD_TD2_WHY_OFF],
-            (unsigned long long)w2[RD_TD2_WHY_TEXTURED], (unsigned long long)w2[RD_TD2_WHY_OTHER]);
+            (unsigned long long)w[RD_TD_WHY_UNKNOWN], (unsigned long long)w[RD_TD_WHY_UNKNOWN_RUN],
+            (unsigned long long)w2[RD_TD2_WHY_OFF], (unsigned long long)w2[RD_TD2_WHY_TEXTURED],
+            (unsigned long long)w2[RD_TD2_WHY_OTHER]);
 }
 
 void rd__tail_depth_text(char *out, size_t size)
