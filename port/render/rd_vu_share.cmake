@@ -12,7 +12,10 @@ target_sources(ico_render PRIVATE rd_vu_share.c)
 # keeps the original list (the switch, the form, a chain plane, the hide and
 # later marks, a probe, a range off the batches, rule mode region or scissor,
 # not recorded) and for the draws that are no candidate (skinned), the bytes on
-# the device, the counts and their texts (the block's kept triangles by reason)
+# the device, the counts and their texts (the block's kept triangles by reason);
+# under ICO_RD_NATIVE_DRAW=0: these are the lists without the native draw, which
+# the build's default (on since d3b4cb8c4) would otherwise make for every mesh
+# (rd_vu_share_native_test holds the native draw's)
 add_executable(rd_vu_share_test test/rd_vu_share_test.c)
 target_compile_options(rd_vu_share_test PRIVATE ${ICO_SEMANTIC_OPTIONS} ${ICO_PORT_WARNINGS})
 target_include_directories(rd_vu_share_test PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}"
@@ -21,6 +24,7 @@ target_include_directories(rd_vu_share_test PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}
 target_link_libraries(rd_vu_share_test PRIVATE ico_render)
 if(ICO_RUN_TESTS)
     add_test(NAME rd_vu_share COMMAND rd_vu_share_test)
+    set_tests_properties(rd_vu_share PROPERTIES ENVIRONMENT "ICO_RD_NATIVE_DRAW=0")
 endif()
 
 # rd_vu_share_native_test: the native draw's shared lists of the skinned meshes
