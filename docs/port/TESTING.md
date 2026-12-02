@@ -36,6 +36,7 @@ tests a change needs. Every test program, by area, is
 | `tools/dev_build.sh` | build a few targets of one checkout and run a few tests |
 | `tools/check_docs.py`, `tools/check_docs_allow.txt` | the documentation gate and its allow-list |
 | `.github/workflows/ci.yml`, `ios.yml`, `apple-build.yml` | CI |
+| `tools/release_assets.py`, `tools/release_assets.txt` | a release's sixteen files by pattern and group; `check`, `attach` (the Apple workflow's upload) and `wait` (after `gh release create`) ([../BUILDING.md](../BUILDING.md#packages)) |
 | `tools/apple_precheck.py` | the Apple builds' Vulkan backend (linked to MoltenVK) compiled on a Linux host, before a push ([../BUILDING.md](../BUILDING.md#continuous-integration)) |
 | `tools/ci_shard.py`, `tools/ci_costs/*.txt`, `tools/ci_costs_update.py` | CI's split of a ctest suite into shards, the guard that every test has a cost, the cost tables (one a suite) and the script that fills and refreshes them |
 
@@ -1181,8 +1182,9 @@ Arimo's ranges `tools/subset_font_arimo.py` (`font_subset_arimo`). A gameplay op
 | `ci.yml` | `linux-arm64-fixtures` | `ubuntu-24.04-arm` | the tests that replay the committed fixtures, which the `linux-arm64` job leaves out, in 4 gating shards, without the filtered-pixel names (never run for a dispatched package) |
 | `ci.yml` | `android` | `ubuntu-24.04` | the debug APK (`assembleDebug`), `tools/check_android_flags.sh`, the APK structure checks |
 | `ci.yml` | `apple` (`macos`, `ios`) | `macos-15` | the macOS app and the unsigned iPhone IPA built and packaged (`apple-build.yml`), nothing kept; no test runs on the Mac |
-| `ios.yml` | `build-ios`, `publish-ios` | `macos-15`, `ubuntu-24.04` | the unsigned iPhone IPA for a published release (`apple-build.yml`), attached to it |
-| `ios.yml` | `build-macos`, `publish-macos` | `macos-15`, `ubuntu-24.04` | the macOS app for a published release (`apple-build.yml`), attached to it |
+| `ios.yml` | `build-ios`, `build-ios-2`, `publish-ios` | `macos-15`, `ubuntu-24.04` | the unsigned iPhone IPA for a published release (`apple-build.yml`; the second build only when the first did not succeed), attached to it |
+| `ios.yml` | `build-macos`, `build-macos-2`, `publish-macos` | `macos-15`, `ubuntu-24.04` | the macOS app for a published release (`apple-build.yml`; the second build likewise), attached to it |
+| `ios.yml` | `assets` | `ubuntu-24.04` | the release holds the three Apple files (`tools/release_assets.py check --group apple`); red here is a release without them |
 | `ios.yml`, dispatched with `check_only` | `build-ios`, `build-macos` | `macos-15` | the dispatched branch's IPA and macOS app as the run's artifacts, no release, nothing attached |
 
 (`.github/workflows/ci.yml`, jobs `linux`, `tests`, `windows`, `extra`, `linux-arm64`, `linux-arm64-filtered`, `linux-arm64-fixtures`, `android`, `apple`;
@@ -1398,5 +1400,7 @@ sequence:
    (`gh workflow run ci.yml -f tag=<tag>`) attaches nothing and prints the upload command for its
    artifact's files.
    Publishing the release starts the Apple packages workflow (`ios.yml`), which attaches the IPA
-   and the macOS zip and dmg; the release is finished when that run is green and the three files
-   are on it ([../BUILDING.md](../BUILDING.md#packages)).
+   and the macOS zip and dmg (a second build of a platform in the same run when the first did not
+   succeed); the release is finished when `tools/release_assets.py wait <tag>` exits 0: all
+   sixteen files of `tools/release_assets.txt` on the release, the Apple workflow started again by
+   the script when its run ended without them ([../BUILDING.md](../BUILDING.md#packages)).
