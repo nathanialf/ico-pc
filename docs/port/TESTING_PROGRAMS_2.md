@@ -826,7 +826,8 @@ page's do ([Reading the entries](TESTING_PROGRAMS.md#reading-the-entries)).
   a subtract is one pass on every device), the stats' passes through the entries above 0 over the
   list with dual-source blending and above 0 without it (the `_nodual` builds), the no-dual legs'
   state line naming "their _nodual builds against vu_np_ps_nodual, one pass each";
-  `_selftest`: `=held` under `--game-selftests`, the self-test passed in every leg with every
+  `_selftest`: `=held` under `--game-selftests` (run A `=0` under it too, so the units the start-up
+  checks turn on draw in both arms), the self-test passed in every leg with every
   entry drawn (the mali leg: passed), the same bytes (the play replay's passes not required: after the
   check its pipelines are made in the background, never waited for); `_sabotage`: refused, nothing through the entries, the same bytes;
   `rd_vu_pm_unmade` (`MODE=unmade`): the list's first fixture with dual-source blending, `=held`
@@ -921,7 +922,8 @@ page's do ([Reading the entries](TESTING_PROGRAMS.md#reading-the-entries)).
   a device without dual-source blending: `vu_np_ps` in its `_nodual` build alone, the unit's
   twenty role modules); `mali` (the mali fakes with `ICO_RD_ONEPASS=plain`: a pair the one-pass
   blend takes draws its colour pass, the carry, through a `_col` role module in one pass). Every
-  leg: run B no more draws or passes than run A; `fake` and `mali`: the state line names "their
+  leg: run B no more draws or passes than run A (outside `MODE=ab` run A under `--game-selftests`
+  and the twins' fake as B, the unit off); `fake` and `mali`: the state line names "their
   twenty _nodual role modules"; `MODE=ab`: the mali leg's colour-role passes above 0 over the list.
 - `rd_vu_lean_ab.cmake` (`rd_vu_lean_sabotage`), case added: the sabotaged failure's diagnosis lines,
   the failed arm's passes alike both ways (0 apart, 0 pipelines for two keys), the frame without the
