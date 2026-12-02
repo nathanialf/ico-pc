@@ -616,8 +616,8 @@ captures and `rd_replay_tool` are in [port/TESTING.md](port/TESTING.md), every t
 
 The Apple builds are one reusable workflow, `.github/workflows/apple-build.yml`
 (`workflow_call`, input `platform`: `macos` or `ios`), called from two places, so the steps exist
-once. On `macos-15` it selects Xcode 16.4 (`ICO_XCODE`, the Xcode every release from v0.11.7 to
-v0.11.16 was built with: the macOS 15.5 and iOS 18.5 SDKs; a runner image without it fails the
+once. On `macos-15` it selects Xcode 16.4 (`ICO_XCODE`, the Xcode the releases so far were
+built with: the macOS 15.5 and iOS 18.5 SDKs; a runner image without it fails the
 step naming the ones it has, on main's push before any release), logs the image, Xcode, SDK, CMake
 and Ninja versions, installs CMake and Ninja with Homebrew only when the image lacks them (no
 Homebrew self-update; the downloads tried three times), checks out the source (the Japanese sources as `EUC-JP-MS`, [Checking out on
@@ -652,7 +652,7 @@ is made. No test runs on the Mac.
   the label (it must be `vX.Y.Z`) and keep the files as the run's artifacts
   (`ico-pc-ios-<run number>-a1`, `ico-pc-macos-<run number>-a1`, 30 days). A platform whose first
   build did not succeed builds once more in the same run (`build-ios-2`, `build-macos-2`, artifacts
-  `-a2`): GitHub can fail to find a macOS runner for a job at all (v0.11.16's run 45685575562:
+  `-a2`): GitHub can fail to find a macOS runner for a job at all (a release's run 45685575562:
   "The job was not acquired by Runner of type hosted even after multiple attempts", with "Due to
   capacity constraints, jobs targeting macOS arm64 runners may experience longer queue times"), and
   the second build needs no one to re-run anything. `publish-ios` on Ubuntu then attaches
