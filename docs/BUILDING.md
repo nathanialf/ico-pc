@@ -1004,7 +1004,9 @@ three things, all on Android alone:
   folder and reads a status file, the bench's manifest and the system log's `IcoRemote` lines
   (`port/platform/window_remote.c`, `remote_cmd.c`, `remote_status.c`,
   `port/render/rd_rc_paths.c`; `tools/phone_run.py` is the host's side;
-  [ANDROID_REMOTE.md](port/ANDROID_REMOTE.md)). No component of the app is exported for it.
+  [ANDROID_REMOTE.md](port/ANDROID_REMOTE.md)). No component of the app is exported for it. The
+  remote's held frames (`port/platform/window_held.c`, `bench_held.c`) keep named moments and each
+  stage's slowest picture for the bench ([held frames](port/ANDROID_REMOTE.md#held-frames)).
 
 The gate is mechanical at every step:
 
@@ -1039,7 +1041,7 @@ The gate is mechanical at every step:
   exactly when `ICO_RC_TOOLS` is on), `settings_extra` (`testShareReport`: at 0 the Main page has
   its sixteen rows and no string is the row's text), `share_report` (the files picked) and
   `capture_trigger` (the capture's moments), `bench_plan`, `rd_bench` and `rd_bench_ab` (the
-  bench); `rc_tools_gate` also scans the capture's and the bench's sources and CMake lines for
+  bench), `bench_held` (the held frames); `rc_tools_gate` also scans the capture's and the bench's sources and CMake lines for
   anything outside the rc conditions.
 
 The other settings tests pin the Main page's sixteen rows of the default build; ctest is run on a

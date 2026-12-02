@@ -221,7 +221,17 @@ page's do ([Reading the entries](TESTING_PROGRAMS.md#reading-the-entries)).
   name, families in any case; refused: two words, an empty item, a character not taken), the
   refusals word for word in part, the buttons' and sticks' words both ways, the
   presses' pad scripts (a hold's buttons as the rest), the command files' names and completeness,
-  the helpers' presses on every screen and the boy in play (`remote_cmd`).
+  the helpers' presses on every screen and the boy in play; `held-at`'s moments kept as given,
+  `held-worst` and `held-save`, and their refusals (`remote_cmd`).
+- `bench_held_test.c`: an rc build's held frames (`bench_held.h`,
+  [ANDROID_REMOTE.md](ANDROID_REMOTE.md#held-frames)): `held-at`'s moments read and refused and
+  their bound of 16; the worst mode over made-up records (nothing in a stage's first 30 pictures,
+  the median of three so one picture's spike is not taken, a record of the pause ending the run,
+  the guard after a copy, the margin and the gap before a replacement, an arm moved by a higher
+  score and dropped at a stage's change, the held frame's own GPU time from its own record); the
+  moments due, late and missed; the slots' bounds (10 stages, 16 frames, 160 MB, 64 MB a frame,
+  a stage's replacement giving its bytes back); `held-save`'s names, its index line and the
+  status's words (`bench_held`).
 - `remote_status_test.c`: the remote's status (`remote_status.h`,
   [ANDROID_REMOTE.md](ANDROID_REMOTE.md#the-status)): every key once and in order, a value's line
   breaks flattened, `none` where nothing was read, a short buffer; what is a change of state and

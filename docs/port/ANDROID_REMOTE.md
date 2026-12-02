@@ -95,6 +95,9 @@ increasing (`remote_cmd.h`, header comment; `ico_remote_parse_line`). `#` starts
 | `frame-save NAME` | the newest frame the renderer holds written to `remote/frames/NAME` (an `.rddump`); nothing kept for the bench | the file written |
 | `bench-run [ROWS]` | the held frames timed now (the bench's own run: its lines, its CSV, its cap); ROWS (one word) the rows each frame times beside its baseline: families `effects`, `scene`, `shadows`, `glow`, `nodual`, `all`, or parts of row names with `_` for a space, joined by `+` or `,` ([rows chosen by the host](ANDROID_DIAGNOSTICS_BENCH.md#rows-chosen-by-the-host)); every row without it | the run ended (the pump is held meanwhile) |
 | `bench-stop` | a run in progress stops at its next poll (taken at once, even while the bench runs) | at once |
+| `held-at STAGE:TICK[,STAGE:TICK...]` | moments whose frame is kept in memory ([held frames](#held-frames)): at the first pump in stage STAGE (the disc's own number) at Main tick TICK or up to 90 ticks later; at most 16 in all; best left in the folder before the start | at once (the moments taken) |
+| `held-worst` | for the rest of the process, each stage's slowest picture so far kept in memory ([held frames](#held-frames)) | at once |
+| `held-save` | every frame held written to `remote/frames/` (`worst-<stage>-<tick>.rddump`, `at-<stage>-<tick>.rddump`) with the index `remote/frames/held.tsv`, each freed once written | the files written |
 | `snap` | Settings' Save a picture for a bug report (its dump follows in about 3 s) | at once |
 | `quit` | the app closes through its own quit event (taken at once) | at once |
 
@@ -169,6 +172,10 @@ replays keeps the status written. One `key=value` a line, in this order, the las
 | `cmd_last`, `cmd_last_verb`, `cmd_last_state`, `cmd_last_result` | the last command that ended: `done`, `refused` or `failed`, with the words |
 | `load`, `load_tick` | the last state load: `exact slot N` or `checkpoint slot N (a state of V)`, and the Main tick it ended at |
 | `ready` | nothing queued or running and no bench run: a command is taken at once |
+| `held_mode` | the held frames asked for: `off`, `worst`, `at` or `worst+at` |
+| `held_frames`, `held_mb` | the frames held in memory now (not yet written by `held-save`) and their MB |
+| `held_worst` | each stage's worst so far: `<stage>@<tick>#<frame>:<ms>/<own>` joined by `,`, `ms` the score that kept it, `own` the copied frame's own GPU time (`-` until its record came), `:saved` once written, as `40@11716#11716:57.40/58.10:saved` |
+| `held_at` | each moment: `<stage>@<tick>:pending`, `:missed` (its stage went past the tick and the late bound), `:refused` (no frame could be kept), or `<stage>@<tick>#<frame>:held` / `:saved` |
 
 **The rc paths** (`rd_rc_paths.c` `rd_rc_path`, and the window's two): `remote` and `bench` (on
 or off), then the renderer's paths behind a self-test, each `on`, `off (...)`, `failed: <its
@@ -202,6 +209,56 @@ header written before each frame's rows left out), `variants`, `variants_timed`,
 status's `bench_list`), `files` and one `file=` line for each file to pull, a path under the files folder:
 `logs/ico-pc.log`, the run's `logs/bench-<time>.csv` and its first differences'
 `logs/bench-pictures-<time>-<n>.zip`. Then `end=1`.
+
+## Held frames
+
+The bench can only time frames it holds. Its own picks keep one frame a scene at a fixed rule,
+which is not where the slow seconds of a play-through are (a run's `scenes.csv` shows them: `tools/phone_report.py under`).
+The held frames keep exactly those moments, release candidates alone (`bench_held.h` has the
+rules, `window_held.h` the window's side):
+
+- **Moments** (`held-at STAGE:TICK,...`): the newest frame the renderer holds is kept at the first
+  pump in that stage at that Main tick or up to `ICO_HELD_AT_LATE` (90) ticks later; a stage seen
+  only past that is `missed` (said once in the log). The moments are best left in the folder
+  before the start (`tools/phone_run.py` does), so the commands are taken before the opening's
+  first picture and nothing is sent during the play-through.
+- **The worst mode** (`held-worst`): for each stage, the picture with the largest GPU time seen
+  so far there is kept, and replaced when a worse one comes. A picture's score is the median GPU
+  time of it and the two pictures before it in a row (`ICO_HELD_RUN`), so one picture's hitch or
+  upload cannot take the stage's place; a picture of the pause, of a movie or around a bench run
+  ends the row and does not count; the first 30 pictures of a stage (its load and fade) do not
+  count; a stage's frame is replaced only by a score more than 0.5 ms or 2 % above it
+  (`ICO_HELD_MARGIN_MS`, `ICO_HELD_MARGIN_PCT`) and at least 30 pictures after its last copy
+  (`ICO_HELD_GAP`).
+- **Which frame.** A replay's GPU time reaches the window in its record, after its frame closed;
+  the renderer's ring holds the last two closed frames, and on the Pixel 4 XL a record comes
+  several frames after its frame (the bench's own picks follow the same way). The copy takes the
+  measured frame where the ring still holds it, else the newest frame it holds, and the log line
+  says which and how many frames after the measured one. The copied frame's own GPU time is
+  added when its own record comes (`own` in the status and `own_ms` in `held.tsv`).
+- **What keeping costs.** The copy is the bench's own keep: `rd_dump_retained_frame_mem`, one copy
+  of the frame's dump bytes on the game thread, made by the pump after the record that asks for
+  it carries its GPU time, so the measured picture is over on the GPU before the copy begins. Its
+  milliseconds and bytes are in its log line (a frame of the play-through is about 5 to 16 MB;
+  the time is not measured here). The records of the frames up to `ICO_HELD_GUARD` (4) after the
+  newest closed at the copy, the pictures the copy may have delayed, are not counted. Nothing is
+  written while the game plays: the frames stay in memory until `held-save`.
+- **The memory.** At most `ICO_HELD_SLOTS` (16) frames: one a stage for the worst mode (at most
+  `ICO_HELD_WORST_STAGES`, 10 stages) and one a moment; at most `ICO_HELD_BYTES` (160 MB) held
+  at once and 64 MB a frame. A frame that does not fit is not kept and the log says why; a
+  replaced frame's bytes are given back first; `held-save` frees each frame it writes.
+- **The files.** `held-save` writes each held frame to `remote/frames/` through a temporary name
+  and a rename, and rewrites `remote/frames/held.tsv`, one line a frame written this process:
+  `name`, `source` (`worst` or `at`), `kind` (the bench kind it is labelled with for
+  `bench-file`: the stage's scene kind, `play3` for the first room in play, `lamps` for the
+  title's stage, `boat` for any other; a label for the CSV, the rows offered come from the
+  frame's own commands), `stage`, `tick` (the Main tick at the copy), `frame` (the dump's own
+  number), `gpu_ms` (the score), `picture_ms` (the measured record's own), `own_ms`,
+  `record_frame`, `bytes`, `copy_ms`, `at_tick` (a moment's asked tick).
+- **The bench's limits** are not touched: a held frame is not one of the bench's kept frames (its
+  12 a process, `ICO_BENCH_FRAMES`, its 192 MB, its 160 rows a frame, `ICO_BENCH_VARIANTS`, and
+  its 300 s cap stay its own). The frames are timed later by `frames-bench`, one `bench-file` a
+  frame, a fresh start where the bench's bound of frames a process is reached.
 
 ## What skips game content
 
@@ -274,6 +331,7 @@ python3 -I tools/phone_run.py --device HOST:PORT --out phone-runs run new-game-t
 python3 -I tools/phone_run.py --device HOST:PORT --out phone-runs run first-room-bench --label LABEL --slot 4 --settle 30 --walk 60 --kind play3
 python3 -I tools/phone_run.py --device HOST:PORT run frame-file-bench --label LABEL --frame first-room.rddump --kind room3
 python3 -I tools/phone_run.py --device HOST:PORT --out phone-runs run frames-capture --label LABEL
+python3 -I tools/phone_run.py --device HOST:PORT --out phone-runs run worst-capture --label LABEL [--at-from RUN --at-worst 2 --at-gap 90]
 python3 -I tools/phone_run.py --device HOST:PORT --out phone-runs run frames-bench --label LABEL --frames DIR --rows effects
 python3 -I tools/phone_run.py --device HOST:PORT pull --label LABEL
 ```
@@ -368,9 +426,35 @@ python3 -I tools/phone_run.py --device HOST:PORT pull --label LABEL
   after the command, at least 5 s apart) at each frame the bench keeps and at each moment, each
   zip's own frame and presented picture taken from `dumps/`; their manifest says
   `not checked`.
+  `worst-capture`: as `new-game-through` (nothing skipped), with `held-worst` (and the
+  `held-at` moments of `--at-from`) left in the folder before the start, so each stage's
+  slowest picture is kept from the opening's first picture on; the title bench stopped once
+  begun; then `new-game`, nothing sent until the boy is in play in the first room, `--walk`,
+  `--play-seconds` of play, `pause`, `held-save`, and the frames and `held.tsv` pulled into
+  `<label>/frames/` with `manifest.tsv` (frames-bench's columns, then `tick` and `gpu_ms`),
+  `config.toml`, `scenes.csv` and the log. A build without held frames refuses `held-worst`
+  and the plan ends at once. A failure after the start writes what is held (`held-save`) and pulls it into
+  `<label>/at-failure/frames/` before the usual failure's steps.
+  `--at-from RUN` (`worst-capture`, `frames-capture`): the moments of a previous run's
+  `scenes.csv` (the file, its folder or its label under `--out`): each stage's `--at-worst` (2)
+  seconds with the largest GPU ms (of the seconds whose Main tick moved) at least `--at-gap`
+  (90) Main ticks apart, each at the middle of its second (the row's tick less half the ticks
+  since the row before: a row's figures are the second before it), at most 16 in all, sent as
+  `held-at` commands of 8 moments left before the start. A second's tick is the same moment
+  in another run only where the game's own time ran the same; the summary names each frame's
+  tick for the check.
   `new-game`: restart and `play`. `--apk` installs first (`adb install -r`), `--skip-opening`
   leaves a `skip-opening` command for the start, `--rows ROWS` gives every `bench-run` of the
   plan its ROWS (a run aimed at one piece times only its rows on every kept frame).
+- **The GPU fault stop**, every plan, on unless `--no-gpu-fault-stop`: after each start the app's
+  log on the phone is read (`grep`) for `the run before's GPU driver lines: N` or `loss ladder:
+  N` with N from 1 (the game's start lines: the kernel GPU driver's faults of the process
+  before, [CRASH_LOGS.md](CRASH_LOGS.md#the-gpu-drivers-fault-lines), and the starts in a row
+  that lost the graphics device), and so is every `ico-pc.log` a plan pulls. At the first the
+  run stops gently as the battery guard does (a bench run stopped, the game paused where it is
+  in play, the latest bench run's files pulled into `<label>/at-gpu-fault/`, the game quit) and
+  the line says `FAILED (gpu-fault): ...; GPU fault stop: ...`. No wrapper around the tool is
+  needed for it.
 - **The pull.** The manifest's files, `status.txt` and `manifest.txt` into `<out>/<label>/`.
 - **The end.** One line, `phone_run: <label> <plan>: ok: ...` with the load, the frame kept, the
   bench's end, its rows and differences, the battery and the folder, or `FAILED (<kind>): ...`.
@@ -389,6 +473,7 @@ python3 -I tools/phone_report.py --dir phone-runs summary LABEL
 python3 -I tools/phone_report.py --dir phone-runs rows LABEL [--kind play3] [--top 20]
 python3 -I tools/phone_report.py --dir phone-runs compare LABEL_A LABEL_B
 python3 -I tools/phone_report.py --dir phone-runs [--logs DIR] history
+python3 -I tools/phone_report.py --dir phone-runs under LABEL [--fps 30] [--frames DIR] [--near 15]
 ```
 
 A run is a folder (its `ico-pc.log`, `bench-*.csv`, `scenes.csv`, `status.txt` and
@@ -434,9 +519,20 @@ data of any of them for other tools.
 - **history**: one line a run folder: its label, version and commit, the first room in play, the
   lamps frame's baseline, the slowest stage (the highest median block, the pause left out), the
   size the checks ran at and the paths off for the run or failed.
+- **under**: the seconds of the run's `scenes.csv` (those whose Main tick moved) with fewer
+  pictures than `--fps` (30), by stage in the run's order: a line a stage (how many of its
+  seconds, their GPU range, the tick of the worst) and a line a second (uptime, Main tick,
+  pictures, GPU ms). With `--frames DIR` (a frames folder's `manifest.tsv`: `frames-capture`,
+  `worst-capture`) each second names the frame of its stage whose tick (the manifest's `tick`,
+  else the dump's frame number) lies inside the second's ticks (from the row before's tick, at
+  most 30 back, to its own) widened by `--near` (15) ticks, or `NOT COVERED`; the stage lines and
+  the last line count the covered seconds.
 
 ## The release build holds none of it
 
+- `window_held.c` and `bench_held.c` (the held frames) likewise, all of `window_held.c` and its
+  calls in `window_bench.c` and `window_remote.c` inside the same `#if`; their lines carry the
+  bench's mark `window: bench: `.
 - `window_remote.c`, `remote_cmd.c`, `remote_status.c` and `rd_rc_paths.c` are added to the
   program inside the root `CMakeLists.txt`'s `if(ICO_RC_TOOLS AND ANDROID)` alone (with
   `diag179_plan.c`, the title's presses, which the issue 179 variant has in the renderer's
@@ -464,6 +560,12 @@ window: bench: the remote keeps frames from here: <n> frames the bench kept by i
 window: bench: kept <kind>: frame <n>, stage <s>, <bytes> bytes, taken by a command (frame 1 of at most 11 this run)
 window: bench: bench-save: every frame kept from here also written to remote/frames/<kind>-<frame>.rddump for the rest of this process; <w> of the <h> held now written
 window: bench: <kind> (frame <n>, stage <s>, <bytes> bytes) written to remote/frames/<name> for bench-file, <ms> ms on the game thread (<w> written this process)
+window: bench: held: the worst mode on for this process: each stage's slowest picture so far kept (its score the median GPU time of 3 pictures in a row, the first 30 pictures of a stage not counted, ...); at most 10 stages, 16 frames and 160 MB held; nothing written until held-save
+window: bench: held: 42:4413,40:11851: 2 moments added (2 in all): each kept at the first picture of its stage at its Main tick or up to 90 ticks later
+window: bench: held: stage <s>'s worst so far: frame <f> at Main tick <t> kept (the newest the renderer holds, <k> frames after the measured frame <m>, which had left its ring), its score <ms> ms (the median GPU time of 3 pictures in a row; that record's own <ms> ms, replacing <ms> ms), <bytes> bytes copied in <ms> ms on the game thread; the records of frames up to <g> not counted (copy <c> of this stage; <n> frames held, <mb> of 160 MB)
+window: bench: held: the moment stage <s>, Main tick <t>: frame <f> kept at Main tick <t2>, <bytes> bytes copied in <ms> ms on the game thread (<n> frames held, <mb> of 160 MB)
+window: bench: held: the moment stage <s>, Main tick <t>: missed (first seen in stage <s> at Main tick <t2>, more than 90 ticks after it)
+window: bench: held: held-save: <n> frames written to remote/frames/ (<bytes> bytes in <ms> ms), 0 failed; held.tsv lists every frame written this process
 input: a key pressed and let go between two reads of the pad kept down for the game's next read (<n> so far)
 ```
 
@@ -471,11 +573,12 @@ input: a key pressed and let go between two reads of the pad kept down for the g
 
 | test | checks |
 | --- | --- |
-| `remote_cmd` (`port/platform/test/remote_cmd_test.c`) | every verb with its arguments and defaults, the refusals, the buttons' and sticks' words, the presses' pad scripts, the command files' names and completeness, the helpers' presses on every screen |
-| `remote_status` (`port/platform/test/remote_status_test.c`) | the status's keys in order, what is a change of state, the system log line, the atomic write (whole, replaced, no temporary name left, a missing folder refused), the manifest, the bench's screen words |
+| `bench_held` (`port/platform/test/bench_held_test.c`) | the held frames' rules over made-up records: the moments read and refused, the bound of 16; the worst mode's settle, its median of three (a spike not taken), the run ended by a record that does not count, the guard after a copy, the margin and the gap, an arm moved by a higher score and dropped at a stage's change, the held frame's own time; the moments due, late and missed; the slots' bounds (10 stages, 16 frames, 160 MB, 64 MB a frame, a stage's own slot given back); `held-save`'s names, index line and status words |
+| `remote_cmd` (`port/platform/test/remote_cmd_test.c`) | every verb with its arguments and defaults (`held-at`'s moments, `held-worst`, `held-save`), the refusals, the buttons' and sticks' words, the presses' pad scripts, the command files' names and completeness, the helpers' presses on every screen |
+| `remote_status` (`port/platform/test/remote_status_test.c`) | the status's keys in order (the held frames' five last), what is a change of state, the system log line, the atomic write (whole, replaced, no temporary name left, a missing folder refused), the manifest, the bench's screen words |
 | `key_hold` (`port/input/test/key_hold_test.c`) | a key pressed and let go in one pump kept down until a read, let go after it, the bound, the focus lost |
-| `phone_run` (`tools/test/phone_run_test.py`) | the host's tool against a fake adb: the waits, a timeout, the status standing still, the process gone, the app not in front, too warm, a fresh start waiting for the stopped process (started only after `pidof` names it no more, the line with both times; no process before the stop: no wait; one that never goes: refused and not started), the reconnect by mDNS, the manifest's pull, the first-room plan end to end; `frames-bench` over three frames (pushed once, the phone's same SHA-256 passed over, each frame's rows cut and indexed, a changed file refused, too warm before a frame, `--cool-to`); `new-game-through` with three frames at the title and one timed a run (three title runs pulled, nothing sent before the third ended), the `--title-benches` bound (said, and New Game waiting out a title run longer than its timeout), a failed run (the app not stopped, the last status, the files pulled) |
-| `phone_report` (`tools/test/phone_report_test.py`) | the runs' reader over made-up runs: the CSV's old and paired columns, a header repeated and a shorter copy of a frame, a CSV with no header, each verdict, the signs across frames, a failed run's partial files and `--logs`, the compare's stages, baselines, verdicts and paths, two `frames-bench` runs matched by name with each row's spread, the history, the exits |
+| `phone_run` (`tools/test/phone_run_test.py`) | the host's tool against a fake adb: the waits, a timeout, the status standing still, the process gone, the app not in front, too warm, a fresh start waiting for the stopped process (started only after `pidof` names it no more, the line with both times; no process before the stop: no wait; one that never goes: refused and not started), the reconnect by mDNS, the manifest's pull, the first-room plan end to end; `frames-bench` over three frames (pushed once, the phone's same SHA-256 passed over, each frame's rows cut and indexed, a changed file refused, too warm before a frame, `--cool-to`); `new-game-through` with three frames at the title and one timed a run (three title runs pulled, nothing sent before the third ended), the `--title-benches` bound (said, and New Game waiting out a title run longer than its timeout), a failed run (the app not stopped, the last status, the files pulled); `worst-capture` with `--at-from` (an earlier `scenes.csv`'s slowest seconds a stage, apart, at their middle, eight a command; `held-worst` and `held-at` left before the start, nothing else sent before the title bench; the frames and `held.tsv` pulled into a manifest `frames-bench` reads; the moments and frames in the summary), a build that refuses `held-worst`, and the GPU fault stop (the run before's GPU driver lines and the loss ladder at the start, the game quit; `--no-gpu-fault-stop`; a pulled log read the same way) |
+| `phone_report` (`tools/test/phone_report_test.py`) | the runs' reader over made-up runs: the CSV's old and paired columns, a header repeated and a shorter copy of a frame, a CSV with no header, each verdict, the signs across frames, a failed run's partial files and `--logs`, the compare's stages, baselines, verdicts and paths, two `frames-bench` runs matched by name with each row's spread, the history, `under` (the seconds under the rate by stage, a still tick left out, the covering frame by the manifest's tick or number and stage, `--fps`, `--near`), the exits |
 | `rc_tools_gate`, `rc_tools_binary` | above |
 
 What no test here can show: the remote on a phone. The window's side is checked by compiling it

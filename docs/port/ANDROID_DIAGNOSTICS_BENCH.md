@@ -605,3 +605,20 @@ from the game's live picture is the history's content (the frame's own picture, 
 before it in play). The motion blur's gather entry branches on its constants and the pixel's place,
 not on the values it reads (`port/shaders/fx_mblur_gather.hlsl`), so the content changes what it
 computes, not how much; the aura's entries were not read for this, so no row is marked either way.
+
+## Held frames: the slow moments of a play-through
+The bench's own picks keep one frame a scene by a fixed rule, and on the Pixel 4 XL those frames
+were not where the slow seconds of a play-through were (the deja vu scene's slowest seconds ran 57
+to 60 ms of GPU time a picture some 200 to 400 ticks after its kept frame). The held frames keep exactly the
+moments asked for, without changing the bench: `held-at STAGE:TICK,...` keeps the frame at named
+Main ticks of named stages, and `held-worst` keeps each stage's slowest picture so far, its score
+the median GPU time of three pictures in a row ([Held frames](ANDROID_REMOTE.md#held-frames):
+the rules, which frame the copy takes when the measured one has left the renderer's ring, what a
+copy costs and when it is made, the memory bound). They are held in memory, written by `held-save`
+to `remote/frames/` with `held.tsv`, and timed later as frame files (above). A held frame is not one
+of the bench's kept frames: the bench's 12 frames a process, its 192 MB, its rows a frame and its
+300 s cap are its own. `tools/phone_run.py run worst-capture` plays the whole play-through with the
+worst mode on and pulls the frames with a `manifest.tsv` that `frames-bench` reads; `--at-from RUN`
+on it or on `frames-capture` turns a run's slowest seconds into moments; `tools/phone_report.py
+under RUN --frames DIR` lists a run's seconds under 30 pictures a second by stage and the frame
+that covers each ([Reading the runs](ANDROID_REMOTE.md#reading-the-runs)).
