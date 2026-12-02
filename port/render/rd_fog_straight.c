@@ -51,10 +51,11 @@ const char *rd__fog_straight_why_text(int why)
 }
 
 static struct {
-    int env;     /* rd__fog_straight_env, read at init */
-    long lost;   /* ICO_LOSS_ROW */
-    int test;    /* 0 not run, 1 passed, 2 failed or not run with a reason */
-    int testing; /* the self-test's replays: 1 its reference (off), 2 its entry (on) */
+    int env;      /* rd__fog_straight_env, read at init */
+    long lost;    /* ICO_LOSS_ROW */
+    int test;     /* 0 not run, 1 passed, 2 failed or not run with a reason */
+    bool offPath; /* not run: the fog's depth path draws no fog_lut_ps key */
+    int testing;  /* the self-test's replays: 1 its reference (off), 2 its entry (on) */
     uint64_t testDrawn;
     char words[200];
     uint64_t taken, seen;
@@ -284,6 +285,8 @@ static void stateNote(void)
                                                 : "RD_FOG_STRAIGHT_DEFAULT 0";
     const char *state = !wanted()         ? "off"
                         : s_fst.test == 1 ? "on"
+                        : s_fst.test == 2 && s_fst.offPath
+                            ? "off, nothing of it on the fog's depth path"
                         : s_fst.test == 2 ? "off, its self-test refused"
                         : !g_rd.hasDevice ? "off, no device"
                                           : "held until its self-test passes";
@@ -548,6 +551,7 @@ static bool fsRun(const RdFrame *f, uint32_t y0, uint8_t *out, size_t size, RhiT
 bool rd__fog_straight_selftest(void)
 {
     s_fst.test = 0;
+    s_fst.offPath = false;
     s_fst.words[0] = '\0';
     if (!g_rd.inited || !g_rd.hasDevice || s_fst.lost > 0 || !wanted()) {
         stateNote(); /* not asked here: nothing made, nothing to check */
@@ -568,6 +572,26 @@ bool rd__fog_straight_selftest(void)
         why =
             "SCENE at 1x, where the fog reads its table at its entries: run again at the next size";
         s_fst.test = 0;
+    } else if (g_rd.fogPath == RD_FOG_LOCAL || g_rd.fogPath == RD_FOG_BUFFER) {
+        /* the depth path chosen before this check (rd_fog_path.c: the fog's
+           own check, then the local probe): its fogs draw fog_lut_local_ps
+           or fog_lut_buffer_ps (rd_pipeline.c rd__fog_plan), which have no
+           form of this entry, with dual-source blending or without.  On
+           the local path a fog the local read does not take (an MSAA
+           epoch, the exact blend, a depth not the colour target's own:
+           rd_replay.c fogLocalFor) draws fog_lut_ps in place, but this
+           check's frame, as a fogged game frame, takes the local read, so
+           its replays drew nothing of the entry and the unit stayed off
+           ("the path did not run"): the same verdict, now with its reason
+           and without the module or the replays.  At a new SCENE size the
+           depth path's check and this one run again (rd_fog_path.c
+           kSceneRerun) */
+        why = g_rd.fogPath == RD_FOG_LOCAL
+                  ? "the fog's depth path is local: its fog drawn by fog_lut_local_ps, of which "
+                    "fog_straight_ps has no form"
+                  : "the fog's depth path is buffer: its fog drawn by fog_lut_buffer_ps, of which "
+                    "fog_straight_ps has no form";
+        s_fst.offPath = true;
     }
     /* its module made here, in its own check: nothing of it existed on the
        device before (the two-pass build alone on a device without
@@ -646,8 +670,10 @@ bool rd__fog_straight_selftest(void)
         snprintf(s_fst.words, sizeof(s_fst.words), "not run: %s", why);
     } else if (bad >= 0) {
         snprintf(s_fst.words, sizeof(s_fst.words),
-                 "failed at texel %ld of the band: %02X%02X%02X%02X for %02X%02X%02X%02X%s", bad,
-                 got[0], got[1], got[2], got[3], want[0], want[1], want[2], want[3],
+                 "failed at texel %ld of the band: %02X%02X%02X%02X for %02X%02X%02X%02X, %llu "
+                 "fog draws by fog_straight_ps%s%s",
+                 bad, got[0], got[1], got[2], got[3], want[0], want[1], want[2], want[3],
+                 (unsigned long long)drawn[1], dual ? "" : "_nodual",
                  s_fst.env == 2 ? ", ICO_RD_FOG_STRAIGHT=sabotage" : "");
     } else {
         s_fst.test = 1;

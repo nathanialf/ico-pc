@@ -5,8 +5,10 @@
 # rd_fog_straight_test (rd_fog_straight): the pure parts and a C mirror of fog_lut_ps's Z against
 # the entry's selects (CPU).  rd_fog_straight_ab (test/rd_fog_straight_ab.cmake): the fixtures of
 # test/fixtures/lists/fog_straight.txt with the entry on (ICO_RD_FOG_STRAIGHT=1) against off (=0)
-# at the Pixel 4 XL's setting without the local read, Enhanced 3x and without dual-source blending,
-# byte for byte, the path ran; rd_fog_straight_sabotage: refused, none drawn by it, the same bytes.
+# at the Pixel 4 XL's setting without the local read, Enhanced 3x and without dual-source blending
+# (in place, on the Mali class, and with the local read: not run, its reason), byte for byte, the
+# path ran; rd_fog_straight_sabotage: refused with the entry drawn in its check, none drawn by it
+# in play, the same bytes.
 # No device: SKIP.
 target_sources(ico_render PRIVATE rd_fog_straight.c)
 

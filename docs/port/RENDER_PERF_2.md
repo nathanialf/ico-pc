@@ -1647,8 +1647,16 @@ and replays a frame of its own on SCENE at its real size and scale twice, `fog_l
 `fog_straight_ps`: 8 x 2 cells of triangles at fog indices 9 to 241 with fractions (the table read
 between two entries, dithered), one cell behind the sprite's Z (0xFFFF8000: the discard), the
 clear's depth 0 between the columns; a band of SCENE's rows across the cells read back after each,
-every byte compared; the second replay must draw the entry. `ICO_RD_FOG_STRAIGHT=sabotage` draws
-its second replay with FBA the other way, so the check must refuse. A C mirror
+every byte compared; the second replay must draw the entry (a failure's words count its draws).
+`ICO_RD_FOG_STRAIGHT=sabotage` draws its second replay with FBA the other way, so the check must
+refuse. Where the depth path chosen before it (the fog's own check, the local probe) is the local
+read or the buffer, the fog draws `fog_lut_local_ps` or `fog_lut_buffer_ps`, of which the entry has
+no form (with dual-source blending or without): the check makes and draws nothing and says `not
+run: the fog's depth path is local: its fog drawn by fog_lut_local_ps, of which fog_straight_ps has
+no form` (or `buffer`), the state `off, nothing of it on the fog's depth path`. A device without
+dual-source blending that has the local read (the tile class, Vulkan, not the subpass read) takes
+that path since the fog's local read counts its `_nodual` build; without the local read (the Mali
+class) its fog reads the depth in place or through its copy and `fog_straight_ps_nodual` draws it. A C mirror
 (`rd_fog_straight_test`) holds the selects to `fog_lut_ps`'s Z and verdict over 2,000,000 depths
 (the top band, past 0xFFFF0000 sprite Zs). Default on where the check passed; off for a start after
 a lost one; in `rd_replay_tool` the check runs only under `ICO_RD_FOG_STRAIGHT`.
