@@ -508,6 +508,8 @@ typedef struct MfOut {
     int largest[MF_ARMS];
     uint64_t differ[MF_ARMS];
     uint8_t got[4], want[4];
+    bool skip
+        [MF_ARMS]; /* a form's arm not drawn: not asked in this build (rd__mblur_forms_selftest) */
 } MfOut;
 
 /* one case, every arm; false with o->why when it could not run */
@@ -554,6 +556,9 @@ static bool mfRun(const MfCase *c, const int sabotage[MF_ARMS], MfOut *o, uint64
     }
     RhiState ss = RHI_STATE_UNDEFINED, cs = RHI_STATE_UNDEFINED, ds = RHI_STATE_UNDEFINED;
     for (uint32_t arm = 0; !o->why && arm < MF_ARMS; arm++) {
+        if (o->skip[arm]) {
+            continue;
+        }
         RhiCommandList cl =
             rd__begin_own_frame(64u * 1024u) ? rhi_begin_commands() : (RhiCommandList){0};
         if (!cl.id) {
@@ -724,6 +729,25 @@ bool rd__mblur_forms_selftest(void)
     for (uint32_t a = 0; a < MF_ARMS; a++) {
         o.bad[a] = -1;
     }
+    /* a release draws only the arms of the forms it asks for (the direct taps
+       alone by default); a release candidate draws every arm, so its bench
+       can turn on a form the start did not ask for */
+    bool anyAsked = false;
+    for (int f = 0; f < F_COUNT; f++) {
+#if defined(ICO_RC_TOOLS) && ICO_RC_TOOLS
+        o.skip[f + 1] = false;
+#else
+        o.skip[f + 1] = !asked(f);
+#endif
+        anyAsked = anyAsked || !o.skip[f + 1];
+    }
+    if (!anyAsked) {
+        for (int f = 0; f < F_COUNT; f++) {
+            snprintf(s_mf.words[f], sizeof(s_mf.words[f]), "not run: no form asked for");
+        }
+        stateNote();
+        return true; /* not asked here: nothing to check */
+    }
     const char *why = NULL;
     uint32_t at = 0;
     int badCase[MF_ARMS] = {-1, -1, -1, -1};
@@ -742,7 +766,11 @@ bool rd__mblur_forms_selftest(void)
     }
     for (int f = 0; f < F_COUNT; f++) {
         const uint32_t arm = (uint32_t)f + 1u;
-        if (why) {
+        if (o.skip[arm]) {
+            s_mf.test[f] = 0;
+            snprintf(s_mf.words[f], sizeof(s_mf.words[f]),
+                     "not run: not asked for (its arm not drawn)");
+        } else if (why) {
             s_mf.test[f] = 2;
             snprintf(s_mf.words[f], sizeof(s_mf.words[f]), "not run: %s, case %s", why,
                      cases[at].name);
