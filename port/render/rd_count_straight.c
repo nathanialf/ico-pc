@@ -332,9 +332,17 @@ static bool cstFail(const char *words)
 {
     s_cst.test = 0;
     snprintf(s_cst.words, sizeof(s_cst.words), "%s", words);
-    rd__log("count straight: off for the run (self-test %s): the shadow count by "
-            "shadow_count_ps",
-            s_cst.words);
+    /* a check that could not run here runs again at a SCENE of a new size
+       (rd_fog_path.c rd__fog_scene_remade): held, not off for the run */
+    if (strncmp(words, "not run", 7) == 0) {
+        rd__log("count straight: held until a SCENE of another size (self-test %s): the shadow "
+                "count by shadow_count_ps until then",
+                s_cst.words);
+    } else {
+        rd__log("count straight: off for the run (self-test %s): the shadow count by "
+                "shadow_count_ps",
+                s_cst.words);
+    }
     return false;
 }
 

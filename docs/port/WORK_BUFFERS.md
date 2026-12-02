@@ -2074,7 +2074,10 @@ compared texel for texel. On in a release and a release candidate behind its sel
 ([TESTING.md](TESTING.md)). The rc bench's row "the shadow count by shadow_count_ps (not its fixed
 window, ...)" draws the other way. Lines: `rd: count straight: on (self-test passed: N texels of
 the count the same as shadow_count_ps's at WxH from TWxTH stencil texels, by
-shadow_count_straight5_ps)`; once `rd: count straight: the shadow count by
+shadow_count_straight5_ps)`, where the check could not run at this SCENE `rd: count straight:
+held until a SCENE of another size (self-test not run: no window holds the scale 5.938 x 2.812):
+...` (it runs again at the next size), on a failed check `rd: count straight: off for the run
+(self-test failed ...)`; once `rd: count straight: the shadow count by
 shadow_count_straight5_ps (3.728 x 3.214 stencil texels a GS pixel, 5 x 5 texels a window), frame
 F (reported once)`; a reason it kept `shadow_count_ps` once each; the 10 s `window: count straight:
 N of M shadow counts by a fixed window (...), K by shadow_count_ps (... off, ... scale, ... form,

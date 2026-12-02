@@ -182,6 +182,10 @@ static struct {
     bool holding; /* the self-test's replays (both arms) */
     bool said[RD_VPM_ENTRIES];
     char why[1700];
+    /* a fault in play (rd__vpm_fault, the render thread) writes its words here and
+       publishes them by faultReady; the window thread's 10 s line reads them, never why */
+    char faultWhy[320];
+    int faultReady;
     uint64_t entries[RD_VPM_ENTRIES], kept[RD_VPM_REASONS];
     uint64_t selfEntries[RD_VPM_ENTRIES], selfKept[RD_VPM_REASONS];
 } s_vpm = {.env = -1, .force = -1, .test = -1};
@@ -192,6 +196,12 @@ static struct {
     uint64_t unmadePics; /* pictures with a pass not made yet */
     uint32_t unmadeLast; /* the last such picture's replay */
 } s_blk;
+
+/* the state's words: a fault's once published, else the start's */
+static const char *whyText(void)
+{
+    return __atomic_load_n(&s_vpm.faultReady, __ATOMIC_ACQUIRE) ? s_vpm.faultWhy : s_vpm.why;
+}
 
 static void blkAdd(uint64_t *v, uint64_t n)
 {
@@ -209,7 +219,7 @@ static void stateLine(void)
             nd ? "; no dual-source blending: their _nodual builds against vu_np_ps_nodual, one "
                  "pass each as today's, no destination read"
                : "",
-            s_vpm.why);
+            whyText());
 }
 
 void rd__vpm_shutdown(void)
@@ -482,9 +492,10 @@ void rd__vpm_fault(const char *what)
     if (s_vpm.state == VPM_OFF) {
         return;
     }
-    s_vpm.state = VPM_OFF;
+    snprintf(s_vpm.faultWhy, sizeof(s_vpm.faultWhy), "off for the run: %.280s", what ? what : "?");
+    __atomic_store_n(&s_vpm.faultReady, 1, __ATOMIC_RELEASE);
+    __atomic_store_n(&s_vpm.state, VPM_OFF, __ATOMIC_RELEASE);
     s_vpm.faulted = true;
-    snprintf(s_vpm.why, sizeof(s_vpm.why), "off for the run: %.280s", what ? what : "?");
     stateLine();
 }
 
@@ -590,11 +601,12 @@ void rd__vpm_line(void)
         snprintf(late, sizeof(late), " | a pass not made yet in %llu pictures, the last replay %u",
                  (unsigned long long)unmadePics, unmadeLast);
     }
+    const bool on = __atomic_load_n(&s_vpm.state, __ATOMIC_ACQUIRE) == VPM_ON;
     fprintf(stderr,
             "window: vu pm: %llu of %llu pictures drew additive or subtractive VU passes through "
             "the lean entries, %.1f passes a picture (%s) | kept on vu_np_ps (passes): %s%s%s%s\n",
             (unsigned long long)pics, (unsigned long long)n, total, ent, kept, late,
-            s_vpm.state == VPM_ON ? "" : " | off: ", s_vpm.state == VPM_ON ? "" : s_vpm.why);
+            on ? "" : " | off: ", on ? "" : whyText());
 }
 
 int rd__vpm_stats_text(char *out, size_t cap)
@@ -605,7 +617,7 @@ int rd__vpm_stats_text(char *out, size_t cap)
     return snprintf(out, cap,
                     "vu pm: %s | %.0f premultiplied passes through the lean entries (%s) | kept on "
                     "vu_np_ps: %s",
-                    s_vpm.why, total, ent, kept);
+                    whyText(), total, ent, kept);
 }
 
 /* ------------------------------------------------------------ the self-test

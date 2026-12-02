@@ -174,6 +174,10 @@ static struct {
     bool holding; /* the self-test's replays (every arm) */
     bool said[RD_VEZ_ENTRIES];
     char why[1500];
+    /* a fault in play (rd__vez_fault, the render thread) writes its words here and
+       publishes them by faultReady; the window thread's 10 s line reads them, never why */
+    char faultWhy[320];
+    int faultReady;
     uint64_t entries[RD_VEZ_ENTRIES], kept[RD_VEZ_REASONS];
     uint64_t selfEntries[RD_VEZ_ENTRIES], selfKept[RD_VEZ_REASONS];
 } s_vez = {.env = -1, .force = -1, .test = -1};
@@ -185,6 +189,12 @@ static struct {
     uint32_t unmadeLast;
 } s_blk;
 
+/* the state's words: a fault's once published, else the start's */
+static const char *whyText(void)
+{
+    return __atomic_load_n(&s_vez.faultReady, __ATOMIC_ACQUIRE) ? s_vez.faultWhy : s_vez.why;
+}
+
 static void blkAdd(uint64_t *v, uint64_t n)
 {
     __atomic_fetch_add(v, n, __ATOMIC_RELAXED);
@@ -195,7 +205,7 @@ static void stateLine(void)
     rd__log("vu early: the VU passes with a discard (the s, a and b forms of vu_np_pm*_ps, "
             "vu_pm*_lod_*_ps and vu_np_lean_*_ps) by early twins (vu_early_*_ps: the depth test "
             "before the pixel) where the pass writes no depth and no stencil: %s",
-            s_vez.why);
+            whyText());
 }
 
 void rd__vez_shutdown(void)
@@ -469,9 +479,10 @@ void rd__vez_fault(const char *what)
     if (s_vez.state == VEZ_OFF) {
         return;
     }
-    s_vez.state = VEZ_OFF;
+    snprintf(s_vez.faultWhy, sizeof(s_vez.faultWhy), "off for the run: %.280s", what ? what : "?");
+    __atomic_store_n(&s_vez.faultReady, 1, __ATOMIC_RELEASE);
+    __atomic_store_n(&s_vez.state, VEZ_OFF, __ATOMIC_RELEASE);
     s_vez.faulted = true;
-    snprintf(s_vez.why, sizeof(s_vez.why), "off for the run: %.280s", what ? what : "?");
     stateLine();
 }
 
@@ -579,12 +590,13 @@ void rd__vez_line(void)
         snprintf(late, sizeof(late), " | a pass not made yet in %llu pictures, the last replay %u",
                  (unsigned long long)unmadePics, unmadeLast);
     }
+    const bool on = __atomic_load_n(&s_vez.state, __ATOMIC_ACQUIRE) == VEZ_ON;
     fprintf(stderr,
             "window: vu early: %llu of %llu pictures drew VU passes with a discard by their early "
             "twins (the depth test before the pixel), %.1f passes a picture (%s) | kept on the "
             "lean and premultiplied entries, the depth test after the pixel (passes): %s%s%s%s\n",
             (unsigned long long)pics, (unsigned long long)n, total, ent, kept, late,
-            s_vez.state == VEZ_ON ? "" : " | off: ", s_vez.state == VEZ_ON ? "" : s_vez.why);
+            on ? "" : " | off: ", on ? "" : whyText());
 }
 
 int rd__vez_stats_text(char *out, size_t cap)
@@ -595,7 +607,7 @@ int rd__vez_stats_text(char *out, size_t cap)
     return snprintf(out, cap,
                     "vu early: %.0f passes through the early twins (%s) | kept on the lean and "
                     "premultiplied entries: %s | %s",
-                    total, ent, kept, s_vez.why);
+                    total, ent, kept, whyText());
 }
 
 /* ------------------------------------------------------------ the self-test

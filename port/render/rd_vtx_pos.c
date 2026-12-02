@@ -181,7 +181,8 @@ void rd__vtx_pos_totals(uint64_t *posDraws, uint64_t *gridDraws)
 
 void rd__vtx_pos_consider(RdMeshRec *m)
 {
-    if (m == NULL || !m->vu || m->posTried || m->transient || !rd__vtx_pos_asked()) {
+    if (m == NULL || !m->vu || m->posTried || m->transient || !rd__vtx_pos_on()) {
+        /* (on: asked and not refused by its start-up check, nor turned off by the bench) */
         return;
     }
     m->posTried = 1;
@@ -225,7 +226,7 @@ uint64_t rd__vtx_pos_ring_bytes(const RdMeshRec *m)
         return 0;
     }
     uint32_t q = m->posQw;
-    if (q == 0u && !m->posTried && !m->transient && rd__vtx_pos_asked()) {
+    if (q == 0u && !m->posTried && !m->transient && rd__vtx_pos_on()) {
         q = rd_vtx_pos_qw_of(m->qwPerVertex); /* the upload may make it */
     }
     return q ? rd_vtx_pos_bytes(m->vertexCount, q) + 16u : 0u;

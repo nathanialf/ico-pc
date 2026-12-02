@@ -455,6 +455,14 @@ static uint32_t sceneId(void)
 
 /* ----------------------------------------------------------------- proof */
 
+/* the proof runs only where its verdicts can be read: held (the self-test's
+   replays) or on; off (a release's default, a failed check, the loss ladder)
+   nothing reads them, so nothing is scanned (valid stays false) */
+static bool scanning(void)
+{
+    return s_zc.state != ZC_OFF;
+}
+
 void rd__zc_scan_begin(const RdFrame *f)
 {
     (void)f;
@@ -476,6 +484,9 @@ static void closeOpen(uint8_t why)
 void rd__zc_scan_cmd(const RdFrame *f, const RdCmd *c, const RdStateBlock *st, bool state,
                      uint32_t ord, int l)
 {
+    if (!scanning()) {
+        return;
+    }
     if (c->type == RDC_UPSCALE_POINT) {
         closeOpen(RD_ADROP_WHY_UNKNOWN); /* a state command that reads SCENE (rd_upscale.h) */
         return;
@@ -518,6 +529,9 @@ void rd__zc_scan_cmd(const RdFrame *f, const RdCmd *c, const RdStateBlock *st, b
 
 void rd__zc_scan_end(void)
 {
+    if (!scanning()) {
+        return;
+    }
     closeOpen(g_rdWin.first ? RD_ADROP_WHY_WINDOW : RD_ADROP_WHY_END);
     if (g_rdWin.first) {
         for (uint32_t i = 0; i < s_zc.n; i++) {
