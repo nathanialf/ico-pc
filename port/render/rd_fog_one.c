@@ -172,6 +172,11 @@ bool rd__fog_fill_on(void)
     return wanted() && modules() && readyTest() == 1;
 }
 
+bool rd__fog_fill_possible(void)
+{
+    return modules();
+}
+
 RdPipeKeyInt rd__fog_fill_twin(const RdPipeKeyInt *k)
 {
     RdPipeKeyInt t = *k;
