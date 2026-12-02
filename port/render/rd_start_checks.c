@@ -62,6 +62,7 @@
 #include "rd_aa0_pairs.h"
 #include "rd_aa0_quads.h"
 #include "rd_fog_one.h"
+#include "rd_glow_box.h"
 
 /* the units: a unit's checks share its name's pointer (the two-way line is
  * the lean entries' own) */
@@ -180,6 +181,8 @@ static const CheckEntry kChecks[RD_CHECK_COUNT] = {
                                false},
     [RD_CHECK_ONEPASS_SCREEN] = {"one-pass screen", NULL, rd__ops_check,
                                  "the one-pass blend's screen draws' and fog's pairs", false},
+    [RD_CHECK_GLOW_BOX] = {"glow box", NULL, rd__glow_box_selftest,
+                           "the glow's reduction in two passes", false},
 };
 
 /* the units' own modules by name: an entry ending in '_' a prefix, else the

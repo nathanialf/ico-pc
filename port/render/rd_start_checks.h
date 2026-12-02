@@ -138,6 +138,9 @@ typedef enum RdCheckId {
     RD_CHECK_ONEPASS_SCREEN, /* the one-pass blend's screen draws' and fog's pairs on the device
                                 (rd_onepass_check.c): the VU check's verdict, the fog's depth
                                 path and every screen entry's check before it, on SCENE */
+    RD_CHECK_GLOW_BOX,       /* the glow's WORK2 into WORK0 in two passes (rd_glow_box.c): the
+                                rows pass's entries' after (rd_aura_rows.c), its own textures,
+                                at SCENE's own size and scale (run again at a new one) */
     RD_CHECK_COUNT
 } RdCheckId;
 

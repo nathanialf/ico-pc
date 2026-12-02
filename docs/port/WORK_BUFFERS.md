@@ -2208,17 +2208,27 @@ read through that box, so `rd_glow_box.c` lets the path take the glow's WORK2 in
 (WORK0 checked as FEED128 is), with a ROWBOX of its own (408 x 1440 on the phone, 4.5 MB) so the
 aura's and the glow's never remake each other's: 587,520 ROWBOX texels of 16 loads and 52,224 WORK0
 texels of about 12 row reads, one pass more. On in a release candidate (`RD_GLOW_BOX_DEFAULT`), off
-in a release and for a start after a lost one; `ICO_RD_GLOW_BOX=0|1|sabotage`
-([TESTING.md](TESTING.md)); no start-up check of its own (the aura's two passes have none: integer
-arithmetic, proven; the rows' fixed window has `aura rows`). The rc bench's row "the glow's WORK2
+in a release and for a start after a lost one; `ICO_RD_GLOW_BOX=0|1|sabotage|checksabotage`
+([TESTING.md](TESTING.md)). Asked for, it is held until its own start-up check passed
+(`rd__glow_box_selftest`, `glow box` in the checks' order, run again at a new SCENE size): the
+aura's two passes are on only on the tile-based classes, so on desktop Vulkan, D3D12, D3D11 and
+OpenGL the integer ROWBOX and its integer read back had never been drawn in play. The check draws a
+random RGBA8 source into an RGBA8 destination at scale 1 three times (the one-pass reduction by
+`fx_sprite_ps`; the rows pass as `rd_aura_box.c` picks it into a ROWBOX, then `fx_aura_sum_ps`; the
+one pass again, which must give its own bytes twice) and compares the two forms texel for texel, at
+SCENE's own GS frame, texels, scale and Full pixel crop (left out at 1x) and at 2x. A difference:
+off for the run (`rd: glow box: off for the run (self-test failed at texel ...)`); a case it could
+not draw: held, "not run", never "failed" (`rd: glow box: held (self-test not run: ...)`), tried
+again at the next SCENE size; passed: `rd: glow box: on (self-test passed: N texels of WORK0 the
+same ...)`. The rc bench's row "the glow's WORK2
 into WORK0 in one pass (not two: its rows into ROWBOX, then their sum)" draws the other way. Lines:
 `rd: glow box: on (...)` at the first glow read, `rd: glow box: ROWBOX 408x1440 made (RGBA16 UINT,
 4.5 MB)`, once `rd: glow box: the glow's WORK2 into WORK0 in two passes (ROWBOX WxH, then WORK0's
 sum), frame F (reported once)`, a reason it kept one pass once each; the 10 s `window: glow box: N
 of M glow reductions in two passes (ROWBOX WxH), K in one (...)`; `--stats`: `stats: glow box on|off:
 N glow reductions in two passes, K in one (...)`. The rows' entry is counted on the aura rows' line
-too (`window: aura rows: ...`). Tests: `rd_glow_box_ab`, `rd_glow_box_sabotage`
-([TESTING_PROGRAMS_RENDER.md](TESTING_PROGRAMS_RENDER.md)).
+too (`window: aura rows: ...`). Tests: `rd_glow_box_ab`, `rd_glow_box_sabotage`,
+`rd_glow_box_checksabotage` ([TESTING_PROGRAMS_RENDER.md](TESTING_PROGRAMS_RENDER.md)).
 
 ## The glow's rows over the lamps' band
 
