@@ -1996,7 +1996,7 @@ The DATE snapshot or stencil set-up keeps the box: a composite reads it only whe
 
 **What it adds.** No pass, no shader, no instancing, no readback: the count's draw and each
 composite's become at most 8 scissored draws of the same vertices (3 vertices for the count, 6 for
-a composite's sprite), at most 32 draws more a picture; on the CPU a box and a grid mark a volume
+a composite's sprite), at most 28 draws more a picture (7 for the count, 7 for each of the three composites); on the CPU a box and a grid mark a volume
 triangle and a dynamic programme over at most 512 tile lines a count and a composite.
 
 **What it can cut, on the Pixel 4 XL's worst frames** (a model of the design over the dumps' list
