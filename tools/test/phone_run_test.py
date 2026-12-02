@@ -1470,10 +1470,13 @@ def case_release(root):
     ok(rc == 2 and "a release candidate: release-check is for a release" in last and
        not f.get()["release"].get("keys"), "an rc's version refused, no key sent: %r" % last)
     # the menu with New Game alone: one confirm
-    put(boot=REL_BOOT[:3] + ["ico_pc: [100.6 s] menu screen 55 -> 13"])
+    put(boot=REL_BOOT[:3] + ["ico_pc: [100.6 s] menu screen 55 -> 13"],
+        head=REL_HEAD[:-1] + ["ico_pc: playing SCES-50760 (the European disc), boot file "
+                              "SCES_507.60"])
     rc, text, last = run(apk)
     ok(rc == 0 and [k for k, _ in f.get()["release"]["keys"]] == [62, 62, 66],
-       "New Game alone: confirm, confirm, start (%d): %s" % (rc, f.get()["release"]["keys"]))
+       "New Game alone: confirm, confirm, start; the disc from the start's playing line "
+       "(%d): %s" % (rc, f.get()["release"]["keys"]))
     # the disc tables the drive reads, from the repository
     t = {x["slug"]: x for x in pr.region_tables()}
     ok(t["pal"]["layout_title_continue"] == 12 and t["pal"]["pad_confirm"] == 0x40 and

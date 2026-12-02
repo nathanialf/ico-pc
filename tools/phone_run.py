@@ -2076,9 +2076,11 @@ REGION_FIELDS = ("boot_elf", "stage_title", "pad_confirm", "pad_back", "layout_t
                  "layout_title_new", "layout_vibe", "layout_scene", "layout_mc_files",
                  "layout_load_files", "layout_load")
 # the log's lines the drive reads (port/platform/trace_host.c's milestones,
-# port/ui/settings_newgame.c's New Game screen, the disc's tables line)
+# port/ui/settings_newgame.c's New Game screen, the disc's boot file: the
+# start's `ico_pc: playing` line, else the game journal's tables line)
 DRIVE_LINES = (r"stage_no -?[0-9]+ -> |menu screen -?[0-9]+ -> |^newgame: |"
-               r"^game: value disc_tables: |^ico_pc: version |^ico_pc: started ")
+               r"^game: value disc_tables: |^ico_pc: playing |^ico_pc: version |"
+               r"^ico_pc: started ")
 RC_LABEL = re.compile(r"-rc[0-9]+")
 
 
@@ -2142,6 +2144,8 @@ class LogState:
                 self.opened += 1
             elif line.startswith("newgame: start"):
                 self.started_ng += 1
+            elif line.startswith("ico_pc: playing ") and "boot file " in line:
+                self.boot_elf = line.split("boot file ", 1)[1].split()[0].strip(",;")
             elif line.startswith("game: value disc_tables: ") and self.boot_elf is None:
                 m = re.search(r"read from (\S+) on ", line)
                 self.boot_elf = m.group(1) if m else None
