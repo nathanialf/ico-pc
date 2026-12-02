@@ -3090,6 +3090,17 @@ int main(int argc, char **argv)
         if (getenv("ICO_RD_AURA_ALPHA") != NULL) {
             (void)rd__aura_alpha_selftest();
         }
+        /* the motion blur's inside by its table and the depth copied
+         * without its stencil where ICO_RD_MBLUR_AXIS and ICO_RD_DEPTH_ALONE
+         * ask (the game runs both with rd_fog_selftest's checks; each is
+         * held until it passes, so without this their A/Bs stayed "self-test
+         * not run" and drew nothing) */
+        if (getenv("ICO_RD_MBLUR_AXIS") != NULL) {
+            (void)rd__mblur_axis_selftest();
+        }
+        if (getenv("ICO_RD_DEPTH_ALONE") != NULL) {
+            (void)rd__depth_alone_selftest();
+        }
         /* the rate card, as the window runs it after the fog's self-test
            (rd_ratecard.h: only under ICO_RD_RATECARD=1 or a results file) */
         rd_rate_card();
