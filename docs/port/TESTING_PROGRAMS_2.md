@@ -748,15 +748,27 @@ page's do ([Reading the entries](TESTING_PROGRAMS.md#reading-the-entries)).
 
 - `rd_release_mali_gate.cmake` (`rd_release_mali_gate`; `rd_onepass.cmake`, label `mali`): the
   release's defaults on a device without dual-source blending (the Mali's class:
-  `ICO_VK_FAKE_LIMITS=mali ICO_VK_FAKE_NO_DST=1 ICO_VK_FAKE_NO_DUAL=1 ICO_VK_FAKE_NO_DYNAMIC=1`, the
-  native draw off in both arms) against every renderer unit the previous release did not have off (each unit's
-  switch at 0), over the fixtures of `port/render/test/fixtures/lists/release_mali.txt` at 1x and at
-  Enhanced 2x, presented at 1612x720, both arms `rd_replay_tool --game-selftests --repeat 3
-  --pass-dump --stats` (the one-pass blend chosen by its own device check, its install mark under
-  the test's folder): the one-pass blend on in both, the release's pairs in one pass at least the
-  base's, its draws drawn twice at most the base's, its render passes at most the base's plus the
-  two-step units' own (the softening's AA0 rows, the glow's reduction in two passes), every target
-  byte for byte, and a pair in one pass over the list. No device: SKIP.
+  `ICO_VK_FAKE_LIMITS=mali ICO_VK_FAKE_NO_DST=1 ICO_VK_FAKE_NO_DUAL=1 ICO_VK_FAKE_NO_DYNAMIC=1`,
+  its swapchain turned 90 degrees as the reporter's, `ICO_VK_FAKE_TRANSFORM=90`) against every
+  renderer unit the previous release did not have (each unit's switch at 0, the native draw's
+  too), over the fixtures of `port/render/test/fixtures/lists/release_mali.txt` at 1x, at
+  Enhanced 2x and at Enhanced at the window's size with full height, presented at 1612x720, every
+  arm `rd_replay_tool --game-selftests --repeat 3 --pass-dump --stats` (the one-pass blend chosen
+  by its own device check, its install mark under the test's folder). Arms: base (every new unit
+  off), exact (the release's defaults with the four units held to gates of their own off:
+  `ICO_RD_NATIVE_DRAW=0 ICO_RD_TURN_ALL=0 ICO_RD_SOFT_FOLD=0 ICO_RD_AA0_PAIRS=0`), release (no
+  switch), and one arm a gated unit with only that one on (the native draw at every setting, the
+  one-pass present at 1x, the softening in the reduction and the softening's pairs at the
+  window's size). Asserts: the one-pass blend on in base and release, the release's pairs in one
+  pass at least the base's, its draws drawn twice at most the base's, its render passes at most
+  the base's plus the two-step units' own (the softening's AA0 rows, the glow's reduction in two
+  passes); exact against base every target byte for byte; each gated unit's arm against exact by
+  its own gate on the targets it touches (the native draw every target by its "looks the same"
+  gate from `rd_native.h`; the one-pass present the presented picture by `rd_turn_all.h`'s gate;
+  the softening in the reduction SCENE, DISPLAY and the presented picture within
+  `RD_SOFT_FOLD_TINT_LEVELS`; the softening's pairs AA0 within `RD_A0P_GATE_LEVELS`, the targets
+  drawn from it after said, not gated), every other target byte for byte, its start-up check
+  passed; a pair in one pass and a native draw over the list. No device: SKIP.
 - The one-pass blend's proven cuts (`rd_onepass_test.c`'s `cuts`, `rd_onepass`; the device check's
   proven-cut frame through `rd_vuprepass_selftest_onepass`, `_onepass_dynamic` and
   `_onepass_provencut`, `rd_onepass.cmake`; entries in

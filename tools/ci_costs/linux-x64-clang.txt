@@ -1620,4 +1620,4 @@ rd_shadow_rects_selftest_stencil 8.64  # estimate: SHADOW9, never run: rd_shadow
 rd_shadow_rects_sabotage 4.32  # estimate: SHADOW9, never run: rd_snap_tile_sabotage's
 rd_shadow_rects_ab 206.62  # estimate: SHADOW9, never run: rd_snap_tile_ab's (5 fixtures, one setting, --repeat 2)
 rd_shadow_rects_ab_sabotage 206.62  # estimate: SHADOW9, never run: rd_shadow_rects_ab's
-rd_release_mali_gate 300.10  # estimate: rd_onepass_ab x 5 (20 runs against its 12, each through the game self-tests and --repeat 3; not run here)
+rd_release_mali_gate 1125.38  # estimate: REL1's 300.10 x 75/20 (75 runs against its 20: three settings, five to six arms each, each through the game self-tests and --repeat 3; not run here)
