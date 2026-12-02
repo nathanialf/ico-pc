@@ -20,6 +20,21 @@
 #include "rd_fx_blend.h"
 #include "shader_consts.h"
 
+/* setenv for the tests: the mingw C runtime has _putenv_s instead (an
+   empty value removes the variable there; NULL removes it on both). */
+static void testSetEnv(const char *name, const char *value)
+{
+#ifdef _WIN32
+    (void)_putenv_s(name, value ? value : "");
+#else
+    if (value) {
+        (void)setenv(name, value, 1);
+    } else {
+        (void)unsetenv(name);
+    }
+#endif
+}
+
 static int failures;
 #define CHECK(cond)                                                                                \
     do {                                                                                           \
@@ -111,8 +126,8 @@ static void testGate(void)
 
 static void testKeysAndCounts(void)
 {
-    unsetenv("ICO_LOSS_ROW");
-    unsetenv("ICO_RD_FX_BLEND");
+    testSetEnv("ICO_LOSS_ROW", NULL);
+    testSetEnv("ICO_RD_FX_BLEND", NULL);
     rd__fx_blend_init(); /* no device: no module */
     RdPipeKeyInt set[8];
     memset(set, 0, sizeof(set));
@@ -145,20 +160,20 @@ static void testKeysAndCounts(void)
     rd__fx_blend_counts(&taken, &seen, &why);
     CHECK(taken == 0 && seen == 1 && why == RD_FX_BLEND_WHY_MODULE);
     CHECK(!rd__fx_blend_on());
-    setenv("ICO_LOSS_ROW", "2", 1);
+    testSetEnv("ICO_LOSS_ROW", "2");
     rd__fx_blend_init();
     use = &k;
     (void)rd__fx_blend_pipe(&cb, &k, general, &spec, &use);
     rd__fx_blend_counts(&taken, &seen, &why);
     CHECK(seen == 1 && why == RD_FX_BLEND_WHY_OFF);
-    unsetenv("ICO_LOSS_ROW");
-    setenv("ICO_RD_FX_BLEND", "0", 1);
+    testSetEnv("ICO_LOSS_ROW", NULL);
+    testSetEnv("ICO_RD_FX_BLEND", "0");
     rd__fx_blend_init();
     use = &k;
     (void)rd__fx_blend_pipe(&cb, &k, general, &spec, &use);
     rd__fx_blend_counts(&taken, &seen, &why);
     CHECK(seen == 1 && why == RD_FX_BLEND_WHY_OFF);
-    unsetenv("ICO_RD_FX_BLEND");
+    testSetEnv("ICO_RD_FX_BLEND", NULL);
     rd__fx_blend_init();
     rd__fx_blend_force(0);
     use = &k;

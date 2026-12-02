@@ -35,6 +35,21 @@
 #include "rd_nodiscard.h"
 #include "shader_consts.h"
 
+/* setenv for the tests: the mingw C runtime has _putenv_s instead (an
+   empty value removes the variable there; NULL removes it on both). */
+static void testSetEnv(const char *name, const char *value)
+{
+#ifdef _WIN32
+    (void)_putenv_s(name, value ? value : "");
+#else
+    if (value) {
+        (void)setenv(name, value, 1);
+    } else {
+        (void)unsetenv(name);
+    }
+#endif
+}
+
 static int failures;
 #define CHECK(cond)                                                                                \
     do {                                                                                           \
@@ -62,21 +77,21 @@ static void testTiler(void)
     CHECK(rd__fog_tiler_env("") == -1);
     CHECK(rd__fog_tiler_env("0") == 0);
     CHECK(rd__fog_tiler_env("1") == 1);
-    unsetenv("ICO_RD_FOG_TILER");
-    unsetenv("ICO_LOSS_ROW");
+    testSetEnv("ICO_RD_FOG_TILER", NULL);
+    testSetEnv("ICO_LOSS_ROW", NULL);
     rd__fog_tiler_reset();
     CHECK(rd__fog_tiler_inplace());
     CHECK(strstr(rd__fog_tiler_words(), "in place first") != NULL);
-    setenv("ICO_RD_FOG_TILER", "0", 1);
+    testSetEnv("ICO_RD_FOG_TILER", "0");
     rd__fog_tiler_reset();
     CHECK(!rd__fog_tiler_inplace());
     CHECK(strstr(rd__fog_tiler_words(), "ICO_RD_FOG_TILER=0") != NULL);
-    unsetenv("ICO_RD_FOG_TILER");
-    setenv("ICO_LOSS_ROW", "2", 1);
+    testSetEnv("ICO_RD_FOG_TILER", NULL);
+    testSetEnv("ICO_LOSS_ROW", "2");
     rd__fog_tiler_reset();
     CHECK(!rd__fog_tiler_inplace());
     CHECK(strstr(rd__fog_tiler_words(), "the loss ladder") != NULL);
-    unsetenv("ICO_LOSS_ROW");
+    testSetEnv("ICO_LOSS_ROW", NULL);
     rd__fog_tiler_reset();
     CHECK(rd__fog_tiler_inplace());
 }
@@ -163,8 +178,8 @@ static void testKeys(void)
     nk = rd__add_pipe_key(keys, 16, nk, &other);
     const RhiShader keep = g_rd.fs[RD_FS_FOG_CRACK], keepNd = g_rd.fsNoDual[RD_FS_FOG_CRACK];
     /* the switch on, no module: none */
-    setenv("ICO_RD_FOG_FILL", "1", 1);
-    unsetenv("ICO_LOSS_ROW");
+    testSetEnv("ICO_RD_FOG_FILL", "1");
+    testSetEnv("ICO_LOSS_ROW", NULL);
     rd__fog_fill_init();
     CHECK(rd__fog_fill_keys(keys, 16, nk, nk) == nk);
     /* the module (a stand-in id): one twin a fog key, once */
@@ -196,7 +211,7 @@ static void testKeys(void)
     CHECK(rt == 0u && rs == 1u);
     rd__fog_fill_line(); /* the 10 s line of the one fog */
     /* a lost start: off, no key */
-    setenv("ICO_LOSS_ROW", "1", 1);
+    testSetEnv("ICO_LOSS_ROW", "1");
     rd__fog_fill_init();
     g_rd.fs[RD_FS_FOG_CRACK].id = 0x7F000021u;
     g_rd.fsNoDual[RD_FS_FOG_CRACK].id = 0x7F000022u;
@@ -205,22 +220,22 @@ static void testKeys(void)
     rd__fog_fill_counts(&t, &s, &w);
     CHECK(t == 0u && s == 1u && w == RD_FOG_FILL_WHY_OFF);
     /* no target: the path's reason before the test's */
-    unsetenv("ICO_LOSS_ROW");
+    testSetEnv("ICO_LOSS_ROW", NULL);
     rd__fog_fill_init();
     g_rd.fs[RD_FS_FOG_CRACK].id = 0x7F000021u;
     g_rd.fsNoDual[RD_FS_FOG_CRACK].id = 0x7F000022u;
     CHECK(!rd__fog_fill_take(NULL, NULL, NULL, false, dp, n, aux));
     rd__fog_fill_counts(&t, &s, &w);
     CHECK(t == 0u && s == 1u && w == RD_FOG_FILL_WHY_PATH);
-    unsetenv("ICO_LOSS_ROW");
+    testSetEnv("ICO_LOSS_ROW", NULL);
     /* the switch off: none */
-    setenv("ICO_RD_FOG_FILL", "0", 1);
+    testSetEnv("ICO_RD_FOG_FILL", "0");
     rd__fog_fill_init();
     g_rd.fs[RD_FS_FOG_CRACK].id = 0x7F000021u;
     CHECK(rd__fog_fill_keys(keys, 16, nk, nk) == nk);
     /* unset: the default, off everywhere; a release candidate's build makes
        the twins for the self-test and the bench's row */
-    unsetenv("ICO_RD_FOG_FILL");
+    testSetEnv("ICO_RD_FOG_FILL", NULL);
     rd__fog_fill_init();
     g_rd.fs[RD_FS_FOG_CRACK].id = 0x7F000021u;
     g_rd.fsNoDual[RD_FS_FOG_CRACK].id = 0x7F000022u;

@@ -18,6 +18,21 @@
 #include "rd_reduce_hw.h"
 #include "shader_consts.h"
 
+/* setenv for the tests: the mingw C runtime has _putenv_s instead (an
+   empty value removes the variable there; NULL removes it on both). */
+static void testSetEnv(const char *name, const char *value)
+{
+#ifdef _WIN32
+    (void)_putenv_s(name, value ? value : "");
+#else
+    if (value) {
+        (void)setenv(name, value, 1);
+    } else {
+        (void)unsetenv(name);
+    }
+#endif
+}
+
 static int failures;
 #define CHECK(cond)                                                                                \
     do {                                                                                           \
@@ -139,14 +154,14 @@ static void testKeysAndNote(void)
     CHECK(taken == 0 && seen == 1 && why == RD_REDUCE_HW_WHY_MODULE);
     CHECK(!rd__reduce_hw_on());
     /* the loss ladder: off for the start, counted as off */
-    setenv("ICO_LOSS_ROW", "1", 1);
+    testSetEnv("ICO_LOSS_ROW", "1");
     rd__reduce_hw_init();
     rd__reduce_hw_begin();
     rd__reduce_hw_note(&k, &cb);
     rd__reduce_hw_end();
     rd__reduce_hw_counts(&taken, &seen, &why);
     CHECK(seen == 1 && taken == 0 && why == RD_REDUCE_HW_WHY_OFF);
-    unsetenv("ICO_LOSS_ROW");
+    testSetEnv("ICO_LOSS_ROW", NULL);
     rd__reduce_hw_init();
     printf("  keys, note, turn and the loss rung checked\n");
 }

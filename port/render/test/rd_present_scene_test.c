@@ -51,6 +51,21 @@
 #include "rd_replay.h"
 #include "../../test/ico_check.h"
 
+/* setenv for the tests: the mingw C runtime has _putenv_s instead (an
+   empty value removes the variable there; NULL removes it on both). */
+static void testSetEnv(const char *name, const char *value)
+{
+#ifdef _WIN32
+    (void)_putenv_s(name, value ? value : "");
+#else
+    if (value) {
+        (void)setenv(name, value, 1);
+    } else {
+        (void)unsetenv(name);
+    }
+#endif
+}
+
 /* ------------------------------------------------------------------ axis */
 
 /* the reduction's hardware pair (rd_post.c reductionSprite, its mirrored
@@ -364,19 +379,19 @@ static void checkDefault(void)
     }
     const bool keep = g_rd.profile.presentScene;
     rd__present_scene_force(-1);
-    unsetenv("ICO_LOSS_ROW");
+    testSetEnv("ICO_LOSS_ROW", NULL);
     rd__present_scene_init();
     g_rd.profile.presentScene = false;
     CHECK(!rd__present_scene_on(), "default: on without the device table's row");
     g_rd.profile.presentScene = true;
     CHECK(rd__present_scene_on(), "default: off with the device table's row");
-    setenv("ICO_LOSS_ROW", "1", 1);
+    testSetEnv("ICO_LOSS_ROW", "1");
     rd__present_scene_init();
     CHECK(!rd__present_scene_on(), "default: on for a start after a lost one");
     rd__present_scene_force(1);
     CHECK(!rd__present_scene_on(), "default: the bench's force over the loss ladder");
     rd__present_scene_force(-1);
-    unsetenv("ICO_LOSS_ROW");
+    testSetEnv("ICO_LOSS_ROW", NULL);
     rd__present_scene_init();
     CHECK(rd__present_scene_on(), "default: not on again on the next start");
     rd__present_scene_force(0);

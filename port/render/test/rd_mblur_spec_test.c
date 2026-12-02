@@ -16,6 +16,21 @@
 #include "rd_mblur_spec.h"
 #include "shader_consts.h"
 
+/* setenv for the tests: the mingw C runtime has _putenv_s instead (an
+   empty value removes the variable there; NULL removes it on both). */
+static void testSetEnv(const char *name, const char *value)
+{
+#ifdef _WIN32
+    (void)_putenv_s(name, value ? value : "");
+#else
+    if (value) {
+        (void)setenv(name, value, 1);
+    } else {
+        (void)unsetenv(name);
+    }
+#endif
+}
+
 static int failures;
 #define CHECK(cond)                                                                                \
     do {                                                                                           \
@@ -100,12 +115,12 @@ static void testKeysAndPipe(void)
     rd__mblur_spec_counts(&taken, &seen, &why);
     CHECK(seen == 1);
     CHECK(!rd__mblur_spec_on());
-    setenv("ICO_LOSS_ROW", "1", 1);
+    testSetEnv("ICO_LOSS_ROW", "1");
     rd__mblur_spec_init();
     (void)rd__mblur_spec_pipe(&cb, RD_POST_MOTION_BLUR, &k, g, &spec, &use);
     rd__mblur_spec_counts(&taken, &seen, &why);
     CHECK(seen == 1 && taken == 0 && why == RD_MBLUR_SPEC_WHY_OFF);
-    unsetenv("ICO_LOSS_ROW");
+    testSetEnv("ICO_LOSS_ROW", NULL);
     rd__mblur_spec_init();
     printf("  keys, the draw's counting and the loss rung checked\n");
 }

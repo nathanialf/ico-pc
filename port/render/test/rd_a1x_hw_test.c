@@ -24,6 +24,21 @@
 #include "rd_reduce_hw.h"
 #include "shader_consts.h"
 
+/* setenv for the tests: the mingw C runtime has _putenv_s instead (an
+   empty value removes the variable there; NULL removes it on both). */
+static void testSetEnv(const char *name, const char *value)
+{
+#ifdef _WIN32
+    (void)_putenv_s(name, value ? value : "");
+#else
+    if (value) {
+        (void)setenv(name, value, 1);
+    } else {
+        (void)unsetenv(name);
+    }
+#endif
+}
+
 static int failures;
 #define CHECK(cond)                                                                                \
     do {                                                                                           \
@@ -167,8 +182,8 @@ static void testNote(void)
     int why = -1;
     /* no device: the module is not made, so a draw above 1x is seen and kept
      * for that; one not above 1x is not this entry's */
-    unsetenv("ICO_LOSS_ROW");
-    unsetenv("ICO_RD_A1X_HW");
+    testSetEnv("ICO_LOSS_ROW", NULL);
+    testSetEnv("ICO_RD_A1X_HW", NULL);
     rd__a1x_hw_init();
     cb.mode[0] = ICO_DF_TEXTURED | ICO_DF_TCC_RGBA; /* not above 1x */
     rd__a1x_hw_note(&k, &cb);
@@ -181,19 +196,19 @@ static void testNote(void)
     CHECK(rd__a1x_hw_turn(p, &k).id == 5);
     CHECK(!rd__a1x_hw_on());
     /* the loss ladder's rung: off for the start */
-    setenv("ICO_LOSS_ROW", "1", 1);
+    testSetEnv("ICO_LOSS_ROW", "1");
     rd__a1x_hw_init();
     rd__a1x_hw_note(&k, &cb);
     rd__a1x_hw_counts(&taken, &seen, &why);
     CHECK(seen == 1 && why == RD_A1X_HW_WHY_OFF);
-    unsetenv("ICO_LOSS_ROW");
+    testSetEnv("ICO_LOSS_ROW", NULL);
     /* the tests' switch 0 */
-    setenv("ICO_RD_A1X_HW", "0", 1);
+    testSetEnv("ICO_RD_A1X_HW", "0");
     rd__a1x_hw_init();
     rd__a1x_hw_note(&k, &cb);
     rd__a1x_hw_counts(&taken, &seen, &why);
     CHECK(seen == 1 && why == RD_A1X_HW_WHY_OFF);
-    unsetenv("ICO_RD_A1X_HW");
+    testSetEnv("ICO_RD_A1X_HW", NULL);
     /* the bench's force off over the default */
     rd__a1x_hw_init();
     rd__a1x_hw_force(0);
