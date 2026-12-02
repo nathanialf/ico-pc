@@ -48,7 +48,7 @@
  * pipeline, no instancing, no vertex: at most RD_ZC_RUNS - 1 draws more for
  * a particle command it cuts (none for one whose live sprites are one run).
  *
- * Default: on in a release candidate (RD_ZERO_CUT_DEFAULT), held until its
+ * Default: on, in a release too (RD_ZERO_CUT_DEFAULT), held until its
  * start-up self-test passes (RD_CHECK_ZERO_CUT: a frame of a FIX 0 mesh, a
  * particle command of 24 sprites of a puff with alphas from 0 to 23 and
  * cleanUpFB's alpha sprite after them, drawn without / with / without the
@@ -72,11 +72,9 @@ extern "C" {
 #endif
 
 #ifndef RD_ZERO_CUT_DEFAULT
-#if defined(ICO_RC_TOOLS) && ICO_RC_TOOLS
-#define RD_ZERO_CUT_DEFAULT 1
-#else
-#define RD_ZERO_CUT_DEFAULT 0
-#endif
+#define RD_ZERO_CUT_DEFAULT                                                                        \
+    1 /* on in a release too (behind its start-up self-test): rc66 on the
+                                 Pixel 4 XL, its row +3.0 to +4.4 ms on the stage 45 and 40 frames */
 #endif
 
 #define RD_ZC_RUNS 4      /* a particle command's runs at most */
