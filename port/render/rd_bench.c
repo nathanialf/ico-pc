@@ -2226,9 +2226,9 @@ int rd_bench_candidates(const RdBenchFrame *b, RdBenchVariant *out, int max)
         ((rd__vpm_on() && rd__vpm_test_state() == 1 && rd__vpm_frame_has(&b->f)) ||
          (rd__vl_on() && rd__vez_frame_has_lean(&b->f)))) {
         cand(out, max, &n,
-             "the VU passes with a discard that write no depth by their lean entries (list 2's "
-             "splits, the additive and subtractive passes), the depth test after the pixel (not "
-             "their early twins vu_early_*_ps)",
+             "the early twins vu_early_*_ps off: the VU passes with a discard that write no "
+             "depth by their lean entries, the depth test after the pixel (list 2's splits, lists "
+             "4-6)",
              RD_BENCH_S_VU_EARLY, 1);
     }
     /* the shadow composites on the snapshot path drawn whole, where its

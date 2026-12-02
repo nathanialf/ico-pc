@@ -1106,9 +1106,7 @@ vu early: P of N pictures drew premultiplied passes with a discard by their earl
 test before the pixel), X passes a picture (vu_early_pmfix_s_ps X, ...) | kept on the
 premultiplied entries (passes): K Z write, ...`; `--stats` `stats: vu early: ... | N premultiplied
 passes through the early twins (...) | kept on the premultiplied entries: ...`. The rc bench's row
-`the VU passes with a discard that write no depth by their lean entries (list 2's splits, the
-additive and subtractive passes), the depth test after the pixel (not their early twins
-vu_early_*_ps)` (exact, the picture check), offered on a frame
+`the early twins vu_early_*_ps off: the VU passes with a discard that write no depth by their lean entries, the depth test after the pixel (list 2's splits, lists 4-6)` (exact, the picture check), offered on a frame
 with such a draw on SCENE where both self-tests passed, measures what the early test is worth on
 the same frame. Tests: `rd_vu_early`, `rd_vu_early_ab`, `rd_vu_early_selftest`,
 `rd_vu_early_sabotage`.
@@ -1141,9 +1139,7 @@ title's form: `a` refused, `b`), under RGB_ONLY with the Z write off (`a` and `b
 reached the twins or no pass with the Z write met the rule it says "not run", never "failed". The
 10 s line and `--stats` count the passes kept on their entries by reason, the `nd` forms among them
 ("no discard (early already)"). The rc bench's row is offered also on a frame with a textured VU
-pass on SCENE that writes no depth while the lean entries are on: `the VU passes with a discard
-that write no depth by their lean entries (list 2's splits, the additive and subtractive passes),
-the depth test after the pixel (not their early twins vu_early_*_ps)`. Whether the Adreno's driver
+pass on SCENE that writes no depth while the lean entries are on: `the early twins vu_early_*_ps off: the VU passes with a discard that write no depth by their lean entries, the depth test after the pixel (list 2's splits, lists 4-6)`. Whether the Adreno's driver
 tests these passes early already is not known (Mesa's turnip keeps a discarding shader without
 depth or stencil writes at `A6XX_EARLY_Z`, `tu_cmd_buffer.cc` `tu6_build_depth_plane_z_mode`;
 Qualcomm's guide says a discard turns early Z off); the row says. The fragment entry ids: 197
