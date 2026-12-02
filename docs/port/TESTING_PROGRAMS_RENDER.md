@@ -2060,11 +2060,13 @@ default, is tested by `vu1`, `rd_native` (`checkStripCamera`), `rd_region_stats`
   declares, over the list at least one draw changed and one dead Z write left out with the writes
   alone; `_sabotage`: refused, nothing changed, the same bytes
   ([WORK_BUFFERS.md](WORK_BUFFERS.md#the-last-step-without-scenes-dead-depth)). No device: SKIP.
-- `rd_glow_box_ab.cmake` (`rd_glow_box_ab`, `rd_glow_box_sabotage`): the fixtures of
+- `rd_glow_box_ab.cmake` (`rd_glow_box_ab`, `rd_glow_box_sabotage`, `rd_glow_box_checksabotage`): the fixtures of
   `lists/glow_box.txt` with `ICO_RD_GLOW_BOX=0` and `1` (the glow's WORK2 into WORK0 in one pass,
   in two) at the Pixel 4 XL's and the PowerVR phone's settings: every PNG byte for byte, one pass
   more a reduction in two passes and at most one draw more, at least one in two passes over the
-  list; `_sabotage`: `=sabotage` (the rows pass one GS texel of U on) must change a target
+  list, the start-up check passed in run B; `_sabotage`: `=sabotage` (the rows pass one GS texel
+  of U on) must change a target; `_checksabotage`: `=checksabotage` (the same in the check alone)
+  fails the check, no reduction in two passes, every target the same bytes
   ([WORK_BUFFERS.md](WORK_BUFFERS.md#the-glows-reduction-in-two-passes)). No device: SKIP.
 - `rd_glow_band_test.c` (`rd_glow_band`, CPU): the verdict from each input (the switch, each of the
   lamps' answers, the source's format, an empty band, a band of every row, rows past the target),

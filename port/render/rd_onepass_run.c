@@ -32,11 +32,12 @@
 #include "rd_onepass.h"
 #include "rd_onepass_comp.h"   /* the shadow composites' clause */
 #include "rd_onepass_screen.h" /* the screen draws' and the fog's clause */
+#include "shader_consts.h"     /* ICO_VU_CUT_ONLY: the proven cuts counted */
 
 enum { O_HELD, O_ON, O_OFF };
 
 /* ICO_RD_ONEPASS_SABOTAGE (tests) */
-enum { OS_NONE, OS_CONSTANT, OS_CUT, OS_UNMADE, OS_SLIVER, OS_READ, OS_NATIVE };
+enum { OS_NONE, OS_CONSTANT, OS_CUT, OS_UNMADE, OS_SLIVER, OS_READ, OS_NATIVE, OS_PROVEN };
 
 static struct {
     int state;
@@ -60,6 +61,11 @@ static struct {
     bool benchCount; /* the rc bench's rows: pairs counted while held or off */
     bool apartOff;   /* the rc bench's row: code 36's pairs drawn apart kept two-pass */
     int apartEnv;    /* ICO_RD_ONEPASS_APART=0 (the tests' A/B arm), -1 not read */
+    /* code 36's cuts drawn apart and proven in front of the eye: admitted
+       once the check's proven-cut frame passed (rd__op_cuts_verdict) */
+    int cuts;           /* O_HELD until the frame, O_ON, O_OFF (kicks alone) */
+    char cutsWhy[256];  /* held's or off's words */
+    uint64_t chkProven; /* the check's proven cuts taken, since rd__op_check_proven_cuts */
 } s_o = {.arm = -1, .apartEnv = -1};
 
 /* code 36's cuts and kicks drawn apart admitted under the plain class
@@ -76,6 +82,14 @@ static bool apartOn(void)
         }
     }
     return s_o.apartEnv != 0 && !s_o.apartOff;
+}
+
+/* a cut drawn apart proven in front of the eye may be admitted (rd_op_apart_safe):
+   its frame passed, the check's arm A (which draws that frame), or the
+   tests' forced state and the rc bench's rows (no check) */
+static bool cutsDrawn(void)
+{
+    return s_o.cuts == O_ON || s_o.arm == RD_OP_ARM_A || s_o.forced != 0u;
 }
 
 /* the native draws' pairs (rd_onepass.h "the native draw's pairs"): held
@@ -160,6 +174,9 @@ void rd__op_init(void)
     s_o.forced = 0;
     memset(s_o.chkOne, 0, sizeof(s_o.chkOne));
     s_o.chkUnfused = s_o.chkUnmade = 0;
+    s_o.chkProven = 0;
+    s_o.cuts = O_HELD;
+    snprintf(s_o.cutsWhy, sizeof(s_o.cutsWhy), "until the check's proven-cut frame");
     memset(&s_o.use, 0, sizeof(s_o.use));
     const char *mark = getenv("ICO_ONEPASS_MARK");
     snprintf(s_o.markPath, sizeof(s_o.markPath), "%s", mark != NULL ? mark : "");
@@ -169,14 +186,15 @@ void rd__op_init(void)
     s_o.state = O_HELD;
     snprintf(s_o.why, sizeof(s_o.why), "until its device check");
     const char *sb = getenv("ICO_RD_ONEPASS_SABOTAGE");
-    s_o.sabotage = sb == NULL                    ? OS_NONE
-                   : strcmp(sb, "constant") == 0 ? OS_CONSTANT
-                   : strcmp(sb, "cut") == 0      ? OS_CUT
-                   : strcmp(sb, "unmade") == 0   ? OS_UNMADE
-                   : strcmp(sb, "sliver") == 0   ? OS_SLIVER
-                   : strcmp(sb, "read") == 0     ? OS_READ
-                   : strcmp(sb, "native") == 0   ? OS_NATIVE
-                                                 : OS_NONE;
+    s_o.sabotage = sb == NULL                     ? OS_NONE
+                   : strcmp(sb, "constant") == 0  ? OS_CONSTANT
+                   : strcmp(sb, "cut") == 0       ? OS_CUT
+                   : strcmp(sb, "unmade") == 0    ? OS_UNMADE
+                   : strcmp(sb, "sliver") == 0    ? OS_SLIVER
+                   : strcmp(sb, "read") == 0      ? OS_READ
+                   : strcmp(sb, "native") == 0    ? OS_NATIVE
+                   : strcmp(sb, "provencut") == 0 ? OS_PROVEN
+                                                  : OS_NONE;
     if (s_o.sabotage != OS_NONE) {
         rd__log("one-pass blend: ICO_RD_ONEPASS_SABOTAGE: %s",
                 s_o.sabotage == OS_CONSTANT ? "the constant's alpha 127/255 in the check's arms A "
@@ -191,6 +209,9 @@ void rd__op_init(void)
                 : s_o.sabotage == OS_NATIVE ? "the constant's alpha 64/255 in every native draw's "
                                               "one-pass key, in play and in the native draw's "
                                               "check (both must differ)"
+                : s_o.sabotage == OS_PROVEN ? "the constant's alpha 127/255 in the check's "
+                                              "proven-cut frame alone (it must differ, arm A "
+                                              "not)"
                                             : "every one-pass pipeline taken as not made in the "
                                               "check (its arms not checked)");
     }
@@ -477,7 +498,12 @@ void rd__op_take(RdDrawPass *dp, int *np, uint8_t hi, uint32_t vuBits, uint32_t 
         int why = rd_op_why(&dp[i], &dp[i + 1], hi, g_rd.passSamples);
         const uint32_t cls = rd_op_class_of(vuBits, s_o.cmdFused);
         const bool safe = rd_op_safe_draw(vuBits, particle, proven);
-        const uint32_t adm = rd_op_admit(cls, use, safe, apartOn());
+        /* a cut drawn apart through its proof only once the device drew one
+           (rd_op_apart_safe; else "class not in use") */
+        const uint32_t adm = rd_op_admit(
+            cls, use,
+            cls == RD_OP_CUT ? rd_op_apart_safe(vuBits, particle, proven, cutsDrawn()) : safe,
+            apartOn());
         if (why == RD_OP_ONE && cls == 0u) {
             why = RD_OP_FUSED;
         } else if (why == RD_OP_ONE && adm == 0u) {
@@ -505,6 +531,10 @@ void rd__op_take(RdDrawPass *dp, int *np, uint8_t hi, uint32_t vuBits, uint32_t 
         count(why, cls, count3 / 3u, false);
         if (why != RD_OP_ONE) {
             continue;
+        }
+        if (check && cls == RD_OP_CUT && adm == RD_OP_PLAIN &&
+            (vuBits & (uint32_t)ICO_VU_CUT_ONLY) != 0u) {
+            s_o.chkProven++; /* a cut admitted through its proof */
         }
         /* the colour pass carries A (the constant at bind, rd__op_bind), the
            alpha pass dropped: the passes after it moved down */
@@ -547,9 +577,11 @@ void rd__op_take_native(RdDrawPass *dp, int *np, RdPipeKeyInt *keys, RhiPipeline
         int why = rd_op_why(&c, &a, hi, g_rd.passSamples);
         const uint32_t cls = rd_op_class_of(vuBits, s_o.cmdFused);
         const bool safe = rd_op_safe_draw(vuBits, false, exact);
+        const bool admSafe =
+            cls == RD_OP_CUT ? rd_op_apart_safe(vuBits, false, exact, cutsDrawn()) : safe;
         if (why == RD_OP_ONE && cls == 0u) {
             why = RD_OP_FUSED;
-        } else if (why == RD_OP_ONE && rd_op_admit(cls, use, safe, apartOn()) == 0u) {
+        } else if (why == RD_OP_ONE && rd_op_admit(cls, use, admSafe, apartOn()) == 0u) {
             why = RD_OP_CLASS;
         } else if (why == RD_OP_ONE && !safe) {
             why = RD_OP_EYE;
@@ -787,6 +819,37 @@ void rd__op_check_take(uint64_t one[2], uint64_t *unfused, uint64_t *unmade)
     *unmade = s_o.chkUnmade;
     memset(s_o.chkOne, 0, sizeof(s_o.chkOne));
     s_o.chkUnfused = s_o.chkUnmade = 0;
+}
+
+uint64_t rd__op_check_proven_cuts(void)
+{
+    const uint64_t n = s_o.chkProven;
+    s_o.chkProven = 0;
+    return n;
+}
+
+void rd__op_cuts_verdict(bool pass, const char *why)
+{
+    if (s_o.cuts != O_HELD) {
+        return; /* decided once a run */
+    }
+    s_o.cuts = pass ? O_ON : O_OFF;
+    snprintf(s_o.cutsWhy, sizeof(s_o.cutsWhy), "%.250s", why != NULL ? why : "");
+    rd__log("one-pass blend: code 36's cuts drawn apart and proven in front of the eye: %s (%s)",
+            pass ? "in use with the plain class"
+                 : "kept in two passes for the run, its kicks drawn apart alone in use",
+            s_o.cutsWhy);
+}
+
+const char *rd__op_cuts_text(void)
+{
+    static char buf[300];
+    snprintf(buf, sizeof(buf), "%s%.256s%s",
+             s_o.cuts == O_ON     ? "in use"
+             : s_o.cuts == O_HELD ? "held ("
+                                  : "kicks alone (",
+             s_o.cuts == O_ON ? "" : s_o.cutsWhy, s_o.cuts == O_ON ? "" : ")");
+    return buf;
 }
 
 bool rd__op_try_begin(void)

@@ -7,6 +7,13 @@ page's do ([Reading the entries](TESTING_PROGRAMS.md#reading-the-entries)).
 
 ## tools
 
+- `check_scene_rerun.py` (`scene_rerun_gate`, `scene_rerun_gate_selftest`; `rd_start_checks.cmake`,
+  [RENDER_PERF_2.md](RENDER_PERF_2.md)): every start-up check of the table whose function reads
+  SCENE's target runs again at a new SCENE size (`rd_fog_path.c` `kSceneRerun`) or has its reason
+  in the script's `NOT_SCALED` (exact by construction at any scale, a property of the device, off
+  in a release); the list in the table's order, no row in both lists, no stale row. The selftest
+  finds a left-out check, a list out of order, a stale row and a row in both on synthetic sources,
+  and passes a whole list.
 - `test/phone_run_test.py` (`phone_run`; [ANDROID_REMOTE.md](ANDROID_REMOTE.md#the-hosts-tool)):
   `tools/phone_run.py` against a fake adb written into the build folder: the status's parse, a
   command's id and its file written through a temporary name, a refused and a failed result, a
@@ -750,6 +757,32 @@ page's do ([Reading the entries](TESTING_PROGRAMS.md#reading-the-entries)).
   base's, its draws drawn twice at most the base's, its render passes at most the base's plus the
   two-step units' own (the softening's AA0 rows, the glow's reduction in two passes), every target
   byte for byte, and a pair in one pass over the list. No device: SKIP.
+- The one-pass blend's proven cuts (`rd_onepass_test.c`'s `cuts`, `rd_onepass`; the device check's
+  proven-cut frame through `rd_vuprepass_selftest_onepass`, `_onepass_dynamic` and
+  `_onepass_provencut`, `rd_onepass.cmake`; entries in
+  [TESTING_PROGRAMS_RENDER_2.md](TESTING_PROGRAMS_RENDER_2.md)): a code 36 cut drawn apart and
+  proven in front of the eye is "class not in use" until the check's proven-cut frame passed (a
+  kick drawn apart admitted meanwhile; `rd_op_apart_safe`), admitted under arm A and after a
+  passed frame, kept for the run after a failed one, taken under `=plain`. On lavapipe the frame
+  (form 36a, one triangle at model z 2 whose third corner lies past the frame) is the same bytes
+  with a cut in one pass and its control differing, and such cuts are in use; with 127/255 in that
+  frame alone (`ICO_RD_ONEPASS_SABOTAGE=provencut`) it differs, A the same bytes, such cuts kept in
+  two passes for the run while the plain class stays in use
+  ([PIPELINES.md](PIPELINES.md#the-one-pass-blend)).
+- The checks' replays kept out of play's counts (`rd_start_checks_test.c`'s `quiet`,
+  `rd_start_checks`): `rd__checks_quiet` true while another unit's check runs, false in play,
+  between checks, in the unit's own check and in its unit's other checks. ICO_RD_NO_DUAL read
+  once a renderer by the composites' entry (`rd_comp_spec_test.c`, `rd_comp_spec`: at most one
+  read over the notes). The glow's mask and paste and the lean paste and motion blur entries
+  drawn under Full pixel's crop by their own start-up checks (their third case, `crop`).
+- The last step's dead depth after an unknown command (`rd_tail_depth_test.c`'s `testVerdict`,
+  `rd_tail_depth`): a replay's verdict in its order (off, the self-test, the plan, the depth read
+  after, an unknown command), and a command the store plan does not know met in an earlier replay
+  keeping the depth for the run, with its words.
+- The softening fold's gate at SCENE's own size (`rd_soft_fold_ab.cmake`, `rd_soft_fold_ab`): at
+  the p4xl and nodual settings arm 1's start-up check words name its case at SCENE's own size and
+  scale (`SCENE's own 5.938x2.812`, ...), not the two phone scales alone
+  ([RENDER_PERF.md](RENDER_PERF.md)).
 - `rd_adreno_ab.cmake` (`rd_adreno_ab`; `rd_bench.cmake`): `rd_replay_tool --bench 1
   --bench-candidates` on lavapipe over the fixtures of `port/render/test/fixtures/lists/adreno.txt`
   (the title's menu, the lightning, the Pixel 4 XL's play frame; a listed fixture that is absent

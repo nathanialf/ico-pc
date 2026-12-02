@@ -541,21 +541,27 @@ void rd__glow_straight_line(void)
  *   const  0 RGBAQ 30 60 90 0x40, 1 with FBA, 2 another colour; the rect
  *          a few GS pixels inside the frame (the coverage's edges in the
  *          split)
- * The cases: p4xl (3.75 x 3.214, a GS frame of 204 x 112) and 2x (96 x 56).
+ * The cases: p4xl (3.75 x 3.214, a GS frame of 204 x 112), 2x (96 x 56) and
+ * crop (p4xl's under Full pixel's crop, 9 texels a side: the FrameCB of the
+ * lists' passes, vpo.z 9 and the exact viewport, and the mask's source
+ * crop, DrawCB scale.z; the third render review's L3: the phone's play is
+ * cropped, the other two cases are not).
  * Sabotage (ICO_RD_GLOW_STRAIGHT=sabotage): the split's band 0 at another
  * RGBAQ. */
 #define GLS_BANDS 3u
-#define GLS_CASES 2u
+#define GLS_CASES 3u
 
 typedef struct GlsCase {
     const char *name;
     uint32_t gw, gh;
     float tx, ty;
+    uint32_t crop; /* Full pixel's texels left out a side (RdTargetRec.ox), 0 none */
 } GlsCase;
 
 static const GlsCase kCases[GLS_CASES] = {
-    {"p4xl", 204, 112, 3.75f, 3.214f},
-    {"2x", 96, 56, 2.0f, 2.0f},
+    {"p4xl", 204, 112, 3.75f, 3.214f, 0},
+    {"2x", 96, 56, 2.0f, 2.0f, 0},
+    {"crop", 204, 112, 3.75f, 3.214f, 9},
 };
 
 static uint8_t glLevel(uint32_t i, uint32_t seed)
@@ -647,6 +653,9 @@ static void glCb(int e, IcoDrawCB *cb, uint32_t b, const GlsCase *c, uint32_t w,
         cb->tex[1] = (float)pow2At(c->gh);
         cb->scale[0] = c->tx;
         cb->scale[1] = c->ty;
+        if (c->crop) {
+            cb->scale[2] = (float)c->crop / (float)sw; /* doBlurSpriteDraw's: src->ox / tw */
+        }
     } else {
         static const uint8_t kCol[GLS_BANDS][4] = {
             {30, 60, 90, 0x40}, {200, 10, 70, 0x10}, {5, 250, 128, 0x7F}};
@@ -712,10 +721,20 @@ static bool glRun(int e, const GlsCase *c, bool sabotage, GlsOut *o, uint64_t *t
     const RhiFormat fmt = RHI_FMT_RGBA8_UNORM;
     const uint32_t usage = RHI_TEX_RENDER_TARGET | RHI_TEX_SAMPLED | RHI_TEX_COPY_SRC |
                            RHI_TEX_COPY_DST | rd__dst_target_usage(fmt, NULL);
-    const uint32_t w = (uint32_t)((float)c->gw * c->tx + 0.5f);
+    /* Full pixel: the texture holds the frame's width less the crop a side */
+    const uint32_t w = (uint32_t)((float)c->gw * c->tx + 0.5f) - 2u * c->crop;
     const uint32_t h = (uint32_t)((float)c->gh * c->ty + 0.5f);
     uint32_t sw, sh;
     srcSize(e, c, w, h, &sw, &sh);
+    RdTargetRec crop; /* the cropped target frameGroupOf reads */
+    memset(&crop, 0, sizeof(crop));
+    crop.w = c->gw;
+    crop.h = c->gh;
+    crop.tw = w;
+    crop.th = h;
+    crop.sx = c->tx;
+    crop.sy = c->ty;
+    crop.ox = (float)c->crop;
     const uint32_t a = rhi_limits()->copyRowPitchAlign ? rhi_limits()->copyRowPitchAlign : 1u;
     const uint32_t dPitch = (w * 4u + a - 1u) / a * a, sPitch = (sw * 4u + a - 1u) / a * a;
     const uint64_t dBytes = (uint64_t)dPitch * h, sBytes = (uint64_t)sPitch * sh;
@@ -765,14 +784,18 @@ static bool glRun(int e, const GlsCase *c, bool sabotage, GlsOut *o, uint64_t *t
             rhi_cmd_copy_buffer_to_texture(cl, up, dBytes, sPitch, src, 0, (RhiRect){0, 0, sw, sh});
             rd__transition(cl, src, &ss, RHI_STATE_SHADER_READ);
         }
-        const RdUniform frame = rd__frame_group_ex(c->gw, c->gh, (float)ox, (float)oy,
-                                                   1.0f / 16777216.0f, 1.0f, c->tx, c->ty);
+        const RdUniform frame =
+            c->crop
+                ? rd__replay_frame_of_target(&crop, (float)ox, (float)oy, 1.0f / 16777216.0f, true)
+                : rd__frame_group_ex(c->gw, c->gh, (float)ox, (float)oy, 1.0f / 16777216.0f, 1.0f,
+                                     c->tx, c->ty);
         RdFxsView view;
         memset(&view, 0, sizeof(view));
         if (!rd__fx_straight_view(frame, &view)) {
             o->why = "its frame constants not seen made";
         }
-        const RhiViewport vp = {0.0f, 0.0f, (float)w, (float)h, 0.0f, 1.0f};
+        const RhiViewport vp = c->crop ? rd__replay_exact_viewport(w, h)
+                                       : (RhiViewport){0.0f, 0.0f, (float)w, (float)h, 0.0f, 1.0f};
         RhiBinding bd[3];
         bd[0] = texBinding(1, src);
         memset(&bd[1], 0, sizeof(bd[1]));
@@ -922,10 +945,12 @@ static void selftestOne(int e)
     /* no brackets in the words: the tests read them up to the next ')' */
     if (!o.why && o.bad < 0) {
         x->test = 1;
-        snprintf(x->words, sizeof(x->words),
-                 "passed: %llu texels the same, %llu of them by %s, at 3.75x3.214 and 2x, three "
-                 "forms each",
-                 (unsigned long long)texels, (unsigned long long)inside, kName[e]);
+        snprintf(
+            x->words, sizeof(x->words),
+            "passed: %llu texels the same, %llu of them by %s, at 3.75x3.214, 2x and 3.75x3.214 "
+            "cropped 9 a side, three "
+            "forms each",
+            (unsigned long long)texels, (unsigned long long)inside, kName[e]);
     } else if (o.why) {
         snprintf(x->words, sizeof(x->words), "not run: %s, case %s", o.why, kCases[at].name);
     } else {

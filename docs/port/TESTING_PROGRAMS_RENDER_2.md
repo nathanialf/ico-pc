@@ -1698,7 +1698,7 @@ tests, from `rd_store_plan_test.c` to `rd_glow_light_ab.cmake`. The entries read
   (`ICO_RD_ONEPASS_SABOTAGE=screen` in arm 1, the cut frame alone): some PNG differs on some
   fixture at each setting. No device: SKIP.
 - `rd_vuprepass_selftest_onepass`, `_onepass_dynamic`, `_onepass_sabotage`, `_onepass_cut`,
-  `_onepass_unchecked`, `_onepass_sliver`, `_onepass_readfail` (`rd_onepass.cmake`, through
+  `_onepass_unchecked`, `_onepass_sliver`, `_onepass_readfail`, `_onepass_provencut` (`rd_onepass.cmake`, through
   `rd_vuprepass_selftest_test` and `test/rd_vuprepass_selftest.cmake`, the Mali fakes without
   dual-source blending, the mark in a file of each test's own): the device check with every state
   in the pipeline keys and with dynamic blend state: a code 36 frame fused today and unfused under B and C with pairs in one pass (the reporter's

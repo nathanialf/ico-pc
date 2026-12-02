@@ -2194,10 +2194,27 @@ its depth in list 11, frame F (...; reported once)`; a reason a replay kept the 
 left out, D draws without the depth (P passes begun without it, J open passes joined without it;
 K draws kept on an open pass with it, L by their state); kept: ...; the depth attached: N the
 writes alone, N its self-test refused the depth off, ...`;
+K draws kept on an open pass with it, L by their state); kept: ... (an unknown command, one met
+earlier in the run, ...); the depth attached: ...`;
 `--stats`: `stats: tail depth on|off (self-test ...): R of S replays with SCENE's depth dead in the
 last step, C draws changed: W dead Z writes left out, D draws without the depth (P passes begun
 without it, J open passes joined)`. Tests: `rd_tail_depth`, `rd_tail_depth_ab`,
 `rd_tail_depth_sabotage` ([TESTING_PROGRAMS_RENDER.md](TESTING_PROGRAMS_RENDER.md)).
+
+The one picture after. The writes left out are read only by a later picture that reads SCENE's
+depth before its own clear, and the store plan learns that in that later picture's own scan (a
+read before its clear: the stores kept from then on), when the picture before, the unit's, has
+already left them out. That one picture then reads a depth without the last step's Z writes under
+the letterbox rows; it can differ on screen only where those rows are not drawn over opaquely again
+(the bars fading in). A game whose pictures all read before their clear never has the point taken
+(each picture's own scan refuses it as the depth read after the replay), so the case is a switch
+from pictures that clear first to one that reads first: the store plan's own one-picture rule
+for a carried depth, which it shares. A command the store plan does not know reads every depth and
+never marks it as carried, so after the first one met in a replay of the game (not a start-up
+check's) the unit keeps SCENE's depth for the run (`rd: tail depth: a replay kept SCENE's depth in
+its last step: a command the store plan does not know met earlier in the run ...`). Holding the unit
+until the plan has seen a picture would not help: a picture's scan only knows that picture's own
+reads, and refuses the point for it already.
 
 ## The glow's reduction in two passes
 
@@ -2221,14 +2238,28 @@ texels of about 12 row reads, one pass more. On in a release and a release candi
 (`RD_GLOW_BOX_DEFAULT`), off for a start after a lost one; `ICO_RD_GLOW_BOX=0|1|sabotage`
 ([TESTING.md](TESTING.md)); no start-up check of its own (the aura's two passes have none: integer
 arithmetic, proven; the rows' fixed window has `aura rows`). The rc bench's row "the glow's WORK2
+texels of about 12 row reads, one pass more. On in a release candidate (`RD_GLOW_BOX_DEFAULT`), off
+in a release and for a start after a lost one; `ICO_RD_GLOW_BOX=0|1|sabotage|checksabotage`
+([TESTING.md](TESTING.md)). Asked for, it is held until its own start-up check passed
+(`rd__glow_box_selftest`, `glow box` in the checks' order, run again at a new SCENE size): the
+aura's two passes are on only on the tile-based classes, so on desktop Vulkan, D3D12, D3D11 and
+OpenGL the integer ROWBOX and its integer read back had never been drawn in play. The check draws a
+random RGBA8 source into an RGBA8 destination at scale 1 three times (the one-pass reduction by
+`fx_sprite_ps`; the rows pass as `rd_aura_box.c` picks it into a ROWBOX, then `fx_aura_sum_ps`; the
+one pass again, which must give its own bytes twice) and compares the two forms texel for texel, at
+SCENE's own GS frame, texels, scale and Full pixel crop (left out at 1x) and at 2x. A difference:
+off for the run (`rd: glow box: off for the run (self-test failed at texel ...)`); a case it could
+not draw: held, "not run", never "failed" (`rd: glow box: held (self-test not run: ...)`), tried
+again at the next SCENE size; passed: `rd: glow box: on (self-test passed: N texels of WORK0 the
+same ...)`. The rc bench's row "the glow's WORK2
 into WORK0 in one pass (not two: its rows into ROWBOX, then their sum)" draws the other way. Lines:
 `rd: glow box: on (...)` at the first glow read, `rd: glow box: ROWBOX 408x1440 made (RGBA16 UINT,
 4.5 MB)`, once `rd: glow box: the glow's WORK2 into WORK0 in two passes (ROWBOX WxH, then WORK0's
 sum), frame F (reported once)`, a reason it kept one pass once each; the 10 s `window: glow box: N
 of M glow reductions in two passes (ROWBOX WxH), K in one (...)`; `--stats`: `stats: glow box on|off:
 N glow reductions in two passes, K in one (...)`. The rows' entry is counted on the aura rows' line
-too (`window: aura rows: ...`). Tests: `rd_glow_box_ab`, `rd_glow_box_sabotage`
-([TESTING_PROGRAMS_RENDER.md](TESTING_PROGRAMS_RENDER.md)).
+too (`window: aura rows: ...`). Tests: `rd_glow_box_ab`, `rd_glow_box_sabotage`,
+`rd_glow_box_checksabotage` ([TESTING_PROGRAMS_RENDER.md](TESTING_PROGRAMS_RENDER.md)).
 
 ## The glow's rows over the lamps' band
 

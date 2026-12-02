@@ -92,6 +92,15 @@ bool rd_op_safe_draw(uint32_t vuBits, bool particle, bool proven)
     return clip == (uint32_t)ICO_VU_CLIP_NONE || kickApart || proven;
 }
 
+bool rd_op_apart_safe(uint32_t vuBits, bool particle, bool proven, bool cutsDrawn)
+{
+    /* a cut drawn apart is safe only through the proof (its clip mode is
+       the scissor's, never none); the proof counts for it once the device
+       drew one so */
+    const bool cut = (vuBits & (uint32_t)ICO_VU_CUT_ONLY) != 0u;
+    return rd_op_safe_draw(vuBits, particle, proven && (cutsDrawn || !cut));
+}
+
 /* ------------------------------------------------------------ the model */
 
 /* x in [0, 1] quantised: bits 8..24 an unsigned normalised fixed point,

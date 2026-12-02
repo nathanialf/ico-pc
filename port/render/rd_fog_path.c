@@ -1646,6 +1646,37 @@ void rd__fog_aa_reconcile(void)
     (void)rd__msaa_shadow_selftest(n);
 }
 
+/* The checks run again at a new SCENE size, in the table's order
+ * (rd_start_checks.h), each through rd__checks_run but the fog's depth path
+ * and the count under MSAA, bracketed here.  A check is here when its
+ * verdict holds at the SCENE size and scale it drew at and no other: a
+ * case at SCENE's own size or scale ("own"), a fit or a window chosen by
+ * the steps, a table, or a gate measured within a level.  The rest of the
+ * table keeps the start's verdict: exact by construction at any scale, a
+ * property of the device, or off in a release (tools/check_scene_rerun.py
+ * holds every check that draws at SCENE's size to this list or to its
+ * reasons; the first render review's L2):
+ *   SHADOW          the count's one draw at the new size and scale
+ *   PASTE .. MASK   the glow's paste, the reduction, the motion blur's entry,
+ *                   the softening fold's gate, the constant fold, the mask:
+ *                   each a case at SCENE's own size
+ *   MBLUR_FORMS     its forms' filter precision, measured ("own")
+ *   MBG             the motion blur's gathers ("own")
+ *   FOG, MSAA       the depth path, the count in the MSAA epoch
+ *   AA0_PAIRS/QUADS the softening's AA0 within a level at SCENE's scale
+ *   FOG_FILL ..     the fill in the fog's pass, the fog's one case
+ *   COUNT_STRAIGHT  the count's window at the new scale
+ *   MBLUR_AXIS      the motion blur's table at SCENE's own size
+ *   TAIL_DEPTH      the last step's dead depth at SCENE's own size
+ *   GLOW_BOX        the glow's two passes at SCENE's own scale */
+static const RdCheckId kSceneRerun[] = {
+    RD_CHECK_SHADOW,     RD_CHECK_PASTE,      RD_CHECK_REDUCE,       RD_CHECK_MBLUR_SPEC,
+    RD_CHECK_SOFT_FOLD,  RD_CHECK_CONST,      RD_CHECK_MASK,         RD_CHECK_MBLUR_FORMS,
+    RD_CHECK_MBG,        RD_CHECK_FOG,        RD_CHECK_MSAA_SHADOW,  RD_CHECK_AA0_PAIRS,
+    RD_CHECK_AA0_QUADS,  RD_CHECK_FOG_FILL,   RD_CHECK_FOG_STRAIGHT, RD_CHECK_COUNT_STRAIGHT,
+    RD_CHECK_MBLUR_AXIS, RD_CHECK_TAIL_DEPTH, RD_CHECK_GLOW_BOX,
+};
+
 void rd__fog_scene_remade(void)
 {
     if (!g_rd.hasDevice) {
@@ -1663,20 +1694,23 @@ void rd__fog_scene_remade(void)
     s_st.th = t->th;
     s_probe.armed = true;
     if (s_st.armed) {
-        /* the start's order (rd_start_checks.h): the count's one draw at the
-           new size and scale, the depth path, the count in the MSAA epoch
-           where it is asked for (rd_msaa_shadow.c), the fill in the fog's
-           pass at the new scale */
-        rd__checks_run(RD_CHECK_SHADOW, RD_CHECK_SHADOW, NULL);
-        rd__check_begin(RD_CHECK_FOG);
-        (void)runSelftest();
-        rd__check_end(RD_CHECK_FOG);
-        rd__check_begin(RD_CHECK_MSAA_SHADOW);
-        (void)rd__msaa_shadow_selftest(rd_aa_samples(rd__aa_requested()));
-        rd__check_end(RD_CHECK_MSAA_SHADOW);
-        rd__checks_run(RD_CHECK_FOG_FILL, RD_CHECK_FOG_STRAIGHT, NULL);
-        /* the count's window at the new scale (rd_count_straight.c) */
-        rd__checks_run(RD_CHECK_COUNT_STRAIGHT, RD_CHECK_COUNT_STRAIGHT, NULL);
+        /* the start's order (rd_start_checks.h), kSceneRerun's checks: the
+           depth path and the count in the MSAA epoch where it is asked for
+           (rd_msaa_shadow.c) bracketed here, the rest from the table */
+        for (size_t i = 0; i < sizeof(kSceneRerun) / sizeof(kSceneRerun[0]); i++) {
+            const RdCheckId id = kSceneRerun[i];
+            if (id == RD_CHECK_FOG) {
+                rd__check_begin(RD_CHECK_FOG);
+                (void)runSelftest();
+                rd__check_end(RD_CHECK_FOG);
+            } else if (id == RD_CHECK_MSAA_SHADOW) {
+                rd__check_begin(RD_CHECK_MSAA_SHADOW);
+                (void)rd__msaa_shadow_selftest(rd_aa_samples(rd__aa_requested()));
+                rd__check_end(RD_CHECK_MSAA_SHADOW);
+            } else {
+                rd__checks_run(id, id, NULL);
+            }
+        }
     }
     char why[64];
     snprintf(why, sizeof(why), "a new SCENE size, %ux%u texels", t->tw, t->th);

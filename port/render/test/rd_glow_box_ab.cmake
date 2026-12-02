@@ -10,10 +10,15 @@
 # A: "glow box: off (ICO_RD_GLOW_BOX=0" and no reduction in two passes.  B: every PNG of the pass
 # dump and the picture byte for byte, one pass more for each reduction in two passes (ROWBOX's)
 # and at most one draw more, and over the list and the settings at least one reduction in two
-# passes (the --stats line: the path ran).  Sabotage: B's rows pass reads U
-# one GS texel on: at least one target of a fixture with a reduction in two passes must differ.
+# passes (the --stats line: the path ran), and its start-up self-test passed ("glow box: on
+# (self-test passed").  Sabotage: B's rows pass reads U one GS texel on in play (the self-test
+# passes): at least one target of a fixture with a reduction in two passes must differ.
+# -DCHECKSAB=1: B is ICO_RD_GLOW_BOX=checksabotage (the self-test's rows pass one GS texel of U
+# on): the self-test must fail ("glow box: off for the run (self-test failed at texel"), no
+# reduction in two passes, every target the same bytes as A's.
 # -DTOOL=<rd_replay_tool> -DFIXTURE_TOOL=<rd_fixture_tool> -DFIXTURES=<the fixtures folder>
 # -DFIXTURE_HELPERS=<rd_fixture_helpers.cmake> -DLIST=<the list> -DOUT=<a folder> [-DSABOTAGE=1]
+# [-DCHECKSAB=1]
 cmake_policy(VERSION 3.10) # a -P script: every CMake reads it alike (tools/check_cmake_policy.py)
 include("${FIXTURE_HELPERS}")
 file(REMOVE_RECURSE "${OUT}")
@@ -40,6 +45,8 @@ foreach(name IN LISTS names)
         set(sw ICO_RD_GLOW_BOX=0)
       elseif(SABOTAGE)
         set(sw ICO_RD_GLOW_BOX=sabotage)
+      elseif(CHECKSAB)
+        set(sw ICO_RD_GLOW_BOX=checksabotage)
       else()
         set(sw ICO_RD_GLOW_BOX=1)
       endif()
@@ -93,6 +100,20 @@ foreach(name IN LISTS names)
       message(SEND_ERROR "${name} ${s}: run A not off, or ${n_a} reductions in two passes")
       math(EXPR failures "${failures} + 1")
     endif()
+    if(CHECKSAB)
+      string(FIND "${log_b}" "glow box: off for the run (self-test failed at texel" atFail)
+      if(atFail LESS 0 OR NOT n_b EQUAL 0)
+        message(SEND_ERROR "${name} ${s}: run B's self-test did not fail under checksabotage, or "
+                           "${n_b} reductions in two passes")
+        math(EXPR failures "${failures} + 1")
+      endif()
+    else()
+      string(FIND "${log_b}" "glow box: on (self-test passed" atPass)
+      if(atPass LESS 0)
+        message(SEND_ERROR "${name} ${s}: run B's self-test did not pass")
+        math(EXPR failures "${failures} + 1")
+      endif()
+    endif()
     math(EXPR taken "${taken} + ${n_b}")
     message(STATUS "${name} ${s}: ${n_b} glow reductions in two passes")
     # one pass more a reduction in two passes (ROWBOX's); the draws one more
@@ -142,7 +163,7 @@ endforeach()
 if(ran EQUAL 0)
   message(FATAL_ERROR "rd_glow_box_ab: no fixture ran from ${LIST}")
 endif()
-if(taken EQUAL 0 OR (SABOTAGE AND sabSeen EQUAL 0))
+if(NOT CHECKSAB AND (taken EQUAL 0 OR (SABOTAGE AND sabSeen EQUAL 0)))
   message(SEND_ERROR "rd_glow_box_ab: no glow reduction in two passes over the list and the "
                      "settings")
   math(EXPR failures "${failures} + 1")

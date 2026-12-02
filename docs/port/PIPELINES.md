@@ -2195,7 +2195,17 @@ one-pass blend draws a proven pair once. `port/render/rd_onepass.h` says it all.
   plain class's proof holds for it word for word (every corner at w = 1, As bounded by the alpha
   plan, the blender's arithmetic arm A's). Arm A now also draws the check's 36a frames (scissor, ABE
   on): their kicks go to one pass, their cuts (across the eye plane) are refused as not proven in
-  front of the eye, and every texel must be REF's. On the Pixel 4 XL's bench rows without
+  front of the eye, and every texel must be REF's. A cut proven in front of the eye is admitted
+  only once the device drew one: once arm A passed, the check draws its **proven-cut frame**
+  (form 36a, one triangle at model z 2 whose third corner lies far past the frame's edge, so the
+  whole mesh is in the cut draw, the CPU's proof holds and the GPU clips the triangle at the
+  frame) two-pass and under arm A, byte for byte, with the constant 127/255 as its control.
+  Until that frame passed, and for the run where it differed, was not run (arm A did not pass),
+  drew nothing or no cut in one pass ("not tested") or its control did not differ, such cuts keep
+  their two passes ("class not in use") and only kicks drawn apart are admitted
+  (`rd_op_apart_safe`; the log's `rd: one-pass blend: code 36's cuts drawn apart and proven in
+  front of the eye: ...`). The tests' forced state and the rc bench's rows take them without it.
+  On the Pixel 4 XL's bench rows without
   dual-source blending these were the "class not in use" pairs left after the one-pass row:
   46 a replay on the dark frame (836), 20 in hall 45, 4 in play and room 3. The 10 s clause counts
   them among "(K of code 36)". The tests' `ICO_RD_ONEPASS_APART=0` keeps them in two passes

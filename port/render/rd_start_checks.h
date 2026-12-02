@@ -138,6 +138,9 @@ typedef enum RdCheckId {
     RD_CHECK_ONEPASS_SCREEN, /* the one-pass blend's screen draws' and fog's pairs on the device
                                 (rd_onepass_check.c): the VU check's verdict, the fog's depth
                                 path and every screen entry's check before it, on SCENE */
+    RD_CHECK_GLOW_BOX,       /* the glow's WORK2 into WORK0 in two passes (rd_glow_box.c): the
+                                rows pass's entries' after (rd_aura_rows.c), its own textures,
+                                at SCENE's own size and scale (run again at a new one) */
     RD_CHECK_COUNT
 } RdCheckId;
 
@@ -169,6 +172,15 @@ void rd__checks_run(RdCheckId first, RdCheckId last, void (*name)(const char *))
 /* the round's lines (above), once; the first round's end also ends the
  * rule's watch.  Nothing when no check ran since the last */
 void rd__checks_round_end(const char *why);
+
+/* Whether a check of another unit than own's is running (the innermost one
+ * open): its replays draw through own's picks, which then count nothing and
+ * spend none of their "reported once" lines (the third render review's L1:
+ * the mblur pass check's replay wrote "mblur axis: ... its self-test has not
+ * passed (... reported once ...)" on a start whose axis check then passed,
+ * and the 10 s line counted it as a refusal in play).  False in play (no
+ * round open: one atomic load) and during own unit's own checks */
+bool rd__checks_quiet(RdCheckId own);
 
 /* the counters' hooks (rd_replay.c rd__make_shader, rd_pipeline.c
  * keepPipeline and the cache's hit, rd_made_outside.c's RHI hook) */

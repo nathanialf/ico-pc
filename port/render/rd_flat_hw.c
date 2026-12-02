@@ -23,7 +23,8 @@
 #include "rd_reduce_hw.h"      /* RD_REDUCE_HW_HELD */
 #include "rd_onepass_screen.h" /* RD_NODUAL_ONEPASS, rd__ops_lean_pipe */
 #include "rd_replay.h"
-#include "rd_soft_hw.h" /* the key's form, a note's run */
+#include "rd_start_checks.h" /* rd__checks_quiet: another unit's check replaying */
+#include "rd_soft_hw.h"      /* the key's form, a note's run */
 #include "shader_consts.h"
 #include "shaders_gen.h"
 
@@ -189,6 +190,11 @@ static void blkAdd(uint64_t *v, uint64_t n)
 
 static void kept(int why)
 {
+    /* another unit's start-up check replaying: its draws are not play's
+       (rd_start_checks.h rd__checks_quiet): nothing counted or said */
+    if (rd__checks_quiet(RD_CHECK_FLAT_HW)) {
+        return;
+    }
     s_fh.lastWhy = why;
     blkAdd(&s_blk.why[why], 1);
     if (why != RD_FLAT_HW_WHY_OFF && !s_fh.said[why]) {
@@ -220,9 +226,11 @@ void rd__flat_hw_note(const RdPipeKeyInt *key, const struct IcoDrawCB *cb)
         }
         s_fh.nQ = 0;
     }
-    s_fh.rSeen++;
-    s_fh.seen++;
-    blkAdd(&s_blk.seen, 1);
+    if (!rd__checks_quiet(RD_CHECK_FLAT_HW)) {
+        s_fh.rSeen++;
+        s_fh.seen++;
+        blkAdd(&s_blk.seen, 1);
+    }
     int why = RD_FLAT_HW_WHY_NONE;
     if (!wanted()) {
         why = RD_FLAT_HW_WHY_OFF;
@@ -293,6 +301,9 @@ RhiPipeline rd__flat_hw_turn(RhiPipeline p, const RdPipeKeyInt *k)
             kept(RD_FLAT_HW_WHY_PIPE);
         }
         return p;
+    }
+    if (rd__checks_quiet(RD_CHECK_FLAT_HW)) {
+        return tp;
     }
     s_fh.rTaken += hits;
     s_fh.taken += hits;

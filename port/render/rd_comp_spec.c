@@ -142,7 +142,9 @@ static struct {
     char markVer[64];    /* ICO_COMPSPEC_VERSION */
     bool counting;       /* the mark says counting: pictures with a two-pass draw counted */
     uint32_t pictures;   /* those pictures since the self-test passed */
-} s_cs = {.env = -1};
+    int noDualEnv;       /* ICO_RD_NO_DUAL read once a renderer (rd__comp_spec_init): -1 not yet */
+    uint32_t envReads;   /* its reads since rd__comp_spec_init (the tests: one) */
+} s_cs = {.env = -1, .noDualEnv = -1};
 
 /* the 10 s block's counts (__atomic: the render thread adds, the window's
  * line takes) */
@@ -203,8 +205,14 @@ static bool noDualNow(void)
         return true;
     }
     const RhiLimits *lim = g_rd.hasDevice ? rhi_limits() : NULL;
-    const char *e = getenv("ICO_RD_NO_DUAL");
-    return (lim && !lim->dualSourceBlend) || (lim && e && e[0] && e[0] != '0');
+    if (s_cs.noDualEnv < 0) {
+        /* the tests' word, read once (not at every composite draw: the
+           third render review's L4) */
+        const char *e = getenv("ICO_RD_NO_DUAL");
+        s_cs.noDualEnv = e && e[0] && e[0] != '0' ? 1 : 0;
+        s_cs.envReads++;
+    }
+    return (lim && !lim->dualSourceBlend) || (lim && s_cs.noDualEnv == 1);
 }
 
 /* the device's blend as the twin needs it: the fixed-function blend (no
@@ -707,6 +715,7 @@ void rd__comp_spec_init(void)
 {
     rd__comp_spec_shutdown(); /* made again without a shutdown */
     memset(&s_cs, 0, sizeof(s_cs));
+    s_cs.noDualEnv = -1; /* read again once this renderer asks */
     s_cs.env = rd__comp_spec_env(NULL);
     /* the loss ladder (port/rhi/rhi_tile_rule.h: a start after a lost one
      * draws with every attempt off; the platform's count, nothing written) */
@@ -1220,4 +1229,9 @@ bool rd__comp_spec_selftest(void)
     }
     stateNote();
     return s_cs.test == 1;
+}
+
+uint32_t rd__comp_spec_env_reads(void)
+{
+    return s_cs.envReads;
 }

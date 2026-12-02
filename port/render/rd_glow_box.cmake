@@ -5,16 +5,20 @@
 # rd_glow_box_ab (test/rd_glow_box_ab.cmake): the fixtures of test/fixtures/lists/glow_box.txt at
 # the Pixel 4 XL's setting and the PowerVR phone's, ICO_RD_GLOW_BOX=1 against =0: at least one
 # glow reduction in two passes over the list, every target byte for byte; rd_glow_box_sabotage:
-# ICO_RD_GLOW_BOX=sabotage (the rows pass one GS texel of U on) must change a target.  No device:
-# SKIP.
+# ICO_RD_GLOW_BOX=sabotage (the rows pass one GS texel of U on) must change a target;
+# rd_glow_box_checksabotage: ICO_RD_GLOW_BOX=checksabotage (the start-up self-test's rows pass one
+# GS texel of U on) must fail the self-test, so no reduction in two passes and every target the
+# same bytes; run B of rd_glow_box_ab asserts the self-test passed.  No device: SKIP.
 target_sources(ico_render PRIVATE rd_glow_box.c)
 
 include(rd_fixture.cmake)
 if(ICO_RUN_TESTS AND TARGET rd_replay_tool)
-    foreach(_gb ab sabotage)
+    foreach(_gb ab sabotage checksabotage)
         set(_gb_sab "")
         if(_gb STREQUAL "sabotage")
             set(_gb_sab -DSABOTAGE=1)
+        elseif(_gb STREQUAL "checksabotage")
+            set(_gb_sab -DCHECKSAB=1)
         endif()
         add_test(NAME rd_glow_box_${_gb}
                  COMMAND "${CMAKE_COMMAND}" -DTOOL=$<TARGET_FILE:rd_replay_tool>

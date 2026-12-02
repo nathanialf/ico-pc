@@ -1690,8 +1690,10 @@ draws the rest under scissors in the same pass (`rd_fx_plan.c` fxDraw, not on th
 **Exact.** Its own start-up check (`RD_CHECK_GLOW_STRAIGHT`, after the straight-line entries' of
 `rd_fx_straight.c` in the lamps' list, the spec entries' checks before it) makes the three modules
 and per entry draws the sprite three times into one random destination (the spec entry whole, the
-split, whole again) at 3.75 x 3.214 and 2x, three DrawCB forms each (FIX, FBA, AREF, CLAMP and
-REPEAT varied), every byte compared; the inside must hold texels. `ICO_RD_GLOW_STRAIGHT=sabotage`
+split, whole again) at 3.75 x 3.214, 2x and 3.75 x 3.214 under Full pixel's crop (9 texels a
+side: the lists' passes' FrameCB with vpo.z and their exact viewport, the mask's source crop in
+DrawCB scale.z, as the phone's cropped play draws them), three DrawCB forms each (FIX, FBA, AREF,
+CLAMP and REPEAT varied), every byte compared; the inside must hold texels. `ICO_RD_GLOW_STRAIGHT=sabotage`
 gives the split's first band another RGBAQ. Default on; off for a start after a lost one.
 
 **Rows and lines.** The rc bench's "the glow's paste by fx_paste_ps alone (not fx_paste_straight_ps
@@ -1758,6 +1760,10 @@ one random destination (the spec entry whole, the split with the lean entry insi
 whole again) at 3.75 x 3.214 and 2x, three DrawCB forms each, every byte compared.
 `ICO_RD_POST_LEAN=sabotage` moves the inside's U one source texel. On in a release and a release
 candidate behind that self-test; off for a start after a lost one.
+whole again) at 3.75 x 3.214, 2x and 3.75 x 3.214 under Full pixel's crop (9 texels a side, the
+lists' passes' FrameCB with vpo.z and their exact viewport), three DrawCB forms each, every byte
+compared. `ICO_RD_POST_LEAN=sabotage` moves the inside's U one source texel. On in a release candidate,
+off in a release; off for a start after a lost one.
 
 **Rows and lines.** The rc bench's "the glow's paste's inside by fx_paste_straight_ps (not its
 lean entry fx_paste_lean_ps)" and "the motion blur's inside by fx_straight_mblur_ps (not its lean
@@ -1934,8 +1940,24 @@ the entries with a discard. The lists of plain checks are run from the table
 (`rd__checks_run`); the checks that take a target or hold their file's state are bracketed where
 they are called (`rd__check_begin`, `rd__check_end`). A check begun after a later one of the same
 round is said: `rd: start-up checks: out of order: shadow count begun after fog`. The re-runs at a
-new SCENE size (the blend's, the shadow count's, the fog's, the MSAA count's, the fog fill's) keep
-the same order in a round of their own.
+new SCENE size keep the same order in a round of their own: the blend's, then `rd_fog_path.c`'s
+list `kSceneRerun`, every check whose verdict holds at the SCENE size and scale it drew at and no
+other (a case at SCENE's own size, a fit or a window chosen by the steps, a table, a gate measured
+within a level): the shadow count, the glow's paste, the reduction, the motion blur's entry, the
+softening fold's gate, the constant fold, the mask, the motion blur's forms and gathers, the fog's
+depth path, the count under MSAA, the softening's AA0 by pairs and by quads, the fog fill, the
+fog's own entry, the count's window, the motion blur's axis table, the last step's dead depth and
+the glow's two passes. Every other check keeps the start's verdict: exact by construction at any
+scale, a property of the device, or off in a release. `tools/check_scene_rerun.py`
+(`scene_rerun_gate`) fails a check of the table that reads SCENE's target and is neither in that
+list nor in the gate's own list of reasons.
+
+A check's replays are not play's: while another unit's check runs (`rd__checks_quiet`, the
+innermost check open), the motion blur's axis table, the lean paste and motion blur entries and
+the untextured screen draws' entry count nothing and spend none of their "reported once" lines, so
+a refusal those replays meet (a check before theirs, the unit still held) is neither logged as
+play's nor counted in the 10 s lines, and the first real one in play is still said. Their own
+checks count as before.
 
 Each round ends with two lines (three in the first round where the rule is watched):
 `rd: start-up checks: 56 of 57 in the fixed order (rd_start_checks.h) at SCENE 3040x1440 texels

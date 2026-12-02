@@ -9,7 +9,10 @@
  *      texture at whole scales alone);
  *   4. ICO_RD_TAIL_DEPTH's words;
  *   5. without a device: off, nothing counted, the self-test asks nothing,
- *      a replay's verdict kept for the self-test, the --stats words. */
+ *      a replay's verdict kept for the self-test, the --stats words;
+ *   6. a replay's verdict in its order, and a command the store plan does
+ *      not know met in an earlier replay keeping the depth for the run (the
+ *      second render review's L6). */
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -179,6 +182,22 @@ static void testNoDevice(void)
     rd__tail_depth_line(); /* the 10 s line: said (one replay kept, not by choice) */
 }
 
+static void testVerdict(void)
+{
+    CHECK(rd__tail_depth_verdict(true, 1, 1, true, false, 0u, false) == RD_TD_WHY_NONE, "taken");
+    CHECK(rd__tail_depth_verdict(false, 1, 1, true, false, 0u, false) == RD_TD_WHY_OFF, "off");
+    CHECK(rd__tail_depth_verdict(true, 2, 1, true, false, 0u, false) == RD_TD_WHY_TEST, "test");
+    CHECK(rd__tail_depth_verdict(true, 1, 2, true, false, 0u, false) == RD_TD_WHY_PLAN, "mode");
+    CHECK(rd__tail_depth_verdict(true, 1, 1, false, false, 0u, false) == RD_TD_WHY_PLAN, "have");
+    CHECK(rd__tail_depth_verdict(true, 1, 1, true, true, 0u, false) == RD_TD_WHY_AFTER, "after");
+    CHECK(rd__tail_depth_verdict(true, 1, 1, true, false, 9u, false) == RD_TD_WHY_UNKNOWN,
+          "an unknown command in the replay");
+    CHECK(rd__tail_depth_verdict(true, 1, 1, true, false, 0u, true) == RD_TD_WHY_UNKNOWN_RUN,
+          "an unknown command met earlier in the run: the depth kept");
+    CHECK(strstr(rd__tail_depth_why_text(RD_TD_WHY_UNKNOWN_RUN), "earlier in the run") != NULL,
+          "its words");
+}
+
 int main(void)
 {
     printf("rd_tail_depth_test\n");
@@ -192,6 +211,7 @@ int main(void)
     testState();
     testEnv();
     testNoDevice();
+    testVerdict();
     if (failures) {
         printf("rd_tail_depth_test: %d failures\n", failures);
         return 1;

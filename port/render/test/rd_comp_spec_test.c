@@ -24,6 +24,7 @@
  *   without a device: a draw noted and its run's bind (rd__comp_spec_turn)
  *     leave the pipeline as it was, counted as seen and kept; the start-up
  *     set gains no twin; the self-test is not asked
+ *     ICO_RD_NO_DUAL read once whatever the notes (not at every draw)
  *   ICO_RD_COMP_SPEC's words, the bench's force and its DATE set-up switch,
  *   the reasons' words, the attempt ledger's row */
 #include <stdio.h>
@@ -387,6 +388,8 @@ static void testNoDevice(void)
     rd__comp_spec_note(&p.key, &cb);
     rd__comp_spec_replay_split(&sd, &sj, sf);
     CHECK(sf[RD_COMP_SPEC_FLAG_FIX] == 0u);
+    /* ICO_RD_NO_DUAL read once for every note since the init, not a draw */
+    CHECK(rd__comp_spec_env_reads() <= 1u);
     cb.mode[0] = p.flags | ICO_DF_TEXTURED | ICO_DF_TCC_RGBA;
     /* the run's bind: the pipeline as it was */
     const RhiPipeline general = {0x1234u};

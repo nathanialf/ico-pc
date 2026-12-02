@@ -124,6 +124,8 @@ docs_check 2.93
 door_grace 0.01
 drop_ledger_gate 0.20  # estimate: Python over a dozen sources (LEDGER)
 drop_ledger_gate_selftest 0.05  # estimate: Python, two synthetic functions (LEDGER)
+scene_rerun_gate 0.20  # estimate: drop_ledger_gate (REVFIX, not run here)
+scene_rerun_gate_selftest 0.05  # estimate: drop_ledger_gate_selftest (REVFIX, not run here)
 dump_auto 0.04
 dump_zip 0.01
 ee_layout_fresh_aug6 0.09
@@ -1126,6 +1128,7 @@ rd_vuprepass_selftest_onepass 9.77  # estimate: rd_vuprepass_selftest_fastps x 1
 rd_vuprepass_selftest_onepass_cut 9.77  # estimate: rd_vuprepass_selftest_onepass (not run here)
 rd_vuprepass_selftest_onepass_dynamic 9.77  # estimate: rd_vuprepass_selftest_onepass (the same check with dynamic blend state; not run here)
 rd_vuprepass_selftest_onepass_readfail 9.77  # estimate: rd_vuprepass_selftest_onepass (not run here)
+rd_vuprepass_selftest_onepass_provencut 9.77  # estimate: rd_vuprepass_selftest_onepass_readfail (REVFIX, not run here)
 rd_vuprepass_selftest_onepass_sabotage 9.77  # estimate: rd_vuprepass_selftest_onepass (every frame drawn, no control replays; not run here)
 rd_vuprepass_selftest_onepass_sliver 9.77  # estimate: rd_vuprepass_selftest_onepass (not run here)
 rd_vuprepass_selftest_onepass_unchecked 11.72  # estimate: rd_vuprepass_selftest_fastps x 1.8 (every arm replay of the check drawn again after its retry; not run here)
@@ -1573,6 +1576,7 @@ rd_count_straight_ab 128.83  # estimate: rd_aura_rows_ab x 0.75 (3 fixtures agai
 rd_count_straight_sabotage 128.83  # estimate: rd_aura_rows_ab x 0.75 (SHADOW5, never run)
 rd_glow_box_ab 128.83  # estimate: rd_aura_rows_ab x 0.75 (3 fixtures against 4, two settings each; SHADOW5, never run)
 rd_glow_box_sabotage 128.83  # estimate: rd_aura_rows_ab x 0.75 (SHADOW5, never run)
+rd_glow_box_checksabotage 128.83  # estimate: rd_glow_box_sabotage (REVFIX, not run here)
 rd_depth_alone 0.10  # estimate: PASS6, never run: a CPU test of the gate and the words
 rd_depth_alone_ab 128.83  # estimate: rd_count_straight_ab's (3 fixtures, two settings, --repeat 2; PASS6, never run)
 rd_depth_alone_sabotage 128.83  # estimate: rd_count_straight_ab's (PASS6, never run)

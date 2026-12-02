@@ -24,6 +24,7 @@
 #include "rd_mblur_spec.h"
 #include "rd_paste_spec.h"
 #include "rd_replay.h"
+#include "rd_start_checks.h" /* rd__checks_quiet: another unit's check replaying */
 #include "shader_consts.h"
 #include "shaders_gen.h"
 
@@ -210,8 +211,13 @@ bool rd__post_lean_pick(int e, const IcoDrawCB *cb, uint64_t insideTexels, RdPip
         return false;
     }
     PlEntry *x = &s_pl.e[e];
-    x->seen++;
-    blkAdd(&s_blk[e].seen, 1);
+    /* another unit's start-up check replaying: its draws are not play's
+       (rd_start_checks.h rd__checks_quiet): nothing counted or said */
+    const bool quiet = rd__checks_quiet(RD_CHECK_POST_LEAN);
+    if (!quiet) {
+        x->seen++;
+        blkAdd(&s_blk[e].seen, 1);
+    }
     int why = RD_PL_WHY_NONE;
     if (!wanted(e)) {
         why = RD_PL_WHY_OFF;
@@ -228,6 +234,9 @@ bool rd__post_lean_pick(int e, const IcoDrawCB *cb, uint64_t insideTexels, RdPip
         why = pl.id ? RD_PL_WHY_NONE : RD_PL_WHY_PIPE;
     }
     if (why != RD_PL_WHY_NONE) {
+        if (quiet) {
+            return false;
+        }
         x->lastWhy = why;
         blkAdd(&s_blk[e].why[why], 1);
         if (why != RD_PL_WHY_OFF && !x->said[why]) {
@@ -241,6 +250,9 @@ bool rd__post_lean_pick(int e, const IcoDrawCB *cb, uint64_t insideTexels, RdPip
     }
     *kb = kl;
     *pb = pl;
+    if (quiet) {
+        return true;
+    }
     x->taken++;
     x->inTexels += insideTexels;
     blkAdd(&s_blk[e].taken, 1);
@@ -388,21 +400,26 @@ void rd__post_lean_line(void)
  *   mblur  0 the phone's (FIX 36, REPEAT), 1 FIX 128 with CLAMP both, 2 FIX
  *          24 with PABE and FBA; DISPLAY's form (the frame's width, half its
  *          rows, stretched), the snapshot a random picture
- * The cases: p4xl (3.75 x 3.214, a GS frame of 204 x 112) and 2x (96 x 56).
+ * The cases: p4xl (3.75 x 3.214, a GS frame of 204 x 112), 2x (96 x 56) and
+ * crop (p4xl's under Full pixel's crop, 9 texels a side: the FrameCB of the
+ * lists' passes, vpo.z 9 and the exact viewport; the third render review's
+ * L3: the phone's play is cropped, the other two cases are not).
  * Sabotage (ICO_RD_POST_LEAN=sabotage): the split's inside drawn with U one
  * source texel on (uvRect.x + 16), which both entries read. */
 #define PL_BANDS 3u
-#define PL_CASES 2u
+#define PL_CASES 3u
 
 typedef struct PlCase {
     const char *name;
     uint32_t gw, gh;
     float tx, ty;
+    uint32_t crop; /* Full pixel's texels left out a side (RdTargetRec.ox), 0 none */
 } PlCase;
 
 static const PlCase kCases[PL_CASES] = {
-    {"p4xl", 204, 112, 3.75f, 3.214f},
-    {"2x", 96, 56, 2.0f, 2.0f},
+    {"p4xl", 204, 112, 3.75f, 3.214f, 0},
+    {"2x", 96, 56, 2.0f, 2.0f, 0},
+    {"crop", 204, 112, 3.75f, 3.214f, 9},
 };
 
 static uint8_t plLevel(uint32_t i, uint32_t seed)
@@ -559,10 +576,20 @@ static bool plRun(int e, const PlCase *c, bool sabotage, PlOut *o, uint64_t *tex
     const RhiFormat fmt = RHI_FMT_RGBA8_UNORM;
     const uint32_t usage = RHI_TEX_RENDER_TARGET | RHI_TEX_SAMPLED | RHI_TEX_COPY_SRC |
                            RHI_TEX_COPY_DST | rd__dst_target_usage(fmt, NULL);
-    const uint32_t w = (uint32_t)((float)c->gw * c->tx + 0.5f);
+    /* Full pixel: the texture holds the frame's width less the crop a side */
+    const uint32_t w = (uint32_t)((float)c->gw * c->tx + 0.5f) - 2u * c->crop;
     const uint32_t h = (uint32_t)((float)c->gh * c->ty + 0.5f);
     uint32_t sw, sh;
     srcSize(e, c, w, h, &sw, &sh);
+    RdTargetRec crop; /* the cropped target frameGroupOf reads */
+    memset(&crop, 0, sizeof(crop));
+    crop.w = c->gw;
+    crop.h = c->gh;
+    crop.tw = w;
+    crop.th = h;
+    crop.sx = c->tx;
+    crop.sy = c->ty;
+    crop.ox = (float)c->crop;
     const uint32_t a = rhi_limits()->copyRowPitchAlign ? rhi_limits()->copyRowPitchAlign : 1u;
     const uint32_t dPitch = (w * 4u + a - 1u) / a * a, sPitch = (sw * 4u + a - 1u) / a * a;
     const uint64_t dBytes = (uint64_t)dPitch * h, sBytes = (uint64_t)sPitch * sh;
@@ -617,14 +644,18 @@ static bool plRun(int e, const PlCase *c, bool sabotage, PlOut *o, uint64_t *tex
             rhi_cmd_copy_buffer_to_texture(cl, up, 0, dPitch, snap, 0, (RhiRect){0, 0, w, h});
             rd__transition(cl, snap, &cs, RHI_STATE_SHADER_READ);
         }
-        const RdUniform frame = rd__frame_group_ex(c->gw, c->gh, (float)ox, (float)oy,
-                                                   1.0f / 16777216.0f, 1.0f, c->tx, c->ty);
+        const RdUniform frame =
+            c->crop
+                ? rd__replay_frame_of_target(&crop, (float)ox, (float)oy, 1.0f / 16777216.0f, true)
+                : rd__frame_group_ex(c->gw, c->gh, (float)ox, (float)oy, 1.0f / 16777216.0f, 1.0f,
+                                     c->tx, c->ty);
         RdFxsView view; /* the FrameCB just made, as the replay finds it */
         memset(&view, 0, sizeof(view));
         if (!rd__fx_straight_view(frame, &view)) {
             o->why = "its frame constants not seen made";
         }
-        const RhiViewport vp = {0.0f, 0.0f, (float)w, (float)h, 0.0f, 1.0f};
+        const RhiViewport vp = c->crop ? rd__replay_exact_viewport(w, h)
+                                       : (RhiViewport){0.0f, 0.0f, (float)w, (float)h, 0.0f, 1.0f};
         RhiBinding bd[3];
         bd[0] = texBinding(1, src);
         memset(&bd[1], 0, sizeof(bd[1]));
@@ -779,10 +810,12 @@ static void selftestOne(int e)
     /* no brackets in the words: the tests read them up to the next ')' */
     if (!o.why && o.bad < 0) {
         x->test = 1;
-        snprintf(x->words, sizeof(x->words),
-                 "passed: %llu texels the same, %llu of them by %s, at 3.75x3.214 and 2x, three "
-                 "forms each",
-                 (unsigned long long)texels, (unsigned long long)inside, kName[e]);
+        snprintf(
+            x->words, sizeof(x->words),
+            "passed: %llu texels the same, %llu of them by %s, at 3.75x3.214, 2x and 3.75x3.214 "
+            "cropped 9 a side, three "
+            "forms each",
+            (unsigned long long)texels, (unsigned long long)inside, kName[e]);
     } else if (o.why) {
         snprintf(x->words, sizeof(x->words), "not run: %s, case %s", o.why, kCases[at].name);
     } else {

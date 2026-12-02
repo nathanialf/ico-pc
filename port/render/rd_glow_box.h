@@ -33,6 +33,10 @@
  *
  * Defaults: on in a release and a release candidate behind its self-test;
  * off for a start after a lost one (ICO_LOSS_ROW).  ICO_RD_GLOW_BOX=0|1|
+ * Defaults: on in a release candidate (ICO_RC_TOOLS), off in a release;
+ * off for a start after a lost one (ICO_LOSS_ROW); asked, it is held until
+ * its own start-up self-test (rd__glow_box_selftest) drew both forms on the
+ * device byte for byte.  ICO_RD_GLOW_BOX=0|1|
  * sabotage (the tests' word, no config key); sabotage draws the rows pass
  * one GS texel of U on, so the pictures must change.  The rc bench's row
  * draws the reduction the other way (rd_bench.c RD_BENCH_S_GLOW_BOX). */
@@ -59,7 +63,8 @@ enum {
     RD_GB_WHY_COUNT
 };
 
-/* ICO_RD_GLOW_BOX: -1 unset, 0, 1, 2 sabotage */
+/* ICO_RD_GLOW_BOX: -1 unset, 0, 1, 2 sabotage, 3 checksabotage (the
+   self-test's rows pass one GS texel of U on: it must fail) */
 int rd__glow_box_env(void);
 /* asked (the default, the word, the bench's variant) and not after a loss */
 bool rd__glow_box_wanted(void);
@@ -72,6 +77,14 @@ void rd__glow_box_taken(uint32_t w, uint32_t h);
 /* the sabotage's shift of the rows pass's U (16ths), 0 unless sabotaged */
 float rd__glow_box_sabotage_du(void);
 
+/* its start-up self-test (rd_glow_box.c; rd_start_checks.h
+   RD_CHECK_GLOW_BOX, run again at a new SCENE size): the one-pass reduction
+   against the two passes on the device, byte for byte, at SCENE's own size
+   and scale and at 2x; the unit is on only once it passed (the rc bench's
+   variant aside).  false where it failed (off for the run) */
+bool rd__glow_box_selftest(void);
+/* -1 not run yet, 0 failed, 1 passed, 2 not run with a reason (held) */
+int rd__glow_box_test(void);
 void rd__glow_box_init(void);
 void rd__glow_box_line(void);
 /* --stats (rd_replay_tool.c) and the run's counts */
