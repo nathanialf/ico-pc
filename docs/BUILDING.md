@@ -1038,7 +1038,8 @@ The gate is mechanical at every step:
   the renderer's library, which a release program links only for what it calls: nothing of it).
 - ctests: `rc_tools_gate` (the checker's own cases, and the scripts, `CMakeLists.txt`,
   `build.gradle` and the manifest using it), `rc_tools_binary` (this build's `ico_pc` holds the text
-  exactly when `ICO_RC_TOOLS` is on), `settings_extra` (`testShareReport`: at 0 the Main page has
+  exactly when `ICO_RC_TOOLS` is on, and in a release none of the bench rows' or the rc defaults'
+  words; Android and cross builds included), `settings_extra` (`testShareReport`: at 0 the Main page has
   its sixteen rows and no string is the row's text), `share_report` (the files picked) and
   `capture_trigger` (the capture's moments), `bench_plan`, `rd_bench` and `rd_bench_ab` (the
   bench), `bench_held` (the held frames); `rc_tools_gate` also scans the capture's and the bench's sources and CMake lines for

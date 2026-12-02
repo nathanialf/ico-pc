@@ -12,6 +12,7 @@
 #include "rd_vtx_pos.h"
 #include "rd_vu_share.h" /* the lists before the stream */
 #include "shader_consts.h"
+#include "rd_rc_words.h" /* RD_RC_DEFAULT_WORDS */
 
 /* A release candidate (ICO_RC_TOOLS) asks for them where the native draw
    draws and no row or word decides, as it asks for the native draw */
@@ -89,7 +90,7 @@ bool rd__vtx_pos_asked(void)
             snprintf(s_vp.why, sizeof(s_vp.why), "on by the device table (NATIVE_VTXPOS)");
         } else if (RD_VTX_POS_RC_DEFAULT) {
             asked = true;
-            snprintf(s_vp.why, sizeof(s_vp.why), "on: a release candidate's default");
+            snprintf(s_vp.why, sizeof(s_vp.why), "on: " RD_RC_DEFAULT_WORDS);
         } else {
             snprintf(s_vp.why, sizeof(s_vp.why),
                      "off: no device-table row turns them on (NATIVE_VTXPOS; on in a release "

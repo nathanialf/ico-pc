@@ -31,6 +31,7 @@
 #include "rd_shadow_tile.h"
 #include "rd_shadowres.h" /* rd__shadow_fine_level */
 #include "shaders_gen.h"  /* ico_find_shader */
+#include "rd_rc_words.h"  /* RD_RC_DEFAULT_WORDS */
 
 static const char *const kWhy[RD_SNT_WHY_COUNT] = {
     [RD_SNT_WHY_NONE] = "over the live tiles",
@@ -190,7 +191,7 @@ bool rd__snap_tile_asked(void)
                 : e == 1               ? "ICO_RD_SNAP_TILE=1"
                 : e == 2               ? "ICO_RD_SNAP_TILE=sabotage"
                 : lost                 ? "the loss ladder: a start after a lost one"
-                : RD_SNAP_TILE_DEFAULT ? "a release candidate's default"
+                : RD_SNAP_TILE_DEFAULT ? RD_RC_DEFAULT_WORDS
                                        : "the build's default");
     }
     return s_sn.asked != 0;

@@ -26,6 +26,7 @@
 #include "rd_lamps.h"       /* rd__lamps_lowres_on */
 #include "rd_replay.h"      /* ScreenRun's rectangles */
 #include "rd_shadow_tile.h" /* rd__shadow_tile_build_frame (the self-test's frame) */
+#include "rd_rc_words.h"    /* RD_RC_DEFAULT_WORDS */
 
 _Static_assert(RD_SRECT_MAX <= 255, "a run's rectangle count is a byte");
 _Static_assert(sizeof(((ScreenRun *)0)->rects) / sizeof(RhiRect) == RD_SRECT_MAX,
@@ -393,7 +394,7 @@ bool rd__shadow_rects_asked(void)
                 : e == 1                  ? "ICO_RD_SHADOW_RECTS=1"
                 : e == 2                  ? "ICO_RD_SHADOW_RECTS=sabotage"
                 : lost                    ? "the loss ladder: a start after a lost one"
-                : RD_SHADOW_RECTS_DEFAULT ? "a release candidate's default"
+                : RD_SHADOW_RECTS_DEFAULT ? RD_RC_DEFAULT_WORDS
                                           : "the build's default",
                 RD_SRECT_MAX);
     }

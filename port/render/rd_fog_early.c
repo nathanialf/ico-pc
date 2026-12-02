@@ -7,6 +7,7 @@
 #include <string.h>
 
 #include "rd_device_rows.h"
+#include "rd_rc_words.h" /* RD_RC_DEFAULT_WORDS */
 
 static const char *const kWhy[RD_FE_WHY_COUNT] = {
     [RD_FE_WHY_DRAWN] = "drawn in the pass",
@@ -164,7 +165,7 @@ bool rd__fog_early_asked(void)
                     : e >= 1        ? (e == 2 ? "ICO_RD_FOG_EARLY=sabotage" : "ICO_RD_FOG_EARLY=1")
                     : s_fe.lost > 0 ? "the loss ladder: a start after a lost one"
                     : row           ? "the device table's FOG_EARLY"
-                    : rc            ? "a release candidate's default"
+                    : rc            ? RD_RC_DEFAULT_WORDS
                                     : "the build's default");
         }
     }

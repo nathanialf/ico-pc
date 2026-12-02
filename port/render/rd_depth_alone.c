@@ -20,7 +20,8 @@
 #include <string.h>
 
 #include "rd_internal.h"
-#include "rd_thread.h" /* rd__retire_texture */
+#include "rd_thread.h"   /* rd__retire_texture */
+#include "rd_rc_words.h" /* RD_RC_DEFAULT_WORDS */
 
 static const char *const kWhy[RD_DA_WHY_COUNT] = {
     [RD_DA_WHY_NONE] = "without its stencil",
@@ -100,7 +101,7 @@ bool rd__depth_alone_asked(void)
                 : e == 1                 ? "ICO_RD_DEPTH_ALONE=1"
                 : e == 2                 ? "ICO_RD_DEPTH_ALONE=sabotage"
                 : lost                   ? "the loss ladder: a start after a lost one"
-                : RD_DEPTH_ALONE_DEFAULT ? "a release candidate's default"
+                : RD_DEPTH_ALONE_DEFAULT ? RD_RC_DEFAULT_WORDS
                                          : "the build's default");
     }
     return s_da.asked != 0;

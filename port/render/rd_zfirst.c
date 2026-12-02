@@ -10,6 +10,7 @@
 #include "rd_mesh.h"
 #include "rd_nodiscard.h" /* rd__pipeline_mark, rd__pipeline_forget_since */
 #include "shader_consts.h"
+#include "rd_rc_words.h" /* RD_RC_DEFAULT_WORDS */
 
 /* ------------------------------------------------------------ the pure part */
 
@@ -151,7 +152,7 @@ bool rd__zf_asked(void)
                 : e == 1 ? "ICO_RD_ZFIRST=1"
                 : e == 2 ? "ICO_RD_ZFIRST=sabotage"
                 : lost   ? "the loss ladder: a start after a lost one"
-                : rc     ? "a release candidate's default"
+                : rc     ? RD_RC_DEFAULT_WORDS
                          : "the build's default");
     }
     return s_zf.asked != 0;

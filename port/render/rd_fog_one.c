@@ -25,6 +25,7 @@
 #include "rd_replay.h"
 #include "shader_consts.h"
 #include "shaders_gen.h"
+#include "rd_rc_words.h" /* RD_RC_DEFAULT_WORDS */
 
 static const char *const kWhy[RD_FOG_FILL_WHY_COUNT] = {
     [RD_FOG_FILL_WHY_NONE] = "the crack fill drawn first in the fog's pass",
@@ -324,10 +325,9 @@ static void stateNote(void)
                       : s_ff.env == 2       ? "ICO_RD_FOG_FILL=sabotage"
                       : s_ff.env == 3       ? "ICO_RD_FOG_FILL=bench"
                       : RD_FOG_FILL_DEFAULT ? "the build's RD_FOG_FILL_DEFAULT"
-                      : RD_FOG_FILL_BENCH
-                          ? "a release candidate's default: off, its self-test run for the "
-                            "bench's priced row"
-                          : "a release's default: off";
+                      : RD_FOG_FILL_BENCH ? RD_RC_DEFAULT_WORDS ": off, its self-test run for the "
+                                                                "bench's priced row"
+                                          : "a release's default: off";
     if (!wanted() && testWanted() && s_ff.words[0]) {
         snprintf(line, sizeof(line), "off (%s; self-test %s)", how, s_ff.words);
     } else if (!wanted()) {

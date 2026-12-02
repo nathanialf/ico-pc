@@ -571,9 +571,9 @@ if(Python3_FOUND)
     add_test(NAME rc_tools_gate
              COMMAND "${Python3_EXECUTABLE}" -I "${CMAKE_SOURCE_DIR}/tools/check_rc_text.py" --selftest)
     # (the row's text is in the menus' tables, which the window build links;
-    # a headless rc build is not checked for it)
-    if(TARGET ico_pc AND NOT ANDROID AND NOT CMAKE_CROSSCOMPILING AND
-       (NOT ICO_RC_TOOLS OR NOT ICO_HEADLESS))
+    # a headless rc build is not checked for it). The program is read, never
+    # run, so an Android (libmain.so) or other cross build is checked too.
+    if(TARGET ico_pc AND (NOT ICO_RC_TOOLS OR NOT ICO_HEADLESS))
         if(ICO_RC_TOOLS)
             set(_ico_rc_expect present)
         else()

@@ -20,6 +20,7 @@
 #include "rd_mesh.h"
 #include "rd_nodiscard.h" /* the twins' queue: rd__pipeline_twin_* */
 #include "shader_consts.h"
+#include "rd_rc_words.h" /* RD_RC_DEFAULT_WORDS */
 
 /* ------------------------------------------------------------ the pure part */
 
@@ -417,7 +418,7 @@ void rd__zc_init(void)
                  s_zc.env == 2   ? "ICO_RD_ZERO_CUT=sabotage: every live box twelve GS pixels "
                                    "smaller, the self-test must refuse"
                  : s_zc.env == 3 ? "ICO_RD_ZERO_CUT=held"
-                                 : "a release candidate's default");
+                                 : RD_RC_DEFAULT_WORDS);
     }
     stateLine();
 }

@@ -22,6 +22,7 @@
 #include "rd_date_cut.h"  /* rd_date_cut_scale_ok */
 #include "rd_late_pass.h" /* rd__late_pass_cmd_type */
 #include "rd_replay.h"
+#include "rd_rc_words.h" /* RD_RC_DEFAULT_WORDS */
 
 static const char *const kWhy[RD_TD_WHY_COUNT] = {
     [RD_TD_WHY_NONE] = "SCENE's depth dead in the last step",
@@ -153,7 +154,7 @@ bool rd__tail_depth_asked(void)
                 : e == 2                ? "ICO_RD_TAIL_DEPTH=sabotage"
                 : e == 3                ? "ICO_RD_TAIL_DEPTH=writes, the writes alone"
                 : lost                  ? "the loss ladder: a start after a lost one"
-                : RD_TAIL_DEPTH_DEFAULT ? "a release candidate's default"
+                : RD_TAIL_DEPTH_DEFAULT ? RD_RC_DEFAULT_WORDS
                                         : "the build's default");
     }
     return s_td.asked != 0;

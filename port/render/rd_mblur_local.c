@@ -18,6 +18,7 @@
 #include "rd_replay.h"
 #include "shader_consts.h"
 #include "shaders_gen.h"
+#include "rd_rc_words.h" /* RD_RC_DEFAULT_WORDS */
 
 static const char *const kWhy[RD_ML_WHY_COUNT] = {
     [RD_ML_WHY_TAKEN] = "drawn by fx_local_mblur_ps",
@@ -104,7 +105,7 @@ bool rd__mblur_local_asked(void)
                 : e == 2 ? "ICO_RD_MBLUR_LOCAL=sabotage"
                 : lost   ? "the loss ladder: a start after a lost one"
                 : row    ? "the device table's MBLUR_LOCAL"
-                : rc     ? "a release candidate's default"
+                : rc     ? RD_RC_DEFAULT_WORDS
                          : "the build's default");
     }
     return s_ml.asked != 0;

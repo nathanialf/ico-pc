@@ -45,7 +45,10 @@ channel a host drives an rc build through over adb, docs/port/
 ANDROID_REMOTE.md), the rc bench's rows that price this release's units
 (BENCH_ROW_MARKS: port/render/rd_bench.c, which a release program does not
 link; the selftest checks each mark is in rd_bench.c and in no other source a
-release links, and that none of those calls rd_bench.c), and
+release links, and that none of those calls rd_bench.c), the words a unit's
+start line gives for a release candidate's own default (RC_WORDS_MARKS:
+port/render/rd_rc_words.h RD_RC_DEFAULT_WORDS, the native draw's; the
+selftest checks they are inside #if ICO_RC_TOOLS alone), and
 issue 179's test build's marks (DIAG_MARKS, port/platform/window_diag179.c),
 which only that rc variant holds. Exit 0 when
 the check passes, 1 when it fails (each file named), 2 for a bad call.
@@ -76,6 +79,10 @@ REMOTE_MARKS = ["window: remote: ", "IcoRemote"]
 # the rc bench's rows that price this release's units (port/render/rd_bench.c, which no
 # release program links: nothing outside the bench and the tools calls it), one a unit:
 # each the row's own text, held by rd_bench.c alone (the selftest checks the sources)
+# a unit's start line naming a release candidate's own default (port/render/rd_rc_words.h
+# RD_RC_DEFAULT_WORDS and the native draw's words, inside #if ICO_RC_TOOLS alone: the selftest
+# checks the sources), which a release's program never holds
+RC_WORDS_MARKS = ["a release candidate's default"]
 BENCH_ROW_MARKS = [
     "the shadow count's box from the volumes' vertices",
     "the shadow count by shadow_count_ps (not its fixed window",
@@ -115,7 +122,7 @@ def needles(utf16):
         out += [TEXT.encode("utf-16-le"), TEXT.encode("utf-16-be")]
         out += [m.encode("utf-8") for m in
                 BENCH_MARKS + DIAG_MARKS + NATIVE_MARKS + FLICK_MARKS + REMOTE_MARKS +
-                BENCH_ROW_MARKS]
+                BENCH_ROW_MARKS + RC_WORDS_MARKS]
     return out
 
 
@@ -153,7 +160,7 @@ def check(expect, files):
                       % (where, TEXT,
                          ", ".join('"%s"' % m for m in
                                    BENCH_MARKS + NATIVE_MARKS + FLICK_MARKS + REMOTE_MARKS +
-                                   BENCH_ROW_MARKS)))
+                                   BENCH_ROW_MARKS + RC_WORDS_MARKS)))
             bad += 1
         elif expect == "present" and not h:
             print("check_rc_text: FAIL: %s lacks \"%s\": an rc package without its rc "
@@ -531,6 +538,14 @@ def selftest():
         ok(mark in bench_src, "rd_bench.c holds the bench row mark %r" % mark)
         where = [rel for rel, text in linked.items() if mark in text]
         ok(where == [], "the bench row mark %r is in a source a release links: %s" % (mark, where))
+    # the release candidate's default's words: a string holding them only inside #if
+    # ICO_RC_TOOLS in the sources a release links
+    for rel, text in linked.items():
+        out = rc_outside(text, r'"[^"\n]*a release candidate\'s default', False)
+        ok(out == [], "%s: a release candidate's default's words outside #if ICO_RC_TOOLS at %s"
+           % (rel, out))
+    ok("a release candidate's default" in read("port/render/rd_rc_words.h"),
+       "rd_rc_words.h defines RD_RC_DEFAULT_WORDS")
     bench_fns = set(re.findall(r"^[A-Za-z_][\w \*]*?\b(rd_bench_\w+|rd__bench_\w+)\(",
                                bench_src, re.M))
     ok(len(bench_fns) > 5, "rd_bench.c's functions found (%d)" % len(bench_fns))

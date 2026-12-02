@@ -10,6 +10,7 @@
 
 #include "rd_device_rows.h" /* rd__device_value: AA0_PAIRS */
 #include "rd_replay.h"
+#include "rd_rc_words.h" /* RD_RC_DEFAULT_WORDS */
 
 static struct {
     int env;   /* -2 not read */
@@ -54,7 +55,7 @@ bool rd__aa0_pairs_asked(void)
                 : e == 1 ? "ICO_RD_AA0_PAIRS=1"
                 : lost   ? "the loss ladder: a start after a lost one"
                 : row    ? "the device table's AA0_PAIRS"
-                : rc     ? "a release candidate's default"
+                : rc     ? RD_RC_DEFAULT_WORDS
                          : "the build's default",
                 RD_A0P_GATE_LEVELS);
     }

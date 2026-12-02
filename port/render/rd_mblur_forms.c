@@ -22,6 +22,7 @@
 #include "rd_replay.h"
 #include "shader_consts.h"
 #include "shaders_gen.h"
+#include "rd_rc_words.h" /* RD_RC_DEFAULT_WORDS */
 
 enum { F_DIRECT, F_TWO, F_ONE, F_COUNT };
 
@@ -307,12 +308,11 @@ static void stateNote(void)
                           : e == 1        ? "the switch 1"
                           : e == 2        ? "the switch sabotage"
                           : f == F_DIRECT ? "the build's default"
-                          : f == F_TWO
-                              ? (rd__device_value(RHI_DC_MBLUR_TWO_TAPS) != 0
-                                     ? "the device table's MBLUR_TWO_TAPS"
-                                 : RD_MBLUR_TWO_RC_DEFAULT ? "a release candidate's default"
-                                                           : "the build's default: off")
-                              : "the build's default: off";
+                          : f == F_TWO    ? (rd__device_value(RHI_DC_MBLUR_TWO_TAPS) != 0
+                                                 ? "the device table's MBLUR_TWO_TAPS"
+                                             : RD_MBLUR_TWO_RC_DEFAULT ? RD_RC_DEFAULT_WORDS
+                                                                       : "the build's default: off")
+                                          : "the build's default: off";
         snprintf(part[f], sizeof(part[f]), "%s %s (%s; self-test %s)", kForm[f],
                  formOn(f)  ? "on"
                  : asked(f) ? "asked, held"

@@ -23,6 +23,7 @@
 #include "rd_replay.h"
 #include "shader_consts.h"
 #include "shaders_gen.h"
+#include "rd_rc_words.h" /* RD_RC_DEFAULT_WORDS */
 
 static struct {
     int env;   /* rd__mblur_gather_word_env, read at init */
@@ -187,7 +188,7 @@ static void stateNote(void)
                       : e == 2       ? "the switch sabotage"
                       : rd__device_value(RHI_DC_MBLUR_GATHER) != 0
                           ? "the device table's MBLUR_GATHER"
-                      : RD_MBLUR_GATHER_RC_DEFAULT ? "a release candidate's default"
+                      : RD_MBLUR_GATHER_RC_DEFAULT ? RD_RC_DEFAULT_WORDS
                                                    : "the build's default: off";
     snprintf(line, sizeof(line), "%s (%s; self-test %s)%s",
              rd__mblur_gather_on() ? "on"

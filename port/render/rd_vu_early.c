@@ -24,6 +24,7 @@
 #include "rd_vu_pm.h"
 #include "shader_consts.h"
 #include "shaders_gen.h"
+#include "rd_rc_words.h" /* RD_RC_DEFAULT_WORDS */
 
 /* ------------------------------------------------------------ the pure part */
 
@@ -282,7 +283,7 @@ void rd__vez_init(void)
                  "start-up check, after the premultiplied entries' own)",
                  s_vez.env == 2   ? "ICO_RD_VU_EARLY=sabotage"
                  : s_vez.env == 3 ? "ICO_RD_VU_EARLY=held"
-                                  : "a release candidate's default");
+                                  : RD_RC_DEFAULT_WORDS);
     }
     stateLine();
 }

@@ -1031,7 +1031,11 @@ the same (`window_bench_*` calls, `window_bench.c` and `.h`; `window_bench.c`, `
 `rd_bench_run.c` in that `if()`), and the absent check looking for the bench's line marks
 `window: bench: ` and `bench: frame ` too.
 `rc_tools_binary` runs `tools/check_rc_text.py --expect absent` on this build's `ico_pc` (`present`
-in a window build with `ICO_RC_TOOLS` on; not on Android or a cross build)
+in a window build with `ICO_RC_TOOLS` on; Android's `libmain.so` and a cross build too: the program
+is read, never run); the absent check also refuses the rc bench's rows that price this release's
+units (`BENCH_ROW_MARKS`) and a release candidate's default's words (`RC_WORDS_MARKS`), and
+`rc_tools_gate` checks the sources hold them where a release cannot link them and refuses a bare
+`#ifdef ICO_RC_TOOLS`
 ([BUILDING.md](../BUILDING.md#release-candidate-tools)).
 
 `game_data_ranges_selftest` runs `tools/check_game_data_ranges.py --selftest` (made-up nm tables:

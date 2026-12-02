@@ -60,6 +60,7 @@
 #include "rd_upscale.h"
 #include "shader_consts.h"
 #include "shaders_gen.h"
+#include "rd_rc_words.h" /* RD_RC_DEFAULT_WORDS */
 
 static const char *const kWhy[RD_SF_WHY_COUNT] = {
     [RD_SF_WHY_NONE] = "applied in the reduction",
@@ -1066,7 +1067,7 @@ static void stateNote(void)
                       : s_sf.env == 0        ? "ICO_RD_SOFT_FOLD=0"
                       : s_sf.env == 1        ? "ICO_RD_SOFT_FOLD=1"
                       : s_sf.env == 2        ? "ICO_RD_SOFT_FOLD=sabotage"
-                      : RD_SOFT_FOLD_DEFAULT ? "a release candidate's default"
+                      : RD_SOFT_FOLD_DEFAULT ? RD_RC_DEFAULT_WORDS
                                              : "off in a release until the owner has seen it";
     if (!wanted()) {
         snprintf(line, sizeof(line), "off (%s)", how);

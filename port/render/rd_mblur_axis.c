@@ -30,6 +30,7 @@
 #include "rd_replay.h"
 #include "shader_consts.h"
 #include "shaders_gen.h"
+#include "rd_rc_words.h" /* RD_RC_DEFAULT_WORDS */
 
 static const char *const kWhy[RD_MBA_WHY_COUNT] = {
     [RD_MBA_WHY_NONE] = "its inside drawn by fx_mblur_axis_ps",
@@ -532,7 +533,7 @@ static void stateNote(void)
                       : s_ax.env == 0         ? "ICO_RD_MBLUR_AXIS=0"
                       : s_ax.env == 1         ? "ICO_RD_MBLUR_AXIS=1"
                       : s_ax.env == 2         ? "ICO_RD_MBLUR_AXIS=sabotage"
-                      : RD_MBLUR_AXIS_DEFAULT ? "a release candidate's default"
+                      : RD_MBLUR_AXIS_DEFAULT ? RD_RC_DEFAULT_WORDS
                                               : "a release's default: off";
     const char *state = !wanted()             ? "off"
                         : rd__mblur_axis_on() ? "on"

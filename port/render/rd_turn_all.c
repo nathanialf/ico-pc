@@ -8,6 +8,7 @@
 
 #include "rd_device_rows.h"
 #include "shader_consts.h"
+#include "rd_rc_words.h" /* RD_RC_DEFAULT_WORDS */
 
 static const char *const kWords[RD_TA_COUNT] = {
     [RD_TA_FOLD] = "drawn turned in one pass",
@@ -308,7 +309,7 @@ bool rd__turn_all_asked(void)
                 : e == 2 ? "ICO_RD_TURN_ALL=sabotage"
                 : lost   ? "the loss ladder: a start after a lost one"
                 : row    ? "the device table's TURN_ALL"
-                : rc     ? "a release candidate's default"
+                : rc     ? RD_RC_DEFAULT_WORDS
                          : "the build's default",
                 RD_TA_GATE_LEVELS, RD_TA_GATE_WIDE_PPM, RD_TA_GATE_WIDE_MIN, RD_TA_GATE_ANY_PPM);
     }
