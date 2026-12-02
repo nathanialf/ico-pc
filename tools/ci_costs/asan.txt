@@ -700,6 +700,8 @@ rd_onepass_comp_sabotage 236.83  # estimate: rd_onepass_comp_ab x 0.5 (the cut f
 rd_onepass_screen 0.01  # estimate: a CPU unit test (ONEPASS2, not run here)
 rd_onepass_screen_ab 473.66  # estimate: rd_onepass_comp_ab x 1 (the same five fixtures at two settings, each on the whole and the cut frame; ONEPASS2, not run here)
 rd_onepass_screen_sabotage 236.83  # estimate: rd_onepass_screen_ab x 0.5 (the cut frame alone; ONEPASS2, not run here)
+rd_onepass_check_ab 236.83  # estimate: rd_onepass_screen_sabotage x 1 (two tool runs with --game-selftests on one fixture; MALI1, not run here)
+rd_onepass_check_sabotage 236.83  # estimate: rd_onepass_check_ab x 1 (MALI1, not run here)
 rd_onepass_native_ab 22.46  # estimate: rd_onepass_ab x 0.5 (two fixtures under one setting, three runs each, the native draw on; not run here)
 rd_onepass_native_mutation_ab 22.46  # estimate: rd_onepass_ab x 0.5 (as rd_onepass_native_ab, the sabotage on; not run here)
 rd_overlap 0.01  # estimate: a CPU unit test of the gap in numbers over a faked GPU's ends (not run here)

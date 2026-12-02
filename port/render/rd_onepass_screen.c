@@ -84,6 +84,9 @@ const char *rd_ops_reason_name(int why)
     if (why == RD_OPS_LEAN) {
         return "lean entry";
     }
+    if (why == RD_OPS_UNCHECKED) {
+        return "its device check not passed";
+    }
     if (why == RD_OPS_ENTRY) {
         return "alpha not As";
     }
@@ -104,6 +107,42 @@ static int s_env = -1;      /* ICO_RD_ONEPASS_SCREEN=0 (the tests' A/B arm), rea
 static bool s_benchOff;     /* the rc bench's row without it */
 static bool s_benchLeanOld; /* the rc bench's row: lean entries' pairs kept two-pass */
 static bool s_said[RD_OPS_KINDS];
+/* the device check (rd_onepass_check.c): its arm, its counts, the verdicts */
+static int s_chkArm = -1;
+static int s_chk[RD_OPS_KINDS] = {-1, -1};
+static uint64_t s_chkOne[RD_OPS_KINDS], s_chkUnmade[RD_OPS_KINDS];
+
+void rd__ops_check_arm(int arm)
+{
+    s_chkArm = arm < 0 ? -1 : arm;
+}
+
+void rd__ops_check_take(int kind, uint64_t *one, uint64_t *unmade)
+{
+    if (kind < 0 || kind >= RD_OPS_KINDS) {
+        return;
+    }
+    if (one != NULL) {
+        *one = s_chkOne[kind];
+    }
+    if (unmade != NULL) {
+        *unmade = s_chkUnmade[kind];
+    }
+    s_chkOne[kind] = 0;
+    s_chkUnmade[kind] = 0;
+}
+
+void rd__ops_check_set(int kind, int verdict)
+{
+    if (kind >= 0 && kind < RD_OPS_KINDS) {
+        s_chk[kind] = verdict > 0 ? 1 : 0;
+    }
+}
+
+int rd__ops_check_state(int kind)
+{
+    return kind >= 0 && kind < RD_OPS_KINDS ? s_chk[kind] : -1;
+}
 
 static void add(uint64_t *a, uint64_t *b, uint64_t v)
 {
@@ -202,10 +241,16 @@ void rd__ops_take(RdDrawPass *ex, int *ne, uint32_t hi, int kind)
         return; /* a shadow composite: rd_onepass_comp.c's */
     }
     /* the rc bench's rows without dual-source blending take it as play's
-       one-pass blend would (rd_nodual_bench.h), outside the judge */
-    const bool judged = rd__op_triable();
-    const bool on = (judged || rd__op_bench_forced()) && !envOff() && !s_benchOff;
-    const bool sab = sabotage();
+       one-pass blend would (rd_nodual_bench.h), outside the judge; in play
+       a kind's pairs only once its arm of the device check passed (the
+       tests' forced blend and the bench's rows without it) */
+    const bool check = s_chkArm >= 0;
+    const bool judged = !check && rd__op_triable();
+    const bool forced = rd__op_forced() || rd__op_bench_forced();
+    const bool on0 =
+        check ? s_chkArm >= 1 : (judged || rd__op_bench_forced()) && !envOff() && !s_benchOff;
+    const bool on = on0 && (check || forced || s_chk[kind] == 1);
+    const bool sab = check ? s_chkArm == 2 : sabotage();
     for (int i = 0; i + 1 < *ne; i++) {
         if (!rd__no_dual_second(ex, i + 1)) {
             continue;
@@ -217,6 +262,21 @@ void rd__ops_take(RdDrawPass *ex, int *ne, uint32_t hi, int kind)
             /* the pipeline asked for only for a pair the proof takes */
             why = rd_ops_why(&ex[i], &ex[i + 1], hi, on, ln, made(&t),
                              judged && rd__ab_off(RD_AB_ONEPASS), g_rd.passSamples);
+        } else if (why == RD_OP_CLASS && on0 && !on) {
+            why = RD_OPS_UNCHECKED; /* in use but for its device check */
+        }
+        if (check) {
+            /* the device check's replays: its own counts, not play's */
+            s_chkOne[kind] += why == RD_OP_ONE ? 1u : 0u;
+            s_chkUnmade[kind] += why == RD_OP_UNMADE ? 1u : 0u;
+            if (why == RD_OP_ONE) {
+                ex[i].key = t;
+                for (int j = i + 1; j + 1 < *ne; j++) {
+                    ex[j] = ex[j + 1];
+                }
+                (*ne)--;
+            }
+            continue;
         }
         add(&s_block[kind].pairs, &s_run[kind].pairs, 1u);
         if (why != RD_OP_ONE && why > 0 && why < RD_OPS_REASONS) {

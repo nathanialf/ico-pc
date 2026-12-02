@@ -834,6 +834,15 @@ page's do ([Reading the entries](TESTING_PROGRAMS.md#reading-the-entries)).
   ways and "not run"; how a bound pipeline was made in a pass's words (not the cache's: "how not
   known"; alone, a batch, the background set, the twins' queue, with batch, threads and time).
   CPU only.
+- `rd_onepass_check_ab.cmake` (`rd_onepass_check_ab`, `rd_onepass_check_sabotage`;
+  `rd_onepass_screen.cmake`): the one-pass blend's device check of the screen draws' and the fog's
+  pairs (`rd_onepass_check.c`) under `--game-selftests` at the Mali reporter's class (the mali
+  fakes, 1x presented at 1612x720) on the first fixture of `lists/comp_spec.txt`, the blend not
+  forced. `MODE=ab`: both arms "the same bytes" with pairs in one pass and the control differing,
+  "in use", the summary "screen in use, fog in use"; the picture byte for byte against
+  `ICO_RD_ONEPASS_SCREEN=0`, no more draws or passes. `MODE=sabotage`
+  (`ICO_RD_ONEPASS_SABOTAGE=screen`: the taking arm drawn as the control): both arms "failed",
+  "two-pass for the run", no screen or fog pair in one pass in play, the same picture.
 - `rd_fog_straight_ab.cmake` (`rd_fog_straight_ab`, `rd_fog_straight_sabotage`), the settings: `p4xl`
   (the Pixel 4 XL's window without the local read), `desk3x` (Enhanced 3x), `nodual`
   (`ICO_VK_FAKE_NO_DUAL=1`: the fog's colour and alpha passes, `fog_lut_ps_nodual` against

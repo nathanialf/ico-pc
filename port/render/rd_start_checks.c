@@ -29,6 +29,7 @@
 #include "rd_snap_tile.h"
 #include "rd_aura_alpha.h"
 #include "rd_shadow_rects.h"
+#include "rd_onepass_check.h"
 #include "rd_tail_depth.h"
 #include "rd_glow_band.h"
 #include "rd_vu_early.h"
@@ -177,6 +178,8 @@ static const CheckEntry kChecks[RD_CHECK_COUNT] = {
     [RD_CHECK_SHADOW_RECTS] = {"shadow rects", NULL, rd__shadow_rects_selftest,
                                "the shadow count and composites over the volumes' rectangles",
                                false},
+    [RD_CHECK_ONEPASS_SCREEN] = {"one-pass screen", NULL, rd__ops_check,
+                                 "the one-pass blend's screen draws' and fog's pairs", false},
 };
 
 /* the units' own modules by name: an entry ending in '_' a prefix, else the
