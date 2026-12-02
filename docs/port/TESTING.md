@@ -1037,8 +1037,9 @@ the same (`window_bench_*` calls, `window_bench.c` and `.h`; `window_bench.c`, `
 in a window build with `ICO_RC_TOOLS` on; Android's `libmain.so` and a cross build too: the program
 is read, never run); the absent check also refuses the rc bench's rows that price this release's
 units (`BENCH_ROW_MARKS`) and a release candidate's default's words (`RC_WORDS_MARKS`), and
-both checks ask the program for the native draw's start line in every build (`NATIVE_ON_MARK`:
-the native draw is on by default in a release too); `rc_tools_gate` checks the sources hold the
+both checks ask the program for the native draw's start line in every build with a renderer
+(`NATIVE_ON_MARK`: the native draw is on by default in a release too; a headless `ico_pc` links no
+renderer, so CMake passes `--headless` there); `rc_tools_gate` checks the sources hold the
 refused marks where a release cannot link them, refuses a bare `#ifdef ICO_RC_TOOLS`, and checks
 the units on in a release by the owner's ruling (`RELEASE_ON_UNITS`: the native draw, its shared
 vertices and position-only stream, the one-pass present, the softening in the reduction with its
