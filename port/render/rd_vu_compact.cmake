@@ -46,7 +46,7 @@ endif()
 #                      the pipeline keys, as on the phone) and the Mali-G52's
 #                      class by the tests' switch (ICO_RD_VU_COMPACT_ARM=1:
 #                      RhiLimits.vendorId and the device name stay
-#                      lavapipe's): off by default since v0.11.17
+#                      lavapipe's): off by default since v0.12.0
 #                      (RD_VU_COMPACT_ARM_DEFAULT 0: issue 179's v0.11.16
 #                      start lost the device with it on), its line naming
 #                      the Mali-G52, v0.11.6 and v0.11.16 and the define; no
@@ -101,7 +101,7 @@ if(ICO_RUN_TESTS AND TARGET rd_vuprepass_selftest_test AND DEFINED _vst)
                      "-DEXTRA=rd: VU index compaction: ICO_RD_VU_COMPACT_SABOTAGE: .*rd: VU pre-pass: the record with the index compaction failed the self-test \\(the pictures differ: .*rd: VU index compaction: refused by its start-up self-test \\(the record's test with it: the pictures differ: .*rd: VU pre-pass: on \\(self-test: [^\n]*${_cmp_rec}"
                      "-DNOT_=${_cmp_copy}" -P "${_vst}")
     # the Mali-G52's form (RD_VU_COMPACT_ARM_DEFAULT 1 in v0.11.16, 0 since
-    # v0.11.17: the tests take it as on by ICO_RD_VU_COMPACT_ARM=form).  The
+    # v0.12.0: the tests take it as on by ICO_RD_VU_COMPACT_ARM=form).  The
     # script matches the log with every ";" turned to "," (rd_vuprepass_selftest.cmake:
     # a ";" would split the argument), so these patterns write ", " where the
     # log has "; "

@@ -1,7 +1,9 @@
 /* rd_vu_share_test.c: shared vertices for clip-mode-none strips, the pure
  * parts, no device (port/render/rd_vu_share.c, rd_vu_share.h; issue 179).
  *
- *   rd_vu_share_test
+ *   rd_vu_share_test    (ctest rd_vu_share: ICO_RD_NATIVE_DRAW=0, the lists
+ *                        without the native draw; rd_vu_share_native_test
+ *                        holds the native draw's)
  *
  *   t1  the tests' switch's word: unset, empty and 1 on, 0 and off off
  *   t2  a strip of four triangles: each value of the shared list names the

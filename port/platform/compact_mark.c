@@ -66,7 +66,7 @@ void compact_mark_decide(const char *mark, int endKind, const char *endWords, co
                  (int)strcspn(mark, "\r\n") > 40 ? 40 : (int)strcspn(mark, "\r\n"), mark, ends);
         break;
     }
-    /* a mark is a record of the run before, never a gate (issue 179, v0.11.17:
+    /* a mark is a record of the run before, never a gate (issue 179, v0.12.0:
        the attempt is tried again whatever its stage, version or end; the file
        is removed, as every release since the marks shipped did, and the
        renderer writes it again while it tries the attempt) */

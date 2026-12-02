@@ -42,6 +42,21 @@
 #include "rd_replay.h"
 #include "rd_walk_keep.h"
 
+/* setenv for the tests: the mingw C runtime has _putenv_s instead (an
+   empty value removes the variable there; NULL removes it on both). */
+static void testSetEnv(const char *name, const char *value)
+{
+#ifdef _WIN32
+    (void)_putenv_s(name, value ? value : "");
+#else
+    if (value) {
+        (void)setenv(name, value, 1);
+    } else {
+        (void)unsetenv(name);
+    }
+#endif
+}
+
 static int s_fail;
 
 #define CHECK(c, ...)                                                                              \
@@ -436,8 +451,8 @@ int main(void)
         return 1;
     }
     /* l: the loss ladder's rung, at the first read of the mode */
-    setenv("ICO_LOSS_ROW", "1", 1);
-    unsetenv("ICO_RD_WALKKEEP");
+    testSetEnv("ICO_LOSS_ROW", "1");
+    testSetEnv("ICO_RD_WALKKEEP", NULL);
     CHECK(rd__walk_keep_mode() == RD_WALKKEEP_OFF && !rd__walk_keep_on() &&
               strcmp(rd__walk_keep_tag(), "off: the loss ladder") == 0,
           "l: ICO_LOSS_ROW 1: mode %d, tag '%s' (off: the loss ladder wanted)",
@@ -456,7 +471,7 @@ int main(void)
               (unsigned long long)(t1.asked - t0.asked), (unsigned long long)(t1.reach - t0.reach),
               (unsigned long long)(t1.kept - t0.kept));
     }
-    unsetenv("ICO_LOSS_ROW");
+    testSetEnv("ICO_LOSS_ROW", NULL);
     rd__walk_keep_set_mode(RD_WALKKEEP_ON);
     rd__walk_keep_set_sabotage(0);
     rd__walk_keep_set_drop(-1);

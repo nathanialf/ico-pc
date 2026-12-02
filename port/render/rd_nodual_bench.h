@@ -47,11 +47,16 @@
  * Cd*FIX + Cs pass, rd_cmd_skip's memo keys on it, every key turns to its
  * *_nodual entry), rd_nodiscard.h's applicability for the rows' builds on a
  * device with the feature (rd__nd_bench_nodual), the three ways each on or
- * off, and once a run the one module rd__gpu_init leaves out on such a
- * device: sprite_reduce_ps_nodual (the reduction's and the softening's own
- * entry, rd_reduce_hw.c and rd_soft_hw.c), where the dual-source build was
- * made.  Every other *_nodual module is made at every start (rd_replay.c
- * rd__gpu_init, rd_fog_one.c), and the composites' own entry keeps
+ * off, and once a run the modules the units' inits and self-tests leave
+ * out on such a device, each where its dual-source build was made:
+ * sprite_reduce_ps_nodual (the reduction's and the softening's own entry,
+ * rd_reduce_hw.c and rd_soft_hw.c), sprite_flat_ps_nodual (rd_flat_hw.c)
+ * and the _nodual builds of rd_a1x_form.c's table (sprite_a1x_ps, its
+ * forms and fixed taps, aa0 rows' columns: rd__a1x_form_bench_nodual;
+ * without them the rows drew the softening's AA0 in one pass where a device
+ * without the feature draws aa0 rows' two, fx-cards-189 in
+ * rd_nodual_bench_ab).  Every other *_nodual module is made at every start
+ * (rd_replay.c rd__gpu_init, rd_fog_one.c), and the composites' own entry keeps
  * sprite_ps_nodual on every class but the Mali's, as a device of the
  * class without the feature would.  The pipelines are made by the bench's
  * untimed replay of each variant and its warm-ups (the one-pass blend's and
@@ -62,8 +67,8 @@
  * What is not as on a device without the feature: the three ways are on
  * without their start-up checks (forced, as the tests' ICO_RD_ONEPASS=plain
  * and ICO_RD_VU_FASTPS=1), so the picture check is their check, on the
- * frame; the reduction's two-pass build is drawn under the self-test its
- * dual-source build passed; the discard-free twins stay as the run has them
+ * frame; the two-pass builds made for the rows (above) are drawn under the
+ * self-tests their dual-source builds passed; the discard-free twins stay as the run has them
  * (off on such a device: their clipper check is a measurement of the device's
  * clipper that only their start-up check makes); the native draw's pairs
  * go to one pass with the one-pass blend's rows without the native draw's

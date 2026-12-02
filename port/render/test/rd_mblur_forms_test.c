@@ -25,6 +25,21 @@
 #include "rd_mblur_forms.h"
 #include "shader_consts.h"
 
+/* setenv for the tests: the mingw C runtime has _putenv_s instead (an
+   empty value removes the variable there; NULL removes it on both). */
+static void testSetEnv(const char *name, const char *value)
+{
+#ifdef _WIN32
+    (void)_putenv_s(name, value ? value : "");
+#else
+    if (value) {
+        (void)setenv(name, value, 1);
+    } else {
+        (void)unsetenv(name);
+    }
+#endif
+}
+
 static int failures;
 #define CHECK(cond)                                                                                \
     do {                                                                                           \
@@ -277,10 +292,10 @@ static void testNoDevice(void)
     CHECK(d == 0 && s == 0); /* no module: not counted */
     CHECK(rd__mblur_forms_test_state(RD_MBF_DIRECT, NULL) == 0);
     CHECK(rd__mblur_forms_selftest()); /* not asked: nothing to check */
-    setenv("ICO_LOSS_ROW", "1", 1);
+    testSetEnv("ICO_LOSS_ROW", "1");
     rd__mblur_forms_init();
     CHECK(!rd__mblur_forms_ready());
-    unsetenv("ICO_LOSS_ROW");
+    testSetEnv("ICO_LOSS_ROW", NULL);
     rd__mblur_forms_init();
     CHECK(rd__mblur_forms_word_env("0") == 0 && rd__mblur_forms_word_env("1") == 1 &&
           rd__mblur_forms_word_env("sabotage") == 2 && rd__mblur_forms_word_env("") == -1 &&

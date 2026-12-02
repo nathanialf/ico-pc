@@ -19,6 +19,21 @@
 #include "rd_mblur_gather.h"
 #include "shader_consts.h"
 
+/* setenv for the tests: the mingw C runtime has _putenv_s instead (an
+   empty value removes the variable there; NULL removes it on both). */
+static void testSetEnv(const char *name, const char *value)
+{
+#ifdef _WIN32
+    (void)_putenv_s(name, value ? value : "");
+#else
+    if (value) {
+        (void)setenv(name, value, 1);
+    } else {
+        (void)unsetenv(name);
+    }
+#endif
+}
+
 static int failures;
 #define CHECK(cond)                                                                                \
     do {                                                                                           \
@@ -116,12 +131,12 @@ static void testNoDevice(void)
     rd__mblur_gather_text(text, sizeof(text));
     CHECK(strcmp(text, "mblur gather off (self-test not run): 0 of 0 in the last replay, 0 of 0 "
                        "in the run") == 0);
-    setenv("ICO_LOSS_ROW", "1", 1);
-    setenv("ICO_RD_MBLUR_GATHER", "1", 1);
+    testSetEnv("ICO_LOSS_ROW", "1");
+    testSetEnv("ICO_RD_MBLUR_GATHER", "1");
     rd__mbg_init();
     CHECK(!rd__mblur_gather_on());
-    unsetenv("ICO_LOSS_ROW");
-    unsetenv("ICO_RD_MBLUR_GATHER");
+    testSetEnv("ICO_LOSS_ROW", NULL);
+    testSetEnv("ICO_RD_MBLUR_GATHER", NULL);
     rd__mbg_init();
     CHECK(rd__mblur_gather_word_env("0") == 0 && rd__mblur_gather_word_env("1") == 1 &&
           rd__mblur_gather_word_env("sabotage") == 2 && rd__mblur_gather_word_env("") == -1 &&

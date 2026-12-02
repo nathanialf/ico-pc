@@ -87,7 +87,7 @@ static struct {
     char words[240];
     uint64_t taken[RD_MLEAN_COUNT], seen, why[RD_MLEAN_WHY_COUNT];
     bool said[RD_MLEAN_WHY_COUNT], firstSaid[RD_MLEAN_COUNT];
-    char stateSaid[448];
+    char stateSaid[480];
 
     struct {
         bool live;

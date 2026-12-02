@@ -720,7 +720,7 @@ static bool snFail(const char *words)
     return false;
 }
 
-bool rd__snap_tile_selftest(void)
+static bool snSelftestRun(void)
 {
     if (!g_rd.inited || !g_rd.hasDevice || !rd__snap_tile_asked()) {
         return true; /* not asked here: nothing made, nothing to check */
@@ -762,4 +762,25 @@ bool rd__snap_tile_selftest(void)
     snprintf(s_sn.words, sizeof(s_sn.words), "%s", words);
     rd__log("snap tiles: on (self-test %s)", s_sn.words);
     return true;
+}
+
+/* The check's own draws are not the run's: the run's counts and the 10 s
+ * block's are put back as they were before it (a refused check left its composites in --stats: rd_snap_tile_ab_sabotage read 4). */
+bool rd__snap_tile_selftest(void)
+{
+    const uint64_t taken = s_sn.taken, kept = s_sn.kept, instances = s_sn.instances;
+    uint64_t why[RD_SNT_WHY_COUNT];
+    memcpy(why, s_sn.why, sizeof(why));
+    const uint64_t bTaken = __atomic_load_n(&s_blk.taken, __ATOMIC_RELAXED);
+    const uint64_t bKept = __atomic_load_n(&s_blk.kept, __ATOMIC_RELAXED);
+    const uint64_t bInst = __atomic_load_n(&s_blk.instances, __ATOMIC_RELAXED);
+    const bool ok = snSelftestRun();
+    s_sn.taken = taken;
+    s_sn.kept = kept;
+    s_sn.instances = instances;
+    memcpy(s_sn.why, why, sizeof(why));
+    __atomic_store_n(&s_blk.taken, bTaken, __ATOMIC_RELAXED);
+    __atomic_store_n(&s_blk.kept, bKept, __ATOMIC_RELAXED);
+    __atomic_store_n(&s_blk.instances, bInst, __ATOMIC_RELAXED);
+    return ok;
 }

@@ -34,7 +34,7 @@ typedef int (*MarkStepFn)(const char *act, const char *version, int exitReason, 
                           void (*log)(const char *line));
 
 #define MRC_V16 "v0.11.16 (commit v0.11.15-68-g7164bbdf4e)"
-#define MRC_V17 "v0.11.17 (commit v0.11.16-40-gcda1a94df0)"
+#define MRC_V17 "v0.12.0 (commit v0.11.16-40-gcda1a94df0)"
 
 #define MRC_CHECK(cond, ...)                                                                       \
     do {                                                                                           \
@@ -50,16 +50,16 @@ typedef int (*MarkStepFn)(const char *act, const char *version, int exitReason, 
 static int mrc_decide(MarkDecideFn fn, const char *head)
 {
     static const char *const kMarks[] = {
-        "trying v0.11.17",
-        "counting v0.11.17\n",
-        "on v0.11.17",
-        "failed v0.11.17\r\n",
-        "blocked v0.11.17",
+        "trying v0.12.0",
+        "counting v0.12.0\n",
+        "on v0.12.0",
+        "failed v0.12.0\r\n",
+        "blocked v0.12.0",
         "trying",
         "onward",
         "failed v0.11.16 (commit v0.11.15-68-g7164bbdf4e)\n",
         "counting v0.11.16 (commit v0.11.15-68-g7164bbdf4e)\nclipper not-clean v0.11.16 (case 1)\n"};
-    static const char *const kVersions[] = {"v0.11.17", "v0.11.18", MRC_V16, MRC_V17};
+    static const char *const kVersions[] = {"v0.12.0", "v0.11.18", MRC_V16, MRC_V17};
     int n = 0;
     char out[192], line[1024];
     for (size_t m = 0; m < sizeof kMarks / sizeof kMarks[0]; m++) {
@@ -81,7 +81,7 @@ static int mrc_decide(MarkDecideFn fn, const char *head)
         }
     }
     int block = 7;
-    fn(NULL, VU_ZERO_END_CRASH, "a crash", "v0.11.17", out, sizeof out, line, sizeof line, &block);
+    fn(NULL, VU_ZERO_END_CRASH, "a crash", "v0.12.0", out, sizeof out, line, sizeof line, &block);
     MRC_CHECK(block == 0 && out[0] == '\0' && strstr(line, "not tried") != NULL, "no mark: %s",
               line);
     return n;

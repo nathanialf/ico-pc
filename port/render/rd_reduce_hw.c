@@ -55,7 +55,7 @@ static struct {
     uint64_t taken, seen;
     int lastWhy;
     bool said[RD_REDUCE_HW_WHY_COUNT], firstSaid;
-    char stateSaid[448];
+    char stateSaid[480];
     /* the window and its one note */
     bool window, pend, testing;
     RdPipeKeyInt pendKey;

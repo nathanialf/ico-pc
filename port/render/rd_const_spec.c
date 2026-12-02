@@ -52,7 +52,7 @@ static struct {
     uint64_t taken, seen; /* since rd_init */
     int lastWhy;
     bool said[RD_CONST_SPEC_WHY_COUNT], firstSaid;
-    char stateSaid[448];
+    char stateSaid[480];
 } s_cs = {.env = -1};
 
 /* the start-up set's alpha-alone keys of fx_sprite_ps (rd_fx_plan.c

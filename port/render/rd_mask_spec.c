@@ -50,7 +50,7 @@ static struct {
     uint64_t taken, seen;
     int lastWhy;
     bool said[RD_MASK_SPEC_WHY_COUNT], firstSaid;
-    char stateSaid[448];
+    char stateSaid[480];
 } s_ms = {.env = -1};
 
 static struct {

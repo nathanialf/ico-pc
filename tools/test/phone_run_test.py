@@ -69,6 +69,7 @@ done at the next read.  The cases:
 import io
 import json
 import os
+import queue
 import re
 import shutil
 import sys
@@ -474,6 +475,23 @@ def case_command(root):
                                       cmd_last_result="Main ticks 10 to 12")],
                     "logcat": ["seq=2 stage=play", "seq=3 stage=play"]})
     ph = f.phone()
+    # the wait's logcat is a process of its own, killed when the wait ends:
+    # at the fake's 0.01 s tick the scripted statuses can end the wait before
+    # the fake's logcat has noted its call (a loaded CI runner, 2026-12-02),
+    # so the wait goes on only once its first line came (the fake notes the
+    # call before it prints), that line put back for the wait
+    real_logcat = ph._logcat
+
+    def logcat_noted():
+        p, q = real_logcat()
+        try:
+            first = q.get(timeout=30)
+        except queue.Empty:
+            first = None
+        q.put(first)
+        return p, q
+
+    ph._logcat = logcat_noted
     cid, st = ph.cmd(["press", "cross", "3"], timeout=10)
     s = f.get()
     ok(cid == 8, "the id after the status's highest (%d)" % cid)

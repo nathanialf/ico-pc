@@ -25,6 +25,21 @@
 #include "rd_const_spec.h"
 #include "shader_consts.h"
 
+/* setenv for the tests: the mingw C runtime has _putenv_s instead (an
+   empty value removes the variable there; NULL removes it on both). */
+static void testSetEnv(const char *name, const char *value)
+{
+#ifdef _WIN32
+    (void)_putenv_s(name, value ? value : "");
+#else
+    if (value) {
+        (void)setenv(name, value, 1);
+    } else {
+        (void)unsetenv(name);
+    }
+#endif
+}
+
 static int failures;
 #define CHECK(cond)                                                                                \
     do {                                                                                           \
@@ -230,7 +245,7 @@ static void testPipe(void)
 /* the loss ladder's rung: a start after a lost one draws fx_sprite_ps */
 static void testLossRung(void)
 {
-    setenv("ICO_LOSS_ROW", "1", 1);
+    testSetEnv("ICO_LOSS_ROW", "1");
     rd__const_spec_init();
     const char *words = NULL;
     CHECK(!rd__const_spec_on() && rd__const_spec_test_state(&words) == 0);
@@ -253,7 +268,7 @@ static void testLossRung(void)
     CHECK(p.id == general.id && use == &kg && s == 1u && t == 0u && w == RD_CONST_SPEC_WHY_OFF);
     g_rd.fs[RD_FS_FX_SPRITE] = keepSprite;
     g_rd.fs[RD_FS_FX_CONST] = keepConst;
-    unsetenv("ICO_LOSS_ROW");
+    testSetEnv("ICO_LOSS_ROW", NULL);
     rd__const_spec_init();
     g_rd.fs[RD_FS_FX_SPRITE].id = 0x7F000010u;
     g_rd.fs[RD_FS_FX_CONST].id = 0x7F000011u;

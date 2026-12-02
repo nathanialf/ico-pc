@@ -248,7 +248,7 @@ static void testDevices(void)
                 "device table: mali-g52 (vendor 0x13B5, not MoltenVK, a device name with "
                 "\"Mali-G52\"): the index compaction's Mali-G52 class (issue 179, v0.11.6; "
                 "revisit: never: a class); the index compaction off by default (issue 179, "
-                "v0.11.17; revisit: the cause found on a Mali-G52 the project can run)";
+                "v0.12.0; revisit: the cause found on a Mali-G52 the project can run)";
 #endif
             CHECK(want == NULL || strcmp(line, want) == 0, "mali-g52's line:\n  got  %s\n  want %s",
                   line, want ? want : "");

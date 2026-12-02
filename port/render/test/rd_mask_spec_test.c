@@ -17,6 +17,21 @@
 #include "rd_mask_spec.h"
 #include "shader_consts.h"
 
+/* setenv for the tests: the mingw C runtime has _putenv_s instead (an
+   empty value removes the variable there; NULL removes it on both). */
+static void testSetEnv(const char *name, const char *value)
+{
+#ifdef _WIN32
+    (void)_putenv_s(name, value ? value : "");
+#else
+    if (value) {
+        (void)setenv(name, value, 1);
+    } else {
+        (void)unsetenv(name);
+    }
+#endif
+}
+
 static int failures;
 #define CHECK(cond)                                                                                \
     do {                                                                                           \
@@ -92,8 +107,8 @@ static void testGate(void)
 
 static void testKeysAndCounts(void)
 {
-    unsetenv("ICO_LOSS_ROW");
-    unsetenv("ICO_RD_MASK_SPEC");
+    testSetEnv("ICO_LOSS_ROW", NULL);
+    testSetEnv("ICO_RD_MASK_SPEC", NULL);
     rd__mask_spec_init(); /* no device: no module */
     RdPipeKeyInt set[8];
     memset(set, 0, sizeof(set));
@@ -122,18 +137,18 @@ static void testKeysAndCounts(void)
     rd__mask_spec_counts(&taken, &seen, &why);
     CHECK(taken == 0 && seen == 1 && why == RD_MASK_SPEC_WHY_MODULE);
     CHECK(!rd__mask_spec_on());
-    setenv("ICO_LOSS_ROW", "2", 1);
+    testSetEnv("ICO_LOSS_ROW", "2");
     rd__mask_spec_init();
     (void)rd__mask_spec_pipe(&cb, &k, general, &spec, &use);
     rd__mask_spec_counts(&taken, &seen, &why);
     CHECK(seen == 1 && why == RD_MASK_SPEC_WHY_OFF);
-    unsetenv("ICO_LOSS_ROW");
-    setenv("ICO_RD_MASK_SPEC", "0", 1);
+    testSetEnv("ICO_LOSS_ROW", NULL);
+    testSetEnv("ICO_RD_MASK_SPEC", "0");
     rd__mask_spec_init();
     (void)rd__mask_spec_pipe(&cb, &k, general, &spec, &use);
     rd__mask_spec_counts(&taken, &seen, &why);
     CHECK(seen == 1 && why == RD_MASK_SPEC_WHY_OFF);
-    unsetenv("ICO_RD_MASK_SPEC");
+    testSetEnv("ICO_RD_MASK_SPEC", NULL);
     rd__mask_spec_init();
     rd__mask_spec_force(0);
     (void)rd__mask_spec_pipe(&cb, &k, general, &spec, &use);

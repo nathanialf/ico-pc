@@ -4,7 +4,7 @@
  * are vu_zero_mark.c's).
  *
  *   ico_pc: the previous run: discard-free twins: were being tried when it
- *     ended (a crash) (v0.11.17 (commit ...)): a record of that run, not a
+ *     ended (a crash) (v0.12.0 (commit ...)): a record of that run, not a
  *     gate: tried again
  */
 #include "nodiscard_mark.h"
@@ -82,7 +82,7 @@ void nodiscard_mark_decide_beside(const char *mark, int endKind, const char *end
     }
     char clip[256];
     clipperWords(mark, clip, sizeof clip);
-    /* a mark is a record of the run before, never a gate (issue 179, v0.11.17:
+    /* a mark is a record of the run before, never a gate (issue 179, v0.12.0:
        the attempt is tried again whatever its stage, version or end; the file
        is removed, as every release since the marks shipped did, and the
        renderer writes it again while it tries the attempt) */

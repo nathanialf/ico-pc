@@ -13,7 +13,7 @@
  * of a call that does not return, so a frame of the function on that
  * fiber's stack.  The second rule also read the function pointers in a
  * fiber's control page (minicoro's func and dealloc_cb: fiber_main and
- * slot_dealloc) as such return addresses until v0.11.17, so every state of
+ * slot_dealloc) as such return addresses until v0.12.0, so every state of
  * those versions with a page word on a fiber named ico_fiber_create_host
  * and ico_fiber_slot_restore (each ending in a call of __stack_chk_fail,
  * the next function being fiber_main and slot_dealloc) as positions, and a

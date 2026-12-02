@@ -85,7 +85,7 @@ int rd_perf_rare_text(const RdPerfRareBlock *b, const RdPerfRareReplay *r, doubl
                       RdPerfRareName vsName, RdPerfRareName fsName, char *buf, size_t n);
 
 /* ------------------------------------------- the pipelines new to a hang
- * The Pixel 4 XL's GPU hangs (v0.11.17's rc50, rc57 and rc58 lost the
+ * The Pixel 4 XL's GPU hangs (v0.12.0's rc50, rc57 and rc58 lost the
  * device; rc42 and rc47 recovered; build-host/tmp/v01117/handbacks/LOSS3.md)
  * came at the first draws of pipelines made just before, in list 0 or past
  * it (rc58's hung in the pass holding lists 3 to 6, where list 0's line

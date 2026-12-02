@@ -1897,7 +1897,7 @@ int pad_glyphs_atlas_cpu(int style, int h, PadGlyphsAtlasCpu *a)
         }
         /* an optional piece (a stick press) that did not rasterise: its
            word (pad_glyphs_texture finds no ink), its cell cleared, the
-           eight kept (review L9 of v0.11.17) */
+           eight kept (review L9 of v0.12.0) */
         for (int y = 0; y < hh[g]; y++) {
             memset(cell + (size_t)y * (size_t)texW * 4, 0, (size_t)w[g] * 4);
         }

@@ -287,17 +287,17 @@ static void mark_cases(void)
     CHECK(!vu_zero_mark_blocks(VU_ZERO_STAGE_ON, kind));
     kind = vu_zero_mark_end_kind(LAST_RUN_END_CRASH, "crash (signal 7)", -1, 0);
     CHECK(kind == VU_ZERO_END_CRASH && vu_zero_mark_blocks(VU_ZERO_STAGE_ON, kind));
-    onepass_mark_decide("on v0.11.17", VU_ZERO_END_CLEAN, "closed normally", "v0.11.17", out,
+    onepass_mark_decide("on v0.12.0", VU_ZERO_END_CLEAN, "closed normally", "v0.12.0", out,
                         sizeof out, line, sizeof line, &block);
-    /* a mark is a record, never a gate (v0.11.17): the end's class is in
+    /* a mark is a record, never a gate (v0.12.0): the end's class is in
        its words, and neither end blocks */
     CHECK(block == 0 &&
-          strstr(line, "was on when it ended (closed normally) (v0.11.17): " VU_ZERO_MARK_RECORD) !=
+          strstr(line, "was on when it ended (closed normally) (v0.12.0): " VU_ZERO_MARK_RECORD) !=
               NULL);
-    onepass_mark_decide("on v0.11.17", VU_ZERO_END_CRASH, "a crash", "v0.11.17", out, sizeof out,
+    onepass_mark_decide("on v0.12.0", VU_ZERO_END_CRASH, "a crash", "v0.12.0", out, sizeof out,
                         line, sizeof line, &block);
     CHECK(block == 0 && out[0] == '\0' &&
-          strstr(line, "was on when it ended (a crash) (v0.11.17): " VU_ZERO_MARK_RECORD) != NULL);
+          strstr(line, "was on when it ended (a crash) (v0.12.0): " VU_ZERO_MARK_RECORD) != NULL);
     CHECK(!ahead_mark_bad_end(LAST_RUN_END_UNREADABLE, -1));
     CHECK(ahead_mark_bad_end(LAST_RUN_END_CRASH, -1));
 }
@@ -608,7 +608,7 @@ static int child(const char *mode, const char *dir)
     }
     ico_diag_init(log);
     ico_report_set_paths(dir, NULL, dir, NULL);
-    ico_diag_set_version("v0.11.17");
+    ico_diag_set_version("v0.12.0");
     ico_diag_log("test: child %s", mode);
     (void)ico_diag_startup_activity_begin(act, 0);
     if (strcmp(mode, "next") == 0) {
@@ -755,7 +755,7 @@ static const char *next_start(const char *self, const char *dir)
     snprintf(path, sizeof path, "%s/onepass-mark.txt", dir);
     f = fopen(path, "wb");
     if (f != NULL) {
-        fputs("on v0.11.17\n", f);
+        fputs("on v0.12.0\n", f);
         fclose(f);
     }
     snprintf(path, sizeof path, "%s/ico-pc.log", dir);
@@ -799,7 +799,7 @@ static void child_cases(const char *self, const char *base)
     s = next_start(self, dir);
     CHECK(strstr(s, "ico_pc: the previous run: end: " LAST_RUN_END_UNREADABLE_WORDS "\n") != NULL);
     CHECK(strstr(s, "ico_pc: the previous run: one-pass blend: was on when it ended (closed "
-                    "normally) (v0.11.17): " VU_ZERO_MARK_RECORD) != NULL);
+                    "normally) (v0.12.0): " VU_ZERO_MARK_RECORD) != NULL);
 
     done(dir, before);
 
@@ -909,7 +909,7 @@ static void child_cases(const char *self, const char *base)
             s = next_start(self, dir);
             CHECK(strstr(s, "ico_pc: the previous run: end: crash (signal 7)") != NULL);
             CHECK(strstr(s, "ico_pc: the previous run: one-pass blend: was on when it ended (a "
-                            "crash) (v0.11.17): " VU_ZERO_MARK_RECORD) != NULL);
+                            "crash) (v0.12.0): " VU_ZERO_MARK_RECORD) != NULL);
         }
         if (r != 3) {
             printf("  the %s child: status %d\n", kCrash[i], r);

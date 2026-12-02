@@ -53,6 +53,7 @@
 #include "host_fs.h" /* ico_fopen: UTF-8 paths on Windows */
 #include "rd_internal.h"
 #include "rd_mesh.h"
+#include "rd_native.h" /* the native draw held through the card */
 #include "rd_nodiscard.h"
 #include "rd_onepass.h"    /* held at the two-pass blend through the card */
 #include "rd_vu_compact.h" /* the index compaction held off through the card */
@@ -589,6 +590,13 @@ static void measure(RdRateCard *c, RdTargetRec *t, double budgetMs)
        the vertex frame's off-target triangles as fillers, so "a vertex"
        would time a filler's corner) */
     const bool cmpHeld = rd__vu_compact_hold(true);
+    /* the native draw held (its check's reference replay, every native draw
+       held): the card times the VU pixel shaders it names, and its twin and
+       fast frames must draw through vu_ps_nodual_nd and vu_ps_nodual_fast,
+       which the native path (on by the build's default since d3b4cb8c4)
+       would otherwise take its layers from */
+    const int nativeSelf = rd__native_self();
+    rd__native_self_set(1);
     double ms[F_COUNT][RD_RC_SAMPLES];
     uint32_t got[F_COUNT];
     uint32_t ids[F_COUNT][RD_RC_SAMPLES];
@@ -724,6 +732,7 @@ static void measure(RdRateCard *c, RdTargetRec *t, double budgetMs)
     rd__nd_hold_end();
     rd__fps_hold_end(); /* the fast build's counts put back: the card's draws are not play */
     rd__op_check_arm(-1, false);
+    rd__native_self_set(nativeSelf);
     (void)rd__vu_compact_hold(false);
     g_rd.msaaBlocked = wasBlocked;
     const uint32_t released = rd__pipeline_forget_since(pipeMark);
