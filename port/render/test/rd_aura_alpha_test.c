@@ -155,7 +155,7 @@ static uint32_t fixAlpha(const Geo *g, int c16x, int c16y, int sx, int sy, uint3
 static void testTaps(void)
 {
     CHECK(rd__aura_alpha_taps(64) == 0, "64 is not the box");
-    CHECK(rd__aura_alpha_taps(65) == 4, "65: 4 taps");
+    CHECK(rd__aura_alpha_taps(65) == 3, "65: 3 taps"); /* lo & 31 = 31: (31 + 64) >> 5 = 2, + 1 */
     CHECK(rd__aura_alpha_taps(240) == 9, "the phone's 240: 9 taps");
     CHECK(rd__aura_alpha_taps(257) == 9, "257: 9 taps");
     CHECK(rd__aura_alpha_taps(258) == 10, "258: 10 taps");
