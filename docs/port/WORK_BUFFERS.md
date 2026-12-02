@@ -1962,6 +1962,89 @@ every target byte for byte ([TESTING_PROGRAMS_RENDER.md](TESTING_PROGRAMS_RENDER
 count's own self-test (`rd_shadow_selftest`) compares the one draw, now over its box, with the
 seven draws byte for byte on the device at start.
 
+## The shadows over the volumes' rectangles
+
+The box above is one rectangle: the hull of every volume triangle's part inside the picture, and
+through the levels the hull of the box's copies under REPEAT. Where the casters stand apart, or a
+box reaches an edge of a repeated level, the box is most or all of the picture while the casters'
+own boxes are a part of it. `port/render/rd_shadow_rects.c` (header comment in
+`rd_shadow_rects.h`) keeps the same boxes one a triangle and one a copy, and draws the count and
+each composite once a rectangle, scissored to it:
+
+- **The count.** Each volume triangle's clipped extent, 4 GS pixels wider each side (its own count
+  box, `rd_sb_count_box`), is marked on a grid of 8 x 8 GS-pixel tiles; the marked tiles become at
+  most 8 disjoint bands (`rd_srect_bands`: runs of tile rows, or of tile columns, each band one span,
+  the hull of its rows' marks, chosen by dynamic programming for the fewest pixels), cut to the box.
+  The one draw is drawn once a band in its pass; the pass's clear writes the rest.
+- **The levels** are drawn whole as before; each keeps its rectangles: each of its source's through
+  the level's sprite (`rd_sb_map_axis_n`, `rd_sb_map_sprite_n`: one interval a copy of a repeated
+  axis, not their hull), at most 64, else their hull (the level's box).
+- **The composites.** Each of the level's rectangles through the composite's sprite, marked on the
+  destination's tiles, as at most 8 disjoint bands cut to the box; in texels (`rd_srect_texels`) an
+  edge two bands share is split at the texels' centres (each texel in one band), every other edge
+  rounds outward as `rd__gs_rect_texels`; each cut to the draw's scissor. The composite's run is
+  drawn once a band, its scissor set to it (the same vertices, pipeline and bindings; the two-pass
+  fallback's alpha pass likewise after its colour pass). A run with rectangles joins no other.
+
+**The same bytes.** The box's argument holds rectangle by rectangle: a count texel outside every
+triangle's box reads only the reset's stencil and is (0, 0, 0, 0), which the clear writes; a level
+texel whose taps all fall outside every source rectangle's copies (with the 3-texel margin) is (0,
+0, 0, 0); a composite pixel there reads alpha 0 only, fails its alpha test and keeps the
+destination, whatever DATE holds. The bands cover every marked tile and share no pixel, so every
+pixel that may change is drawn once (a blended composite drawn twice would not be the same bytes).
+The DATE snapshot or stencil set-up keeps the box: a composite reads it only where it draws.
+
+**What it adds.** No pass, no shader, no instancing, no readback: the count's draw and each
+composite's become at most 8 scissored draws of the same vertices (3 vertices for the count, 6 for
+a composite's sprite), at most 32 draws more a picture; on the CPU a box and a grid mark a volume
+triangle and a dynamic programme over at most 512 tile lines a count and a composite.
+
+**What it can cut, on the Pixel 4 XL's worst frames** (a model of the design over the dumps' list
+3: the triangles' boxes, the bands, the levels' sprites with their margins; the composites'
+first, second and third, in % of the picture):
+
+| frame | count: box, rectangles | composites: box | composites: rectangles |
+|---|---|---|---|
+| the title's worst and a slow second | 100, 100 | 100, 100, 100 | 100, 100, 100 |
+| stage 40's worst | 94, 92 | 100, 100, 100 | 100, 100, 100 |
+| stage 43's worst | 64, 56 | 100, 100, 100 | 99, 88, 78 |
+| stage 45's worst | 78, 35 | 100, 100, 100 | 89, 65, 55 |
+| stage 42's worst | 10, 3 | 32, 21, 15 | 30, 16, 10 |
+
+On the title the volumes' triangles cover the whole picture (their footprint 98 to 100 %), so no
+rectangle from the CPU's data cuts there; the shadow that shows is 50 % of it there, 28 % on stage
+40's, 12 % on stage 43's, 2 % on stage 45's (the depth model).
+
+**Where.** Every backend; the count by the one draw at a scale of 1 or more, the composites the box
+takes drawn as a run (not the shadow tiles' forms, not a draw split into its passes, not the MSAA
+epoch). On in a release candidate where its start-up self-test passed (`RD_SHADOW_RECTS_DEFAULT`),
+off in a release and after a lost start; `ICO_RD_SHADOW_RECTS=0|1|sabotage`
+([TESTING.md](TESTING.md)); no setting. The rc bench's row "the shadow count and composites over
+the volumes' box (not once a rectangle of the volumes' own boxes)" draws the box.
+
+**The self-test** (start-up check "shadow rects", last): the shadow tiles' frame with two casters at
+opposite corners (the count, SHADOW0, one composite under DATE) at SCENE's size, replayed with the
+rectangles off and on, SCENE byte for byte, the count and the composite over rectangles of fewer
+texels than their box; the sabotage leaves each composite's largest rectangle out and must be
+refused. It makes nothing on the device.
+
+**The log.** `rd: shadow rects: asked, held until its start-up self-test passes (...)`; `rd: shadow
+rects: on (self-test passed: SCENE the same bytes over N texels, C counts over A of their box's B
+texels, D composites over E of F)` or `off for the run (self-test ...)`; once: `rd: shadow rects:
+the first composite over its rectangles (command N, frame F, R rectangles, A of the box's B
+texels)`; once a reason: `rd: shadow rects: a composite drawn over its box: <why> (...)`. The 10 s
+line: `window: shadow rects: C counts over P % of their box; D of E shadow composites over their
+rectangles (R a composite, Q % of their box's texels, S % of the whole target's) | over the box: <n
+why>, ...`. `rd_replay_tool --stats`: `stats: shadow rects on|off (self-test ...): C counts over R
+rectangles (A of B texels), D composites over R rectangles (A of B texels, T the targets'), K over
+their box`.
+
+**The tests.** `rd_shadow_rects` (CPU: the bands over random grids, their texels at four scales,
+the per-copy map against `rd_sb_map_axis`), `rd_shadow_rects_selftest`,
+`rd_shadow_rects_selftest_stencil`, `rd_shadow_rects_sabotage`, `rd_shadow_rects_ab`,
+`rd_shadow_rects_ab_sabotage` ([TESTING_PROGRAMS_RENDER.md](TESTING_PROGRAMS_RENDER.md),
+[TESTING_FIXTURES.md](TESTING_FIXTURES.md)).
+
 ## The shadow count by a fixed window
 
 The shadow count's one draw (`shadow_count_ps`, [The shadow count in one draw](#the-shadow-count-in-one-draw))

@@ -51,6 +51,7 @@
 #include "rd_replay.h"
 #include "rd_shadow_box.h"
 #include "rd_shadow_count.h" /* the full-size count's form above 1x */
+#include "rd_shadow_rects.h" /* the count over the volumes' rectangles */
 #include "rd_shadowres.h"    /* the fine levels' full-size count */
 
 bool rd__shadow_count_loads(void)
@@ -664,7 +665,17 @@ bool rd__shadow_one_draw(Replay *r, RdTargetRec *tc, RdTargetRec *td, uint32_t s
         rd__bind_uniform(cl, 0, rd__frame_group(tc->w, tc->h, 0.0f, 0.0f));
         rd__bind_uniform(cl, 1, rd__draw_group(&drawCb));
         rhi_cmd_set_bind_group(cl, 2, g2);
-        if (!boxed || (box.w && box.h)) {
+        /* the volumes' rectangles inside the box (rd_shadow_rects.c): the
+         * draw once each, scissored to it; the clear writes the rest */
+        RhiRect srs[RD_SRECT_MAX];
+        const unsigned nsr = boxed && box.w && box.h ? rd__shadow_rects_count_scissors(srs) : 0u;
+        if (nsr) {
+            for (unsigned i = 0; i < nsr; i++) {
+                rhi_cmd_set_scissor(cl, &srs[i]);
+                rd__replay_draw(cl, 3, 0, 1);
+            }
+            rd__shadow_rects_count_drawn(nsr);
+        } else if (!boxed || (box.w && box.h)) {
             rd__replay_draw(cl, 3, 0, 1); /* an empty box: the clear alone */
         }
         rhi_cmd_end_render_pass(cl);

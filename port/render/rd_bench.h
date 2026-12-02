@@ -414,6 +414,9 @@ enum {
        the live tiles' stencil bit (rd_snap_tile.c rd__snap_tile_force 0);
        exact */
     RD_BENCH_S_SNAP_TILE,
+    /* the shadow count and composites over the volumes' box, not their
+       rectangles (rd_shadow_rects.c rd__shadow_rects_force 0); exact */
+    RD_BENCH_S_SHADOW_RECTS,
     RD_BENCH_S_COUNT
 };
 

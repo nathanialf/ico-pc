@@ -27,6 +27,7 @@
 #include "rd_count_straight.h"
 #include "rd_depth_alone.h"
 #include "rd_snap_tile.h"
+#include "rd_shadow_rects.h"
 #include "rd_tail_depth.h"
 #include "rd_glow_band.h"
 #include "rd_vu_early.h"
@@ -167,6 +168,9 @@ static const CheckEntry kChecks[RD_CHECK_COUNT] = {
     [RD_CHECK_SNAP_TILE] = {"snap tiles", NULL, rd__snap_tile_selftest,
                             "the shadow composites over the live tiles on the snapshot path",
                             false},
+    [RD_CHECK_SHADOW_RECTS] = {"shadow rects", NULL, rd__shadow_rects_selftest,
+                               "the shadow count and composites over the volumes' rectangles",
+                               false},
 };
 
 /* the units' own modules by name: an entry ending in '_' a prefix, else the

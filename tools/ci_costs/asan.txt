@@ -1600,3 +1600,9 @@ rd_snap_tile_selftest 11.84  # estimate: SHADOW8, never run: rd_shadow_tile_self
 rd_snap_tile_sabotage 5.92  # estimate: SHADOW8, never run: rd_shadow_tile_selftest's
 rd_snap_tile_ab 127.18  # estimate: SHADOW8, never run: rd_depth_alone_ab's x 5/6 (5 fixtures, one setting, --repeat 2)
 rd_snap_tile_ab_sabotage 127.18  # estimate: SHADOW8, never run: rd_snap_tile_ab's
+rd_shadow_rects 0.50  # estimate: SHADOW9, never run: 600 random grids' bands and texels at four scales, 20000 maps
+rd_shadow_rects_selftest 11.84  # estimate: SHADOW9, never run: rd_snap_tile_selftest's (the start-up self-test, then six frames)
+rd_shadow_rects_selftest_stencil 11.84  # estimate: SHADOW9, never run: rd_shadow_rects_selftest's
+rd_shadow_rects_sabotage 5.92  # estimate: SHADOW9, never run: rd_snap_tile_sabotage's
+rd_shadow_rects_ab 127.18  # estimate: SHADOW9, never run: rd_snap_tile_ab's (5 fixtures, one setting, --repeat 2)
+rd_shadow_rects_ab_sabotage 127.18  # estimate: SHADOW9, never run: rd_shadow_rects_ab's

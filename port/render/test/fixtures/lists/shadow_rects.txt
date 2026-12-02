@@ -1,0 +1,19 @@
+# rd_shadow_rects_ab and rd_shadow_rects_ab_sabotage (port/render/test/rd_shadow_rects_ab.cmake):
+# the shadow count and composites over the volumes' rectangles (rd_shadow_rects.c) against over
+# their box, every target byte for byte.  A name a line, no QUANTITY words: each fixture's counts
+# and composites over rectangles are the test's report (over the list, at least one of each is
+# required).  Frames with several casters (the strips a list-3 window holds); the expansion lays
+# each caster's volume about the picture's middle a sixteenth of the width apart, so their
+# rectangles meet and the bands come out one or two: the list proves the bytes and the path, the
+# self-test's two casters apart (rd_shadow_rects_selftest) the fewer texels.
+#
+# a character's shadow at 21:9, seven strips (lists/shadow_tile.txt)
+fx-shadow-wide
+# the rc3 bridge capture: the volumes' box the whole picture, four strips
+fx-tile-2809
+# the lightning at 4:3: twelve strips, meshes on SCENE in list 4 before the fog
+fx-lightning-0300
+# the dark opening: seven strips
+fx-opening-dark
+# a slow DATE cut frame: ten strips
+fx-datecut-slow137

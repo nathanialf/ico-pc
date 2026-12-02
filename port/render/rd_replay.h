@@ -43,6 +43,11 @@ typedef struct ScreenRun {
     RhiRect sc;
     RdStateBlock st;
     uint32_t ord; /* g_rdStoreOrd of the command that opened the run (g_rdDrawOwner) */
+    /* a shadow composite over its rectangles (rd_shadow_rects.c): the run
+     * drawn once each, scissored to it (texels, inside sc); 0 none, and a
+     * run with them joins no other */
+    uint8_t nRects;
+    RhiRect rects[8]; /* RD_SR_MAX */
 } ScreenRun;
 
 typedef struct Replay {

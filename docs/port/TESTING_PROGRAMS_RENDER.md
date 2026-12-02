@@ -2031,6 +2031,24 @@ default, is tested by `vu1`, `rd_native` (`checkStripCamera`), `rd_region_stats`
   `ICO_RD_SNAP_TILE=0` and `1`: the self-test passed, every PNG byte for byte, no fewer passes, at
   least one composite over the live tiles over the list; `_sabotage`: refused, none tiled, the same
   bytes ([RENDER_POST.md](RENDER_POST.md#the-shadow-tiles-on-the-snapshot-path)). No device: SKIP.
+- `rd_shadow_rects_test.c` (`rd_shadow_rects`, CPU): `ICO_RD_SHADOW_RECTS`'s words; the bands
+  (`rd_srect_bands`) over 600 random grids: at most the cap asked, every marked pixel inside one,
+  no pixel in two; their texels (`rd_srect_texels`) at the Pixel 4 XL's scale, 2x, 1x and 3x with a
+  Full pixel crop: no texel in two rectangles, every texel whose centre lies in a band drawn; the
+  per-copy map (`rd_sb_map_axis_n`) over 20000 maps, each interval inside `rd_sb_map_axis`'s and
+  their hull its. `rd_shadow_rects_selftest` (`frames`, `ICO_RD_SHADOW_RECTS=1`,
+  `ICO_RD_DATE_PATH=snapshot`, a 640x448 scene at 2x, 16:9, Full pixel) and
+  `rd_shadow_rects_selftest_stencil` (`ICO_RD_DATE_PATH=stencil`): the start-up self-test passed,
+  then the shadow tiles' three frames (one caster in a corner, two casters apart, none) with the
+  B-spline composites off and on, SCENE byte for byte with the rectangles off and on, the two
+  casters' count and composite over rectangles of fewer texels than their box, no validation error;
+  `rd_shadow_rects_sabotage` (`ICO_RD_SHADOW_RECTS=sabotage`): the self-test refused, the unit off.
+  `rd_shadow_rects_ab.cmake` (`rd_shadow_rects_ab`, `rd_shadow_rects_ab_sabotage`): the fixtures of
+  `lists/shadow_rects.txt` at the Pixel 4 XL's setting with DATE by the snapshot,
+  `ICO_RD_SHADOW_RECTS=0` and `1`: the self-test passed, every PNG byte for byte, the same passes,
+  at least one count and one composite over rectangles over the list; `_sabotage`: refused, none
+  over rectangles, the same bytes
+  ([WORK_BUFFERS.md](WORK_BUFFERS.md#the-shadows-over-the-volumes-rectangles)). No device: SKIP.
 - `rd_tail_depth_test.c` (`rd_tail_depth`, CPU): the dead point (the last kept touch, an unknown
   command, list 10's first ordinal), the writes-off key and every field that refuses it, the
   depth-off state and scale rules, `ICO_RD_TAIL_DEPTH`'s words, a replay's verdict without a device
