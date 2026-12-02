@@ -366,6 +366,12 @@ static const FsOwner kFsOwners[] = {
     {RD_FS_VU_EARLY + 15, RD_CHECK_VU_EARLY, "vu_early_planes_pmfix_lod_s_ps"},
     {RD_FS_VU_EARLY + 16, RD_CHECK_VU_EARLY, "vu_early_planes_pmfix_lod_a_ps"},
     {RD_FS_VU_EARLY + 17, RD_CHECK_VU_EARLY, "vu_early_planes_pmfix_lod_b_ps"},
+    {RD_FS_VU_EARLY + 18, RD_CHECK_VU_EARLY, "vu_early_lean_s_ps"},
+    {RD_FS_VU_EARLY + 19, RD_CHECK_VU_EARLY, "vu_early_lean_s_fba_ps"},
+    {RD_FS_VU_EARLY + 20, RD_CHECK_VU_EARLY, "vu_early_lean_a_ps"},
+    {RD_FS_VU_EARLY + 21, RD_CHECK_VU_EARLY, "vu_early_lean_a_fba_ps"},
+    {RD_FS_VU_EARLY + 22, RD_CHECK_VU_EARLY, "vu_early_lean_b_ps"},
+    {RD_FS_VU_EARLY + 23, RD_CHECK_VU_EARLY, "vu_early_lean_b_fba_ps"},
     {RD_FS_SNAP_TILE_COMP, RD_CHECK_SNAP_TILE, "snap_tile_comp_ps"},
     {RD_FS_AURA_ALPHA, RD_CHECK_AURA_ALPHA, "fx_aura_alpha_ps"},
 };
