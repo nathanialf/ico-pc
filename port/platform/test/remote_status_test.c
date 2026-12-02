@@ -297,7 +297,10 @@ static void writes(const char *root)
     IcoRemoteStatus s;
     size_t len;
 
-    snprintf(dir, sizeof(dir), "%s/remote_status_test", root);
+    /* not "remote_status_test": the folder given is the build's, where this
+       program itself is that name, so the folder was never made and every
+       write met ENOTDIR */
+    snprintf(dir, sizeof(dir), "%s/remote_status_test.d", root);
     (void)ico_mkdir(dir);
     snprintf(path, sizeof(path), "%s/%s", dir, ICO_REMOTE_STATUS_FILE);
     snprintf(tmp, sizeof(tmp), "%s/%s.tmp", dir, ICO_REMOTE_STATUS_FILE);
