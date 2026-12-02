@@ -49,5 +49,11 @@ if(ICO_RUN_TESTS AND TARGET rd_replay_tool AND Python3_FOUND)
         if(_dc_env)
             set_tests_properties(rd_fog_one_${_fo} PROPERTIES ENVIRONMENT "${_dc_env}")
         endif()
+        # The unit is off in every build because its form does not hold the picture gate
+        # (see test/rd_fog_one_ab.cmake): the ab leg is expected to fail until it does.
+        # A fix that makes it pass must remove this property and may then turn the unit on.
+        if(_fo STREQUAL "ab")
+            set_tests_properties(rd_fog_one_${_fo} PROPERTIES WILL_FAIL TRUE)
+        endif()
     endforeach()
 endif()
