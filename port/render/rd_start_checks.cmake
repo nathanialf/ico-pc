@@ -42,3 +42,17 @@ if(ICO_RUN_TESTS AND TARGET rd_replay_tool)
         set_tests_properties(rd_start_checks_order PROPERTIES ENVIRONMENT "${_dc_env}")
     endif()
 endif()
+
+# scene_rerun_gate (tools/check_scene_rerun.py): every check of the table that draws at SCENE's
+# size runs again at a new SCENE size (rd_fog_path.c kSceneRerun) or has its reason in the gate's
+# NOT_SCALED (its verdict holds at every size), kSceneRerun in the table's order;
+# scene_rerun_gate_selftest: the rule finds a left-out check, a list out of order, a stale row and
+# a row in both lists on synthetic sources, and passes a whole list
+if(ICO_RUN_TESTS AND Python3_FOUND)
+    add_test(NAME scene_rerun_gate
+             COMMAND "${Python3_EXECUTABLE}" -I "${CMAKE_SOURCE_DIR}/tools/check_scene_rerun.py"
+                     "${CMAKE_SOURCE_DIR}")
+    add_test(NAME scene_rerun_gate_selftest
+             COMMAND "${Python3_EXECUTABLE}" -I "${CMAKE_SOURCE_DIR}/tools/check_scene_rerun.py"
+                     --selftest)
+endif()

@@ -128,6 +128,8 @@ docs_check 2.71
 door_grace 0.00
 drop_ledger_gate 0.20  # estimate: Python over a dozen sources (LEDGER)
 drop_ledger_gate_selftest 0.05  # estimate: Python, two synthetic functions (LEDGER)
+scene_rerun_gate 0.20  # estimate: drop_ledger_gate (REVFIX, not run here)
+scene_rerun_gate_selftest 0.05  # estimate: drop_ledger_gate_selftest (REVFIX, not run here)
 dump_auto 0.03
 dump_zip 0.03
 ee_layout_fresh_aug6 0.15

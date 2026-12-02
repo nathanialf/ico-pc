@@ -1931,8 +1931,17 @@ the entries with a discard. The lists of plain checks are run from the table
 (`rd__checks_run`); the checks that take a target or hold their file's state are bracketed where
 they are called (`rd__check_begin`, `rd__check_end`). A check begun after a later one of the same
 round is said: `rd: start-up checks: out of order: shadow count begun after fog`. The re-runs at a
-new SCENE size (the blend's, the shadow count's, the fog's, the MSAA count's, the fog fill's) keep
-the same order in a round of their own.
+new SCENE size keep the same order in a round of their own: the blend's, then `rd_fog_path.c`'s
+list `kSceneRerun`, every check whose verdict holds at the SCENE size and scale it drew at and no
+other (a case at SCENE's own size, a fit or a window chosen by the steps, a table, a gate measured
+within a level): the shadow count, the glow's paste, the reduction, the motion blur's entry, the
+softening fold's gate, the constant fold, the mask, the motion blur's forms and gathers, the fog's
+depth path, the count under MSAA, the softening's AA0 by pairs and by quads, the fog fill, the
+fog's own entry, the count's window, the motion blur's axis table, the last step's dead depth and
+the glow's two passes. Every other check keeps the start's verdict: exact by construction at any
+scale, a property of the device, or off in a release. `tools/check_scene_rerun.py`
+(`scene_rerun_gate`) fails a check of the table that reads SCENE's target and is neither in that
+list nor in the gate's own list of reasons.
 
 Each round ends with two lines (three in the first round where the rule is watched):
 `rd: start-up checks: 56 of 57 in the fixed order (rd_start_checks.h) at SCENE 3040x1440 texels

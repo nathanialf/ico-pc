@@ -7,6 +7,13 @@ page's do ([Reading the entries](TESTING_PROGRAMS.md#reading-the-entries)).
 
 ## tools
 
+- `check_scene_rerun.py` (`scene_rerun_gate`, `scene_rerun_gate_selftest`; `rd_start_checks.cmake`,
+  [RENDER_PERF_2.md](RENDER_PERF_2.md)): every start-up check of the table whose function reads
+  SCENE's target runs again at a new SCENE size (`rd_fog_path.c` `kSceneRerun`) or has its reason
+  in the script's `NOT_SCALED` (exact by construction at any scale, a property of the device, off
+  in a release); the list in the table's order, no row in both lists, no stale row. The selftest
+  finds a left-out check, a list out of order, a stale row and a row in both on synthetic sources,
+  and passes a whole list.
 - `test/phone_run_test.py` (`phone_run`; [ANDROID_REMOTE.md](ANDROID_REMOTE.md#the-hosts-tool)):
   `tools/phone_run.py` against a fake adb written into the build folder: the status's parse, a
   command's id and its file written through a temporary name, a refused and a failed result, a
@@ -751,6 +758,10 @@ page's do ([Reading the entries](TESTING_PROGRAMS.md#reading-the-entries)).
   frame alone (`ICO_RD_ONEPASS_SABOTAGE=provencut`) it differs, A the same bytes, such cuts kept in
   two passes for the run while the plain class stays in use
   ([PIPELINES.md](PIPELINES.md#the-one-pass-blend)).
+- The softening fold's gate at SCENE's own size (`rd_soft_fold_ab.cmake`, `rd_soft_fold_ab`): at
+  the p4xl and nodual settings arm 1's start-up check words name its case at SCENE's own size and
+  scale (`SCENE's own 5.938x2.812`, ...), not the two phone scales alone
+  ([RENDER_PERF.md](RENDER_PERF.md)).
 - `rd_adreno_ab.cmake` (`rd_adreno_ab`; `rd_bench.cmake`): `rd_replay_tool --bench 1
   --bench-candidates` on lavapipe over the fixtures of `port/render/test/fixtures/lists/adreno.txt`
   (the title's menu, the lightning, the Pixel 4 XL's play frame; a listed fixture that is absent
