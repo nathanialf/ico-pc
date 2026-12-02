@@ -464,6 +464,12 @@ the present (priced)` (pinned: no pass of the lists is begun; the uploads, the v
 the present remain). E, D over E (the passes' loads, clears and stores against their contents)
 and the baseline over D (every draw) are a second stack.
 
+**The staircase.** `tools/phone_report.py stair LABEL` prints these rows of a run as one table a
+frame, read from the run's own CSVs: E (the present), D (every pass), A (+ lists 0-2), then each
+`floor A with ...` row (+ the shadows, + lists 4-6, + the crack fill, + the glow, + the aura, +
+the softening's fold) and the baseline, each the baseline plus its row's paired median
+([Reading the runs](ANDROID_REMOTE.md#reading-the-runs)).
+
 **List 0's work**, on A and on the baseline: `... list 0 untextured: no texture, alpha test or
 blending (priced)` (list 0's state at the walk with TME, the alpha test and ABE off, put back at
 list 1: its pixels the vertex colour alone, every covered pixel written where the alpha test
