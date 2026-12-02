@@ -10,17 +10,25 @@
 #   p4xl    the Pixel 4 XL's Enhanced window (3040x1440, full height) under the tile class's fakes
 #           without the local read (ICO_VK_FAKE_LIMITS=moltenvk ICO_VK_FAKE_NO_DST=1, as on the phone);
 #   desk3x  Enhanced 3x at 4:3, full height (lavapipe's desktop class);
-#   nodual  the Pixel 4 XL's setting without dual-source blending (ICO_VK_FAKE_NO_DUAL=1: the
-#           fog's colour and alpha passes, fog_lut_ps_nodual against fog_straight_ps_nodual);
+#   nodual  the Pixel 4 XL's setting without dual-source blending (p4xl's fakes and
+#           ICO_VK_FAKE_NO_DUAL=1: the fog in place, its colour and alpha passes,
+#           fog_lut_ps_nodual against fog_straight_ps_nodual);
+#   ndlocal the same without dual-source blending but with the local read (lavapipe's, no
+#           ICO_VK_FAKE_NO_DST), the first fixture alone: the tile class's fog takes its depth
+#           path local (fog_lut_local_ps_nodual), which has no form of the entry, so its
+#           self-test says "not run: the fog's depth path is local" before making or drawing
+#           anything, none drawn by it, no fog_lut_ps key seen, the fog drawn by the local read;
 #   mali    the same setting on the Mali reporter's class (docs/port/TESTING.md's mali fakes)
 #           with the one-pass blend on in both arms (ICO_RD_ONEPASS=plain): the fog's pair in
 #           one pass, its carry by fog_straight_ps_nodual.
 # With -DSABOTAGE=1, p4xl and nodual (its alpha pass reads FBA, which the sabotage turns; the
 # one-pass carry does not read it, so not mali).  Per fixture and setting: every PNG the same bytes; the same draws
 # and passes; the same fogs seen; arm 0 off with none drawn by the entry; arm 1 on and passed with
-# none more than seen (sabotage: off, failed at texel, none drawn by it); where the self-test did
-# not pass, none drawn by it.  Over the list, without the sabotage, at least one fog drawn by the
-# entry at the Pixel 4 XL's setting (the path ran).  No device: SKIP (77).
+# none more than seen (sabotage: off, failed at texel with the entry drawn in the self-test's
+# second replay, so the check caught the entry's wrong bytes, and none drawn by it in play);
+# where the self-test did not pass, none drawn by it.  Over the list, without the sabotage, at
+# least one fog drawn by the entry at the Pixel 4 XL's setting and at nodual (the path ran), and
+# ndlocal checked.  No device: SKIP (77).
 # -DTOOL=<rd_replay_tool> -DFIXTURE_TOOL=<rd_fixture_tool> -DFIXTURES=<the fixtures' folder>
 # -DFIXTURE_HELPERS=<rd_fixture_helpers.cmake> -DLIST=<the list> -DOUT=<a folder> [-DSABOTAGE=1]
 cmake_policy(VERSION 3.10) # a -P script: every CMake reads it alike (tools/check_cmake_policy.py)
@@ -35,7 +43,12 @@ set(args_desk3x --enhanced --resolution 3x --aspect 1.3333 --full-height --prese
 set(args_nodual ${args_p4xl})
 set(env_p4xl ICO_VK_FAKE_LIMITS=moltenvk ICO_VK_FAKE_NO_DST=1)
 set(env_desk3x "")
-set(env_nodual ICO_VK_FAKE_LIMITS=moltenvk ICO_VK_FAKE_NO_DUAL=1)
+# (with the local read the fog's path is local: ndlocal below.  Before 1b8ae56d2 a device without
+# dual-source blending was never offered the local read, so nodual drew in place without
+# ICO_VK_FAKE_NO_DST; since then it takes the local path as the tile class does with the feature)
+set(env_nodual ICO_VK_FAKE_LIMITS=moltenvk ICO_VK_FAKE_NO_DST=1 ICO_VK_FAKE_NO_DUAL=1)
+set(args_ndlocal ${args_p4xl})
+set(env_ndlocal ICO_VK_FAKE_LIMITS=moltenvk ICO_VK_FAKE_NO_DUAL=1)
 set(args_mali ${args_p4xl})
 set(env_mali ICO_VK_FAKE_LIMITS=mali ICO_VK_FAKE_VENDOR=0x13B5 ICO_VK_FAKE_API=1.1
              ICO_VK_FAKE_NO_DUAL=1 ICO_VK_FAKE_NO_VERTEX_STORES=1 ICO_VK_FAKE_NO_DST=1
@@ -48,9 +61,10 @@ if(SABOTAGE)
   set(settings p4xl nodual)
   set(arm1 ICO_RD_FOG_STRAIGHT=sabotage)
 else()
-  set(settings p4xl desk3x nodual mali)
+  set(settings p4xl desk3x nodual mali ndlocal)
   set(arm1 ICO_RD_FOG_STRAIGHT=1)
 endif()
+set(ndlocalChecked FALSE)
 set(arm0 ICO_RD_FOG_STRAIGHT=0)
 
 # (the output's semicolons read as commas: the list separator replaced)
@@ -58,12 +72,17 @@ set(arm0 ICO_RD_FOG_STRAIGHT=0)
 set(drawsRe "stats: ([0-9]+) draws, ([0-9]+) passes")
 set(fstRe "stats: fog straight (on|off) \\(self-test ([^\n]*)\\): ([0-9]+) of ([0-9]+) fogs by fog_straight_ps")
 set(takenP4xl 0)
+set(localRe "fog local draws ([0-9]+) \\(fog path local\\)")
+list(GET names 0 firstName)
 
 foreach(index IN LISTS names)
   rd_fixture_expand(${index} "${OUT}/fixtures" dump)
   rd_fixture_list_props(${index})
   set(checked FALSE)
   foreach(s IN LISTS settings)
+    if(s STREQUAL "ndlocal" AND NOT index STREQUAL firstName)
+      continue() # a device property, not a fixture's: one fixture
+    endif()
     set(skipped FALSE)
     foreach(arm 0 1)
       set(dir "${OUT}/${index}-${s}-${arm}")
@@ -129,9 +148,32 @@ foreach(index IN LISTS names)
       message(SEND_ERROR "${tag}: arm 0 (${arm0}) says ${word_0} with ${taken_0} by the entry (want off, 0)")
       math(EXPR failures "${failures} + 1")
     endif()
-    if(SABOTAGE)
-      if(NOT word_1 STREQUAL "off" OR NOT taken_1 EQUAL 0 OR NOT test_1 MATCHES "^failed at texel")
-        message(SEND_ERROR "${tag}: arm 1 (${arm1}) says ${word_1} (self-test ${test_1}) with ${taken_1} by the entry (want off, failed at texel, 0)")
+    if(s STREQUAL "ndlocal")
+      # the local path: nothing of the entry there, said before anything is made or drawn
+      set(localDraws 0)
+      if(log_1 MATCHES "${localRe}")
+        set(localDraws "${CMAKE_MATCH_1}")
+      endif()
+      if(NOT word_1 STREQUAL "off" OR NOT taken_1 EQUAL 0 OR NOT seen_1 EQUAL 0 OR
+         NOT test_1 MATCHES "^not run: the fog's depth path is local" OR localDraws EQUAL 0)
+        message(SEND_ERROR "${tag}: arm 1 says ${word_1} (self-test ${test_1}) with ${taken_1} of ${seen_1} by the entry, ${localDraws} fog local draws (want off, not run: the fog's depth path is local, 0 of 0, the fog by the local read)")
+        math(EXPR failures "${failures} + 1")
+      endif()
+      string(FIND "${log_1}" "off, nothing of it on the fog's depth path" offLine)
+      if(offLine LESS 0)
+        message(SEND_ERROR "${tag}: no state line 'off, nothing of it on the fog's depth path' (${OUT}/${index}-${s}-1.txt)")
+        math(EXPR failures "${failures} + 1")
+      endif()
+      set(ndlocalChecked TRUE)
+    elseif(SABOTAGE)
+      # caught, not silenced: the self-test's second replay drew the entry (its words count the
+      # draws) and its bytes differed
+      set(sabDrawn 0)
+      if(test_1 MATCHES "^failed at texel [0-9]+ of the band: [0-9A-F]+ for [0-9A-F]+, ([0-9]+) fog draws by fog_straight_ps")
+        set(sabDrawn "${CMAKE_MATCH_1}")
+      endif()
+      if(NOT word_1 STREQUAL "off" OR NOT taken_1 EQUAL 0 OR sabDrawn EQUAL 0)
+        message(SEND_ERROR "${tag}: arm 1 (${arm1}) says ${word_1} (self-test ${test_1}) with ${taken_1} by the entry (want off, failed at texel with the entry drawn in the self-test, 0 in play)")
         math(EXPR failures "${failures} + 1")
       endif()
     elseif(test_1 MATCHES "^passed")
@@ -153,7 +195,7 @@ foreach(index IN LISTS names)
       math(EXPR takenMali "${takenMali} + ${taken_1}")
       math(EXPR fogOneMali "${fogOneMali} + ${fogOne_1}")
     endif()
-    if(NOT SABOTAGE AND (s STREQUAL "nodual" OR s STREQUAL "mali"))
+    if(NOT SABOTAGE AND (s STREQUAL "nodual" OR s STREQUAL "mali" OR s STREQUAL "ndlocal"))
       # the state line names the no-dual form (a release log of such a device)
       string(FIND "${log_1}" "no dual-source blending: fog_straight_ps_nodual in place of" ndLine)
       if(ndLine LESS 0)
@@ -198,6 +240,10 @@ if(NOT SABOTAGE AND takenP4xl EQUAL 0)
 endif()
 if(NOT SABOTAGE AND takenNd EQUAL 0)
   message(SEND_ERROR "no fog pass drawn by fog_straight_ps_nodual without dual-source blending over the list (the path did not run)")
+  math(EXPR failures "${failures} + 1")
+endif()
+if(NOT SABOTAGE AND NOT ndlocalChecked)
+  message(SEND_ERROR "ndlocal: not checked (${firstName} skipped there)")
   math(EXPR failures "${failures} + 1")
 endif()
 if(NOT SABOTAGE AND (takenMali EQUAL 0 OR fogOneMali EQUAL 0))

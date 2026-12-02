@@ -851,7 +851,7 @@ rd_crack_straight 0.01  # estimate: a CPU unit test, like rd_fx_straight (not ru
 rd_crack_straight_ab 407.56  # estimate: rd_crack_work_ab x 0.6 (4 fixtures at 3 settings against 5 at 4; not run here)
 rd_crack_straight_sabotage 135.85  # estimate: rd_crack_work_ab x 0.2 (4 fixtures at 1 setting; not run here)
 rd_fog_straight 0.01  # estimate: a CPU unit test, like rd_fog_early (not run here)
-rd_fog_straight_ab 544.04  # estimate: rd_fog_early_ab x 0.6 (4 fixtures at 3 settings against 5 at 4; not run here); MALI1: 4 settings where 3, x 1.33
+rd_fog_straight_ab 578.04  # estimate: rd_fog_early_ab x 0.6 (4 fixtures at 3 settings against 5 at 4; not run here); MALI1: 4 settings where 3, x 1.33; HF7: ndlocal, one fixture at a fifth setting, x 17/16
 rd_fog_straight_sabotage 272.02  # estimate: rd_fog_early_ab x 0.2 (4 fixtures at 1 setting; not run here); MALI1: 2 settings where 1, x 2
 rd_sprite_straight 0.01  # estimate: a CPU unit test, like rd_fx_straight (not run here)
 rd_sprite_straight_ab 680.05  # estimate: rd_fx_straight_ab x 1.0 (4 fixtures against 5, five settings against four; not run here)

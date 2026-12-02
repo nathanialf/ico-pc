@@ -485,9 +485,10 @@ tests, from `rd_store_plan_test.c` to `rd_glow_light_ab.cmake`. The entries read
   verdict; the entry's text: one branch, no alpha test, no flag the gate fixes read.
 - `rd_fog_straight_ab.cmake` (`rd_fog_straight_ab`, `rd_fog_straight_sabotage`;
   `rd_fog_straight.cmake`): the fixtures of `test/fixtures/lists/fog_straight.txt`,
-  `ICO_RD_FOG_STRAIGHT=0` against `=1` (`--repeat 2`), four settings
+  `ICO_RD_FOG_STRAIGHT=0` against `=1` (`--repeat 2`), five settings
   ([TESTING_PROGRAMS_2.md](TESTING_PROGRAMS_2.md)): every PNG the same bytes, the same draws and
-  passes, the entry drawn over the list; `_sabotage`: refused, the same bytes.
+  passes, the entry drawn over the list (and not run, with its reason, on the local read's depth
+  path); `_sabotage`: refused with the entry drawn in its check, the same bytes.
 - `rd_sprite_straight_test.c` (`rd_sprite_straight`; `rd_sprite_straight.cmake`): the sprites'
   straight-line entries' pure parts: the switch's words; the cases of the screen planner's passes for
   the fixtures' draw kinds (the reduction and a level TEX, the softening's composite TEX_FIX, the
