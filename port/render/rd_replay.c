@@ -166,8 +166,8 @@ const char *rd__fs_name(uint8_t fs)
 
 /* g_icoShaderSources (shaders_gen.h) as RhiShaderSource rows, for the
  * Direct3D 11 backend's run-time compile; empty without
- * ICO_SHADERS_HLSL_SOURCE */
-#define RD_SHADER_SOURCES_MAX 32
+ * ICO_SHADERS_HLSL_SOURCE; 33 or more files cut the includes sorted last */
+#define RD_SHADER_SOURCES_MAX RHI_SHADER_SOURCES_MAX
 
 static const RhiShaderSource *shaderSources(unsigned *count)
 {
