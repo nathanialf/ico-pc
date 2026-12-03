@@ -373,6 +373,7 @@ The bindings and the input switches, applied over the defaults at start
 | `mouse_sensitivity` | float | `1.0` | 0.01..100 |
 | `mouse_decay` | float | `0.80` | 0..0.99, the touch look pad's decay a vsync |
 | `mouse_invert_y` | bool | `false` | |
+| `gamepad_invert_x`, `gamepad_invert_y` | bool | `false` | Options > Controls > Invert camera left/right and up/down: the controller's right stick negated in `ico_bindings_step` (the analog stick and its digital right-stick binds; player 1 only; not the keys', the mouse's or touch's stick); photo mode takes the stick as pushed (`ico_input_stick_as_pushed`); not a simulation key (a pad recording keeps the frame after it); written only when a row is changed |
 | `mouse_camera` | bool | `true` | |
 | `mouse_hold` | float | `0.75` | 0..10 seconds |
 | `mouse_camera_speed` | float | `1.0` | 0.5..10 |

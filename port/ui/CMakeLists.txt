@@ -270,6 +270,12 @@ ico_settings_test(settings_adapter_test test/settings_adapter_test.c)
 # the page with the switch off and on, her capture (keys only), Square,
 # Reset and what is written
 ico_settings_test(settings_kb2_test test/settings_kb2_test.c)
+# settings_invert_test: Controls > Invert camera left/right and up/down
+# ([input] gamepad_invert_x, gamepad_invert_y): the rows (after Stick fix, a
+# phone too, notes, Left/Right, the save), the menus with the right stick held
+# turned, and photo mode's free camera taking the stick as pushed (its own
+# Invert up/down alone)
+ico_settings_test(settings_invert_test test/settings_invert_test.c)
 # settings_step_test: holding Left or Right on the Picture colour rows and
 # L1/R1 by 10 (settings_step.c); Mirror mode's stick on the menus (the
 # game's lt_analog2Pad through port/input's ico_pad_menu_stick_x)
@@ -338,6 +344,7 @@ if(ICO_RUN_TESTS)
                          settings_backup settings_backup_jpn settings_backup_kor settings_backup_cn
                          settings_desktop settings_desktop_jpn settings_desktop_kor settings_desktop_cn
                          settings_kb2 settings_kb2_jpn settings_kb2_kor settings_kb2_cn
+                         settings_invert settings_invert_jpn settings_invert_kor settings_invert_cn
                          subtitles_ru subtitles_ru_jpn subtitles_ru_kor subtitles_ru_cn
                          subtitles_ru_cobra838 subtitles_ru_cobra838_jpn subtitles_ru_cobra838_kor
                          subtitles_ru_cobra838_cn subtitles_pt_br subtitles_pt_br_jpn

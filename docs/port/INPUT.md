@@ -267,6 +267,47 @@ negated) replays as it ran. The first reflection of a run logs `input: Mirror mo
 the stick's left and right as pushed (they are drawn unflipped)`; `ico_pad_menu_stick_x_reflected`
 counts them (`settings_step`).
 
+Invert camera X and Y (`[input] gamepad_invert_x`, `gamepad_invert_y`, Options > Controls >
+Invert camera left/right and up/down, [CONFIG.md](CONFIG.md#input)). `ico_bindings_step` negates
+the controller's right stick, the analog stick after its dead zone and the gamepad's digital
+right-stick binds alike, before it merges the keys' and the mouse's sticks, and marks the negated
+axes in `IcoVirtualPad.rinv` (`ICO_VPAD_RINV_X`, `ICO_VPAD_RINV_Y`); `ico_vpad_merge` carries the
+mark with the stick that wins, so a longer stick from the keys, the mouse or touch's look pad
+(merged after the step) is never negated and carries no mark (`port/input/bindings.c`,
+`port/input/vpad.c`). Player 2's controller is stepped without them (`ico_kb2_player2`). It is
+not a simulation key: the frame a recording keeps is the one after it, as with the mirror.
+Every reader of port 0's right stick gets the negated stick: the game's camera
+(`iosPadGetStick` mode 1 in `camera-ico2.c` and the cutscene look-around in `camera-root.c`,
+`pad[0].ana[0]`, `[1]`), the model viewer's turn (`port/game/model_viewer.c`, which reads the same
+bytes), and the attract-mode idle check (`sampleModeNoContTimeOutMain`), which reads the stick's
+length alone. Developer > Free movement moves Ico up and down by the stick's y (`ACTDebugMove`,
+`act.c`: `dz` times `mag`), so while it is on (`ico_free_movement`) `pad_host.c` gives port 0's
+frame the y as pushed and drops its mark (`free_movement_y`; the first frame logs `input: Invert
+camera up/down set aside while Developer > Free movement is on (the right stick's up and down move
+Ico)`, `ico_input_free_move_unturned` counts them); x keeps the negation, which only the camera
+reads there. The menus never see it: their stick is the left one (`lt_analog2Pad` reads
+`pad[0].ana[2]`, `[3]`), their buttons and word are not sticks, and the remap capture reads the
+device's raw axes (`input_sdl.c` `note_pad_presses`). Photo mode reads its stick through
+`ico_input_stick_as_pushed` (`port/ui/photo_ui.c`): `pad_host.c` keeps, at each read of port 0,
+the frame's right-stick bytes and the same bytes without the negation (the stick fix and the
+mirror as the frame had them), and when the bytes photo mode holds are that frame's, it gets
+the stick as pushed, so only its own `[photo] invert_y` applies; other bytes (a pad script's
+frame, a read without a controller) are left alone. The first undo logs `input: Invert camera X /
+Y: photo mode takes the right stick as pushed`.
+
+Mirror after Invert X. The mirror negates x after the step, so the camera gets x x (-1 with Invert
+X) x (-1 with the mirror) and the picture shows the game's turn mirrored. Pushed right:
+
+| Mirror | Invert X | frame's right x | the game's camera turns | on screen |
+| --- | --- | --- | --- | --- |
+| off | off | 255 | right | right |
+| off | on | 0 | left | left |
+| on | off | 0 | left | right |
+| on | on | 255 | right | left |
+
+Invert X turns the camera the other way on screen with the mirror on or off; Invert Y is never
+touched by the mirror (`pad_invert` test).
+
 The stick fix scales a stick vector by 1 + 0.2 x d / 45, d the angle in degrees to the nearest
 axis, so the off-axis divisor of the game's `iosPadNormalizeStick` (`ico2/fumi/ios/pad.c`)
 cancels; it never shrinks a vector and is capped so neither component leaves -1..+1. No libm: a
@@ -737,11 +778,12 @@ The editor is driven by the Edit layout page (`port/ui/touch_edit_ui.c` (`ui_tou
 | `touch_edit` (`touch_edit_test.c`) | an unedited layout equal to the default field by field and byte for byte over the screen table, the anchor arithmetic on four screens with and without insets, the clamp into the bounds and out of the band, a camera hole on the left and an inset on the right (`test_cutout`: negative offsets kept, saved and parsed, clamped to the window, `l0` flush with the safe edge, a drop with its centre inside kept inside, a gamepad nudge past the safe edge, the band carried to the window's top, TABLETOP's bounds), the region-clamped forms on four inset screens (`test_v084_forms`: the region's formulas, the stick's area and the look pad in it, SPLIT beside the region's band, `ico_touch_edit_outside`), Hidden and Off controls and the rails (no floor, every control), the stick's and the look pad's areas, the flat crease seeing the edits, the config text round trip with bad and out-of-range lines (`hidden` and `off` alone and after a place), the format-1 reading of `hidden` and `o0` as Off (`test_format_migration`), the opacity steps through Hidden and Off on the gamepad with Undo and the overlap and refuse rules counting Hidden and skipping Off (`test_hidden_off_editor`), sizes to 300 % on screen in the three postures on a phone and a 3000 x 2000 tablet (`test_size_300`), the editor fed synthetic fingers and gamepad words (tap, drag and snap, the refused drop, overlap, cancel, pinch, a pinch from a fresh two-finger touch, the steppers, All, the posture switch, Undo, Reset, Done, a readout tap doing nothing), and the toolbar strip and the hint on the screen table and the smallest region of each posture (the strip inside the region, over the top row by 2.5 q at most with 5.5 q left, clear of every other control; SPLIT's second row on a hand-built narrow side) |
 | `key_hold` (`key_hold_test.c`) | a key pressed and let go in one pump kept down until a read came after its press, then let go; a pump without a read keeps it; a key held past a read let go at once; a release with no press, a repeat, a new press of a kept key; the bound; the focus lost |
 | `pad_kind` (`pad_kind_test.c`) | every SDL gamepad type's kind and name, values out of range, the kind the reported presses leave (a keyboard, mouse or touch press PlayStation) and the changes counted once each |
+| `pad_invert` (`pad_invert_test.c`) | Invert camera X and Y: the keys (off by default, read, written only when changed or named, read back); the controller's right stick and its digital right-stick binds negated, the left stick, buttons and menu word not, the keys', the mouse's and touch's sticks not (the mark follows the merge), player 2's controller not; the four Mirror x Invert X cells of the frame and the turn on screen, Invert Y under both mirrors; through `scePadRead`: the camera's bytes negated with their length kept, the menus' bytes (buttons, left stick through `ico_pad_menu_stick_x`, the word) unchanged, `ico_input_stick_as_pushed` giving the bytes as pushed with the stick fix and the mirror, and leaving other bytes, a keys-won stick and a read without a controller alone; y as pushed while Developer > Free movement is on; a scan of `input_sdl.c`'s capture and `photo_ui.c`'s read |
 | `mouse_camera` (`mouse_camera_test.c`) | the camera step arithmetic, and the speed and range applied only while the mouse drives the camera |
 | `pad_script` (`pad_script_test.c`) | the script reader and what libpad then shows the game's pad state machine, replayed from `pad.c`'s libpad calls in their order |
 | `movie_pad` (`port/platform/test/movie_pad_test.c`) | the Start edge through the game's own pad code during a movie ([FMV.md](FMV.md)) |
 
-The first seven are registered in `port/input/CMakeLists.txt`, `pad_script` in
+The first eight are registered in `port/input/CMakeLists.txt`, `pad_script` in
 `port/null/CMakeLists.txt`, `movie_pad` in `port/platform/CMakeLists.txt`. Run them with
 `ctest --preset linux-x64 -R '^(input|input_record|touch|touch_edit|key_hold|pad_kind|mouse_camera|pad_script|movie_pad)$'`
 ([TESTING_PROGRAMS.md](TESTING_PROGRAMS.md)).

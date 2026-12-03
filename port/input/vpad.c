@@ -49,6 +49,7 @@ void ico_vpad_merge(IcoVirtualPad *dst, const IcoVirtualPad *src)
     if (b > a) {
         dst->rx = src->rx;
         dst->ry = src->ry;
+        dst->rinv = src->rinv; /* the inverted axes go with the stick */
     }
 }
 

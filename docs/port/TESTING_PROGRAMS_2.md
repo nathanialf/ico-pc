@@ -234,6 +234,11 @@ page's do ([Reading the entries](TESTING_PROGRAMS.md#reading-the-entries)).
   Xbox One, Steam: Xbox; Switch Pro, Joy-Con pair: Nintendo; the rest PlayStation) and name,
   values out of range, the kind a sequence of reported presses leaves (keyboard, mouse and touch
   PlayStation) and the changes counted once each (`pad_kind`).
+- `pad_invert_test.c`: Invert camera X and Y (`[input] gamepad_invert_x`, `gamepad_invert_y`,
+  [INPUT.md](INPUT.md#the-virtual-pad)): the keys read and written; the controller's right stick
+  negated and nothing else (left stick, buttons, keys, mouse, touch, player 2); Mirror x Invert X
+  on screen; every reader of the pad through `scePadRead` (the camera's bytes negated, the menus'
+  bytes unchanged, photo mode's read as pushed, Free movement's y as pushed) (`pad_invert`).
 
 ## port/platform/test
 

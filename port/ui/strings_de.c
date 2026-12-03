@@ -801,7 +801,8 @@ const char *const ui_strings_de[UI_STR_COUNT] = {
         "In dieser Version des Spiels kann man sich in Zwischensequenzen nicht umsehen, also ändert das nichts. Die Erfolge bleiben aktiv.",
     [UI_STR_OPT_ZOOM_KEEP] = "Zoom zwischen Schnitten halten",
     [UI_STR_ZOOM_KEEP_NOTE] =
-        "In Zwischensequenzen bleibt ein mit R2 gehaltener (oder mit Umschalten eingeschalteter) Zoom beim Szenenwechsel erhalten, statt neu zu beginnen.",
+        "In Zwischensequenzen bleibt ein mit R2 gehaltener (oder mit Umschalten "
+        "eingeschalteter) Zoom beim Szenenwechsel erhalten, statt neu zu beginnen.",
     [UI_STR_GPU_HANG_TURNIP] =
         "Mit dem Qualcomm-Treiber dieses Geräts kann ein Turnip-Treiberpaket helfen: Fügen Sie eines unter Optionen > Grafiktreiber > Treiber hinzufügen hinzu. Gilt ab dem nächsten Start.",
     [UI_STR_STATES] = "Spielzustände",
@@ -947,4 +948,8 @@ const char *const ui_strings_de[UI_STR_COUNT] = {
     [UI_STR_REMAP_PLAYER_NOTE] = "Links oder rechts: Icos Steuerung oder Yordas Tasten",
     [UI_STR_REMAP_WALK] = "Gehen",
     [UI_STR_REMAP_PRESS_KEY] = "Taste für Yorda drücken …",
+    [UI_STR_OPT_PAD_INVERT_X] = "Kamera: links/rechts umkehren",
+    [UI_STR_OPT_PAD_INVERT_Y] = "Kamera: oben/unten umkehren",
+    [UI_STR_PAD_INVERT_NOTE] =
+        "Der rechte Stick des Controllers dreht die Kamera andersherum. Menüs und der Fotomodus bleiben, wie sie sind.",
 };

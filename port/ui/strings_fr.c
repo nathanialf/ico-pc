@@ -960,4 +960,8 @@ const char *const
             [UI_STR_REMAP_PLAYER_NOTE] = "Gauche ou droite : commandes d’Ico ou touches de Yorda",
             [UI_STR_REMAP_WALK] = "Marcher",
             [UI_STR_REMAP_PRESS_KEY] = "Appuyez sur une touche pour Yorda…",
+            [UI_STR_OPT_PAD_INVERT_X] = "Caméra : inverser gauche/droite",
+            [UI_STR_OPT_PAD_INVERT_Y] = "Caméra : inverser haut/bas",
+            [UI_STR_PAD_INVERT_NOTE] =
+                "Le stick droit de la manette tourne la caméra dans l’autre sens. Les menus et le mode photo ne changent pas.",
 };

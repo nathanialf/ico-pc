@@ -303,6 +303,7 @@ pace_policy 0.01
 pace_rate 0.68  # estimate: 0.54 here x 1.25, the phone cells' growth (0.73 s to 0.90 s local, the gcc build at -O2)
 package_textures 1.58
 pad_glyphs 1.71
+pad_invert 0.01  # estimate: by hand (I237), 0.07 s local, CPU only: a few bindings steps, frames and pad reads
 pad_kind 0.00
 pad_mirror 0.00
 pad_script 0.00
@@ -1420,6 +1421,10 @@ settings_extras_jpn 0.02
 settings_extras_jun26 0.03
 settings_extras_kor 0.02
 settings_extras_ntsc 0.04
+settings_invert 0.22  # estimate: by hand (I237), local 0.40 s against settings_kb2's 0.22 s on the same host, scaled by this suite's settings_kb2 line: a settings program of three menu walks and three photo mode entries
+settings_invert_cn 0.07  # estimate: by hand (I237), local 0.31 s against settings_kb2's 0.22 s on the same host, scaled by this suite's settings_kb2_cn line: the rows and the menus on that disc's numbers
+settings_invert_jpn 0.10  # estimate: by hand (I237), local 0.33 s against settings_kb2's 0.22 s on the same host, scaled by this suite's settings_kb2_jpn line: the rows and the menus on that disc's numbers
+settings_invert_kor 0.13  # estimate: by hand (I237), local 0.24 s against settings_kb2's 0.22 s on the same host, scaled by this suite's settings_kb2_kor line: the rows and the menus on that disc's numbers
 settings_jpn 0.02
 settings_jun26 0.03
 settings_kb2 0.12

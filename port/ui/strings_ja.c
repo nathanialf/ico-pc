@@ -934,4 +934,8 @@ const char *const ui_strings_ja[UI_STR_COUNT] = {
     [UI_STR_REMAP_PLAYER_NOTE] = "左右でイコの操作とヨルダのキーを切り替え",
     [UI_STR_REMAP_WALK] = "歩く",
     [UI_STR_REMAP_PRESS_KEY] = "ヨルダのキーを押してください…",
+    [UI_STR_OPT_PAD_INVERT_X] = "カメラの左右反転",
+    [UI_STR_OPT_PAD_INVERT_Y] = "カメラの上下反転",
+    [UI_STR_PAD_INVERT_NOTE] =
+        "コントローラーの右スティックで動かすカメラの向きを反転します。メニューとフォトモードは変わりません。",
 };

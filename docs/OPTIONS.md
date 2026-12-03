@@ -518,6 +518,14 @@ A change takes effect the next time you start the game.
 - **Analogue stick fix** is the same switch as the one on the Gameplay
   page, shown here too so you find it with the other controls. Turn it on
   in either place and it is on in both.
+- **Invert camera left/right** and **Invert camera up/down** make the
+  controller's right stick turn the camera the other way. They start Off.
+  They change only the camera in play and in cutscenes you can look around
+  in, and turning a model in the model viewer: the menus, photo mode (it has its own Invert up/down), the keys, the
+  mouse, the touch screen and a second controller are not changed. With
+  Mirror mode on, left/right still turns the camera the other way on the
+  screen. They show on every disc, from the title screen and the pause menu.
+  [More about the camera](CONTROLS.md#play-with-a-gamepad-a-keyboard-or-a-mouse).
 - **Mouse camera** lets the mouse move the camera while you play, with
   the pointer hidden. It is on unless you turn it off.
   [More about the mouse camera](CONTROLS.md#look-around-with-the-mouse).
@@ -1273,7 +1281,9 @@ Ico about freely:
   it: the left stick moves him over the ground, the right stick moves him up
   and down, L3 (V on the keyboard) sets him on the floor under him, and
   letting go of L2 after that gives him back. Switches achievements off while
-  it is On. It works on every disc, and only while Developer mode is On.
+  it is On. While it is On, **Invert camera up/down** is set aside, so
+  pushing the right stick up always moves him up. It works on every disc,
+  and only while Developer mode is On.
 
 ## The pause menu's journey panel
 
@@ -1382,11 +1392,12 @@ Under `[video]`:
 | `effects_depth = true` | Lets an effects program such as ReShade see how far away things are. [About ReShade](RESHADE.md). |
 | `texture_pack_budget_mb`, `texture_pack_precache`, `texture_pack_cache_mb` | How much memory a texture pack may use. [About texture packs](TEXTURE_PACKS.md#if-the-pack-uses-a-lot-of-memory). |
 
-Under `[input]`, for the mouse camera, vibration and the button pictures:
+Under `[input]`, for the mouse camera, the controller's camera, vibration and the button pictures:
 
 | Line | What it does |
 | --- | --- |
 | `mouse_camera = true`, `mouse_sensitivity = 1.0`, `mouse_invert_y = false` | The three mouse rows of the Controls page. |
+| `gamepad_invert_x = false`, `gamepad_invert_y = false` | The Invert camera left/right and Invert camera up/down rows of the Controls page: `true` turns the controller's right stick the other way. |
 | `mouse_camera_speed = 1.0` | The Mouse camera speed row, from 0.5 to 10. 10 is Instant. |
 | `mouse_full_range = false` | The Mouse camera range row. `true` is Full. |
 | `mouse_return = true` | The Camera swings back row. |

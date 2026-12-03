@@ -946,4 +946,8 @@ const char *const ui_strings_es[UI_STR_COUNT] =
         [UI_STR_REMAP_PLAYER_NOTE] = "Izquierda o derecha: controles de Ico o teclas de Yorda",
         [UI_STR_REMAP_WALK] = "Caminar",
         [UI_STR_REMAP_PRESS_KEY] = "Pulsa una tecla para Yorda…",
+        [UI_STR_OPT_PAD_INVERT_X] = "Cámara: invertir izquierda/derecha",
+        [UI_STR_OPT_PAD_INVERT_Y] = "Cámara: invertir arriba/abajo",
+        [UI_STR_PAD_INVERT_NOTE] =
+            "El stick derecho del mando gira la cámara al revés. Los menús y el modo foto no cambian.",
 };

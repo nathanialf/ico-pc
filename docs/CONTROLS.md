@@ -83,6 +83,20 @@ every disc. On the touch screen an R3 button appears while Camera reset is
 on (see [Touch controls](#touch-controls-phones-and-tablets)). Save states
 load whichever way it is set.
 
+If the camera turns the opposite way to the one you are used to, turn on
+**Options > Controls > Invert camera left/right** or **Invert camera
+up/down**. They change only the controller's right stick: pushing it right
+turns the camera left, or pushing it up looks down. They also cover a
+button you gave to the right stick under **Remap controls**, and turning a
+model in the model viewer (see [Look at the models](#look-at-the-models)).
+The menus,
+photo mode (which has its own **Invert up/down**), the keys I J K L, the
+mouse (which has **Invert mouse up/down**), the touch screen and a second
+controller playing Yorda are not changed. With **Mirror mode** on,
+**Invert camera left/right** still turns the camera the opposite way on
+the screen, the same as without it. Both start Off, show from the title
+screen and the pause menu on every disc, and are kept in the settings file.
+
 To see where Yorda is without calling her, set **Options > Controls > Look
 at Yorda** to **Hold** or **Toggle** and press L3 (click the left stick in,
 or keyboard V). Ico turns his head to her and the camera turns to show
@@ -265,7 +279,7 @@ Pick a model from the list and press Cross.
 
 | To do this | Press |
 | --- | --- |
-| Turn the model | right stick |
+| Turn the model | right stick (turned the other way by Invert camera left/right and up/down) |
 | Move the model around the screen | left stick |
 | Zoom out / zoom in | L2 / R2 (keyboard Z / X) |
 | Pick the previous or next animation | L1 / R1, or Up / Down |

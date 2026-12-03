@@ -762,6 +762,18 @@ typedef enum UiSettingsOpt {
     UI_OPT_MOUSE_SPEED,  /* [input] mouse_camera_speed, 0.5x to Instant; not on Android */
     UI_OPT_MOUSE_RANGE,  /* [input] mouse_full_range, Normal/Full; not on Android */
     UI_OPT_MOUSE_RETURN, /* [input] mouse_return, On/Off; not on Android */
+    /* Controls > Invert camera left/right and up/down ([input]
+       gamepad_invert_x, gamepad_invert_y, Off/On, default Off;
+       port/input/bindings.c): the controller's right stick for the game's
+       camera, after Stick fix; shown everywhere a controller can be */
+    UI_OPT_PAD_INVERT_X,
+    UI_OPT_PAD_INVERT_Y,
+    /* Controls > Keyboard for player 2 ([input] keyboard_p2, Off/On, default
+       Off; port/input/kb2.c): with Players 2 the keys given to Yorda under
+       Remap controls (settings_kb2.h) feed her pad and leave Ico's; inside
+       the stepped range (it was after it until v0.12.1: no value box, and
+       Left and Right did nothing) */
+    UI_OPT_KEYBOARD_P2,
     UI_OPT_CIRCLE_BACK,  /* [game] circle_back */
     UI_OPT_VIBRATION,    /* the game's iosPadActRequestEnable */
     UI_OPT_HOLD_TYPE,    /* [gameplay] hold_type: A (hold) or B (toggle) */
@@ -937,10 +949,6 @@ typedef enum UiSettingsOpt {
        state; the pause menu's view shows the journey's own, greyed */
     UI_OPT_NEWGAME_MIRROR,
     UI_OPT_NEWGAME_PLUS,
-    /* Controls > Keyboard for player 2 ([input] keyboard_p2, Off/On, default
-       Off; port/input/kb2.c): with Players 2 the keys given to Yorda under
-       Remap controls (settings_kb2.h) feed her pad and leave Ico's */
-    UI_OPT_KEYBOARD_P2,
 } UiSettingsOpt;
 
 /* The entry rows and the menu's layouts (-1 before ui_settings_install):

@@ -2110,8 +2110,9 @@ static void testQuitGame(void)
    Mouse camera speed, Mouse camera range and Camera swings back follow
    Invert (mouse_camera_speed, mouse_full_range, mouse_return, written only
    when changed); the six mouse rows come after Hold type, Zoom type, Camera
-   reset, Look at Yorda and Stick fix, hidden on Android; nineteen rows (the pause menu with a touch
-   screen: its Touch screen row; Keyboard for player 2 after Circle back) fit 11 lines apart */
+   reset, Look at Yorda, Stick fix and the two Invert camera rows, hidden on Android; twenty-one rows
+   (the pause menu with a touch screen: its Touch screen row; Keyboard for player 2 after Circle
+   back) fit 11 lines apart */
 static int s_i17aTouch;
 
 static int i17aTouch(void)
@@ -2252,10 +2253,14 @@ static void testMouseCamera(void)
                 CHECK(look >= 0 && lt_ext_prop(look)->downItem ==
                                        ui_settings_row_of(UI_PAGE_CONTROLS, UI_OPT_STICK_FIX),
                       "title %d: Stick fix after Look at Yorda", title);
-                CHECK(
-                    lt_ext_prop(ui_settings_row_of(UI_PAGE_CONTROLS, UI_OPT_STICK_FIX))->downItem ==
-                        ui_settings_row_of(UI_PAGE_CONTROLS, UI_OPT_MOUSE_CAMERA),
-                    "title %d: Mouse camera after Stick fix", title);
+                /* Stick fix, Invert camera left/right and up/down, Mouse camera */
+                static const UiSettingsOpt kPad[4] = {UI_OPT_STICK_FIX, UI_OPT_PAD_INVERT_X,
+                                                      UI_OPT_PAD_INVERT_Y, UI_OPT_MOUSE_CAMERA};
+                for (int i = 0; i < 3; i++) {
+                    CHECK(lt_ext_prop(ui_settings_row_of(UI_PAGE_CONTROLS, kPad[i]))->downItem ==
+                              ui_settings_row_of(UI_PAGE_CONTROLS, kPad[i + 1]),
+                          "title %d: row order after Stick fix row %d", title, i);
+                }
             }
             if (!android) {
                 /* Invert, then Speed, Range, Swings back, then Circle back */
@@ -2275,7 +2280,7 @@ static void testMouseCamera(void)
     }
     ico_video_set_android(0);
 
-    /* nineteen rows with a touch screen from the pause menu: the window's
+    /* twenty-one rows with a touch screen from the pause menu: the window's
        slots full, the last box inside the 226 lines */
     s_i17aTouch = 1;
     ui_settings_set_touch_query(i17aTouch);
@@ -2285,10 +2290,10 @@ static void testMouseCamera(void)
         frame(0);
     }
     int n = 0, slots = 0;
-    CHECK(ui_settings_page_scroll(UI_PAGE_CONTROLS, &n, NULL, &slots) == 1 && n == 19 &&
+    CHECK(ui_settings_page_scroll(UI_PAGE_CONTROLS, &n, NULL, &slots) == 1 && n == 21 &&
               slots == WIN_SLOTS,
-          "nineteen rows shown, %d in view (%d)", slots, n);
-    checkPageFits(UI_PAGE_CONTROLS, "Controls, nineteen rows (touch screen)");
+          "twenty-one rows shown, %d in view (%d)", slots, n);
+    checkPageFits(UI_PAGE_CONTROLS, "Controls, twenty-one rows (touch screen)");
     press(0x10);
     CHECK(settle(mainL, 60), "Controls: back");
     ui_settings_set_touch_query(NULL);
@@ -2865,7 +2870,7 @@ static const char *rowsValueOf(UiSettingsPage page, UiSettingsOpt opt)
 static void testDuplicatedRows(void)
 {
     static const UiLang kLangs[5] = {UI_LANG_EN, UI_LANG_DE, UI_LANG_ES, UI_LANG_FR, UI_LANG_IT};
-    int labels[20], opts[20];
+    int labels[24], opts[24];
     char p[1100];
     IcoToml *t;
 
@@ -2882,7 +2887,7 @@ static void testDuplicatedRows(void)
         const int sf = ui_settings_row_of(UI_PAGE_CONTROLS, UI_OPT_STICK_FIX);
         CHECK(sf >= 0 && an22bShown(UI_PAGE_CONTROLS, UI_OPT_STICK_FIX),
               "title %d: stick fix is on Controls", title);
-        const int n = ui_settings_page_rows(UI_PAGE_CONTROLS, labels, opts, NULL, 20);
+        const int n = ui_settings_page_rows(UI_PAGE_CONTROLS, labels, opts, NULL, 24);
         int at = -1;
         for (int i = 0; i < n; i++) {
             at = opts[i] == UI_OPT_STICK_FIX ? i : at;
@@ -2972,7 +2977,7 @@ static void testDuplicatedRows(void)
               "row_of returns the first of several rows of one option");
     }
 
-    /* the fullest Controls page (pause menu, mouse and touch): nineteen rows
+    /* the fullest Controls page (pause menu, mouse and touch): twenty-one rows
        fit in every language */
     useConfig("version = 1\n");
     ico_video_set_android(0);
@@ -2986,15 +2991,15 @@ static void testDuplicatedRows(void)
             frame(0);
         }
         int shown = 0;
-        const int n = ui_settings_page_rows(UI_PAGE_CONTROLS, labels, opts, NULL, 20);
+        const int n = ui_settings_page_rows(UI_PAGE_CONTROLS, labels, opts, NULL, 24);
         for (int j = 0; j < n; j++) {
             shown += ui_settings_row_shown(labels[j]);
         }
-        CHECK(shown == 19, "language %d: Controls shows nineteen rows (%d)", i, shown);
+        CHECK(shown == 21, "language %d: Controls shows twenty-one rows (%d)", i, shown);
         CHECK(strcmp(lt_ext_row_text(ui_settings_row_of(UI_PAGE_CONTROLS, UI_OPT_STICK_FIX)),
                      ui_str(UI_STR_OPT_STICK_FIX)) == 0,
               "language %d: the stick fix label", i);
-        checkPageFits(UI_PAGE_CONTROLS, "Controls, nineteen rows");
+        checkPageFits(UI_PAGE_CONTROLS, "Controls, twenty-one rows");
         press(0x10);
         CHECK(settle(mainL, 60), "language %d: Controls: back", i);
     }

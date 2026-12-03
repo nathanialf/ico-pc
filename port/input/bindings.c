@@ -165,6 +165,8 @@ static const char default_text[] = "[input]\n"
                                    "mouse_sensitivity = 1.0\n"
                                    "mouse_decay = 0.80\n"
                                    "mouse_invert_y = false\n"
+                                   "gamepad_invert_x = false\n"
+                                   "gamepad_invert_y = false\n"
                                    "mouse_camera = true\n"
                                    "mouse_hold = 0.75\n"
                                    "mouse_camera_speed = 1.0\n"
@@ -424,6 +426,10 @@ int ico_bindings_set(IcoBindings *b, const char *key, const char *value)
             b->keyboard_p2 = on;
         } else if (strcmp(key, "mouse_invert_y") == 0 && parse_bool(value, &on) == 0) {
             b->mouse_invert_y = on;
+        } else if (strcmp(key, "gamepad_invert_x") == 0 && parse_bool(value, &on) == 0) {
+            b->gamepad_invert_x = on;
+        } else if (strcmp(key, "gamepad_invert_y") == 0 && parse_bool(value, &on) == 0) {
+            b->gamepad_invert_y = on;
         } else if (strcmp(key, "mouse_camera") == 0 && parse_bool(value, &on) == 0) {
             b->mouse_camera = on;
         } else if (strcmp(key, "mouse_hold") == 0 && parse_float(value, 0.0f, 10.0f, &f) == 0) {
@@ -797,6 +803,21 @@ void ico_bindings_step(IcoBindings *b, const IcoInputRaw *raw, IcoVirtualPad *ou
         merge_stick(&gp.lx, &gp.ly, x, y);
         dirs(d[4], d[5], d[6], d[7], &x, &y);
         merge_stick(&gp.rx, &gp.ry, x, y);
+        /* Invert camera X / Y (input.h gamepad_invert_x): the controller's
+           camera stick, its digital right-stick binds included, before the
+           merge, so the mouse's, the keys' and touch's sticks are never
+           turned; Mirror mode's negation comes after (vpad.c), so Invert X
+           turns the camera the same way on screen with Mirror on or off.
+           rinv marks the axes for the readers that take the stick as
+           pushed (pad_host.c ico_input_stick_as_pushed) */
+        if (b->gamepad_invert_x) {
+            gp.rx = gp.rx != 0.0f ? -gp.rx : 0.0f;
+            gp.rinv |= ICO_VPAD_RINV_X;
+        }
+        if (b->gamepad_invert_y) {
+            gp.ry = gp.ry != 0.0f ? -gp.ry : 0.0f;
+            gp.rinv |= ICO_VPAD_RINV_Y;
+        }
     }
 
     /* keyboard and mouse buttons */
