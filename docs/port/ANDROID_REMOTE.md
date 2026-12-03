@@ -32,7 +32,7 @@ the game plays ([What skips game content](#what-skips-game-content)): the comman
 | `port/render/rd_rc_paths.h`, `rd_rc_paths.c` | the start-up state of each renderer path a release candidate turns on behind a self-test |
 | `port/platform/window_bench.h` | the bench's side of it: its report, a frame kept by a command, a run by a command, a stop |
 | `tools/phone_run.py` | the host's tool: connect, install, launch, commands, waits, the phone's health, the pull, the settings for a measurement, a sequence of plans, a release build's check |
-| `tools/phone_report.py` | the runs' reader: summary, rows, the staircase, compare, history, under |
+| `tools/phone_report.py` | the runs' reader: summary, rows, the staircase, compare, history, under, the rate per scene |
 
 ## Why a command file
 
@@ -331,7 +331,7 @@ them ([The host's tool](#the-hosts-tool)).
 ```
 python3 -I tools/phone_run.py --device HOST:PORT status
 python3 -I tools/phone_run.py --device HOST:PORT cmd press cross 3
-python3 -I tools/phone_run.py --device HOST:PORT --out phone-runs run new-game-through --label LABEL --walk 60 --pauses 4
+python3 -I tools/phone_run.py --device HOST:PORT --out phone-runs run new-game-through --label LABEL --walk 60 --pauses 4 --paused-blocks 3
 python3 -I tools/phone_run.py --device HOST:PORT --out phone-runs run first-room-bench --label LABEL --slot 4 --settle 30 --walk 60 --kind play3
 python3 -I tools/phone_run.py --device HOST:PORT run frame-file-bench --label LABEL --frame first-room.rddump --kind room3
 python3 -I tools/phone_run.py --device HOST:PORT --out phone-runs run frames-capture --label LABEL
@@ -339,6 +339,7 @@ python3 -I tools/phone_run.py --device HOST:PORT --out phone-runs run worst-capt
 python3 -I tools/phone_run.py --device HOST:PORT --out phone-runs run frames-bench --label LABEL --frames DIR --rows effects
 python3 -I tools/phone_run.py --device HOST:PORT pull --label LABEL
 python3 -I tools/phone_run.py --device HOST:PORT --out phone-runs set effect_motion_blur=false effect_softening=false --label LABEL
+python3 -I tools/phone_run.py --device HOST:PORT --out phone-runs set preset=enhanced framerate=uncapped vsync=on --label LABEL
 python3 -I tools/phone_run.py --device HOST:PORT --out phone-runs restore --label LABEL
 python3 -I tools/phone_run.py --device HOST:PORT --out phone-runs run sequence --label LABEL --frames DIR --step frames-bench --step frames-bench:floor --step new-game-through
 python3 -I tools/phone_run.py --device HOST:PORT --out phone-runs run release-check --label LABEL --apk FILE --watch-seconds 600
@@ -402,7 +403,14 @@ python3 -I tools/phone_run.py --device HOST:PORT --out phone-runs run release-ch
   a wait (nothing sent, at most `--keep-timeout`, 120 s) until `bench_list` holds the first
   room's play frame (`play3`, kept by the bench after 60 pictures of play), `--play-seconds`
   (25) of play with nothing sent and the status recorded (the log's 10 s blocks of play in the
-  first room; the summary names it `stage 3 play` apart from the room's shot), `pause`, `bench-run` (the bench's own order: the first room in play first, then the effects'
+  first room; the summary names it `stage 3 play` apart from the room's shot), the paused hold
+  (`pause`, then nothing sent for `--paused-blocks` whole 10 s blocks of the log, 3 by default:
+  (N + 1) x 10 s of the status's uptime, the block the menu opened in being part play; then
+  `unpause`; 0 skips it): the status recorded meanwhile reads `stage=pause`, so `scenes.csv`'s
+  rows say `pause` and the summary names the range `stage 3 pause` apart from `stage 3 play`
+  and the room's shot, and the log's blocks are `stage 3 pause` (`phone_report.py rate` names
+  them `paused`); the summary's step says how many status reads were paused, and `NOT PAUSED`
+  when none was; then `pause`, `bench-run` (the bench's own order: the first room in play first, then the effects'
   frame, then the scenes' frames as kept: the boat, the halls) and a pull; while the manifest's
   `held` is above 0, `unpause`, `pause`, `bench-run` and a pull again, at most `--pauses` runs
   (default 4). Its summary names each stage's range of pictures a second and GPU ms:
@@ -464,11 +472,13 @@ python3 -I tools/phone_run.py --device HOST:PORT --out phone-runs run release-ch
   temporary name in the app's folder, moved over `config.toml` and read back (bytes that differ
   fail the call). Only the keys a measurement is made at, from the file `port/config/config.c`
   writes, are taken, each with its own values: `preset` (`original`, `enhanced`, `custom`),
+  `framerate` (the Frame rate row: `original`, `uncapped` or a whole number 30 to 1000, the
+  values `port/game/video_options.c` reads; written quoted, as the game writes it), `vsync`,
   `show_fps`, `downsample` (`off`, `box`), `upscaling` (`off`, `fsr1`, `fsr3`),
   `upscaling_sharpness` (0 to 100), `upscaling_quality`, `effect_glow`, `effect_glow_mode`
   (`original`, `smooth`), `effect_depth_of_field`, `effect_softening`, `effect_motion_blur`,
   `effect_motion_blur_mode`, `effect_motion_blur_strength` (10 to 100 in tens), `effect_fog` and
-  `effect_cinematic_bars` (true or false, on or off). Any other key, a value outside its list,
+  `effect_cinematic_bars` (`vsync` and these true or false, on or off). Any other key, a value outside its list,
   or a key of another section is refused before the phone is touched. `restore` puts the oldest
   copy saved under the label back (`--from FILE`: that file), the file it replaces saved first
   as `config-<time>-before-restore.toml`. Nothing outside the app's folder is written, no save
@@ -550,6 +560,7 @@ python3 -I tools/phone_report.py --dir phone-runs stair LABEL [--kind lamps]
 python3 -I tools/phone_report.py --dir phone-runs compare LABEL_A LABEL_B [--threshold 29.5]
 python3 -I tools/phone_report.py --dir phone-runs [--logs DIR] history
 python3 -I tools/phone_report.py --dir phone-runs under LABEL [--fps 30] [--frames DIR] [--near 15]
+python3 -I tools/phone_report.py --dir phone-runs rate LABEL [--target 45]
 ```
 
 A run is a folder (its `ico-pc.log`, `bench-*.csv`, `scenes.csv`, `status.txt` and
@@ -621,6 +632,28 @@ data of any of them for other tools.
   else the dump's frame number) lies inside the second's ticks (from the row before's tick, at
   most 30 back, to its own) widened by `--near` (15) ticks, or `NOT COVERED`; the stage lines and
   the last line count the covered seconds.
+- **rate**: per scene of the run's log, from its 10 s blocks (the `window: N presents` line and
+  the `window: perf scene:` line after it, read by `tools/report_read.py`), in the run's order
+  and named by the log's own scene key (`stage 1 scene (logo)`, `title`, `stage 41 scene
+  (op2)`, `stage 3 play (...)`; the first room's three named `first room letterboxed`, `first
+  room in play` and `paused`): the blocks, the pictures shown a second (the blocks' mean and the
+  lowest block), the GPU's work ms a picture (median, worst block), the render thread's own CPU
+  ms a picture (median, worst), the pictures a second the times allow (the perf scene line's
+  rate clause, median and lowest; `-` where the line has none), and the blocks under
+  `--target` (45) with their share. The blocks inside a bench run (from `window: bench: starts`
+  to `window: bench: ended`) and the first block after one (its 10 s overlapped the run) are
+  left out and counted. Above the table, the settings the numbers were made at: the preset,
+  resolution, frame rate, vsync and motion blur from the log's `window: WxH pixels, ...` line
+  (else the run's `config.toml`, a key it lacks at the game's default), the screen softening
+  from `config.toml` (else a release candidate's bench line saying it is Off, else `not
+  known`), each with its source; a frame rate that changed between blocks (`THE FRAME RATE
+  CHANGED`) and every `window: display changed:` line (`SETTINGS CHANGED`) in capitals, so a
+  number is never quoted without what it was made at. The last line is the verdict over the
+  judged scenes (the kinds scene, title, play and pause): `every scene at or above 45.0` when
+  each averages the target or more with no block under it, else `NOT every scene at or above
+  45.0:` and the list. A loading screen, a settings page, `other` and a block without a perf
+  scene line (a movie) are printed with `(not judged: ...)`. The stable-rate check of a build is
+  `run new-game-through` at the settings set by `set`, then `rate` on its label.
 
 ## The phone loop from a clean checkout
 
@@ -673,6 +706,7 @@ data), no save deleted, and nothing written outside the app's own folder (the co
 
    ```
    python3 -I tools/phone_report.py summary <label>-4-new-game-through
+   python3 -I tools/phone_report.py rate <label>-4-new-game-through --target 45
    python3 -I tools/phone_report.py stair <label>-2-floor
    python3 -I tools/phone_report.py rows <label>-3-effects
    python3 -I tools/phone_report.py compare <older label>-4-new-game-through <label>-4-new-game-through
@@ -756,8 +790,8 @@ input: a key pressed and let go between two reads of the pad kept down for the g
 | `remote_cmd` (`port/platform/test/remote_cmd_test.c`) | every verb with its arguments and defaults (`held-at`'s moments, `held-worst`, `held-save`), the refusals, the buttons' and sticks' words, the presses' pad scripts, the command files' names and completeness, the helpers' presses on every screen |
 | `remote_status` (`port/platform/test/remote_status_test.c`) | the status's keys in order (the held frames' five last), what is a change of state, the system log line, the atomic write (whole, replaced, no temporary name left, a missing folder refused), the manifest, the bench's screen words |
 | `key_hold` (`port/input/test/key_hold_test.c`) | a key pressed and let go in one pump kept down until a read, let go after it, the bound, the focus lost |
-| `phone_run` (`tools/test/phone_run_test.py`) | the host's tool against a fake adb: the waits, a timeout, the status standing still, the process gone, the app not in front, too warm, a fresh start waiting for the stopped process (started only after `pidof` names it no more, the line with both times; no process before the stop: no wait; one that never goes: refused and not started), the reconnect by mDNS, the manifest's pull, the first-room plan end to end; `frames-bench` over three frames (pushed once, the phone's same SHA-256 passed over, each frame's rows cut and indexed, a changed file refused, too warm before a frame, `--cool-to`); `new-game-through` with three frames at the title and one timed a run (three title runs pulled, nothing sent before the third ended), the `--title-benches` bound (said, and New Game waiting out a title run longer than its timeout), a failed run (the app not stopped, the last status, the files pulled); `worst-capture` with `--at-from` (an earlier `scenes.csv`'s slowest seconds a stage, apart, at their middle, eight a command; `held-worst` and `held-at` left before the start, nothing else sent before the title bench; the frames and `held.tsv` pulled into a manifest `frames-bench` reads; the moments and frames in the summary), a build that refuses `held-worst`, and the GPU fault stop (the run before's GPU driver lines and the loss ladder at the start, the game quit; `--no-gpu-fault-stop`; a pulled log read the same way); `set` and `restore` (the app stopped, the file saved before any change, the allowed keys alone, a key's own line rewritten or added at the section's end and every other line kept, the read back, the oldest copy restored); `sequence` (each step its own start with its rows, the index and one summary, a GPU fault ending it); `release-check` (a release's APK installed, the two command files left before the start, the keys decided from the log's lines through the menu with Continue and New Game alone, the logs read by `report_read.py`, nothing debug answered, the game stopped; a build that answers fails; an rc's APK or version refused) |
-| `phone_report` (`tools/test/phone_report_test.py`) | the runs' reader over made-up runs: the CSV's old and paired columns, a header repeated and a shorter copy of a frame, a CSV with no header, each verdict, the signs across frames, a failed run's partial files and `--logs`, the compare's stages, baselines, verdicts and paths, two `frames-bench` runs matched by name with each row's spread, the history, `under` (the seconds under the rate by stage, a still tick left out, the covering frame by the manifest's tick or number and stage, `--fps`, `--near`), `stair` (the floor rows by `port/render/rd_floor.c`'s names, a stage not timed), a long row name printed whole, the frame rate and the settings in `summary` and `compare` (`--threshold`, the menu and still seconds left out, `NOT THE SAME SETTINGS`), the exits |
+| `phone_run` (`tools/test/phone_run_test.py`) | the host's tool against a fake adb: the waits, a timeout, the status standing still, the process gone, the app not in front, too warm, a fresh start waiting for the stopped process (started only after `pidof` names it no more, the line with both times; no process before the stop: no wait; one that never goes: refused and not started), the reconnect by mDNS, the manifest's pull, the first-room plan end to end; `frames-bench` over three frames (pushed once, the phone's same SHA-256 passed over, each frame's rows cut and indexed, a changed file refused, too warm before a frame, `--cool-to`); `new-game-through` with three frames at the title and one timed a run (three title runs pulled, nothing sent before the third ended), the `--title-benches` bound (said, and New Game waiting out a title run longer than its timeout), the paused hold (`pause` and `unpause` before the benches, its rows' stage `pause` and its own `stage 3 pause` range in the summary, none at `--paused-blocks 0`, `NOT PAUSED` when no read showed the menu), a failed run (the app not stopped, the last status, the files pulled); `worst-capture` with `--at-from` (an earlier `scenes.csv`'s slowest seconds a stage, apart, at their middle, eight a command; `held-worst` and `held-at` left before the start, nothing else sent before the title bench; the frames and `held.tsv` pulled into a manifest `frames-bench` reads; the moments and frames in the summary), a build that refuses `held-worst`, and the GPU fault stop (the run before's GPU driver lines and the loss ladder at the start, the game quit; `--no-gpu-fault-stop`; a pulled log read the same way); `set` and `restore` (the app stopped, the file saved before any change, the allowed keys alone, `framerate` (`original`, `uncapped`, 30 to 1000, written quoted; 29, 1001, 45.5 refused) and `vsync`, a key's own line rewritten or added at the section's end and every other line kept, the read back, the oldest copy restored); `sequence` (each step its own start with its rows, the index and one summary, a GPU fault ending it); `release-check` (a release's APK installed, the two command files left before the start, the keys decided from the log's lines through the menu with Continue and New Game alone, the logs read by `report_read.py`, nothing debug answered, the game stopped; a build that answers fails; an rc's APK or version refused) |
+| `phone_report` (`tools/test/phone_report_test.py`) | the runs' reader over made-up runs: the CSV's old and paired columns, a header repeated and a shorter copy of a frame, a CSV with no header, each verdict, the signs across frames, a failed run's partial files and `--logs`, the compare's stages, baselines, verdicts and paths, two `frames-bench` runs matched by name with each row's spread, the history, `under` (the seconds under the rate by stage, a still tick left out, the covering frame by the manifest's tick or number and stage, `--fps`, `--near`), `stair` (the floor rows by `port/render/rd_floor.c`'s names, a stage not timed), a long row name printed whole, the frame rate and the settings in `summary` and `compare` (`--threshold`, the menu and still seconds left out, `NOT THE SAME SETTINGS`), `rate` over a log written in the test (each scene's mean, lowest, GPU, CPU and allowed rate, the blocks under the target, the bench run's block and the one after it left out, the first room's shot, play and pause named, a loading screen and a block without a scene line not judged, the settings from the log's window line and `config.toml`, a frame rate and a display change in capitals, the verdict line, `--target`, `--json`, no log, the script under `python3 -I`), the exits |
 | `rc_tools_gate`, `rc_tools_binary` | above |
 
 What no test here can show: the remote on a phone. The window's side is checked by compiling it

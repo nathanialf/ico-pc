@@ -24,7 +24,9 @@ page's do ([Reading the entries](TESTING_PROGRAMS.md#reading-the-entries)).
   `new-game-through` over a scripted opening and scenes (no command file written from the start
   until the title bench has ended, nor between New Game and the boy in play in the first room,
   none that skips content, the title bench's files and baselines, the opening's rows, the scenes' CSV, each stage's ranges in the
-  summary, a pause again while frames are held, the bound `--pauses`); three frames at the title
+  summary, the paused hold after the play (`pause` and `unpause`, its rows' stage `pause` and its
+  own range in the summary, none at `--paused-blocks 0`, `NOT PAUSED` when no read showed the
+  menu), a pause again while frames are held, the bound `--pauses`); three frames at the title
   with one timed a run (three title runs waited for and pulled into `title/1` to `title/3`, nothing
   sent before the third ended, each run's new baselines), the bound `--title-benches` (said in the
   summary; New Game sent while the game begins another title run, its wait not counting the run),

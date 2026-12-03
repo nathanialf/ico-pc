@@ -255,6 +255,7 @@ R_SCENE_LINE = re.compile(r"^window: perf scene: (.*?), (\d+) pictures \((\d+) k
                           r"([\d.]+) of ([\d.]+) fps \(the game ([\d.]+) of ([\d.]+)\), ([^;]+)")
 R_SCENE_GPU = re.compile(r"the GPU's work ([\d.]+) ms a picture")
 R_SCENE_CPU = re.compile(r"the render thread's own CPU ([\d.]+) ms")
+R_SCENE_ALLOW = re.compile(r"; rate: shown [\d.]+ a second, the pictures' times allow ([\d.]+) ")
 R_WHERE_HEAD = re.compile(r"^window: where: (.*?): limit ")
 R_WHERE_CPU = re.compile(r"^window: where: CPU a picture: render thread ([\d.]+) ms")
 R_WHERE_GPU = re.compile(r"^window: where: GPU a picture ([\d.]+) ms \(work ([\d.]+) ms\)")
@@ -348,6 +349,7 @@ class Block:
         self.game_rate = None
         self.scene_gpu = None
         self.scene_cpu = None
+        self.scene_allow = None  # the perf scene line's rate clause: what the times allow
         self.where_cpu = None
         self.where_gpu = None
         self.repl_cpu = None
@@ -576,6 +578,8 @@ class Log:
                 c = R_SCENE_CPU.search(line)
                 cur.scene_gpu = fnum(g.group(1)) if g else None
                 cur.scene_cpu = fnum(c.group(1)) if c else None
+                a = R_SCENE_ALLOW.search(line)
+                cur.scene_allow = fnum(a.group(1)) if a else None
             return cur
         if line.startswith("window: perf ranked: "):
             m = R_RANKED.match(line)
