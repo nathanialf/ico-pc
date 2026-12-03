@@ -1,0 +1,18 @@
+cell S handover: presents 3031, frames 3000, shown 3000, misses 25 (pictures 24, game 1), over the floor 3 (from step 0; 2 from step 60), strict 5819, max block strict 600, back-offs 25, widened 0, missMax 14.73 ms, resyncs 0
+   per block (presents, strict) [(331, 419), (300, 600), (300, 600), (300, 600), (300, 600), (300, 600), (300, 600), (300, 600), (300, 600), (300, 600)]
+   min block presents 300
+cell S new     : presents 3914, frames 3000, shown 3000, misses 25 (pictures 24, game 1), over the floor 3 (from step 0; 2 from step 60), strict 0, max block strict 0, back-offs 0, widened 3, missMax 14.73 ms, resyncs 0
+   per block (presents, strict) [(391, 0), (393, 0), (392, 0), (389, 0), (393, 0), (389, 0), (393, 0), (392, 0), (389, 0), (393, 0)]
+   min block presents 389
+cell M handover: presents 3031, frames 3000, shown 3000, misses 25 (pictures 24, game 1), over the floor 14 (from step 0; 13 from step 60), strict 5819, max block strict 600, back-offs 25, widened 0, missMax 14.73 ms, resyncs 0
+   per block (presents, strict) [(331, 419), (300, 600), (300, 600), (300, 600), (300, 600), (300, 600), (300, 600), (300, 600), (300, 600), (300, 600)]
+   min block presents 300
+cell M new     : presents 3910, frames 3000, shown 3000, misses 25 (pictures 24, game 1), over the floor 14 (from step 0; 13 from step 60), strict 0, max block strict 0, back-offs 0, widened 14, missMax 14.73 ms, resyncs 0
+   per block (presents, strict) [(391, 0), (392, 0), (392, 0), (389, 0), (392, 0), (389, 0), (392, 0), (392, 0), (389, 0), (392, 0)]
+   min block presents 389
+cell B handover: presents 3548, frames 3000, shown 3000, misses 6 (pictures 5, game 1), over the floor 6 (from step 0; 5 from step 60), strict 2722, max block strict 600, back-offs 6, widened 0, missMax 14.73 ms, resyncs 0
+   per block (presents, strict) [(331, 419), (337, 382), (300, 600), (300, 600), (300, 600), (380, 121), (400, 0), (400, 0), (400, 0), (400, 0)]
+   min block presents 300
+cell B new     : presents 3966, frames 3000, shown 3000, misses 6 (pictures 5, game 1), over the floor 6 (from step 0; 5 from step 60), strict 120, max block strict 120, back-offs 1, widened 6, missMax 14.73 ms, resyncs 0
+   per block (presents, strict) [(395, 0), (391, 0), (380, 120), (400, 0), (400, 0), (400, 0), (400, 0), (400, 0), (400, 0), (400, 0)]
+   min block presents 380

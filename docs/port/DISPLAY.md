@@ -654,7 +654,7 @@ gives 41.0 / 39.5 / 38.1 presented fps where the longest gave 34.8 / 34.4 / 34.3
 41.7 / 40 / 38.5), 14 / 21 / 2 steps missing their period in 100 s (7 / 7 / 0 over the floor,
 the latest 2.8 / 3.4 / 1.3 ms past it), one fall-back of 120 steps in the first 10 s while the
 means learn, and the game's clock at most 7.0 ms behind, so the sound, up to 120 ms ahead, is
-never held back (`pace_loop_test` `testRc11`; `build-host/tmp/v098/evidence/pace4/`). The 10 s
+never held back (`pace_loop_test` `testRc11`; `docs/port/evidence/pacing/pace4/`). The 10 s
 clause shows the plan's inputs: `a picture holds the renderer for R ms typically (its mean M ms and
 half its deviation of D ms; ...)` and `the steps planned at X ms closing a frame (its mean M ms, its
 deviation D ms) and Y ms between frames`.
@@ -675,7 +675,7 @@ ms reads) and letting the game's clock fall up to a whole field
 behind (the closing step then ends past its own period by design and the miss counts move to the
 frame's end): at the phone's 25 ms GPU pictures 39.8 presented fps against the rule's 39.2, 45-54
 against 40-50 where the GPU has time to spare, for up to a field more input latency and the
-back-off's misses redefined (`build-host/tmp/v098/evidence/pace3/rc10_cells.py`, `lag_trace.py`).
+back-off's misses redefined (`docs/port/evidence/pacing/pace3/rc10_cells.py`, `lag_trace.py`).
 Planned step by step, the rule steps at a bound instead of following the cost: two pictures a
 frame while `S + 2R <= 3P - S - 2 ms` and the step after's start `2S + 3R <= 4P - B - 2 ms` (S the
 closing step's plan, B the step between's, R a picture's reads), one otherwise (`clock_trap_test`:
@@ -753,7 +753,7 @@ old bridge (stage 6, the render thread on the mid cores) that turned a few misse
 at 48 presented fps between stretches at 59: three back-offs of 480 steps covered 590, 32 and 394
 of three blocks' 600 steps. Some of those misses came with single GPU pictures at 26-39 ms where
 the median was 13.5, every pass slower by the same factor, on an unchanged scene
-(`build-host/tmp/v0115/design/BRIDGE_STABILITY.md`). Now a wrong estimate costs one late step and a
+(`docs/port/evidence/opening/BRIDGE_STABILITY.md`). Now a wrong estimate costs one late step and a
 few steps of a wider margin, a slow picture of the GPU's costs its own lateness, and a load that
 keeps the plan's misses coming costs at most 2 s of the strict rule at a time, about half a second
 once the pictures fit again. It is never the state of steps 40 ms late with the sound held back.
@@ -782,8 +782,8 @@ every block's 600 steps ran the rule before at 30-41 presented fps where the GPU
 model at that phone's numbers (a 4.5 ms step, 13 ms reads,
 25 ms GPU pictures, a picture 12-26 ms slower than its estimate every 250 steps) plans no step at
 the whole period where the rule before planned 5819 of 6000, and gives 39-40 presented fps where it
-gave 30 (`pace_loop_test` `testBackoffCause`; `build-host/tmp/v098/evidence/fixbackoff/`, re-run in
-`build-host/tmp/v098/evidence/pace4/c_cells.py`).
+gave 30 (`pace_loop_test` `testBackoffCause`; `docs/port/evidence/pacing/fixbackoff/`, re-run in
+`docs/port/evidence/pacing/pace4/c_cells.py`).
 
 A miss is the pictures' only when their holds on the step (the presents running past its start,
 its waits for a picture's reads) are at least the floor and at least its lateness
@@ -849,7 +849,7 @@ where the block with presents under half a refresh made 44.6 at 22.4 ms, the GPU
 model at those blocks' typical times gives 30.2 / 30.1 presented fps with the presents behind all
 the time, 41.0 / 46.2 / 34.0 with the fence at two in flight whatever the present waits (the GPU
 makes 44.6 / 46.1 / 33.9), with no step missing its period at the two slower blocks
-(`pace_loop_test` `testRc12`; `build-host/tmp/v098/evidence/pace5/`). With the frame slots apart
+(`pace_loop_test` `testRc12`; `docs/port/evidence/pacing/pace5/`). With the frame slots apart
 (the Vulkan backend with the timeline sync) the submit thread's job is not before the next
 picture, so the render thread's plan gives it as 0 and says the thread is on beside it
 (`IcoRtPlan.submitOn`, `PaceRtAsk.submitOn`); a build that read the 0 as the thread off planned
@@ -860,7 +860,7 @@ predicted it in 595 of 770 asks, held 540 and showed 45.6 presented fps, the Enh
 the thread on, the GPU's own 67.6 / 68.5 (63.3 at the Original preset with the GPU's time
 alternating 21 / 8.6 ms a picture, as that phone's slow replay lines show), 54.5 at 1696x896
 (the GPU's 56.2) and 43.1 / 45.8 / 33.9 at the native blocks above (`pace_loop_test` `testRc13`;
-`build-host/tmp/v098/evidence/pace6/`). The line `window: step rule: the submit thread on (the
+`docs/port/evidence/pacing/pace6/`). The line `window: step rule: the submit thread on (the
 frame slots apart|the next picture waits for its job): the further pictures planned with two
 pictures in flight, ...` (or `... off: ... the picture before's fence ...`) says which reading the
 rule took, once each time it changes; the sum line's `the fence of the picture before predicted
@@ -870,7 +870,7 @@ overlap (`window: GPU between replays`), which is what the pipe adds to the late
 end and the picture before's fence. If the GPU's real time were under the spans (a wait the spans
 counted that did not delay the fence), the rule would hold at the spans' rate and no lower: at the
 Original preset 67.7 presented fps with 2 or 8 ms GPU pictures read as 14.8
-(`build-host/tmp/v098/evidence/pace6/overstate.py`). With the driver's
+(`docs/port/evidence/pacing/pace6/overstate.py`). With the driver's
 back-pressure itself (a present that returns only once the GPU finished the picture before), the
 submit thread's job carries the wait and the plan sees it there (26 ms pictures: 376 presents in
 10 s where the picture before's fence gave 320; the GPU makes 385; no step missing its period).
@@ -891,7 +891,7 @@ held every further present: the model of that block (the native 2364x1080 pictur
 thread's job 8.3 ms, a 5.7 ms step) gives 30.1 presented fps for 30 game frames with that
 reading, 53.3 with it reading the submit thread (54.4 over 100 s, no step back-off, the fewest in
 a 10 s block 533), and 56.8 as made (vsync off, uncapped: the phone showed 60.7)
-(`pace_loop_test` `testDefaults`; `build-host/tmp/v098/evidence/fixreview2/dflt_cells.py`,
+(`pace_loop_test` `testDefaults`; `docs/port/evidence/pacing/fixreview2/dflt_cells.py`,
 `.out`). The phone's log says which reading the hold took: `window: step rule: the submit thread
 on (...): ..., the present's wait the submit thread's (none held for it)`, and in the game
 thread's 10 s line `0 while the presents waited for the display or the GPU`.
@@ -931,7 +931,7 @@ this the rule planned the post at the picture in progress's typical whole job, a
 slots' wait ahead (`rd_thread.c` `slotAhead`: a picture's job ends by waiting for the next
 picture's frame slot, the GPU's end of the picture before it) that job is the GPU's time when the
 GPU is full and the reads alone when a hold drained it: on the owner's Pixel 10 Pro Fold in the
-opening (its log in `build-host/tmp/v0115/evidence/`, the second one of the day; 120 Hz, vsync
+opening (its log, not in the repository, the second one of the day; 120 Hz, vsync
 off, uncapped, a GPU of 20.5-22.7 ms a picture) the typical job
 was 19-23 ms, a picture was planned to start 2.9 ms past the next step's due time where the
 pipe's fence said its slot was free 3.7 ms before it (that log's :814), and the presents ran up
@@ -1921,7 +1921,8 @@ phase (`fog_lut.hlsl`) stays at 0 while the scene is jittered (`rd_jitter.c rd__
 line when it acts).
 
 **Issue 203's lines** (a GTX 1660, FSR 3.1 Quality at 2560x1440; the reporter's present
-picture measured, `build-host/tmp/v0112/evidence/203/lines-work/`): dark columns exactly vertical
+picture measured with `docs/port/evidence/display/` (`slant.py`, `comb.py`; the outputs
+`reporter-*.txt`; the picture is not in the repository)): dark columns exactly vertical
 on the screen (the column profiles of 60-row bands align at shift 0 with correlation 0.84 to 0.97
 from the horizon to the grass), over the sea and the fogged cliff foot, absent where the sun's haze
 is. Their spacing doubles at 1/16, 1/8 and 1/4 of the picture's width (about 4, 8, 15.5 and 31

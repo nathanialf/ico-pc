@@ -1429,13 +1429,13 @@ bool pace_rt_behind(uint64_t presentNs, uint64_t refreshNs);
  * present and its wait are the submit thread's job (submitNs, the
  * pipeline's submitFreeNs): the next picture's first graphics call waits
  * for that already, and the slot fences stay at RHI_FRAMES_IN_FLIGHT
- * pictures in flight.  rc12 (build-host/tmp/v098/evidence/rc12/
- * ico-pc.log :648-:654, a phone, stage 6): the submit thread's present
+ * pictures in flight.  rc12 (the v0.9.8-rc12 test log
+ * :648-:654, a phone, stage 6): the submit thread's present
  * waited 2.2 ms on average, its recent longest 7.6 ms, over half the 120
  * Hz refresh nearly all the block, so the pipe planned one picture in
  * flight: every further picture waited for the frame's own picture's 21.7
  * ms on the GPU, 581 held, 32.6 presented fps where the GPU makes 46
- * (build-host/tmp/v098/evidence/pace5/rc12_cells.out) */
+ * (docs/port/evidence/pacing/pace5/rc12_cells.out) */
 bool pace_rt_pipe_behind(const PaceRtAsk *q);
 
 /* Which end set a picture's predicted reads' end (pace_rt_pipe_reads_end):
@@ -1549,8 +1549,8 @@ bool pace_rt_step_miss(const PaceRtAsk *q, const PaceRtPipe *p, uint64_t busyLef
  * present's wait is inside the submit thread's job, which the next
  * picture's first graphics call already waits for and the pipe predicts
  * (pace_rt_pipe_behind), so the presents waiting half a refresh hold
- * nothing by themselves: rc14 (build-host/tmp/v098/evidence/rc14/
- * ico-pc.log :639) had them so in 703 of 1027 asks, which on the paced
+ * nothing by themselves: rc14 (the v0.9.8-rc14 test log
+ * :639) had them so in 703 of 1027 asks, which on the paced
  * path (Android's defaults, vsync on with Frame rate 60 on a 120 Hz
  * mailbox) held every further present, 30 a second for 30 game frames
  * (pace_loop testDefaults). */

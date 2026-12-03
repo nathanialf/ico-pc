@@ -7,7 +7,7 @@
  * reporter's Mali-G52 the boat scene of the opening (stage 42) puts about
  * 39,000 small mesh triangles on the screen, four times stage 43's, at the
  * same visible fill; most of them are the dock's prelit code 34 meshes
- * (build-host/tmp/v01113/handbacks/SCENE179.md).
+ * (docs/port/evidence/android/SCENE179.md).
  *
  * What.  A second index list per mesh (RdMeshRec.indexShared, made once,
  * at the first upload of a replay that draws the mesh as a candidate:

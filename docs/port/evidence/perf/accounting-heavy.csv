@@ -1,0 +1,20 @@
+pass,label,target,size,draws,lavapipe_us_native,lavapipe_us_1x,colour_load,colour_store,depth_load,depth_store,stencil_load,stencil_store,MB_moved_native,phone_ms_rc14_block709,what
+0,uploads,-,-,0,5274,430,-,-,-,-,-,-,9.7 (count target's new-target clear) + uploads,0.74 (uploads; holds the display wait),the upload ring copies; rd__clear_new_targets clears the pooled count target 2364x1080 (CLEAR+STORE colour)
+1,list 0,SCENE,2364x1080,188,77330,35477,CLEAR,STORE,CLEAR,STORE,CLEAR,DONT_CARE,20.4 (+2.6 with cut 1: the stencil stored),3.54 (280 draws),lists 0-2: the clear then the opaque and semitransparent world and characters (VU meshes; 0 full-frame sprites); the pass ends at list 3's reset
+2,list 3 temporary,count target,2364x1080,8,37061,10023,DONT_CARE,DONT_CARE,LOAD,STORE,CLEAR (the reset),STORE,22.9,1.18,the shadow volumes (4 strips: 8 draws INCR/DECR; colour mask 0) on SCENE's depth; GONE with cut 1 (drawn in pass 1)
+3,shadow count,s_shadowRed,848x448,1,6437,3552,DONT_CARE,STORE,-,-,stencil read as texture,-,2.6 read + 1.5 written,< 0.97 (not in the top 5),the one draw: the stencil box-reduced to GS size through the table
+4,list 3,SHADOW0,424x256,1,1248,1400,-,STORE,-,-,-,-,small,small,2:1 bilinear of the count
+5,list 3,SHADOW1,212x128,1,370,414,-,STORE,-,-,-,-,small,small,2:1 bilinear
+6,list 3,SHADOW2,106x64,1,195,193,-,STORE,-,-,-,-,small,small,2:1 bilinear
+7,list 3,SCENE,2364x1080,49,207514,39624,LOAD,STORE,LOAD,STORE (the crack fill reads it),DONT_CARE (window closed),DONT_CARE,40.8,6.20 (51 draws),the three composites (full-frame sprites 848x448 GS with DATE through the stencil: 3 stencil setups + 3 sprites; alpha test A>0 keeps them to the shadow) + list 4 (8 VU meshes + the fog sprite: local read of the depth) + list 5 (59 VU draws merged) + list 6; full-frame sprites: 3 composites + 1 fog + 1 list-4 screen sprite (4:56); the rest geometry
+8,snapshot,SCENE,2364x1080,0,1015,-,copy,-,-,-,-,-,20.4 (10.2 read + 10.2 written),(in 'copy 1.0' / 'snapshot 1.0' a replay),SCENE's colour for the crack fill's neighbour reads (on the phone taken right before the paste)
+9,crack fill,SCENE,2364x1080,1,40481,-,LOAD,STORE,-,-,-,-,20.4 + 10.2 snapshot read + depth texture 10.2,0 (in the paste's pass on the phone),main's lavapipe build draws the fill in its own pass; int/w16 (the rc14 build) draws it as the first draw of the aura's paste pass (CRACKAURA)
+10,aura,WORK0,424x128,1,1593,564,CLEAR (carried),STORE,-,-,-,-,0.2,small,AURA_WORK held only its clear: the constant read draws (0;0;0;0) without reading it
+11,aura,FEED128,212x128,1,3233,1016,LOAD,STORE,-,-,-,-,0.2,small,WORK0 added to FEED128 (blend Cs*As+Cd: As 0 here)
+12,aura,SCENE,2364x1080,1,80190,13668,LOAD,STORE,-,-,-,-,20.4 (+ the fill's reads on the phone),4.64 (2 draws: the fill and the paste),the paste: FEED128 lerped over the whole frame by its alpha (As = FEED128.a = WORK0's alpha = 0 in this room: RGB unchanged; SCENE.a written 0)
+13,aura,FEED128,212x128,1,329,277,LOAD,STORE,-,-,-,-,small,small,FEED128's bottom rows cleared
+14,aura,ROWBOX,212x1080,1,17237,-,DONT_CARE,STORE,-,-,-,-,10.2 read (SCENE) + 1.8 written,< 0.97,the feedback read's rows (AURABOX): every SCENE texel read once
+15,aura,FEED128,212x128,1,1139,1000,LOAD,STORE,-,-,-,-,1.8 read,small,the feedback read's sums into FEED128
+16,list 11,SCENE,2364x1080,2,27520,4997,LOAD,STORE,-,-,-,-,20.4,1.30 (2 draws),the pause fade (black at k 0: no change) and the brightness (white at 7/128); full-frame sprites both; GONE with cut 2 (the fades fold above 1x)
+17,reduction,DISPLAY,2364x1080,1,27636,4401,CLEAR (carried),STORE,-,-,-,-,10.2 read + 10.2 written,0.76,SCENE onto DISPLAY (a 1:1 fetch at the phone's setting); with cut 2 it applies the brightness step
+18,present,window,2364x1080,1,14717,16614,-,STORE,-,-,-,-,10.2 read + 10.2 written,0.45,DISPLAY onto the swapchain

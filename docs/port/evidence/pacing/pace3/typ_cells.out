@@ -1,0 +1,12 @@
+one 9 ms step: mean 9000000 var 0 plan 9000000
+then 10: mean 9125000 var 109375000000 plan 9455718
+then 8: mean 8984375 var 234130859375 plan 9468245
+then an isolated 40 ms: left out True skipped 1 over True
+then 9: mean 8986328 var 204891204834 plan 9438977 over False
+two of 20 ms: skipped 2 mean 10363037 var 13446573498997 plan 14029993
+a loading step: skipped 3 mean 10363037
+rc10 30 frames: closing plan 9599478 mean 8777902 var 674988560645 ; between plan 500000 mean 500000 var 0 ; one kind for both: plan 8589957 mean 4390129 ; the recent maximum 8375000
+step_miss after 0 between False -> True
+step_miss after 500000 between False -> False
+step_miss after 0 between True -> False
+reads past the next slack by 1 ns, between -> True slack 5183333

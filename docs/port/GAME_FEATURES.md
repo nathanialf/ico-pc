@@ -1464,12 +1464,12 @@ has.
   floor (y 0, attribute 0, x -6922..3621, z -1662..8549; the collision spans y -5005..0). The
   August and June 2001 discs have neither room. The floors under every candidate point on the
   five discs with the rooms, the same on each (European, North American, Japanese, Korean and
-  Asian): `build-host/tmp/v0104/evidence/rooms/rooms-every-disc.txt` (read from the ISOs' packs:
+  Asian) are what `docs/port/evidence/rooms/rooms.py` prints from a disc (read from the ISOs' packs:
   the arena's `object/sdf/st13b/collis/st13b.cl`, 129 floors; the climbing room's
   `object/sdf/8test/collis/st08a.cl`, 270 floors; the North American disc's model records are
   268 bytes, as the August 2001 disc's).
 - What the climbing room is (measured on the European disc by
-  `build-host/tmp/v0104/tools/rooms_compare.py`, output `evidence/rooms/rooms-compare.txt`): an
+  `docs/port/evidence/rooms/rooms_compare.py`, output `docs/port/evidence/rooms/rooms-compare.txt`): an
   early cut of the trolley room (stage 8, `st08a (TRUCK)`, pack `STGST08D.DF`). Every file of it is
   named `st08a` under its own `8test/` folder, it uses the trolley room's camera set (`camSetId` 67,
   `camdata/troko.gcm`), and its one entrance row (exit 260) is the point of the trolley room's main
@@ -1501,7 +1501,7 @@ has.
   parts on each disc that has `STG8TEST.DF` and none on the June 2001 demo (ctest
   `collision_carrier_disc` and its per-disc rows read every model member of every pack), so no other
   object changes ([DIVERGENCES.md](DIVERGENCES.md) GL-18). The diagnosis with its file and line
-  evidence: `build-host/tmp/v0104/evidence/rooms/climb-no-collision.md`. The line, at each start of
+  evidence: `docs/port/evidence/rooms/climb-no-collision.md`. The line, at each start of
   the room: `dobj: model 1140 (layout row 3716) has no parts but carries the collision
   object/sdf/8test/collis/st08a.cl: node 0's matrix is the layout's, at (0, 0, 0)`. With the floor
   the camera-zone move below runs as written: `unused: climbing: the game's no-entrance point (0, 0,
@@ -1537,12 +1537,12 @@ has.
   him, so his root lies on the origin's floor and the probe measures 0; a root put at the ramp's hit
   point lies, in the game's arithmetic, 0.000122 under the ramp's plane, every probe from it finds
   the big floor 1,324 below, and the landing probe drops him there, a fatal fall
-  (`build-host/tmp/v0104/evidence/rooms/`, the climbing room's diagnosis, mode 1). After the move one probe
+  (`docs/port/evidence/rooms/`, the climbing room's diagnosis of 2026-11-05, mode 1). After the move one probe
   from the moved root says what is under him; a miss, or a floor more than twice his root height
   below, is logged plainly and he is left there (no second move). In the climbing room that is group 20 (world centre (1111, -1355, 81), half
   (1216, 635, 529), box y -1990..-720, floor y -1324 attribute 0): a ramp of the climbing
   structure 1,324 above the room's floor, sloped about 24 degrees, 150 to 225 across
-  (`build-host/tmp/v0104/evidence/review2/ledge.txt`, `ledge2.txt`). The room keeps its entrance
+  (`docs/port/evidence/rooms/ledge.txt`, `ledge2.txt`). The room keeps its entrance
   row's `exit_no`, so `E3_StageStartBoy` would play the 50-frame walk in from the entrance, which
   could take him off the ramp into a fatal fall; the port skips it the game's own way
   (`ico_host_skip_entry_walk`, `ico2/common/src/debug.c`, called in `beginRoom` after the way in,
@@ -1551,8 +1551,8 @@ has.
   and returns on before the walk, so he stands where the room puts him. Its thin side zone 47 (centre (1847, -1355, -534), half (475, 635, 85)) has the same
   box and a floor at y -1221 (attribute 0x4), 103 lower; the floor plan decides for group 20. The
   zones and the floors under their centres, on the European disc:
-  `build-host/tmp/v0104/evidence/rooms/camera-zones.txt` (from the two camera set files and the two
-  collision files, the floors cast as `build-host/tmp/v0104/tools/rooms.py` casts them). Lines:
+  the table `docs/port/evidence/rooms/rooms.py` prints from a disc (from the two camera set files and
+  the two collision files). Lines:
   `unused: <room>: the start is inside camera zone G of N (centre (x, y, z))`; `unused: <room>: the
   game's no-entrance point (x, y, z) is outside every camera zone (the lowest zone's centre Y above
   it, or below it when a zone lies below the start; its root M above its floor there | no floor

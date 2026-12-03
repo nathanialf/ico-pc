@@ -1,6 +1,6 @@
 /* rd_shape_test.c: the draw shape audit's pure part (port/render/rd_shape.c),
- * with the shapes of issue 179's v0.11.16 start (build-host/tmp/v01117/
- * handbacks/ROOT179.md, its table "What separates the frames that died"):
+ * with the shapes of issue 179's v0.11.16 start (docs/port/evidence/
+ * android/ROOT179.md, its table "What separates the frames that died"):
  *
  *   own test    the index compaction's own start-up test: one merged
  *               compacted draw a pass, first index 0, values from 0: its

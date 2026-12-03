@@ -204,7 +204,7 @@ size_t pic_log_text(const PicLog *L, char *out, size_t cap);
    rate a pacing can reach: the step that closes a frame waits for the
    further picture's reads, so the game's steps (S, stepsMs: the frame's
    steps' CPU) and the pictures' reads run one after another, (frame - S) /
-   C pictures a frame (build-host/tmp/v01117/handbacks/PERF.md), not 1000 /
+   C pictures a frame (docs/port/evidence/perf/PERF.md), not 1000 /
    C:
      "... allow 44.7 (the lower of 1000 / G 14.7 ms and the game's steps and
       the pictures' reads one after another, (33.4 - S 5.4 ms) / C 19.0 ms a

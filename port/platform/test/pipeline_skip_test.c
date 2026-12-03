@@ -36,7 +36,7 @@ static int failures;
     } while (0)
 
 /* the v0.9.5 start that ended on the Retroid Pocket 6
-   (build-host/tmp/v096/evidence/161/ico-pc.log line 38) */
+   (issue 161's log, line 38, not in the repo; quoted below) */
 static const char k_v095_batch[] =
     "creating pipelines 212-219 of 587: program 9 blend 5 vs 24 fs 30 fmt 1/8 msaa 0 dst 0 to "
     "program 9 blend 6 vs 24 fs 30 fmt 1/8 msaa 0 dst 0; vertex sprite_stq_plane_world_vs 2028 "

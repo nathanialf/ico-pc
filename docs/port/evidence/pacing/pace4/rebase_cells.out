@@ -1,0 +1,184 @@
+===== step_rule_cells
+cell 1: the step rule at the phone (4.5 ms step, 3 ms interpolation, 3.2 ms submit and present on the submit thread, 8 ms GPU, 120 Hz mailbox), by reads
+ reads 10 today {'frames': 300, 'presents': 600, 'shown': 300, 'held': 599, 'miss': 0, 'over': 0, 'behind': 0, 'rw': 0, 'sw': 0, 'subw': 0, 'blocked': 0, 'resyncs': 0, 'misses': 0, 'backoffs': 0, 'lateStarts': 0, 'picMisses': 0, 'gameMisses': 0} rw ms 0.0 late ms 0.0 missMax ms 0.0
+ reads 10 rule  {'frames': 300, 'presents': 700, 'shown': 300, 'held': 300, 'miss': 300, 'over': 0, 'behind': 0, 'rw': 450, 'sw': 180, 'subw': 180, 'blocked': 0, 'resyncs': 0, 'misses': 0, 'backoffs': 0, 'lateStarts': 450, 'picMisses': 0, 'gameMisses': 0} rw ms 2695.5 late ms 9.98 missMax ms 0.0
+ reads 12 today {'frames': 300, 'presents': 600, 'shown': 300, 'held': 598, 'miss': 0, 'over': 0, 'behind': 0, 'rw': 0, 'sw': 0, 'subw': 0, 'blocked': 0, 'resyncs': 0, 'misses': 0, 'backoffs': 0, 'lateStarts': 0, 'picMisses': 0, 'gameMisses': 0} rw ms 0.0 late ms 0.0 missMax ms 0.0
+ reads 12 rule  {'frames': 300, 'presents': 600, 'shown': 300, 'held': 598, 'miss': 598, 'over': 0, 'behind': 0, 'rw': 0, 'sw': 0, 'subw': 0, 'blocked': 0, 'resyncs': 0, 'misses': 0, 'backoffs': 0, 'lateStarts': 0, 'picMisses': 0, 'gameMisses': 0} rw ms 0.0 late ms 0.0 missMax ms 0.0
+ reads 13 today {'frames': 300, 'presents': 301, 'shown': 300, 'held': 598, 'miss': 0, 'over': 0, 'behind': 0, 'rw': 270, 'sw': 0, 'subw': 0, 'blocked': 0, 'resyncs': 0, 'misses': 0, 'backoffs': 0, 'lateStarts': 270, 'picMisses': 0, 'gameMisses': 0} rw ms 247.5 late ms 0.92 missMax ms 0.0
+ reads 13 rule  {'frames': 300, 'presents': 550, 'shown': 300, 'held': 598, 'miss': 598, 'over': 0, 'behind': 0, 'rw': 495, 'sw': 0, 'subw': 0, 'blocked': 0, 'resyncs': 0, 'misses': 0, 'backoffs': 0, 'lateStarts': 495, 'picMisses': 0, 'gameMisses': 0} rw ms 2722.5 late ms 10.08 missMax ms 0.0
+ reads 15 today {'frames': 300, 'presents': 301, 'shown': 300, 'held': 598, 'miss': 0, 'over': 0, 'behind': 0, 'rw': 270, 'sw': 0, 'subw': 0, 'blocked': 0, 'resyncs': 0, 'misses': 0, 'backoffs': 0, 'lateStarts': 270, 'picMisses': 0, 'gameMisses': 0} rw ms 787.5 late ms 2.92 missMax ms 0.0
+ reads 15 rule  {'frames': 300, 'presents': 447, 'shown': 300, 'held': 598, 'miss': 598, 'over': 0, 'behind': 0, 'rw': 405, 'sw': 0, 'subw': 0, 'blocked': 0, 'resyncs': 0, 'misses': 0, 'backoffs': 0, 'lateStarts': 405, 'picMisses': 0, 'gameMisses': 0} rw ms 2362.5 late ms 8.75 missMax ms 0.0
+ reads 17 today {'frames': 300, 'presents': 301, 'shown': 300, 'held': 597, 'miss': 0, 'over': 0, 'behind': 0, 'rw': 270, 'sw': 0, 'subw': 0, 'blocked': 0, 'resyncs': 0, 'misses': 0, 'backoffs': 0, 'lateStarts': 270, 'picMisses': 0, 'gameMisses': 0} rw ms 1327.5 late ms 4.92 missMax ms 0.0
+ reads 17 rule  {'frames': 300, 'presents': 301, 'shown': 300, 'held': 597, 'miss': 597, 'over': 0, 'behind': 0, 'rw': 270, 'sw': 0, 'subw': 0, 'blocked': 0, 'resyncs': 0, 'misses': 0, 'backoffs': 0, 'lateStarts': 270, 'picMisses': 0, 'gameMisses': 0} rw ms 1327.5 late ms 4.92 missMax ms 0.0
+cell 2: reads jump from 10 to 16 ms for 2 s (steps 240-359)
+ today {'frames': 300, 'presents': 533, 'shown': 300, 'held': 599, 'miss': 0, 'over': 0, 'behind': 0, 'rw': 60, 'sw': 0, 'subw': 0, 'blocked': 0, 'resyncs': 0, 'misses': 0, 'backoffs': 0, 'lateStarts': 60, 'picMisses': 0, 'gameMisses': 0} rw ms 235.0 late ms 3.92 missMax ms 0.0
+ rule  {'frames': 300, 'presents': 618, 'shown': 300, 'held': 410, 'miss': 410, 'over': 0, 'behind': 0, 'rw': 380, 'sw': 113, 'subw': 113, 'blocked': 0, 'resyncs': 0, 'misses': 1, 'backoffs': 0, 'lateStarts': 380, 'picMisses': 1, 'gameMisses': 0} rw ms 2100.6 late ms 20.12 missMax ms 7.93
+cell 2b (not a ctest): TEXLOCK-s burst, 14 ms reads and 16 ms submit and present
+ today {'frames': 300, 'presents': 536, 'shown': 300, 'held': 599, 'miss': 0, 'over': 0, 'behind': 0, 'rw': 60, 'sw': 0, 'subw': 0, 'blocked': 0, 'resyncs': 0, 'misses': 0, 'backoffs': 0, 'lateStarts': 60, 'picMisses': 0, 'gameMisses': 0} rw ms 115.0 late ms 1.92 missMax ms 0.0
+ rule  {'frames': 300, 'presents': 597, 'shown': 300, 'held': 407, 'miss': 407, 'over': 0, 'behind': 0, 'rw': 349, 'sw': 110, 'subw': 114, 'blocked': 0, 'resyncs': 0, 'misses': 4, 'backoffs': 1, 'lateStarts': 349, 'picMisses': 3, 'gameMisses': 1} rw ms 1866.9 late ms 28.92 missMax ms 16.73
+cell 3: vsync off, uncapped, immediate (6 ms reads, 2 ms interpolation, 2 ms submit), by GPU
+ GPU 9 ms: the GPU makes 1112
+  today(model, no allowance) {'frames': 300, 'presents': 684, 'shown': 300, 'held': 516, 'miss': 0, 'over': 0, 'behind': 0, 'rw': 75, 'sw': 75, 'subw': 0, 'blocked': 0, 'resyncs': 0, 'misses': 0, 'backoffs': 0, 'lateStarts': 75, 'picMisses': 0, 'gameMisses': 0} rw ms 15.0 late ms 0.55 missMax ms 0.0
+  as made {'frames': 300, 'presents': 1080, 'shown': 300, 'held': 0, 'miss': 0, 'over': 0, 'behind': 0, 'rw': 486, 'sw': 486, 'subw': 0, 'blocked': 0, 'resyncs': 0, 'misses': 0, 'backoffs': 0, 'lateStarts': 486, 'picMisses': 0, 'gameMisses': 0} rw ms 1641.6 late ms 8.45 missMax ms 0.0
+ GPU 12 ms: the GPU makes 834
+  today(model, no allowance) {'frames': 300, 'presents': 617, 'shown': 300, 'held': 569, 'miss': 0, 'over': 0, 'behind': 0, 'rw': 26, 'sw': 27, 'subw': 0, 'blocked': 0, 'resyncs': 0, 'misses': 0, 'backoffs': 0, 'lateStarts': 26, 'picMisses': 0, 'gameMisses': 0} rw ms 68.3 late ms 5.23 missMax ms 0.0
+  as made {'frames': 300, 'presents': 834, 'shown': 300, 'held': 295, 'miss': 295, 'over': 0, 'behind': 0, 'rw': 330, 'sw': 240, 'subw': 0, 'blocked': 0, 'resyncs': 0, 'misses': 0, 'backoffs': 0, 'lateStarts': 330, 'picMisses': 0, 'gameMisses': 0} rw ms 1174.5 late ms 6.98 missMax ms 0.0
+ GPU 13 ms: the GPU makes 770
+  today(model, no allowance) {'frames': 300, 'presents': 615, 'shown': 300, 'held': 570, 'miss': 0, 'over': 0, 'behind': 0, 'rw': 39, 'sw': 26, 'subw': 0, 'blocked': 0, 'resyncs': 0, 'misses': 0, 'backoffs': 0, 'lateStarts': 39, 'picMisses': 0, 'gameMisses': 0} rw ms 140.4 late ms 7.23 missMax ms 0.0
+  as made {'frames': 300, 'presents': 771, 'shown': 300, 'held': 360, 'miss': 360, 'over': 0, 'behind': 0, 'rw': 306, 'sw': 180, 'subw': 0, 'blocked': 0, 'resyncs': 0, 'misses': 0, 'backoffs': 0, 'lateStarts': 306, 'picMisses': 0, 'gameMisses': 0} rw ms 1041.6 late ms 7.23 missMax ms 0.0
+ GPU 15 ms: the GPU makes 667
+  today(model, no allowance) {'frames': 300, 'presents': 589, 'shown': 300, 'held': 572, 'miss': 0, 'over': 0, 'behind': 0, 'rw': 34, 'sw': 24, 'subw': 0, 'blocked': 0, 'resyncs': 0, 'misses': 0, 'backoffs': 0, 'lateStarts': 34, 'picMisses': 0, 'gameMisses': 0} rw ms 228.8 late ms 11.23 missMax ms 0.0
+  as made {'frames': 300, 'presents': 668, 'shown': 300, 'held': 457, 'miss': 457, 'over': 0, 'behind': 0, 'rw': 303, 'sw': 94, 'subw': 0, 'blocked': 0, 'resyncs': 0, 'misses': 0, 'backoffs': 0, 'lateStarts': 303, 'picMisses': 0, 'gameMisses': 0} rw ms 1388.6 late ms 10.55 missMax ms 0.0
+ GPU 17 ms: the GPU makes 589
+  today(model, no allowance) {'frames': 300, 'presents': 561, 'shown': 300, 'held': 572, 'miss': 0, 'over': 0, 'behind': 0, 'rw': 11, 'sw': 11, 'subw': 0, 'blocked': 0, 'resyncs': 0, 'misses': 0, 'backoffs': 0, 'lateStarts': 11, 'picMisses': 0, 'gameMisses': 0} rw ms 109.5 late ms 9.95 missMax ms 0.0
+  as made {'frames': 300, 'presents': 590, 'shown': 300, 'held': 590, 'miss': 590, 'over': 0, 'behind': 0, 'rw': 128, 'sw': 1, 'subw': 0, 'blocked': 0, 'resyncs': 0, 'misses': 0, 'backoffs': 2, 'lateStarts': 128, 'picMisses': 0, 'gameMisses': 0} rw ms 482.7 late ms 7.72 missMax ms 0.0
+ GPU 25 ms: the GPU makes 400
+  today(model, no allowance) {'frames': 300, 'presents': 375, 'shown': 300, 'held': 591, 'miss': 0, 'over': 0, 'behind': 0, 'rw': 34, 'sw': 0, 'subw': 0, 'blocked': 0, 'resyncs': 0, 'misses': 0, 'backoffs': 3, 'lateStarts': 34, 'picMisses': 0, 'gameMisses': 0} rw ms 210.2 late ms 6.18 missMax ms 0.0
+  as made {'frames': 300, 'presents': 400, 'shown': 300, 'held': 596, 'miss': 596, 'over': 0, 'behind': 0, 'rw': 39, 'sw': 0, 'subw': 0, 'blocked': 0, 'resyncs': 0, 'misses': 0, 'backoffs': 1, 'lateStarts': 39, 'picMisses': 0, 'gameMisses': 0} rw ms 77.4 late ms 3.88 missMax ms 0.0
+cell 4: vsync off, mailbox, the PowerVR back-pressure (a present returns once the GPU finished the picture before)
+ GPU 20 ms: the GPU makes 500
+  today {'frames': 300, 'presents': 350, 'shown': 300, 'held': 600, 'miss': 0, 'over': 0, 'behind': 549, 'rw': 0, 'sw': 0, 'subw': 0, 'blocked': 88, 'resyncs': 0, 'misses': 0, 'backoffs': 0, 'lateStarts': 0, 'picMisses': 0, 'gameMisses': 0} rw ms 0.0 late ms 0.0 missMax ms 0.0
+  as made {'frames': 300, 'presents': 408, 'shown': 300, 'held': 600, 'miss': 600, 'over': 0, 'behind': 0, 'rw': 19, 'sw': 0, 'subw': 19, 'blocked': 192, 'resyncs': 0, 'misses': 0, 'backoffs': 0, 'lateStarts': 19, 'picMisses': 0, 'gameMisses': 0} rw ms 86.5 late ms 4.55 missMax ms 0.0
+ GPU 26 ms: the GPU makes 385
+  today {'frames': 300, 'presents': 320, 'shown': 300, 'held': 600, 'miss': 0, 'over': 0, 'behind': 579, 'rw': 0, 'sw': 0, 'subw': 0, 'blocked': 72, 'resyncs': 0, 'misses': 0, 'backoffs': 0, 'lateStarts': 0, 'picMisses': 0, 'gameMisses': 0} rw ms 0.0 late ms 0.0 missMax ms 0.0
+  as made {'frames': 300, 'presents': 320, 'shown': 300, 'held': 600, 'miss': 600, 'over': 0, 'behind': 0, 'rw': 0, 'sw': 0, 'subw': 0, 'blocked': 72, 'resyncs': 0, 'misses': 0, 'backoffs': 0, 'lateStarts': 0, 'picMisses': 0, 'gameMisses': 0} rw ms 0.0 late ms 0.0 missMax ms 0.0
+ GPU 30 ms: the GPU makes 334
+  today {'frames': 300, 'presents': 315, 'shown': 300, 'held': 600, 'miss': 0, 'over': 0, 'behind': 570, 'rw': 0, 'sw': 0, 'subw': 13, 'blocked': 117, 'resyncs': 0, 'misses': 0, 'backoffs': 0, 'lateStarts': 0, 'picMisses': 0, 'gameMisses': 0} rw ms 0.0 late ms 0.0 missMax ms 0.0
+  as made {'frames': 300, 'presents': 310, 'shown': 300, 'held': 600, 'miss': 600, 'over': 0, 'behind': 0, 'rw': 0, 'sw': 0, 'subw': 8, 'blocked': 77, 'resyncs': 0, 'misses': 0, 'backoffs': 0, 'lateStarts': 0, 'picMisses': 0, 'gameMisses': 0} rw ms 0.0 late ms 0.0 missMax ms 0.0
+===== backoff_cells
+cell A: the phone at reads 10 ms (cell 1), one game step of 24.5 ms at step 300 (the game, a load, a compile: not the pictures)
+ +20 ms new  {'frames': 300, 'presents': 698, 'shown': 300, 'held': 307, 'miss': 307, 'over': 0, 'behind': 0, 'rw': 445, 'sw': 175, 'subw': 175, 'blocked': 0, 'resyncs': 0, 'misses': 2, 'backoffs': 0, 'lateStarts': 445, 'picMisses': 1, 'gameMisses': 1} rw ms 2650.8 late ms 17.92 missMax ms 7.82
+ +20 ms before {'frames': 300, 'presents': 660, 'shown': 300, 'held': 434, 'miss': 434, 'over': 0, 'behind': 0, 'rw': 259, 'sw': 93, 'subw': 93, 'blocked': 0, 'resyncs': 0, 'misses': 2, 'backoffs': 2, 'lateStarts': 259, 'picMisses': 2, 'gameMisses': 0} rw ms 1512.2 late ms 17.92 missMax ms 7.82
+ +40 ms new  {'frames': 300, 'presents': 698, 'shown': 300, 'held': 308, 'miss': 308, 'over': 0, 'behind': 0, 'rw': 452, 'sw': 174, 'subw': 174, 'blocked': 0, 'resyncs': 0, 'misses': 4, 'backoffs': 0, 'lateStarts': 452, 'picMisses': 0, 'gameMisses': 4} rw ms 2684.2 late ms 27.82 missMax ms 27.82
+ +40 ms before {'frames': 300, 'presents': 647, 'shown': 300, 'held': 446, 'miss': 446, 'over': 0, 'behind': 0, 'rw': 203, 'sw': 80, 'subw': 80, 'blocked': 0, 'resyncs': 0, 'misses': 4, 'backoffs': 4, 'lateStarts': 203, 'picMisses': 4, 'gameMisses': 0} rw ms 1227.4 late ms 27.82 missMax ms 27.82
+ +700 ms new  {'frames': 300, 'presents': 701, 'shown': 300, 'held': 315, 'miss': 315, 'over': 0, 'behind': 0, 'rw': 457, 'sw': 173, 'subw': 173, 'blocked': 0, 'resyncs': 1, 'misses': 1, 'backoffs': 0, 'lateStarts': 457, 'picMisses': 0, 'gameMisses': 1} rw ms 2696.5 late ms 10.12 missMax ms 687.82
+ +700 ms before {'frames': 300, 'presents': 679, 'shown': 300, 'held': 359, 'miss': 359, 'over': 0, 'behind': 0, 'rw': 350, 'sw': 140, 'subw': 140, 'blocked': 0, 'resyncs': 1, 'misses': 1, 'backoffs': 1, 'lateStarts': 350, 'picMisses': 1, 'gameMisses': 0} rw ms 2096.5 late ms 9.98 missMax ms 687.82
+cell A0: the same load with no slow step
+ none {'frames': 300, 'presents': 700, 'shown': 300, 'held': 300, 'miss': 300, 'over': 0, 'behind': 0, 'rw': 450, 'sw': 180, 'subw': 180, 'blocked': 0, 'resyncs': 0, 'misses': 0, 'backoffs': 0, 'lateStarts': 450, 'picMisses': 0, 'gameMisses': 0} rw ms 2695.5 late ms 9.98 missMax ms 0.0
+cell B: the reads jump (cell 2): the miss is the pictures'
+ new    {'frames': 300, 'presents': 618, 'shown': 300, 'held': 410, 'miss': 410, 'over': 0, 'behind': 0, 'rw': 380, 'sw': 113, 'subw': 113, 'blocked': 0, 'resyncs': 0, 'misses': 1, 'backoffs': 0, 'lateStarts': 380, 'picMisses': 1, 'gameMisses': 0} rw ms 2100.6 late ms 20.12 missMax ms 7.93
+ before {'frames': 300, 'presents': 617, 'shown': 300, 'held': 410, 'miss': 410, 'over': 0, 'behind': 0, 'rw': 379, 'sw': 113, 'subw': 113, 'blocked': 0, 'resyncs': 0, 'misses': 1, 'backoffs': 1, 'lateStarts': 379, 'picMisses': 1, 'gameMisses': 0} rw ms 2085.0 late ms 20.12 missMax ms 7.93
+===== rc9_test_cells
+cell S handover: presents 3031, frames 3000, shown 3000, misses 25 (pictures 24, game 1), over the floor 3 (from step 0; 2 from step 60), strict 5819, max block strict 600, back-offs 25, widened 0, missMax 14.73 ms, resyncs 0
+   per block (presents, strict) [(331, 419), (300, 600), (300, 600), (300, 600), (300, 600), (300, 600), (300, 600), (300, 600), (300, 600), (300, 600)]
+   min block presents 300
+cell S new     : presents 3994, frames 3000, shown 3000, misses 25 (pictures 24, game 1), over the floor 14 (from step 0; 13 from step 60), strict 0, max block strict 0, back-offs 0, widened 14, missMax 19.73 ms, resyncs 0
+   per block (presents, strict) [(397, 0), (400, 0), (400, 0), (399, 0), (400, 0), (399, 0), (400, 0), (400, 0), (399, 0), (400, 0)]
+   min block presents 397
+cell M handover: presents 3031, frames 3000, shown 3000, misses 25 (pictures 24, game 1), over the floor 14 (from step 0; 13 from step 60), strict 5819, max block strict 600, back-offs 25, widened 0, missMax 14.73 ms, resyncs 0
+   per block (presents, strict) [(331, 419), (300, 600), (300, 600), (300, 600), (300, 600), (300, 600), (300, 600), (300, 600), (300, 600), (300, 600)]
+   min block presents 300
+cell M new     : presents 3982, frames 3000, shown 3000, misses 25 (pictures 24, game 1), over the floor 17 (from step 0; 16 from step 60), strict 0, max block strict 0, back-offs 0, widened 17, missMax 19.73 ms, resyncs 0
+   per block (presents, strict) [(397, 0), (397, 0), (399, 0), (399, 0), (398, 0), (399, 0), (397, 0), (399, 0), (399, 0), (398, 0)]
+   min block presents 397
+cell B handover: presents 3548, frames 3000, shown 3000, misses 6 (pictures 5, game 1), over the floor 6 (from step 0; 5 from step 60), strict 2722, max block strict 600, back-offs 6, widened 0, missMax 14.73 ms, resyncs 0
+   per block (presents, strict) [(331, 419), (337, 382), (300, 600), (300, 600), (300, 600), (380, 121), (400, 0), (400, 0), (400, 0), (400, 0)]
+   min block presents 300
+cell B new     : presents 3975, frames 3000, shown 3000, misses 6 (pictures 5, game 1), over the floor 6 (from step 0; 5 from step 60), strict 120, max block strict 120, back-offs 1, widened 6, missMax 19.73 ms, resyncs 0
+   per block (presents, strict) [(397, 0), (398, 0), (380, 120), (400, 0), (400, 0), (400, 0), (400, 0), (400, 0), (400, 0), (400, 0)]
+   min block presents 380
+===== rc10_cells
+A: rc10, by GPU (reads 12 ms)
+ GPU 21.7 ms (the GPU makes 461 in 10 s)
+  before    presents  390 (39.0 fps), shown 300/300, held 599, misses 0 (pictures 0), frame misses 0, lag max 2.0 ms, read waits 79, plan 0.00/0.00 ms, old estimate 8.81 ms, resyncs 0
+  shape     presents  451 (45.1 fps), shown 300/300, held 599, misses 0 (pictures 0), frame misses 0, lag max 3.5 ms, read waits 135, plan 9.23/0.50 ms, old estimate 8.81 ms, resyncs 0
+  strict    presents  301 (30.1 fps), shown 300/300, held 599, misses 0 (pictures 0), frame misses 0, lag max 0.0 ms, read waits 0, plan 9.23/0.50 ms, old estimate 8.81 ms, resyncs 0
+  fieldlag  presents  460 (46.0 fps), shown 300/300, held 593, misses 0 (pictures 0), frame misses 0, lag max 6.1 ms, read waits 145, plan 9.23/0.50 ms, old estimate 8.81 ms, resyncs 0
+ GPU 23 ms (the GPU makes 435 in 10 s)
+  before    presents  389 (38.9 fps), shown 300/300, held 599, misses 0 (pictures 0), frame misses 0, lag max 2.0 ms, read waits 78, plan 0.00/0.00 ms, old estimate 8.81 ms, resyncs 0
+  shape     presents  433 (43.3 fps), shown 300/300, held 597, misses 0 (pictures 0), frame misses 0, lag max 3.6 ms, read waits 121, plan 9.23/0.50 ms, old estimate 8.81 ms, resyncs 0
+  strict    presents  301 (30.1 fps), shown 300/300, held 599, misses 0 (pictures 0), frame misses 0, lag max 0.0 ms, read waits 0, plan 9.23/0.50 ms, old estimate 8.81 ms, resyncs 0
+  fieldlag  presents  435 (43.5 fps), shown 300/300, held 594, misses 0 (pictures 0), frame misses 0, lag max 5.1 ms, read waits 122, plan 9.23/0.50 ms, old estimate 8.81 ms, resyncs 0
+ GPU 25 ms (the GPU makes 400 in 10 s)
+  before    presents  376 (37.6 fps), shown 300/300, held 599, misses 0 (pictures 0), frame misses 0, lag max 2.0 ms, read waits 68, plan 0.00/0.00 ms, old estimate 8.81 ms, resyncs 0
+  shape     presents  399 (39.9 fps), shown 300/300, held 597, misses 0 (pictures 0), frame misses 0, lag max 4.2 ms, read waits 90, plan 9.23/0.50 ms, old estimate 8.81 ms, resyncs 0
+  strict    presents  301 (30.1 fps), shown 300/300, held 599, misses 0 (pictures 0), frame misses 0, lag max 0.0 ms, read waits 0, plan 9.23/0.50 ms, old estimate 8.81 ms, resyncs 0
+  fieldlag  presents  401 (40.1 fps), shown 300/300, held 597, misses 0 (pictures 0), frame misses 0, lag max 4.6 ms, read waits 91, plan 9.23/0.50 ms, old estimate 8.81 ms, resyncs 0
+ GPU 26 ms (the GPU makes 385 in 10 s)
+  before    presents  374 (37.4 fps), shown 300/300, held 599, misses 0 (pictures 0), frame misses 0, lag max 1.5 ms, read waits 67, plan 0.00/0.00 ms, old estimate 8.81 ms, resyncs 0
+  shape     presents  385 (38.5 fps), shown 300/300, held 598, misses 0 (pictures 0), frame misses 0, lag max 3.5 ms, read waits 77, plan 9.23/0.50 ms, old estimate 8.81 ms, resyncs 0
+  strict    presents  301 (30.1 fps), shown 300/300, held 599, misses 0 (pictures 0), frame misses 0, lag max 0.0 ms, read waits 0, plan 9.23/0.50 ms, old estimate 8.81 ms, resyncs 0
+  fieldlag  presents  385 (38.5 fps), shown 300/300, held 597, misses 0 (pictures 0), frame misses 0, lag max 3.5 ms, read waits 77, plan 9.23/0.50 ms, old estimate 8.81 ms, resyncs 0
+A2: rc10 at GPU 25 ms, the PowerVR back-pressure (depth 1)
+  before    presents  319 (31.9 fps), shown 300/300, held 599, misses 0 (pictures 0), frame misses 0, lag max 2.0 ms, read waits 17, plan 0.00/0.00 ms, old estimate 8.81 ms, resyncs 0
+  shape     presents  318 (31.8 fps), shown 300/300, held 598, misses 0 (pictures 0), frame misses 0, lag max 3.5 ms, read waits 15, plan 9.23/0.50 ms, old estimate 8.81 ms, resyncs 0
+  strict    presents  301 (30.1 fps), shown 300/300, held 599, misses 0 (pictures 0), frame misses 0, lag max 0.0 ms, read waits 0, plan 9.23/0.50 ms, old estimate 8.81 ms, resyncs 0
+  fieldlag  presents  318 (31.8 fps), shown 300/300, held 598, misses 0 (pictures 0), frame misses 0, lag max 3.5 ms, read waits 15, plan 9.23/0.50 ms, old estimate 8.81 ms, resyncs 0
+B: the CPU side alone (GPU 8 ms), the closing step 8.5 / 9.5 ms (a mean step 4.5 / 5), by reads
+ W 8.5 ms reads 8 ms
+  before    presents  653 (65.3 fps), shown 300/300, held 599, misses 0 (pictures 0), frame misses 0, lag max 4.8 ms, read waits 45, plan 0.00/0.00 ms, old estimate 7.50 ms, resyncs 0
+  shape     presents  602 (60.2 fps), shown 300/300, held 302, misses 0 (pictures 0), frame misses 0, lag max 0.0 ms, read waits 0, plan 8.50/0.50 ms, old estimate 7.50 ms, resyncs 0
+  strict    presents  601 (60.1 fps), shown 300/300, held 301, misses 0 (pictures 0), frame misses 0, lag max 0.0 ms, read waits 0, plan 8.50/0.50 ms, old estimate 7.50 ms, resyncs 0
+  fieldlag  presents  764 (76.4 fps), shown 300/300, held 405, misses 50 (pictures 50), frame misses 0, lag max 9.7 ms, read waits 245, plan 8.50/0.50 ms, old estimate 7.50 ms, resyncs 0
+ W 8.5 ms reads 10 ms
+  before    presents  600 (60.0 fps), shown 300/300, held 597, misses 0 (pictures 0), frame misses 0, lag max 0.0 ms, read waits 0, plan 0.00/0.00 ms, old estimate 7.50 ms, resyncs 0
+  shape     presents  600 (60.0 fps), shown 300/300, held 597, misses 0 (pictures 0), frame misses 0, lag max 0.0 ms, read waits 0, plan 8.50/0.50 ms, old estimate 7.50 ms, resyncs 0
+  strict    presents  553 (55.3 fps), shown 300/300, held 599, misses 0 (pictures 0), frame misses 0, lag max 0.0 ms, read waits 0, plan 8.50/0.50 ms, old estimate 7.50 ms, resyncs 0
+  fieldlag  presents  601 (60.1 fps), shown 300/300, held 596, misses 0 (pictures 0), frame misses 0, lag max 0.0 ms, read waits 0, plan 8.50/0.50 ms, old estimate 7.50 ms, resyncs 0
+ W 8.5 ms reads 10.5 ms
+  before    presents  600 (60.0 fps), shown 300/300, held 599, misses 0 (pictures 0), frame misses 0, lag max 0.0 ms, read waits 0, plan 0.00/0.00 ms, old estimate 7.50 ms, resyncs 0
+  shape     presents  600 (60.0 fps), shown 300/300, held 599, misses 0 (pictures 0), frame misses 0, lag max 0.0 ms, read waits 0, plan 8.50/0.50 ms, old estimate 7.50 ms, resyncs 0
+  strict    presents  369 (36.9 fps), shown 300/300, held 599, misses 0 (pictures 0), frame misses 0, lag max 0.0 ms, read waits 0, plan 8.50/0.50 ms, old estimate 7.50 ms, resyncs 0
+  fieldlag  presents  600 (60.0 fps), shown 300/300, held 597, misses 0 (pictures 0), frame misses 0, lag max 0.0 ms, read waits 0, plan 8.50/0.50 ms, old estimate 7.50 ms, resyncs 0
+ W 8.5 ms reads 11 ms
+  before    presents  592 (59.2 fps), shown 300/300, held 599, misses 0 (pictures 0), frame misses 0, lag max 1.2 ms, read waits 262, plan 0.00/0.00 ms, old estimate 7.50 ms, resyncs 0
+  shape     presents  598 (59.8 fps), shown 300/300, held 599, misses 0 (pictures 0), frame misses 0, lag max 4.1 ms, read waits 268, plan 8.50/0.50 ms, old estimate 7.50 ms, resyncs 0
+  strict    presents  301 (30.1 fps), shown 300/300, held 599, misses 0 (pictures 0), frame misses 0, lag max 0.0 ms, read waits 0, plan 8.50/0.50 ms, old estimate 7.50 ms, resyncs 0
+  fieldlag  presents  599 (59.9 fps), shown 300/300, held 597, misses 0 (pictures 0), frame misses 0, lag max 7.2 ms, read waits 269, plan 8.50/0.50 ms, old estimate 7.50 ms, resyncs 0
+ W 8.5 ms reads 12 ms
+  before    presents  391 (39.1 fps), shown 300/300, held 599, misses 0 (pictures 0), frame misses 0, lag max 2.0 ms, read waits 80, plan 0.00/0.00 ms, old estimate 7.50 ms, resyncs 0
+  shape     presents  500 (50.0 fps), shown 300/300, held 599, misses 0 (pictures 0), frame misses 0, lag max 4.1 ms, read waits 180, plan 8.50/0.50 ms, old estimate 7.50 ms, resyncs 0
+  strict    presents  301 (30.1 fps), shown 300/300, held 599, misses 0 (pictures 0), frame misses 0, lag max 0.0 ms, read waits 0, plan 8.50/0.50 ms, old estimate 7.50 ms, resyncs 0
+  fieldlag  presents  526 (52.6 fps), shown 300/300, held 598, misses 0 (pictures 0), frame misses 0, lag max 6.1 ms, read waits 203, plan 8.50/0.50 ms, old estimate 7.50 ms, resyncs 0
+ W 8.5 ms reads 13 ms
+  before    presents  301 (30.1 fps), shown 300/300, held 599, misses 0 (pictures 0), frame misses 0, lag max 0.0 ms, read waits 0, plan 0.00/0.00 ms, old estimate 7.50 ms, resyncs 0
+  shape     presents  450 (45.0 fps), shown 300/300, held 599, misses 0 (pictures 0), frame misses 0, lag max 4.0 ms, read waits 135, plan 8.50/0.50 ms, old estimate 7.50 ms, resyncs 0
+  strict    presents  301 (30.1 fps), shown 300/300, held 599, misses 0 (pictures 0), frame misses 0, lag max 0.0 ms, read waits 0, plan 8.50/0.50 ms, old estimate 7.50 ms, resyncs 0
+  fieldlag  presents  451 (45.1 fps), shown 300/300, held 598, misses 0 (pictures 0), frame misses 0, lag max 4.0 ms, read waits 135, plan 8.50/0.50 ms, old estimate 7.50 ms, resyncs 0
+ W 8.5 ms reads 15 ms
+  before    presents  301 (30.1 fps), shown 300/300, held 598, misses 0 (pictures 0), frame misses 0, lag max 0.0 ms, read waits 0, plan 0.00/0.00 ms, old estimate 7.50 ms, resyncs 0
+  shape     presents  301 (30.1 fps), shown 300/300, held 598, misses 0 (pictures 0), frame misses 0, lag max 0.0 ms, read waits 0, plan 8.50/0.50 ms, old estimate 7.50 ms, resyncs 0
+  strict    presents  301 (30.1 fps), shown 300/300, held 598, misses 0 (pictures 0), frame misses 0, lag max 0.0 ms, read waits 0, plan 8.50/0.50 ms, old estimate 7.50 ms, resyncs 0
+  fieldlag  presents  301 (30.1 fps), shown 300/300, held 598, misses 0 (pictures 0), frame misses 0, lag max 0.0 ms, read waits 0, plan 8.50/0.50 ms, old estimate 7.50 ms, resyncs 0
+ W 9.5 ms reads 8 ms
+  before    presents  601 (60.1 fps), shown 300/300, held 599, misses 0 (pictures 0), frame misses 0, lag max 0.0 ms, read waits 0, plan 0.00/0.00 ms, old estimate 8.38 ms, resyncs 0
+  shape     presents  601 (60.1 fps), shown 300/300, held 301, misses 0 (pictures 0), frame misses 0, lag max 0.0 ms, read waits 0, plan 9.50/0.50 ms, old estimate 8.38 ms, resyncs 0
+  strict    presents  600 (60.0 fps), shown 300/300, held 300, misses 0 (pictures 0), frame misses 0, lag max 0.0 ms, read waits 0, plan 9.50/0.50 ms, old estimate 8.38 ms, resyncs 0
+  fieldlag  presents  734 (73.4 fps), shown 300/300, held 430, misses 60 (pictures 60), frame misses 0, lag max 8.4 ms, read waits 240, plan 9.50/0.50 ms, old estimate 8.38 ms, resyncs 0
+ W 9.5 ms reads 10 ms
+  before    presents  600 (60.0 fps), shown 300/300, held 599, misses 0 (pictures 0), frame misses 0, lag max 0.0 ms, read waits 0, plan 0.00/0.00 ms, old estimate 8.38 ms, resyncs 0
+  shape     presents  600 (60.0 fps), shown 300/300, held 599, misses 0 (pictures 0), frame misses 0, lag max 0.0 ms, read waits 0, plan 9.50/0.50 ms, old estimate 8.38 ms, resyncs 0
+  strict    presents  369 (36.9 fps), shown 300/300, held 599, misses 0 (pictures 0), frame misses 0, lag max 0.0 ms, read waits 0, plan 9.50/0.50 ms, old estimate 8.38 ms, resyncs 0
+  fieldlag  presents  600 (60.0 fps), shown 300/300, held 597, misses 0 (pictures 0), frame misses 0, lag max 0.0 ms, read waits 0, plan 9.50/0.50 ms, old estimate 8.38 ms, resyncs 0
+ W 9.5 ms reads 10.5 ms
+  before    presents  552 (55.2 fps), shown 300/300, held 599, misses 0 (pictures 0), frame misses 0, lag max 0.2 ms, read waits 225, plan 0.00/0.00 ms, old estimate 8.38 ms, resyncs 0
+  shape     presents  597 (59.7 fps), shown 300/300, held 599, misses 0 (pictures 0), frame misses 0, lag max 3.1 ms, read waits 267, plan 9.50/0.50 ms, old estimate 8.38 ms, resyncs 0
+  strict    presents  301 (30.1 fps), shown 300/300, held 599, misses 0 (pictures 0), frame misses 0, lag max 0.0 ms, read waits 0, plan 9.50/0.50 ms, old estimate 8.38 ms, resyncs 0
+  fieldlag  presents  599 (59.9 fps), shown 300/300, held 597, misses 0 (pictures 0), frame misses 0, lag max 6.7 ms, read waits 269, plan 9.50/0.50 ms, old estimate 8.38 ms, resyncs 0
+ W 9.5 ms reads 11 ms
+  before    presents  406 (40.6 fps), shown 300/300, held 599, misses 0 (pictures 0), frame misses 0, lag max 1.0 ms, read waits 93, plan 0.00/0.00 ms, old estimate 8.38 ms, resyncs 0
+  shape     presents  526 (52.6 fps), shown 300/300, held 599, misses 0 (pictures 0), frame misses 0, lag max 3.1 ms, read waits 203, plan 9.50/0.50 ms, old estimate 8.38 ms, resyncs 0
+  strict    presents  301 (30.1 fps), shown 300/300, held 599, misses 0 (pictures 0), frame misses 0, lag max 0.0 ms, read waits 0, plan 9.50/0.50 ms, old estimate 8.38 ms, resyncs 0
+  fieldlag  presents  558 (55.8 fps), shown 300/300, held 596, misses 0 (pictures 0), frame misses 0, lag max 6.2 ms, read waits 232, plan 9.50/0.50 ms, old estimate 8.38 ms, resyncs 0
+ W 9.5 ms reads 12 ms
+  before    presents  301 (30.1 fps), shown 300/300, held 599, misses 0 (pictures 0), frame misses 0, lag max 0.0 ms, read waits 0, plan 0.00/0.00 ms, old estimate 8.38 ms, resyncs 0
+  shape     presents  450 (45.0 fps), shown 300/300, held 599, misses 0 (pictures 0), frame misses 0, lag max 3.0 ms, read waits 135, plan 9.50/0.50 ms, old estimate 8.38 ms, resyncs 0
+  strict    presents  301 (30.1 fps), shown 300/300, held 599, misses 0 (pictures 0), frame misses 0, lag max 0.0 ms, read waits 0, plan 9.50/0.50 ms, old estimate 8.38 ms, resyncs 0
+  fieldlag  presents  468 (46.8 fps), shown 300/300, held 599, misses 0 (pictures 0), frame misses 0, lag max 6.1 ms, read waits 149, plan 9.50/0.50 ms, old estimate 8.38 ms, resyncs 0
+ W 9.5 ms reads 13 ms
+  before    presents  301 (30.1 fps), shown 300/300, held 599, misses 0 (pictures 0), frame misses 0, lag max 0.0 ms, read waits 0, plan 0.00/0.00 ms, old estimate 8.38 ms, resyncs 0
+  shape     presents  309 (30.9 fps), shown 300/300, held 599, misses 0 (pictures 0), frame misses 0, lag max 5.0 ms, read waits 8, plan 9.50/0.50 ms, old estimate 8.38 ms, resyncs 0
+  strict    presents  301 (30.1 fps), shown 300/300, held 599, misses 0 (pictures 0), frame misses 0, lag max 0.0 ms, read waits 0, plan 9.50/0.50 ms, old estimate 8.38 ms, resyncs 0
+  fieldlag  presents  450 (45.0 fps), shown 300/300, held 599, misses 0 (pictures 0), frame misses 0, lag max 5.0 ms, read waits 135, plan 9.50/0.50 ms, old estimate 8.38 ms, resyncs 0
+ W 9.5 ms reads 15 ms
+  before    presents  301 (30.1 fps), shown 300/300, held 598, misses 0 (pictures 0), frame misses 0, lag max 0.0 ms, read waits 0, plan 0.00/0.00 ms, old estimate 8.38 ms, resyncs 0
+  shape     presents  301 (30.1 fps), shown 300/300, held 598, misses 0 (pictures 0), frame misses 0, lag max 0.0 ms, read waits 0, plan 9.50/0.50 ms, old estimate 8.38 ms, resyncs 0
+  strict    presents  301 (30.1 fps), shown 300/300, held 598, misses 0 (pictures 0), frame misses 0, lag max 0.0 ms, read waits 0, plan 9.50/0.50 ms, old estimate 8.38 ms, resyncs 0
+  fieldlag  presents  301 (30.1 fps), shown 300/300, held 598, misses 0 (pictures 0), frame misses 0, lag max 0.0 ms, read waits 0, plan 9.50/0.50 ms, old estimate 8.38 ms, resyncs 0
+C: the step between frames calling the renderer too (the rule must hold anyway)
+ reads 10
+  before    presents  600 (60.0 fps), shown 300/300, held 598, misses 0 (pictures 0), frame misses 0, lag max 3.4 ms, read waits 270, plan 0.00/0.00 ms, old estimate 8.81 ms, resyncs 0
+  shape     presents  600 (60.0 fps), shown 300/300, held 598, misses 0 (pictures 0), frame misses 0, lag max 3.4 ms, read waits 270, plan 9.23/0.50 ms, old estimate 8.81 ms, resyncs 0
+ reads 12
+  before    presents  428 (42.8 fps), shown 300/300, held 598, misses 0 (pictures 0), frame misses 0, lag max 7.5 ms, read waits 384, plan 0.00/0.00 ms, old estimate 8.81 ms, resyncs 0
+  shape     presents  487 (48.7 fps), shown 300/300, held 598, misses 0 (pictures 0), frame misses 0, lag max 8.5 ms, read waits 439, plan 9.23/0.50 ms, old estimate 8.81 ms, resyncs 0

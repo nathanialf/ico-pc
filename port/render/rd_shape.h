@@ -7,7 +7,7 @@
  * lost the device.  The test had drawn one compacted draw a pass whose
  * smallest index value was 0; play draws several a pass, three in four with
  * a smallest value that is not a multiple of 4, and draws made of fillers
- * alone (build-host/tmp/v01117/handbacks/ROOT179.md).  Nothing in the log
+ * alone (docs/port/evidence/android/ROOT179.md).  Nothing in the log
  * said that the test drew another shape than play.
  *
  * What.  Every draw of an optional GPU path is noted on the CPU, from what

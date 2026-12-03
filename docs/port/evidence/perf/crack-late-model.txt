@@ -1,0 +1,188 @@
+# crack_late_model.py over the pre-list-7 pass dumps (lists 7-12 NOPed), fill before the fog (p7fill) vs none (p7nofill), main e2484dfdd's rd_replay_tool on lavapipe
+## enh2x43 (reach 1x1; the deja 48:9 frame at phone is 1x2)
+### frame-20261007-200706-v3086
+cracks 0 of 917504 texels (0.0000%), 0 without a non-crack end in reach
+  likely end: none
+  worst end:  none
+### frame-20261007-200706-v3100
+cracks 0 of 917504 texels (0.0000%), 0 without a non-crack end in reach
+  likely end: none
+  worst end:  none
+### frame-20261007-200706-v3112
+cracks 0 of 917504 texels (0.0000%), 0 without a non-crack end in reach
+  likely end: none
+  worst end:  none
+### frame-20261007-200706-v3126
+cracks 0 of 917504 texels (0.0000%), 0 without a non-crack end in reach
+  likely end: none
+  worst end:  none
+### frame-20261007-200707-v3139
+cracks 0 of 917504 texels (0.0000%), 0 without a non-crack end in reach
+  likely end: none
+  worst end:  none
+### frame-20261007-200707-v3153
+cracks 0 of 917504 texels (0.0000%), 0 without a non-crack end in reach
+  likely end: none
+  worst end:  none
+### frame-20261007-200707-v3167
+cracks 0 of 917504 texels (0.0000%), 0 without a non-crack end in reach
+  likely end: none
+  worst end:  none
+### frame-20261007-210236-v1985
+cracks 0 of 917504 texels (0.0000%), 0 without a non-crack end in reach
+  likely end: none
+  worst end:  none
+### frame-20261007-210236-v1995
+cracks 0 of 917504 texels (0.0000%), 0 without a non-crack end in reach
+  likely end: none
+  worst end:  none
+### frame-20261007-210236-v2004
+cracks 0 of 917504 texels (0.0000%), 0 without a non-crack end in reach
+  likely end: none
+  worst end:  none
+### frame-20261007-210236-v2011
+cracks 0 of 917504 texels (0.0000%), 0 without a non-crack end in reach
+  likely end: none
+  worst end:  none
+### frame-20261013-125037-v2227
+cracks 305 of 3670016 texels (0.0083%), 0 without a non-crack end in reach
+  likely end: max 13, |d|=0:57 1:78 2:53 3-7:105 8+:12
+  worst end:  max 32, |d|=0:0 1:0 2:10 3-7:114 8+:181
+### frame-20261015-161933-v4251
+cracks 595 of 1232896 texels (0.0483%), 0 without a non-crack end in reach
+  likely end: max 3, |d|=0:400 1:169 2:24 3-7:2 8+:0
+  worst end:  max 95, |d|=0:1 1:25 2:20 3-7:137 8+:412
+### frame-20261025-221358-v2567-frame-20261025-221358-v2567
+cracks 498 of 917504 texels (0.0543%), 0 without a non-crack end in reach
+  likely end: max 3, |d|=0:307 1:163 2:27 3-7:1 8+:0
+  worst end:  max 72, |d|=0:3 1:14 2:22 3-7:132 8+:327
+### frame-20261025-221358-v2567-frame-20261025-221358-v2567-prev
+cracks 498 of 917504 texels (0.0543%), 0 without a non-crack end in reach
+  likely end: max 3, |d|=0:308 1:162 2:27 3-7:1 8+:0
+  worst end:  max 72, |d|=0:3 1:14 2:22 3-7:133 8+:326
+### lightning-rd-00100
+cracks 0 of 1048576 texels (0.0000%), 0 without a non-crack end in reach
+  likely end: none
+  worst end:  none
+### loss-20261015-100428-lost
+cracks 98 of 917504 texels (0.0107%), 0 without a non-crack end in reach
+  likely end: max 0, |d|=0:98 1:0 2:0 3-7:0 8+:0
+  worst end:  max 187, |d|=0:0 1:0 2:0 3-7:0 8+:98
+### loss-loss-20261021-051127-lost
+cracks 632 of 1032192 texels (0.0612%), 0 without a non-crack end in reach
+  likely end: max 5, |d|=0:424 1:178 2:27 3-7:3 8+:0
+  worst end:  max 111, |d|=0:2 1:22 2:31 3-7:141 8+:436
+### plain-rd-00100
+cracks 0 of 1048576 texels (0.0000%), 0 without a non-crack end in reach
+  likely end: none
+  worst end:  none
+### plain-rd-00300
+cracks 808 of 1048576 texels (0.0771%), 0 without a non-crack end in reach
+  likely end: max 1, |d|=0:807 1:1 2:0 3-7:0 8+:0
+  worst end:  max 181, |d|=0:3 1:28 2:31 3-7:231 8+:515
+### puddle-rd-00100
+cracks 0 of 1048576 texels (0.0000%), 0 without a non-crack end in reach
+  likely end: none
+  worst end:  none
+### queen-rd-00100
+cracks 0 of 1048576 texels (0.0000%), 0 without a non-crack end in reach
+  likely end: none
+  worst end:  none
+### rc1-frame-20261013-181358-v1279
+cracks 608 of 1232896 texels (0.0493%), 0 without a non-crack end in reach
+  likely end: max 2, |d|=0:455 1:137 2:16 3-7:0 8+:0
+  worst end:  max 115, |d|=0:2 1:21 2:24 3-7:120 8+:441
+### rc1-frame-20261013-181400-v1358
+cracks 608 of 1232896 texels (0.0493%), 0 without a non-crack end in reach
+  likely end: max 2, |d|=0:455 1:137 2:16 3-7:0 8+:0
+  worst end:  max 112, |d|=0:2 1:21 2:24 3-7:120 8+:441
+### rd-00720
+cracks 1226 of 1048576 texels (0.1169%), 0 without a non-crack end in reach
+  likely end: max 0, |d|=0:1226 1:0 2:0 3-7:0 8+:0
+  worst end:  max 244, |d|=0:1 1:15 2:26 3-7:250 8+:934
+### rd-01076
+cracks 1558 of 1048576 texels (0.1486%), 0 without a non-crack end in reach
+  likely end: max 49, |d|=0:1556 1:0 2:0 3-7:0 8+:2
+  worst end:  max 231, |d|=0:0 1:15 2:31 3-7:94 8+:1418
+### rd-01077
+cracks 1445 of 1048576 texels (0.1378%), 0 without a non-crack end in reach
+  likely end: max 5, |d|=0:1444 1:0 2:0 3-7:1 8+:0
+  worst end:  max 239, |d|=0:1 1:19 2:19 3-7:102 8+:1304
+### rd-01078
+cracks 1490 of 1048576 texels (0.1421%), 0 without a non-crack end in reach
+  likely end: max 0, |d|=0:1490 1:0 2:0 3-7:0 8+:0
+  worst end:  max 241, |d|=0:1 1:16 2:25 3-7:100 8+:1348
+### rd-01079
+cracks 1506 of 1048576 texels (0.1436%), 0 without a non-crack end in reach
+  likely end: max 21, |d|=0:1504 1:0 2:0 3-7:0 8+:2
+  worst end:  max 231, |d|=0:0 1:11 2:27 3-7:90 8+:1378
+### rd-01080
+cracks 1424 of 1048576 texels (0.1358%), 0 without a non-crack end in reach
+  likely end: max 34, |d|=0:1421 1:0 2:0 3-7:2 8+:1
+  worst end:  max 232, |d|=0:0 1:12 2:17 3-7:71 8+:1324
+## phone (reach 2x2; the deja 48:9 frame at phone is 1x2)
+### dist-frame-20261028-105852-v4103
+cracks 236 of 2553120 texels (0.0092%), 0 without a non-crack end in reach
+  likely end: max 1, |d|=0:235 1:1 2:0 3-7:0 8+:0
+  worst end:  max 186, |d|=0:0 1:3 2:11 3-7:30 8+:192
+### dist-frame-20261028-151709-v2199
+cracks 197 of 2553120 texels (0.0077%), 0 without a non-crack end in reach
+  likely end: max 12, |d|=0:196 1:0 2:0 3-7:0 8+:1
+  worst end:  max 165, |d|=0:0 1:1 2:0 3-7:22 8+:174
+### dist-frame-20261028-173610-v4657
+cracks 167 of 2553120 texels (0.0065%), 0 without a non-crack end in reach
+  likely end: max 7, |d|=0:165 1:0 2:1 3-7:1 8+:0
+  worst end:  max 170, |d|=0:0 1:1 2:3 3-7:23 8+:140
+### dist-frame-20261028-204306-v2251
+cracks 127 of 2553120 texels (0.0050%), 0 without a non-crack end in reach
+  likely end: max 20, |d|=0:124 1:2 2:0 3-7:0 8+:1
+  worst end:  max 156, |d|=0:0 1:0 2:2 3-7:13 8+:112
+### frame-20261013-125037-v2227
+cracks 469 of 2553120 texels (0.0184%), 0 without a non-crack end in reach
+  likely end: max 14, |d|=0:100 1:114 2:73 3-7:158 8+:24
+  worst end:  max 103, |d|=0:0 1:3 2:12 3-7:162 8+:292
+### rc3-frame-20261102-091017-v15677
+cracks 112 of 2553120 texels (0.0044%), 0 without a non-crack end in reach
+  likely end: max 1, |d|=0:111 1:1 2:0 3-7:0 8+:0
+  worst end:  max 70, |d|=0:0 1:1 2:5 3-7:36 8+:70
+### rc4-frame-20261102-114223-v2381
+cracks 285 of 2553120 texels (0.0112%), 0 without a non-crack end in reach
+  likely end: max 5, |d|=0:284 1:0 2:0 3-7:1 8+:0
+  worst end:  max 188, |d|=0:0 1:1 2:1 3-7:29 8+:254
+### rc5-frame-20261102-122555-v3347
+cracks 147 of 2553120 texels (0.0058%), 0 without a non-crack end in reach
+  likely end: max 14, |d|=0:144 1:1 2:0 3-7:0 8+:2
+  worst end:  max 179, |d|=0:0 1:0 2:1 3-7:24 8+:122
+## phone43 (reach 2x2; the deja 48:9 frame at phone is 1x2)
+### dist-frame-20261028-173610-v4657
+cracks 81 of 1555200 texels (0.0052%), 0 without a non-crack end in reach
+  likely end: max 3, |d|=0:80 1:0 2:0 3-7:1 8+:0
+  worst end:  max 170, |d|=0:0 1:1 2:0 3-7:10 8+:70
+### frame-20261007-200706-v3086
+cracks 0 of 1555200 texels (0.0000%), 0 without a non-crack end in reach
+  likely end: none
+  worst end:  none
+### frame-20261013-125037-v2227
+cracks 135 of 2211840 texels (0.0061%), 0 without a non-crack end in reach
+  likely end: max 11, |d|=0:28 1:30 2:24 3-7:45 8+:8
+  worst end:  max 35, |d|=0:0 1:0 2:1 3-7:33 8+:101
+### puddle-rd-00100
+cracks 0 of 1555200 texels (0.0000%), 0 without a non-crack end in reach
+  likely end: none
+  worst end:  none
+### queen-rd-00100
+cracks 0 of 1555200 texels (0.0000%), 0 without a non-crack end in reach
+  likely end: none
+  worst end:  none
+### rc1-frame-20261013-181358-v1279
+cracks 1733 of 1555200 texels (0.1114%), 0 without a non-crack end in reach
+  likely end: max 4, |d|=0:1329 1:358 2:42 3-7:4 8+:0
+  worst end:  max 119, |d|=0:1 1:25 2:50 3-7:283 8+:1374
+### rc3-frame-20261102-091017-v15677
+cracks 76 of 1555200 texels (0.0049%), 0 without a non-crack end in reach
+  likely end: max 1, |d|=0:75 1:1 2:0 3-7:0 8+:0
+  worst end:  max 58, |d|=0:0 1:0 2:3 3-7:21 8+:52
+### rd-00720
+cracks 3234 of 1555200 texels (0.2079%), 0 without a non-crack end in reach
+  likely end: max 15, |d|=0:3224 1:1 2:1 3-7:5 8+:3
+  worst end:  max 244, |d|=0:3 1:32 2:64 3-7:721 8+:2414

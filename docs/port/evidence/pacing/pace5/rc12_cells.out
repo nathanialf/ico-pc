@@ -1,0 +1,40 @@
+A-C: rc12 blocks, 10 s
+ A: GPU span 22.4 ms (the GPU makes 446 in 10 s); the phone 44.6 fps
+  never behind           presents   410 (41.0 fps), shown 300/300, held 592 (the first test 592, the second 0; 0 of 709 asks with the fence of the picture before), misses 2 (pictures 2, over the floor 1; game 0), back-offs 1, lag max 8.3 ms
+                         planned by: reads 12.97, own 12.36, interp 5.48, submit 7.74 ms; steps 9.92 closing / 1.17 between
+  always behind          presents   302 (30.2 fps), shown 300/300, held 598 (the first test 597, the second 0; 596 of 599 asks with the fence of the picture before), misses 0 (pictures 0, over the floor 0; game 0), back-offs 0, lag max 0.0 ms
+                         planned by: reads 12.36, own 12.36, interp 5.48, submit 7.74 ms; steps 9.92 closing / 1.17 between
+  always behind, fixed   presents   410 (41.0 fps), shown 300/300, held 592 (the first test 592, the second 0; 0 of 709 asks with the fence of the picture before), misses 2 (pictures 2, over the floor 1; game 0), back-offs 1, lag max 8.3 ms
+                         planned by: reads 12.97, own 12.36, interp 5.48, submit 7.74 ms; steps 9.92 closing / 1.17 between
+ B: GPU span 21.7 ms (the GPU makes 461 in 10 s); the phone 32.6 fps
+  never behind           presents   462 (46.2 fps), shown 300/300, held 597 (the first test 591, the second 0; 0 of 817 asks with the fence of the picture before), misses 0 (pictures 0, over the floor 0; game 0), back-offs 0, lag max 3.6 ms
+                         planned by: reads 11.66, own 8.68, interp 3.33, submit 7.65 ms; steps 9.30 closing / 0.59 between
+  always behind          presents   302 (30.2 fps), shown 300/300, held 600 (the first test 569, the second 1; 570 of 573 asks with the fence of the picture before), misses 0 (pictures 0, over the floor 0; game 0), back-offs 0, lag max 0.0 ms
+                         planned by: reads 8.67, own 8.67, interp 3.33, submit 7.64 ms; steps 9.30 closing / 0.59 between
+  always behind, fixed   presents   462 (46.2 fps), shown 300/300, held 597 (the first test 591, the second 0; 0 of 817 asks with the fence of the picture before), misses 0 (pictures 0, over the floor 0; game 0), back-offs 0, lag max 3.6 ms
+                         planned by: reads 11.66, own 8.68, interp 3.33, submit 7.65 ms; steps 9.30 closing / 0.59 between
+ C: GPU span 29.5 ms (the GPU makes 339 in 10 s); the phone 31.0 fps
+  never behind           presents   340 (34.0 fps), shown 300/300, held 600 (the first test 532, the second 49; 0 of 625 asks with the fence of the picture before), misses 0 (pictures 0, over the floor 0; game 0), back-offs 0, lag max 1.7 ms
+                         planned by: reads 13.97, own 10.03, interp 3.07, submit 8.18 ms; steps 8.02 closing / 0.33 between
+  always behind          presents   301 (30.1 fps), shown 300/300, held 600 (the first test 579, the second 0; 578 of 580 asks with the fence of the picture before), misses 0 (pictures 0, over the floor 0; game 0), back-offs 0, lag max 0.0 ms
+                         planned by: reads 10.03, own 10.03, interp 3.07, submit 8.18 ms; steps 8.02 closing / 0.33 between
+  always behind, fixed   presents   340 (34.0 fps), shown 300/300, held 600 (the first test 532, the second 49; 0 of 625 asks with the fence of the picture before), misses 0 (pictures 0, over the floor 0; game 0), back-offs 0, lag max 1.7 ms
+                         planned by: reads 13.97, own 10.03, interp 3.07, submit 8.18 ms; steps 8.02 closing / 0.33 between
+D: 100 s, the fix, presents always behind
+ A:
+  fixed                  presents  4274 (42.7 fps), shown 3000/3000, held 5895 (the first test 5895, the second 0; 0 of 7266 asks with the fence of the picture before), misses 39 (pictures 39, over the floor 18; game 0), back-offs 1, lag max 8.3 ms
+                         planned by: reads 13.04, own 12.37, interp 5.49, submit 7.74 ms; steps 10.40 closing / 1.17 between
+   per block (presents, strict) [(410, 120), (431, 0), (432, 0), (428, 0), (429, 0), (429, 0), (429, 0), (429, 0), (429, 0), (428, 0)]
+ B:
+  fixed                  presents  4601 (46.0 fps), shown 3000/3000, held 5970 (the first test 5934, the second 0; 0 of 8094 asks with the fence of the picture before), misses 6 (pictures 6, over the floor 2; game 0), back-offs 0, lag max 7.0 ms
+                         planned by: reads 11.94, own 8.68, interp 3.34, submit 7.64 ms; steps 9.85 closing / 0.59 between
+   per block (presents, strict) [(462, 0), (460, 0), (460, 0), (459, 0), (460, 0), (461, 0), (460, 0), (459, 0), (460, 0), (460, 0)]
+ C:
+  fixed                  presents  3392 (33.9 fps), shown 3000/3000, held 6000 (the first test 5310, the second 495; 0 of 6226 asks with the fence of the picture before), misses 0 (pictures 0, over the floor 0; game 0), back-offs 0, lag max 6.6 ms
+                         planned by: reads 13.46, own 10.04, interp 3.08, submit 8.18 ms; steps 8.80 closing / 0.33 between
+   per block (presents, strict) [(340, 0), (339, 0), (339, 0), (340, 0), (339, 0), (339, 0), (339, 0), (339, 0), (339, 0), (339, 0)]
+E: the driver's back-pressure (depth 1: the present waits for the GPU), B's load
+  before                 presents   351 (35.1 fps), shown 300/300, held 598 (the first test 569, the second 1; 471 of 644 asks with the fence of the picture before), misses 0 (pictures 0, over the floor 0; game 0), back-offs 0, lag max 2.6 ms
+                         planned by: reads 9.22, own 8.67, interp 3.33, submit 9.96 ms; steps 9.30 closing / 0.59 between
+  fixed                  presents   438 (43.8 fps), shown 300/300, held 599 (the first test 579, the second 0; 0 of 729 asks with the fence of the picture before), misses 0 (pictures 0, over the floor 0; game 0), back-offs 0, lag max 2.5 ms
+                         planned by: reads 10.46, own 8.67, interp 3.33, submit 13.21 ms; steps 9.30 closing / 0.59 between

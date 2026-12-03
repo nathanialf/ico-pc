@@ -88,7 +88,7 @@ The rules (`port/render/rd_thread.h` and `port/platform/render_thread.h`, header
   vsync lock's step rule does not excuse (it excuses the present's own display wait only,
   `port/platform/pace_policy.c` (`pace_budget_step`)). Issue 126's GTX 750 Ti at the capsule escape:
   `read waits 301 (4238.7 ms)` in 10 s, the slow replay `interp 1.08`, `acquire 10.05`, `walk 2.73`,
-  the game step 8.5 ms mean against 1.1-1.7 ms with the replays on the game thread (`build-host/tmp/v0101/evidence/126/analysis.md`
+  the game step 8.5 ms mean against 1.1-1.7 ms with the replays on the game thread (`docs/port/evidence/perf/analysis.md`
   section 3). Now a picture handed over that presented ends its job, after its submit and present
   (made in that job with no submit thread) and the slot ahead, by making the next acquire's wait
   (`port/render/rd_thread.c` (`roomAhead`), `rhi_wait_present_room`: once a present, the acquire
@@ -479,7 +479,7 @@ the frame ring: `RD_FRAME_RING` 3 is enough because the frame calls wait for the
 present that did not wait for the picture before would only move the wait into the next step
 (its picture's reads still follow that picture's end): a model of the timer path with the step's
 calls a few ms into it gave the same latest step and the same sum of waits either way
-(`build-host/tmp/v098/evidence/doorwait/dw_sim.py`). What would take these waits off the game
+(`docs/port/evidence/pacing/doorwait/dw_sim.py`). What would take these waits off the game
 thread is state the walk reads in versions of its own, so the step never waits for a picture's
 reads:
 

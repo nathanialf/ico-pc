@@ -86,7 +86,7 @@ int rd_perf_rare_text(const RdPerfRareBlock *b, const RdPerfRareReplay *r, doubl
 
 /* ------------------------------------------- the pipelines new to a hang
  * The Pixel 4 XL's GPU hangs (v0.12.0's rc50, rc57 and rc58 lost the
- * device; rc42 and rc47 recovered; build-host/tmp/v01117/handbacks/LOSS3.md)
+ * device; rc42 and rc47 recovered; docs/port/evidence/android/LOSS3.md)
  * came at the first draws of pipelines made just before, in list 0 or past
  * it (rc58's hung in the pass holding lists 3 to 6, where list 0's line
  * above names nothing new).  So every pipeline a replay BINDS (rd_pipeline.c

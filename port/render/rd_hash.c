@@ -5,7 +5,7 @@
  * pipeline key up in the pipeline index (rd_pipeline.c keyHash).  Both
  * hashed with FNV-1a a byte at a time: each byte a multiply on the one
  * before, about 576 dependent cycles for a DrawCB at 4 a step
- * (build-host/tmp/v0115/design/OPENING_SPLIT.md C.2, an estimate).  Here
+ * (docs/port/evidence/opening/OPENING_SPLIT.md C.2, an estimate).  Here
  * the same bytes go 8 at a time (memcpy loads: any alignment, no aliasing),
  * each word a multiply and a shift on the one before: 18 steps for a DrawCB.
  * The hash picks a slot only; equality is still the bytes' (memcmp,

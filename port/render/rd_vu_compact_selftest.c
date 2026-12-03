@@ -6,7 +6,7 @@
  * drew 60 vertices in 110 triangle slots on a 16-row record that play made
  * anew at 512 rows, every replay's lists where the replay before left the
  * same ones, and nothing read the lists back
- * (build-host/tmp/v01116/handbacks/TRI-COMPACT.md section 3).  This one
+ * (docs/port/evidence/cull/TRI-COMPACT.md section 3).  This one
  * runs after the record's own test passed with the compute record:
  *   - the record made again at the play's size (rd_early_start_rows, as
  *     rd_vu_rec_early.c sizes it), kept for play, in host-visible memory;

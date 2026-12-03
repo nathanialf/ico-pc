@@ -1,0 +1,78 @@
+closing step: mean 9.50 ms, deviation 2.11 ms (at the end of 300 frames); PACE3 plans 11.62, PACE4 10.56
+  over frames 32-299: deviation 1.08-2.11 ms, PACE3 plan 10.6-11.6 ms (mean about 9.50)
+A: rc11, by GPU, 10 s
+ GPU 24 ms (the GPU makes 417 in 10 s)
+  pace3    presents   348 (34.8 fps), shown 300/300, held 598, misses 0 (pictures 0, over the floor 0; game 0), widened 1, back-offs 0, strict 0, lag max 4.2 ms, read waits 21, resyncs 0
+           planned by: reads 13.62, own 12.52, interp 5.11, submit 9.46, whole 13.62 (longest kept 13.62) ms on average; steps 11.62 closing / 1.32 between at the end
+  pace4    presents   392 (39.2 fps), shown 300/300, held 595, misses 0 (pictures 0, over the floor 0; game 0), widened 3, back-offs 1, strict 120, lag max 8.3 ms, read waits 48, resyncs 0
+           planned by: reads 12.84, own 11.24, interp 4.34, submit 8.74, whole 12.84 (longest kept 14.33) ms on average; steps 10.56 closing / 1.17 between at the end
+  typ+one  presents   385 (38.5 fps), shown 300/300, held 592, misses 3 (pictures 3, over the floor 2; game 0), widened 5, back-offs 1, strict 120, lag max 8.3 ms, read waits 44, resyncs 0
+           planned by: reads 12.55, own 11.23, interp 4.34, submit 8.74, whole 12.55 (longest kept 13.89) ms on average; steps 11.62 closing / 1.32 between at the end
+  max+half presents   358 (35.8 fps), shown 300/300, held 598, misses 0 (pictures 0, over the floor 0; game 0), widened 1, back-offs 0, strict 0, lag max 6.3 ms, read waits 29, resyncs 0
+           planned by: reads 13.79, own 12.55, interp 5.13, submit 9.47, whole 13.79 (longest kept 13.79) ms on average; steps 10.56 closing / 1.17 between at the end
+ GPU 25 ms (the GPU makes 400 in 10 s)
+  pace3    presents   348 (34.8 fps), shown 300/300, held 598, misses 0 (pictures 0, over the floor 0; game 0), widened 1, back-offs 0, strict 0, lag max 6.5 ms, read waits 19, resyncs 0
+           planned by: reads 13.58, own 12.52, interp 5.11, submit 9.46, whole 13.58 (longest kept 13.58) ms on average; steps 11.62 closing / 1.32 between at the end
+  pace4    presents   378 (37.8 fps), shown 300/300, held 594, misses 3 (pictures 3, over the floor 2; game 0), widened 4, back-offs 1, strict 120, lag max 5.7 ms, read waits 43, resyncs 0
+           planned by: reads 13.09, own 11.22, interp 4.33, submit 8.74, whole 13.09 (longest kept 14.50) ms on average; steps 10.56 closing / 1.17 between at the end
+  typ+one  presents   388 (38.8 fps), shown 300/300, held 597, misses 1 (pictures 1, over the floor 1; game 0), widened 2, back-offs 0, strict 0, lag max 6.8 ms, read waits 49, resyncs 0
+           planned by: reads 13.16, own 11.24, interp 4.34, submit 8.74, whole 13.16 (longest kept 14.81) ms on average; steps 11.62 closing / 1.32 between at the end
+  max+half presents   354 (35.4 fps), shown 300/300, held 597, misses 1 (pictures 1, over the floor 0; game 0), widened 1, back-offs 0, strict 0, lag max 6.9 ms, read waits 24, resyncs 0
+           planned by: reads 13.81, own 12.54, interp 5.13, submit 9.46, whole 13.81 (longest kept 13.81) ms on average; steps 10.56 closing / 1.17 between at the end
+ GPU 26 ms (the GPU makes 385 in 10 s)
+  pace3    presents   340 (34.0 fps), shown 300/300, held 600, misses 0 (pictures 0, over the floor 0; game 0), widened 0, back-offs 0, strict 0, lag max 3.5 ms, read waits 16, resyncs 0
+           planned by: reads 13.76, own 12.51, interp 5.10, submit 9.49, whole 13.76 (longest kept 13.76) ms on average; steps 11.62 closing / 1.32 between at the end
+  pace4    presents   383 (38.3 fps), shown 300/300, held 597, misses 2 (pictures 2, over the floor 0; game 0), widened 1, back-offs 0, strict 0, lag max 6.7 ms, read waits 35, resyncs 0
+           planned by: reads 13.06, own 11.23, interp 4.33, submit 8.74, whole 13.06 (longest kept 14.57) ms on average; steps 10.56 closing / 1.17 between at the end
+  typ+one  presents   377 (37.7 fps), shown 300/300, held 599, misses 0 (pictures 0, over the floor 0; game 0), widened 1, back-offs 0, strict 0, lag max 5.7 ms, read waits 29, resyncs 0
+           planned by: reads 12.83, own 11.22, interp 4.33, submit 8.74, whole 12.83 (longest kept 14.23) ms on average; steps 11.62 closing / 1.32 between at the end
+  max+half presents   353 (35.3 fps), shown 300/300, held 600, misses 0 (pictures 0, over the floor 0; game 0), widened 0, back-offs 0, strict 0, lag max 5.7 ms, read waits 24, resyncs 0
+           planned by: reads 13.72, own 12.54, interp 5.12, submit 9.46, whole 13.72 (longest kept 13.72) ms on average; steps 10.56 closing / 1.17 between at the end
+A2: GPU 25 ms, the PowerVR back-pressure (depth 1)
+  pace3    presents   317 (31.7 fps), shown 300/300, held 598, misses 0 (pictures 0, over the floor 0; game 0), widened 1, back-offs 0, strict 0, lag max 6.5 ms, read waits 7, resyncs 0
+           planned by: reads 13.04, own 12.52, interp 5.11, submit 10.85, whole 13.04 (longest kept 13.04) ms on average; steps 11.62 closing / 1.32 between at the end
+  pace4    presents   320 (32.0 fps), shown 300/300, held 598, misses 0 (pictures 0, over the floor 0; game 0), widened 1, back-offs 0, strict 0, lag max 6.3 ms, read waits 9, resyncs 0
+           planned by: reads 11.61, own 11.22, interp 4.33, submit 9.89, whole 11.61 (longest kept 12.99) ms on average; steps 10.56 closing / 1.17 between at the end
+B: rc11 over 100 s: presents and steps at the whole period per 10 s block, the misses
+ GPU 24 ms
+  pace3    presents  3482 (34.8 fps), shown 3000/3000, held 5998, misses 0 (pictures 0, over the floor 0; game 0), widened 1, back-offs 0, strict 0, lag max 4.2 ms, read waits 251, resyncs 0
+           planned by: reads 13.58, own 12.50, interp 5.10, submit 9.49, whole 13.58 (longest kept 13.58) ms on average; steps 10.17 closing / 1.32 between at the end
+           per block (presents, strict) [(348, 0), (348, 0), (349, 0), (347, 0), (348, 0), (349, 0), (346, 0), (350, 0), (348, 0), (349, 0)]
+           misses of the pictures: 0 under 2 ms (nothing changed), 1 over it (the margin widened), 0 back-offs; the latest 0.0 ms past its period
+  pace4    presents  4098 (41.0 fps), shown 3000/3000, held 5981, misses 14 (pictures 14, over the floor 7; game 0), widened 10, back-offs 1, strict 120, lag max 8.3 ms, read waits 559, resyncs 0
+           planned by: reads 13.01, own 11.24, interp 4.34, submit 8.74, whole 13.01 (longest kept 14.47) ms on average; steps 9.54 closing / 1.17 between at the end
+           per block (presents, strict) [(392, 120), (412, 0), (412, 0), (412, 0), (411, 0), (412, 0), (412, 0), (412, 0), (411, 0), (412, 0)]
+           misses of the pictures: 8 under 2 ms (nothing changed), 10 over it (the margin widened), 1 back-offs; the latest 2.8 ms past its period
+ GPU 25 ms
+  pace3    presents  3435 (34.4 fps), shown 3000/3000, held 5998, misses 0 (pictures 0, over the floor 0; game 0), widened 1, back-offs 0, strict 0, lag max 6.5 ms, read waits 204, resyncs 0
+           planned by: reads 13.70, own 12.51, interp 5.11, submit 9.49, whole 13.70 (longest kept 13.70) ms on average; steps 10.17 closing / 1.32 between at the end
+           per block (presents, strict) [(348, 0), (342, 0), (342, 0), (344, 0), (344, 0), (343, 0), (343, 0), (345, 0), (342, 0), (342, 0)]
+           misses of the pictures: 0 under 2 ms (nothing changed), 1 over it (the margin widened), 0 back-offs; the latest 0.0 ms past its period
+  pace4    presents  3947 (39.5 fps), shown 3000/3000, held 5975, misses 22 (pictures 22, over the floor 8; game 0), widened 10, back-offs 1, strict 120, lag max 7.0 ms, read waits 553, resyncs 0
+           planned by: reads 13.32, own 11.24, interp 4.34, submit 8.74, whole 13.32 (longest kept 14.82) ms on average; steps 9.54 closing / 1.17 between at the end
+           per block (presents, strict) [(378, 120), (395, 0), (396, 0), (397, 0), (397, 0), (397, 0), (396, 0), (397, 0), (397, 0), (397, 0)]
+           misses of the pictures: 14 under 2 ms (nothing changed), 10 over it (the margin widened), 1 back-offs; the latest 3.5 ms past its period
+ GPU 26 ms
+  pace3    presents  3429 (34.3 fps), shown 3000/3000, held 6000, misses 0 (pictures 0, over the floor 0; game 0), widened 0, back-offs 0, strict 0, lag max 3.5 ms, read waits 169, resyncs 0
+           planned by: reads 13.67, own 12.51, interp 5.10, submit 9.49, whole 13.67 (longest kept 13.67) ms on average; steps 10.17 closing / 1.32 between at the end
+           per block (presents, strict) [(340, 0), (344, 0), (342, 0), (343, 0), (344, 0), (343, 0), (343, 0), (343, 0), (343, 0), (344, 0)]
+           misses of the pictures: 0 under 2 ms (nothing changed), 0 over it (the margin widened), 0 back-offs; the latest 0.0 ms past its period
+  pace4    presents  3814 (38.1 fps), shown 3000/3000, held 5997, misses 2 (pictures 2, over the floor 0; game 0), widened 1, back-offs 0, strict 0, lag max 6.7 ms, read waits 372, resyncs 0
+           planned by: reads 13.33, own 11.24, interp 4.34, submit 8.74, whole 13.33 (longest kept 14.43) ms on average; steps 9.54 closing / 1.17 between at the end
+           per block (presents, strict) [(383, 0), (381, 0), (382, 0), (381, 0), (381, 0), (381, 0), (382, 0), (381, 0), (381, 0), (381, 0)]
+           misses of the pictures: 2 under 2 ms (nothing changed), 1 over it (the margin widened), 0 back-offs; the latest 1.3 ms past its period
+C: the step between calling the renderer too (the rule must hold anyway), GPU 25 ms
+  pace3    presents   341 (34.1 fps), shown 300/300, held 596, misses 1 (pictures 1, over the floor 0; game 0), widened 2, back-offs 0, strict 0, lag max 10.5 ms, read waits 236, resyncs 0
+           planned by: reads 13.55, own 12.50, interp 5.10, submit 9.48, whole 13.55 (longest kept 13.55) ms on average; steps 11.62 closing / 1.32 between at the end
+  pace4    presents   397 (39.7 fps), shown 300/300, held 597, misses 0 (pictures 0, over the floor 0; game 0), widened 2, back-offs 0, strict 0, lag max 12.0 ms, read waits 280, resyncs 0
+           planned by: reads 13.25, own 11.23, interp 4.34, submit 8.74, whole 13.25 (longest kept 14.69) ms on average; steps 10.56 closing / 1.17 between at the end
+E: the lag (a step start past its due time, ms), steps 3000-3039, GPU 25 ms; the sound leads the game by up to 120 ms
+  pace3: 0.0/0.0 0.0/0.0 0.0/0.0 0.0/0.0 0.0/0.0 0.0/0.0 0.0/0.0 0.0/0.0 0.0/0.0 0.0/0.0 0.0/0.0 0.5/0.0 0.0/0.0 0.0/0.0 0.0/0.0 0.0/0.0 0.0/0.0 0.4/0.0 0.0/0.0 0.0/0.0
+         the longest 6.5 ms in 100 s (after the first second)
+  pace4: 0.5/0.0 0.0/0.0 0.0/0.0 0.0/0.0 0.0/0.0 7.0/0.0 0.0/0.0 0.0/0.0 0.0/0.0 0.0/0.0 0.0/0.0 0.0/0.0 0.0/0.0 0.0/0.0 0.6/0.0 0.0/0.0 0.0/0.0 0.0/0.0 0.0/0.0 0.0/0.0
+         the longest 7.0 ms in 100 s (after the first second)
+D: the CPU side alone (GPU 8 ms)
+  pace3    presents   356 (35.6 fps), shown 300/300, held 598, misses 0 (pictures 0, over the floor 0; game 0), widened 1, back-offs 0, strict 0, lag max 4.6 ms, read waits 25, resyncs 0
+           planned by: reads 13.53, own 12.55, interp 5.13, submit 9.47, whole 13.53 (longest kept 13.53) ms on average; steps 11.62 closing / 1.32 between at the end
+  pace4    presents   491 (49.1 fps), shown 300/300, held 593, misses 0 (pictures 0, over the floor 0; game 0), widened 2, back-offs 0, strict 0, lag max 6.8 ms, read waits 82, resyncs 0
+           planned by: reads 12.87, own 11.23, interp 4.34, submit 8.75, whole 12.87 (longest kept 14.51) ms on average; steps 10.56 closing / 1.17 between at the end

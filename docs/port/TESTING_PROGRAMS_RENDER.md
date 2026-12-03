@@ -1167,7 +1167,7 @@ default, is tested by `vu1`, `rd_native` (`checkStripCamera`), `rd_region_stats`
   presents are the same bytes held and redrawn. A moving tick (the tick before, then the tick): present 0
   the same bytes both ways, and every pixel of present 1's SCENE that differs lies within 128
   texels of the glow's mask (WORK2 not at its fill level, either run's) (with Python and Pillow).
-  `build-host/tmp/v094/after/v2-ab.sh` is the A/B over more pairs (statistics, crops, the region
+  `docs/port/evidence/perf/v2-ab.sh` is the A/B over more pairs (statistics, crops, the region
   at 32, 64 and 128 texels, lavapipe timings).
 - `rd_replay_tool_save_blended.cmake`: the blended present's frame F12 saves
   (`rd_dump_blended_arm`) replays alone as drawn: `rd_replay_tool CUR --interp T PREV

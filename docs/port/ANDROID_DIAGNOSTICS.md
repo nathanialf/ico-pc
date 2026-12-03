@@ -2036,8 +2036,8 @@ finished nothing, did it not begin the stalled replay, or did it run part of it,
 again? The second is the driver's reset and replay of the work in flight that the section above
 ranks first; the first puts the cause outside the replay. Each answer is a line of its own.
 
-What the two reporter logs settle (build-host/tmp/v0113/evidence/123/ico-pc-20261110.log, the latest;
-build-host/tmp/v0112/evidence/123/ico-pc-v0111.log, the run before):
+What the two reporter logs settle (the latest, of 2026-11-10, and the run before it; the logs are
+not in the repository, the numbers below are quoted from them):
 
 - **Nothing in the stalled replay's own work differs from its neighbours'.** Every one of the eight
   stalls (785, 1572, 2021, 3097, 3242, 5289, 5639; the run before's 2994) is in stage 12, and each stalled
@@ -2663,8 +2663,7 @@ visible (run time 40.1 s)`, and the window's, in [DISPLAY.md](DISPLAY.md#the-sta
 
 What the issue 123 tablet's logs (Adreno 740, Qualcomm's driver 512.676; the newest with 12 stalls
 in 308 s) and issue 211's (Adreno 710, 512.800) say together, and the attempt that follows from
-them. The analysis with every row is `build-host/tmp/v0116/design/ADRENO123_v0116.md` (not in the
-repository).
+them. The analysis with every row is `docs/port/evidence/android/ADRENO123_v0116.md`.
 
 - **The stall's length fits the kernel driver's hardware hang detector.** Qualcomm's kernel GPU
   driver arms the hang interrupt on the Adreno 7xx with `hang_detect_cycles = 0xcfffff`, units of

@@ -346,12 +346,12 @@ static void testOtherBackends(void)
  * (port/platform/window_host.c log_summary through diag_host.c
  * ico_diag_set_summary) holds at most SUMMARY_MAX_BYTES - 1 bytes
  * (diag_host.c: 2048); its longest known line, the issue 123 tablet's of
- * v0.11.6 (build-host/tmp/v0117/evidence/123/ico-pc.log:429, 1827 bytes with
+ * v0.11.6 (that log's line 429, not in the repo, 1827 bytes with
  * the 17 of "ico_pc: summary: "), held 1810 before the table's clause.  The
  * GPU's name and driver text are in it once each: a device whose name or
  * text is longer than the tablet's grows the line by the difference.  So the
  * longest summary is 1810, plus the longest name and driver text of every
- * logged device (build-host/tmp/v0116/design/DEVICES.md, the strings from
+ * logged device (docs/port/evidence/android/DEVICES.md, the strings from
  * their logs) over the tablet's, plus "; " and the clause with every row of
  * the table in force; it must leave SUMMARY_MARGIN bytes.  The header that
  * names the rows (every row, the longest name and version) must fit the

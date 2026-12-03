@@ -1,0 +1,18 @@
+O closing tenths [20, 52, 28, 23, 42, 33, 50, 41, 32, 41, 25, 31, 30, 30, 25, 32] between [5, 8, 6, 10]
+E closing tenths [19, 119, 43, 28, 88, 59, 113, 86, 56, 84, 36, 54, 51, 50, 36, 57] between [3, 5, 4, 4]
+X closing tenths [69, 125, 83, 74, 108, 92, 122, 107, 90, 106, 79, 89, 87, 87, 79, 91] between [3, 5, 4, 4]
+  O as run: presents 460, held 599, asks 749, byNext 537, byAfter 50, fenceBefore 747, misses 0, pictures 0, overFloor 0, strict 0, backoffs 0, lateMax 0, missMax 0, shown 300/300, resyncs 0, overrun 12
+  O now: presents 671, held 541, asks 1104, byNext 534, byAfter 0, fenceBefore 0, misses 0, pictures 0, overFloor 0, strict 0, backoffs 0, lateMax 11630876, missMax 0, shown 300/300, resyncs 0, overrun 7
+  E as run: presents 451, held 599, asks 735, byNext 582, byAfter 0, fenceBefore 733, misses 0, pictures 0, overFloor 0, strict 0, backoffs 0, lateMax 0, missMax 0, shown 300/300, resyncs 0, overrun 17
+  E now: presents 653, held 549, asks 1148, byNext 546, byAfter 0, fenceBefore 0, misses 6, pictures 6, overFloor 3, strict 120, backoffs 1, lateMax 11419131, missMax 6635798, shown 300/300, resyncs 0, overrun 3
+  X as run: presents 302, held 600, asks 583, byNext 580, byAfter 0, fenceBefore 580, misses 0, pictures 0, overFloor 0, strict 0, backoffs 0, lateMax 0, missMax 0, shown 300/300, resyncs 0, overrun 20
+  X now: presents 545, held 586, asks 928, byNext 581, byAfter 0, fenceBefore 0, misses 3, pictures 3, overFloor 1, strict 0, backoffs 0, lateMax 8647545, missMax 4464212, shown 300/300, resyncs 0, overrun 5
+  O alternating as run: presents 460, held 599, asks 748, byNext 541, byAfter 46, fenceBefore 746, misses 0, pictures 0, overFloor 0, strict 0, backoffs 0, lateMax 0, missMax 0, shown 300/300, resyncs 0, overrun 12
+  O alternating now: presents 633, held 528, asks 1004, byNext 514, byAfter 0, fenceBefore 0, misses 6, pictures 6, overFloor 2, strict 0, backoffs 0, lateMax 17355125, missMax 4845364, shown 300/300, resyncs 0, overrun 14
+  O 100 s now: presents 6725, held 5486, asks 11139, byNext 5469, byAfter 0, fenceBefore 0, misses 0, pictures 0, overFloor 0, strict 0, backoffs 0, lateMax 12180877, missMax 0, shown 3000/3000, resyncs 0, overrun 17, blocks [(671, 0), (673, 0), (673, 0), (672, 0), (673, 0), (673, 0), (673, 0), (673, 0), (673, 0), (671, 0)]
+  rc12 A as run: presents 302, held 599, asks 600, byNext 598, byAfter 0, fenceBefore 597, misses 0, pictures 0, overFloor 0, strict 0, backoffs 0, lateMax 0, missMax 0, shown 300/300, resyncs 0, overrun 1
+  rc12 A now: presents 431, held 584, asks 740, byNext 584, byAfter 0, fenceBefore 0, misses 2, pictures 2, overFloor 0, strict 0, backoffs 0, lateMax 7833334, missMax 850001, shown 300/300, resyncs 0, overrun 0
+  rc12 B as run: presents 302, held 599, asks 572, byNext 568, byAfter 0, fenceBefore 569, misses 0, pictures 0, overFloor 0, strict 0, backoffs 0, lateMax 0, missMax 0, shown 300/300, resyncs 0, overrun 31
+  rc12 B now: presents 458, held 591, asks 801, byNext 588, byAfter 0, fenceBefore 0, misses 0, pictures 0, overFloor 0, strict 0, backoffs 0, lateMax 5287440, missMax 0, shown 300/300, resyncs 0, overrun 3
+  rc12 C as run: presents 301, held 599, asks 579, byNext 577, byAfter 0, fenceBefore 577, misses 0, pictures 0, overFloor 0, strict 0, backoffs 0, lateMax 0, missMax 0, shown 300/300, resyncs 0, overrun 22
+  rc12 C now: presents 339, held 592, asks 627, byNext 549, byAfter 34, fenceBefore 0, misses 2, pictures 2, overFloor 0, strict 120, backoffs 1, lateMax 5680884, missMax 1697551, shown 300/300, resyncs 0, overrun 9

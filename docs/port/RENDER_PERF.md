@@ -678,7 +678,7 @@ the title menu at 10 ms (`list 3 SCENE 7 draws 2.00`, `glow WORK2 1 draw 1.23`, 
 draw 1.16`, `list 0 136 draws 1.06`, the present 0.97). The lists' and effects' times overlap (list
 8 is the aura; a pass's time carries the tile work of the draws before it), so the passes are the
 measure. Replayed on lavapipe at the phone's profile (its F12 dump of that room,
-`build-host/tmp/v098/evidence/gpuround/accounting-heavy.csv` on the maintainer's machine: each
+`docs/port/evidence/perf/accounting-heavy.csv`: each
 pass's draws, loads and stores), the room moves about 240 MB a picture through the tiles: list 0's
 pass stores SCENE's colour and depth (20 MB), the volumes' pass loaded and stored the depth again
 (23 MB), the pass after the shadow count loads and stores colour and depth (41 MB) and holds the
@@ -724,7 +724,7 @@ Measured or worked out, not done:
   `gs_z_to_depth`), and no linear scale both keeps 1 GS unit below 2^24 and reaches the near
   geometry and the UI band (the homogeneous clip form needs it linear). Measured on lavapipe with
   the existing fallback (`ICO_VK_FAKE_D24S8=1`, main's replay tool against the stored pass dumps
-  of the corpus, `build-host/tmp/v098/evidence/cheap/ab.sh d24`): at Original 4:3, 25 of 30 dumps
+  of the corpus, `docs/port/evidence/perf/ab.sh d24`): at Original 4:3, 25 of 30 dumps
   change, SCENE on 0.002 to 0.17 % of its pixels by up to 214 levels, DISPLAY up to 120 (objects
   showing through what should hide them, the Z test's outcome turned); at the PowerVR phone's
   Resolution Auto (its profile's fakes, the eight wide dumps) the present on 0.007 to 0.04 % of its
@@ -751,7 +751,7 @@ Measured or worked out, not done:
   fog's local path the fill ended the scene's pass for its two copies and began it again with
   SCENE's colour and depth loaded. The PowerVR phone's perf CSV (`[dev] perf_passes`), Resolution
   Auto, SCENE 2366 x 1080, 2079 replays with the fill
-  (`build-host/tmp/v098/evidence/perf/crack-pass-summary.py`): list 3's last SCENE pass 2.08 ms
+  (`docs/port/evidence/perf/crack-pass-summary.py`): list 3's last SCENE pass 2.08 ms
   median, the copies (`snapshot`) 1.10 ms, the pass begun again (labelled `fog`: the fill, the fog
   and lists 4-6, 32 draws median) 4.10 ms; the break added the store of colour and depth at list
   3's end (10.2 + 20.4 MB at 8 bytes a depth texel), the copies (61 MB read and written) and the
@@ -767,7 +767,7 @@ Measured or worked out, not done:
   float output, which the Vulkan specification lets round to either neighbour, so it is taken
   only where a start-up self-test of all 256 levels passes on the device itself, else the copy stays
   ([The crack fill's snapshot by the swap](RENDER_POST.md#the-crack-fills-snapshot-by-the-swap)).
-  `build-host/tmp/v098/evidence/perf/crack-pass.sh` measures the pass structure with and without
+  `docs/port/evidence/perf/crack-pass.sh` measures the pass structure with and without
   the fill on lavapipe under the PowerVR and the Qualcomm-driver profiles.
 - **The crack fill in list 11's pass** (the same bytes,
   [RENDER_POST.md](RENDER_POST.md#the-crack-fill-in-list-11s-pass)). The PowerVR phone's title
@@ -964,7 +964,8 @@ depth hid is at least 15 % of the list-0 draws and 10 % of the list-0 triangles 
 dumps and leaving those commands out takes at least 10 % off list 0's GPU time, with every compared
 pass dump identical. The report, a row a dump and setting with the medians and the verdict, is
 written beside the run's logs (`--out`, by default under
-`build-host/tmp/<release>/evidence/perf/occlusion.md` on the maintainer's machine).
+`build-host/tmp/<release>/evidence/perf/occlusion.md` on the maintainer's machine; the corpus
+run's report below is `docs/port/evidence/cull/occlusion.md`).
 
 **What it found.** The corpus run (33 dumps of the list, each
 at both settings: 66 rows, every one timed and every compared pass dump identical) failed the gate
