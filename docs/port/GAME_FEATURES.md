@@ -1464,7 +1464,7 @@ has.
   floor (y 0, attribute 0, x -6922..3621, z -1662..8549; the collision spans y -5005..0). The
   August and June 2001 discs have neither room. The floors under every candidate point on the
   five discs with the rooms, the same on each (European, North American, Japanese, Korean and
-  Asian): `docs/port/evidence/rooms/rooms-every-disc.txt` (read from the ISOs' packs:
+  Asian) are what `docs/port/evidence/rooms/rooms.py` prints from a disc (read from the ISOs' packs:
   the arena's `object/sdf/st13b/collis/st13b.cl`, 129 floors; the climbing room's
   `object/sdf/8test/collis/st08a.cl`, 270 floors; the North American disc's model records are
   268 bytes, as the August 2001 disc's).
@@ -1551,8 +1551,8 @@ has.
   and returns on before the walk, so he stands where the room puts him. Its thin side zone 47 (centre (1847, -1355, -534), half (475, 635, 85)) has the same
   box and a floor at y -1221 (attribute 0x4), 103 lower; the floor plan decides for group 20. The
   zones and the floors under their centres, on the European disc:
-  `docs/port/evidence/rooms/camera-zones.txt` (from the two camera set files and the two
-  collision files, the floors cast as `docs/port/evidence/rooms/rooms.py` casts them). Lines:
+  the table `docs/port/evidence/rooms/rooms.py` prints from a disc (from the two camera set files and
+  the two collision files). Lines:
   `unused: <room>: the start is inside camera zone G of N (centre (x, y, z))`; `unused: <room>: the
   game's no-entrance point (x, y, z) is outside every camera zone (the lowest zone's centre Y above
   it, or below it when a zone lies below the start; its root M above its floor there | no floor

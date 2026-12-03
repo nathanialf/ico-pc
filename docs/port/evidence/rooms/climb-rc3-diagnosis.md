@@ -15,7 +15,7 @@ The code alone does not explain the report. Read end to end, the rc3 code should
 2. **Mode 4 (camera) with the move done:** he stands on the ramp inside zone 20. The camera sits at pin 89, 460 above him, looking 37 degrees down from 770 away. The line of sight is clear of collision floors, but the models were not read. "No character" would need him hidden or not drawn; no code for that was found.
 3. **Mode 3 (put back):** I found nothing that writes his position after the move. The rc1 picture (the boy at the origin) would match the report exactly.
 4. **Mode 5 (the move never ran):** each early return is ruled out by the code (below).
-5. **Mode 2 (the probe from the box top hits another polygon):** ruled out. The game's block grid, floor list and test, re-done offline, give floor 63 at y -1323.67, the same as camera-zones.txt.
+5. **Mode 2 (the probe from the box top hits another polygon):** ruled out. The game's block grid, floor list and test, re-done offline, give floor 63 at y -1323.67, the same as the table `rooms.py` prints.
 
 The rc3 log separates all five. The table at the end gives the lines each mode would write.
 
@@ -68,11 +68,11 @@ The rc3 log separates all five. The table at the end gives the lines each mode w
 
 - `GetLowerPlaneCollision` → `ClipFloor` mode 12 → `_Clip` (`fieldCollision.c:1178-1305`) walks `colObjList`.
   - The list is rebuilt at the end of `InitIcoMisc` (`icoMisc.c:805`) and every Main tick (`main.c:516`). It holds objects with colData, active, labelType 1 and `disp != 0`; disp is 1 from DObj init (`DObj.c:450`, `:486`).
-  - The room's only collision is model 1140 (`8test/collis/st08a.cl`) at the origin, unrotated (`rooms-every-disc.txt:14`).
+  - The room's only collision is model 1140 (`8test/collis/st08a.cl`) at the origin, unrotated (the table `rooms.py` prints from a disc).
 - The floor test needs no actor context: `_clipF` (`:1024-1046`) over `makeCollisionBlockTable` (`:668-756`), a 2D 512-unit grid from the file's origin (-6922.39, 0, -1662.4).
   - For a vertical ray: one block, (1111, 81) → block 111. Its 16 floors include 63 (`floors111.h`).
   - Only upward-facing floors (`backFace` 0), the nearest hit (the end point shrinks with each hit), and the same crossing test as rooms.py (`FloorPointInside` `:539-570`).
-- Result: floor 63 at y -1323.67, normal (0.392, -0.905, -0.165), attr 0. That is the camera-zones.txt value, in both the Python emulation and the PS2-arithmetic harness. No wall, ceiling or backface can be returned.
+- Result: floor 63 at y -1323.67, normal (0.392, -0.905, -0.165), attr 0. That is the value in the table `rooms.py` prints, in both the Python emulation and the PS2-arithmetic harness. No wall, ceiling or backface can be returned.
 
 ## Mode 3: the position overwritten after the move
 

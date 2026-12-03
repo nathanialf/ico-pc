@@ -9,7 +9,7 @@ I found 23 distinct GPU/driver combinations in the evidence logs, plus several i
 
 | ID | Device / GPU | Driver, Vulkan | OS | Issue(s) | Newest | Log |
 |---|---|---|---|---|---|---|
-| M1 | moto g24 power, Mali-G52 MC2 | r32p1 (32.1.0), 1.1.177 | Android 14 | 179, 164, 173 | v0.11.5 | `/tmp/claude-1005/-primary-dev-ico-pc/81673724-4ae3-41d9-84b5-ed34783cdb04/scratchpad/i179-v0115/ico-pc.log` |
+| M1 | moto g24 power, Mali-G52 MC2 | r32p1 (32.1.0), 1.1.177 | Android 14 | 179, 164, 173 | v0.11.5 | the reporter's v0.11.5 log (not in the repo) |
 | M2 | Galaxy A12, Mali-G52 (13b5:72120000) | r38p1, 1.3.213 | Android | 95 | v0.7.8 | `evidence-v079/95/log4-v078.log` (also `issue-drafts/issue-95/ico-pc.log`) |
 | Q1 | Adreno 740 tablet (3048x2032, 120 Hz) | Qualcomm 512.676, 1.3.128 | Android | 123, 128, 107, 93, 193, 144 | v0.11.4 | `v0115/evidence/123/ico-pc.log` |
 | Q2 | Adreno 740 console | Qualcomm, 1.3.128 | Android | 161 | v0.9.5 | `v096/evidence/161/ico-pc.log` |

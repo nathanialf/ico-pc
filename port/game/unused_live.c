@@ -417,7 +417,7 @@ static float rootHeight(GObj *self)
    point lies inside its zone 0 (world centre (-375, 50, 0)); every one of
    the climbing room's 51 zones lies 1355 to 4980 above its big floor, so
    from the origin the camera never finds him
-   (docs/port/evidence/rooms/camera-zones.txt).  Once per room,
+   (docs/port/evidence/rooms/rooms.py prints them).  Once per room,
    as soon as the boy is up: a root inside a zone is left; otherwise the
    boy (and the girl when she is up) goes to the lowest zone (its box's
    bottom nearest the big floor) whose centre has a floor inside the box,

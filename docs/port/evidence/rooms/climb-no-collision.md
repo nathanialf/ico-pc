@@ -149,7 +149,7 @@ The answer to "perhaps it's intended to be broken?": the room's main model was s
 
 **What the fix gives:**
 - The creation-time fit of the boy, who is created after the carrier, finds the big floor at the origin (y 0, drop 0).
-- ROOMS3's zone move then finds zone 20's ramp, floor 63 at y -1323.67, from the box top y -1990 (`camera-zones.txt`, `climb-rc3-diagnosis.md` mode 2). It puts the root at the floor minus the skeleton's root height.
+- ROOMS3's zone move then finds zone 20's ramp, floor 63 at y -1323.67, from the box top y -1990 (the table `rooms.py` prints, `climb-rc3-diagnosis.md` mode 2). It puts the root at the floor minus the skeleton's root height.
 - The ramp is drawn: 15 vertices of `st08a_p3` lie within 3 of floor 63's plane inside its box, and 83 lie within 300 of (1111, -1324, 81) (`verts.txt`).
 
 ## The test
