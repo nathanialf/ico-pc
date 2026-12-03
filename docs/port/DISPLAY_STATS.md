@@ -25,7 +25,14 @@ uncapped: pictures as made (2 in flight at most[, the GPU's time would pace them
 measures ([Further presents and the game step](DISPLAY.md#further-presents-and-the-game-step)), and
 `lowest not held` when it was unbound all block: the allowance now and its lowest in the block, the
 in-between presents it refused, its drops and climbs and the climbs its GPU gate refused in the
-block (the timer path's; under the lock every climb is a probe, none refused); then `GPU span G ms
+block (the timer path's; under the lock every climb is a probe, none refused), and on the paced
+timer path (not as made) `; the balance halved by H steps late, W steps past their due time by the
+wake alone (at most M ms)` before the closing parenthesis: the steps that ended past their due
+time by more than the pacer's wake and less than half a period and halved a balance in hand, and
+the steps past it by the wake alone (0.5 ms at most, `PACE_STEP_WAKE_NS`), taken as on time, with
+the latest of them ([the wake](DISPLAY.md#the-present-allowance)); a block of 600 steps that slept
+to their due times reads about 600 of them and 0 halvings, and halvings in every block mean the
+device's wake runs past 0.5 ms or the presents make the steps late; then `GPU span G ms
 (the median of the last 8 timed replays)`, the median of the last 8 timed presented replays' GPU time (`perf_drain`,
 `pace_hist_add`) that the timer path's climb gate, the paced budget and the step rule's pipe read,
 not the block's mean: it is the value at the block's end, so a block that ends on a stage's loading

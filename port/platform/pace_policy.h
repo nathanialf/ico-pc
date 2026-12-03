@@ -192,7 +192,12 @@ int pace_gpu_gap_text(const PaceGpuGap *g, char *out, unsigned len);
  * the latency bound.  At the step's end (pace_budget_step)
  *     balance' = clamp(balanceNs - presents * gpuNs + periodNs, -periodNs, max(periodNs, gpuNs)),
  * 0 after a late step (as above: half a period or more, not excused), a
- * positive one halved by a step that ended past its due time by less.  No
+ * positive one halved by a step that ended past its due time by less, and
+ * by more than the pacer's wake (PACE_STEP_WAKE_NS): the window reads the
+ * clock after its sleep to the due time, so every step that slept ends a
+ * little past it, and a balance halved by every wake stayed at (3P - 2G) / 3
+ * at most, under the G - P an in-between needs from G = 6P / 5 (20 ms) on:
+ * the game's 30 a second at any picture time from 20 ms to 33 ms.  No
  * step term: the simulation step runs while the GPU draws.  So the presents
  * average periodNs / gpuNs a step, the GPU's own pace, with a game frame
  * every two steps: 12 ms pictures 83 a second (1,1,2 a step), 9 ms 111,
@@ -265,7 +270,11 @@ typedef struct PaceBudget {
                              with a GPU time (PACE_PACED_HIGH: not held; PACE_PACED_UNKNOWN) */
     unsigned pacedChanges; /* the changes of pacedTenths (the caller's event line) */
     unsigned discExcused;  /* late steps excused by the step's disc wait (the rule above) */
-    unsigned asMade;       /* the window's: vsync off and uncapped, pictures as made
+    unsigned halved;       /* paced: steps that halved the balance, since the block's start */
+    unsigned wakeOnly;     /* paced: steps past their due time by PACE_STEP_WAKE_NS at most (on
+                              time), since the block's start; wakeMaxNs the most of them */
+    uint64_t wakeMaxNs;
+    unsigned asMade; /* the window's: vsync off and uncapped, pictures as made
                               (pace_rt_as_made): the allowance gates nothing, a
                               measurement; the pictures in flight at most (0: not) */
 } PaceBudget;
@@ -314,7 +323,7 @@ void pace_budget_present(PaceBudget *b, bool newFrame);
 bool pace_budget_step(PaceBudget *b, uint64_t lateNs, uint64_t periodNs, uint64_t refreshNs,
                       uint64_t displayWaitNs, uint64_t gpuNs, uint64_t stepNs, uint64_t discWaitNs);
 
-/* A new 10 s block: lowest = allow, lateMaxNs = 0. */
+/* A new 10 s block: lowest = allow, lateMaxNs, halved, wakeOnly and wakeMaxNs 0. */
 void pace_budget_block(PaceBudget *b);
 
 /* The allowance's event lines (window_host.c budget_lines writes them,
@@ -372,7 +381,8 @@ int pace_budget_event_text(const PaceBudget *b, int kind, const PaceBudgetWaits 
 
 /* The 10 s line's allowance part: "; presents held to A a step|presents
  * paced to N.N a step|presents not held (lowest L|not held, R refused, D
- * drops, C climbs, climbs refused X); GPU span|busy G ms a timed
+ * drops, C climbs, climbs refused X[; the balance halved by H steps late,
+ * W steps past their due time by the wake alone (at most M ms)]); GPU span|busy G ms a timed
  * replay|noGpu" with the block's counts (the totals less the given ones at
  * its start) and the GPU time (0: not known, noGpu said instead): the
  * median of the last 8 timed presented replays (window_host.c perf_drain),
@@ -381,7 +391,9 @@ int pace_budget_event_text(const PaceBudget *b, int kind, const PaceBudgetWaits 
  * PACE_PACED_HIGH.  With asMade set, "; vsync off, uncapped: pictures as
  * made (N in flight at most[, the GPU's time would pace them to N.N a
  * step]) (...)": the allowance refused nothing and is only measured.  The
- * length written, as snprintf. */
+ * bracketed part paced and not as made: the block's halvings of the
+ * balance and its steps late by the wake alone, taken as on time
+ * (pace_budget_step).  The length written, as snprintf. */
 int pace_budget_block_text(const PaceBudget *b, unsigned refusedAt, unsigned dropsAt,
                            unsigned climbsAt, unsigned climbRefusalsAt, uint64_t gpuNs,
                            bool gpuIsSpan, const char *noGpu, char *out, unsigned size);
@@ -1282,8 +1294,10 @@ bool pace_step_est_frame(PaceStepEst *e, uint64_t tickNs);
  * the later of its due time and the step before's end (a step that ran late
  * carries its lateness into the next start: the game's, not the
  * pictures'), less PACE_STEP_WAKE_NS (the pacer's wake from its sleep to
- * the due time and the pump: 0.1 ms in a PowerVR phone's log, not a
- * picture's); 0 when not past them */
+ * the due time and the pump: 0.1 ms in a PowerVR phone's log, 0.03 to
+ * 0.25 ms in a Pixel 4 XL's, not a picture's); 0 when not past them.  The
+ * paced balance takes a step late by no more than it as on time
+ * (pace_budget_step) */
 #define PACE_STEP_WAKE_NS 500000ull
 uint64_t pace_step_start_late(uint64_t startNs, uint64_t dueNs, uint64_t prevEndNs);
 

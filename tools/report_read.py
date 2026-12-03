@@ -22,7 +22,10 @@ folder or one bare log.  The tool prints, in this order:
                   interval
   4. rate         per 10 s block: the shown rate against the rate the
                   picture's CPU and GPU times allow, min(rate in force,
-                  1000 / max(G, C)); a block under 0.9 of it is marked
+                  1000 / max(G, C)); a block under 0.9 of it is marked;
+                  the rules that held the in-betweens (the allowance's
+                  refusals, the idle asks not idle by the deadline, the
+                  balance's halvings, the steps late by the wake alone)
   5. stages       the slowest stages
   6. stalls       the `window: stall:` lines by kind and the stall classes
   7. gameplay     the game's event journal and its values lines, when present
@@ -264,6 +267,13 @@ R_RANKED = re.compile(r"^window: perf ranked: (.*?): ([\d.]+) of ([\d.]+) fps \(
 R_REPLAYS = re.compile(r"^window: (\d+) replays: CPU ([\d.]+) ms \(max ([\d.]+)\): (.*)$")
 R_REPL_GPU = re.compile(r"; GPU ([\d.]+) ms \(max ([\d.]+)\)")
 R_INFORCE = re.compile(r"of the ([\d.]+) a second in force")
+# the presents line's allowance part (pace_budget_block_text): the in-betweens it refused, and
+# while paced the balance's halvings and the steps late by the pacer's wake alone (on time)
+R_BUDGET_REFUSED = re.compile(r", (\d+) refused, \d+ drops, \d+ climbs, climbs refused \d+[;)]")
+R_BUDGET_HALVED = re.compile(r"; the balance halved by (\d+) steps late, (\d+) steps past their "
+                             r"due time by the wake alone \(at most ([\d.]+) ms\)\)")
+# the step rule's line: the idle asks not idle by the step's deadline (none asked)
+R_NOT_IDLE = re.compile(r"; (\d+) not idle by the step's deadline, none asked\)")
 R_PERSEC = re.compile(r"^window: per second \(")
 R_STALL_PRESENT = re.compile(r"^window: stall: a present of ([\d.]+) ms")
 R_STALL_PIECE = re.compile(r"^window: stall: (.+?) (\d+x\d+) ([\d.]+) ms against the block's "
@@ -344,6 +354,13 @@ class Block:
         self.present_mode = fm.group(2) if fm else None
         dm = R_PRES_DISPLAY.search(line[fm.end() if fm else 0:])
         self.display_hz = fnum(dm.group(1)) if dm else None
+        rm = R_BUDGET_REFUSED.search(line)
+        self.refused = int(rm.group(1)) if rm else None
+        hm = R_BUDGET_HALVED.search(line)
+        self.halved = int(hm.group(1)) if hm else None
+        self.wake_only = int(hm.group(2)) if hm else None
+        self.wake_max = fnum(hm.group(3)) if hm else None
+        self.not_idle = None  # the step rule line's
         self.scene = None  # (stage, kind, name)
         self.target = None
         self.game_rate = None
@@ -620,6 +637,11 @@ class Log:
             self.persec_lines += 1
             if cur is not None:
                 self._persec(line, cur)
+            return cur
+        if line.startswith("window: step rule: "):
+            m = R_NOT_IDLE.search(line)
+            if m and cur is not None:
+                cur.not_idle = int(m.group(1))
             return cur
         if line.startswith("window: worst second of the block"):
             m = R_INFORCE.search(line)
@@ -1183,6 +1205,20 @@ def block_rate(b):
     return g, gs, c, cs, rate, rsrc, lim, exp, marked
 
 
+def held_text(b):
+    """the rules that held in-betweens in the block: the allowance's refusals, the idle asks not
+    idle by the deadline, the balance's halvings and the steps late by the wake alone"""
+    parts = []
+    if b.refused is not None:
+        parts.append("refused %d" % b.refused)
+    if b.not_idle is not None:
+        parts.append("not idle %d" % b.not_idle)
+    if b.halved is not None:
+        parts.append("halved %d" % b.halved)
+        parts.append("wake %d (at most %s ms)" % (b.wake_only, b.wake_max))
+    return ", ".join(parts) if parts else "-"
+
+
 def scene_text(b):
     st, kind, name = b.stage_key()
     s = ("stage %d" % st) if st is not None else "stage ?"
@@ -1217,22 +1253,25 @@ def section_rate(logs, all_blocks):
             out.append("  (the marked blocks; --all-blocks prints every block)")
         if not show:
             continue
-        out.append("  %-6s %8s %-34s %6s %13s %12s %12s %7s %7s %8s %s" % (
+        out.append("  %-6s %8s %-34s %6s %13s %12s %12s %7s %7s %8s %4s %s" % (
             "line", "time s", "scene", "shown", "in force", "CPU ms", "GPU ms", "1/max", "expect",
-            "short", ""))
+            "short", "", "held"))
         for b, g, gs, c, cs, rate, rsrc, lim, exp, marked in show[:LIST_CAP]:
-            out.append("  %-6d %8s %-34s %6s %13s %12s %12s %7s %7s %8s %s" % (
+            out.append("  %-6d %8s %-34s %6s %13s %12s %12s %7s %7s %8s %4s %s" % (
                 b.line, f1(b.time), short(scene_text(b), 34), f1(b.shown),
                 ("%s %s" % (f1(rate), rsrc)) if rate else "-",
                 ("%s %s" % (f1(c), cs)) if c is not None else "-",
                 ("%s %s" % (f1(g), gs)) if g is not None else "-",
                 f1(lim), f1(exp), f1(exp - b.shown) if exp is not None and b.shown is not None
-                else "-", "<0.9" if marked else ""))
+                else "-", "<0.9" if marked else "", held_text(b)))
         if len(show) > LIST_CAP:
             out.append("  ... %d more not printed" % (len(show) - LIST_CAP))
     out.append("(CPU: 'own' the perf scene line's render thread's own CPU, 'where' the where: line's, "
                "'replays' the replays line's CPU less its waits and present calls; GPU: 'work' the "
-               "perf scene line's GPU work, 'span' the replays line's GPU span)")
+               "perf scene line's GPU work, 'span' the replays line's GPU span; held: the present "
+               "allowance's refusals, the idle asks not idle by the step's deadline, the balance's "
+               "halvings by late steps and the steps late by the pacer's wake alone, taken as on "
+               "time; '-' where the log has none of them)")
     return out
 
 

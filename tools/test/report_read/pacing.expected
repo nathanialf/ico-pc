@@ -1,0 +1,48 @@
+report_read: pacing.log
+files: pacing.log
+== 1. identity
+pacing.log (9 lines):
+  version: 0.12.1
+  started: not found
+  platform: not found (no `ico_pc: summary:` line)
+  GPU: not found (no summary or rhi device line)
+  disc: not found (no `ico_pc: playing` or `ico_pc: disc` line: the run ended before the disc was read?)
+  tick rate: the game's rate 30.0 a second (the perf lines)
+  API: not found
+  video: not found (no `video: ... preset:` line, no summary)
+  display: framerate 60; present mailbox
+the form's claims: none given (--form-disc, --form-version, --form-platform, --form-gpu)
+== 2. how each run ended
+run 1 of 1: pacing.log (version 0.12.1, started ?)
+  end (its own lines): no end in this log (still running when the report was made, or it ended without a word: see the other sources)
+    attempts at the log's end: none logged
+== 3. time against load (the `window: per second` lines; seconds bucketed by the median VU triangles of a picture, 4k wide)
+pacing.log: not found: no `window: per second` lines
+(the per-second lines are in the logs of the releases that write them; an older log has only the 10 s blocks: see the rate table)
+== 4. rate per 10 s block (shown against min(rate in force, 1000 / max(G, C)); '<0.9' marks a block under 0.9 of it)
+pacing.log: 2 blocks, 2 with a CPU or GPU time, 1 marked
+  line     time s scene                               shown      in force       CPU ms       GPU ms   1/max  expect    short      held
+  3          10.0 stage 3 play (st13b (SACRIFICE))     30.0 60.0 framerate     11.7 own    26.5 work    37.7    37.7      7.7 <0.9 refused 313, not idle 283
+  7          20.0 stage 3 play (st13b (SACRIFICE))     38.2 60.0 framerate     11.7 own    26.5 work    37.7    37.7     -0.5      refused 93, not idle 469, halved 0, wake 598 (at most 0.21 ms)
+(CPU: 'own' the perf scene line's render thread's own CPU, 'where' the where: line's, 'replays' the replays line's CPU less its waits and present calls; GPU: 'work' the perf scene line's GPU work, 'span' the replays line's GPU span; held: the present allowance's refusals, the idle asks not idle by the step's deadline, the balance's halvings by late steps and the steps late by the pacer's wake alone, taken as on time; '-' where the log has none of them)
+== 5. the slowest stages (by their lowest block against the rate in force)
+pacing.log:
+  scene                                    blocks   median  lowest   GPU med   CPU med  marked
+  stage 3 play (st13b (SACRIFICE))              2     34.1    30.0      26.5      11.7       1
+== 6. stalls by kind (the `window: stall:` lines)
+pacing.log: not found: no `window: stall` lines
+== 7. gameplay (the `game:` journal and the `gameplay:` values lines)
+pacing.log: not found: no `game:` or `gameplay:` lines
+== 8. pictures (the per-picture table: pictures.txt; shown intervals per stage, the pictures on the GPU at each hand-over, the holds by rule, the slow pictures explained)
+pacing.log: not found: no hand-over counts in the 10 s lines (`the pictures on the GPU at each hand-over to it`)
+not found: no pictures.txt (the per-picture table)
+== 9. the split lines (the VU pre-pass's end at the compute stage against the picture before's, the shadow levels by pass, the stores by target; each block's figures weighted by its timed replays)
+pacing.log: not found: no split lines (`window: VU pre-pass: the record of`, `window: shadow levels a picture`, `window: stores a picture by target`)
+== 10. the bench (an rc build's candidates against the baseline on kept frames; a time is outside when the candidate's median lies outside the baseline's quartiles and every round's delta has one sign; the picture check's pictures compared and differing)
+pacing.log: not found: no `window: bench:` line (not an rc build, or the bench off or not reached: the title or a pause)
+== 11. the gap in numbers (pictures recorded and handed to the GPU while the picture before was unfinished, uploads written while an earlier picture that reads the same buffer was unfinished, and the time from such a write's submission to that picture's end, on the CPU's monotonic clock; summed over the blocks)
+pacing.log: not found: no `window: the gap in numbers` line (a build before it, or no 10 s block with a replay)
+== 12. the test build's answers (issue 179's test build: its results file, or the log's `window: diag179: result:` lines; then its steps and its live configurations as the log says them)
+pacing.log: not found: no `window: diag179:` line (not the test build)
+== 13. the renderer's units (the device table's line, dual-source blending, each unit's start-up verdict, its 10 s lines in play, the one-pass blend's clause, the two-pass draws a picture, the start-up checks' time)
+pacing.log: not found: no device table line, no unit's verdict or 10 s line

@@ -1584,7 +1584,15 @@ bool pace_budget_step(PaceBudget *b, uint64_t lateNs, uint64_t periodNs, uint64_
            own present, and from 2P - G < G - P on (29 ms against 16.7) none
            came at all, 30 a second where the GPU makes 34 (issue 230's
            model); a late step owes nothing, one past its due time by less
-           halves what is left */
+           halves what is left, but not one past it by no more than the
+           pacer's wake (PACE_STEP_WAKE_NS): the window reads the clock
+           after its sleep to the due time, so a step whose presents held
+           nothing still ends a little past it.  Halved on every wake, the
+           steady balance was (3P - 2G) / 3 at most against the G - P an
+           in-between needs: none from G = 6P / 5 (20 ms) on, the game's 30
+           a second where a phone's pictures of 26.4 ms allowed 37.8.  The
+           wake on that phone: its block's latest step less the 10 s lines
+           written in the step before, 0.03 to 0.25 ms in 69 blocks */
         const int64_t p = (int64_t)periodNs;
         const int64_t hi = (int64_t)gpuNs > p ? (int64_t)gpuNs : p;
         int64_t bal = b->balanceNs - (int64_t)b->presents * (int64_t)gpuNs + p;
@@ -1593,8 +1601,14 @@ bool pace_budget_step(PaceBudget *b, uint64_t lateNs, uint64_t periodNs, uint64_
         bal = bal > hi ? hi : bal < -p ? -p : bal;
         if (late) {
             bal = 0;
-        } else if (lateNs > 0 && !excused && !excusedDisc && bal > 0) {
-            bal /= 2;
+        } else if (lateNs > PACE_STEP_WAKE_NS && !excused && !excusedDisc) {
+            if (bal > 0) {
+                bal /= 2;
+                b->halved++;
+            }
+        } else if (lateNs > 0 && lateNs <= PACE_STEP_WAKE_NS) {
+            b->wakeOnly++;
+            b->wakeMaxNs = lateNs > b->wakeMaxNs ? lateNs : b->wakeMaxNs;
         }
         b->balanceNs = bal;
         if (tenths != b->pacedTenths) {
@@ -1613,6 +1627,9 @@ void pace_budget_block(PaceBudget *b)
 {
     b->lowest = b->allow;
     b->lateMaxNs = 0;
+    b->halved = 0;
+    b->wakeOnly = 0;
+    b->wakeMaxNs = 0;
 }
 
 static double ms_of(uint64_t ns)
@@ -1716,7 +1733,7 @@ int pace_budget_block_text(const PaceBudget *b, unsigned refusedAt, unsigned dro
                            unsigned climbsAt, unsigned climbRefusalsAt, uint64_t gpuNs,
                            bool gpuIsSpan, const char *noGpu, char *out, unsigned size)
 {
-    char held[144], lowest[24], gpu[72];
+    char held[144], lowest[24], gpu[72], wake[128];
 
     /* the timer path before its first drop, or back where it started:
        unbound, nothing held */
@@ -1755,10 +1772,20 @@ int pace_budget_block_text(const PaceBudget *b, unsigned refusedAt, unsigned dro
     } else {
         snprintf(gpu, sizeof(gpu), "%s", noGpu);
     }
+    if (b->paced && b->asMade == 0) {
+        /* paced by the GPU: the balance's halvings and the steps past
+           their due time by the wake alone (pace_budget_step), the block's */
+        snprintf(wake, sizeof(wake),
+                 "; the balance halved by %u steps late, %u steps past their due time by the "
+                 "wake alone (at most %.2f ms)",
+                 b->halved, b->wakeOnly, ms_of(b->wakeMaxNs));
+    } else {
+        wake[0] = '\0';
+    }
     return snprintf(out, size,
-                    "; %s (lowest %s, %u refused, %u drops, %u climbs, climbs refused %u); %s",
+                    "; %s (lowest %s, %u refused, %u drops, %u climbs, climbs refused %u%s); %s",
                     held, lowest, b->refused - refusedAt, b->drops - dropsAt, b->climbs - climbsAt,
-                    b->climbRefusals - climbRefusalsAt, gpu);
+                    b->climbRefusals - climbRefusalsAt, wake, gpu);
 }
 
 int pace_lock_timing_text(const PaceLock *L, const char *output, unsigned seenAt, double nudgeAt,

@@ -300,7 +300,7 @@ options_kor 0.07
 options_ntsc 0.07
 pace_loop 1.15
 pace_policy 0.01
-pace_rate 0.96
+pace_rate 1.20  # estimate: 0.96 here x 1.25, the phone cells' growth (0.73 s to 0.90 s local, the gcc build at -O2)
 package_textures 1.82
 pad_glyphs 1.99
 pad_kind 0.00

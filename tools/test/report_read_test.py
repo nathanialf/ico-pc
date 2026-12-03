@@ -22,6 +22,12 @@ here.  The cases:
                 section says what it could not find
   tickrate      a bare log of four 10 s blocks and no perf line, the first
                 with resyncs (57.7 Hz): the tick rate is the blocks' median
+  pacing        a bare log of two 10 s blocks at 26.5 ms a picture on a 90 Hz
+                mailbox at Frame rate 60: the first in the older form (30.0
+                shown where the times allow 37.7, the allowance's refusals
+                and the idle asks not idle by the deadline), the second with
+                the balance's halvings and the steps late by the wake alone
+                (section 4's held column)
   units         a bare log in a release's form from a phone without
                 dual-source blending: section 13 names the device table's
                 line, the two-pass blend, each unit's last start-up verdict
@@ -105,6 +111,10 @@ CASES = [
      ["end (its own lines): the watchdog (line 16)",
       "odd.log: not found: no `game:` or `gameplay:` lines",
       "disc: not found"]),
+    ("pacing", ["pacing.log", "--all-blocks"],
+     ["  3          10.0 stage 3 play (st13b (SACRIFICE))     30.0 60.0 framerate     11.7 own    "
+      "26.5 work    37.7    37.7      7.7 <0.9 refused 313, not idle 283",
+      "     -0.5      refused 93, not idle 469, halved 0, wake 598 (at most 0.21 ms)"]),
     ("tickrate", ["tickrate.log"],
      ["tick rate: vsync 59.9 Hz simulated (the median of 4 10 s blocks' presents lines)"]),
     ("units", ["units.log"],
@@ -145,7 +155,8 @@ def run_case(name, args, work):
                 for f in sorted(os.listdir(src)):
                     z.write(os.path.join(src, f), f)
             argv.append(zpath)
-        elif a in ("phone", "appimage_end.log", "odd.log", "tickrate.log", "units.log"):
+        elif a in ("phone", "appimage_end.log", "odd.log", "pacing.log", "tickrate.log",
+                   "units.log"):
             argv.append(os.path.join(FIX, a))
         else:
             argv.append(a)
