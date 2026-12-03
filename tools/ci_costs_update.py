@@ -266,7 +266,7 @@ def write_table(path, suite, table, source):
     lines = [
         f"# Seconds per test for tools/ci_shard.py, suite {suite} (CI's sharding of the ctest suites, docs/port/TESTING.md \"CI\").",
         f"# {source}; only this suite's own times balance this suite's shards.",
-        "# Lines with \"# estimate\" are a local time times the host-to-CI ratio (tools/ci_costs_update.py); a CI refresh replaces them.",
+        "# Lines with \"# estimate\" are not this suite's CI measurement, each says what it is (a local time times the host-to-CI ratio: tools/ci_costs_update.py); a CI refresh replaces them.",
         f"# Refresh: tools/ci_costs_update.py update --build-dir <build> [--ci-logs <dir of a run's job logs>] --write",
     ]
     for n in sorted(table):

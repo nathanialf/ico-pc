@@ -1,33 +1,33 @@
 # Seconds per test for tools/ci_shard.py, suite fptrap (CI's sharding of the ctest suites, docs/port/TESTING.md "CI").
-# From the fptrap job logs of CI run 43822665911 (2026-11-16, 66d9d0dcb, success), ctest --parallel 4 on the hosted runner; only this suite's own times balance this suite's shards.
-# Lines with "# estimate" are a local time times the host-to-CI ratio (tools/ci_costs_update.py); a CI refresh replaces them.
+# From the fptrap job logs of CI run 46977865974 (2026-12-02, baf676dc3) (success), ctest --parallel 4 on the hosted runner; the fixture tests, which this suite skips, keep the earlier table's line; only this suite's own times balance this suite's shards.
+# Lines with "# estimate" are not this suite's CI measurement, each says what it is (a local time times the host-to-CI ratio: tools/ci_costs_update.py); a CI refresh replaces them.
 # Refresh: tools/ci_costs_update.py update --build-dir <build> [--ci-logs <dir of a run's job logs>] --write
-achievements 0.16
-achievements_aug6 0.25
-achievements_cn 0.15
-achievements_jpn 0.16
-achievements_jun26 0.21
-achievements_kor 0.25
-achievements_ntsc 0.24
+achievements 0.11
+achievements_aug6 0.51
+achievements_cn 0.09
+achievements_jpn 0.18
+achievements_jun26 0.13
+achievements_kor 0.40
+achievements_ntsc 0.30
 adpcm 0.00
-adpcm_slots 0.01
-adpcm_stream 4.33
-ahead_mark 0.08  # estimate: 0.0 s local (merge-wt_REVA-20261121T160834Z.rest.log) x 1.89
+adpcm_slots 0.00
+adpcm_stream 4.40
+ahead_mark 0.00
 android_paths 0.00
-android_syms_layout 0.30  # estimate: 0.1 s local (STATENAME), Python over three small reports
-android_syms_layout_rows 0.30  # estimate: 0.1 s local (WINLAYOUT), Python over the recorded rows and five small maps
-app_icon_files 0.03
-app_icon_image 0.13
+android_syms_layout 0.26
+android_syms_layout_rows 0.27
+app_icon_files 0.10
+app_icon_image 0.11
 appearance 0.01
 appearance_disc 0.00
 archive_disc 0.00
 archive_disc_aug6 0.00
-archive_disc_cn 0.01
+archive_disc_cn 0.00
 archive_disc_jpn 0.00
 archive_disc_jun26 0.00
 archive_disc_kor 0.00
-archive_disc_ntsc 0.01
-archive_manifest_aug6 0.01
+archive_disc_ntsc 0.00
+archive_manifest_aug6 0.00
 archive_manifest_cn 0.00
 archive_manifest_jpn 0.00
 archive_manifest_jun26 0.00
@@ -35,79 +35,80 @@ archive_manifest_kor 0.00
 archive_manifest_ntsc 0.00
 archive_shift 0.01
 archive_subfolder 0.01
-archive_synthetic 0.01
+archive_synthetic 0.02
 arena 0.01
 attempt_ledger 0.00
 audio_pan 0.00
-backup 0.14
+backup 0.05
+bench_held 0.00
 bench_plan 0.01
-bones_ladder 0.01
-camera_reset 0.01  # estimate: a CPU-only unit test of 2000 ticks, as zoom_toggle (CAMRESET)
+bones_ladder 0.00
+camera_reset 0.00
 camera_wall 0.00
-camera_wall_stage 0.01
-capsule 0.01  # estimate: a CPU-only unit test of a few thousand polls, as yorda_look (CAPSULE)
+camera_wall_stage 0.00
+capsule 0.00
 capture_trigger 0.00
-cdvd_host 0.49
-charfile_image 0.00
-clock_trap 0.01
-cmake_policy_check 0.30  # estimate: 0.18 s local (LASTFIX), Python over the tree's CMake files and tools/ shell scripts
-code_hash_a64_selftest 0.60  # estimate: 0.38 s local (HASH3), Python XXH3 vectors and the twins' corpus of 28 functions under three rules
-code_hash_corpus 0.20  # estimate: not run here (BIRDS, no build); was 0.07 s local under ASan/UBSan (HASH3E) for 44 functions and 649 carry verdicts, now 52 functions and the frame twin's 52 frames, 496 sources, 12 frame words
-collision_carrier 0.02
-collision_carrier_disc 0.01
+cdvd_host 0.50
+charfile_image 0.01
+clock_trap 0.02
+cmake_policy_check 0.46
+code_hash_a64_selftest 0.99
+code_hash_corpus 0.01
+collision_carrier 0.01
+collision_carrier_disc 0.00
 collision_carrier_disc_aug6 0.01
-collision_carrier_disc_cn 0.01
+collision_carrier_disc_cn 0.00
 collision_carrier_disc_jpn 0.00
 collision_carrier_disc_jun26 0.01
-collision_carrier_disc_kor 0.01
-collision_carrier_disc_ntsc 0.01
-collision_carrier_jun26 0.02
+collision_carrier_disc_kor 0.00
+collision_carrier_disc_ntsc 0.00
+collision_carrier_jun26 0.01
 collision_carrier_ntsc 0.02
-comp_mark 0.02  # estimate: a CPU unit test with a few files, like onepass_mark (not run here)
-compact_mark 0.02  # estimate: a CPU unit test with a few files, like fastps_mark (not run here)
-config 0.03
-content_table_chains 0.06
-content_table_chains_jpn 0.07
-content_table_chains_kor 0.07
+comp_mark 0.01
+compact_mark 0.01
+config 0.02
+content_table_chains 0.05
+content_table_chains_jpn 0.05
+content_table_chains_kor 0.06
 core_share 0.00
 coverage_check_selftest 0.06
 coverage_corpus 0.05
 cpu_keep 0.01
-cpu_place 0.02
+cpu_place 0.04
 credits 0.01
-credits_aug6 0.01
-credits_cn 0.00
+credits_aug6 0.00
+credits_cn 0.01
 credits_headless 0.03
-credits_jpn 0.01
-credits_jun26 0.01
-credits_kor 0.01
+credits_jpn 0.00
+credits_jun26 0.00
+credits_kor 0.00
 credits_ntsc 0.00
-cut_watch 0.10  # estimate: 0.05 s local (CUTFLASH, never run: the pure rule over about 40 made-up cut windows of 12 pictures of 560 tiles) x 2.01
-cut_watch_mutant 0.10  # estimate: 0.05 s local (CUTFLASH, never run: the same checks over the rule without the settled picture) x 2.01
-cut_watch_read 0.10  # estimate: python over one made-up file of 3 pictures, about 0.05 s here (CUTFLASH, never run on CI)
-data_desc_fresh 15.04
-data_desc_fresh_aug6 13.69
-data_desc_fresh_cn 18.46
-data_desc_fresh_jun26 19.40
-data_desc_fresh_ntsc 13.93
+cut_watch 0.03
+cut_watch_mutant 0.02
+cut_watch_read 0.01
+data_desc_fresh 15.22
+data_desc_fresh_aug6 19.79
+data_desc_fresh_cn 14.02
+data_desc_fresh_jun26 16.60
+data_desc_fresh_ntsc 14.12
 data_map_selftest 0.10
 desktop_entry 0.01
 df_index_disc 0.01
-diag 46.82
-diag179_fs 0.01  # estimate: a CPU-only unit test over a made-up folder (MALIRC round 2), as config
-diag179_plan 0.05  # estimate: a CPU-only unit test of the test build's rules (MALIRC), with the run and director models (round 7: about a million modelled pumps)
-diag_switch 6.85
+diag 49.26
+diag179_fs 0.00
+diag179_plan 12.33
+diag_switch 6.83
 difficulty 0.01
-difficulty_aug6 0.01
+difficulty_aug6 0.00
 difficulty_cn 0.01
-difficulty_file 0.03
+difficulty_file 0.02
 difficulty_file_aug6 0.03
-difficulty_file_cn 0.03
-difficulty_file_jpn 0.04
+difficulty_file_cn 0.02
+difficulty_file_jpn 0.06
 difficulty_file_jun26 0.04
-difficulty_file_kor 0.03
-difficulty_file_ntsc 0.06
-difficulty_jpn 0.01
+difficulty_file_kor 0.07
+difficulty_file_ntsc 0.02
+difficulty_jpn 0.00
 difficulty_jun26 0.01
 difficulty_knock 0.01
 difficulty_knock_aug6 0.01
@@ -117,602 +118,706 @@ difficulty_knock_jun26 0.01
 difficulty_knock_kor 0.01
 difficulty_knock_ntsc 0.01
 difficulty_kor 0.01
-difficulty_ntsc 0.01
-disc_bit_reads 0.10  # estimate: 0.04 s local (NTSCBITS), Python over three game sources and three configs
-display_rate 0.01
-docs_check 4.07
+difficulty_ntsc 0.00
+disc_bit_reads 0.06
+display_rate 0.00
+docs_check 4.31
 door_grace 0.00
-drop_ledger_gate 0.20  # estimate: Python over a dozen sources (LEDGER)
-drop_ledger_gate_selftest 0.05  # estimate: Python, two synthetic functions (LEDGER)
-scene_rerun_gate 0.20  # estimate: drop_ledger_gate (REVFIX, not run here)
-scene_rerun_gate_selftest 0.05  # estimate: drop_ledger_gate_selftest (REVFIX, not run here)
-dump_auto 0.02
-dump_zip 0.03
-ee_layout_fresh_aug6 0.14
-ee_layout_fresh_cn 0.12
+drop_ledger_gate 1.77
+drop_ledger_gate_selftest 0.03
+dump_auto 0.05
+dump_zip 0.02
+ee_layout_fresh_aug6 0.11
+ee_layout_fresh_cn 0.10
 ee_layout_fresh_jpn 0.10
-ee_layout_fresh_jun26 0.14
-ee_layout_fresh_kor 0.13
-ee_layout_fresh_ntsc 0.14
-env_bits 0.01
-exit_bus 2.51  # estimate: 1.3 s local (EXITBUS2 0.9 s, the test run by hand: four crash children write report zips, six two-thread children, the lazy detach child; FIXLOG: the held child adds its 0.5 s hold) x 1.93
-exit_info 0.00  # estimate: 0.0 s local (merge-wt_FIX1-20261117T010612Z.rest.log) x 1.93
-eye_trail 0.01
-eye_trail_aug6 0.01
-eye_trail_cn 0.01
+ee_layout_fresh_jun26 0.11
+ee_layout_fresh_kor 0.11
+ee_layout_fresh_ntsc 0.10
+env_bits 0.00
+exit_bus 0.71
+exit_info 0.01
+eye_trail 0.00
+eye_trail_aug6 0.00
+eye_trail_cn 0.00
 eye_trail_jpn 0.00
-eye_trail_jun26 0.01
+eye_trail_jun26 0.00
 eye_trail_kor 0.00
-eye_trail_ntsc 0.01
-fastps_mark 0.02  # estimate: a CPU unit test with a few files, like nodiscard_mark (not run here)
-ffx_link_test 1.70
-fiber 0.02
-fiber_guard 0.27
-flick_watch 0.40  # estimate: 0.2 s local (FLICKER2, never run: the pure rule over about 2500 made-up pictures of 560 tiles, the taps' sweep over 2 x 19600 patch offsets and 40 pictures read through the taps) x 2.01
-flick_watch_mutant 0.40  # estimate: 0.2 s local (FLICKER2, never run: the same checks over the rule without its return) x 2.01
+eye_trail_ntsc 0.00
+fastps_mark 0.00
+ffx_link_test 2.20
+fiber 0.03
+fiber_guard 0.32
+flick_watch 0.33
+flick_watch_mutant 0.31
 fmv 0.03
 fmv_fields 0.00
-fog_lut 0.15
-fog_lut_arm64 0.09
-font_audit 0.14
+fog_lut 0.12
+fog_lut_arm64 0.16
+font_audit 0.13
 font_coverage 0.02
-font_edge 5.90
-font_subset_arimo 0.06
-font_subset_ja 0.17
-font_subset_ko 0.23
-font_subset_zh 0.05
+font_edge 5.72
+font_subset_arimo 0.10
+font_subset_ja 0.10
+font_subset_ko 0.24
+font_subset_zh 0.04
 fpenv 0.00
 fpenv_trap 0.00
 fps_counter 0.00
-frame_mailbox 0.01
-gallery 0.01
-gallery_cn 0.01
-gallery_jpn 0.01
-gallery_kor 0.01
-gallery_sweep 0.04
+frame_mailbox 0.00
+gallery 0.00
+gallery_cn 0.00
+gallery_jpn 0.00
+gallery_kor 0.00
+gallery_sweep 0.03
 game_data_range 0.00
-game_data_ranges_binary 0.13
+game_data_ranges_binary 0.11
 game_data_ranges_selftest 0.03
-game_journal 0.05  # estimate: a CPU-only unit test, 0.03 s locally (200000 cost ticks), as yorda_look (GAMELOG)
-gltf 0.13
-gpu_driver 0.07
-gpu_hang 0.01
-gpu_sysfs 0.01
-gs_math 8.30
-gsb_cull 0.22
+game_journal 0.05
+gltf 0.21
+gpu_driver 0.01
+gpu_hang 0.00
+gpu_sysfs 0.00
+gs_math 4.59
+gsb_cull 0.33
 gsb_cull_stage 0.00
 gsb_cull_sweep.1of8 0.01
 gsb_cull_sweep.2of8 0.00
 gsb_cull_sweep.3of8 0.01
 gsb_cull_sweep.4of8 0.01
-gsb_cull_sweep.5of8 0.01
+gsb_cull_sweep.5of8 0.00
 gsb_cull_sweep.6of8 0.01
-gsb_cull_sweep.7of8 0.01
+gsb_cull_sweep.7of8 0.00
 gsb_cull_sweep.8of8 0.01
 gsb_cull_sweep.cases 0.02
+gsl_faults 0.00
 hand_ik 0.01
 hlsl_fxc_check 0.11
-host_config 0.04
-host_config_portable 0.03
-host_fs 0.00
+host_config 0.05
+host_config_portable 0.07
+host_fs 0.01
 hotkeys 0.00
-ico_frame 0.00
+ico_frame 0.01
 ico_icon 0.01
-ico_rows 0.01
-ico_thread 0.01
-icon_stamp 0.01
-inflate 0.01
+ico_rows 0.00
+ico_thread 0.00
+icon_stamp 0.00
+inflate 0.00
 inflate_disc_aug6 0.00
 inflate_disc_cn 0.00
-inflate_disc_cn_st02a 0.01
-inflate_disc_kor 0.01
-input 0.02
-input_record 0.00
+inflate_disc_cn_st02a 0.00
+inflate_disc_kor 0.00
+input 0.01
+input_record 0.01
 ios_chain 0.00
 jimaku_text 0.00
-json 1.32
+json 1.43
 kanban_boot 0.00
 kanban_boot_aug6 0.00
 kanban_boot_cn 0.01
 kanban_boot_jpn 0.00
-kanban_boot_jun26 0.01
-kanban_boot_kor 0.01
-kanban_boot_ntsc 0.01
+kanban_boot_jun26 0.00
+kanban_boot_kor 0.00
+kanban_boot_ntsc 0.00
 keep_flags 0.00
 keep_flags_aug6 0.00
 keep_flags_cn 0.00
-keep_flags_jpn 0.01
+keep_flags_jpn 0.00
 keep_flags_jun26 0.00
 keep_flags_kor 0.00
-keep_flags_ntsc 0.01
-key_hold 0.01  # estimate: 0.0 s local (AUTOMATE, by hand), CPU only, a few made-up key events
-knockdown_disc 0.01
+keep_flags_ntsc 0.00
+key_hold 0.00
+knockdown_disc 0.00
 knockdown_disc_aug6 0.00
-knockdown_disc_cn 0.01
+knockdown_disc_cn 0.00
 knockdown_disc_jpn 0.00
-knockdown_disc_jun26 0.01
+knockdown_disc_jun26 0.00
 knockdown_disc_kor 0.00
 knockdown_disc_ntsc 0.00
-last_run 11.86  # estimate: 6.2 s local (merge-wt_FIX1-20261117T010612Z.rest.log) x 1.93
-last_run_skin 0.10  # estimate: 0.0 s local (merge-wt_SKINHOT-20261118T053941Z.rest.log), a pure text test
+last_run 0.13
+last_run_skin 0.00
 layout_asserts 0.00
-layout_asserts_fresh 0.16
-libsd_irx 0.01
+layout_asserts_fresh 0.12
+libsd_irx 0.00
 lifecycle 0.00
-log_cost 0.01
-macho_image_check 0.05  # estimate: 0.02 s local (APPLE218), Python over eight hand-built Mach-O headers
+log_cost 0.00
+macho_image_check 0.03
 math 0.01
-mem_breakdown 0.00  # estimate: 0.0 s local (merge-wt_FIX1-20261117T010612Z.rest.log) x 1.93
-memory 0.01
-memory_floor 0.01
+mem_breakdown 0.01
+memory 0.00
+memory_floor 0.00
 menu_look_cn 0.00
 menu_look_jpn 0.00
 menu_look_kor 0.00
-menu_text 1.46
-menu_text_cn 0.01
-menu_text_jpn 0.01
-menu_text_kor 0.01
+menu_text 1.30
+menu_text_cn 0.00
+menu_text_jpn 0.00
+menu_text_kor 0.00
 mix_gain 0.01
-model_viewer 0.01
-model_viewer_cam 0.01
+model_viewer 0.00
+model_viewer_cam 0.00
 model_viewer_cn 0.04
-model_viewer_effects 0.01
+model_viewer_effects 0.00
 model_viewer_effects_elf 0.00
 model_viewer_headless 0.00
-model_viewer_jpn 0.05
+model_viewer_jpn 0.04
 model_viewer_kor 0.04
-model_viewer_rows_aug6 0.01
-model_viewer_rows_cn 0.01
-model_viewer_rows_jpn 0.01
-model_viewer_rows_jun26 0.01
-model_viewer_rows_kor 0.01
-model_viewer_rows_ntsc 0.01
-modelpack 1.81
-modelpack_gl 1.22
-mouse_camera 0.01
-movie_pad 0.01
-native_frame_check_selftest 0.07
+model_viewer_rows_aug6 0.00
+model_viewer_rows_cn 0.00
+model_viewer_rows_jpn 0.00
+model_viewer_rows_jun26 0.00
+model_viewer_rows_kor 0.00
+model_viewer_rows_ntsc 0.00
+modelpack 0.73
+modelpack_gl 1.57
+mouse_camera 0.00
+movie_pad 0.00
+native_frame_check_selftest 0.08
 native_frame_gate_a 101.80  # estimate: 50.7 s local (merge-wt_FIX-P6b2-20261116T024421Z.lvp.log) x 2.01
-native_frame_gate_b 0.06
-newlib 0.01
-no_shadows_census 0.10
+native_frame_gate_b 0.05
+newlib 0.00
+no_shadows_census 0.07
 no_shadows_disc 0.00
-no_shadows_disc_aug6 0.01
+no_shadows_disc_aug6 0.00
 no_shadows_disc_cn 0.00
 no_shadows_disc_jpn 0.00
 no_shadows_disc_jun26 0.00
-no_shadows_disc_kor 0.01
+no_shadows_disc_kor 0.00
 no_shadows_disc_ntsc 0.00
-nodiscard_mark 0.02  # estimate: a CPU unit test with a few files, like vu_zero_mark (not run here)
+nodiscard_mark 0.02
 null_devices 0.00
-offset_audit 112.86
-onepass_mark 0.02  # estimate: a CPU unit test with a few files, like fastps_mark (not run here)
-options 0.11
-options_aug6 0.09
-options_cn 0.11
-options_jpn 0.09
-options_jun26 0.18
-options_kor 0.09
-options_ntsc 0.10
-pace_loop 1.07
+offset_audit 118.29
+onepass_mark 0.01
+options 0.17
+options_aug6 0.06
+options_cn 0.04
+options_jpn 0.12
+options_jun26 0.22
+options_kor 0.05
+options_ntsc 0.05
+pace_loop 1.06
 pace_policy 0.01
-pace_rate 1.13  # estimate: 1.03 s local (FIXPACE round 2, the gcc build at -O2) x 1.10, pace_loop's ratio
-package_textures 1.56
-pad_glyphs 1.60  # estimate: 1.33 s measured locally (ART3, nice, -O2), CPU only: 28 SVG files parsed, about 1300 rasters (the stick presses at every height to 256 rows)
-pad_kind 0.01  # estimate: unmeasured (BTNCORE could not build or run it): a table and a few calls
-pad_mirror 0.01
-pad_script 0.01
+pace_rate 0.92
+package_textures 1.96
+pad_glyphs 2.01
+pad_kind 0.00
+pad_mirror 0.00
+pad_script 0.00
 perf_block 0.00
-perf_hint 0.01
-perf_secs 0.00  # estimate: 0.0 s local (merge-wt_REVA-20261121T160834Z.rest.log) x 1.89
-phone_report 0.30  # estimate: 0.1 s local (BENCHREAD, by hand), python over five made-up runs and the script once under python3 -I
-phone_run 58.00  # estimate: 40.4 s local (TOOLS1, by hand: the set, sequence and release-check cases added), python with a fake adb (a small python script per adb call)
+perf_hint 0.03
+perf_secs 0.00
+phone_report 0.19
+phone_run 71.66
 photo 0.02
-pic_log 0.06  # estimate: a CPU unit test of one pure file, 0.06 s here (8292 rows written and read twice; not run under CI yet)
-pic_log_race 0.30  # estimate: 0.04-0.05 s here with the CPUs free (0.11 s under ASan), 0.29 s pinned to one CPU (0.33-0.41 s under ASan), the reader bounded at 200 passes or 20000 rows printed (LASTFIX; not run on CI yet)
-pic_log_read 0.30  # estimate: pic_log_test and python over its table three times, 0.23 s here (not run on CI yet)
-pin_release 0.01
+pic_log 0.07
+pic_log_race 0.09
+pic_log_read 0.42
+pin_release 0.00
 pipe_resume 0.00
-pipeline_skip 0.01
+pipeline_skip 0.00
 pit_dive_base 0.00
 pit_dive_base_aug6 0.00
 pit_dive_base_cn 0.00
-pit_dive_base_jpn 0.01
+pit_dive_base_jpn 0.00
 pit_dive_base_jun26 0.00
 pit_dive_base_kor 0.00
-pit_dive_base_ntsc 0.01
+pit_dive_base_ntsc 0.00
 poly_flat 0.00
-power_read 0.00  # estimate: a CPU unit test of one pure file, like perf_secs (run by hand here, well under 0.01 s; not run under CI yet)
+power_read 0.00
 present_fallback 0.00
 present_hist 0.00
 present_latency 0.00
-present_stall_block 0.01
+present_stall_block 0.00
 pump_watch 0.00
-rc_tools_binary 0.09
-rc_tools_gate 0.92
-rd_ab 0.01  # estimate: a CPU unit test of the judge over made-up streams, like rd_vu_zero (not run here)
+rc_tools_binary 0.17
+rc_tools_gate 38.64
+rd_a1x_form_ab 301.50  # estimate: 150 s local (SOFTREG round 2, never run: as rd_aa0_quads_ab) x 2.01
+rd_a1x_form_sabotage 301.50  # estimate: 150 s local (SOFTREG round 2, never run: as rd_aa0_quads_ab) x 2.01
+rd_a1x_hw 0.01
+rd_a1x_hw_ab 554.50  # estimate: rd_soft_hw_ab x 1.0 (the same 3 fixtures at 4 settings; not run here)
+rd_a1x_hw_sabotage 504.50  # estimate: rd_soft_hw_sabotage x 1.0 (3 fixtures at 2 settings; not run here)
+rd_aa0_fixed 0.87
+rd_aa0_fixed_ab 301.50  # estimate: 150 s local (SOFTREG, never run: as rd_aa0_quads_ab) x 2.01
+rd_aa0_fixed_sabotage 301.50  # estimate: 150 s local (SOFTREG, never run: as rd_aa0_quads_ab) x 2.01
+rd_aa0_pairs 2.94
+rd_aa0_pairs_ab 301.50  # estimate: 150 s local (PASS40, never run: four rd_replay_tool runs at 3040x1440, two fixtures, as rd_aura_move_ab's p4xl runs) x 2.01
+rd_aa0_quads 9.43
+rd_aa0_quads_ab 301.50  # estimate: 150 s local (PIECES, never run: as rd_aa0_pairs_ab) x 2.01
+rd_aa0_quads_sabotage 301.50  # estimate: 150 s local (PIECES, never run: as rd_aa0_pairs_ab) x 2.01
+rd_aa0_rows 1.10
+rd_aa0_rows_ab 452.25  # estimate: rd_aa0_fixed_ab x 1.5 (3 fixtures against 2; SOFT5, never run)
+rd_aa0_rows_later_checks 201.00  # estimate: 100 s local (FIXCHK, never run: 2 tool runs with --game-selftests, as rd_start_checks_order) x 2.01
+rd_aa0_rows_sabotage 452.25  # estimate: rd_aa0_fixed_sabotage x 1.5 (3 fixtures against 2; SOFT5, never run)
+rd_ab 0.02
 rd_ab_zero_ab 155.84  # estimate: rd_vu_zero_ab x 1.1 (30 runs of 2 or 4 replays to its 40 of one; not run here)
 rd_ab_zero_stop 18.42  # estimate: rd_vu_zero_fault x 1.3 (one run of 4 replays a fixture; not run here)
-rd_alpha_plan 9.26
-rd_arena_guard 12.06  # estimate: 6 s local (NATIVE, never run: two rd_init runs on lavapipe, 48 presents with the render thread and 4 replays of a 512x448 frame of three quads) x 2.01
-rd_arena_guard_inplace 12.06  # estimate: as rd_arena_guard (the same run under ICO_RD_ARENA_IN_PLACE=1)
+rd_adreno_ab 1405.00  # estimate: 700 s local (ADRENO2 500 s, MBPROBE + 9 motion blur rows on two of its fixtures; never run: five --bench 1 --bench-candidates runs at 3040x1440 with the adreno rows alone, up to 22 rows) x 2.01
+rd_alpha_drop 0.00
+rd_alpha_drop_ab 442.86  # estimate: rd_onepass_comp_ab x 0.75 (24 replays; not run here)
+rd_alpha_drop_sabotage 147.62  # estimate: rd_onepass_comp_sabotage x 0.5 (8 replays; not run here)
+rd_alpha_plan 7.65
+rd_arena_guard 1.15
+rd_arena_guard_inplace 1.09
 rd_as_made_timer 0.01
-rd_aa0_pairs 3.00  # estimate: PASS40, never run: about 1 million texels of the box and four pair forms on the CPU
-rd_aa0_pairs_ab 301.50  # estimate: 150 s local (PASS40, never run: four rd_replay_tool runs at 3040x1440, two fixtures, as rd_aura_move_ab's p4xl runs) x 2.01
+rd_aura_alpha 0.02
+rd_aura_alpha_ab 308.14  # estimate: rd_aura_rows_ab x 0.75 (3 fixtures against 4, two settings each; AURA9, never run)
+rd_aura_alpha_sabotage 308.14  # estimate: rd_aura_rows_ab x 0.75 (AURA9, never run)
 rd_aura_box_ab 821.69  # estimate: 409.1 s local (merge-wt_FIX-P4d2-20261116T031841Z.lvp.log) x 2.01
 rd_aura_cost_ab 804.00  # estimate: 400 s local (PASS40, never run: two --bench 1 --bench-candidates runs as rd_post_cost_ab's, at 3040x1440 with the aura's and list 11's split rows) x 2.01
-rd_aura_paste 0.01
+rd_aura_move 4.69
+rd_aura_move_ab 665.40  # estimate: the line before x 4/3 (4 fixtures for 3: fx-adreno added; not run here)
+rd_aura_move_sabotage 605.38  # estimate: rd_mblur_pass_sabotage x 4/3 (4 fixtures at the Pixel 4 XL setting; not run here)
+rd_aura_paste 0.00
 rd_aura_paste_ab 858.83  # estimate: 613.45 x 1.4 (a sixth fixture and the Mali setting at 1x, about half a setting's cost)
+rd_aura_rows 0.02
+rd_aura_rows_ab 410.85  # estimate: rd_aura_box_ab x 0.5 (4 fixtures against 11, two settings each; AURA5, never run)
+rd_aura_rows_sabotage 410.85  # estimate: rd_aura_box_ab x 0.5 (AURA5, never run)
 rd_bench 0.00
 rd_bench_ab 627.51  # estimate: 312.5 s local (merge-wt_FIX-P5b-20261115T232657Z.lvp.log) x 2.01
+rd_bench_hist_ab 603.00  # estimate: 300 s local (BENCHFIX, never run: two --bench 1 --bench-candidates runs at 640x480, against rd_bench_pic_ab's 150 s for one) x 2.01
 rd_bench_lamp_undo_ab 241.20  # estimate: 120 s local (LAMPSLOW2, never run: one --bench 1 --bench-candidates run as rd_bench_pic_ab's one dump with five more candidates and their pipelines compiled again twice) x 2.01
 rd_bench_pic_ab 301.20  # estimate: 150 s local (BENCHPIC, never run: rd_bench_ab's 312.5 s scaled by a third of its replays) x 2.01
-rd_bench_hist_ab 603.00  # estimate: 300 s local (BENCHFIX, never run: two --bench 1 --bench-candidates runs at 640x480, against rd_bench_pic_ab's 150 s for one) x 2.01
-rd_cost_split_ab 1608.00  # estimate: the three-fixture figure x 4/3 (HOTSCENE: fx-lamps-opening added; not run here); before: estimate: 600 s local (COST2, never run: three --bench 1 --bench-candidates runs as rd_aura_cost_ab's, at 3040x1440 with the list 3, list 0 and glow split rows) x 2.01
-rd_floor_ab 804.00  # estimate: 400 s local (FLOOR, never run: two --bench 1 --bench-candidates runs at 3040x1440 with the floor rows alone, 17 and 18 rows) x 2.01
-rd_nodual_bench_ab_local 5095.35  # estimate: 1950 s local (NODUAL4: x 1.3 for three more rows; ONEPASS2, never run: nine fixtures, each a --bench 1 --bench-candidates run of the baseline and nine rows with the picture check, three --stats --repeat 2 runs and two --pass-dump runs, at 2364x1080 under the validation layers) x 2.01
-rd_nodual_bench_ab_plain 3057.21  # estimate: 1170 s local (NODUAL4: x 1.3 for three more rows; ONEPASS2, never run: nine fixtures, each a --bench 1 --bench-candidates run of the baseline and nine rows with the picture check, three --stats --repeat 2 runs and two --pass-dump runs, at 1612x720 under the validation layers) x 2.01
-rd_post_cost_ab 402.00  # estimate: 200 s local (MBCOST, never run: one --bench 1 --bench-candidates run as rd_bench_pic_ab's one dump, at 3040x1440 with the cost split's rows) x 2.01
-rd_bisect_plan 0.01
-rd_blend_selftest 0.68
-rd_blend_selftest_adreno 0.62
-rd_blend_selftest_adreno_forced 4.06
-rd_blend_selftest_blend_attachment 0.75
-rd_blend_selftest_blend_exact 1.06
-rd_blend_selftest_blend_fixed 0.80
-rd_blend_selftest_blend_storage 0.65
-rd_blend_selftest_moltenvk_storage 4.38
-rd_blend_selftest_no_dst 0.63
-rd_blend_selftest_sabotage 2.74
-rd_blend_selftest_sheet_shader 0.90
-rd_blend_selftest_uber 3.52
-rd_blend_selftest_uber_blend_fixed 0.74
-rd_blend_selftest_uber_sabotage 3.62
-rd_blur.1of4 178.97
-rd_blur.1of4_gl 141.57
-rd_blur.2of4 168.10
-rd_blur.2of4_gl 150.85
-rd_blur.3of4 138.57
-rd_blur.3of4_gl 71.30
-rd_blur.4of4 222.53
-rd_blur.4of4_gl 201.81
-rd_blur.cases 0.02
-rd_blur_glow_fold_tile 117.75
-rd_blur_glow_fold_tile_on 128.74
+rd_bisect_plan 0.00
+rd_blend_selftest 0.70
+rd_blend_selftest_adreno 0.70
+rd_blend_selftest_adreno_forced 3.42
+rd_blend_selftest_blend_attachment 0.87
+rd_blend_selftest_blend_exact 2.96
+rd_blend_selftest_blend_fixed 0.64
+rd_blend_selftest_blend_storage 0.80
+rd_blend_selftest_moltenvk_storage 3.62
+rd_blend_selftest_no_dst 0.81
+rd_blend_selftest_sabotage 1.04
+rd_blend_selftest_sheet_shader 0.93
+rd_blend_selftest_uber 1.10
+rd_blend_selftest_uber_blend_fixed 0.69
+rd_blend_selftest_uber_sabotage 1.17
+rd_blur.1of4 165.45
+rd_blur.1of4_gl 143.94
+rd_blur.2of4 141.16
+rd_blur.2of4_gl 120.88
+rd_blur.3of4 101.54
+rd_blur.3of4_gl 83.37
+rd_blur.4of4 214.52
+rd_blur.4of4_gl 178.89
+rd_blur.cases 0.01
+rd_blur_glow_fold_tile 127.54
+rd_blur_glow_fold_tile_on 104.60
 rd_boot_present 0.00
-rd_boot_present_gl 0.01
+rd_boot_present_gl 0.00
 rd_cache_name 0.01
-rd_cmd_skip 0.30  # estimate: a CPU unit test of the VU plans' memo over 40,000 random calls and its key words' pairs (not run here)
+rd_check_diag 0.00
+rd_cmd_skip 0.01
 rd_cmd_skip_ab 456.00  # estimate: rd_vumerge_mali x 26 (about 209 replays, every fixture on and off and the Mali list's three runs of two pictures, to its 8; not run here)
-rd_comp_spec 0.01
+rd_comp_spec 0.00
 rd_comp_spec_ab 1180.94  # estimate: the v0.11.16 line x 2.0 (the p4xl and p4xlnd settings at 3040x1440 and the join fixture added, L3LEAN)
 rd_comp_spec_sabotage 320.16  # estimate: the v0.11.16 line x 1.5 (the p4xl setting and the join fixture added, L3LEAN)
-rd_comp_spec_selftest 4.63
-rd_comp_spec_selftest_date_sabotage 6.03  # estimate: rd_comp_spec_selftest_sabotage's (the same run, the DATE band sabotaged)
-rd_comp_spec_selftest_mali 4.63  # estimate: rd_comp_spec_selftest's (the same run under the Mali fakes)
-rd_comp_spec_selftest_mali_sabotage 6.03  # estimate: rd_comp_spec_selftest_sabotage's (the same run under the Mali fakes)
-rd_comp_spec_selftest_mali_lossrow 6.03  # estimate: rd_comp_spec_selftest_mali_sabotage's (the same run, the entry off)
-rd_comp_spec_selftest_sabotage 6.03
+rd_comp_spec_selftest 19.86
+rd_comp_spec_selftest_date_sabotage 20.45
+rd_comp_spec_selftest_mali 21.82
+rd_comp_spec_selftest_mali_lossrow 7.64
+rd_comp_spec_selftest_mali_sabotage 38.73
+rd_comp_spec_selftest_sabotage 20.68
+rd_const_spec 0.00
+rd_const_spec_ab 140.83  # estimate: rd_reduce_spec_ab x 16/36 (16 replays against 36; not run here)
+rd_const_spec_sabotage 336.33  # estimate: rd_reduce_spec_sabotage x 16/12 (16 replays against 12; not run here)
 rd_constant_reads_ab 661.55  # estimate: 329.4 s local (merge-wt_FIX-P4a-20261115T182242Z.lvp.log) x 2.01
-rd_cpu_phase 0.01
-rd_crack 2.40
-rd_crack_1x 1.78
-rd_crack_1x_gl 1.18
-rd_crack_4x 4.42
-rd_crack_4x_gl 4.90
-rd_crack_aura 4.12
-rd_crack_backdrop 2.15
-rd_crack_backdrop_4x 6.57
-rd_crack_backdrop_4x_gl 4.14
-rd_crack_backdrop_frac 2.90
-rd_crack_backdrop_frac_gl 2.29
-rd_crack_backdrop_gl 2.05
-rd_crack_buffer 2.50
-rd_crack_buffer_gl 3.13
-rd_crack_d24s8 4.10
-rd_crack_defer 6.41
-rd_crack_depth_copy 2.58
-rd_crack_depth_copy_gl 2.25
-rd_crack_fill11 4.24
-rd_crack_fill11_area 3.24
-rd_crack_fill11_later 3.46
-rd_crack_fill11_tiler 4.09
-rd_crack_frac 2.66
-rd_crack_frac_gl 3.04
-rd_crack_gl 2.49
-rd_crack_glow 3.29
-rd_crack_held 5.23
-rd_crack_heldglow 7.90
-rd_crack_join 3.41
+rd_cost_split_ab 1608.00  # estimate: the three-fixture figure x 4/3 (HOTSCENE: fx-lamps-opening added; not run here); before: estimate: 600 s local (COST2, never run: three --bench 1 --bench-candidates runs as rd_aura_cost_ab's, at 3040x1440 with the list 3, list 0 and glow split rows) x 2.01
+rd_count_straight 1.46
+rd_count_straight_ab 308.14  # estimate: rd_aura_rows_ab x 0.75 (3 fixtures against 4, two settings each; SHADOW5, never run)
+rd_count_straight_sabotage 308.14  # estimate: rd_aura_rows_ab x 0.75 (SHADOW5, never run)
+rd_cpu_phase 0.00
+rd_crack 12.67
+rd_crack_1x 0.47
+rd_crack_1x_gl 1.17
+rd_crack_4x 16.34
+rd_crack_4x_gl 14.81
+rd_crack_aura 14.11
+rd_crack_backdrop 11.86
+rd_crack_backdrop_4x 19.56
+rd_crack_backdrop_4x_gl 14.35
+rd_crack_backdrop_frac 13.81
+rd_crack_backdrop_frac_gl 10.39
+rd_crack_backdrop_gl 9.30
+rd_crack_buffer 12.50
+rd_crack_buffer_gl 9.53
+rd_crack_d24s8 12.77
+rd_crack_defer 17.02
+rd_crack_depth_copy 13.19
+rd_crack_depth_copy_gl 10.77
+rd_crack_fill11 20.24
+rd_crack_fill11_area 20.34
+rd_crack_fill11_later 18.08
+rd_crack_fill11_tiler 21.46
+rd_crack_frac 12.78
+rd_crack_frac_gl 11.67
+rd_crack_gl 10.26
+rd_crack_glow 13.54
+rd_crack_held 14.32
+rd_crack_heldglow 13.21
+rd_crack_join 13.88
 rd_crack_late_ab 228.50  # estimate: 113.8 s local (merge-wt_GLOWHOLD-20261116T005054Z.lvp.log) x 2.01
 rd_crack_model 8.00  # estimate: unmeasured, assumed (NOSNAP could not build or run it): rd_crack_resolved_msaa4's one fixture replay at 2x and the CPU model at 2x
-rd_crack_msaa 2.56
-rd_crack_msaa_gl 2.73
-rd_crack_nodual 4.01
-rd_crack_nodual_gl 3.82
-rd_crack_off 1.76
-rd_crack_off_gl 1.30
-rd_crack_original 0.49
-rd_crack_original_gl 0.93
+rd_crack_msaa 4.04
+rd_crack_msaa_gl 4.03
+rd_crack_nodual 17.78
+rd_crack_nodual_gl 17.04
+rd_crack_off 1.05
+rd_crack_off_gl 1.51
+rd_crack_original 0.38
+rd_crack_original_gl 1.13
 rd_crack_resolved_msaa2 111.58  # estimate: unmeasured, the median of the fixture estimates
 rd_crack_resolved_msaa4 8.21  # estimate: 4.1 s local (merge-wt_FIX-P5a-20261115T213934Z.lvp.log) x 2.01
-rd_crack_tiler 2.80
-rd_crack_tiler_fold 2.59
-rd_crack_tiler_fold_mali 2.64
-rd_crack_tiler_on 2.44
+rd_crack_straight 0.01
+rd_crack_straight_ab 745.82  # estimate: rd_crack_work_ab x 0.6 (4 fixtures at 3 settings against 5 at 4; not run here)
+rd_crack_straight_sabotage 248.61  # estimate: rd_crack_work_ab x 0.2 (4 fixtures at 1 setting; not run here)
+rd_crack_tiler 12.29
+rd_crack_tiler_fold 13.09
+rd_crack_tiler_fold_mali 12.98
+rd_crack_tiler_on 12.67
 rd_crack_work_ab 1243.04  # estimate: 619.0 s local (merge-wt_GLOWHOLD-20261116T005054Z.lvp.log) x 2.01
 rd_crack_work_gl 111.58  # estimate: 55.6 s local (merge-wt_FIX-P5a-20261115T213934Z.lvp.log) x 2.01
-rd_crt 65.93
-rd_crt_attachment 46.98
-rd_crt_attachment_gl 107.23
-rd_crt_fixed 52.89
-rd_crt_fixed_gl 132.38
-rd_crt_gl 95.34
-rd_crt_mali 78.19
-rd_crt_vk10 100.63
-rd_crt_vk11 41.88
-rd_crt_vk11s 51.24
+rd_crt 52.10
+rd_crt_attachment 56.82
+rd_crt_attachment_gl 146.29
+rd_crt_fixed 57.42
+rd_crt_fixed_gl 144.99
+rd_crt_gl 125.21
+rd_crt_mali 43.44
+rd_crt_vk10 52.55
+rd_crt_vk11 32.46
+rd_crt_vk11s 42.42
 rd_cull_ab 959.27  # estimate: 477.7 s local (merge-wt_FIX-P6b2-20261116T024421Z.lvp.log) x 2.01
 rd_cull_ab_gl 984.20  # estimate: 490.1 s local (merge-wt_FIX-P5b2-20261116T020204Z.lvp.log) x 2.01
 rd_cut_ab 301.50  # estimate: 150 s local (CUTFLASH, never run: three tool runs of 48, 48 and 112 posts at 2364x1080 with the native draw on, one check of a kept picture with its quiet and reference redraws, as rd_flick_ab) x 2.01
-rd_date_cut 5.47
+rd_date_cut 4.15
 rd_date_cut_ab 805.88  # estimate: 401.3 s local (merge-wt_FIX-P4a-20261115T182242Z.lvp.log) x 2.01
 rd_date_cut_ab_gl 58.48  # estimate: 29.1 s local (merge-wt_FIX-P2c-20261115T073759Z.lvp.log) x 2.01
-rd_date_one 0.89
+rd_date_one 0.77
 rd_date_one_ab 1488.03  # estimate: 741.0 s local (merge-wt_REVIEWFIX7-20261116T033201Z.lvp.log) x 2.01
 rd_date_one_ab_gl 57.14  # estimate: 28.4 s local (merge-wt_FIX-P2a-20261115T053727Z.lvp.log) x 2.01
-rd_date_selftest 5.67
-rd_date_selftest_sabotage 6.25
-rd_date_selftest_sabotage_vk11 6.12
-rd_date_selftest_tiler_vk11 6.26
-rd_date_selftest_uber 7.87
-rd_date_selftest_vk10 13.30
-rd_date_selftest_vk11 6.81
+rd_date_selftest 22.74
+rd_date_selftest_sabotage 25.62
+rd_date_selftest_sabotage_vk11 22.28
+rd_date_selftest_tiler_vk11 23.56
+rd_date_selftest_uber 23.69
+rd_date_selftest_vk10 54.61
+rd_date_selftest_vk11 21.65
 rd_date_subpass_ab 32.13  # estimate: 16.0 s local (merge-wt_FIX-P2c-20261115T073759Z.lvp.log) x 2.01
-rd_debug 26.31
-rd_debug_gl 24.39
-rd_debug_mali 29.03
-rd_debug_vk10 37.10
-rd_debug_vk11 29.66
-rd_debug_vk11s 28.60
-rd_diag_notes 0.00  # estimate: 0.0 s local (merge-wt_DIAG6-20261121T075234Z.lvp.log) x 2.06
-rd_display_change 2.43
-rd_display_change_2x 4.33
-rd_display_change_2x_legacy 3.08
-rd_display_change_2x_sinks 4.41
-rd_display_change_2x_vk11 4.37
-rd_display_change_gl 5.97
+rd_debug 28.99
+rd_debug_gl 23.93
+rd_debug_mali 27.97
+rd_debug_vk10 32.61
+rd_debug_vk11 27.06
+rd_debug_vk11s 32.98
+rd_depth_alone 0.00
+rd_depth_alone_ab 308.14  # estimate: rd_count_straight_ab's (3 fixtures, two settings, --repeat 2; PASS6, never run)
+rd_depth_alone_sabotage 308.14  # estimate: rd_count_straight_ab's (PASS6, never run)
+rd_diag_notes 0.00
+rd_display_change 3.22
+rd_display_change_2x 3.73
+rd_display_change_2x_legacy 4.30
+rd_display_change_2x_sinks 4.29
+rd_display_change_2x_vk11 5.13
+rd_display_change_gl 5.73
 rd_draw_pattern_adreno 72.56  # estimate: 36.1 s local (v0.11.11's int build, logs/pattern-run4.log) x 2.01
 rd_draw_pattern_desktop 72.96  # estimate: 36.3 s local (v0.11.11's int build, logs/pattern-run4.log) x 2.01
 rd_draw_pattern_mali 26.53  # estimate: 13.2 s local (v0.11.11's int build, logs/pattern-run4.log) x 2.01
 rd_draw_pattern_powervr 94.47  # estimate: 47.0 s local (v0.11.11's int build, logs/pattern-run4.log) x 2.01
-rd_drawjoin 0.05  # estimate: a CPU unit test of the draw joins' words and counts (DRAWJOIN, not run here)
+rd_drawjoin 0.01
 rd_drawjoin_ab 155.40  # estimate: rd_onepass_ab x 2.08 (four fixtures, 25 runs of the tool against its 12; DRAWJOIN, not run here)
-rd_drv_share 0.01  # estimate: not run here; CPU only, a few strings
-rd_dst_usage 0.41
-rd_dst_usage_gl 1.05
-rd_dump_reads 0.60  # estimate: not run here; its three pictures' jobs each start 0.15 s after the call (HITCH), the rest CPU only
+rd_drv_share 0.00
+rd_dst_usage 0.59
+rd_dst_usage_gl 1.17
+rd_dump_reads 0.47
 rd_early_plan 0.00
 rd_empty_skip_ab 548.02  # estimate: 272.9 s local (merge-wt_REVIEWFIX7-20261116T033201Z.lvp.log) x 2.01
 rd_empty_skip_ab_gl 59.87  # estimate: 29.8 s local (merge-wt_FIX-P2a-20261115T053727Z.lvp.log) x 2.01
 rd_even 0.00
-rd_fades_fold 0.47
+rd_fades_fold 0.63
 rd_fades_fold_ab 758.18  # estimate: 377.5 s local (merge-wt_FIX-P5b-20261115T232657Z.lvp.log) x 2.01
-rd_fastps 0.01  # estimate: a CPU unit test of the eligibility table and a file read, like rd_nodiscard (not run here)
+rd_fastps 0.00
 rd_fastps_ab 110.50  # estimate: rd_nodiscard_ab x 1.3 (three fixtures under four profiles; not run here)
 rd_fastps_ab_gl 81.38  # estimate: rd_nodiscard_ab_gl (three fixtures; not run here)
-rd_gl42_ab 54.25  # estimate: two thirds of rd_fastps_ab_gl (two fixtures, two runs each, to its three; not run here)
 rd_fastps_ab_nd 165.75  # estimate: rd_fastps_ab x 1.5 (--repeat 3; not run here)
 rd_fill11_ab 489.34  # estimate: 243.7 s local (merge-wt_FIX-P5a-20261115T213934Z.lvp.log) x 2.01
 rd_fill11_gl 95.45  # estimate: 47.5 s local (merge-wt_FIX-P5a-20261115T213934Z.lvp.log) x 2.01
-rd_filter 0.01
+rd_filter 0.02
 rd_fixture_format 0.01
-rd_fixtures_check 4.81
+rd_fixtures_check 6.62
 rd_fixtures_selfcheck 0.00
+rd_flat_hw 0.00
+rd_flat_hw_ab 554.50  # estimate: rd_soft_hw_ab x 1.0 (3 fixtures at 4 settings, 2 arms each, against 3 at 4; not run here)
+rd_flat_hw_sabotage 504.50  # estimate: rd_soft_hw_sabotage x 1.0 (3 fixtures at 2 settings against 3; not run here)
 rd_flick_ab 201.00  # estimate: 100 s local (FLICKER, PRERC, never run: three tool runs of 21 posts at 2364x1080, the fault and scene runs' checks with their reference redraws and up to 13 bisect redraws each, as rd_native_live_ab's live half) x 2.01
-rd_fog 5.30
-rd_fog_attachment 4.72
-rd_fog_attachment_gl 4.84
-rd_fog_buffer 3.15
-rd_fog_buffer_d24s8 3.27
-rd_fog_buffer_gl 4.59
-rd_fog_d24s8 4.12
-rd_fog_depth_copy 3.30
+rd_floor_ab 804.00  # estimate: 400 s local (FLOOR, never run: two --bench 1 --bench-candidates runs at 3040x1440 with the floor rows alone, 17 and 18 rows) x 2.01
+rd_fog 2.94
+rd_fog_attachment 3.91
+rd_fog_attachment_gl 6.21
+rd_fog_buffer 3.25
+rd_fog_buffer_d24s8 4.17
+rd_fog_buffer_gl 5.02
+rd_fog_d24s8 4.34
+rd_fog_depth_copy 3.11
 rd_fog_depth_copy_dump 17.05  # estimate: 8.5 s local (merge-wt_FIX-P5c-20261115T235450Z.lvp.log) x 2.01
 rd_fog_depth_copy_dump_d24s8 10.68  # estimate: 5.3 s local (merge-wt_FIX-P5c-20261115T235450Z.lvp.log) x 2.01
-rd_fog_depth_copy_gl 6.26
-rd_fog_fixed 3.10
-rd_fog_fixed_gl 5.16
-rd_fog_gl 4.92
-rd_fog_local 3.90
-rd_fog_local_gl 4.52
-rd_fog_mali 4.44
-rd_fog_nodual 4.21
-rd_fog_nodual_d24s8 7.18
-rd_fog_nodual_gl 7.84
-rd_fog_selftest 6.28
-rd_fog_selftest_1935_aa3 1.50
-rd_fog_selftest_1935_aa3_gl 0.86
-rd_fog_selftest_1935_aa4 14.13
-rd_fog_selftest_1935_aa4_gl 6.43
-rd_fog_selftest_1935_aa5 1.52
-rd_fog_selftest_1935_aa5_gl 1.10
-rd_fog_selftest_2341_aa3 0.20
-rd_fog_selftest_2341_aa3_gl 1.05
-rd_fog_selftest_2341_aa4 12.51
-rd_fog_selftest_2341_aa4_gl 11.11
-rd_fog_selftest_2341_aa5 1.11
-rd_fog_selftest_2341_aa5_gl 0.87
-rd_fog_selftest_3870_aa4 34.96
-rd_fog_selftest_3870_aa4_gl 25.66
-rd_fog_selftest_7740 86.74
-rd_fog_selftest_7740_aa4 124.20
-rd_fog_selftest_7740_aa4_gl 87.01
-rd_fog_selftest_7740_gl 53.93
-rd_fog_selftest_all 5.50
-rd_fog_selftest_all_gl 4.74
-rd_fog_selftest_fallback 7.04
-rd_fog_selftest_fallback_gl 4.07
-rd_fog_selftest_fullpixel_aa0 9.61
-rd_fog_selftest_fullpixel_aa0_gl 6.73
-rd_fog_selftest_fullpixel_aa3 0.25
-rd_fog_selftest_fullpixel_aa3_gl 0.86
-rd_fog_selftest_fullpixel_aa4 10.44
-rd_fog_selftest_fullpixel_aa4_gl 7.56
-rd_fog_selftest_fullpixel_aa5 1.06
-rd_fog_selftest_fullpixel_aa5_gl 1.11
-rd_fog_selftest_gl 3.69
-rd_fog_selftest_local 5.82
-rd_fog_selftest_local_sabotage 6.92
-rd_fog_selftest_msaa_fallback 10.73
-rd_fog_selftest_msaa_fallback_gl 6.27
-rd_fog_storage 4.03
-rd_fog_storage_gl 4.33
-rd_fog_vk10 5.03
-rd_fog_vk11 3.40
-rd_fog_vk11s 4.09
-rd_fx_frame 1.39
-rd_glass 0.01
+rd_fog_depth_copy_gl 5.82
+rd_fog_early 0.00
+rd_fog_early_ab 924.17  # estimate: rd_soft_hw_ab x 5/3 (5 fixtures, one at 48:9, at 4 settings up to 3040x1440 against 3; not run here)
+rd_fog_early_sabotage 840.83  # estimate: rd_soft_hw_sabotage x 5/3 (5 fixtures at 2 settings against 3; not run here)
+rd_fog_fixed 3.27
+rd_fog_fixed_gl 6.05
+rd_fog_gl 5.90
+rd_fog_local 4.29
+rd_fog_local_gl 5.13
+rd_fog_mali 3.77
+rd_fog_nodual 4.27
+rd_fog_nodual_d24s8 5.79
+rd_fog_nodual_gl 10.69
+rd_fog_one 0.01
+rd_fog_one_ab 356.47  # estimate: rd_mblur_spec_ab x 0.75 (6 replays at 3040x1440 with the game self-tests against 8; not run here)
+rd_fog_one_sabotage 356.47  # estimate: rd_mblur_spec_ab x 0.75 (6 replays at 3040x1440 with the game self-tests against 8; not run here)
+rd_fog_selftest 23.27
+rd_fog_selftest_1935_aa3 0.19
+rd_fog_selftest_1935_aa3_gl 1.25
+rd_fog_selftest_1935_aa4 28.16
+rd_fog_selftest_1935_aa4_gl 23.72
+rd_fog_selftest_1935_aa5 0.25
+rd_fog_selftest_1935_aa5_gl 1.34
+rd_fog_selftest_2341_aa3 0.18
+rd_fog_selftest_2341_aa3_gl 1.48
+rd_fog_selftest_2341_aa4 30.17
+rd_fog_selftest_2341_aa4_gl 27.37
+rd_fog_selftest_2341_aa5 0.37
+rd_fog_selftest_2341_aa5_gl 1.40
+rd_fog_selftest_3870_aa4 55.68
+rd_fog_selftest_3870_aa4_gl 132.68
+rd_fog_selftest_7740 186.25
+rd_fog_selftest_7740_aa4 205.74
+rd_fog_selftest_7740_aa4_gl 195.76
+rd_fog_selftest_7740_gl 102.42
+rd_fog_selftest_all 22.00
+rd_fog_selftest_all_gl 18.45
+rd_fog_selftest_fallback 22.14
+rd_fog_selftest_fallback_gl 16.76
+rd_fog_selftest_fullpixel_aa0 23.92
+rd_fog_selftest_fullpixel_aa0_gl 21.28
+rd_fog_selftest_fullpixel_aa3 0.19
+rd_fog_selftest_fullpixel_aa3_gl 1.10
+rd_fog_selftest_fullpixel_aa4 26.78
+rd_fog_selftest_fullpixel_aa4_gl 26.49
+rd_fog_selftest_fullpixel_aa5 0.23
+rd_fog_selftest_fullpixel_aa5_gl 1.24
+rd_fog_selftest_gl 18.38
+rd_fog_selftest_local 18.72
+rd_fog_selftest_local_sabotage 22.27
+rd_fog_selftest_msaa_fallback 28.09
+rd_fog_selftest_msaa_fallback_gl 21.78
+rd_fog_storage 4.25
+rd_fog_storage_gl 5.75
+rd_fog_straight 0.02
+rd_fog_straight_ab 785.54  # estimate: rd_fog_early_ab x 0.6 (4 fixtures at 3 settings against 5 at 4; not run here); MALI1: 4 settings where 3, x 1.33; HF7: ndlocal, one fixture at a fifth setting, x 17/16
+rd_fog_straight_sabotage 369.66  # estimate: rd_fog_early_ab x 0.2 (4 fixtures at 1 setting; not run here); MALI1: 2 settings where 1, x 2
+rd_fog_vk10 4.76
+rd_fog_vk11 3.36
+rd_fog_vk11s 2.98
+rd_fx_blend 0.01
+rd_fx_blend_ab 554.50  # estimate: rd_fx_plain_ab x 1.0 (3 fixtures, the same settings; not run here)
+rd_fx_blend_sabotage 504.50  # estimate: rd_fx_plain_sabotage x 1.0 (3 fixtures, the same settings; not run here)
+rd_fx_box 0.00
+rd_fx_box_ab 554.50  # estimate: rd_fx_blend_ab x 1.0 (3 fixtures, the same settings; not run here)
+rd_fx_box_sabotage 504.50  # estimate: rd_fx_blend_sabotage x 1.0 (3 fixtures, the same settings; not run here)
+rd_fx_frame 1.13
+rd_fx_plain 0.00
+rd_fx_plain_ab 554.50  # estimate: rd_soft_hw_ab x 1.0 (3 fixtures at 4 settings; not run here)
+rd_fx_plain_sabotage 504.50  # estimate: rd_soft_hw_sabotage x 1.0 (3 fixtures at 2 settings; not run here)
+rd_fx_straight 0.01
+rd_fx_straight_ab 924.17  # estimate: rd_fx_blend_ab x 1.67 (5 fixtures against 3, four settings; not run here)
+rd_fx_straight_sabotage 840.83  # estimate: rd_fx_blend_sabotage x 1.67 (5 fixtures against 3, two settings; not run here)
+rd_gl42_ab 54.25  # estimate: two thirds of rd_fastps_ab_gl (two fixtures, two runs each, to its three; not run here)
+rd_glass 0.00
+rd_glow_band 0.00
+rd_glow_band_ab 308.14  # estimate: rd_glow_box_ab x 1.0 (3 fixtures at 2 settings, two runs each; GLOW8, never run)
+rd_glow_band_sabotage 308.14  # estimate: rd_glow_box_ab x 1.0 (GLOW8, never run)
 rd_glow_blur 0.17
 rd_glow_blur_ab 2040.17  # estimate: 1015.9 s local (merge-wt_FIX-P3a-20261115T165211Z.lvp.log) x 2.01
 rd_glow_blur_gl 247.88  # estimate: 123.4 s local (merge-wt_FIX-P3a-20261115T165211Z.lvp.log) x 2.01
+rd_glow_box_ab 308.14  # estimate: rd_aura_rows_ab x 0.75 (3 fixtures against 4, two settings each; SHADOW5, never run)
+rd_glow_box_checksabotage 308.14  # estimate: rd_glow_box_sabotage (REVFIX, not run here)
+rd_glow_box_sabotage 308.14  # estimate: rd_aura_rows_ab x 0.75 (SHADOW5, never run)
 rd_glow_cheap_ab 929.63  # estimate: 462.9 s local (merge-wt_GLOWHOLD-20261116T005054Z.lvp.log) x 2.01
 rd_glow_light_ab 2328.38  # estimate: 1159.4 s local (merge-wt_GLOWHOLD-20261116T005054Z.lvp.log) x 2.01
-rd_glow_offset 0.00  # estimate: 0.0 s local (merge-wt_DIAG5-20261116T202500Z.lvp.log) x 2.01
-rd_gsbase 6.49
-rd_gsbase_gl 11.31
-rd_gsbase_mali 7.99
+rd_glow_offset 0.00
+rd_glow_straight 0.01
+rd_glow_straight_ab 739.34  # estimate: rd_fx_straight_ab x 0.8 (4 fixtures against 5, the same settings; not run here)
+rd_glow_straight_sabotage 672.66  # estimate: rd_fx_straight_sabotage x 0.8 (4 fixtures against 5; not run here)
+rd_gsbase 8.48
+rd_gsbase_gl 13.42
+rd_gsbase_mali 6.98
 rd_hash 0.00
-rd_health 0.01
-rd_hold 0.00  # estimate: 0.0 s local (merge-wt_FIX1-20261117T010612Z.lvp.log) x 2.01
+rd_health 0.00
+rd_hold 0.01
 rd_hold_ab 523.94  # estimate: 260.9 s local (merge-wt_FIX1-20261117T010612Z.lvp.log) x 2.01
-rd_icon_hold 0.71
-rd_icon_hold_gl 1.57
+rd_icon_hold 0.62
+rd_icon_hold_gl 2.20
 rd_icon_pass 0.01
 rd_inames 0.00
-rd_interp 7.73
-rd_interp_gl 14.45
-rd_interp_gl42 14.45  # estimate: rd_interp_gl (not run here)
-rd_interp_mali 10.33
-rd_interp_minlimits 6.97
-rd_interp_nodual 9.74
-rd_interp_nodual_gl 13.57
-rd_interp_pair 0.30  # estimate: record only, no device, 4200 turn comparisons and 21 pictures of a synthetic scene twice (PAIRTICK, not run here)
-rd_interp_vk10 9.93
-rd_interp_vk10_nod32f 9.27
-rd_interp_vk11 8.21
-rd_interp_vk11s 10.77
-rd_jitter 0.64
-rd_jitter_gl 2.91
-rd_lamps 0.01
+rd_interp 8.15
+rd_interp_gl 16.40
+rd_interp_gl42 34.93
+rd_interp_mali 9.41
+rd_interp_minlimits 7.96
+rd_interp_nodual 9.87
+rd_interp_nodual_gl 12.68
+rd_interp_pair 0.02
+rd_interp_vk10 7.80
+rd_interp_vk10_nod32f 8.74
+rd_interp_vk11 6.57
+rd_interp_vk11s 6.51
+rd_jitter 0.88
+rd_jitter_gl 2.68
+rd_lamps 0.00
 rd_lamps_ab 993.07  # estimate: 494.5 s local (merge-wt_FIX-P4a-20261115T182242Z.lvp.log) x 2.01
 rd_lamps_fillpaste_ab 687.61  # estimate: 342.4 s local (merge-wt_GLOWHOLD-20261116T005054Z.lvp.log) x 2.01
 rd_lamps_gl 122.97  # estimate: 61.2 s local (merge-wt_FIX-P4a-20261115T182242Z.lvp.log) x 2.01
 rd_lamps_lowres_ab 2409.93  # estimate: 1200.0 s local (assumed) x 2.01
-rd_late_pass 0.01
+rd_late_pass 0.00
 rd_late_pass_ab 380.57  # estimate: 189.5 s local (merge-wt_GLOWHOLD-20261116T005054Z.lvp.log) x 2.01
 rd_late_pass_gl 145.16  # estimate: 72.3 s local (merge-wt_GLOWHOLD-20261116T005054Z.lvp.log) x 2.01
-rd_layout 0.64
-rd_layout_gl 2.53
-rd_layout_gl42 2.53  # estimate: rd_layout_gl (not run here)
-rd_layout_mali 0.25
-rd_ledger 0.10  # estimate: a CPU-only tally test with an 8 million step cost loop (LEDGER)
-rd_list_draws 0.00  # estimate: 0.0 s local (merge-wt_DIAG5-20261116T202500Z.lvp.log) x 2.01
+rd_layout 1.71
+rd_layout_gl 2.16
+rd_layout_gl42 21.08
+rd_layout_mali 0.29
+rd_ledger 0.09
+rd_list_draws 0.00
 rd_live_held_ab 150.75  # estimate: 75 s local (BAND, never run: five tool runs of about 26 replays at 2364x1080 and their readbacks, against rd_live_pic_ab's four in 60 s) x 2.01
 rd_live_pic_ab 120.60  # estimate: 60 s local (LIVEPIC, never run: four tool runs of about 25 replays and their readbacks, against rd_bench_pic_ab's 150 s) x 2.01
-rd_native_live_ab 482.40  # estimate: 240 s local (NATIVE, never run: two --live-check runs with the reference redraw and up to 13 bisect redraws at 2364x1080, two --bench 1 --bench-candidates runs as rd_bench_pic_ab's one dump) x 2.01
-rd_local_probe_kept 8.09
-rd_local_probe_off 6.09
-rd_local_probe_rule 0.01
-rd_log_line 0.01
-rd_loss_keep_block 0.01  # estimate: 0.0 s local (KEEP2, by hand), CPU only like rd_loss_pick
-rd_loss_pick 0.01
-rd_loss_test_pick 0.01  # estimate: 0.0 s local (CRASHLOG, by hand), CPU only like rd_loss_pick
+rd_local_probe_kept 21.51
+rd_local_probe_off 25.80
+rd_local_probe_rule 0.00
+rd_log_line 0.00
+rd_loss_keep_block 0.00
+rd_loss_pick 0.00
+rd_loss_test_pick 0.00
 rd_made_outside 0.00
-rd_mesh.1of4 0.68
-rd_mesh.1of4_gl 3.50
-rd_mesh.2of4 0.66
-rd_mesh.2of4_gl 1.76
-rd_mesh.3of4 0.67
-rd_mesh.3of4_gl 1.22
-rd_mesh.4of4 6.62
-rd_mesh.4of4_gl 6.80
+rd_mask_spec 0.00
+rd_mask_spec_ab 336.33  # estimate: rd_soft_hw_sabotage x 2/3 (2 fixtures at 2 settings, 2 arms each, against 3 at 2; not run here)
+rd_mask_spec_sabotage 336.33  # estimate: rd_soft_hw_sabotage x 2/3 (2 fixtures at 2 settings against 3; not run here)
+rd_mblur_axis 0.04
+rd_mblur_axis_ab 1109.01  # estimate: rd_post_lean_ab x 1.5 (3 fixtures against 4, each replayed twice; not run here)
+rd_mblur_axis_sabotage 1008.99  # estimate: rd_post_lean_sabotage x 1.5 (3 fixtures, two replays each; not run here)
+rd_mblur_forms 0.06
+rd_mblur_forms_ab 1206.00  # estimate: 600 s local (PIECES, never run: 24 rd_replay_tool runs, two fixtures at three settings, four arms, as rd_aa0_pairs_ab's runs) x 2.01
+rd_mblur_forms_sabotage 402.00  # estimate: 200 s local (PIECES, never run: 8 rd_replay_tool runs at 3040x1440) x 2.01
+rd_mblur_gather 0.04
+rd_mblur_gather_ab 603.00  # estimate: 300 s local (MB2, never run: 12 rd_replay_tool runs, two fixtures at three settings, two arms, as rd_mblur_forms_ab's runs) x 2.01
+rd_mblur_gather_sabotage 201.00  # estimate: 100 s local (MB2, never run: 4 rd_replay_tool runs at 3040x1440) x 2.01
+rd_mblur_local 0.00
+rd_mblur_local_ab 475.29  # estimate: rd_mblur_spec_ab x 1.0 (2 fixtures at 2 settings, 2 arms each, against 1 at 4; not run here)
+rd_mblur_local_sabotage 237.65  # estimate: rd_mblur_spec_ab x 0.5 (2 fixtures at the phone setting; not run here)
+rd_mblur_pass 2.38
+rd_mblur_pass_ab 712.94  # estimate: rd_mblur_spec_ab x 1.5 (3 fixtures: 6 runs at 3040x1440 and 6 runs of 300 pictures at 1x against 8 runs; not run here)
+rd_mblur_pass_sabotage 454.05  # estimate: rd_mblur_spec_sabotage x 3 (3 fixtures against 1; not run here)
+rd_mblur_spec 0.00
+rd_mblur_spec_ab 475.29  # estimate: rd_reduce_hw_ab x 0.6 (1 fixture at 4 settings up to 3040x1440 against 7 at 4; not run here)
+rd_mblur_spec_sabotage 151.35  # estimate: rd_reduce_hw_sabotage x 0.3 (1 fixture against 7; not run here)
+rd_menu_lean 0.00
+rd_menu_lean_ab 164.34  # estimate: rd_aura_rows_ab x 0.4 (3 fixtures at one setting against 4 at two; PAUSE5, never run)
+rd_menu_lean_sabotage 164.34  # estimate: rd_aura_rows_ab x 0.4 (PAUSE5, never run)
+rd_mesh.1of4 1.83
+rd_mesh.1of4_gl 2.77
+rd_mesh.2of4 0.57
+rd_mesh.2of4_gl 2.51
+rd_mesh.3of4 1.47
+rd_mesh.3of4_gl 0.95
+rd_mesh.4of4 4.12
+rd_mesh.4of4_gl 10.05
 rd_mesh.cases 0.02
-rd_mesh_mali.1of4 0.91
-rd_mesh_mali.2of4 0.89
-rd_mesh_mali.3of4 1.24
-rd_mesh_mali.4of4 3.36
+rd_mesh_mali.1of4 1.02
+rd_mesh_mali.2of4 0.92
+rd_mesh_mali.3of4 0.35
+rd_mesh_mali.4of4 3.24
 rd_mesh_mali.cases 0.01
-rd_mesh_minlimits.1of4 0.68
+rd_mesh_minlimits.1of4 0.75
 rd_mesh_minlimits.2of4 0.63
-rd_mesh_minlimits.3of4 1.29
-rd_mesh_minlimits.4of4 3.85
-rd_mesh_minlimits.cases 0.02
-rd_mesh_static.1of4 0.92
-rd_mesh_vk10.1of4 3.92
-rd_mesh_vk10.2of4 2.60
-rd_mesh_vk10.3of4 1.15
-rd_mesh_vk10.4of4 8.03
-rd_mesh_vk11.1of4 0.82
-rd_mesh_vk11.2of4 0.59
-rd_mesh_vk11.3of4 0.35
-rd_mesh_vk11.4of4 3.45
-rd_mesh_vk11s.1of4 0.92
-rd_mesh_vk11s.2of4 0.62
-rd_mesh_vk11s.3of4 0.43
-rd_mesh_vk11s.4of4 4.26
+rd_mesh_minlimits.3of4 0.38
+rd_mesh_minlimits.4of4 4.16
+rd_mesh_minlimits.cases 0.01
+rd_mesh_static.1of4 1.00
+rd_mesh_vk10.1of4 2.52
+rd_mesh_vk10.2of4 2.41
+rd_mesh_vk10.3of4 1.42
+rd_mesh_vk10.4of4 5.54
+rd_mesh_vk11.1of4 0.85
+rd_mesh_vk11.2of4 0.66
+rd_mesh_vk11.3of4 0.37
+rd_mesh_vk11.4of4 3.08
+rd_mesh_vk11s.1of4 1.03
+rd_mesh_vk11s.2of4 0.65
+rd_mesh_vk11s.3of4 0.38
+rd_mesh_vk11s.4of4 4.63
 rd_mip 0.00
-rd_mirror 1.40
-rd_mirror_gl 4.61
-rd_mirror_mali 1.34
-rd_mirror_nodual 2.06
-rd_mirror_nodual_gl 3.45
-rd_msaa 3.08
-rd_msaa_gl 6.43
-rd_msaa_mvk 3.77
-rd_msaa_nodual 8.49
-rd_msaa_nodual_gl 11.24
-rd_msaa_nvpath 3.10
-rd_msaa_shadow_sabotage 4.47
-rd_msaa_tiler 6.18
-rd_msaa_vk10 10.65
-rd_msaa_vk11 3.08
-rd_msaa_vk11s 3.40
-rd_native 84.64
-rd_native_gl 237.42
+rd_mirror 1.31
+rd_mirror_gl 4.45
+rd_mirror_mali 1.55
+rd_mirror_nodual 1.30
+rd_mirror_nodual_gl 5.20
+rd_msaa 2.34
+rd_msaa_gl 10.25
+rd_msaa_mvk 5.04
+rd_msaa_nodual 7.57
+rd_msaa_nodual_gl 15.29
+rd_msaa_nvpath 3.48
+rd_msaa_shadow_sabotage 3.49
+rd_msaa_tiler 3.06
+rd_msaa_vk10 7.85
+rd_msaa_vk11 3.19
+rd_msaa_vk11s 2.91
+rd_native 79.93
+rd_native_ab 412.97  # estimate: eleven runs of ten fixtures (fx-mali-17008 under both blend modes), two runs each with --pass-dump and --present (a second replay), four --keys pairs (up to six gathering replays each) two twice pairs (ICO_RD_NATIVE_TWICE=1) and two splitexact pairs (ICO_RD_NATIVE_SPLIT_EXACT=1), and about ten more where a fixture has a wide pixel within the gate (its bisection; not run here)
+rd_native_gl 220.81
+rd_native_live_ab 482.40  # estimate: 240 s local (NATIVE, never run: two --live-check runs with the reference redraw and up to 13 bisect redraws at 2364x1080, two --bench 1 --bench-candidates runs as rd_bench_pic_ab's one dump) x 2.01
+rd_native_modes 360.18  # estimate: twenty-nine comparisons (three of them under GS state as shader data), two runs each with --pass-dump and --present (an in-between picture or a tick before first: a second replay; not run here)
+rd_native_proof 0.03
+rd_native_selftest 95.34  # estimate: thirteen runs of one fixture with the game's start-up self-tests (forced, forced without dual-source blending, held, the skin check on twice, the sabotage, the loss ladder, twice in both blend modes) or --keys (both blend modes; not run here); the two since VTXSHARE (share-off, share-sabotage) and its third native replay in each check: 73.34 x 13 / 11 x 1.1
+rd_native_share_ab 206.49  # estimate: rd_native_ab x 0.5 (VTXSHARE, never run: 32 replays with --pass-dump, four fixtures under both blend modes and with and without the merge, against about 60 for rd_native_ab)
+rd_native_vtxpos_ab 154.87  # estimate: rd_native_share_ab x 0.75 (VTXPOS, never run: 24 replays with --pass-dump, three fixtures under both blend modes and with and without the merge, against its 32)
+rd_native_vtxpos_sabotage 12.91  # estimate: rd_native_share_ab / 16 (VTXPOS, never run: two replays with --pass-dump of one fixture)
+rd_native_vtxpos_selftest 22.00  # estimate: rd_native_selftest x 3 / 13 (VTXPOS, never run: three of its runs with the game's start-up self-tests)
 rd_no_volume 0.00
 rd_no_volume_ab 324.12  # estimate: 161.4 s local (merge-wt_FIX-P4a-20261115T182242Z.lvp.log) x 2.01
 rd_no_volume_ab_gl 43.02  # estimate: 21.4 s local (merge-wt_FIX-P2a-20261115T053727Z.lvp.log) x 2.01
 rd_no_volume_break_ab 1316.42  # estimate: 655.5 s local (merge-wt_REVIEWFIX7-20261116T033201Z.lvp.log) x 2.01
 rd_no_volume_break_ab_gl 60.95  # estimate: 30.4 s local (merge-wt_FIX-P2a-20261115T053727Z.lvp.log) x 2.01
-rd_nodiscard 0.01  # estimate: a CPU unit test of the eligibility table, like rd_ab (not run here)
+rd_nodiscard 0.00
 rd_nodiscard_ab 85.00  # estimate: the round-1 estimate x 2 (four fixtures to two; not run here)
 rd_nodiscard_ab_gl 81.38  # estimate: the round-1 estimate x 2 (four fixtures to two; not run here)
 rd_nodiscard_clean 85.00  # estimate: rd_nodiscard_ab (the same runs, the verdict taken as clean; not run here)
+rd_nodual_bench_ab_local 5095.35  # estimate: 1950 s local (NODUAL4: x 1.3 for three more rows; ONEPASS2, never run: nine fixtures, each a --bench 1 --bench-candidates run of the baseline and nine rows with the picture check, three --stats --repeat 2 runs and two --pass-dump runs, at 2364x1080 under the validation layers) x 2.01
+rd_nodual_bench_ab_plain 3057.21  # estimate: 1170 s local (NODUAL4: x 1.3 for three more rows; ONEPASS2, never run: nine fixtures, each a --bench 1 --bench-candidates run of the baseline and nine rows with the picture check, three --stats --repeat 2 runs and two --pass-dump runs, at 1612x720 under the validation layers) x 2.01
 rd_noplanes_ab 33.48  # estimate: 16.7 s local (merge-wt_FIX-P5b-20261115T232657Z.lvp.log) x 2.01
-rd_occ_pay 0.01  # estimate: a CPU unit test of the rule over made-up windows (run by hand here: under 0.1 s)
-rd_occ_pay_run 0.01  # estimate: a CPU unit test of the rule's window over made-up records (run by hand here: under 0.01 s)
+rd_occ_pay 0.01
+rd_occ_pay_run 0.00
 rd_occlusion_tool 15.60  # estimate: 7.8 s local (merge-wt_FIX-P5b2-20261116T020204Z.lvp.log) x 2.01
-rd_one_gpu 8.04  # estimate: 4 s local (PRERC, never run: two rd_init runs on lavapipe with the render and submit threads started, no picture drawn, one under ICO_VK_FAKE_API=1.1) x 2.01
-rd_onepass 0.10  # estimate: rd_fastps x 10 (a CPU unit test whose blender table is 562,432 cases; not run here)
+rd_one_gpu 0.52
+rd_onepass 0.03
 rd_onepass_ab 74.59  # estimate: rd_fastps_ab x 0.68 (two fixtures under two settings, three runs each; not run here)
 rd_onepass_apart_ab 74.60  # estimate: rd_onepass_ab x 1 (its fixtures under both settings, three runs each, lists 7 to 12 out; not run here)
-rd_onepass_comp 0.01  # estimate: a CPU unit test of 129 cases a form (not run here)
-rd_onepass_comp_ab 590.48  # estimate: rd_comp_spec_ab x 1 (the same five fixtures at one setting of its four, two settings here, each on the whole and the cut frame; not run here)
-rd_onepass_comp_sabotage 295.24  # estimate: rd_onepass_comp_ab x 0.5 (the cut frame alone; not run here)
-rd_onepass_screen 0.01  # estimate: a CPU unit test (ONEPASS2, not run here)
-rd_onepass_screen_ab 590.48  # estimate: rd_onepass_comp_ab x 1 (the same five fixtures at two settings, each on the whole and the cut frame; ONEPASS2, not run here)
-rd_onepass_screen_sabotage 295.24  # estimate: rd_onepass_screen_ab x 0.5 (the cut frame alone; ONEPASS2, not run here)
 rd_onepass_check_ab 295.24  # estimate: rd_onepass_screen_sabotage x 1 (two tool runs with --game-selftests on one fixture; MALI1, not run here)
 rd_onepass_check_sabotage 295.24  # estimate: rd_onepass_check_ab x 1 (MALI1, not run here)
+rd_onepass_comp 0.00
+rd_onepass_comp_ab 590.48  # estimate: rd_comp_spec_ab x 1 (the same five fixtures at one setting of its four, two settings here, each on the whole and the cut frame; not run here)
+rd_onepass_comp_sabotage 295.24  # estimate: rd_onepass_comp_ab x 0.5 (the cut frame alone; not run here)
 rd_onepass_native_ab 37.30  # estimate: rd_onepass_ab x 0.5 (two fixtures under one setting, three runs each, the native draw on; not run here)
 rd_onepass_native_mutation_ab 37.30  # estimate: rd_onepass_ab x 0.5 (as rd_onepass_native_ab, the sabotage on; not run here)
-rd_overlap 0.01  # estimate: a CPU unit test of the gap in numbers over a faked GPU's ends (not run here)
+rd_onepass_screen 0.00
+rd_onepass_screen_ab 590.48  # estimate: rd_onepass_comp_ab x 1 (the same five fixtures at two settings, each on the whole and the cut frame; ONEPASS2, not run here)
+rd_onepass_screen_sabotage 295.24  # estimate: rd_onepass_screen_ab x 0.5 (the cut frame alone; ONEPASS2, not run here)
+rd_overlap 0.00
 rd_pace_gpu 0.02
-rd_pace_screen 0.26
+rd_pace_screen 0.28
 rd_pass_area_ab 753.93  # estimate: 375.4 s local (merge-wt_FIX-P4d2-20261116T031841Z.lvp.log) x 2.01
 rd_pass_area_frame 0.00
-rd_pass_cut 1.11
+rd_pass_cut 1.29
 rd_pass_cut_ab 2558.40  # estimate: 1273.9 s local (merge-wt_FIX-P4d2-20261116T031841Z.lvp.log) x 2.01
 rd_pass_cut_repeat_ab 170.56  # estimate: 10 runs of the 150 rd_pass_cut_ab makes, at its cost a run
 rd_pass_cut_syncval_narrow_off 341.12  # estimate: 5 runs of 3 pictures under synchronisation validation, about 4x rd_pass_cut_repeat_ab a run
@@ -721,192 +826,121 @@ rd_pass_cut_syncval_wide_off 341.12  # estimate: 5 runs of 3 pictures under sync
 rd_pass_cut_syncval_wide_on 341.12  # estimate: 5 runs of 3 pictures under synchronisation validation, about 4x rd_pass_cut_repeat_ab a run
 rd_pass_objects_ab 468.75  # estimate: 233.4 s local (merge-wt_FIX-P4d2-20261116T031841Z.lvp.log) x 2.01
 rd_passring 0.00
-rd_paste_spec 0.01
+rd_paste_spec 0.00
 rd_paste_spec_ab 422.48  # estimate: 210.4 s local (merge-wt_FIX-P3a-20261115T165211Z.lvp.log) x 2.01
 rd_paste_spec_gl 289.43  # estimate: 144.1 s local (merge-wt_FIX-P3a-20261115T165211Z.lvp.log) x 2.01
 rd_paste_spec_sabotage 336.33  # estimate: 167.5 s local (merge-wt_FIX-P3a-20261115T165211Z.lvp.log) x 2.01
-rd_perf 62.34
-rd_perf_attachment 87.77
-rd_perf_attachment_gl 45.51
-rd_perf_clock 0.01
-rd_perf_gap 0.01
-rd_perf_gl 77.47
-rd_perf_mali 96.02
-rd_perf_more 0.01
-rd_perf_rank 0.01
-rd_perf_rare 0.01
-rd_perf_split 0.01  # estimate: a CPU unit test of three lines over made-up records and pieces (not run here)
-rd_perf_vk10 109.18
-rd_perf_vk11 84.90
-rd_perf_vk11s 68.85
-rd_perf_where 0.00  # estimate: a CPU unit test of one or two pure files, like perf_secs (run by hand here, well under 0.01 s; not run under CI yet)
-rd_pipe_finish 0.01
-rd_pixel 345.31
-rd_pixel_attachment 229.55
-rd_pixel_attachment_gl 145.87
-rd_pixel_compute 238.09
-rd_pixel_fixed 179.20
-rd_pixel_fixed_gl 347.46
-rd_pixel_gl 153.57
-rd_pixel_mali 337.09
-rd_pixel_minlimits 196.68
-rd_pixel_nodual 241.84
-rd_pixel_nodual_gl 359.90
-rd_pixel_static 202.14
-rd_pixel_storage 196.87
-rd_pixel_storage_gl 469.41
-rd_pixel_stores 194.03
-rd_pixel_targets 203.79
-rd_pixel_uber 201.52
-rd_pixel_vk10 286.98
-rd_pixel_vk10_nod32f 205.21
-rd_pixel_vk11 179.26
-rd_pixel_vk11_subpass 176.92
-rd_pixel_vk11ext 164.57
-rd_pixel_vk11s 337.69
-rd_plain_camera 0.00  # estimate: 0.0 s local (merge-wt_CAMPLAIN-20261116T233336Z.lvp.log) x 2.01
+rd_perf 55.40
+rd_perf_attachment 84.96
+rd_perf_attachment_gl 47.29
+rd_perf_clock 0.00
+rd_perf_gap 0.00
+rd_perf_gl 44.02
+rd_perf_mali 63.72
+rd_perf_more 0.00
+rd_perf_rank 0.00
+rd_perf_rare 0.00
+rd_perf_split 0.00
+rd_perf_vk10 88.66
+rd_perf_vk11 37.60
+rd_perf_vk11s 152.79
+rd_perf_where 0.00
+rd_pipe_finish 0.00
+rd_pixel 271.24
+rd_pixel_attachment 192.12
+rd_pixel_attachment_gl 162.60
+rd_pixel_compute 278.95
+rd_pixel_fixed 167.50
+rd_pixel_fixed_gl 346.46
+rd_pixel_gl 136.63
+rd_pixel_mali 175.29
+rd_pixel_minlimits 176.27
+rd_pixel_nodual 202.22
+rd_pixel_nodual_gl 391.63
+rd_pixel_static 285.13
+rd_pixel_storage 201.48
+rd_pixel_storage_gl 381.44
+rd_pixel_stores 158.85
+rd_pixel_targets 183.07
+rd_pixel_uber 190.51
+rd_pixel_vk10 281.87
+rd_pixel_vk10_nod32f 201.46
+rd_pixel_vk11 167.56
+rd_pixel_vk11_subpass 175.61
+rd_pixel_vk11ext 185.64
+rd_pixel_vk11s 301.81
+rd_plain_camera 0.00
 rd_plain_camera_ab 282.14  # estimate: 140.5 s local (merge-wt_CAMPLAIN-20261116T233336Z.lvp.log) x 2.01
-rd_plain_eval 0.01  # estimate: a CPU unit test of the evaluator over hand and random vectors, like rd_vu_zero (not run here)
-rd_plain_eval_ab 54.34  # estimate: eight fixture replays of two pictures, 1.6 x the five-fixture estimate (33.96; the merge check measured 6.74 s for five on lavapipe)
-rd_plain_draw_ab 54.34  # estimate: sixteen single replays of eight fixtures with --pass-dump, as rd_plain_eval_ab eight of two pictures (not run here)
-rd_native_ab 412.97  # estimate: eleven runs of ten fixtures (fx-mali-17008 under both blend modes), two runs each with --pass-dump and --present (a second replay), four --keys pairs (up to six gathering replays each) two twice pairs (ICO_RD_NATIVE_TWICE=1) and two splitexact pairs (ICO_RD_NATIVE_SPLIT_EXACT=1), and about ten more where a fixture has a wide pixel within the gate (its bisection; not run here)
-rd_native_modes 360.18  # estimate: twenty-nine comparisons (three of them under GS state as shader data), two runs each with --pass-dump and --present (an in-between picture or a tick before first: a second replay; not run here)
-rd_native_proof 0.05  # estimate: a CPU unit test of the region proof over hand and 20,000 random boxes, like rd_plain_eval (not run here)
-rd_native_selftest 95.34  # estimate: thirteen runs of one fixture with the game's start-up self-tests (forced, forced without dual-source blending, held, the skin check on twice, the sabotage, the loss ladder, twice in both blend modes) or --keys (both blend modes; not run here); the two since VTXSHARE (share-off, share-sabotage) and its third native replay in each check: 73.34 x 13 / 11 x 1.1
-rd_native_share_ab 206.49  # estimate: rd_native_ab x 0.5 (VTXSHARE, never run: 32 replays with --pass-dump, four fixtures under both blend modes and with and without the merge, against about 60 for rd_native_ab)
-rd_native_vtxpos_ab 154.87  # estimate: rd_native_share_ab x 0.75 (VTXPOS, never run: 24 replays with --pass-dump, three fixtures under both blend modes and with and without the merge, against its 32)
-rd_native_vtxpos_sabotage 12.91  # estimate: rd_native_share_ab / 16 (VTXPOS, never run: two replays with --pass-dump of one fixture)
-rd_native_vtxpos_selftest 22.00  # estimate: rd_native_selftest x 3 / 13 (VTXPOS, never run: three of its runs with the game's start-up self-tests)
 rd_plain_cost 15.00  # estimate: three capture replays and 150 single-threaded passes over their prelit commands (not run here)
+rd_plain_draw_ab 54.34  # estimate: sixteen single replays of eight fixtures with --pass-dump, as rd_plain_eval_ab eight of two pictures (not run here)
+rd_plain_eval 0.03
+rd_plain_eval_ab 54.34  # estimate: eight fixture replays of two pictures, 1.6 x the five-fixture estimate (33.96; the merge check measured 6.74 s for five on lavapipe)
 rd_png_mem 0.01
-rd_present 210.76
-rd_present_attachment 220.66
-rd_present_attachment_gl 349.52
-rd_present_depth_copy 202.02
-rd_present_depth_copy_gl 417.77
-rd_present_fixed 171.05
-rd_present_fixed_gl 384.21
-rd_present_gl 429.71
-rd_present_mali 165.61
-rd_present_minlimits 196.70
-rd_present_nodual 212.87
-rd_present_nodual_gl 432.87
-rd_present_scene 0.15
+rd_post_cost_ab 402.00  # estimate: 200 s local (MBCOST, never run: one --bench 1 --bench-candidates run as rd_bench_pic_ab's one dump, at 3040x1440 with the cost split's rows) x 2.01
+rd_post_lean 0.04
+rd_post_lean_ab 739.34  # estimate: rd_glow_straight_ab x 1.0 (4 fixtures, the same settings; not run here)
+rd_post_lean_sabotage 672.66  # estimate: rd_glow_straight_sabotage x 1.0 (4 fixtures; not run here)
+rd_present 165.23
+rd_present_attachment 187.06
+rd_present_attachment_gl 394.59
+rd_present_depth_copy 195.45
+rd_present_depth_copy_gl 357.14
+rd_present_fixed 184.42
+rd_present_fixed_gl 412.49
+rd_present_gl 364.67
+rd_present_mali 174.72
+rd_present_minlimits 218.86
+rd_present_nodual 201.11
+rd_present_nodual_gl 368.50
+rd_present_scene 0.12
 rd_present_scene_ab 853.32  # estimate: 424.9 s local (merge-wt_GLOWHOLD-20261116T005054Z.lvp.log) x 2.01
 rd_present_scene_edges 24.12  # estimate: 12 s local (PRERC2: four presents of two phone fixtures at 2364x1080, as rd_replay_tool_prerotate's phone runs) x 2.01
-rd_present_storage 199.32
-rd_present_storage_gl 384.75
-rd_present_vk10 190.19
-rd_present_vk10_nod32f 189.00
-rd_present_vk11 200.74
-rd_present_vk11ext 181.44
-rd_present_vk11s 203.84
-rd_ratecard_end 21.33  # estimate: rd_vuprepass_selftest_nodiscard x 3 runs, the card not measured (not run here)
-rd_ratecard_lavapipe 24.89  # estimate: as rd_ratecard_mali without the twins (not run here)
-rd_ratecard_mali 28.44  # estimate: rd_vuprepass_selftest_nodiscard x 2 runs + the card on lavapipe (about 2x more; not run here)
-rd_ratecard_rule 0.01  # estimate: a CPU unit test, like rd_nodiscard (not run here)
-rd_raw 4.71
-rd_raw_gl 12.96
-rd_raw_mali 5.56
-rd_raw_nodual 8.46
-rd_raw_nodual_gl 9.98
-rd_raw_vk10 7.42
-rd_raw_vk11 3.51
-rd_raw_vk11s 1.86
-rd_reduce_hw 0.01  # estimate: a CPU unit test, like rd_reduce_spec (not run here)
+rd_present_storage 210.78
+rd_present_storage_gl 411.52
+rd_present_vk10 193.99
+rd_present_vk10_nod32f 247.77
+rd_present_vk11 146.39
+rd_present_vk11ext 187.17
+rd_present_vk11s 164.30
+rd_ratecard_end 37.16
+rd_ratecard_lavapipe 13.68
+rd_ratecard_mali 44.89
+rd_ratecard_rule 0.00
+rd_raw 3.56
+rd_raw_gl 11.99
+rd_raw_mali 5.23
+rd_raw_nodual 5.67
+rd_raw_nodual_gl 12.34
+rd_raw_vk10 6.43
+rd_raw_vk11 2.19
+rd_raw_vk11s 1.85
+rd_reduce_hw 0.01
 rd_reduce_hw_ab 792.15  # estimate: rd_reduce_spec_ab x 2.5 (56 replays at up to 2364x1080 against 36 at 1x; not run here)
 rd_reduce_hw_sabotage 504.50  # estimate: rd_reduce_spec_sabotage x 2 (14 replays at 2364x1080 against 12 at 1x; not run here)
-rd_mblur_spec 0.01  # estimate: a CPU unit test, like rd_reduce_hw (not run here)
-rd_mblur_spec_ab 475.29  # estimate: rd_reduce_hw_ab x 0.6 (1 fixture at 4 settings up to 3040x1440 against 7 at 4; not run here)
-rd_mblur_spec_sabotage 151.35  # estimate: rd_reduce_hw_sabotage x 0.3 (1 fixture against 7; not run here)
-rd_soft_fold 0.90  # estimate: a CPU unit test with rd__init_record_only; the blender model's sweep and the two FIX pairs over every level (33M lerps, 0.43 s at -O2 in a scratch harness of the same functions)
-rd_soft_fold_ab 665.40  # estimate: rd_soft_hw_ab x 1.2 (the same 3 fixtures at 4 settings, png_level_diff.py on the folded targets; not run here)
-rd_soft_fold_drift 756.75  # estimate: rd_soft_hw_sabotage x 1.5 (2 fixtures, 2 arms of 12 replays at 3040x1440; not run here)
-rd_soft_fold_gl 232.89  # estimate: rd_soft_fold_ab x 0.35 (the 3 fixtures at 1 setting of 4 on llvmpipe; not run here)
-rd_soft_fold_sabotage 504.50  # estimate: rd_soft_hw_sabotage x 1.0 (the same 3 fixtures at 2 settings; not run here)
-rd_soft_hw 0.01  # estimate: a CPU unit test, like rd_reduce_hw (not run here)
-rd_soft_hw_ab 554.50  # estimate: rd_reduce_hw_ab x 0.7 (3 fixtures, one at 48:9, at 4 settings up to 3040x1440 against 7 at 4; check 1 measured 233.5 s for 5 on the int build; not run here)
-rd_soft_hw_sabotage 504.50  # estimate: rd_reduce_hw_sabotage x 1.0 (12 replays at 3040x1440 against 14 at 2364x1080; check 1 measured 78.0 s for 5 at 1 on the int build; not run here)
-rd_flat_hw 0.01  # estimate: a CPU unit test, like rd_soft_hw (not run here)
-rd_flat_hw_ab 554.50  # estimate: rd_soft_hw_ab x 1.0 (3 fixtures at 4 settings, 2 arms each, against 3 at 4; not run here)
-rd_flat_hw_sabotage 504.50  # estimate: rd_soft_hw_sabotage x 1.0 (3 fixtures at 2 settings against 3; not run here)
-rd_mask_spec 0.01  # estimate: a CPU unit test, like rd_soft_hw (not run here)
-rd_mask_spec_ab 336.33  # estimate: rd_soft_hw_sabotage x 2/3 (2 fixtures at 2 settings, 2 arms each, against 3 at 2; not run here)
-rd_mask_spec_sabotage 336.33  # estimate: rd_soft_hw_sabotage x 2/3 (2 fixtures at 2 settings against 3; not run here)
-rd_a1x_hw 0.01  # estimate: a CPU unit test, like rd_soft_hw (not run here)
-rd_a1x_hw_ab 554.50  # estimate: rd_soft_hw_ab x 1.0 (the same 3 fixtures at 4 settings; not run here)
-rd_a1x_hw_sabotage 504.50  # estimate: rd_soft_hw_sabotage x 1.0 (3 fixtures at 2 settings; not run here)
-rd_fx_plain 0.01  # estimate: a CPU unit test, like rd_soft_hw (not run here)
-rd_fx_blend 0.01  # estimate: rd_fx_plain x 1.0 (3 fixtures; not run here)
-rd_fx_box 0.01  # estimate: a CPU unit test, like rd_fx_blend (not run here)
-rd_fx_plain_ab 554.50  # estimate: rd_soft_hw_ab x 1.0 (3 fixtures at 4 settings; not run here)
-rd_fx_blend_ab 554.50  # estimate: rd_fx_plain_ab x 1.0 (3 fixtures, the same settings; not run here)
-rd_fx_box_ab 554.50  # estimate: rd_fx_blend_ab x 1.0 (3 fixtures, the same settings; not run here)
-rd_fx_plain_sabotage 504.50  # estimate: rd_soft_hw_sabotage x 1.0 (3 fixtures at 2 settings; not run here)
-rd_fx_blend_sabotage 504.50  # estimate: rd_fx_plain_sabotage x 1.0 (3 fixtures, the same settings; not run here)
-rd_fx_box_sabotage 504.50  # estimate: rd_fx_blend_sabotage x 1.0 (3 fixtures, the same settings; not run here)
-rd_fx_straight 0.01  # estimate: a CPU unit test, like rd_fx_box (not run here)
-rd_fx_straight_ab 924.17  # estimate: rd_fx_blend_ab x 1.67 (5 fixtures against 3, four settings; not run here)
-rd_fx_straight_sabotage 840.83  # estimate: rd_fx_blend_sabotage x 1.67 (5 fixtures against 3, two settings; not run here)
-rd_crack_straight 0.05  # estimate: a CPU unit test, like rd_fx_straight (not run here)
-rd_crack_straight_ab 745.82  # estimate: rd_crack_work_ab x 0.6 (4 fixtures at 3 settings against 5 at 4; not run here)
-rd_crack_straight_sabotage 248.61  # estimate: rd_crack_work_ab x 0.2 (4 fixtures at 1 setting; not run here)
-rd_fog_straight 0.05  # estimate: a CPU unit test, like rd_fog_early (not run here)
-rd_fog_straight_ab 785.54  # estimate: rd_fog_early_ab x 0.6 (4 fixtures at 3 settings against 5 at 4; not run here); MALI1: 4 settings where 3, x 1.33; HF7: ndlocal, one fixture at a fifth setting, x 17/16
-rd_fog_straight_sabotage 369.66  # estimate: rd_fog_early_ab x 0.2 (4 fixtures at 1 setting; not run here); MALI1: 2 settings where 1, x 2
-rd_sprite_straight 0.01  # estimate: a CPU unit test, like rd_fx_straight (not run here)
-rd_sprite_straight_ab 924.17  # estimate: rd_fx_straight_ab x 1.0 (4 fixtures against 5, five settings against four; not run here)
-rd_sprite_straight_sabotage 672.66  # estimate: rd_fx_straight_sabotage x 0.8 (4 fixtures against 5, two settings; not run here)
-rd_glow_straight 0.05  # estimate: a CPU unit test, like rd_fx_straight (not run here)
-rd_glow_straight_ab 739.34  # estimate: rd_fx_straight_ab x 0.8 (4 fixtures against 5, the same settings; not run here)
-rd_glow_straight_sabotage 672.66  # estimate: rd_fx_straight_sabotage x 0.8 (4 fixtures against 5; not run here)
-rd_fog_early 0.01  # estimate: a CPU unit test, like rd_soft_hw (not run here)
-rd_fog_early_ab 924.17  # estimate: rd_soft_hw_ab x 5/3 (5 fixtures, one at 48:9, at 4 settings up to 3040x1440 against 3; not run here)
-rd_fog_early_sabotage 840.83  # estimate: rd_soft_hw_sabotage x 5/3 (5 fixtures at 2 settings against 3; not run here)
-rd_turn_all 0.01  # estimate: a CPU unit test, like rd_fog_early (not run here)
-rd_turn_all_ab 137.30  # estimate: rd_turn_fold_ab x 0.26 (36 runs against about 138; not run here)
-rd_turn_all_sabotage 31.68  # estimate: rd_turn_fold_ab x 0.06 (8 runs; not run here)
-rd_mblur_pass 3.00  # estimate: a CPU unit test of about 25 million blender model evaluations and a 300-picture loop (not run here)
-rd_mblur_pass_ab 712.94  # estimate: rd_mblur_spec_ab x 1.5 (3 fixtures: 6 runs at 3040x1440 and 6 runs of 300 pictures at 1x against 8 runs; not run here)
-rd_mblur_pass_sabotage 454.05  # estimate: rd_mblur_spec_sabotage x 3 (3 fixtures against 1; not run here)
-rd_aura_move 3.00  # estimate: rd_mblur_pass (about 25 million blender model evaluations and a 12-picture loop; not run here)
-rd_aura_move_ab 665.40  # estimate: the line before x 4/3 (4 fixtures for 3: fx-adreno added; not run here)
-rd_aura_move_sabotage 605.38  # estimate: rd_mblur_pass_sabotage x 4/3 (4 fixtures at the Pixel 4 XL setting; not run here)
-rd_mblur_local 0.01  # estimate: a CPU unit test, like rd_mblur_spec (not run here)
-rd_mblur_local_ab 475.29  # estimate: rd_mblur_spec_ab x 1.0 (2 fixtures at 2 settings, 2 arms each, against 1 at 4; not run here)
-rd_mblur_local_sabotage 237.65  # estimate: rd_mblur_spec_ab x 0.5 (2 fixtures at the phone setting; not run here)
-rd_reduce_spec 0.01  # estimate: a CPU unit test, like rd_paste_spec (not run here)
+rd_reduce_spec 0.00
 rd_reduce_spec_ab 316.86  # estimate: rd_paste_spec_ab x 0.75 (36 replays against 48; not run here)
 rd_reduce_spec_sabotage 252.25  # estimate: rd_paste_spec_sabotage x 0.75 (12 replays against 16; not run here)
-rd_const_spec 0.01  # estimate: a CPU unit test, like rd_reduce_spec (not run here)
-rd_const_spec_ab 140.83  # estimate: rd_reduce_spec_ab x 16/36 (16 replays against 36; not run here)
-rd_const_spec_sabotage 336.33  # estimate: rd_reduce_spec_sabotage x 16/12 (16 replays against 12; not run here)
-rd_alpha_drop 0.01  # estimate: a CPU unit test, like rd_const_spec (not run here)
-rd_alpha_drop_ab 442.86  # estimate: rd_onepass_comp_ab x 0.75 (24 replays; not run here)
-rd_alpha_drop_sabotage 147.62  # estimate: rd_onepass_comp_sabotage x 0.5 (8 replays; not run here)
-rd_fog_one 0.01  # estimate: a CPU unit test, like rd_const_spec (not run here)
-rd_fog_one_ab 356.47  # estimate: rd_mblur_spec_ab x 0.75 (6 replays at 3040x1440 with the game self-tests against 8; not run here)
-rd_fog_one_sabotage 356.47  # estimate: rd_mblur_spec_ab x 0.75 (6 replays at 3040x1440 with the game self-tests against 8; not run here)
 rd_region_camera_ab 169.72  # estimate: 84.5 s local (merge-wt_CAMPLAIN-20261116T233336Z.lvp.log) x 2.01
 rd_region_stats 70.29  # estimate: 35.0 s local (merge-wt_CAMPLAIN-20261116T233336Z.lvp.log) x 2.01
-rd_replay_tool 0.58
-rd_replay_tool_crack 0.94
-rd_replay_tool_downsample 1.15
-rd_replay_tool_fsr1 0.99
-rd_replay_tool_fsr3 5.04
-rd_replay_tool_fsr3_dump 9.87
-rd_replay_tool_fsr3_fp16 3.98
-rd_replay_tool_fsr3_keep 4.88
+rd_release_mali_gate 1398.56  # estimate: REL1's 372.95 x 75/20 (75 runs against its 20: three settings, five to six arms each, each through the game self-tests and --repeat 3; not run here)
+rd_replay_tool 9.25
+rd_replay_tool_crack 9.08
+rd_replay_tool_downsample 10.56
+rd_replay_tool_fsr1 10.39
+rd_replay_tool_fsr3 15.25
+rd_replay_tool_fsr3_dump 36.64
+rd_replay_tool_fsr3_fp16 13.01
+rd_replay_tool_fsr3_keep 15.25
 rd_replay_tool_glow_hold 103.15  # estimate: 51.4 s local (merge-wt_CIFIX2-20261116T071502Z.lvp.log) x 2.01
 rd_replay_tool_glow_hold_wide 100.09  # estimate: 49.8 s local (merge-wt_GLOWHOLD-20261116T005054Z.lvp.log) x 2.01
-rd_replay_tool_jitter 17.54
+rd_replay_tool_jitter 151.68
 rd_replay_tool_keys 0.00
 rd_replay_tool_list 0.01
-rd_replay_tool_loss_bisect 5.60
+rd_replay_tool_loss_bisect 112.88
 rd_replay_tool_mirror_floor 3.70  # estimate: 1.8 s local (merge-wt_CIFIX1-20261116T070440Z.lvp.log) x 2.01
-rd_replay_tool_pass_dump 1.90
-rd_replay_tool_pass_merge 4.04
-rd_replay_tool_pass_split 1.15
+rd_replay_tool_pass_dump 36.38
+rd_replay_tool_pass_merge 42.14
+rd_replay_tool_pass_split 18.73
 rd_replay_tool_prerotate 54.34  # estimate: 27.1 s local (merge-wt_FIX-P5b-20261115T232657Z.lvp.log) x 2.01
 rd_replay_tool_ripple 29.68  # estimate: 14.8 s local (merge-wt_CIFIX1-20261116T070440Z.lvp.log) x 2.01
 rd_replay_tool_ripple_436 29.04  # estimate: 14.5 s local (merge-wt_CIFIX1-20261116T070440Z.lvp.log) x 2.01
@@ -916,123 +950,172 @@ rd_replay_tool_ripple_436_ps2 15.10  # estimate: 7.5 s local (merge-wt_CIFIX1-20
 rd_replay_tool_ripple_447 16.19  # estimate: 8.1 s local (merge-wt_CIFIX1-20261116T070440Z.lvp.log) x 2.01
 rd_replay_tool_save_blended 69.45  # estimate: 34.6 s local (merge-wt_GLOWHOLD-20261116T005054Z.lvp.log) x 2.01
 rd_replay_tool_save_blended_163 62.28  # estimate: 31.0 s local (merge-wt_GLOWHOLD-20261116T005054Z.lvp.log) x 2.01
-rd_replay_tool_snap_swap 10.96
+rd_replay_tool_snap_swap 122.75
 rd_replay_tool_still 9.24  # estimate: 4.6 s local (merge-wt_MENUSCENE2-20261117T000455Z.lvp.log) x 2.01
-rd_replay_tool_traffic_stats 0.57
-rd_replay_tool_upscale_keep 4.07
-rd_replay_tool_upscale_test 2.21
-rd_replay_tool_velocity 4.18
+rd_replay_tool_traffic_stats 9.04
+rd_replay_tool_upscale_keep 14.24
+rd_replay_tool_upscale_test 12.00
+rd_replay_tool_velocity 79.47
 rd_scope_ab 59.22  # estimate: 29.5 s local (merge-wt_FIX-P4a-20261115T182242Z.lvp.log) x 2.01
 rd_scope_ab_tiler 49.97  # estimate: 24.9 s local (merge-wt_FIX-P4a-20261115T182242Z.lvp.log) x 2.01
-rd_set_resume 7.05
-rd_shadow 160.34
+rd_set_resume 4.05
+rd_shadow 88.71
 rd_shadow_box 0.00
 rd_shadow_box_ab 125.64  # estimate: 62.6 s local (merge-wt_SRCOUNT-20261116T191241Z.lvp.log) x 2.01
 rd_shadow_box_ab_gl 16.55  # estimate: 8.2 s local (merge-wt_SRCOUNT-20261116T191241Z.lvp.log) x 2.01
+rd_shadow_clip_ab 75.38  # estimate: rd_shadow_box_ab x 0.6 (two fixtures at two settings, one at 3040x1440; SHADOW5, never run)
+rd_shadow_clip_sabotage 37.69  # estimate: rd_shadow_box_ab x 0.3 (two fixtures at one setting; SHADOW5, never run)
 rd_shadow_count_check 9.00  # estimate: 4.5 s local (merge-wt_SRCOUNT-20261116T191241Z.lvp.log) x 2.01
 rd_shadow_count_check_sabotage 8.88  # estimate: 4.4 s local (merge-wt_SRCOUNT-20261116T191241Z.lvp.log) x 2.01
-rd_shadow_edges 1.99
-rd_shadow_edges_gl 4.59
-rd_shadow_fine 0.31
+rd_shadow_edges 1.60
+rd_shadow_edges_gl 5.04
+rd_shadow_fine 0.24
 rd_shadow_fine_ab 1422.02  # estimate: 708.1 s local (merge-wt_SRCOUNT-20261116T191241Z.lvp.log) x 2.01
 rd_shadow_fine_ab_gl 653.63  # estimate: 325.5 s local (merge-wt_SRCOUNT-20261116T191241Z.lvp.log) x 2.01
-rd_shadow_gl 85.07
-rd_shadow_mali 134.06
+rd_shadow_gl 93.30
+rd_shadow_mali 92.02
 rd_shadow_merge_ab 122.46  # estimate: 61.0 s local (merge-wt_SRCOUNT-20261116T191241Z.lvp.log) x 2.01
-rd_shadow_nodual 119.09
-rd_shadow_nodual_gl 117.43
-rd_shadow_selftest 5.01
-rd_shadow_selftest_cropped 2.68
-rd_shadow_selftest_cropped_gl 1.93
-rd_shadow_selftest_gl 4.28
-rd_shadow_selftest_sabotage 4.94
-rd_shadow_selftest_sabotage_gl 3.32
-rd_shadow_selftest_wide 4.20
-rd_shadow_selftest_wide_gl 2.51
+rd_shadow_nodual 96.63
+rd_shadow_nodual_gl 101.77
+rd_shadow_rects 19.21
+rd_shadow_rects_ab 256.78  # estimate: SHADOW9, never run: rd_snap_tile_ab's (5 fixtures, one setting, --repeat 2)
+rd_shadow_rects_ab_sabotage 256.78  # estimate: SHADOW9, never run: rd_shadow_rects_ab's
+rd_shadow_rects_sabotage 32.27
+rd_shadow_rects_selftest 28.43
+rd_shadow_rects_selftest_stencil 34.14
+rd_shadow_selftest 22.30
+rd_shadow_selftest_cropped 14.01
+rd_shadow_selftest_cropped_gl 11.79
+rd_shadow_selftest_gl 16.58
+rd_shadow_selftest_sabotage 21.43
+rd_shadow_selftest_sabotage_gl 15.75
+rd_shadow_selftest_wide 19.55
+rd_shadow_selftest_wide_gl 17.68
 rd_shadow_skip_ab 948.01  # estimate: rd_shadow_fine_ab x 0.67 (seven fixtures at two of its settings, four arms on the whole and the cut frame; not run here)
-rd_shadow_uncap_ab 284.40  # estimate: rd_shadow_fine_ab x 0.2 (one fixture at two settings, three runs each up to 3040x1440 with the levels at 7 x 5, and one bench run of the candidates; not run here)
 rd_shadow_skip_sabotage 355.50  # estimate: rd_shadow_skip_ab x 0.375 (three arms on the cut frame alone; not run here)
-rd_shadow_tile 2.52
+rd_shadow_tile 2.04
 rd_shadow_tile_ab 838.94  # estimate: 417.7 s local (merge-wt_FIX-P2b-20261115T065141Z.lvp.log) x 2.01
-rd_shadow_tile_selftest 6.56
-rd_shadow_vk10 84.11
-rd_shadow_vk11 140.16
-rd_shadow_vk11s 89.17
-rd_shape 0.01  # estimate: 0.0 s local (CRASHLOG, by hand), CPU only like rd_loss_pick
-rd_sheet_bake 25.69
+rd_shadow_tile_selftest 19.52
+rd_shadow_uncap_ab 284.40  # estimate: rd_shadow_fine_ab x 0.2 (one fixture at two settings, three runs each up to 3040x1440 with the levels at 7 x 5, and one bench run of the candidates; not run here)
+rd_shadow_vk10 113.13
+rd_shadow_vk11 93.60
+rd_shadow_vk11s 104.10
+rd_shape 0.00
+rd_sheet_bake 26.24
 rd_sideband_ab 70.87  # estimate: 35.3 s local (merge-wt_CAMPLAIN-20261116T233336Z.lvp.log) x 2.01
 rd_sideband_cards 103.81  # estimate: 51.7 s local (merge-wt_CAMPLAIN-20261116T233336Z.lvp.log) x 2.01
-rd_smallcuts 0.06
-rd_ssaa_shadow 19.21
-rd_ssaa_shadow_4096 10.93
-rd_state 0.07
-rd_state_gl 0.07
+rd_smallcuts 0.03
+rd_snap_tile 0.25
+rd_snap_tile_ab 256.78  # estimate: SHADOW8, never run: rd_depth_alone_ab's x 5/6 (5 fixtures, one setting, --repeat 2)
+rd_snap_tile_ab_sabotage 256.78  # estimate: SHADOW8, never run: rd_snap_tile_ab's
+rd_snap_tile_sabotage 1.63
+rd_snap_tile_selftest 4.59
+rd_soft_fold 0.54
+rd_soft_fold_ab 665.40  # estimate: rd_soft_hw_ab x 1.2 (the same 3 fixtures at 4 settings, png_level_diff.py on the folded targets; not run here)
+rd_soft_fold_drift 756.75  # estimate: rd_soft_hw_sabotage x 1.5 (2 fixtures, 2 arms of 12 replays at 3040x1440; not run here)
+rd_soft_fold_gl 232.89  # estimate: rd_soft_fold_ab x 0.35 (the 3 fixtures at 1 setting of 4 on llvmpipe; not run here)
+rd_soft_fold_sabotage 504.50  # estimate: rd_soft_hw_sabotage x 1.0 (the same 3 fixtures at 2 settings; not run here)
+rd_soft_hw 0.00
+rd_soft_hw_ab 554.50  # estimate: rd_reduce_hw_ab x 0.7 (3 fixtures, one at 48:9, at 4 settings up to 3040x1440 against 7 at 4; check 1 measured 233.5 s for 5 on the int build; not run here)
+rd_soft_hw_sabotage 504.50  # estimate: rd_reduce_hw_sabotage x 1.0 (12 replays at 3040x1440 against 14 at 2364x1080; check 1 measured 78.0 s for 5 at 1 on the int build; not run here)
+rd_sprite_straight 0.00
+rd_sprite_straight_ab 924.17  # estimate: rd_fx_straight_ab x 1.0 (4 fixtures against 5, five settings against four; not run here)
+rd_sprite_straight_sabotage 672.66  # estimate: rd_fx_straight_sabotage x 0.8 (4 fixtures against 5, two settings; not run here)
+rd_ssaa_shadow 15.62
+rd_ssaa_shadow_4096 12.43
+rd_start_checks 0.00
+rd_start_checks_order 201.00  # estimate: 100 s local (STARTSIZE, never run: 2 tool runs with --game-selftests) x 2.01
+rd_state 0.06
+rd_state_gl 0.11
 rd_stencil_ab 240.55  # estimate: 119.8 s local (merge-wt_SRCOUNT-20261116T191241Z.lvp.log) x 2.01
-rd_stencil_selftest 3.87
-rd_stencil_selftest_poison 4.56
+rd_stencil_selftest 16.62
+rd_stencil_selftest_poison 17.87
 rd_still 0.01
-rd_store_plan 9.43
+rd_store_plan 27.04
 rd_store_plan_ab 173.13  # estimate: 86.2 s local (merge-wt_SRCOUNT-20261116T191241Z.lvp.log) x 2.01
 rd_stream_audit 4.56  # estimate: 2.3 s local (merge-wt_CIFIX2-20261116T071502Z.lvp.log) x 2.01
-rd_submit_order 0.06  # estimate: a CPU unit test, the submit thread on a faked GPU and clock, 0.06 s here (2200 pictures; not run on CI yet)
+rd_submit_order 0.23
 rd_submit_queue 0.00
 rd_subpass_ab 229.99  # estimate: 114.5 s local (merge-wt_FIX-P4a-20261115T182242Z.lvp.log) x 2.01
-rd_subpass_probe_end 5.15
-rd_subpass_probe_kept 17.06
-rd_subpass_probe_plain 12.65
-rd_subpass_probe_refused 15.16
-rd_subpass_probe_rule 0.01
-rd_subpass_probe_selftest 12.59
-rd_tex 114.83  # estimate: the run before plus the ahead order's nine cases (18 runs of 50 ticks at 40 ms) and the 37.5 ms case's 100 ticks with its one-at-a-time twin (8 s more), not run here
-rd_tex_gl 8.49
-rd_tex_mali 116.14  # estimate: the run before plus the ahead order's nine cases (18 runs of 50 ticks at 40 ms) and the 37.5 ms case's 100 ticks with its one-at-a-time twin (8 s more), not run here
-rd_tex_pool 0.52
+rd_subpass_probe_end 23.24
+rd_subpass_probe_kept 45.60
+rd_subpass_probe_plain 45.10
+rd_subpass_probe_refused 42.68
+rd_subpass_probe_rule 0.00
+rd_subpass_probe_selftest 44.74
+rd_tail_depth 0.00
+rd_tail_depth_ab 499.05  # estimate: rd_flat_hw_ab x 0.9 (4 fixtures, 7 runs each against its 8; L11, not run here)
+rd_tail_depth_sabotage 504.50  # estimate: rd_flat_hw_sabotage x 1.0 (4 fixtures at 2 settings; L11, not run here)
+rd_tex 111.96
+rd_tex_gl 6.59
+rd_tex_mali 111.22
+rd_tex_pool 0.55
 rd_thread_ab 432.78  # estimate: 215.5 s local (merge-wt_FIX-P4a-20261115T182242Z.lvp.log) x 2.01
+rd_turn_all 0.01
+rd_turn_all_ab 137.30  # estimate: rd_turn_fold_ab x 0.26 (36 runs against about 138; not run here)
+rd_turn_all_sabotage 31.68  # estimate: rd_turn_fold_ab x 0.06 (8 runs; not run here)
 rd_turn_fold_ab 528.08  # estimate: 262.9 s local (merge-wt_FIX-P5b-20261115T232657Z.lvp.log) x 2.01
-rd_upscale 18.75
-rd_upscale_gl 29.28
-rd_upscale_layer_tiler 19.00
-rd_upscale_off_mali 0.72
-rd_upscale_off_tiler 0.95
-rd_velocity 7.24
-rd_video 38.48
-rd_video_mali 26.09
-rd_video_window 22.88
-rd_video_window_gl 19.40
-rd_vis 1.73
-rd_vis_cost 0.20  # estimate: a CPU unit test of the culler's early verdict over random draws (not run here: about rd_vis_hiz's size)
-rd_vis_hiz 0.21
+rd_upscale 19.16
+rd_upscale_gl 23.15
+rd_upscale_layer_tiler 21.74
+rd_upscale_off_mali 0.70
+rd_upscale_off_tiler 0.92
+rd_velocity 8.23
+rd_video 28.57
+rd_video_mali 1.48
+rd_video_window 22.48
+rd_video_window_gl 18.09
+rd_vis 1.46
+rd_vis_cost 0.09
+rd_vis_hiz 0.15
 rd_vis_hiz_corpus 457.30  # estimate: 227.7 s local (merge-wt_FIX-P5b2-20261116T020204Z.lvp.log) x 2.01
-rd_volume_fs 0.01
+rd_volume_fs 0.00
 rd_volume_fs_ab 593.28  # estimate: 295.4 s local (merge-wt_FIX-P4a-20261115T182242Z.lvp.log) x 2.01
 rd_volume_fs_sabotage 145.72  # estimate: 72.6 s local (merge-wt_FIX-P2b-20261115T065141Z.lvp.log) x 2.01
-rd_volume_fs_selftest 6.73
-rd_volume_fs_selftest_sabotage 5.80
-rd_vtx_pos 0.05  # estimate: a CPU unit test, like rd_vu_share_native (VTXPOS, not run here)
-rd_vtx_pos_off 0.05  # estimate: rd_vtx_pos (not run here)
+rd_volume_fs_selftest 23.10
+rd_volume_fs_selftest_sabotage 23.58
+rd_vtx_pos 0.00
+rd_vtx_pos_off 0.00
 rd_vu_audit 84.89  # estimate: 42.3 s local (merge-wt_FIX-P6a2-20261116T042614Z.lvp.log) x 2.01
 rd_vu_bones_ring_ab 225.37  # estimate: 112.2 s local (merge-wt_FIX-P6a2-20261116T042614Z.lvp.log) x 2.01
 rd_vu_bones_ring_ab_prepass 373.64  # estimate: 186.1 s local (merge-wt_FIX-P6a2-20261116T042614Z.lvp.log) x 2.01
 rd_vu_compact 0.00
 rd_vu_compact_ab 555.39  # estimate: 276.6 s local (merge-wt_FIX-P4b-20261115T201517Z.lvp.log) x 2.01
-rd_vu_compact_ab_pixel 7.22
+rd_vu_compact_ab_pixel 102.01
 rd_vu_compact_play 15.00  # estimate: two --repeat 6 replays of one Mali fixture on lavapipe (not run here)
-rd_vu_flat0 0.01
+rd_vu_early 0.00
+rd_vu_early_ab 904.50  # estimate: 450 s local (VOL7, never run: 12 tool runs at 3040x1440, rd_vu_pm_ab's) x 2.01
+rd_vu_early_sabotage 1206.00  # estimate: 600 s local (VOL7, never run: 12 tool runs, 6 with --game-selftests and two units held) x 2.01
+rd_vu_early_selftest 1206.00  # estimate: 600 s local (VOL7, never run: 12 tool runs, 6 with --game-selftests and two units held) x 2.01
+rd_vu_flat0 0.00
 rd_vu_flat0_ab 510.02  # estimate: 254.0 s local (merge-wt_FIX-P4b-20261115T201517Z.lvp.log) x 2.01
-rd_vu_flat0_ab_pixel 7.36
+rd_vu_flat0_ab_pixel 99.35
 rd_vu_flat0_gl 433.99  # estimate: 216.1 s local (merge-wt_FIX-P4b-20261115T201517Z.lvp.log) x 2.01
-rd_vu_frac 0.02
+rd_vu_frac 0.04
+rd_vu_lean 0.00
+rd_vu_lean_ab 1206.00  # estimate: 300 s local (SCENEPS, never run: 8 tool runs at 3040x1440) x 2.01; MALI1: 4 legs where 2, x 2
+rd_vu_lean_nevermade 180.90  # estimate: 90 s local (FIXCHK2, never run: 2 tool runs, 1 with --game-selftests, one fixture) x 2.01
+rd_vu_lean_order 603.00  # estimate: 300 s local (SCENEPS, never run: 6 tool runs with --game-selftests) x 2.01
+rd_vu_lean_sabotage 1447.20  # estimate: 360 s local (SCENEPS, never run: 8 tool runs, 4 with --game-selftests) x 2.01; MALI1: 4 legs where 2, x 2
+rd_vu_lean_selftest 1447.20  # estimate: 360 s local (SCENEPS, never run: 8 tool runs, 4 with --game-selftests) x 2.01; MALI1: 4 legs where 2, x 2
+rd_vu_lean_unmade 180.90  # estimate: 90 s local (FIXCHK2, never run: 2 tool runs, 1 with --game-selftests, one fixture) x 2.01
+rd_vu_pm 0.00
+rd_vu_pm_ab 1356.75  # estimate: 450 s local (FOG5, never run: 12 tool runs at 3040x1440, rd_vu_lean_ab x 1.5) x 2.01; MALI1: 3 legs where 2, x 1.5
+rd_vu_pm_nevermade 180.90  # estimate: 90 s local (FIXCHK2, never run: 2 tool runs, 1 with --game-selftests, one fixture) x 2.01
+rd_vu_pm_sabotage 1628.10  # estimate: 540 s local (FOG5, never run: 12 tool runs, 6 with --game-selftests) x 2.01; MALI1: 3 legs where 2, x 1.5
+rd_vu_pm_selftest 1628.10  # estimate: 540 s local (FOG5, never run: 12 tool runs, 6 with --game-selftests) x 2.01; MALI1: 3 legs where 2, x 1.5
+rd_vu_pm_unmade 180.90  # estimate: 90 s local (FIXCHK2, never run: 2 tool runs, 1 with --game-selftests, one fixture) x 2.01
 rd_vu_rec_early_ab 71.92  # estimate: 35.8 s local (merge-wt_FIX-P4a-20261115T182242Z.lvp.log) x 2.01
 rd_vu_rec_early_ab_compute 59.51  # estimate: 29.6 s local (merge-wt_FIX-P4a-20261115T182242Z.lvp.log) x 2.01
 rd_vu_rec_early_ab_targets 61.11  # estimate: 30.4 s local (merge-wt_FIX-P4a-20261115T182242Z.lvp.log) x 2.01
 rd_vu_rec_size_ab 125.06  # estimate: 62.3 s local (merge-wt_FIX-P4a-20261115T182242Z.lvp.log) x 2.01
 rd_vu_rec_size_ab_mali 127.14  # estimate: 63.3 s local (merge-wt_FIX-P4a-20261115T182242Z.lvp.log) x 2.01
-rd_vu_share 0.01  # estimate: a CPU unit test like rd_vu_flat0 (not run here)
-rd_vu_share_native 0.05  # estimate: a CPU unit test over 2000 random meshes, like rd_native_proof (VTXSHARE, not run here)
-rd_vu_share_native_off 0.05  # estimate: rd_vu_share_native (not run here)
+rd_vu_share 0.00
 rd_vu_share_ab 85.00  # estimate: rd_vu_flat0_ab / 6 (one of its twelve fixtures, the heaviest; not run here)
 rd_vu_share_gl 54.25  # estimate: rd_vu_flat0_gl / 8 (one of its twelve fixtures, the heaviest; not run here)
-rd_vu_skin_check 1.94
+rd_vu_share_native 0.00
+rd_vu_share_native_off 0.00
+rd_vu_skin_check 1.42
 rd_vu_skin_check_123 5.94  # estimate: 3.0 s local (merge-wt_FIX-P6a2-20261116T042614Z.lvp.log) x 2.01
 rd_vu_skin_check_123_attach 16.63  # estimate: 8.3 s local (merge-wt_FIX-P6a2-20261116T042614Z.lvp.log) x 2.01
 rd_vu_skin_check_123_bones_ring 6.41  # estimate: 3.2 s local (merge-wt_FIX-P6a2-20261116T042614Z.lvp.log) x 2.01
@@ -1046,579 +1129,496 @@ rd_vu_skin_check_163_patched 5.70  # estimate: 2.8 s local (merge-wt_FIX-P6a2-20
 rd_vu_skin_check_163_probe 5.54  # estimate: 2.8 s local (merge-wt_FIX-P6a2-20261116T042614Z.lvp.log) x 2.01
 rd_vu_skin_check_163_ring 7.07  # estimate: 3.5 s local (merge-wt_FIX-P6a2-20261116T042614Z.lvp.log) x 2.01
 rd_vu_skin_check_ab 187.21  # estimate: 93.2 s local (merge-wt_FIX-P6a2-20261116T042614Z.lvp.log) x 2.01
-rd_vu_skin_check_capture 1.33
-rd_vu_skin_check_clean_phone 3.17
+rd_vu_skin_check_capture 1.28
+rd_vu_skin_check_clean_phone 3.03
 rd_vu_skin_check_dump 8.80  # estimate: 4.4 s local (merge-wt_FIX-P6a2-20261116T042614Z.lvp.log) x 2.01
-rd_vu_skin_check_judge 0.01
-rd_vu_skin_check_probe 1.54
-rd_vu_skin_check_probe_c3 1.84
-rd_vu_skin_check_probe_robust 11.42
-rd_vu_skin_check_reset 2.06
-rd_vu_skin_check_ring 1.68
-rd_vu_skin_check_robust 6.64
-rd_vu_skin_check_stale 1.42
-rd_vu_skin_check_stale_phone 5.18
-rd_vu_skin_check_thin 2.05
-rd_vu_skin_check_thin_phone 1.64
-rd_vu_skin_check_twin 1.35
-rd_vu_skin_check_twin_bones_ring 1.84
-rd_vu_skin_check_twin_c 1.45
-rd_vu_skin_check_twin_nan 1.23
-rd_vu_skin_check_twin_record 1.09
-rd_vu_zero 0.01  # estimate: a CPU unit test with a brute-force rasteriser, like rd_vu_share (not run here)
+rd_vu_skin_check_judge 0.00
+rd_vu_skin_check_probe 1.40
+rd_vu_skin_check_probe_c3 3.12
+rd_vu_skin_check_probe_robust 8.23
+rd_vu_skin_check_reset 2.28
+rd_vu_skin_check_ring 1.71
+rd_vu_skin_check_robust 3.74
+rd_vu_skin_check_stale 1.05
+rd_vu_skin_check_stale_phone 5.70
+rd_vu_skin_check_thin 2.01
+rd_vu_skin_check_thin_phone 1.00
+rd_vu_skin_check_twin 1.17
+rd_vu_skin_check_twin_bones_ring 1.39
+rd_vu_skin_check_twin_c 1.56
+rd_vu_skin_check_twin_nan 1.19
+rd_vu_skin_check_twin_record 2.29
+rd_vu_zero 0.07
 rd_vu_zero_ab 162.92  # estimate: rd_vu_share_ab x 10 / 6 (ten pairs a fixture to its six; not run here; x 1.15 for the Full pixel setting added to the corpus profile)
 rd_vu_zero_fault 14.17  # estimate: rd_vu_share_ab / 6 (one run a fixture; not run here)
 rd_vu_zero_gl 101.72  # estimate: rd_vu_share_gl x 1.5 (three corpus settings to its two; not run here; x 1.25 for the Full pixel setting added to the corpus profile)
 rd_vubatch_ab 140.46  # estimate: 69.9 s local (merge-wt_FIX-P4a-20261115T182242Z.lvp.log) x 2.01
 rd_vufuse_ab 639.23  # estimate: 318.3 s local (merge-wt_FIX-P4a-20261115T182242Z.lvp.log) x 2.01
-rd_vufuse_ab_pixel 19.62
-rd_vufuse_ab_pixel_uber 22.80
+rd_vufuse_ab_pixel 144.23
+rd_vufuse_ab_pixel_uber 145.05
 rd_vufuse_ab_uber 571.01  # estimate: 284.3 s local (merge-wt_FIX-P4a-20261115T182242Z.lvp.log) x 2.01
 rd_vumerge_ab 362.31  # estimate: 180.4 s local (merge-wt_FIX-P4a-20261115T182242Z.lvp.log) x 2.01
-rd_vumerge_ab_pixel 26.71
-rd_vumerge_ab_pixel_uber 28.09
+rd_vumerge_ab_pixel 266.64
+rd_vumerge_ab_pixel_uber 269.19
 rd_vumerge_ab_uber 440.23  # estimate: 219.2 s local (merge-wt_FIX-P4a-20261115T182242Z.lvp.log) x 2.01
-rd_vumerge_fallback 2.15
+rd_vumerge_fallback 29.91
 rd_vumerge_mali 17.53  # estimate: 8.7 s local (merge-wt_ONEPASS-20261116T195751Z.lvp.log) x 2.01
 rd_vuprepass_min_ab 72.66  # estimate: 36.2 s local (merge-wt_FIX-P4a-20261115T182242Z.lvp.log) x 2.01
-rd_vuprepass_selftest 1.97
-rd_vuprepass_selftest_attempts_lost 11.03  # estimate: as a check-not-run start (the attempts' self-tests skipped; not run here)
-rd_vuprepass_selftest_compact 4.09
-rd_vuprepass_selftest_compact_mali 2.10
-rd_vuprepass_selftest_compact_mali_default 2.50  # estimate: (the record's self-test alone; not run here)
-rd_vuprepass_selftest_compact_mali_lists 6.00  # estimate: rd_vuprepass_selftest_compact_mali plus its own test of 14 replays of four 8064-triangle draws on lavapipe (not run here)
-rd_vuprepass_selftest_compact_mali_readback 6.00  # estimate: as rd_vuprepass_selftest_compact_mali_lists (not run here)
-rd_vuprepass_selftest_compact_mali_stamps 6.00  # estimate: as rd_vuprepass_selftest_compact_mali_lists (not run here)
-rd_vuprepass_selftest_compact_mali_unchecked 6.00  # estimate: as rd_vuprepass_selftest_compact_mali_lists (not run here)
-rd_vuprepass_selftest_compact_refused 1.89
-rd_vuprepass_selftest_compact_stamps 2.34
-rd_vuprepass_selftest_compact_stores 1.47
-rd_vuprepass_selftest_compute 1.66
-rd_vuprepass_selftest_compute_class 2.36
-rd_vuprepass_selftest_compute_class_back 2.36
-rd_vuprepass_selftest_compute_class_off 2.24
-rd_vuprepass_selftest_compute_mali 3.25
-rd_vuprepass_selftest_compute_plain 1.52
-rd_vuprepass_selftest_compute_sabotage_straddle 2.53
-rd_vuprepass_selftest_compute_vk11 1.48
-rd_vuprepass_selftest_devtable 0.38
-rd_vuprepass_selftest_devtable_on 1.95
-rd_vuprepass_selftest_fastps 11.03  # estimate: the twins' self-test before it plus rd_vuprepass_selftest_nodiscard_sabotage x 1.5 (two pairs of small replays, two gathering rounds each; not run here)
-rd_vuprepass_selftest_fastps_sabotage 9.72  # estimate: the twins' self-test plus one pair (it stops at the first; not run here)
-rd_vuprepass_selftest_gl 3.95
-rd_vuprepass_selftest_lossrung 0.44
-rd_vuprepass_selftest_lossrung_desktop 1.72
-rd_vuprepass_selftest_lossrung_kept 1.72  # estimate: lossrung_desktop's time (the same self-test run), not run here
-rd_vuprepass_selftest_mali 2.15
-rd_vuprepass_selftest_mali_sabotage_straddle 2.18
-rd_vuprepass_selftest_mali_vk11 1.32
-rd_vuprepass_selftest_nocompute_fallback 3.26
-rd_vuprepass_selftest_nodiscard 7.11  # estimate: rd_vuprepass_selftest_zero_mali x 3 (the clipper check: 52 frames of 3 small replays, both twin entries; not run here)
-rd_vuprepass_selftest_nodiscard_clean 7.11  # estimate: rd_vuprepass_selftest_nodiscard (the same self-test, the verdict taken as clean; not run here)
-rd_vuprepass_selftest_nodiscard_clipper 7.11  # estimate: rd_vuprepass_selftest_nodiscard (the same self-test; not run here)
-rd_vuprepass_selftest_nodiscard_dual 1.97  # estimate: (the twins not tried; not run here)
-rd_vuprepass_selftest_nodiscard_empty 7.11  # estimate: rd_vuprepass_selftest_nodiscard_clipper (every case run; not run here)
-rd_vuprepass_selftest_nodiscard_fallback 4.71  # estimate: rd_vuprepass_selftest_nodiscard_dual plus the blend self-test (rd_blend_selftest_sabotage; not run here)
-rd_vuprepass_selftest_nodiscard_nodynamic 7.11  # estimate: rd_vuprepass_selftest_nodiscard (the same self-test with every state in the pipeline keys, a few more twin pipelines made; not run here)
-rd_vuprepass_selftest_nodiscard_sabotage 2.61  # estimate: rd_vuprepass_selftest_zero_mali x 1.1 (three more replays; not run here)
-rd_vuprepass_selftest_nodiscard_unchecked 9.60  # estimate: rd_vuprepass_selftest_nodiscard x 1.35 (every clipper check frame drawn once more after its retry; not run here)
-rd_vuprepass_selftest_nostores_fallback 2.05
-rd_vuprepass_selftest_off 0.39
-rd_vuprepass_selftest_off_gl 1.18
-rd_vuprepass_selftest_onepass 16.54  # estimate: rd_vuprepass_selftest_fastps x 1.5 (the fast build's self-test before it plus about 250 small replays of the check; not run here)
-rd_vuprepass_selftest_onepass_cut 16.54  # estimate: rd_vuprepass_selftest_onepass (not run here)
-rd_vuprepass_selftest_onepass_dynamic 16.54  # estimate: rd_vuprepass_selftest_onepass (the same check with dynamic blend state; not run here)
-rd_vuprepass_selftest_onepass_readfail 16.54  # estimate: rd_vuprepass_selftest_onepass (not run here)
-rd_vuprepass_selftest_onepass_provencut 16.54  # estimate: rd_vuprepass_selftest_onepass_readfail (REVFIX, not run here)
-rd_vuprepass_selftest_onepass_sabotage 16.54  # estimate: rd_vuprepass_selftest_onepass (every frame drawn, no control replays; not run here)
-rd_vuprepass_selftest_onepass_sliver 16.54  # estimate: rd_vuprepass_selftest_onepass (not run here)
-rd_vuprepass_selftest_onepass_unchecked 19.85  # estimate: rd_vuprepass_selftest_fastps x 1.8 (every arm replay of the check drawn again after its retry; not run here)
-rd_vuprepass_selftest_plain 3.74
-rd_vuprepass_selftest_plain_gl 15.42
-rd_vuprepass_selftest_sabotage 2.79
-rd_vuprepass_selftest_sabotage_gl 4.51
-rd_vuprepass_selftest_sabotage_straddle 5.58
-rd_vuprepass_selftest_sabotage_straddle_gl 4.04
-rd_vuprepass_selftest_sabotage_tri 2.74
-rd_vuprepass_selftest_sabotage_tri_gl 4.13
-rd_vuprepass_selftest_sink_fail 2.07
-rd_vuprepass_selftest_skincheck 2.63
-rd_vuprepass_selftest_stores 3.21
-rd_vuprepass_selftest_stores_mali 2.13
-rd_vuprepass_selftest_stores_plain 1.28
-rd_vuprepass_selftest_stores_sabotage_straddle 14.01
-rd_vuprepass_selftest_stores_vk11 2.06
-rd_vuprepass_selftest_targets 1.54
-rd_vuprepass_selftest_ticks 2.75
-rd_vuprepass_selftest_ticks_gl 3.40
-rd_vuprepass_selftest_unbatched 4.57
-rd_vuprepass_selftest_unbatched_gl 6.00
-rd_vuprepass_selftest_unmerged 0.98
-rd_vuprepass_selftest_unmerged_gl 5.71
-rd_vuprepass_selftest_zero 2.17  # estimate: rd_vuprepass_selftest x 1.1 (two more replays; not run here)
-rd_vuprepass_selftest_zero_lattice 2.17  # estimate: rd_vuprepass_selftest x 1.1 (not run here)
-rd_vuprepass_selftest_zero_lossrow 1.97  # estimate: rd_vuprepass_selftest (the cull not tested; not run here)
-rd_vuprepass_selftest_zero_mali 2.37  # estimate: rd_vuprepass_selftest_mali x 1.1 (not run here)
-rd_vuprepass_selftest_zero_missing 2.17  # estimate: rd_vuprepass_selftest x 1.1 (not run here)
-rd_vuprepass_selftest_zero_never 1.97  # estimate: rd_vuprepass_selftest (the cull not tried; not run here)
-rd_vuprepass_selftest_zero_picture 2.17  # estimate: rd_vuprepass_selftest_zero (the same replays; not run here)
-rd_vuprepass_selftest_zero_plain 4.11  # estimate: rd_vuprepass_selftest_plain x 1.1 (not run here)
-rd_vuprepass_selftest_zero_refused 1.97  # estimate: rd_vuprepass_selftest (the cull not tried; not run here)
-rd_vuprepass_selftest_zero_switch 4.34  # estimate: rd_vuprepass_selftest_zero x 2 (the renderer made again, both self-tests again; not run here)
+rd_vuprepass_selftest 3.74
+rd_vuprepass_selftest_attempts_lost 2.39
+rd_vuprepass_selftest_compact 4.07
+rd_vuprepass_selftest_compact_mali 4.66
+rd_vuprepass_selftest_compact_mali_default 4.38
+rd_vuprepass_selftest_compact_mali_lists 5.67
+rd_vuprepass_selftest_compact_mali_readback 9.75
+rd_vuprepass_selftest_compact_mali_stamps 3.75
+rd_vuprepass_selftest_compact_mali_unchecked 5.90
+rd_vuprepass_selftest_compact_refused 4.77
+rd_vuprepass_selftest_compact_stamps 4.75
+rd_vuprepass_selftest_compact_stores 2.77
+rd_vuprepass_selftest_compute 3.27
+rd_vuprepass_selftest_compute_class 3.56
+rd_vuprepass_selftest_compute_class_back 5.77
+rd_vuprepass_selftest_compute_class_off 3.60
+rd_vuprepass_selftest_compute_mali 3.96
+rd_vuprepass_selftest_compute_plain 2.19
+rd_vuprepass_selftest_compute_sabotage_straddle 4.36
+rd_vuprepass_selftest_compute_vk11 3.08
+rd_vuprepass_selftest_devtable 2.93
+rd_vuprepass_selftest_devtable_on 2.63
+rd_vuprepass_selftest_fastps 20.24
+rd_vuprepass_selftest_fastps_sabotage 18.61
+rd_vuprepass_selftest_gl 5.75
+rd_vuprepass_selftest_lossrung 0.38
+rd_vuprepass_selftest_lossrung_desktop 1.71
+rd_vuprepass_selftest_lossrung_kept 2.04
+rd_vuprepass_selftest_mali 2.80
+rd_vuprepass_selftest_mali_sabotage_straddle 4.29
+rd_vuprepass_selftest_mali_vk11 3.36
+rd_vuprepass_selftest_nocompute_fallback 8.68
+rd_vuprepass_selftest_nodiscard 17.26
+rd_vuprepass_selftest_nodiscard_clean 15.80
+rd_vuprepass_selftest_nodiscard_clipper 17.99
+rd_vuprepass_selftest_nodiscard_dual 2.94
+rd_vuprepass_selftest_nodiscard_empty 14.69
+rd_vuprepass_selftest_nodiscard_fallback 3.71
+rd_vuprepass_selftest_nodiscard_nodynamic 19.94
+rd_vuprepass_selftest_nodiscard_sabotage 10.96
+rd_vuprepass_selftest_nodiscard_unchecked 17.19
+rd_vuprepass_selftest_nostores_fallback 2.86
+rd_vuprepass_selftest_off 2.42
+rd_vuprepass_selftest_off_gl 2.87
+rd_vuprepass_selftest_onepass 25.87
+rd_vuprepass_selftest_onepass_cut 16.01
+rd_vuprepass_selftest_onepass_dynamic 16.30
+rd_vuprepass_selftest_onepass_provencut 17.53
+rd_vuprepass_selftest_onepass_readfail 16.67
+rd_vuprepass_selftest_onepass_sabotage 16.45
+rd_vuprepass_selftest_onepass_sliver 17.55
+rd_vuprepass_selftest_onepass_unchecked 26.10
+rd_vuprepass_selftest_plain 2.84
+rd_vuprepass_selftest_plain_gl 21.37
+rd_vuprepass_selftest_sabotage 4.51
+rd_vuprepass_selftest_sabotage_gl 6.65
+rd_vuprepass_selftest_sabotage_straddle 6.24
+rd_vuprepass_selftest_sabotage_straddle_gl 7.43
+rd_vuprepass_selftest_sabotage_tri 5.56
+rd_vuprepass_selftest_sabotage_tri_gl 6.05
+rd_vuprepass_selftest_sink_fail 4.03
+rd_vuprepass_selftest_skincheck 3.65
+rd_vuprepass_selftest_stores 3.38
+rd_vuprepass_selftest_stores_mali 3.95
+rd_vuprepass_selftest_stores_plain 2.34
+rd_vuprepass_selftest_stores_sabotage_straddle 9.34
+rd_vuprepass_selftest_stores_vk11 3.44
+rd_vuprepass_selftest_targets 3.63
+rd_vuprepass_selftest_ticks 5.78
+rd_vuprepass_selftest_ticks_gl 5.47
+rd_vuprepass_selftest_unbatched 6.14
+rd_vuprepass_selftest_unbatched_gl 18.51
+rd_vuprepass_selftest_unmerged 3.83
+rd_vuprepass_selftest_unmerged_gl 16.25
+rd_vuprepass_selftest_zero 3.37
+rd_vuprepass_selftest_zero_lattice 3.56
+rd_vuprepass_selftest_zero_lossrow 1.98
+rd_vuprepass_selftest_zero_mali 3.09
+rd_vuprepass_selftest_zero_missing 4.06
+rd_vuprepass_selftest_zero_never 3.06
+rd_vuprepass_selftest_zero_picture 3.52
+rd_vuprepass_selftest_zero_plain 7.36
+rd_vuprepass_selftest_zero_refused 2.97
+rd_vuprepass_selftest_zero_switch 6.09
 rd_vurecord_ab 77.20  # estimate: 38.4 s local (merge-wt_FIX-P4a-20261115T182242Z.lvp.log) x 2.01
 rd_vurecord_ab_compute 74.55  # estimate: 37.1 s local (merge-wt_FIX-P4a-20261115T182242Z.lvp.log) x 2.01
 rd_vurecord_ab_compute_class 68.70  # estimate: 34.2 s local (merge-wt_FIX-P4a-20261115T182242Z.lvp.log) x 2.01
 rd_vurecord_ab_compute_class_opening 73.20  # estimate: 36.5 s local (merge-wt_FIX-P4a-20261115T182242Z.lvp.log) x 2.01
 rd_vustage_ab 116.68  # estimate: 58.1 s local (merge-wt_FIX-P4a-20261115T182242Z.lvp.log) x 2.01
-rd_vustage_ab_pixel 13.92
-rd_walk_keep 0.30  # estimate: a CPU unit test of the VU DrawCBs' memo over 40,000 random passes, its key words' pairs and the start's check (not run here)
+rd_vustage_ab_pixel 127.85
+rd_walk_keep 0.01
 rd_walk_keep_ab 105.00  # estimate: rd_vumerge_mali x 6 (about 31 tool runs: the Mali list's three runs of two pictures and the mutation and sabotage runs, the seven plain fixtures on and off; not run here)
-rd_water 6.46
-rd_water_gl 31.40
-rd_water_mali 9.22
-rd_water_nodual 10.92
-rd_water_nodual_gl 22.96
+rd_water 8.27
+rd_water_gl 15.47
+rd_water_mali 7.57
+rd_water_nodual 7.59
+rd_water_nodual_gl 19.01
 rd_why_ab 904.50  # estimate: 450 s local (LIVEPIC, never run: rd_bench_pic_ab's 150 s three times, one bench run a planted fault) x 2.01
-rd_zfirst 0.50  # estimate: SCENE1P, never run: 18720 pixel sequences and a few plans on the CPU
+rd_zero_cut 0.03
+rd_zero_cut_ab 1125.60  # estimate: 560 s local (VOL9, never run: 20 tool runs at 3040x1440, rd_vu_early_ab's per run) x 2.01
+rd_zero_cut_sabotage 1507.50  # estimate: 750 s local (VOL9, never run: 20 tool runs, 10 with --game-selftests) x 2.01
+rd_zero_cut_selftest 1507.50  # estimate: 750 s local (VOL9, never run: 20 tool runs, 10 with --game-selftests) x 2.01
+rd_zfirst 0.01
 rd_zfirst_ab 301.50  # estimate: 150 s local (SCENE1P, never run: as rd_aa0_quads_ab) x 2.01
 rd_zfirst_sabotage 301.50  # estimate: 150 s local (SCENE1P, never run: as rd_aa0_quads_ab) x 2.01
-rdfix_check 0.19
-region_literals_check 12.62
-region_literals_selftest 0.23
+rdfix_check 0.21
+region_literals_check 16.90
+region_literals_selftest 0.17
 region_select 0.00
-remote_cmd 0.01  # estimate: 0.0 s local (AUTOMATE, by hand), CPU only, made-up lines
-bench_held 0.01  # estimate: by hand (WORST), CPU only, made-up records and moments; not run here
-remote_status 0.01  # estimate: 0.0 s local (AUTOMATE, by hand), a few small files like share_report
+remote_cmd 0.00
+remote_status 0.00
 report 0.01
-report_read 0.30  # estimate: python over six small fixture reports, 0.26 s here (not run on CI yet)
-rhi_adapter_match 0.01
-rhi_d3d11_shader_plan 0.46
-rhi_d3d12_plan 0.01
+report_read 0.65
+rhi_adapter_match 0.00
+rhi_cache_seal 0.00
+rhi_d3d11_shader_plan 1.40
+rhi_d3d12_plan 0.12
 rhi_device_table 0.00
 rhi_device_table_docs 0.00
-rhi_device_table_equiv 28.46
+rhi_device_table_equiv 25.57
 rhi_driver_version 0.00
-rhi_gl 1.31
-rhi_gl_gl42 1.31  # estimate: rhi_gl (the same cells on llvmpipe held to 4.2; not run here)
-rhi_gl_gl42_refused 0.66  # estimate: half of rhi_gl (the start refused, no cell drawn; not run here)
-rhi_gl_compute 0.07
-rhi_gl_glsl 0.01
-rhi_gl_nobindcache 1.51
-rhi_gl_nodual 0.27
-rhi_gl_stores 0.05
+rhi_gl 0.26
+rhi_gl_compute 0.05
+rhi_gl_gl42 1.09
+rhi_gl_gl42_refused 0.06
+rhi_gl_glsl 0.00
+rhi_gl_nobindcache 0.92
+rhi_gl_nodual 0.34
+rhi_gl_stores 0.06
 rhi_gl_sync_wait 0.00
-rhi_native 0.11
-rhi_subpass_verdict 0.01
-rhi_traffic 0.01
-rhi_vk 4.52
+rhi_native 0.16
+rhi_subpass_verdict 0.00
+rhi_traffic 0.00
+rhi_vk 4.29
 rhi_vk_budget 0.07
-rhi_vk_budget_phone 0.06
-rhi_vk_clock_arm 0.29
-rhi_vk_compute 0.08
-rhi_vk_compute_global 0.08
+rhi_vk_budget_phone 0.05
+rhi_vk_clock_arm 0.39
+rhi_vk_compute 0.09
+rhi_vk_compute_global 0.06
 rhi_vk_compute_novs 0.07
-rhi_vk_compute_vk11 0.08
-rhi_vk_d24s8 1.83
-rhi_vk_driver_time 0.12  # estimate: not run here; rhi_vk_subpass x 1.5 (one device, 25 pictures of one pass)
-rhi_vk_driver_time_mali_vk11 0.12  # estimate: not run here; rhi_vk_subpass x 1.5 (one device, 25 pictures of one pass)
-rhi_vk_enum 0.01
-rhi_vk_mali 2.05
-rhi_vk_memory 0.01
-rhi_vk_nobindcache 4.21
-rhi_vk_nocompute 0.09
-rhi_vk_nodual 3.78
-rhi_vk_nostores 0.07
-rhi_vk_offer 0.28
-rhi_vk_offer_timing 0.25
+rhi_vk_compute_vk11 0.07
+rhi_vk_d24s8 2.77
+rhi_vk_driver_time 0.11
+rhi_vk_driver_time_mali_vk11 0.08
+rhi_vk_enum 0.00
+rhi_vk_mali 2.54
+rhi_vk_memory 0.00
+rhi_vk_nobindcache 4.36
+rhi_vk_nocompute 0.05
+rhi_vk_nodual 2.50
+rhi_vk_nostores 0.08
+rhi_vk_offer 0.30
+rhi_vk_offer_timing 0.24
 rhi_vk_pass_crumb 0.00
-rhi_vk_pass_row 0.01
-rhi_vk_pipeline_stats 0.28
+rhi_vk_pass_row 0.00
+rhi_vk_pipeline_stats 0.26
 rhi_vk_present_mode 0.00
-rhi_vk_qcom_passes 4.61
-rhi_vk_qcom_passes_off 0.31
+rhi_vk_qcom_passes 4.92
+rhi_vk_qcom_passes_off 0.28
 rhi_vk_qprio 0.00
 rhi_vk_qprio_granted 0.37
-rhi_vk_qprio_none 0.44  # estimate: 0.2 s local (merge-wt_FIX1-20261117T010612Z.lvp.log) x 1.93
+rhi_vk_qprio_none 0.42
 rhi_vk_qprio_refused 0.41
-rhi_vk_qprio_source 3.66  # estimate: 1.9 s local (merge-wt_FIX1-20261117T010612Z.lvp.log) x 1.93
+rhi_vk_qprio_source 8.16
 rhi_vk_qprio_unoffered 0.38
-rhi_vk_scopes 0.10
-rhi_vk_scopes_arm 0.08
+rhi_vk_scopes 0.07
+rhi_vk_scopes_arm 0.07
 rhi_vk_scopes_arm_narrow 0.09
-rhi_vk_scopes_powervr 0.08  # estimate: rhi_vk_scopes_arm's time (the same cell with another vendor faked; not run here)
-rhi_vk_scopes_powervr_loss 0.08  # estimate: rhi_vk_scopes_arm's time (the same cell with another vendor faked; not run here)
-rhi_vk_scopes_qualcomm 0.08  # estimate: rhi_vk_scopes_arm's time (the same cell with another vendor faked; not run here)
-rhi_vk_scopes_global 0.11
-rhi_vk_scopes_mac 0.09
+rhi_vk_scopes_global 0.07
+rhi_vk_scopes_mac 0.06
 rhi_vk_scopes_novs 0.09
+rhi_vk_scopes_powervr 0.09
+rhi_vk_scopes_powervr_loss 0.07
+rhi_vk_scopes_qualcomm 0.08
 rhi_vk_scopes_vk11 0.07
-rhi_vk_scopes_wide 0.09
-rhi_vk_serial 4.33
-rhi_vk_spirv_scan 0.01
-rhi_vk_stores 0.10
-rhi_vk_stores_global 0.16
-rhi_vk_stores_vk11 0.09
-rhi_vk_subpass 0.08
-rhi_vk_subpass_legacy 0.07
-rhi_vk_subpass_legacy_on 0.10
-rhi_vk_subpass_mali_vk11 0.11
-rhi_vk_subpass_verdict 0.59
-rhi_vk_subpass_vk10 0.10
-rhi_vk_subpass_vk11 0.10
-rhi_vk_subpass_vk11_off 0.07
-rhi_vk_swapchain 0.79
+rhi_vk_scopes_wide 0.06
+rhi_vk_serial 5.09
+rhi_vk_spirv_scan 0.00
+rhi_vk_stores 0.08
+rhi_vk_stores_global 0.09
+rhi_vk_stores_vk11 0.08
+rhi_vk_subpass 0.07
+rhi_vk_subpass_legacy 0.08
+rhi_vk_subpass_legacy_on 0.06
+rhi_vk_subpass_mali_vk11 0.12
+rhi_vk_subpass_verdict 0.49
+rhi_vk_subpass_vk10 0.09
+rhi_vk_subpass_vk11 0.07
+rhi_vk_subpass_vk11_off 0.05
+rhi_vk_swapchain 1.01
 rhi_vk_swapchain_vk10 0.71
-rhi_vk_swapchain_vk11 0.65
+rhi_vk_swapchain_vk11 0.83
 rhi_vk_tile_rule 0.00
-rhi_vk_vk10 3.67
-rhi_vk_vk10_nod32f 4.61
-rhi_vk_vk10bare 4.61
-rhi_vk_vk11 4.62
+rhi_vk_vk10 2.75
+rhi_vk_vk10_nod32f 4.84
+rhi_vk_vk10bare 3.76
+rhi_vk_vk11 5.78
 robust_persist 0.00
-save 0.31
-save_aug6 0.23
-save_cn 0.13
-save_jpn 0.16
-save_jun26 0.15
-save_kor 0.16
-save_ntsc 0.18
+save 0.53
+save_aug6 0.47
+save_cn 0.11
+save_jpn 0.10
+save_jun26 0.18
+save_kor 0.19
+save_ntsc 0.11
+scene_rerun_gate 0.09
+scene_rerun_gate_selftest 0.03
 sched 0.03
-set_size 0.00  # estimate: 0.0 s local (merge-wt_FIX1-20261117T010612Z.rest.log) x 1.93
-settings 3.42
-settings_adapter 0.16
-settings_adapter_cn 0.03
-settings_adapter_jpn 0.05
-settings_adapter_kor 0.05
-settings_aug6 0.02
-settings_backup 0.25
-settings_backup_cn 0.01
+set_size 0.00
+settings 3.52
+settings_adapter 0.14
+settings_adapter_cn 0.04
+settings_adapter_jpn 0.08
+settings_adapter_kor 0.07
+settings_aug6 0.04
+settings_backup 0.33
+settings_backup_cn 0.02
 settings_backup_jpn 0.01
-settings_backup_kor 0.01
+settings_backup_kor 0.03
 settings_cn 0.01
-settings_desktop 0.06
-settings_desktop_cn 0.01
+settings_desktop 0.11
+settings_desktop_cn 0.07
 settings_desktop_jpn 0.01
-settings_desktop_kor 0.01
-settings_difficulty 0.30
-settings_difficulty_aug6 0.30
+settings_desktop_kor 0.03
+settings_difficulty 0.42
+settings_difficulty_aug6 0.48
 settings_difficulty_cn 0.24
-settings_difficulty_jpn 0.36
-settings_difficulty_jun26 0.30
-settings_difficulty_kor 0.43
-settings_difficulty_ntsc 0.28
-settings_discs 0.17
-settings_discs_aug6 0.16
-settings_discs_cn 0.19
-settings_discs_jpn 0.20
-settings_discs_jun26 0.18
-settings_discs_kor 0.19
+settings_difficulty_jpn 0.50
+settings_difficulty_jun26 0.47
+settings_difficulty_kor 0.49
+settings_difficulty_ntsc 0.44
+settings_discs 0.23
+settings_discs_aug6 0.21
+settings_discs_cn 0.23
+settings_discs_jpn 0.24
+settings_discs_jun26 0.21
+settings_discs_kor 0.23
 settings_discs_ntsc 0.15
-settings_extra 4.32
-settings_extra_aug6 0.42
-settings_extra_cn 0.13
-settings_extra_jpn 0.21
-settings_extra_jun26 0.32
-settings_extra_kor 0.30
-settings_extra_ntsc 0.39
-settings_extras 1.21
+settings_extra 4.46
+settings_extra_aug6 0.52
+settings_extra_cn 0.20
+settings_extra_jpn 0.23
+settings_extra_jun26 0.44
+settings_extra_kor 0.24
+settings_extra_ntsc 0.51
+settings_extras 1.07
 settings_extras_aug6 0.03
 settings_extras_cn 0.01
-settings_extras_jpn 0.01
-settings_extras_jun26 0.03
+settings_extras_jpn 0.03
+settings_extras_jun26 0.04
 settings_extras_kor 0.02
-settings_extras_ntsc 0.02
-settings_jpn 0.01
+settings_extras_ntsc 0.05
+settings_jpn 0.02
 settings_jun26 0.03
-settings_kb2 0.06  # estimate: as settings_desktop, a settings program of two menu walks (KB2)
-settings_kb2_cn 0.01  # estimate: as settings_desktop_cn, a settings program of two menu walks (KB2)
-settings_kb2_jpn 0.01  # estimate: as settings_desktop_jpn, a settings program of two menu walks (KB2)
-settings_kb2_kor 0.01  # estimate: as settings_desktop_kor, a settings program of two menu walks (KB2)
-settings_kor 0.01
-settings_ntsc 0.02
-settings_render 226.40
-settings_render_aug6 0.36
-settings_render_cn 0.36
-settings_render_jpn 0.53
-settings_render_jun26 0.38
-settings_render_kor 0.50
-settings_render_ntsc 0.45
-settings_states 0.81
-settings_states_aug6 0.29
-settings_states_cn 0.11
-settings_states_jpn 0.23
-settings_states_jun26 0.46
-settings_states_kor 0.30
-settings_states_ntsc 0.43
-settings_step 0.14
-settings_step_cn 0.06
-settings_step_jpn 0.08
-settings_step_kor 0.15
-shaders_glsl 7.35
-shaders_glsl_gl42 7.35  # estimate: shaders_glsl (the same compiles at GLSL 4.20; not run here)
-shaders_glsl_rewrite 0.10  # estimate: the table inflated once, CPU only (not run here)
-shaders_opaque_store 0.01  # estimate: the table scanned once on the CPU, as shaders_table (not run here)
-shaders_pixel 3.75
-shaders_pixel_mali 2.31
-shaders_pixel_nodual 4.31
-shaders_table 0.00
+settings_kb2 0.10
+settings_kb2_cn 0.05
+settings_kb2_jpn 0.04
+settings_kb2_kor 0.10
+settings_kor 0.02
+settings_ntsc 0.03
+settings_render 204.82
+settings_render_aug6 0.63
+settings_render_cn 0.62
+settings_render_jpn 0.50
+settings_render_jun26 0.71
+settings_render_kor 0.52
+settings_render_ntsc 0.80
+settings_states 0.87
+settings_states_aug6 0.63
+settings_states_cn 0.12
+settings_states_jpn 0.21
+settings_states_jun26 0.56
+settings_states_kor 0.26
+settings_states_ntsc 0.65
+settings_step 0.18
+settings_step_cn 0.09
+settings_step_jpn 0.11
+settings_step_kor 0.13
+settle_size 0.00
+shaders_glsl 11.45
+shaders_glsl_gl42 11.58
+shaders_glsl_rewrite 0.09
+shaders_opaque_store 0.07
+shaders_pixel 2.62
+shaders_pixel_mali 1.33
+shaders_pixel_nodual 2.73
+shaders_table 0.08
 shadow_clip 0.00
 shadow_spawn 0.00
 share_report 0.01
-sim_keys 0.01
-slow_judge 0.00  # estimate: 0.0 s local (merge-wt_DIAG5-20261116T203029Z.rest.log) x 1.93
-sndn2 0.70
-softdouble 3.76
-softdouble_gate 5.93
-spirv_check 1.08
+sim_keys 0.00
+slow_judge 0.00
+sndn2 0.62
+softdouble 3.77
+softdouble_gate 4.02
+spirv_check 2.07
 spu2 0.26
-spu2_render_crc 10.89
-stage_disp 0.01  # estimate: a CPU-only walk of two rows on five discs (GRID221)
+spu2_render_crc 16.67
+stage_disp 0.00
 stall_coincide 0.01
-start_box 0.01  # estimate: CPU only, a few strings (not run here)
+start_box 0.00
 startup_retry 0.01
-state_carry_check 15.00  # estimate: unmeasured, assumed (STATEGUARD2 could not build or run it)
-state_carry_image 0.20  # estimate: unmeasured, assumed (STATEGUARD2 could not build or run it)
-state_carry_probe_build 8.00  # estimate: one host compile of the probe (unmeasured in CI)
-state_carry_xbuild 1.00  # estimate: unmeasured, assumed (STATEGUARD2 could not build or run it)
-state_checkpoint 0.10  # estimate: unmeasured, assumed (RECOVERLOAD could not build or run it): a CPU-only unit test writing three small state files, like state_format
-state_checkpoint_table 0.30  # estimate: unmeasured, assumed (RECOVERLOAD could not build or run it): one Python run reading a 30 KB C file
+state_carry_check 2.09
+state_carry_image 0.05
+state_carry_probe_build 3.26
+state_carry_xbuild 0.08
+state_checkpoint 0.14
+state_checkpoint_table 0.08
 state_fiber 0.01
-state_fiber_guard 0.12
-state_frames 0.05  # estimate: not run here (BIRDS, no build); hand-made functions of a few words each, unwound and analysed in memory
-state_format 0.10
-state_guard 0.01
+state_fiber_guard 0.09
+state_format 0.11
+state_frames 0.00
+state_guard 0.00
 state_host 0.01
-state_legacy 4.00  # estimate: 0.4 s local under ASan/UBSan (HASH3B), it inflates and parses eleven legacy tables
-state_legacy_gate 1.30  # estimate: 0.74 s local (RESTOREFIX), Python gate over a fake release and new library, eleven runs of the tool (the port's functions gated too)
-state_legacy_tables 0.40  # estimate: 0.13 s local (HASH3B), Python over eleven legacy tables
-state_name 1.00  # estimate: 0.86 s local under ASan/UBSan (HASH3E), the synthetic builds incl. the page and window cases
-state_port 0.02
-state_recover 0.03
+state_legacy 0.30
+state_legacy_gate 1.45
+state_legacy_tables 0.46
+state_name 0.23
+state_port 0.08
+state_recover 0.24
 state_recover_aug6 0.05
 state_recover_check 0.00
-state_recover_cn 0.04
-state_recover_files 0.27
-state_recover_jpn 0.03
-state_recover_jun26 0.03
-state_recover_kor 0.03
-state_recover_ntsc 0.06
-state_recover_py_apk 0.24
+state_recover_cn 0.02
+state_recover_files 0.24
+state_recover_jpn 0.02
+state_recover_jun26 0.24
+state_recover_kor 0.02
+state_recover_ntsc 0.03
+state_recover_py_apk 0.19
 state_recover_py_map 0.03
-state_recover_py_refuse 0.05
+state_recover_py_refuse 0.04
 state_recover_py_win 0.03
 state_registry 0.00
-state_reloc 0.01
+state_reloc 0.00
 state_roundtrip_headless 0.00
 state_roundtrip_headless_settings 0.00
-state_verdicts 0.05  # estimate: unmeasured, assumed (RECOVERLOAD could not build or run it): a CPU-only unit test with two short threads
-steam_shortcut 0.04
-strings_complete 0.01
-strings_sync 0.05
-strings_sync_selftest 0.05
-subtitles_pt_br 0.09
+state_verdicts 0.02
+steam_shortcut 0.06
+strings_complete 0.00
+strings_sync 0.04
+strings_sync_selftest 0.04
+subtitles_pt_br 0.10
 subtitles_pt_br_cn 0.01
-subtitles_pt_br_jpn 0.01
+subtitles_pt_br_jpn 0.03
 subtitles_pt_br_kor 0.02
-subtitles_ru 0.07
+subtitles_ru 0.12
 subtitles_ru_cn 0.01
-subtitles_ru_cobra838 0.08
-subtitles_ru_cobra838_cn 0.01
+subtitles_ru_cobra838 0.13
+subtitles_ru_cobra838_cn 0.03
 subtitles_ru_cobra838_jpn 0.01
-subtitles_ru_cobra838_kor 0.02
-subtitles_ru_jpn 0.01
-subtitles_ru_kor 0.02
+subtitles_ru_cobra838_kor 0.04
+subtitles_ru_jpn 0.07
+subtitles_ru_kor 0.03
 sys_cell 0.01
-system_log 0.01  # estimate: 0.0 s local (CRASHLOG, by hand), CPU only, a few small files like share_report
-template_audit 61.68
-test_paths_check 1.38
-test_paths_selftest 0.03
-texpack 0.30
-texpack_disc 0.00
+system_log 0.00
+template_audit 53.45
+test_paths_check 2.80
+test_paths_selftest 0.05
+texpack 0.29
+texpack_disc 0.01
 texpack_e2e 0.00
-texpack_export 0.01
+texpack_export 0.00
 texpack_export_disc 0.00
 texpack_load 0.00
 texpack_name 0.00
-texpack_pack_files 0.01
-texture_catalog 0.25
-thermal_read 0.00  # estimate: a CPU unit test of one or two pure files, like perf_secs (run by hand here, well under 0.01 s; not run under CI yet)
+texpack_pack_files 0.00
+texture_catalog 0.23
+thermal_read 0.03
 thermal_text 0.00
-thread_stat 0.01
+thread_stat 0.00
 title_logo 0.00
-torch_work 0.01
+torch_work 0.00
 torch_work_aug6 0.00
 torch_work_cn 0.00
 torch_work_jpn 0.00
 torch_work_jun26 0.00
 torch_work_kor 0.00
-torch_work_ntsc 0.01
-touch 0.00
-touch_edit 0.01
+torch_work_ntsc 0.00
+touch 0.01
+touch_edit 0.00
 touch_gap 0.00
-touch_scene 0.01
-ui 8.33
-ui_cn 0.00
-ui_jpn 0.01
-ui_kor 0.00
+touch_scene 0.00
+ui 6.65
+ui_cn 0.02
+ui_jpn 0.02
+ui_kor 0.02
 ui_mouse 0.00
 unused_content 0.01
-unused_content_audit_aug6 0.08
-unused_content_audit_cn 0.08
-unused_content_audit_jpn 0.09
-unused_content_audit_jun26 0.07
-unused_content_audit_kor 0.06
+unused_content_audit_aug6 0.06
+unused_content_audit_cn 0.05
+unused_content_audit_jpn 0.07
+unused_content_audit_jun26 0.06
+unused_content_audit_kor 0.07
 unused_content_audit_ntsc 0.07
-unused_content_audit_pal 0.08
+unused_content_audit_pal 0.06
 unused_content_aug6 0.02
-unused_content_cn 0.01
+unused_content_cn 0.02
 unused_content_jpn 0.01
-unused_content_jun26 0.01
+unused_content_jun26 0.00
 unused_content_kor 0.01
 unused_content_ntsc 0.01
-unused_movie 0.01
-unused_movie_aug6 0.01
+unused_movie 0.00
+unused_movie_aug6 0.00
 unused_movie_cn 0.00
 unused_movie_jpn 0.00
 unused_movie_jun26 0.00
-unused_movie_kor 0.01
+unused_movie_kor 0.00
 unused_movie_ntsc 0.00
-variants 0.08
-variants_aug6 0.06
-variants_cn 0.06
-variants_jpn 0.06
-variants_jun26 0.07
-variants_kor 0.08
-variants_ntsc 0.06
-vfs_disc 0.01
-vfs_disc_cn 0.01
+variants 0.04
+variants_aug6 0.04
+variants_cn 0.12
+variants_jpn 0.05
+variants_jun26 0.04
+variants_kor 0.13
+variants_ntsc 0.10
+vfs_disc 0.00
+vfs_disc_cn 0.00
 vfs_disc_jpn 0.00
-vfs_disc_jpn_bin 0.01
-vfs_disc_jpn_chd 0.01
-vfs_disc_jpn_cue 0.01
-vfs_disc_kor 0.01
-vfs_synthetic 0.03
-vmstat_read 0.00  # estimate: a CPU unit test of one pure file, like perf_secs (run by hand here, well under 0.01 s; not run under CI yet)
-voice_bank 0.01  # estimate: a CPU-only unit test of a few hundred look-ups over a synthetic table, as yorda_look (VOICEVOL)
+vfs_disc_jpn_bin 0.00
+vfs_disc_jpn_chd 0.00
+vfs_disc_jpn_cue 0.00
+vfs_disc_kor 0.00
+vfs_synthetic 0.01
+vmstat_read 0.00
+voice_bank 0.00
 volume 0.00
-vu1 105.21
-vu1_mali 120.24
-vu1_variant_diff 0.04
-vu1_variant_equiv 0.05
-vu1_variant_table 0.03
-vu_zero_mark 0.02  # estimate: a CPU unit test with a few files, like last_run (not run here)
+vu1 93.00
+vu1_mali 105.87
+vu1_variant_diff 0.03
+vu1_variant_equiv 0.04
+vu1_variant_table 0.05
+vu_zero_mark 0.01
 weapon_draw 0.01
 weapon_draw_aug6 0.01
 weapon_draw_cn 0.01
 weapon_draw_jpn 0.01
-weapon_draw_jun26 0.01
+weapon_draw_jun26 0.00
 weapon_draw_kor 0.01
-weapon_draw_ntsc 0.01
+weapon_draw_ntsc 0.00
 weapon_kinds_disc 0.00
 weapon_kinds_disc_aug6 0.00
 weapon_kinds_disc_cn 0.00
-weapon_kinds_disc_jpn 0.01
+weapon_kinds_disc_jpn 0.00
 weapon_kinds_disc_jun26 0.00
 weapon_kinds_disc_kor 0.00
-weapon_kinds_disc_ntsc 0.01
-window_scene 0.01
-window_video 0.01
-yorda_look 0.01  # estimate: a CPU-only unit test of 2000 ticks, as camera_reset (LOOK)
+weapon_kinds_disc_ntsc 0.00
+window_scene 0.00
+window_video 0.00
+yorda_look 0.00
 yorda_trip 0.00
-yorda_trip_aug6 0.00
-yorda_trip_cn 0.01
+yorda_trip_aug6 0.01
+yorda_trip_cn 0.00
 yorda_trip_disc 0.00
 yorda_trip_jpn 0.00
-yorda_trip_jun26 0.01
-yorda_trip_kor 0.00
-yorda_trip_ntsc 0.00
-zoom_toggle 0.01  # estimate: a CPU-only unit test of 2000 ticks, as door_grace (ZOOM)
-rd_mblur_forms 3.00  # estimate: PIECES, never run: the gate, 0.5 million GS steps and 400000 bilinear texels on the CPU
-rd_mblur_forms_ab 1206.00  # estimate: 600 s local (PIECES, never run: 24 rd_replay_tool runs, two fixtures at three settings, four arms, as rd_aa0_pairs_ab's runs) x 2.01
-rd_mblur_forms_sabotage 402.00  # estimate: 200 s local (PIECES, never run: 8 rd_replay_tool runs at 3040x1440) x 2.01
-rd_mblur_gather 1.00  # estimate: MB2, never run: the gate and 8.5 million float corner checks on the CPU
-rd_mblur_gather_ab 603.00  # estimate: 300 s local (MB2, never run: 12 rd_replay_tool runs, two fixtures at three settings, two arms, as rd_mblur_forms_ab's runs) x 2.01
-rd_mblur_gather_sabotage 201.00  # estimate: 100 s local (MB2, never run: 4 rd_replay_tool runs at 3040x1440) x 2.01
-rd_aa0_quads 3.00  # estimate: PIECES, never run: about 1.5 million texels of the box and six quad forms on the CPU
-rd_aa0_quads_ab 301.50  # estimate: 150 s local (PIECES, never run: as rd_aa0_pairs_ab) x 2.01
-rd_aa0_quads_sabotage 301.50  # estimate: 150 s local (PIECES, never run: as rd_aa0_pairs_ab) x 2.01
-rd_vu_lean 0.50  # estimate: SCENEPS, never run: a CPU table and one file read
-rd_vu_lean_ab 1206.00  # estimate: 300 s local (SCENEPS, never run: 8 tool runs at 3040x1440) x 2.01; MALI1: 4 legs where 2, x 2
-rd_vu_lean_selftest 1447.20  # estimate: 360 s local (SCENEPS, never run: 8 tool runs, 4 with --game-selftests) x 2.01; MALI1: 4 legs where 2, x 2
-rd_vu_lean_sabotage 1447.20  # estimate: 360 s local (SCENEPS, never run: 8 tool runs, 4 with --game-selftests) x 2.01; MALI1: 4 legs where 2, x 2
-rd_vu_lean_order 603.00  # estimate: 300 s local (SCENEPS, never run: 6 tool runs with --game-selftests) x 2.01
-settle_size 0.01  # estimate: STARTSIZE, never run: a table of reads, no device
-rd_start_checks 0.10  # estimate: STARTSIZE, never run: the registry without a device, its lines read back from a file
-rd_start_checks_order 201.00  # estimate: 100 s local (STARTSIZE, never run: 2 tool runs with --game-selftests) x 2.01
-rd_aa0_fixed 2.00  # estimate: SOFTREG, never run: about 0.4 million texels of the box and its window form on the CPU
-rd_aa0_fixed_ab 301.50  # estimate: 150 s local (SOFTREG, never run: as rd_aa0_quads_ab) x 2.01
-rd_aa0_fixed_sabotage 301.50  # estimate: 150 s local (SOFTREG, never run: as rd_aa0_quads_ab) x 2.01
-rd_aa0_rows 3.00  # estimate: SOFT5, never run: rd_aa0_fixed's texels at 12 steps, through a half float
-rd_aa0_rows_ab 452.25  # estimate: rd_aa0_fixed_ab x 1.5 (3 fixtures against 2; SOFT5, never run)
-rd_aa0_rows_sabotage 452.25  # estimate: rd_aa0_fixed_sabotage x 1.5 (3 fixtures against 2; SOFT5, never run)
-rd_a1x_form_ab 301.50  # estimate: 150 s local (SOFTREG round 2, never run: as rd_aa0_quads_ab) x 2.01
-rd_a1x_form_sabotage 301.50  # estimate: 150 s local (SOFTREG round 2, never run: as rd_aa0_quads_ab) x 2.01
-rd_adreno_ab 1405.00  # estimate: 700 s local (ADRENO2 500 s, MBPROBE + 9 motion blur rows on two of its fixtures; never run: five --bench 1 --bench-candidates runs at 3040x1440 with the adreno rows alone, up to 22 rows) x 2.01
-rd_aura_rows 2.00  # estimate: AURA5, never run: about 0.1 million rows of the box on the CPU
-rd_aura_rows_ab 410.85  # estimate: rd_aura_box_ab x 0.5 (4 fixtures against 11, two settings each; AURA5, never run)
-rd_aura_rows_sabotage 410.85  # estimate: rd_aura_box_ab x 0.5 (AURA5, never run)
-rd_vu_pm 0.50  # estimate: FOG5, never run: a CPU table and one file read
-rd_vu_pm_ab 1356.75  # estimate: 450 s local (FOG5, never run: 12 tool runs at 3040x1440, rd_vu_lean_ab x 1.5) x 2.01; MALI1: 3 legs where 2, x 1.5
-rd_vu_pm_selftest 1628.10  # estimate: 540 s local (FOG5, never run: 12 tool runs, 6 with --game-selftests) x 2.01; MALI1: 3 legs where 2, x 1.5
-rd_vu_pm_sabotage 1628.10  # estimate: 540 s local (FOG5, never run: 12 tool runs, 6 with --game-selftests) x 2.01; MALI1: 3 legs where 2, x 1.5
-rd_menu_lean 2.00  # estimate: PAUSE5, never run: the gate's forms and the shader file on the CPU
-rd_menu_lean_ab 164.34  # estimate: rd_aura_rows_ab x 0.4 (3 fixtures at one setting against 4 at two; PAUSE5, never run)
-rd_menu_lean_sabotage 164.34  # estimate: rd_aura_rows_ab x 0.4 (PAUSE5, never run)
-rd_aa0_rows_later_checks 201.00  # estimate: 100 s local (FIXCHK, never run: 2 tool runs with --game-selftests, as rd_start_checks_order) x 2.01
-rd_check_diag 0.10  # estimate: FIXCHK, never run: the records and words without a device, as rd_start_checks
-rd_shadow_clip_ab 75.38  # estimate: rd_shadow_box_ab x 0.6 (two fixtures at two settings, one at 3040x1440; SHADOW5, never run)
-rd_shadow_clip_sabotage 37.69  # estimate: rd_shadow_box_ab x 0.3 (two fixtures at one setting; SHADOW5, never run)
-rd_count_straight 0.50  # estimate: SHADOW5, never run: about 1.5 million GS pixels of both sums in C
-rd_count_straight_ab 308.14  # estimate: rd_aura_rows_ab x 0.75 (3 fixtures against 4, two settings each; SHADOW5, never run)
-rd_count_straight_sabotage 308.14  # estimate: rd_aura_rows_ab x 0.75 (SHADOW5, never run)
-rd_glow_box_ab 308.14  # estimate: rd_aura_rows_ab x 0.75 (3 fixtures against 4, two settings each; SHADOW5, never run)
-rd_glow_box_sabotage 308.14  # estimate: rd_aura_rows_ab x 0.75 (SHADOW5, never run)
-rd_glow_box_checksabotage 308.14  # estimate: rd_glow_box_sabotage (REVFIX, not run here)
-rd_depth_alone 0.10  # estimate: PASS6, never run: a CPU test of the gate and the words
-rd_depth_alone_ab 308.14  # estimate: rd_count_straight_ab's (3 fixtures, two settings, --repeat 2; PASS6, never run)
-rd_depth_alone_sabotage 308.14  # estimate: rd_count_straight_ab's (PASS6, never run)
-rd_post_lean 0.2  # estimate: a CPU unit test with exhaustive float loops (9.4 M cases; not run here under this suite)
-rd_post_lean_ab 739.34  # estimate: rd_glow_straight_ab x 1.0 (4 fixtures, the same settings; not run here)
-rd_post_lean_sabotage 672.66  # estimate: rd_glow_straight_sabotage x 1.0 (4 fixtures; not run here)
-rhi_cache_seal 0.01  # estimate: CPU only, one 4 KB blob hashed a few times (LOSS50, by hand)
-gsl_faults 0.01  # estimate: CPU only, a few short texts and one small file (LOSS50, by hand)
-rd_mblur_axis 0.2  # estimate: rd_post_lean's (a CPU unit test, about 0.35 M texels with 11 models each; not run here)
-rd_mblur_axis_ab 1109.01  # estimate: rd_post_lean_ab x 1.5 (3 fixtures against 4, each replayed twice; not run here)
-rd_mblur_axis_sabotage 1008.99  # estimate: rd_post_lean_sabotage x 1.5 (3 fixtures, two replays each; not run here)
-rd_tail_depth 0.01  # estimate: a CPU unit test, like rd_flat_hw (L11, not run here)
-rd_tail_depth_ab 499.05  # estimate: rd_flat_hw_ab x 0.9 (4 fixtures, 7 runs each against its 8; L11, not run here)
-rd_tail_depth_sabotage 504.50  # estimate: rd_flat_hw_sabotage x 1.0 (4 fixtures at 2 settings; L11, not run here)
-rd_vu_lean_unmade 180.90  # estimate: 90 s local (FIXCHK2, never run: 2 tool runs, 1 with --game-selftests, one fixture) x 2.01
-rd_vu_lean_nevermade 180.90  # estimate: 90 s local (FIXCHK2, never run: 2 tool runs, 1 with --game-selftests, one fixture) x 2.01
-rd_vu_pm_unmade 180.90  # estimate: 90 s local (FIXCHK2, never run: 2 tool runs, 1 with --game-selftests, one fixture) x 2.01
-rd_vu_pm_nevermade 180.90  # estimate: 90 s local (FIXCHK2, never run: 2 tool runs, 1 with --game-selftests, one fixture) x 2.01
-rd_vu_early 0.50  # estimate: VOL7, never run: a CPU table and one file read
-rd_vu_early_ab 904.50  # estimate: 450 s local (VOL7, never run: 12 tool runs at 3040x1440, rd_vu_pm_ab's) x 2.01
-rd_vu_early_selftest 1206.00  # estimate: 600 s local (VOL7, never run: 12 tool runs, 6 with --game-selftests and two units held) x 2.01
-rd_vu_early_sabotage 1206.00  # estimate: 600 s local (VOL7, never run: 12 tool runs, 6 with --game-selftests and two units held) x 2.01
-rd_glow_band 0.01  # estimate: a CPU unit test, like rd_tail_depth (GLOW8, not run here)
-rd_glow_band_ab 308.14  # estimate: rd_glow_box_ab x 1.0 (3 fixtures at 2 settings, two runs each; GLOW8, never run)
-rd_glow_band_sabotage 308.14  # estimate: rd_glow_box_ab x 1.0 (GLOW8, never run)
-rd_snap_tile 0.50  # estimate: SHADOW8, never run: a CPU gate and 4000 maps of the quads' arithmetic
-rd_snap_tile_selftest 13.12  # estimate: SHADOW8, never run: rd_shadow_tile_selftest's x 2 (the start-up self-test, then six frames)
-rd_snap_tile_sabotage 6.56  # estimate: SHADOW8, never run: rd_shadow_tile_selftest's
-rd_snap_tile_ab 256.78  # estimate: SHADOW8, never run: rd_depth_alone_ab's x 5/6 (5 fixtures, one setting, --repeat 2)
-rd_snap_tile_ab_sabotage 256.78  # estimate: SHADOW8, never run: rd_snap_tile_ab's
-rd_aura_alpha 2.00  # estimate: AURA9, never run: about 20 thousand texels of the box on the CPU, as rd_aura_rows
-rd_aura_alpha_ab 308.14  # estimate: rd_aura_rows_ab x 0.75 (3 fixtures against 4, two settings each; AURA9, never run)
-rd_aura_alpha_sabotage 308.14  # estimate: rd_aura_rows_ab x 0.75 (AURA9, never run)
-rd_zero_cut 0.50  # estimate: VOL9, never run: CPU tables, a random sweep of 20000 footprints
-rd_zero_cut_ab 1125.60  # estimate: 560 s local (VOL9, never run: 20 tool runs at 3040x1440, rd_vu_early_ab's per run) x 2.01
-rd_zero_cut_selftest 1507.50  # estimate: 750 s local (VOL9, never run: 20 tool runs, 10 with --game-selftests) x 2.01
-rd_zero_cut_sabotage 1507.50  # estimate: 750 s local (VOL9, never run: 20 tool runs, 10 with --game-selftests) x 2.01
-rd_shadow_rects 0.50  # estimate: SHADOW9, never run: 600 random grids' bands and texels at four scales, 20000 maps
-rd_shadow_rects_selftest 13.12  # estimate: SHADOW9, never run: rd_snap_tile_selftest's (the start-up self-test, then six frames)
-rd_shadow_rects_selftest_stencil 13.12  # estimate: SHADOW9, never run: rd_shadow_rects_selftest's
-rd_shadow_rects_sabotage 6.56  # estimate: SHADOW9, never run: rd_snap_tile_sabotage's
-rd_shadow_rects_ab 256.78  # estimate: SHADOW9, never run: rd_snap_tile_ab's (5 fixtures, one setting, --repeat 2)
-rd_shadow_rects_ab_sabotage 256.78  # estimate: SHADOW9, never run: rd_shadow_rects_ab's
-rd_release_mali_gate 1398.56  # estimate: REL1's 372.95 x 75/20 (75 runs against its 20: three settings, five to six arms each, each through the game self-tests and --repeat 3; not run here)
+yorda_trip_jun26 0.00
+yorda_trip_kor 0.01
+yorda_trip_ntsc 0.01
+zoom_toggle 0.00

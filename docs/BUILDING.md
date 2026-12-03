@@ -719,7 +719,7 @@ covers neither Apple's own clang, nor code under `__APPLE__` or `ICO_IOS`, nor t
 tests, packages for arm64 and attaches the files to the release's draft (see [Packages](#packages)): main's run on the
 same commit is the gate, and a release is cut only after it is green. A pushed tag starts no run. On main
 and pull requests: the `linux` job (`ubuntu-24.04`), the `tests` matrix
-of sixteen `ubuntu-24.04` runners (five suites in 2 to 6 shards each), the `extra` job, the
+of twenty `ubuntu-24.04` runners (five suites in 2 to 8 shards each), the `extra` job, the
 `linux-arm64` job, the `linux-arm64-filtered` job (two shards) and the `linux-arm64-fixtures` job
 (four shards) on `ubuntu-24.04-arm`, the
 `android` job and the two `apple` jobs on `macos-15` (above) side by side, then the `windows` job
@@ -745,10 +745,10 @@ described after the table.
 | `tools/ci_shard.py --selftest` | the shard split runs every test once, keeps a fixture's tests together, gives the same split twice, estimates a shard at `--parallel 4`, and the selection switches and the cost guard work |
 | `gen_data_desc.py`, `gen_layout_asserts.py`, `gen_sources.py` with `--check` | the generated files are fresh |
 | `win-x64` | cross-compile the window build; `ico_pc.exe` and `SDL3.dll` must exist; the tests are built, and the renderer's Direct3D 11 set with `SDL3.dll` is uploaded as the artifact `win-x64-warp-tests` (`tools/ci_d3d11_warp.sh stage`) for the `windows` job |
-| `tests`: `linux-x64`, 4 shards | headless, configure with `-DICO_LINK_EXE=ON`, build `all tests` (the targets `all` and `tests`), `ctest` on the shard's tests; shard 1 also builds `shaders_d3d11_check` |
+| `tests`: `linux-x64`, 6 shards | headless, configure with `-DICO_LINK_EXE=ON`, build `all tests` (the targets `all` and `tests`), `ctest` on the shard's tests; shard 1 also builds `shaders_d3d11_check` |
 | `tests`: `linux-x64-window`, 2 shards | `-DICO_HEADLESS=OFF -DICO_LINK_EXE=ON` into `build-host/linux-x64-window`, build, `ctest` on the shard's tests (without the tests that replay the committed fixtures) |
 | `tests`: `linux-x64-clang`, 2 shards | build, `ctest` on the shard's tests (without the tests that replay the committed fixtures) |
-| `tests`: `asan`, 6 shards | AddressSanitizer + UBSan (Debug, `-O1`), headless with `-DICO_LINK_EXE=ON`, build, `ctest` on the shard's tests |
+| `tests`: `asan`, 8 shards | AddressSanitizer + UBSan (Debug, `-O1`), headless with `-DICO_LINK_EXE=ON`, build, `ctest` on the shard's tests |
 | `tests`: `fptrap`, 2 shards | float divide-by-zero and invalid trap, headless with `-DICO_LINK_EXE=ON`, build, `ctest` on the shard's tests (without the tests that replay the committed fixtures) |
 | `extra`: `win-x64-clang` | cross-compile the window build (`-DICO_HEADLESS=OFF`) with llvm-mingw clang; `ico_pc.exe` and `SDL3.dll` must exist |
 
@@ -761,8 +761,8 @@ a fixture, such as `rd_pixel` and the `rd_replay_tool` tests that read its dump,
 matrix line's `fixture_tests` says whether the tests that replay the committed fixtures run: `run`
 in `linux-x64` and `asan`, `skip` in the window, clang and fptrap suites; the workflow's
 `ICO_CI_EXCLUDE` names tests left out of every suite, today `rd_lamps_lowres_ab`) and writes the shard's `CTestCostData.txt` so ctest starts the costliest first,
-and `ctest --tests-from-file` runs this shard's part at `--parallel 4`. A `tests` job's timeout is
-120 minutes ([TESTING.md](port/TESTING.md#the-ci-shards) has the estimates, the tables' refresh
+and `ctest --tests-from-file` runs this shard's part at `--parallel 4`. A `tests` job's timeout, and a `linux-arm64-fixtures` job's, is
+360 minutes ([TESTING.md](port/TESTING.md#the-ci-shards) has the estimates, the tables' refresh
 and the guard).
 
 The `windows` job (`windows-2022`) starts when `linux` has finished: it downloads
