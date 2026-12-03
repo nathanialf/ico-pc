@@ -28,7 +28,7 @@ appimage_end.log: 3 timed seconds (0 without a timed picture or triangles)
 == 4. rate per 10 s block (shown against min(rate in force, 1000 / max(G, C)); '<0.9' marks a block under 0.9 of it)
 appimage_end.log: 1 blocks, 1 with a CPU or GPU time, 0 marked
   (the marked blocks; --all-blocks prints every block)
-(CPU: 'own' the perf scene line's render thread's own CPU, 'where' the where: line's, 'replays' the replays line's CPU less its waits and present calls; GPU: 'work' the perf scene line's GPU work, 'span' the replays line's GPU span)
+(CPU: 'own' the perf scene line's render thread's own CPU, 'where' the where: line's, 'replays' the replays line's CPU less its waits and present calls; GPU: 'work' the perf scene line's GPU work, 'span' the replays line's GPU span; held: the present allowance's refusals, the idle asks not idle by the step's deadline, the balance's halvings by late steps and the steps late by the pacer's wake alone, taken as on time; '-' where the log has none of them)
 == 5. the slowest stages (by their lowest block against the rate in force)
 appimage_end.log:
   scene                                    blocks   median  lowest   GPU med   CPU med  marked

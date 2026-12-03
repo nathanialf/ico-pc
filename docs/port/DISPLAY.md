@@ -986,7 +986,12 @@ reaches the GPU's rate before too at 9 ms reads; it does not reproduce the phone
 which came with the back-offs above. Where it gives fewer pictures: 25 ms with 15 ms reads
 (31.1 against 32.7, the GPU-full plan), 30 ms (up to 0.5 fewer), 6 ms reads (up to 0.5 fewer);
 40 ms is unchanged. A steady GPU at 21 ms with 15 ms reads gives 44.5 where the rule before gave
-39.8. The 60 Hz mailbox gives the same within 1.6 fps a cell. The 10 s sum line (`window: step
+39.8. The 60 Hz mailbox gives the same within 1.6 fps a cell. These figures are the pictures as
+made (`fillRun` runs vsync off and uncapped, where the [present allowance](#the-present-allowance)
+only measures), and the model's steps never ended past their due time by a sleep's wake: they
+never held at Frame rate 60 or Uncapped with vsync on, where the paced allowance gates the
+in-betweens and, until a step late by the wake alone counted as on time, pictures of 20 ms or more
+gave the game's 30 a second ([the wake](#the-present-allowance), its own item). The 10 s sum line (`window: step
 rule: in 10 s ...`) ends with `; N more held by the GPU's ends behind the next new frames'
 pictures, by X ms on average` and `; asked with the render thread idle: W waits for it before an
 ask (X ms on average; L not idle by the step's deadline, none asked), the pipe's ends corrected
@@ -1122,7 +1127,8 @@ alpha stays the grid's.
   GPU's backlog never passes one period, the latency bound. At the step's end (`pace_budget_step`)
   `balance = clamp(balance - presents x G + period, -period, max(period, G))`, then 0 after a late step
   (the safety net's lateness: half a period or more, not excused) and a positive balance halved
-  by a step that ended past its due time by less. There is no step term: the simulation step
+  by a step that ended past its due time by less, and by more than the pacer's wake
+  (`PACE_STEP_WAKE_NS`, 0.5 ms; the next item). There is no step term: the simulation step
   runs while the GPU draws. The presents a step then average `period / G`, the GPU's own pace;
   with a game frame every two steps 12 ms pictures give 83 a second (1, 1, 2 a step), 9 ms 111,
   17 ms 58, 20 ms 50, 25 ms 40 (one in-between every six steps), 29 ms 34.5 (a picture's time
@@ -1132,6 +1138,48 @@ alpha stays the grid's.
   stay as the safety net (the held allowance binds as well as the budget); the climb after the
   hold is straight home at its last step (no 60-step probe: the budget is the gate). With no GPU
   time (no timestamps, or not timed yet) the whole-number rule and its probing climb are as above.
+- **A step late by the pacer's wake alone is on time.** The window ends a step by sleeping to its
+  due time (`SDL_DelayPrecise`) and reads the clock after it (`window_present_pace`'s
+  `pace_budget_step` call), so a step whose presents held nothing still ends a little past its due
+  time. Halved on every such step, the balance had a ceiling. With a game frame every two steps and
+  G over a period, the new frame's step leaves `b1 = (b0 - G + P) / 2` and the step between
+  `b0 = (b1 + P) / 2`, which settle at `b1 = (3P - 2G) / 3`; the in-between in the step between
+  needs `b1 - G >= -P`, `b1 >= G - P`, which holds only while `G <= 6P / 5`: 20.0 ms at NTSC's
+  16.68 ms period, 24 ms at PAL's 20. From there on no in-between came at all and the shown rate was
+  the game's own (30 or 25 a second) whatever the GPU allowed, and under it fewer than the GPU
+  allowed (45.3 a second at 18 ms where it allows 55.6). The owner's phone (a 90 Hz panel, mailbox,
+  Frame rate 60, vsync on) showed exactly that: 30.0 a second in every 10 s block of the first room
+  where its log said the pictures' times allowed 37.8 (`GPU span 26.5 ms`, `presents paced to 0.6
+  a step (... 313 refused ...)`, `step late max 4.1 ms`). A step past its due
+  time by no more than `PACE_STEP_WAKE_NS` (0.5 ms, the wake `pace_step_start_late` already
+  allows for) now counts as on time and keeps the balance; a step later than that still halves
+  it, and one half a period late still zeroes it and arms the drop. The size comes from the phone's
+  own log: each block's `step late max` is the step that wrote the block before's 10 s lines plus
+  the wake (the lines' own time, `the window thread's 10 s lines X ms`, is in the next block's
+  latest step), and that difference is 0.03 to 0.25 ms over its 69 blocks under 8 ms. The 10 s
+  part says it (`; the balance halved by H steps late, W steps past their due time by the wake
+  alone (at most M ms)`, [DISPLAY_STATS.md](DISPLAY_STATS.md)), so a device whose wake runs past
+  0.5 ms shows its halvings there. The model (`pace_rate_test`'s `testPhone`: the timer path's
+  decision order with each sleep waking 0 to 0.5 ms late and that wake passed as the step's
+  lateness, the pictures counted as shown on the display's refresh grid, 60 and 90 Hz, Frame rate
+  60 and Uncapped with vsync on, NTSC and PAL, the render thread's reads 12 and 17 ms) gives, NTSC
+  90 Hz Frame rate 60 with 12 ms reads, before and after:
+
+  | GPU a picture | allows | before | after |
+  |---|---|---|---|
+  | 18 ms | 55.6 | 45.3 | 55.4 |
+  | 21 ms | 47.6 | 30.4 | 47.3 |
+  | 22.2 ms | 45.0 | 30.0 | 44.6 |
+  | 24 ms | 41.7 | 30.0 | 41.3 |
+  | 26 ms | 38.5 | 30.0 | 38.2 |
+  | 30 ms | 33.3 | 30.0 | 33.1 |
+
+  Every one of its 96 cells is at 0.9 of `min(asked, 1000 / G)` or more after (asked: 60 at Frame
+  rate 60, the refresh's rate Uncapped) and the game's rate within 0.5 %; before, every NTSC cell
+  from 21 ms and every PAL cell from 24 ms failed. A wake of 0 to 1 ms (half of the steps past the
+  allowance) gives a slope, not the cliff: 32.6 at 26 ms, 0.85 of what the GPU allows. At 40 ms
+  (no in-between fits) the game's rate is kept with or without game hitches of 25 ms; there the
+  idle ask and the late skip keep it, and the halving changes nothing in the model.
 - **FIFO keeps the whole-number rule** (vsync on without mailbox, the cap equal to the refresh,
   and the lock): a present there blocks until the display takes it, so the display's refresh, not
   the GPU, sets the pace; an in-between costs a whole refresh of the step's time whatever the GPU

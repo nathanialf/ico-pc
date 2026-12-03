@@ -506,8 +506,8 @@ if(Python3_FOUND)
     # the reader of the phone's runs (tools/phone_report.py,
     # docs/port/ANDROID_REMOTE.md) over made-up runs written into the build
     # folder: both CSV layouts, a failed run's partial files, the verdicts
-    # and the compare, the staircase, the frame rate and the settings (no
-    # phone, no game)
+    # and the compare, the staircase, the frame rate and the settings, the
+    # rate per scene of a log's 10 s blocks (no phone, no game)
     add_test(NAME phone_report COMMAND "${Python3_EXECUTABLE}" -I "${CMAKE_SOURCE_DIR}/tools/test/phone_report_test.py"
              WORKING_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}")
     # no test list or test script names a path outside the repository

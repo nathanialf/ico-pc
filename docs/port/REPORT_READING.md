@@ -76,6 +76,14 @@ read from this input (...)` while the others still run.
      (`where`), else the replays line's CPU less its fence waits and present calls (`replays`).
    - G is the perf scene line's GPU work (`work`), else the `where:` line's (`where`), else the
      replays line's GPU span (`span`).
+   - `held`: the rules that held the in-between pictures in the block, as far as its lines say:
+     `refused R` the present allowance's refusals (the presents line), `not idle N` the idle asks
+     whose render thread was not idle by the step's deadline (the step rule line), and on the
+     paced timer path `halved H, wake W (at most M ms)`, the steps that halved the allowance's
+     balance and the steps late by the pacer's wake alone, taken as on time
+     ([the wake](DISPLAY.md#the-present-allowance)); `-` where the log has none of them. A block
+     marked `<0.9` with many refusals and halvings is the allowance holding pictures the times
+     allow.
 5. **The slowest stages**, by their lowest block's shown rate over the rate in force: the blocks,
    the median and lowest shown rate, the median G and C and the marked blocks, ten at most.
 6. **Stalls by kind**: the present stalls and each piece's stalls (`list 0`, `aura`, ...), with

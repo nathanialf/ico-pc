@@ -1879,7 +1879,9 @@ static void testBudgetLines(void)
         CHECK(textIs(
             t,
             "; presents paced to 1.4 a step (lowest not held, 120 refused, 0 drops, 0 "
-            "climbs, climbs refused 0); GPU span 12.0 ms (the median of the last 8 timed replays)"));
+            "climbs, climbs refused 0; the balance halved by 0 steps late, 0 steps past their due "
+            "time by the wake alone (at most 0.00 ms)); GPU span 12.0 ms (the median of the last 8 "
+            "timed replays)"));
         pace_budget_present(&b, true);
         pace_budget_present(&b, false);
         (void)pace_budget_step(&b, 10 * MS, PERIOD, REFRESH, 0, 12 * MS, MS / 2, 0);
@@ -1894,7 +1896,9 @@ static void testBudgetLines(void)
         pace_budget_block_text(&b, 120, 0, 0, 0, 12 * MS, true, "GPU not timed yet", t, sizeof(t));
         CHECK(textIs(
             t, "; presents held to 1 a step (lowest 1, 0 refused, 1 drops, 0 climbs, "
-               "climbs refused 0); GPU span 12.0 ms (the median of the last 8 timed replays)"));
+               "climbs refused 0; the balance halved by 0 steps late, 0 steps past their due time "
+               "by the wake alone (at most 0.00 ms)); GPU span 12.0 ms (the median of the last 8 "
+               "timed replays)"));
         (void)pacedSteps(&b, PACE_ALLOW_HOLD, 8, 1, 12 * MS, MS / 2, 0, NULL);
         pace_budget_event_text(&b, PACE_BUDGET_TEXT_CLIMB, &w, t, sizeof(t));
         CHECK(textIs(t, "presents back to paced by the GPU (where they started) after 60 steps "
@@ -1908,7 +1912,9 @@ static void testBudgetLines(void)
         pace_budget_block_text(&b, 0, 0, 0, 0, 1 * MS, true, "GPU not timed yet", t, sizeof(t));
         CHECK(textIs(
             t, "; presents not held (lowest not held, 0 refused, 0 drops, 0 climbs, "
-               "climbs refused 0); GPU span 1.0 ms (the median of the last 8 timed replays)"));
+               "climbs refused 0; the balance halved by 0 steps late, 0 steps past their due time "
+               "by the wake alone (at most 0.00 ms)); GPU span 1.0 ms (the median of the last 8 "
+               "timed replays)"));
     }
     {
         PaceLock L = {0};
@@ -2382,6 +2388,43 @@ static void testBudgetPaced(void)
         (void)pacedSteps(&b, 1, 1, 1, 12 * MS, step, 0, NULL);
         (void)pacedSteps(&e, 1, 1, 1, 12 * MS, step, 3 * MS, NULL);
         CHECK(b.balanceNs == (int64_t)PERIOD && e.balanceNs == b.balanceNs / 2 && e.arms == 0);
+        CHECK(e.halved == 1 && e.wakeOnly == 0 && b.halved == 0);
+    }
+    /* past its due time by the pacer's wake alone (the window reads the
+       clock after its sleep to the due time): on time, the balance kept;
+       a nanosecond more is late and halves it (the phone's cliff: halved on
+       every wake, none in-between from 20 ms a picture on) */
+    {
+        PaceBudget w, x;
+        char t[400];
+
+        pace_budget_reset_paced(&b, PACE_ALLOW_MAX);
+        (void)pacedSteps(&b, 4, 1, 1, 12 * MS, step, 0, NULL);
+        w = x = b;
+        (void)pacedSteps(&b, 1, 1, 1, 12 * MS, step, 0, NULL);
+        (void)pacedSteps(&w, 1, 1, 1, 12 * MS, step, PACE_STEP_WAKE_NS, NULL);
+        (void)pacedSteps(&x, 1, 1, 1, 12 * MS, step, PACE_STEP_WAKE_NS + 1, NULL);
+        CHECK(w.balanceNs == b.balanceNs && x.balanceNs == b.balanceNs / 2);
+        CHECK(w.wakeOnly == 1 && w.wakeMaxNs == PACE_STEP_WAKE_NS && w.halved == 0);
+        CHECK(x.wakeOnly == 0 && x.halved == 1 && w.arms == 0 && x.arms == 0);
+        pace_budget_block_text(&w, 0, 0, 0, 0, 12 * MS, true, "GPU not timed yet", t, sizeof(t));
+        CHECK(strstr(t, "; the balance halved by 0 steps late, 1 steps past their due time by "
+                        "the wake alone (at most 0.50 ms)); GPU span 12.0 ms") != NULL);
+        pace_budget_block(&w);
+        CHECK(w.wakeOnly == 0 && w.wakeMaxNs == 0 && w.halved == 0);
+        /* the phone's step: 26.4 ms a picture, a game frame every two steps,
+           every step past its due time by 0.2 ms: about 1.26 a step
+           (37.8 a second over 59.94 steps), where every wake halving the
+           balance held it to the new frames alone (0.5 a step) */
+        pace_budget_reset_paced(&b, PACE_ALLOW_MAX);
+        {
+            const unsigned n = pacedSteps(&b, 600, 8, 2, 26400000ull, step, 200000ull, NULL);
+
+            printf("pace_policy_test: paced, 26.4 ms a picture, every step 0.2 ms past its due "
+                   "time: %u presents in 600 steps\n",
+                   n);
+            CHECK(n >= 375 && n <= 380 && b.halved == 0 && b.wakeOnly == 600);
+        }
     }
 }
 

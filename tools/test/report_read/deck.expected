@@ -59,13 +59,13 @@ ico-pc.log: not found: no `window: per second` lines
 (the per-second lines are in the logs of the releases that write them; an older log has only the 10 s blocks: see the rate table)
 == 4. rate per 10 s block (shown against min(rate in force, 1000 / max(G, C)); '<0.9' marks a block under 0.9 of it)
 ico-pc-previous.log: 2 blocks, 2 with a CPU or GPU time, 1 marked
-  line     time s scene                               shown      in force       CPU ms       GPU ms   1/max  expect    short 
-  21        821.5 stage 22 play (st02a (WATERFALL))    60.0 60.0 in force      6.6 own    12.1 work    82.6    60.0      0.0 
-  29        831.5 stage 22 play (st02a (WATERFALL))    42.5 60.0 in force     16.6 own    15.8 work    60.2    60.0     17.5 <0.9
+  line     time s scene                               shown      in force       CPU ms       GPU ms   1/max  expect    short      held
+  21        821.5 stage 22 play (st02a (WATERFALL))    60.0 60.0 in force      6.6 own    12.1 work    82.6    60.0      0.0      refused 0
+  29        831.5 stage 22 play (st02a (WATERFALL))    42.5 60.0 in force     16.6 own    15.8 work    60.2    60.0     17.5 <0.9 refused 209
 ico-pc.log: 1 blocks, 1 with a CPU or GPU time, 0 marked
-  line     time s scene                               shown      in force       CPU ms       GPU ms   1/max  expect    short 
-  18         20.0 stage 1 title (logo)                 60.0 60.0 in force      4.0 own     8.5 work   117.6    60.0      0.0 
-(CPU: 'own' the perf scene line's render thread's own CPU, 'where' the where: line's, 'replays' the replays line's CPU less its waits and present calls; GPU: 'work' the perf scene line's GPU work, 'span' the replays line's GPU span)
+  line     time s scene                               shown      in force       CPU ms       GPU ms   1/max  expect    short      held
+  18         20.0 stage 1 title (logo)                 60.0 60.0 in force      4.0 own     8.5 work   117.6    60.0      0.0      refused 0
+(CPU: 'own' the perf scene line's render thread's own CPU, 'where' the where: line's, 'replays' the replays line's CPU less its waits and present calls; GPU: 'work' the perf scene line's GPU work, 'span' the replays line's GPU span; held: the present allowance's refusals, the idle asks not idle by the step's deadline, the balance's halvings by late steps and the steps late by the pacer's wake alone, taken as on time; '-' where the log has none of them)
 == 5. the slowest stages (by their lowest block against the rate in force)
 ico-pc-previous.log:
   scene                                    blocks   median  lowest   GPU med   CPU med  marked
