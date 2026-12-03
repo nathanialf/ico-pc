@@ -761,6 +761,10 @@ const char *const
                 "Cette version du jeu ne donne aucun indice : cela ne change rien.",
             [UI_STR_OPT_VAR_NO_LOOK_NOTE_2001] =
                 "Dans cette version du jeu, on ne peut pas regarder autour pendant les cinématiques : cela ne change rien. Les succès restent actifs.",
+            [UI_STR_OPT_ZOOM_KEEP] = "Garder le zoom entre les plans",
+            [UI_STR_ZOOM_KEEP_NOTE] =
+                "Dans les cinématiques, le zoom maintenu avec R2 (ou activé en "
+                "Bascule) reste quand le plan change, au lieu de recommencer.",
             [UI_STR_GPU_HANG_TURNIP] =
                 "Avec le pilote Qualcomm de cet appareil, un pilote Turnip peut aider : ajoutez-en un dans Options > Pilote graphique > Ajouter un pilote. Appliqué au prochain démarrage.",
             [UI_STR_STATES] = "États sauvegardés",

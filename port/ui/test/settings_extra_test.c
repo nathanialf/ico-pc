@@ -3815,7 +3815,7 @@ static void testSkipOpening(void)
         CHECK(row >= 0 && strcmp(lt_ext_row_text(row), "Skip the opening") == 0,
               "title %d: its label \"%s\"", title, row >= 0 ? lt_ext_row_text(row) : "");
         /* the page's first row, before No cutscene look-around */
-        CHECK(cn == 4 && cl[0] == row &&
+        CHECK(cn == 5 && cl[0] == row &&
                   row < ui_settings_row_of(UI_PAGE_CUTSCENES, UI_OPT_VAR_NO_LOOK),
               "title %d: first on Cutscenes, before No cutscene look-around", title);
         CHECK(ico_opt_skip_opening() == 0 &&
@@ -3859,6 +3859,67 @@ static void testSkipOpening(void)
     CHECK(settle(mainL, 60), "Gameplay: back");
     ico_opt_set_skip_opening(0);
     gFlagGameClear = 0;
+}
+
+/* Gameplay > Cutscenes > Keep zoom between shots ([gameplay]
+   zoom_keep_on_cut, settings_zoom_keep.h): on the discs with the cutscene
+   look-around, shown from the title and the pause menu after No cutscene
+   look-around, Off by default; Right turns it On and sets the key, its note
+   shows on the cursor, the saved file has it; Left turns it Off again.  On
+   the North American disc and the 2001 previews the row is hidden and a
+   step does nothing to the option */
+static void testZoomKeep(void)
+{
+    char p[1100];
+
+    gFlagGameClear = 0;
+    for (int title = 1; title >= 0; title--) {
+        stage_no = title ? 1 : 11;
+        useConfig("version = 1\n");
+        ico_opt_reload();
+        const int mainL = enterMain(title);
+        int gameL = -1;
+        const int cutL = openGameplayPage(mainL, UI_PAGE_CUTSCENES, &gameL);
+        const int row = ui_settings_row_of(UI_PAGE_CUTSCENES, UI_OPT_ZOOM_KEEP);
+        CHECK(row >= 0 && ui_settings_row_shown(row) == !ICO_NTSCAUG6JUN26,
+              "title %d: the Keep zoom between shots row %s", title,
+              ICO_NTSCAUG6JUN26 ? "hidden" : "shown");
+        CHECK(row >= 0 && row > ui_settings_row_of(UI_PAGE_CUTSCENES, UI_OPT_VAR_NO_LOOK) &&
+                  row < ui_settings_row_of(UI_PAGE_CUTSCENES, UI_OPT_VAR_IGNORE_CAMS),
+              "title %d: after No cutscene look-around, before Ignore cutscene cameras", title);
+        CHECK(ico_opt_zoom_keep_on_cut() == 0 &&
+                  strcmp(ui_settings_value_text(UI_OPT_ZOOM_KEEP), "Off") == 0,
+              "title %d: Off by default", title);
+        if (!ICO_NTSCAUG6JUN26) {
+            lt_ext_layout(cutL)->curItem = row;
+            press(LT_PAD_RIGHT);
+            CHECK(ico_opt_zoom_keep_on_cut() == 1 &&
+                      strcmp(ui_settings_value_text(UI_OPT_ZOOM_KEEP), "On") == 0 &&
+                      ico_config_get_bool("gameplay.zoom_keep_on_cut", 0) == 1,
+                  "title %d: Right: On and the key set", title);
+            const int note = noteStarting(UI_PAGE_CUTSCENES, "In cutscenes, a zoom you hold");
+            CHECK(note >= 0 && !lt_ext_prop(note)->masked,
+                  "title %d: the Keep zoom between shots note on the cursor", title);
+            CHECK(ui_settings_save() == 0, "title %d: save", title);
+            path(p, sizeof(p), "settings_test.toml");
+            IcoToml *t = ico_toml_load(p);
+            CHECK(t != NULL && ico_toml_get_bool(t, "gameplay.zoom_keep_on_cut", 0) == 1,
+                  "title %d: saved: gameplay.zoom_keep_on_cut = true", title);
+            if (t != NULL) {
+                ico_toml_free(t);
+            }
+            press(LT_PAD_LEFT);
+            CHECK(ico_opt_zoom_keep_on_cut() == 0 &&
+                      ico_config_get_bool("gameplay.zoom_keep_on_cut", 1) == 0,
+                  "title %d: Left: Off again", title);
+        }
+        press(0x10);
+        CHECK(settle(gameL, 60), "title %d: Cutscenes: back to Gameplay", title);
+        press(0x10);
+        CHECK(settle(mainL, 60), "title %d: Gameplay: back", title);
+    }
+    ico_opt_set_zoom_keep_on_cut(0);
+    useConfig("version = 1\n");
 }
 
 /* Gameplay > Second memory card ([gameplay] second_memory_card): a row from
@@ -4905,8 +4966,9 @@ static void testVariantsPage(const char *who, int title, int *debugPressed)
                                                 "Cutscenes",
                                                 "Difficulty",
                                                 "Back"};
-    static const char *const kCutLabels[4] = {"Skip the opening", "No cutscene look-around",
-                                              "Ignore cutscene cameras", "Back"};
+    static const char *const kCutLabels[5] = {"Skip the opening", "No cutscene look-around",
+                                              "Keep zoom between shots", "Ignore cutscene cameras",
+                                              "Back"};
     char log[4096];
     /* the June 2001 demo ships a 7-hit barrier; the three 2001 discs' No
        cutscene look-around note says the row changes nothing there */
@@ -4973,7 +5035,7 @@ static void testVariantsPage(const char *who, int title, int *debugPressed)
     VarSwitch kSw[] = {
         {UI_PAGE_CUTSCENES, 1, ICO_VARIANT_NO_CUTSCENE_LOOK, "variants.no_cutscene_look",
          "No cutscene look-around", "The right stick no longer", 0},
-        {UI_PAGE_CUTSCENES, 2, ICO_VARIANT_IGNORE_CUTSCENE_CAMERAS,
+        {UI_PAGE_CUTSCENES, 3, ICO_VARIANT_IGNORE_CUTSCENE_CAMERAS,
          "variants.ignore_cutscene_cameras", "Ignore cutscene cameras", "Cutscenes can look wrong",
          1},
     };
@@ -5024,19 +5086,24 @@ static void testVariantsPage(const char *who, int title, int *debugPressed)
               "%s: Stick: Left: Original again", who);
     }
 
-    /* Gameplay > Cutscenes: Skip the opening, then the two variants rows */
+    /* Gameplay > Cutscenes: Skip the opening, then the two variants rows
+       with Keep zoom between shots between them (hidden on the 2001 discs:
+       their cutscenes have no look-around) */
     const int cutL = openLink(gameL, UI_PAGE_GAMEPLAY, UI_PAGE_CUTSCENES);
     for (int k = 0; k < 4; k++) {
         frame(0);
     }
     int cb[8], cv[8];
     const int cn = ui_settings_page_rows(UI_PAGE_CUTSCENES, cb, NULL, cv, 8);
-    varLabelsAre(who, "Cutscenes", cb, cn, kCutLabels, 4);
-    CHECK(cn == 4 && strcmp(lt_ext_row_text(cv[1]), "Off") == 0 &&
-              strcmp(lt_ext_row_text(cv[2]), "Off") == 0,
+    varLabelsAre(who, "Cutscenes", cb, cn, kCutLabels, 5);
+    CHECK(cn == 5 && strcmp(lt_ext_row_text(cv[1]), "Off") == 0 &&
+              strcmp(lt_ext_row_text(cv[3]), "Off") == 0,
           "%s: the two cutscene rows start Off", who);
-    checkPageFits(UI_PAGE_CUTSCENES, "Gameplay > Cutscenes (four rows)");
-    if (cn == 4) {
+    CHECK(cn == 5 && ui_settings_row_shown(cb[2]) == !y2001 &&
+              ui_settings_opt_shown(UI_OPT_ZOOM_KEEP) == !y2001,
+          "%s: Keep zoom between shots %s", who, y2001 ? "hidden" : "shown");
+    checkPageFits(UI_PAGE_CUTSCENES, "Gameplay > Cutscenes (five rows)");
+    if (cn == 5) {
         varSwitch(who, &kSw[0], cutL, cb, cv);
         varSwitch(who, &kSw[1], cutL, cb, cv);
     }
@@ -5571,6 +5638,8 @@ int main(int argc, char **argv)
     testTouchEditorPage();
     testNaturalChains();
     testSkipOpening();
+    /* Gameplay > Cutscenes > Keep zoom between shots */
+    testZoomKeep();
     testSkipOpeningTitle("pal");
     /* Gameplay > Second memory card */
     testSecondCard();

@@ -45,16 +45,19 @@ typedef struct {
        discs) on Customize > Shadows */
     int hardTough;
     int american, third;
+    /* Gameplay > Cutscenes > Keep zoom between shots (both entries): the
+       discs whose cutscenes have the look-around (settings_zoom_keep.h) */
+    int cutZoom;
 } Expect;
 
 static const Expect kExpect[] = {
-    {"pal", 1, 1, 1, 1, 0, 1, 1, 382, {1, 1, 1, 1}, 1, 1, 1, ICO_TOUGHNESS_THIRD_JOURNEY, 1, 1},
-    {"jpn", 0, 0, 0, 1, 0, 1, 1, 382, {1, 1, 0, 1}, 1, 1, 1, ICO_TOUGHNESS_THIRD_JOURNEY, 1, 1},
-    {"kor", 0, 0, 0, 1, 0, 1, 1, 382, {1, 1, 0, 1}, 1, 1, 1, ICO_TOUGHNESS_THIRD_JOURNEY, 1, 1},
-    {"ntsc", 0, 0, 1, 0, 1, 1, 1, 349, {1, 1, 0, 1}, 1, 0, 0, ICO_TOUGHNESS_AMERICAN, 1, 0},
-    {"aug6", 0, 0, 1, 0, 1, 1, 1, 348, {1, 1, 0, 1}, 1, 0, 0, ICO_TOUGHNESS_AMERICAN, 1, 0},
-    {"jun26", 0, 0, 1, 0, 1, 0, 0, 333, {0, 0, 0, 0}, 0, 0, 0, ICO_TOUGHNESS_ORIGINAL, 0, 0},
-    {"cn", 0, 0, 0, 1, 0, 1, 1, 382, {1, 1, 0, 1}, 1, 1, 1, ICO_TOUGHNESS_THIRD_JOURNEY, 1, 1},
+    {"pal", 1, 1, 1, 1, 0, 1, 1, 382, {1, 1, 1, 1}, 1, 1, 1, ICO_TOUGHNESS_THIRD_JOURNEY, 1, 1, 1},
+    {"jpn", 0, 0, 0, 1, 0, 1, 1, 382, {1, 1, 0, 1}, 1, 1, 1, ICO_TOUGHNESS_THIRD_JOURNEY, 1, 1, 1},
+    {"kor", 0, 0, 0, 1, 0, 1, 1, 382, {1, 1, 0, 1}, 1, 1, 1, ICO_TOUGHNESS_THIRD_JOURNEY, 1, 1, 1},
+    {"ntsc", 0, 0, 1, 0, 1, 1, 1, 349, {1, 1, 0, 1}, 1, 0, 0, ICO_TOUGHNESS_AMERICAN, 1, 0, 0},
+    {"aug6", 0, 0, 1, 0, 1, 1, 1, 348, {1, 1, 0, 1}, 1, 0, 0, ICO_TOUGHNESS_AMERICAN, 1, 0, 0},
+    {"jun26", 0, 0, 1, 0, 1, 0, 0, 333, {0, 0, 0, 0}, 0, 0, 0, ICO_TOUGHNESS_ORIGINAL, 0, 0, 0},
+    {"cn", 0, 0, 0, 1, 0, 1, 1, 382, {1, 1, 0, 1}, 1, 1, 1, ICO_TOUGHNESS_THIRD_JOURNEY, 1, 1, 1},
 };
 
 /* Extras > Unused content through the program's CPU side (unused_content.c:
@@ -275,6 +278,9 @@ static void checkTitleRows(const Expect *e)
           "%s title: Light sword colour %d (want %d), Stick %d (want 1)", e->slug,
           ui_settings_opt_shown(UI_OPT_VAR_SWORD_COLOUR), e->lightSword,
           ui_settings_opt_shown(UI_OPT_VAR_WEAPON));
+    CHECK(ui_settings_opt_shown(UI_OPT_ZOOM_KEEP) == e->cutZoom,
+          "%s title: Keep zoom between shots %d (want %d)", e->slug,
+          ui_settings_opt_shown(UI_OPT_ZOOM_KEEP), e->cutZoom);
     ico_opt_set_developer_mode(1);
     CHECK(ui_settings_opt_shown(UI_OPT_VAR_DEBUG_MENU) == e->debugMenu,
           "%s: the Debug menu row %d, want %d", e->slug,

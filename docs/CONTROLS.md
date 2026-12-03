@@ -65,6 +65,12 @@ It shows from the title screen and the pause menu, and works the same with
 a controller, the keyboard and the touch screen, on whichever button the
 game's **Button configuration** gives the zoom.
 
+In cutscenes on the European, Japanese, Korean and Asian discs you can zoom
+with R2 too, but the game lets the zoom go back out each time the scene cuts
+to a new shot. Turn on **Options > Gameplay > Cutscenes > Keep zoom between
+shots** to stay zoomed in across the cuts while you hold R2 (or after you
+turned it on with **Toggle**).
+
 The right stick turns the camera to look around, and the camera drifts back
 to Ico slowly once you let go. To bring it back at once, turn on **Options >
 Controls > Camera reset** and press R3 (click the right stick in, or

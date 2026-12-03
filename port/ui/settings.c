@@ -45,6 +45,7 @@
 #include "settings_difficulty.h" /* the New Game draft's rows on Customize's pages */
 #include "settings_unused.h"     /* Extras > Unused content's host */
 #include "settings_variants.h"   /* the game variants rows' values, notes and rule */
+#include "settings_zoom_keep.h"  /* Gameplay > Cutscenes > Keep zoom between shots */
 #include "settings_upscale.h"    /* the Upscaling rows: FSR 3.1, quality */
 #include "settings_pads.h"       /* Controls > Button pictures */
 #include "settings_kb2.h"        /* Remap controls: Yorda's keys */
@@ -2091,6 +2092,8 @@ static const char *rawValue(int opt, char *buf, unsigned size)
         return onOff(ico_opt_natural_chains());
     case UI_OPT_SKIP_OPENING:
         return onOff(ico_opt_skip_opening());
+    case UI_OPT_ZOOM_KEEP:
+        return onOff(ico_opt_zoom_keep_on_cut()); /* [gameplay] zoom_keep_on_cut */
     case UI_OPT_SECOND_CARD:
         return onOff(ico_opt_second_memory_card());
     case UI_OPT_LANGUAGE:
@@ -2242,6 +2245,9 @@ static int optShown(int opt, int link)
     }
     if (opt == UI_OPT_VAR_SWORD_COLOUR) {
         return ui__variant_shown(opt); /* not on the 2001 discs */
+    }
+    if (opt == UI_OPT_ZOOM_KEEP) {
+        return ui__zoom_keep_shown(); /* the discs with the cutscene look-around */
     }
     if (isGameOpt(opt) && onTitle()) {
         return 0;
@@ -2798,6 +2804,10 @@ void ui_settings_step(UiSettingsOpt opt, int dir)
         /* read by the boot, so from the next start */
         ico_opt_set_skip_opening(!ico_opt_skip_opening());
         ico_config_set_bool("gameplay.skip_opening", ico_opt_skip_opening());
+        s_dirtyConfig = 1;
+        break;
+    case UI_OPT_ZOOM_KEEP:
+        ui__zoom_keep_step(); /* [gameplay] zoom_keep_on_cut, Off and On */
         s_dirtyConfig = 1;
         break;
     case UI_OPT_SECOND_CARD:
@@ -3365,6 +3375,7 @@ static void buildOptionPage(int id, int header, const int *opts, const int *strs
            ui__variant_note */
         addNote(pg, UI_OPT_SKIP_OPENING, UI_STR_OPT_SKIP_OPENING_NOTE);
         addNote(pg, UI_OPT_VAR_NO_LOOK, UI_STR_OPT_VAR_NO_LOOK_NOTE);
+        addNote(pg, UI_OPT_ZOOM_KEEP, UI_STR_ZOOM_KEEP_NOTE);
         addNote(pg, UI_OPT_VAR_IGNORE_CAMS, UI_STR_OPT_VAR_IGNORE_CAMS_NOTE);
         break;
     case UI_PAGE_EXTRAS:
@@ -4063,11 +4074,12 @@ static void build(void)
     static const int chainStrs[] = {UI_STR_OPT_NATURAL_CHAINS, UI_STR_OPT_VAR_CHAIN_SPEED,
                                     UI_STR_OPT_VAR_CHAIN_DAMPING, UI_STR_BACK};
     /* Gameplay > Cutscenes: the opening skipped, the two cutscene
-       [variants] rows */
-    static const int cutOpts[] = {UI_OPT_SKIP_OPENING, UI_OPT_VAR_NO_LOOK, UI_OPT_VAR_IGNORE_CAMS,
-                                  UI_OPT_BACK};
+       [variants] rows with Keep zoom between shots between them
+       (settings_zoom_keep.h) */
+    static const int cutOpts[] = {UI_OPT_SKIP_OPENING, UI_OPT_VAR_NO_LOOK, UI_OPT_ZOOM_KEEP,
+                                  UI_OPT_VAR_IGNORE_CAMS, UI_OPT_BACK};
     static const int cutStrs[] = {UI_STR_OPT_SKIP_OPENING, UI_STR_OPT_VAR_NO_LOOK,
-                                  UI_STR_OPT_VAR_IGNORE_CAMS, UI_STR_BACK};
+                                  UI_STR_OPT_ZOOM_KEEP, UI_STR_OPT_VAR_IGNORE_CAMS, UI_STR_BACK};
     _Static_assert(sizeof(dispOpts) == sizeof(dispStrs), "a string for each Display row");
     _Static_assert(sizeof(ctlOpts) == sizeof(ctlStrs) && sizeof(ctlOpts) == sizeof(ctlLinks),
                    "a string and a link for each Controls row");

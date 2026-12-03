@@ -930,4 +930,8 @@ const char *const ui_strings_pt_br[UI_STR_COUNT] = {
     [UI_STR_REMAP_PLAYER_NOTE] = NULL, /* "Left or Right: Ico’s controls or Yorda’s keys" */
     [UI_STR_REMAP_WALK] = NULL,        /* "Walk" */
     [UI_STR_REMAP_PRESS_KEY] = NULL,   /* "Press a key for Yorda…" */
+    /* ---- new since v0.12.0: English until translated ---- */
+    [UI_STR_OPT_ZOOM_KEEP] = NULL, /* "Keep zoom between shots" */
+    /* "In cutscenes, a zoom you hold with R2 (or turn on with Toggle) stays when the shot changes, instead of starting again." */
+    [UI_STR_ZOOM_KEEP_NOTE] = NULL,
 };

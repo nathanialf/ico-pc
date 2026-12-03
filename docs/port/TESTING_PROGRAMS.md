@@ -2024,7 +2024,7 @@ The graphics layer's test programs have a page of their own:
   `jpn`, `kor`, `ntsc`, `aug6`, `jun26`), from the title and the pause menu: no Game variants row
   on Extras; Gameplay's ten labels and the two links, no journey row on Gameplay or its Chains page;
   Light sword colour (shown with a light sword) and Stick stepped with their keys, kinds and notes;
-  Gameplay > Cutscenes' four rows, No cutscene look-around and Ignore cutscene cameras on and off
+  Gameplay > Cutscenes' five rows (Keep zoom between shots hidden on the 2001 discs), No cutscene look-around and Ignore cutscene cameras on and off
   with the achievements rule (the 2001 discs' own notes); `checkPageFits` on each; Developer's Debug
   menu hidden without Developer mode, shown with it (not on the demo) before Back, its note, unbound
   staying on Developer, bound opening the game's menu once and closing Options into the title or
