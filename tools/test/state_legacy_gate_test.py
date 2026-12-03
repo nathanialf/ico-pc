@@ -120,7 +120,10 @@ def table(root, so):
     sy = syms()
     sec = [l for l in sy.splitlines() if l.startswith("section ")]
     hs = state_legacy_table.unit_hashes(sy, sec, so, 2)
-    write(os.path.join(d, "syms.gzip"), gzip.compress(sy.encode()))
+    # in two parts, as build keeps a symbol file over the repository's cap for one file
+    gz = gzip.compress(sy.encode())
+    write(os.path.join(d, "syms.gzip"), gz[:len(gz) // 2])
+    write(os.path.join(d, "syms.gzip.1"), gz[len(gz) // 2:])
     write(os.path.join(d, "hashes.z"), state_legacy_table.deflate(b"".join(struct.pack("<IQQ", *h) for h in hs)))
     write(os.path.join(d, "manifest.txt"), "commit v9.9.8-1-g0123456789\nplatform android-arm64\nkind release\n"
           "record 3\nhash_rules %d\nhash_verify_rules 2\nhashes %d\n" % (state_legacy_table.HASH_RULES, len(hs)))

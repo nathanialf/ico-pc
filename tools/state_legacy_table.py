@@ -156,6 +156,16 @@ def code_range(sec_lines):
     return (min(int(t[1], 16) for t in code), max(int(t[1], 16) + int(t[2], 16) for t in code))
 
 
+def read_syms(d):
+    """a table's symbol file, whole: syms.gzip, and syms.gzip.1 after it when the file is over the
+    repository's cap for one file (build cuts it in two; the bytes together are the release's)"""
+    b = open(os.path.join(d, "syms.gzip"), "rb").read()
+    more = os.path.join(d, "syms.gzip.1")
+    if os.path.isfile(more):
+        b += open(more, "rb").read()
+    return b
+
+
 def unit_starts(syms_text, lo, hi):
     """state_syms.c build_units for an nm table with section lines: the code symbols inside the
     code sections' span, sorted by address (the file's first at one address), each up to the
@@ -333,7 +343,9 @@ def build(a):
     if a.record == 3:
         files = {"hashes.z": hz, "carry.z": cz}
         if not a.hashes_only:
-            files["syms.gzip"] = syms
+            files["syms.gzip"] = syms[:CAP]
+            if len(syms) > CAP:
+                files["syms.gzip.1"] = syms[CAP:]
         for name, b in files.items():
             if len(b) > CAP + 12000:
                 sys.exit("state_legacy_table: %s is %d bytes" % (name, len(b)))
@@ -426,7 +438,7 @@ def check(a):
             elif rules != HASH_RULES:
                 print("state_legacy_table: %s: kept at rules %d (%s)" % (d, rules, m["hash_rules_kept"]))
             if "syms.gzip" in m["files"] and \
-                    b" T ico_diag_init\n" not in gzip.decompress(open(os.path.join(p, "syms.gzip"), "rb").read()):
+                    b" T ico_diag_init\n" not in gzip.decompress(read_syms(p)):
                 bad.append("%s: the symbol file names no ico_diag_init" % d)
             hz = inflate(open(os.path.join(p, "hashes.z"), "rb").read())
             if len(hz) != 20 * int(m["hashes"]) or not hz:
@@ -443,7 +455,7 @@ def check(a):
                 # file, which the package gate names the functions by
                 want = ["carry.z", "hashes.z", "syms.gzip"] if d == newest_release(root) else \
                     ["carry.z", "hashes.z"]
-                if sorted(m["files"]) != want:
+                if sorted(f for f in m["files"] if f != "syms.gzip.1" or len(want) < 3) != want:
                     bad.append("%s: a record 3 table holds %s, not %s (the newest release's keeps its "
                                "symbol file for the gate, the others drop it: build --hashes-only)" %
                                (d, ", ".join(want), sorted(m["files"])))
@@ -807,7 +819,7 @@ def gate(a):
                  "%d: rebuild it (README.md)" % (name, m["hash_rules"], HASH_RULES))
     commit = m["commit"]
     # the release's functions: unique names, their current-rules hashes
-    old_syms = gzip.decompress(open(os.path.join(root, name, "syms.gzip"), "rb").read()).decode()
+    old_syms = gzip.decompress(read_syms(os.path.join(root, name))).decode()
     if os.path.isfile(os.path.join(root, name, "sections.txt")):
         # a format 2 table: the versions before v0.11.9 wrote no section lines into the file
         old_syms += open(os.path.join(root, name, "sections.txt")).read()
