@@ -1,0 +1,79 @@
+===== step_rule_cells
+cell 1: the step rule at the phone (4.5 ms step, 3 ms interpolation, 3.2 ms submit and present on the submit thread, 8 ms GPU, 120 Hz mailbox), by reads
+ reads 10 today {'frames': 300, 'presents': 600, 'shown': 300, 'held': 599, 'miss': 0, 'over': 0, 'behind': 0, 'rw': 0, 'sw': 0, 'subw': 0, 'blocked': 0, 'resyncs': 0, 'misses': 0, 'backoffs': 0, 'lateStarts': 0, 'picMisses': 0, 'gameMisses': 0} rw ms 0.0 late ms 0.0 missMax ms 0.0
+ reads 10 rule  {'frames': 300, 'presents': 700, 'shown': 300, 'held': 300, 'miss': 300, 'over': 0, 'behind': 0, 'rw': 450, 'sw': 180, 'subw': 180, 'blocked': 0, 'resyncs': 0, 'misses': 0, 'backoffs': 0, 'lateStarts': 450, 'picMisses': 0, 'gameMisses': 0} rw ms 2695.5 late ms 9.98 missMax ms 0.0
+ reads 12 today {'frames': 300, 'presents': 600, 'shown': 300, 'held': 598, 'miss': 0, 'over': 0, 'behind': 0, 'rw': 0, 'sw': 0, 'subw': 0, 'blocked': 0, 'resyncs': 0, 'misses': 0, 'backoffs': 0, 'lateStarts': 0, 'picMisses': 0, 'gameMisses': 0} rw ms 0.0 late ms 0.0 missMax ms 0.0
+ reads 12 rule  {'frames': 300, 'presents': 600, 'shown': 300, 'held': 598, 'miss': 598, 'over': 0, 'behind': 0, 'rw': 0, 'sw': 0, 'subw': 0, 'blocked': 0, 'resyncs': 0, 'misses': 0, 'backoffs': 0, 'lateStarts': 0, 'picMisses': 0, 'gameMisses': 0} rw ms 0.0 late ms 0.0 missMax ms 0.0
+ reads 13 today {'frames': 300, 'presents': 301, 'shown': 300, 'held': 598, 'miss': 0, 'over': 0, 'behind': 0, 'rw': 270, 'sw': 0, 'subw': 0, 'blocked': 0, 'resyncs': 0, 'misses': 0, 'backoffs': 0, 'lateStarts': 270, 'picMisses': 0, 'gameMisses': 0} rw ms 247.5 late ms 0.92 missMax ms 0.0
+ reads 13 rule  {'frames': 300, 'presents': 550, 'shown': 300, 'held': 598, 'miss': 598, 'over': 0, 'behind': 0, 'rw': 495, 'sw': 0, 'subw': 0, 'blocked': 0, 'resyncs': 0, 'misses': 0, 'backoffs': 0, 'lateStarts': 495, 'picMisses': 0, 'gameMisses': 0} rw ms 2722.5 late ms 10.08 missMax ms 0.0
+ reads 15 today {'frames': 300, 'presents': 301, 'shown': 300, 'held': 598, 'miss': 0, 'over': 0, 'behind': 0, 'rw': 270, 'sw': 0, 'subw': 0, 'blocked': 0, 'resyncs': 0, 'misses': 0, 'backoffs': 0, 'lateStarts': 270, 'picMisses': 0, 'gameMisses': 0} rw ms 787.5 late ms 2.92 missMax ms 0.0
+ reads 15 rule  {'frames': 300, 'presents': 447, 'shown': 300, 'held': 598, 'miss': 598, 'over': 0, 'behind': 0, 'rw': 405, 'sw': 0, 'subw': 0, 'blocked': 0, 'resyncs': 0, 'misses': 0, 'backoffs': 0, 'lateStarts': 405, 'picMisses': 0, 'gameMisses': 0} rw ms 2362.5 late ms 8.75 missMax ms 0.0
+ reads 17 today {'frames': 300, 'presents': 301, 'shown': 300, 'held': 597, 'miss': 0, 'over': 0, 'behind': 0, 'rw': 270, 'sw': 0, 'subw': 0, 'blocked': 0, 'resyncs': 0, 'misses': 0, 'backoffs': 0, 'lateStarts': 270, 'picMisses': 0, 'gameMisses': 0} rw ms 1327.5 late ms 4.92 missMax ms 0.0
+ reads 17 rule  {'frames': 300, 'presents': 301, 'shown': 300, 'held': 597, 'miss': 597, 'over': 0, 'behind': 0, 'rw': 270, 'sw': 0, 'subw': 0, 'blocked': 0, 'resyncs': 0, 'misses': 0, 'backoffs': 0, 'lateStarts': 270, 'picMisses': 0, 'gameMisses': 0} rw ms 1327.5 late ms 4.92 missMax ms 0.0
+cell 2: reads jump from 10 to 16 ms for 2 s (steps 240-359)
+ today {'frames': 300, 'presents': 533, 'shown': 300, 'held': 599, 'miss': 0, 'over': 0, 'behind': 0, 'rw': 60, 'sw': 0, 'subw': 0, 'blocked': 0, 'resyncs': 0, 'misses': 0, 'backoffs': 0, 'lateStarts': 60, 'picMisses': 0, 'gameMisses': 0} rw ms 235.0 late ms 3.92 missMax ms 0.0
+ rule  {'frames': 300, 'presents': 621, 'shown': 300, 'held': 384, 'miss': 384, 'over': 0, 'behind': 0, 'rw': 405, 'sw': 128, 'subw': 128, 'blocked': 0, 'resyncs': 0, 'misses': 1, 'backoffs': 0, 'lateStarts': 405, 'picMisses': 1, 'gameMisses': 0} rw ms 2265.0 late ms 20.12 missMax ms 7.93
+cell 2b (not a ctest): TEXLOCK-s burst, 14 ms reads and 16 ms submit and present
+ today {'frames': 300, 'presents': 536, 'shown': 300, 'held': 599, 'miss': 0, 'over': 0, 'behind': 0, 'rw': 60, 'sw': 0, 'subw': 0, 'blocked': 0, 'resyncs': 0, 'misses': 0, 'backoffs': 0, 'lateStarts': 60, 'picMisses': 0, 'gameMisses': 0} rw ms 115.0 late ms 1.92 missMax ms 0.0
+ rule  {'frames': 300, 'presents': 616, 'shown': 300, 'held': 386, 'miss': 386, 'over': 0, 'behind': 0, 'rw': 398, 'sw': 125, 'subw': 129, 'blocked': 0, 'resyncs': 0, 'misses': 4, 'backoffs': 1, 'lateStarts': 398, 'picMisses': 3, 'gameMisses': 1} rw ms 2147.7 late ms 28.92 missMax ms 16.73
+cell 3: vsync off, uncapped, immediate (6 ms reads, 2 ms interpolation, 2 ms submit), by GPU
+ GPU 9 ms: the GPU makes 1112
+  today(model, no allowance) {'frames': 300, 'presents': 684, 'shown': 300, 'held': 516, 'miss': 0, 'over': 0, 'behind': 0, 'rw': 75, 'sw': 75, 'subw': 0, 'blocked': 0, 'resyncs': 0, 'misses': 0, 'backoffs': 0, 'lateStarts': 75, 'picMisses': 0, 'gameMisses': 0} rw ms 15.0 late ms 0.55 missMax ms 0.0
+  as made {'frames': 300, 'presents': 1080, 'shown': 300, 'held': 0, 'miss': 0, 'over': 0, 'behind': 0, 'rw': 486, 'sw': 486, 'subw': 0, 'blocked': 0, 'resyncs': 0, 'misses': 0, 'backoffs': 0, 'lateStarts': 486, 'picMisses': 0, 'gameMisses': 0} rw ms 1641.6 late ms 8.45 missMax ms 0.0
+ GPU 12 ms: the GPU makes 834
+  today(model, no allowance) {'frames': 300, 'presents': 617, 'shown': 300, 'held': 569, 'miss': 0, 'over': 0, 'behind': 0, 'rw': 26, 'sw': 27, 'subw': 0, 'blocked': 0, 'resyncs': 0, 'misses': 0, 'backoffs': 0, 'lateStarts': 26, 'picMisses': 0, 'gameMisses': 0} rw ms 68.3 late ms 5.23 missMax ms 0.0
+  as made {'frames': 300, 'presents': 834, 'shown': 300, 'held': 364, 'miss': 364, 'over': 0, 'behind': 0, 'rw': 255, 'sw': 211, 'subw': 0, 'blocked': 0, 'resyncs': 0, 'misses': 0, 'backoffs': 0, 'lateStarts': 255, 'picMisses': 0, 'gameMisses': 0} rw ms 717.0 late ms 5.65 missMax ms 0.0
+ GPU 13 ms: the GPU makes 770
+  today(model, no allowance) {'frames': 300, 'presents': 615, 'shown': 300, 'held': 570, 'miss': 0, 'over': 0, 'behind': 0, 'rw': 39, 'sw': 26, 'subw': 0, 'blocked': 0, 'resyncs': 0, 'misses': 0, 'backoffs': 0, 'lateStarts': 39, 'picMisses': 0, 'gameMisses': 0} rw ms 140.4 late ms 7.23 missMax ms 0.0
+  as made {'frames': 300, 'presents': 770, 'shown': 300, 'held': 428, 'miss': 428, 'over': 0, 'behind': 0, 'rw': 234, 'sw': 153, 'subw': 0, 'blocked': 0, 'resyncs': 0, 'misses': 0, 'backoffs': 0, 'lateStarts': 234, 'picMisses': 0, 'gameMisses': 0} rw ms 653.3 late ms 5.5 missMax ms 0.0
+ GPU 15 ms: the GPU makes 667
+  today(model, no allowance) {'frames': 300, 'presents': 589, 'shown': 300, 'held': 572, 'miss': 0, 'over': 0, 'behind': 0, 'rw': 34, 'sw': 24, 'subw': 0, 'blocked': 0, 'resyncs': 0, 'misses': 0, 'backoffs': 0, 'lateStarts': 34, 'picMisses': 0, 'gameMisses': 0} rw ms 228.8 late ms 11.23 missMax ms 0.0
+  as made {'frames': 300, 'presents': 668, 'shown': 300, 'held': 529, 'miss': 529, 'over': 0, 'behind': 0, 'rw': 218, 'sw': 61, 'subw': 0, 'blocked': 0, 'resyncs': 0, 'misses': 0, 'backoffs': 0, 'lateStarts': 218, 'picMisses': 0, 'gameMisses': 0} rw ms 663.9 late ms 6.82 missMax ms 0.0
+ GPU 17 ms: the GPU makes 589
+  today(model, no allowance) {'frames': 300, 'presents': 561, 'shown': 300, 'held': 572, 'miss': 0, 'over': 0, 'behind': 0, 'rw': 11, 'sw': 11, 'subw': 0, 'blocked': 0, 'resyncs': 0, 'misses': 0, 'backoffs': 0, 'lateStarts': 11, 'picMisses': 0, 'gameMisses': 0} rw ms 109.5 late ms 9.95 missMax ms 0.0
+  as made {'frames': 300, 'presents': 589, 'shown': 300, 'held': 594, 'miss': 594, 'over': 0, 'behind': 0, 'rw': 61, 'sw': 0, 'subw': 0, 'blocked': 0, 'resyncs': 0, 'misses': 0, 'backoffs': 0, 'lateStarts': 61, 'picMisses': 0, 'gameMisses': 0} rw ms 58.6 late ms 2.02 missMax ms 0.0
+ GPU 25 ms: the GPU makes 400
+  today(model, no allowance) {'frames': 300, 'presents': 375, 'shown': 300, 'held': 591, 'miss': 0, 'over': 0, 'behind': 0, 'rw': 34, 'sw': 0, 'subw': 0, 'blocked': 0, 'resyncs': 0, 'misses': 0, 'backoffs': 3, 'lateStarts': 34, 'picMisses': 0, 'gameMisses': 0} rw ms 210.2 late ms 6.18 missMax ms 0.0
+  as made {'frames': 300, 'presents': 401, 'shown': 300, 'held': 598, 'miss': 598, 'over': 0, 'behind': 0, 'rw': 79, 'sw': 0, 'subw': 0, 'blocked': 0, 'resyncs': 0, 'misses': 0, 'backoffs': 0, 'lateStarts': 79, 'picMisses': 0, 'gameMisses': 0} rw ms 297.6 late ms 7.25 missMax ms 0.0
+cell 4: vsync off, mailbox, the PowerVR back-pressure (a present returns once the GPU finished the picture before)
+ GPU 20 ms: the GPU makes 500
+  today {'frames': 300, 'presents': 350, 'shown': 300, 'held': 600, 'miss': 0, 'over': 0, 'behind': 549, 'rw': 0, 'sw': 0, 'subw': 0, 'blocked': 88, 'resyncs': 0, 'misses': 0, 'backoffs': 0, 'lateStarts': 0, 'picMisses': 0, 'gameMisses': 0} rw ms 0.0 late ms 0.0 missMax ms 0.0
+  as made {'frames': 300, 'presents': 348, 'shown': 300, 'held': 600, 'miss': 600, 'over': 0, 'behind': 0, 'rw': 40, 'sw': 0, 'subw': 20, 'blocked': 82, 'resyncs': 0, 'misses': 0, 'backoffs': 0, 'lateStarts': 40, 'picMisses': 0, 'gameMisses': 0} rw ms 125.6 late ms 4.55 missMax ms 0.0
+ GPU 26 ms: the GPU makes 385
+  today {'frames': 300, 'presents': 320, 'shown': 300, 'held': 600, 'miss': 0, 'over': 0, 'behind': 579, 'rw': 0, 'sw': 0, 'subw': 0, 'blocked': 72, 'resyncs': 0, 'misses': 0, 'backoffs': 0, 'lateStarts': 0, 'picMisses': 0, 'gameMisses': 0} rw ms 0.0 late ms 0.0 missMax ms 0.0
+  as made {'frames': 300, 'presents': 320, 'shown': 300, 'held': 600, 'miss': 600, 'over': 0, 'behind': 0, 'rw': 0, 'sw': 0, 'subw': 0, 'blocked': 72, 'resyncs': 0, 'misses': 0, 'backoffs': 0, 'lateStarts': 0, 'picMisses': 0, 'gameMisses': 0} rw ms 0.0 late ms 0.0 missMax ms 0.0
+ GPU 30 ms: the GPU makes 334
+  today {'frames': 300, 'presents': 315, 'shown': 300, 'held': 600, 'miss': 0, 'over': 0, 'behind': 570, 'rw': 0, 'sw': 0, 'subw': 13, 'blocked': 117, 'resyncs': 0, 'misses': 0, 'backoffs': 0, 'lateStarts': 0, 'picMisses': 0, 'gameMisses': 0} rw ms 0.0 late ms 0.0 missMax ms 0.0
+  as made {'frames': 300, 'presents': 310, 'shown': 300, 'held': 600, 'miss': 600, 'over': 0, 'behind': 0, 'rw': 0, 'sw': 0, 'subw': 8, 'blocked': 77, 'resyncs': 0, 'misses': 0, 'backoffs': 0, 'lateStarts': 0, 'picMisses': 0, 'gameMisses': 0} rw ms 0.0 late ms 0.0 missMax ms 0.0
+===== backoff_cells
+cell A: the phone at reads 10 ms (cell 1), one game step of 24.5 ms at step 300 (the game, a load, a compile: not the pictures)
+ +20 ms new  {'frames': 300, 'presents': 700, 'shown': 300, 'held': 323, 'miss': 323, 'over': 0, 'behind': 0, 'rw': 452, 'sw': 168, 'subw': 168, 'blocked': 0, 'resyncs': 0, 'misses': 2, 'backoffs': 0, 'lateStarts': 452, 'picMisses': 1, 'gameMisses': 1} rw ms 2644.0 late ms 17.92 missMax ms 7.82
+ +20 ms before {'frames': 300, 'presents': 660, 'shown': 300, 'held': 434, 'miss': 434, 'over': 0, 'behind': 0, 'rw': 258, 'sw': 93, 'subw': 93, 'blocked': 0, 'resyncs': 0, 'misses': 2, 'backoffs': 2, 'lateStarts': 258, 'picMisses': 2, 'gameMisses': 0} rw ms 1502.5 late ms 17.92 missMax ms 7.82
+ +40 ms new  {'frames': 300, 'presents': 698, 'shown': 300, 'held': 308, 'miss': 308, 'over': 0, 'behind': 0, 'rw': 452, 'sw': 174, 'subw': 174, 'blocked': 0, 'resyncs': 0, 'misses': 4, 'backoffs': 0, 'lateStarts': 452, 'picMisses': 0, 'gameMisses': 4} rw ms 2684.2 late ms 27.82 missMax ms 27.82
+ +40 ms before {'frames': 300, 'presents': 647, 'shown': 300, 'held': 446, 'miss': 446, 'over': 0, 'behind': 0, 'rw': 203, 'sw': 80, 'subw': 80, 'blocked': 0, 'resyncs': 0, 'misses': 4, 'backoffs': 4, 'lateStarts': 203, 'picMisses': 4, 'gameMisses': 0} rw ms 1227.4 late ms 27.82 missMax ms 27.82
+ +700 ms new  {'frames': 300, 'presents': 701, 'shown': 300, 'held': 315, 'miss': 315, 'over': 0, 'behind': 0, 'rw': 456, 'sw': 173, 'subw': 173, 'blocked': 0, 'resyncs': 1, 'misses': 1, 'backoffs': 0, 'lateStarts': 456, 'picMisses': 0, 'gameMisses': 1} rw ms 2686.9 late ms 9.98 missMax ms 687.82
+ +700 ms before {'frames': 300, 'presents': 679, 'shown': 300, 'held': 359, 'miss': 359, 'over': 0, 'behind': 0, 'rw': 350, 'sw': 140, 'subw': 140, 'blocked': 0, 'resyncs': 1, 'misses': 1, 'backoffs': 1, 'lateStarts': 350, 'picMisses': 1, 'gameMisses': 0} rw ms 2096.5 late ms 9.98 missMax ms 687.82
+cell A0: the same load with no slow step
+ none {'frames': 300, 'presents': 700, 'shown': 300, 'held': 300, 'miss': 300, 'over': 0, 'behind': 0, 'rw': 450, 'sw': 180, 'subw': 180, 'blocked': 0, 'resyncs': 0, 'misses': 0, 'backoffs': 0, 'lateStarts': 450, 'picMisses': 0, 'gameMisses': 0} rw ms 2695.5 late ms 9.98 missMax ms 0.0
+cell B: the reads jump (cell 2): the miss is the pictures'
+ new    {'frames': 300, 'presents': 621, 'shown': 300, 'held': 384, 'miss': 384, 'over': 0, 'behind': 0, 'rw': 405, 'sw': 128, 'subw': 128, 'blocked': 0, 'resyncs': 0, 'misses': 1, 'backoffs': 0, 'lateStarts': 405, 'picMisses': 1, 'gameMisses': 0} rw ms 2265.0 late ms 20.12 missMax ms 7.93
+ before {'frames': 300, 'presents': 621, 'shown': 300, 'held': 384, 'miss': 384, 'over': 0, 'behind': 0, 'rw': 405, 'sw': 128, 'subw': 128, 'blocked': 0, 'resyncs': 0, 'misses': 1, 'backoffs': 1, 'lateStarts': 405, 'picMisses': 1, 'gameMisses': 0} rw ms 2265.0 late ms 20.12 missMax ms 7.93
+===== rc9_test_cells
+cell S handover: presents 3031, frames 3000, shown 3000, misses 25 (pictures 24, game 1), over the floor 3 (from step 0; 2 from step 60), strict 5819, max block strict 600, back-offs 25, widened 0, missMax 14.73 ms, resyncs 0
+   per block (presents, strict) [(331, 419), (300, 600), (300, 600), (300, 600), (300, 600), (300, 600), (300, 600), (300, 600), (300, 600), (300, 600)]
+   min block presents 300
+cell S new     : presents 3914, frames 3000, shown 3000, misses 25 (pictures 24, game 1), over the floor 3 (from step 0; 2 from step 60), strict 0, max block strict 0, back-offs 0, widened 3, missMax 14.73 ms, resyncs 0
+   per block (presents, strict) [(391, 0), (393, 0), (392, 0), (389, 0), (393, 0), (389, 0), (393, 0), (392, 0), (389, 0), (393, 0)]
+   min block presents 389
+cell M handover: presents 3031, frames 3000, shown 3000, misses 25 (pictures 24, game 1), over the floor 14 (from step 0; 13 from step 60), strict 5819, max block strict 600, back-offs 25, widened 0, missMax 14.73 ms, resyncs 0
+   per block (presents, strict) [(331, 419), (300, 600), (300, 600), (300, 600), (300, 600), (300, 600), (300, 600), (300, 600), (300, 600), (300, 600)]
+   min block presents 300
+cell M new     : presents 3910, frames 3000, shown 3000, misses 25 (pictures 24, game 1), over the floor 14 (from step 0; 13 from step 60), strict 0, max block strict 0, back-offs 0, widened 14, missMax 14.73 ms, resyncs 0
+   per block (presents, strict) [(391, 0), (392, 0), (392, 0), (389, 0), (392, 0), (389, 0), (392, 0), (392, 0), (389, 0), (392, 0)]
+   min block presents 389
+cell B handover: presents 3548, frames 3000, shown 3000, misses 6 (pictures 5, game 1), over the floor 6 (from step 0; 5 from step 60), strict 2722, max block strict 600, back-offs 6, widened 0, missMax 14.73 ms, resyncs 0
+   per block (presents, strict) [(331, 419), (337, 382), (300, 600), (300, 600), (300, 600), (380, 121), (400, 0), (400, 0), (400, 0), (400, 0)]
+   min block presents 300
+cell B new     : presents 3966, frames 3000, shown 3000, misses 6 (pictures 5, game 1), over the floor 6 (from step 0; 5 from step 60), strict 120, max block strict 120, back-offs 1, widened 6, missMax 14.73 ms, resyncs 0
+   per block (presents, strict) [(395, 0), (391, 0), (380, 120), (400, 0), (400, 0), (400, 0), (400, 0), (400, 0), (400, 0), (400, 0)]
+   min block presents 380

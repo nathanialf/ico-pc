@@ -1,0 +1,16 @@
+pure cases ok
+texlock load plan {'frames': 300, 'presents': 1281, 'shown': 300, 'held': 345, 'over': 0, 'behind': 0, 'rw': 6, 'sw': 0, 'blocked': 0, 'resyncs': 0} rw ms 0.3 sw ms 0.0 late ms 0.08
+texlock load holds {'frames': 300, 'presents': 1281, 'shown': 300, 'held': 345, 'over': 0, 'behind': 0, 'rw': 6, 'sw': 0, 'blocked': 0, 'resyncs': 0} rw ms 0.3 sw ms 0.0 late ms 0.08
+texlock load plan {'frames': 300, 'presents': 601, 'shown': 300, 'held': 600, 'over': 0, 'behind': 0, 'rw': 0, 'sw': 0, 'blocked': 0, 'resyncs': 0} rw ms 0.0 sw ms 0.0 late ms 0.0
+texlock load holds {'frames': 300, 'presents': 601, 'shown': 300, 'held': 600, 'over': 0, 'behind': 0, 'rw': 0, 'sw': 0, 'blocked': 0, 'resyncs': 0} rw ms 0.0 sw ms 0.0 late ms 0.0
+texlock load plan {'frames': 300, 'presents': 301, 'shown': 300, 'held': 597, 'over': 0, 'behind': 0, 'rw': 0, 'sw': 0, 'blocked': 0, 'resyncs': 0} rw ms 0.0 sw ms 0.0 late ms 0.0
+texlock load holds {'frames': 300, 'presents': 301, 'shown': 300, 'held': 597, 'over': 0, 'behind': 0, 'rw': 0, 'sw': 0, 'blocked': 0, 'resyncs': 0} rw ms 0.0 sw ms 0.0 late ms 0.0
+light bp plan {'frames': 300, 'presents': 601, 'shown': 300, 'held': 600, 'over': 0, 'behind': 0, 'rw': 0, 'sw': 0, 'blocked': 0, 'resyncs': 0} rw ms 0.0 sw ms 0.0 late ms 0.0
+light bp holds {'frames': 300, 'presents': 601, 'shown': 300, 'held': 600, 'over': 0, 'behind': 0, 'rw': 0, 'sw': 0, 'blocked': 0, 'resyncs': 0} rw ms 0.0 sw ms 0.0 late ms 0.0
+stage 26 none {'frames': 300, 'presents': 783, 'shown': 300, 'held': 0, 'over': 0, 'behind': 0, 'rw': 377, 'sw': 404, 'blocked': 155, 'resyncs': 0} rw ms 1300.7 sw ms 3212.8 late ms 22.08
+stage 26 plan {'frames': 300, 'presents': 502, 'shown': 300, 'held': 556, 'over': 0, 'behind': 0, 'rw': 22, 'sw': 44, 'blocked': 88, 'resyncs': 0} rw ms 48.6 sw ms 330.6 late ms 7.78
+stage 26 holds {'frames': 300, 'presents': 491, 'shown': 300, 'held': 600, 'over': 10, 'behind': 220, 'rw': 0, 'sw': 0, 'blocked': 30, 'resyncs': 0} rw ms 0.0 sw ms 0.0 late ms 0.0
+stage 20 none {'frames': 300, 'presents': 829, 'shown': 300, 'held': 0, 'over': 0, 'behind': 0, 'rw': 393, 'sw': 446, 'blocked': 201, 'resyncs': 0} rw ms 1310.9 sw ms 2988.7 late ms 16.12
+stage 20 plan {'frames': 300, 'presents': 541, 'shown': 300, 'held': 600, 'over': 0, 'behind': 0, 'rw': 0, 'sw': 40, 'blocked': 120, 'resyncs': 0} rw ms 0.0 sw ms 93.7 late ms 0.0
+stage 20 holds {'frames': 300, 'presents': 503, 'shown': 300, 'held': 600, 'over': 14, 'behind': 196, 'rw': 0, 'sw': 0, 'blocked': 42, 'resyncs': 0} rw ms 0.0 sw ms 0.0 late ms 0.0
+model cells ok

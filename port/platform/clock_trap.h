@@ -8,7 +8,7 @@
  *
  * The owner's Pixel 10 Pro Fold (v0.11.6-rc13, Uncapped at 120 Hz, the cage
  * room) fell to exactly one picture a tick for two 10 s blocks
- * (build-host/tmp/v0117/evidence/owner-cage/ico-pc.log :4233, :5258) while
+ * (that run's log, not in the repo, :4233, :5258) while
  * the game held 30 of 30.  The step rule (pace_policy.c pace_rt_step_trace,
  * the PACE_RT_TEST_NEXT test) holds a further picture whose reads would end
  * past the next closing step's slack: with the closing step planned at

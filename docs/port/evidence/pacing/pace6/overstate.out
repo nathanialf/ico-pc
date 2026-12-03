@@ -1,0 +1,6 @@
+  GPU 2 ms, pipe reads 14.8           67.7 fps (677), held 578 (first 573, second 0; fence before 0 of 1130), misses 0 (pictures 0, over the floor 0), back-offs 0, lag max 3.9 ms, GPU busy 14 %
+  GPU 2 ms, pipe reads its records   107.0 fps (1070), held 243 (first 238, second 0; fence before 0 of 1789), misses 4 (pictures 4, over the floor 0), back-offs 0, lag max 14.2 ms, GPU busy 21 %
+  GPU 8 ms, pipe reads 14.8           67.7 fps (677), held 577 (first 572, second 0; fence before 0 of 1131), misses 0 (pictures 0, over the floor 0), back-offs 0, lag max 3.9 ms, GPU busy 54 %
+  GPU 8 ms, pipe reads its records    99.0 fps (990), held 305 (first 303, second 0; fence before 0 of 1617), misses 8 (pictures 8, over the floor 0), back-offs 0, lag max 14.3 ms, GPU busy 79 %
+  GPU 14.8 ms, pipe reads 14.8        67.1 fps (671), held 541 (first 534, second 0; fence before 0 of 1104), misses 0 (pictures 0, over the floor 0), back-offs 0, lag max 11.6 ms, GPU busy 99 %
+  GPU 14.8 ms, pipe reads its records  67.1 fps (671), held 541 (first 534, second 0; fence before 0 of 1104), misses 0 (pictures 0, over the floor 0), back-offs 0, lag max 11.6 ms, GPU busy 99 %

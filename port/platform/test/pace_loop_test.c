@@ -3363,7 +3363,7 @@ static void testSubmitThread(void)
    the next step's due time, refused the second picture a game frame by
    about 1 ms).  A further present is
    held only when it would make a step miss its period; the numbers are
-   build-host/tmp/v098/evidence/fixbackoff/step_rule_cells.out (pr_sim.py,
+   docs/port/evidence/pacing/fixbackoff/step_rule_cells.out (pr_sim.py,
    this model line for line).  The rate requirement, presents in 10 s for
    300 game frames:
      1. the phone (4.5 ms step, 3 ms interpolation, 3.2 ms submit and
@@ -3483,14 +3483,14 @@ static void testStepRule(void)
 }
 
 /* The back-off's cause and size (pace_policy.h pace_step_by_pictures,
-   PaceStepEst).  Numbers from build-host/tmp/v098/evidence/fixbackoff/
+   PaceStepEst).  Numbers from docs/port/evidence/pacing/fixbackoff/
    (pr_sim.py with the rule now and the rules before; backoff_cells.out,
    rc9_test_cells.out), re-run with each step planned by its kind's typical
-   time (build-host/tmp/v098/evidence/pace3/rebase_cells.out): the game's
+   time (docs/port/evidence/pacing/pace3/rebase_cells.out): the game's
    long step is left out of the typical time where the recent maximum took
    it in, so cell 1 gives 700 / 698 / 701 presents where it gave 696 / 696
    / 693; every other count is the same.  Re-run with the render thread's
-   typical times (PACE4, build-host/tmp/v098/evidence/pace4/c_cells.out):
+   typical times (PACE4, docs/port/evidence/pacing/pace4/c_cells.out):
    cell 1 698 / 698 / 701; in rc9's cells a surprise lands on a plan with
    less headroom, so more of the misses are over the floor (S 13, M 16
    where they were 2 and 13; the latest 19.7 ms where it was 14.7), each
@@ -3501,7 +3501,7 @@ static void testStepRule(void)
       no back-off and no fall-back, where the rule before every miss's
       cause (every miss) planned the next 120 steps at the whole period;
       the reads' jump's miss (the pictures') widens the margin.
-   2. rc9 (build-host/tmp/v098/evidence/rc9/ico-pc.log: a 4.5 ms step, 13
+   2. rc9 (the v0.9.8-rc9 test log: a 4.5 ms step, 13
       ms reads, 6 ms submit and present on the submit thread, its present
       3 ms, 25 ms GPU pictures, the GPU's 40 a second): one picture's reads
       26 ms longer at step 300 (a 14.7 ms miss), then one picture's reads
@@ -3646,16 +3646,16 @@ static void testBackoffCause(void)
    pace_step_plan_ns; pace_rt_step_miss's afterNs and nextBetween).  The
    game's frame is two steps: the one that closes it carries the game's
    work, the one between frames under 1 ms and no renderer call in play (a
-   PowerVR phone's log, build-host/tmp/v098/evidence/rc10/ico-pc.log: step
+   PowerVR phone's log, the v0.9.8-rc10 test log: step
    4.4-5.1 ms on average, every slow step line, 8-10.8 ms, at the vsync that
    closes a frame, 4-17 read waits a block although the frame's own
    picture's reads ran past the step between nearly every frame).  The rule
    blind to that (s_rtGame.blind: one recent maximum, 8.4-8.8 ms, for every
    step, and the step after the next always behind a new frame's picture)
    held the in-between picture whenever the frame's picture would start the
-   step between a few ms late.  Numbers from build-host/tmp/v098/evidence/
+   step between a few ms late.  Numbers from docs/port/evidence/pacing/
    pace3/rc10_cells.py (.out), the C line for line, re-run with the render
-   thread's typical times (PACE4: build-host/tmp/v098/evidence/pace4/
+   thread's typical times (PACE4: docs/port/evidence/pacing/pace4/
    c_cells.py, .out; the reads measured with their waits for the GPU and
    the submit thread vary from picture to picture, so their typical time
    is under their recent longest even at a steady load).  rc10's load: reads 12
@@ -3767,7 +3767,7 @@ static void testFrameShape(void)
     }
 }
 
-/* rc11's load tables (tenths of a ms; build-host/tmp/v098/evidence/pace4/
+/* rc11's load tables (tenths of a ms; docs/port/evidence/pacing/pace4/
    rc11_load.py): each picture's reads, 100 + 25 Z, and its submit, 80 + 15
    Z', Z a pseudo-random deviate of 1; testRc11's, and testRc12's scaled */
 static const unsigned short s_rc11ReadsT[61] = {
@@ -3782,12 +3782,12 @@ static const unsigned short s_rc11RestT[61] = {
 
 /* The render thread's typical times (pace_policy.h PaceRtTyp: a decaying
    mean and half the deviation) against their recent maxima at rc11's load
-   (build-host/tmp/v098/evidence/rc11/ico-pc.log, a PowerVR phone, stage 6:
+   (the v0.9.8-rc11 test log, a PowerVR phone, stage 6:
    the clause planned by reads of 10.2-17.7 ms, 5.0-8.7 ms of them the
    interpolation, the closing step at 9.9-12.0 ms, where the same blocks'
    means were about 10, 3.3-4.0 and 9; 529-589 further presents held a
    block, 30-32 presented fps at GPU spans of 24-26 ms).  The load
-   (build-host/tmp/v098/evidence/pace4/rc11_load.py, .out): each picture's
+   (docs/port/evidence/pacing/pace4/rc11_load.py, .out): each picture's
    reads from a table of 61 (a mean of 10 ms, a deviation of 2.5 ms), its
    interpolation 3.6 ms and 0.6 of the reads' deviation, the submit
    thread's job 8 ms (a deviation of 1.5 ms), the closing step 8.5, 9.3,
@@ -3926,13 +3926,13 @@ static const unsigned short s_rc12CloseT[3][16] = {
     {16, 127, 43, 26, 93, 61, 121, 91, 57, 88, 34, 55, 52, 51, 35, 58}};
 static const unsigned short s_rc12FieldT[3][4] = {{6, 14, 8, 12}, {3, 7, 4, 6}, {2, 3, 2, 4}};
 
-/* rc12 (build-host/tmp/v098/evidence/rc12/ico-pc.log, a phone, stage 6,
+/* rc12 (the v0.9.8-rc12 test log, a phone, stage 6,
    vsync off uncapped on a 120 Hz mailbox): three 10 s blocks, the rule
    holding 495-584 further presents each, at 44.6 / 32.6 / 31.0 presented
    fps where the GPU's spans (22.4 / 21.7 / 29.5 ms) make 44.6 / 46.1 /
    33.9.  The block of shorter reads and a shorter closing step (:654:
    reads 9.1 ms typically against 13.4, the closing step 9.2 against 9.9)
-   held more.  The discrepancy (build-host/tmp/v098/evidence/pace5/
+   held more.  The discrepancy (docs/port/evidence/pacing/pace5/
    rc12_cells.py, .out, rc12_partly.out, c_cells.py, .out; the C line for
    line): the present call's wait the rule reads is its recent longest
    (5.2 / 7.6 / 4.5 ms at the blocks' ends), and at half the 120 Hz
@@ -4302,7 +4302,7 @@ static void testBackoffEvidence(void)
     }
 }
 
-/* PACE6: rc13's blocks (build-host/tmp/v098/evidence/rc13/ico-pc.log, the
+/* PACE6: rc13's blocks (the v0.9.8-rc13 test log, the
    PowerVR phone, stage 6, vsync off uncapped on a 120 Hz mailbox) in
    VKSLOTS' world (s_rtGame.slots: the frame slots apart, the pipe's GPU
    time the median of the records).  O (:572-:579) the Original preset,
@@ -4325,7 +4325,7 @@ static void testBackoffEvidence(void)
    preset past the display's 60.  With the GPU's time alternating 21.0 /
    8.6 ms by the picture (the slow replay lines :768-:779: 21.2, 8.2, 21.1,
    8.1 on consecutive replays, the same mean) 63.3.  Numbers from
-   build-host/tmp/v098/evidence/pace6/c_cells_rc13.py (.out), the loop's
+   docs/port/evidence/pacing/pace6/c_cells_rc13.py (.out), the loop's
    port; E's one back-off (its third miss at step 418) now ends after 72
    steps, the pictures between frames fitting the normal plan 15 frames in
    a row (PACEBACK, PaceStepEst), where it held 120: 657 presents where it
@@ -4476,7 +4476,7 @@ static void testRc13(void)
     }
 }
 
-/* rc14's native regime (build-host/tmp/v098/evidence/rc14/ico-pc.log
+/* rc14's native regime (the v0.9.8-rc14 test log
    :639-:644: stage 6, the Enhanced preset at the window's 2364x1080, the
    PowerVR DXT-48 at 120 Hz, the frame slots apart, the submit thread on,
    60.7 presented fps as made) under Android's default settings, Vertical
@@ -4495,7 +4495,7 @@ static void testRc13(void)
    pipe's fence does (pace_rt_pipe_behind) and the step rule decides: 53
    a second, under the cap's 60 by the steps the rule keeps whole.  The
    numbers are the Python reference's
-   (build-host/tmp/v098/evidence/fixreview2/dflt_cells.py, .out). */
+   (docs/port/evidence/pacing/fixreview2/dflt_cells.py, .out). */
 static void testDefaults(void)
 {
     static const unsigned short closeT[16] = {57,  177, 86, 68,  140, 105, 170, 138,
@@ -4578,7 +4578,7 @@ static void testDefaults(void)
 }
 
 /* The idle ask's load (testFill): the phone's opening on the native picture
-   (build-host/tmp/v0115/evidence/rc33/ico-pc.log :880-:1162, the Pixel 10
+   (the v0.11.5-rc33 test log :880-:1162, the Pixel 10
    Pro Fold at 120 Hz, vsync off and uncapped: pictures as made, the frame
    slots apart, the slot ahead): the closing step 3.5-5.8 ms (the block's
    mean 3.3-4.7, deviation 1.0-1.2), the step between 0.3-0.7 ms with no

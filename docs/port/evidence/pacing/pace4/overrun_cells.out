@@ -1,0 +1,6 @@
+overrun by the longest  GPU 24 ms, 100 s: presents 4098, overrun holds 0, misses 14 (over the floor 7), back-offs 1
+overrun by the longest  GPU 25 ms, 100 s: presents 3947, overrun holds 0, misses 22 (over the floor 8), back-offs 1
+overrun by the longest  GPU 26 ms, 100 s: presents 3814, overrun holds 0, misses 2 (over the floor 0), back-offs 0
+overrun by the typical  GPU 24 ms, 100 s: presents 4098, overrun holds 0, misses 14 (over the floor 7), back-offs 1
+overrun by the typical  GPU 25 ms, 100 s: presents 3947, overrun holds 0, misses 22 (over the floor 8), back-offs 1
+overrun by the typical  GPU 26 ms, 100 s: presents 3814, overrun holds 0, misses 2 (over the floor 0), back-offs 0

@@ -1196,7 +1196,7 @@ without the probe: row 1 as before), a relaunch counting nothing in the row but 
   PowerVR): the holds change nothing on the loads above or on a light stage, and in a 4 s stage
   of 26 or 20 ms GPU pictures they leave no slot or read wait where the plan alone leaves 40 and
   more slot waits, every frame shown, at least 150 in-betweens kept; the numbers from a Python
-  port of the model, `build-host/tmp/v098/evidence/rthread-c/rtc_behind_sim.py`);
+  port of the model, `docs/port/evidence/pacing/rthread-c/rtc_behind_sim.py`);
   `testSubmitThread`: the same model with the submit thread (`rtTimerLoopSplit`: the render
   thread's job ends with its reads, the submit and present after it on the submit thread, the next
   picture's first graphics call after its interpolation waiting for that thread): a 4.5 ms step,
@@ -1204,7 +1204,7 @@ without the probe: row 1 as before), a relaunch counting nothing in the row but 
   with them on the render thread and two with them on the submit thread, no step, read, slot or
   submit-thread wait; 4 ms of submit and present give two either way; a 26 ms GPU stage with the
   back-pressure keeps no wait and every frame with the holds (numbers from
-  `build-host/tmp/v098/evidence/submitthread/st_sim.py`); `testBackoffCause`: the step rule's
+  `docs/port/evidence/pacing/submitthread/st_sim.py`); `testBackoffCause`: the step rule's
   answer to a miss by its cause and size (`pace_step_by_pictures`, `PaceStepEst`): at the phone's
   10 ms reads one game step 20, 40 or 700 ms longer (a load, a compile, a capture) gives 698 /
   698 / 701 presents in 10 s (the long step left out of its kind's typical time) and no step planned at the whole period (the 20 ms one's next step
@@ -1216,20 +1216,20 @@ without the probe: row 1 as before), a relaunch counting nothing in the row but 
   presents a block (its 300), every miss one surprise's (13 / 16 over the floor in its two cells,
   each widening the margin); three misses over the floor within 300
   steps fall back once, for 120 steps (numbers from
-  `build-host/tmp/v098/evidence/fixbackoff/backoff_cells.py` and its phone cells, re-run with the
-  rule by the frame's shape in `build-host/tmp/v098/evidence/pace3/rebase_cells.py` and with the
-  render thread's typical times in `build-host/tmp/v098/evidence/pace4/c_cells.py`);
+  `docs/port/evidence/pacing/fixbackoff/backoff_cells.py` and its phone cells, re-run with the
+  rule by the frame's shape in `docs/port/evidence/pacing/pace3/rebase_cells.py` and with the
+  render thread's typical times in `docs/port/evidence/pacing/pace4/c_cells.py`);
   `testFrameShape`: the game's frame as two kinds of step (the one closing a frame 8-10 ms, the
   one between 0.5 ms with no renderer call; `pace_step_plan_ns`, the step after by its own slack,
   `nextBetween`), a phone's load (12 ms reads, a 7 ms submit, vsync off on a 120 Hz mailbox):
   451 / 433 / 399 / 385 presents at 21.7 / 23 / 25 / 26 ms GPU pictures where one estimate for
   every step gives 390 / 389 / 376 / 374, 349 with the driver's back-pressure (318 while the
-  plan took the picture before's fence; `build-host/tmp/v098/evidence/pace5/c_cells.py`); with 8 ms GPU
+  plan took the picture before's fence; `docs/port/evidence/pacing/pace5/c_cells.py`); with 8 ms GPU
   pictures, a closing step of 8.5 / 9.5 ms and reads 8 / 10 / 10.5 / 12 ms 602 / 600 / 600 / 500
   and 601 / 600 / 597 / 450; the step between calling the renderer 600 / 487 at 10 / 12 ms; no
   step missing its period, every frame shown, no start later than the closing step's slack
-  (numbers from `build-host/tmp/v098/evidence/pace3/rc10_cells.py`, re-run in
-  `build-host/tmp/v098/evidence/pace4/c_cells.py`); `testRc11`: the render thread's typical times
+  (numbers from `docs/port/evidence/pacing/pace3/rc10_cells.py`, re-run in
+  `docs/port/evidence/pacing/pace4/c_cells.py`); `testRc11`: the render thread's typical times
   (`PaceRtTyp`) against their recent longest at a phone's load (each picture's reads from a table
   of 61 with a mean of 10 ms and a deviation of 2.5 ms, its interpolation and its submit with
   them, the closing step 7.5-14.4 ms in turn, 9 on average, the step between about 1 ms), over
@@ -1239,8 +1239,8 @@ without the probe: row 1 as before), a relaunch counting nothing in the row but 
   after its third miss (the miss judged first) and ended at its limit; the game's clock at most
   7.0 ms behind; 343 (322) with the driver's back-pressure (320 / 317 while the plan took
   the picture before's fence) and 397 (341) with the step between calling the renderer, no miss
-  (numbers from `build-host/tmp/v098/evidence/pace4/c_cells.py`, `rc11_cells.py`, the
-  back-pressure cells re-run in `build-host/tmp/v098/evidence/pace5/c_cells.py`); `testRc12`: a
+  (numbers from `docs/port/evidence/pacing/pace4/c_cells.py`, `rc11_cells.py`, the
+  back-pressure cells re-run in `docs/port/evidence/pacing/pace5/c_cells.py`); `testRc12`: a
   phone's three stage-6 blocks (each picture's own reads, interpolation and submit from tables of
   61 scaled from `testRc11`'s, the closing step from 16 and the step between from 4, their
   typical times the clause's), with the pipe as before (the picture before's fence whenever the
@@ -1250,7 +1250,7 @@ without the probe: row 1 as before), a relaunch counting nothing in the row but 
   340 whatever the present waited, B and C with no miss, A 2 (1 over the floor) and one fall-back
   of 120 steps either way; over 100 s 4274 / 4601 / 3392, the fewest in a block 410 / 459 / 339,
   no start later than 8.4 ms
-  (`build-host/tmp/v098/evidence/pace5/rc12_cells.py`, `c_cells.py`); the PowerVR mailbox at 26 ms
+  (`docs/port/evidence/pacing/pace5/rc12_cells.py`, `c_cells.py`); the PowerVR mailbox at 26 ms
   in `testStepRule` 376 where the picture before's fence gave 320; `testRc13`: the loop in the
   frame slots apart's world (`s_rtGame.slots`: the render thread waits for the submit thread only
   for the picture two before's job, the GPU starts a picture once the submit thread has run its
@@ -1263,7 +1263,7 @@ without the probe: row 1 as before), a relaunch counting nothing in the row but 
   miss; the Enhanced preset at 848x448 451 / 657 (the phone 45.5; its one back-off ended after 72
   steps by the pictures fitting) and at 1696x896 302 / 545;
   `testRc12`'s native blocks 302 / 431, 302 / 458, 301 / 339 (the GPU makes 446 / 461 / 339)
-  (`build-host/tmp/v098/evidence/pace6/c_cells_rc13.py`); `testBackoffEvidence`: the step rule's
+  (`docs/port/evidence/pacing/pace6/c_cells_rc13.py`); `testBackoffEvidence`: the step rule's
   back-off (`PaceStepEst`: a miss judged two steps on by the GPU's records around it, an outlier
   miss when one took more than 7/4 of the median of the 8 before it, the third counted in 300 steps
   the whole period for at most 120 steps, ended by the frames' first further picture fitting the

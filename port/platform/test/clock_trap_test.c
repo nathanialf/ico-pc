@@ -2,7 +2,7 @@
  * port/platform/test/clock_trap_test.c
  *
  * One picture a tick behind the step rule (clock_trap.h; the owner's Pixel
- * in the cage room, build-host/tmp/v0117/evidence/owner-cage/ico-pc.log):
+ * in the cage room, its v0.11.6-rc13 log, not in the repo):
  *   rate     the step rule's pictures a second at a picture's reads of 8 to
  *            30 ms in the cage's frame (a 12.5 ms closing step, a 1.2 ms
  *            step between, 16.683 ms steps, pace_policy.c

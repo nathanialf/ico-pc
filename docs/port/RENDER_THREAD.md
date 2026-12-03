@@ -479,7 +479,7 @@ the frame ring: `RD_FRAME_RING` 3 is enough because the frame calls wait for the
 present that did not wait for the picture before would only move the wait into the next step
 (its picture's reads still follow that picture's end): a model of the timer path with the step's
 calls a few ms into it gave the same latest step and the same sum of waits either way
-(`build-host/tmp/v098/evidence/doorwait/dw_sim.py`). What would take these waits off the game
+(`docs/port/evidence/pacing/doorwait/dw_sim.py`). What would take these waits off the game
 thread is state the walk reads in versions of its own, so the step never waits for a picture's
 reads:
 

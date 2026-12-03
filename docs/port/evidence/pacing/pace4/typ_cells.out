@@ -1,0 +1,21 @@
+share: mean 9 ms var 4 ms^2 -> 1000000 ; mean 4 ms var 9 ms^2 -> 1000000
+testStepTyp (PACE3 sequence), the plans with the share:
+ 9: plan 9000000
+ then 10: plan 9290359 mean 9125000 var 109375000000
+ then 8: plan 9226310
+ 40 left out, 9: plan 9212652
+ two 20: plan 12196515 mean 10363037 dev 3666956 (one deviation: 14029993 )
+ rc10 30 frames: closing plan 9188690 between 500000 both 5487661 mean 4390129
+ a 15 ms closing step among 9 ms ones: plan 9000000 -> 10742156 (mean 9088554; deviation 1984313, one deviation would plan 11734313 ) -> 10592577 ; 16 steps later 9450307
+ 6 / 16 ms in turn, 16 steps: mean 10703642 dev 4991209 plan 13199246 (cap a quarter of the mean 2675910 )
+testRtTyp:
+ 10: mean 10000000 var 0 plan 10000000
+ then 12: mean 10125000 var 234375000000 plan 10367061
+ then 8: mean 9992188 var 484313964843 plan 10340151 dev 695926
+ then a 100 ms spike: mean 10616699 var 6304268230361 plan 11872114 over True (no clamp would plan 19522095 ; the recent maximum 100000000)
+ then 10: mean 10578156 var 5932535703655 plan 11795995 over False
+ then 59 more of 10 ms (60 after the spike): mean 10012840 var 138943463880 plan 10199215
+ 10 x 10 ms, then 30, 30: mean after the first 10625000 after the second 11835937 var 27488708496093 plan 14457420 over True
+ 0, 0, 4, 4 ms: n 4 mean after the first 4 0 after the second 250000 var 937500000000 plan 312500
+ 10, 900, 900 ms: mean 25585937 var 3362937927246093 plan 31982421
+ rc11 reads, 300 pictures: mean 10027194 dev 2495688 plan 11275038 (pictures 60-299: 10514577-11963847); the recent maximum 11756764 (9650000-15900000)

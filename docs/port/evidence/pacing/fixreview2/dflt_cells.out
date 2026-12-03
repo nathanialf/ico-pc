@@ -1,0 +1,8 @@
+reads: mean 8.79 dev 2.77 max 15.40
+interp: mean 1.50 dev 1.25 max 4.70
+submit: mean 8.30 dev 1.49 max 11.80
+closing: mean 10.79 dev 3.38 max 17.70
+  rc14 as run (as made)   56.8 fps: presents 568, shown 300/300, held 470 (behind 0, overrun 6, miss 464), asks 1032, fenceBefore 0, misses 43, overFloor 1, strict 0, backoffs 0, resyncs 0, blocks -
+  defaults before         30.1 fps: presents 301, shown 300/300, held 560 (behind 551, overrun 9, miss 0), asks 3, fenceBefore 0, misses 34, overFloor 0, strict 0, backoffs 0, resyncs 0, blocks -
+  defaults now            53.3 fps: presents 533, shown 300/300, held 405 (behind 0, overrun 8, miss 397), asks 931, fenceBefore 0, misses 39, overFloor 0, strict 0, backoffs 0, resyncs 0, blocks -
+  defaults now 100 s      54.4 fps: presents 5436, shown 3000/3000, held 4021 (behind 0, overrun 40, miss 3981), asks 9466, fenceBefore 0, misses 409, overFloor 0, strict 0, backoffs 0, resyncs 0, blocks [(533, 0), (545, 0), (546, 0), (547, 0), (545, 0), (543, 0), (548, 0), (541, 0), (544, 0), (544, 0)]

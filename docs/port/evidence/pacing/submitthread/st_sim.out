@@ -1,0 +1,7 @@
+cell 1 (8 ms submit and present) on the render thread {'frames': 300, 'presents': 301, 'shown': 300, 'held': 598, 'over': 0, 'behind': 0, 'rw': 0, 'sw': 0, 'subw': 0, 'blocked': 0, 'resyncs': 0} rw ms 0.0 sw ms 0.0 subw ms 0.0 late ms 0.0
+cell 1 on the submit thread {'frames': 300, 'presents': 594, 'shown': 300, 'held': 598, 'over': 0, 'behind': 0, 'rw': 0, 'sw': 0, 'subw': 0, 'blocked': 0, 'resyncs': 0} rw ms 0.0 sw ms 0.0 subw ms 0.0 late ms 0.0
+cell 2 (4 ms) on the render thread {'frames': 300, 'presents': 600, 'shown': 300, 'held': 598, 'over': 0, 'behind': 0, 'rw': 0, 'sw': 0, 'subw': 0, 'blocked': 0, 'resyncs': 0} rw ms 0.0 sw ms 0.0 subw ms 0.0 late ms 0.0
+cell 2 on the submit thread {'frames': 300, 'presents': 600, 'shown': 300, 'held': 599, 'over': 0, 'behind': 0, 'rw': 0, 'sw': 0, 'subw': 0, 'blocked': 0, 'resyncs': 0} rw ms 0.0 sw ms 0.0 subw ms 0.0 late ms 0.0
+cell 3 (a 26 ms GPU stage, back-pressure) on the submit thread {'frames': 300, 'presents': 480, 'shown': 300, 'held': 600, 'over': 0, 'behind': 250, 'rw': 0, 'sw': 0, 'subw': 0, 'blocked': 30, 'resyncs': 0} rw ms 0.0 sw ms 0.0 subw ms 0.0 late ms 0.0
+cell 3 on the render thread (RTHREAD-C stage 26 holds) {'frames': 300, 'presents': 491, 'shown': 300, 'held': 600, 'over': 10, 'behind': 220, 'rw': 0, 'sw': 0, 'subw': 0, 'blocked': 30, 'resyncs': 0} rw ms 0.0 sw ms 0.0 subw ms 0.0 late ms 0.0
+testSubmitThread cells ok

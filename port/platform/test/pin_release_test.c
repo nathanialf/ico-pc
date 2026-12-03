@@ -2,8 +2,7 @@
  * port/platform/test/pin_release_test.c
  *
  * The pins let go at one picture a tick (pin_release.h), with the seconds
- * of the owner's v0.11.7-rc2 log (build-host/tmp/v0117/evidence/owner-rc2b,
- * the cage room): a stuck second 30 pictures for 30 game frames, the step
+ * of the owner's v0.11.7-rc2 log (not in the repo; the cage room): a stuck second 30 pictures for 30 game frames, the step
  * rule holding 35 of 46 asks, a picture's CPU 21.3 ms (:4233) against the
  * blocks' median 8.5 (the good blocks' picture CPU 8.06-9.00 ms, :4042-
  * :4148's hint lines); a good second 58 pictures for 30 frames, 18 of 86

@@ -1,0 +1,23 @@
+O: GPU 14.8 ms a picture (makes 676 in 10 s); the phone 45.6 fps
+  uniform, rc13 as run                46.0 fps (460), held 599 (first 537, second 50; fence before 747 of 749), misses 0 (pictures 0, over the floor 0), back-offs 0, lag max 0.0 ms, GPU busy 68 %
+  uniform, submitOn                   67.1 fps (671), held 541 (first 534, second 0; fence before 0 of 1104), misses 0 (pictures 0, over the floor 0), back-offs 0, lag max 11.6 ms, GPU busy 99 %
+  alternating, rc13 as run            46.0 fps (460), held 599 (first 541, second 46; fence before 746 of 748), misses 0 (pictures 0, over the floor 0), back-offs 0, lag max 0.0 ms, GPU busy 68 %
+  alternating, submitOn               63.3 fps (633), held 528 (first 514, second 0; fence before 0 of 1004), misses 6 (pictures 6, over the floor 2), back-offs 0, lag max 17.4 ms, GPU busy 94 %
+E: GPU 14.6 ms a picture (makes 685 in 10 s); the phone 45.5 fps
+  uniform, rc13 as run                45.1 fps (451), held 599 (first 582, second 0; fence before 733 of 735), misses 0 (pictures 0, over the floor 0), back-offs 0, lag max 0.0 ms, GPU busy 66 %
+  uniform, submitOn                   65.3 fps (653), held 549 (first 546, second 0; fence before 0 of 1148), misses 6 (pictures 6, over the floor 3), back-offs 1, lag max 11.4 ms, GPU busy 95 %
+X: GPU 17.8 ms a picture (makes 562 in 10 s); the phone 34.3 fps
+  uniform, rc13 as run                30.2 fps (302), held 600 (first 580, second 0; fence before 580 of 583), misses 0 (pictures 0, over the floor 0), back-offs 0, lag max 0.0 ms, GPU busy 54 %
+  uniform, submitOn                   54.5 fps (545), held 586 (first 581, second 0; fence before 0 of 928), misses 3 (pictures 3, over the floor 1), back-offs 0, lag max 8.6 ms, GPU busy 97 %
+O: 100 s, submitOn
+  uniform                             67.2 fps (6725), held 5486 (first 5469, second 0; fence before 0 of 11139), misses 0 (pictures 0, over the floor 0), back-offs 0, lag max 12.2 ms, GPU busy 99 %
+   per block [(671, 0), (673, 0), (673, 0), (672, 0), (673, 0), (673, 0), (673, 0), (673, 0), (673, 0), (671, 0)]
+  alternating                         62.5 fps (6249), held 5480 (first 5284, second 0; fence before 0 of 9930), misses 70 (pictures 70, over the floor 23), back-offs 6, lag max 18.8 ms, GPU busy 92 %
+   per block [(633, 0), (631, 36), (614, 324), (627, 0), (629, 76), (615, 284), (629, 0), (625, 116), (618, 244), (628, 0)]
+rc12 native (2364x1080), VKSLOTS world, submitOn
+  A GPU 22.4, as run                  30.2 fps (302), held 599 (first 598, second 0; fence before 597 of 600), misses 0 (pictures 0, over the floor 0), back-offs 0, lag max 0.0 ms, GPU busy 68 %
+  A GPU 22.4, submitOn                43.1 fps (431), held 584 (first 584, second 0; fence before 0 of 740), misses 2 (pictures 2, over the floor 0), back-offs 0, lag max 7.8 ms, GPU busy 96 %
+  B GPU 21.7, as run                  30.2 fps (302), held 599 (first 568, second 0; fence before 569 of 572), misses 0 (pictures 0, over the floor 0), back-offs 0, lag max 0.0 ms, GPU busy 65 %
+  B GPU 21.7, submitOn                45.8 fps (458), held 591 (first 588, second 0; fence before 0 of 801), misses 0 (pictures 0, over the floor 0), back-offs 0, lag max 5.3 ms, GPU busy 99 %
+  C GPU 29.5, as run                  30.1 fps (301), held 599 (first 577, second 0; fence before 577 of 579), misses 0 (pictures 0, over the floor 0), back-offs 0, lag max 0.0 ms, GPU busy 89 %
+  C GPU 29.5, submitOn                33.9 fps (339), held 592 (first 549, second 34; fence before 0 of 627), misses 2 (pictures 2, over the floor 0), back-offs 1, lag max 5.7 ms, GPU busy 100 %

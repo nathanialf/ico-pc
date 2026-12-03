@@ -1,0 +1,11 @@
+# PACE3: where the strict frame rule (the closing step never late) opens, 8 ms GPU (python3 -I with rc10_cells.go)
+strict W 9 reads 9.5 450
+strict W 9 reads 9.8 375
+strict W 9 reads 10 350
+strict W 4.4 reads 12 597
+strict W 4.6 reads 12 400
+strict W 4.0 reads 12 599
+strict W 9 reads 8 600
+strict W 9 reads 8.5 600
+strict W 9 reads 9 600
+strict W 9 reads 9.2 600

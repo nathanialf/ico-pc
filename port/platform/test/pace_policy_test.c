@@ -1560,14 +1560,15 @@ static void testBudgetUnbound(void)
     CHECK(!b.unbind && budgetSteps(&b, 2000, 1, true, 0, 0, 0) == 0 && b.allow == 2);
 }
 
-/* The reporters' sequences (the evidence logs, build-host/tmp/v092/
-   evidence/), replayed through the allowance as the window drives it:
-   each step wants `want` presents, a new frame's first every `newEvery`
-   steps (0: none, every present of a frame already shown), a present past
-   the allowance refused (counted); a step that made at least lateFrom
-   presents (and one or more) ends lateNs late, its last present having
-   waited waitNs for the display.  The period, the refresh, the GPU time a
-   presented replay and the simulation step's time are the sequence's. */
+/* The reporters' sequences (their logs read for v0.9.2, not in the repo; the
+   numbers below are typed from them), replayed through the allowance as
+   the window drives it: each step wants `want` presents, a new frame's
+   first every `newEvery` steps (0: none, every present of a frame already
+   shown), a present past the allowance refused (counted); a step that
+   made at least lateFrom presents (and one or more) ends lateNs late, its
+   last present having waited waitNs for the display.  The period, the
+   refresh, the GPU time a presented replay and the simulation step's time
+   are the sequence's. */
 typedef struct BudgetSeq {
     PaceBudget b;
     unsigned k, refused, changes, presents; /* presents: made, all steps */
@@ -2806,7 +2807,7 @@ static void testStepRule(void)
         CHECK(!pace_step_normal_fits(&e, &q, &none, true, false));
     }
 
-    /* rc9's pattern (build-host/tmp/v098/evidence/rc9/ico-pc.log): 15.1 ms,
+    /* rc9's pattern (the v0.9.8-rc9 test log): 15.1 ms,
        then 0.6, 4.6 and 7.1 ms within 30 steps, 0.0 (the game's now), 12.2,
        3.4 ms 300 steps apart, 0.1 (the game's): the rule before planned
        the whole period for 120, 240, 480, 960 then 1920 steps; now one
@@ -3029,10 +3030,10 @@ static void testStepRule(void)
 /* The step's typical time by kind and the rule by the game's frame
    (pace_policy.h PaceStepTyp, pace_step_plan_ns, pace_step_closes,
    pace_rt_step_miss's afterNs / nextBetween).  Numbers from
-   build-host/tmp/v098/evidence/pace3/typ_cells.py (.out), the C line for
+   docs/port/evidence/pacing/pace3/typ_cells.py (.out), the C line for
    line, the plans re-run with the deviation's share (pace_typ_share_ns:
    half the deviation, at most a quarter of the mean;
-   build-host/tmp/v098/evidence/pace4/typ_cells.py, .out).  A phone's steps
+   docs/port/evidence/pacing/pace4/typ_cells.py, .out).  A phone's steps
    (its 10 s line: step 4.4-5.1 ms; every slow step line at the vsync that
    closes a frame, 8-10.8 ms): the step that closes a frame carries the
    game's work, the one between frames under 1 ms.  The recent maximum of
@@ -3193,7 +3194,7 @@ static void testStepTyp(void)
 /* A render thread's time as the rule plans by (pace_policy.h PaceRtTyp:
    the decaying mean, a sixteenth a picture, and half its deviation, at most
    a quarter of the mean; a lone sample over twice the mean counted at twice
-   the mean).  Numbers from build-host/tmp/v098/evidence/pace4/typ_cells.py
+   the mean).  Numbers from docs/port/evidence/pacing/pace4/typ_cells.py
    (.out), the C line for line.  rc11 (a PowerVR phone's log): reads of
    about 10 ms with a deviation of 2.5 ms planned at their recent longest,
    10.2-17.7 ms; the typical time of the same reads 10.5-12.0 ms */
@@ -3312,7 +3313,7 @@ static bool textHas(const char *got, const char *want)
 /* The decision trace (pace_policy.h PaceRtTrace, pace_rt_step_trace,
    pace_rt_trace_text, PaceRtTraceSum) and the pipe's fence with the submit
    thread on (pace_rt_pipe_behind; PACE5, rc12's block :654,
-   build-host/tmp/v098/evidence/rc12/ico-pc.log: the typical times the
+   the v0.9.8-rc12 test log: the typical times the
    clause read, reads 9.1 ms, 8.6 of its own, 3.2 the interpolation, the
    submit thread's part 7.7, the GPU span 21.7, the present's wait 7.6 ms
    at the longest lately over half the 120 Hz refresh, the closing step
@@ -3495,7 +3496,7 @@ static void testStepTrace(void)
 
 /* The GPU's time between timed replays (pace_policy.h PaceGpuGap,
    pace_gpu_gap_text: the 10 s 'window: GPU between replays' line).  rc13's
-   Original preset (build-host/tmp/v098/evidence/rc13/ico-pc.log :768-:779):
+   Original preset (the v0.9.8-rc13 test log :768-:779):
    consecutive replays' spans of 21.2 and 8.2 ms; here the first after a
    4.0 ms idle GPU, the second right behind it (a 0.02 ms gap, under the
    idle floor), and a third whose first stamp came 3.0 ms before the one

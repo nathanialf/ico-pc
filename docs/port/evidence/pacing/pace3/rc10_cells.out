@@ -1,0 +1,104 @@
+A: rc10, by GPU (reads 12 ms)
+ GPU 21.7 ms (the GPU makes 461 in 10 s)
+  before    presents  338 (33.8 fps), shown 300/300, held 599, misses 0 (pictures 0), frame misses 0, lag max 1.5 ms, read waits 34, plan 0.00/0.00 ms, old estimate 8.81 ms, resyncs 0
+  shape     presents  450 (45.0 fps), shown 300/300, held 599, misses 0 (pictures 0), frame misses 0, lag max 2.0 ms, read waits 135, plan 9.61/0.50 ms, old estimate 8.81 ms, resyncs 0
+  strict    presents  301 (30.1 fps), shown 300/300, held 599, misses 0 (pictures 0), frame misses 0, lag max 0.0 ms, read waits 0, plan 9.61/0.50 ms, old estimate 8.81 ms, resyncs 0
+  fieldlag  presents  451 (45.1 fps), shown 300/300, held 597, misses 0 (pictures 0), frame misses 0, lag max 3.5 ms, read waits 135, plan 9.61/0.50 ms, old estimate 8.81 ms, resyncs 0
+ GPU 23 ms (the GPU makes 435 in 10 s)
+  before    presents  338 (33.8 fps), shown 300/300, held 599, misses 0 (pictures 0), frame misses 0, lag max 1.5 ms, read waits 34, plan 0.00/0.00 ms, old estimate 8.81 ms, resyncs 0
+  shape     presents  423 (42.3 fps), shown 300/300, held 599, misses 0 (pictures 0), frame misses 0, lag max 2.5 ms, read waits 110, plan 9.61/0.50 ms, old estimate 8.81 ms, resyncs 0
+  strict    presents  301 (30.1 fps), shown 300/300, held 599, misses 0 (pictures 0), frame misses 0, lag max 0.0 ms, read waits 0, plan 9.61/0.50 ms, old estimate 8.81 ms, resyncs 0
+  fieldlag  presents  425 (42.5 fps), shown 300/300, held 597, misses 0 (pictures 0), frame misses 0, lag max 3.6 ms, read waits 112, plan 9.61/0.50 ms, old estimate 8.81 ms, resyncs 0
+ GPU 25 ms (the GPU makes 400 in 10 s)
+  before    presents  338 (33.8 fps), shown 300/300, held 599, misses 0 (pictures 0), frame misses 0, lag max 1.5 ms, read waits 34, plan 0.00/0.00 ms, old estimate 8.81 ms, resyncs 0
+  shape     presents  392 (39.2 fps), shown 300/300, held 598, misses 0 (pictures 0), frame misses 0, lag max 3.3 ms, read waits 85, plan 9.61/0.50 ms, old estimate 8.81 ms, resyncs 0
+  strict    presents  301 (30.1 fps), shown 300/300, held 599, misses 0 (pictures 0), frame misses 0, lag max 0.0 ms, read waits 0, plan 9.61/0.50 ms, old estimate 8.81 ms, resyncs 0
+  fieldlag  presents  398 (39.8 fps), shown 300/300, held 598, misses 0 (pictures 0), frame misses 0, lag max 3.5 ms, read waits 90, plan 9.61/0.50 ms, old estimate 8.81 ms, resyncs 0
+ GPU 26 ms (the GPU makes 385 in 10 s)
+  before    presents  338 (33.8 fps), shown 300/300, held 599, misses 0 (pictures 0), frame misses 0, lag max 1.5 ms, read waits 34, plan 0.00/0.00 ms, old estimate 8.81 ms, resyncs 0
+  shape     presents  376 (37.6 fps), shown 300/300, held 599, misses 0 (pictures 0), frame misses 0, lag max 2.5 ms, read waits 68, plan 9.61/0.50 ms, old estimate 8.81 ms, resyncs 0
+  strict    presents  301 (30.1 fps), shown 300/300, held 599, misses 0 (pictures 0), frame misses 0, lag max 0.0 ms, read waits 0, plan 9.61/0.50 ms, old estimate 8.81 ms, resyncs 0
+  fieldlag  presents  383 (38.3 fps), shown 300/300, held 598, misses 0 (pictures 0), frame misses 0, lag max 3.5 ms, read waits 76, plan 9.61/0.50 ms, old estimate 8.81 ms, resyncs 0
+A2: rc10 at GPU 25 ms, the PowerVR back-pressure (depth 1)
+  before    presents  319 (31.9 fps), shown 300/300, held 599, misses 0 (pictures 0), frame misses 0, lag max 2.0 ms, read waits 17, plan 0.00/0.00 ms, old estimate 8.81 ms, resyncs 0
+  shape     presents  317 (31.7 fps), shown 300/300, held 599, misses 0 (pictures 0), frame misses 0, lag max 3.5 ms, read waits 15, plan 9.61/0.50 ms, old estimate 8.81 ms, resyncs 0
+  strict    presents  301 (30.1 fps), shown 300/300, held 599, misses 0 (pictures 0), frame misses 0, lag max 0.0 ms, read waits 0, plan 9.61/0.50 ms, old estimate 8.81 ms, resyncs 0
+  fieldlag  presents  318 (31.8 fps), shown 300/300, held 598, misses 0 (pictures 0), frame misses 0, lag max 3.5 ms, read waits 15, plan 9.61/0.50 ms, old estimate 8.81 ms, resyncs 0
+B: the CPU side alone (GPU 8 ms), the closing step 8.5 / 9.5 ms (a mean step 4.5 / 5), by reads
+ W 8.5 ms reads 8 ms
+  before    presents  601 (60.1 fps), shown 300/300, held 599, misses 0 (pictures 0), frame misses 0, lag max 0.0 ms, read waits 0, plan 0.00/0.00 ms, old estimate 7.50 ms, resyncs 0
+  shape     presents  601 (60.1 fps), shown 300/300, held 301, misses 0 (pictures 0), frame misses 0, lag max 0.0 ms, read waits 0, plan 8.50/0.50 ms, old estimate 7.50 ms, resyncs 0
+  strict    presents  600 (60.0 fps), shown 300/300, held 301, misses 0 (pictures 0), frame misses 0, lag max 0.0 ms, read waits 0, plan 8.50/0.50 ms, old estimate 7.50 ms, resyncs 0
+  fieldlag  presents  750 (75.0 fps), shown 300/300, held 450, misses 0 (pictures 0), frame misses 0, lag max 4.8 ms, read waits 135, plan 8.50/0.50 ms, old estimate 7.50 ms, resyncs 0
+ W 8.5 ms reads 10 ms
+  before    presents  600 (60.0 fps), shown 300/300, held 597, misses 0 (pictures 0), frame misses 0, lag max 0.0 ms, read waits 0, plan 0.00/0.00 ms, old estimate 7.50 ms, resyncs 0
+  shape     presents  600 (60.0 fps), shown 300/300, held 597, misses 0 (pictures 0), frame misses 0, lag max 0.0 ms, read waits 0, plan 8.50/0.50 ms, old estimate 7.50 ms, resyncs 0
+  strict    presents  375 (37.5 fps), shown 300/300, held 599, misses 0 (pictures 0), frame misses 0, lag max 0.0 ms, read waits 0, plan 8.50/0.50 ms, old estimate 7.50 ms, resyncs 0
+  fieldlag  presents  600 (60.0 fps), shown 300/300, held 597, misses 0 (pictures 0), frame misses 0, lag max 0.0 ms, read waits 0, plan 8.50/0.50 ms, old estimate 7.50 ms, resyncs 0
+ W 8.5 ms reads 10.5 ms
+  before    presents  600 (60.0 fps), shown 300/300, held 599, misses 0 (pictures 0), frame misses 0, lag max 0.0 ms, read waits 0, plan 0.00/0.00 ms, old estimate 7.50 ms, resyncs 0
+  shape     presents  600 (60.0 fps), shown 300/300, held 599, misses 0 (pictures 0), frame misses 0, lag max 0.0 ms, read waits 0, plan 8.50/0.50 ms, old estimate 7.50 ms, resyncs 0
+  strict    presents  334 (33.4 fps), shown 300/300, held 599, misses 0 (pictures 0), frame misses 0, lag max 0.0 ms, read waits 0, plan 8.50/0.50 ms, old estimate 7.50 ms, resyncs 0
+  fieldlag  presents  600 (60.0 fps), shown 300/300, held 597, misses 0 (pictures 0), frame misses 0, lag max 0.0 ms, read waits 0, plan 8.50/0.50 ms, old estimate 7.50 ms, resyncs 0
+ W 8.5 ms reads 11 ms
+  before    presents  450 (45.0 fps), shown 300/300, held 599, misses 0 (pictures 0), frame misses 0, lag max 0.0 ms, read waits 135, plan 0.00/0.00 ms, old estimate 7.50 ms, resyncs 0
+  shape     presents  598 (59.8 fps), shown 300/300, held 599, misses 0 (pictures 0), frame misses 0, lag max 3.5 ms, read waits 268, plan 8.50/0.50 ms, old estimate 7.50 ms, resyncs 0
+  strict    presents  301 (30.1 fps), shown 300/300, held 599, misses 0 (pictures 0), frame misses 0, lag max 0.0 ms, read waits 0, plan 8.50/0.50 ms, old estimate 7.50 ms, resyncs 0
+  fieldlag  presents  599 (59.9 fps), shown 300/300, held 597, misses 0 (pictures 0), frame misses 0, lag max 5.9 ms, read waits 269, plan 8.50/0.50 ms, old estimate 7.50 ms, resyncs 0
+ W 8.5 ms reads 12 ms
+  before    presents  338 (33.8 fps), shown 300/300, held 599, misses 0 (pictures 0), frame misses 0, lag max 2.0 ms, read waits 34, plan 0.00/0.00 ms, old estimate 7.50 ms, resyncs 0
+  shape     presents  450 (45.0 fps), shown 300/300, held 599, misses 0 (pictures 0), frame misses 0, lag max 2.0 ms, read waits 135, plan 8.50/0.50 ms, old estimate 7.50 ms, resyncs 0
+  strict    presents  301 (30.1 fps), shown 300/300, held 599, misses 0 (pictures 0), frame misses 0, lag max 0.0 ms, read waits 0, plan 8.50/0.50 ms, old estimate 7.50 ms, resyncs 0
+  fieldlag  presents  500 (50.0 fps), shown 300/300, held 599, misses 0 (pictures 0), frame misses 0, lag max 4.1 ms, read waits 180, plan 8.50/0.50 ms, old estimate 7.50 ms, resyncs 0
+ W 8.5 ms reads 13 ms
+  before    presents  301 (30.1 fps), shown 300/300, held 599, misses 0 (pictures 0), frame misses 0, lag max 0.0 ms, read waits 0, plan 0.00/0.00 ms, old estimate 7.50 ms, resyncs 0
+  shape     presents  400 (40.0 fps), shown 300/300, held 599, misses 0 (pictures 0), frame misses 0, lag max 4.0 ms, read waits 90, plan 8.50/0.50 ms, old estimate 7.50 ms, resyncs 0
+  strict    presents  301 (30.1 fps), shown 300/300, held 599, misses 0 (pictures 0), frame misses 0, lag max 0.0 ms, read waits 0, plan 8.50/0.50 ms, old estimate 7.50 ms, resyncs 0
+  fieldlag  presents  450 (45.0 fps), shown 300/300, held 599, misses 0 (pictures 0), frame misses 0, lag max 4.0 ms, read waits 135, plan 8.50/0.50 ms, old estimate 7.50 ms, resyncs 0
+ W 8.5 ms reads 15 ms
+  before    presents  301 (30.1 fps), shown 300/300, held 598, misses 0 (pictures 0), frame misses 0, lag max 0.0 ms, read waits 0, plan 0.00/0.00 ms, old estimate 7.50 ms, resyncs 0
+  shape     presents  301 (30.1 fps), shown 300/300, held 598, misses 0 (pictures 0), frame misses 0, lag max 0.0 ms, read waits 0, plan 8.50/0.50 ms, old estimate 7.50 ms, resyncs 0
+  strict    presents  301 (30.1 fps), shown 300/300, held 598, misses 0 (pictures 0), frame misses 0, lag max 0.0 ms, read waits 0, plan 8.50/0.50 ms, old estimate 7.50 ms, resyncs 0
+  fieldlag  presents  301 (30.1 fps), shown 300/300, held 598, misses 0 (pictures 0), frame misses 0, lag max 0.0 ms, read waits 0, plan 8.50/0.50 ms, old estimate 7.50 ms, resyncs 0
+ W 9.5 ms reads 8 ms
+  before    presents  601 (60.1 fps), shown 300/300, held 599, misses 0 (pictures 0), frame misses 0, lag max 0.0 ms, read waits 0, plan 0.00/0.00 ms, old estimate 8.38 ms, resyncs 0
+  shape     presents  601 (60.1 fps), shown 300/300, held 599, misses 0 (pictures 0), frame misses 0, lag max 0.0 ms, read waits 0, plan 9.50/0.50 ms, old estimate 8.38 ms, resyncs 0
+  strict    presents  600 (60.0 fps), shown 300/300, held 599, misses 0 (pictures 0), frame misses 0, lag max 0.0 ms, read waits 0, plan 9.50/0.50 ms, old estimate 8.38 ms, resyncs 0
+  fieldlag  presents  729 (72.9 fps), shown 300/300, held 513, misses 39 (pictures 39), frame misses 0, lag max 7.6 ms, read waits 232, plan 9.50/0.50 ms, old estimate 8.38 ms, resyncs 0
+ W 9.5 ms reads 10 ms
+  before    presents  600 (60.0 fps), shown 300/300, held 599, misses 0 (pictures 0), frame misses 0, lag max 0.0 ms, read waits 0, plan 0.00/0.00 ms, old estimate 8.38 ms, resyncs 0
+  shape     presents  600 (60.0 fps), shown 300/300, held 599, misses 0 (pictures 0), frame misses 0, lag max 0.0 ms, read waits 0, plan 9.50/0.50 ms, old estimate 8.38 ms, resyncs 0
+  strict    presents  334 (33.4 fps), shown 300/300, held 599, misses 0 (pictures 0), frame misses 0, lag max 0.0 ms, read waits 0, plan 9.50/0.50 ms, old estimate 8.38 ms, resyncs 0
+  fieldlag  presents  600 (60.0 fps), shown 300/300, held 597, misses 0 (pictures 0), frame misses 0, lag max 0.0 ms, read waits 0, plan 9.50/0.50 ms, old estimate 8.38 ms, resyncs 0
+ W 9.5 ms reads 10.5 ms
+  before    presents  375 (37.5 fps), shown 300/300, held 599, misses 0 (pictures 0), frame misses 0, lag max 0.0 ms, read waits 67, plan 0.00/0.00 ms, old estimate 8.38 ms, resyncs 0
+  shape     presents  596 (59.6 fps), shown 300/300, held 599, misses 0 (pictures 0), frame misses 0, lag max 2.5 ms, read waits 267, plan 9.50/0.50 ms, old estimate 8.38 ms, resyncs 0
+  strict    presents  301 (30.1 fps), shown 300/300, held 599, misses 0 (pictures 0), frame misses 0, lag max 0.0 ms, read waits 0, plan 9.50/0.50 ms, old estimate 8.38 ms, resyncs 0
+  fieldlag  presents  599 (59.9 fps), shown 300/300, held 597, misses 0 (pictures 0), frame misses 0, lag max 5.4 ms, read waits 269, plan 9.50/0.50 ms, old estimate 8.38 ms, resyncs 0
+ W 9.5 ms reads 11 ms
+  before    presents  343 (34.3 fps), shown 300/300, held 599, misses 0 (pictures 0), frame misses 0, lag max 1.0 ms, read waits 38, plan 0.00/0.00 ms, old estimate 8.38 ms, resyncs 0
+  shape     presents  500 (50.0 fps), shown 300/300, held 599, misses 0 (pictures 0), frame misses 0, lag max 2.1 ms, read waits 180, plan 9.50/0.50 ms, old estimate 8.38 ms, resyncs 0
+  strict    presents  301 (30.1 fps), shown 300/300, held 599, misses 0 (pictures 0), frame misses 0, lag max 0.0 ms, read waits 0, plan 9.50/0.50 ms, old estimate 8.38 ms, resyncs 0
+  fieldlag  presents  540 (54.0 fps), shown 300/300, held 597, misses 0 (pictures 0), frame misses 0, lag max 4.1 ms, read waits 216, plan 9.50/0.50 ms, old estimate 8.38 ms, resyncs 0
+ W 9.5 ms reads 12 ms
+  before    presents  301 (30.1 fps), shown 300/300, held 599, misses 0 (pictures 0), frame misses 0, lag max 0.0 ms, read waits 0, plan 0.00/0.00 ms, old estimate 8.38 ms, resyncs 0
+  shape     presents  400 (40.0 fps), shown 300/300, held 599, misses 0 (pictures 0), frame misses 0, lag max 3.0 ms, read waits 90, plan 9.50/0.50 ms, old estimate 8.38 ms, resyncs 0
+  strict    presents  301 (30.1 fps), shown 300/300, held 599, misses 0 (pictures 0), frame misses 0, lag max 0.0 ms, read waits 0, plan 9.50/0.50 ms, old estimate 8.38 ms, resyncs 0
+  fieldlag  presents  450 (45.0 fps), shown 300/300, held 599, misses 0 (pictures 0), frame misses 0, lag max 3.0 ms, read waits 135, plan 9.50/0.50 ms, old estimate 8.38 ms, resyncs 0
+ W 9.5 ms reads 13 ms
+  before    presents  301 (30.1 fps), shown 300/300, held 599, misses 0 (pictures 0), frame misses 0, lag max 0.0 ms, read waits 0, plan 0.00/0.00 ms, old estimate 8.38 ms, resyncs 0
+  shape     presents  314 (31.4 fps), shown 300/300, held 599, misses 0 (pictures 0), frame misses 0, lag max 5.0 ms, read waits 11, plan 9.50/0.50 ms, old estimate 8.38 ms, resyncs 0
+  strict    presents  301 (30.1 fps), shown 300/300, held 599, misses 0 (pictures 0), frame misses 0, lag max 0.0 ms, read waits 0, plan 9.50/0.50 ms, old estimate 8.38 ms, resyncs 0
+  fieldlag  presents  360 (36.0 fps), shown 300/300, held 599, misses 0 (pictures 0), frame misses 0, lag max 5.0 ms, read waits 54, plan 9.50/0.50 ms, old estimate 8.38 ms, resyncs 0
+ W 9.5 ms reads 15 ms
+  before    presents  301 (30.1 fps), shown 300/300, held 598, misses 0 (pictures 0), frame misses 0, lag max 0.0 ms, read waits 0, plan 0.00/0.00 ms, old estimate 8.38 ms, resyncs 0
+  shape     presents  301 (30.1 fps), shown 300/300, held 598, misses 0 (pictures 0), frame misses 0, lag max 0.0 ms, read waits 0, plan 9.50/0.50 ms, old estimate 8.38 ms, resyncs 0
+  strict    presents  301 (30.1 fps), shown 300/300, held 598, misses 0 (pictures 0), frame misses 0, lag max 0.0 ms, read waits 0, plan 9.50/0.50 ms, old estimate 8.38 ms, resyncs 0
+  fieldlag  presents  301 (30.1 fps), shown 300/300, held 598, misses 0 (pictures 0), frame misses 0, lag max 0.0 ms, read waits 0, plan 9.50/0.50 ms, old estimate 8.38 ms, resyncs 0
+C: the step between frames calling the renderer too (the rule must hold anyway)
+ reads 10
+  before    presents  600 (60.0 fps), shown 300/300, held 598, misses 0 (pictures 0), frame misses 0, lag max 3.4 ms, read waits 270, plan 0.00/0.00 ms, old estimate 8.81 ms, resyncs 0
+  shape     presents  600 (60.0 fps), shown 300/300, held 598, misses 0 (pictures 0), frame misses 0, lag max 3.4 ms, read waits 270, plan 9.61/0.50 ms, old estimate 8.81 ms, resyncs 0
+ reads 12
+  before    presents  374 (37.4 fps), shown 300/300, held 598, misses 0 (pictures 0), frame misses 0, lag max 6.0 ms, read waits 337, plan 0.00/0.00 ms, old estimate 8.81 ms, resyncs 0
+  shape     presents  450 (45.0 fps), shown 300/300, held 598, misses 0 (pictures 0), frame misses 0, lag max 7.5 ms, read waits 405, plan 9.61/0.50 ms, old estimate 8.81 ms, resyncs 0
