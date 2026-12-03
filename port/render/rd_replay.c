@@ -117,6 +117,7 @@
 
 #include "rd_adreno_rows.h" /* the rc bench's adreno rows */
 #include "rd_tail_depth.h"  /* the last step without SCENE's dead depth */
+#include "rd_later.h"       /* compiled after the start (OpenGL) */
 
 /* the snapshots taken, copies and swaps alike (rd__blur_snapshot_count) */
 static uint64_t s_blurSnapCount;
@@ -201,6 +202,7 @@ RhiShader rd__make_shader(const char *name)
     }
     RhiShaderDesc d;
     memset(&d, 0, sizeof(d));
+    d.later = rd__later_now();
     d.stage = (RhiShaderStage)b->stage; /* ICO_SHADER_STAGE_* equal RhiShaderStage */
     switch (rhi_backend()) {
     case RHI_BACKEND_D3D12:
@@ -382,6 +384,7 @@ bool rd__gpu_init(void *sdlWindow)
             logged = true;
         }
     }
+    rd__later_start(lim);
     rhi_plan_shaders(rd__shader_plan(lim, dstStorage, dstAttach)); /* the screens' count */
     for (int i = 0; i < RD_VS_COUNT; i++) {
         /* a module from RD_VS_OPTIONAL_FIRST on that is missing from the
@@ -392,7 +395,9 @@ bool rd__gpu_init(void *sdlWindow)
             i == RD_VS_SNAP_TILE_QUAD /* rd_snap_tile.c: made by its self-test */) {
             continue; /* the zero-area cull's: made only when it is tried (rd_vu_zero.h) */
         }
+        rd__later_begin(s_vsNames[i], false);
         g_rd.vs[i] = rd__make_shader(s_vsNames[i]);
+        rd__later_end();
         ok = ok && g_rd.vs[i].id;
     }
     ok = rd__vu_policy_init(lim) && ok; /* the plain variants, rd_pipeline.c */

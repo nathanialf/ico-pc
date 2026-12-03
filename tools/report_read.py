@@ -49,6 +49,14 @@ folder or one bare log.  The tool prints, in this order:
                   verdict before the first 10 s block, its 10 s lines (blocks
                   and the last), the VU line's one-pass clause, the two-pass
                   blend's draws drawn twice a picture, the start-up checks' time
+  14. glc         OpenGL's shader compiles (port/rhi/gl/gl_compile.c): the
+                  compile thread's line, the compiles of 100 ms or more (each
+                  start-up shader's) with the compile thread's CPU time
+                  against the wall time, the compiling-for lines, a compile
+                  given up on for no progress, the abandoned compile's
+                  return (its link status) and its thread's end, the
+                  pipelines that waited for a module after the start, the
+                  summary ("N compiled ..., X given up on, M not tried")
 
 Every section says what it could not find; an unknown line is skipped, and a
 section that fails on an input prints why instead of stopping the others.
@@ -408,6 +416,25 @@ class Block:
         return g, gs, c, cs
 
 
+# OpenGL's compile lines (port/rhi/gl/gl_compile.c), section 14; the first that matches
+R_GLC = [
+    ("thread", re.compile(r"shaders: (?:compiled on a thread of their own|no compile thread)")),
+    ("hold", re.compile(r"ICO_GL_COMPILE_TEST_HOLD")),
+    ("compiled", re.compile(r"shader (\S+): compiled in ([\d.]+) s(?:; the compile thread's CPU "
+                            r"([\d.]+) s)?(?:; start-up shader (\d+))?")),
+    ("compiling", re.compile(r"shader (\S+): compiling for ([\d.]+) s")),
+    ("noprogress", re.compile(r"shader (\S+): (?:no progress for|the graphics driver has "
+                              r"compiled it for)")),
+    ("returned", re.compile(r"the abandoned compile of (\S+) returned after ([\d.]+) s")),
+    ("ended", re.compile(r"(?:the compile thread|the after-the-start compile thread) left in the "
+                         r"compile of (\S+) has ended")),
+    ("waited", re.compile(r"shader (\S+): a pipeline waited ([\d.]+) s for its compile after "
+                          r"the start")),
+    ("later", re.compile(r"shaders after the start: ")),
+    ("summary", re.compile(r"shaders: \d+ compiled in ")),
+]
+
+
 class Log:
     def __init__(self, name, text):
         self.name = name
@@ -470,6 +497,9 @@ class Log:
         self.u_twopass = []  # draws drawn twice a picture, per block
         self.u_checks = None  # (line, ms in all)
         self.u_in_play = False
+        # OpenGL's shader compiles (section 14): (line, kind, text) of the `rhi_gl: ` lines
+        # gl_compile.c writes about them
+        self.glc = []
         self._parse(text)
 
     def _snapshot(self):
@@ -490,6 +520,8 @@ class Log:
             c0 = line[0]
             if c0 in "rw":
                 self._unit(n, line)
+            if c0 == "r" and line.startswith("rhi_gl: "):
+                self._glc(n, line)
             if c0 == "w" and line.startswith("window: bench: "):
                 self.bench.append((n, line[len("window: bench: "):]))
                 continue
@@ -526,6 +558,15 @@ class Log:
                         del e[1][0]
         if cur is not None:
             self._close(cur)
+
+    def _glc(self, n, line):
+        """an OpenGL compile line section 14 reads"""
+        t = line[len("rhi_gl: "):]
+        for kind, rx in R_GLC:
+            m = rx.match(t)
+            if m:
+                self.glc.append((n, kind, t, m))
+                return
 
     def _unit(self, n, line):
         """a line section 13 reads (it is read by the others too)"""
@@ -2072,6 +2113,62 @@ def section_units(logs):
     return out
 
 
+def section_glc(logs):
+    out = ["== 14. OpenGL's shader compiles (the compile thread, the compiles of 100 ms or more "
+           "with their CPU time, the ones that made no progress, the abandoned compile's return "
+           "and its thread's end, the modules after the start, the summary)"]
+    for lg in logs:
+        if not lg.glc:
+            out.append("%s: not found: no OpenGL compile lines" % lg.name)
+            continue
+        out.append("%s:" % lg.name)
+        by = {}
+        for e in lg.glc:
+            by.setdefault(e[1], []).append(e)
+        for kind, label in (("thread", "compile thread"), ("hold", "test hold")):
+            for n, _, t, _ in by.get(kind, [])[-2:]:
+                out.append("  %s (line %d): %s" % (label, n, short(t, 300)))
+        done = by.get("compiled", [])
+        if done:
+            out.append("  compiled lines: %d (start-up shaders %d), %.1f s in all, the compile "
+                       "thread's CPU %.1f s of it" % (
+                           len(done), sum(1 for e in done if e[3].group(4)),
+                           sum(float(e[3].group(2)) for e in done),
+                           sum(float(e[3].group(3) or 0) for e in done)))
+            out.append("  %-28s %9s %9s %6s %s" % ("shader", "wall s", "CPU s", "CPU %", "line"))
+            for n, _, _, m in sorted(done, key=lambda e: -float(e[3].group(2)))[:8]:
+                wall = float(m.group(2))
+                cpu = m.group(3)
+                out.append("  %-28s %9.3f %9s %6s %d" % (
+                    short(m.group(1), 28), wall, "%.3f" % float(cpu) if cpu else "-",
+                    "%.0f" % (100.0 * float(cpu) / wall) if cpu and wall > 0 else "-", n))
+        slow = by.get("compiling", [])
+        if slow:
+            n, _, t, _ = slow[-1]
+            out.append("  compiling-for lines: %d, the last (line %d): %s" % (len(slow), n,
+                                                                              short(t, 300)))
+        for kind, label in (("noprogress", "given up on"), ("returned", "the abandoned compile "
+                            "returned"), ("ended", "its thread ended")):
+            for n, _, t, _ in by.get(kind, []):
+                out.append("  %s (line %d): %s" % (label, n, short(t, 300)))
+        if by.get("noprogress") and not by.get("returned"):
+            out.append("  the abandoned compile's return: not found (it had not returned when "
+                       "the log ended)")
+        if by.get("returned") and not by.get("ended"):
+            out.append("  its thread's end: not found (no `has ended` line after the return)")
+        waits = by.get("waited", [])
+        if waits:
+            out.append("  pipelines that waited for a module after the start: %d, %.2f s in all, "
+                       "the longest %s %.2f s" % (
+                           len(waits), sum(float(e[3].group(2)) for e in waits),
+                           max(waits, key=lambda e: float(e[3].group(2)))[3].group(1),
+                           max(float(e[3].group(2)) for e in waits)))
+        for kind in ("later", "summary"):
+            for n, _, t, _ in by.get(kind, [])[-2:]:
+                out.append("  %s (line %d): %s" % (kind, n, short(t, 300)))
+    return out
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     ap.add_argument("report", help="a report zip, an unzipped report folder or a log")
@@ -2107,6 +2204,7 @@ def main(argv=None):
         ("gap", lambda: section_gap(logs)),
         ("diag", lambda: section_diag(r, logs)),
         ("units", lambda: section_units(logs)),
+        ("glc", lambda: section_glc(logs)),
     ]
     for name, fn in sections:
         try:

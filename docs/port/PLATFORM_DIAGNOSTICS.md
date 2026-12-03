@@ -24,7 +24,18 @@ kernel call, the Vulkan render pass last begun and the renderer's last 16 pass r
 heartbeat line and every thread, then the
 [symbol lines](#the-symbol-lines) naming each offset and the [report file](#the-report-file), then
 on Windows shows a message box naming the report and exits with code 3 (`port/platform/diag_host.h`;
-`port/platform/CMakeLists.txt` (the link map)). Every
+`port/platform/CMakeLists.txt` (the link map)). An address in a library is named as the library's
+file, the offset from its load address and its GNU build ID on Linux and Android too
+(`libvulkan_intel.so+0x1a2b3c (build ID 5e2f...)`; Windows names the module through
+`GetModuleHandleEx`): a crash at close inside the Vulkan driver's swapchain destroy was reported
+as a bare `0x7f89cf64412b`. `port/platform/diag_libs.c` keeps a table of the loaded objects'
+executable segments, names and build IDs, filled with `dl_iterate_phdr` at `ico_diag_init` and
+after every renderer start and switch (`window_host.c`, where the graphics driver's libraries have
+just been loaded), two copies with the new one published whole, so the handler reads it without
+the loader's lock or an allocation. After the program's own candidates the stack scan writes
+`ico_pc: stack, return-address candidates in libraries (innermost first): name+0x...`, then
+`ico_pc: library <name>: build ID <hex>, code at 0x...-0x... (load address 0x...)` once for each
+library named (`diag_libs`). Every
 diagnostic line is written with one unbuffered OS call to its own handle on the log, so a crash
 leaves everything before it (`port/platform/diag_host.c` (header comment)). A restart of the device
 keeps only what reached the disc (issue 215: the Retroid's log came back full size and all zero

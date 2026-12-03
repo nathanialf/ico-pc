@@ -1,0 +1,61 @@
+report_read: glc.log
+files: glc.log
+== 1. identity
+glc.log (24 lines):
+  version: not found (no `ico_pc: version` line)
+  started: not found
+  platform: not found (no `ico_pc: summary:` line)
+  GPU: not found (no summary or rhi device line)
+  disc: not found (no `ico_pc: playing` or `ico_pc: disc` line: the run ended before the disc was read?)
+  tick rate: not found (no 10 s block)
+  API: vulkan (automatic)
+  video: not found (no `video: ... preset:` line, no summary)
+the form's claims: none given (--form-disc, --form-version, --form-platform, --form-gpu)
+== 2. how each run ended
+run 1 of 1: glc.log (version ?, started ?)
+  end (its own lines): no end in this log (still running when the report was made, or it ended without a word: see the other sources)
+    attempts at the log's end: none logged
+== 3. time against load (the `window: per second` lines; seconds bucketed by the median VU triangles of a picture, 4k wide)
+glc.log: not found: no `window: per second` lines
+(the per-second lines are in the logs of the releases that write them; an older log has only the 10 s blocks: see the rate table)
+== 4. rate per 10 s block (shown against min(rate in force, 1000 / max(G, C)); '<0.9' marks a block under 0.9 of it)
+glc.log: not found: no `window: N presents ... presented fps` lines
+(CPU: 'own' the perf scene line's render thread's own CPU, 'where' the where: line's, 'replays' the replays line's CPU less its waits and present calls; GPU: 'work' the perf scene line's GPU work, 'span' the replays line's GPU span; held: the present allowance's refusals, the idle asks not idle by the step's deadline, the balance's halvings by late steps and the steps late by the pacer's wake alone, taken as on time; '-' where the log has none of them)
+== 5. the slowest stages (by their lowest block against the rate in force)
+glc.log: not found: no 10 s block
+== 6. stalls by kind (the `window: stall:` lines)
+glc.log: not found: no `window: stall` lines
+== 7. gameplay (the `game:` journal and the `gameplay:` values lines)
+glc.log: not found: no `game:` or `gameplay:` lines
+== 8. pictures (the per-picture table: pictures.txt; shown intervals per stage, the pictures on the GPU at each hand-over, the holds by rule, the slow pictures explained)
+glc.log: not found: no hand-over counts in the 10 s lines (`the pictures on the GPU at each hand-over to it`)
+not found: no pictures.txt (the per-picture table)
+== 9. the split lines (the VU pre-pass's end at the compute stage against the picture before's, the shadow levels by pass, the stores by target; each block's figures weighted by its timed replays)
+glc.log: not found: no split lines (`window: VU pre-pass: the record of`, `window: shadow levels a picture`, `window: stores a picture by target`)
+== 10. the bench (an rc build's candidates against the baseline on kept frames; a time is outside when the candidate's median lies outside the baseline's quartiles and every round's delta has one sign; the picture check's pictures compared and differing)
+glc.log: not found: no `window: bench:` line (not an rc build, or the bench off or not reached: the title or a pause)
+== 11. the gap in numbers (pictures recorded and handed to the GPU while the picture before was unfinished, uploads written while an earlier picture that reads the same buffer was unfinished, and the time from such a write's submission to that picture's end, on the CPU's monotonic clock; summed over the blocks)
+glc.log: not found: no `window: the gap in numbers` line (a build before it, or no 10 s block with a replay)
+== 12. the test build's answers (issue 179's test build: its results file, or the log's `window: diag179: result:` lines; then its steps and its live configurations as the log says them)
+glc.log: not found: no `window: diag179:` line (not the test build)
+== 13. the renderer's units (the device table's line, dual-source blending, each unit's start-up verdict, its 10 s lines in play, the one-pass blend's clause, the two-pass draws a picture, the start-up checks' time)
+glc.log: not found: no device table line, no unit's verdict or 10 s line
+== 14. OpenGL's shader compiles (the compile thread, the compiles of 100 ms or more with their CPU time, the ones that made no progress, the abandoned compile's return and its thread's end, the modules after the start, the summary)
+glc.log:
+  compile thread (line 6): shaders: compiled on a thread of their own (a context of the same share group, on a hidden 1x1 window of its own); the window takes its events meanwhile; a compile is given up on after 30 s without progress (the GPU hang limit; the compile thread's CPU clock, else the process's other threads at h...
+  compile thread (line 19): shaders: compiled on a thread of their own (a context of the same share group, without a surface); the window takes its events meanwhile; a compile is given up on after 30 s without progress (the GPU hang limit; the compile thread's CPU clock, else the process's other threads at half a core), pas...
+  test hold (line 5): ICO_GL_COMPILE_TEST_HOLD: the compile of sprite_world_vs held 50000 ms before the driver's compile (blocked)
+  compiled lines: 3 (start-up shaders 3), 16.7 s in all, the compile thread's CPU 14.0 s of it
+  shader                          wall s     CPU s  CPU % line
+  vu_skin_vs                      14.210    13.902     98 9
+  vu_prelit_merge_vs               2.310         -      - 10
+  sprite_ui_vs                     0.142     0.139     98 8
+  compiling-for lines: 2, the last (line 12): shader sprite_world_vs: compiling for 22.0 s (the window takes its events meanwhile): the compile thread's CPU 0.0 s, the process's other threads 0.3 s; the last progress: none yet; 22.0 s without it of the limit 30 s
+  given up on (line 13): shader sprite_world_vs: no progress for 30.0 s, the limit (the GPU hang limit), in a compile of 30.0 s (the compile thread's CPU 0.0 s, the process's other threads 0.4 s; the last progress: none): OpenGL does not start
+  the abandoned compile returned (line 16): the abandoned compile of sprite_world_vs returned after 50.0 s (the compile thread's CPU 0.0 s of it): linked; its thread releases its context and ends
+  its thread ended (line 17): the compile thread left in the compile of sprite_world_vs has ended (20.1 s after it was given up on): its context destroyed, its own 1x1 window destroyed, the extra load of the OpenGL library released (the window's pump)
+  pipelines that waited for a module after the start: 2, 4.04 s in all, the longest vu_lit_spec_vs 3.20 s
+  later (line 20): shaders after the start: a second compile thread (without a surface) takes the modules the renderer draws with only later (the VU program entries under the vertex pre-pass), in the order asked; a pipeline that needs one before it is ready waits for it
+  later (line 24): shaders after the start: 14 queued, 14 taken by a pipeline (2 waited for, 4.0 s in all), 0 failed
+  summary (line 14): shaders: 3 compiled in 16.7 s (the compile thread's CPU 14.0 s), the longest vu_skin_vs 14210 ms (on the compile thread); sprite_world_vs given up on, 110 not tried after it
+  summary (line 23): shaders: 116 compiled in 61.2 s (the compile thread's CPU 58.8 s), the longest vu_prelit_merge_vs 4100 ms (on the compile thread)

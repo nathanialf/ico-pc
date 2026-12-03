@@ -16,6 +16,7 @@
 #include "cdvd_host.h"
 #include "config.h"
 #include "diag_host.h"
+#include "diag_libs.h" /* the crash report's library table, after each start */
 #include "display_clock.h"
 #include "dump_zip.h"
 #include "exit_info.h"
@@ -2338,6 +2339,7 @@ open_window:
         up = rd_init(gsW, gsH, &rs, s_window);
     }
 #endif
+    ico_diag_libs_refresh(); /* the graphics driver's libraries now loaded */
     if (!up && bisectLost) {
         /* a driver that cannot make a device again in the process that lost
            one: the bisect is done (its file deleted), so the next start is
@@ -2863,7 +2865,9 @@ int ico_window_reopen(const char *backend, bool backendExplicit)
     rd_set_activity_fn(window_activity);
     ico_diag_step("window: switch to %s: starting the renderer (the device and its shaders)",
                   backend);
-    if (!rd_resume(&rs, s_window)) {
+    const bool resumed = rd_resume(&rs, s_window);
+    ico_diag_libs_refresh(); /* the new backend's driver libraries (diag_libs.h) */
+    if (!resumed) {
         fprintf(stderr,
                 "window: no usable %s device (rd_init failed; the rhi lines above say why)\n",
                 backend);

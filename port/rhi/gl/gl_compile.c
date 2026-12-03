@@ -1,5 +1,6 @@
 /* gl_compile.c: the OpenGL backend's shader compiles (gl_internal.h
- * gl_compile_init, gl_compile_program, gl_compile_shutdown).
+ * gl_compile_init, gl_compile_program, gl_compile_later_*,
+ * gl_compile_shutdown; rhi_gl.h rhi_gl_release_leftovers).
  *
  * The rc2 report: Options > Graphics > Apply to OpenGL on an RTX 3090
  * (driver 610.88) left the game thread inside NVIDIA's GLSL compiler under
@@ -13,45 +14,97 @@
  *    the window): a second context made with SDL_GL_SHARE_WITH_CURRENT_CONTEXT
  *    (the same share group: a program it makes is the device's), the
  *    device's context made current again, and a thread that makes the new
- *    context current, without a surface where SDL allows it (EGL) and on the
- *    game's window otherwise (WGL, GLX: a drawable may be current on two
- *    threads at once with two contexts).  The thread keeps its own copies of
- *    the five entry points it calls, since rhi_shutdown clears glf.
- *  - gl_compile_program: the text handed to the thread, which makes the
- *    program, reads its link status (the compile's end) and its log, and
+ *    context current, without a surface where SDL allows it (EGL with
+ *    KHR_surfaceless_context) and otherwise on a hidden 1x1 OpenGL window of
+ *    its own, made on the window's thread with the context (issue 233: the
+ *    context was current on the game's window, which a failed switch then
+ *    destroyed under it; the game's window is taken only where the hidden
+ *    one cannot be made, and the line says so).  The thread keeps its own
+ *    copies of the five entry points it calls, since rhi_shutdown clears
+ *    glf.
+ *  - gl_compile_program: the text handed to the thread as a job, which makes
+ *    the program, reads its link status (the compile's end) and its log, and
  *    glFinish-es so the program is complete before the device's context
  *    uses it; the calling thread waits in 50 ms slices and runs the hooks'
  *    pump between them (the window takes its events: port/platform/
- *    window_switch.c), with a direct line once a compile passes 2 s.
- *  - The limit (RhiWaitHooks.limitNs, the GPU hang limit, 15 s by default):
- *    a compile that has not returned by then is abandoned.  The thread is
- *    left inside the driver: a thread blocked in a driver call cannot be
- *    stopped safely.  Its context is kept (never destroyed while it may be
- *    current there), its state block is never freed, and the OpenGL library
- *    is loaded once more (SDL_GL_LoadLibrary: SDL unloads it when the last
- *    OpenGL window goes, which would unmap the code the thread runs in).
- *    Should the compile return later, the thread deletes the program, logs
- *    the time and ends.  The device's start fails (every later compile
- *    returns 0 at once), the window's stalled hook says which shader, and
- *    the switch goes back to the backend before with a box.
+ *    window_switch.c), with a direct line once a compile passes 2 s and
+ *    every 10 s after, and the start screen's (gl_start_screen.c).
+ *  - The limit (RhiWaitHooks.limitNs, the GPU hang limit, 15 s by default)
+ *    counts only time without progress (gl_cpu_clock.h: the compile
+ *    thread's CPU clock, else the process's other threads at half a core or
+ *    more; issue 233's HD Graphics 2500 took 49 s on vu_prelit_vs and
+ *    returned).  A compile that made no progress for the whole limit is
+ *    abandoned: the thread is left inside the driver (a thread blocked in a
+ *    driver call cannot be stopped safely) with its context, its window and
+ *    one more load of the OpenGL library (SDL_GL_LoadLibrary: SDL unloads it
+ *    when the last OpenGL window goes, which would unmap the code the thread
+ *    runs in).  The device's start fails (every later compile returns 0 at
+ *    once), the window's stalled hook says which shader, and the switch goes
+ *    back to the backend before with a box.
+ *  - Should an abandoned compile return, its thread deletes the program,
+ *    logs the time, its CPU and the link status, releases its context and
+ *    marks itself ended; the window's thread then (rhi_gl_release_leftovers:
+ *    the window's pump, and every rhi_init and rhi_shutdown of any backend)
+ *    joins it, destroys the context and the hidden window, releases the
+ *    library load and logs it.  A thread that never returns keeps all of it.
+ *  - After the start (gl_compile_later_post, RhiShaderDesc.later): a module
+ *    the renderer does not draw with until later (the VU program entries
+ *    under the vertex pre-pass, rd_replay.c) goes to a second thread of the
+ *    same form, "ico_gl_later", made at the first such module; its compiles
+ *    run in the order asked while the start goes on, and the first pipeline
+ *    that names one waits for it (gl_compile_later_take: moved to the front
+ *    of the queue, the same slices, pump and limit; the wait counted and
+ *    logged).  rhi_shutdown drops the queued ones and waits for the one
+ *    running under the same limit (a compile left running would be inside
+ *    the driver while the process ends).
+ *
+ * ICO_GL_COMPILE_TEST_HOLD=<shader>:busy|blocked:<ms> (the tests only,
+ * port/platform/test/gl_compile_hold.cmake): the compile thread holds that
+ * shader's compile for ms before the driver call, using the CPU or blocked,
+ * as a slow compiler and a stalled one would.
  *
  * Without the hooks (the tests, the replay tool) or with ICO_GL_COMPILE_THREAD=0
- * the thread is not made; KHR_parallel_shader_compile, where the driver
+ * the threads are not made; KHR_parallel_shader_compile, where the driver
  * offers it and the hooks are set, then lets the calling thread poll
- * GL_COMPLETION_STATUS_KHR with the same pump and limit (a driver that
- * compiles inside glCreateShaderProgramv anyway still blocks); without either
- * the compile blocks as before. */
+ * GL_COMPLETION_STATUS_KHR with the same pump and limit (the progress then
+ * the process's other threads alone: the driver compiles on its own); a
+ * driver that compiles inside glCreateShaderProgramv anyway still blocks;
+ * without either the compile blocks as before. */
 #include "gl_internal.h"
+#include "gl_cpu_clock.h"
+#include "rhi_gl.h"
 #include <stdlib.h>
 #include <string.h>
 
-/* the compile thread's block: the device's g_gl.compiler while it serves
- * the device; an abandoned one is left to its thread (never freed) */
+enum { GL_JOB_QUEUED, GL_JOB_RUNNING, GL_JOB_DONE, GL_JOB_FAILED };
+
+/* one compile; owned by its waiter (a gl_compile_program call, a GlShader)
+ * until it is dropped while running, then by the thread, which frees it */
+typedef struct GlJob {
+    struct GlJob *next;
+    struct GlCompiler *owner;
+    GLenum type;
+    char *text;
+    char name[96];
+    uint64_t postedNs, beganNs, endedNs;
+    uint64_t cpuNs; /* the compile thread's CPU over the driver's calls */
+    GLuint program;
+    GLint linked;
+    int state;    /* GL_JOB_* */
+    bool wanted;  /* a pipeline waits for it: taken next */
+    bool dropped; /* nobody takes it */
+    char log[1024];
+} GlJob;
+
+/* a compile thread's block (g_gl.compiler, g_gl.later); an abandoned one
+ * is left on s_left until its thread ends */
 typedef struct GlCompiler {
     SDL_Thread *thread;
     SDL_GLContext ctx;
     SDL_Window *window; /* the drawable it is current on without a surface */
-    SDL_Mutex *lock;
+    bool ownWindow;     /* window is its own hidden 1x1 one (else the game's) */
+    bool later;         /* the after-the-start queue's */
+    bool libraryHeld;   /* the extra SDL_GL_LoadLibrary of an abandoned one */
     SDL_Condition *cond;
     /* its own entry points (glf is cleared at rhi_shutdown) */
     PFNGLCREATESHADERPROGRAMVPROC createShaderProgramv;
@@ -59,70 +112,203 @@ typedef struct GlCompiler {
     PFNGLGETPROGRAMINFOLOGPROC getProgramInfoLog;
     PFNGLDELETEPROGRAMPROC deleteProgram;
     PFNGLFINISHPROC finish;
-    /* under lock */
+    /* under s_lock */
     int up;         /* 0 starting, 1 its context current, -1 it could not be */
     bool noSurface; /* current without a surface */
-    int state;      /* GL_COMPILE_* */
-    bool abandoned;
-    GLenum type;
-    char *text;
-    char name[96];
-    uint64_t postedNs;
-    GLuint program;
-    GLint linked;
-    char log[2048];
+    bool quit, abandoned, ended;
+    GlCpuThread cpu; /* its CPU clock, captured on it */
+    GlJob *head, *tail;
+    GlJob *running;
+    char leftName[96]; /* the compile it was abandoned in */
+    uint64_t leftNs;   /* when */
 } GlCompiler;
 
-enum { GL_COMPILE_IDLE, GL_COMPILE_POSTED, GL_COMPILE_DONE, GL_COMPILE_QUIT };
+/* every compiler's and job's state; made once, kept for the run (a left
+ * thread may take it at any time) */
+static SDL_Mutex *s_lock;
 
-/* a compile this long writes its line at once */
+/* the abandoned compilers whose threads have not been joined */
+#define GL_LEFT_MAX 8
+static GlCompiler *s_left[GL_LEFT_MAX];
+static int s_leftN;
+
+/* the tests' hold (the file's header) */
+static char s_holdName[96];
+static bool s_holdBusy;
+static uint32_t s_holdMs;
+
+/* a compile this long writes its line at once; then every GL_COMPILE_EVERY_NS */
 #define GL_COMPILE_SLOW_NS 2000000000ull
+#define GL_COMPILE_EVERY_NS 10000000000ull
+/* a start-up module's compile this long is logged with its time and CPU */
+#define GL_COMPILE_NOTE_NS 100000000ull
 /* the calling thread's wait slice (the window's pump between two) */
 #define GL_COMPILE_SLICE_MS 50
 /* the compile thread's context current on it within this */
 #define GL_COMPILE_UP_MS 5000ull
 
+static void holdRead(void)
+{
+    s_holdName[0] = '\0';
+    const char *v = getenv("ICO_GL_COMPILE_TEST_HOLD");
+    if (!v || !v[0]) {
+        return;
+    }
+    const char *a = strchr(v, ':');
+    const char *b = a ? strchr(a + 1, ':') : NULL;
+    const size_t n = a ? (size_t)(a - v) : 0u;
+    const bool busy = a && strncmp(a + 1, "busy:", 5) == 0;
+    const bool blocked = a && strncmp(a + 1, "blocked:", 8) == 0;
+    const long ms = b ? strtol(b + 1, NULL, 10) : 0;
+    if (!n || n >= sizeof(s_holdName) || !(busy || blocked) || ms <= 0) {
+        GL_LOG_DIRECT("ICO_GL_COMPILE_TEST_HOLD=%s is not <shader>:busy|blocked:<ms>: no hold", v);
+        return;
+    }
+    memcpy(s_holdName, v, n);
+    s_holdName[n] = '\0';
+    s_holdBusy = busy;
+    s_holdMs = (uint32_t)ms;
+    GL_LOG_DIRECT("ICO_GL_COMPILE_TEST_HOLD: the compile of %s held %u ms before the driver's "
+                  "call, %s (the tests' stand-in for a slow compiler and a stalled one)",
+                  s_holdName, s_holdMs, s_holdBusy ? "using the CPU" : "blocked");
+}
+
+/* on the compile thread, before the driver's call */
+static void holdMaybe(const char *name)
+{
+    if (!s_holdName[0] || strcmp(name, s_holdName) != 0) {
+        return;
+    }
+    const uint64_t end = SDL_GetTicksNS() + (uint64_t)s_holdMs * 1000000ull;
+    if (s_holdBusy) {
+        volatile uint32_t x = 1;
+        while (SDL_GetTicksNS() < end) {
+            for (int i = 0; i < 10000; i++) {
+                x = x * 1664525u + 1013904223u;
+            }
+        }
+    } else {
+        SDL_DelayNS(end - SDL_GetTicksNS());
+    }
+}
+
+static uint64_t threadCpu(const GlCpuThread *t)
+{
+    uint64_t ns = 0;
+    return gl_cpu_thread_ns(t, &ns) ? ns : 0u;
+}
+
+/* the first line of a compiler's log, for a line of ours */
+static void firstLine(const char *log, char *out, size_t size)
+{
+    size_t n = strcspn(log, "\r\n");
+    if (n >= size) {
+        n = size - 1;
+    }
+    memcpy(out, log, n);
+    out[n] = '\0';
+}
+
+static void unlinkJob(GlCompiler *c, GlJob *j)
+{
+    GlJob *prev = NULL;
+    for (GlJob *k = c->head; k; prev = k, k = k->next) {
+        if (k == j) {
+            if (prev) {
+                prev->next = k->next;
+            } else {
+                c->head = k->next;
+            }
+            if (c->tail == k) {
+                c->tail = prev;
+            }
+            k->next = NULL;
+            return;
+        }
+    }
+}
+
+/* the next job: a wanted one first, else the oldest (under s_lock) */
+static GlJob *takeNext(GlCompiler *c)
+{
+    GlJob *j = c->head;
+    for (GlJob *k = c->head; k; k = k->next) {
+        if (k->wanted) {
+            j = k;
+            break;
+        }
+    }
+    if (j) {
+        unlinkJob(c, j);
+    }
+    return j;
+}
+
+/* every queued job of c failed: their waiters see it (under s_lock) */
+static void failQueued(GlCompiler *c)
+{
+    while (c->head) {
+        GlJob *j = c->head;
+        c->head = j->next;
+        j->next = NULL;
+        j->state = GL_JOB_FAILED;
+        free(j->text);
+        j->text = NULL;
+    }
+    c->tail = NULL;
+}
+
 static int SDLCALL gl_compile_main(void *arg)
 {
     GlCompiler *c = arg;
     rhi_thread_begin(); /* the process's cores (rhi.h rhi_set_thread_begin) */
+    GlCpuThread cpu;
+    gl_cpu_thread_capture(&cpu);
     /* without a surface where SDL allows it (EGL with
-       KHR_surfaceless_context), else on the game's window */
+       KHR_surfaceless_context), else on its window */
     bool noSurface = SDL_GL_MakeCurrent(NULL, c->ctx);
     const bool up = noSurface || SDL_GL_MakeCurrent(c->window, c->ctx);
 
-    SDL_LockMutex(c->lock);
+    SDL_LockMutex(s_lock);
+    c->cpu = cpu;
     c->up = up ? 1 : -1;
     c->noSurface = noSurface;
     SDL_BroadcastCondition(c->cond);
     if (!up || c->abandoned) {
-        /* not current, or the device gave up waiting for it (its block
-           and context are left to this thread) */
-        SDL_UnlockMutex(c->lock);
+        /* not current, or the device gave up waiting for it */
+        SDL_UnlockMutex(s_lock);
         if (up) {
             SDL_GL_MakeCurrent(NULL, NULL);
         }
+        SDL_LockMutex(s_lock);
+        c->ended = true;
+        SDL_UnlockMutex(s_lock);
         return 0;
     }
     for (;;) {
-        while (c->state != GL_COMPILE_POSTED && c->state != GL_COMPILE_QUIT) {
-            SDL_WaitCondition(c->cond, c->lock);
+        while (!c->quit && !c->head) {
+            SDL_WaitCondition(c->cond, s_lock);
         }
-        if (c->state == GL_COMPILE_QUIT) {
+        if (c->quit) {
             break;
         }
-        const GLenum type = c->type;
-        char *text = c->text;
-        char name[sizeof(c->name)];
-        memcpy(name, c->name, sizeof(name));
-        const uint64_t posted = c->postedNs;
-        c->text = NULL;
-        SDL_UnlockMutex(c->lock);
+        GlJob *j = takeNext(c);
+        j->state = GL_JOB_RUNNING;
+        j->beganNs = SDL_GetTicksNS();
+        c->running = j;
+        char *text = j->text;
+        j->text = NULL;
+        const GLenum type = j->type;
+        char name[sizeof(j->name)];
+        memcpy(name, j->name, sizeof(name));
+        SDL_UnlockMutex(s_lock);
 
+        holdMaybe(name);
+        const uint64_t cpu0 = threadCpu(&cpu);
         const GLchar *src = text;
         const GLuint program = c->createShaderProgramv(type, 1, &src);
         GLint linked = GL_FALSE;
-        char log[sizeof(c->log)];
+        char log[sizeof(j->log)];
         log[0] = '\0';
         if (program) {
             c->getProgramiv(program, GL_LINK_STATUS, &linked);
@@ -135,72 +321,188 @@ static int SDLCALL gl_compile_main(void *arg)
         /* the program complete before another context of the group uses it */
         c->finish();
         free(text);
+        const uint64_t cpuNs = threadCpu(&cpu) - cpu0;
+        const uint64_t endNs = SDL_GetTicksNS();
 
-        SDL_LockMutex(c->lock);
-        if (c->abandoned) {
-            /* the caller gave up on it: nobody takes the program; the
-               thread ends, its context and block are left as they are */
+        SDL_LockMutex(s_lock);
+        c->running = NULL;
+        if (c->abandoned || j->dropped) {
+            /* nobody takes the program: deleted here; a job nobody holds
+               (dropped) freed, one its waiter still holds failed for it;
+               an abandoned thread then releases its context and ends (the
+               window's thread joins it and frees the rest,
+               rhi_gl_release_leftovers) */
+            const bool abandoned = c->abandoned;
+            const uint64_t posted = j->postedNs;
+            if (j->dropped) {
+                free(j);
+            } else {
+                j->state = GL_JOB_FAILED;
+            }
+            SDL_UnlockMutex(s_lock);
             if (program) {
                 c->deleteProgram(program);
             }
-            SDL_UnlockMutex(c->lock);
-            fprintf(stderr,
-                    "rhi_gl: the abandoned compile of %s returned after %.1f s; its thread "
-                    "ends\n",
-                    name, (double)(SDL_GetTicksNS() - posted) / 1e9);
-            fflush(stderr);
-            return 0;
+            if (abandoned) {
+                char first[160];
+                firstLine(log, first, sizeof(first));
+                fprintf(stderr,
+                        "rhi_gl: the abandoned compile of %s returned after %.1f s (the compile "
+                        "thread's CPU %.1f s of it): %s%s%s; its thread releases its context and "
+                        "ends\n",
+                        name, (double)(endNs - posted) / 1e9, (double)cpuNs / 1e9,
+                        !program            ? "no program"
+                        : linked == GL_TRUE ? "linked"
+                                            : "not linked",
+                        first[0] ? ": " : "", first);
+                fflush(stderr);
+            }
+            if (abandoned) {
+                c->finish();
+                SDL_GL_MakeCurrent(NULL, NULL);
+                SDL_LockMutex(s_lock);
+                c->ended = true;
+                SDL_UnlockMutex(s_lock);
+                return 0; /* c is the window's thread's from here */
+            }
+            SDL_LockMutex(s_lock);
+            continue;
         }
-        c->program = program;
-        c->linked = linked;
-        memcpy(c->log, log, sizeof(c->log));
-        c->state = GL_COMPILE_DONE;
+        j->program = program;
+        j->linked = linked;
+        j->cpuNs = cpuNs;
+        j->endedNs = endNs;
+        memcpy(j->log, log, sizeof(j->log));
+        j->state = GL_JOB_DONE;
         SDL_BroadcastCondition(c->cond);
     }
-    SDL_UnlockMutex(c->lock);
+    SDL_UnlockMutex(s_lock);
     SDL_GL_MakeCurrent(NULL, NULL);
+    SDL_LockMutex(s_lock);
+    c->ended = true;
+    SDL_BroadcastCondition(c->cond);
+    SDL_UnlockMutex(s_lock);
     return 0;
 }
 
+/* a compiler's context, window and block (its thread joined or never
+   made); on the window's thread */
 static void gl_compile_free(GlCompiler *c)
 {
     if (c->ctx) {
         SDL_GL_DestroyContext(c->ctx);
     }
+    if (c->ownWindow && c->window) {
+        SDL_DestroyWindow(c->window);
+    }
+    if (c->libraryHeld) {
+        SDL_GL_UnloadLibrary();
+    }
+    gl_cpu_thread_release(&c->cpu);
     if (c->cond) {
         SDL_DestroyCondition(c->cond);
-    }
-    if (c->lock) {
-        SDL_DestroyMutex(c->lock);
     }
     free(c);
 }
 
-/* the compile thread, NULL (and why) when it cannot be made */
-static GlCompiler *gl_compile_thread_make(const char **why)
+/* the window's thread gives c up: left with its thread inside the driver
+   (its context, its window and one more load of the library kept) until
+   the thread ends (rhi_gl_release_leftovers) */
+static void gl_compile_leave(GlCompiler *c, const char *name)
+{
+    /* SDL unloads the OpenGL library with the last OpenGL window; the
+       thread left inside the driver must keep its code mapped */
+    c->libraryHeld = SDL_GL_LoadLibrary(NULL);
+    if (!c->libraryHeld) {
+        GL_LOG_DIRECT("the OpenGL library could not be held loaded (%s)", SDL_GetError());
+    }
+    snprintf(c->leftName, sizeof(c->leftName), "%s", name);
+    c->leftNs = SDL_GetTicksNS();
+    if (s_leftN < GL_LEFT_MAX) {
+        s_left[s_leftN++] = c;
+    } else {
+        GL_LOG_DIRECT("compile thread of %s: %d left already; this one is not watched (its "
+                      "context, window and library load kept for the run)",
+                      name, s_leftN);
+    }
+}
+
+static const char *roleWords(const GlCompiler *c)
+{
+    return c->later ? "the after-the-start compile thread" : "the compile thread";
+}
+
+void rhi_gl_release_leftovers(const char *when)
+{
+    if (!s_lock || s_leftN == 0 || !SDL_IsMainThread()) {
+        return;
+    }
+    for (int i = 0; i < s_leftN;) {
+        GlCompiler *c = s_left[i];
+        SDL_LockMutex(s_lock);
+        const bool ended = c->ended;
+        SDL_UnlockMutex(s_lock);
+        if (!ended) {
+            i++;
+            continue;
+        }
+        SDL_WaitThread(c->thread, NULL); /* it has returned */
+        const bool own = c->ownWindow, lib = c->libraryHeld;
+        const double after = (double)(SDL_GetTicksNS() - c->leftNs) / 1e9;
+        char name[sizeof(c->leftName)];
+        memcpy(name, c->leftName, sizeof(name));
+        const char *role = roleWords(c);
+        gl_compile_free(c);
+        GL_LOG_DIRECT("%s left in the compile of %s has ended (%.1f s after it was given up on): "
+                      "its context destroyed%s%s (%s)",
+                      role, name, after, own ? ", its own 1x1 window destroyed" : "",
+                      lib ? ", the extra load of the OpenGL library released" : "",
+                      when && when[0] ? when : "the window's pump");
+        s_left[i] = s_left[--s_leftN];
+        s_left[s_leftN] = NULL;
+    }
+}
+
+/* a compile thread, NULL (and why) when it cannot be made; on the
+   window's thread with the device's context current */
+static GlCompiler *gl_compile_thread_make(bool later, const char **why)
 {
     GlCompiler *c = calloc(1, sizeof(*c));
     if (!c) {
         *why = "out of memory";
         return NULL;
     }
-    c->window = g_gl.window;
+    c->later = later;
     c->createShaderProgramv = glf.CreateShaderProgramv;
     c->getProgramiv = glf.GetProgramiv;
     c->getProgramInfoLog = glf.GetProgramInfoLog;
     c->deleteProgram = glf.DeleteProgram;
     c->finish = glf.Finish;
-    c->lock = SDL_CreateMutex();
     c->cond = SDL_CreateCondition();
-    if (!c->lock || !c->cond) {
-        *why = "no mutex";
+    if (!c->cond) {
+        *why = "no condition variable";
         gl_compile_free(c);
         return NULL;
     }
-    /* a context of the device's share group; SDL makes it current here,
-       so the device's own is made current again at once */
+    /* its own drawable (issue 233): a hidden 1x1 OpenGL window made here,
+       on the window's thread, with the attributes the device's window was
+       made with; the game's window only where it cannot be made */
+    if (SDL_IsMainThread()) {
+        c->window = SDL_CreateWindow("ico_gl_compile", 1, 1, SDL_WINDOW_OPENGL | SDL_WINDOW_HIDDEN);
+        c->ownWindow = c->window != NULL;
+        if (!c->window) {
+            GL_LOG_DIRECT("%s: no hidden window of its own (%s): its context goes current on the "
+                          "game's window where it has no surface",
+                          roleWords(c), SDL_GetError());
+        }
+    }
+    if (!c->window) {
+        c->window = g_gl.window;
+    }
+    /* a context of the device's share group, made on its own window; SDL
+       makes it current here, so the device's own is made current again */
     SDL_GL_SetAttribute(SDL_GL_SHARE_WITH_CURRENT_CONTEXT, 1);
-    c->ctx = SDL_GL_CreateContext(g_gl.window);
+    c->ctx = SDL_GL_CreateContext(c->window);
     SDL_GL_SetAttribute(SDL_GL_SHARE_WITH_CURRENT_CONTEXT, 0);
     if (!SDL_GL_MakeCurrent(g_gl.window, g_gl.context)) {
         GL_LOG_DIRECT("the device's context is not current again after the compile thread's "
@@ -212,7 +514,7 @@ static GlCompiler *gl_compile_thread_make(const char **why)
         gl_compile_free(c);
         return NULL;
     }
-    c->thread = SDL_CreateThread(gl_compile_main, "ico_gl_compile", c);
+    c->thread = SDL_CreateThread(gl_compile_main, later ? "ico_gl_later" : "ico_gl_compile", c);
     if (!c->thread) {
         *why = SDL_GetError();
         gl_compile_free(c);
@@ -221,18 +523,18 @@ static GlCompiler *gl_compile_thread_make(const char **why)
     /* its context current there within GL_COMPILE_UP_MS, else the thread
        is left to itself (a driver call that does not return) */
     const uint64_t t0 = gl_now_ns();
-    SDL_LockMutex(c->lock);
+    SDL_LockMutex(s_lock);
     while (c->up == 0 && gl_now_ns() - t0 < GL_COMPILE_UP_MS * 1000000ull) {
-        (void)SDL_WaitConditionTimeout(c->cond, c->lock, GL_COMPILE_SLICE_MS);
+        (void)SDL_WaitConditionTimeout(c->cond, s_lock, GL_COMPILE_SLICE_MS);
     }
     const int up = c->up;
     if (up == 0) {
         c->abandoned = true;
     }
-    SDL_UnlockMutex(c->lock);
+    SDL_UnlockMutex(s_lock);
     if (up == 0) {
         *why = "its context did not become current on the thread in 5 s (the thread is left)";
-        SDL_DetachThread(c->thread);
+        gl_compile_leave(c, "(its context's start)");
         return NULL;
     }
     if (up < 0) {
@@ -247,22 +549,34 @@ static GlCompiler *gl_compile_thread_make(const char **why)
 void gl_compile_init(void)
 {
     g_gl.compiler = NULL;
+    g_gl.later = NULL;
     g_gl.parallelKhr = false;
+    if (!s_lock) {
+        s_lock = SDL_CreateMutex();
+    }
+    rhi_gl_release_leftovers("the next OpenGL start");
     if (!g_gl.hasWaits || !g_gl.window) {
         return; /* the tests and tools: the calling thread compiles, no line */
     }
+    holdRead();
     const double limitS = (double)g_gl.waits.limitNs / 1e9;
     const char *env = getenv("ICO_GL_COMPILE_THREAD");
     const char *why = "ICO_GL_COMPILE_THREAD=0";
-    if (!(env && env[0] == '0')) {
-        g_gl.compiler = gl_compile_thread_make(&why);
+    if (!s_lock) {
+        why = "no mutex";
+    } else if (!(env && env[0] == '0')) {
+        g_gl.compiler = gl_compile_thread_make(false, &why);
     }
     if (g_gl.compiler) {
         GL_LOG_DIRECT("shaders: compiled on a thread of their own (a context of the same share "
-                      "group, %s); the window takes its events meanwhile; one compile may take "
-                      "%.0f s (%s), past it OpenGL does not start",
-                      g_gl.compiler->noSurface ? "without a surface" : "on the window", limitS,
-                      limitS > 0.0 ? "the GPU hang limit" : "no limit");
+                      "group, %s); the window takes its events meanwhile; a compile is given up "
+                      "on after %.0f s without progress (%s; the compile thread's CPU clock, "
+                      "else the process's other threads at half a core), past it OpenGL does "
+                      "not start",
+                      g_gl.compiler->noSurface   ? "without a surface"
+                      : g_gl.compiler->ownWindow ? "on a hidden 1x1 window of its own"
+                                                 : "on the game's window",
+                      limitS, limitS > 0.0 ? "the GPU hang limit" : "no limit");
         return;
     }
     g_gl.parallelKhr =
@@ -277,61 +591,197 @@ void gl_compile_init(void)
                                    : "each compile blocks the window until it returns");
 }
 
-void gl_compile_shutdown(void)
+/* between two slices: the slow lines, the window's pump, the screen */
+static void gl_compile_tick(const char *name, uint64_t heldNs, uint64_t idleNs,
+                            const GlProgress *pr, uint64_t *saidNs)
 {
-    GlCompiler *c = g_gl.compiler;
-    if (g_gl.compiles) {
-        GL_LOG("shaders: %u compiled in %.1f s, the longest %s %.0f ms%s", g_gl.compiles,
-               (double)g_gl.compileNs / 1e9,
-               g_gl.compileLongestName[0] ? g_gl.compileLongestName : "?",
-               (double)g_gl.compileLongestNs / 1e6, c ? " (on the compile thread)" : "");
-    }
-    if (!c) {
-        return;
-    }
-    g_gl.compiler = NULL;
-    SDL_LockMutex(c->lock);
-    c->state = GL_COMPILE_QUIT;
-    SDL_BroadcastCondition(c->cond);
-    SDL_UnlockMutex(c->lock);
-    SDL_WaitThread(c->thread, NULL);
-    gl_compile_free(c); /* the thread released its context before it ended */
-}
-
-/* a compile past the limit: given up on (the file's header says how) */
-static void gl_compile_abandon(const char *name, uint64_t heldNs, const char *where)
-{
-    g_gl.compileStalled = true;
-    snprintf(g_gl.stalledName, sizeof(g_gl.stalledName), "%s", name);
-    /* SDL unloads the OpenGL library with the last OpenGL window; the
-       thread left inside the driver must keep its code mapped */
-    if (!SDL_GL_LoadLibrary(NULL)) {
-        GL_LOG_DIRECT("the OpenGL library could not be held loaded (%s)", SDL_GetError());
-    }
-    GL_LOG_DIRECT("shader %s: the graphics driver has compiled it for %.1f s, past the limit of "
-                  "%.1f s (the GPU hang limit): the compile is abandoned %s, and OpenGL does not "
-                  "start",
-                  name, (double)heldNs / 1e9, (double)g_gl.waits.limitNs / 1e9, where);
-    if (g_gl.waits.stalled) {
-        g_gl.waits.stalled(g_gl.waits.ctx, name, heldNs);
-    }
-}
-
-/* between two slices: the slow line once, the window's pump */
-static void gl_compile_tick(const char *name, uint64_t heldNs, bool *said)
-{
-    if (!*said && heldNs >= GL_COMPILE_SLOW_NS) {
-        *said = true;
-        GL_LOG_DIRECT("shader %s: compiling for %.1f s (the window takes its events meanwhile; "
-                      "the limit %.0f s)",
-                      name, (double)heldNs / 1e9, (double)g_gl.waits.limitNs / 1e9);
+    if (heldNs >= GL_COMPILE_SLOW_NS && (*saidNs == 0 || heldNs - *saidNs >= GL_COMPILE_EVERY_NS)) {
+        *saidNs = heldNs;
+        GL_LOG_DIRECT("shader %s: compiling for %.1f s (the window takes its events meanwhile): "
+                      "the compile thread's CPU %.1f s%s, the process's other threads %.1f s; "
+                      "the last progress: %s; %.1f s without it of the limit %.0f s",
+                      name, (double)heldNs / 1e9, (double)gl_progress_thread_used(pr) / 1e9,
+                      pr->haveThr ? "" : " (no clock)", (double)gl_progress_others_used(pr) / 1e9,
+                      pr->lastBy == GL_PROGRESS_NONE ? "none yet" : gl_progress_by_text(pr->lastBy),
+                      (double)idleNs / 1e9, (double)g_gl.waits.limitNs / 1e9);
     }
     if (g_gl.waits.pump) {
         char what[128];
         snprintf(what, sizeof(what), "shader %s", name);
         g_gl.waits.pump(g_gl.waits.ctx, what, heldNs);
     }
-    gl_start_screen_wait(); /* the progress screen moves (gl_start_screen.c) */
+    gl_start_screen_wait(heldNs, idleNs); /* the progress screen moves (gl_start_screen.c) */
+}
+
+/* the progress rule's readings (gl_cpu_clock.h) */
+static void readings(const GlCpuThread *thr, bool *haveThr, uint64_t *t, bool *haveProc,
+                     uint64_t *p, uint64_t *s)
+{
+    *haveThr = gl_cpu_thread_ns(thr, t);
+    *haveProc = gl_cpu_process_ns(p);
+    if (!gl_cpu_self_ns(s)) {
+        *s = 0;
+    }
+}
+
+static void progressBegin(GlProgress *pr, const GlCpuThread *thr, uint64_t now)
+{
+    bool ht, hp;
+    uint64_t t = 0, p = 0, s = 0;
+    readings(thr, &ht, &t, &hp, &p, &s);
+    gl_progress_begin(pr, now, ht, t, hp, p, s);
+}
+
+static uint64_t progressStep(GlProgress *pr, const GlCpuThread *thr, uint64_t now)
+{
+    bool ht, hp;
+    uint64_t t = 0, p = 0, s = 0;
+    readings(thr, &ht, &t, &hp, &p, &s);
+    return gl_progress_step(pr, now, t, p, s);
+}
+
+/* the abandon line: the compile made no progress for the limit */
+static void abandonLine(const char *name, uint64_t heldNs, uint64_t idleNs, const GlProgress *pr,
+                        const char *what)
+{
+    GL_LOG_DIRECT("shader %s: no progress for %.1f s, the limit (the GPU hang limit), in a "
+                  "compile of %.1f s (the compile thread's CPU %.1f s%s, the process's other "
+                  "threads %.1f s; the last progress: %s): %s",
+                  name, (double)idleNs / 1e9, (double)heldNs / 1e9,
+                  (double)gl_progress_thread_used(pr) / 1e9, pr->haveThr ? "" : " (no clock)",
+                  (double)gl_progress_others_used(pr) / 1e9,
+                  pr->lastBy == GL_PROGRESS_NONE ? "none" : gl_progress_by_text(pr->lastBy), what);
+}
+
+/* a compile of the start-up set given up on (the file's header says how) */
+static void gl_compile_stalled(const char *name, uint64_t heldNs)
+{
+    g_gl.compileStalled = true;
+    snprintf(g_gl.stalledName, sizeof(g_gl.stalledName), "%s", name);
+    if (g_gl.waits.stalled) {
+        g_gl.waits.stalled(g_gl.waits.ctx, name, heldNs);
+    }
+}
+
+/* c's wait gave up on job j (may be NULL; under s_lock, unlocked on
+   return): j freed or left to the thread, the queued ones failed for their
+   waiters, a running one of another waiter failed by the thread if it
+   returns; c left */
+static void giveUp(GlCompiler *c, GlJob *j)
+{
+    c->abandoned = true;
+    /* the compile the thread is inside: the one the reap line names */
+    char name[96];
+    snprintf(name, sizeof(name), "%s", c->running ? c->running->name : j ? j->name : "?");
+    if (j && j->state == GL_JOB_QUEUED) {
+        unlinkJob(c, j);
+        free(j->text);
+        free(j);
+    } else if (j && j->state == GL_JOB_RUNNING) {
+        j->dropped = true; /* its thread frees it if it returns */
+    }
+    failQueued(c);
+    SDL_UnlockMutex(s_lock);
+    gl_compile_leave(c, name);
+}
+
+/* the job's end on c's thread, waited for from the calling thread; false:
+   given up on (c left, *idle and *held the times) */
+static bool waitJob(GlCompiler *c, GlJob *j, uint64_t t0, uint64_t *heldOut)
+{
+    const uint64_t limit = g_gl.waits.limitNs;
+    uint64_t said = 0;
+    GlProgress pr;
+    SDL_LockMutex(s_lock);
+    GlCpuThread thr = c->cpu;
+    SDL_UnlockMutex(s_lock);
+    progressBegin(&pr, &thr, gl_now_ns());
+    SDL_LockMutex(s_lock);
+    for (;;) {
+        if (j->state != GL_JOB_DONE && j->state != GL_JOB_FAILED) {
+            (void)SDL_WaitConditionTimeout(c->cond, s_lock, GL_COMPILE_SLICE_MS);
+        }
+        if (j->state == GL_JOB_DONE || j->state == GL_JOB_FAILED) {
+            SDL_UnlockMutex(s_lock);
+            *heldOut = gl_now_ns() - t0;
+            return true;
+        }
+        /* the thread's progress, on this job or on one queued before it */
+        const uint64_t now = gl_now_ns();
+        const uint64_t idle = progressStep(&pr, &thr, now);
+        const uint64_t held = now - t0;
+        if (limit && idle >= limit) {
+            *heldOut = held;
+            char name[96];
+            snprintf(name, sizeof(name), "%s", j->name);
+            abandonLine(name, held, idle, &pr,
+                        c->later ? "the compile is abandoned on the after-the-start thread (left "
+                                   "inside the driver with its context, its window and the "
+                                   "OpenGL library; the modules queued behind it are not made)"
+                                 : "the compile is abandoned on its thread (left inside the "
+                                   "driver with its context, its window and the OpenGL library), "
+                                   "and OpenGL does not start");
+            giveUp(c, j);
+            return false;
+        }
+        SDL_UnlockMutex(s_lock);
+        gl_compile_tick(j->name, held, idle, &pr, &said);
+        SDL_LockMutex(s_lock);
+    }
+}
+
+static GlJob *newJob(GlCompiler *c, GLenum type, char *text, const char *name)
+{
+    GlJob *j = calloc(1, sizeof(*j));
+    if (!j) {
+        return NULL;
+    }
+    j->owner = c;
+    j->type = type;
+    j->text = text;
+    snprintf(j->name, sizeof(j->name), "%s", name);
+    j->postedNs = gl_now_ns();
+    j->state = GL_JOB_QUEUED;
+    return j;
+}
+
+/* queued on c (under s_lock) */
+static void postJob(GlCompiler *c, GlJob *j)
+{
+    if (c->tail) {
+        c->tail->next = j;
+    } else {
+        c->head = j;
+    }
+    c->tail = j;
+    SDL_BroadcastCondition(c->cond);
+}
+
+/* on the compile thread; 0 when it was abandoned */
+static GLuint gl_compile_on_thread(GlCompiler *c, GLenum type, char *text, const char *name,
+                                   GLint *linked, char *log, size_t logSize, uint64_t *cpuNs)
+{
+    const uint64_t t0 = gl_now_ns();
+    GlJob *j = newJob(c, type, text, name);
+    if (!j) {
+        free(text);
+        return 0;
+    }
+    SDL_LockMutex(s_lock);
+    postJob(c, j);
+    SDL_UnlockMutex(s_lock);
+    uint64_t held = 0;
+    if (!waitJob(c, j, t0, &held)) {
+        g_gl.compiler = NULL; /* left to its thread (rhi_shutdown does not wait) */
+        gl_compile_stalled(name, held);
+        return 0;
+    }
+    const GLuint program = j->program;
+    *linked = j->linked;
+    *cpuNs = j->cpuNs;
+    snprintf(log, logSize, "%s", j->log);
+    free(j);
+    return program;
 }
 
 /* the link status and log of a program made on this thread */
@@ -345,88 +795,72 @@ static void gl_compile_status(GLuint program, GLint *linked, char *log, size_t l
     }
 }
 
-/* on the compile thread; 0 when it was abandoned */
-static GLuint gl_compile_on_thread(GlCompiler *c, GLenum type, char *text, const char *name,
-                                   GLint *linked, char *log, size_t logSize)
-{
-    const uint64_t t0 = gl_now_ns();
-    const uint64_t limit = g_gl.waits.limitNs;
-    bool said = false;
-    GLuint program = 0;
-
-    SDL_LockMutex(c->lock);
-    c->type = type;
-    c->text = text;
-    snprintf(c->name, sizeof(c->name), "%s", name);
-    c->postedNs = t0;
-    c->state = GL_COMPILE_POSTED;
-    SDL_BroadcastCondition(c->cond);
-    for (;;) {
-        if (c->state != GL_COMPILE_DONE) {
-            (void)SDL_WaitConditionTimeout(c->cond, c->lock, GL_COMPILE_SLICE_MS);
-        }
-        if (c->state == GL_COMPILE_DONE) {
-            break;
-        }
-        const uint64_t held = gl_now_ns() - t0;
-        if (limit && held >= limit) {
-            /* given up under the lock: the thread sees it when it returns */
-            c->abandoned = true;
-            SDL_UnlockMutex(c->lock);
-            SDL_DetachThread(c->thread); /* its end, if it comes, frees the thread */
-            g_gl.compiler = NULL;        /* left to its thread (rhi_shutdown does not wait) */
-            gl_compile_abandon(name, held,
-                               "on its thread (left inside the driver; its context and the "
-                               "OpenGL library are kept for the rest of the run)");
-            return 0;
-        }
-        SDL_UnlockMutex(c->lock);
-        gl_compile_tick(name, held, &said);
-        SDL_LockMutex(c->lock);
-    }
-    program = c->program;
-    *linked = c->linked;
-    snprintf(log, logSize, "%s", c->log);
-    c->program = 0;
-    c->state = GL_COMPILE_IDLE;
-    SDL_UnlockMutex(c->lock);
-    return program;
-}
-
-/* on this thread with KHR_parallel_shader_compile: polled */
+/* on this thread with KHR_parallel_shader_compile: polled; the driver
+   compiles on threads of its own, so the progress is theirs */
 static GLuint gl_compile_polled(GLenum type, char *text, const char *name, GLint *linked, char *log,
                                 size_t logSize)
 {
     const uint64_t t0 = gl_now_ns();
     const uint64_t limit = g_gl.waits.limitNs;
     const GLchar *src = text;
-    bool said = false;
+    uint64_t said = 0;
     const GLuint program = glf.CreateShaderProgramv(type, 1, &src);
     free(text);
     if (!program) {
         return 0;
     }
+    GlProgress pr;
+    progressBegin(&pr, NULL, gl_now_ns());
     for (;;) {
         GLint done = GL_FALSE;
         glf.GetProgramiv(program, GL_COMPLETION_STATUS_KHR, &done);
         if (done) {
             break;
         }
-        const uint64_t held = gl_now_ns() - t0;
-        if (limit && held >= limit) {
+        const uint64_t now = gl_now_ns();
+        const uint64_t idle = progressStep(&pr, NULL, now);
+        const uint64_t held = now - t0;
+        if (limit && idle >= limit) {
             glf.DeleteProgram(program);
-            gl_compile_abandon(name, held, "(the program deleted)");
+            abandonLine(name, held, idle, &pr,
+                        "the compile is abandoned (the program deleted), and OpenGL does not "
+                        "start");
+            gl_compile_stalled(name, held);
             return 0;
         }
-        gl_compile_tick(name, held, &said);
+        gl_compile_tick(name, held, idle, &pr, &said);
         SDL_DelayNS(2000000ull);
     }
     gl_compile_status(program, linked, log, logSize);
     return program;
 }
 
+/* a compile's time into the counts and its lines */
+static void noteTime(const char *name, uint64_t ns, uint64_t cpuNs, bool haveCpu,
+                     uint32_t planIndex)
+{
+    g_gl.compiles++;
+    g_gl.compileNs += ns;
+    g_gl.compileCpuNs += cpuNs;
+    if (ns > g_gl.compileLongestNs) {
+        g_gl.compileLongestNs = ns;
+        snprintf(g_gl.compileLongestName, sizeof(g_gl.compileLongestName), "%s", name);
+    }
+    if (ns >= GL_COMPILE_SLOW_NS || (planIndex && ns >= GL_COMPILE_NOTE_NS)) {
+        char cpu[64] = "";
+        if (haveCpu) {
+            snprintf(cpu, sizeof(cpu), "; the compile thread's CPU %.3f s", (double)cpuNs / 1e9);
+        }
+        char plan[48] = "";
+        if (planIndex) {
+            snprintf(plan, sizeof(plan), "; start-up shader %u", planIndex);
+        }
+        GL_LOG_DIRECT("shader %s: compiled in %.3f s%s%s", name, (double)ns / 1e9, cpu, plan);
+    }
+}
+
 GLuint gl_compile_program(GLenum type, char *text, const char *name, GLint *linked, char *log,
-                          size_t logSize)
+                          size_t logSize, uint32_t planIndex)
 {
     *linked = GL_FALSE;
     if (logSize > 0) {
@@ -434,33 +868,231 @@ GLuint gl_compile_program(GLenum type, char *text, const char *name, GLint *link
     }
     if (g_gl.compileStalled) {
         free(text); /* the device's start has failed already */
+        g_gl.notTried++;
         return 0;
     }
     const uint64_t t0 = gl_now_ns();
+    uint64_t cpuNs = 0;
+    bool haveCpu = false;
     GLuint program;
     if (g_gl.compiler) {
-        program = gl_compile_on_thread(g_gl.compiler, type, text, name, linked, log, logSize);
+        program =
+            gl_compile_on_thread(g_gl.compiler, type, text, name, linked, log, logSize, &cpuNs);
+        haveCpu = true;
     } else if (g_gl.parallelKhr) {
         program = gl_compile_polled(type, text, name, linked, log, logSize);
     } else {
+        uint64_t c0 = 0, c1 = 0;
+        haveCpu = gl_cpu_self_ns(&c0);
         const GLchar *src = text;
         program = glf.CreateShaderProgramv(type, 1, &src);
         free(text);
         if (program) {
             gl_compile_status(program, linked, log, logSize);
         }
+        haveCpu = haveCpu && gl_cpu_self_ns(&c1);
+        cpuNs = haveCpu ? c1 - c0 : 0u;
     }
     if (!g_gl.compileStalled) {
-        const uint64_t ns = gl_now_ns() - t0;
-        g_gl.compiles++;
-        g_gl.compileNs += ns;
-        if (ns > g_gl.compileLongestNs) {
-            g_gl.compileLongestNs = ns;
-            snprintf(g_gl.compileLongestName, sizeof(g_gl.compileLongestName), "%s", name);
-        }
-        if (ns >= GL_COMPILE_SLOW_NS) {
-            GL_LOG_DIRECT("shader %s: compiled in %.1f s", name, (double)ns / 1e9);
-        }
+        noteTime(name, gl_now_ns() - t0, cpuNs, haveCpu, planIndex);
     }
     return program;
+}
+
+/* ------------------------------------------------------- after the start */
+
+GlJob *gl_compile_later_post(GLenum type, char *text, const char *name)
+{
+    if (!g_gl.compiler || g_gl.compileStalled || g_gl.laterStalled || !s_lock) {
+        return NULL; /* compiled now, as before */
+    }
+    if (!g_gl.later) {
+        if (!SDL_IsMainThread()) {
+            return NULL;
+        }
+        const char *why = "?";
+        g_gl.later = gl_compile_thread_make(true, &why);
+        if (!g_gl.later) {
+            g_gl.laterStalled = true; /* not tried again this device */
+            GL_LOG_DIRECT("shaders after the start: no thread of their own (%s): each is "
+                          "compiled when it is made, as before",
+                          why);
+            return NULL;
+        }
+        GL_LOG_DIRECT("shaders after the start: a second compile thread (%s) takes the modules "
+                      "the renderer draws with only later (the VU program entries under the "
+                      "vertex pre-pass), in the order asked; a pipeline that needs one before it "
+                      "is ready waits for it",
+                      g_gl.later->noSurface   ? "without a surface"
+                      : g_gl.later->ownWindow ? "on a hidden 1x1 window of its own"
+                                              : "on the game's window");
+    }
+    GlJob *j = newJob(g_gl.later, type, text, name);
+    if (!j) {
+        return NULL;
+    }
+    SDL_LockMutex(s_lock);
+    postJob(g_gl.later, j);
+    SDL_UnlockMutex(s_lock);
+    g_gl.laterPosted++;
+    return j;
+}
+
+GLuint gl_compile_later_take(GlJob *j)
+{
+    const uint64_t t0 = gl_now_ns();
+    SDL_LockMutex(s_lock);
+    GlCompiler *c = g_gl.later;
+    const bool waits = j->state == GL_JOB_QUEUED || j->state == GL_JOB_RUNNING;
+    if (waits && j->state == GL_JOB_QUEUED) {
+        j->wanted = true;
+        if (c) {
+            SDL_BroadcastCondition(c->cond);
+        }
+    }
+    SDL_UnlockMutex(s_lock);
+    char name[sizeof(j->name)];
+    memcpy(name, j->name, sizeof(name));
+    if (waits && c) {
+        uint64_t held = 0;
+        if (!waitJob(c, j, t0, &held)) {
+            g_gl.later = NULL;
+            g_gl.laterStalled = true;
+            g_gl.laterFailed++;
+            return 0; /* j is the thread's (dropped) or freed */
+        }
+        g_gl.laterWaits++;
+        g_gl.laterWaitNs += held;
+        GL_LOG_DIRECT("shader %s: a pipeline waited %.2f s for its compile after the start (%s)",
+                      name, (double)held / 1e9,
+                      j->state == GL_JOB_DONE ? "made" : "its thread had stopped");
+    }
+    GLuint program = 0;
+    if (j->state == GL_JOB_DONE) {
+        program = j->program;
+        noteTime(name, j->endedNs - j->beganNs, j->cpuNs, true, 0u);
+        if (program && j->linked != GL_TRUE) {
+            char first[256];
+            firstLine(j->log, first, sizeof(first));
+            GL_LOG("shader %s: %s", name, first[0] ? first : "not linked");
+            glf.DeleteProgram(program);
+            program = 0;
+        }
+    } else {
+        GL_LOG("shader %s: not made (the after-the-start compile thread had stopped)", name);
+    }
+    if (!program) {
+        g_gl.laterFailed++;
+    } else {
+        g_gl.laterMade++;
+    }
+    free(j->text);
+    free(j);
+    return program;
+}
+
+void gl_compile_later_forget(GlJob *j)
+{
+    if (!j) {
+        return;
+    }
+    SDL_LockMutex(s_lock);
+    if (j->state == GL_JOB_QUEUED && j->owner) {
+        unlinkJob(j->owner, j);
+    } else if (j->state == GL_JOB_RUNNING) {
+        j->dropped = true; /* its thread frees it */
+        SDL_UnlockMutex(s_lock);
+        return;
+    }
+    SDL_UnlockMutex(s_lock);
+    if (j->state == GL_JOB_DONE && j->program && glf.DeleteProgram) {
+        glf.DeleteProgram(j->program);
+    }
+    free(j->text);
+    free(j);
+}
+
+/* rhi_shutdown: c's queued compiles dropped, the one running waited for
+   under the limit (then left), the thread ended and freed */
+static void gl_compile_stop(GlCompiler *c)
+{
+    const uint64_t t0 = gl_now_ns();
+    const uint64_t limit = g_gl.waits.limitNs;
+    uint64_t said = 0;
+    GlProgress pr;
+    SDL_LockMutex(s_lock);
+    c->quit = true;
+    failQueued(c);
+    SDL_BroadcastCondition(c->cond);
+    GlCpuThread thr = c->cpu;
+    SDL_UnlockMutex(s_lock);
+    progressBegin(&pr, &thr, t0);
+    SDL_LockMutex(s_lock);
+    while (!c->ended) {
+        (void)SDL_WaitConditionTimeout(c->cond, s_lock, GL_COMPILE_SLICE_MS);
+        if (c->ended) {
+            break;
+        }
+        const uint64_t now = gl_now_ns();
+        const uint64_t idle = progressStep(&pr, &thr, now);
+        GlJob *r = c->running;
+        char name[96];
+        snprintf(name, sizeof(name), "%s", r ? r->name : "?");
+        if (limit && idle >= limit) {
+            abandonLine(name, now - t0, idle, &pr,
+                        "left inside the driver as the device goes (its context, its window and "
+                        "the OpenGL library kept)");
+            giveUp(c, NULL); /* the running job stays its shader's: failed if it returns */
+            return;
+        }
+        SDL_UnlockMutex(s_lock);
+        if (now - t0 >= GL_COMPILE_SLOW_NS &&
+            (said == 0 || now - t0 - said >= GL_COMPILE_EVERY_NS)) {
+            said = now - t0;
+            GL_LOG_DIRECT("shaders: %s waited for before the device goes: %.1f s so far in the "
+                          "compile of %s (the compile thread's CPU %.1f s)",
+                          roleWords(c), (double)(now - t0) / 1e9, name,
+                          (double)gl_progress_thread_used(&pr) / 1e9);
+        }
+        if (g_gl.waits.pump) {
+            g_gl.waits.pump(g_gl.waits.ctx, "a shader compile", now - t0);
+        }
+        SDL_LockMutex(s_lock);
+    }
+    SDL_UnlockMutex(s_lock);
+    SDL_WaitThread(c->thread, NULL);
+    gl_compile_free(c); /* the thread released its context before it ended */
+}
+
+void gl_compile_shutdown(void)
+{
+    GlCompiler *c = g_gl.compiler;
+    if (g_gl.compiles || g_gl.compileStalled) {
+        char stalled[200] = "";
+        if (g_gl.compileStalled) {
+            snprintf(stalled, sizeof(stalled), "; %s given up on, %u not tried after it",
+                     g_gl.stalledName, g_gl.notTried);
+        }
+        GL_LOG("shaders: %u compiled in %.1f s (the compile thread's CPU %.1f s), the longest %s "
+               "%.0f ms%s%s",
+               g_gl.compiles, (double)g_gl.compileNs / 1e9, (double)g_gl.compileCpuNs / 1e9,
+               g_gl.compileLongestName[0] ? g_gl.compileLongestName : "?",
+               (double)g_gl.compileLongestNs / 1e6, c ? " (on the compile thread)" : "", stalled);
+    }
+    if (g_gl.laterPosted) {
+        GL_LOG("shaders after the start: %u queued, %u taken by a pipeline (%u waited for, %.1f s "
+               "in all), %u failed",
+               g_gl.laterPosted, g_gl.laterMade + g_gl.laterFailed, g_gl.laterWaits,
+               (double)g_gl.laterWaitNs / 1e9, g_gl.laterFailed);
+    }
+    if (g_gl.later) {
+        GlCompiler *l = g_gl.later;
+        g_gl.later = NULL;
+        gl_compile_stop(l);
+    }
+    if (c) {
+        g_gl.compiler = NULL;
+        gl_compile_stop(c);
+    }
+    rhi_gl_release_leftovers("the OpenGL device's end");
 }

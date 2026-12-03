@@ -91,6 +91,7 @@
 #include "rd_list_draws.h"
 #include "rd_native.h" /* rd__native_made_in_play */
 #include "rd_drawjoin.h"
+#include "rd_later.h" /* rd__later_count: OpenGL's merge builds after the start */
 #include "rd_internal.h"
 #include "rd_bench_pipes.h"  /* the rc bench's pipelines made again: the bind's turn */
 #include "rd_check_diag.h"   /* RdPipeOrigin: how each entry was made */
@@ -1945,12 +1946,13 @@ static RhiPipeline keepPipeline(const RdPipeKeyInt *k, RhiPipeline p, uint32_t a
                     merge);
         }
         /* PC port: a merge build the driver refused (Direct3D 11 compiles
-           it here; any backend under the fake) turns the merge off from the
-           next replay, so the plain builds draw what this key would have
-           (rd_replay_vu.c rd__vu_merge_fallback); a full pool is not the
-           build's fault */
+           it here, OpenGL one compiled after the start, rd_later.h; any
+           backend under the fake) turns the merge off from the next replay,
+           so the plain builds draw what this key would have (rd_replay_vu.c
+           rd__vu_merge_fallback); a full pool is not the build's fault */
         if (viaMerge && strstr(why, "pipeline pool") == NULL &&
-            (rhi_backend() == RHI_BACKEND_D3D11 || fakeMergeFail())) {
+            (rhi_backend() == RHI_BACKEND_D3D11 ||
+             (rhi_backend() == RHI_BACKEND_OPENGL && rd__later_count() > 0) || fakeMergeFail())) {
             rd__vu_merge_build_failed(vsName);
         }
         /* a failed entry where there is room (its own probe: a caller's

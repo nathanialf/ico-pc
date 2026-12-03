@@ -118,9 +118,13 @@ typedef struct GlSampler {
 } GlSampler;
 
 /* A separable program of one stage (glCreateShaderProgramv). */
+/* a module compiled after the start (RhiShaderDesc.later): its job on the
+ * after-the-start thread until the first pipeline that names it takes the
+ * program (gl_compile.c gl_compile_later_take; program 0 until then) */
 typedef struct GlShader {
     GLuint program;
     RhiShaderStage stage;
+    struct GlJob *job;
 } GlShader;
 
 typedef struct GlLayout {
@@ -333,6 +337,7 @@ typedef struct GlFrame {
 typedef struct GlStartScreen {
     uint32_t index, total, drawn;
     uint64_t startNs, lastNs, slowestNs;
+    uint64_t heldNs, idleNs; /* the compile in hand (gl_start_screen_wait) */
     bool noWaitDraws, ended, envRead, off;
 } GlStartScreen;
 
@@ -434,8 +439,18 @@ typedef struct GlState {
     bool compileStalled;
     char stalledName[96];
     uint32_t compiles;
-    uint64_t compileNs, compileLongestNs;
+    uint64_t compileNs, compileLongestNs, compileCpuNs;
     char compileLongestName[96];
+    /* the compiles asked for after a stalled one (none tried) */
+    uint32_t notTried;
+    /* the after-the-start compile thread (gl_compile_later_post), made at
+     * its first module; laterStalled: given up on or not made (the rest
+     * compiled when made); the modules queued, taken by a pipeline made or
+     * failed, the takes that waited and their time */
+    struct GlCompiler *later;
+    bool laterStalled;
+    uint32_t laterPosted, laterMade, laterFailed, laterWaits;
+    uint64_t laterWaitNs;
     /* the progress screen while the start-up set compiles (gl_start_screen.c) */
     GlStartScreen screen;
 } GlState;
@@ -557,7 +572,19 @@ GLenum gl_stencil_op(RhiStencilOp op);
 void gl_compile_init(void);
 void gl_compile_shutdown(void);
 GLuint gl_compile_program(GLenum type, char *text, const char *name, GLint *linked, char *log,
-                          size_t logSize);
+                          size_t logSize, uint32_t planIndex);
+/* After the start (RhiShaderDesc.later, gl_compile.c's header):
+ * gl_compile_later_post queues text (taken) on the after-the-start thread
+ * and returns its job, or NULL (no compile thread, a stalled start, not the
+ * window's thread at the first one: the caller compiles it now);
+ * gl_compile_later_take waits for the job's end where it has not ended
+ * (moved to the front of the queue; the same pump and limit), consumes the
+ * job and returns the linked program (0: failed, logged);
+ * gl_compile_later_forget consumes a job nobody will take (the shader
+ * destroyed, the device's end), its program deleted. */
+struct GlJob *gl_compile_later_post(GLenum type, char *text, const char *name);
+GLuint gl_compile_later_take(struct GlJob *job);
+void gl_compile_later_forget(struct GlJob *job);
 
 bool gl_swapchain_create(uint32_t w, uint32_t h, bool vsync);
 void gl_swapchain_destroy(void);
@@ -569,7 +596,9 @@ void gl_swapchain_destroy(void);
  * compile's wait slices (gl_compile.c); gl_start_screen_end at the device's
  * first command list or pipeline (the set's line; no screen after it). */
 void gl_start_screen_shader(uint32_t index, uint32_t total);
-void gl_start_screen_wait(void);
+/* heldNs: the compile in hand so far; idleNs: the time without progress in
+ * it (gl_cpu_clock.h), for the screen's second line */
+void gl_start_screen_wait(uint64_t heldNs, uint64_t idleNs);
 void gl_start_screen_end(void);
 /* gl_cmd.c: colour attachment 0's write mask opened through the command
  * code's raster cache (the start screen's clears of framebuffer 0) */

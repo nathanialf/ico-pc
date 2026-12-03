@@ -1765,6 +1765,21 @@ only when the Turnip package loaded and the mark carries trial or needed (`bones
   line, the run's last tick, no WATCHDOG, CRASH or FAILED (`backend_switch_window`, labels
   `platform` and `window`, run alone, 1500 s). It starts the game: the orchestrator's gate, not a
   package's.
+- `gl_compile_hold.cmake` (window build, the disc image and `xvfb-run`; skipped without either):
+  the same switch to OpenGL in an X server of its own (SDL's x11 driver, so the compile thread's
+  hidden window and context are real GLX ones), `watchdog = 60` (a 30 s compile limit), with
+  `ICO_GL_COMPILE_TEST_HOLD` holding `sprite_world_vs`. `gl_compile_hold_busy`: 40 s on the CPU,
+  past the limit in time but never without progress: a `compiling for` line past 30 s whose last
+  progress is the compile thread's CPU, both switches applied and kept, no `no progress` line.
+  `gl_compile_hold_blocked`: 50 s asleep: given up on at 30 s, the switch `FAILED (did not start;
+  running vulkan)` with the player's box not shown, the abandoned compile's return line and its
+  thread's `has ended` line (its context, window and library load released from the window's
+  pump on Vulkan). Both: no WATCHDOG or CRASH block, the run's last tick, exit 0 (labels
+  `platform` and `window`, run alone, 1500 s). The orchestrator's gate, as above.
+- `diag_libs_test.c`: the crash report's library table (`diag_libs.c`): a synthetic table's
+  `name+0xoffset (build ID ...)`, an address outside every library's code, the stack scan with the
+  program's range skipped and its limit, each library named once; then the system's table
+  (Linux, Android: `dl_iterate_phdr` finds the C library's `memcpy` and the program) (`diag_libs`).
 - `window_video_test.c`: fullscreen and mode requests on SDL's offscreen driver (`window_video`),
   Fullscreen holding the desktop's mode (its size and refresh rate) or no mode where the driver
   takes none, as `ico_window_video_desktop_mode` returns. The swapchain's

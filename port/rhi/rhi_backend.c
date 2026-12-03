@@ -9,6 +9,9 @@
 #include "rhi_traffic.h"
 #include "rhi_fold.h" /* the tests' command fold (ICO_RHI_FOLD) */
 #include "rhi_start_note.h"
+#ifdef ICO_RHI_HAVE_GL
+#include "gl/rhi_gl.h" /* rhi_gl_release_leftovers */
+#endif
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -67,6 +70,10 @@ static bool s_waitsOn;
    first rhi_begin_commands */
 static uint32_t s_planTotal, s_planMade;
 static bool s_planOpen;
+/* of s_planMade (the shaders asked for, which number them), those the
+   backend returned a handle for (issue 233: a stalled start's "29 of 116
+   made" counted the compiles refused at once) */
+static uint32_t s_planGot;
 
 static bool nameEq(const char *a, const char *b)
 {
@@ -267,9 +274,10 @@ bool rhi_init(const RhiDeviceDesc *desc)
         return true;
     }
     rhi_fold_setup(); /* the tests' command fold (ICO_RHI_FOLD, read once) */
+    rhi_release_leftovers();
     be()->set_adapter_wanted(s_adapterWanted);
     /* the renderer plans the new device's set */
-    s_planTotal = s_planMade = 0;
+    s_planTotal = s_planMade = s_planGot = 0;
     s_planOpen = false;
     if (desc && !desc->waits && s_waitsOn) {
         RhiDeviceDesc d = *desc;
@@ -312,7 +320,7 @@ void rhi_plan_shaders(uint32_t count)
 
 void rhi_plan_progress(uint32_t *made, uint32_t *total)
 {
-    *made = s_planOpen ? s_planMade : 0u;
+    *made = s_planOpen ? s_planGot : 0u;
     *total = s_planOpen ? (s_planMade > s_planTotal ? s_planMade : s_planTotal) : 0u;
 }
 
@@ -332,21 +340,34 @@ void rhi_plan_end(void)
     if (s_planMade != s_planTotal) {
         /* the count and rd__gpu_init's loops apart (rd_shader_plan.c):
            the screens counted wrong, nothing else */
-        fprintf(stderr, "rhi: the start-up shader set ended with %u made of the %u planned (%s)\n",
-                s_planMade, s_planTotal,
+        fprintf(stderr,
+                "rhi: the start-up shader set ended with %u asked for of the %u planned, %u made "
+                "(%s)\n",
+                s_planMade, s_planTotal, s_planGot,
                 s_planMade < s_planTotal
                     ? "the renderer's start stopped early, or the plan counted modules it did "
                       "not make"
                     : "the plan counted fewer than the renderer made");
     }
     s_planOpen = false;
-    s_planTotal = s_planMade = 0;
+    s_planTotal = s_planMade = s_planGot = 0;
     noteMade(); /* the window's line for the set's end (rhi_plan_progress 0 and 0) */
+}
+
+void rhi_release_leftovers(void)
+{
+#ifdef ICO_RHI_HAVE_GL
+    rhi_gl_release_leftovers(NULL);
+#endif
 }
 
 void rhi_shutdown(void)
 {
     RHI_GUARD();
+    /* before any backend's end (issue 233: the crash at close was inside
+       the Vulkan driver's swapchain destroy, a failed OpenGL start's compile
+       context still alive on the same X connection) */
+    rhi_release_leftovers();
     be()->shutdown();
     rhi_traffic_forget(); /* the handles were the device's */
     s_up = false;
@@ -533,6 +554,7 @@ RhiShader rhi_create_shader(const RhiShaderDesc *desc)
         d.planIndex = ++s_planMade;
         d.planTotal = s_planMade > s_planTotal ? s_planMade : s_planTotal;
         s = be()->create_shader(&d);
+        s_planGot += s.id != 0;
     } else {
         s = be()->create_shader(desc);
     }

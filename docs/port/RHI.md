@@ -1369,10 +1369,12 @@ decided; `rd_init` ends the set after `rd__gpu_init` (`rhi_plan_end`), and the f
 `rhi_begin_commands` ends one left open. While it is open the dispatcher numbers each
 `rhi_create_shader` (`RhiShaderDesc.planIndex` from 1, `planTotal` the count so far, never below
 the number made) for the backend's progress screen (OpenGL's, below), and `rhi_plan_progress`
-gives the window's made hook the count (its `window: shaders:` steps, [DISPLAY.md](DISPLAY.md)).
-The end calls the made hook once more with the count at 0 and 0. A count apart from the number made
-writes `rhi: the start-up shader set ended with N made of the M planned (...)`: only the screens
-counted wrong.
+gives the window's made hook the count of shaders the backend returned a handle for (its
+`window: shaders:` steps, [DISPLAY.md](DISPLAY.md)); a shader asked for and refused is not counted
+as made (a log once read "29 of 116 made" with 4 compiled: the count was of those asked for). The
+end calls the made hook once more with the count at 0 and 0. A count apart from the number planned
+writes `rhi: the start-up shader set ended with N asked for of the M planned, K made (...)`: the
+renderer's start stopped early, or the screens counted wrong.
 
 ### Choosing the device
 
@@ -2326,78 +2328,11 @@ commands queued with it but may hand its name out again at once, and a bind grou
 the frame holds names. `rhi_readback_texture` waits with `glFinish` and reads level 0 through a
 scratch framebuffer with `glReadPixels` (depth as 32-bit floats), the rows from the top.
 
-**Shader compiles** (`port/rhi/gl/gl_compile.c`). OpenGL compiles a program on the thread that asks
-for it, inside `glCreateShaderProgramv` (or at the link status read after it), so a driver that
-takes long holds that thread: Options > Graphics > Apply to OpenGL on an RTX 3090 (driver 610.88)
-left the window's thread inside NVIDIA's GLSL compiler on `sprite_aa1_ps`, the window black and
-"Not Responding" (a Task Manager dump; the whole switch is in [PLATFORM.md](PLATFORM.md#the-renderer-switched-from-the-menu)). With
-the window's [wait hooks](#wait-hooks) the compiles move to a thread of their own:
-
-- At `rhi_init`'s end (`gl_compile_init`) a second context is made with
-  `SDL_GL_SHARE_WITH_CURRENT_CONTEXT` (the device's share group, so a program it makes is the
-  device's) and the device's context made current again at once; a thread `ico_gl_compile` makes
-  the new one current without a surface where SDL allows it (EGL with
-  `KHR_surfaceless_context`) and on the game's window otherwise (WGL, GLX: a drawable may be current
-  in two contexts on two threads). The thread keeps its own copies of the five entry points it
-  calls (`rhi_shutdown` clears `glf`). Its context current within 5 s, or the thread is left.
-- `rhi_create_shader` hands it the text (`gl_compile_program`); the thread makes the program, reads
-  its link status and its log, and calls `glFinish` so the program is complete before the device's
-  context uses it. The calling thread waits in 50 ms slices with the hooks' pump between them.
-- One compile is held to `limitNs`. Past it the compile is abandoned: the thread stays inside the
-  driver (a thread blocked in a driver call cannot be stopped safely), its context and state block
-  are never freed, the thread is detached, and the OpenGL library is loaded once more
-  (`SDL_GL_LoadLibrary`: SDL unloads it with the last OpenGL window, which would unmap the code the
-  thread runs in), all for the rest of the run. Should the compile return later the thread deletes
-  the program, logs it and ends. The device's start fails: every later compile returns no program
-  at once, `rd_init` fails, and the switch goes back with a box naming the shader.
-- Without a thread (`ICO_GL_COMPILE_THREAD=0`, or no shared context) and with
-  `KHR_parallel_shader_compile` or `ARB_parallel_shader_compile`, `glMaxShaderCompilerThreadsKHR`
-  is set to the driver's choice and the calling thread polls `GL_COMPLETION_STATUS_KHR` with the
-  same pump and limit (the program deleted past it); a driver that compiles inside
-  `glCreateShaderProgramv` anyway still holds the thread. Without either the compile blocks.
-
-Lines (written at once): `rhi_gl: shaders: compiled on a thread of their own (a context of the
-same share group, without a surface|on the window); the window takes its events meanwhile; one
-compile may take N s (the GPU hang limit|no limit), past it OpenGL does not start`, or `rhi_gl:
-shaders: no compile thread (<why>); the driver's parallel compile ... is polled ...|each compile
-blocks the window until it returns`; `rhi_gl: shader <name>: compiling for 2.0 s (the window takes
-its events meanwhile; the limit N s)` once a compile; `rhi_gl: shader <name>: compiled in N s` at
-2 s or more; `rhi_gl: shader <name>: the graphics driver has compiled it for N s, past the limit of
-N s (the GPU hang limit): the compile is abandoned on its thread (left inside the driver; its
-context and the OpenGL library are kept for the rest of the run), and OpenGL does not start`;
-`rhi_gl: shader <name>: not made (the driver stalled compiling <name>; OpenGL does not start)` (the
-first 8, then every 100th); `rhi_gl: the abandoned compile of <name> returned after N s; its thread
-ends`; at `rhi_shutdown` `rhi_gl: shaders: N compiled in N s, the longest <name> N ms (on the
-compile thread)`. Not verified on NVIDIA (nothing here runs on it); the window build's switch test
-runs the thread on llvmpipe ([TESTING_PROGRAMS.md](TESTING_PROGRAMS.md)).
-
-**The start screen** (`port/rhi/gl/gl_start_screen.c`). A report: the switch to OpenGL on
-an RTX 3090 finished after a long while (NVIDIA's compiler is slow on the set, not stuck), the
-window black for the whole compile, which reads as a hang. The renderer's "Preparing graphics"
-screen draws with its own shaders and pipelines (`sprite_ui_vs`, `sprite_ps`, `font_ps`), which are
-among those being made, and a frame needs the rest of `rd_init`, so the backend draws one of its own
-with no shader: the window's framebuffer 0 cleared black, the bar of the renderer's screen at its
-place on the 4:3 layout grid (120..520 x 250..266) in its frame, track and fill colours, and the
-line `Preparing graphics for OpenGL: N of M shaders` above it in 5 x 7 block letters, every shape a
-scissored `glClearBufferfv` (the scissor box kept, the colour mask opened through the command code's
-cache, framebuffer 0 left bound as the present leaves it), then `SDL_GL_SwapWindow`. N is the set's
-shaders made, M its size (the dispatcher's numbering above). Drawn when a shader of the set begins
-and between the compile's 50 ms slices, the first after 250 ms of the set, then at most every
-100 ms (the renderer's screen's timing); only with the hooks set, a surface, no stalled compile,
-and before the first command list or pipeline (`gl_start_screen_end`). A draw during a compile that
-takes 250 ms or more (a driver whose clear waits for the compile on the other context) turns the
-draws during compiles off for the rest of the set, so the pump keeps running; between compiles the
-screen still moves. Without a compile thread or the parallel poll it moves between compiles only.
-`ICO_GL_START_SCREEN=0` turns it off. Lines (direct): `rhi_gl: start screen: drawn after N s at
-shader N of M (WxH; scissored clears, no shader: ...); then every 0.1 s at most, between compiles
-and during one|between compiles only (each compile blocks the window)`; `rhi_gl: start screen: a
-draw during the compile of shader N took N s (the driver held it for the compile): drawn between
-compiles only for the rest of the set`; `rhi_gl: start screen: over at shader N of M after N s, N
-screens drawn (the slowest N ms[, between compiles only after a slow one]); the renderer's own
-screen from here on`; or `rhi_gl: start screen: not drawn (N shaders in N s: under 0.25 s, or no
-window to draw in)`; `rhi_gl: start screen: off (ICO_GL_START_SCREEN=0) ...`. Not verified on any
-hardware: whether a clear and a swap on the device's context during a compile on the shared
-context waits on NVIDIA or Windows drivers is what the slow-draw line would show.
+**Shader compiles and the start screen** are in [RHI_GL_COMPILES.md](RHI_GL_COMPILES.md): the
+compile thread on a context of its own (`port/rhi/gl/gl_compile.c`), the limit that follows the
+compile's progress (`gl_cpu_clock.c`), the modules compiled after the start
+(`port/render/rd_later.c`), an abandoned compile's end, the tests' hold, the lines, and the
+backend's own "Preparing graphics for OpenGL" screen (`gl_start_screen.c`).
 
 **Frames** (`gl_device.c`). Command lists execute while they are recorded; `rhi_submit` places the
 slot's fence (`gl_frame_fence`: `glFenceSync`, then `glFlush`). `rhi_wait_frame` moves to the next

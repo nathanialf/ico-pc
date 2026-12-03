@@ -143,6 +143,19 @@ if(ICO_RUN_TESTS)
     add_test(NAME rhi_gl_sync_wait COMMAND rhi_gl_sync_wait_test)
 endif()
 
+# --- The OpenGL compile wait's CPU clocks (CPU only, every target) -----------
+# gl/gl_cpu_clock.c: the rule that gives up on a compile only after the GPU
+# hang limit without progress (the compile thread's CPU clock, else the
+# process's other threads; issue 233), on made-up clocks, then the real
+# clocks of a spinning and a sleeping thread (rhi_gl_cpu_clock_test.c).
+add_executable(rhi_gl_cpu_clock_test test/rhi_gl_cpu_clock_test.c gl/gl_cpu_clock.c)
+target_include_directories(rhi_gl_cpu_clock_test PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
+target_compile_options(rhi_gl_cpu_clock_test PRIVATE ${ICO_SEMANTIC_OPTIONS} ${ICO_PORT_WARNINGS})
+target_link_libraries(rhi_gl_cpu_clock_test PRIVATE Threads::Threads)
+if(ICO_RUN_TESTS)
+    add_test(NAME rhi_gl_cpu_clock COMMAND rhi_gl_cpu_clock_test)
+endif()
+
 # --- The driver version text (CPU only, every target) -----------------------
 # rhi_driver_version.c: a Vulkan driverVersion as the vendor writes it (the
 # adapter line of vk_device.c).
@@ -508,6 +521,7 @@ if(_ico_have_gl)
         rhi_bind_cache.c
         gl/gl_cmd.c
         gl/gl_compile.c
+        gl/gl_cpu_clock.c
         gl/gl_device.c
         gl/gl_glsl.c
         gl/gl_loader.c

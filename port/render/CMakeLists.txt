@@ -235,6 +235,7 @@ add_library(ico_render STATIC
     rd_why_fake.c # the why steps' planted faults (the tests' ICO_RD_WHY_FAKE) and upload note
     rd_replay_tiler.c # the replay's tiler passes: DATE through the stencil bit, the blur fold
     rd_replay_vu.c # the replay's VU draws
+    rd_later.c # the VU program entries compiled after the start on OpenGL (issue 233)
     rd_vuprepass_selftest.c # the VU vertex pre-pass's start-up check on the device
     rd_vu_record.c # the VU record's write: render targets and copies, or vertex stores
     rd_vu_rec_sink.c # the store passes' throwaway target
@@ -662,6 +663,19 @@ foreach(_t rd_alpha_plan rd_fx_frame rd_vu_frac rd_fades_fold rd_vis rd_vis_hiz)
                                "${CMAKE_SOURCE_DIR}/port/shaders")
     target_link_libraries(${_t}_test PRIVATE ico_render)
 endforeach()
+
+# rd_later_test: which VU modules OpenGL compiles after the start (rd_later.c,
+# issue 233), CPU only, rd_later.c alone with stubs for the three calls it
+# makes outside itself (no renderer linked): the rule over every vertex
+# shader and merge build, and a start's count on OpenGL with the pre-pass
+# asked for (14), with the merge off, with the pre-pass off and on Vulkan.
+add_executable(rd_later_test test/rd_later_test.c rd_later.c)
+target_compile_options(rd_later_test PRIVATE ${ICO_SEMANTIC_OPTIONS} ${ICO_PORT_WARNINGS})
+target_include_directories(rd_later_test PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}"
+                           "${CMAKE_SOURCE_DIR}/port/rhi")
+if(ICO_RUN_TESTS)
+    add_test(NAME rd_later COMMAND rd_later_test)
+endif()
 
 # rd_boot_present_test: a saved start-up (rd-NNNNN.rddump, dump_every=1)
 # through the window's present path in order, several presents a tick, each

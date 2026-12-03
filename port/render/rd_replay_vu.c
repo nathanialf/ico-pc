@@ -9,6 +9,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include "../core/region.h" /* ico_region: the June 2001 demo draws its own VU programs */
+#include "rd_later.h"       /* the merge builds compiled after the start (OpenGL) */
 #include "rd_internal.h"
 #include "rd_arena_guard.h"
 #include "rd_why_fake.h"
@@ -4398,6 +4399,18 @@ void rd_set_vu_prepass_off(const char *reason)
     snprintf(s_preHostWhy, sizeof(s_preHostWhy), "%s", reason != NULL ? reason : "");
 }
 
+bool rd__vu_prepass_maybe(const RhiLimits *lim)
+{
+    /* rd__vu_prepass_init's reasons known before the device's shaders (the
+       colour-target bound and the self-test come later: rd_later.h) */
+    const char *env = getenv("ICO_RD_VU_PREPASS");
+    const bool forced = env && strcmp(env, "on") == 0;
+    if (s_preHostWhy[0] != '\0' || (env && strcmp(env, "0") == 0)) {
+        return false;
+    }
+    return !(lim && (lim->vuPrepassOff || lim->vuPrepassLoss) && !forced);
+}
+
 bool rd_vu_prepass_on(void)
 {
     return g_rd.vuPrepass;
@@ -4596,7 +4609,9 @@ static void vuMergeInit(void)
             const uint8_t v = kMergeVs[i];
             char name[64];
             rd__vu_merge_name(v, v != RD_VS_VU_MAIN && g_rd.vuFallbackPlain, name, sizeof(name));
+            rd__later_begin(rd__vs_name(v), true); /* OpenGL: after the start (rd_later.h) */
             g_rd.vsMerge[v] = rd__make_shader(name);
+            rd__later_end();
             if (!g_rd.vsMerge[v].id) {
                 snprintf(s_mergeWhy, sizeof(s_mergeWhy),
                          "off (%s could not be made): one GPU draw a VU draw", name);

@@ -74,6 +74,7 @@ static bool s_force;
    "sprite_aa1_ps", "" none) and how long it had held */
 static char s_stalled[128];
 static double s_stalledS;
+static bool selftestOn(void); /* [dev] backend_switch_test drives this run */
 
 /* the start's choice (ico_window_switch_started), Keep's after it: the
    crash and loss steps' explicit flag and backend for a switch back; and
@@ -281,9 +282,15 @@ int ico_window_switch_backend(const char *name, const char *adapter, int trial)
                     "window: Graphics API %s: the driver stalled compiling %s; the box "
                     "says so\n",
                     name, s_stalled);
-            ico_diag_watchdog_pause(1);
-            SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_WARNING, "ICO PC", text, NULL);
-            ico_diag_watchdog_pause(0);
+            if (selftestOn()) {
+                /* the switch test's run (gl_compile_hold.cmake): no one to
+                   close a box; its own lines say how the switch went */
+                fprintf(stderr, "window: backend switch test: the box not shown\n");
+            } else {
+                ico_diag_watchdog_pause(1);
+                SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_WARNING, "ICO PC", text, NULL);
+                ico_diag_watchdog_pause(0);
+            }
         }
         return -1;
     }
@@ -313,6 +320,12 @@ static struct {
     Uint64 t0;
     char refused[64];
 } s_st;
+
+/* [dev] backend_switch_test drives this run */
+static bool selftestOn(void)
+{
+    return s_st.inited && s_st.list[0] != '\0';
+}
 
 static void selftestPoll(void)
 {
@@ -397,6 +410,10 @@ int ico_window_switch_pump(void)
 {
     char want[16], old[16], wantAdapter[256], oldAdapter[256];
 
+    /* a compile thread a failed OpenGL start left that has since ended:
+       its context, window and library load released here, on the window's
+       thread (rhi.h rhi_release_leftovers; issue 233) */
+    rhi_release_leftovers();
     selftestPoll();
     if (s_sw.want[0] == '\0') {
         return 0;

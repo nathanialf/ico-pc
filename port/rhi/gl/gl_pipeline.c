@@ -261,6 +261,23 @@ static RhiPipeline gl_pipe_create(const RhiPipelineDesc *d, float *ms)
         gl_pipe_failed(GL_NO_ERROR);
         return out;
     }
+    /* a module compiled after the start (RhiShaderDesc.later): taken here,
+       waited for where its compile has not ended (gl_compile.c) */
+    GlShader *const stages[2] = {vs, fs};
+    for (int i = 0; i < 2; i++) {
+        if (stages[i] && stages[i]->job) {
+            struct GlJob *job = stages[i]->job;
+            stages[i]->job = NULL;
+            stages[i]->program = gl_compile_later_take(job);
+        }
+        if (stages[i] && !stages[i]->program) {
+            GL_LOG("pipeline %s: its %s shader was not made after the start (the line above says "
+                   "why)",
+                   name, i == 0 ? "vertex" : "fragment");
+            gl_pipe_failed(GL_NO_ERROR);
+            return out;
+        }
+    }
     GlPipeline *p = NULL;
     const uint32_t id = d3dp_pool_alloc(&g_gl.pipelines, (void **)&p);
     if (!id) {

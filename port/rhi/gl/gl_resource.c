@@ -630,19 +630,43 @@ RhiShader rhi_create_shader(const RhiShaderDesc *desc)
                       name, el ? exts : "none");
     }
     const GLenum type = desc->stage == RHI_STAGE_VERTEX ? GL_VERTEX_SHADER : GL_FRAGMENT_SHADER;
+    /* one the caller draws with only later: queued on the after-the-start
+       thread, the handle returned at once (gl_compile.c; NULL: compiled
+       now, as any other) */
+    if (desc->later) {
+        struct GlJob *job = gl_compile_later_post(type, text, name);
+        if (job) {
+            GlShader *s = NULL;
+            const uint32_t id = d3dp_pool_alloc(&g_gl.shaders, (void **)&s);
+            if (!id) {
+                GL_LOG("shader pool full (%u)", g_gl.shaders.cap);
+                gl_compile_later_forget(job);
+                return out;
+            }
+            s->program = 0;
+            s->stage = desc->stage;
+            s->job = job;
+            out.id = id;
+            return out;
+        }
+    }
     /* one of the start-up set: the progress screen (gl_start_screen.c) */
     gl_start_screen_shader(desc->planIndex, desc->planTotal);
     /* on the compile thread when the window set its wait hooks, held to
      * their limit (gl_compile.c); text is taken */
     GLint linked = GL_FALSE;
     char log[2048];
-    const GLuint program = gl_compile_program(type, text, name, &linked, log, sizeof(log));
+    const GLuint program =
+        gl_compile_program(type, text, name, &linked, log, sizeof(log), desc->planIndex);
     if (!program || linked != GL_TRUE) {
         if (g_gl.compileStalled && !program) {
-            if (gl_log_rate(&s_failures)) {
-                GL_LOG("shader %s: not made (the driver stalled compiling %s; OpenGL does not "
+            /* the one given up on says so; the rest are not tried, counted
+               in the summary's "M not tried after it" (gl_compile.c), not a
+               line each (issue 233's log: 111 lines) */
+            if (strcmp(name, g_gl.stalledName) == 0) {
+                GL_LOG("shader %s: not made (the driver stalled compiling it; OpenGL does not "
                        "start)",
-                       name, g_gl.stalledName);
+                       name);
             }
             return out;
         }
@@ -668,6 +692,7 @@ RhiShader rhi_create_shader(const RhiShaderDesc *desc)
     }
     s->program = program;
     s->stage = desc->stage;
+    s->job = NULL;
     gl_label(GL_PROGRAM, program, desc->debugName);
     out.id = id;
     return out;
@@ -679,8 +704,16 @@ void rhi_destroy_shader(RhiShader h)
     if (!s) {
         return;
     }
+    if (s->job) {
+        /* never taken by a pipeline: its compile dropped or its program
+           deleted (gl_compile.c) */
+        gl_compile_later_forget(s->job);
+        s->job = NULL;
+    }
     /* a program pipeline made with it may still be in use this frame */
-    gl_defer(GL_GARBAGE_PROGRAM, s->program);
+    if (s->program) {
+        gl_defer(GL_GARBAGE_PROGRAM, s->program);
+    }
     d3dp_pool_release(&g_gl.shaders, h.id);
 }
 
@@ -1069,6 +1102,10 @@ void gl_release_all_objects(void)
     }
     for (uint32_t i = 0; i < g_gl.shaders.next; i++) {
         GlShader *s = d3dp_pool_at(&g_gl.shaders, i);
+        if (s && s->job) {
+            gl_compile_later_forget(s->job); /* one still running is left to its thread */
+            s->job = NULL;
+        }
         if (s && s->program) {
             glf.DeleteProgram(s->program);
         }
