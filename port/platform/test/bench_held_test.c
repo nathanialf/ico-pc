@@ -97,6 +97,19 @@ static int feed(IcoHeld *h, int stage, uint32_t *frame, int n, double gpu, int c
     return arms;
 }
 
+/* every slot's held bytes freed (the store has no call that lets them all
+   go: play writes or replaces each; a test that begins the store again or
+   ends gives its copies back, which LeakSanitizer otherwise reports: asan's
+   CI shard, 2026-12-03, 224 bytes in 17 copies of take() and slots()) */
+static void release(IcoHeld *h)
+{
+    for (int i = 0; i < ICO_HELD_SLOTS; i++) {
+        if (h->slot[i].bytes != NULL) {
+            ico_held_saved(h, i);
+        }
+    }
+}
+
 /* the pump's copy: the arm into its stage's slot (bytes malloc'd) */
 static int take(IcoHeld *h, uint32_t frameCopied, uint32_t newest, size_t len)
 {
@@ -176,6 +189,7 @@ static void worst(void)
     CHECK(feed(&h, 42, &f, ICO_HELD_SETTLE - 1, 80.0, 1) == 0 &&
               ico_held_see(&h, 42, 1, f++, 80.0) == 1 && h.armStage == 42,
           "the new stage armed after its own settle");
+    release(&h);
 }
 
 static void slots(void)
@@ -208,6 +222,7 @@ static void slots(void)
               strstr(why, "all 16 slots") != NULL,
           "all slots in use (%s)", why);
     /* the byte bound */
+    release(&h);
     ico_held_init(&h);
     h.armStage = 1;
     CHECK(take(&h, 1, 1, 60u << 20) >= 0, "60 MB");
@@ -225,6 +240,7 @@ static void slots(void)
     CHECK(ico_held_slot_for(&h, ICO_HELD_WORST, 3, 64u << 20, why, sizeof(why)) == 2,
           "then 64 MB more fits");
     ico_held_saved(&h, 1);
+    release(&h);
 }
 
 static void moments_due(void)
