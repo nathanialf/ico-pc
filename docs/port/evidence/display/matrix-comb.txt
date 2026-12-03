@@ -1,0 +1,12 @@
+frame-20261109-174623-present.png 1920x1080 cols 0..768: column high-pass std 0.914 levels; 8 GS texels = 22.5 px; comb score 0.125
+A-p7.png 2560x1440 cols 0..1024: column high-pass std 0.132 levels; 8 GS texels = 30.0 px; comb score -0.025
+B64-p63.png 2560x1440 cols 0..1024: column high-pass std 0.118 levels; 8 GS texels = 30.0 px; comb score -0.018
+C8.png 2560x1440 cols 0..1024: column high-pass std 0.134 levels; 8 GS texels = 30.0 px; comb score -0.030
+Dbl.png 2560x1440 cols 0..1024: column high-pass std 0.137 levels; 8 GS texels = 30.0 px; comb score -0.027
+Eq0-p7.png 2560x1440 cols 0..1024: column high-pass std 0.128 levels; 8 GS texels = 30.0 px; comb score -0.020
+Fnat-p7.png 2560x1440 cols 0..1024: column high-pass std 0.132 levels; 8 GS texels = 30.0 px; comb score -0.027
+Gnows-p7.png 2560x1440 cols 0..1024: column high-pass std 0.132 levels; 8 GS texels = 30.0 px; comb score -0.025
+H1080-p7.png 1920x1080 cols 0..768: column high-pass std 0.130 levels; 8 GS texels = 22.5 px; comb score -0.019
+Inofsr.png 2560x1440 cols 0..1024: column high-pass std 0.140 levels; 8 GS texels = 30.0 px; comb score -0.024
+Jinplace-p7.png 2560x1440 cols 0..1024: column high-pass std 0.132 levels; 8 GS texels = 30.0 px; comb score -0.025
+Kscene.png 2560x1440 cols 0..1024: column high-pass std 0.137 levels; 8 GS texels = 30.0 px; comb score -0.033

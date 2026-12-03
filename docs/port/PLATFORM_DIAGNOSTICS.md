@@ -1591,7 +1591,7 @@ lines added beside them for issues 179 and 123:
   wait is made again. The witness's price: a driver whose present returns at its own picture's
   end always leaves the picture before finished at the next call, so it is never counted and
   never decides (the rule stays off there). Read from the timeline counter at the call's start and return instead, the
-  samples of the Mali-G52's log in `build-host/tmp/v01113/evidence/179` were never counted (no
+  samples of the Mali-G52's log (issue 179's report, not in the repository) were never counted (no
   verdict line); its stall line 562 shows the shape the class is for: a 140.3 ms call that ended
   at the picture before's signal, its own work 91 ms later. The owner's Pixel (0.6 ms calls) never
   counts a sample but the rare long call; the counts are a window of 256 timed presents, and one

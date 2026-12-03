@@ -12,7 +12,7 @@
  * part's middle follows the straight line between its two ticks, as an
  * element-wise blend has it, and the turn is blended about it.  A skinned
  * mesh's pivots were made again at every present (0.12 ms a present on
- * lavapipe on the rc10 phone dump, build-host/tmp/v098/evidence/rscan/):
+ * lavapipe on the rc10 phone dump, measured in v0.10.0):
  * they are kept per (mesh, serial, stream, vertex count) across presents
  * and ticks; a record with no serial (a test's own) is made again at every
  * present, as before.

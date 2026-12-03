@@ -931,7 +931,7 @@ this the rule planned the post at the picture in progress's typical whole job, a
 slots' wait ahead (`rd_thread.c` `slotAhead`: a picture's job ends by waiting for the next
 picture's frame slot, the GPU's end of the picture before it) that job is the GPU's time when the
 GPU is full and the reads alone when a hold drained it: on the owner's Pixel 10 Pro Fold in the
-opening (its log in `build-host/tmp/v0115/evidence/`, the second one of the day; 120 Hz, vsync
+opening (its log, not in the repository, the second one of the day; 120 Hz, vsync
 off, uncapped, a GPU of 20.5-22.7 ms a picture) the typical job
 was 19-23 ms, a picture was planned to start 2.9 ms past the next step's due time where the
 pipe's fence said its slot was free 3.7 ms before it (that log's :814), and the presents ran up
@@ -1921,7 +1921,8 @@ phase (`fog_lut.hlsl`) stays at 0 while the scene is jittered (`rd_jitter.c rd__
 line when it acts).
 
 **Issue 203's lines** (a GTX 1660, FSR 3.1 Quality at 2560x1440; the reporter's present
-picture measured, `build-host/tmp/v0112/evidence/203/lines-work/`): dark columns exactly vertical
+picture measured with `docs/port/evidence/display/` (`slant.py`, `comb.py`; the outputs
+`reporter-*.txt`; the picture is not in the repository)): dark columns exactly vertical
 on the screen (the column profiles of 60-row bands align at shift 0 with correlation 0.84 to 0.97
 from the horizon to the grass), over the sea and the fogged cliff foot, absent where the sun's haze
 is. Their spacing doubles at 1/16, 1/8 and 1/4 of the picture's width (about 4, 8, 15.5 and 31

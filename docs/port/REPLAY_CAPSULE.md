@@ -62,13 +62,15 @@ checkpoints at a room's start fall in the stage change's anchor.
 The anchor is the same copy a save makes (`copy_live`), on the host loop's thread. The
 save-state code has no way to copy from a consistent picture of memory on a worker: the copy is
 the snapshot, and the game must be stopped while it is taken. These figures come from the
-`state: saved slot` lines of real logs, where each copy goes into new buffers:
+`state: saved slot` lines of real logs (the line's `copy N ms`), where each copy goes into new
+buffers; the logs, a state round trip on the maintainer's desktop and two reporters', are not in
+the repository:
 
 | device | copy on the host loop's thread |
 | --- | --- |
-| a Linux x64 desktop (`build-host/tmp/v096/evidence/state-roundtrip/logs/ico-pc.log`) | 22.1 ms |
-| Windows x64, GeForce GTX 1660 (`build-host/tmp/v0111/evidence/203/report-v0105/ico-pc-previous.log`) | 24.0 ms |
-| an Android phone, Adreno (`build-host/tmp/v01117/evidence/184/ico-pc.log`) | 263.9 ms |
+| a Linux x64 desktop (the state round trip) | 22.1 ms |
+| Windows x64, GeForce GTX 1660 (issue 203's report) | 24.0 ms |
+| an Android phone, Adreno (issue 184's report) | 263.9 ms |
 
 Phones take no anchor state (above), so only the desktop figures apply to anchors.
 

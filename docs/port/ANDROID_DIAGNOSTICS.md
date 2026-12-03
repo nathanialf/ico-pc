@@ -2036,8 +2036,8 @@ finished nothing, did it not begin the stalled replay, or did it run part of it,
 again? The second is the driver's reset and replay of the work in flight that the section above
 ranks first; the first puts the cause outside the replay. Each answer is a line of its own.
 
-What the two reporter logs settle (build-host/tmp/v0113/evidence/123/ico-pc-20261110.log, the latest;
-build-host/tmp/v0112/evidence/123/ico-pc-v0111.log, the run before):
+What the two reporter logs settle (the latest, of 2026-11-10, and the run before it; the logs are
+not in the repository, the numbers below are quoted from them):
 
 - **Nothing in the stalled replay's own work differs from its neighbours'.** Every one of the eight
   stalls (785, 1572, 2021, 3097, 3242, 5289, 5639; the run before's 2994) is in stage 12, and each stalled
