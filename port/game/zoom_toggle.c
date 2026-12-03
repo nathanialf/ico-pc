@@ -5,6 +5,8 @@
  */
 #include "zoom_toggle.h"
 
+#include <stdio.h>
+
 #include "options.h"
 #include "../platform/state_port.h"
 #include "../platform/state_registry.h"
@@ -58,6 +60,18 @@ int ico_zoom_held(int held, int override, int live, int source, int mode)
 int ico_zoom_wanted(int held)
 {
     return ico_opt_zoom_type() == ICO_ZOOM_TOGGLE ? s_zoom.latch : held;
+}
+
+int ico_zoom_cut(int zoom, int base)
+{
+    const int wanted =
+        ico_opt_zoom_type() == ICO_ZOOM_TOGGLE ? s_zoom.latch != 0 : s_zoom.prev != 0;
+
+    if (!ico_opt_zoom_keep_on_cut() || s_zoom.source != ICO_ZOOM_SRC_LOOK || !wanted) {
+        return base;
+    }
+    fprintf(stderr, "camera: zoom kept at a shot change (%d, none is %d)\n", zoom, base);
+    return zoom;
 }
 
 void ico_zoom_drop(void)

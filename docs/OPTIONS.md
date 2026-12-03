@@ -695,13 +695,22 @@ Options > Gameplay > Cutscenes:
   during cutscenes. Achievements stay on. The North American disc, the August
   2001 preview and the June 2001 demo have no look-around in cutscenes, so
   there it changes nothing, and the line under it says so.
+- **Keep zoom between shots:** in a cutscene, the camera stays zoomed in when
+  the scene cuts to the next shot, as long as you are holding R2 (or turned
+  the zoom on with Zoom type **Toggle**). Off, as the game shipped, the zoom
+  goes back out at every new shot and comes in again while you hold R2.
+  It is only on the European, Japanese, Korean and Asian discs: on the North
+  American disc and the 2001 previews the camera cannot be moved in cutscenes
+  and the zoom is never sent back out at a cut, so the row is not there. It
+  does nothing while **No cutscene look-around** is on. Achievements stay on.
 - **Ignore cutscene cameras:** the game's cutscene cameras are not used.
   Cutscenes can look wrong, and the game may show places it never meant you to
   see. Switches achievements off.
 
 The Light sword colour, Stick, chain and cutscene rows, and the Debug menu
 under [Developer mode](#developer-mode), are kept in `config.toml`, under the
-heading `[variants]`. A journey's difficulty rows are not: they are kept with
+heading `[variants]` (Skip the opening and Keep zoom between shots under
+`[gameplay]`). A journey's difficulty rows are not: they are kept with
 the save ([Difficulty](#difficulty)).
 
 ## Difficulty

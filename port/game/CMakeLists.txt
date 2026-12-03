@@ -54,7 +54,8 @@ endif()
 # among them), its two in icoMisc.c and its simulation key (text scans), and shadows_together's
 # answer, count and log lines, its hook and eleven callers in enemy_act.c and its simulation key
 # (text scans), and zoom_type's key and the camera's four R2 tests, two resets and the June
-# 2001 look-around's test in camera-root.c and camera-ico2.c (text scans), and yorda_look's
+# 2001 look-around's test in camera-root.c and camera-ico2.c (text scans), and
+# zoom_keep_on_cut's key and the European body's shot change (a text scan), and yorda_look's
 # key, boyact.c naming none of it and trace_host.c's one call (text scans).
 add_executable(options_test test/options_test.c ../platform/host_config.c)
 ico_include_dirs(omori _ico_options_incs)
@@ -501,7 +502,9 @@ endif()
 # pseudo-random ticks; Toggle's press, release, second press and long hold;
 # every clear; both switches of the type; a copy of camera-root.c's step choice
 # (options_test finds its lines in the four arms); the June 2001 look-around's test;
-# the FRESH save-state block copied back. CPU only, no game sources.
+# the FRESH save-state block copied back; Keep zoom between shots' rule (ico_zoom_cut)
+# and a copy of the European arm's shot change run through three shots. CPU only, no
+# game sources.
 add_executable(zoom_toggle_test test/zoom_toggle_test.c ../platform/host_config.c)
 target_include_directories(zoom_toggle_test PRIVATE "${CMAKE_SOURCE_DIR}/port/platform")
 target_compile_options(zoom_toggle_test PRIVATE ${ICO_SEMANTIC_OPTIONS} ${ICO_PORT_WARNINGS})

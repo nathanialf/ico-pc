@@ -781,6 +781,9 @@ const char *const ui_strings_ko[UI_STR_COUNT] = {
     [UI_STR_OPT_VAR_NO_HINTS_NOTE_2001] = "이 버전에는 힌트가 없어서 효과가 없습니다.",
     [UI_STR_OPT_VAR_NO_LOOK_NOTE_2001] =
         "이 버전은 컷신 중에 둘러볼 수 없어서 효과가 없습니다. 업적은 그대로 유지됩니다.",
+    [UI_STR_OPT_ZOOM_KEEP] = "장면이 바뀌어도 줌 유지",
+    [UI_STR_ZOOM_KEEP_NOTE] =
+        "컷신 중에 R2를 누르고 있는(또는 전환으로 켜 놓은) 줌이 장면이 바뀌어도 원래대로 돌아가지 않습니다.",
     [UI_STR_GPU_HANG_TURNIP] =
         "이 기기의 Qualcomm 드라이버에서는 Turnip 드라이버를 추가하세요 (옵션 > 그래픽 드라이버 > 드라이버 추가). 다음 실행부터 적용됩니다.",
     [UI_STR_STATES] = "저장 상태",

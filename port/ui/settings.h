@@ -800,10 +800,13 @@ typedef enum UiSettingsOpt {
     UI_OPT_YORDA_TRIPS,      /* the draft's Yorda trips (port/game/yorda_trip.h) */
     UI_OPT_NATURAL_CHAINS,   /* [gameplay] natural_chains (port/render/rd_chain.h) */
     UI_OPT_SKIP_OPENING,     /* [gameplay] skip_opening: the boot starts at the title */
-    UI_OPT_SECOND_CARD,      /* [gameplay] second_memory_card: a card in port 1 */
-    UI_OPT_FILM_EFFECT,      /* the game's optionScreenMode 0..4, once cleared */
-    UI_OPT_PLAYERS,          /* the game's girlControlMode, 1 or 2, once cleared */
-    UI_OPT_ACH_POPUPS,       /* [game] achievements, On/Off: the achievement pop-ups, on the
+    /* [gameplay] zoom_keep_on_cut: Off/On, Gameplay > Cutscenes; not on the
+       North American disc nor the 2001 previews (settings_zoom_keep.h) */
+    UI_OPT_ZOOM_KEEP,
+    UI_OPT_SECOND_CARD, /* [gameplay] second_memory_card: a card in port 1 */
+    UI_OPT_FILM_EFFECT, /* the game's optionScreenMode 0..4, once cleared */
+    UI_OPT_PLAYERS,     /* the game's girlControlMode, 1 or 2, once cleared */
+    UI_OPT_ACH_POPUPS,  /* [game] achievements, On/Off: the achievement pop-ups, on the
                               Achievements page before Back */
     /* Main */
     UI_OPT_LANGUAGE,      /* the game's own language (the European disc only) */

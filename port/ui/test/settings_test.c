@@ -222,10 +222,10 @@ static void testBuild(void)
                                     UI_STR_DIFF_KNOCK_SCOPE,
                                     UI_STR_DIFF_PERMADEATH,
                                     UI_STR_BACK};
-    static const int cutOpts[] = {UI_OPT_SKIP_OPENING, UI_OPT_VAR_NO_LOOK, UI_OPT_VAR_IGNORE_CAMS,
-                                  UI_OPT_BACK};
+    static const int cutOpts[] = {UI_OPT_SKIP_OPENING, UI_OPT_VAR_NO_LOOK, UI_OPT_ZOOM_KEEP,
+                                  UI_OPT_VAR_IGNORE_CAMS, UI_OPT_BACK};
     static const int cutStrs[] = {UI_STR_OPT_SKIP_OPENING, UI_STR_OPT_VAR_NO_LOOK,
-                                  UI_STR_OPT_VAR_IGNORE_CAMS, UI_STR_BACK};
+                                  UI_STR_OPT_ZOOM_KEEP, UI_STR_OPT_VAR_IGNORE_CAMS, UI_STR_BACK};
     static const int listOpts[8] = {UI_OPT_LIST, UI_OPT_LIST, UI_OPT_LIST, UI_OPT_LIST,
                                     UI_OPT_LIST, UI_OPT_LIST, UI_OPT_LIST, UI_OPT_LIST};
     static const int listStrs[8] = {-1, -1, -1, -1, -1, -1, -1, -1};
@@ -282,7 +282,7 @@ static void testBuild(void)
     }
     CHECK(labelsAre(UI_PAGE_GAMEPLAY, gameOpts, gameStrs, 11), "gameplay rows");
     CHECK(labelsAre(UI_PAGE_CHAINS, chainOpts, chainStrs, 4), "Gameplay > Chains rows");
-    CHECK(labelsAre(UI_PAGE_CUTSCENES, cutOpts, cutStrs, 4), "Gameplay > Cutscenes rows");
+    CHECK(labelsAre(UI_PAGE_CUTSCENES, cutOpts, cutStrs, 5), "Gameplay > Cutscenes rows");
     CHECK(labelsAre(UI_PAGE_CUSTOMIZE, custOpts, custStrs, 6), "Customize rows");
     CHECK(labelsAre(UI_PAGE_SHADOWS, shadowOpts, shadowStrs, 8), "Customize > Shadows rows");
     CHECK(labelsAre(UI_PAGE_COMBAT, combatOpts, combatStrs, 7), "Customize > Combat rows");

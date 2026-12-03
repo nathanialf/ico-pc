@@ -8,7 +8,11 @@
  * stage start), R2 still held when control returns (a press), both switches
  * of the type, a copy of the camera arm's step choice (the game's steps under
  * Hold), the June 2001 look-around's test, and the save-state block (one FRESH block whose bytes copied back resume
- * the latch).
+ * the latch).  Keep zoom between shots (ico_zoom_cut): the game's own reset
+ * with the option off, on every type; with it on, the zoom kept only while
+ * the look-around wanted it the tick before; and a copy of the European
+ * arm's shot change and zoom step run through a cutscene of three shots
+ * with R2 held (Hold) or pressed once (Toggle).
  */
 #include <stdio.h>
 #include <string.h>
@@ -318,6 +322,124 @@ static void test_block(void)
     ico_state_registry_reset();
 }
 
+/* one look-around tick of the European body's path camera (cameraMode 4):
+   the R2 test only (the arm's copy with its step is look_tick below) */
+static int look(int r2)
+{
+    return ico_zoom_held(r2 ? 2 : 0, 0, 1, LOOK, PATH);
+}
+
+static void test_cut_rule(void)
+{
+    int type;
+
+    for (type = ICO_ZOOM_HOLD; type <= ICO_ZOOM_TOGGLE; type++) {
+        /* off: the game's own reset whatever the last tick wanted */
+        ico_opt_set_zoom_keep_on_cut(0);
+        fresh(type);
+        (void)look(0);
+        CHECK(look(1) != 0); /* held (Hold) or toggled on (Toggle) */
+        CHECK(ico_zoom_cut(300, 100) == 100);
+        /* on: kept while the look-around wanted the zoom */
+        ico_opt_set_zoom_keep_on_cut(1);
+        CHECK(ico_zoom_cut(300, 100) == 300);
+        CHECK(ico_zoom_cut(140, 100) == 140);
+    }
+
+    /* on, Hold: R2 let go the tick before: the game's reset */
+    ico_opt_set_zoom_keep_on_cut(1);
+    fresh(ICO_ZOOM_HOLD);
+    CHECK(look(1) == 2 && look(0) == 0);
+    CHECK(ico_zoom_cut(250, 100) == 100);
+    /* on, Toggle: toggled on and R2 let go: kept; toggled off: reset */
+    fresh(ICO_ZOOM_TOGGLE);
+    (void)look(0);
+    CHECK(look(1) == 1 && look(0) == 1);
+    CHECK(ico_zoom_cut(250, 100) == 250);
+    CHECK(look(1) == 0 && look(0) == 0);
+    CHECK(ico_zoom_cut(250, 100) == 100);
+    /* on: R2 held on the boy's pad or the camera's own pad (not the
+       look-around): the game's reset */
+    fresh(ICO_ZOOM_HOLD);
+    CHECK(ico_zoom_held(2, 0, 1, BOY, PLAY) == 2);
+    CHECK(ico_zoom_cut(250, 100) == 100);
+    CHECK(ico_zoom_held(2, 0, 1, PAD, PLAY) == 2);
+    CHECK(ico_zoom_cut(250, 100) == 100);
+    /* on, after a stage start (nothing recorded): the game's reset */
+    ico_zoom_reset();
+    CHECK(ico_zoom_cut(250, 100) == 100);
+    ico_opt_set_zoom_keep_on_cut(0);
+}
+
+/* A copy of the European body's look-around zoom (camera-root.c
+   SetCameraMatrix): case 4's shot change, then the zoom block's R2 test and
+   step with no script zoom (zoomBlend < 0, zoomRequest 0), zoomMax the
+   stages' zoomMaxInDemo (200) and the steps of zp[0] and zp[1] (10).
+   options_test finds the shot change's line in camera-root.c:
+       debug_zoom_per = ico_zoom_cut(debug_zoom_per, zoomBase); */
+static int look_tick(int zoom, int base, int r2, int cut)
+{
+    int held, target;
+
+    if (cut != 0) {
+        zoom = ico_zoom_cut(zoom, base);
+    }
+    held = ico_zoom_held(r2 ? 2 : 0, 0, 1, LOOK, PATH);
+    target = held ? base + 200 : base;
+    if ((zoom < target ? target - zoom : zoom - target) < 10 * 5) {
+        zoom = (int)(((float)zoom * 4.0f + (float)target) / 5.0f);
+    } else if (target < zoom) {
+        zoom -= 10;
+    } else if (zoom < target) {
+        zoom += 10;
+    }
+    return zoom;
+}
+
+/* a cutscene of three shots of 60 ticks, R2 pressed at its start (Hold:
+   held throughout; Toggle: one press); the zoom after each cut's tick and
+   the least over the second and third shots */
+static void run_cutscene(int type, int keep, int *atCut, int *least)
+{
+    int zoom = 100, t;
+
+    ico_opt_set_zoom_keep_on_cut(keep);
+    fresh(type);
+    zoom = look_tick(zoom, 100, 0, 0); /* the cutscene's first tick: no R2 yet */
+    *least = 1000;
+    for (t = 0; t < 180; t++) {
+        const int r2 = type == ICO_ZOOM_HOLD ? 1 : t == 0;
+        const int cut = t == 60 || t == 120;
+
+        zoom = look_tick(zoom, 100, r2, cut);
+        if (cut) {
+            atCut[t / 60 - 1] = zoom;
+        }
+        if (t >= 60 && zoom < *least) {
+            *least = zoom;
+        }
+    }
+    ico_opt_set_zoom_keep_on_cut(0);
+}
+
+static void test_cutscene(void)
+{
+    int type;
+
+    for (type = ICO_ZOOM_HOLD; type <= ICO_ZOOM_TOGGLE; type++) {
+        int atCut[2] = {0, 0}, least = 0;
+
+        /* off (the game): each new shot starts again from none */
+        run_cutscene(type, 0, atCut, &least);
+        CHECK(atCut[0] <= 110 && atCut[1] <= 110);
+        CHECK(least <= 110);
+        /* on: the zoom stays all the way in through both cuts */
+        run_cutscene(type, 1, atCut, &least);
+        CHECK(atCut[0] >= 295 && atCut[1] >= 295);
+        CHECK(least >= 295);
+    }
+}
+
 int main(int argc, char **argv)
 {
     (void)argc;
@@ -325,6 +447,7 @@ int main(int argc, char **argv)
     ico_config_reset("/nonexistent/zoom_toggle_test.toml", "/nonexistent/zoom_toggle_test.ini");
     ico_opt_reload();
     CHECK(ico_opt_zoom_type() == ICO_ZOOM_HOLD); /* the default */
+    CHECK(ico_opt_zoom_keep_on_cut() == 0);      /* the default: the game's own */
     test_hold_is_the_game();
     test_toggle_press();
     test_toggle_clears();
@@ -332,6 +455,8 @@ int main(int argc, char **argv)
     test_arm();
     test_wanted();
     test_block();
+    test_cut_rule();
+    test_cutscene();
     if (failures != 0) {
         fprintf(stderr, "zoom_toggle_test: %d failure(s)\n", failures);
         return 1;

@@ -2775,6 +2775,66 @@ static void test_zoom_type(const char *dir)
     }
 }
 
+/* [gameplay] zoom_keep_on_cut (options.h, zoom_toggle.h ico_zoom_cut): off
+   by default (the game's own), "true" read, the setter, the reload; the
+   European body's shot change asks ico_zoom_cut and none of the game's own
+   reset is left (a text scan of camera-root.c: the three other bodies have
+   no shot-change reset), and the simulation key */
+static void test_zoom_keep(const char *dir)
+{
+    char path[512];
+    char *src;
+    FILE *f;
+
+    ico_config_reset("/nonexistent/options_test.toml", "/nonexistent/options_test.ini");
+    ico_opt_reload();
+    CHECK(ico_opt_zoom_keep_on_cut() == 0); /* the game's own */
+    snprintf(path, sizeof(path), "%s/options_test.toml", dir);
+    f = fopen(path, "wb");
+    if (f == NULL) {
+        fprintf(stderr, "cannot write %s\n", path);
+        failures++;
+        return;
+    }
+    fputs("[gameplay]\nzoom_keep_on_cut = true\n", f);
+    fclose(f);
+    ico_config_reset(path, "/nonexistent/options_test.ini");
+    ico_opt_reload();
+    CHECK(ico_opt_zoom_keep_on_cut() == 1);
+    /* the setter, then a reload reads the file again */
+    ico_opt_set_zoom_keep_on_cut(0);
+    CHECK(ico_opt_zoom_keep_on_cut() == 0);
+    ico_opt_set_zoom_keep_on_cut(7);
+    CHECK(ico_opt_zoom_keep_on_cut() == 1);
+    ico_opt_set_zoom_keep_on_cut(0);
+    ico_opt_reload();
+    CHECK(ico_opt_zoom_keep_on_cut() == 1);
+    remove(path);
+    ico_config_reset("/nonexistent/options_test.toml", "/nonexistent/options_test.ini");
+    ico_opt_reload();
+    CHECK(ico_opt_zoom_keep_on_cut() == 0);
+
+    src = read_source(ICO_CAMERA_ROOT_SRC);
+    CHECK(src != NULL);
+    if (src != NULL) {
+        CHECK(count_of(src, "extern int ico_zoom_cut(int zoom, int base);") == 1);
+        CHECK(count_of(src, "ico_zoom_cut(") == 1 + 1 /* the declaration */);
+        CHECK(count_of(src, "                if (GlobalTimer != 0) {\n"
+                            "                    ClearHandCameraCorrect();\n"
+                            "                    debug_zoom_per = ico_zoom_cut(debug_zoom_per, "
+                            "zoomBase);\n") == 1);
+        CHECK(count_of(src, "debug_zoom_per = zoomBase;") == 0);
+        free(src);
+    }
+    src = read_source(ICO_SIM_KEYS_SRC);
+    CHECK(src != NULL);
+    if (src != NULL) {
+        CHECK(count_of(src, "\"gameplay.zoom_keep_on_cut\",") == 1);
+        CHECK(count_of(src, "\"false\",    /* gameplay.zoom_keep_on_cut */") == 1);
+        free(src);
+    }
+}
+
 /* [gameplay] camera_reset (options.h, camera_reset.h): off on every disc by
    default, "on" read, any other word off, the setter, the reload; the four
    SetCameraMatrix_Ico2 copies' hook (a text scan of camera-ico2.c: each
@@ -2944,6 +3004,7 @@ int main(int argc, char **argv)
     test_text_language(argc > 1 ? argv[1] : ".");
     test_button_pictures(argc > 1 ? argv[1] : ".");
     test_zoom_type(argc > 1 ? argv[1] : ".");
+    test_zoom_keep(argc > 1 ? argv[1] : ".");
     test_camera_reset(argc > 1 ? argv[1] : ".");
     test_yorda_look(argc > 1 ? argv[1] : ".");
     test_video_effects(argc > 1 ? argv[1] : ".");

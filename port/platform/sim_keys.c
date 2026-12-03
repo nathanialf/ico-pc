@@ -40,6 +40,9 @@ const char *const ICO_SIM_KEYS[] = {
     "gameplay.zoom_type",    /* Controls > Zoom type: the camera's zoom latch (zoom_toggle.h) */
     "gameplay.camera_reset", /* Controls > Camera reset: R3 rests the look-around (camera_reset.h) */
     "gameplay.yorda_look",   /* Controls > Look at Yorda: L3 looks at her (yorda_look.h) */
+    /* Gameplay > Cutscenes > Keep zoom between shots: the zoom at a shot
+       change (zoom_toggle.h ico_zoom_cut) */
+    "gameplay.zoom_keep_on_cut",
     NULL,
 };
 
@@ -106,6 +109,7 @@ static const char *const kDefaults[] = {
     "hold",     /* gameplay.zoom_type */
     "off",      /* gameplay.camera_reset */
     "off",      /* gameplay.yorda_look */
+    "false",    /* gameplay.zoom_keep_on_cut */
     NULL,
 };
 
@@ -173,6 +177,9 @@ static const IcoSimKeyCarry kCarry[] = {
        tick of Off or Hold (yorda_look.c ico_yorda_look), a state of Off
        or Hold carries none, and every load ends a toggle
        (ico_yorda_look_state_loaded) */
+    ICO_SIM_CARRY_HARMLESS,
+    /* gameplay.zoom_keep_on_cut: read at each shot change (zoom_toggle.c
+       ico_zoom_cut); a state carries nothing of it */
     ICO_SIM_CARRY_HARMLESS,
 };
 

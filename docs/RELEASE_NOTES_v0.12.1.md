@@ -1,6 +1,7 @@
 ## New
 
 - Invert camera left/right and Invert camera up/down in Options > Controls: the controller's right stick turns the camera the other way. The menus, photo mode (which keeps its own Invert up/down), the keys, the mouse, the touch screen and a second controller are not changed, and with Mirror mode on left/right still turns the camera the other way on the screen. Both start Off.
+- Options > Gameplay > Cutscenes > Keep zoom between shots: in cutscenes, a zoom you hold with R2 (or turned on with Zoom type Toggle) stays when the scene cuts to the next shot, instead of going back out and coming in again. Off by default, as the game shipped. On the European, Japanese, Korean and Asian discs.
 
 ## Fixed
 

@@ -928,4 +928,7 @@ const char *const ui_strings_ru_cobra838[UI_STR_COUNT] = {
     [UI_STR_OPT_PAD_INVERT_Y] = NULL, /* "Invert camera up/down" */
     /* "The controller’s right stick turns the camera the other way. Menus and photo mode are not changed." */
     [UI_STR_PAD_INVERT_NOTE] = NULL,
+    [UI_STR_OPT_ZOOM_KEEP] = NULL, /* "Keep zoom between shots" */
+    /* "In cutscenes, a zoom you hold with R2 (or turn on with Toggle) stays when the shot changes, instead of starting again." */
+    [UI_STR_ZOOM_KEEP_NOTE] = NULL,
 };

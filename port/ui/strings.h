@@ -953,6 +953,11 @@ typedef enum UiStrId {
     UI_STR_OPT_VAR_TOUGHNESS_NOTE_DEMO,
     UI_STR_OPT_VAR_NO_HINTS_NOTE_2001,
     UI_STR_OPT_VAR_NO_LOOK_NOTE_2001,
+    /* PC port: Gameplay > Cutscenes > Keep zoom between shots ([gameplay]
+       zoom_keep_on_cut, settings_zoom_keep.h), after No cutscene
+       look-around: its label and its note */
+    UI_STR_OPT_ZOOM_KEEP,
+    UI_STR_ZOOM_KEEP_NOTE,
     /* PC port: the last sentence of the Android box after the graphics
        driver stopped responding (a GPU hang or a device loss), on the
        device's own Qualcomm driver: the Options route to a Turnip driver
