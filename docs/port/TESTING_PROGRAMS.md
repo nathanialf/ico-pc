@@ -1935,6 +1935,9 @@ The graphics layer's test programs have a page of their own:
   translated in every built-in language.
 - `settings_kb2_test.c`: Controls > Keyboard for player 2 and Yorda's keys on Remap controls
   (`settings_kb2`, `_jpn`, `_kor`, `_cn`; [UI.md](UI.md#remap-controls)).
+- `settings_invert_test.c`: Controls > Invert camera left/right and up/down, the menus with the
+  right stick held, and photo mode taking the stick as pushed (`settings_invert`, `_jpn`, `_kor`,
+  `_cn`; [UI.md](UI.md#pages)).
 - `settings_backup_test.c`: Options > Extras > Back up your data and Restore from a backup over
   a fake `UiBackupHost` (`settings_backup`, and on the other discs `_jpn`, `_kor`, `_cn`: the rows
   and the disc's confirm button): the rows hidden without a host and on the pause menu, shown on

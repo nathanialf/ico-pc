@@ -1115,6 +1115,12 @@ typedef enum UiStrId {
     UI_STR_REMAP_PLAYER_NOTE,
     UI_STR_REMAP_WALK,
     UI_STR_REMAP_PRESS_KEY,
+    /* v0.12.1, Controls > Invert camera left/right and up/down ([input]
+       gamepad_invert_x, gamepad_invert_y: the controller's right stick) and
+       their note; the community tables carry English */
+    UI_STR_OPT_PAD_INVERT_X,
+    UI_STR_OPT_PAD_INVERT_Y,
+    UI_STR_PAD_INVERT_NOTE,
     UI_STR_COUNT
 } UiStrId;
 

@@ -944,4 +944,8 @@ const char *const ui_strings_de[UI_STR_COUNT] = {
     [UI_STR_REMAP_PLAYER_NOTE] = "Links oder rechts: Icos Steuerung oder Yordas Tasten",
     [UI_STR_REMAP_WALK] = "Gehen",
     [UI_STR_REMAP_PRESS_KEY] = "Taste für Yorda drücken …",
+    [UI_STR_OPT_PAD_INVERT_X] = "Kamera: links/rechts umkehren",
+    [UI_STR_OPT_PAD_INVERT_Y] = "Kamera: oben/unten umkehren",
+    [UI_STR_PAD_INVERT_NOTE] =
+        "Der rechte Stick des Controllers dreht die Kamera andersherum. Menüs und der Fotomodus bleiben, wie sie sind.",
 };

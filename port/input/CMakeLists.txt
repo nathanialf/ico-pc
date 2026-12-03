@@ -54,6 +54,20 @@ if(ICO_RUN_TESTS)
     add_test(NAME input COMMAND input_test)
 endif()
 
+# Invert camera X / Y ([input] gamepad_invert_x, gamepad_invert_y): the keys,
+# the controller's right stick turned and nothing else (player 2, the keys,
+# the mouse, touch), Mirror x Invert X on screen, and every reader of the pad
+# (the camera turned; the menus' bytes the same; photo mode's read as pushed);
+# a scan of input_sdl.c's remap capture and photo_ui.c's read
+add_executable(pad_invert_test test/pad_invert_test.c ../platform/host_config.c)
+target_include_directories(pad_invert_test PRIVATE "${ICO_COMPAT_DIR}" "${CMAKE_SOURCE_DIR}/port/platform")
+target_compile_options(pad_invert_test PRIVATE ${ICO_SEMANTIC_OPTIONS} ${ICO_PORT_WARNINGS})
+target_compile_definitions(pad_invert_test PRIVATE ICO_SOURCE_DIR="${CMAKE_SOURCE_DIR}")
+target_link_libraries(pad_invert_test PRIVATE ico_input)
+if(ICO_RUN_TESTS)
+    add_test(NAME pad_invert COMMAND pad_invert_test)
+endif()
+
 # the pad recording (input_record.c): its format, the round trip
 # through the pad script reader, and the sample point in scePadRead
 add_executable(input_record_test test/input_record_test.c ../platform/host_config.c)

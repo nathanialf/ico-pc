@@ -31,9 +31,18 @@ typedef struct IcoVirtualPad {
        works as a shoulder); keyboard, mouse and touch as in buttons. */
     unsigned int menu_buttons;
     float lx, ly, rx, ry;
+    /* ICO_VPAD_RINV_*: rx / ry are the controller's camera stick turned by
+       Invert camera X / Y (IcoBindings gamepad_invert_x), set by
+       ico_bindings_step and carried with the stick by ico_vpad_merge (0 when
+       the mouse's, the keys' or touch's stick won) */
+    unsigned int rinv;
 } IcoVirtualPad;
 
-/* OR the buttons; per stick, the vector with the larger magnitude. */
+#define ICO_VPAD_RINV_X 1u
+#define ICO_VPAD_RINV_Y 2u
+
+/* OR the buttons; per stick, the vector with the larger magnitude (the
+   right stick's with its rinv). */
 void ico_vpad_merge(IcoVirtualPad *dst, const IcoVirtualPad *src);
 
 /* A stick value (-1..+1) to the pad's byte: 0 -> 128 (the DualShock's
@@ -122,6 +131,29 @@ unsigned int ico_pad_menu_word(const void *libpad_buf);
 unsigned char ico_pad_menu_stick_x(unsigned char x);
 /* How many times ico_pad_menu_stick_x reflected x (the option on). */
 unsigned int ico_pad_menu_stick_x_reflected(void);
+/* The right stick as the controller was pushed, for a reader that is not
+   the game's camera: ana is the right stick's two bytes as the game holds
+   them (pad[0].ana[0], [1]). Invert camera X / Y (IcoBindings
+   gamepad_invert_x) turn the controller's stick in port 0's live frame
+   for every reader of it; when the last frame port 0 handed out had an
+   axis turned and ana are that frame's bytes, they become the frame's
+   bytes without the turn (stick fix and Mirror mode as the frame had them),
+   and 1 is returned; else ana is left alone and 0 returned (nothing
+   inverted, a pad script's frame, bytes from another read). Photo mode
+   reads its stick through it (its own Invert up/down, [photo] invert_y,
+   applies alone); the menus read the left stick (ico_pad_menu_stick_x), so
+   they never see the turn. The first undo is logged ("input: Invert camera
+   X / Y: photo mode takes the right stick as pushed"). */
+int ico_input_stick_as_pushed(unsigned char ana[2]);
+/* How many reads ico_input_stick_as_pushed undid (tests). */
+unsigned long ico_input_stick_as_pushed_count(void);
+/* Developer > Free movement (port/game/ico_rows.h) moves Ico up and down by
+   the right stick's y, so while it is on port 0's live frame takes y as
+   pushed (Invert camera up/down set aside; x keeps Invert camera
+   left/right, which only the camera reads). The frames it changed so far;
+   the first logs "input: Invert camera up/down set aside while Developer >
+   Free movement is on (the right stick's up and down move Ico)". */
+unsigned long ico_input_free_move_unturned(void);
 
 /* Rumble. act = the 6 bytes scePadSetActDirect gets, align = the bytes
    scePadSetActAlign set (align[i] = the actuator data byte i drives: 0 the
@@ -240,6 +272,17 @@ typedef struct IcoBindings {
     float mouse_sens;  /* multiplier on the built-in per-count gain */
     float mouse_decay; /* the touch look pad's per vsync decay, 0..0.99 (touch.h) */
     int mouse_invert_y;
+    /* Invert camera X / Y ([input] gamepad_invert_x, gamepad_invert_y,
+       default off; Settings > Controls): the controller's right stick
+       negated in ico_bindings_step, the analog stick and the gamepad's
+       digital right-stick binds alike, player 1 only (ico_kb2_player2 steps
+       the second controller without them). Not the mouse's, the keys' or
+       touch's camera stick. Mirror mode negates x after them, so Invert X
+       turns the camera the same way on screen with Mirror on or off. The
+       game's camera and every other reader of the pad's right stick get
+       the turned stick, except photo mode, which takes it as pushed
+       (ico_input_stick_as_pushed). */
+    int gamepad_invert_x, gamepad_invert_y;
     /* the mouse camera ([input] mouse_camera, default on;
        mouse_hold, seconds 0..10, default 0.75). The captured motion moves
        a held look offset (1/400 of the unit circle a count at sensitivity
@@ -468,7 +511,8 @@ extern const char *const ico_mouse_names[ICO_MOUSE_BUTTONS];
    bindings.c splits a comma list like an array), [input.kb2] (Yorda's
    keys, kb2.c) for each row that holds a key or is already in the file,
    keyboard_p2, mouse_sensitivity,
-   mouse_camera, mouse_invert_y, mouse_hold, mouse_camera_speed,
+   mouse_camera, mouse_invert_y, gamepad_invert_x, gamepad_invert_y,
+   mouse_hold, mouse_camera_speed,
    mouse_full_range, mouse_return, and touch_mode, touch_size and
    touch_opacity, each when it differs from the default or is already in
    the file. Returns the number of keys set, or -1. */

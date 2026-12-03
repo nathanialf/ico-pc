@@ -925,4 +925,8 @@ const char *const ui_strings_ko[UI_STR_COUNT] = {
     [UI_STR_REMAP_PLAYER_NOTE] = "좌우: 이코의 조작 또는 요르다의 키",
     [UI_STR_REMAP_WALK] = "걷기",
     [UI_STR_REMAP_PRESS_KEY] = "요르다의 키를 눌러 주십시오…",
+    [UI_STR_OPT_PAD_INVERT_X] = "카메라 좌우 반전",
+    [UI_STR_OPT_PAD_INVERT_Y] = "카메라 상하 반전",
+    [UI_STR_PAD_INVERT_NOTE] =
+        "컨트롤러 오른쪽 스틱으로 카메라를 반대로 돌립니다. 메뉴와 포토 모드는 그대로입니다.",
 };
