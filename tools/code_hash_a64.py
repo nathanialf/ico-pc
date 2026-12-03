@@ -328,6 +328,7 @@ def a64_page_uses(ws, addr, n, seed=None, writes=a64_writes_v2):
     ico_code_a64_flow from that word)"""
     words = len(ws)
     succ = []
+    every = None  # one list shared by every BR word (a list a BR made a unit of 100,000 words need gigabytes)
     for k, w in enumerate(ws):
         pc, nxt, t = addr + 4 * k, [k + 1], None
         if w & 0xFC000000 == 0x14000000:
@@ -341,7 +342,12 @@ def a64_page_uses(ws, addr, n, seed=None, writes=a64_writes_v2):
         elif w & 0xFE000000 == 0xD6000000 and (w >> 21) & 3 != 1:  # br, ret, eret (not blr)
             # br: a jump table's case, any word of the function (what a page register holds
             # there reaches every case); ret, eret: none
-            nxt = list(range(words)) if ((w >> 21) & 0xF) == 0 else []
+            if ((w >> 21) & 0xF) == 0:
+                if every is None:
+                    every = list(range(words))
+                succ.append(every)
+                continue
+            nxt = []
         if t is not None and addr <= t < addr + n and (t - addr) % 4 == 0:
             nxt.append((t - addr) // 4)
         succ.append([x for x in nxt if x < words])
