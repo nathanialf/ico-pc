@@ -509,7 +509,9 @@ cleared again when the new clip's first camera is within 100 units of the last
 (the game's) unless the option is on and the last tick's R2 test was the look-around's
 (`ICO_ZOOM_SRC_LOOK`) and wanted the zoom (R2 held under Hold, the latch on under Toggle), when the
 zoom stays as it was. It reads Zoom type's words and keeps none of its own, so it adds no
-save-state block. A kept zoom logs `camera: zoom kept at a shot change (<zoom>, none is <base>)`.
+save-state block; the key is a simulation key, so a save state made with the other value is refused
+(one made before the key existed reads it as `false`). A kept zoom logs
+`camera: zoom kept at a shot change (<zoom>, none is <base>)`.
 
 Every other write of `debug_zoom_per` on that path stays the game's: `InitCamera` sets 100 at each
 stage start, and the zoom block's step moves it toward the target each tick. Consecutive clips do
