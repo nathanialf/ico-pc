@@ -5,7 +5,7 @@
 
 # LOSS3: the Pixel 4 XL's three device losses (rc50, rc57, rc58)
 
-Branch wt/LOSS3 (from wt/SET8 at 856fb678d), worktree ico-pc-wt/LOSS3, tree clean. Nothing configured, built or run (single-file syntax checks only). The worktree had no .venv, tools/toolchain or build-host/tmp; I made the symlinks (ignored by git).
+Branch wt/LOSS3 (from wt/SET8 at 856fb678d), worktree ico-pc-wt/LOSS3, tree clean. Nothing configured, built or run (single-file syntax checks only). The worktree had no .venv, tools/toolchain or scratch folder; I made the symlinks (ignored by git).
 
 Commits:
 - a1c00833e rhi_device_table, vk_pipeline: pipeline compiles one at a time on the Pixel 4 XL (row adreno-640-qualcomm, Qualcomm's driver on device 0x06040001)

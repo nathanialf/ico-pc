@@ -300,7 +300,7 @@ rd: interp: glow between ticks: held: N later presents pasted the tick's glow wi
 ```
 
 and the `window:` uploaded-KB line's `; N between-tick pictures pasted the tick's glow without its
-chain ([dev] glow_redraw)`. ctest `rd_replay_tool_glow_hold` and `build-host/tmp/v094/after/v2-ab.sh`
+chain ([dev] glow_redraw)`. ctest `rd_replay_tool_glow_hold` and `docs/port/evidence/perf/v2-ab.sh`
 are the A/B ([TESTING_PROGRAMS.md](TESTING_PROGRAMS.md)).
 
 ## The glow's buffers under the light plan
@@ -496,7 +496,7 @@ The three local-read paths (the fog's depth read inside the scene pass, `fogLoca
 the stencil bit, `dateStencil`; the motion blur's and the other post sprites' destination read,
 `fxDstLocal`; [RENDER.md](RENDER.md#the-device-profile)) draw the same bytes as the snapshot paths:
 their self-tests check it on the device at start (`rd_date_selftest.c`, `rd_fog_path.c`,
-`rd_fx_plan.c`); the A/B of `build-host/tmp/v0710/x2-ab.sh` (lavapipe, the desktop class, the
+`rd_fx_plan.c`); the A/B of `docs/port/evidence/perf/x2-ab.sh` (lavapipe, the desktop class, the
 fog's and DATE's paths forced by their `[dev]` keys) found every target of three dumps at 1x and 2x
 identical but the DATE snapshot, which the stencil path does not make; and `rd_blur_test`'s case l
 draws the motion blur through the local read on lavapipe with every target equal to the CPU model.
@@ -2505,7 +2505,7 @@ What an exact cut can and cannot be:
 - **AURA_WORK's clear** (0.11 ms) has no reader in mode 2 without an aura object (the constant read
   serves WORK0): skipping it would save its store, a tenth of a millisecond: not done.
 
-The measurement script `build-host/tmp/v098/evidence/perf/phonegpu.sh` (orchestrator, lavapipe
+The measurement script `docs/port/evidence/perf/phonegpu.sh` (orchestrator, lavapipe
 under the phone's profile) prints these passes per dump with the reduction's beside them.
 
 ## The menus on the phone

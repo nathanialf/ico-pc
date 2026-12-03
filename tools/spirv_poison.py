@@ -42,7 +42,7 @@ malformed input or a failed --check.
 The build's own validator (spirv-val) is not in the container; the
 structural --check, spirv-cross (tools/toolchain/deps/spirv-cross) reading
 the module and the Khronos validation layer at shader module creation
-(build-host/tmp/v096/poison.sh) stand in for it.
+(docs/port/evidence/perf/poison.sh) stand in for it.
 """
 
 import struct

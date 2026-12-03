@@ -222,7 +222,7 @@ if(ICO_RUN_TESTS)
                      "${CMAKE_CURRENT_SOURCE_DIR}/discs.c")
     set_tests_properties(archive_manifest_jpn PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 300)
     # the Korean one (the shifted DATA.DF's span; computed by
-    # build-host/tmp/kor/df_manifest.py, regenerated with
+    # docs/port/evidence/data/df_manifest.py, regenerated with
     # `archive_test manifest --region kor <iso>`)
     add_test(NAME archive_manifest_kor
              COMMAND archive_test manifest-check kor "${ICO_DISC_IMAGE_KOR}"
@@ -231,7 +231,7 @@ if(ICO_RUN_TESTS)
     # the North American disc, the August 2001 preview disc, the June 2001
     # magazine demo (whose game is the image's CUS97113 folder) and the Asian
     # disc (a DVD with the Korean disc's shifted DATA.DF; its manifest is
-    # computed by build-host/tmp/kor/df_manifest.py): each disc extracted and
+    # computed by docs/port/evidence/data/df_manifest.py): each disc extracted and
     # checked, and the DATA.DF manifest discs.c holds for it
     foreach(_slug ntsc aug6 jun26 cn)
         string(TOUPPER "${_slug}" _up)

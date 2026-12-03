@@ -813,7 +813,7 @@ those with the Korean disc's bits as their evidence.
 The disc is a DVD like the Korean one and its `DATA.DF` has the same shift: the directory lists
 `\DFDATAS\DATA.DF` at LSN 3157 and the archive header (`b7000000 "COMMON.DF"`) is 153,600
 sectors on, so `df_lsn_shift` is 153,600 and `df_size` 552,847,360 (867,420,160 less the shift in
-bytes); 183 members, directory CRC-32 `0xe3f7de26` (`build-host/tmp/kor/df_manifest.py`'s
+bytes); 183 members, directory CRC-32 `0xe3f7de26` (`docs/port/evidence/data/df_manifest.py`'s
 block). The image is 873,889,792 bytes (SHA-1 `9bc77511b08a78dd9f7f3ddabde07fb5682c51b1`), the
 boot ELF 5,489,952 bytes (`f3e784b6811af2de9570be5575d6db5962300bcd`, equal to the decompilation's
 `build/cn/ico.elf`). The memory card directory is `BISCPS-55001ico`, the product file the

@@ -29,7 +29,7 @@ machine; [estimate] = a number with its basis stated, not measured.
    is 512x512 GS (below), from builds of 2026-10-06.
 3. **No dump of the phone's current title exists on this machine** [measured: searched
    ico-dumps (all 11 root dumps and the 163/164/189/maingate/phone/rc4 folders) and
-   build-host/tmp (every v0115 rc2-rc8 dump is 848x448 bridge or cage; the 15 phone zips are
+   scratch/ (every v0115 rc2-rc8 dump is 848x448 bridge or cage; the 15 phone zips are
    stage 5/6)]. What I used instead: the corpus boot frames
    scratch/corpus/dumps/boot/rd-00200, rd-00400, rd-00600 (`rd: display: scene 1x1
    (512x512)`, list 0 meshes `st26a_near`: the title scene) and, for the menu text,

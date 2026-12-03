@@ -6,7 +6,7 @@
  * through the stencil bit, the motion blur's destination read; RdProfile
  * fogLocal, dateStencil, fxDstLocal) draw the same bytes as the snapshot
  * paths (rd_date_selftest.c, rd_fog_path.c and rd_fx_plan.c check that on
- * the device; build-host/tmp/v0710/x2-ab.sh on the corpus) and save a
+ * the device; docs/port/evidence/perf/x2-ab.sh on the corpus) and save a
  * picture's DATE snapshot passes, the fog's depth transitions and pass
  * breaks and the motion blur's copy of SCENE.  What they may cost an
  * immediate-mode GPU: SCENE's colour and depth sit in the local-read

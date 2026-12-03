@@ -984,14 +984,14 @@ pause menu's layout drawn after the fade) or film noise, the keep sprite or text
 after the sprites, nothing folds. The saving on a tiler is the list 11 pass's load and store of
 SCENE's colour and depth only when list 11 then has no other draw; elsewhere one full-frame draw.
 The fold has no setting. Measured on lavapipe against the stored pass dumps of the corpus with the
-sprites drawn (`build-host/tmp/v095/after/w3/pd`, machine-local; the fixed-function blend; `build-host/tmp/v098/evidence/cheap/ab.sh`): at Original 4:3, 25 of the
+sprites drawn (the corpus dumps' stored pass dumps, machine-local, made with `rd_replay_tool --pass-dump`; the fixed-function blend; `docs/port/evidence/perf/ab.sh`): at Original 4:3, 25 of the
 30 corpus dumps fold 1 to 4 sprites and DISPLAY differs on 24 of them, on 1.0 to 15.3 % of its
 pixels, by one level on most of those and two at most (none more); at Enhanced 2x 4:3 and at the phone's fractional
 scales (2364x1080 at 2.189 under the PowerVR profile fakes, eight dumps wide enough; 1440x1080 at
 4:3) only the 2D frame `plain/rd-00300` folds (two sprites, steady black bars) and DISPLAY and the
 present are the same bytes. The brightness step above 1x, modelled the same way on main's tool (the
 step applied to DISPLAY replayed without the sprites, against DISPLAY with them;
-`build-host/tmp/v098/evidence/gpuround/scripts/foldsweep.sh`, the PowerVR fakes): at the phone's
+`docs/port/evidence/perf/foldsweep.sh`, the PowerVR fakes): at the phone's
 Resolution Auto on its 16 F12 frames within one level on 0.17 to 15 % of DISPLAY's pixels, at
 Enhanced 2x 4:3 within one level (one pixel two) on 5 to 30 %, at a 1920x1080 window's Resolution (2.26 x 2.41, the reduction again texel for texel) within one level on 0.17 to 15 % (four dumps); under the exact blend (`[dev] blend = attachment`) at the phone's setting byte for byte and at Enhanced 2x 4:3 within one level on 4.6 %. `ICO_RD_FADES_FOLD=0` is the tests' way to draw the sprites into SCENE
 as before (`rd_gsbase` reads SCENE back; `rd_present`, `rd_crt`, `rd_interp`, `rd_pixel`,
@@ -1034,8 +1034,8 @@ sprite, [The fades fold](#the-fades-fold)) is the hardware sprite (`port/render/
 texel's centre (`rd__blur_snap_verts`). With full height DISPLAY has SCENE's texels, so there the
 reduction stores DISPLAY(x, y) = g(SCENE(x + dx, y + dy)): g its own arithmetic on one texel (the
 fades fold's steps, `sprite.hlsl` `sprite_fold` without bars, then the texture function with the
-tint), (dx, dy) whole texels. Measured on the PowerVR phone's dump at 2364 x 1080 (frame v3677 of
-`build-host/tmp/v0115/evidence/pixel`): (1, 0), on every texel, the edges as the sprite's CLAMP holds
+tint), (dx, dy) whole texels. Measured on the PowerVR phone's dump at 2364 x 1080 (frame v3677, a
+machine-local frame dump): (1, 0), on every texel, the edges as the sprite's CLAMP holds
 them, g the brightness's white at 7/128. The present's box blit then samples DISPLAY with the
 hardware filter (2343 texels onto 2364 pixels there). The reduction's pass, 9.7 MB stored at that
 size (1.32 ms a picture in the phone's log of 2026-11-10), is the cost: where nothing but that box blit
@@ -2238,7 +2238,7 @@ MB): about 40 to 60 MB a replay less, and one copy fewer. The store plan keeps t
 for that read (`port/render/rd_store_plan.c`: a fog that may arm the fill touches SCENE's depth
 again at list 7, `PlanDepth.late`; the last store's cut does not take the pass open there).
 Measured with a model on lavapipe (main's replay tool, every command of lists 7-12 turned into a
-NOP, the fill before the fog against none; `build-host/tmp/v098/evidence/cheap/crack_late_model.py`:
+NOP, the fill before the fog against none; `docs/port/evidence/perf/crack_late_model.py`:
 the picture without the fill is the late fill's before it, and each crack takes the colour of
 whichever of its ends in it is nearest the earlier fill's, since the dumps hold no depth to pick the
 nearer end as the rule does: a best case, not a bound; the same model's farthest end gives 111
@@ -2299,7 +2299,7 @@ The depth the fill reads is the one it read at the start of list 7: on every cor
 the post sprites after list 7 draw with Z write off (the replay tool's `--list` prints `zwrite 1`,
 `RD_ZWRITE_OFF`); the draws that write SCENE's depth after list 7 (the sun's fans and the lamps'
 meshes into `WORK2`, characters drawn into the aura's buffer, list 11's screen sprites) end the wait
-(`build-host/tmp/v098/evidence/crackaura/zscan.txt`). The bound is unchanged: every place gives the
+(`docs/port/evidence/perf/zscan.txt`). The bound is unchanged: every place gives the
 bytes of the fill at the start of list 7 (`ICO_RD_CRACK_PLACE=7` draws it there, the tests' A/B).
 
 What it saves on a tile-based GPU, from the PowerVR phone's log (UNVERIFIED as a measurement): in the
