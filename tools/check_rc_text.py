@@ -435,6 +435,19 @@ def selftest():
         with open(os.path.join(ROOT, rel), encoding="utf-8") as f:
             return f.read()
 
+    # the shaders' sources are text inside a Windows program (Direct3D 11
+    # compiles them at run time), comments and all: none holds a mark the
+    # absent check refuses (v0.12.0's Windows package was refused for
+    # blit.hlsl's comment on flick_tiles_ps, which held FLICK_MARKS[0])
+    sdir = os.path.join(ROOT, "port", "shaders")
+    for name in sorted(os.listdir(sdir)):
+        if name.endswith((".hlsl", ".hlsli")):
+            with open(os.path.join(sdir, name), "rb") as f:
+                body = f.read()
+            held = [k.decode("utf-8", "replace") for k in needles(True) if k in body]
+            ok(held == [], "port/shaders/%s holds %r, which a release's Windows program "
+               "would hold with it" % (name, held))
+
     en = read("port/ui/strings_en.c")
     m = re.search(r'\[UI_STR_OPT_SHARE_REPORT\]\s*=\s*"([^"]*)"', en)
     ok(m is not None and m.group(1) == TEXT,
