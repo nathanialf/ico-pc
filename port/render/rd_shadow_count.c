@@ -277,6 +277,28 @@ static int envForm(void)
     return s_sc.env;
 }
 
+/* the counts that asked for their form before it was decided (the bench's
+   settling, rd__shadow_count_asks); never reset: a rise is what is read */
+static uint32_t s_asks;
+
+/* a count above 1x takes one form from now on: the tests' switch, the run's
+   choice, or the full-size pass after a refused check */
+static bool decided(void)
+{
+    return envForm() >= 0 || s_sc.chosen >= 0 || s_chk.state == CHK_FAILED;
+}
+
+bool rd__shadow_count_settled(void)
+{
+    /* or no count asked yet: nothing drawn whose form could change */
+    return decided() || (s_asks == 0u && s_chk.state == CHK_NONE);
+}
+
+uint32_t rd__shadow_count_asks(void)
+{
+    return s_asks;
+}
+
 static bool timed(void)
 {
 #ifdef ICO_IOS
@@ -338,6 +360,9 @@ int rd__shadow_count_form(void)
     const uint32_t replay = g_rdPerf.replay;
     if (replay != 0u && replay == s_sc.lastReplay) {
         return s_sc.lastForm; /* a second count in the replay: the first's form */
+    }
+    if (!decided()) {
+        s_asks++; /* the bench's settling (rd__shadow_count_asks) */
     }
     int form = RD_SC_STENCIL;
     if (envForm() >= 0) {
