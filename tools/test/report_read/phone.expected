@@ -92,10 +92,10 @@ ico-pc.log: not found: no `window: per second` lines
 == 4. rate per 10 s block (shown against min(rate in force, 1000 / max(G, C)); '<0.9' marks a block under 0.9 of it)
 ico-pc-previous.log: 3 blocks, 3 with a CPU or GPU time, 1 marked
   (the marked blocks; --all-blocks prints every block)
-  line     time s scene                               shown      in force       CPU ms       GPU ms   1/max  expect    short 
-  56         40.0 stage 3 play (st13b (SACRIFICE))     19.0 25.0 in force     12.0 own    30.0 work    33.3    25.0      6.0 <0.9
+  line     time s scene                               shown      in force       CPU ms       GPU ms   1/max  expect    short      held
+  56         40.0 stage 3 play (st13b (SACRIFICE))     19.0 25.0 in force     12.0 own    30.0 work    33.3    25.0      6.0 <0.9 -
 ico-pc.log: not found: no `window: N presents ... presented fps` lines
-(CPU: 'own' the perf scene line's render thread's own CPU, 'where' the where: line's, 'replays' the replays line's CPU less its waits and present calls; GPU: 'work' the perf scene line's GPU work, 'span' the replays line's GPU span)
+(CPU: 'own' the perf scene line's render thread's own CPU, 'where' the where: line's, 'replays' the replays line's CPU less its waits and present calls; GPU: 'work' the perf scene line's GPU work, 'span' the replays line's GPU span; held: the present allowance's refusals, the idle asks not idle by the step's deadline, the balance's halvings by late steps and the steps late by the pacer's wake alone, taken as on time; '-' where the log has none of them)
 == 5. the slowest stages (by their lowest block against the rate in force)
 ico-pc-previous.log:
   scene                                    blocks   median  lowest   GPU med   CPU med  marked

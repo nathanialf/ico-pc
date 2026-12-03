@@ -238,7 +238,10 @@ endif()
 # 2x in-between case at Frame rate 60 and uncapped, Frame rate Original at
 # PAL and NTSC, each cell's rate against the most the stages allow and its
 # longest present interval; the Steam Deck's waterfall before (60 to 30 a
-# second) and with the frame planned whole; the step rule's pieces
+# second) and with the frame planned whole; the step rule's pieces; the
+# owner's phone (each sleep's wake passed as the step's lateness, 60 and 90
+# Hz, Frame rate 60 and Uncapped, G 18-30 ms): the pictures shown on the
+# refresh grid at 0.9 of min(asked, 1000 / G), not the game's 30
 # settle_size: the window's size at start settled before the renderer
 # (settle_size.c): the Pixel 4 XL's two first reads (3040x1286 then 3040x1440,
 # and 3040x1440 at once) settle at the display's size; a window kept smaller
