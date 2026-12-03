@@ -966,4 +966,9 @@ const char *const ui_strings_ru_bobttz[UI_STR_COUNT] = {
     [UI_STR_REMAP_PLAYER_NOTE] = NULL, /* "Left or Right: Ico’s controls or Yorda’s keys" */
     [UI_STR_REMAP_WALK] = NULL,        /* "Walk" */
     [UI_STR_REMAP_PRESS_KEY] = NULL,   /* "Press a key for Yorda…" */
+    /* ---- new since v0.12.0: English until translated ---- */
+    [UI_STR_OPT_PAD_INVERT_X] = NULL, /* "Invert camera left/right" */
+    [UI_STR_OPT_PAD_INVERT_Y] = NULL, /* "Invert camera up/down" */
+    /* "The controller’s right stick turns the camera the other way. Menus and photo mode are not changed." */
+    [UI_STR_PAD_INVERT_NOTE] = NULL,
 };

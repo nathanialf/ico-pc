@@ -25,6 +25,8 @@ static const char *const scalar_keys[] = {"keyboard",
                                           "mouse_sensitivity",
                                           "mouse_decay",
                                           "mouse_invert_y",
+                                          "gamepad_invert_x",
+                                          "gamepad_invert_y",
                                           "mouse_camera",
                                           "mouse_hold",
                                           "touch_mode",
@@ -340,6 +342,21 @@ int ico_input_write_bindings(const IcoBindings *b)
     if (b->mouse_invert_y != def.mouse_invert_y ||
         ico_config_get_string("input.mouse_invert_y", NULL) != NULL) {
         if (ico_config_set_bool("input.mouse_invert_y", b->mouse_invert_y != 0) != 0) {
+            return -1;
+        }
+        n++;
+    }
+    /* Invert camera X / Y (the controller's) */
+    if (b->gamepad_invert_x != def.gamepad_invert_x ||
+        ico_config_get_string("input.gamepad_invert_x", NULL) != NULL) {
+        if (ico_config_set_bool("input.gamepad_invert_x", b->gamepad_invert_x != 0) != 0) {
+            return -1;
+        }
+        n++;
+    }
+    if (b->gamepad_invert_y != def.gamepad_invert_y ||
+        ico_config_get_string("input.gamepad_invert_y", NULL) != NULL) {
+        if (ico_config_set_bool("input.gamepad_invert_y", b->gamepad_invert_y != 0) != 0) {
             return -1;
         }
         n++;

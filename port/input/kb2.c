@@ -147,6 +147,9 @@ void ico_kb2_player2(const IcoBindings *b, const IcoInputRaw *pad, const unsigne
     raw.dt = pad->dt;
     p2.keyboard = 0;
     p2.mouse_on = 0;
+    /* Invert camera X / Y are player 1's: the second controller's right
+       stick as pushed (input.h gamepad_invert_x) */
+    p2.gamepad_invert_x = p2.gamepad_invert_y = 0;
     ico_bindings_step(&p2, &raw, out);
     if (b->keyboard_p2 && key != NULL) {
         IcoVirtualPad kv;

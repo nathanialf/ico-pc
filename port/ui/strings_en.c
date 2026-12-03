@@ -923,4 +923,8 @@ const char *const ui_strings_en[UI_STR_COUNT] = {
     [UI_STR_REMAP_PLAYER_NOTE] = "Left or Right: Ico’s controls or Yorda’s keys",
     [UI_STR_REMAP_WALK] = "Walk",
     [UI_STR_REMAP_PRESS_KEY] = "Press a key for Yorda…",
+    [UI_STR_OPT_PAD_INVERT_X] = "Invert camera left/right",
+    [UI_STR_OPT_PAD_INVERT_Y] = "Invert camera up/down",
+    [UI_STR_PAD_INVERT_NOTE] =
+        "The controller’s right stick turns the camera the other way. Menus and photo mode are not changed.",
 };

@@ -244,6 +244,14 @@ static void checkTitleRows(const Expect *e)
               strcmp(ui_settings_value_text(UI_OPT_YORDA_LOOK), "Off") == 0,
           "%s title: Look at Yorda on Controls, %s", e->slug,
           ui_settings_value_text(UI_OPT_YORDA_LOOK));
+    /* Controls > Invert camera left/right and up/down on every disc, Off */
+    for (int k = 0; k < 2; k++) {
+        const UiSettingsOpt o = k ? UI_OPT_PAD_INVERT_Y : UI_OPT_PAD_INVERT_X;
+        CHECK(ui_settings_opt_shown(o) && ui_settings_row_of(UI_PAGE_CONTROLS, o) >= 0 &&
+                  strcmp(ui_settings_value_text(o), "Off") == 0,
+              "%s title: Invert camera row %d on Controls, %s", e->slug, k,
+              ui_settings_value_text(o));
+    }
     /* Controls > Button pictures on every disc, Auto (no pad pressed yet:
        PlayStation's, the disc's own) */
     CHECK(ui_settings_opt_shown(UI_OPT_BUTTON_PICTURES) &&

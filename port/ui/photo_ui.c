@@ -131,6 +131,11 @@ static int photoProc(int first, int item)
     p.held = (unsigned int)pad[0].now;
     p.pressed = (unsigned int)pad[0].flags;
     memcpy(p.ana, pad[0].ana, sizeof(p.ana));
+    /* the right stick as pushed: Invert camera X / Y are the game camera's,
+       and photo mode's Invert up/down is its own (input.h
+       ico_input_stick_as_pushed); Mirror mode's turn stays, as the
+       mouse's below */
+    ico_input_stick_as_pushed(p.ana);
     if (!ico_photo_active()) {
         ico_photo_enter(); /* came back without a first call (a reset) */
     }
