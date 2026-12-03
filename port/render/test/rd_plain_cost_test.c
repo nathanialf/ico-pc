@@ -45,7 +45,9 @@ int main(int argc, char **argv)
            ran beside the test (main's CI of 2026-12-03: 135.3 and 125.0 ns
            on fx-mali-frame under a runner load of 12 to 13) */
         const double nsBest = r.bestMs * 1e6 / v;
-        const bool over = nsBest > ceiling;
+        /* a ceiling of 0: not held (an instrumented, unoptimised build:
+           asan measured 287 to 453 ns; the other checks stand) */
+        const bool over = ceiling > 0.0 && nsBest > ceiling;
         const double cmds = r.commands ? (double)r.commands : 1.0;
         /* bytes touched: a vertex's stream (48) read, its arrays
            (RD_PLAIN_SOA_BYTES) written, its flags (4) read by the three
@@ -77,7 +79,10 @@ int main(int argc, char **argv)
                r.assignMs, r.lanes != NULL ? r.lanes : "?", (unsigned long long)r.vecVertices,
                (unsigned long long)r.padLanes, (unsigned long long)r.tri4,
                (unsigned long long)r.tri1, touched / v, (unsigned long long)r.failed, ceiling,
-               r.bestMs, nsBest, over ? "over" : "pass");
+               r.bestMs, nsBest,
+               over            ? "over"
+               : ceiling > 0.0 ? "pass"
+                               : "not held in this build");
         failures += over || r.failed != 0u || r.vertices == 0u || r.found != r.draws ? 1 : 0;
     }
     if (failures) {

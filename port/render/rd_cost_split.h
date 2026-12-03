@@ -148,6 +148,13 @@ typedef struct RdCostSplitRow {
    their count (0 on a start after a lost one, without a device, or for no
    row that applies) */
 int rd__cost_split_plan(const struct RdBenchFrame *b);
+/* the frame's base replay before the plan (rd_bench_run.c): true when the
+   plan of frame b needs it (its composites on the DATE snapshot's path, the
+   DATE_HELD row's premise); then rd__cost_split_base gives the snapshot
+   copies that replay recorded (UINT32_MAX: not known, the row offered as
+   before), read by the next plan alone */
+bool rd__cost_split_wants_base(const struct RdBenchFrame *b);
+void rd__cost_split_base(uint32_t dateCopies);
 /* row k of the last plan, NULL past it */
 const RdCostSplitRow *rd__cost_split_row(int k);
 /* the rows the last plan left out (past RD_CS_ROWS, a commands row past

@@ -95,13 +95,21 @@ target_include_directories(rd_plain_cost_test PRIVATE "${CMAKE_CURRENT_SOURCE_DI
 target_link_libraries(rd_plain_cost_test PRIVATE ico_render)
 if(ICO_RUN_TESTS AND TARGET rd_replay_tool)
     file(MAKE_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/plain_cost")
+    # the ceiling is a speed of optimised code: not held where the build is
+    # instrumented and unoptimised (asan in main's CI of 2026-12-03: 287 to
+    # 453 ns a vertex); the capture, the draws found and none failed still are
+    set(_pc_ceiling 120)
+    if(ICO_SANITIZE)
+        set(_pc_ceiling 0)
+    endif()
     add_test(NAME rd_plain_cost
              COMMAND "${CMAKE_COMMAND}" -DTOOL=$<TARGET_FILE:rd_replay_tool>
                      -DCOST=$<TARGET_FILE:rd_plain_cost_test>
                      -DFIXTURE_TOOL=$<TARGET_FILE:rd_fixture_tool> "-DFIXTURES=${ICO_FIXTURE_DIR}"
                      "-DFIXTURE_HELPERS=${ICO_FIXTURE_HELPERS}"
                      "-DLIST=${ICO_FIXTURE_DIR}/lists/plain_cost.txt"
-                     "-DOUT=${CMAKE_CURRENT_BINARY_DIR}/plain_cost" -DCEILING=120 -DREPEATS=50
+                     "-DOUT=${CMAKE_CURRENT_BINARY_DIR}/plain_cost" -DCEILING=${_pc_ceiling}
+                     -DREPEATS=50
                      -P "${CMAKE_CURRENT_SOURCE_DIR}/test/rd_plain_cost.cmake")
     set_tests_properties(rd_plain_cost PROPERTIES SKIP_REGULAR_EXPRESSION "SKIP:" TIMEOUT 1800)
 endif()

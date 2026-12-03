@@ -140,7 +140,13 @@ made NOPs`.
 - `list 3: the DATE snapshots' copies not drawn, the one held read (priced)`: on the snapshot path
   (no DATE through the stencil bit), each DATE draw of list 3 reads the snapshot held
   (`rd_date_cut.c` `rd__date_snapshot` returns it while it is readable, after ending the open
-  pass as for the copy): the R8 copies alone left out;
+  pass as for the copy): the R8 copies alone left out. Offered only where the frame's base
+  replay, drawn untimed before the rows are planned (`rd_bench_run.c`), copied the snapshot at
+  least once (`rd__date_snapshot_copies`): a frame whose composites draw nothing (no volume, the
+  composites' knock-out changing no pass and no draw) reaches no copy, so the row could leave
+  nothing out and would price noise; there the log says `cost split: list 3: the DATE
+  snapshots' copies row not offered on frame N: its base replay copied no DATE snapshot (its
+  composites drew none)`;
 - `list 3: the three shadow composites not drawn (priced)`: the composites knocked out;
 - `list 3: SCENE's pass ended and begun once more after the composites (priced)`: from the first
   composite on, the first draw on SCENE inside SCENE's open pass that is not a DATE draw ends the
