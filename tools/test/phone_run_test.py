@@ -28,7 +28,10 @@ done at the next read.  The cases:
     at the title and one timed a title run, the game's title runs waited
     for and pulled (title/1 to title/3) with nothing sent, the bound
     --title-benches (said; New Game held behind a title run longer than its
-    timeout, the wait not counting it), a failed run (the app not stopped,
+    timeout, the wait not counting it), the paused hold after the play
+    (pause, --paused-blocks whole 10 s blocks, unpause; its rows' stage
+    pause, its own range in the summary; none at 0; a hold the status never
+    showed paused said), a failed run (the app not stopped,
     the last status printed, the latest bench files pulled);
   - frames-bench over a folder of three frames (two of one kind): pushed
     once (the one the phone holds with the same SHA-256 passed over, each
@@ -52,8 +55,10 @@ done at the next read.  The cases:
     quit, --no-gpu-fault-stop goes on, and a pulled log is read the same way;
   - set and restore: the app stopped, the file saved before any change, the
     allowed keys alone (others, bad values and another section's keys
-    refused before the phone is touched), a key's own line rewritten and an
-    absent key added at the section's end, every other line kept, the
+    refused before the phone is touched; the frame rate's original,
+    uncapped and 30 to 1000 written quoted, vsync a bool), a key's own
+    line rewritten and an absent key added at the section's end, every
+    other line kept, the
     temporary name and the read back (a bad read back said), restore's
     oldest copy;
   - sequence: two steps, each its own start with its rows, the index and one
@@ -100,7 +105,9 @@ def take(key, default):
 
 def status_text(g):
     g["seq"] += 1
-    g["tick"] += 10
+    # a read on the pause menu moves 10 s (the paused hold's blocks in a
+    # few reads), any other a third of a second
+    g["tick"] += 300 if g.get("menu") else 10
     if g.get("script"):
         # the new game's scenes, one status read each, nothing pressed
         row = g["script"].pop(0)
@@ -152,6 +159,14 @@ def game_take(g, line):
             g["result"] = "continues from its checkpoint"
     elif verb == "title":
         g["stage"] = "title"
+    elif verb == "pause":
+        g["menu"] = True
+        if g.get("pause_shows", True):
+            g["stage"] = "pause"
+    elif verb == "unpause":
+        g["menu"] = False
+        if g["stage"] == "pause":
+            g["stage"] = "play"
     elif verb == "new-game":
         g["stage"] = "scene"
         g["stage_no"] = 41
@@ -714,10 +729,10 @@ def case_through(root):
     st = f.get()
     verbs = st["game"].get("verbs", [])
     ok(rc == 0, "new-game-through ran (%d): %s" % (rc, text))
-    ok(verbs == ["new-game", "stick l up 50", "pause", "bench-run", "unpause", "pause",
-                 "bench-run", "unpause", "pause", "bench-run"],
-       "the commands in order (none before new-game), a pause while frames are held: %s"
-       % verbs)
+    ok(verbs == ["new-game", "stick l up 50", "pause", "unpause", "pause", "bench-run",
+                 "unpause", "pause", "bench-run", "unpause", "pause", "bench-run"],
+       "the commands in order (none before new-game), the paused hold's pause and unpause "
+       "before the benches, a pause while frames are held: %s" % verbs)
     ok(st.get("sent") and all(x["runs"] >= 1 for x in st.get("sent", [])),
        "no command file written from the start until the title bench ended: %s"
        % [(x["line"], x["runs"]) for x in st.get("sent", [])])
@@ -742,12 +757,18 @@ def case_through(root):
     ok(any(r.split(",")[1] == "42" for r in rows[1:]), "a boat row recorded")
     ok(any(r.split(",")[1] == "1" and r.split(",")[2] == "opening" for r in rows[1:]),
        "the opening's lamp scenes recorded from the first status on")
+    paused = [r for r in rows[1:] if r.split(",")[2] == "pause"]
+    ok(len(paused) >= 4 and all(r.split(",")[1] == "3" for r in paused),
+       "the paused hold's rows recorded with the stage pause: %s" % paused)
     last = text.strip().splitlines()[-1] if text.strip() else ""
     ok("stage 41 11.2-14.0 fps GPU 61.5-70.1 ms" in last and
        "stage 42 0.0-10.5 fps GPU 88.0-88.0 ms" in last and
        "stage 3 " in last and "pause 3: bench ended" in last and "0 held" in last and
        "stage 1 11.0-30.0 fps GPU 20.0-75.5 ms" in last and
        "25 s of play recorded" in last and "stage 3 play 12.5-" in last and
+       re.search(r"paused hold: 40 s \(3 whole 10 s blocks\) from Main tick \d+ to \d+, "
+                 r"(\d+) of \1 status reads paused;", last) is not None and
+       "stage 3 pause " in last and
        "title bench 1 ended (done): 2 of 2 frames timed, 50 rows, 0 held; baselines: "
        "lamps-volume#746 "
        "21.500 ms GPU 19.000 ms, dark#1545 25.250 ms GPU 23.500 ms" in last,
@@ -759,11 +780,13 @@ def case_through(root):
     buf = io.StringIO()
     with redirect_stdout(buf):
         rc = pr.main(["--device", "10.0.0.5:5555", "--out", out, "--tick", "0.01", "run",
-                      "new-game-through", "--label", "rc12", "--walk", "0", "--pauses", "2"],
-                     adb=f.adb())
+                      "new-game-through", "--label", "rc12", "--walk", "0", "--pauses", "2",
+                      "--paused-blocks", "0"], adb=f.adb())
     verbs = f.get()["game"].get("verbs", [])
-    ok(rc == 0 and verbs.count("bench-run") == 2 and "stick l up 0" not in verbs,
-       "two runs at --pauses 2, no walk at --walk 0: %s" % verbs)
+    ok(rc == 0 and verbs.count("bench-run") == 2 and "stick l up 0" not in verbs and
+       verbs.count("pause") == 2 and "paused hold" not in buf.getvalue(),
+       "two runs at --pauses 2, no walk at --walk 0, no paused hold at --paused-blocks 0: %s"
+       % verbs)
     # --skip-opening-scenes: the old way, Start through the opening, no title bench
     f.put({"game": game(scenes=scenes, held_after=[0]),
            "files": {"logs/ico-pc.log": "", "logs/bench-1.csv": "", "remote/status.txt": ""},
@@ -771,12 +794,25 @@ def case_through(root):
     buf = io.StringIO()
     with redirect_stdout(buf):
         rc = pr.main(["--device", "10.0.0.5:5555", "--out", out, "--tick", "0.01", "run",
-                      "new-game-through", "--label", "rc13", "--skip-opening-scenes"],
-                     adb=f.adb())
+                      "new-game-through", "--label", "rc13", "--skip-opening-scenes",
+                      "--paused-blocks", "1"], adb=f.adb())
     verbs = f.get()["game"].get("verbs", [])
     ok(rc == 0 and verbs[:2] == ["title", "new-game"] and
        "--skip-opening-scenes" in buf.getvalue(),
        "--skip-opening-scenes: title first, said in the summary: %s" % verbs)
+    # a pause menu the status never shows: the hold said NOT PAUSED, the run goes on
+    f.put({"game": game(scenes=scenes, held_after=[0], pause_shows=False),
+           "files": {"logs/ico-pc.log": "", "logs/bench-1.csv": "", "remote/status.txt": ""},
+           "connect_10.0.0.5:5555": "connected to 10.0.0.5:5555"})
+    buf = io.StringIO()
+    with redirect_stdout(buf):
+        rc = pr.main(["--device", "10.0.0.5:5555", "--out", out, "--tick", "0.01", "run",
+                      "new-game-through", "--label", "rc14", "--skip-opening-scenes",
+                      "--paused-blocks", "1", "--play-seconds", "0"], adb=f.adb())
+    last = buf.getvalue().strip().splitlines()[-1] if buf.getvalue().strip() else ""
+    ok(rc == 0 and re.search(r"paused hold: 20 s \(1 whole 10 s blocks\) .*, 0 of \d+ status "
+                             r"reads paused \(NOT PAUSED", last) is not None,
+       "a hold the status never showed paused is said: %r" % last)
 
 
 def csv_frame(number, kind, picture, gpu):
@@ -1272,14 +1308,30 @@ def case_settings(root):
        in last, "set: the copy before the change, the summary: %s %r" % (saved, last))
     # refused before anything is pulled or pushed: a key outside the list, a
     # bad value, a number off its steps, another section's key
-    for bad in ("vsync=false", "effect_motion_blur=maybe", "effect_motion_blur_strength=15",
-                "volume=1", "preset=fast", "gpu_driver=x"):
+    for bad in ("window_mode=fullscreen", "effect_motion_blur=maybe",
+                "effect_motion_blur_strength=15", "volume=1", "preset=fast", "gpu_driver=x",
+                "framerate=29", "framerate=1001", "framerate=45.5", "framerate=fast",
+                "framerate=", "vsync=maybe"):
         put()
         rc, text, last = run("set", bad, "--label", "s2")
         calls = [" ".join(c) for c in f.get()["calls"]]
         ok(rc == 2 and not any(c.startswith(("pull ", "push ")) for c in calls) and
            not any("force-stop" in c for c in calls),
            "set %s refused before the phone is touched (%d): %r" % (bad, rc, last))
+    # the Frame rate and vsync rows: the frame rate written quoted as the game
+    # writes it (port/game/video_options.c ico_video_save), vsync a bool; the
+    # key the section lacks added, the one it has rewritten
+    put()
+    rc, text, last = run("set", "framerate=uncapped", "vsync=off", "--label", "s5")
+    want5 = CONFIG_TEXT.replace("vsync = true\n", "vsync = false\n") \
+        .replace("gamma = 50\n", "gamma = 50\nframerate = \"uncapped\"\n")
+    ok(rc == 0 and phone_file(f, "config.toml") == want5 and
+       "vsync true -> false" in last and "framerate absent -> \"uncapped\"" in last,
+       "set framerate and vsync (%d): %r %r" % (rc, last, phone_file(f, "config.toml")))
+    for word, written in (("60", '"60"'), ("045", '"45"'), ("30", '"30"'), ("1000", '"1000"'),
+                          ("Original", '"original"'), ("UNCAPPED", '"uncapped"')):
+        ok(pr.setting_value("framerate", word) == written,
+           "framerate=%s written %s (%r)" % (word, written, pr.setting_value("framerate", word)))
     # restore: the oldest copy back, the file it replaces saved first
     put(files={"config.toml": want})
     rc, text, last = run("restore", "--label", "s1")

@@ -42,7 +42,14 @@ the game plays):
                      stick up, a wait (at most --keep-timeout s) for the bench
                      to keep the first room's play frame, --play-seconds (25)
                      of play with nothing sent (the status recorded, the
-                     log's 10 s blocks of play), pause, run the bench (the first room in play
+                     log's 10 s blocks of play), the paused hold: the pause
+                     menu opened and held for --paused-blocks (3) whole 10
+                     s blocks of the log ((N + 1) x 10 s, the block it
+                     opened in being part play; 0 for none) with nothing
+                     else sent, the status recorded (its rows' stage
+                     "pause", the summary's "<stage> pause" range apart
+                     from "<stage> play"), then closed;
+                     pause, run the bench (the first room in play
                      first, then the frames kept from the scenes), and while
                      frames are held for the next pause unpause, pause and run
                      again (at most --pauses runs, default 4); pull after
@@ -150,8 +157,10 @@ app stopped first, the file pulled into <out>/<label>/config-<UTC
 time>.toml before any change, each key's own line rewritten (a key the
 section lacks added at its end), pushed through a temporary name and read
 back; only the keys of SET_KEYS (the measurement's keys of the file
-port/config/config.c writes: preset, show_fps, downsample, the upscaling
-rows and the effect_* rows) with their own values.  restore puts the oldest
+port/config/config.c writes: preset, framerate, vsync, show_fps,
+downsample, the upscaling rows and the effect_* rows) with their own values
+(framerate: original, uncapped or a whole number 30 to 1000, as
+port/game/video_options.c reads it, written quoted as the game writes it).  restore puts the oldest
 copy under the label back (--from FILE: that file), the file it replaces
 saved first.  Never a file outside the app's folder; no save touched.
 
@@ -784,8 +793,10 @@ class SceneLog:
         with open(self.path, "a") as f:
             f.write(",".join(str(st.get(k, "")).replace(",", " ") for k in self.COLUMNS) + "\n")
         self.rows += 1
-        # play apart from the stage's scenes (the first room's shot)
-        stage = st.get("stage_no", "?") + (" play" if st.get("control") == "1" else "")
+        # play apart from the stage's scenes (the first room's shot), and the
+        # pause menu apart from both (new-game-through's paused hold)
+        stage = st.get("stage_no", "?") + (" pause" if st.get("stage") == "pause" else
+                                           " play" if st.get("control") == "1" else "")
         try:
             fps = float(st.get("fps", ""))
         except ValueError:
@@ -976,6 +987,8 @@ def plan_new_game_through(ph, args, steps):
                      "%.0f s of play in the first room" % args.play_seconds,
                      args.play_seconds + 60)
         steps.append("%.0f s of play recorded" % args.play_seconds)
+    if args.paused_blocks > 0:
+        steps.append(paused_hold(ph, args, log))
     steps.append(log.summary())
     got = []
     runs = 0
@@ -997,6 +1010,36 @@ def plan_new_game_through(ph, args, steps):
     steps.append(pull_config(ph, dest))
     got.append(log.path)
     return dest, got
+
+
+PAUSED_BLOCK_S = 10.0  # the game's log closes a block every 10 s (window_host.c)
+
+
+def paused_hold(ph, args, log):
+    """the pause menu over the first room, held with nothing else sent for
+    --paused-blocks whole 10 s blocks of the log ((N + 1) x 10 s: the block
+    the pause opened in is part play), the status recorded (its stage reads
+    "pause", scenes.csv's rows and the summary's "<stage> pause" range apart
+    from play), then the menu closed; the step's words"""
+    hold = (args.paused_blocks + 1) * PAUSED_BLOCK_S
+    _, st = ph.cmd(["pause"], timeout=args.helper_timeout)
+    log.add(st)
+    t0, tick0 = fnum(st, "uptime"), st.get("main_tick")
+    seen = {"reads": 0, "paused": 0}
+
+    def held(s):
+        log.add(s)
+        seen["reads"] += 1
+        seen["paused"] += s.get("stage") == "pause"
+        return fnum(s, "uptime") >= t0 + hold
+
+    st = ph.wait(held, "%.0f s paused in the first room" % hold, hold + 60)
+    ph.cmd(["unpause"], timeout=args.helper_timeout)
+    return ("paused hold: %.0f s (%d whole 10 s blocks) from Main tick %s to %s, %d of %d status "
+            "reads paused%s" % (hold, args.paused_blocks, tick0, st.get("main_tick"),
+                                seen["paused"], seen["reads"],
+                                "" if seen["paused"] else " (NOT PAUSED: no read showed the pause "
+                                "menu, the paused scene not measured)"))
 
 
 def bench_run_gently(ph, args):
@@ -1731,11 +1774,17 @@ def plan_worst_capture(ph, args, steps):
 CONFIG = FILES + "/config.toml"
 # the [video] keys `set` may change: the ones port/config/config.c's
 # first-run file writes that decide what a measurement is made at, each with
-# its values (a tuple of words, "bool", or (low, high, step) for a number).
-# The rest of [video] (vsync, the window, the packs, the colour rows, the
-# graphics driver) and every other section are refused.
+# its values (a tuple of words, "bool", (low, high, step) for a number, or
+# "framerate": the Frame rate row's values as ico_video_parse_framerate
+# takes them, original, uncapped or a whole number FRAMERATE_MIN to
+# FRAMERATE_MAX, a string in the file as ico_video_save writes it).
+# The rest of [video] (the window, the packs, the colour rows, the graphics
+# driver) and every other section are refused.
+FRAMERATE_MIN, FRAMERATE_MAX = 30, 1000  # port/game/video_options.c
 SET_KEYS = {
     "preset": ("original", "enhanced", "custom"),
+    "framerate": "framerate",
+    "vsync": "bool",
     "show_fps": "bool",
     "downsample": ("off", "box"),
     "upscaling": ("off", "fsr1", "fsr3"),
@@ -1767,6 +1816,13 @@ def setting_value(key, value):
         if v in ("false", "off", "0"):
             return "false"
         raise PhoneError("usage", "%s takes true or false, not %r" % (key, value))
+    if kind == "framerate":
+        if v in ("original", "uncapped"):
+            return '"%s"' % v
+        if re.match(r"^\d+$", v) and FRAMERATE_MIN <= int(v) <= FRAMERATE_MAX:
+            return '"%d"' % int(v)
+        raise PhoneError("usage", "%s takes original, uncapped or a whole number %d to %d, not %r"
+                         % (key, FRAMERATE_MIN, FRAMERATE_MAX, value))
     if isinstance(kind[0], int):
         lo, hi, step = kind
         if not re.match(r"^\d+$", v) or not lo <= int(v) <= hi or (int(v) - lo) % step:
@@ -2535,6 +2591,8 @@ def main(argv, adb=None):
     r.add_argument("--title-benches", type=int, default=4)
     r.add_argument("--control-settle", type=int, default=30)
     r.add_argument("--play-seconds", type=float, default=25.0)
+    r.add_argument("--paused-blocks", type=int, default=3,
+                   help="new-game-through: whole 10 s blocks held paused after the play (0: none)")
     r.add_argument("--min-battery", type=int, default=30,
                    help="refuse to start under this battery level (percent)")
     r.add_argument("--stop-battery", type=int, default=15,

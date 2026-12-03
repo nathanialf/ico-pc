@@ -14,12 +14,17 @@ run's CSV with the floor rows named as port/render/rd_floor.c names them (a
 long row name printed whole by rows), and the frame rate over the seconds
 the game stepped outside the menu with the settings of the run's
 config.toml (a compare at other settings, or settings not known, said in
-capitals).  Run with python3 -I.
+capitals), and the rate view: per scene of a log's 10 s blocks (the
+opening, the title, the horsemen, the first room's letterboxed shot, play
+and pause) the pictures shown a second against a target, the bench run's
+blocks left out, the settings from the log's window line and config.toml,
+the last line's verdict.  Run with python3 -I.
 """
 import contextlib
 import io
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -311,6 +316,146 @@ def case_rate(root, d):
           "known" in text, "compare: a run whose settings are not known is said: %r" % text)
 
 
+WINDOW_LINE = ("window: 3040x1440 pixels fullscreen, Vulkan on Adreno (TM) 640, %s preset "
+               "(resolution %s, aspect auto, texture filter original, full height, framerate %s), "
+               "window mode fullscreen, vsync %s, texture pack on, dump textures off, model pack "
+               "on, dump models off, depth D32_SFLOAT_S8_UINT, motion blur %s")
+
+
+def block(scene, shown, gpu=None, cpu=None, allow=None, framerate="60"):
+    """one 10 s block as the game writes it: the presents line
+    (window_host.c) and, with a scene, the perf scene line
+    (rd_perf_rank.c, its rate clause from pic_log.c)"""
+    n = int(round(shown * 10))
+    out = ["window: %d presents, 0 movie presents and 300 game frames (300 frame numbers) in "
+           "10.0 s: %.1f presented fps, 30.0 game fps; 900 vsyncs (90.0 Hz simulated), 0 resyncs "
+           "dropping 0 ms; skipped 0 presents (late 0, slow 0); longest replay on the render "
+           "thread alone 20.1 ms of %d, 0 over their interval; 0 steps over 8.0 ms; framerate %s, "
+           "present fifo, display 90.00 Hz (0.500 presents a refresh), window 3040x1440; step "
+           "late max 1.2 ms; pump max 3.0 ms; " % (n, shown, n, framerate)]
+    if scene is not None:
+        line = ("window: perf scene: %s, %d pictures (0 keep frames): %.1f of 60.0 fps (the game "
+                "30.0 of 30.0), GPU-bound" % (scene, n, shown))
+        if gpu is not None:
+            line += "; the GPU's work %.1f ms a picture" % gpu
+        if cpu is not None:
+            line += ("; the render thread's own CPU %.1f ms (walk 9.2, submit 1.7, uploads 2.0, "
+                     "binds 0.4, interpolation 0.0), its waits for the GPU 27.5 ms" % cpu)
+        if allow is not None:
+            line += ("; rate: shown %.1f a second, the pictures' times allow %.1f (1000 / max(G "
+                     "%.1f ms, C %.1f ms)), the rate in force 60.0: 90 %% of the lower"
+                     % (shown, allow, gpu, cpu))
+        out.append(line)
+    return out
+
+
+def case_scene_rate(root, d):
+    """rate: per scene of the log's 10 s blocks in the run's order, the mean
+    and lowest shown, GPU / CPU / allow, the blocks under the target; the
+    bench run's blocks and the one after it left out; the first room's
+    letterboxed shot, play and pause named; a loading screen and a block
+    without a scene line not judged; the settings from the log's window line
+    and config.toml; the last line's verdict; a frame rate or display change
+    in the run said in capitals"""
+    s = os.path.join(root, "srate")
+    lines = ["ico_pc: version v1-srate (commit v0.0.0-1-gabc)",
+             WINDOW_LINE % ("Enhanced", "2x", "60", "on", "off")]
+    lines += block("stage 1 scene (lamps)", 46.0, 20.0, 12.0, 50.0)
+    lines += block("stage 1 scene (lamps)", 47.0, 21.0, 13.0, 47.6)
+    lines += block("title", 50.0, 15.0, 10.0, 66.7)
+    lines.append("window: bench: starts at the title: 2 frames, present mode fifo; the screen "
+                 "held at most 120 s")
+    lines += block("title", 10.0, 15.0, 10.0, 66.7)
+    lines.append("window: bench: ended (done) after 30.0 s: 2 of 2 frames, 40 of 40 variants")
+    lines += block("title", 12.0, 15.0, 10.0, 66.7)
+    lines += block("stage 41 scene (horsemen)", 44.0, 22.0, 14.0, 45.5)
+    lines += block("stage 41 scene (horsemen)", 48.0, 20.0, 15.0, 50.0)
+    lines += block("stage 46 loading", 0.0)
+    lines += block(None, 30.0)
+    lines += block("stage 3 scene (room)", 45.0, 21.5, 12.0, 46.5)
+    lines += block("stage 3 play", 40.0, 24.0, 16.0, 41.7)
+    lines += block("stage 3 play", 42.0, 23.0, 15.0, 43.5)
+    lines += block("stage 3 play", 41.0, 23.5, 17.0, 42.6)
+    lines += block("stage 3 pause", 60.0, 12.0, 8.0, None)
+    lines += block("stage 3 pause", 59.0, 12.5, 8.5, None)
+    write(os.path.join(s, "ico-pc.log"), "\n".join(lines) + "\n")
+    write(os.path.join(s, "config.toml"), "[video]\npreset = \"enhanced\"\nvsync = false\n"
+          "effect_softening = false\n")
+    code, text = run(d + ["rate", "srate"])
+    rows = {m.group(1): m.group(2).split() for m in
+            (re.match(r"^((?:stage|title)\S*(?: \S+)*?) {2,}(\d+ .*)$", ln)
+             for ln in text.splitlines()) if m}
+    check(code == 0 and "settings: preset enhanced (log), resolution 2x (log), frame rate 60 "
+          "(log), vsync on (log), motion blur off (log), screen softening off (config.toml)"
+          in text, "rate: the settings, the log's line over config.toml's vsync: %r" % text)
+    check("2 blocks left out: inside one of the 1 bench runs or the block after one" in text and
+          rows.get("title", [])[:3] == ["1", "50.0", "50.0"],
+          "rate: the bench's block and the one after it left out: %r" % text)
+    check(rows.get("stage 1 scene (lamps)") == ["2", "46.5", "46.0", "20.5", "21.0", "12.5",
+                                                "13.0", "48.8", "47.6", "0", "0%"],
+          "rate: the opening's mean, lowest, GPU, CPU, allow: %s" % rows.get(
+              "stage 1 scene (lamps)"))
+    check(rows.get("stage 41 scene (horsemen)", [])[:3] == ["2", "46.0", "44.0"] and
+          rows.get("stage 41 scene (horsemen)", [])[-2:] == ["1", "50%"],
+          "rate: a scene whose mean holds with a block under: %s" % rows)
+    check(rows.get("stage 3 scene (room): first room letterboxed", [])[:3] == ["1", "45.0",
+                                                                              "45.0"] and
+          rows.get("stage 3 play: first room in play", [])[:3] == ["3", "41.0", "40.0"] and
+          rows.get("stage 3 play: first room in play", [])[-2:] == ["3", "100%"] and
+          rows.get("stage 3 pause: paused", [])[:3] == ["2", "59.5", "59.0"] and
+          rows.get("stage 3 pause: paused", [])[7:9] == ["-", "-"],
+          "rate: the first room's shot, play and pause apart, a block without the rate "
+          "clause '-': %s" % rows)
+    check("(not judged: loading)" in text and "(not judged: no scene line)" in text,
+          "rate: a loading screen and a block without a scene line printed, not judged: %r"
+          % text)
+    last = text.strip().splitlines()[-1]
+    check(last == "NOT every scene at or above 45.0: stage 41 scene (horsemen); stage 3 play: "
+          "first room in play", "rate: the last line names the scenes not holding: %r" % last)
+    code, text = run(d + ["rate", "srate", "--target", "40"])
+    check(text.strip().splitlines()[-1] == "every scene at or above 40.0: all 6 judged scenes "
+          "average 40.0 or more with no block under it", "rate --target 40: %r" % text)
+    code, js = run(d + ["--json", "rate", "srate"])
+    j = json.loads(js) if code == 0 else {}
+    check(j.get("not_holding") == ["stage 41 scene (horsemen)",
+                                   "stage 3 play: first room in play"] and
+          j.get("left_out") == 2 and j.get("every_scene_holds") is False and
+          [x["kind"] for x in j.get("scenes", [])] == ["scene", "title", "scene", "loading",
+                                                       None, "scene", "play", "pause"],
+          "rate --json: %s" % js[:400])
+    # settings from config.toml alone (no window line); a frame rate change in
+    # the blocks and a display change said in capitals
+    s2 = os.path.join(root, "srate2")
+    lines = ["ico_pc: version v1-srate2 (commit v0.0.0-1-gabc)"]
+    lines += block("stage 3 play", 50.0, 18.0, 10.0, 55.6, framerate="uncapped")
+    lines.append("window: display changed: framerate uncapped -> 60; the present allowance (not "
+                 "held) and GPU times start again")
+    lines += block("stage 3 play", 46.0, 18.0, 10.0, 55.6)
+    write(os.path.join(s2, "ico-pc.log"), "\n".join(lines) + "\n")
+    write(os.path.join(s2, "config.toml"), "[video]\npreset = \"enhanced\"\nresolution = \"2x\"\n"
+          "framerate = \"uncapped\"\n")
+    code, text = run(d + ["rate", "srate2"])
+    check(code == 0 and "settings: preset enhanced (config.toml), resolution 2x (config.toml), "
+          "frame rate uncapped (config.toml), vsync on (config.toml lacks it: the default), "
+          "motion blur on (config.toml lacks it: the default), screen softening on (config.toml "
+          "lacks it: the default)" in text and
+          "THE FRAME RATE CHANGED in the run (the blocks' framerate: uncapped, 60)" in text and
+          "SETTINGS CHANGED in the run: framerate uncapped -> 60" in text and
+          text.strip().splitlines()[-1].startswith("every scene at or above 45.0: all 1 judged"),
+          "rate: config.toml's settings, the changes in capitals: %r" % text)
+    # no log: refused
+    s3 = os.path.join(root, "srate3")
+    write(os.path.join(s3, "status.txt"), "seq=1\nversion=v1\nend=1\n")
+    code, text = run(d + ["rate", "srate3"])
+    check(code == 1, "rate without a log: exit 1 (%d)" % code)
+    # the script itself under python3 -I (report_read.py found beside it)
+    p = subprocess.run([sys.executable, "-I", TOOL, "--dir", root, "rate", "srate"],
+                       capture_output=True, text=True)
+    check(p.returncode == 0 and p.stdout.strip().splitlines()[-1].startswith(
+        "NOT every scene at or above 45.0"), "rate: the script under python3 -I: %r %r"
+          % (p.stdout[-300:], p.stderr[-300:]))
+
+
 def main():
     base = os.path.abspath("phone_report_test.d")
     shutil.rmtree(base, ignore_errors=True)
@@ -549,6 +694,7 @@ def main():
 
     case_stair(root, d)
     case_rate(root, d)
+    case_scene_rate(root, d)
 
     # ---- the script itself, as run by hand
     p = subprocess.run([sys.executable, "-I", TOOL, "--dir", root, "compare", "rcA", "rcB"],
