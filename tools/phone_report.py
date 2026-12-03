@@ -12,6 +12,7 @@ standard library alone; run with `python3 -I`.
   phone_report.py [--dir DIR] [--logs DIR] [--json] compare RUN_A RUN_B [--threshold F]
   phone_report.py [--dir DIR] [--logs DIR] [--json] history
   phone_report.py [--dir DIR] [--json] under RUN [--fps F] [--frames DIR] [--near T]
+  phone_report.py [--dir DIR] [--logs DIR] [--json] rate RUN [--target F]
 
 RUN is a path, or a label looked up under --dir (default $ICO_PHONE_OUT, else
 ./phone-runs, as phone_run.py writes).  --logs names a folder of extra logs:
@@ -82,6 +83,23 @@ under: the seconds of the run's scenes.csv the game stepped with fewer than
   frame of that stage lies inside the second's ticks (from the row before's
   tick, at most 30 ticks back, to its own, widened by --near ticks, 15) and
   which.
+rate: per scene of the run's log (the scene the 10 s blocks name: `stage 41
+  scene (...)`, `title`, `stage 3 play`, `stage 3 pause`; the first room's
+  letterboxed shot, play and pause named), in the run's order: the pictures
+  shown a second (the blocks' mean and the lowest block), the GPU's work ms
+  a picture (the median and the worst block), the render thread's own CPU
+  ms (median, worst), the pictures a second the times allow (the perf scene
+  line's rate clause: median, lowest), the blocks under --target (45) and
+  their share; the blocks inside a bench run, and the first after one (its
+  10 s overlapped the run), left out and counted.  First the settings the
+  numbers were made at: preset, resolution, frame rate, vsync and motion
+  blur from the log's window line (else the run's config.toml), the screen
+  softening from config.toml (else a release candidate's bench line saying
+  it is off, else not known), and every mid-run `display changed` line and
+  frame rate change in capitals.  Last one line: every judged scene (kinds
+  scene, title, play, pause) averaging --target or more with no block under
+  it, or the list of those that do not; a loading screen, a settings page
+  or a block without a perf scene line (a movie) is printed, not judged.
 history: one line a run folder of DIR (one holding status.txt, scenes.csv,
   a bench CSV or ico-pc.log): label, version, commit, the first room in
   play, the lamps frame's baseline, the slowest stage (the pause left out),
@@ -1428,6 +1446,218 @@ def render_under(d):
     return "\n".join(L)
 
 
+# ------------------------------------------------------------------ rate (per scene)
+
+RATE_TARGET = 45.0
+# the kinds a scene is judged by (the owner's scenes: the opening's lamps
+# and the new game's scenes, the title, play, the pause menu); a loading
+# screen, a settings page, a movie (no perf scene line) are listed apart
+JUDGED_KINDS = ("scene", "title", "play", "pause")
+# the window's settings line (window_host.c, once at the start)
+WINDOW_SETTINGS_RE = re.compile(
+    r"^window: \d+x\d+ pixels.*?, (\w+) preset \(resolution ([^,]+), aspect [^,]+, texture "
+    r"filter [^,]+, \w+ height, framerate ([^)]+)\), window mode [^,]+, vsync (on|off), .*?"
+    r"motion blur (\w+)\s*$")
+DISPLAY_CHANGED = "window: display changed: "
+
+
+def rr_module():
+    """tools/report_read.py, the reader of the 10 s blocks (beside this file)"""
+    here = os.path.dirname(os.path.abspath(__file__))
+    if here not in sys.path:
+        sys.path.insert(0, here)
+    import report_read
+    return report_read
+
+
+def rate_settings(run, text):
+    """the run's settings for the rate view: {name: (value, source)} with
+    preset, resolution, frame rate, vsync and motion blur from the log's
+    window line, else the run's pulled config.toml; the screen softening
+    from config.toml (absent: the game's default, on), else a release
+    candidate's bench line saying it is off; and the log's mid-run
+    `window: display changed:` lines"""
+    log = {}
+    changes = []
+    for line in text.splitlines():
+        if not log:
+            m = WINDOW_SETTINGS_RE.match(line)
+            if m:
+                log = {"preset": m.group(1).lower(), "resolution": m.group(2),
+                       "frame rate": m.group(3), "vsync": m.group(4),
+                       "motion blur": m.group(5)}
+        if line.startswith(DISPLAY_CHANGED):
+            changes.append(line[len(DISPLAY_CHANGED):].split("; the present allowance")[0])
+    cfg, cfg_name = None, None
+    for p in sorted(run.files["config"], key=lambda p: (p.count(os.sep), p)):
+        cfg = toml_video(p)
+        if cfg is not None:
+            cfg_name = os.path.basename(p)
+            break
+    out = {}
+    # config.toml's keys and the game's value when the file has none
+    # (port/game/video_options.c: vsync 1, effect_* 1, the phone's frame rate 60)
+    cfg_keys = {"preset": ("preset", "original"), "resolution": ("resolution", None),
+                "frame rate": ("framerate", "60"), "vsync": ("vsync", "true"),
+                "motion blur": ("effect_motion_blur", "true"),
+                "screen softening": ("effect_softening", "true")}
+    for name in ("preset", "resolution", "frame rate", "vsync", "motion blur",
+                 "screen softening"):
+        if name in log:
+            out[name] = (log[name], "log")
+            continue
+        key, default = cfg_keys[name]
+        if cfg is not None and (key in cfg or default is not None):
+            v = cfg.get(key, default).lower()
+            if name in ("vsync", "motion blur", "screen softening"):
+                v = "on" if v in ("true", "1") else "off"
+            out[name] = (v, cfg_name if key in cfg else "%s lacks it: the default" % cfg_name)
+        elif name == "screen softening" and SOFT_OFF in text:
+            out[name] = ("off", "the bench's line")
+        else:
+            out[name] = (None, "not known")
+    return out, changes
+
+
+def bench_spans(lg):
+    """(first line, last line) of each bench run in a report_read Log: from
+    `window: bench: starts` to `window: bench: ended (`"""
+    spans, at = [], None
+    for n, t in lg.bench:
+        if t.startswith("starts "):
+            at = n
+        elif t.startswith("ended (") and at is not None:
+            spans.append((at, n))
+            at = None
+    if at is not None:
+        spans.append((at, lg.lines + 1))
+    return spans
+
+
+def scene_label(key, first_room):
+    """a scene key's words: the log's own (`stage 3 play`), with the first
+    room's three named (letterboxed, in play, paused)"""
+    st, kind, name = key
+    if kind is None:
+        s = ("stage %d" % st if st is not None else "stage ?") + " (no scene line)"
+    else:
+        # the log's key: `title`, `pause` without a stage
+        s = ("stage %d %s" % (st, kind)) if st is not None else kind
+    if name:
+        s += " (%s)" % name
+    if st == first_room:
+        s += {"scene": ": first room letterboxed", "play": ": first room in play",
+              "pause": ": paused"}.get(kind, "")
+    return s
+
+
+def scene_rate_data(run, target=RATE_TARGET):
+    """per scene of the run's log (its 10 s blocks, `window: N presents` and
+    `window: perf scene:`, read by tools/report_read.py), in the run's
+    order: the pictures shown a second (the blocks' mean, the lowest
+    block), GPU ms a picture (median, the worst block), the render thread's
+    own CPU ms (median, worst), what the pictures' times allow (median,
+    lowest) where the line gives it, the blocks under target and their
+    share; the blocks inside a bench run (and the one after it, whose 10 s
+    span it overlapped) left out; the settings; None without a log"""
+    path = (run.log or {}).get("path")
+    if not path:
+        return None
+    with open(path, errors="replace") as fp:
+        text = fp.read()
+    rr = rr_module()
+    lg = rr.Log(os.path.basename(path), text)
+    settings, changes = rate_settings(run, text)
+    spans = bench_spans(lg)
+    first_room = run.first_room_stage()
+    groups, order, left_out = {}, [], 0
+    rates_seen = []
+    # the first block after each bench run's end: its 10 s overlapped the run
+    after = {next((b.line for b in lg.blocks if b.line > e), None) for _, e in spans}
+    for b in lg.blocks:
+        if b.line in after or any(a < b.line <= e for a, e in spans):
+            left_out += 1
+            continue
+        if b.shown is None:
+            continue
+        if b.framerate and b.framerate not in rates_seen:
+            rates_seen.append(b.framerate)
+        k = b.stage_key()
+        if k not in groups:
+            groups[k] = []
+            order.append(k)
+        groups[k].append(b)
+    scenes = []
+    for k in order:
+        bs = groups[k]
+        shown = [b.shown for b in bs]
+        gpu = [b.g_c()[0] for b in bs if b.g_c()[0] is not None]
+        cpu = [b.g_c()[2] for b in bs if b.g_c()[2] is not None]
+        allow = [b.scene_allow for b in bs if b.scene_allow is not None]
+        under = sum(1 for x in shown if x < target)
+        judged = k[1] in JUDGED_KINDS
+        mean = sum(shown) / len(shown)
+        scenes.append({"scene": scene_label(k, first_room), "stage": k[0], "kind": k[1],
+                       "name": k[2], "blocks": len(bs), "mean": mean, "lowest": min(shown),
+                       "gpu_median": med(gpu) if gpu else None, "gpu_worst": max(gpu) if gpu
+                       else None, "cpu_median": med(cpu) if cpu else None,
+                       "cpu_worst": max(cpu) if cpu else None,
+                       "allow_median": med(allow) if allow else None,
+                       "allow_lowest": min(allow) if allow else None, "under": under,
+                       "under_share": 100.0 * under / len(bs), "judged": judged,
+                       "holds": mean >= target and under == 0})
+    missing = [s for s in scenes if s["judged"] and not s["holds"]]
+    return {"label": run.label, "version": run.version(), "commit": run.commit(), "log": path,
+            "target": target, "settings": settings, "changes": changes,
+            "framerates": rates_seen, "left_out": left_out, "bench_runs": len(spans),
+            "scenes": scenes, "judged": sum(1 for s in scenes if s["judged"]),
+            "not_holding": [s["scene"] for s in missing],
+            "every_scene_holds": bool(scenes) and any(s["judged"] for s in scenes)
+            and not missing}
+
+
+def render_scene_rate(d):
+    o = ["== %s: %s (commit %s); pictures shown a second per scene against %s (the log's 10 s "
+         "blocks)" % (d["label"], d["version"] or "version not known", d["commit"] or "-",
+                      f1(d["target"]))]
+    s = d["settings"]
+    o.append("settings: " + ", ".join("%s %s (%s)" % (n, v[0] or "not known", v[1])
+                                      for n, v in s.items()))
+    if len(d["framerates"]) > 1:
+        o.append("THE FRAME RATE CHANGED in the run (the blocks' framerate: %s)"
+                 % ", ".join(d["framerates"]))
+    for c in d["changes"]:
+        o.append("SETTINGS CHANGED in the run: %s" % c)
+    if d["left_out"]:
+        o.append("%d blocks left out: inside one of the %d bench runs or the block after one"
+                 % (d["left_out"], d["bench_runs"]))
+    w = max([20] + [len(x["scene"]) for x in d["scenes"]])  # a scene's name printed whole
+    o.append("%-*s %6s %6s %6s %8s %8s %8s %8s %8s %8s %9s" % (
+        w, "scene", "blocks", "mean", "lowest", "GPU med", "GPU max", "CPU med", "CPU max",
+        "allow md", "allow lo", "under"))
+    for x in d["scenes"]:
+        o.append("%-*s %6d %6.1f %6.1f %8s %8s %8s %8s %8s %8s %4d %3.0f%%%s" % (
+            w, x["scene"], x["blocks"], x["mean"], x["lowest"], f1(x["gpu_median"]),
+            f1(x["gpu_worst"]), f1(x["cpu_median"]), f1(x["cpu_worst"]),
+            f1(x["allow_median"]), f1(x["allow_lowest"]), x["under"], x["under_share"],
+            "" if x["judged"] else "  (not judged: %s)" % (x["kind"] or "no scene line")))
+    if not d["scenes"]:
+        o.append("(no 10 s block in the log)")
+    o.append("(mean: the blocks' pictures shown a second; lowest: the lowest block; GPU: the "
+             "GPU's work ms a picture; CPU: the render thread's own ms a picture; allow: the "
+             "pictures a second the times allow; under: blocks under %s and their share)"
+             % f1(d["target"]))
+    if d["every_scene_holds"]:
+        o.append("every scene at or above %s: all %d judged scenes average %s or more with no "
+                 "block under it" % (f1(d["target"]), d["judged"], f1(d["target"])))
+    elif not d["judged"]:
+        o.append("no judged scene in the log: nothing at or above %s shown" % f1(d["target"]))
+    else:
+        o.append("NOT every scene at or above %s: %s" % (f1(d["target"]),
+                                                          "; ".join(d["not_holding"])))
+    return "\n".join(o)
+
+
 def resolve(arg, root):
     if os.path.exists(arg):
         return arg
@@ -1460,6 +1690,10 @@ def main(argv=None):
     s.add_argument("--threshold", type=float, default=RATE_THRESHOLD,
                    help="the frame rate's line: the share of seconds at or above this (29.5)")
     sub.add_parser("history")
+    s = sub.add_parser("rate")
+    s.add_argument("run")
+    s.add_argument("--target", type=float, default=RATE_TARGET,
+                   help="the pictures a second every scene must hold (default 45)")
     s = sub.add_parser("under")
     s.add_argument("run")
     s.add_argument("--fps", type=float, default=30.0,
@@ -1504,6 +1738,13 @@ def main(argv=None):
         if a.cmd == "summary":
             d = summary_data(r, a.threshold)
             text = render_summary(d)
+        elif a.cmd == "rate":
+            d = scene_rate_data(r, a.target)
+            if d is None:
+                print("phone_report: %s: no log (the rate view reads its 10 s blocks)" % r.path,
+                      file=sys.stderr)
+                return 1
+            text = render_scene_rate(d)
         elif a.cmd == "stair":
             d = stair_data(r, a.kind)
             text = render_stair(d)
