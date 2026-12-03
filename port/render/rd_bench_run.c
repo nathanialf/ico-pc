@@ -12,7 +12,7 @@
 #include "rd_live_held.h"    /* the picture check's history written back */
 #include "rd_native.h"       /* the native draw's gate (the gated candidate) */
 #include "rd_nodiscard.h"    /* rd__pipeline_twin_tick (the priming's background pipelines) */
-#include "rd_shadow_count.h" /* the count's form settled before the timed replays */
+#include "rd_shadow_count.h" /* the count's form held for the run */
 #if ICO_DIAG179
 #include "../platform/diag179_plan.h" /* IcoD179Res */
 #include "rd_ab_run.h"                /* the judge's forced subject */
@@ -48,17 +48,9 @@ static struct {
 /* the replays posted in the frame's run: the block and timed place of each
    (-1: untimed: a variant's warm-ups, at most 1 + RD_BENCH_WARM_MORE), and
    when it was posted */
-/* the untimed replays a run may add while the shadow count's form settles
-   (rd_bench_run_frame's priming; the check and the trial take about 15 with
-   every replay timed pass by pass) */
-#define RD_BENCH_SETTLE_MAX 96
-
 #define SEQ_MAX                                                                                    \
     (ICO_BENCH_BLOCKS * (ICO_BENCH_W + ICO_BENCH_K_MAX) + 6 * ICO_BENCH_VARIANTS +                 \
-     2 * ICO_BENCH_PIC_ROUNDS_MAX * ICO_BENCH_VARIANTS + RD_BENCH_SETTLE_MAX + 64)
-
-/* the run's settling replays left, and those taken (RD_BENCH_SETTLE_MAX) */
-static int s_settleLeft, s_settled;
+     2 * ICO_BENCH_PIC_ROUNDS_MAX * ICO_BENCH_VARIANTS + 64)
 
 static struct {
     int16_t block;
@@ -1172,8 +1164,6 @@ int rd_bench_run_frame(RdBenchFrame *b, int frame, int frames, int kind, const R
     memset(s_tally, 0, sizeof(s_tally));
     memset(s_why, 0, sizeof(s_why));
     memset(s_kept, 0, sizeof(s_kept));
-    s_settleLeft = RD_BENCH_SETTLE_MAX;
-    s_settled = 0;
     s_nSteps = 0;
     s_run.nBlocks = s_run.pairs > 0 ? ico_bench_schedule_pairs(s_run.nVariants, s_run.pairs,
                                                                s_run.block, ICO_BENCH_BLOCKS)
@@ -1198,6 +1188,18 @@ int rd_bench_run_frame(RdBenchFrame *b, int frame, int frames, int kind, const R
 #endif
     /* the records before the bench are the game's */
     rd_bench_settle();
+    /* the shadow count's form held for the run, from its first replay to its
+       last (rd__shadow_count_bench_hold): its check and its trial, which
+       draw another form on replays the wall clock picks, wait for play (the
+       host's rd_nodual_bench_ab_local on fx-mali-loss timed the one-pass row
+       at 33 passes and 219 draws, the seven draws' pass, where the nearly
+       same frame timed 32 and 212; rd_cost_split_ab, rd_aura_cost_ab and
+       rd_post_cost_ab's row of the shadow levels above the cap made a
+       pipeline in its one timed replay, "its timed replays: 1 came back, 1
+       made a pipeline", after its check at its first untimed replay began
+       the trial; which pipeline no log says).  Held, a row draws one form
+       at every replay, and its untimed ones make what it draws */
+    rd__shadow_count_bench_hold(true);
     while (rd_perf_pop(NULL)) {}
     {
         /* the threads idle: the last replay's number is final (its record
@@ -1237,52 +1239,24 @@ int rd_bench_run_frame(RdBenchFrame *b, int frame, int frames, int kind, const R
            then its forms each timed on a replay of its own) made a pipeline
            in its one timed replay, so it had no sample ("no timed replay
            kept") and the run exited 1 (every variant ran: N - 1 of N) */
-        /* and again while the shadow count's form is not settled and this
-           variant's replays draw a count (rd__shadow_count_settled), every
-           such replay timed pass by pass so the check and the trial go on
-           at each, up to s_settleLeft replays a run: the check's replay and
-           the trial's (a replay every 250 ms of wall time, rd_perf.c) drew
-           the full-size pass or the seven draws while the replays around
-           them drew the stencil step, so the timed replay that met one held
-           a pass and one or seven draws more than its row (CI and the host
-           check's rd_nodual_bench_ab_local on fx-mali-loss: the one-pass
-           row 33 passes and 219 draws where its other replays drew 32 and
-           212, the alpha drop's 33 and 257 against 32 and 256) */
-        uint32_t asks0 = rd__shadow_count_asks();
-        const bool passes0 = rd_perf_passes_mode();
-        for (int more = 0; !stopped; more++) {
+        for (int more = 0; more <= RD_BENCH_WARM_MORE && !stopped; more++) {
             rd_bench_settle();
             for (int t = 0; t < 8; t++) {
                 rd__pipeline_twin_tick(true);
             }
             const uint32_t made1 = rd__stats_here()->pipelineCreates;
-            const uint32_t asks1 = rd__shadow_count_asks();
             bool again = made1 != made0 && more < RD_BENCH_WARM_MORE;
 #if ICO_DIAG179
             again = again || (more == 0 && cfg->set == RD_BENCH_SET_ONE); /* the test build */
 #endif
-            const bool count = asks1 != asks0 && !rd__shadow_count_settled();
-            if (count && s_settleLeft > 0) {
-                s_settleLeft--;
-                s_settled++;
-                rd__set_perf_passes(true); /* the trial takes this replay */
-            } else if (!again) {
+            if (!again) {
                 break;
             }
             made0 = made1;
-            asks0 = asks1;
             if ((stopped = stopNow(cfg, cb)) == 0 && !post(b, -1, -1)) {
                 stopped = RD_BENCH_LOST;
             }
         }
-        rd__set_perf_passes(passes0);
-    }
-    if (!rd__shadow_count_settled() && s_settled > 0) {
-        snprintf(text, sizeof(text),
-                 "bench: frame %d | the shadow count's form not settled after %d untimed "
-                 "replays: the rows' timed replays may draw another form than their others",
-                 frame, s_settled);
-        say(cb, text);
     }
 #if ICO_DIAG179
     /* the test build: after the idle gap before this frame (its gentle
@@ -1392,6 +1366,7 @@ int rd_bench_run_frame(RdBenchFrame *b, int frame, int frames, int kind, const R
     rd_bench_settle();
     collect(b);
     rd_bench_switches_restore();
+    rd__shadow_count_bench_hold(false);
     rd__fold_bench_hold(false);
     rd__fades_fold_off_restore(fadesOff); /* a row's left-out reduction is not the game's */
     (void)rd_bench_mask(&b->f, b->orig, b->cls, 0, 0); /* the commands whole again */

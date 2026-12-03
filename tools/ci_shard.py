@@ -36,6 +36,9 @@ test exactly once:
   docs/port/TESTING_FIXTURES.md) are left out, and with --fixture-tests only
   they alone are split (the linux-arm64-fixtures job); the other tests are not
   in any shard;
+- with --exclude-label L (repeatable) the tests with the ctest label L are
+  left out (the gating shards: `bench`, the rc bench's own tests, which the
+  workflow's non-gating `bench` job runs);
 - a test the cost table does not name (a new test) costs the table's median;
 - with --cost-data FILE the shard's tests and their seconds are also written
   as a CTestCostData.txt ("<name> 1 <seconds>"): written to the build's
@@ -201,9 +204,11 @@ def partition(tests, costs, shards, parallel=1):
     return out, load, unknown, default
 
 
-def select(full, include=None, exclude=None, fixture_tests="run"):
+def select(full, include=None, exclude=None, fixture_tests="run", exclude_labels=None):
     """The tests a split covers: --include, --exclude (one regular expression
-    or a list of them; an empty one excludes nothing), --fixture-tests."""
+    or a list of them; an empty one excludes nothing), --fixture-tests,
+    --exclude-label (a test with any of these ctest labels is left out)."""
+    nolab = set(l for l in exclude_labels or [] if l)
     keep = re.compile(include) if include else None
     if isinstance(exclude, str):
         exclude = [exclude]
@@ -213,6 +218,8 @@ def select(full, include=None, exclude=None, fixture_tests="run"):
         if keep and not keep.search(t["name"]):
             continue
         if any(d.search(t["name"]) for d in drops):
+            continue
+        if nolab and nolab.intersection(t.get("labels", [])):
             continue
         if fixture_tests == "skip" and reads_fixtures(t["command"]):
             continue
@@ -224,7 +231,12 @@ def select(full, include=None, exclude=None, fixture_tests="run"):
 
 def cmd_split(args):
     full = read_tests_full(args.tests)
-    chosen = select(full, args.include, args.exclude, args.fixture_tests)
+    chosen = select(full, args.include, args.exclude, args.fixture_tests, args.exclude_label)
+    if args.exclude_label:
+        left = [t["name"] for t in full
+                if set(args.exclude_label).intersection(t.get("labels", []))]
+        print(f"ci_shard: --exclude-label {','.join(args.exclude_label)}: {len(left)} tests "
+              "left out")
     nfx = sum(1 for t in full if reads_fixtures(t["command"]))
     if args.fixture_tests == "skip":
         print(f"ci_shard: --fixture-tests skip: the {nfx} tests that replay the committed "
@@ -358,6 +370,12 @@ def selftest():
           "--exclude twice, an empty one ignored")
     check([t["name"] for t in select(full, exclude="")] == ["rd_a_ab", "unit", "disc"],
           "an empty --exclude excludes nothing")
+    labelled = [dict(t) for t in full]
+    labelled[1]["labels"] = ["core", "bench"]
+    check([t["name"] for t in select(labelled, exclude_labels=["bench"])] == ["rd_a_ab", "disc"],
+          "--exclude-label leaves out a test with the label")
+    check([t["name"] for t in select(labelled, exclude_labels=[])] == ["rd_a_ab", "unit", "disc"],
+          "no --exclude-label leaves out nothing")
     bad = check_table(full, {"rd_a_ab": 0.0, "unit": 1.0}, 1.0)
     check(sorted(n for n, _ in bad) == ["disc", "rd_a_ab"],
           f"check: a missing line and a fixture test at 0.00 fail ({bad})")
@@ -392,6 +410,9 @@ def main():
     sp.add_argument("--include", help="split only the tests whose name matches this regex")
     sp.add_argument("--exclude", action="append",
                     help="leave out the tests whose name matches this regex (repeatable; an empty one excludes nothing)")
+    sp.add_argument("--exclude-label", action="append",
+                    help="leave out the tests with this ctest label (repeatable): the non-gating "
+                         "bench tests")
     sp.add_argument("--fixture-tests", choices=("run", "skip", "only"), default="run",
                     help="skip: leave out the tests that replay the committed fixtures; only: split them alone")
     sp.add_argument("--parallel", type=int, default=1,

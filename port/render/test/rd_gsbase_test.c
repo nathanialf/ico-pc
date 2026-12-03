@@ -124,6 +124,7 @@
 #include "StageAnimation.h"
 #include "eeword.h"
 #include "video_options.h"
+#include "config.h"
 #include "photo_mode.h"
 #include "photo_view.h"
 #include "camera_wall.h"
@@ -3199,6 +3200,13 @@ static void recordingChecks(void)
 int main(void)
 {
     rd__set_not_implemented_fatal(true); /* a stub command replayed stops the test */
+    /* no settings file: photo mode keeps its Film effect in the config
+       (photo_mode.c: read at ico_photo_reset, saved at each change), and
+       without this the test read and wrote the per-user config.toml, the
+       one file for every run of it: rd_gsbase and rd_gsbase_mali side by
+       side started with each other's film (CI's linux-x64-clang shard 2 of
+       2026-12-03: "veil: film 0, the grain 1 times") */
+    ico_config_reset("/nonexistent/rd_gsbase_test.toml", "/nonexistent/rd_gsbase_test.ini");
     /* the post checks read SCENE back, which the fades fold leaves without
        list 11's last sprites by design (rd_fades_fold.c): drawn here
        whatever the environment says; the folded DISPLAY is ctest

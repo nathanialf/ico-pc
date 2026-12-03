@@ -147,6 +147,13 @@ static void say(const RdBenchRunCb *cb, const char *text)
     }
 }
 
+/* rd_bench_live_tool's runs: the check's own time bound is not applied (a
+   test's outcome must not turn on its machine's speed: the why's 45 and more
+   conditions of three redraws each pass ICO_LIVE_CAP_MS on lavapipe, and a
+   capped run is the tool's exit 1; main's CI of 2026-12-03, rd_cut_ab and
+   rd_live_held_ab on every suite).  Play's bench never sets it. */
+static bool s_toolNoCap;
+
 static int stopNow(const RdBenchRunCfg *cfg, const RdBenchRunCb *cb, double t0)
 {
     if (!g_rd.hasDevice || rhi_device_lost()) {
@@ -154,7 +161,7 @@ static int stopNow(const RdBenchRunCfg *cfg, const RdBenchRunCb *cb, double t0)
     }
     const double now = rd__now_ms();
     if ((cfg && cfg->capMs > 0.0 && now - cfg->startMs > cfg->capMs) ||
-        now - t0 > ICO_LIVE_CAP_MS) {
+        (!s_toolNoCap && now - t0 > ICO_LIVE_CAP_MS)) {
         return RD_BENCH_CAPPED;
     }
     return cb && cb->poll ? cb->poll(cb->user) : 0;
@@ -1416,6 +1423,7 @@ int rd_bench_live_tool(RdFrame *f, const char *dir, const char *dump)
     if (!f || !dir) {
         return 1;
     }
+    s_toolNoCap = true;
     const char *cut = getenv("ICO_RD_LIVE_CUT");
     if (cut != NULL && cut[0] != '\0') {
         return toolCut(f, dir, dump, cut);

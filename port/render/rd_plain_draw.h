@@ -81,6 +81,7 @@ int rd_plain_workers_for(int cpus, const char *word);
 typedef struct RdPlainCostResult {
     uint64_t vertices, triangles, commands, draws, kept, values, failed, bytes, found;
     double totalMs, ms[4];
+    double bestMs; /* the quickest repeat (the mean is totalMs) */
     /* the render thread's parts a picture: the commands added (their
        inputs, their draws' reserves, the list block), the lists placed
        (between the phases: the last worker's), the draws found */

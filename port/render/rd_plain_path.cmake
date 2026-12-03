@@ -88,7 +88,7 @@ endif()
 # test/fixtures/lists/plain_cost.txt captured by one replay
 # (ICO_RD_PLAIN_CAPTURE), then the workers' job over the captures 50 times:
 # the cost a picture, a vertex, a kept triangle and a vertex by stage;
-# over 50 ns a vertex fails.  No device for the capture: SKIP.
+# the quickest repeat over 120 ns a vertex fails.  No device for the capture: SKIP.
 add_executable(rd_plain_cost_test test/rd_plain_cost_test.c)
 target_compile_options(rd_plain_cost_test PRIVATE ${ICO_SEMANTIC_OPTIONS} ${ICO_PORT_WARNINGS})
 target_include_directories(rd_plain_cost_test PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")

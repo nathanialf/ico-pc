@@ -277,26 +277,28 @@ static int envForm(void)
     return s_sc.env;
 }
 
-/* the counts that asked for their form before it was decided (the bench's
-   settling, rd__shadow_count_asks); never reset: a rise is what is read */
-static uint32_t s_asks;
+/* the rc bench's held form (rd__shadow_count_bench_hold), -1 none */
+static int s_hold = -1;
 
-/* a count above 1x takes one form from now on: the tests' switch, the run's
-   choice, or the full-size pass after a refused check */
-static bool decided(void)
+void rd__shadow_count_bench_hold(bool on)
 {
-    return envForm() >= 0 || s_sc.chosen >= 0 || s_chk.state == CHK_FAILED;
-}
-
-bool rd__shadow_count_settled(void)
-{
-    /* or no count asked yet: nothing drawn whose form could change */
-    return decided() || (s_asks == 0u && s_chk.state == CHK_NONE);
-}
-
-uint32_t rd__shadow_count_asks(void)
-{
-    return s_asks;
+    if (!on) {
+        s_hold = -1;
+        return;
+    }
+    /* the form a count takes now and would keep while nothing is decided:
+       the tests' switch, the run's choice, the stencil step between the
+       trial's replays once the check passed, else the full-size pass (the
+       form before the check, and after a refused one) */
+    if (envForm() >= 0) {
+        s_hold = s_sc.env;
+    } else if (s_sc.chosen >= 0) {
+        s_hold = s_sc.chosen;
+    } else if (s_chk.state == CHK_PASSED) {
+        s_hold = RD_SC_STENCIL;
+    } else {
+        s_hold = RD_SC_FULL;
+    }
 }
 
 static bool timed(void)
@@ -361,11 +363,12 @@ int rd__shadow_count_form(void)
     if (replay != 0u && replay == s_sc.lastReplay) {
         return s_sc.lastForm; /* a second count in the replay: the first's form */
     }
-    if (!decided()) {
-        s_asks++; /* the bench's settling (rd__shadow_count_asks) */
-    }
     int form = RD_SC_STENCIL;
-    if (envForm() >= 0) {
+    if (s_hold >= 0) {
+        /* the rc bench: one form for every replay of its run, no check armed
+           and no trial turn taken (rd__shadow_count_bench_hold) */
+        form = s_hold;
+    } else if (envForm() >= 0) {
         form = s_sc.env;
     } else if (s_chk.state != CHK_PASSED) {
         /* the full-size pass until the check passed (for the run where it

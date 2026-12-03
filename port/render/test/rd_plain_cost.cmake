@@ -6,7 +6,7 @@
 # command's words, stream, marks, index range and draws); then
 # rd_plain_cost_test runs the workers' job over every capture REPEATS times
 # on one thread, lavapipe idle, and prints the cost a picture, a vertex, a
-# kept triangle and a vertex by stage; it fails over CEILING ns a vertex.
+# kept triangle and a vertex by stage; its quickest repeat over CEILING ns a vertex fails.
 # No device for the capture (77): SKIP.
 # -DTOOL=<rd_replay_tool> -DCOST=<rd_plain_cost_test> -DFIXTURE_TOOL=<rd_fixture_tool>
 # -DFIXTURES=<dir> -DFIXTURE_HELPERS=<rd_fixture_helpers.cmake> -DLIST=<list>

@@ -78,7 +78,12 @@ foreach(mode clean fault bisect wait)
   set(log "${OUT}/${mode}.txt")
   file(WRITE "${log}" "${out}\n--- stderr ---\n${err}")
   if(NOT rc EQUAL 0)
-    message(FATAL_ERROR "${mode}: the run exited ${rc} (${log})")
+    # with the tool's "bench: live check:" lines: a CI log keeps no ${log}
+    # (main's CI of 2026-12-03 failed this test with this line alone)
+    string(REPLACE ";" "," outFlat "${out}")
+    string(REGEX MATCHALL "bench: live check:[^\n]*" said "${outFlat}")
+    string(REPLACE ";" "\n" said "${said}")
+    message(FATAL_ERROR "${mode}: the run exited ${rc} (${log}):\n${said}")
   endif()
   # the watch read the pictures, at 35 x 16 tiles
   if(NOT out MATCHES "bench: live check: flicker watch in [0-9.]+ s: ([0-9]+) pictures watched \\(([0-9]+)x([0-9]+) tiles")

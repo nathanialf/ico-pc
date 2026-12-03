@@ -270,6 +270,7 @@ static void p5(bool asked)
             }
             CHECK(same == 11u, "p5: layout %u: %u of 11 positions the stream's", qpv, same);
         }
+        free(dst);
         /* consider again: once a mesh */
         m->posQw = 0;
         rd__vtx_pos_consider(m);

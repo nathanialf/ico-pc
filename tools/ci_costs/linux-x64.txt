@@ -372,7 +372,7 @@ rd_aura_rows_ab 459.43  # estimate: 171.77 x 2.67, the growth of this suite's rd
 rd_aura_rows_sabotage 459.43  # estimate: 171.77 x 2.67, the growth of this suite's rd_replay_tool tests measured in CI run 46977865974 (2026-12-02, baf676dc3) (not reached there)
 rd_bench 0.00
 rd_bench_ab 478.91  # estimate: 144.17 x 3.32, the growth of this suite's rd_replay_tool tests measured in CI run 46977865974 (2026-12-02, baf676dc3) (not reached there)
-rd_bench_hist_ab 369.10  # estimate: 138.00 x 2.67, the growth of this suite's rd_replay_tool tests measured in CI run 46977865974 (2026-12-02, baf676dc3) (not reached there)
+rd_bench_hist_ab 2754.65  # estimate: 1630.0 s local (merge-wt_SET8-20261201T073821Z.lvp.log) x 1.69 (TESTING.md's host-to-CI ratio; the line before scaled an older local time)
 rd_bench_lamp_undo_ab 147.64  # estimate: 55.20 x 2.67, the growth of this suite's rd_replay_tool tests measured in CI run 46977865974 (2026-12-02, baf676dc3) (not reached there)
 rd_bench_pic_ab 185.09  # estimate: 69.20 x 2.67, the growth of this suite's rd_replay_tool tests measured in CI run 46977865974 (2026-12-02, baf676dc3) (not reached there)
 rd_bisect_plan 0.00
@@ -875,7 +875,7 @@ rd_plain_draw_ab 95.35  # estimate: 35.65 x 2.67, the growth of this suite's rd_
 rd_plain_eval 0.01  # estimate: a CPU unit test of the evaluator over hand and random vectors, like rd_vu_zero (not run here)
 rd_plain_eval_ab 95.35  # estimate: 35.65 x 2.67, the growth of this suite's rd_replay_tool tests measured in CI run 46977865974 (2026-12-02, baf676dc3) (not reached there)
 rd_png_mem 0.01
-rd_post_cost_ab 246.07  # estimate: 92.00 x 2.67, the growth of this suite's rd_replay_tool tests measured in CI run 46977865974 (2026-12-02, baf676dc3) (not reached there)
+rd_post_cost_ab 2336.59  # estimate: 1382.6 s local (merge-wt_SET8-20261201T184956Z.lvp.log) x 1.69 (TESTING.md's host-to-CI ratio; the line before scaled an older local time)
 rd_post_lean 0.20  # estimate: a CPU unit test with exhaustive float loops (9.4 M cases; not run here under this suite)
 rd_post_lean_ab 1226.78
 rd_post_lean_sabotage 674.07

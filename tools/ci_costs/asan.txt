@@ -372,7 +372,7 @@ rd_aura_rows_ab 578.97
 rd_aura_rows_sabotage 487.33  # estimate: 203.49 x 2.39, the growth of this suite's rd_replay_tool tests measured in CI run 46977865974 (2026-12-02, baf676dc3) (not reached there)
 rd_bench 0.06
 rd_bench_ab 935.53  # estimate: 299.18 x 3.13, the growth of this suite's rd_replay_tool tests measured in CI run 46977865974 (2026-12-02, baf676dc3) (not reached there)
-rd_bench_hist_ab 689.71  # estimate: 288.00 x 2.39, the growth of this suite's rd_replay_tool tests measured in CI run 46977865974 (2026-12-02, baf676dc3) (not reached there)
+rd_bench_hist_ab 4596.52  # estimate: 1630.0 s local (merge-wt_SET8-20261201T073821Z.lvp.log) x 2.82 (TESTING.md's host-to-CI ratio; the line before scaled an older local time)
 rd_bench_lamp_undo_ab 275.89  # estimate: 115.20 x 2.39, the growth of this suite's rd_replay_tool tests measured in CI run 46977865974 (2026-12-02, baf676dc3) (not reached there)
 rd_bench_pic_ab 343.92  # estimate: 143.61 x 2.39, the growth of this suite's rd_replay_tool tests measured in CI run 46977865974 (2026-12-02, baf676dc3) (not reached there)
 rd_bisect_plan 0.02
@@ -875,7 +875,7 @@ rd_plain_draw_ab 71.65  # estimate: 29.92 x 2.39, the growth of this suite's rd_
 rd_plain_eval 0.01  # estimate: a CPU unit test of the evaluator over hand and random vectors, like rd_vu_zero (not run here)
 rd_plain_eval_ab 71.65  # estimate: 29.92 x 2.39, the growth of this suite's rd_replay_tool tests measured in CI run 46977865974 (2026-12-02, baf676dc3) (not reached there)
 rd_png_mem 0.03
-rd_post_cost_ab 459.81  # estimate: 192.00 x 2.39, the growth of this suite's rd_replay_tool tests measured in CI run 46977865974 (2026-12-02, baf676dc3) (not reached there)
+rd_post_cost_ab 3898.93  # estimate: 1382.6 s local (merge-wt_SET8-20261201T184956Z.lvp.log) x 2.82 (TESTING.md's host-to-CI ratio; the line before scaled an older local time)
 rd_post_lean 1.00  # estimate: a CPU unit test with exhaustive float loops (9.4 M cases; not run here under this suite)
 rd_post_lean_ab 2485.15
 rd_post_lean_sabotage 883.94  # estimate: 369.10 x 2.39, the growth of this suite's rd_replay_tool tests measured in CI run 46977865974 (2026-12-02, baf676dc3) (not reached there)
