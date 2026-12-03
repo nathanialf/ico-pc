@@ -24,7 +24,7 @@
  * no exitData row into it, so this is what the game itself did; 8a_TEST's
  * one entrance row (exitData 260 on the European disc, 256 on the North
  * American) leads onto a walkway of collision only, 2533 above the
- * room's floor, that no model draws (build-host/tmp/v0104/evidence/rooms),
+ * room's floor, that no model draws (docs/port/evidence/rooms/),
  * so its placement is replaced.  Once the room's stage is up, a boy outside
  * every camera zone (the climbing room's origin: its zones lie 1355 and more
  * above its floor) moves to the lowest zone with a floor (startInZone), his
@@ -417,7 +417,7 @@ static float rootHeight(GObj *self)
    point lies inside its zone 0 (world centre (-375, 50, 0)); every one of
    the climbing room's 51 zones lies 1355 to 4980 above its big floor, so
    from the origin the camera never finds him
-   (build-host/tmp/v0104/evidence/rooms/camera-zones.txt).  Once per room,
+   (docs/port/evidence/rooms/camera-zones.txt).  Once per room,
    as soon as the boy is up: a root inside a zone is left; otherwise the
    boy (and the girl when she is up) goes to the lowest zone (its box's
    bottom nearest the big floor) whose centre has a floor inside the box,
@@ -430,7 +430,7 @@ static float rootHeight(GObj *self)
    then lies ON the origin's floor, a probe measures 0, and a root put AT
    the ramp's hit point lies, in the game's arithmetic, a hair under the
    ramp's plane, so every probe from it finds the big floor 1324 below and
-   the landing probe drops him there: build-host/tmp/v0104/evidence/rooms/
+   the landing probe drops him there: docs/port/evidence/rooms/
    climb-rc3-diagnosis.md), then SetDirectRootPosition as
    E3_StageStartBoy moves him.  One probe from the moved root says what is
    under him; a miss, or a floor more than twice his root height below, is

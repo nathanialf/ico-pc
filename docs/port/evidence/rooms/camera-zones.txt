@@ -1,0 +1,71 @@
+Camera zones (CamGroup: centre/half-size stored NEGATED like layout rows; world = -stored, +Y down) and the floor under each zone's centre, cast from the box's top (rooms.py's floors/below on the stage's .cl).
+
+== arena (PAL stage 88, camera set 6 camdata/boss.gcm) groups 15 pins 150
+group 14 '0'  world centre (-941, 4005, -2)       half (544, 3640, 475)   box y 365..7645 floors [(3110.0, 3475.0, '0x0'), (7635.0, 8000.0, '0x800')]         FLOOR IN BOX mode 0 kind 1
+group  9 '9'  world centre (-2599, 495, 10)       half (1111, 125, 1450)  box y 370..620 floors [(7630.0, 8000.0, '0x800')]                                  no floor in box mode 0 kind 0
+group 10 '10' world centre (-2665, 130, 910)      half (635, 220, 620)    box y -90..350 floors [(8090.0, 8000.0, '0x800')]                                  no floor in box mode 0 kind 0
+group 11 '11' world centre (-2850, 100, -800)     half (810, 260, 900)    box y -160..360 floors [(8160.0, 8000.0, '0x800')]                                  no floor in box mode 0 kind 0
+group  0 '0'  world centre (-375, 50, 0)          half (1645, 170, 1200)  box y -120..220 floors [(120.0, 0.0, '0x0'), (3595.0, 3475.0, '0x0')]               FLOOR IN BOX; ORIGIN INSIDE mode 0 kind 0
+group  1 '1'  world centre (-195, -255, -1325)    half (1555, 135, 125)   box y -390..-120 floors [(190.0, -200.0, '0x0'), (390.0, 0.0, '0x0')]                FLOOR IN BOX mode 0 kind 0
+group  3 '3'  world centre (-240, -315, 1325)     half (1530, 165, 115)   box y -480..-150 floors [(280.0, -200.0, '0x0'), (480.0, 0.0, '0x0')]                FLOOR IN BOX mode 0 kind 0
+group  5 '5'  world centre (1290, -345, 35)       half (320, 215, 975)    box y -560..-130 floors [(360.0, -200.0, '0x1000000'), (8560.0, 8000.0, '0x800')]    FLOOR IN BOX mode 0 kind 0
+group  7 '7'  world centre (-2380, -360, 10)      half (670, 250, 140)    box y -610..-110 floors [(250.7, -359.3, '0x0'), (8610.0, 8000.0, '0x800')]          FLOOR IN BOX mode 0 kind 0
+group 12 '12' world centre (-2630, -655, 885)     half (850, 125, 855)    box y -780..-530 floors [(8780.0, 8000.0, '0x800')]                                  no floor in box mode 0 kind 0
+group  8 '8'  world centre (1985, -665, 0)        half (565, 105, 870)    box y -770..-560 floors [(145.0, -625.0, '0x2000000'), (170.0, -600.0, '0x2000000')] FLOOR IN BOX mode 0 kind 0
+group  4 '4'  world centre (-210, -685, 1505)     half (1540, 155, 125)   box y -840..-530 floors [(240.0, -600.0, '0x0'), (640.0, -200.0, '0x0')]             FLOOR IN BOX mode 0 kind 0
+group 13 '13' world centre (-2595, -685, -890)    half (815, 115, 900)    box y -800..-570 floors [(8800.0, 8000.0, '0x800')]                                  no floor in box mode 0 kind 0
+group  2 '2'  world centre (-250, -700, -1540)    half (1520, 190, 150)   box y -890..-510 floors [(290.0, -600.0, '0x0'), (690.0, -200.0, '0x0')]             FLOOR IN BOX mode 0 kind 0
+group  6 '6'  world centre (2805, -1265, 25)      half (375, 175, 395)    box y -1440..-1090 floors [(350.5, -1089.5, '0x0'), (840.0, -600.0, '0x2000000')]      FLOOR IN BOX mode 0 kind 0
+
+== climbing (PAL stage 91, camera set 67 camdata/troko.gcm) groups 51 pins 102
+group 20 '22' world centre (1111, -1355, 81)      half (1216, 635, 529)   box y -1990..-720 floors [(666.3, -1323.7, '0x0'), (1990.0, 0.0, '0x0')]              FLOOR IN BOX mode 0 kind 1
+group 47 '0'  world centre (1847, -1355, -534)    half (475, 635, 85)     box y -1990..-720 floors [(769.5, -1220.5, '0x4'), (1990.0, 0.0, '0x0')]              FLOOR IN BOX mode 0 kind 1
+group  1 '1'  world centre (1140, -1920, 2505)    half (720, 350, 1675)   box y -2270..-1570 floors [(2270.0, 0.0, '0x0')]                                       no floor in box mode 0 kind 0
+group 27 '0'  world centre (199, -2045, 700)      half (478, 530, 386)    box y -2575..-1515 floors [(2575.0, 0.0, '0x0')]                                       no floor in box mode 0 kind 0
+group 50 '0'  world centre (424, -2060, -797)     half (335, 160, 325)    box y -2220..-1900 floors [(128.9, -2091.1, '0x0'), (2220.0, 0.0, '0x0')]              FLOOR IN BOX mode 0 kind 0
+group 44 '0'  world centre (-2107, -2080, 2838)   half (848, 180, 1010)   box y -2260..-1900 floors [(326.7, -1933.3, '0x1000000'), (2260.0, 0.0, '0x0')]        FLOOR IN BOX mode 0 kind 1
+group  6 '7'  world centre (-2090, -2210, 4796)   half (850, 210, 957)    box y -2420..-2000 floors [(252.7, -2167.3, '0x0'), (2420.0, 0.0, '0x0')]              FLOOR IN BOX mode 0 kind 1
+group  3 '4'  world centre (-782, -2290, -456)    half (838, 230, 220)    box y -2520..-2060 floors [(2520.0, 0.0, '0x0')]                                       no floor in box mode 0 kind 0
+group  2 '2'  world centre (736, -2335, -10)      half (960, 220, 299)    box y -2555..-2115 floors [(301.7, -2253.3, '0x0'), (2555.0, 0.0, '0x0')]              FLOOR IN BOX mode 0 kind 0
+group 28 '0'  world centre (1020, -2410, -761)    half (901, 195, 458)    box y -2605..-2215 floors [(351.7, -2253.3, '0x0'), (2605.0, 0.0, '0x0')]              FLOOR IN BOX mode 0 kind 0
+group  7 '8'  world centre (-3124, -2415, 4785)   half (196, 335, 850)    box y -2750..-2080 floors [(582.7, -2167.3, '0x0'), (2750.0, 0.0, '0x0')]              FLOOR IN BOX mode 0 kind 1
+group 40 '0'  world centre (-1129, -2415, 2878)   half (396, 105, 252)    box y -2520..-2310 floors [(186.7, -2333.3, '0x0'), (2520.0, 0.0, '0x0')]              FLOOR IN BOX mode 0 kind 1
+group 32 '0'  world centre (-1011, -2420, 2224)   half (324, 100, 407)    box y -2520..-2320 floors [(186.7, -2333.3, '0x0'), (2520.0, 0.0, '0x0')]              FLOOR IN BOX mode 0 kind 1
+group 41 '0'  world centre (-1046, -2420, 3391)   half (312, 100, 259)    box y -2520..-2320 floors [(186.7, -2333.3, '0x0'), (2520.0, 0.0, '0x0')]              FLOOR IN BOX mode 0 kind 1
+group 33 '0'  world centre (-548, -2540, 2319)    half (177, 230, 569)    box y -2770..-2310 floors [(436.7, -2333.3, '0x0'), (2770.0, 0.0, '0x0')]              FLOOR IN BOX mode 0 kind 0
+group 39 '0'  world centre (-2657, -2580, 4200)   half (263, 160, 356)    box y -2740..-2420 floors [(656.7, -2083.3, '0x0'), (2740.0, 0.0, '0x0')]              no floor in box mode 0 kind 1
+group 46 '0'  world centre (-2844, -2595, 2749)   half (45, 245, 959)     box y -2840..-2350 floors [(906.7, -1933.3, '0x1000000'), (2840.0, 0.0, '0x0')]        no floor in box mode 0 kind 1
+group 31 '0'  world centre (-3141, -2705, 2396)   half (216, 210, 1316)   box y -2915..-2495 floors [(381.7, -2533.3, '0x0'), (2915.0, 0.0, '0x0')]              FLOOR IN BOX mode 0 kind 2
+group  9 '10' world centre (-450, -3015, 3550)    half (140, 535, 700)    box y -3550..-2480 floors [(525.9, -3024.1, '0x0'), (3550.0, 0.0, '0x0')]              FLOOR IN BOX mode 0 kind 0
+group 38 '0'  world centre (-780, -3315, 1360)    half (454, 110, 100)    box y -3425..-3205 floors [(3425.0, 0.0, '0x0')]                                       no floor in box mode 0 kind 0
+group 26 '0'  world centre (240, -3320, 678)      half (103, 635, 111)    box y -3955..-2685 floors [(3955.0, 0.0, '0x0')]                                       no floor in box mode 0 kind 0
+group 37 '0'  world centre (-243, -3325, 1649)    half (100, 100, 253)    box y -3425..-3225 floors [(3425.0, 0.0, '0x0')]                                       no floor in box mode 0 kind 0
+group 45 '0'  world centre (-771, -3355, 4553)    half (541, 215, 300)    box y -3570..-3140 floors [(3570.0, 0.0, '0x0')]                                       no floor in box mode 0 kind 0
+group 10 '11' world centre (-920, -3420, 2842)    half (340, 160, 1397)   box y -3580..-3260 floors [(246.7, -3333.3, '0x0'), (1246.7, -2333.3, '0x0')]          FLOOR IN BOX mode 0 kind 0
+group 17 '18' world centre (-3173, -3495, 5205)   half (492, 205, 1244)   box y -3700..-3290 floors [(1532.7, -2167.3, '0x0'), (3700.0, 0.0, '0x0')]             no floor in box mode 0 kind 1
+group 18 '19' world centre (-594, -3510, 6150)    half (2066, 200, 200)   box y -3710..-3310 floors [(327.5, -3382.5, '0xf000'), (2932.6, -777.4, '0x0')]        FLOOR IN BOX mode 0 kind 0
+group 36 '0'  world centre (-465, -3510, 1648)    half (119, 145, 190)    box y -3655..-3365 floors [(121.7, -3533.3, '0x0'), (3655.0, 0.0, '0x0')]              FLOOR IN BOX mode 0 kind 0
+group 15 '16' world centre (-3390, -3520, -687)   half (230, 200, 2187)   box y -3720..-3320 floors [(3720.0, 0.0, '0x0')]                                       no floor in box mode 0 kind 1
+group 16 '17' world centre (-3370, -3520, 2739)   half (230, 200, 1235)   box y -3720..-3320 floors [(337.5, -3382.5, '0xf000'), (3720.0, 0.0, '0x0')]           FLOOR IN BOX mode 0 kind 0
+group 23 '0'  world centre (294, -3635, 2456)     half (437, 540, 490)    box y -4175..-3095 floors [(4175.0, 0.0, '0x0')]                                       no floor in box mode 0 kind 0
+group  8 '9'  world centre (932, -3665, 2330)     half (268, 325, 290)    box y -3990..-3340 floors [(3990.0, 0.0, '0x0')]                                       no floor in box mode 0 kind 0
+group 30 '0'  world centre (845, -3685, 4397)     half (340, 480, 334)    box y -4165..-3205 floors [(540.3, -3624.7, '0x100000'), (4165.0, 0.0, '0x0')]         FLOOR IN BOX mode 0 kind 0
+group  5 '6'  world centre (916, -3745, 3337)     half (284, 345, 724)    box y -4090..-3400 floors [(386.6, -3703.4, '0x2000000'), (4090.0, 0.0, '0x0')]        FLOOR IN BOX mode 0 kind 0
+group 19 '21' world centre (1190, -3810, 1471)    half (500, 200, 589)    box y -4010..-3610 floors [(305.5, -3704.5, '0x0'), (2110.0, -1900.0, '0x0')]          FLOOR IN BOX mode 0 kind 0
+group 29 '0'  world centre (850, -3845, 5067)     half (340, 405, 336)    box y -4250..-3440 floors [(388.6, -3861.4, '0x0'), (4250.0, 0.0, '0x0')]              FLOOR IN BOX mode 0 kind 0
+group  4 '5'  world centre (850, -3870, 5716)     half (340, 230, 323)    box y -4100..-3640 floors [(440.1, -3659.9, '0x0'), (4100.0, 0.0, '0x0')]              FLOOR IN BOX mode 0 kind 0
+group 49 '0'  world centre (-1005, -4040, 3661)   half (195, 480, 729)    box y -4520..-3560 floors [(415.3, -4104.7, '0x20000'), (1186.7, -3333.3, '0x0')]      FLOOR IN BOX mode 0 kind 0
+group 12 '13' world centre (-3170, -4150, 1690)   half (710, 280, 270)    box y -4430..-3870 floors [(475.4, -3954.6, '0x0'), (1896.7, -2533.3, '0x1')]          FLOOR IN BOX mode 0 kind 0
+group 25 '0'  world centre (469, -4160, 796)      half (400, 165, 301)    box y -4325..-3995 floors [(4325.0, 0.0, '0x0')]                                       no floor in box mode 0 kind 1
+group 14 '15' world centre (-3130, -4170, 3925)   half (640, 310, 257)    box y -4480..-3860 floors [(525.4, -3954.6, '0x0'), (1946.7, -2533.3, '0x0')]          FLOOR IN BOX mode 0 kind 0
+group 43 '0'  world centre (-3130, -4170, 3571)   half (640, 310, 66)     box y -4480..-3860 floors [(1946.7, -2533.3, '0x0'), (4480.0, 0.0, '0x0')]             no floor in box mode 0 kind 0
+group 22 '0'  world centre (592, -4230, 2158)     half (288, 75, 258)     box y -4305..-4155 floors [(4305.0, 0.0, '0x0')]                                       no floor in box mode 0 kind 1
+group 48 '0'  world centre (-1005, -4340, 2765)   half (195, 110, 172)    box y -4450..-4230 floors [(958.2, -3491.8, '0x20000'), (1340.0, -3110.0, '0x0')]      no floor in box mode 0 kind 2
+group 11 '12' world centre (-1005, -4375, 2208)   half (195, 145, 390)    box y -4520..-4230 floors [(1186.7, -3333.3, '0x0'), (1410.0, -3110.0, '0x0')]         no floor in box mode 0 kind 2
+group 35 '0'  world centre (-1048, -4465, 1621)   half (165, 195, 200)    box y -4660..-4270 floors [(285.5, -4374.5, '0x0'), (1326.7, -3333.3, '0x0')]          FLOOR IN BOX mode 0 kind 0
+group 42 '0'  world centre (-2627, -4475, 2754)   half (166, 185, 820)    box y -4660..-4290 floors [(1550.0, -3110.0, '0x0'), (2726.7, -1933.3, '0x1000000')]   no floor in box mode 0 kind 0
+group 21 '0'  world centre (870, -4520, 2113)     half (602, 205, 487)    box y -4725..-4315 floors [(2825.0, -1900.0, '0x0'), (4725.0, 0.0, '0x0')]             no floor in box mode 0 kind 0
+group 13 '14' world centre (-1830, -4530, 2920)   half (630, 180, 1540)   box y -4710..-4350 floors [(335.5, -4374.5, '0x0'), (355.5, -4354.5, '0x0')]           FLOOR IN BOX mode 0 kind 0
+group  0 '0'  world centre (1463, -4540, 1326)    half (327, 260, 310)    box y -4800..-4280 floors [(395.0, -4405.0, '0x0'), (4800.0, 0.0, '0x0')]              FLOOR IN BOX mode 0 kind 0
+group 24 '0'  world centre (602, -4560, 1008)     half (516, 235, 538)    box y -4795..-4325 floors [(4795.0, 0.0, '0x0')]                                       no floor in box mode 0 kind 0
+group 34 '0'  world centre (-1220, -4980, 3066)   half (377, 145, 248)    box y -5125..-4835 floors [(270.4, -4854.6, '0x0'), (770.5, -4354.5, '0x0')]           FLOOR IN BOX mode 0 kind 0

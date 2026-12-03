@@ -1,0 +1,21 @@
+stage 8 {'name': 'st08a (TRUCK)', 'df': 'STGST08D', 'labels': (312, 390), 'cam': 67} rows 78 kinds [(4, 5), (7, 10), (11, 1), (12, 15), (15, 1), (16, 3), (17, 2), (19, 3), (21, 1), (22, 3), (26, 2), (28, 5), (30, 11), (33, 4), (44, 2), (45, 5), (55, 1), (56, 3), (68, 1)]
+  kind-7 models and their collision: [(623, 'NULL'), (624, 'object/sdf/st08a/collis/st08a.cl'), (625, 'NULL'), (626, 'NULL'), (636, 'NULL'), (1420, 'NULL'), (1421, 'NULL'), (1422, 'NULL'), (1423, 'NULL'), (635, 'object/sdf/st08a/collis/st08a_hasi.cl')]
+stage 91 {'name': '8a_TEST', 'df': 'STG8TEST', 'labels': (3716, 3748), 'cam': 67} rows 32 kinds [(7, 4), (11, 1), (16, 1), (17, 2), (21, 1), (30, 2), (33, 1), (45, 4), (56, 1), (266, 15)]
+  kind-7 models and their collision: [(1140, 'object/sdf/8test/collis/st08a.cl'), (1141, 'NULL'), (1142, 'NULL'), (1143, 'NULL')]
+object/sdf/st08a/model/st08a_p1.p2o 1497664 bytes, parts/vertices (26, 13964)
+object/sdf/st08a/model/st08a_p2.p2o 629808 bytes, parts/vertices (15, 7238)
+object/sdf/st08a/model/st08a_p3.p2o 719632 bytes, parts/vertices (17, 5836)
+object/sdf/st08a/model/st08a_p4.p2o 629808 bytes, parts/vertices (17, 6568)
+object/sdf/8test/model/st08a_p1.p2o 48 bytes, parts/vertices (0, 0)
+object/sdf/8test/model/st08a_p2.p2o 593264 bytes, parts/vertices (1, 6821)
+object/sdf/8test/model/st08a_p3.p2o 1003168 bytes, parts/vertices (8, 7796)
+object/sdf/8test/model/st08a_p4.p2o 296032 bytes, parts/vertices (1, 2349)
+object/sdf/st08a/collis/st08a.cl floors 436 bbox x y z (-7922, 3621, -4955, 6200, -4362, 9549)
+object/sdf/st08a/collis/st08a_fr.cl floors 237 bbox x y z (-3734, 1825, -4960, 0, -1600, 6294)
+object/sdf/st08a/collis/st08a_hasi.cl floors 2 bbox x y z (-800, -200, -2254, -2239, -555, -255)
+object/sdf/st08a/collis/st08a_hasi2.cl floors 1 bbox x y z (-20, 280, -33, -33, -149, 149)
+object/sdf/8test/collis/st08a.cl floors 270 bbox x y z (-6922, 3621, -5005, 0, -1662, 8549)
+floor polygons the test room shares with object/sdf/st08a/collis/st08a.cl : 37 of its 270
+floor polygons the test room shares with object/sdf/st08a/collis/st08a_fr.cl : 10 of its 270
+floor polygons the test room shares with object/sdf/st08a/collis/st08a_hasi.cl : 0 of its 270
+floor polygons the test room shares with object/sdf/st08a/collis/st08a_hasi2.cl : 0 of its 270
