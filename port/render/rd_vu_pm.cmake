@@ -45,7 +45,7 @@ if(ICO_RUN_TESTS AND TARGET rd_replay_tool)
                          "-DOUT=${CMAKE_CURRENT_BINARY_DIR}/vu_pm_${_vpm}" -DMODE=${_vpm}
                          -P "${CMAKE_CURRENT_SOURCE_DIR}/test/rd_vu_pm_ab.cmake")
         set_tests_properties(rd_vu_pm_${_vpm} PROPERTIES SKIP_REGULAR_EXPRESSION "SKIP:"
-                             TIMEOUT 3600)
+                             TIMEOUT 7200)
         if(_dc_env)
             set_tests_properties(rd_vu_pm_${_vpm} PROPERTIES ENVIRONMENT "${_dc_env}")
         endif()

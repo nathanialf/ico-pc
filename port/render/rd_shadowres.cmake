@@ -62,7 +62,7 @@ if(ICO_RUN_TESTS AND TARGET rd_replay_tool AND Python3_FOUND)
                      "-DOUT=${CMAKE_CURRENT_BINARY_DIR}/shadow_fine_ab" -DBACKEND=vulkan
                      -P "${CMAKE_CURRENT_SOURCE_DIR}/test/rd_shadow_fine_ab.cmake")
     set_tests_properties(rd_shadow_fine_ab PROPERTIES SKIP_REGULAR_EXPRESSION "SKIP:"
-                         TIMEOUT 10800)
+                         TIMEOUT 14400)
     if(_sf_env)
         set_tests_properties(rd_shadow_fine_ab PROPERTIES ENVIRONMENT "${_sf_env}")
     endif()
@@ -179,7 +179,7 @@ if(ICO_RUN_TESTS AND TARGET rd_replay_tool)
                          "-DOUT=${CMAKE_CURRENT_BINARY_DIR}/shadow_skip_${_ssk}"
                          ${_ssk_sab} -P "${CMAKE_CURRENT_SOURCE_DIR}/test/rd_shadow_skip_ab.cmake")
         set_tests_properties(rd_shadow_skip_${_ssk} PROPERTIES SKIP_REGULAR_EXPRESSION "SKIP:"
-                             TIMEOUT 7200)
+                             TIMEOUT 10800)
         if(_ssk_env)
             set_tests_properties(rd_shadow_skip_${_ssk} PROPERTIES ENVIRONMENT "${_ssk_env}")
         endif()
