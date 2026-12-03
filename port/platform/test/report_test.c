@@ -155,6 +155,7 @@ int main(int argc, char **argv)
 
     static unsigned char loss[LOSS_BYTES], slow[SLOW_BYTES];
     char dir[512], lossPath[600], slowPath[600], zipPath[700], name[160];
+    char logPath[600]; /* in.log_path names it in the blocks that follow its own */
     mz_zip_archive z;
     mz_zip_archive_file_stat st;
     IcoReportInputs in;
@@ -364,7 +365,6 @@ int main(int argc, char **argv)
             "rd: picture health: 3D pictures are coming back unfinished from the GPU: 16 of the "
             "last 16 (replay 164, frame 139); the picture is probably black\n"
             "window: something else\n";
-        char logPath[600];
         snprintf(logPath, sizeof logPath, "%s/ico-pc.log", dir);
         CHECK(put(logPath, kLog, sizeof kLog - 1) == 0);
         (void)ico_remove(zipPath); /* the first report: a name in the same second */
