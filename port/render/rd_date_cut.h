@@ -129,4 +129,9 @@ static inline int rd_date_cut_finish(RdDateCutScan *s, uint32_t ord, uint32_t *s
     return RD_DC_STEP_FREE;
 }
 
+/* the DATE snapshot copies recorded so far (rd_date_cut.c rd__date_snapshot:
+   each copy into the R8 snapshot, never a reused one): the rc bench reads
+   it around a base replay (rd_cost_split.h rd__cost_split_base) */
+uint32_t rd__date_snapshot_copies(void);
+
 #endif /* PORT_RENDER_RD_DATE_CUT_H */

@@ -20,6 +20,9 @@
 #   plan ("the rc bench's glow row keeps frame": the lamps' meshes not drawn would have made it
 #   DARK) and offer "the glow: none of it drawn (priced)", and its row "the glow: its draws into
 #   WORK3 from WORK0 not drawn (priced)" draw no more passes than the baseline,
+#   with the word dateheld offer and take the DATE snapshots' row, with nodateheld not offer it
+#   and say why ("the DATE snapshots' copies row not offered": its base replay copied no
+#   snapshot, rd_cost_split.c),
 #   print the baseline's traffic by piece once ("bench: frame 1 | traffic a picture by piece",
 #   with its " all: loaded " total),
 #   and give the picture after the bench the bytes of the one before it (or say that the frame's
@@ -154,6 +157,22 @@ foreach(name IN LISTS names)
       math(EXPR failures "${failures} + 1")
     endif()
   endforeach()
+  # the DATE snapshots' row: offered (and so held to its line above) where the frame copies
+  # the snapshot, not offered where its base replay copied none
+  set(dateRow "list 3: the DATE snapshots' copies not drawn, the one held read (priced)")
+  string(FIND "${flat}" "bench: frame 1 | ${dateRow} | " atDate)
+  string(FIND "${flatErr}" "the DATE snapshots' copies row not offered" atNoDate)
+  rd_fixture_list_word(${name} dateheld wantDate)
+  rd_fixture_list_word(${name} nodateheld wantNoDate)
+  if(wantDate AND atDate LESS 0)
+    message(SEND_ERROR "${name}: the DATE snapshots' row not offered (${OUT}/d${i}.txt)")
+    math(EXPR failures "${failures} + 1")
+  endif()
+  if(wantNoDate AND (atDate GREATER_EQUAL 0 OR atNoDate LESS 0))
+    message(SEND_ERROR "${name}: the DATE snapshots' row offered, or no line saying why not "
+                       "(${OUT}/d${i}.txt)")
+    math(EXPR failures "${failures} + 1")
+  endif()
   rd_fixture_list_word(${name} glowpin wantPin)
   if(wantPin)
     string(FIND "${flatErr}" "the rc bench's glow row keeps frame" atPin)

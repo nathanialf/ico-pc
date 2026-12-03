@@ -9,6 +9,7 @@
 #include "rd_bench.h"
 #include "rd_bench_why.h"
 #include "rd_cost_split.h"   /* the baseline's traffic by piece */
+#include "rd_date_cut.h"     /* the base replay's DATE snapshot copies */
 #include "rd_live_held.h"    /* the picture check's history written back */
 #include "rd_native.h"       /* the native draw's gate (the gated candidate) */
 #include "rd_nodiscard.h"    /* rd__pipeline_twin_tick (the priming's background pipelines) */
@@ -1120,6 +1121,17 @@ int rd_bench_run_frame(RdBenchFrame *b, int frame, int frames, int kind, const R
     s_run.rounds = cfg->rounds;
     s_run.every = cfg->every;
     const int most = cfg->k < 1 ? 1 : (cfg->k > ICO_BENCH_K_MAX ? ICO_BENCH_K_MAX : cfg->k);
+    /* the frame's base replay, untimed, where a row's premise is what it
+       draws (rd_cost_split.h rd__cost_split_wants_base: the DATE snapshots'
+       row only where the frame copies one): settled, so its record is the
+       game's (before s_replayBefore) and its copies counted */
+    if (cfg->set == RD_BENCH_SET_CANDIDATES && rd__cost_split_wants_base(b)) {
+        rd_bench_settle();
+        const uint32_t c0 = rd__date_snapshot_copies();
+        const bool base = rd_bench_post(b);
+        rd_bench_settle();
+        rd__cost_split_base(base ? rd__date_snapshot_copies() - c0 : UINT32_MAX);
+    }
     s_run.nVariants = rd_bench_variants_of(b, cfg->set, s_var, ICO_BENCH_VARIANTS);
     const int offered = s_run.nVariants;
     s_run.nVariants = chooseRows(cfg->rows, s_var, s_run.nVariants);

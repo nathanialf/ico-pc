@@ -295,6 +295,14 @@ void rd__date_cut_depth(Replay *r, DrawSetup *ds, const RdTargetRec *td)
     g_rdPerf.dateCutDraws++;
 }
 
+/* the snapshot copies recorded since the renderer began (rd__date_snapshot_copies) */
+static uint32_t s_copies;
+
+uint32_t rd__date_snapshot_copies(void)
+{
+    return __atomic_load_n(&s_copies, __ATOMIC_RELAXED);
+}
+
 /* rd_replay.c's dateSnapshot: TEST.DATE, the bound target's alpha MSB into
  * the R8 snapshot (RD_TARGET_DATE_SNAPSHOT), pixel for pixel, for sprite_ps
  * to test at t2.  Retaken when the target changed or anything may have
@@ -356,6 +364,7 @@ RhiTexture rd__date_snapshot(Replay *r, RdTargetRec *tc, uint32_t tcId, const Rh
     }
     rd__perf_pass(cl, RD_PERF_PASS_DATE, tcId, take.w, take.h, r->perfPost);
     g_rdPerf.dateSnapshots++;
+    __atomic_fetch_add(&s_copies, 1u, __ATOMIC_RELAXED);
     rd__date_snap(tc, closing, ended);
     rd__transition(cl, tc->color, &tc->colorState, RHI_STATE_SHADER_READ);
     rd__transition(cl, sn->color, &sn->colorState, RHI_STATE_RENDER_TARGET);

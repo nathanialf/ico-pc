@@ -316,8 +316,25 @@ static bool l0Has(const RdBenchFrame *b, int kind)
     return false;
 }
 
+/* the base replay's DATE snapshot copies (rd__cost_split_base), UINT32_MAX
+   not known */
+static uint32_t s_baseDate = UINT32_MAX;
+
+bool rd__cost_split_wants_base(const RdBenchFrame *b)
+{
+    return g_rd.hasDevice && b && b->classCount[RD_BENCH_C_COMPOSITES] != 0 &&
+           !g_rd.profile.dateStencil && !rd__cost_split_lost();
+}
+
+void rd__cost_split_base(uint32_t dateCopies)
+{
+    s_baseDate = dateCopies;
+}
+
 int rd__cost_split_plan(const RdBenchFrame *b)
 {
+    const uint32_t baseDate = s_baseDate;
+    s_baseDate = UINT32_MAX; /* the next frame's own */
     static bool s_lostSaid;
     s_nRows = 0;
     s_force = -1;
@@ -367,7 +384,16 @@ int rd__cost_split_plan(const RdBenchFrame *b)
             "list 3: the shadow levels' passes not drawn, their boxes kept (priced)");
     }
     if (HAS(RD_BENCH_C_COMPOSITES)) {
-        if (!g_rd.profile.dateStencil) {
+        /* only where the frame's base replay copied the snapshot: its
+           composites can draw nothing (fx-lamps-opening: no volume, the
+           three composites' knock-out removes 3 commands and changes no
+           pass and no draw), and then no copy is reached to leave out and
+           the row priced nothing (the host check: "changed nothing") */
+        if (!g_rd.profile.dateStencil && baseDate == 0u) {
+            rd__log("cost split: list 3: the DATE snapshots' copies row not offered on frame "
+                    "%u: its base replay copied no DATE snapshot (its composites drew none)",
+                    (unsigned)b->f.number);
+        } else if (!g_rd.profile.dateStencil) {
             add(RD_CS_DATE_HELD,
                 "list 3: the DATE snapshots' copies not drawn, the one held read (priced)");
         }
