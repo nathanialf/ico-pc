@@ -15,7 +15,7 @@
 //                composite applied to each SCENE texel it reads
 //                (port/render/rd_soft_fold.c)
 //   aa_reduce_ps the supersampled DISPLAY box-averaged to the present box
-//   flick_tiles_ps a release candidate's flicker watch: the presented
+//   flick_tiles_ps the flicker watch of a release candidate: the presented
 //                picture (DISPLAY, or SCENE through the reduction's steps)
 //                through a fixed grid of bilinear taps, one texel a tile
 //   msaa_resolve_ps, depth_resolve_ps, depth_upsample_ps the MSAA epoch
