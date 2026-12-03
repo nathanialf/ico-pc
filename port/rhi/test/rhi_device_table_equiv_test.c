@@ -4,7 +4,7 @@
  * rhi_device_table_ref.inc keeps a copy of every rule the table replaces as
  * it read at int/v0117 df714b3f4.  This test evaluates the table on every
  * identity of a matrix built over every device that sent a log
- * (build-host/tmp/v0116/design/DEVICES.md) and the edge values around each
+ * (docs/port/evidence/android/DEVICES.md) and the edge values around each
  * rule's bound (the Vulkan versions around 1.3.215, the driver ids 0, 8, 14,
  * 18 and the rest, the driver texts that do and do not name Mesa, Turnip or
  * the B-Series in any case, the Adreno device ids beside the 740's), on

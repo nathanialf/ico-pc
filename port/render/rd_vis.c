@@ -6,7 +6,7 @@
  * (GsBase.c gsb_ClipBox), and every packet of an object it keeps is sent,
  * so the parts beside or behind the camera are drawn and clipped away
  * (77 % of the commands of issue 179's frame; 54 to 86 % over the
- * occlusion corpus, build-host/tmp/v098/evidence/perf/occlusion.md).  On a
+ * occlusion corpus, docs/port/evidence/cull/occlusion.md).  On a
  * tile-based GPU each costs its vertex and binning work.  This test drops
  * them before the replay looks at the frame.
  *

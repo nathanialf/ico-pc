@@ -88,7 +88,7 @@ The rules (`port/render/rd_thread.h` and `port/platform/render_thread.h`, header
   vsync lock's step rule does not excuse (it excuses the present's own display wait only,
   `port/platform/pace_policy.c` (`pace_budget_step`)). Issue 126's GTX 750 Ti at the capsule escape:
   `read waits 301 (4238.7 ms)` in 10 s, the slow replay `interp 1.08`, `acquire 10.05`, `walk 2.73`,
-  the game step 8.5 ms mean against 1.1-1.7 ms with the replays on the game thread (`build-host/tmp/v0101/evidence/126/analysis.md`
+  the game step 8.5 ms mean against 1.1-1.7 ms with the replays on the game thread (`docs/port/evidence/perf/analysis.md`
   section 3). Now a picture handed over that presented ends its job, after its submit and present
   (made in that job with no submit thread) and the slot ahead, by making the next acquire's wait
   (`port/render/rd_thread.c` (`roomAhead`), `rhi_wait_present_room`: once a present, the acquire

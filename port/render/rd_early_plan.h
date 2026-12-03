@@ -74,7 +74,7 @@ void rd_early_plan(const RdEarlyIn *in, RdEarlyPlan *out);
  * all run, while no picture it drew needed more than 256): the largest
  * pre-pass record of every dump of the corpus, the issue 179 Mali dumps
  * and the Pixel's opening dumps (measured with rd_replay_tool --stats over
- * those 57 dumps on 2026-11-13: build-host/tmp/v0116/handbacks/MEMCULL.md),
+ * those 57 dumps on 2026-11-13: docs/port/evidence/cull/MEMCULL.md),
  * corpus/dumps/plain/rd-00300: RD_EARLY_NEED_VERTS vertices and
  * RD_EARLY_NEED_KICKS triangles, no sprite, in the record's slot rule
  * (rd_replay_vu.c vuPreVSlots, vuPreTSlots): a vertex one slot (two under

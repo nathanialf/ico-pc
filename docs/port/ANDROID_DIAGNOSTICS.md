@@ -2663,8 +2663,7 @@ visible (run time 40.1 s)`, and the window's, in [DISPLAY.md](DISPLAY.md#the-sta
 
 What the issue 123 tablet's logs (Adreno 740, Qualcomm's driver 512.676; the newest with 12 stalls
 in 308 s) and issue 211's (Adreno 710, 512.800) say together, and the attempt that follows from
-them. The analysis with every row is `build-host/tmp/v0116/design/ADRENO123_v0116.md` (not in the
-repository).
+them. The analysis with every row is `docs/port/evidence/android/ADRENO123_v0116.md`.
 
 - **The stall's length fits the kernel driver's hardware hang detector.** Qualcomm's kernel GPU
   driver arms the hang interrupt on the Adreno 7xx with `hang_detect_cycles = 0xcfffff`, units of

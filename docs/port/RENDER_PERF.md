@@ -964,7 +964,8 @@ depth hid is at least 15 % of the list-0 draws and 10 % of the list-0 triangles 
 dumps and leaving those commands out takes at least 10 % off list 0's GPU time, with every compared
 pass dump identical. The report, a row a dump and setting with the medians and the verdict, is
 written beside the run's logs (`--out`, by default under
-`build-host/tmp/<release>/evidence/perf/occlusion.md` on the maintainer's machine).
+`build-host/tmp/<release>/evidence/perf/occlusion.md` on the maintainer's machine; the corpus
+run's report below is `docs/port/evidence/cull/occlusion.md`).
 
 **What it found.** The corpus run (33 dumps of the list, each
 at both settings: 66 rows, every one timed and every compared pass dump identical) failed the gate

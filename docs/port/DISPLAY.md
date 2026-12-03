@@ -753,7 +753,7 @@ old bridge (stage 6, the render thread on the mid cores) that turned a few misse
 at 48 presented fps between stretches at 59: three back-offs of 480 steps covered 590, 32 and 394
 of three blocks' 600 steps. Some of those misses came with single GPU pictures at 26-39 ms where
 the median was 13.5, every pass slower by the same factor, on an unchanged scene
-(`build-host/tmp/v0115/design/BRIDGE_STABILITY.md`). Now a wrong estimate costs one late step and a
+(`docs/port/evidence/opening/BRIDGE_STABILITY.md`). Now a wrong estimate costs one late step and a
 few steps of a wider margin, a slow picture of the GPU's costs its own lateness, and a load that
 keeps the plan's misses coming costs at most 2 s of the strict rule at a time, about half a second
 once the pictures fit again. It is never the state of steps 40 ms late with the sound held back.

@@ -2,7 +2,7 @@
  *
  * The 10 s line splits interp, upload and walk (window_host.c's "window: N
  * replays: CPU ..." line) into the phases the next CPU cuts choose among
- * (build-host/tmp/v0115/design/OPENING_SPLIT.md C.3): a picture's
+ * (docs/port/evidence/opening/OPENING_SPLIT.md C.3): a picture's
  * interpolation (rd_interp.c rd__interp_frame), its upload (rd_replay.c
  * replayFrame up to the walk, rd_store_plan.c's scans) and its walk.  Each
  * group starts with a clock read (rd_cpu_start) and each phase ends with one

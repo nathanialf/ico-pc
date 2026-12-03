@@ -3,7 +3,7 @@
  *
  * Of list 0's triangles a picture draws, 27-54 % on the Mali-G52's four
  * dumps and 38-82 % on the Pixel's opening dumps draw nothing
- * (build-host/tmp/v0116/design/CULLMEASURE.md): the game's own drops,
+ * (docs/port/evidence/cull/CULLMEASURE.md): the game's own drops,
  * which vu_main_vs sends to VU_CULLED, and triangles wholly past the
  * target's edges or the depth range, which the GPU's clipping discards.
  * Each still cost vu_main_vs three invocations with their record loads.
@@ -46,7 +46,7 @@
  * The Mali-G52's form (since v0.11.16; rd_vu_compact_selftest.c, issue
  * 179): v0.11.6 drew black there with the compaction on (from the first 3D
  * picture every picture's work stopped after list 0's start), the cause not
- * proven (build-host/tmp/v01116/handbacks/TRI-COMPACT.md ranks a driver
+ * proven (docs/port/evidence/cull/TRI-COMPACT.md ranks a driver
  * that takes a draw's vertex range from its list before pass K wrote it, a
  * read of a stale list, and the keep stage's one-lane stores widened and
  * lost).  On that class the CPU first writes every planned draw's whole

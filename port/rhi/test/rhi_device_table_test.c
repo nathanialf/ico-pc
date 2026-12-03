@@ -351,7 +351,7 @@ static void testOtherBackends(void)
  * GPU's name and driver text are in it once each: a device whose name or
  * text is longer than the tablet's grows the line by the difference.  So the
  * longest summary is 1810, plus the longest name and driver text of every
- * logged device (build-host/tmp/v0116/design/DEVICES.md, the strings from
+ * logged device (docs/port/evidence/android/DEVICES.md, the strings from
  * their logs) over the tablet's, plus "; " and the clause with every row of
  * the table in force; it must leave SUMMARY_MARGIN bytes.  The header that
  * names the rows (every row, the longest name and version) must fit the

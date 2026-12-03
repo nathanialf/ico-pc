@@ -1836,7 +1836,7 @@ stored and loaded again for nothing. On rd-00400 at the phone's recipe (lavapipe
 `ICO_VK_FAKE_LIMITS=moltenvk ICO_RD_LATE_PASS=1`, Enhanced 2364x1080), the chain left out by
 `--nop` measured 4 passes and about 44 MB a picture (colour 9.7 MB stored and 10.1 loaded, depth
 and stencil 12.2 each way), every pass-dump target byte for byte
-(`build-host/tmp/v0115/design/OPENING_SPLIT.md` A.4). `port/render/rd_no_volume.c` keeps the pass
+(`docs/port/evidence/opening/OPENING_SPLIT.md` A.4). `port/render/rd_no_volume.c` keeps the pass
 open there:
 
 - **The scan** (the store plan's walk, after the box's roles: `rd__no_volume_scan_cmd`): one window
@@ -1913,7 +1913,7 @@ shadow window as `doShadowResolve` does after the count; the levels and composit
 and the zeros owed as in the open mode. So the only difference from the window drawn is the count's
 pass, the three levels' passes, the composites' DATE set-ups (on the Pixel 3 set-ups of two draws
 and two by-region barriers each over the whole area) not drawn and the owed zero clears drawn
-(DATEPROOF Q3, `build-host/tmp/v0116/design/DATEPROOF.md`); list 3's pass on SCENE is begun by its
+(DATEPROOF Q3, `docs/port/evidence/opening/DATEPROOF.md`); list 3's pass on SCENE is begun by its
 next draw on SCENE (the fog), with LOAD, as the first composite began it. A target that holds zero
 already is owed no clear: the zero clears the replay before recorded (and the targets it found
 holding zero) are kept with their textures; the next replay alone (the replay counter one more: no
@@ -1945,7 +1945,7 @@ the Mali-G52, Qualcomm's driver, the PowerVR B class, Direct3D 11, OpenGL) an R8
 SCENE's pass and begins it again, three a picture; on the stencil path (the Pixel, the Adreno 710)
 three clear-and-set set-ups. `port/render/rd_date_one.c` keeps the first for the next composite
 when the one between cannot set the alpha's top bit (DATEPROOF Q1,
-`build-host/tmp/v0116/design/DATEPROOF.md`):
+`docs/port/evidence/opening/DATEPROOF.md`):
 
 - **The bound** (`rd_date_one.h`). A composite in the box scan's form
   ([WORK_BUFFERS.md](WORK_BUFFERS.md#the-shadows-over-the-volumes-box)) with DATM 0 and FBA 0 draws
