@@ -32,6 +32,18 @@ static IcoBenchRun s_run;
 static IcoBenchResult s_res[ICO_BENCH_VARIANTS];
 static RdBenchVariant s_var[ICO_BENCH_VARIANTS];
 
+/* each variant's timed records as collect() met them and why one was left
+   out (a pipeline made in its replay, its picture not presented, no picture
+   time): the line under a row with no timed replay kept (emit), so a log
+   says which of them took the row's every sample, or that no timed record
+   came back at all (CI's asan and arm64 runs of rd_aura_cost_ab and
+   rd_cost_split_ab: "the shadow levels at the scene's scale above the cap"
+   had none, and the log could not say why) */
+static struct {
+    uint16_t timed, pipe, unshown, nopic;
+    uint32_t made; /* the pipelines its left-out replays made */
+} s_kept[ICO_BENCH_VARIANTS];
+
 /* the replays posted in the frame's run: the block and timed place of each
    (-1: untimed: a variant's warm-ups, at most 1 + RD_BENCH_WARM_MORE), and
    when it was posted */
@@ -118,6 +130,16 @@ static void collect(const RdBenchFrame *b)
         s->areaMpx = (float)((double)r.passTexels / 1e6);
         s->excluded = r.pipelineCreates > 0 || !r.presented || pic <= 0.0;
         s_run.excluded += s->excluded;
+        {
+            const int v = s_run.block[blk].variant;
+            if (v >= 0 && v < ICO_BENCH_VARIANTS) {
+                s_kept[v].timed = (uint16_t)(s_kept[v].timed + 1u);
+                s_kept[v].pipe = (uint16_t)(s_kept[v].pipe + (r.pipelineCreates > 0 ? 1u : 0u));
+                s_kept[v].made += (uint32_t)r.pipelineCreates;
+                s_kept[v].unshown = (uint16_t)(s_kept[v].unshown + (r.presented ? 0u : 1u));
+                s_kept[v].nopic = (uint16_t)(s_kept[v].nopic + (pic <= 0.0 ? 1u : 0u));
+            }
+        }
         if (s_run.ns[blk] < j + 1) {
             s_run.ns[blk] = (uint8_t)(j + 1);
         }
@@ -436,6 +458,16 @@ static void emit(const RdBenchFrame *b, const RdBenchRunCfg *cfg, const RdBenchR
     for (int v = 0; v < s_run.nVariants; v++) {
         ico_bench_variant_line(line, sizeof(line), &s_run, v, &s_res[v]);
         say(cb, line);
+        if (s_res[v].ran == 0) {
+            /* why its every timed replay was left out (s_kept) */
+            snprintf(line, sizeof(line),
+                     "bench: frame %d | %s: its timed replays: %u came back, %u made a pipeline "
+                     "(%u pipelines), %u not presented, %u with no picture time",
+                     s_run.frame, s_run.info[v].name, (unsigned)s_kept[v].timed,
+                     (unsigned)s_kept[v].pipe, (unsigned)s_kept[v].made,
+                     (unsigned)s_kept[v].unshown, (unsigned)s_kept[v].nopic);
+            say(cb, line);
+        }
     }
     ico_bench_drift_line(line, sizeof(line), &s_run, &drift);
     say(cb, line);
@@ -1130,6 +1162,7 @@ int rd_bench_run_frame(RdBenchFrame *b, int frame, int frames, int kind, const R
     memset(&s_pic, 0, sizeof(s_pic));
     memset(s_tally, 0, sizeof(s_tally));
     memset(s_why, 0, sizeof(s_why));
+    memset(s_kept, 0, sizeof(s_kept));
     s_nSteps = 0;
     s_run.nBlocks = s_run.pairs > 0 ? ico_bench_schedule_pairs(s_run.nVariants, s_run.pairs,
                                                                s_run.block, ICO_BENCH_BLOCKS)
