@@ -49,7 +49,10 @@
  *                 whose lengths carry no literal starts, is refused) and
  *                 "lstarts N" (the runs that start a literal); a format 3
  *                 version's: "record 3", "hash_verify_rules 2", its
- *                 syms.gzip and hashes.z, no sections or texts
+ *                 syms.gzip and hashes.z, no sections or texts (a symbol
+ *                 file over the repository's cap for one file is kept as
+ *                 syms.gzip and syms.gzip.1: the tools read both, the
+ *                 loader neither)
  *
  * and index.txt: one line per table, "platform kind name commit".
  */

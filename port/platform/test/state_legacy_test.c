@@ -251,7 +251,25 @@ static void check_table3(const Dir *d, const char *name, const char *commit)
         /* a table of the code hashes alone (every one but the newest release's) */
     } else if (dir_read((void *)d, path, &gz, &gz_n, why, sizeof why) == 0) {
         size_t n = 0;
-        char *txt = ico_symtab_gunzip(gz, gz_n, &n);
+        char *txt;
+
+        if (manifest_has(d, name, "file " ICO_LEGACY_SYMS ".1")) {
+            /* a symbol file over the repository's cap for one file is kept in two parts */
+            void *more = NULL, *both;
+            size_t more_n = 0;
+
+            snprintf(path, sizeof path, "%s/" ICO_LEGACY_SYMS ".1", name);
+            CHECK(dir_read((void *)d, path, &more, &more_n, why, sizeof why) == 0,
+                  "%s: its symbol file's second part reads", name);
+            both = realloc(gz, gz_n + more_n + 1);
+            if (both != NULL && more != NULL) {
+                memcpy((char *)both + gz_n, more, more_n);
+                gz = both;
+                gz_n += more_n;
+            }
+            free(more);
+        }
+        txt = ico_symtab_gunzip(gz, gz_n, &n);
 
         t->syms = txt;
         t->syms_n = n;
@@ -347,6 +365,7 @@ int main(int argc, char **argv)
     check_table3(&d, "v0.11.15-rc6-android", "v0.11.14-58-g5ccc7f8365");
     check_table3(&d, "v0.11.15-android", "v0.11.14-94-g5396fcfcd2");
     check_table3(&d, "v0.11.16-android", "v0.11.15-68-g7164bbdf4e");
+    check_table3(&d, "v0.12.0-android", "v0.11.16-843-gb25a043a05");
     /* no table: another platform's, an unknown commit, no index */
     CHECK(ico_legacy_find(dir_read, &d, "windows-x64", "v0.11.7-68-gaeb00e6100", found,
                           sizeof found) == 0,
