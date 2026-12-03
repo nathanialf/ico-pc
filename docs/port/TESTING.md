@@ -1384,7 +1384,8 @@ above, so a slow runner or a stale estimate does not fail a test that is only sl
 every tool run (117 of its 124 in `linux-x64`), and it now has 14400. The tests whose line was
 above half their `TIMEOUT` were raised the same way: `rd_glow_cheap_ab` 7200, `rd_fades_fold_ab`,
 `rd_constant_reads_ab` and `rd_pass_area_ab` 5400, `rd_vu_pm_*` 7200, `rd_cmd_skip_ab` 7200,
-`rd_release_mali_gate`, `rd_shadow_skip_*` and `rd_nodual_bench_ab_*` 10800, `rd_glow_light_ab` and
+`rd_release_mali_gate`, `rd_shadow_skip_*`, `rd_nodual_bench_ab_*`, `rd_bench_hist_ab` and
+`rd_post_cost_ab` 10800 (the last two from their local times, 1630 and 1383 s, times asan's 2.82), `rd_glow_light_ab` and
 `rd_shadow_fine_ab` 14400, and on `rd_pixel`'s dump `rd_vumerge_ab_pixel` and the `_pixel_uber`
 pair 1800, `rd_replay_tool_jitter` 1200, `rd_vustage_ab_pixel`, `rd_vufuse_ab_pixel`,
 `rd_replay_tool_loss_bisect` and `rd_replay_tool_snap_swap` 900, `rd_replay_tool_velocity` 600.

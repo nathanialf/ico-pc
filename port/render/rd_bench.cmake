@@ -153,7 +153,7 @@ if(ICO_RUN_TESTS AND TARGET rd_replay_tool)
                      "-DLIST=${ICO_FIXTURE_DIR}/lists/bench_hist.txt"
                      "-DOUT=${CMAKE_CURRENT_BINARY_DIR}/bench_hist_ab"
                      -P "${CMAKE_CURRENT_SOURCE_DIR}/test/rd_bench_hist_ab.cmake")
-    set_tests_properties(rd_bench_hist_ab PROPERTIES SKIP_REGULAR_EXPRESSION "SKIP:" TIMEOUT 3600)
+    set_tests_properties(rd_bench_hist_ab PROPERTIES SKIP_REGULAR_EXPRESSION "SKIP:" TIMEOUT 10800)
     if(_env)
         set_tests_properties(rd_bench_hist_ab PROPERTIES ENVIRONMENT "${_env}")
     endif()
@@ -198,7 +198,7 @@ if(ICO_RUN_TESTS AND TARGET rd_replay_tool)
                      "-DLIST=${ICO_FIXTURE_DIR}/lists/post_cost.txt"
                      "-DOUT=${CMAKE_CURRENT_BINARY_DIR}/post_cost_ab"
                      -P "${CMAKE_CURRENT_SOURCE_DIR}/test/rd_post_cost_ab.cmake")
-    set_tests_properties(rd_post_cost_ab PROPERTIES SKIP_REGULAR_EXPRESSION "SKIP:" TIMEOUT 3600)
+    set_tests_properties(rd_post_cost_ab PROPERTIES SKIP_REGULAR_EXPRESSION "SKIP:" TIMEOUT 10800)
     if(_env)
         set_tests_properties(rd_post_cost_ab PROPERTIES ENVIRONMENT "${_env}")
     endif()
