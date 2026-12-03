@@ -495,3 +495,20 @@ if(ICO_RUN_TESTS AND TARGET rd_replay_tool)
         endif()
     endforeach()
 endif()
+
+# The label "bench": the tests that hold only the rc bench's own bookkeeping
+# (its rows, variants, cost splits, the live check's held bytes, the flicker
+# and cut watches), none of a release's path on a player's device (the owner,
+# 2026-12-03: the bench is not part of a release; docs/port/TESTING.md "The
+# bench's tests", which gives each one's reason).  CI's gating shards leave
+# them out (tools/ci_shard.py split --exclude-label bench) and the `bench`
+# job runs them without gating; a local whole check runs them as every test.
+# The bench's tests that hold a player's path keep no label: rd_bench_pic_ab,
+# rd_bench_hist_ab, rd_live_pic_ab, rd_native_live_ab, rd_nodual_bench_ab_*.
+foreach(_bt rd_bench rd_bench_ab rd_bench_lamp_undo_ab rd_post_cost_ab rd_aura_cost_ab
+            rd_cost_split_ab rd_floor_ab rd_adreno_ab rd_why_ab rd_live_held_ab rd_flick_ab
+            rd_cut_ab)
+    if(TEST ${_bt})
+        set_property(TEST ${_bt} APPEND PROPERTY LABELS bench)
+    endif()
+endforeach()

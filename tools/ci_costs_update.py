@@ -376,7 +376,8 @@ def cmd_plan(args):
         if args.fixture_tests:
             fixture_tests = args.fixture_tests
         drop = [exclude] + ([filtered] if suite == "linux-arm64" else [])
-        mine = ci_shard.select(tests, exclude=drop, fixture_tests=fixture_tests)
+        mine = ci_shard.select(tests, exclude=drop, fixture_tests=fixture_tests,
+                               exclude_labels=args.exclude_label)
         total = sum(costs.get(t["name"], 0) for t in mine)
         top = max((costs.get(t["name"], 0), t["name"]) for t in mine)
         line = (f"{suite} (fixture tests: {fixture_tests}): {len(mine)} tests, {total:.0f} s "
@@ -488,6 +489,9 @@ def main():
                            help="every suite this way (default: each suite's `fixture_tests` in ci.yml; "
                                 "linux-arm64 is the linux-arm64-fixtures job, `only`)")
             p.add_argument("--exclude", help="the tests left out of CI (default: ci.yml's ICO_CI_EXCLUDE)")
+            p.add_argument("--exclude-label", action="append", default=["bench"],
+                           help="leave out the tests with this ctest label (default: bench, the "
+                                "non-gating bench tests every gating split leaves out)")
     f = sub.add_parser("fetch-ci")
     f.add_argument("run", help="the CI run's id (gh -R nathanialf/ico-pc run list --workflow ci.yml)")
     f.add_argument("dir")

@@ -1202,3 +1202,12 @@ include(state_carry.cmake)
 
 # the failed-start box's text from the backends' reasons (start_box.c)
 include(start_box.cmake)
+
+# the rc bench's own parts' tests under the label "bench" (port/render/rd_bench.cmake
+# says why; docs/port/TESTING.md "The bench's tests"): the held frames, the bench's
+# plan and picture check, the flicker and cut watches' rules
+foreach(_bt bench_held bench_plan flick_watch flick_watch_mutant cut_watch cut_watch_mutant)
+    if(TEST ${_bt})
+        set_property(TEST ${_bt} APPEND PROPERTY LABELS bench)
+    endif()
+endforeach()

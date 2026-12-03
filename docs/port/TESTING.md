@@ -1187,6 +1187,7 @@ Arimo's ranges `tools/subset_font_arimo.py` (`font_subset_arimo`). A gameplay op
 | --- | --- | --- | --- |
 | `ci.yml` | `linux` | `ubuntu-24.04` | the hygiene checks (no disc data, format, no `ICO_HOST` conditional, no region block, stack-layout, struct-cast and call-type audits, the shard split's self-test, generated files fresh), then the `win-x64` cross build (tests built; the renderer's Direct3D 11 set uploaded for `windows`) |
 | `ci.yml` | `tests` | `ubuntu-24.04` | twenty runners: the `linux-x64` headless suite in 6 shards, `linux-x64` window in 2, `linux-x64-clang` in 2, `asan` in 8, `fptrap` in 2; each builds its preset's `all tests`, checks the suite's cost table and runs one shard of its `ctest`; the tests that replay the committed fixtures run in `linux-x64` and `asan` only ([below](#the-ci-shards)) |
+| `ci.yml` | `bench` | `ubuntu-24.04` | the rc bench's own tests (ctest label `bench`, [below](#the-benchs-tests)) on the `linux-x64` build; its test step continues on error, so it reports and never fails the run |
 | `ci.yml` | `windows` | `windows-2022` | after `linux`: the renderer's tests from the `win-x64` build on Direct3D 11 through WARP, the debug layer tried ([above](#the-render-suite-on-direct3d-11-warp)) |
 | `ci.yml` | `extra` | `ubuntu-24.04` | the `win-x64-clang` cross build |
 | `ci.yml` | `linux-arm64` | `ubuntu-24.04-arm` | the no-disc-data check, the `linux-arm64` preset with `ctest` (without the filtered-pixel render tests and the tests that replay the committed fixtures), dispatched for a release, the arm64 package instead of the tests (kept as an artifact and attached to the release's draft) |
@@ -1323,7 +1324,7 @@ Expected wall time. A shard's tests take about a quarter of the summed seconds o
 and a shard's fixed part is about 2.5 minutes (job setup and host packages about 40 s, the venv,
 the cache restores, the build from ccache 60 to 120 seconds). GitHub runs at most 20 jobs of the
 account at once on the Free plan ("Job concurrency limits for GitHub-hosted runners",
-docs.github.com/en/actions/reference/limits; macOS at most 5 of them), and a push's run has 33
+docs.github.com/en/actions/reference/limits; macOS at most 5 of them), and a push's run has 34
 jobs, so the run's wall time is set by its total job-minutes over 20 runners as much as by its
 longest job; more shards add 2.5 fixed minutes each and help only while the run stays under 20
 jobs.
@@ -1389,6 +1390,49 @@ above half their `TIMEOUT` were raised the same way: `rd_glow_cheap_ab` 7200, `r
 `rd_shadow_fine_ab` 14400, and on `rd_pixel`'s dump `rd_vumerge_ab_pixel` and the `_pixel_uber`
 pair 1800, `rd_replay_tool_jitter` 1200, `rd_vustage_ab_pixel`, `rd_vufuse_ab_pixel`,
 `rd_replay_tool_loss_bisect` and `rd_replay_tool_snap_swap` 900, `rd_replay_tool_velocity` 600.
+
+### The bench's tests
+
+The rc bench is not part of a release (the owner: a test that could affect players stays in the
+gate). A test that holds only the bench's own bookkeeping carries the ctest label `bench`
+(`port/render/rd_bench.cmake`, `port/platform/CMakeLists.txt`): every gating split leaves it out
+(`tools/ci_shard.py split --exclude-label bench`, and `tools/ci_costs_update.py plan` by default),
+the `bench` job runs it on the `linux-x64` build without gating, and a local whole check runs it as
+any other test (they matter before a release candidate is built). The label's tests and why:
+
+| test | what it holds |
+| --- | --- |
+| `rd_bench` | `rd_bench.c`'s class masks over a hand-built frame; `rd_bench.c` is linked by the bench's tool and the rc program alone |
+| `bench_plan` | `bench_plan.c`, `bench_pic.c`, `bench_live.c`: compiled into the program only with `ICO_RC_TOOLS`, and into `rd_replay_tool` |
+| `bench_held` | `bench_held.c`, the rc build's held frames (the program only with `ICO_RC_TOOLS`) |
+| `flick_watch`, `flick_watch_mutant` | `flick_watch.c`'s rule, compiled into the program only with `ICO_RC_TOOLS` |
+| `cut_watch`, `cut_watch_mutant` | `cut_watch.c`'s rule, compiled where `flick_watch.c` is |
+| `rd_bench_ab` | every variant ran and every switch put back after a bench run: the bench's own state |
+| `rd_bench_lamp_undo_ab` | the lamp frames' undoings (`rd_bench_pipes.c`, `rd_bench_undo.c`), which only `rd_bench.c` references |
+| `rd_post_cost_ab` | the cost split's modes (`rd_post_cost.c`), off in every build but on the bench's rows; its picture check holds those rows alone |
+| `rd_aura_cost_ab` | the same for the aura's and list 11's split (`rd_aura_cost.c`) |
+| `rd_cost_split_ab` | the same for list 3, list 0 and the glow (`rd_cost_split.c`), and the traffic line |
+| `rd_floor_ab` | the floor's rows and account (`rd_floor.c`), on the bench's rows alone |
+| `rd_adreno_ab` | the adreno rows (`rd_adreno_rows.c`), on the bench's rows alone |
+| `rd_why_ab` | the why's steps (`rd_bench_why.c`, in `rd_replay_tool` alone) |
+| `rd_live_held_ab` | the live check's held bytes written back (`rd_live_held.c`, off unless the live check turns it on); the threaded picture against its quiet redraw stays held by `rd_live_pic_ab` |
+| `rd_flick_ab` | the flicker watch (`rd_live_flick.c`, which no release program links) |
+| `rd_cut_ab` | the cut watch (`rd_live_flick.c`, `cut_watch.c`) |
+
+The bench's tests that stay in the gate, because an assertion of theirs holds a release's path:
+
+| test | the release path it holds |
+| --- | --- |
+| `rd_bench_pic_ab` | its exact candidates' pictures (among them play's clear cut and the crack fill's early leave off) the baseline's bytes on its frames |
+| `rd_bench_hist_ab` | every exact candidate's picture on a motion blur frame at Original 4:3, with the history written back |
+| `rd_live_pic_ab` | the picture play draws with the render and submit threads on is its quiet redraw's bytes |
+| `rd_native_live_ab` | the native draw, on in a release, against the reference path inside its gate |
+| `rd_nodual_bench_ab_local`, `rd_nodual_bench_ab_plain` | the runs as a device without dual-source blending (`ICO_VK_FAKE_NO_DUAL=1`) give the dual-source picture's bytes |
+| `rd_shadow_uncap_ab` | the cap held by default, and the levels against the CPU reference |
+| `rd_plain_cost`, `rd_vis_cost`, `log_cost` | the costs of play's paths (the plain draw, the culling, the logging), not the bench |
+| `diag179_plan` | its pure parts, which `rd_vu_compact.c` reads in every build |
+
+`rd_diag179_*` are registered only in an `ICO_DIAG179_HOST_TEST` build folder, in no CI suite.
 
 ## Release process
 

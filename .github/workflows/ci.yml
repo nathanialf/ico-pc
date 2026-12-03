@@ -348,7 +348,7 @@ jobs:
           python3 -I tools/ci_shard.py split --tests "$RUNNER_TEMP/tests.json" \
             --costs tools/ci_costs/${{ matrix.suite }}.txt --shards ${{ matrix.shards }} \
             --index ${{ matrix.shard }} --parallel 4 --fixture-tests ${{ matrix.fixture_tests }} \
-            --exclude "$ICO_CI_EXCLUDE" \
+            --exclude "$ICO_CI_EXCLUDE" --exclude-label bench \
             --cost-data ${{ matrix.dir }}/Testing/Temporary/CTestCostData.txt \
             --out "$RUNNER_TEMP/shard.txt"
           # the sanitizer suite's load: Mesa's software renderers start a worker
@@ -376,6 +376,71 @@ jobs:
       - name: Direct3D 11 shader preprocessing
         if: matrix.suite == 'linux-x64' && matrix.shard == 1
         run: $CMAKE/cmake --build ${{ matrix.dir }} --parallel --target shaders_d3d11_check
+
+  # The rc bench's own tests (the ctest label "bench": its rows, variants,
+  # cost splits, the live check's held bytes, the flicker and cut watches;
+  # port/render/rd_bench.cmake and docs/port/TESTING.md "The bench's tests"
+  # list them and why each holds no release path), which every gating shard
+  # leaves out (--exclude-label bench; the owner, 2026-12-03: the bench is not
+  # part of a release). Run here on the linux-x64 build for the report: the
+  # test step continues on error, so a failure shows in the step and its log
+  # but leaves the job and the run green (tools/ci_watch.sh and the release's
+  # "main's CI green" read the run's conclusion). About 28 minutes of tests
+  # at --parallel 4 (tools/ci_costs/linux-x64.txt), the longest
+  # rd_post_cost_ab, about 39. Never run for a dispatched package.
+  bench:
+    if: github.event_name != 'workflow_dispatch'
+    name: bench (not gating)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 150
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Host packages
+        timeout-minutes: 12
+        uses: ./.github/actions/host-packages
+        with:
+          set: x64
+
+      - name: Python tools (venv)
+        timeout-minutes: 10
+        run: |
+          python3 -m venv .venv
+          .venv/bin/pip install -r tools/requirements.txt
+
+      - name: Toolchain and dependency cache (restore)
+        uses: actions/cache/restore@v4
+        with:
+          path: tools/toolchain
+          key: toolchain-${{ runner.os }}-${{ hashFiles('tools/fetch_toolchain.sh', 'tools/fetch_deps.sh', 'tools/fetch_common.sh', 'tools/fetch_android.sh') }}
+
+      - name: Fetch toolchain and dependencies
+        timeout-minutes: 45
+        run: tools/fetch_toolchain.sh
+
+      # restored only: the linux-x64 suite's shard 1 saves this key
+      - name: ccache (restore)
+        uses: actions/cache/restore@v4
+        with:
+          path: ~/.cache/ccache
+          key: ccache-linux-x64-${{ runner.os }}-${{ hashFiles('tools/fetch_toolchain.sh', 'tools/fetch_deps.sh', 'tools/fetch_common.sh', 'tools/fetch_android.sh') }}-${{ github.sha }}
+          restore-keys: |
+            ccache-linux-x64-${{ runner.os }}-${{ hashFiles('tools/fetch_toolchain.sh', 'tools/fetch_deps.sh', 'tools/fetch_common.sh', 'tools/fetch_android.sh') }}-
+            ccache-linux-${{ runner.os }}-${{ hashFiles('tools/fetch_toolchain.sh', 'tools/fetch_deps.sh', 'tools/fetch_common.sh', 'tools/fetch_android.sh') }}-
+
+      - name: linux-x64, build
+        run: |
+          $CMAKE/cmake --preset linux-x64 -B build-host/linux-x64 -DICO_LINK_EXE=ON -DCMAKE_C_COMPILER=$ICO_CC
+          $CMAKE/cmake --build build-host/linux-x64 --parallel --target all tests
+
+      - name: The bench's tests (not gating)
+        continue-on-error: true
+        run: |
+          # ICO_CI_EXCLUDE's tests left out here too (an empty one would exclude all)
+          ex=()
+          if [ -n "$ICO_CI_EXCLUDE" ]; then ex=(--exclude-regex "$ICO_CI_EXCLUDE"); fi
+          $CMAKE/ctest --test-dir build-host/linux-x64 --output-on-failure --parallel 4 \
+            --no-tests=error -L bench "${ex[@]}"
 
   # The renderer's tests on Direct3D 11 through WARP, Microsoft's software
   # adapter, on GitHub's Windows runner (issue 126: the Direct3D 11 backend
@@ -587,7 +652,7 @@ jobs:
             --costs tools/ci_costs/linux-arm64.txt
           python3 -I tools/ci_shard.py split --tests "$RUNNER_TEMP/tests.json" \
             --costs tools/ci_costs/linux-arm64.txt --shards 1 --index 1 --parallel 4 \
-            --exclude "$ICO_ARM64_FILTERED" --exclude "$ICO_CI_EXCLUDE" \
+            --exclude "$ICO_ARM64_FILTERED" --exclude "$ICO_CI_EXCLUDE" --exclude-label bench \
             --fixture-tests skip --cost-data build-host/linux-arm64/Testing/Temporary/CTestCostData.txt \
             --out "$RUNNER_TEMP/gating.txt"
           # --exclude-regex: ctest adds a listed test's fixture set-up
@@ -839,7 +904,7 @@ jobs:
           $CMAKE/ctest --test-dir build-host/linux-arm64 --show-only=json-v1 > "$RUNNER_TEMP/tests.json"
           python3 -I tools/ci_shard.py split --tests "$RUNNER_TEMP/tests.json" \
             --costs tools/ci_costs/linux-arm64.txt --shards ${{ matrix.shards }} --index ${{ matrix.shard }} \
-            --exclude "$ICO_ARM64_FILTERED" --exclude "$ICO_CI_EXCLUDE" \
+            --exclude "$ICO_ARM64_FILTERED" --exclude "$ICO_CI_EXCLUDE" --exclude-label bench \
             --parallel 4 --fixture-tests only \
             --cost-data build-host/linux-arm64/Testing/Temporary/CTestCostData.txt \
             --out "$RUNNER_TEMP/shard.txt"

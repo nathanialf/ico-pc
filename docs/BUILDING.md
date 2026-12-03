@@ -719,7 +719,8 @@ covers neither Apple's own clang, nor code under `__APPLE__` or `ICO_IOS`, nor t
 tests, packages for arm64 and attaches the files to the release's draft (see [Packages](#packages)): main's run on the
 same commit is the gate, and a release is cut only after it is green. A pushed tag starts no run. On main
 and pull requests: the `linux` job (`ubuntu-24.04`), the `tests` matrix
-of twenty `ubuntu-24.04` runners (five suites in 2 to 8 shards each), the `extra` job, the
+of twenty `ubuntu-24.04` runners (five suites in 2 to 8 shards each), the `extra` job, the `bench` job (the rc bench's own tests on the
+`linux-x64` build, not gating), the
 `linux-arm64` job, the `linux-arm64-filtered` job (two shards) and the `linux-arm64-fixtures` job
 (four shards) on `ubuntu-24.04-arm`, the
 `android` job and the two `apple` jobs on `macos-15` (above) side by side, then the `windows` job
