@@ -1715,7 +1715,7 @@ bool rd_plain_cost_file(const char *path, uint32_t repeats, RdPlainCostResult *o
         Scratch sc;
         memset(&sc, 0, sizeof(sc));
         double stage[4] = {0, 0, 0, 0};
-        double addMs = 0, assignMs = 0, findMs = 0;
+        double addMs = 0, assignMs = 0, findMs = 0, bestMs = 0;
         s_costVec = s_costPad = s_costTri4 = s_costTri1 = 0;
         CostRing cr = {0, ringBytes + 64u};
         const RingAlloc ra = {costAlloc, costIndex, &cr};
@@ -1781,13 +1781,21 @@ bool rd_plain_cost_file(const char *path, uint32_t repeats, RdPlainCostResult *o
                     }
                 }
             }
-            findMs += ico_thread_now_ms() - f0;
+            const double f1 = ico_thread_now_ms();
+            findMs += f1 - f0;
             out->found = found;
+            /* the quickest repeat: what the work costs with nothing else
+               on the machine in its way (the mean carries the first
+               repeat's page faults and whatever ran beside the test) */
+            if (r == 0u || f1 - a0 < bestMs) {
+                bestMs = f1 - a0;
+            }
         }
         const double t1 = ico_thread_now_ms();
         scratchFree(&sc);
         const double rp = (double)(repeats ? repeats : 1u);
         out->totalMs = (t1 - t0) / rp;
+        out->bestMs = bestMs;
         for (int i = 0; i < 4; i++) {
             out->ms[i] = stage[i] / rp;
         }
