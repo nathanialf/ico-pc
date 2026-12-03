@@ -185,6 +185,11 @@ bool rd__fog_fill_on(void);
  * the default again */
 void rd__fog_fill_force(int v);
 
+/* the form can draw on this device this run: its module of the build the
+ * blend draws with was made (a release makes none: off, no self-test).
+ * Without it rd__fog_fill_take refuses every fog (RD_FOG_FILL_WHY_MODULE)
+ * and no pass is ever turned to fog_crack_ps */
+bool rd__fog_fill_possible(void);
 /* fog_crack_ps's key for a fog key (fs RD_FS_FOG; any other key as it is) */
 RdPipeKeyInt rd__fog_fill_twin(const RdPipeKeyInt *k);
 /* the start-up set (rd_pipeline.c rd__enumerate_reachable_fog): the twin of

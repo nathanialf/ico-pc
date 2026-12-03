@@ -55,7 +55,14 @@ foreach(name IN LISTS names)
   set(first FALSE)
   file(WRITE "${OUT}/d${i}.txt" "${out}\n--- stderr ---\n${err}")
   if(NOT rc EQUAL 0)
-    message(FATAL_ERROR "${name}: the bench's run exited ${rc} (${OUT}/d${i}.txt):\n${out}")
+    # with the renderer's shadow lines from stderr (the shadow levels' sizes, the shadow
+    # count's check and trial, rd_shadow_count.c): a CI log keeps no d${i}.txt, and a row
+    # with no timed replay kept was the shadow levels' above the cap in every failed run
+    string(REPLACE ";" "," errFlat "${err}")
+    string(REGEX MATCHALL "rd: shadow (count|levels)[^\n]*" shadowSaid "${errFlat}")
+    string(REPLACE ";" "\n" shadowSaid "${shadowSaid}")
+    message(FATAL_ERROR "${name}: the bench's run exited ${rc} (${OUT}/d${i}.txt):\n${out}\n"
+                        "--- its shadow lines (stderr) ---\n${shadowSaid}")
   endif()
   if(NOT out MATCHES "bench: done; every variant ran: ([0-9]+) of ([0-9]+)")
     message(FATAL_ERROR "${name}: no \"every variant ran\" line (${OUT}/d${i}.txt)")

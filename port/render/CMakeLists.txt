@@ -1249,7 +1249,7 @@ if(ICO_RUN_TESTS)
                      "-DOUT=${CMAKE_CURRENT_BINARY_DIR}/rd_replay_tool_jitter"
                      -P "${CMAKE_CURRENT_SOURCE_DIR}/test/rd_replay_tool_jitter.cmake")
     set_tests_properties(rd_replay_tool_jitter PROPERTIES SKIP_REGULAR_EXPRESSION "SKIP:"
-                                                          FIXTURES_REQUIRED rd_dump TIMEOUT 600)
+                                                          FIXTURES_REQUIRED rd_dump TIMEOUT 1200)
     # the upscale point (rd_upscale.h): the dump's 512x512 frame at Enhanced
     # 3x with the test's upscaler at 1.5 (FSR's Quality): SCENE at 2x, the
     # reduction's marker dispatched once, UPSCALED at 3x read by the
@@ -1312,7 +1312,7 @@ if(ICO_RUN_TESTS)
                      -P "${CMAKE_CURRENT_SOURCE_DIR}/test/rd_replay_tool_velocity.cmake")
     set_tests_properties(rd_replay_tool_velocity
                          PROPERTIES SKIP_REGULAR_EXPRESSION "SKIP:"
-                                    FIXTURES_REQUIRED "rd_dump;rd_velocity_dump" TIMEOUT 300)
+                                    FIXTURES_REQUIRED "rd_dump;rd_velocity_dump" TIMEOUT 600)
     # --loss-bisect (the frame one pass longer each time, clean on this
     # device) and --passes (the pass window: the whole frame's window draws
     # the plain picture; one pass stops the walk at the next)
@@ -1322,7 +1322,7 @@ if(ICO_RUN_TESTS)
                      "-DOUT=${CMAKE_CURRENT_BINARY_DIR}/rd_replay_tool_loss_bisect"
                      -P "${CMAKE_CURRENT_SOURCE_DIR}/test/rd_replay_tool_loss_bisect.cmake")
     set_tests_properties(rd_replay_tool_loss_bisect PROPERTIES SKIP_REGULAR_EXPRESSION "SKIP:"
-                                                               FIXTURES_REQUIRED rd_dump TIMEOUT 300)
+                                                               FIXTURES_REQUIRED rd_dump TIMEOUT 900)
     # ICO_RD_PASS_SPLIT=8 (a render pass ended and begun again after every 8
     # VU draws) draws the plain replay's DISPLAY picture byte for byte
     add_test(NAME rd_replay_tool_pass_split
@@ -1366,7 +1366,7 @@ if(ICO_RUN_TESTS)
                      "-DOUT=${CMAKE_CURRENT_BINARY_DIR}/rd_replay_tool_snap_swap"
                      -P "${CMAKE_CURRENT_SOURCE_DIR}/test/rd_replay_tool_snap_swap.cmake")
     set_tests_properties(rd_replay_tool_snap_swap PROPERTIES SKIP_REGULAR_EXPRESSION "SKIP:"
-                                                             FIXTURES_REQUIRED rd_dump TIMEOUT 600)
+                                                             FIXTURES_REQUIRED rd_dump TIMEOUT 900)
     # every pipeline a replay asks for is in the start-up set (rd_replay_tool --keys): each
     # dump of ICO_DUMPS at 1x, --enhanced 2x and --enhanced 2340x1080, on the fake phone
     # limits, with the tile-based GPU's paths forced and under GS state as shader data
@@ -2874,21 +2874,21 @@ if(ICO_RUN_TESTS)
                      "-DOUT=${CMAKE_CURRENT_BINARY_DIR}/vustage_ab_pixel"
                      -P "${CMAKE_CURRENT_SOURCE_DIR}/test/rd_vustage_ab.cmake")
     set_tests_properties(rd_vustage_ab_pixel PROPERTIES SKIP_REGULAR_EXPRESSION "SKIP:"
-                                                         FIXTURES_REQUIRED rd_dump TIMEOUT 600)
+                                                         FIXTURES_REQUIRED rd_dump TIMEOUT 900)
     add_test(NAME rd_vumerge_ab_pixel
              COMMAND "${CMAKE_COMMAND}" -DTOOL=$<TARGET_FILE:rd_replay_tool>
                      "-DLIST=${_vu_pixel_list}"
                      "-DOUT=${CMAKE_CURRENT_BINARY_DIR}/vumerge_ab_pixel"
                      -P "${CMAKE_CURRENT_SOURCE_DIR}/test/rd_vumerge_ab.cmake")
     set_tests_properties(rd_vumerge_ab_pixel PROPERTIES SKIP_REGULAR_EXPRESSION "SKIP:"
-                                                         FIXTURES_REQUIRED rd_dump TIMEOUT 600)
+                                                         FIXTURES_REQUIRED rd_dump TIMEOUT 1800)
     add_test(NAME rd_vufuse_ab_pixel
              COMMAND "${CMAKE_COMMAND}" -DTOOL=$<TARGET_FILE:rd_replay_tool>
                      "-DLIST=${_vu_pixel_list}" "-DEXTRA="
                      "-DOUT=${CMAKE_CURRENT_BINARY_DIR}/vufuse_ab_pixel"
                      -P "${CMAKE_CURRENT_SOURCE_DIR}/test/rd_vufuse_ab.cmake")
     set_tests_properties(rd_vufuse_ab_pixel PROPERTIES SKIP_REGULAR_EXPRESSION "SKIP:"
-                                                        FIXTURES_REQUIRED rd_dump TIMEOUT 600)
+                                                        FIXTURES_REQUIRED rd_dump TIMEOUT 900)
     # the merge and the fuse under GS state as shader data (rd_uber.c,
     # ICO_RD_UBER=on: lavapipe orders the attachment read): the VU draws
     # through the colour read, merged and fused, byte for byte as one GPU
@@ -2909,7 +2909,7 @@ if(ICO_RUN_TESTS)
                      -P "${CMAKE_CURRENT_SOURCE_DIR}/test/rd_vufuse_ab.cmake")
     set_tests_properties(rd_vumerge_ab_pixel_uber rd_vufuse_ab_pixel_uber
                          PROPERTIES SKIP_REGULAR_EXPRESSION "SKIP:" FIXTURES_REQUIRED rd_dump
-                                    TIMEOUT 600)
+                                    TIMEOUT 1800)
     add_test(NAME rd_vumerge_ab_uber
              COMMAND "${CMAKE_COMMAND}" -DTOOL=$<TARGET_FILE:rd_replay_tool> ${_vu_fx} "${_vu_list}"
                      "-DBLEND_ENV=ICO_RD_UBER=on"
@@ -3029,7 +3029,7 @@ if(ICO_RUN_TESTS)
                      "-DOUT=${CMAKE_CURRENT_BINARY_DIR}/constant_reads_ab"
                      -P "${CMAKE_CURRENT_SOURCE_DIR}/test/rd_constant_reads_ab.cmake")
     set_tests_properties(rd_constant_reads_ab PROPERTIES SKIP_REGULAR_EXPRESSION "SKIP:"
-                         TIMEOUT 3600)
+                         TIMEOUT 5400)
     if(_env)
         set_tests_properties(rd_constant_reads_ab PROPERTIES ENVIRONMENT "${_env}")
     endif()
@@ -3053,7 +3053,7 @@ if(ICO_RUN_TESTS)
                          "-DOUT=${CMAKE_CURRENT_BINARY_DIR}/fades_fold_ab"
                          -P "${CMAKE_CURRENT_SOURCE_DIR}/test/rd_fades_fold_ab.cmake")
         set_tests_properties(rd_fades_fold_ab PROPERTIES SKIP_REGULAR_EXPRESSION "SKIP:"
-                             TIMEOUT 3600)
+                             TIMEOUT 5400)
         if(_env)
             set_tests_properties(rd_fades_fold_ab PROPERTIES ENVIRONMENT "${_env}")
         endif()
@@ -3121,7 +3121,7 @@ if(ICO_RUN_TESTS)
                      "-DFIXTURE_HELPERS=${ICO_FIXTURE_HELPERS}"
                      "-DOUT=${CMAKE_CURRENT_BINARY_DIR}/pass_area_ab"
                      -P "${CMAKE_CURRENT_SOURCE_DIR}/test/rd_pass_area_ab.cmake")
-    set_tests_properties(rd_pass_area_ab PROPERTIES SKIP_REGULAR_EXPRESSION "SKIP:" TIMEOUT 3600)
+    set_tests_properties(rd_pass_area_ab PROPERTIES SKIP_REGULAR_EXPRESSION "SKIP:" TIMEOUT 5400)
     if(_env)
         set_tests_properties(rd_pass_area_ab PROPERTIES ENVIRONMENT "${_env}")
     endif()
@@ -3144,7 +3144,7 @@ if(ICO_RUN_TESTS)
                          "-DOUT=${CMAKE_CURRENT_BINARY_DIR}/glow_cheap_ab"
                          -P "${CMAKE_CURRENT_SOURCE_DIR}/test/rd_glow_cheap_ab.cmake")
         set_tests_properties(rd_glow_cheap_ab PROPERTIES SKIP_REGULAR_EXPRESSION "SKIP:"
-                             TIMEOUT 3600)
+                             TIMEOUT 7200)
         if(_env)
             set_tests_properties(rd_glow_cheap_ab PROPERTIES ENVIRONMENT "${_env}")
         endif()
@@ -3159,7 +3159,9 @@ if(ICO_RUN_TESTS)
                      "-DFIXTURE_HELPERS=${ICO_FIXTURE_HELPERS}"
                      "-DOUT=${CMAKE_CURRENT_BINARY_DIR}/pass_cut_ab"
                      -P "${CMAKE_CURRENT_SOURCE_DIR}/test/rd_pass_cut_ab.cmake")
-    set_tests_properties(rd_pass_cut_ab PROPERTIES SKIP_REGULAR_EXPRESSION "SKIP:" TIMEOUT 3600)
+    # TIMEOUT: about twice its slowest configuration's time (docs/port/TESTING.md, "Test
+    # timeouts": asan's 3600 s cut it at 63 of its 124 tool runs)
+    set_tests_properties(rd_pass_cut_ab PROPERTIES SKIP_REGULAR_EXPRESSION "SKIP:" TIMEOUT 14400)
     if(_env)
         set_tests_properties(rd_pass_cut_ab PROPERTIES ENVIRONMENT "${_env}")
     endif()

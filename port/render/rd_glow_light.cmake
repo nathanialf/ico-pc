@@ -39,7 +39,7 @@ if(ICO_RUN_TESTS AND Python3_FOUND)
                      "-DOUT=${CMAKE_CURRENT_BINARY_DIR}/glow_light_ab"
                      -P "${CMAKE_CURRENT_SOURCE_DIR}/test/rd_glow_light_ab.cmake")
     set_tests_properties(rd_glow_light_ab PROPERTIES SKIP_REGULAR_EXPRESSION "SKIP:"
-                         TIMEOUT 10800)
+                         TIMEOUT 14400)
     if(_gl_env)
         set_tests_properties(rd_glow_light_ab PROPERTIES ENVIRONMENT "${_gl_env}")
     endif()

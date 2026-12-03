@@ -405,6 +405,25 @@ the baseline's own replays come from every row's halves. The old delta (column 1
 computed on the same blocks: each row's half against its alternation's baseline half. Which of
 the two is tighter on the phone is not known until a run prints both.
 
+## The untimed pass
+
+Every variant is drawn once untimed before the first timed replay, and again while a replay of it
+still makes pipelines (up to four more), so its timed replays draw through what it makes. Then,
+while the shadow count's form above 1x is not settled (`rd_shadow_count.c`: its check at the first
+shadowed picture and its trial of the three forms, which take the full-size pass, a pass and a
+draw more than the stencil step, or the seven draws, a pass and seven draws more, on the replays
+the perf lines time pass by pass, one every 250 ms), the variant is drawn again with every replay
+timed pass by pass, up to 96 replays a run, until the run's form is chosen
+(`rd__shadow_count_settled`). Before, the check and the trial ran on whichever timed replays the
+wall clock gave them, so a row's single timed replay could hold a pass and one or seven draws more
+than its other replays (the host's `rd_nodual_bench_ab_local` on `fx-mali-loss`: the one-pass row
+timed at 33 passes and 219 draws, seven more than on the nearly same frame `fx-mali-loss-before`,
+and the alpha drop's at 33 and 257, one more; its own log counted seven more draws in one of the
+row's replays). A run that is still not
+settled says `bench: frame F | the shadow count's form not settled after N untimed replays: ...`.
+A row with no timed replay kept says why under its line: `bench: frame F | NAME: its timed
+replays: C came back, P made a pipeline (M pipelines), U not presented, Z with no picture time`.
+
 ## Rows chosen by the host
 
 The run's cap times about two frames of 70 rows on the Pixel 4 XL. The remote's `bench-run ROWS`

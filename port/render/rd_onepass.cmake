@@ -261,7 +261,7 @@ if(ICO_RUN_TESTS AND TARGET rd_replay_tool)
                          "-DHEADERS=${CMAKE_CURRENT_SOURCE_DIR}"
                          -P "${CMAKE_CURRENT_SOURCE_DIR}/test/rd_release_mali_gate.cmake")
         set_tests_properties(rd_release_mali_gate PROPERTIES SKIP_REGULAR_EXPRESSION "SKIP:"
-                             TIMEOUT 7200 LABELS mali)
+                             TIMEOUT 10800 LABELS mali)
         if(_op_ab_env)
             set_tests_properties(rd_release_mali_gate PROPERTIES ENVIRONMENT "${_op_ab_env}")
         endif()

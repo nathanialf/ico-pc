@@ -1186,7 +1186,7 @@ Arimo's ranges `tools/subset_font_arimo.py` (`font_subset_arimo`). A gameplay op
 | workflow | job | runner | what it runs |
 | --- | --- | --- | --- |
 | `ci.yml` | `linux` | `ubuntu-24.04` | the hygiene checks (no disc data, format, no `ICO_HOST` conditional, no region block, stack-layout, struct-cast and call-type audits, the shard split's self-test, generated files fresh), then the `win-x64` cross build (tests built; the renderer's Direct3D 11 set uploaded for `windows`) |
-| `ci.yml` | `tests` | `ubuntu-24.04` | sixteen runners: the `linux-x64` headless suite in 4 shards, `linux-x64` window in 2, `linux-x64-clang` in 2, `asan` in 6, `fptrap` in 2; each builds its preset's `all tests`, checks the suite's cost table and runs one shard of its `ctest`; the tests that replay the committed fixtures run in `linux-x64` and `asan` only ([below](#the-ci-shards)) |
+| `ci.yml` | `tests` | `ubuntu-24.04` | twenty runners: the `linux-x64` headless suite in 6 shards, `linux-x64` window in 2, `linux-x64-clang` in 2, `asan` in 8, `fptrap` in 2; each builds its preset's `all tests`, checks the suite's cost table and runs one shard of its `ctest`; the tests that replay the committed fixtures run in `linux-x64` and `asan` only ([below](#the-ci-shards)) |
 | `ci.yml` | `windows` | `windows-2022` | after `linux`: the renderer's tests from the `win-x64` build on Direct3D 11 through WARP, the debug layer tried ([above](#the-render-suite-on-direct3d-11-warp)) |
 | `ci.yml` | `extra` | `ubuntu-24.04` | the `win-x64-clang` cross build |
 | `ci.yml` | `linux-arm64` | `ubuntu-24.04-arm` | the no-disc-data check, the `linux-arm64` preset with `ctest` (without the filtered-pixel render tests and the tests that replay the committed fixtures), dispatched for a release, the arm64 package instead of the tests (kept as an artifact and attached to the release's draft) |
@@ -1323,37 +1323,71 @@ Expected wall time. A shard's tests take about a quarter of the summed seconds o
 and a shard's fixed part is about 2.5 minutes (job setup and host packages about 40 s, the venv,
 the cache restores, the build from ccache 60 to 120 seconds). GitHub runs at most 20 jobs of the
 account at once on the Free plan ("Job concurrency limits for GitHub-hosted runners",
-docs.github.com/en/actions/reference/limits; macOS at most 5 of them), and a push's run has 31
+docs.github.com/en/actions/reference/limits; macOS at most 5 of them), and a push's run has 33
 jobs, so the run's wall time is set by its total job-minutes over 20 runners as much as by its
 longest job; more shards add 2.5 fixed minutes each and help only while the run stays under 20
-jobs. Estimated test totals a suite, in minutes of `--parallel 4` time over the tests the
-workflow gives it (the tables above; `plan`, 2026-11-16, `ICO_CI_EXCLUDE` left out): `linux-x64`
-190, window 77, clang 77, `asan` 315, `fptrap` 69 (the last three without the fixture tests),
-`linux-arm64`'s fixture tests 115; the longest test in the run is `rd_glow_light_ab`, about 33
-minutes in `linux-x64`, 55 under `asan` and 30 on arm64. So the shards are (a job adds its fixed
-part, and the shard estimate times 1.04, the step-to-estimate factor above):
+jobs.
+
+The tables now come from CI run 46977865974 (2026-12-02), which every `linux-x64`, `asan` and
+`linux-arm64-fixtures` shard ran into its job limit (120 and 90 minutes) without failing a test
+for time but `rd_pass_cut_ab`. Its tests that run `rd_replay_tool` took two to four times their
+earlier CI seconds (`rd_glow_light_ab` 1098 s under `asan` in run 45671414301 of 2026-11-25,
+5904 s here; `rd_replay_tool`, one replay of `rd_pixel`'s small frame, under 1 s then and 8 to 13
+s here), the other tests about the same (`rd_pixel`, `rd_present*`, the unit tests), and
+`rd_replay_tool --list`, which makes no device, 0.01 s in both. A context of the tool with a
+device runs the crack fill's swap check, and with it the lamps' list, whose checks grew from two
+(the blur's fold and the glow's paste) to some twenty-five in the fixed order of
+`port/render/rd_start_checks.h` (`BLUR_FOLD4` to `GLOW_STRAIGHT`, then the softening's rows, the
+aura's rows, the menu's and the post effects' lean entries), each drawing and reading back cases at
+SCENE's size; a `--pass-dump` run with `--present` makes two contexts. So the tables hold the run's
+measured line for every test it finished, and for a test it did not reach that runs the tool the
+earlier line times the growth the run measured on the suite's finished tool tests (`linux-x64`
+3.32 for the lines CI measured before and 2.67 for the estimated ones, `asan` 3.13 and 2.39,
+`linux-arm64` 2.61 and 1.69), or the test's time in one of the run's finished x64 suites times 1.3
+(`linux-x64`) or 2.0 (`asan`) where that is more; `rd_pass_cut_ab`'s line is its 3600 s over the
+share of its 124 tool runs done at the cut (117 in `linux-x64`, 115 on arm64, 63 under `asan`).
+Every such line says so (`# estimate: ...`). A green run's `update --ci-logs` replaces them.
+
+Estimated test totals a suite, in minutes of `--parallel 4` time over the tests the workflow
+gives it (`plan`, `ICO_CI_EXCLUDE` left out): `linux-x64` 826, window 106, clang 85, `asan` 1067,
+`fptrap` 90 (the last three without the fixture tests), `linux-arm64`'s fixture tests 577; the
+longest test is `rd_pass_cut_ab`, about 118 minutes under `asan` (estimated), and
+`rd_release_mali_gate` took 81 in `linux-x64`. The shards (the job adds its fixed part, about 8
+minutes in run 46977865974: `asan` 2/6's test step began 7.6 minutes into the job):
 
 | suite | shards | tests a shard (estimate) | job (model) |
 | --- | --- | --- | --- |
-| `linux-x64` | 4 | 47.5 min | about 52 min |
-| `linux-x64-window` | 2 | 38.7 min | about 43 min |
-| `linux-x64-clang` | 2 | 38.3 min | about 42 min |
-| `asan` | 6 | 54.5 min (its longest test: more shards do not shorten it; 5 would be 62.9) | about 59 min |
-| `fptrap` | 2 | 34.6 min | about 39 min |
-| `linux-arm64` (build, gating tests without the fixture tests) | 1 | | about 25 min, a release's dispatch packages instead of testing |
-| `linux-arm64-filtered` | 2 | | about 24 min |
-| `linux-arm64-fixtures` | 4 | 29.8 min (its longest test) | about 35 min |
-| `linux` | | | about 6 |
-| `windows` (after `linux`) | | | about 11 |
+| `linux-x64` | 6 | 137.7 min | about 150 min |
+| `linux-x64-window` | 2 | 52.9 min | about 63 min (44 and 73 in run 46977865974, the old split) |
+| `linux-x64-clang` | 2 | 42.4 min | about 52 min (42 and 52) |
+| `asan` | 8 | 133.3 min | about 145 min |
+| `fptrap` | 2 | 44.9 min | about 55 min (48 and 54) |
+| `linux-arm64` (build, gating tests without the fixture tests) | 1 | | about 40 min (measured), a release's dispatch packages instead of testing |
+| `linux-arm64-filtered` | 2 | | about 26 min (measured) |
+| `linux-arm64-fixtures` | 4 | 144.2 min | about 155 min |
+| `linux` | | | about 8 (measured) |
+| `windows` (after `linux`) | | | about 23 (measured) |
 
-The run is 29 jobs and about 1060 job-minutes, so 20 runners need at least 53 minutes, and the
-`asan` shards' floor (their longest test) puts it at least at 59. A simulation of the queue (jobs
-started in the workflow's order as runners free) gives about 61 minutes for these counts; one more
-or one fewer shard in `asan` or `linux-arm64-fixtures` gives 68 to 82, because a long job then
-waits for a runner. With every suite running the fixture tests the model gave about 76 minutes.
-Before the fixture tests ran (runs of 2026-11-09 to 2026-11-14) it was 560 to 820 job-minutes and
-42 to 70 minutes. A `tests` job's timeout is 120 minutes. A shard much longer than its siblings
-means its table is stale.
+The run is 33 jobs and about 3160 job-minutes, so 20 runners need at least 158 minutes; a
+simulation of the queue gives 185 minutes when the long jobs start first and 237 in the workflow's
+order: about three to four hours. A `tests` job's and a `linux-arm64-fixtures` job's timeout is
+360 minutes, GitHub's limit for a hosted job and about 2.4 times a shard's estimate with its build:
+most of the estimate is scaled from a cut run, and main's CI is green before a tag, so a run that
+ends is worth more than a short one. A shard much longer than its siblings means its table is
+stale.
+
+### Test timeouts
+
+A test's `TIMEOUT` is about twice its slowest configuration's time, measured in CI or estimated as
+above, so a slow runner or a stale estimate does not fail a test that is only slow: run
+46977865974 cut `rd_pass_cut_ab` at 3600 s in three suites while it was still printing a line for
+every tool run (117 of its 124 in `linux-x64`), and it now has 14400. The tests whose line was
+above half their `TIMEOUT` were raised the same way: `rd_glow_cheap_ab` 7200, `rd_fades_fold_ab`,
+`rd_constant_reads_ab` and `rd_pass_area_ab` 5400, `rd_vu_pm_*` 7200, `rd_cmd_skip_ab` 7200,
+`rd_release_mali_gate`, `rd_shadow_skip_*` and `rd_nodual_bench_ab_*` 10800, `rd_glow_light_ab` and
+`rd_shadow_fine_ab` 14400, and on `rd_pixel`'s dump `rd_vumerge_ab_pixel` and the `_pixel_uber`
+pair 1800, `rd_replay_tool_jitter` 1200, `rd_vustage_ab_pixel`, `rd_vufuse_ab_pixel`,
+`rd_replay_tool_loss_bisect` and `rd_replay_tool_snap_swap` 900, `rd_replay_tool_velocity` 600.
 
 ## Release process
 

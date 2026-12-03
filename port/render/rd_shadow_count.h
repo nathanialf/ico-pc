@@ -136,6 +136,17 @@ void rd__shadow_count_reset(void);
  * from the stencil, so the check reads the count the step stood for */
 void rd__shadow_count_set_keep(bool on);
 bool rd__shadow_count_keep(void);
+/* the rc bench (rd_bench_run.c): the form a count above 1x takes no longer
+ * changes from one replay to the next (the run's form chosen, the check
+ * refused, the tests' switch, or no count asked for one yet); until then
+ * the check's replay and the trial's draw another form than the replays
+ * around them (the full-size pass: a pass and a draw more than the stencil
+ * step; the seven draws: a pass and seven draws more), so a replay timed
+ * there is not the row's work */
+bool rd__shadow_count_settled(void);
+/* the counts that asked for their form while it was not settled, ever: a
+ * replay that raised it drew a count whose form may still change */
+uint32_t rd__shadow_count_asks(void);
 /* ICO_RD_SHADOW_COUNT_TOUCH=1 (tests only): the depth touched once before
  * each level step from the stencil, so the guard draws the pass after all */
 bool rd__shadow_count_touch_test(void);

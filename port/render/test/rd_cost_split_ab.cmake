@@ -54,7 +54,12 @@ foreach(name IN LISTS names)
   set(first FALSE)
   file(WRITE "${OUT}/d${i}.txt" "${out}\n--- stderr ---\n${err}")
   if(NOT rc EQUAL 0)
-    message(FATAL_ERROR "${name}: the bench's run exited ${rc} (${OUT}/d${i}.txt):\n${out}")
+    # with the renderer's shadow lines from stderr (rd_aura_cost_ab.cmake says why)
+    string(REPLACE ";" "," errFlat "${err}")
+    string(REGEX MATCHALL "rd: shadow (count|levels)[^\n]*" shadowSaid "${errFlat}")
+    string(REPLACE ";" "\n" shadowSaid "${shadowSaid}")
+    message(FATAL_ERROR "${name}: the bench's run exited ${rc} (${OUT}/d${i}.txt):\n${out}\n"
+                        "--- its shadow lines (stderr) ---\n${shadowSaid}")
   endif()
   # semicolons in the output would split a CMake list: the text flattened first
   string(REPLACE ";" "," flat "${out}")

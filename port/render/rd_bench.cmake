@@ -489,7 +489,7 @@ if(ICO_RUN_TESTS AND TARGET rd_replay_tool)
                          -DSETTING=${_ndb}
                          -P "${CMAKE_CURRENT_SOURCE_DIR}/test/rd_nodual_bench_ab.cmake")
         set_tests_properties(rd_nodual_bench_ab_${_ndb} PROPERTIES SKIP_REGULAR_EXPRESSION "SKIP:"
-                                                                   TIMEOUT 7200)
+                                                                   TIMEOUT 10800)
         if(_env)
             set_tests_properties(rd_nodual_bench_ab_${_ndb} PROPERTIES ENVIRONMENT "${_env}")
         endif()

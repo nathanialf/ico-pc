@@ -239,29 +239,35 @@ jobs:
   # gives the same answer under gcc, clang and the window build; asan finds a
   # different class of defect (memory errors on those paths), so it runs them
   # too (docs/port/TESTING.md, "The CI shards"). Every suite leaves out
-  # ICO_CI_EXCLUDE's tests. The shard counts (tools/ci_costs_update.py plan,
-  # and a simulation of the run against GitHub's 20 concurrent jobs) are
-  # linux-x64 4 (about 48 minutes of tests a shard), linux-x64-window 2 (39),
-  # linux-x64-clang 2 (38), asan 6 (55: its longest test,
-  # rd_glow_light_ab, so more shards do not shorten it), fptrap 2 (35); the
-  # run about 61 minutes, modelled. Shard 1 of each suite saves its ccache.
+  # ICO_CI_EXCLUDE's tests. The shard counts (tools/ci_costs_update.py plan
+  # over the tables CI run 46977865974 measured, 2026-12-02) are linux-x64 6
+  # (about 138 minutes of tests a shard), linux-x64-window 2 (53),
+  # linux-x64-clang 2 (42), asan 8 (133), fptrap 2 (45): every rd_replay_tool
+  # process now runs the start-up checks of its renderer (two contexts with
+  # --present), which made the fixture tests two to four times as long as at
+  # v0.11.16 (docs/port/TESTING.md, "The CI shards"). Shard 1 of each suite
+  # saves its ccache.
   tests:
     if: github.event_name != 'workflow_dispatch'
     name: ${{ matrix.suite }} ${{ matrix.shard }}/${{ matrix.shards }}
     runs-on: ubuntu-24.04
-    # a shard is estimated at 35 to 55 minutes of tests (tools/ci_costs_update.py
-    # plan; the host-to-CI ratio's upper quartile puts asan's 55 at up to
-    # about 70): two hours is a hang
-    timeout-minutes: 120
+    # a shard is estimated at up to about 140 minutes of tests
+    # (tools/ci_costs_update.py plan) and most of its tests' times are
+    # estimates scaled from a cut run: six hours, GitHub's limit for a hosted
+    # job, is about 2.4 times the estimate with the build (main's CI is green
+    # before a tag: a certain run over a short one)
+    timeout-minutes: 360
     strategy:
       fail-fast: false
       matrix:
         include:
           # headless with the exe linked
-          - {suite: linux-x64, preset: linux-x64, dir: build-host/linux-x64, args: '-DICO_LINK_EXE=ON -DCMAKE_C_COMPILER=$ICO_CC', fixture_tests: run, shards: 4, shard: 1}
-          - {suite: linux-x64, preset: linux-x64, dir: build-host/linux-x64, args: '-DICO_LINK_EXE=ON -DCMAKE_C_COMPILER=$ICO_CC', fixture_tests: run, shards: 4, shard: 2}
-          - {suite: linux-x64, preset: linux-x64, dir: build-host/linux-x64, args: '-DICO_LINK_EXE=ON -DCMAKE_C_COMPILER=$ICO_CC', fixture_tests: run, shards: 4, shard: 3}
-          - {suite: linux-x64, preset: linux-x64, dir: build-host/linux-x64, args: '-DICO_LINK_EXE=ON -DCMAKE_C_COMPILER=$ICO_CC', fixture_tests: run, shards: 4, shard: 4}
+          - {suite: linux-x64, preset: linux-x64, dir: build-host/linux-x64, args: '-DICO_LINK_EXE=ON -DCMAKE_C_COMPILER=$ICO_CC', fixture_tests: run, shards: 6, shard: 1}
+          - {suite: linux-x64, preset: linux-x64, dir: build-host/linux-x64, args: '-DICO_LINK_EXE=ON -DCMAKE_C_COMPILER=$ICO_CC', fixture_tests: run, shards: 6, shard: 2}
+          - {suite: linux-x64, preset: linux-x64, dir: build-host/linux-x64, args: '-DICO_LINK_EXE=ON -DCMAKE_C_COMPILER=$ICO_CC', fixture_tests: run, shards: 6, shard: 3}
+          - {suite: linux-x64, preset: linux-x64, dir: build-host/linux-x64, args: '-DICO_LINK_EXE=ON -DCMAKE_C_COMPILER=$ICO_CC', fixture_tests: run, shards: 6, shard: 4}
+          - {suite: linux-x64, preset: linux-x64, dir: build-host/linux-x64, args: '-DICO_LINK_EXE=ON -DCMAKE_C_COMPILER=$ICO_CC', fixture_tests: run, shards: 6, shard: 5}
+          - {suite: linux-x64, preset: linux-x64, dir: build-host/linux-x64, args: '-DICO_LINK_EXE=ON -DCMAKE_C_COMPILER=$ICO_CC', fixture_tests: run, shards: 6, shard: 6}
           # the window build
           - {suite: linux-x64-window, preset: linux-x64, dir: build-host/linux-x64-window, args: '-DICO_HEADLESS=OFF -DICO_LINK_EXE=ON -DCMAKE_C_COMPILER=$ICO_CC', fixture_tests: skip, shards: 2, shard: 1}
           - {suite: linux-x64-window, preset: linux-x64, dir: build-host/linux-x64-window, args: '-DICO_HEADLESS=OFF -DICO_LINK_EXE=ON -DCMAKE_C_COMPILER=$ICO_CC', fixture_tests: skip, shards: 2, shard: 2}
@@ -269,12 +275,14 @@ jobs:
           - {suite: linux-x64-clang, preset: linux-x64-clang, dir: build-host/linux-x64-clang, args: '-DICO_LINK_EXE=ON', fixture_tests: skip, shards: 2, shard: 1}
           - {suite: linux-x64-clang, preset: linux-x64-clang, dir: build-host/linux-x64-clang, args: '-DICO_LINK_EXE=ON', fixture_tests: skip, shards: 2, shard: 2}
           # AddressSanitizer + UBSan (Debug, -O1), headless with the exe linked
-          - {suite: asan, preset: asan, dir: build-host/asan, args: '-DICO_LINK_EXE=ON -DCMAKE_C_COMPILER=$ICO_CC', fixture_tests: run, shards: 6, shard: 1}
-          - {suite: asan, preset: asan, dir: build-host/asan, args: '-DICO_LINK_EXE=ON -DCMAKE_C_COMPILER=$ICO_CC', fixture_tests: run, shards: 6, shard: 2}
-          - {suite: asan, preset: asan, dir: build-host/asan, args: '-DICO_LINK_EXE=ON -DCMAKE_C_COMPILER=$ICO_CC', fixture_tests: run, shards: 6, shard: 3}
-          - {suite: asan, preset: asan, dir: build-host/asan, args: '-DICO_LINK_EXE=ON -DCMAKE_C_COMPILER=$ICO_CC', fixture_tests: run, shards: 6, shard: 4}
-          - {suite: asan, preset: asan, dir: build-host/asan, args: '-DICO_LINK_EXE=ON -DCMAKE_C_COMPILER=$ICO_CC', fixture_tests: run, shards: 6, shard: 5}
-          - {suite: asan, preset: asan, dir: build-host/asan, args: '-DICO_LINK_EXE=ON -DCMAKE_C_COMPILER=$ICO_CC', fixture_tests: run, shards: 6, shard: 6}
+          - {suite: asan, preset: asan, dir: build-host/asan, args: '-DICO_LINK_EXE=ON -DCMAKE_C_COMPILER=$ICO_CC', fixture_tests: run, shards: 8, shard: 1}
+          - {suite: asan, preset: asan, dir: build-host/asan, args: '-DICO_LINK_EXE=ON -DCMAKE_C_COMPILER=$ICO_CC', fixture_tests: run, shards: 8, shard: 2}
+          - {suite: asan, preset: asan, dir: build-host/asan, args: '-DICO_LINK_EXE=ON -DCMAKE_C_COMPILER=$ICO_CC', fixture_tests: run, shards: 8, shard: 3}
+          - {suite: asan, preset: asan, dir: build-host/asan, args: '-DICO_LINK_EXE=ON -DCMAKE_C_COMPILER=$ICO_CC', fixture_tests: run, shards: 8, shard: 4}
+          - {suite: asan, preset: asan, dir: build-host/asan, args: '-DICO_LINK_EXE=ON -DCMAKE_C_COMPILER=$ICO_CC', fixture_tests: run, shards: 8, shard: 5}
+          - {suite: asan, preset: asan, dir: build-host/asan, args: '-DICO_LINK_EXE=ON -DCMAKE_C_COMPILER=$ICO_CC', fixture_tests: run, shards: 8, shard: 6}
+          - {suite: asan, preset: asan, dir: build-host/asan, args: '-DICO_LINK_EXE=ON -DCMAKE_C_COMPILER=$ICO_CC', fixture_tests: run, shards: 8, shard: 7}
+          - {suite: asan, preset: asan, dir: build-host/asan, args: '-DICO_LINK_EXE=ON -DCMAKE_C_COMPILER=$ICO_CC', fixture_tests: run, shards: 8, shard: 8}
           # float divide-by-zero and invalid trap, headless with the exe linked
           - {suite: fptrap, preset: fptrap, dir: build-host/fptrap, args: '-DICO_LINK_EXE=ON -DCMAKE_C_COMPILER=$ICO_CC', fixture_tests: skip, shards: 2, shard: 1}
           - {suite: fptrap, preset: fptrap, dir: build-host/fptrap, args: '-DICO_LINK_EXE=ON -DCMAKE_C_COMPILER=$ICO_CC', fixture_tests: skip, shards: 2, shard: 2}
@@ -572,7 +580,7 @@ jobs:
             exit 0
           fi
           # the tests that replay the committed fixtures run in the
-          # linux-arm64-fixtures job's shards (about 115 minutes of
+          # linux-arm64-fixtures job's shards (about 577 minutes of
           # --parallel 4 time would put this job past its timeout)
           $CMAKE/ctest --test-dir build-host/linux-arm64 --show-only=json-v1 > "$RUNNER_TEMP/tests.json"
           python3 -I tools/ci_shard.py check --tests "$RUNNER_TEMP/tests.json" \
@@ -767,8 +775,9 @@ jobs:
     if: github.event_name != 'workflow_dispatch'
     name: linux-arm64 fixtures ${{ matrix.shard }}/${{ matrix.shards }}
     runs-on: ubuntu-24.04-arm
-    # a shard is estimated at about 30 minutes (tools/ci_costs_update.py plan)
-    timeout-minutes: 90
+    # a shard is estimated at about 144 minutes (tools/ci_costs_update.py plan;
+    # the tests job says why six hours)
+    timeout-minutes: 360
     strategy:
       fail-fast: false
       matrix:

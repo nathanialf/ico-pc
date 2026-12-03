@@ -40,6 +40,6 @@ if(ICO_RUN_TESTS AND TARGET rd_replay_tool)
                      "-DLIST=${ICO_FIXTURE_DIR}/lists/cmdskip.txt"
                      "-DOUT=${CMAKE_CURRENT_BINARY_DIR}/cmd_skip_ab"
                      -P "${CMAKE_CURRENT_SOURCE_DIR}/test/rd_cmd_skip_ab.cmake")
-    set_tests_properties(rd_cmd_skip_ab PROPERTIES SKIP_REGULAR_EXPRESSION "SKIP:" TIMEOUT 5400
+    set_tests_properties(rd_cmd_skip_ab PROPERTIES SKIP_REGULAR_EXPRESSION "SKIP:" TIMEOUT 7200
                                                    LABELS mali)
 endif()

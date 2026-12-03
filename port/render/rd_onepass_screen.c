@@ -188,7 +188,11 @@ void rd__ops_bench_off(int off)
    the fog's key with its crack fill's twin too (rd_fog_one.c
    rd__fog_fill_key turns a fog pass after the fill to fog_crack_ps, and a
    pass without that twin's pipeline is drawn by fog_lut_ps, which fogs a
-   filled crack by its own depth: the one-pass key needs both) */
+   filled crack by its own depth: the one-pass key needs both); where the
+   fill's module was not made (a release: rd__fog_fill_possible) no fog
+   pass is ever turned to it, and the twin, which could never be made,
+   is not waited for (a release on a device without dual-source blending
+   kept every fog pair in two passes for want of it) */
 static bool made(const RdPipeKeyInt *t)
 {
     if (rd__pipeline_gathering() || rd__op_forced()) {
@@ -196,6 +200,9 @@ static bool made(const RdPipeKeyInt *t)
     }
     if (rd__pipeline_twin(t).id == 0) {
         return false;
+    }
+    if (!rd__fog_fill_possible()) {
+        return true;
     }
     const RdPipeKeyInt f = rd__fog_fill_twin(t);
     return f.fs == t->fs || rd__pipeline_twin(&f).id != 0;

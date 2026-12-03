@@ -1,6 +1,6 @@
 # Seconds per test for tools/ci_shard.py, suite linux-x64 (CI's sharding of the ctest suites, docs/port/TESTING.md "CI").
-# From the linux-x64 job logs of CI run 43822665911 (2026-11-16, 66d9d0dcb, success), ctest --parallel 4 on the hosted runner; only this suite's own times balance this suite's shards.
-# Lines with "# estimate" are a local time times the host-to-CI ratio (tools/ci_costs_update.py); a CI refresh replaces them.
+# From the linux-x64 job logs of CI run 46977865974 (2026-12-02, baf676dc3), cancelled at the shards' job limit, for the tests it finished, ctest --parallel 4 on the hosted runner; the tests it did not reach keep the earlier table's line, or (an rd_replay_tool test) that line times the growth the run measured on the suite's finished rd_replay_tool tests (# estimate); only this suite's own times balance this suite's shards.
+# Lines with "# estimate" are not this suite's CI measurement, each says what it is (a local time times the host-to-CI ratio: tools/ci_costs_update.py); a CI refresh replaces them.
 # Refresh: tools/ci_costs_update.py update --build-dir <build> [--ci-logs <dir of a run's job logs>] --write
 achievements 0.21
 achievements_aug6 0.43
@@ -40,6 +40,7 @@ arena 0.01
 attempt_ledger 0.00
 audio_pan 0.00
 backup 0.13
+bench_held 0.01  # estimate: by hand (WORST), CPU only, made-up records and moments; not run here
 bench_plan 0.01
 bones_ladder 0.00
 camera_reset 0.01  # estimate: a CPU-only unit test of 2000 ticks, as zoom_toggle (CAMRESET)
@@ -71,7 +72,7 @@ content_table_chains_jpn 0.07
 content_table_chains_kor 0.05
 core_share 0.01
 coverage_check_selftest 0.06
-coverage_corpus 0.06
+coverage_corpus 0.20  # estimate: 0.06 x 3.32, the growth of this suite's rd_replay_tool tests measured in CI run 46977865974 (2026-12-02, baf676dc3) (not reached there)
 cpu_keep 0.01
 cpu_place 0.06
 credits 0.01
@@ -124,8 +125,6 @@ docs_check 2.93
 door_grace 0.01
 drop_ledger_gate 0.20  # estimate: Python over a dozen sources (LEDGER)
 drop_ledger_gate_selftest 0.05  # estimate: Python, two synthetic functions (LEDGER)
-scene_rerun_gate 0.20  # estimate: drop_ledger_gate (REVFIX, not run here)
-scene_rerun_gate_selftest 0.05  # estimate: drop_ledger_gate_selftest (REVFIX, not run here)
 dump_auto 0.04
 dump_zip 0.01
 ee_layout_fresh_aug6 0.09
@@ -189,6 +188,7 @@ gsb_cull_sweep.6of8 0.01
 gsb_cull_sweep.7of8 0.01
 gsb_cull_sweep.8of8 0.01
 gsb_cull_sweep.cases 0.04
+gsl_faults 0.01  # estimate: CPU only, a few short texts and one small file (LOSS50, by hand)
 hand_ik 0.01
 hlsl_fxc_check 0.12
 host_config 0.02
@@ -271,7 +271,7 @@ modelpack_gl 1.51
 mouse_camera 0.00
 movie_pad 0.00
 native_frame_check_selftest 0.08
-native_frame_gate_a 8.34
+native_frame_gate_a 27.70  # estimate: 8.34 x 3.32, the growth of this suite's rd_replay_tool tests measured in CI run 46977865974 (2026-12-02, baf676dc3) (not reached there)
 native_frame_gate_b 0.08
 newlib 0.01
 no_shadows_census 0.10
@@ -329,29 +329,52 @@ present_stall_block 0.00
 pump_watch 0.00
 rc_tools_binary 0.10
 rc_tools_gate 0.88
+rd_a1x_form_ab 184.55  # estimate: 69.00 x 2.67, the growth of this suite's rd_replay_tool tests measured in CI run 46977865974 (2026-12-02, baf676dc3) (not reached there)
+rd_a1x_form_sabotage 184.55  # estimate: 69.00 x 2.67, the growth of this suite's rd_replay_tool tests measured in CI run 46977865974 (2026-12-02, baf676dc3) (not reached there)
+rd_a1x_hw 0.01  # estimate: a CPU unit test, like rd_soft_hw (not run here)
+rd_a1x_hw_ab 977.57
+rd_a1x_hw_sabotage 473.44
+rd_aa0_fixed 2.00  # estimate: SOFTREG, never run: about 0.4 million texels of the box and its window form on the CPU
+rd_aa0_fixed_ab 184.55  # estimate: 69.00 x 2.67, the growth of this suite's rd_replay_tool tests measured in CI run 46977865974 (2026-12-02, baf676dc3) (not reached there)
+rd_aa0_fixed_sabotage 184.55  # estimate: 69.00 x 2.67, the growth of this suite's rd_replay_tool tests measured in CI run 46977865974 (2026-12-02, baf676dc3) (not reached there)
+rd_aa0_pairs 3.00  # estimate: PASS40, never run: about 1 million texels of the box and four pair forms on the CPU
+rd_aa0_pairs_ab 184.55  # estimate: 69.00 x 2.67, the growth of this suite's rd_replay_tool tests measured in CI run 46977865974 (2026-12-02, baf676dc3) (not reached there)
+rd_aa0_quads 3.00  # estimate: PIECES, never run: about 1.5 million texels of the box and six quad forms on the CPU
+rd_aa0_quads_ab 184.55  # estimate: 69.00 x 2.67, the growth of this suite's rd_replay_tool tests measured in CI run 46977865974 (2026-12-02, baf676dc3) (not reached there)
+rd_aa0_quads_sabotage 184.55  # estimate: 69.00 x 2.67, the growth of this suite's rd_replay_tool tests measured in CI run 46977865974 (2026-12-02, baf676dc3) (not reached there)
+rd_aa0_rows 3.00  # estimate: SOFT5, never run: rd_aa0_fixed's texels at 12 steps, through a half float
+rd_aa0_rows_ab 276.83  # estimate: 103.50 x 2.67, the growth of this suite's rd_replay_tool tests measured in CI run 46977865974 (2026-12-02, baf676dc3) (not reached there)
+rd_aa0_rows_later_checks 123.03  # estimate: 46.00 x 2.67, the growth of this suite's rd_replay_tool tests measured in CI run 46977865974 (2026-12-02, baf676dc3) (not reached there)
+rd_aa0_rows_sabotage 276.83  # estimate: 103.50 x 2.67, the growth of this suite's rd_replay_tool tests measured in CI run 46977865974 (2026-12-02, baf676dc3) (not reached there)
 rd_ab 0.01  # estimate: a CPU unit test of the judge over made-up streams, like rd_vu_zero (not run here)
-rd_ab_zero_ab 76.54  # estimate: rd_vu_zero_ab x 1.1 (30 runs of 2 or 4 replays to its 40 of one; not run here)
-rd_ab_zero_stop 9.05  # estimate: rd_vu_zero_fault x 1.3 (one run of 4 replays a fixture; not run here)
+rd_ab_zero_ab 204.72  # estimate: 76.54 x 2.67, the growth of this suite's rd_replay_tool tests measured in CI run 46977865974 (2026-12-02, baf676dc3) (not reached there)
+rd_ab_zero_stop 24.21  # estimate: 9.05 x 2.67, the growth of this suite's rd_replay_tool tests measured in CI run 46977865974 (2026-12-02, baf676dc3) (not reached there)
+rd_adreno_ab 855.90  # estimate: 320.00 x 2.67, the growth of this suite's rd_replay_tool tests measured in CI run 46977865974 (2026-12-02, baf676dc3) (not reached there)
+rd_alpha_drop 0.01  # estimate: a CPU unit test, like rd_const_spec (not run here)
+rd_alpha_drop_ab 511.40  # estimate: 191.20 x 2.67, the growth of this suite's rd_replay_tool tests measured in CI run 46977865974 (2026-12-02, baf676dc3) (not reached there)
+rd_alpha_drop_sabotage 170.46  # estimate: 63.73 x 2.67, the growth of this suite's rd_replay_tool tests measured in CI run 46977865974 (2026-12-02, baf676dc3) (not reached there)
 rd_alpha_plan 5.88
 rd_arena_guard 2.76  # estimate: 6 s local (NATIVE, never run: two rd_init runs on lavapipe, 48 presents with the render thread and 4 replays of a 512x448 frame of three quads) x 0.46
 rd_arena_guard_inplace 2.76  # estimate: as rd_arena_guard (the same run under ICO_RD_ARENA_IN_PLACE=1)
 rd_as_made_timer 0.02
-rd_aa0_pairs 3.00  # estimate: PASS40, never run: about 1 million texels of the box and four pair forms on the CPU
-rd_aa0_pairs_ab 69.00  # estimate: 150 s local (PASS40, never run: four rd_replay_tool runs at 3040x1440, two fixtures, as rd_aura_move_ab's p4xl runs) x 0.46
-rd_aura_box_ab 343.54
-rd_aura_cost_ab 184.00  # estimate: 400 s local (PASS40, never run: two --bench 1 --bench-candidates runs as rd_post_cost_ab's, at 3040x1440 with the aura's and list 11's split rows) x 0.46
+rd_aura_alpha 2.00  # estimate: AURA9, never run: about 20 thousand texels of the box on the CPU, as rd_aura_rows
+rd_aura_alpha_ab 344.58  # estimate: 128.83 x 2.67, the growth of this suite's rd_replay_tool tests measured in CI run 46977865974 (2026-12-02, baf676dc3) (not reached there)
+rd_aura_alpha_sabotage 344.58  # estimate: 128.83 x 2.67, the growth of this suite's rd_replay_tool tests measured in CI run 46977865974 (2026-12-02, baf676dc3) (not reached there)
+rd_aura_box_ab 1141.18  # estimate: 343.54 x 3.32, the growth of this suite's rd_replay_tool tests measured in CI run 46977865974 (2026-12-02, baf676dc3) (not reached there)
+rd_aura_cost_ab 492.14  # estimate: 184.00 x 2.67, the growth of this suite's rd_replay_tool tests measured in CI run 46977865974 (2026-12-02, baf676dc3) (not reached there)
+rd_aura_move 2.00  # estimate: rd_mblur_pass (about 25 million blender model evaluations and a 12-picture loop; not run here)
+rd_aura_move_ab 260.61
+rd_aura_move_sabotage 965.85  # estimate: 361.11 x 2.67, the growth of this suite's rd_replay_tool tests measured in CI run 46977865974 (2026-12-02, baf676dc3) (not reached there)
 rd_aura_paste 0.01
-rd_aura_paste_ab 411.75  # estimate: 294.11 x 1.4 (a sixth fixture and the Mali setting at 1x, about half a setting's cost)
+rd_aura_paste_ab 1101.30  # estimate: 411.75 x 2.67, the growth of this suite's rd_replay_tool tests measured in CI run 46977865974 (2026-12-02, baf676dc3) (not reached there)
+rd_aura_rows 2.00  # estimate: AURA5, never run: about 0.1 million rows of the box on the CPU
+rd_aura_rows_ab 459.43  # estimate: 171.77 x 2.67, the growth of this suite's rd_replay_tool tests measured in CI run 46977865974 (2026-12-02, baf676dc3) (not reached there)
+rd_aura_rows_sabotage 459.43  # estimate: 171.77 x 2.67, the growth of this suite's rd_replay_tool tests measured in CI run 46977865974 (2026-12-02, baf676dc3) (not reached there)
 rd_bench 0.00
-rd_bench_ab 144.17
-rd_bench_lamp_undo_ab 55.20  # estimate: 120 s local (LAMPSLOW2, never run: one --bench 1 --bench-candidates run as rd_bench_pic_ab's one dump with five more candidates and their pipelines compiled again twice) x 0.46
-rd_bench_pic_ab 69.20  # estimate: 150 s local (BENCHPIC, never run: rd_bench_ab's 312.5 s scaled by a third of its replays) x 0.46
-rd_bench_hist_ab 138.00  # estimate: 300 s local (BENCHFIX, never run: two --bench 1 --bench-candidates runs at 640x480, against rd_bench_pic_ab's 150 s for one) x 0.46
-rd_cost_split_ab 368.00  # estimate: the three-fixture figure x 4/3 (HOTSCENE: fx-lamps-opening added; not run here); before: estimate: 600 s local (COST2, never run: three --bench 1 --bench-candidates runs as rd_aura_cost_ab's, at 3040x1440 with the list 3, list 0 and glow split rows) x 0.46
-rd_floor_ab 184.00  # estimate: 400 s local (FLOOR, never run: two --bench 1 --bench-candidates runs at 3040x1440 with the floor rows alone, 17 and 18 rows) x 0.46
-rd_nodual_bench_ab_local 1166.10  # estimate: 1950 s local (NODUAL4: x 1.3 for three more rows; ONEPASS2, never run: nine fixtures, each a --bench 1 --bench-candidates run of the baseline and nine rows with the picture check, three --stats --repeat 2 runs and two --pass-dump runs, at 2364x1080 under the validation layers) x 0.46
-rd_nodual_bench_ab_plain 699.66  # estimate: 1170 s local (NODUAL4: x 1.3 for three more rows; ONEPASS2, never run: nine fixtures, each a --bench 1 --bench-candidates run of the baseline and nine rows with the picture check, three --stats --repeat 2 runs and two --pass-dump runs, at 1612x720 under the validation layers) x 0.46
-rd_post_cost_ab 92.00  # estimate: 200 s local (MBCOST, never run: one --bench 1 --bench-candidates run as rd_bench_pic_ab's one dump, at 3040x1440 with the cost split's rows) x 0.46
+rd_bench_ab 478.91  # estimate: 144.17 x 3.32, the growth of this suite's rd_replay_tool tests measured in CI run 46977865974 (2026-12-02, baf676dc3) (not reached there)
+rd_bench_hist_ab 369.10  # estimate: 138.00 x 2.67, the growth of this suite's rd_replay_tool tests measured in CI run 46977865974 (2026-12-02, baf676dc3) (not reached there)
+rd_bench_lamp_undo_ab 147.64  # estimate: 55.20 x 2.67, the growth of this suite's rd_replay_tool tests measured in CI run 46977865974 (2026-12-02, baf676dc3) (not reached there)
+rd_bench_pic_ab 185.09  # estimate: 69.20 x 2.67, the growth of this suite's rd_replay_tool tests measured in CI run 46977865974 (2026-12-02, baf676dc3) (not reached there)
 rd_bisect_plan 0.00
 rd_blend_selftest 0.51
 rd_blend_selftest_adreno 0.84
@@ -381,18 +404,26 @@ rd_blur_glow_fold_tile_on 121.75
 rd_boot_present 0.00
 rd_boot_present_gl 0.01
 rd_cache_name 0.01
+rd_check_diag 0.10  # estimate: FIXCHK, never run: the records and words without a device, as rd_start_checks
 rd_cmd_skip 0.20  # estimate: a CPU unit test of the VU plans' memo over 40,000 random calls and its key words' pairs (not run here)
-rd_cmd_skip_ab 553.00  # estimate: rd_vumerge_mali x 26 (about 209 replays, every fixture on and off and the Mali list's three runs of two pictures, to its 8; not run here)
+rd_cmd_skip_ab 3275.49
 rd_comp_spec 0.00
-rd_comp_spec_ab 509.86  # estimate: the v0.11.16 line x 2.0 (the p4xl and p4xlnd settings at 3040x1440 and the join fixture added, L3LEAN)
-rd_comp_spec_sabotage 292.56  # estimate: the v0.11.16 line x 1.5 (the p4xl setting and the join fixture added, L3LEAN)
+rd_comp_spec_ab 2866.34
+rd_comp_spec_sabotage 782.50  # estimate: 292.56 x 2.67, the growth of this suite's rd_replay_tool tests measured in CI run 46977865974 (2026-12-02, baf676dc3) (not reached there)
 rd_comp_spec_selftest 5.34
 rd_comp_spec_selftest_date_sabotage 4.22  # estimate: rd_comp_spec_selftest_sabotage's (the same run, the DATE band sabotaged)
 rd_comp_spec_selftest_mali 5.34  # estimate: rd_comp_spec_selftest's (the same run under the Mali fakes)
-rd_comp_spec_selftest_mali_sabotage 4.22  # estimate: rd_comp_spec_selftest_sabotage's (the same run under the Mali fakes)
 rd_comp_spec_selftest_mali_lossrow 4.22  # estimate: rd_comp_spec_selftest_mali_sabotage's (the same run, the entry off)
+rd_comp_spec_selftest_mali_sabotage 4.22  # estimate: rd_comp_spec_selftest_sabotage's (the same run under the Mali fakes)
 rd_comp_spec_selftest_sabotage 4.22
-rd_constant_reads_ab 421.23
+rd_const_spec 0.01  # estimate: a CPU unit test, like rd_reduce_spec (not run here)
+rd_const_spec_ab 277.18  # estimate: 103.63 x 2.67, the growth of this suite's rd_replay_tool tests measured in CI run 46977865974 (2026-12-02, baf676dc3) (not reached there)
+rd_const_spec_sabotage 536.62  # estimate: 200.63 x 2.67, the growth of this suite's rd_replay_tool tests measured in CI run 46977865974 (2026-12-02, baf676dc3) (not reached there)
+rd_constant_reads_ab 908.35
+rd_cost_split_ab 984.28  # estimate: 368.00 x 2.67, the growth of this suite's rd_replay_tool tests measured in CI run 46977865974 (2026-12-02, baf676dc3) (not reached there)
+rd_count_straight 0.50  # estimate: SHADOW5, never run: about 1.5 million GS pixels of both sums in C
+rd_count_straight_ab 344.58  # estimate: 128.83 x 2.67, the growth of this suite's rd_replay_tool tests measured in CI run 46977865974 (2026-12-02, baf676dc3) (not reached there)
+rd_count_straight_sabotage 344.58  # estimate: 128.83 x 2.67, the growth of this suite's rd_replay_tool tests measured in CI run 46977865974 (2026-12-02, baf676dc3) (not reached there)
 rd_cpu_phase 0.00
 rd_crack 2.70
 rd_crack_1x 0.52
@@ -423,8 +454,8 @@ rd_crack_glow 3.38
 rd_crack_held 6.81
 rd_crack_heldglow 3.51
 rd_crack_join 3.14
-rd_crack_late_ab 107.95
-rd_crack_model 8.00  # estimate: unmeasured, assumed (NOSNAP could not build or run it): rd_crack_resolved_msaa4's one fixture replay at 2x and the CPU model at 2x
+rd_crack_late_ab 358.59  # estimate: 107.95 x 3.32, the growth of this suite's rd_replay_tool tests measured in CI run 46977865974 (2026-12-02, baf676dc3) (not reached there)
+rd_crack_model 21.40  # estimate: 8.00 x 2.67, the growth of this suite's rd_replay_tool tests measured in CI run 46977865974 (2026-12-02, baf676dc3) (not reached there)
 rd_crack_msaa 2.33
 rd_crack_msaa_gl 3.15
 rd_crack_nodual 3.71
@@ -433,14 +464,17 @@ rd_crack_off 1.37
 rd_crack_off_gl 2.00
 rd_crack_original 0.66
 rd_crack_original_gl 1.21
-rd_crack_resolved_msaa2 4.74
-rd_crack_resolved_msaa4 4.80
+rd_crack_resolved_msaa2 15.75  # estimate: 4.74 x 3.32, the growth of this suite's rd_replay_tool tests measured in CI run 46977865974 (2026-12-02, baf676dc3) (not reached there)
+rd_crack_resolved_msaa4 15.94  # estimate: 4.80 x 3.32, the growth of this suite's rd_replay_tool tests measured in CI run 46977865974 (2026-12-02, baf676dc3) (not reached there)
+rd_crack_straight 0.01  # estimate: a CPU unit test, like rd_fx_straight (not run here)
+rd_crack_straight_ab 805.29
+rd_crack_straight_sabotage 363.35  # estimate: 135.85 x 2.67, the growth of this suite's rd_replay_tool tests measured in CI run 46977865974 (2026-12-02, baf676dc3) (not reached there)
 rd_crack_tiler 2.20
 rd_crack_tiler_fold 2.21
 rd_crack_tiler_fold_mali 2.47
 rd_crack_tiler_on 2.47
-rd_crack_work_ab 679.27
-rd_crack_work_gl 129.85
+rd_crack_work_ab 1454.96
+rd_crack_work_gl 431.34  # estimate: 129.85 x 3.32, the growth of this suite's rd_replay_tool tests measured in CI run 46977865974 (2026-12-02, baf676dc3) (not reached there)
 rd_crt 51.36
 rd_crt_attachment 48.19
 rd_crt_attachment_gl 115.50
@@ -451,15 +485,15 @@ rd_crt_mali 71.73
 rd_crt_vk10 53.89
 rd_crt_vk11 41.42
 rd_crt_vk11s 61.66
-rd_cull_ab 421.47
-rd_cull_ab_gl 476.85
-rd_cut_ab 69.00  # estimate: 150 s local (CUTFLASH, never run: three tool runs of 48, 48 and 112 posts at 2364x1080 with the native draw on, one check of a kept picture with its quiet and reference redraws, as rd_flick_ab) x 0.46
+rd_cull_ab 1277.69
+rd_cull_ab_gl 1125.67
+rd_cut_ab 184.55  # estimate: 69.00 x 2.67, the growth of this suite's rd_replay_tool tests measured in CI run 46977865974 (2026-12-02, baf676dc3) (not reached there)
 rd_date_cut 3.86
-rd_date_cut_ab 386.31
-rd_date_cut_ab_gl 40.84
+rd_date_cut_ab 1283.26  # estimate: 386.31 x 3.32, the growth of this suite's rd_replay_tool tests measured in CI run 46977865974 (2026-12-02, baf676dc3) (not reached there)
+rd_date_cut_ab_gl 135.66  # estimate: 40.84 x 3.32, the growth of this suite's rd_replay_tool tests measured in CI run 46977865974 (2026-12-02, baf676dc3) (not reached there)
 rd_date_one 0.56
-rd_date_one_ab 604.63
-rd_date_one_ab_gl 49.99
+rd_date_one_ab 1634.09
+rd_date_one_ab_gl 166.06  # estimate: 49.99 x 3.32, the growth of this suite's rd_replay_tool tests measured in CI run 46977865974 (2026-12-02, baf676dc3) (not reached there)
 rd_date_selftest 7.81
 rd_date_selftest_sabotage 6.33
 rd_date_selftest_sabotage_vk11 4.76
@@ -467,13 +501,16 @@ rd_date_selftest_tiler_vk11 6.23
 rd_date_selftest_uber 7.44
 rd_date_selftest_vk10 11.55
 rd_date_selftest_vk11 6.14
-rd_date_subpass_ab 19.97
+rd_date_subpass_ab 66.34  # estimate: 19.97 x 3.32, the growth of this suite's rd_replay_tool tests measured in CI run 46977865974 (2026-12-02, baf676dc3) (not reached there)
 rd_debug 28.66
 rd_debug_gl 22.80
 rd_debug_mali 31.49
 rd_debug_vk10 25.17
 rd_debug_vk11 28.01
 rd_debug_vk11s 21.25
+rd_depth_alone 0.10  # estimate: PASS6, never run: a CPU test of the gate and the words
+rd_depth_alone_ab 344.58  # estimate: 128.83 x 2.67, the growth of this suite's rd_replay_tool tests measured in CI run 46977865974 (2026-12-02, baf676dc3) (not reached there)
+rd_depth_alone_sabotage 344.58  # estimate: 128.83 x 2.67, the growth of this suite's rd_replay_tool tests measured in CI run 46977865974 (2026-12-02, baf676dc3) (not reached there)
 rd_diag_notes 0.00  # estimate: 0.0 s local (merge-wt_DIAG6-20261121T075234Z.lvp.log) x 1.39
 rd_display_change 3.08
 rd_display_change_2x 3.36
@@ -481,34 +518,37 @@ rd_display_change_2x_legacy 4.23
 rd_display_change_2x_sinks 3.58
 rd_display_change_2x_vk11 3.67
 rd_display_change_gl 4.50
-rd_draw_pattern_adreno 48.74  # estimate: 36.1 s local (v0.11.11's int build, logs/pattern-run4.log) x 1.35
-rd_draw_pattern_desktop 49.01  # estimate: 36.3 s local (v0.11.11's int build, logs/pattern-run4.log) x 1.35
-rd_draw_pattern_mali 17.82  # estimate: 13.2 s local (v0.11.11's int build, logs/pattern-run4.log) x 1.35
-rd_draw_pattern_powervr 63.45  # estimate: 47.0 s local (v0.11.11's int build, logs/pattern-run4.log) x 1.35
+rd_draw_pattern_adreno 130.36  # estimate: 48.74 x 2.67, the growth of this suite's rd_replay_tool tests measured in CI run 46977865974 (2026-12-02, baf676dc3) (not reached there)
+rd_draw_pattern_desktop 131.09  # estimate: 49.01 x 2.67, the growth of this suite's rd_replay_tool tests measured in CI run 46977865974 (2026-12-02, baf676dc3) (not reached there)
+rd_draw_pattern_mali 47.66  # estimate: 17.82 x 2.67, the growth of this suite's rd_replay_tool tests measured in CI run 46977865974 (2026-12-02, baf676dc3) (not reached there)
+rd_draw_pattern_powervr 169.71  # estimate: 63.45 x 2.67, the growth of this suite's rd_replay_tool tests measured in CI run 46977865974 (2026-12-02, baf676dc3) (not reached there)
 rd_drawjoin 0.05  # estimate: a CPU unit test of the draw joins' words and counts (DRAWJOIN, not run here)
-rd_drawjoin_ab 76.30  # estimate: rd_onepass_ab x 2.08 (four fixtures, 25 runs of the tool against its 12; DRAWJOIN, not run here)
+rd_drawjoin_ab 204.08  # estimate: 76.30 x 2.67, the growth of this suite's rd_replay_tool tests measured in CI run 46977865974 (2026-12-02, baf676dc3) (not reached there)
 rd_drv_share 0.01  # estimate: not run here; CPU only, a few strings
 rd_dst_usage 0.29
 rd_dst_usage_gl 1.10
 rd_dump_reads 0.60  # estimate: not run here; its three pictures' jobs each start 0.15 s after the call (HITCH), the rest CPU only
 rd_early_plan 0.00
-rd_empty_skip_ab 168.21
-rd_empty_skip_ab_gl 49.90
+rd_empty_skip_ab 558.77  # estimate: 168.21 x 3.32, the growth of this suite's rd_replay_tool tests measured in CI run 46977865974 (2026-12-02, baf676dc3) (not reached there)
+rd_empty_skip_ab_gl 165.76  # estimate: 49.90 x 3.32, the growth of this suite's rd_replay_tool tests measured in CI run 46977865974 (2026-12-02, baf676dc3) (not reached there)
 rd_even 0.00
 rd_fades_fold 0.44
-rd_fades_fold_ab 310.58
+rd_fades_fold_ab 1031.69  # estimate: 310.58 x 3.32, the growth of this suite's rd_replay_tool tests measured in CI run 46977865974 (2026-12-02, baf676dc3) (not reached there)
 rd_fastps 0.01  # estimate: a CPU unit test of the eligibility table and a file read, like rd_nodiscard (not run here)
-rd_fastps_ab 54.26  # estimate: rd_nodiscard_ab x 1.3 (three fixtures under four profiles; not run here)
-rd_fastps_ab_gl 72.10  # estimate: rd_nodiscard_ab_gl (three fixtures; not run here)
-rd_gl42_ab 48.07  # estimate: two thirds of rd_fastps_ab_gl (two fixtures, two runs each, to its three; not run here)
-rd_fastps_ab_nd 81.39  # estimate: rd_fastps_ab x 1.5 (--repeat 3; not run here)
-rd_fill11_ab 336.41
-rd_fill11_gl 64.88
+rd_fastps_ab 145.13  # estimate: 54.26 x 2.67, the growth of this suite's rd_replay_tool tests measured in CI run 46977865974 (2026-12-02, baf676dc3) (not reached there)
+rd_fastps_ab_gl 192.84  # estimate: 72.10 x 2.67, the growth of this suite's rd_replay_tool tests measured in CI run 46977865974 (2026-12-02, baf676dc3) (not reached there)
+rd_fastps_ab_nd 217.69  # estimate: 81.39 x 2.67, the growth of this suite's rd_replay_tool tests measured in CI run 46977865974 (2026-12-02, baf676dc3) (not reached there)
+rd_fill11_ab 1004.28
+rd_fill11_gl 215.52  # estimate: 64.88 x 3.32, the growth of this suite's rd_replay_tool tests measured in CI run 46977865974 (2026-12-02, baf676dc3) (not reached there)
 rd_filter 0.01
 rd_fixture_format 0.01
 rd_fixtures_check 5.64
 rd_fixtures_selfcheck 0.00
-rd_flick_ab 46.00  # estimate: 100 s local (FLICKER, PRERC, never run: three tool runs of 21 posts at 2364x1080, the fault and scene runs' checks with their reference redraws and up to 13 bisect redraws each, as rd_native_live_ab's live half) x 0.46
+rd_flat_hw 0.01  # estimate: a CPU unit test, like rd_soft_hw (not run here)
+rd_flat_hw_ab 1387.89
+rd_flat_hw_sabotage 804.92  # estimate: 300.94 x 2.67, the growth of this suite's rd_replay_tool tests measured in CI run 46977865974 (2026-12-02, baf676dc3) (not reached there)
+rd_flick_ab 123.03  # estimate: 46.00 x 2.67, the growth of this suite's rd_replay_tool tests measured in CI run 46977865974 (2026-12-02, baf676dc3) (not reached there)
+rd_floor_ab 492.14  # estimate: 184.00 x 2.67, the growth of this suite's rd_replay_tool tests measured in CI run 46977865974 (2026-12-02, baf676dc3) (not reached there)
 rd_fog 2.53
 rd_fog_attachment 3.77
 rd_fog_attachment_gl 4.23
@@ -517,9 +557,12 @@ rd_fog_buffer_d24s8 5.08
 rd_fog_buffer_gl 5.68
 rd_fog_d24s8 3.08
 rd_fog_depth_copy 4.00
-rd_fog_depth_copy_dump 9.09
-rd_fog_depth_copy_dump_d24s8 9.02
+rd_fog_depth_copy_dump 30.20  # estimate: 9.09 x 3.32, the growth of this suite's rd_replay_tool tests measured in CI run 46977865974 (2026-12-02, baf676dc3) (not reached there)
+rd_fog_depth_copy_dump_d24s8 29.96  # estimate: 9.02 x 3.32, the growth of this suite's rd_replay_tool tests measured in CI run 46977865974 (2026-12-02, baf676dc3) (not reached there)
 rd_fog_depth_copy_gl 5.81
+rd_fog_early 0.01  # estimate: a CPU unit test, like rd_soft_hw (not run here)
+rd_fog_early_ab 1258.27
+rd_fog_early_sabotage 783.11
 rd_fog_fixed 2.40
 rd_fog_fixed_gl 6.91
 rd_fog_gl 6.27
@@ -529,6 +572,9 @@ rd_fog_mali 3.18
 rd_fog_nodual 3.35
 rd_fog_nodual_d24s8 6.74
 rd_fog_nodual_gl 6.84
+rd_fog_one 0.01  # estimate: a CPU unit test, like rd_const_spec (not run here)
+rd_fog_one_ab 701.59  # estimate: 262.31 x 2.67, the growth of this suite's rd_replay_tool tests measured in CI run 46977865974 (2026-12-02, baf676dc3) (not reached there)
+rd_fog_one_sabotage 701.59  # estimate: 262.31 x 2.67, the growth of this suite's rd_replay_tool tests measured in CI run 46977865974 (2026-12-02, baf676dc3) (not reached there)
 rd_fog_selftest 5.86
 rd_fog_selftest_1935_aa3 0.16
 rd_fog_selftest_1935_aa3_gl 1.15
@@ -567,24 +613,49 @@ rd_fog_selftest_msaa_fallback 10.26
 rd_fog_selftest_msaa_fallback_gl 5.66
 rd_fog_storage 3.66
 rd_fog_storage_gl 5.45
+rd_fog_straight 0.01  # estimate: a CPU unit test, like rd_fog_early (not run here)
+rd_fog_straight_ab 2181.45
+rd_fog_straight_sabotage 727.56  # estimate: 272.02 x 2.67, the growth of this suite's rd_replay_tool tests measured in CI run 46977865974 (2026-12-02, baf676dc3) (not reached there)
 rd_fog_vk10 7.18
 rd_fog_vk11 3.39
 rd_fog_vk11s 3.92
+rd_fx_blend 0.01  # estimate: rd_fx_plain x 1.0 (3 fixtures; not run here)
+rd_fx_blend_ab 625.68
+rd_fx_blend_sabotage 804.92  # estimate: 300.94 x 2.67, the growth of this suite's rd_replay_tool tests measured in CI run 46977865974 (2026-12-02, baf676dc3) (not reached there)
+rd_fx_box 0.01  # estimate: a CPU unit test, like rd_fx_blend (not run here)
+rd_fx_box_ab 988.11
+rd_fx_box_sabotage 804.92  # estimate: 300.94 x 2.67, the growth of this suite's rd_replay_tool tests measured in CI run 46977865974 (2026-12-02, baf676dc3) (not reached there)
 rd_fx_frame 1.16
+rd_fx_plain 0.01  # estimate: a CPU unit test, like rd_soft_hw (not run here)
+rd_fx_plain_ab 802.75
+rd_fx_plain_sabotage 456.20
+rd_fx_straight 0.01  # estimate: a CPU unit test, like rd_fx_box (not run here)
+rd_fx_straight_ab 1528.22
+rd_fx_straight_sabotage 1302.56
+rd_gl42_ab 128.57  # estimate: 48.07 x 2.67, the growth of this suite's rd_replay_tool tests measured in CI run 46977865974 (2026-12-02, baf676dc3) (not reached there)
 rd_glass 0.00
+rd_glow_band 0.01  # estimate: a CPU unit test, like rd_tail_depth (GLOW8, not run here)
+rd_glow_band_ab 344.58  # estimate: 128.83 x 2.67, the growth of this suite's rd_replay_tool tests measured in CI run 46977865974 (2026-12-02, baf676dc3) (not reached there)
+rd_glow_band_sabotage 344.58  # estimate: 128.83 x 2.67, the growth of this suite's rd_replay_tool tests measured in CI run 46977865974 (2026-12-02, baf676dc3) (not reached there)
 rd_glow_blur 0.17
-rd_glow_blur_ab 1097.71
-rd_glow_blur_gl 145.73
-rd_glow_cheap_ab 550.03
-rd_glow_light_ab 985.86
+rd_glow_blur_ab 4355.40
+rd_glow_blur_gl 484.09  # estimate: 145.73 x 3.32, the growth of this suite's rd_replay_tool tests measured in CI run 46977865974 (2026-12-02, baf676dc3) (not reached there)
+rd_glow_box_ab 344.58  # estimate: 128.83 x 2.67, the growth of this suite's rd_replay_tool tests measured in CI run 46977865974 (2026-12-02, baf676dc3) (not reached there)
+rd_glow_box_checksabotage 344.58  # estimate: 128.83 x 2.67, the growth of this suite's rd_replay_tool tests measured in CI run 46977865974 (2026-12-02, baf676dc3) (not reached there)
+rd_glow_box_sabotage 344.58  # estimate: 128.83 x 2.67, the growth of this suite's rd_replay_tool tests measured in CI run 46977865974 (2026-12-02, baf676dc3) (not reached there)
+rd_glow_cheap_ab 2011.64
+rd_glow_light_ab 4274.66
 rd_glow_offset 0.00  # estimate: 0.0 s local (merge-wt_DIAG5-20261116T202500Z.lvp.log) x 1.35
+rd_glow_straight 0.01  # estimate: a CPU unit test, like rd_fx_straight (not run here)
+rd_glow_straight_ab 1606.19
+rd_glow_straight_sabotage 866.18
 rd_gsbase 4.90
 rd_gsbase_gl 8.80
 rd_gsbase_mali 7.55
 rd_hash 0.00
 rd_health 0.00
 rd_hold 0.00  # estimate: 0.0 s local (merge-wt_FIX1-20261117T010612Z.lvp.log) x 1.35
-rd_hold_ab 352.90  # estimate: 260.9 s local (merge-wt_FIX1-20261117T010612Z.lvp.log) x 1.35
+rd_hold_ab 943.89  # estimate: 352.90 x 2.67, the growth of this suite's rd_replay_tool tests measured in CI run 46977865974 (2026-12-02, baf676dc3) (not reached there)
 rd_icon_hold 0.45
 rd_icon_hold_gl 1.83
 rd_icon_pass 0.01
@@ -604,22 +675,21 @@ rd_interp_vk11s 11.49
 rd_jitter 0.79
 rd_jitter_gl 2.50
 rd_lamps 0.00
-rd_lamps_ab 722.45
-rd_lamps_fillpaste_ab 286.14
-rd_lamps_gl 60.40
-rd_lamps_lowres_ab 1623.21  # estimate: 1200.0 s local (assumed) x 1.35
+rd_lamps_ab 1947.33
+rd_lamps_fillpaste_ab 950.51  # estimate: 286.14 x 3.32, the growth of this suite's rd_replay_tool tests measured in CI run 46977865974 (2026-12-02, baf676dc3) (not reached there)
+rd_lamps_gl 200.64  # estimate: 60.40 x 3.32, the growth of this suite's rd_replay_tool tests measured in CI run 46977865974 (2026-12-02, baf676dc3) (not reached there)
+rd_lamps_lowres_ab 4341.56  # estimate: 1623.21 x 2.67, the growth of this suite's rd_replay_tool tests measured in CI run 46977865974 (2026-12-02, baf676dc3) (not reached there)
 rd_late_pass 0.02
-rd_late_pass_ab 233.36
-rd_late_pass_gl 76.25
+rd_late_pass_ab 507.72
+rd_late_pass_gl 253.29  # estimate: 76.25 x 3.32, the growth of this suite's rd_replay_tool tests measured in CI run 46977865974 (2026-12-02, baf676dc3) (not reached there)
 rd_layout 1.02
 rd_layout_gl 1.54
 rd_layout_gl42 1.54  # estimate: rd_layout_gl (not run here)
 rd_layout_mali 0.24
 rd_ledger 0.10  # estimate: a CPU-only tally test with an 8 million step cost loop (LEDGER)
 rd_list_draws 0.00  # estimate: 0.0 s local (merge-wt_DIAG5-20261116T202500Z.lvp.log) x 1.35
-rd_live_held_ab 34.50  # estimate: 75 s local (BAND, never run: five tool runs of about 26 replays at 2364x1080 and their readbacks, against rd_live_pic_ab's four in 60 s) x 0.46
-rd_live_pic_ab 27.60  # estimate: 60 s local (LIVEPIC, never run: four tool runs of about 25 replays and their readbacks, against rd_bench_pic_ab's 150 s) x 0.46
-rd_native_live_ab 110.40  # estimate: 240 s local (NATIVE, never run: two --live-check runs with the reference redraw and up to 13 bisect redraws at 2364x1080, two --bench 1 --bench-candidates runs as rd_bench_pic_ab's one dump) x 0.46
+rd_live_held_ab 92.28  # estimate: 34.50 x 2.67, the growth of this suite's rd_replay_tool tests measured in CI run 46977865974 (2026-12-02, baf676dc3) (not reached there)
+rd_live_pic_ab 73.82  # estimate: 27.60 x 2.67, the growth of this suite's rd_replay_tool tests measured in CI run 46977865974 (2026-12-02, baf676dc3) (not reached there)
 rd_local_probe_kept 8.47
 rd_local_probe_off 5.87
 rd_local_probe_rule 0.00
@@ -628,6 +698,30 @@ rd_loss_keep_block 0.01  # estimate: 0.0 s local (KEEP2, by hand), CPU only like
 rd_loss_pick 0.00
 rd_loss_test_pick 0.01  # estimate: 0.0 s local (CRASHLOG, by hand), CPU only like rd_loss_pick
 rd_made_outside 0.01
+rd_mask_spec 0.01  # estimate: a CPU unit test, like rd_soft_hw (not run here)
+rd_mask_spec_ab 536.62  # estimate: 200.63 x 2.67, the growth of this suite's rd_replay_tool tests measured in CI run 46977865974 (2026-12-02, baf676dc3) (not reached there)
+rd_mask_spec_sabotage 536.62  # estimate: 200.63 x 2.67, the growth of this suite's rd_replay_tool tests measured in CI run 46977865974 (2026-12-02, baf676dc3) (not reached there)
+rd_mblur_axis 0.20  # estimate: rd_post_lean's (a CPU unit test, about 0.35 M texels with 11 models each; not run here)
+rd_mblur_axis_ab 1570.49
+rd_mblur_axis_sabotage 726.11
+rd_mblur_forms 3.00  # estimate: PIECES, never run: the gate, 0.5 million GS steps and 400000 bilinear texels on the CPU
+rd_mblur_forms_ab 738.21  # estimate: 276.00 x 2.67, the growth of this suite's rd_replay_tool tests measured in CI run 46977865974 (2026-12-02, baf676dc3) (not reached there)
+rd_mblur_forms_sabotage 246.07  # estimate: 92.00 x 2.67, the growth of this suite's rd_replay_tool tests measured in CI run 46977865974 (2026-12-02, baf676dc3) (not reached there)
+rd_mblur_gather 1.00  # estimate: MB2, never run: the gate and 8.5 million float corner checks on the CPU
+rd_mblur_gather_ab 369.10  # estimate: 138.00 x 2.67, the growth of this suite's rd_replay_tool tests measured in CI run 46977865974 (2026-12-02, baf676dc3) (not reached there)
+rd_mblur_gather_sabotage 123.03  # estimate: 46.00 x 2.67, the growth of this suite's rd_replay_tool tests measured in CI run 46977865974 (2026-12-02, baf676dc3) (not reached there)
+rd_mblur_local 0.01  # estimate: a CPU unit test, like rd_mblur_spec (not run here)
+rd_mblur_local_ab 198.50
+rd_mblur_local_sabotage 467.72  # estimate: 174.87 x 2.67, the growth of this suite's rd_replay_tool tests measured in CI run 46977865974 (2026-12-02, baf676dc3) (not reached there)
+rd_mblur_pass 2.00  # estimate: a CPU unit test of about 25 million blender model evaluations and a 300-picture loop (not run here)
+rd_mblur_pass_ab 781.46
+rd_mblur_pass_sabotage 724.41  # estimate: 270.84 x 2.67, the growth of this suite's rd_replay_tool tests measured in CI run 46977865974 (2026-12-02, baf676dc3) (not reached there)
+rd_mblur_spec 0.01  # estimate: a CPU unit test, like rd_reduce_hw (not run here)
+rd_mblur_spec_ab 935.44  # estimate: 349.74 x 2.67, the growth of this suite's rd_replay_tool tests measured in CI run 46977865974 (2026-12-02, baf676dc3) (not reached there)
+rd_mblur_spec_sabotage 241.47  # estimate: 90.28 x 2.67, the growth of this suite's rd_replay_tool tests measured in CI run 46977865974 (2026-12-02, baf676dc3) (not reached there)
+rd_menu_lean 2.00  # estimate: PAUSE5, never run: the gate's forms and the shader file on the CPU
+rd_menu_lean_ab 183.78  # estimate: 68.71 x 2.67, the growth of this suite's rd_replay_tool tests measured in CI run 46977865974 (2026-12-02, baf676dc3) (not reached there)
+rd_menu_lean_sabotage 183.78  # estimate: 68.71 x 2.67, the growth of this suite's rd_replay_tool tests measured in CI run 46977865974 (2026-12-02, baf676dc3) (not reached there)
 rd_mesh.1of4 0.94
 rd_mesh.1of4_gl 3.44
 rd_mesh.2of4 1.78
@@ -678,52 +772,63 @@ rd_msaa_vk10 4.23
 rd_msaa_vk11 4.52
 rd_msaa_vk11s 7.40
 rd_native 119.59
+rd_native_ab 1271.89
 rd_native_gl 247.57
+rd_native_live_ab 295.28  # estimate: 110.40 x 2.67, the growth of this suite's rd_replay_tool tests measured in CI run 46977865974 (2026-12-02, baf676dc3) (not reached there)
+rd_native_modes 632.05  # estimate: 236.31 x 2.67, the growth of this suite's rd_replay_tool tests measured in CI run 46977865974 (2026-12-02, baf676dc3) (not reached there)
+rd_native_proof 0.05  # estimate: a CPU unit test of the region proof over hand and 20,000 random boxes, like rd_plain_eval (not run here)
+rd_native_selftest 255.00  # estimate: 95.34 x 2.67, the growth of this suite's rd_replay_tool tests measured in CI run 46977865974 (2026-12-02, baf676dc3) (not reached there)
+rd_native_share_ab 362.34  # estimate: 135.47 x 2.67, the growth of this suite's rd_replay_tool tests measured in CI run 46977865974 (2026-12-02, baf676dc3) (not reached there)
+rd_native_vtxpos_ab 271.75  # estimate: 101.60 x 2.67, the growth of this suite's rd_replay_tool tests measured in CI run 46977865974 (2026-12-02, baf676dc3) (not reached there)
+rd_native_vtxpos_sabotage 22.65  # estimate: 8.47 x 2.67, the growth of this suite's rd_replay_tool tests measured in CI run 46977865974 (2026-12-02, baf676dc3) (not reached there)
+rd_native_vtxpos_selftest 58.84  # estimate: 22.00 x 2.67, the growth of this suite's rd_replay_tool tests measured in CI run 46977865974 (2026-12-02, baf676dc3) (not reached there)
 rd_no_volume 0.00
-rd_no_volume_ab 242.13
-rd_no_volume_ab_gl 35.18
-rd_no_volume_break_ab 620.68
-rd_no_volume_break_ab_gl 55.53
+rd_no_volume_ab 804.31  # estimate: 242.13 x 3.32, the growth of this suite's rd_replay_tool tests measured in CI run 46977865974 (2026-12-02, baf676dc3) (not reached there)
+rd_no_volume_ab_gl 116.86  # estimate: 35.18 x 3.32, the growth of this suite's rd_replay_tool tests measured in CI run 46977865974 (2026-12-02, baf676dc3) (not reached there)
+rd_no_volume_break_ab 1921.73
+rd_no_volume_break_ab_gl 184.46  # estimate: 55.53 x 3.32, the growth of this suite's rd_replay_tool tests measured in CI run 46977865974 (2026-12-02, baf676dc3) (not reached there)
 rd_nodiscard 0.01  # estimate: a CPU unit test of the eligibility table, like rd_ab (not run here)
-rd_nodiscard_ab 41.74  # estimate: the round-1 estimate x 2 (four fixtures to two; not run here)
-rd_nodiscard_ab_gl 72.10  # estimate: the round-1 estimate x 2 (four fixtures to two; not run here)
-rd_nodiscard_clean 41.74  # estimate: rd_nodiscard_ab (the same runs, the verdict taken as clean; not run here)
-rd_noplanes_ab 11.63
+rd_nodiscard_ab 111.64  # estimate: 41.74 x 2.67, the growth of this suite's rd_replay_tool tests measured in CI run 46977865974 (2026-12-02, baf676dc3) (not reached there)
+rd_nodiscard_ab_gl 192.84  # estimate: 72.10 x 2.67, the growth of this suite's rd_replay_tool tests measured in CI run 46977865974 (2026-12-02, baf676dc3) (not reached there)
+rd_nodiscard_clean 111.64  # estimate: 41.74 x 2.67, the growth of this suite's rd_replay_tool tests measured in CI run 46977865974 (2026-12-02, baf676dc3) (not reached there)
+rd_nodual_bench_ab_local 2122.43
+rd_nodual_bench_ab_plain 1972.04
+rd_noplanes_ab 38.63  # estimate: 11.63 x 3.32, the growth of this suite's rd_replay_tool tests measured in CI run 46977865974 (2026-12-02, baf676dc3) (not reached there)
 rd_occ_pay 0.01  # estimate: a CPU unit test of the rule over made-up windows (run by hand here: under 0.1 s)
 rd_occ_pay_run 0.01  # estimate: a CPU unit test of the rule's window over made-up records (run by hand here: under 0.01 s)
-rd_occlusion_tool 7.81
+rd_occlusion_tool 25.94  # estimate: 7.81 x 3.32, the growth of this suite's rd_replay_tool tests measured in CI run 46977865974 (2026-12-02, baf676dc3) (not reached there)
 rd_one_gpu 1.84  # estimate: 4 s local (PRERC, never run: two rd_init runs on lavapipe with the render and submit threads started, no picture drawn, one under ICO_VK_FAKE_API=1.1) x 0.46
 rd_onepass 0.10  # estimate: rd_fastps x 10 (a CPU unit test whose blender table is 562,432 cases; not run here)
-rd_onepass_ab 36.63  # estimate: rd_fastps_ab x 0.68 (two fixtures under two settings, three runs each; not run here)
-rd_onepass_apart_ab 36.64  # estimate: rd_onepass_ab x 1 (its fixtures under both settings, three runs each, lists 7 to 12 out; not run here)
+rd_onepass_ab 97.97  # estimate: 36.63 x 2.67, the growth of this suite's rd_replay_tool tests measured in CI run 46977865974 (2026-12-02, baf676dc3) (not reached there)
+rd_onepass_apart_ab 98.00  # estimate: 36.64 x 2.67, the growth of this suite's rd_replay_tool tests measured in CI run 46977865974 (2026-12-02, baf676dc3) (not reached there)
+rd_onepass_check_ab 340.94  # estimate: 127.47 x 2.67, the growth of this suite's rd_replay_tool tests measured in CI run 46977865974 (2026-12-02, baf676dc3) (not reached there)
+rd_onepass_check_sabotage 340.94  # estimate: 127.47 x 2.67, the growth of this suite's rd_replay_tool tests measured in CI run 46977865974 (2026-12-02, baf676dc3) (not reached there)
 rd_onepass_comp 0.01  # estimate: a CPU unit test of 129 cases a form (not run here)
-rd_onepass_comp_ab 254.94  # estimate: rd_comp_spec_ab x 1 (the same five fixtures at one setting of its four, two settings here, each on the whole and the cut frame; not run here)
-rd_onepass_comp_sabotage 127.47  # estimate: rd_onepass_comp_ab x 0.5 (the cut frame alone; not run here)
+rd_onepass_comp_ab 955.23
+rd_onepass_comp_sabotage 340.94  # estimate: 127.47 x 2.67, the growth of this suite's rd_replay_tool tests measured in CI run 46977865974 (2026-12-02, baf676dc3) (not reached there)
+rd_onepass_native_ab 49.00  # estimate: 18.32 x 2.67, the growth of this suite's rd_replay_tool tests measured in CI run 46977865974 (2026-12-02, baf676dc3) (not reached there)
+rd_onepass_native_mutation_ab 49.00  # estimate: 18.32 x 2.67, the growth of this suite's rd_replay_tool tests measured in CI run 46977865974 (2026-12-02, baf676dc3) (not reached there)
 rd_onepass_screen 0.01  # estimate: a CPU unit test (ONEPASS2, not run here)
-rd_onepass_screen_ab 254.94  # estimate: rd_onepass_comp_ab x 1 (the same five fixtures at two settings, each on the whole and the cut frame; ONEPASS2, not run here)
-rd_onepass_screen_sabotage 127.47  # estimate: rd_onepass_screen_ab x 0.5 (the cut frame alone; ONEPASS2, not run here)
-rd_onepass_check_ab 127.47  # estimate: rd_onepass_screen_sabotage x 1 (two tool runs with --game-selftests on one fixture; MALI1, not run here)
-rd_onepass_check_sabotage 127.47  # estimate: rd_onepass_check_ab x 1 (MALI1, not run here)
-rd_onepass_native_ab 18.32  # estimate: rd_onepass_ab x 0.5 (two fixtures under one setting, three runs each, the native draw on; not run here)
-rd_onepass_native_mutation_ab 18.32  # estimate: rd_onepass_ab x 0.5 (as rd_onepass_native_ab, the sabotage on; not run here)
+rd_onepass_screen_ab 681.88  # estimate: 254.94 x 2.67, the growth of this suite's rd_replay_tool tests measured in CI run 46977865974 (2026-12-02, baf676dc3) (not reached there)
+rd_onepass_screen_sabotage 340.94  # estimate: 127.47 x 2.67, the growth of this suite's rd_replay_tool tests measured in CI run 46977865974 (2026-12-02, baf676dc3) (not reached there)
 rd_overlap 0.01  # estimate: a CPU unit test of the gap in numbers over a faked GPU's ends (not run here)
 rd_pace_gpu 0.02
 rd_pace_screen 0.34
-rd_pass_area_ab 280.91
+rd_pass_area_ab 1015.50
 rd_pass_area_frame 0.01
 rd_pass_cut 2.07
-rd_pass_cut_ab 1099.93
-rd_pass_cut_repeat_ab 73.33  # estimate: 10 runs of the 150 rd_pass_cut_ab makes, at its cost a run
-rd_pass_cut_syncval_narrow_off 146.66  # estimate: 5 runs of 3 pictures under synchronisation validation, about 4x rd_pass_cut_repeat_ab a run
-rd_pass_cut_syncval_narrow_on 146.66  # estimate: 5 runs of 3 pictures under synchronisation validation, about 4x rd_pass_cut_repeat_ab a run
-rd_pass_cut_syncval_wide_off 146.66  # estimate: 5 runs of 3 pictures under synchronisation validation, about 4x rd_pass_cut_repeat_ab a run
-rd_pass_cut_syncval_wide_on 146.66  # estimate: 5 runs of 3 pictures under synchronisation validation, about 4x rd_pass_cut_repeat_ab a run
-rd_pass_objects_ab 166.46
+rd_pass_cut_ab 3815.38  # estimate: 117 of 124 tool runs done at the 3600 s timeout in CI run 46977865974 (2026-12-02, baf676dc3)
+rd_pass_cut_repeat_ab 196.13  # estimate: 73.33 x 2.67, the growth of this suite's rd_replay_tool tests measured in CI run 46977865974 (2026-12-02, baf676dc3) (not reached there)
+rd_pass_cut_syncval_narrow_off 392.27  # estimate: 146.66 x 2.67, the growth of this suite's rd_replay_tool tests measured in CI run 46977865974 (2026-12-02, baf676dc3) (not reached there)
+rd_pass_cut_syncval_narrow_on 392.27  # estimate: 146.66 x 2.67, the growth of this suite's rd_replay_tool tests measured in CI run 46977865974 (2026-12-02, baf676dc3) (not reached there)
+rd_pass_cut_syncval_wide_off 392.27  # estimate: 146.66 x 2.67, the growth of this suite's rd_replay_tool tests measured in CI run 46977865974 (2026-12-02, baf676dc3) (not reached there)
+rd_pass_cut_syncval_wide_on 392.27  # estimate: 146.66 x 2.67, the growth of this suite's rd_replay_tool tests measured in CI run 46977865974 (2026-12-02, baf676dc3) (not reached there)
+rd_pass_objects_ab 552.95  # estimate: 166.46 x 3.32, the growth of this suite's rd_replay_tool tests measured in CI run 46977865974 (2026-12-02, baf676dc3) (not reached there)
 rd_passring 0.00
 rd_paste_spec 0.01
-rd_paste_spec_ab 310.88
-rd_paste_spec_gl 130.94
-rd_paste_spec_sabotage 200.63
+rd_paste_spec_ab 847.04
+rd_paste_spec_gl 434.96  # estimate: 130.94 x 3.32, the growth of this suite's rd_replay_tool tests measured in CI run 46977865974 (2026-12-02, baf676dc3) (not reached there)
+rd_paste_spec_sabotage 666.46  # estimate: 200.63 x 3.32, the growth of this suite's rd_replay_tool tests measured in CI run 46977865974 (2026-12-02, baf676dc3) (not reached there)
 rd_perf 74.77
 rd_perf_attachment 70.72
 rd_perf_attachment_gl 41.16
@@ -740,66 +845,62 @@ rd_perf_vk11 45.65
 rd_perf_vk11s 65.18
 rd_perf_where 0.00  # estimate: a CPU unit test of one or two pure files, like perf_secs (run by hand here, well under 0.01 s; not run under CI yet)
 rd_pipe_finish 0.00
-rd_pixel 278.50
+rd_pixel 446.16
 rd_pixel_attachment 229.34
 rd_pixel_attachment_gl 177.79
 rd_pixel_compute 201.47
-rd_pixel_fixed 259.25
+rd_pixel_fixed 187.36
 rd_pixel_fixed_gl 336.23
-rd_pixel_gl 393.22
+rd_pixel_gl 447.23
 rd_pixel_mali 178.23
 rd_pixel_minlimits 198.08
-rd_pixel_nodual 426.64
+rd_pixel_nodual 308.29
 rd_pixel_nodual_gl 256.50
-rd_pixel_static 356.36
+rd_pixel_static 383.97
 rd_pixel_storage 223.63
-rd_pixel_storage_gl 538.12
+rd_pixel_storage_gl 666.32
 rd_pixel_stores 208.69
 rd_pixel_targets 171.18
-rd_pixel_uber 246.95
+rd_pixel_uber 206.69
 rd_pixel_vk10 235.20
 rd_pixel_vk10_nod32f 261.96
-rd_pixel_vk11 336.24
+rd_pixel_vk11 258.38
 rd_pixel_vk11_subpass 258.87
 rd_pixel_vk11ext 217.42
 rd_pixel_vk11s 229.03
 rd_plain_camera 0.00  # estimate: 0.0 s local (merge-wt_CAMPLAIN-20261116T233336Z.lvp.log) x 1.35
-rd_plain_camera_ab 190.04  # estimate: 140.5 s local (merge-wt_CAMPLAIN-20261116T233336Z.lvp.log) x 1.35
+rd_plain_camera_ab 508.29  # estimate: 190.04 x 2.67, the growth of this suite's rd_replay_tool tests measured in CI run 46977865974 (2026-12-02, baf676dc3) (not reached there)
+rd_plain_cost 40.12  # estimate: 15.00 x 2.67, the growth of this suite's rd_replay_tool tests measured in CI run 46977865974 (2026-12-02, baf676dc3) (not reached there)
+rd_plain_draw_ab 95.35  # estimate: 35.65 x 2.67, the growth of this suite's rd_replay_tool tests measured in CI run 46977865974 (2026-12-02, baf676dc3) (not reached there)
 rd_plain_eval 0.01  # estimate: a CPU unit test of the evaluator over hand and random vectors, like rd_vu_zero (not run here)
-rd_plain_eval_ab 35.65  # estimate: eight fixture replays of two pictures, 1.6 x the five-fixture estimate (22.28; the merge check measured 6.74 s for five on lavapipe)
-rd_plain_draw_ab 35.65  # estimate: sixteen single replays of eight fixtures with --pass-dump, as rd_plain_eval_ab eight of two pictures (not run here)
-rd_native_ab 270.94  # estimate: eleven runs of ten fixtures (fx-mali-17008 under both blend modes), two runs each with --pass-dump and --present (a second replay), four --keys pairs (up to six gathering replays each) two twice pairs (ICO_RD_NATIVE_TWICE=1) and two splitexact pairs (ICO_RD_NATIVE_SPLIT_EXACT=1), and about ten more where a fixture has a wide pixel within the gate (its bisection; not run here)
-rd_native_modes 236.31  # estimate: twenty-nine comparisons (three of them under GS state as shader data), two runs each with --pass-dump and --present (an in-between picture or a tick before first: a second replay; not run here)
-rd_native_proof 0.05  # estimate: a CPU unit test of the region proof over hand and 20,000 random boxes, like rd_plain_eval (not run here)
-rd_native_selftest 95.34  # estimate: thirteen runs of one fixture with the game's start-up self-tests (forced, forced without dual-source blending, held, the skin check on twice, the sabotage, the loss ladder, twice in both blend modes) or --keys (both blend modes; not run here); the two since VTXSHARE (share-off, share-sabotage) and its third native replay in each check: 73.34 x 13 / 11 x 1.1
-rd_native_share_ab 135.47  # estimate: rd_native_ab x 0.5 (VTXSHARE, never run: 32 replays with --pass-dump, four fixtures under both blend modes and with and without the merge, against about 60 for rd_native_ab)
-rd_native_vtxpos_ab 101.60  # estimate: rd_native_share_ab x 0.75 (VTXPOS, never run: 24 replays with --pass-dump, three fixtures under both blend modes and with and without the merge, against its 32)
-rd_native_vtxpos_sabotage 8.47  # estimate: rd_native_share_ab / 16 (VTXPOS, never run: two replays with --pass-dump of one fixture)
-rd_native_vtxpos_selftest 22.00  # estimate: rd_native_selftest x 3 / 13 (VTXPOS, never run: three of its runs with the game's start-up self-tests)
-rd_plain_cost 15.00  # estimate: three capture replays and 150 single-threaded passes over their prelit commands (not run here)
+rd_plain_eval_ab 95.35  # estimate: 35.65 x 2.67, the growth of this suite's rd_replay_tool tests measured in CI run 46977865974 (2026-12-02, baf676dc3) (not reached there)
 rd_png_mem 0.01
+rd_post_cost_ab 246.07  # estimate: 92.00 x 2.67, the growth of this suite's rd_replay_tool tests measured in CI run 46977865974 (2026-12-02, baf676dc3) (not reached there)
+rd_post_lean 0.20  # estimate: a CPU unit test with exhaustive float loops (9.4 M cases; not run here under this suite)
+rd_post_lean_ab 1226.78
+rd_post_lean_sabotage 674.07
 rd_present 173.84
 rd_present_attachment 163.13
-rd_present_attachment_gl 422.88
+rd_present_attachment_gl 520.52
 rd_present_depth_copy 211.34
-rd_present_depth_copy_gl 349.91
+rd_present_depth_copy_gl 411.04
 rd_present_fixed 149.02
-rd_present_fixed_gl 347.12
-rd_present_gl 367.65
+rd_present_fixed_gl 671.88
+rd_present_gl 499.52
 rd_present_mali 158.57
 rd_present_minlimits 159.95
 rd_present_nodual 215.98
-rd_present_nodual_gl 448.85
+rd_present_nodual_gl 689.38
 rd_present_scene 0.17
-rd_present_scene_ab 362.38
-rd_present_scene_edges 16.20  # estimate: 12 s local (PRERC2: four presents of two phone fixtures at 2364x1080, as rd_replay_tool_prerotate's phone runs) x 1.35
+rd_present_scene_ab 1128.86
+rd_present_scene_edges 43.33  # estimate: 16.20 x 2.67, the growth of this suite's rd_replay_tool tests measured in CI run 46977865974 (2026-12-02, baf676dc3) (not reached there)
 rd_present_storage 190.86
-rd_present_storage_gl 426.20
+rd_present_storage_gl 599.42
 rd_present_vk10 268.40
 rd_present_vk10_nod32f 234.54
 rd_present_vk11 155.22
 rd_present_vk11ext 177.24
-rd_present_vk11s 264.86
+rd_present_vk11s 193.22
 rd_ratecard_end 12.60  # estimate: rd_vuprepass_selftest_nodiscard x 3 runs, the card not measured (not run here)
 rd_ratecard_lavapipe 14.70  # estimate: as rd_ratecard_mali without the twins (not run here)
 rd_ratecard_mali 16.80  # estimate: rd_vuprepass_selftest_nodiscard x 2 runs + the card on lavapipe (about 2x more; not run here)
@@ -813,133 +914,74 @@ rd_raw_vk10 4.19
 rd_raw_vk11 3.36
 rd_raw_vk11s 5.50
 rd_reduce_hw 0.01  # estimate: a CPU unit test, like rd_reduce_spec (not run here)
-rd_reduce_hw_ab 582.90  # estimate: rd_reduce_spec_ab x 2.5 (56 replays at up to 2364x1080 against 36 at 1x; not run here)
-rd_reduce_hw_sabotage 300.94  # estimate: rd_reduce_spec_sabotage x 2 (14 replays at 2364x1080 against 12 at 1x; not run here)
-rd_mblur_spec 0.01  # estimate: a CPU unit test, like rd_reduce_hw (not run here)
-rd_mblur_spec_ab 349.74  # estimate: rd_reduce_hw_ab x 0.6 (1 fixture at 4 settings up to 3040x1440 against 7 at 4; not run here)
-rd_mblur_spec_sabotage 90.28  # estimate: rd_reduce_hw_sabotage x 0.3 (1 fixture against 7; not run here)
-rd_soft_fold 0.60  # estimate: a CPU unit test with rd__init_record_only; the blender model's sweep and the two FIX pairs over every level (33M lerps, 0.43 s at -O2 in a scratch harness of the same functions)
-rd_soft_fold_ab 489.64  # estimate: rd_soft_hw_ab x 1.2 (the same 3 fixtures at 4 settings, png_level_diff.py on the folded targets; not run here)
-rd_soft_fold_drift 451.41  # estimate: rd_soft_hw_sabotage x 1.5 (2 fixtures, 2 arms of 12 replays at 3040x1440; not run here)
-rd_soft_fold_gl 171.37  # estimate: rd_soft_fold_ab x 0.35 (the 3 fixtures at 1 setting of 4 on llvmpipe; not run here)
-rd_soft_fold_sabotage 300.94  # estimate: rd_soft_hw_sabotage x 1.0 (the same 3 fixtures at 2 settings; not run here)
-rd_soft_hw 0.01  # estimate: a CPU unit test, like rd_reduce_hw (not run here)
-rd_soft_hw_ab 408.03  # estimate: rd_reduce_hw_ab x 0.7 (3 fixtures, one at 48:9, at 4 settings up to 3040x1440 against 7 at 4; check 1 measured 233.5 s for 5 on the int build; not run here)
-rd_soft_hw_sabotage 300.94  # estimate: rd_reduce_hw_sabotage x 1.0 (12 replays at 3040x1440 against 14 at 2364x1080; check 1 measured 78.0 s for 5 at 1 on the int build; not run here)
-rd_flat_hw 0.01  # estimate: a CPU unit test, like rd_soft_hw (not run here)
-rd_flat_hw_ab 408.03  # estimate: rd_soft_hw_ab x 1.0 (3 fixtures at 4 settings, 2 arms each, against 3 at 4; not run here)
-rd_flat_hw_sabotage 300.94  # estimate: rd_soft_hw_sabotage x 1.0 (3 fixtures at 2 settings against 3; not run here)
-rd_mask_spec 0.01  # estimate: a CPU unit test, like rd_soft_hw (not run here)
-rd_mask_spec_ab 200.63  # estimate: rd_soft_hw_sabotage x 2/3 (2 fixtures at 2 settings, 2 arms each, against 3 at 2; not run here)
-rd_mask_spec_sabotage 200.63  # estimate: rd_soft_hw_sabotage x 2/3 (2 fixtures at 2 settings against 3; not run here)
-rd_a1x_hw 0.01  # estimate: a CPU unit test, like rd_soft_hw (not run here)
-rd_a1x_hw_ab 408.03  # estimate: rd_soft_hw_ab x 1.0 (the same 3 fixtures at 4 settings; not run here)
-rd_a1x_hw_sabotage 300.94  # estimate: rd_soft_hw_sabotage x 1.0 (3 fixtures at 2 settings; not run here)
-rd_fx_plain 0.01  # estimate: a CPU unit test, like rd_soft_hw (not run here)
-rd_fx_blend 0.01  # estimate: rd_fx_plain x 1.0 (3 fixtures; not run here)
-rd_fx_box 0.01  # estimate: a CPU unit test, like rd_fx_blend (not run here)
-rd_fx_plain_ab 408.03  # estimate: rd_soft_hw_ab x 1.0 (3 fixtures at 4 settings; not run here)
-rd_fx_blend_ab 408.03  # estimate: rd_fx_plain_ab x 1.0 (3 fixtures, the same settings; not run here)
-rd_fx_box_ab 408.03  # estimate: rd_fx_blend_ab x 1.0 (3 fixtures, the same settings; not run here)
-rd_fx_plain_sabotage 300.94  # estimate: rd_soft_hw_sabotage x 1.0 (3 fixtures at 2 settings; not run here)
-rd_fx_blend_sabotage 300.94  # estimate: rd_fx_plain_sabotage x 1.0 (3 fixtures, the same settings; not run here)
-rd_fx_box_sabotage 300.94  # estimate: rd_fx_blend_sabotage x 1.0 (3 fixtures, the same settings; not run here)
-rd_fx_straight 0.01  # estimate: a CPU unit test, like rd_fx_box (not run here)
-rd_fx_straight_ab 680.05  # estimate: rd_fx_blend_ab x 1.67 (5 fixtures against 3, four settings; not run here)
-rd_fx_straight_sabotage 501.57  # estimate: rd_fx_blend_sabotage x 1.67 (5 fixtures against 3, two settings; not run here)
-rd_crack_straight 0.01  # estimate: a CPU unit test, like rd_fx_straight (not run here)
-rd_crack_straight_ab 407.56  # estimate: rd_crack_work_ab x 0.6 (4 fixtures at 3 settings against 5 at 4; not run here)
-rd_crack_straight_sabotage 135.85  # estimate: rd_crack_work_ab x 0.2 (4 fixtures at 1 setting; not run here)
-rd_fog_straight 0.01  # estimate: a CPU unit test, like rd_fog_early (not run here)
-rd_fog_straight_ab 578.04  # estimate: rd_fog_early_ab x 0.6 (4 fixtures at 3 settings against 5 at 4; not run here); MALI1: 4 settings where 3, x 1.33; HF7: ndlocal, one fixture at a fifth setting, x 17/16
-rd_fog_straight_sabotage 272.02  # estimate: rd_fog_early_ab x 0.2 (4 fixtures at 1 setting; not run here); MALI1: 2 settings where 1, x 2
-rd_sprite_straight 0.01  # estimate: a CPU unit test, like rd_fx_straight (not run here)
-rd_sprite_straight_ab 680.05  # estimate: rd_fx_straight_ab x 1.0 (4 fixtures against 5, five settings against four; not run here)
-rd_sprite_straight_sabotage 401.26  # estimate: rd_fx_straight_sabotage x 0.8 (4 fixtures against 5, two settings; not run here)
-rd_glow_straight 0.01  # estimate: a CPU unit test, like rd_fx_straight (not run here)
-rd_glow_straight_ab 544.04  # estimate: rd_fx_straight_ab x 0.8 (4 fixtures against 5, the same settings; not run here)
-rd_glow_straight_sabotage 401.26  # estimate: rd_fx_straight_sabotage x 0.8 (4 fixtures against 5; not run here)
-rd_fog_early 0.01  # estimate: a CPU unit test, like rd_soft_hw (not run here)
-rd_fog_early_ab 680.05  # estimate: rd_soft_hw_ab x 5/3 (5 fixtures, one at 48:9, at 4 settings up to 3040x1440 against 3; not run here)
-rd_fog_early_sabotage 501.57  # estimate: rd_soft_hw_sabotage x 5/3 (5 fixtures at 2 settings against 3; not run here)
-rd_turn_all 0.01  # estimate: a CPU unit test, like rd_fog_early (not run here)
-rd_turn_all_ab 52.33  # estimate: rd_turn_fold_ab x 0.26 (36 runs against about 138; not run here)
-rd_turn_all_sabotage 12.08  # estimate: rd_turn_fold_ab x 0.06 (8 runs; not run here)
-rd_mblur_pass 2.00  # estimate: a CPU unit test of about 25 million blender model evaluations and a 300-picture loop (not run here)
-rd_mblur_pass_ab 524.61  # estimate: rd_mblur_spec_ab x 1.5 (3 fixtures: 6 runs at 3040x1440 and 6 runs of 300 pictures at 1x against 8 runs; not run here)
-rd_mblur_pass_sabotage 270.84  # estimate: rd_mblur_spec_sabotage x 3 (3 fixtures against 1; not run here)
-rd_aura_move 2.00  # estimate: rd_mblur_pass (about 25 million blender model evaluations and a 12-picture loop; not run here)
-rd_aura_move_ab 489.63  # estimate: the line before x 4/3 (4 fixtures for 3: fx-adreno added; not run here)
-rd_aura_move_sabotage 361.11  # estimate: rd_mblur_pass_sabotage x 4/3 (4 fixtures at the Pixel 4 XL setting; not run here)
-rd_mblur_local 0.01  # estimate: a CPU unit test, like rd_mblur_spec (not run here)
-rd_mblur_local_ab 349.74  # estimate: rd_mblur_spec_ab x 1.0 (2 fixtures at 2 settings, 2 arms each, against 1 at 4; not run here)
-rd_mblur_local_sabotage 174.87  # estimate: rd_mblur_spec_ab x 0.5 (2 fixtures at the phone setting; not run here)
+rd_reduce_hw_ab 2403.55
+rd_reduce_hw_sabotage 804.92  # estimate: 300.94 x 2.67, the growth of this suite's rd_replay_tool tests measured in CI run 46977865974 (2026-12-02, baf676dc3) (not reached there)
 rd_reduce_spec 0.01  # estimate: a CPU unit test, like rd_paste_spec (not run here)
-rd_reduce_spec_ab 233.16  # estimate: rd_paste_spec_ab x 0.75 (36 replays against 48; not run here)
-rd_reduce_spec_sabotage 150.47  # estimate: rd_paste_spec_sabotage x 0.75 (12 replays against 16; not run here)
-rd_const_spec 0.01  # estimate: a CPU unit test, like rd_reduce_spec (not run here)
-rd_const_spec_ab 103.63  # estimate: rd_reduce_spec_ab x 16/36 (16 replays against 36; not run here)
-rd_const_spec_sabotage 200.63  # estimate: rd_reduce_spec_sabotage x 16/12 (16 replays against 12; not run here)
-rd_alpha_drop 0.01  # estimate: a CPU unit test, like rd_const_spec (not run here)
-rd_alpha_drop_ab 191.20  # estimate: rd_onepass_comp_ab x 0.75 (24 replays; not run here)
-rd_alpha_drop_sabotage 63.73  # estimate: rd_onepass_comp_sabotage x 0.5 (8 replays; not run here)
-rd_fog_one 0.01  # estimate: a CPU unit test, like rd_const_spec (not run here)
-rd_fog_one_ab 262.31  # estimate: rd_mblur_spec_ab x 0.75 (6 replays at 3040x1440 with the game self-tests against 8; not run here)
-rd_fog_one_sabotage 262.31  # estimate: rd_mblur_spec_ab x 0.75 (6 replays at 3040x1440 with the game self-tests against 8; not run here)
-rd_region_camera_ab 203.33
-rd_region_stats 61.16
-rd_replay_tool 0.44
-rd_replay_tool_crack 0.94
-rd_replay_tool_downsample 0.95
-rd_replay_tool_fsr1 0.97
-rd_replay_tool_fsr3 2.72
-rd_replay_tool_fsr3_dump 5.95
-rd_replay_tool_fsr3_fp16 3.39
-rd_replay_tool_fsr3_keep 4.45
-rd_replay_tool_glow_hold 48.73
-rd_replay_tool_glow_hold_wide 60.24
-rd_replay_tool_jitter 9.81
-rd_replay_tool_keys 0.01
-rd_replay_tool_list 0.02
-rd_replay_tool_loss_bisect 3.63
-rd_replay_tool_mirror_floor 1.83
-rd_replay_tool_pass_dump 1.34
-rd_replay_tool_pass_merge 2.83
-rd_replay_tool_pass_split 0.95
-rd_replay_tool_prerotate 21.92
-rd_replay_tool_ripple 15.04
-rd_replay_tool_ripple_436 9.78
-rd_replay_tool_ripple_436_1x 2.06
-rd_replay_tool_ripple_436_1x_ps2 1.53
-rd_replay_tool_ripple_436_ps2 8.08
-rd_replay_tool_ripple_447 7.47
-rd_replay_tool_save_blended 33.34
-rd_replay_tool_save_blended_163 26.80
-rd_replay_tool_snap_swap 8.98
-rd_replay_tool_still 9.60
-rd_replay_tool_traffic_stats 0.47
-rd_replay_tool_upscale_keep 3.34
-rd_replay_tool_upscale_test 1.61
-rd_replay_tool_velocity 3.57
-rd_scope_ab 30.42
-rd_scope_ab_tiler 28.86
+rd_reduce_spec_ab 623.63  # estimate: 233.16 x 2.67, the growth of this suite's rd_replay_tool tests measured in CI run 46977865974 (2026-12-02, baf676dc3) (not reached there)
+rd_reduce_spec_sabotage 402.46  # estimate: 150.47 x 2.67, the growth of this suite's rd_replay_tool tests measured in CI run 46977865974 (2026-12-02, baf676dc3) (not reached there)
+rd_region_camera_ab 675.43  # estimate: 203.33 x 3.32, the growth of this suite's rd_replay_tool tests measured in CI run 46977865974 (2026-12-02, baf676dc3) (not reached there)
+rd_region_stats 203.16  # estimate: 61.16 x 3.32, the growth of this suite's rd_replay_tool tests measured in CI run 46977865974 (2026-12-02, baf676dc3) (not reached there)
+rd_release_mali_gate 4864.68
+rd_replay_tool 17.46  # estimate: its linux-x64-window time 13.43 x 1.3 in CI run 46977865974 (2026-12-02, baf676dc3) (not reached here; 0.44 x 3.32 is less)
+rd_replay_tool_crack 16.46  # estimate: its linux-x64-window time 12.66 x 1.3 in CI run 46977865974 (2026-12-02, baf676dc3) (not reached here; 0.94 x 3.32 is less)
+rd_replay_tool_downsample 18.92  # estimate: its linux-x64-window time 14.55 x 1.3 in CI run 46977865974 (2026-12-02, baf676dc3) (not reached here; 0.95 x 3.32 is less)
+rd_replay_tool_fsr1 18.80  # estimate: its linux-x64-window time 14.46 x 1.3 in CI run 46977865974 (2026-12-02, baf676dc3) (not reached here; 0.97 x 3.32 is less)
+rd_replay_tool_fsr3 26.17  # estimate: its linux-x64-window time 20.13 x 1.3 in CI run 46977865974 (2026-12-02, baf676dc3) (not reached here; 2.72 x 3.32 is less)
+rd_replay_tool_fsr3_dump 74.56  # estimate: its linux-x64-window time 57.35 x 1.3 in CI run 46977865974 (2026-12-02, baf676dc3) (not reached here; 5.95 x 3.32 is less)
+rd_replay_tool_fsr3_fp16 24.77  # estimate: its linux-x64-window time 19.05 x 1.3 in CI run 46977865974 (2026-12-02, baf676dc3) (not reached here; 3.39 x 3.32 is less)
+rd_replay_tool_fsr3_keep 29.29  # estimate: its linux-x64-window time 22.53 x 1.3 in CI run 46977865974 (2026-12-02, baf676dc3) (not reached here; 4.45 x 3.32 is less)
+rd_replay_tool_glow_hold 161.87  # estimate: 48.73 x 3.32, the growth of this suite's rd_replay_tool tests measured in CI run 46977865974 (2026-12-02, baf676dc3) (not reached there)
+rd_replay_tool_glow_hold_wide 200.11  # estimate: 60.24 x 3.32, the growth of this suite's rd_replay_tool tests measured in CI run 46977865974 (2026-12-02, baf676dc3) (not reached there)
+rd_replay_tool_jitter 303.94  # estimate: its linux-x64-window time 233.80 x 1.3 in CI run 46977865974 (2026-12-02, baf676dc3) (not reached here; 9.81 x 3.32 is less)
+rd_replay_tool_keys 0.03  # estimate: 0.01 x 3.32, the growth of this suite's rd_replay_tool tests measured in CI run 46977865974 (2026-12-02, baf676dc3) (not reached there)
+rd_replay_tool_list 0.07  # estimate: 0.02 x 3.32, the growth of this suite's rd_replay_tool tests measured in CI run 46977865974 (2026-12-02, baf676dc3) (not reached there)
+rd_replay_tool_loss_bisect 210.13  # estimate: its linux-x64-window time 161.64 x 1.3 in CI run 46977865974 (2026-12-02, baf676dc3) (not reached here; 3.63 x 3.32 is less)
+rd_replay_tool_mirror_floor 6.08  # estimate: 1.83 x 3.32, the growth of this suite's rd_replay_tool tests measured in CI run 46977865974 (2026-12-02, baf676dc3) (not reached there)
+rd_replay_tool_pass_dump 66.53  # estimate: its linux-x64-window time 51.18 x 1.3 in CI run 46977865974 (2026-12-02, baf676dc3) (not reached here; 1.34 x 3.32 is less)
+rd_replay_tool_pass_merge 74.97  # estimate: its linux-x64-window time 57.67 x 1.3 in CI run 46977865974 (2026-12-02, baf676dc3) (not reached here; 2.83 x 3.32 is less)
+rd_replay_tool_pass_split 34.62  # estimate: its linux-x64-window time 26.63 x 1.3 in CI run 46977865974 (2026-12-02, baf676dc3) (not reached here; 0.95 x 3.32 is less)
+rd_replay_tool_prerotate 72.81  # estimate: 21.92 x 3.32, the growth of this suite's rd_replay_tool tests measured in CI run 46977865974 (2026-12-02, baf676dc3) (not reached there)
+rd_replay_tool_ripple 49.96  # estimate: 15.04 x 3.32, the growth of this suite's rd_replay_tool tests measured in CI run 46977865974 (2026-12-02, baf676dc3) (not reached there)
+rd_replay_tool_ripple_436 32.49  # estimate: 9.78 x 3.32, the growth of this suite's rd_replay_tool tests measured in CI run 46977865974 (2026-12-02, baf676dc3) (not reached there)
+rd_replay_tool_ripple_436_1x 6.84  # estimate: 2.06 x 3.32, the growth of this suite's rd_replay_tool tests measured in CI run 46977865974 (2026-12-02, baf676dc3) (not reached there)
+rd_replay_tool_ripple_436_1x_ps2 5.08  # estimate: 1.53 x 3.32, the growth of this suite's rd_replay_tool tests measured in CI run 46977865974 (2026-12-02, baf676dc3) (not reached there)
+rd_replay_tool_ripple_436_ps2 26.84  # estimate: 8.08 x 3.32, the growth of this suite's rd_replay_tool tests measured in CI run 46977865974 (2026-12-02, baf676dc3) (not reached there)
+rd_replay_tool_ripple_447 24.81  # estimate: 7.47 x 3.32, the growth of this suite's rd_replay_tool tests measured in CI run 46977865974 (2026-12-02, baf676dc3) (not reached there)
+rd_replay_tool_save_blended 110.75  # estimate: 33.34 x 3.32, the growth of this suite's rd_replay_tool tests measured in CI run 46977865974 (2026-12-02, baf676dc3) (not reached there)
+rd_replay_tool_save_blended_163 89.03  # estimate: 26.80 x 3.32, the growth of this suite's rd_replay_tool tests measured in CI run 46977865974 (2026-12-02, baf676dc3) (not reached there)
+rd_replay_tool_snap_swap 233.60  # estimate: its linux-x64-window time 179.69 x 1.3 in CI run 46977865974 (2026-12-02, baf676dc3) (not reached here; 8.98 x 3.32 is less)
+rd_replay_tool_still 31.89  # estimate: 9.60 x 3.32, the growth of this suite's rd_replay_tool tests measured in CI run 46977865974 (2026-12-02, baf676dc3) (not reached there)
+rd_replay_tool_traffic_stats 16.30  # estimate: its linux-x64-window time 12.54 x 1.3 in CI run 46977865974 (2026-12-02, baf676dc3) (not reached here; 0.47 x 3.32 is less)
+rd_replay_tool_upscale_keep 23.84  # estimate: its linux-x64-window time 18.34 x 1.3 in CI run 46977865974 (2026-12-02, baf676dc3) (not reached here; 3.34 x 3.32 is less)
+rd_replay_tool_upscale_test 22.62  # estimate: its linux-x64-window time 17.40 x 1.3 in CI run 46977865974 (2026-12-02, baf676dc3) (not reached here; 1.61 x 3.32 is less)
+rd_replay_tool_velocity 142.94  # estimate: its linux-x64-window time 109.95 x 1.3 in CI run 46977865974 (2026-12-02, baf676dc3) (not reached here; 3.57 x 3.32 is less)
+rd_scope_ab 101.05  # estimate: 30.42 x 3.32, the growth of this suite's rd_replay_tool tests measured in CI run 46977865974 (2026-12-02, baf676dc3) (not reached there)
+rd_scope_ab_tiler 95.87  # estimate: 28.86 x 3.32, the growth of this suite's rd_replay_tool tests measured in CI run 46977865974 (2026-12-02, baf676dc3) (not reached there)
 rd_set_resume 2.79
 rd_shadow 95.28
 rd_shadow_box 0.00
-rd_shadow_box_ab 124.34
-rd_shadow_box_ab_gl 11.69
-rd_shadow_count_check 6.06  # estimate: 4.5 s local (merge-wt_SRCOUNT-20261116T191241Z.lvp.log) x 1.35
-rd_shadow_count_check_sabotage 5.98  # estimate: 4.4 s local (merge-wt_SRCOUNT-20261116T191241Z.lvp.log) x 1.35
+rd_shadow_box_ab 413.04  # estimate: 124.34 x 3.32, the growth of this suite's rd_replay_tool tests measured in CI run 46977865974 (2026-12-02, baf676dc3) (not reached there)
+rd_shadow_box_ab_gl 38.83  # estimate: 11.69 x 3.32, the growth of this suite's rd_replay_tool tests measured in CI run 46977865974 (2026-12-02, baf676dc3) (not reached there)
+rd_shadow_clip_ab 199.53  # estimate: 74.60 x 2.67, the growth of this suite's rd_replay_tool tests measured in CI run 46977865974 (2026-12-02, baf676dc3) (not reached there)
+rd_shadow_clip_sabotage 99.77  # estimate: 37.30 x 2.67, the growth of this suite's rd_replay_tool tests measured in CI run 46977865974 (2026-12-02, baf676dc3) (not reached there)
+rd_shadow_count_check 16.21  # estimate: 6.06 x 2.67, the growth of this suite's rd_replay_tool tests measured in CI run 46977865974 (2026-12-02, baf676dc3) (not reached there)
+rd_shadow_count_check_sabotage 15.99  # estimate: 5.98 x 2.67, the growth of this suite's rd_replay_tool tests measured in CI run 46977865974 (2026-12-02, baf676dc3) (not reached there)
 rd_shadow_edges 1.74
 rd_shadow_edges_gl 3.28
 rd_shadow_fine 0.19
-rd_shadow_fine_ab 1209.99
-rd_shadow_fine_ab_gl 546.78
+rd_shadow_fine_ab 4019.38  # estimate: 1209.99 x 3.32, the growth of this suite's rd_replay_tool tests measured in CI run 46977865974 (2026-12-02, baf676dc3) (not reached there)
+rd_shadow_fine_ab_gl 3678.83
 rd_shadow_gl 98.77
 rd_shadow_mali 101.88
-rd_shadow_merge_ab 109.18
+rd_shadow_merge_ab 362.68  # estimate: 109.18 x 3.32, the growth of this suite's rd_replay_tool tests measured in CI run 46977865974 (2026-12-02, baf676dc3) (not reached there)
 rd_shadow_nodual 118.03
 rd_shadow_nodual_gl 105.73
+rd_shadow_rects 0.50  # estimate: SHADOW9, never run: 600 random grids' bands and texels at four scales, 20000 maps
+rd_shadow_rects_ab 287.15  # estimate: 107.36 x 2.67, the growth of this suite's rd_replay_tool tests measured in CI run 46977865974 (2026-12-02, baf676dc3) (not reached there)
+rd_shadow_rects_ab_sabotage 287.15  # estimate: 107.36 x 2.67, the growth of this suite's rd_replay_tool tests measured in CI run 46977865974 (2026-12-02, baf676dc3) (not reached there)
+rd_shadow_rects_sabotage 3.91  # estimate: SHADOW9, never run: rd_snap_tile_sabotage's
+rd_shadow_rects_selftest 7.82  # estimate: SHADOW9, never run: rd_snap_tile_selftest's (the start-up self-test, then six frames)
+rd_shadow_rects_selftest_stencil 7.82  # estimate: SHADOW9, never run: rd_shadow_rects_selftest's
 rd_shadow_selftest 5.02
 rd_shadow_selftest_cropped 1.93
 rd_shadow_selftest_cropped_gl 2.11
@@ -948,52 +990,76 @@ rd_shadow_selftest_sabotage 4.98
 rd_shadow_selftest_sabotage_gl 3.65
 rd_shadow_selftest_wide 3.81
 rd_shadow_selftest_wide_gl 3.84
-rd_shadow_skip_ab 806.67  # estimate: rd_shadow_fine_ab x 0.67 (seven fixtures at two of its settings, four arms on the whole and the cut frame; not run here)
-rd_shadow_uncap_ab 242.00  # estimate: rd_shadow_fine_ab x 0.2 (one fixture at two settings, three runs each up to 3040x1440 with the levels at 7 x 5, and one bench run of the candidates; not run here)
-rd_shadow_skip_sabotage 302.50  # estimate: rd_shadow_skip_ab x 0.375 (three arms on the cut frame alone; not run here)
+rd_shadow_skip_ab 3961.02
+rd_shadow_skip_sabotage 809.09  # estimate: 302.50 x 2.67, the growth of this suite's rd_replay_tool tests measured in CI run 46977865974 (2026-12-02, baf676dc3) (not reached there)
 rd_shadow_tile 1.65
-rd_shadow_tile_ab 498.35
+rd_shadow_tile_ab 1555.70
 rd_shadow_tile_selftest 3.91
+rd_shadow_uncap_ab 647.27  # estimate: 242.00 x 2.67, the growth of this suite's rd_replay_tool tests measured in CI run 46977865974 (2026-12-02, baf676dc3) (not reached there)
 rd_shadow_vk10 119.75
 rd_shadow_vk11 95.51
 rd_shadow_vk11s 104.73
 rd_shape 0.01  # estimate: 0.0 s local (CRASHLOG, by hand), CPU only like rd_loss_pick
 rd_sheet_bake 29.41
-rd_sideband_ab 63.57
-rd_sideband_cards 91.86
+rd_sideband_ab 211.17  # estimate: 63.57 x 3.32, the growth of this suite's rd_replay_tool tests measured in CI run 46977865974 (2026-12-02, baf676dc3) (not reached there)
+rd_sideband_cards 305.14  # estimate: 91.86 x 3.32, the growth of this suite's rd_replay_tool tests measured in CI run 46977865974 (2026-12-02, baf676dc3) (not reached there)
 rd_smallcuts 0.04
+rd_snap_tile 0.50  # estimate: SHADOW8, never run: a CPU gate and 4000 maps of the quads' arithmetic
+rd_snap_tile_ab 287.15  # estimate: 107.36 x 2.67, the growth of this suite's rd_replay_tool tests measured in CI run 46977865974 (2026-12-02, baf676dc3) (not reached there)
+rd_snap_tile_ab_sabotage 287.15  # estimate: 107.36 x 2.67, the growth of this suite's rd_replay_tool tests measured in CI run 46977865974 (2026-12-02, baf676dc3) (not reached there)
+rd_snap_tile_sabotage 3.91  # estimate: SHADOW8, never run: rd_shadow_tile_selftest's
+rd_snap_tile_selftest 7.82  # estimate: SHADOW8, never run: rd_shadow_tile_selftest's x 2 (the start-up self-test, then six frames)
+rd_soft_fold 0.60  # estimate: a CPU unit test with rd__init_record_only; the blender model's sweep and the two FIX pairs over every level (33M lerps, 0.43 s at -O2 in a scratch harness of the same functions)
+rd_soft_fold_ab 1096.73
+rd_soft_fold_drift 203.45
+rd_soft_fold_gl 458.36  # estimate: 171.37 x 2.67, the growth of this suite's rd_replay_tool tests measured in CI run 46977865974 (2026-12-02, baf676dc3) (not reached there)
+rd_soft_fold_sabotage 804.92  # estimate: 300.94 x 2.67, the growth of this suite's rd_replay_tool tests measured in CI run 46977865974 (2026-12-02, baf676dc3) (not reached there)
+rd_soft_hw 0.01  # estimate: a CPU unit test, like rd_reduce_hw (not run here)
+rd_soft_hw_ab 1128.43
+rd_soft_hw_sabotage 804.92  # estimate: 300.94 x 2.67, the growth of this suite's rd_replay_tool tests measured in CI run 46977865974 (2026-12-02, baf676dc3) (not reached there)
+rd_sprite_straight 0.01  # estimate: a CPU unit test, like rd_fx_straight (not run here)
+rd_sprite_straight_ab 1462.69
+rd_sprite_straight_sabotage 979.27
 rd_ssaa_shadow 21.14
 rd_ssaa_shadow_4096 15.00
+rd_start_checks 0.10  # estimate: STARTSIZE, never run: the registry without a device, its lines read back from a file
+rd_start_checks_order 123.03  # estimate: 46.00 x 2.67, the growth of this suite's rd_replay_tool tests measured in CI run 46977865974 (2026-12-02, baf676dc3) (not reached there)
 rd_state 0.07
 rd_state_gl 0.16
-rd_stencil_ab 288.97
+rd_stencil_ab 959.91  # estimate: 288.97 x 3.32, the growth of this suite's rd_replay_tool tests measured in CI run 46977865974 (2026-12-02, baf676dc3) (not reached there)
 rd_stencil_selftest 3.51
 rd_stencil_selftest_poison 4.95
 rd_still 0.01
 rd_store_plan 8.38
-rd_store_plan_ab 234.87
+rd_store_plan_ab 780.20  # estimate: 234.87 x 3.32, the growth of this suite's rd_replay_tool tests measured in CI run 46977865974 (2026-12-02, baf676dc3) (not reached there)
 rd_stream_audit 2.28
 rd_submit_order 0.06  # estimate: a CPU unit test, the submit thread on a faked GPU and clock, 0.06 s here (2200 pictures; not run on CI yet)
 rd_submit_queue 0.00
-rd_subpass_ab 113.07
+rd_subpass_ab 375.60  # estimate: 113.07 x 3.32, the growth of this suite's rd_replay_tool tests measured in CI run 46977865974 (2026-12-02, baf676dc3) (not reached there)
 rd_subpass_probe_end 4.96
 rd_subpass_probe_kept 15.91
 rd_subpass_probe_plain 10.35
 rd_subpass_probe_refused 16.86
 rd_subpass_probe_rule 0.00
 rd_subpass_probe_selftest 12.88
+rd_tail_depth 0.01  # estimate: a CPU unit test, like rd_flat_hw (L11, not run here)
+rd_tail_depth_ab 1353.62
+rd_tail_depth_sabotage 602.70
 rd_tex 119.46  # estimate: the run before plus the ahead order's nine cases (18 runs of 50 ticks at 40 ms) and the 37.5 ms case's 100 ticks with its one-at-a-time twin (8 s more), not run here
 rd_tex_gl 7.74
 rd_tex_mali 117.02  # estimate: the run before plus the ahead order's nine cases (18 runs of 50 ticks at 40 ms) and the 37.5 ms case's 100 ticks with its one-at-a-time twin (8 s more), not run here
 rd_tex_pool 0.40
-rd_thread_ab 279.65
-rd_turn_fold_ab 201.26
+rd_thread_ab 928.95  # estimate: 279.65 x 3.32, the growth of this suite's rd_replay_tool tests measured in CI run 46977865974 (2026-12-02, baf676dc3) (not reached there)
+rd_turn_all 0.01  # estimate: a CPU unit test, like rd_fog_early (not run here)
+rd_turn_all_ab 139.97  # estimate: 52.33 x 2.67, the growth of this suite's rd_replay_tool tests measured in CI run 46977865974 (2026-12-02, baf676dc3) (not reached there)
+rd_turn_all_sabotage 32.31  # estimate: 12.08 x 2.67, the growth of this suite's rd_replay_tool tests measured in CI run 46977865974 (2026-12-02, baf676dc3) (not reached there)
+rd_turn_fold_ab 668.55  # estimate: 201.26 x 3.32, the growth of this suite's rd_replay_tool tests measured in CI run 46977865974 (2026-12-02, baf676dc3) (not reached there)
 rd_upscale 20.28
 rd_upscale_gl 17.36
 rd_upscale_layer_tiler 22.25
 rd_upscale_off_mali 0.68
 rd_upscale_off_tiler 0.83
-rd_velocity 3.22
+rd_velocity 21.03
 rd_video 22.28
 rd_video_mali 0.80
 rd_video_window 23.45
@@ -1001,53 +1067,70 @@ rd_video_window_gl 21.72
 rd_vis 1.91
 rd_vis_cost 0.10  # estimate: a CPU unit test of the culler's early verdict over random draws (not run here: about rd_vis_hiz's size)
 rd_vis_hiz 0.23
-rd_vis_hiz_corpus 146.64
+rd_vis_hiz_corpus 487.11  # estimate: 146.64 x 3.32, the growth of this suite's rd_replay_tool tests measured in CI run 46977865974 (2026-12-02, baf676dc3) (not reached there)
 rd_volume_fs 0.01
-rd_volume_fs_ab 312.16
-rd_volume_fs_sabotage 119.09
+rd_volume_fs_ab 1036.94  # estimate: 312.16 x 3.32, the growth of this suite's rd_replay_tool tests measured in CI run 46977865974 (2026-12-02, baf676dc3) (not reached there)
+rd_volume_fs_sabotage 395.60  # estimate: 119.09 x 3.32, the growth of this suite's rd_replay_tool tests measured in CI run 46977865974 (2026-12-02, baf676dc3) (not reached there)
 rd_volume_fs_selftest 4.19
 rd_volume_fs_selftest_sabotage 5.37
 rd_vtx_pos 0.05  # estimate: a CPU unit test, like rd_vu_share_native (VTXPOS, not run here)
 rd_vtx_pos_off 0.05  # estimate: rd_vtx_pos (not run here)
-rd_vu_audit 55.71
-rd_vu_bones_ring_ab 135.16
-rd_vu_bones_ring_ab_prepass 195.40
+rd_vu_audit 185.06  # estimate: 55.71 x 3.32, the growth of this suite's rd_replay_tool tests measured in CI run 46977865974 (2026-12-02, baf676dc3) (not reached there)
+rd_vu_bones_ring_ab 448.98  # estimate: 135.16 x 3.32, the growth of this suite's rd_replay_tool tests measured in CI run 46977865974 (2026-12-02, baf676dc3) (not reached there)
+rd_vu_bones_ring_ab_prepass 649.09  # estimate: 195.40 x 3.32, the growth of this suite's rd_replay_tool tests measured in CI run 46977865974 (2026-12-02, baf676dc3) (not reached there)
 rd_vu_compact 0.01
-rd_vu_compact_ab 334.66
-rd_vu_compact_ab_pixel 4.11
-rd_vu_compact_play 15.00  # estimate: two --repeat 6 replays of one Mali fixture on lavapipe (not run here)
+rd_vu_compact_ab 1111.68  # estimate: 334.66 x 3.32, the growth of this suite's rd_replay_tool tests measured in CI run 46977865974 (2026-12-02, baf676dc3) (not reached there)
+rd_vu_compact_ab_pixel 193.49  # estimate: its linux-x64-window time 148.84 x 1.3 in CI run 46977865974 (2026-12-02, baf676dc3) (not reached here; 4.11 x 3.32 is less)
+rd_vu_compact_play 40.12  # estimate: 15.00 x 2.67, the growth of this suite's rd_replay_tool tests measured in CI run 46977865974 (2026-12-02, baf676dc3) (not reached there)
+rd_vu_early 0.50  # estimate: VOL7, never run: a CPU table and one file read
+rd_vu_early_ab 553.66  # estimate: 207.00 x 2.67, the growth of this suite's rd_replay_tool tests measured in CI run 46977865974 (2026-12-02, baf676dc3) (not reached there)
+rd_vu_early_sabotage 540.79
+rd_vu_early_selftest 738.21  # estimate: 276.00 x 2.67, the growth of this suite's rd_replay_tool tests measured in CI run 46977865974 (2026-12-02, baf676dc3) (not reached there)
 rd_vu_flat0 0.01
-rd_vu_flat0_ab 250.51
-rd_vu_flat0_ab_pixel 4.29
-rd_vu_flat0_gl 384.48
+rd_vu_flat0_ab 832.15  # estimate: 250.51 x 3.32, the growth of this suite's rd_replay_tool tests measured in CI run 46977865974 (2026-12-02, baf676dc3) (not reached there)
+rd_vu_flat0_ab_pixel 188.40  # estimate: its linux-x64-window time 144.92 x 1.3 in CI run 46977865974 (2026-12-02, baf676dc3) (not reached here; 4.29 x 3.32 is less)
+rd_vu_flat0_gl 1019.98
 rd_vu_frac 0.06
-rd_vu_rec_early_ab 31.25
-rd_vu_rec_early_ab_compute 36.05
-rd_vu_rec_early_ab_targets 44.90
-rd_vu_rec_size_ab 74.22
-rd_vu_rec_size_ab_mali 85.90
+rd_vu_lean 0.50  # estimate: SCENEPS, never run: a CPU table and one file read
+rd_vu_lean_ab 738.21  # estimate: 276.00 x 2.67, the growth of this suite's rd_replay_tool tests measured in CI run 46977865974 (2026-12-02, baf676dc3) (not reached there)
+rd_vu_lean_nevermade 110.73  # estimate: 41.40 x 2.67, the growth of this suite's rd_replay_tool tests measured in CI run 46977865974 (2026-12-02, baf676dc3) (not reached there)
+rd_vu_lean_order 369.10  # estimate: 138.00 x 2.67, the growth of this suite's rd_replay_tool tests measured in CI run 46977865974 (2026-12-02, baf676dc3) (not reached there)
+rd_vu_lean_sabotage 632.97
+rd_vu_lean_selftest 885.85  # estimate: 331.20 x 2.67, the growth of this suite's rd_replay_tool tests measured in CI run 46977865974 (2026-12-02, baf676dc3) (not reached there)
+rd_vu_lean_unmade 110.73  # estimate: 41.40 x 2.67, the growth of this suite's rd_replay_tool tests measured in CI run 46977865974 (2026-12-02, baf676dc3) (not reached there)
+rd_vu_pm 0.50  # estimate: FOG5, never run: a CPU table and one file read
+rd_vu_pm_ab 830.49  # estimate: 310.50 x 2.67, the growth of this suite's rd_replay_tool tests measured in CI run 46977865974 (2026-12-02, baf676dc3) (not reached there)
+rd_vu_pm_nevermade 110.73  # estimate: 41.40 x 2.67, the growth of this suite's rd_replay_tool tests measured in CI run 46977865974 (2026-12-02, baf676dc3) (not reached there)
+rd_vu_pm_sabotage 1347.72
+rd_vu_pm_selftest 990.45
+rd_vu_pm_unmade 110.73  # estimate: 41.40 x 2.67, the growth of this suite's rd_replay_tool tests measured in CI run 46977865974 (2026-12-02, baf676dc3) (not reached there)
+rd_vu_rec_early_ab 103.81  # estimate: 31.25 x 3.32, the growth of this suite's rd_replay_tool tests measured in CI run 46977865974 (2026-12-02, baf676dc3) (not reached there)
+rd_vu_rec_early_ab_compute 119.75  # estimate: 36.05 x 3.32, the growth of this suite's rd_replay_tool tests measured in CI run 46977865974 (2026-12-02, baf676dc3) (not reached there)
+rd_vu_rec_early_ab_targets 149.15  # estimate: 44.90 x 3.32, the growth of this suite's rd_replay_tool tests measured in CI run 46977865974 (2026-12-02, baf676dc3) (not reached there)
+rd_vu_rec_size_ab 246.55  # estimate: 74.22 x 3.32, the growth of this suite's rd_replay_tool tests measured in CI run 46977865974 (2026-12-02, baf676dc3) (not reached there)
+rd_vu_rec_size_ab_mali 285.35  # estimate: 85.90 x 3.32, the growth of this suite's rd_replay_tool tests measured in CI run 46977865974 (2026-12-02, baf676dc3) (not reached there)
 rd_vu_share 0.01  # estimate: a CPU unit test like rd_vu_flat0 (not run here)
+rd_vu_share_ab 111.67  # estimate: 41.75 x 2.67, the growth of this suite's rd_replay_tool tests measured in CI run 46977865974 (2026-12-02, baf676dc3) (not reached there)
+rd_vu_share_gl 128.54  # estimate: 48.06 x 2.67, the growth of this suite's rd_replay_tool tests measured in CI run 46977865974 (2026-12-02, baf676dc3) (not reached there)
 rd_vu_share_native 0.05  # estimate: a CPU unit test over 2000 random meshes, like rd_native_proof (VTXSHARE, not run here)
 rd_vu_share_native_off 0.05  # estimate: rd_vu_share_native (not run here)
-rd_vu_share_ab 41.75  # estimate: rd_vu_flat0_ab / 6 (one of its twelve fixtures, the heaviest; not run here)
-rd_vu_share_gl 48.06  # estimate: rd_vu_flat0_gl / 8 (one of its twelve fixtures, the heaviest; not run here)
 rd_vu_skin_check 2.09
-rd_vu_skin_check_123 5.19
-rd_vu_skin_check_123_attach 6.00
-rd_vu_skin_check_123_bones_ring 9.22
-rd_vu_skin_check_123_bones_ring_nan 2.41
-rd_vu_skin_check_123_c3 5.03
-rd_vu_skin_check_123_nan 2.85
-rd_vu_skin_check_123_nan_attach 5.15
-rd_vu_skin_check_123_nan_c 2.22
-rd_vu_skin_check_163 5.08
-rd_vu_skin_check_163_patched 2.09
-rd_vu_skin_check_163_probe 3.18
-rd_vu_skin_check_163_ring 3.06
-rd_vu_skin_check_ab 81.32
+rd_vu_skin_check_123 17.24  # estimate: 5.19 x 3.32, the growth of this suite's rd_replay_tool tests measured in CI run 46977865974 (2026-12-02, baf676dc3) (not reached there)
+rd_vu_skin_check_123_attach 19.93  # estimate: 6.00 x 3.32, the growth of this suite's rd_replay_tool tests measured in CI run 46977865974 (2026-12-02, baf676dc3) (not reached there)
+rd_vu_skin_check_123_bones_ring 30.63  # estimate: 9.22 x 3.32, the growth of this suite's rd_replay_tool tests measured in CI run 46977865974 (2026-12-02, baf676dc3) (not reached there)
+rd_vu_skin_check_123_bones_ring_nan 8.01  # estimate: 2.41 x 3.32, the growth of this suite's rd_replay_tool tests measured in CI run 46977865974 (2026-12-02, baf676dc3) (not reached there)
+rd_vu_skin_check_123_c3 16.71  # estimate: 5.03 x 3.32, the growth of this suite's rd_replay_tool tests measured in CI run 46977865974 (2026-12-02, baf676dc3) (not reached there)
+rd_vu_skin_check_123_nan 9.47  # estimate: 2.85 x 3.32, the growth of this suite's rd_replay_tool tests measured in CI run 46977865974 (2026-12-02, baf676dc3) (not reached there)
+rd_vu_skin_check_123_nan_attach 17.11  # estimate: 5.15 x 3.32, the growth of this suite's rd_replay_tool tests measured in CI run 46977865974 (2026-12-02, baf676dc3) (not reached there)
+rd_vu_skin_check_123_nan_c 7.37  # estimate: 2.22 x 3.32, the growth of this suite's rd_replay_tool tests measured in CI run 46977865974 (2026-12-02, baf676dc3) (not reached there)
+rd_vu_skin_check_163 16.87  # estimate: 5.08 x 3.32, the growth of this suite's rd_replay_tool tests measured in CI run 46977865974 (2026-12-02, baf676dc3) (not reached there)
+rd_vu_skin_check_163_patched 6.94  # estimate: 2.09 x 3.32, the growth of this suite's rd_replay_tool tests measured in CI run 46977865974 (2026-12-02, baf676dc3) (not reached there)
+rd_vu_skin_check_163_probe 10.56  # estimate: 3.18 x 3.32, the growth of this suite's rd_replay_tool tests measured in CI run 46977865974 (2026-12-02, baf676dc3) (not reached there)
+rd_vu_skin_check_163_ring 10.16  # estimate: 3.06 x 3.32, the growth of this suite's rd_replay_tool tests measured in CI run 46977865974 (2026-12-02, baf676dc3) (not reached there)
+rd_vu_skin_check_ab 270.13  # estimate: 81.32 x 3.32, the growth of this suite's rd_replay_tool tests measured in CI run 46977865974 (2026-12-02, baf676dc3) (not reached there)
 rd_vu_skin_check_capture 1.25
 rd_vu_skin_check_clean_phone 2.00
-rd_vu_skin_check_dump 2.31
+rd_vu_skin_check_dump 7.67  # estimate: 2.31 x 3.32, the growth of this suite's rd_replay_tool tests measured in CI run 46977865974 (2026-12-02, baf676dc3) (not reached there)
 rd_vu_skin_check_judge 0.01
 rd_vu_skin_check_probe 1.43
 rd_vu_skin_check_probe_c3 1.43
@@ -1065,21 +1148,21 @@ rd_vu_skin_check_twin_c 2.87
 rd_vu_skin_check_twin_nan 2.12
 rd_vu_skin_check_twin_record 2.01
 rd_vu_zero 0.01  # estimate: a CPU unit test with a brute-force rasteriser, like rd_vu_share (not run here)
-rd_vu_zero_ab 80.02  # estimate: rd_vu_share_ab x 10 / 6 (ten pairs a fixture to its six; not run here; x 1.15 for the Full pixel setting added to the corpus profile)
-rd_vu_zero_fault 6.96  # estimate: rd_vu_share_ab / 6 (one run a fixture; not run here)
-rd_vu_zero_gl 90.11  # estimate: rd_vu_share_gl x 1.5 (three corpus settings to its two; not run here; x 1.25 for the Full pixel setting added to the corpus profile)
-rd_vubatch_ab 71.87
-rd_vufuse_ab 278.48
-rd_vufuse_ab_pixel 11.17
-rd_vufuse_ab_pixel_uber 17.57
-rd_vufuse_ab_uber 337.42
-rd_vumerge_ab 227.75
-rd_vumerge_ab_pixel 20.66
-rd_vumerge_ab_pixel_uber 23.56
-rd_vumerge_ab_uber 229.47
-rd_vumerge_fallback 1.92
-rd_vumerge_mali 21.25
-rd_vuprepass_min_ab 38.35
+rd_vu_zero_ab 214.03  # estimate: 80.02 x 2.67, the growth of this suite's rd_replay_tool tests measured in CI run 46977865974 (2026-12-02, baf676dc3) (not reached there)
+rd_vu_zero_fault 18.62  # estimate: 6.96 x 2.67, the growth of this suite's rd_replay_tool tests measured in CI run 46977865974 (2026-12-02, baf676dc3) (not reached there)
+rd_vu_zero_gl 241.01  # estimate: 90.11 x 2.67, the growth of this suite's rd_replay_tool tests measured in CI run 46977865974 (2026-12-02, baf676dc3) (not reached there)
+rd_vubatch_ab 238.74  # estimate: 71.87 x 3.32, the growth of this suite's rd_replay_tool tests measured in CI run 46977865974 (2026-12-02, baf676dc3) (not reached there)
+rd_vufuse_ab 925.06  # estimate: 278.48 x 3.32, the growth of this suite's rd_replay_tool tests measured in CI run 46977865974 (2026-12-02, baf676dc3) (not reached there)
+rd_vufuse_ab_pixel 245.22  # estimate: its linux-x64-window time 188.63 x 1.3 in CI run 46977865974 (2026-12-02, baf676dc3) (not reached here; 11.17 x 3.32 is less)
+rd_vufuse_ab_pixel_uber 268.06  # estimate: its linux-x64-window time 206.20 x 1.3 in CI run 46977865974 (2026-12-02, baf676dc3) (not reached here; 17.57 x 3.32 is less)
+rd_vufuse_ab_uber 1120.85  # estimate: 337.42 x 3.32, the growth of this suite's rd_replay_tool tests measured in CI run 46977865974 (2026-12-02, baf676dc3) (not reached there)
+rd_vumerge_ab 756.55  # estimate: 227.75 x 3.32, the growth of this suite's rd_replay_tool tests measured in CI run 46977865974 (2026-12-02, baf676dc3) (not reached there)
+rd_vumerge_ab_pixel 495.33  # estimate: its linux-x64-window time 381.02 x 1.3 in CI run 46977865974 (2026-12-02, baf676dc3) (not reached here; 20.66 x 3.32 is less)
+rd_vumerge_ab_pixel_uber 496.69  # estimate: its linux-x64-window time 382.07 x 1.3 in CI run 46977865974 (2026-12-02, baf676dc3) (not reached here; 23.56 x 3.32 is less)
+rd_vumerge_ab_uber 762.26  # estimate: 229.47 x 3.32, the growth of this suite's rd_replay_tool tests measured in CI run 46977865974 (2026-12-02, baf676dc3) (not reached there)
+rd_vumerge_fallback 52.83  # estimate: its linux-x64-window time 40.64 x 1.3 in CI run 46977865974 (2026-12-02, baf676dc3) (not reached here; 1.92 x 3.32 is less)
+rd_vumerge_mali 70.59  # estimate: 21.25 x 3.32, the growth of this suite's rd_replay_tool tests measured in CI run 46977865974 (2026-12-02, baf676dc3) (not reached there)
+rd_vuprepass_min_ab 127.39  # estimate: 38.35 x 3.32, the growth of this suite's rd_replay_tool tests measured in CI run 46977865974 (2026-12-02, baf676dc3) (not reached there)
 rd_vuprepass_selftest 1.41
 rd_vuprepass_selftest_attempts_lost 6.51  # estimate: as a check-not-run start (the attempts' self-tests skipped; not run here)
 rd_vuprepass_selftest_compact 2.42
@@ -1127,8 +1210,8 @@ rd_vuprepass_selftest_off_gl 1.16
 rd_vuprepass_selftest_onepass 9.77  # estimate: rd_vuprepass_selftest_fastps x 1.5 (the fast build's self-test before it plus about 250 small replays of the check; not run here)
 rd_vuprepass_selftest_onepass_cut 9.77  # estimate: rd_vuprepass_selftest_onepass (not run here)
 rd_vuprepass_selftest_onepass_dynamic 9.77  # estimate: rd_vuprepass_selftest_onepass (the same check with dynamic blend state; not run here)
-rd_vuprepass_selftest_onepass_readfail 9.77  # estimate: rd_vuprepass_selftest_onepass (not run here)
 rd_vuprepass_selftest_onepass_provencut 9.77  # estimate: rd_vuprepass_selftest_onepass_readfail (REVFIX, not run here)
+rd_vuprepass_selftest_onepass_readfail 9.77  # estimate: rd_vuprepass_selftest_onepass (not run here)
 rd_vuprepass_selftest_onepass_sabotage 9.77  # estimate: rd_vuprepass_selftest_onepass (every frame drawn, no control replays; not run here)
 rd_vuprepass_selftest_onepass_sliver 9.77  # estimate: rd_vuprepass_selftest_onepass (not run here)
 rd_vuprepass_selftest_onepass_unchecked 11.72  # estimate: rd_vuprepass_selftest_fastps x 1.8 (every arm replay of the check drawn again after its retry; not run here)
@@ -1164,33 +1247,37 @@ rd_vuprepass_selftest_zero_picture 1.55  # estimate: rd_vuprepass_selftest_zero 
 rd_vuprepass_selftest_zero_plain 2.22  # estimate: rd_vuprepass_selftest_plain x 1.1 (not run here)
 rd_vuprepass_selftest_zero_refused 1.41  # estimate: rd_vuprepass_selftest (the cull not tried; not run here)
 rd_vuprepass_selftest_zero_switch 3.10  # estimate: rd_vuprepass_selftest_zero x 2 (the renderer made again, both self-tests again; not run here)
-rd_vurecord_ab 36.36
-rd_vurecord_ab_compute 38.74
-rd_vurecord_ab_compute_class 37.76
-rd_vurecord_ab_compute_class_opening 41.49
-rd_vustage_ab 68.22
-rd_vustage_ab_pixel 10.48
+rd_vurecord_ab 120.78  # estimate: 36.36 x 3.32, the growth of this suite's rd_replay_tool tests measured in CI run 46977865974 (2026-12-02, baf676dc3) (not reached there)
+rd_vurecord_ab_compute 128.69  # estimate: 38.74 x 3.32, the growth of this suite's rd_replay_tool tests measured in CI run 46977865974 (2026-12-02, baf676dc3) (not reached there)
+rd_vurecord_ab_compute_class 125.43  # estimate: 37.76 x 3.32, the growth of this suite's rd_replay_tool tests measured in CI run 46977865974 (2026-12-02, baf676dc3) (not reached there)
+rd_vurecord_ab_compute_class_opening 137.82  # estimate: 41.49 x 3.32, the growth of this suite's rd_replay_tool tests measured in CI run 46977865974 (2026-12-02, baf676dc3) (not reached there)
+rd_vustage_ab 226.62  # estimate: 68.22 x 3.32, the growth of this suite's rd_replay_tool tests measured in CI run 46977865974 (2026-12-02, baf676dc3) (not reached there)
+rd_vustage_ab_pixel 224.02  # estimate: its linux-x64-window time 172.32 x 1.3 in CI run 46977865974 (2026-12-02, baf676dc3) (not reached here; 10.48 x 3.32 is less)
 rd_walk_keep 0.20  # estimate: a CPU unit test of the VU DrawCBs' memo over 40,000 random passes, its key words' pairs and the start's check (not run here)
-rd_walk_keep_ab 128.00  # estimate: rd_vumerge_mali x 6 (about 31 tool runs: the Mali list's three runs of two pictures and the mutation and sabotage runs, the seven plain fixtures on and off; not run here)
+rd_walk_keep_ab 342.36  # estimate: 128.00 x 2.67, the growth of this suite's rd_replay_tool tests measured in CI run 46977865974 (2026-12-02, baf676dc3) (not reached there)
 rd_water 5.01
 rd_water_gl 16.32
 rd_water_mali 4.82
 rd_water_nodual 9.21
 rd_water_nodual_gl 19.82
-rd_why_ab 207.00  # estimate: 450 s local (LIVEPIC, never run: rd_bench_pic_ab's 150 s three times, one bench run a planted fault) x 0.46
+rd_why_ab 553.66  # estimate: 207.00 x 2.67, the growth of this suite's rd_replay_tool tests measured in CI run 46977865974 (2026-12-02, baf676dc3) (not reached there)
+rd_zero_cut 0.50  # estimate: VOL9, never run: CPU tables, a random sweep of 20000 footprints
+rd_zero_cut_ab 689.00  # estimate: 257.60 x 2.67, the growth of this suite's rd_replay_tool tests measured in CI run 46977865974 (2026-12-02, baf676dc3) (not reached there)
+rd_zero_cut_sabotage 629.61
+rd_zero_cut_selftest 922.76  # estimate: 345.00 x 2.67, the growth of this suite's rd_replay_tool tests measured in CI run 46977865974 (2026-12-02, baf676dc3) (not reached there)
 rd_zfirst 0.50  # estimate: SCENE1P, never run: 18720 pixel sequences and a few plans on the CPU
-rd_zfirst_ab 69.00  # estimate: 150 s local (SCENE1P, never run: as rd_aa0_quads_ab) x 0.46
-rd_zfirst_sabotage 69.00  # estimate: 150 s local (SCENE1P, never run: as rd_aa0_quads_ab) x 0.46
+rd_zfirst_ab 184.55  # estimate: 69.00 x 2.67, the growth of this suite's rd_replay_tool tests measured in CI run 46977865974 (2026-12-02, baf676dc3) (not reached there)
+rd_zfirst_sabotage 184.55  # estimate: 69.00 x 2.67, the growth of this suite's rd_replay_tool tests measured in CI run 46977865974 (2026-12-02, baf676dc3) (not reached there)
 rdfix_check 0.14
 region_literals_check 11.93
 region_literals_selftest 0.19
 region_select 0.01
 remote_cmd 0.01  # estimate: 0.0 s local (AUTOMATE, by hand), CPU only, made-up lines
-bench_held 0.01  # estimate: by hand (WORST), CPU only, made-up records and moments; not run here
 remote_status 0.01  # estimate: 0.0 s local (AUTOMATE, by hand), a few small files like share_report
 report 0.01
 report_read 0.30  # estimate: python over six small fixture reports, 0.26 s here (not run on CI yet)
 rhi_adapter_match 0.00
+rhi_cache_seal 0.01  # estimate: CPU only, one 4 KB blob hashed a few times (LOSS50, by hand)
 rhi_d3d11_shader_plan 0.50
 rhi_d3d12_plan 0.10
 rhi_device_table 0.01
@@ -1198,9 +1285,9 @@ rhi_device_table_docs 0.00
 rhi_device_table_equiv 39.15
 rhi_driver_version 0.01
 rhi_gl 0.91
+rhi_gl_compute 0.06
 rhi_gl_gl42 0.91  # estimate: rhi_gl (the same cells on llvmpipe held to 4.2; not run here)
 rhi_gl_gl42_refused 0.46  # estimate: half of rhi_gl (the start refused, no cell drawn; not run here)
-rhi_gl_compute 0.06
 rhi_gl_glsl 0.01
 rhi_gl_nobindcache 1.14
 rhi_gl_nodual 0.93
@@ -1244,12 +1331,12 @@ rhi_vk_qprio_unoffered 0.63
 rhi_vk_scopes 0.16
 rhi_vk_scopes_arm 0.07
 rhi_vk_scopes_arm_narrow 0.08
-rhi_vk_scopes_powervr 0.07  # estimate: rhi_vk_scopes_arm's time (the same cell with another vendor faked; not run here)
-rhi_vk_scopes_powervr_loss 0.07  # estimate: rhi_vk_scopes_arm's time (the same cell with another vendor faked; not run here)
-rhi_vk_scopes_qualcomm 0.07  # estimate: rhi_vk_scopes_arm's time (the same cell with another vendor faked; not run here)
 rhi_vk_scopes_global 0.11
 rhi_vk_scopes_mac 0.07
 rhi_vk_scopes_novs 0.10
+rhi_vk_scopes_powervr 0.07  # estimate: rhi_vk_scopes_arm's time (the same cell with another vendor faked; not run here)
+rhi_vk_scopes_powervr_loss 0.07  # estimate: rhi_vk_scopes_arm's time (the same cell with another vendor faked; not run here)
+rhi_vk_scopes_qualcomm 0.07  # estimate: rhi_vk_scopes_arm's time (the same cell with another vendor faked; not run here)
 rhi_vk_scopes_vk11 0.10
 rhi_vk_scopes_wide 0.11
 rhi_vk_serial 2.74
@@ -1281,6 +1368,8 @@ save_jpn 0.54
 save_jun26 0.13
 save_kor 0.33
 save_ntsc 0.07
+scene_rerun_gate 0.20  # estimate: drop_ledger_gate (REVFIX, not run here)
+scene_rerun_gate_selftest 0.05  # estimate: drop_ledger_gate_selftest (REVFIX, not run here)
 sched 0.04
 set_size 0.00  # estimate: 0.0 s local (merge-wt_FIX1-20261117T010612Z.rest.log) x 1.54
 settings 2.20
@@ -1352,6 +1441,7 @@ settings_step 0.12
 settings_step_cn 0.09
 settings_step_jpn 0.08
 settings_step_kor 0.10
+settle_size 0.01  # estimate: STARTSIZE, never run: a table of reads, no device
 shaders_glsl 6.61
 shaders_glsl_gl42 6.61  # estimate: shaders_glsl (the same compiles at GLSL 4.20; not run here)
 shaders_glsl_rewrite 0.10  # estimate: the table inflated once, CPU only (not run here)
@@ -1383,8 +1473,8 @@ state_checkpoint 0.10  # estimate: unmeasured, assumed (RECOVERLOAD could not bu
 state_checkpoint_table 0.30  # estimate: unmeasured, assumed (RECOVERLOAD could not build or run it): one Python run reading a 30 KB C file
 state_fiber 0.01
 state_fiber_guard 0.11
-state_frames 0.05  # estimate: not run here (BIRDS, no build); hand-made functions of a few words each, unwound and analysed in memory
 state_format 0.15
+state_frames 0.05  # estimate: not run here (BIRDS, no build); hand-made functions of a few words each, unwound and analysed in memory
 state_guard 0.00
 state_host 0.01
 state_legacy 1.00  # estimate: 0.4 s local under ASan/UBSan (HASH3B), it inflates and parses eleven legacy tables
@@ -1396,15 +1486,15 @@ state_recover 0.02
 state_recover_aug6 0.10
 state_recover_check 0.01
 state_recover_cn 0.02
-state_recover_files 0.01
+state_recover_files 0.68
 state_recover_jpn 0.05
 state_recover_jun26 0.03
 state_recover_kor 0.04
 state_recover_ntsc 0.10
-state_recover_py_apk 0.07
-state_recover_py_map 0.06
+state_recover_py_apk 0.12
+state_recover_py_map 0.03
 state_recover_py_refuse 0.07
-state_recover_py_win 0.06
+state_recover_py_win 0.03
 state_registry 0.00
 state_reloc 0.01
 state_roundtrip_headless 0.00
@@ -1531,93 +1621,3 @@ yorda_trip_jun26 0.00
 yorda_trip_kor 0.00
 yorda_trip_ntsc 0.00
 zoom_toggle 0.01  # estimate: a CPU-only unit test of 2000 ticks, as door_grace (ZOOM)
-rd_mblur_forms 3.00  # estimate: PIECES, never run: the gate, 0.5 million GS steps and 400000 bilinear texels on the CPU
-rd_mblur_forms_ab 276.00  # estimate: 600 s local (PIECES, never run: 24 rd_replay_tool runs, two fixtures at three settings, four arms, as rd_aa0_pairs_ab's runs) x 0.46
-rd_mblur_forms_sabotage 92.00  # estimate: 200 s local (PIECES, never run: 8 rd_replay_tool runs at 3040x1440) x 0.46
-rd_mblur_gather 1.00  # estimate: MB2, never run: the gate and 8.5 million float corner checks on the CPU
-rd_mblur_gather_ab 138.00  # estimate: 300 s local (MB2, never run: 12 rd_replay_tool runs, two fixtures at three settings, two arms, as rd_mblur_forms_ab's runs) x 0.46
-rd_mblur_gather_sabotage 46.00  # estimate: 100 s local (MB2, never run: 4 rd_replay_tool runs at 3040x1440) x 0.46
-rd_aa0_quads 3.00  # estimate: PIECES, never run: about 1.5 million texels of the box and six quad forms on the CPU
-rd_aa0_quads_ab 69.00  # estimate: 150 s local (PIECES, never run: as rd_aa0_pairs_ab) x 0.46
-rd_aa0_quads_sabotage 69.00  # estimate: 150 s local (PIECES, never run: as rd_aa0_pairs_ab) x 0.46
-rd_vu_lean 0.50  # estimate: SCENEPS, never run: a CPU table and one file read
-rd_vu_lean_ab 276.00  # estimate: 300 s local (SCENEPS, never run: 8 tool runs at 3040x1440) x 0.46; MALI1: 4 legs where 2, x 2
-rd_vu_lean_selftest 331.20  # estimate: 360 s local (SCENEPS, never run: 8 tool runs, 4 with --game-selftests) x 0.46; MALI1: 4 legs where 2, x 2
-rd_vu_lean_sabotage 331.20  # estimate: 360 s local (SCENEPS, never run: 8 tool runs, 4 with --game-selftests) x 0.46; MALI1: 4 legs where 2, x 2
-rd_vu_lean_order 138.00  # estimate: 300 s local (SCENEPS, never run: 6 tool runs with --game-selftests) x 0.46
-settle_size 0.01  # estimate: STARTSIZE, never run: a table of reads, no device
-rd_start_checks 0.10  # estimate: STARTSIZE, never run: the registry without a device, its lines read back from a file
-rd_start_checks_order 46.00  # estimate: 100 s local (STARTSIZE, never run: 2 tool runs with --game-selftests) x 0.46
-rd_aa0_fixed 2.00  # estimate: SOFTREG, never run: about 0.4 million texels of the box and its window form on the CPU
-rd_aa0_fixed_ab 69.00  # estimate: 150 s local (SOFTREG, never run: as rd_aa0_quads_ab) x 0.46
-rd_aa0_fixed_sabotage 69.00  # estimate: 150 s local (SOFTREG, never run: as rd_aa0_quads_ab) x 0.46
-rd_aa0_rows 3.00  # estimate: SOFT5, never run: rd_aa0_fixed's texels at 12 steps, through a half float
-rd_aa0_rows_ab 103.50  # estimate: rd_aa0_fixed_ab x 1.5 (3 fixtures against 2; SOFT5, never run)
-rd_aa0_rows_sabotage 103.50  # estimate: rd_aa0_fixed_sabotage x 1.5 (3 fixtures against 2; SOFT5, never run)
-rd_a1x_form_ab 69.00  # estimate: 150 s local (SOFTREG round 2, never run: as rd_aa0_quads_ab) x 0.46
-rd_a1x_form_sabotage 69.00  # estimate: 150 s local (SOFTREG round 2, never run: as rd_aa0_quads_ab) x 0.46
-rd_adreno_ab 320.00  # estimate: 700 s local (ADRENO2 500 s, MBPROBE + 9 motion blur rows on two of its fixtures; never run: five --bench 1 --bench-candidates runs at 3040x1440 with the adreno rows alone, up to 22 rows) x 0.46
-rd_aura_rows 2.00  # estimate: AURA5, never run: about 0.1 million rows of the box on the CPU
-rd_aura_rows_ab 171.77  # estimate: rd_aura_box_ab x 0.5 (4 fixtures against 11, two settings each; AURA5, never run)
-rd_aura_rows_sabotage 171.77  # estimate: rd_aura_box_ab x 0.5 (AURA5, never run)
-rd_vu_pm 0.50  # estimate: FOG5, never run: a CPU table and one file read
-rd_vu_pm_ab 310.50  # estimate: 450 s local (FOG5, never run: 12 tool runs at 3040x1440, rd_vu_lean_ab x 1.5) x 0.46; MALI1: 3 legs where 2, x 1.5
-rd_vu_pm_selftest 372.60  # estimate: 540 s local (FOG5, never run: 12 tool runs, 6 with --game-selftests) x 0.46; MALI1: 3 legs where 2, x 1.5
-rd_vu_pm_sabotage 372.60  # estimate: 540 s local (FOG5, never run: 12 tool runs, 6 with --game-selftests) x 0.46; MALI1: 3 legs where 2, x 1.5
-rd_menu_lean 2.00  # estimate: PAUSE5, never run: the gate's forms and the shader file on the CPU
-rd_menu_lean_ab 68.71  # estimate: rd_aura_rows_ab x 0.4 (3 fixtures at one setting against 4 at two; PAUSE5, never run)
-rd_menu_lean_sabotage 68.71  # estimate: rd_aura_rows_ab x 0.4 (PAUSE5, never run)
-rd_aa0_rows_later_checks 46.00  # estimate: 100 s local (FIXCHK, never run: 2 tool runs with --game-selftests, as rd_start_checks_order) x 0.46
-rd_check_diag 0.10  # estimate: FIXCHK, never run: the records and words without a device, as rd_start_checks
-rd_shadow_clip_ab 74.60  # estimate: rd_shadow_box_ab x 0.6 (two fixtures at two settings, one at 3040x1440; SHADOW5, never run)
-rd_shadow_clip_sabotage 37.30  # estimate: rd_shadow_box_ab x 0.3 (two fixtures at one setting; SHADOW5, never run)
-rd_count_straight 0.50  # estimate: SHADOW5, never run: about 1.5 million GS pixels of both sums in C
-rd_count_straight_ab 128.83  # estimate: rd_aura_rows_ab x 0.75 (3 fixtures against 4, two settings each; SHADOW5, never run)
-rd_count_straight_sabotage 128.83  # estimate: rd_aura_rows_ab x 0.75 (SHADOW5, never run)
-rd_glow_box_ab 128.83  # estimate: rd_aura_rows_ab x 0.75 (3 fixtures against 4, two settings each; SHADOW5, never run)
-rd_glow_box_sabotage 128.83  # estimate: rd_aura_rows_ab x 0.75 (SHADOW5, never run)
-rd_glow_box_checksabotage 128.83  # estimate: rd_glow_box_sabotage (REVFIX, not run here)
-rd_depth_alone 0.10  # estimate: PASS6, never run: a CPU test of the gate and the words
-rd_depth_alone_ab 128.83  # estimate: rd_count_straight_ab's (3 fixtures, two settings, --repeat 2; PASS6, never run)
-rd_depth_alone_sabotage 128.83  # estimate: rd_count_straight_ab's (PASS6, never run)
-rd_post_lean 0.2  # estimate: a CPU unit test with exhaustive float loops (9.4 M cases; not run here under this suite)
-rd_post_lean_ab 544.04  # estimate: rd_glow_straight_ab x 1.0 (4 fixtures, the same settings; not run here)
-rd_post_lean_sabotage 401.26  # estimate: rd_glow_straight_sabotage x 1.0 (4 fixtures; not run here)
-rhi_cache_seal 0.01  # estimate: CPU only, one 4 KB blob hashed a few times (LOSS50, by hand)
-gsl_faults 0.01  # estimate: CPU only, a few short texts and one small file (LOSS50, by hand)
-rd_mblur_axis 0.2  # estimate: rd_post_lean's (a CPU unit test, about 0.35 M texels with 11 models each; not run here)
-rd_mblur_axis_ab 816.06  # estimate: rd_post_lean_ab x 1.5 (3 fixtures against 4, each replayed twice; not run here)
-rd_mblur_axis_sabotage 601.89  # estimate: rd_post_lean_sabotage x 1.5 (3 fixtures, two replays each; not run here)
-rd_tail_depth 0.01  # estimate: a CPU unit test, like rd_flat_hw (L11, not run here)
-rd_tail_depth_ab 367.23  # estimate: rd_flat_hw_ab x 0.9 (4 fixtures, 7 runs each against its 8; L11, not run here)
-rd_tail_depth_sabotage 300.94  # estimate: rd_flat_hw_sabotage x 1.0 (4 fixtures at 2 settings; L11, not run here)
-rd_vu_lean_unmade 41.40  # estimate: 90 s local (FIXCHK2, never run: 2 tool runs, 1 with --game-selftests, one fixture) x 0.46
-rd_vu_lean_nevermade 41.40  # estimate: 90 s local (FIXCHK2, never run: 2 tool runs, 1 with --game-selftests, one fixture) x 0.46
-rd_vu_pm_unmade 41.40  # estimate: 90 s local (FIXCHK2, never run: 2 tool runs, 1 with --game-selftests, one fixture) x 0.46
-rd_vu_pm_nevermade 41.40  # estimate: 90 s local (FIXCHK2, never run: 2 tool runs, 1 with --game-selftests, one fixture) x 0.46
-rd_vu_early 0.50  # estimate: VOL7, never run: a CPU table and one file read
-rd_vu_early_ab 207.00  # estimate: 450 s local (VOL7, never run: 12 tool runs at 3040x1440, rd_vu_pm_ab's) x 0.46
-rd_vu_early_selftest 276.00  # estimate: 600 s local (VOL7, never run: 12 tool runs, 6 with --game-selftests and two units held) x 0.46
-rd_vu_early_sabotage 276.00  # estimate: 600 s local (VOL7, never run: 12 tool runs, 6 with --game-selftests and two units held) x 0.46
-rd_glow_band 0.01  # estimate: a CPU unit test, like rd_tail_depth (GLOW8, not run here)
-rd_glow_band_ab 128.83  # estimate: rd_glow_box_ab x 1.0 (3 fixtures at 2 settings, two runs each; GLOW8, never run)
-rd_glow_band_sabotage 128.83  # estimate: rd_glow_box_ab x 1.0 (GLOW8, never run)
-rd_snap_tile 0.50  # estimate: SHADOW8, never run: a CPU gate and 4000 maps of the quads' arithmetic
-rd_snap_tile_selftest 7.82  # estimate: SHADOW8, never run: rd_shadow_tile_selftest's x 2 (the start-up self-test, then six frames)
-rd_snap_tile_sabotage 3.91  # estimate: SHADOW8, never run: rd_shadow_tile_selftest's
-rd_snap_tile_ab 107.36  # estimate: SHADOW8, never run: rd_depth_alone_ab's x 5/6 (5 fixtures, one setting, --repeat 2)
-rd_snap_tile_ab_sabotage 107.36  # estimate: SHADOW8, never run: rd_snap_tile_ab's
-rd_aura_alpha 2.00  # estimate: AURA9, never run: about 20 thousand texels of the box on the CPU, as rd_aura_rows
-rd_aura_alpha_ab 128.83  # estimate: rd_aura_rows_ab x 0.75 (3 fixtures against 4, two settings each; AURA9, never run)
-rd_aura_alpha_sabotage 128.83  # estimate: rd_aura_rows_ab x 0.75 (AURA9, never run)
-rd_zero_cut 0.50  # estimate: VOL9, never run: CPU tables, a random sweep of 20000 footprints
-rd_zero_cut_ab 257.60  # estimate: 560 s local (VOL9, never run: 20 tool runs at 3040x1440, rd_vu_early_ab's per run) x 0.46
-rd_zero_cut_selftest 345.00  # estimate: 750 s local (VOL9, never run: 20 tool runs, 10 with --game-selftests) x 0.46
-rd_zero_cut_sabotage 345.00  # estimate: 750 s local (VOL9, never run: 20 tool runs, 10 with --game-selftests) x 0.46
-rd_shadow_rects 0.50  # estimate: SHADOW9, never run: 600 random grids' bands and texels at four scales, 20000 maps
-rd_shadow_rects_selftest 7.82  # estimate: SHADOW9, never run: rd_snap_tile_selftest's (the start-up self-test, then six frames)
-rd_shadow_rects_selftest_stencil 7.82  # estimate: SHADOW9, never run: rd_shadow_rects_selftest's
-rd_shadow_rects_sabotage 3.91  # estimate: SHADOW9, never run: rd_snap_tile_sabotage's
-rd_shadow_rects_ab 107.36  # estimate: SHADOW9, never run: rd_snap_tile_ab's (5 fixtures, one setting, --repeat 2)
-rd_shadow_rects_ab_sabotage 107.36  # estimate: SHADOW9, never run: rd_shadow_rects_ab's
-rd_release_mali_gate 686.81  # estimate: REL1's 183.15 x 75/20 (75 runs against its 20: three settings, five to six arms each, each through the game self-tests and --repeat 3; not run here)

@@ -8,10 +8,11 @@
 #include "../platform/bench_rows.h" /* the host's choice of rows */
 #include "rd_bench.h"
 #include "rd_bench_why.h"
-#include "rd_cost_split.h" /* the baseline's traffic by piece */
-#include "rd_live_held.h"  /* the picture check's history written back */
-#include "rd_native.h"     /* the native draw's gate (the gated candidate) */
-#include "rd_nodiscard.h"  /* rd__pipeline_twin_tick (the priming's background pipelines) */
+#include "rd_cost_split.h"   /* the baseline's traffic by piece */
+#include "rd_live_held.h"    /* the picture check's history written back */
+#include "rd_native.h"       /* the native draw's gate (the gated candidate) */
+#include "rd_nodiscard.h"    /* rd__pipeline_twin_tick (the priming's background pipelines) */
+#include "rd_shadow_count.h" /* the count's form settled before the timed replays */
 #if ICO_DIAG179
 #include "../platform/diag179_plan.h" /* IcoD179Res */
 #include "rd_ab_run.h"                /* the judge's forced subject */
@@ -32,12 +33,32 @@ static IcoBenchRun s_run;
 static IcoBenchResult s_res[ICO_BENCH_VARIANTS];
 static RdBenchVariant s_var[ICO_BENCH_VARIANTS];
 
+/* each variant's timed records as collect() met them and why one was left
+   out (a pipeline made in its replay, its picture not presented, no picture
+   time): the line under a row with no timed replay kept (emit), so a log
+   says which of them took the row's every sample, or that no timed record
+   came back at all (CI's asan and arm64 runs of rd_aura_cost_ab and
+   rd_cost_split_ab: "the shadow levels at the scene's scale above the cap"
+   had none, and the log could not say why) */
+static struct {
+    uint16_t timed, pipe, unshown, nopic;
+    uint32_t made; /* the pipelines its left-out replays made */
+} s_kept[ICO_BENCH_VARIANTS];
+
 /* the replays posted in the frame's run: the block and timed place of each
    (-1: untimed: a variant's warm-ups, at most 1 + RD_BENCH_WARM_MORE), and
    when it was posted */
+/* the untimed replays a run may add while the shadow count's form settles
+   (rd_bench_run_frame's priming; the check and the trial take about 15 with
+   every replay timed pass by pass) */
+#define RD_BENCH_SETTLE_MAX 96
+
 #define SEQ_MAX                                                                                    \
     (ICO_BENCH_BLOCKS * (ICO_BENCH_W + ICO_BENCH_K_MAX) + 6 * ICO_BENCH_VARIANTS +                 \
-     2 * ICO_BENCH_PIC_ROUNDS_MAX * ICO_BENCH_VARIANTS + 64)
+     2 * ICO_BENCH_PIC_ROUNDS_MAX * ICO_BENCH_VARIANTS + RD_BENCH_SETTLE_MAX + 64)
+
+/* the run's settling replays left, and those taken (RD_BENCH_SETTLE_MAX) */
+static int s_settleLeft, s_settled;
 
 static struct {
     int16_t block;
@@ -118,6 +139,16 @@ static void collect(const RdBenchFrame *b)
         s->areaMpx = (float)((double)r.passTexels / 1e6);
         s->excluded = r.pipelineCreates > 0 || !r.presented || pic <= 0.0;
         s_run.excluded += s->excluded;
+        {
+            const int v = s_run.block[blk].variant;
+            if (v >= 0 && v < ICO_BENCH_VARIANTS) {
+                s_kept[v].timed = (uint16_t)(s_kept[v].timed + 1u);
+                s_kept[v].pipe = (uint16_t)(s_kept[v].pipe + (r.pipelineCreates > 0 ? 1u : 0u));
+                s_kept[v].made += (uint32_t)r.pipelineCreates;
+                s_kept[v].unshown = (uint16_t)(s_kept[v].unshown + (r.presented ? 0u : 1u));
+                s_kept[v].nopic = (uint16_t)(s_kept[v].nopic + (pic <= 0.0 ? 1u : 0u));
+            }
+        }
         if (s_run.ns[blk] < j + 1) {
             s_run.ns[blk] = (uint8_t)(j + 1);
         }
@@ -436,6 +467,16 @@ static void emit(const RdBenchFrame *b, const RdBenchRunCfg *cfg, const RdBenchR
     for (int v = 0; v < s_run.nVariants; v++) {
         ico_bench_variant_line(line, sizeof(line), &s_run, v, &s_res[v]);
         say(cb, line);
+        if (s_res[v].ran == 0) {
+            /* why its every timed replay was left out (s_kept) */
+            snprintf(line, sizeof(line),
+                     "bench: frame %d | %s: its timed replays: %u came back, %u made a pipeline "
+                     "(%u pipelines), %u not presented, %u with no picture time",
+                     s_run.frame, s_run.info[v].name, (unsigned)s_kept[v].timed,
+                     (unsigned)s_kept[v].pipe, (unsigned)s_kept[v].made,
+                     (unsigned)s_kept[v].unshown, (unsigned)s_kept[v].nopic);
+            say(cb, line);
+        }
     }
     ico_bench_drift_line(line, sizeof(line), &s_run, &drift);
     say(cb, line);
@@ -1130,6 +1171,9 @@ int rd_bench_run_frame(RdBenchFrame *b, int frame, int frames, int kind, const R
     memset(&s_pic, 0, sizeof(s_pic));
     memset(s_tally, 0, sizeof(s_tally));
     memset(s_why, 0, sizeof(s_why));
+    memset(s_kept, 0, sizeof(s_kept));
+    s_settleLeft = RD_BENCH_SETTLE_MAX;
+    s_settled = 0;
     s_nSteps = 0;
     s_run.nBlocks = s_run.pairs > 0 ? ico_bench_schedule_pairs(s_run.nVariants, s_run.pairs,
                                                                s_run.block, ICO_BENCH_BLOCKS)
@@ -1193,24 +1237,52 @@ int rd_bench_run_frame(RdBenchFrame *b, int frame, int frames, int kind, const R
            then its forms each timed on a replay of its own) made a pipeline
            in its one timed replay, so it had no sample ("no timed replay
            kept") and the run exited 1 (every variant ran: N - 1 of N) */
-        for (int more = 0; more <= RD_BENCH_WARM_MORE && !stopped; more++) {
+        /* and again while the shadow count's form is not settled and this
+           variant's replays draw a count (rd__shadow_count_settled), every
+           such replay timed pass by pass so the check and the trial go on
+           at each, up to s_settleLeft replays a run: the check's replay and
+           the trial's (a replay every 250 ms of wall time, rd_perf.c) drew
+           the full-size pass or the seven draws while the replays around
+           them drew the stencil step, so the timed replay that met one held
+           a pass and one or seven draws more than its row (CI and the host
+           check's rd_nodual_bench_ab_local on fx-mali-loss: the one-pass
+           row 33 passes and 219 draws where its other replays drew 32 and
+           212, the alpha drop's 33 and 257 against 32 and 256) */
+        uint32_t asks0 = rd__shadow_count_asks();
+        const bool passes0 = rd_perf_passes_mode();
+        for (int more = 0; !stopped; more++) {
             rd_bench_settle();
             for (int t = 0; t < 8; t++) {
                 rd__pipeline_twin_tick(true);
             }
             const uint32_t made1 = rd__stats_here()->pipelineCreates;
+            const uint32_t asks1 = rd__shadow_count_asks();
             bool again = made1 != made0 && more < RD_BENCH_WARM_MORE;
 #if ICO_DIAG179
             again = again || (more == 0 && cfg->set == RD_BENCH_SET_ONE); /* the test build */
 #endif
-            if (!again) {
+            const bool count = asks1 != asks0 && !rd__shadow_count_settled();
+            if (count && s_settleLeft > 0) {
+                s_settleLeft--;
+                s_settled++;
+                rd__set_perf_passes(true); /* the trial takes this replay */
+            } else if (!again) {
                 break;
             }
             made0 = made1;
+            asks0 = asks1;
             if ((stopped = stopNow(cfg, cb)) == 0 && !post(b, -1, -1)) {
                 stopped = RD_BENCH_LOST;
             }
         }
+        rd__set_perf_passes(passes0);
+    }
+    if (!rd__shadow_count_settled() && s_settled > 0) {
+        snprintf(text, sizeof(text),
+                 "bench: frame %d | the shadow count's form not settled after %d untimed "
+                 "replays: the rows' timed replays may draw another form than their others",
+                 frame, s_settled);
+        say(cb, text);
     }
 #if ICO_DIAG179
     /* the test build: after the idle gap before this frame (its gentle
