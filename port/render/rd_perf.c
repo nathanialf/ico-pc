@@ -1200,6 +1200,13 @@ void rd__perf_readback_ms(double ms)
 /* g_rdPerf is a replay's record being made: rd__perf_begin to rd__perf_end */
 static bool s_recOpen;
 
+void rd__perf_rebase(void)
+{
+    if (!s_recOpen && s_haveLast && g_rd.hasDevice) {
+        rhi_get_stats(&s_last);
+    }
+}
+
 void rd__perf_begin(const RdFrame *f, int keep, bool present)
 {
     memset(&g_rdPerf, 0, sizeof(g_rdPerf));

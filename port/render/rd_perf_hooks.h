@@ -17,6 +17,11 @@
 void rd__perf_hooks_begin(void);
 void rd__perf_hooks_pass(int kind, int target, int post);
 void rd__perf_hooks_end(void);
+/* the RHI's counters taken again between records (rd_replay_tool after its
+   self-tests): the GPU work done since the last record closed (a start-up
+   self-test's own draws after another's replays) goes into no record;
+   nothing inside an open one */
+void rd__perf_rebase(void);
 /* rd_replay.c beginPass, just before its rd__perf_pass: the pass about to
    begin (read when it is on SCENE: what a break's pass begun again changed,
    rd.h RD_BREAK_SUB_*); a SCENE pass begun without one is a unit's own */

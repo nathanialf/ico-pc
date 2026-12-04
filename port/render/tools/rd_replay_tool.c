@@ -640,6 +640,7 @@
 #include "rd_aura_rows.h"        /* --stats: the aura's rows at fixed taps */
 #include "rd_aura_alpha.h"       /* --stats, its self-test: the aura's alpha at fixed taps */
 #include "rd_aura_lerp.h"        /* --stats, its self-test: the moved paste's own entry */
+#include "rd_perf_hooks.h"       /* rd__perf_rebase: --stats counts the replays alone */
 #include "rd_menu_lean.h"        /* --stats: the pause menu's textured draws' entries */
 #include "rd_count_straight.h"   /* --stats: the shadow count by a fixed window */
 #include "rd_post_lean.h"        /* --stats: the paste's and the motion blur's lean entries */
@@ -3140,6 +3141,13 @@ int main(int argc, char **argv)
         if (getenv("ICO_RD_SHEET_HALF") != NULL) {
             (void)rd__sheet_half_selftest();
         }
+        /* the crack fill inside the reduction where ICO_RD_CRACK_REDUCE asks
+         * (rd_crack_reduce.c: held until its self-test passes; after
+         * sprite_reduce_ps's, which the crack fill's swap ran above through
+         * the lamps' checks, as in the table's order) */
+        if (getenv("ICO_RD_CRACK_REDUCE") != NULL) {
+            (void)rd__crack_reduce_selftest();
+        }
         /* the shadow composites as one draw where ICO_RD_COMP_THREE asks
          * (rd_comp_three.c: held until its self-test passes) */
         if (getenv("ICO_RD_COMP_THREE") != NULL) {
@@ -3148,6 +3156,11 @@ int main(int argc, char **argv)
         /* the rate card, as the window runs it after the fog's self-test
            (rd_ratecard.h: only under ICO_RD_RATECARD=1 or a results file) */
         rd_rate_card();
+        /* --stats counts the replays alone: a self-test above that draws on
+         * its own after another's replays (the aura's moved paste's after
+         * the move's) left its draws and passes for the first replay's
+         * record (rd_perf.c counts the RHI's from the last record's end) */
+        rd__perf_rebase();
     }
     if (!noDevice && getenv("ICO_RD_EARLY_PREPARE") != NULL &&
         strcmp(getenv("ICO_RD_EARLY_PREPARE"), "1") == 0) {

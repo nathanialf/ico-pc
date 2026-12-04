@@ -25,7 +25,9 @@ rd_fixture_list("${LIST}" names)
 set(args --enhanced --resolution 3040x1440 --full-height --present 3040x1440 --repeat 2)
 set(env ICO_VK_FAKE_LIMITS=moltenvk ICO_VK_FAKE_NO_DST=1 ICO_RD_DATE_PATH=snapshot)
 set(drawsRe "stats: ([0-9]+) draws, ([0-9]+) passes")
-set(shRe "stats: sheet half (on|off) [^\n]*: ([0-9]+) sheets reduced, ([0-9]+) refused, ([0-9]+) composites; refused by reason: ([^\n]*)")
+# matched against the output with its ';' made ',' (a CMake list separator):
+# the line's "composites; refused" reads "composites, refused" there
+set(shRe "stats: sheet half (on|off) [^\n]*: ([0-9]+) sheets reduced, ([0-9]+) refused, ([0-9]+) composites, refused by reason: ([^\n]*)")
 set(failures 0)
 set(first TRUE)
 set(ran 0)
