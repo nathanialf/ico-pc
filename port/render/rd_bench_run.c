@@ -127,6 +127,7 @@ static void collect(const RdBenchFrame *b)
         s->crackFills = (uint16_t)r.crackFillPasses;
         s->presentScene = (uint16_t)r.presentSceneShown;
         s->presentFold = (uint16_t)r.presentFoldTaken;
+        s->crackLate = (uint16_t)r.crackLate;
         /* the check counters (bench_plan.h IcoBenchSample) */
         s->loadMB = (float)((double)(r.colorLoadBytes + r.depthLoadBytes) / 1048576.0);
         s->storeMB = (float)((double)(r.colorStoreBytes + r.depthStoreBytes) / 1048576.0);

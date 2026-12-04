@@ -483,6 +483,12 @@ enum {
        self-test compares every byte), priced where it is on */
     RD_BENCH_S_FOLD_ON,
     RD_BENCH_S_FOLD_OFF,
+    /* the late crack fill forced on with the present fold, then forced off
+       (rd_crack_late.c rd__crack_late_force): the fill made in the fold's
+       read of SCENE (its own pass not drawn), or at its place after lists
+       4-6; priced (a crack takes its neighbour as the frame ends) */
+    RD_BENCH_S_CRACK_LATE_ON,
+    RD_BENCH_S_CRACK_LATE_OFF,
     RD_BENCH_S_COUNT
 };
 

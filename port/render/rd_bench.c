@@ -99,7 +99,8 @@
 #include "rd_soft_fold.h"
 #include "rd_post_cost.h" /* the motion blur's and the softening's cost split */
 #include "rd_reduce_spec.h"
-#include "rd_shadowres.h" /* the shadow levels' tent forms */
+#include "rd_shadowres.h"  /* the shadow levels' tent forms */
+#include "rd_crack_late.h" /* the late crack fill's rows */
 #include "rd_present_fold.h"
 #include "rd_present_scene.h"
 #include "rd_vis.h"
@@ -667,8 +668,12 @@ static void switchesRestore(void)
     if (s_sw.set[RD_BENCH_S_VOLUME_PAIRS]) {
         rd__volume_pairs_force(-1); /* rd_volume_pairs.c */
     }
-    if (s_sw.set[RD_BENCH_S_FOLD_ON] || s_sw.set[RD_BENCH_S_FOLD_OFF]) {
+    if (s_sw.set[RD_BENCH_S_FOLD_ON] || s_sw.set[RD_BENCH_S_FOLD_OFF] ||
+        s_sw.set[RD_BENCH_S_CRACK_LATE_ON]) {
         rd__present_fold_force(-1); /* rd_present_fold.c */
+    }
+    if (s_sw.set[RD_BENCH_S_CRACK_LATE_ON] || s_sw.set[RD_BENCH_S_CRACK_LATE_OFF]) {
+        rd__crack_late_force(-1); /* rd_crack_late.c */
     }
     if (s_sw.set[RD_BENCH_S_TURN_ALL]) {
         rd__turn_all_force(-1);
@@ -1122,6 +1127,13 @@ static void switchSetHere(int sw)
         break;
     case RD_BENCH_S_FOLD_OFF:
         rd__present_fold_force(0);
+        break;
+    case RD_BENCH_S_CRACK_LATE_ON:
+        rd__present_fold_force(1); /* the late fill rides the fold */
+        rd__crack_late_force(1);
+        break;
+    case RD_BENCH_S_CRACK_LATE_OFF:
+        rd__crack_late_force(0);
         break;
     case RD_BENCH_S_TURN_ALL:
         rd__turn_all_force(rd__turn_all_on() ? 0 : 1);
@@ -1907,6 +1919,20 @@ int rd_bench_candidates(const RdBenchFrame *b, RdBenchVariant *out, int max)
                                    : "the crack fill first in the fog's own pass (priced: the "
                                      "cracks' colour)",
                  RD_BENCH_S_FOG_FILL, 0);
+        }
+        /* the late crack fill each way, forced (rd_crack_late.h): the on
+           row's cuts say "crack late N" (the replays whose fill the fold's
+           read took) and "crack fills 0", its passes one fewer than the off
+           row's; priced (the cracks take their neighbours as the frame ends) */
+        if (HAS(RD_BENCH_C_REDUCTION)) {
+            cand(out, max, &n,
+                 "the crack fill late, in the present fold's read of SCENE (its own pass not "
+                 "drawn; priced: the cracks' colour)",
+                 RD_BENCH_S_CRACK_LATE_ON, 0);
+            cand(out, max, &n,
+                 "the crack fill at its place after lists 4-6 (not late; priced: the cracks' "
+                 "colour)",
+                 RD_BENCH_S_CRACK_LATE_OFF, 0);
         }
         /* what the fill's cost is (PIXFILL): its taps, or its pass and copy;
            the early leave off is exact (the same verdict at every texel), a
