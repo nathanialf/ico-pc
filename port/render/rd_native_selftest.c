@@ -105,7 +105,11 @@
  * them drew nothing, the native draw not changed by it; the tests'
  * ICO_RD_NATIVE_SELFTEST_SABOTAGE=vtxpos writes the meshes' position
  * streams one vertex on and the grids' values a neighbour's, so that
- * replay draws other triangles). */
+ * replay draws other triangles).  Before the frame the blend's rounding is
+ * measured in both replays (rd_native_round.h: twelve cells of a lerp over
+ * an opaque colour, read back and judged down, to nearest, within a level
+ * or otherwise) and the two order cases' bounds computed in it; a blend
+ * of none of the three kinds fails the check (no bound). */
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -115,6 +119,7 @@
 #include "rd_internal.h"
 #include "rd_mesh.h"
 #include "rd_native.h"
+#include "rd_native_round.h"  /* the blend's rounding and the order cases' bounds in it */
 #include "rd_native_share.h"  /* the skinned and later-marked meshes' shared vertices */
 #include "rd_onepass.h"       /* the native draws' pairs in one pass: its arm here */
 #include "rd_vu_native_arm.h" /* the tests' words for the side frames */
@@ -858,6 +863,165 @@ static void gatherAll(const RdFrame *f)
     }
 }
 
+/* ------------------------------------------- the blend's rounding
+ * (rd_native_round.h): each cell of rd_blend_round_cells a quad of two
+ * untextured triangles, 16 GS pixels square, in a row across the target's
+ * middle (GS X 2048 + 20 (i - 5.5), Y 2048), at model depth 2 under Z
+ * GEQUAL without Z write: its Cd drawn opaque, then its Cs at As (the
+ * corners' alpha, untextured) by the lerp over it; each cell's centre texel
+ * read back after the reference's replay and after the native draw's. */
+#define NS_ROUND_HALF 8.0f
+
+static float roundCellX(int i)
+{
+    return 2048.0f + 20.0f * ((float)i - 5.5f);
+}
+
+static RdMesh makeRoundMesh(int i, bool over)
+{
+    static float q[1 + NS_VERTS * RD_VU_QW_PRELIT][4];
+    static const float kCorner[NS_VERTS][2] = {{-1, -1}, {1, -1}, {-1, 1},
+                                               {1, -1},  {1, 1},  {-1, 1}};
+    const RdBlendRoundCell *c = &rd_blend_round_cells[i];
+    const uint8_t *rgb = over ? c->cs : c->cd;
+    qw(q[0], fbits(0x8000u | (uint32_t)NS_VERTS), fbits(0x30064000u), fbits(0x512u), 0);
+    uint32_t at = 1;
+    const float z = 2.0f;
+    for (int v = 0; v < NS_VERTS; v++) {
+        const float gx = roundCellX(i) + NS_ROUND_HALF * kCorner[v][0];
+        const float gy = 2048.0f + NS_ROUND_HALF * kCorner[v][1];
+        qw(q[at++], (gx - 2048.0f) * z / 16.0f, (gy - 2048.0f) * z / 16.0f, z, 1.0f);
+        qw(q[at++], 0.0f, 0.0f, 1.0f, v % 3 == 0 ? 0.0f : 1.0f);
+        qw(q[at++], (float)rgb[0], (float)rgb[1], (float)rgb[2], over ? (float)c->as : 128.0f);
+    }
+    const RdVuBatchDesc batch = {0, 0, 0};
+    const RdVuMeshDesc d = {(const float (*)[4])q,
+                            at,
+                            RD_VU_QW_PRELIT,
+                            1,
+                            &batch,
+                            0,
+                            "rd native draw self-test (rounding)",
+                            NULL,
+                            0,
+                            0};
+    return rd_create_vu_mesh(&d);
+}
+
+static bool buildRoundFrame(RdFrame *f, uint32_t scene, uint32_t w, uint32_t h, const RdMesh *under,
+                            const RdMesh *over)
+{
+    static const uint8_t kClear[4] = {0, 0, 0, 0x80};
+    memset(f, 0, sizeof(*f));
+    rd__reset_state_block(&f->startState);
+    f->gsW = w;
+    f->gsH = h;
+    bool ok = rd__st_target(f, 0, scene, w, h);
+    RdCmd *c = ok ? rd__st_push(f, 0, RDC_CLEAR) : NULL;
+    if (c) {
+        c->u[0] = scene;
+        memcpy(c->b, kClear, 4);
+        c->b[4] = 1;
+        c->u[1] = 0;
+    }
+    const RdTex none = {0};
+    ok = ok && c && rd__st_test(f, 0, RD_TEST_Z_GEQUAL) &&
+         rd__st_push1(f, 0, RDC_ZWRITE, RD_ZWRITE_OFF) && rd__st_push1(f, 0, RDC_PABE, 0) &&
+         rd__st_push1(f, 0, RDC_COLCLAMP, 1) && rd__st_push1(f, 0, RDC_SHADE, 1) &&
+         rd__st_push1(f, 0, RDC_TEXA, RD_TEXA_80_80) && pushState(f, false, RD_BLEND_LERP_AS, none);
+    for (int i = 0; ok && i < RD_BLEND_ROUND_CELLS; i++) {
+        ok = pushMesh(f, under[i], NS_GOURAUD, 60u + (uint32_t)i);
+    }
+    ok = ok && pushState(f, true, RD_BLEND_LERP_AS, none);
+    for (int i = 0; ok && i < RD_BLEND_ROUND_CELLS; i++) {
+        ok = pushMesh(f, over[i], NS_GOURAUD, 80u + (uint32_t)i);
+    }
+    return ok;
+}
+
+/* each cell's centre texel's RGB (the target's origin 2048 - w / 2,
+   diffByCase's mapping) */
+static void roundSamples(const RdTargetRec *t, const uint8_t *px, uint8_t *out)
+{
+    const float sx = t->w ? (float)t->tw / (float)t->w : 1.0f;
+    const float sy = t->h ? (float)t->th / (float)t->h : 1.0f;
+    const float ox = 2048.0f - (float)(t->w / 2u), oy = 2048.0f - (float)(t->h / 2u);
+    for (int i = 0; i < RD_BLEND_ROUND_CELLS; i++) {
+        uint32_t x = (uint32_t)((roundCellX(i) + 0.5f - ox) * sx);
+        uint32_t y = (uint32_t)((2048.0f + 0.5f - oy) * sy);
+        x = x < t->tw ? x : t->tw - 1u;
+        y = y < t->th ? y : t->th - 1u;
+        memcpy(&out[i * 3], &px[((size_t)y * t->tw + x) * 4u], 3);
+    }
+}
+
+/* the rounding measured: the cells through the reference's replay into a and
+   the native draw's into b, each judged; the tests'
+   ICO_RD_NATIVE_ROUND_FAKE's values in their place.  False with its words
+   in why where it could not be measured */
+typedef struct NsRound {
+    RdBlendRoundSide ref, nat;
+    uint64_t natDrawn;
+    int fake; /* rd__blend_round_fake_env's answer */
+} NsRound;
+
+static bool roundMeasure(RdTargetRec *t, uint32_t scene, uint8_t *a, uint8_t *b, size_t size,
+                         NsRound *r, char *why, size_t cap)
+{
+    memset(r, 0, sizeof(*r));
+    RdMesh under[RD_BLEND_ROUND_CELLS], over[RD_BLEND_ROUND_CELLS];
+    bool ok = true;
+    for (int i = 0; i < RD_BLEND_ROUND_CELLS; i++) {
+        under[i] = makeRoundMesh(i, false);
+        over[i] = makeRoundMesh(i, true);
+        ok = ok && under[i].id && over[i].id;
+    }
+    RdFrame f;
+    memset(&f, 0, sizeof(f));
+    ok = ok && buildRoundFrame(&f, scene, t->w, t->h, under, over);
+    bool ran = false;
+    if (!ok) {
+        snprintf(why, cap, "the rounding's frame could not be built");
+    } else {
+        rd__native_self_set(1); /* the reference: every native draw held */
+        gatherAll(&f);
+        ran = replayRead(&f, t, a, size);
+        rd__native_self_set(2);
+        const uint64_t d0 = rd__native_drawn_total();
+        ran = ran && replayRead(&f, t, b, size);
+        r->natDrawn = rd__native_drawn_total() - d0;
+        if (!ran) {
+            snprintf(why, cap, "the device failed in the rounding's replays");
+        } else if (r->natDrawn == 0u) {
+            snprintf(why, cap, "the rounding's cells not drawn natively (no native draw)");
+        }
+    }
+    rd__frame_free(&f);
+    for (int i = 0; i < RD_BLEND_ROUND_CELLS; i++) {
+        if (under[i].id) {
+            rd_destroy_vu_mesh(under[i]);
+        }
+        if (over[i].id) {
+            rd_destroy_vu_mesh(over[i]);
+        }
+    }
+    if (!ran || r->natDrawn == 0u) {
+        return false;
+    }
+    uint8_t gotRef[RD_BLEND_ROUND_CELLS * 3], gotNat[RD_BLEND_ROUND_CELLS * 3];
+    roundSamples(t, a, gotRef);
+    roundSamples(t, b, gotNat);
+    RdBlendRound fr = RD_BLEND_ROUND_DOWN, fn = RD_BLEND_ROUND_DOWN;
+    r->fake = rd__blend_round_fake_env(&fr, &fn);
+    if (r->fake == 1) {
+        rd__blend_round_fake_values(fr, gotRef);
+        rd__blend_round_fake_values(fn, gotNat);
+    }
+    (void)rd__blend_round_judge(gotRef, &r->ref);
+    (void)rd__blend_round_judge(gotNat, &r->nat);
+    return true;
+}
+
 /* the pixels where one replay drew the later case's later pair on top and
    the other its earlier pair (R or G more than RD_NATIVE_SELF_ORDER apart) */
 static uint64_t orderDiffers(const uint8_t *a, const uint8_t *b, size_t size)
@@ -1092,8 +1256,14 @@ void rd__native_selftest(RdTargetRec *t)
     memset(&xn, 0, sizeof(xn));
     memset(&xf, 0, sizeof(xf));
     /* the blend order case's bound: as the order case's, the kick blended
-       too (rd__native_lerp_blend_order_worst: 48) */
-    const uint32_t blendBound = rd__native_lerp_blend_order_worst(60u, 240u, 250u, 128u, 0x20u, 0u);
+       too, in the blend's rounding measured below (rd_native_round.h: 48
+       where the native draw rounds down as the GS, 49 where it rounds to
+       nearest or within a level) */
+    uint32_t blendBound = 0;
+    NsRound rnd;
+    memset(&rnd, 0, sizeof(rnd));
+    bool rndOk = false;
+    char rndWhy[256] = "";
     RdNativeGate gate;
     memset(&gate, 0, sizeof(gate));
     bool pass = false;
@@ -1108,7 +1278,9 @@ void rd__native_selftest(RdTargetRec *t)
        floor((C - D) As / 128) + D over the kick (D = K) in the one draw and
        over the black clear (D = 0) in the reference: 192 at Ct 131, 135, 195
        and 239 (the first try's 189 took the kick as 250 and no floor below
-       zero) */
+       zero); in the rounding measured below, each lerp any value its kind
+       allows, the kick's and the cut's Ct apart (rd_native_round.h: 192, 191
+       for a native draw rounding down against a reference to nearest) */
     /* the skinned and later-marked meshes' shared vertices (rd_native_share.h):
        the main frame's native replay drawn again with them off, the two
        pictures byte for byte; their draws, values and invocations in the
@@ -1124,7 +1296,7 @@ void rd__native_selftest(RdTargetRec *t)
     bool vpTried = false, vpRan = false;
     uint64_t vpPos = 0, vpGrid = 0, vpDiffer = 0;
     uint32_t orderLargest = 0;
-    const uint32_t orderBound = rd__native_lerp_order_worst(60u, 240u, 250u, 128u, 0x20u, 0u);
+    uint32_t orderBound = 0;
     RdNativeGate orderGate;
     memset(&orderGate, 0, sizeof(orderGate));
     bool opRan = false, opPass = false;
@@ -1133,6 +1305,44 @@ void rd__native_selftest(RdTargetRec *t)
     if (!built) {
         snprintf(why, sizeof(why), "could not build its frame");
     } else {
+        /* the blend's rounding in each replay, then the order cases' bounds
+           in it (none where either rounds otherwise: the check fails) */
+        rndOk = roundMeasure(t, scene, a, b, size, &rnd, rndWhy, sizeof(rndWhy));
+        if (rndOk) {
+            char words[320];
+            rd__blend_round_text(&rnd.ref, &rnd.nat, words, sizeof(words));
+            const bool known =
+                rnd.ref.kind != RD_BLEND_ROUND_OTHER && rnd.nat.kind != RD_BLEND_ROUND_OTHER;
+            blendBound = rd__native_lerp_blend_order_worst_in(rnd.ref.kind, rnd.nat.kind, 60u, 240u,
+                                                              250u, 128u, 0x20u, 0u);
+            orderBound = rd__native_lerp_order_worst_in(rnd.ref.kind, rnd.nat.kind, 60u, 240u, 250u,
+                                                        128u, 0x20u, 0u);
+            const char *fake = getenv("ICO_RD_NATIVE_ROUND_FAKE");
+            char fakeWords[96] = "";
+            if (rnd.fake != 0) {
+                snprintf(fakeWords, sizeof(fakeWords),
+                         " (%s the tests' ICO_RD_NATIVE_ROUND_FAKE=%s)",
+                         rnd.fake == 1 ? "faked by" : "a word it does not know in", fake);
+            }
+            if (!s_probe.on) {
+                if (known) {
+                    rd__log("native draw: %s: the blend order case's bound %u, the order case's "
+                            "%u%s",
+                            words, blendBound, orderBound, fakeWords);
+                } else {
+                    rd__log("native draw: %s: no bound for the order cases%s", words, fakeWords);
+                }
+            }
+            if (!known) {
+                rndOk = false;
+                snprintf(rndWhy, sizeof(rndWhy),
+                         "the blend rounds otherwise in the %s replay: no bound for the order "
+                         "cases",
+                         rnd.ref.kind == RD_BLEND_ROUND_OTHER ? "reference's" : "native draw's");
+            }
+        } else if (!s_probe.on) {
+            rd__log("native draw: the blend's rounding not measured: %s", rndWhy);
+        }
         rd__native_self_set(1); /* the reference: every native draw held */
         gatherAll(&f);
         uint64_t d0 = rd__native_drawn_total();
@@ -1277,6 +1487,10 @@ void rd__native_selftest(RdTargetRec *t)
             snprintf(why, sizeof(why), "the gate failed");
         } else if (order != 0u) {
             snprintf(why, sizeof(why), "the later triangles' order against their base differed");
+        } else if (!rndOk) {
+            /* (after the gate and the order frame's own checks: their
+               failures named first) */
+            snprintf(why, sizeof(why), "%s", rndWhy);
         } else if (orderFused != 0u && orderLargest > orderBound) {
             /* (after the gate: a sabotaged frame fails as "the gate failed") */
             snprintf(why, sizeof(why),

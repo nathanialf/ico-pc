@@ -6,7 +6,8 @@
 # own: port/render/CMakeLists.txt is near the 256 KiB cap,
 # tools/check_no_rom.sh).
 target_sources(ico_render PRIVATE rd_native.c rd_native_bench.c rd_native_selftest.c
-                                   rd_vu_native_arm.c rd_arena_guard.c rd_native_share.c)
+                                   rd_vu_native_arm.c rd_arena_guard.c rd_native_share.c
+                                   rd_native_round.c)
 
 # rd_arena_guard (test/rd_arena_guard_test.c): no write into a mesh range an
 # unfinished picture may read (rd_arena_guard.h), with the native draw on:
@@ -48,6 +49,39 @@ target_include_directories(rd_native_proof_test PRIVATE "${CMAKE_CURRENT_SOURCE_
 target_link_libraries(rd_native_proof_test PRIVATE ico_render)
 if(ICO_RUN_TESTS)
     add_test(NAME rd_native_proof COMMAND rd_native_proof_test)
+endif()
+
+# rd_native_round (test/rd_native_round_test.c): the blend's rounding
+# (rd_native_round.h) alone, no device: the judge on each kind's values, the
+# HD 2500's and the Adreno's logged tint cells and a blender of 8-bit
+# products; the lerp's values and the order cases' bounds in every pair of
+# kinds against a brute force (48 both down, 49 where the native draw rounds
+# to nearest or within a level); code 36's cut rule a bound in every kind;
+# the tests' fake's words and the line's words.
+add_executable(rd_native_round_test test/rd_native_round_test.c)
+target_compile_options(rd_native_round_test PRIVATE ${ICO_SEMANTIC_OPTIONS} ${ICO_PORT_WARNINGS})
+target_include_directories(rd_native_round_test PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
+target_link_libraries(rd_native_round_test PRIVATE ico_render)
+if(ICO_RUN_TESTS)
+    add_test(NAME rd_native_round COMMAND rd_native_round_test)
+endif()
+
+# rd_native_round_selftest (test/rd_native_round_selftest.cmake): the blend's
+# rounding in the native draw's start-up check on fx-mali-frame: lavapipe's
+# own measured (with and without dual-source blending: to nearest or within a
+# level, bound 49, passed), a fake device rounding down (bound 48, passed),
+# the kinds swapped (bounds 47 and 191: refused on them) and a blend of
+# neither kind (refused).  No device: SKIP.
+if(ICO_RUN_TESTS AND TARGET rd_replay_tool)
+    file(MAKE_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/native_round_selftest")
+    add_test(NAME rd_native_round_selftest
+             COMMAND "${CMAKE_COMMAND}" -DTOOL=$<TARGET_FILE:rd_replay_tool>
+                     -DFIXTURE_TOOL=$<TARGET_FILE:rd_fixture_tool> "-DFIXTURES=${ICO_FIXTURE_DIR}"
+                     "-DFIXTURE_HELPERS=${ICO_FIXTURE_HELPERS}" -DFIXTURE=fx-mali-frame
+                     "-DOUT=${CMAKE_CURRENT_BINARY_DIR}/native_round_selftest"
+                     -P "${CMAKE_CURRENT_SOURCE_DIR}/test/rd_native_round_selftest.cmake")
+    set_tests_properties(rd_native_round_selftest PROPERTIES SKIP_REGULAR_EXPRESSION "SKIP:"
+                         TIMEOUT 1800)
 endif()
 
 # rd_native_ab (test/rd_native_ab.cmake): the native draw (ICO_RD_NATIVE_DRAW=1)

@@ -448,14 +448,77 @@ strip order. The reference draws a batch's cut triangles, then its kicked ones.
   the gate on every fixture and mode. The tests' `ICO_RD_NATIVE_TWICE=1` draws them by the
   two-draw form. The line: `one plan's order (commands): joined exact by proof E, joined within
   the gate J`. The start-up check carries the case: the order case's pair under its lerp with ABE
-  on (the blend order frame), which must differ beyond the gate's levels by at most its bound (48,
-  `rd__native_lerp_blend_order_worst`), and hold the gate under `ICO_RD_NATIVE_TWICE=1`;
-  `rd_native_proof` checks the arithmetic inside the gate and past it.
+  on (the blend order frame), which must differ beyond the gate's levels by at most its bound,
+  computed in the blend's rounding the check measures (see "The blend's rounding" below: 48 where
+  the device's blend rounds down as the GS, 49 where it rounds to nearest), and hold the gate under
+  `ICO_RD_NATIVE_TWICE=1`; `rd_native_proof` checks the GS arithmetic inside the gate and past it,
+  `rd_native_round` the bound in every rounding.
 
 What the owner sees by design: where a see-through surface crosses the edge of the console's drawing
 window and overlaps itself, an edge piece can blend over a neighbouring piece of the same surface
 in another order than the console's, a small change of shade at that overlap. It is at most the
 two pieces' transparencies times their colour difference, and appears only at such overlaps.
+
+## The blend's rounding
+
+The fixed-function blend draws the lerp as Cs F + Cd (1 - F) in float and most devices round the
+result to nearest, where the GS floors ([DIVERGENCES.md](DIVERGENCES.md) VD-7: a level above the GS
+on about half the channels of a lerp, on the reference path as on the native draw). The start-up
+check's two order cases compare two replays drawn by that blend, so their bounds hold only in the
+device's own arithmetic. In the GS's, the blend order case's worst is 48. Rounding to nearest on
+both replays gives 48 too as long as each exact half rounds the same way in both; but the float's
+last bit decides an exact half, and the gate already accepts a colour a level apart between the
+two replays (an interpolated value on a rounding edge), which moves the cut's C / 4 onto or off a
+half. Then the one draw's lerp and the reference's round apart and the case reaches 49: an Intel
+HD 2500 on Mesa's Ivy Bridge Vulkan driver logged "the blend order case: 116 pixels beyond the
+gate's levels, the largest by 49 of its bound 48", and the native draw was off for its run.
+
+`port/render/rd_native_round.c` holds the arithmetic. The check draws 12 cells before its frame,
+each a destination colour Cd drawn opaque and a lerp of Cs at As over it (the forest tint's eight
+cells of the blend self-test at As 4, three at the order cases' As 0x20 and one at 0x60 with Cs
+below Cd; exact halves, values under and over a half, both signs), once through the reference and
+once through the native draw, and reads each cell's RGB back. Each replay's 36 samples are judged
+against the exact v = (Cs - Cd) As / 128 + Cd:
+
+| kind | every sample | the blend order case's bound | the order case's |
+| --- | --- | --- | --- |
+| down | floor(v), the GS's | 48 | 192 |
+| to nearest | within half a level of v, an exact half either way | 49 | 192 |
+| within a level | floor(v) or the level above (a blender of 8-bit products) | 49 | 192 |
+| otherwise | one further | none: the check fails | none |
+
+The bounds are the worst over every value each lerp's kind allows (the native draw's kick and its
+blend over the kick in the native draw's kind, the reference's blend over the clear in the
+reference's), over every texel channel of the kick and of the cut triangle apart (the two sample
+other texels): the bound is the native draw's kind's (49 to nearest or within a level, 48 down),
+but 47 and 191 where the native draw rounds down against a reference rounding to nearest. No
+constant is raised: a blend of none of these kinds keeps the path off for the run.
+
+The size of it. Against a device that rounds down, a device that rounds to nearest draws each
+blend of the reference path and of the native draw at most a level higher (the steps of several
+blends on one pixel add up, as VD-7 measures), the same rounding VD-7 accepts for every blend;
+between its own two replays the gate (2 levels, no wide pixel
+on SCENE) is unchanged. The blend order case's residual, the one plan's order the owner accepted as
+looking the same (above), can reach one level more than in the GS's arithmetic: 49 of the 0..255
+range where 48 was, at the same pixels, from the same one rounding step.
+
+In play nothing changes: code 36's cut rule (`rd__native_lerp_worst`'s closed form, 2 |As - 128|)
+is a bound in every kind (`rd_native_round` checks every As), and the live check and the bench
+hold the pictures to the gate's levels, not to these bounds.
+
+The line, before the check's own:
+
+    rd: native draw: the blend rounds to nearest in both replays (each: 36 samples, 19 a level above the GS's floor, the exact halves 2 down and 3 up): the blend order case's bound 49, the order case's 192
+    rd: native draw: the blend rounds down in the reference's replay (...) and to nearest in the native draw's (...): the blend order case's bound 49, the order case's 192
+    rd: native draw: the blend rounds otherwise in both replays (each: cell 0 R: 20 where the lerp gives 21 64/128, more than a level from it): no bound for the order cases
+    rd: native draw: the blend's rounding not measured: <why>
+
+A blend of neither kind fails the check with `the blend rounds otherwise in the reference's
+replay: no bound for the order cases`. `tools/report_read.py` section 13 prints the line. The
+tests' `ICO_RD_NATIVE_ROUND_FAKE` replaces the cells read back with a kind's values
+([TESTING.md](TESTING.md)); `rd_native_round_selftest` runs lavapipe's own blend with and
+without dual-source blending, a fake rounding down, the kinds swapped (refused on the bounds) and
+a blend of neither kind (refused).
 
 ## The native draw's start-up check
 
@@ -481,7 +544,8 @@ attempt held as in play's self-tests), SCENE read back after each and held to th
 reference replay none, SCENE holds the shown targets' rule (no wide pixel), and no pixel may show
 the later pair on top in one replay and the earlier
 in the other (R or G more than 100 levels apart: O, the pixels where the later triangles' order
-against their coplanar base differs). Its line says the numbers either way:
+against their coplanar base differs). Before its frame it measures the blend's rounding (above),
+whose kinds give the two order cases' bounds B and R. Its line says the numbers either way:
 
     rd: native draw: on (start-up check: N draws native, K in the marks form, L lit, S skinned, G grid, X in the exact cut form, U fused, the order case P pixels beyond the gate's levels, the largest by D of its bound B, the split case S beyond, the blend order case E beyond, the largest by Q of its bound R, the gate held: P of M pixels differ, the largest by D levels, W wide, no 2 x 2 block, O where the later triangles' order differs) on SCENE WxH at TWxTH texels in T ms
     rd: native draw: off for the run (start-up check: <why>: P of M pixels differ, ...) ...
