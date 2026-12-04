@@ -3117,6 +3117,8 @@ static unsigned swFamily(int sw)
     case RD_BENCH_S_SB_CLIP:
     case RD_BENCH_S_COUNT_STRAIGHT:
     case RD_BENCH_S_DATE_AREA:
+    case RD_BENCH_S_SHADOW_RECTS: /* the count and composites over rectangles */
+    case RD_BENCH_S_SNAP_TILE:    /* the composites over the live tiles */
         return ICO_BENCH_FAM_SHADOWS;
     case RD_BENCH_S_ALPHA_DROP:
         return ICO_BENCH_FAM_SHADOWS | ICO_BENCH_FAM_NODUAL;
