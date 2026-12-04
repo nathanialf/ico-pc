@@ -668,7 +668,7 @@ the median GPU time of three pictures in a row ([Held frames](ANDROID_REMOTE.md#
 the rules, which frame the copy takes when the measured one has left the renderer's ring, what a
 copy costs and when it is made, the memory bound). They are held in memory, written by `held-save`
 to `remote/frames/` with `held.tsv`, and timed later as frame files (above). A held frame is not one
-of the bench's kept frames: the bench's 12 frames a process, its 192 MB, its rows a frame and its
+of the bench's kept frames: the bench's 13 frames a process, its 192 MB, its rows a frame and its
 300 s cap are its own. `tools/phone_run.py run worst-capture` plays the whole play-through with the
 worst mode on and pulls the frames with a `manifest.tsv` that `frames-bench` reads; `--at-from RUN`
 on it or on `frames-capture` turns a run's slowest seconds into moments; `tools/phone_report.py

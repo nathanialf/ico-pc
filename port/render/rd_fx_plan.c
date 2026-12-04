@@ -957,6 +957,14 @@ static bool fxPlanDraw(Replay *r, const RdFxDraw *x)
          * 7 premultiplied and the factor a = min(As, 128) / 128, the
          * pipeline adding Cd (1 - a), alpha by the constant */
         if (rd__aura_move_paste_due(x)) {
+            if (rd__aura_cost_take(RD_AC_NO_PASTE)) {
+                rd__aura_move_paste_note(true, x->tc->tw, x->tc->th);
+                return true; /* the rc bench's row: the small passes alone (priced) */
+            }
+            if (x->src && x->src->colorState != RHI_STATE_SHADER_READ) {
+                rd__aura_cost_kept(RD_AC_OPEN, "the paste's source not readable at the paste "
+                                               "(not FEED128, or written after the small passes)");
+            }
             RdPipeKeyInt k = *x->key;
             rd__aura_move_key_of(&k);
             const int split = fxAuraMoveCost(r, x, &k); /* the rc bench's row (rd_aura_cost.h) */

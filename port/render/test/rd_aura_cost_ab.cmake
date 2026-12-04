@@ -6,7 +6,10 @@
 # paste split planned by the band's snapshot (ICO_RD_AURA_PASTE=band, as on the phones),
 # rd_replay_tool DUMP OUT.png --bench 1 --bench-candidates DIR.  Each run must
 #   exit 0 and say "bench: done; every variant ran: N of N" (bench_variants: the path ran),
-#   where the frame has the aura: hold a line for each of the move's three rows; the unblended
+#   where the frame has the aura: hold a line for each of the move's seven rows (the three on
+#   its paste, then its small passes alone, its paste alone, its paste in the open pass and SCENE
+#   begun again without its loads: each says "aura cost: WHAT" once it acted) and the aura's
+#   bound ("the aura not drawn"); the unblended
 #   row's log line "aura cost: WHAT (the rc bench's row" (the row changed the paste: the path ran;
 #   rd_aura_cost.c kText); the split's and the GS taps' either that line or "aura cost: WHAT: not
 #   taken on this frame: WHY" (each acts on a moved paste of its own premise, a split planned over
@@ -33,7 +36,13 @@ set(args --enhanced --resolution 3040x1440 --full-height --present 3040x1440)
 set(auraRows
   "the aura at the shadow break, its paste split by rows (the alpha alone where FEED128 is 0)@the aura's moved paste split by rows: the alpha alone over the rows its source is proven alpha 0, the blend over the band's"
   "the aura at the shadow break, its paste by the GS's own taps (no above-1x kernel, priced)@the aura's moved paste reading FEED128 by the GS's own taps (not the above-1x kernel)"
-  "the aura at the shadow break, its paste unblended (priced: the picture changes)@the aura's moved paste with the blend off (its term written over SCENE)")
+  "the aura at the shadow break, its paste unblended (priced: the picture changes)@the aura's moved paste with the blend off (its term written over SCENE)"
+  "the aura at the shadow break without its small passes (the paste alone, priced: the picture changes)@the aura at the shadow break without its small passes (the paste alone)"
+  "the aura at the shadow break without its paste (the small passes alone, priced: the picture changes)@the aura at the shadow break without its paste (the small passes alone)"
+  "the aura at the shadow break, FEED128 readable before SCENE begins again (its paste in the open pass)@FEED128 made readable right after the aura's small passes at the shadow break (the moved paste in SCENE's open pass)"
+  "the aura at the shadow break, SCENE begun again after its small passes without its loads (priced: the picture changes)@SCENE begun again after the aura's small passes at the shadow break without its loads")
+# the aura's bound (rd_bench.c): offered wherever the frame has the aura
+set(auraBound "the aura not drawn (a bound, priced: the picture changes)")
 set(joinRow "list 11 joined to the open pass without SCENE's depth (priced: the join's bound)")
 set(joinSaid "list 11's draws that use no depth in the open pass on SCENE without its depth")
 set(failures 0)
@@ -107,6 +116,11 @@ foreach(name IN LISTS names)
       endif()
       math(EXPR rows "${rows} + 1")
     endforeach()
+    string(FIND "${out}" "bench: frame 1 | ${auraBound} | " atBound)
+    if(atBound LESS 0)
+      message(SEND_ERROR "${name}: no line for \"${auraBound}\" (${OUT}/d${i}.txt)")
+      math(EXPR failures "${failures} + 1")
+    endif()
   endif()
   # list 11's rows, where the frame has list 11
   string(FIND "${out}" "bench: frame 1 | list 11 not drawn (the pause menu, priced: the picture changes) | " atL11)

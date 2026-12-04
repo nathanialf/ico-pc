@@ -2849,8 +2849,36 @@ reported once)`):
   (offered where no loss step is set; it joins only where the pass open before list 11 has no
   depth, and its line says when it did), against "list 11 not drawn (the pause menu, priced:
   the picture changes)", the list's whole cost.
-A row "the paste's source made readable before it" was not built: on this frame the crack fill's
-own pass comes between, so the paste would still begin a pass.
+
+**Where the move's 37 to 40 GPU ms go.** A later release candidate's bench on the Pixel 4 XL
+(Enhanced 3040x1440) priced the move 37.1 to 40.4 GPU ms slower than its break on 21 frame rows
+with the aura (the bench's `gpu_ms` column against the frame's baseline, two settings and the
+effects' rows; one more row, frame 11866, 0.0), with the same passes (`d_passes` 0 to 1), no more
+colour or depth loaded (`d_loaded_mb` 0.00) or stored (`d_stored_mb` 0 to 0.25) and one or two
+draws fewer. So the attachment traffic the RHI counts does not explain it. Four more
+rows split it, the move forced on for each (`rd_aura_cost.h` `RD_AC_NO_SMALL`, `_NO_PASTE`,
+`_OPEN`, `_NO_LOAD`):
+- "the aura at the shadow break without its small passes (the paste alone, priced: the picture
+  changes)": the range's commands passed over at the shadow break (`rd_replay.c` `auraMoveRun`),
+  the paste reading FEED128 as the last picture left it. Near the move if the time is not the
+  small passes' work;
+- "the aura at the shadow break without its paste (the small passes alone, priced: the picture
+  changes)": the moved paste not drawn, so no pass is ended for it either. Against "the aura not
+  drawn" below, the small passes' own price at the shadow break;
+- "the aura at the shadow break, FEED128 readable before SCENE begins again (its paste in the
+  open pass)": right after the small passes their last pass is ended and FEED128 made readable
+  (`rd__aura_move_ran`), so the paste need not end SCENE's pass to read it (the same bytes as the
+  move; the crack fill's own pass may still come between: the break's names in the 10 s line say
+  which pass began);
+- "the aura at the shadow break, SCENE begun again after its small passes without its loads
+  (priced: the picture changes)": the first SCENE pass after them begun with its colour and depth
+  DONT_CARE (`rd__aura_cost_pass` from `rd_pass_area.c`): what loading SCENE around them costs.
+A stall shows as a move row whose price stays near 37 to 40 ms with neither the small passes nor
+the paste drawn in it; work as a price that follows the part drawn; a load or store as the last
+row near the baseline. The bound "the aura not drawn (a bound, priced: the picture changes)"
+(every command of the aura's class knocked out, `rd_bench.c`) prices the whole aura with its
+break, and "the fog not drawn (and the crack fill it arms; a bound, ...)" the fog, the title
+screen's on its kept frame (`bench-keep title`, [ANDROID_REMOTE.md](ANDROID_REMOTE.md)).
 
 Every row changes the picture against the baseline (the move is off there): priced, timed only.
 The move's rows are offered where the frame has the aura and the move's self-test passed (a

@@ -1052,6 +1052,10 @@ static void switchSetHere(int sw)
     case RD_BENCH_S_AC_SPLIT:
     case RD_BENCH_S_AC_GS_TAPS:
     case RD_BENCH_S_AC_UNBLENDED:
+    case RD_BENCH_S_AC_NO_SMALL:
+    case RD_BENCH_S_AC_NO_PASTE:
+    case RD_BENCH_S_AC_OPEN:
+    case RD_BENCH_S_AC_NO_LOAD:
         rd__aura_move_force(1);                           /* the move, behind its self-test */
         rd__aura_cost_force(sw - AC_FIRST + RD_AC_SPLIT); /* rd_aura_cost.h's order */
         break;
@@ -2015,6 +2019,39 @@ int rd_bench_candidates(const RdBenchFrame *b, RdBenchVariant *out, int max)
         cand(out, max, &n,
              "the aura at the shadow break, its paste unblended (priced: the picture changes)",
              RD_BENCH_S_AC_UNBLENDED, 0);
+        /* where the move's 37 to 40 GPU ms go (a release candidate's bench on the Pixel 4
+         * XL: its passes, loads and stores the same as its break's): its small passes
+         * alone, its paste alone, its paste in the open pass (FEED128 readable before SCENE
+         * begins again), SCENE begun again after them without its loads; priced, each */
+        cand(out, max, &n,
+             "the aura at the shadow break without its small passes (the paste alone, priced: "
+             "the picture changes)",
+             RD_BENCH_S_AC_NO_SMALL, 0);
+        cand(out, max, &n,
+             "the aura at the shadow break without its paste (the small passes alone, priced: "
+             "the picture changes)",
+             RD_BENCH_S_AC_NO_PASTE, 0);
+        cand(out, max, &n,
+             "the aura at the shadow break, FEED128 readable before SCENE begins again (its paste "
+             "in the open pass)",
+             RD_BENCH_S_AC_OPEN, 0);
+        cand(out, max, &n,
+             "the aura at the shadow break, SCENE begun again after its small passes without its "
+             "loads (priced: the picture changes)",
+             RD_BENCH_S_AC_NO_LOAD, 0);
+    }
+    /* bounds (priced: the picture changes, never a default): the aura's
+     * commands not drawn, the fog's (the title's whole-picture fog where the
+     * frame is the title screen) */
+    if (HAS(RD_BENCH_C_AURA)) {
+        candKnock(out, max, &n, "the aura not drawn (a bound, priced: the picture changes)",
+                  BIT(RD_BENCH_C_AURA));
+    }
+    if (HAS(RD_BENCH_C_FOG)) {
+        candKnock(out, max, &n,
+                  "the fog not drawn (and the crack fill it arms; a bound, priced: the picture "
+                  "changes)",
+                  BIT(RD_BENCH_C_FOG));
     }
     /* the untextured sprites over the whole frame (the fog's offset in list
      * 4, the pause menu's dim in list 11) by their own entry the other way,

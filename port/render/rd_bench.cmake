@@ -32,8 +32,9 @@
 #                   the bench's rows)
 #   rd_aura_cost.c  the aura's move's and list 11's cost split
 #                   (rd_aura_cost.h): the modes the bench's rows set, read by
-#                   rd_fx_plan.c and rd_late_pass.c in every build (off but on
-#                   the bench's rows)
+#                   rd_fx_plan.c, rd_late_pass.c, rd_replay.c, rd_aura_move.c
+#                   and rd_pass_area.c in every build (off but on the bench's
+#                   rows)
 target_sources(ico_render PRIVATE rd_bench.c rd_bench_pipes.c rd_bench_undo.c rd_live_held.c
                                   rd_live_flick.c ../platform/flick_watch.c
                                   ../platform/cut_watch.c rd_post_cost.c rd_aura_cost.c)

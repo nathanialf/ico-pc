@@ -5756,7 +5756,7 @@ static void auraMoveRun(Replay *r, const RdFrame *f, const RdAuraMovePlan *plan,
     rd__replay_fold_list(al->cmds, al->count, RD_AURA_LIST, headHalf);
     uint32_t end = plan->count; /* past the last command drawn here (a fold may read on) */
     for (uint32_t i = 0; i < plan->count; i++) {
-        if (rd__bench_skip(RD_AURA_LIST, i)) {
+        if (rd__bench_skip(RD_AURA_LIST, i) || rd__aura_cost_skip_small()) {
             continue; /* the rc bench's pinned row here as in place (rd_bench_skip.h) */
         }
         i += replayCmd(r, f, RD_AURA_LIST, i, plan->base + i, headHalf);
@@ -5774,7 +5774,7 @@ static void auraMoveRun(Replay *r, const RdFrame *f, const RdAuraMovePlan *plan,
     r->perfTargetEffect = effect;
     r->halfAdded = half;
     g_rdStoreOrd = ord;
-    rd__aura_move_ran(end);
+    rd__aura_move_ran(r, end);
 }
 
 /* a command rd_aura_move.c drew at the shadow break: its state alone */
