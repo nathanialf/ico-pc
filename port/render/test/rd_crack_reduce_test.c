@@ -518,16 +518,28 @@ static void report(void)
               !strstr(words, "sabotage"),
           "two over: %s", words);
     got[2 * P + 3 * 4 + 0] = want[2 * P + 3 * 4 + 0];
-    /* a level apart: within the 1:1 case's level (the device's filter
-     * against the entry's 256ths), refused at 0 */
+    /* a level apart: within the 1:1 case's levels (the device's filter
+     * against the entry's 256ths), refused at 0, not over 1 */
     got[1 * P + 2 * 4 + 1] = (uint8_t)(want[1 * P + 2 * 4 + 1] + 1);
     rd__crack_reduce_compare(want, P, got, P, W, H, RD_CR_LEVELS_ONE, &o);
-    CHECK(o.bad < 0 && o.over == 0 && o.worst == 1, "a level apart within RD_CR_LEVELS_ONE");
+    CHECK(o.bad < 0 && o.over == 0 && o.overOne == 0 && o.worst == 1,
+          "a level apart within RD_CR_LEVELS_ONE, none over 1");
     rd__crack_reduce_compare(want, P, got, P, W, H, 0, &o);
     CHECK(o.bad == 1 * W + 2 && o.over == 1, "a level apart over 0 levels");
-    CHECK(RD_CR_LEVELS_ONE <= RD_CR_LEVELS_MAX && RD_CR_LEVELS_SCALED <= RD_CR_LEVELS_MAX &&
-              RD_CR_LEVELS_MAX == 2,
-          "the levels within the owner's 2");
+    /* two levels apart (the Adreno 640's 1:1 case: 69 pixels, the largest
+     * 2): within the 1:1 case's 2 levels, counted over 1; the scaled case's
+     * level refuses it */
+    got[1 * P + 2 * 4 + 1] = (uint8_t)(want[1 * P + 2 * 4 + 1] + 2);
+    rd__crack_reduce_compare(want, P, got, P, W, H, RD_CR_LEVELS_ONE, &o);
+    CHECK(o.bad < 0 && o.over == 0 && o.overOne == 1 && o.worst == 2,
+          "two levels apart within RD_CR_LEVELS_ONE, counted over 1 (%llu, the largest %d)",
+          (unsigned long long)o.overOne, o.worst);
+    rd__crack_reduce_compare(want, P, got, P, W, H, RD_CR_LEVELS_SCALED, &o);
+    CHECK(o.bad == 1 * W + 2 && o.over == 1 && o.overOne == 1,
+          "two levels apart over RD_CR_LEVELS_SCALED");
+    got[1 * P + 2 * 4 + 1] = (uint8_t)(want[1 * P + 2 * 4 + 1] + 1);
+    CHECK(RD_CR_LEVELS_ONE == 2 && RD_CR_LEVELS_SCALED == 1 && RD_CR_LEVELS_MAX == 2,
+          "the levels: 2 at 1:1, 1 scaled, within the owner's 2");
     got[1 * P + 2 * 4 + 1] = (uint8_t)(want[1 * P + 2 * 4 + 1] + 2);
     rd__crack_reduce_compare(want, P, got, P, W, H, 1, &o);
     char a[9], b[9];

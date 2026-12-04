@@ -2228,7 +2228,9 @@ after the reduction, so it sees the filled picture either way (the `mblur` case:
 bytes).
 
 At the reduction (`rd__crack_reduce_at`) the walk checks the draw itself: `sprite_reduce_ps`'s
-window open, the GS kernel not held, a bilinear clamped sample of SCENE with its depth sampled. A
+window open, the GS's own filter on both axes (`a1xGs`: a sprite off it carries `DF_ABOVE1X`,
+which the hardware reduction's window refuses, so the gate first written as the opposite could
+never bind the entry), a bilinear clamped sample of SCENE with its depth sampled. A
 draw that fails draws today's fill there, before the reduction (`rd__crack_fill_before_reduction`),
 and is counted; a reduction that then drew another way is counted missed, said once, and the
 unit holds itself off for the run.
@@ -2237,12 +2239,15 @@ Start-up self-test (`rd__crack_reduce_selftest`): a random source and an RGBA16F
 of 1 to 4 texels behind their ends, at the Pixel's 2366x1080 (1:1) and from a source at 4.75 into
 2x (reach 3), two DrawCB forms each. The reference is the device's own picture by today's path:
 `crack_fill_ps` (its full test, every texel written) over a copy of the source, then
-`sprite_reduce_ps` over the filled copy. Both cases are held to 1 level (`RD_CR_LEVELS_ONE`,
-`RD_CR_LEVELS_SCALED`), never above 2 (`RD_CR_LEVELS_MAX`). The level at 1:1 is the filter's:
+`sprite_reduce_ps` over the filled copy. The 1:1 case is held to 2 levels (`RD_CR_LEVELS_ONE`),
+the scaled case to 1 (`RD_CR_LEVELS_SCALED`), never above 2 (`RD_CR_LEVELS_MAX`); the pass line
+says each case's pixels over 1 level and the largest. The levels at 1:1 are the filter's:
 the Adreno 640's first run against a CPU-filled reference drew 87 for 86 in green at pixel
 (3, 2), whose sample lies 0.5025 texel past its column and 0.5027 past its row; the entry weighs
 the far texels 129/256 on each axis (`round(fraction x 256)`), a filter that truncates to 8 bits
-128/256, a level where the texels lie 128 or more apart. No exact form exists without the
+128/256, a level where the texels lie 128 or more apart. Against the device's own picture by
+today's path the Adreno 640 then drew 69 pixels of 2555280 more than a level apart, the largest
+2: the device's filter and the entry's weights each round. No exact form exists without the
 device's own weights (texel fetches would drop the filter today's reduction applies). The CPU's
 fill in C stays: it counts the crack texels, and the texels where the device's fill differs from
 it are said in the line; the CPU test holds the C model to its cases. A case is refused when the

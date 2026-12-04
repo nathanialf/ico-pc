@@ -387,7 +387,7 @@ void rd__crack_reduce_at(Replay *r)
     const RdDrawState *d = &r->st.ds;
     const RdTexRec *t = d->texEnabled ? rd__tex_rec(r->st.tex) : NULL;
     const bool ok = tc && t && t->kind == RD_TEXKIND_TARGET && tc == rd__target_rec(t->target) &&
-                    tc->withDepth && tc->depth.id && tc->depthSampled && !r->a1xGs &&
+                    tc->withDepth && tc->depth.id && tc->depthSampled && r->a1xGs &&
                     rd__crack_reduce_on() && d->test.date == RD_DATE_OFF &&
                     d->magFilter == RD_FILTER_LINEAR && d->minFilter == RD_FILTER_LINEAR &&
                     d->wrap.s == RD_WRAP_CLAMP && d->wrap.t == RD_WRAP_CLAMP &&
@@ -713,7 +713,7 @@ void rd__crack_reduce_compare(const uint8_t *want, uint32_t wantPitch, const uin
 {
     o->bad = -1;
     o->worst = 0;
-    o->over = o->drawnWant = o->drawnGot = 0;
+    o->over = o->overOne = o->drawnWant = o->drawnGot = 0;
     memset(o->got, 0, sizeof(o->got));
     memset(o->want, 0, sizeof(o->want));
     for (uint32_t y = 0; y < h; y++) {
@@ -728,6 +728,7 @@ void rd__crack_reduce_compare(const uint8_t *want, uint32_t wantPitch, const uin
                 d = v > d ? v : d;
             }
             o->worst = d > o->worst ? d : o->worst;
+            o->overOne += d > 1;
             if (d <= tol) {
                 continue;
             }
@@ -1086,7 +1087,7 @@ bool rd__crack_reduce_selftest(void)
      * fill changed texels on the device, both pictures were drawn, and every
      * pixel within the case's levels of today's fill and reduction */
     const bool sabotage = s_cr.env == 2;
-    uint64_t texels = 0, cracks = 0, moved = 0, cpuApart = 0;
+    uint64_t texels = 0, cracks = 0, moved = 0, cpuApart = 0, overOne[2] = {0, 0};
     int verdict = 1, worst[2] = {0, 0};
     for (uint32_t i = 0; i < 2u && verdict == 1; i++) {
         CrRun o;
@@ -1098,18 +1099,18 @@ bool rd__crack_reduce_selftest(void)
         moved += o.moved;
         cpuApart += o.cpuApart;
         worst[i] = o.worst;
+        overOne[i] = o.overOne;
     }
     if (verdict == 1) {
         s_cr.test = 1;
-        snprintf(
-            s_cr.words, sizeof(s_cr.words),
-            "passed: %llu pixels over %llu crack texels the CPU found (%llu changed by "
-            "today's fill on the device, %llu where it and the CPU's fill differ), against "
-            "today's fill and reduction the Pixel's 1:1 within %d level (the largest %d), 4.75 "
-            "into 2x within %d (the largest %d)",
-            (unsigned long long)texels, (unsigned long long)cracks, (unsigned long long)moved,
-            (unsigned long long)cpuApart, RD_CR_LEVELS_ONE, worst[0], RD_CR_LEVELS_SCALED,
-            worst[1]);
+        snprintf(s_cr.words, sizeof(s_cr.words),
+                 "passed: %llu pixels over %llu crack texels the CPU found (%llu changed by "
+                 "today's fill on the device, %llu where it and the CPU's fill differ), against "
+                 "today's fill and reduction the Pixel's 1:1 within %d levels (%llu pixels over 1, "
+                 "the largest %d), 4.75 into 2x within %d (%llu over 1, the largest %d)",
+                 (unsigned long long)texels, (unsigned long long)cracks, (unsigned long long)moved,
+                 (unsigned long long)cpuApart, RD_CR_LEVELS_ONE, (unsigned long long)overOne[0],
+                 worst[0], RD_CR_LEVELS_SCALED, (unsigned long long)overOne[1], worst[1]);
     }
     rd__log("crack reduce: self-test: %s", s_cr.words);
     stateNote();

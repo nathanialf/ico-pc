@@ -477,8 +477,8 @@ rd_crack_off_gl 1.47
 rd_crack_original 0.35
 rd_crack_original_gl 0.98
 rd_crack_reduce 0.01  # estimate: CUTS10, never run: a CPU unit test with the host A/B on frames of 192x144 texels, like rd_reduce_hw
-rd_crack_reduce_ab 409.76  # estimate: CUTS10, never run: rd_reduce_hw_ab's x 36/56 (4 fixtures, 3 settings, 3 arms against its 7, 4, 2)
-rd_crack_reduce_sabotage 347.95  # estimate: CUTS10, never run: rd_reduce_hw_sabotage's x 12/14 (4 fixtures, 3 arms against its 7, 2)
+rd_crack_reduce_ab 512.20  # estimate: CUTS10, never run; a fifth fixture (CUTS13): rd_reduce_hw_ab's x 45/56 (5 fixtures, 3 settings, 3 arms against its 7, 4, 2)
+rd_crack_reduce_sabotage 434.94  # estimate: CUTS10, never run; a fifth fixture (CUTS13): rd_reduce_hw_sabotage's x 15/14 (5 fixtures, 3 arms against its 7, 2)
 rd_crack_resolved_msaa2 87.83  # estimate: unmeasured, the median of the fixture estimates
 rd_crack_resolved_msaa4 6.61  # estimate: 4.1 s local (merge-wt_FIX-P5a-20261115T213934Z.lvp.log) x 1.62
 rd_crack_straight 0.01

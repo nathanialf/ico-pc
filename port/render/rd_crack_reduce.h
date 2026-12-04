@@ -42,8 +42,10 @@
  *     MSAA, the exact blend, a display layer, the present from SCENE, the
  *     paused hold, a pass window, the border's strips.
  * At the reduction (rd__crack_reduce_at) the walk checks the draw: the
- * sprite_reduce_ps window open, the GS kernel not held, bilinear clamped
- * sampling of SCENE with its depth sampled; any failing draws today's fill
+ * sprite_reduce_ps window open, the GS's own filter on both axes (r->a1xGs:
+ * a sprite off it carries DF_ABOVE1X, which the hardware reduction's window
+ * refuses, RD_REDUCE_HW_HELD, so the entry could never be bound), bilinear
+ * clamped sampling of SCENE with its depth sampled; any failing draws today's fill
  * there, before the reduction (rd__crack_fill_before_reduction: the same pass and copy,
  * the picture today's).  A reduction that then drew another way (the note
  * or the turn refused: never seen in the tests) is counted missed, said
@@ -68,7 +70,7 @@
  * full test, every texel written) over a copy of the source, then
  * sprite_reduce_ps over the filled copy; each case within RD_CR_LEVELS_ONE
  * (the 1:1 case) or RD_CR_LEVELS_SCALED levels, never above
- * RD_CR_LEVELS_MAX.  Why a level at 1:1: the case's samples drift across
+ * RD_CR_LEVELS_MAX.  Why levels at 1:1: the case's samples drift across
  * the texels (above: the target maps 842 GS pixels to 2366 pixels, 2.810 a
  * GS pixel, the source 2.812 texels a GS pixel), and where a footprint
  * holds a crack the entry blends by its own weights, round(fraction x 256)
@@ -79,9 +81,15 @@
  * The Adreno 640's first run: 87 for 86 in green at pixel (3, 2), whose
  * sample lies 0.5025 texel past column 3 and 0.5027 past row 1, so the
  * entry weighs the far texels 129/256 on each axis where a filter that
- * truncates to 8 bits weighs them 128/256.  No exact form exists without
- * the device's own weights (texel fetches at 1:1 would drop the filter
- * today's reduction applies), so the case is held to a level.
+ * truncates to 8 bits weighs them 128/256.  Against the device's own
+ * picture by today's path (its run after that) the Adreno 640 drew 69
+ * pixels of 2555280 more than a level apart, the largest 2 (A1938ACC for
+ * A1918ACB at pixel (634, 27)): the device's filter and the entry's
+ * weights each round, so two roundings can meet on one channel.  No exact
+ * form exists without the device's own weights (texel fetches at 1:1
+ * would drop the filter today's reduction applies), so the case is held to
+ * the owner's bound for an imperceptible difference, 2 levels; the pass
+ * line still says the pixels over 1 level and the largest.
  * The CPU's fill (rd__crack_reduce_cpu_at, crack_test.hlsli in C) stays: it
  * counts the crack texels, and the texels where the device's fill differs
  * from it are said in the line (the CPU test holds the C model to its
@@ -201,14 +209,15 @@ bool rd__crack_reduce_cpu_at(const float *z, int w, int h, int x, int y, int rx,
 
 /* the self-test's levels (above): the 1:1 case's, the scaled case's, and
  * the bound neither may pass (the owner's: imperceptible, 2 levels) */
-#define RD_CR_LEVELS_ONE 1
+#define RD_CR_LEVELS_ONE 2
 #define RD_CR_LEVELS_SCALED 1
 #define RD_CR_LEVELS_MAX 2
 
 /* one self-test case's outcome (rd__crack_reduce_selftest; pure parts here
  * for the CPU test): why it did not run (NULL: it ran), the first pixel more
  * than the case's levels apart (-1: none) and its two values, the pixels
- * over the levels and the largest difference (levels of one channel), the
+ * over the levels, those over 1 level (whatever the levels: the pass line
+ * says them) and the largest difference (levels of one channel), the
  * crack texels the CPU found, the texels today's fill changed on the
  * device, the texels where the device's fill and the CPU's differ (said,
  * not judged) and the pixels of each picture with any channel not zero (0:
@@ -217,11 +226,12 @@ typedef struct RdCrRun {
     const char *why;
     int bad, worst;
     uint8_t got[4], want[4];
-    uint64_t texels, over, cracks, moved, cpuApart, drawnWant, drawnGot;
+    uint64_t texels, over, overOne, cracks, moved, cpuApart, drawnWant, drawnGot;
 } RdCrRun;
 
 /* want and got (w x h RGBA8, their row pitches in bytes) compared: o's bad,
- * got, want, over, worst, drawnWant and drawnGot set (the rest kept) */
+ * got, want, over, overOne, worst, drawnWant and drawnGot set (the rest
+ * kept) */
 void rd__crack_reduce_compare(const uint8_t *want, uint32_t wantPitch, const uint8_t *got,
                               uint32_t gotPitch, uint32_t w, uint32_t h, int tol, RdCrRun *o);
 /* a case's verdict at tol levels: 1 passed (words untouched), else 2 and

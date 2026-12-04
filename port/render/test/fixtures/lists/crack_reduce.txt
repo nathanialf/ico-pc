@@ -6,3 +6,9 @@ fx-boot-0200
 fx-lightning-0300
 fx-phone-4657
 fx-phone-4761
+#
+# the frame the gate takes (the coverage floor): a reduction with nothing
+# after list 7 but a 2D draw kept to the gate's classes, no glow, aura, flare
+# or motion blur post onto SCENE (every other fixture has one, or a list 11
+# clear or blended 2D draw onto SCENE, and is refused at the scan)
+fx-scope-179-before
