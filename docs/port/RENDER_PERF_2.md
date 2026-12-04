@@ -2126,3 +2126,59 @@ drew a pass without its pipeline. Tests: `rd_vu_pm_unmade`, `rd_vu_lean_unmade` 
 make making nothing, as on the phone, with the lean entries off for the premultiplied one: the
 check waits and passes) and `rd_vu_pm_nevermade`, `rd_vu_lean_nevermade` (`=1`: held, not run,
 never failed, nothing through the entries).
+
+## The fog inside SCENE's pass on the Pixel 4 XL's bench
+
+The evidence for the fog inside SCENE's pass ([RENDER_PERF.md](RENDER_PERF.md#the-fog-inside-scenes-pass)):
+on in a release candidate, off in a release until the owner rules. A release candidate's bench on
+the Pixel 4 XL (Enhanced 3040x1440, Full pixel, motion blur and softening off) timed its row the
+other way, "the fog in its own pass (not inside SCENE's pass)", against each frame's baseline (the
+fog inside the pass). GPU ms a picture are the bench's `gpu_ms` medians; the passes and MB are the
+row's `d_passes`, `d_loaded_mb` and `d_stored_mb` against the baseline. A positive difference is
+what the fog inside the pass saves.
+
+| frame kind | frame | frame rate | baseline GPU ms | own pass GPU ms | difference | passes | MB loaded / stored |
+|---|---|---|---|---|---|---|---|
+| a dark picture | 813 | 60 | 45.84 | 53.19 | +7.35 | +2 | +54.31 / +54.31 |
+| a dark picture | 813 | uncapped | 46.05 | 49.69 | +3.64 | +2 | +54.31 / +54.31 |
+| the boat | 2827 | 60 | 33.85 | 38.71 | +4.86 | 0 | 0 / 0 |
+| the boat | 4435 | 60 | 39.44 | 44.44 | +5.00 | +2 | +54.31 / +54.31 |
+| the boat | 4442 | 60 | 39.80 | 44.90 | +5.10 | +2 | +54.31 / +54.31 |
+| the boat | 4533 | 60 | 26.64 | 26.09 | -0.55 | +2 | +54.31 / +54.31 |
+| the boat | 3022 | 60 | 22.08 | 22.09 | +0.01 | 0 | 0 / 0 |
+| the boat | 3554 | 60 | 22.53 | 22.55 | +0.02 | 0 | 0 / 0 |
+| a lamps picture without a shadow volume | 405 | 60 | 41.99 | 42.02 | +0.02 | 0 | 0 / 0 |
+| a lamps picture without a shadow volume | 415 | uncapped | 40.70 | 40.75 | +0.05 | 0 | 0 / 0 |
+| a lamps picture without a shadow volume | 951 | 60 | 49.26 | 50.40 | +1.14 | +2 | +54.31 / +54.31 |
+| a lamps picture without a shadow volume | 1150 | 60 | 52.26 | 52.70 | +0.45 | +2 | +54.31 / +54.31 |
+| a lamps picture without a shadow volume | 1195 | 60 | 52.94 | 53.44 | +0.50 | +2 | +54.31 / +54.31 |
+| a lamps picture with a shadow volume | 626 | uncapped | 35.73 | 36.81 | +1.08 | +2 | +54.31 / +54.31 |
+| the hall cutscene of stage 43 | 5775 | 60 | 22.88 | 22.39 | -0.49 | +2 | +54.31 / +54.31 |
+| the hall cutscene of stage 43 | 5775 | uncapped | 22.89 | 22.41 | -0.48 | +2 | +54.31 / +54.31 |
+| the hall cutscene of stage 43 | 6147 | 60 | 33.23 | 34.05 | +0.83 | +2 | +54.31 / +54.31 |
+| the hall cutscene of stage 43 | 6184 | 60 | 33.40 | 34.17 | +0.78 | +2 | +54.31 / +54.31 |
+| the hall cutscene of stage 43 | 6275 | 60 | 31.59 | 32.37 | +0.77 | +2 | +54.31 / +54.31 |
+| the hall cutscene of stage 45 | 6933 | 60 | 27.28 | 27.53 | +0.25 | +2 | +54.31 / +54.31 |
+| the hall cutscene of stage 45 | 6922 | uncapped | 26.48 | 26.29 | -0.19 | +2 | +54.31 / +54.31 |
+| the hall cutscene of stage 45 | 7856 | 60 | 32.10 | 32.40 | +0.30 | +2 | +54.31 / +54.31 |
+| the hall cutscene of stage 45 | 9857 | 60 | 39.35 | 39.85 | +0.50 | +2 | +54.31 / +54.31 |
+| the hall cutscene of stage 45 | 9907 | 60 | 28.18 | 28.58 | +0.40 | +2 | +54.31 / +54.31 |
+| the first room (stage 3) | 12361 | 60 | 30.48 | 31.20 | +0.72 | +2 | +54.31 / +54.31 |
+| the first room (stage 3) | 12281 | uncapped | 29.63 | 29.94 | +0.31 | +2 | +54.31 / +54.31 |
+| a play picture with the effects | 4242 | 60 | 23.59 | 23.30 | -0.29 | +2 | +54.31 / +54.31 |
+| a play picture with the effects | 4240 | uncapped | 15.43 | 15.43 | -0.00 | 0 | 0 / 0 |
+| the first room in play | 12626 | 60 | 23.58 | 22.87 | -0.71 | +2 | +54.31 / +54.31 |
+| the first room in play | 12624 | uncapped | 23.63 | 22.99 | -0.64 | +2 | +54.31 / +54.31 |
+| the deja vu scene | 11527 | 60 | 20.97 | 20.87 | -0.10 | 0 | 0 / 0 |
+| the deja vu scene | 11527 | uncapped | 21.02 | 20.99 | -0.03 | 0 | 0 / 0 |
+| the deja vu scene | 11866 | 60 | 45.38 | 45.38 | -0.00 | +2 | +54.31 / +54.31 |
+
+One more row (a lamps picture with a shadow volume, frame 626 at 60) has no GPU time and is left
+out. Where the row changes the passes (+2: the fog's own pass and the one begun again after it)
+the fog inside the pass also spares 54.31 MB loaded and 54.31 MB stored a picture. Read as GPU
+time: on 5 of the 33 rows the fog inside the pass saves 3.64 to 7.35 ms (the dark picture 813,
+the boat's 2827, 4435 and 4442); on the other 28 the difference is -0.71 to +1.14 ms, the
+traffic spared included. The boat's 2827 saves 4.86 ms with no pass or traffic difference
+counted; what that time is the table does not say. Nothing here is a release default: the
+ruling is the owner's.
+
