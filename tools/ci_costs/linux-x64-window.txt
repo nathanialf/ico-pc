@@ -1114,6 +1114,9 @@ rd_volume_fs_ab 580.36  # estimate: 295.4 s local (merge-wt_FIX-P4a-20261115T182
 rd_volume_fs_sabotage 142.55  # estimate: 72.6 s local (merge-wt_FIX-P2b-20261115T065141Z.lvp.log) x 1.96
 rd_volume_fs_selftest 16.93
 rd_volume_fs_selftest_sabotage 32.55
+rd_volume_pairs 1.04  # estimate: CUTS23, never run in CI: 0.53 s local (gcc -O2, the test alone) x 1.96
+rd_volume_pairs_sabotage 32.55  # estimate: CUTS23, never run: rd_volume_bounds_sabotage's (the renderer started, one small self-test)
+rd_volume_pairs_selftest 16.93  # estimate: CUTS23, never run: rd_volume_bounds_selftest's (the renderer started, one small self-test)
 rd_vtx_pos 0.00
 rd_vtx_pos_off 0.00
 rd_vu_audit 83.04  # estimate: 42.3 s local (merge-wt_FIX-P6a2-20261116T042614Z.lvp.log) x 1.96

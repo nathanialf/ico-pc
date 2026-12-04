@@ -1107,6 +1107,9 @@ rd_volume_fs_ab 1036.94  # estimate: 312.16 x 3.32, the growth of this suite's r
 rd_volume_fs_sabotage 395.60  # estimate: 119.09 x 3.32, the growth of this suite's rd_replay_tool tests measured in CI run 46977865974 (2026-12-02, baf676dc3) (not reached there)
 rd_volume_fs_selftest 4.19
 rd_volume_fs_selftest_sabotage 5.37
+rd_volume_pairs 0.82  # estimate: CUTS23, never run in CI: 0.53 s local (gcc -O2, the test alone) x 1.55
+rd_volume_pairs_sabotage 5.37  # estimate: CUTS23, never run: rd_volume_bounds_sabotage's (the renderer started, one small self-test)
+rd_volume_pairs_selftest 4.19  # estimate: CUTS23, never run: rd_volume_bounds_selftest's (the renderer started, one small self-test)
 rd_vtx_pos 0.05  # estimate: a CPU unit test, like rd_vu_share_native (VTXPOS, not run here)
 rd_vtx_pos_off 0.05  # estimate: rd_vtx_pos (not run here)
 rd_vu_audit 185.06  # estimate: 55.71 x 3.32, the growth of this suite's rd_replay_tool tests measured in CI run 46977865974 (2026-12-02, baf676dc3) (not reached there)

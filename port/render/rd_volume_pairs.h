@@ -22,7 +22,7 @@
  * pair inside 8000 texels of the target's origin (rd_volume_bounds.c's
  * gates, the depth format aside), and the self-test passed.  A strip whose
  * pairs are left out is drawn as two lists (the depth bounds unit does not
- * plan it: its prisms are no longer whole).
+ * plan it: some of its prisms lack faces).
  *
  * The self-test (rd__volume_pairs_selftest, a start-up check: RD_CHECK_
  * VOLUME_PAIRS): three meshes of caster triangles sharing edges, extruded,

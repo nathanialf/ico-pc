@@ -251,7 +251,7 @@ void rd__volume_bounds_out(void)
     }
     s_vb.pending = false;
     if (s_vb.pairs && rd__volume_pairs_cut(s_vb.buf, s_vb.count)) {
-        /* pairs left out: its prisms are no longer whole, so no groups; the
+        /* pairs left out: some prisms lack faces, so no groups; the
          * two lists drawn by rd__volume_bounds_draw with their new counts */
         memcpy(s_vb.ring, s_vb.buf,
                (size_t)(s_vb.count[0] + s_vb.count[1]) * sizeof(IcoSpriteVertex));
