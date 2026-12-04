@@ -62,8 +62,12 @@ static struct {
     int env;
     long lost;
     int test; /* 0 not run, 1 passed, 2 failed or not run */
-    char words[240];
-    char stateSaid[400];
+    char words[400];
+    char stateSaid[560];
+    /* the one draw's bias in levels (rd_c3_bias, chosen by the self-test
+       from the native draw's measured rounding), and the rounding's words */
+    float bias;
+    char biasWords[96];
     bool said[RD_C3_WHY_COUNT], firstSaid, droppedSaid;
     uint64_t taken, draws, seen;
     int lastWhy;
@@ -482,7 +486,7 @@ static int combine(Replay *r, ScreenRun *q)
     cb.aux0[0] = col[0];
     cb.aux0[1] = col[1];
     cb.aux0[2] = col[2];
-    cb.aux0[3] = 0;
+    memcpy(&cb.aux0[3], &s_c3.bias, sizeof(cb.aux0[3])); /* sprite_comp3_ps's bias */
     memcpy(cb.uvRect, map[0], sizeof(cb.uvRect));
     memcpy(cb.param, map[1], sizeof(cb.param));
     /* the composites' notes for their own entry dropped (rd_comp_spec.c):
@@ -800,6 +804,15 @@ bool rd__c3_selftest(void)
         lv[1][k] = c3RandomTexture(kGameW[k], kGameH[k], 20u + (uint32_t)k, true,
                                    "rd comp three self-test level");
     }
+    /* the bias by the device's blend rounding, the native draw's check's
+       measure of today's blend (rd_native_round.h): none to nearest, within
+       a level or unmeasured; RD_C3_BIAS_DOWN rounding down (rd_comp_three.h) */
+    RdBlendRound kind = RD_BLEND_ROUND_NEAREST;
+    const bool measured = rd__blend_round_device(&kind);
+    s_c3.bias = rd_c3_bias(measured, kind);
+    snprintf(s_c3.biasWords, sizeof(s_c3.biasWords), "the blend rounds %s%s: bias %g levels",
+             measured ? rd__blend_round_name(kind) : "unmeasured",
+             measured ? " by the native draw's measure" : "", (double)s_c3.bias);
     const bool wasBlocked = g_rd.msaaBlocked;
     g_rd.msaaBlocked = true;
     uint32_t took[2] = {0, 0}, drew[2] = {0, 0};
@@ -898,15 +911,16 @@ bool rd__c3_selftest(void)
         const uint8_t *a = &px[1][at * 4u], *b = &px[0][at * 4u];
         snprintf(s_c3.words, sizeof(s_c3.words),
                  "failed: %d levels at (%zu,%zu), %02X%02X%02X%02X for %02X%02X%02X%02X, %zu "
-                 "texels over %d of %zu%s",
+                 "texels over %d of %zu (%s)%s",
                  worst, at % t->tw, at / t->tw, a[0], a[1], a[2], a[3], b[0], b[1], b[2], b[3],
-                 over2, RD_C3_LEVELS, texels, s_c3.env == 2 ? " (ICO_RD_COMP_THREE=sabotage)" : "");
+                 over2, RD_C3_LEVELS, texels, s_c3.biasWords,
+                 s_c3.env == 2 ? " (ICO_RD_COMP_THREE=sabotage)" : "");
     } else {
         s_c3.test = 1;
         snprintf(s_c3.words, sizeof(s_c3.words),
                  "passed: SCENE within %d levels at %zu texels of %ux%u, %zu over 1 level, 6 "
-                 "composites as 2 draws",
-                 worst, texels, t->tw, t->th, over1);
+                 "composites as 2 draws (%s)",
+                 worst, texels, t->tw, t->th, over1, s_c3.biasWords);
     }
     rd__log("comp three: self-test %s%s", s_c3.words,
             s_c3.test == 1 ? "" : ": the shadow composites drawn one by one for the run");

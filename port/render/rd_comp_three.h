@@ -19,15 +19,36 @@
  *
  * NOT byte-exact: a reversible item under the owner's rule (a picture change
  * only where it is not noticeable, fixed for this release at "within 2
- * levels everywhere").  Against today's three blends, each rounded to
- * nearest, over Cd 0-255, As 0-128 on each level and Cs 0, 32, 64, 128, 200,
- * 255 (rd_c3_model_*, the test's brute force): at most 1 level with the
- * factor and the colour exact in the blender, 2 with the factor held at 8
- * bits, 3 at 9 inputs where the blender holds both the factor and the
- * colour at 8 bits and rounds each step's factor too (rd_c3_cases: those
- * nine and the 2-level corners).  Today's own three blends are up to 3
- * levels from the GS's floors.  The start-up self-test draws those inputs
- * on the device both ways: more than 2 levels anywhere refuses the unit.
+ * levels everywhere").  Each level's factor is held at 8 bits in the shader
+ * (round(As x 255 / 128) / 255), the factor a blender with 8-bit factors
+ * takes from each draw's c1, so the one draw folds the factors the three
+ * blends take.  The bound, rounding to nearest with both factors and colours
+ * at 8 bits (RD_C3_BL_Q8): today's three each round within half a level,
+ * carried on by the factors after them, so they lie within
+ * 0.5 (1 + g3 + g2 g3) < 1.5 levels of the exact chain on the same factors
+ * (g = 1 - f, below 1 for As 1 and up); the one draw rounds S to 8 bits
+ * (0.5), F to 8 bits (0.5 Cd / 255 <= 0.5) and its blend (0.5): within 1.5.
+ * The two then lie under 3 apart, and as whole levels within 2.  The
+ * Adreno 640 is this blender: its first self-test (each factor then exact
+ * in the shader) read 8C for 89 at rd_c3_cases[0], 140 for 137 in the model.
+ * The CPU test's sweep (rd_c3_model_*: Cd 0-255, As 0-128 on each level in
+ * steps of 7 and its ends, Cs 0, 32, 64, 128, 200, 255) holds 2 there and
+ * with the factor exact in the blender (RD_C3_BL_EXACT).  Rounding down
+ * (RD_C3_BL_DOWN): each of the three loses up to a level, the one draw one,
+ * so the one draw adds RD_C3_BIAS_DOWN to S (rd_c3_bias, by the native
+ * draw's measured rounding, rd_native_round.h; 0 for every other kind and
+ * where not measured): today's then lie in (E - 3, E], the one draw's in
+ * (E - 3, E], within 2 where S is not under the bias; where every kept
+ * level's Cs is 0 S is 0, the bias is lost to the target's clamp, and Cs 0,
+ * As 21 1 1, Cd 158 gives 130 for 127, 3 levels.  An 8-bit-products blender
+ * (RD_C3_BL_PRODUCTS: each step's two products rounded apart, up to a level
+ * either way) has no bias that holds: at 0 Cs 32, As 14 14 14, Cd 29 is 3
+ * under and Cs 32, As 21 1 1, Cd 76 is 3 over, and every bias from -1 to 1
+ * in halves leaves inputs over 2 (lavapipe's forest tint is this model's,
+ * so its self-test may refuse the unit).  The start-up self-test draws
+ * rd_c3_cases (the nine inputs the 8-bit blender reached 3 at with the
+ * factors exact in the shader, then corners) and random inputs on the
+ * device both ways: more than 2 levels anywhere refuses the unit.
  *
  * Where.  Vulkan with dual-source blending, single-sampled, not the exact
  * blend; a device without dual-source blending keeps the three draws (the
@@ -81,6 +102,7 @@
 #include <stddef.h>
 #include <stdint.h>
 
+#include "rd_native_round.h"
 #include "rhi.h"
 #include "shader_consts.h"
 
@@ -141,13 +163,36 @@ RhiRect rd_c3_hull(RhiRect a, RhiRect b);
 /* a cut to b (w 0 when they do not meet) */
 RhiRect rd_c3_cut(RhiRect a, RhiRect b);
 
-/* the arithmetic (the CPU test's proof and the self-test's reference
- * inputs): today's three hardware LERPs, each rounded to nearest (q8: the
- * factor held at 8 bits), and the one draw (f8: F at 8 bits, s8: S at 8
- * bits), each over n levels in the draws' order, cs and as per level (As 0:
- * the level discarded) */
-int rd_c3_model_today(int cd, const int *cs, const int *as, int n, bool q8);
-int rd_c3_model_one(int cd, const int *cs, const int *as, int n, bool f8, bool s8);
+/* the blenders the arithmetic models (the CPU test's proof):
+ *   EXACT     the factor exact, each blend rounded to nearest once
+ *   Q8        the factor (c1) and the colour (c0) held at 8 bits, rounded
+ *             to nearest once (the Adreno 640: its first self-test read 8C
+ *             for 89 at rd_c3_cases[0], this model's 140 for 137)
+ *   DOWN      as Q8, each blend rounded down
+ *   PRODUCTS  as Q8, each product rounded to nearest, then added (an
+ *             8-bit-products blender: lavapipe's forest tint, 11 of 24
+ *             channels a level above the GS's floor, is this model's) */
+typedef enum RdC3Blender {
+    RD_C3_BL_EXACT,
+    RD_C3_BL_Q8,
+    RD_C3_BL_DOWN,
+    RD_C3_BL_PRODUCTS,
+    RD_C3_BL_N
+} RdC3Blender;
+
+/* the one draw's bias in levels where the blend rounds down (rd_c3_bias) */
+#define RD_C3_BIAS_DOWN (-1.0f)
+/* today's three hardware LERPs on blender b, and the one draw
+ * (sprite_comp3_ps: each level's factor held at 8 bits, S plus bias levels
+ * clamped to 0..1, then the blender's Cs + Cd F), each over n levels in the
+ * draws' order, cs and as per level (As 0: the level discarded) */
+int rd_c3_model_today(int cd, const int *cs, const int *as, int n, RdC3Blender b);
+int rd_c3_model_one(int cd, const int *cs, const int *as, int n, RdC3Blender b, float bias);
+/* the one draw's bias (levels) for the device's blend rounding as the native
+ * draw's check measured it (rd_native_round.h rd__blend_round_device):
+ * RD_C3_BIAS_DOWN where it rounds down, else 0 (to nearest, within a level,
+ * not measured) */
+float rd_c3_bias(bool measured, RdBlendRound kind);
 
 /* the inputs the self-test draws first: Cs (every level), As of the three
  * levels, Cd */

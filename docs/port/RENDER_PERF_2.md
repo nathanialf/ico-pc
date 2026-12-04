@@ -2271,13 +2271,29 @@ is; no level kept discards the pixel.
 
 The picture is not byte for byte today's: each of the three draws rounds its blend to 8 bits, the
 one draw rounds once. It is a reversible item under the owner's rule for this release, "within 2
-levels everywhere". The arithmetic (`rd_c3_model_today`, `rd_c3_model_one`; the CPU test sweeps
-Cd 0-255, every level's As 0-128 in steps of 7 with its ends, Cs 0, 32, 64, 128, 200 and 255): the
-one draw is at most 1 level from the three blends where the blender's factor and colour are
-exact, and at most 2 where the factor is held at 8 bits. A blender that holds both the factor and
-the colour at 8 bits and rounds each draw's factor reaches 3 levels at nine inputs (Cs 32 and 64,
-Cd 233 to 254: `rd_c3_cases`), which the start-up self-test draws first on the device, so a GPU
-that rounds that way refuses the unit.
+levels everywhere". The shader holds each level's factor at 8 bits (`round(As x 255 / 128) /
+255`), the factor a blender with 8-bit factors takes from each draw's c1, so the one draw folds
+the factors the three blends take. The bound where the blender rounds to nearest with factors and
+colours at 8 bits: the three blends each round within half a level, carried on by the factors
+after them, so they lie within `0.5 (1 + g3 + g2 g3) < 1.5` levels of the exact chain on the same
+factors; the one draw rounds S (0.5), F (at most 0.5 at Cd 255) and its blend (0.5), within 1.5;
+the two lie under 3 apart, so within 2 as whole levels. The Adreno 640 is this blender: its first
+self-test, with each factor exact in the shader, read 8C for 89 at the first case (Cs 32, As 56 16
+3, Cd 254), the model's 140 for 137; held at 8 bits the model gives 139. The CPU test's sweep
+(`rd_c3_model_today`, `rd_c3_model_one`: Cd 0-255, every level's As 0-128 in steps of 7 with its
+ends, Cs 0, 32, 64, 128, 200 and 255) holds 2 there and where the blender's factor is exact.
+
+Where the blend rounds down, each of the three loses up to a level and the one draw one, so the
+one draw adds a bias of -1 level to S (`RD_C3_BIAS_DOWN`, chosen by `rd_c3_bias` from the native
+draw's measure of today's blend, `rd__blend_round_device`; no bias to nearest, within a level or
+unmeasured; no config key): within 2 wherever S is not under the bias. Where every kept level's
+Cs is 0, S is 0 and the target's clamp drops the bias: Cs 0, As 21 1 1, Cd 158 gives 130 for
+127, 3 levels. A blender that rounds each product apart (8-bit products, the model of lavapipe's
+forest tint) has no bias that holds: with none, Cs 32, As 14 14 14, Cd 29 lies 3 under and Cs 32,
+As 21 1 1, Cd 76 3 over, and every bias from -1 to 1 in halves leaves inputs over 2. On those
+devices the start-up self-test decides: it draws `rd_c3_cases` (the nine inputs that reached 3
+with the factors exact in the shader, then corners) and random inputs both ways, and more than 2
+levels anywhere refuses the unit; its line names the rounding and the bias it drew with.
 
 Where. Vulkan with dual-source blending, single-sampled. A device without dual-source blending
 (the Mali class: its composites are two passes each, `rd__expand_no_dual`) never makes the module
@@ -2308,8 +2324,11 @@ levels in 4x4-texel cells holding `rd_c3_cases` first and random inputs after, a
 levels at the game's sizes (106x64, 212x128, 424x256) with a third of their alphas 0 and the
 game's vertex alpha. The frame is replayed with the unit off and on and SCENE read back each time:
 passed when every texel is within 2 levels on every channel and the on replay drew both shadows
-as one draw each. Anything else keeps the draws for the run, with one line saying why and the
-largest difference and where. The self-test draws without DATE; DATE by the snapshot is covered
+as one draw each. Anything else keeps the draws for the run, with one line saying why, the
+largest difference and where, the texels over 2 and the rounding and bias the one draw took
+(`failed: 3 levels at (0,0), 8C8C8C03 for 89898903, 216452 texels over 2 of 4377600 (the blend
+rounds to nearest by the native draw's measure: bias 0 levels)`; the alpha byte is the last kept
+level's As, which each draw and the one draw write alike). The self-test draws without DATE; DATE by the snapshot is covered
 by the host A/B (`rd_comp_three_ab`).
 
 Switch: `ICO_RD_COMP_THREE=0|1|sabotage` (the tests' word, no config key) over

@@ -2092,8 +2092,11 @@ default, is tested by `vu1`, `rd_native` (`checkStripCamera`), `rd_region_stats`
   No device: SKIP.
 - `rd_comp_three_test.c` (`rd_comp_three`, CPU, `ICO_RD_COMP_THREE=0`; `rd_comp_three.cmake`): the
   arithmetic of the one draw against the three blends over Cd 0-255, each level's As 0-128 in
-  steps of 7 with its ends and six Cs (within 1 level exact, 2 with the factor at 8 bits, 3 at
-  most with the colour at 8 bits too; `rd_c3_cases` each at its distance); `ICO_RD_COMP_THREE`'s
+  steps of 7 with its ends and six Cs, on four blender models: within 2 rounding to nearest with
+  the factor exact or at 8 bits (the phone's case 0 today 0x89); rounding down with
+  `RD_C3_BIAS_DOWN` within 2 for Cs 32 and up, its Cs-0 counter-example 3; 8-bit products over 2
+  at every bias from -1 to 1 (a coarser grid), its two counter-examples; `rd_c3_cases` within 2;
+  `rd_c3_bias` by the measured kind; `ICO_RD_COMP_THREE`'s
   words; one vertex colour, the same places, the UV map (the identity, an offset level, none),
   the hull and the cut; off, the hooks take nothing (the replay's state as it was, nothing
   counted, no line). `rd_comp_three_selftest` (`selftest`, `ICO_RD_COMP_THREE=1`, a 640x448 scene

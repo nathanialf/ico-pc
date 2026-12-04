@@ -393,3 +393,22 @@ void rd__blend_round_text(const RdBlendRoundSide *ref, const RdBlendRoundSide *n
                  rd__blend_round_name(ref->kind), a, rd__blend_round_name(nat->kind), b);
     }
 }
+
+static struct {
+    bool measured;
+    RdBlendRound kind;
+} s_device;
+
+void rd__blend_round_device_note(bool measured, RdBlendRound kind)
+{
+    s_device.measured = measured && kind < RD_BLEND_ROUND_N;
+    s_device.kind = kind;
+}
+
+bool rd__blend_round_device(RdBlendRound *kind)
+{
+    if (s_device.measured && kind) {
+        *kind = s_device.kind;
+    }
+    return s_device.measured;
+}

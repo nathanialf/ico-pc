@@ -217,6 +217,15 @@ void rd__blend_round_bounds_text(const RdBlendRoundBounds *bd, RdBlendRound ref,
 void rd__blend_round_text(const RdBlendRoundSide *ref, const RdBlendRoundSide *nat, char *out,
                           size_t cap);
 
+/* the device's fixed-function blend as the native draw's check measured it
+   (the reference's replay: the blend every draw takes today), kept for the
+   units that choose by it (rd_comp_three.c, its one draw's bias): noted by
+   rd_native_selftest.c after the measure, measured false where it was not
+   read (the check not run, skipped, or the cells not one colour) */
+void rd__blend_round_device_note(bool measured, RdBlendRound kind);
+/* true with *kind where measured */
+bool rd__blend_round_device(RdBlendRound *kind);
+
 #ifdef __cplusplus
 }
 #endif

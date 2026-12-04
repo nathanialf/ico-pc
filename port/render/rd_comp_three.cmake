@@ -4,8 +4,10 @@
 # validation set-up).
 #
 # rd_comp_three (rd_comp_three_test cpu, ICO_RD_COMP_THREE=0): the arithmetic of the one draw
-# against the three blends (within 1 level exact, 2 with the factor at 8 bits; the self-test's
-# cases at their distances), the switch's words, the vertex checks, the UV map, the rectangles;
+# against the three blends on four blender models (within 2 rounding to nearest, the factor
+# exact or at 8 bits; rounding down with its bias within 2 for Cs 32 and up, its Cs-0
+# counter-example; 8-bit products over 2 at every bias; the self-test's cases within 2; the bias
+# by the measured rounding), the switch's words, the vertex checks, the UV map, the rectangles;
 # off, the hooks take nothing (the replay's state as it was, nothing counted).
 # rd_comp_three_selftest (selftest, ICO_RD_COMP_THREE=1): the start-up self-test passed on the
 # device, the unit on, no validation error.  rd_comp_three_sabotage (ICO_RD_COMP_THREE=sabotage):

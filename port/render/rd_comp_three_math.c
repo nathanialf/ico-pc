@@ -148,20 +148,40 @@ static double factor(int as)
     return (as > 128 ? 128 : as < 0 ? 0 : as) / 128.0;
 }
 
-int rd_c3_model_today(int cd, const int *cs, const int *as, int n, bool q)
+static int clamp255(double v)
 {
-    double x = cd;
+    return v < 0.0 ? 0 : v > 255.0 ? 255 : (int)v;
+}
+
+/* the blender's factor of a lerp at As (its c1 output As / 128, held at 8
+ * bits but by the exact blender) */
+static double blendFactor(int as, RdC3Blender b)
+{
+    return b == RD_C3_BL_EXACT ? factor(as) : q8(factor(as));
+}
+
+int rd_c3_model_today(int cd, const int *cs, const int *as, int n, RdC3Blender b)
+{
+    int x = cd;
     for (int k = 0; k < n; k++) {
         if (as[k] <= 0) {
             continue; /* ATST GREATER 0 failed: the destination kept */
         }
-        const double f = q ? q8(factor(as[k])) : factor(as[k]);
-        x = floor(cs[k] * f + x * (1.0 - f) + 0.5);
+        const double f = blendFactor(as[k], b);
+        if (b == RD_C3_BL_PRODUCTS) {
+            /* each product rounded to 8 bits, then added */
+            const double f8 = f * 255.0;
+            x = clamp255(floor(cs[k] * f8 / 255.0 + 0.5) + floor(x * (255.0 - f8) / 255.0 + 0.5));
+        } else if (b == RD_C3_BL_DOWN) {
+            x = clamp255(floor(cs[k] * f + x * (1.0 - f) + 1e-9));
+        } else {
+            x = clamp255(floor(cs[k] * f + x * (1.0 - f) + 0.5));
+        }
     }
-    return (int)x;
+    return x;
 }
 
-int rd_c3_model_one(int cd, const int *cs, const int *as, int n, bool f8, bool s8)
+int rd_c3_model_one(int cd, const int *cs, const int *as, int n, RdC3Blender b, float bias)
 {
     double s = 0.0, f = 1.0;
     bool kept = false;
@@ -169,21 +189,30 @@ int rd_c3_model_one(int cd, const int *cs, const int *as, int n, bool f8, bool s
         if (as[k] <= 0) {
             continue;
         }
-        const double a = factor(as[k]);
-        s = s * (1.0 - a) + (cs[k] / 255.0) * a; /* sprite_comp3_level's order */
+        const double a = q8(factor(as[k])); /* sprite_comp3_level: the factor at 8 bits */
+        s = s * (1.0 - a) + (cs[k] / 255.0) * a;
         f *= 1.0 - a;
         kept = true;
     }
     if (!kept) {
         return cd; /* discarded */
     }
-    if (f8) {
-        f = q8(f);
+    s += (double)bias / 255.0; /* sprite_comp3_ps's bias, clamped as the target clamps c0 */
+    s = s < 0.0 ? 0.0 : s > 1.0 ? 1.0 : s;
+    /* c0 converted to 8 bits; c1 held at 8 bits but by the exact blender */
+    const double s8 = q8(s) * 255.0, fb = b == RD_C3_BL_EXACT ? f : q8(f);
+    if (b == RD_C3_BL_PRODUCTS) {
+        return clamp255(s8 + floor(cd * fb + 0.5));
     }
-    if (s8) {
-        s = q8(s);
+    if (b == RD_C3_BL_DOWN) {
+        return clamp255(floor(s8 + cd * fb + 1e-9));
     }
-    return (int)floor(s * 255.0 + cd * f + 0.5);
+    return clamp255(floor(s8 + cd * fb + 0.5));
+}
+
+float rd_c3_bias(bool measured, RdBlendRound kind)
+{
+    return measured && kind == RD_BLEND_ROUND_DOWN ? RD_C3_BIAS_DOWN : 0.0f;
 }
 
 /* the 8-bit blender's worst inputs (the test's brute force over Cd 0-255,

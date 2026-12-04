@@ -552,6 +552,10 @@ replaces the cells read back with a kind's values, or treats the read as failed
 dual-source blending, a fake rounding down, the kinds swapped, a blend of neither kind and a
 rounding not measured, each passing as under the GS arithmetic's bounds.
 
+The reference replay's class (today's blend) is kept for the start (`rd__blend_round_device`, noted
+after the measure, unmeasured where the check did not read it): the shadow composites as one draw
+take their bias from it ([RENDER_PERF_2.md](RENDER_PERF_2.md#the-shadow-composites-as-one-draw)).
+
 ## The native draw's start-up check
 
 `port/render/rd_native_selftest.c`, run by `rd_vuprepass_selftest` after the other attempts'

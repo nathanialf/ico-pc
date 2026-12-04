@@ -3,12 +3,16 @@
  *
  *   rd_comp_three_test cpu       (ctest rd_comp_three, ICO_RD_COMP_THREE=0):
  *                                the arithmetic (the one draw against the
- *                                three blends: within 1 level with the
- *                                blender's factor and colour exact, within
- *                                2 with the factor at 8 bits, over Cd
- *                                0-255, As 0-128 in steps of 7 and its
- *                                ends on each level, six Cs; rd_c3_cases
- *                                each at its stated distance); the
+ *                                three blends over Cd 0-255, As 0-128 in
+ *                                steps of 7 and its ends on each level, six
+ *                                Cs: within 2 rounding to nearest with the
+ *                                factor exact or at 8 bits; rounding down
+ *                                with RD_C3_BIAS_DOWN within 2 for Cs 32
+ *                                and above, its Cs-0 counter-example 3; an
+ *                                8-bit-products blender over 2 at every
+ *                                bias -1 to 1, its counter-examples;
+ *                                rd_c3_cases within 2; the bias by the
+ *                                measured kind); the
  *                                switch's words; the vertex checks, the UV
  *                                map, the rectangles; off, the hooks take
  *                                nothing (the replay's state as it was,
@@ -44,32 +48,39 @@ static int failures;
         }                                                                                          \
     } while (0)
 
-/* the largest distance of the one draw (f8, s8) from today's three (q8),
- * and how many inputs are over 2, over the sampled grid */
-static void sweep(bool q8, bool f8, bool s8, int *worst, long *over2, long *cases)
+/* the one draw's distance from today's three on blender b (the one draw's
+ * bias in levels), over the sampled grid (As in steps of step and its
+ * ends): the lowest and highest signed difference and how many inputs are
+ * over 2; Cs from csMin */
+static void sweepStep(RdC3Blender b, float bias, int csMin, int step, int *lo, int *hi, long *over2,
+                      long *cases)
 {
     static const int kCs[6] = {0, 32, 64, 128, 200, 255};
-    int as[22], na = 0;
-    for (int a = 0; a <= 126; a += 7) {
+    int as[40], na = 0;
+    for (int a = 0; a <= 126; a += step) {
         as[na++] = a;
     }
     as[na++] = 1;
     as[na++] = 127;
     as[na++] = 128;
-    *worst = 0;
+    *lo = *hi = 0;
     *over2 = 0;
     *cases = 0;
     for (int c = 0; c < 6; c++) {
+        if (kCs[c] < csMin) {
+            continue;
+        }
         const int cs[3] = {kCs[c], kCs[c], kCs[c]};
         for (int i = 0; i < na; i++) {
             for (int j = 0; j < na; j++) {
                 for (int k = 0; k < na; k++) {
                     const int a[3] = {as[i], as[j], as[k]};
                     for (int cd = 0; cd < 256; cd++) {
-                        const int d = abs(rd_c3_model_one(cd, cs, a, 3, f8, s8) -
-                                          rd_c3_model_today(cd, cs, a, 3, q8));
-                        *worst = d > *worst ? d : *worst;
-                        *over2 += d > 2;
+                        const int d = rd_c3_model_one(cd, cs, a, 3, b, bias) -
+                                      rd_c3_model_today(cd, cs, a, 3, b);
+                        *lo = d < *lo ? d : *lo;
+                        *hi = d > *hi ? d : *hi;
+                        *over2 += d > 2 || d < -2;
                         (*cases)++;
                     }
                 }
@@ -78,38 +89,86 @@ static void sweep(bool q8, bool f8, bool s8, int *worst, long *over2, long *case
     }
 }
 
+static void sweep(RdC3Blender b, float bias, int csMin, int *lo, int *hi, long *over2, long *cases)
+{
+    sweepStep(b, bias, csMin, 7, lo, hi, over2, cases);
+}
+
+static int dist(int cd, int cs0, int a0, int a1, int a2, RdC3Blender b, float bias)
+{
+    const int cs[3] = {cs0, cs0, cs0}, a[3] = {a0, a1, a2};
+    return rd_c3_model_one(cd, cs, a, 3, b, bias) - rd_c3_model_today(cd, cs, a, 3, b);
+}
+
 static void testArithmetic(void)
 {
-    int worst = 0;
+    int lo = 0, hi = 0;
     long over2 = 0, cases = 0;
-    sweep(false, false, false, &worst, &over2, &cases);
-    printf("  exact factor and colour: the largest %d levels over %ld inputs\n", worst, cases);
-    CHECK(worst <= 1, "the one draw exact: %d levels from the three (1 expected)", worst);
-    sweep(true, true, false, &worst, &over2, &cases);
-    printf("  the factor at 8 bits: the largest %d levels, %ld over 2\n", worst, over2);
-    CHECK(worst <= 2 && over2 == 0, "the factor at 8 bits: %d levels, %ld over 2", worst, over2);
-    sweep(true, true, true, &worst, &over2, &cases);
-    printf("  the factor and the colour at 8 bits: the largest %d levels, %ld over 2\n", worst,
-           over2);
-    CHECK(worst <= 3, "both at 8 bits: %d levels (3 at most, the self-test's cases)", worst);
-    /* the cases the self-test draws first, each at its distance */
+    /* to nearest (no bias): within 2 with the factor exact or at 8 bits */
+    sweep(RD_C3_BL_EXACT, 0.0f, 0, &lo, &hi, &over2, &cases);
+    printf("  exact factor, to nearest: %d..%d levels over %ld inputs\n", lo, hi, cases);
+    CHECK(lo >= -2 && hi <= 2 && over2 == 0, "exact factor: %d..%d, %ld over 2", lo, hi, over2);
+    sweep(RD_C3_BL_Q8, 0.0f, 0, &lo, &hi, &over2, &cases);
+    printf("  factor and colour at 8 bits, to nearest: %d..%d levels\n", lo, hi);
+    CHECK(lo >= -2 && hi <= 2 && over2 == 0, "8 bits, to nearest: %d..%d, %ld over 2", lo, hi,
+          over2);
+    /* rounding down: the bias RD_C3_BIAS_DOWN holds 2 where S is not under
+     * it; where every kept level's Cs is 0 S is 0, the bias is lost to the
+     * target's clamp and the floors of the three can reach 3 */
+    sweep(RD_C3_BL_DOWN, 0.0f, 0, &lo, &hi, &over2, &cases);
+    const long downPlain = over2;
+    printf("  rounding down, no bias: %d..%d levels, %ld over 2\n", lo, hi, over2);
+    sweep(RD_C3_BL_DOWN, RD_C3_BIAS_DOWN, 1, &lo, &hi, &over2, &cases);
+    printf("  rounding down, bias %g, Cs 32 and above: %d..%d levels\n", (double)RD_C3_BIAS_DOWN,
+           lo, hi);
+    CHECK(lo >= -2 && hi <= 2 && over2 == 0, "rounding down with its bias: %d..%d", lo, hi);
+    sweep(RD_C3_BL_DOWN, RD_C3_BIAS_DOWN, 0, &lo, &hi, &over2, &cases);
+    printf("  rounding down, bias %g, Cs 0 too: %d..%d levels, %ld over 2\n",
+           (double)RD_C3_BIAS_DOWN, lo, hi, over2);
+    CHECK(downPlain > over2 && over2 > 0, "the bias helps (%ld to %ld over 2)", downPlain, over2);
+    CHECK(dist(158, 0, 21, 1, 1, RD_C3_BL_DOWN, RD_C3_BIAS_DOWN) == 3,
+          "the down counter-example (Cs 0, As 21 1 1, Cd 158: 130 for 127): %d",
+          dist(158, 0, 21, 1, 1, RD_C3_BL_DOWN, RD_C3_BIAS_DOWN));
+    /* 8-bit products: each step's two roundings, either way: no bias holds */
+    for (int i = -2; i <= 2; i++) {
+        const float bias = 0.5f * (float)i;
+        sweepStep(RD_C3_BL_PRODUCTS, bias, 0, 14, &lo, &hi, &over2, &cases); /* a coarser grid */
+        printf("  8-bit products, bias %g: %d..%d levels, %ld over 2\n", (double)bias, lo, hi,
+               over2);
+        CHECK(lo < -2 || hi > 2, "8-bit products held by bias %g", (double)bias);
+    }
+    CHECK(dist(29, 32, 14, 14, 14, RD_C3_BL_PRODUCTS, 0.0f) == -3 &&
+              dist(76, 32, 21, 1, 1, RD_C3_BL_PRODUCTS, 0.0f) == 3,
+          "the products counter-examples (Cs 32, As 14 14 14, Cd 29: -3; Cs 32, As 21 1 1, Cd "
+          "76: +3): %d %d",
+          dist(29, 32, 14, 14, 14, RD_C3_BL_PRODUCTS, 0.0f),
+          dist(76, 32, 21, 1, 1, RD_C3_BL_PRODUCTS, 0.0f));
+    /* the bias by the measured rounding */
+    CHECK(rd_c3_bias(true, RD_BLEND_ROUND_DOWN) == RD_C3_BIAS_DOWN &&
+              rd_c3_bias(true, RD_BLEND_ROUND_NEAREST) == 0.0f &&
+              rd_c3_bias(true, RD_BLEND_ROUND_LEVEL) == 0.0f &&
+              rd_c3_bias(false, RD_BLEND_ROUND_DOWN) == 0.0f,
+          "the bias by kind");
+    /* the self-test's cases: the Adreno 640's reading at case 0 (today 0x89)
+     * is the 8-bit model's; each case within 2 on the blenders that hold */
+    const RdC3Case *c0 = &rd_c3_cases[0];
+    const int cs0[3] = {c0->cs, c0->cs, c0->cs}, a0[3] = {c0->a[0], c0->a[1], c0->a[2]};
+    CHECK(rd_c3_model_today(c0->cd, cs0, a0, 3, RD_C3_BL_Q8) == 0x89,
+          "case 0 today at 8 bits: %d (the phone read 0x89)",
+          rd_c3_model_today(c0->cd, cs0, a0, 3, RD_C3_BL_Q8));
     for (int i = 0; i < RD_C3_CASES; i++) {
         const RdC3Case *c = &rd_c3_cases[i];
-        const int cs[3] = {c->cs, c->cs, c->cs}, a[3] = {c->a[0], c->a[1], c->a[2]};
-        const int d8 = abs(rd_c3_model_one(c->cd, cs, a, 3, true, true) -
-                           rd_c3_model_today(c->cd, cs, a, 3, true));
-        const int d = abs(rd_c3_model_one(c->cd, cs, a, 3, true, false) -
-                          rd_c3_model_today(c->cd, cs, a, 3, true));
-        if (i < 9) {
-            CHECK(d8 == 3, "case %d: 3 levels with both at 8 bits, %d", i, d8);
+        for (int b = RD_C3_BL_EXACT; b <= RD_C3_BL_DOWN; b++) {
+            const float bias = b == RD_C3_BL_DOWN ? RD_C3_BIAS_DOWN : 0.0f;
+            const int d = dist(c->cd, c->cs, c->a[0], c->a[1], c->a[2], (RdC3Blender)b, bias);
+            CHECK(d >= -2 && d <= 2, "case %d, blender %d: %d levels", i, b, d);
         }
-        CHECK(d <= 2, "case %d: %d levels with the factor at 8 bits", i, d);
     }
     /* the identities: no level kept, one level, a level of alpha 0 */
     const int cs[3] = {50, 60, 70}, none[3] = {0, 0, 0}, one[3] = {0, 0, 128};
-    CHECK(rd_c3_model_one(77, cs, none, 3, true, true) == 77, "no level kept: Cd");
-    CHECK(rd_c3_model_one(77, cs, one, 3, true, true) == 70, "one level at 0x80: its Cs");
-    CHECK(rd_c3_model_today(77, cs, one, 3, true) == 70, "today's: its Cs");
+    CHECK(rd_c3_model_one(77, cs, none, 3, RD_C3_BL_Q8, 0.0f) == 77, "no level kept: Cd");
+    CHECK(rd_c3_model_one(77, cs, one, 3, RD_C3_BL_Q8, 0.0f) == 70, "one level at 0x80: its Cs");
+    CHECK(rd_c3_model_today(77, cs, one, 3, RD_C3_BL_Q8) == 70, "today's: its Cs");
 }
 
 static void testEnv(void)

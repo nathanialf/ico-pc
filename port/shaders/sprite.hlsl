@@ -482,7 +482,9 @@ GS_PS_OUT sprite_comp_ps(SpriteVSOut i)
 // A at t3 / s3 by the map g_uvRect, B at t4 / s4 by the map g_param, C (the
 // last draw's own) at t1 / s1; their vertex colours g_aux0.x, .y, .z
 // (R | G << 8 | B << 16 | A << 24; a missing level 0, skipped: a level of
-// colour 0 is never taken).  A level the alpha test discards leaves the
+// colour 0 is never taken); g_aux0.w the bias in levels (a float's bits)
+// added to S.  Each level's factor is held at 8 bits as the blender holds
+// each draw's c1, so the one draw folds the factors the draws blend by.  A level the alpha test discards leaves the
 // pixel as it was, as its draw does.  The blend is Cs + Cd * c1 (dst factor SRC1,
 // rd_pipeline.c RD_BP_DST_FIX): c0.rgb the levels' terms each times the
 // factors after it, c1 the product of (1 - As / 128) (each As at most
@@ -509,7 +511,9 @@ void sprite_comp3_level(float4 texel, uint colw, inout float3 s, inout float f, 
     if (gs_alpha_discard(g_mode.z, g_mode.w, col.a)) {
         return;
     }
-    const float k = float(min(col.a, 128u)) * (1.0 / 128.0);
+    // the factor at 8 bits, as the blender holds each draw's c1 (As / 128):
+    // the one draw then folds the same factors the three blends take
+    const float k = floor(float(min(col.a, 128u)) * (255.0 / 128.0) + 0.5) * (1.0 / 255.0);
     s = s * (1.0 - k) + float3(col.rgb) * (k / 255.0);
     f *= 1.0 - k;
     a = col.a;
@@ -535,6 +539,10 @@ GS_PS_OUT sprite_comp3_ps(SpriteVSOut i)
     if (!kept) {
         discard;
     }
+    // the bias (levels, a float's bits in g_aux0.w: rd_comp_three.c, by the
+    // blend's rounding the native draw's check measured), clamped as the
+    // target clamps c0
+    s = saturate(s + asfloat(g_aux0.w) * (1.0 / 255.0));
     DualOut o;
     o.c0 = float4(s, float(a) * (1.0 / 255.0));
     o.c1 = float4(f, f, f, f);
