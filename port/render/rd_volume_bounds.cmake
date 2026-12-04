@@ -57,3 +57,4 @@ if(ICO_RUN_TESTS)
     set_tests_properties(rd_volume_bounds_fake_sabotage PROPERTIES ENVIRONMENT
                          "${_vb_env};ICO_RD_VOLUME_BOUNDS=sabotage;ICO_RD_VOLUME_BOUNDS_FAKE=1")
 endif()
+include(rd_volume_pairs.cmake) # the volumes' shared side quads left out

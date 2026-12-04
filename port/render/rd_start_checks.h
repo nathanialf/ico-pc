@@ -152,6 +152,8 @@ typedef enum RdCheckId {
                                 (rd_clear_due.c): AURA_WORK and WORK0, where asked */
     RD_CHECK_VOLUME_BOUNDS,  /* the shadow volumes' closed groups under the depth bounds
                                 (rd_volume_bounds.c): the count on SCENE, its own frame */
+    RD_CHECK_VOLUME_PAIRS,   /* the shadow volumes' shared side quads left out
+                                (rd_volume_pairs.c): the count on SCENE, its own frame */
     RD_CHECK_COUNT
 } RdCheckId;
 

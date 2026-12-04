@@ -74,30 +74,35 @@ static bool inside(const IcoSpriteVertex *c, const int32_t lim[4])
 /* the turn a -> b -> c: +1 or -1 when wide (rd_vb_tri_wide), 0 when not */
 static int turn(const IcoSpriteVertex *a, const IcoSpriteVertex *b, const IcoSpriteVertex *c)
 {
-    if (!rd_vb_tri_wide(a->x, a->y, b->x, b->y, c->x, c->y)) {
+    const int64_t ux = (int64_t)b->x - a->x, uy = (int64_t)b->y - a->y;
+    const int64_t wx = (int64_t)c->x - a->x, wy = (int64_t)c->y - a->y;
+    const int64_t cross = ux * wy - uy * wx;
+    /* rd_vb_tri_wide's bound with each length taken as |x| + |y| (no less
+     * than it): wide without the square roots; else its own test */
+    const int64_t l1 =
+        (ux < 0 ? -ux : ux) + (uy < 0 ? -uy : uy) + (wx < 0 ? -wx : wx) + (wy < 0 ? -wy : wy);
+    const int64_t ac = cross < 0 ? -cross : cross;
+    if (ac <= 6 * l1 + 16 && !rd_vb_tri_wide(a->x, a->y, b->x, b->y, c->x, c->y)) {
         return 0;
     }
-    const int64_t cross = ((int64_t)b->x - a->x) * ((int64_t)c->y - a->y) -
-                          ((int64_t)b->y - a->y) * ((int64_t)c->x - a->x);
     return cross > 0 ? 1 : -1;
 }
 
-/* the quad of triangles p and q of v (their vertices): a candidate (rd_volume_pairs_plan.h)?
- * Its sorted keys in k and its diagonal folded in diag. */
+/* the quad of triangles p and q of v (their vertices): a candidate's
+ * corners and diagonal (rd_volume_pairs_plan.h; its convexity at the
+ * match, convexOf)?  Its sorted keys in k and its diagonal folded in diag. */
 static bool quadOf(const IcoSpriteVertex *p, const IcoSpriteVertex *q, const int32_t lim[4],
                    uint64_t k[4], uint64_t *diag)
 {
-    const IcoSpriteVertex *d[2] = {NULL, NULL}; /* the shared corners */
-    const IcoSpriteVertex *o[2] = {NULL, NULL}; /* the far corner of p, of q */
-    int nd = 0;
+    const uint64_t kp[3] = {keyOf(&p[0]), keyOf(&p[1]), keyOf(&p[2])};
+    const uint64_t kq[3] = {keyOf(&q[0]), keyOf(&q[1]), keyOf(&q[2])};
+    uint64_t d[2] = {0, 0}, o[2] = {0, 0};
+    int nd = 0, no = 0;
     for (int i = 0; i < 3; i++) {
         if (!inside(&p[i], lim) || !inside(&q[i], lim)) {
             return false;
         }
-        int same = 0;
-        for (int j = 0; j < 3; j++) {
-            same += keyOf(&p[i]) == keyOf(&q[j]);
-        }
+        const int same = (kp[i] == kq[0]) + (kp[i] == kq[1]) + (kp[i] == kq[2]);
         if (same > 1) {
             return false; /* a repeated corner in q */
         }
@@ -105,25 +110,60 @@ static bool quadOf(const IcoSpriteVertex *p, const IcoSpriteVertex *q, const int
             if (nd == 2) {
                 return false;
             }
-            d[nd++] = &p[i];
-        } else if (o[0]) {
+            d[nd++] = kp[i];
+        } else if (no++) {
             return false; /* two corners of p not in q */
+        } else {
+            o[0] = kp[i];
+        }
+    }
+    if (nd != 2 || d[0] == d[1]) {
+        return false;
+    }
+    int nq = 0;
+    for (int j = 0; j < 3; j++) {
+        if (kq[j] != d[0] && kq[j] != d[1]) {
+            o[1] = kq[j];
+            nq++;
+        }
+    }
+    if (nq != 1 || o[1] == o[0]) {
+        return false;
+    }
+    uint64_t u[4] = {d[0], o[0], d[1], o[1]};
+    for (int i = 1; i < 4; i++) {
+        for (int j = i; j > 0 && u[j - 1] > u[j]; j--) {
+            const uint64_t t = u[j];
+            u[j] = u[j - 1];
+            u[j - 1] = t;
+        }
+    }
+    memcpy(k, u, sizeof(u));
+    *diag = (d[0] < d[1] ? d[0] : d[1]) ^ ((d[0] < d[1] ? d[1] : d[0]) * 0x9E3779B97F4A7C15ull);
+    return true;
+}
+
+/* the quad of triangles p and q (a candidate): strictly convex with the
+ * snap's margin, its outline A C B D (A B the diagonal) turning one way at
+ * every corner by more than rd_vb_tri_wide's bound.  Run once a pair, on
+ * the first quad's corners (the second's are the same) */
+static bool convexOf(const IcoSpriteVertex *p, const IcoSpriteVertex *q)
+{
+    const IcoSpriteVertex *d[2] = {NULL, NULL}, *o[2] = {NULL, NULL};
+    int nd = 0;
+    for (int i = 0; i < 3; i++) {
+        const uint64_t k = keyOf(&p[i]);
+        if (k == keyOf(&q[0]) || k == keyOf(&q[1]) || k == keyOf(&q[2])) {
+            d[nd++ & 1] = &p[i];
         } else {
             o[0] = &p[i];
         }
-    }
-    if (nd != 2 || !o[0] || keyOf(d[0]) == keyOf(d[1])) {
-        return false;
     }
     for (int j = 0; j < 3; j++) {
         if (keyOf(&q[j]) != keyOf(d[0]) && keyOf(&q[j]) != keyOf(d[1])) {
             o[1] = &q[j];
         }
     }
-    if (!o[1] || keyOf(o[1]) == keyOf(o[0])) {
-        return false;
-    }
-    /* the outline A C B D, every turn wide and of one orientation */
     const IcoSpriteVertex *r[4] = {d[0], o[0], d[1], o[1]};
     const int t0 = turn(r[0], r[1], r[2]);
     if (t0 == 0) {
@@ -134,17 +174,6 @@ static bool quadOf(const IcoSpriteVertex *p, const IcoSpriteVertex *q, const int
             return false;
         }
     }
-    uint64_t u[4] = {keyOf(r[0]), keyOf(r[1]), keyOf(r[2]), keyOf(r[3])};
-    for (int i = 1; i < 4; i++) {
-        for (int j = i; j > 0 && u[j - 1] > u[j]; j--) {
-            const uint64_t t = u[j];
-            u[j] = u[j - 1];
-            u[j - 1] = t;
-        }
-    }
-    memcpy(k, u, sizeof(u));
-    const uint64_t a = keyOf(d[0]), b = keyOf(d[1]);
-    *diag = (a < b ? a : b) ^ ((a < b ? b : a) * 0x9E3779B97F4A7C15ull);
     return true;
 }
 
@@ -207,6 +236,9 @@ uint32_t rd_vp_cut(IcoSpriteVertex *v, uint32_t *nInc, uint32_t *nDec, const int
                     break;
                 }
                 h = (h + 1u) & mask;
+            }
+            if (hit && !convexOf(&v[(size_t)hit->tri * 3u], &v[(size_t)hit->tri2 * 3u])) {
+                continue; /* not safe from the snap: neither left out, this one not entered */
             }
             if (hit) {
                 hit->taken = 1;

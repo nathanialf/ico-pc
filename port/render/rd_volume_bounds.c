@@ -8,8 +8,9 @@
 
 #include "rd_perf_hooks.h" /* rd__perf_shadow_tris */
 #include "rd_replay.h"
-#include "rd_thread.h"    /* rd__stats_here */
-#include "rd_volume_fs.h" /* the shadow count's self-test frame's replay */
+#include "rd_thread.h"       /* rd__stats_here */
+#include "rd_volume_fs.h"    /* the shadow count's self-test frame's replay */
+#include "rd_volume_pairs.h" /* the shared side quads left out first */
 
 static struct {
     bool envRead;
@@ -23,6 +24,8 @@ static struct {
     bool firstSaid;
     /* the strip in flight (rd__volume_bounds_in .. _draw) */
     bool pending, planned;
+    bool pairs, bounds; /* the strip's: cut its pairs, plan its groups */
+    bool cutOnly;       /* planned: the cut strip as two lists (no groups) */
     IcoSpriteVertex *ring;
     uint32_t count[2];
     float scale;
@@ -210,11 +213,19 @@ static bool stripFits(const RdStateBlock *st, float *scale)
 IcoSpriteVertex *rd__volume_bounds_in(const RdStateBlock *st, const uint32_t count[2],
                                       IcoSpriteVertex *ring)
 {
-    s_vb.pending = s_vb.planned = false;
-    const bool want = s_vb.testing ? s_vb.testArm == 1 : rd__volume_bounds_on();
+    s_vb.pending = s_vb.planned = s_vb.cutOnly = false;
+    /* the bounds stay out of the pairs' self-test, the pairs out of the
+     * bounds' (each compares its own two arms) */
+    const bool want = s_vb.testing                 ? s_vb.testArm == 1
+                      : rd__volume_pairs_testing() ? false
+                                                   : rd__volume_bounds_on();
     const uint32_t n = count[0] + count[1];
-    if (!want || !offered() || n < 3u * RD_VB_PRISM_TRIS || count[0] % 3u || count[1] % 3u ||
-        !stripFits(st, &s_vb.scale)) {
+    if (n < 3u * RD_VB_PRISM_TRIS || count[0] % 3u || count[1] % 3u) {
+        return ring;
+    }
+    s_vb.bounds = want && offered() && stripFits(st, &s_vb.scale);
+    s_vb.pairs = !s_vb.testing && rd__volume_pairs_want(st); /* rd_volume_pairs.c */
+    if (!s_vb.bounds && !s_vb.pairs) {
         return ring;
     }
     if (n > s_vb.cap) {
@@ -239,6 +250,19 @@ void rd__volume_bounds_out(void)
         return;
     }
     s_vb.pending = false;
+    if (s_vb.pairs && rd__volume_pairs_cut(s_vb.buf, s_vb.count)) {
+        /* pairs left out: its prisms are no longer whole, so no groups; the
+         * two lists drawn by rd__volume_bounds_draw with their new counts */
+        memcpy(s_vb.ring, s_vb.buf,
+               (size_t)(s_vb.count[0] + s_vb.count[1]) * sizeof(IcoSpriteVertex));
+        s_vb.planned = s_vb.cutOnly = true;
+        return;
+    }
+    if (!s_vb.bounds) {
+        memcpy(s_vb.ring, s_vb.buf,
+               (size_t)(s_vb.count[0] + s_vb.count[1]) * sizeof(IcoSpriteVertex));
+        return;
+    }
     if (!rd_vb_plan(s_vb.buf, s_vb.count[0] / 3u, s_vb.count[1] / 3u, RD_VB_GROUPS, s_vb.lim,
                     &s_vb.plan, s_vb.ring)) {
         /* nothing written: the strip as converted */
@@ -265,6 +289,31 @@ bool rd__volume_bounds_draw(RhiCommandList cl, const RdStateBlock *st, RhiFormat
         return false;
     }
     s_vb.planned = false;
+    if (s_vb.cutOnly) {
+        /* the cut strip: increments then decrements, as the replay's own loop */
+        s_vb.cutOnly = false;
+        uint32_t first = 0;
+        for (int decr = 0; decr < 2; decr++) {
+            const uint32_t count = s_vb.count[decr];
+            if (count == 0) {
+                continue;
+            }
+            const RdPipeKeyInt k = rd__shadow_volume_key(st, colorFmt, decr);
+            const RhiPipeline pipe = rd__get_pipeline(&k);
+            if (pipe.id) {
+                rd__set_pipeline(cl, pipe, &k);
+                rd__bind_uniform(cl, 0, frameBG);
+                rd__bind_uniform(cl, 1, g1);
+                rhi_cmd_set_bind_group(cl, 2, g2);
+                rhi_cmd_set_stencil_ref(cl, 0);
+                rd__replay_draw(cl, count, first, 1);
+                rd__perf_shadow_tris(count / 3u);
+                rd__stats_here()->draws++;
+            }
+            first += count;
+        }
+        return true;
+    }
     const RdVbPlan *p = &s_vb.plan;
     if (!s_vb.testing) {
         s_vb.strips++;
