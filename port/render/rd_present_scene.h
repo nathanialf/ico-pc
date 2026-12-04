@@ -59,8 +59,10 @@ enum {
     RD_PS_WHY_AFTER,    /* DISPLAY or SCENE touched after the reduction in the frame */
     /* drawn on demand (presentSceneDrawWhy) */
     RD_PS_WHY_READ, /* a later replay reads DISPLAY first (a keep frame, the motion blur's held copy) */
-    RD_PS_WHY_SCENE,    /* a later replay draws on SCENE and not DISPLAY again */
-    RD_PS_WHY_READBACK, /* a read of DISPLAY outside a replay (F12, a state's picture, the tool) */
+    RD_PS_WHY_SCENE,     /* a later replay draws on SCENE and not DISPLAY again */
+    RD_PS_WHY_READBACK,  /* a read of DISPLAY outside a replay (F12, a state's picture, the tool) */
+    RD_PS_WHY_FOLD_BOX,  /* the present fold: the present not one DISPLAY texel a pixel */
+    RD_PS_WHY_FOLD_TEST, /* the present fold: its self-test not passed for these sizes */
     RD_PS_WHY_COUNT
 };
 
@@ -171,5 +173,16 @@ void rd__present_scene_cb(struct IcoDrawCB *cb, bool tone);
 void rd__present_scene_shown(void);
 bool rd__present_scene_draw(RhiCommandList cl, int why);
 bool rd__present_scene_watch_cb(uint32_t disp, struct IcoDrawCB *cb);
+/* the present fold (rd_present_fold.h): the owed DISPLAY is the fold's (its
+ * present draws blit_fold_ps at one texel a pixel); the present's shader
+ * slot for the debt (RD_FS_BLIT_FOLD or RD_FS_BLIT_SCENE); the reason the
+ * last reduction was drawn, for the fold's count */
+bool rd__present_scene_fold(void);
+/* rd_present_fold.c: replayFrame's start, before anything is recorded (and
+ * before the slot is taken): the self-test a plan asked for, in its own
+ * frame (declared here too: rd_replay.c is at its size cap) */
+void rd__present_fold_due(void);
+int rd__present_scene_fs(void);
+const char *rd__present_scene_last_kept(void);
 
 #endif /* PORT_RENDER_RD_PRESENT_SCENE_H */

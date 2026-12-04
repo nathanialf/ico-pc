@@ -94,6 +94,7 @@
 
 #include "rd_present_scene.h"
 #include "rd_layer.h"
+#include "rd_present_fold.h"
 #include "rd_replay.h"
 #include "rd_upscale.h"
 
@@ -128,6 +129,8 @@ static const char *const kWhy[RD_PS_WHY_COUNT] = {
     "a replay reads DISPLAY first",
     "a replay draws on SCENE first",
     "a read of DISPLAY outside a replay",
+    "the present not one DISPLAY texel a pixel",
+    "the present fold's self-test not passed",
 };
 
 /* The pair's form, the first condition it fails (the 10 s line's count of
@@ -432,6 +435,8 @@ typedef struct PsPlan {
     uint32_t mode;                   /* ICO_DF_TEXTURED | DECAL | TCC_RGBA | FOLD */
     uint32_t steps[4], meta, alphas; /* the fades fold's words (sprite.hlsl sprite_fold) */
     uint32_t frame;                  /* the frame's number (the log) */
+    bool fold;                       /* the present fold's debt (rd_present_fold.h) */
+    RdFoldStrips st;                 /* its strips (none: lcols 0) */
 } PsPlan;
 
 static struct {
@@ -454,7 +459,14 @@ static struct {
     /* a release candidate with the switch off: the plan made anyway, not
      * taken (PS_PROBE), its why a replay (RD_PS_WHY_NONE: it would be) */
     uint32_t probeReplays, probeReplay, probeWhy[RD_PS_WHY_COUNT], probeForm[PS_FORM_COUNT];
+    int lastKept; /* the last kept reduction's why (the fold's count) */
 } s_ps;
+
+/* the switch or the present fold's: the plan made, the debt kept */
+static bool active(void)
+{
+    return rd__present_scene_on() || rd__present_fold_wanted();
+}
 
 /* A release candidate (ICO_RC_TOOLS) plans the pair with the switch off
  * too, counting why it would be refused (its own 10 s line); a release
@@ -598,6 +610,12 @@ static void tenSeconds(void)
             "the reduction was not drawn",
             s_ps.skipped / r, s_ps.shown / r, s_ps.kept / r, kept[0] ? kept : "none", s_ps.drawn,
             drawn[0] ? drawn : "none", s_ps.replays, (now - s_ps.since) / 1000.0, s_ps.dispPasses);
+    if (rd__present_fold_mode() != 0) {
+        char fl[256];
+        rd__present_fold_line(fl, sizeof(fl));
+        rd__log("%s; %u DISPLAY passes begun after the reduction was not drawn (self-test %s)", fl,
+                s_ps.dispPasses, rd__present_fold_test_text());
+    }
     s_ps.since = now;
     s_ps.replays = s_ps.skipped = s_ps.shown = s_ps.kept = s_ps.drawn = s_ps.dispPasses = 0;
     memset(s_ps.keptWhy, 0, sizeof(s_ps.keptWhy));
@@ -614,6 +632,7 @@ static void noteKept(int why, uint32_t frame)
     s_ps.keptReplay = g_rd.replayCounter;
     s_ps.kept++;
     s_ps.keptWhy[why]++;
+    s_ps.lastKept = why;
     if (why == RD_PS_WHY_FORM && s_formWhy > PS_FORM_OK && s_formWhy < PS_FORM_COUNT) {
         s_ps.formWhy[s_formWhy]++;
     }
@@ -633,7 +652,7 @@ static void noteKept(int why, uint32_t frame)
 /* the textured sprite's form and payload (planPair), its pair of vertices
  * after the snap in v: PS_FORM_OK or the first condition failed */
 static int texturedForm(const RdStateBlock *st, const RdFrame *f, const RdCmd *c, uint32_t disp,
-                        uint32_t scene, RdScreenVtx v[2], bool *scaled)
+                        uint32_t scene, RdScreenVtx v[2], bool *scaled, bool fold)
 {
     *scaled = false;
     if (c->u[1] > f->payloadSize || f->payloadSize - c->u[1] < sizeof(RdPostRec)) {
@@ -675,8 +694,12 @@ static int texturedForm(const RdStateBlock *st, const RdFrame *f, const RdCmd *c
     if (st->useOffset != 0 || st->uvOffset[0] != 0.0f || st->uvOffset[1] != 0.0f) {
         return PS_FORM_OFFSET;
     }
-    if (memcmp(v[0].rgba, v[1].rgba, 4) != 0 || v[0].rgba[0] != 0x80 || v[0].rgba[1] != 0x80 ||
-        v[0].rgba[2] != 0x80 || v[0].rgba[3] != 0x80) {
+    /* a flat 0x80; under the present fold any flat tint with MODULATE and
+     * TCC RGBA (the form its self-test draws) */
+    const bool grey = v[0].rgba[0] == 0x80 && v[0].rgba[1] == 0x80 && v[0].rgba[2] == 0x80 &&
+                      v[0].rgba[3] == 0x80;
+    const bool modulate = d->texFn == RD_TEXFN_MODULATE && d->tcc == RD_TCC_RGBA;
+    if (memcmp(v[0].rgba, v[1].rgba, 4) != 0 || !(grey || (fold && modulate))) {
         return PS_FORM_TINT;
     }
     return rd__a1x_gs_keep() ? PS_FORM_OK : PS_FORM_GS_KEEP;
@@ -699,7 +722,7 @@ static bool coversPixels(const RdScreenVtx v[2], const RdStateBlock *st, const R
  * plan of the pair, RD_PS_WHY_NONE when the reduction may go undrawn;
  * *texOrd the textured sprite's ordinal */
 static int planPair(Replay *r, const RdFrame *f, const RdCmd *c, bool strips, PsPlan *out,
-                    uint32_t *texOrd)
+                    uint32_t *texOrd, bool foldOn)
 {
     RdPresentSceneIn in;
     memset(&in, 0, sizeof(in));
@@ -714,7 +737,7 @@ static int planPair(Replay *r, const RdFrame *f, const RdCmd *c, bool strips, Ps
      * temporal upscaler (the phone's rc6: kept every replay for the switch) */
     in.layer = rd__layer_active();
     in.borderOpen = rd__replay_border_open();
-    in.strips = strips;
+    in.strips = strips && !foldOn; /* the fold draws them */
     in.presentWhy = rd__present_scene_present_why();
     memset(out, 0, sizeof(*out));
     const uint32_t disp = r->st.color, scene = rd_target(RD_TARGET_SCENE).id;
@@ -757,7 +780,7 @@ static int planPair(Replay *r, const RdFrame *f, const RdCmd *c, bool strips, Ps
     if (tc && d && sc && d->color.id && sc->color.id && d->format == RHI_FMT_RGBA8_UNORM &&
         sc->format == RHI_FMT_RGBA8_UNORM) {
         bool scaled = false;
-        s_formWhy = texturedForm(&st, f, tc, disp, scene, v, &scaled);
+        s_formWhy = texturedForm(&st, f, tc, disp, scene, v, &scaled, foldOn);
         if (s_formWhy == PS_FORM_OK && !coversPixels(v, &st, d)) {
             s_formWhy = PS_FORM_COVER;
         }
@@ -805,6 +828,45 @@ static int planPair(Replay *r, const RdFrame *f, const RdCmd *c, bool strips, Ps
     if (why != RD_PS_WHY_NONE) {
         return why;
     }
+    if (foldOn) {
+        /* the strips at the reduction's own U, the present's box one DISPLAY
+         * texel a pixel, the self-test passed for these sizes (asked for
+         * them the first time: the reduction drawn until it has run) */
+        RdFoldTestIn t;
+        memset(&t, 0, sizeof(t));
+        if (strips && !rd__present_fold_strips(&st, f, tc, d, sc, &out->st, t.strip)) {
+            return RD_PS_WHY_STRIPS;
+        }
+        if (!strips) {
+            out->st.lcols = 0u;
+            out->st.rfirst = 0xFFFFu;
+        }
+        if (!rd__present_fold_box(d->tw, d->th)) {
+            return RD_PS_WHY_FOLD_BOX;
+        }
+        t.dispW = d->tw;
+        t.dispH = d->th;
+        t.dispGsW = d->w;
+        t.dispGsH = d->h;
+        t.dispSx = d->sx;
+        t.dispSy = d->sy;
+        t.dispOx = d->ox;
+        t.sceneW = sc->tw;
+        t.sceneH = sc->th;
+        t.sceneGsW = sc->w;
+        t.sceneSx = sc->sx;
+        t.sceneOx = sc->ox;
+        t.dx = out->dx;
+        t.dy = out->dy;
+        t.strips = strips;
+        t.st = out->st;
+        memcpy(t.tex, v, sizeof(t.tex));
+        if (!rd__present_fold_ready(&t)) {
+            rd__present_fold_ask(&t);
+            return RD_PS_WHY_FOLD_TEST;
+        }
+        out->fold = true;
+    }
     out->disp = disp;
     out->scene = scene;
     out->dispGen = d->gen;
@@ -843,11 +905,12 @@ bool rd__present_scene_skip(struct Replay *rp, const RdFrame *f, const RdCmd *c,
     }
     PsPlan plan;
     uint32_t texOrd = 0;
-    if (!rd__present_scene_on()) {
+    const bool fold = rd__present_fold_wanted();
+    if (!rd__present_scene_on() && !fold) {
         if (PS_PROBE && s_ps.probeReplay != g_rd.replayCounter) {
             /* the rc's count with the switch off: the plan, never taken */
             s_ps.probeReplay = g_rd.replayCounter;
-            const int would = planPair(r, f, c, strips, &plan, &texOrd);
+            const int would = planPair(r, f, c, strips, &plan, &texOrd, false);
             s_ps.probeWhy[would]++;
             if (would == RD_PS_WHY_FORM && s_formWhy > PS_FORM_OK && s_formWhy < PS_FORM_COUNT) {
                 s_ps.probeForm[s_formWhy]++;
@@ -855,7 +918,7 @@ bool rd__present_scene_skip(struct Replay *rp, const RdFrame *f, const RdCmd *c,
         }
         return false;
     }
-    const int why = planPair(r, f, c, strips, &plan, &texOrd);
+    const int why = planPair(r, f, c, strips, &plan, &texOrd, fold);
     if (why != RD_PS_WHY_NONE) {
         noteKept(why, f->number);
         return false;
@@ -891,6 +954,20 @@ bool rd__present_scene_skip(struct Replay *rp, const RdFrame *f, const RdCmd *c,
  * texel a pixel) or the present's filter, the colour adjustment */
 static void fillCb(IcoDrawCB *cb, bool load, bool tone)
 {
+    if (s_ps.debt.fold) {
+        /* blit_fold_ps: g's words, the offset, the strips (always one texel
+         * a pixel: no load flag) */
+        memcpy(cb->col, s_ps.debt.col, sizeof(cb->col));
+        cb->mode[0] = s_ps.debt.mode;
+        cb->mode[3] = tone ? 1u : 0u;
+        memcpy(cb->aux0, s_ps.debt.steps, sizeof(cb->aux0));
+        cb->aux1[0] = s_ps.debt.meta;
+        cb->aux1[1] = s_ps.debt.alphas;
+        cb->scale[0] = (float)s_ps.debt.dx;
+        cb->scale[1] = (float)s_ps.debt.dy;
+        rd__present_fold_cb(cb, &s_ps.debt.st);
+        return;
+    }
     memcpy(cb->col, s_ps.debt.col, sizeof(cb->col));
     cb->mode[0] = s_ps.debt.mode;
     cb->mode[3] = tone ? 1u : 0u;
@@ -930,13 +1007,15 @@ bool rd__present_scene_draw(RhiCommandList cl, int why)
     }
     RdTargetRec *d = rd__target_rec(s_ps.debt.disp);
     RdTargetRec *sc = rd__target_rec(s_ps.debt.scene);
-    RdPipeKeyInt k = rd__post_key(RD_VS_BLIT, RD_FS_BLIT_SCENE, d->format);
-    const RhiPipeline pipe = g_rd.fs[RD_FS_BLIT_SCENE].id ? rd__get_pipeline(&k) : (RhiPipeline){0};
+    const int fs = rd__present_scene_fs();
+    RdPipeKeyInt k = rd__post_key(RD_VS_BLIT, (uint8_t)fs, d->format);
+    const RhiPipeline pipe = g_rd.fs[fs].id ? rd__get_pipeline(&k) : (RhiPipeline){0};
     if (!sceneSame(scc) || !pipe.id) {
         s_lost = true;
         rd__log("present from SCENE: DISPLAY could not be drawn from SCENE (%s; frame %u): it "
                 "holds an older picture; the present from SCENE is off from now on",
-                pipe.id ? "SCENE made again" : "no blit_scene_ps pipeline", s_ps.debt.frame);
+                pipe.id ? "SCENE made again" : "no blit_scene_ps or blit_fold_ps pipeline",
+                s_ps.debt.frame);
         return false;
     }
     /* a plain pass, as the present's own (its pipeline is the box blit's
@@ -967,10 +1046,11 @@ bool rd__present_scene_draw(RhiCommandList cl, int why)
     rd__set_pipeline(cl, pipe, &k);
     rd__bind_uniform(cl, 0, rd__frame_group(d->tw, d->th, 0.0f, 0.0f));
     rd__bind_uniform(cl, 1, rd__draw_group(&cb));
+    /* the fold's strips sample with the reduction's LINEAR CLAMP sampler
+     * (its middle reads by Load) */
+    const RdFilter flt = s_ps.debt.fold ? RD_FILTER_LINEAR : RD_FILTER_NEAREST;
     rhi_cmd_set_bind_group(
-        cl, 2,
-        rd__tex_group(sc->color, rd__sampler(RD_FILTER_NEAREST, RD_FILTER_NEAREST, RD_WRAP_CLAMP,
-                                             RD_WRAP_CLAMP)));
+        cl, 2, rd__tex_group(sc->color, rd__sampler(flt, flt, RD_WRAP_CLAMP, RD_WRAP_CLAMP)));
     rhi_cmd_draw(cl, 3, 0, 1);
     rhi_cmd_end_render_pass(cl);
     countDrawn(why >= 0 && why < RD_PS_WHY_COUNT ? why : RD_PS_WHY_READBACK);
@@ -980,7 +1060,7 @@ bool rd__present_scene_draw(RhiCommandList cl, int why)
 void rd__present_scene_begin(const RdFrame *f, int keep)
 {
     s_ps.armed = false;
-    if (rd__present_scene_on()) {
+    if (active()) {
         s_ps.replays++;
         tenSeconds();
     } else if (PS_PROBE) {
@@ -1067,12 +1147,29 @@ void rd__present_scene_readback(uint32_t id)
 
 /* ----------------------------------------------------------- the present */
 
+bool rd__present_scene_fold(void)
+{
+    return s_ps.owed && s_ps.debt.fold;
+}
+
+int rd__present_scene_fs(void)
+{
+    return s_ps.debt.fold ? RD_FS_BLIT_FOLD : RD_FS_BLIT_SCENE;
+}
+
+const char *rd__present_scene_last_kept(void)
+{
+    return s_ps.lastKept > 0 && s_ps.lastKept < RD_PS_WHY_COUNT ? kWhy[s_ps.lastKept]
+                                                                : "the reduction drawn";
+}
+
 bool rd__present_scene_ready(RhiFormat outFmt)
 {
-    if (!g_rd.fs[RD_FS_BLIT_SCENE].id) {
+    const int fs = rd__present_scene_fs();
+    if (!g_rd.fs[fs].id) {
         return false;
     }
-    RdPipeKeyInt k = rd__post_key(RD_VS_BLIT, RD_FS_BLIT_SCENE, outFmt);
+    RdPipeKeyInt k = rd__post_key(RD_VS_BLIT, (uint8_t)fs, outFmt);
     return rd__get_pipeline(&k).id != 0;
 }
 

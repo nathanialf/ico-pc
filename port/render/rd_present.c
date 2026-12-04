@@ -105,6 +105,7 @@
 #include "rd_fsr3.h"
 #include "rd_icon_hold.h"
 #include "rd_present_scene.h"
+#include "rd_present_fold.h"
 #include "rd_turn_fold.h"
 #include "rd_turn_all.h"
 #include "rd_sprite_straight.h" /* rd__sstr_blit_pipe: the present by its straight-line entry */
@@ -773,6 +774,21 @@ static bool snapWindow(uint32_t sw, float crop, uint32_t boxW, float *u0, float 
  * set by rd__present_record around that one call */
 static bool s_blitScene;
 
+bool rd__present_fold_box(uint32_t tw, uint32_t th)
+{
+    const RdTargetRec *disp = rd__target_rec(RD_TARGET_DISPLAY + 1);
+    if (!disp || !s_outW || !s_outH) {
+        return false;
+    }
+    RhiRect box;
+    outputBox(s_outW, s_outH, &box);
+    const float crop = sourceCrop(disp, tw);
+    float u0, u1;
+    const bool snapped = snapWindow(tw, crop, box.w, &u0, &u1);
+    /* the box blit's one texel a pixel (rd__present_record's oneToOne) */
+    return (crop == 0.0f && tw == box.w && th == box.h) || (snapped && th == box.h);
+}
+
 /* the box blit drawn turned (rd_turn_fold.h): the quarter turns into the
  * image and the upright picture's size (box and sc are the picture's);
  * set by rd__present_record and rd__present_blit_turned around that one
@@ -811,8 +827,15 @@ static void blit(RhiCommandList cl, RhiTexture src, uint32_t sw, uint32_t sh, Rh
     RhiViewport vp = {(float)vbox.x, (float)vbox.y, (float)vbox.w, (float)vbox.h, 0.0f, 1.0f};
     rhi_cmd_set_viewport(cl, &vp);
     rhi_cmd_set_scissor(cl, &vsc);
-    RdPipeKeyInt k = rd__post_key(
-        RD_VS_BLIT, s_blitScene ? RD_FS_BLIT_SCENE : (tone ? RD_FS_BLIT_TONE : RD_FS_BLIT), dstFmt);
+    RdPipeKeyInt k = rd__post_key(RD_VS_BLIT,
+                                  s_blitScene ? (uint8_t)rd__present_scene_fs()
+                                              : (tone ? RD_FS_BLIT_TONE : RD_FS_BLIT),
+                                  dstFmt);
+    /* the present fold's strips: the reduction's LINEAR CLAMP sampler (its
+     * middle reads by Load, one texel a pixel) */
+    if (s_blitScene && rd__present_scene_fold()) {
+        filter = RD_FILTER_LINEAR;
+    }
     RhiPipeline pipe = rd__get_pipeline(&k);
     if (pipe.id) {
         IcoDrawCB cb;
@@ -2709,13 +2732,24 @@ void rd__present_record(RhiCommandList cl)
      * from SCENE by the box blit where nothing else here reads DISPLAY,
      * else drawn from SCENE first, in this list before its first pass */
     bool fromScene = false;
+    const bool foldCount = rd__present_fold_mode() != 0; /* the fold's present count */
+    bool foldNoted = false;
     if (rd__present_scene_owed()) {
         const int why = rd__present_scene_present_why();
         fromScene = why == 0 && rd__present_scene_ready(s_outFormat);
         if (!fromScene) {
+            if (foldCount) {
+                rd__present_fold_note(false,
+                                      rd__present_scene_why_text(why ? why : RD_PS_WHY_DEVICE));
+                foldNoted = true;
+            }
             (void)rd__present_scene_draw(cl, why ? why : RD_PS_WHY_DEVICE);
         }
     } else {
+        if (foldCount) {
+            rd__present_fold_note(false, rd__present_scene_last_kept());
+            foldNoted = true;
+        }
         /* a debt whose SCENE or DISPLAY was made again outside a replay:
          * the draw drops it, and for a remade SCENE says DISPLAY holds an
          * older picture and turns the path off (rd_present_scene.c
@@ -2919,6 +2953,24 @@ void rd__present_record(RhiCommandList cl)
             /* from SCENE: src is still DISPLAY's texture (no reduce, FSR
              * 1.0 or downsample took it: rd__present_scene_present_why) */
             s_blitScene = fromScene && src.id == disp->color.id;
+            /* the present fold at one DISPLAY texel a pixel only: else
+             * DISPLAY drawn on demand first and presented as it is */
+            const bool oneToOne = (crop == 0.0f && sw == box.w && sh == box.h) ||
+                                  (!reduced && snapped && sh == box.h);
+            if (s_blitScene && rd__present_scene_fold() && !oneToOne) {
+                (void)rd__present_scene_draw(cl, RD_PS_WHY_FOLD_BOX);
+                rd__transition(cl, disp->color, &disp->colorState, RHI_STATE_SHADER_READ);
+                s_blitScene = false;
+                if (foldCount && !foldNoted) {
+                    rd__present_fold_note(false, rd__present_scene_why_text(RD_PS_WHY_FOLD_BOX));
+                    foldNoted = true;
+                }
+            }
+            if (foldCount && !foldNoted) {
+                const bool f = s_blitScene && rd__present_scene_fold();
+                rd__present_fold_note(f, f ? NULL : "the present from SCENE's filtered path");
+                foldNoted = true;
+            }
             const RhiTexture from = s_blitScene ? rd__present_scene_texture(cl) : src;
             /* folded: the image's turned size, the box and scissor turned
              * in blit (s_blitTurns) */

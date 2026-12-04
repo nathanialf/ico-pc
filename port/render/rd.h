@@ -3249,6 +3249,10 @@ typedef struct RdPerfRecord {
      * this replay's span (presentSceneDrawWhy the last one's why) */
     uint32_t presentSceneSkipped, presentSceneShown, presentSceneKept, presentSceneWhy;
     uint32_t presentSceneDrawn, presentSceneDrawWhy;
+    /* the present fold (rd_present_fold.h): presentFoldTaken 1 when this
+     * replay's present drew DISPLAY's texels from SCENE in its own pass,
+     * presentFoldPresents 1 for every present while its switch is on */
+    uint32_t presentFoldTaken, presentFoldPresents;
     /* The display layer (rd_layer.h): the actions of lists 11-12 drawn into
      * the display-scale composite after a temporal upscaler, 0 without it */
     uint32_t layerDraws;
