@@ -36,7 +36,8 @@
 
 #include "rd_internal.h"
 
-struct IcoDrawCB; /* shader_consts.h */
+struct IcoDrawCB;       /* shader_consts.h */
+struct IcoSpriteVertex; /* shader_consts.h */
 
 /* the open border's strips at the reduction's exact width: the normalised
  * U each samples (u[0] left, u[1] right) and DISPLAY's columns under them
@@ -50,9 +51,9 @@ typedef struct RdFoldStrips {
  * real strips and the reduction's real vertices (the plain or mirrored
  * pair of the textured sprite and of each strip, after the snap) */
 typedef struct RdFoldTestIn {
-    uint32_t dispW, dispH, dispGsW, dispGsH; /* DISPLAY's texels, its GS frame */
+    uint32_t dispW, dispH, dispGsW, dispGsH; /* DISPLAY's texels, the frame's GS size */
     float dispSx, dispSy, dispOx;
-    uint32_t sceneW, sceneH, sceneGsW;
+    uint32_t sceneW, sceneH, sceneGsW, sceneGsH;
     float sceneSx, sceneOx;
     int32_t dx, dy;
     bool strips;
@@ -72,6 +73,9 @@ void rd__present_fold_ask(const RdFoldTestIn *in);
 /* replayFrame's start, before anything is recorded: the asked self-test */
 void rd__present_fold_due(void);
 const char *rd__present_fold_test_text(void);
+/* rd_present_fold_test.c: the self-test of in (sabotage: the fold's left
+ * strip one SCENE texel off); true when every byte matched, else why in out */
+bool rd__present_fold_selftest(const RdFoldTestIn *in, bool sabotage, char *out, size_t size);
 
 /* the strips of the reduction's textured sprite tc (its record in f's
  * payload) under st, DISPLAY d and SCENE sc; false when the strips are not
@@ -92,6 +96,22 @@ void rd__present_fold_note(bool taken, const char *why);
 /* "present fold: N of M presents read SCENE through g; first refusal: R" into
  * out, the window's counts then cleared */
 void rd__present_fold_line(char *out, size_t size);
+
+/* rd_replay_fold.inc: the replay's exact viewport and FrameCB for target tc
+ * in cl; a hardware sprite's pair expanded as doScreen does on a target of
+ * scale (sx, sy) */
+void rd__replay_fold_frame(RhiCommandList cl, const RdTargetRec *tc, float ox, float oy);
+uint32_t rd__replay_fold_sprite(const RdScreenVtx v[2], float sx, float sy,
+                                struct IcoSpriteVertex *o);
+
+/* rd_present.c: the self-test's two present blits with the present's
+ * transform (its box, crop, mirror, turns, tone) into dst (the output's
+ * format, *w x *h): src read as DISPLAY (sw x sh) by the box blit, or with
+ * fold set src read as SCENE by blit_fold_ps with those words; false when
+ * no output is known yet */
+bool rd__present_fold_test_blit(RhiCommandList cl, RhiTexture src, uint32_t sw, uint32_t sh,
+                                RhiTexture dst, const struct IcoDrawCB *fold);
+bool rd__present_fold_test_out(RhiFormat *fmt, uint32_t *w, uint32_t *h);
 
 /* rd_present.c: the present's box at one DISPLAY texel a pixel for DISPLAY
  * of tw x th (the plan's prediction; the present checks its own box) */

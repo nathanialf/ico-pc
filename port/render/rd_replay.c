@@ -6241,3 +6241,5 @@ RhiViewport rd__replay_exact_viewport(uint32_t w, uint32_t h)
                             1.0f};
     return vp;
 }
+
+#include "rd_replay_fold.inc"

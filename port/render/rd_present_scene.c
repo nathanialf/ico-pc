@@ -846,14 +846,15 @@ static int planPair(Replay *r, const RdFrame *f, const RdCmd *c, bool strips, Ps
         }
         t.dispW = d->tw;
         t.dispH = d->th;
-        t.dispGsW = d->w;
-        t.dispGsH = d->h;
+        t.dispGsW = st.gsW;
+        t.dispGsH = st.gsH;
         t.dispSx = d->sx;
         t.dispSy = d->sy;
         t.dispOx = d->ox;
         t.sceneW = sc->tw;
         t.sceneH = sc->th;
         t.sceneGsW = sc->w;
+        t.sceneGsH = sc->h;
         t.sceneSx = sc->sx;
         t.sceneOx = sc->ox;
         t.dx = out->dx;

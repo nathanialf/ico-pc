@@ -774,6 +774,10 @@ static bool snapWindow(uint32_t sw, float crop, uint32_t boxW, float *u0, float 
  * set by rd__present_record around that one call */
 static bool s_blitScene;
 
+/* the present fold's self-test: the fold's DrawCB words for its blit (set
+ * by rd__present_fold_test_blit around that one call), NULL otherwise */
+static const IcoDrawCB *s_foldTestCb;
+
 bool rd__present_fold_box(uint32_t tw, uint32_t th)
 {
     const RdTargetRec *disp = rd__target_rec(RD_TARGET_DISPLAY + 1);
@@ -828,12 +832,13 @@ static void blit(RhiCommandList cl, RhiTexture src, uint32_t sw, uint32_t sh, Rh
     rhi_cmd_set_viewport(cl, &vp);
     rhi_cmd_set_scissor(cl, &vsc);
     RdPipeKeyInt k = rd__post_key(RD_VS_BLIT,
-                                  s_blitScene ? (uint8_t)rd__present_scene_fs()
-                                              : (tone ? RD_FS_BLIT_TONE : RD_FS_BLIT),
+                                  s_foldTestCb  ? (uint8_t)RD_FS_BLIT_FOLD
+                                  : s_blitScene ? (uint8_t)rd__present_scene_fs()
+                                                : (tone ? RD_FS_BLIT_TONE : RD_FS_BLIT),
                                   dstFmt);
     /* the present fold's strips: the reduction's LINEAR CLAMP sampler (its
      * middle reads by Load, one texel a pixel) */
-    if (s_blitScene && rd__present_scene_fold()) {
+    if (s_foldTestCb || (s_blitScene && rd__present_scene_fold())) {
         filter = RD_FILTER_LINEAR;
     }
     RhiPipeline pipe = rd__get_pipeline(&k);
@@ -844,7 +849,15 @@ static void blit(RhiCommandList cl, RhiTexture src, uint32_t sw, uint32_t sh, Rh
             cb.col[i] = 0x80; /* modulate by 1.0: identity */
         }
         cb.mode[0] = ICO_DF_TEXTURED | ICO_DF_TCC_RGBA;
-        if (s_blitScene) {
+        if (s_foldTestCb) {
+            /* the self-test's fold words (rd_present_fold_test.c) */
+            memcpy(cb.col, s_foldTestCb->col, sizeof(cb.col));
+            cb.mode[0] = s_foldTestCb->mode[0];
+            cb.mode[3] = tone ? 1u : 0u;
+            memcpy(cb.aux0, s_foldTestCb->aux0, sizeof(cb.aux0));
+            memcpy(cb.aux1, s_foldTestCb->aux1, 3u * sizeof(cb.aux1[0]));
+            memcpy(cb.scale, s_foldTestCb->scale, sizeof(cb.scale));
+        } else if (s_blitScene) {
             rd__present_scene_cb(&cb, tone); /* SCENE through the reduction's steps */
         }
         if (tone) {
@@ -880,6 +893,45 @@ static void blit(RhiCommandList cl, RhiTexture src, uint32_t sw, uint32_t sh, Rh
     if (!keepOpen) {
         rhi_cmd_end_render_pass(cl);
     }
+}
+
+bool rd__present_fold_test_out(RhiFormat *fmt, uint32_t *w, uint32_t *h)
+{
+    if (!s_outW || !s_outH) {
+        return false;
+    }
+    *fmt = s_outFormat;
+    *w = (s_turns & 1u) ? s_outH : s_outW;
+    *h = (s_turns & 1u) ? s_outW : s_outH;
+    return true;
+}
+
+bool rd__present_fold_test_blit(RhiCommandList cl, RhiTexture src, uint32_t sw, uint32_t sh,
+                                RhiTexture dst, const IcoDrawCB *fold)
+{
+    const RdTargetRec *disp = rd__target_rec(RD_TARGET_DISPLAY + 1);
+    if (!disp || !s_outW || !s_outH) {
+        return false;
+    }
+    /* the present's box, crop, border mask, mirror and tone, drawn turned
+     * by the output's quarter turns (the turn fold's form) */
+    RhiRect box, mask;
+    outputBox(s_outW, s_outH, &box);
+    const float crop = sourceCrop(disp, sw);
+    const RhiRect *sc = rd__border_mask(&box, rd__frame_wexact(), g_rd.gsH, &mask) ? &mask : NULL;
+    const int mirror = s_present.mirror && rd__mirror_on();
+    s_blitScene = fold != NULL;
+    s_foldTestCb = fold;
+    s_blitTurns = s_turns;
+    s_blitPicW = s_outW;
+    s_blitPicH = s_outH;
+    blit(cl, src, sw, sh, dst, s_outFormat, (s_turns & 1u) ? s_outH : s_outW,
+         (s_turns & 1u) ? s_outW : s_outH, RHI_LOAD_CLEAR, &box, sc, s_present.scaleFilter, mirror,
+         crop, false, rd__tone_active());
+    s_blitTurns = 0;
+    s_foldTestCb = NULL;
+    s_blitScene = false;
+    return true;
 }
 
 void rd__present_blit_turned(RhiCommandList cl, RhiTexture src, uint32_t sw, uint32_t sh,

@@ -88,10 +88,6 @@ const char *rd__present_fold_test_text(void)
                                : "not run";
 }
 
-/* rd_present_fold_test.c: the self-test of in; true when every byte
- * matched, else why in out */
-bool rd__present_fold_selftest(const RdFoldTestIn *in, bool sabotage, char *out, size_t size);
-
 void rd__present_fold_due(void)
 {
     if (!s_test.asked) {
