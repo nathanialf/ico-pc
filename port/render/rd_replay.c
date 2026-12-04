@@ -4187,6 +4187,12 @@ static void doShadowStripIn(Replay *r, const RdFrame *f, const RdCmd *c)
     if (!g2.id) {
         return;
     }
+    if (rd__cost_split_volumes_pixel()) {
+        /* the rc bench's diagnostic row: every vertex and draw kept, the
+         * fill left out (the next draw's bindDraw sets its own scissor) */
+        const RhiRect px = {0, 0, 1u, 1u};
+        rhi_cmd_set_scissor(s_cl, &px);
+    }
     rhi_cmd_set_vertex_buffer(s_cl, 0, g_rd.ring[s_slot], vOff);
     IcoDrawCB cb;
     memset(&cb, 0, sizeof(cb));

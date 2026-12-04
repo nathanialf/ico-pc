@@ -15,7 +15,10 @@
  *            levels and the composites NOPs: list 3's upper bound); the
  *            volumes' stencil draws not drawn (their box kept: the count
  *            then reads 0 and the composites, drawn over the box, fail
- *            their alpha test everywhere); the count's pass not drawn and
+ *            their alpha test everywhere); the volumes' stencil draws under
+ *            a one-pixel scissor (every vertex and draw kept, the fill left
+ *            out: their cost apart from their fill); the count's pass not
+ *            drawn and
  *            the levels' passes not drawn (named and fine), each at its own
  *            sites with everything else the frame does kept: the box, the
  *            stencil window's close, the shared DATE set-up, the empty
@@ -122,6 +125,10 @@ enum {
     RD_CS_COUNT_OFF,   /* the shadow count's passes not drawn */
     RD_CS_LEVELS_OFF,  /* the shadow levels' passes not drawn (named and fine) */
     RD_CS_VOLUMES_OFF, /* the shadow volumes' stencil draws not drawn */
+    /* the shadow volumes' stencil draws under a one-pixel scissor: their
+       vertices, binning and draws kept, their fill left out (a diagnostic:
+       the volumes' vertex cost apart from their fill) */
+    RD_CS_VOLUMES_PIXEL,
     RD_CS_KIND_COUNT
 };
 
@@ -197,6 +204,10 @@ bool rd__cost_split_levels_off(uint32_t color);
 /* rd_replay.c doShadowStripIn after the box took the strip's vertices:
    true when VOLUMES_OFF is in force; the caller draws nothing */
 bool rd__cost_split_volumes_off(void);
+/* rd_replay.c doShadowStripIn after the draw's own scissor is set: true
+   when VOLUMES_PIXEL is in force; the caller sets the scissor to the
+   target's top-left pixel for the volumes' draws */
+bool rd__cost_split_volumes_pixel(void);
 /* rd_replay.c texSampler: list 0's filter under an L0_* row (RdFilter
    values; mipmapped and aniso as texSampler takes them) */
 void rd__cost_split_sampler(int *mag, int *min, int *mipmapped, int *aniso);

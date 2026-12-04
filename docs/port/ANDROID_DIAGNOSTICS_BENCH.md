@@ -124,6 +124,10 @@ made NOPs`.
 - `list 3: the shadow volumes' stencil draws not drawn, their box kept (priced)`: the strips' draws
   left out in `doShadowStripIn` after the box took their vertices, so the count reads 0 and the
   composites are drawn over the same box, failing their alpha test everywhere;
+- `list 3: the shadow volumes' stencil draws under a one-pixel scissor (priced)`: every strip's
+  vertices and draws kept, the scissor set to the target's top-left pixel in `doShadowStripIn`, so
+  the row's change is the volumes' fill alone and what is left against the baseline is their vertex,
+  binning and draw cost;
 - `list 3: the shadow count's pass not drawn, its box and window kept (priced)`: the count's passes
   (the one draw's GS-size pass, the full-size pass, the seven draws, the box reduce) left out at
   their own sites; the box, the stencil window's close, the levels' bookkeeping, the scans and so
