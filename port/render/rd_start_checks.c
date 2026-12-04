@@ -39,6 +39,7 @@
 #include "rd_paste_spec.h"
 #include "rd_reduce_spec.h"
 #include "rd_reduce_hw.h"
+#include "rd_crack_reduce.h"
 #include "rd_soft_hw.h"
 #include "rd_flat_hw.h"
 #include "rd_mblur_spec.h"
@@ -187,6 +188,8 @@ static const CheckEntry kChecks[RD_CHECK_COUNT] = {
                            "the glow's reduction in two passes", false},
     [RD_CHECK_DATE_AREA] = {"date area", NULL, rd__date_area_selftest,
                             "the DATE snapshot's pass over its area", false},
+    [RD_CHECK_CRACK_REDUCE] = {"crack reduce", NULL, rd__crack_reduce_selftest,
+                               "the crack fill inside the reduction", false},
     [RD_CHECK_SHEET_HALF] = {"sheet half", NULL, rd__sheet_half_selftest,
                              "lists 4-6's sheets at reduced size", false},
 };

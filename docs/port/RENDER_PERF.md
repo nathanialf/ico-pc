@@ -1540,6 +1540,13 @@ window: reduce: R reductions above 1x by sprite_reduce_ps of S, K kept on sprite
 Tests: `rd_reduce_hw` (CPU), `rd_reduce_hw_ab` and `rd_reduce_hw_sabotage`
 ([TESTING_PROGRAMS_RENDER_2.md](TESTING_PROGRAMS_RENDER_2.md)).
 
+The crack fill can be drawn inside this sprite (`sprite_reduce_crack_ps`, no pass or copy of its
+own; [The fill inside the reduction](RENDER_PERF_2.md#the-crack-fill-inside-the-reduction)). Its line:
+
+```
+window: crack reduce: T frames with the crack fill inside the reduction of S above 1x, K with today's fill (counts by why)
+```
+
 ## The motion blur by its own entry
 
 `port/render/rd_mblur_spec.c` (`rd_mblur_spec.h`). `staticBlur.c` `MotionBlur` (list 7) draws

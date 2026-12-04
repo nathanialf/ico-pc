@@ -2182,3 +2182,62 @@ traffic spared included. The boat's 2827 saves 4.86 ms with no pass or traffic d
 counted; what that time is the table does not say. Nothing here is a release default: the
 ruling is the owner's.
 
+## The crack fill inside the reduction
+
+`port/render/rd_crack_reduce.c` (`rd_crack_reduce.h` holds the whole contract) draws the fill
+without a pass of its own: the reduction's hardware sprite (list 12, SCENE into DISPLAY,
+`sprite_reduce_ps` of `rd_reduce_hw.c`) is drawn by `sprite_reduce_crack_ps`, which reads each
+texel of its footprint as `crack_fill_ps` would have left it: `crack_at` on SCENE's depth (bound
+in t2, sampled where it is) and the texel it names. A footprint with no crack takes the
+sampler's own sample, so those pixels are `sprite_reduce_ps`'s bytes. At 1:1 (each pixel one
+texel at its centre: the Pixel's 3040x1440, Full pixel) a crack pixel is the filled texel byte
+for byte; at another ratio the footprint's resolved texels are blended by the filter's weights in
+256ths. The snapshot copy, the count pass and the fill pass go; SCENE's depth is stored to the
+reduction instead of to list 7 (the store plan keeps it there).
+
+The fill now runs after lists 7-11 instead of before them, so the unit takes a frame only where
+that order cannot show (`rd__crack_reduce_scan`, before the store plan's walk):
+
+- nothing reads SCENE's colour between list 7 and the reduction. The softening (list 10's AA
+  chain), the glow's and the aura's snapshots, the depth of field and the flare all read it; a
+  frame with any of them keeps today's fill, which runs on the unsoftened texels before the
+  softening's taps. Filling after the taps would spread each crack dot into its neighbours: the
+  host A/B's `soft` case measures 33 levels at the crack pixels and 38 beside them;
+- every draw onto SCENE after list 7 is opaque with its depth and every channel written (the
+  depth at the reduction then holds what it covers), translucent under the depth test without a
+  depth write, or a fades-fold sprite the reduction draws after the fill. A translucent draw over
+  a crack is then blended over the crack's own texel and the reduction takes the neighbour's
+  blended texel: the same draw over the same surface, a texel apart. The host A/B's `transl`
+  case (alpha half over the cracks) is byte for byte today's; its `gradient` case (alpha rising
+  1/72 a texel) differs at 7 crack pixels by at most 3 levels, with no crack left and nothing
+  else changed, which the goal accepts (no visible crack, no new artifact). A 2D sprite without a
+  depth write over a crack (text, a menu) would be moved a texel at the crack (the `overlay` case:
+  215 levels), so it keeps today's fill, as does a translucent draw that writes depth, a
+  depth-only draw and a clear;
+- the reduction reads SCENE by the hardware sprite, nothing touches SCENE after it, and no MSAA,
+  exact blend, display layer, present from SCENE, paused hold, pass window or border strips.
+
+The fog and lists 5-6 see what they saw before: the fill was already after them. Where there is
+no reduction pass there was no fill to move: at 1x no crack exists and the fill is not armed,
+the Original preset has no fill, and the display layer's presets (FSR and the temporal
+upscalers) and the present from SCENE are refused (today's fill). The motion blur reads DISPLAY
+after the reduction, so it sees the filled picture either way (the `mblur` case: the same
+bytes).
+
+At the reduction (`rd__crack_reduce_at`) the walk checks the draw itself: `sprite_reduce_ps`'s
+window open, the GS kernel not held, a bilinear clamped sample of SCENE with its depth sampled. A
+draw that fails draws today's fill there, before the reduction (`rd__crack_fill_before_reduction`),
+and is counted; a reduction that then drew another way is counted missed, said once, and the
+unit holds itself off for the run.
+
+Start-up self-test (`rd__crack_reduce_selftest`): a random source and an RGBA16F depth with runs
+of 1 to 4 texels behind their ends, at the Pixel's 2366x1080 (1:1) and from a source at 4.75 into
+2x (reach 3), two DrawCB forms each; the reference is `sprite_reduce_ps` over the source the CPU
+filled with `crack_test.hlsli`'s test in C. 1:1 byte for byte, the scaled case within one level
+(the GPU filter's own weights). Any other result keeps today's fill; `ICO_RD_CRACK_REDUCE=sabotage`
+gives the entry a reach of 0, so it must refuse. Switch: `ICO_RD_CRACK_REDUCE=0|1|sabotage` (the
+tests' word, no config key) over `RD_CRACK_REDUCE_DEFAULT`: on in a release candidate, off in a
+release until the phone and the owner have seen it; off after a lost start. The 10 s line
+`window: crack reduce:` counts the frames with the fill inside the reduction and why the others
+kept today's fill. The rc bench prices it the other way ("the crack fill inside the reduction")
+and the depth store alone ("today's crack fill with SCENE's depth kept to the reduction").

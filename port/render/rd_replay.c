@@ -72,7 +72,7 @@
 #include "rd_mblur_spec.h"
 #include "rd_mblur_forms.h"
 #include "rd_mblur_gather.h"
-#include "rd_mblur_axis.h" /* the motion blur's source noted for its table's group */
+#include "rd_mblur_axis.h" /* the motion blur's source for its table */
 #include "rd_fx_plain.h"
 #include "rd_fx_blend.h"
 #include "rd_fx_box.h"
@@ -80,7 +80,8 @@
 #include "rd_fog_straight.h" /* the fog's one case by its own entry (doFog) */
 #include "rd_reduce_spec.h"
 #include "rd_alpha_drop.h"
-#include "rd_comp_spec.h"  /* rd__comp_spec_joined */
+#include "rd_comp_spec.h" /* rd__comp_spec_joined */
+#include "rd_crack_reduce.h"
 #include "rd_perf_hooks.h" /* rd__perf_shadow_tris */
 #include "rd_native.h"     /* rd_native_draw_on: vu_native_prelit_vs */
 #include "rd_plain_draw.h" /* rd_plain_draw_on: plain_corner_vs */
@@ -101,10 +102,10 @@
 #include "rd_snap_tile.h"    /* the shadow tiles on the snapshot path */
 #include "rd_shadow_rects.h" /* the shadow composites over their rectangles */
 #include "rd_soft_fold.h"    /* the softening in the reduction: the hooks */
-#include "rd_post_cost.h"    /* the rc bench's splits of the motion blur and the softening */
+#include "rd_post_cost.h"    /* the rc bench's motion blur and softening splits */
 #include "rd_cost_split.h"   /* the rc bench's splits of list 3, list 0 and the glow */
 #include "rd_floor.h"        /* the rc bench's floor rows */
-#include "rd_bench_skip.h"   /* the rc bench's pinned rows: actions passed over at the walk */
+#include "rd_bench_skip.h"   /* the rc bench's pinned rows (actions passed over) */
 #include "rd_stencil_selftest.h"
 #include "rd_submit.h"
 #include "rd_upscale.h"
@@ -2979,7 +2980,7 @@ static RhiBindGroup bindDrawEx(Replay *r, const DrawSetup *ds, RhiRect *scOut, u
             : texSampler((RdFilter)r->st.ds.magFilter, (RdFilter)r->st.ds.minFilter,
                          drawWrap(r, ds, (RdWrap)r->st.ds.wrap.s),
                          drawWrap(r, ds, (RdWrap)r->st.ds.wrap.t), ds->mipmapped, ds->replacement);
-    RhiBindGroup g2 = rd__tex_group_date(ds->tex, smp, ds->dateTex);
+    RhiBindGroup g2 = rd__crack_reduce_group(ds->tex, smp, ds->dateTex);
 
     /* a storage pass (the exact blend) stays open for the callers that
      * choose the pass kind per draw (keepStorage: doScreen, the VU draws,
@@ -5262,8 +5263,9 @@ static void doBlurSpriteDraw(Replay *r, const RdFrame *f, const RdCmd *c)
             flushScreenRun(r); /* the run before keeps its own flags */
         }
         r->a1xGs = gs;
-        flushScreenRun(r);     /* nothing before it in its run */
-        rd__reduce_hw_begin(); /* its own entry's window (rd_reduce_hw.c) */
+        flushScreenRun(r);      /* nothing before it in its run */
+        rd__crack_reduce_at(r); /* rd_crack_reduce.c */
+        rd__reduce_hw_begin();  /* its own entry's window (rd_reduce_hw.c) */
         doScreen(r, &sf, &sc);
         flushScreenRun(r); /* the fallback sprite is a run of its own */
         rd__reduce_hw_end();

@@ -676,6 +676,13 @@ ico_add_shader(sprite_comp_date_ps sprite.hlsl sprite_comp_ps fragment DEFINES I
 ico_add_shader(sprite_reduce_ps sprite.hlsl sprite_reduce_ps fragment DEFINES ICO_SPRITE_REDUCE=1)
 ico_add_shader(sprite_reduce_ps sprite.hlsl sprite_reduce_ps fragment DEFINES ICO_SPRITE_REDUCE=1
                ICO_NO_DUAL=1 SUFFIX _nodual)
+# the same with the crack fill inside its sample (ICO_SPRITE_REDUCE_CRACK: SCENE's depth in t2, the
+# fill's test on the footprint's texels; port/render/rd_crack_reduce.c, behind its start-up
+# self-test against sprite_reduce_ps over a source the CPU filled), and its two-pass twin
+ico_add_shader(sprite_reduce_crack_ps sprite.hlsl sprite_reduce_ps fragment DEFINES
+               ICO_SPRITE_REDUCE=1 ICO_SPRITE_REDUCE_CRACK=1)
+ico_add_shader(sprite_reduce_crack_ps sprite.hlsl sprite_reduce_ps fragment DEFINES
+               ICO_SPRITE_REDUCE=1 ICO_SPRITE_REDUCE_CRACK=1 ICO_NO_DUAL=1 SUFFIX _nodual)
 # sprite_ps for an untextured screen draw (ICO_SPRITE_FLAT: the vertex colour, the alpha test and
 # the outputs alone, every word read at run time; the pause menu's dim over the whole picture;
 # port/render/rd_flat_hw.c, behind its start-up self-test against sprite_ps), on every backend,

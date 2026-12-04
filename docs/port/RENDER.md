@@ -40,6 +40,7 @@ commands and [replays](ARCHITECTURE.md#terms) them on the [RHI](ARCHITECTURE.md#
 | `port/render/rd_blur_smooth.c` | Motion blur: Smooth: the motion blur's accumulator, its two passes and the sprite drawn over it (`rd__blur_smooth_sprite`) |
 | `port/render/rd_blur_texels.c` | the texels a staticBlur sprite reads (`rd__blur_uv_axis`, `rd__blur_kernel_reach`: `rd_replay.c` `blurSnapArea`'s helpers, apart for `rd_replay.c`'s size cap) |
 | `port/render/rd_crack_fill.c` | the crack filler above 1x: the pixels no draw covered (or a farther surface seen through a seam) between drawn ones filled after lists 4-6, and their count ([Crack filling above 1x](RENDER_POST.md#crack-filling-above-1x)) |
+| `port/render/rd_crack_reduce.c` | the crack fill inside the reduction above 1x: `sprite_reduce_crack_ps` reads each footprint texel as the fill would leave it, no pass of its own, where nothing after list 7 can show the order change ([The fill inside the reduction](RENDER_PERF_2.md#the-crack-fill-inside-the-reduction)) |
 | `port/render/rd_shadow.c` | the shadow count on the stencil |
 | `port/render/rd_water.c` | render-to-texture blocks, target aliases, camera scopes, pool STs |
 | `port/render/rd_fog_path.c` | how the fog reads the scene depth; the fog probe and self-test |

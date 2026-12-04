@@ -3,7 +3,7 @@
 # entry"), included from rd_lamps.cmake after rd_reduce_spec.cmake (port/render/CMakeLists.txt is
 # near the 256 KiB cap, tools/check_no_rom.sh).  _dc_env is rd_date_cut.cmake's validation layer
 # env.
-target_sources(ico_render PRIVATE rd_reduce_hw.c)
+target_sources(ico_render PRIVATE rd_reduce_hw.c rd_crack_reduce.c)
 
 # rd_reduce_hw_test: the pure parts (CPU): the key's form and every field that refuses it, the
 # held flags, the twin, the start-up set's twins, the note and the turn outside and inside the
@@ -45,6 +45,56 @@ if(ICO_RUN_TESTS AND TARGET rd_replay_tool)
                              TIMEOUT 14400)
         if(_dc_env)
             set_tests_properties(rd_reduce_hw_${_rh} PROPERTIES ENVIRONMENT "${_dc_env}")
+        endif()
+    endforeach()
+endif()
+
+# rd_crack_reduce_test: the crack fill inside the reduction (rd_crack_reduce.c), CPU: the switch's
+# words, the classes of the commands after the fill's place, crack_at in C, and the host A/B on
+# frames built in the test (today's fill, the new one and none; softening, motion blur, 1x, a
+# reduction not 1:1, a translucent draw and a 2D sprite over the cracks)
+add_executable(rd_crack_reduce_test test/rd_crack_reduce_test.c)
+target_compile_options(rd_crack_reduce_test PRIVATE ${ICO_SEMANTIC_OPTIONS} ${ICO_PORT_WARNINGS})
+target_include_directories(rd_crack_reduce_test PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}"
+                                                        "${CMAKE_SOURCE_DIR}/port/rhi"
+                                                        "${CMAKE_SOURCE_DIR}/port/shaders"
+                                                        "${CMAKE_SOURCE_DIR}/port/platform")
+target_link_libraries(rd_crack_reduce_test PRIVATE ico_render m)
+if(ICO_RUN_TESTS)
+    add_test(NAME rd_crack_reduce COMMAND rd_crack_reduce_test)
+endif()
+
+# rd_png_diff: three pictures of a frame compared (today's fill, the new one, none), the A/B's
+# reader (a host tool)
+add_executable(rd_png_diff tools/rd_png_diff.c)
+target_compile_options(rd_png_diff PRIVATE ${ICO_SEMANTIC_OPTIONS} ${ICO_PORT_WARNINGS})
+target_link_libraries(rd_png_diff PRIVATE ico_render)
+
+# rd_crack_reduce_ab (test/rd_crack_reduce_ab.cmake): the fixtures of
+# test/fixtures/lists/crack_reduce.txt with the fill inside the reduction against today's fill
+# and none at the phone's setting, 3x and 2x: no crack pixel left, nothing changed where
+# today's fill changed nothing, a refused frame today's bytes, the path ran;
+# rd_crack_reduce_sabotage the phone's setting with the self-test sabotaged: refused, today's
+# bytes.  No device: SKIP.
+if(ICO_RUN_TESTS AND TARGET rd_replay_tool)
+    foreach(_cr ab sabotage)
+        file(MAKE_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/crack_reduce_${_cr}")
+        set(_cr_sab "")
+        if(_cr STREQUAL "sabotage")
+            set(_cr_sab -DSABOTAGE=1)
+        endif()
+        add_test(NAME rd_crack_reduce_${_cr}
+                 COMMAND "${CMAKE_COMMAND}" -DTOOL=$<TARGET_FILE:rd_replay_tool>
+                         -DDIFF=$<TARGET_FILE:rd_png_diff>
+                         -DFIXTURE_TOOL=$<TARGET_FILE:rd_fixture_tool>
+                         "-DFIXTURES=${ICO_FIXTURE_DIR}" "-DFIXTURE_HELPERS=${ICO_FIXTURE_HELPERS}"
+                         "-DLIST=${ICO_FIXTURE_DIR}/lists/crack_reduce.txt"
+                         "-DOUT=${CMAKE_CURRENT_BINARY_DIR}/crack_reduce_${_cr}"
+                         ${_cr_sab} -P "${CMAKE_CURRENT_SOURCE_DIR}/test/rd_crack_reduce_ab.cmake")
+        set_tests_properties(rd_crack_reduce_${_cr} PROPERTIES SKIP_REGULAR_EXPRESSION "SKIP:"
+                             TIMEOUT 14400)
+        if(_dc_env)
+            set_tests_properties(rd_crack_reduce_${_cr} PROPERTIES ENVIRONMENT "${_dc_env}")
         endif()
     endforeach()
 endif()

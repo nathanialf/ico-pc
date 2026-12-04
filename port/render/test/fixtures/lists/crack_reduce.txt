@@ -1,0 +1,8 @@
+# rd_crack_reduce_ab and rd_crack_reduce_sabotage (port/render/test/rd_crack_reduce_ab.cmake):
+# the crack fill inside the reduction against today's fill pass and no fill.  A name a line.
+#
+# the crack fill's frames (crack_late.txt: the boot's and the phone's F12 frame hold cracks)
+fx-boot-0200
+fx-lightning-0300
+fx-phone-4657
+fx-phone-4761

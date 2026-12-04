@@ -145,6 +145,8 @@ typedef enum RdCheckId {
                                 own textures, date_snap_ps's pipeline */
     RD_CHECK_SHEET_HALF,     /* lists 4-6's sheets at reduced size (rd_sheet_half.c): the
                                 composite on its own textures */
+    RD_CHECK_CRACK_REDUCE,   /* the crack fill inside the reduction (rd_crack_reduce.c):
+                                sprite_reduce_ps's after, its own textures */
     RD_CHECK_COUNT
 } RdCheckId;
 

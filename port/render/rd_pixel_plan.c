@@ -51,6 +51,7 @@
 
 #include "rd_replay.h"
 #include "rd_comp_spec.h" /* the composites' own entry, noted at the DrawCB */
+#include "rd_crack_reduce.h"
 #include "rd_reduce_hw.h"
 #include "rd_soft_hw.h"         /* the reduction above 1x, noted there too */
 #include "rd_sprite_straight.h" /* the straight-line entries' cases, noted there too */
@@ -158,9 +159,10 @@ void rd__fill_draw_cb_extra(const Replay *r, const RdDrawPass *dp, const DrawSet
      * the DrawCB is final here; the run's draw binds the twin */
     if (dp) {
         rd__comp_spec_note(&dp->key, cb);
-        rd__reduce_hw_note(&dp->key, cb);  /* the reduction above 1x (rd_reduce_hw.c) */
-        rd__soft_hw_note(r, &dp->key, cb); /* the softening's composite (rd_soft_hw.c) */
-        rd__flat_hw_note(&dp->key, cb);    /* an untextured screen draw (rd_flat_hw.c) */
+        rd__reduce_hw_note(&dp->key, cb);    /* the reduction above 1x (rd_reduce_hw.c) */
+        rd__crack_reduce_note(&dp->key, cb); /* the crack fill inside it (rd_crack_reduce.c) */
+        rd__soft_hw_note(r, &dp->key, cb);   /* the softening's composite (rd_soft_hw.c) */
+        rd__flat_hw_note(&dp->key, cb);      /* an untextured screen draw (rd_flat_hw.c) */
         /* the softening's AA0 form's entry, kept for the note (rd_a1x_form.c) */
         (void)rd__a1x_form_note(ds ? ds->tc : NULL, ds ? ds->tfmt : 1u, cb);
         rd__a1x_hw_note(&dp->key, cb); /* a screen draw above 1x (rd_a1x_hw.c) */

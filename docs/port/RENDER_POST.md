@@ -2813,6 +2813,11 @@ X % of SCENE's rows, K KB copied a paste), K read whole (why)` (when any aura pa
 `rd_aura_paste` (CPU) and `rd_aura_paste_ab` (committed fixtures) check it
 ([TESTING_PROGRAMS_RENDER.md](TESTING_PROGRAMS_RENDER.md)).
 
+### The fill inside the reduction
+
+The fill can be drawn inside the reduction's sprite instead of by a pass of its own, where nothing
+after list 7 can show the order change: [RENDER_PERF_2.md](RENDER_PERF_2.md#the-crack-fill-inside-the-reduction).
+
 ## Start-up
 
 What the renderer decides or prepares before play, and the lines that show it, beside

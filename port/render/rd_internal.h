@@ -1864,6 +1864,9 @@ typedef enum RdFsId {
     /* the aura's AURA_WORK into WORK0 above 1x by a fixed window of loads
        (rd_aura_alpha.h): fx_aura_alpha_ps */
     RD_FS_AURA_ALPHA,
+    /* the reduction above 1x with the crack fill inside its sample
+       (rd_crack_reduce.h): sprite_reduce_crack_ps */
+    RD_FS_SPRITE_REDUCE_CRACK,
     RD_FS_SLOTS
 } RdFsId;
 

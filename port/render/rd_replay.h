@@ -326,6 +326,9 @@ void rd__crack_fill(Replay *r, RdTargetRec *tc, const RdTargetRec *tz, int msaa)
 int rd__crack_fill_place(const RdFrame *f, const RdCmd *c, const RdStateBlock *st, bool *alpha);
 void rd__crack_fill_at(Replay *r, const RdFrame *f, const RdCmd *c, int list, bool msaaOpen);
 void rd__crack_fill_late(Replay *r, bool msaaOpen);
+/* the fill rd__crack_reduce_claim took drawn now, before the reduction
+ * (rd_crack_reduce.c rd__crack_reduce_at refused the draw) */
+void rd__crack_fill_before_reduction(Replay *r);
 bool rd__crack_fill_paste_due(void);
 /* armed for the glow's paste being drawn now (the late pass's held fill:
  * rd_fx_plan.c takes it in the premultiplied add's pass) */

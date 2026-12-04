@@ -21,6 +21,7 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "rd_crack_reduce.h"
 #include "rd_reduce_hw.h"
 #include "rd_replay.h"
 #include "shader_consts.h"
@@ -187,6 +188,7 @@ void rd__reduce_hw_begin(void)
 
 void rd__reduce_hw_end(void)
 {
+    rd__crack_reduce_end(); /* the crack fill's window inside this one (rd_crack_reduce.c) */
     if (s_rh.pend && !s_rh.testing) {
         kept(RD_REDUCE_HW_WHY_DRAW); /* noted, never bound */
     }
@@ -230,6 +232,12 @@ void rd__reduce_hw_note(const RdPipeKeyInt *key, const struct IcoDrawCB *cb)
     s_rh.pendKey = *key;
 }
 
+bool rd__reduce_hw_pending(const RdPipeKeyInt *key)
+{
+    return s_rh.window && s_rh.pend && !s_rh.testing && key &&
+           memcmp(&s_rh.pendKey, key, sizeof(*key)) == 0;
+}
+
 RhiPipeline rd__reduce_hw_turn(RhiPipeline p, const RdPipeKeyInt *k)
 {
     if (!s_rh.pend || !s_rh.window || !p.id || !k || k->fs != RD_FS_SPRITE ||
@@ -237,7 +245,10 @@ RhiPipeline rd__reduce_hw_turn(RhiPipeline p, const RdPipeKeyInt *k)
         return p;
     }
     s_rh.pend = false;
-    const RdPipeKeyInt t = rd__reduce_hw_twin(k);
+    /* the crack fill inside the reduction where its window is open
+     * (rd_crack_reduce.c: the twin's key otherwise) */
+    const RdPipeKeyInt t0 = rd__reduce_hw_twin(k);
+    const RdPipeKeyInt t = s_rh.testing ? t0 : rd__crack_reduce_twin(&t0);
     const RhiPipeline tp = rd__get_pipeline(&t);
     if (!tp.id) {
         if (!s_rh.testing) {
