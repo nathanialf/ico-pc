@@ -816,8 +816,8 @@ const char *const
                     "In questa versione del gioco la visuale non si muove durante i filmati, quindi non cambia nulla. Gli obiettivi restano attivi.",
                 [UI_STR_OPT_ZOOM_KEEP] = "Mantieni lo zoom tra le inquadrature",
                 [UI_STR_ZOOM_KEEP_NOTE] =
-                    "Nei filmati, la visuale avvicinata con R2 (o con Alterna) resta "
-                    "tale quando cambia l’inquadratura, invece di ripartire.",
+                    ("Nei filmati, la visuale avvicinata con R2 (o con Alterna) resta "
+                     "tale quando cambia l’inquadratura, invece di ripartire."),
                 [UI_STR_GPU_HANG_TURNIP] =
                     "Con il driver Qualcomm di questo dispositivo, un driver Turnip può aiutare: aggiungine uno in Opzioni > Driver grafico > Aggiungi un driver. Si applica al prossimo avvio.",
                 [UI_STR_STATES] = "Stati salvati",
