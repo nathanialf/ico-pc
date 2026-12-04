@@ -3,7 +3,8 @@
 # default until measured)"), included from port/render/CMakeLists.txt after
 # ico_render and rd_replay_tool (a file of its own: port/render/CMakeLists.txt
 # is at the 256 KiB cap, tools/check_no_rom.sh).
-target_sources(ico_render PRIVATE rd_present_scene.c rd_present_fold.c rd_present_fold_test.c)
+target_sources(ico_render PRIVATE rd_present_scene.c rd_present_fold.c rd_present_fold_test.c
+                                   rd_crack_late.c)
 
 # rd_present_scene_test: CPU only (rd__init_record_only): the reduction's map
 # at the corpus's settings (one SCENE texel a DISPLAY texel at a whole offset:
