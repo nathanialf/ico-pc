@@ -117,6 +117,7 @@
 
 #include "rd_adreno_rows.h" /* the rc bench's adreno rows */
 #include "rd_tail_depth.h"  /* the last step without SCENE's dead depth */
+#include "rd_sheet_half.h"
 
 /* the snapshots taken, copies and swaps alike (rd__blur_snapshot_count) */
 static uint64_t s_blurSnapCount;
@@ -5611,6 +5612,7 @@ static uint32_t replayCmd(Replay *r, const RdFrame *f, int l, uint32_t i, uint32
 {
     const RdCmd *c = &f->lists[l].cmds[i];
     g_rdStoreOrd = ord;
+    rd__sheet_half_cmd(r, c); /* the reduced sheets onto SCENE first (rd_sheet_half.h) */
     if (r->passOpen && rd__pass_area_due(g_rdStoreOrd, r->passSerial)) {
         rd__perf_hooks_end_note(RD_BREAK_SUB_AREA);
         endPass(r); /* past the open pass's area commands (rd_pass_area.c) */
@@ -5928,6 +5930,7 @@ static bool replayFrame(const RdFrame *f, int keep, bool present)
         g_rdStoreOrd = planBase += list->count;
         flushScreenRun(&r); /* a run does not cross a list (its timestamp) */
         rd__replay_vu_flush(&r);
+        rd__sheet_half_list_end(&r, l);
         rd__perf_stamp(s_cl, RD_PERF_TS_LIST0 + (uint32_t)l);
         /* the next list's work is the effect of the target in force, not
          * of this list's last post sprite: the motion blur, the last sprite

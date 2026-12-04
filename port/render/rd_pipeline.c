@@ -150,6 +150,7 @@
 #include "rd_vu_skin_check.h"
 #include "shader_consts.h"
 #include "shaders_gen.h"
+#include "rd_sheet_half.h" /* the sheets target's blend and keys */
 
 /* A cache entry: a key and its pipeline, or a key whose creation failed
  * (pipe.id 0: it holds no slot of the RHI's pool).  A failed key is found
@@ -777,7 +778,9 @@ static RhiBlendState blendState(RdBlendPath bp, uint8_t mask, uint8_t nodual)
  * device binds): its blend path, mask and nodual bits */
 RhiBlendState rd__key_blend_state(const RdPipeKeyInt *k)
 {
-    return blendState(keyBlendPath(k), k->gs.colorMask, k->gs.nodual);
+    RhiBlendState b = blendState(keyBlendPath(k), k->gs.colorMask, k->gs.nodual);
+    rd__sheet_half_blend(k, &b); /* the sheets target's alpha (rd_sheet_half.h) */
+    return b;
 }
 
 static RhiCompare depthCompare(uint8_t ztst)
@@ -1125,7 +1128,7 @@ static bool pipelineDesc(const RdPipeKeyInt *k, RhiPipelineDesc *d, RhiBindGroup
     }
     d->topology = k->gs.prim == RD_PRIM_LINES ? RHI_TOPO_LINE_LIST : RHI_TOPO_TRIANGLE_LIST;
     d->cullNone = true;
-    d->blend[0] = blendState(keyBlendPath(k), k->gs.colorMask, k->gs.nodual);
+    d->blend[0] = rd__key_blend_state(k);
     if (k->depthFmt != RHI_FMT_UNKNOWN) {
         d->depthStencil.depthTest = true;
         d->depthStencil.depthWrite = k->gs.zwrite == RD_ZWRITE_ON;
@@ -2210,7 +2213,7 @@ void rd__set_pipeline(RhiCommandList cl, RhiPipeline p, const RdPipeKeyInt *k)
         rhi_cmd_set_depth_state(cl, true, dk->gs.zwrite == RD_ZWRITE_ON, depthCompare(dk->gs.ztst));
     }
     if (bits & RHI_DYN_BLEND) {
-        const RhiBlendState b = blendState(keyBlendPath(dk), dk->gs.colorMask, dk->gs.nodual);
+        const RhiBlendState b = rd__key_blend_state(dk);
         rhi_cmd_set_blend_state(cl, &b);
     }
 }
@@ -5212,7 +5215,7 @@ uint32_t rd__enumerate_reachable(RdPipeKeyInt *out, uint32_t max)
 {
     const bool dyn = g_rd.dynDepth || g_rd.dynBlend;
     if (!g_rd.noDual && g_rd.dstMode == RD_BLEND_EXACT_OFF && !dyn) {
-        const uint32_t n = enumerateAll(out, max);
+        const uint32_t n = rd__sheet_half_keys(out, max, enumerateAll(out, max));
         orderSet(out, n < max ? n : max);
         return n;
     }
@@ -5255,6 +5258,7 @@ uint32_t rd__enumerate_reachable(RdPipeKeyInt *out, uint32_t max)
             n = rd__add_pipe_key(out, max, n, &k);
         }
     }
+    n = rd__sheet_half_keys(out, max, n); /* the sheets target's twins (rd_sheet_half.h) */
     orderSet(out, n < max ? n : max);
     return n;
 }
@@ -6042,8 +6046,9 @@ uint32_t rd__enumerate_reachable_blur(RdPipeKeyInt *out, uint32_t max, uint32_t 
         const RdPipeKeyInt kg = rd__glow_blur_key(&s);
         n = rd__add_pipe_key(out, max, n, &kg);
     }
-    /* the lamps' WORK2 depth at the GS size above 1x (rd_lamps.c LOWRES): a depth-only blit */
-    if (g_rd.fs[RD_FS_DEPTH_DOWN].id && rd__lamps_lowres_on()) {
+    /* the lamps' WORK2 depth at the GS size above 1x (rd_lamps.c LOWRES), and the reduced
+     * sheets target's (rd_sheet_half.c): a depth-only blit */
+    if (g_rd.fs[RD_FS_DEPTH_DOWN].id && (rd__lamps_lowres_on() || rd__sheet_half_asked())) {
         RdPipeKeyInt kd = rd__post_key(RD_VS_BLIT, RD_FS_DEPTH_DOWN, RHI_FMT_UNKNOWN);
         kd.depthFmt = RHI_FMT_D32F_S8;
         kd.gs.ztst = RD_ZTST_ALWAYS;

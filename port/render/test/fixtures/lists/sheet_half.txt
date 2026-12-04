@@ -1,0 +1,19 @@
+# rd_sheet_half_ab and rd_sheet_half_ab_sabotage (port/render/test/rd_sheet_half_ab.cmake): lists
+# 4-6's lerp and add sheets after the fog drawn into a target of SCENE's size over 2 each way and
+# composited onto SCENE (rd_sheet_half.c), against SCENE drawn as before.  A name a line, no
+# QUANTITY words: each fixture's sheets reduced and refused, and its picture's largest level
+# difference and share of pixels over 2 levels, are the test's report (over the list, at least
+# one sheet reduced is required).  The sheets counted with rd_replay_tool --list --no-device
+# (the VU draws of lists 4-6 after list 4's fog, all blended, none writing Z):
+#
+# the boat (stage 42) at 912x512: twelve list 5 meshes, mode 0 (Cs FIX + Cd)
+fx-mali-slow541
+# the lamps' opening: 27 list 5 meshes, mode 0, and two list 6 particles, mode 5 (Cs As + Cd)
+fx-lamps-opening
+# a phone capture: 65 list 5 meshes, mode 0
+fx-phone-2381
+# the rc3 bridge capture: 49 list 5 meshes, mode 0
+fx-tile-2809
+# the title at 0550: 48 list 5 meshes mode 0, eight mode 1 (refused: subtractive), six list 6
+# particles mode 5
+fx-title-0550

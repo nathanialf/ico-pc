@@ -61,6 +61,7 @@
 #include "rd_snap_tile.h"    /* the composites over the live tiles (RD_BENCH_S_SNAP_TILE) */
 #include "rd_shadow_rects.h" /* the count and composites over rectangles (RD_BENCH_S_SHADOW_RECTS) */
 #include "rd_date_area.h"    /* the DATE snapshot's pass over its area (RD_BENCH_S_DATE_AREA) */
+#include "rd_sheet_half.h"   /* lists 4-6's sheets at reduced size (RD_BENCH_S_SHEET_HALF) */
 #include "rd_menu_lean.h"
 #include "rd_shadow_box.h"     /* the triangles clipped (RD_BENCH_S_SB_CLIP) */
 #include "rd_count_straight.h" /* the count by a fixed window (RD_BENCH_S_COUNT_STRAIGHT) */
@@ -259,6 +260,11 @@ static uint32_t classOf(const RdFrame *f, int l, const RdCmd *c, const RdStateBl
     if (l == 0 && c->type == RDC_MESH && area && area(f, c, st, user) > RD_BENCH_LARGE_SHARE) {
         k |= RD_BENCH_BIT(RD_BENCH_C_L0_LARGE);
     }
+    /* the fog apart from lists 4-6's sheets (the reduced sheets' rows,
+       rd_sheet_half.h): the fog's own commands, the rest of lists 4-6 */
+    const bool l46 = l >= RD_SHEET_HALF_LIST_FIRST && l <= RD_SHEET_HALF_LIST_LAST;
+    const bool fogOwn = (k & RD_BENCH_BIT(RD_BENCH_C_FOG)) && !(vu && l46);
+    k |= fogOwn ? RD_BENCH_BIT(RD_BENCH_C_FOG_ALONE) : l46 ? RD_BENCH_BIT(RD_BENCH_C_L46_REST) : 0u;
     return k;
 }
 
@@ -583,6 +589,9 @@ static void switchesRestore(void)
     }
     if (s_sw.set[RD_BENCH_S_DATE_AREA]) {
         rd__date_area_force(-1); /* rd_date_area.c */
+    }
+    if (s_sw.set[RD_BENCH_S_SHEET_HALF]) {
+        rd__sheet_half_force(-1); /* rd_sheet_half.c */
     }
     if (s_sw.set[RD_BENCH_S_AURA_ROWS]) {
         rd__aura_rows_force(-1); /* rd_aura_rows.c */
@@ -981,6 +990,9 @@ static void switchSetHere(int sw)
         break;
     case RD_BENCH_S_DATE_AREA:
         rd__date_area_force(rd__date_area_on() ? 0 : 1);
+        break;
+    case RD_BENCH_S_SHEET_HALF:
+        rd__sheet_half_force(rd__sheet_half_on() ? 0 : 1);
         break;
     case RD_BENCH_S_AURA_ROWS:
         rd__aura_rows_force(rd__aura_rows_on() ? 0 : 1);
@@ -2059,6 +2071,28 @@ int rd_bench_candidates(const RdBenchFrame *b, RdBenchVariant *out, int max)
                   "the fog not drawn (and the crack fill it arms; a bound, priced: the picture "
                   "changes)",
                   BIT(RD_BENCH_C_FOG));
+    }
+    /* the fog and lists 4-6's sheets apart (rd_sheet_half.h): the fog's own
+     * commands not drawn, the rest of lists 4-6 not drawn, and the reduced
+     * sheets the other way where their self-test passed; priced, each */
+    if (HAS(RD_BENCH_C_FOG_ALONE) && HAS(RD_BENCH_C_L46_REST)) {
+        candKnock(out, max, &n,
+                  "the fog alone not drawn (lists 4-6's sheets drawn; priced: the picture "
+                  "changes)",
+                  BIT(RD_BENCH_C_FOG_ALONE));
+    }
+    if (HAS(RD_BENCH_C_L46_REST)) {
+        candKnock(out, max, &n,
+                  "lists 4-6 without the fog not drawn (the sheets and the lists' other actions; "
+                  "priced: the picture changes)",
+                  BIT(RD_BENCH_C_L46_REST));
+        if (rd__sheet_half_test_state(NULL) == 1) {
+            cand(out, max, &n,
+                 rd__sheet_half_on()
+                     ? "lists 4-6's sheets at full size (not reduced; priced: the picture changes)"
+                     : "lists 4-6's sheets reduced (rd_sheet_half; priced: the picture changes)",
+                 RD_BENCH_S_SHEET_HALF, 0);
+        }
     }
     /* the untextured sprites over the whole frame (the fog's offset in list
      * 4, the pause menu's dim in list 11) by their own entry the other way,

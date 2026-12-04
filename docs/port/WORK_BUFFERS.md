@@ -2174,6 +2174,61 @@ over their area, P of them a part of the target`. Tests: `rd_date_area`, `rd_dat
 `rd_date_area_sabotage`, `rd_date_area_ab`, `rd_date_area_ab_sabotage`
 ([TESTING_PROGRAMS_RENDER.md](TESTING_PROGRAMS_RENDER.md)).
 
+## Lists 4-6's sheets at reduced size
+
+The Pixel 4 XL's rc bench at Enhanced (3040x1440) prices lists 4-6 (the fog in list 4, then the
+smoke, spray and particle sheets the VU programs draw over SCENE) as each frame's step from a floor
+with list 3 to one with lists 3-6: +5.4 to +15.6 ms on the boat (stage 42) and +7.5 to +13.5 ms on
+stage 41, against -0.4 to +2.9 ms in the lamps' rooms. The sheets cover large parts of the picture
+several times over, and every layer reads and writes SCENE's 3042x1440 texels.
+
+`rd_sheet_half.c` draws each VU draw of lists 4-6 after list 4's fog that blends into SCENE by a
+lerp (`(Cs - Cd) As + Cd`, by FIX or As) or an add (`Cs FIX + Cd`, `Cs As + Cd`) into a target of
+SCENE's size over `RD_SHEET_HALF_DIV` (2) each way instead: a reserved slot just below the display
+layer's (`RD_SHEET_HALF_SLOT`, out of the temporaries' reach while the unit is asked), BGRA8 with
+its own depth. Its colour holds C, what the sheets add, and its alpha T, how much of SCENE shows
+through, cleared to C 0 and T 1 at a span's first draw. The draws keep SCENE's shaders and colour
+blend (dual-source); their pipelines differ by the target's format alone, whose alpha blend is
+`T (1 - f)` for a lerp (source ZERO, destination ONE_MINUS_SRC1_ALPHA: `f` the factor the second
+output carries in all four lanes) and `T` for an add, A always written. The 8-bit format keeps the
+blender's clamp of the factor and of each step as SCENE has it. The target's depth is SCENE's
+reduced at the span's first draw (`depth_down_ps`, the farthest of each 2x2 block). Before anything
+else touches SCENE (any other action, a refused draw, the end of list 6) the target is composited:
+`SCENE' = SCENE T + C`, sampled bilinear (`blit_copy_ps` under the `Cd*A + Cs` single-output colour
+pass: source ONE, destination SRC_ALPHA, RGB written).
+
+What changes in the picture: the sheets at a quarter of the texels (soft edges on smoke and spray,
+most where they meet solid edges: a sheet behind an edge shows over up to one reduced texel of it,
+the farthest depth of the block deciding), SCENE's alpha under the sheets not written (the GS
+stores As where a sheet lands; the glow's mask in list 7 reads SCENE's alpha), and each layer's
+clamp and 8-bit rounding taken on C and T apart. The host A/B prints the measure (the largest level
+difference over R, G and B of the presented picture and its pixels over 2 levels,
+`tools/png_level_diff.py`); no bound is held on it.
+
+Refused, drawn into SCENE as before with the sheets so far composited first, and counted by
+reason: not SCENE (or another depth), DATE, a Z write, blending off, a blend other than a lerp or
+an add (the subtractive forms, `Cd FIX + Cs`, the Ad forms), a colour mask without RGB, a texture
+that is a target, a destination read (the exact blend, GS state as shader data), no dual-source
+blending (Mali and every device on the `_nodual` entries keep their single passes), MSAA, the
+temporal upscaler's jitter. The store plan leaves the target's depth, and SCENE's in the passes
+begun up to the end of list 6, loaded and stored while the unit is on (the reduced depth reads
+SCENE's where the plan saw a pass go on).
+
+On in a release candidate (`ICO_RC_TOOLS`) behind its start-up self-test (`RD_CHECK_SHEET_HALF`: a
+16x16 picture of 4x4 blocks and an 8x8 target of 2x2 blocks of C and T cleared on the device, the
+composite drawn and read back, every RGB within `RD_SHEET_HALF_TEST_BOUND` (2) levels of `S T + C`
+from the bilinear taps and the alpha unchanged; lavapipe's largest is 2 after rounding), off in a
+release, under Vulkan alone, never on a start after a lost one. No config key:
+`ICO_RD_SHEET_HALF=0|1|sabotage` is the tests' word (sabotage: the composite's source one reduced
+texel right, which must fail). Off, the replay's hooks return at once: no slot reserved, no key
+added, no depth kept. The lines: `sheet half: on (self-test passed: ...)` or `off for the run
+(self-test failed ...)`, `the sheets target WxH (SCENE's ...)` at each new size, `a sheet drawn at
+full size: REASON` once a reason, the 10 s line `window: sheet half: N sheets reduced in S spans (K
+composites); R at full size: REASON n, ...`, and `--stats` `stats: sheet half on (...): N sheets
+reduced, R refused, K composites; refused by reason: ...`. The rc bench prices it beside the fog
+and the rest of lists 4-6 apart: "the fog alone not drawn", "lists 4-6 without the fog not drawn"
+and "lists 4-6's sheets at full size (not reduced)" (the other way when off), each priced.
+
 ## The last step without SCENE's dead depth
 
 After list 10 the game draws into SCENE only full-frame lerps of one colour (the dim, the

@@ -90,6 +90,7 @@
 #include "rd_shadowres.h"  /* rd__shadow_count_end */
 #include "rd_soft_fold.h"  /* the softening's composites: its scan and end */
 #include "rd_tail_depth.h" /* the last step's dead depth: its scan and verdict */
+#include "rd_sheet_half.h" /* the sheets' depths kept */
 #include "rd_upscale.h"
 
 /* the command the walk replays (rd_replay.c replayFrame), counted as the
@@ -718,8 +719,11 @@ void rd__store_plan_pass(const RdTargetRec *d, uint32_t did, RhiLoadOp *depthLoa
         return;
     }
     g_rdPerf.storeDepthPasses++;
-    if (s_plan.mode == 0 || rd__lamps_own_depth(did)) {
-        return; /* WORK2's own depth under the lamps' LOWRES: not in the scan, kept */
+    if (s_plan.mode == 0 || rd__lamps_own_depth(did) || rd__sheet_half_keeps_depth(did)) {
+        /* WORK2's own depth under the lamps' LOWRES: not in the scan, kept;
+         * the sheets target's, and SCENE's while its sheets may be reduced
+         * (rd_sheet_half.h: the reduced depth reads it mid-pass) */
+        return;
     }
     PlanDepth *p = planDepth(did, true);
     if (!p) {

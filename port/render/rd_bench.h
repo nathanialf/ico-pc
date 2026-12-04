@@ -88,6 +88,12 @@ enum {
     RD_BENCH_C_SOFT_AA0,
     RD_BENCH_C_SOFT_AA1,
     RD_BENCH_C_SOFT_COMP,
+    /* the fog apart from lists 4-6's sheets (rows only, not in the parts'
+     * sum): the fog's own commands (in FOG, not a VU draw of lists 4-6),
+     * and every other action of lists 4-6 (the sheets after the fog among
+     * them) */
+    RD_BENCH_C_FOG_ALONE,
+    RD_BENCH_C_L46_REST,
     RD_BENCH_C_COUNT
 };
 
@@ -431,6 +437,9 @@ enum {
        texels it takes alone (rd_date_area.c rd__date_area_force), the other
        way; exact */
     RD_BENCH_S_DATE_AREA,
+    /* lists 4-6's sheets at full size, or reduced (rd_sheet_half.c
+       rd__sheet_half_force), the other way; priced (the picture changes) */
+    RD_BENCH_S_SHEET_HALF,
     RD_BENCH_S_COUNT
 };
 

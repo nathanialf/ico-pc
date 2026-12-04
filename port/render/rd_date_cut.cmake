@@ -89,3 +89,6 @@ include(rd_date_one.cmake)
 
 # the DATE snapshot's pass over its area (rd_date_area.c in ico_render) and its tests
 include(rd_date_area.cmake)
+
+# lists 4-6's sheets at reduced size (rd_sheet_half.c in ico_render) and its tests
+include(rd_sheet_half.cmake)
