@@ -294,6 +294,8 @@ const char *ico_bench_kind_name(int kind)
                "its switch is on)";
     case ICO_BENCH_DEJA:
         return "the deja vu scene (stage 40, an aura object drawn)";
+    case ICO_BENCH_TITLE:
+        return "the title screen (its fog)";
     default:
         return "a picture";
     }

@@ -29,6 +29,8 @@
 #include "rd_snap_tile.h"
 #include "rd_aura_alpha.h"
 #include "rd_shadow_rects.h"
+#include "rd_date_area.h"
+#include "rd_sheet_half.h"
 #include "rd_onepass_check.h"
 #include "rd_tail_depth.h"
 #include "rd_glow_band.h"
@@ -183,6 +185,10 @@ static const CheckEntry kChecks[RD_CHECK_COUNT] = {
                                  "the one-pass blend's screen draws' and fog's pairs", false},
     [RD_CHECK_GLOW_BOX] = {"glow box", NULL, rd__glow_box_selftest,
                            "the glow's reduction in two passes", false},
+    [RD_CHECK_DATE_AREA] = {"date area", NULL, rd__date_area_selftest,
+                            "the DATE snapshot's pass over its area", false},
+    [RD_CHECK_SHEET_HALF] = {"sheet half", NULL, rd__sheet_half_selftest,
+                             "lists 4-6's sheets at reduced size", false},
 };
 
 /* the units' own modules by name: an entry ending in '_' a prefix, else the

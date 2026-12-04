@@ -140,15 +140,7 @@ static int s_post = -1;    /* the effect the work being recorded belongs to */
 static uint32_t s_nextTs;  /* the next free index above RD_PERF_TS_COUNT */
 static bool s_postPartial; /* an effect change found no free index */
 
-static const char *const s_postNames[RD_PERF_POST_COUNT] = {
-    "reduction",      "fog",       "motion blur", "aura",         "glow",
-    "depth of field", "softening", "CRT",         "MSAA resolve", "crack fill",
-};
-
-const char *rd_perf_post_name(int post)
-{
-    return post >= 0 && post < RD_PERF_POST_COUNT ? s_postNames[post] : "none";
-}
+/* rd_perf_post_name: rd_perf_more.c (the breaks' effects name them too) */
 
 static const char *const s_passKindNames[RD_PERF_PASS_KIND_COUNT] = {
     "uploads",        "VU pre-pass", "render pass",  "copy",          "snapshot", "DATE snapshot",

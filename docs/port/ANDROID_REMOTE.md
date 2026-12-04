@@ -105,7 +105,8 @@ increasing (`remote_cmd.h`, header comment; `ico_remote_parse_line`). `#` starts
 | `quit` | the app closes through its own quit event (taken at once) | at once |
 
 KIND is the bench's frame kind (`bench_plan.h`): `lamps-volume`, `lamps`, `dark`, `sun`, `pause`,
-`boat`, `hall43`, `hall45`, `room3`, `effects`, `play3`, `deja` (every kind of `bench_plan.h`; the
+`boat`, `hall43`, `hall45`, `room3`, `effects`, `play3`, `deja`, `title` (the title screen: kept
+by `bench-keep title` alone, the bench never picks it itself) (every kind of `bench_plan.h`; the
 `remote_cmd` test fails when a kind has no name here). The kind decides which of the bench's rows apply
 ([ANDROID_DIAGNOSTICS_BENCH.md](ANDROID_DIAGNOSTICS_BENCH.md)).
 
@@ -259,7 +260,7 @@ rules, `window_held.h` the window's side):
   number), `gpu_ms` (the score), `picture_ms` (the measured record's own), `own_ms`,
   `record_frame`, `bytes`, `copy_ms`, `at_tick` (a moment's asked tick).
 - **The bench's limits** are not touched: a held frame is not one of the bench's kept frames (its
-  12 a process, `ICO_BENCH_FRAMES`, its 192 MB, its 160 rows a frame, `ICO_BENCH_VARIANTS`, and
+  13 a process, `ICO_BENCH_FRAMES`, its 192 MB, its 160 rows a frame, `ICO_BENCH_VARIANTS`, and
   its 300 s cap stay its own). The frames are timed later by `frames-bench`, one `bench-file` a
   frame, a fresh start where the bench's bound of frames a process is reached.
 

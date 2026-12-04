@@ -101,3 +101,6 @@ ico-pc.log: not found: no device table line, no unit's verdict or 10 s line
 == 14. OpenGL's shader compiles (the compile thread, the compiles of 100 ms or more with their CPU time, the ones that made no progress, the abandoned compile's return and its thread's end, the modules after the start, the summary)
 ico-pc-previous.log: not found: no OpenGL compile lines
 ico-pc.log: not found: no OpenGL compile lines
+== 15. SCENE's breaks a picture (the `costs a picture` line: each reason's count and MB, the mean over the blocks; its names: the first piece between, what the pass begun again changed, the effect in force)
+ico-pc-previous.log: not found: no `costs a picture` line with SCENE's breaks
+ico-pc.log: not found: no `costs a picture` line with SCENE's breaks

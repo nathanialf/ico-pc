@@ -322,6 +322,8 @@ pit_dive_base_jpn 0.02
 pit_dive_base_jun26 0.02
 pit_dive_base_kor 0.02
 pit_dive_base_ntsc 0.02
+png_level_diff_sabotage 0.10  # estimate: CUTS6, never run: a Python self-check of the measure on three small pictures, sabotaged
+png_level_diff_selftest 0.10  # estimate: CUTS6, never run: a Python self-check of the measure on three small pictures
 poly_flat 0.01
 power_read 0.00  # estimate: a CPU unit test of one pure file, like perf_secs (run by hand here, well under 0.01 s; not run under CI yet)
 present_fallback 0.01
@@ -490,6 +492,11 @@ rd_crt_vk11s 131.66
 rd_cull_ab 1196.96
 rd_cull_ab_gl 1358.56
 rd_cut_ab 344.86  # estimate: 144.00 x 2.39, the growth of this suite's rd_replay_tool tests measured in CI run 46977865974 (2026-12-02, baf676dc3) (not reached there)
+rd_date_area 0.10  # estimate: CUTS4, never run: a CPU test of the gate, the words and the pass's area
+rd_date_area_ab 304.58  # estimate: CUTS4, never run: rd_shadow_rects_ab's (the same 5 fixtures, one setting, --repeat 2)
+rd_date_area_ab_sabotage 304.58  # estimate: CUTS4, never run: rd_shadow_rects_ab_sabotage's
+rd_date_area_sabotage 5.92  # estimate: CUTS4, never run: rd_shadow_rects_sabotage's
+rd_date_area_selftest 5.92  # estimate: CUTS4, never run: rd_shadow_rects_sabotage's (the renderer started, one small self-test)
 rd_date_cut 4.78
 rd_date_cut_ab 1491.56
 rd_date_cut_ab_gl 206.29  # estimate: 65.97 x 3.13, the growth of this suite's rd_replay_tool tests measured in CI run 46977865974 (2026-12-02, baf676dc3) (not reached there)
@@ -1006,6 +1013,11 @@ rd_shadow_vk11 330.06
 rd_shadow_vk11s 314.45
 rd_shape 0.01  # estimate: 0.0 s local (CRASHLOG, by hand), CPU only like rd_loss_pick
 rd_sheet_bake 55.90
+rd_sheet_half 0.10  # estimate: CUTS6, never run: a CPU test of the gate, the blends, the words and the off path
+rd_sheet_half_ab 504.58  # estimate: CUTS6, never run: rd_date_area_ab's (5 fixtures, one setting, --repeat 2) without the pass dump, plus 40 s a fixture for the picture's measure in Python
+rd_sheet_half_ab_sabotage 304.58  # estimate: CUTS6, never run: rd_date_area_ab_sabotage's (5 fixtures, the pass dump compared)
+rd_sheet_half_sabotage 5.92  # estimate: CUTS6, never run: rd_date_area_sabotage's (the renderer started, one small self-test)
+rd_sheet_half_selftest 5.92  # estimate: CUTS6, never run: rd_date_area_selftest's (the renderer started, one small self-test)
 rd_sideband_ab 243.47  # estimate: 77.86 x 3.13, the growth of this suite's rd_replay_tool tests measured in CI run 46977865974 (2026-12-02, baf676dc3) (not reached there)
 rd_sideband_cards 388.99  # estimate: 124.40 x 3.13, the growth of this suite's rd_replay_tool tests measured in CI run 46977865974 (2026-12-02, baf676dc3) (not reached there)
 rd_smallcuts 0.11

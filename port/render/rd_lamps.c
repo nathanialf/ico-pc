@@ -117,6 +117,8 @@
 #include "rd_mblur_axis.h"
 #include "rd_count_straight.h"
 #include "rd_depth_alone.h"  /* the depth copied without its stencil */
+#include "rd_date_area.h"    /* the DATE snapshot's pass over its area */
+#include "rd_sheet_half.h"   /* lists 4-6's sheets at reduced size */
 #include "rd_snap_tile.h"    /* the composites over the live tiles on the snapshot path */
 #include "rd_aura_alpha.h"   /* the aura's AURA_WORK into WORK0 at fixed taps */
 #include "rd_tail_depth.h"   /* the last step without SCENE's dead depth */
@@ -903,6 +905,8 @@ void rd__lamps_init(void)
     rd__adrop_init();          /* the composites' alpha passes not drawn (rd_alpha_drop.c) */
     rd__count_straight_init(); /* the shadow count by a fixed window: nothing made here */
     rd__depth_alone_init();    /* the depth copied without its stencil: nothing made here */
+    rd__date_area_init();      /* the DATE snapshot's pass over its area: nothing made here */
+    rd__sheet_half_init();     /* lists 4-6's sheets at reduced size: nothing made here */
     rd__glow_box_init();       /* the glow's reduction in two passes: its counts */
     rd__aura_alpha_init();     /* the aura's AURA_WORK into WORK0 at fixed taps: nothing made */
     rd__volume_fs_init();  /* the volumes' stencil-only entry: this renderer's (rd_volume_fs.c) */
@@ -2846,6 +2850,8 @@ void rd_lamps_line(void)
     rd__zf_line();             /* the alpha-test splits, by depth first (rd_zfirst.c) */
     rd__count_straight_line(); /* the shadow count by a fixed window (rd_count_straight.c) */
     rd__depth_alone_line();    /* the depth copied without its stencil (rd_depth_alone.c) */
+    rd__date_area_line();      /* the DATE snapshot's pass over its area (rd_date_area.c) */
+    rd__sheet_half_line();     /* lists 4-6's sheets at reduced size (rd_sheet_half.c) */
     rd__snap_tile_line();      /* the composites over the live tiles (rd_snap_tile.c) */
     rd__shadow_rects_line();   /* the count and composites over rectangles (rd_shadow_rects.c) */
     rd__tail_depth_line();     /* the last step without SCENE's dead depth (rd_tail_depth.c) */

@@ -62,6 +62,7 @@
 #include "rd_log_repeat.h"    /* the bench's repeated lines written once */
 #include "rd_depth_alone.h"   /* the depth copied without its stencil */
 #include "rd_floor.h"         /* rd__depth_copy_floor_skip */
+#include "rd_sheet_half.h"    /* the sheets' reserved slot */
 #include "texpack.h"
 
 RdContext g_rd;
@@ -1271,8 +1272,10 @@ uint32_t rd__temp_target_alloc_ex(uint32_t w, uint32_t h, int withDepth, int kee
     want.block = block ? 1 : 0;
     rd__target_scale_of(&want, -1);
     int pick = -1, empty = -1, other = -1;
-    /* not the display layer's reserved slots (rd_layer.h) */
-    for (int i = RD_TARGET_COUNT; i < RD_LAYER_SLOT_FIRST; i++) {
+    /* not the display layer's reserved slots (rd_layer.h), nor the sheets'
+     * while asked (rd_sheet_half.h) */
+    const int end = rd__sheet_half_temp_end();
+    for (int i = RD_TARGET_COUNT; i < end; i++) {
         const RdTargetRec *t = &g_rd.targets[i];
         if (t->live) {
             continue;
@@ -1292,8 +1295,7 @@ uint32_t rd__temp_target_alloc_ex(uint32_t w, uint32_t h, int withDepth, int kee
         pick = empty >= 0 ? empty : other; /* a parked one of another size goes last */
     }
     if (pick < 0) {
-        rd__log_once(RD_ONCE_TEMP_FULL, "out of temporary targets (%d)",
-                     RD_LAYER_SLOT_FIRST - RD_TARGET_COUNT);
+        rd__log_once(RD_ONCE_TEMP_FULL, "out of temporary targets (%d)", end - RD_TARGET_COUNT);
         return 0;
     }
     RdTargetRec *t = &g_rd.targets[pick];

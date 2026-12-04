@@ -49,6 +49,7 @@ static const struct {
     {"effects", ICO_BENCH_EFFECTS},
     {"play3", ICO_BENCH_PLAY3},
     {"deja", ICO_BENCH_DEJA},
+    {"title", ICO_BENCH_TITLE},
 };
 
 const char *ico_remote_verb_name(int verb)

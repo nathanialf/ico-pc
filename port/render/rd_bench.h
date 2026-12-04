@@ -88,6 +88,12 @@ enum {
     RD_BENCH_C_SOFT_AA0,
     RD_BENCH_C_SOFT_AA1,
     RD_BENCH_C_SOFT_COMP,
+    /* the fog apart from lists 4-6's sheets (rows only, not in the parts'
+     * sum): the fog's own commands (in FOG, not a VU draw of lists 4-6),
+     * and every other action of lists 4-6 (the sheets after the fog among
+     * them) */
+    RD_BENCH_C_FOG_ALONE,
+    RD_BENCH_C_L46_REST,
     RD_BENCH_C_COUNT
 };
 
@@ -276,11 +282,15 @@ enum {
     RD_BENCH_S_PC_MB_LOAD,       /* the pass after the swap loaded */
     RD_BENCH_S_PC_SOFT_ONE_TAP,  /* the softening's read of SCENE into AA0 by one tap */
     /* the aura's move's and list 11's cost split (rd_aura_cost.h), each a mode of
-       rd__aura_cost_force in this order (RD_AC_SPLIT on), the first three with the move
+       rd__aura_cost_force in this order (RD_AC_SPLIT on), all but the last with the move
        forced on (rd__aura_move_force); priced, each */
     RD_BENCH_S_AC_SPLIT,     /* the moved paste split by rows as its break's is */
     RD_BENCH_S_AC_GS_TAPS,   /* the moved paste by the GS's own taps, not the above-1x kernel */
     RD_BENCH_S_AC_UNBLENDED, /* the moved paste with the blend off */
+    RD_BENCH_S_AC_NO_SMALL,  /* the move without its small passes (the paste alone) */
+    RD_BENCH_S_AC_NO_PASTE,  /* the move without its paste (the small passes alone) */
+    RD_BENCH_S_AC_OPEN,      /* FEED128 readable after the small passes: the paste in the pass */
+    RD_BENCH_S_AC_NO_LOAD,   /* SCENE begun again after the small passes without its loads */
     RD_BENCH_S_AC_L11_JOIN,  /* list 11's draws joining the open pass without SCENE's depth */
     /* the cost split's rows (rd_cost_split.h): row k of the frame's plan
        (rd__cost_split_plan) is RD_BENCH_S_CS0 + k; priced, each */
@@ -423,6 +433,13 @@ enum {
     /* the shadow count and composites over the volumes' box, not their
        rectangles (rd_shadow_rects.c rd__shadow_rects_force 0); exact */
     RD_BENCH_S_SHADOW_RECTS,
+    /* the DATE snapshot's pass over the whole target, loaded, or over the
+       texels it takes alone (rd_date_area.c rd__date_area_force), the other
+       way; exact */
+    RD_BENCH_S_DATE_AREA,
+    /* lists 4-6's sheets at full size, or reduced (rd_sheet_half.c
+       rd__sheet_half_force), the other way; priced (the picture changes) */
+    RD_BENCH_S_SHEET_HALF,
     RD_BENCH_S_COUNT
 };
 

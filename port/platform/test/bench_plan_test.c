@@ -905,6 +905,10 @@ static void testPlayPick(void)
           "the kind's name");
     CHECK(ICO_BENCH_FRAMES >= ICO_BENCH_KINDS, "every kind fits a run (%d of %d)", ICO_BENCH_FRAMES,
           ICO_BENCH_KINDS);
+    /* the remote's title screen: named, never a scene kind the bench picks */
+    CHECK(!ico_bench_kind_is_scene(ICO_BENCH_TITLE) &&
+              strcmp(ico_bench_kind_name(ICO_BENCH_TITLE), "the title screen (its fog)") == 0,
+          "the title kind");
 }
 
 /* the arm's follow (ico_bench_pick_follow): an armed frame the ring let go

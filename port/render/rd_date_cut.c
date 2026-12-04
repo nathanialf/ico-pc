@@ -51,6 +51,7 @@
 #include <string.h>
 
 #include "rd_cost_split.h" /* the rc bench's row: the snapshot held */
+#include "rd_date_area.h"  /* the snapshot's pass over its area */
 #include "rd_date_cut.h"
 #include "rd_date_one.h"
 #include "rd_replay.h"
@@ -375,6 +376,7 @@ RhiTexture rd__date_snapshot(Replay *r, RdTargetRec *tc, uint32_t tcId, const Rh
     p.colorCount = 1;
     p.width = sn->tw;
     p.height = sn->th;
+    (void)rd__date_area_pass(&p, take); /* over take alone, not loaded (rd_date_area.c) */
     rhi_cmd_begin_render_pass(cl, &p);
     rd__replay_viewport(w, h);
     /* the same full-target triangle and viewport, cut to the area */

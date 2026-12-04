@@ -118,6 +118,7 @@
 #include "rd_adreno_rows.h" /* the rc bench's adreno rows */
 #include "rd_tail_depth.h"  /* the last step without SCENE's dead depth */
 #include "rd_later.h"       /* compiled after the start (OpenGL) */
+#include "rd_sheet_half.h"
 
 /* the snapshots taken, copies and swaps alike (rd__blur_snapshot_count) */
 static uint64_t s_blurSnapCount;
@@ -1513,6 +1514,11 @@ static void beginPass(Replay *r, RdTargetRec *c, RdTargetRec *d, uint32_t cid, u
     }
     p.width = c->tw;
     p.height = c->th;
+    const RdPerfSceneDesc pd = {
+        c->color.id, d ? did : 0u,
+        storage,     ms,
+        depthRead,   colorLoad == RHI_LOAD_CLEAR || (d && depthLoad == RHI_LOAD_CLEAR)};
+    rd__perf_hooks_scene(&pd); /* a break's names */
     rd__perf_pass(s_cl, RD_PERF_PASS_RENDER, cid, c->tw, c->th, r->perfPost);
     rd__pass_area_begin(&p, c, cid, r->passSerial + 1u, ms, storage); /* rd_pass_area.c */
     rd__shadow_merge_arm(&p, cid, d ? did : 0u, r->passSerial + 1u, ms, storage);
@@ -5611,7 +5617,9 @@ static uint32_t replayCmd(Replay *r, const RdFrame *f, int l, uint32_t i, uint32
 {
     const RdCmd *c = &f->lists[l].cmds[i];
     g_rdStoreOrd = ord;
+    rd__sheet_half_cmd(r, c); /* the reduced sheets onto SCENE first (rd_sheet_half.h) */
     if (r->passOpen && rd__pass_area_due(g_rdStoreOrd, r->passSerial)) {
+        rd__perf_hooks_end_note(RD_BREAK_SUB_AREA);
         endPass(r); /* past the open pass's area commands (rd_pass_area.c) */
     }
     rd__replay_fold_at(i);
@@ -5630,6 +5638,7 @@ static uint32_t replayCmd(Replay *r, const RdFrame *f, int l, uint32_t i, uint32
     if (rd__layer_due(g_rdStoreOrd) || (c->type == RDC_UPSCALE_POINT && rd__upscale_point_on())) {
         flushScreenRun(r); /* SCENE's last draws before the upscaler reads it */
         rd__replay_vu_flush(r);
+        rd__perf_hooks_end_note(RD_BREAK_SUB_LAYER);
         endPass(r);
         /* the plain FrameCB mapping: the hook's passes set their own
          * viewports, as the present's do (the exact one shrank its
@@ -5649,6 +5658,7 @@ static uint32_t replayCmd(Replay *r, const RdFrame *f, int l, uint32_t i, uint32
     }
     if (rd__cost_split_break(l, i, c->type, r->passOpen != 0, r->passColor, r->st.color,
                              r->st.ds.test.date != RD_DATE_OFF)) {
+        rd__perf_hooks_end_note(RD_BREAK_SUB_BENCH);
         endPass(r); /* the rc bench's extra break: this draw begins SCENE again (rd_cost_split.h) */
     }
     if (c->type != RDC_SCREEN && c->type != RDC_NOP && c->type != RDC_OVERLAY_TEXT) {
@@ -5753,7 +5763,7 @@ static void auraMoveRun(Replay *r, const RdFrame *f, const RdAuraMovePlan *plan,
     rd__replay_fold_list(al->cmds, al->count, RD_AURA_LIST, headHalf);
     uint32_t end = plan->count; /* past the last command drawn here (a fold may read on) */
     for (uint32_t i = 0; i < plan->count; i++) {
-        if (rd__bench_skip(RD_AURA_LIST, i)) {
+        if (rd__bench_skip(RD_AURA_LIST, i) || rd__aura_cost_skip_small()) {
             continue; /* the rc bench's pinned row here as in place (rd_bench_skip.h) */
         }
         i += replayCmd(r, f, RD_AURA_LIST, i, plan->base + i, headHalf);
@@ -5771,7 +5781,7 @@ static void auraMoveRun(Replay *r, const RdFrame *f, const RdAuraMovePlan *plan,
     r->perfTargetEffect = effect;
     r->halfAdded = half;
     g_rdStoreOrd = ord;
-    rd__aura_move_ran(end);
+    rd__aura_move_ran(r, end);
 }
 
 /* a command rd_aura_move.c drew at the shadow break: its state alone */
@@ -5925,6 +5935,7 @@ static bool replayFrame(const RdFrame *f, int keep, bool present)
         g_rdStoreOrd = planBase += list->count;
         flushScreenRun(&r); /* a run does not cross a list (its timestamp) */
         rd__replay_vu_flush(&r);
+        rd__sheet_half_list_end(&r, l);
         rd__perf_stamp(s_cl, RD_PERF_TS_LIST0 + (uint32_t)l);
         /* the next list's work is the effect of the target in force, not
          * of this list's last post sprite: the motion blur, the last sprite
@@ -6129,11 +6140,13 @@ void rd__replay_flush_run(Replay *r)
 
 void rd__replay_end_pass(Replay *r)
 {
+    rd__perf_hooks_end_note(RD_BREAK_SUB_ENDED);
     endPass(r);
 }
 
 void rd__replay_end_pass_for(Replay *r, uint32_t tex)
 {
+    rd__perf_hooks_end_note(RD_BREAK_SUB_ENDED);
     endPassFor(r, tex);
 }
 

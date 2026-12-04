@@ -75,9 +75,9 @@
                                                        : ICO_BENCH_BLOCKS_ROUNDS)
 /* frames kept a run at most (the four of the opening, the four of the new
    game's scenes and the deja vu scene, the play picture with the effects,
-   the first room in play, the paused picture), the bytes of one at most and of all held at
-   once (a dump of the phone's frames is about 8 MB) */
-#define ICO_BENCH_FRAMES 12
+   the first room in play, the paused picture, the remote's title screen), the bytes of one at
+   most and of all held at once (a dump of the phone's frames is about 8 MB) */
+#define ICO_BENCH_FRAMES 13
 #define ICO_BENCH_FRAME_BYTES (64u << 20)
 #define ICO_BENCH_HELD_BYTES (192u << 20)
 
@@ -124,6 +124,8 @@ enum {
                                no movie), holding the motion blur where it is on: run first */
     ICO_BENCH_DEJA,         /* the deja vu scene (stage 40) with an aura object drawn (a Shadow
                                into AURA_WORK): the stage's slowest pictures on the Pixel 4 XL */
+    ICO_BENCH_TITLE,        /* the title screen (its fog over the whole picture): kept by the
+                               remote's `bench-keep title` alone, never picked by the bench */
     ICO_BENCH_KINDS
 };
 

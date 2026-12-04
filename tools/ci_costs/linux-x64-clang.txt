@@ -322,6 +322,8 @@ pit_dive_base_jpn 0.00
 pit_dive_base_jun26 0.00
 pit_dive_base_kor 0.00
 pit_dive_base_ntsc 0.00
+png_level_diff_sabotage 0.10  # estimate: CUTS6, never run: a Python self-check of the measure on three small pictures, sabotaged
+png_level_diff_selftest 0.10  # estimate: CUTS6, never run: a Python self-check of the measure on three small pictures
 poly_flat 0.00
 power_read 0.00
 present_fallback 0.00
@@ -490,6 +492,11 @@ rd_crt_vk11s 51.97
 rd_cull_ab 771.87  # estimate: 477.7 s local (merge-wt_FIX-P6b2-20261116T024421Z.lvp.log) x 1.62
 rd_cull_ab_gl 791.93  # estimate: 490.1 s local (merge-wt_FIX-P5b2-20261116T020204Z.lvp.log) x 1.62
 rd_cut_ab 243.00  # estimate: 150 s local (CUTFLASH, never run: three tool runs of 48, 48 and 112 posts at 2364x1080 with the native draw on, one check of a kept picture with its quiet and reference redraws, as rd_flick_ab) x 1.62
+rd_date_area 0.10  # estimate: CUTS4, never run: a CPU test of the gate, the words and the pass's area
+rd_date_area_ab 206.62  # estimate: CUTS4, never run: rd_shadow_rects_ab's (the same 5 fixtures, one setting, --repeat 2)
+rd_date_area_ab_sabotage 206.62  # estimate: CUTS4, never run: rd_shadow_rects_ab_sabotage's
+rd_date_area_sabotage 24.91  # estimate: CUTS4, never run: rd_shadow_rects_sabotage's
+rd_date_area_selftest 24.91  # estimate: CUTS4, never run: rd_shadow_rects_sabotage's (the renderer started, one small self-test)
 rd_date_cut 3.67
 rd_date_cut_ab 648.45  # estimate: 401.3 s local (merge-wt_FIX-P4a-20261115T182242Z.lvp.log) x 1.62
 rd_date_cut_ab_gl 47.06  # estimate: 29.1 s local (merge-wt_FIX-P2c-20261115T073759Z.lvp.log) x 1.62
@@ -1006,6 +1013,11 @@ rd_shadow_vk11 95.21
 rd_shadow_vk11s 78.71
 rd_shape 0.00
 rd_sheet_bake 25.97
+rd_sheet_half 0.10  # estimate: CUTS6, never run: a CPU test of the gate, the blends, the words and the off path
+rd_sheet_half_ab 406.62  # estimate: CUTS6, never run: rd_date_area_ab's (5 fixtures, one setting, --repeat 2) without the pass dump, plus 40 s a fixture for the picture's measure in Python
+rd_sheet_half_ab_sabotage 206.62  # estimate: CUTS6, never run: rd_date_area_ab_sabotage's (5 fixtures, the pass dump compared)
+rd_sheet_half_sabotage 24.91  # estimate: CUTS6, never run: rd_date_area_sabotage's (the renderer started, one small self-test)
+rd_sheet_half_selftest 24.91  # estimate: CUTS6, never run: rd_date_area_selftest's (the renderer started, one small self-test)
 rd_sideband_ab 57.03  # estimate: 35.3 s local (merge-wt_CAMPLAIN-20261116T233336Z.lvp.log) x 1.62
 rd_sideband_cards 83.53  # estimate: 51.7 s local (merge-wt_CAMPLAIN-20261116T233336Z.lvp.log) x 1.62
 rd_smallcuts 0.04

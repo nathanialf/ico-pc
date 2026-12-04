@@ -1,0 +1,5 @@
+ico_pc: version v0.12.1 (commit v0.12.0-40-g0000000000)
+ico_pc: started 2026-12-04 10:00:00 in /storage/emulated/0/Android/data/com.defnf.icopc/files
+window: device: Android 13 (API 33), Google Pixel 4 XL (coral)
+window: costs a picture: SCENE's pass ended mid-picture 4.4 times (shadow 1.0, 21.0 MB; aura 2.0, 40.5 MB; again 1.4, 30.2 MB); DATE snapshots 0.0, 0.0 reused, 0.0 composites with an empty box
+window: costs a picture: SCENE's pass ended mid-picture 4.0 times (shadow 1.0, 21.0 MB [after: a stencil pass 1.0; begun again: the same state 1.0; under: the lists 1.0]; aura 2.0, 40.4 MB [after: the aura's row sums 1.0, the aura's buffer 1.0; begun again: the same state 2.0; under: aura 2.0]; again 1.0, 20.1 MB [begun again: another depth 0.6, the same state past its area 0.4; under: the lists 0.6, fog 0.4]); DATE snapshots 0.0, 0.0 reused, 0.0 composites with an empty box

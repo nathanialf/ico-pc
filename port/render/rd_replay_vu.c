@@ -48,7 +48,8 @@
 #include "rd_zero_cut.h"  /* lists 4-6's zero work: not drawn, or in runs */
 #include "rd_zfirst.h"    /* an alpha-test split counted, drawn by depth first */
 #include "shader_consts.h"
-#include "vu1_ref.h" /* vu1ref_region_mirror: ICO_VU_MIRROR */
+#include "vu1_ref.h"       /* vu1ref_region_mirror: ICO_VU_MIRROR */
+#include "rd_sheet_half.h" /* lists 4-6's sheets at reduced size */
 
 /* -------------------------------------------------------------- VU draws
  * RDC_MESH / RDC_SKINNED (rd_draw_vu_mesh), RDC_GRID (rd_draw_vu_grid) and
@@ -4779,8 +4780,10 @@ static void doVuDraw(Replay *r, const RdFrame *f, const RdCmd *c);
 void rd__replay_vu(Replay *r, const RdFrame *f, const RdCmd *c)
 {
     r->picture = (uint32_t)c->b[3] | ((uint32_t)c->b[6] << 8);
-    vuVelMaybe(r); /* the walk past list 0: the velocity pass first */
+    vuVelMaybe(r);                             /* the walk past list 0: the velocity pass first */
+    const bool half = rd__sheet_half_enter(r); /* lists 4-6's sheets reduced (rd_sheet_half.h) */
     doVuDraw(r, f, c);
+    rd__sheet_half_leave(r, half);
     s_velArm = NULL;
     g_rdVun.on = false;
     r->picture = 0;

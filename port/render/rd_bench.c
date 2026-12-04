@@ -60,6 +60,8 @@
 #include "rd_vu_early.h"     /* their early twins (RD_BENCH_S_VU_EARLY) */
 #include "rd_snap_tile.h"    /* the composites over the live tiles (RD_BENCH_S_SNAP_TILE) */
 #include "rd_shadow_rects.h" /* the count and composites over rectangles (RD_BENCH_S_SHADOW_RECTS) */
+#include "rd_date_area.h"    /* the DATE snapshot's pass over its area (RD_BENCH_S_DATE_AREA) */
+#include "rd_sheet_half.h"   /* lists 4-6's sheets at reduced size (RD_BENCH_S_SHEET_HALF) */
 #include "rd_menu_lean.h"
 #include "rd_shadow_box.h"     /* the triangles clipped (RD_BENCH_S_SB_CLIP) */
 #include "rd_count_straight.h" /* the count by a fixed window (RD_BENCH_S_COUNT_STRAIGHT) */
@@ -258,6 +260,11 @@ static uint32_t classOf(const RdFrame *f, int l, const RdCmd *c, const RdStateBl
     if (l == 0 && c->type == RDC_MESH && area && area(f, c, st, user) > RD_BENCH_LARGE_SHARE) {
         k |= RD_BENCH_BIT(RD_BENCH_C_L0_LARGE);
     }
+    /* the fog apart from lists 4-6's sheets (the reduced sheets' rows,
+       rd_sheet_half.h): the fog's own commands, the rest of lists 4-6 */
+    const bool l46 = l >= RD_SHEET_HALF_LIST_FIRST && l <= RD_SHEET_HALF_LIST_LAST;
+    const bool fogOwn = (k & RD_BENCH_BIT(RD_BENCH_C_FOG)) && !(vu && l46);
+    k |= fogOwn ? RD_BENCH_BIT(RD_BENCH_C_FOG_ALONE) : l46 ? RD_BENCH_BIT(RD_BENCH_C_L46_REST) : 0u;
     return k;
 }
 
@@ -579,6 +586,12 @@ static void switchesRestore(void)
     }
     if (s_sw.set[RD_BENCH_S_SHADOW_RECTS]) {
         rd__shadow_rects_force(-1); /* rd_shadow_rects.c */
+    }
+    if (s_sw.set[RD_BENCH_S_DATE_AREA]) {
+        rd__date_area_force(-1); /* rd_date_area.c */
+    }
+    if (s_sw.set[RD_BENCH_S_SHEET_HALF]) {
+        rd__sheet_half_force(-1); /* rd_sheet_half.c */
     }
     if (s_sw.set[RD_BENCH_S_AURA_ROWS]) {
         rd__aura_rows_force(-1); /* rd_aura_rows.c */
@@ -975,6 +988,12 @@ static void switchSetHere(int sw)
     case RD_BENCH_S_SHADOW_RECTS:
         rd__shadow_rects_force(0); /* the count and composites over their box */
         break;
+    case RD_BENCH_S_DATE_AREA:
+        rd__date_area_force(rd__date_area_on() ? 0 : 1);
+        break;
+    case RD_BENCH_S_SHEET_HALF:
+        rd__sheet_half_force(rd__sheet_half_on() ? 0 : 1);
+        break;
     case RD_BENCH_S_AURA_ROWS:
         rd__aura_rows_force(rd__aura_rows_on() ? 0 : 1);
         break;
@@ -1052,6 +1071,10 @@ static void switchSetHere(int sw)
     case RD_BENCH_S_AC_SPLIT:
     case RD_BENCH_S_AC_GS_TAPS:
     case RD_BENCH_S_AC_UNBLENDED:
+    case RD_BENCH_S_AC_NO_SMALL:
+    case RD_BENCH_S_AC_NO_PASTE:
+    case RD_BENCH_S_AC_OPEN:
+    case RD_BENCH_S_AC_NO_LOAD:
         rd__aura_move_force(1);                           /* the move, behind its self-test */
         rd__aura_cost_force(sw - AC_FIRST + RD_AC_SPLIT); /* rd_aura_cost.h's order */
         break;
@@ -2015,6 +2038,61 @@ int rd_bench_candidates(const RdBenchFrame *b, RdBenchVariant *out, int max)
         cand(out, max, &n,
              "the aura at the shadow break, its paste unblended (priced: the picture changes)",
              RD_BENCH_S_AC_UNBLENDED, 0);
+        /* where the move's 37 to 40 GPU ms go (a release candidate's bench on the Pixel 4
+         * XL: its passes, loads and stores the same as its break's): its small passes
+         * alone, its paste alone, its paste in the open pass (FEED128 readable before SCENE
+         * begins again), SCENE begun again after them without its loads; priced, each */
+        cand(out, max, &n,
+             "the aura at the shadow break without its small passes (the paste alone, priced: "
+             "the picture changes)",
+             RD_BENCH_S_AC_NO_SMALL, 0);
+        cand(out, max, &n,
+             "the aura at the shadow break without its paste (the small passes alone, priced: "
+             "the picture changes)",
+             RD_BENCH_S_AC_NO_PASTE, 0);
+        cand(out, max, &n,
+             "the aura at the shadow break, FEED128 readable before SCENE begins again (its paste "
+             "in the open pass)",
+             RD_BENCH_S_AC_OPEN, 0);
+        cand(out, max, &n,
+             "the aura at the shadow break, SCENE begun again after its small passes without its "
+             "loads (priced: the picture changes)",
+             RD_BENCH_S_AC_NO_LOAD, 0);
+    }
+    /* bounds (priced: the picture changes, never a default): the aura's
+     * commands not drawn, the fog's (the title's whole-picture fog where the
+     * frame is the title screen) */
+    if (HAS(RD_BENCH_C_AURA)) {
+        candKnock(out, max, &n, "the aura not drawn (a bound, priced: the picture changes)",
+                  BIT(RD_BENCH_C_AURA));
+    }
+    if (HAS(RD_BENCH_C_FOG)) {
+        candKnock(out, max, &n,
+                  "the fog not drawn (and the crack fill it arms; a bound, priced: the picture "
+                  "changes)",
+                  BIT(RD_BENCH_C_FOG));
+    }
+    /* the fog and lists 4-6's sheets apart (rd_sheet_half.h): the fog's own
+     * commands not drawn, the rest of lists 4-6 not drawn, and the reduced
+     * sheets the other way where their self-test passed; priced, each */
+    if (HAS(RD_BENCH_C_FOG_ALONE) && HAS(RD_BENCH_C_L46_REST)) {
+        candKnock(out, max, &n,
+                  "the fog alone not drawn (lists 4-6's sheets drawn; priced: the picture "
+                  "changes)",
+                  BIT(RD_BENCH_C_FOG_ALONE));
+    }
+    if (HAS(RD_BENCH_C_L46_REST)) {
+        candKnock(out, max, &n,
+                  "lists 4-6 without the fog not drawn (the sheets and the lists' other actions; "
+                  "priced: the picture changes)",
+                  BIT(RD_BENCH_C_L46_REST));
+        if (rd__sheet_half_test_state(NULL) == 1) {
+            cand(out, max, &n,
+                 rd__sheet_half_on()
+                     ? "lists 4-6's sheets at full size (not reduced; priced: the picture changes)"
+                     : "lists 4-6's sheets reduced (rd_sheet_half; priced: the picture changes)",
+                 RD_BENCH_S_SHEET_HALF, 0);
+        }
     }
     /* the untextured sprites over the whole frame (the fog's offset in list
      * 4, the pause menu's dim in list 11) by their own entry the other way,
@@ -2301,6 +2379,18 @@ int rd_bench_candidates(const RdBenchFrame *b, RdBenchVariant *out, int max)
              "the shadow count and composites over the volumes' box (not once a rectangle of "
              "the volumes' own boxes)",
              RD_BENCH_S_SHADOW_RECTS, 1);
+    }
+    /* the DATE snapshot's pass the other way, where its self-test passed and
+     * the frame has a composite (rd_date_area.c: exact); the row changes
+     * only the snapshot pass's render area and its colour's load op */
+    if (HAS(RD_BENCH_C_COMPOSITES) && rd__date_area_test_state(NULL) == 1) {
+        cand(out, max, &n,
+             rd__date_area_on()
+                 ? "the DATE snapshot's pass over the whole target, loaded (not over the texels "
+                   "it takes alone)"
+                 : "the DATE snapshot's pass over the texels it takes alone, not loaded (not the "
+                   "whole target)",
+             RD_BENCH_S_DATE_AREA, 1);
     }
     /* the pause menu's textured draws by their own entries the other way,
      * where its self-test passed and list 11 draws (rd_menu_lean.c: exact);
@@ -3060,6 +3150,9 @@ static unsigned swFamily(int sw)
     case RD_BENCH_S_STEP_HOIST:
     case RD_BENCH_S_SB_CLIP:
     case RD_BENCH_S_COUNT_STRAIGHT:
+    case RD_BENCH_S_DATE_AREA:
+    case RD_BENCH_S_SHADOW_RECTS: /* the count and composites over rectangles */
+    case RD_BENCH_S_SNAP_TILE:    /* the composites over the live tiles */
         return ICO_BENCH_FAM_SHADOWS;
     case RD_BENCH_S_ALPHA_DROP:
         return ICO_BENCH_FAM_SHADOWS | ICO_BENCH_FAM_NODUAL;

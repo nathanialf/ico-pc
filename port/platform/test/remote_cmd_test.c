@@ -224,7 +224,8 @@ static void words(void)
     CHECK(ico_remote_kind_from_name("lamps-volume") == ICO_BENCH_LAMPS_VOLUME &&
               ico_remote_kind_from_name("pause") == ICO_BENCH_PAUSE &&
               ico_remote_kind_from_name("hall45") == ICO_BENCH_HALL45 &&
-              ico_remote_kind_from_name("play3") == ICO_BENCH_PLAY3,
+              ico_remote_kind_from_name("play3") == ICO_BENCH_PLAY3 &&
+              ico_remote_kind_from_name("title") == ICO_BENCH_TITLE,
           "kinds");
     for (int k = 0; k < ICO_BENCH_KINDS; k++) {
         CHECK(ico_remote_kind_from_name(ico_remote_kind_name(k)) == k, "kind %d both ways", k);

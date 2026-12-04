@@ -26,6 +26,20 @@
  *                    (priced: the picture changes)
  *   RD_AC_UNBLENDED  the moved paste with the blend off: its premultiplied
  *                    term and factor written over SCENE (priced)
+ *   RD_AC_NO_SMALL   the move's small passes not drawn at the shadow break
+ *                    (their commands passed over there; the paste alone,
+ *                    reading FEED128 as the last picture left it: priced)
+ *   RD_AC_NO_PASTE   the moved paste not drawn (the small passes alone at
+ *                    the shadow break, and no pass ended for the paste:
+ *                    priced)
+ *   RD_AC_OPEN       FEED128 made readable right after the small passes at
+ *                    the shadow break (their last pass ended there), so the
+ *                    moved paste need not end SCENE's open pass to read it:
+ *                    the same bytes as the move, the barrier moved
+ *   RD_AC_NO_LOAD    SCENE's pass begun again after the small passes with
+ *                    its colour and depth not loaded (DONT_CARE: priced,
+ *                    the picture changes): what loading SCENE around them
+ *                    costs
  *   RD_AC_L11_JOIN   list 11's draws that use no depth joining the open
  *                    pass on SCENE without its depth (rd_late_pass.c
  *                    rd__late_pass_join, VD-31), here where the fx plan
@@ -53,11 +67,24 @@
 #include <stdbool.h>
 #include <stdint.h>
 
+#include "rhi.h" /* RhiRenderPassDesc */
+
 #ifdef __cplusplus
 extern "C" {
 #endif
 
-enum { RD_AC_NONE = 0, RD_AC_SPLIT, RD_AC_GS_TAPS, RD_AC_UNBLENDED, RD_AC_L11_JOIN, RD_AC_COUNT };
+enum {
+    RD_AC_NONE = 0,
+    RD_AC_SPLIT,
+    RD_AC_GS_TAPS,
+    RD_AC_UNBLENDED,
+    RD_AC_NO_SMALL,
+    RD_AC_NO_PASTE,
+    RD_AC_OPEN,
+    RD_AC_NO_LOAD,
+    RD_AC_L11_JOIN,
+    RD_AC_COUNT
+};
 
 /* the bench (rd_bench.c): a mode, RD_AC_NONE back */
 void rd__aura_cost_force(int mode);
@@ -73,6 +100,14 @@ void rd__aura_cost_kept(int mode, const char *why);
 /* whether a start after a lost one set the loss ladder (ICO_LOSS_ROW): the
    join's row is not offered then */
 bool rd__aura_cost_lost(void);
+/* rd_replay.c auraMoveRun: the range's command passed over (RD_AC_NO_SMALL) */
+bool rd__aura_cost_skip_small(void);
+/* rd_aura_move.c rd__aura_move_ran: SCENE's next pass begun without its
+   loads (RD_AC_NO_LOAD in force); rd_pass_area.c rd__pass_area_begin: a
+   pass about to begin on cid, its load ops DONT_CARE when armed and cid is
+   SCENE (the arm then spent) */
+void rd__aura_cost_arm_load(void);
+void rd__aura_cost_pass(RhiRenderPassDesc *p, uint32_t cid);
 
 #ifdef __cplusplus
 }

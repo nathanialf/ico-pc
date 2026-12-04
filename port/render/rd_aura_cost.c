@@ -7,7 +7,8 @@
 
 #include "rd_internal.h"
 
-static int s_mode; /* RD_AC_*, the bench's alone */
+static int s_mode;       /* RD_AC_*, the bench's alone */
+static bool s_loadArmed; /* RD_AC_NO_LOAD: SCENE's next pass begun without its loads */
 static bool s_said[RD_AC_COUNT], s_keptSaid[RD_AC_COUNT];
 
 static const char *const kText[RD_AC_COUNT] = {
@@ -17,6 +18,14 @@ static const char *const kText[RD_AC_COUNT] = {
     [RD_AC_GS_TAPS] = "the aura's moved paste reading FEED128 by the GS's own taps (not the "
                       "above-1x kernel)",
     [RD_AC_UNBLENDED] = "the aura's moved paste with the blend off (its term written over SCENE)",
+    [RD_AC_NO_SMALL] = "the aura at the shadow break without its small passes (the paste "
+                       "alone)",
+    [RD_AC_NO_PASTE] = "the aura at the shadow break without its paste (the small passes "
+                       "alone)",
+    [RD_AC_OPEN] = "FEED128 made readable right after the aura's small passes at the shadow "
+                   "break (the moved paste in SCENE's open pass)",
+    [RD_AC_NO_LOAD] = "SCENE begun again after the aura's small passes at the shadow break "
+                      "without its loads",
     [RD_AC_L11_JOIN] = "list 11's draws that use no depth in the open pass on SCENE without its "
                        "depth (the local read's join, here without the local read)",
 };
@@ -24,6 +33,7 @@ static const char *const kText[RD_AC_COUNT] = {
 void rd__aura_cost_force(int mode)
 {
     s_mode = mode > RD_AC_NONE && mode < RD_AC_COUNT ? mode : RD_AC_NONE;
+    s_loadArmed = false;
 }
 
 int rd__aura_cost_mode(void)
@@ -58,6 +68,32 @@ void rd__aura_cost_kept(int mode, const char *why)
     rd__log("aura cost: %s: not taken on this frame: %s (the rc bench's row; replay %u; reported "
             "once)",
             kText[mode], why ? why : "?", g_rd.replayCounter);
+}
+
+bool rd__aura_cost_skip_small(void)
+{
+    return rd__aura_cost_take(RD_AC_NO_SMALL);
+}
+
+void rd__aura_cost_arm_load(void)
+{
+    s_loadArmed = s_mode == RD_AC_NO_LOAD;
+}
+
+void rd__aura_cost_pass(RhiRenderPassDesc *p, uint32_t cid)
+{
+    if (!s_loadArmed || s_mode != RD_AC_NO_LOAD || cid != rd_target(RD_TARGET_SCENE).id) {
+        return;
+    }
+    s_loadArmed = false;
+    if (!rd__aura_cost_take(RD_AC_NO_LOAD)) {
+        return;
+    }
+    p->color[0].load = RHI_LOAD_DONT_CARE;
+    if (p->depth.texture.id) {
+        p->depth.depthLoad = RHI_LOAD_DONT_CARE;
+        p->depth.stencilLoad = RHI_LOAD_DONT_CARE;
+    }
 }
 
 bool rd__aura_cost_lost(void)

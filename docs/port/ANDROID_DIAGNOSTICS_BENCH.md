@@ -411,6 +411,22 @@ the baseline's own replays come from every row's halves. The old delta (column 1
 computed on the same blocks: each row's half against its alternation's baseline half. Which of
 the two is tighter on the phone is not known until a run prints both.
 
+**Picture time and GPU time.** The paired differences are picture times: the wait for the
+picture, which a stall on the CPU side moves as much as the GPU's work. `tools/phone_report.py
+rows` prints each row's GPU delta beside them (the `GPU ms` column: the row's `gpu_ms` less the
+frame baseline's, the device's timestamps around the picture's work) and the baseline's GPU ms in
+the frame's head line; the verdicts still read the picture time. Price a GPU cut by the GPU
+column. On the Pixel 4 XL one kept lamps frame's baseline took 71.27 ms of picture time and
+40.69 ms of GPU, so every row on it read about 30 ms faster in picture time; in the GPU column
+the glow not drawn was -5.25 ms and lists 4-6's zero work drawn whole -0.16 ms.
+
+**The 10 s line's per-list figures are spans.** `where: GPU a picture` books each list the GPU
+time between its timestamps. On a tile-based GPU that span also holds stores and resolves the
+pass before it caused, so it is not what leaving the list's work out saves. The reduction (list
+12) spans 3.0 to 4.8 ms in every scene on the Pixel 4 XL. Where the present from SCENE did not
+draw it (three kept first-room frames), the picture took 0.84 to 0.92 ms more GPU, not less. A
+cut is priced by its bench row, not by the span.
+
 ## The untimed pass
 
 Every variant is drawn once untimed before the first timed replay, and again while a replay of it
@@ -437,8 +453,10 @@ a pipeline (M pipelines), U not presented, Z with no picture time`.
 The run's cap times about two frames of 70 rows on the Pixel 4 XL. The remote's `bench-run ROWS`
 ([ANDROID_REMOTE.md](ANDROID_REMOTE.md)) names the rows each kept frame times beside its baseline
 (`port/platform/bench_rows.h`): one word of items joined by `+` or `,`, each a family (`effects`:
-the motion blur, the softening, the aura, the fog and the crack fill, the reduction and the
-present, the pause menu; `scene`: list 0 and the scene's draw paths; `shadows`: list 3; `glow`:
+the motion blur, the softening, the aura, the fog and the crack fill (the fog alone, lists 4-6
+without the fog, their sheets reduced or at full size), the reduction and the present, the pause
+menu; `scene`: list 0 and the scene's draw paths; `shadows`: list 3 and its units' rows (the count's window and box, the
+shadow rectangles, the snap tiles, the DATE snapshot's area); `glow`:
 the glow's chain, lamps, mask and paste; `nodual`: the scene without dual-source blending and its
 helpers; `floor`: the floor's account of the picture, [below](#the-floor), run only when named;
 `adreno`: one mechanism of a tile-based GPU a row, [below](#the-adreno-rows), run only when named;
@@ -652,7 +670,7 @@ the median GPU time of three pictures in a row ([Held frames](ANDROID_REMOTE.md#
 the rules, which frame the copy takes when the measured one has left the renderer's ring, what a
 copy costs and when it is made, the memory bound). They are held in memory, written by `held-save`
 to `remote/frames/` with `held.tsv`, and timed later as frame files (above). A held frame is not one
-of the bench's kept frames: the bench's 12 frames a process, its 192 MB, its rows a frame and its
+of the bench's kept frames: the bench's 13 frames a process, its 192 MB, its rows a frame and its
 300 s cap are its own. `tools/phone_run.py run worst-capture` plays the whole play-through with the
 worst mode on and pulls the frames with a `manifest.tsv` that `frames-bench` reads; `--at-from RUN`
 on it or on `frames-capture` turns a run's slowest seconds into moments; `tools/phone_report.py

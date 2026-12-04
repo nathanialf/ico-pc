@@ -126,7 +126,7 @@ The shadow cuts' counts come from the replay's record where the window reads it
 ### The cost counters
 
 `port/render/rd_perf_more.h` and `rd_perf_hooks.c` count into the replay's record (`RdPerfRecord`
-`noDual*`, `breakN`, `breakKB`, `listBox*`, `vuListTris`, `vuListAgainTris`, `shadowListTris`). The
+`noDual*`, `breakN`, `breakKB`, `breakPiece`, `breakSub`, `breakPost`, `listBox*`, `vuListTris`, `vuListAgainTris`, `shadowListTris`). The
 window adds each record into a block sum and prints one line per block:
 
 `window: costs a picture: two-pass blend 3.0 draws drawn twice (2.1k triangles' vertex work twice),
@@ -149,6 +149,22 @@ composites with an empty box; boxes against triangles: list 0 50k triangles in 1
   the SCENE pass that ended plus the loads of the one that began again, from the RHI's traffic
   counters. Those counters are read only around SCENE's passes. Only SCENE is tracked; other
   full-size targets are not.
+- **Each break's names**, in brackets after its reason, a picture:
+  `again 1.0, 2.0 MB [begun again: another depth 0.5, the same state past its area 0.5; under:
+  the lists 0.5, fog 0.5]`. `after:` is the first piece between the two passes (`a stencil pass`,
+  `the shadow count at the GS's size`, `the shadow levels`, `the aura's row sums`, `the aura's
+  buffer`, `the aura's taps`, `the aura's feedback`, `a work buffer`, `a DATE snapshot`, a copy
+  kind, ...; none for `again`). `begun again:` is what the pass begun again changed against
+  SCENE's last pass, checked in this order (`rd_perf_break_restart`): `a unit's own pass` (begun by
+  a unit, not `rd_replay.c` `beginPass`), `a clear` (its load op), `SCENE swapped` (a blur's swap
+  of the colour texture), `the storage read` (into or out of the exact blend's storage pass),
+  `the MSAA epoch`, `another depth` (another depth target, or none), `the depth read` (the fog's
+  local read). With the same state it names who ended the pass when nothing came between: `past
+  its area` (`rd_pass_area.c`), `at the layer` (the display layer or upscale point), `at the
+  bench's break` (the rc bench's extra break), `ended by a unit` (`rd__replay_end_pass`); else
+  `after a unit's pass`, else `the same state` (ended by the replay itself, before a piece of
+  another kind). `under:` is the effect in force as the pass began again (`the lists` for none):
+  the unit whose draw restarted it.
 - **DATE** shows the snapshots split by why each was taken (`rd_date_cut.c`'s reasons), the
   reuses, and the shadow composites whose box was empty (`shadowBoxEmpty`: set-ups whose draw then
   drew nothing).

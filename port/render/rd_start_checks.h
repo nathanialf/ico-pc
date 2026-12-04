@@ -141,6 +141,10 @@ typedef enum RdCheckId {
     RD_CHECK_GLOW_BOX,       /* the glow's WORK2 into WORK0 in two passes (rd_glow_box.c): the
                                 rows pass's entries' after (rd_aura_rows.c), its own textures,
                                 at SCENE's own size and scale (run again at a new one) */
+    RD_CHECK_DATE_AREA,      /* the DATE snapshot's pass over its area (rd_date_area.c): its
+                                own textures, date_snap_ps's pipeline */
+    RD_CHECK_SHEET_HALF,     /* lists 4-6's sheets at reduced size (rd_sheet_half.c): the
+                                composite on its own textures */
     RD_CHECK_COUNT
 } RdCheckId;
 
