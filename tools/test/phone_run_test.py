@@ -922,8 +922,9 @@ def case_title_held(root):
     # the bound: --title-benches 2 leaves a frame held; the summary says so,
     # New Game is sent, and the game's third title run (it begins before it
     # takes the command) holds the command for longer than --helper-timeout
+    # (1.5 s against the run's 2 s: 0.5 s ran out on a loaded host after the run)
     put([three[0], three[1], (0, 1, csv_frame(1545, 2, "25.250", "23.500"), 40)])
-    rc, text, last = run("rc15", "--title-benches", "2", "--helper-timeout", "0.5")
+    rc, text, last = run("rc15", "--title-benches", "2", "--helper-timeout", "1.5")
     st = f.get()
     verbs = st["game"].get("verbs", [])
     sent = st.get("sent", [])
