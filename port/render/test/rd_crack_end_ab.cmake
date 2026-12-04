@@ -1,5 +1,5 @@
 # rd_crack_end_ab and rd_crack_end_sabotage: the crack fill at the end
-# (port/render/rd_crack_end.c; docs/port/RENDER_POST.md "The crack fill at
+# (port/render/rd_crack_end.c; docs/port/RENDER_PERF_2.md "The crack fill at
 # the end") against the fill at its place after lists 4-6.  For every
 # fixture the list names (port/render/test/fixtures/lists/present_scene.txt:
 # a listed fixture that is absent or does not expand to its pinned SHA-256

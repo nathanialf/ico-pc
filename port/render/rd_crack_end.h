@@ -1,5 +1,5 @@
 /* rd_crack_end.h: the crack fill at the end (port/render/rd_crack_end.c;
- * docs/port/RENDER_POST.md "The crack fill at the end").
+ * docs/port/RENDER_PERF_2.md "The crack fill at the end").
  *
  * The crack fill above 1x (rd_crack_fill.c) is a full-size pass of its own on
  * SCENE after lists 4-6: SCENE's colour copied, then crack_fill_ps reads the

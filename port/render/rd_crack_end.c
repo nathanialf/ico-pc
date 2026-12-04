@@ -1,4 +1,4 @@
-/* rd_crack_end.c: the crack fill at the end (rd_crack_end.h; docs/port/RENDER_POST.md
+/* rd_crack_end.c: the crack fill at the end (rd_crack_end.h; docs/port/RENDER_PERF_2.md
  * "The crack fill at the end").  The fill's own side is rd_crack_fill.c (the words,
  * the owed fill drawn after all), the debt's rd_present_scene.c, the shader
  * blit_straight.hlsl blit_fold_ps.
@@ -88,7 +88,7 @@ int rd__crack_end_mode(void)
             "crack fill at the end: %s%s: where the present fold takes the reduction, the crack "
             "fill's test is made in the fold's read of SCENE and the fill's own pass is not "
             "drawn (a crack takes its neighbour as the frame ends), behind its self-test "
-            "(docs/port/RENDER_POST.md)",
+            "(docs/port/RENDER_PERF_2.md)",
             mode == 2   ? "sabotage"
             : mode == 1 ? "on"
                         : "off",
