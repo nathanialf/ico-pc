@@ -1133,11 +1133,16 @@ rd: present from SCENE: off (the default off this device): the reduction is draw
 rd: present from SCENE: the reduction not drawn (frame N): DISPLAY is SCENE through the reduction's steps at a whole offset (1, 0) texels (SCENE 2364x1080 at 2.788x2.411, 2 fold steps); the present samples SCENE, every other reader gets DISPLAY drawn on demand (reported once)
 rd: present from SCENE: the reduction drawn into DISPLAY: <why> (frame N; reported once for this reason)
 rd: present from SCENE: DISPLAY drawn on demand from SCENE (frame N's): <why> (the first 8, then every 100th: K so far)
-rd: present from SCENE: 0.98 a replay (0.98 presents from SCENE), 0.02 through DISPLAY (<n why>, ...); D drawn on demand (<n why>, ...) (M replays, 10 s)
+rd: present from SCENE: 0.98 a replay (0.98 presents from SCENE), 0.02 through DISPLAY (<n why>, ...); D drawn on demand (<n why>, ...) (M replays, 10 s); P DISPLAY passes begun after the reduction was not drawn
+rd: present from SCENE: a pass on DISPLAY begun at the frame's command C after the reduction was not drawn (frame N): DISPLAY's pass is kept (reported once)
 rd: present from SCENE (off: its plan made each replay, not taken): T of M replays would take it; held by <n why>, ... (10 s)
 ```
 
-the fourth every 10 s while the switch is on. The fifth is a release candidate's alone
+the sixth every 10 s while the switch is on: its last clause counts the render passes begun
+on the owed DISPLAY in the replay whose reduction was not drawn (`rd__present_scene_pass_note`,
+from `rd_perf.c rd__perf_pass`: a clear of DISPLAY flushed as a pass of its own, any draw into
+it), each of which keeps the pass the skip was to remove; the seventh names the first one's
+command. The eighth is a release candidate's alone
 (`ICO_RC_TOOLS`): with the switch off it makes the pair's plan once a replay anyway, takes
 nothing, and counts what would hold the reduction, so a phone run at the default names the
 refusing condition. In both lines `the reduction's sprites not in the form` is followed by the

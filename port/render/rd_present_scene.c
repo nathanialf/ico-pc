@@ -443,6 +443,11 @@ static struct {
     /* the 10 s line */
     double since;
     uint32_t replays, skipped, shown, kept, drawn;
+    /* the replay whose reduction was not drawn, plus one (0 none), and the passes
+     * begun on its DISPLAY after that in the same replay
+     * (rd__present_scene_pass_note) */
+    uint64_t skipReplay;
+    uint32_t dispPasses;
     uint32_t keptWhy[RD_PS_WHY_COUNT], drawWhy[RD_PS_WHY_COUNT];
     uint32_t keptReplay;             /* the replay a kept reduction was counted for */
     uint32_t formWhy[PS_FORM_COUNT]; /* RD_PS_WHY_FORM's kept, by the condition failed */
@@ -589,11 +594,12 @@ static void tenSeconds(void)
     memset(s_ps.formWhy, 0, sizeof(s_ps.formWhy));
     const double r = (double)s_ps.replays;
     rd__log("present from SCENE: %.2f a replay (%.2f presents from SCENE), %.2f through DISPLAY "
-            "(%s); %u drawn on demand (%s) (%u replays, %.0f s)",
+            "(%s); %u drawn on demand (%s) (%u replays, %.0f s); %u DISPLAY passes begun after "
+            "the reduction was not drawn",
             s_ps.skipped / r, s_ps.shown / r, s_ps.kept / r, kept[0] ? kept : "none", s_ps.drawn,
-            drawn[0] ? drawn : "none", s_ps.replays, (now - s_ps.since) / 1000.0);
+            drawn[0] ? drawn : "none", s_ps.replays, (now - s_ps.since) / 1000.0, s_ps.dispPasses);
     s_ps.since = now;
-    s_ps.replays = s_ps.skipped = s_ps.shown = s_ps.kept = s_ps.drawn = 0;
+    s_ps.replays = s_ps.skipped = s_ps.shown = s_ps.kept = s_ps.drawn = s_ps.dispPasses = 0;
     memset(s_ps.keptWhy, 0, sizeof(s_ps.keptWhy));
     memset(s_ps.drawWhy, 0, sizeof(s_ps.drawWhy));
 }
@@ -863,6 +869,7 @@ bool rd__present_scene_skip(struct Replay *rp, const RdFrame *f, const RdCmd *c,
     s_ps.armedReplay = g_rd.replayCounter;
     s_ps.armedOrd = texOrd;
     s_ps.skipped++;
+    s_ps.skipReplay = (uint64_t)g_rd.replayCounter + 1u;
     g_rdPerf.presentSceneSkipped = 1;
     static bool said;
     if (!said) {
@@ -1021,6 +1028,22 @@ void rd__present_scene_begin(const RdFrame *f, int keep)
     rd__replay_vp_exact(false);
     (void)rd__present_scene_draw(rd__replay_cl(), why);
     rd__replay_vp_exact(true);
+}
+
+void rd__present_scene_pass_note(uint32_t id)
+{
+    if (!s_ps.owed || id == 0u || id != s_ps.debt.disp ||
+        s_ps.skipReplay != (uint64_t)g_rd.replayCounter + 1u) {
+        return;
+    }
+    s_ps.dispPasses++;
+    static bool said;
+    if (!said) {
+        said = true;
+        rd__log("present from SCENE: a pass on DISPLAY begun at the frame's command %u after the "
+                "reduction was not drawn (frame %u): DISPLAY's pass is kept (reported once)",
+                g_rdStoreOrd, s_ps.debt.frame);
+    }
 }
 
 void rd__present_scene_readback(uint32_t id)

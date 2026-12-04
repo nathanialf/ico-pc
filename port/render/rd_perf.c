@@ -54,7 +54,8 @@
 #include "rd_vis.h"
 #include "rd_drv_share.h" /* the driver's recording time on the render thread */
 #include "rd_vu_skin_check.h"
-#include "rd_vu_record.h" /* rd__vu_record_compute: the pre-pass by compute */
+#include "rd_vu_record.h"     /* rd__vu_record_compute: the pre-pass by compute */
+#include "rd_present_scene.h" /* rd__present_scene_pass_note: a DISPLAY pass the skip left */
 
 RdPerfRecord g_rdPerf;
 
@@ -1018,6 +1019,9 @@ void rd__perf_pass(RhiCommandList cl, int kind, uint32_t target, uint32_t w, uin
         g_rdPerf.passEffects[post]++;
     }
     rd__perf_hooks_pass(kind, passTarget(target), post); /* SCENE's breaks (rd_perf_hooks.h) */
+    if (kind == RD_PERF_PASS_RENDER) {
+        rd__present_scene_pass_note(target); /* a DISPLAY pass the skip left (rd_present_scene.h) */
+    }
     if (!s_passOn) {
         return;
     }

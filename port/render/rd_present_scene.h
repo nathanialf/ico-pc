@@ -130,6 +130,14 @@ void rd__present_scene_begin(const RdFrame *f, int keep);
 bool rd__present_scene_skip(struct Replay *r, const RdFrame *f, const RdCmd *c, bool strips);
 void rd__present_scene_readback(uint32_t id);
 
+/* rd_perf.c rd__perf_pass: a render pass begun on target id.  A pass on
+ * the owed DISPLAY in the replay whose reduction was not drawn (a clear of
+ * DISPLAY flushed as a pass of its own, any draw into it) keeps the pass
+ * the skip was to remove: counted for the 10 s line ("N DISPLAY passes
+ * begun after the reduction was not drawn") and its first command logged
+ * once */
+void rd__present_scene_pass_note(uint32_t id);
+
 /* The present's side (rd_present.c rd__present_record).
  * rd__present_scene_owed      DISPLAY not drawn since the last reduction
  *                             was skipped, its SCENE unchanged
