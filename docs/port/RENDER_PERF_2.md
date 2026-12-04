@@ -2241,3 +2241,78 @@ release until the phone and the owner have seen it; off after a lost start. The 
 `window: crack reduce:` counts the frames with the fill inside the reduction and why the others
 kept today's fill. The rc bench prices it the other way ("the crack fill inside the reduction")
 and the depth store alone ("today's crack fill with SCENE's depth kept to the reduction").
+
+## The shadow composites as one draw
+
+`port/render/rd_comp_three.c` (`rd_comp_three.h` holds the whole contract; the pure parts in
+`rd_comp_three_math.c`) draws a shadow's three composites into SCENE (list 3: SHADOW2, SHADOW1,
+SHADOW0 in that order, each the LERP `(Cs - Cd) As + Cd` under ATST GREATER 0, MODULATE with TCC,
+Z write off, DATE by the snapshot or the stencil) as one draw by `sprite_comp3_ps`. The shader
+makes each level's colour and alpha as `sprite_comp_ps` does (the texel, the vertex colour, the
+alpha test from the DrawCB) and folds them in the draws' order:
+`S = S (1 - f) + Cs f`, `F = F (1 - f)` with `f = min(As, 0x80) / 0x80`; the blend is
+`Cs + Cd * c1` (dual-source: c0 = S, c1 = F; `RD_BP_DST_FIX`), the alpha the last kept level's As
+(ONE / ZERO, as each draw writes it). A level the alpha test discards is the identity, as its draw
+is; no level kept discards the pixel.
+
+The picture is not byte for byte today's: each of the three draws rounds its blend to 8 bits, the
+one draw rounds once. It is a reversible item under the owner's rule for this release, "within 2
+levels everywhere". The arithmetic (`rd_c3_model_today`, `rd_c3_model_one`; the CPU test sweeps
+Cd 0-255, every level's As 0-128 in steps of 7 with its ends, Cs 0, 32, 64, 128, 200 and 255): the
+one draw is at most 1 level from the three blends where the blender's factor and colour are
+exact, and at most 2 where the factor is held at 8 bits. A blender that holds both the factor and
+the colour at 8 bits and rounds each draw's factor reaches 3 levels at nine inputs (Cs 32 and 64,
+Cd 233 to 254: `rd_c3_cases`), which the start-up self-test draws first on the device, so a GPU
+that rounds that way refuses the unit.
+
+Where. Vulkan with dual-source blending, single-sampled. A device without dual-source blending
+(the Mali class: its composites are two passes each, `rd__expand_no_dual`) never makes the module
+and keeps the three draws; so does every OpenGL and Direct3D 11 run. `rd_release_mali_gate` runs
+the Mali profile without dual-source blending, so the unit never applies there. Two or three
+composites in a row are one draw where each is a shadow composite by the box scan's role
+(`rd__shadow_box_comp_alpha`) with its largest As at most 0x80; its key is the composite's form of
+`sprite_ps` (`rd_comp_spec_key_form`, dual-source, no destination read) and its DrawCB of
+`sprite_comp_ps`'s flags, one pass, a run of its own; and each follows the one before with
+nothing drawn between, in the same pass and DATE set-up (`rd_date_one.c` shares it), with the same
+key, pipeline, FrameCB, alpha test, vertex count and positions and scissor, one vertex colour per
+draw, and each level's normalised UVs an affine map of the last's (to 1e-6 at every vertex). The
+replay holds the open run back when the next composite matches it (`rd__c3_hold`, in
+`doScreen`), then turns the last composite's run into the one draw in place (`rd__c3_flush`,
+first in `flushScreenRun`): its vertices, the key with the entry and blend changed, the DrawCB
+with the other levels' colours and UV maps, a group of four textures (t1 the last level, t2 the
+DATE snapshot, t3 and t4 the others), its scissor the hull of the composites' own. A pixel outside
+a composite's own scissor or rectangles reads its level's alpha 0, so that level is the identity
+there. Anything else draws the held composites as they were, in order, before the run that
+follows, and counts why.
+
+The shadows keep scaling with the resolution; the cap of 3, the levels and their softening are
+untouched. Only the composite step changes.
+
+Start-up self-test (`rd__c3_selftest`, the start-up checks' `comp three`): a frame on SCENE at its
+real size and scale, a destination (DECAL, nearest), then two shadows' composites: three 32x32
+levels in 4x4-texel cells holding `rd_c3_cases` first and random inputs after, and three random
+levels at the game's sizes (106x64, 212x128, 424x256) with a third of their alphas 0 and the
+game's vertex alpha. The frame is replayed with the unit off and on and SCENE read back each time:
+passed when every texel is within 2 levels on every channel and the on replay drew both shadows
+as one draw each. Anything else keeps the draws for the run, with one line saying why and the
+largest difference and where. The self-test draws without DATE; DATE by the snapshot is covered
+by the host A/B (`rd_comp_three_ab`).
+
+Switch: `ICO_RD_COMP_THREE=0|1|sabotage` (the tests' word, no config key) over
+`RD_COMP_THREE_DEFAULT`: on in a release candidate (`ICO_RC_TOOLS`), off in a release; off after a
+lost start (`ICO_LOSS_ROW`). Off, both hooks return at once and the replay is today's;
+`rd_comp_three_ab_sabotage` proves the refused unit's picture byte for byte the same as off.
+`=sabotage` gives the self-test's one draws the second level's vertex alpha at 3/4, so it must
+refuse. The lines: `comp three: ...: on (...; self-test passed: ...)` or `off for the run
+(self-test ...)`, a composite drawn one by one once a reason, and the 10 s line:
+
+```
+window: comp three: T shadow composites as D one draws of S seen, N drawn one by one (counts by why)
+```
+
+`--stats`: `stats: comp three on|off (self-test ...): T shadow composites as D one draws of S
+seen`. The rc bench prices it the other way in the shadows family ("the shadow composites of one
+shadow as one draw" or "the shadow composites one by one"); only that row on the phone measures
+what it saves. Tests: `rd_comp_three` (CPU), `rd_comp_three_selftest`, `rd_comp_three_sabotage`,
+`rd_comp_three_ab`, `rd_comp_three_ab_sabotage`
+([TESTING_PROGRAMS_RENDER.md](TESTING_PROGRAMS_RENDER.md)).

@@ -456,7 +456,7 @@ The run's cap times about two frames of 70 rows on the Pixel 4 XL. The remote's 
 the motion blur, the softening, the aura, the fog and the crack fill (the fog alone, lists 4-6
 without the fog, the fog's table sprite apart from its offset sprite, the sheets reduced where the tests ask it), the reduction and the present, the pause
 menu; `scene`: list 0 and the scene's draw paths; `shadows`: list 3 and its units' rows (the count's window and box, the
-shadow rectangles, the snap tiles, the DATE snapshot's area); `glow`:
+shadow rectangles, the snap tiles, the DATE snapshot's area, the composites as one draw); `glow`:
 the glow's chain, lamps, mask and paste; `nodual`: the scene without dual-source blending and its
 helpers; `floor`: the floor's account of the picture, [below](#the-floor), run only when named;
 `adreno`: one mechanism of a tile-based GPU a row, [below](#the-adreno-rows), run only when named;

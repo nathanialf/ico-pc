@@ -109,6 +109,7 @@
 #include "rd_soft_hw.h"
 #include "rd_flat_hw.h"
 #include "rd_crack_reduce.h" /* sprite_reduce_crack_ps's name */
+#include "rd_comp_three.h"   /* sprite_comp3_ps's name and group */
 #include "rd_mask_spec.h"
 #include "rd_a1x_hw.h"
 #include "rd_a1x_form.h" /* the softening's AA0, one entry a form */
@@ -1061,7 +1062,9 @@ static bool pipelineDesc(const RdPipeKeyInt *k, RhiPipelineDesc *d, RhiBindGroup
                  : k->fs == RD_FS_SOFT_FOLD || rd__sstr_fs_tex3(k->fs) ||
                          k->fs == RD_FS_MBLUR_AXIS /* rd_mblur_axis.c: t3 its table */
                      ? g_rd.layoutTex3 /* rd_soft_fold.c, its straight-line twins: t1..t3 */
-                     : rd__fs_local_read(k->fs) ? g_rd.layoutLocal : g_rd.layoutTex;
+                     : rd__c3_fs(k->fs)           ? rd__c3_layout() /* rd_comp_three.c: t1..t4 */
+                       : rd__fs_local_read(k->fs) ? g_rd.layoutLocal
+                                                  : g_rd.layoutTex;
     layouts[3] = dstStorage ? g_rd.layoutDstStorage : g_rd.layoutDstAttach;
     memset(d, 0, sizeof(*d));
     /* a program entry's key: the fallback's module (rd__vu_policy_init,
@@ -1449,6 +1452,9 @@ static void keyFsName(const RdPipeKeyInt *k, char *out, size_t size)
     }
     if (k->fs == RD_FS_SPRITE_REDUCE_CRACK) {
         f = RD_CRACK_REDUCE_NAME; /* rd_crack_reduce.c */
+    }
+    if (k->fs == RD_FS_SPRITE_COMP3 || k->fs == RD_FS_SPRITE_COMP3_DATE) {
+        f = rd__c3_fs_name(k->fs); /* rd_comp_three.c */
     }
     if (k->fs == RD_FS_SPRITE_FLAT) {
         f = RD_FLAT_HW_NAME; /* rd_flat_hw.c */

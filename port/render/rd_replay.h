@@ -768,4 +768,18 @@ RdUniform rd__replay_frame_of_target(const RdTargetRec *tc, float ox, float oy, 
                                      bool exact);
 RhiViewport rd__replay_exact_viewport(uint32_t w, uint32_t h);
 
+/* The shadow composites of one shadow as one draw (rd_comp_three.c; its
+ * header says what and when).  rd_replay.c doScreen, before a screen run
+ * is opened: true when the open run (the composite before, a candidate) was
+ * held back for the one draw, its count set to 0, so the flush that follows
+ * draws nothing; scAll the draw's scissor before the volumes' box.
+ * flushScreenRun, first: the held runs drawn as they were (by flush, its own
+ * function, each swapped into r->run and s_runVx) unless the run being
+ * flushed is the last of them, which is turned into the one draw in place.
+ * Both do nothing where the unit is off. */
+bool rd__c3_hold(Replay *r, const ScreenRun *nr, const RhiRect *scAll);
+void rd__c3_flush(Replay *r, void (*flush)(Replay *));
+/* the open run's staged vertices (rd_replay.c) */
+extern uint8_t *s_runVx;
+
 #endif /* PORT_RENDER_RD_REPLAY_H */

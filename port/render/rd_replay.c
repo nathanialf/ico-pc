@@ -91,8 +91,8 @@
 #include "rd_aura_move.h" /* the aura's small passes at the shadow break */
 #include "rd_aa0_pairs.h" /* the softening's AA0 by bilinear pairs */
 #include "rd_aa0_quads.h" /* and by bilinear quads */
-#include "rd_aa0_rows.h"  /* and in two steps, rows then column */
-#include "rd_turn_all.h"  /* the overlay turned into the image (the present) */
+#include "rd_aa0_rows.h"  /* and rows then column */
+#include "rd_turn_all.h"  /* the overlay turned into the image */
 #include "rd_shadow_box.h"
 #include "rd_onepass_comp.h"
 #include "rd_onepass_screen.h" /* the screen draws' and the fog's pairs */
@@ -102,10 +102,10 @@
 #include "rd_snap_tile.h"    /* the shadow tiles on the snapshot path */
 #include "rd_shadow_rects.h" /* the shadow composites over their rectangles */
 #include "rd_soft_fold.h"    /* the softening in the reduction: the hooks */
-#include "rd_post_cost.h"    /* the rc bench's motion blur and softening splits */
-#include "rd_cost_split.h"   /* the rc bench's splits of list 3, list 0 and the glow */
+#include "rd_post_cost.h"    /* the rc bench's blur and softening splits */
+#include "rd_cost_split.h"   /* the rc bench's list 3, 0 and glow splits */
 #include "rd_floor.h"        /* the rc bench's floor rows */
-#include "rd_bench_skip.h"   /* the rc bench's pinned rows (actions passed over) */
+#include "rd_bench_skip.h"   /* the rc bench's pinned rows */
 #include "rd_stencil_selftest.h"
 #include "rd_submit.h"
 #include "rd_upscale.h"
@@ -3379,9 +3379,9 @@ static uint32_t qOrder(const RdScreenVtx *v, uint32_t n, uint8_t prim, float **q
 
 static void doScreenWrap(Replay *r, const RdFrame *f, const RdCmd *c);
 
-/* the staged vertices of the open run and the STQ vertices of one command
- * (local, copied into the ring whole, as convVtx explains) */
-static uint8_t *s_runVx;
+/* the open run's staged vertices (rd_comp_three.c holds them) and one
+ * command's STQ vertices, copied into the ring whole (convVtx) */
+uint8_t *s_runVx;
 
 static uint64_t s_runCap;
 
@@ -3413,6 +3413,7 @@ static void runDraws(const ScreenRun *q)
 /* the open run's one draw */
 static void flushScreenRun(Replay *r)
 {
+    rd__c3_flush(r, flushScreenRun);
     ScreenRun *q = &r->run;
     if (!q->count) {
         return;
@@ -3880,7 +3881,7 @@ static void doScreen(Replay *r, const RdFrame *f, const RdCmd *c)
         }
         nr.tex = ds.tex.id;
         nr.dateTex = ds.dateTex.id;
-        if (!joinsRun(r, &nr)) {
+        if (rd__c3_hold(r, &nr, &scAll) || !joinsRun(r, &nr)) {
             flushScreenRun(r);
             nr.count = 0;
             nr.passSerial = r->passSerial;

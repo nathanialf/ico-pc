@@ -1850,8 +1850,7 @@ typedef enum RdFsId {
        the lean entries' from + 18: vu_early_lean_s_ps .. _b_fba_ps */
     RD_FS_VU_EARLY,
     RD_FS_VU_EARLY_LAST = RD_FS_VU_EARLY + 23,
-    /* the rc bench's probe draws in the motion blur's pass (rd_adreno_rows.h
-       MB_*), made at their first use */
+    /* the rc bench's probes in the motion blur's pass (rd_adreno_rows.h) */
     RD_FS_ADR_MB_D1,     /* adreno_mb_d1_ps */
     RD_FS_ADR_MB_D4,     /* adreno_mb_d4_ps */
     RD_FS_ADR_MB_S1,     /* adreno_mb_s1_ps */
@@ -1861,12 +1860,10 @@ typedef enum RdFsId {
     /* the shadow composite over the live tiles on DATE's snapshot path, with
        early fragment tests (rd_snap_tile.h): snap_tile_comp_ps */
     RD_FS_SNAP_TILE_COMP,
-    /* the aura's AURA_WORK into WORK0 above 1x by a fixed window of loads
-       (rd_aura_alpha.h): fx_aura_alpha_ps */
-    RD_FS_AURA_ALPHA,
-    /* the reduction above 1x with the crack fill inside its sample
-       (rd_crack_reduce.h): sprite_reduce_crack_ps */
-    RD_FS_SPRITE_REDUCE_CRACK,
+    RD_FS_AURA_ALPHA,          /* fx_aura_alpha_ps (rd_aura_alpha.h) */
+    RD_FS_SPRITE_REDUCE_CRACK, /* sprite_reduce_crack_ps (rd_crack_reduce.h) */
+    RD_FS_SPRITE_COMP3,        /* sprite_comp3_ps (rd_comp_three.h) */
+    RD_FS_SPRITE_COMP3_DATE,   /* sprite_comp3_date_ps */
     RD_FS_SLOTS
 } RdFsId;
 

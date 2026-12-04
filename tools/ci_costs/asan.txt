@@ -420,6 +420,11 @@ rd_comp_spec_selftest_mali 4.64  # estimate: rd_comp_spec_selftest's (the same r
 rd_comp_spec_selftest_mali_lossrow 5.19  # estimate: rd_comp_spec_selftest_mali_sabotage's (the same run, the entry off)
 rd_comp_spec_selftest_mali_sabotage 5.19  # estimate: rd_comp_spec_selftest_sabotage's (the same run under the Mali fakes)
 rd_comp_spec_selftest_sabotage 5.19
+rd_comp_three 20.00  # estimate: CUTS11, never run in a build: the CPU test (its arithmetic sweep took 1.96 s standalone at -O2 on the build host; asan about ten times)
+rd_comp_three_ab 504.58  # estimate: CUTS11, never run: rd_sheet_half_ab's (the same 5 fixtures and setting, --repeat 2, one more measure in Python)
+rd_comp_three_ab_sabotage 304.58  # estimate: CUTS11, never run: rd_sheet_half_ab_sabotage's (5 fixtures, the pass dump compared)
+rd_comp_three_sabotage 5.92  # estimate: CUTS11, never run: rd_sheet_half_sabotage's (the renderer started, one small self-test)
+rd_comp_three_selftest 5.92  # estimate: CUTS11, never run: rd_sheet_half_selftest's (the renderer started, one small self-test)
 rd_const_spec 0.05  # estimate: a CPU unit test, like rd_reduce_spec (not run here)
 rd_const_spec_ab 225.26  # estimate: 94.06 x 2.39, the growth of this suite's rd_replay_tool tests measured in CI run 46977865974 (2026-12-02, baf676dc3) (not reached there)
 rd_const_spec_sabotage 441.97  # estimate: 184.55 x 2.39, the growth of this suite's rd_replay_tool tests measured in CI run 46977865974 (2026-12-02, baf676dc3) (not reached there)

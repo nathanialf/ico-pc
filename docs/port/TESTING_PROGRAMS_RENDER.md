@@ -2087,6 +2087,23 @@ default, is tested by `vu1`, `rd_native` (`checkStripCamera`), `rd_region_stats`
   the measure on three known pictures; `png_level_diff_sabotage` (`WILL_FAIL`): the count over 1
   level instead of 2 must fail ([WORK_BUFFERS.md](WORK_BUFFERS.md#lists-4-6s-sheets-at-reduced-size)).
   No device: SKIP.
+- `rd_comp_three_test.c` (`rd_comp_three`, CPU, `ICO_RD_COMP_THREE=0`; `rd_comp_three.cmake`): the
+  arithmetic of the one draw against the three blends over Cd 0-255, each level's As 0-128 in
+  steps of 7 with its ends and six Cs (within 1 level exact, 2 with the factor at 8 bits, 3 at
+  most with the colour at 8 bits too; `rd_c3_cases` each at its distance); `ICO_RD_COMP_THREE`'s
+  words; one vertex colour, the same places, the UV map (the identity, an offset level, none),
+  the hull and the cut; off, the hooks take nothing (the replay's state as it was, nothing
+  counted, no line). `rd_comp_three_selftest` (`selftest`, `ICO_RD_COMP_THREE=1`, a 640x448 scene
+  at 2x): the start-up self-test passed, the unit on, the self-test's replays not in the run's
+  counts, no validation error; `rd_comp_three_sabotage` (`ICO_RD_COMP_THREE=sabotage`): the
+  self-test refused, the unit off. `rd_comp_three_ab.cmake` (`rd_comp_three_ab`,
+  `rd_comp_three_ab_sabotage`): the fixtures of `lists/comp_three.txt` at the Pixel 4 XL's setting
+  with DATE by the snapshot, `ICO_RD_COMP_THREE=0` and `1`: the self-test passed, each fixture's
+  composites inside a one draw and its picture's largest level difference and pixels over 1 and
+  over 2 levels printed (`tools/png_level_diff.py`, `--over 1` for the first), no pixel over 2
+  levels, at least one composite inside a one draw over the list; `_sabotage`: refused, none
+  taken, every PNG the same bytes, the same draws and passes
+  ([RENDER_PERF_2.md](RENDER_PERF_2.md#the-shadow-composites-as-one-draw)). No device: SKIP.
 - `rd_shadow_rects_test.c` (`rd_shadow_rects`, CPU): `ICO_RD_SHADOW_RECTS`'s words; the bands
   (`rd_srect_bands`) over 600 random grids: at most the cap asked, every marked pixel inside one,
   no pixel in two; their texels (`rd_srect_texels`) at the Pixel 4 XL's scale, 2x, 1x and 3x with a

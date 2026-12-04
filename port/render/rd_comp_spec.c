@@ -614,6 +614,20 @@ void rd__comp_spec_joined(uint32_t ownerOrd)
     }
 }
 
+void rd__comp_spec_folded(uint32_t ord)
+{
+    /* the composite's notes (one pass each) dropped uncounted: the one draw
+     * of rd_comp_three.c drew it by its own entry, neither by this one nor
+     * kept on sprite_ps */
+    for (unsigned i = 0; i < CS_PEND && s_cs.nPend; i++) {
+        if (s_cs.pend[i].live && s_cs.pend[i].replay == g_rd.replayCounter &&
+            s_cs.pend[i].ord == ord) {
+            s_cs.pend[i].live = false;
+            s_cs.nPend--;
+        }
+    }
+}
+
 /* the state's line, when it changes, and the ledger's row */
 static void stateNote(void)
 {

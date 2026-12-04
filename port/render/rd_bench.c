@@ -63,6 +63,7 @@
 #include "rd_date_area.h"    /* the DATE snapshot's pass over its area (RD_BENCH_S_DATE_AREA) */
 #include "rd_sheet_half.h"   /* lists 4-6's sheets at reduced size (RD_BENCH_S_SHEET_HALF) */
 #include "rd_crack_reduce.h" /* the crack fill inside the reduction (RD_BENCH_S_CRACK_REDUCE) */
+#include "rd_comp_three.h"   /* the shadow composites as one draw (RD_BENCH_S_COMP_THREE) */
 #include "rd_menu_lean.h"
 #include "rd_shadow_box.h"     /* the triangles clipped (RD_BENCH_S_SB_CLIP) */
 #include "rd_count_straight.h" /* the count by a fixed window (RD_BENCH_S_COUNT_STRAIGHT) */
@@ -600,6 +601,9 @@ static void switchesRestore(void)
     if (s_sw.set[RD_BENCH_S_CRACK_REDUCE] || s_sw.set[RD_BENCH_S_CRACK_REDUCE_KEEP]) {
         rd__crack_reduce_force(-1); /* rd_crack_reduce.c */
     }
+    if (s_sw.set[RD_BENCH_S_COMP_THREE]) {
+        rd__c3_force(-1); /* rd_comp_three.c */
+    }
     if (s_sw.set[RD_BENCH_S_AURA_ROWS]) {
         rd__aura_rows_force(-1); /* rd_aura_rows.c */
     }
@@ -1006,6 +1010,9 @@ static void switchSetHere(int sw)
         break;
     case RD_BENCH_S_CRACK_REDUCE_KEEP:
         rd__crack_reduce_force(2);
+        break;
+    case RD_BENCH_S_COMP_THREE:
+        rd__c3_force(rd__c3_on() ? 0 : 1);
         break;
     case RD_BENCH_S_AURA_ROWS:
         rd__aura_rows_force(rd__aura_rows_on() ? 0 : 1);
@@ -2455,6 +2462,17 @@ int rd_bench_candidates(const RdBenchFrame *b, RdBenchVariant *out, int max)
                    "whole target)",
              RD_BENCH_S_DATE_AREA, 1);
     }
+    /* the shadow composites as one draw the other way, where its self-test
+     * passed and the frame has a composite (rd_comp_three.c: within 2
+     * levels); the row changes only the composites' draws */
+    if (HAS(RD_BENCH_C_COMPOSITES) && rd__c3_test_state(NULL) == 1) {
+        cand(out, max, &n,
+             rd__c3_on() ? "the shadow composites one by one (not as one draw of a shadow's "
+                           "three; priced: within 2 levels)"
+                         : "the shadow composites of one shadow as one draw (sprite_comp3_ps; "
+                           "priced: within 2 levels)",
+             RD_BENCH_S_COMP_THREE, 0);
+    }
     /* the pause menu's textured draws by their own entries the other way,
      * where its self-test passed and list 11 draws (rd_menu_lean.c: exact);
      * the row changes only the fragment entry of sprite_ps's image draws and
@@ -3216,6 +3234,7 @@ static unsigned swFamily(int sw)
     case RD_BENCH_S_DATE_AREA:
     case RD_BENCH_S_SHADOW_RECTS: /* the count and composites over rectangles */
     case RD_BENCH_S_SNAP_TILE:    /* the composites over the live tiles */
+    case RD_BENCH_S_COMP_THREE:   /* the composites as one draw */
         return ICO_BENCH_FAM_SHADOWS;
     case RD_BENCH_S_ALPHA_DROP:
         return ICO_BENCH_FAM_SHADOWS | ICO_BENCH_FAM_NODUAL;

@@ -620,6 +620,7 @@
 #include "rd_comp_spec.h"  /* --stats: the shadow composites' own entry */
 #include "rd_reduce_hw.h"
 #include "rd_crack_reduce.h"     /* --stats: the crack fill inside the reduction */
+#include "rd_comp_three.h"       /* --stats: the shadow composites as one draw */
 #include "rd_mblur_spec.h"       /* --stats: the motion blur by its own entry */
 #include "rd_mblur_forms.h"      /* --stats: the motion blur's forms */
 #include "rd_mblur_gather.h"     /* --stats: its three gathers */
@@ -3135,6 +3136,11 @@ int main(int argc, char **argv)
         if (getenv("ICO_RD_SHEET_HALF") != NULL) {
             (void)rd__sheet_half_selftest();
         }
+        /* the shadow composites as one draw where ICO_RD_COMP_THREE asks
+         * (rd_comp_three.c: held until its self-test passes) */
+        if (getenv("ICO_RD_COMP_THREE") != NULL) {
+            (void)rd__c3_selftest();
+        }
         /* the rate card, as the window runs it after the fog's self-test
            (rd_ratecard.h: only under ICO_RD_RATECARD=1 or a results file) */
         rd_rate_card();
@@ -3871,6 +3877,20 @@ int main(int argc, char **argv)
                    (unsigned long long)qt, (unsigned long long)qs,
                    qt < qs ? ", last with today's fill: " : "",
                    qt < qs ? rd__crack_reduce_why_text(qw) : "");
+        }
+        /* the shadow composites as one draw (rd_comp_three.c): the run's
+         * composites inside a one draw, the one draws, those seen */
+        {
+            uint64_t qt = 0, qd = 0, qs = 0;
+            int qw = 0;
+            const char *qtw = NULL;
+            rd__c3_counts(&qt, &qd, &qs, &qw);
+            (void)rd__c3_test_state(&qtw);
+            printf("%s: stats: comp three %s (self-test %s): %llu shadow composites as %llu one "
+                   "draws of %llu seen%s%s\n",
+                   dump, rd__c3_on() ? "on" : "off", qtw, (unsigned long long)qt,
+                   (unsigned long long)qd, (unsigned long long)qs,
+                   qt < qs ? ", last drawn one by one: " : "", qt < qs ? rd__c3_why_text(qw) : "");
         }
         /* the motion blur by its own entry (rd_mblur_spec.c), and the swaps'
          * passes left unloaded (rd_replay.c blurSwapTarget) */

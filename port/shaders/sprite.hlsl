@@ -471,6 +471,77 @@ GS_PS_OUT sprite_comp_ps(SpriteVSOut i)
 }
 #endif
 
+#ifdef ICO_SPRITE_COMP3
+// sprite_comp3_ps (built with ICO_SPRITE_COMP3=1; with ICO_SPRITE_COMP_DATE=1
+// as sprite_comp3_date_ps): the shadow composites of one shadow, two or
+// three LERP sprites into SCENE one after another, drawn as one draw
+// (port/render/rd_comp_three.c, behind its start-up self-test against the
+// draws one by one; a reversible item, the picture within 2 levels).  Each
+// level is sprite_comp_ps's path (the vertex colour, the sampler's texel,
+// MODULATE with TCC, the alpha test from the DrawCB), in the draws' order:
+// A at t3 / s3 by the map g_uvRect, B at t4 / s4 by the map g_param, C (the
+// last draw's own) at t1 / s1; their vertex colours g_aux0.x, .y, .z
+// (R | G << 8 | B << 16 | A << 24; a missing level 0, skipped: a level of
+// colour 0 is never taken).  A level the alpha test discards leaves the
+// pixel as it was, as its draw does.  The blend is Cs + Cd * c1 (dst factor SRC1,
+// rd_pipeline.c RD_BP_DST_FIX): c0.rgb the levels' terms each times the
+// factors after it, c1 the product of (1 - As / 128) (each As at most
+// 0x80: the blender clamps a factor above 1), c0.a the last kept level's As
+// (alpha ONE / ZERO, as each draw writes it).  No level kept: discarded.
+// One rounding where the draws round three times (docs/port/RENDER_PERF_2.md
+// "The shadow composites as one draw").  Dual-source only: a device
+// without it keeps the draws.
+#define SPRITE_COMP3_FLAGS (DF_TEXTURED | DF_TCC_RGBA)
+Texture2D<float4> g_comp3A : ICO_REG(t3, 2);
+SamplerState g_comp3SamplerA : ICO_REG(s3, 2);
+Texture2D<float4> g_comp3B : ICO_REG(t4, 2);
+SamplerState g_comp3SamplerB : ICO_REG(s4, 2);
+
+void sprite_comp3_level(float4 texel, uint colw, inout float3 s, inout float f, inout uint a,
+                        inout bool kept)
+{
+    if (colw == 0u) {
+        return; /* a pair's missing level */
+    }
+    uint4 col = uint4(colw & 0xFFu, (colw >> 8) & 0xFFu, (colw >> 16) & 0xFFu, colw >> 24);
+    uint4 t = uint4(floor(texel * 255.0 + 0.5));
+    col = gs_texture_function(t, col, SPRITE_COMP3_FLAGS);
+    if (gs_alpha_discard(g_mode.z, g_mode.w, col.a)) {
+        return;
+    }
+    const float k = float(min(col.a, 128u)) * (1.0 / 128.0);
+    s = s * (1.0 - k) + float3(col.rgb) * (k / 255.0);
+    f *= 1.0 - k;
+    a = col.a;
+    kept = true;
+}
+
+GS_PS_OUT sprite_comp3_ps(SpriteVSOut i)
+{
+#ifdef ICO_SPRITE_COMP_DATE
+    if (gs_date_discard(g_mode.x, GS_DATE_SNAP(g_dateSnap, int2(i.pos.xy)))) {
+        discard;
+    }
+#endif
+    float3 s = float3(0.0, 0.0, 0.0);
+    float f = 1.0;
+    uint a = 0u;
+    bool kept = false;
+    sprite_comp3_level(g_comp3A.Sample(g_comp3SamplerA, i.uv * g_uvRect.xy + g_uvRect.zw),
+                       g_aux0.x, s, f, a, kept);
+    sprite_comp3_level(g_comp3B.Sample(g_comp3SamplerB, i.uv * g_param.xy + g_param.zw), g_aux0.y,
+                       s, f, a, kept);
+    sprite_comp3_level(g_texture.Sample(g_sampler, i.uv), g_aux0.z, s, f, a, kept);
+    if (!kept) {
+        discard;
+    }
+    DualOut o;
+    o.c0 = float4(s, float(a) * (1.0 / 255.0));
+    o.c1 = float4(f, f, f, f);
+    return o;
+}
+#endif
+
 #ifdef ICO_SPRITE_REDUCE
 // sprite_reduce_ps (built with ICO_SPRITE_REDUCE=1, and with ICO_NO_DUAL=1
 // as sprite_reduce_ps_nodual): sprite_ps for the reduction's hardware sprite

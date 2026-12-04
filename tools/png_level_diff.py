@@ -11,6 +11,11 @@ One line: "png_level_diff: WxH, the largest level difference D, P of M
 pixels over 2 levels (S %), Q differ at all"; exit 0, 1 when the sizes
 differ, 2 on a usage error.
 
+  python3 -I tools/png_level_diff.py --over N A.png B.png
+
+the same line with pixels over N levels counted instead of 2 (the shadow
+composites' A/B prints both: port/render/test/rd_comp_three_ab.cmake).
+
   python3 -I tools/png_level_diff.py --selftest [sabotage]
 
 checks the measure on three small known pictures held in the script (no
@@ -89,11 +94,11 @@ def measure(w, h, ba, ra, bb, rb, over=OVER):
     return big, n_over, n_any
 
 
-def line(w, h, big, n_over, n_any):
+def line(w, h, big, n_over, n_any, over=OVER):
     m = w * h
     return ("png_level_diff: %dx%d, the largest level difference %d, %d of %d pixels over %d "
             "levels (%.3f %%), %d differ at all" %
-            (w, h, big, n_over, m, OVER, 100.0 * n_over / m if m else 0.0, n_any))
+            (w, h, big, n_over, m, over, 100.0 * n_over / m if m else 0.0, n_any))
 
 
 def selftest(sabotage):
@@ -117,6 +122,10 @@ def selftest(sabotage):
 def main(argv):
     if len(argv) >= 2 and argv[1] == "--selftest":
         return selftest(len(argv) > 2 and argv[2] == "sabotage")
+    over = OVER
+    if len(argv) == 5 and argv[1] == "--over" and argv[2].isdigit():
+        over = int(argv[2])
+        argv = argv[:1] + argv[3:]
     if len(argv) != 3:
         sys.stderr.write(__doc__)
         return 2
@@ -125,8 +134,8 @@ def main(argv):
     if (wa, ha) != (wb, hb):
         print("png_level_diff: the sizes differ: %dx%d and %dx%d" % (wa, ha, wb, hb))
         return 1
-    big, n_over, n_any = measure(wa, ha, ba, ra, bb, rb)
-    print(line(wa, ha, big, n_over, n_any))
+    big, n_over, n_any = measure(wa, ha, ba, ra, bb, rb, over)
+    print(line(wa, ha, big, n_over, n_any, over))
     return 0
 
 

@@ -420,6 +420,11 @@ rd_comp_spec_selftest_mali 71.19
 rd_comp_spec_selftest_mali_lossrow 5.20
 rd_comp_spec_selftest_mali_sabotage 38.11
 rd_comp_spec_selftest_sabotage 20.48
+rd_comp_three 2.00  # estimate: CUTS11, never run in a build: the CPU test (its arithmetic sweep took 1.96 s standalone at -O2 on the build host; asan about ten times)
+rd_comp_three_ab 406.62  # estimate: CUTS11, never run: rd_sheet_half_ab's (the same 5 fixtures and setting, --repeat 2, one more measure in Python)
+rd_comp_three_ab_sabotage 206.62  # estimate: CUTS11, never run: rd_sheet_half_ab_sabotage's (5 fixtures, the pass dump compared)
+rd_comp_three_sabotage 24.91  # estimate: CUTS11, never run: rd_sheet_half_sabotage's (the renderer started, one small self-test)
+rd_comp_three_selftest 24.91  # estimate: CUTS11, never run: rd_sheet_half_selftest's (the renderer started, one small self-test)
 rd_const_spec 0.00
 rd_const_spec_ab 113.32  # estimate: rd_reduce_spec_ab x 16/36 (16 replays against 36; not run here)
 rd_const_spec_sabotage 270.63  # estimate: rd_reduce_spec_sabotage x 16/12 (16 replays against 12; not run here)
