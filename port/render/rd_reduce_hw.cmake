@@ -59,7 +59,14 @@ target_include_directories(rd_crack_reduce_test PRIVATE "${CMAKE_CURRENT_SOURCE_
                                                         "${CMAKE_SOURCE_DIR}/port/rhi"
                                                         "${CMAKE_SOURCE_DIR}/port/shaders"
                                                         "${CMAKE_SOURCE_DIR}/port/platform")
-target_link_libraries(rd_crack_reduce_test PRIVATE ico_render m)
+target_link_libraries(rd_crack_reduce_test PRIVATE ico_render)
+if(NOT WIN32)
+    target_link_libraries(rd_crack_reduce_test PRIVATE m)
+endif()
+if(COMMAND ico_copy_sdl3_dll)
+    ico_copy_sdl3_dll(rd_crack_reduce_test)
+    ico_copy_sdl3_dll(rd_png_diff)
+endif()
 if(ICO_RUN_TESTS)
     add_test(NAME rd_crack_reduce COMMAND rd_crack_reduce_test)
 endif()
