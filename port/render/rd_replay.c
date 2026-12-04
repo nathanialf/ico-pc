@@ -4202,7 +4202,8 @@ static void doShadowStripIn(Replay *r, const RdFrame *f, const RdCmd *c)
     memset(&cb, 0, sizeof(cb));
     cb.tex[0] = cb.tex[1] = cb.tex[2] = cb.tex[3] = 1.0f;
     RdUniform g1 = rd__draw_group(&cb);
-    if (rd__volume_bounds_draw(s_cl, &r->st, ds.tc->format, r->frameBG, g1, g2)) {
+    if (c->b[0] == RD_SHADOW_TRIS &&
+        rd__volume_bounds_draw(s_cl, &r->st, ds.tc->format, r->frameBG, g1, g2)) {
         return;
     }
     uint32_t first = 0;

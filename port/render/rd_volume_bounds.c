@@ -272,6 +272,9 @@ bool rd__volume_bounds_draw(RhiCommandList cl, const RdStateBlock *st, RhiFormat
         s_vb.closed += p->closed;
     }
     for (int decr = 0; decr < 2; decr++) {
+        if (s_vb.count[decr] == 0) {
+            continue; /* as the replay's own loop: no key asked for an empty side */
+        }
         const RdPipeKeyInt k = rd__shadow_volume_key(st, colorFmt, decr);
         const RdPipeKeyInt kb = rd__volume_bounds_twin(&k);
         bool bound = false;
