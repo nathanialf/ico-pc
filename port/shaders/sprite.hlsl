@@ -483,90 +483,14 @@ GS_PS_OUT sprite_comp_ps(SpriteVSOut i)
 // DF_GS_LOD (the GS's nearest texel with DF_NEAREST, else the sampler's),
 // TEXA's expansion, the fades fold, the texture function, the alpha test
 // and the outputs, each from the same run-time words.
-#ifdef ICO_SPRITE_REDUCE_CRACK
-// sprite_reduce_crack_ps (ICO_SPRITE_REDUCE_CRACK=1 besides ICO_SPRITE_REDUCE:
-// port/render/rd_crack_reduce.c, behind its start-up self-test): the crack
-// fill inside the reduction.  t2 (g_dateSnap, unused here: DATE is held) is
-// SCENE's depth, sampled where it is; g_param.xy the reach across columns and
-// rows and g_param.z the share (blit.hlsl crack_fill_ps's words).  The sample
-// reads SCENE as crack_fill_ps would have left it: each texel with a weight
-// in the footprint (the sampler's clamp, weights in 256ths as the filter
-// takes them) tested by crack_at on the depth as it is now and read from the
-// texel the test names.  A footprint without a crack takes the sampler's own
-// sample (the same value as sprite_reduce_ps); one with a crack is blended
-// from the resolved texels by the same weights.  The fill thus runs on the
-// unsoftened texels of the reduction's own taps: the unit refuses a frame
-// where anything reads SCENE's colour between the fill's place and here.
-#define CRACK_MODE_WORD 4u
-#define CRACK_NO_GATHER 1
-#include "crack_test.hlsli"
-
-float4 reduce_crack_load(int2 q, int2 size, inout bool hit)
-{
-    int2 from;
-    if (crack_at(g_dateSnap, q, size, int2(g_param.xy), g_param.z, from)) {
-        hit = true;
-    }
-    return g_texture.Load(int3(from, 0));
-}
-
-float4 reduce_crack_sample(float2 uv)
-{
-    uint w, h;
-    g_texture.GetDimensions(w, h);
-    const int2 size = int2(int(max(w, 1u)), int(max(h, 1u)));
-    const int2 hi = size - int2(1, 1);
-    bool hit = false;
-    if ((g_mode.x & DF_NEAREST) != 0u) {
-        const int2 q = clamp(gs_nearest_texel(uv * float2(size)), int2(0, 0), hi);
-        const float4 c = reduce_crack_load(q, size, hit);
-        return hit ? c : g_texture.SampleLevel(g_sampler, gs_nearest_uv(g_texture, uv), 0.0);
-    }
-    const float2 t = uv * float2(size) - 0.5;
-    float2 f = round((t - floor(t)) * 256.0);
-    int2 q0 = int2(floor(t));
-    if (f.x >= 256.0) {
-        q0.x += 1;
-        f.x = 0.0;
-    }
-    if (f.y >= 256.0) {
-        q0.y += 1;
-        f.y = 0.0;
-    }
-    f *= 1.0 / 256.0;
-    const int2 q1 = clamp(q0 + int2(1, 1), int2(0, 0), hi);
-    q0 = clamp(q0, int2(0, 0), hi);
-    const float4 c00 = reduce_crack_load(q0, size, hit);
-    float4 c10 = c00, c01 = c00, c11 = c00;
-    if (f.x > 0.0) {
-        c10 = reduce_crack_load(int2(q1.x, q0.y), size, hit);
-    }
-    if (f.y > 0.0) {
-        c01 = reduce_crack_load(int2(q0.x, q1.y), size, hit);
-    }
-    if (f.x > 0.0 && f.y > 0.0) {
-        c11 = reduce_crack_load(q1, size, hit);
-    }
-    [branch] if (!hit)
-    {
-        return g_texture.Sample(g_sampler, uv);
-    }
-    return lerp(lerp(c00, c10, f.x), lerp(c01, c11, f.x), f.y);
-}
-#endif
-
 GS_PS_ATTR GS_PS_OUT sprite_reduce_ps(SpriteVSOut i)
 {
     uint4 col = uint4(floor(i.col + 0.5));
     if ((g_mode.x & DF_TEXTURED) != 0u) {
-#ifdef ICO_SPRITE_REDUCE_CRACK
-        const float4 tf = reduce_crack_sample(i.uv);
-#else
         const float4 tf =
             (g_mode.x & DF_NEAREST) != 0u
                 ? g_texture.SampleLevel(g_sampler, gs_nearest_uv(g_texture, i.uv), 0.0)
                 : g_texture.Sample(g_sampler, i.uv);
-#endif
         uint4 t = uint4(floor(tf * 255.0 + 0.5));
         t = gs_texa_expand(t, g_mode.y & 0xFFu, g_mode.y >> 8);
         [branch] if ((g_mode.x & DF_FOLD) != 0u)
@@ -812,13 +736,15 @@ uint4 a1x_form_box(GsAxis ax, GsAxis ay, uint divx, uint divy, int2 size)
 #if A1XF_WX == 9
 #define A1X_COLS(DY)                                                                               \
     A1X_TAP(-4, DY, 0)                                                                             \
-    A1X_TAP(-3, DY, 1) A1X_TAP(-2, DY, 2) A1X_TAP(-1, DY, 3) A1X_TAP(0, DY, 4) A1X_TAP(1, DY, 5)   \
-        A1X_TAP(2, DY, 6) A1X_TAP(3, DY, 7) A1X_TAP(4, DY, 8)
+    A1X_TAP(-3, DY, 1)                                                                             \
+    A1X_TAP(-2, DY, 2) A1X_TAP(-1, DY, 3) A1X_TAP(0, DY, 4) A1X_TAP(1, DY, 5) A1X_TAP(2, DY, 6)    \
+        A1X_TAP(3, DY, 7) A1X_TAP(4, DY, 8)
 #elif A1XF_WX == 13
 #define A1X_COLS(DY)                                                                               \
     A1X_TAP(-6, DY, 0)                                                                             \
-    A1X_TAP(-5, DY, 1) A1X_TAP(-4, DY, 2) A1X_TAP(-3, DY, 3) A1X_TAP(-2, DY, 4) A1X_TAP(-1, DY, 5) \
-        A1X_TAP(0, DY, 6) A1X_TAP(1, DY, 7) A1X_TAP(2, DY, 8) A1X_TAP(3, DY, 9) A1X_TAP(4, DY, 10) \
+    A1X_TAP(-5, DY, 1)                                                                             \
+    A1X_TAP(-4, DY, 2) A1X_TAP(-3, DY, 3) A1X_TAP(-2, DY, 4) A1X_TAP(-1, DY, 5) A1X_TAP(0, DY, 6)  \
+        A1X_TAP(1, DY, 7) A1X_TAP(2, DY, 8) A1X_TAP(3, DY, 9) A1X_TAP(4, DY, 10)                   \
             A1X_TAP(5, DY, 11) A1X_TAP(6, DY, 12)
 #else
 #error "no column list for this A1XF_WX"
@@ -832,8 +758,8 @@ uint4 a1x_form_box(GsAxis ax, GsAxis ay, uint divx, uint divy, int2 size)
 #if A1XF_WY == 8
 #define A1X_ROWS                                                                                   \
     A1X_ROW(-4, 0)                                                                                 \
-    A1X_ROW(-3, 1) A1X_ROW(-2, 2) A1X_ROW(-1, 3) A1X_ROW(0, 4) A1X_ROW(1, 5) A1X_ROW(2, 6)         \
-        A1X_ROW(3, 7)
+    A1X_ROW(-3, 1)                                                                                 \
+    A1X_ROW(-2, 2) A1X_ROW(-1, 3) A1X_ROW(0, 4) A1X_ROW(1, 5) A1X_ROW(2, 6) A1X_ROW(3, 7)
 #elif A1XF_WY == 7
 #define A1X_ROWS                                                                                   \
     A1X_ROW(-3, 0)                                                                                 \

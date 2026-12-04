@@ -1,11 +1,12 @@
 /* rd_png_diff.c: three pictures of one frame compared pixel by pixel (a host
- * tool: no device; rd_crack_reduce_ab's reader, port/render/test/
- * rd_crack_reduce_ab.cmake).
+ * tool: no device), for an A/B of a crack fill's form.  Its first reader,
+ * the crack fill inside the reduction's A/B, was removed with that unit
+ * (docs/port/RENDER_PERF_2.md, "The crack fill inside the reduction").
  *
  *   rd_png_diff TODAY.png NEW.png NONE.png
  *
- * TODAY the frame with today's crack fill, NEW with the fill inside the
- * reduction, NONE with no fill.  One line:
+ * TODAY the frame with today's crack fill, NEW with the form under test,
+ * NONE with no fill.  One line:
  *   png diff: W x H, today against none T pixels (the cracks today's fill
  *   changed), new against none N, left L (today's changed, the new one's
  *   not: crack pixels left), new against today D pixels at most M levels,

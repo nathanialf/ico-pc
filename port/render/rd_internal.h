@@ -1860,10 +1860,9 @@ typedef enum RdFsId {
     RD_FS_ADR_MB_NOLERP, /* adreno_mb_nolerp_ps */
     /* snap_tile_comp_ps (rd_snap_tile.h) */
     RD_FS_SNAP_TILE_COMP,
-    RD_FS_AURA_ALPHA,          /* fx_aura_alpha_ps (rd_aura_alpha.h) */
-    RD_FS_AURA_LERP,           /* fx_aura_lerp_ps (rd_aura_lerp.h) */
-    RD_FS_FRAME_NOLOAD,        /* fx_frame_noload_ps (rd_aura_cost.h) */
-    RD_FS_SPRITE_REDUCE_CRACK, /* sprite_reduce_crack_ps (rd_crack_reduce.h) */
+    RD_FS_AURA_ALPHA,   /* fx_aura_alpha_ps (rd_aura_alpha.h) */
+    RD_FS_AURA_LERP,    /* fx_aura_lerp_ps (rd_aura_lerp.h) */
+    RD_FS_FRAME_NOLOAD, /* fx_frame_noload_ps (rd_aura_cost.h) */
     RD_FS_SLOTS
 } RdFsId;
 

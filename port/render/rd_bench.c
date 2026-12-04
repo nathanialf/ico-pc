@@ -63,7 +63,6 @@
 #include "rd_shadow_rects.h" /* the count and composites over rectangles (RD_BENCH_S_SHADOW_RECTS) */
 #include "rd_date_area.h"    /* the DATE snapshot's pass over its area (RD_BENCH_S_DATE_AREA) */
 #include "rd_sheet_half.h"   /* lists 4-6's sheets at reduced size (RD_BENCH_S_SHEET_HALF) */
-#include "rd_crack_reduce.h" /* the crack fill inside the reduction (RD_BENCH_S_CRACK_REDUCE) */
 #include "rd_menu_lean.h"
 #include "rd_shadow_box.h"     /* the triangles clipped (RD_BENCH_S_SB_CLIP) */
 #include "rd_count_straight.h" /* the count by a fixed window (RD_BENCH_S_COUNT_STRAIGHT) */
@@ -601,9 +600,6 @@ static void switchesRestore(void)
     if (s_sw.set[RD_BENCH_S_SHEET_HALF]) {
         rd__sheet_half_force(-1); /* rd_sheet_half.c */
     }
-    if (s_sw.set[RD_BENCH_S_CRACK_REDUCE] || s_sw.set[RD_BENCH_S_CRACK_REDUCE_KEEP]) {
-        rd__crack_reduce_force(-1); /* rd_crack_reduce.c */
-    }
     if (s_sw.set[RD_BENCH_S_AURA_ROWS]) {
         rd__aura_rows_force(-1); /* rd_aura_rows.c */
     }
@@ -1010,12 +1006,6 @@ static void switchSetHere(int sw)
         break;
     case RD_BENCH_S_SHEET_HALF:
         rd__sheet_half_force(rd__sheet_half_on() ? 0 : 1);
-        break;
-    case RD_BENCH_S_CRACK_REDUCE:
-        rd__crack_reduce_force(rd__crack_reduce_on() ? 0 : 1);
-        break;
-    case RD_BENCH_S_CRACK_REDUCE_KEEP:
-        rd__crack_reduce_force(2);
         break;
     case RD_BENCH_S_AURA_ROWS:
         rd__aura_rows_force(rd__aura_rows_on() ? 0 : 1);
@@ -1858,24 +1848,6 @@ int rd_bench_candidates(const RdBenchFrame *b, RdBenchVariant *out, int max)
         cand(out, max, &n,
              "the crack fill's taps off (its pass and copy alone; priced: the picture changes)",
              RD_BENCH_S_CRACK_TAPS, 0);
-        /* the fill inside the reduction the other way, where its self-test
-           passed (rd_crack_reduce.c: no pass, no copy; SCENE's depth kept to
-           the reduction), and that depth store alone with today's fill */
-        if (rd__crack_reduce_test_state(NULL) == 1) {
-            cand(out, max, &n,
-                 rd__crack_reduce_on()
-                     ? "the crack fill by its own pass after lists 4-6 (not inside the "
-                       "reduction; priced: the cracks under a translucent draw)"
-                     : "the crack fill inside the reduction (sprite_reduce_crack_ps: no pass, no "
-                       "copy; priced: the cracks under a translucent draw)",
-                 RD_BENCH_S_CRACK_REDUCE, 0);
-            if (!rd__crack_reduce_on()) {
-                cand(out, max, &n,
-                     "today's crack fill with SCENE's depth kept to the reduction (the store "
-                     "the fill inside the reduction adds)",
-                     RD_BENCH_S_CRACK_REDUCE_KEEP, 1);
-            }
-        }
         /* the fill's inside by its straight-line entries the other way, where
            their self-test passed (rd_crack_straight.c: exact); the row changes
            only the fills a straight-line entry takes (crack_fill_ps draws them

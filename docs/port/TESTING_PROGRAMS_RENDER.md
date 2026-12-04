@@ -860,30 +860,6 @@ default, is tested by `vu1`, `rd_native` (`checkStripCamera`), `rd_region_stats`
   readable pass, both exact modes refused); with `ICO_RD_BLEND=attachment` only that mode's
   layout, twins and `SCENE` usage, and a start-up set that grows when the mode is switched on
   (`rd_dst_usage`; 77 without a Vulkan device).
-- `rd_crack_reduce_test.c` (`rd_crack_reduce`; `rd_reduce_hw.cmake`): the crack fill inside the
-  reduction's pure parts and its host A/B, CPU only: `ICO_RD_CRACK_REDUCE`'s words and the
-  build's default; `crack_test.hlsli`'s test in C on runs of 1 to 4 texels; the class of each
-  command after the fill's place (opaque with its depth, translucent under the depth test, a
-  fades-fold sprite, a read of SCENE, a 2D draw, a depth-only draw, a translucent draw writing
-  depth, a clear, another target); frames built in the test at GS 64x48 (two triangles 1/16 GS
-  pixel apart, a slit) drawn with today's fill, the new one and none and reduced, the crack
-  pixels left counted by today's criterion: the same bytes at 1:1 (`base`, `backdrop`, `mblur`
-  with the motion blur after the reduction, `transl` with a translucent quad over the cracks),
-  the same at 4.75 into 2x, nothing at 1x, at most 4 levels at the crack pixels under an alpha
-  gradient (`gradient`), and the refused cases measured (`overlay`, a 2D texel checker over the
-  cracks; `soft`, the softening's taps before the fill); the self-test's report: empty pictures,
-  no crack and no texel changed refused, a pixel apart named with its place, its case and both
-  values, the pixels over the levels counted and the largest difference given, a level apart
-  within the 1:1 case's levels (`RD_CR_LEVELS_ONE`) and none over 1, two levels apart within
-  them, counted over 1 and refused by the scaled case's level, and the levels 2, 1 and 2.
-- `rd_crack_reduce_ab.cmake` (`rd_crack_reduce_ab`, `rd_crack_reduce_sabotage`;
-  `rd_reduce_hw.cmake`): the fixtures of `test/fixtures/lists/crack_reduce.txt` drawn three ways
-  (`ICO_RD_CRACK_REDUCE=0`, `=1`, `=0 --no-crack-fill`) at the PowerVR phone's setting, Enhanced
-  3x at full height and Enhanced 2x without it, the pictures read by `rd_png_diff`
-  (`tools/rd_png_diff.c`): arm new on with its self-test passed, no crack pixel left, no pixel
-  changed where today's fill changed nothing, a refused frame today's bytes, at least one frame
-  with the fill inside the reduction over the list; the sabotage twin refused at the phone's
-  setting with today's bytes.
 - `rd_crack_test.c` with `rd_crack.cmake`: the crack filler above 1x
   ([RENDER_POST.md](RENDER_POST.md#crack-filling-above-1x)). A 640 x 448 frame under Enhanced, two flat
   triangles sharing a long diagonal edge, the second one's edge one 12.4 step (1/16 GS pixel) to

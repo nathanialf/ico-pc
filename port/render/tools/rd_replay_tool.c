@@ -619,7 +619,6 @@
 #include "rd_volume_fs.h"  /* --stats: the shadow volumes' stencil-only entry */
 #include "rd_comp_spec.h"  /* --stats: the shadow composites' own entry */
 #include "rd_reduce_hw.h"
-#include "rd_crack_reduce.h"     /* --stats: the crack fill inside the reduction */
 #include "rd_mblur_spec.h"       /* --stats: the motion blur by its own entry */
 #include "rd_mblur_forms.h"      /* --stats: the motion blur's forms */
 #include "rd_mblur_gather.h"     /* --stats: its three gathers */
@@ -3140,13 +3139,6 @@ int main(int argc, char **argv)
         if (getenv("ICO_RD_SHEET_HALF") != NULL) {
             (void)rd__sheet_half_selftest();
         }
-        /* the crack fill inside the reduction where ICO_RD_CRACK_REDUCE asks
-         * (rd_crack_reduce.c: held until its self-test passes; after
-         * sprite_reduce_ps's, which the crack fill's swap ran above through
-         * the lamps' checks, as in the table's order) */
-        if (getenv("ICO_RD_CRACK_REDUCE") != NULL) {
-            (void)rd__crack_reduce_selftest();
-        }
         /* the rate card, as the window runs it after the fog's self-test
            (rd_ratecard.h: only under ICO_RD_RATECARD=1 or a results file) */
         rd_rate_card();
@@ -3873,21 +3865,6 @@ int main(int argc, char **argv)
                    dump, rd__reduce_hw_on() ? "on" : "off", qtw, rt, rs, (unsigned long long)qt,
                    (unsigned long long)qs, qt < qs ? ", last kept on sprite_ps: " : "",
                    qt < qs ? rd__reduce_hw_why_text(qw) : "");
-        }
-        /* the crack fill inside the reduction (rd_crack_reduce.c): the run's
-         * frames that drew it, of those whose fog would have armed the fill */
-        {
-            uint64_t qt = 0, qs = 0;
-            int qw = 0;
-            const char *qtw = NULL;
-            rd__crack_reduce_counts(&qt, &qs, &qw);
-            (void)rd__crack_reduce_test_state(&qtw);
-            printf("%s: stats: crack reduce %s (self-test %s): %llu frames with the fill inside "
-                   "the reduction of %llu%s%s\n",
-                   dump, rd__crack_reduce_on() ? "on" : "off", qtw[0] ? qtw : "not run",
-                   (unsigned long long)qt, (unsigned long long)qs,
-                   qt < qs ? ", last with today's fill: " : "",
-                   qt < qs ? rd__crack_reduce_why_text(qw) : "");
         }
         /* the motion blur by its own entry (rd_mblur_spec.c), and the swaps'
          * passes left unloaded (rd_replay.c blurSwapTarget) */

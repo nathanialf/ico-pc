@@ -152,7 +152,6 @@
 #include "rd_floor.h"          /* the floor rows' quiet switch */
 #include "rd_fog_one.h"        /* the fill in the fog's pass (rd__crack_fill_at_fog) */
 #include "rd_lamps.h"
-#include "rd_crack_reduce.h" /* the fill inside the reduction */
 #include "rd_replay.h"
 #include "rd_start_checks.h" /* the start-up checks' order */
 #include "rd_upscale.h"
@@ -1267,28 +1266,11 @@ void rd__crack_fill(Replay *r, RdTargetRec *tc, const RdTargetRec *tz, int msaa)
         skip(SKIP_DEPTH, tc);
         return;
     }
-    if (msaa == RD_CRACK_MSAA_NONE && s_fogTestMode == 0 && rd__crack_reduce_claim()) {
-        return; /* drawn inside the reduction (rd_crack_reduce.c), or owed there */
-    }
     s_late.armed = true;
     s_late.alpha = s_late.paste = s_late.taken = s_late.deferred = s_late.glow = false;
     s_late.flushWhy = 0;
     s_late.replay = g_rd.replayCounter;
     s_late.resolved = msaa == RD_CRACK_MSAA_RESOLVED;
-}
-
-void rd__crack_fill_before_reduction(Replay *r)
-{
-    /* the frame rd__crack_reduce_claim took from the fog: today's fill
-     * armed as the fog would have and drawn now, in its own pass before the
-     * reduction (no place held: the walk's end's form) */
-    s_late.armed = true;
-    s_late.alpha = s_late.paste = s_late.taken = s_late.deferred = s_late.glow = false;
-    s_late.flushWhy = 0;
-    s_late.replay = g_rd.replayCounter;
-    s_late.resolved = false;
-    s_at.list = -1;
-    rd__crack_fill_late(r, false);
 }
 
 bool rd__crack_fill_may(const RdStateBlock *st)

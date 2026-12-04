@@ -99,10 +99,7 @@ static const char *const expectedTiler[] = {"date_clear_ps",    "date_stencil_ps
  * blit_straight.hlsl; port/render/rd_sprite_straight.c: the reduction with
  * the fades fold, sprite_straight_tex_fades_ps, with its two-pass twin among
  * them), and the rc bench's
- * probe draws (adreno_probe.hlsl; port/render/rd_adreno_rows.c), and
- * sprite_reduce_ps with the crack fill inside its sample
- * (ICO_SPRITE_REDUCE_CRACK; port/render/rd_crack_reduce.c) with its two-pass
- * twin */
+ * probe draws (adreno_probe.hlsl; port/render/rd_adreno_rows.c) */
 static const char *const expectedDiet[] = {"vu_np_ps",
                                            "vu_np_ps_nodual",
                                            "vu_texa_np_ps",
@@ -119,8 +116,6 @@ static const char *const expectedDiet[] = {"vu_np_ps",
                                            "fx_reduce_ps",
                                            "sprite_reduce_ps",
                                            "sprite_reduce_ps_nodual",
-                                           "sprite_reduce_crack_ps",
-                                           "sprite_reduce_crack_ps_nodual",
                                            "fx_mblur_ps",
                                            "fx_const_ps",
                                            "fog_crack_ps",

@@ -80,10 +80,9 @@
 #include <stdlib.h>
 #include <string.h>
 
-#include "rd_alpha_drop.h"   /* the composites' alpha passes: its scan */
-#include "rd_zero_cut.h"     /* lists 4-6's zero work: its scan */
-#include "rd_crack_reduce.h" /* the crack fill inside the reduction: its scan */
-#include "rd_fog_early.h"    /* the fog's depth copy: its scan */
+#include "rd_alpha_drop.h" /* the composites' alpha passes: its scan */
+#include "rd_zero_cut.h"   /* lists 4-6's zero work: its scan */
+#include "rd_fog_early.h"  /* the fog's depth copy: its scan */
 #include "rd_lamps.h"
 #include "rd_layer.h"
 #include "rd_replay.h"
@@ -428,11 +427,10 @@ static void planLateAfter(uint32_t ord, int l, uint32_t i)
 
 void rd__store_plan_scan(const RdFrame *f, int keep)
 {
-    rd__layer_scan(f, keep);        /* the display layer's plan (rd_layer.c; the upscaler only) */
-    rd_cpu_mark(RD_CPU_U_LAYER);    /* the upload's phases (rd_cpu_phase.c) */
-    rd__fades_fold_scan(f, keep);   /* the sprites the reduction draws (rd_fades_fold.c) */
-    rd__soft_fold_scan(f, keep);    /* and the softening's composites (rd_soft_fold.c) */
-    rd__crack_reduce_scan(f, keep); /* the crack fill inside the reduction (rd_crack_reduce.c) */
+    rd__layer_scan(f, keep);      /* the display layer's plan (rd_layer.c; the upscaler only) */
+    rd_cpu_mark(RD_CPU_U_LAYER);  /* the upload's phases (rd_cpu_phase.c) */
+    rd__fades_fold_scan(f, keep); /* the sprites the reduction draws (rd_fades_fold.c) */
+    rd__soft_fold_scan(f, keep);  /* and the softening's composites (rd_soft_fold.c) */
     rd_cpu_mark(RD_CPU_U_FADES);
     rd__shadow_merge_scan_begin(); /* the resets the volumes' merge looks for */
     /* one walk of the lists for the passes' areas (after the fold, whose
@@ -515,11 +513,8 @@ void rd__store_plan_scan(const RdFrame *f, int keep)
         const RdCmdList *list = &f->lists[l];
         for (uint32_t i = 0; i < list->count; i++, ord++) {
             const RdCmd *c = &list->cmds[i];
-            /* the fill inside the reduction (rd_crack_reduce.c): SCENE's
-             * depth read there, no fill placed before it */
             if (plan && l >= RD_CRACK_LATE_LIST && s_plan.lateTarget &&
-                (rd__crack_reduce_keeps() ? rd__crack_reduce_keep_at(ord)
-                                          : rd__late_pass_scan(&late, f, c, &st, ord, l, i))) {
+                rd__late_pass_scan(&late, f, c, &st, ord, l, i)) {
                 planLate(ord, l, i); /* the fill before command ord, or in its pass */
             }
             const bool state = rd__apply_state(&st, c);

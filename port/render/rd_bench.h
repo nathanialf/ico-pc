@@ -453,13 +453,6 @@ enum {
     /* lists 4-6's sheets at full size, or reduced (rd_sheet_half.c
        rd__sheet_half_force), the other way; priced (the picture changes) */
     RD_BENCH_S_SHEET_HALF,
-    /* the crack fill inside the reduction, or today's fill pass, the other
-       way (rd_crack_reduce.c rd__crack_reduce_force 1/0); priced (the cracks'
-       colour under a translucent draw after list 7) */
-    RD_BENCH_S_CRACK_REDUCE,
-    /* today's fill with SCENE's depth kept to the reduction (rd__crack_reduce_force
-       2: the store the new form adds, priced alone); exact */
-    RD_BENCH_S_CRACK_REDUCE_KEEP,
     RD_BENCH_S_COUNT
 };
 

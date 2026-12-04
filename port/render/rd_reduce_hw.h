@@ -116,8 +116,6 @@ void rd__reduce_hw_note(const RdPipeKeyInt *key, const struct IcoDrawCB *cb);
 RhiPipeline rd__reduce_hw_turn(RhiPipeline p, const RdPipeKeyInt *k);
 
 bool rd__reduce_hw_on(void);
-/* the note took key's draw for the twin, not bound yet (rd_crack_reduce.c) */
-bool rd__reduce_hw_pending(const RdPipeKeyInt *key);
 /* the bench's switch: 0 off, 1 on (behind the module and the self-test),
  * -1 the environment's and the default again */
 void rd__reduce_hw_force(int v);

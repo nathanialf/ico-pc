@@ -471,9 +471,6 @@ rd_crack_off 1.37
 rd_crack_off_gl 2.00
 rd_crack_original 0.66
 rd_crack_original_gl 1.21
-rd_crack_reduce 0.01  # estimate: CUTS10, never run: a CPU unit test with the host A/B on frames of 192x144 texels, like rd_reduce_hw
-rd_crack_reduce_ab 1931.43  # estimate: CUTS10, never run; a fifth fixture (CUTS13): rd_reduce_hw_ab's x 45/56 (5 fixtures, 3 settings, 3 arms against its 7, 4, 2)
-rd_crack_reduce_sabotage 862.41  # estimate: CUTS10, never run; a fifth fixture (CUTS13): rd_reduce_hw_sabotage's x 15/14 (5 fixtures, 3 arms against its 7, 2)
 rd_crack_resolved_msaa2 15.75  # estimate: 4.74 x 3.32, the growth of this suite's rd_replay_tool tests measured in CI run 46977865974 (2026-12-02, baf676dc3) (not reached there)
 rd_crack_resolved_msaa4 15.94  # estimate: 4.80 x 3.32, the growth of this suite's rd_replay_tool tests measured in CI run 46977865974 (2026-12-02, baf676dc3) (not reached there)
 rd_crack_straight 0.01  # estimate: a CPU unit test, like rd_fx_straight (not run here)

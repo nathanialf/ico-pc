@@ -108,7 +108,6 @@
 #include "rd_mblur_pass.h" /* the constant-factor blend of the motion blur */
 #include "rd_soft_hw.h"
 #include "rd_flat_hw.h"
-#include "rd_crack_reduce.h" /* sprite_reduce_crack_ps's name */
 #include "rd_mask_spec.h"
 #include "rd_a1x_hw.h"
 #include "rd_a1x_form.h" /* the softening's AA0, one entry a form */
@@ -1447,9 +1446,6 @@ static void keyFsName(const RdPipeKeyInt *k, char *out, size_t size)
                                                    : rd__fs_name(k->fs);
     if (k->fs == RD_FS_FX_LOCAL_MBLUR) {
         f = RD_MBLUR_LOCAL_NAME; /* rd_mblur_local.c */
-    }
-    if (k->fs == RD_FS_SPRITE_REDUCE_CRACK) {
-        f = RD_CRACK_REDUCE_NAME; /* rd_crack_reduce.c */
     }
     if (k->fs == RD_FS_SPRITE_FLAT) {
         f = RD_FLAT_HW_NAME; /* rd_flat_hw.c */
