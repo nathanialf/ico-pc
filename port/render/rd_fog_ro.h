@@ -53,8 +53,7 @@
  * is exact); ICO_RD_FOG_RO=0|1|sabotage the tests' switch (1 forces it on
  * whatever the default, the self-test still decides; sabotage makes the
  * self-test's read-only arm read zeros, so it must refuse); the rc bench's
- * row "the fog by a copy of the depth (not read in place)" (rd_bench.c
- * RD_BENCH_S_FOG_RO).
+ * row each way (rd_bench.c RD_BENCH_S_FOG_RO).
  *
  * The lines:
  *   fog in place: on (self-test passed: ...) | off (...) | not applicable
