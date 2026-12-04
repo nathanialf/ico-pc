@@ -26,8 +26,8 @@
 
 static const char *const kWhy[RD_C3_WHY_COUNT] = {
     [RD_C3_WHY_NONE] = "inside the one draw",
-    [RD_C3_WHY_OFF] = "off (ICO_RD_COMP_THREE=0, the build's RD_COMP_THREE_DEFAULT 0, the bench's "
-                      "variant or the loss ladder)",
+    [RD_C3_WHY_OFF] = ("off (ICO_RD_COMP_THREE=0, the build's RD_COMP_THREE_DEFAULT 0, the bench's "
+                       "variant or the loss ladder)"),
     [RD_C3_WHY_TEST] = "no sprite_comp3_ps module or its self-test not passed",
     [RD_C3_WHY_DEVICE] = "no dual-source blending, a multisampled pass or not Vulkan",
     [RD_C3_WHY_FORM] = "not the composite's form (key, flags, two passes, a joined run)",
