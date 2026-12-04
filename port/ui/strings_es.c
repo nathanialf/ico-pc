@@ -799,8 +799,8 @@ const char *const ui_strings_es[UI_STR_COUNT] =
             "En esta versión del juego la cámara no se mueve durante las escenas, así que no cambia nada. Los logros siguen activos.",
         [UI_STR_OPT_ZOOM_KEEP] = "Mantener el zoom entre planos",
         [UI_STR_ZOOM_KEEP_NOTE] =
-            "En las escenas, el acercamiento que mantienes con R2 (o activas "
-            "con Alternar) se conserva al cambiar de plano, en vez de empezar de nuevo.",
+            ("En las escenas, el acercamiento que mantienes con R2 (o activas "
+             "con Alternar) se conserva al cambiar de plano, en vez de empezar de nuevo."),
         [UI_STR_GPU_HANG_TURNIP] =
             "Con el controlador Qualcomm de este dispositivo, un controlador Turnip puede ayudar: añade uno en Opción > Controlador gráfico > Añadir un controlador. Se aplica en el próximo inicio.",
         [UI_STR_STATES] = "Estados guardados",
