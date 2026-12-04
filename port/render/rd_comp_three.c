@@ -860,9 +860,12 @@ bool rd__c3_selftest(void)
         }
     }
     int worst = 0;
-    size_t at = 0, over1 = 0, over2 = 0;
+    size_t at = 0, over1 = 0, over2 = 0, drawn[2] = {0, 0};
     if (!err) {
         for (size_t i = 0; i < texels; i++) {
+            const uint8_t *p0 = &px[0][i * 4u], *p1 = &px[1][i * 4u];
+            drawn[0] += (p0[0] | p0[1] | p0[2] | p0[3]) != 0;
+            drawn[1] += (p1[0] | p1[1] | p1[2] | p1[3]) != 0;
             int d = 0;
             for (int ch = 0; ch < 4; ch++) {
                 const int v =
@@ -880,6 +883,12 @@ bool rd__c3_selftest(void)
     const bool tookAll = !err && took[1] == 6u && drew[1] == 2u && drew[0] == 0u;
     if (err) {
         snprintf(s_c3.words, sizeof(s_c3.words), "not run: %s", err);
+    } else if (!drawn[0] || !drawn[1]) {
+        /* a SCENE never drawn reads back the same on both arms: no proof */
+        snprintf(s_c3.words, sizeof(s_c3.words),
+                 "not run: SCENE read back all zero (%zu of %zu texels drawn one by one, %zu as "
+                 "one draw)",
+                 drawn[0], texels, drawn[1]);
     } else if (!tookAll) {
         snprintf(s_c3.words, sizeof(s_c3.words),
                  "not run: the composites not taken as asked, %u of 6 as %u of 2 draws, %u "

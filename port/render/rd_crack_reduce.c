@@ -706,12 +706,65 @@ static int crPasses(RdDrawPass out[4])
     return rd__expand_no_dual(pl, n, out);
 }
 
-typedef struct CrRun {
-    const char *why;
-    int bad;
-    uint8_t got[4], want[4];
-    uint64_t texels, cracks;
-} CrRun;
+typedef RdCrRun CrRun;
+
+void rd__crack_reduce_compare(const uint8_t *want, uint32_t wantPitch, const uint8_t *got,
+                              uint32_t gotPitch, uint32_t w, uint32_t h, int tol, RdCrRun *o)
+{
+    o->bad = -1;
+    o->drawnWant = o->drawnGot = 0;
+    memset(o->got, 0, sizeof(o->got));
+    memset(o->want, 0, sizeof(o->want));
+    for (uint32_t y = 0; y < h; y++) {
+        for (uint32_t x = 0; x < w; x++) {
+            const uint8_t *pw = want + (size_t)y * wantPitch + (size_t)x * 4u;
+            const uint8_t *pg = got + (size_t)y * gotPitch + (size_t)x * 4u;
+            o->drawnWant += (pw[0] | pw[1] | pw[2] | pw[3]) != 0;
+            o->drawnGot += (pg[0] | pg[1] | pg[2] | pg[3]) != 0;
+            if (o->bad >= 0) {
+                continue;
+            }
+            for (int ch = 0; ch < 4; ch++) {
+                if (abs((int)pg[ch] - (int)pw[ch]) > tol) {
+                    o->bad = (int)(y * w + x);
+                    memcpy(o->want, pw, 4);
+                    memcpy(o->got, pg, 4);
+                    break;
+                }
+            }
+        }
+    }
+}
+
+int rd__crack_reduce_judge(const RdCrRun *o, const char *name, uint32_t tw, bool sabotage,
+                           char *words, size_t n)
+{
+    const char *sab = sabotage ? " (ICO_RD_CRACK_REDUCE=sabotage)" : "";
+    if (o->why) {
+        snprintf(words, n, "not run: %s, case %s", o->why, name);
+    } else if (o->cracks == 0 || o->moved == 0) {
+        snprintf(words, n,
+                 "not run: case %s: the reference compares nothing (%llu crack texels, %llu "
+                 "texels the CPU's fill changed)",
+                 name, (unsigned long long)o->cracks, (unsigned long long)o->moved);
+    } else if (o->drawnWant == 0 || o->drawnGot == 0) {
+        snprintf(words, n,
+                 "not run: case %s: a picture read back all zero (%llu of %llu pixels drawn by "
+                 "sprite_reduce_ps, %llu by sprite_reduce_crack_ps): a draw did not happen%s",
+                 name, (unsigned long long)o->drawnWant, (unsigned long long)o->texels,
+                 (unsigned long long)o->drawnGot, sab);
+    } else if (o->bad >= 0) {
+        snprintf(words, n,
+                 "failed at pixel %d (%u, %u) of case %s: sprite_reduce_crack_ps drew "
+                 "%02X%02X%02X%02X where the CPU-filled source gives %02X%02X%02X%02X%s",
+                 o->bad, tw ? (uint32_t)o->bad % tw : 0u, tw ? (uint32_t)o->bad / tw : 0u, name,
+                 o->got[0], o->got[1], o->got[2], o->got[3], o->want[0], o->want[1], o->want[2],
+                 o->want[3], sab);
+    } else {
+        return 1;
+    }
+    return 2;
+}
 
 static RhiBindGroup crGroup(RhiTexture t, RhiTexture t2)
 {
@@ -762,7 +815,7 @@ static void crRun(const CrCase *c, bool sabotage, CrRun *o)
     IcoSpriteVertex *vm = vb.id ? (IcoSpriteVertex *)rhi_map_buffer(vb) : NULL;
     RdDrawPass dp[4];
     const int np = crPasses(dp);
-    o->why = NULL;
+    memset(o, 0, sizeof(*o));
     o->bad = -1;
     if (!src[0].id || !src[1].id || !zt.id || !dst[0].id || !dst[1].id || !m || !vm || !z ||
         !back[0] || !back[1]) {
@@ -793,8 +846,10 @@ static void crRun(const CrCase *c, bool sabotage, CrRun *o)
                 const bool hit = rd__crack_reduce_cpu_at(z, (int)c->sw, (int)c->sh, (int)x, (int)y,
                                                          rx, ry, share, &fx, &fy);
                 o->cracks += hit;
-                memcpy(m + bytes + (size_t)y * pitch + x * 4u,
-                       m + (size_t)fy * pitch + (size_t)fx * 4u, 4);
+                uint8_t *to = m + bytes + (size_t)y * pitch + x * 4u;
+                const uint8_t *from = m + (size_t)fy * pitch + (size_t)fx * 4u;
+                o->moved += memcmp(to - bytes, from, 4) != 0;
+                memcpy(to, from, 4);
             }
         }
         rhi_unmap_buffer(up);
@@ -881,18 +936,9 @@ static void crRun(const CrCase *c, bool sabotage, CrRun *o)
                 o->why = "its readback failed";
             }
         }
-        for (uint32_t i = 0; !o->why && i < c->tw * c->th && o->bad < 0; i++) {
-            const uint32_t x = i % c->tw, y = i / c->tw;
-            memcpy(o->want, back[0] + (size_t)y * rp[0] + x * 4u, 4);
-            memcpy(o->got, back[1] + (size_t)y * rp[1] + x * 4u, 4);
-            for (int ch = 0; ch < 4; ch++) {
-                if (abs((int)o->got[ch] - (int)o->want[ch]) > c->tol) {
-                    o->bad = (int)i;
-                }
-            }
-        }
         if (!o->why) {
-            o->texels += (uint64_t)c->tw * c->th;
+            o->texels = (uint64_t)c->tw * c->th;
+            rd__crack_reduce_compare(back[0], rp[0], back[1], rp[1], c->tw, c->th, c->tol, o);
         }
     }
     if (m) {
@@ -939,37 +985,30 @@ bool rd__crack_reduce_selftest(void)
         return false;
     }
     static const CrCase cases[2] = {
-        {"pixel", 2366, 1080, 2366, 1080, 842, 448, 2.812f, 2.411f, 2.812f, 2.411f, 1, 0},
-        {"4.75 into 2x", 1520, 1064, 640, 448, 320, 224, 4.75f, 4.75f, 2.0f, 2.0f, 0, 1},
+        {"pixel (2366x1080, 1:1)", 2366, 1080, 2366, 1080, 842, 448, 2.812f, 2.411f, 2.812f, 2.411f,
+         1, 0},
+        {"4.75 into 2x (640x448)", 1520, 1064, 640, 448, 320, 224, 4.75f, 4.75f, 2.0f, 2.0f, 0, 1},
     };
+    /* each case judged on its own: it ran, the CPU's fill changed texels,
+     * both pictures were drawn, and every pixel within the case's levels */
     const bool sabotage = s_cr.env == 2;
-    CrRun o;
-    memset(&o, 0, sizeof(o));
-    uint32_t badCase = 0;
-    for (uint32_t i = 0; i < 2u && !o.why && o.bad < 0; i++) {
-        badCase = i;
+    uint64_t texels = 0, cracks = 0, moved = 0;
+    int verdict = 1;
+    for (uint32_t i = 0; i < 2u && verdict == 1; i++) {
+        CrRun o;
         crRun(&cases[i], sabotage, &o);
+        verdict = rd__crack_reduce_judge(&o, cases[i].name, cases[i].tw, sabotage, s_cr.words,
+                                         sizeof(s_cr.words));
+        texels += o.texels;
+        cracks += o.cracks;
+        moved += o.moved;
     }
-    if (!o.why && o.bad < 0 && o.cracks == 0) {
-        o.why = "its depth held no crack";
-    }
-    if (!o.why && o.bad < 0) {
+    if (verdict == 1) {
         s_cr.test = 1;
         snprintf(s_cr.words, sizeof(s_cr.words),
-                 "passed: %llu pixels over %llu crack texels the CPU filled, the Pixel's 1:1 the "
-                 "same bytes, 4.75 into 2x within one level",
-                 (unsigned long long)o.texels, (unsigned long long)o.cracks);
-    } else if (o.why) {
-        snprintf(s_cr.words, sizeof(s_cr.words), "not run: %s, case %s", o.why,
-                 cases[badCase].name);
-    } else {
-        const CrCase *c = &cases[badCase];
-        snprintf(s_cr.words, sizeof(s_cr.words),
-                 "failed at pixel %d (%u, %u) of case %s: %02X%02X%02X%02X for "
-                 "%02X%02X%02X%02X%s",
-                 o.bad, (uint32_t)o.bad % c->tw, (uint32_t)o.bad / c->tw, c->name, o.got[0],
-                 o.got[1], o.got[2], o.got[3], o.want[0], o.want[1], o.want[2], o.want[3],
-                 sabotage ? " (ICO_RD_CRACK_REDUCE=sabotage)" : "");
+                 "passed: %llu pixels over %llu crack texels the CPU found (%llu changed by its "
+                 "fill), the Pixel's 1:1 the same bytes, 4.75 into 2x within one level",
+                 (unsigned long long)texels, (unsigned long long)cracks, (unsigned long long)moved);
     }
     rd__log("crack reduce: self-test: %s", s_cr.words);
     stateNote();

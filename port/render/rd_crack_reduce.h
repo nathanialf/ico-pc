@@ -64,8 +64,12 @@
  * sprite_reduce_ps over the source the CPU filled (rd__crack_reduce_cpu_at,
  * crack_test.hlsli in C); 1:1 byte for byte, the scaled case within one
  * level (the filter's own weights against the shader's 256ths).  Any other
- * difference keeps today's fill for the run.  =sabotage gives the entry a
- * reach of 0 (no crack found): it must refuse.
+ * difference keeps today's fill for the run, and so does a case that
+ * compares nothing: no crack texel or none its fill changed on the CPU, or
+ * either picture read back all zero (a draw that did not happen).  The
+ * refusal names the case and, for a pixel apart, its two values (the CPU
+ * test covers the words: rd__crack_reduce_compare, rd__crack_reduce_judge).
+ * =sabotage gives the entry a reach of 0 (no crack found): it must refuse.
  *
  * Switch: ICO_RD_CRACK_REDUCE=0|1|sabotage (the tests' word, no config
  * key) over RD_CRACK_REDUCE_DEFAULT: on in a release candidate
@@ -171,6 +175,28 @@ void rd__crack_reduce_counts(uint64_t *taken, uint64_t *seen, int *lastWhy);
  * major): true and the texel it takes, else false (from = p) */
 bool rd__crack_reduce_cpu_at(const float *z, int w, int h, int x, int y, int rx, int ry,
                              float share, int *fx, int *fy);
+
+/* one self-test case's outcome (rd__crack_reduce_selftest; pure parts here
+ * for the CPU test): why it did not run (NULL: it ran), the first pixel more
+ * than the case's levels apart (-1: none) and its two values, the crack
+ * texels the CPU found, the texels its fill changed and the pixels of each
+ * picture with any channel not zero (0: that draw did not happen) */
+typedef struct RdCrRun {
+    const char *why;
+    int bad;
+    uint8_t got[4], want[4];
+    uint64_t texels, cracks, moved, drawnWant, drawnGot;
+} RdCrRun;
+
+/* want and got (w x h RGBA8, their row pitches in bytes) compared: o's bad,
+ * got, want, drawnWant and drawnGot set (the rest kept) */
+void rd__crack_reduce_compare(const uint8_t *want, uint32_t wantPitch, const uint8_t *got,
+                              uint32_t gotPitch, uint32_t w, uint32_t h, int tol, RdCrRun *o);
+/* a case's verdict: 1 passed (words untouched), else 2 and the words of the
+ * refusal (a case not run, the reference's or the drawn picture's emptiness,
+ * or the first pixel apart with its two different values) */
+int rd__crack_reduce_judge(const RdCrRun *o, const char *name, uint32_t tw, bool sabotage,
+                           char *words, size_t n);
 
 #ifdef __cplusplus
 }

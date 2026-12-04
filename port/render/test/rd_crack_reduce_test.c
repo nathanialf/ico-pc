@@ -4,7 +4,10 @@
  *
  * The pure parts: the switch's words; the classes of the commands after the
  * fill's place (rd__crack_reduce_class) for each draw form; crack_at in C
- * (rd__crack_reduce_cpu_at) on a run of each length and a slit.
+ * (rd__crack_reduce_cpu_at) on a run of each length and a slit; the
+ * self-test's report (rd__crack_reduce_compare, rd__crack_reduce_judge):
+ * empty pictures and a reference with no crack refused, a pixel apart named
+ * with its place, its case and both of its values.
  *
  * The host A/B: frames built here (the repository's own inputs, no dump) at
  * GS 64 x 48, SCENE at scale s: a clear, two flat triangles sharing a
@@ -456,9 +459,79 @@ static void pure(void)
     CHECK(rd__crack_reduce_class(&c, &st, scene, false) == RD_CR_CLASS_NONE, "a NOP");
 }
 
+/* the self-test's report: the compare and the verdict's words (a phone's
+ * first run printed "failed at pixel 0 ... 00000000 for 00000000": the
+ * cases never ran and nothing guarded an empty comparison) */
+static void report(void)
+{
+    enum { W = 4, H = 3, P = W * 4 + 8 };
+
+    uint8_t want[P * H], got[P * H];
+    char words[240];
+    memset(want, 0, sizeof(want));
+    memset(got, 0, sizeof(got));
+    RdCrRun o;
+    memset(&o, 0, sizeof(o));
+    o.texels = W * H;
+    o.cracks = 5;
+    o.moved = 4;
+    /* nothing drawn on either side: refused, never "the same" */
+    rd__crack_reduce_compare(want, P, got, P, W, H, 0, &o);
+    CHECK(o.bad < 0 && o.drawnWant == 0 && o.drawnGot == 0, "empty pictures: no pixel apart");
+    CHECK(rd__crack_reduce_judge(&o, "pixel (4x3, 1:1)", W, false, words, sizeof(words)) == 2 &&
+              strstr(words, "all zero") && strstr(words, "case pixel (4x3, 1:1)"),
+          "empty pictures refused: %s", words);
+    /* the reference drawn, the entry's picture not */
+    for (int y = 0; y < H; y++) {
+        for (int x = 0; x < W * 4; x++) {
+            want[y * P + x] = (uint8_t)(17 + y * 31 + x);
+        }
+    }
+    rd__crack_reduce_compare(want, P, got, P, W, H, 1, &o);
+    CHECK(o.drawnWant == W * H && o.drawnGot == 0 && o.bad == 0, "an undrawn entry");
+    CHECK(rd__crack_reduce_judge(&o, "c", W, false, words, sizeof(words)) == 2 &&
+              strstr(words, "all zero"),
+          "an undrawn entry refused: %s", words);
+    /* both drawn, one channel of pixel (2, 1) apart by 2 (the sabotage's form) */
+    memcpy(got, want, sizeof(got));
+    got[1 * P + 2 * 4 + 1] = (uint8_t)(want[1 * P + 2 * 4 + 1] + 2);
+    rd__crack_reduce_compare(want, P, got, P, W, H, 1, &o);
+    CHECK(o.bad == 1 * W + 2 && o.drawnGot == W * H, "the first pixel apart: %d", o.bad);
+    CHECK(memcmp(o.got, o.want, 4) != 0, "the two values printed differ");
+    CHECK(rd__crack_reduce_judge(&o, "c", W, true, words, sizeof(words)) == 2 &&
+              strstr(words, "failed at pixel 6 (2, 1) of case c") && strstr(words, "=sabotage"),
+          "a pixel apart refused with its place: %s", words);
+    char a[9], b[9];
+    snprintf(a, sizeof(a), "%02X%02X%02X%02X", o.got[0], o.got[1], o.got[2], o.got[3]);
+    snprintf(b, sizeof(b), "%02X%02X%02X%02X", o.want[0], o.want[1], o.want[2], o.want[3]);
+    CHECK(strcmp(a, b) != 0 && strstr(words, a) && strstr(words, b), "both values in the words: %s",
+          words);
+    /* within the levels: passed; the words untouched */
+    rd__crack_reduce_compare(want, P, got, P, W, H, 2, &o);
+    words[0] = '\0';
+    CHECK(o.bad < 0 && rd__crack_reduce_judge(&o, "c", W, false, words, sizeof(words)) == 1 &&
+              !words[0],
+          "within the levels: passed");
+    /* a reference that compares nothing */
+    o.cracks = 0;
+    CHECK(rd__crack_reduce_judge(&o, "c", W, false, words, sizeof(words)) == 2 &&
+              strstr(words, "compares nothing"),
+          "no crack texel refused: %s", words);
+    o.cracks = 5;
+    o.moved = 0;
+    CHECK(rd__crack_reduce_judge(&o, "c", W, false, words, sizeof(words)) == 2,
+          "no texel changed refused");
+    o.moved = 4;
+    o.why = "no command list";
+    CHECK(rd__crack_reduce_judge(&o, "c", W, false, words, sizeof(words)) == 2 &&
+              strstr(words, "not run: no command list, case c"),
+          "not run: %s", words);
+}
+
 int main(void)
 {
     pure();
+    report();
     hostAb();
     if (failures) {
         printf("rd_crack_reduce: %d failures\n", failures);
