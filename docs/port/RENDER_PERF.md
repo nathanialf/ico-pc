@@ -1671,7 +1671,9 @@ destinations, and compares every byte: 3042 x 1440 from 408 x 256, 2366 x 1080 f
 and 2x, five FIX and DrawCB forms each. It is on where that and the module's own self-test pass.
 
 **Switch and lines.** `RD_SOFT_HW_DEFAULT` 1; the tests' `ICO_RD_SOFT_HW=0`, `1` and `sabotage`
-(the twin's arm given FBA in its first band). No setting. The rc bench's exact row `the
+(the twin's arm given FBA in its first band). No setting. The host A/B's `nofold` setting (the
+fades fold off, the tail's dead depth off) draws the bars on `fx-lightning-0300` and
+`fx-boot-0400` (`flat_hw_ext`). The rc bench's exact row `the
 softening's composite by sprite_ps (not the lean entry)` prices it.
 
 ```
@@ -1717,9 +1719,34 @@ its pass's key, as the softening composite's. A start-up self-test (`rd__flat_hw
 five untextured forms both ways through the planner's passes for each on the device over random
 destinations and compares every byte: the dim (black at As 76, LERP As), LERP As with PABE and the
 corners' colours apart (As across and above 0x80), LERP FIX 0x30 with FBA, the premultiplied add
-`Cs As + Cd`, and no blend with the alpha test GREATER 0x40; at 3040 x 1440, 2366 x 1080 and 2x.
+`Cs As + Cd`, and no blend with the alpha test GREATER 0x40 (and the second form's two, below); at
+3040 x 1440, 2366 x 1080 and 2x.
 It is on where that passes. The draw draws over every column and row of SCENE as before: the
 pass, its loads and stores and the softening's composites are as they were.
+
+**The second form: a Z write, a part mask.** Two of list 11's full-picture untextured sprites were
+still drawn by `sprite_ps` (11,558 SPIR-V words, 4 loops) on the Pixel 4 XL's boat frames, both
+refused as "not a key of the form": the letterbox's two bars (`rd_fades_fold.c`: black, ALPHA 0x64
+at FIX = the bars' level, Z write on; with ZTST ALWAYS, and at FIX 0x80 the alpha plan turns the
+blend off), 1.13 M pixels a frame where the fades fold does not take them, and a LERP As sprite
+over the whole picture at As 0, whose blend the alpha plan (`rd_alpha_plan.c` `blendRule`) turns
+into the colour mask A alone where the blend state is dynamic, 4.38 M pixels. (That the second is
+at As 0 is read from the gate and the alpha plan, not from a logged vertex.) Neither module writes
+depth (no `SV_Depth`, no early-depth attribute in these builds) and neither discards under ATST
+ALWAYS, so with Z ALWAYS the depth write and the colour mask, fixed-function state the twin keeps,
+store the same values: `rd__flat_hw_key_form` takes them as a second form (the first form's fields
+with the Z write and the mask free; another depth test, the alpha test, a stencil, DATE, AA1, MSAA,
+an AFAIL split, another primitive, format, build or destination read still refused, "not a key of
+the form"). The untextured straight-line entries (`sprite_straight_flat_ps`, whose self-test draws
+the first form alone) leave the second form on `sprite_flat_ps`. The self-test draws two bands
+more: LERP As at As 0 through the alpha plan, and the bars' form (LERP FIX 0x80, Z write on) over a
+D32F_S8 depth cleared to 0.25 in a pass of its own, the corners' Z apart, its depth read back and
+compared too where the device reads depth back. Its own rc bench row, `list 11's depth-writing and
+alpha-only full-picture sprites (the letterbox's bars) by sprite_ps (not the flat entry)`, offered
+on a frame with an action in list 11 where the entry is on, keeps the second form on `sprite_ps`
+(the kept reason `a depth-writing or part-mask form kept on sprite_ps (the bench's variant)`). In
+a release candidate the tail's dead depth (`rd_tail_depth.c`, on there) can turn the bars' Z write
+off as dead, so the bars are then the first form and the row prices the As 0 sprite alone.
 
 **Switch and lines.** `RD_FLAT_HW_DEFAULT` 1, every device and backend where the module is made,
 off on the loss ladder's rung (`ICO_LOSS_ROW`); the tests' `ICO_RD_FLAT_HW=0`, `1` and `sabotage`
@@ -1728,11 +1755,11 @@ sprites (the fog's offset, the pause dim) by sprite_ps (not their own entry)`, o
 with the fog or an action in list 11, prices it.
 
 ```
-rd: flat: untextured screen draws (the pause menu's dim) by their own entry (sprite_flat_ps, sprite_ps's untextured path alone): on (the build's default; self-test passed: N texels the same at 3040x1440, 2366x1080 and 2x, five untextured forms each)
+rd: flat: untextured screen draws (the pause menu's dim) by their own entry (sprite_flat_ps, sprite_ps's untextured path alone): on (the build's default; self-test passed: N texels the same at 3040x1440, 2366x1080 and 2x, seven untextured forms each, the bars' depth too)
 rd: flat: an untextured screen draw drawn by sprite_flat_ps, frame F (command C; reported once)
 rd: flat: an untextured screen draw kept sprite_ps: <why> (frame F, command C; reported once for this reason)
 window: flat: T untextured screen draws by sprite_flat_ps of S, K kept on sprite_ps (counts by why)
-<dump>: stats: flat hw on (self-test passed: ...): 1 untextured screen draws by sprite_flat_ps of 1; the run: 1 of 1
+<dump>: stats: flat hw on (self-test passed: ...): 3 untextured screen draws by sprite_flat_ps of 3, 2 of them with a Z write or a part mask; the run: 3 of 3
 ```
 
 Tests: `rd_flat_hw` (CPU), `rd_flat_hw_ab` and `rd_flat_hw_sabotage`

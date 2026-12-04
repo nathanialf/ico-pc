@@ -311,6 +311,8 @@ enum {
                              the other way; priced (within its gate, not the same bytes) */
     RD_BENCH_S_FLAT_HW,      /* untextured screen draws (the pause menu's dim) by their own entry
                              (rd_flat_hw.c), the other way, exact */
+    RD_BENCH_S_FLAT_EXT,     /* the flat entry's depth-writing and part-mask forms (the letterbox's
+                                bars, an As 0 sprite: rd_flat_hw.c) by sprite_ps; exact */
     RD_BENCH_S_MASK_SPEC,    /* the glow's mask by its own entry (rd_mask_spec.c), the other
                              way, exact */
     RD_BENCH_S_A1X_HW,       /* screen draws above 1x (the softening's SCENE into AA0) by their

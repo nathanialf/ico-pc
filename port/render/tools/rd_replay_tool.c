@@ -3972,9 +3972,11 @@ int main(int argc, char **argv)
             rd__flat_hw_replay(&rt, &rs);
             (void)rd__flat_hw_test_state(&qtw);
             printf("%s: stats: flat hw %s (self-test %s): %u untextured screen draws by "
-                   "sprite_flat_ps of %u; the run: %llu of %llu%s%s\n",
-                   dump, rd__flat_hw_on() ? "on" : "off", qtw, rt, rs, (unsigned long long)qt,
-                   (unsigned long long)qs, qt < qs ? ", last kept on sprite_ps: " : "",
+                   "sprite_flat_ps of %u, %u of them with a Z write or a part mask; the run: "
+                   "%llu of %llu%s%s\n",
+                   dump, rd__flat_hw_on() ? "on" : "off", qtw, rt, rs, rd__flat_hw_replay_ext(),
+                   (unsigned long long)qt, (unsigned long long)qs,
+                   qt < qs ? ", last kept on sprite_ps: " : "",
                    qt < qs ? rd__flat_hw_why_text(qw) : "");
         }
         /* the glow's mask by its own entry (rd_mask_spec.c) */

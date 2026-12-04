@@ -1,14 +1,16 @@
 # rd_flat_hw_ab and rd_flat_hw_sabotage (port/render/test/rd_flat_hw_ab.cmake): untextured screen
 # draws by sprite_flat_ps against sprite_ps.  A name a line; a QUANTITY OP VALUE word declares
 # what the fixture shows at the Pixel 4 XL's setting (rd_fixture_list_props.cmake).  Each fixture
-# here is a paused picture: list 11 draws the pause menu's dim (a sprite over the whole frame,
+# here but the last two is a paused picture: list 11 draws the pause menu's dim (a sprite over the whole frame,
 # untextured, black at As 76 through LERP As), then the menu's words (small textured sprites, left
 # on sprite_ps), then the brightness step the fades fold takes into the reduction.  The committed
 # fixtures with the dim at As 76: these, fx-mali-17008, fx-datecut-6100, fx-drops-mali,
 # fx-pattern-mali-frame and fx-scene-gate102 (the same frames' commands).  In play the dim is at
-# As 0 and list 11 is the fades fold's alone (no draw).  Every fixture here also draws the fog's
+# As 0 and list 11 is the fades fold's alone (no draw).  Every paused fixture here also draws the fog's
 # offset in list 4 (ZFog.c fog_DrawFog: one untextured sprite over the whole frame in the stage's
-# fog colour, LERP As), and fx-phone-4657 is a play frame that draws only that one.
+# fog colour, LERP As), and fx-phone-4657 is a play frame that draws only that one.  The last two,
+# fx-lightning-0300 and fx-boot-0400, are not paused: their list 11 ends in the letterbox's bars
+# (Z write on), drawn with the fades fold off (the nofold setting, flat_hw_ext).
 #
 # issue 164's Mali-G52 frame: the settings over a paused room (912x512 GS)
 fx-mobile-164 flat_hw_seen>=1 flat_hw_taken>=1
@@ -18,3 +20,8 @@ fx-mali-frame flat_hw_seen>=1 flat_hw_taken>=1
 fx-gate-102 flat_hw_seen>=1 flat_hw_taken>=1
 # the PowerVR phone's F12 frame of 2026-10-28 in play (848x448 GS): the fog's offset alone
 fx-phone-4657 flat_hw_seen>=1 flat_hw_taken>=1
+# the lightning frame (4:3): list 11's letterbox bars at FIX 0x80 with their Z write (the second
+# form: unblended by the alpha plan), drawn at nofold
+fx-lightning-0300 flat_hw_seen>=1 flat_hw_taken>=1 flat_hw_ext>=1
+# the boot frame (4:3): the bars at FIX 105 (LERP FIX) with their Z write, drawn at nofold
+fx-boot-0400 flat_hw_seen>=1 flat_hw_taken>=1 flat_hw_ext>=1

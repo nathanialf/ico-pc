@@ -499,6 +499,9 @@ static void switchesRestore(void)
     if (s_sw.set[RD_BENCH_S_FLAT_HW]) {
         rd__flat_hw_force(-1);
     }
+    if (s_sw.set[RD_BENCH_S_FLAT_EXT]) {
+        rd__flat_hw_ext_force(-1);
+    }
     if (s_sw.set[RD_BENCH_S_MASK_SPEC]) {
         rd__mask_spec_force(-1);
     }
@@ -886,6 +889,9 @@ static void switchSetHere(int sw)
         break;
     case RD_BENCH_S_FLAT_HW:
         rd__flat_hw_force(rd__flat_hw_on() ? 0 : 1);
+        break;
+    case RD_BENCH_S_FLAT_EXT:
+        rd__flat_hw_ext_force(0);
         break;
     case RD_BENCH_S_MASK_SPEC:
         rd__mask_spec_force(rd__mask_spec_on() ? 0 : 1);
@@ -2196,6 +2202,16 @@ int rd_bench_candidates(const RdBenchFrame *b, RdBenchVariant *out, int max)
                               : "untextured sprites (the fog's offset, the pause dim) by their "
                                 "own entry (sprite_flat_ps)",
              RD_BENCH_S_FLAT_HW, 1);
+    }
+    /* list 11's depth-writing and part-mask full-picture sprites (the
+     * letterbox's bars under a Z write, a LERP As sprite at As 0 whose
+     * colour mask is A alone) by sprite_ps, where the flat entry draws
+     * them: exact (rd_flat_hw.c's second form) */
+    if (b->listActions[11] && rd__flat_hw_on() && rd__flat_hw_ext_on()) {
+        cand(out, max, &n,
+             ("list 11's depth-writing and alpha-only full-picture sprites (the letterbox's "
+              "bars) by sprite_ps (not the flat entry)"),
+             RD_BENCH_S_FLAT_EXT, 1);
     }
     /* the glow's paste, its mask and the constant fold by their
      * straight-line entries the other way, each where its self-test passed

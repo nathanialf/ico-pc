@@ -478,6 +478,12 @@ RhiPipeline rd__sstr_turn(RhiPipeline p, const RdPipeKeyInt *k, int turn)
     if (!s_ss.nQ || !p.id || !k || k->fs != RD_FS_SPRITE || turn < 1 || turn > 3) {
         return p;
     }
+    /* the untextured cases' self-test draws rd_soft_hw.h's form alone: the
+       flat entry's second form (a Z write, a part mask: rd_flat_hw.c) stays
+       on sprite_flat_ps, whose self-test draws it */
+    if (turn == 3 && !rd__soft_hw_key_ok(k)) {
+        return p;
+    }
     int c = -2;
     bool mixed = false;
     uint32_t hits = 0;

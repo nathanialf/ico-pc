@@ -86,6 +86,8 @@ set(_rdfx_q_soft_hw_taken "soft hw on \\(self-test [^)]*\\): ([0-9]+) softening 
 # greedily within the line)
 set(_rdfx_q_flat_hw_seen "untextured screen draws by sprite_flat_ps of ([0-9]+)")
 set(_rdfx_q_flat_hw_taken "flat hw on \\(self-test [^\n]*\\): ([0-9]+) untextured screen draws")
+# and of them its second form (a Z write under Z ALWAYS, or a part colour mask: the letterbox's bars)
+set(_rdfx_q_flat_hw_ext "sprite_flat_ps of [0-9]+, ([0-9]+) of them with a Z write or a part mask")
 # the glow's mask by its own entry (the self-test's words greedily within the line)
 set(_rdfx_q_mask_spec_seen "glow masks by fx_mask_ps of ([0-9]+)")
 set(_rdfx_q_mask_spec_taken "mask spec on \\(self-test [^\n]*\\): ([0-9]+) glow masks")

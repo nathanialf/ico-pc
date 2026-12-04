@@ -10,7 +10,11 @@
 #   desk2x  Enhanced 2x at 4:3, full height, lavapipe's own class;
 #   nodual  the Pixel 4 XL's setting with no dual-source blending (ICO_VK_FAKE_NO_DUAL=1: the
 #           _nodual entry through the two-pass blend's passes, the dim a colour pass and an alpha
-#           pass, each a draw seen and taken).
+#           pass, each a draw seen and taken);
+#   nofold  the Pixel 4 XL's setting with the fades fold off (ICO_RD_FADES_FOLD=0: list 11's last
+#           sprites drawn, the letterbox's bars among them, unblended at FIX 0x80 or LERP FIX
+#           below it, each with its Z write: the flat entry's second form, flat_hw_ext; the tail's
+#           dead depth off, ICO_RD_TAIL_DEPTH=0, as a release draws it).
 # With -DSABOTAGE=1 (rd_flat_hw_sabotage) the Pixel 4 XL's setting and nodual: the self-test
 # itself catches the sabotage (FBA on its twin arm's first band: every stored alpha differs in the
 # readback), so arm 1 is off for the run with "failed at texel" and the replay's targets are arm
@@ -24,9 +28,9 @@
 #   - sabotage: arm 1 "off" with its self-test failed and 0 draws by it;
 #   - the path ran: at the Pixel 4 XL's setting arm 1 shows the untextured draws the fixture
 #     declares (flat_hw_seen) and, without the sabotage, the ones by sprite_flat_ps
-#     (flat_hw_taken); a fixture no setting ran fails;
+#     (flat_hw_taken); at nofold the second form's (flat_hw_ext); a fixture no setting ran fails;
 # and over the list, at least one untextured draw seen at every setting and, without the
-# sabotage, drawn by sprite_flat_ps.
+# sabotage, drawn by sprite_flat_ps, and at nofold at least one of the second form.
 # No device: SKIP (77).
 # -DTOOL=<rd_replay_tool> -DFIXTURE_TOOL=<rd_fixture_tool> -DFIXTURES=<the fixtures'
 # folder> -DFIXTURE_HELPERS=<rd_fixture_helpers.cmake> -DLIST=<the list> -DOUT=<a folder>
@@ -46,10 +50,14 @@ set(env_p4xl ICO_VK_FAKE_LIMITS=moltenvk)
 set(env_orig "")
 set(env_desk2x "")
 set(env_nodual ICO_VK_FAKE_LIMITS=moltenvk ICO_VK_FAKE_NO_DUAL=1)
+set(args_nofold ${args_p4xl})
+# (the tail's dead depth off: an rc build's default would turn the bars' Z write off as dead,
+# rd_tail_depth.c, so the key would be the first form; a release keeps the write)
+set(env_nofold ICO_VK_FAKE_LIMITS=moltenvk ICO_RD_FADES_FOLD=0 ICO_RD_TAIL_DEPTH=0)
 if(SABOTAGE)
   set(settings p4xl nodual)
 else()
-  set(settings p4xl orig desk2x nodual)
+  set(settings p4xl orig desk2x nodual nofold)
 endif()
 set(needSeen ${settings})
 set(arm0 ICO_RD_FLAT_HW=0)
@@ -61,11 +69,12 @@ endif()
 
 # (the output's semicolons read as commas: the list separator replaced)
 # (the self-test's words greedily within the line: a failure's words name a case, no bracket)
-set(specRe "stats: flat hw (on|off) \\(self-test ([^\n]*)\\): ([0-9]+) untextured screen draws by sprite_flat_ps of ([0-9]+)[;,]")
+set(specRe "stats: flat hw (on|off) \\(self-test ([^\n]*)\\): ([0-9]+) untextured screen draws by sprite_flat_ps of ([0-9]+), ([0-9]+) of them with a Z write or a part mask[;,]")
 set(drawsRe "stats: ([0-9]+) draws, ([0-9]+) passes")
 foreach(s IN LISTS settings)
   set(seen_${s} 0)
   set(taken_${s} 0)
+  set(ext_${s} 0)
 endforeach()
 
 foreach(index IN LISTS names)
@@ -103,6 +112,7 @@ foreach(index IN LISTS names)
       set(test_${arm} "${CMAKE_MATCH_2}")
       set(taken_${arm} "${CMAKE_MATCH_3}")
       set(seen_${arm} "${CMAKE_MATCH_4}")
+      set(ext_${arm} "${CMAKE_MATCH_5}")
       set(out_${arm} "${out}")
       set(draws_${arm} -1)
       set(passes_${arm} -1)
@@ -123,8 +133,16 @@ foreach(index IN LISTS names)
         rd_fixture_require(${index} "${out_1}" flat_hw_seen flat_hw_taken)
       endif()
     endif()
+    if(s STREQUAL "nofold")
+      # (flat_hw_seen beside it: every fixture declares one of the two)
+      rd_fixture_require(${index} "${out_1}" flat_hw_seen flat_hw_ext)
+    endif()
     set(checked TRUE)
     # the words and the counts
+    if(NOT ext_0 EQUAL 0 OR ext_1 GREATER taken_1)
+      message(SEND_ERROR "${tag}: second-form draws ${ext_0}/${ext_1} (arm 0 none, arm 1 at most its ${taken_1})")
+      math(EXPR failures "${failures} + 1")
+    endif()
     if(NOT word_0 STREQUAL "off" OR NOT taken_0 EQUAL 0)
       message(SEND_ERROR "${tag}: arm 0 (${arm0}) says ${word_0} with ${taken_0} untextured screen draws by sprite_flat_ps")
       math(EXPR failures "${failures} + 1")
@@ -150,6 +168,7 @@ foreach(index IN LISTS names)
     endif()
     math(EXPR seen_${s} "${seen_${s}} + ${seen_1}")
     math(EXPR taken_${s} "${taken_${s}} + ${taken_1}")
+    math(EXPR ext_${s} "${ext_${s}} + ${ext_1}")
     # every target byte for byte
     set(d0 "${OUT}/${index}-${s}-0")
     set(d1 "${OUT}/${index}-${s}-1")
@@ -188,6 +207,10 @@ foreach(s IN LISTS needSeen)
   endif()
   if(NOT SABOTAGE AND taken_${s} EQUAL 0)
     message(SEND_ERROR "${s}: no untextured screen draw drawn by sprite_flat_ps over the list")
+    math(EXPR failures "${failures} + 1")
+  endif()
+  if(s STREQUAL "nofold" AND ext_${s} EQUAL 0)
+    message(SEND_ERROR "nofold: no draw of the second form (a Z write or a part mask) over the list")
     math(EXPR failures "${failures} + 1")
   endif()
 endforeach()

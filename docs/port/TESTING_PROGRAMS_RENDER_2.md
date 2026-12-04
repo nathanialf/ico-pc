@@ -357,17 +357,20 @@ tests, from `rd_store_plan_test.c` to `rd_glow_light_ab.cmake`. The entries read
   refuses (`failed at texel`), arm 1 off with the same bytes.
 - `rd_flat_hw_test.c` (`rd_flat_hw`; `rd_flat_hw.cmake`): an untextured screen draw by its own
   entry's pure parts: the key's form taken (a LERP blend, none, a depth neither tested nor written,
-  the two-pass blend's colour and alpha passes) and each field that refuses it; a textured DrawCB
+  the two-pass blend's colour and alpha passes), the second form (a Z write under Z ALWAYS, any
+  colour mask) and each field that refuses either (another depth test, the alpha test, ...); a textured DrawCB
   and each held flag refused, the run-time words free; the twin; the start-up set's twins (the
   blended and the unblended key with a stand-in module, the blended key's pair and the unblended
   key's pass without dual-source blending, none for another key); the note (a textured draw not
   seen, an untextured one kept for want of the module, off on the loss ladder's rung, by the
-  switch's 0 and by the bench's force), the unnoted bind untouched; `ICO_RD_FLAT_HW`'s words.
+  switch's 0 and by the bench's force; the second form by the bench's variant, the first not), the
+  unnoted bind untouched; `ICO_RD_FLAT_HW`'s words, every reason's text.
 - `rd_flat_hw_ab.cmake` (`rd_flat_hw_ab`, `rd_flat_hw_sabotage`; `rd_flat_hw.cmake`): the paused
   fixtures of `test/fixtures/lists/flat_hw.txt`, `ICO_RD_FLAT_HW=0` against `=1`, at the Pixel 4
-  XL's Enhanced window, Original 1x, Enhanced 2x and without dual-source blending: every PNG the
-  same bytes, the same draws and passes, arm 1 on with at least one untextured draw by
-  `sprite_flat_ps` and none more than seen; the path ran (`flat_hw_seen`, `flat_hw_taken`);
+  XL's Enhanced window, Original 1x, Enhanced 2x, without dual-source blending and with the fades
+  fold off (`nofold`: the letterbox's bars drawn with their Z write): every PNG the same bytes, the
+  same draws and passes, arm 1 on with at least one untextured draw by `sprite_flat_ps` and none
+  more than seen; the path ran (`flat_hw_seen`, `flat_hw_taken`, at `nofold` `flat_hw_ext`);
   `_sabotage` at the Pixel 4 XL's setting with and without dual-source blending: the self-test
   refuses (`failed at texel`), arm 1 off with the same bytes.
 - `rd_mask_spec_test.c` (`rd_mask_spec`; `rd_mask_spec.cmake`): the glow's mask by its own
