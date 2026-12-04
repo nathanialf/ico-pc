@@ -1336,7 +1336,14 @@ void rhi_shutdown(void)
         SDL_DestroyWindow(g_gl.ownWindow);
     }
     if (g_gl.ownVideo) {
-        SDL_QuitSubSystem(SDL_INIT_VIDEO);
+        /* not under a compile thread left inside the driver (gl_compile.c:
+           video's quit unloads the library and closes the display it uses) */
+        if (rhi_gl_left_in_driver(NULL, NULL) > 0) {
+            GL_LOG_DIRECT("SDL's video, started for the device, left to the process's end (a "
+                          "compile thread is still inside the driver)");
+        } else {
+            SDL_QuitSubSystem(SDL_INIT_VIDEO);
+        }
     }
     s_debugErrors = g_gl.debugErrors; /* readable after shutdown, for tests */
     memset(&g_gl, 0, sizeof(g_gl));

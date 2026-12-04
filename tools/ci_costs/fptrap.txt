@@ -1291,6 +1291,8 @@ rhi_driver_version 0.00
 rhi_gl 0.26
 rhi_gl_compile_hold_blocked 14.00  # estimate: 3 s to the limit, the 8 s hold's end, the reap and a second start (not yet run)
 rhi_gl_compile_hold_busy 8.00  # estimate: 7 s held on the CPU plus the start (not yet run)
+rhi_gl_compile_hold_later 14.00  # measured 13.6 s standalone (gcc, address sanitizer, xvfb-run, llvmpipe): two starts, 3 s to each limit, the 7 s and 6 s holds' ends and their reaps
+rhi_gl_compile_hold_others 10.00  # measured 9.4 s standalone (gcc, address sanitizer, xvfb-run, llvmpipe): 3 s to the limit, the 9 s busy hold waited for at the end, the reap
 rhi_gl_compute 0.05
 rhi_gl_cpu_clock 0.50  # estimate: 0.45 s local (standalone gcc build; the spinning and sleeping threads' 0.3 s each), not yet in CI
 rhi_gl_gl42 1.09

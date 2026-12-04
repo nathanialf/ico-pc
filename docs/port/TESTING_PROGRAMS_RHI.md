@@ -247,9 +247,10 @@ the suites per backend are [TESTING.md](TESTING.md)'s.
   (`rhi_gl_glsl`).
 - `rhi_gl_cpu_clock_test.c`: the OpenGL compile limit's progress rule
   (`port/rhi/gl/gl_cpu_clock.c`, [RHI_GL_COMPILES.md](RHI_GL_COMPILES.md)) on made-up clocks: a compile on the
-  CPU never given up on, a blocked one given up on at the limit, a driver's own threads at 0.9 of
-  a core counted as progress and sound at 0.1 not, the waiting thread's own CPU not counted, a
-  stall after 5 s of work given up on at about 20 s, no clocks the wall time; then the real
+  CPU never given up on, a blocked one given up on at the limit, also while the process's other
+  threads use 0.9 of a core (the other compile thread, the game) or 0.1 (the sound) and while the
+  waiting thread itself is busy, a stall after 5 s of work given up on at about 20 s, no thread
+  clock (the other threads at a full core) and no clocks the wall time; then the real
   clocks of a spinning and a sleeping thread (`rhi_gl_cpu_clock`).
 - `rhi_gl_compile_hold_test.c`: OpenGL's compile thread on a real window with the wait hooks set
   (the limit 3 s) and `ICO_GL_COMPILE_TEST_HOLD` holding one compile
@@ -257,7 +258,15 @@ the suites per backend are [TESTING.md](TESTING.md)'s.
   compile thread's CPU, no `no progress` line (`rhi_gl_compile_hold_busy`); blocked, 8 s asleep,
   given up on after 3 s with the stalled hook called, then after `rhi_shutdown` the window's pump
   (`rhi_release_leftovers`) until the abandoned compile returns and its thread is reaped (context,
-  own window, library load), then OpenGL again on the same window (`rhi_gl_compile_hold_blocked`).
+  own window, library load), then OpenGL again on the same window (`rhi_gl_compile_hold_blocked`);
+  the after-the-start queue: a module made through a pipeline, one queued behind a module held 7 s
+  asleep given up on after 3 s, then the held one's pipeline failing with the "left inside the
+  driver" line (its job the left thread's, never freed under it: a free there is a
+  heap-use-after-free under the address sanitizer when the driver returns),
+  `rhi_left_in_driver` 1 while it is held and 0 after the reap, then OpenGL again and a module
+  held 6 s asleep given up on after 3 s while a thread of the test spins on a core
+  (`rhi_gl_compile_hold_later`); a start-up compile held 8 s asleep given up on after 3 s while the
+  after-the-start thread spends 9 s on the CPU (`rhi_gl_compile_hold_others`).
   Under `xvfb-run` with SDL's x11 driver where it is found at configure time (a skip there is a
   failure), else SDL's offscreen driver; the backend's lines go to a log file in the build folder
   that the test reads back.
