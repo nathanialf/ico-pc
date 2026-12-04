@@ -2715,6 +2715,12 @@ void rd__present_record(RhiCommandList cl)
         if (!fromScene) {
             (void)rd__present_scene_draw(cl, why ? why : RD_PS_WHY_DEVICE);
         }
+    } else {
+        /* a debt whose SCENE or DISPLAY was made again outside a replay:
+         * the draw drops it, and for a remade SCENE says DISPLAY holds an
+         * older picture and turns the path off (rd_present_scene.c
+         * rd__present_scene_draw), instead of presenting it unsaid */
+        (void)rd__present_scene_draw(cl, RD_PS_WHY_READBACK);
     }
 
 #if ICO_DIAG179
