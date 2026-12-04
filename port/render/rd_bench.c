@@ -344,7 +344,7 @@ uint32_t rd_bench_mask(RdFrame *f, RdCmd *const orig[RD_LIST_COUNT],
 #define PC_FIRST RD_BENCH_S_PC_MB_NO_DRAW
 #define PC_LAST RD_BENCH_S_PC_SOFT_ONE_TAP
 #define AC_FIRST RD_BENCH_S_AC_SPLIT /* rd_aura_cost.h's modes, in its order */
-#define AC_LAST RD_BENCH_S_AC_L11_JOIN
+#define AC_LAST RD_BENCH_S_AC_NO_DEPTH
 
 /* what each switch was before the bench changed it (taken at its first
    change, given back by rd_bench_switches_restore) */
@@ -1078,6 +1078,10 @@ static void switchSetHere(int sw)
     case RD_BENCH_S_AC_NO_PASTE:
     case RD_BENCH_S_AC_OPEN:
     case RD_BENCH_S_AC_NO_LOAD:
+    case RD_BENCH_S_AC_SNAP_PASTE:
+    case RD_BENCH_S_AC_UNTEXTURED:
+    case RD_BENCH_S_AC_DUMMY_TEX:
+    case RD_BENCH_S_AC_NO_DEPTH:
         rd__aura_move_force(1);                           /* the move, behind its self-test */
         rd__aura_cost_force(sw - AC_FIRST + RD_AC_SPLIT); /* rd_aura_cost.h's order */
         break;
@@ -2061,6 +2065,24 @@ int rd_bench_candidates(const RdBenchFrame *b, RdBenchVariant *out, int max)
              "the aura at the shadow break, SCENE begun again after its small passes without its "
              "loads (priced: the picture changes)",
              RD_BENCH_S_AC_NO_LOAD, 0);
+        /* the moved paste's draw taken apart (rc3: every row drawing it 34 to 39 ms
+         * slower, the CPU's own time the same): today's paste after the moved small
+         * passes (exact), no texture, a 1 x 1 texture, no depth; priced but the first */
+        cand(out, max, &n,
+             "the aura's small passes at the shadow break, its paste by its snapshot as in place "
+             "(the same picture)",
+             RD_BENCH_S_AC_SNAP_PASTE, 1);
+        cand(out, max, &n,
+             "the aura at the shadow break, its paste reading no texture (priced: the picture "
+             "changes)",
+             RD_BENCH_S_AC_UNTEXTURED, 0);
+        cand(out, max, &n,
+             "the aura at the shadow break, its paste reading a 1x1 texture (priced: the picture "
+             "changes)",
+             RD_BENCH_S_AC_DUMMY_TEX, 0);
+        cand(out, max, &n,
+             "the aura at the shadow break, its paste without a depth (priced where it had one)",
+             RD_BENCH_S_AC_NO_DEPTH, 0);
     }
     /* bounds (priced: the picture changes, never a default): the aura's
      * commands not drawn, the fog's (the title's whole-picture fog where the

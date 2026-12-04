@@ -46,6 +46,22 @@
  *                    does not read by the local read (priced: VD-31's
  *                    looks-the-same bound was measured on the local read's
  *                    profile)
+ * and, after the rc3 bench on the Pixel 4 XL priced every row that draws the
+ * moved paste 34 to 39 ms slower (GPU 59 to 69 ms against 23 to 30, one
+ * pass more, the CPU's own time unchanged: picture less wait 11 ms both
+ * ways) and the small passes alone 0.6 to 2.4 ms faster, the moved paste's
+ * draw taken apart (the same pass, pipeline state and module unless named):
+ *   RD_AC_SNAP_PASTE the small passes at the shadow break and the paste by
+ *                    today's form (the snapshot, rd_fx_plan.c
+ *                    fxAuraSplitSnap): the same bytes as the aura in place
+ *                    (nothing names FEED128 between: rd__aura_move_scan)
+ *   RD_AC_UNTEXTURED the moved paste through fx_frame_ps reading no texture
+ *                    (the RGBAQ colour alone; priced)
+ *   RD_AC_DUMMY_TEX  the moved paste reading a 1 x 1 texture in FEED128's
+ *                    place (priced)
+ *   RD_AC_NO_DEPTH   the moved paste's key without a depth format, Z
+ *                    ALWAYS, no Z write: its pass SCENE's colour alone
+ *                    (priced where the key had a depth)
  * and one row with no mode: list 11's draws not drawn (a knock-out of the
  * list's actions, rd_bench.c), the pause menu's whole cost.
  *
@@ -83,6 +99,10 @@ enum {
     RD_AC_OPEN,
     RD_AC_NO_LOAD,
     RD_AC_L11_JOIN,
+    RD_AC_SNAP_PASTE, /* the small passes moved, the paste by today's snapshot form (exact) */
+    RD_AC_UNTEXTURED, /* the moved paste reading no texture (its RGBAQ alone: priced) */
+    RD_AC_DUMMY_TEX,  /* the moved paste reading a 1 x 1 texture for FEED128 (priced) */
+    RD_AC_NO_DEPTH,   /* the moved paste with no depth attached or tested (priced) */
     RD_AC_COUNT
 };
 

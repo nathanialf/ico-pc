@@ -6,7 +6,7 @@
 # paste split planned by the band's snapshot (ICO_RD_AURA_PASTE=band, as on the phones),
 # rd_replay_tool DUMP OUT.png --bench 1 --bench-candidates DIR.  Each run must
 #   exit 0 and say "bench: done; every variant ran: N of N" (bench_variants: the path ran),
-#   where the frame has the aura: hold a line for each of the move's seven rows (the three on
+#   where the frame has the aura: hold a line for each of the move's eleven rows (the three on
 #   its paste, then its small passes alone, its paste alone, its paste in the open pass and SCENE
 #   begun again without its loads: each says "aura cost: WHAT" once it acted) and the aura's
 #   bound ("the aura not drawn"); the unblended
@@ -40,7 +40,11 @@ set(auraRows
   "the aura at the shadow break without its small passes (the paste alone, priced: the picture changes)@the aura at the shadow break without its small passes (the paste alone)"
   "the aura at the shadow break without its paste (the small passes alone, priced: the picture changes)@the aura at the shadow break without its paste (the small passes alone)"
   "the aura at the shadow break, FEED128 readable before SCENE begins again (its paste in the open pass)@FEED128 made readable right after the aura's small passes at the shadow break (the moved paste in SCENE's open pass)"
-  "the aura at the shadow break, SCENE begun again after its small passes without its loads (priced: the picture changes)@SCENE begun again after the aura's small passes at the shadow break without its loads")
+  "the aura at the shadow break, SCENE begun again after its small passes without its loads (priced: the picture changes)@SCENE begun again after the aura's small passes at the shadow break without its loads"
+  "the aura's small passes at the shadow break, its paste by its snapshot as in place (the same picture)@the aura's small passes at the shadow break, its paste by the snapshot as in place"
+  "the aura at the shadow break, its paste reading no texture (priced: the picture changes)@the aura's moved paste reading no texture (its RGBAQ alone)"
+  "the aura at the shadow break, its paste reading a 1x1 texture (priced: the picture changes)@the aura's moved paste reading a 1 x 1 texture in FEED128's place"
+  "the aura at the shadow break, its paste without a depth (priced where it had one)@the aura's moved paste without a depth attached or tested")
 # the aura's bound (rd_bench.c): offered wherever the frame has the aura
 set(auraBound "the aura not drawn (a bound, priced: the picture changes)")
 set(joinRow "list 11 joined to the open pass without SCENE's depth (priced: the join's bound)")

@@ -28,6 +28,11 @@ static const char *const kText[RD_AC_COUNT] = {
                       "without its loads",
     [RD_AC_L11_JOIN] = "list 11's draws that use no depth in the open pass on SCENE without its "
                        "depth (the local read's join, here without the local read)",
+    [RD_AC_SNAP_PASTE] = "the aura's small passes at the shadow break, its paste by the "
+                         "snapshot as in place",
+    [RD_AC_UNTEXTURED] = "the aura's moved paste reading no texture (its RGBAQ alone)",
+    [RD_AC_DUMMY_TEX] = "the aura's moved paste reading a 1 x 1 texture in FEED128's place",
+    [RD_AC_NO_DEPTH] = "the aura's moved paste without a depth attached or tested",
 };
 
 void rd__aura_cost_force(int mode)

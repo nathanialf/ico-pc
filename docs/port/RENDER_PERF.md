@@ -2880,7 +2880,31 @@ row near the baseline. The bound "the aura not drawn (a bound, priced: the pictu
 break, and "the fog not drawn (and the crack fill it arms; a bound, ...)" the fog, the title
 screen's on its kept frame (`bench-keep title`, [ANDROID_REMOTE.md](ANDROID_REMOTE.md)).
 
-Every row changes the picture against the baseline (the move is off there): priced, timed only.
-The move's rows are offered where the frame has the aura and the move's self-test passed (a
+The Pixel 4 XL's bench priced every row that draws the moved paste 34 to 39 ms slower (GPU 59 to
+69 ms against 23 to 30 on four frames), the small passes alone 0.6 to 2.4 ms faster, with one
+pass more and the CPU's own time the same (picture less wait about 11 ms both ways): the time is
+the moved paste's draw on the GPU, not a stall of the CPU, a pipeline made each picture, the
+small passes or their place. The moved paste is the whole target through `fx_frame_ps`; the
+paste in place is the alpha alone over the rows proven alpha 0 and the paste over the band's
+rows (`fxAuraSplitSnap`). Four rows take the moved draw apart (`RD_AC_SNAP_PASTE`,
+`_UNTEXTURED`, `_DUMMY_TEX`, `_NO_DEPTH`):
+- "the aura's small passes at the shadow break, its paste by its snapshot as in place (the same
+  picture)": the move's small passes and today's paste; exact (nothing names FEED128 between,
+  `rd__aura_move_scan`), so the small passes' place alone;
+- "the aura at the shadow break, its paste reading no texture (priced: the picture changes)":
+  the moved draw through `fx_frame_ps` with its RGBAQ colour alone, nothing sampled;
+- "the aura at the shadow break, its paste reading a 1x1 texture (priced: the picture
+  changes)": the same draw sampling a 1 x 1 texture in FEED128's place;
+- "the aura at the shadow break, its paste without a depth (priced where it had one)": the moved
+  key without a depth format (Z ALWAYS, no write), its pass SCENE's colour alone.
+A price that stays near 37 ms on the untextured row names the module or the full-target blend;
+one that falls there and not on the 1 x 1 row names FEED128's read; one that falls on the
+depthless row names the depth attachment. The adreno rows (`bench-run adreno`,
+[ANDROID_DIAGNOSTICS_BENCH.md](ANDROID_DIAGNOSTICS_BENCH.md#the-adreno-rows)) take `fx_frame_ps`
+apart from the pass and the blend on the motion blur's constant form, which priced 42.8 ms slower the same
+way.
+
+Every row but the snapshot's changes the picture against the baseline (the move is off there):
+priced, timed only. The move's rows are offered where the frame has the aura and the move's self-test passed (a
 release candidate runs it with the path off; a start after a lost one does not). Test:
 `rd_aura_cost_ab` ([TESTING_PROGRAMS_RENDER_2.md](TESTING_PROGRAMS_RENDER_2.md)).

@@ -956,7 +956,11 @@ static bool fxPlanDraw(Replay *r, const RdFxDraw *x)
          * passes were drawn at the shadow break (rd_aura_move.c): (Cs a) >>
          * 7 premultiplied and the factor a = min(As, 128) / 128, the
          * pipeline adding Cd (1 - a), alpha by the constant */
-        if (rd__aura_move_paste_due(x)) {
+        if (rd__aura_move_paste_due(x) && rd__aura_cost_take(RD_AC_SNAP_PASTE)) {
+            /* the rc bench's row: the paste by today's form below (its
+               snapshot), the small passes drawn at the shadow break */
+            rd__aura_move_paste_note(true, x->tc->tw, x->tc->th);
+        } else if (rd__aura_move_paste_due(x)) {
             if (rd__aura_cost_take(RD_AC_NO_PASTE)) {
                 rd__aura_move_paste_note(true, x->tc->tw, x->tc->th);
                 return true; /* the rc bench's row: the small passes alone (priced) */
@@ -982,6 +986,21 @@ static bool fxPlanDraw(Replay *r, const RdFxDraw *x)
             if (rd__aura_cost_take(RD_AC_UNBLENDED)) {
                 k.gs.blend = RD_BLEND_COUNT; /* the blend off (priced) */
                 k.gs.nodual = 0;
+            }
+            if (rd__aura_cost_take(RD_AC_UNTEXTURED)) {
+                g.textured = 0; /* the RGBAQ alone, nothing sampled (priced) */
+                g.src = NULL;
+                g.srcTex = g_rd.dummy;
+            } else if (rd__aura_cost_take(RD_AC_DUMMY_TEX)) {
+                g.src = NULL; /* a 1 x 1 texture in FEED128's place (priced) */
+                g.srcTex = g_rd.dummy;
+            }
+            if (k.depthFmt != RHI_FMT_UNKNOWN && rd__aura_cost_take(RD_AC_NO_DEPTH)) {
+                k.depthFmt = RHI_FMT_UNKNOWN; /* SCENE's colour alone in its pass (priced) */
+                k.gs.ztst = RD_ZTST_ALWAYS;
+                k.gs.zwrite = RD_ZWRITE_OFF;
+            } else if (k.depthFmt == RHI_FMT_UNKNOWN) {
+                rd__aura_cost_kept(RD_AC_NO_DEPTH, "the moved paste has no depth already");
             }
             const bool drew = fxDraw(r, &g, &k, rd__aura_move_flags(),
                                      RD_FXF_ABE | RD_FXF_DST | RD_FXF_PABE | RD_FXF_FBA, NULL, 0,
