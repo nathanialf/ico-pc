@@ -130,6 +130,47 @@ static const char *const kWhy[RD_PS_WHY_COUNT] = {
     "a read of DISPLAY outside a replay",
 };
 
+/* The pair's form, the first condition it fails (the 10 s line's count of
+ * "the reduction's sprites not in the form"), 0 in the form */
+enum {
+    PS_FORM_OK = 0,
+    PS_FORM_NO_SPRITE, /* no textured sprite right after the black one */
+    PS_FORM_TARGETS,   /* DISPLAY or SCENE not an RGBA8 target */
+    PS_FORM_PAYLOAD,   /* its record or vertices not in the payload, or no hardware sprite */
+    PS_FORM_DEST,      /* not drawn into DISPLAY */
+    PS_FORM_SOURCE,    /* not reading SCENE's colour (PSMCT32) */
+    PS_FORM_TEXFN,     /* its texture function not MODULATE or DECAL */
+    PS_FORM_BLEND,     /* blending on */
+    PS_FORM_TESTS,     /* DATE or an alpha test */
+    PS_FORM_MASKS,     /* FBA, a colour mask or FBMSK, AA1 */
+    PS_FORM_DEPTH,     /* a Z write or test */
+    PS_FORM_OFFSET,    /* a field offset or a UV offset */
+    PS_FORM_TINT,      /* the tint not a flat 0x80 */
+    PS_FORM_GS_KEEP,   /* the GS's own sprite model kept (rd__a1x_gs_keep) */
+    PS_FORM_COVER,     /* not covering every GS pixel of DISPLAY */
+    PS_FORM_FOLD,      /* the fades fold not planned for the hardware sprite */
+    PS_FORM_COUNT
+};
+
+static const char *const kForm[PS_FORM_COUNT] = {
+    "in the form",
+    "no textured sprite",
+    "the targets",
+    "its payload",
+    "not into DISPLAY",
+    "not SCENE's colour",
+    "texture function",
+    "blend",
+    "DATE or alpha test",
+    "masks",
+    "Z",
+    "offset",
+    "tint not 0x80",
+    "GS sprite model",
+    "not covering",
+    "fades fold",
+};
+
 const char *rd__present_scene_why_text(int why)
 {
     return why >= 0 && why < RD_PS_WHY_COUNT ? kWhy[why] : "?";
@@ -403,8 +444,24 @@ static struct {
     double since;
     uint32_t replays, skipped, shown, kept, drawn;
     uint32_t keptWhy[RD_PS_WHY_COUNT], drawWhy[RD_PS_WHY_COUNT];
-    uint32_t keptReplay; /* the replay a kept reduction was counted for */
+    uint32_t keptReplay;             /* the replay a kept reduction was counted for */
+    uint32_t formWhy[PS_FORM_COUNT]; /* RD_PS_WHY_FORM's kept, by the condition failed */
+    /* a release candidate with the switch off: the plan made anyway, not
+     * taken (PS_PROBE), its why a replay (RD_PS_WHY_NONE: it would be) */
+    uint32_t probeReplays, probeReplay, probeWhy[RD_PS_WHY_COUNT], probeForm[PS_FORM_COUNT];
 } s_ps;
+
+/* A release candidate (ICO_RC_TOOLS) plans the pair with the switch off
+ * too, counting why it would be refused (its own 10 s line); a release
+ * plans nothing with the switch off */
+#if defined(ICO_RC_TOOLS) && ICO_RC_TOOLS
+#define PS_PROBE 1
+#else
+#define PS_PROBE 0
+#endif
+
+/* planPair's first form condition failed (PS_FORM_*), for noteKept */
+static int s_formWhy;
 
 static bool debtTargets(const RdTargetRec **d, const RdTargetRec **sc)
 {
@@ -433,7 +490,65 @@ bool rd__present_scene_owed(void)
     return s_ps.owed && debtTargets(&d, &sc) && sceneSame(sc);
 }
 
-/* the 10 s line, at a replay's start while on */
+/* " (tint not 0x80 30, blend 2)": the form's kept reductions by the
+ * condition failed; the bytes written (at most cap - 1) */
+static size_t formText(const uint32_t n[PS_FORM_COUNT], char *out, size_t cap)
+{
+    size_t at = 0;
+    for (int k = PS_FORM_OK + 1; k < PS_FORM_COUNT && cap > 0; k++) {
+        if (!n[k]) {
+            continue;
+        }
+        const int m = snprintf(out + at, cap - at, "%s%s %u", at ? ", " : " (", kForm[k], n[k]);
+        if (m < 0 || (size_t)m >= cap - at) {
+            out[at] = '\0';
+            return at;
+        }
+        at += (size_t)m;
+    }
+    if (at && at + 1u < cap) {
+        out[at++] = ')';
+        out[at] = '\0';
+    }
+    return at;
+}
+
+/* the reasons n into out (cap bytes), the form's conditions after it */
+static void whyText(const uint32_t n[RD_PS_WHY_COUNT], const uint32_t *form, char *out, size_t cap)
+{
+    size_t at = 0;
+    out[0] = '\0';
+    for (int k = 0; k < RD_PS_WHY_COUNT; k++) {
+        if (!n[k]) {
+            continue;
+        }
+        const int m = snprintf(out + at, cap - at, "%s%u %s", at ? ", " : "", n[k], kWhy[k]);
+        if (m < 0 || (size_t)m >= cap - at) {
+            break;
+        }
+        at += (size_t)m;
+        if (form && k == RD_PS_WHY_FORM) {
+            at += formText(form, out + at, cap - at); /* the condition failed */
+        }
+    }
+}
+
+/* the rc's plan with the switch off (PS_PROBE): its 10 s line */
+static void probeLine(double now)
+{
+    char why[640];
+    whyText(s_ps.probeWhy, s_ps.probeForm, why, sizeof(why));
+    rd__log("present from SCENE (off: its plan made each replay, not taken): %u of %u replays "
+            "would take it; held by %s (%.0f s)",
+            s_ps.probeWhy[RD_PS_WHY_NONE], s_ps.probeReplays,
+            s_ps.probeReplays > s_ps.probeWhy[RD_PS_WHY_NONE] ? why : "none",
+            (now - s_ps.since) / 1000.0);
+    s_ps.probeReplays = 0;
+    memset(s_ps.probeWhy, 0, sizeof(s_ps.probeWhy));
+    memset(s_ps.probeForm, 0, sizeof(s_ps.probeForm));
+}
+
+/* the 10 s line, at a replay's start while on (and the probe's) */
 static void tenSeconds(void)
 {
     const double now = rd__now_ms();
@@ -441,7 +556,14 @@ static void tenSeconds(void)
         s_ps.since = now;
         return;
     }
-    if (now - s_ps.since < 10000.0 || s_ps.replays == 0) {
+    if (now - s_ps.since < 10000.0 || (s_ps.replays == 0 && s_ps.probeReplays == 0)) {
+        return;
+    }
+    if (s_ps.probeReplays) {
+        probeLine(now);
+    }
+    if (s_ps.replays == 0) {
+        s_ps.since = now;
         return;
     }
     char kept[512] = "", drawn[512] = "";
@@ -459,8 +581,12 @@ static void tenSeconds(void)
                 break;
             }
             at += (size_t)m;
+            if (pass == 0 && k == RD_PS_WHY_FORM) {
+                at += formText(s_ps.formWhy, out + at, sizeof(kept) - at); /* the condition */
+            }
         }
     }
+    memset(s_ps.formWhy, 0, sizeof(s_ps.formWhy));
     const double r = (double)s_ps.replays;
     rd__log("present from SCENE: %.2f a replay (%.2f presents from SCENE), %.2f through DISPLAY "
             "(%s); %u drawn on demand (%s) (%u replays, %.0f s)",
@@ -482,6 +608,9 @@ static void noteKept(int why, uint32_t frame)
     s_ps.keptReplay = g_rd.replayCounter;
     s_ps.kept++;
     s_ps.keptWhy[why]++;
+    if (why == RD_PS_WHY_FORM && s_formWhy > PS_FORM_OK && s_formWhy < PS_FORM_COUNT) {
+        s_ps.formWhy[s_formWhy]++;
+    }
     g_rdPerf.presentSceneKept = 1;
     g_rdPerf.presentSceneWhy = (uint32_t)why;
     static bool said[RD_PS_WHY_COUNT];
@@ -496,34 +625,55 @@ static void noteKept(int why, uint32_t frame)
 /* -------------------------------------------------------- the pair's plan */
 
 /* the textured sprite's form and payload (planPair), its pair of vertices
- * after the snap in v */
-static bool texturedForm(const RdStateBlock *st, const RdFrame *f, const RdCmd *c, uint32_t disp,
-                         uint32_t scene, RdScreenVtx v[2], bool *scaled)
+ * after the snap in v: PS_FORM_OK or the first condition failed */
+static int texturedForm(const RdStateBlock *st, const RdFrame *f, const RdCmd *c, uint32_t disp,
+                        uint32_t scene, RdScreenVtx v[2], bool *scaled)
 {
     *scaled = false;
     if (c->u[1] > f->payloadSize || f->payloadSize - c->u[1] < sizeof(RdPostRec)) {
-        return false;
+        return PS_FORM_PAYLOAD;
     }
     RdPostRec p;
     memcpy(&p, f->payload + c->u[1], sizeof(p));
     const uint32_t vo = rd__blur_screen_fallback(RD_POST_REDUCTION, &p, st);
     *scaled = vo != ~0u;
     if (!*scaled || vo > f->payloadSize || f->payloadSize - vo < 2u * sizeof(RdScreenVtx)) {
-        return false;
+        return PS_FORM_PAYLOAD;
     }
     memcpy(v, f->payload + vo, 2u * sizeof(RdScreenVtx));
     rd__blur_snap_verts(st, v);
     const RdDrawState *d = &st->ds;
     const RdTexRec *t = rd__tex_rec(st->tex);
-    return st->color == disp && d->texEnabled && t && t->kind == RD_TEXKIND_TARGET &&
-           t->view == RD_VIEW_RGBA && t->target == scene && t->src == ICO_TEXFMT_RGBA32 &&
-           (d->texFn == RD_TEXFN_MODULATE || d->texFn == RD_TEXFN_DECAL) && !d->abe &&
-           d->test.date == RD_DATE_OFF && !(d->test.ate && d->test.atst != RD_ATST_ALWAYS) &&
-           !d->fba && d->colorMask == 0xF && d->fbmsk == 0 && !st->aa1 &&
-           d->zwrite != RD_ZWRITE_ON && !(d->test.zte && d->test.ztst != RD_ZTST_ALWAYS) &&
-           st->useOffset == 0 && st->uvOffset[0] == 0.0f && st->uvOffset[1] == 0.0f &&
-           memcmp(v[0].rgba, v[1].rgba, 4) == 0 && v[0].rgba[0] == 0x80 && v[0].rgba[1] == 0x80 &&
-           v[0].rgba[2] == 0x80 && v[0].rgba[3] == 0x80 && rd__a1x_gs_keep();
+    if (st->color != disp) {
+        return PS_FORM_DEST;
+    }
+    if (!(d->texEnabled && t && t->kind == RD_TEXKIND_TARGET && t->view == RD_VIEW_RGBA &&
+          t->target == scene && t->src == ICO_TEXFMT_RGBA32)) {
+        return PS_FORM_SOURCE;
+    }
+    if (d->texFn != RD_TEXFN_MODULATE && d->texFn != RD_TEXFN_DECAL) {
+        return PS_FORM_TEXFN;
+    }
+    if (d->abe) {
+        return PS_FORM_BLEND;
+    }
+    if (d->test.date != RD_DATE_OFF || (d->test.ate && d->test.atst != RD_ATST_ALWAYS)) {
+        return PS_FORM_TESTS;
+    }
+    if (d->fba || d->colorMask != 0xF || d->fbmsk != 0 || st->aa1) {
+        return PS_FORM_MASKS;
+    }
+    if (d->zwrite == RD_ZWRITE_ON || (d->test.zte && d->test.ztst != RD_ZTST_ALWAYS)) {
+        return PS_FORM_DEPTH;
+    }
+    if (st->useOffset != 0 || st->uvOffset[0] != 0.0f || st->uvOffset[1] != 0.0f) {
+        return PS_FORM_OFFSET;
+    }
+    if (memcmp(v[0].rgba, v[1].rgba, 4) != 0 || v[0].rgba[0] != 0x80 || v[0].rgba[1] != 0x80 ||
+        v[0].rgba[2] != 0x80 || v[0].rgba[3] != 0x80) {
+        return PS_FORM_TINT;
+    }
+    return rd__a1x_gs_keep() ? PS_FORM_OK : PS_FORM_GS_KEEP;
 }
 
 /* every GS pixel of the target covered (rd_replay.c extendFullFrame then
@@ -597,10 +747,15 @@ static int planPair(Replay *r, const RdFrame *f, const RdCmd *c, bool strips, Ps
     const RdTargetRec *d = rd__target_rec(disp);
     const RdTargetRec *sc = rd__target_rec(scene);
     in.scaled = true; /* unless the textured sprite says otherwise */
+    s_formWhy = !tc ? PS_FORM_NO_SPRITE : PS_FORM_TARGETS;
     if (tc && d && sc && d->color.id && sc->color.id && d->format == RHI_FMT_RGBA8_UNORM &&
         sc->format == RHI_FMT_RGBA8_UNORM) {
         bool scaled = false;
-        in.formOk = texturedForm(&st, f, tc, disp, scene, v, &scaled) && coversPixels(v, &st, d);
+        s_formWhy = texturedForm(&st, f, tc, disp, scene, v, &scaled);
+        if (s_formWhy == PS_FORM_OK && !coversPixels(v, &st, d)) {
+            s_formWhy = PS_FORM_COVER;
+        }
+        in.formOk = s_formWhy == PS_FORM_OK;
         in.scaled = scaled;
     }
     if (in.formOk) {
@@ -617,7 +772,10 @@ static int planPair(Replay *r, const RdFrame *f, const RdCmd *c, bool strips, Ps
     const bool folded = in.formOk && rd__fades_fold_present(*texOrd, false, &fold);
     /* the fold planned for the hardware sprite (the steps after the
      * filter), at most RD_FADES_FOLD_STEPS of them, none on the bars alone */
-    in.formOk = in.formOk && (!folded || (fold.scaled && (fold.meta & 7u) <= 4u));
+    if (in.formOk && folded && !(fold.scaled && (fold.meta & 7u) <= 4u)) {
+        in.formOk = false;
+        s_formWhy = PS_FORM_FOLD;
+    }
     in.bars = folded && (fold.meta & 0xF0u) != 0u;
     /* nothing after the textured sprite touches DISPLAY or SCENE */
     if (in.formOk && l >= 0) {
@@ -674,11 +832,23 @@ bool rd__present_scene_skip(struct Replay *rp, const RdFrame *f, const RdCmd *c,
             return true; /* the textured sprite planned with the black one */
         }
     }
-    if (r->st.ds.texEnabled || !rd__present_scene_on()) {
+    if (r->st.ds.texEnabled) {
         return false; /* a textured sprite without its black one: drawn */
     }
     PsPlan plan;
     uint32_t texOrd = 0;
+    if (!rd__present_scene_on()) {
+        if (PS_PROBE && s_ps.probeReplay != g_rd.replayCounter) {
+            /* the rc's count with the switch off: the plan, never taken */
+            s_ps.probeReplay = g_rd.replayCounter;
+            const int would = planPair(r, f, c, strips, &plan, &texOrd);
+            s_ps.probeWhy[would]++;
+            if (would == RD_PS_WHY_FORM && s_formWhy > PS_FORM_OK && s_formWhy < PS_FORM_COUNT) {
+                s_ps.probeForm[s_formWhy]++;
+            }
+        }
+        return false;
+    }
     const int why = planPair(r, f, c, strips, &plan, &texOrd);
     if (why != RD_PS_WHY_NONE) {
         noteKept(why, f->number);
@@ -805,6 +975,9 @@ void rd__present_scene_begin(const RdFrame *f, int keep)
     s_ps.armed = false;
     if (rd__present_scene_on()) {
         s_ps.replays++;
+        tenSeconds();
+    } else if (PS_PROBE) {
+        s_ps.probeReplays++;
         tenSeconds();
     }
     if (!s_ps.owed) {

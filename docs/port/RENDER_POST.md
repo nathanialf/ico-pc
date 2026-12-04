@@ -1134,9 +1134,20 @@ rd: present from SCENE: the reduction not drawn (frame N): DISPLAY is SCENE thro
 rd: present from SCENE: the reduction drawn into DISPLAY: <why> (frame N; reported once for this reason)
 rd: present from SCENE: DISPLAY drawn on demand from SCENE (frame N's): <why> (the first 8, then every 100th: K so far)
 rd: present from SCENE: 0.98 a replay (0.98 presents from SCENE), 0.02 through DISPLAY (<n why>, ...); D drawn on demand (<n why>, ...) (M replays, 10 s)
+rd: present from SCENE (off: its plan made each replay, not taken): T of M replays would take it; held by <n why>, ... (10 s)
 ```
 
-the last every 10 s while the switch is on. Tests: `rd_present_scene` (the map, the bound's model,
+the fourth every 10 s while the switch is on. The fifth is a release candidate's alone
+(`ICO_RC_TOOLS`): with the switch off it makes the pair's plan once a replay anyway, takes
+nothing, and counts what would hold the reduction, so a phone run at the default names the
+refusing condition. In both lines `the reduction's sprites not in the form` is followed by the
+first condition of the pair's form each failed (`planPair`, `texturedForm`), counted:
+`no textured sprite` (after the black one), `the targets` (DISPLAY or SCENE not RGBA8), `its
+payload` (or no hardware sprite), `not into DISPLAY`, `not SCENE's colour`, `texture function`
+(not MODULATE or DECAL), `blend`, `DATE or alpha test`, `masks` (FBA, a colour mask, FBMSK,
+AA1), `Z`, `offset` (a field or UV offset), `tint not 0x80`, `GS sprite model`
+(`rd__a1x_gs_keep`), `not covering` (a GS pixel of DISPLAY), `fades fold` (not planned for the
+hardware sprite). Tests: `rd_present_scene` (the map, the bound's model,
 every reason, the debt's verdicts on recorded frames) and `rd_present_scene_ab` (the corpus,
 [TESTING_PROGRAMS_RENDER.md](TESTING_PROGRAMS_RENDER.md)).
 
