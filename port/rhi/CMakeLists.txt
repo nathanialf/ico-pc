@@ -1107,6 +1107,11 @@ if(_ico_have_gl)
     target_compile_options(rhi_gl_test PRIVATE ${ICO_SEMANTIC_OPTIONS} ${ICO_PORT_WARNINGS})
     target_link_libraries(rhi_gl_test PRIVATE ico_rhi SDL3::SDL3)
     ico_copy_sdl3_dll(rhi_gl_test)
+    add_executable(rhi_gl_compile_hold_test test/rhi_gl_compile_hold_test.c)
+    target_compile_options(rhi_gl_compile_hold_test PRIVATE ${ICO_SEMANTIC_OPTIONS}
+                                                            ${ICO_PORT_WARNINGS})
+    target_link_libraries(rhi_gl_compile_hold_test PRIVATE ico_rhi SDL3::SDL3)
+    ico_copy_sdl3_dll(rhi_gl_compile_hold_test)
     if(ICO_RUN_TESTS)
         set(_ico_gl_test_env "LIBGL_ALWAYS_SOFTWARE=1" "SDL_VIDEO_DRIVER=offscreen")
         if(ICO_SANITIZE MATCHES "address")
@@ -1152,6 +1157,38 @@ if(_ico_have_gl)
         set(_ico_gl_nobindcache_env ${_ico_gl_test_env} "ICO_RHI_BIND_CACHE=0")
         set_tests_properties(rhi_gl_nobindcache PROPERTIES SKIP_RETURN_CODE 77 ENVIRONMENT
                              "${_ico_gl_nobindcache_env}")
+        # rhi_gl_compile_hold_busy, rhi_gl_compile_hold_blocked (issue 233):
+        # the compile thread on a real window with the wait hooks set and
+        # ICO_GL_COMPILE_TEST_HOLD holding one compile past the 3 s limit
+        # (test/rhi_gl_compile_hold_test.c): on the CPU, made; asleep, given
+        # up on, then the abandoned compile's return, its thread's reap and
+        # OpenGL again. In an X server of its own (xvfb-run, SDL's x11 driver:
+        # GLX, the hidden window a real one) where xvfb-run is found, else on
+        # SDL's offscreen driver (EGL).
+        find_program(ICO_XVFB_RUN xvfb-run)
+        foreach(_mode busy blocked)
+            set(_log "${CMAKE_CURRENT_BINARY_DIR}/rhi_gl_compile_hold_${_mode}.log")
+            if(ICO_XVFB_RUN)
+                add_test(NAME rhi_gl_compile_hold_${_mode}
+                         COMMAND "${ICO_XVFB_RUN}" -a -s "-screen 0 640x480x24"
+                                 $<TARGET_FILE:rhi_gl_compile_hold_test> ${_mode} "${_log}")
+                set(_env "LIBGL_ALWAYS_SOFTWARE=1" "SDL_VIDEO_DRIVER=x11")
+            else()
+                add_test(NAME rhi_gl_compile_hold_${_mode}
+                         COMMAND rhi_gl_compile_hold_test ${_mode} "${_log}")
+                set(_env ${_ico_gl_test_env})
+            endif()
+            if(ICO_SANITIZE MATCHES "address")
+                list(APPEND _env "ASAN_OPTIONS=detect_leaks=0")
+            endif()
+            set_tests_properties(rhi_gl_compile_hold_${_mode} PROPERTIES
+                                 ENVIRONMENT "${_env}" LABELS "rhi;gl" TIMEOUT 120)
+            if(NOT ICO_XVFB_RUN)
+                # an X server of its own runs it; without one no OpenGL window
+                # is a skip
+                set_tests_properties(rhi_gl_compile_hold_${_mode} PROPERTIES SKIP_RETURN_CODE 77)
+            endif()
+        endforeach()
         # rhi_vk_stores' twin (rhi_test_stores.c): SKIP (77) while the OpenGL
         # backend reports no vertex stores, which also checks that its store
         # bracket refuses
