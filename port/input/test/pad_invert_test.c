@@ -30,7 +30,10 @@
  *   turned; touch's buttons, its drawing and the layout editor (which
  *   merges nothing) are the same with the options on or off; the remap
  *   capture reads the raw axes, which the step never writes (and a scan of
- *   input_sdl.c's capture, the SDL layer not built here).
+ *   input_sdl.c's capture, the SDL layer not built here);
+ * - the pad recording and its replay with each key on: the recording holds
+ *   the turned frame, and the replay (a pad script, as the attract and the
+ *   replay capsule feed the pad) hands it back untouched, not turned again.
  */
 #include <libpad.h>
 #include <stdio.h>
@@ -40,6 +43,7 @@
 #include "host_config.h"
 #include "ico_rows.h"
 #include "input.h"
+#include "input_record.h"
 #include "options.h"
 #include "touch.h"
 
@@ -621,6 +625,100 @@ static void test_touch_ui(void)
     ico_input_set_live(0);
 }
 
+/* the pad recording and its replay (input_record.h, pad_script.h), with each
+   invert key on: the recording holds port 0's frame after the turn (the read
+   the game took), and the replay hands those bytes back untouched (a
+   script's frame is never turned again, nor undone for photo mode), with
+   the keys still on */
+static void test_record_replay(void)
+{
+    static const char kRec[] = "pad_invert_record.txt";
+    static const float kStick[][2] = {
+        {0.9f, -0.6f}, {0.9f, -0.6f}, {-0.4f, 0.8f}, {0.0f, -1.0f}, {1.0f, 0.0f},
+        {-1.0f, 1.0f}, {0.3f, 0.3f},  {0.3f, 0.3f},  {0.0f, 0.0f},  {-0.7f, -0.2f},
+    };
+
+    enum { TICKS = (int)(sizeof(kStick) / sizeof(kStick[0])) };
+
+    IcoBindings *live = ico_input_live_bindings();
+    int keys;
+
+    for (keys = 1; keys <= 3; keys++) { /* X only, Y only, both */
+        IcoPadFrame pushed[TICKS], turned[TICKS], got;
+        unsigned char d[32], ana[2];
+        int t, differs = 0;
+
+        pad_open();
+        live->camera_invert_x = (keys & 1) != 0;
+        live->camera_invert_y = (keys & 2) != 0;
+        CHECK(ico_input_record_open(kRec, "# pad_invert_test\n") == 0);
+        for (t = 0; t < TICKS; t++) {
+            IcoVirtualPad v, n;
+
+            memset(&v, 0, sizeof(v));
+            v.lx = 0.5f;
+            v.rx = kStick[t][0];
+            v.ry = kStick[t][1];
+            v.buttons = (t & 1) ? ICO_PAD_R2 : 0u;
+            n = v;
+            if (keys & 1) {
+                n.rx = -n.rx;
+            }
+            if (keys & 2) {
+                n.ry = -n.ry;
+            }
+            ico_input_vpad_to_frame(&v, 0, 0, &pushed[t]);
+            ico_input_vpad_to_frame(&n, 0, 0, &turned[t]);
+            differs += pushed[t].rx != turned[t].rx || pushed[t].ry != turned[t].ry;
+            ico_pad_script_set_tick((unsigned int)t);
+            ico_input_set_vpad(&v);
+            CHECK(scePadRead(0, 0, d) == 32);
+            /* the live read is turned */
+            CHECK(d[4] == turned[t].rx && d[5] == turned[t].ry && d[6] == turned[t].lx);
+            ico_pad_script_set_tick((unsigned int)t + 1); /* Main's tick is done */
+            ico_input_record_poll((unsigned int)t + 1);
+        }
+        ico_input_record_close();
+        CHECK(differs >= 6); /* the session turns something on most ticks */
+
+        /* the recorded frames are the turned ones */
+        CHECK(ico_pad_script_load(kRec) == 0 && ico_pad_script_active());
+        for (t = 0; t < TICKS; t++) {
+            ico_pad_script_frame_at((unsigned int)t, &got);
+            CHECK(got.rx == turned[t].rx && got.ry == turned[t].ry && got.lx == turned[t].lx &&
+                  got.buttons == turned[t].buttons);
+        }
+
+        /* the replay, the keys still on and the pad host live: the bytes are
+           the recording's, not turned a second time (which would give the
+           pushed stick back), and photo mode is handed them as they are */
+        CHECK(live->camera_invert_x == ((keys & 1) != 0) &&
+              live->camera_invert_y == ((keys & 2) != 0));
+        for (t = 0; t < TICKS; t++) {
+            IcoVirtualPad other;
+
+            /* a live stick that is not the recording's: never read */
+            memset(&other, 0, sizeof(other));
+            other.rx = other.ry = 1.0f;
+            ico_input_set_vpad(&other);
+            ico_pad_script_set_tick((unsigned int)t);
+            CHECK(scePadRead(0, 0, d) == 32);
+            CHECK(d[4] == turned[t].rx && d[5] == turned[t].ry && d[6] == turned[t].lx);
+            if (pushed[t].rx != turned[t].rx || pushed[t].ry != turned[t].ry) {
+                CHECK(d[4] != pushed[t].rx || d[5] != pushed[t].ry);
+            }
+            ana[0] = d[4];
+            ana[1] = d[5];
+            CHECK(ico_input_stick_as_pushed(ana) == 0 && ana[0] == d[4] && ana[1] == d[5]);
+        }
+        ico_pad_script_clear();
+        remove(kRec);
+    }
+    live->camera_invert_x = live->camera_invert_y = 0;
+    ico_pad_script_set_tick(0);
+    ico_input_set_live(0);
+}
+
 /* the SDL layer is not built here: its remap capture reads the raw axes
    (the step's input, never written by it: test_steps_never_turn), not the
    pad; its touch step merges with mode Off while the editor is open; the
@@ -657,6 +755,7 @@ int main(void)
     test_mirror();
     test_readers();
     test_touch_ui();
+    test_record_replay();
     test_scans();
     if (failures != 0) {
         fprintf(stderr, "pad_invert_test: %d failure(s)\n", failures);

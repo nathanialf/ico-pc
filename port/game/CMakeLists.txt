@@ -503,12 +503,15 @@ endif()
 # every clear; both switches of the type; a copy of camera-root.c's step choice
 # (options_test finds its lines in the four arms); the June 2001 look-around's test;
 # the FRESH save-state block copied back; Keep zoom between shots' rule (ico_zoom_cut)
-# and a copy of the European arm's shot change run through three shots. CPU only, no
-# game sources.
+# and a copy of the European arm's shot change run through three shots, whose lines
+# it finds in camera-root.c's European body in order (a text scan: the game file is
+# not linked). CPU only.
 add_executable(zoom_toggle_test test/zoom_toggle_test.c ../platform/host_config.c)
 target_include_directories(zoom_toggle_test PRIVATE "${CMAKE_SOURCE_DIR}/port/platform")
 target_compile_options(zoom_toggle_test PRIVATE ${ICO_SEMANTIC_OPTIONS} ${ICO_PORT_WARNINGS})
 target_link_libraries(zoom_toggle_test PRIVATE ico_options)
+target_compile_definitions(zoom_toggle_test PRIVATE
+    ICO_CAMERA_ROOT_SRC="${CMAKE_SOURCE_DIR}/ico2/omori/src/camera-root.c")
 if(ICO_RUN_TESTS)
     add_test(NAME zoom_toggle COMMAND zoom_toggle_test)
 endif()
