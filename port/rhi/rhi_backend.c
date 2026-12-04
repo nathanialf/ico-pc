@@ -794,6 +794,12 @@ void rhi_cmd_set_depth_state(RhiCommandList cl, bool test, bool write, RhiCompar
     be()->cmd_set_depth_state(cl, test, write, cmp);
 }
 
+void rhi_cmd_set_depth_bounds(RhiCommandList cl, float min, float max)
+{
+    FOLD(33, fbits(min), fbits(max));
+    be()->cmd_set_depth_bounds(cl, min, max);
+}
+
 void rhi_cmd_set_blend_state(RhiCommandList cl, const RhiBlendState *blend)
 {
     FOLD(16, blend->enable ? 1u : 0u, (uint32_t)blend->srcColor, (uint32_t)blend->dstColor,

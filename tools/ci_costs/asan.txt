@@ -1095,6 +1095,11 @@ rd_vis 2.49
 rd_vis_cost 0.60  # estimate: a CPU unit test of the culler's early verdict over random draws (not run here: about rd_vis_hiz's size)
 rd_vis_hiz 0.53
 rd_vis_hiz_corpus 590.62  # estimate: 188.88 x 3.13, the growth of this suite's rd_replay_tool tests measured in CI run 46977865974 (2026-12-02, baf676dc3) (not reached there)
+rd_volume_bounds 36.50  # estimate: CUTS16, never run: 5.83 s local (gcc -O2, the test alone) x 3.13, x 2 for the sanitizer
+rd_volume_bounds_fake_sabotage 5.95  # estimate: CUTS16, never run: rd_volume_fs_selftest_sabotage's
+rd_volume_bounds_fake_selftest 4.68  # estimate: CUTS16, never run: rd_volume_fs_selftest's
+rd_volume_bounds_sabotage 5.95  # estimate: CUTS16, never run: rd_volume_fs_selftest_sabotage's
+rd_volume_bounds_selftest 4.68  # estimate: CUTS16, never run: rd_volume_fs_selftest's (the renderer started, one small self-test, or SKIP without depthBounds)
 rd_volume_fs 0.04
 rd_volume_fs_ab 1420.03
 rd_volume_fs_sabotage 320.95  # estimate: 102.64 x 3.13, the growth of this suite's rd_replay_tool tests measured in CI run 46977865974 (2026-12-02, baf676dc3) (not reached there)

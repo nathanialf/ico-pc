@@ -73,6 +73,7 @@
 #define rhi_cmd_set_stencil_ref    RHI__NAME(cmd_set_stencil_ref)
 #define rhi_cmd_set_blend_constant RHI__NAME(cmd_set_blend_constant)
 #define rhi_cmd_set_depth_state   RHI__NAME(cmd_set_depth_state)
+#define rhi_cmd_set_depth_bounds  RHI__NAME(cmd_set_depth_bounds)
 #define rhi_cmd_set_blend_state   RHI__NAME(cmd_set_blend_state)
 #define rhi_cmd_local_read_barrier RHI__NAME(cmd_local_read_barrier)
 #define rhi_cmd_draw             RHI__NAME(cmd_draw)

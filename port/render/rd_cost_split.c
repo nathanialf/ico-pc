@@ -375,6 +375,10 @@ int rd__cost_split_plan(const RdBenchFrame *b)
         add(RD_CS_VOLUMES_OFF,
             "list 3: the shadow volumes' stencil draws not drawn, their box kept (priced)");
     }
+    if (HAS(RD_BENCH_C_VOLUMES)) {
+        add(RD_CS_VOLUMES_PIXEL,
+            "list 3: the shadow volumes' stencil draws under a one-pixel scissor (priced)");
+    }
     if (HAS(RD_BENCH_C_RESOLVE)) {
         add(RD_CS_COUNT_OFF,
             "list 3: the shadow count's pass not drawn, its box and window kept (priced)");
@@ -604,6 +608,15 @@ bool rd__cost_split_levels_off(uint32_t color)
 bool rd__cost_split_volumes_off(void)
 {
     if (!inForce(RD_CS_VOLUMES_OFF)) {
+        return false;
+    }
+    taken(NULL);
+    return true;
+}
+
+bool rd__cost_split_volumes_pixel(void)
+{
+    if (!inForce(RD_CS_VOLUMES_PIXEL)) {
         return false;
     }
     taken(NULL);

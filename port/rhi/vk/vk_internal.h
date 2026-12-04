@@ -164,6 +164,9 @@ typedef struct VkrPipeline {
      * is an integer format (no blending there) */
     uint8_t dynamic;
     bool intTarget;
+    /* the depth bounds test on, its range dynamic (RhiDepthStencilState.depthBounds,
+     * rhi_cmd_set_depth_bounds) */
+    bool depthBounds;
     VkrDepthDyn depthDefault;
     VkrBlendDyn blendDefault;
 } VkrPipeline;
@@ -506,6 +509,7 @@ typedef struct VkrState {
     bool d32fAttachment; /* D32_SFLOAT is a depth attachment (RhiLimits.depth32Attachment) */
     bool dsSampled;      /* dsFormat has the sampled-image feature (RhiLimits.depthSampled) */
     bool dualSrcBlend;   /* the feature enabled (RhiLimits.dualSourceBlend) */
+    bool depthBounds;    /* the feature enabled (RhiLimits.depthBounds) */
     /* texture packs: textureCompressionBC enabled and the four BC formats
      * sampleable and copyable (RhiLimits.bcTextures) */
     bool bc;

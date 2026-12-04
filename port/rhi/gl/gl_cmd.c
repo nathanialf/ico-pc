@@ -1054,6 +1054,15 @@ void rhi_cmd_set_depth_state(RhiCommandList cl, bool test, bool write, RhiCompar
     c->dynFresh |= RHI_DYN_DEPTH;
 }
 
+/* no depth bounds test on this backend (RhiLimits.depthBounds false): a
+ * no-op */
+void rhi_cmd_set_depth_bounds(RhiCommandList cl, float min, float max)
+{
+    (void)cl;
+    (void)min;
+    (void)max;
+}
+
 void rhi_cmd_set_blend_state(RhiCommandList cl, const RhiBlendState *blend)
 {
     GlCmdList *c = gl_cmd(cl);

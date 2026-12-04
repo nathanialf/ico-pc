@@ -199,7 +199,11 @@ typedef enum RdStencilMode {
      * passes over the live tiles */
     RD_STENCIL_TILE_CLEAR7,
     RD_STENCIL_TILE_LIVE7,
-    RD_STENCIL_TILE_TEST7
+    RD_STENCIL_TILE_TEST7,
+    /* the shadow volumes' closed groups (rd_volume_bounds.c): INCR and DECR
+     * under the depth bounds test, its range set before each group's draw */
+    RD_STENCIL_INCR_DB,
+    RD_STENCIL_DECR_DB
 } RdStencilMode;
 
 typedef enum RdTargetFormat {
