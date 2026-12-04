@@ -339,6 +339,94 @@ bool rd__present_scene_axis(int32_t pa, int32_t pb, double ua, double ub, int32_
     return true;
 }
 
+/* ---------------------------------------- the reduction one texel a pixel */
+
+bool rd__reduce_one_texel(const RdScreenVtx v[2], uint32_t gsW, uint32_t gsH, const RdTargetRec *d,
+                          const RdTargetRec *sc, int32_t *dx, int32_t *dy)
+{
+    if (!d || !sc) {
+        return false;
+    }
+    const int32_t ox16 = 16 * (2048 - (int32_t)(gsW >> 1));
+    const int32_t oy16 = 16 * (2048 - (int32_t)(gsH >> 1));
+    int32_t x = 0, y = 0;
+    const bool ok = rd__present_scene_axis(v[0].x, v[1].x, v[0].s, v[1].s, ox16, d->sx, d->ox,
+                                           sc->sx, sc->ox, d->tw, &x) &&
+                    rd__present_scene_axis(v[0].y, v[1].y, v[0].t, v[1].t, oy16, d->sy, 0.0, sc->sy,
+                                           0.0, d->th, &y);
+    if (dx) {
+        *dx = x;
+    }
+    if (dy) {
+        *dy = y;
+    }
+    return ok;
+}
+
+static struct {
+    int env;                /* ICO_RD_REDUCE_NEAREST: -2 unread, -1 unset, 0 or 1 */
+    bool on;                /* the window: the reduction's sprite read by nearest */
+    bool saidNear, saidLin; /* each answer logged once */
+} s_rn = {-2, false, false, false};
+
+bool rd__reduce_nearest_on(void)
+{
+    if (s_rn.env == -2) {
+        const char *e = getenv("ICO_RD_REDUCE_NEAREST");
+        s_rn.env = e && (e[0] == '0' || e[0] == '1') && e[1] == '\0' ? e[0] - '0' : -1;
+    }
+    return s_rn.env != 0;
+}
+
+void rd__reduce_nearest_begin(const RdStateBlock *st, const RdScreenVtx v[2], bool gs)
+{
+    s_rn.on = false;
+    const RdTexRec *t = st->ds.texEnabled ? rd__tex_rec(st->tex) : NULL;
+    const RdTargetRec *sc = t && t->kind == RD_TEXKIND_TARGET && t->view != RD_VIEW_DEPTH
+                                ? rd__target_rec(t->target)
+                                : NULL;
+    const RdTargetRec *d = rd__target_rec(st->color);
+    if (!sc || !d || sc == d) {
+        return; /* not the reduction's form: the state's sampler, nothing said */
+    }
+    int32_t dx = 0, dy = 0;
+    const bool one = rd__reduce_one_texel(v, st->gsW, st->gsH, d, sc, &dx, &dy);
+    const bool sw = rd__reduce_nearest_on();
+    s_rn.on = one && gs && sw;
+    if (s_rn.on && !s_rn.saidNear) {
+        s_rn.saidNear = true;
+        rd__log("reduction: one texel a pixel: read by nearest (SCENE %ux%u at %.4gx%.4g into "
+                "DISPLAY %ux%u at %.4gx%.4g, a whole offset (%d, %d): linear at a texel's "
+                "centre takes a neighbour's weight on some devices; the open border's strips "
+                "stay linear; reported once)",
+                sc->tw, sc->th, (double)sc->sx, (double)sc->sy, d->tw, d->th, (double)d->sx,
+                (double)d->sy, dx, dy);
+    } else if (!s_rn.on && !s_rn.saidLin) {
+        s_rn.saidLin = true;
+        rd__log("reduction: read by linear, the GS's filter (SCENE %ux%u at %.4gx%.4g into "
+                "DISPLAY %ux%u at %.4gx%.4g: %s; reported once)",
+                sc->tw, sc->th, (double)sc->sx, (double)sc->sy, d->tw, d->th, (double)d->sx,
+                (double)d->sy,
+                !one  ? "not one SCENE texel a DISPLAY texel at a whole offset"
+                : !gs ? "the above-1x kernel"
+                      : "ICO_RD_REDUCE_NEAREST=0");
+    }
+}
+
+void rd__reduce_nearest_end(void)
+{
+    s_rn.on = false;
+}
+
+/* rd_replay.c texSampler: the window's sprite sampled NEAREST both ways */
+void rd__reduce_nearest_filter(int *mag, int *min)
+{
+    if (s_rn.on) {
+        *mag = 0;
+        *min = 0;
+    }
+}
+
 /* whether command c under st touches target id: a draw into it or on its
  * depth, its texture (enabled or not), a copy or exact blend naming it, a
  * clear of it, a command not known (rd_pass_cut.c touches, the clear a
@@ -794,12 +882,9 @@ static int planPair(Replay *r, const RdFrame *f, const RdCmd *c, bool strips, Ps
         in.scaled = scaled;
     }
     if (in.formOk) {
-        const int32_t ox16 = 16 * (2048 - (int32_t)(st.gsW >> 1));
-        const int32_t oy16 = 16 * (2048 - (int32_t)(st.gsH >> 1));
-        in.mapOk = rd__present_scene_axis(v[0].x, v[1].x, v[0].s, v[1].s, ox16, d->sx, d->ox,
-                                          sc->sx, sc->ox, d->tw, &out->dx) &&
-                   rd__present_scene_axis(v[0].y, v[1].y, v[0].t, v[1].t, oy16, d->sy, 0.0, sc->sy,
-                                          0.0, d->th, &out->dy);
+        /* the one test the replay's sampler asks too (the sprite read by
+         * nearest wherever it holds: the fold's Load the same texel) */
+        in.mapOk = rd__reduce_one_texel(v, st.gsW, st.gsH, d, sc, &out->dx, &out->dy);
     }
     *texOrd = g_rdStoreOrd + (j - i);
     RdFadesFold fold;

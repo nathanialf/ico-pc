@@ -19,9 +19,16 @@
  * the refusal's text, and in the first run which step of way A moved it
  * (ftWhere: way A's DISPLAY read back against g of SCENE on the CPU).  The
  * present reads one texel a pixel nearest (rd_present.c rd__present_record),
- * so way A's box blit cannot take a neighbour's weight; the reduction's
- * sample is the replay's GS bilinear on SCENE's centres, whose weight
- * rounding Vulkan leaves to the device (subTexelPrecisionBits).
+ * so way A's box blit cannot take a neighbour's weight.  The reduction's
+ * textured sprite reads nearest too wherever the plan's map holds
+ * (rd_present_scene.h rd__reduce_one_texel, asked by the replay's sampler
+ * and by way A alike; the strips stay LINEAR): linear at SCENE's centres
+ * leaves the weight's rounding to the device (subTexelPrecisionBits), and
+ * the Adreno 640 refused again with the box blit nearest: "the reduction's
+ * c7 db 37 4a, the fold's c8 dc 36 49; the reduction moved it: DISPLAY
+ * (30, 0) 99 af a6 0e, g of SCENE (31, 0) b0 94 e7 0f = 9a af a6 0e" (one
+ * level on one channel, before the box blit).  The pass line says which
+ * sampler way A's sprite took.
  *
  * Why nearest: the Pixel 4 XL (Adreno 640, DISPLAY and SCENE 3042x1440, a
  * quarter turn, no strips) refused with the box blit linear: "run 0 (the
@@ -45,6 +52,7 @@
 #include <string.h>
 
 #include "rd_present_fold.h"
+#include "rd_present_scene.h" /* rd__reduce_one_texel */
 #include "rd_sprite_straight.h"
 #include "shader_consts.h"
 
@@ -113,7 +121,8 @@ typedef struct FtScratch {
     uint8_t *back[2], *dback; /* dback: way A's DISPLAY, read for the refusal's text */
     uint32_t pitch[2], dpitch;
     size_t backSize, dsize;
-    bool dread; /* dback holds this run's DISPLAY */
+    bool dread;   /* dback holds this run's DISPLAY */
+    bool nearest; /* way A's textured sprite read by nearest (ftReduce) */
 } FtScratch;
 
 static void ftFree(FtScratch *s)
@@ -190,9 +199,19 @@ static const char *ftReduce(RhiCommandList cl, FtScratch *s, const RdFoldTestIn 
                           (float)(2048u - (in->dispGsH >> 1)));
     const RhiRect all = {0, 0, in->dispW, in->dispH};
     rhi_cmd_set_scissor(cl, &all);
+    /* the textured sprite's sampler as the replay picks it (rd_replay.c
+     * doBlurSpriteDraw: nearest where rd__reduce_one_texel holds and no
+     * above-1x kernel is taken, which one texel a pixel never takes); the
+     * strips LINEAR */
+    const RdTargetRec *sr = rd__target_rec(rd_target(RD_TARGET_SCENE).id);
+    s->nearest = sr && rd__reduce_nearest_on() && rd__a1x_gs_keep() &&
+                 rd__reduce_one_texel(in->tex, in->dispGsW, in->dispGsH, dr, sr, NULL, NULL);
+    const RdFilter tf = s->nearest ? RD_FILTER_NEAREST : RD_FILTER_LINEAR;
+    const RhiBindGroup gs =
+        rd__tex_group(s->scene, rd__sampler(tf, tf, RD_WRAP_CLAMP, RD_WRAP_CLAMP));
     const RhiBindGroup g = rd__tex_group(
         s->scene, rd__sampler(RD_FILTER_LINEAR, RD_FILTER_LINEAR, RD_WRAP_CLAMP, RD_WRAP_CLAMP));
-    const char *why = g.id ? NULL : "no bind group";
+    const char *why = g.id && gs.id ? NULL : "no bind group";
     const uint32_t draws = in->strips ? 3u : 1u;
     for (int j = 0; !why && j < np; j++) {
         IcoDrawCB cb;
@@ -209,8 +228,8 @@ static const char *ftReduce(RhiCommandList cl, FtScratch *s, const RdFoldTestIn 
         }
         rd__set_pipeline(cl, pp, &k);
         rd__bind_uniform(cl, 1, rd__draw_group(&cb));
-        rhi_cmd_set_bind_group(cl, 2, g);
         for (uint32_t d = 0; d < draws; d++) {
+            rhi_cmd_set_bind_group(cl, 2, d == 0u ? gs : g);
             rhi_cmd_set_vertex_buffer(cl, 0, s->vb, (uint64_t)(6u * d * sizeof(IcoSpriteVertex)));
             rhi_cmd_draw(cl, 6, 0, 1);
         }
@@ -457,6 +476,7 @@ bool rd__present_fold_selftest(const RdFoldTestIn *in, bool sabotage, char *out,
         snprintf(out, size, "not run: %s", why);
         return false;
     }
-    snprintf(out, size, "%llu pixels the same", (unsigned long long)pixels);
+    snprintf(out, size, "%llu pixels the same, the reduction's sprite read by %s",
+             (unsigned long long)pixels, s.nearest ? "nearest (one texel a pixel)" : "linear");
     return true;
 }

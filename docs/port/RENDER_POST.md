@@ -1164,7 +1164,7 @@ pixel, the reduction's pass on DISPLAY is not begun and the present's own pass d
 texels from SCENE: the middle columns by Load at the whole offset through g (the fades fold's
 steps, any flat tint with MODULATE), the open border's strips sampled with the reduction's LINEAR
 CLAMP sampler at the one U the strip sprite samples, computed once on the CPU from the
-reduction's own inputs and handed to both the present and DISPLAY's draw on demand. One pass and
+reduction's inputs for the present and DISPLAY's draw on demand. One pass and
 DISPLAY's store fewer a picture; the picture the same bytes.
 
 **Gate.** A self-test, asked by the first plan and run before the next replay records anything,
@@ -1177,9 +1177,9 @@ DISPLAY texel that is not g of its SCENE texel (with its neighbours) or `DISPLAY
 every middle texel`. A present that is not one texel a pixel draws DISPLAY on demand first (`the
 present not one DISPLAY texel a pixel`).
 
-**One texel a pixel is read nearest** whatever the scaling setting: linear at a texel's centre
-moved a level on the Pixel 4 XL (a weight of 1/256 on a neighbour, which Vulkan leaves to the
-device), the worked bytes in `rd_present_fold_test.c`.
+**One texel a pixel is read nearest** by the box blit and the reduction's sprite
+(`rd__reduce_one_texel`; strips linear; tests: `ICO_RD_REDUCE_NEAREST=0`): linear at a texel's
+centre moved a level on the Pixel 4 XL (a neighbour's 1/256), bytes in `rd_present_fold_test.c`.
 
 **Switch.** `ICO_RD_PRESENT_FOLD=0|1|sabotage` (tests and the bench; no config key): on in a
 release candidate, off in a release. Sabotage moves the fold's left strip U (without strips, its

@@ -18,6 +18,11 @@
 # (DISPLAY's pass not begun, its store gone).  The off runs must say "present
 # fold off".  Some fixture must take the fold, and some fixture must take it
 # with the strips (its log's "present fold: self-test passed (... strips on").
+# Where the fold is taken the reduction is one texel a pixel, so the on run's
+# log must say "reduction: one texel a pixel: read by nearest" (the replay's
+# sampler, rd_present_scene.c rd__reduce_nearest_begin) and the self-test's
+# pass line "the reduction's sprite read by nearest" (its way A asked the same
+# test).
 # SABOTAGE=1 (rd_present_fold_sabotage): the first fixture and the main gate
 # at the phone's setting with ICO_RD_PRESENT_FOLD=sabotage, the self-test's
 # fold arm one SCENE texel off: the log must say "present fold: off for this
@@ -196,6 +201,11 @@ foreach(dump IN LISTS dumps)
       math(EXPR taken "${taken} + 1")
       if(strips STREQUAL "on")
         math(EXPR stripsTaken "${stripsTaken} + 1")
+      endif()
+      if(NOT out_on MATCHES "reduction: one texel a pixel: read by nearest" OR
+         NOT out_on MATCHES "present fold: self-test passed [^\n]*the reduction's sprite read by nearest")
+        message(SEND_ERROR "${dump} ${s}: the fold taken but the reduction not read by nearest (the replay's line or the self-test's way A):\n${out_on}")
+        math(EXPR failures "${failures} + 1")
       endif()
       math(EXPR want "${passesOff} - 1")
       if(NOT passesOn EQUAL want OR NOT storedOn LESS storedOff)

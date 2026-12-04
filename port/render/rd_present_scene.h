@@ -103,6 +103,32 @@ int rd__present_scene_why(const RdPresentSceneIn *in);
 bool rd__present_scene_axis(int32_t pa, int32_t pb, double ua, double ub, int32_t origin16,
                             double sd, double od, double ss, double os, uint32_t n, int32_t *shift);
 
+/* The reduction one texel a pixel (rd_present_scene.c).
+ * rd__reduce_one_texel  the map on both axes (rd__present_scene_axis) of the
+ *                      textured sprite v (snapped, rd__blur_snap_verts) from
+ *                      sc into d, XYOFFSET centred on a gsW x gsH frame: true
+ *                      and the whole offset (*dx, *dy, either may be NULL)
+ *                      when every d texel reads one sc texel's centre.  The
+ *                      plan (planPair), the replay's sampler and the present
+ *                      fold's self-test (its way A) all ask this one test
+ * rd__reduce_nearest_begin, _end  rd_replay.c doBlurSpriteDraw, around the
+ *                      reduction's hardware sprite (gs: no above-1x kernel):
+ *                      where rd__reduce_one_texel holds, the sprite's sampler
+ *                      is NEAREST, not the GS's LINEAR
+ *                      (rd__reduce_nearest_filter, rd_replay.c texSampler).
+ *                      Linear at a texel's centre is the texel only where the
+ *                      device rounds the neighbour's weight to 0; the Pixel 4
+ *                      XL's Adreno 640 gave it 1/256 (rd_present_fold_test.c).
+ *                      The open border's strips (one U a strip) keep LINEAR
+ * rd__reduce_nearest_on  the switch: ICO_RD_REDUCE_NEAREST=0 keeps LINEAR
+ *                      (tests only, no config key); on otherwise */
+bool rd__reduce_one_texel(const RdScreenVtx v[2], uint32_t gsW, uint32_t gsH, const RdTargetRec *d,
+                          const RdTargetRec *sc, int32_t *dx, int32_t *dy);
+bool rd__reduce_nearest_on(void);
+void rd__reduce_nearest_begin(const RdStateBlock *st, const RdScreenVtx v[2], bool gs);
+void rd__reduce_nearest_end(void);
+void rd__reduce_nearest_filter(int *mag, int *min);
+
 /* The verdict of a replay's frame on an owed DISPLAY (rd__present_scene_begin):
  * RD_PS_SETTLE_KEEP nothing in it touches DISPLAY or SCENE (the still
  * re-present's empty keep frame: the present reads SCENE again),

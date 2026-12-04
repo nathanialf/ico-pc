@@ -118,10 +118,10 @@ void rd__present_fold_due(void)
         s_test.state = 1;
         s_test.passed = s_test.in;
         rd__log("present fold: self-test passed (DISPLAY %ux%u, SCENE %ux%u, offset (%d, %d), "
-                "strips %s: U %.9g and %.9g, columns below %u and from %u)",
+                "strips %s: U %.9g and %.9g, columns below %u and from %u): %s",
                 s_test.in.dispW, s_test.in.dispH, s_test.in.sceneW, s_test.in.sceneH, s_test.in.dx,
                 s_test.in.dy, s_test.in.strips ? "on" : "off", (double)s_test.in.st.u[0],
-                (double)s_test.in.st.u[1], s_test.in.st.lcols, s_test.in.st.rfirst);
+                (double)s_test.in.st.u[1], s_test.in.st.lcols, s_test.in.st.rfirst, why);
         return;
     }
     s_test.state = 2;

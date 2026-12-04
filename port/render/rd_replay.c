@@ -1245,6 +1245,7 @@ static RhiSampler texSampler(RdFilter mag, RdFilter min, RdWrap s, RdWrap t, int
     }
     int m = (int)mag, n = (int)min, aniso = g_rd.filterUpgrade >= RD_FILTER_UPGRADE_ANISOTROPIC;
     rd__cost_split_sampler(&m, &n, &mipmapped, &aniso); /* the rc bench's list 0 rows */
+    rd__reduce_nearest_filter(&m, &n); /* the reduction one texel a pixel (rd_present_scene.h) */
     if (mipmapped == 0) {
         replacement = 0; /* a cost split row's first level alone */
     }
@@ -5163,42 +5164,7 @@ static uint32_t blurAbove1xSteps(const RdTargetRec *tc, const RdTargetRec *src, 
     return leaves ? sx * 4096u + sy : 0;
 }
 
-/* fx_sprite_u_ps's texture group: t1 and t2 through their RGBA8_UINT views
- * (RHI_ASPECT_UINT), the sampler slot filled and unused; one per pair of
- * textures and bind epoch, as rd__tex_group_date caches its own */
-static RhiBindGroup blurUintGroup(RhiTexture t1, RhiTexture t2)
-{
-    static struct {
-        uint32_t epoch, t1, t2;
-        RhiBindGroup group;
-    } cache[16];
-
-    const uint32_t h = ((t1.id * 2654435761u) ^ (t2.id * 2246822519u)) >> 28;
-    if (cache[h].epoch == s_bindEpoch && cache[h].t1 == t1.id && cache[h].t2 == t2.id) {
-        return cache[h].group;
-    }
-    RhiBinding b[3];
-    memset(b, 0, sizeof(b));
-    b[0].slot = 1;
-    b[0].type = RHI_BIND_SAMPLED_TEXTURE;
-    b[0].texture = t1;
-    b[0].aspect = RHI_ASPECT_UINT;
-    b[1].slot = 1;
-    b[1].type = RHI_BIND_SAMPLER;
-    b[1].sampler = g_rd.samplers[0];
-    b[2].slot = 2;
-    b[2].type = RHI_BIND_SAMPLED_TEXTURE;
-    b[2].texture = t2;
-    b[2].aspect = RHI_ASPECT_UINT;
-    const RhiBindGroup g = bindGroup(g_rd.layoutTex, b, 3);
-    if (g.id) {
-        cache[h].epoch = s_bindEpoch;
-        cache[h].t1 = t1.id;
-        cache[h].t2 = t2.id;
-        cache[h].group = g;
-    }
-    return g;
-}
+#include "rd_replay_blur_uint.inc"
 
 /* fx_sprite_ps's DrawCB.aux1 from the fields doBlurSpriteDraw filled
  * (fx_sprite.hlsl): x, y the UV divides' reciprocals 1 / (x1 - x0),
@@ -5264,9 +5230,11 @@ static void doBlurSpriteDraw(Replay *r, const RdFrame *f, const RdCmd *c)
             flushScreenRun(r); /* the run before keeps its own flags */
         }
         r->a1xGs = gs;
-        flushScreenRun(r);     /* nothing before it in its run */
-        rd__reduce_hw_begin(); /* its own entry's window (rd_reduce_hw.c) */
+        flushScreenRun(r);                          /* nothing before it in its run */
+        rd__reduce_hw_begin();                      /* its own entry's window (rd_reduce_hw.c) */
+        rd__reduce_nearest_begin(&r->st, snap, gs); /* nearest at one texel a pixel */
         doScreen(r, &sf, &sc);
+        rd__reduce_nearest_end();
         flushScreenRun(r); /* the fallback sprite is a run of its own */
         rd__reduce_hw_end();
         r->a1xGs = 0;
