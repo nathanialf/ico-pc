@@ -596,7 +596,6 @@ const char *const
             [UI_STR_QUIT_GAME] = "Quitter le jeu",
             [UI_STR_QUIT_GAME_CONFIRM] = "Quitter le jeu ?",
             /* Controls > the mouse camera rows */
-            [UI_STR_OPT_MOUSE_INVERT] = "Souris : inverser haut/bas",
             [UI_STR_OPT_MOUSE_SPEED] = "Vitesse caméra souris",
             [UI_STR_OPT_MOUSE_RANGE] = "Amplitude caméra souris",
             [UI_STR_OPT_MOUSE_RETURN] = "Retour de la caméra",
@@ -761,6 +760,10 @@ const char *const
                 "Cette version du jeu ne donne aucun indice : cela ne change rien.",
             [UI_STR_OPT_VAR_NO_LOOK_NOTE_2001] =
                 "Dans cette version du jeu, on ne peut pas regarder autour pendant les cinématiques : cela ne change rien. Les succès restent actifs.",
+            [UI_STR_OPT_ZOOM_KEEP] = "Garder le zoom entre les plans",
+            [UI_STR_ZOOM_KEEP_NOTE] =
+                ("Dans les cinématiques, le zoom maintenu avec R2 (ou activé en "
+                 "Bascule) reste quand le plan change, au lieu de recommencer."),
             [UI_STR_GPU_HANG_TURNIP] =
                 "Avec le pilote Qualcomm de cet appareil, un pilote Turnip peut aider : ajoutez-en un dans Options > Pilote graphique > Ajouter un pilote. Appliqué au prochain démarrage.",
             [UI_STR_STATES] = "États sauvegardés",
@@ -956,8 +959,8 @@ const char *const
             [UI_STR_REMAP_PLAYER_NOTE] = "Gauche ou droite : commandes d’Ico ou touches de Yorda",
             [UI_STR_REMAP_WALK] = "Marcher",
             [UI_STR_REMAP_PRESS_KEY] = "Appuyez sur une touche pour Yorda…",
-            [UI_STR_OPT_PAD_INVERT_X] = "Caméra : inverser gauche/droite",
-            [UI_STR_OPT_PAD_INVERT_Y] = "Caméra : inverser haut/bas",
-            [UI_STR_PAD_INVERT_NOTE] =
-                "Le stick droit de la manette tourne la caméra dans l’autre sens. Les menus et le mode photo ne changent pas.",
+            [UI_STR_OPT_CAMERA_INVERT_X] = "Caméra : inverser gauche/droite",
+            [UI_STR_OPT_CAMERA_INVERT_Y] = "Caméra : inverser haut/bas",
+            [UI_STR_CAMERA_INVERT_NOTE] =
+                "Tourne la caméra dans l’autre sens avec la manette, l’écran tactile, la souris et le clavier. Les menus et le mode photo ne changent pas.",
 };

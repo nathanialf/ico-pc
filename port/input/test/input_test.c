@@ -168,10 +168,12 @@ static void test_bindings_config(void)
     CHECK(ico_bindings_set(&b, "mouse_hold", "0") == 0 && b.mouse_hold == 0.0f);
     CHECK(ico_bindings_set(&b, "mouse_hold", "11") == -1 && b.mouse_hold == 0.0f);
     CHECK(ico_bindings_set(&b, "mouse_hold", "-1") == -1 && b.mouse_hold == 0.0f);
+    /* the superseded mouse_invert_y reads as Invert camera up/down
+       (camera_invert_y) when the file has no camera_invert_y */
     t = ico_toml_parse("[input]\nmouse_camera = false\nmouse_hold = 1.5\nmouse_invert_y = true\n");
     ico_bindings_defaults(&b);
     CHECK(ico_input_apply_toml(&b, t) == 0);
-    CHECK(b.mouse_camera == 0 && near_(b.mouse_hold, 1.5f, 1e-6f) && b.mouse_invert_y == 1);
+    CHECK(b.mouse_camera == 0 && near_(b.mouse_hold, 1.5f, 1e-6f) && b.camera_invert_y == 1);
     ico_toml_free(t);
 
     /* the speed, range and swing back keys: the defaults, the speed's range
@@ -632,7 +634,7 @@ static void test_step(void)
        count at sensitivity 1); the stick is its direction at 48.5/127.5
        (just past the game's dead zone of 48) plus 71.5/127.5 of its
        length; still for mouse_hold (0.75 s), it relaxes to centre */
-    CHECK(b.mouse_camera == 1 && near_(b.mouse_hold, 0.75f, 1e-6f) && b.mouse_invert_y == 0);
+    CHECK(b.mouse_camera == 1 && near_(b.mouse_hold, 0.75f, 1e-6f) && b.camera_invert_y == 0);
     blank(&r);
     r.mouse_dx = 100.0f; /* a quarter of the offset */
     ico_bindings_step(&b, &r, &v);
@@ -683,16 +685,18 @@ static void test_step(void)
     ico_bindings_step(&b, &r, &v);
     CHECK(near_(v.rx, (48.5f + 71.5f * 0.5f) / 127.5f, 1e-4f));
     b.mouse_sens = 1.0f;
-    /* invert: down on the mouse is up on the stick */
+    /* Invert camera up/down is the pad host's, on the merged stick
+       (pad_invert_test): the step gives the mouse's stick as moved */
     ico_bindings_mouse_reset(&b);
-    b.mouse_invert_y = 1;
+    b.camera_invert_y = 1;
     r.mouse_dx = 0.0f;
     r.mouse_dy = 100.0f;
     ico_bindings_step(&b, &r, &v);
-    CHECK(near_(v.ry, -(48.5f + 71.5f * 0.25f) / 127.5f, 1e-4f) && v.rx == 0.0f);
-    b.mouse_invert_y = 0;
+    CHECK(near_(v.ry, (48.5f + 71.5f * 0.25f) / 127.5f, 1e-4f) && v.rx == 0.0f);
+    b.camera_invert_y = 0;
+    r.mouse_dy = -100.0f;
     ico_bindings_step(&b, &r, &v);
-    CHECK(v.ry == 0.0f); /* the same 100 counts back down */
+    CHECK(v.ry == 0.0f); /* the same 100 counts back up */
     /* the reset: centre at once */
     r.mouse_dy = 100.0f;
     ico_bindings_step(&b, &r, &v);

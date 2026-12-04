@@ -892,6 +892,27 @@ const char *ico_opt_zoom_type_name(int type)
     return type == ICO_ZOOM_TOGGLE ? "toggle" : "hold";
 }
 
+/* [gameplay] zoom_keep_on_cut (options.h): -1 not read yet, else 0 or 1 */
+static int s_zoom_keep_on_cut = -1;
+
+int ico_opt_zoom_keep_on_cut(void)
+{
+    /* the value last logged */
+    static int logged = -1;
+
+    (void)get(&s_zoom_keep_on_cut, "gameplay.zoom_keep_on_cut");
+    if (s_zoom_keep_on_cut != logged) {
+        logged = s_zoom_keep_on_cut;
+        fprintf(stderr, "options: zoom kept between shots %s\n", logged ? "on" : "off");
+    }
+    return s_zoom_keep_on_cut;
+}
+
+void ico_opt_set_zoom_keep_on_cut(int on)
+{
+    s_zoom_keep_on_cut = on != 0;
+}
+
 /* [gameplay] camera_reset (options.h): -1 not read yet, else 0 or 1 */
 static int s_camera_reset = -1;
 
@@ -1025,6 +1046,7 @@ void ico_opt_reload(void)
     s_text_language = -2;
     s_hold_choice = -1;
     s_zoom_type = -1;
+    s_zoom_keep_on_cut = -1;
     s_camera_reset = -1;
     s_yorda_look = -1;
     s_button_pictures = -2;

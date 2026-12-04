@@ -32,6 +32,9 @@ extern void ico_video_camera_cut(void);
    (the game's own) or toggled; the port's state, no game variable */
 extern int ico_zoom_held(int held, int override, int live, int source, int mode);
 extern void ico_zoom_reset(void);
+/* PC port: the zoom at a shot change (zoom_toggle.h ico_zoom_cut): zoomBase,
+   or the zoom kept under Keep zoom between shots */
+extern int ico_zoom_cut(int zoom, int base);
 
 #define ICO_ZOOM_SRC_BOY 0  /* the boy's pad */
 #define ICO_ZOOM_SRC_PAD 1  /* no boy: the camera's own pad */
@@ -1292,7 +1295,7 @@ void SetCameraMatrix(GObj *self)
                 GetHandCameraStickInfo(&stickX, &stickZ, &stickMag);
                 if (GlobalTimer != 0) {
                     ClearHandCameraCorrect();
-                    debug_zoom_per = zoomBase;
+                    debug_zoom_per = ico_zoom_cut(debug_zoom_per, zoomBase);
                 }
                 HandCameraCorrect(cameraSet.pos, pos, 1, stickX, stickZ,
                                   60.0f / (float)((60 - systemStatus[0] * 10) / systemStatus[1]));

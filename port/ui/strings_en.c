@@ -582,7 +582,6 @@ const char *const ui_strings_en[UI_STR_COUNT] = {
     [UI_STR_QUIT_GAME] = "Quit game",
     [UI_STR_QUIT_GAME_CONFIRM] = "Quit the game?",
     /* Controls > the mouse camera rows */
-    [UI_STR_OPT_MOUSE_INVERT] = "Invert mouse up/down",
     [UI_STR_OPT_MOUSE_SPEED] = "Mouse camera speed",
     [UI_STR_OPT_MOUSE_RANGE] = "Mouse camera range",
     [UI_STR_OPT_MOUSE_RETURN] = "Camera swings back",
@@ -782,6 +781,9 @@ const char *const ui_strings_en[UI_STR_COUNT] = {
         "This version of the game gives no hints, so this changes nothing.",
     [UI_STR_OPT_VAR_NO_LOOK_NOTE_2001] =
         "This version of the game has no look-around in cutscenes, so this changes nothing. Achievements stay on.",
+    [UI_STR_OPT_ZOOM_KEEP] = "Keep zoom between shots",
+    [UI_STR_ZOOM_KEEP_NOTE] =
+        "In cutscenes, a zoom you hold with R2 (or turn on with Toggle) stays when the shot changes, instead of starting again.",
     [UI_STR_GPU_HANG_TURNIP] =
         "On this device’s own Qualcomm driver, a Turnip driver package can help: add one under Options > Graphics driver > Add a driver. It is used from the next start.",
     [UI_STR_STATES] = "Save states",
@@ -923,8 +925,8 @@ const char *const ui_strings_en[UI_STR_COUNT] = {
     [UI_STR_REMAP_PLAYER_NOTE] = "Left or Right: Ico’s controls or Yorda’s keys",
     [UI_STR_REMAP_WALK] = "Walk",
     [UI_STR_REMAP_PRESS_KEY] = "Press a key for Yorda…",
-    [UI_STR_OPT_PAD_INVERT_X] = "Invert camera left/right",
-    [UI_STR_OPT_PAD_INVERT_Y] = "Invert camera up/down",
-    [UI_STR_PAD_INVERT_NOTE] =
-        "The controller’s right stick turns the camera the other way. Menus and photo mode are not changed.",
+    [UI_STR_OPT_CAMERA_INVERT_X] = "Invert camera left/right",
+    [UI_STR_OPT_CAMERA_INVERT_Y] = "Invert camera up/down",
+    [UI_STR_CAMERA_INVERT_NOTE] =
+        "The controller, touch screen, mouse and keys turn the camera the other way. Menus and photo mode are not changed.",
 };

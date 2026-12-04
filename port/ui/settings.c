@@ -45,6 +45,7 @@
 #include "settings_difficulty.h" /* the New Game draft's rows on Customize's pages */
 #include "settings_unused.h"     /* Extras > Unused content's host */
 #include "settings_variants.h"   /* the game variants rows' values, notes and rule */
+#include "settings_zoom_keep.h"  /* Gameplay > Cutscenes > Keep zoom between shots */
 #include "settings_upscale.h"    /* the Upscaling rows: FSR 3.1, quality */
 #include "settings_pads.h"       /* Controls > Button pictures */
 #include "settings_kb2.h"        /* Remap controls: Yorda's keys */
@@ -220,9 +221,9 @@ static int entryGame(int e)
 #define PAL_NEW_GAME_Y 165
 #define PAL_COPYRIGHT_Y 195
 
-/* Controls' nineteen (Keyboard for player 2 its last), and the rc builds'
-   Share a bug report on Main (ICO_RC_TOOLS) */
-#define MAX_ROWS (21 + ICO_RC_TOOLS)
+/* Controls' twenty (the most a page has: its Touch screen link and Back
+   included), and the rc builds' Share a bug report on Main (ICO_RC_TOOLS) */
+#define MAX_ROWS (20 + ICO_RC_TOOLS)
 
 typedef struct Row {
     int opt;   /* UiSettingsOpt */
@@ -2014,12 +2015,10 @@ static const char *rawValue(int opt, char *buf, unsigned size)
         return buf;
     case UI_OPT_MOUSE_CAMERA:
         return onOff(liveBindings()->mouse_camera);
-    case UI_OPT_MOUSE_INVERT:
-        return onOff(liveBindings()->mouse_invert_y);
-    case UI_OPT_PAD_INVERT_X:
-        return onOff(liveBindings()->gamepad_invert_x);
-    case UI_OPT_PAD_INVERT_Y:
-        return onOff(liveBindings()->gamepad_invert_y);
+    case UI_OPT_CAMERA_INVERT_X:
+        return onOff(liveBindings()->camera_invert_x);
+    case UI_OPT_CAMERA_INVERT_Y:
+        return onOff(liveBindings()->camera_invert_y);
     case UI_OPT_KEYBOARD_P2:
         return onOff(liveBindings()->keyboard_p2); /* [input] keyboard_p2 */
     case UI_OPT_MOUSE_SPEED: {
@@ -2095,6 +2094,8 @@ static const char *rawValue(int opt, char *buf, unsigned size)
         return onOff(ico_opt_natural_chains());
     case UI_OPT_SKIP_OPENING:
         return onOff(ico_opt_skip_opening());
+    case UI_OPT_ZOOM_KEEP:
+        return onOff(ico_opt_zoom_keep_on_cut()); /* [gameplay] zoom_keep_on_cut */
     case UI_OPT_SECOND_CARD:
         return onOff(ico_opt_second_memory_card());
     case UI_OPT_LANGUAGE:
@@ -2247,6 +2248,9 @@ static int optShown(int opt, int link)
     if (opt == UI_OPT_VAR_SWORD_COLOUR) {
         return ui__variant_shown(opt); /* not on the 2001 discs */
     }
+    if (opt == UI_OPT_ZOOM_KEEP) {
+        return ui__zoom_keep_shown(); /* the discs with the cutscene look-around */
+    }
     if (isGameOpt(opt) && onTitle()) {
         return 0;
     }
@@ -2292,8 +2296,8 @@ static int optShown(int opt, int link)
     if (opt == UI_OPT_UPSCALE_SHARPNESS || opt == UI_OPT_UPSCALE_QUALITY) {
         return ui__upscale_row_shown(opt);
     }
-    if (opt == UI_OPT_MOUSE_CAMERA || opt == UI_OPT_MOUSE_SENS || opt == UI_OPT_MOUSE_INVERT ||
-        opt == UI_OPT_MOUSE_SPEED || opt == UI_OPT_MOUSE_RANGE || opt == UI_OPT_MOUSE_RETURN) {
+    if (opt == UI_OPT_MOUSE_CAMERA || opt == UI_OPT_MOUSE_SENS || opt == UI_OPT_MOUSE_SPEED ||
+        opt == UI_OPT_MOUSE_RANGE || opt == UI_OPT_MOUSE_RETURN) {
         return !ico_video_android(); /* no mouse camera on a phone */
     }
     if (opt == UI_OPT_VIDEO_MODE && !ico_region_cur()->has_50hz_row) {
@@ -2689,16 +2693,12 @@ void ui_settings_step(UiSettingsOpt opt, int dir)
         liveBindings()->mouse_camera = !liveBindings()->mouse_camera;
         s_dirtyBindings = 1;
         break;
-    case UI_OPT_MOUSE_INVERT:
-        liveBindings()->mouse_invert_y = !liveBindings()->mouse_invert_y;
+    case UI_OPT_CAMERA_INVERT_X: /* live from the game's next pad read (pad_host.c) */
+        liveBindings()->camera_invert_x = !liveBindings()->camera_invert_x;
         s_dirtyBindings = 1;
         break;
-    case UI_OPT_PAD_INVERT_X: /* live from the next vsync (input_sdl.c steps the table) */
-        liveBindings()->gamepad_invert_x = !liveBindings()->gamepad_invert_x;
-        s_dirtyBindings = 1;
-        break;
-    case UI_OPT_PAD_INVERT_Y:
-        liveBindings()->gamepad_invert_y = !liveBindings()->gamepad_invert_y;
+    case UI_OPT_CAMERA_INVERT_Y:
+        liveBindings()->camera_invert_y = !liveBindings()->camera_invert_y;
         s_dirtyBindings = 1;
         break;
     case UI_OPT_KEYBOARD_P2:
@@ -2810,6 +2810,10 @@ void ui_settings_step(UiSettingsOpt opt, int dir)
         /* read by the boot, so from the next start */
         ico_opt_set_skip_opening(!ico_opt_skip_opening());
         ico_config_set_bool("gameplay.skip_opening", ico_opt_skip_opening());
+        s_dirtyConfig = 1;
+        break;
+    case UI_OPT_ZOOM_KEEP:
+        ui__zoom_keep_step(); /* [gameplay] zoom_keep_on_cut, Off and On */
         s_dirtyConfig = 1;
         break;
     case UI_OPT_SECOND_CARD:
@@ -3352,8 +3356,8 @@ static void buildOptionPage(int id, int header, const int *opts, const int *strs
         addNote(pg, UI_OPT_YORDA_LOOK, UI_STR_YORDA_LOOK_NOTE);
         addNote(pg, UI_OPT_BUTTON_PICTURES, UI_STR_BUTTON_PICTURES_NOTE);
         addNote(pg, UI_OPT_STICK_FIX, UI_STR_STICK_FIX_ALSO_NOTE);
-        addNote(pg, UI_OPT_PAD_INVERT_X, UI_STR_PAD_INVERT_NOTE);
-        addNote(pg, UI_OPT_PAD_INVERT_Y, UI_STR_PAD_INVERT_NOTE);
+        addNote(pg, UI_OPT_CAMERA_INVERT_X, UI_STR_CAMERA_INVERT_NOTE);
+        addNote(pg, UI_OPT_CAMERA_INVERT_Y, UI_STR_CAMERA_INVERT_NOTE);
         addNote(pg, UI_OPT_CIRCLE_BACK, UI_STR_CIRCLE_BACK_NOTE);
         addNote(pg, UI_OPT_KEYBOARD_P2, UI_STR_KEYBOARD_P2_NOTE);
         break;
@@ -3379,6 +3383,7 @@ static void buildOptionPage(int id, int header, const int *opts, const int *strs
            ui__variant_note */
         addNote(pg, UI_OPT_SKIP_OPENING, UI_STR_OPT_SKIP_OPENING_NOTE);
         addNote(pg, UI_OPT_VAR_NO_LOOK, UI_STR_OPT_VAR_NO_LOOK_NOTE);
+        addNote(pg, UI_OPT_ZOOM_KEEP, UI_STR_ZOOM_KEEP_NOTE);
         addNote(pg, UI_OPT_VAR_IGNORE_CAMS, UI_STR_OPT_VAR_IGNORE_CAMS_NOTE);
         break;
     case UI_PAGE_EXTRAS:
@@ -4016,28 +4021,41 @@ static void build(void)
     /* the game's Button configuration and Vibration after Remap, from the
        pause menu, then Button pictures, Hold type, Zoom type, Camera reset and Look at Yorda; Invert
        camera left/right and up/down after Stick fix; the Touch screen page's
-       link before Back, with a touch screen; the mouse camera's rows (not on
-       Android); Keyboard for player 2 after Circle back (settings_kb2.h) */
-    static const int ctlOpts[] = {
-        UI_OPT_LINK,         UI_OPT_BUTTON_CONFIG, UI_OPT_VIBRATION,    UI_OPT_BUTTON_PICTURES,
-        UI_OPT_HOLD_TYPE,    UI_OPT_ZOOM_TYPE,     UI_OPT_CAMERA_RESET, UI_OPT_YORDA_LOOK,
-        UI_OPT_STICK_FIX,    UI_OPT_PAD_INVERT_X,  UI_OPT_PAD_INVERT_Y, UI_OPT_MOUSE_CAMERA,
-        UI_OPT_MOUSE_SENS,   UI_OPT_MOUSE_INVERT,  UI_OPT_MOUSE_SPEED,  UI_OPT_MOUSE_RANGE,
-        UI_OPT_MOUSE_RETURN, UI_OPT_CIRCLE_BACK,   UI_OPT_KEYBOARD_P2,  UI_OPT_LINK,
-        UI_OPT_BACK};
+       link before Back, with a touch screen; the mouse camera's five rows
+       (not on Android; its inversion is Invert camera up/down); Keyboard for player 2 after Circle back (settings_kb2.h) */
+    static const int ctlOpts[] = {UI_OPT_LINK,
+                                  UI_OPT_BUTTON_CONFIG,
+                                  UI_OPT_VIBRATION,
+                                  UI_OPT_BUTTON_PICTURES,
+                                  UI_OPT_HOLD_TYPE,
+                                  UI_OPT_ZOOM_TYPE,
+                                  UI_OPT_CAMERA_RESET,
+                                  UI_OPT_YORDA_LOOK,
+                                  UI_OPT_STICK_FIX,
+                                  UI_OPT_CAMERA_INVERT_X,
+                                  UI_OPT_CAMERA_INVERT_Y,
+                                  UI_OPT_MOUSE_CAMERA,
+                                  UI_OPT_MOUSE_SENS,
+                                  UI_OPT_MOUSE_SPEED,
+                                  UI_OPT_MOUSE_RANGE,
+                                  UI_OPT_MOUSE_RETURN,
+                                  UI_OPT_CIRCLE_BACK,
+                                  UI_OPT_KEYBOARD_P2,
+                                  UI_OPT_LINK,
+                                  UI_OPT_BACK};
     /* clang-format off */
     static const int ctlStrs[] = {
         UI_STR_OPT_REMAP,           UI_STR_OPT_BUTTON_CONFIG, UI_STR_OPT_VIBRATION,
         UI_STR_OPT_BUTTON_PICTURES, UI_STR_OPT_HOLD_TYPE,     UI_STR_OPT_ZOOM_TYPE,
         UI_STR_OPT_CAMERA_RESET,    UI_STR_OPT_YORDA_LOOK,    UI_STR_OPT_STICK_FIX,
-        UI_STR_OPT_PAD_INVERT_X,    UI_STR_OPT_PAD_INVERT_Y,
-        UI_STR_OPT_MOUSE_CAMERA,    UI_STR_OPT_MOUSE_SENS,    UI_STR_OPT_MOUSE_INVERT,
+        UI_STR_OPT_CAMERA_INVERT_X, UI_STR_OPT_CAMERA_INVERT_Y,
+        UI_STR_OPT_MOUSE_CAMERA,    UI_STR_OPT_MOUSE_SENS,
         UI_STR_OPT_MOUSE_SPEED,     UI_STR_OPT_MOUSE_RANGE,   UI_STR_OPT_MOUSE_RETURN,
         UI_STR_OPT_CIRCLE_BACK,     UI_STR_OPT_KEYBOARD_P2,   UI_STR_SECTION_TOUCH,
         UI_STR_BACK};
     /* clang-format on */
     static const int ctlLinks[] = {
-        UI_PAGE_REMAP, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1,
+        UI_PAGE_REMAP, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1,
         UI_PAGE_TOUCH, -1};
     /* Controls > Touch screen: the overlay's three rows, then the layout
        editor's (Edit layout opens UI_PAGE_TOUCH_LAYOUT) */
@@ -4080,11 +4098,12 @@ static void build(void)
     static const int chainStrs[] = {UI_STR_OPT_NATURAL_CHAINS, UI_STR_OPT_VAR_CHAIN_SPEED,
                                     UI_STR_OPT_VAR_CHAIN_DAMPING, UI_STR_BACK};
     /* Gameplay > Cutscenes: the opening skipped, the two cutscene
-       [variants] rows */
-    static const int cutOpts[] = {UI_OPT_SKIP_OPENING, UI_OPT_VAR_NO_LOOK, UI_OPT_VAR_IGNORE_CAMS,
-                                  UI_OPT_BACK};
+       [variants] rows with Keep zoom between shots between them
+       (settings_zoom_keep.h) */
+    static const int cutOpts[] = {UI_OPT_SKIP_OPENING, UI_OPT_VAR_NO_LOOK, UI_OPT_ZOOM_KEEP,
+                                  UI_OPT_VAR_IGNORE_CAMS, UI_OPT_BACK};
     static const int cutStrs[] = {UI_STR_OPT_SKIP_OPENING, UI_STR_OPT_VAR_NO_LOOK,
-                                  UI_STR_OPT_VAR_IGNORE_CAMS, UI_STR_BACK};
+                                  UI_STR_OPT_ZOOM_KEEP, UI_STR_OPT_VAR_IGNORE_CAMS, UI_STR_BACK};
     _Static_assert(sizeof(dispOpts) == sizeof(dispStrs), "a string for each Display row");
     _Static_assert(sizeof(ctlOpts) == sizeof(ctlStrs) && sizeof(ctlOpts) == sizeof(ctlLinks),
                    "a string and a link for each Controls row");

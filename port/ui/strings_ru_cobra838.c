@@ -562,7 +562,6 @@ const char *const ui_strings_ru_cobra838[UI_STR_COUNT] = {
         NULL, /* longer than its space (373 bytes): English until shortened */
     [UI_STR_QUIT_GAME] = "Выйти из игры",
     [UI_STR_QUIT_GAME_CONFIRM] = "Хотите выйти из игры?",
-    [UI_STR_OPT_MOUSE_INVERT] = "Инвертировать вертикальную ось мыши",
     [UI_STR_OPT_MOUSE_SPEED] = "Скорость камеры мышью",
     [UI_STR_OPT_MOUSE_RANGE] = "Диапазон движения камеры мышью",
     [UI_STR_OPT_MOUSE_RETURN] = "Автовозврат камеры",
@@ -924,8 +923,11 @@ const char *const ui_strings_ru_cobra838[UI_STR_COUNT] = {
     [UI_STR_REMAP_WALK] = NULL,        /* "Walk" */
     [UI_STR_REMAP_PRESS_KEY] = NULL,   /* "Press a key for Yorda…" */
     /* ---- new since v0.12.0: English until translated ---- */
-    [UI_STR_OPT_PAD_INVERT_X] = NULL, /* "Invert camera left/right" */
-    [UI_STR_OPT_PAD_INVERT_Y] = NULL, /* "Invert camera up/down" */
-    /* "The controller’s right stick turns the camera the other way. Menus and photo mode are not changed." */
-    [UI_STR_PAD_INVERT_NOTE] = NULL,
+    [UI_STR_OPT_CAMERA_INVERT_X] = NULL, /* "Invert camera left/right" */
+    [UI_STR_OPT_CAMERA_INVERT_Y] = NULL, /* "Invert camera up/down" */
+    /* "The controller, touch screen, mouse and keys turn the camera the other way. Menus and photo mode are not changed." */
+    [UI_STR_CAMERA_INVERT_NOTE] = NULL,
+    [UI_STR_OPT_ZOOM_KEEP] = NULL, /* "Keep zoom between shots" */
+    /* "In cutscenes, a zoom you hold with R2 (or turn on with Toggle) stays when the shot changes, instead of starting again." */
+    [UI_STR_ZOOM_KEEP_NOTE] = NULL,
 };

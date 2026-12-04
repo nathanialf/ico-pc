@@ -725,7 +725,6 @@ typedef enum UiStrId {
     UI_STR_QUIT_GAME_CONFIRM,
     /* Controls > Invert mouse up/down (the mouse camera's
        up and down swapped, in play and in photo mode) */
-    UI_STR_OPT_MOUSE_INVERT,
     /* Controls > Mouse camera speed, Mouse camera range and Camera swings
        back, and the values Normal, Full and Instant */
     UI_STR_OPT_MOUSE_SPEED,
@@ -953,6 +952,11 @@ typedef enum UiStrId {
     UI_STR_OPT_VAR_TOUGHNESS_NOTE_DEMO,
     UI_STR_OPT_VAR_NO_HINTS_NOTE_2001,
     UI_STR_OPT_VAR_NO_LOOK_NOTE_2001,
+    /* PC port: Gameplay > Cutscenes > Keep zoom between shots ([gameplay]
+       zoom_keep_on_cut, settings_zoom_keep.h), after No cutscene
+       look-around: its label and its note */
+    UI_STR_OPT_ZOOM_KEEP,
+    UI_STR_ZOOM_KEEP_NOTE,
     /* PC port: the last sentence of the Android box after the graphics
        driver stopped responding (a GPU hang or a device loss), on the
        device's own Qualcomm driver: the Options route to a Turnip driver
@@ -1116,11 +1120,12 @@ typedef enum UiStrId {
     UI_STR_REMAP_WALK,
     UI_STR_REMAP_PRESS_KEY,
     /* v0.12.1, Controls > Invert camera left/right and up/down ([input]
-       gamepad_invert_x, gamepad_invert_y: the controller's right stick) and
-       their note; the community tables carry English */
-    UI_STR_OPT_PAD_INVERT_X,
-    UI_STR_OPT_PAD_INVERT_Y,
-    UI_STR_PAD_INVERT_NOTE,
+       camera_invert_x, camera_invert_y: every camera input, which replaced
+       Invert mouse up/down) and their note; the community tables carry
+       English */
+    UI_STR_OPT_CAMERA_INVERT_X,
+    UI_STR_OPT_CAMERA_INVERT_Y,
+    UI_STR_CAMERA_INVERT_NOTE,
     UI_STR_COUNT
 } UiStrId;
 

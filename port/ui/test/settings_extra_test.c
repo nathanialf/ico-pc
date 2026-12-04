@@ -2105,14 +2105,15 @@ static void testQuitGame(void)
           "no hook: back to the desktop words");
 }
 
-/* Controls' mouse rows: Mouse camera and Invert mouse up/down are On and
-   Off on the live table, saved as [input] mouse_camera and mouse_invert_y;
-   Mouse camera speed, Mouse camera range and Camera swings back follow
-   Invert (mouse_camera_speed, mouse_full_range, mouse_return, written only
-   when changed); the six mouse rows come after Hold type, Zoom type, Camera
-   reset, Look at Yorda, Stick fix and the two Invert camera rows, hidden on Android; twenty-one rows
-   (the pause menu with a touch screen: its Touch screen row; Keyboard for player 2 after Circle
-   back) fit 11 lines apart */
+/* Controls' mouse rows: Mouse camera is On and Off on the live table, saved
+   as [input] mouse_camera; Mouse camera speed, Mouse camera range and Camera
+   swings back follow Mouse sensitivity (mouse_camera_speed,
+   mouse_full_range, mouse_return, written only when changed); no Invert
+   mouse up/down row (Invert camera up/down is the mouse's too since
+   v0.12.1); the five mouse rows come after Hold type, Zoom type, Camera
+   reset, Look at Yorda, Stick fix and the two Invert camera rows, hidden on
+   Android; twenty rows (the pause menu with a touch screen: its Touch
+   screen row; Keyboard for player 2 after Circle back) fit 11 lines apart */
 static int s_i17aTouch;
 
 static int i17aTouch(void)
@@ -2122,22 +2123,19 @@ static int i17aTouch(void)
 
 static void testMouseCamera(void)
 {
-    static const UiSettingsOpt kMouse[6] = {UI_OPT_MOUSE_CAMERA, UI_OPT_MOUSE_SENS,
-                                            UI_OPT_MOUSE_INVERT, UI_OPT_MOUSE_SPEED,
-                                            UI_OPT_MOUSE_RANGE,  UI_OPT_MOUSE_RETURN};
+    static const UiSettingsOpt kMouse[5] = {UI_OPT_MOUSE_CAMERA, UI_OPT_MOUSE_SENS,
+                                            UI_OPT_MOUSE_SPEED, UI_OPT_MOUSE_RANGE,
+                                            UI_OPT_MOUSE_RETURN};
     IcoBindings *b = ico_input_live_bindings();
     char p[1100];
 
     useConfig("version = 1\n");
     ico_input_reload_bindings(b);
-    CHECK(b->mouse_camera == 1 && b->mouse_invert_y == 0 && b->mouse_hold == 0.75f,
+    CHECK(b->mouse_camera == 1 && b->camera_invert_y == 0 && b->mouse_hold == 0.75f,
           "defaults: camera on, not inverted, hold 0.75 (%d, %d, %.2f)", b->mouse_camera,
-          b->mouse_invert_y, (double)b->mouse_hold);
-    CHECK(strcmp(ui_settings_value_text(UI_OPT_MOUSE_CAMERA), "On") == 0 &&
-              strcmp(ui_settings_value_text(UI_OPT_MOUSE_INVERT), "Off") == 0,
-          "values: On, Off (%s)", ui_settings_value_text(UI_OPT_MOUSE_CAMERA));
-    CHECK(strcmp(ui_str(UI_STR_OPT_MOUSE_INVERT), "Invert mouse up/down") == 0,
-          "the Invert row's label");
+          b->camera_invert_y, (double)b->mouse_hold);
+    CHECK(strcmp(ui_settings_value_text(UI_OPT_MOUSE_CAMERA), "On") == 0, "values: On (%s)",
+          ui_settings_value_text(UI_OPT_MOUSE_CAMERA));
     CHECK(b->mouse_camera_speed == 1.0f && b->mouse_full_range == 0 && b->mouse_return == 1,
           "defaults: speed 1, normal range, swings back");
     CHECK(strcmp(ui_settings_value_text(UI_OPT_MOUSE_SPEED), "1.0x") == 0 &&
@@ -2149,19 +2147,17 @@ static void testMouseCamera(void)
               strcmp(ui_str(UI_STR_OPT_MOUSE_RETURN), "Camera swings back") == 0,
           "the three new labels");
 
-    /* each step flips the live table at once; the save writes both keys */
+    /* each step flips the live table at once; the save writes the key and
+       never the superseded mouse_invert_y */
     ui_settings_step(UI_OPT_MOUSE_CAMERA, 1);
     CHECK(b->mouse_camera == 0 && strcmp(ui_settings_value_text(UI_OPT_MOUSE_CAMERA), "Off") == 0,
           "Right: the mouse camera off");
-    ui_settings_step(UI_OPT_MOUSE_INVERT, -1);
-    CHECK(b->mouse_invert_y == 1 && strcmp(ui_settings_value_text(UI_OPT_MOUSE_INVERT), "On") == 0,
-          "Left: inverted");
     CHECK(ui_settings_save() == 0, "save");
     path(p, sizeof(p), "settings_test.toml");
     IcoToml *t = ico_toml_load(p);
     CHECK(t && ico_toml_get_bool(t, "input.mouse_camera", 1) == 0 &&
-              ico_toml_get_bool(t, "input.mouse_invert_y", 0) == 1,
-          "saved: mouse_camera = false, mouse_invert_y = true");
+              ico_toml_get(t, "input.mouse_invert_y") == NULL,
+          "saved: mouse_camera = false, no mouse_invert_y");
     CHECK(t && ico_toml_get(t, "input.mouse_hold") == NULL, "the hold not written (default)");
     CHECK(t && ico_toml_get(t, "input.mouse_camera_speed") == NULL &&
               ico_toml_get(t, "input.mouse_full_range") == NULL &&
@@ -2169,10 +2165,9 @@ static void testMouseCamera(void)
           "the three new keys not written (defaults)");
     ico_toml_free(t);
     ico_input_reload_bindings(b);
-    CHECK(b->mouse_camera == 0 && b->mouse_invert_y == 1, "read back");
+    CHECK(b->mouse_camera == 0, "read back");
     ui_settings_step(UI_OPT_MOUSE_CAMERA, 1);
-    ui_settings_step(UI_OPT_MOUSE_INVERT, 1);
-    CHECK(b->mouse_camera == 1 && b->mouse_invert_y == 0, "stepped back");
+    CHECK(b->mouse_camera == 1, "stepped back");
 
     /* the speed steps 0.5, 1, 1.5, 2, 3, 5, Instant and stops at the ends */
     {
@@ -2226,7 +2221,7 @@ static void testMouseCamera(void)
             ui_settings_set_touch_query(NULL);
             const int mainL = enterMain(title);
             const int ctlL = openPage(mainL, 4, UI_PAGE_CONTROLS);
-            for (int i = 0; i < 6; i++) {
+            for (int i = 0; i < 5; i++) {
                 const int row = ui_settings_row_of(UI_PAGE_CONTROLS, kMouse[i]);
                 const int shown = row >= 0 && ui_settings_row_shown(row);
                 CHECK(shown == !android, "android %d, title %d: mouse row %d %s", android, title, i,
@@ -2254,8 +2249,8 @@ static void testMouseCamera(void)
                                        ui_settings_row_of(UI_PAGE_CONTROLS, UI_OPT_STICK_FIX),
                       "title %d: Stick fix after Look at Yorda", title);
                 /* Stick fix, Invert camera left/right and up/down, Mouse camera */
-                static const UiSettingsOpt kPad[4] = {UI_OPT_STICK_FIX, UI_OPT_PAD_INVERT_X,
-                                                      UI_OPT_PAD_INVERT_Y, UI_OPT_MOUSE_CAMERA};
+                static const UiSettingsOpt kPad[4] = {UI_OPT_STICK_FIX, UI_OPT_CAMERA_INVERT_X,
+                                                      UI_OPT_CAMERA_INVERT_Y, UI_OPT_MOUSE_CAMERA};
                 for (int i = 0; i < 3; i++) {
                     CHECK(lt_ext_prop(ui_settings_row_of(UI_PAGE_CONTROLS, kPad[i]))->downItem ==
                               ui_settings_row_of(UI_PAGE_CONTROLS, kPad[i + 1]),
@@ -2263,8 +2258,9 @@ static void testMouseCamera(void)
                 }
             }
             if (!android) {
-                /* Invert, then Speed, Range, Swings back, then Circle back */
-                static const UiSettingsOpt kOrder[5] = {UI_OPT_MOUSE_INVERT, UI_OPT_MOUSE_SPEED,
+                /* Sensitivity, then Speed, Range, Swings back, then Circle
+                   back */
+                static const UiSettingsOpt kOrder[5] = {UI_OPT_MOUSE_SENS, UI_OPT_MOUSE_SPEED,
                                                         UI_OPT_MOUSE_RANGE, UI_OPT_MOUSE_RETURN,
                                                         UI_OPT_CIRCLE_BACK};
                 for (int i = 0; i < 4; i++) {
@@ -2280,7 +2276,7 @@ static void testMouseCamera(void)
     }
     ico_video_set_android(0);
 
-    /* twenty-one rows with a touch screen from the pause menu: the window's
+    /* twenty rows with a touch screen from the pause menu: the window's
        slots full, the last box inside the 226 lines */
     s_i17aTouch = 1;
     ui_settings_set_touch_query(i17aTouch);
@@ -2290,10 +2286,10 @@ static void testMouseCamera(void)
         frame(0);
     }
     int n = 0, slots = 0;
-    CHECK(ui_settings_page_scroll(UI_PAGE_CONTROLS, &n, NULL, &slots) == 1 && n == 21 &&
+    CHECK(ui_settings_page_scroll(UI_PAGE_CONTROLS, &n, NULL, &slots) == 1 && n == 20 &&
               slots == WIN_SLOTS,
-          "twenty-one rows shown, %d in view (%d)", slots, n);
-    checkPageFits(UI_PAGE_CONTROLS, "Controls, twenty-one rows (touch screen)");
+          "twenty rows shown, %d in view (%d)", slots, n);
+    checkPageFits(UI_PAGE_CONTROLS, "Controls, twenty rows (touch screen)");
     press(0x10);
     CHECK(settle(mainL, 60), "Controls: back");
     ui_settings_set_touch_query(NULL);
@@ -2977,7 +2973,7 @@ static void testDuplicatedRows(void)
               "row_of returns the first of several rows of one option");
     }
 
-    /* the fullest Controls page (pause menu, mouse and touch): twenty-one rows
+    /* the fullest Controls page (pause menu, mouse and touch): twenty rows
        fit in every language */
     useConfig("version = 1\n");
     ico_video_set_android(0);
@@ -2995,11 +2991,11 @@ static void testDuplicatedRows(void)
         for (int j = 0; j < n; j++) {
             shown += ui_settings_row_shown(labels[j]);
         }
-        CHECK(shown == 21, "language %d: Controls shows twenty-one rows (%d)", i, shown);
+        CHECK(shown == 20, "language %d: Controls shows twenty rows (%d)", i, shown);
         CHECK(strcmp(lt_ext_row_text(ui_settings_row_of(UI_PAGE_CONTROLS, UI_OPT_STICK_FIX)),
                      ui_str(UI_STR_OPT_STICK_FIX)) == 0,
               "language %d: the stick fix label", i);
-        checkPageFits(UI_PAGE_CONTROLS, "Controls, twenty-one rows");
+        checkPageFits(UI_PAGE_CONTROLS, "Controls, twenty rows");
         press(0x10);
         CHECK(settle(mainL, 60), "language %d: Controls: back", i);
     }
@@ -3820,7 +3816,7 @@ static void testSkipOpening(void)
         CHECK(row >= 0 && strcmp(lt_ext_row_text(row), "Skip the opening") == 0,
               "title %d: its label \"%s\"", title, row >= 0 ? lt_ext_row_text(row) : "");
         /* the page's first row, before No cutscene look-around */
-        CHECK(cn == 4 && cl[0] == row &&
+        CHECK(cn == 5 && cl[0] == row &&
                   row < ui_settings_row_of(UI_PAGE_CUTSCENES, UI_OPT_VAR_NO_LOOK),
               "title %d: first on Cutscenes, before No cutscene look-around", title);
         CHECK(ico_opt_skip_opening() == 0 &&
@@ -3864,6 +3860,67 @@ static void testSkipOpening(void)
     CHECK(settle(mainL, 60), "Gameplay: back");
     ico_opt_set_skip_opening(0);
     gFlagGameClear = 0;
+}
+
+/* Gameplay > Cutscenes > Keep zoom between shots ([gameplay]
+   zoom_keep_on_cut, settings_zoom_keep.h): on the discs with the cutscene
+   look-around, shown from the title and the pause menu after No cutscene
+   look-around, Off by default; Right turns it On and sets the key, its note
+   shows on the cursor, the saved file has it; Left turns it Off again.  On
+   the North American disc and the 2001 previews the row is hidden and a
+   step does nothing to the option */
+static void testZoomKeep(void)
+{
+    char p[1100];
+
+    gFlagGameClear = 0;
+    for (int title = 1; title >= 0; title--) {
+        stage_no = title ? 1 : 11;
+        useConfig("version = 1\n");
+        ico_opt_reload();
+        const int mainL = enterMain(title);
+        int gameL = -1;
+        const int cutL = openGameplayPage(mainL, UI_PAGE_CUTSCENES, &gameL);
+        const int row = ui_settings_row_of(UI_PAGE_CUTSCENES, UI_OPT_ZOOM_KEEP);
+        CHECK(row >= 0 && ui_settings_row_shown(row) == !ICO_NTSCAUG6JUN26,
+              "title %d: the Keep zoom between shots row %s", title,
+              ICO_NTSCAUG6JUN26 ? "hidden" : "shown");
+        CHECK(row >= 0 && row > ui_settings_row_of(UI_PAGE_CUTSCENES, UI_OPT_VAR_NO_LOOK) &&
+                  row < ui_settings_row_of(UI_PAGE_CUTSCENES, UI_OPT_VAR_IGNORE_CAMS),
+              "title %d: after No cutscene look-around, before Ignore cutscene cameras", title);
+        CHECK(ico_opt_zoom_keep_on_cut() == 0 &&
+                  strcmp(ui_settings_value_text(UI_OPT_ZOOM_KEEP), "Off") == 0,
+              "title %d: Off by default", title);
+        if (!ICO_NTSCAUG6JUN26) {
+            lt_ext_layout(cutL)->curItem = row;
+            press(LT_PAD_RIGHT);
+            CHECK(ico_opt_zoom_keep_on_cut() == 1 &&
+                      strcmp(ui_settings_value_text(UI_OPT_ZOOM_KEEP), "On") == 0 &&
+                      ico_config_get_bool("gameplay.zoom_keep_on_cut", 0) == 1,
+                  "title %d: Right: On and the key set", title);
+            const int note = noteStarting(UI_PAGE_CUTSCENES, "In cutscenes, a zoom you hold");
+            CHECK(note >= 0 && !lt_ext_prop(note)->masked,
+                  "title %d: the Keep zoom between shots note on the cursor", title);
+            CHECK(ui_settings_save() == 0, "title %d: save", title);
+            path(p, sizeof(p), "settings_test.toml");
+            IcoToml *t = ico_toml_load(p);
+            CHECK(t != NULL && ico_toml_get_bool(t, "gameplay.zoom_keep_on_cut", 0) == 1,
+                  "title %d: saved: gameplay.zoom_keep_on_cut = true", title);
+            if (t != NULL) {
+                ico_toml_free(t);
+            }
+            press(LT_PAD_LEFT);
+            CHECK(ico_opt_zoom_keep_on_cut() == 0 &&
+                      ico_config_get_bool("gameplay.zoom_keep_on_cut", 1) == 0,
+                  "title %d: Left: Off again", title);
+        }
+        press(0x10);
+        CHECK(settle(gameL, 60), "title %d: Cutscenes: back to Gameplay", title);
+        press(0x10);
+        CHECK(settle(mainL, 60), "title %d: Gameplay: back", title);
+    }
+    ico_opt_set_zoom_keep_on_cut(0);
+    useConfig("version = 1\n");
 }
 
 /* Gameplay > Second memory card ([gameplay] second_memory_card): a row from
@@ -4910,8 +4967,9 @@ static void testVariantsPage(const char *who, int title, int *debugPressed)
                                                 "Cutscenes",
                                                 "Difficulty",
                                                 "Back"};
-    static const char *const kCutLabels[4] = {"Skip the opening", "No cutscene look-around",
-                                              "Ignore cutscene cameras", "Back"};
+    static const char *const kCutLabels[5] = {"Skip the opening", "No cutscene look-around",
+                                              "Keep zoom between shots", "Ignore cutscene cameras",
+                                              "Back"};
     char log[4096];
     /* the June 2001 demo ships a 7-hit barrier; the three 2001 discs' No
        cutscene look-around note says the row changes nothing there */
@@ -4978,7 +5036,7 @@ static void testVariantsPage(const char *who, int title, int *debugPressed)
     VarSwitch kSw[] = {
         {UI_PAGE_CUTSCENES, 1, ICO_VARIANT_NO_CUTSCENE_LOOK, "variants.no_cutscene_look",
          "No cutscene look-around", "The right stick no longer", 0},
-        {UI_PAGE_CUTSCENES, 2, ICO_VARIANT_IGNORE_CUTSCENE_CAMERAS,
+        {UI_PAGE_CUTSCENES, 3, ICO_VARIANT_IGNORE_CUTSCENE_CAMERAS,
          "variants.ignore_cutscene_cameras", "Ignore cutscene cameras", "Cutscenes can look wrong",
          1},
     };
@@ -5029,19 +5087,24 @@ static void testVariantsPage(const char *who, int title, int *debugPressed)
               "%s: Stick: Left: Original again", who);
     }
 
-    /* Gameplay > Cutscenes: Skip the opening, then the two variants rows */
+    /* Gameplay > Cutscenes: Skip the opening, then the two variants rows
+       with Keep zoom between shots between them (hidden on the 2001 discs:
+       their cutscenes have no look-around) */
     const int cutL = openLink(gameL, UI_PAGE_GAMEPLAY, UI_PAGE_CUTSCENES);
     for (int k = 0; k < 4; k++) {
         frame(0);
     }
     int cb[8], cv[8];
     const int cn = ui_settings_page_rows(UI_PAGE_CUTSCENES, cb, NULL, cv, 8);
-    varLabelsAre(who, "Cutscenes", cb, cn, kCutLabels, 4);
-    CHECK(cn == 4 && strcmp(lt_ext_row_text(cv[1]), "Off") == 0 &&
-              strcmp(lt_ext_row_text(cv[2]), "Off") == 0,
+    varLabelsAre(who, "Cutscenes", cb, cn, kCutLabels, 5);
+    CHECK(cn == 5 && strcmp(lt_ext_row_text(cv[1]), "Off") == 0 &&
+              strcmp(lt_ext_row_text(cv[3]), "Off") == 0,
           "%s: the two cutscene rows start Off", who);
-    checkPageFits(UI_PAGE_CUTSCENES, "Gameplay > Cutscenes (four rows)");
-    if (cn == 4) {
+    CHECK(cn == 5 && ui_settings_row_shown(cb[2]) == !y2001 &&
+              ui_settings_opt_shown(UI_OPT_ZOOM_KEEP) == !y2001,
+          "%s: Keep zoom between shots %s", who, y2001 ? "hidden" : "shown");
+    checkPageFits(UI_PAGE_CUTSCENES, "Gameplay > Cutscenes (five rows)");
+    if (cn == 5) {
         varSwitch(who, &kSw[0], cutL, cb, cv);
         varSwitch(who, &kSw[1], cutL, cb, cv);
     }
@@ -5576,6 +5639,8 @@ int main(int argc, char **argv)
     testTouchEditorPage();
     testNaturalChains();
     testSkipOpening();
+    /* Gameplay > Cutscenes > Keep zoom between shots */
+    testZoomKeep();
     testSkipOpeningTitle("pal");
     /* Gameplay > Second memory card */
     testSecondCard();

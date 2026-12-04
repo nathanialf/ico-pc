@@ -1950,9 +1950,10 @@ The graphics layer's test programs have a page of their own:
   translated in every built-in language.
 - `settings_kb2_test.c`: Controls > Keyboard for player 2 and Yorda's keys on Remap controls
   (`settings_kb2`, `_jpn`, `_kor`, `_cn`; [UI.md](UI.md#remap-controls)).
-- `settings_invert_test.c`: Controls > Invert camera left/right and up/down, the menus with the
-  right stick held, and photo mode taking the stick as pushed (`settings_invert`, `_jpn`, `_kor`,
-  `_cn`; [UI.md](UI.md#pages)).
+- `settings_invert_test.c`: Controls > Invert camera left/right and up/down (no Invert mouse
+  up/down row; an old `mouse_invert_y = true` shown as up/down On), the menus with the right stick
+  held, and photo mode taking the stick as pushed (`settings_invert`, `_jpn`, `_kor`, `_cn`;
+  [UI.md](UI.md#pages)).
 - `settings_backup_test.c`: Options > Extras > Back up your data and Restore from a backup over
   a fake `UiBackupHost` (`settings_backup`, and on the other discs `_jpn`, `_kor`, `_cn`: the rows
   and the disc's confirm button): the rows hidden without a host and on the pause menu, shown on
@@ -2042,7 +2043,7 @@ The graphics layer's test programs have a page of their own:
   `jpn`, `kor`, `ntsc`, `aug6`, `jun26`), from the title and the pause menu: no Game variants row
   on Extras; Gameplay's ten labels and the two links, no journey row on Gameplay or its Chains page;
   Light sword colour (shown with a light sword) and Stick stepped with their keys, kinds and notes;
-  Gameplay > Cutscenes' four rows, No cutscene look-around and Ignore cutscene cameras on and off
+  Gameplay > Cutscenes' five rows (Keep zoom between shots hidden on the 2001 discs), No cutscene look-around and Ignore cutscene cameras on and off
   with the achievements rule (the 2001 discs' own notes); `checkPageFits` on each; Developer's Debug
   menu hidden without Developer mode, shown with it (not on the demo) before Back, its note, unbound
   staying on Developer, bound opening the game's menu once and closing Options into the title or

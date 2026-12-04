@@ -585,7 +585,6 @@ const char *const ui_strings_ja[UI_STR_COUNT] = {
     [UI_STR_QUIT_GAME] = "ゲームを終了",
     [UI_STR_QUIT_GAME_CONFIRM] = "ゲームを終了しますか？",
     /* Controls > the mouse camera rows */
-    [UI_STR_OPT_MOUSE_INVERT] = "マウスの上下反転",
     [UI_STR_OPT_MOUSE_SPEED] = "マウスカメラの速さ",
     [UI_STR_OPT_MOUSE_RANGE] = "マウスカメラの範囲",
     [UI_STR_OPT_MOUSE_RETURN] = "カメラが後ろにもどる",
@@ -788,6 +787,9 @@ const char *const ui_strings_ja[UI_STR_COUNT] = {
     [UI_STR_OPT_VAR_NO_HINTS_NOTE_2001] = "このバージョンにはヒントがないため、変わりません。",
     [UI_STR_OPT_VAR_NO_LOOK_NOTE_2001] =
         "このバージョンではもともとムービー中に見回せないため、変わりません。実績はそのままです。",
+    [UI_STR_OPT_ZOOM_KEEP] = "カットが変わってもズームを保つ",
+    [UI_STR_ZOOM_KEEP_NOTE] =
+        "ムービー中、R2で押し続けている（または切り替えでオンにした）ズームが、カットが変わっても元に戻りません。",
     [UI_STR_GPU_HANG_TURNIP] =
         "この端末のQualcommドライバーでは、Turnipドライバーを追加してください (オプション > グラフィックドライバー > ドライバーを追加)。次回の起動から使われます。",
     [UI_STR_STATES] = "セーブステート",
@@ -931,8 +933,8 @@ const char *const ui_strings_ja[UI_STR_COUNT] = {
     [UI_STR_REMAP_PLAYER_NOTE] = "左右でイコの操作とヨルダのキーを切り替え",
     [UI_STR_REMAP_WALK] = "歩く",
     [UI_STR_REMAP_PRESS_KEY] = "ヨルダのキーを押してください…",
-    [UI_STR_OPT_PAD_INVERT_X] = "カメラの左右反転",
-    [UI_STR_OPT_PAD_INVERT_Y] = "カメラの上下反転",
-    [UI_STR_PAD_INVERT_NOTE] =
-        "コントローラーの右スティックで動かすカメラの向きを反転します。メニューとフォトモードは変わりません。",
+    [UI_STR_OPT_CAMERA_INVERT_X] = "カメラの左右反転",
+    [UI_STR_OPT_CAMERA_INVERT_Y] = "カメラの上下反転",
+    [UI_STR_CAMERA_INVERT_NOTE] =
+        "カメラの向きを反転します。コントローラー、タッチ、マウス、キーのどれでも同じです。メニューとフォトモードは変わりません。",
 };

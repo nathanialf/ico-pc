@@ -164,9 +164,8 @@ static const char default_text[] = "[input]\n"
                                    "walk_scale = 0.5\n"
                                    "mouse_sensitivity = 1.0\n"
                                    "mouse_decay = 0.80\n"
-                                   "mouse_invert_y = false\n"
-                                   "gamepad_invert_x = false\n"
-                                   "gamepad_invert_y = false\n"
+                                   "camera_invert_x = false\n"
+                                   "camera_invert_y = false\n"
                                    "mouse_camera = true\n"
                                    "mouse_hold = 0.75\n"
                                    "mouse_camera_speed = 1.0\n"
@@ -425,11 +424,13 @@ int ico_bindings_set(IcoBindings *b, const char *key, const char *value)
         } else if (strcmp(key, "keyboard_p2") == 0 && parse_bool(value, &on) == 0) {
             b->keyboard_p2 = on;
         } else if (strcmp(key, "mouse_invert_y") == 0 && parse_bool(value, &on) == 0) {
-            b->mouse_invert_y = on;
-        } else if (strcmp(key, "gamepad_invert_x") == 0 && parse_bool(value, &on) == 0) {
-            b->gamepad_invert_x = on;
-        } else if (strcmp(key, "gamepad_invert_y") == 0 && parse_bool(value, &on) == 0) {
-            b->gamepad_invert_y = on;
+            /* superseded by camera_invert_y (input.h): read as it, before
+               it (input_config.c scalar_keys), so the new key wins */
+            b->camera_invert_y = on;
+        } else if (strcmp(key, "camera_invert_x") == 0 && parse_bool(value, &on) == 0) {
+            b->camera_invert_x = on;
+        } else if (strcmp(key, "camera_invert_y") == 0 && parse_bool(value, &on) == 0) {
+            b->camera_invert_y = on;
         } else if (strcmp(key, "mouse_camera") == 0 && parse_bool(value, &on) == 0) {
             b->mouse_camera = on;
         } else if (strcmp(key, "mouse_hold") == 0 && parse_float(value, 0.0f, 10.0f, &f) == 0) {
@@ -701,7 +702,7 @@ static void mouse_look(IcoBindings *b, const IcoInputRaw *raw)
 {
     const float dt = raw->dt > 0.0f ? (raw->dt < 0.1f ? raw->dt : 0.1f) : 1.0f / 60.0f;
     const float dx = raw->mouse_dx;
-    const float dy = b->mouse_invert_y ? -raw->mouse_dy : raw->mouse_dy;
+    const float dy = raw->mouse_dy; /* Invert camera up/down: the pad host's */
     float len;
 
     if (dx != 0.0f || dy != 0.0f) {
@@ -803,21 +804,6 @@ void ico_bindings_step(IcoBindings *b, const IcoInputRaw *raw, IcoVirtualPad *ou
         merge_stick(&gp.lx, &gp.ly, x, y);
         dirs(d[4], d[5], d[6], d[7], &x, &y);
         merge_stick(&gp.rx, &gp.ry, x, y);
-        /* Invert camera X / Y (input.h gamepad_invert_x): the controller's
-           camera stick, its digital right-stick binds included, before the
-           merge, so the mouse's, the keys' and touch's sticks are never
-           turned; Mirror mode's negation comes after (vpad.c), so Invert X
-           turns the camera the same way on screen with Mirror on or off.
-           rinv marks the axes for the readers that take the stick as
-           pushed (pad_host.c ico_input_stick_as_pushed) */
-        if (b->gamepad_invert_x) {
-            gp.rx = gp.rx != 0.0f ? -gp.rx : 0.0f;
-            gp.rinv |= ICO_VPAD_RINV_X;
-        }
-        if (b->gamepad_invert_y) {
-            gp.ry = gp.ry != 0.0f ? -gp.ry : 0.0f;
-            gp.rinv |= ICO_VPAD_RINV_Y;
-        }
     }
 
     /* keyboard and mouse buttons */

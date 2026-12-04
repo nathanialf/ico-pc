@@ -582,7 +582,6 @@ const char *const ui_strings_ko[UI_STR_COUNT] = {
         "이 기기의 Qualcomm 드라이버에서 그래픽이 제대로 작동하지 않았습니다. Turnip 드라이버를 추가하거나 그 zip 파일을 게임의 drivers 폴더에 복사하세요 (%s). 다음 실행부터 적용됩니다.",
     [UI_STR_QUIT_GAME] = "게임 종료",
     [UI_STR_QUIT_GAME_CONFIRM] = "게임을 종료하시겠습니까?",
-    [UI_STR_OPT_MOUSE_INVERT] = "마우스 상하 반전",
     [UI_STR_OPT_MOUSE_SPEED] = "마우스 카메라 속도",
     [UI_STR_OPT_MOUSE_RANGE] = "마우스 카메라 범위",
     [UI_STR_OPT_MOUSE_RETURN] = "카메라가 뒤로 돌아옴",
@@ -781,6 +780,9 @@ const char *const ui_strings_ko[UI_STR_COUNT] = {
     [UI_STR_OPT_VAR_NO_HINTS_NOTE_2001] = "이 버전에는 힌트가 없어서 효과가 없습니다.",
     [UI_STR_OPT_VAR_NO_LOOK_NOTE_2001] =
         "이 버전은 컷신 중에 둘러볼 수 없어서 효과가 없습니다. 업적은 그대로 유지됩니다.",
+    [UI_STR_OPT_ZOOM_KEEP] = "장면이 바뀌어도 줌 유지",
+    [UI_STR_ZOOM_KEEP_NOTE] =
+        "컷신 중에 R2를 누르고 있는(또는 전환으로 켜 놓은) 줌이 장면이 바뀌어도 원래대로 돌아가지 않습니다.",
     [UI_STR_GPU_HANG_TURNIP] =
         "이 기기의 Qualcomm 드라이버에서는 Turnip 드라이버를 추가하세요 (옵션 > 그래픽 드라이버 > 드라이버 추가). 다음 실행부터 적용됩니다.",
     [UI_STR_STATES] = "저장 상태",
@@ -925,8 +927,8 @@ const char *const ui_strings_ko[UI_STR_COUNT] = {
     [UI_STR_REMAP_PLAYER_NOTE] = "좌우: 이코의 조작 또는 요르다의 키",
     [UI_STR_REMAP_WALK] = "걷기",
     [UI_STR_REMAP_PRESS_KEY] = "요르다의 키를 눌러 주십시오…",
-    [UI_STR_OPT_PAD_INVERT_X] = "카메라 좌우 반전",
-    [UI_STR_OPT_PAD_INVERT_Y] = "카메라 상하 반전",
-    [UI_STR_PAD_INVERT_NOTE] =
-        "컨트롤러 오른쪽 스틱으로 카메라를 반대로 돌립니다. 메뉴와 포토 모드는 그대로입니다.",
+    [UI_STR_OPT_CAMERA_INVERT_X] = "카메라 좌우 반전",
+    [UI_STR_OPT_CAMERA_INVERT_Y] = "카메라 상하 반전",
+    [UI_STR_CAMERA_INVERT_NOTE] =
+        "컨트롤러, 터치, 마우스, 키 모두 카메라를 반대로 돌립니다. 메뉴와 포토 모드는 그대로입니다.",
 };

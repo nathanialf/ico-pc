@@ -145,6 +145,8 @@ function(ico_ui_settings name)
     # the Save states page's cards, actions and F6 latch (settings_states.c)
     # Extras > Unused content's host (settings_unused.c)
     # the game variants rows' values, notes and per-disc rule (settings_variants.c)
+    # Gameplay > Cutscenes > Keep zoom between shots' per-disc rule and step
+    # (settings_zoom_keep.c)
     # the Upscaling rows: FSR 3.1 and its quality (settings_upscale.c)
     # held Left/Right on the value rows, L1/R1 on the colour rows (settings_step.c)
     # the Audio page's gain rows' keys and categories, Voice volume read from
@@ -158,7 +160,7 @@ function(ico_ui_settings name)
     # hook, over port/game's tables: subtitles_ru_bobttz.c, subtitles_ru_cobra838.c,
     # subtitles_pt_br.c)
     target_sources(${name} PRIVATE settings.c settings_graphics.c settings_backup.c settings_desktop.c
-                                   settings_states.c settings_unused.c settings_variants.c settings_upscale.c settings_step.c settings_audio.c ui_list.c
+                                   settings_states.c settings_unused.c settings_variants.c settings_zoom_keep.c settings_upscale.c settings_step.c settings_audio.c ui_list.c
                                    settings_newgame.c settings_difficulty.c settings_pads.c settings_kb2.c settings_remap.c settings_wrap.c ui_hint.c gallery.c photo_ui.c ui_mouse.c ui_mouse_geom.c
                                    ui_lang.c touch_edit_ui.c subtitle_text.c
                                    "${CMAKE_SOURCE_DIR}/port/game/subtitles_ru_bobttz.c"
@@ -269,10 +271,10 @@ ico_settings_test(settings_adapter_test test/settings_adapter_test.c)
 # Reset and what is written
 ico_settings_test(settings_kb2_test test/settings_kb2_test.c)
 # settings_invert_test: Controls > Invert camera left/right and up/down
-# ([input] gamepad_invert_x, gamepad_invert_y): the rows (after Stick fix, a
-# phone too, notes, Left/Right, the save), the menus with the right stick held
-# turned, and photo mode's free camera taking the stick as pushed (its own
-# Invert up/down alone)
+# ([input] camera_invert_x, camera_invert_y): the rows (after Stick fix, a
+# phone too, notes, Left/Right, the save, no mouse row, an old mouse_invert_y),
+# the menus with the right stick held turned, and photo mode's free camera
+# taking the stick as pushed (its own [photo] invert_y alone)
 ico_settings_test(settings_invert_test test/settings_invert_test.c)
 # settings_step_test: holding Left or Right on the Picture colour rows and
 # L1/R1 by 10 (settings_step.c); Mirror mode's stick on the menus (the

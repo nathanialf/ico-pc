@@ -13,7 +13,7 @@ them are [UI.md](UI.md)'s; the picture options are [DISPLAY.md](DISPLAY.md)'s.
 | `port/game/options.h`, `options.c` | the gameplay options, their config keys and defaults, the mirror flag per save slot, the stereo/mono choice |
 | [HARD_MODE.md](HARD_MODE.md) | the difficulty's levers and presets: every row by Customize page, the knock-down limit, Permadeath, the presets as shipped and the mechanisms not exposed |
 | `port/game/door_grace.h`, `door_grace.c` | the doorway fix's arm and arrival grace |
-| `port/game/zoom_toggle.h`, `zoom_toggle.c` | Zoom type's latch and its save-state block ([Zoom type](#zoom-type)) |
+| `port/game/zoom_toggle.h`, `zoom_toggle.c` | Zoom type's latch and its save-state block ([Zoom type](#zoom-type)); Keep zoom between shots' rule ([Keep zoom between shots](#keep-zoom-between-shots)) |
 | `port/game/camera_reset.h`, `camera_reset.c` | Camera reset's press, its stick mute and its save-state block ([Camera reset](#camera-reset)) |
 | `port/game/yorda_look.h`, `yorda_look.c`, `yorda_look_live.c` | Look at Yorda's press, toggle, end rules and save-state block; its game side ([Look at Yorda](#look-at-yorda)) |
 | `port/game/no_shadows.h`, `no_shadows.c` | No Shadows' counters and log lines for its game-side hooks ([No Shadows](#no-shadows)) |
@@ -74,6 +74,7 @@ defaults are [CONFIG.md](CONFIG.md#gameplay)'s; the differences from the PS2 are
 | `[gameplay] skip_opening` | `kanbanBoot.c`, `op.c`, `main_host.c` (its log line) |
 | `[gameplay] hold_type` | `mcard.c`, `layout_action.c`, `settings.c` |
 | `[gameplay] zoom_type` | `zoom_toggle.c`, from `camera-root.c` and `camera-ico2.c` |
+| `[gameplay] zoom_keep_on_cut` | `zoom_toggle.c` (`ico_zoom_cut`), from `camera-root.c` (the European body) |
 | `[gameplay] camera_reset` | `camera_reset.c`, from `camera-ico2.c` |
 | `[gameplay] yorda_look` | `yorda_look.c`, from `yorda_look_live.c` (`trace_host.c`) |
 | `[variants] *` (Gameplay, Gameplay > Chains, Gameplay > Cutscenes, the Debug menu; the ten difficulty rows are the journey's record, read through `variants.c`) | `port/game/variants.c`; the game hooks in `debug.c`, `enemy.c`, `enemy_act.c`, `queen.c`, `lws_kyomi.c`, `girl.c`, `commonact.c`, `boyact.c`, `weapon.c` ([Game variants](#game-variants)); `settings.c` (the Debug menu row); `gamestate.c` (the achievements rule) |
@@ -490,6 +491,47 @@ Zoom type, after Hold type, on the title and the pause menu, every disc (`port/u
 `zoom_toggle` (`port/game/test/zoom_toggle_test.c`) holds the rules; `options_<slug>` the hooks (a
 text scan).
 
+### Keep zoom between shots
+
+`[gameplay] zoom_keep_on_cut` is `false` (the default: the game's own) or `true`; the value in force
+is logged when it changes (`options: zoom kept between shots <off|on>`). On the European,
+Japanese, Korean and Asian discs a cutscene's path camera (`cameraMode` 4) takes its zoom from R2
+on the camera's own pad while the look-around is on (`debug_hand_camera`, `useDemo`), and at each
+shot change the European body of `SetCameraMatrix` (`camera-root.c`, inside the look-around's
+`handCameraLimitP || handCameraLimitV` block) runs `if (GlobalTimer != 0) { ClearHandCameraCorrect();
+debug_zoom_per = zoomBase; }`: the zoom snaps back to none and ramps in again (10 a tick, then a
+fifth of the rest) while R2 stays held. `GlobalTimer` is the game's "the camera jumped" flag: set
+when a camera clip starts (`bga_SetFrame` for a cut animation, `bga_SetCamFrame` mode 1, both
+remembering the camera's position) and by `SetCameraMatrix` after a change of camera mode, and
+cleared again when the new clip's first camera is within 100 units of the last
+(`BgAnimation.c`); the renderer reads it too, so the port leaves it alone. The port's line there is
+`debug_zoom_per = ico_zoom_cut(debug_zoom_per, zoomBase);` (`port/game/zoom_toggle.c`): `zoomBase`
+(the game's) unless the option is on and the last tick's R2 test was the look-around's
+(`ICO_ZOOM_SRC_LOOK`) and wanted the zoom (R2 held under Hold, the latch on under Toggle), when the
+zoom stays as it was. It reads Zoom type's words and keeps none of its own, so it adds no
+save-state block; the key is a simulation key, so a save state made with the other value is refused
+(one made before the key existed reads it as `false`). A kept zoom logs
+`camera: zoom kept at a shot change (<zoom>, none is <base>)`.
+
+Every other write of `debug_zoom_per` on that path stays the game's: `InitCamera` sets 100 at each
+stage start, and the zoom block's step moves it toward the target each tick. Consecutive clips do
+not pass through another camera mode: the stage animations' tick (`stage_ResetAnimation`, then
+`stage_CalcAnimationNoParent` before the objects run) marks the path camera active while a clip
+plays, `SetCameraMatrix` runs as a camera object's function before every object's processes, and
+`stage_ContinueAnimation`, the scripts' chaining call, starts the next clip on the tick the last one
+ends, so the next tick plays it. A script that waits a tick between a clip's end and the next
+(`st00a.c` has four such) gives one tick of the game camera, as on the PlayStation 2: the zoom
+block then reads the boy's pad, so the zoom eases out by one step, and the next shot starts from
+none, as when a cutscene starts. Starting a cutscene, leaving one and a stage start are the game's
+own. The North American disc and the 2001 previews have no look-around in cutscenes (their
+`SetCameraMatrix` copies read the boy's pad, zero while a cutscene runs) and no shot-change reset,
+so the row is hidden there; with No cutscene look-around on, the European body reads the boy's pad
+too, and the row changes nothing.
+
+The row is Options > Gameplay > Cutscenes > Keep zoom between shots, after No cutscene
+look-around, on the title and the pause menu (`port/ui/settings_zoom_keep.c`). `zoom_toggle` holds
+the rule and a copy of the arm run through three shots; `options_<slug>` the hook (a text scan).
+
 ### Camera reset
 
 `[gameplay] camera_reset` is `"off"` (the default on every disc: the game as shipped) or `"on"`;
@@ -801,7 +843,7 @@ hold the rest.
 | Controls: Camera reset | W | W | W | W | W | W | W | the four `SetCameraMatrix_Ico2` copies (`camera-ico2.c`), default `"off"` on every disc; on the June 2001 demo the hook is live too while only the zoom stops the look-around (`zoomStop`), so R3 ends a toggled zoom there as on the other discs; `settings_discs`, `options_<slug>`, `camera_reset` |
 | Controls: Look at Yorda | W | W | W | W | W | W | W | `yorda_look_live.c`, the calls of the four `subBoyCollision` copies (`boyact.c`, unchanged) made at a Main pass's end, default `"off"` on every disc; the call camera's script flag on the three bodies that have one (none on the June 2001 demo); `settings_discs`, `options_<slug>`, `yorda_look` |
 | Controls: Zoom type | W | W | W | W | W | W | W | the four `SetCameraMatrix` copies' zoom blocks (`camera-root.c`) and the June 2001 demo's look-around (`camera-ico2.c`), default `"hold"` on every disc; `settings_discs`, `options_<slug>`, `zoom_toggle` |
-| Controls: Invert camera left/right and up/down | W | W | W | W | W | W | W | the port's input layer only (`ico_bindings_step`, [INPUT.md](INPUT.md#the-virtual-pad)), no game hook, default off on every disc and device; `settings_discs`, `settings_invert`, `pad_invert` |
+| Controls: Invert camera left/right and up/down | W | W | W | W | W | W | W | the port's input layer only (`pad_host.c`, every camera input, [INPUT.md](INPUT.md#the-virtual-pad)), no game hook, default off on every disc and device; `settings_discs`, `settings_invert`, `pad_invert` |
 | Controls: Circle goes back | W | H | H | W | W | W | H | `pad_back` is Triangle (`lt_ext_has_circle_back`); the 2001 arms cancel through `LA_BACK` too; `settings_discs`, `settings_<slug>` |
 | Picture: Brightness; Controls: Vibration, Button configuration (pause) | W | W | W | W | W | W | W | `systemStatus[11]`, `iosPadActRequestEnable`, `layout_key_config` (`la_key_config` and its 2001 arms go back to Settings); `settings_discs` |
 | Picture: Downsampling | W | W | W | W | W | W | W | the port's own renderer option (`[video] downsample`, `ico_video_downsample`), no game hook; `options`, `settings` |
@@ -826,6 +868,7 @@ hold the rest.
 | Controls: Ask Yorda for a hint (Remap controls) | W | W | W | H | H | H | W | `ICO_NTSCAUG6JUN26` (no hint objects: `LwsKyomiGeo_ntscaug6jun26`); `settings_discs` |
 | Customize > Shadows: Shadow toughness American | W | W | W | W | W | N | W | `ico_variant_offered`; `variants_<slug>`, `settings_extra_<slug>` |
 | Customize > Shadows: Shadow toughness Third journey | W | W | W | N | N | N | W | `third_journey_offered` (`!ICO_NTSCAUG6JUN26`: only the PAL-family restart reads `gameParam[38 + clears]`); `variants_<slug>`, `settings_extra_<slug>` |
+| Gameplay > Cutscenes: Keep zoom between shots | W | W | W | H | H | H | W | the European body's shot change (`camera-root.c`, `ico_zoom_cut`); the other three copies have none (`ICO_NTSCAUG6JUN26`, `settings_zoom_keep.c`); `settings_discs`, `settings_extra_<slug>`, `zoom_toggle` |
 | Customize > Rules: No hints; Gameplay > Cutscenes: No cutscene look-around | W | W | W | N | N | N | W | `ico_hints_on` is not in `GirlAI_ntscaug6jun26`; `debug_hand_camera` stays 0; `settings_extra_<slug>` |
 | Customize > Shadows, Combat and Rules, Gameplay and Gameplay > Cutscenes: the other game variants rows | W | W | W | W | W | W | W | `variants_<slug>` |
 | Customize > Combat: Shadows wait while Ico is down (the brain wait and the down action's `hit` flag) | W | W | W | W | W | W | W | `IsBoyStatus_EnemyMustWait` (`boyact.c`, one body) and the four `actCommonDown` copies (`ntsc`, `jun26`, `aug6`, the European family) call `ico_variant_down_keeps_hit`; `variants_<slug>` |

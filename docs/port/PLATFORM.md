@@ -517,7 +517,7 @@ disc's or the device's own choice, `video.video_mode`, `dev.start_stage`) and it
 (`kCarry`, `IcoSimKeyCarry`, the same size rule): what a load does when the state's value is not
 this run's. HARMLESS: read live, at the start only, or a port latch that clears itself
 (`gameplay.mirror`, the running journey's; stick fix, start stage, anti-aliasing, Skip the
-opening, the weapon rows, Free movement, Zoom type, Camera reset, Look at Yorda). FIXUP: the restore put the
+opening, the weapon rows, Free movement, Zoom type, Keep zoom between shots, Camera reset, Look at Yorda). FIXUP: the restore put the
 saving run's value into the game, and the load sets this run's again, each change logged: the
 cutscene and chain rows' debug switches (`ico_variants_state_loaded`: a variant on now writes its
 value, one off now writes this run's own value of the switch and lets go of it), the doorway

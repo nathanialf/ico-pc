@@ -26,6 +26,15 @@
  * every stage start (InitCamera).  A pause keeps it: no object ticks while
  * the game is paused (ico2/fumi/isys/obj_manager.c), the camera's included.
  *
+ * Keep zoom between shots ([gameplay] zoom_keep_on_cut, options.h): on the
+ * European, Japanese, Korean and Asian discs the cutscene look-around's
+ * zoom snaps back to none at each shot change (the European body of
+ * SetCameraMatrix: GlobalTimer, a new camera clip that jumped, sets
+ * debug_zoom_per to zoomBase) and ramps in again while R2 stays held.  With
+ * the option on, ico_zoom_cut keeps the zoom there while the look-around
+ * wanted it the tick before.  It reads the words below and keeps none of
+ * its own.
+ *
  * The state is the port's, not the game's (a new game global would change
  * the game data's layout and refuse every older save state): one save-state
  * block, "zoom_toggle.state", FRESH (a state made before it existed loads
@@ -54,6 +63,15 @@ int ico_zoom_held(int held, int override, int live, int source, int mode);
 /* The June 2001 demo's look-around test: Hold returns held, Toggle the
    latch (as camera-root.c's arm last set it). */
 int ico_zoom_wanted(int held);
+/* The European body's shot change (camera-root.c, GlobalTimer set in the
+   path camera with the look-around on): the zoom the arm sets there.  zoom:
+   the zoom now (debug_zoom_per); base: the zoom with none held (zoomBase).
+   Returns zoom when [gameplay] zoom_keep_on_cut is on and the last tick's
+   R2 test was the look-around's (ICO_ZOOM_SRC_LOOK) and wanted the zoom (R2
+   held under Hold, the latch on under Toggle); base otherwise (the game's
+   own: the zoom snaps back to none).  A kept zoom logs
+   "camera: zoom kept at a shot change (<zoom>, none is <base>)". */
+int ico_zoom_cut(int zoom, int base);
 /* A stage start (InitCamera): no latch, nothing recorded. */
 void ico_zoom_reset(void);
 /* Camera reset (camera_reset.h): a toggled zoom ends (the latch only; the

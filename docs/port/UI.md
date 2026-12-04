@@ -197,7 +197,7 @@ is not drawn (`port/game/title_logo.h`; [The title](#the-title)).
 ### Pages
 
 `build` makes every page from tables of rows, string ids and links; `_Static_assert`s keep the
-tables in step and within the `MAX_ROWS` (21, 22 in an rc build) budget of a page (`port/ui/settings.c` (`build`);
+tables in step and within the `MAX_ROWS` (20, 21 in an rc build) budget of a page (`port/ui/settings.c` (`build`);
 `port/ui/settings.h` (`UiSettingsPage`)):
 
 | page | rows |
@@ -210,7 +210,7 @@ tables in step and within the `MAX_ROWS` (21, 22 in an rc build) budget of a pag
 | Graphics driver | Driver, Add a driver, Add from the drivers folder (`UI_OPT_GPU_ADD_FILE`, stepped over `fileName(i)`, shown while `fileCount()` is above 0, Cross calls `installFileBegin`), Remove this driver, Back (Android) |
 | Developer | Developer mode, Dump textures, Dump models, Debug menu (`UI_OPT_VAR_DEBUG_MENU`, a press row; the dump rows and Debug menu only with Developer mode on, Debug menu not on the June 2001 demo), Free movement (`UI_OPT_FREE_MOVEMENT`, [developer] free_movement, with Developer mode on, every disc), Back |
 | Audio | Volume, Music, Effects, Voice, Output, Device, Back |
-| Controls | Remap (a list, ending with Ask Yorda for a hint on the discs with hints: `REMAP_TARGETS` in `settings.c`), Button configuration, Vibration, Button pictures (`[input] button_pictures`, every disc, title and pause), Hold type, Zoom type (`[gameplay] zoom_type`, every disc, title and pause), Camera reset (`[gameplay] camera_reset`, every disc, title and pause), Look at Yorda (`[gameplay] yorda_look`, Off / Hold / Toggle, every disc, title and pause), Stick fix, Invert camera left/right and up/down (`UI_OPT_PAD_INVERT_X`, `UI_OPT_PAD_INVERT_Y`, `[input] gamepad_invert_x` and `gamepad_invert_y`, Off / On, every disc and device, title and pause, one note `UI_STR_PAD_INVERT_NOTE` under each), the mouse camera's six rows, Circle back, Keyboard for player 2 (`[input] keyboard_p2`, Off / On, every disc, title and pause), Touch screen (a link, with a touch screen only), Back |
+| Controls | Remap (a list, ending with Ask Yorda for a hint on the discs with hints: `REMAP_TARGETS` in `settings.c`), Button configuration, Vibration, Button pictures (`[input] button_pictures`, every disc, title and pause), Hold type, Zoom type (`[gameplay] zoom_type`, every disc, title and pause), Camera reset (`[gameplay] camera_reset`, every disc, title and pause), Look at Yorda (`[gameplay] yorda_look`, Off / Hold / Toggle, every disc, title and pause), Stick fix, Invert camera left/right and up/down (`UI_OPT_CAMERA_INVERT_X`, `UI_OPT_CAMERA_INVERT_Y`, `[input] camera_invert_x` and `camera_invert_y`, Off / On, every camera input: controller, touch, mouse and keys, every disc and device, phones without a controller included, title and pause, one note `UI_STR_CAMERA_INVERT_NOTE` under each; no Invert mouse up/down row, its `mouse_invert_y` read as `camera_invert_y`), the mouse camera's five rows (not on Android), Circle back, Keyboard for player 2 (`[input] keyboard_p2`, Off / On, every disc, title and pause), Touch screen (a link, with a touch screen only), Back |
 | Touch screen (`UI_PAGE_TOUCH`) | Touch controls, Touch size, Touch opacity, Edit layout (`UI_OPT_TOUCH_EDIT`), Snap to grid, Grid size, Reset layout, Reset all layouts, Back |
 | Edit layout (`UI_PAGE_TOUCH_LAYOUT`) | no shown rows: the editor's own screen ([The touch layout editor](#the-touch-layout-editor)) |
 | Gameplay | Stick fix, Door fix, Second memory card (`UI_OPT_SECOND_CARD`, `[gameplay] second_memory_card`, its note `UI_STR_OPT_SECOND_CARD_NOTE`; the step calls `ico_opt_set_second_memory_card`, whose listener puts the card in at once), Film effect, Players, Light sword colour (`UI_OPT_VAR_SWORD_COLOUR`: Original, Red; hidden on ntsc, aug6 and jun26, `ui__variant_shown`), Stick (`UI_OPT_VAR_WEAPON`: Original, Insect net), Chains (`UI_PAGE_CHAINS`), Cutscenes (`UI_PAGE_CUTSCENES`), Difficulty (a link to `UI_PAGE_CUSTOMIZE`, shown from the pause menu only: `optShown` hides it while `onTitle()`), Back: the three links before Back as Controls' Touch screen; eleven rows once the game is cleared, the window's ten slots scroll. The rows a journey's difficulty holds are Customize's (below) |
@@ -219,7 +219,7 @@ tables in step and within the `MAX_ROWS` (21, 22 in an rc build) budget of a pag
 | Shadows (`UI_PAGE_SHADOWS`) | Shadow speed, Shadow toughness, Shadow aggression, Peaceful shadows, Shadows never take Yorda (`UI_OPT_YORDA`), Shadows attack together, No Shadows (`UI_OPT_DIFF_NO_SHADOWS`), Back: the New Game draft's rows |
 | Combat (`UI_PAGE_COMBAT`) | Automatic guard, Turn to face shadows, Shadows wait while Ico is down, One hit per swing, Shadows never dodge, Queen barrier, Back: the draft's rows |
 | Rules (`UI_PAGE_RULES`) | Time to rescue Yorda (`UI_OPT_PIT_TIME`: `"15 s (Original)"` for Original with the base from `ico_opt_pit_base_seconds`, else `"8 s"`; a second a step, held at 4 and 30), Yorda trips, No hints (`UI_OPT_VAR_NO_HINTS`), Knock-down limit (`UI_OPT_DIFF_KNOCK_LIMIT`: Off, 1 .. 9 around), Knock-downs count (`UI_OPT_DIFF_KNOCK_SCOPE`: Each room, Whole journey; greyed while the limit is Off), Permadeath (`UI_OPT_DIFF_PERMADEATH`, never greyed), Back: the draft's rows |
-| Cutscenes (`UI_PAGE_CUTSCENES`) | Skip the opening (`UI_OPT_SKIP_OPENING`), No cutscene look-around, Ignore cutscene cameras (`UI_OPT_VAR_*`), Back |
+| Cutscenes (`UI_PAGE_CUTSCENES`) | Skip the opening (`UI_OPT_SKIP_OPENING`), No cutscene look-around, Keep zoom between shots (`UI_OPT_ZOOM_KEEP`, `[gameplay] zoom_keep_on_cut`; hidden on the North American disc and the 2001 previews: `settings_zoom_keep.c`), Ignore cutscene cameras (`UI_OPT_VAR_*`), Back |
 | Achievements | a list, the popups switch |
 | Extras | Music, Models, Credits, Characters, Unused content (`UI_PAGE_UNUSED`, a link), Add to Steam, Add to the applications menu (`UI_OPT_EXTRAS_DESKTOP`, Linux only), Export textures (`UI_OPT_EXTRAS_EXPORT_TEXTURES`), Back up your data (`UI_OPT_EXTRAS_BACKUP`), Restore from a backup (`UI_OPT_EXTRAS_RESTORE`), Achievement popups, Back |
 | Unused content (`UI_PAGE_UNUSED`) | Test room: arena, Test room: climbing, Attract movie (576 lines), Early show title art (`UI_OPT_UNUSED_ARENA` .. `_ART`, press rows), Back ([Extras > Unused content](#extras--unused-content)) |
@@ -238,7 +238,7 @@ seconds") with `UI_STR_REPORT_PICTURE_ARMED_BODY`; its note is `UI_STR_REPORT_PI
 strings (`UI_STR_OPT_SHARE_REPORT`, `UI_STR_SHARE_REPORT_NOTE`, all seven tables), the table
 entries, its note and its Cross case are inside `#if ICO_RC_TOOLS` (`settings.h` and `strings.h`
 default it to 0; [BUILDING.md](../BUILDING.md#release-candidate-tools)), and `MAX_ROWS` is
-`21 + ICO_RC_TOOLS`. It sits directly below Save a picture for a bug report and shows on Android
+`20 + ICO_RC_TOOLS`. It sits directly below Save a picture for a bug report and shows on Android
 (`ico_video_android`) while a handler is set (`ui_settings_set_share_report_handler`: the window
 host's `share_report_arm`; at `ICO_RC_TOOLS` 0 the setter keeps nothing). Cross logs `settings:
 share a bug report (an rc build's row)` and calls the handler once, with no popup (the system's
@@ -1442,7 +1442,7 @@ disc; the game's pause-only rows (Film effect, Players) stay on Gameplay. The ga
 (`port/game/variants.h`), sixteen stepped rows, one `UI_OPT_VAR_*` per `IcoVariantId` (a
 `_Static_assert` keeps the order): Light sword colour and Stick on Gameplay, Chain swing speed and
 Chain swing slowdown on Chains, No cutscene look-around and Ignore cutscene cameras on Cutscenes after
-Skip the opening; the other ten are rows of a journey's difficulty, on Customize's pages (below).
+Skip the opening (with Keep zoom between shots, a `[gameplay]` row, between them); the other ten are rows of a journey's difficulty, on Customize's pages (below).
 Debug menu (`UI_OPT_VAR_DEBUG_MENU`, a press row after `UI_OPT_DEVELOPER` in the enum, so not
 stepped) is on Developer before Back. The config rows' helpers live in `port/ui/settings_variants.c`
 (moved out of `settings.c`, which sits near the 256 KiB file cap of `tools/check_no_rom.sh`):
@@ -1710,7 +1710,7 @@ two path strings PAL's do not). On the Japanese disc:
   one the next start picks (the disc played last). Its note is `UI_STR_DISC_NOTE` ("Takes effect at
   the next start"). With every Main row shown (the Graphics and Graphics driver links, Language, Disc and the
   Developer link) the page has sixteen rows, the report picture row included
-  (`MAX_ROWS` is 21, 22 in an rc build); the window scrolls them ([The window](#the-window)).
+  (`MAX_ROWS` is 20, 21 in an rc build); the window scrolls them ([The window](#the-window)).
   ctest `settings_extra` (`testDiscRow`,
   `testReportPicture`).
 - **Glyphs.** The button pictures are the Japanese sheet's (`Tex_menu01/option.tm2`): rows 155,
@@ -1970,11 +1970,13 @@ Each is a ctest of `port/ui/CMakeLists.txt`; the Settings tests share a fixture:
   captured for Ico leaving her rows with the switch on or off; `_jpn`, `_kor`, `_cn`: the same on those discs' numbers.
 - `settings_invert` (`test/settings_invert_test.c`): Controls > Invert camera left/right and
   up/down: the rows from the title and the pause menu, on a computer and a phone, after Stick fix,
-  Off, a note under each, their value boxes and Keyboard for player 2's (Right and Left flip it),
-  Right writing `gamepad_invert_x` alone and the config read back; with both On and the right stick
-  held through `scePadRead` the menu's cursor moving only by the presses; photo mode's free camera
-  turning right and up as with them Off, and down with its own Invert up/down (the two never
-  stack); `_jpn`, `_kor`, `_cn`: the rows and the menus on those discs' numbers.
+  Off, a note under each, no Invert mouse up/down row (Mouse camera, Mouse sensitivity, Mouse
+  camera speed), their value boxes and Keyboard for player 2's (Right and Left flip it), Right
+  writing `camera_invert_x` alone and the config read back, an old `mouse_invert_y = true` shown as
+  up/down On and not written over; with both On and the right stick held through `scePadRead` the
+  menu's cursor moving only by the presses; photo mode's free camera turning right and up as with
+  them Off, and down with its own `[photo] invert_y` (the two never stack); `_jpn`, `_kor`, `_cn`:
+  the rows and the menus on those discs' numbers.
 - `settings_backup` (`test/settings_backup_test.c`): Extras' backup rows over a fake host
   ([Extras > Back up your data and Restore from a backup](#extras--back-up-your-data-and-restore-from-a-backup)).
 - `settings_render` (`test/settings_photo_test.c` with `SETTINGS_RENDER`): every screen through rd

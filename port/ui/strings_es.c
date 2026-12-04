@@ -590,7 +590,6 @@ const char *const ui_strings_es[UI_STR_COUNT] =
         [UI_STR_QUIT_GAME] = "Salir del juego",
         [UI_STR_QUIT_GAME_CONFIRM] = "¿Salir del juego?",
         /* Controls > the mouse camera rows */
-        [UI_STR_OPT_MOUSE_INVERT] = "Ratón: invertir arriba/abajo",
         [UI_STR_OPT_MOUSE_SPEED] = "Velocidad de cámara con ratón",
         [UI_STR_OPT_MOUSE_RANGE] = "Alcance de cámara con ratón",
         [UI_STR_OPT_MOUSE_RETURN] = "La cámara vuelve atrás",
@@ -797,6 +796,10 @@ const char *const ui_strings_es[UI_STR_COUNT] =
             "Esta versión del juego no da pistas, así que no cambia nada.",
         [UI_STR_OPT_VAR_NO_LOOK_NOTE_2001] =
             "En esta versión del juego la cámara no se mueve durante las escenas, así que no cambia nada. Los logros siguen activos.",
+        [UI_STR_OPT_ZOOM_KEEP] = "Mantener el zoom entre planos",
+        [UI_STR_ZOOM_KEEP_NOTE] =
+            ("En las escenas, el acercamiento que mantienes con R2 (o activas "
+             "con Alternar) se conserva al cambiar de plano, en vez de empezar de nuevo."),
         [UI_STR_GPU_HANG_TURNIP] =
             "Con el controlador Qualcomm de este dispositivo, un controlador Turnip puede ayudar: añade uno en Opción > Controlador gráfico > Añadir un controlador. Se aplica en el próximo inicio.",
         [UI_STR_STATES] = "Estados guardados",
@@ -942,8 +945,8 @@ const char *const ui_strings_es[UI_STR_COUNT] =
         [UI_STR_REMAP_PLAYER_NOTE] = "Izquierda o derecha: controles de Ico o teclas de Yorda",
         [UI_STR_REMAP_WALK] = "Caminar",
         [UI_STR_REMAP_PRESS_KEY] = "Pulsa una tecla para Yorda…",
-        [UI_STR_OPT_PAD_INVERT_X] = "Cámara: invertir izquierda/derecha",
-        [UI_STR_OPT_PAD_INVERT_Y] = "Cámara: invertir arriba/abajo",
-        [UI_STR_PAD_INVERT_NOTE] =
-            "El stick derecho del mando gira la cámara al revés. Los menús y el modo foto no cambian.",
+        [UI_STR_OPT_CAMERA_INVERT_X] = "Cámara: invertir izquierda/derecha",
+        [UI_STR_OPT_CAMERA_INVERT_Y] = "Cámara: invertir arriba/abajo",
+        [UI_STR_CAMERA_INVERT_NOTE] =
+            "Gira la cámara al revés con el mando, la pantalla táctil, el ratón y las teclas. Los menús y el modo foto no cambian.",
 };

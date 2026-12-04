@@ -565,7 +565,6 @@ const char *const ui_strings_ru_bobttz[UI_STR_COUNT] = {
         "Сбой драйвера Qualcomm. Добавьте драйвер Turnip сюда или скопируйте его zip-файл в папку drivers игры (%s). Он применится при следующем запуске.",
     [UI_STR_QUIT_GAME] = "Покинуть игру",
     [UI_STR_QUIT_GAME_CONFIRM] = "Покинуть игру?",
-    [UI_STR_OPT_MOUSE_INVERT] = "Инвертировать вертикальное управление мышью",
     [UI_STR_OPT_MOUSE_SPEED] = "Скорость камеры мыши",
     [UI_STR_OPT_MOUSE_RANGE] = "Диапазон камеры мыши",
     [UI_STR_OPT_MOUSE_RETURN] = "Камера отъезжает назад",
@@ -967,8 +966,11 @@ const char *const ui_strings_ru_bobttz[UI_STR_COUNT] = {
     [UI_STR_REMAP_WALK] = NULL,        /* "Walk" */
     [UI_STR_REMAP_PRESS_KEY] = NULL,   /* "Press a key for Yorda…" */
     /* ---- new since v0.12.0: English until translated ---- */
-    [UI_STR_OPT_PAD_INVERT_X] = NULL, /* "Invert camera left/right" */
-    [UI_STR_OPT_PAD_INVERT_Y] = NULL, /* "Invert camera up/down" */
-    /* "The controller’s right stick turns the camera the other way. Menus and photo mode are not changed." */
-    [UI_STR_PAD_INVERT_NOTE] = NULL,
+    [UI_STR_OPT_CAMERA_INVERT_X] = NULL, /* "Invert camera left/right" */
+    [UI_STR_OPT_CAMERA_INVERT_Y] = NULL, /* "Invert camera up/down" */
+    /* "The controller, touch screen, mouse and keys turn the camera the other way. Menus and photo mode are not changed." */
+    [UI_STR_CAMERA_INVERT_NOTE] = NULL,
+    [UI_STR_OPT_ZOOM_KEEP] = NULL, /* "Keep zoom between shots" */
+    /* "In cutscenes, a zoom you hold with R2 (or turn on with Toggle) stays when the shot changes, instead of starting again." */
+    [UI_STR_ZOOM_KEEP_NOTE] = NULL,
 };

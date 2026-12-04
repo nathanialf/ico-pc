@@ -573,7 +573,6 @@ const char *const ui_strings_zh[UI_STR_COUNT] = {
     [UI_STR_QUIT_GAME] = "結束遊戲",
     [UI_STR_QUIT_GAME_CONFIRM] = "要結束遊戲嗎？",
     /* Controls > the mouse camera rows */
-    [UI_STR_OPT_MOUSE_INVERT] = "滑鼠上下反轉",
     [UI_STR_OPT_MOUSE_SPEED] = "滑鼠視角速度",
     [UI_STR_OPT_MOUSE_RANGE] = "滑鼠視角範圍",
     [UI_STR_OPT_MOUSE_RETURN] = "視角回正",
@@ -765,6 +764,9 @@ const char *const ui_strings_zh[UI_STR_COUNT] = {
     [UI_STR_OPT_VAR_NO_HINTS_NOTE_2001] = "這個版本的遊戲沒有提示，所以不會有任何改變。",
     [UI_STR_OPT_VAR_NO_LOOK_NOTE_2001] =
         "這個版本的過場動畫本來就不能環顧四周，所以不會有任何改變。成就維持開啟。",
+    [UI_STR_OPT_ZOOM_KEEP] = "切換鏡頭時保持拉近",
+    [UI_STR_ZOOM_KEEP_NOTE] =
+        "過場動畫中，按住 R2（或以切換開啟）拉近的鏡頭，在畫面切換時不會恢復。",
     [UI_STR_GPU_HANG_TURNIP] =
         "此裝置的 Qualcomm 驅動程式可改用 Turnip 驅動程式：在 選項 > 圖形驅動程式 > 新增驅動程式 新增。下次啟動時生效。",
     [UI_STR_STATES] = "存檔狀態",
@@ -895,7 +897,8 @@ const char *const ui_strings_zh[UI_STR_COUNT] = {
     [UI_STR_REMAP_PLAYER_NOTE] = "左右：切換 Ico 的操作或 Yorda 的按鍵",
     [UI_STR_REMAP_WALK] = "行走",
     [UI_STR_REMAP_PRESS_KEY] = "請按下 Yorda 的按鍵…",
-    [UI_STR_OPT_PAD_INVERT_X] = "視角左右反轉",
-    [UI_STR_OPT_PAD_INVERT_Y] = "視角上下反轉",
-    [UI_STR_PAD_INVERT_NOTE] = "控制器的右搖桿會反向轉動視角。選單與照相模式不受影響。",
+    [UI_STR_OPT_CAMERA_INVERT_X] = "視角左右反轉",
+    [UI_STR_OPT_CAMERA_INVERT_Y] = "視角上下反轉",
+    [UI_STR_CAMERA_INVERT_NOTE] =
+        "控制器、觸控、滑鼠與按鍵都會反向轉動視角。選單與照相模式不受影響。",
 };

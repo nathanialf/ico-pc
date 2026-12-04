@@ -88,6 +88,10 @@ page's do ([Reading the entries](TESTING_PROGRAMS.md#reading-the-entries)).
 
 ## port/config/test
 
+- `config_test.c`, added: the first-run template's `zoom_keep_on_cut = false` (`config`).
+- `sim_keys_test.c`, added: `gameplay.zoom_keep_on_cut` listed with the default `"false"` (20 keys
+  of one default text), its carry harmless; a state saved before the key existed is the same with
+  it off and a difference with it on (`sim_keys`).
 - `config_test.c`, added: the first-run template's `yorda_look = "off"` (`config`).
 - `sim_keys_test.c`, added: `gameplay.yorda_look` listed with the default `"off"` (19 keys of one
   default text), its carry harmless; a state saved before the key existed is the same with it off
@@ -103,6 +107,16 @@ page's do ([Reading the entries](TESTING_PROGRAMS.md#reading-the-entries)).
 
 ## port/game/test
 
+- `zoom_toggle_test.c`, added: Keep zoom between shots (`ico_zoom_cut`,
+  [GAME_FEATURES.md](GAME_FEATURES.md#keep-zoom-between-shots)): off, the game's reset under both
+  types; on, the zoom kept only while the look-around's R2 test wanted it the tick before (R2 let
+  go, a toggle turned off, the boy's pad or the camera's own pad, a stage start: the reset); a copy
+  of the European arm's shot change and zoom step through a cutscene of three 60-tick shots with R2
+  held (Hold) or pressed once (Toggle): off, each cut back to none; on, the zoom stays at its top
+  through both cuts (`zoom_toggle`).
+- `options_test.c`, added: `zoom_keep_on_cut`'s default, `true`, setter and reload; the text scan
+  of `camera-root.c` (the shot change's `ico_zoom_cut` line, its declaration, no
+  `debug_zoom_per = zoomBase;` left) and the simulation key (`options` and its six disc runs).
 - `yorda_look_test.c`: Look at Yorda's rules (`port/game/yorda_look.h`,
   [GAME_FEATURES.md](GAME_FEATURES.md#look-at-yorda)), CPU only, linking the real `camera_reset.c`:
   Off answers 0 over 2000 pseudo-random ticks (and a toggle left on is gone); Hold follows L3, not
@@ -220,11 +234,15 @@ page's do ([Reading the entries](TESTING_PROGRAMS.md#reading-the-entries)).
   Xbox One, Steam: Xbox; Switch Pro, Joy-Con pair: Nintendo; the rest PlayStation) and name,
   values out of range, the kind a sequence of reported presses leaves (keyboard, mouse and touch
   PlayStation) and the changes counted once each (`pad_kind`).
-- `pad_invert_test.c`: Invert camera X and Y (`[input] gamepad_invert_x`, `gamepad_invert_y`,
-  [INPUT.md](INPUT.md#the-virtual-pad)): the keys read and written; the controller's right stick
-  negated and nothing else (left stick, buttons, keys, mouse, touch, player 2); Mirror x Invert X
-  on screen; every reader of the pad through `scePadRead` (the camera's bytes negated, the menus'
-  bytes unchanged, photo mode's read as pushed, Free movement's y as pushed) (`pad_invert`).
+- `pad_invert_test.c`: Invert camera X and Y (`[input] camera_invert_x`, `camera_invert_y`,
+  [INPUT.md](INPUT.md#the-virtual-pad)): the keys read and written, the superseded
+  `mouse_invert_y` read as `camera_invert_y` and a change of the row from it kept; no source's
+  step turning its stick, the pad host turning port 0's merged stick whichever source won;
+  Mirror x Invert X on screen and Invert Y under both mirrors for the controller, touch's look
+  pad, the mouse and the keys; every reader of the pad through `scePadRead` (the camera's bytes
+  negated, the menus' bytes unchanged, photo mode's read as pushed, Free movement's y as pushed,
+  port 1 never turned); touch's buttons, overlay and layout editor the same with the rows on
+  (`pad_invert`).
 
 ## port/platform/test
 
@@ -698,6 +716,12 @@ page's do ([Reading the entries](TESTING_PROGRAMS.md#reading-the-entries)).
 
 ## port/ui/test
 
+- `settings_test.c`, `settings_extra_test.c`, `settings_discs_test.c`, added: Gameplay >
+  Cutscenes' five rows with Keep zoom between shots after No cutscene look-around; from the title
+  and the pause menu Off by default, Right On with `gameplay.zoom_keep_on_cut` set and saved, its
+  note on the cursor, Left Off (`testZoomKeep`); shown on pal, jpn, kor and cn and hidden on ntsc,
+  aug6 and jun26 (`kExpect` `cutZoom`, `testVariantsPage`) (`settings`, `settings_extra` and its
+  disc runs, `settings_discs` and its disc runs).
 - `ui_test.c`, its popups block (`ui`, `ui_jpn`, `ui_kor`, `ui_cn`): the shortened popup
   messages (the save states' checkpoint and other-version messages, the refused check, the
   restore and backup answers, the Steam failure's body) in every language, each line within the

@@ -79,11 +79,15 @@ static unsigned long s_tap_kept, s_tap_dropped;
 /* the game's reads of each connected port (ico_input_pad_reads) */
 static unsigned long s_reads[ICO_INPUT_PLAYERS];
 
+/* the axes Invert camera X / Y turn (camera_turn) */
+#define TURN_X 1u
+#define TURN_Y 2u
+
 /* ico_input_stick_as_pushed: port 0's last frame's right stick bytes, the
    axes Invert camera X / Y turned in it (0 for a script's frame) and the
    same bytes without the turn; the reads undone */
 static struct {
-    unsigned int rinv;
+    unsigned int turned;
     unsigned char rx, ry, pushedRx, pushedRy;
 } s_asPushed;
 
@@ -240,24 +244,18 @@ void ico_input_frame(IcoPadFrame *out)
     ico_input_frame_for_port(0, out);
 }
 
-/* port 0's frame f from the live pad v: its right stick bytes, and the
-   same without Invert camera X / Y (the stick fix and Mirror mode as f) */
-static void note_as_pushed(const IcoVirtualPad *v, const IcoPadFrame *f)
+/* port 0's frame f from the live pad v turned on the axes in turned: its
+   right stick bytes, and the same from v without the turn (the stick fix and
+   Mirror mode as f) */
+static void note_as_pushed(const IcoVirtualPad *v, unsigned int turned, const IcoPadFrame *f)
 {
-    s_asPushed.rinv = v->rinv & (ICO_VPAD_RINV_X | ICO_VPAD_RINV_Y);
+    s_asPushed.turned = turned;
     s_asPushed.rx = s_asPushed.pushedRx = f->rx;
     s_asPushed.ry = s_asPushed.pushedRy = f->ry;
-    if (s_asPushed.rinv != 0) {
-        IcoVirtualPad p = *v;
+    if (turned != 0) {
         IcoPadFrame pf;
 
-        if (s_asPushed.rinv & ICO_VPAD_RINV_X) {
-            p.rx = -p.rx;
-        }
-        if (s_asPushed.rinv & ICO_VPAD_RINV_Y) {
-            p.ry = -p.ry;
-        }
-        ico_input_vpad_to_frame(&p, ico_opt_stick_fix(), ico_opt_mirror(), &pf);
+        ico_input_vpad_to_frame(v, ico_opt_stick_fix(), ico_opt_mirror(), &pf);
         s_asPushed.pushedRx = pf.rx;
         s_asPushed.pushedRy = pf.ry;
     }
@@ -265,7 +263,7 @@ static void note_as_pushed(const IcoVirtualPad *v, const IcoPadFrame *f)
 
 int ico_input_stick_as_pushed(unsigned char ana[2])
 {
-    if (s_asPushed.rinv == 0 || ana[0] != s_asPushed.rx || ana[1] != s_asPushed.ry) {
+    if (s_asPushed.turned == 0 || ana[0] != s_asPushed.rx || ana[1] != s_asPushed.ry) {
         return 0;
     }
     ana[0] = s_asPushed.pushedRx;
@@ -282,20 +280,43 @@ unsigned long ico_input_stick_as_pushed_count(void)
     return s_asPushedUndone;
 }
 
-/* Developer > Free movement moves Ico up and down by the right stick's y
-   (act.c ACTDebugMove: the stick's dz), so while it is on Invert camera
-   up/down is set aside: y as pushed, unmarked */
-static void free_movement_y(IcoVirtualPad *v)
+/* Invert camera X / Y (input.h IcoBindings camera_invert_x): the one place
+   they apply, port 0's merged right stick, whichever source it came from
+   (the controller, touch's look pad, the mouse camera, the camera keys),
+   before vpad_to_frame's Mirror negation. Developer > Free movement moves
+   Ico up and down by the right stick's y (act.c ACTDebugMove: the stick's
+   dz), so while it is on y is left as pushed. Returns the axes turned. */
+static unsigned int camera_turn(IcoVirtualPad *v)
 {
-    if ((v->rinv & ICO_VPAD_RINV_Y) == 0 || !ico_free_movement()) {
-        return;
+    const IcoBindings *b = ico_input_live_bindings();
+    const int now = (b->camera_invert_x ? 1 : 0) | (b->camera_invert_y ? 2 : 0);
+    static int s_logged = -1;
+    unsigned int turned = 0;
+
+    if (now != s_logged) {
+        s_logged = now;
+        fprintf(stderr,
+                "input: Invert camera left/right %s, up/down %s (port 0's camera stick, every "
+                "source)\n",
+                b->camera_invert_x ? "on" : "off", b->camera_invert_y ? "on" : "off");
     }
-    v->ry = -v->ry;
-    v->rinv &= ~ICO_VPAD_RINV_Y;
-    if (s_freeMoveUnturned++ == 0) {
-        fprintf(stderr, "input: Invert camera up/down set aside while Developer > Free movement "
-                        "is on (the right stick's up and down move Ico)\n");
+
+    if (b->camera_invert_x) {
+        v->rx = v->rx != 0.0f ? -v->rx : 0.0f;
+        turned |= TURN_X;
     }
+    if (b->camera_invert_y) {
+        if (ico_free_movement()) {
+            if (s_freeMoveUnturned++ == 0) {
+                fprintf(stderr, "input: Invert camera up/down set aside while Developer > Free "
+                                "movement is on (the right stick's up and down move Ico)\n");
+            }
+        } else {
+            v->ry = v->ry != 0.0f ? -v->ry : 0.0f;
+            turned |= TURN_Y;
+        }
+    }
+    return turned;
 }
 
 unsigned long ico_input_free_move_unturned(void)
@@ -306,7 +327,7 @@ unsigned long ico_input_free_move_unturned(void)
 void ico_input_frame_for_port(int port, IcoPadFrame *out)
 {
     if (port == 0) {
-        s_asPushed.rinv = 0; /* a script's or a centred frame: nothing turned */
+        s_asPushed.turned = 0; /* a script's or a centred frame: nothing turned */
     }
     if (port == 0 && ico_pad_script_active()) {
         ico_pad_script_frame(out);
@@ -315,14 +336,12 @@ void ico_input_frame_for_port(int port, IcoPadFrame *out)
         (void)ico_pad_script_port1_at(ico_pad_script_tick(), out);
     } else if (s_live && (unsigned int)port < ICO_INPUT_PLAYERS) {
         IcoVirtualPad v = s_vpad[port];
+        const unsigned int turned = port == 0 ? camera_turn(&v) : 0u;
 
-        if (port == 0) {
-            free_movement_y(&v);
-        }
         ico_input_vpad_to_frame(&v, ico_opt_stick_fix(), ico_opt_mirror(), out);
         out->buttons |= s_tap_held[port];
         if (port == 0) {
-            note_as_pushed(&v, out);
+            note_as_pushed(&s_vpad[0], turned, out);
         }
     } else {
         memset(out, 0, sizeof(*out));
@@ -447,7 +466,7 @@ int scePadRead(int port, int slot, void *data)
     }
     if (!connected(port, slot)) {
         if (port == 0) {
-            s_asPushed.rinv = 0; /* no frame handed out: nothing turned */
+            s_asPushed.turned = 0; /* no frame handed out: nothing turned */
         }
         if (d != NULL) {
             memset(d, 0, PAD_READ_SIZE);
