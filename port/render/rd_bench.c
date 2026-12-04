@@ -76,6 +76,7 @@
 #include "rd_fog_early.h"
 #include "rd_fog_ro.h"
 #include "rd_volume_bounds.h"
+#include "rd_volume_pairs.h" /* the shared side quads left out (RD_BENCH_S_VOLUME_PAIRS) */
 #include "rd_clear_due.h"
 #include "rd_turn_all.h"
 #include "rd_mblur_pass.h"
@@ -663,6 +664,9 @@ static void switchesRestore(void)
     if (s_sw.set[RD_BENCH_S_VOLUME_BOUNDS]) {
         rd__volume_bounds_force(-1); /* rd_volume_bounds.c */
     }
+    if (s_sw.set[RD_BENCH_S_VOLUME_PAIRS]) {
+        rd__volume_pairs_force(-1); /* rd_volume_pairs.c */
+    }
     if (s_sw.set[RD_BENCH_S_FOLD_ON] || s_sw.set[RD_BENCH_S_FOLD_OFF]) {
         rd__present_fold_force(-1); /* rd_present_fold.c */
     }
@@ -1109,6 +1113,9 @@ static void switchSetHere(int sw)
         break;
     case RD_BENCH_S_VOLUME_BOUNDS:
         rd__volume_bounds_force(rd__volume_bounds_on() ? 0 : 1);
+        break;
+    case RD_BENCH_S_VOLUME_PAIRS:
+        rd__volume_pairs_force(rd__volume_pairs_on() ? 0 : 1);
         break;
     case RD_BENCH_S_FOLD_ON:
         rd__present_fold_force(1);
@@ -2002,6 +2009,15 @@ int rd_bench_candidates(const RdBenchFrame *b, RdBenchVariant *out, int max)
                  ? "the shadow volumes drawn whole (not their closed groups under the depth bounds)"
                  : "the shadow volumes' closed groups under the depth bounds",
              RD_BENCH_S_VOLUME_BOUNDS, 1);
+    }
+    /* the shadow volumes' shared side quads the other way, where its
+     * self-test passed: priced (within its bound, not exact) */
+    if (HAS(RD_BENCH_C_VOLUMES) && rd__volume_pairs_test_state(NULL) == 1) {
+        cand(out, max, &n,
+             rd__volume_pairs_on()
+                 ? "the shadow volumes' shared side quads drawn (not left out; priced)"
+                 : "the shadow volumes' shared side quads left out (priced: within its bound)",
+             RD_BENCH_S_VOLUME_PAIRS, 0);
     }
     /* the present turned whole the other way, where its self-test passed:
      * priced (held to its gate, not to bytes) */
@@ -3377,6 +3393,7 @@ static unsigned swFamily(int sw)
     case RD_BENCH_S_SNAP_TILE:    /* the composites over the live tiles */
     case RD_BENCH_S_DATE_SKIP:    /* the DATE snapshot's pass not drawn */
     case RD_BENCH_S_VOLUME_BOUNDS:
+    case RD_BENCH_S_VOLUME_PAIRS:
         return ICO_BENCH_FAM_SHADOWS;
     case RD_BENCH_S_ALPHA_DROP:
         return ICO_BENCH_FAM_SHADOWS | ICO_BENCH_FAM_NODUAL;

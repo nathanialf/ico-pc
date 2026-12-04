@@ -472,6 +472,10 @@ enum {
        whole (rd_volume_bounds.c rd__volume_bounds_force), the other way;
        exact */
     RD_BENCH_S_VOLUME_BOUNDS,
+    /* the shadow volumes' shared side quads left out, or drawn
+       (rd_volume_pairs.c rd__volume_pairs_force), the other way; priced
+       (within its self-test's bound, not exact) */
+    RD_BENCH_S_VOLUME_PAIRS,
     /* the present fold forced on, then forced off (rd_present_fold.c
        rd__present_fold_force): the reduction's pass on DISPLAY not begun
        and the present drawing DISPLAY's texels from SCENE, or the
