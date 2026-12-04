@@ -25,5 +25,12 @@ bool rhi_gl_debug_active(void);
  * dispatcher's rhi_release_leftovers (rhi.h) calls it for every backend;
  * the OpenGL backend at its own start and end. */
 void rhi_gl_release_leftovers(const char *when);
+/* The compile threads given up on that are still inside the driver (after
+ * a release pass, on the window's thread): their count, and in
+ * *holdsWindow (may be NULL) whether one has its context current on window
+ * (the game's, where no hidden window of its own could be made).  The
+ * window's close leaves SDL's video to the process's end while any is
+ * (rhi.h rhi_left_in_driver). */
+uint32_t rhi_gl_left_in_driver(const void *window, bool *holdsWindow);
 
 #endif /* PORT_RHI_GL_RHI_GL_H */

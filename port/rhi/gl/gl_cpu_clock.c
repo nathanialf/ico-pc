@@ -153,7 +153,7 @@ void gl_progress_begin(GlProgress *p, uint64_t now, bool haveThr, uint64_t thr, 
     p->proc0 = p->procBegin = p->procLast = haveProc ? proc : 0u;
     p->self0 = p->selfBegin = p->selfLast = haveProc ? self : 0u;
     p->lastBy = GL_PROGRESS_NONE;
-    p->windowsThread = p->windowsOthers = p->windowsIdle = 0u;
+    p->windowsThread = p->windowsIdle = 0u;
 }
 
 /* b - a of a reading that should not go back (0 where it did) */
@@ -174,19 +174,11 @@ uint64_t gl_progress_step(GlProgress *p, uint64_t now, uint64_t thr, uint64_t pr
     if (now >= p->windowNs + GL_PROGRESS_WINDOW_NS) {
         const uint64_t span = now - p->windowNs;
         const uint64_t dThr = p->haveThr ? ahead(thr, p->thr0) : 0u;
-        uint64_t others = 0u;
-        if (p->haveProc) {
-            const uint64_t dProc = ahead(proc, p->proc0);
-            const uint64_t mine = ahead(self, p->self0) + dThr;
-            others = dProc > mine ? dProc - mine : 0u;
-        }
+        /* the judged thread's own work only (gl_cpu_clock.h) */
         GlProgressBy by = GL_PROGRESS_NONE;
         if (p->haveThr && dThr * 1000u >= span * GL_PROGRESS_THREAD_PERMILLE) {
             by = GL_PROGRESS_THREAD;
             p->windowsThread++;
-        } else if (p->haveProc && others * 1000u >= span * GL_PROGRESS_OTHERS_PERMILLE) {
-            by = GL_PROGRESS_OTHERS;
-            p->windowsOthers++;
         } else {
             p->windowsIdle++;
         }
@@ -222,10 +214,7 @@ const char *gl_progress_by_text(GlProgressBy by)
     switch (by) {
     case GL_PROGRESS_THREAD:
         return "the compile thread used the CPU";
-    case GL_PROGRESS_OTHERS:
-        return "the process's other threads used half a core or more (a driver that compiles "
-               "on threads of its own)";
     default:
-        return "no CPU used by the compile thread or the process's other threads";
+        return "no CPU used by the compile thread";
     }
 }

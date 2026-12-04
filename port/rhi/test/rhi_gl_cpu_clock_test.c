@@ -6,10 +6,14 @@
  *    window, over 60 s (issue 233's 49 s compile is not abandoned);
  *  - a compile thread blocked (no CPU) with the rest of the process idle
  *    reaches the limit at 15 s, as the wall-time rule did;
- *  - a calling thread left idle while the process's other threads use 0.9
- *    of a core (a driver compiling on threads of its own) is progress by
- *    the other threads; 0.1 of a core (the game's sound) is not;
- *  - the waiting thread's own CPU is not counted as the others';
+ *  - the compile thread blocked while the process's other threads use 0.9
+ *    of a core (the port's other compile thread compiling, the render
+ *    thread, the game's threads) reaches the limit at 15 s: only the
+ *    judged thread's own work is progress; so with 0.1 of a core (the
+ *    sound) and with the waiting thread itself busy;
+ *  - without the compile thread's clock (the driver's parallel compile
+ *    polled) the process's other threads at a full core are not progress
+ *    either: the wall-time rule;
  *  - 5 s of progress, then nothing: the limit is reached 15 s after the
  *    last window with progress, not 15 s after the start;
  *  - without either clock the idle time is the wall time.
@@ -120,11 +124,19 @@ static void testRule(void)
     CHECK(gl_progress_others_used(&p) == 0u, "%s: others %.3f s (the waiter's own counted)",
           blocked.name, (double)gl_progress_others_used(&p) / 1e9);
 
-    const Case workers = {"driver's own threads", true, true, 0u, 900u, 20u, 0u, 40u};
-    at = runCase(&workers, &longest, &by, &p);
-    CHECK(at == 0, "%s: abandoned at %.2f s", workers.name, (double)at / 1e9);
-    CHECK(by == GL_PROGRESS_OTHERS, "%s: by %d", workers.name, (int)by);
-    CHECK(p.windowsOthers >= 35u, "%s: %u windows by the others", workers.name, p.windowsOthers);
+    /* issue 233's start: the start-up compile blocked in the driver while
+       the after-the-start thread compiles a VU module on a core, or a
+       pipeline's wait while the game keeps a core busy */
+    const Case others = {"the other threads busy", true, true, 0u, 900u, 20u, 0u, 40u};
+    at = runCase(&others, &longest, &by, &p);
+    CHECK(at >= 15000ull * MS && at <= 15100ull * MS, "%s: abandoned at %.2f s", others.name,
+          (double)at / 1e9);
+    CHECK(by == GL_PROGRESS_NONE, "%s: by %d", others.name, (int)by);
+    CHECK(p.windowsThread == 0u && p.windowsIdle >= 35u, "%s: windows %u thread %u idle",
+          others.name, p.windowsThread, p.windowsIdle);
+    CHECK(gl_progress_others_used(&p) >= 35000ull * MS,
+          "%s: others %.2f s (still read for the log)", others.name,
+          (double)gl_progress_others_used(&p) / 1e9);
 
     const Case sound = {"the sound alone", true, true, 0u, 100u, 20u, 0u, 20u};
     at = runCase(&sound, &longest, &by, &p);
@@ -142,14 +154,20 @@ static void testRule(void)
           (double)at / 1e9);
     CHECK(by == GL_PROGRESS_THREAD, "%s: by %d", then.name, (int)by);
 
+    const Case polled = {"no thread clock, the others busy", false, true, 0u, 1000u, 20u, 0u, 20u};
+    at = runCase(&polled, &longest, &by, &p);
+    CHECK(at >= 15000ull * MS && at <= 15050ull * MS, "%s: abandoned at %.2f s", polled.name,
+          (double)at / 1e9);
+    CHECK(by == GL_PROGRESS_NONE, "%s: by %d", polled.name, (int)by);
+
     const Case none = {"no clocks", false, false, 1000u, 1000u, 20u, 0u, 20u};
     at = runCase(&none, &longest, &by, &p);
     CHECK(at >= 15000ull * MS && at <= 15050ull * MS, "%s: abandoned at %.2f s", none.name,
           (double)at / 1e9);
     CHECK(gl_progress_thread_used(&p) == 0u && gl_progress_others_used(&p) == 0u,
           "%s: used without clocks", none.name);
-    CHECK(strstr(gl_progress_by_text(GL_PROGRESS_OTHERS), "threads of its own") != NULL,
-          "the others' words");
+    CHECK(strstr(gl_progress_by_text(GL_PROGRESS_THREAD), "compile thread") != NULL,
+          "the thread's words");
 }
 
 /* ------------------------------------------------------------ real clocks */

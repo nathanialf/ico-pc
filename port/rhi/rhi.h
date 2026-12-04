@@ -1136,6 +1136,15 @@ void rhi_plan_end(void);
  * window_switch.c ico_window_switch_pump), and by rhi_init and rhi_shutdown
  * themselves, before the backend's. */
 void rhi_release_leftovers(void);
+/* The threads a backend left inside the driver that are still there
+ * (OpenGL's compile threads given up on, after a release pass; 0 for every
+ * other backend), on the window's thread.  *holdsWindow (may be NULL): one
+ * of them has its context current on window.  The window's close leaves
+ * SDL's video to the process's end while any is (port/platform/
+ * window_host.c): SDL_Quit destroys every window, unloads the OpenGL
+ * library whatever its load count and closes the display connection, all
+ * of which such a thread still uses should its driver call return. */
+uint32_t rhi_left_in_driver(const void *window, bool *holdsWindow);
 
 typedef enum RhiBackendKind {
     RHI_BACKEND_VULKAN = 0,

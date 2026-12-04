@@ -361,6 +361,19 @@ void rhi_release_leftovers(void)
 #endif
 }
 
+uint32_t rhi_left_in_driver(const void *window, bool *holdsWindow)
+{
+#ifdef ICO_RHI_HAVE_GL
+    return rhi_gl_left_in_driver(window, holdsWindow);
+#else
+    (void)window;
+    if (holdsWindow) {
+        *holdsWindow = false;
+    }
+    return 0;
+#endif
+}
+
 void rhi_shutdown(void)
 {
     RHI_GUARD();

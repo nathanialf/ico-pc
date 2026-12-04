@@ -17,8 +17,23 @@
  * library's code are listed the same way, after the program's own.
  *
  * Two tables, the one a refresh fills published once it is whole, so a
- * crash during a refresh reads the one before.  Linux and Android; elsewhere
- * a refresh finds nothing and every lookup misses. */
+ * crash during a refresh reads the one before.  Each call below loads the
+ * table it reads once; a report pins one (ico_diag_libs_pin, the crash
+ * handler's and the watchdog's first step), so every describe, scan and
+ * named line of that report reads the same table, and a refresh on another
+ * thread then writes only the other table or, when that one is pinned,
+ * nothing.  The reads take no lock, allocate nothing and format without
+ * stdio (async-signal-safe).
+ *
+ * A library unloaded since the last refresh keeps its row until the next
+ * one, which drops it (the table is made again whole from the loaded
+ * objects): an address in its old range in between would be named after
+ * it, so the port refreshes where driver libraries come and go: the
+ * diagnostics' start, after every renderer start (rd_init, rd_resume) and
+ * after a switch destroys the old backend's window (with it SDL unloads
+ * that backend's library).  An address in a library loaded since the last
+ * refresh is a bare address.  Linux and Android; elsewhere a refresh finds
+ * nothing and every lookup misses. */
 #ifndef PORT_PLATFORM_DIAG_LIBS_H
 #define PORT_PLATFORM_DIAG_LIBS_H
 
@@ -35,8 +50,13 @@ typedef struct IcoDiagLib {
 } IcoDiagLib;
 
 /* The table made again from the loaded libraries (not in a signal
- * handler); returns the libraries found. */
+ * handler); returns the libraries found, -1 when a report has pinned the
+ * table it would write (kept as it is). */
 int ico_diag_libs_refresh(void);
+/* A report's first step (signal-safe): the published table pinned for the
+ * rest of the run, every later lookup reads it; NULL when none is
+ * published. */
+const IcoDiagLib *ico_diag_libs_pin(void);
 /* The tests' table in place of the system's (copied; n at most
  * ICO_DIAG_LIBS_MAX). */
 void ico_diag_libs_set(const IcoDiagLib *libs, int n);

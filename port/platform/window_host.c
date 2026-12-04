@@ -1976,6 +1976,36 @@ static void menu_quit(void)
 }
 #endif
 
+/* SDL ended (the window's close, a failed open).  A thread left inside
+   the OpenGL driver (rhi.h rhi_left_in_driver: a compile given up on that
+   never returned) keeps SDL's video to the process's end: SDL_Quit would
+   destroy its hidden window, unload the OpenGL library whatever its load
+   count and close the display connection its context uses, under a driver
+   call that may still return (issue 233's crash at close was inside a
+   driver).  audioLeft: SDL's audio stays too (audio_host.h). */
+static void window_sdl_end(int audioLeft)
+{
+    const uint32_t left = rhi_left_in_driver(NULL, NULL);
+    SDL_InitFlags keep = 0;
+    if (left > 0) {
+        keep |= SDL_INIT_VIDEO;
+        fprintf(stderr,
+                "window: %u OpenGL compile thread%s still inside the graphics driver (given up "
+                "on): SDL's video left to the process's end (its windows, the OpenGL library and "
+                "the display connection kept)\n",
+                left, left == 1 ? "" : "s");
+    }
+    if (audioLeft) {
+        keep |= SDL_INIT_AUDIO;
+        fprintf(stderr, "window: SDL's audio left to the process's end\n");
+    }
+    if (keep != 0) {
+        SDL_QuitSubSystem(SDL_WasInit(0) & ~keep);
+    } else {
+        SDL_Quit();
+    }
+}
+
 int ico_window_open(unsigned int gsW, unsigned int gsH)
 {
     RdSettings rs;
@@ -2205,7 +2235,7 @@ open_window:
             goto open_window;
         }
         window_stall_gpu_close(); /* a sampler a failed open started */
-        SDL_Quit();
+        window_sdl_end(0);
         return -1;
     }
     window_attach(start.windowMode);
@@ -2354,7 +2384,7 @@ open_window:
         SDL_DestroyWindow(s_window);
         s_window = NULL;
         window_stall_gpu_close(); /* a sampler a failed open started */
-        SDL_Quit();
+        window_sdl_end(0);
         return -3;
     }
     if (!up) {
@@ -2406,7 +2436,7 @@ open_window:
             goto open_window;
         }
         window_stall_gpu_close(); /* a sampler a failed open started */
-        SDL_Quit();
+        window_sdl_end(0);
 #ifdef __ANDROID__
         return -2; /* the player chose Quit, or a driver package for the next
                       start; the box said why */
@@ -2844,6 +2874,9 @@ int ico_window_reopen(const char *backend, bool backendExplicit)
         ico_diag_step("window: switch to %s: destroying the old window", backend);
         SDL_DestroyWindow(s_window);
         s_window = NULL;
+        /* the old backend's driver libraries, unloaded with its last
+           window, out of the crash report's table (diag_libs.h) */
+        ico_diag_libs_refresh();
     }
     if (!rhi_create_backend(backend)) {
         return 0; /* rhi said why */
@@ -5411,16 +5444,21 @@ void ico_window_close(void)
     rd_set_replay_gate(NULL);
     rd_shutdown();
     if (s_window != NULL) {
-        SDL_DestroyWindow(s_window);
+        /* a compile thread left inside the OpenGL driver with its context
+           current on the game's window (no hidden window of its own could
+           be made) keeps it: the process's end takes it */
+        bool held = false;
+        (void)rhi_left_in_driver(s_window, &held);
+        if (held) {
+            fprintf(stderr, "window: the game's window left to the process's end (an OpenGL "
+                            "compile thread still inside the driver has its context on it)\n");
+        } else {
+            SDL_DestroyWindow(s_window);
+        }
         s_window = NULL;
     }
     /* SDL's own SIGINT and SIGTERM handlers back in place, so SDL_Quit
        restores the defaults as it always did (exit_bus.h) */
     ico_exit_quit_unwatch_signals();
-    if (ico_audio_sdl_open_left()) { /* audio_host.h */
-        fprintf(stderr, "window: SDL's audio left to the process's end\n");
-        SDL_QuitSubSystem(SDL_WasInit(0) & ~SDL_INIT_AUDIO);
-    } else {
-        SDL_Quit();
-    }
+    window_sdl_end(ico_audio_sdl_open_left()); /* audio_host.h */
 }

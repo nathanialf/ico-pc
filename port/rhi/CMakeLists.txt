@@ -1162,11 +1162,16 @@ if(_ico_have_gl)
         # ICO_GL_COMPILE_TEST_HOLD holding one compile past the 3 s limit
         # (test/rhi_gl_compile_hold_test.c): on the CPU, made; asleep, given
         # up on, then the abandoned compile's return, its thread's reap and
-        # OpenGL again. In an X server of its own (xvfb-run, SDL's x11 driver:
+        # OpenGL again. rhi_gl_compile_hold_later: the after-the-start
+        # queue's take and abandon paths (a module the thread was left
+        # inside is the thread's to free), then a pipeline's wait given up
+        # on while another thread keeps a core busy.
+        # rhi_gl_compile_hold_others: a start-up compile held asleep is
+        # given up on while the after-the-start thread compiles on a core. In an X server of its own (xvfb-run, SDL's x11 driver:
         # GLX, the hidden window a real one) where xvfb-run is found, else on
         # SDL's offscreen driver (EGL).
         find_program(ICO_XVFB_RUN xvfb-run)
-        foreach(_mode busy blocked)
+        foreach(_mode busy blocked later others)
             set(_log "${CMAKE_CURRENT_BINARY_DIR}/rhi_gl_compile_hold_${_mode}.log")
             if(ICO_XVFB_RUN)
                 add_test(NAME rhi_gl_compile_hold_${_mode}

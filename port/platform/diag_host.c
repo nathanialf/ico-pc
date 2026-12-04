@@ -4747,6 +4747,7 @@ static void report_crash_block(void)
     flush_stdio_bounded();
     sym_n = 0;
     sym_collect = 1;
+    (void)ico_diag_libs_pin(); /* one library table for the whole block */
     describe(crash.pc, where, sizeof where);
     flog("ico_pc: ======================================================================");
     flog("ico_pc: CRASH: %s (0x%lx) at %s", crash.what, crash.code, where);
@@ -5239,6 +5240,7 @@ static void watchdog_fire(const char *reason)
     flush_stdio_bounded();
     sym_n = 0;
     sym_collect = 1;
+    (void)ico_diag_libs_pin(); /* one library table for the whole report */
     /* a GPU hang (diag_host.h ico_diag_set_gpu_hang): the main thread waits
        for work the GPU has not finished; the end is a device loss's */
     tracked = gpu_state(&gpu);

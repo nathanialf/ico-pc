@@ -31,8 +31,13 @@ file, the offset from its load address and its GNU build ID on Linux and Android
 as a bare `0x7f89cf64412b`. `port/platform/diag_libs.c` keeps a table of the loaded objects'
 executable segments, names and build IDs, filled with `dl_iterate_phdr` at `ico_diag_init` and
 after every renderer start and switch (`window_host.c`, where the graphics driver's libraries have
-just been loaded), two copies with the new one published whole, so the handler reads it without
-the loader's lock or an allocation. After the program's own candidates the stack scan writes
+just been loaded, and after a switch destroys the old backend's window, with which SDL unloads its
+library), two copies with the new one published whole, so the handler reads it without the
+loader's lock, an allocation or stdio. The crash block and the watchdog's report pin the published
+copy first (`ico_diag_libs_pin`), so all their lines read one table; a refresh on another thread
+then writes only the other copy, or nothing when that one is pinned. A library unloaded since the
+last refresh keeps its row until the next refresh drops it (the table is made again whole), so an
+address in its old range in between would be named after it; one loaded since is a bare address. After the program's own candidates the stack scan writes
 `ico_pc: stack, return-address candidates in libraries (innermost first): name+0x...`, then
 `ico_pc: library <name>: build ID <hex>, code at 0x...-0x... (load address 0x...)` once for each
 library named (`diag_libs`). Every
