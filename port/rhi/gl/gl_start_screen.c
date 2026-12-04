@@ -16,7 +16,12 @@
  *    layout grid's 120..520 x 250..266, its frame, track and fill colours)
  *    and the line "Preparing graphics for OpenGL: N of M shaders" above it
  *    (N the shaders made, M the set's size) in block letters of its own
- *    (5 x 7 cells, the few letters the line takes);
+ *    (5 x 7 cells, the few letters the lines take); once a compile has
+ *    taken 2 s, a second line below the bar: "Shader N for T s: the
+ *    graphics driver is working", or, after 2 s without progress (the
+ *    compile thread's CPU clock, gl_cpu_clock.h), "Shader N for T s: no
+ *    answer from the driver for I s" (issue 233: 49 s on one shader read
+ *    as a hang);
  *  - drawn when a shader of the set (RhiShaderDesc.planIndex, numbered by
  *    the dispatcher against the renderer's count, rhi.h rhi_plan_shaders)
  *    begins, and between the compile's 50 ms wait slices
@@ -44,6 +49,9 @@
 #define GL_SCREEN_AFTER_NS 250000000ull
 #define GL_SCREEN_EVERY_NS 100000000ull
 #define GL_SCREEN_SLOW_NS 250000000ull
+/* a compile this long gets the second line; without progress this long it
+   says so */
+#define GL_SCREEN_SLOW_LINE_NS 2000000000ull
 
 /* the renderer's layout grid (port/ui/font.h UI_GRID_W, UI_GRID_H) */
 #define GRID_W 640.0
@@ -61,6 +69,7 @@ static const Glyph s_glyphs[] = {
     {'O', {0x0E, 0x11, 0x11, 0x11, 0x11, 0x11, 0x0E, 0x00, 0x00}},
     {'G', {0x0E, 0x11, 0x10, 0x17, 0x11, 0x11, 0x0F, 0x00, 0x00}},
     {'L', {0x10, 0x10, 0x10, 0x10, 0x10, 0x10, 0x1F, 0x00, 0x00}},
+    {'S', {0x0F, 0x10, 0x10, 0x0E, 0x01, 0x01, 0x1E, 0x00, 0x00}},
     {'a', {0x00, 0x00, 0x0E, 0x01, 0x0F, 0x11, 0x0F, 0x00, 0x00}},
     {'c', {0x00, 0x00, 0x0E, 0x10, 0x10, 0x11, 0x0E, 0x00, 0x00}},
     {'d', {0x01, 0x01, 0x0D, 0x13, 0x11, 0x11, 0x0F, 0x00, 0x00}},
@@ -69,11 +78,16 @@ static const Glyph s_glyphs[] = {
     {'g', {0x00, 0x00, 0x0F, 0x11, 0x11, 0x0F, 0x01, 0x11, 0x0E}},
     {'h', {0x10, 0x10, 0x16, 0x19, 0x11, 0x11, 0x11, 0x00, 0x00}},
     {'i', {0x04, 0x00, 0x0C, 0x04, 0x04, 0x04, 0x0E, 0x00, 0x00}},
+    {'k', {0x10, 0x10, 0x12, 0x14, 0x18, 0x14, 0x12, 0x00, 0x00}},
+    {'m', {0x00, 0x00, 0x1A, 0x15, 0x15, 0x11, 0x11, 0x00, 0x00}},
     {'n', {0x00, 0x00, 0x16, 0x19, 0x11, 0x11, 0x11, 0x00, 0x00}},
     {'o', {0x00, 0x00, 0x0E, 0x11, 0x11, 0x11, 0x0E, 0x00, 0x00}},
     {'p', {0x00, 0x00, 0x1E, 0x11, 0x11, 0x1E, 0x10, 0x10, 0x10}},
     {'r', {0x00, 0x00, 0x16, 0x19, 0x10, 0x10, 0x10, 0x00, 0x00}},
     {'s', {0x00, 0x00, 0x0F, 0x10, 0x0E, 0x01, 0x1E, 0x00, 0x00}},
+    {'t', {0x08, 0x08, 0x1C, 0x08, 0x08, 0x09, 0x06, 0x00, 0x00}},
+    {'v', {0x00, 0x00, 0x11, 0x11, 0x11, 0x0A, 0x04, 0x00, 0x00}},
+    {'w', {0x00, 0x00, 0x11, 0x11, 0x15, 0x15, 0x0A, 0x00, 0x00}},
     {'0', {0x0E, 0x11, 0x13, 0x15, 0x19, 0x11, 0x0E, 0x00, 0x00}},
     {'1', {0x04, 0x0C, 0x04, 0x04, 0x04, 0x04, 0x0E, 0x00, 0x00}},
     {'2', {0x0E, 0x11, 0x01, 0x02, 0x04, 0x08, 0x1F, 0x00, 0x00}},
@@ -146,7 +160,8 @@ static void drawText(const char *text, int cx, int y, int px, int wh)
 }
 
 /* the screen into framebuffer 0 at ww x wh, then swapped */
-static void paint(int ww, int wh, uint32_t done, uint32_t total)
+static void paint(int ww, int wh, uint32_t done, uint32_t total, uint32_t index, uint64_t heldNs,
+                  uint64_t idleNs)
 {
     GLint keep[4] = {0, 0, 0, 0};
     glf.GetIntegerv(GL_SCISSOR_BOX, keep);
@@ -176,6 +191,20 @@ static void paint(int ww, int wh, uint32_t done, uint32_t total)
     snprintf(line, sizeof(line), "Preparing graphics for OpenGL: %u of %u shaders", shown, total);
     const int px = (int)(1.6 * sy + 0.5) > 0 ? (int)(1.6 * sy + 0.5) : 1;
     drawText(line, GX(GRID_W / 2.0), GY(232.0), px, wh);
+    if (heldNs >= GL_SCREEN_SLOW_LINE_NS) {
+        /* a long compile (issue 233: 49 s on one shader): which one, for how
+           long, and whether the driver is still working on it (the compile
+           thread's progress, gl_cpu_clock.h) */
+        const unsigned held = (unsigned)(heldNs / 1000000000ull);
+        if (idleNs < GL_SCREEN_SLOW_LINE_NS) {
+            snprintf(line, sizeof(line), "Shader %u for %u s: the graphics driver is working",
+                     index, held);
+        } else {
+            snprintf(line, sizeof(line), "Shader %u for %u s: no answer from the driver for %u s",
+                     index, held, (unsigned)(idleNs / 1000000000ull));
+        }
+        drawText(line, GX(GRID_W / 2.0), GY(290.0), px, wh);
+    }
 #undef GX
 #undef GY
     glf.Scissor(keep[0], keep[1], keep[2], keep[3]);
@@ -225,7 +254,7 @@ static void maybeDraw(bool waiting)
     }
     /* the shaders made: the one in hand is not yet */
     const uint32_t done = s->index > 0 ? s->index - 1u : 0u;
-    paint(ww, wh, done, s->total);
+    paint(ww, wh, done, s->total, s->index, waiting ? s->heldNs : 0u, s->idleNs);
     const uint64_t end = gl_now_ns();
     const uint64_t took = end - now;
     s->lastNs = end;
@@ -263,11 +292,15 @@ void gl_start_screen_shader(uint32_t index, uint32_t total)
     }
     s->index = index;
     s->total = total;
+    s->heldNs = s->idleNs = 0;
     maybeDraw(false);
 }
 
-void gl_start_screen_wait(void)
+void gl_start_screen_wait(uint64_t heldNs, uint64_t idleNs)
 {
+    GlStartScreen *s = &g_gl.screen;
+    s->heldNs = heldNs;
+    s->idleNs = idleNs;
     maybeDraw(true);
 }
 

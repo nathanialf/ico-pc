@@ -245,6 +245,22 @@ the suites per backend are [TESTING.md](TESTING.md)'s.
   word for word, a `#version 450` text too; on 4.3 to 4.6 (and 5.0, 3.3) the same pointer and
   bytes; another first line kept
   (`rhi_gl_glsl`).
+- `rhi_gl_cpu_clock_test.c`: the OpenGL compile limit's progress rule
+  (`port/rhi/gl/gl_cpu_clock.c`, [RHI_GL_COMPILES.md](RHI_GL_COMPILES.md)) on made-up clocks: a compile on the
+  CPU never given up on, a blocked one given up on at the limit, a driver's own threads at 0.9 of
+  a core counted as progress and sound at 0.1 not, the waiting thread's own CPU not counted, a
+  stall after 5 s of work given up on at about 20 s, no clocks the wall time; then the real
+  clocks of a spinning and a sleeping thread (`rhi_gl_cpu_clock`).
+- `rhi_gl_compile_hold_test.c`: OpenGL's compile thread on a real window with the wait hooks set
+  (the limit 3 s) and `ICO_GL_COMPILE_TEST_HOLD` holding one compile
+  ([RHI_GL_COMPILES.md](RHI_GL_COMPILES.md)): busy, 7 s on the CPU, made, its last progress the
+  compile thread's CPU, no `no progress` line (`rhi_gl_compile_hold_busy`); blocked, 8 s asleep,
+  given up on after 3 s with the stalled hook called, then after `rhi_shutdown` the window's pump
+  (`rhi_release_leftovers`) until the abandoned compile returns and its thread is reaped (context,
+  own window, library load), then OpenGL again on the same window (`rhi_gl_compile_hold_blocked`).
+  Under `xvfb-run` with SDL's x11 driver where it is found at configure time (a skip there is a
+  failure), else SDL's offscreen driver; the backend's lines go to a log file in the build folder
+  that the test reads back.
 - `rhi_driver_version_test.c`: the driver version text of the adapter line
   (`port/rhi/rhi_driver_version.c`) for each vendor's packing, the Qualcomm and MoltenVK rules and
   the colour bytes a pixel of each Apple GPU family (`rhi_metal_color_bytes`), and the Mesa version out of

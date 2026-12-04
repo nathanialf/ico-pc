@@ -97,6 +97,7 @@ df_index_disc 0.01
 diag 49.26
 diag179_fs 0.00
 diag179_plan 12.33
+diag_libs 0.01  # estimate: 0.001 s local (standalone gcc build), not yet in CI
 diag_switch 6.83
 difficulty 0.01
 difficulty_aug6 0.00
@@ -684,6 +685,7 @@ rd_lamps_lowres_ab 2409.93  # estimate: 1200.0 s local (assumed) x 2.01
 rd_late_pass 0.00
 rd_late_pass_ab 380.57  # estimate: 189.5 s local (merge-wt_GLOWHOLD-20261116T005054Z.lvp.log) x 2.01
 rd_late_pass_gl 145.16  # estimate: 72.3 s local (merge-wt_GLOWHOLD-20261116T005054Z.lvp.log) x 2.01
+rd_later 0.01  # estimate: 0.0 s local (standalone gcc build), not yet in CI
 rd_layout 1.71
 rd_layout_gl 2.16
 rd_layout_gl42 21.08
@@ -1287,7 +1289,10 @@ rhi_device_table_docs 0.00
 rhi_device_table_equiv 25.57
 rhi_driver_version 0.00
 rhi_gl 0.26
+rhi_gl_compile_hold_blocked 14.00  # estimate: 3 s to the limit, the 8 s hold's end, the reap and a second start (not yet run)
+rhi_gl_compile_hold_busy 8.00  # estimate: 7 s held on the CPU plus the start (not yet run)
 rhi_gl_compute 0.05
+rhi_gl_cpu_clock 0.50  # estimate: 0.45 s local (standalone gcc build; the spinning and sleeping threads' 0.3 s each), not yet in CI
 rhi_gl_gl42 1.09
 rhi_gl_gl42_refused 0.06
 rhi_gl_glsl 0.00

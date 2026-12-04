@@ -13,6 +13,7 @@ target_sources(ico_platform PRIVATE
     core_share.c
     cpu_keep.c
     diag_host.c
+    diag_libs.c
     diag_bisect.c
     diag_log_limit.c
     diag_os.c
@@ -349,6 +350,16 @@ target_compile_options(gpu_driver_test PRIVATE ${ICO_SEMANTIC_OPTIONS} ${ICO_POR
 target_link_libraries(gpu_driver_test PRIVATE ico_host_fs ico_json ico_miniz)
 if(ICO_RUN_TESTS)
     add_test(NAME gpu_driver COMMAND gpu_driver_test "${CMAKE_CURRENT_BINARY_DIR}")
+endif()
+
+# The crash report's library table (diag_libs.c, issue 233): a synthetic
+# table's names, offsets, build IDs and stack scan, then the system's own
+# (Linux: dl_iterate_phdr finds the C library's memcpy and this program)
+add_executable(diag_libs_test test/diag_libs_test.c diag_libs.c)
+target_include_directories(diag_libs_test PRIVATE .)
+target_compile_options(diag_libs_test PRIVATE ${ICO_SEMANTIC_OPTIONS} ${ICO_PORT_WARNINGS})
+if(ICO_RUN_TESTS)
+    add_test(NAME diag_libs COMMAND diag_libs_test)
 endif()
 
 # Extras > Add to Steam (steam_shortcut.c): the binary VDF reader and writer,
@@ -1192,6 +1203,36 @@ function(_ico_backend_switch_test)
                          LABELS "platform;window")
 endfunction()
 cmake_language(DEFER DIRECTORY "${CMAKE_SOURCE_DIR}" CALL _ico_backend_switch_test)
+
+# gl_compile_hold_busy, gl_compile_hold_blocked (issue 233): the switch to
+# OpenGL with the compile of sprite_world_vs held on the compile thread
+# (ICO_GL_COMPILE_TEST_HOLD, port/rhi/gl/gl_compile.c), in an X server of
+# its own (xvfb-run, SDL's x11 driver: the compile thread's own hidden
+# window and context are real GLX ones): busy (40 s on the CPU, past the
+# 30 s limit) and OpenGL starts; blocked (50 s asleep) and the switch goes
+# back to Vulkan, the abandoned compile returns, its thread's context,
+# window and library load are released, and the run ends cleanly
+# (test/gl_compile_hold.cmake). Linux, both backends built, the disc image
+# and xvfb-run (skipped without either). Label window, as
+# backend_switch_window.
+function(_ico_gl_compile_hold_tests)
+    if(NOT TARGET ico_pc OR ICO_HEADLESS OR NOT ICO_RUN_TESTS OR NOT TARGET ico_rhi_opengl
+       OR NOT TARGET ico_rhi_vulkan OR NOT CMAKE_SYSTEM_NAME STREQUAL "Linux" OR ANDROID)
+        return()
+    endif()
+    set(_dir "${CMAKE_SOURCE_DIR}/port/platform")
+    foreach(_mode busy blocked)
+        add_test(NAME gl_compile_hold_${_mode}
+                 COMMAND "${CMAKE_COMMAND}" "-DICO_PC=$<TARGET_FILE:ico_pc>" "-DISO=${ICO_DISC_IMAGE}"
+                         "-DDIR=${CMAKE_BINARY_DIR}/port/platform/gl_compile_hold_${_mode}"
+                         "-DLVP=/usr/share/vulkan/icd.d/lvp_icd.json" "-DMODE=${_mode}"
+                         -P "${_dir}/test/gl_compile_hold.cmake")
+        set_tests_properties(gl_compile_hold_${_mode} PROPERTIES RUN_SERIAL TRUE TIMEOUT 1500
+                             SKIP_REGULAR_EXPRESSION "gl_compile_hold_${_mode}: skipped"
+                             LABELS "platform;window")
+    endforeach()
+endfunction()
+cmake_language(DEFER DIRECTORY "${CMAKE_SOURCE_DIR}" CALL _ico_gl_compile_hold_tests)
 
 # what slow pictures and steps are judged against (slow_judge.c, issue 179)
 include(slow_judge.cmake)

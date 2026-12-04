@@ -98,3 +98,6 @@ ico-pc.log: not found: no `window: diag179:` line (not the test build)
 == 13. the renderer's units (the device table's line, dual-source blending, each unit's start-up verdict, its 10 s lines in play, the one-pass blend's clause, the two-pass draws a picture, the start-up checks' time)
 ico-pc-previous.log: not found: no device table line, no unit's verdict or 10 s line
 ico-pc.log: not found: no device table line, no unit's verdict or 10 s line
+== 14. OpenGL's shader compiles (the compile thread, the compiles of 100 ms or more with their CPU time, the ones that made no progress, the abandoned compile's return and its thread's end, the modules after the start, the summary)
+ico-pc-previous.log: not found: no OpenGL compile lines
+ico-pc.log: not found: no OpenGL compile lines

@@ -1,5 +1,5 @@
-/* rhi_gl.h: test-only extras of the OpenGL backend; port/render never
- * includes it. */
+/* rhi_gl.h: test-only extras of the OpenGL backend, and the dispatcher's
+ * call for its leftovers; port/render never includes it. */
 #ifndef PORT_RHI_GL_RHI_GL_H
 #define PORT_RHI_GL_RHI_GL_H
 
@@ -17,5 +17,13 @@ uint32_t rhi_gl_debug_error_count(void);
 /* The debug output was on for the last rhi_init (a context with
  * KHR_debug, debugLayers asked for). */
 bool rhi_gl_debug_active(void);
+
+/* The compile threads given up on (gl_compile.c) whose compiles have
+ * since returned: joined, their contexts and own windows destroyed, the
+ * library loads they held released, a line each naming when (NULL: the
+ * window's pump); on the window's thread only, else nothing.  The
+ * dispatcher's rhi_release_leftovers (rhi.h) calls it for every backend;
+ * the OpenGL backend at its own start and end. */
+void rhi_gl_release_leftovers(const char *when);
 
 #endif /* PORT_RHI_GL_RHI_GL_H */

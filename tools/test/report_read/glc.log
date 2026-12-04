@@ -1,0 +1,24 @@
+ico_pc: v0.12.1 (abcdef012) started 2026-12-04 10:00:00
+window: Graphics API vulkan (automatic)
+window: switch: vulkan -> opengl begins
+rhi_gl: driver: OpenGL version "4.2 (Core Profile) Mesa 25.0.7-2", vendor "Intel", renderer "Mesa Intel(R) HD Graphics 2500 (IVB GT1)", GLSL "4.20"; context made: OpenGL 4.2 core (asked for 4.3 core, refused, then 4.2 core)
+rhi_gl: ICO_GL_COMPILE_TEST_HOLD: the compile of sprite_world_vs held 50000 ms before the driver's compile (blocked)
+rhi_gl: shaders: compiled on a thread of their own (a context of the same share group, on a hidden 1x1 window of its own); the window takes its events meanwhile; a compile is given up on after 30 s without progress (the GPU hang limit; the compile thread's CPU clock, else the process's other threads at half a core), past it OpenGL does not start
+rd: VU shaders on OpenGL: the program entries the vertex pre-pass draws without (all but the start-up self-test's) and their merge builds compiled after the start, the first pipeline that needs one waiting for it
+rhi_gl: shader sprite_ui_vs: compiled in 0.142 s; the compile thread's CPU 0.139 s; start-up shader 1
+rhi_gl: shader vu_skin_vs: compiled in 14.210 s; the compile thread's CPU 13.902 s; start-up shader 5
+rhi_gl: shader vu_prelit_merge_vs: compiled in 2.310 s; start-up shader 6
+rhi_gl: shader sprite_world_vs: compiling for 2.0 s (the window takes its events meanwhile): the compile thread's CPU 0.0 s, the process's other threads 0.1 s; the last progress: none yet; 2.0 s without it of the limit 30 s
+rhi_gl: shader sprite_world_vs: compiling for 22.0 s (the window takes its events meanwhile): the compile thread's CPU 0.0 s, the process's other threads 0.3 s; the last progress: none yet; 22.0 s without it of the limit 30 s
+rhi_gl: shader sprite_world_vs: no progress for 30.0 s, the limit (the GPU hang limit), in a compile of 30.0 s (the compile thread's CPU 0.0 s, the process's other threads 0.4 s; the last progress: none): OpenGL does not start
+rhi_gl: shaders: 3 compiled in 16.7 s (the compile thread's CPU 14.0 s), the longest vu_skin_vs 14210 ms (on the compile thread); sprite_world_vs given up on, 110 not tried after it
+window: Graphics API opengl did not start (the lines above say why); back on vulkan
+rhi_gl: the abandoned compile of sprite_world_vs returned after 50.0 s (the compile thread's CPU 0.0 s of it): linked; its thread releases its context and ends
+rhi_gl: the compile thread left in the compile of sprite_world_vs has ended (20.1 s after it was given up on): its context destroyed, its own 1x1 window destroyed, the extra load of the OpenGL library released (the window's pump)
+window: switch: vulkan -> opengl begins
+rhi_gl: shaders: compiled on a thread of their own (a context of the same share group, without a surface); the window takes its events meanwhile; a compile is given up on after 30 s without progress (the GPU hang limit; the compile thread's CPU clock, else the process's other threads at half a core), past it OpenGL does not start
+rhi_gl: shaders after the start: a second compile thread (without a surface) takes the modules the renderer draws with only later (the VU program entries under the vertex pre-pass), in the order asked; a pipeline that needs one before it is ready waits for it
+rhi_gl: shader vu_grid_vs: a pipeline waited 0.84 s for its compile after the start (made)
+rhi_gl: shader vu_lit_spec_vs: a pipeline waited 3.20 s for its compile after the start (made)
+rhi_gl: shaders: 116 compiled in 61.2 s (the compile thread's CPU 58.8 s), the longest vu_prelit_merge_vs 4100 ms (on the compile thread)
+rhi_gl: shaders after the start: 14 queued, 14 taken by a pipeline (2 waited for, 4.0 s in all), 0 failed

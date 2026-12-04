@@ -352,6 +352,13 @@ typedef struct RhiShaderDesc {
      * set.  OpenGL draws its own progress screen from them while it
      * compiles (gl_start_screen.c); the other backends ignore them. */
     uint32_t planIndex, planTotal;
+    /* The caller draws with it only later (the VU program entries under
+     * the vertex pre-pass, port/render/rd_replay.c): the backend may return
+     * the handle at once and compile the module while the start goes on,
+     * the first pipeline that names it waiting for it (OpenGL with its
+     * compile thread, gl_compile.c; issue 233).  The other backends ignore
+     * it; a failed compile then shows as that pipeline's failure. */
+    bool later;
 } RhiShaderDesc;
 
 /* --------------------------------------------------------- bind groups
@@ -1120,6 +1127,15 @@ void rhi_plan_progress(uint32_t *made, uint32_t *total);
  * runs once more with rhi_plan_progress at 0 and 0, so the window writes
  * the set's last line. */
 void rhi_plan_end(void);
+
+/* The backends' leftovers of an earlier device released where they can be
+ * by now, on the window's thread (elsewhere nothing): OpenGL's compile
+ * threads given up on whose compiles have since returned (their contexts,
+ * their own windows and the library loads they held, gl_compile.c; issue
+ * 233), a line for each.  Called by the window's pump (port/platform/
+ * window_switch.c ico_window_switch_pump), and by rhi_init and rhi_shutdown
+ * themselves, before the backend's. */
+void rhi_release_leftovers(void);
 
 typedef enum RhiBackendKind {
     RHI_BACKEND_VULKAN = 0,

@@ -97,6 +97,7 @@ df_index_disc 0.01
 diag 51.35
 diag179_fs 0.01  # estimate: a CPU-only unit test over a made-up folder (MALIRC round 2), as config
 diag179_plan 0.05  # estimate: a CPU-only unit test of the test build's rules (MALIRC), with the run and director models (round 7: about a million modelled pumps)
+diag_libs 0.01  # estimate: 0.001 s local (standalone gcc build), not yet in CI
 diag_switch 6.87
 difficulty 0.02
 difficulty_aug6 0.02
@@ -683,6 +684,7 @@ rd_lamps_lowres_ab 5841.33  # estimate: 2439.13 x 2.39, the growth of this suite
 rd_late_pass 0.05
 rd_late_pass_ab 643.40  # estimate: 205.76 x 3.13, the growth of this suite's rd_replay_tool tests measured in CI run 46977865974 (2026-12-02, baf676dc3) (not reached there)
 rd_late_pass_gl 213.13  # estimate: 68.16 x 3.13, the growth of this suite's rd_replay_tool tests measured in CI run 46977865974 (2026-12-02, baf676dc3) (not reached there)
+rd_later 0.01  # estimate: 0.0 s local (standalone gcc build), not yet in CI
 rd_layout 1.24
 rd_layout_gl 2.56
 rd_layout_gl42 2.56  # estimate: rd_layout_gl (not run here)
@@ -1286,7 +1288,10 @@ rhi_device_table_docs 0.02
 rhi_device_table_equiv 136.67
 rhi_driver_version 0.02
 rhi_gl 0.94
+rhi_gl_compile_hold_blocked 14.00  # estimate: 3 s to the limit, the 8 s hold's end, the reap and a second start (not yet run)
+rhi_gl_compile_hold_busy 8.00  # estimate: 7 s held on the CPU plus the start (not yet run)
 rhi_gl_compute 0.13
+rhi_gl_cpu_clock 0.50  # estimate: 0.45 s local (standalone gcc build; the spinning and sleeping threads' 0.3 s each), not yet in CI
 rhi_gl_gl42 0.94  # estimate: rhi_gl (the same cells on llvmpipe held to 4.2; not run here)
 rhi_gl_gl42_refused 0.47  # estimate: half of rhi_gl (the start refused, no cell drawn; not run here)
 rhi_gl_glsl 0.01

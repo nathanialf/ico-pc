@@ -148,3 +148,6 @@ ico-pc.log:
   discard-free twins   off for the run (self-test: its plain case drew nothing: ... none
   fast pixel build     off for the run (self-test: the device failed in the repl... none
   the VU line's one-pass clause: not found (held, off from the start, or no VU line)
+== 14. OpenGL's shader compiles (the compile thread, the compiles of 100 ms or more with their CPU time, the ones that made no progress, the abandoned compile's return and its thread's end, the modules after the start, the summary)
+ico-pc-previous.log: not found: no OpenGL compile lines
+ico-pc.log: not found: no OpenGL compile lines

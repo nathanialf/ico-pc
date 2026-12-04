@@ -101,6 +101,7 @@ df_index_disc 0.00
 diag 48.33
 diag179_fs 0.00
 diag179_plan 12.56
+diag_libs 0.01  # estimate: 0.001 s local (standalone gcc build), not yet in CI
 diag_switch 6.84
 difficulty 0.01
 difficulty_aug6 0.01
@@ -176,6 +177,8 @@ game_data_range 0.00
 game_data_ranges_binary 0.18
 game_data_ranges_selftest 0.03
 game_journal 0.04
+gl_compile_hold_blocked 0.00  # estimate: skipped without the disc image, as backend_switch_window
+gl_compile_hold_busy 0.00  # estimate: skipped without the disc image, as backend_switch_window
 gltf 0.14
 gpu_driver 0.01
 gpu_hang 0.00
@@ -688,6 +691,7 @@ rd_lamps_lowres_ab 2357.42  # estimate: 1200.0 s local (assumed) x 1.96
 rd_late_pass 0.00
 rd_late_pass_ab 372.28  # estimate: 189.5 s local (merge-wt_GLOWHOLD-20261116T005054Z.lvp.log) x 1.96
 rd_late_pass_gl 142.00  # estimate: 72.3 s local (merge-wt_GLOWHOLD-20261116T005054Z.lvp.log) x 1.96
+rd_later 0.01  # estimate: 0.0 s local (standalone gcc build), not yet in CI
 rd_layout 0.54
 rd_layout_gl 3.93
 rd_layout_gl42 4.40
@@ -1291,7 +1295,10 @@ rhi_device_table_docs 0.01
 rhi_device_table_equiv 20.13
 rhi_driver_version 0.00
 rhi_gl 0.36
+rhi_gl_compile_hold_blocked 14.00  # estimate: 3 s to the limit, the 8 s hold's end, the reap and a second start (not yet run)
+rhi_gl_compile_hold_busy 8.00  # estimate: 7 s held on the CPU plus the start (not yet run)
 rhi_gl_compute 0.04
+rhi_gl_cpu_clock 0.50  # estimate: 0.45 s local (standalone gcc build; the spinning and sleeping threads' 0.3 s each), not yet in CI
 rhi_gl_gl42 0.73
 rhi_gl_gl42_refused 0.05
 rhi_gl_glsl 0.01

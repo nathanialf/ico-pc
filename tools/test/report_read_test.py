@@ -35,6 +35,13 @@ here.  The cases:
                 written by the render thread, the one-pass present's verdict
                 under `present:`), the VU line's one-pass clause and the
                 two-pass draws a picture
+  glc           a bare log of a switch to OpenGL whose compile was held
+                (section 14): the compile thread on its own window, the
+                start-up shaders' compiled-in lines with the compile
+                thread's CPU against the wall time, a compile given up on
+                for no progress, its return (linked) and its thread's end,
+                then a second switch whose modules after the start were
+                waited for, and the summaries
 
 The phone case's run before also carries the split lines in its last block
 (the VU pre-pass's end at the compute stage, the shadow levels by pass, the
@@ -141,6 +148,21 @@ CASES = [
       "picture: not proven 29)",
       "  two-pass blend: draws drawn twice a picture in 2 blocks: min 29.0, median 30.1, max "
       "31.1"]),
+    ("glc", ["glc.log"],
+     ["  compile thread (line 6): shaders: compiled on a thread of their own (a context of the "
+      "same share group, on a hidden 1x1 window of its own)",
+      "  compiled lines: 3 (start-up shaders 3), 16.7 s in all, the compile thread's CPU 14.0 s "
+      "of it",
+      "  vu_skin_vs                      14.210    13.902     98 9",
+      "  vu_prelit_merge_vs               2.310         -      - 10",
+      "  given up on (line 13): shader sprite_world_vs: no progress for 30.0 s",
+      "  the abandoned compile returned (line 16): the abandoned compile of sprite_world_vs "
+      "returned after 50.0 s (the compile thread's CPU 0.0 s of it): linked",
+      "  its thread ended (line 17): the compile thread left in the compile of sprite_world_vs "
+      "has ended",
+      "  pipelines that waited for a module after the start: 2, 4.04 s in all, the longest "
+      "vu_lit_spec_vs 3.20 s",
+      "sprite_world_vs given up on, 110 not tried after it"]),
 ]
 FAIL_LINE = "could not be read from this input"
 
@@ -156,7 +178,7 @@ def run_case(name, args, work):
                     z.write(os.path.join(src, f), f)
             argv.append(zpath)
         elif a in ("phone", "appimage_end.log", "odd.log", "pacing.log", "tickrate.log",
-                   "units.log"):
+                   "units.log", "glc.log"):
             argv.append(os.path.join(FIX, a))
         else:
             argv.append(a)

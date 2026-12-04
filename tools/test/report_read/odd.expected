@@ -55,3 +55,5 @@ odd.log:
   unit                 start-up verdict                                             10 s lines
   discard-free twins   on (self-test: fixture words)                                none
   the VU line's one-pass clause: not found (held, off from the start, or no VU line)
+== 14. OpenGL's shader compiles (the compile thread, the compiles of 100 ms or more with their CPU time, the ones that made no progress, the abandoned compile's return and its thread's end, the modules after the start, the summary)
+odd.log: not found: no OpenGL compile lines

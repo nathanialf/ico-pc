@@ -36,6 +36,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include "fiber.h"
+#include "diag_libs.h" /* a library's name, offset and build ID (issue 233) */
 #include "gpu_hang.h"
 #include "pipeline_skip.h"
 #include "memory_floor.h"
@@ -596,6 +597,10 @@ static void describe(uintptr_t a, char *out, size_t size)
         }
     }
 #endif
+    /* a library's code (Linux, Android: diag_libs.c's table) */
+    if (ico_diag_libs_describe(a, out, size)) {
+        return;
+    }
     snprintf(out, size, "0x%llx", (unsigned long long)a);
 }
 
@@ -1313,6 +1318,12 @@ void ico_host_stage_switch(int stage, float fade_in, float fade_out, int cmd, in
 
 /* --- Stacks ------------------------------------------------------------------------ */
 
+static void libs_line(const char *text, void *user)
+{
+    (void)user;
+    flog("ico_pc: library %s", text);
+}
+
 /* Words in [lo, hi) that point into the executable: return-address
    candidates, innermost first. */
 static void scan_stack(const unsigned char *lo, const unsigned char *hi)
@@ -1337,6 +1348,13 @@ static void scan_stack(const unsigned char *lo, const unsigned char *hi)
     }
     flog("ico_pc: stack, return-address candidates in %s (innermost first):%s", exe_name,
          hits > 0 ? line : " none found");
+    /* the same stack's words in the libraries' code (diag_libs.c), then
+       each library named here or in the crash's own address, once */
+    line[0] = '\0';
+    hits = ico_diag_libs_scan(lo, hi, exe_lo, exe_hi, line, sizeof line, STACK_HITS);
+    flog("ico_pc: stack, return-address candidates in libraries (innermost first):%s",
+         hits > 0 ? line : " none found");
+    ico_diag_libs_named(libs_line, NULL);
 }
 
 #ifdef _WIN32
@@ -6490,6 +6508,7 @@ void ico_diag_init(const char *log_path)
         snprintf(log_path_copy, sizeof log_path_copy, "%s", log_path);
     }
     exe_range();
+    ico_diag_libs_refresh(); /* again after each renderer start (window_host.c) */
     sym_open_default();
     install_handlers();
     main_alive = 1;
