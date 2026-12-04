@@ -654,6 +654,29 @@ static void testFloor(void)
               ico_bench_floor_line(line, sizeof(line), &run, res, 2) > 0 &&
               strstr(line, "| adds +18.00 ms over C (+16.00 to +20.00) |") != NULL,
           "the rounds' account: %s", line);
+    /* lists 1 and 2's work: a row of theirs against A, not the baseline */
+    memset(res, 0, sizeof(res));
+    memset(&run, 0, sizeof(run));
+    run.frame = 2;
+    run.pairs = 3;
+    run.nVariants = 3;
+    res[0].pic.median = 48.0;
+    run.info[1].floor = (uint8_t)ICO_BENCH_FLOOR_A;
+    run.info[2].floor = (uint8_t)ICO_BENCH_FLOOR_B2;
+    for (int v = 1; v < 3; v++) {
+        run.info[v].fam = ICO_BENCH_FAM_FLOOR;
+        res[v].pair.n = 12;
+        res[v].pair.median = v == 1 ? -20.0 : -30.0;
+        res[v].pair.q1 = res[v].pair.median - 1.0;
+        res[v].pair.q3 = res[v].pair.median + 1.0;
+    }
+    CHECK(ico_bench_floor_line(line, sizeof(line), &run, res, 3) > 0 &&
+              strstr(line, "bench: frame 2 | floor | lists 1 and 2's work: A less list 2's draws "
+                           "(its passes kept) (A-L2) | changes -10.00 ms over A (-12.00 to "
+                           "-8.00) |") == line,
+          "list 2's row against A: %s", line);
+    CHECK(ico_bench_floor_line(line, sizeof(line), &run, res, 4) == 0, "past the last line: %s",
+          line);
 }
 
 /* the skip (the phone's pause bench "skipped by a tap" 0.2-0.3 s in: the

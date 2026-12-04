@@ -533,6 +533,26 @@ recorded, bound and drawn as before, its vertices shaded and its triangles binne
 none of its pixels are drawn. A less this row prices list 0's raster, depth test and pixels; this
 row less `floor A less list 0's draws` prices its draws, state changes, vertices and binning.
 
+**Lists 1 and 2's work**, on A, each against A. Lists 1 and 2 are drawn after list 0 in its
+pass on SCENE, with no pass of their own: the characters' blended parts (list 1) and the
+scenery's blended cards and the sky (list 2), nearly every draw under the alpha test's split
+(a pass that writes Z where the alpha test passes, then a pass that does not where it fails). On
+the opening's lamps frames they rasterise about 30 M fragments a picture at the Pixel 4 XL's
+size (counted on lavapipe at its setting), of which the depth test keeps about 7 M; on the
+halls' frames about 0.1 M. The rows:
+`floor A less list 1's draws, its passes kept (priced)` and `... list 2's draws ...` (left out at
+the RHI as floor B's); `floor A, list 1 under a one-pixel scissor: its vertices and draws, no
+pixel (priced)` and list 2's (list 0's scissor row on that list alone); `floor A, list 1
+untextured: no texture, alpha test or blending (priced)` and list 2's (so drawn once, not split);
+`floor A, lists 1-2 with neither depth test nor Z write: every fragment shaded (priced)` (what the
+depth test saves them: about nothing if the GPU pays for a fragment the test rejects as for one
+it keeps); and `floor A, lists 1-2 without their Z write, the test kept (priced: the picture
+changes)` (their passes that discard and write Z drawn without the write: what testing those
+fragments after the pixel costs, against testing them before it). Each form is forced from the
+list's start, carried into list 2 for the two-list rows, and the lists' own state is put back at
+the first list past them. A less the scissor row prices the list's raster, depth test and
+pixels; the scissor row less the draws-left-out row its draws, vertices and binning.
+
 **The loads and stores**, against the baseline: `floor: one pass more loading and storing
 SCENE's colour, nothing drawn` and `... SCENE's colour, depth and stencil` (exact: their
 pictures go through the picture check) begin one render pass more on SCENE after the walk's
@@ -564,8 +584,8 @@ floor's account (`port/platform/bench_plan.h` `ico_bench_floor_line`), a line a 
 picture from the bottom up, each layer what it adds over the nearest layer below it the run has
 (its row's paired median against the baseline less that one's, the spread from the two rows'
 quartiles, and the running total), closed by the baseline; then the passes (E, D, the
-baseline's draws), list 0's forms against A or the baseline, and the loads and stores against
-the baseline; each line with the passes, draws and MB loaded and stored the layer moved. The
+baseline's draws), list 0's forms against A or the baseline, the loads and stores against
+the baseline, and lists 1 and 2's rows against A; each line with the passes, draws and MB loaded and stored the layer moved. The
 form (the figures illustrative, not measured):
 
 `bench: frame 1 | floor | the picture: + list 3, the shadows (A3) | adds +6.00 ms over A (+4.00

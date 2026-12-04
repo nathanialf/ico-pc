@@ -531,6 +531,15 @@ enum {
     ICO_BENCH_FLOOR_A_NOZW,      /* A, list 0 without its Z write (its depth test kept) */
     ICO_BENCH_FLOOR_A_NOZ,       /* A, list 0 with neither depth test nor Z write */
     ICO_BENCH_FLOOR_RED_NEAREST, /* the reduction's texture read by one nearest tap (a bound) */
+    /* lists 1 and 2's work, each against A */
+    ICO_BENCH_FLOOR_B1,         /* A less list 1's draws, its passes kept */
+    ICO_BENCH_FLOOR_B2,         /* A less list 2's draws, its passes kept */
+    ICO_BENCH_FLOOR_A1_SCISSOR, /* A, list 1 under a one-pixel scissor */
+    ICO_BENCH_FLOOR_A2_SCISSOR, /* A, list 2 under a one-pixel scissor */
+    ICO_BENCH_FLOOR_A1_UNTEX,   /* A, list 1 untextured (no texture, alpha test or blending) */
+    ICO_BENCH_FLOOR_A2_UNTEX,   /* A, list 2 untextured */
+    ICO_BENCH_FLOOR_A12_NOZ,    /* A, lists 1 and 2 with neither depth test nor Z write */
+    ICO_BENCH_FLOOR_A12_NOZW,   /* A, lists 1 and 2 without their Z write (the test kept) */
     ICO_BENCH_FLOOR_KINDS
 };
 

@@ -1063,7 +1063,8 @@ static int floorRow(const IcoBenchRun *run, const IcoBenchResult *res, int p, do
 }
 
 /* the account's places: the stack (0 the picture, 1 the passes, 2 list 0's
-   work, 3 the loads and stores), its tag and its words; the baseline is
+   work, 3 the loads and stores, 4 lists 1 and 2's work: against A), its tag
+   and its words; the baseline is
    ICO_BENCH_FLOOR_KINDS here */
 typedef struct FloorPlace {
     int place, stack;
@@ -1113,12 +1114,26 @@ static const FloorPlace k_floor[] = {
     {ICO_BENCH_FLOOR_A_NOZ, 2, "A-noZ", "A with list 0 with neither depth test nor Z write"},
     {ICO_BENCH_FLOOR_RED_NEAREST, 3, "reduction-nearest",
      "the reduction's texture read by one nearest tap (a bound)"},
+    {ICO_BENCH_FLOOR_B1, 4, "A-L1", "A less list 1's draws (its passes kept)"},
+    {ICO_BENCH_FLOOR_B2, 4, "A-L2", "A less list 2's draws (its passes kept)"},
+    {ICO_BENCH_FLOOR_A1_SCISSOR, 4, "A1-scissor",
+     "A with list 1 under a one-pixel scissor (its vertices, binning and draws; no pixel)"},
+    {ICO_BENCH_FLOOR_A2_SCISSOR, 4, "A2-scissor",
+     "A with list 2 under a one-pixel scissor (its vertices, binning and draws; no pixel)"},
+    {ICO_BENCH_FLOOR_A1_UNTEX, 4, "A1-untextured",
+     "A with list 1 untextured (no texture, alpha test or blending)"},
+    {ICO_BENCH_FLOOR_A2_UNTEX, 4, "A2-untextured",
+     "A with list 2 untextured (no texture, alpha test or blending)"},
+    {ICO_BENCH_FLOOR_A12_NOZ, 4, "A12-noZ",
+     "A with lists 1 and 2 with neither depth test nor Z write (every fragment shaded)"},
+    {ICO_BENCH_FLOOR_A12_NOZW, 4, "A12-noZwrite",
+     "A with lists 1 and 2 without their Z write (their depth test kept)"},
 };
 
 #define FLOOR_PLACES ((int)(sizeof(k_floor) / sizeof(k_floor[0])))
 
 static const char *const k_floorStack[] = {"the picture", "the passes", "list 0's work",
-                                           "the loads and stores"};
+                                           "the loads and stores", "lists 1 and 2's work"};
 
 /* the place k_floor[k] has in run: its difference (d), its variant (-1:
    the baseline, -2: not in the run) */
@@ -1180,7 +1195,7 @@ int ico_bench_floor_line(char *out, size_t size, const IcoBenchRun *run, const I
                 continue; /* a stack with no row: no baseline line */
             }
         } else if (k_floor[k].place == ICO_BENCH_FLOOR_A_UNTEX ||
-                   k_floor[k].place == ICO_BENCH_FLOOR_A_DEPTH) {
+                   k_floor[k].place == ICO_BENCH_FLOOR_A_DEPTH || stack == 4) {
             vb = floorRow(run, res, ICO_BENCH_FLOOR_A, db);
             if (vb < 0) {
                 continue; /* A not in the run: no account against it */

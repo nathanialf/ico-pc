@@ -9,7 +9,9 @@
 #   offer the rows its list line names (A B C D E: rows whose names begin "floor A: ", ...),
 #   for each floor row hold its "rd: floor: NAME: " line (the row took effect: the path ran),
 #   floor A's line with its actions passed over above 0, floor D's with its draws left out at
-#   the RHI above 0, each extra pass's "one pass more on SCENE",
+#   the RHI above 0, the rows of lists 1 and 2 with their draws left out above 0 or their form
+#   on their own lists ("list 1's state", "lists 1-2's state"), each extra pass's "one pass more
+#   on SCENE",
 #   draw fewer passes in floor E than in the baseline (no pass of the lists begun),
 #   give each extra pass's picture the baseline's (their picture check: "differing 0"),
 #   print the floor's account ("bench: frame 1 | floor: the account of a picture", a line of
@@ -98,6 +100,17 @@ foreach(name IN LISTS names)
     endif()
     if(row MATCHES "^floor D: " AND NOT said MATCHES ": [1-9][0-9]* draws left out at the RHI")
       message(SEND_ERROR "${name}: floor D left no draw out (${OUT}/d${i}.txt)")
+      math(EXPR failures "${failures} + 1")
+    endif()
+    # lists 1 and 2's rows: list 1's or list 2's draws left out, or the form on those lists
+    if(row MATCHES "^floor A less list [12]'s draws" AND
+       NOT said MATCHES ": [1-9][0-9]* draws left out at the RHI")
+      message(SEND_ERROR "${name}: \"${row}\" left no draw out (${OUT}/d${i}.txt)")
+      math(EXPR failures "${failures} + 1")
+    endif()
+    if(row MATCHES "^floor A, lists? ([12]|1-2) " AND
+       NOT said MATCHES ": lists? ${CMAKE_MATCH_1}'s state ")
+      message(SEND_ERROR "${name}: \"${row}\" forced no state on its lists (${OUT}/d${i}.txt)")
       math(EXPR failures "${failures} + 1")
     endif()
     if(row MATCHES "one pass more")

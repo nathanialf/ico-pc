@@ -17,7 +17,15 @@
 #include "rd_vis.h"
 
 /* what a row draws (the account's rows, k_rows) */
-enum { FL_DROP_NONE = 0, FL_DROP_L0, FL_DROP_L02, FL_DROP_L02_RED, FL_DROP_ALL };
+enum {
+    FL_DROP_NONE = 0,
+    FL_DROP_L0,
+    FL_DROP_L02,
+    FL_DROP_L02_RED,
+    FL_DROP_ALL,
+    FL_DROP_L1,
+    FL_DROP_L2
+};
 
 enum {
     FL_ST_NONE = 0,
@@ -32,20 +40,22 @@ enum {
 enum { FL_X_NONE = 0, FL_X_COLOR, FL_X_ALL };
 
 typedef struct FlRow {
-    int place;        /* ICO_BENCH_FLOOR_* */
-    const char *name; /* under 96 bytes: RdBenchVariant.name */
-    uint8_t skipFrom; /* the first list whose actions are passed over (RD_LIST_COUNT: none);
+    int place;              /* ICO_BENCH_FLOOR_* */
+    const char *name;       /* under 96 bytes: RdBenchVariant.name */
+    uint8_t skipFrom;       /* the first list whose actions are passed over (RD_LIST_COUNT: none);
                            the reduction's sprites never */
-    uint8_t skipAll;  /* every action of every list passed over, the reduction's too */
-    uint8_t crackOff; /* the crack fill off */
-    uint8_t foldOff;  /* the softening not folded into the reduction */
-    uint8_t drop;     /* FL_DROP_* */
-    uint8_t st;       /* FL_ST_* */
-    uint8_t extra;    /* FL_X_* */
-    uint8_t area;     /* the pass area widened */
-    uint8_t exact;    /* its picture must be the baseline's */
-    uint8_t noCopy;   /* SCENE's depth not copied: the copy the replay before took read again
+    uint8_t skipAll;        /* every action of every list passed over, the reduction's too */
+    uint8_t crackOff;       /* the crack fill off */
+    uint8_t foldOff;        /* the softening not folded into the reduction */
+    uint8_t drop;           /* FL_DROP_* */
+    uint8_t st;             /* FL_ST_* */
+    uint8_t extra;          /* FL_X_* */
+    uint8_t area;           /* the pass area widened */
+    uint8_t exact;          /* its picture must be the baseline's */
+    uint8_t noCopy;         /* SCENE's depth not copied: the copy the replay before took read again
                          (rd_core.c rd__depth_copy_take, rd__depth_copy_floor_skip) */
+    uint8_t formLo, formHi; /* the lists the state form (st) is forced on, formLo .. formHi
+                               (0 and 0, the rows that leave them out: list 0 alone) */
 } FlRow;
 
 #define NO_SKIP RD_LIST_COUNT
@@ -53,70 +63,95 @@ typedef struct FlRow {
 static const FlRow k_rows[] = {
     {ICO_BENCH_FLOOR_A,
      "floor A: lists 0-2, the reduction and the present; the rest passed over (priced)", 3, 0, 1, 1,
-     FL_DROP_NONE, FL_ST_NONE, FL_X_NONE, 0, 0, 0},
+     FL_DROP_NONE, FL_ST_NONE, FL_X_NONE, 0, 0, 0, 0, 0},
     {ICO_BENCH_FLOOR_B0, "floor A less list 0's draws, its passes kept (priced)", 3, 0, 1, 1,
-     FL_DROP_L0, FL_ST_NONE, FL_X_NONE, 0, 0, 0},
+     FL_DROP_L0, FL_ST_NONE, FL_X_NONE, 0, 0, 0, 0, 0},
     {ICO_BENCH_FLOOR_B, "floor B: A less the draws of lists 0-2, their passes kept (priced)", 3, 0,
-     1, 1, FL_DROP_L02, FL_ST_NONE, FL_X_NONE, 0, 0, 0},
+     1, 1, FL_DROP_L02, FL_ST_NONE, FL_X_NONE, 0, 0, 0, 0, 0},
     {ICO_BENCH_FLOOR_C, "floor C: B less the reduction's draws, DISPLAY's pass kept (priced)", 3, 0,
-     1, 1, FL_DROP_L02_RED, FL_ST_NONE, FL_X_NONE, 0, 0, 0},
+     1, 1, FL_DROP_L02_RED, FL_ST_NONE, FL_X_NONE, 0, 0, 0, 0, 0},
     {ICO_BENCH_FLOOR_L3, "floor A with list 3, the shadows (priced)", 4, 0, 1, 1, FL_DROP_NONE,
-     FL_ST_NONE, FL_X_NONE, 0, 0, 0},
+     FL_ST_NONE, FL_X_NONE, 0, 0, 0, 0, 0},
     {ICO_BENCH_FLOOR_L6, "floor A with lists 3-6, the shadows and the fog (priced)", 7, 0, 1, 1,
-     FL_DROP_NONE, FL_ST_NONE, FL_X_NONE, 0, 0, 0},
+     FL_DROP_NONE, FL_ST_NONE, FL_X_NONE, 0, 0, 0, 0, 0},
     {ICO_BENCH_FLOOR_CRACK, "floor A with lists 3-6 and the crack fill (priced)", 7, 0, 0, 1,
-     FL_DROP_NONE, FL_ST_NONE, FL_X_NONE, 0, 0, 0},
+     FL_DROP_NONE, FL_ST_NONE, FL_X_NONE, 0, 0, 0, 0, 0},
     {ICO_BENCH_FLOOR_L7,
      "floor A with lists 3-7 and the crack fill: + the glow, the motion blur (priced)", 8, 0, 0, 1,
-     FL_DROP_NONE, FL_ST_NONE, FL_X_NONE, 0, 0, 0},
+     FL_DROP_NONE, FL_ST_NONE, FL_X_NONE, 0, 0, 0, 0, 0},
     {ICO_BENCH_FLOOR_L9, "floor A with lists 3-9 and the crack fill: + the aura (priced)", 10, 0, 0,
-     1, FL_DROP_NONE, FL_ST_NONE, FL_X_NONE, 0, 0, 0},
+     1, FL_DROP_NONE, FL_ST_NONE, FL_X_NONE, 0, 0, 0, 0, 0},
     {ICO_BENCH_FLOOR_L10,
      "floor A with lists 3-10, the crack fill and the softening's fold (priced)", 11, 0, 0, 0,
-     FL_DROP_NONE, FL_ST_NONE, FL_X_NONE, 0, 0, 0},
+     FL_DROP_NONE, FL_ST_NONE, FL_X_NONE, 0, 0, 0, 0, 0},
     {ICO_BENCH_FLOOR_D,
      "floor D: every list's draws left out, every pass kept, the present (priced)", NO_SKIP, 0, 0,
-     0, FL_DROP_ALL, FL_ST_NONE, FL_X_NONE, 0, 0, 0},
+     0, FL_DROP_ALL, FL_ST_NONE, FL_X_NONE, 0, 0, 0, 0, 0},
     {ICO_BENCH_FLOOR_E,
      "floor E: every list's actions passed over, no pass of theirs; the present (priced)", NO_SKIP,
-     1, 0, 0, FL_DROP_NONE, FL_ST_NONE, FL_X_NONE, 0, 0, 0},
+     1, 0, 0, FL_DROP_NONE, FL_ST_NONE, FL_X_NONE, 0, 0, 0, 0, 0},
     {ICO_BENCH_FLOOR_A_UNTEX,
      "floor A, list 0 untextured: no texture, alpha test or blending (priced)", 3, 0, 1, 1,
-     FL_DROP_NONE, FL_ST_UNTEX, FL_X_NONE, 0, 0, 0},
+     FL_DROP_NONE, FL_ST_UNTEX, FL_X_NONE, 0, 0, 0, 0, 0},
     {ICO_BENCH_FLOOR_A_DEPTH, "floor A, list 0 depth-only: its colour writes masked (priced)", 3, 0,
-     1, 1, FL_DROP_NONE, FL_ST_DEPTH, FL_X_NONE, 0, 0, 0},
+     1, 1, FL_DROP_NONE, FL_ST_DEPTH, FL_X_NONE, 0, 0, 0, 0, 0},
     {ICO_BENCH_FLOOR_UNTEX, "floor: list 0 untextured: no texture, alpha test or blending (priced)",
-     NO_SKIP, 0, 0, 0, FL_DROP_NONE, FL_ST_UNTEX, FL_X_NONE, 0, 0, 0},
+     NO_SKIP, 0, 0, 0, FL_DROP_NONE, FL_ST_UNTEX, FL_X_NONE, 0, 0, 0, 0, 0},
     {ICO_BENCH_FLOOR_DEPTH, "floor: list 0 depth-only: its colour writes masked (priced)", NO_SKIP,
-     0, 0, 0, FL_DROP_NONE, FL_ST_DEPTH, FL_X_NONE, 0, 0, 0},
+     0, 0, 0, FL_DROP_NONE, FL_ST_DEPTH, FL_X_NONE, 0, 0, 0, 0, 0},
     {ICO_BENCH_FLOOR_X_COLOR,
      "floor: one pass more loading and storing SCENE's colour, nothing drawn", NO_SKIP, 0, 0, 0,
-     FL_DROP_NONE, FL_ST_NONE, FL_X_COLOR, 0, 1, 0},
+     FL_DROP_NONE, FL_ST_NONE, FL_X_COLOR, 0, 1, 0, 0, 0},
     {ICO_BENCH_FLOOR_X_ALL,
      "floor: one pass more loading and storing SCENE's colour, depth and stencil", NO_SKIP, 0, 0, 0,
-     FL_DROP_NONE, FL_ST_NONE, FL_X_ALL, 0, 1, 0},
+     FL_DROP_NONE, FL_ST_NONE, FL_X_ALL, 0, 1, 0, 0, 0},
     {ICO_BENCH_FLOOR_AREA,
      "floor: SCENE's passes over their draws' boxes, meshes and DATE draws too (priced)", NO_SKIP,
-     0, 0, 0, FL_DROP_NONE, FL_ST_NONE, FL_X_NONE, 1, 0, 0},
+     0, 0, 0, FL_DROP_NONE, FL_ST_NONE, FL_X_NONE, 1, 0, 0, 0, 0},
     {ICO_BENCH_FLOOR_X_COPY,
      "floor: SCENE's depth not copied for the fog, the copy the replay before took read (priced)",
-     NO_SKIP, 0, 0, 0, FL_DROP_NONE, FL_ST_NONE, FL_X_NONE, 0, 0, 1},
+     NO_SKIP, 0, 0, 0, FL_DROP_NONE, FL_ST_NONE, FL_X_NONE, 0, 0, 1, 0, 0},
     {ICO_BENCH_FLOOR_A_SCISSOR,
      "floor A, list 0 under a one-pixel scissor: its vertices and draws, no pixel (priced)", 3, 0,
-     1, 1, FL_DROP_NONE, FL_ST_SCISSOR, FL_X_NONE, 0, 0, 0},
+     1, 1, FL_DROP_NONE, FL_ST_SCISSOR, FL_X_NONE, 0, 0, 0, 0, 0},
     /* what a world fragment costs beyond a stencil sample (docs/port/RENDER_PERF_2.md, "List 0's
        raster and depth cost"): its Z write, then its depth test too */
     {ICO_BENCH_FLOOR_A_NOZW,
      "floor A, list 0 without its Z write, its depth test kept (priced: the picture changes)", 3, 0,
-     1, 1, FL_DROP_NONE, FL_ST_NOZW, FL_X_NONE, 0, 0, 0},
+     1, 1, FL_DROP_NONE, FL_ST_NOZW, FL_X_NONE, 0, 0, 0, 0, 0},
     {ICO_BENCH_FLOOR_A_NOZ,
      "floor A, list 0 with neither depth test nor Z write: every fragment shaded (priced)", 3, 0, 1,
-     1, FL_DROP_NONE, FL_ST_NOZ, FL_X_NONE, 0, 0, 0},
+     1, FL_DROP_NONE, FL_ST_NOZ, FL_X_NONE, 0, 0, 0, 0, 0},
     /* a bound on the reduction's read: its texture by one nearest tap */
     {ICO_BENCH_FLOOR_RED_NEAREST,
      "floor: the reduction's texture read by one nearest tap (a bound, priced: the picture "
      "changes)",
-     NO_SKIP, 0, 0, 0, FL_DROP_NONE, FL_ST_RED_NEAREST, FL_X_NONE, 0, 0, 0},
+     NO_SKIP, 0, 0, 0, FL_DROP_NONE, FL_ST_RED_NEAREST, FL_X_NONE, 0, 0, 0, 0, 0},
+    /* lists 1 and 2 (the characters' and the scenery's blended draws after the opaque world):
+       which of the two, and whether their pixels, their texture and blending, or their depth
+       work cost (docs/port/ANDROID_DIAGNOSTICS_BENCH.md, "Lists 1 and 2") */
+    {ICO_BENCH_FLOOR_B1, "floor A less list 1's draws, its passes kept (priced)", 3, 0, 1, 1,
+     FL_DROP_L1, FL_ST_NONE, FL_X_NONE, 0, 0, 0, 0, 0},
+    {ICO_BENCH_FLOOR_B2, "floor A less list 2's draws, its passes kept (priced)", 3, 0, 1, 1,
+     FL_DROP_L2, FL_ST_NONE, FL_X_NONE, 0, 0, 0, 0, 0},
+    {ICO_BENCH_FLOOR_A1_SCISSOR,
+     "floor A, list 1 under a one-pixel scissor: its vertices and draws, no pixel (priced)", 3, 0,
+     1, 1, FL_DROP_NONE, FL_ST_SCISSOR, FL_X_NONE, 0, 0, 0, 1, 1},
+    {ICO_BENCH_FLOOR_A2_SCISSOR,
+     "floor A, list 2 under a one-pixel scissor: its vertices and draws, no pixel (priced)", 3, 0,
+     1, 1, FL_DROP_NONE, FL_ST_SCISSOR, FL_X_NONE, 0, 0, 0, 2, 2},
+    {ICO_BENCH_FLOOR_A1_UNTEX,
+     "floor A, list 1 untextured: no texture, alpha test or blending (priced)", 3, 0, 1, 1,
+     FL_DROP_NONE, FL_ST_UNTEX, FL_X_NONE, 0, 0, 0, 1, 1},
+    {ICO_BENCH_FLOOR_A2_UNTEX,
+     "floor A, list 2 untextured: no texture, alpha test or blending (priced)", 3, 0, 1, 1,
+     FL_DROP_NONE, FL_ST_UNTEX, FL_X_NONE, 0, 0, 0, 2, 2},
+    {ICO_BENCH_FLOOR_A12_NOZ,
+     "floor A, lists 1-2 with neither depth test nor Z write: every fragment shaded (priced)", 3, 0,
+     1, 1, FL_DROP_NONE, FL_ST_NOZ, FL_X_NONE, 0, 0, 0, 1, 2},
+    {ICO_BENCH_FLOOR_A12_NOZW,
+     "floor A, lists 1-2 without their Z write, the test kept (priced: the picture changes)", 3, 0,
+     1, 1, FL_DROP_NONE, FL_ST_NOZW, FL_X_NONE, 0, 0, 0, 1, 2},
 };
 
 #define KROWS ((int)(sizeof(k_rows) / sizeof(k_rows[0])))
@@ -142,9 +177,10 @@ static struct {
     /* the walk (rd__floor_list .. rd__floor_walk_end) */
     bool walking;
     uint64_t dropped; /* draws left out this replay */
-    /* list 0's state forms: list 0's own values of the fields the form
-       changes, given back at list 1 */
-    bool inL0;
+    /* the state forms: the form lists' own values of the fields the form
+       changes (rows' formLo .. formHi, list 0 alone by default), given back
+       at the first list past them */
+    bool inL0; /* in a list the form is forced on */
     uint8_t texEnabled, ate, abe, colorMask, zwrite, ztst;
     uint32_t fbmsk;
     int32_t scissor[4];                  /* list 0's own scissor (SCISSOR_1, the target's reset) */
@@ -233,6 +269,17 @@ static bool applies(const RdBenchFrame *b, int k, bool red)
     case ICO_BENCH_FLOOR_A_NOZW:
     case ICO_BENCH_FLOOR_A_NOZ:
         return b->listActions[0] && red;
+    case ICO_BENCH_FLOOR_B1:
+    case ICO_BENCH_FLOOR_A1_SCISSOR:
+    case ICO_BENCH_FLOOR_A1_UNTEX:
+        return b->listActions[0] && red && b->listActions[1];
+    case ICO_BENCH_FLOOR_B2:
+    case ICO_BENCH_FLOOR_A2_SCISSOR:
+    case ICO_BENCH_FLOOR_A2_UNTEX:
+        return b->listActions[0] && red && b->listActions[2];
+    case ICO_BENCH_FLOOR_A12_NOZ:
+    case ICO_BENCH_FLOOR_A12_NOZW:
+        return b->listActions[0] && red && anyActions(b, 1, 2);
     case ICO_BENCH_FLOOR_RED_NEAREST:
         return red && b->classCount[RD_BENCH_C_REDUCTION] != 0;
     case ICO_BENCH_FLOOR_UNTEX:
@@ -369,6 +416,10 @@ static uint32_t dropLists(const FlRow *r)
     switch (r->drop) {
     case FL_DROP_L0:
         return 1u;
+    case FL_DROP_L1:
+        return 2u;
+    case FL_DROP_L2:
+        return 4u;
     case FL_DROP_L02:
     case FL_DROP_L02_RED:
         return 7u;
@@ -466,9 +517,9 @@ static int drawGate(void)
     return d;
 }
 
-/* list 0's form forced onto st.  The scissor row: one GS pixel at the
-   scissor's first corner inside the target (SCISSOR_1 is inclusive), so
-   every draw of list 0 is recorded, bound and drawn as before, its
+/* the row's form forced onto st (in its form lists).  The scissor row: one
+   GS pixel at the scissor's first corner inside the target (SCISSOR_1 is
+   inclusive), so every draw of the list is recorded, bound and drawn as before, its
    vertices shaded and its triangles binned, and its pixels are the few of
    that one GS pixel (rd_replay.c bindDrawEx: the scissor clipped to the
    target, in texels; never empty, so no draw is passed over for it) */
@@ -519,7 +570,8 @@ void rd__floor_list(int l, RdStateBlock *st)
         }
         return;
     }
-    if (l == 0) {
+    const int lo = s_fl.r->formLo, hi = s_fl.r->formHi > lo ? s_fl.r->formHi : lo;
+    if (l == lo) {
         s_fl.texEnabled = st->ds.texEnabled;
         s_fl.ate = st->ds.test.ate;
         s_fl.abe = st->ds.abe;
@@ -530,8 +582,10 @@ void rd__floor_list(int l, RdStateBlock *st)
         memcpy(s_fl.scissor, st->scissor, sizeof(s_fl.scissor));
         s_fl.inL0 = true;
         form(st);
+    } else if (s_fl.inL0 && l <= hi) {
+        form(st); /* the next form list goes on from the last one's own state */
     } else if (s_fl.inL0) {
-        /* list 1 starts from list 0's own state, as the GS leaves it */
+        /* the list past the form lists starts from their own state, as the GS leaves it */
         st->ds.texEnabled = s_fl.texEnabled;
         st->ds.test.ate = s_fl.ate;
         st->ds.abe = s_fl.abe;
@@ -551,7 +605,7 @@ void rd__floor_state(int l, const RdCmd *c, RdStateBlock *st)
         st->ds.magFilter = st->ds.minFilter = RD_FILTER_NEAREST;
         return;
     }
-    if (s_fl.force < 0 || !s_fl.inL0 || l != 0) {
+    if (s_fl.force < 0 || !s_fl.inL0 || l < s_fl.r->formLo) {
         return;
     }
     switch (c->type) {
@@ -641,7 +695,13 @@ void rd__floor_walk_end(struct Replay *r)
         snprintf(what, sizeof(what), "%llu draws left out at the RHI, every pass kept",
                  (unsigned long long)s_fl.dropped);
     } else if (row->st != FL_ST_NONE) {
-        snprintf(what, sizeof(what), "list 0's state %s at the walk",
+        char lists[24];
+        if (row->formHi > row->formLo) {
+            snprintf(lists, sizeof(lists), "lists %d-%d's", row->formLo, row->formHi);
+        } else {
+            snprintf(lists, sizeof(lists), "list %d's", row->formLo);
+        }
+        snprintf(what, sizeof(what), "%s state %s at the walk", lists,
                  row->st == FL_ST_UNTEX         ? "without texture, alpha test or blending"
                  : row->st == FL_ST_SCISSOR     ? "under a one-pixel scissor"
                  : row->st == FL_ST_NOZW        ? "without its Z write"

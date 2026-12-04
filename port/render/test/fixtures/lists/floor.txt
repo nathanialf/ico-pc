@@ -8,8 +8,9 @@
 # two sprites in list 12):
 #
 # a character's shadow at 21:9: actions by list 187 11 33 15 2 0 8 29 6 0 0 2 2; rows A, B0, B,
-# C, A3, A6, A7, A9, D, E, the four of list 0's forms, the two extra passes and the area row (17)
-fx-shadow-wide A B C D E bench_variants>=18
+# C, A3, A6, A7, A9, D, E, the four of list 0's forms, the two extra passes and the area row (17),
+# and the eight rows of lists 1 and 2 (25)
+fx-shadow-wide A B C D E bench_variants>=26
 # the deja vu scene: actions by list 89 11 15 9 1 57 0 1 6 0 4 2 2 (list 10: the softening);
-# those rows and A10 (18)
-fx-deja A B C D E bench_variants>=19
+# those rows and A10 (26)
+fx-deja A B C D E bench_variants>=27
