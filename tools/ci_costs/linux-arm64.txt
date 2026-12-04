@@ -787,6 +787,8 @@ rd_native_gl 237.78
 rd_native_live_ab 369.64  # estimate: 218.40 x 1.69, the growth of this suite's rd_replay_tool tests measured in CI run 46977865974 (2026-12-02, baf676dc3) (not reached there)
 rd_native_modes 360.13  # estimate: 212.78 x 1.69, the growth of this suite's rd_replay_tool tests measured in CI run 46977865974 (2026-12-02, baf676dc3) (not reached there)
 rd_native_proof 0.02
+rd_native_round 0.02  # estimate: 0.02 s standalone on the build host (BLENDROUND: a CPU unit test, the bounds' brute force over 181 x 181 texel pairs a pair of kinds)
+rd_native_round_selftest 61.97  # estimate: 36.67 x 1.69, the growth of this suite's rd_replay_tool tests measured in CI run 46977865974 (2026-12-02, baf676dc3) (BLENDROUND, never run)
 rd_native_selftest 161.36  # estimate: 95.34 x 1.69, the growth of this suite's rd_replay_tool tests measured in CI run 46977865974 (2026-12-02, baf676dc3) (not reached there)
 rd_native_share_ab 206.45  # estimate: 121.98 x 1.69, the growth of this suite's rd_replay_tool tests measured in CI run 46977865974 (2026-12-02, baf676dc3) (not reached there)
 rd_native_vtxpos_ab 154.83  # estimate: 91.48 x 1.69, the growth of this suite's rd_replay_tool tests measured in CI run 46977865974 (2026-12-02, baf676dc3) (not reached there)
