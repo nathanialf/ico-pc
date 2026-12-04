@@ -56,3 +56,5 @@ units.log:
   aa0 pairs            on (self-test passed: 3840 of 256x256 texels of AA0 diffe... none
   the VU line's one-pass clause in 2 blocks, the last (line 30): one-pass blend (outside code 36): 90 pairs a picture in one pass (0 of code 36), 3900 triangles, 0 code 36 commands unfused, 0 of the pairs native draws' (0 triangles) (29 pairs kept two-pass a picture: not proven 29)
   two-pass blend: draws drawn twice a picture in 2 blocks: min 29.0, median 30.1, max 31.1
+== 14. SCENE's breaks a picture (the `costs a picture` line: each reason's count and MB, the mean over the blocks; its names: the first piece between, what the pass begun again changed, the effect in force)
+units.log: not found: no `costs a picture` line with SCENE's breaks

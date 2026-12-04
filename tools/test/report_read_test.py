@@ -35,6 +35,10 @@ here.  The cases:
                 written by the render thread, the one-pass present's verdict
                 under `present:`), the VU line's one-pass clause and the
                 two-pass draws a picture
+  breaks        a bare log of two 10 s costs lines from a phone: one of a
+                build before the breaks' names, one with them: section 14
+                prints each reason's names averaged over the blocks and the
+                breaks the older line left unnamed
 
 The phone case's run before also carries the split lines in its last block
 (the VU pre-pass's end at the compute stage, the shadow levels by pass, the
@@ -117,6 +121,14 @@ CASES = [
       "     -0.5      refused 93, not idle 469, halved 0, wake 598 (at most 0.21 ms)"]),
     ("tickrate", ["tickrate.log"],
      ["tick rate: vsync 59.9 Hz simulated (the median of 4 10 s blocks' presents lines)"]),
+    ("breaks", ["breaks.log"],
+     # SCENE's breaks (section 14): a block of a build without the names counted as unnamed,
+     # each part's names averaged over both blocks
+     ["breaks.log: 2 blocks (1 with the names), 4.2 breaks a picture",
+      "  again          1.2 a picture,   25.1 MB",
+      "    begun again: another depth 0.30, the same state past its area 0.20",
+      "    after:       the aura's row sums 0.50, the aura's buffer 0.50",
+      "    unnamed:     0.70 a picture (blocks of a build without the names)"]),
     ("units", ["units.log"],
      ["  dual-source blending: no (no dualSrcBlend: blending takes the two-pass fallback)",
       "  start-up checks: 857.4 ms in all (line 20)",
@@ -156,7 +168,7 @@ def run_case(name, args, work):
                     z.write(os.path.join(src, f), f)
             argv.append(zpath)
         elif a in ("phone", "appimage_end.log", "odd.log", "pacing.log", "tickrate.log",
-                   "units.log"):
+                   "units.log", "breaks.log"):
             argv.append(os.path.join(FIX, a))
         else:
             argv.append(a)

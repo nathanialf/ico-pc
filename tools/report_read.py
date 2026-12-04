@@ -49,6 +49,11 @@ folder or one bare log.  The tool prints, in this order:
                   verdict before the first 10 s block, its 10 s lines (blocks
                   and the last), the VU line's one-pass clause, the two-pass
                   blend's draws drawn twice a picture, the start-up checks' time
+  14. breaks      SCENE's breaks a picture (the `costs a picture` line): each
+                  reason's count and MB over the blocks, and its names (the
+                  first piece between, what the pass begun again changed, the
+                  effect in force), with the breaks a line of an older build
+                  leaves unnamed
 
 Every section says what it could not find; an unknown line is skipped, and a
 section that fails on an input prints why instead of stopping the others.
@@ -243,6 +248,58 @@ R_UNIT_STATE = re.compile(r"(^|: )(on|off|held|failed|not applicable)\b")
 R_UNIT_TEN = re.compile(r"^window: (%s): (.+)$" % _UNIT_ALT)
 R_UNIT_ONEPASS = re.compile(r"; (one-pass blend[ (][^;]*)")
 R_UNIT_TWOPASS = re.compile(r"two-pass blend ([0-9.]+) draws drawn twice")
+R_BREAKS = re.compile(r"SCENE's pass ended mid-picture ([0-9.]+) times")
+R_BREAK_ITEM = re.compile(r"^(.+?) ([0-9.]+), ([0-9.]+) MB(?: \[(.*)\])?$")
+R_BREAK_NAME = re.compile(r"^(.+) ([0-9.]+)$")
+BREAK_PARTS = ("after", "begun again", "under")
+
+
+def split_top(s, sep):
+    """s split at sep outside brackets and parentheses"""
+    out, depth, at, i = [], 0, 0, 0
+    while i < len(s):
+        c = s[i]
+        if c in "([":
+            depth += 1
+        elif c in ")]":
+            depth -= 1
+        elif depth == 0 and s.startswith(sep, i):
+            out.append(s[at:i])
+            i += len(sep)
+            at = i
+            continue
+        i += 1
+    out.append(s[at:])
+    return out
+
+
+def parse_breaks(line):
+    """the costs line's breaks: (all a picture, {reason: [n, MB, {part: {name: n}}]}), or None
+    without the clause"""
+    m = R_BREAKS.search(line)
+    if not m:
+        return None
+    total = float(m.group(1))
+    out = {}
+    rest = line[m.end():]
+    if rest.startswith(" ("):
+        body, _ = paren_body(rest, 1)
+        for item in split_top(body, "; "):
+            im = R_BREAK_ITEM.match(item.strip())
+            if not im:
+                continue
+            names = {}
+            if im.group(4):
+                for part in split_top(im.group(4), "; "):
+                    head, _, lst = part.partition(": ")
+                    if head not in BREAK_PARTS:
+                        continue
+                    for nm in lst.split(", "):
+                        nm_m = R_BREAK_NAME.match(nm.strip())
+                        if nm_m:
+                            names.setdefault(head, {})[nm_m.group(1)] = float(nm_m.group(2))
+            out[im.group(1)] = [float(im.group(2)), float(im.group(3)), names]
+    return total, out
 R_UNIT_CHECKS = re.compile(r"\| ([0-9.]+) ms in all")
 R_API = re.compile(r"^window: Graphics API (.+)$")
 R_VIDEO = re.compile(r"^video: (.* preset: .*)$")
@@ -470,6 +527,7 @@ class Log:
         self.u_twopass = []  # draws drawn twice a picture, per block
         self.u_checks = None  # (line, ms in all)
         self.u_in_play = False
+        self.breaks = []  # (line, all a picture, {reason: [n, MB, names]}) per costs line
         self._parse(text)
 
     def _snapshot(self):
@@ -554,6 +612,9 @@ class Log:
             m = R_UNIT_TWOPASS.search(line)
             if m:
                 self.u_twopass.append(float(m.group(1)))
+            b = parse_breaks(line)
+            if b is not None:
+                self.breaks.append((n, b[0], b[1]))
             return
         if line.startswith("rd: start-up checks: their times"):
             m = R_UNIT_CHECKS.search(line)
@@ -2072,6 +2133,44 @@ def section_units(logs):
     return out
 
 
+def section_breaks(logs):
+    out = ["== 14. SCENE's breaks a picture (the `costs a picture` line: each reason's count and "
+           "MB, the mean over the blocks; its names: the first piece between, what the pass begun "
+           "again changed, the effect in force)"]
+    for lg in logs:
+        if not lg.breaks:
+            out.append("%s: not found: no `costs a picture` line with SCENE's breaks" % lg.name)
+            continue
+        nb = len(lg.breaks)
+        named = sum(1 for _, _, r in lg.breaks if any(v[2] for v in r.values()))
+        out.append("%s: %d blocks (%d with the names), %s breaks a picture" % (
+            lg.name, nb, named, f1(sum(t for _, t, _ in lg.breaks) / nb)))
+        reasons = []
+        for _, _, r in lg.breaks:
+            for k in r:
+                if k not in reasons:
+                    reasons.append(k)
+        for k in reasons:
+            n = sum(r[k][0] for _, _, r in lg.breaks if k in r) / nb
+            mb = sum(r[k][1] for _, _, r in lg.breaks if k in r) / nb
+            out.append("  %-12s %5s a picture, %6s MB" % (k, f1(n), f1(mb)))
+            unnamed = sum(r[k][0] for _, _, r in lg.breaks if k in r and not r[k][2]) / nb
+            for part in BREAK_PARTS:
+                sums = {}
+                for _, _, r in lg.breaks:
+                    if k in r:
+                        for nm, v in r[k][2].get(part, {}).items():
+                            sums[nm] = sums.get(nm, 0.0) + v
+                if sums:
+                    out.append("    %-12s %s" % (part + ":", ", ".join(
+                        "%s %.2f" % (nm, v / nb) for nm, v in
+                        sorted(sums.items(), key=lambda e: -e[1]))))
+            if unnamed > 0.0:
+                out.append("    unnamed:     %.2f a picture (blocks of a build without the names)"
+                           % unnamed)
+    return out
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     ap.add_argument("report", help="a report zip, an unzipped report folder or a log")
@@ -2107,6 +2206,7 @@ def main(argv=None):
         ("gap", lambda: section_gap(logs)),
         ("diag", lambda: section_diag(r, logs)),
         ("units", lambda: section_units(logs)),
+        ("breaks", lambda: section_breaks(logs)),
     ]
     for name, fn in sections:
         try:

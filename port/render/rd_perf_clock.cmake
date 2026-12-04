@@ -75,7 +75,8 @@ if(ICO_RUN_TESTS)
 endif()
 
 # rd_perf_more_test: the cost counters' block sums and lines (rd_perf_more.h,
-# issue 179): the breaks of SCENE's pass by the piece between, a VU draw's
+# issue 179): the breaks of SCENE's pass by the piece between, each break's
+# names (the first piece, what the pass begun again changed, the effect), a VU draw's
 # screen box (inside, clipped, behind the eye, the scissor mode's w range),
 # the costs and compare lines word for word from made-up stage 42 records
 # (CPU only; rd_perf_hooks.c, the renderer's side, is not in it)

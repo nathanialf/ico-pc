@@ -98,3 +98,6 @@ ico-pc.log: not found: no `window: diag179:` line (not the test build)
 == 13. the renderer's units (the device table's line, dual-source blending, each unit's start-up verdict, its 10 s lines in play, the one-pass blend's clause, the two-pass draws a picture, the start-up checks' time)
 ico-pc-previous.log: not found: no device table line, no unit's verdict or 10 s line
 ico-pc.log: not found: no device table line, no unit's verdict or 10 s line
+== 14. SCENE's breaks a picture (the `costs a picture` line: each reason's count and MB, the mean over the blocks; its names: the first piece between, what the pass begun again changed, the effect in force)
+ico-pc-previous.log: not found: no `costs a picture` line with SCENE's breaks
+ico-pc.log: not found: no `costs a picture` line with SCENE's breaks
