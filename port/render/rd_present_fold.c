@@ -98,6 +98,11 @@ const char *rd__present_fold_test_text(void)
                                : "not run";
 }
 
+int rd__present_fold_test_state(void)
+{
+    return s_test.state;
+}
+
 void rd__present_fold_due(void)
 {
     if (!s_test.asked) {

@@ -17,7 +17,8 @@
  * Two runs, a tint not 0x80 on every channel in both, the second with two
  * fades fold steps.  Every byte is compared; the first differing pixel is
  * the refusal's text.  Sabotage (ICO_RD_PRESENT_FOLD=sabotage): way B's
- * left strip U one SCENE texel further, which the test must refuse. */
+ * left strip U (without strips, its offset) one SCENE texel further, which
+ * the test must refuse. */
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -286,8 +287,10 @@ static const char *ftWay(FtScratch *s, const RdFoldTestIn *in, const RdDrawPass 
         f.scale[0] = (float)in->dx;
         f.scale[1] = (float)in->dy;
         RdFoldStrips st = in->st;
-        if (sabotage) {
+        if (sabotage && in->strips) {
             st.u[0] += 1.0f / (float)in->sceneW; /* one SCENE texel */
+        } else if (sabotage) {
+            f.scale[0] += 1.0f; /* no strips: the offset one SCENE texel off */
         }
         rd__present_fold_cb(&f, &st);
         if (!rd__present_fold_test_blit(cl, s->scene, in->dispW, in->dispH, s->out[1], &f)) {

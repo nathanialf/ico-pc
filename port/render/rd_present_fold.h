@@ -25,8 +25,9 @@
  *
  * Switch: ICO_RD_PRESENT_FOLD=0|1|sabotage (tests and the bench only; no
  * config key): the default on in a release candidate (ICO_RC_TOOLS), off
- * in a release.  sabotage moves the left strip's U by one SCENE texel in
- * the fold's arm of the self-test, which must then refuse. */
+ * in a release.  sabotage moves the left strip's U (without strips, the
+ * offset) by one SCENE texel in the fold's arm of the self-test, which must
+ * then refuse. */
 #ifndef PORT_RENDER_RD_PRESENT_FOLD_H
 #define PORT_RENDER_RD_PRESENT_FOLD_H
 
@@ -76,6 +77,8 @@ void rd__present_fold_ask(const RdFoldTestIn *in);
 /* replayFrame's start, before anything is recorded: the asked self-test */
 void rd__present_fold_due(void);
 const char *rd__present_fold_test_text(void);
+/* the self-test's state: 0 not run, 1 passed, 2 refused (--stats) */
+int rd__present_fold_test_state(void);
 /* rd_present_fold_test.c: the self-test of in (sabotage: the fold's left
  * strip one SCENE texel off); true when every byte matched, else why in out */
 bool rd__present_fold_selftest(const RdFoldTestIn *in, bool sabotage, char *out, size_t size);

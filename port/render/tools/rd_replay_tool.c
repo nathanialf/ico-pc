@@ -671,6 +671,7 @@
 #include "rd_turn_fold.h"        /* the turn in the present's blit's self-test */
 #include "rd_fill11.h"           /* --stats: the crack fill in list 11's pass */
 #include "rd_fog_one.h"          /* --stats: the crack fill in the fog's pass */
+#include "rd_present_fold.h"     /* --stats: the present fold */
 #include "rd_present_scene.h"    /* --stats: the present from SCENE */
 #include "rd_stencil_selftest.h" /* --stats: the stencil outside the shadow window */
 #include "rd_vu_compact.h"       /* --stats: the index compaction's counts */
@@ -3701,6 +3702,22 @@ int main(int argc, char **argv)
                pr->presentSceneDrawn ? rd__present_scene_why_text((int)pr->presentSceneDrawWhy)
                                      : "",
                pr->presentSceneDrawn ? ")" : "");
+        /* the present fold (rd_present_fold.c): the present's pass drawing
+           DISPLAY's texels from SCENE, the reduction's pass not begun */
+        {
+            const int ft = rd__present_fold_test_state();
+            const int fm = rd__present_fold_mode();
+            printf("%s: stats: present fold %s (self-test %s): %u of %u presents drew DISPLAY's "
+                   "texels from SCENE\n",
+                   dump,
+                   fm == 2 ? "sabotage"
+                   : fm    ? "on"
+                           : "off",
+                   ft == 1   ? "passed"
+                   : ft == 2 ? "refused"
+                             : "not run",
+                   pr->presentFoldTaken, pr->presentFoldPresents);
+        }
         /* the glow's mask computed in its reduction (rd_glow_fold.c) */
         printf("%s: stats: glow: WORK2 fold %s: %u folded (%u reading the sun's fans' WORK2), %u "
                "kept%s%s%s\n",
