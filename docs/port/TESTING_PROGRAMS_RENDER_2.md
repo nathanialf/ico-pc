@@ -2621,6 +2621,12 @@ tests, from `rd_store_plan_test.c` to `rd_glow_light_ab.cmake`. The entries read
   with N above 0; some run must leave it undrawn; the path ran: each fixture's declared
   `present_scene_skipped` on the `=1` run at the phone's setting
   (`rd_present_scene_ab`). SKIP without a device.
+- `rd_present_fold_ab.cmake`: the present fold against the reduction drawn: the same fixtures by
+  `--stats --repeat 2` with `ICO_RD_PRESENT_FOLD=0` and `=1` at the phone's and a 16:9 window's
+  exact width: the presented picture byte for byte, a run that takes the fold one pass fewer and
+  less stored, some fixture taking it with the open border's strips (`rd_present_fold_ab`); with
+  `-DSABOTAGE=1` the first fixture and the main gate with `=sabotage`: the self-test refuses,
+  nothing taken, the picture the off run's (`rd_present_fold_sabotage`). SKIP without a device.
 - `rd_present_scene_edges.cmake`: the present from SCENE against the present through DISPLAY
   column by column at the owner's Pixel's setting of release candidate 25 (the right side of the
   picture flashed there): the fixtures of `port/render/test/fixtures/lists/present_scene_edges.txt`

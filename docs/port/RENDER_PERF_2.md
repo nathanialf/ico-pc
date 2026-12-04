@@ -1393,6 +1393,7 @@ address.
 | `fx_aura_sum_ps` (FEED128, 0.03 Mpx) | 4,365 | 1,067 | 176 | 1 (P) | 65 (U 53, P 5, D 3, - 4) | 3 | 2 (0) | 0 |
 | `blit_ps`, the present (1 x the window) | 923 | 215 | 23 | 0 | 8 (U 8) and a switch | 0 | 1 (0) | 0 |
 | `blit_scene_ps`, the present from SCENE | 1,670 | 370 | 30 | 1 (U) | 10 (U 7, - 3) | 0 | 2 (0) | 0 |
+| `blit_fold_ps`, the present fold (1 x the window; [RENDER_POST.md](RENDER_POST.md#the-present-fold)) | 1,736 | 388 | 33 | 1 (not scanned) | 11 (not scanned) | 0 | 2 (0) | not scanned |
 | `blit_tone_ps` | 1,120 | 250 | 23 | 0 | 8 (U 8) and a switch | 0 | 1 (0) | 0 |
 | `sprite_flat_ps`, the untextured sprite (the fog's offset, the pause dim: 1 x SCENE each) | 1,172 | 285 | 41 | 0 | 15 (U 13, P 2) | 1 | 0 | 0 |
 | `sprite_a1x_fixed_240x206_ps`, the softening's SCENE into AA0 (SOFTREG's, for reference) | 6,592 | 1,318 | 50 | 0 | 18 (U 16, D 2) | 1 | 72 (72) | 0 |

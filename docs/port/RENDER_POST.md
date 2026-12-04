@@ -1156,6 +1156,32 @@ hardware sprite). Tests: `rd_present_scene` (the map, the bound's model,
 every reason, the debt's verdicts on recorded frames) and `rd_present_scene_ab` (the corpus,
 [TESTING_PROGRAMS_RENDER.md](TESTING_PROGRAMS_RENDER.md)).
 
+### The present fold
+
+`port/render/rd_present_fold.c`, the plan in `rd_present_scene.c`, the shader `blit_straight.hlsl`
+`blit_fold_ps`. Exact: where only the present reads DISPLAY and the present is one DISPLAY texel a
+pixel, the reduction's pass on DISPLAY is not begun and the present's own pass draws DISPLAY's
+texels from SCENE: the middle columns by Load at the whole offset through g (the fades fold's
+steps, any flat tint with MODULATE), the open border's strips sampled with the reduction's LINEAR
+CLAMP sampler at the one U the strip sprite samples, computed once on the CPU from the
+reduction's own inputs and handed to both the present and DISPLAY's draw on demand. One pass and
+DISPLAY's store fewer a picture; the picture the same bytes.
+
+**Gate.** A self-test, asked by the first plan and run before the next replay records anything,
+with the device's real sizes, offset, strip U and the reduction's vertices through the replay's
+own arithmetic: a random SCENE presented both ways (the reduction then the box blit, against
+`blit_fold_ps`) into a target of the output's format with the present's box, crop, mirror, turns
+and tone, a tint not 0x80 and two fade steps; every byte compared. A difference turns the fold off
+for the session and the log names the first differing pixel. A present that is not one texel a
+pixel draws DISPLAY on demand first (`the present not one DISPLAY texel a pixel`).
+
+**Switch.** `ICO_RD_PRESENT_FOLD=0|1|sabotage` (tests and the bench; no config key): on in a
+release candidate, off in a release. Sabotage moves the fold's left strip U (without strips, its
+offset) one SCENE texel in the self-test, which must refuse. The 10 s line: `present fold: N of M
+presents read SCENE through g; first refusal: R`; `--stats`: `present fold on (self-test passed):
+N of M presents drew DISPLAY's texels from SCENE`; the rc bench's candidates `the present fold
+on` and `off` (cuts `present fold N`). Tests: `rd_present_fold_ab`, `rd_present_fold_sabotage`.
+
 ### The turn in the present's blit (off by default until a phone rc)
 
 On a pre-rotated swapchain (a phone held sideways: [DISPLAY.md](DISPLAY.md#the-turned-swapchain),
