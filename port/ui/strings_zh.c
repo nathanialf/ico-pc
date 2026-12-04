@@ -573,7 +573,6 @@ const char *const ui_strings_zh[UI_STR_COUNT] = {
     [UI_STR_QUIT_GAME] = "結束遊戲",
     [UI_STR_QUIT_GAME_CONFIRM] = "要結束遊戲嗎？",
     /* Controls > the mouse camera rows */
-    [UI_STR_OPT_MOUSE_INVERT] = "滑鼠上下反轉",
     [UI_STR_OPT_MOUSE_SPEED] = "滑鼠視角速度",
     [UI_STR_OPT_MOUSE_RANGE] = "滑鼠視角範圍",
     [UI_STR_OPT_MOUSE_RETURN] = "視角回正",
@@ -898,7 +897,8 @@ const char *const ui_strings_zh[UI_STR_COUNT] = {
     [UI_STR_REMAP_PLAYER_NOTE] = "左右：切換 Ico 的操作或 Yorda 的按鍵",
     [UI_STR_REMAP_WALK] = "行走",
     [UI_STR_REMAP_PRESS_KEY] = "請按下 Yorda 的按鍵…",
-    [UI_STR_OPT_PAD_INVERT_X] = "視角左右反轉",
-    [UI_STR_OPT_PAD_INVERT_Y] = "視角上下反轉",
-    [UI_STR_PAD_INVERT_NOTE] = "控制器的右搖桿會反向轉動視角。選單與照相模式不受影響。",
+    [UI_STR_OPT_CAMERA_INVERT_X] = "視角左右反轉",
+    [UI_STR_OPT_CAMERA_INVERT_Y] = "視角上下反轉",
+    [UI_STR_CAMERA_INVERT_NOTE] =
+        "控制器、觸控、滑鼠與按鍵都會反向轉動視角。選單與照相模式不受影響。",
 };

@@ -133,20 +133,33 @@ static void testBuild(void)
         UI_STR_OPT_VOLUME,    UI_STR_OPT_MUSIC_VOL, UI_STR_OPT_EFFECTS_VOL,
         UI_STR_OPT_VOICE_VOL, UI_STR_OPT_OUTPUT,    UI_STR_OPT_DEVICE,
         UI_STR_BACK};
-    static const int ctlOpts[] = {
-        UI_OPT_LINK,         UI_OPT_BUTTON_CONFIG, UI_OPT_VIBRATION,    UI_OPT_BUTTON_PICTURES,
-        UI_OPT_HOLD_TYPE,    UI_OPT_ZOOM_TYPE,     UI_OPT_CAMERA_RESET, UI_OPT_YORDA_LOOK,
-        UI_OPT_STICK_FIX,    UI_OPT_PAD_INVERT_X,  UI_OPT_PAD_INVERT_Y, UI_OPT_MOUSE_CAMERA,
-        UI_OPT_MOUSE_SENS,   UI_OPT_MOUSE_INVERT,  UI_OPT_MOUSE_SPEED,  UI_OPT_MOUSE_RANGE,
-        UI_OPT_MOUSE_RETURN, UI_OPT_CIRCLE_BACK,   UI_OPT_KEYBOARD_P2,  UI_OPT_LINK,
-        UI_OPT_BACK};
+    static const int ctlOpts[] = {UI_OPT_LINK,
+                                  UI_OPT_BUTTON_CONFIG,
+                                  UI_OPT_VIBRATION,
+                                  UI_OPT_BUTTON_PICTURES,
+                                  UI_OPT_HOLD_TYPE,
+                                  UI_OPT_ZOOM_TYPE,
+                                  UI_OPT_CAMERA_RESET,
+                                  UI_OPT_YORDA_LOOK,
+                                  UI_OPT_STICK_FIX,
+                                  UI_OPT_CAMERA_INVERT_X,
+                                  UI_OPT_CAMERA_INVERT_Y,
+                                  UI_OPT_MOUSE_CAMERA,
+                                  UI_OPT_MOUSE_SENS,
+                                  UI_OPT_MOUSE_SPEED,
+                                  UI_OPT_MOUSE_RANGE,
+                                  UI_OPT_MOUSE_RETURN,
+                                  UI_OPT_CIRCLE_BACK,
+                                  UI_OPT_KEYBOARD_P2,
+                                  UI_OPT_LINK,
+                                  UI_OPT_BACK};
     /* clang-format off */
     static const int ctlStrs[] = {
         UI_STR_OPT_REMAP,           UI_STR_OPT_BUTTON_CONFIG, UI_STR_OPT_VIBRATION,
         UI_STR_OPT_BUTTON_PICTURES, UI_STR_OPT_HOLD_TYPE,     UI_STR_OPT_ZOOM_TYPE,
         UI_STR_OPT_CAMERA_RESET,    UI_STR_OPT_YORDA_LOOK,    UI_STR_OPT_STICK_FIX,
-        UI_STR_OPT_PAD_INVERT_X,    UI_STR_OPT_PAD_INVERT_Y,
-        UI_STR_OPT_MOUSE_CAMERA,    UI_STR_OPT_MOUSE_SENS,    UI_STR_OPT_MOUSE_INVERT,
+        UI_STR_OPT_CAMERA_INVERT_X, UI_STR_OPT_CAMERA_INVERT_Y,
+        UI_STR_OPT_MOUSE_CAMERA,    UI_STR_OPT_MOUSE_SENS,
         UI_STR_OPT_MOUSE_SPEED,     UI_STR_OPT_MOUSE_RANGE,   UI_STR_OPT_MOUSE_RETURN,
         UI_STR_OPT_CIRCLE_BACK,     UI_STR_OPT_KEYBOARD_P2,   UI_STR_SECTION_TOUCH,
         UI_STR_BACK};
@@ -268,7 +281,7 @@ static void testBuild(void)
     CHECK(labelsAre(UI_PAGE_DISPLAY, dispOpts, dispStrs, 9),
           "display rows (Frame rate without a framerate key)");
     CHECK(labelsAre(UI_PAGE_AUDIO, audioOpts, audioStrs, 7), "audio rows");
-    CHECK(labelsAre(UI_PAGE_CONTROLS, ctlOpts, ctlStrs, 21), "controls rows");
+    CHECK(labelsAre(UI_PAGE_CONTROLS, ctlOpts, ctlStrs, 20), "controls rows");
     CHECK(labelsAre(UI_PAGE_TOUCH, touchOpts, touchStrs, 9), "touch screen rows");
     CHECK(ui_settings_page_rows(UI_PAGE_TOUCH_LAYOUT, NULL, NULL, NULL, 16) == 0,
           "the Edit layout page has no rows");
@@ -276,8 +289,8 @@ static void testBuild(void)
         /* Touch screen opens its page, Edit layout the editor's */
         int cl[24], co[24];
         const int cn = ui_settings_page_rows(UI_PAGE_CONTROLS, cl, co, NULL, 24);
-        CHECK(cn == 21 && co[19] == UI_OPT_LINK &&
-                  lt_ext_prop(cl[19])->right == ui_settings_page_layout(UI_PAGE_TOUCH),
+        CHECK(cn == 20 && co[18] == UI_OPT_LINK &&
+                  lt_ext_prop(cl[18])->right == ui_settings_page_layout(UI_PAGE_TOUCH),
               "Touch screen opens its page");
     }
     CHECK(labelsAre(UI_PAGE_GAMEPLAY, gameOpts, gameStrs, 11), "gameplay rows");

@@ -1,10 +1,14 @@
 /* settings_invert_test.c: Options > Controls > Invert camera left/right and
- * Invert camera up/down ([input] gamepad_invert_x, gamepad_invert_y;
- * port/input/bindings.c), over the shared fixture (settings_fixture.h):
+ * Invert camera up/down ([input] camera_invert_x, camera_invert_y;
+ * port/input/pad_host.c), the one camera inversion per axis, over the
+ * shared fixture (settings_fixture.h):
  * - the rows: on Controls from the title and the pause menu, on a phone
- *   too (a controller can be there), right after Stick fix, Off by default,
- *   each with its note; a step flips the live table, the save writes the
- *   key stepped and only it, the config read back gives the same;
+ *   too (touch's look pad follows them, with or without a controller),
+ *   right after Stick fix, Off by default, each with its note; no Invert
+ *   mouse up/down row (Mouse camera, then Mouse sensitivity); a step flips
+ *   the live table, the save writes the key stepped and only it, the config
+ *   read back gives the same; a v0.12.0 config's mouse_invert_y = true
+ *   shows Invert camera up/down On;
  * - the menus: with both On and the controller's right stick held, the
  *   Settings menu's cursor moves only by the presses (the stick turned is
  *   the camera's, not a menu's);
@@ -17,8 +21,8 @@
 #include "settings_fixture.h"
 #include <libpad.h>
 
-static const UiSettingsOpt kRows[2] = {UI_OPT_PAD_INVERT_X, UI_OPT_PAD_INVERT_Y};
-static const UiStrId kLabels[2] = {UI_STR_OPT_PAD_INVERT_X, UI_STR_OPT_PAD_INVERT_Y};
+static const UiSettingsOpt kRows[2] = {UI_OPT_CAMERA_INVERT_X, UI_OPT_CAMERA_INVERT_Y};
+static const UiStrId kLabels[2] = {UI_STR_OPT_CAMERA_INVERT_X, UI_STR_OPT_CAMERA_INVERT_Y};
 
 /* the value box of opt's row on Controls, -1 without one */
 static int valueRowOf(UiSettingsPage page, UiSettingsOpt opt)
@@ -61,28 +65,41 @@ static void testRows(void)
                language): one under each row */
             int noted = 0;
             for (int i = 0; i < 40; i++) {
-                noted += ui_settings_page_note_str(UI_PAGE_CONTROLS, i) == UI_STR_PAD_INVERT_NOTE;
+                noted +=
+                    ui_settings_page_note_str(UI_PAGE_CONTROLS, i) == UI_STR_CAMERA_INVERT_NOTE;
             }
             CHECK(noted == 2, "android %d, title %d: the note twice (%d)", android, title, noted);
             /* Stick fix, Invert camera left/right, Invert camera up/down */
             const int sf = ui_settings_row_of(UI_PAGE_CONTROLS, UI_OPT_STICK_FIX);
-            const int x = ui_settings_row_of(UI_PAGE_CONTROLS, UI_OPT_PAD_INVERT_X);
-            const int y = ui_settings_row_of(UI_PAGE_CONTROLS, UI_OPT_PAD_INVERT_Y);
+            const int x = ui_settings_row_of(UI_PAGE_CONTROLS, UI_OPT_CAMERA_INVERT_X);
+            const int y = ui_settings_row_of(UI_PAGE_CONTROLS, UI_OPT_CAMERA_INVERT_Y);
             CHECK(sf >= 0 && x >= 0 && y >= 0 && lt_ext_prop(sf)->downItem == x &&
                       lt_ext_prop(x)->downItem == y && lt_ext_prop(y)->upItem == x,
                   "android %d, title %d: after Stick fix", android, title);
+            /* no mouse inversion row: the mouse rows (not on a phone) are
+               Mouse camera, Mouse sensitivity, then the speed */
+            if (!android) {
+                const int mc = ui_settings_row_of(UI_PAGE_CONTROLS, UI_OPT_MOUSE_CAMERA);
+                const int ms = ui_settings_row_of(UI_PAGE_CONTROLS, UI_OPT_MOUSE_SENS);
+                CHECK(mc >= 0 && lt_ext_prop(y)->downItem == mc &&
+                          lt_ext_prop(mc)->downItem == ms &&
+                          lt_ext_prop(ms)->downItem ==
+                              ui_settings_row_of(UI_PAGE_CONTROLS, UI_OPT_MOUSE_SPEED),
+                      "title %d: Mouse camera, Mouse sensitivity, Mouse camera speed", title);
+            }
 
             /* Right on Invert camera left/right: On at once, the other Off */
             lt_ext_layout(ctlL)->curItem = x;
             press(LT_PAD_RIGHT);
-            CHECK(b->gamepad_invert_x == 1 && b->gamepad_invert_y == 0 &&
-                      strcmp(ui_settings_value_text(UI_OPT_PAD_INVERT_X), ui_str(UI_STR_ON)) == 0,
+            CHECK(b->camera_invert_x == 1 && b->camera_invert_y == 0 &&
+                      strcmp(ui_settings_value_text(UI_OPT_CAMERA_INVERT_X), ui_str(UI_STR_ON)) ==
+                          0,
                   "android %d, title %d: Right: left/right On", android, title);
             /* the value boxes are there (the row steps), and Keyboard for
                player 2's, the row before them added after the steppable
                range, steps too */
-            CHECK(valueRowOf(UI_PAGE_CONTROLS, UI_OPT_PAD_INVERT_X) >= 0 &&
-                      valueRowOf(UI_PAGE_CONTROLS, UI_OPT_PAD_INVERT_Y) >= 0 &&
+            CHECK(valueRowOf(UI_PAGE_CONTROLS, UI_OPT_CAMERA_INVERT_X) >= 0 &&
+                      valueRowOf(UI_PAGE_CONTROLS, UI_OPT_CAMERA_INVERT_Y) >= 0 &&
                       valueRowOf(UI_PAGE_CONTROLS, UI_OPT_KEYBOARD_P2) >= 0,
                   "android %d, title %d: the value boxes", android, title);
             lt_ext_layout(ctlL)->curItem = ui_settings_row_of(UI_PAGE_CONTROLS, UI_OPT_KEYBOARD_P2);
@@ -95,23 +112,43 @@ static void testRows(void)
             CHECK(settle(mainL, 60), "android %d, title %d: Controls: back", android, title);
             path(p, sizeof(p), "settings_test.toml");
             IcoToml *t = ico_toml_load(p);
-            CHECK(t != NULL && ico_toml_get_bool(t, "input.gamepad_invert_x", 0) == 1 &&
-                      ico_toml_get(t, "input.gamepad_invert_y") == NULL,
-                  "android %d, title %d: saved gamepad_invert_x = true alone", android, title);
+            CHECK(t != NULL && ico_toml_get_bool(t, "input.camera_invert_x", 0) == 1 &&
+                      ico_toml_get(t, "input.camera_invert_y") == NULL,
+                  "android %d, title %d: saved camera_invert_x = true alone", android, title);
             if (t) {
                 ico_toml_free(t);
             }
             ico_input_reload_bindings(b);
-            CHECK(b->gamepad_invert_x == 1 && b->gamepad_invert_y == 0,
+            CHECK(b->camera_invert_x == 1 && b->camera_invert_y == 0,
                   "android %d, title %d: read back", android, title);
             /* up/down by the step; both back Off */
-            ui_settings_step(UI_OPT_PAD_INVERT_Y, -1);
-            CHECK(b->gamepad_invert_y == 1, "android %d, title %d: up/down On", android, title);
-            ui_settings_step(UI_OPT_PAD_INVERT_Y, 1);
-            ui_settings_step(UI_OPT_PAD_INVERT_X, 1);
-            CHECK(b->gamepad_invert_x == 0 && b->gamepad_invert_y == 0,
+            ui_settings_step(UI_OPT_CAMERA_INVERT_Y, -1);
+            CHECK(b->camera_invert_y == 1, "android %d, title %d: up/down On", android, title);
+            ui_settings_step(UI_OPT_CAMERA_INVERT_Y, 1);
+            ui_settings_step(UI_OPT_CAMERA_INVERT_X, 1);
+            CHECK(b->camera_invert_x == 0 && b->camera_invert_y == 0,
                   "android %d, title %d: both Off again", android, title);
             CHECK(ui_settings_save() == 0, "save");
+        }
+    }
+    /* a v0.12.0 config with Invert mouse up/down on: the row shows On, and
+       a save without a change writes nothing for it */
+    for (int android = 0; android < 2; android++) {
+        ico_video_set_android(android);
+        useConfig("version = 1\n[input]\nmouse_invert_y = true\n");
+        IcoBindings *b = ico_input_live_bindings();
+        ico_input_reload_bindings(b);
+        CHECK(b->camera_invert_y == 1 && b->camera_invert_x == 0 &&
+                  strcmp(ui_settings_value_text(UI_OPT_CAMERA_INVERT_Y), ui_str(UI_STR_ON)) == 0,
+              "android %d: mouse_invert_y = true shows Invert camera up/down On", android);
+        CHECK(ui_settings_save() == 0, "save");
+        path(p, sizeof(p), "settings_test.toml");
+        IcoToml *t = ico_toml_load(p);
+        CHECK(t != NULL && ico_toml_get(t, "input.camera_invert_y") == NULL &&
+                  ico_toml_get_bool(t, "input.mouse_invert_y", 0) == 1,
+              "android %d: the old line kept, no new one", android);
+        if (t) {
+            ico_toml_free(t);
         }
     }
     ico_video_set_android(0);
@@ -154,10 +191,10 @@ static void openPadForGame(void)
 /* with both On and the right stick held, the menus move by the presses */
 static void testMenus(void)
 {
-    useConfig("version = 1\n[input]\ngamepad_invert_x = true\ngamepad_invert_y = true\n");
+    useConfig("version = 1\n[input]\ncamera_invert_x = true\ncamera_invert_y = true\n");
     IcoBindings *b = ico_input_live_bindings();
     ico_input_reload_bindings(b);
-    CHECK(b->gamepad_invert_x == 1 && b->gamepad_invert_y == 1, "both On from the config");
+    CHECK(b->camera_invert_x == 1 && b->camera_invert_y == 1, "both On from the config");
     openPadForGame();
     const int mainL = enterMain(0);
     const int ctlL = openPage(mainL, 4, UI_PAGE_CONTROLS);
@@ -172,7 +209,8 @@ static void testMenus(void)
     CHECK(lt_ext_layout(ctlL)->curItem == sf && current_layout_id == ctlL,
           "the right stick moves no menu (%d)", lt_ext_layout(ctlL)->curItem);
     press(LT_PAD_DOWN);
-    CHECK(lt_ext_layout(ctlL)->curItem == ui_settings_row_of(UI_PAGE_CONTROLS, UI_OPT_PAD_INVERT_X),
+    CHECK(lt_ext_layout(ctlL)->curItem ==
+              ui_settings_row_of(UI_PAGE_CONTROLS, UI_OPT_CAMERA_INVERT_X),
           "Down: the next row");
     padRead(0.0f, 0.0f);
     pad[0].ana[0] = pad[0].ana[1] = 128;
@@ -231,15 +269,15 @@ static void testPhoto(void)
     CHECK(yaw0 > 0.5f && pitch0 > 0.05f, "off: right and up look right and up (%.3f, %.3f)",
           (double)yaw0, (double)pitch0);
     CHECK(ico_input_stick_as_pushed_count() == undone, "off: nothing undone");
-    photoLook("version = 1\n[input]\ngamepad_invert_x = true\ngamepad_invert_y = true\n", 1.0f,
-              -1.0f, &yaw1, &pitch1);
+    photoLook("version = 1\n[input]\ncamera_invert_x = true\ncamera_invert_y = true\n", 1.0f, -1.0f,
+              &yaw1, &pitch1);
     CHECK(yaw1 == yaw0 && pitch1 == pitch0,
           "Invert camera On: photo mode as pushed (%.3f, %.3f; off %.3f, %.3f)", (double)yaw1,
           (double)pitch1, (double)yaw0, (double)pitch0);
     CHECK(ico_input_stick_as_pushed_count() > undone, "the reads undone");
-    /* photo mode's own Invert up/down alone: down, not up again */
-    photoLook("version = 1\n[photo]\ninvert_y = true\n[input]\ngamepad_invert_x = true\n"
-              "gamepad_invert_y = true\n",
+    /* photo mode's own [photo] invert_y alone: down, not up again */
+    photoLook("version = 1\n[photo]\ninvert_y = true\n[input]\ncamera_invert_x = true\n"
+              "camera_invert_y = true\n",
               1.0f, -1.0f, &yaw2, &pitch2);
     CHECK(yaw2 == yaw0 && pitch2 < -0.05f,
           "photo's own Invert up/down alone: right, down (%.3f, %.3f)", (double)yaw2,

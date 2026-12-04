@@ -518,20 +518,23 @@ A change takes effect the next time you start the game.
 - **Analogue stick fix** is the same switch as the one on the Gameplay
   page, shown here too so you find it with the other controls. Turn it on
   in either place and it is on in both.
-- **Invert camera left/right** and **Invert camera up/down** make the
-  controller's right stick turn the camera the other way. They start Off.
-  They change only the camera in play and in cutscenes you can look around
-  in, and turning a model in the model viewer: the menus, photo mode (it has its own Invert up/down), the keys, the
-  mouse, the touch screen and a second controller are not changed. With
-  Mirror mode on, left/right still turns the camera the other way on the
-  screen. They show on every disc, from the title screen and the pause menu.
+- **Invert camera left/right** and **Invert camera up/down** turn the
+  camera the other way, whatever you move it with: the controller's right
+  stick, the look pad on a touch screen, the mouse and the camera keys.
+  They start Off. They change only the camera in play and in cutscenes you
+  can look around in, and turning a model in the model viewer: the menus,
+  the touch screen's buttons, photo mode (it has its own setting) and a
+  second controller are not changed. With Mirror mode on, left/right still
+  turns the camera the other way on the screen. They show on every disc and
+  on phones, from the title screen and the pause menu. A settings file with
+  the old Invert mouse up/down turned on starts with Invert camera up/down
+  On.
   [More about the camera](CONTROLS.md#play-with-a-gamepad-a-keyboard-or-a-mouse).
 - **Mouse camera** lets the mouse move the camera while you play, with
   the pointer hidden. It is on unless you turn it off.
   [More about the mouse camera](CONTROLS.md#look-around-with-the-mouse).
 - **Mouse sensitivity** is how fast the mouse turns the camera, in play and
   in photo mode.
-- **Invert mouse up/down** swaps up and down for the mouse.
 - **Mouse camera speed** is how quickly the camera reaches where you point
   it. 1.0x is the speed the camera has with a gamepad; Instant moves it
   almost at once.
@@ -541,7 +544,7 @@ A change takes effect the next time you start the game.
   camera swings back behind Ico. Off keeps the camera where you left it
   until you move the mouse again.
 
-The six mouse rows do not show on phones and tablets.
+The five mouse rows do not show on phones and tablets.
 
 - **Circle goes back** lets Circle leave the game's own menus, like
   Triangle. It starts On. In the Options menu, Circle always goes back.
@@ -1361,7 +1364,7 @@ Under `[photo]`, for photo mode:
 | Line | What it does |
 | --- | --- |
 | `stick_speed = 1.0` | How fast the camera moves, turns, tilts and zooms. `0.5` is half as fast, `2.0` twice as fast. |
-| `invert_y = false` | `true` swaps up and down when you look around. |
+| `invert_y = false` | `true` swaps up and down when you look around, with the stick or the mouse. Invert camera up/down in the Options does not change photo mode. |
 | `hide_ui = false` | `true` opens photo mode with its help panel hidden. Square in photo mode changes this for you. |
 | `film_effect = 0` | The Film effect photo mode opens with: `0` is off, `1` to `4` are the game's four looks, `5` is Deja vu (the grainy veil and the film scratches of Ico's vision). The D-pad Right button in photo mode changes this for you. |
 | `png_dir = "screenshots"` | The folder your pictures go in, inside the folder with your saves. |
@@ -1396,8 +1399,9 @@ Under `[input]`, for the mouse camera, the controller's camera, vibration and th
 
 | Line | What it does |
 | --- | --- |
-| `mouse_camera = true`, `mouse_sensitivity = 1.0`, `mouse_invert_y = false` | The three mouse rows of the Controls page. |
-| `gamepad_invert_x = false`, `gamepad_invert_y = false` | The Invert camera left/right and Invert camera up/down rows of the Controls page: `true` turns the controller's right stick the other way. |
+| `mouse_camera = true`, `mouse_sensitivity = 1.0` | The Mouse camera and Mouse sensitivity rows of the Controls page. |
+| `camera_invert_x = false`, `camera_invert_y = false` | The Invert camera left/right and Invert camera up/down rows of the Controls page: `true` turns the camera the other way, for the controller, the touch screen, the mouse and the keys. |
+| `mouse_invert_y` | The old Invert mouse up/down row. The game still reads it as `camera_invert_y` when that line is missing, and never changes it. Once you change Invert camera up/down, the game writes `camera_invert_y`, which counts from then on. |
 | `mouse_camera_speed = 1.0` | The Mouse camera speed row, from 0.5 to 10. 10 is Instant. |
 | `mouse_full_range = false` | The Mouse camera range row. `true` is Full. |
 | `mouse_return = true` | The Camera swings back row. |

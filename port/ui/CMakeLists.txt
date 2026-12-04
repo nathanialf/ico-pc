@@ -271,10 +271,10 @@ ico_settings_test(settings_adapter_test test/settings_adapter_test.c)
 # Reset and what is written
 ico_settings_test(settings_kb2_test test/settings_kb2_test.c)
 # settings_invert_test: Controls > Invert camera left/right and up/down
-# ([input] gamepad_invert_x, gamepad_invert_y): the rows (after Stick fix, a
-# phone too, notes, Left/Right, the save), the menus with the right stick held
-# turned, and photo mode's free camera taking the stick as pushed (its own
-# Invert up/down alone)
+# ([input] camera_invert_x, camera_invert_y): the rows (after Stick fix, a
+# phone too, notes, Left/Right, the save, no mouse row, an old mouse_invert_y),
+# the menus with the right stick held turned, and photo mode's free camera
+# taking the stick as pushed (its own [photo] invert_y alone)
 ico_settings_test(settings_invert_test test/settings_invert_test.c)
 # settings_step_test: holding Left or Right on the Picture colour rows and
 # L1/R1 by 10 (settings_step.c); Mirror mode's stick on the menus (the

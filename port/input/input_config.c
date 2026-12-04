@@ -16,6 +16,8 @@
 #include "input.h"
 #include "options.h"
 
+/* mouse_invert_y is superseded by camera_invert_y and read before it, so
+   the new key wins (input.h camera_invert_x) */
 static const char *const scalar_keys[] = {"keyboard",
                                           "mouse",
                                           "gamepad",
@@ -25,8 +27,8 @@ static const char *const scalar_keys[] = {"keyboard",
                                           "mouse_sensitivity",
                                           "mouse_decay",
                                           "mouse_invert_y",
-                                          "gamepad_invert_x",
-                                          "gamepad_invert_y",
+                                          "camera_invert_x",
+                                          "camera_invert_y",
                                           "mouse_camera",
                                           "mouse_hold",
                                           "touch_mode",
@@ -330,8 +332,7 @@ int ico_input_write_bindings(const IcoBindings *b)
         }
         n++;
     }
-    /* the Mouse camera and Invert mouse up/down rows, and the hold
-       (config only) */
+    /* the Mouse camera row, and the hold (config only) */
     if (b->mouse_camera != def.mouse_camera ||
         ico_config_get_string("input.mouse_camera", NULL) != NULL) {
         if (ico_config_set_bool("input.mouse_camera", b->mouse_camera != 0) != 0) {
@@ -339,27 +340,29 @@ int ico_input_write_bindings(const IcoBindings *b)
         }
         n++;
     }
-    if (b->mouse_invert_y != def.mouse_invert_y ||
-        ico_config_get_string("input.mouse_invert_y", NULL) != NULL) {
-        if (ico_config_set_bool("input.mouse_invert_y", b->mouse_invert_y != 0) != 0) {
+    /* Invert camera X / Y. Y against what the file gives (the superseded
+       mouse_invert_y when it has no camera_invert_y, input.h), so a file
+       that only has mouse_invert_y gains no line until the row changes, and
+       then camera_invert_y, which wins on the next read; mouse_invert_y is
+       left as it is */
+    if (b->camera_invert_x != def.camera_invert_x ||
+        ico_config_get_string("input.camera_invert_x", NULL) != NULL) {
+        if (ico_config_set_bool("input.camera_invert_x", b->camera_invert_x != 0) != 0) {
             return -1;
         }
         n++;
     }
-    /* Invert camera X / Y (the controller's) */
-    if (b->gamepad_invert_x != def.gamepad_invert_x ||
-        ico_config_get_string("input.gamepad_invert_x", NULL) != NULL) {
-        if (ico_config_set_bool("input.gamepad_invert_x", b->gamepad_invert_x != 0) != 0) {
-            return -1;
+    {
+        const int fileY = ico_config_get_bool("input.mouse_invert_y",
+                                              def.camera_invert_y); /* default when absent */
+
+        if ((b->camera_invert_y != 0) != (fileY != 0) ||
+            ico_config_get_string("input.camera_invert_y", NULL) != NULL) {
+            if (ico_config_set_bool("input.camera_invert_y", b->camera_invert_y != 0) != 0) {
+                return -1;
+            }
+            n++;
         }
-        n++;
-    }
-    if (b->gamepad_invert_y != def.gamepad_invert_y ||
-        ico_config_get_string("input.gamepad_invert_y", NULL) != NULL) {
-        if (ico_config_set_bool("input.gamepad_invert_y", b->gamepad_invert_y != 0) != 0) {
-            return -1;
-        }
-        n++;
     }
     if (b->mouse_hold != def.mouse_hold ||
         ico_config_get_string("input.mouse_hold", NULL) != NULL) {

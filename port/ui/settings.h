@@ -758,16 +758,16 @@ typedef enum UiSettingsOpt {
     /* Controls */
     UI_OPT_MOUSE_SENS,
     UI_OPT_MOUSE_CAMERA, /* [input] mouse_camera, On/Off; not on Android */
-    UI_OPT_MOUSE_INVERT, /* [input] mouse_invert_y, On/Off; not on Android */
     UI_OPT_MOUSE_SPEED,  /* [input] mouse_camera_speed, 0.5x to Instant; not on Android */
     UI_OPT_MOUSE_RANGE,  /* [input] mouse_full_range, Normal/Full; not on Android */
     UI_OPT_MOUSE_RETURN, /* [input] mouse_return, On/Off; not on Android */
     /* Controls > Invert camera left/right and up/down ([input]
-       gamepad_invert_x, gamepad_invert_y, Off/On, default Off;
-       port/input/bindings.c): the controller's right stick for the game's
-       camera, after Stick fix; shown everywhere a controller can be */
-    UI_OPT_PAD_INVERT_X,
-    UI_OPT_PAD_INVERT_Y,
+       camera_invert_x, camera_invert_y, Off/On, default Off;
+       port/input/pad_host.c): every camera input (controller, touch, mouse,
+       keys), after Stick fix; shown on every disc and device (they replaced
+       Invert mouse up/down in v0.12.1) */
+    UI_OPT_CAMERA_INVERT_X,
+    UI_OPT_CAMERA_INVERT_Y,
     /* Controls > Keyboard for player 2 ([input] keyboard_p2, Off/On, default
        Off; port/input/kb2.c): with Players 2 the keys given to Yorda under
        Remap controls (settings_kb2.h) feed her pad and leave Ico's; inside

@@ -160,6 +160,11 @@ int ico_photo_film(void)
     return s.film;
 }
 
+int ico_photo_invert_y(void)
+{
+    return s.invertY;
+}
+
 int ico_photo_deja(void)
 {
     return s.st.active && s.film == ICO_PHOTO_FILM_DEJA;

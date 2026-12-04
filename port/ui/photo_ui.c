@@ -11,7 +11,7 @@
 #include <string.h>
 
 #include "font.h"
-#include "input.h" /* the mouse's sensitivity and invert */
+#include "input.h" /* the mouse's sensitivity */
 #include "layout_ext.h"
 #include "menu_font.h"
 #include "mouse_look.h"
@@ -132,7 +132,7 @@ static int photoProc(int first, int item)
     p.pressed = (unsigned int)pad[0].flags;
     memcpy(p.ana, pad[0].ana, sizeof(p.ana));
     /* the right stick as pushed: Invert camera X / Y are the game camera's,
-       and photo mode's Invert up/down is its own (input.h
+       and photo mode's [photo] invert_y is its own (input.h
        ico_input_stick_as_pushed); Mirror mode's turn stays, as the
        mouse's below */
     ico_input_stick_as_pushed(p.ana);
@@ -142,11 +142,12 @@ static int photoProc(int first, int item)
     if (moved) {
         /* right turns right and up looks up, as the stick; the picture
            mirrored, so is the turn (the stick's x is negated the same way,
-           ico_input_mirror); the mouse's own invert */
+           ico_input_mirror); photo mode's [photo] invert_y as the stick's,
+           not Invert camera up/down (the game camera's) */
         const IcoBindings *b = ico_input_live_bindings();
         const float k = PHOTO_MOUSE_DEG * (b->mouse_sens > 0.0f ? b->mouse_sens : 1.0f);
         ico_photo_mouse_look((ico_opt_mirror() ? -mdx : mdx) * k,
-                             (b->mouse_invert_y ? mdy : -mdy) * k);
+                             (ico_photo_invert_y() ? mdy : -mdy) * k);
     }
     const int film = ico_photo_film();
     const int leave = ico_photo_update(&p);

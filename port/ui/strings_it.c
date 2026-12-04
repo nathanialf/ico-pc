@@ -599,7 +599,6 @@ const char *const
                 [UI_STR_QUIT_GAME] = "Esci dal gioco",
                 [UI_STR_QUIT_GAME_CONFIRM] = "Uscire dal gioco?",
                 /* Controls > the mouse camera rows */
-                [UI_STR_OPT_MOUSE_INVERT] = "Mouse: inverti su/giù",
                 [UI_STR_OPT_MOUSE_SPEED] = "Velocità camera mouse",
                 [UI_STR_OPT_MOUSE_RANGE] = "Ampiezza camera mouse",
                 [UI_STR_OPT_MOUSE_RETURN] = "La camera torna indietro",
@@ -966,8 +965,8 @@ const char *const
                     "Sinistra o destra: i comandi di Ico o i tasti di Yorda",
                 [UI_STR_REMAP_WALK] = "Cammina",
                 [UI_STR_REMAP_PRESS_KEY] = "Premi un tasto per Yorda…",
-                [UI_STR_OPT_PAD_INVERT_X] = "Visuale: inverti sinistra/destra",
-                [UI_STR_OPT_PAD_INVERT_Y] = "Visuale: inverti su/giù",
-                [UI_STR_PAD_INVERT_NOTE] =
-                    "La levetta destra del controller gira la visuale al contrario. I menu e la modalità foto non cambiano.",
+                [UI_STR_OPT_CAMERA_INVERT_X] = "Visuale: inverti sinistra/destra",
+                [UI_STR_OPT_CAMERA_INVERT_Y] = "Visuale: inverti su/giù",
+                [UI_STR_CAMERA_INVERT_NOTE] =
+                    "Gira la visuale al contrario con controller, schermo touch, mouse e tasti. I menu e la modalità foto non cambiano.",
 };

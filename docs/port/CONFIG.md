@@ -372,8 +372,8 @@ The bindings and the input switches, applied over the defaults at start
 | `walk_scale` | float | `0.5` | 0.05..1, the left stick while a walk key is down |
 | `mouse_sensitivity` | float | `1.0` | 0.01..100 |
 | `mouse_decay` | float | `0.80` | 0..0.99, the touch look pad's decay a vsync |
-| `mouse_invert_y` | bool | `false` | |
-| `gamepad_invert_x`, `gamepad_invert_y` | bool | `false` | Options > Controls > Invert camera left/right and up/down: the controller's right stick negated in `ico_bindings_step` (the analog stick and its digital right-stick binds; player 1 only; not the keys', the mouse's or touch's stick); photo mode takes the stick as pushed (`ico_input_stick_as_pushed`); not a simulation key (a pad recording keeps the frame after it); written only when a row is changed |
+| `camera_invert_x`, `camera_invert_y` | bool | `false` | Options > Controls > Invert camera left/right and up/down, the one camera inversion per axis: port 0's merged right stick negated by the pad host (`pad_host.c` `camera_turn`, [INPUT.md](INPUT.md#the-virtual-pad)), so the controller's stick and its digital right-stick binds, touch's look pad, the mouse camera and the camera keys alike; never port 1 (player 2); photo mode takes the stick as pushed (`ico_input_stick_as_pushed`); not a simulation key (a pad recording keeps the frame after it); `camera_invert_x` written when it differs from the default or is in the file, `camera_invert_y` when it differs from what the file gives (with `mouse_invert_y` below) or is in the file |
+| `mouse_invert_y` | bool | `false` | superseded by `camera_invert_y` (the key of the Invert mouse up/down row, which the page does not have): read before `camera_invert_y` as its value, so it counts only while the file has no `camera_invert_y`; never written or changed |
 | `mouse_camera` | bool | `true` | |
 | `mouse_hold` | float | `0.75` | 0..10 seconds |
 | `mouse_camera_speed` | float | `1.0` | 0.5..10 |
@@ -487,7 +487,7 @@ the default back.
 | key | type | default | meaning |
 | --- | --- | --- | --- |
 | `stick_speed` | float | `1.0` | every rate of the photo camera times this |
-| `invert_y` | bool | `false` | the looking stick's up and down swapped |
+| `invert_y` | bool | `false` | the looking stick's and the mouse's up and down swapped in photo mode (`ico_photo_invert_y`); `[input] camera_invert_y` never reaches photo mode, so the two never stack |
 | `hide_ui` | bool | `false` | the help panel hidden at enter; Square saves it |
 | `film_effect` | int | `0` | the Film effect photo mode shows, 0 (off) to 4, or 5 (Deja vu, `ICO_PHOTO_FILM_DEJA`); Right cycles and saves it |
 | `png_dir` | string | `"screenshots"` | the captures' folder, inside the user folder |

@@ -590,7 +590,6 @@ const char *const ui_strings_es[UI_STR_COUNT] =
         [UI_STR_QUIT_GAME] = "Salir del juego",
         [UI_STR_QUIT_GAME_CONFIRM] = "¿Salir del juego?",
         /* Controls > the mouse camera rows */
-        [UI_STR_OPT_MOUSE_INVERT] = "Ratón: invertir arriba/abajo",
         [UI_STR_OPT_MOUSE_SPEED] = "Velocidad de cámara con ratón",
         [UI_STR_OPT_MOUSE_RANGE] = "Alcance de cámara con ratón",
         [UI_STR_OPT_MOUSE_RETURN] = "La cámara vuelve atrás",
@@ -946,8 +945,8 @@ const char *const ui_strings_es[UI_STR_COUNT] =
         [UI_STR_REMAP_PLAYER_NOTE] = "Izquierda o derecha: controles de Ico o teclas de Yorda",
         [UI_STR_REMAP_WALK] = "Caminar",
         [UI_STR_REMAP_PRESS_KEY] = "Pulsa una tecla para Yorda…",
-        [UI_STR_OPT_PAD_INVERT_X] = "Cámara: invertir izquierda/derecha",
-        [UI_STR_OPT_PAD_INVERT_Y] = "Cámara: invertir arriba/abajo",
-        [UI_STR_PAD_INVERT_NOTE] =
-            "El stick derecho del mando gira la cámara al revés. Los menús y el modo foto no cambian.",
+        [UI_STR_OPT_CAMERA_INVERT_X] = "Cámara: invertir izquierda/derecha",
+        [UI_STR_OPT_CAMERA_INVERT_Y] = "Cámara: invertir arriba/abajo",
+        [UI_STR_CAMERA_INVERT_NOTE] =
+            "Gira la cámara al revés con el mando, la pantalla táctil, el ratón y las teclas. Los menús y el modo foto no cambian.",
 };
