@@ -528,7 +528,9 @@ A change takes effect the next time you start the game.
   turns the camera the other way on the screen. They show on every disc and
   on phones, from the title screen and the pause menu. A settings file with
   the old Invert mouse up/down turned on starts with Invert camera up/down
-  On.
+  On. Photo mode keeps its own up and down setting and does not follow
+  Invert camera up/down; the old Invert mouse up/down is not carried over
+  to it ([Settings you can only change in a file](#settings-you-can-only-change-in-a-file)).
   [More about the camera](CONTROLS.md#play-with-a-gamepad-a-keyboard-or-a-mouse).
 - **Mouse camera** lets the mouse move the camera while you play, with
   the pointer hidden. It is on unless you turn it off.
@@ -1364,7 +1366,7 @@ Under `[photo]`, for photo mode:
 | Line | What it does |
 | --- | --- |
 | `stick_speed = 1.0` | How fast the camera moves, turns, tilts and zooms. `0.5` is half as fast, `2.0` twice as fast. |
-| `invert_y = false` | `true` swaps up and down when you look around, with the stick or the mouse. Invert camera up/down in the Options does not change photo mode. |
+| `invert_y = false` | `true` swaps up and down when you look around, with the stick or the mouse. Photo mode does not follow Invert camera up/down in the Options, and the old Invert mouse up/down is not carried over to this line: if you had it on, set this to `true` to keep photo mode's mouse the way it was. |
 | `hide_ui = false` | `true` opens photo mode with its help panel hidden. Square in photo mode changes this for you. |
 | `film_effect = 0` | The Film effect photo mode opens with: `0` is off, `1` to `4` are the game's four looks, `5` is Deja vu (the grainy veil and the film scratches of Ico's vision). The D-pad Right button in photo mode changes this for you. |
 | `png_dir = "screenshots"` | The folder your pictures go in, inside the folder with your saves. |

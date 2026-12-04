@@ -12,9 +12,11 @@
  * with the option off, on every type; with it on, the zoom kept only while
  * the look-around wanted it the tick before; and a copy of the European
  * arm's shot change and zoom step run through a cutscene of three shots
- * with R2 held (Hold) or pressed once (Toggle).
+ * with R2 held (Hold) or pressed once (Toggle), with camera-root.c's lines
+ * the copy stands for found in its European body in the copy's order.
  */
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 
 #include "config.h"
@@ -375,8 +377,8 @@ static void test_cut_rule(void)
    SetCameraMatrix): case 4's shot change, then the zoom block's R2 test and
    step with no script zoom (zoomBlend < 0, zoomRequest 0), zoomMax the
    stages' zoomMaxInDemo (200) and the steps of zp[0] and zp[1] (10).
-   options_test finds the shot change's line in camera-root.c:
-       debug_zoom_per = ico_zoom_cut(debug_zoom_per, zoomBase); */
+   test_arm_source pins camera-root.c's lines this copy stands for, in
+   their order. */
 static int look_tick(int zoom, int base, int r2, int cut)
 {
     int held, target;
@@ -440,6 +442,109 @@ static void test_cutscene(void)
     }
 }
 
+/* the file's text with each run of white space made one space */
+static char *read_squashed(const char *path)
+{
+    FILE *f = fopen(path, "rb");
+    char *t, *o;
+    long n, i;
+
+    if (f == NULL) {
+        return NULL;
+    }
+    t = calloc(1, 1 << 20);
+    n = t != NULL ? (long)fread(t, 1, (1 << 20) - 1, f) : 0;
+    fclose(f);
+    if (n <= 0) {
+        free(t);
+        return NULL;
+    }
+    for (i = 0, o = t; i < n; i++) {
+        const int sp = t[i] == ' ' || t[i] == '\t' || t[i] == '\n' || t[i] == '\r';
+
+        if (!sp) {
+            *o++ = t[i];
+        } else if (o == t || o[-1] != ' ') {
+            *o++ = ' ';
+        }
+    }
+    *o = '\0';
+    return t;
+}
+
+static int count_in(const char *from, const char *to, const char *needle)
+{
+    const size_t len = strlen(needle);
+    int n = 0;
+
+    for (const char *p = strstr(from, needle); p != NULL && p + len <= to;
+         p = strstr(p + 1, needle)) {
+        n++;
+    }
+    return n;
+}
+
+/* camera-root.c's European body (SetCameraMatrix), which run_cutscene's
+   look_tick copies: the game file cannot be linked into a CPU test (its
+   function reads the GObj world, the VU0 matrices and the renderer), so
+   each line the copy stands for is found once in the body, in the copy's
+   order, white space aside: the shot change inside case 4's look-around
+   before the zoom block's R2 test, the steps (10) and zoomMax, the target,
+   the three step arms, and the GlobalTimer clear after them; and the body
+   writes debug_zoom_per in those five places only. A move of the shot
+   change after the R2 test, a changed step or zoomMax, or a new write of
+   the zoom fails here. zoomMaxInDemo's value (200) is a stage's
+   (GlobalStageSetting), not in the source. */
+static void test_arm_source(void)
+{
+    static const char *const kOrder[] = {
+        "case 4: {",
+        "useDemo = debug_hand_camera != 0; if (debug_hand_camera != 0) {",
+        ("if (GlobalTimer != 0) { ClearHandCameraCorrect(); debug_zoom_per = "
+         "ico_zoom_cut(debug_zoom_per, zoomBase); } HandCameraCorrect("),
+        "CamZoomStep zp[3] = { {10, 200}, {10, 200},",
+        "if (useDemo != 0) { zoomMax = zoomMaxInDemo; } else { zoomMax = zp[0].max; }",
+        "held = ico_zoom_held(p->now & 2, zoomRequest != 0,",
+        "useDemo != 0 ? ICO_ZOOM_SRC_LOOK",
+        "if (zoomRequest != 0) { step = 2; } else if (held) { step = 1; } else { step = 0; }",
+        "zoomRangeMin = zoomBase; zoomRangeMax = zoomBase + zoomMax;",
+        "target = step != 0 ? zoomRangeMax : zoomBase;",
+        ("if (zoomBlend < 0.0f) { if (CAM_ABS(debug_zoom_per - target) < zp[step].step * 5) { "
+         "debug_zoom_per = ((float)debug_zoom_per * 4.0f + (float)target) / 5.0f; } else if "
+         "(target < debug_zoom_per) { debug_zoom_per = debug_zoom_per - zp[step].step; } else if "
+         "(debug_zoom_per < target) { debug_zoom_per = debug_zoom_per + zp[step].step; } }"),
+        "GlobalTimer = 0;",
+    };
+    char *src = read_squashed(ICO_CAMERA_ROOT_SRC);
+    const char *body = src != NULL ? strstr(src, " void SetCameraMatrix(GObj *self) {") : NULL;
+    const char *end = body != NULL ? strstr(body, " } void ") : NULL;
+    const char *at;
+    size_t i;
+
+    CHECK(src != NULL && body != NULL && end != NULL);
+    if (body == NULL || end == NULL) {
+        free(src);
+        return;
+    }
+    at = body;
+    for (i = 0; i < sizeof(kOrder) / sizeof(kOrder[0]); i++) {
+        const char *p = strstr(body, kOrder[i]);
+        const int once = count_in(body, end, kOrder[i]) == 1;
+
+        if (!once || p == NULL || p < at || p >= end) {
+            fprintf(stderr, "  camera-root.c SetCameraMatrix: \"%s\" not once in order\n",
+                    kOrder[i]);
+        }
+        CHECK(once && p != NULL && p >= at && p < end);
+        if (p != NULL) {
+            at = p + strlen(kOrder[i]);
+        }
+    }
+    CHECK(count_in(body, end, "debug_zoom_per = ") == 5);
+    CHECK(count_in(body, end, "ico_zoom_cut(") == 1);
+    free(src);
+}
+
 int main(int argc, char **argv)
 {
     (void)argc;
@@ -457,6 +562,7 @@ int main(int argc, char **argv)
     test_block();
     test_cut_rule();
     test_cutscene();
+    test_arm_source();
     if (failures != 0) {
         fprintf(stderr, "zoom_toggle_test: %d failure(s)\n", failures);
         return 1;

@@ -723,8 +723,6 @@ typedef enum UiStrId {
     UI_STR_GPU_DRIVER_NOTE_LOST,
     UI_STR_QUIT_GAME,
     UI_STR_QUIT_GAME_CONFIRM,
-    /* Controls > Invert mouse up/down (the mouse camera's
-       up and down swapped, in play and in photo mode) */
     /* Controls > Mouse camera speed, Mouse camera range and Camera swings
        back, and the values Normal, Full and Instant */
     UI_STR_OPT_MOUSE_SPEED,
