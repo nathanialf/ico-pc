@@ -22,8 +22,26 @@
 //                      out, each taken by a select where gs_fold_applies
 //                      says (the step's count, its bars' rows: data and the
 //                      texel's row, no branch), in soft_fold_ps's order
+//   blit_fold_ps       (BS_ENTRY 7) the present fold (port/render/rd_present_fold.c;
+//                      docs/port/RENDER_POST.md "The present fold"): the
+//                      present at one DISPLAY texel a pixel reading SCENE
+//                      where the reduction was not drawn, and DISPLAY drawn
+//                      from SCENE on demand.  DISPLAY's texel x under the
+//                      pixel is floor(uv g_tex.xy) (blit_vs's uv: the box,
+//                      the crop, the mirror and the turns), its SCENE texel
+//                      q = x + g_scale.xy clamped to SCENE.  Columns below
+//                      g_aux1.z's low half (the left strip) and from its high
+//                      half (the right strip) are the open border's repeated
+//                      columns: SCENE sampled with s1 (the reduction's LINEAR
+//                      CLAMP sampler) at the one normalised U the reduction's
+//                      strip sprite samples (g_scale.z left, g_scale.w right,
+//                      a constant the CPU computes once and both paths read)
+//                      and row q.y's centre; every other column SCENE's texel
+//                      q by Load.  Then blit_scene_g (the fades fold's steps,
+//                      the texture function with the tint), then the colour
+//                      adjustment where g_mode.w bit 0 says (blit_tone_ps's)
 #if !defined(BS_ENTRY)
-#error "blit_straight.hlsl: BS_ENTRY 1 (copy), 2 (copy with tone), 3 (fold one), 4 (fold two), 5 and 6 (with the fades fold)"
+#error "blit_straight.hlsl: BS_ENTRY 1 (copy), 2 (copy with tone), 3 (fold one), 4 (fold two), 5 and 6 (with the fades fold), 7 (the present fold)"
 #endif
 #include "blit.hlsl"
 
@@ -166,5 +184,35 @@ float4 soft_fold_one_fades_ps(BlitVSOut i) : SV_Target0
 float4 soft_fold_two_fades_ps(BlitVSOut i) : SV_Target0
 {
     return bs_soft_fold(i);
+}
+#endif
+
+#if BS_ENTRY == 7
+float4 blit_fold_ps(BlitVSOut i) : SV_Target0
+{
+    uint w, h;
+    g_texture.GetDimensions(w, h);
+    const int2 last = int2(int(max(w, 1u)), int(max(h, 1u))) - int2(1, 1);
+    const int2 x = int2(floor(i.uv * g_tex.xy));
+    const int2 q = clamp(x + int2(g_scale.xy), int2(0, 0), last);
+    const uint cols = g_aux1.z;
+    const bool left = x.x < int(cols & 0xFFFFu);
+    const bool right = x.x >= int(cols >> 16);
+    uint4 t;
+    [branch] if (left || right) {
+        // the strip's sample: its constant U, the row's centre (a vertical
+        // weight of 0 at 8 sub-texel bits, as the reduction's V within
+        // 1/1024 texel of it gets)
+        const float u = left ? g_scale.z : g_scale.w;
+        const float v = (float(q.y) + 0.5) / float(last.y + 1);
+        t = uint4(floor(g_texture.SampleLevel(g_sampler, float2(u, v), 0.0) * 255.0 + 0.5));
+    } else {
+        t = uint4(floor(g_texture.Load(int3(q, 0)) * 255.0 + 0.5));
+    }
+    float4 c = blit_scene_g(t, g_aux1.x, g_aux1.y);
+    [branch] if ((g_mode.w & 1u) != 0u) {
+        c.rgb = saturate(tone_adjust(c.rgb, g_param));
+    }
+    return c;
 }
 #endif
