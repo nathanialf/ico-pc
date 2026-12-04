@@ -108,8 +108,12 @@
  * replay draws other triangles).  Before the frame the blend's rounding is
  * measured in both replays (rd_native_round.h: twelve cells of a lerp over
  * an opaque colour, read back and judged down, to nearest, within a level
- * or otherwise) and the two order cases' bounds computed in it; a blend
- * of none of the three kinds fails the check (no bound). */
+ * or otherwise) and the two order cases' bounds computed in it, never
+ * under the GS arithmetic's (48 and 192); a rounding not measured, or of
+ * none of the three kinds, holds the GS arithmetic's bounds and is logged,
+ * not refused.  After the verdict a line names each replay's class, the
+ * bounds held and whether the check passes under the GS arithmetic's
+ * bounds alone. */
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -866,16 +870,11 @@ static void gatherAll(const RdFrame *f)
 /* ------------------------------------------- the blend's rounding
  * (rd_native_round.h): each cell of rd_blend_round_cells a quad of two
  * untextured triangles, 16 GS pixels square, in a row across the target's
- * middle (GS X 2048 + 20 (i - 5.5), Y 2048), at model depth 2 under Z
- * GEQUAL without Z write: its Cd drawn opaque, then its Cs at As (the
- * corners' alpha, untextured) by the lerp over it; each cell's centre texel
- * read back after the reference's replay and after the native draw's. */
-#define NS_ROUND_HALF 8.0f
-
-static float roundCellX(int i)
-{
-    return 2048.0f + 20.0f * ((float)i - 5.5f);
-}
+ * middle (rd__blend_round_cell_x, RD_BLEND_ROUND_CELL_Y), at model depth 2
+ * under Z GEQUAL without Z write: its Cd drawn opaque, then its Cs at As
+ * (the corners' alpha, untextured) by the lerp over it; every texel of each
+ * cell's interior read back (rd__blend_round_read) after the reference's
+ * replay and after the native draw's. */
 
 static RdMesh makeRoundMesh(int i, bool over)
 {
@@ -888,8 +887,8 @@ static RdMesh makeRoundMesh(int i, bool over)
     uint32_t at = 1;
     const float z = 2.0f;
     for (int v = 0; v < NS_VERTS; v++) {
-        const float gx = roundCellX(i) + NS_ROUND_HALF * kCorner[v][0];
-        const float gy = 2048.0f + NS_ROUND_HALF * kCorner[v][1];
+        const float gx = rd__blend_round_cell_x(i) + RD_BLEND_ROUND_HALF * kCorner[v][0];
+        const float gy = RD_BLEND_ROUND_CELL_Y + RD_BLEND_ROUND_HALF * kCorner[v][1];
         qw(q[at++], (gx - 2048.0f) * z / 16.0f, (gy - 2048.0f) * z / 16.0f, z, 1.0f);
         qw(q[at++], 0.0f, 0.0f, 1.0f, v % 3 == 0 ? 0.0f : 1.0f);
         qw(q[at++], (float)rgb[0], (float)rgb[1], (float)rgb[2], over ? (float)c->as : 128.0f);
@@ -939,26 +938,11 @@ static bool buildRoundFrame(RdFrame *f, uint32_t scene, uint32_t w, uint32_t h, 
     return ok;
 }
 
-/* each cell's centre texel's RGB (the target's origin 2048 - w / 2,
-   diffByCase's mapping) */
-static void roundSamples(const RdTargetRec *t, const uint8_t *px, uint8_t *out)
-{
-    const float sx = t->w ? (float)t->tw / (float)t->w : 1.0f;
-    const float sy = t->h ? (float)t->th / (float)t->h : 1.0f;
-    const float ox = 2048.0f - (float)(t->w / 2u), oy = 2048.0f - (float)(t->h / 2u);
-    for (int i = 0; i < RD_BLEND_ROUND_CELLS; i++) {
-        uint32_t x = (uint32_t)((roundCellX(i) + 0.5f - ox) * sx);
-        uint32_t y = (uint32_t)((2048.0f + 0.5f - oy) * sy);
-        x = x < t->tw ? x : t->tw - 1u;
-        y = y < t->th ? y : t->th - 1u;
-        memcpy(&out[i * 3], &px[((size_t)y * t->tw + x) * 4u], 3);
-    }
-}
-
 /* the rounding measured: the cells through the reference's replay into a and
    the native draw's into b, each judged; the tests'
    ICO_RD_NATIVE_ROUND_FAKE's values in their place.  False with its words
-   in why where it could not be measured */
+   in why where it could not be measured (the check then holds the GS
+   arithmetic's bounds: it is not refused for it) */
 typedef struct NsRound {
     RdBlendRoundSide ref, nat;
     uint64_t natDrawn;
@@ -1009,13 +993,33 @@ static bool roundMeasure(RdTargetRec *t, uint32_t scene, uint8_t *a, uint8_t *b,
         return false;
     }
     uint8_t gotRef[RD_BLEND_ROUND_CELLS * 3], gotNat[RD_BLEND_ROUND_CELLS * 3];
-    roundSamples(t, a, gotRef);
-    roundSamples(t, b, gotNat);
+    RdBlendRoundRead rr, rn;
+    const bool flatRef = rd__blend_round_read(a, t->tw, t->th, t->w, t->h, gotRef, &rr);
+    const bool flatNat = rd__blend_round_read(b, t->tw, t->th, t->w, t->h, gotNat, &rn);
     RdBlendRound fr = RD_BLEND_ROUND_DOWN, fn = RD_BLEND_ROUND_DOWN;
     r->fake = rd__blend_round_fake_env(&fr, &fn);
+    if (r->fake == 2) {
+        snprintf(why, cap, "the read faked away by the tests' ICO_RD_NATIVE_ROUND_FAKE=unread");
+        return false;
+    }
     if (r->fake == 1) {
         rd__blend_round_fake_values(fr, gotRef);
         rd__blend_round_fake_values(fn, gotNat);
+    } else if (!flatRef || !flatNat) {
+        /* a cell not one colour: no class of a single colour to judge */
+        const RdBlendRoundRead *x = flatRef ? &rn : &rr;
+        if (x->empty) {
+            snprintf(why, cap, "cell %d holds no texel of its interior at %ux%u texels", x->badCell,
+                     t->tw, t->th);
+        } else {
+            snprintf(why, cap,
+                     "cell %d's texels not one colour in the %s replay (%u,%u,%u and %u,%u,%u at "
+                     "texel %u,%u)",
+                     x->badCell, flatRef ? "native draw's" : "reference's", x->first[0],
+                     x->first[1], x->first[2], x->other[0], x->other[1], x->other[2], x->badX,
+                     x->badY);
+        }
+        return false;
     }
     (void)rd__blend_round_judge(gotRef, &r->ref);
     (void)rd__blend_round_judge(gotNat, &r->nat);
@@ -1256,10 +1260,12 @@ void rd__native_selftest(RdTargetRec *t)
     memset(&xn, 0, sizeof(xn));
     memset(&xf, 0, sizeof(xf));
     /* the blend order case's bound: as the order case's, the kick blended
-       too, in the blend's rounding measured below (rd_native_round.h: 48
-       where the native draw rounds down as the GS, 49 where it rounds to
-       nearest or within a level) */
+       too, the larger of the GS arithmetic's 48 and the bound in the blend's
+       rounding measured below (rd_native_round.h: 48 where the native draw
+       rounds down as the GS, 49 to nearest, 50 within a level) */
     uint32_t blendBound = 0;
+    RdBlendRoundBounds bounds;
+    memset(&bounds, 0, sizeof(bounds));
     NsRound rnd;
     memset(&rnd, 0, sizeof(rnd));
     bool rndOk = false;
@@ -1278,9 +1284,10 @@ void rd__native_selftest(RdTargetRec *t)
        floor((C - D) As / 128) + D over the kick (D = K) in the one draw and
        over the black clear (D = 0) in the reference: 192 at Ct 131, 135, 195
        and 239 (the first try's 189 took the kick as 250 and no floor below
-       zero); in the rounding measured below, each lerp any value its kind
-       allows, the kick's and the cut's Ct apart (rd_native_round.h: 192, 191
-       for a native draw rounding down against a reference to nearest) */
+       zero); held to the larger of that and its bound in the rounding
+       measured below (rd_native_round.h: each lerp any value its kind or
+       the GS's floor allows, the inputs the gate's levels apart, the kick's
+       and the cut's Ct apart: 192 or 193) */
     /* the skinned and later-marked meshes' shared vertices (rd_native_share.h):
        the main frame's native replay drawn again with them off, the two
        pictures byte for byte; their draws, values and invocations in the
@@ -1308,15 +1315,20 @@ void rd__native_selftest(RdTargetRec *t)
         /* the blend's rounding in each replay, then the order cases' bounds
            in it (none where either rounds otherwise: the check fails) */
         rndOk = roundMeasure(t, scene, a, b, size, &rnd, rndWhy, sizeof(rndWhy));
-        if (rndOk) {
+        /* the bounds: the larger of the GS arithmetic's (rd_native.c, the
+           check's before the measure) and the measured rounding's; a rounding
+           not measured, or otherwise, holds the GS arithmetic's and the check
+           judges as it did before the measure (finding: the measure only
+           widens what passes) */
+        rd__blend_round_bounds(rndOk, rnd.ref.kind, rnd.nat.kind,
+                               rd__native_lerp_blend_order_worst(60u, 240u, 250u, 128u, 0x20u, 0u),
+                               rd__native_lerp_order_worst(60u, 240u, 250u, 128u, 0x20u, 0u), 60u,
+                               240u, 250u, 128u, 0x20u, 0u, &bounds);
+        blendBound = bounds.blend;
+        orderBound = bounds.order;
+        if (rndOk && !s_probe.on) {
             char words[320];
             rd__blend_round_text(&rnd.ref, &rnd.nat, words, sizeof(words));
-            const bool known =
-                rnd.ref.kind != RD_BLEND_ROUND_OTHER && rnd.nat.kind != RD_BLEND_ROUND_OTHER;
-            blendBound = rd__native_lerp_blend_order_worst_in(rnd.ref.kind, rnd.nat.kind, 60u, 240u,
-                                                              250u, 128u, 0x20u, 0u);
-            orderBound = rd__native_lerp_order_worst_in(rnd.ref.kind, rnd.nat.kind, 60u, 240u, 250u,
-                                                        128u, 0x20u, 0u);
             const char *fake = getenv("ICO_RD_NATIVE_ROUND_FAKE");
             char fakeWords[96] = "";
             if (rnd.fake != 0) {
@@ -1324,24 +1336,19 @@ void rd__native_selftest(RdTargetRec *t)
                          " (%s the tests' ICO_RD_NATIVE_ROUND_FAKE=%s)",
                          rnd.fake == 1 ? "faked by" : "a word it does not know in", fake);
             }
-            if (!s_probe.on) {
-                if (known) {
-                    rd__log("native draw: %s: the blend order case's bound %u, the order case's "
-                            "%u%s",
-                            words, blendBound, orderBound, fakeWords);
-                } else {
-                    rd__log("native draw: %s: no bound for the order cases%s", words, fakeWords);
-                }
-            }
-            if (!known) {
-                rndOk = false;
-                snprintf(rndWhy, sizeof(rndWhy),
-                         "the blend rounds otherwise in the %s replay: no bound for the order "
-                         "cases",
-                         rnd.ref.kind == RD_BLEND_ROUND_OTHER ? "reference's" : "native draw's");
+            if (bounds.measured) {
+                rd__log("native draw: %s: the blend order case's bound %u, the order case's "
+                        "%u%s",
+                        words, blendBound, orderBound, fakeWords);
+            } else {
+                rd__log("native draw: %s: no bound in that arithmetic, the GS arithmetic's "
+                        "held: the blend order case's bound %u, the order case's %u%s",
+                        words, blendBound, orderBound, fakeWords);
             }
         } else if (!s_probe.on) {
-            rd__log("native draw: the blend's rounding not measured: %s", rndWhy);
+            rd__log("native draw: the blend's rounding not measured: %s: the GS arithmetic's "
+                    "bounds held: the blend order case's %u, the order case's %u",
+                    rndWhy, blendBound, orderBound);
         }
         rd__native_self_set(1); /* the reference: every native draw held */
         gatherAll(&f);
@@ -1487,10 +1494,6 @@ void rd__native_selftest(RdTargetRec *t)
             snprintf(why, sizeof(why), "the gate failed");
         } else if (order != 0u) {
             snprintf(why, sizeof(why), "the later triangles' order against their base differed");
-        } else if (!rndOk) {
-            /* (after the gate and the order frame's own checks: their
-               failures named first) */
-            snprintf(why, sizeof(why), "%s", rndWhy);
         } else if (orderFused != 0u && orderLargest > orderBound) {
             /* (after the gate: a sabotaged frame fails as "the gate failed") */
             snprintf(why, sizeof(why),
@@ -1572,6 +1575,15 @@ void rd__native_selftest(RdTargetRec *t)
     s_skipped = true;
     const bool forced = rd__native_forced();
     rd__native_verdict(pass, why);
+    if (built) {
+        /* the check under the GS arithmetic's bounds alone: the same rules,
+           its two bounds no wider (a failed check fails there too) */
+        const bool gsPassed = pass && (orderFused == 0u || orderLargest <= bounds.gsOrder) &&
+                              (rd__vun_twice_forced() || xb.largest <= bounds.gsBlend);
+        char bw[400];
+        rd__blend_round_bounds_text(&bounds, rnd.ref.kind, rnd.nat.kind, gsPassed, bw, sizeof(bw));
+        rd__log("native draw: %s", bw);
+    }
     if (shTried && (pass || forced)) {
         /* (a replay the device failed: not the same bytes; a failed check
            turned the native draw off, and these with it) */

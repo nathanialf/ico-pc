@@ -48,9 +48,10 @@ folder or one bare log.  The tool prints, in this order:
                   table's line, dual-source blending, each unit's last start-up
                   verdict before the first 10 s block, its 10 s lines (blocks
                   and the last), the native draw's measured blend rounding
-                  and its order cases' bounds, the VU line's one-pass clause,
-                  the two-pass blend's draws drawn twice a picture, the
-                  start-up checks' time
+                  and its order cases' bounds (each replay's class, the bounds
+                  held, the verdict under the GS arithmetic's bounds alone),
+                  the VU line's one-pass clause, the two-pass blend's draws
+                  drawn twice a picture, the start-up checks' time
   14. glc         OpenGL's shader compiles (port/rhi/gl/gl_compile.c): the
                   compile thread's line, the compiles of 100 ms or more (each
                   start-up shader's) with the compile thread's CPU time
@@ -253,6 +254,9 @@ R_NATIVE_PART = re.compile(r"^rd: native draw: (shared vertices|the position-onl
 # in it (port/render/rd_native_round.h), or why it was not measured
 R_NATIVE_ROUND = re.compile(r"^rd: native draw: (the blend rounds .*|the blend's rounding not "
                             r"measured: .*)$")
+# its line after the verdict: each replay's class, the bounds held and the verdict under the GS
+# arithmetic's bounds alone (rd_native_round.h rd__blend_round_bounds_text)
+R_NATIVE_BOUNDS = re.compile(r"^rd: native draw: the blend's rounding: (.*)$")
 R_UNIT_STATE = re.compile(r"(^|: )(on|off|held|failed|not applicable)\b")
 R_UNIT_TEN = re.compile(r"^window: (%s): (.+)$" % _UNIT_ALT)
 R_UNIT_ONEPASS = re.compile(r"; (one-pass blend[ (][^;]*)")
@@ -503,6 +507,7 @@ class Log:
         self.u_twopass = []  # draws drawn twice a picture, per block
         self.u_checks = None  # (line, ms in all)
         self.u_native_round = None  # (line, text): the native draw's measured blend rounding
+        self.u_native_bounds = None  # (line, text): its classes, bounds held, the GS verdict
         self.u_in_play = False
         # OpenGL's shader compiles (section 14): (line, kind, text) of the `rhi_gl: ` lines
         # gl_compile.c writes about them
@@ -609,6 +614,10 @@ class Log:
                 self.u_checks = (n, float(m.group(1)))
             return
         if self.u_in_play:
+            return
+        m = R_NATIVE_BOUNDS.match(line)
+        if m:
+            self.u_native_bounds = (n, m.group(1))
             return
         m = R_NATIVE_ROUND.match(line)
         if m:
@@ -2115,6 +2124,9 @@ def section_units(logs):
         elif "native draw" in lg.u_verdict:
             out.append("  the native draw's blend rounding: not found (a build before the "
                        "measure, or its check not run)")
+        if lg.u_native_bounds:
+            out.append("  the native draw's order bounds (line %d): %s"
+                       % (lg.u_native_bounds[0], short(lg.u_native_bounds[1], 400)))
         if lg.u_onepass:
             n, c = lg.u_onepass[-1]
             out.append("  the VU line's one-pass clause in %d blocks, the last (line %d): %s"

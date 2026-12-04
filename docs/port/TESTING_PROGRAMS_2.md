@@ -968,26 +968,34 @@ page's do ([Reading the entries](TESTING_PROGRAMS.md#reading-the-entries)).
   (held, not run, never failed, nothing through the entries).
 - `rd_native_round_selftest.cmake` (`rd_native_round_selftest`; `rd_native.cmake`): the blend's
   rounding in the native draw's start-up check (`rd_native_round.h`) through `rd_replay_tool
-  --game-selftests --stats` on `fx-mali-frame` under the Arm fakes, five runs: `ICO_RD_NATIVE_DRAW=1`
-  with and without dual-source blending (lavapipe's own blend measured: "native draw: the blend
-  rounds K in both replays (each: 36 samples, ...): the blend order case's bound 49, the order
-  case's 192" with K to nearest or within a level and some samples a level above the GS's floor,
-  and the check passed with its blend order case held to that bound), `=1` with
-  `ICO_RD_NATIVE_ROUND_FAKE=down` (rounds down in both, bound 48, passed), `=held` with
-  `ICO_RD_NATIVE_ROUND_FAKE=nearest,down` (the bounds 47 and 191, under what lavapipe draws: the
-  check refused on one of them, "native draw: off") and `=held` with `ICO_RD_NATIVE_ROUND_FAKE=other`
-  ("the blend rounds otherwise ...: no bound for the order cases", the check refused for it, "native
-  draw: off"). No device: SKIP.
+  --game-selftests --stats` on `fx-mali-frame` under the Arm fakes, six runs, each held to the
+  rule that the measure only widens what passes (the check passed with its blend order case held
+  to the bound, the native draw not off, and the line after the verdict naming both replays'
+  classes, the bound and "under the GS arithmetic's bounds alone the check would have passed"):
+  `ICO_RD_NATIVE_DRAW=1` with and without dual-source blending (lavapipe's own blend measured:
+  "native draw: the blend rounds K in both replays (each: 36 samples, ...): the blend order case's
+  bound B, the order case's 193" with K to nearest (B 49) or within a level (B 50) and some
+  samples a level above the GS's floor), `=1` with `ICO_RD_NATIVE_ROUND_FAKE=down` (bounds 48 and
+  192), and `=held` with `ICO_RD_NATIVE_ROUND_FAKE=nearest,down` (48 and 192, never the pair's own
+  47 and 191), `=other` ("no bound in that arithmetic, the GS arithmetic's held") and `=unread`
+  ("the blend's rounding not measured: ... the GS arithmetic's bounds held"). No device: SKIP.
 - `rd_native_round_test.c` (`rd_native_round`; `rd_native.cmake`, CPU): the blend's rounding alone:
   the judge on each kind's own values, on the forest tint's cells as the Intel HD 2500 and the
   Adreno 640 logged them (to nearest, the exact half 21.5 down and up) and on a blender of 8-bit
   products (11 of the tint's 24 channels a level up, within a level), a sample a level under the
   floor or two above it otherwise; the lerp's values in each kind against a brute force over every
-  nearby integer; the blend order case's bound in every pair of kinds against a brute force (48 both
-  down, 49 where the native draw rounds to nearest or within a level, 47 down against to nearest)
-  and the order case's (192, 191 in that pair), down's equal to `rd__native_lerp_blend_order_worst`
-  and `rd__native_lerp_order_worst`; code 36's cut rule's closed form a bound in every kind; the
-  fake's words; the line's words.
+  nearby integer; both order cases' bounds in every pair of kinds against a brute force, each lerp
+  its kind or the GS's floor, with the inputs equal (48 where the native draw rounds down, 49
+  otherwise; 192) and the gate's 2 levels apart (48, 49 to nearest, 50 within a level; 192 or
+  193), down's equal to `rd__native_lerp_blend_order_worst` and `rd__native_lerp_order_worst`; the
+  hand-worked cases at a white kick (within a level 65 - 15 = 50, to nearest 65 - 16 = 49, down
+  63 - 15 = 48); the margin to a real blend-order fault (the order reversed at least 54, the kick
+  unblended 189, the cut unblended 178, the kick at twice its alpha 94, past the largest bound
+  held, 50; no kick 0); the bounds held never under the GS arithmetic's 48 and 192 (not read and
+  otherwise exactly them, the native draw down against a reference to nearest 48 and 192) and the
+  line's words; the read on synthetic targets of nine sizes (the same samples and class at each,
+  a changed interior texel named); code 36's cut rule's closed form a bound in every kind; the
+  fake's words; the measure line's words.
 - `rd_native_selftest.cmake` (`rd_native_selftest`), case added: in the `failed` run (the sabotage
   `missing`) the diagnosis's passes line with how a pass's pipeline was made, and the reference
   drawn again with its own pipelines, after a gathering replay, and through pipelines made again

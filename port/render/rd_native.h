@@ -482,10 +482,10 @@ void rd__native_split(int how);
 void rd__native_order(int how);
 /* the start-up check's blend order case: rd__native_lerp_order_worst with
    the kick blended too (the one plan: the kick K' = lerp(K, b) under As), in
-   the GS's arithmetic; the check holds the case to its form in the blend's
-   rounding it measures (rd_native_round.h
-   rd__native_lerp_blend_order_worst_in: this one's 48 where both replays
-   round down, 49 where the native draw rounds to nearest) */
+   the GS's arithmetic (48); the check holds the case to the larger of this
+   and its form in the blend's rounding it measures (rd_native_round.h
+   rd__blend_round_bounds: 48 where the native draw rounds down, 49 to
+   nearest, 50 within a level) */
 uint32_t rd__native_lerp_blend_order_worst(uint32_t ctLo, uint32_t ctHi, uint32_t kv, uint32_t cv,
                                            uint32_t as, uint32_t b);
 /* whether pass B of a split draws nothing: no As in [asLo, asHi] fails ATST

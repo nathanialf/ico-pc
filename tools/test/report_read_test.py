@@ -127,28 +127,31 @@ CASES = [
      ["tick rate: vsync 59.9 Hz simulated (the median of 4 10 s blocks' presents lines)"]),
     ("units", ["units.log"],
      ["  dual-source blending: no (no dualSrcBlend: blending takes the two-pass fallback)",
-      "  start-up checks: 857.4 ms in all (line 21)",
+      "  start-up checks: 857.4 ms in all (line 22)",
       "  vu pm                off (no dual-source blending: the two-pass passes keep vu... none",
       "  count straight       on (self-test passed: 4608 texels of the count the same a... 2, "
-      "the last (line 33): 240 of 240 shadow counts by a fixed window (240 by "
+      "the last (line 34): 240 of 240 shadow counts by a fixed window (240 by "
       "shadow_count_straight3_ps, 0 by _4_ps, 0 by _5_ps, 0 by _6_ps), 0 by shadow_count_ps (0 "
       "off, 0 scale, 0 form, 0 pipeline)",
       # the units on in a release by the owner's ruling of 2026-12-02: the native draw's verdict
       # (not its parts' lines) and its render thread's 10 s line, the one-pass present's verdict
       # under its `present:` prefix
       "  native draw          on (start-up check: 16 draws native, 4 in the marks form,... 1, "
-      "the last (line 26): on: 3120 draws of mesh commands over 60 replays from the meshes' own "
+      "the last (line 27): on: 3120 draws of mesh commands over 60 replays from the meshes' own "
       "streams: 120000 triangles submitted",
       "  turn all             on (self-test passed: 6 cases, at most 0 of 0 pixels diff... 1, "
-      "the last (line 27): 600 presents drawn turned in one pass (0 with the box blit scaled, 0 "
+      "the last (line 28): 600 presents drawn turned in one pass (0 with the box blit scaled, 0 "
       "with the overlay), 0 kept the turn pass",
       "  aa0 pairs            on (self-test passed: 3840 of 256x256 texels of AA0 diffe... none",
       # the native draw's measured blend rounding and the order cases' bounds in it (its start-up
       # check, port/render/rd_native_round.h), not taken as its verdict
       "  the native draw's blend rounding (line 15): the blend rounds to nearest in both replays "
       "(each: 36 samples, 19 a level above the GS's floor, the exact halves 2 down and 3 up): the "
-      "blend order case's bound 49, the order case's 192",
-      "  the VU line's one-pass clause in 2 blocks, the last (line 31): one-pass blend (outside "
+      "blend order case's bound 49, the order case's 193",
+      "  the native draw's order bounds (line 17): the reference's replay to nearest, the native "
+      "draw's to nearest; the bounds held: the blend order case 49 (the GS arithmetic's 48), the "
+      "order case 193 (192); under the GS arithmetic's bounds alone the check would have passed",
+      "  the VU line's one-pass clause in 2 blocks, the last (line 32): one-pass blend (outside "
       "code 36): 90 pairs a picture in one pass (0 of code 36), 3900 triangles, 0 code 36 "
       "commands unfused, 0 of the pairs native draws' (0 triangles) (29 pairs kept two-pass a "
       "picture: not proven 29)",
