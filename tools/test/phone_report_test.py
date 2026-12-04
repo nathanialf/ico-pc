@@ -54,16 +54,16 @@ NEW_HEAD = OLD_HEAD + (",loaded_mb,stored_mb,area_mpx,d_passes,d_draws,d_loaded_
 
 
 def old_row(frame, kind, number, name, passes, pic, q1, q3, n, delta, lo, hi, rounds,
-            removed=0):
+            removed=0, gpu=None):
     return ('%d,%d,%d,"%s",0,%d,%d,100,1000,%.3f,%.3f,%.3f,%d,%.3f,0,0,%d,0,%.3f,%.3f,%.3f,%d,'
             '1.0,lamps,0,0,1,1,0,0' % (frame, kind, number, name, removed, passes, pic, q1, q3, n,
-                                       pic, n, delta, lo, hi, rounds))
+                                       pic if gpu is None else gpu, n, delta, lo, hi, rounds))
 
 
 def new_row(frame, kind, number, name, passes, pic, q1, q3, n, pair, plo, phi, pn, flags="none",
-            delta=0.0, rounds=2, removes=0):
+            delta=0.0, rounds=2, removes=0, gpu=None):
     return (old_row(frame, kind, number, name, passes, pic, q1, q3, n, delta, delta - 0.1,
-                    delta + 0.1, rounds) +
+                    delta + 0.1, rounds, gpu=gpu) +
             ',1,1,1,0,0,0,0,0,%.3f,%.3f,%.3f,%d,%.3f,%.3f,%d,%d,0,scene,%s' % (
                 pair, plo, phi, pn, plo, phi, 3 if pn else 0, removes, flags))
 
@@ -253,6 +253,38 @@ def case_stair(root, d):
           "stair --json")
     code, text = run(d + ["rows", "stair"])
     check(code == 0 and long_name in text, "rows: a long row name printed whole")
+
+
+def case_gpu_delta(root, d):
+    """rows: each row's GPU delta beside its picture-time delta, so a
+    baseline whose picture time a CPU-side stall moved (the phone's lamps
+    frame: picture 71.3 ms, GPU 40.7 ms) does not read as a GPU saving"""
+    rows = [new_row(1, 8, 415, "baseline", 20, 71.3, 70.6, 72.1, 200, 0, 0, 0, 0, gpu=40.7),
+            new_row(1, 8, 415, "row a stall moved", 20, 40.4, 0, 0, 12, -30.9, -31.0, -30.6, 12,
+                    gpu=40.5),
+            new_row(1, 8, 415, "row the GPU saves", 20, 66.0, 0, 0, 12, -5.3, -5.6, -5.0, 12,
+                    gpu=35.4)]
+    s = os.path.join(root, "gpudelta")
+    write(os.path.join(s, "bench-1.csv"), "\n".join([NEW_HEAD] + rows) + "\n")
+    code, js = run(d + ["--json", "rows", "gpudelta"])
+    j = json.loads(js) if code == 0 else {"frames": []}
+    fr = j["frames"][0] if j["frames"] else {"rows": [], "baseline": {}}
+    stall = next((e for e in fr["rows"] if e["name"] == "row a stall moved"), {})
+    saves = next((e for e in fr["rows"] if e["name"] == "row the GPU saves"), {})
+    check(abs((fr["baseline"].get("gpu") or 0) - 40.7) < 1e-6,
+          "rows --json: the baseline's GPU ms: %r" % fr["baseline"])
+    check(abs((stall.get("gpu_delta") or 9) + 0.2) < 1e-6 and stall.get("value") == -30.9,
+          "rows --json: the stalled row's GPU delta -0.2 beside its picture -30.9: %r" % stall)
+    check(abs((saves.get("gpu_delta") or 0) + 5.3) < 1e-6,
+          "rows --json: the GPU-saving row's GPU delta -5.3: %r" % saves)
+    code, text = run(d + ["rows", "gpudelta"])
+    lines = text.splitlines()
+    head = next((ln for ln in lines if "picture ms" in ln), "")
+    stall_line = next((ln for ln in lines if ln.endswith("row a stall moved")), "")
+    check(code == 0 and "GPU ms" in head and "baseline 71.30 ms picture time" in text and
+          "GPU 40.70 ms" in text and stall_line.split()[:1] == ["-30.90"] and
+          "-0.20" in stall_line.split(),
+          "rows: the picture ms and GPU ms columns, both labelled: %r" % text)
 
 
 def case_rate(root, d):
@@ -693,6 +725,7 @@ def main():
           "under --near 0: a frame 6 ticks after its second covers it no more")
 
     case_stair(root, d)
+    case_gpu_delta(root, d)
     case_rate(root, d)
     case_scene_rate(root, d)
 

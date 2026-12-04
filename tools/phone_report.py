@@ -47,7 +47,12 @@ rows: per frame of the bench CSV (header rows repeat; a frame is its kind
   and number, the longest copy of it kept across the run's CSVs), each row's
   paired median and the alternations' range (pair_ms, pair_lo_ms ..
   pair_hi_ms; the old delta_ms and its rounds' delta_lo_ms .. delta_hi_ms
-  where the paired columns are absent or empty), and a verdict:
+  where the paired columns are absent or empty) in picture time (the
+  "picture ms" column: the CPU's wait for the picture, which a stall on the
+  CPU side moves), the row's GPU delta beside it (the "GPU ms" column: its
+  gpu_ms less the frame baseline's gpu_ms, the device's timestamps around the
+  picture's work; `-` where either was not timed), and a verdict (read from
+  the picture time):
     SUSPECT       the row's own flags: passes_up, loaded_up, slower (a row
                   that removes work and came out slower); in a CSV without
                   flags, a row that removes commands (knock or removed above
@@ -532,13 +537,22 @@ def analyse_frame(fr):
              "spread": (q3 - q1) if None not in (q1, q3) else None,
              "passes": num(base.get("passes")), "n": int(num(base.get("picture_n"), 0)),
              "drift": num(base.get("drift_ms"))}
+    # the baseline's GPU time (the device's timestamps around the picture's
+    # work): each row's GPU delta is read against it, beside the picture-time
+    # delta (a stall on the CPU side moves the picture time alone)
+    b["gpu"] = num(base.get("gpu_ms")) if base is not None and num(base.get("gpu_n"), 0) > 0 \
+        else None
     out = []
     for r in rows:
         if r is base:
             continue
         name = r.get("variant", "?")
         e = {"name": name, "value": None, "lo": None, "hi": None, "q1": None, "q3": None,
-             "source": None, "flags": [], "verdict": "NOT TIMED", "noise_why": None}
+             "source": None, "flags": [], "verdict": "NOT TIMED", "noise_why": None,
+             "gpu_delta": None}
+        g = num(r.get("gpu_ms"))
+        if b.get("gpu") is not None and g is not None and num(r.get("gpu_n"), 0) > 0:
+            e["gpu_delta"] = g - b["gpu"]
         pn = num(r.get("pair_n"), 0)
         if fr["layout"] == "paired" and pn > 0:
             e["source"] = "paired"
@@ -1047,17 +1061,21 @@ def render_rows(d):
     for f in d["frames"]:
         b = f["baseline"]
         o.append("")
-        o.append("-- %s (%s columns): baseline %s ms (IQR %s, n %d); %s; %d not timed" % (
+        o.append("-- %s (%s columns): baseline %s ms picture time (IQR %s, n %d), GPU %s ms; %s; "
+                 "%d not timed" % (
             frame_label(f) + (" as %s#%d" % (f["kind"], f["number"]) if f.get("name") else ""),
-            f["layout"], f2(b["ms"]), f2(b["spread"]), b["n"],
+            f["layout"], f2(b["ms"]), f2(b["spread"]), b["n"], f2(b.get("gpu")),
             ", ".join("%s %d" % kv for kv in sorted(f["counts"].items())) or "no row timed",
             len(f["untimed"])))
-        o.append("%8s %17s %-12s %-16s %s" % ("ms", "range", "verdict", "frames", "row"))
+        o.append("%10s %17s %10s %-12s %-16s %s" % ("picture ms", "range", "GPU ms", "verdict",
+                                                    "frames", "row"))
         for e in f["rows"]:
             rng = "%s..%s" % (f2(e["lo"], True), f2(e["hi"], True)) if e["lo"] is not None \
                 else "-"
-            o.append("%8s %17s %-12s %-16s %s%s" % (
-                f2(e["value"], True), rng, e["verdict"], e["agree"], e["name"],
+            o.append("%10s %17s %10s %-12s %-16s %s%s" % (
+                f2(e["value"], True), rng,
+                f2(e["gpu_delta"], True) if e.get("gpu_delta") is not None else "-",
+                e["verdict"], e["agree"], e["name"],
                 ((" [" + "+".join(e["flags"]) + "]") if e["flags"] else "")
                 + (" (a refresh apart?)" if e.get("refresh") else "")))
     return "\n".join(o)

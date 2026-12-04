@@ -411,6 +411,22 @@ the baseline's own replays come from every row's halves. The old delta (column 1
 computed on the same blocks: each row's half against its alternation's baseline half. Which of
 the two is tighter on the phone is not known until a run prints both.
 
+**Picture time and GPU time.** The paired differences are picture times: the wait for the
+picture, which a stall on the CPU side moves as much as the GPU's work. `tools/phone_report.py
+rows` prints each row's GPU delta beside them (the `GPU ms` column: the row's `gpu_ms` less the
+frame baseline's, the device's timestamps around the picture's work) and the baseline's GPU ms in
+the frame's head line; the verdicts still read the picture time. Price a GPU cut by the GPU
+column. On the Pixel 4 XL one kept lamps frame's baseline took 71.27 ms of picture time and
+40.69 ms of GPU, so every row on it read about 30 ms faster in picture time; in the GPU column
+the glow not drawn was -5.25 ms and lists 4-6's zero work drawn whole -0.16 ms.
+
+**The 10 s line's per-list figures are spans.** `where: GPU a picture` books each list the GPU
+time between its timestamps. On a tile-based GPU that span also holds stores and resolves the
+pass before it caused, so it is not what leaving the list's work out saves. The reduction (list
+12) spans 3.0 to 4.8 ms in every scene on the Pixel 4 XL. Where the present from SCENE did not
+draw it (three kept first-room frames), the picture took 0.84 to 0.92 ms more GPU, not less. A
+cut is priced by its bench row, not by the span.
+
 ## The untimed pass
 
 Every variant is drawn once untimed before the first timed replay, and again while a replay of it
