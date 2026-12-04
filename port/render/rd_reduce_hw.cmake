@@ -65,7 +65,6 @@ if(NOT WIN32)
 endif()
 if(COMMAND ico_copy_sdl3_dll)
     ico_copy_sdl3_dll(rd_crack_reduce_test)
-    ico_copy_sdl3_dll(rd_png_diff)
 endif()
 if(ICO_RUN_TESTS)
     add_test(NAME rd_crack_reduce COMMAND rd_crack_reduce_test)
@@ -76,6 +75,9 @@ endif()
 add_executable(rd_png_diff tools/rd_png_diff.c)
 target_compile_options(rd_png_diff PRIVATE ${ICO_SEMANTIC_OPTIONS} ${ICO_PORT_WARNINGS})
 target_link_libraries(rd_png_diff PRIVATE ico_render)
+if(COMMAND ico_copy_sdl3_dll)
+    ico_copy_sdl3_dll(rd_png_diff)
+endif()
 
 # rd_crack_reduce_ab (test/rd_crack_reduce_ab.cmake): the fixtures of
 # test/fixtures/lists/crack_reduce.txt with the fill inside the reduction against today's fill
