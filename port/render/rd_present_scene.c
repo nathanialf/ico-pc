@@ -93,7 +93,7 @@
 #include <string.h>
 
 #include "rd_present_scene.h"
-#include "rd_crack_late.h"
+#include "rd_crack_end.h"
 #include "rd_layer.h"
 #include "rd_present_fold.h"
 #include "rd_replay.h"
@@ -438,7 +438,7 @@ typedef struct PsPlan {
     uint32_t frame;                  /* the frame's number (the log) */
     bool fold;                       /* the present fold's debt (rd_present_fold.h) */
     RdFoldStrips st;                 /* its strips (none: lcols 0) */
-    uint32_t late[4];                /* the late crack fill's words (rd_crack_late.h; 0 none) */
+    uint32_t late[4]; /* the crack fill at the end's words (rd_crack_end.h; 0 none) */
 } PsPlan;
 
 static struct {
@@ -617,8 +617,8 @@ static void tenSeconds(void)
         rd__present_fold_line(fl, sizeof(fl));
         rd__log("%s; %u DISPLAY passes begun after the reduction was not drawn (self-test %s)", fl,
                 s_ps.dispPasses, rd__present_fold_test_text());
-        if (rd__crack_late_mode() != 0) {
-            rd__crack_late_line(fl, sizeof(fl));
+        if (rd__crack_end_mode() != 0) {
+            rd__crack_end_line(fl, sizeof(fl));
             rd__log("%s", fl);
         }
     }
@@ -908,7 +908,7 @@ bool rd__present_scene_skip(struct Replay *rp, const RdFrame *f, const RdCmd *c,
         }
     }
     if (r->st.ds.texEnabled) {
-        rd__crack_late_settle(r, RD_CL_WHY_KEPT); /* an owed crack fill before it */
+        rd__crack_end_settle(r, RD_CE_WHY_KEPT); /* an owed crack fill before it */
         return false; /* a textured sprite without its black one: drawn */
     }
     PsPlan plan;
@@ -924,22 +924,22 @@ bool rd__present_scene_skip(struct Replay *rp, const RdFrame *f, const RdCmd *c,
                 s_ps.probeForm[s_formWhy]++;
             }
         }
-        rd__crack_late_settle(r, RD_CL_WHY_KEPT);
+        rd__crack_end_settle(r, RD_CE_WHY_KEPT);
         return false;
     }
     const int why = planPair(r, f, c, strips, &plan, &texOrd, fold);
     if (why != RD_PS_WHY_NONE) {
         noteKept(why, f->number);
-        rd__crack_late_settle(r, RD_CL_WHY_KEPT); /* the owed crack fill before the reduction */
+        rd__crack_end_settle(r, RD_CE_WHY_KEPT); /* the owed crack fill before the reduction */
         return false;
     }
-    /* the late crack fill (rd_crack_late.h): a fold debt takes the owed
+    /* the crack fill at the end (rd_crack_end.h): a fold debt takes the owed
      * fill into blit_fold_ps; else it is drawn here, before the debt */
     memset(plan.late, 0, sizeof(plan.late));
     if (plan.fold) {
-        (void)rd__crack_late_take(r, rd__target_rec(plan.scene), &plan.st, plan.late);
+        (void)rd__crack_end_take(r, rd__target_rec(plan.scene), &plan.st, plan.late);
     } else {
-        rd__crack_late_settle(r, RD_CL_WHY_NOFOLD);
+        rd__crack_end_settle(r, RD_CE_WHY_NOFOLD);
     }
     if ((plan.mode & ICO_DF_FOLD) != 0u) {
         (void)rd__fades_fold_present(texOrd, true, NULL); /* the fold taken */
@@ -984,7 +984,7 @@ static void fillCb(IcoDrawCB *cb, bool load, bool tone)
         cb->scale[0] = (float)s_ps.debt.dx;
         cb->scale[1] = (float)s_ps.debt.dy;
         rd__present_fold_cb(cb, &s_ps.debt.st);
-        memcpy(cb->blend, s_ps.debt.late, sizeof(cb->blend)); /* the late crack fill's */
+        memcpy(cb->blend, s_ps.debt.late, sizeof(cb->blend)); /* the crack fill at the end's */
         return;
     }
     memcpy(cb->col, s_ps.debt.col, sizeof(cb->col));
@@ -1042,7 +1042,7 @@ bool rd__present_scene_draw(RhiCommandList cl, int why)
     rd__transition(cl, sc->color, &sc->colorState, RHI_STATE_SHADER_READ);
     const bool late = s_ps.debt.fold && s_ps.debt.late[3] != 0u;
     if (late) {
-        rd__transition(cl, sc->depth, &sc->depthState, RHI_STATE_DEPTH_READ); /* the late fill's */
+        rd__transition(cl, sc->depth, &sc->depthState, RHI_STATE_DEPTH_READ); /* the end fill's */
     }
     rd__transition(cl, d->color, &d->colorState, RHI_STATE_RENDER_TARGET);
     RhiRenderPassDesc p;
@@ -1202,7 +1202,7 @@ RhiTexture rd__present_scene_texture(RhiCommandList cl)
     RdTargetRec *sc = rd__target_rec(s_ps.debt.scene);
     rd__transition(cl, sc->color, &sc->colorState, RHI_STATE_SHADER_READ);
     if (s_ps.debt.fold && s_ps.debt.late[3] != 0u) {
-        rd__transition(cl, sc->depth, &sc->depthState, RHI_STATE_DEPTH_READ); /* the late fill's */
+        rd__transition(cl, sc->depth, &sc->depthState, RHI_STATE_DEPTH_READ); /* the end fill's */
     }
     return sc->color;
 }
@@ -1211,7 +1211,7 @@ RhiBindGroup rd__present_scene_group(RhiTexture color, RhiSampler s)
 {
     const RdTargetRec *sc = rd__target_rec(s_ps.debt.scene);
     if (s_ps.debt.fold && s_ps.debt.late[3] != 0u && sc && sc->depth.id) {
-        return rd__crack_late_group(color, s, sc->depth); /* t2 SCENE's depth */
+        return rd__crack_end_group(color, s, sc->depth); /* t2 SCENE's depth */
     }
     return rd__tex_group(color, s);
 }

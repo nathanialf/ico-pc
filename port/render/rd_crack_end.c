@@ -1,5 +1,5 @@
-/* rd_crack_late.c: the late crack fill (rd_crack_late.h; docs/port/RENDER_POST.md
- * "The late crack fill").  The fill's own side is rd_crack_fill.c (the words,
+/* rd_crack_end.c: the crack fill at the end (rd_crack_end.h; docs/port/RENDER_POST.md
+ * "The crack fill at the end").  The fill's own side is rd_crack_fill.c (the words,
  * the owed fill drawn after all), the debt's rd_present_scene.c, the shader
  * blit_straight.hlsl blit_fold_ps.
  *
@@ -9,48 +9,48 @@
  * covered: runs of every length up to the reach and past it, as CRACKTAP's
  * test makes them) filled at the reaches 1x1, 2x2, 3x2 and 3x3 by today's
  * fill (crack_fill_ps with COPY, the full path: every texel the crack's end
- * or its own) and by blit_fold_ps with the late fill and the identity g (the
+ * or its own) and by blit_fold_ps with the end fill and the identity g (the
  * tint 0x80, MODULATE with TCC: (t 128) >> 7 = t) twice, the full path and
- * EARLY.  Every byte of both late arms must equal today's fill, and today's
+ * EARLY.  Every byte of both end arms must equal today's fill, and today's
  * fill must have changed some texel (the input has cracks); a difference
- * keeps the late fill off for the session, the first differing texel in the
- * log.  The sabotage gives the late arms a reach of 0 (no crack found). */
+ * keeps the end fill off for the session, the first differing texel in the
+ * log.  The sabotage gives the end arms a reach of 0 (no crack found). */
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
-#include "rd_crack_late.h"
+#include "rd_crack_end.h"
 #include "rd_present_fold.h"
 #include "rd_replay.h"
 #include "shader_consts.h"
 
 /* the build's default: on in a release candidate, off in a release */
 #if defined(ICO_RC_TOOLS) && ICO_RC_TOOLS
-#define RD_CRACK_LATE_DEFAULT 1
+#define RD_CRACK_END_DEFAULT 1
 #else
-#define RD_CRACK_LATE_DEFAULT 0
+#define RD_CRACK_END_DEFAULT 0
 #endif
 
 /* crack_fill_ps's mode bits (rd_crack_fill.c CRACK_MODE_*) */
 #define LT_MODE_COPY 1u
 #define LT_MODE_EARLY 4u
 
-static const char *const kWhy[RD_CL_WHY_COUNT] = {
-    [RD_CL_WHY_NONE] = "none",
-    [RD_CL_WHY_OFF] = "the switch off",
-    [RD_CL_WHY_TEST] = "its self-test not passed",
-    [RD_CL_WHY_FOLD] = "the present fold not wanted (off, or its self-test refused)",
-    [RD_CL_WHY_PREV] = "the replay before did not fold its reduction without strips",
-    [RD_CL_WHY_STRIPS] = "the open border's strips",
-    [RD_CL_WHY_KEPT] = "the reduction drawn (the owed fill drawn before it)",
-    [RD_CL_WHY_NOFOLD] = ("the reduction read through the present from SCENE without the fold "
+static const char *const kWhy[RD_CE_WHY_COUNT] = {
+    [RD_CE_WHY_NONE] = "none",
+    [RD_CE_WHY_OFF] = "the switch off",
+    [RD_CE_WHY_TEST] = "its self-test not passed",
+    [RD_CE_WHY_FOLD] = "the present fold not wanted (off, or its self-test refused)",
+    [RD_CE_WHY_PREV] = "the replay before did not fold its reduction without strips",
+    [RD_CE_WHY_STRIPS] = "the open border's strips",
+    [RD_CE_WHY_KEPT] = "the reduction drawn (the owed fill drawn before it)",
+    [RD_CE_WHY_NOFOLD] = ("the reduction read through the present from SCENE without the fold "
                           "(the owed fill drawn before it)"),
-    [RD_CL_WHY_END] = "no reduction before the walk's end (the owed fill drawn there)",
+    [RD_CE_WHY_END] = "no reduction before the walk's end (the owed fill drawn there)",
 };
 
-const char *rd__crack_late_why_text(int why)
+const char *rd__crack_end_why_text(int why)
 {
-    return why >= 0 && why < RD_CL_WHY_COUNT ? kWhy[why] : "?";
+    return why >= 0 && why < RD_CE_WHY_COUNT ? kWhy[why] : "?";
 }
 
 static int s_force = -1;
@@ -76,24 +76,25 @@ static struct {
     int first;
 } s_win;
 
-int rd__crack_late_mode(void)
+int rd__crack_end_mode(void)
 {
     static int mode = -1;
     if (mode < 0) {
-        const char *e = getenv("ICO_RD_CRACK_LATE");
+        const char *e = getenv("ICO_RD_CRACK_END");
         const bool set = e && ((e[0] == '0' || e[0] == '1') && e[1] == '\0');
         const bool sab = e && strcmp(e, "sabotage") == 0;
-        mode = sab ? 2 : set ? e[0] - '0' : RD_CRACK_LATE_DEFAULT;
-        rd__log("crack fill: late: %s%s: where the present fold takes the reduction, the crack "
-                "fill's test is made in the fold's read of SCENE and the fill's own pass is not "
-                "drawn (a crack takes its neighbour as the frame ends), behind its self-test "
-                "(docs/port/RENDER_POST.md)",
-                mode == 2   ? "sabotage"
-                : mode == 1 ? "on"
-                            : "off",
-                sab || set              ? " (ICO_RD_CRACK_LATE)"
-                : RD_CRACK_LATE_DEFAULT ? " (the release candidate's default)"
-                                        : " (the release's default)");
+        mode = sab ? 2 : set ? e[0] - '0' : RD_CRACK_END_DEFAULT;
+        rd__log(
+            "crack fill at the end: %s%s: where the present fold takes the reduction, the crack "
+            "fill's test is made in the fold's read of SCENE and the fill's own pass is not "
+            "drawn (a crack takes its neighbour as the frame ends), behind its self-test "
+            "(docs/port/RENDER_POST.md)",
+            mode == 2   ? "sabotage"
+            : mode == 1 ? "on"
+                        : "off",
+            sab || set             ? " (ICO_RD_CRACK_END)"
+            : RD_CRACK_END_DEFAULT ? " (the release candidate's default)"
+                                   : " (the release's default)");
     }
     if (s_force >= 0) {
         return s_force == 0 ? 0 : mode == 2 ? 2 : 1;
@@ -101,48 +102,48 @@ int rd__crack_late_mode(void)
     return mode;
 }
 
-void rd__crack_late_force(int mode)
+void rd__crack_end_force(int mode)
 {
     s_force = mode < 0 ? -1 : (mode != 0);
 }
 
-/* why this replay would not owe the fill late (RD_CL_WHY_NONE: it would) */
+/* why this replay would not owe the fill at the end (RD_CE_WHY_NONE: it would) */
 static int expectWhy(void)
 {
-    if (rd__crack_late_mode() == 0) {
-        return RD_CL_WHY_OFF;
+    if (rd__crack_end_mode() == 0) {
+        return RD_CE_WHY_OFF;
     }
     if (s_test.state != 1) {
-        return RD_CL_WHY_TEST;
+        return RD_CE_WHY_TEST;
     }
     if (!rd__present_fold_wanted() || rd__present_fold_test_state() != 1) {
-        return RD_CL_WHY_FOLD;
+        return RD_CE_WHY_FOLD;
     }
     if (!s_owe.clean || s_owe.clean + 1u != g_rd.replayCounter) {
-        return RD_CL_WHY_PREV;
+        return RD_CE_WHY_PREV;
     }
-    return RD_CL_WHY_NONE;
+    return RD_CE_WHY_NONE;
 }
 
-bool rd__crack_late_expected(void)
+bool rd__crack_end_expected(void)
 {
-    return expectWhy() == RD_CL_WHY_NONE;
+    return expectWhy() == RD_CE_WHY_NONE;
 }
 
 static void refused(int why)
 {
-    if (!s_win.first && why != RD_CL_WHY_NONE) {
+    if (!s_win.first && why != RD_CE_WHY_NONE) {
         s_win.first = why;
     }
 }
 
-bool rd__crack_late_owe(bool resolved)
+bool rd__crack_end_owe(bool resolved)
 {
     s_fills++;
     s_win.fills++;
     const int why = expectWhy();
-    if (why != RD_CL_WHY_NONE) {
-        if (why != RD_CL_WHY_OFF) {
+    if (why != RD_CE_WHY_NONE) {
+        if (why != RD_CE_WHY_OFF) {
             refused(why);
         }
         return false;
@@ -152,7 +153,7 @@ bool rd__crack_late_owe(bool resolved)
     return true;
 }
 
-bool rd__crack_late_owed(bool *resolved)
+bool rd__crack_end_owed(bool *resolved)
 {
     if (s_owe.replay == 0 || s_owe.replay != g_rd.replayCounter) {
         return false;
@@ -163,7 +164,7 @@ bool rd__crack_late_owed(bool *resolved)
     return true;
 }
 
-void rd__crack_late_fold_seen(bool clean)
+void rd__crack_end_fold_seen(bool clean)
 {
     if (clean) {
         s_owe.clean = g_rd.replayCounter;
@@ -172,34 +173,34 @@ void rd__crack_late_fold_seen(bool clean)
     }
 }
 
-bool rd__crack_late_take(struct Replay *r, const RdTargetRec *sc, const RdFoldStrips *st,
-                         uint32_t words[4])
+bool rd__crack_end_take(struct Replay *r, const RdTargetRec *sc, const RdFoldStrips *st,
+                        uint32_t words[4])
 {
     memset(words, 0, 4u * sizeof(words[0]));
     const bool strips = st->lcols != 0u || st->rfirst != 0xFFFFu;
-    rd__crack_late_fold_seen(!strips);
-    if (!rd__crack_late_owed(NULL)) {
+    rd__crack_end_fold_seen(!strips);
+    if (!rd__crack_end_owed(NULL)) {
         return false;
     }
     if (strips || !sc || !sc->depth.id || !sc->depthSampled) {
-        rd__crack_late_settle(r, RD_CL_WHY_STRIPS);
+        rd__crack_end_settle(r, RD_CE_WHY_STRIPS);
         return false;
     }
-    rd__crack_fill_late_words(sc, words);
+    rd__crack_fill_end_words(sc, words);
     s_owe.replay = 0;
     s_late++;
     s_win.late++;
-    g_rdPerf.crackLate = 1;
+    g_rdPerf.crackEnd = 1;
     return true;
 }
 
-void rd__crack_late_settle(struct Replay *r, int why)
+void rd__crack_end_settle(struct Replay *r, int why)
 {
-    if (why != RD_CL_WHY_END) {
-        rd__crack_late_fold_seen(false);
+    if (why != RD_CE_WHY_END) {
+        rd__crack_end_fold_seen(false);
     }
     bool resolved = false;
-    if (!rd__crack_late_owed(&resolved)) {
+    if (!rd__crack_end_owed(&resolved)) {
         return;
     }
     s_owe.replay = 0;
@@ -207,14 +208,15 @@ void rd__crack_late_settle(struct Replay *r, int why)
     static uint32_t seen;
     seen++;
     if (seen <= 8u || seen % 100u == 0u) {
-        rd__log("crack fill: late: the owed fill drawn in its own pass after all: %s (the first "
-                "8, then every 100th: %u so far)",
-                kWhy[why], seen);
+        rd__log(
+            "crack fill at the end: the owed fill drawn in its own pass after all: %s (the first "
+            "8, then every 100th: %u so far)",
+            kWhy[why], seen);
     }
     rd__crack_fill_mopup(r, resolved);
 }
 
-RhiBindGroup rd__crack_late_group(RhiTexture color, RhiSampler s, RhiTexture depth)
+RhiBindGroup rd__crack_end_group(RhiTexture color, RhiSampler s, RhiTexture depth)
 {
     RhiBinding b[3];
     memset(b, 0, sizeof(b));
@@ -232,26 +234,27 @@ RhiBindGroup rd__crack_late_group(RhiTexture color, RhiSampler s, RhiTexture dep
     return rd__replay_bind_group(g_rd.layoutTex, b, 3);
 }
 
-void rd__crack_late_counts(uint64_t *fills, uint64_t *late)
+void rd__crack_end_counts(uint64_t *fills, uint64_t *late)
 {
     *fills = s_fills;
     *late = s_late;
 }
 
-int rd__crack_late_test_state(void)
+int rd__crack_end_test_state(void)
 {
     return s_test.state;
 }
 
-void rd__crack_late_line(char *out, size_t size)
+void rd__crack_end_line(char *out, size_t size)
 {
-    snprintf(out, size,
-             "crack fill: late: %u of %u replays with a fill took it in the present fold's read "
-             "of SCENE; first refusal: %s (self-test %s)",
-             s_win.late, s_win.fills, s_win.first ? kWhy[s_win.first] : "none",
-             s_test.state == 1   ? "passed"
-             : s_test.state == 2 ? "refused"
-                                 : "not run");
+    snprintf(
+        out, size,
+        "crack fill at the end: %u of %u replays with a fill took it in the present fold's read "
+        "of SCENE; first refusal: %s (self-test %s)",
+        s_win.late, s_win.fills, s_win.first ? kWhy[s_win.first] : "none",
+        s_test.state == 1   ? "passed"
+        : s_test.state == 2 ? "refused"
+                            : "not run");
     memset(&s_win, 0, sizeof(s_win));
 }
 
@@ -260,7 +263,7 @@ void rd__crack_late_line(char *out, size_t size)
 #define LT_W 96u
 #define LT_H 64u
 #define LT_REACHES 4u
-#define LT_ARMS 3 /* today's fill, the late fill's full path, its EARLY */
+#define LT_ARMS 3 /* today's fill, the end fill's full path, its EARLY */
 
 static uint8_t ltLevel(uint32_t x, uint32_t y, uint32_t ch)
 {
@@ -316,7 +319,7 @@ static void ltArm(RhiCommandList cl, int a, RhiPipeline pipe, const RdPipeKeyInt
             cb.mode[0] = LT_MODE_COPY;
         } else {
             /* blit_fold_ps: the block its viewport (x = floor(uv W)), the
-             * identity g, no strips, no offset, the late fill's words */
+             * identity g, no strips, no offset, the end fill's words */
             const RhiViewport vp = {(float)(r * LT_W), 0.0f, (float)LT_W, (float)LT_H, 0.0f, 1.0f};
             rhi_cmd_set_viewport(cl, &vp);
             for (int i = 0; i < 4; i++) {
@@ -333,7 +336,7 @@ static void ltArm(RhiCommandList cl, int a, RhiPipeline pipe, const RdPipeKeyInt
             cb.blend[0] = sabotage ? 0u : kReach[r][0];
             cb.blend[1] = sabotage ? 0u : kReach[r][1];
             memcpy(&cb.blend[2], &share, sizeof(share));
-            cb.blend[3] = RD_CRACK_LATE_ON | (a == 2 ? LT_MODE_EARLY : 0u);
+            cb.blend[3] = RD_CRACK_END_ON | (a == 2 ? LT_MODE_EARLY : 0u);
         }
         rhi_cmd_set_scissor(cl, &blk);
         rd__bind_uniform(cl, 1, rd__draw_group(&cb));
@@ -437,8 +440,8 @@ static const char *ltJudge(uint8_t *back[LT_ARMS], const uint32_t rp[LT_ARMS], c
                 const uint8_t *l = back[a] + (size_t)y * rp[a] + x * 4u;
                 if (memcmp(t, l, 4) != 0) {
                     snprintf(out, size,
-                             "the late fill%s differs from today's at texel (%u, %u) of reach "
-                             "%ux%u: today's %02x %02x %02x %02x, the late %02x %02x %02x %02x "
+                             "the end fill%s differs from today's at texel (%u, %u) of reach "
+                             "%ux%u: today's %02x %02x %02x %02x, the end's %02x %02x %02x %02x "
                              "(the input %02x %02x %02x %02x; %u texels filled)",
                              a == 2 ? " (EARLY)" : "", x % LT_W, y, kReach[x / LT_W][0],
                              kReach[x / LT_W][1], t[0], t[1], t[2], t[3], l[0], l[1], l[2], l[3],
@@ -455,7 +458,7 @@ static const char *ltJudge(uint8_t *back[LT_ARMS], const uint32_t rp[LT_ARMS], c
 
 static void ltSelftest(void)
 {
-    const bool sabotage = rd__crack_late_mode() == 2;
+    const bool sabotage = rd__crack_end_mode() == 2;
     const RhiFormat fmt = RHI_FMT_RGBA8_UNORM;
     const uint32_t usage = RHI_TEX_RENDER_TARGET | RHI_TEX_SAMPLED | RHI_TEX_COPY_SRC |
                            RHI_TEX_COPY_DST | rd__dst_target_usage(fmt, NULL);
@@ -465,17 +468,17 @@ static void ltSelftest(void)
     const uint64_t cBytes = (uint64_t)cPitch * LT_H;
     const uint32_t tw = LT_W * LT_REACHES;
     RhiTexture col = rhi_create_texture(
-        &(RhiTextureDesc){LT_W, LT_H, 1, fmt, usage, "rd crack late test colour", 0});
+        &(RhiTextureDesc){LT_W, LT_H, 1, fmt, usage, "rd crack end test colour", 0});
     RhiTexture dep = rhi_create_texture(&(RhiTextureDesc){LT_W, LT_H, 1, RHI_FMT_RGBA16F,
                                                           RHI_TEX_SAMPLED | RHI_TEX_COPY_DST,
-                                                          "rd crack late test depth", 0});
+                                                          "rd crack end test depth", 0});
     RhiTexture dst[LT_ARMS];
     for (int a = 0; a < LT_ARMS; a++) {
         dst[a] =
-            rhi_create_texture(&(RhiTextureDesc){tw, LT_H, 1, fmt, usage, "rd crack late test", 0});
+            rhi_create_texture(&(RhiTextureDesc){tw, LT_H, 1, fmt, usage, "rd crack end test", 0});
     }
     RhiBuffer up = rhi_create_buffer(&(RhiBufferDesc){
-        cBytes + (uint64_t)zPitch * LT_H, RHI_BUF_COPY_SRC, RHI_MEM_UPLOAD, "rd crack late test"});
+        cBytes + (uint64_t)zPitch * LT_H, RHI_BUF_COPY_SRC, RHI_MEM_UPLOAD, "rd crack end test"});
     uint8_t *m = up.id ? (uint8_t *)rhi_map_buffer(up) : NULL;
     const size_t backSize = (size_t)(tw * 4u + 1024u) * LT_H + 4096u;
     uint8_t *back[LT_ARMS] = {(uint8_t *)malloc(backSize), (uint8_t *)malloc(backSize),
@@ -528,26 +531,27 @@ static void ltSelftest(void)
     if (why) {
         s_test.state = 2;
         snprintf(s_test.text, sizeof(s_test.text), "%s", why);
-        rd__log("crack fill: late: off for this session: the self-test refused: %s", why);
+        rd__log("crack fill at the end: off for this session: the self-test refused: %s", why);
         return;
     }
     s_test.state = 1;
-    rd__log("crack fill: late: self-test passed (%ux%u texels at reaches 1x1, 2x2, 3x2 and 3x3, "
-            "%s texels filled: the late fill's full path and EARLY the same bytes as today's "
-            "fill, every other texel its own)",
-            LT_W, LT_H, text);
+    rd__log(
+        "crack fill at the end: self-test passed (%ux%u texels at reaches 1x1, 2x2, 3x2 and 3x3, "
+        "%s texels filled: the end fill's full path and EARLY the same bytes as today's "
+        "fill, every other texel its own)",
+        LT_W, LT_H, text);
 }
 
-void rd__crack_late_due(void)
+void rd__crack_end_due(void)
 {
-    if (s_test.state != 0 || rd__crack_late_mode() == 0) {
+    if (s_test.state != 0 || rd__crack_end_mode() == 0) {
         return;
     }
     if (!g_rd.inited || !g_rd.hasDevice || !g_rd.fs[RD_FS_CRACK_FILL].id ||
         !g_rd.fs[RD_FS_BLIT_FOLD].id) {
         s_test.state = 2;
         snprintf(s_test.text, sizeof(s_test.text), "no device or no shaders");
-        rd__log("crack fill: late: off for this session: no device, or no crack_fill_ps or "
+        rd__log("crack fill at the end: off for this session: no device, or no crack_fill_ps or "
                 "blit_fold_ps");
         return;
     }

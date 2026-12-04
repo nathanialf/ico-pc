@@ -326,7 +326,7 @@ typedef struct IcoBenchSample {
     uint32_t passes, draws, tris;
     uint16_t plan, noVolume, emptyComposites, merged, crackFills, presentScene;
     uint16_t presentFold; /* the present fold taken (RdPerfRecord presentFoldTaken) */
-    uint16_t crackLate;   /* the crack fill taken in the fold's read (RdPerfRecord crackLate) */
+    uint16_t crackEnd;    /* the crack fill taken in the fold's read (RdPerfRecord crackEnd) */
     uint8_t gpuValid;
     uint8_t excluded; /* a pipeline made in it, or not presented: left out */
     /* the check counters (RdPerfRecord): the attachments' bytes loaded and

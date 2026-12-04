@@ -81,7 +81,7 @@
 #include <string.h>
 
 #include "rd_alpha_drop.h" /* the composites' alpha passes: its scan */
-#include "rd_crack_late.h" /* the late crack fill: SCENE's depth read at the present */
+#include "rd_crack_end.h"  /* the crack fill at the end: SCENE's depth read at the present */
 #include "rd_zero_cut.h"   /* lists 4-6's zero work: its scan */
 #include "rd_fog_early.h"  /* the fog's depth copy: its scan */
 #include "rd_lamps.h"
@@ -486,8 +486,8 @@ void rd__store_plan_scan(const RdFrame *f, int keep)
     if (plan) {
         /* the present reads SCENE's depth, or the upscale point does after
          * the lists (rd_upscale.h: the temporal upscaler's depth input), or
-         * the present fold's read takes the crack fill (rd_crack_late.h) */
-        s_plan.effects = fxDepth || rd__upscale_point_on() || rd__crack_late_expected();
+         * the present fold's read takes the crack fill (rd_crack_end.h) */
+        s_plan.effects = fxDepth || rd__upscale_point_on() || rd__crack_end_expected();
     }
     if (plan && g_rd.settings.effectsDepth) {
         /* once a run each way: the setting is on by default, and reads

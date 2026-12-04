@@ -148,7 +148,7 @@
 #include <string.h>
 
 #include "rd_bench.h"          /* the bench's switch below */
-#include "rd_crack_late.h"     /* the fill made in the present fold's read (rd__crack_late_owe) */
+#include "rd_crack_end.h"      /* the fill made in the present fold's read (rd__crack_end_owe) */
 #include "rd_crack_straight.h" /* the inside by straight-line entries (fullscreenAt) */
 #include "rd_floor.h"          /* the floor rows' quiet switch */
 #include "rd_fog_one.h"        /* the fill in the fog's pass (rd__crack_fill_at_fog) */
@@ -1269,9 +1269,9 @@ void rd__crack_fill(Replay *r, RdTargetRec *tc, const RdTargetRec *tz, int msaa)
         skip(SKIP_DEPTH, tc);
         return;
     }
-    /* owed to the present fold's read of SCENE (rd_crack_late.h): not
+    /* owed to the present fold's read of SCENE (rd_crack_end.h): not
      * armed, its own pass not drawn unless the reduction does not take it */
-    if (rd__crack_late_owe(msaa == RD_CRACK_MSAA_RESOLVED)) {
+    if (rd__crack_end_owe(msaa == RD_CRACK_MSAA_RESOLVED)) {
         return;
     }
     armNow(msaa == RD_CRACK_MSAA_RESOLVED);
@@ -1296,7 +1296,7 @@ void rd__crack_fill_mopup(Replay *r, bool resolved)
     rd__crack_fill_late(r, false);
 }
 
-void rd__crack_fill_late_words(const RdTargetRec *tc, uint32_t words[4])
+void rd__crack_fill_end_words(const RdTargetRec *tc, uint32_t words[4])
 {
     /* blit_fold_ps's g_blend: the fill's reach and share (fullscreenAt's
      * g_param), EARLY where the fill's own draw would take it (tapMode:
@@ -1305,8 +1305,8 @@ void rd__crack_fill_late_words(const RdTargetRec *tc, uint32_t words[4])
     words[0] = s_benchNoTaps ? 0u : rd__crack_fill_reach(tc->sx);
     words[1] = s_benchNoTaps ? 0u : rd__crack_fill_reach(tc->sy);
     memcpy(&words[2], &share, sizeof(share));
-    words[3] = RD_CRACK_LATE_ON |
-               (tap2On() && !s_benchEarlyOff && !s_tap.earlyBad ? CRACK_MODE_EARLY : 0u);
+    words[3] =
+        RD_CRACK_END_ON | (tap2On() && !s_benchEarlyOff && !s_tap.earlyBad ? CRACK_MODE_EARLY : 0u);
     s_cf.sx = tc->sx;
     s_cf.sy = tc->sy;
     s_cf.rx = words[0];
@@ -1396,10 +1396,10 @@ void rd__crack_fill_late(Replay *r, bool msaaOpen)
     const RdFrame *atF = s_at.f;
     const RdCmd *atC = s_at.c;
     s_at.list = -1;
-    if (!s_late.armed && !msaaOpen && rd__crack_late_owed(NULL)) {
+    if (!s_late.armed && !msaaOpen && rd__crack_end_owed(NULL)) {
         /* owed to the present fold's read, and no reduction took it: drawn
-         * here (rd_crack_late.c arms it and comes back) */
-        rd__crack_late_settle(r, RD_CL_WHY_END);
+         * here (rd_crack_end.c arms it and comes back) */
+        rd__crack_end_settle(r, RD_CE_WHY_END);
         return;
     }
     if (rd__crack_fill11_pending()) {

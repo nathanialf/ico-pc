@@ -8,7 +8,7 @@
 #include <string.h>
 
 #include "rd_present_fold.h"
-#include "rd_crack_late.h"
+#include "rd_crack_end.h"
 #include "shader_consts.h"
 
 /* the build's default: on in a release candidate, off in a release */
@@ -106,7 +106,7 @@ int rd__present_fold_test_state(void)
 
 void rd__present_fold_due(void)
 {
-    rd__crack_late_due(); /* the late crack fill's self-test, once (rd_crack_late.h) */
+    rd__crack_end_due(); /* the crack fill at the end's self-test, once (rd_crack_end.h) */
     if (!s_test.asked) {
         return;
     }
