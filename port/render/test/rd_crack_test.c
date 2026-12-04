@@ -149,7 +149,8 @@ enum {
     AFTER_HELDGLOW,
     AFTER_DEFER,
     AFTER_FILL11,
-    AFTER_FILL11Z
+    AFTER_FILL11Z,
+    AFTER_CARRY
 };
 
 static int s_after;
@@ -233,9 +234,47 @@ static void blurSprite(RdPostKind kind, uint32_t w, uint32_t h, const uint8_t rg
  * GEQUAL, Z write off.  aura (list 8): WORK0 filled with one colour by a
  * sprite, then pasteFeedBackAreaToFB: WORK0 over SCENE, MODULATE, RGBAQ
  * 64, 64, 64, 128, (Cs - Cd) * As + Cd, Z ALWAYS, Z write off */
+/* carry (list 6): WORK3 cleared after the fog, its clear pending at the
+ * fill's place (the start of list 7); list 8: an untextured sprite over
+ * WORK3's left half, the first draw on it (stage 40's AURA_WORK clear
+ * before the fill, then the aura's own draw into it) */
+static const uint8_t kCarryClear[4] = {0x21, 0x43, 0x65, 0x70};
+
+static void recordCarry(void)
+{
+    static const uint8_t kInk[4] = {200, 120, 40, 0x80};
+    const RdTarget work3 = rd_target(RD_TARGET_WORK3);
+    rd_select_list(6);
+    rd_set_target(work3, (RdTarget){0}, 256, 128, 0);
+    rd_clear_target(work3, kCarryClear, 0, 0);
+    rd_select_list(8);
+    rd_set_target(work3, (RdTarget){0}, 256, 128, 0);
+    rd_texture_off();
+    rd_abe(0);
+    rd_pabe(0);
+    rd_fba(0);
+    rd_z_write(0);
+    rd_gouraud(0);
+    rd_test_gs(RD_TEST_Z_ALWAYS);
+    RdScreenVtx v[2];
+    memset(v, 0, sizeof(v));
+    v[0].x = (2048 - 128) * 16;
+    v[0].y = (2048 - 64) * 16;
+    v[1].x = 2048 * 16;
+    v[1].y = (2048 + 64) * 16;
+    v[0].q = v[1].q = 1.0f;
+    memcpy(v[0].rgba, kInk, 4);
+    memcpy(v[1].rgba, kInk, 4);
+    rd_screen_prims(RD_PRIM_SPRITES, v, 2, RD_SPACE_WORLD, 1, 0);
+}
+
 static void recordAfter(RdTarget scene)
 {
     static const uint8_t kNone[4] = {0, 0, 0, 0}, kMark[4] = {0, 0, 0, 192};
+    if (s_after == AFTER_CARRY) {
+        recordCarry();
+        return;
+    }
     static const uint8_t kFeed[4] = {90, 160, 30, 0x20}, kPaste[4] = {64, 64, 64, 128};
     /* the sprites' state recorded in their own list, as staticBlur.c sets
      * it: lists 7 and 8 open with state of their own (this frame's dump:
@@ -871,12 +910,92 @@ static void checkWork(const Picture *on, uint32_t rx, uint32_t ry)
     free(a.px), free(a.z), free(b.px), free(b.z), free(g.px), free(g.z);
 }
 
+/* WORK3's bytes (malloc'd), its size */
+static uint8_t *readWork3(uint32_t *w, uint32_t *h)
+{
+    const RdTargetRec *t = rd__target_rec(rd_target(RD_TARGET_WORK3).id);
+    const size_t n = t ? (size_t)t->tw * t->th * 4u : 0u;
+    uint8_t *px = n ? malloc(n) : NULL;
+    if (px && !rd__read_target(rd_target(RD_TARGET_WORK3), px, n, w, h)) {
+        free(px);
+        px = NULL;
+    }
+    return px;
+}
+
+/* carry: the clear of WORK3 pending at the fill kept pending across the
+ * fill's swap and its passes (rd_late_pass.h rd__crack_fill_swapping) and
+ * taken as the load op of list 8's pass on WORK3, with the clear carry on
+ * (rd_pass_cut.c 1, forced: the tile-based classes' default): the frame with
+ * the swap forced on against the swap forced off (the fill's snapshot copied:
+ * takeSnap ends the pass with endPass, which records the clear as a pass of
+ * its own), both with the carry on.  The swap carries the clear (one clear
+ * carried, none without the swap) and draws one render pass fewer; SCENE's
+ * colour and depth and WORK3's bytes the same; WORK3's right half the
+ * clear's colour.  Then the swap on with the carry off: the clear's own pass
+ * again (no clear carried), the same bytes. */
+static void checkCarry(void)
+{
+    Picture a, b, c;
+    memset(&a, 0, sizeof(a));
+    memset(&b, 0, sizeof(b));
+    memset(&c, 0, sizeof(c));
+    uint64_t pa = 0, pb = 0, pc = 0;
+    uint32_t wa = 0, ha = 0, wb = 0, hb = 0, wc = 0, hc = 0;
+    rd__pass_cut_force(RD_CUT_CARRY, 1);
+    const bool okA = workReplay(1, -1, false, &a, &pa);
+    const uint32_t carriedA = g_rdPerf.clearsCarried;
+    uint8_t *w3a = readWork3(&wa, &ha);
+    const bool okB = workReplay(0, -1, false, &b, &pb);
+    const uint32_t carriedB = g_rdPerf.clearsCarried;
+    uint8_t *w3b = readWork3(&wb, &hb);
+    rd__pass_cut_force(RD_CUT_CARRY, 0);
+    const bool okC = workReplay(1, -1, false, &c, &pc);
+    const uint32_t carriedC = g_rdPerf.clearsCarried;
+    uint8_t *w3c = readWork3(&wc, &hc);
+    rd__pass_cut_force(RD_CUT_CARRY, -1);
+    const bool ok = okA && okB && okC && w3a && w3b && w3c && wa == wb && ha == hb && wa == wc &&
+                    ha == hc && a.w == b.w && a.h == b.h && a.w == c.w && a.h == c.h;
+    CHECK(ok, "the carry's readbacks");
+    if (ok) {
+        size_t dPx, dZ, cPx, cZ;
+        workDiff(&a, &b, &dPx, &dZ);
+        workDiff(&a, &c, &cPx, &cZ);
+        const size_t n = (size_t)wa * ha * 4u;
+        const bool sameB = memcmp(w3a, w3b, n) == 0, sameC = memcmp(w3a, w3c, n) == 0;
+        const uint8_t *right = &w3a[((size_t)(ha / 2) * wa + wa - 2) * 4];
+        printf("  carry: the swap on %u clears carried, %u render passes, %u swaps; the swap off "
+               "%u, %u, %u; the swap on, the carry off %u, %u; SCENE %zu colours and %zu depths "
+               "differ (the carry off %zu, %zu), WORK3 %s (%s), its right half "
+               "%02x%02x%02x%02x\n",
+               carriedA, a.passes, a.swaps, carriedB, b.passes, b.swaps, carriedC, c.passes, dPx,
+               dZ, cPx, cZ, sameB ? "the same" : "differs", sameC ? "the same" : "differs",
+               right[0], right[1], right[2], right[3]);
+        CHECK(a.swaps == 1 && b.swaps == 0 && c.swaps == 1, "swaps %u, %u, %u (1, 0, 1 expected)",
+              a.swaps, b.swaps, c.swaps);
+        CHECK(carriedA == carriedB + 1u && carriedC == 0,
+              "clears carried %u with the swap, %u without, %u with the carry off (one more with "
+              "the swap, none with the carry off expected)",
+              carriedA, carriedB, carriedC);
+        CHECK(a.passes + 1u == b.passes && a.passes + 1u == c.passes,
+              "render passes %u with the swap and the carry, %u without the swap, %u with the "
+              "carry off: one fewer expected",
+              a.passes, b.passes, c.passes);
+        CHECK(dPx == 0 && dZ == 0 && cPx == 0 && cZ == 0 && sameB && sameC,
+              "the bytes differ with the clear carried across the fill");
+        CHECK(memcmp(right, kCarryClear, 4) == 0, "WORK3's right half is not the clear's colour");
+    }
+    free(w3a), free(w3b), free(w3c);
+    free(a.px), free(a.z), free(b.px), free(b.z), free(c.px), free(c.z);
+}
+
 int main(int argc, char **argv)
 {
     printf("rd_crack_test\n");
     if (argc < 2) {
-        printf("usage: rd_crack_test 2|4|1|frac|original "
-               "[msaa|backdrop|fold|glow|aura|held|heldglow|defer|join|fill11 [area]|fill11z]\n");
+        printf(
+            "usage: rd_crack_test 2|4|1|frac|original "
+            "[msaa|backdrop|fold|glow|aura|held|heldglow|defer|join|fill11 [area]|fill11z|carry]\n");
         return 2;
     }
     const bool original = strcmp(argv[1], "original") == 0;
@@ -892,6 +1011,7 @@ int main(int argc, char **argv)
               : argc > 2 && strcmp(argv[2], "join") == 0     ? AFTER_JOIN
               : argc > 2 && strcmp(argv[2], "fill11") == 0   ? AFTER_FILL11
               : argc > 2 && strcmp(argv[2], "fill11z") == 0  ? AFTER_FILL11Z
+              : argc > 2 && strcmp(argv[2], "carry") == 0    ? AFTER_CARRY
                                                              : AFTER_NONE;
     s_f11Want = s_after == AFTER_FILL11Z                               ? F11_LATER
                 : argc > 3 && fill11() && strcmp(argv[3], "area") == 0 ? F11_AREA
@@ -1197,10 +1317,17 @@ int main(int argc, char **argv)
     } else if (fill11()) {
         CHECK(active, "the filler does not draw here");
         checkFill11(&on);
+    } else if (s_after == AFTER_CARRY) {
+        CHECK(active, "the filler does not draw here");
+        if (active) {
+            CHECK(rd__crack_swap_selftest() && rd__crack_swap_test() == 1,
+                  "the swap's self-test: %d (1 passed)", rd__crack_swap_test());
+            checkCarry();
+        }
     } else if (s_after != AFTER_NONE) {
         checkPlace(&on, c0, c1, active);
     }
-    if (active && !msaa) {
+    if (active && !msaa && s_after != AFTER_CARRY) {
         checkWork(&on, rx, ry);
     }
     if (msaa) {

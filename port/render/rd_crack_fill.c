@@ -1737,6 +1737,11 @@ void rd__crack_fill_flush_held(Replay *r, int why)
     rd__crack_fill_late(r, false);
 }
 
+bool rd__crack_fill_swapping(void)
+{
+    return s_swap.swapping;
+}
+
 void rd__crack_fill_snap(Replay *r, const RdTargetRec *tc)
 {
     if (s_swap.swapping) {

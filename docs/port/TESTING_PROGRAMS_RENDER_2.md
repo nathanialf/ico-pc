@@ -126,6 +126,12 @@ tests, from `rd_store_plan_test.c` to `rd_glow_light_ab.cmake`. The entries read
   none early, no fill pass of its own; against the late pass off (`rd__late_pass_force(0)`) SCENE's
   colour and depth byte for byte, one render pass fewer, the crack filled and each copy the repeat
   laid of it the filled texel's bytes; the main checks leave out the repeat's outer columns.
+- `rd_crack_carry` (`rd_crack_test 2 carry`, `ICO_VK_FAKE_LIMITS=moltenvk`; `rd_late_pass.cmake`):
+  a clear of WORK3 after the fog (list 6), pending when the crack fill swaps SCENE, and a sprite
+  over WORK3's left half (list 8); the clear carry forced on: the swap on against the swap off (the
+  snapshot copied, the clear recorded at `takeSnap`'s `endPass`) and against the swap on with the
+  carry off: one clear carried and one render pass fewer with the swap and the carry, SCENE's
+  colour and depth and WORK3 byte for byte, WORK3's right half the clear's colour.
 - `rd_crack_heldglow` (`rd_crack_test 2 heldglow`, the same fakes): `rd_crack_held`'s frame with a
   sprite into WORK2 under a Z GEQUAL test of SCENE's depth after the mask (a lamp's stand-in, no Z
   write) and the glow's paste (WORK0 added over SCENE, Cs * FIX + Cd at FIX 128, the fx plan's

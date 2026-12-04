@@ -180,6 +180,15 @@ struct Replay;
 struct DrawSetup;
 void rd__crack_fill_flush_held(struct Replay *r, int why);
 void rd__crack_fill_snap(struct Replay *r, const RdTargetRec *tc);
+/* rd_crack_fill.c: inside the fill's own swap of SCENE (fillTakeSwap).
+ * rd_replay.c blurSwapTarget then ends the open pass with endPassFor, so a
+ * clear pending on another target (the aura's AURA_WORK clear before the
+ * fill, stage 40) stays pending across the fill's passes and becomes the
+ * load op of its target's next pass (the clear carry, rd_pass_cut.c 1):
+ * the fill and its count are passes begun and ended there with the RHI,
+ * which read SCENE's snapshot and depth and write SCENE's colour and the
+ * count's texture alone, never the pending clear's target */
+bool rd__crack_fill_swapping(void);
 
 /* RD_LATE_JOIN.  rd__late_pass_cmd (rd_crack_fill.c rd__crack_fill_at,
  * before every command the walk replays): the command walked now.

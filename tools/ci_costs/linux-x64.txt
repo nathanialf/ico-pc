@@ -446,6 +446,7 @@ rd_crack_backdrop_frac_gl 3.04
 rd_crack_backdrop_gl 3.19
 rd_crack_buffer 2.08
 rd_crack_buffer_gl 2.04
+rd_crack_carry 6.81  # estimate: rd_crack_held (rd_crack_test 2 carry, three replays of the same frame on the tile fakes; not run here)
 rd_crack_d24s8 2.48
 rd_crack_defer 5.72
 rd_crack_depth_copy 2.07

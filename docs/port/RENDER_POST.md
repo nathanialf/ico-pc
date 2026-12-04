@@ -2418,6 +2418,18 @@ MSAA epoch wanted, the exact blend, the whole-mask pipeline missing, `ICO_RD_CRA
 tests only, [TESTING.md](TESTING.md); no config key). What it saves where it swaps: the colour copy
 (about 9.7 MB read and as many written at 2364 x 1080) and the fill pass's colour load.
 
+A clear pending on another target at the swap stays pending (`rd_late_pass.h`
+`rd__crack_fill_swapping`): `blurSwapTarget` ends the open pass with `endPassFor` while the fill
+swaps, as the staticBlur swap and the fill's own pass do, so the aura's clear of `AURA_WORK`
+before the fill (stage 40's frames) is the load op of that target's next pass under the clear
+carry (`rd_pass_cut.c` 1) instead of a pass of its own drawn at the swap. The fill and its count
+are passes begun and ended there with the RHI that read SCENE's snapshot and depth and write
+SCENE's colour and the count's texture alone, never the pending clear's target, so the bytes are
+the same. With the copy (the swap refused) `takeSnap` still ends the pass with `endPass`, which
+records the clear. `rd_crack_carry` (`rd_crack_test 2 carry`) checks it: a clear of WORK3 pending
+at the fill, the frame with the swap against without it and with the carry off; one clear carried
+and one render pass fewer with the swap, every byte the same.
+
 The general shader's early leave (CRACKTAP): `crack_fill_ps` is drawn with `g_mode.x` bit 2
 (EARLY): a texel with no texel in front of it (`crack_front`) within h = (R + 1) / 2 on either side
 along each axis of reach R (h 1 at a reach of 1 or 2, 2 at 3; `crack_near`) is no crack at once.

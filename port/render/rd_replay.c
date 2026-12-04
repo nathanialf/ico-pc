@@ -4993,7 +4993,7 @@ static bool blurCoversTarget(const Replay *r, const RdTargetRec *tc, const RdPos
 static bool blurSwapTarget(Replay *r, RdTargetRec *tc)
 {
     rd__crack_fill_snap(r, tc);
-    endPass(r);
+    rd__crack_fill_swapping() ? endPassFor(r, tc->color.id) : endPass(r); /* rd_late_pass.h */
     if (!snapEnsure(tc)) {
         return false;
     }
