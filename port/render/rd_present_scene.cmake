@@ -58,6 +58,40 @@ if(ICO_RUN_TESTS AND TARGET rd_replay_tool AND Python3_FOUND)
     if(_ps_env)
         set_tests_properties(rd_present_scene_ab PROPERTIES ENVIRONMENT "${_ps_env}")
     endif()
+    # rd_present_fold_ab and rd_present_fold_sabotage
+    # (test/rd_present_fold_ab.cmake): the same fixtures replayed twice
+    # (--repeat 2: the fold's self-test asked, then run) with
+    # ICO_RD_PRESENT_FOLD=0 and =1 at the phone's and a desktop's exact
+    # width: the presented picture byte for byte, the fold taken with one
+    # pass fewer and less stored, some fixture with the open border's
+    # strips; the sabotage (=sabotage) refused by the self-test, nothing
+    # taken, the picture the off run's.  No device: SKIP (77).
+    file(MAKE_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/present_fold_ab")
+    file(MAKE_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/present_fold_sabotage")
+    add_test(NAME rd_present_fold_ab
+             COMMAND "${CMAKE_COMMAND}" -DTOOL=$<TARGET_FILE:rd_replay_tool>
+                     -DFIXTURE_TOOL=$<TARGET_FILE:rd_fixture_tool>
+                     "-DFIXTURES=${ICO_FIXTURE_DIR}" "-DFIXTURE_HELPERS=${ICO_FIXTURE_HELPERS}"
+                     "-DLIST=${ICO_FIXTURE_DIR}/lists/present_scene.txt"
+                     "-DOUT=${CMAKE_CURRENT_BINARY_DIR}/present_fold_ab" -DSABOTAGE=0
+                     -P "${CMAKE_CURRENT_SOURCE_DIR}/test/rd_present_fold_ab.cmake")
+    set_tests_properties(rd_present_fold_ab PROPERTIES SKIP_REGULAR_EXPRESSION "SKIP:"
+                         TIMEOUT 3600)
+    if(_ps_env)
+        set_tests_properties(rd_present_fold_ab PROPERTIES ENVIRONMENT "${_ps_env}")
+    endif()
+    add_test(NAME rd_present_fold_sabotage
+             COMMAND "${CMAKE_COMMAND}" -DTOOL=$<TARGET_FILE:rd_replay_tool>
+                     -DFIXTURE_TOOL=$<TARGET_FILE:rd_fixture_tool>
+                     "-DFIXTURES=${ICO_FIXTURE_DIR}" "-DFIXTURE_HELPERS=${ICO_FIXTURE_HELPERS}"
+                     "-DLIST=${ICO_FIXTURE_DIR}/lists/present_scene.txt"
+                     "-DOUT=${CMAKE_CURRENT_BINARY_DIR}/present_fold_sabotage" -DSABOTAGE=1
+                     -P "${CMAKE_CURRENT_SOURCE_DIR}/test/rd_present_fold_ab.cmake")
+    set_tests_properties(rd_present_fold_sabotage PROPERTIES SKIP_REGULAR_EXPRESSION "SKIP:"
+                         TIMEOUT 3600)
+    if(_ps_env)
+        set_tests_properties(rd_present_fold_sabotage PROPERTIES ENVIRONMENT "${_ps_env}")
+    endif()
     # rd_present_scene_edges (test/rd_present_scene_edges.cmake): the fixtures
     # of test/fixtures/lists/present_scene_edges.txt at the owner's Pixel's
     # setting of release candidate 25 (SCENE 2366x1080 into 2364x1080 at

@@ -915,6 +915,8 @@ rd_present_nodual 487.08
 rd_present_nodual_gl 1059.30
 rd_present_scene 0.43
 rd_present_scene_ab 2305.76
+rd_present_fold_ab 1072.45  # estimate: rd_present_scene_ab's 2305.76 x 20/43 (its 20 tool runs against that test's 43, not timed)
+rd_present_fold_sabotage 214.49  # estimate: rd_present_scene_ab's 2305.76 x 4/43 (its 4 tool runs against that test's 43, not timed)
 rd_present_scene_edges 58.34  # estimate: 24.36 x 2.39, the growth of this suite's rd_replay_tool tests measured in CI run 46977865974 (2026-12-02, baf676dc3) (not reached there)
 rd_present_storage 358.52
 rd_present_storage_gl 1018.96

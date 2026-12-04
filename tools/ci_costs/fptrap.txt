@@ -916,6 +916,8 @@ rd_present_nodual 201.11
 rd_present_nodual_gl 368.50
 rd_present_scene 0.12
 rd_present_scene_ab 853.32  # estimate: 424.9 s local (merge-wt_GLOWHOLD-20261116T005054Z.lvp.log) x 2.01
+rd_present_fold_ab 396.89  # estimate: rd_present_scene_ab's 853.32 x 20/43 (its 20 tool runs against that test's 43, not timed)
+rd_present_fold_sabotage 79.38  # estimate: rd_present_scene_ab's 853.32 x 4/43 (its 4 tool runs against that test's 43, not timed)
 rd_present_scene_edges 24.12  # estimate: 12 s local (PRERC2: four presents of two phone fixtures at 2364x1080, as rd_replay_tool_prerotate's phone runs) x 2.01
 rd_present_storage 210.78
 rd_present_storage_gl 411.52
