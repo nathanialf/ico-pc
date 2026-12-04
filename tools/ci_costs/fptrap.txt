@@ -297,7 +297,7 @@ options_kor 0.05
 options_ntsc 0.05
 pace_loop 1.06
 pace_policy 0.01
-pace_rate 1.15  # estimate: 0.92 here x 1.25, the phone cells' growth (0.73 s to 0.90 s local, the gcc build at -O2)
+pace_rate 1.95  # estimate: 1.15 x 1.70 (FIXROUND: the phone cells for four wakes and the sabotage, 0.93 s to 1.58 s local, the quickest of three, the gcc build at -O2)
 package_textures 1.96
 pad_glyphs 2.01
 pad_invert 0.01  # estimate: by hand (I237), 0.07 s local, CPU only: a few bindings steps, frames and pad reads
@@ -781,8 +781,8 @@ rd_native_gl 220.81
 rd_native_live_ab 482.40  # estimate: 240 s local (NATIVE, never run: two --live-check runs with the reference redraw and up to 13 bisect redraws at 2364x1080, two --bench 1 --bench-candidates runs as rd_bench_pic_ab's one dump) x 2.01
 rd_native_modes 360.18  # estimate: twenty-nine comparisons (three of them under GS state as shader data), two runs each with --pass-dump and --present (an in-between picture or a tick before first: a second replay; not run here)
 rd_native_proof 0.03
-rd_native_round 0.02  # estimate: 0.02 s standalone on the build host (BLENDROUND: a CPU unit test, the bounds' brute force over 181 x 181 texel pairs a pair of kinds)
-rd_native_round_selftest 36.67  # estimate: rd_native_selftest x 5 / 13 (BLENDROUND, never run: five of its runs with the game's start-up self-tests)
+rd_native_round 0.90  # estimate: 0.9 s standalone on the build host (FIXROUND: the bounds' brute force with the inputs the gate's levels apart, 25 input pairs a texel pair, -O2)
+rd_native_round_selftest 44.00  # estimate: 36.67 x 6 / 5 (FIXROUND: six runs, the rounding not measured added; BLENDROUND's estimate, never run)
 rd_native_selftest 95.34  # estimate: thirteen runs of one fixture with the game's start-up self-tests (forced, forced without dual-source blending, held, the skin check on twice, the sabotage, the loss ladder, twice in both blend modes) or --keys (both blend modes; not run here); the two since VTXSHARE (share-off, share-sabotage) and its third native replay in each check: 73.34 x 13 / 11 x 1.1
 rd_native_share_ab 206.49  # estimate: rd_native_ab x 0.5 (VTXSHARE, never run: 32 replays with --pass-dump, four fixtures under both blend modes and with and without the merge, against about 60 for rd_native_ab)
 rd_native_vtxpos_ab 154.87  # estimate: rd_native_share_ab x 0.75 (VTXPOS, never run: 24 replays with --pass-dump, three fixtures under both blend modes and with and without the merge, against its 32)

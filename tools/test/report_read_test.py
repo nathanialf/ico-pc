@@ -216,6 +216,37 @@ def check_hands():
     return 0
 
 
+def check_wake():
+    """the presents line's wake part: the measured allowance and where it came from read where the
+    line has it, the line without it (a build before the measure) read as before"""
+    sys.path.insert(0, os.path.join(ROOT, "tools"))
+    import types
+    import report_read  # noqa: E402
+    new = ("; presents paced to 0.6 a step (lowest not held, 93 refused, 0 drops, 0 climbs, climbs "
+           "refused 0; the balance halved by 2 steps late, 598 steps past their due time by the "
+           "wake alone (at most 1.42 ms), the wake allowance 1.45 ms (the second latest of the "
+           "last 64 sleeps' wakes)); GPU span 26.5 ms")
+    old = ("; presents paced to 0.6 a step (lowest not held, 93 refused, 0 drops, 0 climbs, climbs "
+           "refused 0; the balance halved by 0 steps late, 598 steps past their due time by the "
+           "wake alone (at most 0.21 ms)); GPU span 26.5 ms")
+    got = []
+    for text in (new, old):
+        m = report_read.R_BUDGET_HALVED.search(text)
+        if not m:
+            print("report_read_test: wake: no match in %r" % text)
+            return 1
+        b = types.SimpleNamespace(refused=None, not_idle=None, halved=int(m.group(1)),
+                                  wake_only=int(m.group(2)), wake_max=m.group(3),
+                                  wake_allow=m.group(4), wake_from=m.group(5))
+        got.append(report_read.held_text(b))
+    want = ["halved 2, wake 598 (at most 1.42 ms, allowance 1.45 ms: the second latest of the last "
+            "64 sleeps' wakes)", "halved 0, wake 598 (at most 0.21 ms)"]
+    if got != want:
+        print("report_read_test: wake: %r, want %r" % (got, want))
+        return 1
+    return 0
+
+
 def check_split():
     """section 9 over two blocks: the counts summed, the lead and the levels weighted by each
     block's own (the replays that ended before, the timed replays)"""
@@ -708,7 +739,7 @@ def main():
     write = "--write" in sys.argv[1:]
     work = os.path.join(os.getcwd(), "report_read_test")
     os.makedirs(work, exist_ok=True)
-    bad = (check_hands() + check_split() + check_bench() + check_gap() + check_gap_in_place() +
+    bad = (check_hands() + check_wake() + check_split() + check_bench() + check_gap() + check_gap_in_place() +
            check_live() + check_live_stages() + check_flick() + check_diag() +
            check_bench_not_window() + check_bench_undo())
     try:

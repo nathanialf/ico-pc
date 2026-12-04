@@ -303,7 +303,7 @@ options_kor 0.10
 options_ntsc 0.10
 pace_loop 0.70
 pace_policy 0.01
-pace_rate 0.68  # estimate: 0.54 here x 1.25, the phone cells' growth (0.73 s to 0.90 s local, the gcc build at -O2)
+pace_rate 1.16  # estimate: 0.68 x 1.70 (FIXROUND: the phone cells for four wakes and the sabotage, 0.93 s to 1.58 s local, the quickest of three, the gcc build at -O2)
 package_textures 1.58
 pad_glyphs 1.71
 pad_invert 0.01  # estimate: by hand (I237), 0.07 s local, CPU only: a few bindings steps, frames and pad reads
@@ -787,8 +787,8 @@ rd_native_gl 237.78
 rd_native_live_ab 369.64  # estimate: 218.40 x 1.69, the growth of this suite's rd_replay_tool tests measured in CI run 46977865974 (2026-12-02, baf676dc3) (not reached there)
 rd_native_modes 360.13  # estimate: 212.78 x 1.69, the growth of this suite's rd_replay_tool tests measured in CI run 46977865974 (2026-12-02, baf676dc3) (not reached there)
 rd_native_proof 0.02
-rd_native_round 0.02  # estimate: 0.02 s standalone on the build host (BLENDROUND: a CPU unit test, the bounds' brute force over 181 x 181 texel pairs a pair of kinds)
-rd_native_round_selftest 61.97  # estimate: 36.67 x 1.69, the growth of this suite's rd_replay_tool tests measured in CI run 46977865974 (2026-12-02, baf676dc3) (BLENDROUND, never run)
+rd_native_round 0.90  # estimate: 0.9 s standalone on the build host (FIXROUND: the bounds' brute force with the inputs the gate's levels apart, 25 input pairs a texel pair, -O2)
+rd_native_round_selftest 74.36  # estimate: 61.97 x 6 / 5 (FIXROUND: six runs, the rounding not measured added; BLENDROUND's estimate, never run)
 rd_native_selftest 161.36  # estimate: 95.34 x 1.69, the growth of this suite's rd_replay_tool tests measured in CI run 46977865974 (2026-12-02, baf676dc3) (not reached there)
 rd_native_share_ab 206.45  # estimate: 121.98 x 1.69, the growth of this suite's rd_replay_tool tests measured in CI run 46977865974 (2026-12-02, baf676dc3) (not reached there)
 rd_native_vtxpos_ab 154.83  # estimate: 91.48 x 1.69, the growth of this suite's rd_replay_tool tests measured in CI run 46977865974 (2026-12-02, baf676dc3) (not reached there)

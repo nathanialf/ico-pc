@@ -156,6 +156,10 @@ typedef struct WindowPres {
        present's waits for the display (the acquire and the present) and for
        the GPU (the fence waits), the simulation step's time (ico_window_pace) */
     PaceBudget budget;
+    /* the pacer's wake from its sleep to a step's due time, measured on the
+       steps whose pace ended asleep (pace_policy.h PaceWake): the allowance
+       a step may end past its due time and count as on time */
+    PaceWake wake;
     PaceHist gpuHist;
     Uint64 gpuNs, displayWaitNs, fenceWaitNs, stepNs;
     bool fenceHoldsDisplay; /* RhiStats.fenceWaitsHoldDisplay (OpenGL), vsync on */

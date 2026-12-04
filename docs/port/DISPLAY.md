@@ -1128,7 +1128,7 @@ alpha stays the grid's.
   `balance = clamp(balance - presents x G + period, -period, max(period, G))`, then 0 after a late step
   (the safety net's lateness: half a period or more, not excused) and a positive balance halved
   by a step that ended past its due time by less, and by more than the pacer's wake
-  (`PACE_STEP_WAKE_NS`, 0.5 ms; the next item). There is no step term: the simulation step
+  (measured on the device; the next item). There is no step term: the simulation step
   runs while the GPU draws. The presents a step then average `period / G`, the GPU's own pace;
   with a game frame every two steps 12 ms pictures give 83 a second (1, 1, 2 a step), 9 ms 111,
   17 ms 58, 20 ms 50, 25 ms 40 (one in-between every six steps), 29 ms 34.5 (a picture's time
@@ -1151,33 +1151,51 @@ alpha stays the grid's.
   Frame rate 60, vsync on) showed exactly that: 30.0 a second in every 10 s block of the first room
   where its log said the pictures' times allowed 37.8 (`GPU span 26.5 ms`, `presents paced to 0.6
   a step (... 313 refused ...)`, `step late max 4.1 ms`). A step past its due
-  time by no more than `PACE_STEP_WAKE_NS` (0.5 ms, the wake `pace_step_start_late` already
-  allows for) now counts as on time and keeps the balance; a step later than that still halves
-  it, and one half a period late still zeroes it and arms the drop. The size comes from the phone's
-  own log: each block's `step late max` is the step that wrote the block before's 10 s lines plus
-  the wake (the lines' own time, `the window thread's 10 s lines X ms`, is in the next block's
-  latest step), and that difference is 0.03 to 0.25 ms over its 69 blocks under 8 ms. The 10 s
-  part says it (`; the balance halved by H steps late, W steps past their due time by the wake
-  alone (at most M ms)`, [DISPLAY_STATS.md](DISPLAY_STATS.md)), so a device whose wake runs past
-  0.5 ms shows its halvings there. The model (`pace_rate_test`'s `testPhone`: the timer path's
-  decision order with each sleep waking 0 to 0.5 ms late and that wake passed as the step's
-  lateness, the pictures counted as shown on the display's refresh grid, 60 and 90 Hz, Frame rate
-  60 and Uncapped with vsync on, NTSC and PAL, the render thread's reads 12 and 17 ms) gives, NTSC
-  90 Hz Frame rate 60 with 12 ms reads, before and after:
+  time by no more than the pacer's wake counts as on time and keeps the balance; a step later than
+  that still halves it, and one half a period late still zeroes it and arms the drop. The same wake
+  is taken off a step's late start before it is counted as the presents' (`pace_step_start_late`),
+  and a step between frames that waited less than it for a picture's reads did not wait.
+- **The pacer's wake is the device's own, measured.** How far a sleep overshoots depends on the
+  device: the owner's phone's 10 s blocks put it at 0.03 to 0.25 ms (each block's `step late max`
+  is the step that wrote the block before's 10 s lines plus the wake; the lines' own time, `the
+  window thread's 10 s lines X ms`, is in the next block's latest step), a PowerVR phone's at 0.1
+  ms; little cores, a thermal state or a coarse timer give more. The window measures it
+  (`pace_policy.h` `PaceWake`): every step whose pace ended by sleeping to its due time (nothing
+  else held it, so its lateness is the wake alone) is noted (`pace_wake_note`), and the allowance
+  is the second latest of the last 64 such steps, a high percentile (about the 97th: one outlier
+  passes, a wake the device keeps showing is taken). Three documented limits bound it: a floor of
+  0.05 ms (the clock's read and the pump's least cost after a wake; a measure under it is noise),
+  a ceiling of 4 ms (a quarter of a 60 Hz step: past it a step is late whatever the sleeps show, so
+  the allowance never hides a quarter step's overrun), and a start value of 0.5 ms until 16 steps
+  have been noted (a start's first quarter second). No setting changes them. The 10 s part says
+  the allowance in force and where it came from (`; the balance halved by H steps late, W steps
+  past their due time by the wake alone (at most M ms), the wake allowance A ms (the second latest
+  of the last 64 sleeps' wakes)`, or `(the floor: the sleeps' R ms)`, `(the ceiling: the sleeps'
+  R ms)`, `(the start value: N of 16 sleeps measured)`; [DISPLAY_STATS.md](DISPLAY_STATS.md)).
+  The model (`pace_rate_test`'s `testPhone`: the timer path's decision order with each sleep waking
+  late and that wake passed as the step's lateness and measured as the window measures it, the
+  pictures counted as shown on the display's refresh grid, 60 and 90 Hz, Frame rate 60 and
+  Uncapped with vsync on, NTSC and PAL, the render thread's reads 12 and 17 ms, for wakes drawn 0
+  to 0.5 ms (the phone), 0 to 0.05 ms (a precise timer), 0 to 1 ms and 0 to 1.5 ms (slow devices))
+  gives, NTSC 90 Hz Frame rate 60 with 12 ms reads and the phone's wake, before the step late by
+  the wake alone counted as on time and after:
 
   | GPU a picture | allows | before | after |
   |---|---|---|---|
-  | 18 ms | 55.6 | 45.3 | 55.4 |
-  | 21 ms | 47.6 | 30.4 | 47.3 |
+  | 18 ms | 55.6 | 45.3 | 55.2 |
+  | 21 ms | 47.6 | 30.4 | 47.4 |
   | 22.2 ms | 45.0 | 30.0 | 44.6 |
   | 24 ms | 41.7 | 30.0 | 41.3 |
   | 26 ms | 38.5 | 30.0 | 38.2 |
   | 30 ms | 33.3 | 30.0 | 33.1 |
 
-  Every one of its 96 cells is at 0.9 of `min(asked, 1000 / G)` or more after (asked: 60 at Frame
-  rate 60, the refresh's rate Uncapped) and the game's rate within 0.5 %; before, every NTSC cell
-  from 21 ms and every PAL cell from 24 ms failed. A wake of 0 to 1 ms (half of the steps past the
-  allowance) gives a slope, not the cliff: 32.6 at 26 ms, 0.85 of what the GPU allows. At 40 ms
+  Every one of its 96 cells a wake is at 0.9 of `min(asked, 1000 / G)` or more after (asked: 60 at
+  Frame rate 60, the refresh's rate Uncapped) and the game's rate within 0.5 %, for each of the
+  four wakes (the lowest cell 0.94, 0.94, 0.94 and 0.94 of it); before, every NTSC cell from 21 ms
+  and every PAL cell from 24 ms failed. Under the fixed 0.5 ms allowance the rule had before the
+  measure, a wake of 0 to 1.5 ms halves the balance on the steps past it: 31.0 at 26 ms, 0.81 of
+  what the GPU allows, and every NTSC 90 Hz cell under 0.9 (the test's sabotage, which must fall
+  short). At 40 ms
   (no in-between fits) the game's rate is kept with or without game hitches of 25 ms; there the
   idle ask and the late skip keep it, and the halving changes nothing in the model.
 - **FIFO keeps the whole-number rule** (vsync on without mailbox, the cap equal to the refresh,
