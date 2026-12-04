@@ -117,8 +117,8 @@ uint32_t rd__native_lerp_order_worst_in(RdBlendRound ref, RdBlendRound nat, uint
                                         uint32_t ctHi, uint32_t kv, uint32_t cv, uint32_t as,
                                         uint32_t b);
 
-/* the measure's words: "the blend rounds to nearest in both replays (36
-   samples each: 15 a level above the GS's floor, the exact halves 1 down, 1
+/* the measure's words: "the blend rounds to nearest in both replays (each:
+   36 samples, 19 a level above the GS's floor, the exact halves 2 down and 3
    up)", or a replay apiece, or where one is otherwise its sample */
 void rd__blend_round_text(const RdBlendRoundSide *ref, const RdBlendRoundSide *nat, char *out,
                           size_t cap);
