@@ -372,7 +372,7 @@ enum {
        entries (rd_sprite_straight.c rd__sstr_force), a group each, the other
        way; exact.  RD_BENCH_S_SSTR0 + group (RD_SSTR_G_*) */
     RD_BENCH_S_SSTR0,
-    RD_BENCH_S_SSTR_LAST = RD_BENCH_S_SSTR0 + 5,
+    RD_BENCH_S_SSTR_LAST = RD_BENCH_S_SSTR0 + 6,
     /* the glow's paste, its mask and the constant fold by straight-line
        entries over their inside (rd_glow_straight.c rd__glow_straight_force),
        each the other way; exact */

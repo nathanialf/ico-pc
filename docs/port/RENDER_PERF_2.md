@@ -1384,6 +1384,7 @@ address.
 | **`sprite_straight_date_gt_ps`** (for `sprite_comp_date_ps`: the shadow composites) | 772 | 164 | 3 | 0 | 1 (D, the discard) | 1 | 2 (0) | 0 |
 | **`sprite_straight_flat_ps`** (for `sprite_flat_ps`: LERP As, unblended) | 241 | 53 | 1 | 0 | 0 | 0 | 0 | 0 |
 | **`sprite_straight_flat_fix_ps`** (for `sprite_flat_ps`: LERP FIX) | 401 | 86 | 1 | 0 | 0 | 0 | 0 | 0 |
+| **`sprite_straight_tex_fades_ps`** (for `sprite_reduce_ps`, 3,639 words and one loop: the reduction with the fades fold) | 2,738 | 449 | 3 | 0 | 1 (P: the bars' row split) | 0 | 3 (0) | 0 |
 | **`soft_fold_one_ps`**, **`soft_fold_two_ps`** (for `soft_fold_ps`) | 1,054; 1,359 | 218; 279 | 1 | 0 | 0 | 0 | 2; 3 (0) | 0 |
 | **`blit_copy_ps`**, **`blit_copy_tone_ps`** (for `blit_ps`, `blit_tone_ps`: the present) | 257; 586 | 58; 120 | 1 | 0 | 0 | 0 | 1 (0) | 0 |
 | **`fx_paste_straight_ps`** (the glow's paste) | 1,738 | 360 | 1 | 0 | 0 | 0 | 4 (4) | 0 |
@@ -1458,6 +1459,7 @@ one combination of the words those entries read a draw kind:
 | the untextured full-frame sprites (lists 4 and 11) | LERP As (modes 4 and 7), LERP FIX, or no blend; no alpha test, FBA 0, PABE 0 | `FLAT`, `FLAT_FIX` |
 | the softening in the reduction | one composite or two, each MODULATE with TCC and no FBA, the fixed-function rounding (64), the reduction's MODULATE with TCC, no fades fold | `soft_fold_one_ps`, `soft_fold_two_ps` |
 | the same with the fades fold (the Pixel 4 XL's play: not in the fixtures, below) | the same with DF_FOLD and one to four steps | `soft_fold_one_fades_ps`, `soft_fold_two_fades_ps` |
+| the reduction with the fades fold, the softening off (below) | `TEX`'s words with DF_FOLD and one to four steps | `TEX_FADES`: `sprite_straight_tex_fades_ps` |
 | the present | `rd_present.c` blit's one DrawCB: the tint 0x80 on every channel, MODULATE, TCC, RGBA32 | `blit_copy_ps`, `blit_copy_tone_ps` |
 
 Without dual-source blending each LERP is two passes (or the one-pass blend's colour pass): the
@@ -1499,7 +1501,8 @@ source rect).
 Lines: `rd: sprite straight: the reduction, the shadow levels and composites, the softening's
 composites, the untextured sprites, the softening in the reduction and the present by straight-line
 entries, one a per-draw case (no loop, no branch on a DrawCB word): reduce on (the build's default);
-softcomp on; shadow on; flat on; fold off, its self-test not run; present on`, `rd: sprite straight: self-test of the sprite entries against sprite_ps: passed: 5295104
+softcomp on; shadow on; flat on; fold off, its self-test not run; present on; reducefades on` (the
+line names the reduction with the fades fold too), `rd: sprite straight: self-test of the sprite entries against sprite_ps: passed: 5295104
 texels the same, 5 entries, at 3040x1440 and 2x` (and of the fold entries against soft_fold_ps, of
 the present entries against blit_ps and blit_tone_ps), `rd: sprite straight: the shadow composites
 by sprite_straight_date_gt_ps, frame F (sprite_straight_date_gt_ps; reported once)`, a kept reason
@@ -1538,9 +1541,33 @@ few rows inside each band. On in every build with the softening in the reduction
 `soft_fold_ps`, counted as not a built case); the fold group's bench row switches them with the
 other two.
 
+**The reduction with the fades fold.** With the softening off (the Pixel 4 XL's setting) the
+reduction above 1x of a picture whose list 11 ended in full-picture fade sprites (the fades fold,
+`rd_fades_fold.c`) is a DrawCB `TEX` refuses: DF_FOLD with one to four steps. The phone's sixteen
+slow-scene frames drew it in fourteen, 2.15 M texels each, through `sprite_reduce_ps` (3,639 words,
+the fold's loop). `sprite_straight_tex_fades_ps` (`SS_IN` 4, with its `_nodual` twin) is `TEX` with
+`sprite_fold`'s statements written out: the rows of the bilinear's two taps, the split where they
+lie on either side of a bar's edge under a bars-only step (each row sampled alone at its centre),
+each of the four steps on each row taken by a select where `gs_fold_applies` holds (bits, no
+short-circuit operator), the two rows weighed as the filter weighs them, else the sampled texel's
+row alone. The one branch is the row split's (`[branch]`: only the rows at a bar's edge take it),
+no loop (2,738 words). The gate (`rd__sstr_case`): `TEX`'s words with DF_FOLD and `aux1.x & 7` from
+1 to 4, no alpha test, an RGBA32 texel, the output As or c0 alone (dual-source, or the two-pass
+blend's alpha pass); refused, and drawn by `sprite_reduce_ps` as before: no step or five to seven,
+the FIX or the colour pass's As output, every other flag the plain cases refuse, the alpha test,
+another texel format. Its own start-up self-test (`self-test of the reduction with the fades fold
+entries against sprite_ps`: two bands, two steps with the second bars-only under the fixed-function
+rounding and four with the second and fourth bars-only under the GS's floor, the bars' rows a few
+rows inside each band so the split runs), so a failure there leaves the other sprite cases on; its
+own group (`reducefades`) and bench row: "the reduction with the fades fold by sprite_reduce_ps
+(not its straight-line entry)" where the entry is on, "the reduction with the fades fold by its
+straight-line entry sprite_straight_tex_fades_ps (not sprite_reduce_ps)" where it is off; offered
+where the frame has a reduction, the fades fold is on and the softening is not in the reduction.
+The host A/B (`rd_sprite_straight_ab`) holds `fx-vu-3086` for it at Enhanced 2x.
+
 **Left as it is, and why.**
-- The cases the fixtures do not hold (the fades fold on the reduction without the softening;
-  DECAL, FBA, nearest, an alpha test on the levels): the lean entries draw them as before.
+- The cases the fixtures do not hold (DECAL, FBA, nearest, an alpha test on the levels): the lean
+  entries draw them as before.
 - `crack_fill_ps`: built since, below ("The crack fill's inside"): its early leave kept as the one
   branch, the rest straight.
 - `fog_lut_ps`: built since, below ("The fog by one entry for its one case"): one case occurs.

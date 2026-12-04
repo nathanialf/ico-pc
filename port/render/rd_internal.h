@@ -1817,6 +1817,7 @@ typedef enum RdFsId {
     /* the fold's straight-line entries with the fades fold (rd_sprite_straight.h) */
     RD_FS_SSTR_FOLD_ONE_FADES, /* soft_fold_one_fades_ps */
     RD_FS_SSTR_FOLD_TWO_FADES, /* soft_fold_two_fades_ps */
+    RD_FS_SSTR_TEX_FADES,      /* sprite_straight_tex_fades_ps: the reduction with the fades fold */
     /* vu_np_ps's premultiplied lean entries (rd_vu_pm.h), RD_FS_VU_PM + 8 fix + 4 lod + form:
        vu_np_pm_nd_ps .. vu_np_pmfix_lod_b_ps */
     RD_FS_VU_PM,

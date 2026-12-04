@@ -325,6 +325,7 @@ static const FsOwner kFsOwners[] = {
     {RD_FS_SSTR_FOLD_TWO_FADES, RD_CHECK_SPRITE_STRAIGHT, "soft_fold_two_fades_ps"},
     {RD_FS_SSTR_BLIT, RD_CHECK_SPRITE_STRAIGHT, "blit_copy_ps"},
     {RD_FS_SSTR_BLIT_TONE, RD_CHECK_SPRITE_STRAIGHT, "blit_copy_tone_ps"},
+    {RD_FS_SSTR_TEX_FADES, RD_CHECK_SPRITE_STRAIGHT, "sprite_straight_tex_fades_ps"},
     {RD_FS_GLS_PASTE, RD_CHECK_GLOW_STRAIGHT, "fx_paste_straight_ps"},
     {RD_FS_GLS_MASK, RD_CHECK_GLOW_STRAIGHT, "fx_mask_straight_ps"},
     {RD_FS_GLS_CONST, RD_CHECK_GLOW_STRAIGHT, "fx_const_straight_ps"},

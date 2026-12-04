@@ -1,6 +1,6 @@
 # rd_sprite_straight_ab: the reduction, the shadow levels and composites, the softening's composites,
-# the untextured sprites, the softening in the reduction and the present drawn by the straight-line
-# entries of their per-draw cases (port/render/rd_sprite_straight.c, port/shaders/sprite_straight.hlsl,
+# the untextured sprites, the softening in the reduction, the present and the reduction with the
+# fades fold drawn by the straight-line entries of their per-draw cases (port/render/rd_sprite_straight.c, port/shaders/sprite_straight.hlsl,
 # blit_straight.hlsl) against their lean entries (sprite_reduce_ps, sprite_comp_ps,
 # sprite_comp_date_ps, sprite_flat_ps, soft_fold_ps, blit_ps), byte for byte, on every fixture of
 # the list (port/render/test/fixtures/lists/sprite_straight.txt), rd_replay_tool --pass-dump
@@ -18,12 +18,12 @@
 #   nodual   the Pixel 4 XL's setting without dual-source blending (ICO_VK_FAKE_NO_DUAL=1: the
 #            _nodual twins, the two-pass blend's passes).
 # With -DSABOTAGE=1, p4xl and nodual.  Per fixture and setting, for each group (its own --stats
-# line: reduce, softcomp, shadow, flat, fold, present): every PNG the same bytes (the present's
+# line: reduce, softcomp, shadow, flat, fold, present, reducefades): every PNG the same bytes (the present's
 # too); the same passes and draws; the same draws seen; arm 0 off with none turned; arm 1 on and
 # passed with none more than seen (sabotage: off, its self-test failed at texel or not run, none
 # turned; the sprites' and the present's self-tests failed at texel).  Over the list, without the
 # sabotage, at least one draw of each group turned: reduce, softcomp, flat and present at p4xl,
-# shadow at p4xlnd, fold at p4xlfold (the path ran; the present counted from its own context's
+# shadow at p4xlnd, fold at p4xlfold, reducefades at desk2x (the path ran; the present counted from its own context's
 # once line, "sprite straight: the present by blit_copy_ps, frame", the stats being the first
 # context's).  No device: SKIP (77).
 # -DTOOL=<rd_replay_tool> -DFIXTURE_TOOL=<rd_fixture_tool> -DFIXTURES=<the fixtures' folder>
@@ -56,7 +56,7 @@ if(SABOTAGE)
 else()
   set(arm1 ICO_RD_SPRITE_STRAIGHT=1)
 endif()
-set(groups reduce softcomp shadow flat fold present)
+set(groups reduce softcomp shadow flat fold present reducefades)
 # the shadow composites and levels by their own entry in both arms (ICO_RD_COMP_SPEC=1: the tool
 # runs rd_comp_spec.c's self-test only where the word is set; without it every composite and level
 # is kept on sprite_ps, "comp spec off (self-test not run)", so no lean entry's bind is there for the
@@ -69,6 +69,9 @@ set(need_shadow p4xlnd)
 set(need_flat p4xl)
 set(need_fold p4xlfold)
 set(need_present p4xl)
+# the reduction with the fades fold: a 4:3 fixture whose list 11 ends in fade sprites, folded into
+# the reduction at Enhanced 2x (the fades fold on by default, the softening off there)
+set(need_reducefades desk2x)
 
 # (the output's semicolons read as commas: the list separator replaced)
 # (the self-test's words greedily within the line: a line a group, its words name no bracket)

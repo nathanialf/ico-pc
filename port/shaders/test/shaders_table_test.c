@@ -96,7 +96,9 @@ static const char *const expectedTiler[] = {"date_clear_ps",    "date_stencil_ps
  * paste and the motion blur (fx_straight.hlsl; port/render/rd_fx_straight.c),
  * the fog's one case (fog_straight.hlsl; port/render/rd_fog_straight.c), and
  * the screen sprites, the fold and the present (sprite_straight.hlsl,
- * blit_straight.hlsl; port/render/rd_sprite_straight.c), and the rc bench's
+ * blit_straight.hlsl; port/render/rd_sprite_straight.c: the reduction with
+ * the fades fold, sprite_straight_tex_fades_ps, with its two-pass twin among
+ * them), and the rc bench's
  * probe draws (adreno_probe.hlsl; port/render/rd_adreno_rows.c), and
  * sprite_reduce_ps with the crack fill inside its sample
  * (ICO_SPRITE_REDUCE_CRACK; port/render/rd_crack_reduce.c) with its two-pass
@@ -212,6 +214,8 @@ static const char *const expectedDiet[] = {"vu_np_ps",
                                            "fx_aura_rows24_ps",
                                            "soft_fold_one_fades_ps",
                                            "soft_fold_two_fades_ps",
+                                           "sprite_straight_tex_fades_ps",
+                                           "sprite_straight_tex_fades_ps_nodual",
                                            "vu_np_pm_nd_ps",
                                            "vu_np_pm_s_ps",
                                            "vu_np_pm_a_ps",

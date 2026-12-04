@@ -977,6 +977,7 @@ static void switchSetHere(int sw)
     case RD_BENCH_S_SSTR0 + 2:
     case RD_BENCH_S_SSTR0 + 3:
     case RD_BENCH_S_SSTR0 + 4:
+    case RD_BENCH_S_SSTR0 + 5:
     case RD_BENCH_S_SSTR_LAST:
         rd__sstr_force(sw - RD_BENCH_S_SSTR0, rd__sstr_group_on(sw - RD_BENCH_S_SSTR0) ? 0 : 1);
         break;
@@ -2648,6 +2649,7 @@ int rd_bench_candidates(const RdBenchFrame *b, RdBenchVariant *out, int max)
             "the softening in the reduction by soft_fold_ps alone (not its straight-line entries "
             "soft_fold_one_ps, soft_fold_two_ps and their fades forms)",
             "the present by blit_ps alone (not its straight-line entry blit_copy_ps)",
+            "the reduction with the fades fold by sprite_reduce_ps (not its straight-line entry)",
         };
         static const char *const kOff[RD_SSTR_G_COUNT] = {
             "the reduction and the shadow levels by their straight-line entry "
@@ -2661,6 +2663,8 @@ int rd_bench_candidates(const RdBenchFrame *b, RdBenchVariant *out, int max)
             "the softening in the reduction by its straight-line entries soft_fold_one_ps, "
             "soft_fold_two_ps and their fades forms (not soft_fold_ps alone)",
             "the present by its straight-line entry blit_copy_ps (not blit_ps alone)",
+            ("the reduction with the fades fold by its straight-line entry "
+             "sprite_straight_tex_fades_ps (not sprite_reduce_ps)"),
         };
         const bool has[RD_SSTR_G_COUNT] = {
             HAS(RD_BENCH_C_REDUCTION) || HAS(RD_BENCH_C_LEVELS),
@@ -2669,6 +2673,11 @@ int rd_bench_candidates(const RdBenchFrame *b, RdBenchVariant *out, int max)
             HAS(RD_BENCH_C_FOG) || b->listActions[11],
             HAS(RD_BENCH_C_SOFTEN) && rd__soft_fold_on(),
             true,
+            /* the reduction carries the fades fold where list 11's fade
+               sprites were folded in (rd_fades_fold.c) and the softening is
+               not in the reduction (soft_fold_ps draws it then) */
+            HAS(RD_BENCH_C_REDUCTION) && rd__fades_fold_on() &&
+                !(HAS(RD_BENCH_C_SOFTEN) && rd__soft_fold_on()),
         };
         for (int g = 0; g < RD_SSTR_G_COUNT; g++) {
             if (has[g] && rd__sstr_test_state(rd__sstr_group_test(g), NULL) == 1) {

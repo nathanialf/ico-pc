@@ -2217,3 +2217,66 @@ default, is tested by `vu1`, `rd_native` (`checkStripCamera`), `rd_region_stats`
   `rd_sheet_bake`'s looks section), `above1x_ref.c`/`.h` (the above-1x
   kernels and the fog's formula on the CPU, written from their definitions).
 
+- `rd_draw_pattern.cmake` (`rd_draw_pattern_mali`, `rd_draw_pattern_powervr`,
+  `rd_draw_pattern_adreno`, `rd_draw_pattern_desktop`; `rd_draw_pattern.cmake`; issue 179): the
+  draw pattern gate ([TESTING.md](TESTING.md#the-draw-pattern-gate)): the fixtures of
+  `test/fixtures/lists/draw_pattern.txt` ([TESTING_FIXTURES.md](TESTING_FIXTURES.md)) once each
+  under the profile's fakes with `rd_replay_tool --stats --game-selftests`, every count of each
+  fixture's line in `test/draw_pattern/<profile>.txt` equal (the GPU draws and passes, the VU draw
+  merge's draws, GPU draws, merged and alone, code 36's pairs fused, kept apart and each reason,
+  under one pipeline already, the two-pass blend's draws drawn twice, their VU triangles and its
+  colour pass alone, the pipelines made); a change fails with each count's old and new value and
+  the sentence to update the table and name the change in the release's device checklist; a table
+  marked `ungenerated` fails with the command that writes it (the target `rd_draw_pattern_tables`,
+  `-DWRITE=1`). The path ran: the profile's fakes in each run's log, the game self-tests' line,
+  every count's line, each fixture's declared `prepass_vertices` under `mali` and `desktop`, the
+  two-pass blend's draws over the list under `mali`; SKIP without a device.
+
+- `rd_diag_notes_test.c` (`rd_diag_notes`; `rd_diag_notes.cmake`, CPU): the display line's width
+  note and the upload ring's grow words (`rd_diag_notes.c`, issue 179): the line at the start, the
+  frame's width changed alone written once more with ` (written again: the frame's width changed
+  from 512)`, later changes alone not, a change with another reason written without the words;
+  the ring's words with no ring before, made and never used, made and used (`; the 32 MB ring it
+  replaces was made 41.2 s before, last used 0.08 s before for 31 MB`), a new ring's note; short
+  buffers cut and ended.
+- `rd_ledger_test.c` (`rd_ledger`; `rd_ledger.cmake`, CPU; [SCENE_LEDGER.md](SCENE_LEDGER.md)):
+  the scene ledger's tally and text from synthetic scenes. A model left out by each reason in
+  ten ticks, twice in each, five of them between ticks: its row reads `never drawn; left out by
+  <the reason's words> in 10 ticks (5 with the cameras between ticks), 20 draws or parts` (the
+  port's tests in pictures, between ticks; the whole object's box `times`), and the header's
+  counts. A model built and never drawn nor left out reads `never drawn, no reason recorded, 1
+  mesh built`, before the drawn rows, counted in the header; carried into the next stage it reads
+  `built before the stage began` while a drawn or left out row is not carried. A drawn row reads
+  back with `sscanf` as put in (831 ticks, 1662 draws, two a tick counted as one tick). The
+  replay's half added into the game's (one row a name). The table full: 256 rows in order, five
+  names past it counted, a known name still found, stray rows and reasons ignored; a long name cut
+  to 23 bytes, no name `(no name)`. The effects line (`none`; fog's last strength, shadow
+  volumes' triangles). The text's bounds: 58 rows, 48 listed and `10 more models not listed`,
+  every line the ledger's and under 1500 bytes, a 40-byte buffer cut and ended, no buffer
+  nothing. The kept stages: the last four, oldest first, then the stage in play. The cost: a
+  draw's tally over 4 million calls under 40 ns on average or within six times a control loop of
+  the same additions in the same run. One model one row from the call sites' name sources (the
+  mesh's name cut to 23 bytes, a model pack's `<model> part 12` cut inside `part`, the box cull's
+  and the hide's whole name, for names of 10, 18 and 30 bytes); the row cache looked up only at a
+  new id or epoch. A row hidden by the game's flag reads `hidden by the game's flag (its display
+  flag off) in 3 ticks` and the header counts it apart from rows with no reason; a drawn row's
+  triangles hidden by the content table and drawn over an overlap; an unnamed `(a grid)` row of
+  the draw filter. The rows listed (issue 221): past 60 rows the game hid, a model built in the
+  stage and never drawn (10790 triangles, then one of 12) and a model left out at times are
+  listed, in that order before the hidden ones, and 15 rows counted. Textures: the counts line, the failed ones by name with why, the replaced ones
+  by name, the table bounded at 256. The cost of a busy tick (3000 draws of 300 meshes, 60 box
+  drops, 100 skips) over 2000 ticks, printed and under 250 us.
+- `rd_shape_test.c` (ctest `rd_shape`; [CRASH_LOGS.md](CRASH_LOGS.md)): the draw shape audit's pure
+  part with the shapes of issue 179's start: the compaction's own test (one merged compacted draw a
+  pass at 0) and its coverage line word for word with nothing play drew that it did not; the
+  twins' test's replay 28 (seven compacted draws in one pass at 0, 15 .. 90, five not a multiple
+  of 4, two fillers alone read back, twin draw passes); play's frames (two passes of four draws,
+  three misaligned each, one filler-only, zero-area cull draws) and the 10 s line word for word,
+  emptied after; the ring's pass line word for word, the oldest of 37 passes dropped; the fillers
+  from counts texels (a call keeping nothing counted, calls past the texels not read); replays of
+  other frames numbered 0 in no tally; a test drawing a class makes it covered; every text cut
+  at its buffer.
+- `rd_loss_test_pick_test.c` (ctest `rd_loss_test_pick`; [CRASH_LOGS.md](CRASH_LOGS.md)): which
+  start-up check copy a loss names: the wait's submission before the first open one, the newest
+  stamped copy when the backend names none (an unstamped one never), none when it names another
+  replay or there is no copy.

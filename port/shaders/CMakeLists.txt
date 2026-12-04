@@ -638,6 +638,12 @@ ico_add_shader(sprite_straight_flat_fix_ps sprite_straight.hlsl sprite_straight_
                DEFINES SS_IN=3 SS_OUT=1 ICO_NO_DUAL=1 SUFFIX _nodual)
 ico_add_shader(sprite_straight_flat_asf_ps sprite_straight.hlsl sprite_straight_ps fragment
                DEFINES SS_IN=3 SS_OUT=2 ICO_NO_DUAL=1 SUFFIX _nodual)
+# and the reduction above 1x with the fades fold (SS_IN 4: sprite_fold's steps written out, each by
+# a select, the bars' row split its one branch; rd_sprite_straight.c's TEX_FADES, its own self-test)
+ico_add_shader(sprite_straight_tex_fades_ps sprite_straight.hlsl sprite_straight_ps fragment
+               DEFINES SS_IN=4 SS_OUT=0)
+ico_add_shader(sprite_straight_tex_fades_ps sprite_straight.hlsl sprite_straight_ps fragment
+               DEFINES SS_IN=4 SS_OUT=0 ICO_NO_DUAL=1 SUFFIX _nodual)
 # the straight-line entries of the softening in the reduction (soft_fold_ps for one composite and
 # for two) and of the present's box blit (blit_ps and blit_tone_ps for its one DrawCB), behind
 # blit_vs (blit_straight.hlsl; port/render/rd_sprite_straight.c, behind its start-up self-test), on
