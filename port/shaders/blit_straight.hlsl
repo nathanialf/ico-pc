@@ -39,9 +39,21 @@
 //                      and row q.y's centre; every other column SCENE's texel
 //                      q by Load.  Then blit_scene_g (the fades fold's steps,
 //                      the texture function with the tint), then the colour
-//                      adjustment where g_mode.w bit 0 says (blit_tone_ps's)
+//                      adjustment where g_mode.w bit 0 says (blit_tone_ps's).
+//                      With the late crack fill (g_blend.w bit 16) a middle
+//                      texel q that crack_fill_ps's test (crack_test.hlsli,
+//                      on SCENE's depth at t2) finds a crack reads its
+//                      nearer end's texel instead: the fill moved to the
+//                      frame's last read of SCENE
 #if !defined(BS_ENTRY)
 #error "blit_straight.hlsl: BS_ENTRY 1 (copy), 2 (copy with tone), 3 (fold one), 4 (fold two), 5 and 6 (with the fades fold), 7 (the present fold)"
+#endif
+#if BS_ENTRY == 7
+// the late crack fill's mode bits (EARLY) in g_blend.w, not g_mode.x (the
+// reduction's TFX flags: its TCC is EARLY's bit); no GATHER (s1 is the
+// strips' LINEAR sampler, and the CPU never asks it)
+#define CRACK_MODE_WORD g_blend.w
+#define CRACK_NO_GATHER
 #endif
 #include "blit.hlsl"
 
@@ -207,7 +219,21 @@ float4 blit_fold_ps(BlitVSOut i) : SV_Target0
         const float v = (float(q.y) + 0.5) / float(last.y + 1);
         t = uint4(floor(g_texture.SampleLevel(g_sampler, float2(u, v), 0.0) * 255.0 + 0.5));
     } else {
-        t = uint4(floor(g_texture.Load(int3(q, 0)) * 255.0 + 0.5));
+        // the late crack fill (port/render/rd_crack_late.c; g_blend.w bit 16):
+        // crack_fill_ps's test at SCENE texel q on SCENE's depth (t2), the
+        // reach g_blend.xy, the share g_blend.z's bits, EARLY g_blend.w bit 2;
+        // a crack reads the texel of its nearer end, as the fill copies it
+        int2 s = q;
+        [branch] if ((g_blend.w & 0x10000u) != 0u) {
+            uint zw, zh;
+            g_sceneDepth.GetDimensions(zw, zh);
+            int2 from;
+            if (crack_at(g_sceneDepth, q, int2(int(zw), int(zh)), int2(g_blend.xy),
+                         asfloat(g_blend.z), from)) {
+                s = from;
+            }
+        }
+        t = uint4(floor(g_texture.Load(int3(s, 0)) * 255.0 + 0.5));
     }
     float4 c = blit_scene_g(t, g_aux1.x, g_aux1.y);
     [branch] if ((g_mode.w & 1u) != 0u) {
