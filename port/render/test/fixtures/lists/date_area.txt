@@ -1,0 +1,18 @@
+# rd_date_area_ab and rd_date_area_ab_sabotage (port/render/test/rd_date_area_ab.cmake): the DATE
+# snapshot's pass over the texels it takes alone, not loaded (rd_date_area.c), against the pass
+# over the whole snapshot, loaded, every target byte for byte.  A name a line, no QUANTITY words:
+# each fixture's snapshots over their area, and how many of them a part of the target, are the
+# test's report (over the list, at least one a part of the target is required).  The shadow
+# frames of lists/shadow_rects.txt: three composites under DATE each, their snapshot taken over
+# the composite's area cut to the volumes' box.
+#
+# a character's shadow at 21:9, seven strips (lists/shadow_tile.txt)
+fx-shadow-wide
+# the rc3 bridge capture: the volumes' box the whole picture, four strips
+fx-tile-2809
+# the lightning at 4:3: twelve strips, meshes on SCENE in list 4 before the fog
+fx-lightning-0300
+# the dark opening: seven strips
+fx-opening-dark
+# a slow DATE cut frame: ten strips
+fx-datecut-slow137

@@ -427,6 +427,10 @@ enum {
     /* the shadow count and composites over the volumes' box, not their
        rectangles (rd_shadow_rects.c rd__shadow_rects_force 0); exact */
     RD_BENCH_S_SHADOW_RECTS,
+    /* the DATE snapshot's pass over the whole target, loaded, or over the
+       texels it takes alone (rd_date_area.c rd__date_area_force), the other
+       way; exact */
+    RD_BENCH_S_DATE_AREA,
     RD_BENCH_S_COUNT
 };
 

@@ -60,6 +60,7 @@
 #include "rd_vu_early.h"     /* their early twins (RD_BENCH_S_VU_EARLY) */
 #include "rd_snap_tile.h"    /* the composites over the live tiles (RD_BENCH_S_SNAP_TILE) */
 #include "rd_shadow_rects.h" /* the count and composites over rectangles (RD_BENCH_S_SHADOW_RECTS) */
+#include "rd_date_area.h"    /* the DATE snapshot's pass over its area (RD_BENCH_S_DATE_AREA) */
 #include "rd_menu_lean.h"
 #include "rd_shadow_box.h"     /* the triangles clipped (RD_BENCH_S_SB_CLIP) */
 #include "rd_count_straight.h" /* the count by a fixed window (RD_BENCH_S_COUNT_STRAIGHT) */
@@ -580,6 +581,9 @@ static void switchesRestore(void)
     if (s_sw.set[RD_BENCH_S_SHADOW_RECTS]) {
         rd__shadow_rects_force(-1); /* rd_shadow_rects.c */
     }
+    if (s_sw.set[RD_BENCH_S_DATE_AREA]) {
+        rd__date_area_force(-1); /* rd_date_area.c */
+    }
     if (s_sw.set[RD_BENCH_S_AURA_ROWS]) {
         rd__aura_rows_force(-1); /* rd_aura_rows.c */
     }
@@ -974,6 +978,9 @@ static void switchSetHere(int sw)
         break;
     case RD_BENCH_S_SHADOW_RECTS:
         rd__shadow_rects_force(0); /* the count and composites over their box */
+        break;
+    case RD_BENCH_S_DATE_AREA:
+        rd__date_area_force(rd__date_area_on() ? 0 : 1);
         break;
     case RD_BENCH_S_AURA_ROWS:
         rd__aura_rows_force(rd__aura_rows_on() ? 0 : 1);
@@ -2339,6 +2346,18 @@ int rd_bench_candidates(const RdBenchFrame *b, RdBenchVariant *out, int max)
              "the volumes' own boxes)",
              RD_BENCH_S_SHADOW_RECTS, 1);
     }
+    /* the DATE snapshot's pass the other way, where its self-test passed and
+     * the frame has a composite (rd_date_area.c: exact); the row changes
+     * only the snapshot pass's render area and its colour's load op */
+    if (HAS(RD_BENCH_C_COMPOSITES) && rd__date_area_test_state(NULL) == 1) {
+        cand(out, max, &n,
+             rd__date_area_on()
+                 ? "the DATE snapshot's pass over the whole target, loaded (not over the texels "
+                   "it takes alone)"
+                 : "the DATE snapshot's pass over the texels it takes alone, not loaded (not the "
+                   "whole target)",
+             RD_BENCH_S_DATE_AREA, 1);
+    }
     /* the pause menu's textured draws by their own entries the other way,
      * where its self-test passed and list 11 draws (rd_menu_lean.c: exact);
      * the row changes only the fragment entry of sprite_ps's image draws and
@@ -3097,6 +3116,7 @@ static unsigned swFamily(int sw)
     case RD_BENCH_S_STEP_HOIST:
     case RD_BENCH_S_SB_CLIP:
     case RD_BENCH_S_COUNT_STRAIGHT:
+    case RD_BENCH_S_DATE_AREA:
         return ICO_BENCH_FAM_SHADOWS;
     case RD_BENCH_S_ALPHA_DROP:
         return ICO_BENCH_FAM_SHADOWS | ICO_BENCH_FAM_NODUAL;

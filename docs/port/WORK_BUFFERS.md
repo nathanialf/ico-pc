@@ -2128,6 +2128,52 @@ self-test not passed)`; `--stats`: `stats: depth alone on|off (self-test ...): N
 without their stencil`. Tests: `rd_depth_alone`, `rd_depth_alone_ab`, `rd_depth_alone_sabotage`
 ([TESTING_PROGRAMS_RENDER.md](TESTING_PROGRAMS_RENDER.md)).
 
+## The DATE snapshot's pass over its area
+
+On DATE's snapshot path (the Arm, Qualcomm and Apple classes: no local read for the stencil path)
+a DATE draw whose target's alpha was written since the last snapshot ends SCENE's open pass and
+draws the target's alpha MSB into the R8 snapshot (`rd_date_cut.c` `rd__date_snapshot`,
+`date_snap_ps`) over `take`, the texels the draw can touch (for a shadow composite its screen area
+cut to the volumes' box), under a scissor. The pass was begun over the whole snapshot with its
+colour loaded, so a tile-based GPU loaded and stored every tile of the R8 target whatever the
+scissor left. The Pixel 4 XL's 10 s lines of 2026-12-03 (Enhanced, frame rate 60) show that cost
+does not follow the texels drawn: `DATE snapshot SCENE 889x1068 ... 1.96 ms` to `2.01 ms` in play
+and pause (a fifth of the target), `DATE snapshot SCENE 3042x1440 ... 1.70 ms` to `2.39 ms` in the
+halls and the opening; in the blocks where it ran once every picture the `DATE snapshots` class
+took 1.96 to 2.40 ms a picture, colour 4.2 MB loaded and 4.2 MB stored.
+
+`port/render/rd_date_area.c` begins the same pass with its render area `take`
+(`RhiRenderPassDesc.area`) and its colour not loaded (`RHI_LOAD_DONT_CARE`); the draw is unchanged.
+**The same bytes, the whole R8 texture:** outside `take` the old pass loaded and stored each texel
+unchanged (no fragment lands outside the scissor) and the area pass does not touch it (Vulkan:
+load and store operations apply within the render area alone); inside `take` both passes write
+every texel (the full-target triangle under the target's viewport covers it; `date_snap_ps` has no
+discard), so the old pass's load was overwritten before its store. The readers are unchanged: a
+DATE draw reads the snapshot inside `Replay.dateArea` (= `take`) alone and retakes it for an area
+it does not hold (`rd__date_retake`), as before.
+
+The start-up check `date area` (the table's last) fills a 96 x 40 RGBA8 source with sixteen alpha
+stripes (both sides of 128 and its edges), clears two R8 targets to 128, draws `date_snap_ps` over
+61 x 27 texels at 13,7 into one the old way and into the other by the unit's form, reads both back
+and compares every texel, and the old one against the values it must hold (255 or 0 by the alpha
+MSB inside, 128 outside); any difference keeps the old pass for the run. The sabotage moves the
+area one texel right, so `take`'s first column keeps its 128, and the check must refuse. On in a
+release candidate (`RD_DATE_AREA_DEFAULT`), off in a release and for a start after a lost one
+(`ICO_LOSS_ROW`), Vulkan alone; `ICO_RD_DATE_AREA=0|1|sabotage` ([TESTING.md](TESTING.md)). The
+rc bench's exact row "the DATE snapshot's pass over the whole target, loaded (not over the texels
+it takes alone)" draws the other way where the check passed (the shadows' rows). Lines: `rd: date
+area: asked, held until its start-up self-test passes (a release candidate's default): ...`; `rd:
+date area: on (self-test passed: 3840 texels of a 96x40 R8 snapshot the same both ways, 1647 drawn
+over 61x27 at 13,7 from 16 alpha stripes)`; `rd: date area: off for the run (self-test failed at
+texel N, X Y, ...)`; once `rd: date area: the first DATE snapshot over its area, frame F, WxH at X,Y
+of TWxTH (reported once)`; a reason a pass kept the whole target once each; the 10 s `window: date
+area: N of M DATE snapshots over their area, not loaded (P of them a part of the target; K over
+the whole target, loaded: ... off, ... not Vulkan, ... its self-test not passed); T of U M texels
+in the passes' areas`; `--stats`: `stats: date area on|off (self-test ...): N of M DATE snapshots
+over their area, P of them a part of the target`. Tests: `rd_date_area`, `rd_date_area_selftest`,
+`rd_date_area_sabotage`, `rd_date_area_ab`, `rd_date_area_ab_sabotage`
+([TESTING_PROGRAMS_RENDER.md](TESTING_PROGRAMS_RENDER.md)).
+
 ## The last step without SCENE's dead depth
 
 After list 10 the game draws into SCENE only full-frame lerps of one colour (the dim, the

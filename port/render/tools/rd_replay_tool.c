@@ -645,6 +645,7 @@
 #include "rd_depth_alone.h"      /* --stats: the depth copied without its stencil */
 #include "rd_snap_tile.h"        /* --stats: the composites over the live tiles */
 #include "rd_shadow_rects.h"     /* --stats: the count and composites over rectangles */
+#include "rd_date_area.h"        /* --stats: the DATE snapshot's pass over its area */
 #include "rd_tail_depth.h"       /* --stats: the last step without SCENE's dead depth */
 #include "rd_glow_band.h"        /* --stats: the glow's rows over the lamps' rows alone */
 #include "rd_fog_early.h"        /* --stats: the fog inside SCENE's pass */
@@ -3121,6 +3122,12 @@ int main(int argc, char **argv)
         if (getenv("ICO_RD_DEPTH_ALONE") != NULL) {
             (void)rd__depth_alone_selftest();
         }
+        /* the DATE snapshot's pass over its area where ICO_RD_DATE_AREA asks
+         * (rd_date_area.c: the game runs it last of the table; held until it
+         * passes) */
+        if (getenv("ICO_RD_DATE_AREA") != NULL) {
+            (void)rd__date_area_selftest();
+        }
         /* the rate card, as the window runs it after the fog's self-test
            (rd_ratecard.h: only under ICO_RD_RATECARD=1 or a results file) */
         rd_rate_card();
@@ -4043,6 +4050,8 @@ int main(int argc, char **argv)
             rd__snap_tile_text(ct, sizeof(ct)); /* rd_snap_tile.c */
             printf("%s: stats: %s\n", dump, ct);
             rd__shadow_rects_text(ct, sizeof(ct)); /* rd_shadow_rects.c */
+            printf("%s: stats: %s\n", dump, ct);
+            rd__date_area_text(ct, sizeof(ct)); /* rd_date_area.c */
             printf("%s: stats: %s\n", dump, ct);
             rd__tail_depth_text(ct, sizeof(ct)); /* rd_tail_depth.c */
             printf("%s: stats: %s\n", dump, ct);

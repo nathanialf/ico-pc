@@ -2031,6 +2031,19 @@ default, is tested by `vu1`, `rd_native` (`checkStripCamera`), `rd_region_stats`
   `ICO_RD_SNAP_TILE=0` and `1`: the self-test passed, every PNG byte for byte, no fewer passes, at
   least one composite over the live tiles over the list; `_sabotage`: refused, none tiled, the same
   bytes ([RENDER_POST.md](RENDER_POST.md#the-shadow-tiles-on-the-snapshot-path)). No device: SKIP.
+- `rd_date_area_test.c` (`rd_date_area`, CPU): the gate; `ICO_RD_DATE_AREA`'s words; the pass's
+  area and load op (`rd__date_area_form`) over the Pixel 4 XL's play take, the whole target and the
+  last texel, refused (the pass unchanged) for empty takes, takes past an edge and a pass with no
+  colour, the sabotage's area one texel right and cut to the pass; without a device a pass kept
+  whole and counted, the self-test asking nothing, the `--stats` words. `rd_date_area_selftest`
+  (`selftest`, `ICO_RD_DATE_AREA=1`, a 640x448 scene at 2x): the start-up self-test passed, the
+  unit on, no validation error; `rd_date_area_sabotage` (`ICO_RD_DATE_AREA=sabotage`): the
+  self-test refused, the unit off. `rd_date_area_ab.cmake` (`rd_date_area_ab`,
+  `rd_date_area_ab_sabotage`): the fixtures of `lists/date_area.txt` at the Pixel 4 XL's setting
+  with DATE by the snapshot, `ICO_RD_DATE_AREA=0` and `1`: the self-test passed, every PNG byte for
+  byte, the same draws and passes, at least one snapshot over its area that is a part of the target
+  over the list; `_sabotage`: refused, none over its area, the same bytes
+  ([WORK_BUFFERS.md](WORK_BUFFERS.md#the-date-snapshots-pass-over-its-area)). No device: SKIP.
 - `rd_shadow_rects_test.c` (`rd_shadow_rects`, CPU): `ICO_RD_SHADOW_RECTS`'s words; the bands
   (`rd_srect_bands`) over 600 random grids: at most the cap asked, every marked pixel inside one,
   no pixel in two; their texels (`rd_srect_texels`) at the Pixel 4 XL's scale, 2x, 1x and 3x with a

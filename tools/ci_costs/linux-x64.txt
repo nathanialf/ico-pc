@@ -489,6 +489,11 @@ rd_crt_vk11s 61.66
 rd_cull_ab 1277.69
 rd_cull_ab_gl 1125.67
 rd_cut_ab 184.55  # estimate: 69.00 x 2.67, the growth of this suite's rd_replay_tool tests measured in CI run 46977865974 (2026-12-02, baf676dc3) (not reached there)
+rd_date_area 0.10  # estimate: CUTS4, never run: a CPU test of the gate, the words and the pass's area
+rd_date_area_ab 287.15  # estimate: CUTS4, never run: rd_shadow_rects_ab's (the same 5 fixtures, one setting, --repeat 2)
+rd_date_area_ab_sabotage 287.15  # estimate: CUTS4, never run: rd_shadow_rects_ab_sabotage's
+rd_date_area_sabotage 3.91  # estimate: CUTS4, never run: rd_shadow_rects_sabotage's
+rd_date_area_selftest 3.91  # estimate: CUTS4, never run: rd_shadow_rects_sabotage's (the renderer started, one small self-test)
 rd_date_cut 3.86
 rd_date_cut_ab 1283.26  # estimate: 386.31 x 3.32, the growth of this suite's rd_replay_tool tests measured in CI run 46977865974 (2026-12-02, baf676dc3) (not reached there)
 rd_date_cut_ab_gl 135.66  # estimate: 40.84 x 3.32, the growth of this suite's rd_replay_tool tests measured in CI run 46977865974 (2026-12-02, baf676dc3) (not reached there)
