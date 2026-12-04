@@ -29,6 +29,9 @@ the game plays ([What skips game content](#what-skips-game-content)): the comman
 | `port/platform/window_remote.h`, `window_remote.c` | the window's side: the command files taken, the commands run, the status written, the manifest, the system log lines |
 | `port/platform/remote_cmd.h`, `remote_cmd.c` | the commands' parser, the presses' pad scripts, the helpers' decisions (pure C) |
 | `port/platform/remote_status.h`, `remote_status.c` | the status's text, the change rule, the system log line, the manifest, the atomic write (pure C) |
+| `port/input/remote_touch.h`, `remote_touch.c` | the remote's fingers: a SPOT's place on the touch layout in use, checked against the touch mapper's own classification, drag's straight line, the fingers' ids (pure C) |
+| `port/input/input_sdl.c` (`ico_input_sdl_remote_finger`, `ico_input_sdl_remote_touch_now`) | where the remote's fingers go into the touch handling, and the touch screen's state for the status (rc Android builds alone) |
+| `port/input/pad_host.c` (`ico_input_camera_given`) | the camera stick the game's last read of the pad was given, before and after Invert camera X / Y and Mirror (every build: a copy of a few bytes per read) |
 | `port/render/rd_rc_paths.h`, `rd_rc_paths.c` | the start-up state of each renderer path a release candidate turns on behind a self-test |
 | `port/platform/window_bench.h` | the bench's side of it: its report, a frame kept by a command, a run by a command, a stop |
 | `tools/phone_run.py` | the host's tool: connect, install, launch, commands, waits, the phone's health, the pull, the settings for a measurement, a sequence of plans, a release build's check |
@@ -80,9 +83,11 @@ increasing (`remote_cmd.h`, header comment; `ico_remote_parse_line`). `#` starts
 | `ping` | nothing | at once |
 | `press BUTTONS [TICKS]` | holds BUTTONS (names joined by `+`: `cross`, `circle`, `square`, `triangle`, `start`, `select`, `l1`, `r1`, `l2`, `r2`, `l3`, `r3`, `up`, `down`, `left`, `right`) for TICKS Main ticks (default 3, at most 3600), then lets go | the tick after the last held one has passed |
 | `hold BUTTONS` | holds them until `release` (the presses after it add to them) | at once |
-| `release` | lets go of everything; the touch controls, keys and pads are the pad again | at once |
+| `release` | lets go of everything, the remote's fingers lifted; the touch controls, keys and pads are the pad again | at once |
 | `stick l\|r DIR\|X,Y [TICKS]` | a stick pushed for TICKS (default 3): `up`, `down`, `left`, `right`, `up-left`, `up-right`, `down-left`, `down-right`, `centre`, or `X,Y` from 0 to 255 (128 the centre) | as `press` |
-| `idle TICKS` | nothing pressed for TICKS ticks | as `press` |
+| `idle TICKS` | nothing pressed for TICKS ticks; while the remote's fingers are down, a wait alone (no pad script: the fingers keep the pad), its result naming the camera stick | as `press` |
+| `finger ID down SPOT` / `finger ID move SPOT` / `finger ID up` | the remote's finger ID (1 to 9) put down, moved or lifted on the touch screen, into the port's own touch handling ([The fingers](#the-fingers)); the result names the camera stick the game was given and what the touch screen holds | two Main ticks after it (the game read the pad after the touch step that took it) |
+| `drag SPOT SPOT TICKS [HOLD]` | a finger of the remote's own down at the first SPOT, moved in a straight line to the second over TICKS Main ticks (1 to 3600), held there HOLD ticks (default 3, 0 to 3600), lifted; the result names the camera stick the game was given before the lift | the finger lifted |
 | `skip-opening` | Skip the opening on for this process alone (never written to the settings) | at once; it applies only when its file was in the folder before the start |
 | `title [TICKS]` | Start through the opening and the attract movie, the title's own presses on its other screens, until the title menu is up | the menu is up; failed at the bound (default 3600 ticks, and 10 minutes) |
 | `play [TICKS]` | from the title: New Game (as the screen offers it), then Start through every scene and movie | the boy is in play |
@@ -136,6 +141,78 @@ process: a run by command times the remote's frames alone (`window_bench_remote_
 `window_bench_keep_now`). A run the bench began by itself before (at the title, with the
 opening's frames) is stopped with `bench-stop`; `tools/phone_run.py` does that for its plans.
 
+## The fingers
+
+`adb shell input swipe` reaches Android but not the game: the port takes fingers from a direct
+touch screen alone (`input_sdl.c` `touch_finger`, `SDL_TOUCH_DEVICE_DIRECT`), and adb's injected
+events come from a virtual device; the phone's touch screen node is closed to adb's shell user.
+And `press` and `stick` are pad scripts the game reads after the port's input code, so they
+never exercise the touch layout, the look pad, Invert camera X / Y or Mirror. The commands
+`finger` and `drag` put the remote's own fingers into the port's touch handling where the
+screen's fingers go, past that device test (`ico_input_sdl_remote_finger`: the layout editor
+while its page is open, the menus' taps, then the touch mapper, `port/input/touch.h`), so
+everything after it (the buttons, the stick, the look pad, the merge with the other controls,
+Invert camera X / Y and Mirror in the pad host) runs as for a finger on the glass.
+
+**SPOT**, a place on the game window:
+
+- `X,Y` with a `.` in either: fractions of the window's width and height, 0 to 1 (`0.8,0.6`),
+  the coordinates SDL's finger events carry.
+- `X,Y` whole numbers: window pixels (`2400,900`), the window's size as the touch layout has it
+  (`window_host.c` `touch_layout_update`, `SDL_GetWindowSizeInPixels`); a pixel past the window
+  is refused.
+- A touch control's name: `up`, `down`, `left`, `right` (the D-pad's keys), `cross`, `circle`,
+  `square`, `triangle`, `l1`, `r1`, `l2`, `r2`, `select`, `start`, `l3`, `r3`, `stick`, `look`
+  (the look pad). The place is the control's middle on the layout in use (the player's edits,
+  the size, the safe area and a fold included): a button's middle, the stick's home, the look
+  pad's area's middle, each checked against the mapper's own classification of a finger going
+  down there (`ico_remote_touch_role`); when another control covers that middle, the point of
+  the control nearest it that the mapper gives to the control. A control that is Off, or L3 and
+  R3 while their settings leave them out, is refused, and so is a control another one covers
+  whole. `NAME:DX,DY` adds an offset in the control's own radius, -4 to 4: the look pad's and
+  the stick's full push (`look:1,0` is the look pad pushed fully right, `stick:0,-1` the stick
+  fully up), a button's half width and half height.
+
+The coordinates are the window's as the phone shows it: the game runs in landscape, so `0,0` is
+the top left of the landscape picture, whichever way the phone is turned. The touch layout spans
+the whole window, not the game's picture, so a letterboxed or pillarboxed picture changes
+nothing: a SPOT by name follows the controls wherever the layout put them. The places a command
+used are in its result, in window pixels.
+
+**The fingers' ids**: finger 1 to 9 are `finger`'s, `drag` has its own; each carries the high word
+`REMO` (`ico_remote_finger_id`), which no screen finger's id has, so the remote's fingers and the
+owner's own on the glass work together (both at once is fine: they are separate fingers to the
+mapper).
+
+**The pad.** A finger reaches the game through the live pad. A `finger ID down` or a `drag` while
+the remote's pad script is loaded (`pad=remote`, after a `press`, `stick` or helper) ends that
+script first (`pad=live`; its line `the remote's pad script ended: the pad is the live controls'
+for the fingers`); while `hold` keeps buttons it is refused (those buttons would be let go: hold
+a button with a finger instead). While the remote's fingers are down, the verbs that load a pad
+script (`press`, `hold`, `stick`, `title`, `play`, `skip`, `new-game`, `pause`, `unpause`) are
+refused, `idle` waits without one, and `release` lifts every finger of the remote where it is.
+`finger` and `drag` are refused (failed) when the touch controls take no touch: Touch controls
+Off, or a gamepad connected with them on Auto (the status's `touch=` `acts:0`). The window losing
+focus or the layout editor opening or closing lets go of every finger in the mapper, the
+remote's too, while the remote still counts its fingers down: `finger ID up` (harmless then) or
+`release` puts it right.
+
+**The result** of `finger`, `drag` and a finger-held `idle` names the camera stick of the game's
+last read of the pad (`ico_input_camera_given`), and what the touch screen holds:
+
+```
+before the lift camera stick 0,128 (pushed 255,128, live, Invert x, Mirror off, read 5129); touch holds look; dragged look (<x>,<y> px) to look:1,0 (<x>,<y> px) over 30 ticks, held 10, lifted at 5130
+camera stick 128,128 (pushed 128,128, live, Invert none, Mirror off, read 5140); touch holds r2; finger 1 down at r2 (<x>,<y> px)
+```
+
+`camera stick X,Y` are the right stick's bytes the game's camera turns by (Invert camera X / Y
+and Mirror applied), `pushed X,Y` the same stick before both (0 left or up, 255 right or down,
+128 the centre), then its source (`live`, `script` or `no frame`), the axes Invert turned and
+Mirror. Pushed right fully, the stick given is 255 with neither, 0 with Invert camera left/right
+or Mirror alone, 255 with both; Invert camera up/down turns y alone. A test asserts the
+direction from these words, without judging pictures. The same numbers are in the status
+(`cam_stick`, below), rewritten at least once a second.
+
 ## The status
 
 `remote/status.txt` is rewritten whole at each change of state and at least once a second
@@ -169,7 +246,10 @@ replays keeps the status written. One `key=value` a line, in this order, the las
 | `bench_kept`, `bench_held`, `bench_runs` | frames kept this process, of them held for the next run (the cap left them), runs ended |
 | `bench_list` | every frame kept this process, in the order kept (a run reorders the frames it takes): `<kind>@<stage>#<frame>:<held\|run>` joined by `,`, as `play3@3#5130:run,boat@42#13994:held` |
 | `bench_ended` | the last run's stop words and why |
-| `pad` | `remote` while a press script is loaded, `live` |
+| `pad` | `remote` while a press script is loaded, `live` (a `finger ... down` or `drag` ends a loaded script: [The fingers](#the-fingers)) |
+| `touch` | `none` before a touch screen is known; else `fingers:F remote:R shown:S acts:A editor:E holds:H`: the touch mapper's fingers down and the remote's of them, the touch controls drawn (an opacity above 0), taking touches (not Off, no gamepad with Auto), the layout editor open (the fingers are its), and what the fingers hold (`stick`, `look` and the buttons joined by `+`, `none`) |
+| `cam_stick`, `cam_stick_pushed` | port 0's camera stick the game's last read of the pad was given (`X,Y` bytes, Invert camera X / Y and Mirror applied) and the same before both, as it was pushed |
+| `cam_stick_from`, `cam_stick_turn`, `cam_stick_mirror`, `cam_stick_reads` | that frame's source (`live`, `script` (written bytes, neither applied) or `none`: no read yet, or no pad in the port), the axes Invert turned (`none`, `x`, `y`, `x+y`), Mirror (1 on), and the game's reads of the pad so far |
 | `cmd_seen` | the highest command id taken |
 | `cmd_queued`, `cmd_running`, `cmd_running_verb` | waiting, running |
 | `cmd_last`, `cmd_last_verb`, `cmd_last_state`, `cmd_last_result` | the last command that ended: `done`, `refused` or `failed`, with the words |
@@ -343,6 +423,27 @@ python3 -I tools/phone_run.py --device HOST:PORT --out phone-runs set preset=enh
 python3 -I tools/phone_run.py --device HOST:PORT --out phone-runs restore --label LABEL
 python3 -I tools/phone_run.py --device HOST:PORT --out phone-runs run sequence --label LABEL --frames DIR --step frames-bench --step frames-bench:floor --step new-game-through
 python3 -I tools/phone_run.py --device HOST:PORT --out phone-runs run release-check --label LABEL --apk FILE --watch-seconds 600
+python3 -I tools/phone_run.py --device HOST:PORT --out phone-runs run touch-look --label LABEL --drag-ticks 15 --drag-hold 10
+```
+
+`cmd` takes the remote's verbs alone (`REMOTE_VERBS`, the game's own list in `remote_cmd.c`; the
+`phone_run` test compares the two) and refuses another before adb is called. Touch by command,
+the game in play with the touch controls taking touches (`touch=... acts:1`):
+
+```
+# tap R2 (down, then up: each done two Main ticks after it, so R2 is held for about two ticks)
+python3 -I tools/phone_run.py --device HOST:PORT cmd finger 1 down r2
+python3 -I tools/phone_run.py --device HOST:PORT cmd finger 1 up
+# hold R2 while dragging the look pad right: the drag's result names the camera stick
+python3 -I tools/phone_run.py --device HOST:PORT cmd finger 1 down r2
+python3 -I tools/phone_run.py --device HOST:PORT cmd drag look look:1,0 30 10
+python3 -I tools/phone_run.py --device HOST:PORT cmd finger 1 up
+# read the stick with a finger held on the look pad (the status, rewritten each second)
+python3 -I tools/phone_run.py --device HOST:PORT cmd finger 2 down look
+python3 -I tools/phone_run.py --device HOST:PORT cmd finger 2 move look:0,1
+python3 -I tools/phone_run.py --device HOST:PORT cmd idle 30
+python3 -I tools/phone_run.py --device HOST:PORT status | grep '^cam_stick\|^touch'
+python3 -I tools/phone_run.py --device HOST:PORT cmd release
 ```
 
 - **The connection.** The fixed address first (`--device`, else `$ICO_PHONE`); when it does not
@@ -416,6 +517,14 @@ python3 -I tools/phone_run.py --device HOST:PORT --out phone-runs run release-ch
   (default 4). Its summary names each stage's range of pictures a second and GPU ms:
   `stage 41 10.2-14.8 fps GPU 52.1-70.3 ms, stage 42 ...`. The plans below skip game content
   ([What skips game content](#what-skips-game-content)).
+  `touch-look` (no restart: the game as it is, best in play so the camera turns): refused
+  unless the status's `touch=` says `acts:1`; then `drag look look:1,0`, `look:-1,0`,
+  `look:0,1` and `look:0,-1` (over `--drag-ticks`, 15, held `--drag-hold`, 10), each result's
+  camera stick read: pushed the drag's way (past 191 or under 64 on its axis, the other within
+  one of 128), the stick given that turned by Invert camera X and Mirror on x (each once) and
+  Invert camera Y on y (within one), from the live pad; the four rows in
+  `<out>/<label>/touch-look.txt` and the summary `each stick as expected`, else `FAILED` naming
+  the ways.
   `first-room-bench`: restart the app (data kept), `title`, stop a bench run the
   app began by itself, `state-load`, `idle`, `stick`, `bench-keep`, `bench-run`, pull.
   `frame-file-bench`: push the frame, (`--restart` first), `bench-file`, `bench-run`, pull.
@@ -751,14 +860,23 @@ for a bad call.
   `diag179_plan.c`, the title's presses, which the issue 179 variant has in the renderer's
   library already); `window_remote.c` is all inside `#if ICO_RC_TOOLS && defined(__ANDROID__)`,
   and so are its calls in `window_host.c` and `window_bench.c` and the bench's side of it.
+- `remote_touch.c` (the remote's fingers) is added to the program inside the same rc block
+  alone; `input_sdl.c`'s entry for them, its touch screen reader for the status and its include
+  of `remote_touch.h`, and their declarations in `input_sdl.h`, are inside `#if
+  defined(ICO_RC_TOOLS) && ICO_RC_TOOLS && defined(__ANDROID__)`. The finger handling they share
+  with the screen's fingers (`touch_finger_at`) is the release's own, split out of the SDL event
+  so both call it.
 - `ui_mouse_d179_menu` (the title menu's cursor) is compiled for issue 179's test build and an
   rc Android build alone.
 - `tools/check_rc_text.py --label` fails a release package whose program holds the remote's line
   mark `window: remote: ` or its log tag `IcoRemote` (`REMOTE_MARKS`), as it does for the bench's.
 - `rc_tools_gate` checks the sources, the CMake lines, the calls and the manifest (no receiver,
   no service); `rc_tools_binary` checks this build's program.
-- The two generic pieces outside the conditions are a getter of the save states' result callback
-  (`ico_state_get_done_callback`, so the remote can hand every result on) and the key fix above.
+- The generic pieces outside the conditions are a getter of the save states' result callback
+  (`ico_state_get_done_callback`, so the remote can hand every result on), the key fix above,
+  and the camera stick's record in the pad host (`ico_input_camera_given`, a copy of a few bytes
+  at each read, with one more conversion of the stick while Invert or Mirror is on), which the
+  `remote_touch` test reads on every build.
 
 ## Lines
 
@@ -767,6 +885,8 @@ window: remote: on (a release candidate): run <run>; commands from <dir>/cmd-<id
 window: remote: command <id> (<text>): begins at Main tick <t>
 window: remote: command <id> (<text>): pressed 0x800 at Main tick <t> (stage <s>, screen <l>): <why>
 window: remote: command <id> (<text>): done|failed|refused at Main tick <t>: <result>
+window: remote: command <id> (finger 1 down r2): the remote's pad script ended: the pad is the live controls' for the fingers
+window: remote: command <id> (drag look look:1,0 30 10): done at Main tick <t>: before the lift camera stick 255,128 (pushed 255,128, live, Invert none, Mirror off, read <n>); touch holds look; dragged look (<x>,<y> px) to look:1,0 (<x>,<y> px) over 30 ticks, held 10, lifted at <t>
 window: remote: manifest.txt written for bench run <n> (<ended>): <f> files, <r> rows, <a> of <b> frames timed
 window: bench: the remote drives the pad: no run at the title or the pause by itself while it does (bench-run runs the frames held)
 window: bench: the remote keeps frames from here: <n> frames the bench kept by itself and had not run let go; ...
@@ -787,10 +907,11 @@ input: a key pressed and let go between two reads of the pad kept down for the g
 | test | checks |
 | --- | --- |
 | `bench_held` (`port/platform/test/bench_held_test.c`) | the held frames' rules over made-up records: the moments read and refused, the bound of 16; the worst mode's settle, its median of three (a spike not taken), the run ended by a record that does not count, the guard after a copy, the margin and the gap, an arm moved by a higher score and dropped at a stage's change, the held frame's own time; the moments due, late and missed; the slots' bounds (10 stages, 16 frames, 160 MB, 64 MB a frame, a stage's own slot given back); `held-save`'s names, index line and status words |
-| `remote_cmd` (`port/platform/test/remote_cmd_test.c`) | every verb with its arguments and defaults (`held-at`'s moments, `held-worst`, `held-save`), the refusals, the buttons' and sticks' words, the presses' pad scripts, the command files' names and completeness, the helpers' presses on every screen |
-| `remote_status` (`port/platform/test/remote_status_test.c`) | the status's keys in order (the held frames' five last), what is a change of state, the system log line, the atomic write (whole, replaced, no temporary name left, a missing folder refused), the manifest, the bench's screen words |
+| `remote_cmd` (`port/platform/test/remote_cmd_test.c`) | every verb with its arguments and defaults (`held-at`'s moments, `held-worst`, `held-save`, `finger`'s ids, moves and SPOTs, `drag`'s SPOTs, ticks and hold), the refusals (`finger` and `drag`'s too: an id out of range, a fraction over 1, half or mixed pairs, an unknown control, an offset past 4), the buttons', sticks' and SPOTs' words, the presses' pad scripts, the command files' names and completeness, the helpers' presses on every screen; this page's commands table naming every verb, frame kind and control |
+| `remote_status` (`port/platform/test/remote_status_test.c`) | the status's keys in order (the held frames' five last), the `touch` line (none, or its fingers, shown, acting, editor and holds) and the `cam_stick` lines, what is a change of state (the touch screen's fingers, shown, acting and editor are; what they hold and the camera stick are not), the system log line, the atomic write (whole, replaced, no temporary name left, a missing folder refused), the manifest, the bench's screen words |
+| `remote_touch` (`port/input/test/remote_touch_test.c`) | the remote's fingers through the real touch mapper and pad host, no SDL: every control's place by name on the test phone's layout (3040 x 1440 at 560 dpi, with and without insets) and a monitor's at every size, the mapper giving it to that control; L3 and R3 refused until their settings bring them; an Off control and a control covered whole refused, a covered middle moved to a point of the control; pixels and fractions; `drag look look:1,0 30 3` read by the game tick by tick (the stick as pushed growing to 255,128, each read the live pad's), the stick given turned by Invert camera X and Mirror in the four combinations and by Invert camera Y down, decaying to the centre after the lift; a remote finger on each of the 16 buttons pressing it in the game's read and letting go; R2 held by one finger while another drags the look pad right (both in the same reads); a pad script's stick as written; the remote's ids apart from a screen's |
 | `key_hold` (`port/input/test/key_hold_test.c`) | a key pressed and let go in one pump kept down until a read, let go after it, the bound, the focus lost |
-| `phone_run` (`tools/test/phone_run_test.py`) | the host's tool against a fake adb: the waits, a timeout, the status standing still, the process gone, the app not in front, too warm, a fresh start waiting for the stopped process (started only after `pidof` names it no more, the line with both times; no process before the stop: no wait; one that never goes: refused and not started), the reconnect by mDNS, the manifest's pull, the first-room plan end to end; `frames-bench` over three frames (pushed once, the phone's same SHA-256 passed over, each frame's rows cut and indexed, a changed file refused, too warm before a frame, `--cool-to`); `new-game-through` with three frames at the title and one timed a run (three title runs pulled, nothing sent before the third ended), the `--title-benches` bound (said, and New Game waiting out a title run longer than its timeout), the paused hold (`pause` and `unpause` before the benches, its rows' stage `pause` and its own `stage 3 pause` range in the summary, none at `--paused-blocks 0`, `NOT PAUSED` when no read showed the menu), a failed run (the app not stopped, the last status, the files pulled); `worst-capture` with `--at-from` (an earlier `scenes.csv`'s slowest seconds a stage, apart, at their middle, eight a command; `held-worst` and `held-at` left before the start, nothing else sent before the title bench; the frames and `held.tsv` pulled into a manifest `frames-bench` reads; the moments and frames in the summary), a build that refuses `held-worst`, and the GPU fault stop (the run before's GPU driver lines and the loss ladder at the start, the game quit; `--no-gpu-fault-stop`; a pulled log read the same way); `set` and `restore` (the app stopped, the file saved before any change, the allowed keys alone, `framerate` (`original`, `uncapped`, 30 to 1000, written quoted; 29, 1001, 45.5 refused) and `vsync`, a key's own line rewritten or added at the section's end and every other line kept, the read back, the oldest copy restored); `sequence` (each step its own start with its rows, the index and one summary, a GPU fault ending it); `release-check` (a release's APK installed, the two command files left before the start, the keys decided from the log's lines through the menu with Continue and New Game alone, the logs read by `report_read.py`, nothing debug answered, the game stopped; a build that answers fails; an rc's APK or version refused) |
+| `phone_run` (`tools/test/phone_run_test.py`) | the host's tool against a fake adb: the waits, a timeout, the status standing still, the process gone, the app not in front, too warm, a fresh start waiting for the stopped process (started only after `pidof` names it no more, the line with both times; no process before the stop: no wait; one that never goes: refused and not started), the reconnect by mDNS, the manifest's pull, the first-room plan end to end; `frames-bench` over three frames (pushed once, the phone's same SHA-256 passed over, each frame's rows cut and indexed, a changed file refused, too warm before a frame, `--cool-to`); `new-game-through` with three frames at the title and one timed a run (three title runs pulled, nothing sent before the third ended), the `--title-benches` bound (said, and New Game waiting out a title run longer than its timeout), the paused hold (`pause` and `unpause` before the benches, its rows' stage `pause` and its own `stage 3 pause` range in the summary, none at `--paused-blocks 0`, `NOT PAUSED` when no read showed the menu), a failed run (the app not stopped, the last status, the files pulled); `worst-capture` with `--at-from` (an earlier `scenes.csv`'s slowest seconds a stage, apart, at their middle, eight a command; `held-worst` and `held-at` left before the start, nothing else sent before the title bench; the frames and `held.tsv` pulled into a manifest `frames-bench` reads; the moments and frames in the summary), a build that refuses `held-worst`, and the GPU fault stop (the run before's GPU driver lines and the loss ladder at the start, the game quit; `--no-gpu-fault-stop`; a pulled log read the same way); `set` and `restore` (the app stopped, the file saved before any change, the allowed keys alone, `framerate` (`original`, `uncapped`, 30 to 1000, written quoted; 29, 1001, 45.5 refused) and `vsync`, a key's own line rewritten or added at the section's end and every other line kept, the read back, the oldest copy restored); `sequence` (each step its own start with its rows, the index and one summary, a GPU fault ending it); `release-check` (a release's APK installed, the two command files left before the start, the keys decided from the log's lines through the menu with Continue and New Game alone, the logs read by `report_read.py`, nothing debug answered, the game stopped; a build that answers fails; an rc's APK or version refused); `touch-look` (the four drags in order, each result's camera stick checked against Invert and Mirror in six combinations, the rows written, an unturned stick failing, touch controls taking no touch failing before any drag, `--drag-ticks 0` refused); the tool's verbs the same as `remote_cmd.c`'s, each with a row in this page's commands, and `cmd` refusing another before adb |
 | `phone_report` (`tools/test/phone_report_test.py`) | the runs' reader over made-up runs: the CSV's old and paired columns, a header repeated and a shorter copy of a frame, a CSV with no header, each verdict, the signs across frames, a failed run's partial files and `--logs`, the compare's stages, baselines, verdicts and paths, two `frames-bench` runs matched by name with each row's spread, the history, `under` (the seconds under the rate by stage, a still tick left out, the covering frame by the manifest's tick or number and stage, `--fps`, `--near`), `stair` (the floor rows by `port/render/rd_floor.c`'s names, a stage not timed), a long row name printed whole, the frame rate and the settings in `summary` and `compare` (`--threshold`, the menu and still seconds left out, `NOT THE SAME SETTINGS`), `rate` over a log written in the test (each scene's mean, lowest, GPU, CPU and allowed rate, the blocks under the target, the bench run's block and the one after it left out, the first room's shot, play and pause named, a loading screen and a block without a scene line not judged, the settings from the log's window line and `config.toml`, a frame rate and a display change in capitals, the verdict line, `--target`, `--json`, no log, the script under `python3 -I`), the exits |
 | `rc_tools_gate`, `rc_tools_binary` | above |
 

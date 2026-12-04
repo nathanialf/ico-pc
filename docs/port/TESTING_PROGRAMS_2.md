@@ -243,6 +243,16 @@ page's do ([Reading the entries](TESTING_PROGRAMS.md#reading-the-entries)).
   negated, the menus' bytes unchanged, photo mode's read as pushed, Free movement's y as pushed,
   port 1 never turned); touch's buttons, overlay and layout editor the same with the rows on
   (`pad_invert`).
+- `remote_touch_test.c`: an rc build's remote fingers (`port/input/remote_touch.h`,
+  [ANDROID_REMOTE.md](ANDROID_REMOTE.md#the-fingers)) through the real touch mapper and pad host,
+  no SDL: every control's place by name on a phone's layout (3040 x 1440 at 560 dpi, with and
+  without insets) and a monitor's at every size, the mapper giving it to that control; L3 and R3
+  refused until their settings bring them, an Off control and one covered whole refused, a
+  covered middle moved to a point of the control; pixels and fractions; a drag of the look pad
+  read by the game tick by tick, the camera stick given (`ico_input_camera_given`) turned by
+  Invert camera X and Mirror in the four combinations and by Invert camera Y, decaying to the
+  centre after the lift; a finger on each of the 16 buttons pressing it; R2 held while another
+  finger drags the look pad; a pad script's stick as written (`remote_touch`).
 
 ## port/platform/test
 
@@ -254,7 +264,10 @@ page's do ([Reading the entries](TESTING_PROGRAMS.md#reading-the-entries)).
   refusals word for word in part, the buttons' and sticks' words both ways, the
   presses' pad scripts (a hold's buttons as the rest), the command files' names and completeness,
   the helpers' presses on every screen and the boy in play; `held-at`'s moments kept as given,
-  `held-worst` and `held-save`, and their refusals (`remote_cmd`).
+  `held-worst` and `held-save`, and their refusals; `finger` and `drag` with their SPOTs (a
+  control's name and offset, window fractions or pixels) and refusals; the commands' section of
+  ANDROID_REMOTE.md naming every verb and frame kind, its fingers' section every control
+  (`remote_cmd`).
 - `bench_held_test.c`: an rc build's held frames (`bench_held.h`,
   [ANDROID_REMOTE.md](ANDROID_REMOTE.md#held-frames)): `held-at`'s moments read and refused and
   their bound of 16; the worst mode over made-up records (nothing in a stage's first 30 pictures,
@@ -267,7 +280,7 @@ page's do ([Reading the entries](TESTING_PROGRAMS.md#reading-the-entries)).
 - `remote_status_test.c`: the remote's status (`remote_status.h`,
   [ANDROID_REMOTE.md](ANDROID_REMOTE.md#the-status)): every key once and in order, a value's line
   breaks flattened, `none` where nothing was read, a short buffer; what is a change of state and
-  what is not; the system log line; the atomic write into a folder under the build folder (whole,
+  what is not; the `touch` and `cam_stick` lines; the system log line; the atomic write into a folder under the build folder (whole,
   replaced by a second write, no temporary name left, a missing folder refused); the manifest;
   the bench's screen words (`remote_status`).
 - `code_hash_corpus_test.c` (`code_hash_corpus`): the arm64 code hash's C twin against the

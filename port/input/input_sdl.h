@@ -92,4 +92,26 @@ void ico_input_sdl_touch_edit_end(int keep);
 int ico_input_sdl_touch_rule(void);
 const IcoTouchLayout *ico_input_sdl_touch_layout(void);
 
+#if defined(ICO_RC_TOOLS) && ICO_RC_TOOLS && defined(__ANDROID__)
+/* A release candidate's remote (remote_touch.h, docs/port/ANDROID_REMOTE.md):
+   one of its fingers (id ico_remote_finger_id) down, moved or lifted
+   (ICO_TOUCH_DOWN / MOVE / UP) at x, y 0..1 of the window, taken where a
+   direct touch screen's finger is (past the device test: the layout
+   editor, the menus' taps, the mapper), at SDL's time now */
+void ico_input_sdl_remote_finger(uint64_t id, float x, float y, int kind);
+
+/* the touch screen now, for the remote's status: a touch screen known, the
+   mapper's fingers down and the remote's of them (remoteMask: bit n for its
+   finger n), the touch controls shown (drawn at an opacity above 0) and
+   acting (the mode takes touches: not Off, no gamepad in Auto), the layout
+   editor open (the fingers are its), the buttons held (1 << ICO_TOUCH_B_*),
+   the stick and the look pad held */
+typedef struct IcoRemoteTouchNow {
+    int device, fingers, remote, shown, acts, editing, stick, look;
+    unsigned int remoteMask, pressed;
+} IcoRemoteTouchNow;
+
+void ico_input_sdl_remote_touch_now(IcoRemoteTouchNow *out);
+#endif
+
 #endif /* ICO_PORT_INPUT_INPUT_SDL_H */

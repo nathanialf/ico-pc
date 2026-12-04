@@ -6,9 +6,15 @@
  *   - the status's text: every key once, in order, seq first and end=1
  *     last, a value's line breaks flattened, "none" where nothing was read,
  *     the rc paths each on its line, cut to a short buffer as snprintf;
+ *   - the touch screen's line (none, or its fingers, the remote's, shown,
+ *     acting, the editor and what they hold) and the camera stick's lines
+ *     (the bytes given and as pushed, the source, the turn, Mirror, the
+ *     reads);
  *   - what counts as a change of state (the stage, the screen, control, the
- *     pause, the bench, a path, the commands, ready, the load) and what does
- *     not (the clocks, the counters, the rates, the temperatures);
+ *     pause, the bench, a path, the commands, ready, the load, the touch
+ *     screen's fingers, shown, acting, the editor) and what does not (the
+ *     clocks, the counters, the rates, the temperatures, what the fingers
+ *     hold, the camera stick);
  *   - the logcat line's fields;
  *   - the atomic write: the file whole after each write, the temporary name
  *     gone, a second write replacing the first (seq 1 then 2), a folder that
@@ -109,6 +115,13 @@ static const char *const k_keys[] = {
     "bench_runs",
     "bench_ended",
     "pad",
+    "touch",
+    "cam_stick",
+    "cam_stick_pushed",
+    "cam_stick_from",
+    "cam_stick_turn",
+    "cam_stick_mirror",
+    "cam_stick_reads",
     "cmd_seen",
     "cmd_queued",
     "cmd_running",
@@ -168,6 +181,45 @@ static void text(void)
           "pad and ready");
     CHECK(strstr(out, "\nfps=14.6\n") != NULL && strstr(out, "\nheadroom=0.42\n") != NULL,
           "the rates");
+    CHECK(strstr(out, "\npad=remote\ntouch=none\ncam_stick=0,0\ncam_stick_pushed=0,0\n"
+                      "cam_stick_from=none\ncam_stick_turn=none\ncam_stick_mirror=0\n"
+                      "cam_stick_reads=0\ncmd_seen=") != NULL,
+          "no touch screen, no read: %s", out);
+    s.touchDevice = 1;
+    s.touchFingers = 2;
+    s.touchRemote = 1;
+    s.touchShown = 1;
+    s.touchActs = 1;
+    snprintf(s.touchHolds, sizeof(s.touchHolds), "look+r2");
+    s.camFrom = 1;
+    s.camRx = 0;
+    s.camRy = 128;
+    s.camPushedRx = 255;
+    s.camPushedRy = 128;
+    s.camTurned = 1;
+    s.camMirror = 0;
+    s.camReads = 4321;
+    (void)ico_remote_status_text(&s, out, sizeof(out));
+    CHECK(strstr(out, "\ntouch=fingers:2 remote:1 shown:1 acts:1 editor:0 holds:look+r2\n"
+                      "cam_stick=0,128\ncam_stick_pushed=255,128\ncam_stick_from=live\n"
+                      "cam_stick_turn=x\ncam_stick_mirror=0\ncam_stick_reads=4321\n") != NULL,
+          "a remote finger dragging the look pad right, Invert X: %s", out);
+    s.touchHolds[0] = '\0';
+    s.camFrom = 2;
+    s.camTurned = 3;
+    s.camMirror = 1;
+    (void)ico_remote_status_text(&s, out, sizeof(out));
+    CHECK(strstr(out, " holds:none\n") != NULL && strstr(out, "\ncam_stick_from=script\n") &&
+              strstr(out, "\ncam_stick_turn=x+y\ncam_stick_mirror=1\n") != NULL,
+          "nothing held, a script, both axes, Mirror: %s", out);
+    s.camTurned = 2;
+    (void)ico_remote_status_text(&s, out, sizeof(out));
+    CHECK(strstr(out, "\ncam_stick_turn=y\n") != NULL, "y alone");
+    s.touchDevice = s.touchFingers = s.touchRemote = s.touchShown = s.touchActs = 0;
+    s.camFrom = 0;
+    s.camRx = s.camRy = s.camPushedRx = s.camPushedRy = s.camTurned = 0;
+    s.camMirror = 0;
+    s.camReads = 0;
     CHECK(strstr(out, "\nheld_mode=off\n") != NULL && strstr(out, "\nheld_worst=\n") != NULL,
           "no held frames: the mode off, the lists empty");
     snprintf(s.heldMode, sizeof(s.heldMode), "worst+at");
@@ -215,7 +267,15 @@ static void changes(void)
     snprintf(b.benchText, sizeof(b.benchText), "Measuring the picture: frame 1 of 2, 40 %%");
     b.benchPercent = 40;
     snprintf(b.cmdLastResult, sizeof(b.cmdLastResult), "another text");
-    CHECK(!ico_remote_status_changed(&a, &b), "the clocks, counters, rates and words alone");
+    snprintf(b.touchHolds, sizeof(b.touchHolds), "look");
+    b.camFrom = 1;
+    b.camRx = 255;
+    b.camPushedRx = 0;
+    b.camTurned = 1;
+    b.camMirror = 1;
+    b.camReads = 77;
+    CHECK(!ico_remote_status_changed(&a, &b),
+          "the clocks, counters, rates, words, holds and the camera stick alone");
 #define FIELD(stmt, what)                                                                          \
     do {                                                                                           \
         b = a;                                                                                     \
@@ -242,6 +302,12 @@ static void changes(void)
     FIELD(snprintf(b.path[1].state, sizeof(b.path[1].state), "on"), "a path");
     FIELD(b.nPaths = 1, "the paths");
     FIELD(b.padRemote = 0, "pad");
+    FIELD(b.touchDevice = 1, "touch: a touch screen");
+    FIELD(b.touchFingers = 1, "touch: fingers");
+    FIELD(b.touchRemote = 1, "touch: the remote's fingers");
+    FIELD(b.touchShown = 1, "touch: shown");
+    FIELD(b.touchActs = 1, "touch: acting");
+    FIELD(b.touchEditor = 1, "touch: the editor");
     FIELD(b.cmdSeen = 6, "cmd_seen");
     FIELD(b.cmdQueued = 1, "cmd_queued");
     FIELD(b.cmdRun = 6, "cmd_running");

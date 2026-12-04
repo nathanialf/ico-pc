@@ -83,6 +83,27 @@
  *                                 frames/held.tsv
  *   snap                          the bug report's picture (F12's dump)
  *   quit                          the app closed cleanly
+ *   finger ID down SPOT           a finger (ID 1 .. 9) of the remote's own
+ *   finger ID move SPOT           put down, moved, lifted on the touch
+ *   finger ID up                  screen, into the port's touch handling where
+ *                                 the screen's fingers go (input_sdl.c);
+ *                                 done two Main ticks later (the game read
+ *                                 the pad after it)
+ *   drag SPOT SPOT TICKS [HOLD]   a finger of its own down at the first
+ *                                 SPOT, moved in a straight line to the
+ *                                 second over TICKS Main ticks (1 .. 3600),
+ *                                 held there HOLD ticks (default 3, 0 ..
+ *                                 3600), lifted: done when lifted
+ *
+ * SPOT, a place on the game window: X,Y as fractions of its width and height
+ * (0 .. 1, a '.' in either: "0.8,0.6"), or window pixels (whole numbers:
+ * "2400,900"; Android's coordinates in the window as shown, landscape); or a
+ * touch control by name, its middle on the layout in use (remote_touch.h:
+ * up, down, left, right (the D-pad's keys), cross, circle, square, triangle,
+ * l1, r1, l2, r2, select, start, l3, r3, stick, look), with an optional
+ * offset NAME:DX,DY in the control's own radius (-4 .. 4: the look pad's and
+ * the stick's full push, a button's half size): "look:1,0" is the look pad
+ * pushed fully right.
  *
  * TICKS after title, play and skip bounds the helper (default 3600 Main
  * ticks, about two minutes): at the bound it ends failed with the screen it
@@ -131,8 +152,33 @@ enum {
     ICO_RV_HELD_AT,
     ICO_RV_HELD_WORST,
     ICO_RV_HELD_SAVE,
+    ICO_RV_FINGER,
+    ICO_RV_DRAG,
     ICO_RV_COUNT
 };
+
+/* finger's ID (1 .. ICO_REMOTE_FINGERS; drag's own finger is 0) and its
+   moves (the values of touch.h's ICO_TOUCH_DOWN / MOVE / UP) */
+#define ICO_REMOTE_FINGERS 9
+#define ICO_REMOTE_HOLD_DEFAULT 3u
+
+enum { ICO_RF_DOWN = 0, ICO_RF_MOVE = 1, ICO_RF_UP = 2 };
+
+/* a SPOT: fractions of the window, window pixels, or a touch control (ctl:
+   the touch buttons in touch.h's ICO_TOUCH_B_* order, 0 .. 15, then the
+   stick and the look pad) with an offset in its radius */
+enum { ICO_RSPOT_NONE = 0, ICO_RSPOT_FRAC, ICO_RSPOT_PX, ICO_RSPOT_CTL };
+
+#define ICO_RSPOT_STICK 16
+#define ICO_RSPOT_LOOK 17
+#define ICO_RSPOT_CTLS 18
+#define ICO_RSPOT_OFFSET_MAX 4.0f
+
+typedef struct IcoRemoteSpot {
+    int kind;   /* ICO_RSPOT_* */
+    int ctl;    /* CTL: 0 .. ICO_RSPOT_CTLS - 1 */
+    float x, y; /* FRAC: 0 .. 1; PX: pixels; CTL: the offset in the control's radius */
+} IcoRemoteSpot;
 
 typedef struct IcoRemoteCmd {
     uint32_t id;
@@ -148,6 +194,10 @@ typedef struct IcoRemoteCmd {
     char rows[ICO_BENCH_ROWS_TEXT]; /* bench-run: ROWS as given ("" every row) */
     IcoBenchRows rowSel;            /* bench-run: ROWS read */
     char list[ICO_REMOTE_LINE_MAX]; /* held-at: its moments as given (checked) */
+    int finger;                     /* finger: 1 .. ICO_REMOTE_FINGERS */
+    int touch;                      /* finger: ICO_RF_* */
+    IcoRemoteSpot spot[2];          /* finger down / move: [0]; drag: from, to */
+    unsigned hold;                  /* drag: the ticks held at the end */
 } IcoRemoteCmd;
 
 /* One line (no newline needed): 1 a command into *out, 0 a blank or comment
@@ -168,6 +218,12 @@ int ico_remote_stick(const char *dir, unsigned char *x, unsigned char *y);
    "deja"), -1 none */
 int ico_remote_kind_from_name(const char *name);
 const char *ico_remote_kind_name(int kind);
+/* A SPOT's text: 0 and *out, -1 refused (why) */
+int ico_remote_spot(const char *text, IcoRemoteSpot *out, char *why, size_t n);
+/* A control's name ("r2", "look"), "?" out of range */
+const char *ico_remote_spot_ctl_name(int ctl);
+/* A SPOT as words: "look:1,0", "0.8,0.6", "2400,900 px" */
+const char *ico_remote_spot_words(const IcoRemoteSpot *s, char *buf, size_t n);
 
 /* The pad script (pad_script.h) for a press: from Main tick `from` the
    buttons and the sticks (lx ly rx ry) for `ticks` ticks, then the rest

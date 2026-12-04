@@ -105,6 +105,24 @@ size_t ico_remote_status_text(const IcoRemoteStatus *s, char *out, size_t cap)
     put(out, cap, &at, "bench_runs=%d\n", s->benchRuns);
     put(out, cap, &at, "bench_ended=%s\n", one_line(s->benchEnded, a, sizeof(a)));
     put(out, cap, &at, "pad=%s\n", s->padRemote ? "remote" : "live");
+    if (s->touchDevice) {
+        put(out, cap, &at, "touch=fingers:%d remote:%d shown:%d acts:%d editor:%d holds:%s\n",
+            s->touchFingers, s->touchRemote, s->touchShown, s->touchActs, s->touchEditor,
+            s->touchHolds[0] ? one_line(s->touchHolds, a, sizeof(a)) : "none");
+    } else {
+        put(out, cap, &at, "touch=none\n");
+    }
+    put(out, cap, &at, "cam_stick=%u,%u\n", s->camRx, s->camRy);
+    put(out, cap, &at, "cam_stick_pushed=%u,%u\n", s->camPushedRx, s->camPushedRy);
+    put(out, cap, &at, "cam_stick_from=%s\n",
+        s->camFrom == 1   ? "live"
+        : s->camFrom == 2 ? "script"
+                          : "none");
+    put(out, cap, &at, "cam_stick_turn=%s%s%s%s\n", (s->camTurned & 1u) ? "x" : "",
+        (s->camTurned & 3u) == 3u ? "+" : "", (s->camTurned & 2u) ? "y" : "",
+        (s->camTurned & 3u) == 0u ? "none" : "");
+    put(out, cap, &at, "cam_stick_mirror=%d\n", s->camMirror);
+    put(out, cap, &at, "cam_stick_reads=%lu\n", s->camReads);
     put(out, cap, &at, "cmd_seen=%u\n", s->cmdSeen);
     put(out, cap, &at, "cmd_queued=%d\n", s->cmdQueued);
     put(out, cap, &at, "cmd_running=%u\n", s->cmdRun);
@@ -135,6 +153,9 @@ int ico_remote_status_changed(const IcoRemoteStatus *a, const IcoRemoteStatus *b
         strcmp(a->benchPhase, b->benchPhase) != 0 || a->benchRound != b->benchRound ||
         a->benchKept != b->benchKept || a->benchHeld != b->benchHeld ||
         a->benchRuns != b->benchRuns || a->nPaths != b->nPaths || a->padRemote != b->padRemote ||
+        a->touchDevice != b->touchDevice || a->touchFingers != b->touchFingers ||
+        a->touchRemote != b->touchRemote || a->touchShown != b->touchShown ||
+        a->touchActs != b->touchActs || a->touchEditor != b->touchEditor ||
         a->cmdSeen != b->cmdSeen || a->cmdQueued != b->cmdQueued || a->cmdRun != b->cmdRun ||
         a->cmdLast != b->cmdLast || strcmp(a->cmdLastState, b->cmdLastState) != 0 ||
         a->ready != b->ready || strcmp(a->load, b->load) != 0 || a->loadTick != b->loadTick ||
