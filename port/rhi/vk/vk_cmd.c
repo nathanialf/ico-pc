@@ -2335,6 +2335,19 @@ void rhi_cmd_set_depth_state(RhiCommandList cl, bool test, bool write, RhiCompar
     c->dynFresh |= RHI_DYN_DEPTH;
 }
 
+void rhi_cmd_set_depth_bounds(RhiCommandList cl, float min, float max)
+{
+    VkrCmdList *c = vkr_get_cmd(cl);
+    if (!c || !c->pipeline || !c->pipeline->depthBounds) {
+        return;
+    }
+    /* always sent: the caller sets it after each bind of such a pipeline
+     * (a pipeline without the test bound in between leaves it undefined) */
+    vkr_flush_barriers(c);
+    vkCmdSetDepthBounds(c->cb, min, max);
+    g_vkr.stats.dynamicSets++;
+}
+
 void rhi_cmd_set_blend_state(RhiCommandList cl, const RhiBlendState *blend)
 {
     VkrCmdList *c = vkr_get_cmd(cl);

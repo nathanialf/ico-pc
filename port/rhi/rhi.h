@@ -524,6 +524,10 @@ typedef struct RhiDepthStencilState {
     uint8_t stencilReadMask, stencilWriteMask;
     RhiStencilFace front,
         back; /* both faces identical for the game; two-sided kept for the shadow pass */
+    /* the depth bounds test on, its range dynamic (rhi_cmd_set_depth_bounds);
+     * only where RhiLimits.depthBounds (a pipeline asking for it elsewhere
+     * is refused) */
+    bool depthBounds;
 } RhiDepthStencilState;
 
 typedef struct RhiVertexAttr {
@@ -712,6 +716,12 @@ typedef struct RhiLimits {
     uint32_t maxRenderTargetSize;
     bool dualSourceBlend; /* optional; without it rd blends in two passes */
     bool stencilWrap;     /* must be true */
+    /* the depth bounds test (Vulkan's optional depthBounds feature, enabled
+     * where offered; false on Direct3D and OpenGL): a pipeline with
+     * RhiDepthStencilState.depthBounds takes its range from
+     * rhi_cmd_set_depth_bounds (rd: the shadow volumes' closed groups,
+     * port/render/rd_volume_bounds.c) */
+    bool depthBounds;
     /* D32F (RHI_FMT_D32F, depth alone) can be a depth attachment: false on a
      * Vulkan driver without the attachment bit; the effects depth is then off */
     bool depth32Attachment;
@@ -1546,6 +1556,12 @@ void rhi_cmd_set_blend_constant(RhiCommandList cl, const float rgba[4]);
  * RHI_DYN_BLEND one; a no-op on a backend whose limits say false.  The
  * backend skips a set equal to the last one and re-emits after a bind. */
 void rhi_cmd_set_depth_state(RhiCommandList cl, bool test, bool write, RhiCompare cmp);
+/* The depth bounds of the bound pipeline (RhiDepthStencilState.depthBounds):
+ * a fragment is kept only where the depth already stored at its sample lies
+ * in [min, max].  Set after each bind of such a pipeline, before its draws;
+ * a no-op for a pipeline without the test and on a backend without
+ * RhiLimits.depthBounds. */
+void rhi_cmd_set_depth_bounds(RhiCommandList cl, float min, float max);
 void rhi_cmd_set_blend_state(RhiCommandList cl, const RhiBlendState *blend);
 
 /* A by-region barrier inside the open pass between the attachments'

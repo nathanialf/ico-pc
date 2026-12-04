@@ -145,6 +145,7 @@
 #include "rd_plain_camera.h"
 #include "rd_present_scene.h"
 #include "rd_shadow_tile.h"
+#include "rd_volume_bounds.h" /* the volumes' bounded twins */
 #include "rd_volume_fs.h"
 #include "rd_vu_record.h"
 #include "rd_vu_rec_sink.h"
@@ -825,7 +826,11 @@ static void shadowStencil(uint8_t mode, RhiDepthStencilState *ds)
         return;
     case RD_STENCIL_INCR:
     case RD_STENCIL_DECR:
-        f.pass = mode == RD_STENCIL_INCR ? RHI_SO_INCR_WRAP : RHI_SO_DECR_WRAP;
+    case RD_STENCIL_INCR_DB: /* the bounds' range is dynamic (rd_volume_bounds.c) */
+    case RD_STENCIL_DECR_DB:
+        ds->depthBounds = mode == RD_STENCIL_INCR_DB || mode == RD_STENCIL_DECR_DB;
+        f.pass = mode == RD_STENCIL_INCR || mode == RD_STENCIL_INCR_DB ? RHI_SO_INCR_WRAP
+                                                                       : RHI_SO_DECR_WRAP;
         ds->stencilReadMask = 0xFF;
         ds->stencilWriteMask = RD_SHADOW_STENCIL_MASK;
         break;
@@ -5063,6 +5068,7 @@ RdKeyFamily rd__pipe_key_family(const RdPipeKeyInt *k)
         break;
     }
     if (k->gs.stencil == RD_STENCIL_INCR || k->gs.stencil == RD_STENCIL_DECR ||
+        k->gs.stencil == RD_STENCIL_INCR_DB || k->gs.stencil == RD_STENCIL_DECR_DB ||
         k->gs.stencil == RD_STENCIL_TEST_NONZERO || k->gs.stencil == RD_STENCIL_TEST_NONZERO5) {
         return RD_KF_SHADOW;
     }
@@ -5687,7 +5693,8 @@ uint32_t rd__enumerate_reachable_shadow(RdPipeKeyInt *out, uint32_t max, uint32_
     for (int decr = 0; decr < 2; decr++) {
         vol[nv++] = shadowVolumeGeneral(&sz, RHI_FMT_RGBA8_UNORM, decr);
     }
-    return rd__volume_fs_keys(out, max, n, vol, nv);
+    n = rd__volume_fs_keys(out, max, n, vol, nv);
+    return rd__volume_bounds_keys(out, max, n); /* their bounded twins (rd_volume_bounds.c) */
 }
 
 uint32_t rd__enumerate_reachable_screen(RdPipeKeyInt *out, uint32_t max)

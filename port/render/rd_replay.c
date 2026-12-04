@@ -99,13 +99,14 @@
 #include "rd_fog_one.h"        /* the crack fill in the fog's pass (doFog) */
 #include "rd_shadowres.h"
 #include "rd_shadow_tile.h"
-#include "rd_snap_tile.h"    /* the shadow tiles on the snapshot path */
-#include "rd_shadow_rects.h" /* the shadow composites over their rectangles */
-#include "rd_soft_fold.h"    /* the softening in the reduction: the hooks */
-#include "rd_post_cost.h"    /* the rc bench's blur and softening splits */
-#include "rd_cost_split.h"   /* the rc bench's list 3, 0 and glow splits */
-#include "rd_floor.h"        /* the rc bench's floor rows */
-#include "rd_bench_skip.h"   /* the rc bench's pinned rows */
+#include "rd_snap_tile.h"     /* the shadow tiles on the snapshot path */
+#include "rd_shadow_rects.h"  /* the shadow composites over their rectangles */
+#include "rd_soft_fold.h"     /* the softening in the reduction: the hooks */
+#include "rd_post_cost.h"     /* the rc bench's blur and softening splits */
+#include "rd_cost_split.h"    /* the rc bench's list 3, 0 and glow splits */
+#include "rd_volume_bounds.h" /* the volumes' closed groups */
+#include "rd_floor.h"         /* the rc bench's floor rows */
+#include "rd_bench_skip.h"    /* the rc bench's pinned rows */
 #include "rd_stencil_selftest.h"
 #include "rd_submit.h"
 #include "rd_upscale.h"
@@ -4153,10 +4154,13 @@ static void doShadowStripIn(Replay *r, const RdFrame *f, const RdCmd *c)
         }
         const RdScreenVtx *v = (const RdScreenVtx *)(f->payload + c->u[1]);
         rd__shadow_box_strip_v(v, n, &r->st);
-        IcoSpriteVertex *o = (IcoSpriteVertex *)(g_rd.ringMap[s_slot] + vOff);
+        /* closed groups under the depth bounds: rd_volume_bounds.c */
+        IcoSpriteVertex *o =
+            rd__volume_bounds_in(&r->st, count, (IcoSpriteVertex *)(g_rd.ringMap[s_slot] + vOff));
         for (uint32_t i = 0; i < n; i++) {
             convVtx(&v[i], 1, 1.0f, 1.0f, noOff, &o[i]);
         }
+        rd__volume_bounds_out();
     } else {
         const uint32_t n = c->u[0];
         const uint32_t nt = n >= 3 ? n - 2 : 0;
@@ -4198,6 +4202,9 @@ static void doShadowStripIn(Replay *r, const RdFrame *f, const RdCmd *c)
     memset(&cb, 0, sizeof(cb));
     cb.tex[0] = cb.tex[1] = cb.tex[2] = cb.tex[3] = 1.0f;
     RdUniform g1 = rd__draw_group(&cb);
+    if (rd__volume_bounds_draw(s_cl, &r->st, ds.tc->format, r->frameBG, g1, g2)) {
+        return;
+    }
     uint32_t first = 0;
     for (int decr = 0; decr < 2; decr++) {
         if (count[decr] == 0) {

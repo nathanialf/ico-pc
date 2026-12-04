@@ -459,6 +459,10 @@ enum {
     /* the fog reading SCENE's depth in its read-only pass, or from a copy
        (rd_fog_ro.c rd__fog_ro_force), the other way; exact */
     RD_BENCH_S_FOG_RO,
+    /* the shadow volumes' closed groups under the depth bounds, or drawn
+       whole (rd_volume_bounds.c rd__volume_bounds_force), the other way;
+       exact */
+    RD_BENCH_S_VOLUME_BOUNDS,
     RD_BENCH_S_COUNT
 };
 

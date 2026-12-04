@@ -67,6 +67,7 @@
 #include "rd_fog_one.h"
 #include "rd_glow_box.h"
 #include "rd_clear_due.h"
+#include "rd_volume_bounds.h"
 
 /* the units: a unit's checks share its name's pointer (the two-way line is
  * the lean entries' own) */
@@ -195,6 +196,8 @@ static const CheckEntry kChecks[RD_CHECK_COUNT] = {
                              "lists 4-6's sheets at reduced size", false},
     [RD_CHECK_CLEAR_DUE] = {"clear due", NULL, rd__clear_due_selftest,
                             "the lazy clear pended at the first touch", false},
+    [RD_CHECK_VOLUME_BOUNDS] = {"volume bounds", NULL, rd__volume_bounds_selftest,
+                                "the shadow volumes' depth bounds", false},
 };
 
 /* the units' own modules by name: an entry ending in '_' a prefix, else the

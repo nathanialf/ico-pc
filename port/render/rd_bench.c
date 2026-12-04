@@ -75,6 +75,7 @@
 #include "rd_post_lean.h"  /* the paste's and the motion blur's lean entries (RD_BENCH_S_PL_*) */
 #include "rd_fog_early.h"
 #include "rd_fog_ro.h"
+#include "rd_volume_bounds.h"
 #include "rd_clear_due.h"
 #include "rd_turn_all.h"
 #include "rd_mblur_pass.h"
@@ -647,6 +648,9 @@ static void switchesRestore(void)
     if (s_sw.set[RD_BENCH_S_FOG_RO]) {
         rd__fog_ro_force(-1); /* rd_fog_ro.c */
     }
+    if (s_sw.set[RD_BENCH_S_VOLUME_BOUNDS]) {
+        rd__volume_bounds_force(-1); /* rd_volume_bounds.c */
+    }
     if (s_sw.set[RD_BENCH_S_TURN_ALL]) {
         rd__turn_all_force(-1);
     }
@@ -1072,6 +1076,9 @@ static void switchSetHere(int sw)
         break;
     case RD_BENCH_S_FOG_RO:
         rd__fog_ro_force(rd__fog_ro_on() ? 0 : 1);
+        break;
+    case RD_BENCH_S_VOLUME_BOUNDS:
+        rd__volume_bounds_force(rd__volume_bounds_on() ? 0 : 1);
         break;
     case RD_BENCH_S_TURN_ALL:
         rd__turn_all_force(rd__turn_all_on() ? 0 : 1);
@@ -1950,6 +1957,15 @@ int rd_bench_candidates(const RdBenchFrame *b, RdBenchVariant *out, int max)
              rd__fog_ro_on() ? "the fog by a copy of the depth (not read in place)"
                              : "the fog reading the depth in place (its pass read-only)",
              RD_BENCH_S_FOG_RO, 1);
+    }
+    /* the shadow volumes' closed groups under the depth bounds the other
+     * way, where its self-test passed: exact */
+    if (HAS(RD_BENCH_C_VOLUMES) && rd__volume_bounds_test_state(NULL) == 1) {
+        cand(out, max, &n,
+             rd__volume_bounds_on()
+                 ? "the shadow volumes drawn whole (not their closed groups under the depth bounds)"
+                 : "the shadow volumes' closed groups under the depth bounds",
+             RD_BENCH_S_VOLUME_BOUNDS, 1);
     }
     /* the present turned whole the other way, where its self-test passed:
      * priced (held to its gate, not to bytes) */
@@ -3278,6 +3294,7 @@ static unsigned swFamily(int sw)
     case RD_BENCH_S_DATE_AREA:
     case RD_BENCH_S_SHADOW_RECTS: /* the count and composites over rectangles */
     case RD_BENCH_S_SNAP_TILE:    /* the composites over the live tiles */
+    case RD_BENCH_S_VOLUME_BOUNDS:
         return ICO_BENCH_FAM_SHADOWS;
     case RD_BENCH_S_ALPHA_DROP:
         return ICO_BENCH_FAM_SHADOWS | ICO_BENCH_FAM_NODUAL;

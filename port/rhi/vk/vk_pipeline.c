@@ -956,6 +956,9 @@ static bool vkr_valid_pipeline_desc(const RhiPipelineDesc *d)
         }
     }
     const RhiDepthStencilState *ds = &d->depthStencil;
+    if (ds->depthBounds && !g_vkr.depthBounds) {
+        return false; /* the test needs its feature (RhiLimits.depthBounds) */
+    }
     const RhiStencilFace *faces[2] = {&ds->front, &ds->back};
     for (int i = 0; i < 2; i++) {
         if (faces[i]->compare >= RHI_CMP_COUNT || faces[i]->pass >= RHI_SO_COUNT ||
@@ -1165,7 +1168,7 @@ typedef struct VkrPipeJob {
     VkPipelineColorBlendAttachmentState cba[RHI_MAX_COLOR_TARGETS];
     VkFormat colorFormats[RHI_MAX_COLOR_TARGETS];
     VkPipelineColorBlendStateCreateInfo cb;
-    VkDynamicState dynStates[10];
+    VkDynamicState dynStates[12];
     VkPipelineDynamicStateCreateInfo dy;
     VkPipelineRenderingCreateInfo ri;
     VkPipelineRobustnessCreateInfoEXT rob;
@@ -1264,6 +1267,7 @@ static bool vkr_pipe_prepare(const RhiPipelineDesc *d, VkrPipeJob *j)
         p->dstRead = 0;
         p->dynamic = 0;
         p->intTarget = false;
+        p->depthBounds = false;
         memset(&p->depthDefault, 0, sizeof(p->depthDefault));
         memset(&p->blendDefault, 0, sizeof(p->blendDefault));
         j->id = id;
@@ -1292,6 +1296,7 @@ static bool vkr_pipe_prepare(const RhiPipelineDesc *d, VkrPipeJob *j)
         p->dynamic |= RHI_DYN_BLEND;
     }
     p->intTarget = d->colorCount > 0 && vkr_formatMap[d->colorFormats[0]].isInteger;
+    p->depthBounds = d->depthStencil.depthBounds && d->depthFormat != RHI_FMT_UNKNOWN;
     j->id = id;
     j->layout = p->layout;
 
@@ -1363,6 +1368,7 @@ static bool vkr_pipe_prepare(const RhiPipelineDesc *d, VkrPipeJob *j)
         .stencilTestEnable = dss->stencilTest ? VK_TRUE : VK_FALSE,
         .front = vkr_stencil(&dss->front, dss),
         .back = vkr_stencil(&dss->back, dss),
+        .depthBoundsTestEnable = p->depthBounds ? VK_TRUE : VK_FALSE,
         .minDepthBounds = 0.0f,
         .maxDepthBounds = 1.0f,
     };
@@ -1396,6 +1402,9 @@ static bool vkr_pipe_prepare(const RhiPipelineDesc *d, VkrPipeJob *j)
     }
     for (size_t i = 0; (p->dynamic & RHI_DYN_BLEND) && i < 3; i++) {
         j->dynStates[nDyn++] = vkr_pipe_dynamic_blend[i];
+    }
+    if (p->depthBounds) {
+        j->dynStates[nDyn++] = VK_DYNAMIC_STATE_DEPTH_BOUNDS; /* rhi_cmd_set_depth_bounds */
     }
     j->dy = (VkPipelineDynamicStateCreateInfo){
         .sType = VK_STRUCTURE_TYPE_PIPELINE_DYNAMIC_STATE_CREATE_INFO,

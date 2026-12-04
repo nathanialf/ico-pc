@@ -1099,6 +1099,11 @@ rd_vis 1.25
 rd_vis_cost 0.08
 rd_vis_hiz 0.26
 rd_vis_hiz_corpus 447.34  # estimate: 227.7 s local (merge-wt_FIX-P5b2-20261116T020204Z.lvp.log) x 1.96
+rd_volume_bounds 11.43  # estimate: CUTS16, never run: 5.83 s local (gcc -O2, the test alone) x 1.96
+rd_volume_bounds_fake_sabotage 32.55  # estimate: CUTS16, never run: rd_volume_fs_selftest_sabotage's
+rd_volume_bounds_fake_selftest 16.93  # estimate: CUTS16, never run: rd_volume_fs_selftest's
+rd_volume_bounds_sabotage 32.55  # estimate: CUTS16, never run: rd_volume_fs_selftest_sabotage's
+rd_volume_bounds_selftest 16.93  # estimate: CUTS16, never run: rd_volume_fs_selftest's (the renderer started, one small self-test, or SKIP without depthBounds)
 rd_volume_fs 0.00
 rd_volume_fs_ab 580.36  # estimate: 295.4 s local (merge-wt_FIX-P4a-20261115T182242Z.lvp.log) x 1.96
 rd_volume_fs_sabotage 142.55  # estimate: 72.6 s local (merge-wt_FIX-P2b-20261115T065141Z.lvp.log) x 1.96
