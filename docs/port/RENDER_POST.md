@@ -1172,8 +1172,14 @@ with the device's real sizes, offset, strip U and the reduction's vertices throu
 own arithmetic: a random SCENE presented both ways (the reduction then the box blit, against
 `blit_fold_ps`) into a target of the output's format with the present's box, crop, mirror, turns
 and tone, a tint not 0x80 and two fade steps; every byte compared. A difference turns the fold off
-for the session and the log names the first differing pixel. A present that is not one texel a
-pixel draws DISPLAY on demand first (`the present not one DISPLAY texel a pixel`).
+for the session and the log names the first differing pixel and, in the first run, way A's first
+DISPLAY texel that is not g of its SCENE texel (with its neighbours) or `DISPLAY is g of SCENE at
+every middle texel`. A present that is not one texel a pixel draws DISPLAY on demand first (`the
+present not one DISPLAY texel a pixel`).
+
+**One texel a pixel is read nearest** whatever the scaling setting: linear at a texel's centre
+moved a level on the Pixel 4 XL (a weight of 1/256 on a neighbour, which Vulkan leaves to the
+device), the worked bytes in `rd_present_fold_test.c`.
 
 **Switch.** `ICO_RD_PRESENT_FOLD=0|1|sabotage` (tests and the bench; no config key): on in a
 release candidate, off in a release. Sabotage moves the fold's left strip U (without strips, its

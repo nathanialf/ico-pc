@@ -16,9 +16,30 @@
  *   way B  the present's pass through blit_fold_ps reading SCENE.
  * Two runs, a tint not 0x80 on every channel in both, the second with two
  * fades fold steps.  Every byte is compared; the first differing pixel is
- * the refusal's text.  Sabotage (ICO_RD_PRESENT_FOLD=sabotage): way B's
- * left strip U (without strips, its offset) one SCENE texel further, which
- * the test must refuse. */
+ * the refusal's text, and in the first run which step of way A moved it
+ * (ftWhere: way A's DISPLAY read back against g of SCENE on the CPU).  The
+ * present reads one texel a pixel nearest (rd_present.c rd__present_record),
+ * so way A's box blit cannot take a neighbour's weight; the reduction's
+ * sample is the replay's GS bilinear on SCENE's centres, whose weight
+ * rounding Vulkan leaves to the device (subTexelPrecisionBits).
+ *
+ * Why nearest: the Pixel 4 XL (Adreno 640, DISPLAY and SCENE 3042x1440, a
+ * quarter turn, no strips) refused with the box blit linear: "run 0 (the
+ * tint alone): the first differing pixel (181, 0) of 1440x3040: the
+ * reduction's c7 db 37 4a, the fold's c8 dc 36 49".  The fold's bytes are g
+ * of this test's SCENE texel (2, 1258), e5 ba 4c 4d, under kTint 70 98 5c
+ * 7a: (229 x 112) >> 7 = 200, (186 x 152) >> 7 = 220, (76 x 92) >> 7 = 54,
+ * (77 x 122) >> 7 = 73.  Way A's are a weight of 1/256 on the row above,
+ * 4a 1c e5 d3: 229 - 155/256 = 228.39, 186 - 158/256 = 185.38,
+ * 76 + 153/256 = 76.60, 77 + 134/256 = 77.52, rounded 228 185 77 78, and g
+ * of that 199 219 55 74 (2/256 after the modulate gives the same bytes:
+ * the one pixel does not say which of way A's two linear reads it was).
+ * The weight starts at that row: one from pixel 0 would have moved row
+ * 1438 (pixel 1), and on rows 1439 to 1259 neither form fits.  The modulate is the same integer statement
+ * both ways (gs_tfx_modulate4, gs_tfx_mod; no reduced precision in either
+ * SPIR-V) and k / 255 survives the 8-bit write and the next read exactly.
+ * Sabotage (ICO_RD_PRESENT_FOLD=sabotage): way B's left strip U (without
+ * strips, its offset) one SCENE texel further, which the test must refuse. */
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -89,9 +110,10 @@ typedef struct FtScratch {
     RhiTexture scene, disp, out[2];
     RhiState sceneSt, dispSt, outSt[2];
     RhiBuffer up, vb;
-    uint8_t *back[2];
-    uint32_t pitch[2];
-    size_t backSize;
+    uint8_t *back[2], *dback; /* dback: way A's DISPLAY, read for the refusal's text */
+    uint32_t pitch[2], dpitch;
+    size_t backSize, dsize;
+    bool dread; /* dback holds this run's DISPLAY */
 } FtScratch;
 
 static void ftFree(FtScratch *s)
@@ -111,6 +133,7 @@ static void ftFree(FtScratch *s)
     }
     free(s->back[0]);
     free(s->back[1]);
+    free(s->dback);
 }
 
 static RhiCommandList ftList(void)
@@ -221,12 +244,14 @@ static const char *ftMake(FtScratch *s, const RdFoldTestIn *in, RhiFormat fmt, u
             rhi_create_texture(&(RhiTextureDesc){w, h, 1, fmt, rt, "rd present fold test out", 0});
         s->back[k] = (uint8_t *)malloc(s->backSize);
     }
+    s->dsize = (size_t)(in->dispW * 4u + 1024u) * in->dispH + 4096u;
+    s->dback = (uint8_t *)malloc(s->dsize);
     s->up = rhi_create_buffer(&(RhiBufferDesc){(uint64_t)sPitch * in->sceneH, RHI_BUF_COPY_SRC,
                                                RHI_MEM_UPLOAD, "rd present fold test upload"});
     s->vb = rhi_create_buffer(&(RhiBufferDesc){18u * sizeof(IcoSpriteVertex), RHI_BUF_VERTEX,
                                                RHI_MEM_UPLOAD, "rd present fold test corners"});
     if (!s->scene.id || !s->disp.id || !s->out[0].id || !s->out[1].id || !s->up.id || !s->vb.id ||
-        !s->back[0] || !s->back[1]) {
+        !s->back[0] || !s->back[1] || !s->dback) {
         return "no memory for its textures";
     }
     uint8_t *m = (uint8_t *)rhi_map_buffer(s->up);
@@ -279,6 +304,7 @@ static const char *ftWay(FtScratch *s, const RdFoldTestIn *in, const RdDrawPass 
             !rd__present_fold_test_blit(cl, s->disp, in->dispW, in->dispH, s->out[0], NULL)) {
             why = "no present box";
         }
+        rd__transition(cl, s->disp, &s->dispSt, RHI_STATE_COPY_SRC);
     } else {
         IcoDrawCB f;
         memset(&f, 0, sizeof(f));
@@ -304,7 +330,78 @@ static const char *ftWay(FtScratch *s, const RdFoldTestIn *in, const RdDrawPass 
     if (!why && !ftRead(s, way, w, h)) {
         why = "its readback failed";
     }
+    if (!why && way == 0 && run == 0u) {
+        s->dread =
+            rhi_readback_texture(s->disp, RHI_ASPECT_COLOR, s->dback, s->dsize, &s->dpitch) &&
+            s->dpitch >= in->dispW * 4u && (size_t)s->dpitch * in->dispH <= s->dsize;
+    }
     return why;
+}
+
+/* SCENE's synthetic texel (x, y) clamped to SCENE, as uploaded */
+static void ftScene(const RdFoldTestIn *in, int32_t x, int32_t y, uint8_t t[4])
+{
+    const int32_t cx = x < 0 ? 0 : x >= (int32_t)in->sceneW ? (int32_t)in->sceneW - 1 : x;
+    const int32_t cy = y < 0 ? 0 : y >= (int32_t)in->sceneH ? (int32_t)in->sceneH - 1 : y;
+    for (uint32_t c = 0; c < 4u; c++) {
+        t[c] = ftLevel(((uint32_t)cy * in->sceneW + (uint32_t)cx) * 4u + c, 29u);
+    }
+}
+
+/* run 0's g of a SCENE texel on the CPU: MODULATE with TCC by the tint,
+ * min((t c) >> 7, 255) a channel (gs_math.hlsli gs_tfx_mod) */
+static void ftTint(const uint8_t t[4], uint8_t o[4])
+{
+    for (int c = 0; c < 4; c++) {
+        const uint32_t m = ((uint32_t)t[c] * kTint[c]) >> 7;
+        o[c] = (uint8_t)(m > 255u ? 255u : m);
+    }
+}
+
+/* the refusal's second half (run 0, the tint alone): which of way A's two
+ * steps moved the bytes.  Way A's DISPLAY against g of SCENE's texel at the
+ * offset, every middle column (the strips' columns sampled at their U, left
+ * out): the first DISPLAY texel that is not g of its SCENE texel, with that
+ * texel and its four neighbours (the reduction's sample took a neighbour's
+ * weight), or every one equal (the reduction exact: the box blit or the
+ * fold moved them) */
+static void ftWhere(const FtScratch *s, const RdFoldTestIn *in, char *out, size_t size)
+{
+    if (!s->dread) {
+        snprintf(out, size, "; DISPLAY not read back");
+        return;
+    }
+    const uint32_t lo = in->strips ? in->st.lcols : 0u;
+    const uint32_t hi = in->strips && in->st.rfirst < in->dispW ? in->st.rfirst : in->dispW;
+    for (uint32_t y = 0; y < in->dispH; y++) {
+        for (uint32_t x = lo; x < hi; x++) {
+            const int32_t qx = (int32_t)x + in->dx, qy = (int32_t)y + in->dy;
+            uint8_t t[4], g[4], n[4][4];
+            ftScene(in, qx, qy, t);
+            ftTint(t, g);
+            const uint8_t *d = s->dback + (size_t)y * s->dpitch + x * 4u;
+            if (memcmp(d, g, 4) == 0) {
+                continue;
+            }
+            ftScene(in, qx, qy - 1, n[0]);
+            ftScene(in, qx, qy + 1, n[1]);
+            ftScene(in, qx - 1, qy, n[2]);
+            ftScene(in, qx + 1, qy, n[3]);
+            snprintf(out, size,
+                     "; the reduction moved it: DISPLAY (%u, %u) %02x %02x %02x %02x, g of SCENE "
+                     "(%d, %d) %02x %02x %02x %02x = %02x %02x %02x %02x; SCENE above %02x %02x "
+                     "%02x %02x, below %02x %02x %02x %02x, left %02x %02x %02x %02x, right %02x "
+                     "%02x %02x %02x",
+                     x, y, d[0], d[1], d[2], d[3], qx, qy, t[0], t[1], t[2], t[3], g[0], g[1], g[2],
+                     g[3], n[0][0], n[0][1], n[0][2], n[0][3], n[1][0], n[1][1], n[1][2], n[1][3],
+                     n[2][0], n[2][1], n[2][2], n[2][3], n[3][0], n[3][1], n[3][2], n[3][3]);
+            return;
+        }
+    }
+    snprintf(out, size,
+             "; DISPLAY is g of SCENE at every middle texel (columns %u to %u): the reduction "
+             "exact, the difference after it (the box blit or the fold)",
+             lo, hi - 1u);
 }
 
 bool rd__present_fold_selftest(const RdFoldTestIn *in, bool sabotage, char *out, size_t size)
@@ -340,11 +437,15 @@ bool rd__present_fold_selftest(const RdFoldTestIn *in, bool sabotage, char *out,
             const uint8_t *pa = s.back[0] + (size_t)y * s.pitch[0] + x * 4u;
             const uint8_t *pb = s.back[1] + (size_t)y * s.pitch[1] + x * 4u;
             if (memcmp(pa, pb, 4) != 0) {
+                char where[288] = "";
+                if (run == 0u) {
+                    ftWhere(&s, in, where, sizeof(where));
+                }
                 snprintf(out, size,
                          "run %u (%s): the first differing pixel (%u, %u) of %ux%u: the "
-                         "reduction's %02x %02x %02x %02x, the fold's %02x %02x %02x %02x",
+                         "reduction's %02x %02x %02x %02x, the fold's %02x %02x %02x %02x%s",
                          run, run ? "two fade steps" : "the tint alone", x, y, w, h, pa[0], pa[1],
-                         pa[2], pa[3], pb[0], pb[1], pb[2], pb[3]);
+                         pa[2], pa[3], pb[0], pb[1], pb[2], pb[3], where);
                 ftFree(&s);
                 return false;
             }

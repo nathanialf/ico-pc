@@ -22,7 +22,10 @@
 # at the phone's setting with ICO_RD_PRESENT_FOLD=sabotage, the self-test's
 # fold arm one SCENE texel off: the log must say "present fold: off for this
 # session: the self-test refused", the stats "0 of", and the picture must be
-# the off run's byte for byte.  No device: SKIP (77).
+# the off run's byte for byte; the refusal must name way A's DISPLAY exact
+# ("DISPLAY is g of SCENE at every middle texel": the self-test's read of
+# DISPLAY ran, and the reduction's modulate on the device equals the CPU's
+# min((t c) >> 7, 255) at every middle texel).  No device: SKIP (77).
 # -DTOOL=<rd_replay_tool> -DFIXTURE_TOOL=<rd_fixture_tool> -DFIXTURES=<the
 # fixtures folder> -DFIXTURE_HELPERS=<rd_fixture_helpers.cmake> -DLIST=<a
 # fixture list> -DOUT=<a folder the test may write> [-DSABOTAGE=1]
@@ -48,6 +51,7 @@ set(foldRe "stats: present fold (on|off|sabotage) \\(self-test (passed|refused|n
 set(trafficRe "stats: traffic: colour ([0-9.]+) MB loaded ([0-9.]+) MB stored[^\n]* ([0-9]+) passes")
 set(passedRe "present fold: self-test passed \\([^\n]*strips (on|off)")
 set(refusedRe "present fold: off for this session: the self-test refused")
+set(exactRe "${refusedRe}[^\n]*; DISPLAY is g of SCENE at every middle texel")
 
 # one run: the tool's exit, its output in out_<var>, its picture in png
 function(runOne var dump png fold env)
@@ -115,6 +119,11 @@ if(SABOTAGE)
     endif()
     if(state STREQUAL "refused" AND out_sab MATCHES "${refusedRe}")
       math(EXPR refused "${refused} + 1")
+      if(NOT out_sab MATCHES "${exactRe}")
+        string(REGEX MATCH "${refusedRe}[^\n]*" line "${out_sab}")
+        message(SEND_ERROR "${dump}: the refusal does not name DISPLAY exact: ${line}")
+        math(EXPR failures "${failures} + 1")
+      endif()
     elseif(NOT state STREQUAL "not run")
       message(SEND_ERROR "${dump}: the sabotaged self-test not refused (${state})")
       math(EXPR failures "${failures} + 1")

@@ -925,9 +925,12 @@ bool rd__present_fold_test_blit(RhiCommandList cl, RhiTexture src, uint32_t sw, 
     s_blitTurns = s_turns;
     s_blitPicW = s_outW;
     s_blitPicH = s_outH;
+    /* rd__present_record's filter: nearest at one texel a pixel */
+    const RdFilter filter =
+        rd__present_fold_box(sw, sh) ? RD_FILTER_NEAREST : s_present.scaleFilter;
     blit(cl, src, sw, sh, dst, s_outFormat, (s_turns & 1u) ? s_outH : s_outW,
-         (s_turns & 1u) ? s_outW : s_outH, RHI_LOAD_CLEAR, &box, sc, s_present.scaleFilter, mirror,
-         crop, false, rd__tone_active());
+         (s_turns & 1u) ? s_outW : s_outH, RHI_LOAD_CLEAR, &box, sc, filter, mirror, crop, false,
+         rd__tone_active());
     s_blitTurns = 0;
     s_foldTestCb = NULL;
     s_blitScene = false;
@@ -2945,6 +2948,18 @@ void rd__present_record(RhiCommandList cl)
          * rows; rd_tone.h): the finished picture's colour, the box alone
          * (the bars stay the cleared black) */
         const bool tone = rd__tone_active();
+        /* one texel a pixel: each pixel centre on a texel's centre, read
+         * nearest.  A linear filter there returns the texel only if the
+         * device rounds the coordinate's error (a float error, about 1e-4
+         * texel) to a weight of 0; Vulkan leaves that rounding to the device
+         * (subTexelPrecisionBits), and a weight of 1/256 moves a level where
+         * the neighbour differs by 128 or more.  Nearest takes the texel
+         * whatever the error below half a texel (the fold's Load the same) */
+        const bool oneTexel =
+            (crop == 0.0f && sw == box.w && sh == box.h) || (!reduced && snapped && sh == box.h);
+        if (oneTexel) {
+            scaleFilter = RD_FILTER_NEAREST;
+        }
         if ((foldOn || allAsked) && s_turns && !s_turnFailed) {
             /* the box blit alone, one texel a pixel (snapped, or after the
              * reduce or FSR 1.0): drawn turned into the image itself; any
@@ -2953,8 +2968,7 @@ void rd__present_record(RhiCommandList cl)
                 .crt = rd__crt_on(),
                 .depth = depthWanted(),
                 .scene = fromScene && src.id == disp->color.id,
-                .oneToOne = (crop == 0.0f && sw == box.w && sh == box.h) ||
-                            (!reduced && snapped && sh == box.h),
+                .oneToOne = oneTexel,
                 .batches = s_ov.buf.bCount,
                 .capture = s_cap.armed || s_shot.armed || s_shot.copied || rd__icon_hold_asked(),
                 .formatOk = s_outFormat == rd__turn_fold_format(),
@@ -3007,8 +3021,7 @@ void rd__present_record(RhiCommandList cl)
             s_blitScene = fromScene && src.id == disp->color.id;
             /* the present fold at one DISPLAY texel a pixel only: else
              * DISPLAY drawn on demand first and presented as it is */
-            const bool oneToOne = (crop == 0.0f && sw == box.w && sh == box.h) ||
-                                  (!reduced && snapped && sh == box.h);
+            const bool oneToOne = oneTexel;
             if (s_blitScene && rd__present_scene_fold() && !oneToOne) {
                 (void)rd__present_scene_draw(cl, RD_PS_WHY_FOLD_BOX);
                 rd__transition(cl, disp->color, &disp->colorState, RHI_STATE_SHADER_READ);

@@ -22,7 +22,7 @@ static struct {
     int state;
     bool asked;
     RdFoldTestIn in, passed;
-    char text[256];
+    char text[640];
 } s_test;
 
 /* the window's counts (the 10 s line) */
