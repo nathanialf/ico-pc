@@ -924,6 +924,8 @@ rd_present_scene 0.14
 rd_present_scene_ab 1135.29
 rd_present_fold_ab 528.04  # estimate: rd_present_scene_ab's 1135.29 x 20/43 (its 20 tool runs against that test's 43, not timed)
 rd_present_fold_sabotage 105.61  # estimate: rd_present_scene_ab's 1135.29 x 4/43 (its 4 tool runs against that test's 43, not timed)
+rd_crack_end_ab 1188.09  # estimate: rd_present_scene_ab's 1135.29 x 45/43 (its 30 tool runs of 3 replays counted as 45, against that test's 43, not timed)
+rd_crack_end_sabotage 79.21  # estimate: rd_present_scene_ab's 1135.29 x 3/43 (its 2 tool runs of 3 replays counted as 3, against that test's 43, not timed)
 rd_present_scene_edges 61.94
 rd_present_storage 164.61
 rd_present_storage_gl 350.43

@@ -3253,6 +3253,9 @@ typedef struct RdPerfRecord {
      * replay's present drew DISPLAY's texels from SCENE in its own pass,
      * presentFoldPresents 1 for every present while its switch is on */
     uint32_t presentFoldTaken, presentFoldPresents;
+    /* the crack fill at the end (rd_crack_end.h): 1 when this replay's crack fill
+     * was taken in the present fold's read of SCENE (its own pass not drawn) */
+    uint32_t crackEnd;
     /* The display layer (rd_layer.h): the actions of lists 11-12 drawn into
      * the display-scale composite after a temporal upscaler, 0 without it */
     uint32_t layerDraws;

@@ -799,9 +799,9 @@ static void cutsText(char *out, size_t size, const IcoBenchSample *s)
         out[0] = '\0';
     }
     PUTS("plan %s, no volume %u, composites skipped %u, volumes merged %u, crack fills %u, SCENE "
-         "presented %u, present fold %u",
+         "presented %u, present fold %u, crack end %u",
          ico_bench_plan_name(s->plan), s->noVolume, s->emptyComposites, s->merged, s->crackFills,
-         s->presentScene, s->presentFold);
+         s->presentScene, s->presentFold, s->crackEnd);
 }
 
 /* the variant line's end: the counters against the baseline's, the paired

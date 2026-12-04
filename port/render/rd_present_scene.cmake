@@ -3,7 +3,8 @@
 # default until measured)"), included from port/render/CMakeLists.txt after
 # ico_render and rd_replay_tool (a file of its own: port/render/CMakeLists.txt
 # is at the 256 KiB cap, tools/check_no_rom.sh).
-target_sources(ico_render PRIVATE rd_present_scene.c rd_present_fold.c rd_present_fold_test.c)
+target_sources(ico_render PRIVATE rd_present_scene.c rd_present_fold.c rd_present_fold_test.c
+                                   rd_crack_end.c)
 
 # rd_present_scene_test: CPU only (rd__init_record_only): the reduction's map
 # at the corpus's settings (one SCENE texel a DISPLAY texel at a whole offset:
@@ -92,6 +93,36 @@ if(ICO_RUN_TESTS AND TARGET rd_replay_tool AND Python3_FOUND)
     if(_ps_env)
         set_tests_properties(rd_present_fold_sabotage PROPERTIES ENVIRONMENT "${_ps_env}")
     endif()
+    # rd_crack_end_ab and rd_crack_end_sabotage (test/rd_crack_end_ab.cmake):
+    # the same fixtures replayed three times (--repeat 3: the fold's self-test
+    # asked, the fold taken, the crack fill owed at the end and taken) with
+    # the present fold on and ICO_RD_CRACK_END=0, =1 and no fill at all at
+    # the phone's and a desktop's exact width: tools/crack_end_ab.py counts
+    # the pixels today's fill changed that the fill at the end left (0) and
+    # those over 2 levels from today's (reported, with where); passes no
+    # more than today's; the sabotage (=sabotage) refused by the self-test,
+    # nothing taken, today's picture.  No device: SKIP (77).
+    foreach(_ce ab sabotage)
+        set(_ce_sab 0)
+        if(_ce STREQUAL "sabotage")
+            set(_ce_sab 1)
+        endif()
+        file(MAKE_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/crack_end_${_ce}")
+        add_test(NAME rd_crack_end_${_ce}
+                 COMMAND "${CMAKE_COMMAND}" -DTOOL=$<TARGET_FILE:rd_replay_tool>
+                         -DFIXTURE_TOOL=$<TARGET_FILE:rd_fixture_tool>
+                         "-DFIXTURES=${ICO_FIXTURE_DIR}" "-DFIXTURE_HELPERS=${ICO_FIXTURE_HELPERS}"
+                         "-DLIST=${ICO_FIXTURE_DIR}/lists/present_scene.txt"
+                         "-DPY=${Python3_EXECUTABLE}"
+                         "-DMEASURE=${CMAKE_SOURCE_DIR}/tools/crack_end_ab.py"
+                         "-DOUT=${CMAKE_CURRENT_BINARY_DIR}/crack_end_${_ce}" -DSABOTAGE=${_ce_sab}
+                         -P "${CMAKE_CURRENT_SOURCE_DIR}/test/rd_crack_end_ab.cmake")
+        set_tests_properties(rd_crack_end_${_ce} PROPERTIES SKIP_REGULAR_EXPRESSION "SKIP:"
+                             TIMEOUT 5400)
+        if(_ps_env)
+            set_tests_properties(rd_crack_end_${_ce} PROPERTIES ENVIRONMENT "${_ps_env}")
+        endif()
+    endforeach()
     # rd_present_scene_edges (test/rd_present_scene_edges.cmake): the fixtures
     # of test/fixtures/lists/present_scene_edges.txt at the owner's Pixel's
     # setting of release candidate 25 (SCENE 2366x1080 into 2364x1080 at

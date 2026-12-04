@@ -886,8 +886,12 @@ static void blit(RhiCommandList cl, RhiTexture src, uint32_t sw, uint32_t sh, Rh
         rd__set_pipeline(cl, pipe, &bk);
         rd__bind_uniform(cl, 0, rd__frame_group(dw, dh, 0.0f, 0.0f));
         rd__bind_uniform(cl, 1, rd__draw_group(&cb));
-        rhi_cmd_set_bind_group(
-            cl, 2, rd__tex_group(src, rd__sampler(filter, filter, RD_WRAP_CLAMP, RD_WRAP_CLAMP)));
+        /* from SCENE (not the fold's self-test): SCENE's depth at t2 where
+         * the debt took the crack fill at the end (rd_present_scene.c) */
+        const RhiSampler smp = rd__sampler(filter, filter, RD_WRAP_CLAMP, RD_WRAP_CLAMP);
+        rhi_cmd_set_bind_group(cl, 2,
+                               s_blitScene && !s_foldTestCb ? rd__present_scene_group(src, smp)
+                                                            : rd__tex_group(src, smp));
         rhi_cmd_draw(cl, 3, 0, 1);
     }
     if (!keepOpen) {

@@ -169,6 +169,10 @@ bool rd__present_scene_owed(void);
 int rd__present_scene_present_why(void);
 bool rd__present_scene_ready(RhiFormat outFmt);
 RhiTexture rd__present_scene_texture(RhiCommandList cl);
+/* the present's bind group for SCENE's colour (rd__present_scene_texture's)
+ * under sampler s: with the crack fill at the end SCENE's depth at t2
+ * (rd_crack_end.h), else rd__tex_group's */
+RhiBindGroup rd__present_scene_group(RhiTexture color, RhiSampler s);
 void rd__present_scene_cb(struct IcoDrawCB *cb, bool tone);
 void rd__present_scene_shown(void);
 bool rd__present_scene_draw(RhiCommandList cl, int why);
