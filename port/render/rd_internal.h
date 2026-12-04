@@ -1863,8 +1863,6 @@ typedef enum RdFsId {
     RD_FS_AURA_LERP,           /* fx_aura_lerp_ps (rd_aura_lerp.h) */
     RD_FS_FRAME_NOLOAD,        /* fx_frame_noload_ps (rd_aura_cost.h) */
     RD_FS_SPRITE_REDUCE_CRACK, /* sprite_reduce_crack_ps (rd_crack_reduce.h) */
-    RD_FS_SPRITE_COMP3,        /* sprite_comp3_ps (rd_comp_three.h) */
-    RD_FS_SPRITE_COMP3_DATE,   /* sprite_comp3_date_ps */
     RD_FS_SLOTS
 } RdFsId;
 

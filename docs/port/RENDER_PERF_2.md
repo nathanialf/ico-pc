@@ -2263,94 +2263,14 @@ and the depth store alone ("today's crack fill with SCENE's depth kept to the re
 
 ## The shadow composites as one draw
 
-`port/render/rd_comp_three.c` (`rd_comp_three.h` holds the whole contract; the pure parts in
-`rd_comp_three_math.c`) draws a shadow's three composites into SCENE (list 3: SHADOW2, SHADOW1,
-SHADOW0 in that order, each the LERP `(Cs - Cd) As + Cd` under ATST GREATER 0, MODULATE with TCC,
-Z write off, DATE by the snapshot or the stencil) as one draw by `sprite_comp3_ps`. The shader
-makes each level's colour and alpha as `sprite_comp_ps` does (the texel, the vertex colour, the
-alpha test from the DrawCB) and folds them in the draws' order:
-`S = S (1 - f) + Cs f`, `F = F (1 - f)` with `f = min(As, 0x80) / 0x80`; the blend is
-`Cs + Cd * c1` (dual-source: c0 = S, c1 = F; `RD_BP_DST_FIX`), the alpha the last kept level's As
-(ONE / ZERO, as each draw writes it). A level the alpha test discards is the identity, as its draw
-is; no level kept discards the pixel.
-
-The picture is not byte for byte today's: each of the three draws rounds its blend to 8 bits, the
-one draw rounds once. It is a reversible item under the owner's rule for this release, "within 2
-levels everywhere". The shader holds each level's factor at 8 bits (`round(As x 255 / 128) /
-255`), the factor a blender with 8-bit factors takes from each draw's c1, so the one draw folds
-the factors the three blends take. The bound where the blender rounds to nearest with factors and
-colours at 8 bits: the three blends each round within half a level, carried on by the factors
-after them, so they lie within `0.5 (1 + g3 + g2 g3) < 1.5` levels of the exact chain on the same
-factors; the one draw rounds S (0.5), F (at most 0.5 at Cd 255) and its blend (0.5), within 1.5;
-the two lie under 3 apart, so within 2 as whole levels. The Adreno 640 is this blender: its first
-self-test, with each factor exact in the shader, read 8C for 89 at the first case (Cs 32, As 56 16
-3, Cd 254), the model's 140 for 137; held at 8 bits the model gives 139. The CPU test's sweep
-(`rd_c3_model_today`, `rd_c3_model_one`: Cd 0-255, every level's As 0-128 in steps of 7 with its
-ends, Cs 0, 32, 64, 128, 200 and 255) holds 2 there and where the blender's factor is exact.
-
-Where the blend rounds down, each of the three loses up to a level and the one draw one, so the
-one draw adds a bias of -1 level to S (`RD_C3_BIAS_DOWN`, chosen by `rd_c3_bias` from the native
-draw's measure of today's blend, `rd__blend_round_device`; no bias to nearest, within a level or
-unmeasured; no config key): within 2 wherever S is not under the bias. Where every kept level's
-Cs is 0, S is 0 and the target's clamp drops the bias: Cs 0, As 21 1 1, Cd 158 gives 130 for
-127, 3 levels. A blender that rounds each product apart (8-bit products, the model of lavapipe's
-forest tint) has no bias that holds: with none, Cs 32, As 14 14 14, Cd 29 lies 3 under and Cs 32,
-As 21 1 1, Cd 76 3 over, and every bias from -1 to 1 in halves leaves inputs over 2. On those
-devices the start-up self-test decides: it draws `rd_c3_cases` (the nine inputs that reached 3
-with the factors exact in the shader, then corners) and random inputs both ways, and more than 2
-levels anywhere refuses the unit; its line names the rounding and the bias it drew with.
-
-Where. Vulkan with dual-source blending, single-sampled. A device without dual-source blending
-(the Mali class: its composites are two passes each, `rd__expand_no_dual`) never makes the module
-and keeps the three draws; so does every OpenGL and Direct3D 11 run. `rd_release_mali_gate` runs
-the Mali profile without dual-source blending, so the unit never applies there. Two or three
-composites in a row are one draw where each is a shadow composite by the box scan's role
-(`rd__shadow_box_comp_alpha`) with its largest As at most 0x80; its key is the composite's form of
-`sprite_ps` (`rd_comp_spec_key_form`, dual-source, no destination read) and its DrawCB of
-`sprite_comp_ps`'s flags, one pass, a run of its own; and each follows the one before with
-nothing drawn between, in the same pass and DATE set-up (`rd_date_one.c` shares it), with the same
-key, pipeline, FrameCB, alpha test, vertex count and positions and scissor, one vertex colour per
-draw, and each level's normalised UVs an affine map of the last's (to 1e-6 at every vertex). The
-replay holds the open run back when the next composite matches it (`rd__c3_hold`, in
-`doScreen`), then turns the last composite's run into the one draw in place (`rd__c3_flush`,
-first in `flushScreenRun`): its vertices, the key with the entry and blend changed, the DrawCB
-with the other levels' colours and UV maps, a group of four textures (t1 the last level, t2 the
-DATE snapshot, t3 and t4 the others), its scissor the hull of the composites' own. A pixel outside
-a composite's own scissor or rectangles reads its level's alpha 0, so that level is the identity
-there. Anything else draws the held composites as they were, in order, before the run that
-follows, and counts why.
-
-The shadows keep scaling with the resolution; the cap of 3, the levels and their softening are
-untouched. Only the composite step changes.
-
-Start-up self-test (`rd__c3_selftest`, the start-up checks' `comp three`): a frame on SCENE at its
-real size and scale, a destination (DECAL, nearest), then two shadows' composites: three 32x32
-levels in 4x4-texel cells holding `rd_c3_cases` first and random inputs after, and three random
-levels at the game's sizes (106x64, 212x128, 424x256) with a third of their alphas 0 and the
-game's vertex alpha. The frame is replayed with the unit off and on and SCENE read back each time:
-passed when every texel is within 2 levels on every channel and the on replay drew both shadows
-as one draw each. Anything else keeps the draws for the run, with one line saying why, the
-largest difference and where, the texels over 2 and the rounding and bias the one draw took
-(`failed: 3 levels at (0,0), 8C8C8C03 for 89898903, 216452 texels over 2 of 4377600 (the blend
-rounds to nearest by the native draw's measure: bias 0 levels)`; the alpha byte is the last kept
-level's As, which each draw and the one draw write alike). The self-test draws without DATE; DATE by the snapshot is covered
-by the host A/B (`rd_comp_three_ab`).
-
-Switch: `ICO_RD_COMP_THREE=0|1|sabotage` (the tests' word, no config key) over
-`RD_COMP_THREE_DEFAULT`: on in a release candidate (`ICO_RC_TOOLS`), off in a release; off after a
-lost start (`ICO_LOSS_ROW`). Off, both hooks return at once and the replay is today's;
-`rd_comp_three_ab_sabotage` proves the refused unit's picture byte for byte the same as off.
-`=sabotage` gives the self-test's one draws the second level's vertex alpha at 3/4, so it must
-refuse. The lines: `comp three: ...: on (...; self-test passed: ...)` or `off for the run
-(self-test ...)`, a composite drawn one by one once a reason, and the 10 s line:
-
-```
-window: comp three: T shadow composites as D one draws of S seen, N drawn one by one (counts by why)
-```
-
-`--stats`: `stats: comp three on|off (self-test ...): T shadow composites as D one draws of S
-seen`. The rc bench prices it the other way in the shadows family ("the shadow composites of one
-shadow as one draw" or "the shadow composites one by one"); only that row on the phone measures
-what it saves. Tests: `rd_comp_three` (CPU), `rd_comp_three_selftest`, `rd_comp_three_sabotage`,
-`rd_comp_three_ab`, `rd_comp_three_ab_sabotage`
-([TESTING_PROGRAMS_RENDER.md](TESTING_PROGRAMS_RENDER.md)).
+Tried and removed. A shadow's three composites into SCENE (list 3: SHADOW2, SHADOW1, SHADOW0, each
+a LERP under the alpha test and DATE) were drawn as one draw by a shader that folded the three
+levels' LERPs into one dual-source blend (`Cs + Cd c1`), within 2 levels of the three blends, with
+a start-up self-test against the device's own three draws. On the Pixel 4 XL the self-test passed
+(SCENE within 2 levels at 3040x1440, 252292 texels over 1 level), and the rc bench's row "the
+shadow composites one by one" against the one draw, over sixteen lamps, boat, halls and stage 40
+frames, read from -2.1 to +0.5 ms a frame, of both signs, from -0.85 to +0.47 ms
+where its three rounds agreed on a sign: nothing measurable. On lavapipe the self-test failed by 3
+levels (a blender that rounds each product apart has no bias within 2), so the unit was off there
+and its A/B could not run. A unit that pays nothing on the phone and cannot be held to its bound
+on the test device was removed whole, its shaders, bench row, start check and tests with it.

@@ -221,10 +221,6 @@ RhiPipeline rd__comp_spec_turn(RhiPipeline p, const RdPipeKeyInt *k);
  * owner's pipeline when the run is (counted with the owner's, never as a
  * draw outside a run) */
 void rd__comp_spec_joined(uint32_t ownerOrd);
-/* rd_comp_three.c: the composite at ordinal ord was drawn inside the one
- * draw of its shadow's composites: its notes dropped, counted neither as
- * taken nor as kept */
-void rd__comp_spec_folded(uint32_t ord);
 
 /* in force: the module, the switch, the device, the self-test passed */
 bool rd__comp_spec_on(void);

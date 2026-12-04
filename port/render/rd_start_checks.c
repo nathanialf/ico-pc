@@ -41,7 +41,6 @@
 #include "rd_reduce_spec.h"
 #include "rd_reduce_hw.h"
 #include "rd_crack_reduce.h"
-#include "rd_comp_three.h"
 #include "rd_soft_hw.h"
 #include "rd_flat_hw.h"
 #include "rd_mblur_spec.h"
@@ -192,8 +191,6 @@ static const CheckEntry kChecks[RD_CHECK_COUNT] = {
                             "the DATE snapshot's pass over its area", false},
     [RD_CHECK_CRACK_REDUCE] = {"crack reduce", NULL, rd__crack_reduce_selftest,
                                "the crack fill inside the reduction", false},
-    [RD_CHECK_COMP_THREE] = {"comp three", NULL, rd__c3_selftest,
-                             "the shadow composites as one draw", false},
     [RD_CHECK_AURA_LERP] = {"aura lerp", NULL, rd__aura_lerp_selftest,
                             "the aura's moved paste by its own entry", false},
     [RD_CHECK_SHEET_HALF] = {"sheet half", NULL, rd__sheet_half_selftest,
@@ -397,8 +394,6 @@ static const FsOwner kFsOwners[] = {
     {RD_FS_SNAP_TILE_COMP, RD_CHECK_SNAP_TILE, "snap_tile_comp_ps"},
     {RD_FS_AURA_ALPHA, RD_CHECK_AURA_ALPHA, "fx_aura_alpha_ps"},
     {RD_FS_AURA_LERP, RD_CHECK_AURA_LERP, "fx_aura_lerp_ps"},
-    {RD_FS_SPRITE_COMP3, RD_CHECK_COMP_THREE, "sprite_comp3_ps"},
-    {RD_FS_SPRITE_COMP3_DATE, RD_CHECK_COMP_THREE, "sprite_comp3_date_ps"},
 };
 
 #define DEPTH_MAX 8

@@ -430,11 +430,6 @@ rd_comp_spec_selftest_mali 30.92
 rd_comp_spec_selftest_mali_lossrow 5.71
 rd_comp_spec_selftest_mali_sabotage 23.85
 rd_comp_spec_selftest_sabotage 21.27
-rd_comp_three 4.00  # estimate: FIXDEV, never run in a build: the CPU test (its arithmetic sweeps, four blender models, took 8.2 s standalone at -O2 on the build host at load 9 on 4 cores; asan about ten times)
-rd_comp_three_ab 417.25  # estimate: CUTS11, never run: rd_sheet_half_ab's (the same 5 fixtures and setting, --repeat 2, one more measure in Python)
-rd_comp_three_ab_sabotage 217.25  # estimate: CUTS11, never run: rd_sheet_half_ab_sabotage's (5 fixtures, the pass dump compared)
-rd_comp_three_sabotage 23.59  # estimate: CUTS11, never run: rd_sheet_half_sabotage's (the renderer started, one small self-test)
-rd_comp_three_selftest 23.59  # estimate: CUTS11, never run: rd_sheet_half_selftest's (the renderer started, one small self-test)
 rd_const_spec 0.01
 rd_const_spec_ab 149.55  # estimate: 88.36 x 1.69, the growth of this suite's rd_replay_tool tests measured in CI run 46977865974 (2026-12-02, baf676dc3) (not reached there)
 rd_const_spec_sabotage 312.64  # estimate: 184.72 x 1.69, the growth of this suite's rd_replay_tool tests measured in CI run 46977865974 (2026-12-02, baf676dc3) (not reached there)

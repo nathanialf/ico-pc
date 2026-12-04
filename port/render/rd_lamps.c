@@ -92,7 +92,6 @@
 #include "rd_comp_spec.h"
 #include "rd_reduce_hw.h"
 #include "rd_crack_reduce.h"
-#include "rd_comp_three.h"
 #include "rd_mblur_spec.h"
 #include "rd_soft_hw.h"
 #include "rd_flat_hw.h"
@@ -883,7 +882,6 @@ void rd__lamps_init(void)
     rd__reduce_spec_init();  /* the reduction by its own entry (rd_reduce_spec.c) */
     rd__reduce_hw_init();    /* and above 1x (rd_reduce_hw.c) */
     rd__crack_reduce_init(); /* with the crack fill inside it (rd_crack_reduce.c) */
-    rd__c3_init();           /* the shadow composites as one draw (rd_comp_three.c) */
     rd__soft_hw_init();      /* the softening's composite by its module (rd_soft_hw.c) */
     rd__flat_hw_init();      /* an untextured screen draw by its own entry (rd_flat_hw.c) */
     rd__mblur_spec_init();   /* the motion blur by its own entry (rd_mblur_spec.c) */
@@ -2050,7 +2048,6 @@ void rd__lamps_shutdown(void)
     rd__reduce_spec_shutdown();    /* fx_reduce_ps's module (rd_reduce_spec.c) */
     rd__reduce_hw_shutdown();      /* sprite_reduce_ps's modules (rd_reduce_hw.c) */
     rd__crack_reduce_shutdown();   /* sprite_reduce_crack_ps's (rd_crack_reduce.c) */
-    rd__c3_shutdown();             /* sprite_comp3_ps's modules (rd_comp_three.c) */
     rd__flat_hw_shutdown();        /* sprite_flat_ps's modules (rd_flat_hw.c) */
     rd__mblur_spec_shutdown();     /* fx_mblur_ps's module (rd_mblur_spec.c) */
     rd__mblur_local_shutdown();    /* fx_local_mblur_ps's module (rd_mblur_local.c) */
@@ -2821,7 +2818,6 @@ void rd_lamps_line(void)
     rd__reduce_spec_line();  /* the reduction by its own entry (rd_reduce_spec.c) */
     rd__reduce_hw_line();    /* and above 1x (rd_reduce_hw.c) */
     rd__crack_reduce_line(); /* the crack fill inside it (rd_crack_reduce.c) */
-    rd__c3_line();           /* the shadow composites as one draw (rd_comp_three.c) */
     rd__soft_hw_line();      /* the softening's composite (rd_soft_hw.c) */
     rd__flat_hw_line();      /* an untextured screen draw (rd_flat_hw.c) */
     rd__mblur_spec_line();   /* the motion blur (rd_mblur_spec.c) */

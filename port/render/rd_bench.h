@@ -458,9 +458,6 @@ enum {
     /* today's fill with SCENE's depth kept to the reduction (rd__crack_reduce_force
        2: the store the new form adds, priced alone); exact */
     RD_BENCH_S_CRACK_REDUCE_KEEP,
-    /* the shadow composites of one shadow as one draw, or one by one, the
-       other way (rd_comp_three.c rd__c3_force 1/0); priced (within 2 levels) */
-    RD_BENCH_S_COMP_THREE,
     RD_BENCH_S_COUNT
 };
 

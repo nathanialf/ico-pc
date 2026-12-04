@@ -13,8 +13,7 @@ differ, 2 on a usage error.
 
   python3 -I tools/png_level_diff.py --over N A.png B.png
 
-the same line with pixels over N levels counted instead of 2 (the shadow
-composites' A/B prints both: port/render/test/rd_comp_three_ab.cmake).
+the same line with pixels over N levels counted instead of 2.
 
   python3 -I tools/png_level_diff.py --selftest [sabotage]
 

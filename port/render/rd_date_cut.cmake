@@ -92,6 +92,3 @@ include(rd_date_area.cmake)
 
 # lists 4-6's sheets at reduced size (rd_sheet_half.c in ico_render) and its tests
 include(rd_sheet_half.cmake)
-
-# the shadow composites of one shadow as one draw (rd_comp_three.c in ico_render) and its tests
-include(rd_comp_three.cmake)

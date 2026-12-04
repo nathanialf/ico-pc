@@ -3379,9 +3379,9 @@ static uint32_t qOrder(const RdScreenVtx *v, uint32_t n, uint8_t prim, float **q
 
 static void doScreenWrap(Replay *r, const RdFrame *f, const RdCmd *c);
 
-/* the open run's staged vertices (rd_comp_three.c holds them) and one
- * command's STQ vertices, copied into the ring whole (convVtx) */
-uint8_t *s_runVx;
+/* the staged vertices of the open run and the STQ vertices of one command
+ * (local, copied into the ring whole, as convVtx explains) */
+static uint8_t *s_runVx;
 
 static uint64_t s_runCap;
 
@@ -3413,7 +3413,6 @@ static void runDraws(const ScreenRun *q)
 /* the open run's one draw */
 static void flushScreenRun(Replay *r)
 {
-    rd__c3_flush(r, flushScreenRun);
     ScreenRun *q = &r->run;
     if (!q->count) {
         return;
@@ -3881,7 +3880,7 @@ static void doScreen(Replay *r, const RdFrame *f, const RdCmd *c)
         }
         nr.tex = ds.tex.id;
         nr.dateTex = ds.dateTex.id;
-        if (rd__c3_hold(r, &nr, &scAll) || !joinsRun(r, &nr)) {
+        if (!joinsRun(r, &nr)) {
             flushScreenRun(r);
             nr.count = 0;
             nr.passSerial = r->passSerial;

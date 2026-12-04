@@ -687,15 +687,6 @@ int main(void)
                            "64/128, more than a level from it)") != NULL,
               "t: otherwise: %s", text);
     }
-    /* k: the device's rounding kept for the units that choose by it */
-    {
-        RdBlendRound k = RD_BLEND_ROUND_N;
-        CHECK(!rd__blend_round_device(&k) && k == RD_BLEND_ROUND_N, "k: unmeasured at the start");
-        rd__blend_round_device_note(true, RD_BLEND_ROUND_DOWN);
-        CHECK(rd__blend_round_device(&k) && k == RD_BLEND_ROUND_DOWN, "k: down kept");
-        rd__blend_round_device_note(false, RD_BLEND_ROUND_NEAREST);
-        CHECK(!rd__blend_round_device(&k), "k: a failed measure unmeasured");
-    }
     if (s_fail) {
         printf("rd_native_round: %d failures\n", s_fail);
         return 1;

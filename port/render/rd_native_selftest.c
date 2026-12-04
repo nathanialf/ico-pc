@@ -1315,11 +1315,6 @@ void rd__native_selftest(RdTargetRec *t)
         /* the blend's rounding in each replay, then the order cases' bounds
            in it (none where either rounds otherwise: the check fails) */
         rndOk = roundMeasure(t, scene, a, b, size, &rnd, rndWhy, sizeof(rndWhy));
-        if (!s_probe.on) {
-            /* the reference's replay is today's blend: kept for the units
-               that choose by it (rd_comp_three.c's one draw) */
-            rd__blend_round_device_note(rndOk, rnd.ref.kind);
-        }
         /* the bounds: the larger of the GS arithmetic's (rd_native.c, the
            check's before the measure) and the measured rounding's; a rounding
            not measured, or otherwise, holds the GS arithmetic's and the check
