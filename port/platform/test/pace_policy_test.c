@@ -1880,7 +1880,7 @@ static void testBudgetLines(void)
             t,
             "; presents paced to 1.4 a step (lowest not held, 120 refused, 0 drops, 0 "
             "climbs, climbs refused 0; the balance halved by 0 steps late, 0 steps past their due "
-            "time by the wake alone (at most 0.00 ms)); GPU span 12.0 ms (the median of the last 8 "
+            "time by the wake alone (at most 0.00 ms), the wake allowance 0.50 ms (the start value: 0 of 16 sleeps measured)); GPU span 12.0 ms (the median of the last 8 "
             "timed replays)"));
         pace_budget_present(&b, true);
         pace_budget_present(&b, false);
@@ -1895,10 +1895,11 @@ static void testBudgetLines(void)
                         "replay); back to paced by the GPU after 60 steps on time"));
         pace_budget_block_text(&b, 120, 0, 0, 0, 12 * MS, true, "GPU not timed yet", t, sizeof(t));
         CHECK(textIs(
-            t, "; presents held to 1 a step (lowest 1, 0 refused, 1 drops, 0 climbs, "
-               "climbs refused 0; the balance halved by 0 steps late, 0 steps past their due time "
-               "by the wake alone (at most 0.00 ms)); GPU span 12.0 ms (the median of the last 8 "
-               "timed replays)"));
+            t,
+            "; presents held to 1 a step (lowest 1, 0 refused, 1 drops, 0 climbs, "
+            "climbs refused 0; the balance halved by 0 steps late, 0 steps past their due time "
+            "by the wake alone (at most 0.00 ms), the wake allowance 0.50 ms (the start value: 0 of 16 sleeps measured)); GPU span 12.0 ms (the median of the last 8 "
+            "timed replays)"));
         (void)pacedSteps(&b, PACE_ALLOW_HOLD, 8, 1, 12 * MS, MS / 2, 0, NULL);
         pace_budget_event_text(&b, PACE_BUDGET_TEXT_CLIMB, &w, t, sizeof(t));
         CHECK(textIs(t, "presents back to paced by the GPU (where they started) after 60 steps "
@@ -1911,10 +1912,11 @@ static void testBudgetLines(void)
                         "16.7 ms)"));
         pace_budget_block_text(&b, 0, 0, 0, 0, 1 * MS, true, "GPU not timed yet", t, sizeof(t));
         CHECK(textIs(
-            t, "; presents not held (lowest not held, 0 refused, 0 drops, 0 climbs, "
-               "climbs refused 0; the balance halved by 0 steps late, 0 steps past their due time "
-               "by the wake alone (at most 0.00 ms)); GPU span 1.0 ms (the median of the last 8 "
-               "timed replays)"));
+            t,
+            "; presents not held (lowest not held, 0 refused, 0 drops, 0 climbs, "
+            "climbs refused 0; the balance halved by 0 steps late, 0 steps past their due time "
+            "by the wake alone (at most 0.00 ms), the wake allowance 0.50 ms (the start value: 0 of 16 sleeps measured)); GPU span 1.0 ms (the median of the last 8 "
+            "timed replays)"));
     }
     {
         PaceLock L = {0};
@@ -2402,14 +2404,40 @@ static void testBudgetPaced(void)
         (void)pacedSteps(&b, 4, 1, 1, 12 * MS, step, 0, NULL);
         w = x = b;
         (void)pacedSteps(&b, 1, 1, 1, 12 * MS, step, 0, NULL);
-        (void)pacedSteps(&w, 1, 1, 1, 12 * MS, step, PACE_STEP_WAKE_NS, NULL);
-        (void)pacedSteps(&x, 1, 1, 1, 12 * MS, step, PACE_STEP_WAKE_NS + 1, NULL);
+        (void)pacedSteps(&w, 1, 1, 1, 12 * MS, step, PACE_WAKE_START_NS, NULL);
+        (void)pacedSteps(&x, 1, 1, 1, 12 * MS, step, PACE_WAKE_START_NS + 1, NULL);
         CHECK(w.balanceNs == b.balanceNs && x.balanceNs == b.balanceNs / 2);
-        CHECK(w.wakeOnly == 1 && w.wakeMaxNs == PACE_STEP_WAKE_NS && w.halved == 0);
+        CHECK(w.wakeOnly == 1 && w.wakeMaxNs == PACE_WAKE_START_NS && w.halved == 0);
         CHECK(x.wakeOnly == 0 && x.halved == 1 && w.arms == 0 && x.arms == 0);
         pace_budget_block_text(&w, 0, 0, 0, 0, 12 * MS, true, "GPU not timed yet", t, sizeof(t));
         CHECK(strstr(t, "; the balance halved by 0 steps late, 1 steps past their due time by "
-                        "the wake alone (at most 0.50 ms)); GPU span 12.0 ms") != NULL);
+                        "the wake alone (at most 0.50 ms), the wake allowance 0.50 ms (the start "
+                        "value: 0 of 16 sleeps measured)); GPU span 12.0 ms") != NULL);
+        /* the device's measured wake in force: 1.5 ms on time under a
+           measured 1.6, halving under a measured 0.05 */
+        {
+            PaceWake slow, quick;
+            PaceBudget y = b, z = b;
+
+            pace_wake_reset(&slow);
+            pace_wake_reset(&quick);
+            for (unsigned i = 0; i < 64; i++) {
+                pace_wake_note(&slow, (uint64_t)(i % 17) * 100000ull);
+                pace_wake_note(&quick, 20000ull + (uint64_t)(i % 3) * 10000ull);
+            }
+            y.wake = &slow;
+            z.wake = &quick;
+            (void)pacedSteps(&y, 1, 1, 1, 12 * MS, step, 1500000ull, NULL);
+            (void)pacedSteps(&z, 1, 1, 1, 12 * MS, step, 60000ull, NULL);
+            CHECK(pace_wake_ns(&slow) == 1600000ull && pace_wake_ns(&quick) == PACE_WAKE_FLOOR_NS);
+            CHECK(y.wakeOnly == 1 && y.halved == 0 && z.wakeOnly == 0 && z.halved == 1);
+            pace_budget_block_text(&y, 0, 0, 0, 0, 12 * MS, true, "-", t, sizeof(t));
+            CHECK(strstr(t, "(at most 1.50 ms), the wake allowance 1.60 ms (the second latest of "
+                            "the last 64 sleeps' wakes)); GPU") != NULL);
+            pace_budget_block_text(&z, 0, 0, 0, 0, 12 * MS, true, "-", t, sizeof(t));
+            CHECK(strstr(t, "the wake allowance 0.05 ms (the floor: the sleeps' 0.04 ms)); GPU") !=
+                  NULL);
+        }
         pace_budget_block(&w);
         CHECK(w.wakeOnly == 0 && w.wakeMaxNs == 0 && w.halved == 0);
         /* the phone's step: 26.4 ms a picture, a game frame every two steps,
@@ -2470,6 +2498,51 @@ static void testBudgetFifo120(void)
    a picture's time in hand), no picture waiting behind more than one
    picture's GPU time (20 ms 19.0, 25 ms 24.0).  1 ms: the presents of the whole-number rule to the
    one (13 a step, held only by the cost guard). */
+/* The pacer's wake measured (pace_wake_note): the start value until 16
+   sleeps, then the second latest of the last 64 within the floor and the
+   ceiling; an outlier passes, a wake that recurs is taken; the window rolls */
+static void testWake(void)
+{
+    PaceWake w;
+    char t[128];
+
+    pace_wake_reset(&w);
+    CHECK(pace_wake_ns(&w) == PACE_WAKE_START_NS && pace_wake_ns(NULL) == PACE_WAKE_START_NS);
+    pace_wake_text(&w, t, sizeof(t));
+    CHECK(strcmp(t, "the start value: 0 of 16 sleeps measured") == 0);
+    for (unsigned i = 0; i < 15; i++) {
+        pace_wake_note(&w, 100000ull);
+    }
+    CHECK(pace_wake_ns(&w) == PACE_WAKE_START_NS);
+    pace_wake_note(&w, 100000ull);
+    CHECK(pace_wake_ns(&w) == 100000ull);
+    /* one outlier: the second latest stays 0.1 ms; a second: taken */
+    pace_wake_note(&w, 9 * MS);
+    CHECK(pace_wake_ns(&w) == 100000ull);
+    pace_wake_note(&w, 300000ull);
+    CHECK(pace_wake_ns(&w) == 300000ull);
+    /* the outlier and the 0.3 ms leave the window after 64 more */
+    for (unsigned i = 0; i < 64; i++) {
+        pace_wake_note(&w, 200000ull);
+    }
+    CHECK(pace_wake_ns(&w) == 200000ull && w.n == PACE_WAKE_WINDOW);
+    pace_wake_text(&w, t, sizeof(t));
+    CHECK(strcmp(t, "the second latest of the last 64 sleeps' wakes") == 0);
+    /* the floor and the ceiling */
+    for (unsigned i = 0; i < 64; i++) {
+        pace_wake_note(&w, 10000ull);
+    }
+    CHECK(pace_wake_ns(&w) == PACE_WAKE_FLOOR_NS && w.rawNs == 10000ull);
+    pace_wake_text(&w, t, sizeof(t));
+    CHECK(strcmp(t, "the floor: the sleeps' 0.01 ms") == 0);
+    for (unsigned i = 0; i < 64; i++) {
+        pace_wake_note(&w, 6 * MS);
+    }
+    CHECK(pace_wake_ns(&w) == PACE_WAKE_CEIL_NS);
+    pace_wake_text(&w, t, sizeof(t));
+    CHECK(strcmp(t, "the ceiling: the sleeps' 6.00 ms") == 0);
+}
+
 static void testBudgetPacedLoop(void)
 {
     static const unsigned gpus[] = {12, 9, 17, 20, 25};
@@ -2911,13 +2984,19 @@ static void testStepRule(void)
     /* which miss is the pictures': the presents' run past the later of the
        due time and the step before's end (less the pacer's wake), plus the
        read waits, at least the lateness */
-    CHECK(pace_step_start_late(10 * MS, 10 * MS, 0) == 0);
-    CHECK(pace_step_start_late(12 * MS, 10 * MS, 0) == 2 * MS - PACE_STEP_WAKE_NS);
-    CHECK(pace_step_start_late(12 * MS, 10 * MS, 11 * MS) ==
-          MS - PACE_STEP_WAKE_NS); /* the step before ran late */
-    CHECK(pace_step_start_late(12 * MS, 10 * MS, 13 * MS) == 0);
-    CHECK(pace_step_start_late(10 * MS + PACE_STEP_WAKE_NS, 10 * MS, 0) == 0); /* the wake */
-    CHECK(pace_step_start_late(10 * MS + PACE_STEP_WAKE_NS + 1, 10 * MS, 0) == 1);
+    {
+        const uint64_t wk = PACE_WAKE_START_NS;
+
+        CHECK(pace_step_start_late(10 * MS, 10 * MS, 0, wk) == 0);
+        CHECK(pace_step_start_late(12 * MS, 10 * MS, 0, wk) == 2 * MS - wk);
+        CHECK(pace_step_start_late(12 * MS, 10 * MS, 11 * MS, wk) ==
+              MS - wk); /* the step before ran late */
+        CHECK(pace_step_start_late(12 * MS, 10 * MS, 13 * MS, wk) == 0);
+        CHECK(pace_step_start_late(10 * MS + wk, 10 * MS, 0, wk) == 0); /* the wake */
+        CHECK(pace_step_start_late(10 * MS + wk + 1, 10 * MS, 0, wk) == 1);
+        /* a device's measured wake: 1.5 ms */
+        CHECK(pace_step_start_late(12 * MS, 10 * MS, 0, 1500000ull) == 500000ull);
+    }
     CHECK(!pace_step_by_pictures(false, 0, 5 * MS, 5 * MS));
     CHECK(!pace_step_by_pictures(true, 3 * MS, 0, 0));      /* no picture held it: the game's */
     CHECK(pace_step_by_pictures(true, 3 * MS, 0, 3 * MS));  /* a read wait of the lateness */
@@ -4003,6 +4082,7 @@ int main(void)
     CHECK(h.slow);
 
     testAutoResolution();
+    testWake();
     testPresentGap();
     testCapEqualsRefresh();
     testLimiterGrid();

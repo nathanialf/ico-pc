@@ -58,7 +58,10 @@
  * and 17 ms; the pictures shown on the display's refresh grid at least 0.9
  * x min(asked, 1000 / G).  Before the wake counted as on time, NTSC showed
  * 30.0 to 30.4 a second from G 21 ms up and PAL 25.0 from 26 ms up: the
- * game's own rates.
+ * game's own rates.  The wake allowance is measured as the window measures
+ * it (pace_wake_note on the steps whose pace ended asleep), and the cells
+ * run for wakes of 0 to 0.05, 0.5, 1 and 1.5 ms; a fixed 0.5 ms allowance
+ * under the 1.5 ms wake must fall short (the sabotage).
  */
 #include <stdbool.h>
 #include <stdint.h>
@@ -173,6 +176,8 @@ typedef struct Load {
     double wakeMs;      /* each sleep's wake past its time, drawn 0 to wakeMs (0: exact) */
     bool uncappedVsync; /* Uncapped with vsync on a mailbox: one present a refresh */
     bool grid;          /* shown: one picture a refresh at most, the latest done by it */
+    bool wakeFixed;     /* the wake allowance not measured: PACE_WAKE_START_NS (the
+                           sabotage: the rule before the measure) */
 } Load;
 
 /* the wake overshoot's own generator (the cells' spreads keep theirs) */
@@ -291,6 +296,7 @@ static Run run_timer(const Load *L)
     PaceHist gpuHist, presHist;
     PaceRtPipe pipe;
     PaceBudget bud;
+    PaceWake wk; /* the pacer's wake, measured as window_present.c measures it */
     PaceRtTyp tReads, tWhole, tCpu, tInterp;
     Run r;
     uint64_t presentEst = 0, t = 0, paceEnd = 0, prevEnd = 0, nextPresent = 0, gpuFree = 0;
@@ -311,6 +317,8 @@ static Run run_timer(const Load *L)
     memset(&tCpu, 0, sizeof tCpu);
     memset(&tInterp, 0, sizeof tInterp);
     pace_budget_reset_paced(&bud, PACE_ALLOW_MAX);
+    pace_wake_reset(&wk);
+    const PaceWake *wake = L->wakeFixed ? NULL : &wk;
     for (unsigned k = 0; k < steps; k++) {
         const uint64_t D = (uint64_t)k * P + shift;
         const bool closes = k % 2 == 0;
@@ -349,10 +357,11 @@ static Run run_timer(const Load *L)
                 pace_step_plan_ns(&se, false, P));
             const bool missed = t > endBy;
             const uint64_t late = missed ? t - endBy : 0;
-            const uint64_t pl = pace_step_start_late(paceEnd ? start : 0, D, prevEnd);
+            const uint64_t pl =
+                pace_step_start_late(paceEnd ? start : 0, D, prevEnd, pace_wake_ns(wake));
 
             if (!closes) {
-                betweenWaited = waited >= PACE_STEP_WAKE_NS;
+                betweenWaited = waited >= pace_wake_ns(wake);
             }
             pace_step_typ_note(&se.typ[closes ? 1 : 0], own, P, false);
             (void)pace_step_est_note(&se, own, missed, late,
@@ -375,7 +384,9 @@ static Run run_timer(const Load *L)
             recs++;
         }
         bud.paced = pace_budget_paced_mode(false, true);
+        bud.wake = wake;
         bud.presents = 0;
+        bool slept = false; /* the pace ended asleep to the deadline */
         bud.optional = 0;
         for (;;) {
             /* render_thread.c: the estimates folded as each job ends */
@@ -451,7 +462,8 @@ static Run run_timer(const Load *L)
                     r.refusedAllow++;
                 }
                 /* a sleep wakes past its time (Load.wakeMs) */
-                t = st.sleep && t < deadline ? deadline + wake_ns(L->wakeMs) : t;
+                slept = st.sleep && t < deadline;
+                t = slept ? deadline + wake_ns(L->wakeMs) : t;
                 break;
             }
             if (st.what == PACE_TIMER_SLEEP_UNTIL) {
@@ -462,7 +474,8 @@ static Run run_timer(const Load *L)
                 /* ico_render_thread_wait_idle(deadline): the job's end */
                 if (rFree >= deadline) {
                     /* not idle by the deadline */
-                    t = t < deadline ? deadline + wake_ns(L->wakeMs) : t;
+                    slept = t < deadline;
+                    t = slept ? deadline + wake_ns(L->wakeMs) : t;
                     r.notIdle += counting ? 1u : 0u;
                     break;
                 }
@@ -546,6 +559,9 @@ static Run run_timer(const Load *L)
             }
             nextPresent = gap ? pace_next_present(nextPresent, at, gap) : 0;
         }
+        if (slept) {
+            pace_wake_note(&wk, t > deadline ? t - deadline : 0);
+        }
         (void)pace_budget_step(&bud, t > deadline ? t - deadline : 0, P, refresh, 0, gpuNsMed, own,
                                0);
         paceEnd = t;
@@ -598,8 +614,8 @@ static void testInBetween(void)
             for (int mode = 0; mode < 2; mode++) {
                 for (unsigned i = 0; i < sizeof k_g / sizeof k_g[0]; i++) {
                     for (unsigned j = 0; j < sizeof k_c / sizeof k_c[0]; j++) {
-                        Load L = {4.0, 0.3,       k_c[j], 0.1, k_g[i], mode == 1, false, 70.0,
-                                  P,   tile == 1, 0.0,    0u,  0,      0.0,       false, false};
+                        Load L = {4.0,       0.3, k_c[j], 0.1, k_g[i], mode == 1, false, 70.0, P,
+                                  tile == 1, 0.0, 0u,     0,   0.0,    false,     false, false};
                         const double target = mode == 1 ? 0.0 : 60.0; /* Frame rate 60 */
                         const double gap = tile ? 0.43 : 0.0;
                         const double most = most_frames(target, k_g[i], gap, k_c[j], 4.0, P);
@@ -656,8 +672,8 @@ static void testDeckWaterfall(void)
 
     for (unsigned i = 0; i < sizeof reads / sizeof reads[0]; i++) {
         const double most = most_frames(60.0, 14.7, 0.0, reads[i], 5.0, NTSC);
-        Load L = {5.0,  0.59,  reads[i], 0.09, 14.7, false, true,  70.0,
-                  NTSC, false, 0.0,      0u,   0,    0.0,   false, false};
+        Load L = {5.0,   0.59, reads[i], 0.09, 14.7, false, true,  70.0, NTSC,
+                  false, 0.0,  0u,       0,    0.0,  false, false, false};
         Run before, now;
 
         s_rng = 777u;
@@ -677,8 +693,8 @@ static void testDeckWaterfall(void)
         /* reads of 25 ms, the closing step 5 ms: a picture more every eighth
            frame or so, (2P - S) / C a frame, where step by step it was the
            game's 30; the game's own rate kept */
-        Load L = {5.0,  0.59,  25.0, 0.09, 14.7, false, true,  70.0,
-                  NTSC, false, 0.0,  0u,   0,    0.0,   false, false};
+        Load L = {5.0,   0.59, 25.0, 0.09, 14.7, false, true,  70.0, NTSC,
+                  false, 0.0,  0u,   0,    0.0,  false, false, false};
         const double most = most_frames(60.0, 14.7, 0.0, 25.0, 5.0, NTSC);
         Run before, now;
 
@@ -948,8 +964,8 @@ static void testHitch(void)
 
     for (int mode = 0; mode < 2; mode++) {
         for (unsigned i = 0; i < 2; i++) {
-            Load L = {4.0,  0.3,   12.0, 0.1, gs[i], mode == 1, false, 40.0,
-                      NTSC, false, 50.0, 2u,  0,     0.0,       false, false};
+            Load L = {4.0,   0.3,  12.0, 0.1, gs[i], mode == 1, false, 40.0, NTSC,
+                      false, 50.0, 2u,   0,   0.0,   false,     false, false};
             char name[96];
             Run r;
 
@@ -966,8 +982,8 @@ static void testHitch(void)
         }
     }
     {
-        Load L = {4.0,  0.3,   12.0, 0.1, 30.0, false, false, 40.0,
-                  NTSC, false, 25.0, 2u,  0,    0.0,   false, false};
+        Load L = {4.0,   0.3,  12.0, 0.1, 30.0, false, false, 40.0, NTSC,
+                  false, 25.0, 2u,   0,   0.0,  false, false, false};
         const char *name = "a 25 ms hitch every other frame, Frame rate 60 G 30";
         Run r;
 
@@ -983,40 +999,52 @@ static void testHitch(void)
 }
 
 /* The owner's Pixel 4 XL (a 90 Hz panel, a mailbox, vsync on, the timer
-   path, a 3 ms game step): each sleep wakes past its time and
-   window_present.c passes that as the step's lateness (its pace_budget_step
-   reads the clock after SDL_DelayPrecise).  The phone's own wake: its 10 s
-   blocks' latest step less the 10 s lines written in the step before, 0.03
-   to 0.25 ms (69 blocks); drawn here 0 to 0.5 ms (PACE_STEP_WAKE_NS).  The
-   cells: a picture's GPU time G of 18, 21, 22.2, 24, 26 and 30 ms, the render
-   thread's reads C of 12 and 17 ms, 60 and 90 Hz, Frame rate 60 and Uncapped
-   (vsync on: one present a refresh), the game's 30 (NTSC) and 25 (PAL)
-   frames a second.  Shown: the pictures the display showed (one a refresh
-   at most, the latest done by it), at least 0.9 x min(asked, 1000 / G) a
-   second (asked: 60 at Frame rate 60, the refresh's rate Uncapped), the
-   game's rate within 0.5 %, no lag dropped.  With every wake halving the
-   balance in hand, the steady balance is (3P - 2G) / 3 at most and an
-   in-between needs G - P: none from G = 6P / 5 (20 ms) on, the game's 30 a
-   second at NTSC 26 ms where the phone's log said its times allowed 37.8 at
-   26.4 ms, and the game's 25 at PAL 26 ms.
-   Past the allowance (a wake of 0 to 1 ms, half of it over 0.5 ms, NTSC 90
-   Hz Frame rate 60, C 12): the steps past it still halve the balance, a
-   slope (0.85 of 1000 / G at 26 ms), not the cliff; asserted at 0.8.
+   path, a 3 ms game step) and devices whose wake differs: each sleep wakes
+   past its time and window_present.c passes that as the step's lateness
+   (its pace_budget_step reads the clock after SDL_DelayPrecise), and
+   measures it on the steps whose pace ended asleep (pace_wake_note: the
+   allowance a step may end past its due time and count as on time, the
+   second latest of the last 64).  The phone's own wake: its 10 s blocks'
+   latest step less the 10 s lines written in the step before, 0.03 to 0.25
+   ms (69 blocks); drawn here 0 to 0.5 ms, and for the other devices 0 to
+   0.05 ms (a desktop's precise timer: the allowance at its floor), 0 to 1 ms
+   and 0 to 1.5 ms (little cores, a thermal state, a coarse timer).  The
+   cells, for each wake: a picture's GPU time G of 18, 21, 22.2, 24, 26 and
+   30 ms, the render thread's reads C of 12 and 17 ms, 60 and 90 Hz, Frame
+   rate 60 and Uncapped (vsync on: one present a refresh), the game's 30
+   (NTSC) and 25 (PAL) frames a second.  Shown: the pictures the display
+   showed (one a refresh at most, the latest done by it), at least 0.9 x
+   min(asked, 1000 / G) a second (asked: 60 at Frame rate 60, the refresh's
+   rate Uncapped), the game's rate within 0.5 %, no lag dropped.  With every
+   wake halving the balance in hand, the steady balance is (3P - 2G) / 3 at
+   most and an in-between needs G - P: none from G = 6P / 5 (20 ms) on, the
+   game's 30 a second at NTSC 26 ms where the phone's log said its times
+   allowed 37.8 at 26.4 ms, and the game's 25 at PAL 26 ms.
+   The sabotage: the 1.5 ms device with the allowance not measured (the
+   rule's fixed 0.5 ms before the measure) shows under 0.9 x min(asked,
+   1000 / G) in some cell (the steps past 0.5 ms halve the balance: a
+   slope), so the cells see the measure.
    At 40 ms a picture (no in-between fits: the new frames at the GPU's 25 a
    second), with a game hitch of 25 ms every other and every fourth frame:
    the game's rate kept, no lag dropped; the pictures the GPU's own rate
    less the hitches' (0.9 x 25 a second with no hitch, the shown the new
    frames the late skip leaves).  The steps the hitches make late still
    zero the balance (a step half a period late) or halve it. */
-static Run phone_run(uint64_t P, uint64_t refresh, bool uncapped, double g, double c, double wakeMs,
-                     double hitchMs, unsigned hitchEvery)
+static Run phone_run_as(uint64_t P, uint64_t refresh, bool uncapped, double g, double c,
+                        double wakeMs, double hitchMs, unsigned hitchEvery, bool wakeFixed)
 {
-    Load L = {3.0, 0.3,   c,       0.1,        g,       false,  false,    40.0,
-              P,   false, hitchMs, hitchEvery, refresh, wakeMs, uncapped, true};
+    Load L = {3.0,   0.3,     c,          0.1,     g,      false,    false, 40.0,     P,
+              false, hitchMs, hitchEvery, refresh, wakeMs, uncapped, true,  wakeFixed};
 
     s_rng = 4242u;
     s_wake = 2025u;
     return run_timer(&L);
+}
+
+static Run phone_run(uint64_t P, uint64_t refresh, bool uncapped, double g, double c, double wakeMs,
+                     double hitchMs, unsigned hitchEvery)
+{
+    return phone_run_as(P, refresh, uncapped, g, c, wakeMs, hitchMs, hitchEvery, false);
 }
 
 static void phone_line(const char *name, const Run *r, double most, double floor)
@@ -1033,45 +1061,60 @@ static void testPhone(void)
     static const double cs[] = {12.0, 17.0};
     static const uint64_t refreshes[] = {16666667ull, 11111111ull};
     static const uint64_t periods[] = {NTSC, PAL};
+    /* the wakes: the phone's, a precise timer's, two slow devices' */
+    static const double wakes[] = {0.5, 0.05, 1.0, 1.5};
 
-    for (unsigned v = 0; v < 2; v++) {
-        const uint64_t P = periods[v];
-        const double gameFps = 1e9 / (2.0 * (double)P);
+    for (unsigned w = 0; w < sizeof wakes / sizeof wakes[0]; w++) {
+        for (unsigned v = 0; v < 2; v++) {
+            const uint64_t P = periods[v];
+            const double gameFps = 1e9 / (2.0 * (double)P);
 
-        for (unsigned h = 0; h < 2; h++) {
-            for (int mode = 0; mode < 2; mode++) {
-                for (unsigned i = 0; i < sizeof gs / sizeof gs[0]; i++) {
-                    for (unsigned j = 0; j < sizeof cs / sizeof cs[0]; j++) {
-                        const double asked = mode == 1 ? 1e9 / (double)refreshes[h] : 60.0;
-                        const double most = asked < 1000.0 / gs[i] ? asked : 1000.0 / gs[i];
-                        const Run r =
-                            phone_run(P, refreshes[h], mode == 1, gs[i], cs[j], 0.5, 0.0, 0u);
-                        char name[160];
+            for (unsigned h = 0; h < 2; h++) {
+                for (int mode = 0; mode < 2; mode++) {
+                    for (unsigned i = 0; i < sizeof gs / sizeof gs[0]; i++) {
+                        for (unsigned j = 0; j < sizeof cs / sizeof cs[0]; j++) {
+                            const double asked = mode == 1 ? 1e9 / (double)refreshes[h] : 60.0;
+                            const double most = asked < 1000.0 / gs[i] ? asked : 1000.0 / gs[i];
+                            const Run r = phone_run(P, refreshes[h], mode == 1, gs[i], cs[j],
+                                                    wakes[w], 0.0, 0u);
+                            char name[192];
 
-                        snprintf(name, sizeof name, "the phone, %s %.0f Hz %s G %.1f C %.0f",
-                                 P == NTSC ? "NTSC" : "PAL", 1e9 / (double)refreshes[h],
-                                 mode ? "Uncapped" : "Frame rate 60", gs[i], cs[j]);
-                        phone_line(name, &r, most, 0.9);
-                        cell(r.shownFps >= 0.9 * most, "the rate shown", name);
-                        cell(r.gameFps > gameFps * 0.995 && r.gameFps < gameFps * 1.005,
-                             "the game's rate", name);
-                        cell(r.resyncs == 0, "no lag dropped", name);
+                            snprintf(
+                                name, sizeof name,
+                                "the phone, a wake of 0 to %.2f ms, %s %.0f Hz %s G %.1f C %.0f",
+                                wakes[w], P == NTSC ? "NTSC" : "PAL", 1e9 / (double)refreshes[h],
+                                mode ? "Uncapped" : "Frame rate 60", gs[i], cs[j]);
+                            phone_line(name, &r, most, 0.9);
+                            cell(r.shownFps >= 0.9 * most, "the rate shown", name);
+                            cell(r.gameFps > gameFps * 0.995 && r.gameFps < gameFps * 1.005,
+                                 "the game's rate", name);
+                            cell(r.resyncs == 0, "no lag dropped", name);
+                        }
                     }
                 }
             }
         }
     }
-    for (unsigned i = 0; i < sizeof gs / sizeof gs[0]; i++) {
-        const double most = 1000.0 / gs[i] < 60.0 ? 1000.0 / gs[i] : 60.0;
-        const Run r = phone_run(NTSC, 11111111ull, false, gs[i], 12.0, 1.0, 0.0, 0u);
-        char name[160];
+    {
+        /* the sabotage: the 1.5 ms device under the fixed 0.5 ms allowance */
+        unsigned under = 0;
 
-        snprintf(name, sizeof name,
-                 "the phone, a wake past the allowance, NTSC 90 Hz Frame rate 60 G %.1f C 12",
-                 gs[i]);
-        phone_line(name, &r, most, 0.8);
-        cell(r.shownFps >= 0.8 * most, "the rate shown (a slope)", name);
-        cell(r.gameFps > 29.97 * 0.995 && r.gameFps < 29.97 * 1.005, "the game's rate", name);
+        for (unsigned i = 0; i < sizeof gs / sizeof gs[0]; i++) {
+            const double most = 1000.0 / gs[i] < 60.0 ? 1000.0 / gs[i] : 60.0;
+            const Run r = phone_run_as(NTSC, 11111111ull, false, gs[i], 12.0, 1.5, 0.0, 0u, true);
+            char name[160];
+
+            snprintf(name, sizeof name,
+                     "the sabotage, a wake of 0 to 1.50 ms under a fixed 0.50 ms allowance, NTSC "
+                     "90 Hz Frame rate 60 G %.1f C 12",
+                     gs[i]);
+            phone_line(name, &r, most, 0.9);
+            under += r.shownFps < 0.9 * most ? 1u : 0u;
+        }
+        printf("the sabotage: %u of %u cells under 0.9 x the most\n", under,
+               (unsigned)(sizeof gs / sizeof gs[0]));
+        cell(under > 0, "the cells see the measured wake (the sabotage caught)",
+             "a fixed 0.50 ms allowance");
     }
     for (unsigned k = 0; k < 3; k++) {
         static const unsigned every[] = {0u, 2u, 4u};

@@ -193,7 +193,8 @@ int pace_gpu_gap_text(const PaceGpuGap *g, char *out, unsigned len);
  *     balance' = clamp(balanceNs - presents * gpuNs + periodNs, -periodNs, max(periodNs, gpuNs)),
  * 0 after a late step (as above: half a period or more, not excused), a
  * positive one halved by a step that ended past its due time by less, and
- * by more than the pacer's wake (PACE_STEP_WAKE_NS): the window reads the
+ * by more than the pacer's wake (PaceBudget.wake, the device's own, measured
+ * by pace_wake_note): the window reads the
  * clock after its sleep to the due time, so every step that slept ends a
  * little past it, and a balance halved by every wake stayed at (3P - 2G) / 3
  * at most, under the G - P an in-between needs from G = 6P / 5 (20 ms) on:
@@ -271,10 +272,12 @@ typedef struct PaceBudget {
     unsigned pacedChanges; /* the changes of pacedTenths (the caller's event line) */
     unsigned discExcused;  /* late steps excused by the step's disc wait (the rule above) */
     unsigned halved;       /* paced: steps that halved the balance, since the block's start */
-    unsigned wakeOnly;     /* paced: steps past their due time by PACE_STEP_WAKE_NS at most (on
+    unsigned wakeOnly;     /* paced: steps past their due time by the wake allowance at most (on
                               time), since the block's start; wakeMaxNs the most of them */
     uint64_t wakeMaxNs;
-    unsigned asMade; /* the window's: vsync off and uncapped, pictures as made
+    const struct PaceWake *wake; /* the pacer's measured wake (the window sets it every step,
+                                    as paced; NULL: PACE_WAKE_START_NS) */
+    unsigned asMade;             /* the window's: vsync off and uncapped, pictures as made
                               (pace_rt_as_made): the allowance gates nothing, a
                               measurement; the pictures in flight at most (0: not) */
 } PaceBudget;
@@ -382,7 +385,8 @@ int pace_budget_event_text(const PaceBudget *b, int kind, const PaceBudgetWaits 
 /* The 10 s line's allowance part: "; presents held to A a step|presents
  * paced to N.N a step|presents not held (lowest L|not held, R refused, D
  * drops, C climbs, climbs refused X[; the balance halved by H steps late,
- * W steps past their due time by the wake alone (at most M ms)]); GPU span|busy G ms a timed
+ * W steps past their due time by the wake alone (at most M ms), the wake allowance A ms
+ * (pace_wake_text)]); GPU span|busy G ms a timed
  * replay|noGpu" with the block's counts (the totals less the given ones at
  * its start) and the GPU time (0: not known, noGpu said instead): the
  * median of the last 8 timed presented replays (window_host.c perf_drain),
@@ -1290,16 +1294,62 @@ void pace_step_est_judge(PaceStepEst *e, bool fits);
  * PACE_STEP_END_FIT).  Returns whether it ended. */
 bool pace_step_est_frame(PaceStepEst *e, uint64_t tickNs);
 
+/* The pacer's wake (docs/port/DISPLAY.md "The pacer's wake"): how far past
+ * its due time a step that slept to it ends, the sleep's overshoot and the
+ * pump after it (0.1 ms in a PowerVR phone's log, 0.03 to 0.25 ms in a
+ * Pixel 4 XL's; little cores, a thermal state or a coarse timer more), not a
+ * picture's.  The paced balance takes a step past its due time by no more
+ * than it as on time (pace_budget_step), and a step's late start less it is
+ * the presents' (pace_step_start_late).  Measured on the device: the window
+ * notes each step whose pace ended by sleeping to the due time
+ * (pace_wake_note: nothing else held it, so its lateness is the wake), and
+ * the allowance is the second latest of the last PACE_WAKE_WINDOW such
+ * steps (a high percentile, about the 97th: one outlier passes, a wake the
+ * device keeps showing does not), within PACE_WAKE_FLOOR_NS (the clock's
+ * read and the pump's least cost after a wake; a wake measured under it is
+ * noise) and PACE_WAKE_CEIL_NS (a quarter of a 60 Hz step: past it a step
+ * is late whatever the sleeps show, the allowance never hides a quarter
+ * step's overrun); PACE_WAKE_START_NS (the allowance before the measure)
+ * until PACE_WAKE_MIN sleeps are noted.  The 10 s line says the allowance
+ * in force and where it came from (pace_budget_block_text). */
+#define PACE_WAKE_WINDOW 64u
+#define PACE_WAKE_MIN 16u
+#define PACE_WAKE_FLOOR_NS 50000ull
+#define PACE_WAKE_CEIL_NS 4000000ull
+#define PACE_WAKE_START_NS 500000ull
+
+typedef struct PaceWake {
+    uint64_t ring[PACE_WAKE_WINDOW]; /* the last sleeps' wakes */
+    unsigned n, at;                  /* held (at most PACE_WAKE_WINDOW), the next slot */
+    uint64_t noted;                  /* noted in all */
+    uint64_t rawNs;                  /* the window's second latest (its latest while one) */
+    uint64_t estNs;                  /* the allowance: rawNs within the floor and ceiling,
+                                        PACE_WAKE_START_NS under PACE_WAKE_MIN noted */
+} PaceWake;
+
+/* Empty: the allowance PACE_WAKE_START_NS (as a zeroed PaceWake). */
+void pace_wake_reset(PaceWake *w);
+
+/* A step whose pace ended by sleeping to its due time ended wakeNs past it. */
+void pace_wake_note(PaceWake *w, uint64_t wakeNs);
+
+/* The allowance in force (PACE_WAKE_START_NS for NULL or under
+   PACE_WAKE_MIN noted). */
+uint64_t pace_wake_ns(const PaceWake *w);
+
+/* Where the allowance came from, for the 10 s line: "the start value: N of
+ * 16 sleeps measured", "the floor: the sleeps' R ms", "the ceiling: the
+ * sleeps' R ms" or "the second latest of the last 64 sleeps' wakes".  The
+ * length written, as snprintf. */
+int pace_wake_text(const PaceWake *w, char *out, unsigned size);
+
 /* The part of a step's late start the presents made: its start startNs past
  * the later of its due time and the step before's end (a step that ran late
  * carries its lateness into the next start: the game's, not the
- * pictures'), less PACE_STEP_WAKE_NS (the pacer's wake from its sleep to
- * the due time and the pump: 0.1 ms in a PowerVR phone's log, 0.03 to
- * 0.25 ms in a Pixel 4 XL's, not a picture's); 0 when not past them.  The
- * paced balance takes a step late by no more than it as on time
- * (pace_budget_step) */
-#define PACE_STEP_WAKE_NS 500000ull
-uint64_t pace_step_start_late(uint64_t startNs, uint64_t dueNs, uint64_t prevEndNs);
+ * pictures'), less the pacer's wake wakeNs (pace_wake_ns); 0 when not past
+ * them. */
+uint64_t pace_step_start_late(uint64_t startNs, uint64_t dueNs, uint64_t prevEndNs,
+                              uint64_t wakeNs);
 
 /* A step that missed its period by lateNs is the pictures' when it was held
  * by them (presentsLateNs, pace_step_start_late, plus waitedNs, its waits

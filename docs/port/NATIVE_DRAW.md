@@ -449,8 +449,9 @@ strip order. The reference draws a batch's cut triangles, then its kicked ones.
   two-draw form. The line: `one plan's order (commands): joined exact by proof E, joined within
   the gate J`. The start-up check carries the case: the order case's pair under its lerp with ABE
   on (the blend order frame), which must differ beyond the gate's levels by at most its bound,
-  computed in the blend's rounding the check measures (see "The blend's rounding" below: 48 where
-  the device's blend rounds down as the GS, 49 where it rounds to nearest), and hold the gate under
+  never under the GS arithmetic's 48 and widened to the blend's rounding the check measures (see
+  "The blend's rounding" below: 49 where the device's blend rounds to nearest, 50 within a level),
+  and hold the gate under
   `ICO_RD_NATIVE_TWICE=1`; `rd_native_proof` checks the GS arithmetic inside the gate and past it,
   `rd_native_round` the bound in every rounding.
 
@@ -477,48 +478,79 @@ gate's levels, the largest by 49 of its bound 48", and the native draw was off f
 each a destination colour Cd drawn opaque and a lerp of Cs at As over it (the forest tint's eight
 cells of the blend self-test at As 4, three at the order cases' As 0x20 and one at 0x60 with Cs
 below Cd; exact halves, values under and over a half, both signs), once through the reference and
-once through the native draw, and reads each cell's RGB back. Each replay's 36 samples are judged
-against the exact v = (Cs - Cd) As / 128 + Cd:
+once through the native draw, and reads back every texel of each cell's interior (2 GS pixels in
+from its edges, at whatever scale the target has). Each replay's 36 samples are judged against the
+exact v = (Cs - Cd) As / 128 + Cd:
 
 | kind | every sample | the blend order case's bound | the order case's |
 | --- | --- | --- | --- |
 | down | floor(v), the GS's | 48 | 192 |
-| to nearest | within half a level of v, an exact half either way | 49 | 192 |
-| within a level | floor(v) or the level above (a blender of 8-bit products) | 49 | 192 |
-| otherwise | one further | none: the check fails | none |
+| to nearest | within half a level of v, an exact half either way | 49 | 193 |
+| within a level | floor(v) or the level above (a blender of 8-bit products) | 50 | 193 |
+| otherwise | one further | the GS arithmetic's 48 | 192 |
+| not measured | (the read failed, or a cell's texels not one colour) | the GS arithmetic's 48 | 192 |
 
-The bounds are the worst over every value each lerp's kind allows (the native draw's kick and its
-blend over the kick in the native draw's kind, the reference's blend over the clear in the
-reference's), over every texel channel of the kick and of the cut triangle apart (the two sample
-other texels): the bound is the native draw's kind's (49 to nearest or within a level, 48 down),
-but 47 and 191 where the native draw rounds down against a reference rounding to nearest. No
-constant is raised: a blend of none of these kinds keeps the path off for the run.
+The bounds are the worst over every value each lerp may take: its replay's kind or the GS's floor
+(a replay can blend one draw in a shader and another in the fixed-function blend, so the fused
+draw's kick and cut need not round alike), with the native draw's kick and cut colours anywhere
+within the gate's 2 levels of the reference's (an interpolated colour or texture coordinate a level
+apart, through the texture function's modulate), over every texel channel of the kick and of the
+cut triangle apart (the two sample other texels). The table's numbers are for a native draw of
+that kind; a reference within a level against a native draw to nearest gives 49 too, and every
+pair gives at least 48 and 192.
+
+The measure only widens what passes. Each case is held to the larger of the GS arithmetic's bound
+(48 and 192, the check's bounds before the measure) and the measured rounding's. A device whose
+rounding cannot be measured, or classifies as otherwise, or has a sample more than a level off, is
+judged exactly as under the GS arithmetic's bounds, the class logged; it is not refused for the
+class. A native draw rounding down against a reference rounding to nearest gives 47 and 191 alone,
+and is held to 48 and 192.
+
+How far 50 is from a real fault. The blend order case's residual is the kick blended under the cut
+(3/16 of the kick, about 48 levels at a white kick). A real blend-order fault measures far more,
+the least it can show in every pair of kinds with the inputs the gate's levels apart: the kick
+blended over the cut instead of under it, 54; the kick drawn unblended, 189; the cut drawn
+unblended, 178; the kick at twice its alpha, 94. A kick not drawn at all differs by nothing, which
+the check refuses on its own ("did not differ"). `rd_native_round` holds each of these past the
+largest bound held, 50.
+
+The same at every size. A cell's corners carry one colour and one alpha, and the VU pixel shader
+rounds the interpolated colour to whole levels (`vu_common.hlsli` `vu_col_int`), so every texel of
+a cell blends the same inputs to the same result whatever the internal resolution, preset or
+aspect. The read takes every texel whose centre lies in the cell's interior and requires them all
+alike; a cell that is not (which a constant colour cannot give) leaves the rounding not measured,
+so the class never depends on where a texel lands. `rd_native_round` reads synthetic targets at
+nine sizes (1x to 4x, scales that are not whole, 4:3 to 32:9, the smallest target the check runs
+on) and gets the same samples and class at each.
 
 The size of it. Against a device that rounds down, a device that rounds to nearest draws each
 blend of the reference path and of the native draw at most a level higher (the steps of several
 blends on one pixel add up, as VD-7 measures), the same rounding VD-7 accepts for every blend;
-between its own two replays the gate (2 levels, no wide pixel
-on SCENE) is unchanged. The blend order case's residual, the one plan's order the owner accepted as
-looking the same (above), can reach one level more than in the GS's arithmetic: 49 of the 0..255
-range where 48 was, at the same pixels, from the same one rounding step.
+between its own two replays the gate (2 levels, no wide pixel on SCENE) is unchanged. The blend
+order case's residual, the one plan's order the owner accepted as looking the same (above), can
+reach two levels more than in the GS's arithmetic: 50 of the 0..255 range where 48 was, at the same
+pixels, from the rounding steps and the gate's accepted input difference.
 
 In play nothing changes: code 36's cut rule (`rd__native_lerp_worst`'s closed form, 2 |As - 128|)
 is a bound in every kind (`rd_native_round` checks every As), and the live check and the bench
 hold the pictures to the gate's levels, not to these bounds.
 
-The line, before the check's own:
+The lines, the measure's before the check's own verdict and the bounds' after it:
 
-    rd: native draw: the blend rounds to nearest in both replays (each: 36 samples, 19 a level above the GS's floor, the exact halves 2 down and 3 up): the blend order case's bound 49, the order case's 192
-    rd: native draw: the blend rounds down in the reference's replay (...) and to nearest in the native draw's (...): the blend order case's bound 49, the order case's 192
-    rd: native draw: the blend rounds otherwise in both replays (each: cell 0 R: 20 where the lerp gives 21 64/128, more than a level from it): no bound for the order cases
-    rd: native draw: the blend's rounding not measured: <why>
+    rd: native draw: the blend rounds to nearest in both replays (each: 36 samples, 19 a level above the GS's floor, the exact halves 2 down and 3 up): the blend order case's bound 49, the order case's 193
+    rd: native draw: the blend rounds down in the reference's replay (...) and to nearest in the native draw's (...): the blend order case's bound 49, the order case's 193
+    rd: native draw: the blend rounds otherwise in both replays (each: cell 0 R: 20 where the lerp gives 21 64/128, more than a level from it): no bound in that arithmetic, the GS arithmetic's held: the blend order case's bound 48, the order case's 192
+    rd: native draw: the blend's rounding not measured: <why>: the GS arithmetic's bounds held: the blend order case's 48, the order case's 192
+    rd: native draw: the blend's rounding: the reference's replay to nearest, the native draw's to nearest; the bounds held: the blend order case 49 (the GS arithmetic's 48), the order case 193 (192); under the GS arithmetic's bounds alone the check would have passed
 
-A blend of neither kind fails the check with `the blend rounds otherwise in the reference's
-replay: no bound for the order cases`. `tools/report_read.py` section 13 prints the line. The
-tests' `ICO_RD_NATIVE_ROUND_FAKE` replaces the cells read back with a kind's values
-([TESTING.md](TESTING.md)); `rd_native_round_selftest` runs lavapipe's own blend with and
-without dual-source blending, a fake rounding down, the kinds swapped (refused on the bounds) and
-a blend of neither kind (refused).
+The last says, for every start, each replay's class (or "not measured"), the bounds held next to
+the GS arithmetic's, and whether the check passes under the GS arithmetic's bounds alone: a start
+that says "would have passed" there could not be refused by the measure. `tools/report_read.py`
+section 13 prints the measure's line and the bounds' line. The tests' `ICO_RD_NATIVE_ROUND_FAKE`
+replaces the cells read back with a kind's values, or treats the read as failed
+([TESTING.md](TESTING.md)); `rd_native_round_selftest` runs lavapipe's own blend with and without
+dual-source blending, a fake rounding down, the kinds swapped, a blend of neither kind and a
+rounding not measured, each passing as under the GS arithmetic's bounds.
 
 ## The native draw's start-up check
 
@@ -545,7 +577,7 @@ reference replay none, SCENE holds the shown targets' rule (no wide pixel), and 
 the later pair on top in one replay and the earlier
 in the other (R or G more than 100 levels apart: O, the pixels where the later triangles' order
 against their coplanar base differs). Before its frame it measures the blend's rounding (above),
-whose kinds give the two order cases' bounds B and R. Its line says the numbers either way:
+which gives the two order cases' bounds B and R, never under the GS arithmetic's 192 and 48. Its line says the numbers either way:
 
     rd: native draw: on (start-up check: N draws native, K in the marks form, L lit, S skinned, G grid, X in the exact cut form, U fused, the order case P pixels beyond the gate's levels, the largest by D of its bound B, the split case S beyond, the blend order case E beyond, the largest by Q of its bound R, the gate held: P of M pixels differ, the largest by D levels, W wide, no 2 x 2 block, O where the later triangles' order differs) on SCENE WxH at TWxTH texels in T ms
     rd: native draw: off for the run (start-up check: <why>: P of M pixels differ, ...) ...

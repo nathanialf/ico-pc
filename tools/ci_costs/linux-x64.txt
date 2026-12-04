@@ -296,7 +296,7 @@ options_kor 0.35
 options_ntsc 0.16
 pace_loop 1.65
 pace_policy 0.01
-pace_rate 2.19  # estimate: 1.75 here x 1.25, the phone cells' growth (0.73 s to 0.90 s local, the gcc build at -O2)
+pace_rate 3.72  # estimate: 2.19 x 1.70 (FIXROUND: the phone cells for four wakes and the sabotage, 0.93 s to 1.58 s local, the quickest of three, the gcc build at -O2)
 package_textures 1.15
 pad_glyphs 1.40  # estimate: 1.33 s measured locally (ART3, nice, -O2), CPU only: 28 SVG files parsed, about 1300 rasters (the stick presses at every height to 256 rows)
 pad_invert 0.01  # estimate: by hand (I237), 0.07 s local, CPU only: a few bindings steps, frames and pad reads
@@ -787,8 +787,8 @@ rd_native_gl 247.57
 rd_native_live_ab 295.28  # estimate: 110.40 x 2.67, the growth of this suite's rd_replay_tool tests measured in CI run 46977865974 (2026-12-02, baf676dc3) (not reached there)
 rd_native_modes 632.05  # estimate: 236.31 x 2.67, the growth of this suite's rd_replay_tool tests measured in CI run 46977865974 (2026-12-02, baf676dc3) (not reached there)
 rd_native_proof 0.05  # estimate: a CPU unit test of the region proof over hand and 20,000 random boxes, like rd_plain_eval (not run here)
-rd_native_round 0.02  # estimate: 0.02 s standalone on the build host (BLENDROUND: a CPU unit test, the bounds' brute force over 181 x 181 texel pairs a pair of kinds)
-rd_native_round_selftest 97.91  # estimate: 36.67 x 2.67, the growth of this suite's rd_replay_tool tests measured in CI run 46977865974 (2026-12-02, baf676dc3) (BLENDROUND, never run)
+rd_native_round 0.90  # estimate: 0.9 s standalone on the build host (FIXROUND: the bounds' brute force with the inputs the gate's levels apart, 25 input pairs a texel pair, -O2)
+rd_native_round_selftest 117.49  # estimate: 97.91 x 6 / 5 (FIXROUND: six runs, the rounding not measured added; BLENDROUND's estimate, never run)
 rd_native_selftest 255.00  # estimate: 95.34 x 2.67, the growth of this suite's rd_replay_tool tests measured in CI run 46977865974 (2026-12-02, baf676dc3) (not reached there)
 rd_native_share_ab 362.34  # estimate: 135.47 x 2.67, the growth of this suite's rd_replay_tool tests measured in CI run 46977865974 (2026-12-02, baf676dc3) (not reached there)
 rd_native_vtxpos_ab 271.75  # estimate: 101.60 x 2.67, the growth of this suite's rd_replay_tool tests measured in CI run 46977865974 (2026-12-02, baf676dc3) (not reached there)

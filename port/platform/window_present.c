@@ -365,7 +365,7 @@ static void step_note(Uint64 period, bool closed)
     if (!closed) {
         /* the frame after it is planned whole only while the step between
            waits for no picture's reads (pace_step_frame_planned) */
-        s_pres.betweenWaited = waited >= PACE_STEP_WAKE_NS;
+        s_pres.betweenWaited = waited >= pace_wake_ns(&s_pres.wake);
     }
     const bool backedOff = s_pres.stepEst.backoff != 0;
     /* whose miss: the pictures' only when their holds on this step (the
@@ -374,8 +374,8 @@ static void step_note(Uint64 period, bool closed)
        (a load, a compile, a bug report's capture, the disc), the lateness
        one carries into the next start, or a hold under the floor, is the
        game's and changes nothing */
-    const uint64_t presentsLate =
-        pace_step_start_late(s_pres.paceEnd, s_deadline - period, prevEnd);
+    const uint64_t presentsLate = pace_step_start_late(s_pres.paceEnd, s_deadline - period, prevEnd,
+                                                       pace_wake_ns(&s_pres.wake));
     const bool byPictures = pace_step_by_pictures(missed, late, presentsLate, waited);
     /* the step's typical time by its kind (closing a frame or between
        frames), the game's loading work left out: disc reads, texture
@@ -1121,6 +1121,7 @@ void window_present_pace(int hz)
     s_pres.budget.optional = 0;
     /* paced by the GPU's time: vsync off or mailbox in use (pace_policy.h) */
     s_pres.budget.paced = pace_budget_paced_mode(s_pres.vsync, rhi_present_mailbox());
+    s_pres.budget.wake = &s_pres.wake; /* the device's measured wake (pace_wake_ns) */
     s_deadline += period;
     s_pres.statVsyncs++;
     const int newFrame = frame_seen(s_deadline - period);
@@ -1234,6 +1235,9 @@ void window_present_pace(int hz)
     int picWhy = PIC_RULE_NONE;
     bool picNew = false;
     unsigned picShown = 0;
+    /* the pace ended by sleeping to the deadline: the step's lateness is
+       the pacer's wake alone (pace_wake_note) */
+    bool slept = false;
     TimerIo tio = {refresh, period, tick, asMade};
     const PaceTimerIo io = {&tio, timer_plan, timer_further, timer_allows, timer_even};
 
@@ -1323,6 +1327,7 @@ void window_present_pace(int hz)
                 picNew = st.why == PACE_TIMER_NEW_NOT_IDLE;
                 if (after < s_deadline) {
                     SDL_DelayPrecise(s_deadline - after);
+                    slept = true;
                 }
                 break;
             }
@@ -1367,6 +1372,7 @@ void window_present_pace(int hz)
             }
             if (st.sleep && now < s_deadline) {
                 SDL_DelayPrecise(s_deadline - now);
+                slept = true;
             }
             break;
         }
@@ -1398,6 +1404,7 @@ void window_present_pace(int hz)
             picWhy = PIC_RULE_NONE;
             if (now < s_deadline) {
                 SDL_DelayPrecise(s_deadline - now);
+                slept = true;
             }
             break;
         }
@@ -1417,6 +1424,10 @@ void window_present_pace(int hz)
         const unsigned refusals = s_pres.budget.climbRefusals;
         const unsigned paced = s_pres.budget.pacedChanges;
 
+        if (slept) {
+            /* the device's wake, measured (pace_policy.h pace_wake_note) */
+            pace_wake_note(&s_pres.wake, now > s_deadline ? now - s_deadline : 0);
+        }
         (void)pace_budget_step(&s_pres.budget, now > s_deadline ? now - s_deadline : 0, period,
                                refresh, s_pres.displayWaitNs, s_pres.gpuNs, s_pres.stepNs,
                                window_disc_wait_ns());

@@ -79,8 +79,10 @@ read from this input (...)` while the others still run.
    - `held`: the rules that held the in-between pictures in the block, as far as its lines say:
      `refused R` the present allowance's refusals (the presents line), `not idle N` the idle asks
      whose render thread was not idle by the step's deadline (the step rule line), and on the
-     paced timer path `halved H, wake W (at most M ms)`, the steps that halved the allowance's
-     balance and the steps late by the pacer's wake alone, taken as on time
+     paced timer path `halved H, wake W (at most M ms, allowance A ms: from)`, the steps that
+     halved the allowance's balance and the steps late by the pacer's wake alone, taken as on
+     time, and the wake allowance the device measured with where it came from (a log before the
+     measure: `wake W (at most M ms)`)
      ([the wake](DISPLAY.md#the-present-allowance)); `-` where the log has none of them. A block
      marked `<0.9` with many refusals and halvings is the allowance holding pictures the times
      allow.

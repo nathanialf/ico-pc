@@ -378,11 +378,62 @@ bool pace_step_est_frame(PaceStepEst *e, uint64_t tickNs)
     return true;
 }
 
-uint64_t pace_step_start_late(uint64_t startNs, uint64_t dueNs, uint64_t prevEndNs)
+uint64_t pace_step_start_late(uint64_t startNs, uint64_t dueNs, uint64_t prevEndNs, uint64_t wakeNs)
 {
     const uint64_t ref = dueNs > prevEndNs ? dueNs : prevEndNs;
 
-    return startNs > ref + PACE_STEP_WAKE_NS ? startNs - ref - PACE_STEP_WAKE_NS : 0;
+    return startNs > ref + wakeNs ? startNs - ref - wakeNs : 0;
+}
+
+void pace_wake_reset(PaceWake *w)
+{
+    memset(w, 0, sizeof(*w));
+}
+
+void pace_wake_note(PaceWake *w, uint64_t wakeNs)
+{
+    w->ring[w->at] = wakeNs;
+    w->at = (w->at + 1u) % PACE_WAKE_WINDOW;
+    w->n += w->n < PACE_WAKE_WINDOW ? 1u : 0u;
+    w->noted++;
+    /* the window's two latest */
+    uint64_t a = 0, b = 0;
+    for (unsigned i = 0; i < w->n; i++) {
+        const uint64_t v = w->ring[i];
+        if (v > a) {
+            b = a;
+            a = v;
+        } else if (v > b) {
+            b = v;
+        }
+    }
+    w->rawNs = w->n >= 2u ? b : a;
+    if (w->noted < PACE_WAKE_MIN) {
+        w->estNs = PACE_WAKE_START_NS;
+    } else {
+        w->estNs = w->rawNs < PACE_WAKE_FLOOR_NS  ? PACE_WAKE_FLOOR_NS
+                   : w->rawNs > PACE_WAKE_CEIL_NS ? PACE_WAKE_CEIL_NS
+                                                  : w->rawNs;
+    }
+}
+
+uint64_t pace_wake_ns(const PaceWake *w)
+{
+    return w != NULL && w->noted >= PACE_WAKE_MIN ? w->estNs : PACE_WAKE_START_NS;
+}
+
+int pace_wake_text(const PaceWake *w, char *out, unsigned size)
+{
+    if (w == NULL || w->noted < PACE_WAKE_MIN) {
+        return snprintf(out, size, "the start value: %u of %u sleeps measured",
+                        w != NULL ? (unsigned)w->noted : 0u, PACE_WAKE_MIN);
+    }
+    if (w->rawNs < PACE_WAKE_FLOOR_NS || w->rawNs > PACE_WAKE_CEIL_NS) {
+        return snprintf(out, size, "the %s: the sleeps' %.2f ms",
+                        w->rawNs < PACE_WAKE_FLOOR_NS ? "floor" : "ceiling",
+                        (double)w->rawNs / 1e6);
+    }
+    return snprintf(out, size, "the second latest of the last %u sleeps' wakes", w->n);
 }
 
 bool pace_step_by_pictures(bool missed, uint64_t lateNs, uint64_t presentsLateNs, uint64_t waitedNs)
@@ -1585,7 +1636,7 @@ bool pace_budget_step(PaceBudget *b, uint64_t lateNs, uint64_t periodNs, uint64_
            came at all, 30 a second where the GPU makes 34 (issue 230's
            model); a late step owes nothing, one past its due time by less
            halves what is left, but not one past it by no more than the
-           pacer's wake (PACE_STEP_WAKE_NS): the window reads the clock
+           pacer's wake (pace_wake_ns, the device's measured): the window reads the clock
            after its sleep to the due time, so a step whose presents held
            nothing still ends a little past it.  Halved on every wake, the
            steady balance was (3P - 2G) / 3 at most against the G - P an
@@ -1598,15 +1649,17 @@ bool pace_budget_step(PaceBudget *b, uint64_t lateNs, uint64_t periodNs, uint64_
         int64_t bal = b->balanceNs - (int64_t)b->presents * (int64_t)gpuNs + p;
         const unsigned tenths = pace_budget_paced_tenths(gpuNs, periodNs);
 
+        const uint64_t wake = pace_wake_ns(b->wake);
+
         bal = bal > hi ? hi : bal < -p ? -p : bal;
         if (late) {
             bal = 0;
-        } else if (lateNs > PACE_STEP_WAKE_NS && !excused && !excusedDisc) {
+        } else if (lateNs > wake && !excused && !excusedDisc) {
             if (bal > 0) {
                 bal /= 2;
                 b->halved++;
             }
-        } else if (lateNs > 0 && lateNs <= PACE_STEP_WAKE_NS) {
+        } else if (lateNs > 0 && lateNs <= wake) {
             b->wakeOnly++;
             b->wakeMaxNs = lateNs > b->wakeMaxNs ? lateNs : b->wakeMaxNs;
         }
@@ -1733,7 +1786,7 @@ int pace_budget_block_text(const PaceBudget *b, unsigned refusedAt, unsigned dro
                            unsigned climbsAt, unsigned climbRefusalsAt, uint64_t gpuNs,
                            bool gpuIsSpan, const char *noGpu, char *out, unsigned size)
 {
-    char held[144], lowest[24], gpu[72], wake[128];
+    char held[144], lowest[24], gpu[72], wake[256], from[96];
 
     /* the timer path before its first drop, or back where it started:
        unbound, nothing held */
@@ -1775,10 +1828,11 @@ int pace_budget_block_text(const PaceBudget *b, unsigned refusedAt, unsigned dro
     if (b->paced && b->asMade == 0) {
         /* paced by the GPU: the balance's halvings and the steps past
            their due time by the wake alone (pace_budget_step), the block's */
+        (void)pace_wake_text(b->wake, from, sizeof(from));
         snprintf(wake, sizeof(wake),
                  "; the balance halved by %u steps late, %u steps past their due time by the "
-                 "wake alone (at most %.2f ms)",
-                 b->halved, b->wakeOnly, ms_of(b->wakeMaxNs));
+                 "wake alone (at most %.2f ms), the wake allowance %.2f ms (%s)",
+                 b->halved, b->wakeOnly, ms_of(b->wakeMaxNs), ms_of(pace_wake_ns(b->wake)), from);
     } else {
         wake[0] = '\0';
     }
