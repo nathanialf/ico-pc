@@ -181,6 +181,7 @@ add_library(ico_render STATIC
     rd_aura_box.c # the aura's feedback read in two passes, the same bytes ([dev] aura_box)
     rd_pass_area.c # the passes' render areas: the tiles their 2D draws touch ([dev] pass_area)
     rd_pass_cut.c # passes cut: a clear carried, a clear nothing reads, the last touch's store ([dev] clear_carry, clear_skip, last_store)
+    rd_clear_due.c # the clear skip's lazy clear pended at the first touch: its start-up self-test
     rd_shadow_merge.c # the shadow volumes drawn in the scene's open pass (tile-based GPUs; ICO_RD_SHADOW_MERGE the tests')
     rd_blend_selftest.c # the exact blend's start-up check on the device (issue 89)
     rd_blur.c # staticBlur.c's sprites

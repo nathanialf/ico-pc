@@ -1499,11 +1499,33 @@ AURA_WORK, which the walk makes a pending clear (`blurSpriteClears`), so to the 
 first touch of AURA_WORK is a draw. Drawn at the start of each such replay, the lazy clear only moved
 the 10 MB store from the aura into the stretch before list 0 (the 10 s line `stores a picture by
 target`: `before list 0` one 9.7 MB colour store for each clear skipped, besides the shadow count's
-new-target clear once a game frame). **Off in the product:** with it on, the PowerVR phone showed
-wrong textures or geometry on the guards and the statue of the hall's opening cutscene, cause not
-found; `ICO_RD_CLEAR_DUE=1` turns it on for the tests (`rd_pass_cut` 2b, `rd_pass_cut_repeat_ab`,
-the four `rd_pass_cut_syncval_*` cells), and `rd: pass cut: the clear skip's lazy clear pended
-before the replay's first touch: on|off (...)` says which. With it on, where the replay's first
+new-target clear once a game frame). **Off in a release:** with it on, the PowerVR phone showed
+wrong textures or geometry on the guards and the statue of the hall's opening cutscene (list 0's
+`sinkan_*_model` and `sekizo01`, [ANDROID_DIAGNOSTICS.md](ANDROID_DIAGNOSTICS.md)), cause not found.
+What was ruled out, by reading the code: a first touch that reads the target (`firstSprite` is set
+for a post sprite drawn into it alone, `rd_pass_cut.c` `rd__pass_cut_scan_cmd`); the crack fill's or a
+blur's swap (`endPass` and the transition flush the pending clear first); a sprite over part of the
+target (the pended clear is its pass's load op); the frame slots and a held frame (the scan and the
+walk count the same commands; the lazy list is wiped with a new context); a first touch the walk
+never reaches (turned off for the run, logged); a reader outside the walk (`rd__read_target` records
+the clear first); a clear taken by the wrong target (the take checks the target and its texture).
+Measured: the next candidate's on-device bench replayed the hall's frames with it on and off (0 of
+645 pictures differed), and the sync validation cells on the fake PowerVR are clean. So it is either
+timing the quiet replays do not reproduce, or not this path. **In a release candidate** it is on
+where its start-up self-test passes (`rd_clear_due.c`, `RD_CHECK_CLEAR_DUE`, run only where asked:
+the candidate's default, `ICO_RD_CLEAR_DUE=check`): the aura's frames at AURA_WORK's size in two
+sequences replayed back to back (a fill, three aura frames, one whose sprite covers AURA_WORK's left
+half; two more aura frames and a half one) with the pending forced off and on, AURA_WORK and WORK0
+read back after each half frame: the same bytes, the pending taken at least twice;
+`ICO_RD_CLEAR_DUE=sabotage` drops the pended clear in the on arm, so it must refuse. That checks the
+path's arithmetic on each device, not the timing; the owner rules on a release. `rd: pass cut: the
+lazy clear pended at the first touch: on (self-test passed: ...) | off for the run (self-test ...)
+| not applicable here (the clear skip is off)` at start; the rc bench row is each way
+(`AURA_WORK's clear drawn at the replay's start (not pended at its first touch)` where it is on).
+`ICO_RD_CLEAR_DUE=1` turns it on for the tests without the self-test (`rd_pass_cut` 2b,
+`rd_pass_cut_repeat_ab`, the four `rd_pass_cut_syncval_*` cells), `0` off, and `rd: pass cut: the
+clear skip's lazy clear pended before the replay's first touch: on|off (...)` says which and why.
+With it on, where the replay's first
 touch is a post sprite drawn into the target (not reading it), `rd__clear_skip_begin` keeps the
 lazy clear and the walk pends it just
 before that command (`rd__clear_skip_due`, the list loop in `rd_replay.c`): from there it is a
@@ -1518,7 +1540,8 @@ cut: <target>'s clear was to be pended before the frame's command N, which the r
 reach: ...`); the first replacement is said once (`rd: pass cut: AURA_WORK's clear left undrawn by
 the replay before not drawn either: ...`). `rd_pass_cut_test` (2b) replays the aura's frame twice
 (the same render passes both times, one clear skipped each, WORK0 the same bytes) and then a first
-sprite over half of AURA_WORK (the other half the clear's colour).
+sprite over half of AURA_WORK (the other half the clear's colour); 2c runs the self-test asked
+(passed, the default on by it) and sabotaged (refused at a texel).
 
 **The last store** (`[dev] last_store`, `ICO_RD_LAST_STORE`). The pass begun at command k on colour
 cid and depth did whose depth's last touch t lies at k or after has its depth and stencil stored

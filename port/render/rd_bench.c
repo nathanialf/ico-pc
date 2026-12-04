@@ -75,6 +75,7 @@
 #include "rd_post_lean.h"  /* the paste's and the motion blur's lean entries (RD_BENCH_S_PL_*) */
 #include "rd_fog_early.h"
 #include "rd_fog_ro.h"
+#include "rd_clear_due.h"
 #include "rd_turn_all.h"
 #include "rd_mblur_pass.h"
 #include "rd_aura_move.h"
@@ -826,7 +827,8 @@ static void switchSetHere(int sw)
         (void)rhi_bench_scopes(1); /* narrow to wide alone (rd_bench_candidates) */
         break;
     case RD_BENCH_S_CLEAR_DUE:
-        rd__clear_due_bench_force(1);
+        /* the other way: off where its self-test turned it on (rd_clear_due.h) */
+        rd__clear_due_bench_force(rd__clear_due_default(NULL) ? 0 : 1);
         break;
     case RD_BENCH_S_PASSES:
         rd__set_perf_passes(!s_sw.passes);
@@ -1716,7 +1718,10 @@ int rd_bench_candidates(const RdBenchFrame *b, RdBenchVariant *out, int max)
         cand(out, max, &n, "the barrier scopes wide (not the narrow ones)", RD_BENCH_S_SCOPES, 1);
     }
     if (HAS(RD_BENCH_C_AURA) && rd__pass_cut_on(RD_CUT_SKIP)) {
-        cand(out, max, &n, "AURA_WORK's clear pended at its first touch (the clear cut on)",
+        cand(out, max, &n,
+             rd__clear_due_default(NULL)
+                 ? "AURA_WORK's clear drawn at the replay's start (not pended at its first touch)"
+                 : "AURA_WORK's clear pended at its first touch (the clear cut on)",
              RD_BENCH_S_CLEAR_DUE, 1);
     }
     if (rhi_timestamps_supported()) {

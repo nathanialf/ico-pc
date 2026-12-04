@@ -34,7 +34,9 @@ tests, from `rd_store_plan_test.c` to `rd_glow_light_ab.cmake`. The entries read
   for it): skipped, but not with a later read, a depth or the cut off; after a skip a read of
   AURA_WORK shows the clear's colour (its green fill gone), a later replay drawing its left half
   leaves the right half the clear's colour, a later replay clearing it first leaves that clear; the
-  last store: list 0 clears SCENE and draws Z-tested, list 4 draws on WORK3, then on SCENE a sprite,
+  pending at the first touch's start-up self-test (`rd_clear_due.c`) asked with
+  `ICO_RD_CLEAR_DUE=check`: passed and the default on by it, then `=sabotage`: refused at a texel
+  and the default off; the last store: list 0 clears SCENE and draws Z-tested, list 4 draws on WORK3, then on SCENE a sprite,
   the depth's last touch and another sprite: `storeLastDropped` 1 on, 0 off, one depth store more
   dropped, SCENE byte for byte; a copy or a draw on another target between: 1 (the pass begun at
   the touch), a DATE draw between: 0 with one last store counted as kept for a DATE draw

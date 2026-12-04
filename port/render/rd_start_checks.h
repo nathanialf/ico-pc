@@ -148,6 +148,8 @@ typedef enum RdCheckId {
     RD_CHECK_AURA_LERP,      /* the aura's moved paste by its own entry (rd_aura_lerp.c): the
                                 move's check's after (it runs where that passed), its own
                                 textures */
+    RD_CHECK_CLEAR_DUE,      /* the clear skip's lazy clear pended at the first touch
+                                (rd_clear_due.c): AURA_WORK and WORK0, where asked */
     RD_CHECK_COUNT
 } RdCheckId;
 

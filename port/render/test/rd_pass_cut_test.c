@@ -33,6 +33,10 @@
  *      replay whose first aura sprite covers only AURA_WORK's left half
  *      (no clear): the pended clear goes first, the right half the clear's
  *      colour and the left half not;
+ *   2c. the pending's start-up self-test (rd_clear_due.c) asked
+ *      (ICO_RD_CLEAR_DUE=check): passed, the default on by it; sabotaged
+ *      (=sabotage, the pended clear dropped in its on arm): refused at a
+ *      texel, the default off;
  *   3. the last store: list 0 clears SCENE and draws Z-tested, list 4 draws
  *      on WORK3, then on SCENE Z-tested (the depth's last touch, the pass's
  *      first draw) and with the Z test ALWAYS: that pass's depth store
@@ -75,6 +79,7 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "rd_clear_due.h"
 #include "rd_internal.h"
 #include "vk/rhi_vk.h"
 
@@ -484,6 +489,47 @@ static void cellAura(uint32_t gw, uint32_t gh)
 #endif
 }
 
+/* ----------------------------- 2c. the pending's start-up self-test */
+
+static void setDue(const char *v)
+{
+#ifdef _WIN32
+    _putenv_s("ICO_RD_CLEAR_DUE", v);
+#else
+    if (v[0]) {
+        setenv("ICO_RD_CLEAR_DUE", v, 1);
+    } else {
+        unsetenv("ICO_RD_CLEAR_DUE");
+    }
+#endif
+}
+
+static void cellDueCheck(void)
+{
+    rd__pass_cut_force(RD_CUT_SKIP, 1);
+    setDue("check");
+    const char *words = NULL;
+    const bool passed = rd__clear_due_selftest();
+    const int state = rd__clear_due_test_state(&words);
+    printf("  due check: %s\n", words);
+    CHECK(passed && state == 1 && strncmp(words, "passed", 6) == 0,
+          "the pending's self-test: %d, %s (passed expected)", state, words);
+    /* asked and passed: the default on, not by the tests' switch */
+    const char *why = NULL;
+    CHECK(rd__clear_due_default(&why) && strstr(why, "self-test passed") != NULL,
+          "the default after the self-test passed: %s", why ? why : "(none)");
+    setDue("sabotage");
+    const bool sab = rd__clear_due_selftest();
+    const int sabState = rd__clear_due_test_state(&words);
+    printf("  due sabotage: %s\n", words);
+    CHECK(!sab && sabState == 0 && strncmp(words, "failed at", 9) == 0,
+          "the pending's sabotaged self-test: %d, %s (failed at a texel expected)", sabState,
+          words);
+    CHECK(!rd__clear_due_default(NULL), "the default on after a failed self-test");
+    setDue("");
+    rd__pass_cut_force(RD_CUT_SKIP, -1);
+}
+
 /* ---------------------------------------------------- 3. the last store */
 
 enum { BETWEEN_NONE, BETWEEN_COPY, BETWEEN_DATE, BETWEEN_TEX, BETWEEN_OTHER, BETWEEN_READY };
@@ -802,6 +848,7 @@ int main(void)
     cellCarry();
     cellSkip(gw, h);
     cellAura(gw, h);
+    cellDueCheck();
     cellLast(scene, gw, h);
     cellPost(scene, gw, h);
     cellAreaWhy(scene, gw, h);
