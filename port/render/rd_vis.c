@@ -892,6 +892,81 @@ const RdCmd *rd__vis_culled(const RdFrame *f, int l, uint32_t i)
     return sl->cmds[i].type == RDC_NOP && o->type != RDC_NOP ? o : NULL;
 }
 
+RdCmd *rd__vis_own_list(const RdFrame **pf, int l)
+{
+    const RdFrame *f = pf ? *pf : NULL;
+    if (!f || l < 0 || l >= RD_LIST_COUNT || f->lists[l].count == 0) {
+        return NULL;
+    }
+    const bool shadow = f == &s_vis.shadow && s_vis.src;
+    const RdFrame *src = shadow ? s_vis.src : f;
+    if (shadow && f->lists[l].cmds != src->lists[l].cmds) {
+        return s_vis.cmds[l]; /* copied already (a culled command in it) */
+    }
+    const uint32_t n = src->lists[l].count;
+    if (n > s_vis.cap[l]) {
+        RdCmd *g = realloc(s_vis.cmds[l], (size_t)n * sizeof(RdCmd));
+        if (!g) {
+            return NULL;
+        }
+        s_vis.cmds[l] = g;
+        s_vis.cap[l] = n;
+    }
+    if (!shadow) {
+        s_vis.shadow = *f; /* no command culled: the shadow made here */
+        s_vis.src = f;
+    }
+    memcpy(s_vis.cmds[l], src->lists[l].cmds, (size_t)n * sizeof(RdCmd));
+    s_vis.shadow.lists[l].cmds = s_vis.cmds[l];
+    s_vis.shadow.lists[l].cap = n;
+    *pf = &s_vis.shadow;
+    return s_vis.cmds[l];
+}
+
+bool rd__vis_gs_bounds(const float (*m)[4], const RdVisBox *b, bool scissor, double lo[3],
+                       double hi[3])
+{
+    if (!rd__vis_gs_proof(m, b, scissor)) {
+        return false; /* a corner at or behind the eye, or saturated */
+    }
+    /* p = h.xyz / h.w over the box, w above 0 everywhere in it (the
+       proof): each lane is linear-fractional with a positive denominator,
+       so its extremes over the box are at its corners (and, under code 36,
+       the w range's ends, as the proof) */
+    double ws[2] = {1.0, 1.0};
+    if (scissor) {
+        ws[0] = b->lo[3] < 1.0f ? (double)b->lo[3] : 1.0;
+        ws[1] = b->hi[3] > 1.0f ? (double)b->hi[3] : 1.0;
+    }
+    const int nw = scissor ? 2 : 1;
+    bool any = false;
+    for (int k = 0; k < 8; k++) {
+        const double x = (double)(k & 1 ? b->hi[0] : b->lo[0]);
+        const double y = (double)(k & 2 ? b->hi[1] : b->lo[1]);
+        const double z = (double)(k & 4 ? b->hi[2] : b->lo[2]);
+        for (int j = 0; j < nw; j++) {
+            double h[4];
+            hOf(m, x, y, z, ws[j], h);
+            for (int c = 0; c < 3; c++) {
+                const double p = h[c] / h[3];
+                lo[c] = !any || p < lo[c] ? p : lo[c];
+                hi[c] = !any || p > hi[c] ? p : hi[c];
+            }
+            any = true;
+        }
+    }
+    /* the float shader's own roundings (the proof's tolerance is 2^-18 of
+       the products' sum; 2^-12 of the value and two units here are far
+       wider) */
+    for (int c = 0; c < 3; c++) {
+        const double a = fabs(lo[c]) > fabs(hi[c]) ? fabs(lo[c]) : fabs(hi[c]);
+        const double t = a / 4096.0 + 2.0;
+        lo[c] -= t;
+        hi[c] += t;
+    }
+    return any;
+}
+
 void rd__vis_counts(RdVisCounts *out)
 {
     *out = s_vis.last;

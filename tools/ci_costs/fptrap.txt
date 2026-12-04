@@ -546,6 +546,9 @@ rd_early_plan 0.00
 rd_empty_skip_ab 548.02  # estimate: 272.9 s local (merge-wt_REVIEWFIX7-20261116T033201Z.lvp.log) x 2.01
 rd_empty_skip_ab_gl 59.87  # estimate: 29.8 s local (merge-wt_FIX-P2a-20261115T053727Z.lvp.log) x 2.01
 rd_even 0.00
+rd_f2b 0.10  # estimate: 0.10 s local (standalone, 2000 pixel models on the CPU)
+rd_f2b_ab 301.50  # estimate: as rd_zfirst_ab (two fixtures, two runs each, never run here)
+rd_f2b_sabotage 301.50  # estimate: as rd_zfirst_sabotage (never run here)
 rd_fades_fold 0.63
 rd_fades_fold_ab 758.18  # estimate: 377.5 s local (merge-wt_FIX-P5b-20261115T232657Z.lvp.log) x 2.01
 rd_fastps 0.00

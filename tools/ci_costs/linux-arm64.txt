@@ -552,6 +552,9 @@ rd_early_plan 0.00
 rd_empty_skip_ab 483.26  # estimate: 184.89 x 2.61, the growth of this suite's rd_replay_tool tests measured in CI run 46977865974 (2026-12-02, baf676dc3) (not reached there)
 rd_empty_skip_ab_gl 108.18  # estimate: 41.39 x 2.61, the growth of this suite's rd_replay_tool tests measured in CI run 46977865974 (2026-12-02, baf676dc3) (not reached there)
 rd_even 0.00
+rd_f2b 0.10  # estimate: 0.10 s local (standalone, 2000 pixel models on the CPU)
+rd_f2b_ab 231.03  # estimate: as rd_zfirst_ab (two fixtures, two runs each, never run here)
+rd_f2b_sabotage 231.03  # estimate: as rd_zfirst_sabotage (never run here)
 rd_fades_fold 0.19
 rd_fades_fold_ab 908.05  # estimate: 347.41 x 2.61, the growth of this suite's rd_replay_tool tests measured in CI run 46977865974 (2026-12-02, baf676dc3) (not reached there)
 rd_fastps 0.00

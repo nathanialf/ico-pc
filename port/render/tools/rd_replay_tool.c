@@ -658,6 +658,7 @@
 #include "rd_aura_move.h"        /* --stats: the aura at the shadow break */
 #include "rd_aa0_pairs.h"        /* the softening's AA0 by bilinear pairs: its self-test */
 #include "rd_aa0_quads.h"        /* and by bilinear quads: its self-test */
+#include "rd_f2b.h"              /* list 0 front to back: --stats */
 #include "rd_zfirst.h"           /* an alpha-test split by depth first: its self-test, --stats */
 #include "rd_vu_lean.h"          /* list 0's lean pixel entries: the --stats line */
 #include "rd_vu_pm.h"            /* the premultiplied passes' lean entries: --stats */
@@ -3910,6 +3911,8 @@ int main(int argc, char **argv)
         {
             char zt[640];
             (void)rd__zf_stats_text(zt, sizeof(zt));
+            printf("%s: stats: %s\n", dump, zt);
+            (void)rd__f2b_stats_text(zt, sizeof(zt)); /* rd_f2b.c */
             printf("%s: stats: %s\n", dump, zt);
         }
         /* list 0's no-planes passes by lean entries (rd_vu_lean.c) */

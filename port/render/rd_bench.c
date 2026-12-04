@@ -87,6 +87,7 @@
 #include "rd_aa0_quads.h"   /* and by bilinear quads */
 #include "rd_aa0_fixed.h"   /* and at fixed taps */
 #include "rd_a1x_form.h"    /* and one entry a form */
+#include "rd_f2b.h"         /* list 0's opaque runs front to back */
 #include "rd_zfirst.h"      /* the alpha-test splits by depth first, the alpha plan's row */
 #include "rd_vu_lean.h"     /* list 0's lean pixel entries' rows */
 #include "rd_mblur_forms.h" /* the motion blur's forms */
@@ -550,6 +551,9 @@ static void switchesRestore(void)
     if (s_sw.set[RD_BENCH_S_VU_LEAN] || s_sw.set[RD_BENCH_S_VU_LEAN_ND]) {
         rd__vl_force(-1); /* list 0's lean pixel entries (rd_vu_lean.c) */
     }
+    if (s_sw.set[RD_BENCH_S_F2B_NEAR] || s_sw.set[RD_BENCH_S_F2B_FAR]) {
+        rd__f2b_force(-1); /* list 0's opaque runs front to back (rd_f2b.c) */
+    }
     if (s_sw.set[RD_BENCH_S_CRACK_SWAP]) {
         rd__crack_swap_force(-1); /* the crack fill's swap (rd_crack_fill.c) */
     }
@@ -965,6 +969,12 @@ static void switchSetHere(int sw)
         break;
     case RD_BENCH_S_VU_LEAN_ND:
         rd__vl_force(2); /* vu_np_lean_ps for the discard-free entry's passes */
+        break;
+    case RD_BENCH_S_F2B_NEAR:
+        rd__f2b_force(rd__f2b_on() ? 0 : 1);
+        break;
+    case RD_BENCH_S_F2B_FAR:
+        rd__f2b_force(2);
         break;
     case RD_BENCH_S_CRACK_SWAP:
         rd__crack_swap_force(rd__crack_swap_on() ? 0 : 1);
@@ -2360,6 +2370,20 @@ int rd_bench_candidates(const RdBenchFrame *b, RdBenchVariant *out, int max)
              "vu_np_lean_nd_ps: their depth tested after shading)",
              RD_BENCH_S_VU_LEAN_ND, 1);
     }
+    /* list 0's opaque runs reordered both ways (rd_f2b.c: draws whose order
+     * cannot change a byte; the same bytes): nearest first (or the game's
+     * order where that is on), and farthest first, the order's other end */
+    if (HAS(RD_BENCH_C_L0_ALPHA)) {
+        cand(out, max, &n,
+             rd__f2b_on() ? "list 0's opaque draws in the game's order (not nearest first)"
+                          : "list 0's opaque draws nearest first where the order cannot change "
+                            "a byte (the same bytes)",
+             RD_BENCH_S_F2B_NEAR, 1);
+        cand(out, max, &n,
+             "list 0's opaque draws farthest first where the order cannot change a byte (the "
+             "order's other end; the same bytes)",
+             RD_BENCH_S_F2B_FAR, 1);
+    }
     /* the lamps' pass on WORK2 over its area the other way (the PowerVR's
      * and the desktop classes' form; on the other tile-based classes in a
      * release candidate alone, behind the same self-test: rd_lamps.h
@@ -3312,6 +3336,8 @@ static unsigned swFamily(int sw)
     case RD_BENCH_S_ALPHA_PLAN:
     case RD_BENCH_S_VU_LEAN:
     case RD_BENCH_S_VU_LEAN_ND:
+    case RD_BENCH_S_F2B_NEAR:
+    case RD_BENCH_S_F2B_FAR:
     case RD_BENCH_S_VU_PM_FBA: /* list 2's sea */
         return ICO_BENCH_FAM_SCENE;
     case RD_BENCH_S_ONEPASS:

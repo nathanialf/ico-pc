@@ -120,6 +120,7 @@
 #include "rd_tail_depth.h"  /* the last step without SCENE's dead depth */
 #include "rd_later.h"       /* compiled after the start (OpenGL) */
 #include "rd_sheet_half.h"
+#include "rd_f2b.h" /* list 0 front to back */
 
 /* the snapshots taken, copies and swaps alike (rd__blur_snapshot_count) */
 static uint64_t s_blurSnapCount;
@@ -5804,6 +5805,7 @@ static bool replayFrame(const RdFrame *f, int keep, bool present)
     rd_cpu_start();                       /* the upload's phases (rd_cpu_phase.c) */
     f = rd__hold_frame(f, keep, present); /* the paused scene's hold (rd_hold.c) */
     f = rd__vis_frame(f, keep);           /* the scene draws off the target: NOPs (rd_vis.c) */
+    f = rd__f2b_frame(f, keep);           /* list 0's opaque runs front to back (rd_f2b.c) */
     rd_cpu_mark(RD_CPU_U_CULL);
     /* the pass window's count starts again (rd__replay_set_window) */
     g_rdWin.passes = g_rdWin.lastDraws = g_rdWin.drawn = 0;

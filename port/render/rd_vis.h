@@ -167,6 +167,20 @@ void rd__vis_proof_count(unsigned asked, unsigned made);
  * none's case.  False when anything is not finite, the box is empty or
  * inverted. */
 bool rd__vis_gs_proof(const float (*m)[4], const RdVisBox *b, bool scissor);
+/* The GS position's bounds of a draw that rd__vis_gs_proof passes: lo/hi
+ * of p = h.xyz / h.w over the box's corners (X and Y in GS pixels, Z in
+ * GS Z units), each widened by 2^-12 of its magnitude and two units for
+ * the shader's float roundings; false where the proof fails (the front to
+ * back order, rd_f2b.c) */
+bool rd__vis_gs_bounds(const float (*m)[4], const RdVisBox *b, bool scissor, double lo[3],
+                       double hi[3]);
+/* list l of *pf writable in the culler's shadow (rd__vis_frame): the
+ * shadow made with the frame's commands where none was culled (*pf set to
+ * it), list l copied into it where it was not; rd__vis_source and
+ * rd__vis_culled answer as before for a command whose type is unchanged.
+ * NULL (nothing changed) without memory or commands.  The front to back
+ * order (rd_f2b.c) reorders commands in it */
+RdCmd *rd__vis_own_list(const RdFrame **pf, int l);
 /* rd__vis_gs_proof over mesh m's (id) whole stream's box (kept per stream
  * version, as the culler's) under VU memory mem (16..19); false without a
  * box */

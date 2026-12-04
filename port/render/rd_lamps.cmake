@@ -200,3 +200,5 @@ include("${CMAKE_CURRENT_LIST_DIR}/rd_aura_alpha.cmake")
 include("${CMAKE_CURRENT_LIST_DIR}/rd_aura_lerp.cmake")
 # the start-up checks' order, times, sizes and turns (rd_start_checks.c)
 include("${CMAKE_CURRENT_LIST_DIR}/rd_start_checks.cmake")
+# list 0's opaque draws front to back where the order cannot change a byte (rd_f2b.c) and its tests
+include("${CMAKE_CURRENT_LIST_DIR}/rd_f2b.cmake")

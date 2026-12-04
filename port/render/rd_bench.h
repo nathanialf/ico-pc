@@ -346,6 +346,10 @@ enum {
                                 (rd_vu_lean.c rd__vl_force 0), exact */
     RD_BENCH_S_VU_LEAN_ND,   /* the lean entries without the discard-free one (rd__vl_force 2:
                                 its passes by vu_np_lean_ps, late depth), exact */
+    RD_BENCH_S_F2B_NEAR,     /* list 0's opaque runs nearest first (rd_f2b.c rd__f2b_force 1),
+                                or in the game's order where that is on; exact */
+    RD_BENCH_S_F2B_FAR,      /* list 0's opaque runs farthest first (rd__f2b_force 2), the
+                                order's other end; exact */
     RD_BENCH_S_CRACK_SWAP,   /* the crack fill's snapshot by a copy of SCENE and its pass
                                 loaded, not the swap (rd_crack_fill.c rd__crack_swap_force),
                                 the other way, exact */

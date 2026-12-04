@@ -2337,3 +2337,35 @@ where its three rounds agreed on a sign: nothing measurable. On lavapipe the sel
 levels (a blender that rounds each product apart has no bias within 2), so the unit was off there
 and its A/B could not run. A unit that pays nothing on the phone and cannot be held to its bound
 on the test device was removed whole, its shaders, bench row, start check and tests with it.
+
+## List 0's opaque draws front to back
+
+`port/render/rd_f2b.c` (`rd_f2b.h` holds the rule in full). Lavapipe's pipeline statistics of the
+Pixel 4 XL's sixteen bench frames, replayed at the phone's setting (Enhanced 3040x1440, Full
+height, Full pixel, the Adreno profile), give list 0's world draws (its pass less the shadow
+volumes) these counts per frame: 4.2 to 5.0 fragments shaded per covered pixel in the lamps'
+room, 2.5 in the hall of stage 43, 1.3 to 3.0 in stage 45's, 1.7 to 2.5 on the boat; of the
+fragments that pass the depth test and write it, 23 to 68 % are written over by a nearer one
+later. In the hall of stage 43, 71 to 86 % of the shaded fragments are drawn by the discard-free
+entry (`vu_np_lean_nd_ps`, its depth tested before the shader, `rd_nodiscard.h`), so the order of
+the draws decides how many of them are shaded.
+
+The unit draws runs of list 0's opaque draws nearest first, only where the order cannot change a
+byte:
+
+- a draw joins a run when it has no blending, no DATE, no AA1, a whole colour mask, the depth test
+  GEQUAL or GREATER with the Z write, an alpha test the alpha plan proves passing for every As it
+  can give, an image (not a target) as its texture, a mesh program clipped by region or scissor
+  whose stream's box lies wholly in front of the eye, and the targets of the run's first draw;
+- under those, a pixel's colour and depth are those of its nearest fragment whatever the order,
+  except between fragments of two draws at one Z; two draws change their order only where their
+  GS Z bounds or X/Y bounds are apart (each widened by 2^-12 of its size and two units), so no
+  pixel holds one Z from both;
+- the state commands move with their draw, and the run is kept in the game's order unless every
+  draw then has the state it had and the run ends in the state it ended in.
+
+The bench (a release candidate) prices it both ways in the scene family: nearest first, and
+farthest first (the same rule, the order's other end). It is off in play until its rows are read
+on the phone. Tests: `rd_f2b` (the rule on a pixel model), `rd_f2b_ab` (the same bytes on the
+fixtures of `port/render/test/fixtures/lists/f2b.txt`, draws moved), `rd_f2b_sabotage` (each
+reordered run's last draw left out: the pictures differ).
