@@ -54,6 +54,7 @@ extern int stage_no;
 extern int current_layout_id;
 extern int systemStatus[12];
 extern int mpegPlay;
+extern int mpegPlayReturnStage; /* StageManager.c: the stage a movie returns to */
 
 #define QUEUE_MAX 32
 #define FILES_MAX 32
@@ -161,6 +162,7 @@ static void seen_now(IcoRemoteSeen *s)
     s->pauseLayout = current_layout_id == r->layout_pause;
     s->titleMenu = s->titleStage && title_menu(r);
     s->movie = mpegPlay != 0;
+    s->attract = !s->titleStage && mpegPlayReturnStage == r->stage_title;
     s->loading = data_loading != 0;
     s->control = ico_remote_control(s->titleStage, s->playLayout, s->movie, s->loading,
                                     systemStatus[5] != 0, boyGObj != NULL);

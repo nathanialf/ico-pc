@@ -25,13 +25,16 @@ the game plays):
                      full) and the bench's title run on the opening's frames
                      has ended by itself (its files pulled into
                      <out>/<label>/title/1, each frame's baseline in the
-                     summary); while the manifest says frames are still
+                     summary); while the status says frames are still
                      held at the title (the bench's cap reached), the
                      game's next title bench waited to its own end too,
                      nothing sent (title/2, ...; at most --title-benches
-                     runs, default 4, the bound said in the summary);
-                     then New Game chosen with the game's own menu
-                     presses, then NOTHING sent until the status shows the boy in play
+                     runs, default 1: the title's time-out, 300 Main ticks
+                     on its menu, then gives way to the attract movie; the
+                     bound said in the summary); then New Game chosen with
+                     the game's own menu presses (the last title run's
+                     files pulled after it), then NOTHING sent until the
+                     status shows the boy in play
                      in the first room for --control-settle Main ticks (30;
                      a scene's change shows the play layout for a few ticks)
                      (every scene of the new game plays in
@@ -901,12 +904,30 @@ def bench_baselines(path, seen=None):
     return ", ".join(out) if out else ("no new frame's rows" if earlier else "no rows")
 
 
+# The title's time-out: on the title menu with nothing pressed the game
+# counts (60 - systemStatus[0] * 10) / systemStatus[1] * 10 Main ticks
+# (ico2/script/src/op.c, tick(): 300 at the game's 30 ticks a second, 10 s of
+# its time) and then switches to the attract movie (stage 57 or 58).  A title
+# bench holds the game, so the count runs only between the runs: on the phone
+# (rc6) the title came up at Main tick 2685, the first run held it at 2708,
+# the second at 2770, and the files' pull after the second let it run on to
+# the movie at tick 2979.  So New Game follows one title run by default, and
+# a last run that leaves nothing held has its files pulled after New Game is
+# taken: between its end and the command only the status reads pass (with
+# frames still held at the bound the game begins another run by itself,
+# which holds it again).
+TITLE_BENCHES_DEFAULT = 1
+
+
 def title_benches(ph, args, dest, log, steps):
-    """the title bench (begun) waited to its end by itself, its files pulled
-    into title/1; while the frames it could not time in its cap are held at
-    the title, the game begins another title bench by itself: each waited
-    for (its start at most --title-bench-wait, its end --bench-timeout) and
-    pulled into title/<n>, nothing sent, at most --title-benches runs"""
+    """the title bench (begun) waited to its end by itself; while the frames
+    it could not time in its cap are held at the title, the game begins
+    another title bench by itself: each waited for (its start at most
+    --title-bench-wait, its end --bench-timeout), nothing sent, at most
+    --title-benches runs.  Each run's files are pulled into title/<n>; a
+    run that leaves nothing held (no run follows it) by the function
+    returned (None: nothing left to pull), which the plan calls once New
+    Game is taken: the title's time-out counts while the game runs"""
     seen = set()
     n = runs = held = 0
     while True:
@@ -922,28 +943,34 @@ def title_benches(ph, args, dest, log, steps):
                     raise
                 steps.append("no title bench %d began in %.0f s with %d frames held: on to New "
                              "Game" % (n, args.title_bench_wait, held))
-                return
+                return None
         floor = 1 if n == 1 else before + 1
         st = ph.wait(lambda s: log.add(s) or (num(s, "bench_runs") >= floor and
                                               s.get("bench") != "running"),
                      "title bench %d to end" % n, args.bench_timeout)
         runs = num(st, "bench_runs")
-        sub = os.path.join(dest, "title", str(n))
-        m, _ = ph.pull(sub)
-        held = num(m, "held") if "held" in m else num(st, "bench_held")
-        csvs = [f for f in m.get("file", []) if f.endswith(".csv")]
-        base = bench_baselines(os.path.join(sub, os.path.basename(csvs[0])), seen) \
-            if csvs else "no CSV"
-        steps.append("title bench %d ended (%s): %s of %s frames timed, %s rows, %d held; "
-                     "baselines: %s" % (n, m.get("ended"), m.get("frames_timed"),
-                                        m.get("frames"), m.get("rows"), held, base))
-        if held == 0:
-            return
-        if n >= args.title_benches:
-            steps.append("%d frames still held at the title after %d title benches "
-                         "(--title-benches): on to New Game (the game may begin another title "
-                         "bench before it takes New Game)" % (held, n))
-            return
+
+        def pull(n=n, st=st):
+            sub = os.path.join(dest, "title", str(n))
+            m, _ = ph.pull(sub)
+            got = num(m, "held") if "held" in m else num(st, "bench_held")
+            csvs = [f for f in m.get("file", []) if f.endswith(".csv")]
+            base = bench_baselines(os.path.join(sub, os.path.basename(csvs[0])), seen) \
+                if csvs else "no CSV"
+            steps.append("title bench %d ended (%s): %s of %s frames timed, %s rows, %d held; "
+                         "baselines: %s" % (n, m.get("ended"), m.get("frames_timed"),
+                                            m.get("frames"), m.get("rows"), got, base))
+            if got > 0 and n >= args.title_benches:
+                steps.append("%d frames still held at the title after %d title benches "
+                             "(--title-benches): on to New Game (the game may begin another "
+                             "title bench before it takes New Game)" % (got, n))
+            return got
+
+        if num(st, "bench_held") == 0:
+            return pull  # no run follows: pulled once New Game is taken
+        held = pull()  # a run may follow: its files are the newest after it
+        if held == 0 or n >= args.title_benches:
+            return None
 
 
 def plan_new_game_through(ph, args, steps):
@@ -955,6 +982,7 @@ def plan_new_game_through(ph, args, steps):
     # bench, the new game's scenes
     log = SceneLog(os.path.join(dest, "scenes.csv"), every=args.tick)
     log.add(ph.launch(boot, timeout=args.start_timeout))
+    last_pull = None
     if args.skip_opening_scenes:
         # the old way: Start through the attract opening, the title bench
         # stopped (skips game content)
@@ -976,10 +1004,13 @@ def plan_new_game_through(ph, args, steps):
             steps.append("no title bench in %.0f s (no frame of the opening kept: %s)"
                          % (args.title_bench_wait, (ph.status() or {}).get("bench_list")))
         else:
-            title_benches(ph, args, dest, log, steps)
+            last_pull = title_benches(ph, args, dest, log, steps)
     # the first command since the start: the title's own presses to New
-    # Game (Start through the attract movie if the menu gave way to it)
+    # Game (Start through the attract movie if the menu gave way to it),
+    # then the last title run's files
     _, st0 = ph.cmd(["new-game"], timeout=args.helper_timeout)
+    if last_pull is not None:
+        last_pull()
     # from here nothing is sent until the boy is in play in the first room:
     # every scene of the new game plays in full
     log.add(st0)
@@ -2685,7 +2716,10 @@ def main(argv, adb=None):
     r.add_argument("--keep-timeout", type=float, default=120.0)
     r.add_argument("--skip-opening-scenes", action="store_true")
     r.add_argument("--title-bench-wait", type=float, default=60.0)
-    r.add_argument("--title-benches", type=int, default=4)
+    r.add_argument("--title-benches", type=int, default=TITLE_BENCHES_DEFAULT,
+                   help="new-game-through: title runs waited for before New Game (default %d: "
+                        "the title's time-out, 300 Main ticks on its menu, is not reached; "
+                        "see TITLE_BENCHES_DEFAULT)" % TITLE_BENCHES_DEFAULT)
     r.add_argument("--control-settle", type=int, default=30)
     r.add_argument("--play-seconds", type=float, default=25.0)
     r.add_argument("--paused-blocks", type=int, default=3,

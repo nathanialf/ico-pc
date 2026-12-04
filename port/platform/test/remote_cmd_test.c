@@ -386,7 +386,15 @@ static void helpers(void)
     const IcoRemoteSeen play = seen(0, 0, 1, 0, 0, 0, 0, 1);
     const IcoRemoteSeen paused = seen(0, 0, 0, 1, 0, 0, 0, 0);
     const IcoRemoteSeen other = seen(0, 0, 0, 0, 0, 0, 0, 0);
+    /* the title timed out into the attract movie (rc6 on the phone: stage
+       57, movie/advertise.pss, the scene layout): its own stage, the movie
+       to return to the title; first the switch before the movie plays */
+    IcoRemoteSeen timedOut = seen(0, 1, 0, 0, 0, 1, 0, 0);
+    IcoRemoteSeen timingOut = seen(0, 0, 0, 0, 0, 0, 0, 0);
     const char *w = NULL;
+
+    timedOut.attract = 1;
+    timingOut.attract = 1;
 
     CHECK(ico_remote_go(ICO_RV_TITLE, &opening, &w) == ICO_RG_START && w != NULL, "title: opening");
     CHECK(ico_remote_go(ICO_RV_TITLE, &attract, &w) == ICO_RG_START, "title: the attract movie");
@@ -415,6 +423,19 @@ static void helpers(void)
     CHECK(ico_remote_go(ICO_RV_NEW_GAME, &movie, &w) == ICO_RG_DONE, "new-game: a movie past it");
     CHECK(ico_remote_go(ICO_RV_NEW_GAME, &load, &w) == ICO_RG_DONE, "new-game: a load past it");
     CHECK(ico_remote_go(ICO_RV_NEW_GAME, &play, &w) == ICO_RG_DONE, "new-game: play");
+    /* the attract movie the title timed out into is not the new game: START
+       back to the title (waited for until the movie plays), then the menu */
+    CHECK(ico_remote_go(ICO_RV_NEW_GAME, &timedOut, &w) == ICO_RG_START && w != NULL &&
+              strstr(w, "attract movie") != NULL && strstr(w, "new game began") == NULL,
+          "new-game: the attract movie the title timed out into: START, not done (%s)",
+          w != NULL ? w : "");
+    CHECK(ico_remote_go(ICO_RV_NEW_GAME, &timingOut, &w) == ICO_RG_WAIT && w != NULL &&
+              strstr(w, "attract movie begins") != NULL,
+          "new-game: the switch to the attract movie: wait, not done");
+    CHECK(ico_remote_go(ICO_RV_TITLE, &timedOut, &w) == ICO_RG_START,
+          "title: the attract movie the title timed out into: START");
+    CHECK(ico_remote_go(ICO_RV_TITLE, &timingOut, &w) == ICO_RG_WAIT,
+          "title: the switch to the attract movie: wait");
     CHECK(ico_remote_go(ICO_RV_SKIP, &menu, &w) == ICO_RG_FAILED, "skip: at the title");
     CHECK(ico_remote_go(ICO_RV_SKIP, &scene, &w) == ICO_RG_START, "skip: a scene");
     CHECK(ico_remote_go(ICO_RV_SKIP, &play, &w) == ICO_RG_DONE, "skip: in play");

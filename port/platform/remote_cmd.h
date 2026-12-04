@@ -44,9 +44,12 @@
  *                                 the boy is in play
  *   new-game [TICKS]              from the title: the title's own presses
  *                                 to New Game (Start through the opening
- *                                 and the attract movie at the title), done
- *                                 once the game leaves the title; nothing
- *                                 after it (the new game's scenes play)
+ *                                 and the attract movie the title times
+ *                                 out into, back to the title), done once
+ *                                 the game leaves the title for the new
+ *                                 game (the attract movie's stage is not
+ *                                 that); nothing after it (the new game's
+ *                                 scenes play)
  *   pause / unpause               Start where the pause menu is not up /
  *                                 is up
  *   state-load SLOT / state-save SLOT   save states' slot 1 .. 4
@@ -253,6 +256,12 @@ typedef struct IcoRemoteSeen {
     int movie;       /* a movie plays */
     int loading;     /* the game is loading */
     int control;     /* the boy is in play: ico_remote_control */
+    /* the title timed out into the attract movie: past the title's stage,
+       the stage the movie returns to the title's (op.c's mode 2 sets
+       mpegPlayReturnStage to it before its switch to the movie's stage;
+       the title's start, init_layout_texture, puts it back to 0), from the
+       switch on, before the movie plays as while it plays */
+    int attract;
 } IcoRemoteSeen;
 
 /* the boy is in play: past the title, on the play layout, no movie, no

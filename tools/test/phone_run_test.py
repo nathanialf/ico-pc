@@ -762,6 +762,16 @@ def case_through(root):
        % [(x["line"], x["runs"]) for x in st.get("sent", [])])
     ok(os.path.isfile(os.path.join(out, "rc11", "title", "1", "bench-1.csv")),
        "the title bench's files pulled into title/1")
+    # the title run left nothing held: its files pulled once New Game is
+    # taken, so the title's time-out (300 Main ticks on its menu) cannot run
+    # out during the pull
+    calls = st.get("calls", [])
+    ng = [i for i, c in enumerate(calls) if c[:1] == ["shell"] and "/.cmd-" in c[1] and
+          " new-game" in c[1]]
+    pl = [i for i, c in enumerate(calls) if c[:1] == ["pull"] and
+          os.path.join("rc11", "title", "1") in c[2]]
+    ok(ng and pl and ng[0] < pl[0],
+       "New Game sent before the title run's files are pulled: %s %s" % (ng[:1], pl[:1]))
     sent = st.get("sent", [])
     at = [i for i, x in enumerate(sent) if x["line"].split()[1:2] == ["new-game"]]
     ok(len(at) == 1, "one new-game command")
@@ -888,7 +898,7 @@ def case_title_held(root):
     f = Fake(root, {})
     out = os.path.join(f.dir, "runs")
     put(three)
-    rc, text, last = run("rc14")
+    rc, text, last = run("rc14", "--title-benches", "4")
     st = f.get()
     verbs = st["game"].get("verbs", [])
     ok(rc == 0, "three title runs then New Game (%d): %s" % (rc, text))
@@ -926,6 +936,26 @@ def case_title_held(root):
        "1 frames still held at the title after 2 title benches (--title-benches)" in last,
        "the bound said in the summary: %r" % last)
     ok(not os.path.exists(os.path.join(out, "rc15", "title", "3")), "no third title pull")
+
+    # the default bound is one title run (phone_run.py TITLE_BENCHES_DEFAULT:
+    # the title's time-out, 300 Main ticks on its menu, ran out on the phone
+    # behind a second run's pull): New Game after the first, title/1 pulled,
+    # the frames still held said; the game's own next runs hold the command
+    ok(pr.TITLE_BENCHES_DEFAULT == 1, "the default bound is one title run")
+    put(three)
+    rc, text, last = run("rc17")
+    st = f.get()
+    verbs = st["game"].get("verbs", [])
+    sent = st.get("sent", [])
+    ok(rc == 0 and verbs[:1] == ["new-game"], "the default: New Game (%d): %s %s"
+       % (rc, verbs, text))
+    ok(sent and sent[0]["runs"] == 1, "New Game sent after the first title run: %s"
+       % [(x["line"], x["runs"]) for x in sent])
+    ok(os.path.isfile(os.path.join(out, "rc17", "title", "1", "bench-1.csv")) and
+       not os.path.exists(os.path.join(out, "rc17", "title", "2")),
+       "title/1 pulled, no title/2")
+    ok("2 frames still held at the title after 1 title benches (--title-benches)" in last,
+       "the default bound said in the summary: %r" % last)
 
     # a failed run: the boy never in play; the app left as it is (no stop
     # after the start), the last status printed, the latest bench files pulled

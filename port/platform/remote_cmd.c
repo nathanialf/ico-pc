@@ -677,7 +677,11 @@ int ico_remote_go(int verb, const IcoRemoteSeen *s, const char **why)
 
     switch (verb) {
     case ICO_RV_TITLE:
-        if (!s->titleStage) {
+        if (s->attract) {
+            r = s->movie ? ICO_RG_START : ICO_RG_WAIT;
+            w = s->movie ? "the attract movie (the title timed out): START back to the title"
+                         : "the title timed out: the attract movie begins";
+        } else if (!s->titleStage) {
             r = ICO_RG_FAILED;
             w = "not at the title (the game is past it: quit and start again)";
         } else if (s->titleMenu) {
@@ -724,9 +728,15 @@ int ico_remote_go(int verb, const IcoRemoteSeen *s, const char **why)
         }
         break;
     case ICO_RV_NEW_GAME:
-        /* the title's screens alone: nothing once the game left the title,
-           so the new game's scenes play untouched */
-        if (!s->titleStage) {
+        /* the title's screens alone: nothing once the game left the title
+           for the new game, so its scenes play untouched; the attract movie
+           the title times out into (its own stage) is not the new game: START
+           skips it back to the title, as a player's press would */
+        if (s->attract) {
+            r = s->movie ? ICO_RG_START : ICO_RG_WAIT;
+            w = s->movie ? "the attract movie (the title timed out): START back to the title"
+                         : "the title timed out: the attract movie begins";
+        } else if (!s->titleStage) {
             r = ICO_RG_DONE;
             w = "the game left the title (the new game began)";
         } else if (s->movie || s->sceneLayout) {

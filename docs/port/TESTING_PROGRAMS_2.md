@@ -28,8 +28,10 @@ page's do ([Reading the entries](TESTING_PROGRAMS.md#reading-the-entries)).
   own range in the summary, none at `--paused-blocks 0`, `NOT PAUSED` when no read showed the
   menu), a pause again while frames are held, the bound `--pauses`); three frames at the title
   with one timed a run (three title runs waited for and pulled into `title/1` to `title/3`, nothing
-  sent before the third ended, each run's new baselines), the bound `--title-benches` (said in the
-  summary; New Game sent while the game begins another title run, its wait not counting the run),
+  sent before the third ended, each run's new baselines, at `--title-benches 4`), the bound
+  `--title-benches` (said in the summary; New Game sent while the game begins another title run,
+  its wait not counting the run), the default of one title run (New Game sent after it, its files
+  pulled after New Game when nothing is held, the bound said),
   and a failed run (exit 1, the app not stopped, the last status printed, the latest bench files
   pulled into `at-failure/`).
 - `check_drop_ledger.py` (`drop_ledger_gate`, `drop_ledger_gate_selftest`; `rd_ledger.cmake`,
@@ -257,7 +259,8 @@ page's do ([Reading the entries](TESTING_PROGRAMS.md#reading-the-entries)).
 ## port/platform/test
 
 - `remote_cmd_test.c`: an rc build's remote's commands (`new-game`: nothing pressed once the game
-  left the title) (`remote_cmd.h`,
+  left the title; the attract movie the idle title gave way to is Start back to the title, the
+  switch to it waited out, neither taken for the new game, and `title` the same) (`remote_cmd.h`,
   [ANDROID_REMOTE.md](ANDROID_REMOTE.md#the-commands)): every verb with its arguments and
   defaults (`bench-run ROWS`: every row without it or with `all`, a family and a part of a
   name, families in any case; refused: two words, an empty item, a character not taken), the
