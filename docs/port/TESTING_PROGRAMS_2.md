@@ -858,7 +858,8 @@ page's do ([Reading the entries](TESTING_PROGRAMS.md#reading-the-entries)).
   before it. No device: SKIP.
 - `rd_vu_pm_test.c` (`rd_vu_pm`; `rd_vu_pm.cmake`): the premultiplied passes' lean entries
   (`rd_vu_pm.h`): the entry a pass takes at its DrawCB (the factor As or FIX, the GS levels, the
-  four alpha-test forms), the words read at run time leaving it, every refusal in its order, that
+  four alpha-test forms; the As factor with FBA by the four FBA entries, FBA beside FIX, the
+  levels, PABE or the planes refused), the words read at run time leaving it, every refusal in its order, that
   the lean entries' set and this one never meet, `vu_ps`'s passes on the GS levels by the six
   planes entries (no `nd` form; without the levels refused), the passes the entries do not exist
   for, the
@@ -871,7 +872,8 @@ page's do ([Reading the entries](TESTING_PROGRAMS.md#reading-the-entries)).
   both `--repeat 2` (`=1` waits for its pipelines at the second replay's start), the pictures
   byte for byte, run B no more draws or passes than run A ("stats: N draws, M passes": an add or
   a subtract is one pass on every device), the stats' passes through the entries above 0 over the
-  list with dual-source blending and above 0 without it (the `_nodual` builds), the no-dual legs'
+  list with dual-source blending (an FBA entry among them) and above 0 without it (the `_nodual`
+  builds), the no-dual legs'
   state line naming "their _nodual builds against vu_np_ps_nodual, one pass each";
   `_selftest`: `=held` under `--game-selftests` (run A `=0` under it too, so the units the start-up
   checks turn on draw in both arms), the self-test passed in every leg with every

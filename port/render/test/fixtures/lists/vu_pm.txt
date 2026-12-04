@@ -12,5 +12,9 @@
 fx-lamps-novolume
 # the deja vu frame: Cs FIX + Cd and Cd - Cs FIX in list 5, 17 under AFAIL RGB_ONLY (the split)
 fx-deja
-# a phone frame of rc4: Cs As + Cd in list 2 with FBA (refused) and on GS levels (L2, L3)
+# a phone frame of rc4: Cs As + Cd in list 2 with FBA (three by the FBA entries; the two on GS
+# levels, L2 and L3, refused)
 fx-phone-7583
+# issue 179's stage 42 capture (the boat scene): the sea, five Cs As + Cd prelit meshes in list 2
+# with FBA, no GS levels, AFAIL FB_ONLY with the Z write on (the FBA entries' a and b)
+fx-mali-slow541

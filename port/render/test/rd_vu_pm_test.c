@@ -10,8 +10,13 @@
  *            two-pass (a pass bit or the one-pass bit on a two-pass key;
  *            its single pass is the _nodual builds' entry); texture: untextured, DECAL, TCC off; texel; levels:
  *            nearest, the grid; DATE: DATE, DATM, DATE_DST; plane; crop;
- *            blend: PABE, FBA; test: an ATST other than GREATER,
- *            split 3); the sabotage letting DECAL through
+ *            blend: PABE, FBA with FIX or the levels; test: an ATST other
+ *            than GREATER, split 3); the sabotage letting DECAL through
+ *   fba      the As factor with FBA (the boat scene's sea): the four
+ *            entries vu_np_pm_fba_<form>_ps by the form, the run-time words
+ *            leaving the entry, the two-pass single pass taken and a pass
+ *            bit refused; FBA with FIX, the GS levels, PABE or the planes
+ *            kept refused ("blend or FBA")
  *   lean     every pass the lean entries take (rd_vl_eligible) is refused
  *            here as plain, and every pass taken here is refused there as
  *            blend: the two sets never meet
@@ -28,7 +33,8 @@
  *            lean entries' VU_LEAN_FIXED_MASK flipped moves the pass off its
  *            entry (to another of the sixteen for FIX and GS_LOD, refused
  *            for the rest), every other bit leaves it there
- *   names    every reason's words, the twenty-two entries' names against the
+ *            (and the same over an FBA entry: FBA moves it to the pm entry)
+ *   names    every reason's words, the twenty-six entries' names against the
  *            slots, the switch's words */
 #include <stdio.h>
 #include <stdlib.h>
@@ -160,8 +166,10 @@ static void table(void)
     p = base();
     p.scaleZ = 2.5f;
     CHECK(entryOf(&p) == -100 - RD_VPM_CROP);
-    const uint32_t blend[2] = {(uint32_t)ICO_DF_PABE, (uint32_t)ICO_DF_FBA};
-    for (int i = 0; i < 2; i++) {
+    /* PABE; FBA with the FIX factor (base's), and with the levels */
+    const uint32_t blend[3] = {(uint32_t)ICO_DF_PABE, (uint32_t)ICO_DF_FBA,
+                               (uint32_t)ICO_DF_FBA | LOD};
+    for (int i = 0; i < 3; i++) {
         p = base();
         p.mode[0] |= blend[i];
         CHECK(entryOf(&p) == -100 - RD_VPM_BLEND);
@@ -171,6 +179,81 @@ static void table(void)
     CHECK(entryOf(&p) == -100 - RD_VPM_TEST);
     p.mode[2] = 6u | 0x100u | 0x30000u; /* split 3 */
     CHECK(entryOf(&p) == -100 - RD_VPM_TEST);
+}
+
+/* the boat scene's sea on the phone: vu_np_ps, dual-source, Cs As + Cd with
+   FBA, no levels, the AFAIL split's first pass */
+static RdVlPass fbaBase(void)
+{
+    RdVlPass p = base();
+    p.mode[0] = TEX | PM | (uint32_t)ICO_DF_FBA;
+    p.mode[2] = Z_A;
+    return p;
+}
+
+static void fba(void)
+{
+    RdVlPass p = fbaBase();
+    p.mode[2] = 0u;
+    CHECK(entryOf(&p) == RD_VPM_FBA + RD_VL_FORM_ND);
+    p.exact = false;
+    CHECK(entryOf(&p) == RD_VPM_FBA + RD_VL_FORM_S);
+    p.mode[2] = Z_A;
+    CHECK(entryOf(&p) == RD_VPM_FBA + RD_VL_FORM_A);
+    p.mode[2] = 6u | 0x100u; /* AFAIL KEEP */
+    CHECK(entryOf(&p) == RD_VPM_FBA + RD_VL_FORM_A);
+    p.mode[2] = Z_B;
+    CHECK(entryOf(&p) == RD_VPM_FBA + RD_VL_FORM_B);
+    /* run-time words: AREF, TEXA's mode, C1_DST, the one-pass bit */
+    p.mode[3] = 0x60u;
+    p.mode[1] = 0x41u;
+    p.mode[0] |= (uint32_t)ICO_DF_C1_DST;
+    CHECK(entryOf(&p) == RD_VPM_FBA + RD_VL_FORM_B);
+    p.nodual = RD_NODUAL_ONEPASS;
+    CHECK(entryOf(&p) == RD_VPM_FBA + RD_VL_FORM_B);
+    /* the single pass of a two-pass key: its _nodual build; a pass bit not */
+    p = fbaBase();
+    p.nodual = RD_NODUAL_ON;
+    CHECK(entryOf(&p) == RD_VPM_FBA + RD_VL_FORM_A);
+    p.mode[0] |= (uint32_t)ICO_DF_NODUAL_ALPHA_PASS;
+    CHECK(entryOf(&p) == -100 - RD_VPM_NODUAL);
+    /* FBA beside a word its entries do not hold */
+    const uint32_t other[3] = {FIX, LOD, (uint32_t)ICO_DF_PABE};
+    for (int i = 0; i < 3; i++) {
+        p = fbaBase();
+        p.mode[0] |= other[i];
+        CHECK(entryOf(&p) == -100 - RD_VPM_BLEND);
+    }
+    p = fbaBase();
+    p.fs = RD_FS_VU; /* the planes kept */
+    p.mode[0] |= LOD;
+    CHECK(entryOf(&p) == -100 - RD_VPM_BLEND);
+    /* the refusals before the blend's, as for every entry */
+    p = fbaBase();
+    p.mode[0] |= (uint32_t)ICO_DF_DECAL;
+    CHECK(entryOf(&p) == -100 - RD_VPM_TEXTURE);
+    p = fbaBase();
+    p.mode[1] = 2u << 8;
+    CHECK(entryOf(&p) == -100 - RD_VPM_TEXEL);
+    p = fbaBase();
+    p.mode[0] |= (uint32_t)ICO_DF_NEAREST;
+    CHECK(entryOf(&p) == -100 - RD_VPM_LEVELS);
+    p = fbaBase();
+    p.mode[0] |= (uint32_t)ICO_DF_DATE;
+    CHECK(entryOf(&p) == -100 - RD_VPM_DATE);
+    p = fbaBase();
+    p.mode[0] |= (uint32_t)ICO_DF_PLANE;
+    CHECK(entryOf(&p) == -100 - RD_VPM_PLANE);
+    p = fbaBase();
+    p.scaleZ = 1.0f;
+    CHECK(entryOf(&p) == -100 - RD_VPM_CROP);
+    p = fbaBase();
+    p.mode[2] = 4u | 0x100u | 0x10000u; /* ATST GEQUAL */
+    CHECK(entryOf(&p) == -100 - RD_VPM_TEST);
+    /* FBA without the premultiplied form: the lean entries' _fba ones */
+    p = fbaBase();
+    p.mode[0] &= ~PM;
+    CHECK(entryOf(&p) == -100 - RD_VPM_PLAIN);
 }
 
 /* the two sets never meet: a pass the lean entries take is plain here, and
@@ -333,6 +416,15 @@ static void mask(const char *path)
         const bool held = (m & (1u << b)) != 0u;
         CHECK((entryOf(&p) != e0) == held);
     }
+    /* the same over an FBA entry (its own FBA word held set) */
+    for (int b = 0; b < 32; b++) {
+        RdVlPass p = fbaBase();
+        const int e0 = entryOf(&p);
+        CHECK(e0 == RD_VPM_FBA + RD_VL_FORM_A);
+        p.mode[0] ^= 1u << b;
+        const bool held = (m & (1u << b)) != 0u;
+        CHECK((entryOf(&p) != e0) == held);
+    }
 }
 
 static void names(void)
@@ -345,11 +437,14 @@ static void names(void)
         "vu_np_pmfix_lod_nd_ps", "vu_np_pmfix_lod_s_ps", "vu_np_pmfix_lod_a_ps",
         "vu_np_pmfix_lod_b_ps",  "vu_pm_lod_s_ps",       "vu_pm_lod_a_ps",
         "vu_pm_lod_b_ps",        "vu_pmfix_lod_s_ps",    "vu_pmfix_lod_a_ps",
-        "vu_pmfix_lod_b_ps"};
+        "vu_pmfix_lod_b_ps",     "vu_np_pm_fba_nd_ps",   "vu_np_pm_fba_s_ps",
+        "vu_np_pm_fba_a_ps",     "vu_np_pm_fba_b_ps"};
     for (int i = 0; i < RD_VPM_ENTRIES; i++) {
         const int slot = rd_vpm_slot(i);
         CHECK(strcmp(rd_vpm_entry_name(i), kEntries[i]) == 0);
-        CHECK(slot == (i < RD_VPM_NP ? RD_FS_VU_PM + i : RD_FS_VU_PM_PLANES + i - RD_VPM_NP));
+        CHECK(slot == (i < RD_VPM_NP    ? RD_FS_VU_PM + i
+                       : i < RD_VPM_FBA ? RD_FS_VU_PM_PLANES + i - RD_VPM_NP
+                                        : RD_FS_VU_PM_FBA + i - RD_VPM_FBA));
         CHECK(rd__vpm_key_is_pm((uint8_t)slot));
         CHECK(strcmp(rd__vpm_fs_name((uint8_t)slot), kEntries[i]) == 0);
     }
@@ -361,8 +456,12 @@ static void names(void)
     CHECK(!rd__vpm_key_is_pm((uint8_t)(RD_FS_VU_PM_PLANES - 1)));
     CHECK(rd__vpm_fs_name(RD_FS_VU_NP) == NULL);
     CHECK(RD_FS_VU_PM_LAST == RD_FS_VU_PM + RD_VPM_NP - 1);
-    CHECK(RD_FS_VU_PM_PLANES_LAST == RD_FS_VU_PM_PLANES + RD_VPM_ENTRIES - RD_VPM_NP - 1);
-    CHECK(RD_FS_VU_PM_PLANES_LAST < RD_FS_SLOTS && RD_FS_SLOTS <= 256);
+    CHECK(RD_FS_VU_PM_PLANES_LAST == RD_FS_VU_PM_PLANES + RD_VPM_FBA - RD_VPM_NP - 1);
+    CHECK(RD_FS_VU_PM_FBA_LAST == RD_FS_VU_PM_FBA + RD_VPM_ENTRIES - RD_VPM_FBA - 1);
+    CHECK(!rd__vpm_key_is_pm((uint8_t)(RD_FS_VU_PM_FBA - 1)));
+    CHECK(!rd__vpm_key_is_pm((uint8_t)(RD_FS_VU_PM_FBA_LAST + 1)));
+    CHECK(RD_FS_VU_PM_PLANES_LAST < RD_FS_SLOTS && RD_FS_VU_PM_FBA_LAST < RD_FS_SLOTS &&
+          RD_FS_SLOTS <= 256);
     for (int i = 0; i < RD_VPM_REASONS; i++) {
         CHECK(strcmp(rd_vpm_reason_name(i), "?") != 0);
     }
@@ -377,6 +476,7 @@ static void names(void)
 int main(int argc, char **argv)
 {
     table();
+    fba();
     lean();
     planes();
     none();

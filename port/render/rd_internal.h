@@ -1817,7 +1817,7 @@ typedef enum RdFsId {
     /* the fold's straight-line entries with the fades fold (rd_sprite_straight.h) */
     RD_FS_SSTR_FOLD_ONE_FADES, /* soft_fold_one_fades_ps */
     RD_FS_SSTR_FOLD_TWO_FADES, /* soft_fold_two_fades_ps */
-    RD_FS_SSTR_TEX_FADES,      /* sprite_straight_tex_fades_ps: the reduction with the fades fold */
+    RD_FS_SSTR_TEX_FADES,      /* sprite_straight_tex_fades_ps */
     /* vu_np_ps's premultiplied lean entries (rd_vu_pm.h), RD_FS_VU_PM + 8 fix + 4 lod + form:
        vu_np_pm_nd_ps .. vu_np_pmfix_lod_b_ps */
     RD_FS_VU_PM,
@@ -1845,6 +1845,8 @@ typedef enum RdFsId {
     /* the motion blur's inside with its sample points from a table
        (rd_mblur_axis.h) */
     RD_FS_MBLUR_AXIS, /* fx_mblur_axis_ps */
+    RD_FS_VU_PM_FBA,  /* + form: vu_np_pm_fba_<form>_ps (rd_vu_pm.h) */
+    RD_FS_VU_PM_FBA_LAST = RD_FS_VU_PM_FBA + 3,
     /* the premultiplied entries' s, a and b forms with early fragment tests
        (rd_vu_early.h), RD_FS_VU_EARLY + 6 fix + 3 lod + form - 1, then
        vu_ps's from + 12: vu_early_pm_s_ps .. vu_early_planes_pmfix_lod_b_ps;

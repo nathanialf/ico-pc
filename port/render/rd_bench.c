@@ -581,6 +581,10 @@ static void switchesRestore(void)
     }
     if (s_sw.set[RD_BENCH_S_VU_PM]) {
         rd__vpm_force(-1); /* rd_vu_pm.c */
+        rd__vpm_force_fba(-1);
+    }
+    if (s_sw.set[RD_BENCH_S_VU_PM_FBA]) {
+        rd__vpm_force_fba(-1); /* rd_vu_pm.c */
     }
     if (s_sw.set[RD_BENCH_S_VU_EARLY]) {
         rd__vez_force(-1); /* rd_vu_early.c */
@@ -988,6 +992,10 @@ static void switchSetHere(int sw)
         break;
     case RD_BENCH_S_VU_PM:
         rd__vpm_force(0); /* vu_np_ps for every premultiplied pass */
+        rd__vpm_force_fba(0);
+        break;
+    case RD_BENCH_S_VU_PM_FBA:
+        rd__vpm_force_fba(0); /* vu_np_ps for the FBA entries' passes alone */
         break;
     case RD_BENCH_S_VU_EARLY:
         rd__vez_force(0); /* the premultiplied entries, the depth test after the pixel */
@@ -2414,6 +2422,15 @@ int rd_bench_candidates(const RdBenchFrame *b, RdBenchVariant *out, int max)
              "entries vu_np_pm*_ps, vu_pm*_lod_*_ps)",
              RD_BENCH_S_VU_PM, 1);
     }
+    /* the same passes with FBA (the boat scene's sea, list 2) by vu_np_ps,
+     * where an FBA entry passed the self-test and the frame draws such a
+     * pass (rd_vu_pm.c: exact); the row changes only those passes' entry */
+    if (rd__vpm_on() && rd__vpm_fba_can() && rd__vpm_frame_has_fba(&b->f)) {
+        cand(out, max, &n,
+             ("the additive and subtractive VU passes with FBA (the boat scene's sea) by "
+              "vu_np_ps (not their lean entries vu_np_pm_fba_*_ps)"),
+             RD_BENCH_S_VU_PM_FBA, 1);
+    }
     /* the same passes' early twins the other way, where both self-tests
      * passed and the frame draws such a pass (rd_vu_early.c: exact); the row
      * changes only the entry of the passes with a discard and no depth or
@@ -3275,6 +3292,7 @@ static unsigned swFamily(int sw)
     case RD_BENCH_S_ALPHA_PLAN:
     case RD_BENCH_S_VU_LEAN:
     case RD_BENCH_S_VU_LEAN_ND:
+    case RD_BENCH_S_VU_PM_FBA: /* list 2's sea */
         return ICO_BENCH_FAM_SCENE;
     case RD_BENCH_S_ONEPASS:
     case RD_BENCH_S_RUN_PASSES:

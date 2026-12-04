@@ -809,6 +809,24 @@ foreach(_pm pm:1 pmfix:2)
         endforeach()
     endforeach()
 endforeach()
+# vu_np_ps's premultiplied lean entries with FBA (ICO_VU_LEAN_FBA 1 with ICO_VU_LEAN_PM 1, no GS
+# levels: Cs As + Cd and Cd - Cs As with the alpha's MSB set, the boat scene's sea in list 2;
+# port/render/rd_vu_pm.c, behind the same start-up self-test against vu_np_ps), one module a form
+# (vu_np_pm_fba_<form>_ps), each with its _nodual build as above
+foreach(_v nd:0 s:1 a:2 b:3)
+    string(REGEX REPLACE ":.*" "" _n "${_v}")
+    string(REGEX REPLACE ".*:" "" _f "${_v}")
+    set(_x "")
+    if(_n STREQUAL "nd")
+        set(_x ICO_VU_NODISCARD=1)
+    endif()
+    ico_add_shader(vu_np_pm_fba_${_n}_ps vu_prelit.hlsl vu_ps fragment
+                   DEFINES ICO_VU_NO_PLANES=1 ICO_VU_LEAN=1 ICO_VU_LEAN_FORM=${_f} ICO_VU_LEAN_FBA=1
+                   ICO_VU_LEAN_PM=1 ICO_VU_LEAN_LOD=0 ${_x})
+    ico_add_shader(vu_np_pm_fba_${_n}_ps vu_prelit.hlsl vu_ps fragment
+                   DEFINES ICO_VU_NO_PLANES=1 ICO_VU_LEAN=1 ICO_VU_LEAN_FORM=${_f} ICO_VU_LEAN_FBA=1
+                   ICO_VU_LEAN_PM=1 ICO_VU_LEAN_LOD=0 ${_x} ICO_NO_DUAL=1 SUFFIX _nodual)
+endforeach()
 # vu_ps's premultiplied lean entries on the GS levels (the same build with the attribute planes: a
 # reference pass on a texture with GS levels keeps them at every scale, port/render/rd_pixel_plan.c),
 # one module a state combination by the alpha test's form (s, a, b: never a native draw's, so no

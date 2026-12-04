@@ -390,6 +390,9 @@ enum {
     /* the premultiplied VU passes by vu_np_ps, not their lean entries
        (rd_vu_pm.c rd__vpm_force); exact */
     RD_BENCH_S_VU_PM,
+    /* the premultiplied VU passes with FBA (the boat scene's sea) by vu_np_ps, not their
+       lean entries (rd_vu_pm.c rd__vpm_force_fba); exact */
+    RD_BENCH_S_VU_PM_FBA,
     /* the floor's rows (rd_floor.h): row k of the frame's plan (rd__floor_plan)
        is RD_BENCH_S_FL0 + k */
     RD_BENCH_S_FL0,

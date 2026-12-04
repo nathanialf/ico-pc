@@ -1019,7 +1019,7 @@ col_nd N, ..., alp_b_fba N` where one drew.
 ## The premultiplied VU draws by lean entries
 
 `port/render/rd_vu_pm.c` (`rd_vu_pm.h`), the lean entries' build in `port/shaders/common.hlsli`
-(`ICO_VU_LEAN_PM`, `ICO_VU_LEAN_LOD`).
+(`ICO_VU_LEAN_PM`, `ICO_VU_LEAN_LOD`, and `ICO_VU_LEAN_FBA` for the FBA entries).
 
 **What lists 4-6 draw on the frames where they cost most.** The bench's floor rows put lists 4-6
 ("floor A with list 3" against "floor A with lists 3-6") at +2.6 to +6.6 ms on most kept frames
@@ -1072,6 +1072,24 @@ levels (at a whole scale every reference pass keeps its planes) has none: "plane
 levels". The self-test's reference arm draws all six (its cells 4 to 7 and the bands are on `vu_ps`
 there).
 
+**FBA.** The boat scene's sea (stage 42, list 2: five prelit meshes, `st24aop_umi1` and
+`st24aop_umi2`, over most of the picture) is Cs As + Cd with FBA on, no GS levels, ATE GREATER
+AFAIL FB_ONLY with the Z write on (the split's two passes). The entries above hold FBA clear, so
+its passes were kept on `vu_np_ps` ("blend or FBA"): the four `vu_np_ps` draws left in the boat
+frames replayed at the Pixel 4 XL's setting (about 0.5 targets of pixels; matched to the sea by
+their merged index counts, not by a per-draw trace), and 1,018 to 1,505 kept passes in each 10 s
+block of stage 42 on the phone (3.5 to 5.3 a picture). They are not the lean entries' "levels"
+refusals: in those blocks the "levels" count equals the `pm[fix]_lod` entries' passes a picture
+(6.06 against 6.1, 1.76 against 1.8, 4.67 against 4.7, 2.0 against 2.0), and the frames' list 0
+has no texture with GS levels and no nearest filter. Four more entries, `vu_np_pm_fba_<form>_ps`
+(the As factor's build with `ICO_VU_LEAN_FBA` 1, no levels), take them: `vu_dual_out_f`'s FBA
+statement (the alpha's MSB set on the integer) is the only change from the `pm` entries. `nd` is
+828 SPIR-V words, `s` 1,604, `a` and `b` 1,626, none with a loop (`vu_np_ps` 5,695). FBA with the
+FIX factor, the GS levels or the planes kept is not drawn by the committed frames and keeps
+`vu_np_ps` ("blend or FBA"); the early twins have no FBA form. The self-test draws them in cells 12
+and 13 (the split; Cd - Cs As without the test) and a band at code 36 (the `s` form through the
+native draw), FBA on for those three alone.
+
 **The same bytes.** A pass takes an entry (`rd_vpm_eligible`) only when its DrawCB holds exactly the
 entry's constants, so every value the entry reads is the DrawCB's own and it runs `vu_np_ps`'s
 statements on them, the arms it never takes absent. The two gates never take the same pass (the
@@ -1104,7 +1122,11 @@ pictures drew additive or subtractive VU passes through the lean entries, X pass
 ... | N premultiplied passes through the lean entries (...) | kept on vu_np_ps: ...`. The rc
 bench's row `the additive and subtractive VU passes by vu_np_ps and vu_ps (not their lean entries
 vu_np_pm*_ps, vu_pm*_lod_*_ps)` (exact, the picture check), offered on a frame with such a draw on
-SCENE, prices the entries against `vu_np_ps` and `vu_ps` on the same frame. Tests: `rd_vu_pm`, `rd_vu_pm_ab`,
+SCENE, prices the entries against `vu_np_ps` and `vu_ps` on the same frame (the FBA entries' passes
+too). Its second row, `the additive and subtractive VU passes with FBA (the boat scene's sea) by
+vu_np_ps (not their lean entries vu_np_pm_fba_*_ps)` (exact, in the scene family), offered on a
+frame with such a draw on SCENE where an FBA entry passed the self-test, prices those four alone.
+Tests: `rd_vu_pm`, `rd_vu_pm_ab`,
 `rd_vu_pm_selftest`, `rd_vu_pm_sabotage`.
 
 **Not made yet.** Its pipelines, and the lean entries', are made by the twins' background queue
