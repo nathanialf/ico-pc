@@ -4456,6 +4456,9 @@ static void fogEarlyTake(RdTargetRec *d, uint32_t did, RhiLoadOp depthLoad)
         return;
     }
     bool ok = false;
+    if (rd__fog_early_held_path_ok(d, d)) { /* a piece of its own, not the DATE snapshot's */
+        rd__perf_pass(s_cl, RD_PERF_PASS_FOG_COPY, did, d->tw, d->th, RD_PERF_POST_FOG);
+    }
     if (rd__fog_early_path_ok(d, d)) {
         /* the copy path: the fog's own source, as doFog would take it */
         ok = rd__fog_source(s_cl, d, &s_fogDepth, &s_fogEarlySrc) && !s_fogEarlySrc.buffer;

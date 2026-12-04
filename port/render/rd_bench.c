@@ -265,6 +265,9 @@ static uint32_t classOf(const RdFrame *f, int l, const RdCmd *c, const RdStateBl
     const bool l46 = l >= RD_SHEET_HALF_LIST_FIRST && l <= RD_SHEET_HALF_LIST_LAST;
     const bool fogOwn = (k & RD_BENCH_BIT(RD_BENCH_C_FOG)) && !(vu && l46);
     k |= fogOwn ? RD_BENCH_BIT(RD_BENCH_C_FOG_ALONE) : l46 ? RD_BENCH_BIT(RD_BENCH_C_L46_REST) : 0u;
+    if (c->type == RDC_POST_STUB && c->b[0] == RD_POST_FOG) {
+        k |= RD_BENCH_BIT(RD_BENCH_C_FOG_SPRITE); /* the table sprite apart from its offset */
+    }
     return k;
 }
 
@@ -2080,6 +2083,16 @@ int rd_bench_candidates(const RdBenchFrame *b, RdBenchVariant *out, int max)
                   "the fog alone not drawn (lists 4-6's sheets drawn; priced: the picture "
                   "changes)",
                   BIT(RD_BENCH_C_FOG_ALONE));
+    }
+    /* the fog's table sprite apart from its offset sprite (ZFog.c
+     * fog_DrawFog's second sprite, fogOffsetA): the sprite not drawn, so
+     * neither the crack fill it arms; the offset's own cost is this row's
+     * difference to "the fog alone not drawn" */
+    if (HAS(RD_BENCH_C_FOG_SPRITE) && HAS(RD_BENCH_C_FOG_ALONE)) {
+        candKnock(out, max, &n,
+                  "the fog's table sprite not drawn (and the crack fill it arms; its offset sprite "
+                  "drawn; priced: the picture changes)",
+                  BIT(RD_BENCH_C_FOG_SPRITE));
     }
     if (HAS(RD_BENCH_C_L46_REST)) {
         candKnock(out, max, &n,

@@ -280,7 +280,7 @@ int main(void)
         {3, RDC_TEXTURE, TEX_SHADOW2, 0, 0, 0},
         {3, RDC_SCREEN, 0, 0, 0, ACT | B(COMPOSITES) | B(COMP2)},
         {4, RDC_TEXTURE_OFF, 0, 0, 0, 0},
-        {4, RDC_POST_STUB, 0, 0, RD_POST_FOG, ACT | B(FOG) | B(FOG_ALONE)},
+        {4, RDC_POST_STUB, 0, 0, RD_POST_FOG, ACT | B(FOG) | B(FOG_ALONE) | B(FOG_SPRITE)},
         {4, RDC_SCREEN, 0, 0, 0, ACT | B(FOG) | B(FOG_ALONE)},
         {4, RDC_TARGET, scene, scene, 0, 0},
         {4, RDC_SCREEN, 0, 0, 0, ACT | B(L46_REST)},

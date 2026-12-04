@@ -2214,20 +2214,31 @@ temporal upscaler's jitter. The store plan leaves the target's depth, and SCENE'
 begun up to the end of list 6, loaded and stored while the unit is on (the reduced depth reads
 SCENE's where the plan saw a pass go on).
 
-On in a release candidate (`ICO_RC_TOOLS`) behind its start-up self-test (`RD_CHECK_SHEET_HALF`: a
+Off in every build (`RD_SHEET_HALF_DEFAULT` 0). The owner allows a reduced-size form only where
+its picture stays within 2 levels everywhere, and this one does not: the host A/B (`rd_replay_tool`
+at `--enhanced --resolution 3040x1440 --full-height --present 3040x1440`,
+`ICO_RD_SHEET_HALF=1` against `=0`, `tools/png_level_diff.py`) measured the largest level
+difference at 112 (fx-phone-2381, 0.185 % of the pixels over 2 levels), 43 (fx-mali-slow541,
+0.010 %), 128 (fx-tile-2809, 0.216 %), 20 (fx-lamps-opening, 0.082 %) and 41 (fx-deja, 0.004 %).
+The Pixel 4 XL's bench also priced it slower than the full-size sheets on every frame but two of
+stage 42 and one of stage 45: each span ends SCENE's pass, reduces SCENE's depth (through a copy
+where the depth is not sampled in place) and composites over the whole of SCENE. In the phone's
+play-through stage 40 drew 2.4 spans a picture and 29.9 passes with 6.9 breaks against 21 passes
+with 3.3 breaks before the unit. The code stays for the tests. Where the tests ask it, it runs behind its start-up self-test (`RD_CHECK_SHEET_HALF`: a
 16x16 picture of 4x4 blocks and an 8x8 target of 2x2 blocks of C and T cleared on the device, the
 composite drawn and read back, every RGB within `RD_SHEET_HALF_TEST_BOUND` (2) levels of `S T + C`
-from the bilinear taps and the alpha unchanged; lavapipe's largest is 2 after rounding), off in a
-release, under Vulkan alone, never on a start after a lost one. No config key:
+from the bilinear taps and the alpha unchanged; lavapipe's largest is 2 after rounding),
+under Vulkan alone, never on a start after a lost one. No config key:
 `ICO_RD_SHEET_HALF=0|1|sabotage` is the tests' word (sabotage: the composite's source one reduced
 texel right, which must fail). Off, the replay's hooks return at once: no slot reserved, no key
 added, no depth kept. The lines: `sheet half: on (self-test passed: ...)` or `off for the run
 (self-test failed ...)`, `the sheets target WxH (SCENE's ...)` at each new size, `a sheet drawn at
 full size: REASON` once a reason, the 10 s line `window: sheet half: N sheets reduced in S spans (K
 composites); R at full size: REASON n, ...`, and `--stats` `stats: sheet half on (...): N sheets
-reduced, R refused, K composites; refused by reason: ...`. The rc bench prices it beside the fog
-and the rest of lists 4-6 apart: "the fog alone not drawn", "lists 4-6 without the fog not drawn"
-and "lists 4-6's sheets at full size (not reduced)" (the other way when off), each priced.
+reduced, R refused, K composites; refused by reason: ...`. The rc bench prices the fog and the rest of
+lists 4-6 apart: "the fog alone not drawn", "the fog's table sprite not drawn" (its offset sprite
+drawn) and "lists 4-6 without the fog not drawn", each priced; "lists 4-6's sheets reduced" only
+where the tests' word asks the unit and its self-test passed.
 
 ## The last step without SCENE's dead depth
 

@@ -454,7 +454,7 @@ The run's cap times about two frames of 70 rows on the Pixel 4 XL. The remote's 
 ([ANDROID_REMOTE.md](ANDROID_REMOTE.md)) names the rows each kept frame times beside its baseline
 (`port/platform/bench_rows.h`): one word of items joined by `+` or `,`, each a family (`effects`:
 the motion blur, the softening, the aura, the fog and the crack fill (the fog alone, lists 4-6
-without the fog, their sheets reduced or at full size), the reduction and the present, the pause
+without the fog, the fog's table sprite apart from its offset sprite, the sheets reduced where the tests ask it), the reduction and the present, the pause
 menu; `scene`: list 0 and the scene's draw paths; `shadows`: list 3 and its units' rows (the count's window and box, the
 shadow rectangles, the snap tiles, the DATE snapshot's area); `glow`:
 the glow's chain, lamps, mask and paste; `nodual`: the scene without dual-source blending and its

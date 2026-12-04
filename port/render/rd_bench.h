@@ -94,6 +94,10 @@ enum {
      * them) */
     RD_BENCH_C_FOG_ALONE,
     RD_BENCH_C_L46_REST,
+    /* the fog's own sprite (the RD_POST_FOG command: doFog's table sprite
+     * and the crack fill it arms; also in FOG and FOG_ALONE, rows only): its
+     * offset sprite apart, priced as FOG_ALONE's row less this one */
+    RD_BENCH_C_FOG_SPRITE,
     RD_BENCH_C_COUNT
 };
 

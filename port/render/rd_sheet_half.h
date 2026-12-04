@@ -41,8 +41,9 @@
  * read), no dual-source blending (Mali and every *_nodual device keep
  * their single passes), MSAA, the temporal upscaler's jitter.
  *
- * Switch: on in a release candidate (ICO_RC_TOOLS) behind its start-up
- * self-test, off in a release; under Vulkan alone; never on a start after
+ * Switch: off in every build (RD_SHEET_HALF_DEFAULT: its picture is not
+ * within the owner's 2-level bound); on only where the tests ask, behind
+ * its start-up self-test, under Vulkan alone; never on a start after
  * a lost one.  No config key: ICO_RD_SHEET_HALF=0|1|sabotage is the tests'
  * word.  Off, the replay takes today's path: no slot reserved, no key
  * added, no pass, no store kept (rd_sheet_half_test cpu, rd_sheet_half_off).
@@ -83,11 +84,12 @@ extern "C" {
 
 struct Replay; /* rd_replay.h */
 
-#if defined(ICO_RC_TOOLS) && ICO_RC_TOOLS
-#define RD_SHEET_HALF_DEFAULT 1
-#else
+/* off in every build: the owner's ruling allows a reduced-size form only
+ * where its picture stays within 2 levels everywhere, and the host A/B on
+ * repo fixtures at the Pixel 4 XL's setting measured the largest level
+ * difference at 20 (fx-lamps-opening) to 128 (fx-tile-2809) levels
+ * (docs/port/WORK_BUFFERS.md, "Lists 4-6's sheets at reduced size") */
 #define RD_SHEET_HALF_DEFAULT 0
-#endif
 
 /* the reduction: SCENE's texels per the sheets target's, each direction */
 #define RD_SHEET_HALF_DIV 2u
