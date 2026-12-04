@@ -1198,6 +1198,13 @@ bool rd__present_scene_watch_cb(uint32_t disp, struct IcoDrawCB *cb)
     cb->aux1[2] = s_ps.debt.alphas;
     cb->scale[2] = (float)s_ps.debt.dx;
     cb->scale[3] = (float)s_ps.debt.dy;
+    /* the present fold's strips (flick_tiles_ps reads them as blit_fold_ps
+       does; none: no column below 0 or from 0xFFFF) */
+    cb->blend[0] = s_ps.debt.fold
+                       ? (s_ps.debt.st.lcols & 0xFFFFu) | ((s_ps.debt.st.rfirst & 0xFFFFu) << 16)
+                       : 0xFFFF0000u;
+    memcpy(&cb->blend[1], &s_ps.debt.st.u[0], sizeof(float));
+    memcpy(&cb->blend[2], &s_ps.debt.st.u[1], sizeof(float));
     return true;
 }
 
