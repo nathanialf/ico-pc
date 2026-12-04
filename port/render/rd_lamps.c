@@ -123,6 +123,7 @@
 #include "rd_sheet_half.h"   /* lists 4-6's sheets at reduced size */
 #include "rd_snap_tile.h"    /* the composites over the live tiles on the snapshot path */
 #include "rd_aura_alpha.h"   /* the aura's AURA_WORK into WORK0 at fixed taps */
+#include "rd_aura_lerp.h"    /* the aura's moved paste by its own entry */
 #include "rd_tail_depth.h"   /* the last step without SCENE's dead depth */
 #include "rd_depth_alone.h"  /* the depth copied without its stencil */
 #include "rd_snap_tile.h"    /* the composites over the live tiles on the snapshot path */
@@ -913,6 +914,7 @@ void rd__lamps_init(void)
     rd__sheet_half_init();     /* lists 4-6's sheets at reduced size: nothing made here */
     rd__glow_box_init();       /* the glow's reduction in two passes: its counts */
     rd__aura_alpha_init();     /* the aura's AURA_WORK into WORK0 at fixed taps: nothing made */
+    rd__aura_lerp_init();      /* the aura's moved paste by its own entry: nothing made */
     rd__volume_fs_init();  /* the volumes' stencil-only entry: this renderer's (rd_volume_fs.c) */
     rd__comp_spec_init();  /* the shadow composites' own entry (rd_comp_spec.c) */
     rd__vl_init();         /* list 0's no-planes passes by lean entries (rd_vu_lean.c) */
@@ -2076,6 +2078,7 @@ void rd__lamps_shutdown(void)
     rd__mblur_axis_shutdown();     /* its module and AXIS (rd_mblur_axis.c) */
     rd__count_straight_shutdown(); /* its modules (rd_count_straight.c) */
     rd__aura_alpha_shutdown();     /* its module (rd_aura_alpha.c) */
+    rd__aura_lerp_shutdown();      /* its module and the bench's probe (rd_aura_lerp.c) */
     rd__comp_spec_shutdown();      /* sprite_comp_ps's module (rd_comp_spec.c) */
     msFree();                      /* the 4-sample pair (LOWRESMS) */
     /* the rc bench's probe draws' modules (rd_adreno_rows.c) */
@@ -2866,6 +2869,7 @@ void rd_lamps_line(void)
     rd__glow_box_line();       /* the glow's reduction in two passes (rd_glow_box.c) */
     rd__glow_band_line();      /* the glow's rows over the lamps' rows (rd_glow_band.c) */
     rd__aura_alpha_line();     /* the aura's AURA_WORK into WORK0 at fixed taps (rd_aura_alpha.c) */
+    rd__aura_lerp_line();      /* the aura's moved paste by its own entry (rd_aura_lerp.c) */
     uint64_t v[9];
     uint64_t *const src[9] = {&s_sum.areas,      &s_sum.whole,  &s_sum.pads,
                               &s_sum.areaTexels, &s_sum.texels, &s_sum.clear,

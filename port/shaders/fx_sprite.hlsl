@@ -162,10 +162,27 @@ Texture2D<float4> g_texture : ICO_REG(t1, 2);
 SamplerState g_sampler : ICO_REG(s1, 2);
 Texture2D<float4> g_dest : ICO_REG(t2, 2);
 
+#ifdef ICO_FX_NOLOAD
+// fx_frame_noload_ps (ICO_FX_FRAME=1 ICO_FX_NOLOAD=1; the rc bench's row
+// alone, port/render/rd_aura_cost.h RD_AC_NOLOAD): fx_frame_ps with no
+// texture read, each texel its coordinates masked by g_aux0's words, which
+// the row's draw leaves 0: every address computed as fx_frame_ps computes
+// it, every texel 0 (priced: the picture changes)
+uint4 fx_load(Texture2D<float4> t, int2 c)
+{
+    return uint4(uint2(c) & g_aux0.xy, uint2(c) & g_aux0.zw);
+}
+#else
 uint4 fx_load(Texture2D<float4> t, int2 c)
 {
     return uint4(floor(t.Load(int3(c, 0)) * 255.0 + 0.5));
 }
+#endif
+#endif
+
+#if defined(ICO_FX_NOLOAD) && (!defined(ICO_FX_FRAME) || defined(ICO_FX_PASTE) ||                  \
+                               defined(ICO_FX_MASK))
+#error "fx_frame_noload_ps is fx_frame_ps's build (ICO_FX_FRAME=1) with no texture read"
 #endif
 
 #if defined(ICO_FX_FRAME) && (defined(ICO_UINT_SRC) || defined(ICO_FX_DST_LOCAL))

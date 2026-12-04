@@ -162,6 +162,7 @@ BENCH_ROW_MARKS = [
     "the fog in its own pass (not inside SCENE's pass)",
     "the present with its turn pass (not turned in one pass)",
     "the aura at the shadow break and its paste in the open pass",
+    "its paste by fx_aura_lerp_ps (its own entry",
 ]
 RC_LABEL = re.compile(r"-rc[0-9]+$")
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))

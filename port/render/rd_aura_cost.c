@@ -33,6 +33,10 @@ static const char *const kText[RD_AC_COUNT] = {
     [RD_AC_UNTEXTURED] = "the aura's moved paste reading no texture (its RGBAQ alone)",
     [RD_AC_DUMMY_TEX] = "the aura's moved paste reading a 1 x 1 texture in FEED128's place",
     [RD_AC_NO_DEPTH] = "the aura's moved paste without a depth attached or tested",
+    [RD_AC_NEAREST] = "the aura's moved paste by fx_frame_ps at the nearest texel (one load)",
+    [RD_AC_NOLOAD] = ("the aura's moved paste by fx_frame_noload_ps (fx_frame_ps's addresses, "
+                      "no texture read)"),
+    [RD_AC_LEAN] = "the aura's moved paste by fx_aura_lerp_ps (its own entry)",
 };
 
 void rd__aura_cost_force(int mode)

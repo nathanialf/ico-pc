@@ -62,6 +62,21 @@
  *   RD_AC_NO_DEPTH   the moved paste's key without a depth format, Z
  *                    ALWAYS, no Z write: its pass SCENE's colour alone
  *                    (priced where the key had a depth)
+ * and, after the rc5 bench on the Pixel 4 XL priced the moved paste +34 to
+ * +40 ms reading FEED128, +33 to +38 reading a 1 x 1 texture and +8 to +11
+ * reading none (stage 42's three frames; the depthless and the GS taps' rows
+ * not taken: the paste had no depth and no above-1x kernel there), what
+ * fx_frame_ps's textured path costs taken apart (rd_aura_lerp.h):
+ *   RD_AC_NEAREST    the moved paste through fx_frame_ps at the nearest
+ *                    texel (FXF_LINEAR off: one load in place of four, no
+ *                    filter; priced)
+ *   RD_AC_NOLOAD     the moved paste through fx_frame_noload_ps: fx_frame_
+ *                    ps's build with every texel 0 and no texture read, the
+ *                    addresses computed as fx_frame_ps computes them
+ *                    (priced)
+ *   RD_AC_LEAN       the moved paste by its own entry, fx_aura_lerp_ps
+ *                    (rd_aura_lerp.c: the same bytes as the move's;
+ *                    offered where its self-test passed)
  * and one row with no mode: list 11's draws not drawn (a knock-out of the
  * list's actions, rd_bench.c), the pause menu's whole cost.
  *
@@ -103,6 +118,9 @@ enum {
     RD_AC_UNTEXTURED, /* the moved paste reading no texture (its RGBAQ alone: priced) */
     RD_AC_DUMMY_TEX,  /* the moved paste reading a 1 x 1 texture for FEED128 (priced) */
     RD_AC_NO_DEPTH,   /* the moved paste with no depth attached or tested (priced) */
+    RD_AC_NEAREST,    /* the moved paste at the nearest texel, one load (priced) */
+    RD_AC_NOLOAD,     /* the moved paste through fx_frame_noload_ps (priced) */
+    RD_AC_LEAN,       /* the moved paste by fx_aura_lerp_ps (exact against the move) */
     RD_AC_COUNT
 };
 

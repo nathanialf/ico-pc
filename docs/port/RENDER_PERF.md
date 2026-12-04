@@ -2915,3 +2915,66 @@ Every row but the snapshot's changes the picture against the baseline (the move 
 priced, timed only. The move's rows are offered where the frame has the aura and the move's self-test passed (a
 release candidate runs it with the path off; a start after a lost one does not). Test:
 `rd_aura_cost_ab` ([TESTING_PROGRAMS_RENDER_2.md](TESTING_PROGRAMS_RENDER_2.md)).
+
+## The aura's moved paste by its own entry
+
+The release candidate's bench on the Pixel 4 XL (stage 42's frames, four rows with the aura) priced
+the rows of [The aura's move and list 11 on the Adreno 640](#the-auras-move-and-list-11-on-the-adreno-640):
+every row that draws the moved paste +34 to +40 ms against the baseline, the paste reading a 1 x 1
+texture in FEED128's place +33 to +38, the paste reading no texture +8 to +11. The split row, the
+GS taps' row and the depthless row said "not taken on this frame" (the move leaves no split
+planned, the paste has no above-1x kernel there, and no depth), so they priced the move again. The
+adreno rows' probes on the same device (one full-target draw over SCENE in a pass of its own, one
+bilinear tap, a module of one block) priced 0 to 2 ms. So about 28 ms goes with `fx_frame_ps`
+reading a texture at all: not its size or bandwidth (the 1 x 1 row), not the blend (the
+unblended row), not a depth or a pass of its own.
+
+**What `fx_frame_ps` runs a texel for the paste** (`port/shaders/fx_sprite.hlsl`, the paste's
+flags TEXTURED, TCC, LINEAR, CLAMP_S, CLAMP_T and the As factor, TFX 0): the coverage test, U and V
+by `gs_div_trunc_rcp` (a reciprocal's multiply and a correction, no integer divide), the source's
+scale and crop, uniform branches past the alpha-only, above-1x and glow forms, `fx_sprite_texel`'s
+LINEAR branch (four `fx_axis` addresses under CLAMP, four loads each turned to integers, TEXA the
+identity on RGBA32, `gs_bilerp`), `fx_tfx` and `fx_sprite_out`'s As factor return. No loop runs, no
+integer divide, no 64-bit arithmetic; the loads are `Load`, not `Sample`. Without a texture the
+same draw takes none of the texel's work. The module is the frame's general one (every staticBlur
+form, five loops, about 18 thousand SPIR-V words), so its register count is set by its largest
+path and the textured path runs at that occupancy. Two causes remain, not told apart by the
+code: the textured path's arithmetic, or its loads' latency left uncovered at that occupancy.
+The +8 to +11 ms without a texture is the same module's untextured path over the whole target
+(no depth, and the probes put the pass's loads and stores at 2 ms at most).
+
+**The rows that tell them apart** (`rd_aura_cost.h` `RD_AC_NEAREST`, `_NOLOAD`, `_LEAN`, the move
+forced on for each; `rd_bench.c` keeps `fx_aura_lerp_ps` off on every other row of the move so
+their prices stay `fx_frame_ps`'s):
+- "the aura at the shadow break, its paste at the nearest texel (one load, priced: the picture
+  changes)": `fx_frame_ps` with LINEAR cleared, one address and one load for four. A price that
+  falls about in step with the loads names their number;
+- "the aura at the shadow break, its paste's addresses without its loads (fx_frame_noload_ps,
+  priced)": `fx_frame_ps` built with `ICO_FX_NOLOAD`, every address computed and the texel made
+  from its address and the DrawCB's aux0 words in place of the load (the module the same otherwise). Near the
+  untextured row (+8 to +11) names the loads' latency; near the textured rows (+34 to +40) names
+  the arithmetic;
+- "the aura at the shadow break, its paste by fx_aura_lerp_ps (its own entry, not fx_frame_ps)":
+  the move's real price with the entry below (the same picture as the move); offered where its
+  self-test passed. At or under the untextured row, the general module was the cost there too.
+
+**The entry.** `fx_aura_lerp_ps` (`port/shaders/aura_lerp.hlsl`, `port/render/rd_aura_lerp.c`,
+`rd_aura_lerp_why.c`) draws the moved paste with `fx_frame_ps`'s own key, DrawCB, FrameCB and
+pass: `fx_pixel_gs`, the coverage's discard, `fx_sprite_su` and `fx_sprite_sv`, four loads at
+`clamp(c, 0, min(lsz, asz) - 1)` (`fx_axis` under CLAMP with no crop, for sizes of at least one
+texel), `gs_bilerp`, MODULATE with TCC and the As factor output; no loop and no branch but the
+discard. The gate (`rd__aura_lerp_why`) takes the paste's flags exactly, an RGBA32 source with no
+alpha test, no crop and sizes of at least one texel; where it refuses, `fx_frame_ps` draws as
+before and the 10 s line counts the reason (`window: aura lerp: T of S moved aura pastes by
+fx_aura_lerp_ps, N kept on fx_frame_ps (...)`). A start-up self-test (`RD_CHECK_AURA_LERP`, where
+the move's passed) draws three geometries (the phone's 3.728 x 3.214, 2 x 2 and 1 x 1, UVs
+before and past the texture, TEX0 sizes short of it and past it), three colours, the blend on and
+off, by both entries and requires the same texels; a failure turns it off for the run. On in a
+release and a release candidate (`RD_AURA_LERP_DEFAULT`), off for a start after a lost one; the
+tests' word `ICO_RD_AURA_LERP` ([TESTING.md](TESTING.md)). Tests: `rd_aura_lerp` (both paths in C,
+the gate's refusals counted), `rd_aura_lerp_ab` and `rd_aura_lerp_sabotage`
+([TESTING_PROGRAMS_RENDER.md](TESTING_PROGRAMS_RENDER.md)).
+
+Not measured yet: every row above, and the entry's price on any device. The motion blur's
+constant form (42.8 ms slower the same way, one full-target draw through `fx_frame_ps`) may share
+the cause; its rows are not part of this.

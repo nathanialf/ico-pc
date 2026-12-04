@@ -2162,6 +2162,19 @@ default, is tested by `vu1`, `rd_native` (`checkStripCamera`), `rd_region_stats`
   by the entry over the list; `_sabotage`: refused (failed at texel), none by the entry, the same
   bytes ([RENDER_PERF_2.md](RENDER_PERF_2.md#the-auras-alpha-into-work0-at-fixed-taps)). No device:
   SKIP.
+- `rd_aura_lerp_test.c` (`rd_aura_lerp`, CPU): `fx_frame_ps`'s path for the aura's moved paste
+  (the coverage, U and V by `gs_div_trunc_rcp`, LINEAR or nearest, `fx_axis` under CLAMP or REPEAT
+  with a crop and TEX0 sizes, TEXA, `fx_tfx`, the alpha test, the As factor) against
+  `fx_aura_lerp_ps`'s, written out in C with `gs_math.hlsli` itself: the phone's sprite over a grid
+  of SCENE and its last rows, 400 random sprites (sizes, scales, UVs before and past the texture,
+  TEX0 sizes short of it and past it, colours) texel by texel, the same output; the gate's twelve
+  refusals each counted by its reason and each refused form but FBA's, the key's and the size's shown to differ
+  somewhere; the shader's statements and no loop. `rd_aura_lerp_ab.cmake` (`rd_aura_lerp_ab`,
+  `rd_aura_lerp_sabotage`): the fixtures of `lists/aura_move.txt` at the Pixel 4 XL's setting
+  without the local read, the move on, `ICO_RD_AURA_LERP=0` against `1`: the self-test passed,
+  every PNG byte for byte, the same passes and draws, at least one moved paste by the entry over
+  the list; `_sabotage`: refused (failed at texel), none by the entry, the same bytes
+  ([RENDER_PERF.md](RENDER_PERF.md#the-auras-moved-paste-by-its-own-entry)). No device: SKIP.
 - `rd_post_lean_test.c` (`rd_post_lean`, CPU): `ICO_RD_POST_LEAN`'s words, the slots, the gate
   (the phone's paste and motion blur taken with PABE, FBA and CLAMP either way where the entry
   allows; another RGBAQ, the paste's FIX 100 or FBA, the motion blur's FIX 129 and the straight-line
