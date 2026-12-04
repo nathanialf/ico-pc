@@ -1108,6 +1108,11 @@ static const FloorPlace k_floor[] = {
      "SCENE's depth not copied for the fog (the copy an earlier replay took read again)"},
     {ICO_BENCH_FLOOR_A_SCISSOR, 2, "A-scissor",
      "A with list 0 under a one-pixel scissor (its vertices, binning and draws; no pixel)"},
+    {ICO_BENCH_FLOOR_A_NOZW, 2, "A-noZwrite",
+     "A with list 0 without its Z write (its depth test kept)"},
+    {ICO_BENCH_FLOOR_A_NOZ, 2, "A-noZ", "A with list 0 with neither depth test nor Z write"},
+    {ICO_BENCH_FLOOR_RED_NEAREST, 3, "reduction-nearest",
+     "the reduction's texture read by one nearest tap (a bound)"},
 };
 
 #define FLOOR_PLACES ((int)(sizeof(k_floor) / sizeof(k_floor[0])))

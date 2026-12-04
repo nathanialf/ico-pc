@@ -121,6 +121,7 @@
 #include "rd_later.h"       /* compiled after the start (OpenGL) */
 #include "rd_sheet_half.h"
 #include "rd_f2b.h" /* list 0 front to back */
+#include "rd_cost_rows.h"
 
 /* the snapshots taken, copies and swaps alike (rd__blur_snapshot_count) */
 static uint64_t s_blurSnapCount;
@@ -4773,6 +4774,14 @@ static void doFog(Replay *r, const RdFrame *f, const RdCmd *c)
     }
     if (!g2.id) {
         return;
+    }
+    /* the rc bench's fixed-cost rows (rd_cost_rows.h): no draw, or one pixel */
+    if (rd__cost_rows_fog() != RD_CR_FOG_DRAWN && !fogFill) {
+        rd__cost_rows_note();
+        if (rd__cost_rows_fog() == RD_CR_FOG_NO_DRAW) {
+            return;
+        }
+        rhi_cmd_set_scissor(s_cl, &(const RhiRect){0, 0, 1, 1});
     }
     rhi_cmd_set_vertex_buffer(s_cl, 0, g_rd.ring[s_slot], vOff);
     /* the local read: the pass's depth writes so far visible to the reads */

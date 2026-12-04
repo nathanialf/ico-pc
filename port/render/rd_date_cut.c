@@ -50,6 +50,7 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "rd_cost_rows.h"
 #include "rd_cost_split.h" /* the rc bench's row: the snapshot held */
 #include "rd_date_area.h"  /* the snapshot's pass over its area */
 #include "rd_date_cut.h"
@@ -354,6 +355,11 @@ RhiTexture rd__date_snapshot(Replay *r, RdTargetRec *tc, uint32_t tcId, const Rh
     if (!retake) {
         /* the snapshot was touched elsewhere since: nothing of it is known */
         take = (RhiRect){0, 0, w, h};
+    }
+    /* the rc bench's row (rd_cost_rows.h): the snapshot's pass not drawn, SCENE's left open */
+    if (rd__cost_rows_date_skip() && sn->colorState == RHI_STATE_SHADER_READ) {
+        rd__cost_rows_note();
+        return sn->color;
     }
     RhiCommandList cl = rd__replay_cl();
     rd__replay_end_pass(r);

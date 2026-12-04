@@ -307,53 +307,58 @@ enum {
        (rd__cost_split_plan) is RD_BENCH_S_CS0 + k; priced, each */
     RD_BENCH_S_CS0,
     RD_BENCH_S_CS_LAST = RD_BENCH_S_CS0 + 31,
-    RD_BENCH_S_AA0_PAIRS,    /* the softening's SCENE into AA0 by bilinear pairs (rd_aa0_pairs.c),
+    RD_BENCH_S_AA0_PAIRS,     /* the softening's SCENE into AA0 by bilinear pairs (rd_aa0_pairs.c),
                              the other way; priced (within its gate, not the same bytes) */
-    RD_BENCH_S_FLAT_HW,      /* untextured screen draws (the pause menu's dim) by their own entry
+    RD_BENCH_S_FLAT_HW,       /* untextured screen draws (the pause menu's dim) by their own entry
                              (rd_flat_hw.c), the other way, exact */
-    RD_BENCH_S_FLAT_EXT,     /* the flat entry's depth-writing and part-mask forms (the letterbox's
+    RD_BENCH_S_FLAT_EXT,      /* the flat entry's depth-writing and part-mask forms (the letterbox's
                                 bars, an As 0 sprite: rd_flat_hw.c) by sprite_ps; exact */
-    RD_BENCH_S_MASK_SPEC,    /* the glow's mask by its own entry (rd_mask_spec.c), the other
+    RD_BENCH_S_MASK_SPEC,     /* the glow's mask by its own entry (rd_mask_spec.c), the other
                              way, exact */
-    RD_BENCH_S_A1X_HW,       /* screen draws above 1x (the softening's SCENE into AA0) by their
+    RD_BENCH_S_A1X_HW,        /* screen draws above 1x (the softening's SCENE into AA0) by their
                              own entry (rd_a1x_hw.c), the other way, exact */
-    RD_BENCH_S_FX_PLAIN,     /* blur sprites without a blend (the glow's WORK2 into WORK0) by
+    RD_BENCH_S_FX_PLAIN,      /* blur sprites without a blend (the glow's WORK2 into WORK0) by
                              their own entry (rd_fx_plain.c), the other way, exact */
-    RD_BENCH_S_GLOW_FOLD,    /* the glow's mask computed in its reduction (rd_glow_fold.c
+    RD_BENCH_S_GLOW_FOLD,     /* the glow's mask computed in its reduction (rd_glow_fold.c
                              rd__glow_fold_force), the other way; the same bytes on DISPLAY */
-    RD_BENCH_S_MB_FORMS_OFF, /* the motion blur by fx_mblur_ps, every form of
+    RD_BENCH_S_MB_FORMS_OFF,  /* the motion blur by fx_mblur_ps, every form of
                                 fx_mblur_forms_ps off (rd_mblur_forms.c), exact */
-    RD_BENCH_S_MB_TWO,       /* its DISPLAY read by two hardware taps, the other way
+    RD_BENCH_S_MB_TWO,        /* its DISPLAY read by two hardware taps, the other way
                                 (rd_mblur_forms.c RD_MBF_TWO), held to the same bytes */
-    RD_BENCH_S_MB_ONE,       /* its DISPLAY read by one hardware tap (RD_MBF_ONE); priced
+    RD_BENCH_S_MB_ONE,        /* its DISPLAY read by one hardware tap (RD_MBF_ONE); priced
                                 (within its gate, not the same bytes) */
-    RD_BENCH_S_AA0_QUADS,    /* the softening's SCENE into AA0 by bilinear quads
+    RD_BENCH_S_AA0_QUADS,     /* the softening's SCENE into AA0 by bilinear quads
                                 (rd_aa0_quads.c), the other way; priced (within its gate) */
-    RD_BENCH_S_ZFIRST,       /* the alpha-test splits by depth first (rd_zfirst.c), the
+    RD_BENCH_S_ZFIRST,        /* the alpha-test splits by depth first (rd_zfirst.c), the
                                 other way; exact */
-    RD_BENCH_S_ALPHA_PLAN,   /* the alpha plan off (rd_zfirst.c rd__zf_bench_alpha_plan:
+    RD_BENCH_S_ALPHA_PLAN,    /* the alpha plan off (rd_zfirst.c rd__zf_bench_alpha_plan:
                                 no draw proven one pass by its As range); priced (the native
                                 draw's forms read the same range) */
-    RD_BENCH_S_LAMPS_AREA,   /* the lamps' pass on WORK2 over its area (rd_lamps.c
+    RD_BENCH_S_LAMPS_AREA,    /* the lamps' pass on WORK2 over its area (rd_lamps.c
                                 rd__lamps_area_force), the other way, behind AREA's
                                 self-test; exact */
-    RD_BENCH_S_FX_BLEND,     /* blended blur sprites with their destination read (the aura's
+    RD_BENCH_S_FX_BLEND,      /* blended blur sprites with their destination read (the aura's
                                 paste drawn whole) by their own entry (rd_fx_blend.c), the other
                                 way, exact */
-    RD_BENCH_S_MB_GATHER,    /* the motion blur's DISPLAY by three gathers (rd_mblur_forms.c
+    RD_BENCH_S_MB_GATHER,     /* the motion blur's DISPLAY by three gathers (rd_mblur_forms.c
                                 RD_MBF_GATHER), the other way; exact */
-    RD_BENCH_S_VU_LEAN,      /* list 0's no-planes passes by vu_np_ps, not the lean entries
+    RD_BENCH_S_VU_LEAN,       /* list 0's no-planes passes by vu_np_ps, not the lean entries
                                 (rd_vu_lean.c rd__vl_force 0), exact */
-    RD_BENCH_S_VU_LEAN_ND,   /* the lean entries without the discard-free one (rd__vl_force 2:
+    RD_BENCH_S_VU_LEAN_ND,    /* the lean entries without the discard-free one (rd__vl_force 2:
                                 its passes by vu_np_lean_ps, late depth), exact */
-    RD_BENCH_S_F2B_NEAR,     /* list 0's opaque runs nearest first (rd_f2b.c rd__f2b_force 1),
+    RD_BENCH_S_F2B_NEAR,      /* list 0's opaque runs nearest first (rd_f2b.c rd__f2b_force 1),
                                 or in the game's order where that is on; exact */
-    RD_BENCH_S_F2B_FAR,      /* list 0's opaque runs farthest first (rd__f2b_force 2), the
+    RD_BENCH_S_F2B_FAR,       /* list 0's opaque runs farthest first (rd__f2b_force 2), the
                                 order's other end; exact */
-    RD_BENCH_S_CRACK_SWAP,   /* the crack fill's snapshot by a copy of SCENE and its pass
+    RD_BENCH_S_FOG_NO_DRAW,   /* the fog's table sprite's draw left out, its pass, table copy and
+                                crack fill kept (rd_cost_rows.h); priced */
+    RD_BENCH_S_FOG_ONE_PIXEL, /* the fog's table sprite under a one-pixel scissor; priced */
+    RD_BENCH_S_DATE_SKIP,     /* the DATE snapshot's pass not drawn, SCENE's pass left open
+                                (rd_cost_rows.h); priced */
+    RD_BENCH_S_CRACK_SWAP,    /* the crack fill's snapshot by a copy of SCENE and its pass
                                 loaded, not the swap (rd_crack_fill.c rd__crack_swap_force),
                                 the other way, exact */
-    RD_BENCH_S_AA0_FIXED,    /* the softening's SCENE into AA0 by the box's taps at fixed
+    RD_BENCH_S_AA0_FIXED,     /* the softening's SCENE into AA0 by the box's taps at fixed
                                 offsets (rd_aa0_fixed.c), the other way, exact; with it on, the
                                 pairs', quads' rows draw their loops with it off */
     /* the softening's SCENE into AA0 by one form's own entry for every draw

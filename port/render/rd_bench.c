@@ -87,6 +87,7 @@
 #include "rd_aa0_quads.h"   /* and by bilinear quads */
 #include "rd_aa0_fixed.h"   /* and at fixed taps */
 #include "rd_a1x_form.h"    /* and one entry a form */
+#include "rd_cost_rows.h"   /* the fixed-cost rows */
 #include "rd_f2b.h"         /* list 0's opaque runs front to back */
 #include "rd_zfirst.h"      /* the alpha-test splits by depth first, the alpha plan's row */
 #include "rd_vu_lean.h"     /* list 0's lean pixel entries' rows */
@@ -554,6 +555,12 @@ static void switchesRestore(void)
     if (s_sw.set[RD_BENCH_S_F2B_NEAR] || s_sw.set[RD_BENCH_S_F2B_FAR]) {
         rd__f2b_force(-1); /* list 0's opaque runs front to back (rd_f2b.c) */
     }
+    if (s_sw.set[RD_BENCH_S_FOG_NO_DRAW] || s_sw.set[RD_BENCH_S_FOG_ONE_PIXEL]) {
+        rd__cost_rows_fog_force(-1); /* the fog's table sprite as drawn (rd_cost_rows.c) */
+    }
+    if (s_sw.set[RD_BENCH_S_DATE_SKIP]) {
+        rd__cost_rows_date_force(-1);
+    }
     if (s_sw.set[RD_BENCH_S_CRACK_SWAP]) {
         rd__crack_swap_force(-1); /* the crack fill's swap (rd_crack_fill.c) */
     }
@@ -975,6 +982,15 @@ static void switchSetHere(int sw)
         break;
     case RD_BENCH_S_F2B_FAR:
         rd__f2b_force(2);
+        break;
+    case RD_BENCH_S_FOG_NO_DRAW:
+        rd__cost_rows_fog_force(RD_CR_FOG_NO_DRAW);
+        break;
+    case RD_BENCH_S_FOG_ONE_PIXEL:
+        rd__cost_rows_fog_force(RD_CR_FOG_ONE_PIXEL);
+        break;
+    case RD_BENCH_S_DATE_SKIP:
+        rd__cost_rows_date_force(1);
         break;
     case RD_BENCH_S_CRACK_SWAP:
         rd__crack_swap_force(rd__crack_swap_on() ? 0 : 1);
@@ -2189,6 +2205,26 @@ int rd_bench_candidates(const RdBenchFrame *b, RdBenchVariant *out, int max)
                   "drawn; priced: the picture changes)",
                   BIT(RD_BENCH_C_FOG_SPRITE));
     }
+    /* the table sprite's fixed cost named (rd_cost_rows.h): its draw alone left out, and
+     * its draw under a one-pixel scissor; its pass break, table copy and crack fill kept */
+    if (HAS(RD_BENCH_C_FOG_SPRITE)) {
+        cand(out, max, &n,
+             "the fog's table sprite not drawn, the crack fill kept (its pass and table copy kept; "
+             "priced: the picture changes)",
+             RD_BENCH_S_FOG_NO_DRAW, 0);
+        cand(out, max, &n,
+             "the fog's table sprite under a one-pixel scissor (its pass, table copy and crack "
+             "fill kept; priced: the picture changes)",
+             RD_BENCH_S_FOG_ONE_PIXEL, 0);
+    }
+    /* the DATE snapshot's own cost: its copy and its pass not drawn, SCENE's pass left
+     * open (the snapshot the replay before took read again) */
+    if (HAS(RD_BENCH_C_COMPOSITES)) {
+        cand(out, max, &n,
+             "list 3: the DATE snapshot's pass not drawn (SCENE's pass left open, the snapshot "
+             "before read; priced)",
+             RD_BENCH_S_DATE_SKIP, 0);
+    }
     if (HAS(RD_BENCH_C_L46_REST)) {
         candKnock(out, max, &n,
                   "lists 4-6 without the fog not drawn (the sheets and the lists' other actions; "
@@ -3302,6 +3338,7 @@ static unsigned swFamily(int sw)
     case RD_BENCH_S_DATE_AREA:
     case RD_BENCH_S_SHADOW_RECTS: /* the count and composites over rectangles */
     case RD_BENCH_S_SNAP_TILE:    /* the composites over the live tiles */
+    case RD_BENCH_S_DATE_SKIP:    /* the DATE snapshot's pass not drawn */
         return ICO_BENCH_FAM_SHADOWS;
     case RD_BENCH_S_ALPHA_DROP:
         return ICO_BENCH_FAM_SHADOWS | ICO_BENCH_FAM_NODUAL;

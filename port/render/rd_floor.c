@@ -19,7 +19,15 @@
 /* what a row draws (the account's rows, k_rows) */
 enum { FL_DROP_NONE = 0, FL_DROP_L0, FL_DROP_L02, FL_DROP_L02_RED, FL_DROP_ALL };
 
-enum { FL_ST_NONE = 0, FL_ST_UNTEX, FL_ST_DEPTH, FL_ST_SCISSOR };
+enum {
+    FL_ST_NONE = 0,
+    FL_ST_UNTEX,
+    FL_ST_DEPTH,
+    FL_ST_SCISSOR,
+    FL_ST_NOZW,
+    FL_ST_NOZ,
+    FL_ST_RED_NEAREST
+};
 
 enum { FL_X_NONE = 0, FL_X_COLOR, FL_X_ALL };
 
@@ -96,6 +104,19 @@ static const FlRow k_rows[] = {
     {ICO_BENCH_FLOOR_A_SCISSOR,
      "floor A, list 0 under a one-pixel scissor: its vertices and draws, no pixel (priced)", 3, 0,
      1, 1, FL_DROP_NONE, FL_ST_SCISSOR, FL_X_NONE, 0, 0, 0},
+    /* what a world fragment costs beyond a stencil sample (docs/port/RENDER_PERF_2.md, "List 0's
+       raster and depth cost"): its Z write, then its depth test too */
+    {ICO_BENCH_FLOOR_A_NOZW,
+     "floor A, list 0 without its Z write, its depth test kept (priced: the picture changes)", 3, 0,
+     1, 1, FL_DROP_NONE, FL_ST_NOZW, FL_X_NONE, 0, 0, 0},
+    {ICO_BENCH_FLOOR_A_NOZ,
+     "floor A, list 0 with neither depth test nor Z write: every fragment shaded (priced)", 3, 0, 1,
+     1, FL_DROP_NONE, FL_ST_NOZ, FL_X_NONE, 0, 0, 0},
+    /* a bound on the reduction's read: its texture by one nearest tap */
+    {ICO_BENCH_FLOOR_RED_NEAREST,
+     "floor: the reduction's texture read by one nearest tap (a bound, priced: the picture "
+     "changes)",
+     NO_SKIP, 0, 0, 0, FL_DROP_NONE, FL_ST_RED_NEAREST, FL_X_NONE, 0, 0, 0},
 };
 
 #define KROWS ((int)(sizeof(k_rows) / sizeof(k_rows[0])))
@@ -124,7 +145,7 @@ static struct {
     /* list 0's state forms: list 0's own values of the fields the form
        changes, given back at list 1 */
     bool inL0;
-    uint8_t texEnabled, ate, abe, colorMask;
+    uint8_t texEnabled, ate, abe, colorMask, zwrite, ztst;
     uint32_t fbmsk;
     int32_t scissor[4];                  /* list 0's own scissor (SCISSOR_1, the target's reset) */
     uint32_t boxes;                      /* the area row's mesh boxes this replay */
@@ -209,7 +230,11 @@ static bool applies(const RdBenchFrame *b, int k, bool red)
     case ICO_BENCH_FLOOR_A_UNTEX:
     case ICO_BENCH_FLOOR_A_DEPTH:
     case ICO_BENCH_FLOOR_A_SCISSOR:
+    case ICO_BENCH_FLOOR_A_NOZW:
+    case ICO_BENCH_FLOOR_A_NOZ:
         return b->listActions[0] && red;
+    case ICO_BENCH_FLOOR_RED_NEAREST:
+        return red && b->classCount[RD_BENCH_C_REDUCTION] != 0;
     case ICO_BENCH_FLOOR_UNTEX:
     case ICO_BENCH_FLOOR_DEPTH:
         return b->listActions[0] != 0;
@@ -464,6 +489,11 @@ static void form(RdStateBlock *st)
         }
         st->scissor[0] = st->scissor[2] = x;
         st->scissor[1] = st->scissor[3] = y;
+    } else if (s_fl.r->st == FL_ST_NOZW) {
+        st->ds.zwrite = RD_ZWRITE_OFF; /* the test as it was */
+    } else if (s_fl.r->st == FL_ST_NOZ) {
+        st->ds.zwrite = RD_ZWRITE_OFF;
+        st->ds.test.ztst = RD_ZTST_ALWAYS; /* (zte 0 is drawn as ALWAYS: rd_state.h) */
     } else {
         st->ds.colorMask = 0;
         st->ds.fbmsk = 0xFFFFFFFFu;
@@ -483,12 +513,20 @@ void rd__floor_list(int l, RdStateBlock *st)
     if (s_fl.r->st == FL_ST_NONE) {
         return;
     }
+    if (s_fl.r->st == FL_ST_RED_NEAREST) {
+        if (l == RD_LIST_COUNT - 1) {
+            st->ds.magFilter = st->ds.minFilter = RD_FILTER_NEAREST; /* the reduction's list */
+        }
+        return;
+    }
     if (l == 0) {
         s_fl.texEnabled = st->ds.texEnabled;
         s_fl.ate = st->ds.test.ate;
         s_fl.abe = st->ds.abe;
         s_fl.colorMask = st->ds.colorMask;
         s_fl.fbmsk = st->ds.fbmsk;
+        s_fl.zwrite = st->ds.zwrite;
+        s_fl.ztst = st->ds.test.ztst;
         memcpy(s_fl.scissor, st->scissor, sizeof(s_fl.scissor));
         s_fl.inL0 = true;
         form(st);
@@ -499,6 +537,8 @@ void rd__floor_list(int l, RdStateBlock *st)
         st->ds.abe = s_fl.abe;
         st->ds.colorMask = s_fl.colorMask;
         st->ds.fbmsk = s_fl.fbmsk;
+        st->ds.zwrite = s_fl.zwrite;
+        st->ds.test.ztst = s_fl.ztst;
         memcpy(st->scissor, s_fl.scissor, sizeof(s_fl.scissor));
         s_fl.inL0 = false;
     }
@@ -506,6 +546,11 @@ void rd__floor_list(int l, RdStateBlock *st)
 
 void rd__floor_state(int l, const RdCmd *c, RdStateBlock *st)
 {
+    if (s_fl.force >= 0 && s_fl.r->st == FL_ST_RED_NEAREST && l == RD_LIST_COUNT - 1 &&
+        c->type == RDC_FILTER) {
+        st->ds.magFilter = st->ds.minFilter = RD_FILTER_NEAREST;
+        return;
+    }
     if (s_fl.force < 0 || !s_fl.inL0 || l != 0) {
         return;
     }
@@ -516,6 +561,10 @@ void rd__floor_state(int l, const RdCmd *c, RdStateBlock *st)
         break;
     case RDC_TEST:
         s_fl.ate = st->ds.test.ate;
+        s_fl.ztst = st->ds.test.ztst;
+        break;
+    case RDC_ZWRITE:
+        s_fl.zwrite = st->ds.zwrite;
         break;
     case RDC_BLEND:
     case RDC_ABE:
@@ -593,9 +642,12 @@ void rd__floor_walk_end(struct Replay *r)
                  (unsigned long long)s_fl.dropped);
     } else if (row->st != FL_ST_NONE) {
         snprintf(what, sizeof(what), "list 0's state %s at the walk",
-                 row->st == FL_ST_UNTEX     ? "without texture, alpha test or blending"
-                 : row->st == FL_ST_SCISSOR ? "under a one-pixel scissor"
-                                            : "with its colour writes masked");
+                 row->st == FL_ST_UNTEX         ? "without texture, alpha test or blending"
+                 : row->st == FL_ST_SCISSOR     ? "under a one-pixel scissor"
+                 : row->st == FL_ST_NOZW        ? "without its Z write"
+                 : row->st == FL_ST_NOZ         ? "without its depth test or Z write"
+                 : row->st == FL_ST_RED_NEAREST ? "(the reduction's) by one nearest tap"
+                                                : "with its colour writes masked");
     } else if (row->area) {
         snprintf(what, sizeof(what), "%u mesh boxes given to the pass area's scan", s_fl.boxes);
     } else if (row->noCopy) {

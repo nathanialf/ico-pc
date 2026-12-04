@@ -11,7 +11,7 @@
 # 0), A's none, the pictures byte for byte; rd_f2b_sabotage: ICO_RD_F2B=sabotage leaves each
 # reordered run's last draw out, so the pictures must differ (the check sees the unit).  No
 # device: SKIP.
-target_sources(ico_render PRIVATE rd_f2b.c)
+target_sources(ico_render PRIVATE rd_f2b.c rd_cost_rows.c) # rd_cost_rows.c: the rc bench's fixed-cost rows
 
 add_executable(rd_f2b_test test/rd_f2b_test.c)
 target_compile_options(rd_f2b_test PRIVATE ${ICO_SEMANTIC_OPTIONS} ${ICO_PORT_WARNINGS})

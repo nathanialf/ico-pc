@@ -526,7 +526,10 @@ enum {
     ICO_BENCH_FLOOR_X_ALL,   /* one pass more loading and storing its colour, depth and stencil */
     ICO_BENCH_FLOOR_AREA,    /* SCENE's passes over their draws' boxes (the pass area widened) */
     ICO_BENCH_FLOOR_X_COPY,  /* SCENE's depth not copied for the fog (the copy before read again) */
-    ICO_BENCH_FLOOR_A_SCISSOR, /* A, list 0 under a one-pixel scissor (its vertices and draws) */
+    ICO_BENCH_FLOOR_A_SCISSOR,   /* A, list 0 under a one-pixel scissor (its vertices and draws) */
+    ICO_BENCH_FLOOR_A_NOZW,      /* A, list 0 without its Z write (its depth test kept) */
+    ICO_BENCH_FLOOR_A_NOZ,       /* A, list 0 with neither depth test nor Z write */
+    ICO_BENCH_FLOOR_RED_NEAREST, /* the reduction's texture read by one nearest tap (a bound) */
     ICO_BENCH_FLOOR_KINDS
 };
 

@@ -2369,3 +2369,41 @@ farthest first (the same rule, the order's other end). It is off in play until i
 on the phone. Tests: `rd_f2b` (the rule on a pixel model), `rd_f2b_ab` (the same bytes on the
 fixtures of `port/render/test/fixtures/lists/f2b.txt`, draws moved), `rd_f2b_sabotage` (each
 reordered run's last draw left out: the pictures differ).
+
+## List 0's raster and depth cost
+
+On the Pixel 4 XL's bench frames, list 0's world draws cost 0.26-0.43 ns per rasterised
+fragment. The shadow volumes' stencil samples cost 0.04-0.06. The floor rows show list 0 costs the
+same depth-only, untextured or as drawn.
+
+What the two have in common and what tells them apart (the code):
+
+- **Same pass, same depth.** SCENE's depth is RHI_FMT_D32F_S8, backed by D32_SFLOAT_S8_UINT on the
+  phone (the log's `depth D32F attachment: yes`; rhi/vk/vk_device.c vkr_choose_depth_stencil). The
+  format is chosen once at device creation, so a bench variant cannot change it.
+- **Same direction.** Every draw of list 0's pass compares GEQUAL, the volumes included, so the
+  pass never changes direction. The freedreno LRZ notes
+  (docs.mesa3d.org/drivers/freedreno/hw/lrz.html) name a direction change as what disables LRZ
+  for the rest of a render pass. No list-0 shader writes its depth: blit.hlsl alone outputs
+  SV_Depth.
+- **Stencil.** The world draws do not test or write the stencil: rd_pipeline.c turns the stencil
+  test on for the DATE and volume modes only. A stencil write mask of 0 on them would change
+  nothing.
+- **What differs.** A world fragment runs a pixel shader with varyings and writes colour and
+  depth. A volume sample runs no colour output (date_clear_ps, colour writes off) and writes
+  stencil alone. The world draws with a discard and the Z write (the alpha test's split forms)
+  need a late depth test for themselves.
+
+The rc bench's floor rows that split this, list 0's state changed at the walk (rd_floor.c), are
+all priced:
+
+- `floor A, list 0 without its Z write, its depth test kept`;
+- `floor A, list 0 with neither depth test nor Z write: every fragment shaded`.
+
+The fixed-cost rows (rd_cost_rows.h):
+
+- the fog's table sprite with its draw left out, and under a one-pixel scissor. In both, its
+  pass, its table's copy and the crack fill are kept, which names its pass break apart from its
+  pixels;
+- the DATE snapshot's pass not drawn, with SCENE's pass left open;
+- the reduction's texture read by one nearest tap (a bound).
