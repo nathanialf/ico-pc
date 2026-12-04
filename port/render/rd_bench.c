@@ -99,6 +99,7 @@
 #include "rd_post_cost.h" /* the motion blur's and the softening's cost split */
 #include "rd_reduce_spec.h"
 #include "rd_shadowres.h" /* the shadow levels' tent forms */
+#include "rd_present_fold.h"
 #include "rd_present_scene.h"
 #include "rd_vis.h"
 #include "rd_volume_fs.h"
@@ -662,6 +663,9 @@ static void switchesRestore(void)
     if (s_sw.set[RD_BENCH_S_VOLUME_BOUNDS]) {
         rd__volume_bounds_force(-1); /* rd_volume_bounds.c */
     }
+    if (s_sw.set[RD_BENCH_S_FOLD_ON] || s_sw.set[RD_BENCH_S_FOLD_OFF]) {
+        rd__present_fold_force(-1); /* rd_present_fold.c */
+    }
     if (s_sw.set[RD_BENCH_S_TURN_ALL]) {
         rd__turn_all_force(-1);
     }
@@ -1105,6 +1109,12 @@ static void switchSetHere(int sw)
         break;
     case RD_BENCH_S_VOLUME_BOUNDS:
         rd__volume_bounds_force(rd__volume_bounds_on() ? 0 : 1);
+        break;
+    case RD_BENCH_S_FOLD_ON:
+        rd__present_fold_force(1);
+        break;
+    case RD_BENCH_S_FOLD_OFF:
+        rd__present_fold_force(0);
         break;
     case RD_BENCH_S_TURN_ALL:
         rd__turn_all_force(rd__turn_all_on() ? 0 : 1);
@@ -2866,6 +2876,17 @@ int rd_bench_candidates(const RdBenchFrame *b, RdBenchVariant *out, int max)
                          "picture changes)"
                        : "the present from SCENE (priced: the picture changes)",
              RD_BENCH_S_SCENE, 0);
+        /* the present fold each way, forced (rd_present_fold.h): the row's
+           cuts say "present fold N" (the presents that drew DISPLAY's
+           texels from SCENE) and its passes one fewer with it on; exact
+           where the present from SCENE is off (the other form then the
+           reduction's own bytes), priced where it is on (the form off is
+           then the present from SCENE's) */
+        const int ex = rd__present_scene_on() ? 0 : 1;
+        cand(out, max, &n, "the present fold on (the reduction's pass on DISPLAY not begun)",
+             RD_BENCH_S_FOLD_ON, ex);
+        cand(out, max, &n, "the present fold off (the reduction drawn into DISPLAY)",
+             RD_BENCH_S_FOLD_OFF, ex);
     }
     /* list 3, list 0 and the glow split into their parts (rd_cost_split.h):
      * a knock-out of classes, or the plan's row as a switch; priced, each */

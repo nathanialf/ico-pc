@@ -31,6 +31,13 @@ static struct {
     char first[96];
 } s_win;
 
+static int s_force = -1; /* the bench's (rd__present_fold_force) */
+
+void rd__present_fold_force(int mode)
+{
+    s_force = mode < 0 ? -1 : (mode != 0);
+}
+
 int rd__present_fold_mode(void)
 {
     static int mode = -1;
@@ -49,6 +56,9 @@ int rd__present_fold_mode(void)
                 sab || set                ? " (ICO_RD_PRESENT_FOLD)"
                 : RD_PRESENT_FOLD_DEFAULT ? " (the release candidate's default)"
                                           : " (the release's default)");
+    }
+    if (s_force >= 0) {
+        return s_force == 0 ? 0 : mode == 2 ? 2 : 1;
     }
     return mode;
 }

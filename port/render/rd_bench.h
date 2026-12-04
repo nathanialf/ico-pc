@@ -472,6 +472,13 @@ enum {
        whole (rd_volume_bounds.c rd__volume_bounds_force), the other way;
        exact */
     RD_BENCH_S_VOLUME_BOUNDS,
+    /* the present fold forced on, then forced off (rd_present_fold.c
+       rd__present_fold_force): the reduction's pass on DISPLAY not begun
+       and the present drawing DISPLAY's texels from SCENE, or the
+       reduction drawn; exact where the present from SCENE is off (its
+       self-test compares every byte), priced where it is on */
+    RD_BENCH_S_FOLD_ON,
+    RD_BENCH_S_FOLD_OFF,
     RD_BENCH_S_COUNT
 };
 

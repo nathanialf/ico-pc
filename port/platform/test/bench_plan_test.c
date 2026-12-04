@@ -240,8 +240,9 @@ static void testResults(void)
                        "| picture 18.00 ms (18.00-18.00, n 3) | GPU 17.00 ms (17.00-17.00) | wait "
                        "6.00 ms | -2.50 ms against the baselines (rounds -2.50 to -2.50) | removed "
                        "7 | cuts: plan lamps, no volume 1, composites skipped 3, volumes merged 0, "
-                       "crack fills 1, SCENE presented 0 | against its baselines: passes +0, draws "
-                       "+0, loaded +0.0 MB, stored +0.0 MB, pass area +0.00 Mpx") == 0,
+                       "crack fills 1, SCENE presented 0, present fold 0 | against its baselines: "
+                       "passes +0, draws +0, loaded +0.0 MB, stored +0.0 MB, pass area +0.00 "
+                       "Mpx") == 0,
           "variant: %s", line);
     ico_bench_variant_line(line, sizeof(line), &run, 0, &res[0]);
     CHECK(strstr(line, "| picture 21.00 ms (20.25-21.00, n 6) |") != NULL &&

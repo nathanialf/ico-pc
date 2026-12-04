@@ -63,6 +63,9 @@ typedef struct RdFoldTestIn {
 
 /* 0 off, 1 on, 2 sabotage (ICO_RD_PRESENT_FOLD, else the build's default) */
 int rd__present_fold_mode(void);
+/* the bench's force (rd_bench.c RD_BENCH_S_FOLD_ON/OFF): 1 on (sabotage
+ * where the switch says so), 0 off, -1 the switch's own mode again */
+void rd__present_fold_force(int mode);
 /* the switch on and the self-test not refused (it may not have run yet) */
 bool rd__present_fold_wanted(void);
 /* the self-test passed for these sizes: the fold may be taken */
