@@ -552,7 +552,23 @@ tests, from `rd_store_plan_test.c` to `rd_glow_light_ab.cmake`. The entries read
   held, none or one a fog drawn here), arm 1 on with every fog in SCENE's pass; the
   path ran (`fog_early_seen`, `fog_early_inpass`, `fog_early_held`); `_sabotage` at the Pixel 4
   XL's setting with and without dual-source blending: the self-test refuses (`failed at texel`),
-  arm 1 off with the same bytes and passes.
+  arm 1 off with the same bytes and passes; both arms with the depth from a copy
+  (`ICO_RD_FOG_RO=0`).
+- `rd_fog_ro_test.c` (`rd_fog_ro`; `rd_fog_early.cmake`): the fog's depth read in place's pure
+  parts: the plan after the frame's first fog for each command kind (a Z-writing draw on SCENE's
+  depth, DATE and PRIM.AA1 on it, each shadow command, a clear of SCENE, a copy, an exact blend, the
+  point upscale; another target's clear, a culled draw and state commands left alone; the first
+  refusal kept), the pass's end (another colour target, SCENE's colour without its depth, a Z write
+  on another depth) after which nothing counts, the stencil's writes before the fog against the
+  pass's begin, no fog and no plan; the 10 s line's text; the reasons' words.
+- `rd_fog_ro_ab.cmake` (`rd_fog_ro_ab`, `rd_fog_ro_sabotage`; `rd_fog_early.cmake`): the fixtures
+  of `test/fixtures/lists/fog_early.txt`, fog early on in both arms, `ICO_RD_FOG_RO=0` against
+  `=1`, at the Pixel 4 XL's Enhanced window under the tile fakes without the local read, the same
+  on the VkRenderPass path (`ICO_VK_LEGACY_PASSES=1`) and without dual-source blending, `--repeat
+  2`: every PNG the same bytes, the same draws, no more passes, arm 1 on with its self-test passed,
+  at least one fog read in place over the list at each setting; `_sabotage` at the first two
+  settings: the self-test refuses (`failed at texel`), no fog read in place, the same bytes and
+  passes.
 - `rd_turn_all_test.c` (`rd_turn_all`; `rd_turn_all.cmake`): the present turned in one pass's
   pure parts: the reasons in their order (the scaled blit and the overlay none of them), a 12.4
   point turned for each quarter turn against the turn pass's pixel table, its range, the gate's

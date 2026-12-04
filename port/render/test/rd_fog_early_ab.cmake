@@ -63,11 +63,13 @@ if(SABOTAGE)
 else()
   set(settings p4xl orig desk2x nodual)
 endif()
-set(arm0 ICO_RD_FOG_EARLY=0)
+# the fog's depth from a copy in both arms (ICO_RD_FOG_RO=0): the read in place has its own test
+# (rd_fog_ro_ab.cmake)
+set(arm0 ICO_RD_FOG_EARLY=0 ICO_RD_FOG_RO=0)
 if(SABOTAGE)
-  set(arm1 ICO_RD_FOG_EARLY=sabotage)
+  set(arm1 ICO_RD_FOG_EARLY=sabotage ICO_RD_FOG_RO=0)
 else()
-  set(arm1 ICO_RD_FOG_EARLY=1)
+  set(arm1 ICO_RD_FOG_EARLY=1 ICO_RD_FOG_RO=0)
 endif()
 
 # (the output's semicolons read as commas: the list separator replaced; the self-test's words

@@ -649,8 +649,18 @@ typedef struct RhiDepthAttachment {
     RhiLoadOp depthLoad, stencilLoad;
     float clearDepth;
     uint8_t clearStencil;
-    bool
-        readOnlyDepth; /* depth test without write and the same texture bound for sampling is NOT allowed; use a copy */
+    /* the pass neither writes the depth nor the stencil (the texture in
+     * RHI_STATE_DEPTH_READ: Vulkan DEPTH_STENCIL_READ_ONLY_OPTIMAL; D3D the
+     * read-only view), stored by no store op where the device has one.
+     * Its fragment shaders may sample the same texture's depth
+     * (RHI_ASPECT_DEPTH, RHI_STATE_DEPTH_READ) only where
+     * RhiLimits.depthSampledReadOnly says so, and then only with every one
+     * of these: both aspects loaded (RHI_LOAD_LOAD: a CLEAR or DONT_CARE
+     * load is a write), no pipeline of the pass writing depth or stencil.
+     * Elsewhere the caller samples a copy.  (Until the capability the rule
+     * was "not allowed; use a copy", from the RHI's first headers with no
+     * reason given; the backends without the capability keep that rule.) */
+    bool readOnlyDepth;
     RhiStoreOp store;        /* the depth aspect */
     RhiStoreOp stencilStore; /* the stencil aspect (a format with one); zero stores it */
     /* the depth can be read by the pass's own fragment shaders as an input
@@ -778,6 +788,24 @@ typedef struct RhiLimits {
      * 0.875) of the pixel) */
     bool resolveInPass;
     bool standardSampleLocations;
+    /* depthSampledReadOnly: a pass whose depth is RhiDepthAttachment
+     * .readOnlyDepth may sample that texture's depth in its own fragment
+     * shaders (the conditions at readOnlyDepth).  Vulkan where the depth's
+     * store op NONE is offered (core 1.3 on dynamic rendering;
+     * VK_KHR/EXT_load_store_op_none or VK_QCOM_render_pass_store_ops on a
+     * VkRenderPass): the attachment and the sampled image both in
+     * DEPTH_STENCIL_READ_ONLY_OPTIMAL, the pass loading both aspects and
+     * storing neither, so the pass reads the image and writes nothing
+     * (the Vulkan registry's validusage.json, 1.4.357: VUID-vkCmdDraw-
+     * None-06886 and -06887, no depth or stencil write under a read-only
+     * layout; -10796 and -10797, a depth or stencil attachment written by
+     * an earlier draw of the subpass or by its load or store operations is
+     * accessed only as an attachment; -12339 and -12340, one read other
+     * than as an attachment is not written).  False where a read-only depth would
+     * still be stored (a store is a write), on OpenGL (a sampled texture
+     * attached to the bound framebuffer is a feedback loop), D3D11 and
+     * D3D12 (not wired: they keep the copy) */
+    bool depthSampledReadOnly;
     /* The destination read (RhiDstRead), each false where the device
      * lacks it:
      *   fragmentInterlock      Vulkan fragmentShaderPixelInterlock

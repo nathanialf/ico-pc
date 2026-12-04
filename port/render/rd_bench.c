@@ -74,6 +74,7 @@
 #include "rd_tail_depth.h" /* the last step without SCENE's dead depth (RD_BENCH_S_TAIL_*) */
 #include "rd_post_lean.h"  /* the paste's and the motion blur's lean entries (RD_BENCH_S_PL_*) */
 #include "rd_fog_early.h"
+#include "rd_fog_ro.h"
 #include "rd_turn_all.h"
 #include "rd_mblur_pass.h"
 #include "rd_aura_move.h"
@@ -642,6 +643,9 @@ static void switchesRestore(void)
     if (s_sw.set[RD_BENCH_S_FOG_EARLY]) {
         rd__fog_early_force(-1);
     }
+    if (s_sw.set[RD_BENCH_S_FOG_RO]) {
+        rd__fog_ro_force(-1); /* rd_fog_ro.c */
+    }
     if (s_sw.set[RD_BENCH_S_TURN_ALL]) {
         rd__turn_all_force(-1);
     }
@@ -1063,6 +1067,9 @@ static void switchSetHere(int sw)
     }
     case RD_BENCH_S_FOG_EARLY:
         rd__fog_early_force(rd__fog_early_on() ? 0 : 1);
+        break;
+    case RD_BENCH_S_FOG_RO:
+        rd__fog_ro_force(rd__fog_ro_on() ? 0 : 1);
         break;
     case RD_BENCH_S_TURN_ALL:
         rd__turn_all_force(rd__turn_all_on() ? 0 : 1);
@@ -1930,6 +1937,14 @@ int rd_bench_candidates(const RdBenchFrame *b, RdBenchVariant *out, int max)
              rd__fog_early_on() ? "the fog in its own pass (not inside SCENE's pass)"
                                 : "the fog inside SCENE's pass (the depth copied early)",
              RD_BENCH_S_FOG_EARLY, 1);
+    }
+    /* the fog's depth read in place in SCENE's read-only pass the other
+     * way, where its self-test passed: exact */
+    if (HAS(RD_BENCH_C_FOG) && rd__fog_ro_test_state(NULL) == 1) {
+        cand(out, max, &n,
+             rd__fog_ro_on() ? "the fog by a copy of the depth (not read in place)"
+                             : "the fog reading the depth in place (its pass read-only)",
+             RD_BENCH_S_FOG_RO, 1);
     }
     /* the present turned whole the other way, where its self-test passed:
      * priced (held to its gate, not to bytes) */

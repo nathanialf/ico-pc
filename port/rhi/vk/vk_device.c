@@ -3294,6 +3294,10 @@ static void vkr_fill_limits(void)
      * rendering's resolve attachments, 4 samples */
     o->resolveInPass = !g_vkr.legacyPasses && (g_vkr.msaaCounts & 4u) != 0u;
     o->standardSampleLocations = g_vkr.props.limits.standardSampleLocations == VK_TRUE;
+    /* a read-only depth sampled by its own pass (rhi.h): where its store
+     * op is NONE (vk_cmd.c rhi_cmd_begin_render_pass, the same test) */
+    o->depthSampledReadOnly =
+        g_vkr.legacyPasses ? g_vkr.storeOpNone : g_vkr.apiVersion >= VK_API_VERSION_1_3;
     /* the destination read (vkr_create_device) */
     o->fragmentInterlock = g_vkr.interlock;
     o->rov = false;

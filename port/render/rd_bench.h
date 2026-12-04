@@ -456,6 +456,9 @@ enum {
     /* lists 4-6's sheets at full size, or reduced (rd_sheet_half.c
        rd__sheet_half_force), the other way; priced (the picture changes) */
     RD_BENCH_S_SHEET_HALF,
+    /* the fog reading SCENE's depth in its read-only pass, or from a copy
+       (rd_fog_ro.c rd__fog_ro_force), the other way; exact */
+    RD_BENCH_S_FOG_RO,
     RD_BENCH_S_COUNT
 };
 

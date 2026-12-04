@@ -1753,6 +1753,19 @@ render passes: VkRenderPass objects (no dynamic rendering), the first with N col
 read-only depth stored with STORE_OP_NONE|STORE (no store op none)`; a pass whose objects could not be
 made is not begun (`rhi_vk: render pass: no VkRenderPass or framebuffer for ...`).
 
+**A read-only depth sampled by its own pass** (`RhiLimits.depthSampledReadOnly`, `rhi.h`
+`RhiDepthAttachment.readOnlyDepth`): until this capability the rule was "a depth tested without
+write and the same texture bound for sampling is not allowed; use a copy", from the RHI's first
+headers with no reason given. Vulkan sets it where the read-only depth's store op is NONE (core
+1.3 on dynamic rendering; `storeOpNone` on a VkRenderPass, the same test `rhi_cmd_begin_render_pass`
+makes): the attachment and the sampled image both in `DEPTH_STENCIL_READ_ONLY_OPTIMAL`, both
+aspects loaded and stored with NONE, so the pass writes nothing and may sample the depth aspect
+(the registry's `VUID-vkCmdDraw-None-06886`, `-06887`, `-10796`, `-10797`, `-12339`, `-12340`).
+The caller loads both aspects (`RHI_LOAD_LOAD`) and binds no pipeline that writes depth or
+stencil. OpenGL (a texture attached to the bound framebuffer and sampled is a feedback loop), D3D11
+and D3D12 leave it false: the caller samples a copy there (`rd_fog_ro.c`,
+[RENDER_PERF.md](RENDER_PERF_2.md#the-fogs-depth-read-in-place)).
+
 **Queue priority.** The game's one queue is made at the driver's default global priority on every
 device: no `VkDeviceQueueGlobalPriorityCreateInfo` is chained and no global priority extension is
 enabled. The previous release asked high on Qualcomm's own driver under Android (issue 123's

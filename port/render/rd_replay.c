@@ -87,6 +87,7 @@
 #include "rd_drawjoin.h"
 #include "rd_replay.h"
 #include "rd_fog_early.h"
+#include "rd_fog_ro.h"
 #include "rd_aura_move.h" /* the aura's small passes at the shadow break */
 #include "rd_aa0_pairs.h" /* the softening's AA0 by bilinear pairs */
 #include "rd_aa0_quads.h" /* and by bilinear quads */
@@ -1266,9 +1267,6 @@ static void msaaAttach(RdTargetRec *c, RdTargetRec *d, RhiLoadOp colorLoad, RhiL
 
 static bool depthWantsReadable(const RdTargetRec *c, const RdTargetRec *d);
 
-/* the fog's depth copied where SCENE's pass is ended anyway (rd_fog_early.h) */
-static void fogEarlyTake(RdTargetRec *d, uint32_t did, RhiLoadOp depthLoad);
-
 static void endPass(Replay *r)
 {
     flushScreenRun(r);      /* the run's draw goes before anything after it */
@@ -1456,7 +1454,7 @@ static void beginPass(Replay *r, RdTargetRec *c, RdTargetRec *d, uint32_t cid, u
     }
     endPass(r);
     if (d && !storage && !ms && !s_ms.active && s_ms.want <= 1u) {
-        fogEarlyTake(d, did, depthLoad); /* no pass open: the fog's copy, when due */
+        rd__fog_early_take(r, d, did, depthLoad, stencilLoad); /* the fog's copy or read */
     }
     if (ms && s_ms.ended) {
         /* what endPass recorded closed the epoch: single-sampled */
@@ -1481,7 +1479,7 @@ static void beginPass(Replay *r, RdTargetRec *c, RdTargetRec *d, uint32_t cid, u
                                   : RHI_STATE_RENDER_TARGET);
         if (d) {
             rd__transition(s_cl, d->depth, &d->depthState,
-                           depthRead ? RHI_STATE_RENDER_TARGET_READ : RHI_STATE_DEPTH_WRITE);
+                           depthRead ? RHI_STATE_RENDER_TARGET_READ : rd__fog_ro_depth_state(did));
         }
     }
     RhiStoreOp depthStore = RHI_STORE_STORE; /* the store plan (rd_store_plan.c) */
@@ -1522,7 +1520,8 @@ static void beginPass(Replay *r, RdTargetRec *c, RdTargetRec *d, uint32_t cid, u
     rd__perf_pass(s_cl, RD_PERF_PASS_RENDER, cid, c->tw, c->th, r->perfPost);
     rd__pass_area_begin(&p, c, cid, r->passSerial + 1u, ms, storage); /* rd_pass_area.c */
     rd__shadow_merge_arm(&p, cid, d ? did : 0u, r->passSerial + 1u, ms, storage);
-    rd__stencil_cut_pass(&p, ms); /* rd_stencil_selftest.c: counted, poisoned for tests */
+    rd__stencil_cut_pass(&p, ms);         /* rd_stencil_selftest.c: counted, poisoned for tests */
+    rd__fog_ro_pass(r, d ? did : 0u, &p); /* the fog's read in place: read-only */
     rhi_cmd_checkpoint(s_cl, passPush(RD_PASSK_PASS, cid, c->tw, c->th, d ? did : 0, d ? d->tw : 0,
                                       d ? d->th : 0, storage, r->perfPost));
     rhi_cmd_begin_render_pass(s_cl, &p);
@@ -2985,7 +2984,8 @@ static RhiBindGroup bindDrawEx(Replay *r, const DrawSetup *ds, RhiRect *scOut, u
      * choose the pass kind per draw (keepStorage: doScreen, the VU draws,
      * the fog); every other draw needs the colour attachment */
     if (!r->passOpen || r->passColor != r->st.color || r->passDepth != ds->tdId ||
-        (r->passStorage && !keepStorage) || (ds->dateStencil && !r->passReadable)) {
+        (r->passStorage && !keepStorage) || (ds->dateStencil && !r->passReadable) ||
+        rd__fog_ro_breaks(r, ds)) {
         rd__last_store_arm(r->st.color, ds->tdId); /* a draw's own pass (rd_pass_cut.c) */
         /* the first draw after a swap writes every texel (blurSwapTarget):
          * its colour need not be loaded, outside the MSAA epoch */
@@ -4447,31 +4447,9 @@ static RhiState s_fogLutState;
 
 static RdDepthCopy s_fogDepth; /* the depth's copy on the RD_FOG_COPY path */
 
-/* the copy taken at a pass's begin for this replay's fog (rd_fog_early.h) */
-static RdFogSource s_fogEarlySrc;
-
-static void fogEarlyTake(RdTargetRec *d, uint32_t did, RhiLoadOp depthLoad)
+RdDepthCopy *rd__replay_fog_depth(void)
 {
-    if (!rd__fog_early_due(did, depthLoad == RHI_LOAD_LOAD)) {
-        return;
-    }
-    bool ok = false;
-    if (rd__fog_early_held_path_ok(d, d)) { /* a piece of its own, not the DATE snapshot's */
-        rd__perf_pass(s_cl, RD_PERF_PASS_FOG_COPY, did, d->tw, d->th, RD_PERF_POST_FOG);
-    }
-    if (rd__fog_early_path_ok(d, d)) {
-        /* the copy path: the fog's own source, as doFog would take it */
-        ok = rd__fog_source(s_cl, d, &s_fogDepth, &s_fogEarlySrc) && !s_fogEarlySrc.buffer;
-    } else if (rd__fog_early_held_path_ok(d, d)) {
-        /* the in-place read (rd_fog_one.h, the tile-based order): a copy all
-         * the same, so the depth stays bound in the open pass */
-        memset(&s_fogEarlySrc, 0, sizeof(s_fogEarlySrc));
-        s_fogEarlySrc.tex = rd__depth_copy_take(s_cl, d, &s_fogDepth, "rd fog depth");
-        s_fogEarlySrc.state = &s_fogDepth.state;
-        s_fogEarlySrc.aspect = RHI_ASPECT_DEPTH;
-        ok = s_fogEarlySrc.tex.id != 0;
-    }
-    rd__fog_early_taken(ok);
+    return &s_fogDepth;
 }
 
 void rd__scene_caches_free(void)
@@ -4679,7 +4657,7 @@ static void doFog(Replay *r, const RdFrame *f, const RdCmd *c)
     if (local) {
         rd__fog_source_local(tz, &src);
     } else if (fe == RD_FE_HELD) {
-        src = s_fogEarlySrc; /* the copy taken at the pass's begin: the same depth */
+        src = *rd__fog_early_src(); /* taken at the pass's begin: the same depth */
     } else if (fogMs) {
         memset(&src, 0, sizeof(src));
         rd__transition(s_cl, s_ms.depth, &s_ms.depthState, RHI_STATE_SHADER_READ);

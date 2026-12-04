@@ -595,6 +595,9 @@ rd_fog_nodual_gl 16.67
 rd_fog_one 0.01
 rd_fog_one_ab 348.70  # estimate: rd_mblur_spec_ab x 0.75 (6 replays at 3040x1440 with the game self-tests against 8; not run here)
 rd_fog_one_sabotage 348.70  # estimate: rd_mblur_spec_ab x 0.75 (6 replays at 3040x1440 with the game self-tests against 8; not run here)
+rd_fog_ro 0.01  # estimate: a CPU unit test, like rd_fog_early (not run here)
+rd_fog_ro_ab 678.04  # estimate: rd_fog_early_ab x 3/4 (the same 5 fixtures at 3 settings against 4; not run here)
+rd_fog_ro_sabotage 822.50  # estimate: rd_fog_early_sabotage (the same 5 fixtures at 2 settings; not run here)
 rd_fog_selftest 18.32
 rd_fog_selftest_1935_aa3 0.16
 rd_fog_selftest_1935_aa3_gl 0.87

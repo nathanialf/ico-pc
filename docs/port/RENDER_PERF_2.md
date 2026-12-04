@@ -2231,6 +2231,87 @@ traffic spared included. The boat's 2827 saves 4.86 ms with no pass or traffic d
 counted; what that time is the table does not say. Nothing here is a release default: the
 ruling is the owner's.
 
+## The fog's depth read in place
+
+`port/render/rd_fog_ro.c` (`rd_fog_ro.h`). Where fog early draws the fog inside SCENE's pass, the
+pass it lies in neither writes SCENE's depth nor its stencil on the frames the phone logs (the
+per-draw Z write of the pass audit: no Z-writing draw in that pass in any of the 16 Pixel 4 XL
+frames). There that pass is begun with its depth read-only (`RhiDepthAttachment.readOnlyDepth`:
+both aspects loaded, neither stored, the texture in `RHI_STATE_DEPTH_READ`) and the fog samples
+SCENE's depth itself, where `RhiLimits.depthSampledReadOnly` allows it ([RHI.md](RHI.md)):
+
+- **held**: the pass fog early would take its copy at (`beginPass`, `rd__fog_early_take`) is
+  begun read-only and no copy is made: one full-target depth copy and one depth store fewer a
+  fogged picture;
+- **here**: a fog fog early keeps as before because the fog reads the depth in place (no pass on
+  SCENE's depth began after its last write: the boat's stage 41 frames) draws in a pass with the
+  depth bound read-only, and the draws after it stay in that pass: the fog's own pass (a colour
+  load and store) and the depth's store are not drawn.
+
+**Exact.** The fog reads the same depth bytes (no draw of the pass writes them; the copy was of
+the same bytes); the draws test the same depth; a store of unchanged bytes is not made. The
+stencil is loaded and not stored, tested by what tests it, written by nothing.
+
+**The plan** (`rd__fog_ro_scan_step`, pure, fed by the store plan's walk through fog early's
+scan): after the frame's first fog, up to the first draw that certainly ends SCENE's pass (one
+into another colour target, or on SCENE's colour without its depth), a Z-writing draw on SCENE's
+depth, DATE or PRIM.AA1 on it, a shadow command, a clear of SCENE, a copy, an exact blend, a point
+upscale or a command the plan does not know refuses, by its reason; before the fog a stencil
+write at or after the pass's begin refuses. A refused frame keeps today's path (the copy, or the
+fog's own pass), counted. The walk's guard (`rd__fog_ro_breaks`, `bindDrawEx`): a draw that may
+write the depth or stencil (ZWRITE on with the depth bound, DATE through the stencil, the shadow
+tiles' marks, PRIM.AA1) meeting the read-only pass ends it and begins its own, counted and logged
+(the plan would have missed a path); a held fog whose read-only pass ended before it then takes
+the here form or today's.
+
+**Not the earlier conclusion.** The read-only pass was looked at before and set aside because
+"the pass must end at the fog": `fx-phone-4657` has Z-writing draws in lists 4-6 after the fog,
+and a Vulkan 1.1 device was thought to store a read-only depth all the same. Both are handled
+here rather than assumed away: the plan reads each frame and keeps today's path where a draw
+after the fog writes the depth before SCENE's pass ends (counted as `a draw after the fog writes
+SCENE's depth in the pass`), and the capability is given only where the depth's store op NONE is offered
+(the Pixel 4 XL's VkRenderPass path logs `read-only depth stored with STORE_OP_NONE`).
+
+**The Vulkan side.** The attachment and the sampled image are the same image in
+`DEPTH_STENCIL_READ_ONLY_OPTIMAL` (`RHI_STATE_DEPTH_READ` and the sampled depth's state map to
+it), on dynamic rendering and on a VkRenderPass (whose key holds the layouts); the fog's bind
+group samples the depth aspect of the same view the sampled depth uses; both aspects loaded
+(`LOAD`: a clear or `DONT_CARE` load is a write) and stored with `STORE_OP_NONE`; the fog's
+pipelines test ALWAYS and write neither depth nor stencil (`rd__fog_early_keys_of`), and no
+pipeline of the pass writes either (the plan and the guard). That is what the registry's
+`VUID-vkCmdDraw-None-06886`, `-06887`, `-10796`, `-10797`, `-12339` and `-12340` ask for. On
+OpenGL (a feedback loop), D3D11 and D3D12 (not wired) the capability is off and the copy stays.
+
+**Where.** The capability, fog early on (its switch and self-test: the read in place rides it,
+so in a release it is on only where fog early is, [RENDER_PERF.md](RENDER_PERF.md#the-fog-inside-scenes-pass)), the
+fog's depth read in place (not the copy, the buffer or the local read; no forced depth copies;
+SCENE's depth sampleable), single-sampled, the fixed-function blend. On by default behind its
+own start-up self-test. `ICO_RD_FOG_RO=0|1|sabotage` is the tests' switch
+([TESTING.md](TESTING.md)); no setting.
+
+**The self-test**: fog early's frame replayed a third time with the read in place forced on
+(the first two with it off): list 4's pass begun read-only, the fog reading SCENE's depth in it;
+SCENE read back at the same 16 x 16 grid must equal the replay with fog early off byte for byte,
+with the fog read in place once and held. `ICO_RD_FOG_RO=sabotage` makes that arm's fog read 0
+for the depth, so it must refuse.
+
+Lines:
+
+```
+rd: fog in place: on (self-test passed: SCENE the same at 256 texels of 3042x1440 both ways, the fog reading SCENE's depth in list 4's read-only pass; the build's default, behind the self-test)
+rd: fog in place: off for the run (self-test failed at texel N of 256 (D differ): RRGGBBAA for RRGGBBAA): the fog's depth copied as before
+rd: fog in place: not applicable here (not applicable: the device has no read-only depth sampled by its own pass): the fog's depth copied as before
+rd: fog in place: the fog read SCENE's depth in its read-only pass (held, command C, the pass begun at fog early's copy point: no depth copy, no depth store; reported once)
+rd: fog in place: the fog read SCENE's depth in its read-only pass (here, command C, WxH: the fog's own pass and the depth's store not drawn; reported once)
+rd: fog in place: a draw that may write SCENE's depth or stencil met the read-only pass at command C (list L): the pass ended there (N so far)
+window: fog in place: H held, E here (H depth copies and H+E depth stores not made, E fog passes not drawn), K by today's path (reasons); M read-only passes ended by a write
+```
+
+`rd_replay_tool --stats`: `stats: fog in place on|off|not applicable (self-test <words>): H held,
+E here, K by a copy or its own pass[, the last: <why>]`. The rc bench has a variant each way
+(`the fog by a copy of the depth (not read in place)`), exact. Tests: `rd_fog_ro` (CPU),
+`rd_fog_ro_ab` and `rd_fog_ro_sabotage` ([TESTING_PROGRAMS_RENDER_2.md](TESTING_PROGRAMS_RENDER_2.md)).
+
 ## The crack fill inside the reduction
 
 Tried and removed. The fill was drawn inside the reduction's hardware sprite (list 12) by a

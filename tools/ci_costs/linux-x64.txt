@@ -588,6 +588,9 @@ rd_fog_nodual_gl 6.84
 rd_fog_one 0.01  # estimate: a CPU unit test, like rd_const_spec (not run here)
 rd_fog_one_ab 701.59  # estimate: 262.31 x 2.67, the growth of this suite's rd_replay_tool tests measured in CI run 46977865974 (2026-12-02, baf676dc3) (not reached there)
 rd_fog_one_sabotage 701.59  # estimate: 262.31 x 2.67, the growth of this suite's rd_replay_tool tests measured in CI run 46977865974 (2026-12-02, baf676dc3) (not reached there)
+rd_fog_ro 0.01  # estimate: a CPU unit test, like rd_fog_early (not run here)
+rd_fog_ro_ab 943.70  # estimate: rd_fog_early_ab x 3/4 (the same 5 fixtures at 3 settings against 4; not run here)
+rd_fog_ro_sabotage 783.11  # estimate: rd_fog_early_sabotage (the same 5 fixtures at 2 settings; not run here)
 rd_fog_selftest 5.86
 rd_fog_selftest_1935_aa3 0.16
 rd_fog_selftest_1935_aa3_gl 1.15

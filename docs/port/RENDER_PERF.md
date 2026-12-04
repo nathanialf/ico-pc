@@ -2048,6 +2048,8 @@ SCENE's pass)`), exact.
 Tests: `rd_fog_early` (CPU), `rd_fog_early_ab` and `rd_fog_early_sabotage`
 ([TESTING_PROGRAMS_RENDER_2.md](TESTING_PROGRAMS_RENDER_2.md)).
 
+The fog's depth read in place in that pass, its depth read-only: [RENDER_PERF_2.md](RENDER_PERF_2.md#the-fogs-depth-read-in-place).
+
 ## The present drawn turned in one pass
 
 `port/render/rd_turn_all.c` (`rd_turn_all.h`). On a turned swapchain (every Android phone held

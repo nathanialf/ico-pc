@@ -652,6 +652,7 @@
 #include "rd_tail_depth.h"       /* --stats: the last step without SCENE's dead depth */
 #include "rd_glow_band.h"        /* --stats: the glow's rows over the lamps' rows alone */
 #include "rd_fog_early.h"        /* --stats: the fog inside SCENE's pass */
+#include "rd_fog_ro.h"           /* --stats: the fog's depth read in place */
 #include "rd_turn_all.h"         /* the present turned whole: its self-test, its line */
 #include "rd_mblur_pass.h"       /* --stats: the motion blur in SCENE's open pass */
 #include "rd_aura_move.h"        /* --stats: the aura at the shadow break */
@@ -4110,6 +4111,16 @@ int main(int argc, char **argv)
                    dump, rd__fog_early_on() ? "on" : "off", ftw, fh + fe, fh + fe + fk, fh, fe, fk,
                    fk ? ", the last: " : "", fk ? rd__fog_early_why_text(fw) : "",
                    (unsigned long long)th, (unsigned long long)te, (unsigned long long)tk);
+            /* the fog's depth read in place (rd_fog_ro.c): this replay's */
+            uint32_t rh = 0, re = 0, rk = 0;
+            int rw = 0;
+            const char *rtw = NULL;
+            rd__fog_ro_replay(&rh, &re, &rk, &rw);
+            const int rs = rd__fog_ro_test_state(&rtw);
+            printf("%s: stats: fog in place %s (self-test %s): %u held, %u here, %u by a copy or "
+                   "its own pass%s%s\n",
+                   dump, rd__fog_ro_on() ? "on" : (rs == 2 ? "not applicable" : "off"), rtw, rh, re,
+                   rk, rk ? ", the last: " : "", rk ? rd__fog_ro_why_text(rw) : "");
         }
         /* the motion blur in SCENE's open pass (rd_mblur_pass.c): this
          * replay's motion blurs by the constant blend and kept, the run's */
