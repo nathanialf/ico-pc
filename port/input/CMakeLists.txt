@@ -54,11 +54,12 @@ if(ICO_RUN_TESTS)
     add_test(NAME input COMMAND input_test)
 endif()
 
-# Invert camera X / Y ([input] gamepad_invert_x, gamepad_invert_y): the keys,
-# the controller's right stick turned and nothing else (player 2, the keys,
-# the mouse, touch), Mirror x Invert X on screen, and every reader of the pad
-# (the camera turned; the menus' bytes the same; photo mode's read as pushed);
-# a scan of input_sdl.c's remap capture and photo_ui.c's read
+# Invert camera X / Y ([input] camera_invert_x, camera_invert_y): the keys and
+# the superseded mouse_invert_y, the pad host turning port 0's merged stick
+# whichever source won (controller, touch, mouse, keys; never player 2),
+# Mirror x Invert X on screen for each, every reader of the pad (the camera
+# turned; the menus' bytes the same; photo mode's read as pushed), touch's own
+# UI unchanged; a scan of input_sdl.c's remap capture and photo_ui.c's read
 add_executable(pad_invert_test test/pad_invert_test.c ../platform/host_config.c)
 target_include_directories(pad_invert_test PRIVATE "${ICO_COMPAT_DIR}" "${CMAKE_SOURCE_DIR}/port/platform")
 target_compile_options(pad_invert_test PRIVATE ${ICO_SEMANTIC_OPTIONS} ${ICO_PORT_WARNINGS})

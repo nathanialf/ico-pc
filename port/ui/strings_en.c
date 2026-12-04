@@ -582,7 +582,6 @@ const char *const ui_strings_en[UI_STR_COUNT] = {
     [UI_STR_QUIT_GAME] = "Quit game",
     [UI_STR_QUIT_GAME_CONFIRM] = "Quit the game?",
     /* Controls > the mouse camera rows */
-    [UI_STR_OPT_MOUSE_INVERT] = "Invert mouse up/down",
     [UI_STR_OPT_MOUSE_SPEED] = "Mouse camera speed",
     [UI_STR_OPT_MOUSE_RANGE] = "Mouse camera range",
     [UI_STR_OPT_MOUSE_RETURN] = "Camera swings back",
@@ -926,8 +925,8 @@ const char *const ui_strings_en[UI_STR_COUNT] = {
     [UI_STR_REMAP_PLAYER_NOTE] = "Left or Right: Ico’s controls or Yorda’s keys",
     [UI_STR_REMAP_WALK] = "Walk",
     [UI_STR_REMAP_PRESS_KEY] = "Press a key for Yorda…",
-    [UI_STR_OPT_PAD_INVERT_X] = "Invert camera left/right",
-    [UI_STR_OPT_PAD_INVERT_Y] = "Invert camera up/down",
-    [UI_STR_PAD_INVERT_NOTE] =
-        "The controller’s right stick turns the camera the other way. Menus and photo mode are not changed.",
+    [UI_STR_OPT_CAMERA_INVERT_X] = "Invert camera left/right",
+    [UI_STR_OPT_CAMERA_INVERT_Y] = "Invert camera up/down",
+    [UI_STR_CAMERA_INVERT_NOTE] =
+        "The controller, touch screen, mouse and keys turn the camera the other way. Menus and photo mode are not changed.",
 };

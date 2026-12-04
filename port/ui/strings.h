@@ -725,7 +725,6 @@ typedef enum UiStrId {
     UI_STR_QUIT_GAME_CONFIRM,
     /* Controls > Invert mouse up/down (the mouse camera's
        up and down swapped, in play and in photo mode) */
-    UI_STR_OPT_MOUSE_INVERT,
     /* Controls > Mouse camera speed, Mouse camera range and Camera swings
        back, and the values Normal, Full and Instant */
     UI_STR_OPT_MOUSE_SPEED,
@@ -1121,11 +1120,12 @@ typedef enum UiStrId {
     UI_STR_REMAP_WALK,
     UI_STR_REMAP_PRESS_KEY,
     /* v0.12.1, Controls > Invert camera left/right and up/down ([input]
-       gamepad_invert_x, gamepad_invert_y: the controller's right stick) and
-       their note; the community tables carry English */
-    UI_STR_OPT_PAD_INVERT_X,
-    UI_STR_OPT_PAD_INVERT_Y,
-    UI_STR_PAD_INVERT_NOTE,
+       camera_invert_x, camera_invert_y: every camera input, which replaced
+       Invert mouse up/down) and their note; the community tables carry
+       English */
+    UI_STR_OPT_CAMERA_INVERT_X,
+    UI_STR_OPT_CAMERA_INVERT_Y,
+    UI_STR_CAMERA_INVERT_NOTE,
     UI_STR_COUNT
 } UiStrId;
 

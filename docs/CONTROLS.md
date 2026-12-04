@@ -85,17 +85,20 @@ load whichever way it is set.
 
 If the camera turns the opposite way to the one you are used to, turn on
 **Options > Controls > Invert camera left/right** or **Invert camera
-up/down**. They change only the controller's right stick: pushing it right
-turns the camera left, or pushing it up looks down. They also cover a
-button you gave to the right stick under **Remap controls**, and turning a
-model in the model viewer (see [Look at the models](#look-at-the-models)).
-The menus,
-photo mode (which has its own **Invert up/down**), the keys I J K L, the
-mouse (which has **Invert mouse up/down**), the touch screen and a second
-controller playing Yorda are not changed. With **Mirror mode** on,
-**Invert camera left/right** still turns the camera the opposite way on
-the screen, the same as without it. Both start Off, show from the title
-screen and the pause menu on every disc, and are kept in the settings file.
+up/down**. They turn the camera the other way whatever you move it with:
+the controller's right stick (and a button you gave to the right stick
+under **Remap controls**), the look pad on a touch screen, the mouse and
+the keys I J K L. With left/right on, pushing right turns the camera left;
+with up/down on, pushing up looks down. They also cover turning a model in
+the model viewer (see [Look at the models](#look-at-the-models)). The
+menus, the touch screen's buttons, photo mode (see
+[Take a photo](#take-a-photo)) and a second controller playing Yorda are
+not changed. With **Mirror mode** on, **Invert camera left/right** still
+turns the camera the opposite way on the screen, the same as without it.
+Both start Off, show from the title screen and the pause menu on every
+disc and on phones, and are kept in the settings file. A settings file
+with the old **Invert mouse up/down** turned on starts with **Invert
+camera up/down** On.
 
 To see where Yorda is without calling her, set **Options > Controls > Look
 at Yorda** to **Hold** or **Toggle** and press L3 (click the left stick in,
@@ -236,7 +239,8 @@ You can change how it feels in **Options > Controls**:
   work.
 - **Mouse sensitivity** sets how far the camera turns for the same move of
   the mouse.
-- **Invert mouse up/down** swaps up and down.
+- **Invert camera up/down** (with the other camera rows, above) swaps up
+  and down for the mouse too.
 - **Mouse camera speed** is how quickly the camera reaches the place you
   point it at. 1.0x is the speed the camera has with a gamepad; a higher
   number is quicker, a lower one is slower, and Instant moves it almost
@@ -387,7 +391,9 @@ Your pictures are saved as PNG files in a `screenshots` folder, in the
 same folder as your saves. [Where that is](PORTABLE_MODE.md#where-your-saves-are).
 
 You can change how fast the camera moves, or swap up and down when you look
-around. Close the game, open `config.toml` (it is next to your saves, [where
+around with the right stick or the mouse. Photo mode has its own setting
+for this; **Invert camera up/down** in the Options does not change photo
+mode. Close the game, open `config.toml` (it is next to your saves, [where
 that is](PORTABLE_MODE.md#where-your-saves-are)) in a text editor, and find
 the `[photo]` part. For example, this line makes the camera move half as
 fast:
@@ -428,6 +434,8 @@ pictures:
 - **Start and Select** are at the top in the middle.
 - **The look pad** is the rest of the upper right part of the screen.
   Slide a finger there to look around, as you would with the right stick.
+  **Invert camera left/right** and **up/down** in **Options > Controls**
+  turn it the other way too.
 - **L3 and R3** are only there while an option uses them. **L3** appears
   in the lower left corner, beside the stick, while **Look at Yorda** is on
   Hold or Toggle. **R3** appears above Square, on the look pad, while

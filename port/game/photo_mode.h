@@ -165,7 +165,8 @@ unsigned int ico_photo_back_button(void);
    and rises), each with its stick's limit on the pitch, the
    step kept within ico_photo_update's per-tick turn. The photo screen
    (port/ui/photo_ui.c) calls it before ico_photo_update with the motion
-   the window captured, mirror and the mouse's invert already applied.
+   the window captured, mirror and [photo] invert_y (ico_photo_invert_y)
+   already applied.
    Nothing while inactive. */
 void ico_photo_mouse_look(float yawDeg, float pitchDeg);
 /* The ticks a second ico_photo_update assumes (25: PAL's frame step 2). */
@@ -213,6 +214,11 @@ int ico_photo_hide_ui(void);
 #define ICO_PHOTO_FILM_DEJA 5
 #define ICO_PHOTO_FILM_MODES 6
 int ico_photo_film(void);
+/* [photo] invert_y as photo mode read it at enter (1 on): the looking
+   stick's and the mouse's up and down swapped in photo mode. Invert camera
+   up/down ([input] camera_invert_y) never reaches photo mode, so the two
+   never stack (port/ui/photo_ui.c). */
+int ico_photo_invert_y(void);
 /* 1 while photo mode is active with ICO_PHOTO_FILM_DEJA, else 0 */
 int ico_photo_deja(void);
 float ico_photo_stick_speed(void);

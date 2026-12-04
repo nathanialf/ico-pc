@@ -249,7 +249,7 @@ static void checkTitleRows(const Expect *e)
           ui_settings_value_text(UI_OPT_YORDA_LOOK));
     /* Controls > Invert camera left/right and up/down on every disc, Off */
     for (int k = 0; k < 2; k++) {
-        const UiSettingsOpt o = k ? UI_OPT_PAD_INVERT_Y : UI_OPT_PAD_INVERT_X;
+        const UiSettingsOpt o = k ? UI_OPT_CAMERA_INVERT_Y : UI_OPT_CAMERA_INVERT_X;
         CHECK(ui_settings_opt_shown(o) && ui_settings_row_of(UI_PAGE_CONTROLS, o) >= 0 &&
                   strcmp(ui_settings_value_text(o), "Off") == 0,
               "%s title: Invert camera row %d on Controls, %s", e->slug, k,

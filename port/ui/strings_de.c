@@ -589,7 +589,6 @@ const char *const ui_strings_de[UI_STR_COUNT] = {
     [UI_STR_QUIT_GAME] = "Spiel beenden",
     [UI_STR_QUIT_GAME_CONFIRM] = "Spiel beenden?",
     /* Controls > the mouse camera rows */
-    [UI_STR_OPT_MOUSE_INVERT] = "Maus: oben/unten umkehren",
     [UI_STR_OPT_MOUSE_SPEED] = "Mauskamera-Tempo",
     [UI_STR_OPT_MOUSE_RANGE] = "Mauskamera-Bereich",
     [UI_STR_OPT_MOUSE_RETURN] = "Kamera schwenkt zurück",
@@ -948,8 +947,8 @@ const char *const ui_strings_de[UI_STR_COUNT] = {
     [UI_STR_REMAP_PLAYER_NOTE] = "Links oder rechts: Icos Steuerung oder Yordas Tasten",
     [UI_STR_REMAP_WALK] = "Gehen",
     [UI_STR_REMAP_PRESS_KEY] = "Taste für Yorda drücken …",
-    [UI_STR_OPT_PAD_INVERT_X] = "Kamera: links/rechts umkehren",
-    [UI_STR_OPT_PAD_INVERT_Y] = "Kamera: oben/unten umkehren",
-    [UI_STR_PAD_INVERT_NOTE] =
-        "Der rechte Stick des Controllers dreht die Kamera andersherum. Menüs und der Fotomodus bleiben, wie sie sind.",
+    [UI_STR_OPT_CAMERA_INVERT_X] = "Kamera: links/rechts umkehren",
+    [UI_STR_OPT_CAMERA_INVERT_Y] = "Kamera: oben/unten umkehren",
+    [UI_STR_CAMERA_INVERT_NOTE] =
+        "Dreht die Kamera andersherum, mit Controller, Touchscreen, Maus und Tasten gleich. Menüs und der Fotomodus bleiben, wie sie sind.",
 };
