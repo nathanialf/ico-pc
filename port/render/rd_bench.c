@@ -54,6 +54,7 @@
 #include "rd_vu_early.h"     /* their early twins (RD_BENCH_S_VU_EARLY) */
 #include "rd_snap_tile.h"    /* the composites over the live tiles (RD_BENCH_S_SNAP_TILE) */
 #include "rd_aura_alpha.h"   /* the aura's AURA_WORK into WORK0 (RD_BENCH_S_AURA_ALPHA) */
+#include "rd_aura_lerp.h"    /* the moved paste's own entry (RD_BENCH_S_AC_LEAN) */
 #include "rd_vu_early.h"     /* their early twins (RD_BENCH_S_VU_EARLY) */
 #include "rd_snap_tile.h"    /* the composites over the live tiles (RD_BENCH_S_SNAP_TILE) */
 #include "rd_zero_cut.h"     /* lists 4-6's zero work (RD_BENCH_S_ZERO_CUT) */
@@ -346,7 +347,7 @@ uint32_t rd_bench_mask(RdFrame *f, RdCmd *const orig[RD_LIST_COUNT],
 #define PC_FIRST RD_BENCH_S_PC_MB_NO_DRAW
 #define PC_LAST RD_BENCH_S_PC_SOFT_ONE_TAP
 #define AC_FIRST RD_BENCH_S_AC_SPLIT /* rd_aura_cost.h's modes, in its order */
-#define AC_LAST RD_BENCH_S_AC_NO_DEPTH
+#define AC_LAST RD_BENCH_S_AC_LEAN
 
 /* what each switch was before the bench changed it (taken at its first
    change, given back by rd_bench_switches_restore) */
@@ -650,6 +651,7 @@ static void switchesRestore(void)
     }
     if (s_sw.set[RD_BENCH_S_AURA_MOVE]) {
         rd__aura_move_force(-1);
+        rd__aura_lerp_force(-1);
     }
     if (s_sw.set[RD_BENCH_S_SOFT_FOLD]) {
         rd__soft_fold_force(-1);
@@ -686,6 +688,7 @@ static void switchesRestore(void)
             rd__aura_cost_force(RD_AC_NONE); /* the aura's split's mode off */
             if (sw != RD_BENCH_S_AC_L11_JOIN) {
                 rd__aura_move_force(-1);
+                rd__aura_lerp_force(-1);
             }
         }
     }
@@ -1071,6 +1074,7 @@ static void switchSetHere(int sw)
         break;
     case RD_BENCH_S_AURA_MOVE:
         rd__aura_move_force(rd__aura_move_on() ? 0 : 1);
+        rd__aura_lerp_force(0); /* the moved paste by fx_frame_ps, as rc5 priced it */
         break;
     case RD_BENCH_S_SOFT_FOLD:
         rd__soft_fold_force(rd__soft_fold_on() ? 0 : 1);
@@ -1099,8 +1103,14 @@ static void switchSetHere(int sw)
     case RD_BENCH_S_AC_UNTEXTURED:
     case RD_BENCH_S_AC_DUMMY_TEX:
     case RD_BENCH_S_AC_NO_DEPTH:
+    case RD_BENCH_S_AC_NEAREST:
+    case RD_BENCH_S_AC_NOLOAD:
+    case RD_BENCH_S_AC_LEAN:
         rd__aura_move_force(1);                           /* the move, behind its self-test */
         rd__aura_cost_force(sw - AC_FIRST + RD_AC_SPLIT); /* rd_aura_cost.h's order */
+        /* the moved paste by fx_frame_ps but in its own entry's row
+           (rd_aura_lerp.c), so each row prices the draw rc5 priced */
+        rd__aura_lerp_force(sw == RD_BENCH_S_AC_LEAN ? 1 : 0);
         break;
     case RD_BENCH_S_AC_L11_JOIN:
         rd__aura_cost_force(RD_AC_L11_JOIN);
@@ -2118,6 +2128,24 @@ int rd_bench_candidates(const RdBenchFrame *b, RdBenchVariant *out, int max)
         cand(out, max, &n,
              "the aura at the shadow break, its paste without a depth (priced where it had one)",
              RD_BENCH_S_AC_NO_DEPTH, 0);
+        /* fx_frame_ps's textured path taken apart (rc5: +34 to +40 ms reading FEED128, +33
+         * to +38 a 1x1 texture, +8 to +11 none): one load not four, the addresses with no
+         * load, and the paste by its own entry (exact against the move; offered where
+         * its self-test passed) */
+        cand(out, max, &n,
+             "the aura at the shadow break, its paste at the nearest texel (one load, priced: the "
+             "picture changes)",
+             RD_BENCH_S_AC_NEAREST, 0);
+        cand(out, max, &n,
+             "the aura at the shadow break, its paste's addresses without its loads "
+             "(fx_frame_noload_ps, priced)",
+             RD_BENCH_S_AC_NOLOAD, 0);
+        if (rd__aura_lerp_test_state(NULL) == 1) {
+            cand(out, max, &n,
+                 "the aura at the shadow break, its paste by fx_aura_lerp_ps (its own entry, not "
+                 "fx_frame_ps)",
+                 RD_BENCH_S_AC_LEAN, 0);
+        }
     }
     /* bounds (priced: the picture changes, never a default): the aura's
      * commands not drawn, the fog's (the title's whole-picture fog where the

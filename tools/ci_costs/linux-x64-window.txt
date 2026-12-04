@@ -373,6 +373,9 @@ rd_aura_alpha_ab 301.42  # estimate: rd_aura_rows_ab x 0.75 (3 fixtures against 
 rd_aura_alpha_sabotage 301.42  # estimate: rd_aura_rows_ab x 0.75 (AURA9, never run)
 rd_aura_box_ab 803.78  # estimate: 409.1 s local (merge-wt_FIX-P4d2-20261116T031841Z.lvp.log) x 1.96
 rd_aura_cost_ab 784.00  # estimate: 400 s local (PASS40, never run: two --bench 1 --bench-candidates runs as rd_post_cost_ab's, at 3040x1440 with the aura's and list 11's split rows) x 1.96
+rd_aura_lerp 0.05  # estimate: CUTS12, never run here: a few hundred thousand texels of the two paths in C
+rd_aura_lerp_ab 200.95  # estimate: rd_aura_alpha_ab x 2/3 (4 fixtures against 3, one setting against two; CUTS12, never run)
+rd_aura_lerp_sabotage 200.95  # estimate: rd_aura_alpha_ab x 2/3 (CUTS12, never run)
 rd_aura_move 5.02
 rd_aura_move_ab 650.90  # estimate: the line before x 4/3 (4 fixtures for 3: fx-adreno added; not run here)
 rd_aura_move_sabotage 592.19  # estimate: rd_mblur_pass_sabotage x 4/3 (4 fixtures at the Pixel 4 XL setting; not run here)

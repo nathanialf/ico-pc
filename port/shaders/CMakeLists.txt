@@ -933,6 +933,15 @@ ico_add_shader(snap_tile_comp_ps sprite_straight.hlsl sprite_straight_ps fragmen
 # alone, no loop; the same bytes as fx_frame_ps's premultiplied add there;
 # port/render/rd_aura_alpha.c, behind its start-up self-test), on every backend
 ico_add_shader(fx_aura_alpha_ps aura_alpha.hlsl fx_aura_alpha_ps fragment)
+# the aura's moved paste (FEED128 over SCENE in its open pass by the As blend) by its own entry
+# (aura_lerp.hlsl over fx_sprite.hlsl's functions, behind fx_rect_vs: the GS bilinear's four loads,
+# MODULATE with TCC and the As factor, no loop; the same bytes as fx_frame_ps's FXF_AS_FACTOR
+# form; port/render/rd_aura_lerp.c, behind its start-up self-test), on every backend; and the rc
+# bench's fx_frame_ps with no texture read (ICO_FX_NOLOAD: the addresses computed, the texel 0;
+# port/render/rd_aura_cost.h RD_AC_NOLOAD, made at its row's first draw)
+ico_add_shader(fx_aura_lerp_ps aura_lerp.hlsl fx_aura_lerp_ps fragment)
+ico_add_shader(fx_frame_noload_ps fx_sprite.hlsl fx_sprite_ps fragment DEFINES ICO_FX_FRAME=1
+               ICO_FX_NOLOAD=1)
 
 # the table of every entry above, the fences included (ico_shaders_library reads
 # the manifest where it is called: it must come after every ico_add_shader)

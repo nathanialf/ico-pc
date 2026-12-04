@@ -92,6 +92,7 @@
 #include "rd_mblur_pass.h" /* the motion blur by the constant blend in the open pass */
 #include "rd_aura_move.h"  /* the aura's paste by the As blend in the open pass */
 #include "rd_aura_cost.h"  /* the rc bench's splits of the move's paste */
+#include "rd_aura_lerp.h"  /* the moved paste by its own entry */
 #include "rd_mask_spec.h"
 #include "rd_mblur_local.h"
 #include "rd_glow_straight.h" /* the paste, the mask, the constant fold over their inside */
@@ -513,6 +514,18 @@ static bool fxDraw(Replay *r, const RdFxDraw *x, const RdPipeKeyInt *key, uint32
          * its gate takes the DrawCB (rd_mblur_local.c: fx_local_ps's motion
          * blur alone, the same bytes) */
         pipe = rd__mblur_local_pipe(&cb, x->c->b[0], key, pipe, &specKey, &drawKey);
+    } else if (kind == FX_ALERP) {
+        /* the aura's moved paste through fx_aura_lerp_ps where its gate takes
+         * the DrawCB (rd_aura_lerp.c: fx_frame_ps's As factor form alone, the
+         * same bytes); else the rc bench's fx_frame_noload_ps row where in
+         * force (rd_aura_cost.h RD_AC_NOLOAD), else fx_frame_ps */
+        if (rd__aura_lerp_pipe(&cb, key, &pipe, &specKey, &drawKey)) {
+            (void)rd__aura_cost_take(RD_AC_LEAN);
+        } else {
+            rd__aura_cost_kept(RD_AC_LEAN, "fx_aura_lerp_ps not taken (its \"aura lerp:\" "
+                                           "line says why)");
+            (void)rd__aura_noload_pipe(key, &pipe, &specKey, &drawKey);
+        }
     }
     rd__set_pipeline(cl, pipe, drawKey);
     if (kind == FX_CLERP) {
@@ -1002,9 +1015,19 @@ static bool fxPlanDraw(Replay *r, const RdFxDraw *x)
             } else if (k.depthFmt == RHI_FMT_UNKNOWN) {
                 rd__aura_cost_kept(RD_AC_NO_DEPTH, "the moved paste has no depth already");
             }
+            uint32_t nearest = 0; /* the rc bench's row: one load, no filter (priced) */
+            if (rd__aura_cost_mode() == RD_AC_NEAREST) {
+                if (g.textured && d->magFilter == RD_FILTER_LINEAR) {
+                    nearest = RD_FXF_LINEAR;
+                    (void)rd__aura_cost_take(RD_AC_NEAREST);
+                } else {
+                    rd__aura_cost_kept(RD_AC_NEAREST, "the moved paste reads its nearest texel "
+                                                      "already");
+                }
+            }
             const bool drew = fxDraw(r, &g, &k, rd__aura_move_flags(),
-                                     RD_FXF_ABE | RD_FXF_DST | RD_FXF_PABE | RD_FXF_FBA, NULL, 0,
-                                     FX_ALERP, NULL, NULL);
+                                     RD_FXF_ABE | RD_FXF_DST | RD_FXF_PABE | RD_FXF_FBA | nearest,
+                                     NULL, 0, FX_ALERP, NULL, NULL);
             rd__aura_move_paste_note(drew, x->tc->tw, x->tc->th);
             if (drew) {
                 return true;

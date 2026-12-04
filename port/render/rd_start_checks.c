@@ -28,6 +28,7 @@
 #include "rd_depth_alone.h"
 #include "rd_snap_tile.h"
 #include "rd_aura_alpha.h"
+#include "rd_aura_lerp.h"
 #include "rd_shadow_rects.h"
 #include "rd_date_area.h"
 #include "rd_sheet_half.h"
@@ -193,6 +194,8 @@ static const CheckEntry kChecks[RD_CHECK_COUNT] = {
                                "the crack fill inside the reduction", false},
     [RD_CHECK_COMP_THREE] = {"comp three", NULL, rd__c3_selftest,
                              "the shadow composites as one draw", false},
+    [RD_CHECK_AURA_LERP] = {"aura lerp", NULL, rd__aura_lerp_selftest,
+                            "the aura's moved paste by its own entry", false},
     [RD_CHECK_SHEET_HALF] = {"sheet half", NULL, rd__sheet_half_selftest,
                              "lists 4-6's sheets at reduced size", false},
 };
@@ -261,6 +264,7 @@ static const ModOwner kModOwners[] = {
     {"vu_early_", RD_CHECK_VU_EARLY},
     {"snap_tile_", RD_CHECK_SNAP_TILE},
     {"fx_aura_alpha_ps", RD_CHECK_AURA_ALPHA},
+    {"fx_aura_lerp_ps", RD_CHECK_AURA_LERP},
 };
 
 /* the units' own pixel entries past the table's count, by RdFsId */
@@ -392,6 +396,7 @@ static const FsOwner kFsOwners[] = {
     {RD_FS_VU_EARLY + 23, RD_CHECK_VU_EARLY, "vu_early_lean_b_fba_ps"},
     {RD_FS_SNAP_TILE_COMP, RD_CHECK_SNAP_TILE, "snap_tile_comp_ps"},
     {RD_FS_AURA_ALPHA, RD_CHECK_AURA_ALPHA, "fx_aura_alpha_ps"},
+    {RD_FS_AURA_LERP, RD_CHECK_AURA_LERP, "fx_aura_lerp_ps"},
     {RD_FS_SPRITE_COMP3, RD_CHECK_COMP_THREE, "sprite_comp3_ps"},
     {RD_FS_SPRITE_COMP3_DATE, RD_CHECK_COMP_THREE, "sprite_comp3_date_ps"},
 };

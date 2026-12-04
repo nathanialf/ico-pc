@@ -1857,10 +1857,11 @@ typedef enum RdFsId {
     RD_FS_ADR_MB_D1S1,   /* adreno_mb_d1s1_ps */
     RD_FS_ADR_MB_FULL,   /* adreno_mb_full_ps */
     RD_FS_ADR_MB_NOLERP, /* adreno_mb_nolerp_ps */
-    /* the shadow composite over the live tiles on DATE's snapshot path, with
-       early fragment tests (rd_snap_tile.h): snap_tile_comp_ps */
+    /* snap_tile_comp_ps (rd_snap_tile.h) */
     RD_FS_SNAP_TILE_COMP,
     RD_FS_AURA_ALPHA,          /* fx_aura_alpha_ps (rd_aura_alpha.h) */
+    RD_FS_AURA_LERP,           /* fx_aura_lerp_ps (rd_aura_lerp.h) */
+    RD_FS_FRAME_NOLOAD,        /* fx_frame_noload_ps (rd_aura_cost.h) */
     RD_FS_SPRITE_REDUCE_CRACK, /* sprite_reduce_crack_ps (rd_crack_reduce.h) */
     RD_FS_SPRITE_COMP3,        /* sprite_comp3_ps (rd_comp_three.h) */
     RD_FS_SPRITE_COMP3_DATE,   /* sprite_comp3_date_ps */

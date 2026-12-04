@@ -300,6 +300,9 @@ enum {
     RD_BENCH_S_AC_UNTEXTURED, /* the moved paste reading no texture */
     RD_BENCH_S_AC_DUMMY_TEX,  /* the moved paste reading a 1 x 1 texture */
     RD_BENCH_S_AC_NO_DEPTH,   /* the moved paste without a depth */
+    RD_BENCH_S_AC_NEAREST,    /* the moved paste at the nearest texel (one load) */
+    RD_BENCH_S_AC_NOLOAD,     /* the moved paste by fx_frame_noload_ps (no texture read) */
+    RD_BENCH_S_AC_LEAN,       /* the moved paste by fx_aura_lerp_ps (exact against the move) */
     /* the cost split's rows (rd_cost_split.h): row k of the frame's plan
        (rd__cost_split_plan) is RD_BENCH_S_CS0 + k; priced, each */
     RD_BENCH_S_CS0,

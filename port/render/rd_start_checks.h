@@ -149,6 +149,9 @@ typedef enum RdCheckId {
                                 sprite_reduce_ps's after, its own textures */
     RD_CHECK_COMP_THREE,     /* the shadow composites as one draw (rd_comp_three.c): a
                                 frame on SCENE replayed both ways, within 2 levels */
+    RD_CHECK_AURA_LERP,      /* the aura's moved paste by its own entry (rd_aura_lerp.c): the
+                                move's check's after (it runs where that passed), its own
+                                textures */
     RD_CHECK_COUNT
 } RdCheckId;
 

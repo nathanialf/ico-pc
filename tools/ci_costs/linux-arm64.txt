@@ -373,6 +373,9 @@ rd_aura_alpha_ab 260.70  # estimate: 154.03 x 1.69, the growth of this suite's r
 rd_aura_alpha_sabotage 260.70  # estimate: 154.03 x 1.69, the growth of this suite's rd_replay_tool tests measured in CI run 46977865974 (2026-12-02, baf676dc3) (not reached there)
 rd_aura_box_ab 1073.58  # estimate: 410.74 x 2.61, the growth of this suite's rd_replay_tool tests measured in CI run 46977865974 (2026-12-02, baf676dc3) (not reached there)
 rd_aura_cost_ab 616.07  # estimate: 364.00 x 1.69, the growth of this suite's rd_replay_tool tests measured in CI run 46977865974 (2026-12-02, baf676dc3) (not reached there)
+rd_aura_lerp 0.05  # estimate: CUTS12, never run here: a few hundred thousand texels of the two paths in C
+rd_aura_lerp_ab 173.80  # estimate: rd_aura_alpha_ab x 2/3 (4 fixtures against 3, one setting against two; CUTS12, never run)
+rd_aura_lerp_sabotage 173.80  # estimate: rd_aura_alpha_ab x 2/3 (CUTS12, never run)
 rd_aura_move 2.45
 rd_aura_move_ab 314.96
 rd_aura_move_sabotage 562.71  # estimate: 332.47 x 1.69, the growth of this suite's rd_replay_tool tests measured in CI run 46977865974 (2026-12-02, baf676dc3) (not reached there)

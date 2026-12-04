@@ -639,6 +639,7 @@
 #include "rd_aa0_rows.h"         /* --stats: the softening's AA0 in two steps */
 #include "rd_aura_rows.h"        /* --stats: the aura's rows at fixed taps */
 #include "rd_aura_alpha.h"       /* --stats, its self-test: the aura's alpha at fixed taps */
+#include "rd_aura_lerp.h"        /* --stats, its self-test: the moved paste's own entry */
 #include "rd_menu_lean.h"        /* --stats: the pause menu's textured draws' entries */
 #include "rd_count_straight.h"   /* --stats: the shadow count by a fixed window */
 #include "rd_post_lean.h"        /* --stats: the paste's and the motion blur's lean entries */
@@ -3032,6 +3033,9 @@ int main(int argc, char **argv)
          * (rd_aura_move.c: the game runs it with rd_fog_selftest) */
         if (getenv("ICO_RD_AURA_MOVE") != NULL) {
             (void)rd__aura_move_selftest();
+            /* the moved paste's own entry (rd_aura_lerp.c: run where the
+             * move's passed, as the game runs it after the move's) */
+            (void)rd__aura_lerp_selftest();
         }
         /* the softening's AA0 by bilinear pairs where ICO_RD_AA0_PAIRS asks
          * (rd_aa0_pairs.c: the game runs it with rd_fog_selftest) */
@@ -4080,6 +4084,8 @@ int main(int argc, char **argv)
             rd__aura_rows_text(ct, sizeof(ct)); /* rd_aura_rows.c */
             printf("%s: stats: %s\n", dump, ct);
             rd__aura_alpha_text(ct, sizeof(ct)); /* rd_aura_alpha.c */
+            printf("%s: stats: %s\n", dump, ct);
+            rd__aura_lerp_text(ct, sizeof(ct)); /* rd_aura_lerp.c */
             printf("%s: stats: %s\n", dump, ct);
             rd__mlean_text(ct, sizeof(ct)); /* rd_menu_lean.c */
             printf("%s: stats: %s\n", dump, ct);

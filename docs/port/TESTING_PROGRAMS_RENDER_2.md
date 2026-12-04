@@ -1912,8 +1912,8 @@ tests, from `rd_store_plan_test.c` to `rd_glow_light_ab.cmake`. The entries read
   menu frame with list 11; a listed fixture that is absent FAILS) at the Pixel 4 XL's setting
   without the local read (`ICO_VK_FAKE_LIMITS=moltenvk ICO_VK_FAKE_NO_DST=1`, the move's
   self-test run by `ICO_RD_AURA_MOVE=1`, the paste's split by `ICO_RD_AURA_PASTE=band`): every
-  variant ran (the path ran: `bench_variants`), on a frame with the aura the move's seven rows
-  (`rd_aura_cost.h`) each offered with its `aura cost:` line (the unblended row's and the four
+  variant ran (the path ran: `bench_variants`), on a frame with the aura the move's rows
+  (`rd_aura_cost.h`; `fx_aura_lerp_ps`'s where its self-test passed) each offered with its `aura cost:` line (the unblended row's and the four
   splits' a change, the split's and the GS taps' a change or why not) and the aura's bound row,
   on a frame with list 11 its knock-out row and its join row offered (whether the join took a
   draw reported, not required), and the picture after the bench the one before it. No device:
