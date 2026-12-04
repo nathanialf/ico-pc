@@ -147,6 +147,26 @@ unsigned long ico_input_stick_as_pushed_count(void);
    Free movement is on (the right stick's up and down move Ico)". */
 unsigned long ico_input_free_move_unturned(void);
 
+/* Port 0's camera stick as the game's last read of the pad (scePadRead) was
+   given it, for a release candidate's remote status (the direction a touch
+   drag or a stick gave, asserted without judging pictures) and the tests.
+   from: 0 no frame (no read yet, or no pad in the port at the last read), 1
+   the live pad, 2 a pad script. rx, ry: the frame's right stick bytes, Invert
+   camera X / Y and Mirror mode applied (what the game's camera turns by);
+   pushedRx, pushedRy: the same stick before both, as it was pushed (the
+   merged pad's stick quantised with the frame's stick fix; a script's bytes
+   as written, which neither touches). turned: the axes Invert turned (1 x,
+   2 y); mirror: Mirror negated x; reads: port 0's reads so far. */
+typedef struct IcoCameraGiven {
+    int from;
+    unsigned char rx, ry, pushedRx, pushedRy;
+    unsigned int turned;
+    int mirror;
+    unsigned long reads;
+} IcoCameraGiven;
+
+void ico_input_camera_given(IcoCameraGiven *out);
+
 /* Rumble. act = the 6 bytes scePadSetActDirect gets, align = the bytes
    scePadSetActAlign set (align[i] = the actuator data byte i drives: 0 the
    small motor, on/off; 1 the large motor, 0..255; 0xFF none). high_freq is

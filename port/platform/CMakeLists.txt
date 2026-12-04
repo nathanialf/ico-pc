@@ -885,6 +885,8 @@ endif()
 add_executable(remote_cmd_test test/remote_cmd_test.c remote_cmd.c bench_rows.c bench_held.c)
 target_compile_options(remote_cmd_test PRIVATE ${ICO_SEMANTIC_OPTIONS} ${ICO_PORT_WARNINGS})
 target_include_directories(remote_cmd_test PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
+# docs/port/ANDROID_REMOTE.md read for every verb, frame kind and control
+target_compile_definitions(remote_cmd_test PRIVATE ICO_SOURCE_DIR="${CMAKE_SOURCE_DIR}")
 if(ICO_RUN_TESTS)
     add_test(NAME remote_cmd COMMAND remote_cmd_test)
 endif()

@@ -64,6 +64,13 @@ done at the next read.  The cases:
   - sequence: two steps, each its own start with its rows, the index and one
     summary with each step's numbers; a malformed step refused; a GPU fault
     at the first step ends it with the game quit;
+  - touch-look: the four drags of the look pad in order, each result's
+    camera stick read and checked against Invert camera X / Y and Mirror
+    (six combinations), the rows written; a stick not turned fails; touch
+    controls taking no touch fail before anything is sent; --drag-ticks 0
+    refused;
+  - the verbs: the tool's list is remote_cmd.c's, each with a row in
+    ANDROID_REMOTE.md's commands; cmd refuses another before adb is called;
   - release-check: a release's APK installed, the two command files left
     before the start, the keys from the log's lines (a wrong confirm at the
     menu with Continue backed out of, New Game alone), the logs read by
@@ -143,6 +150,7 @@ def status_text(g):
              "bench_list=%s" % ("play3@3#5130:held" if g.get("control") else ""),
              "load_tick=%d" % g["load_tick"], "ready=1", "path.remote=on",
              "held_mode=%s" % g.get("held_mode", "off"), "held_at=%s" % g.get("held_at", ""),
+             "touch=%s" % g.get("touch", "fingers:0 remote:0 shown:1 acts:1 editor:0 holds:none"),
              "end=1"]
     return "\n".join(lines) + "\n"
 
@@ -194,6 +202,22 @@ def game_take(g, line):
         # the held frames written: their index and files (made by the test)
         st["files"].update(g.get("held_files", {}))
         g["held_at"] = g.get("held_at_after", "")
+    elif verb == "drag":
+        # the look pad dragged by DX,DY of its radius: pushed full that way,
+        # given turned by Invert and Mirror as the pad host does (or not at
+        # all: "broken"), the result's words as window_remote.c writes them
+        dx, dy = [float(v) for v in rest[1].split(":", 1)[1].split(",")]
+        px = 255 if dx > 0 else 0 if dx < 0 else 128
+        py = 255 if dy > 0 else 0 if dy < 0 else 128
+        inv, mir = g.get("invert", "none"), g.get("mirror", False)
+        gx = 255 - px if (("x" in inv) != mir) and px != 128 and not g.get("broken") else px
+        gy = 255 - py if "y" in inv and py != 128 and not g.get("broken") else py
+        g["reads"] = g.get("reads", 0) + int(rest[2]) + int(rest[3])
+        g["result"] = ("before the lift camera stick %d,%d (pushed %d,%d, live, Invert %s, "
+                       "Mirror %s, read %d); touch holds look; dragged look (2468,869 px) to "
+                       "%s (2600,869 px) over %s ticks, held %s, lifted at %d"
+                       % (gx, gy, px, py, inv, "on" if mir else "off", g["reads"], rest[1],
+                          rest[2], rest[3], g["tick"]))
     if verb == "bench-run" and g.get("cur"):
         # frames-bench: the frame's rows added to the process's one CSV (the
         # header once a process), its holds line to the log
@@ -1574,6 +1598,87 @@ def case_release(root):
        "the region tables read: %s" % sorted(t))
 
 
+def case_touch_look(root):
+    """touch-look: four drags in order, each stick read from the result and
+    checked against Invert and Mirror; a game whose stick is not turned
+    fails; touch controls that take no touch fail before anything is sent"""
+    out = os.path.join(root, "runs-touch")
+    for inv, mir in (("none", False), ("x", False), ("none", True), ("x", True), ("y", False),
+                     ("x+y", True)):
+        f = Fake(root, {"game": game(invert=inv, mirror=mir),
+                        "connect_10.0.0.5:5555": "connected to 10.0.0.5:5555"})
+        buf = io.StringIO()
+        label = "touch-%s-%d" % (inv.replace("+", ""), mir)
+        with redirect_stdout(buf):
+            rc = pr.main(["--device", "10.0.0.5:5555", "--out", out, "--tick", "0.01", "run",
+                          "touch-look", "--label", label, "--drag-ticks", "20", "--drag-hold",
+                          "5"], adb=f.adb())
+        verbs = f.get()["game"].get("verbs", [])
+        ok(rc == 0, "touch-look Invert %s Mirror %s ran (%d): %s" % (inv, mir, rc, buf.getvalue()))
+        ok(verbs == ["drag look look:1,0 20 5", "drag look look:-1,0 20 5",
+                     "drag look look:0,1 20 5", "drag look look:0,-1 20 5"],
+           "touch-look's drags in order: %s" % verbs)
+        ok("each stick as expected" in buf.getvalue(), "touch-look's summary: %s" % buf.getvalue())
+        with open(os.path.join(out, label, "touch-look.txt")) as fh:
+            rows = fh.read().splitlines()
+        ok(len(rows) == 5 and rows[0].startswith("way\t") and
+           all(r.endswith("\tok") for r in rows[1:]), "touch-look.txt: %s" % rows)
+        right = rows[1].split("\t")
+        want_x = 0 if ("x" in inv) != mir else 255
+        ok(right[0] == "right" and right[1] == "pushed 255,128" and
+           right[2] == "given %d,128" % want_x, "the right drag's row: %s" % right)
+    # the stick not turned by Invert: WRONG, failed
+    f = Fake(root, {"game": game(invert="x", broken=True),
+                    "connect_10.0.0.5:5555": "connected to 10.0.0.5:5555"})
+    buf = io.StringIO()
+    with redirect_stdout(buf):
+        rc = pr.main(["--device", "10.0.0.5:5555", "--out", out, "--tick", "0.01", "run",
+                      "touch-look", "--label", "touch-broken"], adb=f.adb())
+    ok(rc == 1 and "not as expected for right, left" in buf.getvalue(),
+       "an unturned stick fails (%d): %s" % (rc, buf.getvalue()))
+    # no touch taken: nothing sent
+    f = Fake(root, {"game": game(touch="fingers:0 remote:0 shown:0 acts:0 editor:0 holds:none"),
+                    "connect_10.0.0.5:5555": "connected to 10.0.0.5:5555"})
+    buf = io.StringIO()
+    with redirect_stdout(buf):
+        rc = pr.main(["--device", "10.0.0.5:5555", "--out", out, "--tick", "0.01", "run",
+                      "touch-look", "--label", "touch-off"], adb=f.adb())
+    ok(rc == 1 and "take no touch" in buf.getvalue() and
+       not [v for v in f.get()["game"].get("verbs", []) if v.startswith("drag")],
+       "touch-look with no touch taken: no drag (%d): %s" % (rc, buf.getvalue()))
+    ok(pr.main(["--device", "10.0.0.5:5555", "run", "touch-look", "--label", "x",
+                "--drag-ticks", "0"], adb=f.adb()) == 2, "--drag-ticks 0 refused")
+    # stick_read and stick_expect alone
+    r = pr.stick_read("camera stick 0,128 (pushed 255,128, live, Invert x, Mirror off, read 42); "
+                      "touch holds look+r2; finger 1 moved at look:1,0 (2600,869 px)")
+    ok(r == {"given": (0, 128), "pushed": (255, 128), "source": "live", "invert": "x",
+             "mirror": False, "reads": 42, "holds": "look+r2"}, "stick_read: %s" % r)
+    ok(pr.stick_read("finger 1 down") is None, "no stick words: None")
+    ok(pr.stick_expect((255, 0), "x+y", True) == (255, 255), "x twice turned back, y once")
+    ok(pr.stick_expect((0, 128), "x+y", False) == (255, 128), "the centre stays the centre")
+
+
+def case_verbs(root):
+    """the tool's verbs are the game's (port/platform/remote_cmd.c k_verbs), each
+    with a row in docs/port/ANDROID_REMOTE.md's commands; cmd refuses another
+    before adb is called"""
+    top = os.path.dirname(os.path.dirname(HERE))
+    with open(os.path.join(top, "port", "platform", "remote_cmd.c")) as fh:
+        src = fh.read()
+    m = re.search(r"k_verbs\[ICO_RV_COUNT\] = \{(.*?)\};", src, re.S)
+    verbs = re.findall(r'"([^"]+)"', m.group(1)) if m else []
+    ok(verbs[:1] == ["?"] and sorted(verbs[1:]) == sorted(pr.REMOTE_VERBS),
+       "REMOTE_VERBS are remote_cmd.c's: %s" % sorted(set(verbs[1:]) ^ set(pr.REMOTE_VERBS)))
+    with open(os.path.join(top, "docs", "port", "ANDROID_REMOTE.md")) as fh:
+        doc = fh.read()
+    table = doc.split("\n## The commands\n", 1)[-1].split("\n## ", 1)[0]
+    for v in pr.REMOTE_VERBS:
+        ok("| `%s" % v in table or " / `%s" % v in table, "the doc's commands name %s" % v)
+    f = Fake(root, {"connect_10.0.0.5:5555": "connected to 10.0.0.5:5555"})
+    ok(pr.main(["--device", "10.0.0.5:5555", "cmd", "jump"], adb=f.adb()) == 2 and
+       not f.get().get("calls"), "cmd jump refused before adb")
+
+
 def main():
     root = tempfile.mkdtemp(prefix="phone_run_test-", dir=os.getcwd())
     try:
@@ -1591,6 +1696,8 @@ def main():
         case_settings(root)
         case_sequence(root)
         case_release(root)
+        case_touch_look(root)
+        case_verbs(root)
     finally:
         shutil.rmtree(root, ignore_errors=True)
     print("phone_run_test: %s" % ("ok" if not fails else "%d failures" % len(fails)))

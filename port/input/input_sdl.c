@@ -33,6 +33,9 @@
 #include "touch.h"
 #include "touch_eaten.h"
 #include "touch_edit.h"
+#if defined(ICO_RC_TOOLS) && ICO_RC_TOOLS && defined(__ANDROID__)
+#include "remote_touch.h" /* the remote's fingers (ico_remote_finger_is) */
+#endif
 #ifdef __ANDROID__
 #include "android/host_android.h" /* port/platform/android: the phone vibrator */
 #else
@@ -628,7 +631,7 @@ static int confirm_ctl(void)
 
 /* Returns 1 when this event is a finger the row tap took from a Hidden
    control (touch_finger then keeps it from the controls). */
-static int touch_menu_tap(const SDL_Event *e, int kind)
+static int touch_menu_tap(uint64_t id, float fx, float fy, int kind)
 {
 #if defined(__ANDROID__) || defined(ICO_IOS)
     const int phone = 1;
@@ -636,7 +639,6 @@ static int touch_menu_tap(const SDL_Event *e, int kind)
     const int phone = 0;
 #endif
     static int s_tapLogged;
-    const uint64_t id = (uint64_t)e->tfinger.fingerID;
     const int mode = ico_touch_effective_mode(s_bind.touch_mode, s_raw.gamepads, phone);
     /* the row's finger (its lift or cancel lets it go); a DOWN of its id
        is a new finger */
@@ -660,8 +662,8 @@ static int touch_menu_tap(const SDL_Event *e, int kind)
         }
         {
             static int s_coverLogged;
-            const float px = e->tfinger.x * (float)s_touchLayout.outW;
-            const float py = e->tfinger.y * (float)s_touchLayout.outH;
+            const float px = fx * (float)s_touchLayout.outW;
+            const float py = fy * (float)s_touchLayout.outH;
             int ctl = -1, layout = -1, row = -1;
             const int cover = ico_touch_menu_tap_cover(&s_touchLayout, px, py, confirm_ctl(), &ctl);
 
@@ -669,7 +671,7 @@ static int touch_menu_tap(const SDL_Event *e, int kind)
                 /* a control lies under the finger: a drawn one wins; a
                    Hidden one (not drawn) gives way to a menu row under the
                    finger, and then the finger is the row's alone */
-                const int onRow = ico_pointer_row_at(e->tfinger.x, e->tfinger.y, &layout, &row);
+                const int onRow = ico_pointer_row_at(fx, fy, &layout, &row);
 
                 if (onRow && (++s_coverLogged <= 8 || s_coverLogged % 100 == 0)) {
                     fprintf(stderr,
@@ -693,7 +695,7 @@ static int touch_menu_tap(const SDL_Event *e, int kind)
         }
         s_tapFinger = id;
         s_tapDown = 1;
-        ico_pointer_move(e->tfinger.x, e->tfinger.y);
+        ico_pointer_move(fx, fy);
         ico_pointer_button(1);
     } else if (s_tapDown &&
                (kind == ICO_TOUCH_CANCEL || (kind == ICO_TOUCH_UP && id == s_tapFinger))) {
@@ -705,26 +707,65 @@ static int touch_menu_tap(const SDL_Event *e, int kind)
     return kind == ICO_TOUCH_DOWN ? s_eat.on && s_eat.finger == id : eaten;
 }
 
-static void touch_finger(const SDL_Event *e, int kind)
+/* a direct touch screen's finger (and an rc build's remote's,
+   ico_input_sdl_remote_finger): the layout editor, the menus' taps, the
+   mapper; x, y 0..1 of the window, ns SDL's time */
+static void touch_finger_at(uint64_t id, float x, float y, int kind, uint64_t ns)
 {
-    if (SDL_GetTouchDeviceType(e->tfinger.touchID) != SDL_TOUCH_DEVICE_DIRECT) {
-        return; /* a trackpad's fingers (macOS) are not the overlay's */
-    }
     touch_found("first touch");
     if (kind == ICO_TOUCH_DOWN) {
         ico_input_note_pad_kind(ICO_PAD_KIND_PLAYSTATION, "touch");
     }
     if (s_touchEdit.active) {
-        ico_touch_edit_event(&s_touchEdit, (uint64_t)e->tfinger.fingerID, e->tfinger.x,
-                             e->tfinger.y, kind, e->tfinger.timestamp);
+        ico_touch_edit_event(&s_touchEdit, id, x, y, kind, ns);
         return;
     }
-    if (touch_menu_tap(e, kind)) {
+    if (touch_menu_tap(id, x, y, kind)) {
         return;
     }
-    ico_touch_event(&s_touch, (uint64_t)e->tfinger.fingerID, e->tfinger.x, e->tfinger.y, kind,
+    ico_touch_event(&s_touch, id, x, y, kind, ns);
+}
+
+static void touch_finger(const SDL_Event *e, int kind)
+{
+    if (SDL_GetTouchDeviceType(e->tfinger.touchID) != SDL_TOUCH_DEVICE_DIRECT) {
+        return; /* a trackpad's fingers (macOS) are not the overlay's */
+    }
+    touch_finger_at((uint64_t)e->tfinger.fingerID, e->tfinger.x, e->tfinger.y, kind,
                     e->tfinger.timestamp);
 }
+
+#if defined(ICO_RC_TOOLS) && ICO_RC_TOOLS && defined(__ANDROID__)
+void ico_input_sdl_remote_finger(uint64_t id, float x, float y, int kind)
+{
+    if (s_ready) {
+        touch_finger_at(id, x, y, kind, SDL_GetTicksNS());
+    }
+}
+
+void ico_input_sdl_remote_touch_now(IcoRemoteTouchNow *out)
+{
+    const int mode = ico_touch_effective_mode(s_bind.touch_mode, s_raw.gamepads, 1);
+
+    memset(out, 0, sizeof(*out));
+    out->device = s_touchDevice;
+    out->editing = s_touchEdit.active;
+    out->acts = ico_touch_accepts(mode, s_raw.gamepads);
+    out->shown = s_touchDevice && s_touchSnap.opacity > 0.0f;
+    out->pressed = s_touch.pressed;
+    out->look = s_touch.lookActive;
+    out->stick = s_touch.stickActive;
+    for (int i = 0; i < ICO_TOUCH_FINGERS; i++) {
+        if (s_touch.finger[i].used) {
+            out->fingers++;
+            if (ico_remote_finger_is(s_touch.finger[i].id)) {
+                out->remote++;
+                out->remoteMask |= 1u << (unsigned)(s_touch.finger[i].id & 0xFFu);
+            }
+        }
+    }
+}
+#endif
 
 static void touch_cancel(void)
 {

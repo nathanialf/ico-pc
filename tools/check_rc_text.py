@@ -495,8 +495,8 @@ def selftest():
                   "bench_rows.c", "bench_pic.c", "rd_bench_run.c", "window_live.c", "bench_live.c",
                   "rd_bench_live.c", "rd_bench_why.c", "window_diag179.c", "diag179_plan.c",
                   "window_remote.c", "remote_cmd.c", "remote_status.c", "rd_rc_paths.c",
-                  "window_held.c", "bench_held.c")
-    for rel in ["CMakeLists.txt", "port/platform/CMakeLists.txt"]:
+                  "window_held.c", "bench_held.c", "remote_touch.c")
+    for rel in ["CMakeLists.txt", "port/platform/CMakeLists.txt", "port/input/CMakeLists.txt"]:
         bad = cmake_outside_rc(read(rel), rc_sources)
         ok(bad == [], "%s: the rc tooling's sources outside if(ICO_RC_TOOLS AND ANDROID) at %s"
            % (rel, bad))
@@ -504,7 +504,7 @@ def selftest():
                  "bench_pic.c", "rd_bench_run.c", "window_live.c", "bench_live.c",
                  "rd_bench_live.c", "rd_bench_why.c", "window_remote.c", "remote_cmd.c",
                  "remote_status.c", "rd_rc_paths.c", "diag179_plan.c", "window_held.c",
-                 "bench_held.c"):
+                 "bench_held.c", "remote_touch.c"):
         ok(cmake_outside_rc(read("CMakeLists.txt"), (name,), strict=False) != [],
            "CMakeLists.txt adds %s (inside the rc block)" % name)
     # the remote (window_remote.h): window_bench.c's call of it and the rc
@@ -524,6 +524,19 @@ def selftest():
         ok(seen != [], "%s names window_remote" % rel)
         ok(rc_outside(text, pat, False) == [], "%s: window_remote calls outside #if ICO_RC_TOOLS"
            % rel)
+    # the remote's fingers (port/input/remote_touch.h): input_sdl.c's entry for
+    # them, its touch screen reader and its include of remote_touch.h, and
+    # their declarations in input_sdl.h, inside #if ICO_RC_TOOLS (the source
+    # itself is listed in the rc block above)
+    for rel in ("port/input/input_sdl.c", "port/input/input_sdl.h"):
+        text = read(rel)
+        pat = (r"\bico_input_sdl_remote_\w+|\bIcoRemoteTouchNow\b|remote_touch\.h|"
+               r"\bico_remote_finger")
+        seen = [ln for ln, _ in code_lines(text) if re.search(pat, _)]
+        ok(seen != [], "%s names the remote's fingers" % rel)
+        ok(rc_outside(text, pat, False) == [],
+           "%s: the remote's fingers outside #if ICO_RC_TOOLS at %s" % (rel, rc_outside(text, pat,
+                                                                                     False)))
     # the held frames (window_held.h): its header and source wholly inside
     # #if ICO_RC_TOOLS, and its calls from the bench and the remote
     for rel, pat in [("port/platform/window_held.h", r"\bwindow_held_\w+\s*\("),

@@ -11,7 +11,7 @@ phone (its battery temperature, the app's process, the activity in front,
 the status's sequence) and pulls a run's files.
 
   phone_run.py status [--json]
-  phone_run.py cmd VERB [ARG...] [--no-wait] [--timeout S]
+  phone_run.py cmd VERB [ARG...] [--no-wait] [--timeout S]   (VERB one of REMOTE_VERBS)
   phone_run.py run PLAN --label LABEL [options]
   phone_run.py pull --label LABEL
   phone_run.py set KEY=VALUE [KEY=VALUE...] [--label LABEL]
@@ -97,6 +97,18 @@ the game plays):
   new-game           restart the app and play a new game to the first moment
                      of control, pressing Start through every scene (for
                      saving the start a state is made from)
+  touch-look         no restart: the game as it is (in play, so the camera
+                     turns); the touch controls must take touches (the
+                     status's touch= acts:1); the remote's own finger drags
+                     the look pad right, left, down and up (drag look
+                     look:DX,DY over --drag-ticks, held --drag-hold), and
+                     each drag's result names the camera stick the game was
+                     given before the lift and as it was pushed, with
+                     Invert camera X / Y and Mirror: the stick pushed the
+                     drag's way, the stick given that turned by the two
+                     (each once on x, Invert up/down on y), from the live
+                     pad; <label>/touch-look.txt the four rows; failed
+                     when one is not
   sequence           the --step PLAN[:ROWS] given (again for each step), in
                      order, each its own fresh start (the plan's own) with its
                      own label <label>-<n>-<rows or plan>, --frames shared;
@@ -210,6 +222,17 @@ GPU_FAULT = "run before's GPU driver lines: [1-9]|loss ladder: [1-9]"
 GPU_FAULT_RE = re.compile(GPU_FAULT)
 # bench-run's ROWS (port/platform/bench_rows.h): one word of items joined by + or ,
 ROWS = re.compile(r"^[A-Za-z0-9_'():.-]+([+,][A-Za-z0-9_'():.-]+)*$")
+# the remote's verbs (port/platform/remote_cmd.c k_verbs; the test compares the
+# two): cmd refuses any other before the phone is touched
+REMOTE_VERBS = ("ping", "press", "hold", "release", "stick", "idle", "skip-opening", "title",
+                "play", "skip", "pause", "unpause", "state-load", "state-save", "bench-keep",
+                "bench-file", "bench-run", "bench-stop", "snap", "quit", "new-game",
+                "bench-save", "frame-save", "held-at", "held-worst", "held-save", "finger",
+                "drag")
+# a finger's or a drag's result (window_remote.c stick_words): the camera
+# stick given, as pushed, its source, the axes Invert turned and Mirror
+STICK_WORDS = re.compile(r"camera stick (\d+),(\d+) \(pushed (\d+),(\d+), ([a-z ]+), Invert "
+                         r"(none|x|y|x\+y), Mirror (on|off), read (\d+)\); touch holds ([^;\s]+)")
 
 
 class PhoneError(Exception):
@@ -1057,6 +1080,79 @@ def bench_run_gently(ph, args):
             except PhoneError:
                 pass
         raise
+
+
+def stick_read(text):
+    """a finger's or a drag's result read: {given, pushed, source, invert,
+    mirror, reads, holds}, or None"""
+    m = STICK_WORDS.search(text or "")
+    if m is None:
+        return None
+    return {"given": (int(m.group(1)), int(m.group(2))),
+            "pushed": (int(m.group(3)), int(m.group(4))), "source": m.group(5),
+            "invert": m.group(6), "mirror": m.group(7) == "on", "reads": int(m.group(8)),
+            "holds": m.group(9)}
+
+
+def stick_expect(pushed, invert, mirror):
+    """the stick the game should be given for one pushed: x negated by
+    Invert camera left/right and by Mirror (each once), y by Invert camera
+    up/down (port/input/pad_host.c camera_turn, ico_input_vpad_to_frame); a
+    byte negated is about 255 - b, the centre 128 itself"""
+    def neg(b):
+        return 128 if b == 128 else 255 - b
+    flip_x = ("x" in invert) != mirror
+    flip_y = "y" in invert
+    return (neg(pushed[0]) if flip_x else pushed[0], neg(pushed[1]) if flip_y else pushed[1])
+
+
+# drag look look:DX,DY: the four ways, each the stick's full push (window_remote.c)
+TOUCH_LOOK_WAYS = (("right", 1, 0), ("left", -1, 0), ("down", 0, 1), ("up", 0, -1))
+
+
+def plan_touch_look(ph, args, steps):
+    """the look pad dragged by the remote's own finger the four ways, the
+    camera stick read from each drag's result: no restart, the game as it
+    is; the touch controls must take touches (the status's touch= acts:1)"""
+    st = ph.status() or {}
+    touch = st.get("touch", "")
+    if "acts:1" not in touch:
+        raise PhoneError("failed", "the touch controls take no touch now (touch=%s): Touch "
+                         "controls Off, or a gamepad connected with them on Auto, or a build "
+                         "without the remote's fingers" % (touch or "not in the status"))
+    dest = os.path.join(args.out, args.label)
+    os.makedirs(dest, exist_ok=True)
+    rows, bad = [], []
+    for name, dx, dy in TOUCH_LOOK_WAYS:
+        _, st = ph.cmd(["drag", "look", "look:%d,%d" % (dx, dy), str(args.drag_ticks),
+                        str(args.drag_hold)], timeout=args.helper_timeout)
+        r = stick_read(st.get("cmd_last_result"))
+        if r is None:
+            raise PhoneError("failed", "drag %s: no camera stick in its result: %s"
+                             % (name, st.get("cmd_last_result")))
+        px, py = r["pushed"]
+        pushed_ok = ((dx > 0 and px >= 192) or (dx < 0 and px <= 63) or dx == 0) and \
+                    ((dy > 0 and py >= 192) or (dy < 0 and py <= 63) or dy == 0) and \
+                    (dx != 0 or abs(px - 128) <= 1) and (dy != 0 or abs(py - 128) <= 1)
+        want = stick_expect(r["pushed"], r["invert"], r["mirror"])
+        given_ok = abs(r["given"][0] - want[0]) <= 1 and abs(r["given"][1] - want[1]) <= 1
+        verdict = "ok" if pushed_ok and given_ok and r["source"] == "live" else "WRONG"
+        if verdict != "ok":
+            bad.append(name)
+        rows.append("%s\tpushed %d,%d\tgiven %d,%d\texpected %d,%d\t%s\tInvert %s\tMirror "
+                    "%s\t%s" % (name, px, py, r["given"][0], r["given"][1], want[0], want[1],
+                                 r["source"], r["invert"], "on" if r["mirror"] else "off",
+                                 verdict))
+    path = os.path.join(dest, "touch-look.txt")
+    with open(path, "w") as f:
+        f.write("way\tpushed\tgiven\texpected\tsource\tinvert\tmirror\tverdict\n")
+        f.write("\n".join(rows) + "\n")
+    steps.append("the look pad dragged right, left, down and up: " +
+                 ("each stick as expected" if not bad else "WRONG: " + ", ".join(bad)))
+    if bad:
+        raise PhoneError("failed", "the camera stick not as expected for %s (%s)"
+                         % (", ".join(bad), path))
+    return dest, [path]
 
 
 def plan_new_game(ph, args, steps):
@@ -2541,6 +2637,7 @@ PLANS = {"new-game-through": (plan_new_game_through, None),
          "frames-bench": (plan_frames_bench, None),
          "frames-capture": (plan_frames_capture, None),
          "new-game": (plan_new_game, None),
+         "touch-look": (plan_touch_look, None),
          "sequence": (plan_sequence, None),
          "release-check": (plan_release_check, None)}
 
@@ -2617,6 +2714,10 @@ def main(argv, adb=None):
                    help="--at-from: Main ticks at least between two moments of a stage")
     r.add_argument("--step", action="append", default=[],
                    help="sequence: a step, PLAN or PLAN:ROWS, in order (again for each step)")
+    r.add_argument("--drag-ticks", type=int, default=15,
+                   help="touch-look: the Main ticks each drag moves over (1 to 3600)")
+    r.add_argument("--drag-hold", type=int, default=10,
+                   help="touch-look: the Main ticks each drag holds at its end (0 to 3600)")
     r.add_argument("--watch-seconds", type=float, default=600.0,
                    help="release-check: the new game's scenes played with nothing pressed")
     p = sub.add_parser("pull")
@@ -2633,6 +2734,14 @@ def main(argv, adb=None):
         return 2
     if args.what in ("run", "set", "restore") and not TOKEN.match(args.label):
         print("phone_run: --label holds letters, digits and _.,+- alone", file=sys.stderr)
+        return 2
+    if args.what == "cmd" and args.words[0] not in REMOTE_VERBS:
+        print("phone_run: %r is not a remote verb (%s)" % (args.words[0], ", ".join(REMOTE_VERBS)),
+              file=sys.stderr)
+        return 2
+    if args.what == "run" and args.plan == "touch-look" and not (
+            1 <= args.drag_ticks <= 3600 and 0 <= args.drag_hold <= 3600):
+        print("phone_run: --drag-ticks is 1 to 3600, --drag-hold 0 to 3600", file=sys.stderr)
         return 2
     if args.what == "run" and args.rows and not ROWS.match(args.rows):
         print("phone_run: --rows is one word: letters, digits and _-'():. joined by + or ,",

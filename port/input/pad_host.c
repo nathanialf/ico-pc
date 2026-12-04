@@ -94,6 +94,10 @@ static struct {
 static unsigned long s_asPushedUndone;
 static unsigned long s_freeMoveUnturned; /* frames whose y Free movement took back */
 
+/* ico_input_camera_given: port 0's camera stick of the frame being made
+   (frame_for_port) and of the last one the game's read took (scePadRead) */
+static IcoCameraGiven s_camNext, s_camGiven;
+
 void ico_input_set_live(int on)
 {
     s_live = on != 0;
@@ -324,6 +328,29 @@ unsigned long ico_input_free_move_unturned(void)
     return s_freeMoveUnturned;
 }
 
+void ico_input_camera_given(IcoCameraGiven *out)
+{
+    *out = s_camGiven;
+}
+
+/* port 0's camera stick of frame f: from (1 live, 2 a script), the axes
+   turned, and the stick before the turn and Mirror (v NULL: as in f) */
+static void camera_next(int from, const IcoVirtualPad *v, unsigned int turned, const IcoPadFrame *f)
+{
+    s_camNext.from = from;
+    s_camNext.rx = s_camNext.pushedRx = f->rx;
+    s_camNext.ry = s_camNext.pushedRy = f->ry;
+    s_camNext.turned = turned;
+    s_camNext.mirror = v != NULL && ico_opt_mirror();
+    if (v != NULL && (turned != 0 || s_camNext.mirror)) {
+        IcoPadFrame pf;
+
+        ico_input_vpad_to_frame(v, ico_opt_stick_fix(), 0, &pf);
+        s_camNext.pushedRx = pf.rx;
+        s_camNext.pushedRy = pf.ry;
+    }
+}
+
 void ico_input_frame_for_port(int port, IcoPadFrame *out)
 {
     if (port == 0) {
@@ -331,6 +358,7 @@ void ico_input_frame_for_port(int port, IcoPadFrame *out)
     }
     if (port == 0 && ico_pad_script_active()) {
         ico_pad_script_frame(out);
+        camera_next(2, NULL, 0u, out);
     } else if (port == 1 && ico_pad_script_port1()) {
         /* a replay capsule's second port (pad_script.h) */
         (void)ico_pad_script_port1_at(ico_pad_script_tick(), out);
@@ -342,10 +370,14 @@ void ico_input_frame_for_port(int port, IcoPadFrame *out)
         out->buttons |= s_tap_held[port];
         if (port == 0) {
             note_as_pushed(&s_vpad[0], turned, out);
+            camera_next(1, &s_vpad[0], turned, out);
         }
     } else {
         memset(out, 0, sizeof(*out));
         out->lx = out->ly = out->rx = out->ry = ICO_PAD_STICK_CENTRE;
+        if (port == 0) {
+            camera_next(0, NULL, 0u, out);
+        }
     }
 }
 
@@ -467,6 +499,7 @@ int scePadRead(int port, int slot, void *data)
     if (!connected(port, slot)) {
         if (port == 0) {
             s_asPushed.turned = 0; /* no frame handed out: nothing turned */
+            s_camGiven.from = 0;
         }
         if (d != NULL) {
             memset(d, 0, PAD_READ_SIZE);
@@ -482,6 +515,10 @@ int scePadRead(int port, int slot, void *data)
     ico_input_frame_for_port(port, &f);
     if ((unsigned int)port < ICO_INPUT_PLAYERS) {
         s_reads[port]++;
+    }
+    if (port == 0) {
+        s_camGiven = s_camNext;
+        s_camGiven.reads = s_reads[0];
     }
     if (s_live && !(port == 0 && ico_pad_script_active()) &&
         !(port == 1 && ico_pad_script_port1())) {

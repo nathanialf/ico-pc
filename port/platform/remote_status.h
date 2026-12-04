@@ -67,7 +67,20 @@ typedef struct IcoRemoteStatus {
     char benchList[400];
     char benchEnded[192];
     /* the pad and the commands */
-    int padRemote;    /* the remote holds the pad (pad script), 0 live controls */
+    int padRemote; /* the remote holds the pad (pad script), 0 live controls */
+    /* the touch screen (input_sdl.h IcoRemoteTouchNow): known, the fingers
+       down and the remote's of them, the controls shown and acting, the
+       layout editor open, what the fingers hold ("look+r2", "none") */
+    int touchDevice, touchFingers, touchRemote, touchShown, touchActs, touchEditor;
+    char touchHolds[96];
+    /* port 0's camera stick the game's last read was given (input.h
+       IcoCameraGiven): from 0 none, 1 live, 2 a pad script; the bytes after
+       Invert camera X / Y and Mirror, the same before them, the axes turned
+       (1 x, 2 y), Mirror, the reads */
+    int camFrom;
+    unsigned camRx, camRy, camPushedRx, camPushedRy, camTurned;
+    int camMirror;
+    unsigned long camReads;
     uint32_t cmdSeen; /* the highest id taken from a file */
     int cmdQueued;    /* waiting */
     uint32_t cmdRun;  /* running now (0 none) */
@@ -75,7 +88,7 @@ typedef struct IcoRemoteStatus {
     uint32_t cmdLast; /* the last finished */
     char cmdLastVerb[16];
     char cmdLastState[12]; /* "done", "refused", "failed" */
-    char cmdLastResult[200];
+    char cmdLastResult[320];
     int ready;         /* nothing queued or running and no bench: a command is taken at once */
     char load[96];     /* the last state load: "exact slot 4 at tick T", "checkpoint ...", "" */
     uint32_t loadTick; /* the Main tick the last load ended at (0 none) */
@@ -96,8 +109,9 @@ size_t ico_remote_status_text(const IcoRemoteStatus *s, char *out, size_t cap);
 /* 1 when a and b differ in their state: the stage, the screen, control,
    the pause, the scene, the movie, the bench's state, frame and phase, an rc
    path, the commands' ids and states, ready, the load, the held frames'
-   mode, lists and count; not the counters,
-   the clocks, the rates or the temperatures */
+   mode, lists and count, the touch screen's fingers, controls shown and
+   acting and editor; not the counters, the clocks, the rates, the
+   temperatures, what the fingers hold or the camera stick */
 int ico_remote_status_changed(const IcoRemoteStatus *a, const IcoRemoteStatus *b);
 /* the one-line form for logcat: "seq=N stage=S control=0 ... ready=1" */
 size_t ico_remote_status_line(const IcoRemoteStatus *s, char *out, size_t cap);

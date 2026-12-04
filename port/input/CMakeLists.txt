@@ -144,6 +144,21 @@ if(ICO_RUN_TESTS)
     add_test(NAME touch_scene COMMAND touch_scene_test)
 endif()
 
+# A release candidate's remote's fingers (remote_touch.c, which the program
+# compiles in the root CMakeLists.txt's if(ICO_RC_TOOLS AND ANDROID) block
+# alone; docs/port/ANDROID_REMOTE.md): finger's and drag's places on the touch
+# layout checked against the mapper's own classification, a drag on the look
+# pad read by the game through the pad host (Invert camera X / Y and Mirror,
+# the four combinations), a finger on each button, R2 held while dragging,
+# and the camera stick the game was given (input.h ico_input_camera_given)
+add_executable(remote_touch_test test/remote_touch_test.c remote_touch.c ../platform/remote_cmd.c ../platform/bench_rows.c ../platform/bench_held.c ../platform/host_config.c)
+target_include_directories(remote_touch_test PRIVATE "${ICO_COMPAT_DIR}" "${CMAKE_SOURCE_DIR}/port/platform")
+target_compile_options(remote_touch_test PRIVATE ${ICO_SEMANTIC_OPTIONS} ${ICO_PORT_WARNINGS})
+target_link_libraries(remote_touch_test PRIVATE ico_input)
+if(ICO_RUN_TESTS)
+    add_test(NAME remote_touch COMMAND remote_touch_test)
+endif()
+
 # the mouse camera's speed and range for the hand camera: the step arithmetic
 # and the gating on the mouse's stick driving the camera
 add_executable(mouse_camera_test test/mouse_camera_test.c ../platform/host_config.c)

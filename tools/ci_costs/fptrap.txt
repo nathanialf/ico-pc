@@ -1292,6 +1292,7 @@ region_literals_selftest 0.17
 region_select 0.00
 remote_cmd 0.00
 remote_status 0.00
+remote_touch 0.01  # estimate: by hand (REMOTETOUCH), under 0.1 s local, CPU only: touch layouts, mapper steps and pad reads
 report 0.01
 report_read 0.65
 rhi_adapter_match 0.00

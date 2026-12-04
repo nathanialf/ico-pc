@@ -1291,6 +1291,7 @@ region_literals_selftest 0.19
 region_select 0.02
 remote_cmd 0.01  # estimate: 0.0 s local (AUTOMATE, by hand), CPU only, made-up lines
 remote_status 0.01  # estimate: 0.0 s local (AUTOMATE, by hand), a few small files like share_report
+remote_touch 0.01  # estimate: by hand (REMOTETOUCH), under 0.1 s local, CPU only: touch layouts, mapper steps and pad reads
 report 0.04
 report_read 0.30  # estimate: python over six small fixture reports, 0.26 s here (not run on CI yet)
 rhi_adapter_match 0.01
