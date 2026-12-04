@@ -7,7 +7,9 @@
  * (rd__crack_reduce_cpu_at) on a run of each length and a slit; the
  * self-test's report (rd__crack_reduce_compare, rd__crack_reduce_judge):
  * empty pictures and a reference with no crack refused, a pixel apart named
- * with its place, its case and both of its values.
+ * with its place, its case and both of its values, the pixels over the
+ * levels counted and the largest difference given; a level apart within
+ * the 1:1 case's level (the device's filter against the entry's 256ths).
  *
  * The host A/B: frames built here (the repository's own inputs, no dump) at
  * GS 64 x 48, SCENE at scale s: a clear, two flat triangles sharing a
@@ -467,7 +469,7 @@ static void report(void)
     enum { W = 4, H = 3, P = W * 4 + 8 };
 
     uint8_t want[P * H], got[P * H];
-    char words[240];
+    char words[400];
     memset(want, 0, sizeof(want));
     memset(got, 0, sizeof(got));
     RdCrRun o;
@@ -478,7 +480,7 @@ static void report(void)
     /* nothing drawn on either side: refused, never "the same" */
     rd__crack_reduce_compare(want, P, got, P, W, H, 0, &o);
     CHECK(o.bad < 0 && o.drawnWant == 0 && o.drawnGot == 0, "empty pictures: no pixel apart");
-    CHECK(rd__crack_reduce_judge(&o, "pixel (4x3, 1:1)", W, false, words, sizeof(words)) == 2 &&
+    CHECK(rd__crack_reduce_judge(&o, "pixel (4x3, 1:1)", W, 1, false, words, sizeof(words)) == 2 &&
               strstr(words, "all zero") && strstr(words, "case pixel (4x3, 1:1)"),
           "empty pictures refused: %s", words);
     /* the reference drawn, the entry's picture not */
@@ -489,7 +491,7 @@ static void report(void)
     }
     rd__crack_reduce_compare(want, P, got, P, W, H, 1, &o);
     CHECK(o.drawnWant == W * H && o.drawnGot == 0 && o.bad == 0, "an undrawn entry");
-    CHECK(rd__crack_reduce_judge(&o, "c", W, false, words, sizeof(words)) == 2 &&
+    CHECK(rd__crack_reduce_judge(&o, "c", W, 1, false, words, sizeof(words)) == 2 &&
               strstr(words, "all zero"),
           "an undrawn entry refused: %s", words);
     /* both drawn, one channel of pixel (2, 1) apart by 2 (the sabotage's form) */
@@ -497,10 +499,37 @@ static void report(void)
     got[1 * P + 2 * 4 + 1] = (uint8_t)(want[1 * P + 2 * 4 + 1] + 2);
     rd__crack_reduce_compare(want, P, got, P, W, H, 1, &o);
     CHECK(o.bad == 1 * W + 2 && o.drawnGot == W * H, "the first pixel apart: %d", o.bad);
+    CHECK(o.over == 1 && o.worst == 2, "one pixel over, the largest 2: %llu %d",
+          (unsigned long long)o.over, o.worst);
     CHECK(memcmp(o.got, o.want, 4) != 0, "the two values printed differ");
-    CHECK(rd__crack_reduce_judge(&o, "c", W, true, words, sizeof(words)) == 2 &&
-              strstr(words, "failed at pixel 6 (2, 1) of case c") && strstr(words, "=sabotage"),
-          "a pixel apart refused with its place: %s", words);
+    CHECK(rd__crack_reduce_judge(&o, "c", W, 1, true, words, sizeof(words)) == 2 &&
+              strstr(words, "failed at pixel 6 (2, 1) of case c") && strstr(words, "=sabotage") &&
+              strstr(words, "today's fill and reduction draw") &&
+              strstr(words, "1 pixels over 1 levels of 12, the largest by 2"),
+          "a pixel apart refused with its place, the count and the largest: %s", words);
+    /* a second pixel further apart: counted, the largest its, the first
+     * pixel still the one named */
+    got[2 * P + 3 * 4 + 0] = (uint8_t)(want[2 * P + 3 * 4 + 0] - 5);
+    rd__crack_reduce_compare(want, P, got, P, W, H, 1, &o);
+    CHECK(o.bad == 1 * W + 2 && o.over == 2 && o.worst == 5, "two over: %d %llu %d", o.bad,
+          (unsigned long long)o.over, o.worst);
+    CHECK(rd__crack_reduce_judge(&o, "c", W, 1, false, words, sizeof(words)) == 2 &&
+              strstr(words, "2 pixels over 1 levels of 12, the largest by 5") &&
+              !strstr(words, "sabotage"),
+          "two over: %s", words);
+    got[2 * P + 3 * 4 + 0] = want[2 * P + 3 * 4 + 0];
+    /* a level apart: within the 1:1 case's level (the device's filter
+     * against the entry's 256ths), refused at 0 */
+    got[1 * P + 2 * 4 + 1] = (uint8_t)(want[1 * P + 2 * 4 + 1] + 1);
+    rd__crack_reduce_compare(want, P, got, P, W, H, RD_CR_LEVELS_ONE, &o);
+    CHECK(o.bad < 0 && o.over == 0 && o.worst == 1, "a level apart within RD_CR_LEVELS_ONE");
+    rd__crack_reduce_compare(want, P, got, P, W, H, 0, &o);
+    CHECK(o.bad == 1 * W + 2 && o.over == 1, "a level apart over 0 levels");
+    CHECK(RD_CR_LEVELS_ONE <= RD_CR_LEVELS_MAX && RD_CR_LEVELS_SCALED <= RD_CR_LEVELS_MAX &&
+              RD_CR_LEVELS_MAX == 2,
+          "the levels within the owner's 2");
+    got[1 * P + 2 * 4 + 1] = (uint8_t)(want[1 * P + 2 * 4 + 1] + 2);
+    rd__crack_reduce_compare(want, P, got, P, W, H, 1, &o);
     char a[9], b[9];
     snprintf(a, sizeof(a), "%02X%02X%02X%02X", o.got[0], o.got[1], o.got[2], o.got[3]);
     snprintf(b, sizeof(b), "%02X%02X%02X%02X", o.want[0], o.want[1], o.want[2], o.want[3]);
@@ -509,21 +538,21 @@ static void report(void)
     /* within the levels: passed; the words untouched */
     rd__crack_reduce_compare(want, P, got, P, W, H, 2, &o);
     words[0] = '\0';
-    CHECK(o.bad < 0 && rd__crack_reduce_judge(&o, "c", W, false, words, sizeof(words)) == 1 &&
+    CHECK(o.bad < 0 && rd__crack_reduce_judge(&o, "c", W, 1, false, words, sizeof(words)) == 1 &&
               !words[0],
           "within the levels: passed");
     /* a reference that compares nothing */
     o.cracks = 0;
-    CHECK(rd__crack_reduce_judge(&o, "c", W, false, words, sizeof(words)) == 2 &&
+    CHECK(rd__crack_reduce_judge(&o, "c", W, 1, false, words, sizeof(words)) == 2 &&
               strstr(words, "compares nothing"),
           "no crack texel refused: %s", words);
     o.cracks = 5;
     o.moved = 0;
-    CHECK(rd__crack_reduce_judge(&o, "c", W, false, words, sizeof(words)) == 2,
+    CHECK(rd__crack_reduce_judge(&o, "c", W, 1, false, words, sizeof(words)) == 2,
           "no texel changed refused");
     o.moved = 4;
     o.why = "no command list";
-    CHECK(rd__crack_reduce_judge(&o, "c", W, false, words, sizeof(words)) == 2 &&
+    CHECK(rd__crack_reduce_judge(&o, "c", W, 1, false, words, sizeof(words)) == 2 &&
               strstr(words, "not run: no command list, case c"),
           "not run: %s", words);
 }

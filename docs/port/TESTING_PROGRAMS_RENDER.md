@@ -871,7 +871,10 @@ default, is tested by `vu1`, `rd_native` (`checkStripCamera`), `rd_region_stats`
   with the motion blur after the reduction, `transl` with a translucent quad over the cracks),
   the same at 4.75 into 2x, nothing at 1x, at most 4 levels at the crack pixels under an alpha
   gradient (`gradient`), and the refused cases measured (`overlay`, a 2D texel checker over the
-  cracks; `soft`, the softening's taps before the fill).
+  cracks; `soft`, the softening's taps before the fill); the self-test's report: empty pictures,
+  no crack and no texel changed refused, a pixel apart named with its place, its case and both
+  values, the pixels over the levels counted and the largest difference given, a level apart
+  within the 1:1 case's level (`RD_CR_LEVELS_ONE`) and the levels within 2.
 - `rd_crack_reduce_ab.cmake` (`rd_crack_reduce_ab`, `rd_crack_reduce_sabotage`;
   `rd_reduce_hw.cmake`): the fixtures of `test/fixtures/lists/crack_reduce.txt` drawn three ways
   (`ICO_RD_CRACK_REDUCE=0`, `=1`, `=0 --no-crack-fill`) at the PowerVR phone's setting, Enhanced

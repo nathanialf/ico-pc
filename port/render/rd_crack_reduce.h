@@ -12,10 +12,13 @@
  * fill would have left it (the same test on the same depth, the same
  * texel read).  Where nothing between the fill's place and the reduction
  * changes SCENE, the reduction's value is the one it takes today from the
- * filled SCENE: at 1:1 (each pixel one texel at its centre, the Pixel's
- * case) byte for byte; elsewhere the footprint's blend of the resolved
- * texels by the filter's weights in 256ths (the sampler's own sample where
- * no texel of the footprint is a crack).
+ * filled SCENE: byte for byte where each pixel samples a texel at its
+ * centre; elsewhere the footprint's blend of the resolved texels by the
+ * filter's weights in 256ths (the sampler's own sample where no texel of the
+ * footprint is a crack), within a level of the device's filter, which rounds
+ * its sub-texel weight its own way (the Pixel's reduction is such a case:
+ * 842 GS pixels of 2.812 texels, 2367.7 texels, into 2366 pixels, so the
+ * samples drift across the texels by 0.0007 texel a pixel).
  *
  * The frame (rd__crack_reduce_scan, before the store plan's walk) is taken
  * only where the order change cannot show:
@@ -61,15 +64,35 @@
  * ends, at the Pixel's 2366 x 1080 at 2.812 x 2.411 (1:1, a whole texel to
  * the right) and a source at 4.75 into 2x (not 1:1, reach 3), two DrawCB
  * forms each (the reduction; nearest with DECAL and FBA).  The reference is
- * sprite_reduce_ps over the source the CPU filled (rd__crack_reduce_cpu_at,
- * crack_test.hlsli in C); 1:1 byte for byte, the scaled case within one
- * level (the filter's own weights against the shader's 256ths).  Any other
- * difference keeps today's fill for the run, and so does a case that
- * compares nothing: no crack texel or none its fill changed on the CPU, or
- * either picture read back all zero (a draw that did not happen).  The
- * refusal names the case and, for a pixel apart, its two values (the CPU
- * test covers the words: rd__crack_reduce_compare, rd__crack_reduce_judge).
- * =sabotage gives the entry a reach of 0 (no crack found): it must refuse.
+ * the device's own picture by today's path: today's fill (crack_fill_ps, its
+ * full test, every texel written) over a copy of the source, then
+ * sprite_reduce_ps over the filled copy; each case within RD_CR_LEVELS_ONE
+ * (the 1:1 case) or RD_CR_LEVELS_SCALED levels, never above
+ * RD_CR_LEVELS_MAX.  Why a level at 1:1: the case's samples drift across
+ * the texels (above: the target maps 842 GS pixels to 2366 pixels, 2.810 a
+ * GS pixel, the source 2.812 texels a GS pixel), and where a footprint
+ * holds a crack the entry blends by its own weights, round(fraction x 256)
+ * / 256 (sprite.hlsl reduce_crack_sample), where the device's filter takes
+ * the fraction to its sub-texel bits its own way (Vulkan leaves the
+ * rounding to the device, subTexelPrecisionBits): the two weights can lie a
+ * 256th apart, a level of 8 bits where the texels lie 128 or more apart.
+ * The Adreno 640's first run: 87 for 86 in green at pixel (3, 2), whose
+ * sample lies 0.5025 texel past column 3 and 0.5027 past row 1, so the
+ * entry weighs the far texels 129/256 on each axis where a filter that
+ * truncates to 8 bits weighs them 128/256.  No exact form exists without
+ * the device's own weights (texel fetches at 1:1 would drop the filter
+ * today's reduction applies), so the case is held to a level.
+ * The CPU's fill (rd__crack_reduce_cpu_at, crack_test.hlsli in C) stays: it
+ * counts the crack texels, and the texels where the device's fill differs
+ * from it are said in the line (the CPU test holds the C model to its
+ * cases).  Any difference over the levels keeps today's fill for the run,
+ * and so does a case that compares nothing: no crack texel on the CPU, none
+ * today's fill changed on the device, or either picture read back all zero
+ * (a draw that did not happen).  The refusal names the case, the first
+ * pixel apart with its two values, how many pixels are over and the largest
+ * difference (the CPU test covers the words: rd__crack_reduce_compare,
+ * rd__crack_reduce_judge).  =sabotage gives the entry a reach of 0 (no crack
+ * found): it must refuse.
  *
  * Switch: ICO_RD_CRACK_REDUCE=0|1|sabotage (the tests' word, no config
  * key) over RD_CRACK_REDUCE_DEFAULT: on in a release candidate
@@ -176,26 +199,36 @@ void rd__crack_reduce_counts(uint64_t *taken, uint64_t *seen, int *lastWhy);
 bool rd__crack_reduce_cpu_at(const float *z, int w, int h, int x, int y, int rx, int ry,
                              float share, int *fx, int *fy);
 
+/* the self-test's levels (above): the 1:1 case's, the scaled case's, and
+ * the bound neither may pass (the owner's: imperceptible, 2 levels) */
+#define RD_CR_LEVELS_ONE 1
+#define RD_CR_LEVELS_SCALED 1
+#define RD_CR_LEVELS_MAX 2
+
 /* one self-test case's outcome (rd__crack_reduce_selftest; pure parts here
  * for the CPU test): why it did not run (NULL: it ran), the first pixel more
- * than the case's levels apart (-1: none) and its two values, the crack
- * texels the CPU found, the texels its fill changed and the pixels of each
- * picture with any channel not zero (0: that draw did not happen) */
+ * than the case's levels apart (-1: none) and its two values, the pixels
+ * over the levels and the largest difference (levels of one channel), the
+ * crack texels the CPU found, the texels today's fill changed on the
+ * device, the texels where the device's fill and the CPU's differ (said,
+ * not judged) and the pixels of each picture with any channel not zero (0:
+ * that draw did not happen) */
 typedef struct RdCrRun {
     const char *why;
-    int bad;
+    int bad, worst;
     uint8_t got[4], want[4];
-    uint64_t texels, cracks, moved, drawnWant, drawnGot;
+    uint64_t texels, over, cracks, moved, cpuApart, drawnWant, drawnGot;
 } RdCrRun;
 
 /* want and got (w x h RGBA8, their row pitches in bytes) compared: o's bad,
- * got, want, drawnWant and drawnGot set (the rest kept) */
+ * got, want, over, worst, drawnWant and drawnGot set (the rest kept) */
 void rd__crack_reduce_compare(const uint8_t *want, uint32_t wantPitch, const uint8_t *got,
                               uint32_t gotPitch, uint32_t w, uint32_t h, int tol, RdCrRun *o);
-/* a case's verdict: 1 passed (words untouched), else 2 and the words of the
- * refusal (a case not run, the reference's or the drawn picture's emptiness,
- * or the first pixel apart with its two different values) */
-int rd__crack_reduce_judge(const RdCrRun *o, const char *name, uint32_t tw, bool sabotage,
+/* a case's verdict at tol levels: 1 passed (words untouched), else 2 and
+ * the words of the refusal (a case not run, the reference's or the drawn
+ * picture's emptiness, or the first pixel apart with its two different
+ * values, the pixels over tol and the largest difference) */
+int rd__crack_reduce_judge(const RdCrRun *o, const char *name, uint32_t tw, int tol, bool sabotage,
                            char *words, size_t n);
 
 #ifdef __cplusplus

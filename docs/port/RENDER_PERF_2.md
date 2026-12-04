@@ -2189,10 +2189,13 @@ without a pass of its own: the reduction's hardware sprite (list 12, SCENE into 
 `sprite_reduce_ps` of `rd_reduce_hw.c`) is drawn by `sprite_reduce_crack_ps`, which reads each
 texel of its footprint as `crack_fill_ps` would have left it: `crack_at` on SCENE's depth (bound
 in t2, sampled where it is) and the texel it names. A footprint with no crack takes the
-sampler's own sample, so those pixels are `sprite_reduce_ps`'s bytes. At 1:1 (each pixel one
-texel at its centre: the Pixel's 3040x1440, Full pixel) a crack pixel is the filled texel byte
-for byte; at another ratio the footprint's resolved texels are blended by the filter's weights in
-256ths. The snapshot copy, the count pass and the fill pass go; SCENE's depth is stored to the
+sampler's own sample, so those pixels are `sprite_reduce_ps`'s bytes. Where each pixel samples a
+texel at its centre a crack pixel is the filled texel byte for byte; elsewhere the footprint's
+resolved texels are blended by the filter's weights in 256ths, within a level of the device's
+filter, which takes the sub-texel weight to its own precision and rounding (Vulkan leaves both
+to the device). The Pixel's reduction is such a case: 842 GS pixels of 2.812 texels (2367.7
+texels) into 2366 pixels, so its samples drift across the texels by 0.0007 texel a pixel. The
+snapshot copy, the count pass and the fill pass go; SCENE's depth is stored to the
 reduction instead of to list 7 (the store plan keeps it there).
 
 The fill now runs after lists 7-11 instead of before them, so the unit takes a frame only where
@@ -2232,10 +2235,21 @@ unit holds itself off for the run.
 
 Start-up self-test (`rd__crack_reduce_selftest`): a random source and an RGBA16F depth with runs
 of 1 to 4 texels behind their ends, at the Pixel's 2366x1080 (1:1) and from a source at 4.75 into
-2x (reach 3), two DrawCB forms each; the reference is `sprite_reduce_ps` over the source the CPU
-filled with `crack_test.hlsli`'s test in C. 1:1 byte for byte, the scaled case within one level
-(the GPU filter's own weights). Any other result keeps today's fill; `ICO_RD_CRACK_REDUCE=sabotage`
-gives the entry a reach of 0, so it must refuse. Switch: `ICO_RD_CRACK_REDUCE=0|1|sabotage` (the
+2x (reach 3), two DrawCB forms each. The reference is the device's own picture by today's path:
+`crack_fill_ps` (its full test, every texel written) over a copy of the source, then
+`sprite_reduce_ps` over the filled copy. Both cases are held to 1 level (`RD_CR_LEVELS_ONE`,
+`RD_CR_LEVELS_SCALED`), never above 2 (`RD_CR_LEVELS_MAX`). The level at 1:1 is the filter's:
+the Adreno 640's first run against a CPU-filled reference drew 87 for 86 in green at pixel
+(3, 2), whose sample lies 0.5025 texel past its column and 0.5027 past its row; the entry weighs
+the far texels 129/256 on each axis (`round(fraction x 256)`), a filter that truncates to 8 bits
+128/256, a level where the texels lie 128 or more apart. No exact form exists without the
+device's own weights (texel fetches would drop the filter today's reduction applies). The CPU's
+fill in C stays: it counts the crack texels, and the texels where the device's fill differs from
+it are said in the line; the CPU test holds the C model to its cases. A case is refused when the
+CPU finds no crack, today's fill changes nothing on the device, either picture reads back all
+zero, or a pixel is over the levels; the refusal names the first pixel apart with both values,
+how many are over and the largest difference. Any refusal keeps today's fill;
+`ICO_RD_CRACK_REDUCE=sabotage` gives the entry a reach of 0, so it must refuse. Switch: `ICO_RD_CRACK_REDUCE=0|1|sabotage` (the
 tests' word, no config key) over `RD_CRACK_REDUCE_DEFAULT`: on in a release candidate, off in a
 release until the phone and the owner have seen it; off after a lost start. The 10 s line
 `window: crack reduce:` counts the frames with the fill inside the reduction and why the others

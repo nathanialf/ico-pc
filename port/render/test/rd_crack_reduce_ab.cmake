@@ -45,7 +45,9 @@ else()
   set(newWord ICO_RD_CRACK_REDUCE=1)
 endif()
 
-set(statRe "stats: crack reduce (on|off) \\(self-test ([^)]*)\\): ([0-9]+) frames with the fill inside the reduction of ([0-9]+)([^\n]*)")
+# the self-test's words hold parentheses (the case names, the counts): taken
+# up to the last "): N frames" of the line
+set(statRe "stats: crack reduce (on|off) \\(self-test ([^\n]*)\\): ([0-9]+) frames with the fill inside the reduction of ([0-9]+)([^\n]*)")
 set(diffRe "png diff: [0-9]+ x [0-9]+, today against none ([0-9]+) pixels, new against none ([0-9]+), left ([0-9]+), new against today ([0-9]+) pixels at most ([0-9]+) levels, ([0-9]+) of them")
 set(taken 0)
 set(runs 0)

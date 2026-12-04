@@ -52,10 +52,10 @@ static struct {
     int env;
     long lost;
     int test; /* 0 not run, 1 passed, 2 failed or not run */
-    char words[240];
+    char words[400];
     bool off; /* a missed reduction: held off for the run */
     bool said[RD_CR_WHY_COUNT], firstSaid;
-    char stateSaid[400];
+    char stateSaid[560];
     uint64_t taken, seen;
     int lastWhy;
     /* the window */
@@ -712,7 +712,8 @@ void rd__crack_reduce_compare(const uint8_t *want, uint32_t wantPitch, const uin
                               uint32_t gotPitch, uint32_t w, uint32_t h, int tol, RdCrRun *o)
 {
     o->bad = -1;
-    o->drawnWant = o->drawnGot = 0;
+    o->worst = 0;
+    o->over = o->drawnWant = o->drawnGot = 0;
     memset(o->got, 0, sizeof(o->got));
     memset(o->want, 0, sizeof(o->want));
     for (uint32_t y = 0; y < h; y++) {
@@ -721,22 +722,26 @@ void rd__crack_reduce_compare(const uint8_t *want, uint32_t wantPitch, const uin
             const uint8_t *pg = got + (size_t)y * gotPitch + (size_t)x * 4u;
             o->drawnWant += (pw[0] | pw[1] | pw[2] | pw[3]) != 0;
             o->drawnGot += (pg[0] | pg[1] | pg[2] | pg[3]) != 0;
-            if (o->bad >= 0) {
+            int d = 0;
+            for (int ch = 0; ch < 4; ch++) {
+                const int v = abs((int)pg[ch] - (int)pw[ch]);
+                d = v > d ? v : d;
+            }
+            o->worst = d > o->worst ? d : o->worst;
+            if (d <= tol) {
                 continue;
             }
-            for (int ch = 0; ch < 4; ch++) {
-                if (abs((int)pg[ch] - (int)pw[ch]) > tol) {
-                    o->bad = (int)(y * w + x);
-                    memcpy(o->want, pw, 4);
-                    memcpy(o->got, pg, 4);
-                    break;
-                }
+            o->over++;
+            if (o->bad < 0) {
+                o->bad = (int)(y * w + x);
+                memcpy(o->want, pw, 4);
+                memcpy(o->got, pg, 4);
             }
         }
     }
 }
 
-int rd__crack_reduce_judge(const RdCrRun *o, const char *name, uint32_t tw, bool sabotage,
+int rd__crack_reduce_judge(const RdCrRun *o, const char *name, uint32_t tw, int tol, bool sabotage,
                            char *words, size_t n)
 {
     const char *sab = sabotage ? " (ICO_RD_CRACK_REDUCE=sabotage)" : "";
@@ -744,8 +749,8 @@ int rd__crack_reduce_judge(const RdCrRun *o, const char *name, uint32_t tw, bool
         snprintf(words, n, "not run: %s, case %s", o->why, name);
     } else if (o->cracks == 0 || o->moved == 0) {
         snprintf(words, n,
-                 "not run: case %s: the reference compares nothing (%llu crack texels, %llu "
-                 "texels the CPU's fill changed)",
+                 "not run: case %s: the reference compares nothing (%llu crack texels on the "
+                 "CPU, %llu texels today's fill changed on the device)",
                  name, (unsigned long long)o->cracks, (unsigned long long)o->moved);
     } else if (o->drawnWant == 0 || o->drawnGot == 0) {
         snprintf(words, n,
@@ -756,17 +761,20 @@ int rd__crack_reduce_judge(const RdCrRun *o, const char *name, uint32_t tw, bool
     } else if (o->bad >= 0) {
         snprintf(words, n,
                  "failed at pixel %d (%u, %u) of case %s: sprite_reduce_crack_ps drew "
-                 "%02X%02X%02X%02X where the CPU-filled source gives %02X%02X%02X%02X%s",
+                 "%02X%02X%02X%02X where today's fill and reduction draw %02X%02X%02X%02X; %llu "
+                 "pixels over %d levels of %llu, the largest by %d%s",
                  o->bad, tw ? (uint32_t)o->bad % tw : 0u, tw ? (uint32_t)o->bad / tw : 0u, name,
                  o->got[0], o->got[1], o->got[2], o->got[3], o->want[0], o->want[1], o->want[2],
-                 o->want[3], sab);
+                 o->want[3], (unsigned long long)o->over, tol, (unsigned long long)o->texels,
+                 o->worst, sab);
     } else {
         return 1;
     }
     return 2;
 }
 
-static RhiBindGroup crGroup(RhiTexture t, RhiTexture t2)
+/* t1 (and its sampler of filter f) and t2 in the textures' group */
+static RhiBindGroup crGroup(RhiTexture t, RhiTexture t2, RdFilter f)
 {
     RhiBinding b[3];
     memset(b, 0, sizeof(b));
@@ -775,13 +783,60 @@ static RhiBindGroup crGroup(RhiTexture t, RhiTexture t2)
     b[0].texture = t;
     b[1].slot = 1;
     b[1].type = RHI_BIND_SAMPLER;
-    b[1].sampler = rd__sampler(RD_FILTER_LINEAR, RD_FILTER_LINEAR, RD_WRAP_CLAMP, RD_WRAP_CLAMP);
+    b[1].sampler = rd__sampler(f, f, RD_WRAP_CLAMP, RD_WRAP_CLAMP);
     b[2].slot = 2;
     b[2].type = RHI_BIND_SAMPLED_TEXTURE;
     b[2].texture = t2;
     return rd__replay_bind_group(g_rd.layoutTex, b, 3);
 }
 
+/* blit.hlsl crack_fill_ps's mode word, bit 0 COPY (rd_crack_fill.c
+ * CRACK_MODE_COPY): a texel that is no crack takes its own snapshot texel,
+ * so the fill writes every texel of its target; neither EARLY nor GATHER,
+ * the test's full path */
+#define CR_FILL_COPY 1u
+
+/* today's fill on the device: the source's copy src (the snapshot, t1) and
+ * the depth zt (t2) into the target fill (a pass over it begun by the
+ * caller), as rd_crack_fill.c fullscreenAt draws it: crack_fill_ps, the
+ * reach rx x ry, the share, no column offset */
+static const char *crFill(RhiCommandList cl, const CrCase *c, RhiTexture src, RhiTexture zt, int rx,
+                          int ry, float share)
+{
+    const RdPipeKeyInt k = rd__crack_fill_key(RD_CRACK_KEY_FILL);
+    const RhiPipeline pipe = g_rd.fs[RD_FS_CRACK_FILL].id ? rd__get_pipeline(&k) : (RhiPipeline){0};
+    if (!pipe.id) {
+        return "today's fill's pipeline missing";
+    }
+    const RhiBindGroup g = crGroup(src, zt, RD_FILTER_NEAREST);
+    const RdUniform fu = rd__frame_group(c->sw, c->sh, 0.0f, 0.0f);
+    if (!g.id || !fu.group.id) {
+        return "no bind group";
+    }
+    const RhiViewport vp = {0.0f, 0.0f, (float)c->sw, (float)c->sh, 0.0f, 1.0f};
+    const RhiRect sc = {0, 0, c->sw, c->sh};
+    rhi_cmd_set_viewport(cl, &vp);
+    rhi_cmd_set_scissor(cl, &sc);
+    IcoDrawCB cb;
+    memset(&cb, 0, sizeof(cb));
+    cb.param[0] = (float)rx;
+    cb.param[1] = (float)ry;
+    cb.param[2] = share;
+    cb.mode[0] = CR_FILL_COPY;
+    rd__set_pipeline(cl, pipe, &k);
+    rd__bind_uniform(cl, 0, fu);
+    rd__bind_uniform(cl, 1, rd__draw_group(&cb));
+    rhi_cmd_set_bind_group(cl, 2, g);
+    rhi_cmd_draw(cl, 3, 0, 1);
+    return NULL;
+}
+
+/* One case on the device: the source (random RGBA8) into src[0], the depth
+ * into zt; today's path, crack_fill_ps over src[0] into src[1] and
+ * sprite_reduce_ps over src[1] into dst[0]; the entry, sprite_reduce_crack_ps
+ * over src[0] and zt into dst[1]; both read back and compared, and src[1]
+ * read back for the texels today's fill changed and those where it and the
+ * CPU's fill differ */
 static void crRun(const CrCase *c, bool sabotage, CrRun *o)
 {
     const RhiFormat fmt = RHI_FMT_RGBA8_UNORM;
@@ -791,7 +846,8 @@ static void crRun(const CrCase *c, bool sabotage, CrRun *o)
     const uint32_t pitch = (c->sw * 4u + a - 1u) / a * a;
     const uint32_t zpitch = (c->sw * 8u + a - 1u) / a * a;
     const uint64_t bytes = (uint64_t)pitch * c->sh;
-    const uint64_t up0 = 2u * bytes, upBytes = up0 + (uint64_t)zpitch * c->sh;
+    const uint64_t up0 = bytes, upBytes = up0 + (uint64_t)zpitch * c->sh;
+    const size_t texels = (size_t)c->sw * c->sh;
     RhiTexture src[2], dst[2];
     src[0] = rhi_create_texture(
         &(RhiTextureDesc){c->sw, c->sh, 1, fmt, usage, "rd crack reduce test source", 0});
@@ -808,9 +864,13 @@ static void crRun(const CrCase *c, bool sabotage, CrRun *o)
         &(RhiBufferDesc){upBytes, RHI_BUF_COPY_SRC, RHI_MEM_UPLOAD, "rd crack reduce test"});
     RhiBuffer vb = rhi_create_buffer(&(RhiBufferDesc){6u * sizeof(IcoSpriteVertex), RHI_BUF_VERTEX,
                                                       RHI_MEM_UPLOAD, "rd crack reduce corners"});
-    float *z = (float *)malloc((size_t)c->sw * c->sh * sizeof(float));
+    float *z = (float *)malloc(texels * sizeof(float));
+    /* the source and the CPU's fill of it, 4 bytes a texel, rows packed */
+    uint8_t *host = (uint8_t *)malloc(texels * 8u);
     const size_t backSize = (size_t)(c->tw * 4u + 1024u) * c->th + 4096u;
-    uint8_t *back[2] = {(uint8_t *)malloc(backSize), (uint8_t *)malloc(backSize)};
+    const size_t fillSize = (size_t)(c->sw * 4u + 1024u) * c->sh + 4096u;
+    uint8_t *back[3] = {(uint8_t *)malloc(backSize), (uint8_t *)malloc(backSize),
+                        (uint8_t *)malloc(fillSize)};
     uint8_t *m = up.id ? (uint8_t *)rhi_map_buffer(up) : NULL;
     IcoSpriteVertex *vm = vb.id ? (IcoSpriteVertex *)rhi_map_buffer(vb) : NULL;
     RdDrawPass dp[4];
@@ -818,7 +878,7 @@ static void crRun(const CrCase *c, bool sabotage, CrRun *o)
     memset(o, 0, sizeof(*o));
     o->bad = -1;
     if (!src[0].id || !src[1].id || !zt.id || !dst[0].id || !dst[1].id || !m || !vm || !z ||
-        !back[0] || !back[1]) {
+        !host || !back[0] || !back[1] || !back[2]) {
         o->why = "no memory for its textures";
     } else if (np <= 0) {
         o->why = "the screen planner gave no pass";
@@ -830,26 +890,28 @@ static void crRun(const CrCase *c, bool sabotage, CrRun *o)
         crDepth(c, z);
         const int rx = (int)rd__crack_fill_reach(c->ssx), ry = (int)rd__crack_fill_reach(c->ssy);
         const float share = 1.0f / (float)RD_CRACK_BEHIND;
+        uint8_t *const srcPx = host, *const cpuPx = host + texels * 4u;
         for (uint32_t y = 0; y < c->sh; y++) {
             for (uint32_t x = 0; x < c->sw * 4u; x++) {
-                m[(size_t)y * pitch + x] = (uint8_t)(crHash(y * c->sw * 4u + x, 1u) >> 24);
+                srcPx[(size_t)y * c->sw * 4u + x] = (uint8_t)(crHash(y * c->sw * 4u + x, 1u) >> 24);
             }
+            memcpy(m + (size_t)y * pitch, srcPx + (size_t)y * c->sw * 4u, (size_t)c->sw * 4u);
             for (uint32_t x = 0; x < c->sw; x++) {
                 const uint16_t hz = crHalf(z[(size_t)y * c->sw + x]);
                 uint16_t px[4] = {hz, 0, 0, 0x3C00u};
                 memcpy(m + up0 + (size_t)y * zpitch + x * 8u, px, 8);
             }
         }
+        /* the CPU's fill: the crack texels it finds, and the picture the
+         * device's fill is said against (not judged by) */
         for (uint32_t y = 0; y < c->sh; y++) {
             for (uint32_t x = 0; x < c->sw; x++) {
                 int fx, fy;
                 const bool hit = rd__crack_reduce_cpu_at(z, (int)c->sw, (int)c->sh, (int)x, (int)y,
                                                          rx, ry, share, &fx, &fy);
                 o->cracks += hit;
-                uint8_t *to = m + bytes + (size_t)y * pitch + x * 4u;
-                const uint8_t *from = m + (size_t)fy * pitch + (size_t)fx * 4u;
-                o->moved += memcmp(to - bytes, from, 4) != 0;
-                memcpy(to, from, 4);
+                memcpy(cpuPx + ((size_t)y * c->sw + x) * 4u,
+                       srcPx + ((size_t)fy * c->sw + (size_t)fx) * 4u, 4);
             }
         }
         rhi_unmap_buffer(up);
@@ -862,22 +924,35 @@ static void crRun(const CrCase *c, bool sabotage, CrRun *o)
             rd__upload_textures(cl);
             RhiState ss[2] = {RHI_STATE_UNDEFINED, RHI_STATE_UNDEFINED}, zs = RHI_STATE_UNDEFINED;
             RhiState ds[2] = {RHI_STATE_UNDEFINED, RHI_STATE_UNDEFINED};
-            for (int k = 0; k < 2; k++) {
-                rd__transition(cl, src[k], &ss[k], RHI_STATE_COPY_DST);
-                rhi_cmd_copy_buffer_to_texture(cl, up, (uint64_t)k * bytes, pitch, src[k], 0,
-                                               (RhiRect){0, 0, c->sw, c->sh});
-                rd__transition(cl, src[k], &ss[k], RHI_STATE_SHADER_READ);
-            }
+            rd__transition(cl, src[0], &ss[0], RHI_STATE_COPY_DST);
+            rhi_cmd_copy_buffer_to_texture(cl, up, 0, pitch, src[0], 0,
+                                           (RhiRect){0, 0, c->sw, c->sh});
+            rd__transition(cl, src[0], &ss[0], RHI_STATE_SHADER_READ);
             rd__transition(cl, zt, &zs, RHI_STATE_COPY_DST);
             rhi_cmd_copy_buffer_to_texture(cl, up, up0, zpitch, zt, 0,
                                            (RhiRect){0, 0, c->sw, c->sh});
             rd__transition(cl, zt, &zs, RHI_STATE_SHADER_READ);
+            /* today's fill: src[0] (and the depth) into src[1], every texel */
+            rd__transition(cl, src[1], &ss[1], RHI_STATE_RENDER_TARGET);
+            RhiRenderPassDesc fp;
+            memset(&fp, 0, sizeof(fp));
+            fp.color[0].texture = src[1];
+            fp.color[0].load = RHI_LOAD_CLEAR; /* COPY writes every texel */
+            fp.color[0].store = RHI_STORE_STORE;
+            fp.colorCount = 1;
+            fp.width = c->sw;
+            fp.height = c->sh;
+            rhi_cmd_begin_render_pass(cl, &fp);
+            o->why = crFill(cl, c, src[0], zt, rx, ry, share);
+            rhi_cmd_end_render_pass(cl);
+            rd__transition(cl, src[1], &ss[1], RHI_STATE_SHADER_READ);
             const RdUniform frame = rd__frame_group_ex(
                 c->gsW, c->gsH, (float)(2048u - (c->gsW >> 1)), (float)(2048u - (c->gsH >> 1)),
                 1.0f / 16777216.0f, 1.0f, c->tsx, c->tsy);
             const RhiViewport vp = {0.0f, 0.0f, (float)c->tw, (float)c->th, 0.0f, 1.0f};
-            const RhiBindGroup g[2] = {crGroup(src[1], g_rd.dummy), crGroup(src[0], zt)};
-            if (!g[0].id || !g[1].id || !frame.group.id) {
+            const RhiBindGroup g[2] = {crGroup(src[1], g_rd.dummy, RD_FILTER_LINEAR),
+                                       crGroup(src[0], zt, RD_FILTER_LINEAR)};
+            if (!o->why && (!g[0].id || !g[1].id || !frame.group.id)) {
                 o->why = "no bind group";
             }
             for (int k = 0; k < 2 && !o->why; k++) {
@@ -925,18 +1000,30 @@ static void crRun(const CrCase *c, bool sabotage, CrRun *o)
                 rhi_cmd_end_render_pass(cl);
                 rd__transition(cl, dst[k], &ds[k], RHI_STATE_COPY_SRC);
             }
+            rd__transition(cl, src[1], &ss[1], RHI_STATE_COPY_SRC);
             rhi_end_commands(cl);
             rhi_submit(cl);
             rhi_wait_idle();
         }
-        uint32_t rp[2] = {0, 0};
-        for (int k = 0; k < 2 && !o->why; k++) {
-            if (!rhi_readback_texture(dst[k], RHI_ASPECT_COLOR, back[k], backSize, &rp[k]) ||
-                rp[k] < c->tw * 4u || (size_t)rp[k] * c->th > backSize) {
+        uint32_t rp[3] = {0, 0, 0};
+        for (int k = 0; k < 3 && !o->why; k++) {
+            const RhiTexture t = k < 2 ? dst[k] : src[1];
+            const uint32_t w = k < 2 ? c->tw : c->sw, h = k < 2 ? c->th : c->sh;
+            const size_t cap = k < 2 ? backSize : fillSize;
+            if (!rhi_readback_texture(t, RHI_ASPECT_COLOR, back[k], cap, &rp[k]) ||
+                rp[k] < w * 4u || (size_t)rp[k] * h > cap) {
                 o->why = "its readback failed";
             }
         }
         if (!o->why) {
+            for (uint32_t y = 0; y < c->sh; y++) {
+                for (uint32_t x = 0; x < c->sw; x++) {
+                    const uint8_t *f = back[2] + (size_t)y * rp[2] + (size_t)x * 4u;
+                    const size_t i = ((size_t)y * c->sw + x) * 4u;
+                    o->moved += memcmp(f, srcPx + i, 4) != 0;
+                    o->cpuApart += memcmp(f, cpuPx + i, 4) != 0;
+                }
+            }
             o->texels = (uint64_t)c->tw * c->th;
             rd__crack_reduce_compare(back[0], rp[0], back[1], rp[1], c->tw, c->th, c->tol, o);
         }
@@ -966,8 +1053,10 @@ static void crRun(const CrCase *c, bool sabotage, CrRun *o)
         rhi_destroy_buffer(vb);
     }
     free(z);
-    free(back[0]);
-    free(back[1]);
+    free(host);
+    for (int k = 0; k < 3; k++) {
+        free(back[k]);
+    }
 }
 
 bool rd__crack_reduce_selftest(void)
@@ -984,31 +1073,43 @@ bool rd__crack_reduce_selftest(void)
         stateNote();
         return false;
     }
+    /* the levels: rd_crack_reduce.h (RD_CR_LEVELS_*), never above the bound */
+    _Static_assert(RD_CR_LEVELS_ONE <= RD_CR_LEVELS_MAX && RD_CR_LEVELS_SCALED <= RD_CR_LEVELS_MAX,
+                   "the crack reduce self-test's levels above the owner's bound");
     static const CrCase cases[2] = {
         {"pixel (2366x1080, 1:1)", 2366, 1080, 2366, 1080, 842, 448, 2.812f, 2.411f, 2.812f, 2.411f,
-         1, 0},
-        {"4.75 into 2x (640x448)", 1520, 1064, 640, 448, 320, 224, 4.75f, 4.75f, 2.0f, 2.0f, 0, 1},
+         1, RD_CR_LEVELS_ONE},
+        {"4.75 into 2x (640x448)", 1520, 1064, 640, 448, 320, 224, 4.75f, 4.75f, 2.0f, 2.0f, 0,
+         RD_CR_LEVELS_SCALED},
     };
-    /* each case judged on its own: it ran, the CPU's fill changed texels,
-     * both pictures were drawn, and every pixel within the case's levels */
+    /* each case judged on its own: it ran, the CPU found cracks, today's
+     * fill changed texels on the device, both pictures were drawn, and every
+     * pixel within the case's levels of today's fill and reduction */
     const bool sabotage = s_cr.env == 2;
-    uint64_t texels = 0, cracks = 0, moved = 0;
-    int verdict = 1;
+    uint64_t texels = 0, cracks = 0, moved = 0, cpuApart = 0;
+    int verdict = 1, worst[2] = {0, 0};
     for (uint32_t i = 0; i < 2u && verdict == 1; i++) {
         CrRun o;
         crRun(&cases[i], sabotage, &o);
-        verdict = rd__crack_reduce_judge(&o, cases[i].name, cases[i].tw, sabotage, s_cr.words,
-                                         sizeof(s_cr.words));
+        verdict = rd__crack_reduce_judge(&o, cases[i].name, cases[i].tw, cases[i].tol, sabotage,
+                                         s_cr.words, sizeof(s_cr.words));
         texels += o.texels;
         cracks += o.cracks;
         moved += o.moved;
+        cpuApart += o.cpuApart;
+        worst[i] = o.worst;
     }
     if (verdict == 1) {
         s_cr.test = 1;
-        snprintf(s_cr.words, sizeof(s_cr.words),
-                 "passed: %llu pixels over %llu crack texels the CPU found (%llu changed by its "
-                 "fill), the Pixel's 1:1 the same bytes, 4.75 into 2x within one level",
-                 (unsigned long long)texels, (unsigned long long)cracks, (unsigned long long)moved);
+        snprintf(
+            s_cr.words, sizeof(s_cr.words),
+            "passed: %llu pixels over %llu crack texels the CPU found (%llu changed by "
+            "today's fill on the device, %llu where it and the CPU's fill differ), against "
+            "today's fill and reduction the Pixel's 1:1 within %d level (the largest %d), 4.75 "
+            "into 2x within %d (the largest %d)",
+            (unsigned long long)texels, (unsigned long long)cracks, (unsigned long long)moved,
+            (unsigned long long)cpuApart, RD_CR_LEVELS_ONE, worst[0], RD_CR_LEVELS_SCALED,
+            worst[1]);
     }
     rd__log("crack reduce: self-test: %s", s_cr.words);
     stateNote();
