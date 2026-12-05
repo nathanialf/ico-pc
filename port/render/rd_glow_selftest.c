@@ -1,37 +1,25 @@
-/* rd_glow_selftest.c: the start-up self-tests of the glow's paste over its
- * live cells (rd_glow_cells.h, RD_CHECK_GLOW_CELLS) and of the clean-up
- * skipped in a lamps picture (rd_glow_cleanup.h, RD_CHECK_GLOW_CLEANUP).
+/* rd_glow_selftest.c: the start-up self-test of the clean-up skipped in a
+ * lamps picture (rd_glow_cleanup.h, RD_CHECK_GLOW_CLEANUP).
  *
- * Both draw the glow's paste as the session draws it: the fixtures' DrawCB
+ * It draws the glow's paste as the session draws it: the fixtures' DrawCB
  * (FIX 128, RGBAQ 128, CLAMP both: the form the lean entry takes), a source
  * of WORK3's shape (a quarter of the frame each way, scale 1) that is
  * (0, 0, 0, 0) but for a block of 4 x 4 random texels (alpha at most 200),
  * onto a destination of random RGB whose alpha is cleanUpFB's (0, and 192
- * over a lamp box away from the block), the random alpha of lists 0-3, or
- * 255 (the cover).  The paste is its edge rects by fx_paste_ps
- * (rd__paste_spec_key) and its inside by each inside entry in force
- * (fx_paste_straight_ps, fx_paste_lean_ps), whole or over the cells
- * (rd__glow_cells_cb: the lamp box kept live).  Two cases: the Pixel 4
+ * over a lamp box away from the block) or the random alpha of lists 0-3.
+ * The paste is its edge rects by fx_paste_ps (rd__paste_spec_key) and its inside by each inside entry in force
+ * (fx_paste_straight_ps, fx_paste_lean_ps), whole.  Two cases: the Pixel 4
  * XL's scale (3.75 x 3.214 over a GS frame of 204 x 112) and the same under
  * Full pixel's crop, 9 texels a side.
  *
- * Cells: the inside whole and over its cells onto cleanUpFB's alpha, every
- * byte compared; and the cells onto alpha 255 (the cover: a pixel still
- * 255 is in a collapsed cell, the GPU's own verdict).  Passes where the
- * bytes are equal and the cover found a collapsed and a live pixel.
- * ICO_RD_GLOW_CELLS=sabotage tests each cell half the grid away: the block's
- * cells collapse and the bytes differ.
- *
- * Clean-up: the paste onto cleanUpFB's alpha and onto lists 0-3's (the
- * clean-up not drawn), each inside entry whole, and over its cells where
- * those passed their own check; RGB compared everywhere, alpha wherever
- * the paste writes it (everywhere when whole; the cover's live pixels over
- * the cells: a dead cell keeps the alpha nothing reads, rd_glow_cleanup.h).
+ * The paste onto cleanUpFB's alpha and onto lists 0-3's (the clean-up not
+ * drawn), each inside entry whole, every byte compared (the paste writes
+ * the alpha everywhere).
  * ICO_RD_GLOW_CLEANUP_SKIP=sabotage leaves the paste out of the second arm
  * (the skip where the paste does not rewrite the alpha): the bytes differ.
  *
  * Nothing of its own is made but its textures; the pipelines are the start-up
- * set's (rd__glow_cells_keys, rd__paste_spec_keys and the entries'). */
+ * set's (rd__paste_spec_keys and the entries'). */
 #include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -39,7 +27,6 @@
 
 #include "rd_fx_box.h"      /* rd__fx_box_rest */
 #include "rd_fx_straight.h" /* rd__fx_straight_inside, rd__fx_straight_view */
-#include "rd_glow_cells.h"
 #include "rd_glow_cleanup.h"
 #include "rd_glow_straight.h"
 #include "rd_internal.h"
@@ -61,13 +48,10 @@ static const GtCase kCases[2] = {
 };
 
 /* the destination's alpha */
-enum { DA_CLEAN, DA_LISTS, DA_FULL };
-
-/* the inside's draw */
-enum { IN_WHOLE, IN_CELLS, IN_NONE };
+enum { DA_CLEAN, DA_LISTS };
 
 typedef struct GtArm {
-    uint8_t da, in;
+    uint8_t da;
     bool paste; /* false: nothing drawn (the clean-up's sabotage) */
     uint8_t *back;
     uint32_t pitch;
@@ -152,14 +136,13 @@ static void fillDst(uint8_t *m, uint32_t pitch, const GtRun *g, int da)
             const bool lamp =
                 (int32_t)x >= g->lamp.x && (int32_t)x < g->lamp.x + (int32_t)g->lamp.w &&
                 (int32_t)y >= g->lamp.y && (int32_t)y < g->lamp.y + (int32_t)g->lamp.h;
-            p[3] =
-                da == DA_FULL ? 255u : (da == DA_LISTS ? gtLevel(i + 3u, 71u) : (lamp ? 192u : 0u));
+            p[3] = da == DA_LISTS ? gtLevel(i + 3u, 71u) : (lamp ? 192u : 0u);
         }
     }
 }
 
 /* the arms of one case and entry, each read back into arm->back */
-static bool gtRun(GtRun *g, GtArm *arms, uint32_t nArms, bool cellsSabotage, uint64_t *cellsN)
+static bool gtRun(GtRun *g, GtArm *arms, uint32_t nArms)
 {
     const GtCase *c = g->c;
     const RhiFormat fmt = RHI_FMT_RGBA8_UNORM;
@@ -187,38 +170,31 @@ static bool gtRun(GtRun *g, GtArm *arms, uint32_t nArms, bool cellsSabotage, uin
         rhi_create_texture(&(RhiTextureDesc){sw, sh, 1, fmt, usage, "rd glow selftest source", 0});
     RhiTexture dst =
         rhi_create_texture(&(RhiTextureDesc){w, h, 1, fmt, usage, "rd glow selftest", 0});
-    RhiBuffer up = rhi_create_buffer(&(RhiBufferDesc){3u * dBytes + sBytes, RHI_BUF_COPY_SRC,
+    RhiBuffer up = rhi_create_buffer(&(RhiBufferDesc){2u * dBytes + sBytes, RHI_BUF_COPY_SRC,
                                                       RHI_MEM_UPLOAD, "rd glow selftest"});
     uint8_t *m = up.id ? (uint8_t *)rhi_map_buffer(up) : NULL;
     const size_t backSize = (size_t)(w * 4u + 1024u) * h + 4096u;
     const RdPipeKeyInt kBase = rd__paste_spec_key();
-    RdPipeKeyInt kIn = kBase, kCells = kBase;
+    RdPipeKeyInt kIn = kBase;
     kIn.fs = (uint8_t)(g->fs >= 0 ? g->fs : kBase.fs);
-    kCells = kIn;
-    kCells.vs = (uint8_t)RD_VS_GLOW_CELLS;
     const RhiPipeline pBase = rd__get_pipeline(&kBase);
     const RhiPipeline pIn = g->fs >= 0 ? rd__get_pipeline(&kIn) : pBase;
-    bool wantCells = false;
     for (uint32_t i = 0; i < nArms; i++) {
-        wantCells = wantCells || arms[i].in == IN_CELLS;
         arms[i].back = malloc(backSize);
         if (!arms[i].back) {
             g->why = "no memory for its readbacks";
         }
     }
-    const RhiPipeline pCells =
-        wantCells && g_rd.vs[RD_VS_GLOW_CELLS].id ? rd__get_pipeline(&kCells) : (RhiPipeline){0};
     if (g->why) {
         /* said */
     } else if (!src.id || !dst.id || !m) {
         g->why = "no memory for its textures";
-    } else if (!pBase.id || !pIn.id || (wantCells && !pCells.id)) {
+    } else if (!pBase.id || !pIn.id) {
         g->why = "its pipelines missing";
     } else {
         fillDst(m, dPitch, g, DA_CLEAN);
         fillDst(m + dBytes, dPitch, g, DA_LISTS);
-        fillDst(m + 2u * dBytes, dPitch, g, DA_FULL);
-        uint8_t *s = m + 3u * dBytes;
+        uint8_t *s = m + 2u * dBytes;
         memset(s, 0, sBytes);
         for (uint32_t y = 4u; y < 8u && y < sh; y++) {
             for (uint32_t x = 8u; x < 12u && x < sw; x++) {
@@ -246,7 +222,7 @@ static bool gtRun(GtRun *g, GtArm *arms, uint32_t nArms, bool cellsSabotage, uin
         rd__upload_textures(cl);
         if (arm == 0u) {
             rd__transition(cl, src, &ss, RHI_STATE_COPY_DST);
-            rhi_cmd_copy_buffer_to_texture(cl, up, 3u * dBytes, sPitch, src, 0,
+            rhi_cmd_copy_buffer_to_texture(cl, up, 2u * dBytes, sPitch, src, 0,
                                            (RhiRect){0, 0, sw, sh});
             rd__transition(cl, src, &ss, RHI_STATE_SHADER_READ);
         }
@@ -257,17 +233,13 @@ static bool gtRun(GtRun *g, GtArm *arms, uint32_t nArms, bool cellsSabotage, uin
                                      c->tx, c->ty);
         RdFxsView view;
         memset(&view, 0, sizeof(view));
-        IcoDrawCB cb, cbCells;
+        IcoDrawCB cb;
         pasteCb(&cb, c, sw, sh);
         RhiRect in = {0, 0, 0, 0};
-        uint32_t nCells = 0;
         if (!rd__fx_straight_view(frame, &view)) {
             g->why = "its frame constants not seen made";
         } else if (!rd__fx_straight_inside(RD_FXS_AURA, &cb, &view, w, h, &in) || !in.w || !in.h) {
             g->why = "no inside";
-        } else if (wantCells && !rd__glow_cells_cb(&cb, in, &view, &g->lamp, 1, cellsSabotage,
-                                                   &cbCells, &nCells)) {
-            g->why = "the cells' area past 16 bits";
         }
         g->inside = in;
         const RhiViewport vp = c->crop ? rd__replay_exact_viewport(w, h)
@@ -284,8 +256,7 @@ static bool gtRun(GtRun *g, GtArm *arms, uint32_t nArms, bool cellsSabotage, uin
         if (!g->why && (!bg.id || !frame.group.id)) {
             g->why = "no bind group";
         }
-        const uint64_t from =
-            arms[arm].da == DA_CLEAN ? 0u : (arms[arm].da == DA_LISTS ? dBytes : 2u * dBytes);
+        const uint64_t from = arms[arm].da == DA_CLEAN ? 0u : dBytes;
         rd__transition(cl, dst, &ds, RHI_STATE_COPY_DST);
         rhi_cmd_copy_buffer_to_texture(cl, up, from, dPitch, dst, 0, all);
         rd__transition(cl, dst, &ds, RHI_STATE_RENDER_TARGET);
@@ -313,22 +284,12 @@ static bool gtRun(GtRun *g, GtArm *arms, uint32_t nArms, bool cellsSabotage, uin
                     rhi_cmd_draw(cl, 3, 0, 1);
                 }
             }
-            if (arms[arm].in == IN_CELLS) {
-                rd__set_pipeline(cl, pCells, &kCells);
-                rd__bind_uniform(cl, 0, frame);
-                rd__bind_uniform(cl, 1, rd__draw_group(&cbCells));
-                rhi_cmd_set_bind_group(cl, 2, bg);
-                rhi_cmd_set_scissor(cl, &in);
-                rhi_cmd_draw(cl, 6, 0, nCells);
-                *cellsN += nCells;
-            } else if (arms[arm].in == IN_WHOLE) {
-                rd__set_pipeline(cl, pIn, &kIn);
-                rd__bind_uniform(cl, 0, frame);
-                rd__bind_uniform(cl, 1, du);
-                rhi_cmd_set_bind_group(cl, 2, bg);
-                rhi_cmd_set_scissor(cl, &in);
-                rhi_cmd_draw(cl, 3, 0, 1);
-            }
+            rd__set_pipeline(cl, pIn, &kIn);
+            rd__bind_uniform(cl, 0, frame);
+            rd__bind_uniform(cl, 1, du);
+            rhi_cmd_set_bind_group(cl, 2, bg);
+            rhi_cmd_set_scissor(cl, &in);
+            rhi_cmd_draw(cl, 3, 0, 1);
         }
         rhi_cmd_end_render_pass(cl);
         rd__transition(cl, dst, &ds, RHI_STATE_COPY_SRC);
@@ -370,27 +331,6 @@ static const uint8_t *px(const GtArm *a, uint32_t x, uint32_t y)
     return a->back + (size_t)y * a->pitch + x * 4u;
 }
 
-/* the cover's pixels inside the inside rect: still 255 (collapsed), not */
-static void coverCount(const GtRun *g, const GtArm *cov, uint64_t *dead, uint64_t *live)
-{
-    *dead = *live = 0;
-    for (uint32_t y = (uint32_t)g->inside.y; y < (uint32_t)g->inside.y + g->inside.h; y++) {
-        for (uint32_t x = (uint32_t)g->inside.x; x < (uint32_t)g->inside.x + g->inside.w; x++) {
-            if (px(cov, x, y)[3] == 255u) {
-                (*dead)++;
-            } else {
-                (*live)++;
-            }
-        }
-    }
-}
-
-static bool inRect(RhiRect r, uint32_t x, uint32_t y)
-{
-    return (int32_t)x >= r.x && (int32_t)x < r.x + (int32_t)r.w && (int32_t)y >= r.y &&
-           (int32_t)y < r.y + (int32_t)r.h;
-}
-
 /* the inside entries in force: their fs, at most two */
 static uint32_t entries(int fs[2])
 {
@@ -412,89 +352,6 @@ static const char *fsName(int fs)
                                 : "fx_paste_straight_ps";
 }
 
-/* ------------------------------------------------------------ the cells' */
-
-bool rd__glow_cells_selftest(void)
-{
-    rd__glow_cells_set_test(0, NULL);
-    if (!g_rd.inited || !g_rd.hasDevice || !rd__glow_cells_asked()) {
-        return true; /* not asked here: nothing to check */
-    }
-    char words[256];
-    int fs[2];
-    const uint32_t nFs = entries(fs);
-    const bool sab = rd__glow_cells_env(NULL) == 2;
-    bool pass = false;
-    if (!g_rd.vs[RD_VS_GLOW_CELLS].id) {
-        snprintf(words, sizeof(words), "not run: no glow_cells_vs module");
-    } else if (nFs == 0) {
-        snprintf(words, sizeof(words),
-                 "not run: neither inside entry of the paste in force, the cells never taken");
-    } else {
-        uint64_t texels = 0, dead = 0, live = 0, cells = 0;
-        const char *why = NULL;
-        char bad[160] = "";
-        for (uint32_t ci = 0; ci < 2u && !why && !bad[0]; ci++) {
-            for (uint32_t ei = 0; ei < nFs && !why && !bad[0]; ei++) {
-                GtRun g = {&kCases[ci], fs[ei], 0, 0, {0, 0, 0, 0}, {0, 0, 0, 0}, NULL};
-                GtArm arms[3] = {{DA_CLEAN, IN_WHOLE, true, NULL, 0},
-                                 {DA_CLEAN, IN_CELLS, true, NULL, 0},
-                                 {DA_FULL, IN_CELLS, true, NULL, 0}};
-                if (!gtRun(&g, arms, 3, sab, &cells)) {
-                    why = g.why;
-                } else {
-                    uint64_t d = 0, l = 0;
-                    coverCount(&g, &arms[2], &d, &l);
-                    dead += d;
-                    live += l;
-                    for (uint32_t y = 0; y < g.h && !bad[0]; y++) {
-                        for (uint32_t x = 0; x < g.w; x++) {
-                            const uint8_t *r = px(&arms[0], x, y), *o = px(&arms[1], x, y);
-                            if (memcmp(r, o, 4) != 0) {
-                                snprintf(bad, sizeof(bad),
-                                         "pixel %u %u of case %s by %s: %02X%02X%02X%02X for "
-                                         "%02X%02X%02X%02X",
-                                         x, y, g.c->name, fsName(g.fs), o[0], o[1], o[2], o[3],
-                                         r[0], r[1], r[2], r[3]);
-                                break;
-                            }
-                        }
-                    }
-                    texels += (uint64_t)g.w * g.h;
-                }
-                freeArms(arms, 3);
-            }
-        }
-        if (why) {
-            snprintf(words, sizeof(words), "not run: %s", why);
-        } else if (bad[0]) {
-            snprintf(words, sizeof(words), "failed: SCENE differs at %s%s", bad,
-                     sab ? ", ICO_RD_GLOW_CELLS=sabotage" : "");
-        } else if (dead == 0 || live == 0) {
-            snprintf(words, sizeof(words),
-                     "not run: the cover found %llu pixels in collapsed cells and %llu in live "
-                     "ones (none collapsed or none drawn)",
-                     (unsigned long long)dead, (unsigned long long)live);
-        } else {
-            pass = true;
-            snprintf(words, sizeof(words),
-                     "passed, exact on this device: SCENE the same bytes over %llu texels, %llu "
-                     "cells issued, %llu inside pixels in collapsed cells and %llu in live ones "
-                     "(the cover's count), %u inside entries at 3.75x3.214 and cropped 9 a side",
-                     (unsigned long long)texels, (unsigned long long)cells,
-                     (unsigned long long)dead, (unsigned long long)live, nFs);
-        }
-    }
-    rd__glow_cells_set_test(pass ? 1 : 2, words);
-    if (pass) {
-        rd__log("glow cells: on (self-test %s)", words);
-    } else {
-        rd__log("glow cells: off for the run (self-test %s): the paste's inside drawn whole",
-                words);
-    }
-    return pass;
-}
-
 /* ------------------------------------------------------------ the clean-up's */
 
 bool rd__glow_cleanup_selftest(void)
@@ -509,47 +366,34 @@ bool rd__glow_cleanup_selftest(void)
     if (nFs == 0) {
         fs[nFs++] = -1; /* the paste whole by fx_paste_ps */
     }
-    const bool cellsOn = rd__glow_cells_on() && g_rd.vs[RD_VS_GLOW_CELLS].id && fs[0] >= 0;
     const bool sab = rd__glow_cleanup_env(NULL) == 2;
-    uint64_t texels = 0, alphaKept = 0, cells = 0;
+    uint64_t texels = 0;
     const char *why = NULL;
     char bad[200] = "";
     for (uint32_t ci = 0; ci < 2u && !why && !bad[0]; ci++) {
         for (uint32_t ei = 0; ei < nFs && !why && !bad[0]; ei++) {
-            for (int form = 0; form < (cellsOn ? 2 : 1) && !why && !bad[0]; form++) {
-                const uint8_t in = form ? IN_CELLS : IN_WHOLE;
-                GtRun g = {&kCases[ci], fs[ei], 0, 0, {0, 0, 0, 0}, {0, 0, 0, 0}, NULL};
-                GtArm arms[3] = {{DA_CLEAN, in, true, NULL, 0},
-                                 {DA_LISTS, in, !sab, NULL, 0},
-                                 {DA_FULL, in, true, NULL, 0}};
-                if (!gtRun(&g, arms, form ? 3u : 2u, false, &cells)) {
-                    why = g.why;
-                    freeArms(arms, 3);
-                    break;
-                }
-                for (uint32_t y = 0; y < g.h && !bad[0]; y++) {
-                    for (uint32_t x = 0; x < g.w; x++) {
-                        const uint8_t *r = px(&arms[0], x, y), *o = px(&arms[1], x, y);
-                        /* the alpha where the paste writes it: everywhere
-                           but a collapsed cell's pixel (still 255 under
-                           the cover) */
-                        const bool written =
-                            !form || !inRect(g.inside, x, y) || px(&arms[2], x, y)[3] != 255u;
-                        alphaKept += !written;
-                        if (memcmp(r, o, 3) != 0 || (written && r[3] != o[3])) {
-                            snprintf(bad, sizeof(bad),
-                                     "pixel %u %u of case %s by %s %s: %02X%02X%02X%02X for "
-                                     "%02X%02X%02X%02X",
-                                     x, y, g.c->name, fsName(g.fs),
-                                     form ? "over its cells" : "whole", o[0], o[1], o[2], o[3],
-                                     r[0], r[1], r[2], r[3]);
-                            break;
-                        }
+            GtRun g = {&kCases[ci], fs[ei], 0, 0, {0, 0, 0, 0}, {0, 0, 0, 0}, NULL};
+            GtArm arms[2] = {{DA_CLEAN, true, NULL, 0}, {DA_LISTS, !sab, NULL, 0}};
+            if (!gtRun(&g, arms, 2u)) {
+                why = g.why;
+                freeArms(arms, 2);
+                break;
+            }
+            for (uint32_t y = 0; y < g.h && !bad[0]; y++) {
+                for (uint32_t x = 0; x < g.w; x++) {
+                    const uint8_t *r = px(&arms[0], x, y), *o = px(&arms[1], x, y);
+                    if (memcmp(r, o, 4) != 0) {
+                        snprintf(bad, sizeof(bad),
+                                 "pixel %u %u of case %s by %s whole: %02X%02X%02X%02X for "
+                                 "%02X%02X%02X%02X",
+                                 x, y, g.c->name, fsName(g.fs), o[0], o[1], o[2], o[3], r[0], r[1],
+                                 r[2], r[3]);
+                        break;
                     }
                 }
-                texels += (uint64_t)g.w * g.h;
-                freeArms(arms, 3);
             }
+            texels += (uint64_t)g.w * g.h;
+            freeArms(arms, 2);
         }
     }
     bool pass = false;
@@ -564,10 +408,9 @@ bool rd__glow_cleanup_selftest(void)
         pass = true;
         snprintf(words, sizeof(words),
                  "passed: SCENE's RGB the same bytes over %llu texels with and without the "
-                 "clean-up's alpha, the alpha the same wherever the paste writes it (%llu texels "
-                 "of collapsed cells keep theirs, read by nothing), %u entries%s",
-                 (unsigned long long)texels, (unsigned long long)alphaKept, nFs,
-                 cellsOn ? ", whole and over the cells" : ", whole");
+                 "clean-up's alpha, the alpha the same wherever the paste writes it, %u entries, "
+                 "whole",
+                 (unsigned long long)texels, nFs);
     }
     rd__glow_cleanup_set_test(pass ? 1 : 2, words);
     if (pass) {

@@ -2781,40 +2781,13 @@ of case C (WxH, band B): the float body's RRGGBBAA, blit_fold_ps's RRGGBBAA: bli
 the fold`; once a body `fold float: the present fold drawn by blit_fold_float_ps (g in float),
 frame N (reported once a body)`.
 
-## The glow's paste over its live cells
+## The glow's clean-up skipped in a lamps picture
 
 In a lamps picture (the glow's LAMPS plan, [RENDER_POST.md](RENDER_POST.md#the-glow-where-it-adds-light))
-the glow ends by adding WORK3 (408 x 128 on the Pixel 4 XL) over the whole of SCENE. On the lamps'
-worst frame (lavapipe, 3042 x 1440) that paste shades 4.38 million fragments and changes 3.35 % of
-SCENE's pixels: WORK3 is (0, 0, 0, 0) outside the lamps' blur, so the rest add nothing. Before the
-chain, the glow's clean-up (staticBlur.c cleanUpFB) draws two sprites of SCENE's alpha alone, the
-mask's input, rasterising 8.76 million fragments; the LAMPS plan does not draw the mask. Two cuts
-take these, each exact, each behind its own start-up self-test, and both may be on together.
-
-The paste over its live cells (port/render/rd_glow_cells.c, port/shaders/glow_cells.hlsl
-`glow_cells_vs`). The paste's inside (the part its inside entry draws under its scissor,
-`fx_paste_lean_ps` or `fx_paste_straight_ps`) is one instanced draw of a 96x48 grid of cells over a
-GS rectangle that holds the scissor, no vertex buffer, one instance a cell. The vertex shader reads
-WORK3 itself: a cell's window is the first texel of the bilinear taps at its two corners, one texel
-wider each side, clamped; where every byte of every texel in the window is 0, and the cell holds no
-lamp texel (the lamps' boxes the CPU knows, up to three, the last the union of the rest), the cell's
-six corners are put at one point and nothing of it is rasterised. A window wider than 48 texels on
-an axis is taken live unread. The edge rows outside the inside are drawn whole, as before.
-
-Why it is exact. Both inside entries take U and V from the pixel's position (`SV_Position`, the
-statements of post_lean.hlsl `pln_uv`), not from an interpolant, so a live cell's fragments are the
-whole draw's. In a collapsed cell every tap reads (0, 0, 0, 0): the paste would add 0 to RGB and
-write alpha 0. SCENE's alpha there is already 0, but where the clean-up's second sprite marked the
-background 192, which on the lamps' frames is the lamps' own texels (measured equal on the worst
-frame); the lamps' cells are kept live, so the paste writes that alpha too. The start-up self-test
-proves the bytes on each device: the paste of a source of WORK3's shape (0 but for a block of 4 x 4
-random texels) onto random RGB over the clean-up's alpha (0, and 192 over a lamp box away from the
-block), the inside whole against over its cells, every byte compared, for each inside entry in
-force, at the Pixel 4 XL's scale and under Full pixel's crop; and once more over the cells onto
-alpha 255, whose pixels still 255 are the GPU's collapsed cells. It passes where the bytes are equal
-and the cover found a collapsed and a live pixel; anything else turns it off for the run with the
-first differing pixel logged. The sabotage twin tests each cell half the grid away, so the self-test
-must refuse.
+the glow ends by adding WORK3 over the whole of SCENE. Before the chain, the glow's clean-up
+(staticBlur.c cleanUpFB) draws two sprites of SCENE's alpha alone, the mask's input, rasterising
+8.76 million fragments on the lamps' worst frame (lavapipe, 3042 x 1440); the LAMPS plan does not
+draw the mask. This cut takes them, exact, behind its own start-up self-test.
 
 The clean-up left out (port/render/rd_glow_cleanup.c). The glow's frame scan (rd_glow_light.c)
 notes the sprites before the band that write SCENE's alpha alone: untextured, no Z write, no DATE,
@@ -2827,49 +2800,38 @@ alpha test that cannot fail or fails to FB_ONLY, no Z test, the whole scissor an
 LAMPS picture with neither, the sprites are not drawn. Exact: nothing reads the alpha they write
 before the paste writes it again; the crack fill keeps SCENE's alpha as it is (its RGB does not read
 it) and is placed from the recorded commands, so it does not move; after the paste the LAMPS plan
-holds only where nothing reads SCENE before a draw rewrites its alpha whole. With the paste over its
-cells, a collapsed cell keeps lists 0-3's alpha instead of 0: SCENE's RGB is the same and that alpha
-is the one nothing reads. Its self-test draws the paste onto the clean-up's alpha and onto lists
-0-3's random alpha (the same RGB), each inside entry whole, and over its cells where those passed:
-RGB compared everywhere, the alpha wherever the paste writes it. The sabotage twin leaves the paste
-out of the second arm, so the self-test must refuse; in a frame it leaves the clean-up out whatever
-the plan.
+holds only where nothing reads SCENE before a draw rewrites its alpha whole. Its self-test
+(port/render/rd_glow_selftest.c) draws the glow's paste as the session draws it (a source of WORK3's
+shape, 0 but for a block of 4 x 4 random texels) onto the clean-up's alpha and onto lists 0-3's
+random alpha (the same random RGB), by each inside entry in force, whole, at the Pixel 4 XL's scale
+and under Full pixel's crop, every byte compared. The sabotage twin leaves the paste out of the
+second arm, so the self-test must refuse; in a frame it leaves the clean-up out whatever the plan.
 
-How they are switched: each on in release candidates (`RD_GLOW_CELLS_DEFAULT`,
-`RD_GLOW_CLEANUP_DEFAULT`, `ICO_RC_TOOLS`) behind its self-test, off in a release until the owner
-rules, off after a lost start (the loss ladder); no config key; `ICO_RD_GLOW_CELLS=0|1|sabotage` and
-`ICO_RD_GLOW_CLEANUP_SKIP=0|1|sabotage` for tests. The cells' twins of the inside entries' keys are
-in the start-up set where asked. The rc bench prices each in the effects family
-([ANDROID_DIAGNOSTICS_BENCH.md](ANDROID_DIAGNOSTICS_BENCH.md#the-glows-paste-over-its-live-cells-and-the-clean-up-left-out)):
+How it is switched: on in release candidates (`RD_GLOW_CLEANUP_DEFAULT`, `ICO_RC_TOOLS`) behind its
+self-test, off in a release until the owner rules, off after a lost start (the loss ladder); no
+config key; `ICO_RD_GLOW_CLEANUP_SKIP=0|1|sabotage` for tests. The rc bench prices it in the effects
+family ([ANDROID_DIAGNOSTICS_BENCH.md](ANDROID_DIAGNOSTICS_BENCH.md#the-glows-clean-up-left-out)):
 on and off, each counting what it turned so a row that changed nothing is flagged.
 
 The lines:
 
 ```
-glow cells: asked, held until its start-up self-test passes (...): the glow's paste's inside drawn as a grid of 96x48 cells in a lamps picture, ...   (once, at start)
-glow cells: on (self-test passed, exact on this device: SCENE the same bytes over N texels, M cells issued, D inside pixels in collapsed cells and L in live ones (the cover's count), E inside entries at 3.75x3.214 and cropped 9 a side)
-glow cells: off for the run (self-test failed: SCENE differs at pixel X Y of case C by ENTRY: got for want): the paste's inside drawn whole
-glow cells: the first paste's inside over its cells (command C, frame F, 96x48 cells over WxH at X,Y, B lamp boxes); reported once
-glow cells: N pastes' insides over their cells (M cells issued: issued, not collapsed, the vertex shader's verdict is not read back here), K drawn whole   (10 s)
-glow clean-up skip: on (self-test passed: SCENE's RGB the same bytes over N texels with and without the clean-up's alpha, the alpha the same wherever the paste writes it (K texels of collapsed cells keep theirs, read by nothing), E entries, whole and over the cells)
+glow clean-up skip: on (self-test passed: SCENE's RGB the same bytes over N texels with and without the clean-up's alpha, the alpha the same wherever the paste writes it, E entries, whole)
 glow clean-up skip: the first picture without its clean-up (frame F, 2 sprites, commands A to B); reported once
 glow clean-up skip: the clean-up drawn: SCENE read between the clean-up and the paste, or the paste not rewriting its alpha: WHY (frame F; reported once for this reason)
 glow clean-up skip: N sprites not drawn in P pictures, K pictures drew their clean-up   (10 s)
-<dump>: stats: glow cells on: N pastes over cells (M cells), K whole (off a, test b, plan c, form d, pipe e)   (rd_replay_tool --stats)
 <dump>: stats: glow clean-up skip on: N sprites not drawn in P pictures, K drawn (off a, test b, plan c, read d)   (rd_replay_tool --stats)
 ```
 
-Tests: `rd_glow_cells_ab` and `rd_glow_cells_sabotage`
-([TESTING_PROGRAMS_RENDER.md](TESTING_PROGRAMS_RENDER.md)).
-
 Measured on lavapipe (the lamps' worst frame at the Pixel 4 XL's matched setting, the phone's
-3040 x 1440 with Full height and Full pixel): both self-tests passed (the cells': the same bytes over
-1,088,640 texels, 1,026,696 inside pixels in collapsed cells and 54,464 in live ones, two inside
-entries; the clean-up's: RGB the same over 2,177,280 texels, whole and over the cells); the paste's
-inside was drawn over 4,608 cells and the clean-up's two sprites were not drawn; the presented
-picture is the same bytes with each cut alone, with both, and with neither; with both words
-`sabotage` both self-tests refused and the picture is the same. No phone time yet: the rc bench rows
-price them.
+3040 x 1440 with Full height and Full pixel): the self-test passed and the clean-up's two sprites
+were not drawn; the presented picture was the same bytes with the cut and without it.
+
+The paste over its live cells (an instanced grid whose vertex shader read WORK3 to collapse the
+cells with nothing to add) was withdrawn: its verdict was a run-time loop of texture reads in the
+vertex stage, which the shader envelope denies ([SHADERS.md](SHADERS.md)), a vertex stage reading
+a render target proved costly on the target phone for the sibling shadow cells, and its measured
+gain was small. The paste's inside is drawn whole by its inside entry.
 
 ## The additive sheets within 2 levels left out
 

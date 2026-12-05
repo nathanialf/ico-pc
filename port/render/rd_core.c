@@ -64,7 +64,6 @@
 #include "rd_floor.h"         /* rd__depth_copy_floor_skip */
 #include "rd_sheet_half.h"    /* the sheets' reserved slot */
 #include "rd_shadow_cells.h"  /* rd__shadow_cells_asked: the levels its vertex shader reads */
-#include "rd_glow_cells.h"    /* rd__glow_cells_asked: WORK3, which its vertex shader reads */
 #include "texpack.h"
 
 RdContext g_rd;
@@ -1005,10 +1004,6 @@ bool rd__target_create_gpu(RdTargetRec *t, const char *name)
     }
     /* a shadow level the shadow cells' vertex shader reads (rd_shadow_cells.c) */
     if (namedSlot >= 0 && shadowLevel(namedSlot) && rd__shadow_cells_asked()) {
-        usage |= RHI_TEX_VERTEX_READ;
-    }
-    /* WORK3, which the glow cells' vertex shader reads (rd_glow_cells.c) */
-    if (namedSlot == (int)RD_TARGET_WORK3 && rd__glow_cells_asked()) {
         usage |= RHI_TEX_VERTEX_READ;
     }
     t->color = rhi_create_texture(&(RhiTextureDesc){t->tw, t->th, 1, t->format, usage, name, 0});

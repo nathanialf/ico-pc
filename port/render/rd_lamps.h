@@ -484,13 +484,6 @@ enum {
 };
 
 int rd__lamps_lit_rows(uint32_t texH, uint32_t *y0, uint32_t *y1);
-/* The same LAMPS picture's lamps' boxes (WORK2 texels, at SCENE's size:
- * not LOWRES), where the rows pass's verdict holds (every lamp's box known,
- * nothing else written into WORK2): up to max of them in out (past max the
- * last holds the union of the rest), the count returned; -1 where not
- * known (another plan or replay, a box not known).  The glow's paste over
- * its live cells adds their cells (rd_glow_cells.c). */
-int rd__lamps_boxes(RhiRect *out, int max);
 
 #ifdef __cplusplus
 }

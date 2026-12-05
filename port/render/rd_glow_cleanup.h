@@ -23,14 +23,11 @@
  *   - the paste rewrites SCENE's alpha whole (rd_glow_light.c
  *     rewritesSceneAlpha's test), and after it the LAMPS plan holds only
  *     where nothing reads SCENE before a draw rewrites its alpha whole.
- *   With the paste's inside over its live cells (rd_glow_cells.c) a dead
- *   cell keeps the alpha from before the paste: SCENE's RGB is the same,
- *   and the alpha there is the one nothing reads (the plan's rule above).
  *
  * ICO_RD_GLOW_CLEANUP_SKIP=0|1|sabotage (tests only; TESTING.md): 0 off, 1
  * asked (held until its self-test passes), sabotage the sprites skipped in
  * every frame with the glow, whatever its plan and reads (the self-test
- * and the A/B must refuse it).  Asked by default in a release candidate
+ * must refuse it).  Asked by default in a release candidate
  * (RD_GLOW_CLEANUP_DEFAULT), off in a release until ruled.  Counted: the
  * 10 s line "glow clean-up skip: ..." and rd_replay_tool --stats. */
 #ifndef RD_GLOW_CLEANUP_H
