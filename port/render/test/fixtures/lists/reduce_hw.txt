@@ -5,13 +5,13 @@
 # sprite as the hardware sprite once (its black sprite, when not taken as DISPLAY's clear, once
 # more): at least one, each by the entry in arm 1.
 #
-# the PowerVR phone's F12 frame (the aura), its bridge and cage
+# the first two are rd_reduce_hw_ab's (the PowerVR phone's F12 frame with the aura, a
+# character's shadow drawn at 21:9); rd_sstr_own_run_ab replays the whole list
 fx-phone-4657 reduce_hw_seen>=1 reduce_hw_taken>=1
-fx-phone-4761 reduce_hw_seen>=1 reduce_hw_taken>=1
-# the opening's sun and its dark plan, the lamps
+fx-shadow-wide reduce_hw_seen>=1 reduce_hw_taken>=1
+# the phone's bridge and cage, the opening's sun and dark plan, the lamps, the main gate
 fx-opening-sun reduce_hw_seen>=1 reduce_hw_taken>=1
+fx-phone-4761 reduce_hw_seen>=1 reduce_hw_taken>=1
 fx-opening-dark reduce_hw_seen>=1 reduce_hw_taken>=1
 fx-lamps-opening reduce_hw_seen>=1 reduce_hw_taken>=1
-# a character's shadow at 21:9, the main gate
-fx-shadow-wide reduce_hw_seen>=1 reduce_hw_taken>=1
 fx-gate-102 reduce_hw_seen>=1 reduce_hw_taken>=1
