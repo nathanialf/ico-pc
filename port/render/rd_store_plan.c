@@ -870,9 +870,15 @@ static void planNothingDropped(void)
             }
         }
     }
+    /* no pass begun after the last touch in the frame: where the depth is
+     * read after the replay (an effects program, the upscale point, a keep)
+     * that reader kept the last touch's pass's store, not the order (list 11
+     * drawn without SCENE's depth while it is read after, rd_tail_depth.c,
+     * leaves no pass after the touch to carry the reason) */
     const uint8_t why = !p               ? RD_STORE_WHY_FULL
                         : p->afterPasses ? (p->afterWhy ? p->afterWhy : RD_STORE_WHY_ANY)
-                                         : RD_STORE_WHY_LAST;
+                        : p->last == PLAN_AFTER && p->why ? p->why
+                                                          : RD_STORE_WHY_LAST;
     g_rdPerf.storeWhy = why;
     static uint32_t s_seen;
     s_seen++;

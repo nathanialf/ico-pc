@@ -1280,6 +1280,10 @@ names [video] effects_depth), `kept for the upscale point after the lists` (the 
 depth input), `keep (a read before the clear or a readback) since frame F`,
 `anyTouch from command type T in list L at command K` (a command the scan does not know), or `last
 touch in the last pass` when no pass began after it (`more depths than the plan holds` past 64).
+Where no pass began after it but the depth is read after the replay (an effects program, the
+upscale point, a keep), that reader is the reason, not `last touch in the last pass`: the last
+touch's own pass kept its store for it (list 11 drawn without SCENE's depth while the depth is read
+after, `rd_tail_depth.c`, leaves no pass after the touch).
 The record carries it (`RdPerfRecord.storeWhy`, `RD_STORE_WHY_*`), and the 10 s line's parenthesis
 adds `; nothing dropped in N replays, M of them: <reason>`, the block's most frequent.
 
@@ -1520,7 +1524,13 @@ sequences replayed back to back (a fill, three aura frames, one whose sprite cov
 half; two more aura frames and a half one) with the pending forced off and on, AURA_WORK and WORK0
 read back after each half frame: the same bytes, the pending taken at least twice;
 `ICO_RD_CLEAR_DUE=sabotage` drops the pended clear in the on arm, so it must refuse. That checks the
-path's arithmetic on each device, not the timing; the owner rules on a release. `rd: pass cut: the
+path's arithmetic on each device, not the timing; the owner rules on a release. Until the fix below
+it refused on every device it ran on (lavapipe and every candidate on the Pixel 4 XL): `failed at
+WORK0 after the first half sprite, texel 0: 08101840 for 04280C60`. The pended clear was noted for
+the constant read (`rd_const_read.c`) as of its touch, the half sprite, so WORK0's sprite, the next
+action, took all of AURA_WORK as the clear's colour (kLazy through the grey sprite's MODULATE,
+08101840) instead of reading the sprite's half and the clear's (04280C60). The note now holds as of
+the action before the touch (`rd__const_note_before`), and `rd_pass_cut` 2d holds it. `rd: pass cut: the
 lazy clear pended at the first touch: on (self-test passed: ...) | off for the run (self-test ...)
 | not applicable here (the clear skip is off)` at start; the rc bench row is each way
 (`AURA_WORK's clear drawn at the replay's start (not pended at its first touch)` where it is on).

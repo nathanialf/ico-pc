@@ -5655,6 +5655,7 @@ static uint32_t replayCmd(Replay *r, const RdFrame *f, int l, uint32_t i, uint32
     if (rd__clear_skip_due(g_rdStoreOrd, &lazyId, lazyCol)) {
         pendClear(r, lazyId, rd__target_rec(lazyId), lazyCol, 0, 0);
         s_pend.lazy = true;
+        rd__const_note_before(); /* before this action, not by it */
     }
     if (rd__adreno_probe_due(l, c)) {
         rd__adreno_draw(r, l); /* the rc bench's adreno row: its draw (rd_adreno_rows.h) */

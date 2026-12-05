@@ -451,7 +451,8 @@ static void switchesRestore(void)
     if (s_sw.set[RD_BENCH_S_SCOPES]) {
         (void)rhi_bench_scopes(-1);
     }
-    if (s_sw.set[RD_BENCH_S_CLEAR_DUE]) {
+    if (s_sw.set[RD_BENCH_S_CLEAR_DUE] || s_sw.set[RD_BENCH_S_CLEAR_DUE_ON] ||
+        s_sw.set[RD_BENCH_S_CLEAR_DUE_OFF]) {
         rd__clear_due_bench_force(-1);
     }
     if (s_sw.set[RD_BENCH_S_PASSES]) {
@@ -904,6 +905,12 @@ static void switchSetHere(int sw)
     case RD_BENCH_S_CLEAR_DUE:
         /* the other way: off where its self-test turned it on (rd_clear_due.h) */
         rd__clear_due_bench_force(rd__clear_due_default(NULL) ? 0 : 1);
+        break;
+    case RD_BENCH_S_CLEAR_DUE_ON: /* CLEARDUE's pair: pended, past the self-test */
+        rd__clear_due_bench_force(1);
+        break;
+    case RD_BENCH_S_CLEAR_DUE_OFF: /* drawn at the replay's start */
+        rd__clear_due_bench_force(0);
         break;
     case RD_BENCH_S_PASSES:
         rd__set_perf_passes(!s_sw.passes);
@@ -1926,6 +1933,17 @@ int rd_bench_candidates(const RdBenchFrame *b, RdBenchVariant *out, int max)
                  ? "AURA_WORK's clear drawn at the replay's start (not pended at its first touch)"
                  : "AURA_WORK's clear pended at its first touch (the clear cut on)",
              RD_BENCH_S_CLEAR_DUE, 1);
+    }
+    /* CLEARDUE's pair, where the pending's self-test passed: forced on and
+     * off, each counting the clears it moved, so the phone prices the
+     * clear-only pass whatever the run's default; exact */
+    if (HAS(RD_BENCH_C_AURA) && rd__pass_cut_on(RD_CUT_SKIP) &&
+        rd__clear_due_test_state(NULL) == 1) {
+        cand(out, max, &n, "AURA_WORK's clear pended at its first touch (no clear-only pass): on",
+             RD_BENCH_S_CLEAR_DUE_ON, 1);
+        cand(out, max, &n,
+             "AURA_WORK's clear pended at its first touch: off (drawn at the replay's start)",
+             RD_BENCH_S_CLEAR_DUE_OFF, 1);
     }
     if (rhi_timestamps_supported()) {
         cand(out, max, &n,
@@ -3341,6 +3359,10 @@ bool rd_bench_one_applies(const RdBenchFrame *b, int sw)
         return HAS(RD_BENCH_C_LAMPS);
     case RD_BENCH_S_CLEAR_DUE:
         return HAS(RD_BENCH_C_AURA) && rd__pass_cut_on(RD_CUT_SKIP);
+    case RD_BENCH_S_CLEAR_DUE_ON:
+    case RD_BENCH_S_CLEAR_DUE_OFF:
+        return HAS(RD_BENCH_C_AURA) && rd__pass_cut_on(RD_CUT_SKIP) &&
+               rd__clear_due_test_state(NULL) == 1;
     case RD_BENCH_S_NO_CRACK:
         return HAS(RD_BENCH_C_FOG);
     case RD_BENCH_S_FOG_FILL:
@@ -3866,7 +3888,9 @@ void rd_bench_variant_marks(RdBenchVariant *v)
                   v->sw == RD_BENCH_S_FSH_COMP_OFF ||
                   v->sw == RD_BENCH_S_FSH_FOG_ON || v->sw == RD_BENCH_S_FSH_FOG_OFF ||
                   v->sw == RD_BENCH_S_ZKILL_ON || /* ZEROKILL: the turns (rd_zero_kill.c) */
-                  v->sw == RD_BENCH_S_ZKILL_OFF);
+                  v->sw == RD_BENCH_S_ZKILL_OFF ||
+                  v->sw == RD_BENCH_S_CLEAR_DUE_ON || /* CLEARDUE: the clears moved */
+                  v->sw == RD_BENCH_S_CLEAR_DUE_OFF);
     v->pin = (uint8_t)(v->sw != RD_BENCH_S_FAKE && rd_bench_pins(v->classes, v->lists));
     if (v->sw >= RD_BENCH_S_FL0 && v->sw <= RD_BENCH_S_FL_LAST) {
         v->pin = (uint8_t)rd__floor_pinned(v->sw - RD_BENCH_S_FL0);

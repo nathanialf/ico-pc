@@ -36,7 +36,13 @@ tests, from `rd_store_plan_test.c` to `rd_glow_light_ab.cmake`. The entries read
   leaves the right half the clear's colour, a later replay clearing it first leaves that clear; the
   pending at the first touch's start-up self-test (`rd_clear_due.c`) asked with
   `ICO_RD_CLEAR_DUE=check`: passed and the default on by it, then `=sabotage`: refused at a texel
-  and the default off; the last store: list 0 clears SCENE and draws Z-tested, list 4 draws on WORK3, then on SCENE a sprite,
+  and the default off; the constant read after the pended clear's touch (AURA_WORK filled, the
+  aura's frame three times, then a frame whose sprite covers AURA_WORK's left half, the pending
+  forced off and on): WORK0's sprite after the half sprite reads AURA_WORK (no constant read either
+  way) and WORK0 is the same bytes both ways, and the rc bench's pair forced on and off each counts
+  the clear it moved (`rowReplaced` 1 and 1); `rd_pass_cut_const_sabotage` runs that cell alone with
+  `ICO_RD_CONST_BEFORE=sabotage` (the pended clear noted as of its touch) and passes when the cell
+  fails; the last store: list 0 clears SCENE and draws Z-tested, list 4 draws on WORK3, then on SCENE a sprite,
   the depth's last touch and another sprite: `storeLastDropped` 1 on, 0 off, one depth store more
   dropped, SCENE byte for byte; a copy or a draw on another target between: 1 (the pass begun at
   the touch), a DATE draw between: 0 with one last store counted as kept for a DATE draw

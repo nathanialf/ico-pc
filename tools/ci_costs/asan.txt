@@ -845,6 +845,7 @@ rd_pace_screen 0.97
 rd_pass_area_ab 77.92  # scaled by the local lavapipe run's 38.14 s against 904.29 s (FASTCHECK2: fewer runs, fixtures or settings, the start-up checks named); before: 1847.38
 rd_pass_area_frame 0.07
 rd_pass_cut 1.82
+rd_pass_cut_const_sabotage 1.82  # estimate: rd_pass_cut's start-up and its cell 2d alone, at most its whole run
 rd_pass_cut_ab 7085.71  # estimate: 63 of 124 tool runs done at the 3600 s timeout in CI run 46977865974 (2026-12-02, baf676dc3)
 rd_pass_cut_repeat_ab 175.42  # estimate: 73.25 x 2.39, the growth of this suite's rd_replay_tool tests measured in CI run 46977865974 (2026-12-02, baf676dc3) (not reached there)
 rd_pass_cut_syncval_narrow_off 350.84  # estimate: 146.50 x 2.39, the growth of this suite's rd_replay_tool tests measured in CI run 46977865974 (2026-12-02, baf676dc3) (not reached there)

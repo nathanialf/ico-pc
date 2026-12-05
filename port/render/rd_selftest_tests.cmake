@@ -151,6 +151,11 @@ if(ICO_RUN_TESTS)
     # byte over the corpus)
     add_test(NAME rd_pass_cut COMMAND rd_pass_cut_test)
     set_tests_properties(rd_pass_cut PROPERTIES SKIP_RETURN_CODE 77 ENVIRONMENT "${_env}")
+    # its 2d alone with the constant read's note of a pended clear taken back
+    # (ICO_RD_CONST_BEFORE=sabotage, set by the program): 2d must fail
+    add_test(NAME rd_pass_cut_const_sabotage COMMAND rd_pass_cut_test --const-sabotage)
+    set_tests_properties(rd_pass_cut_const_sabotage PROPERTIES SKIP_RETURN_CODE 77
+                                                               ENVIRONMENT "${_env}")
 endif()
 
 # The desktop's local reads and their start-up cost probe (rd_local_probe.c):
