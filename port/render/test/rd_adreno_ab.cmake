@@ -121,8 +121,15 @@ foreach(name IN LISTS names)
   rd_fixture_list_word(${name} CLERP wantClerp)
   rd_fixture_list_word(${name} PROBES hasProbes)
   rd_fixture_list_word(${name} MBPROBES hasMbProbes)
+  if(PART STREQUAL "main" OR PART STREQUAL "probes")
+    set(wantClerp FALSE) # the constant form's run is the mbprobes shard's
+  endif()
+  rd_fixture_list_word(${name} FRAME_MB hasFrame)
+  rd_fixture_list_word(${name} MBEDGE hasEdge)
+  if((PART STREQUAL "main" AND NOT hasFrame) OR (PART STREQUAL "edge" AND (hasFrame OR NOT hasEdge)))
+    continue() # main: the frames with the module's row; edge: the MBEDGE-only frame
+  endif()
   if(PART STREQUAL "probes" OR PART STREQUAL "mbprobes")
-    set(wantClerp FALSE)
     if((PART STREQUAL "probes" AND NOT hasProbes) OR (PART STREQUAL "mbprobes" AND NOT hasMbProbes))
       continue()
     endif()
@@ -139,8 +146,8 @@ foreach(name IN LISTS names)
       set(words FRAME_MB LRZ0 LRZ3 NOZ ${probes} ${mbprobes} MB_NO_EDGE ${rejs})
       # -DPART (without -DROWS): the suite's three shards of the adreno rows (each under two
       # minutes on lavapipe, the merge check's budget): main the module's, the LRZ and the Z write
-      # rows with the constant form's run and MBEDGE's; probes the nine probe draws; mbprobes the
-      # motion blur's pass's eight probes
+      # rows; edge MBEDGE's run; probes the nine probe draws; mbprobes the motion blur's pass's
+      # eight probes and the constant form's run
       if(NOT DEFINED ROWS AND PART STREQUAL "probes")
         set(rows "one_full-target_draw")
         set(words ${probes})
@@ -148,7 +155,7 @@ foreach(name IN LISTS names)
         set(rows "the_motion_blur's_draw_by")
         set(words ${mbprobes})
       elseif(NOT DEFINED ROWS AND PART STREQUAL "main")
-        set(rows "motion_blur_by_fx_frame_ps+LRZ_ended+the_same_empty_draw+without_their_Z_write")
+        set(rows "constant_form's_module+LRZ_ended+the_same_empty_draw+without_their_Z_write")
         set(words FRAME_MB LRZ0 LRZ3 NOZ)
       endif()
       # a fixture whose one word is MBEDGE runs that row alone (the merge check's time budget)

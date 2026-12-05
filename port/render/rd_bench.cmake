@@ -289,10 +289,11 @@ endif()
 # (ICO_RD_MBLUR_PASS=1: its blend's row): each row offered as the list declares, its "adreno:"
 # line (it took effect), the exact rows' pictures the baseline's.  No device: SKIP.
 if(ICO_RUN_TESTS AND TARGET rd_replay_tool)
-    # three shards over one script (-DPART; the merge check's two minutes a test): rd_adreno_ab
-    # the module's, LRZ and Z write rows, the constant form's run and MBEDGE's;
-    # rd_adreno_probes_ab the nine probe draws; rd_adreno_mbprobes_ab the motion blur's eight
-    foreach(_adr "rd_adreno_ab;main" "rd_adreno_probes_ab;probes" "rd_adreno_mbprobes_ab;mbprobes")
+    # four shards over one script (-DPART; the merge check's two minutes a test): rd_adreno_ab
+    # the module's, LRZ and Z write rows; rd_adreno_edge_ab MBEDGE's run; rd_adreno_probes_ab the nine probe
+    # draws; rd_adreno_mbprobes_ab the motion blur's eight and the constant form's run
+    foreach(_adr "rd_adreno_ab;main" "rd_adreno_edge_ab;edge" "rd_adreno_probes_ab;probes"
+                 "rd_adreno_mbprobes_ab;mbprobes")
         list(GET _adr 0 _adr_name)
         list(GET _adr 1 _adr_part)
         file(MAKE_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/${_adr_name}")
@@ -546,7 +547,8 @@ endif()
 # rd_bench_hist_ab, rd_live_pic_ab, rd_native_live_ab, rd_nodual_bench_ab_*.
 foreach(_bt rd_bench rd_bench_ab rd_bench_lamp_undo_ab rd_post_cost_ab rd_aura_cost_ab
             rd_cost_split_ab rd_cost_split_glow_ab rd_cost_split_lamps_ab rd_floor_ab
-            rd_adreno_ab rd_adreno_probes_ab rd_adreno_mbprobes_ab rd_adreno_rej_ab rd_why_ab rd_live_held_ab rd_flick_ab rd_cut_ab)
+            rd_adreno_ab rd_adreno_edge_ab rd_adreno_probes_ab
+            rd_adreno_mbprobes_ab rd_adreno_rej_ab rd_why_ab rd_live_held_ab rd_flick_ab rd_cut_ab)
     if(TEST ${_bt})
         set_property(TEST ${_bt} APPEND PROPERTY LABELS bench)
     endif()
