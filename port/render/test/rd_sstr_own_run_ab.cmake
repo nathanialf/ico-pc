@@ -1,7 +1,7 @@
 # rd_sstr_own_run_ab: the reduction's sprite, its run flushed by its own command
 # (port/render/rd_replay.c doBlurSpriteDraw), drawn by the straight-line entry of its case through
 # its own run (port/render/rd_sprite_straight.c rd__sstr_own_holds) against its lean entry
-# (sprite_reduce_ps), byte for byte, on every fixture of the list
+# (sprite_reduce_ps), byte for byte, on the first three fixtures of the list (the sabotage on the first)
 # (port/render/test/fixtures/lists/reduce_hw.txt), rd_replay_tool --pass-dump --stats, arm 0
 # ICO_RD_SSTR_OWN_RUN=0 against arm 1 ICO_RD_SSTR_OWN_RUN=1 (=sabotage with -DSABOTAGE=1), both arms
 # ICO_RD_REDUCE_HW=1 (the reduction's own entry, the lean entry the straight-line entries turn) and
@@ -20,10 +20,20 @@ include("${FIXTURE_HELPERS}")
 include("${CMAKE_CURRENT_LIST_DIR}/rd_fixture_list_props.cmake")
 set(failures 0)
 rd_fixture_list("${LIST}" names)
+# the A/B on the list's first three fixtures, the sabotage on the first (each frame above 1x draws
+# the one reduction of list 12, its run flushed by its own command)
+if(SABOTAGE)
+  list(GET names 0 names)
+else()
+  list(SUBLIST names 0 3 names)
+endif()
 list(LENGTH names ndumps)
 
 set(args --enhanced --resolution 3040x1440 --full-height --present 3040x1440)
-set(held ICO_VK_FAKE_LIMITS=moltenvk ICO_RD_SOFT_FOLD=0 ICO_RD_REDUCE_HW=1 ICO_RD_SPRITE_STRAIGHT=1)
+# the start-up checks: the lamps' and, inside it, the two units' alone (ICO_RD_CHECKS_ONLY: the
+# others cost about 25 s a run and leave their units off in both arms alike)
+set(held ICO_VK_FAKE_LIMITS=moltenvk ICO_RD_SOFT_FOLD=0 ICO_RD_REDUCE_HW=1 ICO_RD_SPRITE_STRAIGHT=1
+         "ICO_RD_CHECKS_ONLY=lamps,reduce above 1x,sprite straight")
 set(arm0 ICO_RD_SSTR_OWN_RUN=0)
 if(SABOTAGE)
   set(arm1 ICO_RD_SSTR_OWN_RUN=sabotage)
