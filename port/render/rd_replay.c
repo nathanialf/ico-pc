@@ -326,12 +326,13 @@ bool rd__gpu_init(void *sdlWindow)
     g_rd.layoutTex = makeLayout(s2, 3, "rd tex");
     g_rd.layoutInt = makeLayout(s3, 2, "rd int");
     /* t1, s1 and two more textures (rhi.h: group 2 holds t1..t4, s1..s4 on
-     * every backend): the softening in the reduction (rd_soft_fold.c); a
-     * backend that refuses it leaves that alone off, not the renderer */
+     * every backend): the softening in the reduction (rd_soft_fold.c), t3
+     * in VS the shadow cells' mask (rd_shadow_cells.c); a backend that
+     * refuses it leaves that alone off, not the renderer */
     static const RhiBindSlot s5[4] = {{1, RHI_BIND_SAMPLED_TEXTURE, FS},
                                       {1, RHI_BIND_SAMPLER, FS},
                                       {2, RHI_BIND_SAMPLED_TEXTURE, FS},
-                                      {3, RHI_BIND_SAMPLED_TEXTURE, FS}};
+                                      {3, RHI_BIND_SAMPLED_TEXTURE, VS | FS}};
     g_rd.layoutTex3 = makeLayout(s5, 4, "rd tex3");
     /* the VU programs' group 1 (vu_common.hlsli): the stream, DrawCB,
      * VuCB, VuBoneCB, the vertex pre-pass's record (vu_rec_buf) and the

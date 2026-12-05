@@ -11,7 +11,8 @@
 #include "rd_lamps.h"           /* rd__lamps_lowres_on */
 #include "rd_rc_words.h"        /* RD_RC_DEFAULT_WORDS */
 #include "rd_replay.h"          /* ScreenRun, Replay, DrawSetup */
-#include "rd_shadow_tile.h"     /* rd__shadow_tile_build_frame (the self-test's frame) */
+#include "rd_shadow_box.h"      /* rd__shadow_box_composite_sources (the levels to mask) */
+#include "rd_shadow_tile.h"     /* the self-test's frame, the mask entry's key */
 #include "rd_sprite_straight.h" /* rd__sstr_case */
 #include "shaders_gen.h"        /* ico_find_shader (the self-test's cover entry) */
 
@@ -26,8 +27,9 @@ static const char *const kWhy[RD_SCELL_WHY_COUNT] = {
     [RD_SCELL_WHY_MSAA] = "the MSAA epoch",
     [RD_SCELL_WHY_CASE] = "not the shadow composites' straight-line case (DATE GT)",
     [RD_SCELL_WHY_SPRITE] = "its vertices not one axis-aligned box with per-corner UV",
-    [RD_SCELL_WHY_LEVEL] = ("its texture not a shadow level made for the vertex shader's read "
-                            "(RHI_TEX_VERTEX_READ)"),
+    [RD_SCELL_WHY_LEVEL] = "its texture not a shadow level",
+    [RD_SCELL_WHY_MASK] = ("its level's mask not made this replay (a pass on its target open at "
+                           "the first composite, its texture or pipeline)"),
 };
 
 const char *rd__shadow_cells_why_text(int why)
@@ -83,8 +85,7 @@ bool rd_shadow_cells_live(const uint8_t *alpha, int lw, int lh, uint32_t cols, u
     rd_shadow_cells_window(rd_shadow_cells_uv(y0, sprite[1], sprite[3], uv[1], uv[3]),
                            rd_shadow_cells_uv(y1, sprite[1], sprite[3], uv[1], uv[3]), m, lh, rt,
                            &v0, &v1);
-    if (u1 - u0 >= RD_SHADOW_CELLS_CAP || v1 - v0 >= RD_SHADOW_CELLS_CAP ||
-        (rs && u1 - u0 + 1 >= lw) || (rt && v1 - v0 + 1 >= lh)) {
+    if ((rs && u1 - u0 + 1 >= lw) || (rt && v1 - v0 + 1 >= lh)) {
         return true;
     }
     for (int y = v0; y <= v1; y++) {
@@ -97,6 +98,82 @@ bool rd_shadow_cells_live(const uint8_t *alpha, int lw, int lh, uint32_t cols, u
         }
     }
     return false;
+}
+
+void rd_shadow_cells_mask_shape(uint32_t lw, uint32_t lh, uint32_t cols, uint32_t rows, uint32_t *b,
+                                uint32_t *r)
+{
+    /* a cell over the whole level's span: lw / cols texels across, lh /
+       rows down; its window that many, the margin each side and three for
+       the taps' floors; B half of it, R the rest (B + 2 R + 1 >= w) */
+    const uint32_t cw = (lw + cols - 1u) / cols, ch = (lh + rows - 1u) / rows;
+    const uint32_t w = (cw > ch ? cw : ch) + 2u * (uint32_t)RD_SHADOW_CELLS_MARGIN + 3u;
+    uint32_t bb = w / 2u, rr;
+    bb = bb < 1u ? 1u : (bb > 15u ? 15u : bb);
+    rr = w > bb + 1u ? (w - bb) / 2u : 0u;
+    *b = bb;
+    *r = rr > 15u ? 15u : rr;
+}
+
+static int wrapI(int v, int n)
+{
+    const int q = v % n;
+    return q < 0 ? q + n : q;
+}
+
+void rd_shadow_cells_mask_build(const uint8_t *alpha, int lw, int lh, int b, int r, uint8_t *mask)
+{
+    const int mw = (lw + b - 1) / b, mh = (lh + b - 1) / b;
+    for (int j = 0; j < mh; j++) {
+        for (int i = 0; i < mw; i++) {
+            uint8_t hit = 0;
+            for (int y = j * b - r; y <= j * b + b - 1 + r && !hit; y++) {
+                for (int x = i * b - r; x <= i * b + b - 1 + r && !hit; x++) {
+                    hit = alpha[(size_t)wrapI(y, lh) * (size_t)lw + (size_t)wrapI(x, lw)] != 0u;
+                }
+            }
+            mask[(size_t)j * (size_t)mw + (size_t)i] = hit;
+        }
+    }
+}
+
+/* shadow_cells.hlsl sc_axis on one axis's window [a, b] of a level of size
+   texels: the two mask texels (j[0], j[1]), true where the window is live
+   unread */
+static bool maskAxis(int a, int b, int size, bool rep, int bk, int rc, int j[2])
+{
+    const int mw = (size + bk - 1) / bk;
+    const int j0 = (int)floor((double)(a + rc) / bk);
+    int j1 = (int)floor((double)(b - rc) / bk);
+    j1 = j1 > j0 ? j1 : j0;
+    j[0] = clampI(j0, 0, mw - 1);
+    j[1] = clampI(j1, 0, mw - 1);
+    return (rep && b - a + 1 >= size) || j0 < 0 || j1 > mw - 1 || j1 > j0 + 1;
+}
+
+bool rd_shadow_cells_mask_live(const uint8_t *mask, int lw, int lh, int bk, int rc, uint32_t cols,
+                               uint32_t rows, uint32_t cx, uint32_t cy, const uint32_t area[4],
+                               const uint32_t sprite[4], const float uv[4], int m, unsigned rep)
+{
+    const bool rs = (rep & 1u) != 0u, rt = (rep & 2u) != 0u;
+    const uint32_t x0 = rd_shadow_cells_edge(area[0], area[2], cx, cols);
+    const uint32_t x1 = rd_shadow_cells_edge(area[0], area[2], cx + 1u, cols);
+    const uint32_t y0 = rd_shadow_cells_edge(area[1], area[3], cy, rows);
+    const uint32_t y1 = rd_shadow_cells_edge(area[1], area[3], cy + 1u, rows);
+    int u0, u1, v0, v1, ju[2], jv[2];
+    rd_shadow_cells_window(rd_shadow_cells_uv(x0, sprite[0], sprite[2], uv[0], uv[2]),
+                           rd_shadow_cells_uv(x1, sprite[0], sprite[2], uv[0], uv[2]), m, lw, rs,
+                           &u0, &u1);
+    rd_shadow_cells_window(rd_shadow_cells_uv(y0, sprite[1], sprite[3], uv[1], uv[3]),
+                           rd_shadow_cells_uv(y1, sprite[1], sprite[3], uv[1], uv[3]), m, lh, rt,
+                           &v0, &v1);
+    const bool wu = maskAxis(u0, u1, lw, rs, bk, rc, ju), wv = maskAxis(v0, v1, lh, rt, bk, rc, jv);
+    if (wu || wv) {
+        return true;
+    }
+    const size_t mw = (size_t)((lw + bk - 1) / bk);
+    return mask[(size_t)jv[0] * mw + (size_t)ju[0]] || mask[(size_t)jv[0] * mw + (size_t)ju[1]] ||
+           mask[(size_t)jv[1] * mw + (size_t)ju[0]] || mask[(size_t)jv[1] * mw + (size_t)ju[1]];
 }
 
 /* ------------------------------------------------------------ the state */
@@ -112,7 +189,6 @@ static struct {
     int test;  /* SC_* */
     char words[900];
     int testing; /* the self-test's replays: 1 off, 2 on, 4 no composite, 3 the cover, 0 none */
-    uint32_t cols, rows;
     /* the composites noted (rd__shadow_cells_note) and not yet met by their
      * run (a run stays open past the next composite's note), each with its
      * target's map; the one met copied into sx .. gsH */
@@ -143,9 +219,26 @@ static struct {
     uint32_t area[SC_COVER_RECTS][4];
 } s_cov;
 
+/* the levels' masks (maskDraw): one a level a replay, drawn before the
+ * composites' pass at the first composite noted */
+#define SC_MASKS 4
+
+static struct {
+    uint32_t target, texId, replay;
+    RhiTexture tex;
+    RhiState state;
+    uint32_t w, h, lw, lh, b, r;
+    bool ok;
+} s_mk[SC_MASKS];
+
+static uint32_t s_mkReplay;               /* the replay whose masks were drawn (0 none yet) */
+static uint64_t s_mkMade;                 /* mask passes the run made (the self-test's apart) */
+static uint64_t s_mkTest;                 /* mask passes the self-test's replays made */
+static uint32_t s_mkLast, s_mkLastReplay; /* the run's last replay with masks: its passes */
+
 /* the 10 s block's (__atomic: the render thread adds, the window's line takes) */
 static struct {
-    uint64_t taken, kept, cells, draws;
+    uint64_t taken, kept, cells, draws, masks;
 } s_blk;
 
 static void blkAdd(uint64_t *v, uint64_t n)
@@ -183,7 +276,8 @@ bool rd__shadow_cells_asked(void)
         s_sc.asked = (e >= 1 || (e < 0 && RD_SHADOW_CELLS_DEFAULT)) && !lost ? 1 : 0;
         rd__log("shadow cells: %s (%s): each shadow composite's rectangle drawn as a grid of "
                 "%ux%u cells, a cell no bilinear tap of whose pixels reaches a level texel with "
-                "alpha above 0 (%d texel margin) collapsed by the vertex shader; on where its "
+                "alpha above 0 (%d texel margin) by its level's mask (one small pass a level a "
+                "replay) collapsed by the vertex shader in four fixed reads; on where its "
                 "self-test finds SCENE's bytes within %d level and no pixel changed outside the "
                 "live cells",
                 s_sc.asked ? "asked, held until its start-up self-test passes" : "off",
@@ -223,15 +317,10 @@ void rd__shadow_cells_force(int v)
     s_sc.force = v < 0 ? -1 : (v ? 1 : 0);
 }
 
-void rd__shadow_cells_grid(uint32_t cols, uint32_t rows)
-{
-    s_sc.cols = cols;
-    s_sc.rows = rows;
-}
-
 bool rd__shadow_cells_offer(void)
 {
-    return g_rd.hasDevice && g_rd.vs[RD_VS_SHADOW_CELLS].id != 0u;
+    return g_rd.hasDevice && g_rd.vs[RD_VS_SHADOW_CELLS].id != 0u &&
+           g_rd.fs[RD_FS_SHADOW_TILE_MASK].id != 0u;
 }
 
 int rd__shadow_cells_test_state(const char **words)
@@ -313,12 +402,145 @@ static bool metPend(uint32_t ord)
     return false;
 }
 
-void rd__shadow_cells_note(const Replay *r, const DrawSetup *ds)
+/* the mask of level target src into slot i (outside any pass): an RGBA8
+ * target of ceil(level / B) texels by shadow_tile_mask_ps with both axes
+ * wrapped (shadow_cells.hlsl's header), made for the vertex stage's read */
+static bool maskDraw(Replay *r, int i, uint32_t src)
+{
+    RdTargetRec *ts = rd__target_rec(src);
+    s_mk[i].target = src;
+    s_mk[i].replay = g_rd.replayCounter;
+    s_mk[i].ok = false;
+    if (!ts || !ts->color.id || ts->tw != ts->w || ts->th != ts->h || ts->w == 0 || ts->h == 0 ||
+        ts->format != RHI_FMT_RGBA8_UNORM || !g_rd.fs[RD_FS_SHADOW_TILE_MASK].id) {
+        return false;
+    }
+    uint32_t b, rr;
+    rd_shadow_cells_mask_shape(ts->w, ts->h, RD_SHADOW_CELLS_COLS, RD_SHADOW_CELLS_ROWS, &b, &rr);
+    const uint32_t mw = (ts->w + b - 1u) / b, mh = (ts->h + b - 1u) / b;
+    if (!s_mk[i].tex.id || s_mk[i].w != mw || s_mk[i].h != mh) {
+        if (s_mk[i].tex.id) {
+            rhi_destroy_texture(s_mk[i].tex);
+        }
+        s_mk[i].tex = rhi_create_texture(
+            &(RhiTextureDesc){mw, mh, 1, RHI_FMT_RGBA8_UNORM,
+                              RHI_TEX_RENDER_TARGET | RHI_TEX_SAMPLED | RHI_TEX_VERTEX_READ,
+                              "rd shadow cells mask", 0});
+        s_mk[i].state = RHI_STATE_UNDEFINED;
+        s_mk[i].w = s_mk[i].tex.id ? mw : 0u;
+        s_mk[i].h = s_mk[i].tex.id ? mh : 0u;
+        if (!s_mk[i].tex.id) {
+            return false;
+        }
+    }
+    const RdPipeKeyInt k = rd__shadow_tile_mask_key(); /* rd_shadow_tile.c's entry and key */
+    RhiPipeline pipe = rd__get_pipeline_held(&k);
+    if (!pipe.id) {
+        return false;
+    }
+    RhiCommandList cl = rd__replay_cl();
+    rd__transition(cl, ts->color, &ts->colorState, RHI_STATE_SHADER_READ);
+    rd__transition(cl, s_mk[i].tex, &s_mk[i].state, RHI_STATE_RENDER_TARGET);
+    RhiRenderPassDesc p;
+    memset(&p, 0, sizeof(p));
+    p.color[0].texture = s_mk[i].tex;
+    p.color[0].load = RHI_LOAD_DONT_CARE; /* every texel is written */
+    p.colorCount = 1;
+    p.width = mw;
+    p.height = mh;
+    rd__perf_pass(cl, RD_PERF_PASS_RENDER, src, mw, mh, r->perfPost);
+    rhi_cmd_checkpoint(cl,
+                       rd__replay_pass_push(RD_PASSK_PASS, src, mw, mh, 0, 0, 0, 0, r->perfPost));
+    rhi_cmd_begin_render_pass(cl, &p);
+    rd__replay_viewport(mw, mh);
+    const RhiRect all = {0, 0, mw, mh};
+    rhi_cmd_set_scissor(cl, &all);
+    IcoDrawCB cb;
+    memset(&cb, 0, sizeof(cb));
+    cb.aux0[0] = b;
+    cb.aux0[1] = rr;
+    cb.aux0[2] = ts->w;
+    cb.aux0[3] = ts->h;
+    cb.aux1[0] = 1u; /* both axes wrapped: a superset of a clamped window's texels */
+    cb.aux1[1] = 1u;
+    rd__set_pipeline(cl, pipe, &k);
+    rd__bind_uniform(cl, 0, rd__frame_group(mw, mh, 0.0f, 0.0f));
+    rd__bind_uniform(cl, 1, rd__draw_group(&cb));
+    rhi_cmd_set_bind_group(
+        cl, 2,
+        rd__tex_group(ts->color, rd__sampler(RD_FILTER_NEAREST, RD_FILTER_NEAREST, RD_WRAP_CLAMP,
+                                             RD_WRAP_CLAMP)));
+    rd__replay_draw(cl, 3, 0, 1);
+    rhi_cmd_end_render_pass(cl);
+    rd__transition(cl, s_mk[i].tex, &s_mk[i].state, RHI_STATE_SHADER_READ);
+    s_mk[i].texId = ts->color.id;
+    s_mk[i].lw = ts->w;
+    s_mk[i].lh = ts->h;
+    s_mk[i].b = b;
+    s_mk[i].r = rr;
+    s_mk[i].ok = true;
+    if (!s_sc.testing) {
+        s_mkMade++;
+        blkAdd(&s_blk.masks, 1);
+        s_mkLast = s_mkLastReplay == g_rd.replayCounter ? s_mkLast + 1u : 1u;
+        s_mkLastReplay = g_rd.replayCounter;
+    } else {
+        s_mkTest++;
+    }
+    return true;
+}
+
+/* this replay's mask of the level whose texture is tex: its slot, -1 none */
+static int maskOf(uint32_t tex)
+{
+    for (int i = 0; i < SC_MASKS; i++) {
+        if (s_mk[i].ok && s_mk[i].replay == g_rd.replayCounter && s_mk[i].texId == tex) {
+            return i;
+        }
+    }
+    return -1;
+}
+
+/* the masks of the levels every composite from this command on reads, once
+ * a replay, where the composite is to be drawn over its cells and no pass
+ * on its target is open (a pass there is not broken for them) */
+static void masksFor(Replay *r)
+{
+    if (s_mkReplay == g_rd.replayCounter || s_sc.testing == 1 || s_sc.testing == 4 ||
+        whyNow() != RD_SCELL_WHY_NONE || rd__pipeline_gathering() ||
+        !g_rd.fs[RD_FS_SHADOW_TILE_MASK].id || (r->passOpen && r->passColor == r->st.color)) {
+        return;
+    }
+    s_mkReplay = g_rd.replayCounter;
+    uint32_t srcs[SC_MASKS];
+    const unsigned ns = rd__shadow_box_composite_sources(g_rdStoreOrd, srcs, SC_MASKS);
+    if (!ns) {
+        return;
+    }
+    rd__replay_end_pass(r); /* the levels' or the snapshot's pass (it ends here anyway) */
+    for (unsigned k = 0; k < ns; k++) {
+        (void)maskDraw(r, (int)k, srcs[k]);
+    }
+}
+
+void rd__shadow_cells_shutdown(void)
+{
+    for (int i = 0; i < SC_MASKS; i++) {
+        if (s_mk[i].tex.id) {
+            rhi_destroy_texture(s_mk[i].tex);
+        }
+    }
+    memset(s_mk, 0, sizeof(s_mk));
+    s_mkReplay = 0;
+}
+
+void rd__shadow_cells_note(Replay *r, const DrawSetup *ds)
 {
     const RdTargetRec *tc = ds->tc;
     if (!tc || !(tc->sx > 0.0f) || !(tc->sy > 0.0f)) {
         return;
     }
+    masksFor(r);
     if (s_sc.nPend == SC_PEND) {
         dropPend(0, false);
     }
@@ -358,6 +580,10 @@ uint32_t rd__shadow_cells_keys(RdPipeKeyInt *out, uint32_t max, uint32_t n)
 {
     if (!rd__shadow_cells_asked() || g_rd.noDual || !g_rd.vs[RD_VS_SHADOW_CELLS].id) {
         return n; /* not asked, the two-pass blend (drawn as before), or no twin module */
+    }
+    if (g_rd.fs[RD_FS_SHADOW_TILE_MASK].id) {
+        const RdPipeKeyInt mk = rd__shadow_tile_mask_key(); /* the masks' (maskDraw) */
+        n = rd__add_pipe_key(out, max, n, &mk);
     }
     const int date = rd__sstr_fs(RD_SSTR_DATE_GT);
     const uint32_t n0 = n < max ? n : max;
@@ -427,9 +653,10 @@ static RhiPipeline coverPipe(RdPipeKeyInt *k)
 /* the run's form: RD_SCELL_WHY_NONE where it can be drawn over its cells,
  * else the first reason it cannot, said in d */
 static int formOf(const ScreenRun *q, const void *vx, const IcoSpriteVertex **a,
-                  const IcoSpriteVertex **b, char *d, size_t size)
+                  const IcoSpriteVertex **b, int *mi, char *d, size_t size)
 {
     d[0] = '\0';
+    *mi = -1;
     if (q->count != 6u || q->stride != sizeof(IcoSpriteVertex)) {
         snprintf(d, size, "%u vertices of %u bytes (one sprite: 6 of %zu)", q->count, q->stride,
                  sizeof(IcoSpriteVertex));
@@ -455,15 +682,20 @@ static int formOf(const ScreenRun *q, const void *vx, const IcoSpriteVertex **a,
                  (unsigned)v[5].y, (double)v[5].u, (double)v[5].v);
         return RD_SCELL_WHY_SPRITE;
     }
-    /* the vertex shader reads the level: only one whose barriers wait for
-       the vertex stage (rd_core.c, RHI_TEX_VERTEX_READ) */
+    /* a level, and its mask drawn this replay (the vertex shader reads the
+       mask alone, made for the vertex stage's read: RHI_TEX_VERTEX_READ) */
     bool level = false;
     for (int i = RD_TARGET_SHADOW0; i <= RD_TARGET_SHADOW2 && !level; i++) {
         level = q->tex != 0u && g_rd.targets[i].color.id == q->tex;
     }
-    if (!level || !rd__shadow_cells_asked()) {
+    if (!level) {
         snprintf(d, size, "texture %u", q->tex);
         return RD_SCELL_WHY_LEVEL;
+    }
+    *mi = maskOf(q->tex);
+    if (*mi < 0 && whyNow() == RD_SCELL_WHY_NONE) { /* else drawn as before for that reason */
+        snprintf(d, size, "texture %u, masks drawn in replay %u", q->tex, s_mkReplay);
+        return RD_SCELL_WHY_MASK;
     }
     return RD_SCELL_WHY_NONE;
 }
@@ -488,7 +720,8 @@ bool rd__shadow_cells_run(const ScreenRun *q, const void *vx)
        over every composite of the form, and says each reason it is not */
     const IcoSpriteVertex *a = NULL, *b = NULL;
     char d[160];
-    const int form = formOf(q, vx, &a, &b, d, sizeof(d));
+    int mi = -1;
+    const int form = formOf(q, vx, &a, &b, &mi, d, sizeof(d));
     if (form != RD_SCELL_WHY_NONE) {
         kept(form, d);
         return false;
@@ -503,7 +736,7 @@ bool rd__shadow_cells_run(const ScreenRun *q, const void *vx)
     }
     RdPipeKeyInt k = q->key;
     k.vs = (uint8_t)RD_VS_SHADOW_CELLS;
-    /* the twin reads t1 in its vertex stage (rd_replay.c's layout gives it) */
+    /* the twin reads t3, the level's mask, in its vertex stage (layoutTex3) */
     RhiPipeline p = g_rd.vs[RD_VS_SHADOW_CELLS].id ? rd__get_pipeline(&k) : (RhiPipeline){0};
     if (p.id && s_sc.testing == 3) {
         p = coverPipe(&k);
@@ -519,8 +752,7 @@ bool rd__shadow_cells_run(const ScreenRun *q, const void *vx)
         kept(RD_SCELL_WHY_PIPE, d);
         return false;
     }
-    const uint32_t cols = s_sc.cols ? s_sc.cols : RD_SHADOW_CELLS_COLS;
-    const uint32_t rows = s_sc.rows ? s_sc.rows : RD_SHADOW_CELLS_ROWS;
+    const uint32_t cols = RD_SHADOW_CELLS_COLS, rows = RD_SHADOW_CELLS_ROWS;
     const uint32_t lo[2] = {a->x < b->x ? a->x : b->x, a->y < b->y ? a->y : b->y};
     const uint32_t hi[2] = {a->x < b->x ? b->x : a->x, a->y < b->y ? b->y : a->y};
     IcoDrawCB cb = q->cb;
@@ -530,9 +762,9 @@ bool rd__shadow_cells_run(const ScreenRun *q, const void *vx)
     cb.aux0[3] = (uint32_t)a->rgba[0] | (uint32_t)a->rgba[1] << 8 | (uint32_t)a->rgba[2] << 16 |
                  (uint32_t)a->rgba[3] << 24;
     cb.aux1[0] = cols | rows << 16;
-    /* the margin, the sabotage, and each repeating axis (its window wrapped
-       as the sampler wraps it; a clamped one clamped) */
-    cb.aux1[3] = (uint32_t)RD_SHADOW_CELLS_MARGIN |
+    /* the margin, the mask's B and R, the sabotage, and each repeating axis
+       (its window left unwrapped; a clamped one clamped) */
+    cb.aux1[3] = (uint32_t)RD_SHADOW_CELLS_MARGIN | s_mk[mi].b << 8 | s_mk[mi].r << 12 |
                  (rd__shadow_cells_env(NULL) == 2 ? 1u << 16 : 0u) |
                  (q->st.ds.wrap.s == RD_WRAP_REPEAT ? 1u << 17 : 0u) |
                  (q->st.ds.wrap.t == RD_WRAP_REPEAT ? 1u << 18 : 0u);
@@ -540,10 +772,27 @@ bool rd__shadow_cells_run(const ScreenRun *q, const void *vx)
     cb.uvRect[1] = a->v;
     cb.uvRect[2] = b->u;
     cb.uvRect[3] = b->v;
+    /* group 2 with t3 the mask (rd_pipeline.c: the twin's layout is rd's
+       tex3, t3 seen by the vertex stage); t1, s1 and t2 the run's own */
+    RhiBinding bd[4];
+    memset(bd, 0, sizeof(bd));
+    const uint32_t tex[4] = {q->tex, 0u, q->dateTex ? q->dateTex : q->tex, s_mk[mi].tex.id};
+    for (uint32_t i = 0; i < 4u; i++) {
+        bd[i].slot = i ? i : 1u;
+        bd[i].type = i == 1u ? RHI_BIND_SAMPLER : RHI_BIND_SAMPLED_TEXTURE;
+        bd[i].texture = (RhiTexture){tex[i]};
+        bd[i].aspect = RHI_ASPECT_COLOR;
+    }
+    bd[1].sampler = (RhiSampler){q->sampler};
+    const RhiBindGroup g2 = rd__replay_bind_group(g_rd.layoutTex3, bd, 4);
+    if (!g2.id) {
+        kept(RD_SCELL_WHY_MASK, "its group with the mask not made");
+        return false;
+    }
     RhiCommandList cl = rd__replay_cl();
     rd__set_pipeline(cl, p, &k);
     rd__bind_uniform(cl, 0, q->frame);
-    rhi_cmd_set_bind_group(cl, 2, q->g2);
+    rhi_cmd_set_bind_group(cl, 2, g2);
     const unsigned n = q->nRects ? q->nRects : 1u;
     unsigned drawn = 0;
     for (unsigned i = 0; i < n; i++) {
@@ -595,14 +844,16 @@ void rd__shadow_cells_line(void)
     const uint64_t keptN = __atomic_exchange_n(&s_blk.kept, 0, __ATOMIC_RELAXED);
     const uint64_t cells = __atomic_exchange_n(&s_blk.cells, 0, __ATOMIC_RELAXED);
     const uint64_t draws = __atomic_exchange_n(&s_blk.draws, 0, __ATOMIC_RELAXED);
-    if (!taken && !keptN) {
+    const uint64_t masks = __atomic_exchange_n(&s_blk.masks, 0, __ATOMIC_RELAXED);
+    if (!taken && !keptN && !masks) {
         return;
     }
     rd__log("shadow cells: %llu composites over their cells (%llu draws, %llu cells issued: cells "
             "issued, not collapsed, the vertex shader's verdict is not read back here; the "
-            "start-up self-test counts the collapsed ones), %llu drawn as before",
+            "start-up self-test counts the collapsed ones), %llu level mask passes made, %llu "
+            "drawn as before",
             (unsigned long long)taken, (unsigned long long)draws, (unsigned long long)cells,
-            (unsigned long long)keptN);
+            (unsigned long long)masks, (unsigned long long)keptN);
 }
 
 /* "N reason (its first case), ..." of the counts since since[] (NULL: the
@@ -630,18 +881,19 @@ void rd__shadow_cells_text(char *out, size_t size)
     char why[600];
     reasonsText(why, sizeof(why), NULL);
     snprintf(out, size,
-             "shadow cells %s: %llu composites over cells (%llu draws, %llu cells), %llu as "
-             "before: %s",
+             "shadow cells %s: %llu composites over cells (%llu draws, %llu cells), %llu mask "
+             "passes (%u in the last replay with them), %llu as before: %s",
              rd__shadow_cells_on() ? "on" : "off", (unsigned long long)s_sc.taken,
              (unsigned long long)s_sc.draws, (unsigned long long)s_sc.cells,
-             (unsigned long long)s_sc.kept, why);
+             (unsigned long long)s_mkMade, s_mkLast, (unsigned long long)s_sc.kept, why);
 }
 
-void rd__shadow_cells_counts(uint64_t *taken, uint64_t *keptN, uint64_t *cells)
+void rd__shadow_cells_counts(uint64_t *taken, uint64_t *keptN, uint64_t *cells, uint64_t *masks)
 {
     *taken = s_sc.taken;
     *keptN = s_sc.kept;
     *cells = s_sc.cells;
+    *masks = s_mkMade;
 }
 
 /* ------------------------------------------------------------ the self-test
@@ -748,6 +1000,7 @@ bool rd__shadow_cells_selftest_variant(int variant, char *words, size_t size)
     g_rd.msaaBlocked = true;
     bool doneRef = false, doneGot = false, doneCov = false, doneNon = false;
     uint64_t taken = 0, cells = 0, why0[RD_SCELL_WHY_COUNT] = {0};
+    const uint64_t mk0 = s_mkTest;
     memset(&s_cov, 0, sizeof(s_cov));
     if (ref && got && cov && non && mark) {
         s_sc.testing = 1;
@@ -847,9 +1100,9 @@ bool rd__shadow_cells_selftest_variant(int variant, char *words, size_t size)
             snprintf(words, size,
                      "passed, exact on this device: SCENE the same bytes over %zu texels (%zu "
                      "of them written by today's composites), %llu composites over %llu cells, "
-                     "%llu of them collapsed (the cover's count)",
+                     "%llu of them collapsed (the cover's count), %llu level mask passes",
                      texels, changed, (unsigned long long)taken, (unsigned long long)cells,
-                     (unsigned long long)(all - live));
+                     (unsigned long long)(all - live), (unsigned long long)(s_mkTest - mk0));
         } else {
             pass = true;
             snprintf(
@@ -857,9 +1110,10 @@ bool rd__shadow_cells_selftest_variant(int variant, char *words, size_t size)
                 "passed, not exact (on in a release candidate): %zu bytes differ over %zu "
                 "texels (%zu written by today's composites), the largest by %d level, the first pixel %zu %zu; none outside the "
                 "live cells; %llu composites over %llu cells, %llu of them collapsed (the "
-                "cover's count)",
+                "cover's count), %llu level mask passes",
                 diff, texels, changed, maxLv, px % t->tw, px / t->tw, (unsigned long long)taken,
-                (unsigned long long)cells, (unsigned long long)(all - live));
+                (unsigned long long)cells, (unsigned long long)(all - live),
+                (unsigned long long)(s_mkTest - mk0));
         }
     }
     memset(&s_cov, 0, sizeof(s_cov));

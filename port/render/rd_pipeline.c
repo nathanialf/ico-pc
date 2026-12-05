@@ -1068,7 +1068,7 @@ static bool pipelineDesc(const RdPipeKeyInt *k, RhiPipelineDesc *d, RhiBindGroup
     layouts[1] = vu ? g_rd.layoutVu : g_rd.layoutDraw;
     layouts[2] = k->fs == RD_FS_BLEND_INT ? g_rd.layoutInt
                  : k->fs == RD_FS_SOFT_FOLD || rd__sstr_fs_tex3(k->fs) ||
-                         k->fs == RD_FS_MBLUR_AXIS /* rd_mblur_axis.c: t3 its table */
+                         k->fs == RD_FS_MBLUR_AXIS || k->vs == RD_VS_SHADOW_CELLS /* t3 a mask */
                      ? g_rd.layoutTex3 /* rd_soft_fold.c, its straight-line twins: t1..t3 */
                      : rd__fs_local_read(k->fs) ? g_rd.layoutLocal : g_rd.layoutTex;
     layouts[3] = dstStorage ? g_rd.layoutDstStorage : g_rd.layoutDstAttach;

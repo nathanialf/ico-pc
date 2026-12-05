@@ -2110,22 +2110,26 @@ default, is tested by `vu1`, `rd_native` (`checkStripCamera`), `rd_region_stats`
   ([WORK_BUFFERS.md](WORK_BUFFERS.md#the-shadows-over-the-volumes-rectangles)). No device: SKIP.
 - `rd_shadow_cells_test.c` (`rd_shadow_cells`, CPU): `ICO_RD_SHADOW_CELLS`'s words; the cells'
   edges over 20000 random areas and grids (each cell's last edge the next one's first, the ends the
-  area's, the widths summing to it: no gap, no overlap); the collapse arithmetic
-  (`rd_shadow_cells_live`, the vertex shader's in C) over 1200 random levels and sprites: every
-  bilinear tap of every sampled pixel of a collapsed cell, its UV moved by up to half a texel each
-  way, reads a texel of alpha 0. `rd_shadow_cells_selftest` (`frames`, `ICO_RD_SHADOW_CELLS=1`,
+  area's, the widths summing to it: no gap, no overlap); the collapse arithmetic (the level's mask,
+  `rd_shadow_cells_mask_build`, and the verdict by it, `rd_shadow_cells_mask_live`: the mask
+  entry's and the vertex shader's in C) over 1200 random levels and sprites: every cell the exact
+  rule (`rd_shadow_cells_live`) keeps the mask keeps, and every bilinear tap of every sampled pixel
+  of a collapsed cell, its UV moved by up to half a texel each way, reads a texel of alpha 0.
+  `rd_shadow_cells_selftest` (`frames`, `ICO_RD_SHADOW_CELLS=1`,
   `ICO_RD_DATE_PATH=snapshot`, a 640x448 scene at 2x, 16:9, Full pixel): the start-up self-test
   passed (exact, or within 1 level with no pixel changed outside the live cells) and its cover
-  counted the collapsed cells, the unit on, no validation error; `rd_shadow_cells_sabotage`
+  counted the collapsed cells, the levels' mask passes drawn, the unit on, no validation error;
+  `rd_shadow_cells_sabotage`
   (`ICO_RD_SHADOW_CELLS=sabotage`): the self-test refused, the unit off.
   `rd_shadow_cells_ab.cmake` (`rd_shadow_cells_ab`, `rd_shadow_cells_ab_sabotage`): the fixture of
-  `lists/shadow_cells.txt` at 1920x1440 (the Pixel 4 XL's rows, so the levels stay at the PS2's
+  `lists/shadow_cells.txt` at 1600x1440 (the Pixel 4 XL's rows, so the levels stay at the PS2's
   size, over fewer columns to keep it under two minutes) with DATE by the snapshot and the start-up
   self-tests run (`--game-selftests`),
   `ICO_RD_SHADOW_CELLS=0` and `1`: the self-test passed, every PNG within 1 level
-  (`png_level_diff.py`), the same passes, at least one composite over cells over the list;
-  `_sabotage`: refused, none over cells, the same bytes
-  ([RENDER_PERF_2.md](RENDER_PERF_2.md#the-shadow-composites-over-their-live-cells)). No device:
+  (`png_level_diff.py`), A's passes plus the last replay's mask passes (at least one), at least
+  one composite over cells over the list; `_sabotage` (run B alone, the off path being run A's):
+  refused, none over cells, no mask pass
+  ([RENDER_PERF_3.md](RENDER_PERF_3.md#the-shadow-composites-over-a-mask-of-cells)). No device:
   SKIP.
 - `rd_tail_depth_test.c` (`rd_tail_depth`, CPU): the dead point (the last kept touch, an unknown
   command, list 10's first ordinal), the writes-off key and every field that refuses it, the

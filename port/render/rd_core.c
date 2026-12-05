@@ -63,7 +63,7 @@
 #include "rd_depth_alone.h"   /* the depth copied without its stencil */
 #include "rd_floor.h"         /* rd__depth_copy_floor_skip */
 #include "rd_sheet_half.h"    /* the sheets' reserved slot */
-#include "rd_shadow_cells.h"  /* rd__shadow_cells_asked: the levels its vertex shader reads */
+#include "rd_shadow_cells.h"  /* rd__shadow_cells_shutdown: its masks */
 #include "texpack.h"
 
 RdContext g_rd;
@@ -1001,10 +1001,6 @@ bool rd__target_create_gpu(RdTargetRec *t, const char *name)
                     g_rd.profile.uintViewWork ? "on" : "off",
                     g_rd.profile.uintViewScene ? "on" : "off", device ? "present" : "absent");
         }
-    }
-    /* a shadow level the shadow cells' vertex shader reads (rd_shadow_cells.c) */
-    if (namedSlot >= 0 && shadowLevel(namedSlot) && rd__shadow_cells_asked()) {
-        usage |= RHI_TEX_VERTEX_READ;
     }
     t->color = rhi_create_texture(&(RhiTextureDesc){t->tw, t->th, 1, t->format, usage, name, 0});
     t->colorState = RHI_STATE_UNDEFINED;
@@ -2072,6 +2068,8 @@ void rd_shutdown(void)
         rd__hold_shutdown();        /* the paused scene's copy and readbacks (rd_hold.c) */
         rd__shadow_tile_shutdown(); /* the shadow tiles' masks (rd_shadow_tile.c) */
         rd__vu_skin_shutdown();     /* the skin check's probes (rd_vu_skin_check.c) */
+        /* the shadow cells' masks (rd_shadow_cells.c) */
+        rd__shadow_cells_shutdown();
         rd__gpu_shutdown();
     }
     rd__pipeline_cache_clear();

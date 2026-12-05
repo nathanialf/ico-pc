@@ -39,6 +39,13 @@ Gates:
              outside the set fails as well, so a new construct is a
              decision, not an accident.  (v0.5.2's three grid entries
              carried one OpUndef each; the gate allows none.)
+             One named extension (VS_MASK_READ): a vertex shader named
+             there may also hold OpTypeImage and at most its count of
+             OpImageFetch (Texture2D.Load), straight-line (the loop rule
+             stays: no OpLoopMerge), every image it declares in descriptor
+             set 2 and no other image opcode (no size query, no sampling).
+             Its one user is shadow_cells_vs (four fixed Loads of a level's
+             mask; docs/port/SHADERS.md, The envelope).
   size       no module is longer than its stage's budget in 32-bit words:
              VS_BUDGET for a vertex shader, PS_BUDGET for a pixel shader
              (the largest, yuv_ps's 47,629, plus 10 percent; 78,560 until
@@ -238,6 +245,13 @@ VS_OPCODES = {
     247: "SelectionMerge", 248: "Label", 249: "Branch", 250: "BranchConditional", 251: "Switch",
     253: "Return",
 }
+# the named extension of the envelope (the docstring's VS_MASK_READ): module
+# name -> the most OpImageFetch it may hold; OpTypeImage admitted with it,
+# every image variable in descriptor set 2, OpLoopMerge still denied
+VS_MASK_READ = {"shadow_cells_vs.spv": 4}
+OP_TYPE_IMAGE = 25
+OP_IMAGE_FETCH = 95
+DECORATION_DESCRIPTOR_SET = 34
 # the four constructs v0.6.0 brought into the vertex shaders, named in the finding
 DENIED = {OP_LOOP_MERGE: "OpLoopMerge", OP_DOT: "OpDot", OP_LOGICAL_NOT_EQUAL: "OpLogicalNotEqual",
           OP_UNDEF: "OpUndef"}
@@ -342,6 +356,25 @@ def intlane_findings(insts):
             "through a float load)" % (n, kind, name) for (kind, name), n in sorted(out.items())]
 
 
+def mask_read_findings(insts, census, fetches):
+    """VS_MASK_READ's conditions on a module named there: at most fetches
+    OpImageFetch, every image variable decorated with descriptor set 2"""
+    out = []
+    if census.get(OP_IMAGE_FETCH, 0) > fetches:
+        out.append("envelope: %d OpImageFetch, over VS_MASK_READ's %d" %
+                   (census[OP_IMAGE_FETCH], fetches))
+    images = {ops[0] for op, ops in insts if op == OP_TYPE_IMAGE}
+    ptrs = {ops[0] for op, ops in insts if op == OP_TYPE_POINTER and ops[2] in images}
+    imgvars = {ops[1] for op, ops in insts if op == OP_VARIABLE and ops[0] in ptrs}
+    sets = {ops[0]: ops[2] for op, ops in insts
+            if op == OP_DECORATE and len(ops) > 2 and ops[1] == DECORATION_DESCRIPTOR_SET}
+    bad = sorted(v for v in imgvars if sets.get(v) != 2)
+    if bad:
+        out.append("envelope: %d image variables outside descriptor set 2 (VS_MASK_READ)" %
+                   len(bad))
+    return out
+
+
 def check(path, sizes=None):
     """the findings of one module, as strings; sizes, a list, receives its size line"""
     d = decode(path)
@@ -415,8 +448,14 @@ def check(path, sizes=None):
                            if op in census)
         if denied:
             out.append("envelope: a vertex shader with " + denied)
+        admitted = set()
+        fetches = VS_MASK_READ.get(name)
+        if fetches is not None:
+            admitted = {OP_TYPE_IMAGE, OP_IMAGE_FETCH}
+            out += mask_read_findings(insts, census, fetches)
         other = ", ".join("%d %s" % (census[op], OTHER_NAMES.get(op, "opcode %d" % op))
-                          for op in sorted(census) if op not in VS_OPCODES and op not in DENIED)
+                          for op in sorted(census)
+                          if op not in VS_OPCODES and op not in DENIED and op not in admitted)
         if other:
             out.append("envelope: opcodes outside the vertex-shader set: " + other)
     plain = os.path.basename(path).endswith("_plain_vs.spv")

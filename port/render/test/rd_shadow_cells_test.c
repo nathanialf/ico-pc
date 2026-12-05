@@ -6,20 +6,24 @@
  *                                  next one's first, the ends the area's, the
  *                                  widths summing to the area: no gap, no
  *                                  overlap) over random areas and grids; and the
- *                                  collapse arithmetic (rd_shadow_cells_live,
- *                                  shadow_cells.hlsl's in C) over random levels
- *                                  and sprites: every bilinear tap of every
- *                                  pixel of a collapsed cell, its UV moved by up
- *                                  to half a texel each way (the interpolation's
- *                                  rounding), reads a texel of alpha 0; no
- *                                  device
+ *                                  collapse arithmetic (the level's mask,
+ *                                  rd_shadow_cells_mask_build, and the verdict by
+ *                                  it, rd_shadow_cells_mask_live: shadow_cells.hlsl's
+ *                                  and shadow_tile_mask_ps's in C) over random
+ *                                  levels and sprites: every cell the exact rule
+ *                                  (rd_shadow_cells_live) keeps the mask keeps,
+ *                                  and every bilinear tap of every pixel of a
+ *                                  collapsed cell, its UV moved by up to half a
+ *                                  texel each way (the interpolation's rounding),
+ *                                  reads a texel of alpha 0; no device
  *   rd_shadow_cells_test frames    (ctest rd_shadow_cells_selftest,
  *                                  ICO_RD_SHADOW_CELLS=1, ICO_RD_DATE_PATH=snapshot):
  *                                  the start-up self-test passed (exact, or
  *                                  within RD_SHADOW_CELLS_LEVELS level with no
  *                                  pixel changed outside the live cells), its
  *                                  cover counted collapsed and live cells, the
- *                                  unit on; no validation error
+ *                                  levels' masks drawn, the unit on; no
+ *                                  validation error
  *   rd_shadow_cells_test sabotage  (ctest rd_shadow_cells_sabotage,
  *                                  ICO_RD_SHADOW_CELLS=sabotage): each cell's
  *                                  verdict inverted, the self-test
@@ -117,13 +121,13 @@ static void taps(double u, int size, bool rep, int *a, int *b)
     *b = f + 1 < 0 ? 0 : (f + 1 > size - 1 ? size - 1 : f + 1);
 }
 
-static uint8_t s_alpha[64 * 64];
+static uint8_t s_alpha[64 * 64], s_mask[64 * 64];
 
 /* the collapse arithmetic: no tap of a collapsed cell's pixels reaches a
  * live texel */
 static void cpuCollapse(void)
 {
-    uint64_t maps = 0, cells = 0, dead = 0, points = 0;
+    uint64_t maps = 0, cells = 0, dead = 0, points = 0, exactDead = 0;
     for (int t = 0; t < 1200; t++) {
         const int lw = (int)rndIn(4, 64), lh = (int)rndIn(4, 64);
         const uint32_t density = rndIn(1, 40); /* live texels per thousand */
@@ -157,15 +161,25 @@ static void cpuCollapse(void)
         const uint32_t rows = (t % 3) == 0 ? 16u : (t % 3) == 1 ? 8u : rndIn(1, 40);
         /* each axis clamped or repeating (the game's composites repeat) */
         const unsigned rep = (unsigned)(t / 3) & 3u;
+        uint32_t bk, rc;
+        rd_shadow_cells_mask_shape((uint32_t)lw, (uint32_t)lh, cols, rows, &bk, &rc);
+        rd_shadow_cells_mask_build(s_alpha, lw, lh, (int)bk, (int)rc, s_mask);
         maps++;
         for (uint32_t cy = 0; cy < rows; cy++) {
             for (uint32_t cx = 0; cx < cols; cx++) {
                 cells++;
-                if (rd_shadow_cells_live(s_alpha, lw, lh, cols, rows, cx, cy, area, sprite, uv,
-                                         RD_SHADOW_CELLS_MARGIN, rep)) {
+                const bool exact = rd_shadow_cells_live(s_alpha, lw, lh, cols, rows, cx, cy, area,
+                                                        sprite, uv, RD_SHADOW_CELLS_MARGIN, rep);
+                exactDead += !exact;
+                if (rd_shadow_cells_mask_live(s_mask, lw, lh, (int)bk, (int)rc, cols, rows, cx, cy,
+                                              area, sprite, uv, RD_SHADOW_CELLS_MARGIN, rep)) {
                     continue;
                 }
                 dead++;
+                CHECK(!exact,
+                      "map %llu: cell %u %u of %ux%u collapsed by the mask (B %u R %u) "
+                      "but live by the exact rule",
+                      (unsigned long long)maps, cx, cy, cols, rows, bk, rc);
                 const uint32_t x0 = rd_shadow_cells_edge(area[0], area[2], cx, cols);
                 const uint32_t x1 = rd_shadow_cells_edge(area[0], area[2], cx + 1u, cols);
                 const uint32_t y0 = rd_shadow_cells_edge(area[1], area[3], cy, rows);
@@ -205,10 +219,10 @@ static void cpuCollapse(void)
             }
         }
     }
-    printf("  collapse: %llu maps, %llu cells, %llu collapsed, %llu taps of their pixels read "
-           "alpha 0\n",
+    printf("  collapse: %llu maps, %llu cells, %llu collapsed by the mask (%llu by the exact "
+           "rule), %llu taps of their pixels read alpha 0\n",
            (unsigned long long)maps, (unsigned long long)cells, (unsigned long long)dead,
-           (unsigned long long)points);
+           (unsigned long long)exactDead, (unsigned long long)points);
     CHECK(maps > 400u && dead > cells / 20u && dead < cells,
           "enough maps with collapsed and live cells (%llu of %llu)", (unsigned long long)dead,
           (unsigned long long)cells);
@@ -261,6 +275,8 @@ int main(int argc, char **argv)
               "the start-up self-test passed: %s", words);
         CHECK(strstr(words, "collapsed (the cover's count)") != NULL,
               "the cover counted the collapsed cells: %s", words);
+        CHECK(strstr(words, "level mask passes") != NULL && strstr(words, ", 0 level mask") == NULL,
+              "the levels' masks drawn: %s", words);
         CHECK(rd__shadow_cells_on(), "the unit on (ICO_RD_SHADOW_CELLS=1)");
         char text[400];
         rd__shadow_cells_text(text, sizeof text);
