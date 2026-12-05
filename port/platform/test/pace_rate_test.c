@@ -62,6 +62,14 @@
  * it (pace_wake_note on the steps whose pace ended asleep), and the cells
  * run for wakes of 0 to 0.05, 0.5, 1 and 1.5 ms; a fixed 0.5 ms allowance
  * under the 1.5 ms wake must fall short (the sabotage).
+ *
+ * The phone as it runs (testPhoneSlots): the submit thread with the frame
+ * slots one at a time (the slot ahead off: a picture's reads wait for the
+ * submit thread and the slot fence), a present that returns at the picture
+ * before's GPU end, and the idle ask's wait, not idle, returning past the
+ * deadline by up to 1 ms; read as lateness, that wait's end halved the
+ * allowance's balance and showed 0.87 to 0.91 x 1000 / G (the phone's 0.86
+ * to 0.91); read as a sleep's (pace_idle_wait_slept), 0.94 to 0.99.
  */
 #include <stdbool.h>
 #include <stdint.h>

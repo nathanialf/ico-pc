@@ -296,7 +296,7 @@ options_kor 0.22
 options_ntsc 0.22
 pace_loop 3.06
 pace_policy 0.04
-pace_rate 6.88  # estimate: 4.05 x 1.70 (FIXROUND: the phone cells for four wakes and the sabotage, 0.93 s to 1.58 s local, the quickest of three, the gcc build at -O2)
+pace_rate 7.71  # estimate: 4.05 x 1.70 x 1.12 (FIXROUND: the phone cells for four wakes and the sabotage, 0.93 s to 1.58 s local; PACE2: the phone's slots, 48 cells of 40 s on the 384 phone cells of 40 s, the quickest of three 2.13 s before and 2.01 s after on a loaded host)
 package_textures 1.55
 pad_glyphs 6.00  # estimate: 1.33 s measured locally (ART3, nice, -O2), CPU only: 28 SVG files parsed, about 1300 rasters (the stick presses at every height to 256 rows)
 pad_invert 0.01  # estimate: by hand (I237), 0.07 s local, CPU only: a few bindings steps, frames and pad reads
