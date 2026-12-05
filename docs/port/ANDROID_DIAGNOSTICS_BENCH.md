@@ -203,7 +203,7 @@ made NOPs`.
   drawn whole, what leaving its zero work out is worth
   ([RENDER_PERF_2.md](RENDER_PERF_2.md#lists-4-6s-zero-work-not-drawn));
 - `lists 4-6's draws wholly hidden by depth left out` and `lists 4-6's triangles wholly hidden by
-  depth left out (made points in their meshes' index lists)` (exact; `rd_zhide.c`,
+  depth left out (marked hidden in their meshes as the content table marks)` (exact; `rd_zhide.c`,
   `rd_zhide_model.c`, where the frame has a list 4-6 VU mesh): what the fragments that SCENE's
   depth hides cost on the device, priced before any culler is built for them. At the row's apply,
   once a frame, the CPU draws SCENE's depth as a lower bound from the draws before (a draw that
@@ -211,12 +211,13 @@ made NOPs`.
   not draw ends the choice), takes its least within 2 texels, and tests each list 4-6 VU mesh
   under GEQUAL fragment by fragment with the culler's margin (4096 + Z / 2^17). The first row
   leaves out every draw whose every triangle is hidden (at `rd_replay_vu.c` `doVuDraw`); the
-  second makes each triangle hidden in every command of its mesh three equal indices in the
-  mesh's list (uploaded once, put back at the restore; merged draws stay merged), so its vertex
+  second marks each triangle hidden in every command of its mesh as the content table marks the
+  triangles it hides (`ICO_VU_MARK_HIDE`, every draw path's rule; the mesh's marks uploaded once,
+  its shared list made again, put back at the restore; merged draws stay merged), so its vertex
   work stays and its fragments go. Each counts what it left out (`rowReplaced`: draws, or
   triangles), so a row that left out nothing is flagged; the log has one line a frame, `bench:
   hidden by depth (SCENE WxH, CPU): N list 4-6 candidates, F fragments; draws hidden D (F
-  fragments); triangles hidden T (F fragments), made points P (F fragments)`. `rd_replay_tool
+  fragments); triangles hidden T (F fragments), marked P (F fragments) ...`. `rd_replay_tool
   --sheet-tris WxH` prints the same choice on the CPU ("the bench rows' choice");
 - `the crack fill's snapshot by a copy of SCENE, its pass loaded (not the swap)` (exact, where the
   swap's self-test passed and the swap is on; `the crack fill's snapshot by the swap: ...` where it

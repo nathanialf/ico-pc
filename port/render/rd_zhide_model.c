@@ -21,7 +21,8 @@
 
 #include "rd_hold.h" /* rd__hold_mesh_changed: what a mesh draws changed */
 #include "rd_mesh.h"
-#include "rd_tex.h" /* the texels' alpha after TEXA: rdtex_alpha_range */
+#include "rd_tex.h"
+#include "rd_vu_share.h" /* rd__vu_share_free: the shared list made again */ /* the texels' alpha after TEXA: rdtex_alpha_range */
 #include "rd_zhide.h"
 #include "../vu1_ref/vu1_ref.h"
 #include "../../shaders/shader_consts.h"
@@ -961,8 +962,8 @@ void rd_zhide_model_free(RdZhideModel *m)
 
 /* ------------------------------------------------------------ the bench */
 
-/* the kept model (the frame it is of), the index lists the triangles row
-   changed (each mesh's list as it was) */
+/* the kept model (the frame it is of), the marks the triangles row changed
+   (each mesh's mark bytes as they were) */
 static struct {
     const void *payload;
     uint32_t number;
@@ -971,27 +972,37 @@ static struct {
 
     struct {
         uint32_t mesh;
-        uint32_t *index, *shared; /* as they were */
+        uint8_t *mark; /* as it was (NULL: none) */
+        uint32_t markCount;
     } *saved;
 
     uint32_t nSaved;
     int mode;
 } s_zb;
 
+/* mr's marks changed: its stream and marks uploaded again, its shared list
+   made again at its next upload (rd_vu_share.h: a batch with a hidden kick
+   keeps the original list), what holds a mesh's draws told */
+static void marksChanged(RdMeshRec *mr)
+{
+    rd__vu_share_free(mr);
+    mr->shareTried = 0;
+    mr->gpuDirty = 1;
+    mr->gpuIndexDirty = 1;
+}
+
 static void putBack(void)
 {
     for (uint32_t i = 0; i < s_zb.nSaved; i++) {
         RdMeshRec *mr = rd__mesh_rec(s_zb.saved[i].mesh);
-        if (mr && mr->index && s_zb.saved[i].index) {
-            memcpy(mr->index, s_zb.saved[i].index, (size_t)mr->indexCount * 4u);
-            if (mr->indexShared && s_zb.saved[i].shared) {
-                memcpy(mr->indexShared, s_zb.saved[i].shared, (size_t)mr->indexCount * 4u);
-            }
-            mr->gpuDirty = 1;
-            mr->gpuIndexDirty = 1;
+        if (mr) {
+            free(mr->kickMark);
+            mr->kickMark = s_zb.saved[i].mark;
+            mr->markCount = s_zb.saved[i].markCount;
+            marksChanged(mr);
+        } else {
+            free(s_zb.saved[i].mark);
         }
-        free(s_zb.saved[i].index);
-        free(s_zb.saved[i].shared);
     }
     if (s_zb.nSaved) {
         rd__hold_mesh_changed();
@@ -1001,43 +1012,63 @@ static void putBack(void)
     s_zb.nSaved = 0;
 }
 
-/* the triangles row: each kept triangle's three indices its first one's */
-static void makePoints(void)
+/* the triangles row: each kept triangle marked as the content table marks
+   its hidden ones (ICO_VU_MARK_HIDE: drawn nowhere, every path's rule) */
+static void markHidden(void)
 {
-    const RdZhideModel *o = &s_zb.m;
+    RdZhideModel *o = &s_zb.m;
     s_zb.saved = calloc(o->nTri ? o->nTri : 1u, sizeof(*s_zb.saved));
     if (!s_zb.saved) {
         return;
     }
+    bool skip = false;
     for (uint32_t i = 0; i < o->nTri; i++) {
         RdMeshRec *mr = rd__mesh_rec(o->tri[i].mesh);
-        if (!mr || !mr->index || o->tri[i].first + 2u >= mr->indexCount) {
+        /* a stream written since its creation (the frame may draw an older
+           version than the live one: uploading it again would change what is
+           drawn), a scratch or replaced mesh, a content table sheet: left as
+           it is, its commands counting none */
+        const bool steady = mr && mr->index && mr->vertexCount && !mr->transient && !mr->replaced &&
+                            mr->verFrame == 0u && !mr->hist[0].stream && !mr->hist[1].stream &&
+                            mr->tiledFrom == 0u;
+        if (!steady || o->tri[i].first >= mr->indexCount) {
+            for (uint32_t k = 0; k < o->nCmd; k++) {
+                o->cmd[k].points =
+                    (uint32_t)(o->cmd[k].key >> 32) == o->tri[i].mesh ? 0u : o->cmd[k].points;
+            }
             continue;
         }
         if (s_zb.nSaved == 0 || s_zb.saved[s_zb.nSaved - 1].mesh != o->tri[i].mesh) {
-            /* a mesh's first (the list is sorted by mesh): its lists kept */
-            const size_t bytes = (size_t)mr->indexCount * 4u;
-            uint32_t *a = malloc(bytes), *b = mr->indexShared ? malloc(bytes) : NULL;
-            if (!a || (mr->indexShared && !b)) {
-                free(a);
-                free(b);
+            /* a mesh's first (the list is sorted by mesh): its marks kept, a
+               byte a vertex made where it had fewer */
+            uint8_t *mk = calloc(mr->vertexCount, 1);
+            skip = mk == NULL;
+            if (skip) {
                 continue;
             }
-            memcpy(a, mr->index, bytes);
-            if (b) {
-                memcpy(b, mr->indexShared, bytes);
+            if (mr->kickMark) {
+                memcpy(mk, mr->kickMark,
+                       mr->markCount < mr->vertexCount ? mr->markCount : mr->vertexCount);
             }
             s_zb.saved[s_zb.nSaved].mesh = o->tri[i].mesh;
-            s_zb.saved[s_zb.nSaved].index = a;
-            s_zb.saved[s_zb.nSaved].shared = b;
+            s_zb.saved[s_zb.nSaved].mark = mr->kickMark;
+            s_zb.saved[s_zb.nSaved].markCount = mr->markCount;
             s_zb.nSaved++;
-            mr->gpuDirty = 1;
-            mr->gpuIndexDirty = 1;
+            mr->kickMark = mk;
+            mr->markCount = mr->vertexCount;
+            marksChanged(mr);
+        } else if (skip) {
+            continue;
         }
-        const uint32_t t = o->tri[i].first;
-        mr->index[t + 1] = mr->index[t + 2] = mr->index[t];
-        if (mr->indexShared) {
-            mr->indexShared[t + 1] = mr->indexShared[t + 2] = mr->indexShared[t];
+        const uint32_t k = (mr->index[o->tri[i].first] & ICO_VU_INDEX_MASK) >> 2;
+        /* the mark is the kick's: only a kick no other triangle of the list
+           names (its one place is the one proven hidden) */
+        uint32_t places = 0;
+        for (uint32_t t = 0; t + 2u < mr->indexCount && places < 2u; t += 3u) {
+            places += ((mr->index[t] & ICO_VU_INDEX_MASK) >> 2) == k;
+        }
+        if (k < mr->markCount && places == 1u) {
+            mr->kickMark[k] |= ICO_VU_MARK_HIDE;
         }
     }
     if (s_zb.nSaved) {
@@ -1072,7 +1103,7 @@ void rd__zhide_bench_set(const RdFrame *f, int mode)
     }
     s_zb.mode = mode;
     if (mode == RD_ZHIDE_TRIS) {
-        makePoints();
+        markHidden();
     }
     rd__zhide_arm(mode, s_zb.m.cmd, s_zb.m.nCmd);
 }
@@ -1091,7 +1122,7 @@ int rd__zhide_bench_text(char *out, size_t cap)
         out, cap,
         "bench: hidden by depth (SCENE %ux%u, CPU): %u list 4-6 candidates, %llu "
         "fragments; draws hidden %u (%llu fragments); triangles hidden %u (%llu "
-        "fragments), made points %u (%llu fragments); depth writers %u sure, %u maybe (%u triangles of them sure)%s%s",
+        "fragments), marked %u (%llu fragments); depth writers %u sure, %u maybe (%u triangles of them sure)%s%s",
         m->w, m->h, m->nCmd, (unsigned long long)m->candFrags, m->draws,
         (unsigned long long)m->drawFrags, m->trisHidden, (unsigned long long)m->triFrags, m->nTri,
         (unsigned long long)m->triFragsKept, m->sureWrites, m->mayWrites, m->sureTris,

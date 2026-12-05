@@ -40,6 +40,6 @@ bool rd__zhide_skip(const RdCmd *c)
         g_rdPerf.rowReplaced += k->hidden; /* the bench's row: a draw left out */
         return k->hidden != 0u;
     }
-    g_rdPerf.rowReplaced += k->points; /* the bench's row: triangles drawn as points */
+    g_rdPerf.rowReplaced += k->points; /* the bench's row: triangles marked hidden */
     return false;
 }

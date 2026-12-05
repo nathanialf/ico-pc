@@ -2833,8 +2833,8 @@ int rd_bench_candidates(const RdBenchFrame *b, RdBenchVariant *out, int max)
         cand(out, max, &n, "lists 4-6's draws wholly hidden by depth left out",
              RD_BENCH_S_ZHIDE_DRAWS, 1);
         cand(out, max, &n,
-             "lists 4-6's triangles wholly hidden by depth left out (made points in their "
-             "meshes' index lists)",
+             "lists 4-6's triangles wholly hidden by depth left out (marked hidden in their "
+             "meshes as the content table marks)",
              RD_BENCH_S_ZHIDE_TRIS, 1);
     }
     /* the shadow count and composites over the volumes' box, where its

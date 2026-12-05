@@ -1209,7 +1209,7 @@ bool rd_replay_sheet_tris(const char *dump, const RdFrame *f, unsigned w, unsign
         g_rd.profile.alphaPlan = planWas;
         printf(
             "%s: sheet tris: the bench rows' choice (rd_zhide.h): %u candidates, %llu frags; "
-            "draws hidden %u (%llu frags); triangles hidden %u (%llu frags), made points in "
+            "draws hidden %u (%llu frags); triangles hidden %u (%llu frags), marked hidden in "
             "every command of their mesh %u (%llu frags); depth writers %u sure, %u maybe (%u triangles of them sure)%s%s\n",
             dump, zm.nCmd, (unsigned long long)zm.candFrags, zm.draws,
             (unsigned long long)zm.drawFrags, zm.trisHidden, (unsigned long long)zm.triFrags,

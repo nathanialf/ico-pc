@@ -27,7 +27,7 @@
  *     draws); the hook
  *     (rd__zhide_arm, rd__zhide_skip): the draws row leaves out exactly the
  *     hidden commands by mesh and payload offset and counts each, the
- *     triangles row leaves out none and counts each command's points, off
+ *     triangles row leaves out none and counts each command's marked ones, off
  *     leaves out and counts nothing;
  *   - rd_bench_held_read (the live check's held verdict): a tick's later
  *     present's head copies from FEED_HELD and DISPLAY_HELD and the held
@@ -572,8 +572,8 @@ int main(void)
         static const int kSw[2] = {RD_BENCH_S_ZHIDE_DRAWS, RD_BENCH_S_ZHIDE_TRIS};
         static const char *const kName[2] = {
             "lists 4-6's draws wholly hidden by depth left out",
-            "lists 4-6's triangles wholly hidden by depth left out (made points in their "
-            "meshes' index lists)"};
+            "lists 4-6's triangles wholly hidden by depth left out (marked hidden in their "
+            "meshes as the content table marks)"};
         for (int i = 0; i < 2; i++) {
             RdBenchVariant v;
             memset(&v, 0, sizeof(v));
@@ -587,7 +587,7 @@ int main(void)
                   v.replaces, v.pin);
         }
         /* three VU commands of two meshes: the first and third hidden, the
-           second with two triangles made points */
+           second with two triangles marked hidden */
         RdZhideCmd k[3];
         memset(k, 0, sizeof(k));
         RdCmd c[4];

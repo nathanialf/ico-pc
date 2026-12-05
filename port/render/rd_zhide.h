@@ -29,11 +29,16 @@
  *     rd_replay_vu.c doVuDraw (by its mesh and payload offset), each
  *     counted in g_rdPerf.rowReplaced;
  *   - the triangles row (RD_ZHIDE_TRIS): every triangle hidden in every
- *     command of its mesh in the frame made a point (its three indices the
- *     first one's: the three corners one vertex) in the mesh's index list,
- *     the list uploaded again once, put back at the restore; nothing in
- *     the replay's draw path changes (merged draws stay merged); each draw
- *     counts the triangles of its range made points.
+ *     command of its mesh in the frame (and whose kick no other triangle
+ *     of the list names; a mesh whose stream was written since its
+ *     creation, a scratch, replaced or content table sheet mesh left as it
+ *     is: uploading it again could change what the frame draws) marked
+ *     ICO_VU_MARK_HIDE, as the content table
+ *     marks its hidden ones (rd_mesh.c markContentHidden: drawn nowhere,
+ *     every draw path's rule), the stream and marks uploaded again once,
+ *     the mesh's shared list made again (rd_vu_share.h), put back at the
+ *     restore; merged draws stay merged; each draw counts the triangles of
+ *     its range so marked (its candidates' count).
  * Exact on the bench frame by construction (every fragment left out fails
  * the depth test); the bench's picture check holds it (an exact row). */
 #ifndef PORT_RENDER_RD_ZHIDE_H
@@ -56,7 +61,7 @@ enum { RD_ZHIDE_OFF = 0, RD_ZHIDE_DRAWS = 1, RD_ZHIDE_TRIS = 2 };
 /* ------------------------------------------- the hook (rd_zhide.c, every build) */
 
 /* rd_replay_vu.c doVuDraw: true where command c (a VU mesh) is left out
-   by the draws row; counts the triangles row's points of its range */
+   by the draws row; counts the triangles row's marked ones of its range */
 bool rd__zhide_skip(const RdCmd *c);
 
 /* rd_zhide_model.c alone: the commands (sorted by key) the hook reads in
@@ -81,7 +86,7 @@ typedef struct RdZhideTri {
 typedef struct RdZhideCmd {
     uint64_t key;    /* rd__zhide_key */
     uint8_t hidden;  /* every triangle hidden */
-    uint32_t points; /* triangles of its range made points by the triangles row */
+    uint32_t points; /* triangles of its range the triangles row marks hidden */
 } RdZhideCmd;
 
 typedef struct RdZhideModel {
@@ -94,7 +99,7 @@ typedef struct RdZhideModel {
     uint64_t candFrags;    /* the candidates' fragments on the CPU */
     uint64_t drawFrags;    /* those of the hidden draws */
     uint64_t triFrags;     /* those of the triangles hidden (in their command) */
-    uint64_t triFragsKept; /* those of the triangles made points (every command) */
+    uint64_t triFragsKept; /* those of the triangles marked (every command) */
     uint32_t trisHidden;   /* triangles hidden, in their command */
     uint32_t sureWrites;   /* depth writers that write every fragment they draw */
     uint32_t mayWrites;    /* those that may not (they lower the bound or leave it) */
