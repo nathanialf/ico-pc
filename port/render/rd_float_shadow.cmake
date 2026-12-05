@@ -1,5 +1,5 @@
 # rd_float_shadow.cmake: the shadow composites' and the fog's per-pixel arithmetic in exact float
-# (rd_float_shadow.c, rd_float_shadow.h; port/shaders/sprite_straight.hlsl SS_FLOAT,
+# (rd_float_shadow.c, rd_float_shadow.h; port/shaders/sprite_float.hlsl,
 # port/shaders/fog_float.hlsl; docs/port/RENDER_PERF_3.md "The shadow composites and the fog in
 # float"), included from rd_post_lean.cmake.
 #

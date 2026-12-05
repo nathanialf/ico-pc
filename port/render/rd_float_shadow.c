@@ -1,5 +1,5 @@
 /* rd_float_shadow.c: per-pixel arithmetic in exact float (rd_float_shadow.h says
- * what, why and how exact; port/shaders/sprite_straight.hlsl SS_FLOAT,
+ * what, why and how exact; port/shaders/sprite_float.hlsl,
  * port/shaders/fog_float.hlsl).
  *
  *   rd__float_shadow_turn  rd_sprite_straight.c / rd_fog_straight.c: the bind's

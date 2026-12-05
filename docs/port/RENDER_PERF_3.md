@@ -268,7 +268,7 @@ self-tests and turned at the bind after those entries' turns (`rd__sstr_turn`,
 `rd__fog_straight_pipe`), on by default where the self-test passed, dual-source only. Slots
 `RD_FS_FSH_COMP` and `RD_FS_FSH_FOG` (the two the present fold's removal freed: 224 of 224 again).
 
-- **`sprite_float_date_gt_ps`** (sprite_straight.hlsl SS_FLOAT) for `sprite_straight_date_gt_ps`:
+- **`sprite_float_date_gt_ps`** (sprite_float.hlsl) for `sprite_straight_date_gt_ps`:
   the empty-texel test first. The level's `Sample`, the alpha's MODULATE in float
   (min(floor(t c / 128), 255), t c below 2^16: exact) and GREATER as a branch and discard; only
   then the snapshot's `Load` and DATE as a second branch and discard; then the RGB MODULATE in

@@ -1,6 +1,6 @@
 /* rd_float_shadow_test.c (rd_float_shadow, rd_float_shadow_sabotage): the
- * float bodies of port/shaders/fog_float.hlsl and sprite_straight.hlsl
- * SS_FLOAT mirrored in C, statement for statement in 32-bit float (no
+ * float bodies of port/shaders/fog_float.hlsl and sprite_float.hlsl
+ * mirrored in C, statement for statement in 32-bit float (no
  * contraction: the build's -ffp-contract=off), against the integer forms
  * they stand for, the shaders' own functions included from the shader
  * sources (common.hlsli gs_bayer8, gs_fog_channel; gs_math.hlsli
