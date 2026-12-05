@@ -566,6 +566,8 @@ rd_flat_hw 0.00
 rd_flat_hw_ab 446.18  # estimate: rd_soft_hw_ab x 1.0 (3 fixtures at 4 settings, 2 arms each, against 3 at 4; not run here)
 rd_flat_hw_sabotage 405.94  # estimate: rd_soft_hw_sabotage x 1.0 (3 fixtures at 2 settings against 3; not run here)
 rd_flick_ab 162.00  # estimate: 100 s local (FLICKER, PRERC, never run: three tool runs of 21 posts at 2364x1080, the fault and scene runs' checks with their reference redraws and up to 13 bisect redraws each, as rd_native_live_ab's live half) x 1.62
+rd_float_shadow 1.84  # estimate: measured 1.53 s locally (RelWithDebInfo, standalone; --all, by hand, 17.6 s), not CI
+rd_float_shadow_sabotage 2.20  # estimate: measured 1.83 s locally (RelWithDebInfo, standalone), not CI
 rd_floor_ab 648.00  # estimate: 400 s local (FLOOR, never run: two --bench 1 --bench-candidates runs at 3040x1440 with the floor rows alone, 17 and 18 rows) x 1.62
 rd_fog 4.64
 rd_fog_attachment 3.80

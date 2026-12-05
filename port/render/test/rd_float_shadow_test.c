@@ -19,6 +19,8 @@
  *     snapshot) against today's one OR, over every texel alpha, colour
  *     alpha, reference and snapshot bit;
  *   the switches' words.
+ * --all: the linear Z over every float pattern (by hand; the ctest
+ * samples it).
  * --sabotage: the channel's floor made a rounding to nearest, which the
  * channel's check must catch (the program then exits 0 only if it did). */
 #include <math.h>
@@ -33,7 +35,7 @@
 #include "gs_math.hlsli"
 #include "common.hlsli"
 
-static bool s_sabotage;
+static bool s_sabotage, s_all;
 static uint64_t s_fail, s_cases;
 
 static void check(bool ok, const char *what, double a, double b)
@@ -92,7 +94,11 @@ static void zChecks(void)
     uint32_t top;
     const float t = 4294967040.0f;
     memcpy(&top, &t, 4);
-    for (uint32_t b = 0; b <= top; b++) {
+    /* --all: every pattern (1.33e9, about 17 s at -O2: run by hand, its
+       result in RENDER_PERF_3.md); the ctest: every 61st pattern and every
+       pattern within 512 of each power of two (each exponent's edges) */
+    for (uint32_t b = 0; b <= top;
+         b += (s_all || (b & 0x7FFFFFu) < 512u || (b & 0x7FFFFFu) >= 0x7FFFFFu - 512u) ? 1u : 61u) {
         float x;
         memcpy(&x, &b, 4);
         float h, l;
@@ -325,6 +331,7 @@ static void envChecks(void)
 int main(int argc, char **argv)
 {
     s_sabotage = argc > 1 && strcmp(argv[1], "--sabotage") == 0;
+    s_all = argc > 1 && strcmp(argv[1], "--all") == 0;
     if (s_sabotage) {
         const uint64_t bad = chChecks();
         printf("rd_float_shadow_test --sabotage: the channel's rounding to nearest found %llu "
