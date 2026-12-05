@@ -120,7 +120,7 @@ set(noAreaSettings mali gl)
 set(poisonSettings phonep)
 set(fold4Settings phone phonep desk seqw seqd)
 # -DSETTINGS (Vulkan; default "phone phonep desk mali"): the settings this run replays, so the
-# suite runs phone and phonep with the two sequences in rd_lamps_ab and desk and mali in
+# suite runs phone with the two sequences in rd_lamps_ab and phonep, desk and mali in
 # rd_lamps_ab_desk (each under two minutes on lavapipe, the merge check's budget); the
 # sequences (the phone's setting) run where phone is one of them
 string(REPLACE " " ";" SETTINGS "${SETTINGS}") # -DSETTINGS: names split by spaces

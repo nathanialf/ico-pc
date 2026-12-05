@@ -32,15 +32,15 @@ endif()
 # for byte, passes fewer by the bands left lazy, the attachment bytes fewer by
 # the area's saved bytes and the bands', an area where it is on and none
 # where it is off, what each fixture declares shown (the path ran);
-# rd_lamps_ab holds the phone's two settings and the sequences, rd_lamps_ab_desk
-# the desktop's and the Mali's (one script, -DSETTINGS); rd_lamps_gl: the
+# rd_lamps_ab holds the phone's setting and the sequences, rd_lamps_ab_desk
+# the poisons', the desktop's and the Mali's (one script, -DSETTINGS); rd_lamps_gl: the
 # desktop setting on OpenGL (llvmpipe), the area off there, the band lazy.
 # No device: SKIP.
 include(rd_fixture.cmake)
 if(ICO_RUN_TESTS AND TARGET rd_replay_tool)
-    # two shards over one script (the merge check's two minutes a test): the phone's two
-    # settings with the sequences, and the desktop's and the Mali's
-    foreach(_lamps_shard "ab;phone phonep" "ab_desk;desk mali")
+    # two shards over one script (the merge check's two minutes a test): the phone's
+    # setting with the sequences, and the poisons', the desktop's and the Mali's
+    foreach(_lamps_shard "ab;phone" "ab_desk;phonep desk mali")
         list(GET _lamps_shard 0 _lamps_name)
         list(GET _lamps_shard 1 _lamps_settings)
         file(MAKE_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/lamps_${_lamps_name}")
