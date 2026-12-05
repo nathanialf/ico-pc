@@ -34,6 +34,7 @@
 #include "rd_const_spec.h"
 #include "rd_fog_one.h"
 #include "rd_paste_spec.h"
+#include "rd_hold.h"
 #include "rd_reduce_hw.h"
 #include "rd_mblur_spec.h"
 #include "rd_soft_hw.h"
@@ -593,6 +594,9 @@ static void switchesRestore(void)
     if (s_sw.set[RD_BENCH_S_SSTR_OWN]) {
         rd__sstr_own_force(-1); /* rd_sprite_straight.c, the reduction's own run */
     }
+    if (s_sw.set[RD_BENCH_S_HOLD_MOVING]) {
+        rd__hold_moving_force(-1); /* rd_hold.c, the copy while the scene moves */
+    }
     for (int e = 0; e < RD_GLS_COUNT; e++) {
         if (s_sw.set[RD_BENCH_S_GLS_PASTE + e]) {
             rd__glow_straight_force(e, -1); /* rd_glow_straight.c */
@@ -1066,6 +1070,9 @@ static void switchSetHere(int sw)
         break;
     case RD_BENCH_S_SSTR_OWN:
         rd__sstr_own_force(rd__sstr_own_on() ? 0 : 1);
+        break;
+    case RD_BENCH_S_HOLD_MOVING:
+        rd__hold_moving_force(rd__hold_moving_on() ? 0 : 1);
         break;
     case RD_BENCH_S_AA0_ROWS:
         rd__aa0_rows_force(rd__aa0_rows_on() ? 0 : 1);
@@ -2965,6 +2972,18 @@ int rd_bench_candidates(const RdBenchFrame *b, RdBenchVariant *out, int max)
                  "list 11 joined to the open pass without SCENE's depth (priced: the join's "
                  "bound)",
                  RD_BENCH_S_AC_L11_JOIN, 0);
+        }
+        /* the paused scene's copy at list 11 while the scene moves: exact;
+           a frame benched alone repeats its lists, so the row changes a
+           copy only where the run's pictures move */
+        if (b->f.paused) {
+            cand(out, max, &n,
+                 rd__hold_moving_on()
+                     ? ("the paused scene's copy at list 11 taken while the scene moves under the "
+                        "menu (not left out)")
+                     : ("the paused scene's copy at list 11 left out while the scene moves under "
+                        "the menu (not taken)"),
+                 RD_BENCH_S_HOLD_MOVING, 1);
         }
         const int was = n;
         put(out, max, &n, "list 11 not drawn (the pause menu, priced: the picture changes)", 0,

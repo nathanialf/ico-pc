@@ -7,6 +7,7 @@
  * without one.
  */
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 
 #include "rd_hold.h"
@@ -477,4 +478,26 @@ const char *rd__hold_why_text(int why)
         [RD_HOLD_OWED] = "scene work owed at list 11",
     };
     return why >= 0 && why < RD_HOLD_COUNT && k[why] ? k[why] : "unknown";
+}
+
+bool rd__hold_motion_step(RdHoldMotion *m, bool known, uint64_t key)
+{
+    if (!known) {
+        memset(m, 0, sizeof(*m)); /* not a picture of the scene's rules: forgotten */
+        return true;
+    }
+    const bool moving = m->n >= 2u && key != m->key[0] && m->key[0] != m->key[1];
+    m->key[1] = m->key[0];
+    m->key[0] = key;
+    m->n = (uint8_t)(m->n < 2u ? m->n + 1u : 2u);
+    return !moving;
+}
+
+int rd__hold_moving_env(const char *env)
+{
+    const char *e = env ? env : getenv("ICO_RD_HOLD_MOVING"); /* the tests only: no config key */
+    if (!e || !e[0]) {
+        return -1;
+    }
+    return e[0] == '0' ? 0 : 1;
 }

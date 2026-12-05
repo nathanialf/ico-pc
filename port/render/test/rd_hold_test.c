@@ -350,6 +350,45 @@ static void testDecision(void)
     }
 }
 
+/* the copy while the scene moves (rd__hold_motion_step) over the keys of
+ * recorded frames: a still sequence (the same scene under a changing menu)
+ * copies at every take; a moving one (the scene's colour each picture
+ * another) copies at the first change, leaves the copy out while the key
+ * keeps changing and copies again once it repeats; a picture without a key
+ * forgets the history */
+static void testMotion(void)
+{
+    RdHoldMotion m;
+    memset(&m, 0, sizeof(m));
+    for (int i = 0; i < 6; i++) {
+        /* the menu's colour moves, the scene does not: the same key */
+        const uint64_t k = keyOf(40, (uint8_t)(10 + i), 0);
+        CHECK(rd__hold_motion_step(&m, true, k), "still sequence: picture %d leaves the copy out",
+              i);
+    }
+    memset(&m, 0, sizeof(m));
+    const uint8_t blue[] = {10, 20, 30, 40, 50, 50, 50, 60, 70};
+    const bool want[] = {true, true, false, false, false, true, true, true, false};
+    int skipped = 0;
+    for (unsigned i = 0; i < sizeof(blue); i++) {
+        const uint64_t k = keyOf(blue[i], 9, 0);
+        const bool got = rd__hold_motion_step(&m, true, k);
+        skipped += !got;
+        CHECK(got == want[i], "moving sequence: picture %u (blue %u) copy %d, want %d", i, blue[i],
+              got, want[i]);
+    }
+    CHECK(skipped == 4, "moving sequence: %d copies left out, want 4", skipped);
+    /* no key (the rules refused the picture): forgotten, the next copies */
+    CHECK(rd__hold_motion_step(&m, false, 0), "no key: the copy taken");
+    CHECK(rd__hold_motion_step(&m, true, keyOf(80, 9, 0)) &&
+              rd__hold_motion_step(&m, true, keyOf(90, 9, 0)),
+          "after a picture without a key: two changes copy");
+    CHECK(!rd__hold_motion_step(&m, true, keyOf(100, 9, 0)), "a third change leaves it out");
+    CHECK(rd__hold_moving_env("") == -1 && rd__hold_moving_env("0") == 0 &&
+              rd__hold_moving_env("1") == 1,
+          "ICO_RD_HOLD_MOVING words");
+}
+
 int main(void)
 {
     if (!rd__init_record_only(512, 512)) {
@@ -361,6 +400,7 @@ int main(void)
     testScratch();
     testScan();
     testDecision();
+    testMotion();
     rd_shutdown();
     if (failures) {
         printf("rd_hold_test: %d failures\n", failures);

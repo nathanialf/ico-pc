@@ -119,6 +119,33 @@ typedef struct RdHoldIn {
 int rd__hold_why(const RdHoldIn *in);
 const char *rd__hold_why_text(int why);
 
+/* The copy while the scene moves under the menu.  A take copies SCENE at
+ * list 11 (16.7 MB at the Pixel 4 XL's 3042 x 1440) for the held pictures of
+ * its chain; while each picture's lists key differs from the one before, no
+ * chain lives past its first picture and the copy holds nothing.  A take
+ * copies unless this picture's key differs from the picture before's AND
+ * that one's differed from the one before it; once the key repeats the
+ * chain's take copies again.  Only the copy is left out: the take's pass
+ * still ends at list 11 and the softening stays in SCENE (rd__hold_active),
+ * so the picture is the take's.  RdHoldMotion keeps the two keys before;
+ * rd__hold_motion_step reads this picture's key (known false: no key this
+ * picture, the history forgotten) and says whether a take may copy, pure */
+typedef struct RdHoldMotion {
+    uint64_t key[2]; /* the picture before's, the one before that */
+    uint8_t n;       /* how many of them are known */
+} RdHoldMotion;
+
+bool rd__hold_motion_step(RdHoldMotion *m, bool known, uint64_t key);
+/* ICO_RD_HOLD_MOVING (the tests only): -1 unset (on), 0 off (every take
+ * copies, as before), 1 on; env NULL reads the environment */
+int rd__hold_moving_env(const char *env);
+/* the bench's row: 0 off, 1 on, -1 the environment's again */
+void rd__hold_moving_force(int v);
+bool rd__hold_moving_on(void);
+/* the copies at list 11 taken and left out while the scene moved, since the
+ * start (the tests; the 10 s line reads its own block's) */
+void rd__hold_copies(uint64_t *taken, uint64_t *skipped);
+
 /* ------------------------------------------------------------ rd_hold.c */
 /* replayFrame (rd_replay.c), after the slot's wait: the frame to walk (f,
  * or the held frame) and this replay's kind */

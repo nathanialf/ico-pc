@@ -2358,13 +2358,29 @@ on this device or with these settings: <why>`; in each 10 s block with a paused 
 still scene: N pictures from the held scene (M under a menu), K replayed (... lists differ, ...
 feedback not settled, ... first, ... settings, ... uploads, ... lists 11-12 the hold cannot keep,
 ... the scene reads the picture before, ... scene work owed at list 11 [...], ... the device or
-settings, ... off)`, each replay counted once under its reason (a take's at list 11, under `scene
+settings, ... off); copies of SCENE at list 11: T taken, S left out while the scene moved`, each replay counted once under its reason (a take's at list 11, under `scene
 work owed` when the take is refused there, on the replaying thread); a take refused `rd: still scene: no copy at list 11 of frame F: <why> ...`; the
 attempt ledger's row `the paused scene held under the menu`; each stall line's submissions `menu
 open, scene held` or `menu open, scene replayed` (`rd_hold_replay_kind`). `ICO_RD_SCENE_HOLD=0`
 turns it off and `=paused` has `rd_replay_tool` mark its frame paused (the tests:
 [TESTING.md](TESTING.md#environment-switches)). Tests: `rd_hold` (the CPU half) and `rd_hold_ab`
 (held against full on fixtures, [TESTING_FIXTURES.md](TESTING_FIXTURES.md)).
+
+**The copy while the scene moves.** A take copies SCENE at list 11 for the held pictures of its
+chain. While the scene moves under the menu each picture's lists key differs from the one before,
+no chain lives past its first picture and every copy holds nothing (the Pixel 4 XL paused: a 16.7
+MB copy each picture, 0 pictures held). A take leaves the copy out where this picture's lists key
+differs from the picture before's and that one's differed from the one before it; once the key
+repeats, the chain's take copies again, so the first held picture after the scene stops comes one
+picture later than before. Only the copy is left out: the take's pass still ends at list 11 and the
+softening stays in SCENE, so the picture is the take's own; a held picture reads only a copy made by
+a take of its own key. A picture without a key (not paused, the rules or the device refuse it)
+forgets the keys before. Once, `rd: still scene: no copy at list 11 of frame F: the scene moves
+under the menu (...); the copy is taken again once the lists repeat (reported once)`; the 10 s
+line's clause above. `ICO_RD_HOLD_MOVING=0` is the tests' switch (every take copies); the rc bench's
+row (effects, exact) turns it the other way on a paused frame, though a frame benched alone repeats
+its lists, so the row changes a copy only where the pictures move. Test: `rd_hold`'s moving and
+still sequences.
 
 ## Performance records
 

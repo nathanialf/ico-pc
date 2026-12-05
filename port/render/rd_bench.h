@@ -389,6 +389,10 @@ enum {
        (rd_sprite_straight.c rd__sstr_own_force), the other way; exact; the
        draws it changes counted (RdPerfRecord rowReplaced) */
     RD_BENCH_S_SSTR_OWN,
+    /* the paused scene's copy of SCENE at list 11 taken while the scene
+       moves under the menu (rd_hold.c rd__hold_moving_force), the other
+       way; exact (the copy is read by held pictures alone) */
+    RD_BENCH_S_HOLD_MOVING,
     /* the glow's paste, its mask and the constant fold by straight-line
        entries over their inside (rd_glow_straight.c rd__glow_straight_force),
        each the other way; exact */

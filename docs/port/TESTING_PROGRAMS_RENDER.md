@@ -1142,7 +1142,9 @@ default, is tested by `vu1`, `rd_native` (`checkStripCamera`), `rd_region_stats`
   the interpolation's scratch mesh rewritten changes it),
   the state key (a setting), the frame's rules (a plain frame, the aura's FEED128 carried, the motion
   blur's DISPLAY, list 11 under a Z test, reading WORK0 or drawn into WORK0, a keep frame) and
-  `rd__hold_why` for every input. `rd_hold_ab.cmake` (`rd_hold_ab`): the fixtures of
+  `rd__hold_why` for every input; the copy while the scene moves (`rd__hold_motion_step` over
+  recorded frames' keys: a still sequence copies at every picture, a moving one leaves 4 of 9 out
+  and copies again once the key repeats, a picture without a key forgets). `rd_hold_ab.cmake` (`rd_hold_ab`): the fixtures of
   `port/render/test/fixtures/lists/hold.txt` replayed with `--repeat 8`, every tick taken as paused
   (`ICO_RD_SCENE_HOLD=paused`) against `=0`, at the tablet's 3x path with and without the late pass
   and at Enhanced 2x 4:3: every target after the last tick, the last picture, and that picture under
