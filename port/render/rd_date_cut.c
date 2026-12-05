@@ -359,6 +359,7 @@ RhiTexture rd__date_snapshot(Replay *r, RdTargetRec *tc, uint32_t tcId, const Rh
     /* the rc bench's row (rd_cost_rows.h): the snapshot's pass not drawn, SCENE's left open */
     if (rd__cost_rows_date_skip() && sn->colorState == RHI_STATE_SHADER_READ) {
         rd__cost_rows_note();
+        g_rdPerf.rowReplaced++; /* the bench's count of the snapshots the row left out */
         return sn->color;
     }
     RhiCommandList cl = rd__replay_cl();

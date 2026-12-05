@@ -3798,7 +3798,8 @@ void rd_bench_variant_marks(RdBenchVariant *v)
                   (v->sw >= RD_BENCH_S_GLOW_CELLS_ON &&
                    v->sw <= RD_BENCH_S_GLOW_CLEANUP_OFF) || /* rd_glow_cells.c, rd_glow_cleanup.c */
                   v->sw == RD_BENCH_S_SHEET_ADD_ON ||
-                  v->sw == RD_BENCH_S_SHEET_ADD_OFF);
+                  v->sw == RD_BENCH_S_SHEET_ADD_OFF ||
+                  v->sw == RD_BENCH_S_DATE_SKIP); /* the snapshots it left out (rd_date_cut.c) */
     v->pin = (uint8_t)(v->sw != RD_BENCH_S_FAKE && rd_bench_pins(v->classes, v->lists));
     if (v->sw >= RD_BENCH_S_FL0 && v->sw <= RD_BENCH_S_FL_LAST) {
         v->pin = (uint8_t)rd__floor_pinned(v->sw - RD_BENCH_S_FL0);

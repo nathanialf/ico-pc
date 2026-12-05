@@ -354,7 +354,8 @@ enum {
                                 crack fill kept (rd_cost_rows.h); priced */
     RD_BENCH_S_FOG_ONE_PIXEL, /* the fog's table sprite under a one-pixel scissor; priced */
     RD_BENCH_S_DATE_SKIP,     /* the DATE snapshot's pass not drawn, SCENE's pass left open
-                                (rd_cost_rows.h); priced */
+                                (rd_cost_rows.h); the snapshots it left out counted
+                                (RdPerfRecord rowReplaced); priced */
     RD_BENCH_S_CRACK_SWAP,    /* the crack fill's snapshot by a copy of SCENE and its pass
                                 loaded, not the swap (rd_crack_fill.c rd__crack_swap_force),
                                 the other way, exact */
