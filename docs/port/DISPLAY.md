@@ -1325,7 +1325,7 @@ alpha stays the grid's.
   the whole period, and the `GPU between replays` line's idle after keep frames split the
   cutscenes' idle between the back-off and the fades (`docs/port/evidence/pacing/pace9/`).
 - **The GPU's idle after a keep frame, the slots' part, measured in the model** (`pace_rate_test`
-  `testPhoneFade`). The phone's fade blocks idle the GPU about 10 to 15 ms a keep frame (rc31: hall
+  `testPhoneFade`). The phone's fade blocks idle the GPU about 10 to 15 ms a keep frame (one play-through's log: hall
   43 99 keep frames of 397 pictures and 1.95 s idle in a block, hall 45 55 and 2.30 s, stage 40 38
   and 1.41 s, the letterboxed room 163 and 1.87 s). The cell (the phone's slots, a quarter of the
   pictures keep frames of 1.2 ms, the others 23.5 ms, reads 11.3 ms, Frame rate 60 at 90 Hz) shows
