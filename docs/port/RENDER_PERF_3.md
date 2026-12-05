@@ -703,3 +703,76 @@ ones the discard throws away; what it adds is their rasterisation and texel read
 per-mesh index list without those triangles, cached by mesh, texture contents, FIX and vertex
 colour bound, in the VU draw path. Whole sheets: none on the boat's two pictures (no sheet's
 per-draw bound is 0 or 1; 41 % to 74 % of the fog1 texels give a term of 0, never all).
+
+## The paused picture, accounted
+
+**Why.** On the Pixel 4 XL (Adreno 640, Enhanced 3040x1440, Frame rate 60) the paused first room
+shows about 41 pictures a second at 22 to 24 ms of GPU work a picture, against about 20 ms for the
+same room in play. While the game is paused the world does not move, yet every picture draws the
+whole scene again and then the pause menu (list 11) over it. The paused scene's hold
+([RENDER.md](RENDER.md#the-paused-scenes-hold)) already draws lists 11-12 alone over a copy of SCENE
+taken at list 11 when the scene is the one the last full picture drew; this account says why it
+held no picture on the phone and what the hold does now.
+
+**The phone's paused blocks** (a release candidate before this, Enhanced, Frame rate 60; the window's 10 s lines). Each paused
+block: `window: still scene: 0 pictures from the held scene (0 under a menu), 386 replayed (38 lists
+differ, 0 feedback not settled, 348 first, ...); copies of SCENE at list 11: 40 taken, 346 left out
+while the scene moved`; the other three paused blocks 335, 394 and 354 replayed with 0 held. The
+held copy was made and freed ("the pause ended; 0 pictures held over it") 143 times in the run
+while the game stayed paused (the heartbeat's `pause 1`). The interpolation's lines of the same
+blocks: `250 frames, 339 presents: 250 blended`, `still re-present ...: 28 of 339 presents shown
+again without a replay`, `kept from an earlier present ...: 534 of 2034 comparisons of two ticks'
+mesh streams, ..., 678 of 678 shadow volumes' prism pairs, 0 of 0 bones' polar decompositions`: no
+bone and no shadow volume moved, yet about 6 meshes a tick were written anew.
+
+**Two causes, both in the port, neither in the picture.**
+
+1. *The picture shown again ended the pause.* A between-tick present whose frame would draw the
+   bytes of the tick's last rendered present is re-shown (`rd_reshow.c`): its replay is a keep frame
+   with no command (`shown.keep = 1`; `paused` never set). The hold took any keep frame as the game
+   not paused (`rd_hold.c` decide: `in->paused = f->paused && !keep`) and freed the copy and the
+   chain ("the pause ended"). At Frame rate 60 every second present of a still tick is such a
+   picture, so no chain lived past its first take and every next picture was `first`.
+2. *The scratch meshes keyed by their serial.* A mesh the game writes every tick (`rd_update_vu_mesh`;
+   which meshes they are on the phone the new line below names) keeps the version each tick drew
+   (`rd_mesh.c` `keepVersion`); a present then draws that version through the interpolation's
+   scratch mesh (`rd_interp.c` `morphDraw`: the kept version is not the live stream, so a scratch
+   is used even where the two ticks' shapes are the same), whose stream is copied in again at every
+   present with a new serial (`scratchFor`, `rd__mesh_stream_written`). The lists key mixed that
+   serial in (`rd_hold_key.c` cmdKey), so no two pictures keyed alike while such a mesh was drawn:
+   `lists differ` and, through the copy-while-moving rule, `first` at nearly every picture.
+
+**What a paused picture holds** (PAUSE7's account of the paused dump; the list numbers are
+`rd_replay.c`'s). Lists 0-10: the world, the shadows, the fog, the sheets, the aura and the glow,
+the softening; list 11: the pause menu, its first draw a full-frame untextured dim (blend 4), two
+bands, the menu's text from two font sheets and a full-frame brightness sprite (which the fades fold
+applies in the reduction); list 12: the reduction into DISPLAY; then the present. No draw of list 11
+tests or writes SCENE's depth. SCENE's colour holds the picture just before list 11 begins; it is
+not kept across pictures (the next picture clears it), so the hold copies it into a texture of its
+own (`rd held scene`, SCENE's size and format: 3042x1440, 16.7 MB) made at the first take and freed
+when the pause ends. The frame slots' readbacks of the carried targets (FEED128, FEED_HELD,
+WORK3_HELD) settle the chain (`rd__hold_collect`). DISPLAY is written by list 12 at every picture.
+Original and the display layer: the copy is of SCENE at list 11 in every preset; the device rules
+refuse a temporal upscaler, the present from SCENE, MSAA, the exact blend and Motion blur: Smooth.
+The motion blur at Original reads DISPLAY in list 7 and is refused by the frame's rules (the scene
+reads the picture before); the softening is kept in SCENE in a take and a held replay
+(`rd__hold_active`). Screenshots and dumps are side replays (no present): never held.
+
+**What the hold does now.** (a) A keep frame with no command in any list is left out of the hold: no
+picture counted, the copy, the chain and the keys before kept (`rd_hold.c` `emptyKeep`). It replays
+no list, so it writes no target of the scene. A keep frame with a command is counted as before.
+(b) A scratch mesh is keyed by what a draw reads from it (`rd__hold_scratch_key`: its stream,
+indices, batches, marks and the counts and flags beside them), not its serial. (c) Measuring only:
+each paused picture's key is made with its parts and compared with the picture before's
+(`rd_hold_moved.c`); the 10 s `still scene` line gains `; the lists key moved N times from the paused
+picture before (A a command, B a scratch mesh's bytes, C a list's length, ...)` and the first 8 moves
+are named (`rd: still scene: the lists key moved at frame F: <part> at list L command I (type T, mesh
+"NAME")`). The rule itself is unchanged: a held picture comes from a chain whose lists key, state
+key and change counters equal the take's, settled, and the run's first held picture is drawn twice
+(held, then in full) with SCENE and DISPLAY compared byte for byte on the device.
+
+**The keep frames of a stage load.** They are not the paused scene's redrawing: a keep frame
+replays lists 11-12 over DISPLAY (its later presents the present chain alone, `rd_interp.c`), so
+lists 0-10 are not drawn already and the hold has nothing of theirs to skip. Read from the code, not
+measured apart: their 4 to 10 ms on the phone are list 11's fade over DISPLAY at full size and the
+present. No change here, so their cost is as before.
