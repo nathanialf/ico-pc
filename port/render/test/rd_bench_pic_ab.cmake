@@ -43,7 +43,9 @@ if(ndumps EQUAL 0)
 endif()
 
 set(fake "a fake exact variant (the tests' ICO_RD_BENCH_FAKE)")
-set(cut "AURA_WORK's clear pended at its first touch (the clear cut on)")
+# (a prefix: the clear cut's rows, the run's default turned either way, and
+# the pair forced on and off where its self-test passed, rd_bench.c)
+set(cut "AURA_WORK's clear ")
 set(early "the crack fill's early leave off (every tap of its runs read)")
 # (a prefix: the lines' semicolons read as commas, the list separator replaced)
 set(taps "the crack fill's taps off (its pass and copy alone")

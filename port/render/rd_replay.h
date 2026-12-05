@@ -451,6 +451,10 @@ void rd__const_cmd(const RdCmd *c);
 uint32_t rd__const_actions(void);
 bool rd__const_took(uint32_t tcId);
 void rd__const_note_clear(uint32_t id, const RdTargetRec *t, const float col[4]);
+/* the clear just noted was pended before this action, not by it (the clear
+ * skip's pending at the first touch): the note holds as of the action before
+ * (ICO_RD_CONST_BEFORE=sabotage: as of this one, rd_pass_cut_const_sabotage) */
+void rd__const_note_before(void);
 bool rd__const_read(const RdTargetRec *tc, uint32_t tcId, const RdTargetRec *src, uint32_t srcId,
                     const RdDrawState *d, RdPostRec *p, uint32_t tfmt);
 /* rd_replay_tiler.c (docs/port/RENDER.md, "The replay").

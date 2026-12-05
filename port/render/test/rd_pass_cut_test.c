@@ -37,6 +37,15 @@
  *      (ICO_RD_CLEAR_DUE=check): passed, the default on by it; sabotaged
  *      (=sabotage, the pended clear dropped in its on arm): refused at a
  *      texel, the default off;
+ *   2d. the constant read after the pended clear's touch: AURA_WORK filled,
+ *      the aura's frame three times, then the half sprite's frame, with the
+ *      pending forced off and on: WORK0's sprite after the half sprite
+ *      reads AURA_WORK (no constant read either way) and WORK0 is the same
+ *      bytes both ways; the rc bench's pair forced on and off each counts
+ *      the clear it moved (rowReplaced 1 and 1).  rd_pass_cut_test
+ *      --const-sabotage runs 2d alone with ICO_RD_CONST_BEFORE=sabotage
+ *      (the pended clear noted as of its touch, as before the fix): it
+ *      must fail, and the run passes when it does;
  *   3. the last store: list 0 clears SCENE and draws Z-tested, list 4 draws
  *      on WORK3, then on SCENE Z-tested (the depth's last touch, the pass's
  *      first draw) and with the Z test ALWAYS: that pass's depth store
@@ -79,6 +88,7 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "rd_bench.h" /* rd__clear_due_bench_force */
 #include "rd_clear_due.h"
 #include "rd_internal.h"
 #include "vk/rhi_vk.h"
@@ -530,6 +540,83 @@ static void cellDueCheck(void)
     rd__pass_cut_force(RD_CUT_SKIP, -1);
 }
 
+/* ------------------- 2d. the constant read after a pended clear's touch */
+
+/* fill, the aura three times (the clear skipped), then the half sprite's
+ * frame, the pending forced on or off: WORK0 after it (malloc'd) and the
+ * sprites the half frame drew in a cleared source's colour */
+static uint8_t *dueHalf(bool on, uint32_t gw, uint32_t gh, uint32_t *w, uint32_t *h,
+                        uint32_t *reads)
+{
+    static RdFrame fill, f, half;
+    setDue(on ? "1" : "0");
+    rd__clear_skip_forget(rd_target(RD_TARGET_AURA_WORK).id);
+    RdTargetRec *ta = rd__target_rec(rd_target(RD_TARGET_AURA_WORK).id);
+    if (ta) {
+        ta->clearPending = 1; /* both arms from the same start */
+    }
+    frameBegin(&fill, 40, gw, gh);
+    bool ok = work(&fill, 8, RD_TARGET_AURA_WORK, gw, gh) &&
+              drawState(&fill, 8, RD_TEST_Z_ALWAYS) && pushSprite(&fill, 8, gw, gh, kGreen) &&
+              buildAura(&f, 41, gw, gh, false) && buildAura(&half, 42, gw, gh, true) &&
+              rd__replay_frame(&fill, 0, false);
+    for (int k = 0; ok && k < 3; k++) {
+        ok = rd__replay_frame(&f, 0, false);
+    }
+    ok = ok && rd__replay_frame(&half, 0, false);
+    *reads = g_rdPerf.constReads;
+    uint8_t *px = ok ? readTarget(RD_TARGET_WORK0, w, h) : NULL;
+    rd__frame_free(&fill);
+    rd__frame_free(&f);
+    rd__frame_free(&half);
+    return px;
+}
+
+/* the pended clear noted for the constant read as of its touch (the half
+ * sprite) made WORK0's sprite, the next action, take AURA_WORK as the
+ * clear's colour; ICO_RD_CONST_BEFORE=sabotage puts that back */
+static void cellDueRead(uint32_t gw, uint32_t gh)
+{
+    rd__pass_cut_force(RD_CUT_SKIP, 1);
+    uint32_t w = 0, h = 0, w1 = 0, h1 = 0, readsOff = 0, readsOn = 0;
+    const uint32_t takenBefore = rd__clear_due_taken();
+    uint8_t *off = dueHalf(false, gw, gh, &w, &h, &readsOff);
+    uint8_t *on = dueHalf(true, gw, gh, &w1, &h1, &readsOn);
+    const uint32_t taken = rd__clear_due_taken() - takenBefore;
+    printf("  due read: the half frame's constant reads %u off, %u on; %u clears pended; WORK0 "
+           "texel 0 %02x%02x%02x%02x off, %02x%02x%02x%02x on\n",
+           readsOff, readsOn, taken, off ? off[0] : 0, off ? off[1] : 0, off ? off[2] : 0,
+           off ? off[3] : 0, on ? on[0] : 0, on ? on[1] : 0, on ? on[2] : 0, on ? on[3] : 0);
+    CHECK(taken >= 1u, "the clear pended %u times in the on arm, at least 1 expected", taken);
+    CHECK(readsOff == 0u && readsOn == 0u,
+          "WORK0's sprite after the half sprite drawn in AURA_WORK's clear colour: %u off, %u on "
+          "(0 and 0 expected: AURA_WORK holds the sprite and the clear)",
+          readsOff, readsOn);
+    CHECK(off && on && w == w1 && h == h1 && memcmp(off, on, (size_t)w * h * 4u) == 0,
+          "WORK0 after the half sprite differs with the clear pended at the first touch");
+    free(off);
+    free(on);
+    setDue("");
+    /* the rc bench's pair (rd_bench.h RD_BENCH_S_CLEAR_DUE_ON, _OFF): each
+     * counts the clear it moved in RdPerfRecord.rowReplaced */
+    static RdFrame a;
+    uint32_t rowOn = 0, rowOff = 0;
+    bool ok = buildAura(&a, 43, gw, gh, false) && rd__replay_frame(&a, 0, false);
+    rd__clear_due_bench_force(1);
+    ok = ok && rd__replay_frame(&a, 0, false);
+    rowOn = g_rdPerf.rowReplaced;
+    rd__clear_due_bench_force(0);
+    ok = ok && rd__replay_frame(&a, 0, false);
+    rowOff = g_rdPerf.rowReplaced;
+    rd__clear_due_bench_force(-1);
+    rd__frame_free(&a);
+    printf("  due rows: the bench's on row moved %u clears, the off row %u\n", rowOn, rowOff);
+    CHECK(ok && rowOn == 1u && rowOff == 1u,
+          "the bench's pair: %u clears pended on, %u drawn at the start off (1 and 1 expected)",
+          rowOn, rowOff);
+    rd__pass_cut_force(RD_CUT_SKIP, -1);
+}
+
 /* ---------------------------------------------------- 3. the last store */
 
 enum { BETWEEN_NONE, BETWEEN_COPY, BETWEEN_DATE, BETWEEN_TEX, BETWEEN_OTHER, BETWEEN_READY };
@@ -815,9 +902,19 @@ static void cellAreaWhy(uint32_t scene, uint32_t w, uint32_t h)
     rd__pass_area_force(-1);
 }
 
-int main(void)
+int main(int argc, char **argv)
 {
-    printf("rd_pass_cut_test\n");
+    /* --const-sabotage: 2d alone with its fix taken back
+       (ICO_RD_CONST_BEFORE=sabotage): it must fail */
+    const bool sabotage = argc > 1 && strcmp(argv[1], "--const-sabotage") == 0;
+    printf("rd_pass_cut_test%s\n", sabotage ? " --const-sabotage" : "");
+    if (sabotage) {
+#ifdef _WIN32
+        _putenv_s("ICO_RD_CONST_BEFORE", "sabotage");
+#else
+        setenv("ICO_RD_CONST_BEFORE", "sabotage", 1);
+#endif
+    }
 #ifdef _WIN32
     _putenv_s("ICO_RD_STORE_POISON", "1");
 #else
@@ -845,10 +942,18 @@ int main(void)
         return 1;
     }
     const uint32_t gw = w;
+    if (sabotage) {
+        cellDueRead(gw, h);
+        rd_shutdown();
+        printf("rd_pass_cut_test --const-sabotage: %s\n",
+               failures ? "ok (2d refused the sabotaged note)" : "FAIL: 2d passed sabotaged");
+        return failures ? 0 : 1;
+    }
     cellCarry();
     cellSkip(gw, h);
     cellAura(gw, h);
     cellDueCheck();
+    cellDueRead(gw, h);
     cellLast(scene, gw, h);
     cellPost(scene, gw, h);
     cellAreaWhy(scene, gw, h);

@@ -547,6 +547,13 @@ enum {
     RD_BENCH_S_FSH_COMP_OFF,
     RD_BENCH_S_FSH_FOG_ON,
     RD_BENCH_S_FSH_FOG_OFF,
+    /* CLEARDUE's block: AURA_WORK's lazy clear pended at its first touch
+       forced on (rd_pass_cut.c rd__clear_due_bench_force 1) and off (0:
+       drawn at the replay's start), where its start-up self-test passed;
+       each counts the clears it moved (RdPerfRecord rowReplaced: pended on,
+       drawn at the start off); exact (the self-test proves the bytes) */
+    RD_BENCH_S_CLEAR_DUE_ON,
+    RD_BENCH_S_CLEAR_DUE_OFF,
     RD_BENCH_S_COUNT
 };
 

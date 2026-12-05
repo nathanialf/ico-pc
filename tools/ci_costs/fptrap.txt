@@ -846,6 +846,7 @@ rd_pace_screen 0.28
 rd_pass_area_ab 31.80  # scaled by the local lavapipe run's 38.14 s against 904.29 s (FASTCHECK2: fewer runs, fixtures or settings, the start-up checks named); before: 753.93
 rd_pass_area_frame 0.00
 rd_pass_cut 1.29
+rd_pass_cut_const_sabotage 1.29  # estimate: rd_pass_cut's start-up and its cell 2d alone, at most its whole run
 rd_pass_cut_ab 2558.40  # estimate: 1273.9 s local (merge-wt_FIX-P4d2-20261116T031841Z.lvp.log) x 2.01
 rd_pass_cut_repeat_ab 170.56  # estimate: 10 runs of the 150 rd_pass_cut_ab makes, at its cost a run
 rd_pass_cut_syncval_narrow_off 341.12  # estimate: 5 runs of 3 pictures under synchronisation validation, about 4x rd_pass_cut_repeat_ab a run

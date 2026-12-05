@@ -751,6 +751,9 @@ void rd__clear_skip_begin(void)
             s_cut.lazy[i].due = s_cut.first[k];
             continue;
         }
+        /* the rc bench's off row: a clear the pending would have taken */
+        g_rdPerf.rowReplaced += s_dueBench == 0 && s_cut.on[RD_CUT_SKIP] && scanHere() && k >= 0 &&
+                                s_cut.firstSprite[k] && !s_cut.dueOff;
         lazyRecord(rd__replay_cl(), i);
     }
 }
@@ -767,6 +770,7 @@ bool rd__clear_skip_due(uint32_t ord, uint32_t *id, float col[4])
         memcpy(col, s_cut.lazy[i].col, sizeof(s_cut.lazy[i].col));
         lazyDrop((int)i); /* a pending clear now (or a new texture: cleared) */
         s_dueTaken++;
+        g_rdPerf.rowReplaced += s_dueBench == 1; /* the rc bench's on row (rd_bench.h) */
         /* the self-test's sabotaged arm (rd_clear_due.h): the clear lost */
         return same && !rd__clear_due_sabotage_now();
     }

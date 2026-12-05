@@ -45,6 +45,15 @@
  * sampling its own target.  A sprite drawn into the noted target ends the
  * note.
  *
+ * A clear pended before an action rather than by it (the clear skip's lazy
+ * clear pended at the target's first touch, rd__clear_skip_due) is noted
+ * as of the action before (rd__const_note_before): the next action is the
+ * touch itself, so a sprite reading the target after it (a partial draw
+ * into it, say) is not the next action and reads the target.  Noted as of
+ * the touch, the reading sprite after a partial draw took the pended
+ * clear's colour for the whole target (the clear due's self-test caught it:
+ * WORK0 read as the clear's colour after a half-width sprite).
+ *
  * A planned source (rd_glow_light.c rd__glow_light_src): the glow's light
  * plan draws the first blur pass into WORK1 and the sun's shrink with the
  * colour WORK0 and WORK3 hold in the chain it does not draw (RGB 0), on
@@ -127,6 +136,18 @@ void rd__const_note_clear(uint32_t id, const RdTargetRec *t, const float col[4])
     s_held.actions = s_actions;
     s_held.id = id;
     s_held.tex = t->color.id;
+}
+
+void rd__const_note_before(void)
+{
+    static int sabotage = -1; /* ICO_RD_CONST_BEFORE=sabotage: noted as of the touch (tests) */
+    if (sabotage < 0) {
+        const char *e = getenv("ICO_RD_CONST_BEFORE");
+        sabotage = e && strcmp(e, "sabotage") == 0;
+    }
+    if (s_held.valid && s_held.actions > 0u && !sabotage) {
+        s_held.actions--; /* the clear came before this action, not with it */
+    }
 }
 
 /* fx_sprite.hlsl fx_tfx of texel t and RGBAQ col under the sprite's flags

@@ -769,6 +769,26 @@ it, the off row a sprite drawn where the run left it out. A row that turned none
 `replaced_none`: on a release candidate whose self-test passed the on row turns nothing (read the
 off row), and a frame that is not a lamps picture turns nothing in either.
 
+## AURA_WORK's clear pended at its first touch
+
+Two rows in the effects family price the clear-only pass of AURA_WORK (a full-size colour pass
+that clears and stores AURA_WORK with no draw, in every hall and boat picture without an aura
+object): the clear the clear skip left undrawn pended at the target's first touch, where the aura's
+black sprite's own clear replaces it (port/render/rd_pass_cut.c, [WORK_BUFFERS.md](WORK_BUFFERS.md)
+"The clear skip"), offered where the clear skip is on and the pending's start-up self-test passed:
+
+| Row | AURA_WORK's clear |
+|---|---|
+| AURA_WORK's clear pended at its first touch (no clear-only pass): on | pended at the first touch, past the self-test's verdict |
+| AURA_WORK's clear pended at its first touch: off (drawn at the replay's start) | its own pass at the replay's start, as in a release |
+
+Each row is exact (the self-test proves the bytes on the device). Each counts the clears it moved
+in each timed replay (`RdPerfRecord.rowReplaced`): the on row a clear pended, the off row a clear
+drawn at the replay's start that the pending would have taken. A frame whose replay has no lazy
+clear of AURA_WORK at its start (no clear-only pass to remove) turns nothing in either. The single row beside them
+(`AURA_WORK's clear drawn at the replay's start (not pended at its first touch)` or `... pended at
+its first touch (the clear cut on)`) is the run's own default turned the other way.
+
 ## Frame files: every build timed on the same frames
 A kept frame is a different picture from run to run (the play frame's number, the scene's
 moment), so a baseline change between two runs mixes the build with the picture, and a frame
