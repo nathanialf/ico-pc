@@ -11,6 +11,7 @@ phone (its battery temperature, the app's process, the activity in front,
 the status's sequence) and pulls a run's files.
 
   phone_run.py status [--json]
+  phone_run.py thermal [--json]
   phone_run.py cmd VERB [ARG...] [--no-wait] [--timeout S]   (VERB one of REMOTE_VERBS)
   phone_run.py run PLAN --label LABEL [options]
   phone_run.py pull --label LABEL
@@ -74,7 +75,9 @@ the game plays):
                      the frame's rows cut into <label>/frames/<name>.csv and
                      indexed in <label>/frames.txt (tools/phone_report.py
                      compares two such runs frame by frame); the heat
-                     checked before each frame (--cool-to waits for it)
+                     checked before each frame (--cool-to waits for it);
+                     the thermal gate first (below; a fresh start after it
+                     when it closed the app, --no-restart or not)
   frames-capture     one play-through with nothing skipped (as
                      new-game-through, the title bench stopped once begun):
                      bench-save first, so every frame the bench keeps (the
@@ -150,6 +153,24 @@ plan; --skip-opening-scenes makes new-game-through press Start through the
 opening before the title and stop the title bench (the lamp scenes and
 their bench left out).  By default new-game-through sends nothing from the
 start until the title bench has ended.
+
+The thermal gate (new-game-through, frames-bench, and those steps of a
+sequence): runs made at different thermal states are not comparable (one
+scene's GPU time moved by a third between two runs of nearly one build), so
+before the start Android's thermal status and headroom are read (the
+running app's status, thermal= and headroom=, else `dumpsys thermalservice`:
+its status, and the headroom made from its SKIN sensors' temperatures
+against their SEVERE thresholds as Android makes it, (T - severe + 30) /
+30, the largest); unless the status is 0 and the headroom at most
+--cool-headroom (0.60), the app is closed (its quit, else a force stop), no
+key is sent (the screen left as the phone keeps it) and the figures are
+read again every 30 s until they are, at most --cool-timeout s (1200, also
+--cool-to's bound): then the run starts all the same, marked started warm.
+Neither figure readable: not gated, said.  --no-cool: no wait (the figures
+still read).  <out>/<label>/run-manifest.txt records the gate's words, the
+figures at its first read, at the start and at the run's end
+(tools/phone_report.py's rate view prints them, STARTED WARM in capitals).
+`phone_run.py thermal [--json]` prints the figures alone (read-only).
 
 Common options: --device HOST:PORT (else $ICO_PHONE; the fixed address is
 tried first, then the phone's wireless debugging services by mDNS), --adb
@@ -980,6 +1001,8 @@ def plan_new_game_through(ph, args, steps):
     # the status recorded once a second (the wait's own tick: --tick, 1 s)
     # from the start's first status on: the opening's lamp scenes, the title
     # bench, the new game's scenes
+    gate, rm = cool_gate(ph, args, dest, "new-game-through")
+    steps.append(gate)
     log = SceneLog(os.path.join(dest, "scenes.csv"), every=args.tick)
     log.add(ph.launch(boot, timeout=args.start_timeout))
     last_pull = None
@@ -1062,7 +1085,9 @@ def plan_new_game_through(ph, args, steps):
         if held == 0:
             break
     steps.append(pull_config(ph, dest))
+    steps.append(cool_end(ph, dest, rm))
     got.append(log.path)
+    got.append(os.path.join(dest, RUN_MANIFEST))
     return dest, got
 
 
@@ -1379,6 +1404,254 @@ def cool_down(ph, args):
     return c
 
 
+# ------------------------------------------------------------ the thermal gate
+#
+# Play-through numbers made at different thermal states are not comparable:
+# on the Pixel 4 XL one scene's GPU time moved by a third between runs of
+# nearly one build at different states.  Before a measuring run
+# (new-game-through, frames-bench and the sequences' steps of them) the
+# phone is let cool: the app closed, nothing else sent, until Android's
+# thermal status is 0 and its headroom at or under --cool-headroom.
+
+COOL_HEADROOM = 0.60
+COOL_POLL_S = 30.0
+COOL_TIMEOUT_S = 1200.0
+# read-only: Android's thermal service's state (the shell user may dump it)
+THERMAL_DUMP = "dumpsys thermalservice"
+# Android's headroom (PowerManager.getThermalHeadroom, the app's figure)
+# is AOSP's TemperatureWatcher: for each SKIN sensor (type 3) its
+# temperature against its SEVERE hot threshold (ThrottlingSeverity 3, the
+# index into the thresholds), (T - severe + 30) / 30, the largest of them
+# (1.0 at the threshold).  On a phone without `cmd thermalservice headroom`
+# (Android 13, the Pixel 4 XL's last) the same figure is made from the
+# dump's current SKIN temperatures and static thresholds
+SKIN_TYPE = 3
+SEVERE = 3
+HEADROOM_DEGREES = 30.0
+RUN_MANIFEST = "run-manifest.txt"
+
+R_TS_STATUS = re.compile(r"^\s*Thermal Status:\s*(-?\d+)", re.M)
+R_TS_TEMP = re.compile(r"Temperature\{mValue=(-?[\d.]+|NaN), mType=(-?\d+), mName=([^,}]+)")
+R_TS_TYPE = re.compile(r"(?:mType=|\.type = |\btype: |\btype=)(\w+)")
+R_TS_NAME = re.compile(r"(?:mName=|\.name = |\bname: |\bname=)([^,}]+)")
+R_TS_HOT = re.compile(r"hotThrottlingThresholds\s*(?:=|:)\s*\[([^\]]*)\]")
+
+
+def ts_section(text, head):
+    """the indented lines under a dump's `head:` line"""
+    out, inside = [], False
+    for line in text.splitlines():
+        if line.strip() == head:
+            inside = True
+            continue
+        if inside:
+            if line[:1] in ("\t", " ") and line.strip():
+                out.append(line.strip())
+            else:
+                break
+    return out
+
+
+def ts_float(word):
+    try:
+        v = float(word.strip())
+    except ValueError:
+        return None
+    return v if v == v else None  # NaN: none
+
+
+def parse_thermalservice(text):
+    """`dumpsys thermalservice`: {"status": Android's thermal status or
+    None, "headroom": the headroom made from the SKIN sensors' current
+    temperatures and SEVERE thresholds (None when no SKIN sensor has both),
+    "skin": [(name, C, severe C)], "why": "" or why the headroom is not
+    made}"""
+    m = R_TS_STATUS.search(text or "")
+    out = {"status": int(m.group(1)) if m else None, "headroom": None, "skin": [], "why": ""}
+    temps = ts_section(text or "", "Current temperatures from HAL:") or \
+        ts_section(text or "", "Cached temperatures:")
+    severe = {}
+    for line in ts_section(text or "", "Temperature static thresholds from HAL:"):
+        t, n, h = R_TS_TYPE.search(line), R_TS_NAME.search(line), R_TS_HOT.search(line)
+        if not (t and n and h) or t.group(1) not in (str(SKIN_TYPE), "SKIN"):
+            continue
+        vals = [ts_float(v) for v in h.group(1).split(",")]
+        if len(vals) > SEVERE and vals[SEVERE] is not None:
+            severe[n.group(1).strip()] = vals[SEVERE]
+    for line in temps:
+        t = R_TS_TEMP.search(line)
+        if not t or int(t.group(2)) != SKIN_TYPE:
+            continue
+        name, c = t.group(3).strip(), ts_float(t.group(1))
+        if c is not None and name in severe:
+            out["skin"].append((name, c, severe[name]))
+    if out["skin"]:
+        out["headroom"] = max((c - s + HEADROOM_DEGREES) / HEADROOM_DEGREES
+                              for _, c, s in out["skin"])
+    elif not temps:
+        out["why"] = "no current temperatures in the dump"
+    else:
+        out["why"] = "no SKIN sensor with a SEVERE threshold in the dump"
+    return out
+
+
+def thermal_words(t):
+    """a reading's words: "status 0, headroom 0.55 (from ...)" """
+    return "status %s, headroom %s (%s)" % (
+        "not read" if t["status"] is None else t["status"],
+        "not read" if t["headroom"] is None else "%.2f" % t["headroom"], t["source"])
+
+
+def read_thermal(ph, app=True):
+    """the phone's thermal status and headroom: the running app's status
+    (thermal=, headroom=: Android's own figures as the game reads them) when
+    app and its process is there, else (and for a figure it lacks) `dumpsys
+    thermalservice` (the status, the headroom made from the SKIN sensors);
+    {"status", "headroom", "source"}"""
+    t = {"status": None, "headroom": None, "source": ""}
+    srcs = []
+    if app:
+        st = ph.status()
+        if st is not None and ("thermal" in st or "headroom" in st) and ph.pid():
+            s, h = num(st, "thermal", -1), fnum(st, "headroom", -1.0)
+            t["status"] = s if s >= 0 else None
+            t["headroom"] = h if h >= 0 else None
+            if t["status"] is not None or t["headroom"] is not None:
+                srcs.append("the app's status")
+    if t["status"] is None or t["headroom"] is None:
+        rc, out, _ = ph.shell(THERMAL_DUMP, timeout=30)
+        d = parse_thermalservice(out if rc == 0 else "")
+        took = []
+        if t["status"] is None and d["status"] is not None:
+            t["status"] = d["status"]
+            took.append("the status")
+        if t["headroom"] is None and d["headroom"] is not None:
+            t["headroom"] = d["headroom"]
+            took.append("the headroom made from %d SKIN sensor%s" % (
+                len(d["skin"]), "" if len(d["skin"]) == 1 else "s"))
+        if took:
+            srcs.append("%s: %s" % (THERMAL_DUMP, " and ".join(took)))
+        elif rc != 0 or not out.strip():
+            srcs.append("%s gave nothing" % THERMAL_DUMP)
+        if t["headroom"] is None and d["why"]:
+            srcs.append("headroom: %s" % d["why"])
+    t["source"] = "; ".join(srcs) or "not read"
+    return t
+
+
+def cool_decision(t, headroom_max):
+    """a reading against the gate: "cool" (status 0 and the headroom at or
+    under headroom_max; a figure not read is not held against it when the
+    other was read), "warm", or "unread" (neither read)"""
+    s, h = t["status"], t["headroom"]
+    if s is None and h is None:
+        return "unread"
+    if s is not None and s != 0:
+        return "warm"
+    if h is not None and h > headroom_max + 1e-9:
+        return "warm"
+    return "cool"
+
+
+def close_app(ph):
+    """the app closed for the cool-down: the game's own quit where a build
+    with the remote runs (its status read), else a force stop; the words"""
+    if not ph.pid():
+        return "the app was not running"
+    if ph.status() is not None:
+        try:
+            ph.send(["quit"])
+            ph.wait(lambda s: not ph.pid(), "the game to close", 30, running=False)
+        except PhoneError:
+            pass
+    if ph.pid():
+        ph.shell("am force-stop %s" % APP, timeout=30)
+        return "the app stopped"
+    return "the game quit"
+
+
+def write_run_manifest(dest, m):
+    """phone_run's own record of a run (beside the game's manifest.txt):
+    key=value lines, end=1 last"""
+    os.makedirs(dest, exist_ok=True)
+    with open(os.path.join(dest, RUN_MANIFEST), "w") as f:
+        for k, v in m.items():
+            f.write("%s=%s\n" % (k, str(v).replace("\n", " ")))
+        f.write("end=1\n")
+
+
+def cool_gate(ph, args, dest, plan):
+    """before a measuring run's start: Android's thermal status and headroom
+    read (read_thermal); not cool, the app closed and nothing sent while the
+    phone cools (the screen left as the phone keeps it: no key sent), read
+    again every --cool-poll s until status 0 and the headroom at or under
+    --cool-headroom, at most --cool-timeout s; then the run starts all the
+    same, marked started warm.  The figures and the gate's words into
+    <dest>/run-manifest.txt; the words for the summary"""
+    limit = args.cool_headroom
+    m = {"plan": plan, "label": os.path.basename(dest), "cool_headroom": "%.2f" % limit}
+    first = read_thermal(ph)
+    m["thermal_first"] = thermal_words(first)
+    warm = False
+    waited = 0.0
+    m["app_closed"] = "0"
+    if args.no_cool:
+        words = "skipped (--no-cool): %s" % thermal_words(first)
+        warm = cool_decision(first, limit) == "warm"
+        last = first
+    else:
+        last, verdict = first, cool_decision(first, limit)
+        if verdict == "unread":
+            words = "not gated: the thermal state could not be read (%s)" % first["source"]
+        elif verdict == "cool":
+            words = "cool at the start: %s" % thermal_words(first)
+        else:
+            closed = close_app(ph)
+            m["app_closed"] = "1"
+            ph.log("thermal %s: %s; waiting for status 0 and headroom at most %.2f (at most "
+                   "%.0f s, a read every %.0f s)" % (thermal_words(first), closed, limit,
+                                                     args.cool_timeout, args.cool_poll))
+            t0 = time.monotonic()
+            reads = 1
+            while True:
+                waited = time.monotonic() - t0
+                if waited >= args.cool_timeout:
+                    warm = True
+                    break
+                time.sleep(min(args.cool_poll, max(0.0, args.cool_timeout - waited)))
+                ph.ensure()
+                last = read_thermal(ph, app=False)
+                reads += 1
+                waited = time.monotonic() - t0
+                if cool_decision(last, limit) != "warm":
+                    break
+            if warm:
+                words = ("GAVE UP after %.0f s (--cool-timeout): %s; the run starts warm"
+                         % (waited, thermal_words(last)))
+                ph.log("the phone did not cool in %.0f s (%s): the run starts all the same, "
+                       "marked started warm" % (waited, thermal_words(last)))
+            else:
+                words = "cooled in %.0f s (%d reads; %s): %s" % (waited, reads, closed,
+                                                                 thermal_words(last))
+    m["cool_gate"] = words
+    m["cool_waited_s"] = "%.0f" % waited
+    m["started_warm"] = "1" if warm else "0"
+    m["thermal_start"] = thermal_words(last)
+    m["thermal_end"] = "not recorded (the run did not end)"
+    write_run_manifest(dest, m)
+    return ("thermal gate: %s" % words), m
+
+
+def cool_end(ph, dest, m):
+    """the run's end: the thermal figures read again (the app's status if it
+    runs) into its run-manifest.txt; the words"""
+    t = read_thermal(ph)
+    m["thermal_end"] = thermal_words(t)
+    write_run_manifest(dest, m)
+    return "thermal at the end: %s%s" % (thermal_words(t), "; STARTED WARM"
+                                         if m.get("started_warm") == "1" else "")
+
+
 def frames_start(ph, args):
     """a fresh start for the frames: the opening skipped (no frame of it
     kept by the bench), the title, a title bench stopped"""
@@ -1397,8 +1670,11 @@ def plan_frames_bench(ph, args, steps):
     frames = frames_of(args.frames, args.kind or "room3")
     dest = os.path.join(args.out, args.label)
     os.makedirs(os.path.join(dest, "frames"), exist_ok=True)
+    gate, rm = cool_gate(ph, args, dest, "frames-bench")
+    steps.append(gate)
     push_frames(ph, frames, steps)
-    if args.restart or not args.no_restart:
+    # the gate closed the app to cool: a fresh start even with --no-restart
+    if args.restart or not args.no_restart or rm.get("app_closed") == "1":
         frames_start(ph, args)
     else:
         ph.bench_quiet(args.helper_timeout)
@@ -1449,7 +1725,9 @@ def plan_frames_bench(ph, args, steps):
                                    ("name", "kind", "number", "sha256", "bytes", "csv", "rows",
                                     "baseline", "ended", "battery_c", "holds")) + "\n")
     steps.append(pull_config(ph, dest))
+    steps.append(cool_end(ph, dest, rm))
     got.append(os.path.join(dest, "frames.txt"))
+    got.append(os.path.join(dest, RUN_MANIFEST))
     return dest, got
 
 
@@ -2688,6 +2966,8 @@ def main(argv, adb=None):
     sub = ap.add_subparsers(dest="what")
     s = sub.add_parser("status")
     s.add_argument("--json", action="store_true")
+    s = sub.add_parser("thermal")
+    s.add_argument("--json", action="store_true")
     c = sub.add_parser("cmd")
     c.add_argument("words", nargs="+")
     c.add_argument("--no-wait", action="store_true")
@@ -2736,7 +3016,16 @@ def main(argv, adb=None):
                    help="frames-bench: no fresh start first")
     r.add_argument("--cool-to", type=float, default=0.0,
                    help="frames-bench: before each frame, wait until the battery is under this")
-    r.add_argument("--cool-timeout", type=float, default=900.0)
+    r.add_argument("--cool-timeout", type=float, default=COOL_TIMEOUT_S,
+                   help="the longest wait of the thermal gate (and of --cool-to), s (default "
+                        "%.0f)" % COOL_TIMEOUT_S)
+    r.add_argument("--cool-headroom", type=float, default=COOL_HEADROOM,
+                   help="new-game-through, frames-bench: before the start wait (the app closed) "
+                        "until the thermal status is 0 and the headroom at most this (default "
+                        "%.2f)" % COOL_HEADROOM)
+    r.add_argument("--no-cool", action="store_true",
+                   help="no thermal gate: start at once (the figures still recorded)")
+    r.add_argument("--cool-poll", type=float, default=COOL_POLL_S, help=argparse.SUPPRESS)
     r.add_argument("--capture-after", type=float, default=10.0,
                    help="frames-capture: seconds into the horsemen (stage 41) before its frame")
     r.add_argument("--at-from", default="",
@@ -2798,6 +3087,13 @@ def main(argv, adb=None):
             print(json.dumps(st, indent=1, sort_keys=True) if args.json else
                   "\n".join("%s=%s" % (k, v) for k, v in sorted(st.items()) if k != "paths") +
                   "".join("\npath.%s=%s" % kv for kv in sorted(st["paths"].items())))
+            return 0
+        if args.what == "thermal":
+            t = read_thermal(ph)
+            t["gate"] = cool_decision(t, COOL_HEADROOM)
+            print(json.dumps(t, indent=1, sort_keys=True) if args.json else
+                  "phone_run: thermal: %s; against the gate's default (status 0, headroom at "
+                  "most %.2f): %s" % (thermal_words(t), COOL_HEADROOM, t["gate"]))
             return 0
         if args.what == "cmd":
             cid, st = ph.cmd(args.words, timeout=args.timeout, wait=not args.no_wait)
