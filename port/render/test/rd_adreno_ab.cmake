@@ -21,6 +21,8 @@
 #   give the exact rows' pictures the baseline's (their picture check: "differing 0"),
 #   and give the picture after the bench the bytes of the one before it (or say that the frame's
 #   picture differs from one baseline replay to the next).
+# -DROWS=<ICO_RD_BENCH_ROWS> (optional; default adreno, every adreno row): the rows run; the
+# rejection rows' own test (rd_adreno_rej_ab) names those rows alone.
 # No device (77): SKIP.
 # -DTOOL=<rd_replay_tool> -DFIXTURE_TOOL=<rd_fixture_tool> -DFIXTURES=<the fixtures folder>
 # -DFIXTURE_HELPERS=<rd_fixture_helpers.cmake> -DLIST=<the list> -DOUT=<a folder>
@@ -122,8 +124,11 @@ foreach(name IN LISTS names)
   endif()
   foreach(run IN LISTS runs)
     if(run STREQUAL "swap")
+      if(NOT DEFINED ROWS)
+        set(ROWS adreno)
+      endif()
       set(envs ICO_VK_FAKE_LIMITS=moltenvk ICO_VK_FAKE_NO_DST=1 ICO_RD_MBLUR_PASS=0
-               ICO_RD_BENCH_ROWS=adreno)
+               "ICO_RD_BENCH_ROWS=${ROWS}")
       set(words FRAME_MB LRZ0 LRZ3 NOZ ${probes} ${mbprobes} MB_NO_EDGE ${rejs})
     else()
       set(envs ICO_VK_FAKE_LIMITS=moltenvk ICO_VK_FAKE_NO_DST=1 ICO_RD_MBLUR_PASS=bench
