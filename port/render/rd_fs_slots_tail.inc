@@ -26,3 +26,5 @@ RD_FS_ADR_MB_D1,         /* adreno_mb_d1_ps */
     /* per-pixel arithmetic in exact float (rd_float_shadow.h) */
     RD_FS_FSH_COMP, /* sprite_float_date_gt_ps */
     RD_FS_FSH_FOG,  /* fog_float_ps */
+    /* the premultiplied FIX passes' zero-term discard (rd_zero_kill.h) */
+    RD_FS_ZKILL, /* vu_zk_pmfix_s_ps */

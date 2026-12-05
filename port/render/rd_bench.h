@@ -540,6 +540,13 @@ enum {
     RD_BENCH_S_FSH_COMP_OFF,
     RD_BENCH_S_FSH_FOG_ON,
     RD_BENCH_S_FSH_FOG_OFF,
+    /* ZEROKILL's block: the premultiplied FIX passes' fragments whose colour
+       term is 0 discarded by vu_zk_pmfix_s_ps where the rule holds, forced on
+       past its self-test, then off (today's entries) (rd_zero_kill.c
+       rd__zk_force); each counts the passes it turned or kept (RdPerfRecord
+       rowReplaced); exact (the effects family) */
+    RD_BENCH_S_ZKILL_ON,
+    RD_BENCH_S_ZKILL_OFF,
     RD_BENCH_S_COUNT
 };
 

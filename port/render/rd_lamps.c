@@ -99,6 +99,7 @@
 #include "rd_vu_early.h"
 #include "rd_sheet_add.h"
 #include "rd_zero_cut.h"
+#include "rd_zero_kill.h"
 #include "rd_mask_spec.h"
 #include "rd_a1x_hw.h"
 #include "rd_aa0_fixed.h" /* the softening's AA0 at fixed taps */
@@ -929,6 +930,7 @@ void rd__lamps_init(void)
     rd__glow_band_init();  /* the glow's rows over the lamps' rows alone: nothing made here */
     rd__zc_init();         /* lists 4-6's zero work not drawn (rd_zero_cut.c): nothing made */
     rd__sadd_init(); /* their additive sheets within 2 levels (rd_sheet_add.c): nothing made */
+    rd__zk_init();   /* the zero-term discard (rd_zero_kill.c): nothing made */
 }
 
 void rd__lamps_force(int bits)
@@ -2065,6 +2067,7 @@ void rd__lamps_shutdown(void)
     rd__vl_shutdown();             /* vu_np_lean_ps's modules (rd_vu_lean.c) */
     rd__vpm_shutdown();            /* vu_np_pm*_ps's modules (rd_vu_pm.c) */
     rd__vez_shutdown();            /* vu_early_*_ps's modules (rd_vu_early.c) */
+    rd__zk_shutdown();             /* vu_zk_pmfix_s_ps's module (rd_zero_kill.c) */
     rd__a1x_hw_shutdown();         /* sprite_a1x_ps's modules (rd_a1x_hw.c) */
     rd__fx_plain_shutdown();       /* fx_plain_ps's module (rd_fx_plain.c) */
     rd__fx_blend_shutdown();       /* fx_blend_ps's module (rd_fx_blend.c) */
@@ -2862,6 +2865,7 @@ void rd_lamps_line(void)
     rd__vez_line();            /* their early twins (rd_vu_early.c) */
     rd__zc_line();             /* lists 4-6's zero work not drawn (rd_zero_cut.c) */
     rd__sadd_line();           /* their additive sheets within 2 levels (rd_sheet_add.c) */
+    rd__zk_line();             /* the zero-term discard (rd_zero_kill.c) */
     rd__fog_early_line();      /* the fog inside SCENE's pass (rd_fog_early.c) */
     rd__turn_all_line();       /* the present turned in one pass (rd_turn_all.c) */
     rd__mblur_pass_line();     /* the motion blur in SCENE's open pass (rd_mblur_pass.c) */

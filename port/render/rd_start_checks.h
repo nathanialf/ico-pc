@@ -160,6 +160,8 @@ typedef enum RdCheckId {
                                 it, its own textures */
     RD_CHECK_SHEET_ADD,      /* lists 4-6's additive sheets within 2 levels left out
                                 (rd_sheet_add_check.c): on SCENE, its own frame */
+    RD_CHECK_ZERO_KILL,      /* the premultiplied FIX passes' zero-term discard (rd_zero_kill.c):
+                                on SCENE, its own frame of FIX ramps */
     RD_CHECK_COUNT
 } RdCheckId;
 

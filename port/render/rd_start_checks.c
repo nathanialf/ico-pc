@@ -38,6 +38,7 @@
 #include "rd_glow_band.h"
 #include "rd_vu_early.h"
 #include "rd_sheet_add.h"
+#include "rd_zero_kill.h"
 #include "rd_zero_cut.h"
 #include "rd_paste_spec.h"
 #include "rd_reduce_spec.h"
@@ -209,6 +210,8 @@ static const CheckEntry kChecks[RD_CHECK_COUNT] = {
                                "the shadow volumes' shared side quads", false},
     [RD_CHECK_SHEET_ADD] = {"sheet add", NULL, rd__sadd_selftest,
                             "lists 4-6's additive sheets within 2 levels left out", false},
+    [RD_CHECK_ZERO_KILL] = {"zero kill", NULL, rd__zk_selftest,
+                            "the premultiplied FIX passes' zero-term discard", false},
 };
 
 /* the units' own modules by name: an entry ending in '_' a prefix, else the
@@ -271,6 +274,7 @@ static const ModOwner kModOwners[] = {
     {"shadow_count_straight6_ps", RD_CHECK_COUNT_STRAIGHT},
     {"fx_paste_lean_ps", RD_CHECK_POST_LEAN},
     {"fx_mblur_lean_ps", RD_CHECK_POST_LEAN},
+    {"vu_zk_pmfix_s_ps", RD_CHECK_ZERO_KILL},
     {"sprite_float_date_gt_ps", RD_CHECK_SPRITE_STRAIGHT},
     {"fog_float_ps", RD_CHECK_FOG_STRAIGHT},
     {"fx_mblur_axis_ps", RD_CHECK_MBLUR_AXIS},
@@ -421,6 +425,7 @@ static const FsOwner kFsOwners[] = {
     {RD_FS_RFL_COPY, RD_CHECK_REDUCE_FLOAT, "reduce_float_copy_ps"},
     {RD_FS_FSH_COMP, RD_CHECK_SPRITE_STRAIGHT, "sprite_float_date_gt_ps"},
     {RD_FS_FSH_FOG, RD_CHECK_FOG_STRAIGHT, "fog_float_ps"},
+    {RD_FS_ZKILL, RD_CHECK_ZERO_KILL, "vu_zk_pmfix_s_ps"},
 };
 
 #define DEPTH_MAX 8

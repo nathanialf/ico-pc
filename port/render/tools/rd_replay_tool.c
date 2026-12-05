@@ -671,6 +671,7 @@
 #include "rd_vu_early.h"         /* their early twins: --stats */
 #include "rd_zero_cut.h"         /* lists 4-6's zero work: --stats */
 #include "rd_sheet_add.h"        /* and their additive sheets within 2 levels */
+#include "rd_zero_kill.h"        /* the zero-term discard: --stats */
 #include "rd_mblur_local.h"      /* --stats: the motion blur on the local read */
 #include "rd_soft_fold.h"        /* --stats: the softening applied in the reduction */
 #include "rd_reduce_spec.h"      /* --stats: the reduction by its own entry */
@@ -3955,6 +3956,8 @@ int main(int argc, char **argv)
             (void)rd__zc_stats_text(vl, sizeof(vl)); /* rd_zero_cut.c */
             printf("%s: stats: %s\n", dump, vl);
             (void)rd__sadd_stats_text(vl, sizeof(vl)); /* rd_sheet_add.c */
+            printf("%s: stats: %s\n", dump, vl);
+            (void)rd__zk_stats_text(vl, sizeof(vl)); /* rd_zero_kill.c */
             printf("%s: stats: %s\n", dump, vl);
             (void)rd__sadd_plan_text(vl, sizeof(vl));
             printf("%s: stats: %s\n", dump, vl);

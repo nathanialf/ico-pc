@@ -60,6 +60,7 @@
 #include "rd_snap_tile.h"    /* the composites over the live tiles (RD_BENCH_S_SNAP_TILE) */
 #include "rd_zero_cut.h"     /* lists 4-6's zero work (RD_BENCH_S_ZERO_CUT) */
 #include "rd_sheet_add.h"    /* their additive sheets within 2 levels (RD_BENCH_S_SHEET_ADD_*) */
+#include "rd_zero_kill.h"    /* ZEROKILL: the zero-term discard (RD_BENCH_S_ZKILL_*) */
 #include "rd_zhide.h"        /* what SCENE's depth hides wholly (RD_BENCH_S_ZHIDE_*) */
 #include "rd_vu_early.h"     /* their early twins (RD_BENCH_S_VU_EARLY) */
 #include "rd_snap_tile.h"    /* the composites over the live tiles (RD_BENCH_S_SNAP_TILE) */
@@ -708,6 +709,10 @@ static void switchesRestore(void)
     if (s_sw.set[RD_BENCH_S_FSH_FOG_ON] || s_sw.set[RD_BENCH_S_FSH_FOG_OFF]) {
         rd__float_shadow_force(RD_FSH_FOG, -1, false);
     }
+    /* ZEROKILL's block */
+    if (s_sw.set[RD_BENCH_S_ZKILL_ON] || s_sw.set[RD_BENCH_S_ZKILL_OFF]) {
+        rd__zk_force(-1); /* rd_zero_kill.c */
+    }
     if (s_sw.set[RD_BENCH_S_TURN_ALL]) {
         rd__turn_all_force(-1);
     }
@@ -1207,6 +1212,13 @@ static void switchSetHere(int sw)
         break;
     case RD_BENCH_S_FSH_FOG_OFF:
         rd__float_shadow_force(RD_FSH_FOG, 0, true); /* fog_straight_ps */
+        break;
+    /* ZEROKILL's block */
+    case RD_BENCH_S_ZKILL_ON:
+        rd__zk_force(1); /* vu_zk_pmfix_s_ps where the rule holds, past its self-test */
+        break;
+    case RD_BENCH_S_ZKILL_OFF:
+        rd__zk_force(0); /* today's entries */
         break;
     case RD_BENCH_S_TURN_ALL:
         rd__turn_all_force(rd__turn_all_on() ? 0 : 1);
@@ -2770,6 +2782,20 @@ int rd_bench_candidates(const RdBenchFrame *b, RdBenchVariant *out, int max)
         cand(out, max, &n, "the fog's arithmetic in float: off (fog_straight_ps)",
              RD_BENCH_S_FSH_FOG_OFF, 1);
     }
+    /* ZEROKILL's block: the premultiplied FIX passes' zero-term discard
+     * (rd_zero_kill.c: exact where its rule holds, its self-test proves the
+     * entry's bytes), where that self-test passed and the frame has such a
+     * pass: on and off; each row counts the passes it turned or kept */
+    if (rd__zk_on() && rd__zk_test_state() == 1 && rd__zk_frame_has(&b->f)) {
+        cand(out, max, &n,
+             "the premultiplied FIX passes' fragments of colour term 0 discarded where their "
+             "alpha is never read (vu_zk_pmfix_s_ps): on",
+             RD_BENCH_S_ZKILL_ON, 1);
+        cand(out, max, &n,
+             "the premultiplied FIX passes' zero-term discard: off (vu_np_pmfix_nd_ps, "
+             "vu_early_pmfix_s_ps)",
+             RD_BENCH_S_ZKILL_OFF, 1);
+    }
     /* lists 4-6's zero work drawn, where its self-test passed and the frame
      * has a list 4-6 command on SCENE it may take (rd_zero_cut.c: exact); the
      * row changes only whether those commands are drawn whole (their FIX 0
@@ -3687,6 +3713,8 @@ static unsigned swFamily(int sw)
     case RD_BENCH_S_FSH_COMP_OFF:
     case RD_BENCH_S_FSH_FOG_ON:
     case RD_BENCH_S_FSH_FOG_OFF:
+    case RD_BENCH_S_ZKILL_ON: /* ZEROKILL's block: the zero-term discard */
+    case RD_BENCH_S_ZKILL_OFF:
         return ICO_BENCH_FAM_EFFECTS;
     case RD_BENCH_S_FILTER:
     case RD_BENCH_S_SCOPES:
@@ -3836,7 +3864,9 @@ void rd_bench_variant_marks(RdBenchVariant *v)
                   v->sw ==
                       RD_BENCH_S_FSH_COMP_ON || /* FLOATSHADOW: the turns (rd_float_shadow.c) */
                   v->sw == RD_BENCH_S_FSH_COMP_OFF ||
-                  v->sw == RD_BENCH_S_FSH_FOG_ON || v->sw == RD_BENCH_S_FSH_FOG_OFF);
+                  v->sw == RD_BENCH_S_FSH_FOG_ON || v->sw == RD_BENCH_S_FSH_FOG_OFF ||
+                  v->sw == RD_BENCH_S_ZKILL_ON || /* ZEROKILL: the turns (rd_zero_kill.c) */
+                  v->sw == RD_BENCH_S_ZKILL_OFF);
     v->pin = (uint8_t)(v->sw != RD_BENCH_S_FAKE && rd_bench_pins(v->classes, v->lists));
     if (v->sw >= RD_BENCH_S_FL0 && v->sw <= RD_BENCH_S_FL_LAST) {
         v->pin = (uint8_t)rd__floor_pinned(v->sw - RD_BENCH_S_FL0);
