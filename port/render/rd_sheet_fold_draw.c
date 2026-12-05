@@ -272,6 +272,7 @@ static struct {
     /* the replay's draw */
     uint32_t drawnAt; /* replay + 1 the fold was decided in */
     bool drawOk;
+    bool began; /* the fold's read-only pass begun for it (not the fog's) */
     /* the 10 s line's counts */
     uint64_t folded, foldedMembers, refused[SFD_R_COUNT], left;
     bool said;
@@ -422,19 +423,13 @@ static bool layerOf(const RdFrame *f, const SfdMember *m, uint32_t row, double b
     }
     RdVuPayload p;
     if ((uint64_t)c->u[1] + sizeof(p) + sizeof(RdVuBlock) > f->payloadSize) {
-        {
-            fprintf(stderr, "SFDDBG idx %u line 352\n", m->idx);
-            return false;
-        }
+        return false;
     }
     memcpy(&p, f->payload + c->u[1], sizeof(p));
     const RdMeshRec *mr = rd__mesh_rec(c->u[0]);
     if (!mr || !mr->stream || !mr->vu || mr->batchCount == 0 || p.prog != RD_PROG_PRELIT ||
         mr->qwPerVertex != RD_VU_QW_PRELIT || c->b[2] == RD_VU_CLIP_SCISSOR) {
-        {
-            fprintf(stderr, "SFDDBG idx %u line 358\n", m->idx);
-            return false;
-        }
+        return false;
     }
     const float (*mem)[4] = (const float (*)[4])(const void *)(f->payload + c->u[1] + sizeof(p));
     static const float bones[4][4];
@@ -444,10 +439,7 @@ static bool layerOf(const RdFrame *f, const SfdMember *m, uint32_t row, double b
         last = mr->batchCount;
     }
     if (p.firstBatch >= last || nv < 3u) {
-        {
-            fprintf(stderr, "SFDDBG idx %u line 368\n", m->idx);
-            return false;
-        }
+        return false;
     }
     const RdVuBatchRec *b0 = &mr->batches[p.firstBatch], *b1 = &mr->batches[last - 1];
     const uint32_t end = rd__vu_sheet_end(mr, b1->firstIndex + b1->indexCount, rd__vu_extended());
@@ -489,27 +481,18 @@ static bool layerOf(const RdFrame *f, const SfdMember *m, uint32_t row, double b
             v[e].val[5] = qq;
         }
         if (!v[0].ok || !v[1].ok || !v[2].ok) {
-            {
-                fprintf(stderr, "SFDDBG idx %u line 410\n", m->idx);
-                return false;
-            } /* a corner the GPU clips: the member drawn as today */
+            return false; /* a corner the GPU clips: the member drawn as today */
         }
         for (int e = 0; e < 3; e++) {
             if (!haveZ) {
                 gz = v[e].gz;
                 haveZ = true;
             } else if (v[e].gz != gz) {
-                {
-                    fprintf(stderr, "SFDDBG idx %u line 417\n", m->idx);
-                    return false;
-                } /* one Z a layer */
+                return false; /* one Z a layer */
             }
         }
         if (tris >= RD_SFD_MAX_TRIS) {
-            {
-                fprintf(stderr, "SFDDBG idx %u line 421\n", m->idx);
-                return false;
-            }
+            return false;
         }
         if (!haveAnchor) {
             ax = v[0].gx;
@@ -535,10 +518,7 @@ static bool layerOf(const RdFrame *f, const SfdMember *m, uint32_t row, double b
         }
     }
     if (tris == 0) {
-        {
-            fprintf(stderr, "SFDDBG idx %u line 447\n", m->idx);
-            return false;
-        }
+        return false;
     }
     rowp[0] = tris;
     rowp[1] = gz;
@@ -779,11 +759,24 @@ static bool foldDraw(Replay *r)
     ds.tw = sc->tw;
     ds.th = sc->th;
     ds.screenCopy = 1;
-    fprintf(stderr, "SFDDBG2 ord %u list %d\n", (unsigned)g_rdStoreOrd, rd__replay_list());
+    /* the fog's read-only depth pass open here, or one begun for the fold:
+       the open pass ended and the next begun with SCENE's depth bound
+       read-only (rd_fog_ro.c's "here" form, as doFog takes it); the draws
+       after the run stay in it until one that writes the depth ends it */
+    bool began = false;
+    if (!(r->passOpen && rd__fog_ro_open_for(r))) {
+        if (!rd__fog_ro_here(sc, sc, r->st.depth)) {
+            refuse(SFD_R_PASS, "the fog's read-only depth pass is not open and cannot be begun "
+                               "here (rd_fog_ro.c refused it)");
+            return false;
+        }
+        rd__replay_end_pass(r);
+        began = true;
+    }
     if (!rd__replay_bind_draw(r, &ds).id || !r->passOpen || !rd__fog_ro_open_for(r)) {
-        fprintf(stderr, "SFDDBG2 passOpen %d ro %d\n", (int)r->passOpen,
-                (int)rd__fog_ro_open_for(r));
-        refuse(SFD_R_PASS, "the pass at the first member is not the fog's read-only depth pass");
+        refuse(SFD_R_PASS, began ? "the read-only pass begun for the fold did not open"
+                                 : "the pass at the first member is not the fog's read-only "
+                                   "depth pass");
         return false;
     }
     if (!g_rd.fs[RD_FS_ADR_FOLD].id) {
@@ -839,6 +832,7 @@ static bool foldDraw(Replay *r)
     rhi_cmd_set_bind_group(cl, 2, g2);
     rd__replay_draw(cl, 3, 0, 1);
     rd__stats_here()->draws++;
+    s_sfd.began = began;
     return true;
 }
 
@@ -869,9 +863,11 @@ bool rd__sfd_vu(Replay *r, const RdFrame *f, const RdCmd *c)
             if (!s_sfd.said) {
                 s_sfd.said = true;
                 rd__log("sheet fold: the run %d:%u..%u (%u sheets, %u folded) drawn as one draw "
-                        "through %s in the fog's read-only depth pass: boxes %.0f GS px^2, union "
+                        "through %s in %s: boxes %.0f GS px^2, union "
                         "%.0f (%.2f x), mask %ux%u tiles of %.0f GS px (reported once a run)",
                         s_sfd.list, s_sfd.first, s_sfd.last, s_sfd.members, s_sfd.n, SFD_MODULE,
+                        s_sfd.began ? "a read-only depth pass begun for it"
+                                    : "the fog's read-only depth pass",
                         s_sfd.sum, s_sfd.uni, s_sfd.uni > 0.0 ? s_sfd.sum / s_sfd.uni : 0.0,
                         s_sfd.tilesX, s_sfd.tilesY, s_sfd.grid[2]);
             }
