@@ -1,0 +1,9 @@
+# rd_adreno_rej_ab (port/render/test/rd_adreno_ab.cmake with -DROWS naming the rejection rows alone):
+# the rc bench's four rejection rows (port/render/rd_adreno_rows.h REJ_*), at the Pixel 4 XL's
+# setting without the local read.  A name a line; the word:
+#   REJ  4 layers failing the depth test at list 2's end, the same after the LRZ-ending empty draw,
+#        the same before lists 0-2's first blended draw with Z write (exact: the baseline's
+#        picture), and lists 0-2's blended draws without Z write with the layers (priced)
+# the Pixel 4 XL's play frame: list 0's first blended draw with Z write is its ninth draw
+# (lists/adreno.txt)
+fx-adreno REJ

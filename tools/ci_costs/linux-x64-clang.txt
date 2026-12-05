@@ -354,6 +354,7 @@ rd_ab 0.01
 rd_ab_zero_ab 125.40  # estimate: rd_vu_zero_ab x 1.1 (30 runs of 2 or 4 replays to its 40 of one; not run here)
 rd_ab_zero_stop 14.82  # estimate: rd_vu_zero_fault x 1.3 (one run of 4 replays a fixture; not run here)
 rd_adreno_ab 1135.00  # estimate: 700 s local (ADRENO2 500 s, MBPROBE + 9 motion blur rows on two of its fixtures; never run: five --bench 1 --bench-candidates runs at 3040x1440 with the adreno rows alone, up to 22 rows) x 1.62
+rd_adreno_rej_ab 172.53  # estimate: 106.5 s local (one --bench 1 --bench-candidates run of fx-adreno at 3040x1440 with the four rejection rows alone) x 1.62
 rd_alpha_drop 0.00
 rd_alpha_drop_ab 356.34  # estimate: rd_onepass_comp_ab x 0.75 (24 replays; not run here)
 rd_alpha_drop_sabotage 118.78  # estimate: rd_onepass_comp_sabotage x 0.5 (8 replays; not run here)

@@ -10,6 +10,7 @@
 #             load, a bilinear tap, blended; the point load unblended and with SCENE's depth) and
 #             in SCENE's open pass at lists 4 to 7's starts (drawn where one is open)
 #   MBPROBES  the eight probes in the motion blur's pass in place of its draws (MB_CONST .. MB_FULL_DD)
+#   REJ       the four rejection rows (lists/adreno_rej.txt, rd_adreno_rej_ab: those rows alone)
 #   MBEDGE    the motion blur's inside alone, its edge rects left out (where fx_straight_mblur_ps
 #             takes its inside: lists/fx_straight.txt names this fixture as the Pixel's form)
 # Read from the fixtures' own commands (build-host evidence lrzscan.py and the actions by list):

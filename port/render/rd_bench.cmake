@@ -302,6 +302,24 @@ if(ICO_RUN_TESTS AND TARGET rd_replay_tool)
         set_tests_properties(rd_adreno_ab PROPERTIES ENVIRONMENT "${_env}")
     endif()
 endif()
+# rd_adreno_rej_ab: the same script on lists/adreno_rej.txt with the four rejection rows alone
+# (ICO_RD_BENCH_ROWS naming them: rd_adreno_rows.h REJ_*): offered, their lines, the exact
+# ones' pictures the baseline's.  No device: SKIP.
+if(ICO_RUN_TESTS AND TARGET rd_replay_tool)
+    file(MAKE_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/adreno_rej_ab")
+    add_test(NAME rd_adreno_rej_ab
+             COMMAND "${CMAKE_COMMAND}" -DTOOL=$<TARGET_FILE:rd_replay_tool>
+                     -DFIXTURE_TOOL=$<TARGET_FILE:rd_fixture_tool>
+                     "-DFIXTURES=${ICO_FIXTURE_DIR}" "-DFIXTURE_HELPERS=${ICO_FIXTURE_HELPERS}"
+                     "-DLIST=${ICO_FIXTURE_DIR}/lists/adreno_rej.txt"
+                     "-DROWS=4_layers_failing,4_failing_layers"
+                     "-DOUT=${CMAKE_CURRENT_BINARY_DIR}/adreno_rej_ab"
+                     -P "${CMAKE_CURRENT_SOURCE_DIR}/test/rd_adreno_ab.cmake")
+    set_tests_properties(rd_adreno_rej_ab PROPERTIES SKIP_REGULAR_EXPRESSION "SKIP:" TIMEOUT 600)
+    if(_env)
+        set_tests_properties(rd_adreno_rej_ab PROPERTIES ENVIRONMENT "${_env}")
+    endif()
+endif()
 
 # rd_live_pic_ab (test/rd_live_pic_ab.cmake): rd_replay_tool --render-thread
 # on --live-check on lavapipe over rd_pixel's dump and the fixtures of
@@ -521,7 +539,7 @@ endif()
 # rd_bench_hist_ab, rd_live_pic_ab, rd_native_live_ab, rd_nodual_bench_ab_*.
 foreach(_bt rd_bench rd_bench_ab rd_bench_lamp_undo_ab rd_post_cost_ab rd_aura_cost_ab
             rd_cost_split_ab rd_cost_split_glow_ab rd_cost_split_lamps_ab rd_floor_ab
-            rd_adreno_ab rd_why_ab rd_live_held_ab rd_flick_ab rd_cut_ab)
+            rd_adreno_ab rd_adreno_rej_ab rd_why_ab rd_live_held_ab rd_flick_ab rd_cut_ab)
     if(TEST ${_bt})
         set_property(TEST ${_bt} APPEND PROPERTY LABELS bench)
     endif()
