@@ -91,6 +91,8 @@ enum {
 
 /* the gate on n layers whose boxes sum to sum, union uni, target area tgt */
 int rd_sfd_gate(uint32_t n, double sum, double uni, double tgt);
+/* the same with the overlap rule dropped where sabotage (the test's twin) */
+int rd_sfd_gate_form(uint32_t n, double sum, double uni, double tgt, bool sabotage);
 const char *rd_sfd_why_text(int why);
 
 /* one triangle's 8 table texels (32 words): corners xy (GS pixels from the
@@ -117,8 +119,9 @@ bool rd__sfd_vu(struct Replay *r, const RdFrame *f, const RdCmd *c);
 /* the bench's rows: 1 on, 0 off, -1 the run's own state */
 void rd__sfd_force(int v);
 bool rd__sfd_on(void);
-/* the 10 s line's words (rd_perf.c), "" when it has nothing to say */
-void rd__sfd_line(char *out, size_t size);
+/* the 10 s line (rd_lamps.c's lines): runs folded, refusals by reason;
+   nothing when there were none */
+void rd__sfd_line(void);
 /* the module by slot (rd_adreno_rows.c rd__adreno_fs_name), its
    destruction (rd__adreno_shutdown) */
 const char *rd__sfd_fs_name(int fs);

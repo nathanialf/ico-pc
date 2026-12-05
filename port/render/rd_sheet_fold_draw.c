@@ -22,10 +22,15 @@
 
 int rd_sfd_gate(uint32_t n, double sum, double uni, double tgt)
 {
+    return rd_sfd_gate_form(n, sum, uni, tgt, false);
+}
+
+int rd_sfd_gate_form(uint32_t n, double sum, double uni, double tgt, bool sabotage)
+{
     if (n < RD_SFD_MIN_LAYERS) {
         return RD_SFD_WHY_LAYERS;
     }
-    if (!(uni > 0.0) || !(sum >= RD_SFD_OVERLAP * uni)) {
+    if (!(uni > 0.0) || (!sabotage && !(sum >= RD_SFD_OVERLAP * uni))) {
         return RD_SFD_WHY_OVERLAP;
     }
     if (!(tgt > 0.0) || !(uni * 2.0 >= tgt)) {
@@ -148,10 +153,76 @@ int rd_sfd_env(const char *env)
 typedef struct SfdMember {
     uint32_t idx;
     const RdCmd *c;
+    RdStateBlock st;
     RdDrawState ds;
     uint32_t tex;
     uint8_t aa1;
 } SfdMember;
+
+/* what a member's alpha test leaves of it (sheet add's rule, rd_sheet_add.c
+   noDepth): every pixel's colour written and no depth (SFD_A_COLOUR), or
+   nothing written anywhere (SFD_A_NOTHING), or either per pixel (SFD_A_MIXED:
+   not folded; SFD_A_DEPTH where it may write depth: the run refused, the
+   later members test against it) */
+enum { SFD_A_COLOUR = 0, SFD_A_NOTHING, SFD_A_MIXED, SFD_A_DEPTH };
+
+static int alphaOf(const RdFrame *f, const SfdMember *m)
+{
+    const RdDrawState *d = &m->ds;
+    const RdTestState *t = &d->test;
+    const bool zw = d->zwrite != RD_ZWRITE_OFF;
+    if (!t->ate || t->atst == RD_ATST_ALWAYS) {
+        return zw ? SFD_A_DEPTH : SFD_A_COLOUR;
+    }
+    /* whether the test fails at every pixel, by the alpha plan's range */
+    RdVuPayload p;
+    memcpy(&p, f->payload + m->c->u[1], sizeof(p));
+    const RdAlphaSrc src = {.kind = RD_ALPHA_SRC_VU,
+                            .prog = p.prog,
+                            .cmdType = m->c->type,
+                            .f = f,
+                            .c = m->c,
+                            .mesh = rd__mesh_rec(m->c->u[0])};
+    RdAlphaRange as;
+    rd__alpha_range_of_draw(&m->st, &src, &as);
+    const uint32_t lo = as.lo, hi = as.hi, ref = t->aref;
+    bool fails = false;
+    switch (t->atst) {
+    case RD_ATST_NEVER:
+        fails = true;
+        break;
+    case RD_ATST_LESS:
+        fails = lo >= ref;
+        break;
+    case RD_ATST_LEQUAL:
+        fails = lo > ref;
+        break;
+    case RD_ATST_EQUAL:
+        fails = hi < ref || lo > ref;
+        break;
+    case RD_ATST_GEQUAL:
+        fails = hi < ref;
+        break;
+    case RD_ATST_GREATER:
+        fails = hi <= ref;
+        break;
+    case RD_ATST_NOTEQUAL:
+        fails = lo == ref && hi == ref;
+        break;
+    default:
+        break;
+    }
+    switch (t->afail) {
+    case RD_AFAIL_FB_ONLY:
+    case RD_AFAIL_RGB_ONLY:
+        /* the colour written at every pixel; the depth by the passing ones */
+        return !zw || fails ? SFD_A_COLOUR : SFD_A_DEPTH;
+    case RD_AFAIL_KEEP:
+        return fails ? SFD_A_NOTHING : zw ? SFD_A_DEPTH : SFD_A_MIXED;
+    default:
+        return SFD_A_DEPTH; /* ZB_ONLY: the depth written where it fails */
+    }
+}
 
 /* refusals counted for the 10 s line (a run's, by reason) */
 enum {
@@ -161,6 +232,7 @@ enum {
     SFD_R_GATE_UNION,
     SFD_R_TEXTURE,
     SFD_R_PASS,
+    SFD_R_DEPTH,
     SFD_R_COUNT
 };
 
@@ -171,6 +243,7 @@ static const char *const k_refusal[SFD_R_COUNT] = {
     [SFD_R_GATE_UNION] = "union under half",
     [SFD_R_TEXTURE] = "texture or sampler",
     [SFD_R_PASS] = "not in the fog's read-only pass",
+    [SFD_R_DEPTH] = "a member writes depth",
 };
 
 static struct {
@@ -203,6 +276,18 @@ static struct {
     uint64_t folded, foldedMembers, refused[SFD_R_COUNT], left;
     bool said;
 } s_sfd = {.env = -2, .force = -1, .list = -1};
+
+/* a refusal counted, said once a run by reason */
+static void refuse(int k, const char *what)
+{
+    static uint32_t said;
+    s_sfd.refused[k]++;
+    if (!((said >> k) & 1u)) {
+        said |= 1u << k;
+        rd__log("sheet fold: a run drawn as today: %s (%s; said once a run by reason)",
+                k_refusal[k], what);
+    }
+}
 
 static int envOf(void)
 {
@@ -275,6 +360,7 @@ static void memberFn(void *user, int l, uint32_t i, const RdCmd *c, const RdStat
     SfdMember *m = &w->m[w->n++];
     m->idx = i;
     m->c = c;
+    m->st = *st;
     m->ds = st->ds;
     m->tex = st->tex;
     m->aa1 = st->aa1;
@@ -328,8 +414,7 @@ static bool layerOf(const RdFrame *f, const SfdMember *m, uint32_t row, double b
 {
     const RdCmd *c = m->c;
     const RdDrawState *d = &m->ds;
-    if (d->zwrite != RD_ZWRITE_OFF || (d->test.ate && d->test.atst != RD_ATST_ALWAYS) ||
-        (d->colorMask & 7u) != 7u || d->fbmsk != 0u || m->aa1 ||
+    if ((d->colorMask & 7u) != 7u || d->fbmsk != 0u || m->aa1 ||
         (d->test.ztst != RD_ZTST_ALWAYS && d->test.ztst != RD_ZTST_GEQUAL &&
          d->test.ztst != RD_ZTST_GREATER) ||
         (d->texFn != RD_TEXFN_MODULATE && d->texFn != RD_TEXFN_DECAL)) {
@@ -337,13 +422,19 @@ static bool layerOf(const RdFrame *f, const SfdMember *m, uint32_t row, double b
     }
     RdVuPayload p;
     if ((uint64_t)c->u[1] + sizeof(p) + sizeof(RdVuBlock) > f->payloadSize) {
-        return false;
+        {
+            fprintf(stderr, "SFDDBG idx %u line 352\n", m->idx);
+            return false;
+        }
     }
     memcpy(&p, f->payload + c->u[1], sizeof(p));
     const RdMeshRec *mr = rd__mesh_rec(c->u[0]);
     if (!mr || !mr->stream || !mr->vu || mr->batchCount == 0 || p.prog != RD_PROG_PRELIT ||
         mr->qwPerVertex != RD_VU_QW_PRELIT || c->b[2] == RD_VU_CLIP_SCISSOR) {
-        return false;
+        {
+            fprintf(stderr, "SFDDBG idx %u line 358\n", m->idx);
+            return false;
+        }
     }
     const float (*mem)[4] = (const float (*)[4])(const void *)(f->payload + c->u[1] + sizeof(p));
     static const float bones[4][4];
@@ -353,7 +444,10 @@ static bool layerOf(const RdFrame *f, const SfdMember *m, uint32_t row, double b
         last = mr->batchCount;
     }
     if (p.firstBatch >= last || nv < 3u) {
-        return false;
+        {
+            fprintf(stderr, "SFDDBG idx %u line 368\n", m->idx);
+            return false;
+        }
     }
     const RdVuBatchRec *b0 = &mr->batches[p.firstBatch], *b1 = &mr->batches[last - 1];
     const uint32_t end = rd__vu_sheet_end(mr, b1->firstIndex + b1->indexCount, rd__vu_extended());
@@ -395,18 +489,27 @@ static bool layerOf(const RdFrame *f, const SfdMember *m, uint32_t row, double b
             v[e].val[5] = qq;
         }
         if (!v[0].ok || !v[1].ok || !v[2].ok) {
-            return false; /* a corner the GPU clips: the member drawn as today */
+            {
+                fprintf(stderr, "SFDDBG idx %u line 410\n", m->idx);
+                return false;
+            } /* a corner the GPU clips: the member drawn as today */
         }
         for (int e = 0; e < 3; e++) {
             if (!haveZ) {
                 gz = v[e].gz;
                 haveZ = true;
             } else if (v[e].gz != gz) {
-                return false; /* one Z a layer */
+                {
+                    fprintf(stderr, "SFDDBG idx %u line 417\n", m->idx);
+                    return false;
+                } /* one Z a layer */
             }
         }
         if (tris >= RD_SFD_MAX_TRIS) {
-            return false;
+            {
+                fprintf(stderr, "SFDDBG idx %u line 421\n", m->idx);
+                return false;
+            }
         }
         if (!haveAnchor) {
             ax = v[0].gx;
@@ -432,7 +535,10 @@ static bool layerOf(const RdFrame *f, const SfdMember *m, uint32_t row, double b
         }
     }
     if (tris == 0) {
-        return false;
+        {
+            fprintf(stderr, "SFDDBG idx %u line 447\n", m->idx);
+            return false;
+        }
     }
     rowp[0] = tris;
     rowp[1] = gz;
@@ -453,8 +559,11 @@ uint64_t rd__sfd_ring_bytes(const RdFrame *f, int keep)
     s_sfd.replay = 0;
     s_sfd.list = -1;
     s_sfd.n = 0;
-    if (!f || !g_rd.hasDevice || !rd__sfd_on() || !ico_find_shader(SFD_MODULE) ||
-        !g_rd.layoutTex3.id) {
+    if (!f || !g_rd.hasDevice || !rd__sfd_on()) {
+        return 0;
+    }
+    if (!ico_find_shader(SFD_MODULE) || !g_rd.layoutTex3.id) {
+        refuse(SFD_R_PASS, "no sheet_fold_ps module or no group of three textures");
         return 0;
     }
     SfdWalk *w = calloc(1, sizeof(*w));
@@ -465,7 +574,7 @@ uint64_t rd__sfd_ring_bytes(const RdFrame *f, int keep)
     RdStateBlock st = f->startState;
     rd__walk(f, keep, &st, scanFn, w);
     if (!rd_sp_scan_end(&w->scan) || w->scan.bestList < 0) {
-        s_sfd.refused[SFD_R_NO_RUN]++;
+        refuse(SFD_R_NO_RUN, "no run of 4 stacked sheets in lists 4-6");
         free(w);
         return 0;
     }
@@ -486,7 +595,7 @@ uint64_t rd__sfd_ring_bytes(const RdFrame *f, int keep)
     const RdTexRec *t = rd__tex_rec(m0->tex);
     if (!t || t->kind != RD_TEXKIND_IMAGE || t->gsLevels > 1u || t->replacement ||
         t->mipLevels > 1u) {
-        s_sfd.refused[SFD_R_TEXTURE]++;
+        refuse(SFD_R_TEXTURE, "the run's texture is not one plain image level");
         free(w);
         return 0;
     }
@@ -498,12 +607,22 @@ uint64_t rd__sfd_ring_bytes(const RdFrame *f, int keep)
     double boxes[RD_SFD_MAX_LAYERS][4];
     double uni[4] = {1e30, 1e30, -1e30, -1e30}, sum = 0.0;
     uint32_t n = 0;
+    bool depthWriter = false;
     for (uint32_t k = 0; k < w->n; k++) {
         const SfdMember *m = &w->m[k];
         if (m->tex != m0->tex || m->ds.magFilter != m0->ds.magFilter ||
             m->ds.minFilter != m0->ds.minFilter || m->ds.wrap.s != m0->ds.wrap.s ||
             m->ds.wrap.t != m0->ds.wrap.t) {
             continue;
+        }
+        const int a = alphaOf(f, m);
+        if (a == SFD_A_DEPTH) {
+            n = 0; /* a member may write depth: the run as today */
+            depthWriter = true;
+            break;
+        }
+        if (a != SFD_A_COLOUR) {
+            continue; /* drawn as today (nothing written, or by pixel) */
         }
         double b[4];
         if (!layerOf(f, m, n, b)) {
@@ -521,6 +640,11 @@ uint64_t rd__sfd_ring_bytes(const RdFrame *f, int keep)
         uni[3] = fmax(uni[3], fmin(b[3], clip[3]));
         s_sfd.idx[n] = m->idx;
         n++;
+    }
+    if (depthWriter) {
+        refuse(SFD_R_DEPTH, "a member's Z write is on where its alpha test may pass");
+        free(w);
+        return 0;
     }
     /* the mask's grid over the union box (clipped to the target), and the
        union's area as the tiles any layer's box touches */
@@ -559,9 +683,10 @@ uint64_t rd__sfd_ring_bytes(const RdFrame *f, int keep)
     s_sfd.first = w->first;
     s_sfd.last = w->last;
     if (why != RD_SFD_WHY_TAKEN) {
-        s_sfd.refused[why == RD_SFD_WHY_LAYERS    ? SFD_R_GATE_LAYERS
-                      : why == RD_SFD_WHY_OVERLAP ? SFD_R_GATE_OVERLAP
-                                                  : SFD_R_GATE_UNION]++;
+        refuse(why == RD_SFD_WHY_LAYERS    ? SFD_R_GATE_LAYERS
+               : why == RD_SFD_WHY_OVERLAP ? SFD_R_GATE_OVERLAP
+                                           : SFD_R_GATE_UNION,
+               rd_sfd_why_text(why));
         free(w);
         return 0;
     }
@@ -634,13 +759,14 @@ static bool foldDraw(Replay *r)
     if (!sc || !sc->color.id || r->st.color != rd_target(RD_TARGET_SCENE).id || !r->st.depth ||
         !sc->withDepth || !sc->depth.id || g_rd.passSamples > 1 ||
         g_rd.dstMode != RD_BLEND_EXACT_OFF) {
-        s_sfd.refused[SFD_R_PASS]++;
+        refuse(SFD_R_PASS, "the member's target is not SCENE with its depth, or multisampled, or "
+                           "the exact blend");
         return false;
     }
     const RdTexRec *t = rd__tex_rec(s_sfd.texId);
     if (!t || t->kind != RD_TEXKIND_IMAGE || !t->rhi.id || t->state != RHI_STATE_SHADER_READ ||
         s_sfd.texState != RHI_STATE_SHADER_READ) {
-        s_sfd.refused[SFD_R_TEXTURE]++;
+        refuse(SFD_R_TEXTURE, "the run's texture or the table not ready to sample");
         return false;
     }
     rd__replay_vu_flush(r); /* the merge's open run before the fold */
@@ -653,8 +779,11 @@ static bool foldDraw(Replay *r)
     ds.tw = sc->tw;
     ds.th = sc->th;
     ds.screenCopy = 1;
+    fprintf(stderr, "SFDDBG2 ord %u list %d\n", (unsigned)g_rdStoreOrd, rd__replay_list());
     if (!rd__replay_bind_draw(r, &ds).id || !r->passOpen || !rd__fog_ro_open_for(r)) {
-        s_sfd.refused[SFD_R_PASS]++;
+        fprintf(stderr, "SFDDBG2 passOpen %d ro %d\n", (int)r->passOpen,
+                (int)rd__fog_ro_open_for(r));
+        refuse(SFD_R_PASS, "the pass at the first member is not the fog's read-only depth pass");
         return false;
     }
     if (!g_rd.fs[RD_FS_ADR_FOLD].id) {
@@ -668,7 +797,7 @@ static bool foldDraw(Replay *r)
     key.gs.nodual = 0;
     const RhiPipeline pipe = g_rd.fs[RD_FS_ADR_FOLD].id ? rd__get_pipeline(&key) : (RhiPipeline){0};
     if (!pipe.id) {
-        s_sfd.refused[SFD_R_PASS]++;
+        refuse(SFD_R_PASS, "the fold's module or pipeline not made");
         return false;
     }
     RhiBinding b[4];
@@ -691,7 +820,7 @@ static bool foldDraw(Replay *r)
     b[3].aspect = RHI_ASPECT_COLOR;
     const RhiBindGroup g2 = rd__replay_bind_group(g_rd.layoutTex3, b, 4);
     if (!g2.id) {
-        s_sfd.refused[SFD_R_PASS]++;
+        refuse(SFD_R_PASS, "its texture group not made");
         return false;
     }
     const RhiCommandList cl = rd__replay_cl();
@@ -757,12 +886,8 @@ bool rd__sfd_vu(Replay *r, const RdFrame *f, const RdCmd *c)
     return true;
 }
 
-void rd__sfd_line(char *out, size_t size)
+void rd__sfd_line(void)
 {
-    if (!out || !size) {
-        return;
-    }
-    out[0] = '\0';
     uint64_t any = s_sfd.folded;
     for (int k = 0; k < SFD_R_COUNT; k++) {
         any += s_sfd.refused[k];
@@ -770,12 +895,17 @@ void rd__sfd_line(char *out, size_t size)
     if (!any) {
         return;
     }
-    int n = snprintf(out, size, "sheet fold: %llu runs folded (%llu sheets); refused:",
-                     (unsigned long long)s_sfd.folded, (unsigned long long)s_sfd.foldedMembers);
-    for (int k = 0; k < SFD_R_COUNT && n > 0 && (size_t)n < size; k++) {
-        n += snprintf(out + n, size - (size_t)n, "%s %s %llu", k ? "," : "", k_refusal[k],
-                      (unsigned long long)s_sfd.refused[k]);
+    char words[400];
+    int n = 0;
+    words[0] = '\0';
+    for (int k = 0; k < SFD_R_COUNT && n >= 0 && (size_t)n < sizeof(words); k++) {
+        n += snprintf(words + n, sizeof(words) - (size_t)n, "%s%s %llu", k ? ", " : "",
+                      k_refusal[k], (unsigned long long)s_sfd.refused[k]);
     }
+    fprintf(stderr,
+            "window: sheet fold: %llu runs folded into one draw (%llu sheets) | drawn as "
+            "today: %s\n",
+            (unsigned long long)s_sfd.folded, (unsigned long long)s_sfd.foldedMembers, words);
     s_sfd.folded = s_sfd.foldedMembers = 0;
     memset(s_sfd.refused, 0, sizeof(s_sfd.refused));
 }
