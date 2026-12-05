@@ -11,12 +11,10 @@
 #include "rd_crack_end.h"
 #include "shader_consts.h"
 
-/* the build's default: on in a release candidate, off in a release */
-#if defined(ICO_RC_TOOLS) && ICO_RC_TOOLS
-#define RD_PRESENT_FOLD_DEFAULT 1
-#else
+/* the build's default: off (the Adreno 640 priced it at nothing in play and
+ * about 1 ms worse paused while its read of SCENE carries the reduction's
+ * integer arithmetic; the bench rows and the tests-only switch turn it on) */
 #define RD_PRESENT_FOLD_DEFAULT 0
-#endif
 
 /* the self-test: 0 not run, 1 passed, 2 refused (off for the session) */
 static struct {
