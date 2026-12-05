@@ -673,6 +673,7 @@ rd_glow_box_ab 301.42  # estimate: rd_aura_rows_ab x 0.75 (3 fixtures against 4,
 rd_glow_box_checksabotage 301.42  # estimate: rd_glow_box_sabotage (REVFIX, not run here)
 rd_glow_box_sabotage 301.42  # estimate: rd_aura_rows_ab x 0.75 (SHADOW5, never run)
 rd_glow_cheap_ab 909.38  # estimate: 462.9 s local (merge-wt_GLOWHOLD-20261116T005054Z.lvp.log) x 1.96
+rd_glow_cleanup_ab 49.90  # estimate: SHEET40, the local lavapipe time (one fixture, two arms with the start-up checks; not CI)
 rd_glow_light_ab 2277.64  # estimate: 1159.4 s local (merge-wt_GLOWHOLD-20261116T005054Z.lvp.log) x 1.96
 rd_glow_offset 0.00
 rd_glow_straight 0.00

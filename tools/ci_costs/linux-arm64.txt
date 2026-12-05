@@ -673,6 +673,7 @@ rd_glow_box_ab 260.70  # estimate: 154.03 x 1.69, the growth of this suite's rd_
 rd_glow_box_checksabotage 260.70  # estimate: 154.03 x 1.69, the growth of this suite's rd_replay_tool tests measured in CI run 46977865974 (2026-12-02, baf676dc3) (not reached there)
 rd_glow_box_sabotage 260.70  # estimate: 154.03 x 1.69, the growth of this suite's rd_replay_tool tests measured in CI run 46977865974 (2026-12-02, baf676dc3) (not reached there)
 rd_glow_cheap_ab 1502.98
+rd_glow_cleanup_ab 49.90  # estimate: SHEET40, the local lavapipe time (one fixture, two arms with the start-up checks; not CI)
 rd_glow_light_ab 3523.85
 rd_glow_offset 0.00
 rd_glow_straight 0.00
