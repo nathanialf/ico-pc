@@ -2491,7 +2491,10 @@ buffer, one instance a cell). A cell's corners are the sprite's own vertex at th
 position and depth as the sprite's vertex shader takes them, its one colour, the UV the sprite's
 corners' UV taken in proportion to the place. The vertex shader reads the level itself (no mask:
 the level is already bound for the composite's fragment entry, and the texture layout gives that
-slot to the vertex stage as well as the fragment stage): a cell's window is the bilinear
+slot to the vertex stage as well as the fragment stage; the shadow levels are made with
+`RHI_TEX_VERTEX_READ`, so on Vulkan their barriers into and out of the sampled state wait for the
+vertex shader stage too, for those textures alone, and a composite whose texture is not such a
+level is drawn as before): a cell's window is the bilinear
 taps of the UVs at its edges, one texel wider each side, clamped on a clamped axis and each texel
 wrapped as the sampler's REPEAT wraps it on a repeating one (the game's composites and the
 self-test's frame sample their level with REPEAT on both axes; a repeating window as wide as its
@@ -2512,15 +2515,17 @@ sprite's, and both hardware rasterisers and lavapipe round an interpolated value
 bilinear tap's weight can round otherwise than today's on some pixels. It is therefore a reversible
 item under the owner's rule for switchable items (on in release candidates, off in a release,
 priced on the phone and listed for his ruling), not an exact cut. The start-up self-test on the
-device draws the shadow tiles' synthetic frame three ways: today's draw, over the cells, and over
-the cells by a constant colour (`reduce_row_const_ps`, no blend, depth or DATE, nothing drawn after
+device draws the shadow tiles' synthetic frame (its second variant, whose shadow lies where the
+composite's DATE test passes, so today's composite writes pixels) four ways: today's draw, over the
+cells, without the composites, and over the cells by a constant colour (`reduce_row_const_ps`, no blend, depth or DATE, nothing drawn after
 them), SCENE read back after each. The constant colour's pixels are the GPU's own live cells, so a
 cell with no covered pixel centre is a collapsed one, counted on the CPU. The verdict on SCENE's
 bytes: equal, exact on this device; no byte more than 1 level apart and no pixel that today's draw
 changed outside the live cells (a collapsed cell's), on in a release candidate with the counts
-logged; otherwise off for the run, the first differing pixel logged. It is also not run (off) where
-no composite was drawn over its cells, the cover could not be drawn, or no cell collapsed or none
-lived. The sabotage twin inverts each cell's verdict, so the live cells collapse and the
+logged; otherwise off for the run, the first differing pixel logged. A pixel today's composites
+write (today's draw against the replay without them) that no live cell covers fails it. It is also
+not run (off) where today's composites change no pixel, no composite was drawn over its cells (each
+reason said with its count), the cover could not be drawn, or no cell collapsed or none lived. The sabotage twin inverts each cell's verdict, so the live cells collapse and the
 self-test must refuse.
 
 Where it is taken: a boxed composite on the snapshot path that the snap tiles do not take, its run
@@ -2557,7 +2562,14 @@ shadow cells: a composite drawn as before: <reason> (<its first case>; command C
 
 Tests: `rd_shadow_cells`, `rd_shadow_cells_selftest`, `rd_shadow_cells_sabotage`,
 `rd_shadow_cells_ab` and `rd_shadow_cells_ab_sabotage`
-([TESTING_PROGRAMS_RENDER.md](TESTING_PROGRAMS_RENDER.md)). The A/B replays the
-shadow rectangles' fixtures at the Pixel 4 XL's setting with the cells off and on and holds every
-target within 1 level. Measured counts: none yet (no build dir has these sources; nothing has run on
-the phone or lavapipe).
+([TESTING_PROGRAMS_RENDER.md](TESTING_PROGRAMS_RENDER.md)). The A/B replays one shadow fixture at
+1920x1440 (the Pixel 4 XL's rows) with the cells off and on and holds every target within 1 level.
+
+Measured on lavapipe (the hall's worst frame of the Pixel 4 XL's bench set, at the phone's setting
+with the Adreno profile faked): the self-test passed exact (SCENE the same bytes over 4380480
+texels, 207631 of them written by the composites, 752 of the 1024 cells collapsed by the cover's
+count); the frame's three composites all drawn over their cells (15 draws, 7680 cells), the
+picture the same bytes as with the cells off; the three bench rows each turned the frame's
+composites. The cover's count is an upper bound: with every cell forced live it still found 32 of
+1024 cells without a covered pixel centre (cells the rectangles' scissors cut to nothing). No
+phone figures yet.
