@@ -52,70 +52,70 @@ static const struct {
 } k_rows[RD_ADR_ROWS] = {
     [RD_ADR_FRAME_MB] = {"adreno: the motion blur by fx_frame_ps in its swap's pass (the constant "
                          "form's module)",
-                         1, AP_NONE, AK_NONE, 0, 0, 0},
+                         1, AP_NONE, AK_NONE, 0, 0, 0, 0},
     [RD_ADR_CLERP_NOBLEND] = {"adreno: the constant form's motion blur, its blend off, not its "
                               "swap (priced)",
-                              0, AP_NONE, AK_NONE, 0, 0, 0},
+                              0, AP_NONE, AK_NONE, 0, 0, 0, 0},
     [RD_ADR_LRZ_L0] = {"adreno: LRZ ended at list 0's first draw by an empty draw, Z ALWAYS with Z "
                        "write",
-                       1, AP_L0, AK_EMPTY, 0, 0, 0},
+                       1, AP_L0, AK_EMPTY, 0, 0, 0, 0},
     [RD_ADR_LRZ_L3] = {"adreno: the same empty draw at list 2's end in SCENE's open pass", 1, AP_L3,
-                       AK_EMPTY, 0, 0, 0},
+                       AK_EMPTY, 0, 0, 0, 0},
     [RD_ADR_BLEND_NOZ] = {"adreno: lists 0-2's blended draws without their Z write (priced)", 0,
-                          AP_NONE, AK_NONE, 0, 0, 0},
+                          AP_NONE, AK_NONE, 0, 0, 0, 0},
     [RD_ADR_PR_CONST_OWN] = {"adreno: one full-target draw in a pass of its own, a constant colour "
                              "(blend on)",
-                             1, AP_END, AK_CONST, 1, 0, 0},
+                             1, AP_END, AK_CONST, 1, 0, 0, 0},
     [RD_ADR_PR_POINT_OWN] = {"adreno: one full-target draw in a pass of its own, one point load "
                              "(blend on)",
-                             1, AP_END, AK_POINT, 1, 0, 0},
+                             1, AP_END, AK_POINT, 1, 0, 0, 0},
     [RD_ADR_PR_BIL_OWN] = {"adreno: one full-target draw in a pass of its own, one bilinear tap "
                            "(blend on)",
-                           1, AP_END, AK_BIL, 1, 0, 0},
+                           1, AP_END, AK_BIL, 1, 0, 0, 0},
     [RD_ADR_PR_POINT_OWN_NB] =
         {"adreno: one full-target draw in a pass of its own, one point load, "
          "blend off",
-         0, AP_END, AK_POINT, 0, 0, 0},
+         0, AP_END, AK_POINT, 0, 0, 0, 0},
     [RD_ADR_PR_POINT_OWN_Z] = {"adreno: one full-target draw in a pass of its own with SCENE's "
                                "depth, one point load",
-                               1, AP_END, AK_POINT, 1, 1, 0},
+                               1, AP_END, AK_POINT, 1, 1, 0, 0},
     [RD_ADR_PR_CONST_OPEN] =
         {"adreno: one full-target draw in SCENE's open pass, a constant colour "
          "(blend on)",
-         1, AP_OPEN, AK_CONST, 1, 1, 0},
+         1, AP_OPEN, AK_CONST, 1, 1, 0, 0},
     [RD_ADR_PR_POINT_OPEN] = {"adreno: one full-target draw in SCENE's open pass, one point load "
                               "(blend on)",
-                              1, AP_OPEN, AK_POINT, 1, 1, 0},
+                              1, AP_OPEN, AK_POINT, 1, 1, 0, 0},
     [RD_ADR_PR_BIL_OPEN] = {"adreno: one full-target draw in SCENE's open pass, one bilinear tap "
                             "(blend on)",
-                            1, AP_OPEN, AK_BIL, 1, 1, 0},
+                            1, AP_OPEN, AK_BIL, 1, 1, 0, 0},
     [RD_ADR_PR_POINT_OPEN_NB] = {"adreno: one full-target draw in SCENE's open pass, one point "
                                  "load, blend off (priced)",
-                                 0, AP_OPEN, AK_POINT, 0, 1, 0},
+                                 0, AP_OPEN, AK_POINT, 0, 1, 0, 0},
     /* the motion blur's own pass (rd__adreno_mb_draw, rd__adreno_mb_rest) */
     [RD_ADR_MB_CONST] = {"adreno: the motion blur's draw by a constant colour in its pass (priced)",
-                         0, AP_MB, AK_CONST, 0, 0, 0},
+                         0, AP_MB, AK_CONST, 0, 0, 0, 0},
     [RD_ADR_MB_D1] = {"adreno: the motion blur's draw by one load of DISPLAY (priced)", 0, AP_MB,
-                      AK_MB_D1, 0, 0, 0},
+                      AK_MB_D1, 0, 0, 0, 0},
     [RD_ADR_MB_D4] = {"adreno: the motion blur's draw by four loads of DISPLAY (priced)", 0, AP_MB,
-                      AK_MB_D4, 0, 0, 0},
+                      AK_MB_D4, 0, 0, 0, 0},
     [RD_ADR_MB_S1] = {"adreno: the motion blur's draw by one load of its snapshot (priced)", 0,
-                      AP_MB, AK_MB_S1, 0, 0, 0},
+                      AP_MB, AK_MB_S1, 0, 0, 0, 0},
     [RD_ADR_MB_D1S1] = {"adreno: the motion blur's draw by one load of DISPLAY and one of its "
                         "snapshot (priced)",
-                        0, AP_MB, AK_MB_D1S1, 0, 0, 0},
+                        0, AP_MB, AK_MB_D1S1, 0, 0, 0, 0},
     [RD_ADR_MB_FULL] = {"adreno: the motion blur's draw by its arithmetic at fixed offsets "
                         "(priced)",
-                        0, AP_MB, AK_MB_FULL, 0, 0, 0},
+                        0, AP_MB, AK_MB_FULL, 0, 0, 0, 0},
     [RD_ADR_MB_NOLERP] = {"adreno: the motion blur's draw by its arithmetic, no snapshot, no lerp "
                           "(priced)",
-                          0, AP_MB, AK_MB_NOLERP, 0, 0, 0},
+                          0, AP_MB, AK_MB_NOLERP, 0, 0, 0, 0},
     [RD_ADR_MB_FULL_DD] = {"adreno: the motion blur's draw by its arithmetic, DISPLAY as its "
                            "snapshot (priced)",
-                           0, AP_MB, AK_MB_FULL, 0, 0, 1},
+                           0, AP_MB, AK_MB_FULL, 0, 0, 1, 0},
     [RD_ADR_MB_NO_EDGE] = {"adreno: the motion blur's inside alone, its edge rects left out "
                            "(priced)",
-                           0, AP_MB, AK_MB_EDGE, 0, 0, 0},
+                           0, AP_MB, AK_MB_EDGE, 0, 0, 0, 0},
     /* the rejection rows (rejectDraw): what LRZ holds where they draw */
     [RD_ADR_REJ_END] = {"adreno: 4 layers failing the depth test at list 2's end (LRZ as lists 0-2 "
                         "left it)",
