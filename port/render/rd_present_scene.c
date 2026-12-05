@@ -96,6 +96,7 @@
 #include "rd_crack_end.h"
 #include "rd_layer.h"
 #include "rd_present_fold.h"
+#include "rd_reduce_rows.h" /* rd__reduce_rows_window: the rc bench's reduction rows */
 #include "rd_replay.h"
 #include "rd_upscale.h"
 
@@ -382,6 +383,7 @@ bool rd__reduce_nearest_on(void)
 void rd__reduce_nearest_begin(const RdStateBlock *st, const RdScreenVtx v[2], bool gs)
 {
     s_rn.on = false;
+    rd__reduce_rows_window(); /* the rc bench's reduction rows: the reduction's sprite */
     const RdTexRec *t = st->ds.texEnabled ? rd__tex_rec(st->tex) : NULL;
     const RdTargetRec *sc = t && t->kind == RD_TEXKIND_TARGET && t->view != RD_VIEW_DEPTH
                                 ? rd__target_rec(t->target)
@@ -419,6 +421,7 @@ void rd__reduce_nearest_begin(const RdStateBlock *st, const RdScreenVtx v[2], bo
 void rd__reduce_nearest_end(void)
 {
     s_rn.on = false;
+    rd__reduce_rows_window_end();
 }
 
 bool rd__reduce_nearest_window(int32_t *dx, int32_t *dy)

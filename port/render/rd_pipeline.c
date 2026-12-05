@@ -2183,6 +2183,7 @@ void rd__set_pipeline(RhiCommandList cl, RhiPipeline p, const RdPipeKeyInt *k)
      * pipeline, every fixed-function state the same (rd_comp_spec.c) */
     int turn = 0; /* the two-pass blend's counts: the lean entry the bind took */
     {
+        const RhiPipeline p0 = p; /* the key's own module */
         const RhiPipeline q = rd__comp_spec_turn(p, k);
         /* else the reduction's hardware sprite above 1x noted for its own
            entry (rd_reduce_hw.c) */
@@ -2203,7 +2204,11 @@ void rd__set_pipeline(RhiCommandList cl, RhiPipeline p, const RdPipeKeyInt *k)
         p = ah.id != p.id ? ah : rd__mlean_turn(p, k);
         /* and a lean entry's bind turned again to the straight-line entry of
            its draw's case (rd_sprite_straight.c) */
+        const RhiPipeline lean = p;
         p = rd__sstr_turn(p, k, turn);
+        /* the rc bench's reduction rows: the noted reduction's bind by the
+           row's body, whichever entry took it above (rd_reduce_rows.c) */
+        p = rd__reduce_rows_turn(p, k, (const RhiPipeline[7]){p0, q, h, sh, fh, ah, lean});
     }
     rd__ndc_bind(k, turn); /* the draws' module and role (rd_nodual_count.h) */
     if (g_rdBenchPipeTurn != NULL && k != NULL && p.id) {

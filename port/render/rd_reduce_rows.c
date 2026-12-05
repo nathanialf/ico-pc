@@ -2,6 +2,8 @@
  * what each row draws and why). */
 #include "rd_reduce_rows.h"
 
+#include <stdarg.h>
+#include <stdio.h>
 #include <string.h>
 
 #include "rd_present_scene.h"   /* rd__reduce_nearest_window: the reduction's window */
@@ -56,11 +58,18 @@ static struct {
     int force; /* the row in force, -1 none */
     /* the reduction's draw noted at its DrawCB, waiting for its bind */
     bool live;
+    int8_t c;  /* its rd__sstr_case */
+    bool near; /* read by nearest at its DrawCB (rd_present_scene.c's window) */
     uint32_t replay;
     RdPipeKeyInt key;
-    bool said[RD_RDR_ROWS]; /* each row's line once */
-    bool scissorDue;        /* RD_RDR_SCISSOR took the bind: the scissor at its end */
+    bool said[RD_RDR_ROWS];      /* each row's line why it kept today's entry, once */
+    bool saidTaken[RD_RDR_ROWS]; /* and its line that it took the draw, once */
+    bool scissorDue;             /* RD_RDR_SCISSOR took the bind: the scissor at its end */
     uint32_t taken[RD_RDR_ROWS];
+    /* the reduction's sprite under way (rd_present_scene.c's window opened
+       for it, its nearest read on or off), and the DrawCBs filled in it */
+    bool win;
+    uint32_t winCbs;
 } s_rr = {.force = -1};
 
 const char *rd__reduce_rows_name(int k)
@@ -82,6 +91,7 @@ void rd__reduce_rows_force(int k)
 {
     s_rr.force = k >= 0 && k < RD_RDR_ROWS ? k : -1;
     s_rr.live = false;
+    s_rr.scissorDue = false;
 }
 
 int rd__reduce_rows_forced(void)
@@ -89,76 +99,170 @@ int rd__reduce_rows_forced(void)
     return s_rr.force;
 }
 
-/* the row's line, once a row: taken (module) or kept (why) */
-static void say(int k, const char *why)
+static const char *const k_today[RD_RDR_T_COUNT] = {
+    [RD_RDR_T_OWN] = "sprite_ps (the key's own module)",
+    [RD_RDR_T_COMP] = "sprite_comp_ps",
+    [RD_RDR_T_REDUCE] = "sprite_reduce_ps (the reduction's own entry)",
+    [RD_RDR_T_SOFT] = "the softening's composite entry",
+    [RD_RDR_T_FLAT] = "sprite_flat_ps",
+    [RD_RDR_T_A1X] = "sprite_a1x_ps",
+    [RD_RDR_T_MENU] = "a menu lean entry",
+    [RD_RDR_T_STRAIGHT] = "a straight-line entry",
+};
+
+/* the row's line that it took the draw (module; the entry today's bind
+   was, the read at the DrawCB), once a row */
+static void sayTaken(int k, int today)
 {
-    if (s_rr.said[k]) {
+    if (s_rr.saidTaken[k]) {
+        return;
+    }
+    s_rr.saidTaken[k] = true;
+    rd__log("reduction rows: %s: the reduction's draw by %s in place of %s (case %d, read by "
+            "%s; replay %u; reported once a row)",
+            k_rows[k].name, k_rows[k].mod,
+            k_today[today >= 0 && today < RD_RDR_T_COUNT ? today : 0], (int)s_rr.c,
+            s_rr.near ? "nearest" : "linear", g_rd.replayCounter);
+}
+
+/* the row's line why the reduction's draw kept today's entry, once a row
+   (the first reason; every return that leaves a forced row without the
+   draw says one) */
+static void sayKept(int k, const char *fmt, ...)
+{
+    if (k < 0 || k >= RD_RDR_ROWS || s_rr.said[k]) {
         return;
     }
     s_rr.said[k] = true;
-    if (why) {
-        rd__log("reduction rows: %s: the reduction's draw kept today's entry: %s (replay %u; "
-                "reported once a row)",
-                k_rows[k].name, why, g_rd.replayCounter);
-    } else {
-        rd__log("reduction rows: %s: the reduction's draw by %s (replay %u; reported once a row)",
-                k_rows[k].name, k_rows[k].mod, g_rd.replayCounter);
+    char why[256];
+    va_list ap;
+    va_start(ap, fmt);
+    (void)vsnprintf(why, sizeof(why), fmt, ap);
+    va_end(ap);
+    rd__log("reduction rows: %s: the reduction's draw kept today's entry: %s (replay %u; "
+            "reported once a row)",
+            k_rows[k].name, why, g_rd.replayCounter);
+}
+
+void rd__reduce_rows_window(void)
+{
+    if (s_rr.force >= 0 && s_rr.live) {
+        /* the last reduction's draw noted and never bound with its key */
+        sayKept(s_rr.force,
+                "its draw noted at its DrawCB (replay %u) was never bound with its key "
+                "(rd_pipeline.c rd__set_pipeline)",
+                s_rr.replay);
+    }
+    s_rr.live = false;
+    s_rr.win = true;
+    s_rr.winCbs = 0;
+}
+
+void rd__reduce_rows_window_end(void)
+{
+    if (s_rr.win && s_rr.force >= 0 && s_rr.winCbs == 0) {
+        sayKept(s_rr.force, "no screen draw filled its DrawCB inside the reduction's sprite "
+                            "(rd_replay.c doBlurSpriteDraw drew it another way)");
+    }
+    s_rr.win = false;
+}
+
+void rd__reduce_rows_elsewhere(const char *how)
+{
+    if (s_rr.force >= 0) {
+        sayKept(s_rr.force, "%s", how ? how : "drawn another way");
     }
 }
 
 void rd__reduce_rows_cb(const RdPipeKeyInt *key, IcoDrawCB *cb)
 {
-    int32_t dx = 0, dy = 0;
-    if (s_rr.force < 0 || !key || !cb || key->fs != RD_FS_SPRITE ||
-        !rd__reduce_nearest_window(&dx, &dy)) {
+    if (s_rr.force < 0 || !s_rr.win || !key || !cb) {
+        return; /* no row in force, or not the reduction's sprite */
+    }
+    s_rr.winCbs++;
+    const int row = s_rr.force;
+    if (key->fs != RD_FS_SPRITE) {
+        sayKept(row, "its key's fragment slot %u, not sprite_ps's", (unsigned)key->fs);
         return;
     }
     if (key->gs.nodual != 0u) {
-        say(s_rr.force, "a key without dual-source blending");
+        sayKept(row, "a key without dual-source blending (nodual %u)", (unsigned)key->gs.nodual);
+        return;
+    }
+    int32_t dx = 0, dy = 0;
+    const bool near = rd__reduce_nearest_window(&dx, &dy);
+    if ((row == RD_RDR_LOAD || row == RD_RDR_FLOAT) && !near) {
+        sayKept(row, "the reduction read by linear (not one SCENE texel a pixel at a whole "
+                     "offset): the row's Load needs the nearest window");
         return;
     }
     const int c = rd__sstr_case(key->gs.nodual, cb);
     if (c != RD_SSTR_TEX && c != RD_SSTR_TEX_FADES) {
-        say(s_rr.force, "its DrawCB neither the TEX nor the TEX_FADES case");
+        sayKept(row, "its DrawCB neither the TEX nor the TEX_FADES case (case %d, mode 0x%x)", c,
+                (unsigned)cb->mode[0]);
         return;
     }
     s_rr.live = true;
+    s_rr.c = (int8_t)c;
+    s_rr.near = near;
     s_rr.replay = g_rd.replayCounter;
     s_rr.key = *key;
-    if (s_rr.force == RD_RDR_LOAD || s_rr.force == RD_RDR_FLOAT) {
+    if (row == RD_RDR_LOAD || row == RD_RDR_FLOAT) {
         /* reduce_rows.hlsl's offset; no sprite entry reads param */
         cb->param[0] = (float)dx;
         cb->param[1] = (float)dy;
     }
 }
 
-RhiPipeline rd__reduce_rows_turn(RhiPipeline tp, const RdPipeKeyInt *k, const RdPipeKeyInt *t,
-                                 int c)
+/* the entry the bind is (rd_reduce_rows.h at[]) */
+static int todayOf(RhiPipeline p, const RhiPipeline at[7])
 {
-    if (s_rr.force < 0 || !s_rr.live || s_rr.replay != g_rd.replayCounter || !k || !t ||
-        memcmp(k, &s_rr.key, sizeof(*k)) != 0 || (c != RD_SSTR_TEX && c != RD_SSTR_TEX_FADES)) {
-        return tp;
+    if (p.id != at[6].id) {
+        return RD_RDR_T_STRAIGHT;
+    }
+    for (int i = 1; i < 6; i++) {
+        if (at[i].id != at[0].id) {
+            return i; /* RD_RDR_T_COMP .. RD_RDR_T_A1X, in rd__set_pipeline's order */
+        }
+    }
+    return at[6].id != at[0].id ? RD_RDR_T_MENU : RD_RDR_T_OWN;
+}
+
+RhiPipeline rd__reduce_rows_turn(RhiPipeline p, const RdPipeKeyInt *k, const RhiPipeline at[7])
+{
+    if (s_rr.force < 0 || !s_rr.live || !k || memcmp(k, &s_rr.key, sizeof(*k)) != 0) {
+        return p; /* not the noted reduction's bind */
     }
     s_rr.live = false;
     const int row = s_rr.force;
+    const int today = at ? todayOf(p, at) : RD_RDR_T_OWN;
+    if (s_rr.replay != g_rd.replayCounter) {
+        sayKept(row, "its draw noted in replay %u, bound in replay %u", s_rr.replay,
+                g_rd.replayCounter);
+        return p;
+    }
+    if (!p.id) {
+        sayKept(row, "today's pipeline not made");
+        return p;
+    }
     const RrRow *r = &k_rows[row];
-    RdPipeKeyInt u = *t;
+    RdPipeKeyInt u = *k;
     if (r->fs == -2) {
         /* today's entry, its draw under a one-pixel scissor */
         s_rr.taken[row]++;
         g_rdPerf.rowReplaced++;
         s_rr.scissorDue = true;
-        say(row, NULL);
-        return tp;
+        sayTaken(row, today);
+        return p;
     }
     if (r->fs < 0) {
-        if (c != RD_SSTR_TEX_FADES) {
-            say(row, "a draw without the fades fold (today's entry is the row's)");
-            return tp;
+        if (s_rr.c != RD_SSTR_TEX_FADES) {
+            sayKept(row, "a draw without the fades fold (today's entry is the row's)");
+            return p;
         }
         if (!g_rd.fs[RD_FS_SSTR_TEX].id) {
-            say(row, "sprite_straight_tex_ps not made");
-            return tp;
+            sayKept(row, "sprite_straight_tex_ps not made");
+            return p;
         }
         u.fs = (uint8_t)RD_FS_SSTR_TEX;
     } else {
@@ -167,8 +271,8 @@ RhiPipeline rd__reduce_rows_turn(RhiPipeline tp, const RdPipeKeyInt *k, const Rd
             *slot = rd__make_shader(r->mod); /* at the row's first draw */
         }
         if (!slot->id) {
-            say(row, "its module not made");
-            return tp;
+            sayKept(row, "its module not made");
+            return p;
         }
         u.fs = (uint8_t)r->fs;
         if (row == RD_RDR_COPY) {
@@ -177,15 +281,15 @@ RhiPipeline rd__reduce_rows_turn(RhiPipeline tp, const RdPipeKeyInt *k, const Rd
             u.gs.colorMask = 0xFu;
         }
     }
-    const RhiPipeline p = rd__get_pipeline(&u);
-    if (!p.id) {
-        say(row, "its pipeline not made");
-        return tp;
+    const RhiPipeline rp = rd__get_pipeline(&u);
+    if (!rp.id) {
+        sayKept(row, "its pipeline not made");
+        return p;
     }
     s_rr.taken[row]++;
     g_rdPerf.rowReplaced++; /* the bench's count of the draws the row replaced */
-    say(row, NULL);
-    return p;
+    sayTaken(row, today);
+    return rp;
 }
 
 void rd__reduce_rows_bound(RhiCommandList cl)

@@ -667,8 +667,8 @@ at 3042x1440) cost 4.1 to 4.7 ms where the present's plain copy over the same pi
 and when the present fold took the reduction's place the cost moved into the present with the
 per-pixel work. Five rows in the effects family split that work by suspect
 (port/render/rd_reduce_rows.c, port/shaders/reduce_rows.hlsl). Each replaces only the reduction's
-draw, where it is read by nearest at one texel a pixel and drawn by its straight-line entry on a
-device with dual-source blending; everything else in the picture is the baseline's.
+draw (by whichever entry today's bind is) on a device with dual-source blending; everything else in
+the picture is the baseline's.
 
 | Row | The reduction's draw by | Prices |
 |---|---|---|
@@ -686,11 +686,26 @@ has the reduction and the straight-line entries' self-test passed. Each row turn
 off for its replays: with the fold on the reduction's draw is not made, so a row with the fold on
 replaced nothing (a run with the fold on every replay logged no row's line). Each row is read
 against the row "the present fold off (the reduction drawn into DISPLAY)", not the baseline, and
-its line counts the draws it replaced (`replaced_none` where it replaced none). Each row logs once whether it
-took the draw: `reduction rows: <row>: the reduction's draw by reduce_row_float_ps (replay N;
-reported once a row)`, or `... kept today's entry: <why> ...` (a key without dual-source
-blending, a DrawCB of neither straight-line case, a fades row on a draw without the fold, the
-module or pipeline not made).
+its line counts the draws it replaced (`replaced_none` where it replaced none).
+
+How a row finds the draw: the reduction's sprite (rd_replay.c doBlurSpriteDraw) opens a window
+around its own draw (rd_present_scene.c rd__reduce_nearest_begin and _end). Inside it the
+sprite's DrawCB is noted (rd_pixel_plan.c rd__fill_draw_cb_extra), and the bind that later draws
+that key is turned to the row's body in rd_pipeline.c rd__set_pipeline, after every other entry
+turn, so the row takes the draw whichever entry today's bind is (the key's own module, the
+reduction's own entry sprite_reduce_ps or a straight-line entry). The window is the reduction's
+sprite whether it is read by nearest or by linear; the two rows that read by Load need the
+nearest read (one SCENE texel a pixel at a whole offset).
+
+Each row logs once that it took the draw: `reduction rows: <row>: the reduction's draw by
+reduce_row_float_ps in place of a straight-line entry (case 9, read by nearest; replay N; reported
+once a row)`, and once the first reason it kept today's entry: `... kept today's entry: <why>
+...`. Every way a forced row can miss the draw says one: the reduction's sprite filled no DrawCB
+(drawn another way), its key not sprite_ps's, a key without dual-source blending, read by linear
+for a Load row, a DrawCB of neither straight-line case, a draw noted and never bound with its key,
+noted and bound in different replays, a fades row on a draw without the fold, the module or
+pipeline not made. A row that replaced nothing and logged no line at all never saw the
+reduction's sprite (the frame drew none while it was in force).
 
 The float form's arithmetic (port/shaders/reduce_float.hlsli): a step of the fades fold is
 `cd + floor((A - cd k) / 128)` with `A = cs k + r` (r 0 or 64), the tint `min(floor(t c / 128),

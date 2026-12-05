@@ -5,9 +5,9 @@
  * pixel, 4.38 M pixels) costs several times the present's plain copy over the
  * same pixels, and the cost followed the per-pixel work when the passes were
  * folded away.  Each row replaces only the reduction's draw (the sprite inside
- * rd_present_scene.c's nearest window, drawn by a straight-line entry:
- * rd_sprite_straight.c's TEX or TEX_FADES case on a dual-source key) by
- * another body (port/shaders/reduce_rows.hlsl), so the rows' differences split
+ * rd_present_scene.c's window, its DrawCB rd_sprite_straight.c's TEX or
+ * TEX_FADES case on a dual-source key, its bind by whichever entry took it)
+ * by another body (port/shaders/reduce_rows.hlsl), so the rows' differences split
  * the cost by suspect:
  *   RD_RDR_COPY       the present's plain copy: one Sample at the interpolated
  *                     uv, no tint, no fold, one output, no blend, every channel
@@ -74,15 +74,40 @@ bool rd__reduce_rows_offer(void);
 void rd__reduce_rows_force(int k);
 int rd__reduce_rows_forced(void);
 
+/* rd_present_scene.c rd__reduce_nearest_begin and _end: the reduction's
+   sprite under way (rd_replay.c doBlurSpriteDraw's doScreen), its nearest
+   read on or off.  With a row in force, a sprite that filled no DrawCB in
+   it, and a draw noted at the last one and never bound, each say why. */
+void rd__reduce_rows_window(void);
+void rd__reduce_rows_window_end(void);
+/* the reduction drawn another way before its sprite's window (rd_soft_fold.c
+   rd__soft_fold_draw): a forced row says how, once */
+void rd__reduce_rows_elsewhere(const char *how);
 /* rd_pixel_plan.c rd__fill_draw_cb_extra, before rd__sstr_note: inside the
-   nearest window a lean sprite key's DrawCB is the reduction's: noted for
-   the bind, its offset written where the row reads it */
+   reduction's sprite its sprite_ps key's DrawCB noted for the bind, its
+   offset written where the row reads it; every other draw untouched */
 void rd__reduce_rows_cb(const RdPipeKeyInt *key, IcoDrawCB *cb);
-/* rd_sprite_straight.c rd__sstr_turn: the straight-line entry's pipeline tp
-   (key t, case c) of the lean key k: the row's pipeline where the bind is
-   the noted reduction's, else tp */
-RhiPipeline rd__reduce_rows_turn(RhiPipeline tp, const RdPipeKeyInt *k, const RdPipeKeyInt *t,
-                                 int c);
+
+/* the entry today's bind of the reduction is (rd_pipeline.c rd__set_pipeline's
+   turns), named in a row's line */
+enum {
+    RD_RDR_T_OWN = 0,  /* the key's own module (sprite_ps) */
+    RD_RDR_T_COMP,     /* sprite_comp_ps (rd_comp_spec.c) */
+    RD_RDR_T_REDUCE,   /* sprite_reduce_ps (rd_reduce_hw.c) */
+    RD_RDR_T_SOFT,     /* the softening's composite entry (rd_soft_hw.c) */
+    RD_RDR_T_FLAT,     /* sprite_flat_ps (rd_flat_hw.c) */
+    RD_RDR_T_A1X,      /* sprite_a1x_ps (rd_a1x_hw.c) */
+    RD_RDR_T_MENU,     /* a menu lean entry (rd_menu_lean.c) */
+    RD_RDR_T_STRAIGHT, /* a straight-line entry (rd_sprite_straight.c) */
+    RD_RDR_T_COUNT
+};
+
+/* rd_pipeline.c rd__set_pipeline, after every entry turn: the row's
+   pipeline where the bind is the noted reduction's (its key k), else p;
+   at[7] the bind's pipeline before the turns and after each (the key's own,
+   comp, reduce, soft, flat, a1x, menu lean), naming today's entry
+   (RD_RDR_T_*) in the row's line */
+RhiPipeline rd__reduce_rows_turn(RhiPipeline p, const RdPipeKeyInt *k, const RhiPipeline at[7]);
 
 /* rd_pipeline.c rd__set_pipeline, after the bind: where RD_RDR_SCISSOR took
    this bind, the one-pixel scissor (the run's draw follows; the next run or

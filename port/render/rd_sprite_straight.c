@@ -26,7 +26,6 @@
 #include "rd_nodiscard.h"      /* RD_NODUAL_ON */
 #include "rd_onepass.h"        /* RD_NODUAL_ONEPASS */
 #include "rd_onepass_screen.h" /* rd__ops_lean_pipe */
-#include "rd_reduce_rows.h"    /* rd__reduce_rows_turn: the rc bench's reduction rows */
 #include "rd_replay.h"
 #include "rd_soft_fold.h" /* rd__soft_fold_key: the reference's key */
 #include "rd_soft_hw.h"   /* rd__soft_hw_run_holds: a run's commands */
@@ -542,7 +541,7 @@ RhiPipeline rd__sstr_turn(RhiPipeline p, const RdPipeKeyInt *k, int turn)
         return p;
     }
     taken(g, c, hits);
-    return rd__reduce_rows_turn(tp, k, &t, c); /* the rc bench's reduction rows */
+    return tp;
 }
 
 /* the fold's and the present's draws: the entry's pipeline for case c of
