@@ -13,6 +13,7 @@
 #include "rd_replay.h"          /* ScreenRun, Replay, DrawSetup */
 #include "rd_shadow_tile.h"     /* rd__shadow_tile_build_frame (the self-test's frame) */
 #include "rd_sprite_straight.h" /* rd__sstr_case */
+#include "shaders_gen.h"        /* ico_find_shader (the self-test's cover entry) */
 
 static const char *const kWhy[RD_SCELL_WHY_COUNT] = {
     "over its cells",
@@ -89,8 +90,8 @@ static struct {
     int asked; /* -1 not decided */
     int force; /* the bench's: -1 none, 0, 1 */
     int test;  /* SC_* */
-    char words[240];
-    int testing; /* the self-test's replays: 1 off, 2 on, 0 none */
+    char words[400];
+    int testing; /* the self-test's replays: 1 off, 2 on, 3 the cover, 0 none */
     uint32_t cols, rows;
     /* the composite noted (rd__shadow_cells_note) and its target's map */
     uint32_t curOrd;
@@ -99,6 +100,18 @@ static struct {
     uint64_t taken, kept, why[RD_SCELL_WHY_COUNT], cells, draws;
     bool firstSaid, whySaid[RD_SCELL_WHY_COUNT];
 } s_sc = {.env = -2, .asked = -1, .force = -1, .curOrd = UINT32_MAX};
+
+/* the self-test's cover replay (testing 3): the cells drawn by a constant
+ * colour, the draws after them not drawn; each rectangle's cells kept to
+ * count the covered ones on the CPU */
+#define SC_COVER_RECTS 16
+
+static struct {
+    bool drawn, swallow, failed;
+    unsigned nRects;
+    uint32_t cols, rows;
+    uint32_t area[SC_COVER_RECTS][4];
+} s_cov;
 
 /* the 10 s block's (__atomic: the render thread adds, the window's line takes) */
 static struct {
@@ -140,8 +153,9 @@ bool rd__shadow_cells_asked(void)
         s_sc.asked = (e >= 1 || (e < 0 && RD_SHADOW_CELLS_DEFAULT)) && !lost ? 1 : 0;
         rd__log("shadow cells: %s (%s): each shadow composite's rectangle drawn as a grid of "
                 "%ux%u cells, a cell no bilinear tap of whose pixels reaches a level texel with "
-                "alpha above 0 (%d texel margin) collapsed by the vertex shader; the same bytes "
-                "where its self-test passes",
+                "alpha above 0 (%d texel margin) collapsed by the vertex shader; on where its "
+                "self-test finds SCENE's bytes within %d level and no pixel changed outside the "
+                "live cells",
                 s_sc.asked ? "asked, held until its start-up self-test passes" : "off",
                 e == 0                    ? "ICO_RD_SHADOW_CELLS=0"
                 : e == 1                  ? "ICO_RD_SHADOW_CELLS=1"
@@ -149,7 +163,8 @@ bool rd__shadow_cells_asked(void)
                 : lost                    ? "the loss ladder: a start after a lost one"
                 : RD_SHADOW_CELLS_DEFAULT ? RD_RC_DEFAULT_WORDS
                                           : "the build's default",
-                RD_SHADOW_CELLS_COLS, RD_SHADOW_CELLS_ROWS, RD_SHADOW_CELLS_MARGIN);
+                RD_SHADOW_CELLS_COLS, RD_SHADOW_CELLS_ROWS, RD_SHADOW_CELLS_MARGIN,
+                RD_SHADOW_CELLS_LEVELS);
     }
     return s_sc.asked != 0;
 }
@@ -157,7 +172,7 @@ bool rd__shadow_cells_asked(void)
 static int whyNow(void)
 {
     if (s_sc.testing) {
-        return s_sc.testing == 2 ? RD_SCELL_WHY_NONE : RD_SCELL_WHY_OFF;
+        return s_sc.testing >= 2 ? RD_SCELL_WHY_NONE : RD_SCELL_WHY_OFF; /* 2 on, 3 the cover */
     }
     if (s_sc.force >= 0) {
         return s_sc.force == 1 ? RD_SCELL_WHY_NONE : RD_SCELL_WHY_OFF;
@@ -297,8 +312,40 @@ static bool areaOf(const RhiRect *rc, const uint32_t lo[2], const uint32_t hi[2]
     return true;
 }
 
+/* the cover replay's pipeline: the cells' key with reduce_row_const_ps
+ * (a constant colour, no texture read) drawn without a blend, every
+ * channel written, no depth test or write, no alpha test, no DATE */
+static RhiPipeline coverPipe(RdPipeKeyInt *k)
+{
+    RhiShader *slot = &g_rd.fs[RD_FS_RDR_CONST];
+    if (!slot->id && ico_find_shader("reduce_row_const_ps")) {
+        *slot = rd__make_shader("reduce_row_const_ps"); /* shared with the reduction rows */
+    }
+    if (!slot->id) {
+        return (RhiPipeline){0};
+    }
+    RdPipeKeyInt c = *k;
+    c.fs = (uint8_t)RD_FS_RDR_CONST;
+    c.dst = 0;
+    c.gs.blend = (uint8_t)RD_BLEND_COUNT;
+    c.gs.colorMask = 0xFu;
+    c.gs.atst = (uint8_t)RD_ATST_ALWAYS;
+    c.gs.afailSplit = 0;
+    c.gs.date = (uint8_t)RD_DATE_OFF;
+    c.gs.ztst = (uint8_t)RD_ZTST_ALWAYS;
+    c.gs.zwrite = (uint8_t)RD_ZWRITE_OFF;
+    c.gs.pabe = 0;
+    c.gs.fba = 0;
+    c.gs.stencil = 0;
+    *k = c; /* the key the pipeline is set with */
+    return rd__get_pipeline(&c);
+}
+
 bool rd__shadow_cells_run(const ScreenRun *q, const void *vx)
 {
+    if (s_sc.testing == 3 && s_cov.swallow) {
+        return true; /* the cover replay: nothing after the cells is drawn */
+    }
     if (s_sc.curOrd != q->ord) {
         return false; /* not a noted composite */
     }
@@ -322,7 +369,11 @@ bool rd__shadow_cells_run(const ScreenRun *q, const void *vx)
     }
     RdPipeKeyInt k = q->key;
     k.vs = (uint8_t)RD_VS_SHADOW_CELLS;
-    const RhiPipeline p = g_rd.vs[RD_VS_SHADOW_CELLS].id ? rd__get_pipeline(&k) : (RhiPipeline){0};
+    RhiPipeline p = g_rd.vs[RD_VS_SHADOW_CELLS].id ? rd__get_pipeline(&k) : (RhiPipeline){0};
+    if (p.id && s_sc.testing == 3) {
+        p = coverPipe(&k);
+        s_cov.failed = !p.id;
+    }
     if (rd__pipeline_gathering()) {
         return false; /* the key named; the gathering replay draws as before */
     }
@@ -359,6 +410,9 @@ bool rd__shadow_cells_run(const ScreenRun *q, const void *vx)
         if (!areaOf(rc, lo, hi, area)) {
             continue; /* the sprite does not reach the rectangle: nothing to draw */
         }
+        if (s_sc.testing == 3 && s_cov.nRects < SC_COVER_RECTS) {
+            memcpy(s_cov.area[s_cov.nRects++], area, sizeof(area));
+        }
         cb.aux1[1] = area[0] | area[1] << 16;
         cb.aux1[2] = area[2] | area[3] << 16;
         rhi_cmd_set_scissor(cl, rc);
@@ -367,6 +421,12 @@ bool rd__shadow_cells_run(const ScreenRun *q, const void *vx)
         drawn++;
     }
     rhi_cmd_set_scissor(cl, &q->sc);
+    if (s_sc.testing == 3) {
+        s_cov.drawn = true;
+        s_cov.swallow = true;
+        s_cov.cols = cols;
+        s_cov.rows = rows;
+    }
     if (s_sc.force == 1 && !s_sc.testing && (!sessionOn() || s_sc.cols)) {
         g_rdPerf.rowReplaced++; /* the bench's row drew it over its cells, or at its grid */
     }
@@ -396,8 +456,9 @@ void rd__shadow_cells_line(void)
     if (!taken && !keptN) {
         return;
     }
-    rd__log("shadow cells: %llu composites over their cells (%llu draws, %llu cells issued, each "
-            "collapsed or drawn by the GPU), %llu drawn as before",
+    rd__log("shadow cells: %llu composites over their cells (%llu draws, %llu cells issued: cells "
+            "issued, not collapsed, the vertex shader's verdict is not read back here; the "
+            "start-up self-test counts the collapsed ones), %llu drawn as before",
             (unsigned long long)taken, (unsigned long long)draws, (unsigned long long)cells,
             (unsigned long long)keptN);
 }
@@ -426,16 +487,79 @@ void rd__shadow_cells_counts(uint64_t *taken, uint64_t *keptN, uint64_t *cells)
  *
  * rd_shadow_tile.c's frame at SCENE's size (variant 0: one caster's shadow
  * over part of the picture, the composite under DATE DATM 0 from SHADOW0, a
- * later DATE DATM 1 sprite), replayed with the cells off (testing 1), then
- * on (2), MSAA held off; SCENE read back whole and compared byte for byte.
- * It passes only where the on replay drew a composite over its cells (the
- * frame on a device that takes DATE by the stencil draws none: not run).
- * Nothing of its own is made but the twin's pipeline. */
+ * later DATE DATM 1 sprite), replayed with the cells off (testing 1: today's
+ * draw), on (2), and once more with the cells drawn by a constant colour
+ * and nothing after them (3: the cover), MSAA held off; SCENE read back
+ * whole after each.  The cover's pixels of that colour are the live cells'
+ * (the GPU's own verdict): a cell with none collapsed.  Verdict, on the
+ * bytes of 1 and 2: equal, exact on this device; else every byte within
+ * RD_SHADOW_CELLS_LEVELS levels and no pixel today's draw changed outside
+ * the live cells, on (a release candidate's: not exact, the counts said);
+ * else off, the first differing pixel said.  It passes only where the on
+ * replay drew a composite over its cells and the cover found a collapsed
+ * and a live cell.  Nothing of its own is made but the twins' pipelines. */
 
 static bool readScene(RdTargetRec *t, uint8_t *px, size_t size)
 {
     return rd__read_rhi_texture(t->color, &t->colorState, t->tw, t->th, px, size) &&
            !rhi_device_lost();
+}
+
+static int absDiff(int a, int b)
+{
+    return a > b ? a - b : b - a;
+}
+
+/* the cover's colour (reduce_row_const_ps: 0.25 0.5 0.75 as bytes), in
+ * either byte order */
+static bool covered(const uint8_t *p)
+{
+    const bool g = absDiff(p[1], 128) <= 1;
+    return g && ((absDiff(p[0], 64) <= 1 && absDiff(p[2], 191) <= 1) ||
+                 (absDiff(p[0], 191) <= 1 && absDiff(p[2], 64) <= 1));
+}
+
+/* the target pixel of a GS 12.4 place (areaOf's inverse) */
+static double pxOf(uint32_t g, bool y)
+{
+    const double o16 = 16.0 * (2048.0 - (double)((y ? s_sc.gsH : s_sc.gsW) >> 1));
+    return y ? ((double)g - o16) / 16.0 * s_sc.sy : ((double)g - o16) / 16.0 * s_sc.sx - s_sc.ox;
+}
+
+/* the cover's cells with a covered pixel centre: *live of *cells */
+static void coverCount(const uint8_t *cov, uint32_t tw, uint32_t th, uint64_t *live,
+                       uint64_t *cells, uint8_t *mark)
+{
+    *live = *cells = 0;
+    for (unsigned r = 0; r < s_cov.nRects; r++) {
+        const uint32_t *ar = s_cov.area[r];
+        const uint32_t n = s_cov.cols * s_cov.rows;
+        memset(mark, 0, n);
+        for (uint32_t cy = 0; cy < s_cov.rows; cy++) {
+            const double y0 = pxOf(rd_shadow_cells_edge(ar[1], ar[3], cy, s_cov.rows), true);
+            const double y1 = pxOf(rd_shadow_cells_edge(ar[1], ar[3], cy + 1u, s_cov.rows), true);
+            for (uint32_t cx = 0; cx < s_cov.cols; cx++) {
+                const double x0 = pxOf(rd_shadow_cells_edge(ar[0], ar[2], cx, s_cov.cols), false);
+                const double x1 =
+                    pxOf(rd_shadow_cells_edge(ar[0], ar[2], cx + 1u, s_cov.cols), false);
+                const int ia = (int)ceil(x0 - 0.5), ib = (int)ceil(x1 - 0.5);
+                const int ja = (int)ceil(y0 - 0.5), jb = (int)ceil(y1 - 0.5);
+                for (int j = ja < 0 ? 0 : ja; j < jb && j < (int)th && !mark[cy * s_cov.cols + cx];
+                     j++) {
+                    for (int i = ia < 0 ? 0 : ia; i < ib && i < (int)tw; i++) {
+                        if (covered(cov + ((size_t)j * tw + (size_t)i) * 4u)) {
+                            mark[cy * s_cov.cols + cx] = 1;
+                            break;
+                        }
+                    }
+                }
+            }
+        }
+        for (uint32_t i = 0; i < n; i++) {
+            *live += mark[i];
+        }
+        *cells += n;
+    }
 }
 
 bool rd__shadow_cells_selftest_variant(int variant, char *words, size_t size)
@@ -457,12 +581,14 @@ bool rd__shadow_cells_selftest_variant(int variant, char *words, size_t size)
         return false;
     }
     const size_t bytes = (size_t)t->tw * t->th * 4u;
-    uint8_t *ref = malloc(bytes), *got = malloc(bytes);
+    uint8_t *ref = malloc(bytes), *got = malloc(bytes), *cov = malloc(bytes);
+    uint8_t *mark = malloc(256u * 256u);
     const bool wasBlocked = g_rd.msaaBlocked;
     g_rd.msaaBlocked = true;
-    bool doneRef = false, doneGot = false;
+    bool doneRef = false, doneGot = false, doneCov = false;
     uint64_t taken = 0, cells = 0;
-    if (ref && got) {
+    memset(&s_cov, 0, sizeof(s_cov));
+    if (ref && got && cov && mark) {
         s_sc.testing = 1;
         t->clearPending = k->clearPending = l->clearPending = 1;
         doneRef = rd__replay_frame(&f, 0, false) && readScene(t, ref, bytes);
@@ -472,6 +598,9 @@ bool rd__shadow_cells_selftest_variant(int variant, char *words, size_t size)
         doneGot = rd__replay_frame(&f, 0, false) && readScene(t, got, bytes);
         taken = s_sc.taken - t0;
         cells = s_sc.cells - c0;
+        s_sc.testing = 3;
+        t->clearPending = k->clearPending = l->clearPending = 1;
+        doneCov = rd__replay_frame(&f, 0, false) && readScene(t, cov, bytes);
     }
     s_sc.testing = 0;
     g_rd.msaaBlocked = wasBlocked;
@@ -479,31 +608,74 @@ bool rd__shadow_cells_selftest_variant(int variant, char *words, size_t size)
     t->clearPending = k->clearPending = l->clearPending = 1;
     rd__shadow_count_forget(); /* the count's target was WORK2 */
     bool pass = false;
+    const char *sab = rd__shadow_cells_env(NULL) == 2 ? ", ICO_RD_SHADOW_CELLS=sabotage" : "";
     if (!doneRef || !doneGot) {
         snprintf(words, size, "not run: a replay or its readback could not be done");
+    } else if (taken == 0) {
+        snprintf(words, size, "not run: no composite was drawn over its cells");
+    } else if (!doneCov || !s_cov.drawn || s_cov.failed || s_cov.cols * s_cov.rows > 256u * 256u) {
+        snprintf(words, size,
+                 "not run: the cover replay (the cells by a constant colour) could not be drawn");
     } else {
-        size_t diff = 0, first = 0;
+        uint64_t live = 0, all = 0;
+        coverCount(cov, t->tw, t->th, &live, &all, mark);
+        size_t diff = 0, first = 0, outside = 0, firstOut = 0;
+        int maxLv = 0;
         for (size_t i = 0; i < bytes; i += 4u) {
-            if (memcmp(ref + i, got + i, 4) != 0 && !diff++) {
-                first = i / 4u;
+            int lv = 0;
+            for (int c = 0; c < 4; c++) {
+                const int d = absDiff(ref[i + c], got[i + c]);
+                lv = d > lv ? d : lv;
+                diff += d != 0;
             }
+            if (lv && !covered(cov + i) && !outside++) {
+                firstOut = i / 4u; /* today's draw changed it, the cells' did not */
+            }
+            if (lv && !first) {
+                first = i / 4u + 1u; /* the first differing pixel, + 1 */
+            }
+            maxLv = lv > maxLv ? lv : maxLv;
         }
-        if (diff) {
-            snprintf(words, size, "failed: SCENE differs at %zu of %zu texels, the first %zu %zu%s",
-                     diff, bytes / 4u, first % t->tw, first / t->tw,
-                     rd__shadow_cells_env(NULL) == 2 ? ", ICO_RD_SHADOW_CELLS=sabotage" : "");
-        } else if (taken == 0) {
-            snprintf(words, size, "not run: no composite was drawn over its cells");
+        const size_t px = first ? first - 1u : 0u;
+        const size_t texels = bytes / 4u;
+        if (outside) {
+            snprintf(words, size,
+                     "failed: %zu pixels today's draw changed outside the live cells (a collapsed "
+                     "cell), the first %zu %zu; %zu bytes differ, the largest by %d levels%s",
+                     outside, firstOut % t->tw, firstOut / t->tw, diff, maxLv, sab);
+        } else if (maxLv > RD_SHADOW_CELLS_LEVELS) {
+            snprintf(words, size,
+                     "failed: %zu bytes differ, the largest by %d levels (more than %d), the first "
+                     "pixel %zu %zu%s",
+                     diff, maxLv, RD_SHADOW_CELLS_LEVELS, px % t->tw, px / t->tw, sab);
+        } else if (live == 0 || live >= all) {
+            snprintf(words, size,
+                     "not run: the cover found %llu of %llu cells live (none collapsed or none "
+                     "drawn)",
+                     (unsigned long long)live, (unsigned long long)all);
+        } else if (diff == 0) {
+            pass = true;
+            snprintf(words, size,
+                     "passed, exact on this device: SCENE the same bytes over %zu texels, %llu "
+                     "composites over %llu cells, %llu of them collapsed (the cover's count)",
+                     texels, (unsigned long long)taken, (unsigned long long)cells,
+                     (unsigned long long)(all - live));
         } else {
             pass = true;
             snprintf(words, size,
-                     "passed: SCENE the same bytes over %zu texels, %llu composites over %llu "
-                     "cells",
-                     bytes / 4u, (unsigned long long)taken, (unsigned long long)cells);
+                     "passed, not exact (on in a release candidate): %zu bytes differ over %zu "
+                     "texels, the largest by %d level, the first pixel %zu %zu; none outside the "
+                     "live cells; %llu composites over %llu cells, %llu of them collapsed (the "
+                     "cover's count)",
+                     diff, texels, maxLv, px % t->tw, px / t->tw, (unsigned long long)taken,
+                     (unsigned long long)cells, (unsigned long long)(all - live));
         }
     }
+    memset(&s_cov, 0, sizeof(s_cov));
     free(ref);
     free(got);
+    free(cov);
+    free(mark);
     return pass;
 }
 

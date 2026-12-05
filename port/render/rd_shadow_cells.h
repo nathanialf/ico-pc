@@ -14,20 +14,24 @@
  * point, so nothing of it is rasterised.  The fragment entry, blend, DATE
  * read and scissor (the rectangle) are the composite's own.
  *
- * Exact.  A collapsed cell: every tap of every pixel reads alpha 0, the
- * filtered alpha is 0, As is 0 after MODULATE, the composite's GREATER 0
- * test discards and AFAIL KEEP writes nothing; so leaving it out writes the
- * same nothing.  The test reads the level itself (no mask), over the UVs at
- * the cell's edges (the map is affine, so every pixel centre of the cell
- * lies between them) one texel wider each side, and takes a window wider
- * than RD_SHADOW_CELLS_CAP texels live unread.  A live cell: the composite's
- * own fragments under its own entry; its UV is the sprite corners' UV taken
- * in proportion to the cell's corners and interpolated over the cell, which
- * is not shown to round as the sprite's interpolation rounds, so the
- * start-up self-test (the shadow tiles' frame drawn both ways, SCENE byte
- * for byte, and at least one cell collapsed) holds each device to it and
- * leaves the cut off where it fails.
- *
+ * Not exact by construction.  A collapsed cell: every tap of every pixel
+ * reads alpha 0, the filtered alpha is 0, As is 0 after MODULATE, the
+ * composite's GREATER 0 test discards and AFAIL KEEP writes nothing; so
+ * leaving it out writes the same nothing.  The test reads the level itself
+ * (no mask), over the UVs at the cell's edges (the map is affine, so every
+ * pixel centre of the cell lies between them) one texel wider each side,
+ * and takes a window wider than RD_SHADOW_CELLS_CAP texels live unread.  A
+ * live cell: the composite's own fragment entry, but its UV is the sprite
+ * corners' UV taken in proportion to the cell's corners and interpolated
+ * over the cell, which can round otherwise than the sprite's interpolation,
+ * so a bilinear tap's weight can differ.  The start-up self-test measures
+ * it on each device (the shadow tiles' frame drawn both ways and once by a
+ * constant colour over the live cells, SCENE read back each time): equal
+ * bytes, exact on this device; no byte more than RD_SHADOW_CELLS_LEVELS
+ * levels apart and no pixel changed outside the live cells, on (a release
+ * candidate's, the counts logged); otherwise off for the run.  A reversible
+ * item, not an exact cut: on in a release candidate, off in a release until
+ * the owner rules.
  * Where.  A boxed composite on DATE's snapshot path (rd_snap_tile.c
  * rd__snap_tile_prepare notes it where the snap tiles do not take it), its
  * run one sprite of six vertices in one pass, the shadow composites'
@@ -69,6 +73,9 @@ struct RdPipeKeyInt;
 /* a window wider than this many texels on an axis is taken live unread
  * (shadow_cells.hlsl SC_CAP) */
 #define RD_SHADOW_CELLS_CAP 48
+/* the self-test's bound: where SCENE's bytes differ, no byte by more than
+ * this many levels (and no pixel changed outside the live cells) */
+#define RD_SHADOW_CELLS_LEVELS 1
 
 #define RD_SHADOW_CELLS_VS_NAME "shadow_cells_vs"
 
