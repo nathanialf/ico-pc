@@ -1439,13 +1439,24 @@ runs and what is described but not run:
 | `rd_pass_area_ab` | the first fixture and fx-pass-area at both settings | ten frames, each kept whole |
 | `rd_fill11_ab` | the first fixture at phone and mali, the third at desk (and gl) | three frames |
 | `rd_glow_straight_ab` | the opening's sun at every setting | three frames |
-| `rd_sprite_straight_ab` | the lightning at every setting but desk2x, fx-vu-3086 at desk2x | three frames |
+| `rd_sprite_straight_ab`, `rd_sprite_straight_ab_nd` | the lightning at p4xl and p4xlnd; at p4xlfold and nodual, and fx-vu-3086 at desk2x (`_nd`) | three frames |
 | `rd_sstr_own_run_ab` | the list's first three | four frames |
 | `rd_tail_depth_ab`, `rd_shadow_rects_ab` | the first two frames (the tail depth's settings but p4xl on the first) | two and three frames |
-| `rd_hold_ab` | 6 ticks (8 before); the targets and the clear at the tablet's setting, the targets alone at late and desk; the refused frame at the tablet's targets | the picture mode (the targets hold PRESENT), five pairs of the refused frame |
-| `rd_lamps_ab` | the title's lamps and dark frames at every setting, the two sequences | three frames |
+| `rd_hold_ab`, `rd_hold_ab_late` | 6 ticks (8 before); the targets and the clear at the tablet's setting, the refused frame at the tablet's targets; the targets alone at late and desk (`_late`) | the picture mode (the targets hold PRESENT), five pairs of the refused frame |
+| `rd_lamps_ab`, `rd_lamps_ab_desk` | the title's lamps and dark frames at phone with the two sequences; at phonep, desk and mali (`_desk`) | three frames |
 | `rd_lamps_fillpaste_ab` | three frames, the poison arm on the first | five frames |
-| `rd_crack_work_ab` | every frame at phone (the reach of 3 is one frame's), desk21 and desk3x on the first | the desktop settings on four frames |
+| `rd_crack_work_ab`, `rd_crack_work_ab_desk` | every frame at phone (the reach of 3 is one frame's); desk21 and desk3x on the first (`_desk`: its pairs byte for byte and its declared crack pixels, the swap or early leave at work) | the desktop settings on four frames |
+| `rd_fog_straight_ab`, `_ab_nd`, `_ab_mali`, `rd_fog_straight_sabotage` | the lightning at p4xl and desk3x, nodual and ndlocal (`_nd`), mali (`_mali`); the sabotage p4xl and nodual; the lamps', one-pass and fog straight start-up checks alone | three frames (every committed fog is one state: `-DALL=1` replays them) |
+| `rd_adreno_ab`, `rd_adreno_edge_ab`, `rd_adreno_probes_ab`, `rd_adreno_mbprobes_ab` | the title's dark frame: its module, LRZ and Z write rows; the lightning's MBEDGE row alone (`edge`); the nine probe rows (`probes`); the motion blur's eight probes and the constant form's run (`mbprobes`); one script, `-DPART`, each run naming its rows | the lightning's other rows and constant form run, fx-adreno (its words all held by the title's frame) |
+| `rd_bench_pic_ab` | the phone's play frame | `rd_pixel`'s dump at the tool's own setting (it asserted nothing the frame does not; the dump's fixture left the test Not Run in a build without `rd_pixel_test`) |
+| `rd_release_mali_gate`, `_enh`, `_full` | one setting a test (1x, Enhanced 2x, the window's size), every arm, the list's first fixture | four frames (`-DALL=1` replays them) |
+
+A test whose settings each need a run of their own and still took over two minutes is registered
+as shards over one script: the script takes `-DSETTINGS=<names split by spaces>` (its default every
+setting, as a by-hand run gives none) and holds its over-the-list requirements for the settings it
+ran, so the shards together assert what the whole run did; `-DALL=1` replays a list's frames the
+short form leaves out. The lavapipe half of a merge check runs `-j1`, so shards shorten each test,
+not the half; the suites' `--parallel 4` runs them side by side.
 
 The sabotage twins replay the list's first fixture; `rd_zero_cut_selftest` and
 `rd_zero_cut_sabotage` the first fixture (their verdict is the device's). `rd_native_selftest`
@@ -1474,7 +1485,7 @@ any other test (they matter before a release candidate is built). The label's te
 | `rd_aura_cost_ab` | the same for the aura's and list 11's split (`rd_aura_cost.c`) |
 | `rd_cost_split_ab`, `rd_cost_split_glow_ab`, `rd_cost_split_lamps_ab` | the same for list 3 and list 0, for the glow, and for a lamps frame's glow (`rd_cost_split.c`), and the traffic line |
 | `rd_floor_ab` | the floor's rows and account (`rd_floor.c`), on the bench's rows alone |
-| `rd_adreno_ab` | the adreno rows (`rd_adreno_rows.c`), on the bench's rows alone |
+| `rd_adreno_ab`, `rd_adreno_edge_ab`, `rd_adreno_probes_ab`, `rd_adreno_mbprobes_ab` | the adreno rows (`rd_adreno_rows.c`), on the bench's rows alone |
 | `rd_why_ab` | the why's steps (`rd_bench_why.c`, in `rd_replay_tool` alone) |
 | `rd_live_held_ab` | the live check's held bytes written back (`rd_live_held.c`, off unless the live check turns it on); the threaded picture against its quiet redraw stays held by `rd_live_pic_ab` |
 | `rd_flick_ab` | the flicker watch (`rd_live_flick.c`, which no release program links) |
