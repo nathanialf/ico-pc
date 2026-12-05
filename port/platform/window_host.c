@@ -301,6 +301,7 @@ static struct {
     double presentBlockedMaxMs;
     PresentHist presentHist; /* every presented replay's present call (present_hist.h) */
     PaceGpuGap gpuGap;       /* the GPU's time between replays (rd.h RdPerfRecord.gpuGapNs) */
+    bool prevKeep;           /* the last timed replay was a keep frame's (pace_gpu_gap_keep) */
 } s_perf;
 
 /* The display under the vsync lock, for the 10 s display line
@@ -4402,7 +4403,11 @@ static void perf_drain(void)
             if (r.gpuGapValid) {
                 pace_gpu_gap_add(&s_perf.gpuGap, (uint64_t)(r.gpuMs * 1e6), r.gpuGapNs,
                                  r.gpuGapSkipped);
+                if (s_perf.prevKeep) {
+                    pace_gpu_gap_keep(&s_perf.gpuGap, r.gpuGapNs); /* the idle after a keep frame */
+                }
             }
+            s_perf.prevKeep = r.keep != 0; /* the timed replay before the next one */
         }
         s_perf.draws += r.draws;
         s_perf.passes += r.renderPasses;

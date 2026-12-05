@@ -87,6 +87,10 @@ typedef struct PaceGpuGap {
     unsigned across;  /* of them, timed across replays without timestamps */
     uint64_t idleNs, idleMaxNs, overlapNs, spanNs;
     unsigned stalls; /* pace_gpu_gap_stall's, every one counted */
+    /* pace_gpu_gap_keep's: the replays after a keep frame, and of them the
+       ones after an idle GPU, their idle */
+    unsigned keepAfter, keepIdle;
+    uint64_t keepIdleNs;
     int64_t stallNs[PACE_GPU_GAP_STALLS];
 } PaceGpuGap;
 
@@ -94,6 +98,9 @@ typedef struct PaceGpuGap {
    without timestamps between it and the timed one before
    (RdPerfRecord.gpuGapSkipped; the gap holds their GPU work too) */
 void pace_gpu_gap_add(PaceGpuGap *g, uint64_t spanNs, int64_t gapNs, unsigned skipped);
+/* The replay just added came after a keep frame's (window_host.c
+   perf_drain: the record before it had keep set); its gap counted again */
+void pace_gpu_gap_keep(PaceGpuGap *g, int64_t gapNs);
 /* The gap of the replay after a present that blocked (window_stall.c) */
 void pace_gpu_gap_stall(PaceGpuGap *g, int64_t gapNs);
 
@@ -101,7 +108,9 @@ void pace_gpu_gap_stall(PaceGpuGap *g, int64_t gapNs);
  * ms on average, the longest L ms), K begun before the one before ended
  * (by O ms on average: their spans count that end too); the GPU's time a
  * replay past the one before's end E ms, its span S ms" ("" with none),
- * then "; C of them timed across untimed replays" when C is above 0 and
+ * then "; C of them timed across untimed replays" when C is above 0,
+ * "; K after a keep frame, the GPU idle before I of them (T s in all)" when
+ * K is above 0, and
  * "; across the 3 stalls: the GPU was idle 301.2, 298.0, 310.5 ms before
  * the next replay" when stalls were noted (past PACE_GPU_GAP_STALLS: "the
  * first 8 of the 11 stalls"; a gap under 0 reads as its negative); the
@@ -282,10 +291,12 @@ typedef struct PaceBudget {
        (pace_budget_settle, ownCount of them); ceilNs the time in hand lost
        at the balance's ceiling, in ceilSteps steps; ceilRuleNs the part of
        it in steps whose in-betweens the step rule held (ruleHeld: the
-       caller's, set before pace_budget_step, which clears it) */
-    uint64_t chargedNs, ownNs, ceilNs, ceilRuleNs;
+       caller's, set before pace_budget_step, which clears it), ceilBackNs
+       the part of that in steps planned at the whole period (backedOff: the
+       caller's, set with ruleHeld; the back-off's cost to the GPU) */
+    uint64_t chargedNs, ownNs, ceilNs, ceilRuleNs, ceilBackNs;
     unsigned chargedPresents, ownCount, ceilSteps;
-    bool ruleHeld;
+    bool ruleHeld, backedOff;
     /* paced: the presents charged and not yet settled (at most
        PACE_SETTLE_MAX), the GPU figure the last step charged each, and
        the balance's bounds then (pace_budget_settle) */

@@ -498,8 +498,8 @@ static void keep(RdLivePic *p, int stage, int scene, uint32_t flick)
     }
     fprintf(stderr,
             "window: bench: live check: kept picture %d of at most %d: frame %u (stage %d%s%s, "
-            "replay %u%s), %ux%u, read %u pictures later (%.1f ms after its record); %.2f ms on "
-            "the render thread copying it out, %.1f ms on the game thread for the frame's %zu "
+            "replay %u%s), %ux%u, read %u pictures later (%.1f ms after its record); %.2f ms "
+            "copying it out on a thread of its own, %.1f ms on the game thread for the frame's %zu "
             "bytes%s; rank %d%s; held %zu MB of at most %zu MB (%s); in flight: %s\n",
             s_n, ICO_LIVE_HELD, dumped, stage, scene ? ", a cutscene" : "",
             !flick                                                ? ""

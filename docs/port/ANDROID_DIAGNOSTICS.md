@@ -1570,7 +1570,7 @@ renderer, armed only by them); a release has none of it.
   end), its uploads and the barrier scopes in force. Vulkan only (elsewhere `not offered`).
 - **The spacing, from the cost.** A picture costs play the frame's copy on the game thread (the
   bench's keep line reads about 41 ms on the Pixel: a hitch), the picture's copy out of the
-  readback on the render thread (about 10 MB) and one texture-to-buffer copy on the GPU. The quiet
+  readback on a thread of its own (17 MB) and one texture-to-buffer copy on the GPU. The quiet
   redraw would cost more in play (the threads held and the GPU drained, then a replay and a
   readback: two pictures at least), so it is never made there: it is made at the next title or
   pause, inside the bench's held screen. So the copy's hitch sets the spacing: one picture every 3
@@ -1653,7 +1653,7 @@ renderer, armed only by them); a release has none of it.
 - **The lines.** At the start: `window: bench: live check: on (a release candidate): ...` (the
   rule above in the line). A kept picture: `window: bench: live check: kept picture 7 of at most
   16: frame 1234 (stage 43, a cutscene, replay 5678), 2364x1080, read 2 pictures later (35.1 ms
-  after its record); 3.20 ms on the render thread copying it out, 41.0 ms on the game thread for
+  after its record); 3.20 ms copying it out on a thread of its own, 41.0 ms on the game thread for
   the frame's 8123456 bytes; rank 7, in place of frame 1100's (stage 43, rank 1): it ranks above
   its stage's lowest-ranked picture; held 118 MB of at most 512 MB (the phone's free memory 2853
   MB); in flight: the picture before running on the GPU at its record and running on the GPU at

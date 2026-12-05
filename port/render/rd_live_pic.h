@@ -16,8 +16,9 @@
  * slot's fence has been waited for by the replay that reuses it
  * (rd_perf.c rd__perf_collect_gpu, as the state picture: rd_shot_late.h).
  * No new wait of any kind; the copy is one texture-to-buffer copy on the
- * GPU and one memory copy on the replaying thread, both timed in the
- * picture's figures.  Beside it, in the same list and buffer, the held
+ * GPU and one memory copy on a thread of its own (rd_live_pic.c: on the
+ * replaying thread it held the GPU's next picture back 30-54 ms on the
+ * phone), both timed in the picture's figures.  Beside it, in the same list and buffer, the held
  * targets the frame reads before writing them, or whose bytes are the start
  * of a target its head copies into them (rd_live_held.h rd_live_held_plan:
  * FEED_HELD, the aura's feedback, 106 KB at 848 GS columns), so the quiet
@@ -60,7 +61,7 @@ typedef struct RdLivePic {
     uint32_t frame, replay;
     uint32_t recycles; /* the pictures between its record and its read */
     double afterMs;    /* from its record to its read */
-    double copyMs;     /* the copy out of the readback, on the replaying thread */
+    double copyMs;     /* the copy out of the readback, on its own thread */
     bool overlapKnown; /* ov holds its replay's gap figures */
     RdOverlapNow ov;
     uint64_t uploadBytes; /* its replay's uploads (RdPerfRecord.uploadBytes) */

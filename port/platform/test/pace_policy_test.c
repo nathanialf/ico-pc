@@ -1882,7 +1882,7 @@ static void testBudgetLines(void)
             "climbs, climbs refused 0; the balance halved by 0 steps late, 0 steps past their due "
             "time by the wake alone (at most 0.00 ms), the wake allowance 0.50 ms (the start value: "
             "0 of 16 sleeps measured); charged 1.99 s for 166 presents, their own 0.00 s (0 timed), "
-            "0.00 s lost at its ceiling in 0 steps (0.00 s where the step rule held)); GPU span 12.0 ms (the median of the last 8 "
+            "0.00 s lost at its ceiling in 0 steps (0.00 s where the step rule held, 0.00 s of it backed off)); GPU span 12.0 ms (the median of the last 8 "
             "timed replays)"));
         pace_budget_present(&b, true);
         pace_budget_present(&b, false);
@@ -1902,7 +1902,7 @@ static void testBudgetLines(void)
             "climbs refused 0; the balance halved by 0 steps late, 0 steps past their due time "
             "by the wake alone (at most 0.00 ms), the wake allowance 0.50 ms (the start value: 0 of "
             "16 sleeps measured); charged 2.04 s for 170 presents, their own 0.00 s (0 timed), 0.00 "
-            "s lost at its ceiling in 0 steps (0.00 s where the step rule held)); GPU span 12.0 ms (the median of the last 8 "
+            "s lost at its ceiling in 0 steps (0.00 s where the step rule held, 0.00 s of it backed off)); GPU span 12.0 ms (the median of the last 8 "
             "timed replays)"));
         (void)pacedSteps(&b, PACE_ALLOW_HOLD, 8, 1, 12 * MS, MS / 2, 0, NULL);
         pace_budget_event_text(&b, PACE_BUDGET_TEXT_CLIMB, &w, t, sizeof(t));
@@ -1921,8 +1921,21 @@ static void testBudgetLines(void)
             "climbs refused 0; the balance halved by 0 steps late, 0 steps past their due time "
             "by the wake alone (at most 0.00 ms), the wake allowance 0.50 ms (the start value: 0 of "
             "16 sleeps measured); charged 0.08 s for 80 presents, their own 0.00 s (0 timed), 0.07 "
-            "s lost at its ceiling in 9 steps (0.00 s where the step rule held)); GPU span 1.0 ms (the median of the last 8 "
+            "s lost at its ceiling in 9 steps (0.00 s where the step rule held, 0.00 s of it backed off)); GPU span 1.0 ms (the median of the last 8 "
             "timed replays)"));
+        /* the ceiling's loss where the step rule held, and of it the steps
+           planned at the whole period (the back-off; the caller sets both
+           before the step, which clears them): 12 steps with no present,
+           the rule holding in all, backed off in the last 3 */
+        pace_budget_block(&b);
+        for (unsigned k = 0; k < 12; k++) {
+            b.ruleHeld = true;
+            b.backedOff = k >= 9;
+            (void)pacedSteps(&b, 1, 0, 1, 12 * MS, MS / 2, 0, NULL);
+            CHECK(!b.ruleHeld && !b.backedOff);
+        }
+        CHECK(b.ceilBackNs > 0 && b.ceilBackNs < b.ceilRuleNs && b.ceilRuleNs == b.ceilNs);
+        CHECK(b.ceilBackNs * 5u > b.ceilRuleNs && b.ceilBackNs * 3u < b.ceilRuleNs);
     }
     {
         PaceLock L = {0};
@@ -3798,6 +3811,17 @@ static void testGpuGap(void)
     CHECK(g.overlap == 2 && g.overlapNs == 5000000ull && g.spanNs == 41400000ull);
     /* a short buffer: cut, the whole length returned */
     CHECK(pace_gpu_gap_text(&g, text, 16) > 16 && strlen(text) == 15);
+    /* the replays after a keep frame (window_host.c perf_drain: the timed
+       replay before had keep set) and the GPU's idle before them: the
+       phone's fades idle the GPU about 10-15 ms after each 1 ms keep frame
+       while the next picture waits for its slot (docs/port/evidence/pacing/
+       pace9/) */
+    pace_gpu_gap_keep(&g, 12500000ll);
+    pace_gpu_gap_keep(&g, 20000ll);
+    CHECK(g.keepAfter == 2 && g.keepIdle == 1 && g.keepIdleNs == 12500000ull);
+    pace_gpu_gap_text(&g, text, sizeof text);
+    CHECK(strstr(text, "its span 10.35 ms; 2 after a keep frame, the GPU idle before 1 of them "
+                       "(0.01 s in all)") != NULL);
 
     /* issue 123: a reporter's block with three stalls, the replay after
        each one 301.2, 298.0 and 310.5 ms behind (the first across one
@@ -3846,6 +3870,8 @@ static void testGpuGap(void)
 
         memset(&g, 0, sizeof g);
         g.n = g.across = g.stalls = 4000000000u;
+        g.keepAfter = g.keepIdle = 4000000000u;
+        g.keepIdleNs = 1000000ull * 59999900000ull;
         g.idle = g.overlap = 1000000u;
         g.idleNs = g.overlapNs = 1000000ull * 59999900000ull;
         g.idleMaxNs = 59999900000ull;

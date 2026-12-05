@@ -1342,6 +1342,15 @@ void pace_gpu_gap_add(PaceGpuGap *g, uint64_t spanNs, int64_t gapNs, unsigned sk
     }
 }
 
+void pace_gpu_gap_keep(PaceGpuGap *g, int64_t gapNs)
+{
+    g->keepAfter++;
+    if (gapNs > PACE_GPU_IDLE_NS) {
+        g->keepIdle++;
+        g->keepIdleNs += (uint64_t)gapNs;
+    }
+}
+
 void pace_gpu_gap_stall(PaceGpuGap *g, int64_t gapNs)
 {
     if (g->stalls < PACE_GPU_GAP_STALLS) {
@@ -1352,7 +1361,7 @@ void pace_gpu_gap_stall(PaceGpuGap *g, int64_t gapNs)
 
 int pace_gpu_gap_text(const PaceGpuGap *g, char *out, unsigned len)
 {
-    char across[64] = "", stalls[224] = "";
+    char across[64] = "", keep[96] = "", stalls[224] = "";
 
     if (len != 0) {
         out[0] = '\0';
@@ -1364,6 +1373,11 @@ int pace_gpu_gap_text(const PaceGpuGap *g, char *out, unsigned len)
 
     if (g->across != 0) {
         snprintf(across, sizeof across, "; %u of them timed across untimed replays", g->across);
+    }
+    if (g->keepAfter != 0) {
+        snprintf(keep, sizeof keep,
+                 "; %u after a keep frame, the GPU idle before %u of them (%.2f s in all)",
+                 g->keepAfter, g->keepIdle, ns_ms(g->keepIdleNs) / 1e3);
     }
     if (g->stalls != 0) {
         const unsigned kept = g->stalls < PACE_GPU_GAP_STALLS ? g->stalls : PACE_GPU_GAP_STALLS;
@@ -1392,15 +1406,15 @@ int pace_gpu_gap_text(const PaceGpuGap *g, char *out, unsigned len)
             snprintf(stalls + at, sizeof stalls - at, " ms before the next replay");
         }
     }
-    return snprintf(out, len,
-                    "%u timed replays after the one before: the GPU idle before %u of them (%.1f "
-                    "ms on average, the longest %.1f ms), %u begun before the one before ended "
-                    "(by %.1f ms on average: their spans count that end too); the GPU's time a "
-                    "replay past the one before's end %.2f ms, its span %.2f ms%s%s",
-                    g->n, g->idle, g->idle != 0 ? ns_ms(g->idleNs) / g->idle : 0.0,
-                    ns_ms(g->idleMaxNs), g->overlap,
-                    g->overlap != 0 ? ns_ms(g->overlapNs) / g->overlap : 0.0,
-                    ns_ms(g->spanNs - g->overlapNs) / n, ns_ms(g->spanNs) / n, across, stalls);
+    return snprintf(
+        out, len,
+        "%u timed replays after the one before: the GPU idle before %u of them (%.1f "
+        "ms on average, the longest %.1f ms), %u begun before the one before ended "
+        "(by %.1f ms on average: their spans count that end too); the GPU's time a "
+        "replay past the one before's end %.2f ms, its span %.2f ms%s%s%s",
+        g->n, g->idle, g->idle != 0 ? ns_ms(g->idleNs) / g->idle : 0.0, ns_ms(g->idleMaxNs),
+        g->overlap, g->overlap != 0 ? ns_ms(g->overlapNs) / g->overlap : 0.0,
+        ns_ms(g->spanNs - g->overlapNs) / n, ns_ms(g->spanNs) / n, across, keep, stalls);
 }
 
 /* the present allowance (pace_policy.h PaceBudget) */
@@ -1701,6 +1715,7 @@ bool pace_budget_step(PaceBudget *b, uint64_t lateNs, uint64_t periodNs, uint64_
             /* time in hand past the ceiling: lost to the GPU (the ledger) */
             b->ceilNs += (uint64_t)(bal - hi);
             b->ceilRuleNs += b->ruleHeld ? (uint64_t)(bal - hi) : 0u;
+            b->ceilBackNs += b->ruleHeld && b->backedOff ? (uint64_t)(bal - hi) : 0u;
             b->ceilSteps++;
         }
         bal = bal > hi ? hi : bal < -p ? -p : bal;
@@ -1725,7 +1740,7 @@ bool pace_budget_step(PaceBudget *b, uint64_t lateNs, uint64_t periodNs, uint64_
     }
     b->presents = 0;
     b->optional = 0;
-    b->ruleHeld = false;
+    b->ruleHeld = b->backedOff = false;
     return b->allow != before;
 }
 
@@ -1754,7 +1769,7 @@ void pace_budget_settle(PaceBudget *b, bool timed, uint64_t ownNs)
 
 void pace_budget_block(PaceBudget *b)
 {
-    b->chargedNs = b->ownNs = b->ceilNs = b->ceilRuleNs = 0;
+    b->chargedNs = b->ownNs = b->ceilNs = b->ceilRuleNs = b->ceilBackNs = 0;
     b->chargedPresents = b->ownCount = b->ceilSteps = 0;
     b->lowest = b->allow;
     b->lateMaxNs = 0;
@@ -1864,7 +1879,7 @@ int pace_budget_block_text(const PaceBudget *b, unsigned refusedAt, unsigned dro
                            unsigned climbsAt, unsigned climbRefusalsAt, uint64_t gpuNs,
                            bool gpuIsSpan, const char *noGpu, char *out, unsigned size)
 {
-    char held[144], lowest[24], gpu[72], wake[384], from[96];
+    char held[144], lowest[24], gpu[72], wake[512], from[96];
 
     /* the timer path before its first drop, or back where it started:
        unbound, nothing held */
@@ -1911,10 +1926,11 @@ int pace_budget_block_text(const PaceBudget *b, unsigned refusedAt, unsigned dro
                  "; the balance halved by %u steps late, %u steps past their due time by the "
                  "wake alone (at most %.2f ms), the wake allowance %.2f ms (%s); charged %.2f s "
                  "for %u presents, their own %.2f s (%u timed), %.2f s lost at its ceiling in "
-                 "%u steps (%.2f s where the step rule held)",
+                 "%u steps (%.2f s where the step rule held, %.2f s of it backed off)",
                  b->halved, b->wakeOnly, ms_of(b->wakeMaxNs), ms_of(pace_wake_ns(b->wake)), from,
                  ms_of(b->chargedNs) / 1e3, b->chargedPresents, ms_of(b->ownNs) / 1e3, b->ownCount,
-                 ms_of(b->ceilNs) / 1e3, b->ceilSteps, ms_of(b->ceilRuleNs) / 1e3);
+                 ms_of(b->ceilNs) / 1e3, b->ceilSteps, ms_of(b->ceilRuleNs) / 1e3,
+                 ms_of(b->ceilBackNs) / 1e3);
     } else {
         wake[0] = '\0';
     }
