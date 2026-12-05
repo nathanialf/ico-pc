@@ -178,8 +178,8 @@ typedef enum RhiDeviceChoice {
     RHI_DC_FOG_EARLY,          /* bool: the fog drawn inside SCENE's open pass from a copy of
                                   the depth taken where SCENE's pass is ended anyway
                                   (rd_fog_early.c; the same bytes, behind its start-up
-                                  self-test; no row sets it: on in release candidates alone
-                                  until the owner rules) */
+                                  self-test; no row sets it: on by the build's default in a
+                                  release and a release candidate alike) */
     RHI_DC_TURN_ALL,           /* bool: the present drawn turned in one pass, the scaled box
                                   blit and the overlay too (rd_turn_all.c: held to a picture
                                   gate by its start-up self-test; no row sets it: on by the

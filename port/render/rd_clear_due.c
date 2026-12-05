@@ -8,14 +8,9 @@
 
 #include "rd_bench.h" /* rd__clear_due_bench_force */
 #include "rd_internal.h"
-#include "rd_rc_words.h"
 
-/* a release candidate's default (rd_fog_early.h's pattern) */
-#if defined(ICO_RC_TOOLS) && ICO_RC_TOOLS
-#define RD_CLEAR_DUE_RC_DEFAULT 1
-#else
-#define RD_CLEAR_DUE_RC_DEFAULT 0
-#endif
+/* the build's default, on in a release too (the owner's word of 2026-12-05) */
+#define RD_CLEAR_DUE_DEFAULT 1
 
 static struct {
     int test; /* -1 not run, 0 failed, 1 passed, 2 not applicable */
@@ -39,7 +34,7 @@ int rd__clear_due_env(void)
 static bool asked(void)
 {
     const int e = rd__clear_due_env();
-    return e >= 2 || (e < 0 && RD_CLEAR_DUE_RC_DEFAULT);
+    return e >= 2 || (e < 0 && RD_CLEAR_DUE_DEFAULT);
 }
 
 int rd__clear_due_test_state(const char **words)
@@ -292,7 +287,7 @@ bool rd__clear_due_selftest(void)
                 "AURA_WORK %ux%u and WORK0 the same bytes after two sequences of the aura's frames "
                 "replayed back to back both ways, %u clears pended at the black sprite; %s)",
                 ta ? ta->tw : 0u, ta ? ta->th : 0u, takenOn,
-                env == 2 ? "ICO_RD_CLEAR_DUE=check" : RD_RC_DEFAULT_WORDS);
+                env == 2 ? "ICO_RD_CLEAR_DUE=check" : "the build's default, on in a release");
     } else {
         s_cd.test = 0;
         if (!ran) {

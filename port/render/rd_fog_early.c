@@ -7,8 +7,7 @@
 #include <string.h>
 
 #include "rd_device_rows.h"
-#include "rd_fog_ro.h"   /* the fog reading SCENE's depth in place */
-#include "rd_rc_words.h" /* RD_RC_DEFAULT_WORDS */
+#include "rd_fog_ro.h" /* the fog reading SCENE's depth in place */
 
 static const char *const kWhy[RD_FE_WHY_COUNT] = {
     [RD_FE_WHY_DRAWN] = "drawn in the pass",
@@ -149,7 +148,7 @@ bool rd__fog_early_asked(void)
     if (s_fe.asked < 0) {
         const int e = rd__fog_early_env();
         const bool row = e < 0 && rd__device_value(RHI_DC_FOG_EARLY) != 0;
-        const bool rc = e < 0 && !row && RD_FOG_EARLY_RC_DEFAULT;
+        const bool rc = e < 0 && !row && RD_FOG_EARLY_DEFAULT;
         s_fe.asked = e >= 1 || row || rc ? 1 : 0;
         const char *lr = getenv("ICO_LOSS_ROW");
         s_fe.lost = lr != NULL ? strtol(lr, NULL, 10) : 0;
@@ -166,7 +165,7 @@ bool rd__fog_early_asked(void)
                     : e >= 1        ? (e == 2 ? "ICO_RD_FOG_EARLY=sabotage" : "ICO_RD_FOG_EARLY=1")
                     : s_fe.lost > 0 ? "the loss ladder: a start after a lost one"
                     : row           ? "the device table's FOG_EARLY"
-                    : rc            ? RD_RC_DEFAULT_WORDS
+                    : rc            ? "the build's default, on in a release"
                                     : "the build's default");
         }
     }

@@ -1505,7 +1505,7 @@ AURA_WORK, which the walk makes a pending clear (`blurSpriteClears`), so to the 
 first touch of AURA_WORK is a draw. Drawn at the start of each such replay, the lazy clear only moved
 the 10 MB store from the aura into the stretch before list 0 (the 10 s line `stores a picture by
 target`: `before list 0` one 9.7 MB colour store for each clear skipped, besides the shadow count's
-new-target clear once a game frame). **Off in a release:** with it on, the PowerVR phone showed
+new-target clear once a game frame). **Held to a self-test:** with it on, the PowerVR phone showed
 wrong textures or geometry on the guards and the statue of the hall's opening cutscene (list 0's
 `sinkan_*_model` and `sekizo01`, [ANDROID_DIAGNOSTICS.md](ANDROID_DIAGNOSTICS.md)), cause not found.
 What was ruled out, by reading the code: a first touch that reads the target (`firstSprite` is set
@@ -1517,14 +1517,15 @@ never reaches (turned off for the run, logged); a reader outside the walk (`rd__
 the clear first); a clear taken by the wrong target (the take checks the target and its texture).
 Measured: the next candidate's on-device bench replayed the hall's frames with it on and off (0 of
 645 pictures differed), and the sync validation cells on the fake PowerVR are clean. So it is either
-timing the quiet replays do not reproduce, or not this path. **In a release candidate** it is on
-where its start-up self-test passes (`rd_clear_due.c`, `RD_CHECK_CLEAR_DUE`, run only where asked:
-the candidate's default, `ICO_RD_CLEAR_DUE=check`): the aura's frames at AURA_WORK's size in two
+timing the quiet replays do not reproduce, or not this path. **In a release and a release
+candidate** (the owner's word of 2026-12-05) it is on where its start-up self-test passes
+(`rd_clear_due.c`, `RD_CHECK_CLEAR_DUE`, run where asked: the build's default,
+`ICO_RD_CLEAR_DUE=check`): the aura's frames at AURA_WORK's size in two
 sequences replayed back to back (a fill, three aura frames, one whose sprite covers AURA_WORK's left
 half; two more aura frames and a half one) with the pending forced off and on, AURA_WORK and WORK0
 read back after each half frame: the same bytes, the pending taken at least twice;
 `ICO_RD_CLEAR_DUE=sabotage` drops the pended clear in the on arm, so it must refuse. That checks the
-path's arithmetic on each device, not the timing; the owner rules on a release. Until the fix below
+path's arithmetic on each device, not the timing. Until the fix below
 it refused on every device it ran on (lavapipe and every candidate on the Pixel 4 XL): `failed at
 WORK0 after the first half sprite, texel 0: 08101840 for 04280C60`. The pended clear was noted for
 the constant read (`rd_const_read.c`) as of its touch, the half sprite, so WORK0's sprite, the next

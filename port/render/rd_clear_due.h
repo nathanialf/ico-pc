@@ -15,9 +15,9 @@
  * out: WORK_BUFFERS.md).  The cause is not found.
  *
  * So the pending runs only where this self-test passes on the device, and
- * only where it is asked: a release candidate's default (ICO_RC_TOOLS), or
- * ICO_RD_CLEAR_DUE=check|sabotage; never in a release until the owner rules
- * (RD_CLEAR_DUE_RC_DEFAULT).  ICO_RD_CLEAR_DUE=1 forces it on without the
+ * only where it is asked: the build's default in a release and a release
+ * candidate alike (RD_CLEAR_DUE_DEFAULT, the owner's word of 2026-12-05), or
+ * ICO_RD_CLEAR_DUE=check|sabotage.  ICO_RD_CLEAR_DUE=1 forces it on without the
  * self-test (the tests' switch, as before), 0 off.
  *
  * The self-test: the aura's frame shape at AURA_WORK's own size (list 8:

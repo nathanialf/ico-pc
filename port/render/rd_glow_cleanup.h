@@ -27,8 +27,8 @@
  * ICO_RD_GLOW_CLEANUP_SKIP=0|1|sabotage (tests only; TESTING.md): 0 off, 1
  * asked (held until its self-test passes), sabotage the sprites skipped in
  * every frame with the glow, whatever its plan and reads (the self-test
- * must refuse it).  Asked by default in a release candidate
- * (RD_GLOW_CLEANUP_DEFAULT), off in a release until ruled.  Counted: the
+ * must refuse it).  Asked by default in a release and a release candidate
+ * alike (RD_GLOW_CLEANUP_DEFAULT, the owner's word of 2026-12-05).  Counted: the
  * 10 s line "glow clean-up skip: ..." and rd_replay_tool --stats. */
 #ifndef RD_GLOW_CLEANUP_H
 #define RD_GLOW_CLEANUP_H
@@ -43,11 +43,7 @@ extern "C" {
 
 struct RdCmd;
 
-#if defined(ICO_RC_TOOLS) && ICO_RC_TOOLS
-#define RD_GLOW_CLEANUP_DEFAULT 1 /* a release candidate's default, behind its self-test */
-#else
-#define RD_GLOW_CLEANUP_DEFAULT 0 /* off in a release until ruled */
-#endif
+#define RD_GLOW_CLEANUP_DEFAULT 1 /* on in a release too (behind its start-up self-test) */
 
 /* the alpha-only sprites one picture's scan holds before the band */
 #define RD_GLOW_CLEANUP_MAX 4

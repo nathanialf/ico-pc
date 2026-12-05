@@ -7,7 +7,6 @@
 #include <string.h>
 
 #include "rd_internal.h"
-#include "rd_rc_words.h" /* RD_RC_DEFAULT_WORDS */
 #include "rd_replay.h"
 
 static const char *const kWhy[RD_GCLN_WHY_COUNT] = {
@@ -88,7 +87,7 @@ bool rd__glow_cleanup_asked(void)
                 : e == 1                  ? "ICO_RD_GLOW_CLEANUP_SKIP=1"
                 : e == 2                  ? "ICO_RD_GLOW_CLEANUP_SKIP=sabotage"
                 : lost                    ? "the loss ladder: a start after a lost one"
-                : RD_GLOW_CLEANUP_DEFAULT ? RD_RC_DEFAULT_WORDS
+                : RD_GLOW_CLEANUP_DEFAULT ? "the build's default, on in a release"
                                           : "the build's default");
     }
     return s_gn.asked != 0;

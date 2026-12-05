@@ -30,8 +30,11 @@
 # ICO_RD_SOFT_FOLD=0 ICO_RD_AA0_PAIRS=0):
 #   base     every unit new since v0.11.16 off (the switches below at 0: the
 #            v0.11.16 behaviour of these paths), the native draw off;
-#   exact    the release's defaults with the four gated units off: every exact
-#            unit as a release has it;
+#   exact    the release's defaults with the four gated units off and the two
+#            units held to bounds of their own (the shadow volumes' shared side
+#            quads, the additive sheets within 2 levels: on in a release by the
+#            owner's word of 2026-12-05, their pictures by their own self-tests
+#            and A/Bs) off: every exact unit as a release has it;
 #   release  no switch: the build's defaults (this build is no release
 #            candidate's: ICO_RC_TOOLS off, the release's own);
 #   native   (every setting) the gated words but the native draw's;
@@ -155,7 +158,11 @@ set(base_words
     ICO_RD_REDUCE_SPEC=0 ICO_RD_SHADOW_CLIP=0 ICO_RD_SHADOW_RECTS=0 ICO_RD_SNAP_TILE=0
     ICO_RD_SOFT_FOLD=0 ICO_RD_SOFT_HW=0 ICO_RD_SPRITE_STRAIGHT=0 ICO_RD_TAIL_DEPTH=0
     ICO_RD_TURN_ALL=0 ICO_RD_VU_EARLY=0 ICO_RD_VU_LEAN=0 ICO_RD_VU_PM=0 ICO_RD_ZERO_CUT=0
-    ICO_RD_ZFIRST=0 ICO_RD_NATIVE_DRAW=0)
+    ICO_RD_ZFIRST=0 ICO_RD_NATIVE_DRAW=0 ICO_RD_CLEAR_DUE=0 ICO_RD_GLOW_CLEANUP_SKIP=0
+    ICO_RD_SHEET_ADD=0 ICO_RD_VOLUME_PAIRS=0)
+# the units on in a release held to bounds of their own (not byte-exact): off in every arm but
+# base's (off there too) and the release's
+set(bounded_words ICO_RD_SHEET_ADD=0 ICO_RD_VOLUME_PAIRS=0)
 # the four units held to gates of their own (on in a release by the ruling)
 set(gated native turn fold pairs)
 set(word_native ICO_RD_NATIVE_DRAW=0)
@@ -295,6 +302,7 @@ foreach(dump IN LISTS dumps)
       if(arm STREQUAL "base")
         list(APPEND env ${base_words})
       elseif(NOT arm STREQUAL "release")
+        list(APPEND env ${bounded_words})
         foreach(u IN LISTS gated)
           if(NOT u STREQUAL arm)
             list(APPEND env ${word_${u}})

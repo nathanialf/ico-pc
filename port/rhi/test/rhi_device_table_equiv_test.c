@@ -592,8 +592,8 @@ static void compare(const RefIn *in, bool withRun)
            the right side flashed on the owner's Pixel, rhi_device_table.c) */
         SAME(in, "PRESENT_SCENE", false, v[RHI_DC_PRESENT_SCENE]);
         /* no rule before the table (rd_fog_early.c rd__fog_early_asked): set by
-           no row, so off on every identity until the owner rules; a release
-           candidate's default is the build's, not the table's */
+           no row, so off on every identity; the unit's default (on in every
+           build) is the build's, not the table's */
         SAME(in, "FOG_EARLY", false, v[RHI_DC_FOG_EARLY]);
         /* no rule before the table (rd_turn_all.c rd__turn_all_asked): set by
            no row, off on every identity until the owner rules */

@@ -47,10 +47,10 @@
  * as it is (the blend's rounding is the same for an integer Cd), a lerp
  * shrinks it, and COLCLAMP only cuts it.  Not exact where b > 0: a
  * reversible item (switchable, on in release candidates behind its
- * self-test, off in a release, priced on the phone).
+ * self-test, on in a release too by the owner's word of 2026-12-05).
  *
- * Default: asked in a release candidate (RD_SHEET_ADD_DEFAULT), off in a
- * release; held until its start-up self-test passes (RD_CHECK_SHEET_ADD:
+ * Default: asked in a release and a release candidate alike
+ * (RD_SHEET_ADD_DEFAULT); held until its start-up self-test passes (RD_CHECK_SHEET_ADD:
  * SCENE cleared, three probe sheets that measure the blend's rounding of a
  * term, seven sheets over one band, cleanUpFB's alpha sprite; drawn without
  * and with the unit, every byte within 2 levels, draws left out).  Off for
@@ -73,11 +73,7 @@ extern "C" {
 #endif
 
 #ifndef RD_SHEET_ADD_DEFAULT
-#if defined(ICO_RC_TOOLS) && ICO_RC_TOOLS
-#define RD_SHEET_ADD_DEFAULT 1 /* a release candidate's default, behind its self-test */
-#else
-#define RD_SHEET_ADD_DEFAULT 0 /* off in a release until ruled */
-#endif
+#define RD_SHEET_ADD_DEFAULT 1 /* on in a release too (behind its start-up self-test) */
 #endif
 
 #define RD_SADD_BUDGET 2u     /* levels a pixel may lose, summed over the left-out draws */

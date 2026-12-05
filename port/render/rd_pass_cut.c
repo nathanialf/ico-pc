@@ -663,10 +663,10 @@ static void lazyRecord(RhiCommandList cl, int i)
     lazyDrop(i); /* a new texture holds nothing of it either (cleared, clearPending) */
 }
 
-/* the pending at the first touch: off in a release (the PowerVR phone's
- * rc10 showed wrong models with it, cause not found: docs/port/WORK_BUFFERS.md
- * "The clear skip"); on where its start-up self-test passed in a release
- * candidate (rd_clear_due.h); ICO_RD_CLEAR_DUE=1 turns it on without the
+/* the pending at the first touch: on where its start-up self-test passed,
+ * in a release and a release candidate alike (rd_clear_due.h; the PowerVR
+ * phone's rc10 showed wrong models with it before the self-test, cause not
+ * found: docs/port/WORK_BUFFERS.md "The clear skip"); ICO_RD_CLEAR_DUE=1 turns it on without the
  * self-test, the tests' switch (rd_pass_cut_test 2b, rd_pass_cut_repeat_ab,
  * rd_pass_cut_syncval_*), 0 off, read at each replay so a test may set it
  * between cells */

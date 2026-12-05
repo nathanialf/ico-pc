@@ -35,8 +35,8 @@
  * crossing lines plus two each (the depth sliver, rd_volume_pairs_plan.h);
  * pairs must have been left out, and the count not empty.
  *
- * Default: on in a release candidate (ICO_RC_TOOLS) behind the self-test,
- * off in a release.  ICO_RD_VOLUME_PAIRS=0|1|sabotage (the tests' word, no
+ * Default: on in a release and a release candidate alike behind the
+ * self-test (the owner's word of 2026-12-05).  ICO_RD_VOLUME_PAIRS=0|1|sabotage (the tests' word, no
  * config key): sabotage leaves out only the increment of each pair in the
  * self-test, so it must refuse.  The rc bench's row each way
  * (rd_bench.c RD_BENCH_S_VOLUME_PAIRS).
@@ -60,11 +60,7 @@
 extern "C" {
 #endif
 
-#if defined(ICO_RC_TOOLS) && ICO_RC_TOOLS
-#define RD_VOLUME_PAIRS_DEFAULT 1
-#else
-#define RD_VOLUME_PAIRS_DEFAULT 0
-#endif
+#define RD_VOLUME_PAIRS_DEFAULT 1 /* on in a release too (behind its start-up self-test) */
 
 /* ICO_RD_VOLUME_PAIRS's words (env NULL: the variable): -1 unset, 0, 1,
  * 2 sabotage */

@@ -59,8 +59,8 @@ ask every FILE for the native draw's release start line (NATIVE_ON_MARK:
 the native draw is on by default in a release and a release candidate
 alike, the owner's ruling of 2026-12-02, so a program without that line
 lacks the release's default), except a headless program (--headless: no
-renderer is linked, so no renderer's line is in it); the selftest checks the sources of the four
-units the ruling turned on in a release (RELEASE_ON_UNITS) give their
+renderer is linked, so no renderer's line is in it); the selftest checks the sources of the
+units the rulings of 2026-12-02 and 2026-12-05 turned on in a release (RELEASE_ON_UNITS) give their
 release words outside any #if ICO_RC_TOOLS and their default macros 1 in
 every build. The rc bench's hooks a release links by
 design, dormant, are a written list (DORMANT_HOOKS: the floor and adreno rows,
@@ -88,8 +88,8 @@ NATIVE_MARKS = ["native draw: on: release candidate default"]
 # the native draw's start line in every build (port/render/rd_native.c RD_NATIVE_DRAW_DEFAULT,
 # on in a release and a release candidate alike): every program checked holds it
 NATIVE_ON_MARK = "native draw: on: the build's default, on in a release (no test word"
-# the units on in a release by the owner's ruling of 2026-12-02, none of them byte-exact, each
-# held to its own gate by its start-up check: (source, its default macro's source and line, the
+# the units on in a release by the owner's rulings of 2026-12-02 and 2026-12-05, not all of them
+# byte-exact, each held to its own gate by its start-up check: (source, its default macro's source and line, the
 # release words its start line gives); the selftest checks the words are outside any #if
 # ICO_RC_TOOLS, the macro 1 in every build and no candidate-only words in the source
 RELEASE_ON_WORDS = "the build's default, on in a release"
@@ -103,6 +103,15 @@ RELEASE_ON_UNITS = [
     ("port/render/rd_aa0_pairs.c", "port/render/rd_aa0_pairs.h", "#define RD_AA0_PAIRS_DEFAULT 1"),
     ("port/render/rd_sprite_straight.c", "port/render/rd_sprite_straight.h",
      "#define RD_SSTR_FADES_DEFAULT 1"),
+    # the owner's word of 2026-12-05: the six units on in a release candidate alone until then
+    # (the fog's depth read in place rides fog early and has no default of its own)
+    ("port/render/rd_volume_pairs.c", "port/render/rd_volume_pairs.h",
+     "#define RD_VOLUME_PAIRS_DEFAULT 1"),
+    ("port/render/rd_fog_early.c", "port/render/rd_fog_early.h", "#define RD_FOG_EARLY_DEFAULT 1"),
+    ("port/render/rd_glow_cleanup.c", "port/render/rd_glow_cleanup.h",
+     "#define RD_GLOW_CLEANUP_DEFAULT 1"),
+    ("port/render/rd_clear_due.c", "port/render/rd_clear_due.c", "#define RD_CLEAR_DUE_DEFAULT 1"),
+    ("port/render/rd_sheet_add.c", "port/render/rd_sheet_add.h", "#define RD_SHEET_ADD_DEFAULT 1"),
 ]
 # the flicker watch's lines and its cut watch's (port/render/rd_live_flick.c,
 # port/platform/window_live.c, port/render/rd_bench_live.c), which only an rc

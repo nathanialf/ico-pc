@@ -864,7 +864,7 @@ black sprite's own clear replaces it (port/render/rd_pass_cut.c, [WORK_BUFFERS.m
 | Row | AURA_WORK's clear |
 |---|---|
 | AURA_WORK's clear pended at its first touch (no clear-only pass): on | pended at the first touch, past the self-test's verdict |
-| AURA_WORK's clear pended at its first touch: off (drawn at the replay's start) | its own pass at the replay's start, as in a release |
+| AURA_WORK's clear pended at its first touch: off (drawn at the replay's start) | its own pass at the replay's start, as with the pending off |
 
 Each row is exact (the self-test proves the bytes on the device). Each counts the clears it moved
 in each timed replay (`RdPerfRecord.rowReplaced`): the on row a clear pended, the off row a clear

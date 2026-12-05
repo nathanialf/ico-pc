@@ -1280,8 +1280,8 @@ measure.
 The rc bench prices it on the phone with a pair in the effects family, forced on and off past the
 run's default, each counting the clears it moved in `RdPerfRecord.rowReplaced`
 ([ANDROID_DIAGNOSTICS_BENCH.md](ANDROID_DIAGNOSTICS_BENCH.md) "AURA_WORK's clear pended at its first
-touch"). It is on in a release candidate where its self-test passes and off in a release until the
-owner rules (`RD_CLEAR_DUE_RC_DEFAULT`).
+touch"). It is on where its self-test passes, in a release and a release candidate alike, by the owner's
+word of 2026-12-05 (`RD_CLEAR_DUE_DEFAULT`).
 ## The letterboxed first room, accounted
 
 **Why.** On the Pixel 4 XL (Adreno 640, Enhanced 3040x1440, Frame rate 60) the first room (stage 3,

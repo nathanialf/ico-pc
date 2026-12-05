@@ -16,7 +16,6 @@
 
 #include "rd_alpha_drop.h" /* rd_adrop_effect: what a command does to SCENE's alpha */
 #include "rd_mesh.h"
-#include "rd_rc_words.h" /* RD_RC_DEFAULT_WORDS */
 #include "rd_sheet_add_int.h"
 #include "rd_tex.h"
 #include "rd_vis.h"      /* rd__vis_mesh_box, rd__vis_gs_bounds: a draw's screen box */
@@ -199,7 +198,7 @@ void rd__sadd_init(void)
         g_rdSadd.state = SADD_OFF;
         snprintf(g_rdSadd.why, sizeof(g_rdSadd.why), "off (%s)",
                  g_rdSadd.env == 0 ? "ICO_RD_SHEET_ADD=0"
-                                   : "RD_SHEET_ADD_DEFAULT 0, a release's default");
+                                   : "RD_SHEET_ADD_DEFAULT 0, the build's default");
     } else if (!g_rd.hasDevice) {
         g_rdSadd.state = SADD_OFF;
         snprintf(g_rdSadd.why, sizeof(g_rdSadd.why), "off (no device)");
@@ -217,7 +216,7 @@ void rd__sadd_init(void)
                  g_rdSadd.env == 2   ? "ICO_RD_SHEET_ADD=sabotage: the budget 255, every candidate "
                                        "left out, the self-test must refuse"
                  : g_rdSadd.env == 3 ? "ICO_RD_SHEET_ADD=held"
-                                     : RD_RC_DEFAULT_WORDS);
+                                     : "the build's default, on in a release");
     }
     rd__sadd_state_line();
 }

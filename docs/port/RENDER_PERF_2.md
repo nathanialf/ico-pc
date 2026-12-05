@@ -2218,7 +2218,7 @@ never failed, nothing through the entries).
 ## The fog inside SCENE's pass on the Pixel 4 XL's bench
 
 The evidence for the fog inside SCENE's pass ([RENDER_PERF.md](RENDER_PERF.md#the-fog-inside-scenes-pass)):
-on in a release candidate, off in a release until the owner rules. A release candidate's bench on
+on in a release and a release candidate alike (the owner's word of 2026-12-05). A release candidate's bench on
 the Pixel 4 XL (Enhanced 3040x1440, Full pixel, motion blur and softening off) timed its row the
 other way, "the fog in its own pass (not inside SCENE's pass)", against each frame's baseline (the
 fog inside the pass). GPU ms a picture are the bench's `gpu_ms` medians; the passes and MB are the
@@ -2322,7 +2322,7 @@ pipeline of the pass writes either (the plan and the guard). That is what the re
 OpenGL (a feedback loop), D3D11 and D3D12 (not wired) the capability is off and the copy stays.
 
 **Where.** The capability, fog early on (its switch and self-test: the read in place rides it,
-so in a release it is on only where fog early is, [RENDER_PERF.md](RENDER_PERF.md#the-fog-inside-scenes-pass)), the
+so it is on only where fog early is, [RENDER_PERF.md](RENDER_PERF.md#the-fog-inside-scenes-pass)), the
 fog's depth read in place (not the copy, the buffer or the local read; no forced depth copies;
 SCENE's depth sampleable), single-sampled, the fixed-function blend. On by default behind its
 own start-up self-test. `ICO_RD_FOG_RO=0|1|sabotage|wide` is the tests' switch
@@ -2562,7 +2562,7 @@ The device's own line says whether the feature is there (`rhi_vk: depth bounds: 
 
 ## The shadow volumes' shared side quads
 
-On in a release candidate behind its start-up self-test (`RD_VOLUME_PAIRS_DEFAULT` in `port/render/rd_volume_pairs.h`: 1 under `ICO_RC_TOOLS`, else 0), off in a release; within a bound, not the same bytes.
+On in a release and a release candidate alike behind its start-up self-test (`RD_VOLUME_PAIRS_DEFAULT` in `port/render/rd_volume_pairs.h`, 1 in every build: the owner's word of 2026-12-05); within a bound, not the same bytes.
 
 **What rasterizes the volumes' samples.** Of the depth bounds' two halves (above) only the fragments' stencil writes are left out; the samples are still rasterized. On the Pixel 4 XL the volumes' draws under a one-pixel scissor cost almost nothing against the same draws whole, so the time is the rasterized fill. `Shadow.c` extrudes one prism a caster triangle, so two caster triangles sharing an edge give two prisms with the same side quad on that edge: the same four corners (the edge and its two extruded ends, bit for bit after the snap to 1/16 GS pixel), one facing out each way, so one in the increments and one in the decrements. Drawn together they change no stencil sample where both pass the depth test or both fail it. Over the sixteen pictures the phone kept as its slowest, replayed at its 3040x1440 setting on lavapipe with each pair's faces drawn again by a probe (nothing written, an occlusion query): on the lamps pictures 690 pairs of 2,184 side quads carry 60.2 % of the volumes' rasterized area (12,393,732 of 20,587,476 GS pixels) and 56.1 % of their passing samples (55,480,587 of 98,977,197); 59.0 % and 54.7 %, and 35.8 % and 13.3 %, on the two other pictures kept at that place; 48.6 % and 46.2 % on one more, and 65 % to 74 % of the area on the rest where the volumes reach the picture (in two pictures they reach none of it). No caps pair up there (25 in two pictures).
 
@@ -2573,7 +2573,7 @@ On in a release candidate behind its start-up self-test (`RD_VOLUME_PAIRS_DEFAUL
 The lines:
 
 ```
-rd: shadow volumes' shared side quads: on (a release candidate's default; self-test passed: T of N triangles left out over WxH, the count the same in front and behind, D texels apart across (the bound B), S texels shadowed)
+rd: shadow volumes' shared side quads: on (the build's default, on in a release; self-test passed: T of N triangles left out over WxH, the count the same in front and behind, D texels apart across (the bound B), S texels shadowed)
 rd: shadow volumes' shared side quads: off (the build's default)
 rd: shadow volumes' shared side quads: first strip cut, frame F: P of Q side quads paired, T of N triangles left out (reported once)
 window: volume pairs: T of N volume triangles left out (P side-quad pairs in S of A strips)
@@ -2688,8 +2688,8 @@ random alpha (the same random RGB), by each inside entry in force, whole, at the
 and under Full pixel's crop, every byte compared. The sabotage twin leaves the paste out of the
 second arm, so the self-test must refuse; in a frame it leaves the clean-up out whatever the plan.
 
-How it is switched: on in release candidates (`RD_GLOW_CLEANUP_DEFAULT`, `ICO_RC_TOOLS`) behind its
-self-test, off in a release until the owner rules, off after a lost start (the loss ladder); no
+How it is switched: on in a release and a release candidate alike (`RD_GLOW_CLEANUP_DEFAULT`, the
+owner's word of 2026-12-05) behind its self-test, off after a lost start (the loss ladder); no
 config key; `ICO_RD_GLOW_CLEANUP_SKIP=0|1|sabotage` for tests. The rc bench prices it in the effects
 family ([ANDROID_DIAGNOSTICS_BENCH.md](ANDROID_DIAGNOSTICS_BENCH.md#the-glows-clean-up-left-out)):
 on and off, each counting what it turned so a row that changed nothing is flagged.
@@ -2718,8 +2718,8 @@ gain was small. The paste's inside is drawn whole by its inside entry.
 
 ## The additive sheets within 2 levels left out
 
-A reversible item (switchable, on in release candidates behind its start-up self-test, off in a
-release, priced on the phone). On stage 42's boat picture lists 4-6 hold 37 sheets that rasterise
+A reversible item (switchable, on in a release and a release candidate alike behind its start-up
+self-test by the owner's word of 2026-12-05, priced on the phone). On stage 42's boat picture lists 4-6 hold 37 sheets that rasterise
 45.2 million fragments at 3042 x 1440 on lavapipe, about 12 layers a pixel; most are drawn as Cs FIX
 + Cd (mode 0) at FIX 4 to 86 of 128, and on lavapipe 2.03 million of their fragments change no byte
 and a further 5.45 million change none by more than 2 levels (per draw, not summed).

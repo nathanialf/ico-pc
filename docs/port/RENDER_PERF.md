@@ -1615,7 +1615,7 @@ DISPLAY and SCENE, list 7's MotionBlur at FIX 36) with the twin off and on and c
 of SCENE; both replays must have drawn the motion blur by the local read, the second through the
 twin. `ICO_RD_MBLUR_LOCAL=sabotage` gives the twin's draw FIX 37 there: it must refuse.
 
-**Switch and lines.** The pattern of the fog inside SCENE's pass: on in release candidates
+**Switch and lines.** On in release candidates
 (`RD_MBLUR_LOCAL_RC_DEFAULT`, `ICO_RC_TOOLS`) on every device with the local read, held until the
 self-test passes; a release reads the device table's `MBLUR_LOCAL`, which no row sets; off for a
 start after a lost one; not applicable without the local read. `ICO_RD_MBLUR_LOCAL=0|1|sabotage`
@@ -2002,10 +2002,10 @@ taken: on the local read (the fog is in the scene pass already), the buffer path
 sampled in place, the MSAA epoch, the exact blend or GS state as shader data, a fog whose
 colour and depth are not SCENE's one target. Counted by reason.
 
-**Where.** Every backend and class whose fog reads a copy. On by default in a release
-candidate (`ICO_RC_TOOLS`) behind its start-up self-test; in a release where the device table's
-`FOG_EARLY` says so, which no row does: off until the owner rules
-([DEVICE_TABLE.md](DEVICE_TABLE.md)). Off for a start after a lost one (`ICO_LOSS_ROW`).
+**Where.** Every backend and class whose fog reads a copy. On by default in a release and
+a release candidate alike behind its start-up self-test (`RD_FOG_EARLY_DEFAULT`, the owner's word
+of 2026-12-05; the device table's `FOG_EARLY`, set by no row, adds nothing:
+[DEVICE_TABLE.md](DEVICE_TABLE.md)). Off for a start after a lost one (`ICO_LOSS_ROW`).
 `ICO_RD_FOG_EARLY=0|1|sabotage` is the tests' switch ([TESTING.md](TESTING.md)); no setting.
 
 **The self-test** (`rd__fog_early_selftest`, from `rd_fog_selftest`'s first run after the
@@ -2031,7 +2031,7 @@ copy, the fog's own pass's colour), about 10 ms at the log's 0.10 ms a MB; on th
 Lines:
 
 ```
-rd: fog early: asked, held until its start-up self-test passes (a release candidate's default): ...
+rd: fog early: asked, held until its start-up self-test passes (the build's default, on in a release): ...
 rd: fog early: on (self-test passed: SCENE the same at 256 texels of 3042x1440 both ways, the fog drawn in the open pass from the depth copied at list 4's pass)
 rd: fog early: off for the run (self-test failed at texel N of 256 (D differ): RRGGBBAA for RRGGBBAA): the fog's pass as before
 rd: fog early: the fog drawn inside SCENE's open pass from the depth copied at an earlier pass's begin (command C, 3042x1440; up to two full-target passes fewer: the fog's own, and the one begun again after it where a draw on SCENE's depth follows; reported once)
