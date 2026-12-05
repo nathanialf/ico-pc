@@ -959,3 +959,128 @@ run's default, each counting the clears it moved in `RdPerfRecord.rowReplaced`
 ([ANDROID_DIAGNOSTICS_BENCH.md](ANDROID_DIAGNOSTICS_BENCH.md) "AURA_WORK's clear pended at its first
 touch"). It is on in a release candidate where its self-test passes and off in a release until the
 owner rules (`RD_CLEAR_DUE_RC_DEFAULT`).
+## The letterboxed first room, accounted
+
+**Why.** On the Pixel 4 XL (Adreno 640, Enhanced 3040x1440, Frame rate 60) the first room (stage 3,
+"st13b") costs about 20 ms of GPU work a picture in play but 25.5 to 27.2 ms while its opening
+cutscene shows the letterbox's bars, against the 22.2 ms that 45 pictures a second allow. The bars
+hide 116 of the GS's 448 rows (the game's `gsb_scissorOnDemo`, `ico2/seki/src/GsBase.c`: two
+58-line black bars, LERP FIX at the bars' level, which eases to 128 at 2.5 a frame), so the question
+was whether the scene under them is drawn and then covered, and whether leaving it out is exact.
+
+**The phone's own figures** (a release candidate's log at Enhanced, Frame rate 60; the window's 10 s
+`compare` lines, GPU ms a picture; the letterboxed block had 6 keep frames of 379, the play block
+none):
+
+| piece | letterboxed | in play | difference |
+|---|---|---|---|
+| span | 25.9 | 20.0 | +5.9 |
+| list 0 (with the passes before it) | 8.3 | 7.0 | +1.3 |
+| list 3 (shadows, fog) | 7.4 | 5.3 | +2.1 |
+| list 11 | 3.0 | 0.0 | +3.0 |
+| aura | 2.2 | 2.3 | -0.1 |
+| reduction | 1.1 | 2.0 | -0.9 |
+| crack fill | 2.0 | 1.9 | +0.1 |
+| present | 0.6 | 0.7 | -0.1 |
+| VU pre-pass | 0.8 | 0.4 | +0.4 |
+
+The same blocks' `perf classes` lines: list 0 134 draws and 13.14 Mpx of pass area letterboxed
+against 236 draws and 11.87 Mpx in play; list 3 20 draws against 12; list 11 0.9 passes a picture,
+3 draws, 14.5 MB of SCENE's colour loaded and 14.5 MB stored, 3.79 Mpx; `compare`: 18k triangles and
+192 draws a picture against 29k and 276, the pre-pass's vertex invocations 10k against 6.4k. The
+first letterboxed block (the one holding the stage load, 160 keep frames of 423) has list 11 at 2.1
+ms. Every picture of that cutscene logs `rd: fades fold: list 11's last sprites are drawn into
+SCENE: two steps between levels on one row after the hardware filter (above 1x)`.
+
+**The pictures on lavapipe** (the phone's capture of the same room: a letterboxed picture with the
+fade on, frame 12275; a letterboxed one after it, 12516; one in play, 12621; the phone-matched
+setting with `ICO_VK_FAKE_NO_DST=1` and `ICO_RD_AURA_PASTE=band`, drawtrace3's counts of the last
+replay; FS = fragment shader invocations; MB = 10^6 bytes):
+
+| pass | letterboxed, fade on | letterboxed, no fade | in play |
+|---|---|---|---|
+| VU pre-pass, vertices | 13,977 | 8,687 | 3,659 |
+| list 0 SCENE (c, d, s CLEAR/STORE, 39.42 MB stored) | 94 draws, 15.29 M FS, 20.29 M passed | 176, 10.99 M, 16.18 M | 201, 6.32 M, 6.74 M |
+| shadow count 816x448 | 201,576 FS | 51,304 | 12,944 |
+| DATE snapshot (R8) | 3042x1440, 4.38 M | 1219x1440, 1.76 M | 949x1145, 1.09 M |
+| list 3 SCENE (loads 39.42, stores 17.52 MB) | 10 draws, 8.68 M FS | 19, 9.39 M | 13, 7.11 M |
+| crack fill, aura (paste, FEED128, ROWBOX) | the same in all three: 4.38 M + 4.38 M FS, 17.52 MB stored each | | |
+| list 11 SCENE (colour LOAD/STORE 17.52/17.52 MB) | 4 draws, 14.27 M FS | none (folded) | none (folded) |
+| reduction, present | 4.38 M FS each, 17.52 MB stored each | | |
+| loaded / stored a picture | 75.54 / 170.15 MB, 20 passes | 58.02 / 150.01, 19 | 58.02 / 149.34, 19 |
+
+List 11 in the letterboxed pictures holds the game's last sprites (`rd_replay_tool --list` prints
+each screen draw's colour): a full-frame black lerp at As 0 (the dim, Z write on), the brightness
+step (white, As 7), the cutscene's fade (black, As 94, in the 12275 picture only) and the two bars
+(black, LERP FIX 128, two 58-line bars at the top and the bottom of 448; drawn at this size over 370 of the 1440 rows, 1.13 M texels).
+The fades fold (`rd_fades_fold.c`) applies such a run in the reduction where a row has at most one
+step between levels above 1x; with the fade on there are two (the fade and the brightness), so the
+run is drawn into SCENE in a pass of its own, after the aura's read of SCENE into FEED128 (which
+ends the pass before it). That pass is list 11's 3.0 ms on the phone; the reduction is 0.9 ms
+cheaper there because it does not apply the steps. Without the fade (12516) the run folds.
+
+**Why the letterboxed room costs more, by piece:**
+- list 11's own pass (+3.0 ms on the phone): the fade beside the brightness refuses the fold, so
+  SCENE's colour is loaded and stored once more and 14.27 M fragments are drawn (three full-frame
+  lerps and the bars);
+- list 3 (+2.1 ms): the cutscene's camera puts more shadow on screen: the shadow count 15.6 times
+  play's fragments, the DATE snapshot over the whole picture (4.38 M against 1.09 M), the
+  composites' and fog's 8.68 M against 7.11 M;
+- list 0 (+1.3 ms) with fewer draws (94 against 201): the cutscene's close camera covers the
+  picture with large near surfaces, 15.29 M fragments shaded against 6.32 M (2.4 times);
+- the VU pre-pass (+0.4 ms): 3.8 times the vertices (the characters close to the camera);
+- the reduction (-0.9 ms): the folded steps are not applied there.
+The bars themselves save nothing: every pass before list 11 draws all 1440 rows.
+
+**The scene under the bars cannot be left out exactly.** Every pass before list 11 runs over the
+bars' rows, which list 11 then covers with black. Leaving those rows out (a scissor, a smaller render
+area) would change what the aura reads: its paste reads FEED128, which holds the picture before's
+SCENE (all 448 GS rows read into 128, `docs/port/ANDROID_DIAGNOSTICS.md` "the held targets") and is
+carried from picture to picture, so the rows under the bars reach the rows next to them through the
+paste's bilinear reach, further each picture. The aura runs in every picture of this room (2.2 ms
+in play and letterboxed alike), so the cut would hold in no picture here; it is not built. The shadow
+levels (SHADOW2 at an eighth of the GS rows, bilinear) and the crack fill also read across the bars'
+edges, a margin of about 10 GS rows.
+
+**Folding the fade too is not exact.** The fold applies each step after the reduction's sample;
+under the default fixed-function blend that is the blender's level within one (VD-27 in
+[DIVERGENCES.md](DIVERGENCES.md)), and VD-27 takes one step between levels a row for that reason. Two
+would be a wider divergence: an owner's decision, not built here.
+
+## List 11's dead last sprites
+
+**What.** Where the fades fold is refused and list 11's run is drawn, its first sprite in these
+pictures is the dim at As 0: a lerp of factor 0 leaves SCENE's colour as it was
+(`(Cs - Cd) * 0 >> 7 + Cd = Cd` under the GS's floor, `Cs * 0 + Cd * 1` under the blender) and
+writes SCENE's alpha, which the brightness, drawn over every row right after it, writes again. It
+is drawn for nothing: 4.38 M fragments in list 11's pass.
+
+**The rule** (`rd_fold_dead.c` `rd__fold_dead_mask`, on the run as the fold's plan read it: each
+sprite into SCENE, untextured, one colour, a lerp of factor at most 0x80, the colour mask whole, no
+alpha test that can fail, no DATE, no AA1, no Z test, the scissor the whole target, every row or a
+bar of the one height; a Z write only where the fold's own rule makes it dead): a sprite is dead
+when its factor is 0 (or a later sprite of the run at 0x80 covers its rows) and a later sprite of
+the run covers its rows (it writes their alpha again; the run's sprites take the source's alpha or
+FIX, none reads SCENE's). The plan (`rd__fades_fold_plan`) fills the dead sprites' ordinals on a
+rounding refusal; `rd__fades_fold_skip` leaves them out of the walk and of the store plan's scan.
+On by default; `ICO_RD_FOLD_DEAD=0` draws them and `=sabotage` takes every factor-0 sprite (tests
+only, no config key). Log: `rd: fold dead: N of list 11's last sprites left out where the fades fold
+was refused ...` (once), the 10 s `window: fold dead: D of list 11's last sprites left out over R
+runs the fades fold refused; drawn: A (its colour changes SCENE), B (no later sprite writes its
+rows' alpha again)`, and `rd_replay_tool --stats`' `fold dead on: ...`.
+
+**Proof.** `rd_fold_dead_test`: 400,000 random runs (up to 8 sprites, factors 0, 0x80 and between,
+full-frame and bars) applied to a texel on each kind of row under the GS's floor and the blender's
+nearest level, whole and without the dead sprites: 263,127 runs with dead sprites (688,564
+sprites), 0 differ, in 0.2 s; the cutscene's own run (dim, brightness, fade, bars) gives the dim
+alone. The sabotage twin (`--sabotage`: every factor-0 sprite taken) differs in 136,453 runs. On
+lavapipe in the phone-matched setting, on against `ICO_RD_FOLD_DEAD=0`: the letterboxed picture
+with the fade (12275) the same PNG bytes, list 11's pass 3 draws and 9.89 M fragments against 4
+and 14.27 M (4.38 M fewer, the same 17.52 MB loaded and stored); the in-play picture (12621) the same
+bytes, nothing taken (its run folds). The rc bench offers a row pair where the frame's list 11 has a
+factor-0 lerp on SCENE: `list 11's dead last sprites (...) left out where the fades fold is refused:
+on` and `...: off (drawn)`, each adding the dead sprites it left out or kept to rowReplaced. On the 12275 picture (lavapipe, `--bench 1 --bench-candidates`) both rows ran: 138 draws on against 139 off, each "replaced 1 draws by its own body", the picture check 4 pictures compared and 0 differing. No phone price yet.
+
+**Left.** List 11's pass itself (SCENE loaded and stored, the brightness, the fade and the bars)
+stays while the fade is on; lists 0 and 3 and the pre-pass are the cutscene's own content (more of
+the room near the camera, more shadow), with no unread work found in this account.

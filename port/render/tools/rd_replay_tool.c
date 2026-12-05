@@ -672,6 +672,7 @@
 #include "rd_vu_early.h"         /* their early twins: --stats */
 #include "rd_zero_cut.h"         /* lists 4-6's zero work: --stats */
 #include "rd_sheet_add.h"        /* and their additive sheets within 2 levels */
+#include "rd_fold_dead.h"        /* list 11's dead sprites: --stats */
 #include "rd_zero_kill.h"        /* the zero-term discard: --stats */
 #include "rd_mblur_local.h"      /* --stats: the motion blur on the local read */
 #include "rd_soft_fold.h"        /* --stats: the softening applied in the reduction */
@@ -1052,6 +1053,10 @@ static void listCmd(void *user, int list, uint32_t index, const RdCmd *c, const 
         printf(" %s space %u n %u xy (%.2f,%.2f)-(%.2f,%.2f)%s",
                c->b[0] < 7 ? kPrimNames[c->b[0]] : "?", c->b[1], c->u[1], x0, y0, x1, y1,
                c->b[3] == RD_SCREEN_TEXT_QUADS ? " text-quads" : "");
+        if (c->u[1] > 0u) {
+            /* the first vertex's colour: a flat sprite's one colour */
+            printf(" rgba %u,%u,%u,%u", v[0].rgba[0], v[0].rgba[1], v[0].rgba[2], v[0].rgba[3]);
+        }
         if (st->aa1) {
             printf(" aa1");
         }
@@ -3975,6 +3980,8 @@ int main(int argc, char **argv)
             (void)rd__sadd_stats_text(vl, sizeof(vl)); /* rd_sheet_add.c */
             printf("%s: stats: %s\n", dump, vl);
             (void)rd__zk_stats_text(vl, sizeof(vl)); /* rd_zero_kill.c */
+            printf("%s: stats: %s\n", dump, vl);
+            (void)rd__fold_dead_stats_text(vl, sizeof(vl)); /* rd_fold_dead.c */
             printf("%s: stats: %s\n", dump, vl);
             (void)rd__sadd_plan_text(vl, sizeof(vl));
             printf("%s: stats: %s\n", dump, vl);

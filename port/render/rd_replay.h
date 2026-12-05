@@ -556,6 +556,8 @@ typedef struct RdFadesFold {
     uint32_t sprites, ords[RD_FADES_FOLD_SPRITES], reductionOrd;
     int scaled;
     int depthRead, depthReadList;
+    /* refused by the rounding: the run's dead sprites (rd_fold_dead.h) */
+    uint32_t dead, deadOrds[RD_FADES_FOLD_SPRITES], deadKept[2];
 } RdFadesFold;
 
 typedef struct RdFadesFoldEnv {

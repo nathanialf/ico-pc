@@ -2193,6 +2193,12 @@ default, is tested by `vu1`, `rd_native` (`checkStripCamera`), `rd_region_stats`
   drawn lean over the list; `_sabotage`: refused (failed at texel), none lean, the same bytes
   ([RENDER_PERF_2.md](RENDER_PERF_2.md#the-pastes-and-the-motion-blurs-lean-entries)). No device:
   SKIP.
+- `rd_fold_dead_test.c` (`rd_fold_dead`, `rd_fold_dead_sabotage`, CPU): list 11's dead last sprites
+  (`rd_fold_dead.c`) against a model of the run drawn: 400,000 random runs of up to 8 full-frame or
+  bar lerps (factor 0, 0x80 or between) over a texel on each kind of row, applied under the GS's
+  floor and the blender's nearest level, whole and without the sprites the rule calls dead; colour
+  and alpha must match, and the letterboxed cutscene's own run (dim, brightness, fade, bars) must
+  give the dim alone. `--sabotage` takes every factor-0 sprite and must differ.
 - `rd_zero_kill_test.c` (`rd_zero_kill`, `rd_zero_kill_sabotage`, CPU): the zero-term discard's
   shader test against `(Cs F) >> 7 == 0` over every Cs and F, a 0 term's blend over every Cd, the
   rule's conditions one by one, the switch's words, the slot; then 200 000 random command

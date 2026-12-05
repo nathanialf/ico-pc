@@ -67,6 +67,7 @@
 #include "rd_shadow_rects.h" /* the count and composites over rectangles (RD_BENCH_S_SHADOW_RECTS) */
 #include "rd_date_area.h"    /* the DATE snapshot's pass over its area (RD_BENCH_S_DATE_AREA) */
 #include "rd_glow_cleanup.h" /* the glow's clean-up skipped (RD_BENCH_S_GLOW_CLEANUP_*) */
+#include "rd_fold_dead.h"    /* LETTERBOX: list 11's dead last sprites (RD_BENCH_S_FOLD_DEAD_*) */
 #include "rd_float_shadow.h" /* FLOATSHADOW: per-pixel arithmetic in float (RD_BENCH_S_FSH_*) */
 #include "rd_sheet_half.h"   /* lists 4-6's sheets at reduced size (RD_BENCH_S_SHEET_HALF) */
 #include "rd_menu_lean.h"
@@ -714,6 +715,10 @@ static void switchesRestore(void)
     if (s_sw.set[RD_BENCH_S_ZKILL_ON] || s_sw.set[RD_BENCH_S_ZKILL_OFF]) {
         rd__zk_force(-1); /* rd_zero_kill.c */
     }
+    /* LETTERBOX's block */
+    if (s_sw.set[RD_BENCH_S_FOLD_DEAD_ON] || s_sw.set[RD_BENCH_S_FOLD_DEAD_OFF]) {
+        rd__fold_dead_bench(-1); /* rd_fold_dead.c */
+    }
     if (s_sw.set[RD_BENCH_S_TURN_ALL]) {
         rd__turn_all_force(-1);
     }
@@ -1226,6 +1231,12 @@ static void switchSetHere(int sw)
         break;
     case RD_BENCH_S_ZKILL_OFF:
         rd__zk_force(0); /* today's entries */
+        break;
+    case RD_BENCH_S_FOLD_DEAD_ON: /* LETTERBOX's block */
+        rd__fold_dead_bench(1);   /* the dead sprites left out */
+        break;
+    case RD_BENCH_S_FOLD_DEAD_OFF:
+        rd__fold_dead_bench(0); /* drawn */
         break;
     case RD_BENCH_S_TURN_ALL:
         rd__turn_all_force(rd__turn_all_on() ? 0 : 1);
@@ -2800,6 +2811,17 @@ int rd_bench_candidates(const RdBenchFrame *b, RdBenchVariant *out, int max)
         cand(out, max, &n, "the fog's arithmetic in float: off (fog_straight_ps)",
              RD_BENCH_S_FSH_FOG_OFF, 1);
     }
+    /* LETTERBOX's block: list 11's dead last sprites where the fades fold is
+     * refused (rd_fold_dead.c: exact by its rule), where the frame's list 11
+     * has a lerp of factor 0 on SCENE: on and off; each row counts the
+     * sprites it left out or kept, so a row that changed nothing is flagged */
+    if (rd__fold_dead_frame_has(&b->f)) {
+        cand(out, max, &n,
+             "list 11's dead last sprites (a lerp of factor 0 whose alpha a later sprite "
+             "writes again) left out where the fades fold is refused: on",
+             RD_BENCH_S_FOLD_DEAD_ON, 1);
+        cand(out, max, &n, "list 11's dead last sprites: off (drawn)", RD_BENCH_S_FOLD_DEAD_OFF, 1);
+    }
     /* ZEROKILL's block: the premultiplied FIX passes' zero-term discard
      * (rd_zero_kill.c: exact where its rule holds, its self-test proves the
      * entry's bytes), where that self-test passed and the frame has such a
@@ -3737,6 +3759,8 @@ static unsigned swFamily(int sw)
     case RD_BENCH_S_FSH_FOG_OFF:
     case RD_BENCH_S_ZKILL_ON: /* ZEROKILL's block: the zero-term discard */
     case RD_BENCH_S_ZKILL_OFF:
+    case RD_BENCH_S_FOLD_DEAD_ON: /* LETTERBOX's block: list 11's dead last sprites */
+    case RD_BENCH_S_FOLD_DEAD_OFF:
         return ICO_BENCH_FAM_EFFECTS;
     case RD_BENCH_S_FILTER:
     case RD_BENCH_S_SCOPES:
@@ -3890,7 +3914,9 @@ void rd_bench_variant_marks(RdBenchVariant *v)
                   v->sw == RD_BENCH_S_ZKILL_ON || /* ZEROKILL: the turns (rd_zero_kill.c) */
                   v->sw == RD_BENCH_S_ZKILL_OFF ||
                   v->sw == RD_BENCH_S_CLEAR_DUE_ON || /* CLEARDUE: the clears moved */
-                  v->sw == RD_BENCH_S_CLEAR_DUE_OFF);
+                  v->sw == RD_BENCH_S_CLEAR_DUE_OFF ||
+                  v->sw == RD_BENCH_S_FOLD_DEAD_ON || /* LETTERBOX (rd_fold_dead.c) */
+                  v->sw == RD_BENCH_S_FOLD_DEAD_OFF);
     v->pin = (uint8_t)(v->sw != RD_BENCH_S_FAKE && rd_bench_pins(v->classes, v->lists));
     if (v->sw >= RD_BENCH_S_FL0 && v->sw <= RD_BENCH_S_FL_LAST) {
         v->pin = (uint8_t)rd__floor_pinned(v->sw - RD_BENCH_S_FL0);

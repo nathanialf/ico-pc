@@ -554,6 +554,13 @@ enum {
        drawn at the start off); exact (the self-test proves the bytes) */
     RD_BENCH_S_CLEAR_DUE_ON,
     RD_BENCH_S_CLEAR_DUE_OFF,
+    /* LETTERBOX's block: list 11's dead last sprites (the dim at As 0 the
+       brightness writes again) left out where the fades fold is refused,
+       then drawn (rd_fold_dead.c rd__fold_dead_bench); each counts the
+       sprites it left out or kept (RdPerfRecord rowReplaced); exact (the
+       effects family) */
+    RD_BENCH_S_FOLD_DEAD_ON,
+    RD_BENCH_S_FOLD_DEAD_OFF,
     RD_BENCH_S_COUNT
 };
 
