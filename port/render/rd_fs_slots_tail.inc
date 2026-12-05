@@ -25,3 +25,6 @@ RD_FS_ADR_MB_D1,         /* adreno_mb_d1_ps */
     RD_FS_RFL_COPY,  /* reduce_float_copy_ps */
     /* the present fold with g in float (rd_fold_float.h) */
     RD_FS_BLIT_FOLD_FLOAT, /* blit_fold_float_ps */
+    /* the aura's paste drawn whole by fx_straight_aura_ps's statements in
+       exact floats (rd_aura_lean.h) */
+    RD_FS_AURA_LEAN, /* fx_aura_lean_ps */

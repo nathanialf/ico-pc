@@ -52,3 +52,5 @@ if(ICO_RUN_TESTS AND TARGET rd_replay_tool)
         endif()
     endforeach()
 endif()
+
+include(rd_aura_lean.cmake)

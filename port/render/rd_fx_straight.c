@@ -20,6 +20,7 @@
 #include <string.h>
 
 #include "rd_adreno_rows.h"
+#include "rd_aura_lean.h" /* the aura's inside in floats */
 #include "rd_fx_blend.h"
 #include "rd_fx_box.h" /* rd__fx_box_rest: the rects beside the inside */
 #include "rd_mblur_forms.h"
@@ -443,6 +444,9 @@ bool rd__fx_straight_draw(Replay *r, RhiCommandList cl, const IcoDrawCB *cb,
     /* the motion blur's inside by its lean entry where that takes it (rd_post_lean.c),
        then by its table where that is in AXIS (rd_mblur_axis.c: its own group) */
     RhiBindGroup gIn = g2;
+    if (e == RD_FXS_AURA) {
+        (void)rd__aura_lean_pick((uint64_t)inside.w * inside.h, &kb, &pb); /* rd_aura_lean.c */
+    }
     if (e == RD_FXS_MBLUR) {
         (void)rd__post_lean_pick(RD_PL_MBLUR, cb, (uint64_t)inside.w * inside.h, &kb, &pb);
         (void)rd__mblur_axis_pick(cb, &view, inside, tc, &kb, &pb, &gIn);
@@ -773,6 +777,10 @@ static RdPipeKeyInt refKey(int e)
     return rd__fx_blend_twin(&g);
 }
 
+/* rd__fx_straight_check_inside: the slot the split's inside is drawn by,
+   -1 the straight-line entry's own */
+static int s_insideFs = -1;
+
 static RhiBinding texBinding(uint32_t slot, RhiTexture t)
 {
     RhiBinding b;
@@ -817,7 +825,11 @@ static bool fsRun(int e, const FxsCase *c, bool sabotage, FxsOut *o, uint64_t *t
     const size_t backSize = (size_t)(w * 4u + 1024u) * h + 4096u;
     uint8_t *back[3] = {malloc(backSize), malloc(backSize), malloc(backSize)};
     uint32_t pitch[3] = {0, 0, 0};
-    const RdPipeKeyInt kr = refKey(e), ks = twin(e, &kr);
+    const RdPipeKeyInt kr = refKey(e);
+    RdPipeKeyInt ks = twin(e, &kr);
+    if (s_insideFs >= 0) {
+        ks.fs = (uint8_t)s_insideFs; /* rd__fx_straight_check_inside: another entry inside */
+    }
     const RhiPipeline pr = rd__get_pipeline(&kr), ps = rd__get_pipeline(&ks);
     o->why = NULL;
     if (!src.id || !snap.id || !dst.id || !m || !back[0] || !back[1] || !back[2]) {
@@ -1042,7 +1054,57 @@ bool rd__fx_straight_selftest(void)
             selftestOne(e);
             ok = ok && (s_fs.e[e].test != 2);
         }
+        ok = rd__aura_lean_selftest() && ok; /* rd_aura_lean.c: this check's cases */
     }
     stateNote();
     return ok;
+}
+
+bool rd__fx_straight_check_inside(int e, int fs, bool sabotage, char *words, size_t size)
+{
+    words[0] = '\0';
+    const bool refOn = e == RD_FXS_AURA ? g_rd.fs[RD_FS_FX_BLEND].id && rd__fx_blend_on()
+                                        : g_rd.fs[RD_FS_FX_MBLUR].id && rd__mblur_spec_on();
+    if (e < 0 || e >= RD_FXS_COUNT || fs < 0 || fs >= RD_FS_SLOTS || !g_rd.fs[fs].id) {
+        snprintf(words, size, "not run: no module for the inside");
+        return false;
+    }
+    if (!refOn) {
+        snprintf(words, size, "not run: %s not in force",
+                 e == RD_FXS_AURA ? "fx_blend_ps" : "fx_mblur_ps");
+        return false;
+    }
+    uint64_t texels = 0, inside = 0;
+    FxsOut o;
+    memset(&o, 0, sizeof(o));
+    o.bad = -1;
+    uint32_t at = 0;
+    s_insideFs = fs;
+    for (uint32_t i = 0; i < FXS_CASES && !o.why && o.bad < 0; i++) {
+        at = i;
+        (void)fsRun(e, &kCases[i], sabotage, &o, &texels, &inside);
+    }
+    s_insideFs = -1;
+    if (!o.why && o.bad < 0 && inside == 0) {
+        o.why = "no texel inside: the path did not run";
+    }
+    /* no brackets in the words: the tests read them up to the next ')' */
+    if (!o.why && o.bad < 0) {
+        snprintf(words, size,
+                 "passed: %llu texels the same, %llu of them inside, at 3.75x3.214 and 2x, three "
+                 "forms each",
+                 (unsigned long long)texels, (unsigned long long)inside);
+        return true;
+    }
+    if (o.why) {
+        snprintf(words, size, "not run: %s, case %s", o.why, kCases[at].name);
+    } else {
+        snprintf(words, size,
+                 "failed at texel %d of case %s, %s: %02X%02X%02X%02X for %02X%02X%02X%02X%s",
+                 o.bad, kCases[at].name,
+                 o.badArm == 2 ? "the replaced entry not steady" : "the split apart", o.got[0],
+                 o.got[1], o.got[2], o.got[3], o.want[0], o.want[1], o.want[2], o.want[3],
+                 sabotage ? ", sabotage" : "");
+    }
+    return false;
 }

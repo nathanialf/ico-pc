@@ -131,6 +131,7 @@
 #include "rd_perf_rare.h" /* rd__perf_bind_note */
 #include "rd_count_straight.h"
 #include "rd_post_lean.h"
+#include "rd_aura_lean.h"
 #include "rd_mblur_axis.h"
 #include "rd_snap_tile.h"  /* the snapshot path's tiles: their composite's name */
 #include "rd_aura_alpha.h" /* the aura's AURA_WORK into WORK0 at fixed taps: its entry's name */
@@ -1541,6 +1542,9 @@ static void keyFsName(const RdPipeKeyInt *k, char *out, size_t size)
     }
     if (rd__post_lean_fs_name(k->fs)) {
         f = rd__post_lean_fs_name(k->fs); /* rd_post_lean.c */
+    }
+    if (rd__aura_lean_fs_name(k->fs)) {
+        f = rd__aura_lean_fs_name(k->fs); /* rd_aura_lean.c */
     }
     if (rd__mblur_axis_fs_name(k->fs)) {
         f = rd__mblur_axis_fs_name(k->fs); /* rd_mblur_axis.c */
@@ -5205,6 +5209,7 @@ static uint32_t enumerateAll(RdPipeKeyInt *out, uint32_t max)
      * twins of their straight-line entries' keys above, once their self-test
      * passed */
     n = rd__post_lean_keys(out, max, n, n);
+    n = rd__aura_lean_keys(out, max, n, n); /* the aura's inside in floats (rd_aura_lean.c) */
     /* the motion blur's inside by its table (rd_mblur_axis.c): the twins of
      * fx_straight_mblur_ps's keys above, once its self-test passed */
     n = rd__mblur_axis_keys(out, max, n, n);

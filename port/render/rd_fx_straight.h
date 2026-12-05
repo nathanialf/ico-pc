@@ -158,6 +158,11 @@ bool rd__fx_straight_draw(struct Replay *r, RhiCommandList cl, const struct IcoD
 /* the twins of the start-up set's keys of the replaced entries, where on */
 uint32_t rd__fx_straight_keys(RdPipeKeyInt *out, uint32_t max, uint32_t n, uint32_t n0);
 
+/* rd_aura_lean.c's self-test: entry e's self-test cases (fx_blend_ps or
+ * fx_mblur_ps whole against the split, every byte) with the split's inside
+ * drawn by slot fs (its module made by the caller); sabotage gives the
+ * split's first band another RGBAQ.  True passed; words what was found */
+bool rd__fx_straight_check_inside(int e, int fs, bool sabotage, char *words, size_t size);
 /* entry e in force: asked, its module made, its self-test passed */
 bool rd__fx_straight_on(int e);
 /* the bench's switch for entry e: 0 off, 1 on (behind the self-test), -1
