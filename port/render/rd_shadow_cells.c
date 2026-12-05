@@ -273,8 +273,8 @@ static bool spriteOf(const IcoSpriteVertex *v, const IcoSpriteVertex **a, const 
 
 uint32_t rd__shadow_cells_keys(RdPipeKeyInt *out, uint32_t max, uint32_t n)
 {
-    if (!rd__shadow_cells_asked() || g_rd.noDual) {
-        return n; /* not asked, or the two-pass blend (its composites are drawn as before) */
+    if (!rd__shadow_cells_asked() || g_rd.noDual || !g_rd.vs[RD_VS_SHADOW_CELLS].id) {
+        return n; /* not asked, the two-pass blend (drawn as before), or no twin module */
     }
     const int date = rd__sstr_fs(RD_SSTR_DATE_GT);
     const uint32_t n0 = n < max ? n : max;
