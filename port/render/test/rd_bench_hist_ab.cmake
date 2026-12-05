@@ -35,10 +35,14 @@ foreach(name IN LISTS names)
   foreach(run held mutant)
     set(pics "${OUT}/${name}-${run}")
     file(MAKE_DIRECTORY "${pics}")
+    # the fake and the motion blur's rows alone (ICO_RD_BENCH_ROWS, the remote's bench-run
+    # ROWS): the exact rows that read the DISPLAY the fake leaves, the baseline always run
+    # (every row's own picture check is rd_bench_pic_ab's)
+    set(rows ICO_RD_BENCH_ROWS=fake+motion_blur)
     if(run STREQUAL "held")
-      set(envs ICO_RD_BENCH_FAKE=1)
+      set(envs ICO_RD_BENCH_FAKE=1 ${rows})
     else()
-      set(envs ICO_RD_BENCH_FAKE=1 ICO_RD_BENCH_HIST=0)
+      set(envs ICO_RD_BENCH_FAKE=1 ICO_RD_BENCH_HIST=0 ${rows})
     endif()
     execute_process(COMMAND "${CMAKE_COMMAND}" -E env ${envs}
                             "${TOOL}" "${dump}" "${OUT}/${name}-${run}.png" ${args}

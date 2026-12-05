@@ -36,7 +36,10 @@ include("${CMAKE_CURRENT_LIST_DIR}/rd_fixture_list_props.cmake")
 file(REMOVE_RECURSE "${OUT}")
 file(MAKE_DIRECTORY "${OUT}")
 rd_fixture_list("${LIST}" names)
-set(envs ICO_VK_FAKE_LIMITS=moltenvk ICO_VK_FAKE_NO_DST=1)
+# the rows this test reads alone (ICO_RD_BENCH_ROWS, the remote's bench-run ROWS): list 3's,
+# list 0's and the glow's by their names' starts, the baseline always run (its traffic line);
+# every other row of the bench is held by its own test, and timing them here cost the most
+set(envs ICO_VK_FAKE_LIMITS=moltenvk ICO_VK_FAKE_NO_DST=1 "ICO_RD_BENCH_ROWS=list_3:+list_0:+the_glow:")
 set(args --enhanced --resolution 3040x1440 --full-height --present 3040x1440)
 set(failures 0)
 set(first TRUE)
