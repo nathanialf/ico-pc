@@ -2302,7 +2302,7 @@ them), not its stream serial. A mesh the game writes every tick keeps the versio
 rewritten with the same bytes and a new serial; keyed by the serial, no two pictures keyed alike
 (the paused Pixel 4 XL: 0 pictures held, every take's key new). Every mesh draw is keyed by what it
 reads from its mesh the same way, not by the mesh's id (`meshKey`, kept per id until the stream's
-serial, the mesh's generation or an array moves; the marks hashed each time): a part with morphs is
+serial, the mesh's generation or an array moves; a game mesh by its stream's bytes and the counts it was made with: its marks, indices and the counts beside them are written in place at its first upload from its own stream and batches, so equal streams give equal ones, and hashed they keyed a mesh's first replay apart from its second; a scratch mesh whole): a part with morphs is
 drawn from `grp->packets` on odd frames and `grp->morph` on even ones (`RegistPacket.c`,
 `buffer_ID = frame_count & 1`), two meshes of one layout that hold the same bytes while the game is
 paused, so by id every tick keyed apart (the boy's morph part on the paused Pixel 4 XL: the key

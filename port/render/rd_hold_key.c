@@ -325,18 +325,22 @@ uint64_t rd__hold_scratch_key(const RdMeshRec *m)
     return h;
 }
 
-/* A mesh's key (rd__hold_scratch_key) kept by its id: made again when the
- * stream was written (its serial, unique over every mesh), the mesh made
- * again (gen) or a count or array moved; the marks, written in place, are
- * hashed again each time.  The meshes a paused frame draws are keyed once
- * each, the ones the game writes every tick (a morph's packets) at every
- * tick: a hash of their bytes each. */
+/* A game mesh's key: its stream's bytes and the counts it was made with,
+ * kept by its id until the stream is written again (its serial, unique over
+ * every mesh) or the mesh made again (gen).  Not its indices, batches,
+ * marks or the counts beside them: the mesh's first upload writes some of
+ * them in place from the mesh's own stream and batches (the marks and their
+ * count, the index of a sheet; on fx-mobile-164's replays 0 marks before
+ * the first and 64 after), so equal streams of one layout give equal ones,
+ * and hashed they keyed a mesh's first replay apart from its second.  A
+ * scratch mesh (transient) is keyed whole every time (rd__hold_scratch_key):
+ * scratchFor copies another mesh's arrays into it. */
 #define MESH_MEMO 1024u
 
 typedef struct MeshMemo {
-    uint32_t id, gen, vertexCount, indexCount, batchCount;
+    uint32_t id, gen;
     uint64_t serial, key;
-    const void *stream, *index, *batches;
+    const void *stream;
 } MeshMemo;
 
 static MeshMemo s_meshMemo[MESH_MEMO];
@@ -350,36 +354,18 @@ static uint64_t meshKey(uint32_t id)
     if (m->transient) {
         return rd__hold_scratch_key(m); /* rewritten at every present */
     }
+    const uint32_t w[6] = {m->vertexCount,   m->qwPerVertex, m->batchCount,
+                           m->materialCount, m->srcQw,       m->vu};
     MeshMemo *e = &s_meshMemo[(id * 2654435761u >> 8) % MESH_MEMO];
     if (!(e->id == id && e->gen == m->gen && e->serial == m->streamSerial &&
-          e->vertexCount == m->vertexCount && e->indexCount == m->indexCount &&
-          e->batchCount == m->batchCount && e->stream == (const void *)m->stream &&
-          e->index == (const void *)m->index && e->batches == (const void *)m->batches)) {
-        RdMeshRec t = *m;
-        t.kickMark = NULL; /* the marks below, every time */
-        e->key = rd__hold_scratch_key(&t);
+          e->stream == (const void *)m->stream)) {
+        e->key = m->stream ? bytes(m->stream, (size_t)m->vertexCount * m->qwPerVertex * 16u) : 0u;
         e->id = id;
         e->gen = m->gen;
         e->serial = m->streamSerial;
-        e->vertexCount = m->vertexCount;
-        e->indexCount = m->indexCount;
-        e->batchCount = m->batchCount;
         e->stream = m->stream;
-        e->index = m->index;
-        e->batches = m->batches;
     }
-    uint64_t h = e->key;
-    /* the fields beside the arrays, and the marks */
-    const uint32_t w[18] = {
-        m->vertexCount,   m->qwPerVertex, m->indexCount, m->batchCount,     m->stripCount,
-        m->materialCount, m->srcQw,       m->tiledFrom,  m->tiledIndexFrom, m->markCount,
-        m->facingFrom,    m->facingWhy,   m->posQw,      m->posTried,       m->nativeLate,
-        m->tileCols,      m->tileRows,    m->vu};
-    h = mix(h, bytes(w, sizeof(w)));
-    if (m->kickMark) {
-        h = mix(h, bytes(m->kickMark, m->markCount));
-    }
-    return h;
+    return mix(e->key, bytes(w, sizeof(w)));
 }
 
 /* one command: its bytes with the payload offsets zeroed, then the bytes
