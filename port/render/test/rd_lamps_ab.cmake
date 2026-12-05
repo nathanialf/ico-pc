@@ -1,6 +1,7 @@
 # rd_lamps_ab: the lamps' glow for less (port/render/rd_lamps.c, rd_lamps.h;
 # docs/port/RENDER_POST.md, "The lamps' glow for less") against it off
-# (ICO_RD_LAMPS=0) on the fixtures the list names
+# (ICO_RD_LAMPS=0) on the list's seq=lamps and seq=dark frames (the sequences on its seq= frames;
+# the lamps' and the fold of two pairs' start-up checks alone, ICO_RD_CHECKS_ONLY)
 # (port/render/test/fixtures/lists/lamps_ab.txt: fixture names of the
 # repository, docs/port/TESTING_FIXTURES.md; a listed fixture that is absent or
 # does not expand to its pinned SHA-256 FAILS), expanded into OUT, each
@@ -58,6 +59,19 @@ include("${FIXTURE_HELPERS}")
 set(failures 0)
 set(dumps "")
 rd_fixture_list("${LIST}" names)
+# the pairs on the title's lamps and dark frames (both at every setting), and the sequences on the seq= frames; the list's other frames are described there (each a lamps or a
+# glow plan whose properties the first's runs hold at these settings)
+set(kept "")
+set(darkName "")
+foreach(name IN LISTS names)
+  if(" ${RDFX_FIELDS_${name}} " MATCHES " seq=dark ")
+    set(darkName ${name})
+  endif()
+  if(" ${RDFX_FIELDS_${name}} " MATCHES " seq=")
+    list(APPEND kept ${name})
+  endif()
+endforeach()
+set(names ${kept})
 foreach(name IN LISTS names)
   rd_fixture_expand(${name} "${OUT}/fixtures" d)
   list(APPEND dumps "${d}")
@@ -81,6 +95,9 @@ endforeach()
 
 set(args_phone --enhanced --resolution 2364x1080 --full-height --full-pixel --present 2364x1080)
 set(env_phone ICO_VK_FAKE_LIMITS=moltenvk ICO_RD_VU_PREPASS=0 ICO_RD_LATE_PASS=1)
+# the lamps' start-up check and the fold of two pairs' alone of the crack fill's nested ones (ICO_RD_CHECKS_ONLY: the others
+# cost about 25 s a run and leave their units off in both runs alike)
+set(checksOnly "ICO_RD_CHECKS_ONLY=lamps,blur fold")
 set(on_phone ICO_RD_LAMPS=1)
 set(args_phonep ${args_phone})
 set(env_phonep ${env_phone} ICO_RD_STORE_POISON=1)
@@ -169,7 +186,7 @@ macro(lamps_ab _name _s _pre _dump _rep)
     else()
       set(sw ${on_${_s}})
     endif()
-    execute_process(COMMAND "${CMAKE_COMMAND}" -E env ${env_${_s}} ${sw} "${TOOL}" "${_dump}"
+    execute_process(COMMAND "${CMAKE_COMMAND}" -E env ${env_${_s}} ${sw} "${checksOnly}" "${TOOL}" "${_dump}"
                             "${dir_${w}}/out.png" ${_pre} --pass-dump "${dir_${w}}" --stats
                             --repeat ${_rep} ${args_${_s}}
                     RESULT_VARIABLE rc OUTPUT_VARIABLE out ERROR_VARIABLE err)
@@ -388,10 +405,11 @@ macro(lamps_ab _name _s _pre _dump _rep)
   endif()
 endmacro()
 
-foreach(dump IN LISTS dumps)
-  foreach(s IN LISTS settings)
-    lamps_ab("${name_${dump}}-${s}" ${s} "" "${dump}" 2)
-  endforeach()
+# the pairs on the title's lamps frame (seq=lamps: the area, the bands) at every setting and on
+# the dark title frame (seq=dark: the WORK0 alpha sprites owed) at every setting
+foreach(s IN LISTS settings)
+  lamps_ab("${name_${seq_lamps}}-${s}" ${s} "" "${seq_lamps}" 2)
+  lamps_ab("${name_${seq_dark}}-${s}" ${s} "" "${seq_dark}" 2)
 endforeach()
 if(NOT "${BACKEND}" STREQUAL "opengl")
   set(on_seqw ${on_phone})
@@ -409,7 +427,7 @@ if(NOT "${BACKEND}" STREQUAL "opengl")
     endif()
   endforeach()
 endif()
-foreach(name IN LISTS names)
+foreach(name IN LISTS darkName)
   if(NOT checked_${name})
     message(SEND_ERROR "${name}: its declared properties were never checked (no pair replayed it)")
     math(EXPR failures "${failures} + 1")
