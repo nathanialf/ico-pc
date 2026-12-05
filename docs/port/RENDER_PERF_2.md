@@ -2369,6 +2369,16 @@ the planned passes (`rd__fog_ro_pass_check`: a pass with the Z write planned ins
 pass is logged as an error; none on the three frames). A walk verdict made stale by a texture
 changed after the walk can only end the read-only pass at the guard (counted), never write into it.
 
+**A pass that would end before the fog.** With the DATE test narrowed, a frame whose SCENE pass
+ends between fog early's copy point and the fog (`fx-puddle-0200`: list 4 draws its water into
+targets of its own there) would begin the read-only pass, lose it before the fog and fall back to
+the fog's own read-only pass: a copy fewer but a pass more. The narrowed plan refuses such a frame
+with its own reason (`SCENE's pass ends between its begin and the fog`, `RD_FRO_ENDS`): a draw into
+another colour target or on SCENE's colour without its depth, a copy, a shadow command, SCENE's
+clear, or a DATE draw that follows a draw without DATE (its R8 snapshot may be taken again, which
+ends the pass; DATE draws in a row, the composites, share one), after the pass's begin and before
+the fog. Today's tests never met this: the DATE test refused first.
+
 **Where a device rule forbids it** nothing changes: no read-only depth sampled by its own pass
 (`RhiLimits.depthSampledReadOnly`: OpenGL's feedback loop, D3D11, D3D12, a Vulkan device without
 `STORE_OP_NONE`) keeps the copy with the start line's `not applicable` reason, and a stencil-form
@@ -2377,7 +2387,10 @@ DATE device still refuses by the stencil test.
 **Result** (lavapipe, the Pixel 4 XL's matched setting, `--repeat 4`, `ICO_RD_FOG_RO=wide`
 against the default): on all three frames the copies a replay go from 2 to 1 (the fog's depth
 copy gone, the fog `held` in its read-only pass), the same 19, 20 and 19 passes and the same draws,
-and the presented picture the same bytes. The rc bench's pair (exact, effects family) prices it on
+and the presented picture the same bytes. On the fixtures of `fog_early.txt` at the Pixel 4 XL's window
+(`--repeat 2`): `fx-lightning-0300`, `fx-phone-4657` and `fx-deja` a copy fewer, the same passes;
+`fx-puddle-0200` refused by the pass's end (unchanged); `fx-boot-0400` already read in place
+(here); every picture the same bytes. The rc bench's pair (exact, effects family) prices it on
 the phone: `the fog's depth read in place where the narrowed tests allow it (list 3's DATE draws
 and list 5's Z write judged as drawn)` and `the fog's depth copied where today's tests refuse the
 read in place (every DATE draw a stencil write, the GS's Z write)`, each counting the fogs the two

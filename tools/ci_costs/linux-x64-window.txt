@@ -601,6 +601,7 @@ rd_fog_one_sabotage 348.70  # estimate: rd_mblur_spec_ab x 0.75 (6 replays at 30
 rd_fog_ro 0.01  # estimate: a CPU unit test, like rd_fog_early (not run here)
 rd_fog_ro_ab 678.04  # estimate: rd_fog_early_ab x 3/4 (the same 5 fixtures at 3 settings against 4; not run here)
 rd_fog_ro_sabotage 822.50  # estimate: rd_fog_early_sabotage (the same 5 fixtures at 2 settings; not run here)
+rd_fog_ro_narrow_ab 49.12  # estimate: rd_reduce_float_ab x 0.53 (measured here on lavapipe 42.9 s against its 80.6 s: 4 replays of the presented picture)
 rd_fog_selftest 18.32
 rd_fog_selftest_1935_aa3 0.16
 rd_fog_selftest_1935_aa3_gl 0.87
