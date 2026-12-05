@@ -25,7 +25,7 @@
  *             the fades body, every other case none
  *   env       rd__reduce_float_env's words
  *   fold      the present fold's float body (port/render/rd_fold_float.c,
- *             blit_straight.hlsl blit_fold_float_ps, the same reduce_float.hlsli
+ *             blit_fold.hlsl blit_fold_float_ps, the same reduce_float.hlsli
  *             statements, so the step, modulate, applies and chain cases
  *             hold it too): its form (MODULATE with TCC: ICO_DF_TEXTURED
  *             and ICO_DF_TCC_RGBA without ICO_DF_DECAL, any other flag

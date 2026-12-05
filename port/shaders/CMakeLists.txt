@@ -661,10 +661,10 @@ ico_add_shader(soft_fold_two_fades_ps blit_straight.hlsl soft_fold_two_fades_ps 
 # the present fold (port/render/rd_present_fold.c): the present at one DISPLAY texel a pixel
 # reading SCENE through the reduction's steps, its open border's strips at their constant U, and
 # DISPLAY drawn from SCENE on demand, behind its start-up self-test, on every backend
-ico_add_shader(blit_fold_ps blit_straight.hlsl blit_fold_ps fragment DEFINES BS_ENTRY=7)
+ico_add_shader(blit_fold_ps blit_fold.hlsl blit_fold_ps fragment DEFINES BF_ENTRY=1)
 # and with g in float alone (reduce_float.hlsli; port/render/rd_fold_float.c, behind its start-up
 # self-test against blit_fold_ps), on every backend
-ico_add_shader(blit_fold_float_ps blit_straight.hlsl blit_fold_float_ps fragment DEFINES BS_ENTRY=8)
+ico_add_shader(blit_fold_float_ps blit_fold.hlsl blit_fold_float_ps fragment DEFINES BF_ENTRY=2)
 # sprite_ps for the shadow composites and levels alone (ICO_SPRITE_COMP: the flags they draw with
 # held as constants, every other branch left out; port/render/rd_comp_spec.c, behind its start-up
 # self-test against sprite_ps): Vulkan only in use (rd_comp_spec.c makes the module on Vulkan

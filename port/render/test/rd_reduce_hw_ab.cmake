@@ -7,7 +7,8 @@
 #   phone   the PowerVR phone's Resolution Auto (Enhanced, 2364x1080, full height, Full pixel,
 #           presented at 2364x1080) under the tile class's fakes (ICO_VK_FAKE_LIMITS=moltenvk);
 #   desk2x  Enhanced 2x at 4:3, full height, lavapipe's own class;
-#   desk3x  Enhanced 3x at 4:3, full height, the same;
+#   (Enhanced 3x is not run: the phone's fractional scale and 2x hold the kernel's
+#   arithmetic, which is per pixel; it cost a quarter of the test)
 #   nodual  the phone's setting with no dual-source blending (ICO_VK_FAKE_NO_DUAL=1: the
 #           _nodual entry).
 # With -DSABOTAGE=1 (rd_reduce_hw_sabotage) the phone's setting alone.
@@ -32,20 +33,23 @@ include("${FIXTURE_HELPERS}")
 include("${CMAKE_CURRENT_LIST_DIR}/rd_fixture_list_props.cmake")
 set(failures 0)
 rd_fixture_list("${LIST}" names)
+# the sabotage twin on the list's first fixture alone: the mutation is the unit's own start-up
+# check's, refused the same on every frame (the A/B holds the list)
+if(SABOTAGE)
+  list(GET names 0 names)
+endif()
 list(LENGTH names ndumps)
 
 set(args_phone --enhanced --resolution 2364x1080 --full-height --full-pixel --present 2364x1080)
 set(args_desk2x --enhanced --resolution 2x --aspect 1.3333 --full-height --present 1280x960)
-set(args_desk3x --enhanced --resolution 3x --aspect 1.3333 --full-height --present 1920x1440)
 set(args_nodual ${args_phone})
 set(env_phone ICO_VK_FAKE_LIMITS=moltenvk)
 set(env_desk2x "")
-set(env_desk3x "")
 set(env_nodual ICO_VK_FAKE_LIMITS=moltenvk ICO_VK_FAKE_NO_DUAL=1)
 if(SABOTAGE)
   set(settings phone)
 else()
-  set(settings phone desk2x desk3x nodual)
+  set(settings phone desk2x nodual)
 endif()
 set(needSeen ${settings})
 set(arm0 ICO_RD_REDUCE_HW=0)

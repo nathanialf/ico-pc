@@ -340,7 +340,7 @@ static const char *ftWay(FtScratch *s, const RdFoldTestIn *in, const RdDrawPass 
         memset(&f, 0, sizeof(f));
         f.mode[0] = (uint32_t)ICO_DF_TEXTURED | (uint32_t)ICO_DF_TCC_RGBA;
         ftG(&f, run);
-        f.mode[2] = ftBars(in, run); /* the bars (blit_straight.hlsl g_mode.z) */
+        f.mode[2] = ftBars(in, run); /* the bars (blit_fold.hlsl g_mode.z) */
         f.scale[0] = (float)in->dx;
         f.scale[1] = (float)in->dy;
         RdFoldStrips st = in->st;

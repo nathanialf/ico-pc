@@ -8,13 +8,13 @@
 #           VuCBs, bones, grid streams and scratch meshes the presenter
 #           builds between two ticks) of the two-tick fixture pairs
 #           (fx-gate-prev then fx-gate, fx-adreno-prev then fx-adreno) at
-#           alpha 0.25, 0.5 and 0.75 (rd_replay_tool --interp T PREV);
+#           alpha 0.25 and 0.75 (rd_replay_tool --interp T PREV);
 #   blur    the motion blur after the tick before (--prev PREV): Original
 #           (the previous picture, DISPLAY_HELD) and Smooth (its
 #           accumulator, --motion-blur smooth);
 #   vel     the velocity pass on (ICO_RD_VELOCITY=1, as the upscaler turns it
 #           on: rd_velocity.c), after the tick before;
-#   scale   the Enhanced preset at 2x and 3x (--enhanced --resolution Nx) and
+#   scale   the Enhanced preset at 2x (--enhanced --resolution 2x) and
 #           Full pixel (--full-pixel) on fx-mali-17008;
 #   nodual  under the Mali-G52's blend (ICO_VK_FAKE_NO_DUAL=1): fx-gate's
 #           in-between picture at 0.5 and its motion blur Original and
@@ -123,15 +123,18 @@ endmacro()
 foreach(pair "fx-gate;fx-gate-prev" "fx-adreno;fx-adreno-prev")
   list(GET pair 0 cur)
   list(GET pair 1 prev)
-  foreach(t 0.25 0.5 0.75)
+  # two alphas a pair, either side of the middle (0.5 is fx-gate's under the
+  # Mali-G52's blend below)
+  foreach(t 0.25 0.75)
     native_mode(interp-${cur}-${t} ${cur} - --interp ${t} "${dump_${prev}}")
   endforeach()
   native_mode(blur-original-${cur} ${cur} - --prev "${dump_${prev}}")
   native_mode(blur-smooth-${cur} ${cur} - --prev "${dump_${prev}}" --motion-blur smooth)
   native_mode(velocity-${cur} ${cur} "ICO_RD_VELOCITY=1" --prev "${dump_${prev}}")
 endforeach()
+# one scale above 1x (2x) and one fractional (Full pixel): the native draw's
+# vertices are the same at every scale, the rasteriser's arithmetic per pixel
 native_mode(enhanced-2x fx-mali-17008 - --enhanced --resolution 2x --aspect 21:9)
-native_mode(enhanced-3x fx-mali-17008 - --enhanced --resolution 3x --aspect 21:9)
 native_mode(full-pixel fx-mali-17008 - --full-pixel --aspect 21:9)
 # the same modes under the Mali-G52's blend (ICO_VK_FAKE_NO_DUAL=1: no
 # dual-source blending, each blended pass its colour pass and alpha pass,

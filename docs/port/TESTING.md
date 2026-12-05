@@ -1432,7 +1432,7 @@ any other test (they matter before a release candidate is built). The label's te
 | `rd_bench_lamp_undo_ab` | the lamp frames' undoings (`rd_bench_pipes.c`, `rd_bench_undo.c`), which only `rd_bench.c` references |
 | `rd_post_cost_ab` | the cost split's modes (`rd_post_cost.c`), off in every build but on the bench's rows; its picture check holds those rows alone |
 | `rd_aura_cost_ab` | the same for the aura's and list 11's split (`rd_aura_cost.c`) |
-| `rd_cost_split_ab` | the same for list 3, list 0 and the glow (`rd_cost_split.c`), and the traffic line |
+| `rd_cost_split_ab`, `rd_cost_split_glow_ab`, `rd_cost_split_lamps_ab` | the same for list 3 and list 0, for the glow, and for a lamps frame's glow (`rd_cost_split.c`), and the traffic line |
 | `rd_floor_ab` | the floor's rows and account (`rd_floor.c`), on the bench's rows alone |
 | `rd_adreno_ab` | the adreno rows (`rd_adreno_rows.c`), on the bench's rows alone |
 | `rd_why_ab` | the why's steps (`rd_bench_why.c`, in `rd_replay_tool` alone) |

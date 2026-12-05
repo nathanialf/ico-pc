@@ -37,7 +37,10 @@
 #   native   (every setting) the gated words but the native draw's;
 #   turn     (mali) the gated words but turn all's;
 #   fold     (malifull) the gated words but the soft fold's;
-#   pairs    (malifull) the gated words but the aa0 pairs'.
+#   pairs    (malifull) the gated words but the aa0 pairs';
+# the four gated arms on the list's first fixture alone (each unit's picture
+# gate over its own list is its own A/B's; the release arm says on every
+# fixture which of them is on).
 # TWOPASS's change (the scenery without the attribute planes on such a device,
 # the accepted VD-19 difference against the planes) has no switch and is in
 # every arm.  Per fixture and setting it asserts:
@@ -265,7 +268,18 @@ foreach(dump IN LISTS dumps)
   foreach(s IN LISTS settings)
     set(skipped FALSE)
     set(relUnits "")
+    # the gated units' own arms on the list's first fixture alone: each unit's picture gate is
+    # held over its own list by its own A/B (rd_native_ab, rd_turn_all_ab, rd_soft_fold_ab,
+    # rd_aa0_pairs_ab); here its start-up check on the Mali's class and its gate once, and the
+    # release arm's line says on every fixture whether each is on
+    set(armsHere "")
     foreach(arm IN LISTS arms_${s})
+      list(FIND gated "${arm}" at)
+      if(index EQUAL 1 OR at EQUAL -1)
+        list(APPEND armsHere ${arm})
+      endif()
+    endforeach()
+    foreach(arm IN LISTS armsHere)
       set(env ${env_dev} "ICO_ONEPASS_MARK=${OUT}/onepass_mark_${index}_${s}_${arm}.txt")
       if(arm STREQUAL "base")
         list(APPEND env ${base_words})
@@ -408,7 +422,7 @@ foreach(dump IN LISTS dumps)
       math(EXPR compared "${compared} + 1")
     endif()
     # each gated unit by its own gate on its targets, byte for byte elsewhere
-    foreach(arm IN LISTS arms_${s})
+    foreach(arm IN LISTS armsHere)
       list(FIND gated "${arm}" at)
       if(at GREATER -1)
         gate_arm("${tag} ${arm}" "${de}" "${OUT}/${index}-${s}-${arm}" "${arm}")

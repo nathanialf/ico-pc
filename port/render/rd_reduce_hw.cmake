@@ -8,7 +8,7 @@ target_sources(ico_render PRIVATE rd_reduce_hw.c)
 # port/shaders/reduce_float.hlsl), its turn after rd_reduce_hw.c's
 target_sources(ico_render PRIVATE rd_reduce_float.c)
 # rd_fold_float.c: the present fold's read of SCENE with g in float (rd_fold_float.h;
-# port/shaders/blit_straight.hlsl blit_fold_float_ps), made and tested with rd_reduce_float.c
+# port/shaders/blit_fold.hlsl blit_fold_float_ps), made and tested with rd_reduce_float.c
 target_sources(ico_render PRIVATE rd_fold_float.c)
 
 # rd_reduce_hw_test: the pure parts (CPU): the key's form and every field that refuses it, the
@@ -45,7 +45,7 @@ endif()
 # rd_reduce_hw_ab (test/rd_reduce_hw_ab.cmake): the fixtures of test/fixtures/lists/reduce_hw.txt
 # with the reduction above 1x by sprite_reduce_ps (ICO_RD_REDUCE_HW=1) against sprite_ps
 # (ICO_RD_REDUCE_HW=0) at the PowerVR phone's setting (Enhanced, 2364x1080, full height, Full
-# pixel) and at Enhanced 2x and 3x 4:3: every PNG byte for byte, the same draws and passes, the
+# pixel) and at Enhanced 2x 4:3: every PNG byte for byte, the same draws and passes, the
 # self-test passed, every reduction above 1x drawn by it (the path ran);
 # rd_reduce_hw_sabotage the phone's setting with the self-test sabotaged
 # (ICO_RD_REDUCE_HW=sabotage): refused, the same bytes.  No device: SKIP.

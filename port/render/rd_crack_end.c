@@ -1,7 +1,7 @@
 /* rd_crack_end.c: the crack fill at the end (rd_crack_end.h; docs/port/RENDER_PERF_2.md
  * "The crack fill at the end").  The fill's own side is rd_crack_fill.c (the words,
  * the owed fill drawn after all), the debt's rd_present_scene.c, the shader
- * blit_straight.hlsl blit_fold_ps.
+ * blit_fold.hlsl blit_fold_ps.
  *
  * The self-test (once, before a replay): a synthetic SCENE of LT_W x LT_H
  * texels (a random colour; a depth of three kinds of texel, a near surface in
