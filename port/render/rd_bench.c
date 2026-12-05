@@ -2832,10 +2832,10 @@ int rd_bench_candidates(const RdBenchFrame *b, RdBenchVariant *out, int max)
     if (zhideFrameHas(&b->f)) {
         cand(out, max, &n, "lists 4-6's draws wholly hidden by depth left out",
              RD_BENCH_S_ZHIDE_DRAWS, 1);
-        cand(out, max, &n,
-             "lists 4-6's triangles wholly hidden by depth left out (marked hidden in their "
-             "meshes as the content table marks)",
-             RD_BENCH_S_ZHIDE_TRIS, 1);
+        /* the triangles row (RD_BENCH_S_ZHIDE_TRIS) is not offered: on
+         * lavapipe's stage 40 sandstorm frame its marks changed the picture
+         * from before list 5 and the baselines after it (exact on the boat);
+         * offered again once that is found */
     }
     /* the shadow count and composites over the volumes' box, where its
      * self-test passed and the frame has a composite (rd_shadow_rects.c:

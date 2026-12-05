@@ -214,7 +214,9 @@ made NOPs`.
   second marks each triangle hidden in every command of its mesh as the content table marks the
   triangles it hides (`ICO_VU_MARK_HIDE`, every draw path's rule; the mesh's marks uploaded once,
   its shared list made again, put back at the restore; merged draws stay merged), so its vertex
-  work stays and its fragments go. Each counts what it left out (`rowReplaced`: draws, or
+  work stays and its fragments go (built, not offered: on lavapipe's stage 40 sandstorm frame its
+  marks changed the picture from before list 5 and the baselines after it, while on the boat it
+  was exact). Each counts what it left out (`rowReplaced`: draws, or
   triangles), so a row that left out nothing is flagged; the log has one line a frame, `bench:
   hidden by depth (SCENE WxH, CPU): N list 4-6 candidates, F fragments; draws hidden D (F
   fragments); triangles hidden T (F fragments), marked P (F fragments) ...`. `rd_replay_tool
