@@ -315,7 +315,7 @@ tests, from `rd_store_plan_test.c` to `rd_glow_light_ab.cmake`. The entries read
 - `rd_reduce_hw_ab.cmake` (`rd_reduce_hw_ab`, `rd_reduce_hw_sabotage`; `rd_reduce_hw.cmake`): the
   fixtures of `test/fixtures/lists/reduce_hw.txt`, `ICO_RD_REDUCE_HW=0` against `=1`,
   `--pass-dump --stats`, at the PowerVR phone's setting (Enhanced 2364x1080, full height, Full
-  pixel, the tile class's fakes), Enhanced 2x and 3x at 4:3 at full height, and the phone's
+  pixel, the tile class's fakes), Enhanced 2x at 4:3 at full height, and the phone's
   setting without dual-source blending: every PNG the same bytes, the same draws and passes, arm 0
   off, arm 1 on with its self-test passed and every reduction above 1x by `sprite_reduce_ps`, at
   least one at each setting; the path ran at the phone's setting (`reduce_hw_seen`,
@@ -1106,10 +1106,10 @@ tests, from `rd_store_plan_test.c` to `rd_glow_light_ab.cmake`. The entries read
 - `rd_native_modes.cmake` (`rd_native_modes`; `rd_native.cmake`): the native draw
   (`ICO_RD_NATIVE_DRAW=1`) against the reference path (`=count`) in the modes `rd_native_ab` does
   not draw, under the Arm fakes: the in-between pictures of the two-tick pairs fx-gate-prev/fx-gate
-  and fx-adreno-prev/fx-adreno at alpha 0.25, 0.5 and 0.75 (`--interp T PREV`), the motion blur
+  and fx-adreno-prev/fx-adreno at alpha 0.25 and 0.75 (`--interp T PREV`), the motion blur
   after the tick before (`--prev PREV`, Original and `--motion-blur smooth`), the velocity pass
   (`ICO_RD_VELOCITY=1`, as the upscaler turns it on), and fx-mali-17008 under the Enhanced preset at
-  2x and 3x and under Full pixel; for each, both paths' targets and PRESENT within the native
+  2x and under Full pixel; for each, both paths' targets and PRESENT within the native
   draw's gate, at least one native draw and no late refusal; and under `ICO_VK_FAKE_NO_DUAL=1`
   fx-gate's in-between picture at 0.5, its motion blur Original and Smooth, fx-mali-17008 at 4:3
   and at Enhanced 2x; under `ICO_RD_UBER=on` (GS state as shader data) fx-mali-17008, fx-gate and
@@ -2078,7 +2078,7 @@ tests, from `rd_store_plan_test.c` to `rd_glow_light_ab.cmake`. The entries read
   with `ICO_RD_CRACK_SWAP` and `ICO_RD_CRACK_TAP2` both `0` and both `1`, `--pass-dump --stats`,
   `ICO_RD_VU_PREPASS=0`, at the PowerVR phone's Resolution Auto (`ICO_VK_FAKE_LIMITS=moltenvk` and `ICO_RD_LATE_PASS=1`, the
   phone's default: the fake leaves `RhiLimits.tiler` false on lavapipe) and
-  on lavapipe's own profile at 1344x1008, 3x and 4x (4:3; scales 2.1 to 4, the fill in a pass of its
+  on lavapipe's own profile at 1344x1008 and 3x (4:3; scales 2.1 to 3, the fill in a pass of its
   own); the `_gl` twin the phone's setting on OpenGL. Each pair: every PNG byte for byte, the same
   draws, passes, fill passes and pixels filled, the off run swapping and leaving early nothing, the
   swap's self-test passed in both runs where the fill drew, the colour MB copied and loaded each

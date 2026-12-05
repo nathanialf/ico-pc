@@ -246,8 +246,9 @@ if(ICO_RUN_TESTS AND TARGET rd_replay_tool)
     # byte for byte; the four units on in a release by their own gates (the
     # native draw's "looks the same", turn all's, the softening in the
     # reduction's levels, the softening's pairs' on AA0) on the targets each
-    # touches and byte for byte elsewhere, each one's start-up check passed; a
-    # pair in one pass and a native draw over the list. No device: SKIP.
+    # touches and byte for byte elsewhere, each one's start-up check passed (on
+    # the list's first fixture); a pair in one pass and a native draw over the
+    # list. No device: SKIP.
     if(Python3_FOUND)
         file(MAKE_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/release_mali_gate")
         add_test(NAME rd_release_mali_gate
