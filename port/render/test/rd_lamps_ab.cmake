@@ -119,8 +119,15 @@ set(areaSettings phone phonep desk seqw seqd)
 set(noAreaSettings mali gl)
 set(poisonSettings phonep)
 set(fold4Settings phone phonep desk seqw seqd)
+# -DSETTINGS (Vulkan; default "phone phonep desk mali"): the settings this run replays, so the
+# suite runs phone and phonep with the two sequences in rd_lamps_ab and desk and mali in
+# rd_lamps_ab_desk (each under two minutes on lavapipe, the merge check's budget); the
+# sequences (the phone's setting) run where phone is one of them
+string(REPLACE " " ";" SETTINGS "${SETTINGS}") # -DSETTINGS: names split by spaces
 if("${BACKEND}" STREQUAL "opengl")
   set(settings gl)
+elseif(SETTINGS)
+  set(settings ${SETTINGS})
 else()
   set(settings phone phonep desk mali)
 endif()
@@ -411,7 +418,8 @@ foreach(s IN LISTS settings)
   lamps_ab("${name_${seq_lamps}}-${s}" ${s} "" "${seq_lamps}" 2)
   lamps_ab("${name_${seq_dark}}-${s}" ${s} "" "${seq_dark}" 2)
 endforeach()
-if(NOT "${BACKEND}" STREQUAL "opengl")
+list(FIND settings phone atPhone)
+if(NOT "${BACKEND}" STREQUAL "opengl" AND NOT atPhone EQUAL -1)
   set(on_seqw ${on_phone})
   set(env_seqw ${env_phone})
   set(args_seqw ${args_phone})
