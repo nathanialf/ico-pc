@@ -1,0 +1,7 @@
+# rd_glow_cleanup_ab (port/render/test/rd_glow_cleanup_ab.cmake): the glow's clean-up left out in
+# a lamps picture against drawn, the picture byte for byte: fixture names of this repository
+# (port/render/test/fixtures/NAME.rdfix), a name a line.  The word nocull after a name replays that
+# fixture with ICO_RD_CULL=off in both arms.  One fixture keeps the test under its time budget.
+#
+# the opening's lamps
+fx-lamps-opening

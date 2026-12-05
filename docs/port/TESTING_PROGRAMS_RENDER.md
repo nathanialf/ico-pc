@@ -2159,6 +2159,11 @@ default, is tested by `vu1`, `rd_native` (`checkStripCamera`), `rd_region_stats`
   of U on) must change a target; `_checksabotage`: `=checksabotage` (the same in the check alone)
   fails the check, no reduction in two passes, every target the same bytes
   ([WORK_BUFFERS.md](WORK_BUFFERS.md#the-glows-reduction-in-two-passes)). No device: SKIP.
+- `rd_glow_cleanup_ab.cmake` (`rd_glow_cleanup_ab`): `lists/glow_cleanup.txt`,
+  `ICO_RD_GLOW_CLEANUP_SKIP=0` against `=1` at the Pixel 4 XL's window with the start-up checks:
+  the skip's self-test passed, at least one clean-up sprite not drawn over the list, the same
+  presented bytes ([RENDER_PERF_2.md](RENDER_PERF_2.md#the-glows-clean-up-skipped-in-a-lamps-picture)).
+  No device: SKIP.
 - `rd_glow_band_test.c` (`rd_glow_band`, CPU): the verdict from each input (the switch, each of the
   lamps' answers, the source's format, an empty band, a band of every row, rows past the target),
   `ICO_RD_GLOW_BAND`'s words, a rows pass asked without a device (over every row, counted), the

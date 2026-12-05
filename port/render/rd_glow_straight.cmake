@@ -53,4 +53,18 @@ if(ICO_RUN_TESTS AND TARGET rd_replay_tool)
             set_tests_properties(rd_glow_straight_${_gls} PROPERTIES ENVIRONMENT "${_dc_env}")
         endif()
     endforeach()
+    # rd_glow_cleanup_ab (test/rd_glow_cleanup_ab.cmake): the clean-up skip on against off on the
+    # fixtures of test/fixtures/lists/glow_cleanup.txt at the Pixel 4 XL's setting with the
+    # start-up checks: its self-test passed, sprites left out (the path ran), the same bytes.
+    add_test(NAME rd_glow_cleanup_ab
+             COMMAND "${CMAKE_COMMAND}" -DTOOL=$<TARGET_FILE:rd_replay_tool>
+                     -DFIXTURE_TOOL=$<TARGET_FILE:rd_fixture_tool>
+                     "-DFIXTURES=${ICO_FIXTURE_DIR}" "-DFIXTURE_HELPERS=${ICO_FIXTURE_HELPERS}"
+                     "-DLIST=${ICO_FIXTURE_DIR}/lists/glow_cleanup.txt"
+                     "-DOUT=${CMAKE_CURRENT_BINARY_DIR}/glow_cleanup_ab"
+                     -P "${CMAKE_CURRENT_SOURCE_DIR}/test/rd_glow_cleanup_ab.cmake")
+    set_tests_properties(rd_glow_cleanup_ab PROPERTIES SKIP_REGULAR_EXPRESSION "SKIP:" TIMEOUT 600)
+    if(_dc_env)
+        set_tests_properties(rd_glow_cleanup_ab PROPERTIES ENVIRONMENT "${_dc_env}")
+    endif()
 endif()
