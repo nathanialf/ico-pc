@@ -2212,6 +2212,15 @@ default, is tested by `vu1`, `rd_native` (`checkStripCamera`), `rd_region_stats`
   (the same bytes, the self-test passed, passes by the twin) and against `sabotage` (the
   self-test failed, no pass by the twin)
   ([RENDER_PERF_3.md](RENDER_PERF_3.md#the-zero-term-discard)). No device: SKIP.
+- `rd_sheet_fold_test.c` (`rd_sheet_fold`, `rd_sheet_fold_sabotage`, CPU): the arithmetic of
+  stacked additive sheets folded into one draw (`rd_sheet_fold.h`). The per-layer term
+  `min(floor(Cs FIX / 128), 255)` against the GS's product over every Cs and FIX, then 200 000
+  random stacks of 1 to 32 layers (each with its own Z against one stored depth, so some pass
+  and some fail; faint and bright, so channels clamp at 255) drawn one by one and folded (the
+  passing layers' integer terms summed, one clamp): the same bytes, and the run fails if no
+  stack mixed the depth or clamped. `sabotage`: the real products summed and floored once, which
+  must differ, never by more than n - 1 levels where nothing clamps
+  ([RENDER_PERF_3.md](RENDER_PERF_3.md#the-boats-stacked-sheets-accounted-for-a-fold)).
 - `rd_float_shadow_test.c` (`rd_float_shadow`, `rd_float_shadow_sabotage`, CPU): `fog_float_ps`'s
   and `sprite_float_date_gt_ps`'s float statements against the shaders' own integer functions
   (`gs_fog_channel`, `gs_bayer8`, `gs_tfx_mod`, included from the shader sources) and

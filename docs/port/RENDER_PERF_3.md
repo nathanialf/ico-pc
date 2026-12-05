@@ -1084,3 +1084,82 @@ on` and `...: off (drawn)`, each adding the dead sprites it left out or kept to 
 **Left.** List 11's pass itself (SCENE loaded and stored, the brightness, the fade and the bars)
 stays while the fade is on; lists 0 and 3 and the pre-pass are the cutscene's own content (more of
 the room near the camera, more shadow), with no unread work found in this account.
+
+## The boat's stacked sheets, accounted for a fold
+
+**Why.** On the boat (stage 42) the premultiplied sheets of lists 4-6 shade 26 to 30 M fragments
+a picture on the 4.38 M pixel target ("The boat's sheets, accounted" above), and neither cutting
+their per-fragment work (float, the zero-term discard) nor leaving faint ones out moved the
+phone's time. What is left is the number of layers. The question here: can consecutive sheets
+be drawn as one draw whose fragment adds all of their terms at once, and how much of the stack
+would that take.
+
+**Method.** `rd_replay_tool --no-device --sheet-tris 3042x1440` (the CPU model of
+`rd_replay_sheettri.c`: each candidate's triangles through the VU's CPU oracle to SCENE texels
+with the GPU's fill rule, and SCENE's depth from lists 0-3's writers) groups the candidates into
+runs: consecutive in the command stream, one texture and texture function, one program and list,
+and no action between them that the account does not take (state deltas only). Per run it
+prints the fragments, those passing GEQUAL on the CPU depth, the union of the footprints, the
+pixels where some layers pass and some fail, and the layers a pixel; per member its vertex
+colours, its corners' w and GS Z, and how far its triangles' UV maps miss one affine map.
+
+**The account** (worst-42-4436 / at-42-4443; fragments rasterised, before the depth test):
+- One run holds almost all of it: the 21 `fog1` sheets, commands 5:212 to 5:432, one 64x64
+  texture, MODULATE, with only state deltas between them (the blend's FIX changes per sheet: 50
+  24 52 68 64 38 13 21 8 21 24 24 36 52 68 64 38 13 21 8 21 on 4436). 30.71 M / 30.94 M
+  fragments, 26.15 M / 27.04 M passing GEQUAL; their union is the whole target, 4,380,480 pixels
+  (the first sheet covers it). Layers a pixel that pass, 4436: 2 478,469; 3 419,282; 4 519,908;
+  5 747,990; 6 352,991; 7 543,216; 8 or more 1,318,624 (a mean of 5.97; 6.17 on 4443).
+- The depth splits the stack: on 1.74 M / 1.78 M pixels (11.5 M fragments) some layers pass
+  and some fail. Each `fog1` sheet lies at one GS Z with its corners at one w (a plane facing
+  the camera), so a layer passes exactly where its Z is at least the stored depth.
+- The other runs are small or hidden: the window fog (9 sheets, 0.20 M, about 5 k passing),
+  `st24a_bub` (0.75 to 0.89 M, 25 to 40 k passing), and the three `cloud` sheets (10.7 to 10.9 M,
+  none passing: the depth test before the shader takes them). On the horsemen's worst-41-3023
+  the only run is the clouds (12.4 M, none passing); on stage 40's worst-40-11867 the largest
+  runs (`st13_deja5` 8.76 M, `rain` 4.91 M) pass nowhere and the passing ones are single
+  sheets. A fold is a boat measure.
+
+**The arithmetic is exact.** The premultiplied entries (vu_common.hlsli `vu_dual_out_f`,
+DF_PREMUL) compute each channel's term as the integer `p = min(floor(Cs FIX / 128), 255)` and
+the blend ONE, ONE adds `p / 255` to the 8-bit target: an integer add, clamped at 255. A fold
+that sums the passing layers' integer terms and adds the sum once ends at
+`min(d + sum, 255)`, and the layers one by one end at the same value for every stack: every term
+is at least 0, so once a step clamps every later one stays at 255 (`min(min(a + b, 255) + c,
+255) = min(a + b + c, 255)` for b, c >= 0). The clamp needs no model of the destination and no
+group has to be refused for it. Summing the real products and rounding once instead would
+differ by up to n - 1 levels for n layers with truncation (each layer's lost fraction is below
+1) and up to ceil(n / 2) rounding to nearest; the fold avoids that by keeping each layer's floor.
+`rd_sheet_fold.h` is this model, with its unit test and sabotage twin (`rd_sheet_fold`,
+`rd_sheet_fold_sabotage`: 200,000 random stacks, the same bytes; the single rounding caught,
+up to 18 levels apart).
+
+**The attributes are not.** Each layer's Cs is the texture's bilinear sample at the UV the GPU
+interpolates across that layer's own triangle, times the vertex colour interpolated and rounded
+to an integer. The account shows both vary across a sheet: the vertex colours differ (the
+largest 63), and the UV maps of one sheet's 8 triangles miss a single affine map by up to 0.024
+texels (the corners are snapped to the GS's 1/16 pixel, the UVs are not), about one SCENE pixel
+at this scale. A fold must therefore evaluate each layer per triangle (its edge functions, its
+UV and colour planes), and even then its float arithmetic is not the rasteriser's: where an
+interpolated UV sits at a filter weight's step or a colour at a rounding step, the term can
+differ by a level, and at a sheet's edge the fold's inside test is not the rasteriser's fill
+rule (the `fog1` variants at FIX 64 to 77 have non-zero texels at the border). Byte identity
+cannot be proved on the CPU, so the fold is the bounded form: a reversible item, allowed where
+the measured picture differs from today's by at most 2 levels everywhere.
+
+**The depth in the fold.** With the stored depth, each layer's test is one compare per pixel
+against its Z. The fog's read-only depth pass (`rd_fog_ro.c`: SCENE's pass begun with its depth
+read-only, the fog sampling it in place, the draws after the fog staying in that pass) is the
+place: the fold samples the depth there and draws at the run's largest Z with GEQUAL, so the
+early test still drops pixels that every layer fails. Without it a fold could take only the
+pixels where every layer passes, which on the boat leaves out 1.74 M to 1.78 M pixels and needs
+a depth bound the runtime does not have; that form is not proposed.
+
+**What a fold would take** (counts, not times): on 4436 one draw of up to 4,380,480 fragments
+in place of 19 draws of 30.71 M rasterised and 26.15 M shaded; the texture reads stay about the
+same (one per passing layer a pixel), the blends and fragment launches fall to one a pixel.
+Whether the phone gains depends on what the 0.36 ns a fragment is spent on, which the zero-term
+discard (blend and write saved, no gain) narrows but does not settle: the phone prices it.
+
+**Not built.** The GPU fold (its entry, its plan, its self-test against the layers drawn one by
+one, its bench rows) is not in the tree; the account, the model and its tests are.
