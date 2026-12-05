@@ -275,6 +275,23 @@ typedef struct PaceBudget {
     unsigned wakeOnly;     /* paced: steps past their due time by the wake allowance at most (on
                               time), since the block's start; wakeMaxNs the most of them */
     uint64_t wakeMaxNs;
+    /* paced, since the block's start (the 10 s part's ledger of the GPU's
+       time): chargedNs the GPU time the step ends charged the balance for
+       chargedPresents presents (each the GPU figure in force); ownNs the
+       presented pictures' own GPU times as their records came
+       (pace_budget_settle, ownCount of them); ceilNs the time in hand lost
+       at the balance's ceiling, in ceilSteps steps; ceilRuleNs the part of
+       it in steps whose in-betweens the step rule held (ruleHeld: the
+       caller's, set before pace_budget_step, which clears it) */
+    uint64_t chargedNs, ownNs, ceilNs, ceilRuleNs;
+    unsigned chargedPresents, ownCount, ceilSteps;
+    bool ruleHeld;
+    /* paced: the presents charged and not yet settled (at most
+       PACE_SETTLE_MAX), the GPU figure the last step charged each, and
+       the balance's bounds then (pace_budget_settle) */
+    unsigned unsettled;
+    uint64_t chargeNs;
+    int64_t floorNs, ceilAtNs;
     const struct PaceWake *wake; /* the pacer's measured wake (the window sets it every step,
                                     as paced; NULL: PACE_WAKE_START_NS) */
     unsigned asMade;             /* the window's: vsync off and uncapped, pictures as made
@@ -326,7 +343,31 @@ void pace_budget_present(PaceBudget *b, bool newFrame);
 bool pace_budget_step(PaceBudget *b, uint64_t lateNs, uint64_t periodNs, uint64_t refreshNs,
                       uint64_t displayWaitNs, uint64_t gpuNs, uint64_t stepNs, uint64_t discWaitNs);
 
-/* A new 10 s block: lowest = allow, lateMaxNs, halved, wakeOnly and wakeMaxNs 0. */
+/* A presented picture's record (window_host.c perf_drain, two pictures
+ * late): its own GPU time ownNs when timed (timed false: not), added to
+ * the block's ledger (ownNs, ownCount), and the balance settled: a present
+ * owes its own GPU time, not the figure its step's end charged it.  The
+ * step's end charges each present the GPU figure in force, the median of
+ * the last 8 timed replays (pace_hist_add), which no single picture's time
+ * moves; but a scene's pictures are not all alike.  Keep frames and
+ * re-presents (a picture made again from the frame before) cost the GPU
+ * about a millisecond: the Pixel 4 XL's pause menu (rc27) had 31 of 404
+ * pictures so, a mean span of 22.71 ms against per-second medians of 24.7,
+ * and charged 24.7 a present the balance allowed 0.675 a step, 405 in 600
+ * where the GPU's time allowed 440: it presented 404 and the GPU idled
+ * 0.82 s in 10.  So when the record of a charged present comes, the
+ * difference (the charge less its own time, either sign) goes back into
+ * the balance, within its bounds of the step that charged it (a period
+ * owed, max(period, G) in hand; time past the ceiling is the ledger's
+ * loss).  Presents charged faster than records come are kept at most
+ * PACE_SETTLE_MAX (8: four pictures in flight and their records two late);
+ * a record with none charged (its present's step not ended yet) settles
+ * nothing, and an untimed record settles its present at the charge. */
+#define PACE_SETTLE_MAX 8u
+void pace_budget_settle(PaceBudget *b, bool timed, uint64_t ownNs);
+
+/* A new 10 s block: lowest = allow, lateMaxNs, halved, wakeOnly, wakeMaxNs
+ * and the ledger (chargedNs, ownNs, ceilNs and their counts) 0. */
 void pace_budget_block(PaceBudget *b);
 
 /* The allowance's event lines (window_host.c budget_lines writes them,

@@ -4321,6 +4321,12 @@ static void perf_drain(void)
             s_pres.gpuNs = pace_step_est_gpu(&s_pres.stepEst, &s_pres.gpuHist,
                                              (Uint64)(rd_perf_pace_gpu_ms(&r) * 1e6));
         }
+        if (r.presented && s_pres.lockN == 0) {
+            /* the timer path's allowance: the picture's own GPU time against
+               what its step was charged (pace_policy.h pace_budget_settle) */
+            pace_budget_settle(&s_pres.budget, r.gpuValid,
+                               r.gpuValid ? (Uint64)(rd_perf_pace_gpu_ms(&r) * 1e6) : 0u);
+        }
         if (r.presented) {
             present_hist_add(&s_perf.presentHist, r.presentMs);
         }
@@ -5068,7 +5074,7 @@ void window_pace_log(Uint64 now)
        where it holds the in-between presents, its lowest this block, the
        presents it refused, its drops and climbs, and the GPU time its climb
        is gated on */
-    char budget[256];
+    char budget[768]; /* 256 cut the paced part short (the GPU figure lost) */
     {
         PaceBudget *b = s_pres.lockN > 0 ? &s_pres.lock.budget : &s_pres.budget;
         if (s_pres.budgetAtOf != b || b->refused < s_pres.budgetRefusedAt ||

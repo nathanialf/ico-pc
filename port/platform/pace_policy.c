@@ -1656,6 +1656,20 @@ bool pace_budget_step(PaceBudget *b, uint64_t lateNs, uint64_t periodNs, uint64_
 
         const uint64_t wake = pace_wake_ns(b->wake);
 
+        b->chargedNs += (uint64_t)b->presents * gpuNs;
+        b->chargedPresents += b->presents;
+        /* the presents' records settle them (pace_budget_settle) */
+        b->unsettled += b->presents;
+        b->unsettled = b->unsettled > PACE_SETTLE_MAX ? PACE_SETTLE_MAX : b->unsettled;
+        b->chargeNs = gpuNs;
+        b->floorNs = -p;
+        b->ceilAtNs = hi;
+        if (bal > hi) {
+            /* time in hand past the ceiling: lost to the GPU (the ledger) */
+            b->ceilNs += (uint64_t)(bal - hi);
+            b->ceilRuleNs += b->ruleHeld ? (uint64_t)(bal - hi) : 0u;
+            b->ceilSteps++;
+        }
         bal = bal > hi ? hi : bal < -p ? -p : bal;
         if (late) {
             bal = 0;
@@ -1678,11 +1692,37 @@ bool pace_budget_step(PaceBudget *b, uint64_t lateNs, uint64_t periodNs, uint64_
     }
     b->presents = 0;
     b->optional = 0;
+    b->ruleHeld = false;
     return b->allow != before;
+}
+
+void pace_budget_settle(PaceBudget *b, bool timed, uint64_t ownNs)
+{
+    if (timed) {
+        b->ownNs += ownNs;
+        b->ownCount++;
+    }
+    if (b->unsettled == 0) {
+        return; /* nothing charged: its present's step has not ended */
+    }
+    b->unsettled--;
+    if (!timed || !b->paced || b->chargeNs == 0) {
+        return;
+    }
+    /* the present owes its own time: the charge less it back */
+    int64_t bal = b->balanceNs + (int64_t)b->chargeNs - (int64_t)ownNs;
+
+    if (bal > b->ceilAtNs) {
+        b->ceilNs += (uint64_t)(bal - b->ceilAtNs);
+        bal = b->ceilAtNs;
+    }
+    b->balanceNs = bal < b->floorNs ? b->floorNs : bal;
 }
 
 void pace_budget_block(PaceBudget *b)
 {
+    b->chargedNs = b->ownNs = b->ceilNs = b->ceilRuleNs = 0;
+    b->chargedPresents = b->ownCount = b->ceilSteps = 0;
     b->lowest = b->allow;
     b->lateMaxNs = 0;
     b->halved = 0;
@@ -1791,7 +1831,7 @@ int pace_budget_block_text(const PaceBudget *b, unsigned refusedAt, unsigned dro
                            unsigned climbsAt, unsigned climbRefusalsAt, uint64_t gpuNs,
                            bool gpuIsSpan, const char *noGpu, char *out, unsigned size)
 {
-    char held[144], lowest[24], gpu[72], wake[256], from[96];
+    char held[144], lowest[24], gpu[72], wake[384], from[96];
 
     /* the timer path before its first drop, or back where it started:
        unbound, nothing held */
@@ -1836,8 +1876,12 @@ int pace_budget_block_text(const PaceBudget *b, unsigned refusedAt, unsigned dro
         (void)pace_wake_text(b->wake, from, sizeof(from));
         snprintf(wake, sizeof(wake),
                  "; the balance halved by %u steps late, %u steps past their due time by the "
-                 "wake alone (at most %.2f ms), the wake allowance %.2f ms (%s)",
-                 b->halved, b->wakeOnly, ms_of(b->wakeMaxNs), ms_of(pace_wake_ns(b->wake)), from);
+                 "wake alone (at most %.2f ms), the wake allowance %.2f ms (%s); charged %.2f s "
+                 "for %u presents, their own %.2f s (%u timed), %.2f s lost at its ceiling in "
+                 "%u steps (%.2f s where the step rule held)",
+                 b->halved, b->wakeOnly, ms_of(b->wakeMaxNs), ms_of(pace_wake_ns(b->wake)), from,
+                 ms_of(b->chargedNs) / 1e3, b->chargedPresents, ms_of(b->ownNs) / 1e3, b->ownCount,
+                 ms_of(b->ceilNs) / 1e3, b->ceilSteps, ms_of(b->ceilRuleNs) / 1e3);
     } else {
         wake[0] = '\0';
     }

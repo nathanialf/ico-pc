@@ -27,7 +27,9 @@ measures ([Further presents and the game step](DISPLAY.md#further-presents-and-t
 in-between presents it refused, its drops and climbs and the climbs its GPU gate refused in the
 block (the timer path's; under the lock every climb is a probe, none refused), and on the paced
 timer path (not as made) `; the balance halved by H steps late, W steps past their due time by the
-wake alone (at most M ms), the wake allowance A ms (from)` before the closing parenthesis: the
+wake alone (at most M ms), the wake allowance A ms (from); charged C s for N presents, their own
+O s (T timed), L s lost at its ceiling in S steps (R s where the step rule held)` before the closing parenthesis (the ledger of
+the GPU's time is described below): the
 steps that ended past their due time by more than the pacer's wake and less than half a period and
 halved a balance in hand, the steps past it by the wake alone, taken as on time, with the latest of
 them, and the wake allowance in force, measured on the device (the second latest of the last 64
@@ -36,7 +38,15 @@ until 16 are noted) and where it came from (`the second latest of the last 64 sl
 `the floor: the sleeps' R ms`, `the ceiling: the sleeps' R ms`, `the start value: N of 16 sleeps
 measured`; [the wake](DISPLAY.md#the-present-allowance)); a block of 600 steps that slept to their
 due times reads about 600 of them and 0 halvings, and halvings in every block mean the presents
-make the steps late or the device's wake runs past the ceiling; then `GPU span G ms
+make the steps late or the device's wake runs past the ceiling. The ledger: `charged C s for N
+presents` is the GPU time the steps' ends took from the balance (each present the GPU figure in
+force), `their own O s (T timed)` the presented pictures' own GPU times as their records came in
+the block (two pictures late), and `L s lost at its ceiling in S steps` the time in hand the
+balance could not keep (a step that ended with more than its ceiling: the in-betweens were held by
+another rule while the GPU had the time; `R s` the part of it in steps whose in-betweens the step
+rule held, its back-off included). Over a block, the GPU's idle time is about the time lost
+at the ceiling, the halvings' and the late steps' losses, and C less O; the line was cut at 256
+bytes before it held the ledger, losing the GPU figure below. Then `GPU span G ms
 (the median of the last 8 timed replays)`, the median of the last 8 timed presented replays' GPU time (`perf_drain`,
 `pace_hist_add`) that the timer path's climb gate, the paced budget and the step rule's pipe read,
 not the block's mean: it is the value at the block's end, so a block that ends on a stage's loading

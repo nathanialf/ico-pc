@@ -1251,6 +1251,40 @@ alpha stays the grid's.
   them by the slot fence), and the cutscene blocks after the pictures' misses plan the steps at
   the whole period (the back-off: 178 and 315 steps in the two hall blocks that idled the GPU 0.92
   and 2.27 s, none in the one at 0.98 of `1000 / G`).
+- **A present owes its own GPU time** (`pace_budget_settle`). A step's end charges each present the
+  GPU figure in force, the median of the last 8 timed replays, but a scene's pictures are not all
+  alike: keep frames and re-presents (a picture made again from the frame before) cost the GPU
+  about a millisecond. The owner's phone at Frame rate 60 after the fix above (a test build's run,
+  Enhanced) still showed the pause menu at 40.4 a second where the report allowed 43.5 to 46.3: its
+  block, `404 pictures (31 keep frames)`, a mean span of 22.71 ms (`GPU between replays`) against
+  per-second medians of 24.7, and charged 24.7 a present the balance allows 16.68 / 24.7 = 0.675
+  presents a step, 405 in 600 steps; the block presented 404, `190 refused`, the GPU idle 0.82 s.
+  When a presented picture's record comes (`perf_drain`, two pictures late) the charge less its
+  own time goes back into the balance, within its bounds of the step that charged it; at most 8
+  presents wait unsettled, a record with none charged settles nothing, an untimed one settles at
+  the charge. On the allowance alone with the pause menu's pictures (`pace_policy_test`'s
+  `testBudgetSettle`: new frames every other step, the in-betweens while it allows, the records
+  two late) the presents go from 405 to 433 in 600 steps, of the 437 their mean allows. In the
+  whole model (`pace_rate_test`'s `testPhoneKeep`: the phone's slots, the pause menu as G 24.4 ms
+  with 7.7 % keep frames of 1.2 ms, the letterboxed first room and a cutscene hall with their own
+  shares) the refusals fall from 253 to 76 but the pause menu stays at 41.3 a second, 0.93 of
+  `1000 / the mean`: there the next limit is the frame slots one at a time. The picture after a
+  keep frame begins its reads at the slot fence, the GPU end of the picture before the keep frame,
+  so the GPU, done with the keep frame in a millisecond, waits for those reads (42 to 47 of the 63
+  to 71 ms a second the GPU idles in that cell follow a keep frame); that wait is the render
+  thread's, not the pacing's. Every other pacing cell moved by 0.4 a second at most. The losses of
+  the five short scenes, block by block, are in
+  [rc27_finding.txt](evidence/pacing/pace8/rc27_finding.txt) (with `lost_pictures.py` and its
+  output): the pause menu's 160 lost pictures are 155 of GPU idle that the keep frames' cheapness
+  and the charge account for (the log cannot tell those two apart), and the cutscenes' remaining
+  idle tracks the step plan's back-off (blocks without back-off steps lose under 8 pictures to
+  anything else; blocks with 44 to 380 of them lose 6 to 76). The back-off is not reproduced by the
+  model: a GPU picture 1.5 times the median on 5 % of the pictures, or reads 6 to 12 ms longer on 5
+  to 10 %, made no step of the model miss its period, so its cause on the phone is not known and it
+  is left as it was. The 10 s line's allowance part now carries the ledger that splits the idle
+  time (`charged C s for N presents, their own O s (T timed), L s lost at its ceiling in S steps (R
+  s where the step rule held)`; [DISPLAY_STATS.md](DISPLAY_STATS.md)); before, a 256-byte buffer
+  cut that part off, losing its GPU figure.
 - **FIFO keeps the whole-number rule** (vsync on without mailbox, the cap equal to the refresh,
   and the lock): a present there blocks until the display takes it, so the display's refresh, not
   the GPU, sets the pace; an in-between costs a whole refresh of the step's time whatever the GPU

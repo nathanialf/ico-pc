@@ -1787,7 +1787,7 @@ static bool textIs(const char *got, const char *want)
 static void testBudgetLines(void)
 {
     const uint64_t lockPeriod = 16667ull * 1000, wait = 100000ull;
-    char t[400];
+    char t[640];
 
     for (int g = 0; g < 2; g++) {
         BudgetSeq q = {.periodNs = PERIOD,
@@ -1880,7 +1880,9 @@ static void testBudgetLines(void)
             t,
             "; presents paced to 1.4 a step (lowest not held, 120 refused, 0 drops, 0 "
             "climbs, climbs refused 0; the balance halved by 0 steps late, 0 steps past their due "
-            "time by the wake alone (at most 0.00 ms), the wake allowance 0.50 ms (the start value: 0 of 16 sleeps measured)); GPU span 12.0 ms (the median of the last 8 "
+            "time by the wake alone (at most 0.00 ms), the wake allowance 0.50 ms (the start value: "
+            "0 of 16 sleeps measured); charged 1.99 s for 166 presents, their own 0.00 s (0 timed), "
+            "0.00 s lost at its ceiling in 0 steps (0.00 s where the step rule held)); GPU span 12.0 ms (the median of the last 8 "
             "timed replays)"));
         pace_budget_present(&b, true);
         pace_budget_present(&b, false);
@@ -1898,7 +1900,9 @@ static void testBudgetLines(void)
             t,
             "; presents held to 1 a step (lowest 1, 0 refused, 1 drops, 0 climbs, "
             "climbs refused 0; the balance halved by 0 steps late, 0 steps past their due time "
-            "by the wake alone (at most 0.00 ms), the wake allowance 0.50 ms (the start value: 0 of 16 sleeps measured)); GPU span 12.0 ms (the median of the last 8 "
+            "by the wake alone (at most 0.00 ms), the wake allowance 0.50 ms (the start value: 0 of "
+            "16 sleeps measured); charged 2.04 s for 170 presents, their own 0.00 s (0 timed), 0.00 "
+            "s lost at its ceiling in 0 steps (0.00 s where the step rule held)); GPU span 12.0 ms (the median of the last 8 "
             "timed replays)"));
         (void)pacedSteps(&b, PACE_ALLOW_HOLD, 8, 1, 12 * MS, MS / 2, 0, NULL);
         pace_budget_event_text(&b, PACE_BUDGET_TEXT_CLIMB, &w, t, sizeof(t));
@@ -1915,7 +1919,9 @@ static void testBudgetLines(void)
             t,
             "; presents not held (lowest not held, 0 refused, 0 drops, 0 climbs, "
             "climbs refused 0; the balance halved by 0 steps late, 0 steps past their due time "
-            "by the wake alone (at most 0.00 ms), the wake allowance 0.50 ms (the start value: 0 of 16 sleeps measured)); GPU span 1.0 ms (the median of the last 8 "
+            "by the wake alone (at most 0.00 ms), the wake allowance 0.50 ms (the start value: 0 of "
+            "16 sleeps measured); charged 0.08 s for 80 presents, their own 0.00 s (0 timed), 0.07 "
+            "s lost at its ceiling in 9 steps (0.00 s where the step rule held)); GPU span 1.0 ms (the median of the last 8 "
             "timed replays)"));
     }
     {
@@ -2412,7 +2418,7 @@ static void testBudgetPaced(void)
         pace_budget_block_text(&w, 0, 0, 0, 0, 12 * MS, true, "GPU not timed yet", t, sizeof(t));
         CHECK(strstr(t, "; the balance halved by 0 steps late, 1 steps past their due time by "
                         "the wake alone (at most 0.50 ms), the wake allowance 0.50 ms (the start "
-                        "value: 0 of 16 sleeps measured)); GPU span 12.0 ms") != NULL);
+                        "value: 0 of 16 sleeps measured); charged") != NULL);
         /* the device's measured wake in force: 1.5 ms on time under a
            measured 1.6, halving under a measured 0.05 */
         {
@@ -2433,10 +2439,11 @@ static void testBudgetPaced(void)
             CHECK(y.wakeOnly == 1 && y.halved == 0 && z.wakeOnly == 0 && z.halved == 1);
             pace_budget_block_text(&y, 0, 0, 0, 0, 12 * MS, true, "-", t, sizeof(t));
             CHECK(strstr(t, "(at most 1.50 ms), the wake allowance 1.60 ms (the second latest of "
-                            "the last 64 sleeps' wakes)); GPU") != NULL);
+                            "the last 64 sleeps' wakes); charged") != NULL);
             pace_budget_block_text(&z, 0, 0, 0, 0, 12 * MS, true, "-", t, sizeof(t));
-            CHECK(strstr(t, "the wake allowance 0.05 ms (the floor: the sleeps' 0.04 ms)); GPU") !=
-                  NULL);
+            CHECK(
+                strstr(t, "the wake allowance 0.05 ms (the floor: the sleeps' 0.04 ms); charged") !=
+                NULL);
         }
         pace_budget_block(&w);
         CHECK(w.wakeOnly == 0 && w.wakeMaxNs == 0 && w.halved == 0);
@@ -2501,6 +2508,73 @@ static void testBudgetFifo120(void)
 /* The pacer's wake measured (pace_wake_note): the start value until 16
    sleeps, then the second latest of the last 64 within the floor and the
    ceiling; an outlier passes, a wake that recurs is taken; the window rolls */
+/* The balance settled by the pictures' own GPU times (pace_budget_settle):
+   a step's end charges each present the GPU figure in force (the median),
+   a picture's record gives the charge less its own time back, within the
+   balance's bounds; with none charged it settles nothing, untimed it
+   settles at the charge, at most PACE_SETTLE_MAX wait.  As a rate: the
+   Pixel 4 XL's pause menu (rc27: 31 of 404 pictures keep frames of about
+   1.2 ms, the rest 24.7 ms, the median charged) on the allowance alone,
+   new frames every other step, in-betweens while it allows, each record
+   two pictures late: settled, the presents reach 0.97 of 600 x period /
+   the mean picture; charged the median alone, 600 x period / 24.7 (405). */
+static void testBudgetSettle(void)
+{
+    PaceBudget b;
+
+    pace_budget_reset_paced(&b, PACE_ALLOW_MAX);
+    pace_budget_present(&b, true);
+    (void)pace_budget_step(&b, 0, PERIOD, REFRESH, 0, 24 * MS, MS / 2, 0);
+    CHECK(b.balanceNs == (int64_t)PERIOD - 24 * (int64_t)MS && b.unsettled == 1);
+    pace_budget_settle(&b, true, 1200000ull);
+    CHECK(b.balanceNs == (int64_t)PERIOD - 1200000 && b.unsettled == 0);
+    CHECK(b.ownNs == 1200000ull && b.ownCount == 1 && b.chargedNs == 24 * MS);
+    pace_budget_settle(&b, true, 1200000ull); /* none charged: nothing settled */
+    CHECK(b.balanceNs == (int64_t)PERIOD - 1200000 && b.ownCount == 2);
+    for (unsigned i = 0; i < 12; i++) {
+        pace_budget_present(&b, false);
+    }
+    (void)pace_budget_step(&b, 0, PERIOD, REFRESH, 0, 24 * MS, MS / 2, 0);
+    CHECK(b.unsettled == PACE_SETTLE_MAX && b.balanceNs == -(int64_t)PERIOD);
+    pace_budget_settle(&b, false, 0); /* untimed: at the charge */
+    CHECK(b.unsettled == PACE_SETTLE_MAX - 1 && b.balanceNs == -(int64_t)PERIOD);
+    for (unsigned i = 0; i < 7; i++) {
+        pace_budget_settle(&b, true, 0); /* 7 x 24 ms back, the ceiling 24 ms */
+    }
+    CHECK(b.unsettled == 0 && b.balanceNs == 24 * (int64_t)MS && b.ceilNs > 0);
+    for (int settle = 0; settle < 2; settle++) {
+        uint64_t own[8];
+        unsigned presents = 0, made = 0, recs = 0;
+        double sum = 0.0;
+        const uint64_t g = 24700000ull;
+
+        pace_budget_reset_paced(&b, PACE_ALLOW_MAX);
+        for (unsigned k = 0; k < 600; k++) {
+            if (settle) {
+                while (recs + 2 < made) {
+                    pace_budget_settle(&b, true, own[recs++ % 8]);
+                }
+            }
+            for (bool fresh = k % 2 == 0; fresh || pace_budget_allows_paced(&b, false, g, PERIOD);
+                 fresh = false) {
+                own[made % 8] = made % 13 == 6 ? 1200000ull : g;
+                sum += (double)own[made++ % 8];
+                pace_budget_present(&b, fresh);
+                presents++;
+            }
+            (void)pace_budget_step(&b, 0, PERIOD, REFRESH, 0, g, MS / 2, 0);
+        }
+        const double mean = sum / presents;
+
+        printf("pace_policy_test: the pause menu's pictures on the allowance, %s: %u presents in "
+               "600 steps, 600 x period / the mean %.1f ms = %.0f, / the median %.0f\n",
+               settle ? "settled" : "charged the median", presents, mean / 1e6,
+               600.0 * (double)PERIOD / mean, 600.0 * (double)PERIOD / (double)g);
+        CHECK(!settle || presents >= 0.97 * 600.0 * (double)PERIOD / mean);
+        CHECK(settle || presents <= 600.0 * (double)PERIOD / (double)g + 2.0);
+    }
+}
+
 static void testWake(void)
 {
     PaceWake w;
@@ -4089,6 +4163,7 @@ int main(void)
 
     testAutoResolution();
     testWake();
+    testBudgetSettle();
     testPresentGap();
     testCapEqualsRefresh();
     testLimiterGrid();
