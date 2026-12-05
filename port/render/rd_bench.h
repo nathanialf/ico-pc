@@ -501,6 +501,16 @@ enum {
     RD_BENCH_S_SHADOW_CELLS_ON,
     RD_BENCH_S_SHADOW_CELLS_WHOLE,
     RD_BENCH_S_SHADOW_CELLS_16X8,
+    /* the glow's paste over its live cells (rd_glow_cells.c
+       rd__glow_cells_force) forced on past its self-test and forced off,
+       and the glow's clean-up skipped in a lamps picture (rd_glow_cleanup.c
+       rd__glow_cleanup_force) forced on and off; each counts the pastes or
+       sprites it turned (RdPerfRecord rowReplaced); exact (the effects
+       family) */
+    RD_BENCH_S_GLOW_CELLS_ON,
+    RD_BENCH_S_GLOW_CELLS_OFF,
+    RD_BENCH_S_GLOW_CLEANUP_ON,
+    RD_BENCH_S_GLOW_CLEANUP_OFF,
     /* the reduction rows (rd_reduce_rows.h): the reduction's draw by another
        body, row k (RD_RDR_*) is RD_BENCH_S_RDR0 + k; the effects family */
     RD_BENCH_S_RDR0,
