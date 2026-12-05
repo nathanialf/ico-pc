@@ -2825,7 +2825,9 @@ glow clean-up skip: N sprites not drawn in P pictures, K pictures drew their cle
 
 Measured on lavapipe (the lamps' worst frame at the Pixel 4 XL's matched setting, the phone's
 3040 x 1440 with Full height and Full pixel): the self-test passed and the clean-up's two sprites
-were not drawn; the presented picture was the same bytes with the cut and without it.
+were not drawn; the presented picture was the same bytes with the cut and without it. The test
+`rd_glow_cleanup_ab` holds it on the opening's lamps fixture (the skip on against off, its
+self-test passed, the two sprites not drawn, the same presented bytes).
 
 The paste over its live cells (an instanced grid whose vertex shader read WORK3 to collapse the
 cells with nothing to add) was withdrawn: its verdict was a run-time loop of texture reads in the
@@ -2892,3 +2894,16 @@ changes of at most 2 for several of them: the bound by the texture's largest tex
 largest vertex colour is far above what the sheets add at most pixels, so the budget is spent on
 one draw. A bound per triangle (each triangle's own vertex colours over its own cells) is the next
 form; not built. No phone time yet.
+
+The zero cut comes first. A FIX 0 mesh with Z write off is the zero cut's (rd_zero_cut.c takes it
+at the draw before this unit, by the same alpha rule), so while the zero cut is on the plan gives
+such a mesh its own verdict ("a FIX 0 mesh the zero cut takes") instead of an exact sheet: the zero
+cut's bench row, which forces it off, then draws them instead of this unit leaving them out, and
+the sheet rows are not offered for them. Stage 40's deja vu picture (worst-40-11867) shows why it
+matters: its 35 exact sheets are all such meshes. On the Pixel 4 XL the rows reported "removed 0"
+and replaced none there while the 10 s line of the same window counted the zero cut's 34,930
+meshes at FIX 0 not drawn and the unit's "past the budget at a cell its box touches 15222". On
+lavapipe at the phone's setting (its probes add 0, 1 and 1 levels, the same "to nearest" class as
+the phone's) the zero cut left out 35 meshes, this unit none, and 15 sheets were past the budget
+with bounds of 6 to 84 levels; with the zero cut off this unit left out the same 35 (all exact) and
+the presented picture was the same bytes.
