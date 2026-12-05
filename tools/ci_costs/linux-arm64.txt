@@ -361,6 +361,7 @@ rd_ab 0.02
 rd_ab_zero_ab 132.51  # estimate: 78.29 x 1.69, the growth of this suite's rd_replay_tool tests measured in CI run 46977865974 (2026-12-02, baf676dc3) (not reached there)
 rd_ab_zero_stop 15.67  # estimate: 9.26 x 1.69, the growth of this suite's rd_replay_tool tests measured in CI run 46977865974 (2026-12-02, baf676dc3) (not reached there)
 rd_adreno_ab 797.38
+rd_adreno_rej_ab 121.41  # estimate: 106.5 s local (one --bench 1 --bench-candidates run of fx-adreno at 3040x1440 with the four rejection rows alone) x 1.14
 rd_alpha_drop 0.01
 rd_alpha_drop_ab 368.98  # estimate: 218.01 x 1.69, the growth of this suite's rd_replay_tool tests measured in CI run 46977865974 (2026-12-02, baf676dc3) (not reached there)
 rd_alpha_drop_sabotage 122.99  # estimate: 72.67 x 1.69, the growth of this suite's rd_replay_tool tests measured in CI run 46977865974 (2026-12-02, baf676dc3) (not reached there)

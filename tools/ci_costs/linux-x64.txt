@@ -354,6 +354,7 @@ rd_ab 0.01  # estimate: a CPU unit test of the judge over made-up streams, like 
 rd_ab_zero_ab 204.72  # estimate: 76.54 x 2.67, the growth of this suite's rd_replay_tool tests measured in CI run 46977865974 (2026-12-02, baf676dc3) (not reached there)
 rd_ab_zero_stop 24.21  # estimate: 9.05 x 2.67, the growth of this suite's rd_replay_tool tests measured in CI run 46977865974 (2026-12-02, baf676dc3) (not reached there)
 rd_adreno_ab 855.90  # estimate: 320.00 x 2.67, the growth of this suite's rd_replay_tool tests measured in CI run 46977865974 (2026-12-02, baf676dc3) (not reached there)
+rd_adreno_rej_ab 284.36  # estimate: 106.5 s local (one --bench 1 --bench-candidates run of fx-adreno at 3040x1440 with the four rejection rows alone) x 2.67
 rd_alpha_drop 0.01  # estimate: a CPU unit test, like rd_const_spec (not run here)
 rd_alpha_drop_ab 511.40  # estimate: 191.20 x 2.67, the growth of this suite's rd_replay_tool tests measured in CI run 46977865974 (2026-12-02, baf676dc3) (not reached there)
 rd_alpha_drop_sabotage 170.46  # estimate: 63.73 x 2.67, the growth of this suite's rd_replay_tool tests measured in CI run 46977865974 (2026-12-02, baf676dc3) (not reached there)
