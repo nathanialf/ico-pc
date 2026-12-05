@@ -647,7 +647,6 @@
 #include "rd_depth_alone.h"      /* --stats: the depth copied without its stencil */
 #include "rd_snap_tile.h"        /* --stats: the composites over the live tiles */
 #include "rd_shadow_rects.h"     /* --stats: the count and composites over rectangles */
-#include "rd_glow_cells.h"       /* --stats: the glow's paste over its live cells */
 #include "rd_glow_cleanup.h"     /* --stats: cleanUpFB not drawn in a lamps picture */
 #include "rd_shadow_cells.h"     /* --stats: the composites over their live cells */
 #include "rd_date_area.h"        /* --stats: the DATE snapshot's pass over its area */
@@ -4121,8 +4120,6 @@ int main(int argc, char **argv)
             rd__shadow_rects_text(ct, sizeof(ct)); /* rd_shadow_rects.c */
             printf("%s: stats: %s\n", dump, ct);
             rd__shadow_cells_text(ct, sizeof(ct)); /* rd_shadow_cells.c */
-            printf("%s: stats: %s\n", dump, ct);
-            rd__glow_cells_text(ct, sizeof(ct)); /* rd_glow_cells.c */
             printf("%s: stats: %s\n", dump, ct);
             rd__glow_cleanup_text(ct, sizeof(ct)); /* rd_glow_cleanup.c */
             printf("%s: stats: %s\n", dump, ct);

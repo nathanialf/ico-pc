@@ -25,8 +25,7 @@
 #include "rd_fx_straight.h" /* rd__fx_straight_inside, rd__fx_straight_view */
 #include "rd_mask_spec.h"
 #include "rd_paste_spec.h"
-#include "rd_glow_cells.h" /* the paste's inside over its live cells */
-#include "rd_post_lean.h"  /* the paste's inside by its lean entry */
+#include "rd_post_lean.h" /* the paste's inside by its lean entry */
 #include "rd_replay.h"
 #include "shader_consts.h"
 #include "shaders_gen.h"
@@ -295,11 +294,10 @@ static void blkAdd(uint64_t *v, uint64_t n)
 }
 
 /* the rest by the bound pipeline, then the inside by the entry (pb, kb),
- * each under its scissor; the inside over its live cells where cells
- * (rd_glow_cells.c took it) */
+ * each under its scissor */
 static void splitDraw(RhiCommandList cl, RhiPipeline pb, const RdPipeKeyInt *kb, RdUniform frame,
                       RdUniform draw, RhiBindGroup g2, RhiRect inside, const RhiRect *rest,
-                      uint32_t nRest, bool replayDraw, const Replay *cells)
+                      uint32_t nRest, bool replayDraw)
 {
     for (uint32_t k = 0; k < nRest; k++) {
         if (!rest[k].w || !rest[k].h) {
@@ -311,10 +309,6 @@ static void splitDraw(RhiCommandList cl, RhiPipeline pb, const RdPipeKeyInt *kb,
         } else {
             rhi_cmd_draw(cl, 3, 0, 1);
         }
-    }
-    if (cells) {
-        rd__glow_cells_issue(cells, cl, g2, inside);
-        return;
     }
     rd__set_pipeline(cl, pb, kb);
     rd__bind_uniform(cl, 0, frame);
@@ -383,9 +377,7 @@ bool rd__glow_straight_draw(Replay *r, RhiCommandList cl, const IcoDrawCB *cb,
     }
     RhiRect rest[4];
     const uint32_t nRest = rd__fx_box_rest(sc, inside, rest);
-    /* and over its live cells where those take it (rd_glow_cells.c) */
-    const bool cells = e == RD_GLS_PASTE && rd__glow_cells_take(cb, &kb, inside, &view, tc);
-    splitDraw(cl, pb, &kb, r->frameBG, draw, g2, inside, rest, nRest, true, cells ? r : NULL);
+    splitDraw(cl, pb, &kb, r->frameBG, draw, g2, inside, rest, nRest, true);
     rhi_cmd_set_scissor(cl, &sc); /* the caller's again */
     const uint64_t inT = (uint64_t)inside.w * inside.h;
     uint64_t restT = 0;
@@ -860,7 +852,7 @@ static bool glRun(int e, const GlsCase *c, bool sabotage, GlsOut *o, uint64_t *t
             const RdUniform du = rd__draw_group(&cb);
             const RdUniform duIn = sabotage ? rd__draw_group(&cbIn) : du;
             rd__bind_uniform(cl, 1, du);
-            splitDraw(cl, ps, &ks, frame, duIn, g, in, rest, nRest, false, NULL);
+            splitDraw(cl, ps, &ks, frame, duIn, g, in, rest, nRest, false);
         }
         rhi_cmd_end_render_pass(cl);
         rd__transition(cl, dst, &ds, RHI_STATE_COPY_SRC);

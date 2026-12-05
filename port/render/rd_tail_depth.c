@@ -692,7 +692,7 @@ void rd__tail_depth_ro_pass(Replay *r, uint32_t did, RhiRenderPassDesc *p)
     s_rp.roPendDid = 0;
     RdTargetRec *td = rd__target_rec(did);
     if (!td || p->depth.texture.id != td->depth.id || p->depth.readable ||
-        p->depth.depthLoad != RHI_LOAD_LOAD || p->depth.stencilLoad != RHI_LOAD_LOAD ||
+        p->depth.depthLoad != RHI_LOAD_LOAD || p->depth.stencilLoad == RHI_LOAD_CLEAR ||
         r->passSerial + 1u != s_rp.l11Serial) {
         /* a clear taken as the load, a readable depth, the MSAA twin: the
            pass as today, its depth back to its writable state */
@@ -703,6 +703,11 @@ void rd__tail_depth_ro_pass(Replay *r, uint32_t did, RhiRenderPassDesc *p)
         l11Count(&s_td.l11RoRefused, &s_blk.l11RoRefused);
         return;
     }
+    /* a stencil nothing reads (not live: rd_shadow.c rd__stencil_ops gives
+       it DONT_CARE wherever rd__stencil_cut_forced does not hold, the
+       desktop's and the PowerVR class's) is loaded: a DONT_CARE load is a
+       write (rhi.h readOnlyDepth), as rd_fog_ro.c loads both aspects */
+    p->depth.stencilLoad = RHI_LOAD_LOAD;
     p->depth.readOnlyDepth = true;
     p->depth.store = RHI_STORE_DONT_CARE; /* the backend's NONE: nothing written */
     p->depth.stencilStore = RHI_STORE_DONT_CARE;

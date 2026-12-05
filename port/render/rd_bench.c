@@ -65,7 +65,6 @@
 #include "rd_shadow_rects.h" /* the count and composites over rectangles (RD_BENCH_S_SHADOW_RECTS) */
 #include "rd_date_area.h"    /* the DATE snapshot's pass over its area (RD_BENCH_S_DATE_AREA) */
 #include "rd_shadow_cells.h" /* the composites over their live cells (RD_BENCH_S_SHADOW_CELLS_*) */
-#include "rd_glow_cells.h"   /* the glow's paste over its live cells (RD_BENCH_S_GLOW_CELLS_*) */
 #include "rd_glow_cleanup.h" /* the glow's clean-up skipped (RD_BENCH_S_GLOW_CLEANUP_*) */
 #include "rd_sheet_half.h"   /* lists 4-6's sheets at reduced size (RD_BENCH_S_SHEET_HALF) */
 #include "rd_menu_lean.h"
@@ -708,9 +707,6 @@ static void switchesRestore(void)
         rd__shadow_cells_force(-1); /* rd_shadow_cells.c */
         rd__shadow_cells_grid(0, 0);
     }
-    if (s_sw.set[RD_BENCH_S_GLOW_CELLS_ON] || s_sw.set[RD_BENCH_S_GLOW_CELLS_OFF]) {
-        rd__glow_cells_force(-1); /* rd_glow_cells.c */
-    }
     if (s_sw.set[RD_BENCH_S_GLOW_CLEANUP_ON] || s_sw.set[RD_BENCH_S_GLOW_CLEANUP_OFF]) {
         rd__glow_cleanup_force(-1); /* rd_glow_cleanup.c */
     }
@@ -1230,12 +1226,6 @@ static void switchSetHere(int sw)
     case RD_BENCH_S_SHADOW_CELLS_16X8:
         rd__shadow_cells_force(1);
         rd__shadow_cells_grid(16, 8);
-        break;
-    case RD_BENCH_S_GLOW_CELLS_ON:
-        rd__glow_cells_force(1); /* over the live cells, past the self-test */
-        break;
-    case RD_BENCH_S_GLOW_CELLS_OFF:
-        rd__glow_cells_force(0); /* the paste's inside whole */
         break;
     case RD_BENCH_S_GLOW_CLEANUP_ON:
         rd__glow_cleanup_force(1); /* the clean-up left out, past the self-test */
@@ -2750,21 +2740,11 @@ int rd_bench_candidates(const RdBenchFrame *b, RdBenchVariant *out, int max)
              "the shadow composites over their live cells at a 16x8 grid a rectangle: on",
              RD_BENCH_S_SHADOW_CELLS_16X8, 0);
     }
-    /* the glow's paste over its live cells and the glow's clean-up skipped
-     * in a lamps picture (rd_glow_cells.c, rd_glow_cleanup.c), where the
-     * frame has the paste: each on and off; exact (each self-test proves
-     * the bytes); each row counts the pastes or sprites it turned, so a row
+    /* the glow's clean-up skipped in a lamps picture (rd_glow_cleanup.c),
+     * where the frame has the paste: on and off; exact (its self-test
+     * proves the bytes); each row counts the sprites it turned, so a row
      * that changed nothing (not a lamps picture, or the row the run's own
      * state) is flagged */
-    if (HAS(RD_BENCH_C_PASTE) && rd__glow_cells_offer()) {
-        cand(out, max, &n,
-             "the glow's paste's inside over its live cells (a 96x48 grid, the cells no tap of "
-             "whose pixels reaches a WORK3 texel other than 0 and that hold no lamp collapsed): "
-             "on",
-             RD_BENCH_S_GLOW_CELLS_ON, 1);
-        cand(out, max, &n, "the glow's paste's inside over its live cells: off (drawn whole)",
-             RD_BENCH_S_GLOW_CELLS_OFF, 1);
-    }
     if (HAS(RD_BENCH_C_PASTE) && g_rd.hasDevice) {
         cand(out, max, &n,
              "the glow's clean-up (two sprites of SCENE's alpha alone) left out in a lamps "
@@ -3679,8 +3659,6 @@ static unsigned swFamily(int sw)
     case RD_BENCH_S_FX_PLAIN:
     case RD_BENCH_S_FX_BLEND:
     case RD_BENCH_S_FX_BOX:
-    case RD_BENCH_S_GLOW_CELLS_ON: /* the paste over its live cells */
-    case RD_BENCH_S_GLOW_CELLS_OFF:
     case RD_BENCH_S_GLOW_CLEANUP_ON: /* the clean-up skipped in a lamps picture */
     case RD_BENCH_S_GLOW_CLEANUP_OFF:
         return ICO_BENCH_FAM_GLOW | ICO_BENCH_FAM_EFFECTS;
@@ -3818,9 +3796,8 @@ void rd_bench_variant_marks(RdBenchVariant *v)
                   (v->sw >= RD_BENCH_S_FOLD_ON && v->sw <= RD_BENCH_S_FOLD_UINT) || /* fold */
                   v->sw == RD_BENCH_S_FOG_RO_NARROW || /* rd_fog_ro.c */
                   v->sw == RD_BENCH_S_FOG_RO_WIDE ||
-                  (v->sw >= RD_BENCH_S_GLOW_CELLS_ON &&
-                   v->sw <= RD_BENCH_S_GLOW_CLEANUP_OFF) || /* rd_glow_cells.c, rd_glow_cleanup.c */
-                  v->sw == RD_BENCH_S_SHEET_ADD_ON ||
+                  v->sw == RD_BENCH_S_GLOW_CLEANUP_ON || /* rd_glow_cleanup.c */
+                  v->sw == RD_BENCH_S_GLOW_CLEANUP_OFF || v->sw == RD_BENCH_S_SHEET_ADD_ON ||
                   v->sw == RD_BENCH_S_SHEET_ADD_OFF ||
                   v->sw == RD_BENCH_S_DATE_SKIP); /* the snapshots it left out (rd_date_cut.c) */
     v->pin = (uint8_t)(v->sw != RD_BENCH_S_FAKE && rd_bench_pins(v->classes, v->lists));

@@ -142,7 +142,7 @@ static const char *const s_vsNames[RD_VS_COUNT] = {
     "vu_tri_planes_pre_vs", "vu_particle_pre_vs", "vu_tri_rule_zero_pre_vs", "plain_corner_vs",
     "vu_native_prelit_vs", "vu_native_prelit_marks_vs", "vu_native_lit_vs",
     "vu_native_lit_marks_vs", "vu_native_skin_vs", "vu_native_grid_vs", "snap_tile_quad_vs",
-    "shadow_cells_vs", "glow_cells_vs"};
+    "shadow_cells_vs"};
 
 const char *rd__vs_name(uint8_t vs)
 {
