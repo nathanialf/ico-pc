@@ -2188,6 +2188,14 @@ default, is tested by `vu1`, `rd_native` (`checkStripCamera`), `rd_region_stats`
   drawn lean over the list; `_sabotage`: refused (failed at texel), none lean, the same bytes
   ([RENDER_PERF_2.md](RENDER_PERF_2.md#the-pastes-and-the-motion-blurs-lean-entries)). No device:
   SKIP.
+- `rd_aura_lean_test.c` (`rd_aura_lean`, CPU): `fx_aura_lean_ps`'s float steps against the
+  integers of `fx_straight_aura_ps` over every value (the GS bilinear's step, MODULATE with TCC by
+  any RGBAQ, the As blend with COLCLAMP, PABE and FBA), `ICO_RD_AURA_LEAN`'s words, the slot, the
+  module in the shader table. `rd_aura_lean_ab.cmake` (`rd_aura_lean_ab`): `fx-vu-3086` at the
+  Pixel 4 XL's setting without the local read, `ICO_RD_AURA_LEAN=0`, `1` and `sabotage`: the same
+  passes, draws and insides seen, every target byte for byte, every inside lean with `1`, none and
+  the self-test refused (failed at texel) under sabotage
+  ([RENDER_PERF_3.md](RENDER_PERF_3.md#the-auras-paste-in-floats)). No device: SKIP.
 - `rd_mblur_axis_test.c` (`rd_mblur_axis`, CPU): `ICO_RD_MBLUR_AXIS`'s words, every reason's words,
   the slot's name; the table's values against `fx_mblur_ps`'s statements in C floats at every texel
   of the Pixel 4 XL's play (3.75 x 3.214 with and without Full pixel's crop), its title (5.9375 x
