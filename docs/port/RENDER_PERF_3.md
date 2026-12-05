@@ -50,6 +50,27 @@ By the phone's known cost drivers:
 - **Draws that change no pixel**: none found. Every draw of list 8 writes texels (the one with a
   single fragment shaded, vu_early_lean_b_ps, passes the early test on 1 308 samples).
 
+On this picture the aura paste unit (`rd_aura_paste`) is on but draws the paste whole: its
+`--stats` line says "0 split ..., 1 drawn whole (its source not proven alpha 0)", since the object
+leaves alpha in rows all over AURA_WORK.
+
+**A second stage 40 picture, no aura object drawn** (the opening run's deja vu capture at frame
+11507; 81 draws, 19 passes, 2 copies). AURA_WORK holds only its clear, so the clear skip takes its
+pass and WORK0 is drawn by fx_const_ps (45 696 shaded, alpha only); FEED128's paste (fx_paste_ps
+26 112), the rows 112-127 clear (fx_plain_ps 3 264), ROWBOX (fx_aura_rows16_ps 293 760) and the
+sum (fx_aura_sum_ps 22 848) are as above. The paste's source is now proven alpha 0 outside an
+11-row band, so `rd_aura_paste` splits it: "1 split (1429 rows as the alpha alone, 11 band
+rows)". The band is copied out of SCENE (3042x11), and the aura's SCENE pass loads and stores
+SCENE with three draws: fx_sprite_ps 33 462 (the band through its copy), fx_const_ps 3 042 and
+fx_const_straight_ps 4 343 976 (alpha only, colour write mask alpha). The crack fill's swap pass
+before it is crack_straight_22_ps 4 353 624. The aura lean below takes 0 of 0 here: no paste
+reaches fx_straight_aura_ps. The phone takes the split through the band because its profile's
+tile class sets `RdProfile.auraBand`; lavapipe needs `ICO_RD_AURA_PASTE=band` as well as
+`ICO_VK_FAKE_NO_DST=1` to take the same path (without it lavapipe draws the paste whole, "no local
+read and no band's snapshot here"). On this picture the full-size cost in list 8 is
+fx_const_straight_ps's alpha-only fill: no texel read, no integer arithmetic. No load or store
+that nothing reads, and no draw that changes no pixel, was found here either.
+
 ## The aura's paste in floats
 
 `port/render/rd_aura_lean.c` (`rd_aura_lean.h`), `port/shaders/post_lean.hlsl`
