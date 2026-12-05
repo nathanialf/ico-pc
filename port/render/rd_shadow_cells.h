@@ -35,7 +35,8 @@
  * Where.  A boxed composite on DATE's snapshot path (rd_snap_tile.c
  * rd__snap_tile_prepare notes it where the snap tiles do not take it), its
  * run one sprite of six vertices in one pass, the shadow composites'
- * straight-line case (RD_SSTR_DATE_GT), both axes clamped, single-sampled,
+ * straight-line case (RD_SSTR_DATE_GT), single-sampled (a repeating axis's
+ * window wrapped as the sampler wraps it, a clamped one clamped),
  * the twin's module made.  On in a release candidate where its self-test
  * passed (RD_SHADOW_CELLS_DEFAULT), off in a release until ruled and after a
  * lost start (ICO_LOSS_ROW).  ICO_RD_SHADOW_CELLS=0|1|sabotage (tests only:

@@ -2490,8 +2490,12 @@ a composite is one instanced draw of a grid of cells, 32x16 over the rectangle
 buffer, one instance a cell). A cell's corners are the sprite's own vertex at those GS places: the
 position and depth as the sprite's vertex shader takes them, its one colour, the UV the sprite's
 corners' UV taken in proportion to the place. The vertex shader reads the level itself (no mask:
-the level is already bound for the composite's fragment entry): a cell's window is the bilinear
-taps of the UVs at its edges, one texel wider each side, clamped; where no texel of the window has
+the level is already bound for the composite's fragment entry, and the texture layout gives that
+slot to the vertex stage as well as the fragment stage): a cell's window is the bilinear
+taps of the UVs at its edges, one texel wider each side, clamped on a clamped axis and each texel
+wrapped as the sampler's REPEAT wraps it on a repeating one (the game's composites and the
+self-test's frame sample their level with REPEAT on both axes; a repeating window as wide as its
+axis is taken live); where no texel of the window has
 alpha above 0 the cell's six corners are put at one point and nothing of it is rasterised. A window
 wider than 48 texels on an axis is taken live unread. The fragment entry, blend, DATE read and the
 rectangle's scissor are the composite's own; there is no scissor per cell and no stencil.
@@ -2521,16 +2525,22 @@ self-test must refuse.
 
 Where it is taken: a boxed composite on the snapshot path that the snap tiles do not take, its run
 one sprite of six vertices (an axis-aligned box with a UV per corner, one Z and colour) in one
-pass, the composites' straight-line case (DATE GREATER), both axes clamped, single-sampled, with
+pass, the composites' straight-line case (DATE GREATER), either wrap, single-sampled, with
 dual-source blending, the twin's module and pipeline made. The twins of the composites' keys are in
-the start-up set where it is asked. Everything else is drawn as before, each reason logged once.
+the start-up set where it is asked. Everything else is drawn as before, each reason logged once
+with its first case: not six staged sprite vertices, the two-pass fallback, the MSAA epoch, not the
+composites' case (the DrawCB's words said), not one box with a UV per corner, the twin's pipeline
+not made, or a noted composite whose command opened no run of its own. A run stays open past the
+next composite's note (two composites sharing one DATE set-up), so every noted composite is kept
+until its run is met.
 
 How it is switched: on in release candidates (`RD_SHADOW_CELLS_DEFAULT`, `ICO_RC_TOOLS`) behind the
 self-test, off in a release until the owner rules, off after a lost start (the loss ladder); no
 config key; `ICO_RD_SHADOW_CELLS=0|1|sabotage` for tests. The rc bench prices it in the shadows
 family ([ANDROID_DIAGNOSTICS_BENCH.md](ANDROID_DIAGNOSTICS_BENCH.md#the-shadow-composites-over-their-live-cells)):
-on past the self-test, off, and on at a 16x8 grid, each counting the composites it turned so a row
-that changed nothing is flagged.
+on, off, and on at a 16x8 grid, each forced whatever the self-test's verdict (a row is a
+measurement; its picture check is the safety) and each counting the composites of the form it
+drew its way, so only a row that met no composite of the form is flagged.
 
 The lines:
 
@@ -2540,7 +2550,9 @@ shadow cells: on (self-test passed, exact on this device: SCENE the same bytes o
 shadow cells: on (self-test passed, not exact (on in a release candidate): D bytes differ over N texels, the largest by 1 level, the first pixel X Y; none outside the live cells; ...)
 shadow cells: off for the run (self-test failed: D bytes differ, the largest by L levels (more than 1), the first pixel X Y)
 shadow cells: C composites over their cells (R draws, M cells issued: cells issued, not collapsed, the vertex shader's verdict is not read back here; the start-up self-test counts the collapsed ones), K drawn as before   (10 s)
-<dump>: stats: shadow cells on: C composites over cells (R draws, M cells), K as before (off a, test b, form c, pipe d)   (rd_replay_tool --stats)
+shadow cells: off for the run (self-test not run: no composite was drawn over its cells: N <reason> (<its first case>), ...)
+shadow cells: a composite drawn as before: <reason> (<its first case>; command C, frame F; reported once for this reason)
+<dump>: stats: shadow cells on: C composites over cells (R draws, M cells), K as before: N <reason> (<its first case>), ...   (rd_replay_tool --stats)
 ```
 
 Tests: `rd_shadow_cells`, `rd_shadow_cells_selftest`, `rd_shadow_cells_sabotage`,
