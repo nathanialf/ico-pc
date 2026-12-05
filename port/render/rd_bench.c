@@ -85,6 +85,7 @@
 #include "rd_cost_split.h"  /* list 3's, list 0's and the glow's cost split */
 #include "rd_floor.h"       /* the floor's account of a picture */
 #include "rd_adreno_rows.h" /* the adreno rows: one mechanism of a tiler each */
+#include "rd_reduce_rows.h" /* the reduction rows */
 #include "rd_aa0_pairs.h"   /* the softening's AA0 by bilinear pairs */
 #include "rd_aa0_quads.h"   /* and by bilinear quads */
 #include "rd_aa0_fixed.h"   /* and at fixed taps */
@@ -715,6 +716,11 @@ static void switchesRestore(void)
             rd__adreno_force(-1); /* the adreno row off, the constant form put back */
         }
     }
+    for (int sw = RD_BENCH_S_RDR0; sw <= RD_BENCH_S_RDR_LAST; sw++) {
+        if (s_sw.set[sw]) {
+            rd__reduce_rows_force(-1); /* the reduction's draw by today's entry */
+        }
+    }
     for (int sw = AC_FIRST; sw <= AC_LAST; sw++) {
         if (s_sw.set[sw]) {
             rd__aura_cost_force(RD_AC_NONE); /* the aura's split's mode off */
@@ -792,6 +798,10 @@ static void switchSetHere(int sw)
     }
     if (sw >= RD_BENCH_S_ADR0 && sw <= RD_BENCH_S_ADR_LAST) {
         rd__adreno_force(sw - RD_BENCH_S_ADR0); /* rd_adreno_rows.h: RD_ADR_* */
+        return;
+    }
+    if (sw >= RD_BENCH_S_RDR0 && sw <= RD_BENCH_S_RDR_LAST) {
+        rd__reduce_rows_force(sw - RD_BENCH_S_RDR0); /* rd_reduce_rows.h: RD_RDR_* */
         return;
     }
     switch (sw) {
@@ -1986,6 +1996,15 @@ int rd_bench_candidates(const RdBenchFrame *b, RdBenchVariant *out, int max)
                                      : "the crack fill's snapshot by the swap: no copy of SCENE, "
                                        "no load, every texel written",
                  RD_BENCH_S_CRACK_SWAP, 1);
+        }
+    }
+    /* the reduction's per-pixel work split (rd_reduce_rows.h): its draw by
+     * the plain copy, in its state, by Load, with the tint and fold in float,
+     * and without the fold's steps; each replaces the reduction's draw alone */
+    if (HAS(RD_BENCH_C_REDUCTION) && rd__reduce_rows_offer()) {
+        for (int k = 0; k < RD_RDR_ROWS && k <= RD_BENCH_S_RDR_LAST - RD_BENCH_S_RDR0; k++) {
+            cand(out, max, &n, rd__reduce_rows_name(k), RD_BENCH_S_RDR0 + k,
+                 rd__reduce_rows_exact(k) ? 1 : 0);
         }
     }
     /* the reduction above 1x by its own entry the other way, where its

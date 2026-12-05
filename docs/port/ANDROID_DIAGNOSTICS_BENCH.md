@@ -650,6 +650,38 @@ draws: its source read four times (the source 3040x1440, FIX 36)`, and its insid
 motion blur's inside drawn alone, 4 edge rects beside it left out (their texels not written)`.
 
 Test: `rd_adreno_ab` ([TESTING_PROGRAMS_2.md](TESTING_PROGRAMS_2.md#portrendertest)).
+## The reduction's per-pixel work
+
+On the Pixel 4 XL the reduction's sprite (SCENE into DISPLAY at one texel a pixel, 4.38 M pixels
+at 3042x1440) cost 4.1 to 4.7 ms where the present's plain copy over the same pixels cost 0.7 ms,
+and when the present fold took the reduction's place the cost moved into the present with the
+per-pixel work. Five rows in the effects family split that work by suspect
+(port/render/rd_reduce_rows.c, port/shaders/reduce_rows.hlsl). Each replaces only the reduction's
+draw, where it is read by nearest at one texel a pixel and drawn by its straight-line entry on a
+device with dual-source blending; everything else in the picture is the baseline's.
+
+| Row | The reduction's draw by | Prices |
+|---|---|---|
+| the present's plain copy | one sample at the interpolated uv, no tint, no fold, no blend, every channel written | the floor |
+| the plain copy in the reduction's pipeline state | the same body with its blend, dual source and write mask | the state |
+| the plain copy by Load | the texel read by Load at the pixel plus the whole offset | the dependent read |
+| the tint and fold in float | the texel by Load, the fades fold's steps and the tint in float alone | the candidate (exact: the bench checks its picture) |
+| the fades draw by sprite_straight_tex_ps | today's entry with the fold's steps left out, the tint alone in integers | the fold's steps |
+
+The first three and the last change the picture (priced). The rows are offered where the frame
+has the reduction and the straight-line entries' self-test passed. Each row logs once whether it
+took the draw: `reduction rows: <row>: the reduction's draw by reduce_row_float_ps (replay N;
+reported once a row)`, or `... kept today's entry: <why> ...` (a key without dual-source
+blending, a DrawCB of neither straight-line case, a fades row on a draw without the fold, the
+module or pipeline not made).
+
+The float form's arithmetic (port/shaders/reduce_float.hlsli): a step of the fades fold is
+`cd + floor((A - cd k) / 128)` with `A = cs k + r` (r 0 or 64), the tint `min(floor(t c / 128),
+255)`. Every product is below 2^24 (texels and colours at most 255, k at most 0x80 by the fold's
+gate), and division by 128 is exact in binary floating point, so the float results are the
+integer ones. A step applies by a factor of 0 or 1 from `step()` on the count and on the bars'
+rows, so the body has no loop and no branch.
+
 ## Frame files: every build timed on the same frames
 A kept frame is a different picture from run to run (the play frame's number, the scene's
 moment), so a baseline change between two runs mixes the build with the picture, and a frame

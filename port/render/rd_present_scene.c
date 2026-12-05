@@ -367,7 +367,8 @@ static struct {
     int env;                /* ICO_RD_REDUCE_NEAREST: -2 unread, -1 unset, 0 or 1 */
     bool on;                /* the window: the reduction's sprite read by nearest */
     bool saidNear, saidLin; /* each answer logged once */
-} s_rn = {-2, false, false, false};
+    int32_t dx, dy;         /* the window's whole offset, DISPLAY texel to SCENE texel */
+} s_rn = {-2, false, false, false, 0, 0};
 
 bool rd__reduce_nearest_on(void)
 {
@@ -393,6 +394,8 @@ void rd__reduce_nearest_begin(const RdStateBlock *st, const RdScreenVtx v[2], bo
     const bool one = rd__reduce_one_texel(v, st->gsW, st->gsH, d, sc, &dx, &dy);
     const bool sw = rd__reduce_nearest_on();
     s_rn.on = one && gs && sw;
+    s_rn.dx = dx;
+    s_rn.dy = dy;
     if (s_rn.on && !s_rn.saidNear) {
         s_rn.saidNear = true;
         rd__log("reduction: one texel a pixel: read by nearest (SCENE %ux%u at %.4gx%.4g into "
@@ -416,6 +419,13 @@ void rd__reduce_nearest_begin(const RdStateBlock *st, const RdScreenVtx v[2], bo
 void rd__reduce_nearest_end(void)
 {
     s_rn.on = false;
+}
+
+bool rd__reduce_nearest_window(int32_t *dx, int32_t *dy)
+{
+    *dx = s_rn.dx;
+    *dy = s_rn.dy;
+    return s_rn.on;
 }
 
 /* rd_replay.c texSampler: the window's sprite sampled NEAREST both ways */

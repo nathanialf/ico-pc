@@ -26,6 +26,7 @@
 #include "rd_nodiscard.h"      /* RD_NODUAL_ON */
 #include "rd_onepass.h"        /* RD_NODUAL_ONEPASS */
 #include "rd_onepass_screen.h" /* rd__ops_lean_pipe */
+#include "rd_reduce_rows.h"    /* rd__reduce_rows_turn: the rc bench's reduction rows */
 #include "rd_replay.h"
 #include "rd_soft_fold.h" /* rd__soft_fold_key: the reference's key */
 #include "rd_soft_hw.h"   /* rd__soft_hw_run_holds: a run's commands */
@@ -527,8 +528,8 @@ RhiPipeline rd__sstr_turn(RhiPipeline p, const RdPipeKeyInt *k, int turn)
         why = RD_SSTR_WHY_TEST;
     }
     RhiPipeline tp = {0};
+    RdPipeKeyInt t = *k;
     if (why == RD_SSTR_WHY_NONE) {
-        RdPipeKeyInt t = *k;
         t.fs = (uint8_t)rd__sstr_fs(c);
         if (c == RD_SSTR_DATE_GT) {
             rd__snap_tile_comp_turn(&t); /* over the live tiles: its early twin (rd_snap_tile.c) */
@@ -541,7 +542,7 @@ RhiPipeline rd__sstr_turn(RhiPipeline p, const RdPipeKeyInt *k, int turn)
         return p;
     }
     taken(g, c, hits);
-    return tp;
+    return rd__reduce_rows_turn(tp, k, &t, c); /* the rc bench's reduction rows */
 }
 
 /* the fold's and the present's draws: the entry's pipeline for case c of

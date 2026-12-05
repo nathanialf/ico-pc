@@ -111,6 +111,7 @@
 #include "rd_glow_straight.h"
 #include "rd_aa0_rows.h"
 #include "rd_adreno_rows.h"
+#include "rd_reduce_rows.h"
 #include "rd_aura_rows.h"
 #include "rd_menu_lean.h"
 #include "rd_post_lean.h"
@@ -2078,6 +2079,7 @@ void rd__lamps_shutdown(void)
     msFree();                      /* the 4-sample pair (LOWRESMS) */
     /* the rc bench's probe draws' modules (rd_adreno_rows.c) */
     rd__adreno_shutdown();
+    rd__reduce_rows_shutdown(); /* the rc bench's reduction rows' modules (rd_reduce_rows.c) */
 }
 
 /* WORK2's own depth (w2) from SCENE's (sc): a depth-only pass of WORK2's

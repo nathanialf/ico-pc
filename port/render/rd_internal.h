@@ -1854,18 +1854,8 @@ typedef enum RdFsId {
        the lean entries' from + 18: vu_early_lean_s_ps .. _b_fba_ps */
     RD_FS_VU_EARLY,
     RD_FS_VU_EARLY_LAST = RD_FS_VU_EARLY + 23,
-    /* the rc bench's probes in the motion blur's pass (rd_adreno_rows.h) */
-    RD_FS_ADR_MB_D1,     /* adreno_mb_d1_ps */
-    RD_FS_ADR_MB_D4,     /* adreno_mb_d4_ps */
-    RD_FS_ADR_MB_S1,     /* adreno_mb_s1_ps */
-    RD_FS_ADR_MB_D1S1,   /* adreno_mb_d1s1_ps */
-    RD_FS_ADR_MB_FULL,   /* adreno_mb_full_ps */
-    RD_FS_ADR_MB_NOLERP, /* adreno_mb_nolerp_ps */
-    /* snap_tile_comp_ps (rd_snap_tile.h) */
-    RD_FS_SNAP_TILE_COMP,
-    RD_FS_AURA_ALPHA,   /* fx_aura_alpha_ps (rd_aura_alpha.h) */
-    RD_FS_AURA_LERP,    /* fx_aura_lerp_ps (rd_aura_lerp.h) */
-    RD_FS_FRAME_NOLOAD, /* fx_frame_noload_ps (rd_aura_cost.h) */
+
+#include "rd_fs_slots_tail.inc" /* the enum's last slots */
     RD_FS_SLOTS
 } RdFsId;
 

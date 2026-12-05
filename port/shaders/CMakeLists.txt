@@ -755,6 +755,15 @@ foreach(_a0c 8 13)
     ico_add_shader(aa0_col${_a0c}_ps aa0_rows.hlsl aa0_col_ps fragment
                    DEFINES ICO_AA0_COL_WY=${_a0c} ICO_NO_DUAL=1 SUFFIX _nodual)
 endforeach()
+# the rc bench's reduction rows (reduce_rows.hlsl, port/render/rd_reduce_rows.c, made at their
+# first use): the reduction's sprite by the plain copy, in its state, by Load, and with the tint and
+# the fades fold in float (reduce_float.hlsli)
+ico_add_shader(reduce_row_copy_ps reduce_rows.hlsl reduce_row_copy_ps fragment DEFINES RR_ENTRY=1)
+ico_add_shader(reduce_row_copy_dual_ps reduce_rows.hlsl reduce_row_copy_dual_ps fragment
+               DEFINES RR_ENTRY=2)
+ico_add_shader(reduce_row_load_ps reduce_rows.hlsl reduce_row_load_ps fragment DEFINES RR_ENTRY=3)
+ico_add_shader(reduce_row_float_ps reduce_rows.hlsl reduce_row_float_ps fragment
+               DEFINES RR_ENTRY=4)
 # the rc bench's probe draws (adreno_probe.hlsl: one block each, no loop, branch or discard): a
 # full-target draw behind fx_rect_vs with a constant colour, one point load or one bilinear sample,
 # for the bench's adreno rows (port/render/rd_adreno_rows.c, made at their first use)

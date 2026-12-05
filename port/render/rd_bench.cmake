@@ -55,6 +55,10 @@ target_sources(ico_render PRIVATE rd_floor.c)
 # (rd_adreno_rows.h), called by rd_bench.c, rd_replay.c and rd_fx_plan.c (one test each outside
 # the bench)
 target_sources(ico_render PRIVATE rd_adreno_rows.c)
+# rd_reduce_rows.c: the rc bench's reduction rows, the reduction's draw by other bodies
+# (rd_reduce_rows.h), called by rd_bench.c, rd_pixel_plan.c and rd_sprite_straight.c (one test
+# each outside the bench)
+target_sources(ico_render PRIVATE rd_reduce_rows.c)
 # rd_nodual_bench.c: the bench's rows without dual-source blending
 # (rd_nodual_bench.h), called by rd_bench.c alone
 target_sources(ico_render PRIVATE rd_nodual_bench.c)

@@ -122,6 +122,7 @@
 #include "rd_glow_straight.h"
 #include "rd_aa0_rows.h"
 #include "rd_adreno_rows.h"
+#include "rd_reduce_rows.h"
 #include "rd_aura_rows.h"
 #include "rd_vu_pm.h"
 #include "rd_vu_early.h" /* their early twins: names, faults */
@@ -1518,6 +1519,9 @@ static void keyFsName(const RdPipeKeyInt *k, char *out, size_t size)
     }
     if (rd__adreno_fs_name(k->fs)) {
         f = rd__adreno_fs_name(k->fs); /* rd_adreno_rows.c: the bench's probe draws */
+    }
+    if (rd__reduce_rows_fs_name(k->fs)) {
+        f = rd__reduce_rows_fs_name(k->fs); /* rd_reduce_rows.c: the bench's rows */
     }
     if (rd__aura_rows_fs_name(k->fs)) {
         f = rd__aura_rows_fs_name(k->fs); /* rd_aura_rows.c */

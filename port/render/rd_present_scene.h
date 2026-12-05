@@ -121,12 +121,16 @@ bool rd__present_scene_axis(int32_t pa, int32_t pb, double ua, double ub, int32_
  *                      XL's Adreno 640 gave it 1/256 (rd_present_fold_test.c).
  *                      The open border's strips (one U a strip) keep LINEAR
  * rd__reduce_nearest_on  the switch: ICO_RD_REDUCE_NEAREST=0 keeps LINEAR
- *                      (tests only, no config key); on otherwise */
+ *                      (tests only, no config key); on otherwise
+ * rd__reduce_nearest_window  inside the window: whether the sprite is read by
+ *                      nearest at one texel a pixel, and its whole offset
+ *                      (rd_reduce_rows.c, the reduction's DrawCB) */
 bool rd__reduce_one_texel(const RdScreenVtx v[2], uint32_t gsW, uint32_t gsH, const RdTargetRec *d,
                           const RdTargetRec *sc, int32_t *dx, int32_t *dy);
 bool rd__reduce_nearest_on(void);
 void rd__reduce_nearest_begin(const RdStateBlock *st, const RdScreenVtx v[2], bool gs);
 void rd__reduce_nearest_end(void);
+bool rd__reduce_nearest_window(int32_t *dx, int32_t *dy);
 void rd__reduce_nearest_filter(int *mag, int *min);
 
 /* The verdict of a replay's frame on an owed DISPLAY (rd__present_scene_begin):

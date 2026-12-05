@@ -489,6 +489,10 @@ enum {
        4-6; priced (a crack takes its neighbour as the frame ends) */
     RD_BENCH_S_CRACK_END_ON,
     RD_BENCH_S_CRACK_END_OFF,
+    /* the reduction rows (rd_reduce_rows.h): the reduction's draw by another
+       body, row k (RD_RDR_*) is RD_BENCH_S_RDR0 + k; the effects family */
+    RD_BENCH_S_RDR0,
+    RD_BENCH_S_RDR_LAST = RD_BENCH_S_RDR0 + 4,
     RD_BENCH_S_COUNT
 };
 
