@@ -995,10 +995,10 @@ rd_shadow_box 0.05
 rd_shadow_box_ab 516.79  # estimate: 165.27 x 3.13, the growth of this suite's rd_replay_tool tests measured in CI run 46977865974 (2026-12-02, baf676dc3) (not reached there)
 rd_shadow_box_ab_gl 45.56  # estimate: 14.57 x 3.13, the growth of this suite's rd_replay_tool tests measured in CI run 46977865974 (2026-12-02, baf676dc3) (not reached there)
 rd_shadow_cells 3.00  # estimate: CUTS31, never run in CI: 0.86 s on the build host without sanitizers (20000 grids' edges, 1200 random levels' cells)
-rd_shadow_cells_ab 304.58  # estimate: CUTS31, never run: rd_shadow_rects_ab's (the same fixtures, one setting, --repeat 2, png_level_diff on a differing target)
-rd_shadow_cells_ab_sabotage 304.58  # estimate: CUTS31, never run: rd_shadow_rects_ab_sabotage's
-rd_shadow_cells_sabotage 5.92  # estimate: CUTS31, never run: rd_shadow_rects_sabotage's (the renderer started, one self-test of three replays)
-rd_shadow_cells_selftest 11.84  # estimate: CUTS31, never run: rd_shadow_rects_selftest's
+rd_shadow_cells_ab 104.45  # CUTS31C: 104.45 s locally on lavapipe at load 9 (one fixture, lists/shadow_cells.txt, 1920x1440, --game-selftests, --repeat 2)
+rd_shadow_cells_ab_sabotage 86.10  # CUTS31C: 86.10 s locally on lavapipe at load 9 (rd_shadow_cells_ab's run, the sabotage arm)
+rd_shadow_cells_sabotage 1.56  # CUTS31C: 1.56 s locally on lavapipe
+rd_shadow_cells_selftest 1.56  # CUTS31C: 1.56 s locally on lavapipe (the renderer started, the self-test of four replays)
 rd_shadow_clip_ab 237.47  # estimate: 99.16 x 2.39, the growth of this suite's rd_replay_tool tests measured in CI run 46977865974 (2026-12-02, baf676dc3) (not reached there)
 rd_shadow_clip_sabotage 118.74  # estimate: 49.58 x 2.39, the growth of this suite's rd_replay_tool tests measured in CI run 46977865974 (2026-12-02, baf676dc3) (not reached there)
 rd_shadow_count_check 21.82  # estimate: 9.11 x 2.39, the growth of this suite's rd_replay_tool tests measured in CI run 46977865974 (2026-12-02, baf676dc3) (not reached there)

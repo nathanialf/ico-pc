@@ -24,7 +24,12 @@ file(MAKE_DIRECTORY "${OUT}")
 rd_fixture_list("${LIST}" names)
 # --game-selftests: the start-up self-test decides the cells as in play (without it the unit
 # stays held and no composite is drawn over its cells)
-set(args --enhanced --resolution 3040x1440 --full-height --present 3040x1440 --game-selftests)
+# the Pixel 4 XL's 1440 rows (the scene's scale above 3: the levels at the PS2's size, which the
+# cells take; at half that height the levels are drawn at the scene's scale and none is noted)
+# over 1920 columns, not its 3040: the start-up self-tests run in both arms, and at 3040x1440 the
+# test took 98 to 169 s on lavapipe (the 120 s budget)
+set(args --enhanced --resolution 1920x1440 --full-height --present 1920x1440 --game-selftests
+    --repeat 2)
 set(env ICO_VK_FAKE_LIMITS=moltenvk ICO_VK_FAKE_NO_DST=1 ICO_RD_DATE_PATH=snapshot)
 set(drawsRe "stats: ([0-9]+) draws, ([0-9]+) passes")
 set(scRe "stats: shadow cells (on|off): ([0-9]+) composites over cells \\(([0-9]+) draws, ([0-9]+) cells\\)")
