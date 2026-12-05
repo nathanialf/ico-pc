@@ -4123,11 +4123,75 @@ static void testFillParts(void)
     }
 }
 
+/* The back-off held only while it brings the steps in on time
+   (pace_policy.c pace_step_est_note, PACE_STEP_END_MISS): its own steps
+   missed by the pictures over the floor three times within
+   PACE_STEP_MISS_WINDOW steps end it, the counted misses that began it go
+   with it, and no back-off begins until the pictures' misses over the
+   floor stop for a window; then one may begin again */
+static void testStepBackoffOwnMisses(void)
+{
+    const uint64_t step = 5 * MS;
+    PaceStepEst e;
+
+    memset(&e, 0, sizeof e);
+    /* three counted misses a few steps apart: the back-off */
+    for (unsigned k = 0; k < 3; k++) {
+        CHECK(pace_step_est_note(&e, step, true, 3 * MS, true) == PACE_STEP_WIDEN);
+        pace_step_est_note(&e, step, false, 0, false);
+        pace_step_est_note(&e, step, false, 0, false);
+    }
+    CHECK(e.backoffs == 1 && e.backoff != 0 && e.ownMisses == 0 && !e.missRest);
+    /* its own steps miss: the first two restart it (each judged the third
+       counted in the window) and are kept */
+    for (unsigned k = 0; k < 2; k++) {
+        CHECK(pace_step_est_note(&e, step, true, 3 * MS, true) == PACE_STEP_WIDEN);
+        CHECK(e.ownMisses == k + 1u && e.backoff != 0 && e.ev.ended == PACE_STEP_END_NONE);
+        pace_step_est_note(&e, step, false, 0, false);
+        pace_step_est_note(&e, step, false, 0, false);
+        CHECK(e.ev.judged == PACE_STEP_COUNTED && e.ev.began);
+    }
+    CHECK(e.backoffs == 3 && e.ownMisses == 2);
+    /* the third of its own within the window ends it */
+    CHECK(pace_step_est_note(&e, step, true, 3 * MS, true) == PACE_STEP_WIDEN);
+    CHECK(e.ev.ended == PACE_STEP_END_MISS && e.backoff == 0 && e.missEnds == 1);
+    CHECK(e.missRest && e.recent == 0 && e.ev.endSteps == e.backoffRun);
+    CHECK(pace_step_plan_ns(&e, true, 16683333ull) ==
+          pace_step_plan_normal_ns(&e, true, 16683333ull));
+    /* the misses go on: a third counted begins none */
+    pace_step_est_note(&e, step, false, 0, false);
+    pace_step_est_note(&e, step, false, 0, false);
+    CHECK(e.ev.judged == PACE_STEP_COUNTED && !e.ev.began && e.recent == 1u);
+    for (unsigned k = 0; k < 2; k++) {
+        pace_step_est_note(&e, step, true, 3 * MS, true);
+        pace_step_est_note(&e, step, false, 0, false);
+        pace_step_est_note(&e, step, false, 0, false);
+    }
+    CHECK(e.ev.judged == PACE_STEP_COUNTED && !e.ev.began && e.ev.refused);
+    CHECK(e.backoff == 0 && e.restRefused == 1 && e.backoffs == 3);
+    /* a window without a miss over the floor (one under it changes
+       nothing): the rest ends */
+    for (unsigned k = 0; e.steps - e.overAt < PACE_STEP_MISS_WINDOW; k++) {
+        pace_step_est_note(&e, step, k == 7u, MS, k == 7u);
+        CHECK(e.missRest && k < PACE_STEP_MISS_WINDOW);
+    }
+    pace_step_est_note(&e, step, false, 0, false);
+    CHECK(!e.missRest);
+    /* three counted misses: a back-off again, its own misses from none */
+    for (unsigned k = 0; k < 3; k++) {
+        pace_step_est_note(&e, step, true, 3 * MS, true);
+        pace_step_est_note(&e, step, false, 0, false);
+        pace_step_est_note(&e, step, false, 0, false);
+    }
+    CHECK(e.backoffs == 4 && e.backoff != 0 && e.ownMisses == 0);
+}
+
 int main(void)
 {
     PaceHist h = {0};
     testFifoFromStart();
     testStepRule();
+    testStepBackoffOwnMisses();
     testStepTrace();
     testGpuGap();
     testStepTyp();

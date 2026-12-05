@@ -265,11 +265,18 @@ static void step_judge(PaceStepEst *e, PaceStepMiss m)
     e->cnt[1] = e->cnt[0];
     e->cnt[0] = m;
     e->recent = e->recent < 3u ? e->recent + 1u : 3u;
-    if (third) {
+    if (third && e->missRest) {
+        /* a back-off ended by its own steps' misses and those misses have
+           not stopped for a window since: the whole period would not bring
+           these steps in on time either */
+        e->restRefused++;
+        e->ev.refused = true;
+    } else if (third) {
         /* the third counted within the window: the whole period, at most
            PACE_STEP_BACKOFF_STEPS steps (again from the start when backed
-           off already) */
+           off already; its own misses counted from its first start) */
         e->backoffs++;
+        e->ownMisses = e->backoff != 0 ? e->ownMisses : 0u;
         e->backoff = PACE_STEP_BACKOFF_STEPS;
         e->backoffRun = 0;
         e->judgedFrame = 0;
@@ -320,6 +327,35 @@ PaceStepAct pace_step_est_note(PaceStepEst *e, uint64_t ownNs, bool missed, uint
         e->pend[e->pending].lateNs = lateNs;
         e->pend[e->pending].picNs = e->pend[e->pending].typNs = 0;
         e->pending++;
+    }
+    /* The back-off holds only while it brings the steps in on time: a
+       back-off whose own steps miss by the pictures as often as the steps
+       that began it (the third over the floor within PACE_STEP_MISS_WINDOW
+       steps of its own) ends, and none begins again until the pictures'
+       misses over the floor stop for a window (pace_policy.h
+       PaceStepEst.missRest) */
+    if (over) {
+        e->overAt = e->steps;
+    } else if (e->missRest && e->steps - e->overAt > PACE_STEP_MISS_WINDOW) {
+        e->missRest = false;
+    }
+    if (over && e->backoff != 0 && !e->ev.began) {
+        e->ownMiss[2] = e->ownMiss[1];
+        e->ownMiss[1] = e->ownMiss[0];
+        e->ownMiss[0] = e->steps;
+        e->ownMisses++;
+        if (e->ownMisses >= 3u && e->steps - e->ownMiss[2] <= PACE_STEP_MISS_WINDOW) {
+            e->backoffRun++;
+            e->missEnds++;
+            e->missRest = true;
+            e->ev.ended = PACE_STEP_END_MISS;
+            e->ev.endSteps = e->backoffRun;
+            e->ev.endFrames = e->fitRun;
+            e->backoff = 0;
+            e->fitRun = 0;
+            e->judgedFrame = 0;
+            e->recent = 0;
+        }
     }
     if (e->backoff != 0 && !e->ev.began) {
         /* a step of the back-off: at its limit it ends */

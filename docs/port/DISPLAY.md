@@ -760,6 +760,25 @@ stage's first textures, a burst of slow pictures) is answered in proportion to i
   frame comes only because the first was held, after the hold has drained the GPU, a state the
   normal plan never reaches. The model's sustained 20 ms overload ended 27 back-offs in 30 s by such
   asks, each followed by new misses, at 1.3 % fewer pictures than before.
+- The back-off is held only while it brings the steps in on time (`PACE_STEP_END_MISS`). Its own
+  steps that miss by the pictures over the floor are counted from its first start (a restart by a
+  further third counted miss keeps them); the third within 300 steps, as often as the steps that
+  began it, ends it, and the counted misses that began it go with it. No back-off begins again
+  (`restRefused` counts the third counted misses refused) until the pictures' misses over the
+  floor stop for 300 steps (`PaceStepEst.missRest`). Why: where the closing step waits for the
+  frame's own picture (a render thread at 20 to 28 ms of reads a picture, the second cutscene's
+  hall on the Pixel 4 XL: 372 of 600 steps backed off in one 10 s block with 65 misses of the
+  pictures', stage 40's 538 with 337 missed steps) the back-off holds only the further presents,
+  so its steps go on missing and it was begun again by its own misses, 120 steps each time, at a
+  cost of 0.16 to 0.90 s of the GPU's time a block. The cell (`pace_rate_test`
+  `testPhoneBackoff`: the phone's slots, reads 24 ms +-50 %, the GPU 27.1 ms +-15/30 %, the
+  closing step 5.7 ms, the wake 0.09 ms, Frame rate 60 and Uncapped): the rule before held 1159 to
+  1629 of the 1798 steps at the whole period, 0.875 to 0.893 of the lower of the rate asked,
+  1000 / G and (2P - S) / C a frame; now 0 to 114, 0.927 to 0.940 (bar 0.9), the game's rate
+  29.96 to 29.97, more steps late (144 to 222 against 129 to 155: the misses the back-off did not
+  stop, now without its holds). Every other `pace_rate_test` cell gives the same output, and
+  `pace_loop_test` the same pictures and misses (fewer steps at the whole period where a GPU over
+  the period missed every step whatever the plan: 9 to 11 of 6000 against 5985 to 5992).
 
 Before this, every miss over the floor counted, and the back-off lasted 120 steps, doubled by
 each further one up to 480 (8 s) and halved by 300 steps without one. On the owner's phone on the
@@ -811,7 +830,8 @@ the margin, B the third in 300 steps; G the game's own; latest L ms past it; Y s
 whole period after the pictures')`. The widened ones are followed by `(B counted
 toward the back-off, C outliers at X ms against a typical Y ms)`, X being the block's slowest
 outlier picture, and the steps at the whole period by `(back-offs ended: E by the pictures between
-frames fitting, M at the limit of 120 steps)`. Each miss names what it did (each first 8, then
+frames fitting, M at the limit of 120 steps, O by their own steps' misses; R not begun after one
+so)`. Each miss names what it did (each first 8, then
 every 100th):
 `window: step rule: a miss the pictures caused under 2 ms (late by L ms, R ms of it waiting for a
 picture, P ms the presents ran past the step's start): inside the rule's margin, nothing changed;
@@ -833,7 +853,12 @@ whole period until a frame's picture between frames would have fitted the normal
 a row; ...`, and its end, `window: step rule: back-off ended after N steps: the pictures between
 frames fitted in 15 consecutive frames (half a second of 33.4 ms frames); ...` or `window: step
 rule: back-off ended at its limit of 120 steps (the pictures between frames fitted in the last K
-consecutive frames of the 15 needed); ...`.
+consecutive frames of the 15 needed); ...` or `window: step rule: back-off ended after N steps: its
+own steps missed by the pictures 3 times within 300 steps, as often as the steps that began it (the
+whole period did not bring them in on time); none begins again until the pictures' misses over 2
+ms stop for 300 steps; K ended so`, and a refused one `window: step rule: a third counted miss
+within 300 steps began no back-off: one ended by its own steps' misses and the pictures' misses
+over 2 ms have not stopped for 300 steps since; K so far`.
 
 The rule is a rate requirement ([Pacing](#pacing)): `pace_loop_test` (`testStepRule`) asserts the
 presents in 10 s for 300 game frames by the render thread's reads, at a uniform 4.5 ms step with

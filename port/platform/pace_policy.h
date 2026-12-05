@@ -1257,7 +1257,10 @@ typedef enum PaceStepCount {
 typedef enum PaceStepEnd {
     PACE_STEP_END_NONE = 0,
     PACE_STEP_END_FIT, /* the pictures between frames fitted pace_step_fit_frames frames in a row */
-    PACE_STEP_END_LIMIT /* PACE_STEP_BACKOFF_STEPS steps */
+    PACE_STEP_END_LIMIT, /* PACE_STEP_BACKOFF_STEPS steps */
+    PACE_STEP_END_MISS   /* its own steps missed by the pictures over the floor three times
+                            within PACE_STEP_MISS_WINDOW steps: the whole period did not bring
+                            them in on time */
 } PaceStepEnd;
 
 /* What the latest note (and the frame's fold after it) did, for the
@@ -1268,6 +1271,8 @@ typedef struct PaceStepEvent {
     bool byReads;      /* an outlier by a picture's own reads (miss.picNs, typNs theirs): no
                           GPU record around it over its median's 7/4 */
     bool began;        /* a back-off began: its three misses PaceStepEst.cnt, the newest [0] */
+    bool refused;      /* a third counted miss began none: a back-off ended by its own misses
+                          lately (PaceStepEst.missRest) */
     PaceStepEnd ended;
     unsigned endSteps;  /* the ended back-off's steps */
     unsigned endFrames; /* the frames in a row whose picture between frames fitted */
@@ -1298,7 +1303,16 @@ typedef struct PaceStepEst {
     unsigned readOutliers;              /* of the outliers: by a picture's reads alone */
     unsigned backoffs;                  /* back-offs begun (each a third counted miss) */
     unsigned fitEnds, limitEnds;        /* back-offs ended by the pictures fitting, at the limit */
-    uint64_t missMaxNs;                 /* the latest of them past its deadline */
+    unsigned missEnds;    /* back-offs ended by their own steps' misses (PACE_STEP_END_MISS) */
+    unsigned restRefused; /* third counted misses that began no back-off (missRest) */
+    unsigned ownMiss[3];  /* the back-off's own steps missed by the pictures over the floor: the
+                             latest three's numbers */
+    unsigned ownMisses;   /* those since the back-off first began (a restart keeps them) */
+    unsigned overAt;      /* the latest step missed by the pictures over the floor */
+    bool missRest;        /* a back-off ended by its own misses and the pictures' misses over the
+                             floor not yet stopped for PACE_STEP_MISS_WINDOW steps: a third
+                             counted miss begins none */
+    uint64_t missMaxNs;   /* the latest of them past its deadline */
     PaceStepEvent ev;
     /* the GPU's records (pace_step_est_gpu) as the idle ask plans the further
        pictures by them (PaceRtAsk.gpuTypNs, gpuLongNs): their typical time

@@ -106,8 +106,9 @@ static struct {
     /* the misses judged in the block (pace_policy.h PaceStepEvent): counted
        toward the back-off, outliers (the longest outlier picture's GPU time
        and its typical); the back-offs ended by the pictures fitting, at
-       the limit */
-    unsigned counted, outliers, fitEnds, limitEnds;
+       the limit, by their own steps' misses, and the third counted misses
+       that began none after one so */
+    unsigned counted, outliers, fitEnds, limitEnds, missEnds, refused;
     Uint64 outlierNs, outlierTypNs;
     Uint64 lateStartMaxNs, missMaxNs, stepPlanNs;
     /* the plan's parts as last noted: a step between frames, the margin's
@@ -1961,6 +1962,8 @@ void ico_render_thread_note_step(uint64_t readWaitNs, bool missed, uint64_t miss
         s_rt.fallbacks += ev->began ? 1u : 0u;
         s_rt.fitEnds += ev->ended == PACE_STEP_END_FIT ? 1u : 0u;
         s_rt.limitEnds += ev->ended == PACE_STEP_END_LIMIT ? 1u : 0u;
+        s_rt.missEnds += ev->ended == PACE_STEP_END_MISS ? 1u : 0u;
+        s_rt.refused += ev->refused ? 1u : 0u;
         if (ev->judged == PACE_STEP_OUTLIER) {
             s_rt.outliers++;
             if (ev->miss.picNs > s_rt.outlierNs) {
@@ -2032,6 +2035,7 @@ void ico_render_thread_block_line(double stepMs, double stepCpuMs, double pictur
     const unsigned fallbacks = s_rt.fallbacks;
     const unsigned counted = s_rt.counted, outliers = s_rt.outliers;
     const unsigned fitEnds = s_rt.fitEnds, limitEnds = s_rt.limitEnds;
+    const unsigned missEnds = s_rt.missEnds, refused = s_rt.refused;
     const double outlierMs = (double)s_rt.outlierNs / 1e6;
     const double outlierTypMs = (double)s_rt.outlierTypNs / 1e6;
     const unsigned backoffSteps = s_rt.backoffSteps;
@@ -2042,13 +2046,14 @@ void ico_render_thread_block_line(double stepMs, double stepCpuMs, double pictur
     RdSubmitBlock sb;
     unsigned closes;
     double closeMs, closeMaxMs;
-    char rt[1536], st[2048], cores[1600];
+    char rt[2048], st[2048], cores[1600];
     CpuPlaceHist gc, rc, sc;
 
     s_rt.held = s_rt.heldMiss = s_rt.heldOverrun = s_rt.heldBehind = 0;
     s_rt.lateStarts = s_rt.misses = s_rt.backoffSteps = s_rt.pictureMisses = 0;
     s_rt.smallMisses = s_rt.widens = s_rt.fallbacks = 0;
     s_rt.counted = s_rt.outliers = s_rt.fitEnds = s_rt.limitEnds = 0;
+    s_rt.missEnds = s_rt.refused = 0;
     s_rt.outlierNs = s_rt.outlierTypNs = 0;
     s_rt.lateStartMaxNs = s_rt.missMaxNs = 0;
     s_rt.leftOut = 0;
@@ -2198,7 +2203,7 @@ void ico_render_thread_block_line(double stepMs, double stepCpuMs, double pictur
                  "typical %.1f ms), %u the third in %u steps; %u the game's own; latest %.1f ms "
                  "past it; %u steps planned at the whole period after the pictures' (back-offs "
                  "ended: %u by the pictures between frames fitting, %u at the limit of %u "
-                 "steps))",
+                 "steps, %u by their own steps' misses; %u not begun after one so))",
                  pictureCpuMs, b.idlePercent, b.waitMaxMs, b.busyMaxMs, b.pictures,
                  s_rt.mode == FM_MODE_SYNC ? ", sync" : "", tb.interpMs, tb.walkMs, tb.submitMs,
                  tb.waitMs, tb.retired, held, heldMiss, heldOverrun, heldBehind,
@@ -2216,7 +2221,7 @@ void ico_render_thread_block_line(double stepMs, double stepCpuMs, double pictur
                  pictureMisses, smallMisses, (double)PACE_STEP_MISS_FLOOR_NS / 1e6, widens, counted,
                  outliers, outlierMs, outlierTypMs, fallbacks, PACE_STEP_MISS_WINDOW,
                  misses - pictureMisses, missMaxMs, backoffSteps, fitEnds, limitEnds,
-                 PACE_STEP_BACKOFF_STEPS);
+                 PACE_STEP_BACKOFF_STEPS, missEnds, refused);
     } else {
         snprintf(rt, sizeof(rt), "render thread: off (CPU %.1f ms a picture on the game thread)",
                  pictureCpuMs);

@@ -335,6 +335,23 @@ static void step_events(const PaceStepEst *e, uint64_t tickNs)
                         "needed); %u ended so, %u by the pictures fitting",
                         PACE_STEP_BACKOFF_STEPS, ev->endFrames, pace_step_fit_frames(tickNs),
                         e->limitEnds, e->fitEnds);
+    } else if (ev->ended == PACE_STEP_END_MISS) {
+        ico_log_limited("window: step rule back-off end",
+                        "window: step rule: back-off ended after %u steps: its own steps missed "
+                        "by the pictures 3 times within %u steps, as often as the steps that "
+                        "began it (the whole period did not bring them in on time); none begins "
+                        "again until the pictures' misses over %.0f ms stop for %u steps; %u "
+                        "ended so",
+                        ev->endSteps, PACE_STEP_MISS_WINDOW, (double)PACE_STEP_MISS_FLOOR_NS / 1e6,
+                        PACE_STEP_MISS_WINDOW, e->missEnds);
+    }
+    if (ev->refused) {
+        ico_log_limited("window: step rule back-off refused",
+                        "window: step rule: a third counted miss within %u steps began no "
+                        "back-off: one ended by its own steps' misses and the pictures' misses "
+                        "over %.0f ms have not stopped for %u steps since; %u so far",
+                        PACE_STEP_MISS_WINDOW, (double)PACE_STEP_MISS_FLOOR_NS / 1e6,
+                        PACE_STEP_MISS_WINDOW, e->restRefused);
     }
 }
 
