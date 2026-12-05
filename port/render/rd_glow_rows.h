@@ -30,7 +30,12 @@
  *          rows of its taps (rd_glow_blur.c's table as uploaded: each tap a
  *          hardware-bilinear sample at the row's centre plus its offset, so
  *          the two rows around it, with 1/64 of slack for the sampler's
- *          sub-texel steps), and the across pass keeps rows apart; a tap
+ *          sub-texel steps; where WORK0's and WORK1's heights are powers of
+ *          two every row coordinate is exact in float (the offsets are in
+ *          1/256), so no slack and the second row only where the point's
+ *          fraction is not 0: a carry of the sampler's rounding reads the
+ *          next row at weight 1 and the one after at 0), and the across
+ *          pass keeps rows apart; a tap
  *          outside WORK0's rows makes its row lit (WORK1's rows there are
  *          not the chain's);
  *   WORK3  the eye blur (no blend, over the whole of WORK3) as the
@@ -39,13 +44,18 @@
  *          light plan's form) as the reduction, from WORK3's rows, SCENE's
  *          texel rows widened by one on each side.
  * A tap past a source's edge reads its edge row under CLAMP; under REPEAT
- * the source is taken as lit whole.  Outside the bound every tap of the
+ * (fx_axis: wrapped on the period max(1, round(TEX0 height * scale)), then
+ * clamped to the source's rows; the opening's reduction reads WORK2's 1440
+ * rows under a period of 1646) the same where the window stays inside one
+ * period, else the source is taken as lit whole.  Outside the bound every tap of the
  * paste reads RGB 0, so its add is 0 and SCENE's RGB is as it was.  The
  * paste also writes SCENE's alpha (As | FBA) at every texel; under the
- * LAMPS plan SCENE's alpha after the paste is rewritten whole before any
- * read (rd_glow_light.c: PH_DONE), so the alpha left outside the area is
- * never seen.  Exact: the picture and every target after that rewrite the
- * same bytes.
+ * LAMPS plan no command reads SCENE's alpha after the paste (rd_glow_light.c's
+ * scan: PH_AFTER refuses a read before a whole rewrite) and the next frame's
+ * list 0 clears SCENE, so the alpha left outside the area is never read.
+ * Exact: the picture, every target's RGB and every other target's alpha the
+ * same bytes; SCENE's alpha at the frame's end differs outside the area
+ * (the pass dumps: list 3's alpha kept where the whole paste writes 0).
  *
  * Refused (the paste's pass whole, counted by reason): the switch off; not
  * a LAMPS picture, or WORK2's rows not known (rd__lamps_lit_rows); the
@@ -53,11 +63,13 @@
  * (a scale on WORK0 or WORK3, a rect that does not cover its target's rows,
  * an empty UV); the glow blur not drawing the chain (the pairs as recorded);
  * the paste deferred or a crack fill landing in its pass; the bound every
- * row.
+ * row; the pass's other draws reaching every tile row (list 11's dim or
+ * fade drawn in the paste's pass: the pass area's union).  Counted once a
+ * replay when the paste's pass begins (rd__glow_rows_begun).
  *
  * Defaults: on (RD_GLOW_ROWS_DEFAULT 1) wherever the pass area is on, off
  * for a start after a lost one (ICO_LOSS_ROW).  ICO_RD_GLOW_ROWS=0|1|sabotage
- * (the tests' word, no config key): sabotage drops the bound's last 64 rows
+ * (the tests' word, no config key): sabotage drops the first half of the bound's rows
  * of SCENE, so a lit picture must change.  The rc bench's pair
  * (RD_BENCH_S_GLOW_ROWS_ON / _OFF, the glow family) counts the pastes it
  * turned in RdPerfRecord.rowReplaced. */
@@ -92,6 +104,7 @@ enum {
     RD_GROWS_WHY_BLUR,  /* the blur pairs not drawn by the glow blur */
     RD_GROWS_WHY_LATE,  /* the paste deferred, or a fill landing in its pass */
     RD_GROWS_WHY_WHOLE, /* the bound holds every row */
+    RD_GROWS_WHY_PASS,  /* the pass's other draws (or its size) kept it whole */
     RD_GROWS_WHY_COUNT
 };
 
@@ -136,8 +149,8 @@ typedef struct RdGlowRowsIn {
 bool rd__glow_rows_map(const RdGlowRowsMap *m, const uint8_t *src, uint8_t *out, uint32_t n,
                        double ds, double slack);
 /* the bound: SCENE's texel rows [*y0, *y1) the paste can change (empty when
-   *y0 == *y1); RD_GROWS_WHY_NONE, or FORM / WHOLE.  sabotage: the bound's
-   last 64 rows dropped (the tests) */
+   *y0 == *y1); RD_GROWS_WHY_NONE, or FORM / WHOLE.  sabotage: the first
+   half of the bound's rows dropped (the tests) */
 int rd__glow_rows_bound(const RdGlowRowsIn *in, bool sabotage, uint32_t *y0, uint32_t *y1);
 const char *rd__glow_rows_why_text(int why);
 
@@ -160,6 +173,10 @@ void rd__glow_rows_blur(const uint8_t *table, uint32_t tw, uint32_t axisRow, uin
    texel box it can change (every column, the bound's rows), counted; false
    when it is not this replay's paste or the bound is refused (counted) */
 bool rd__glow_rows_area(uint32_t ord, const struct RdTargetRec *tc, int32_t *y0, uint32_t *h);
+/* the paste's pass begun (rd_pass_area.c rd__pass_area_begin): took, its area
+   the bound's; counts and logs this replay's paste once (a bound the pass
+   could not take, its other draws reaching every tile row: "its pass") */
+void rd__glow_rows_begun(uint32_t ord, bool took);
 
 void rd__glow_rows_init(void);
 void rd__glow_rows_line(void);

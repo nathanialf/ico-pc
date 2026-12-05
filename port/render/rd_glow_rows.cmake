@@ -27,10 +27,10 @@ endif()
 # at the Pixel 4 XL's setting, the pass area on (ICO_RD_PASS_AREA=1), ICO_RD_GLOW_ROWS=1 against
 # =0: every target byte for byte, the same passes and draws, and over the list at least one paste
 # over its rows that left rows out;
-# rd_glow_rows_sabotage: ICO_RD_GLOW_ROWS=sabotage (the bound 64 rows short): some picture apart.
+# rd_glow_rows_sabotage: ICO_RD_GLOW_ROWS=sabotage (the bound's first half dropped): some picture apart.
 # No device: SKIP.
 include(rd_fixture.cmake)
-if(ICO_RUN_TESTS AND TARGET rd_replay_tool)
+if(ICO_RUN_TESTS AND TARGET rd_replay_tool AND Python3_FOUND)
     foreach(_grw ab sabotage)
         file(MAKE_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/glow_rows_${_grw}")
         set(_grw_sab "")
@@ -42,6 +42,8 @@ if(ICO_RUN_TESTS AND TARGET rd_replay_tool)
                          -DFIXTURE_TOOL=$<TARGET_FILE:rd_fixture_tool>
                          "-DFIXTURES=${ICO_FIXTURE_DIR}" "-DFIXTURE_HELPERS=${ICO_FIXTURE_HELPERS}"
                          "-DLIST=${ICO_FIXTURE_DIR}/lists/glow_rows.txt"
+                         "-DPY=${Python3_EXECUTABLE}"
+                         "-DDIFF=${CMAKE_CURRENT_SOURCE_DIR}/test/png_level_diff.py"
                          "-DOUT=${CMAKE_CURRENT_BINARY_DIR}/glow_rows_${_grw}"
                          ${_grw_sab} -P "${CMAKE_CURRENT_SOURCE_DIR}/test/rd_glow_rows_ab.cmake")
         set_tests_properties(rd_glow_rows_${_grw} PROPERTIES SKIP_REGULAR_EXPRESSION "SKIP:"

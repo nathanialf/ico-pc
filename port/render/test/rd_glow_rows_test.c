@@ -283,8 +283,8 @@ int main(void)
           "lamps rows 0..608: bound %u..%u", y0, y1);
     printf("lamps rows 0..608 of 1440 (a 7-tap kernel): SCENE rows %u..%u\n", y0, y1);
     uint32_t z0, z1;
-    CHECK(rd__glow_rows_bound(&k.in, true, &z0, &z1) == RD_GROWS_WHY_NONE && z0 == y0 &&
-              z1 + 64 == y1,
+    CHECK(rd__glow_rows_bound(&k.in, true, &z0, &z1) == RD_GROWS_WHY_NONE && z1 == y1 &&
+              z0 == y0 + (y1 - y0) / 2u,
           "sabotage: %u..%u for %u..%u", z0, z1, y0, y1);
     /* no lamp: nothing to paste */
     makeCase(&k, 128, 0, 0, false, true);

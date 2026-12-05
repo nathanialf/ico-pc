@@ -21,6 +21,7 @@ static const char *const kWhy[RD_GROWS_WHY_COUNT] = {
     [RD_GROWS_WHY_BLUR] = "the blur pairs not drawn by the glow blur",
     [RD_GROWS_WHY_LATE] = "the paste deferred",
     [RD_GROWS_WHY_WHOLE] = "the bound holds every row",
+    [RD_GROWS_WHY_PASS] = "the other draws of its pass reach every tile row",
 };
 
 const char *rd__glow_rows_why_text(int why)
@@ -184,7 +185,7 @@ int rd__glow_rows_bound(const RdGlowRowsIn *in, bool sabotage, uint32_t *y0, uin
         goto done;
     }
     if (sabotage) {
-        hi = hi > lo + 64u ? hi - 64u : lo;
+        lo += (hi - lo) / 2u; /* the bound's first half dropped */
     }
     *y0 = lo;
     *y1 = hi;
@@ -217,7 +218,9 @@ static struct {
     bool exact;
     /* the answer for this replay's paste */
     uint32_t ansReplay;
-    bool ansValid, ans;
+    bool ansValid, ans, ansCounted;
+    int ansWhy, ansRaw; /* the answer, and the verdict before the switch */
+    uint32_t ansAll;
     int32_t ay0;
     uint32_t ah;
     /* since start */
@@ -260,7 +263,7 @@ static bool asked(void)
                 s_gr.asked ? "on" : "off",
                 e == 0                 ? "ICO_RD_GLOW_ROWS=0"
                 : e == 1               ? "ICO_RD_GLOW_ROWS=1"
-                : e == 2               ? "ICO_RD_GLOW_ROWS=sabotage: the bound 64 rows short"
+                : e == 2               ? "ICO_RD_GLOW_ROWS=sabotage: the bound's first half dropped"
                 : lost                 ? "the loss ladder: a start after a lost one"
                 : RD_GLOW_ROWS_DEFAULT ? "the build's default, on in a release"
                                        : "the build's default");
@@ -298,7 +301,7 @@ static void walkReset(void)
         s_gr.replay = g_rd.replayCounter;
         s_gr.redOk = s_gr.eyeOk = s_gr.pasteOk = s_gr.blurOk = false;
         s_gr.formBad = 0;
-        s_gr.ansValid = false;
+        s_gr.ansValid = s_gr.ansCounted = false;
     }
 }
 
@@ -466,20 +469,50 @@ bool rd__glow_rows_area(uint32_t ord, const RdTargetRec *tc, int32_t *y0, uint32
     if (s_gr.ansValid && s_gr.ansReplay == g_rd.replayCounter) {
         *y0 = s_gr.ay0;
         *h = s_gr.ah;
-        return s_gr.ans; /* asked again (the crack fill's land, the begin): counted once */
+        return s_gr.ans; /* asked again (the crack fill's land, the begin): counted at the begin */
     }
     uint32_t a = 0, b = tc->th;
     int why = verdict(tc, &a, &b);
-    const bool on = rd__glow_rows_on();
-    if (why == RD_GROWS_WHY_NONE && s_gr.force >= 0) {
-        g_rdPerf.rowReplaced++; /* the bench's row turned this paste (on or off) */
-    }
-    if (!on) {
+    s_gr.ansRaw = why;
+    if (why == RD_GROWS_WHY_NONE && !rd__glow_rows_on()) {
         why = RD_GROWS_WHY_OFF;
     }
     if (why != RD_GROWS_WHY_NONE) {
         a = 0;
         b = tc->th;
+    }
+    s_gr.ansValid = true;
+    s_gr.ansCounted = false;
+    s_gr.ansReplay = g_rd.replayCounter;
+    s_gr.ans = why == RD_GROWS_WHY_NONE;
+    s_gr.ansWhy = why;
+    s_gr.ansAll = tc->th;
+    s_gr.ay0 = (int32_t)a;
+    s_gr.ah = b - a;
+    *y0 = s_gr.ay0;
+    *h = s_gr.ah;
+    return s_gr.ans;
+}
+
+void rd__glow_rows_begun(uint32_t ord, bool took)
+{
+    if (!s_gr.ansValid || s_gr.ansCounted || s_gr.ansReplay != g_rd.replayCounter ||
+        ord != rd__glow_light_role_ord(RD_GLOW_ROLE_PASTE)) {
+        return; /* not this replay's paste, or counted at its pass's begin already */
+    }
+    s_gr.ansCounted = true;
+    int why = s_gr.ansWhy;
+    if (why == RD_GROWS_WHY_NONE && !took) {
+        why = RD_GROWS_WHY_PASS; /* the pass's other draws (or its size) kept it whole */
+    }
+    if (s_gr.force >= 0 && s_gr.ansRaw == RD_GROWS_WHY_NONE && (s_gr.force == 0 || took)) {
+        /* the bench's row turned this paste: on, its pass begun over the bound; off, a
+           paste with a bound kept whole */
+        g_rdPerf.rowReplaced++;
+    }
+    uint32_t kept = s_gr.ah;
+    if (why != RD_GROWS_WHY_NONE) {
+        kept = s_gr.ansAll;
         if (why != RD_GROWS_WHY_OFF && !s_gr.said[why]) {
             s_gr.said[why] = true;
             rd__log("glow rows: the glow's paste kept whole: %s (frame %u, reported once for "
@@ -488,19 +521,11 @@ bool rd__glow_rows_area(uint32_t ord, const RdTargetRec *tc, int32_t *y0, uint32
         }
     } else if (!s_gr.saidTaken) {
         s_gr.saidTaken = true;
-        rd__log("glow rows: the glow's paste over SCENE's rows %u to %u of %u alone (the lamps' "
+        rd__log("glow rows: the glow's paste over SCENE's rows %d to %u of %u alone (the lamps' "
                 "rows of WORK2 through the chain's reach), frame %u (reported once)",
-                a, b, tc->th, g_rd.replayCounter);
+                s_gr.ay0, (uint32_t)s_gr.ay0 + s_gr.ah, s_gr.ansAll, g_rd.replayCounter);
     }
-    count(why, b - a, tc->th);
-    s_gr.ansValid = true;
-    s_gr.ansReplay = g_rd.replayCounter;
-    s_gr.ans = why == RD_GROWS_WHY_NONE;
-    s_gr.ay0 = (int32_t)a;
-    s_gr.ah = b - a;
-    *y0 = s_gr.ay0;
-    *h = s_gr.ah;
-    return s_gr.ans;
+    count(why, kept, s_gr.ansAll);
 }
 
 /* ------------------------------------------------------------- the lines */
@@ -509,10 +534,11 @@ static void whyWords(const uint64_t *w, char *out, size_t size)
 {
     snprintf(out, size,
              "%llu off, %llu not a lamps picture, %llu form, %llu blur, %llu late, %llu "
-             "every row",
+             "every row, %llu its pass",
              (unsigned long long)w[RD_GROWS_WHY_OFF], (unsigned long long)w[RD_GROWS_WHY_PLAN],
              (unsigned long long)w[RD_GROWS_WHY_FORM], (unsigned long long)w[RD_GROWS_WHY_BLUR],
-             (unsigned long long)w[RD_GROWS_WHY_LATE], (unsigned long long)w[RD_GROWS_WHY_WHOLE]);
+             (unsigned long long)w[RD_GROWS_WHY_LATE], (unsigned long long)w[RD_GROWS_WHY_WHOLE],
+             (unsigned long long)w[RD_GROWS_WHY_PASS]);
 }
 
 void rd__glow_rows_line(void)

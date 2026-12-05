@@ -1,18 +1,19 @@
 # rd_glow_rows_ab: the glow's paste onto SCENE over the rows its glow can reach
 # (port/render/rd_glow_rows.c; docs/port/RENDER_PERF_3.md "The glow's paste over its rows")
-# against its pass whole, on every fixture of the list (port/render/test/fixtures/lists/
+# against its pass whole, on every fixture of the list (the two lamps pictures) (port/render/test/fixtures/lists/
 # glow_rows.txt), rd_replay_tool's --pass-dump with --stats, the pass area on (ICO_RD_PASS_AREA=1:
 # a desktop device clips to it as a tiler does), run A ICO_RD_GLOW_ROWS=0 against run B
 # ICO_RD_GLOW_ROWS=1 (=sabotage with -DSABOTAGE=1), at the Pixel 4 XL's setting
 # (ICO_VK_FAKE_LIMITS=moltenvk, ICO_VK_FAKE_NO_DST=1; Enhanced 3040x1440, Full height) alone
 # (the merge check's time: the rule has no setting of its own but SCENE's size).
 # A: "glow rows: off (ICO_RD_GLOW_ROWS=0" and no paste over its rows.  B: every PNG of the pass
-# dump and the picture byte for byte, as many passes and draws as A, and over the list at least
+# dump and the picture byte for byte (SCENE's RGB: its alpha after the paste is dead, below), as many passes and draws as A, and over the list at least
 # one paste over its rows that kept fewer SCENE rows than SCENE holds (the
-# --stats line: the path ran and left rows out).  Sabotage: B's bound 64 rows short, so some
-# picture where a paste was taken must differ from A's.
+# --stats line: the path ran and left rows out).  Sabotage: B's bound cut to its second half, so some
+# picture where a paste was taken must differ from A's (no pass dump: the picture alone).
 # -DTOOL=<rd_replay_tool> -DFIXTURE_TOOL=<rd_fixture_tool> -DFIXTURES=<the fixtures folder>
-# -DFIXTURE_HELPERS=<rd_fixture_helpers.cmake> -DLIST=<the list> -DOUT=<a folder> [-DSABOTAGE=1]
+# -DFIXTURE_HELPERS=<rd_fixture_helpers.cmake> -DLIST=<the list> -DPY=<python3> -DDIFF=<png_level_diff.py>
+# -DOUT=<a folder> [-DSABOTAGE=1]
 cmake_policy(VERSION 3.10) # a -P script: every CMake reads it alike (tools/check_cmake_policy.py)
 include("${FIXTURE_HELPERS}")
 file(REMOVE_RECURSE "${OUT}")
@@ -21,6 +22,10 @@ rd_fixture_list("${LIST}" names)
 set(settings p4xl)
 set(args_p4xl --enhanced --resolution 3040x1440 --full-height --present 3040x1440)
 set(env_p4xl ICO_VK_FAKE_LIMITS=moltenvk ICO_VK_FAKE_NO_DST=1)
+# the opening's fixture without list 11's two sprites over the whole picture (the dim at 0 and
+# the fade): drawn in the paste's pass they reach every tile row, so the pass stays whole ("its
+# pass"); left out, the pass ends at the paste and its area is the bound
+set(nop_fx-lamps-opening --nop 11:26,11:61)
 set(drawsRe "stats: ([0-9]+) draws, ([0-9]+) passes")
 set(grRe "stats: glow rows (on|off): ([0-9]+) glow pastes over their rows \\(([0-9]+) of ([0-9]+) SCENE rows kept\\)")
 set(failures 0)
@@ -42,11 +47,15 @@ foreach(name IN LISTS names)
         set(sw ICO_RD_GLOW_ROWS=1)
       endif()
       set(dir "${OUT}/${name}/${s}/${arm}")
+      set(pd --pass-dump "${dir}") # sabotage: the picture alone (the time)
+      if(SABOTAGE)
+        set(pd "")
+      endif()
       file(REMOVE_RECURSE "${dir}")
       file(MAKE_DIRECTORY "${dir}")
       execute_process(COMMAND "${CMAKE_COMMAND}" -E env ICO_RD_PASS_AREA=1 ${sw} ${env_${s}}
-                              "${TOOL}" "${dump}" "${dir}/picture.png" --pass-dump "${dir}"
-                              --stats ${args_${s}}
+                              "${TOOL}" "${dump}" "${dir}/picture.png" ${pd} ${nop_${name}} --stats
+                              ${args_${s}}
                       RESULT_VARIABLE rc OUTPUT_VARIABLE out ERROR_VARIABLE err)
       if(first AND rc EQUAL 77)
         message(STATUS "SKIP: no device: ${err}")
@@ -118,8 +127,22 @@ foreach(name IN LISTS names)
         math(EXPR failures "${failures} + 1")
         continue()
       endif()
-      execute_process(COMMAND "${CMAKE_COMMAND}" -E compare_files "${OUT}/${name}/${s}/a/${png}"
-                              "${OUT}/${name}/${s}/b/${png}" RESULT_VARIABLE same)
+      if(png STREQUAL "SCENE.png")
+        # SCENE's RGB alone: its alpha after the paste is dead (no command reads it, the light
+        # plan's scan; the next frame's list 0 clears SCENE), and outside the area it keeps the
+        # alpha from before the paste instead of the paste's
+        execute_process(COMMAND "${PY}" -I "${DIFF}" --channels RGB "${OUT}/${name}/${s}/a/${png}"
+                                "${OUT}/${name}/${s}/b/${png}"
+                        RESULT_VARIABLE drc OUTPUT_VARIABLE dout ERROR_VARIABLE derr)
+        if(drc EQUAL 0 AND dout MATCHES "png_level_diff: [0-9]+ x [0-9]+, [0-9]+ channels: .*, 0 pixels differ")
+          set(same 0)
+        else()
+          set(same 1)
+        endif()
+      else()
+        execute_process(COMMAND "${CMAKE_COMMAND}" -E compare_files "${OUT}/${name}/${s}/a/${png}"
+                                "${OUT}/${name}/${s}/b/${png}" RESULT_VARIABLE same)
+      endif()
       if(NOT same EQUAL 0)
         if(SABOTAGE)
           math(EXPR differ "${differ} + 1")
@@ -140,7 +163,7 @@ if(taken EQUAL 0 OR left EQUAL 0)
   math(EXPR failures "${failures} + 1")
 endif()
 if(SABOTAGE AND differ EQUAL 0)
-  message(SEND_ERROR "rd_glow_rows_ab: the sabotaged bound (64 rows short) changed no picture")
+  message(SEND_ERROR "rd_glow_rows_ab: the sabotaged bound (its first half dropped) changed no picture")
   math(EXPR failures "${failures} + 1")
 endif()
 message(STATUS "rd_glow_rows_ab: ${taken} glow pastes over their rows over ${ran} runs, "

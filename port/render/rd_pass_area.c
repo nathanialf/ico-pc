@@ -822,8 +822,14 @@ void rd__pass_area_begin(RhiRenderPassDesc *p, const RdTargetRec *c, uint32_t ci
     uint32_t end = 0;
     int why = RD_AREA_WHY_SCAN;
     if (!areaRect(cid, c, k, &a, &end, &why)) {
+        if (k < s_pa.n && s_pa.cmd[k].glow) {
+            rd__glow_rows_begun(k, false);
+        }
         keptWhole(why);
         return;
+    }
+    if (s_pa.cmd[k].glow) {
+        rd__glow_rows_begun(k, true);
     }
     p->area = a;
     s_pa.open = true;
