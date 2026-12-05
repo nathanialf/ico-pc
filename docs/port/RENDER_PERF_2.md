@@ -2688,8 +2688,8 @@ plan's candidates). The rc bench rows "lists 4-6's additive sheets ... left out:
 
 Measured (lavapipe, the boat's worst picture worst-42-4436 at the Pixel 4 XL's 3040 x 1440
 setting, the unit held behind its self-test against ICO_RD_SHEET_ADD=0, the same repeat count): the
-self-test passed (lavapipe's probes added 0, 1 and 1 levels: to nearest by the rule; 6 of 10
-sheets left out, up to 1 level). Of the 40 list 5 commands 40 were candidates: 9 drawn for their
+self-test passed (lavapipe's probes added 0, 1 and 1 levels: a blender that rounds the term down,
+which the nearest rule's bound holds; 6 of 10 sheets left out, up to 1 level). Of the 40 list 5 commands 40 were candidates: 9 drawn for their
 GS levels (the window fog), 2 for a vertex colour not bounded here (the boat's ripples are not a
 prelit stream), 29 past the budget, 1 left out: the ninth fog sheet (FIX 8, bound 2, 2,915,543
 fragments rasterised on lavapipe by the per-draw count of the boat frame's ledger, matched by order).
