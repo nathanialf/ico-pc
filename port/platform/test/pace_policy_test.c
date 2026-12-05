@@ -1787,7 +1787,7 @@ static bool textIs(const char *got, const char *want)
 static void testBudgetLines(void)
 {
     const uint64_t lockPeriod = 16667ull * 1000, wait = 100000ull;
-    char t[400];
+    char t[640];
 
     for (int g = 0; g < 2; g++) {
         BudgetSeq q = {.periodNs = PERIOD,
@@ -1880,7 +1880,9 @@ static void testBudgetLines(void)
             t,
             "; presents paced to 1.4 a step (lowest not held, 120 refused, 0 drops, 0 "
             "climbs, climbs refused 0; the balance halved by 0 steps late, 0 steps past their due "
-            "time by the wake alone (at most 0.00 ms), the wake allowance 0.50 ms (the start value: 0 of 16 sleeps measured)); GPU span 12.0 ms (the median of the last 8 "
+            "time by the wake alone (at most 0.00 ms), the wake allowance 0.50 ms (the start value: "
+            "0 of 16 sleeps measured); charged 1.99 s for 166 presents, their own 0.00 s (0 timed), "
+            "0.00 s lost at its ceiling in 0 steps (0.00 s where the step rule held)); GPU span 12.0 ms (the median of the last 8 "
             "timed replays)"));
         pace_budget_present(&b, true);
         pace_budget_present(&b, false);
@@ -1898,7 +1900,9 @@ static void testBudgetLines(void)
             t,
             "; presents held to 1 a step (lowest 1, 0 refused, 1 drops, 0 climbs, "
             "climbs refused 0; the balance halved by 0 steps late, 0 steps past their due time "
-            "by the wake alone (at most 0.00 ms), the wake allowance 0.50 ms (the start value: 0 of 16 sleeps measured)); GPU span 12.0 ms (the median of the last 8 "
+            "by the wake alone (at most 0.00 ms), the wake allowance 0.50 ms (the start value: 0 of "
+            "16 sleeps measured); charged 2.04 s for 170 presents, their own 0.00 s (0 timed), 0.00 "
+            "s lost at its ceiling in 0 steps (0.00 s where the step rule held)); GPU span 12.0 ms (the median of the last 8 "
             "timed replays)"));
         (void)pacedSteps(&b, PACE_ALLOW_HOLD, 8, 1, 12 * MS, MS / 2, 0, NULL);
         pace_budget_event_text(&b, PACE_BUDGET_TEXT_CLIMB, &w, t, sizeof(t));
@@ -1915,7 +1919,9 @@ static void testBudgetLines(void)
             t,
             "; presents not held (lowest not held, 0 refused, 0 drops, 0 climbs, "
             "climbs refused 0; the balance halved by 0 steps late, 0 steps past their due time "
-            "by the wake alone (at most 0.00 ms), the wake allowance 0.50 ms (the start value: 0 of 16 sleeps measured)); GPU span 1.0 ms (the median of the last 8 "
+            "by the wake alone (at most 0.00 ms), the wake allowance 0.50 ms (the start value: 0 of "
+            "16 sleeps measured); charged 0.08 s for 80 presents, their own 0.00 s (0 timed), 0.07 "
+            "s lost at its ceiling in 9 steps (0.00 s where the step rule held)); GPU span 1.0 ms (the median of the last 8 "
             "timed replays)"));
     }
     {
@@ -2412,7 +2418,7 @@ static void testBudgetPaced(void)
         pace_budget_block_text(&w, 0, 0, 0, 0, 12 * MS, true, "GPU not timed yet", t, sizeof(t));
         CHECK(strstr(t, "; the balance halved by 0 steps late, 1 steps past their due time by "
                         "the wake alone (at most 0.50 ms), the wake allowance 0.50 ms (the start "
-                        "value: 0 of 16 sleeps measured)); GPU span 12.0 ms") != NULL);
+                        "value: 0 of 16 sleeps measured); charged") != NULL);
         /* the device's measured wake in force: 1.5 ms on time under a
            measured 1.6, halving under a measured 0.05 */
         {
@@ -2433,10 +2439,11 @@ static void testBudgetPaced(void)
             CHECK(y.wakeOnly == 1 && y.halved == 0 && z.wakeOnly == 0 && z.halved == 1);
             pace_budget_block_text(&y, 0, 0, 0, 0, 12 * MS, true, "-", t, sizeof(t));
             CHECK(strstr(t, "(at most 1.50 ms), the wake allowance 1.60 ms (the second latest of "
-                            "the last 64 sleeps' wakes)); GPU") != NULL);
+                            "the last 64 sleeps' wakes); charged") != NULL);
             pace_budget_block_text(&z, 0, 0, 0, 0, 12 * MS, true, "-", t, sizeof(t));
-            CHECK(strstr(t, "the wake allowance 0.05 ms (the floor: the sleeps' 0.04 ms)); GPU") !=
-                  NULL);
+            CHECK(
+                strstr(t, "the wake allowance 0.05 ms (the floor: the sleeps' 0.04 ms); charged") !=
+                NULL);
         }
         pace_budget_block(&w);
         CHECK(w.wakeOnly == 0 && w.wakeMaxNs == 0 && w.halved == 0);

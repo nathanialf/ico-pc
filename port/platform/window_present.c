@@ -1364,6 +1364,8 @@ void window_present_pace(int hz)
                 if (st.refused) {
                     s_pres.budget.refused++;
                 }
+                /* the ledger's part lost at the ceiling under the step rule */
+                s_pres.budget.ruleHeld = !st.guard && st.rtWhy != PACE_RT_GO;
                 picWhy = pic_further_rule(st.guard, now, st.rtWhy);
                 break;
             case PACE_TIMER_GAP:

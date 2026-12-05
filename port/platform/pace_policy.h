@@ -275,6 +275,17 @@ typedef struct PaceBudget {
     unsigned wakeOnly;     /* paced: steps past their due time by the wake allowance at most (on
                               time), since the block's start; wakeMaxNs the most of them */
     uint64_t wakeMaxNs;
+    /* paced, since the block's start (the 10 s part's ledger of the GPU's
+       time): chargedNs the GPU time the step ends charged the balance for
+       chargedPresents presents (each the GPU figure in force); ownNs the
+       presented pictures' own GPU times as their records came
+       (pace_budget_settle, ownCount of them); ceilNs the time in hand lost
+       at the balance's ceiling, in ceilSteps steps; ceilRuleNs the part of
+       it in steps whose in-betweens the step rule held (ruleHeld: the
+       caller's, set before pace_budget_step, which clears it) */
+    uint64_t chargedNs, ownNs, ceilNs, ceilRuleNs;
+    unsigned chargedPresents, ownCount, ceilSteps;
+    bool ruleHeld;
     const struct PaceWake *wake; /* the pacer's measured wake (the window sets it every step,
                                     as paced; NULL: PACE_WAKE_START_NS) */
     unsigned asMade;             /* the window's: vsync off and uncapped, pictures as made
@@ -326,7 +337,13 @@ void pace_budget_present(PaceBudget *b, bool newFrame);
 bool pace_budget_step(PaceBudget *b, uint64_t lateNs, uint64_t periodNs, uint64_t refreshNs,
                       uint64_t displayWaitNs, uint64_t gpuNs, uint64_t stepNs, uint64_t discWaitNs);
 
-/* A new 10 s block: lowest = allow, lateMaxNs, halved, wakeOnly and wakeMaxNs 0. */
+/* A presented picture's record (window_host.c perf_drain, two pictures
+ * late): its own GPU time ownNs when timed (timed false: not), added to
+ * the block's ledger (ownNs, ownCount). */
+void pace_budget_settle(PaceBudget *b, bool timed, uint64_t ownNs);
+
+/* A new 10 s block: lowest = allow, lateMaxNs, halved, wakeOnly, wakeMaxNs
+ * and the ledger (chargedNs, ownNs, ceilNs and their counts) 0. */
 void pace_budget_block(PaceBudget *b);
 
 /* The allowance's event lines (window_host.c budget_lines writes them,
