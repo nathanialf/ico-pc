@@ -89,6 +89,14 @@ typedef struct StDraw {
     int texFmt, emptyMil;
     double nz[4];
     char texName[24];
+    /* the fold account (SHEETFOLD): the run of consecutive sheets it joins, its texture,
+       its vertex colours alike, its corners' w alike, the first triangle's affine UV map
+       (u, v = a + b x + c y over SCENE texels) and the largest miss of the others' corners
+       against it in texels */
+    uint32_t group, texId, foldOk;
+    int texFn, colConst;
+    double wlo, whi, map[6], mapDev;
+    uint64_t pass;
 } StDraw;
 
 typedef struct StModel {
@@ -120,6 +128,11 @@ typedef struct StModel {
        seam between two draws, no edge of the written depth); made at the first candidate */
     uint8_t *inner; /* bit 0 by writer, bit 1 by group of writers (same mesh, same rows) */
     bool oom;
+    /* the fold account: layers a pixel (all, passing GEQUAL), the frame's and the current
+       run's; gap: an action not accounted since the last candidate */
+    uint8_t *layAll, *layPass, *gAll, *gPass;
+    uint32_t nGroups;
+    bool gap;
 } StModel;
 
 static float stRcp(float x)
@@ -248,6 +261,12 @@ static void stRasterTri(StModel *m, StTri *t, StDraw *d, const RdStateBlock *st,
                 const double z = ((double)E[0] * z0 + (double)E[1] * z1 + (double)E[2] * z2) * inv;
                 const size_t at = (size_t)j * m->w + (size_t)i;
                 if (t) {
+                    const bool pass = z >= m->z[at];
+                    m->layAll[at] += m->layAll[at] < 255u;
+                    m->layPass[at] += pass && m->layPass[at] < 255u;
+                    m->gAll[at] += m->gAll[at] < 255u;
+                    m->gPass[at] += pass && m->gPass[at] < 255u;
+                    d->pass += pass;
                     t->frags++;
                     t->cov[cy] |= 1ull << m->cellX[i];
                     d->zmin = z < d->zmin ? z : d->zmin;
@@ -572,35 +591,118 @@ static void stInner(StModel *m)
     free(hi);
 }
 
-static void stCand(StModel *m, int l, uint32_t idx, const RdCmd *c, const RdStateBlock *st)
+/* the fold account (SHEETFOLD): the run just ended, its layers a pixel by the CPU depth */
+static void stHist(const uint8_t *a, size_t n, char *out, size_t size)
+{
+    uint64_t hc[9] = {0};
+    for (size_t i = 0; i < n; i++) {
+        hc[a[i] > 8u ? 8u : a[i]]++;
+    }
+    int at = 0;
+    for (int k = 1; k <= 8 && at < (int)size; k++) {
+        at += snprintf(out + at, size - (size_t)at, "%s%d%s %llu", k > 1 ? ", " : "", k,
+                       k == 8 ? "+" : "", (unsigned long long)hc[k]);
+    }
+}
+
+static void stGroupEnd(StModel *m)
+{
+    const uint32_t g = m->nGroups;
+    if (!g || m->oom) {
+        return;
+    }
+    const size_t n = (size_t)m->w * m->h;
+    uint64_t frags = 0, pass = 0, uni = 0, uniPass = 0, mixed = 0, mixedFrags = 0;
+    uint32_t k = 0, kLive = 0, ready = 0, first = UINT32_MAX, last = 0;
+    double zlo = 1e30, zhi = -1e30, dev = 0.0;
+    char fixes[256];
+    int fa = 0;
+    for (uint32_t i = 0; i < m->nDraws; i++) {
+        const StDraw *d = &m->draws[i];
+        if (d->group != g) {
+            continue;
+        }
+        k++;
+        first = d->idx < first ? d->idx : first;
+        last = d->idx;
+        frags += d->frags;
+        pass += d->pass;
+        if (d->frags) {
+            kLive++;
+            zlo = fmin(zlo, d->zmin);
+            zhi = fmax(zhi, d->zmax);
+        }
+        const bool rd = d->prelit && d->colConst && d->wlo == d->whi && d->mapDev >= 0.0 &&
+                        d->mapDev < 0.01 && d->zmin == d->zmax && d->gsLevels <= 1;
+        ready += rd;
+        dev = fmax(dev, d->mapDev);
+        printf("%s: sheet fold: run %u member %d:%u fix %d: frags %llu passing %llu, prelit %d, "
+               "colour alike %d (largest %u), w %.6g..%.6g, GS Z %.0f..%.0f, affine miss %.4g, GS "
+               "levels %d\n",
+               m->dump, g, d->list, d->idx, d->fix, (unsigned long long)d->frags,
+               (unsigned long long)d->pass, d->prelit, d->colConst, d->vhi, d->wlo, d->whi, d->zmin,
+               d->zmax, d->mapDev, d->gsLevels);
+        if (fa < (int)sizeof(fixes) - 8) {
+            fa += snprintf(fixes + fa, sizeof(fixes) - (size_t)fa, "%s%d%s", k > 1 ? " " : "",
+                           d->fix, rd ? "" : "*");
+        }
+    }
+    for (size_t i = 0; i < n; i++) {
+        uni += m->gAll[i] != 0u;
+        uniPass += m->gPass[i] != 0u;
+        if (m->gPass[i] && m->gPass[i] < m->gAll[i]) {
+            mixed++;
+            mixedFrags += m->gAll[i];
+        }
+    }
+    char hAll[200], hPass[200];
+    stHist(m->gAll, n, hAll, sizeof(hAll));
+    stHist(m->gPass, n, hPass, sizeof(hPass));
+    const StDraw *d0 = NULL;
+    for (uint32_t i = 0; i < m->nDraws && !d0; i++) {
+        d0 = m->draws[i].group == g ? &m->draws[i] : NULL;
+    }
+    printf("%s: sheet fold: run %u: %d:%u..%u %s tex %u fn %d, %u sheets (%u with fragments, %u "
+           "fold-ready), FIX %s; frags %llu (passing GEQUAL %llu), union %llu (passing %llu), "
+           "pixels where some layers pass and some fail %llu (%llu frags); GS Z %.0f..%.0f; "
+           "largest affine miss %.4f texels; layers a pixel: %s; passing: %s\n",
+           m->dump, g, d0 ? d0->list : -1, first, last, d0 ? d0->name : "?", d0 ? d0->texId : 0u,
+           d0 ? d0->texFn : -1, k, kLive, ready, fixes, (unsigned long long)frags,
+           (unsigned long long)pass, (unsigned long long)uni, (unsigned long long)uniPass,
+           (unsigned long long)mixed, (unsigned long long)mixedFrags, zlo, zhi, dev, hAll, hPass);
+    memset(m->gAll, 0, n);
+    memset(m->gPass, 0, n);
+}
+
+static bool stCand(StModel *m, int l, uint32_t idx, const RdCmd *c, const RdStateBlock *st)
 {
     if (!stCandidate(l, c, st)) {
-        return;
+        return false;
     }
     if (!m->inner) {
         stInner(m);
         if (m->oom) {
-            return;
+            return false;
         }
     }
     const RdFrame *f = m->f;
     RdVuPayload p;
     if ((uint64_t)c->u[1] + sizeof(p) + sizeof(RdVuBlock) > f->payloadSize) {
-        return;
+        return false;
     }
     memcpy(&p, f->payload + c->u[1], sizeof(p));
     const RdMeshRec *mr = rd__mesh_rec(c->u[0]);
     if (!mr || !mr->stream || !mr->vu || mr->batchCount == 0 ||
         (p.prog != RD_PROG_PRELIT && p.prog != RD_PROG_LIT && p.prog != RD_PROG_LIT_SPEC &&
          p.prog != RD_PROG_REFLECT)) {
-        return;
+        return false;
     }
     if (m->nDraws == m->capDraws) {
         const uint32_t cap = m->capDraws ? m->capDraws * 2u : 64u;
         StDraw *g = realloc(m->draws, (size_t)cap * sizeof(*g));
         if (!g) {
             m->oom = true;
-            return;
+            return false;
         }
         m->draws = g;
         m->capDraws = cap;
@@ -618,6 +720,21 @@ static void stCand(StModel *m, int l, uint32_t idx, const RdCmd *c, const RdStat
     }
     d->prog = p.prog;
     d->fix = st->ds.blendFix;
+    d->texId = st->ds.texEnabled ? st->tex : 0u;
+    d->texFn = st->ds.texFn;
+    d->wlo = 1e30;
+    d->whi = -1e30;
+    d->mapDev = -1.0;
+    {
+        const StDraw *pr = m->nDraws ? &m->draws[m->nDraws - 1] : NULL;
+        if (!pr || m->gap || pr->texId != d->texId || pr->texFn != d->texFn ||
+            pr->prog != d->prog || pr->list != l) {
+            stGroupEnd(m);
+            m->nGroups++;
+        }
+        d->group = m->nGroups;
+        m->gap = false;
+    }
     const uint32_t qpv = mr->qwPerVertex, nv = mr->vertexCount;
     d->prelit = p.prog == RD_PROG_PRELIT && qpv == RD_VU_QW_PRELIT;
     const uint32_t stQw = qpv == RD_VU_QW_PRELIT ? 1u : 2u; /* ST: prelit 1, lit 2 */
@@ -631,7 +748,7 @@ static void stCand(StModel *m, int l, uint32_t idx, const RdCmd *c, const RdStat
     StVtx *vx = calloc(nv ? nv : 1, sizeof(StVtx));
     if (!vx) {
         m->oom = true;
-        return;
+        return false;
     }
     float lo[4] = {0}, hi[4] = {0};
     uint32_t vlo = 255, vhi = 0;
@@ -722,6 +839,36 @@ static void stCand(StModel *m, int l, uint32_t idx, const RdCmd *c, const RdStat
                 }
             }
             stDrawTri(m, t, d, st, 0, cs);
+            for (int e = 0; e < 3; e++) {
+                d->wlo = fmin(d->wlo, (double)a[e]->h[3]);
+                d->whi = fmax(d->whi, (double)a[e]->h[3]);
+            }
+            if (ok) {
+                const double det =
+                    (sx[1] - sx[0]) * (sy[2] - sy[0]) - (sx[2] - sx[0]) * (sy[1] - sy[0]);
+                const double tw = tex ? (double)tex->w : 1.0, th = tex ? (double)tex->h : 1.0;
+                if (fabs(det) > 1e-9 && d->mapDev < 0.0) {
+                    const double *q2[2] = {uu, tt};
+                    for (int g = 0; g < 2; g++) {
+                        const double v1 = q2[g][1] - q2[g][0], v2 = q2[g][2] - q2[g][0];
+                        const double bx = (v1 * (sy[2] - sy[0]) - v2 * (sy[1] - sy[0])) / det;
+                        const double by = (v2 * (sx[1] - sx[0]) - v1 * (sx[2] - sx[0])) / det;
+                        d->map[3 * g + 1] = bx;
+                        d->map[3 * g + 2] = by;
+                        d->map[3 * g] = q2[g][0] - bx * sx[0] - by * sy[0];
+                    }
+                    d->mapDev = 0.0;
+                } else if (d->mapDev >= 0.0) {
+                    for (int e = 0; e < 3; e++) {
+                        const double pu = d->map[0] + d->map[1] * sx[e] + d->map[2] * sy[e];
+                        const double pv = d->map[3] + d->map[4] * sx[e] + d->map[5] * sy[e];
+                        d->mapDev =
+                            fmax(d->mapDev, fmax(fabs(pu - uu[e]) * tw, fabs(pv - tt[e]) * th));
+                    }
+                }
+            } else {
+                d->mapDev = 1e9;
+            }
             d->tris++;
             d->frags += t->frags;
             d->zfail += t->zfail;
@@ -791,6 +938,7 @@ static void stCand(StModel *m, int l, uint32_t idx, const RdCmd *c, const RdStat
         }
     }
     free(vx);
+    d->colConst = vlo == vhi;
     d->vhi = vlo != vhi && vhi < 255u ? vhi + 1u : vhi;
     stTexAccount(d, tex, st);
     for (uint32_t w = 0; w < m->nWr; w++) {
@@ -807,6 +955,7 @@ static void stCand(StModel *m, int l, uint32_t idx, const RdCmd *c, const RdStat
         }
     }
     m->nDraws++;
+    return true;
 }
 
 /* a writer's index (1 + in wr), 0 on no memory */
@@ -1065,7 +1214,10 @@ static void stCmd(void *user, int l, uint32_t idx, const RdCmd *c, const RdState
         }
         return;
     }
-    stCand(m, l, idx, c, st);
+    if (!stCand(m, l, idx, c, st) && c->type > RDC_STATE_LAST && c->type != RDC_AA1 &&
+        c->type != RDC_OVERLAY_TEXT) {
+        m->gap = true;
+    }
 }
 
 /* ------------------------------------------------------------ the choice */
@@ -1150,7 +1302,15 @@ bool rd_replay_sheet_tris(const char *dump, const RdFrame *f, unsigned w, unsign
     m.cellY = malloc(h * sizeof(int));
     m.z = calloc((size_t)w * h, sizeof(double));
     m.zw = calloc((size_t)w * h, sizeof(uint32_t));
-    if (!m.cellX || !m.cellY || !m.z || !m.zw) {
+    m.layAll = calloc((size_t)w * h, 1);
+    m.layPass = calloc((size_t)w * h, 1);
+    m.gAll = calloc((size_t)w * h, 1);
+    m.gPass = calloc((size_t)w * h, 1);
+    if (!m.cellX || !m.cellY || !m.z || !m.zw || !m.layAll || !m.layPass || !m.gAll || !m.gPass) {
+        free(m.layAll);
+        free(m.layPass);
+        free(m.gAll);
+        free(m.gPass);
         free(m.z);
         free(m.zw);
         free(m.cellX);
@@ -1168,7 +1328,15 @@ bool rd_replay_sheet_tris(const char *dump, const RdFrame *f, unsigned w, unsign
     rd__join_parts(f, (int)f->keep);
     RdStateBlock st = f->startState;
     rd__walk(f, (int)f->keep, &st, stCmd, &m);
+    stGroupEnd(&m);
     bool ok = !m.oom;
+    if (ok) {
+        char hAll[200], hPass[200];
+        stHist(m.layAll, (size_t)w * h, hAll, sizeof(hAll));
+        stHist(m.layPass, (size_t)w * h, hPass, sizeof(hPass));
+        printf("%s: sheet fold: the frame's candidates' layers a pixel: %s; passing GEQUAL: %s\n",
+               dump, hAll, hPass);
+    }
     uint64_t bf = 0, bt = 0, be = 0, cf = 0, ct = 0, ce = 0;
     if (ok) {
         stChoose(&m, 0, &bf, &bt, &be);
@@ -1317,5 +1485,9 @@ bool rd_replay_sheet_tris(const char *dump, const RdFrame *f, unsigned w, unsign
     free(m.wr);
     free(m.hist);
     free(m.inner);
+    free(m.layAll);
+    free(m.layPass);
+    free(m.gAll);
+    free(m.gPass);
     return ok;
 }
