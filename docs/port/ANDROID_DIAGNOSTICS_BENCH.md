@@ -714,6 +714,15 @@ gate), and division by 128 is exact in binary floating point, so the float resul
 integer ones. A step applies by a factor of 0 or 1 from `step()` on the count and on the bars'
 rows, so the body has no loop and no branch.
 
+Since the float form drew the same bytes on the phone, it draws the reduction in play
+(port/render/rd_reduce_float.c; [RENDER_PERF_2.md](RENDER_PERF_2.md#the-reductions-texel-function-in-float)),
+so the rows above now measure against it where its self-test passed (a row's taken line names
+the entry it replaced). The effects row `the reduction's draw by today's entry (not its float
+bodies: Load and g in float, the identity's plain copy)` (on by default; off: `the reduction's
+draw by its float bodies: ... (not today's entry)`) prices it, exact, offered where the
+reduction is drawn and its self-test passed; its draws count in the CSV's replaced column (the
+off row counts the draws the float bodies would have taken).
+
 ## The shadow composites over their live cells
 
 Three rows in the shadows family price the shadow composites drawn over their live cells

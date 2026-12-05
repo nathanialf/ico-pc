@@ -389,6 +389,10 @@ enum {
        (rd_sprite_straight.c rd__sstr_own_force), the other way; exact; the
        draws it changes counted (RdPerfRecord rowReplaced) */
     RD_BENCH_S_SSTR_OWN,
+    /* the reduction's draw at one SCENE texel a pixel by its float bodies
+       (rd_reduce_float.c rd__reduce_float_force), the other way; exact; the
+       draws it changes counted (RdPerfRecord rowReplaced) */
+    RD_BENCH_S_REDUCE_FLOAT,
     /* the paused scene's copy of SCENE at list 11 taken while the scene
        moves under the menu (rd_hold.c rd__hold_moving_force), the other
        way; exact (the copy is read by held pictures alone) */

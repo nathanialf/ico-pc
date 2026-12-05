@@ -98,6 +98,7 @@
 #include "rd_vu_lean.h"     /* list 0's lean pixel entries' rows */
 #include "rd_mblur_forms.h" /* the motion blur's forms */
 #include "rd_mblur_gather.h"
+#include "rd_reduce_float.h"
 #include "rd_mblur_local.h"
 #include "rd_soft_fold.h"
 #include "rd_post_cost.h" /* the motion blur's and the softening's cost split */
@@ -594,6 +595,9 @@ static void switchesRestore(void)
     if (s_sw.set[RD_BENCH_S_SSTR_OWN]) {
         rd__sstr_own_force(-1); /* rd_sprite_straight.c, the reduction's own run */
     }
+    if (s_sw.set[RD_BENCH_S_REDUCE_FLOAT]) {
+        rd__reduce_float_force(-1); /* rd_reduce_float.c, the reduction in float */
+    }
     if (s_sw.set[RD_BENCH_S_HOLD_MOVING]) {
         rd__hold_moving_force(-1); /* rd_hold.c, the copy while the scene moves */
     }
@@ -1070,6 +1074,9 @@ static void switchSetHere(int sw)
         break;
     case RD_BENCH_S_SSTR_OWN:
         rd__sstr_own_force(rd__sstr_own_on() ? 0 : 1);
+        break;
+    case RD_BENCH_S_REDUCE_FLOAT:
+        rd__reduce_float_force(rd__reduce_float_on() ? 0 : 1);
         break;
     case RD_BENCH_S_HOLD_MOVING:
         rd__hold_moving_force(rd__hold_moving_on() ? 0 : 1);
@@ -2941,6 +2948,17 @@ int rd_bench_candidates(const RdBenchFrame *b, RdBenchVariant *out, int max)
                         "(not its lean entry)"),
                  RD_BENCH_S_SSTR_OWN, 1);
         }
+        /* the reduction's draw in float (Load and g in float, the identity's
+           plain copy): where its self-test passed; exact, its draws counted */
+        if (HAS(RD_BENCH_C_REDUCTION) && rd__reduce_float_test_state(NULL) == 1) {
+            cand(out, max, &n,
+                 rd__reduce_float_on()
+                     ? ("the reduction's draw by today's entry (not its float bodies: Load and g "
+                        "in float, the identity's plain copy)")
+                     : ("the reduction's draw by its float bodies: Load and g in float, the "
+                        "identity's plain copy (not today's entry)"),
+                 RD_BENCH_S_REDUCE_FLOAT, 1);
+        }
     }
     /* the softening's SCENE into AA0 above 1x by its own entry the other
      * way, where its self-test passed: exact (rd_a1x_hw.c) */
@@ -3686,7 +3704,8 @@ void rd_bench_variant_marks(RdBenchVariant *v)
         (uint8_t)((v->sw >= RD_BENCH_S_RDR0 && v->sw <= RD_BENCH_S_RDR_LAST) ||
                   v->sw == RD_BENCH_S_SHADOW_CELLS_ON || v->sw == RD_BENCH_S_SHADOW_CELLS_WHOLE ||
                   v->sw == RD_BENCH_S_SHADOW_CELLS_16X8 || /* rd_shadow_cells.c */
-                  v->sw == RD_BENCH_S_SSTR_OWN);           /* rd_sprite_straight.c */
+                  v->sw == RD_BENCH_S_SSTR_OWN ||          /* rd_sprite_straight.c */
+                  v->sw == RD_BENCH_S_REDUCE_FLOAT);       /* rd_reduce_float.c */
     v->pin = (uint8_t)(v->sw != RD_BENCH_S_FAKE && rd_bench_pins(v->classes, v->lists));
     if (v->sw >= RD_BENCH_S_FL0 && v->sw <= RD_BENCH_S_FL_LAST) {
         v->pin = (uint8_t)rd__floor_pinned(v->sw - RD_BENCH_S_FL0);
