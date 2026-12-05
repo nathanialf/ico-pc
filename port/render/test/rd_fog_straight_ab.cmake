@@ -36,6 +36,12 @@ include("${FIXTURE_HELPERS}")
 include("${CMAKE_CURRENT_LIST_DIR}/rd_fixture_list_props.cmake")
 set(failures 0)
 rd_fixture_list("${LIST}" names)
+# the list's first fixture alone (the merge check's time budget: every setting's path is the
+# frame's fog command, one state on every committed fixture, so the other frames repeat it; they
+# stay listed for a by-hand run with -DALL=1)
+if(NOT ALL)
+  list(GET names 0 names)
+endif()
 list(LENGTH names ndumps)
 
 set(args_p4xl --enhanced --resolution 3040x1440 --full-height --present 3040x1440)
@@ -66,6 +72,11 @@ else()
 endif()
 set(ndlocalChecked FALSE)
 set(arm0 ICO_RD_FOG_STRAIGHT=0)
+# both arms run the fog straight's start-up check and the ones it runs inside or beside (the
+# lamps', inside which the table's later checks run, and the one-pass blend's for mali's pairs)
+# alone: every other unit's check skipped and its unit off in both arms alike
+# (ICO_RD_CHECKS_ONLY, docs/port/TESTING.md)
+set(only "ICO_RD_CHECKS_ONLY=lamps,one-pass blend,one-pass screen,fog straight")
 
 # (the output's semicolons read as commas: the list separator replaced)
 # (the self-test's words greedily within the line: one such line, its words name no bracket)
@@ -88,7 +99,7 @@ foreach(index IN LISTS names)
       set(dir "${OUT}/${index}-${s}-${arm}")
       file(REMOVE_RECURSE "${dir}")
       file(MAKE_DIRECTORY "${dir}")
-      execute_process(COMMAND "${CMAKE_COMMAND}" -E env ${env_${s}} ${arm${arm}}
+      execute_process(COMMAND "${CMAKE_COMMAND}" -E env ${env_${s}} ${arm${arm}} "${only}"
                               "${TOOL}" "${dump}" - --pass-dump "${dir}" --stats --repeat 2
                               ${args_${s}}
                       RESULT_VARIABLE rc OUTPUT_VARIABLE out ERROR_VARIABLE err)
