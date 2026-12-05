@@ -131,9 +131,10 @@
 #include "rd_count_straight.h"
 #include "rd_post_lean.h"
 #include "rd_mblur_axis.h"
-#include "rd_snap_tile.h"  /* the snapshot path's tiles: their composite's name */
-#include "rd_aura_alpha.h" /* the aura's AURA_WORK into WORK0 at fixed taps: its entry's name */
-#include "rd_aura_lerp.h"  /* the aura's moved paste by its own entry: its names */
+#include "rd_snap_tile.h"    /* the snapshot path's tiles: their composite's name */
+#include "rd_shadow_cells.h" /* the cells' twins */
+#include "rd_aura_alpha.h"   /* the aura's AURA_WORK into WORK0 at fixed taps: its entry's name */
+#include "rd_aura_lerp.h"    /* the aura's moved paste by its own entry: its names */
 #include "rd_mblur_forms.h"
 #include "rd_mblur_gather.h"
 #include "rd_soft_fold.h"
@@ -5220,7 +5221,8 @@ static uint32_t enumerateAll(RdPipeKeyInt *out, uint32_t max)
     n = rd__soft_fold_keys(out, max, n); /* the softening in the reduction (rd_soft_fold.c) */
     /* the straight-line entries' twins of the lean, the fold's and the
        present's keys, once their self-tests passed (rd_sprite_straight.c) */
-    return rd__sstr_keys(out, max, n);
+    /* and their composites' cells' twins (rd_shadow_cells.c) */
+    return rd__shadow_cells_keys(out, max, rd__sstr_keys(out, max, n));
 }
 
 /* In the two-pass fallback every key is what rd__expand_no_dual

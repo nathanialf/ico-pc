@@ -53,6 +53,7 @@ extern "C" {
 struct Replay;
 struct DrawSetup;
 struct ScreenRun;
+struct RdPipeKeyInt;
 
 #if defined(ICO_RC_TOOLS) && ICO_RC_TOOLS
 #define RD_SHADOW_CELLS_DEFAULT 1 /* a release candidate's default, behind its self-test */
@@ -110,6 +111,11 @@ bool rd_shadow_cells_live(const uint8_t *alpha, int lw, int lh, uint32_t cols, u
                           uint32_t cx, uint32_t cy, const uint32_t area[4],
                           const uint32_t sprite[4], const float uv[4], int m);
 
+/* the start-up set (rd_pipeline.c enumerateAll, last): where asked, the
+ * twin (vs RD_VS_SHADOW_CELLS) of every single-sampled dual-source key of
+ * the composites' entries in out[0, n) (sprite_straight_date_gt_ps,
+ * sprite_comp_ps), so no composite makes its pipeline in play */
+uint32_t rd__shadow_cells_keys(struct RdPipeKeyInt *out, uint32_t max, uint32_t n);
 /* rd_snap_tile.c rd__snap_tile_prepare: a boxed composite on the snapshot
  * path the snap tiles do not take, noted with its target's map */
 void rd__shadow_cells_note(const struct Replay *r, const struct DrawSetup *ds);

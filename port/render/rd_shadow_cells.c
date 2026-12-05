@@ -256,6 +256,25 @@ static bool spriteOf(const IcoSpriteVertex *v, const IcoSpriteVertex **a, const 
     return true;
 }
 
+uint32_t rd__shadow_cells_keys(RdPipeKeyInt *out, uint32_t max, uint32_t n)
+{
+    if (!rd__shadow_cells_asked() || g_rd.noDual) {
+        return n; /* not asked, or the two-pass blend (its composites are drawn as before) */
+    }
+    const int date = rd__sstr_fs(RD_SSTR_DATE_GT);
+    const uint32_t n0 = n < max ? n : max;
+    for (uint32_t i = 0; i < n0; i++) {
+        const int fs = out[i].fs;
+        if ((fs == date || fs == RD_FS_SPRITE_COMP) && out[i].gs.msaa <= 1u &&
+            out[i].gs.nodual == 0u && out[i].vs != RD_VS_SHADOW_CELLS) {
+            RdPipeKeyInt t = out[i];
+            t.vs = (uint8_t)RD_VS_SHADOW_CELLS;
+            n = rd__add_pipe_key(out, max, n, &t);
+        }
+    }
+    return n;
+}
+
 /* a rectangle of target texels as GS 12.4 places, one GS pixel wider each
  * side (rd__gs_texel_x's inverse), inside [lo, hi] of the sprite */
 static bool areaOf(const RhiRect *rc, const uint32_t lo[2], const uint32_t hi[2], uint32_t out[4])
