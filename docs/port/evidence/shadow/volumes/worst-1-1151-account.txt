@@ -1,0 +1,30 @@
+depth 3042x1440; strips from byte 561000 to 749140
+strip draw sign tris rasterised passing box(x0,y0,x1,y1) | strip: changed cancel allpass-px(samples) allfail-px failing(zfail-writes) ztst
+    0    0 +1   231   22309136   11620672 (0,0,3041,1439)
+    0    1 -1   369   22309136   10162494 (0,0,3041,1439)
+      strip 0: rasterised 44618272 passing 21783166 touched-px 4380480 changed 1353387 cancel 20324988 allpass 1880679 px (14523248 samples) allfail 350308 px failing 22835106 ztst 2 planned 0
+    1    0 +1   161    6085499    2062474 (1263,0,3041,1439)
+    1    1 -1   367    6085499    1833673 (1263,0,3041,1439)
+      strip 1: rasterised 12170998 passing 3896147 touched-px 2002296 changed 208118 cancel 3667346 allpass 518412 px (3101298 samples) allfail 1244993 px failing 8274851 ztst 2 planned 0
+    2    0 +1   265   10355355    5792798 (302,0,3041,1439)
+    2    1 -1   383   10355355    4465836 (302,0,3041,1439)
+      strip 2: rasterised 20710710 passing 10258634 touched-px 3823979 changed 1210641 cancel 8931672 allpass 1242931 px (6993806 samples) allfail 1348262 px failing 10452076 ztst 2 planned 0
+    3    0 +1   294    7576623    3845260 (0,0,2384,1439)
+    3    1 -1   390    7576577    2500444 (0,0,2384,1439)
+      strip 3: rasterised 15153200 passing 6345704 touched-px 3149119 changed 1065045 cancel 5000872 allpass 999837 px (4037996 samples) allfail 1031583 px failing 8807496 ztst 2 planned 0
+    4    0 +1   301    2777137     642308 (1715,26,3041,1439)
+    4    1 -1   371    2777137     555545 (1715,26,3041,1439)
+      strip 4: rasterised 5554274 passing 1197853 touched-px 1187696 changed 80093 cancel 1111090 allpass 206945 px (954548 samples) allfail 898316 px failing 4356421 ztst 2 planned 0
+frame: 5 strips, 3132 triangles (4 repeated exactly), rasterised 98207454, passing 43481504, changed (per strip) 3917284, cancelling 39035968, passing where the whole strip passes 29610896, failing (z-fail writes) 54725950, final stencil nonzero 2534042 of 4380480
+identical triangles with opposite signs (any corner order): 2 pairs in one strip (3388 samples), 0 across strips (0 samples)
+face 0 (prism triangle 0): 250 tris, rasterised 13016701, passing 6300741
+face 1 (prism triangle 1): 250 tris, rasterised 14149590, passing 7185077
+face 2 (prism triangle 2): 728 tris, rasterised 3700496, passing 1268938
+face 3 (prism triangle 3): 254 tris, rasterised 14717269, passing 6869914
+face 4 (prism triangle 4): 254 tris, rasterised 15819466, passing 7092239
+face 5 (prism triangle 5): 728 tris, rasterised 2877666, passing 432018
+face 6 (prism triangle 6): 334 tris, rasterised 18112282, passing 7867021
+face 7 (prism triangle 7): 334 tris, rasterised 15813984, passing 6465556
+all-fail provable by the exact depth's least over the triangle's box (+4 texels, the culler's margin): 217 triangles, 1553352 samples
+zero-area triangles 332
+triangles: 1500 rasterise nothing; 435 all-fail (4996509 samples); 60 all-pass (4151087 samples); 1137 mixed (89059858 rasterised, 39330417 passing)
