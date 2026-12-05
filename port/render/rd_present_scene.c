@@ -97,6 +97,7 @@
 #include "rd_layer.h"
 #include "rd_present_fold.h"
 #include "rd_reduce_float.h"
+#include "rd_fold_float.h"  /* the present fold's body (g in float or in uint) */
 #include "rd_reduce_rows.h" /* rd__reduce_rows_window: the rc bench's reduction rows */
 #include "rd_replay.h"
 #include "rd_upscale.h"
@@ -540,6 +541,7 @@ typedef struct PsPlan {
     uint32_t col[4];                 /* the tint (0x80 = 1.0) */
     uint32_t mode;                   /* ICO_DF_TEXTURED | DECAL | TCC_RGBA | FOLD */
     uint32_t steps[4], meta, alphas; /* the fades fold's words (sprite.hlsl sprite_fold) */
+    uint32_t bars;                   /* its bars' SCENE rows (the fold's g_mode.z) */
     uint32_t frame;                  /* the frame's number (the log) */
     bool fold;                       /* the present fold's debt (rd_present_fold.h) */
     RdFoldStrips st;                 /* its strips (none: lcols 0) */
@@ -913,7 +915,10 @@ static int planPair(Replay *r, const RdFrame *f, const RdCmd *c, bool strips, Ps
         in.formOk = false;
         s_formWhy = PS_FORM_FOLD;
     }
-    in.bars = folded && (fold.meta & 0xF0u) != 0u;
+    /* the bars: the present fold's g takes them (blit_fold_ps and
+     * blit_fold_float_ps test SCENE row q.y as sprite_fold tests the row it
+     * reads: the same texel in the nearest window); blit_scene_ps does not */
+    in.bars = folded && (fold.meta & 0xF0u) != 0u && !foldOn;
     /* nothing after the textured sprite touches DISPLAY or SCENE */
     if (in.formOk && l >= 0) {
         RdStateBlock at = st;
@@ -993,6 +998,7 @@ static int planPair(Replay *r, const RdFrame *f, const RdCmd *c, bool strips, Ps
         out->meta = fold.meta;
         out->alphas = fold.alphas;
     }
+    out->bars = folded ? fold.bars : 0xFFFF0000u;
     out->frame = f->number;
     return RD_PS_WHY_NONE;
 }
@@ -1025,6 +1031,10 @@ bool rd__present_scene_skip(struct Replay *rp, const RdFrame *f, const RdCmd *c,
             if (would == RD_PS_WHY_FORM && s_formWhy > PS_FORM_OK && s_formWhy < PS_FORM_COUNT) {
                 s_ps.probeForm[s_formWhy]++;
             }
+        }
+        if (rd__fold_float_row_now() == 2 && !rd__present_scene_on() &&
+            planPair(r, f, c, strips, &plan, &texOrd, true) == RD_PS_WHY_NONE) {
+            g_rdPerf.rowReplaced++; /* the bench's fold-off row: a fold the row kept drawn */
         }
         rd__crack_end_settle(r, RD_CE_WHY_KEPT);
         return false;
@@ -1086,6 +1096,7 @@ static void fillCb(IcoDrawCB *cb, bool load, bool tone)
         cb->scale[0] = (float)s_ps.debt.dx;
         cb->scale[1] = (float)s_ps.debt.dy;
         rd__present_fold_cb(cb, &s_ps.debt.st);
+        cb->mode[2] = s_ps.debt.bars; /* the fades fold's bars (blit_straight.hlsl) */
         memcpy(cb->blend, s_ps.debt.late, sizeof(cb->blend)); /* the crack fill at the end's */
         return;
     }
@@ -1280,7 +1291,8 @@ bool rd__present_scene_fold(void)
 
 int rd__present_scene_fs(void)
 {
-    return s_ps.debt.fold ? RD_FS_BLIT_FOLD : RD_FS_BLIT_SCENE;
+    /* the fold's body: g in float where on and the form holds (rd_fold_float.c) */
+    return s_ps.debt.fold ? rd__fold_float_fs(s_ps.debt.mode) : RD_FS_BLIT_SCENE;
 }
 
 const char *rd__present_scene_last_kept(void)
@@ -1327,6 +1339,9 @@ bool rd__present_scene_watch_cb(uint32_t disp, struct IcoDrawCB *cb)
 {
     if (!rd__present_scene_owed() || s_ps.debt.disp != disp) {
         return false;
+    }
+    if ((s_ps.debt.meta & 0xF0u) != 0u) {
+        return false; /* the bars: flick_tiles_ps's g takes none (a gap in the watch) */
     }
     memcpy(cb->col, s_ps.debt.col, sizeof(cb->col));
     cb->mode[0] = s_ps.debt.mode; /* ICO_DF_TEXTURED always: the shader's switch to g */

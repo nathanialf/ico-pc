@@ -9,6 +9,8 @@
 
 #include "rd_present_fold.h"
 #include "rd_crack_end.h"
+#include "rd_fold_float.h"
+#include "rd_present_scene.h" /* rd__present_scene_fs: the fold's body */
 #include "shader_consts.h"
 
 /* the build's default: off (the Adreno 640 priced it at nothing in play and
@@ -219,6 +221,7 @@ void rd__present_fold_note(bool taken, const char *why)
     if (taken) {
         s_win.taken++;
         g_rdPerf.presentFoldTaken++;
+        rd__fold_float_present(rd__present_scene_fs()); /* its body counted (rd_fold_float.c) */
     } else if (!s_win.first[0] && why) {
         snprintf(s_win.first, sizeof(s_win.first), "%s", why);
     }

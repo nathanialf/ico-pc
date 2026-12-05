@@ -13,9 +13,11 @@
  *          straight-line entry where the replay takes it; the replay's own
  *          exact viewport, FrameCB and vertex expansion, rd_replay_fold.inc)
  *          into a DISPLAY-sized RGBA8, then the present's box blit of it;
- *   way B  the present's pass through blit_fold_ps reading SCENE.
- * Two runs, a tint not 0x80 on every channel in both, the second with two
- * fades fold steps.  Every byte is compared; the first differing pixel is
+ *   way B  the present's pass through blit_fold_ps reading SCENE (or
+ *          blit_fold_float_ps where rd_fold_float.c takes it).
+ * Three runs, a tint not 0x80 on every channel in each, the second with two
+ * fades fold steps, the third with the second step on the letterbox bars
+ * alone (the bars' rows inside SCENE).  Every byte is compared; the first differing pixel is
  * the refusal's text, and in the first run which step of way A moved it
  * (ftWhere: way A's DISPLAY read back against g of SCENE on the CPU).  The
  * present reads one texel a pixel nearest (rd_present.c rd__present_record),
@@ -56,7 +58,7 @@
 #include "rd_sprite_straight.h"
 #include "shader_consts.h"
 
-#define FT_RUNS 2u
+#define FT_RUNS 3u
 
 static uint8_t ftLevel(uint32_t i, uint32_t seed)
 {
@@ -99,19 +101,28 @@ static int ftPasses(RdDrawPass out[4])
 static const uint8_t kTint[4] = {0x70, 0x98, 0x5C, 0x7A};
 
 /* the run's g words: the tint, two steps on the second run (the fixed
- * rounding, no bars) */
+ * rounding, no bars), on the third the same with the second step on the
+ * letterbox bars alone (rows below SCENE's fifth and from its four fifths:
+ * ftBars) */
 static void ftG(IcoDrawCB *cb, uint32_t run)
 {
     for (int k = 0; k < 4; k++) {
         cb->col[k] = kTint[k];
     }
-    if (run == 1u) {
+    if (run >= 1u) {
         cb->mode[0] |= (uint32_t)ICO_DF_FOLD;
         cb->aux0[0] = 0x3CC83Cu | (0x50u << 24);
         cb->aux0[1] = 0x8C1EDCu | (0x33u << 24);
-        cb->aux1[0] = 2u | 8u;
+        cb->aux1[0] = 2u | 8u | (run == 2u ? 1u << 5 : 0u);
         cb->aux1[1] = 0x90A0B0C0u;
     }
+}
+
+/* the run's bars' SCENE rows (sprite_fold's g_aux1.z, the fold's g_mode.z):
+ * none but on the third run */
+static uint32_t ftBars(const RdFoldTestIn *in, uint32_t run)
+{
+    return run == 2u ? (in->sceneH / 5u) | ((in->sceneH * 4u / 5u) << 16) : 0xFFFFu << 16;
 }
 
 typedef struct FtScratch {
@@ -166,7 +177,7 @@ static void ftReduceCb(IcoDrawCB *cb, const RdDrawPass *dp, const RdFoldTestIn *
     cb->blend[1] = dp->fix;
     cb->blend[2] = 1u;
     ftG(cb, run);
-    cb->aux1[2] = 0xFFFFu << 16; /* no bars */
+    cb->aux1[2] = ftBars(in, run);
     cb->tex[0] = (float)in->sceneGsW;
     cb->tex[1] = (float)in->sceneGsH;
     cb->tex[2] = 1.0f / (float)in->sceneGsW;
@@ -329,6 +340,7 @@ static const char *ftWay(FtScratch *s, const RdFoldTestIn *in, const RdDrawPass 
         memset(&f, 0, sizeof(f));
         f.mode[0] = (uint32_t)ICO_DF_TEXTURED | (uint32_t)ICO_DF_TCC_RGBA;
         ftG(&f, run);
+        f.mode[2] = ftBars(in, run); /* the bars (blit_straight.hlsl g_mode.z) */
         f.scale[0] = (float)in->dx;
         f.scale[1] = (float)in->dy;
         RdFoldStrips st = in->st;
@@ -463,8 +475,11 @@ bool rd__present_fold_selftest(const RdFoldTestIn *in, bool sabotage, char *out,
                 snprintf(out, size,
                          "run %u (%s): the first differing pixel (%u, %u) of %ux%u: the "
                          "reduction's %02x %02x %02x %02x, the fold's %02x %02x %02x %02x%s",
-                         run, run ? "two fade steps" : "the tint alone", x, y, w, h, pa[0], pa[1],
-                         pa[2], pa[3], pb[0], pb[1], pb[2], pb[3], where);
+                         run,
+                         run == 2u   ? "two fade steps, the second on the bars"
+                         : run == 1u ? "two fade steps"
+                                     : "the tint alone",
+                         x, y, w, h, pa[0], pa[1], pa[2], pa[3], pb[0], pb[1], pb[2], pb[3], where);
                 ftFree(&s);
                 return false;
             }
