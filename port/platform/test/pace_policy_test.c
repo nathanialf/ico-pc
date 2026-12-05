@@ -2969,6 +2969,45 @@ static void testStepRule(void)
         CHECK(e.outliers == 2 && e.counted == 1 && pace_step_est_recent(&e) == 1u);
     }
 
+    /* an outlier miss by a picture's reads (pace_step_est_reads): a picture
+       whose own reads on the render thread ran over 7/4 of their typical,
+       from 3 steps before the miss to 1 after it, makes the miss an outlier
+       one as a GPU record does (not counted, its widening taken back, named
+       by the reads where no GPU record is over); at exactly 7/4, or with no
+       typical, it does not, and the miss counts */
+    {
+        PaceStepEst e;
+        const uint64_t typ = 14 * MS;
+
+        memset(&e, 0, sizeof e);
+        CHECK(!pace_step_reads_outlier(40 * MS, 0));
+        CHECK(!pace_step_reads_outlier(typ * 7u / 4u, typ));
+        CHECK(pace_step_reads_outlier(typ * 7u / 4u + 1u, typ));
+        for (unsigned i = 0; i < 4; i++) {
+            pace_step_est_note(&e, step, false, 0, false);
+        }
+        pace_step_est_reads(&e, 40 * MS, 0);         /* no typical: nothing */
+        pace_step_est_reads(&e, typ * 7u / 4u, typ); /* at 7/4: nothing */
+        CHECK(e.pic[4].at == 4u && e.pic[4].readsOverNs == 0 && e.pic[4].overNs == 0);
+        pace_step_est_reads(&e, 34 * MS, typ);
+        CHECK(e.pic[4].readsOverNs == 34 * MS && e.pic[4].readsOverTypNs == typ);
+        CHECK(pace_step_est_note(&e, 0, true, 5 * MS, true) == PACE_STEP_WIDEN);
+        pace_step_est_note(&e, 0, false, 0, false);
+        pace_step_est_note(&e, 0, false, 0, false);
+        CHECK(e.ev.judged == PACE_STEP_OUTLIER && e.ev.miss.at == 5u);
+        CHECK(e.ev.miss.picNs == 34 * MS && e.ev.miss.typNs == typ);
+        CHECK(e.outliers == 1 && e.readOutliers == 1 && e.counted == 0 && e.widenNs == 0);
+        /* three misses with no picture over: the third begins a back-off */
+        for (unsigned m = 0; m < 3; m++) {
+            pace_step_est_reads(&e, typ, typ);
+            CHECK(pace_step_est_note(&e, step, true, 3 * MS, true) == PACE_STEP_WIDEN);
+            pace_step_est_note(&e, step, false, 0, false);
+            pace_step_est_note(&e, step, false, 0, false);
+            CHECK(e.ev.judged == PACE_STEP_COUNTED);
+        }
+        CHECK(e.counted == 3 && e.backoffs == 1 && e.backoff != 0 && e.readOutliers == 1);
+    }
+
     /* the back-off's evidence (pace_step_normal_fits): a further present
        the whole period holds (its reads past the next step's due time),
        the normal plan by the kinds' typical times hands over while its

@@ -399,6 +399,16 @@ static void step_note(Uint64 period, bool closed)
     const unsigned skipped0 = typ->skipped;
 
     pace_step_typ_note(typ, own, period, load);
+    {
+        /* a picture whose own reads ran far over their typical since the
+           last step: a miss around it is the picture's, not the plan's
+           (pace_policy.h pace_step_est_reads) */
+        uint64_t rOwn, rTyp;
+
+        if (ico_render_thread_take_reads_over(&rOwn, &rTyp)) {
+            pace_step_est_reads(&s_pres.stepEst, rOwn, rTyp);
+        }
+    }
     const PaceStepAct act = pace_step_est_note(&s_pres.stepEst, own, missed, late, byPictures);
     const PaceStepEst *e = &s_pres.stepEst;
     /* the game's frame length (as the pace's tick): the back-off's evidence

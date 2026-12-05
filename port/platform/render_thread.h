@@ -97,6 +97,11 @@ bool ico_render_thread_wait_idle(uint64_t untilNs);
    far its ends moved, 0: not moved) */
 void ico_render_thread_note_fill(uint64_t waitNs, bool late);
 void ico_render_thread_note_fix(uint64_t fixNs);
+/* The longest picture handed over since the last call whose own reads (its
+   reads less their waits) ran over 7/4 of their typical before it, and that
+   typical; false (both 0) when none did.  The game thread's, each step: a
+   miss around it is an outlier miss (pace_policy.h pace_step_est_reads) */
+bool ico_render_thread_take_reads_over(uint64_t *ownNs, uint64_t *typNs);
 
 /* The threads that make a picture, for Android's performance hint session
    (window_perf_hint.h): the render thread's and the submit thread's ids (0:

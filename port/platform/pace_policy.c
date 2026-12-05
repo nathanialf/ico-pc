@@ -203,7 +203,7 @@ unsigned pace_step_est_recent(const PaceStepEst *e)
    counted (a third within the window begins a back-off) */
 static void step_judge(PaceStepEst *e, PaceStepMiss m)
 {
-    uint64_t overNs = 0, overTyp = 0;
+    uint64_t overNs = 0, overTyp = 0, readsNs = 0, readsTyp = 0;
 
     m.picNs = m.typNs = 0;
     for (unsigned d = 0; d <= PACE_STEP_JUDGE_BEFORE + PACE_STEP_JUDGE_AFTER; d++) {
@@ -225,15 +225,21 @@ static void step_judge(PaceStepEst *e, PaceStepMiss m)
             overNs = p->overNs;
             overTyp = p->overTypNs;
         }
+        if (p->readsOverNs > readsNs) {
+            readsNs = p->readsOverNs;
+            readsTyp = p->readsOverTypNs;
+        }
     }
     e->ev.miss = m;
-    if (overNs != 0) {
-        /* a picture the GPU took far longer than the ones before it: not
-           the plan's doing */
+    if (overNs != 0 || readsNs != 0) {
+        /* a picture the GPU took far longer than the ones before it, or one
+           whose own reads on the render thread were far longer than theirs:
+           not the plan's doing (the GPU's named where both) */
         e->ev.judged = PACE_STEP_OUTLIER;
-        e->ev.miss.picNs = overNs;
-        e->ev.miss.typNs = overTyp;
+        e->ev.miss.picNs = overNs != 0 ? overNs : readsNs;
+        e->ev.miss.typNs = overNs != 0 ? overTyp : readsTyp;
         e->outliers++;
+        e->readOutliers += overNs == 0 ? 1u : 0u;
         {
             /* nor the margin: its widening by this miss taken back, as it
                decayed since (an eighth a step) */
@@ -1297,6 +1303,25 @@ uint64_t pace_step_est_gpu(PaceStepEst *e, PaceHist *h, uint64_t gpuNs)
     pace_rt_typ_note(&e->gpuTyp, gpuNs);
     e->gpuLongNs = pace_rt_gpu_long(e->gpuLongNs, gpuNs);
     return pace_hist_add(h, gpuNs);
+}
+
+bool pace_step_reads_outlier(uint64_t ownNs, uint64_t typNs)
+{
+    return step_outlier(ownNs, typNs);
+}
+
+void pace_step_est_reads(PaceStepEst *e, uint64_t ownNs, uint64_t typNs)
+{
+    PaceStepPic *p = &e->pic[e->steps % PACE_STEP_PICS];
+
+    if (p->at != e->steps) {
+        memset(p, 0, sizeof(*p));
+        p->at = e->steps;
+    }
+    if (step_outlier(ownNs, typNs) && ownNs > p->readsOverNs) {
+        p->readsOverNs = ownNs;
+        p->readsOverTypNs = typNs;
+    }
 }
 
 void pace_gpu_gap_add(PaceGpuGap *g, uint64_t spanNs, int64_t gapNs, unsigned skipped)

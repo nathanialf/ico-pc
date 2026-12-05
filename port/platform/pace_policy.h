@@ -1228,13 +1228,18 @@ typedef struct PaceStepPic {
     unsigned at;
     uint64_t maxNs, maxTypNs;
     uint64_t overNs, overTypNs;
+    /* the render thread's pictures whose own reads ended after that step's
+       note: the longest over 7/4 of their typical before it, with that
+       typical (0: none; pace_step_est_reads) */
+    uint64_t readsOverNs, readsOverTypNs;
 } PaceStepPic;
 
 /* What judged a miss (PaceStepEvent.judged) */
 typedef enum PaceStepCount {
     PACE_STEP_UNJUDGED = 0, /* none judged at this note */
     PACE_STEP_COUNTED,      /* counted toward the back-off: no outlier around it */
-    PACE_STEP_OUTLIER       /* an outlier miss: a GPU picture far over its typical around it */
+    PACE_STEP_OUTLIER       /* an outlier miss: a GPU picture far over its typical around it, or
+                               a picture's own reads on the render thread far over theirs */
 } PaceStepCount;
 
 /* Why a back-off ended (PaceStepEvent.ended) */
@@ -1277,6 +1282,7 @@ typedef struct PaceStepEst {
     unsigned smallMisses;               /* of the pictures': under the floor */
     unsigned widens;                    /* the pictures' over the floor (each widened the margin) */
     unsigned counted, outliers;         /* of those, judged: counted, outlier misses */
+    unsigned readOutliers;              /* of the outliers: by a picture's reads alone */
     unsigned backoffs;                  /* back-offs begun (each a third counted miss) */
     unsigned fitEnds, limitEnds;        /* back-offs ended by the pictures fitting, at the limit */
     uint64_t missMaxNs;                 /* the latest of them past its deadline */
@@ -1313,6 +1319,28 @@ PaceStepAct pace_step_est_note(PaceStepEst *e, uint64_t ownNs, bool missed, uint
  * median.  The median with it (the GPU's time a picture the rule plans
  * by, pace_hist_add's). */
 uint64_t pace_step_est_gpu(PaceStepEst *e, PaceHist *h, uint64_t gpuNs);
+
+/* One picture's own reads on the render thread (its job's reads less their
+ * waits for the GPU's slot fence and the submit thread: render_thread.c's
+ * fold, as each job ends) and their typical before it (pace_rt_typ_ns of
+ * the render thread's PaceRtTyp; 0: not known), into the judging's ring by
+ * the step it came after.  Over 7/4 of the typical (pace_step_reads_outlier)
+ * it makes a miss around it an outlier miss, as a GPU picture far over its
+ * median does: a picture the render thread took far longer than the ones
+ * before it (a texture or mesh upload, a long interpolation at a camera
+ * cut), whose reads no plan from the typical times can foresee, so the
+ * step it held missed by the picture's time, not by the plan's.  The
+ * Pixel 4 XL's cutscenes (rc27): the closing steps waited for a picture
+ * still in its interpolation 35 to 119 times in a 10 s block (15 ms on
+ * average), the steps that missed by the pictures counted toward the
+ * back-off nearly all (14 of 16, 115 of 121), 44 to 541 steps a block
+ * planned at the whole period, 6 to 76 pictures lost a block; the model's
+ * cutscene (pace_rate_test testPhoneCutscene): 5 % of the pictures' reads
+ * 20 ms over their typical held 28 % of the steps at the whole period */
+void pace_step_est_reads(PaceStepEst *e, uint64_t ownNs, uint64_t typNs);
+/* A picture's own reads far over their typical: over 7/4 of it (typNs 0:
+   no) */
+bool pace_step_reads_outlier(uint64_t ownNs, uint64_t typNs);
 
 /* The counted misses within PACE_STEP_MISS_WINDOW steps of now (0-2: the
    third begins a back-off) */
