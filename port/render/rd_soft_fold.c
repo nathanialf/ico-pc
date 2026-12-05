@@ -57,6 +57,7 @@
 #include "rd_replay.h"
 #include "rd_soft_fold.h"
 #include "rd_sprite_straight.h" /* rd__sstr_fold_pipe */
+#include "rd_reduce_rows.h"     /* rd__reduce_rows_elsewhere: the rc bench's rows */
 #include "rd_upscale.h"
 #include "shader_consts.h"
 #include "shaders_gen.h"
@@ -844,6 +845,7 @@ bool rd__soft_fold_draw(Replay *r, const RdCmd *c)
     s_sf.taken++;
     s_sf.rTaken++;
     blkAdd(&s_blk.taken, 1);
+    rd__reduce_rows_elsewhere("drawn by the soft fold (soft_fold_ps), not as its sprite");
     s_sf.lastWhy = RD_SF_WHY_NONE;
     /* SCENE owes the softening from here */
     s_debt.owed = true;
