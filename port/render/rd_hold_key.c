@@ -174,6 +174,29 @@ static bool menuOk(const RdFrame *f, const RdCmd *c, const RdStateBlock *st)
     return d->test.date == RD_DATE_OFF && st->aa1 == 0;
 }
 
+/* a copy of FEED128 into FEED_HELD or back (rd_interp.c feedback) */
+static bool feedPairCopy(const RdCmd *c)
+{
+    const uint32_t feed = rd_target(RD_TARGET_FEED128).id;
+    const uint32_t held = rd_target(RD_TARGET_FEED_HELD).id;
+    return feed && held &&
+           ((c->u[0] == feed && c->u[1] == held) || (c->u[0] == held && c->u[1] == feed));
+}
+
+bool rd__hold_pair_equal(const uint8_t *rows, const RdHoldPart *parts, uint32_t n)
+{
+    const RdHoldPart *a = NULL, *b = NULL;
+    for (uint32_t k = 0; k < n; k++) {
+        if (slotOf(parts[k].id) == RD_TARGET_FEED128) {
+            a = &parts[k];
+        } else if (slotOf(parts[k].id) == RD_TARGET_FEED_HELD) {
+            b = &parts[k];
+        }
+    }
+    return a && b && rows && a->bytes == b->bytes &&
+           memcmp(rows + a->off, rows + b->off, (size_t)a->bytes) == 0;
+}
+
 int rd__hold_scan(const RdFrame *f, RdHoldScan *s)
 {
     memset(s, 0, sizeof(*s));
@@ -204,6 +227,9 @@ int rd__hold_scan(const RdFrame *f, RdHoldScan *s)
                 s->menuDraws +=
                     l == RD_HOLD_LIST && c->type != RDC_NOP && c->type != RDC_OVERLAY_TEXT;
                 continue;
+            }
+            if (c->type == RDC_COPY && feedPairCopy(c)) {
+                s->feedPair = true;
             }
             uint32_t ids[6];
             const uint32_t n = touched(f, c, &st, ids);
