@@ -897,7 +897,7 @@ with the fade (12275) the same PNG bytes, list 11's pass 3 draws and 9.89 M frag
 and 14.27 M (4.38 M fewer, the same 17.52 MB loaded and stored); the in-play picture (12621) the same
 bytes, nothing taken (its run folds). The rc bench offers a row pair where the frame's list 11 has a
 factor-0 lerp on SCENE: `list 11's dead last sprites (...) left out where the fades fold is refused:
-on` and `...: off (drawn)`, each adding the dead sprites it left out or kept to rowReplaced.
+on` and `...: off (drawn)`, each adding the dead sprites it left out or kept to rowReplaced. On the 12275 picture (lavapipe, `--bench 1 --bench-candidates`) both rows ran: 138 draws on against 139 off, each "replaced 1 draws by its own body", the picture check 4 pictures compared and 0 differing. No phone price yet.
 
 **Left.** List 11's pass itself (SCENE loaded and stored, the brightness, the fade and the bars)
 stays while the fade is on; lists 0 and 3 and the pre-pass are the cutscene's own content (more of
