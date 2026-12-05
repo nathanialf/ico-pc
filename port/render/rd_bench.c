@@ -60,6 +60,7 @@
 #include "rd_snap_tile.h"    /* the composites over the live tiles (RD_BENCH_S_SNAP_TILE) */
 #include "rd_zero_cut.h"     /* lists 4-6's zero work (RD_BENCH_S_ZERO_CUT) */
 #include "rd_sheet_add.h"    /* their additive sheets within 2 levels (RD_BENCH_S_SHEET_ADD_*) */
+#include "rd_zhide.h"        /* what SCENE's depth hides wholly (RD_BENCH_S_ZHIDE_*) */
 #include "rd_vu_early.h"     /* their early twins (RD_BENCH_S_VU_EARLY) */
 #include "rd_snap_tile.h"    /* the composites over the live tiles (RD_BENCH_S_SNAP_TILE) */
 #include "rd_shadow_rects.h" /* the count and composites over rectangles (RD_BENCH_S_SHADOW_RECTS) */
@@ -631,6 +632,9 @@ static void switchesRestore(void)
     }
     if (s_sw.set[RD_BENCH_S_SHEET_ADD_ON] || s_sw.set[RD_BENCH_S_SHEET_ADD_OFF]) {
         rd__sadd_force(-1); /* rd_sheet_add.c */
+    }
+    if (s_sw.set[RD_BENCH_S_ZHIDE_DRAWS] || s_sw.set[RD_BENCH_S_ZHIDE_TRIS]) {
+        rd__zhide_bench_set(NULL, RD_ZHIDE_OFF); /* rd_zhide_model.c: the lists put back */
     }
     if (s_sw.set[RD_BENCH_S_SHADOW_RECTS]) {
         rd__shadow_rects_force(-1); /* rd_shadow_rects.c */
@@ -1876,6 +1880,30 @@ static bool formRows(void)
            rd__a1x_form_usable(RD_A1XF_PAIRS);
 }
 
+/* ------------------------------------- the hidden-by-depth rows (rd_zhide.h) */
+
+/* f holds a list 4-6 VU mesh drawn on SCENE (the rows are offered) */
+static bool zhideFrameHas(const RdFrame *f)
+{
+    for (int l = 4; l <= 6 && l < RD_LIST_COUNT; l++) {
+        for (uint32_t i = 0; i < f->lists[l].count; i++) {
+            if (f->lists[l].cmds[i].type == RDC_MESH) {
+                return true;
+            }
+        }
+    }
+    return false;
+}
+
+/* the row's choice made for b's frame (the model kept for it), after the
+   switches were set */
+static void zhideApply(RdBenchFrame *b, int sw)
+{
+    if (sw == RD_BENCH_S_ZHIDE_DRAWS || sw == RD_BENCH_S_ZHIDE_TRIS) {
+        rd__zhide_bench_set(&b->f, sw == RD_BENCH_S_ZHIDE_DRAWS ? RD_ZHIDE_DRAWS : RD_ZHIDE_TRIS);
+    }
+}
+
 int rd_bench_candidates(const RdBenchFrame *b, RdBenchVariant *out, int max)
 {
     int n = 0;
@@ -2796,6 +2824,19 @@ int rd_bench_candidates(const RdBenchFrame *b, RdBenchVariant *out, int max)
         cand(out, max, &n, "lists 4-6's additive sheets within 2 levels: off (drawn)",
              RD_BENCH_S_SHEET_ADD_OFF, 0);
     }
+    /* lists 4-6's draws and triangles that SCENE's depth hides wholly left
+     * out, where the frame has a list 4-6 VU mesh on SCENE (rd_zhide.h: the
+     * choice is made on the CPU at the row's apply, once for the frame);
+     * exact; each row counts what it left out, so one that left out nothing
+     * is flagged */
+    if (zhideFrameHas(&b->f)) {
+        cand(out, max, &n, "lists 4-6's draws wholly hidden by depth left out",
+             RD_BENCH_S_ZHIDE_DRAWS, 1);
+        cand(out, max, &n,
+             "lists 4-6's triangles wholly hidden by depth left out (made points in their "
+             "meshes' index lists)",
+             RD_BENCH_S_ZHIDE_TRIS, 1);
+    }
     /* the shadow count and composites over the volumes' box, where its
      * self-test passed and the frame has a composite (rd_shadow_rects.c:
      * exact); the row changes only the scissors the count's draw and the
@@ -3573,6 +3614,7 @@ uint32_t rd_bench_apply(RdBenchFrame *b, const RdBenchVariant *v)
     const uint32_t n = rd_bench_mask(&b->f, b->orig, b->cls, v->classes, lists);
     rd__bench_undo_frame(&b->f); /* the frame the lamp frames' undoings act on */
     switchSet(v->sw);
+    zhideApply(b, v->sw); /* the hidden-by-depth rows' choice for this frame (rd_zhide.h) */
     const uint32_t k = rd__cost_split_knock(&b->f); /* a cost split row's commands */
     uint32_t fl = 0;
     if (rd__floor_apply(b, &fl)) {
@@ -3702,6 +3744,8 @@ static unsigned swFamily(int sw)
     case RD_BENCH_S_VU_PM_FBA:    /* list 2's sea */
     case RD_BENCH_S_SHEET_ADD_ON: /* lists 4-6's additive sheets (rd_sheet_add.c) */
     case RD_BENCH_S_SHEET_ADD_OFF:
+    case RD_BENCH_S_ZHIDE_DRAWS: /* what SCENE's depth hides wholly (rd_zhide.h) */
+    case RD_BENCH_S_ZHIDE_TRIS:
         return ICO_BENCH_FAM_SCENE;
     case RD_BENCH_S_ONEPASS:
     case RD_BENCH_S_RUN_PASSES:
@@ -3800,6 +3844,7 @@ void rd_bench_variant_marks(RdBenchVariant *v)
         case RD_BENCH_S_PC_MB_NO_DISPLAY:
         case RD_BENCH_S_PC_MB_NO_SCENE:
         case RD_BENCH_S_PC_SOFT_ONE_TAP:
+        case RD_BENCH_S_ZHIDE_DRAWS: /* draws left out (the triangles row uploads a list) */
             removes = true;
             break;
         default:
@@ -3822,6 +3867,8 @@ void rd_bench_variant_marks(RdBenchVariant *v)
                    v->sw <= RD_BENCH_S_GLOW_CLEANUP_OFF) || /* rd_glow_cells.c, rd_glow_cleanup.c */
                   v->sw == RD_BENCH_S_SHEET_ADD_ON ||
                   v->sw == RD_BENCH_S_SHEET_ADD_OFF ||
+                  v->sw == RD_BENCH_S_ZHIDE_DRAWS || /* rd_zhide.h */
+                  v->sw == RD_BENCH_S_ZHIDE_TRIS ||
                   v->sw == RD_BENCH_S_DATE_SKIP); /* the snapshots it left out (rd_date_cut.c) */
     v->pin = (uint8_t)(v->sw != RD_BENCH_S_FAKE && rd_bench_pins(v->classes, v->lists));
     if (v->sw >= RD_BENCH_S_FL0 && v->sw <= RD_BENCH_S_FL_LAST) {

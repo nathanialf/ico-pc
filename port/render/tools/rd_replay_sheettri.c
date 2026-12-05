@@ -51,6 +51,7 @@
 #include "rd_mesh.h"
 #include "rd_replay_sheettri.h"
 #include "rd_sheet_add.h"
+#include "rd_zhide.h"
 #include "../vu1_ref/vu1_ref.h"
 #include "../../shaders/shader_consts.h"
 
@@ -1197,6 +1198,24 @@ bool rd_replay_sheet_tris(const char *dump, const RdFrame *f, unsigned w, unsign
             dump, (unsigned long long)hidDraws, (unsigned long long)hidTris,
             (unsigned long long)innDraws[0], (unsigned long long)innTris[0],
             (unsigned long long)innDraws[1], (unsigned long long)innTris[1]);
+        /* the rc bench rows' choice (rd_zhide.h): the lower bound, its least
+           within the radius, the margin */
+        RdZhideModel zm;
+        /* the alpha plan as the device profiles have it (rd_profile.c: on), which a run
+           without a device has not set */
+        const bool planWas = g_rd.profile.alphaPlan;
+        g_rd.profile.alphaPlan = true;
+        const bool zok = rd_zhide_model(f, w, h, &zm);
+        g_rd.profile.alphaPlan = planWas;
+        printf(
+            "%s: sheet tris: the bench rows' choice (rd_zhide.h): %u candidates, %llu frags; "
+            "draws hidden %u (%llu frags); triangles hidden %u (%llu frags), made points in "
+            "every command of their mesh %u (%llu frags); depth writers %u sure, %u maybe (%u triangles of them sure)%s%s\n",
+            dump, zm.nCmd, (unsigned long long)zm.candFrags, zm.draws,
+            (unsigned long long)zm.drawFrags, zm.trisHidden, (unsigned long long)zm.triFrags,
+            zm.nTri, (unsigned long long)zm.triFragsKept, zm.sureWrites, zm.mayWrites, zm.sureTris,
+            zm.stopped ? "; stopped at a depth writer not drawn" : "", zok ? "" : "; no memory");
+        rd_zhide_model_free(&zm);
     } else {
         fprintf(stderr, "%s: sheet tris: no memory\n", dump);
     }

@@ -1,0 +1,120 @@
+/* rd_zhide.h: the rc bench's rows that leave out what SCENE's depth hides
+ * wholly (docs/port/ANDROID_DIAGNOSTICS_BENCH.md, the rows "lists 4-6's
+ * draws wholly hidden by depth left out" and "lists 4-6's triangles ...").
+ *
+ * Why.  On stage 42's boat picture (the Pixel 4 XL's 3042 x 1440) lists 4-6
+ * rasterise 11.2 M fragments in sheets every fragment of which fails
+ * GEQUAL against the depth lists 0-3 wrote (the three clouds behind the
+ * stage mesh among them), and 13.0 M in such triangles; on stage 40 13.7 M
+ * and 17.2 M.  A tile-based GPU with early and coarse depth may reject them
+ * for almost nothing, or not: these rows price it before any culler is
+ * built for them.  Bench rows only: nothing in a game's replay changes.
+ *
+ * Which.  rd_zhide_model.c, once per bench frame at the row's apply (on the
+ * CPU, rd_replay_tool --sheet-tris's raster): SCENE's depth as a lower
+ * bound per texel from the draws before (lists 0-3's and any later VU mesh,
+ * grid, skinned or screen draw that writes it; a draw that may not write a
+ * texel, an alpha-tested or DATE one or a triangle the GPU clips, only
+ * lowers the bound; SCENE's depth clears set it; a depth writer the model
+ * does not draw ends the rows' choice from there on), its least over every
+ * texel within RD_ZHIDE_RADIUS, and each list 4-6 VU mesh draw on SCENE
+ * under GEQUAL or GREATER (no DATE, no PRIM.AA1) tested fragment by
+ * fragment against it with the culler's margin (4096 + Z / 2^17,
+ * rd_vis_hiz.c).  A triangle is hidden when every fragment fails (an empty
+ * one by the texel nearest its centre, one with a corner the GPU clips
+ * never), a draw when every triangle is.
+ *   - the draws row (RD_ZHIDE_DRAWS): every hidden draw left out at
+ *     rd_replay_vu.c doVuDraw (by its mesh and payload offset), each
+ *     counted in g_rdPerf.rowReplaced;
+ *   - the triangles row (RD_ZHIDE_TRIS): every triangle hidden in every
+ *     command of its mesh in the frame made a point (its three indices the
+ *     first one's: the three corners one vertex) in the mesh's index list,
+ *     the list uploaded again once, put back at the restore; nothing in
+ *     the replay's draw path changes (merged draws stay merged); each draw
+ *     counts the triangles of its range made points.
+ * Exact on the bench frame by construction (every fragment left out fails
+ * the depth test); the bench's picture check holds it (an exact row). */
+#ifndef PORT_RENDER_RD_ZHIDE_H
+#define PORT_RENDER_RD_ZHIDE_H
+
+#include <stdbool.h>
+#include <stddef.h>
+#include <stdint.h>
+
+#include "rd_internal.h"
+
+#ifdef __cplusplus
+extern "C" {
+#endif
+
+enum { RD_ZHIDE_OFF = 0, RD_ZHIDE_DRAWS = 1, RD_ZHIDE_TRIS = 2 };
+
+#define RD_ZHIDE_RADIUS 2 /* texels: the least depth over this neighbourhood */
+
+/* ------------------------------------------- the hook (rd_zhide.c, every build) */
+
+/* rd_replay_vu.c doVuDraw: true where command c (a VU mesh) is left out
+   by the draws row; counts the triangles row's points of its range */
+bool rd__zhide_skip(const RdCmd *c);
+
+/* rd_zhide_model.c alone: the commands (sorted by key) the hook reads in
+   mode RD_ZHIDE_* (OFF: none); cmd stays the caller's */
+struct RdZhideCmd;
+void rd__zhide_arm(int mode, const struct RdZhideCmd *cmd, uint32_t n);
+
+/* --------------------------------- the model (rd_zhide_model.c, the bench alone) */
+
+/* the rc bench (rd_bench.c alone): mode RD_ZHIDE_* for frame f (OFF puts
+   every changed index list back); the model is worked out at the first
+   asking for a frame and kept for it */
+void rd__zhide_bench_set(const RdFrame *f, int mode);
+/* the kept model's line (rd_replay_tool --bench's log): "" before one */
+int rd__zhide_bench_text(char *out, size_t cap);
+
+typedef struct RdZhideTri {
+    uint32_t mesh;  /* the mesh id */
+    uint32_t first; /* the triangle's first index in the mesh's list */
+} RdZhideTri;
+
+typedef struct RdZhideCmd {
+    uint64_t key;    /* rd__zhide_key */
+    uint8_t hidden;  /* every triangle hidden */
+    uint32_t points; /* triangles of its range made points by the triangles row */
+} RdZhideCmd;
+
+typedef struct RdZhideModel {
+    uint32_t w, h;   /* SCENE's texels */
+    RdZhideCmd *cmd; /* the candidates, sorted by key */
+    uint32_t nCmd;
+    RdZhideTri *tri; /* the triangles hidden in every command of their mesh */
+    uint32_t nTri;
+    uint32_t draws;        /* candidates hidden whole */
+    uint64_t candFrags;    /* the candidates' fragments on the CPU */
+    uint64_t drawFrags;    /* those of the hidden draws */
+    uint64_t triFrags;     /* those of the triangles hidden (in their command) */
+    uint64_t triFragsKept; /* those of the triangles made points (every command) */
+    uint32_t trisHidden;   /* triangles hidden, in their command */
+    uint32_t sureWrites;   /* depth writers that write every fragment they draw */
+    uint32_t mayWrites;    /* those that may not (they lower the bound or leave it) */
+    uint32_t sureTris;     /* triangles of those proven to pass the alpha test everywhere */
+    bool stopped;          /* a depth writer the model does not draw: no choice after it */
+    bool oom;
+} RdZhideModel;
+
+/* a VU command's key: its mesh and payload offset */
+static inline uint64_t rd__zhide_key(const RdCmd *c)
+{
+    return (uint64_t)c->u[0] << 32 | c->u[1];
+}
+
+/* the model of frame f at SCENE's w x h texels (the GS height over h, the
+   GS width w over that scale, centred on GS X 2048); false on no memory
+   (out freed and zeroed either way first) */
+bool rd_zhide_model(const RdFrame *f, uint32_t w, uint32_t h, RdZhideModel *out);
+void rd_zhide_model_free(RdZhideModel *m);
+
+#ifdef __cplusplus
+}
+#endif
+
+#endif
