@@ -98,7 +98,8 @@
 #include <stdlib.h>
 #include <string.h>
 
-#include "rd_cost_split.h" /* the rc bench's glow rows keep the plan */
+#include "rd_cost_split.h"   /* the rc bench's glow rows keep the plan */
+#include "rd_glow_cleanup.h" /* cleanUpFB not drawn in a LAMPS picture */
 #include "rd_lamps.h"
 #include "rd_replay.h"
 
@@ -722,6 +723,7 @@ bool rd__glow_light_scan_begin(const RdFrame *f)
     g_rdPerf.glowLight = RD_GLOW_LIGHT_NONE;
     g_rdPerf.glowLightWhy = RD_GLOW_LIGHT_WHY_NONE;
     g_rdPerf.glowLightLazy = g_rdPerf.glowLightLazyWhich = 0;
+    rd__glow_cleanup_scan_begin();
     if (!f || !g_rd.hasDevice) {
         return false;
     }
@@ -992,6 +994,49 @@ fill:
     s_gl.phase = PH_FILL;
 }
 
+/* cleanUpFB's kind (rd_glow_cleanup.h): a glow sprite that writes SCENE's
+ * alpha alone, reads nothing and touches no depth */
+static bool cleanupSprite(const RdFrame *f, const RdCmd *c, const RdStateBlock *st)
+{
+    const RdDrawState *d = &st->ds;
+    RdPostRec p;
+    if (!glowSprite(c) || st->color != idOf(RD_TARGET_SCENE) || d->texEnabled ||
+        d->zwrite != RD_ZWRITE_OFF || d->test.date != RD_DATE_OFF ||
+        (d->test.ate && d->test.afail == RD_AFAIL_ZB_ONLY) || !postRec(f, c, &p)) {
+        return false;
+    }
+    if ((d->colorMask & 7u) == 0u) {
+        return true; /* the colour mask's A alone */
+    }
+    uint8_t ident = 0, rgb[3];
+    return d->abe && rd__fx_fold(d, p.rgba, &ident, rgb) && (ident & 7u) == 7u;
+}
+
+/* the clean-up's scan (rd_glow_cleanup.h), around the chain's: phase0 the
+ * phase before command c, el the chain element it became (-1 none) */
+static void cleanupScan(const RdFrame *f, const RdCmd *c, const RdStateBlock *st, uint32_t ord,
+                        uint8_t phase0, int el)
+{
+    const uint32_t scene = idOf(RD_TARGET_SCENE);
+    if (phase0 == PH_IDLE && el < 0) {
+        if (cleanupSprite(f, c, st)) {
+            rd__glow_cleanup_note(c, ord);
+        } else if (readsTarget(c, st, scene)) {
+            rd__glow_cleanup_forget();
+        }
+        return;
+    }
+    if (phase0 > PH_W0) {
+        return; /* after the paste (the plan's rule), or a failed scan (not LAMPS) */
+    }
+    if (el != E_MASK && readsTarget(c, st, scene)) {
+        rd__glow_cleanup_block("SCENE read between the clean-up and the paste");
+    }
+    if (el == E_PASTE && !rewritesSceneAlpha(f, c, st)) {
+        rd__glow_cleanup_block("the paste does not rewrite SCENE's alpha whole");
+    }
+}
+
 void rd__glow_light_scan_cmd(const RdFrame *f, const RdCmd *c, const RdStateBlock *st, bool state,
                              uint32_t ord)
 {
@@ -1010,7 +1055,9 @@ void rd__glow_light_scan_cmd(const RdFrame *f, const RdCmd *c, const RdStateBloc
             s_gl.w0After = true;
         }
     }
+    const uint8_t phase0 = s_gl.phase;
     scanStep(f, c, st, ord);
+    cleanupScan(f, c, st, ord, phase0, s_gl.n > n0 ? (int)s_gl.cmd[s_gl.n - 1].el : -1);
     if (s_gl.n > n0) {
         s_gl.chainSeen = true;
         s_gl.w0Seen = s_gl.w0Seen || s_gl.cmd[s_gl.n - 1].el == E_W0;
@@ -1306,6 +1353,7 @@ void rd__glow_light_scan_end(void)
     pinPlan(&plan, &why);
     s_gl.plan = plan;
     s_gl.replay = g_rd.replayCounter;
+    rd__glow_cleanup_scan_end(true, plan, s_gl.frameNo);
     g_rdPerf.glowLight = plan;
     g_rdPerf.glowLightWhy = why;
     s_count[plan]++;
@@ -1694,6 +1742,10 @@ static bool wholePad(Replay *r, const RdCmd *c)
 
 bool rd__glow_light_sprite(Replay *r, const RdFrame *f, const RdCmd *c)
 {
+    if (rd__glow_cleanup_take(c)) {
+        r->writeSerial++; /* as the sprite's draw (DATE's snapshot reuse) */
+        return true;      /* cleanUpFB in a LAMPS picture (rd_glow_cleanup.c) */
+    }
     GlCmd *e = find(c);
     if (!e && wholePad(r, c)) {
         return true;

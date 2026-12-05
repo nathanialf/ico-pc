@@ -98,6 +98,13 @@ bool rd__glow_cells_asked(void)
     return s_gc.asked != 0;
 }
 
+/* the run's own state, without the bench's force: asked and its self-test
+ * passed */
+static bool sessionOn(void)
+{
+    return rd__glow_cells_asked() && s_gc.test == GC_PASSED;
+}
+
 static int whyNow(void)
 {
     if (s_gc.force >= 0) {
@@ -128,6 +135,12 @@ void rd__glow_cells_grid(uint32_t cols, uint32_t rows)
 bool rd__glow_cells_offer(void)
 {
     return g_rd.hasDevice && g_rd.vs[RD_VS_GLOW_CELLS].id != 0u;
+}
+
+void rd__glow_cells_set_test(int state, const char *words)
+{
+    s_gc.test = state == 1 ? GC_PASSED : (state == 2 ? GC_FAILED : GC_NOT_RUN);
+    snprintf(s_gc.words, sizeof(s_gc.words), "%s", words ? words : "");
 }
 
 int rd__glow_cells_test_state(const char **words)
@@ -207,6 +220,9 @@ bool rd__glow_cells_take(const IcoDrawCB *cb, const RdPipeKeyInt *kb, RhiRect in
 {
     int why = whyNow();
     if (why != RD_GCELL_WHY_NONE) {
+        if (s_gc.force == 0 && sessionOn()) {
+            g_rdPerf.rowReplaced++; /* the bench's row turned it to its whole draw */
+        }
         kept(why);
         return false;
     }
@@ -217,19 +233,14 @@ bool rd__glow_cells_take(const IcoDrawCB *cb, const RdPipeKeyInt *kb, RhiRect in
         kept(RD_GCELL_WHY_PLAN);
         return false;
     }
-    /* the cells' area: the inside's GS 12.4 box (fx_sprite_ps's block of
-       texel t: origin 16 + 16 (t + vpo) / scale), a GS pixel wider each
-       side so every pixel of the scissor lies in a cell */
-    const double o[2] = {(double)v->originX * 16.0 + 16.0 * (double)v->vpo / (double)v->sx,
-                         (double)v->originY * 16.0};
-    const double k[2] = {16.0 / (double)v->sx, 16.0 / (double)v->sy};
-    const double lx = floor(o[0] + k[0] * inside.x) - 16.0;
-    const double ly = floor(o[1] + k[1] * inside.y) - 16.0;
-    const double hx = ceil(o[0] + k[0] * ((double)inside.x + inside.w)) + 16.0;
-    const double hy = ceil(o[1] + k[1] * ((double)inside.y + inside.h)) + 16.0;
     if (!kb || !insideFs(kb->fs) || kb->vs != RD_VS_FX_RECT || !tc || !t2 || t2->tw != tc->tw ||
-        t2->th != tc->th || !(v->sx > 0.0f) || !(v->sy > 0.0f) || lx < 0.0 || ly < 0.0 ||
-        hx > 65535.0 || hy > 65535.0) {
+        t2->th != tc->th) {
+        kept(RD_GCELL_WHY_FORM);
+        return false;
+    }
+    IcoDrawCB out;
+    uint32_t n = 0;
+    if (!rd__glow_cells_cb(cb, inside, v, boxes, nb, rd__glow_cells_env(NULL) == 2, &out, &n)) {
         kept(RD_GCELL_WHY_FORM);
         return false;
     }
@@ -238,6 +249,46 @@ bool rd__glow_cells_take(const IcoDrawCB *cb, const RdPipeKeyInt *kb, RhiRect in
     const RhiPipeline p = g_rd.vs[RD_VS_GLOW_CELLS].id ? rd__get_pipeline(&key) : (RhiPipeline){0};
     if (!p.id) {
         kept(RD_GCELL_WHY_PIPE);
+        return false;
+    }
+    if (s_gc.force == 1 && (!sessionOn() || s_gc.cols)) {
+        g_rdPerf.rowReplaced++; /* the bench's row drew it over its cells, or at its grid */
+    }
+    s_gc.cb = out;
+    s_gc.pipe = p;
+    s_gc.key = key;
+    s_gc.n = n;
+    s_gc.taken++;
+    s_gc.cells += s_gc.n;
+    blkAdd(&s_blk.taken, 1);
+    blkAdd(&s_blk.cells, s_gc.n);
+    if (!s_gc.firstSaid) {
+        s_gc.firstSaid = true;
+        rd__log("glow cells: the first paste's inside over its cells (command %u, frame %u, %ux%u "
+                "cells over %ux%u at %d,%d, %d lamp boxes); reported once",
+                g_rdStoreOrd, g_rd.replayCounter, out.aux0[0] & 255u, (out.aux0[0] >> 8) & 255u,
+                inside.w, inside.h, inside.x, inside.y, nb);
+    }
+    return true;
+}
+
+bool rd__glow_cells_cb(const IcoDrawCB *cb, RhiRect inside, const RdFxsView *v,
+                       const RhiRect *boxes, int nb, bool sabotage, IcoDrawCB *out, uint32_t *n)
+{
+    /* the cells' area: the inside's GS 12.4 box (fx_sprite_ps's block of
+       texel t: origin 16 + 16 (t + vpo) / scale), a GS pixel wider each
+       side so every pixel of the scissor lies in a cell */
+    if (!(v->sx > 0.0f) || !(v->sy > 0.0f)) {
+        return false;
+    }
+    const double o[2] = {(double)v->originX * 16.0 + 16.0 * (double)v->vpo / (double)v->sx,
+                         (double)v->originY * 16.0};
+    const double k[2] = {16.0 / (double)v->sx, 16.0 / (double)v->sy};
+    const double lx = floor(o[0] + k[0] * inside.x) - 16.0;
+    const double ly = floor(o[1] + k[1] * inside.y) - 16.0;
+    const double hx = ceil(o[0] + k[0] * ((double)inside.x + inside.w)) + 16.0;
+    const double hy = ceil(o[1] + k[1] * ((double)inside.y + inside.h)) + 16.0;
+    if (lx < 0.0 || ly < 0.0 || hx > 65535.0 || hy > 65535.0) {
         return false;
     }
     const uint32_t cols = s_gc.cols ? s_gc.cols : RD_GLOW_CELLS_COLS;
@@ -252,28 +303,14 @@ bool rd__glow_cells_take(const IcoDrawCB *cb, const RdPipeKeyInt *kb, RhiRect in
             bw[i] = rd_glow_cells_box_word(b, area, cols, rows, o, k);
         }
     }
-    s_gc.cb = *cb;
-    s_gc.cb.aux0[0] = cols | rows << 8 | RD_GLOW_CELLS_MARGIN << 16 |
-                      (uint32_t)(rd__glow_cells_env(NULL) == 2) << 24;
-    s_gc.cb.aux0[1] = area[0] | area[1] << 16;
-    s_gc.cb.aux0[2] = area[2] | area[3] << 16;
-    s_gc.cb.aux0[3] = bw[0];
-    s_gc.cb.mode[1] = bw[1]; /* neither inside entry reads g_mode.yz */
-    s_gc.cb.mode[2] = bw[2];
-    s_gc.pipe = p;
-    s_gc.key = key;
-    s_gc.n = cols * rows;
-    s_gc.taken++;
-    s_gc.cells += s_gc.n;
-    blkAdd(&s_blk.taken, 1);
-    blkAdd(&s_blk.cells, s_gc.n);
-    if (!s_gc.firstSaid) {
-        s_gc.firstSaid = true;
-        rd__log("glow cells: the first paste's inside over its cells (command %u, frame %u, %ux%u "
-                "cells over %ux%u at %d,%d, %d lamp boxes); reported once",
-                g_rdStoreOrd, g_rd.replayCounter, cols, rows, inside.w, inside.h, inside.x,
-                inside.y, nb);
-    }
+    *out = *cb;
+    out->aux0[0] = cols | rows << 8 | RD_GLOW_CELLS_MARGIN << 16 | (uint32_t)sabotage << 24;
+    out->aux0[1] = area[0] | area[1] << 16;
+    out->aux0[2] = area[2] | area[3] << 16;
+    out->aux0[3] = bw[0];
+    out->mode[1] = bw[1]; /* neither inside entry reads g_mode.yz */
+    out->mode[2] = bw[2];
+    *n = cols * rows;
     return true;
 }
 

@@ -128,6 +128,7 @@
 #include "rd_snap_tile.h"    /* the composites over the live tiles on the snapshot path */
 #include "rd_shadow_rects.h" /* the count and composites over the volumes' rectangles */
 #include "rd_glow_cells.h"   /* the paste over its live cells */
+#include "rd_glow_cleanup.h" /* cleanUpFB not drawn in a lamps picture */
 #include "rd_shadow_cells.h" /* the composites over their live cells */
 #include "rd_tail_depth.h"   /* the last step without SCENE's dead depth */
 #include "rd_glow_box.h"
@@ -2888,6 +2889,7 @@ void rd_lamps_line(void)
     rd__shadow_rects_line();   /* the count and composites over rectangles (rd_shadow_rects.c) */
     rd__shadow_cells_line();   /* the composites over their live cells (rd_shadow_cells.c) */
     rd__glow_cells_line();     /* the paste over its live cells (rd_glow_cells.c) */
+    rd__glow_cleanup_line();   /* cleanUpFB not drawn in a lamps picture (rd_glow_cleanup.c) */
     rd__tail_depth_line();     /* the last step without SCENE's dead depth (rd_tail_depth.c) */
     rd__glow_box_line();       /* the glow's reduction in two passes (rd_glow_box.c) */
     rd__glow_band_line();      /* the glow's rows over the lamps' rows (rd_glow_band.c) */

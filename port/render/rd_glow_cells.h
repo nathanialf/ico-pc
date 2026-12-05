@@ -97,6 +97,20 @@ bool rd__glow_cells_offer(void);
 /* 0 not run, 1 passed, 2 failed or not run with a reason; *words its words */
 int rd__glow_cells_test_state(const char **words);
 
+/* the self-test's verdict (rd_glow_selftest.c): 0 not run, 1 passed, 2
+ * failed or not run with a reason; its words */
+void rd__glow_cells_set_test(int state, const char *words);
+/* rd_start_checks.c RD_CHECK_GLOW_CELLS (rd_glow_selftest.c): true when
+ * passed or not asked */
+bool rd__glow_cells_selftest(void);
+/* the DrawCB of the paste's inside (cb, scissor inside, the frame's view v)
+ * over the cells, the lamps' boxes[0, nb) (WORK2 texels) kept live, the
+ * sabotage's bit where asked; *n the instances.  False where the cells'
+ * area falls outside GS 12.4's 16 bits or the view has no scale */
+bool rd__glow_cells_cb(const struct IcoDrawCB *cb, RhiRect inside, const struct RdFxsView *v,
+                       const RhiRect *boxes, int nb, bool sabotage, struct IcoDrawCB *out,
+                       uint32_t *n);
+
 /* glow_cells.hlsl's arithmetic in C (the tests): edge k of n over [lo, hi];
  * a box of texels [x0, x1) x [y0, y1) on the cells' grid as the shader's
  * word (x0 | y0 << 8 | x1 << 16 | y1 << 24 in cells, both ends in, one
