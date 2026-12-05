@@ -1,6 +1,6 @@
 # rd_tail_depth_ab: the last step's screen draws on SCENE without its dead depth
 # (port/render/rd_tail_depth.c; docs/port/WORK_BUFFERS.md, "The last step without SCENE's dead
-# depth") against the depth and its writes kept, byte for byte, on every fixture of the list
+# depth") against the depth and its writes kept, byte for byte, on the first two fixtures of the list
 # (port/render/test/fixtures/lists/tail_depth.txt), rd_replay_tool --pass-dump --stats under the
 # fades fold off (ICO_RD_FADES_FOLD=0: list 11's last sprites drawn into SCENE), the store plan
 # (ICO_RD_STORE_PLAN=1) and its poison (ICO_RD_STORE_POISON=1: a depth or stencil load the plan
@@ -40,6 +40,16 @@ include("${FIXTURE_HELPERS}")
 include("${CMAKE_CURRENT_LIST_DIR}/rd_fixture_list_props.cmake")
 set(failures 0)
 rd_fixture_list("${LIST}" names)
+# the A/B on the list's first two fixtures, the settings but p4xl on the first alone; the sabotage
+# on the first (the mutation is the unit's start-up check's, refused the same on every frame).  No
+# start-up check of the table (the unit's own is the tool's, ICO_RD_TAIL_DEPTH asks; the others cost
+# about 25 s a run and leave their units off in both arms alike)
+if(SABOTAGE)
+  list(GET names 0 names)
+else()
+  list(SUBLIST names 0 2 names)
+endif()
+list(GET names 0 firstName)
 list(LENGTH names ndumps)
 
 set(args_p4xl --enhanced --resolution 3040x1440 --full-height --present 3040x1440)
@@ -74,13 +84,16 @@ foreach(index IN LISTS names)
   rd_fixture_list_props(${index})
   set(checked FALSE)
   foreach(s IN LISTS settings)
+    if(NOT s STREQUAL "p4xl" AND NOT index STREQUAL firstName)
+      continue()
+    endif()
     set(arms 0 1)
     if(s STREQUAL "p4xl" AND NOT SABOTAGE)
       set(arms 0 1 2)
     endif()
     set(skipped FALSE)
     foreach(arm IN LISTS arms)
-      set(env ${env_${s}} ${arm${arm}})
+      set(env ${env_${s}} ${arm${arm}} "ICO_RD_CHECKS_ONLY=none")
       set(dir "${OUT}/${index}-${s}-${arm}")
       file(REMOVE_RECURSE "${dir}")
       file(MAKE_DIRECTORY "${dir}")

@@ -702,6 +702,7 @@ switches the tests and their registrations use:
 | `ICO_RD_VU_LEAN_NODUAL` | `rd_vu_lean.c` | 1: the lean entries' self-test also draws its frame under the two-pass blend on a device with dual-source blending (a release candidate's arm outside one), so the bench's rows without dual-source blending may draw the twenty two-pass entries (`rd_nodual_bench_ab_*`; [RENDER_PERF_2.md](RENDER_PERF_2.md#the-scenes-own-fragments-by-lean-entries)) |
 | `ICO_RD_VU_LEAN_TWOWAY` | `rd_vu_lean.c` | 1: the two-way line outside a release candidate: before the native draw's own start-up check, that check drawn twice without its verdict, without and with the lean entries' modules made (`rd_vu_lean_order`; [RENDER_PERF_2.md](RENDER_PERF_2.md#the-scenes-own-fragments-by-lean-entries)) |
 | `ICO_RD_CHECKS_WATCH` | `rd_start_checks.c` | 1: the start-up checks' turn rule watched in any build (a unit's module, pipeline or draw outside its turn counted and said); 0: not watched, whatever the build (a release candidate's and a debug build watch it); unset: the build's way (`rd_start_checks`, `rd_start_checks_order`; [RENDER_PERF_2.md](RENDER_PERF_2.md#the-start-up-checks-order)) |
+| `ICO_RD_CHECKS_ONLY` | `rd_start_checks.c` | the table's check names split by commas (e.g. `lamps,reduce above 1x`): a check run from the table that it does not name is skipped, its unit left undecided (off), and `rd: start-up check "<name>" skipped (ICO_RD_CHECKS_ONLY)` said on stderr; a nested check needs its outer one named too (the lamps' checks run inside `lamps`). The fixture A/B tests of one unit set it in both runs so that neither pays every other unit's start-up checks (on lavapipe about 25 s of a 30 s replay of a phone frame); both runs then draw with the other units off, so the pair still differs by the unit alone. Unset or empty: every check runs |
 | `ICO_RD_MBLUR_DIRECT`, `ICO_RD_MBLUR_TWO`, `ICO_RD_MBLUR_ONE` | `rd_mblur_forms.c` | each 0 or 1: the motion blur's direct taps, its two hardware taps, its one hardware tap off or on in `fx_mblur_forms_ps` (each behind its start-up self-test; the two and the one ride on the direct taps), whatever the defaults (`RD_MBLUR_DIRECT_DEFAULT` 1, the two taps a release candidate's, the one tap off); `sabotage`: that form's self-test draw given another RGBAQ in its first band, so it must refuse (`rd_mblur_forms_ab`, `rd_mblur_forms_sabotage`; [RENDER_PERF.md](RENDER_PERF_2.md#the-motion-blurs-forms)) |
 | `ICO_RD_MBLUR_GATHER` | `rd_mblur_gather.c` | 0 or 1: the motion blur's DISPLAY by three gathers in its own entry `fx_mblur_gather_ps` off or on (behind its start-up self-test), whatever the default (a release candidate's on); `sabotage`: its self-test's gathers draw given another RGBAQ in its first band, so it must refuse (`rd_mblur_gather_ab`, `rd_mblur_gather_sabotage`; [RENDER_PERF.md](RENDER_PERF_2.md#the-motion-blurs-three-gathers)) |
 | `ICO_RD_AA0_PAIRS` | `rd_aa0_pairs.c` | 0: the softening's SCENE into AA0 with every tap of the area box loaded, whatever the default; 1: the box's whole-weight neighbours on x fetched by one bilinear tap each, the self-test passed first (`rd_aa0_pairs_ab`); unset: the device table's `AA0_PAIRS` (no row sets it), else the build's default, on in a release and a release candidate alike, held until its self-test passes |
@@ -1410,6 +1411,45 @@ above half their `TIMEOUT` were raised the same way: `rd_glow_cheap_ab` 7200, `r
 `rd_shadow_fine_ab` 14400, and on `rd_pixel`'s dump `rd_vumerge_ab_pixel` and the `_pixel_uber`
 pair 1800, `rd_replay_tool_jitter` 1200, `rd_vustage_ab_pixel`, `rd_vufuse_ab_pixel`,
 `rd_replay_tool_loss_bisect` and `rd_replay_tool_snap_swap` 900, `rd_replay_tool_velocity` 600.
+
+### The fixture A/B tests' short forms
+
+A merge check must be short (the owner): every lavapipe test under two minutes on the build host.
+An `rd_replay_tool` run of a phone frame cost about 30 s, 25 of them the start-up checks the crack
+fill's swap runs inside it (the lamps' and every unit after them in the table), whatever unit the
+test was about. The fixture A/B tests of one unit now set `ICO_RD_CHECKS_ONLY` (the table above)
+in both runs to the unit's own check and the outer ones it runs inside (`lamps,menu lean`, or
+`none` where the unit's check is the tool's own, asked by its switch), so each run costs 5 to 10 s;
+the other units are off in both runs alike, so a pair still differs by its unit alone, and the
+units' own A/B tests hold them. A unit that turns another unit's entries names those checks too
+(`rd_glow_straight_ab`: the paste, the mask and the constant fold; `rd_sprite_straight_ab`: the
+reduction above 1x, soft, flat, the softening fold and the reduction in float). Each script also
+replays fewer frames and settings, keeping one setting a distinct path; its header names what it
+runs and what is described but not run:
+
+| test | runs | described, not run |
+|---|---|---|
+| `rd_reduce_hw_ab` | phone on the list's first two, desk2x and nodual on the first | the list's other five frames (`rd_sstr_own_run_ab` replays three) |
+| `rd_present_scene_ab` | the first fixture at phone and enh2x, the main gate at phone; the kept readers from their on run | desk (16:9 window), the display layer reader (kept for "an upscaler" as FSR 1.0 is), three frames |
+| `rd_comp_spec_ab` | the first fixture at phone, mali, msaa, p4xl, p4xlnd; the join's frame at phone and p4xl | desk, four frames |
+| `rd_date_one_ab`, `rd_empty_skip_ab`, `rd_no_volume_break_ab` | a volume and a novolume frame; `--keys` on the first | dateone's adreno (the snapshot at an integer scale above 1x), four frames |
+| `rd_date_cut_ab` | two frames at mali and phone, `--keys` on the first | adreno (Custom 3x), three frames with the narrow frame's skip |
+| `rd_fog_early_ab` | the first fixture at p4xl, desk2x, nodual | orig (1x under the same fakes), four frames |
+| `rd_pass_area_ab` | the first fixture and fx-pass-area at both settings | ten frames, each kept whole |
+| `rd_fill11_ab` | the first fixture at phone and mali, the third at desk (and gl) | three frames |
+| `rd_glow_straight_ab` | the opening's sun at every setting | three frames |
+| `rd_sprite_straight_ab` | the lightning at every setting but desk2x, fx-vu-3086 at desk2x | three frames |
+| `rd_sstr_own_run_ab` | the list's first three | four frames |
+| `rd_tail_depth_ab`, `rd_shadow_rects_ab` | the first two frames (the tail depth's settings but p4xl on the first) | two and three frames |
+| `rd_hold_ab` | 6 ticks (8 before); the targets and the clear at the tablet's setting, the targets alone at late and desk; the refused frame at the tablet's targets | the picture mode (the targets hold PRESENT), five pairs of the refused frame |
+| `rd_lamps_ab` | the title's lamps and dark frames at every setting, the two sequences | three frames |
+| `rd_lamps_fillpaste_ab` | three frames, the poison arm on the first | five frames |
+| `rd_crack_work_ab` | every frame at phone (the reach of 3 is one frame's), desk21 and desk3x on the first | the desktop settings on four frames |
+
+The sabotage twins replay the list's first fixture; `rd_zero_cut_selftest` and
+`rd_zero_cut_sabotage` the first fixture (their verdict is the device's). `rd_native_selftest`
+keeps the game's order with only the volumes' entry's check of the table; the native draw's, the
+blend's, the VU checks and the fog's are bracketed outside it and run.
 
 ### The bench's tests
 

@@ -5,9 +5,11 @@
 # three composites in list 3 under DATE by the snapshot: the second and the
 # third), re-derived from a run of the fixture.  The word narrow: a frame drawn
 # narrower than 21:9, which the Mali setting (and so the OpenGL twin) cannot
-# show; it runs at the Adreno's and the phone's.
+# show; it runs at the Adreno's and the phone's.  The test replays the first
+# two (the frames after them are described, not replayed: the same shadow's
+# three composites in other rooms, and the narrow frame's skip).
 fx-datecut-6100 2
-fx-datecut-slow137 2
 fx-mali-17008 2
+fx-datecut-slow137 2
 fx-shadow-wide 2 narrow
 fx-mali-frame 2

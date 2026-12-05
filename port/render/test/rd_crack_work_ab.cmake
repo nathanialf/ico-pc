@@ -1,7 +1,7 @@
 # rd_crack_work_ab: the crack fill's swap and early leave (port/render/rd_crack_fill.c
 # FILLSWAP and CRACKTAP; docs/port/RENDER_POST.md, "The crack fill's snapshot by
 # the swap"): both off (ICO_RD_CRACK_SWAP=0 ICO_RD_CRACK_TAP2=0) against both on
-# (=1).  For every fixture the list names (port/render/test/fixtures/lists/
+# (=1).  For every fixture the list names (the desktop settings: the first) (port/render/test/fixtures/lists/
 # crack_work.txt: fixture names of the repository, docs/port/TESTING_FIXTURES.md;
 # a listed fixture that is absent or does not expand to its pinned SHA-256
 # FAILS; after each name swapN and tapN, one replay's swapped snapshots and
@@ -54,6 +54,8 @@ include("${FIXTURE_HELPERS}")
 include("${CMAKE_CURRENT_LIST_DIR}/rd_fixture_list_props.cmake")
 set(failures 0)
 rd_fixture_list("${LIST}" names)
+# every fixture at the phone's setting (which frame leaves early at a reach of 3 is the generated
+# geometry's), the desktop settings on the first alone
 set(dumps "")
 foreach(name IN LISTS names)
   rd_fixture_list_props(${name})
@@ -83,7 +85,9 @@ list(LENGTH dumps ndumps)
 # candidate) held off in both runs: it takes only the early leave's fills (COPY with EARLY), so
 # on the on run alone it would split a fill into the inside and up to four rects beside it (up to
 # four draws more); its own A/B is rd_crack_straight_ab
-set(common ICO_RD_VU_PREPASS=0 ICO_RD_CRACK_STRAIGHT=0)
+# no start-up check of the table (the swap's is the tool's own; the others cost about 25 s a run
+# and leave their units off in both runs alike)
+set(common ICO_RD_VU_PREPASS=0 ICO_RD_CRACK_STRAIGHT=0 ICO_RD_CHECKS_ONLY=none)
 set(args_phone --enhanced --resolution 2364x1080 --full-height --full-pixel --present 2364x1080)
 set(env_phone ICO_VK_FAKE_LIMITS=moltenvk ICO_RD_LATE_PASS=1)
 set(args_desk21 --enhanced --resolution 1344x1008 --aspect 1.3333 --present 1344x1008)
@@ -122,6 +126,9 @@ set(index 0)
 foreach(dump IN LISTS dumps)
   math(EXPR index "${index} + 1")
   foreach(s IN LISTS settings)
+    if(index GREATER 1 AND NOT s STREQUAL "phone" AND NOT s STREQUAL "gl")
+      continue()
+    endif()
     set(skipped FALSE)
     foreach(w 0 1)
       if(skipped)

@@ -11,7 +11,10 @@
 #   late    the same with the late pass on (ICO_RD_LATE_PASS=1: the crack fill
 #           held to the glow's or the aura's paste, as on the tablet itself);
 #   desk    Enhanced 2x at 4:3, lavapipe's own profile (a desktop class);
-# in three modes: "targets" (--pass-dump: every named target after the last
+# (no start-up check of the table, ICO_RD_CHECKS_ONLY=none: the hold's self-test is its own,
+# the others cost about 25 s a run and leave their units off in both runs alike)
+# "targets" and "clear" at tablet ("picture" described, not run: the targets hold PRESENT),
+# "targets" alone at late and desk and for a refused fixture: "targets" (--pass-dump: every named target after the last
 # tick), "picture" (the presented picture of the last tick) and "clear" (the
 # picture with ICO_RD_WORK_CLEAR=FF00FF in both runs: every target but SCENE,
 # DISPLAY and the feedback cleared before every replay, so a held picture that
@@ -36,7 +39,8 @@ cmake_policy(VERSION 3.10) # a -P script: every CMake reads it alike (tools/chec
 cmake_policy(SET CMP0054 NEW)
 include("${FIXTURE_HELPERS}")
 set(failures 0)
-set(N 8)
+# 6 ticks: the held run's pictures from the held scene at least N - 5 = 1 (8 cost a third more)
+set(N 6)
 rd_fixture_list("${LIST}" names)
 
 set(tablet ICO_VK_FAKE_PASS_ROW=qualcomm ICO_RD_VOLUME_FS=1 ICO_RD_COMP_SPEC=1)
@@ -61,6 +65,15 @@ foreach(name IN LISTS names)
   rd_fixture_expand(${name} "${OUT}/fixtures" dump)
   foreach(s tablet late desk)
     foreach(mode targets picture clear)
+      # the targets and the clear at the tablet's setting (the targets hold PRESENT, so the
+      # picture mode is not run), the targets alone at late and desk; a refused fixture at the
+      # tablet's targets alone (it holds nothing: its reason, the same bytes)
+      if(mode STREQUAL "picture" OR (NOT s STREQUAL "tablet" AND NOT mode STREQUAL "targets"))
+        continue()
+      endif()
+      if(NOT "${word}" STREQUAL "held" AND (NOT s STREQUAL "tablet" OR NOT mode STREQUAL "targets"))
+        continue()
+      endif()
       foreach(w 0 1)
         set(dir "${OUT}/${n}-${s}-${mode}-${w}")
         file(REMOVE_RECURSE "${dir}")
@@ -78,7 +91,7 @@ foreach(name IN LISTS names)
         else()
           set(outArgs "${dir}/out.png")
         endif()
-        execute_process(COMMAND "${CMAKE_COMMAND}" -E env ICO_RD_VU_PREPASS=0 ${env_${s}} ${sw}
+        execute_process(COMMAND "${CMAKE_COMMAND}" -E env ICO_RD_VU_PREPASS=0 ICO_RD_CHECKS_ONLY=none ${env_${s}} ${sw}
                                 ${extraEnv} "${TOOL}" "${dump}" ${outArgs} --stats --repeat ${N}
                                 ${args_${s}}
                         RESULT_VARIABLE rc OUTPUT_VARIABLE out ERROR_VARIABLE err)

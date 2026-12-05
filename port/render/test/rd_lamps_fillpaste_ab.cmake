@@ -1,6 +1,6 @@
 # rd_lamps_fillpaste_ab: the crack fill in the paste's pass (rd_lamps.h
 # RD_LAMPS_FILLPASTE, rd_crack_fill.c deferred) against it off, byte for byte.
-# For every fixture the list names (port/render/test/fixtures/lists/lamps.txt:
+# For three fixtures the list names (below) (port/render/test/fixtures/lists/lamps.txt:
 # fixture names of the repository, docs/port/TESTING_FIXTURES.md; a listed
 # fixture that is absent or does not expand to its pinned SHA-256 FAILS; a
 # line's word nocull replays that fixture with ICO_RD_CULL=off in every arm:
@@ -35,12 +35,20 @@ include("${FIXTURE_HELPERS}")
 set(failures 0)
 set(dumps "")
 rd_fixture_list("${LIST}" names)
+# three of the list's frames: its first (a lamps frame with the cull off), the title's lamps
+# and the opening's sun (the chain drawn whole for the sun's fans: no fill lands, the same
+# bytes); the poison arm on the first alone.  The others are described in the list
+list(GET names 0 firstName)
+set(names ${firstName} fx-lamps-title fx-opening-sun)
 foreach(name IN LISTS names)
   rd_fixture_expand(${name} "${OUT}/fixtures" d)
   list(APPEND dumps "${d}")
   set(name_${d} "${name}")
 endforeach()
-set(common ICO_VK_FAKE_LIMITS=moltenvk ICO_RD_VU_PREPASS=0 ICO_RD_LATE_PASS=1 ICO_RD_CRACK_SWAP=1)
+# the lamps' start-up check alone of the crack fill's nested ones (ICO_RD_CHECKS_ONLY: the others
+# cost about 25 s a run and leave their units off in every arm alike)
+set(common ICO_VK_FAKE_LIMITS=moltenvk ICO_RD_VU_PREPASS=0 ICO_RD_LATE_PASS=1 ICO_RD_CRACK_SWAP=1
+           ICO_RD_CHECKS_ONLY=lamps)
 set(args --enhanced --resolution 2364x1080 --full-height --full-pixel --present 2364x1080)
 set(env_off "ICO_RD_LAMPS=pad+owed+wholepad+lowres")
 set(env_on "ICO_RD_LAMPS=pad+owed+wholepad+lowres+fillpaste")
@@ -60,6 +68,9 @@ foreach(dump IN LISTS dumps)
   endif()
   set(checked FALSE)
   foreach(arm off on poison)
+    if(arm STREQUAL "poison" AND index GREATER 1)
+      continue()
+    endif()
     set(dir "${OUT}/${index}-${arm}")
     file(REMOVE_RECURSE "${dir}")
     file(MAKE_DIRECTORY "${dir}")
@@ -135,7 +146,11 @@ foreach(dump IN LISTS dumps)
     message(SEND_ERROR "${name}: its declared fills were never checked (the on run did not replay)")
     math(EXPR failures "${failures} + 1")
   endif()
-  foreach(arm on poison)
+  set(cmpArms on poison)
+  if(index GREATER 1)
+    set(cmpArms on)
+  endif()
+  foreach(arm IN LISTS cmpArms)
     file(GLOB pngs RELATIVE "${OUT}/${index}-off" "${OUT}/${index}-off/*.png")
     foreach(png IN LISTS pngs)
       execute_process(COMMAND "${CMAKE_COMMAND}" -E compare_files "${OUT}/${index}-off/${png}"

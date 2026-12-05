@@ -11,7 +11,13 @@
 #   arithmetic, which is per pixel; it cost a quarter of the test)
 #   nodual  the phone's setting with no dual-source blending (ICO_VK_FAKE_NO_DUAL=1: the
 #           _nodual entry).
-# With -DSABOTAGE=1 (rd_reduce_hw_sabotage) the phone's setting alone.
+# The phone's setting on the list's first two fixtures (the aura frame, the shadow drawn at
+# 21:9: every frame above 1x draws the one reduction of list 12, and the kernel's arithmetic is
+# per pixel), desk2x and nodual on the first alone; the rest of the list is
+# rd_sstr_own_run_ab's. Both arms run only the lamps' start-up check and the unit's own
+# (ICO_RD_CHECKS_ONLY=lamps,reduce above 1x: the other units' checks cost about 25 s a replay
+# and leave those units off in both arms alike, so the pair differs by the unit alone).
+# With -DSABOTAGE=1 (rd_reduce_hw_sabotage) the phone's setting alone on the first fixture.
 # Per fixture and setting it asserts:
 #   - every PNG of --pass-dump the same bytes in both arms (the same set of targets);
 #   - the same draws and passes ("stats: N draws, M passes");
@@ -37,7 +43,11 @@ rd_fixture_list("${LIST}" names)
 # check's, refused the same on every frame (the A/B holds the list)
 if(SABOTAGE)
   list(GET names 0 names)
+else()
+  list(SUBLIST names 0 2 names)
 endif()
+set(firstName "")
+list(GET names 0 firstName)
 list(LENGTH names ndumps)
 
 set(args_phone --enhanced --resolution 2364x1080 --full-height --full-pixel --present 2364x1080)
@@ -52,6 +62,7 @@ else()
   set(settings phone desk2x nodual)
 endif()
 set(needSeen ${settings})
+set(checksOnly "ICO_RD_CHECKS_ONLY=lamps,reduce above 1x")
 set(arm0 ICO_RD_REDUCE_HW=0)
 if(SABOTAGE)
   set(arm1 ICO_RD_REDUCE_HW=sabotage)
@@ -72,9 +83,12 @@ foreach(index IN LISTS names)
   rd_fixture_list_props(${index})
   set(checked FALSE)
   foreach(s IN LISTS settings)
+    if(NOT s STREQUAL "phone" AND NOT index STREQUAL firstName)
+      continue()
+    endif()
     set(skipped FALSE)
     foreach(arm 0 1)
-      set(env ${env_${s}} ${arm${arm}})
+      set(env ${env_${s}} ${arm${arm}} "${checksOnly}")
       set(dir "${OUT}/${index}-${s}-${arm}")
       file(REMOVE_RECURSE "${dir}")
       file(MAKE_DIRECTORY "${dir}")
