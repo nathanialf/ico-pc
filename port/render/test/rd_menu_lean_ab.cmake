@@ -5,6 +5,9 @@
 # ICO_RD_BLEND=fixed at the Pixel 4 XL's setting (Enhanced 3040x1440, Full height, Full pixel), run
 # A ICO_RD_MENU_LEAN=0 against run B ICO_RD_MENU_LEAN=1 (ICO_RD_MENU_LEAN=sabotage with
 # -DSABOTAGE=1).
+# Both runs ask for the lamps' start-up check and the unit's alone (ICO_RD_CHECKS_ONLY=lamps,menu
+# lean: the unit's check runs inside the lamps'; the others cost about 25 s a run and leave their
+# units off in both runs alike).  The sabotage on the list's first fixture alone.
 # A: "menu lean: ... off (ICO_RD_MENU_LEAN=0)" and no draw by the entries.  B: its self-test passed
 # ("DrawCB word): on (ICO_RD_MENU_LEAN=1; self-test passed", which drew every entry against
 # sprite_ps and font_sheet_ps on this device), every PNG of the pass dump and the picture byte for
@@ -20,6 +23,11 @@ include("${CMAKE_CURRENT_LIST_DIR}/rd_fixture_list_props.cmake")
 file(REMOVE_RECURSE "${OUT}")
 file(MAKE_DIRECTORY "${OUT}")
 rd_fixture_list("${LIST}" names)
+# the sabotage twin on the list's first fixture alone (the mutation is the unit's start-up
+# check's, refused the same on every frame; the A/B holds the list)
+if(SABOTAGE)
+  list(GET names 0 names)
+endif()
 set(args --enhanced --resolution 3040x1440 --full-height --full-pixel --present 3040x1440)
 set(drawsRe "stats: ([0-9]+) draws, ([0-9]+) passes")
 set(leanRe "stats: menu lean (on|off) [^\n]*: ([0-9]+) of ([0-9]+) drawn by their own entries \\(([0-9]+) by menu_tex_ps, ([0-9]+) by menu_sheet2_ps, ([0-9]+) by menu_sheet3_ps, ([0-9]+) by menu_sheet4_ps\\)")
@@ -43,7 +51,8 @@ foreach(name IN LISTS names)
     set(dir "${OUT}/${name}/${arm}")
     file(REMOVE_RECURSE "${dir}")
     file(MAKE_DIRECTORY "${dir}")
-    execute_process(COMMAND "${CMAKE_COMMAND}" -E env ICO_RD_BLEND=fixed ${sw} "${TOOL}" "${dump}"
+    execute_process(COMMAND "${CMAKE_COMMAND}" -E env ICO_RD_BLEND=fixed
+                            "ICO_RD_CHECKS_ONLY=lamps,menu lean" ${sw} "${TOOL}" "${dump}"
                             "${dir}/picture.png" --pass-dump "${dir}" --stats ${args}
                     RESULT_VARIABLE rc OUTPUT_VARIABLE out ERROR_VARIABLE err)
     if(first AND rc EQUAL 77)
