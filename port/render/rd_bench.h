@@ -565,7 +565,7 @@ enum {
        RD_BENCH_S_SP0 + k; each counts the run's members it replaced or
        changed (RdPerfRecord rowReplaced); priced (the adreno family) */
     RD_BENCH_S_SP0,
-    RD_BENCH_S_SP_LAST = RD_BENCH_S_SP0 + 8,
+    RD_BENCH_S_SP_LAST = RD_BENCH_S_SP0 + 2,
     RD_BENCH_S_COUNT
 };
 

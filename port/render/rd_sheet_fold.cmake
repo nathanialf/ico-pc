@@ -7,6 +7,8 @@
 # 255) drawn one by one against the folded form: the same bytes. rd_sheet_fold_sabotage: the real
 # products floored once must differ, within the single rounding's bound.
 target_sources(ico_render PRIVATE rd_sheet_fold.c)
+# rd_sheet_fold_draw.c: the fold drawn (rd_sheet_fold_draw.h, port/shaders/sheet_fold.hlsl)
+target_sources(ico_render PRIVATE rd_sheet_fold_draw.c)
 
 add_executable(rd_sheet_fold_test test/rd_sheet_fold_test.c)
 target_compile_options(rd_sheet_fold_test PRIVATE ${ICO_SEMANTIC_OPTIONS} ${ICO_PORT_WARNINGS})
