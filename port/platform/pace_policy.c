@@ -1658,6 +1658,12 @@ bool pace_budget_step(PaceBudget *b, uint64_t lateNs, uint64_t periodNs, uint64_
 
         b->chargedNs += (uint64_t)b->presents * gpuNs;
         b->chargedPresents += b->presents;
+        /* the presents' records settle them (pace_budget_settle) */
+        b->unsettled += b->presents;
+        b->unsettled = b->unsettled > PACE_SETTLE_MAX ? PACE_SETTLE_MAX : b->unsettled;
+        b->chargeNs = gpuNs;
+        b->floorNs = -p;
+        b->ceilAtNs = hi;
         if (bal > hi) {
             /* time in hand past the ceiling: lost to the GPU (the ledger) */
             b->ceilNs += (uint64_t)(bal - hi);
@@ -1696,6 +1702,21 @@ void pace_budget_settle(PaceBudget *b, bool timed, uint64_t ownNs)
         b->ownNs += ownNs;
         b->ownCount++;
     }
+    if (b->unsettled == 0) {
+        return; /* nothing charged: its present's step has not ended */
+    }
+    b->unsettled--;
+    if (!timed || !b->paced || b->chargeNs == 0) {
+        return;
+    }
+    /* the present owes its own time: the charge less it back */
+    int64_t bal = b->balanceNs + (int64_t)b->chargeNs - (int64_t)ownNs;
+
+    if (bal > b->ceilAtNs) {
+        b->ceilNs += (uint64_t)(bal - b->ceilAtNs);
+        bal = b->ceilAtNs;
+    }
+    b->balanceNs = bal < b->floorNs ? b->floorNs : bal;
 }
 
 void pace_budget_block(PaceBudget *b)

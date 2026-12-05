@@ -2508,6 +2508,73 @@ static void testBudgetFifo120(void)
 /* The pacer's wake measured (pace_wake_note): the start value until 16
    sleeps, then the second latest of the last 64 within the floor and the
    ceiling; an outlier passes, a wake that recurs is taken; the window rolls */
+/* The balance settled by the pictures' own GPU times (pace_budget_settle):
+   a step's end charges each present the GPU figure in force (the median),
+   a picture's record gives the charge less its own time back, within the
+   balance's bounds; with none charged it settles nothing, untimed it
+   settles at the charge, at most PACE_SETTLE_MAX wait.  As a rate: the
+   Pixel 4 XL's pause menu (rc27: 31 of 404 pictures keep frames of about
+   1.2 ms, the rest 24.7 ms, the median charged) on the allowance alone,
+   new frames every other step, in-betweens while it allows, each record
+   two pictures late: settled, the presents reach 0.97 of 600 x period /
+   the mean picture; charged the median alone, 600 x period / 24.7 (405). */
+static void testBudgetSettle(void)
+{
+    PaceBudget b;
+
+    pace_budget_reset_paced(&b, PACE_ALLOW_MAX);
+    pace_budget_present(&b, true);
+    (void)pace_budget_step(&b, 0, PERIOD, REFRESH, 0, 24 * MS, MS / 2, 0);
+    CHECK(b.balanceNs == (int64_t)PERIOD - 24 * (int64_t)MS && b.unsettled == 1);
+    pace_budget_settle(&b, true, 1200000ull);
+    CHECK(b.balanceNs == (int64_t)PERIOD - 1200000 && b.unsettled == 0);
+    CHECK(b.ownNs == 1200000ull && b.ownCount == 1 && b.chargedNs == 24 * MS);
+    pace_budget_settle(&b, true, 1200000ull); /* none charged: nothing settled */
+    CHECK(b.balanceNs == (int64_t)PERIOD - 1200000 && b.ownCount == 2);
+    for (unsigned i = 0; i < 12; i++) {
+        pace_budget_present(&b, false);
+    }
+    (void)pace_budget_step(&b, 0, PERIOD, REFRESH, 0, 24 * MS, MS / 2, 0);
+    CHECK(b.unsettled == PACE_SETTLE_MAX && b.balanceNs == -(int64_t)PERIOD);
+    pace_budget_settle(&b, false, 0); /* untimed: at the charge */
+    CHECK(b.unsettled == PACE_SETTLE_MAX - 1 && b.balanceNs == -(int64_t)PERIOD);
+    for (unsigned i = 0; i < 7; i++) {
+        pace_budget_settle(&b, true, 0); /* 7 x 24 ms back, the ceiling 24 ms */
+    }
+    CHECK(b.unsettled == 0 && b.balanceNs == 24 * (int64_t)MS && b.ceilNs > 0);
+    for (int settle = 0; settle < 2; settle++) {
+        uint64_t own[8];
+        unsigned presents = 0, made = 0, recs = 0;
+        double sum = 0.0;
+        const uint64_t g = 24700000ull;
+
+        pace_budget_reset_paced(&b, PACE_ALLOW_MAX);
+        for (unsigned k = 0; k < 600; k++) {
+            if (settle) {
+                while (recs + 2 < made) {
+                    pace_budget_settle(&b, true, own[recs++ % 8]);
+                }
+            }
+            for (bool fresh = k % 2 == 0; fresh || pace_budget_allows_paced(&b, false, g, PERIOD);
+                 fresh = false) {
+                own[made % 8] = made % 13 == 6 ? 1200000ull : g;
+                sum += (double)own[made++ % 8];
+                pace_budget_present(&b, fresh);
+                presents++;
+            }
+            (void)pace_budget_step(&b, 0, PERIOD, REFRESH, 0, g, MS / 2, 0);
+        }
+        const double mean = sum / presents;
+
+        printf("pace_policy_test: the pause menu's pictures on the allowance, %s: %u presents in "
+               "600 steps, 600 x period / the mean %.1f ms = %.0f, / the median %.0f\n",
+               settle ? "settled" : "charged the median", presents, mean / 1e6,
+               600.0 * (double)PERIOD / mean, 600.0 * (double)PERIOD / (double)g);
+        CHECK(!settle || presents >= 0.97 * 600.0 * (double)PERIOD / mean);
+        CHECK(settle || presents <= 600.0 * (double)PERIOD / (double)g + 2.0);
+    }
+}
+
 static void testWake(void)
 {
     PaceWake w;
@@ -4096,6 +4163,7 @@ int main(void)
 
     testAutoResolution();
     testWake();
+    testBudgetSettle();
     testPresentGap();
     testCapEqualsRefresh();
     testLimiterGrid();
