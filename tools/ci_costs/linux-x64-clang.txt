@@ -1335,6 +1335,8 @@ rd_zero_cut_ab 907.20  # estimate: 560 s local (VOL9, never run: 20 tool runs at
 rd_zero_cut_sabotage 33.26  # estimate: the local lavapipe run's 73.71 s times this table's ratio on rd_reduce_hw_ab (FASTCHECK2); before: 1215.00
 rd_zero_cut_selftest 30.62  # estimate: the local lavapipe run's 67.85 s times this table's ratio on rd_reduce_hw_ab (FASTCHECK2); before: 1215.00
 rd_zero_kill 0.15  # estimate: measured 0.12 s locally (RelWithDebInfo, standalone), not CI
+rd_sheet_fold 0.14  # estimate: measured 0.14 s locally (RelWithDebInfo, standalone), not CI
+rd_sheet_fold_sabotage 0.14  # estimate: measured 0.14 s locally (RelWithDebInfo, standalone), not CI
 rd_zero_kill_sabotage 0.10  # estimate: measured 0.08 s locally (RelWithDebInfo, standalone), not CI
 rd_fold_dead 0.25  # estimate: measured 0.20 s locally (RelWithDebInfo, standalone), not CI
 rd_fold_dead_sabotage 0.60  # estimate: measured 0.50 s locally (RelWithDebInfo, standalone), not CI
