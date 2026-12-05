@@ -2346,20 +2346,45 @@ replay`. Paused, the pause menu's list then drew on SCENE with the depth loaded 
 nothing: on the Pixel 4 XL at Enhanced list 11's one pass loaded and stored 16.7 MB of colour and
 20.9 MB of depth for 6 draws, 7.39 ms a picture by the per-pass stamps, and none of its draws
 tests or writes the depth (Z ALWAYS, the Z write off, no DATE). So where the depth is read after
-the replay (or a command the plan does not know kept it) and form 2 is in force, the scan also
-judges list 11 alone: if every draw of it on SCENE is a screen draw that neither tests nor writes
-the depth (Z test off or ALWAYS, the Z write off, no DATE, no PRIM.AA1, no depth view) and meets
-form 2's scale rule, the walk draws the list without the depth (`rd__tail_depth_l11_free`, each
-draw checked again). The depth is left with the bytes the last pass with it stored, which is what
-list 11 would have left; the plan keeps those stores because the depth is read after. A list with
-any other draw keeps today's pass. The pause menu's text is textured at a fractional scale, so
-form 2's scale rule keeps the menu's own pass with the depth until the self-test covers textured
-draws at that scale. `ICO_RD_L11_NODEPTH=0|1|sabotage` (tests only; sabotage takes a list whose
-draws touch the depth). Lines: once `rd: tail depth: list 11 drawn without SCENE's depth while the
-depth is read after it, frame F (...)`, once a reason `rd: tail depth: list 11 keeps SCENE's depth
-attached: <why> (frame F; ...)`, and the 10 s line's clause `; list 11 with the depth read after
-it: L of M replays without the depth, D draws; the depth attached: N a draw that tests or writes
-it, N a textured draw at a fractional scale, N another draw on SCENE`.
+the replay (or a command the plan does not know kept it) and the unit is on, the scan also judges
+list 11 alone, and the list is drawn in a pass of its own on SCENE that does not change the depth.
+That pass begins at the list's first draw on SCENE: a pass open there (the aura's paste) is ended,
+never joined. Two forms:
+
+- Form A, without the depth: every draw of the list on SCENE is a screen draw that neither tests
+  nor writes the depth (Z test off or ALWAYS, the Z write off, no DATE, no PRIM.AA1, no depth
+  view). The same draws in the same order, with the same pipelines' colour state, into the same
+  colour target; only the attachment set differs. The keys without the depth are made at the start
+  with the others (each screen state is enumerated with and without the depth). There is no scale
+  rule; instead a start-up check draws the pause menu's dim and nine image and sheet text bands
+  (the menu lean's bands, by the general modules and by the lean entries) with the depth attached
+  and without it, at SCENE's own size and scale and at 3040x1440 of 816x448, and compares every
+  byte. Lavapipe drew a textured draw at a fractional scale a level apart with and without the
+  depth (the DATE cut's finding: the two pipelines' fragment code rounds a tie apart), so a device
+  where the check differs takes form B for a list with such draws.
+- Form B, the depth read-only: where a draw tests the depth without writing it, or the check
+  refused form A. The depth is bound with both aspects loaded, `readOnlyDepth`, and stored by no
+  store op (the fog's read in place does the same); the pipelines are the same ones. A draw that
+  would write the depth or stencil in that pass ends it.
+
+The depth keeps the bytes the last pass with it stored, which is what list 11 would have left; the
+plan keeps those stores because the depth is read after. A list with a draw that writes the depth
+or stencil, or that is no screen prim, keeps today's pass. `ICO_RD_L11_NODEPTH=0|1|sabotage` (tests
+only; sabotage takes a list whose draws write the depth by form A, and the check's second arm draws
+another dim). The rc bench's rows draw the other way. Lines: the check's `rd: tail depth: list 11's
+own pass without the depth: its check passed: ... | refused at texel ...`, once `rd: tail depth:
+list 11 in a pass of its own without SCENE's depth while the depth is read after it, frame F (...)`
+or `... with SCENE's depth read-only, frame F (<why>; ...)`, once a reason `rd: tail depth: list 11
+keeps SCENE's depth attached: <why> (frame F; ...)`, and the 10 s line's clause `; list 11 with the
+depth read after it: L of M replays in a pass of its own (A without the depth, B with it read-only:
+N a Z-tested draw, N a textured draw at a fractional scale), D draws, P passes begun without the
+depth, Q read-only, E open passes ended for it, R read-only refused at the begin, K draws kept; the
+depth attached: N a draw that writes it, N another draw on SCENE`. Example (a paused phone picture,
+form A): `...; list 11 with the depth read after it: 301 of 301 replays in a pass of its own (301
+without the depth, 0 with it read-only: 0 a Z-tested draw, 0 a textured draw at a fractional
+scale), 1806 draws, 301 passes begun without the depth, 0 read-only, 301 open passes ended for it,
+0 read-only refused at the begin, 0 draws kept; the depth attached: 0 a draw that writes it, 0
+another draw on SCENE` (the numbers are an illustration, not a measurement).
 
 The one picture after. The writes left out are read only by a later picture that reads SCENE's
 depth before its own clear, and the store plan learns that in that later picture's own scan (a

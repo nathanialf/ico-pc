@@ -2090,8 +2090,15 @@ default, is tested by `vu1`, `rd_native` (`checkStripCamera`), `rd_region_stats`
   command, list 10's first ordinal), the writes-off key and every field that refuses it, the
   depth-off state and scale rules, `ICO_RD_TAIL_DEPTH`'s words, a replay's verdict without a device
   (kept for the self-test), the `--stats` words, list 11 apart (the menu's draw without the depth,
-  a Z test, Z write, DATE, PRIM.AA1 or depth view keeping it, the verdict taken only where the
-  depth is read after the replay, `ICO_RD_L11_NODEPTH`'s words). `rd_tail_depth_ab.cmake` (`rd_tail_depth_ab`,
+  a Z write, DATE, PRIM.AA1 or depth view keeping today's pass, a Z test taking the read-only form,
+  a textured draw at a fractional scale taking the form without the depth only where its check
+  passed, the verdict taken only where the depth is read after the replay, `ICO_RD_L11_NODEPTH`'s
+  words). `rd_l11_pass_test.c` (`rd_l11_pass`, `rd_l11_pass_sabotage`): three synthetic paused
+  frames with SCENE's depth read after the step (the effects depth forced), list 11 apart off and
+  on: SCENE's colour and depth byte for byte, the form without the depth and the read-only form
+  each ran, a list that writes the depth kept; `_sabotage`: that list taken without the depth and
+  its depth apart ([WORK_BUFFERS.md](WORK_BUFFERS.md#the-last-step-without-scenes-dead-depth)). No
+  device: skipped. `rd_tail_depth_ab.cmake` (`rd_tail_depth_ab`,
   `rd_tail_depth_sabotage`): the fixtures of `lists/tail_depth.txt` with the fades fold off, the
   store plan and its poison, `ICO_RD_TAIL_DEPTH=0` against `1` (and `writes` at the Pixel 4 XL's
   setting) at the Pixel 4 XL's setting, Enhanced 2x and without dual-source blending: the self-test
