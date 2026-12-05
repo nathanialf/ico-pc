@@ -24,6 +24,12 @@
  *             takes the copy, any other tint the TEX body, the fades case
  *             the fades body, every other case none
  *   env       rd__reduce_float_env's words
+ *   fold      the present fold's float body (port/render/rd_fold_float.c,
+ *             blit_straight.hlsl blit_fold_float_ps, the same reduce_float.hlsli
+ *             statements, so the step, modulate, applies and chain cases
+ *             hold it too): its form (MODULATE with TCC: ICO_DF_TEXTURED
+ *             and ICO_DF_TCC_RGBA without ICO_DF_DECAL, any other flag
+ *             free), its module's name and rd__fold_float_env's words
  * --sabotage: the float step's floor replaced by a rounding to nearest; the
  * program must find the first case that differs (exit 0 when it does, 1
  * when the sabotage goes unseen). */
@@ -34,6 +40,7 @@
 
 #include "test/hlsl_shim.h"
 #include "gs_math.hlsli"
+#include "rd_fold_float.h"
 #include "rd_reduce_float.h"
 #include "rd_sprite_straight.h" /* RD_SSTR_TEX, RD_SSTR_TEX_FADES */
 
@@ -271,6 +278,28 @@ static void testEnv(void)
     CHECK(rd__reduce_float_env("sabotage") == 2, "sabotage");
 }
 
+static void testFold(void)
+{
+    const uint32_t t = (uint32_t)ICO_DF_TEXTURED, c = (uint32_t)ICO_DF_TCC_RGBA;
+    const uint32_t d = (uint32_t)ICO_DF_DECAL, f = (uint32_t)ICO_DF_FOLD;
+    CHECK(rd__fold_float_form(t | c), "MODULATE with TCC");
+    CHECK(rd__fold_float_form(t | c | f), "with the fades fold");
+    CHECK(!rd__fold_float_form(t), "TCC RGB: blit_fold_ps");
+    CHECK(!rd__fold_float_form(t | c | d), "DECAL: blit_fold_ps");
+    CHECK(!rd__fold_float_form(c), "not textured: blit_fold_ps");
+    CHECK(!rd__fold_float_form(0u), "no flag: blit_fold_ps");
+    CHECK(rd__fold_float_fs_name(RD_FS_BLIT_FOLD_FLOAT) != NULL &&
+              strcmp(rd__fold_float_fs_name(RD_FS_BLIT_FOLD_FLOAT), "blit_fold_float_ps") == 0,
+          "the fold's float slot's module");
+    CHECK(rd__fold_float_fs_name(RD_FS_BLIT_FOLD) == NULL, "blit_fold_ps's slot not ours");
+    CHECK(rd__reduce_float_fs_name(RD_FS_BLIT_FOLD_FLOAT) != NULL,
+          "named through rd__reduce_float_fs_name (the pipelines' chain)");
+    CHECK(rd__fold_float_env("") == -1, "fold: empty: unset");
+    CHECK(rd__fold_float_env("0") == 0, "fold: 0");
+    CHECK(rd__fold_float_env("1") == 1, "fold: 1");
+    CHECK(rd__fold_float_env("sabotage") == 2, "fold: sabotage");
+}
+
 int main(int argc, char **argv)
 {
     s_sabotage = argc > 1 && strcmp(argv[1], "--sabotage") == 0;
@@ -289,6 +318,7 @@ int main(int argc, char **argv)
     testChain();
     testBody();
     testEnv();
+    testFold();
     if (s_fail) {
         printf("rd_reduce_float_test: %d failures\n", s_fail);
         return 1;

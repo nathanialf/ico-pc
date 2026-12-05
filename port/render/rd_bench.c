@@ -109,6 +109,7 @@
 #include "rd_shadowres.h" /* the shadow levels' tent forms */
 #include "rd_crack_end.h" /* the crack fill at the end's rows */
 #include "rd_present_fold.h"
+#include "rd_fold_float.h"
 #include "rd_present_scene.h"
 #include "rd_vis.h"
 #include "rd_volume_fs.h"
@@ -691,8 +692,10 @@ static void switchesRestore(void)
         rd__volume_pairs_force(-1); /* rd_volume_pairs.c */
     }
     if (s_sw.set[RD_BENCH_S_FOLD_ON] || s_sw.set[RD_BENCH_S_FOLD_OFF] ||
-        s_sw.set[RD_BENCH_S_CRACK_END_ON]) {
+        s_sw.set[RD_BENCH_S_FOLD_UINT] || s_sw.set[RD_BENCH_S_CRACK_END_ON]) {
         rd__present_fold_force(-1); /* rd_present_fold.c */
+        rd__fold_float_force(-1);   /* rd_fold_float.c */
+        rd__fold_float_row(-1);
     }
     if (s_sw.set[RD_BENCH_S_CRACK_END_ON] || s_sw.set[RD_BENCH_S_CRACK_END_OFF]) {
         rd__crack_end_force(-1); /* rd_crack_end.c */
@@ -1190,9 +1193,17 @@ static void switchSetHere(int sw)
         break;
     case RD_BENCH_S_FOLD_ON:
         rd__present_fold_force(1);
+        rd__fold_float_force(1); /* the float body where its self-test passed */
+        rd__fold_float_row(1);
         break;
     case RD_BENCH_S_FOLD_OFF:
         rd__present_fold_force(0);
+        rd__fold_float_row(2); /* the reductions the fold would have taken counted */
+        break;
+    case RD_BENCH_S_FOLD_UINT:
+        rd__present_fold_force(1);
+        rd__fold_float_force(0); /* blit_fold_ps */
+        rd__fold_float_row(0);
         break;
     case RD_BENCH_S_CRACK_END_ON:
         rd__present_fold_force(1); /* the end fill rides the fold */
@@ -3123,10 +3134,16 @@ int rd_bench_candidates(const RdBenchFrame *b, RdBenchVariant *out, int max)
            reduction's own bytes), priced where it is on (the form off is
            then the present from SCENE's) */
         const int ex = rd__present_scene_on() ? 0 : 1;
-        cand(out, max, &n, "the present fold on (the reduction's pass on DISPLAY not begun)",
+        cand(out, max, &n,
+             ("the present fold on with g in float (the reduction's pass on DISPLAY not begun; "
+              "blit_fold_float_ps where its self-test passed)"),
              RD_BENCH_S_FOLD_ON, ex);
         cand(out, max, &n, "the present fold off (the reduction drawn into DISPLAY)",
              RD_BENCH_S_FOLD_OFF, ex);
+        cand(out, max, &n,
+             ("the present fold on with g in uint (the reduction's pass on DISPLAY not begun; "
+              "blit_fold_ps)"),
+             RD_BENCH_S_FOLD_UINT, ex);
     }
     /* list 3, list 0 and the glow split into their parts (rd_cost_split.h):
      * a knock-out of classes, or the plan's row as a switch; priced, each */
@@ -3777,6 +3794,7 @@ void rd_bench_variant_marks(RdBenchVariant *v)
                   v->sw == RD_BENCH_S_SHADOW_CELLS_16X8 || /* rd_shadow_cells.c */
                   v->sw == RD_BENCH_S_SSTR_OWN ||          /* rd_sprite_straight.c */
                   v->sw == RD_BENCH_S_REDUCE_FLOAT ||      /* rd_reduce_float.c */
+                  (v->sw >= RD_BENCH_S_FOLD_ON && v->sw <= RD_BENCH_S_FOLD_UINT) || /* fold */
                   (v->sw >= RD_BENCH_S_GLOW_CELLS_ON &&
                    v->sw <= RD_BENCH_S_GLOW_CLEANUP_OFF) || /* rd_glow_cells.c, rd_glow_cleanup.c */
                   v->sw == RD_BENCH_S_SHEET_ADD_ON ||

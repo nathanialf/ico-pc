@@ -23,3 +23,5 @@ RD_FS_ADR_MB_D1,         /* adreno_mb_d1_ps */
     RD_FS_RFL_TEX,   /* reduce_float_tex_ps */
     RD_FS_RFL_FADES, /* reduce_float_fades_ps */
     RD_FS_RFL_COPY,  /* reduce_float_copy_ps */
+    /* the present fold with g in float (rd_fold_float.h) */
+    RD_FS_BLIT_FOLD_FLOAT, /* blit_fold_float_ps */

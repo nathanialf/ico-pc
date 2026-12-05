@@ -2649,6 +2649,73 @@ reduce_float_fades_ps (case 13, Load at the pixel plus the whole offset (1, 0)),
 once a body)`; once a reason `reduce float: the reduction's draw kept today's entry: <why>, frame N
 (reported once a reason)`.
 
+## The present fold in float
+
+The present fold ([RENDER_POST.md](RENDER_POST.md#the-present-fold): the reduction's pass on
+DISPLAY not begun, the present drawing DISPLAY's texels from SCENE) was a net loss on the Pixel 4
+XL while its read of SCENE carried the reduction's uint arithmetic (`blit_fold_ps`:
+`blit_scene_g`'s steps and texture function), and its default is off in every build. The
+reduction's own draw in float ([above](#the-reductions-texel-function-in-float)) then gained 2.3
+to 3.4 ms a picture in every scene on the same phone (its device self-test passed). So the
+fold's read has the same float body: `blit_fold_float_ps` (port/shaders/blit_straight.hlsl
+BS_ENTRY 8, port/render/rd_fold_float.c) is `blit_fold_ps` statement for statement (the texel
+under the pixel, the strips at their U, the crack fill at the end, the colour adjustment) with g
+as reduce_float.hlsli has it: `rf_bytes` of the sample, `rf_fold` (the steps, bars-only steps by
+the bars' rows against SCENE row q.y), `rf_modulate` by the tint. Exact on 8-bit values for the
+reasons given above. Taken where the fold's g is MODULATE with TCC (DECAL and TCC RGB keep
+`blit_fold_ps`), for the present's own draw, DISPLAY drawn on demand and the fold's self-test's
+way B alike (rd_present_scene.c `rd__present_scene_fs`).
+
+**The bars.** The fold refused a frame whose fades fold had bars-only steps (the letterbox), as
+`blit_scene_ps` does. It takes them now: the bars' SCENE rows go in the fold's `g_mode.z` (the
+strips hold `g_aux1.z`, the turns `g_aux1.w`), and both bodies apply a bars-only step where
+gs_fold_applies says at SCENE row q.y. The reduction's sprite under the fold reads that same row:
+the fold is taken only in the nearest window (one SCENE texel a DISPLAY texel, a whole offset),
+where sprite_fold's row r0 is the texel's own row, and the fades fold refuses bars where the
+reduction resamples over several rows (above 1x). The strips sample at the row's centre with a
+vertical weight of 0, so their row is q.y too. The present fold's self-test has a third run with
+the second step on the bars (rows inside SCENE). The flicker watch's read of SCENE
+(`flick_tiles_ps`) takes no bars: a frame folded with bars is a gap in the watch.
+
+**Gate.** A start-up self-test run with the reduction's float self-test (RD_CHECK_REDUCE_FLOAT):
+a ramp SCENE (each channel every value 0..255 along every row) presented one texel a pixel by
+`blit_fold_ps` and by `blit_fold_float_ps` with the same DrawCB, six bands (the tint 0x80, two
+other tints, one with the colour adjustment, three fades fold forms with the rounding or the floor,
+bars-only steps, edge words, the bars' rows inside each band), the strips on both sides at a U
+between two texels, at 3040x1440 (offset (1, 0)) and 2x (offset (1, 1)), every byte compared. A
+mismatch keeps `blit_fold_ps` and logs the first differing texel. Tests-only
+`ICO_RD_FOLD_FLOAT=0|1|sabotage` (sabotage: the float arm's red tint one level up, which the
+self-test must refuse).
+
+**Rows.** The fold stays off by default; the rc bench prices it (effects family, each row
+counting `rowReplaced`, so a row that changes nothing is flagged): `the present fold on with g in
+float` (the presents `blit_fold_float_ps` drew), `the present fold on with g in uint` (the
+presents `blit_fold_ps` drew), `the present fold off` (the reductions the fold would have taken).
+
+**Proof on lavapipe**, the phone-matched replay of at-45-9908 (the dump of a phone frame with a
+fades fold of three steps with the letterbox's bars-only step, which the fold refused before:
+`--enhanced --present 3040x1440 --full-height --full-pixel --game-selftests --stats --repeat 3`,
+the Adreno 640's fake device and pass env): the fold's float self-test passed (5295104 texels the
+same as `blit_fold_ps`), the present fold's own self-test passed with its third run (13132800
+pixels the same, DISPLAY and SCENE 3042x1440, offset (1, 0)), the fold took 1 of 1 presents by
+`blit_fold_float_ps` (286 draws and 18 passes against 288 and 20 with the fold off), and the
+presented picture is the same bytes as the fold off (the float reduction in its own pass; both
+PNGs SHA-256 5f8354f44bbd2f64...). The bench over the same frame (effects rows, one timed replay a
+row): every variant ran (57 of 57), the picture check compared 139 pictures with 0 differing, and
+each of the three fold rows replaced 1 draw in 1 of 1 timed replays (the two on rows one pass, one
+draw and 16.7 MB stored fewer than their baselines). Lavapipe's milliseconds are not a price; the
+phone's rows are. With `ICO_RD_FOLD_FLOAT=sabotage` the float self-test refused at
+its first texel (band 0, the float arm's 81 against `blit_fold_ps`'s 80), `blit_fold_ps` drew the
+fold with the bars, and the picture was again the fold off's bytes.
+
+Lines: `fold float: the present fold's read of SCENE with g in float (blit_fold_float_ps, where
+its g is MODULATE with TCC): on (the build's default; self-test passed: ...)`; `fold float:
+self-test: N texels the same as blit_fold_ps at the Pixel 4 XL's 3040x1440 (offset (1, 0)) and 2x
+(offset (1, 1)), ...: the same bytes`; on a mismatch `fold float: self-test failed at texel (X, Y)
+of case C (WxH, band B): the float body's RRGGBBAA, blit_fold_ps's RRGGBBAA: blit_fold_ps draws
+the fold`; once a body `fold float: the present fold drawn by blit_fold_float_ps (g in float),
+frame N (reported once a body)`.
+
 ## The glow's paste over its live cells
 
 In a lamps picture (the glow's LAMPS plan, [RENDER_POST.md](RENDER_POST.md#the-glow-where-it-adds-light))

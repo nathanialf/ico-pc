@@ -18,6 +18,7 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "rd_fold_float.h"      /* the present fold in float: made, named and tested here */
 #include "rd_reduce_hw.h"       /* rd__reduce_hw_key_ok, rd__reduce_hw_window */
 #include "rd_replay.h"          /* rd__replay_bind_group */
 #include "rd_sprite_straight.h" /* rd__sstr_case: the TEX and TEX_FADES cases */
@@ -287,6 +288,9 @@ uint32_t rd__reduce_float_keys(RdPipeKeyInt *out, uint32_t max, uint32_t n, uint
 
 const char *rd__reduce_float_fs_name(int fs)
 {
+    if (rd__fold_float_fs_name(fs)) {
+        return rd__fold_float_fs_name(fs); /* rd_fold_float.c's, named here for the pipelines */
+    }
     for (int i = 0; i < RFL_MODS; i++) {
         if (fs == k_fs[i]) {
             return k_mod[i];
@@ -350,10 +354,12 @@ void rd__reduce_float_init(void)
         }
     }
     stateNote();
+    rd__fold_float_init(); /* the present fold's float body (rd_fold_float.c) */
 }
 
 void rd__reduce_float_shutdown(void)
 {
+    rd__fold_float_shutdown();
     for (int i = 0; i < RFL_MODS; i++) {
         if (g_rd.hasDevice && g_rd.fs[k_fs[i]].id) {
             rhi_destroy_shader(g_rd.fs[k_fs[i]]);
@@ -739,7 +745,8 @@ bool rd__reduce_float_selftest(void)
     s_rf.words[0] = '\0';
     if (!g_rd.inited || !g_rd.hasDevice || g_rd.noDual || !made() || !wanted()) {
         stateNote();
-        return true; /* not asked here: nothing to check */
+        (void)rd__fold_float_selftest(); /* the present fold's needs no dual source */
+        return true;                     /* not asked here: nothing to check */
     }
     s_rf.test = 2;
     static const RfCase cases[2] = {
@@ -786,5 +793,8 @@ bool rd__reduce_float_selftest(void)
                          : "");
     }
     stateNote();
+    /* the present fold's float body against blit_fold_ps (rd_fold_float.c),
+       logged on its own (the reduction's verdict is this check's) */
+    (void)rd__fold_float_selftest();
     return s_rf.test == 1;
 }

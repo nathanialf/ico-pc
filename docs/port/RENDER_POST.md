@@ -1162,27 +1162,26 @@ every reason, the debt's verdicts on recorded frames) and `rd_present_scene_ab` 
 `blit_fold_ps`. Exact: where only the present reads DISPLAY and the present is one DISPLAY texel a
 pixel, the reduction's pass on DISPLAY is not begun and the present's own pass draws DISPLAY's
 texels from SCENE: the middle columns by Load at the whole offset through g (the fades fold's
-steps, any flat tint with MODULATE), the open border's strips sampled with the reduction's LINEAR
+steps with the bars, any flat tint with MODULATE), the open border's strips sampled with the reduction's LINEAR
 CLAMP sampler at the one U the strip sprite samples, computed once on the CPU from the
 reduction's inputs for the present and DISPLAY's draw on demand. One pass and
-DISPLAY's store fewer a picture; the picture the same bytes.
+DISPLAY's store fewer; the same bytes.
 
 **Gate.** A self-test, asked by the first plan and run before the next replay records anything,
-with the device's real sizes, offset, strip U and the reduction's vertices through the replay's
-own arithmetic: a random SCENE presented both ways (the reduction then the box blit, against
+with the device's real sizes, offset, strip U and the reduction's vertices: a random SCENE presented both ways (the reduction then the box blit, against
 `blit_fold_ps`) into a target of the output's format with the present's box, crop, mirror, turns
-and tone, a tint not 0x80 and two fade steps; every byte compared. A difference turns the fold off
+and tone, a tint not 0x80, two fade steps, then the second on the bars; every byte compared. Way B:
+[the present's body](RENDER_PERF_2.md#the-present-fold-in-float). A difference turns the fold off
 for the session and the log names the first differing pixel and, in the first run, way A's first
-DISPLAY texel that is not g of its SCENE texel (with its neighbours) or `DISPLAY is g of SCENE at
-every middle texel`. A present that is not one texel a pixel draws DISPLAY on demand first (`the
+DISPLAY texel that is not g of its SCENE texel or `DISPLAY is g of SCENE at every middle texel`. A present that is not one texel a pixel draws DISPLAY on demand first (`the
 present not one DISPLAY texel a pixel`).
 
 **One texel a pixel is read nearest** by the box blit and the reduction's sprite
 (`rd__reduce_one_texel`; strips linear; tests: `ICO_RD_REDUCE_NEAREST=0`): linear at a texel's
 centre moved a level on the Pixel 4 XL (a neighbour's 1/256), bytes in `rd_present_fold_test.c`.
 
-**Switch.** `ICO_RD_PRESENT_FOLD=0|1|sabotage` (tests and the bench; no config key): on in a
-release candidate, off in a release. Sabotage moves the fold's left strip U (without strips, its
+**Switch.** `ICO_RD_PRESENT_FOLD=0|1|sabotage` (tests and the bench; no config key): off in
+every build. Sabotage moves the fold's left strip U (without strips, its
 offset) one SCENE texel in the self-test, which must refuse. The 10 s line: `present fold: N of M
 presents read SCENE through g; first refusal: R`; `--stats`: `present fold on (self-test passed):
 N of M presents drew DISPLAY's texels from SCENE`; the rc bench's candidates `the present fold

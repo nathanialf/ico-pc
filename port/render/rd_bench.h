@@ -499,6 +499,12 @@ enum {
        self-test compares every byte), priced where it is on */
     RD_BENCH_S_FOLD_ON,
     RD_BENCH_S_FOLD_OFF,
+    /* the present fold forced on with blit_fold_ps (g in uint), not its
+       float body (rd_fold_float.c rd__fold_float_force 0; FOLD_ON forces
+       the float body where its self-test passed); each of the three fold
+       rows counts rowReplaced: the presents its body drew (on), the
+       reductions the fold would have taken (off) */
+    RD_BENCH_S_FOLD_UINT,
     /* the crack fill at the end forced on with the present fold, then forced off
        (rd_crack_end.c rd__crack_end_force): the fill made in the fold's
        read of SCENE (its own pass not drawn), or at its place after lists

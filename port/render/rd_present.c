@@ -106,6 +106,7 @@
 #include "rd_icon_hold.h"
 #include "rd_present_scene.h"
 #include "rd_present_fold.h"
+#include "rd_fold_float.h"
 #include "rd_turn_fold.h"
 #include "rd_turn_all.h"
 #include "rd_sprite_straight.h" /* rd__sstr_blit_pipe: the present by its straight-line entry */
@@ -832,7 +833,7 @@ static void blit(RhiCommandList cl, RhiTexture src, uint32_t sw, uint32_t sh, Rh
     rhi_cmd_set_viewport(cl, &vp);
     rhi_cmd_set_scissor(cl, &vsc);
     RdPipeKeyInt k = rd__post_key(RD_VS_BLIT,
-                                  s_foldTestCb  ? (uint8_t)RD_FS_BLIT_FOLD
+                                  s_foldTestCb  ? (uint8_t)rd__fold_float_fs(s_foldTestCb->mode[0])
                                   : s_blitScene ? (uint8_t)rd__present_scene_fs()
                                                 : (tone ? RD_FS_BLIT_TONE : RD_FS_BLIT),
                                   dstFmt);
@@ -853,6 +854,7 @@ static void blit(RhiCommandList cl, RhiTexture src, uint32_t sw, uint32_t sh, Rh
             /* the self-test's fold words (rd_present_fold_test.c) */
             memcpy(cb.col, s_foldTestCb->col, sizeof(cb.col));
             cb.mode[0] = s_foldTestCb->mode[0];
+            cb.mode[2] = s_foldTestCb->mode[2]; /* the fades fold's bars */
             cb.mode[3] = tone ? 1u : 0u;
             memcpy(cb.aux0, s_foldTestCb->aux0, sizeof(cb.aux0));
             memcpy(cb.aux1, s_foldTestCb->aux1, 3u * sizeof(cb.aux1[0]));
