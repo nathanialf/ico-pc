@@ -161,6 +161,8 @@ typedef enum RdCheckId {
     RD_CHECK_GLOW_CLEANUP,   /* the glow's clean-up skipped in a lamps picture
                                 (rd_glow_cleanup.c): the cells' check before it, its own
                                 textures */
+    RD_CHECK_SHEET_ADD,      /* lists 4-6's additive sheets within 2 levels left out
+                                (rd_sheet_add_check.c): on SCENE, its own frame */
     RD_CHECK_COUNT
 } RdCheckId;
 

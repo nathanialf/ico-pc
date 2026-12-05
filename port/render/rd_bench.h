@@ -511,6 +511,13 @@ enum {
     RD_BENCH_S_GLOW_CELLS_OFF,
     RD_BENCH_S_GLOW_CLEANUP_ON,
     RD_BENCH_S_GLOW_CLEANUP_OFF,
+    /* lists 4-6's additive sheets within 2 levels left out (rd_sheet_add.c
+       rd__sadd_force) forced on past its self-test and forced off (every
+       candidate drawn); each counts the draws it left out or drew
+       (RdPerfRecord rowReplaced); priced (within 2 levels, not exact; the
+       scene family) */
+    RD_BENCH_S_SHEET_ADD_ON,
+    RD_BENCH_S_SHEET_ADD_OFF,
     /* the reduction rows (rd_reduce_rows.h): the reduction's draw by another
        body, row k (RD_RDR_*) is RD_BENCH_S_RDR0 + k; the effects family */
     RD_BENCH_S_RDR0,

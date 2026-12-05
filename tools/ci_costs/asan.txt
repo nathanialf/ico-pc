@@ -1310,6 +1310,7 @@ rd_water_nodual 12.44
 rd_water_nodual_gl 23.13
 rd_why_ab 1034.57  # estimate: 432.00 x 2.39, the growth of this suite's rd_replay_tool tests measured in CI run 46977865974 (2026-12-02, baf676dc3) (not reached there)
 rd_zero_cut 0.50  # estimate: VOL9, never run: CPU tables, a random sweep of 20000 footprints
+rd_sheet_add 0.10  # estimate: CPU tables, every Cs and FIX (65536 pairs), small grids
 rd_zero_cut_ab 854.03
 rd_zero_cut_sabotage 1072.22
 rd_zero_cut_selftest 1505.16
