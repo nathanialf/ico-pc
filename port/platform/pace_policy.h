@@ -1254,6 +1254,8 @@ typedef enum PaceStepEnd {
 typedef struct PaceStepEvent {
     PaceStepCount judged;
     PaceStepMiss miss; /* the miss judged (judged not PACE_STEP_UNJUDGED) */
+    bool byReads;      /* an outlier by a picture's own reads (miss.picNs, typNs theirs): no
+                          GPU record around it over its median's 7/4 */
     bool began;        /* a back-off began: its three misses PaceStepEst.cnt, the newest [0] */
     PaceStepEnd ended;
     unsigned endSteps;  /* the ended back-off's steps */

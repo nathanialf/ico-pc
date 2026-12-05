@@ -270,7 +270,18 @@ static void step_events(const PaceStepEst *e, uint64_t tickNs)
     const PaceStepEvent *ev = &e->ev;
     char a[112], b[112], c[112];
 
-    if (ev->judged == PACE_STEP_OUTLIER) {
+    if (ev->judged == PACE_STEP_OUTLIER && ev->byReads) {
+        ico_log_limited("window: step rule reads outlier miss",
+                        "window: step rule: an outlier miss, not counted toward the back-off: the "
+                        "miss %u steps ago (late by %.1f ms) came with a picture whose own reads "
+                        "on the render thread took %.1f ms against a typical %.1f ms (over %u/%u "
+                        "of it, among the pictures from %u steps before it to %u after); %u "
+                        "outlier misses so far (%u by a picture's reads), %u counted",
+                        e->steps - ev->miss.at, (double)ev->miss.lateNs / 1e6,
+                        (double)ev->miss.picNs / 1e6, (double)ev->miss.typNs / 1e6,
+                        PACE_STEP_OUTLIER_NUM, PACE_STEP_OUTLIER_DEN, PACE_STEP_JUDGE_BEFORE,
+                        PACE_STEP_JUDGE_AFTER, e->outliers, e->readOutliers, e->counted);
+    } else if (ev->judged == PACE_STEP_OUTLIER) {
         ico_log_limited("window: step rule outlier miss",
                         "window: step rule: an outlier miss, not counted toward the back-off: the "
                         "miss %u steps ago (late by %.1f ms) came with a picture the GPU took %.1f "

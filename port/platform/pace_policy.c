@@ -240,6 +240,7 @@ static void step_judge(PaceStepEst *e, PaceStepMiss m)
         e->ev.miss.typNs = overNs != 0 ? overTyp : readsTyp;
         e->outliers++;
         e->readOutliers += overNs == 0 ? 1u : 0u;
+        e->ev.byReads = overNs == 0;
         {
             /* nor the margin: its widening by this miss taken back, as it
                decayed since (an eighth a step) */

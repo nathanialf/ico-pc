@@ -2995,7 +2995,7 @@ static void testStepRule(void)
         pace_step_est_note(&e, 0, false, 0, false);
         pace_step_est_note(&e, 0, false, 0, false);
         CHECK(e.ev.judged == PACE_STEP_OUTLIER && e.ev.miss.at == 5u);
-        CHECK(e.ev.miss.picNs == 34 * MS && e.ev.miss.typNs == typ);
+        CHECK(e.ev.miss.picNs == 34 * MS && e.ev.miss.typNs == typ && e.ev.byReads);
         CHECK(e.outliers == 1 && e.readOutliers == 1 && e.counted == 0 && e.widenNs == 0);
         /* three misses with no picture over: the third begins a back-off */
         for (unsigned m = 0; m < 3; m++) {
