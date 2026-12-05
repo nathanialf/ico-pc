@@ -624,7 +624,9 @@ const char *ico_bench_flag_words(unsigned flags, char *buf, size_t n)
     } k[] = {{ICO_BENCH_FLAG_NOISE, "inside_noise"},
              {ICO_BENCH_FLAG_PASSES_UP, "passes_up"},
              {ICO_BENCH_FLAG_LOAD_UP, "loaded_up"},
-             {ICO_BENCH_FLAG_SLOWER, "slower"}};
+             {ICO_BENCH_FLAG_SLOWER, "slower"},
+             {ICO_BENCH_FLAG_REPLACED_NONE, "replaced_none"},
+             {ICO_BENCH_FLAG_REPLACED_PART, "replaced_part"}};
 
     size_t at = 0;
     if (n == 0) {
@@ -673,6 +675,8 @@ void ico_bench_results(const IcoBenchRun *run, IcoBenchResult *out, IcoBenchDrif
                 store[np] = s->storeMB;
                 area[np] = s->areaMpx;
                 np++;
+                r->replaced += s->replaced;
+                r->replacedIn += s->replaced ? 1 : 0;
                 if (s->gpuValid) {
                     gpu[ng++] = s->gpuMs;
                 }
@@ -719,6 +723,12 @@ void ico_bench_results(const IcoBenchRun *run, IcoBenchResult *out, IcoBenchDrif
     for (int v = 1; v < run->nVariants; v++) {
         pairsOf(run, v, &out[v], &out[0]);
         out[v].flags = ico_bench_flags_of(&out[v], run->info[v].removes);
+        if (run->info[v].replaces && out[v].ran > 0) {
+            /* a row that replaces draws: none replaced is not the row */
+            out[v].flags |= out[v].replacedIn == 0           ? ICO_BENCH_FLAG_REPLACED_NONE
+                            : out[v].replacedIn < out[v].ran ? ICO_BENCH_FLAG_REPLACED_PART
+                                                             : 0u;
+        }
     }
     if (drift) {
         memset(drift, 0, sizeof(*drift));
@@ -817,6 +827,10 @@ static void checkText(char *out, size_t size, size_t *atp, const IcoBenchRun *ru
     if (r->pair.n > 0) {
         PUTS(" | paired %+.2f ms (IQR %+.2f to %+.2f, n %d; alternations %+.2f to %+.2f, %d)",
              r->pair.median, r->pair.q1, r->pair.q3, r->pair.n, r->pairLo, r->pairHi, r->pairRuns);
+    }
+    if (run->info[v].replaces) {
+        PUTS(" | replaced %u draws by its own body in %d of %d timed replays", r->replaced,
+             r->replacedIn, r->ran);
     }
     if (run->info[v].pin) {
         PUTS(" | pinned: its commands passed over at the replay, every plan the baseline's");

@@ -495,7 +495,7 @@ enum {
     /* the reduction rows (rd_reduce_rows.h): the reduction's draw by another
        body, row k (RD_RDR_*) is RD_BENCH_S_RDR0 + k; the effects family */
     RD_BENCH_S_RDR0,
-    RD_BENCH_S_RDR_LAST = RD_BENCH_S_RDR0 + 4,
+    RD_BENCH_S_RDR_LAST = RD_BENCH_S_RDR0 + 7,
     RD_BENCH_S_COUNT
 };
 
@@ -548,14 +548,16 @@ typedef struct RdBenchVariant {
     uint8_t gated;    /* priced, and its picture held to the native draw's gate (rd_native.h
                          rd_native_gate) against the baseline's after the picture check */
     /* set by rd_bench_variants_of (rd_bench_variant_marks): */
-    uint8_t pin;     /* its knock-out passed over at the walk, every plan the baseline's
+    uint8_t pin;      /* its knock-out passed over at the walk, every plan the baseline's
                         (rd_bench_skip.h): a list whole, list 0's and list 3's classes */
-    uint8_t removes; /* it leaves work out (its name says "not drawn", "off", "without",
+    uint8_t removes;  /* it leaves work out (its name says "not drawn", "off", "without",
                         "left out"): its passes, draws and loaded bytes must not rise */
-    uint8_t fam;     /* its families (../platform/bench_rows.h ICO_BENCH_FAM_*), the
+    uint8_t fam;      /* its families (../platform/bench_rows.h ICO_BENCH_FAM_*), the
                         host's choice of rows */
-    uint8_t floor;   /* a floor row's place in the account (bench_plan.h ICO_BENCH_FLOOR_*),
+    uint8_t floor;    /* a floor row's place in the account (bench_plan.h ICO_BENCH_FLOOR_*),
                         0 none (rd_floor.h) */
+    uint8_t replaces; /* it replaces draws by its own body (the reduction rows): the draws
+                         it replaced counted (RdPerfRecord rowReplaced), none flagged */
 } RdBenchVariant;
 
 /* a knock-out of these classes and lists is pinned (RdBenchVariant.pin):

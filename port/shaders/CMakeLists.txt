@@ -764,6 +764,11 @@ ico_add_shader(reduce_row_copy_dual_ps reduce_rows.hlsl reduce_row_copy_dual_ps 
 ico_add_shader(reduce_row_load_ps reduce_rows.hlsl reduce_row_load_ps fragment DEFINES RR_ENTRY=3)
 ico_add_shader(reduce_row_float_ps reduce_rows.hlsl reduce_row_float_ps fragment
                DEFINES RR_ENTRY=4)
+# and by one constant texel's sample, and by a constant colour (no texture read)
+ico_add_shader(reduce_row_const_uv_ps reduce_rows.hlsl reduce_row_const_uv_ps fragment
+               DEFINES RR_ENTRY=5)
+ico_add_shader(reduce_row_const_ps reduce_rows.hlsl reduce_row_const_ps fragment
+               DEFINES RR_ENTRY=6)
 # the rc bench's probe draws (adreno_probe.hlsl: one block each, no loop, branch or discard): a
 # full-target draw behind fx_rect_vs with a constant colour, one point load or one bilinear sample,
 # for the bench's adreno rows (port/render/rd_adreno_rows.c, made at their first use)

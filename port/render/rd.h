@@ -3260,6 +3260,10 @@ typedef struct RdPerfRecord {
     /* the crack fill at the end (rd_crack_end.h): 1 when this replay's crack fill
      * was taken in the present fold's read of SCENE (its own pass not drawn) */
     uint32_t crackEnd;
+    /* the rc bench: the draws a row that replaces draws (the reduction rows,
+     * rd_reduce_rows.h) drew by its own body in this replay; the bench's
+     * line and its CSV flags say a row that replaced none */
+    uint32_t rowReplaced;
     /* The display layer (rd_layer.h): the actions of lists 11-12 drawn into
      * the display-scale composite after a temporal upscaler, 0 without it */
     uint32_t layerDraws;

@@ -54,7 +54,9 @@ rows: per frame of the bench CSV (header rows repeat; a frame is its kind
   picture's work; `-` where either was not timed), and a verdict (read from
   the picture time):
     SUSPECT       the row's own flags: passes_up, loaded_up, slower (a row
-                  that removes work and came out slower); in a CSV without
+                  that removes work and came out slower), replaced_none,
+                  replaced_part (a row that replaces draws replaced none in
+                  its timed replays, or in some of them); in a CSV without
                   flags, a row that removes commands (knock or removed above
                   0) with more passes than its baseline or slower outside
                   its range
@@ -128,7 +130,7 @@ OLD_COLS = ["frame", "kind", "number", "variant", "knock", "removed", "passes", 
             "gpu_q3", "gpu_n", "wait_ms", "delta_ms", "delta_lo_ms", "delta_hi_ms",
             "delta_rounds", "drift_ms", "plan", "no_volume", "empty_composites", "merged",
             "crack_fills", "present_scene", "excluded"]
-SUSPECT_FLAGS = ("passes_up", "loaded_up", "slower")
+SUSPECT_FLAGS = ("passes_up", "loaded_up", "slower", "replaced_none", "replaced_part")
 FIRST_ROOM_STAGE = 3  # the default when scenes.csv names none
 REFRESH_MS = 1000.0 / 60.0
 

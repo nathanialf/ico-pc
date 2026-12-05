@@ -327,6 +327,7 @@ typedef struct IcoBenchSample {
     uint16_t plan, noVolume, emptyComposites, merged, crackFills, presentScene;
     uint16_t presentFold; /* the present fold taken (RdPerfRecord presentFoldTaken) */
     uint16_t crackEnd;    /* the crack fill taken in the fold's read (RdPerfRecord crackEnd) */
+    uint16_t replaced;    /* the draws a row replaced by its own body (RdPerfRecord rowReplaced) */
     uint8_t gpuValid;
     uint8_t excluded; /* a pipeline made in it, or not presented: left out */
     /* the check counters (RdPerfRecord): the attachments' bytes loaded and
@@ -348,6 +349,8 @@ typedef struct IcoBenchVariantInfo {
     uint8_t pin;      /* its knock-out passed over at the walk, every plan the baseline's */
     uint8_t fam;      /* its families (bench_rows.h ICO_BENCH_FAM_*) */
     uint8_t floor;    /* a floor row's place in the frame's account (ICO_BENCH_FLOOR_*), 0 none */
+    uint8_t replaces; /* a row that replaces draws by its own body: the draws it replaced are
+                         counted, a row that replaced none in a timed replay is flagged */
 } IcoBenchVariantInfo;
 
 /* One frame's run: the variants, the schedule, every block's timed samples */
@@ -386,6 +389,11 @@ typedef struct IcoBenchResult {
     IcoBenchStat pair;
     double pairLo, pairHi;
     int pairRuns;
+    /* a row that replaces draws (IcoBenchVariantInfo.replaces): the draws
+       it replaced over its timed samples kept, and the samples that
+       replaced at least one */
+    uint32_t replaced;
+    int replacedIn;
     unsigned flags; /* ICO_BENCH_FLAG_* */
 } IcoBenchResult;
 
@@ -394,14 +402,18 @@ typedef struct IcoBenchResult {
    the rounds', spans 0; two of them at least); and for a row that leaves
    work out (IcoBenchVariantInfo.removes) what contradicts its name: its
    passes up, its loaded MB up (more than ICO_BENCH_FLAG_MB), its picture
-   slower outside the noise */
+   slower outside the noise; for a row that replaces draws
+   (IcoBenchVariantInfo.replaces) that none was replaced in any timed replay
+   (replaced_none), or none in some of them (replaced_part) */
 #define ICO_BENCH_FLAG_NOISE 1u
 #define ICO_BENCH_FLAG_PASSES_UP 2u
 #define ICO_BENCH_FLAG_LOAD_UP 4u
 #define ICO_BENCH_FLAG_SLOWER 8u
+#define ICO_BENCH_FLAG_REPLACED_NONE 16u
+#define ICO_BENCH_FLAG_REPLACED_PART 32u
 #define ICO_BENCH_FLAG_MB 0.25
-/* "inside_noise+passes_up+loaded_up+slower" (the CSV's words, no commas),
-   "none" for 0 */
+/* "inside_noise+passes_up+loaded_up+slower+replaced_none+replaced_part" (the
+   CSV's words, no commas), "none" for 0 */
 const char *ico_bench_flag_words(unsigned flags, char *buf, size_t n);
 /* the flags of a result (r's differences and ranges set) for a row that
    leaves work out (removes) or not */

@@ -15,8 +15,14 @@
 //   RR_ENTRY 4 reduce_row_float_ps      RR_ENTRY 3 with the tint and the fades
 //                                       fold in float (reduce_float.hlsli): the
 //                                       candidate, the bytes of today's entry
-#if !defined(RR_ENTRY) || RR_ENTRY < 1 || RR_ENTRY > 4
-#error "reduce_rows.hlsl: RR_ENTRY 1..4"
+//   RR_ENTRY 5 reduce_row_const_uv_ps   RR_ENTRY 2 with every pixel sampling
+//                                       one constant SCENE texel (the uv a
+//                                       constant): no spread of reads
+//   RR_ENTRY 6 reduce_row_const_ps      RR_ENTRY 2's outputs with no texture
+//                                       read: a constant colour, the fill and
+//                                       DISPLAY's store alone
+#if !defined(RR_ENTRY) || RR_ENTRY < 1 || RR_ENTRY > 6
+#error "reduce_rows.hlsl: RR_ENTRY 1..6"
 #endif
 #include "sprite.hlsl"
 #include "reduce_float.hlsli"
@@ -40,6 +46,17 @@ DualOut reduce_row_copy_dual_ps(SpriteVSOut i)
 {
     const float4 s = g_texture.Sample(g_sampler, i.uv);
     return rr_out(s, floor(s.a * 255.0 + 0.5));
+}
+#elif RR_ENTRY == 5
+DualOut reduce_row_const_uv_ps(SpriteVSOut i)
+{
+    const float4 s = g_texture.Sample(g_sampler, float2(0.5, 0.5));
+    return rr_out(s, floor(s.a * 255.0 + 0.5));
+}
+#elif RR_ENTRY == 6
+DualOut reduce_row_const_ps(SpriteVSOut i)
+{
+    return rr_out(float4(0.25, 0.5, 0.75, 0.5), 64.0);
 }
 #elif RR_ENTRY == 3
 DualOut reduce_row_load_ps(SpriteVSOut i)

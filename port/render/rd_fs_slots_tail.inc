@@ -17,3 +17,5 @@ RD_FS_ADR_MB_D1,         /* adreno_mb_d1_ps */
     RD_FS_RDR_COPY_DUAL, /* reduce_row_copy_dual_ps */
     RD_FS_RDR_LOAD,      /* reduce_row_load_ps */
     RD_FS_RDR_FLOAT,     /* reduce_row_float_ps */
+    RD_FS_RDR_CONST_UV,  /* reduce_row_const_uv_ps */
+    RD_FS_RDR_CONST,     /* reduce_row_const_ps */

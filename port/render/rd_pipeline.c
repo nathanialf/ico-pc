@@ -2210,6 +2210,7 @@ void rd__set_pipeline(RhiCommandList cl, RhiPipeline p, const RdPipeKeyInt *k)
     }
     rd__dj_pipe_note(p, k); /* the depth-state-only changes (rd_drawjoin.h) */
     rhi_cmd_set_pipeline(cl, p);
+    rd__reduce_rows_bound(cl); /* the rc bench's one-pixel scissor row (rd_reduce_rows.h) */
     /* the object bound, for a hang's new pipelines (rd_perf_rare.h) */
     rd__perf_bind_note(p.id, k ? k->vs : 255u, k ? k->fs : 255u);
     if (g_rhiFoldOn && k != NULL) {

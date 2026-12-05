@@ -41,7 +41,28 @@
 extern "C" {
 #endif
 
-enum { RD_RDR_COPY = 0, RD_RDR_COPY_STATE, RD_RDR_LOAD, RD_RDR_FLOAT, RD_RDR_NO_LOOP, RD_RDR_ROWS };
+/* RD_RDR_SCISSOR, RD_RDR_CONST_UV and RD_RDR_CONST split the draw's cost
+ * further (each against RD_RDR_COPY_STATE or today's entry):
+ *   RD_RDR_SCISSOR    today's entry under a one-pixel scissor (set at the
+ *                     bind, rd__reduce_rows_bound): its pass begun and ended,
+ *                     SCENE bound and made readable as today
+ *   RD_RDR_CONST_UV   RD_RDR_COPY_STATE with every pixel sampling one
+ *                     constant SCENE texel: no spread of the reads
+ *   RD_RDR_CONST      RD_RDR_COPY_STATE's outputs with no texture read: a
+ *                     constant colour, the fill and DISPLAY's store alone
+ * Every row turns the present fold off for its replays (rd_bench.c): with
+ * the fold on the reduction's draw is not made. */
+enum {
+    RD_RDR_COPY = 0,
+    RD_RDR_COPY_STATE,
+    RD_RDR_LOAD,
+    RD_RDR_FLOAT,
+    RD_RDR_NO_LOOP,
+    RD_RDR_SCISSOR,
+    RD_RDR_CONST_UV,
+    RD_RDR_CONST,
+    RD_RDR_ROWS
+};
 
 /* row k's bench name, and whether its picture must be the baseline's */
 const char *rd__reduce_rows_name(int k);
@@ -62,6 +83,11 @@ void rd__reduce_rows_cb(const RdPipeKeyInt *key, IcoDrawCB *cb);
    the noted reduction's, else tp */
 RhiPipeline rd__reduce_rows_turn(RhiPipeline tp, const RdPipeKeyInt *k, const RdPipeKeyInt *t,
                                  int c);
+
+/* rd_pipeline.c rd__set_pipeline, after the bind: where RD_RDR_SCISSOR took
+   this bind, the one-pixel scissor (the run's draw follows; the next run or
+   draw sets its own) */
+void rd__reduce_rows_bound(RhiCommandList cl);
 
 /* the slot's module name, NULL for another slot (rd_pipeline.c keyFsName) */
 const char *rd__reduce_rows_fs_name(int fs);

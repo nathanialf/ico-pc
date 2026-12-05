@@ -128,6 +128,7 @@ static void collect(const RdBenchFrame *b)
         s->presentScene = (uint16_t)r.presentSceneShown;
         s->presentFold = (uint16_t)r.presentFoldTaken;
         s->crackEnd = (uint16_t)r.crackEnd;
+        s->replaced = (uint16_t)(r.rowReplaced > 0xFFFFu ? 0xFFFFu : r.rowReplaced);
         /* the check counters (bench_plan.h IcoBenchSample) */
         s->loadMB = (float)((double)(r.colorLoadBytes + r.depthLoadBytes) / 1048576.0);
         s->storeMB = (float)((double)(r.colorStoreBytes + r.depthStoreBytes) / 1048576.0);
@@ -1149,6 +1150,7 @@ int rd_bench_run_frame(RdBenchFrame *b, int frame, int frames, int kind, const R
         s_run.info[v].pin = s_var[v].pin;
         s_run.info[v].fam = s_var[v].fam;
         s_run.info[v].floor = s_var[v].floor;
+        s_run.info[v].replaces = s_var[v].replaces;
     }
     {
         /* what the frame was offered and what no variant holds (the

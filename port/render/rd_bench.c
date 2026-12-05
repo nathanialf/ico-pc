@@ -721,7 +721,8 @@ static void switchesRestore(void)
     }
     for (int sw = RD_BENCH_S_RDR0; sw <= RD_BENCH_S_RDR_LAST; sw++) {
         if (s_sw.set[sw]) {
-            rd__reduce_rows_force(-1); /* the reduction's draw by today's entry */
+            rd__reduce_rows_force(-1);  /* the reduction's draw by today's entry */
+            rd__present_fold_force(-1); /* the fold's own mode again */
         }
     }
     for (int sw = AC_FIRST; sw <= AC_LAST; sw++) {
@@ -805,6 +806,11 @@ static void switchSetHere(int sw)
     }
     if (sw >= RD_BENCH_S_RDR0 && sw <= RD_BENCH_S_RDR_LAST) {
         rd__reduce_rows_force(sw - RD_BENCH_S_RDR0); /* rd_reduce_rows.h: RD_RDR_* */
+        /* the reduction drawn into DISPLAY: with the present fold on (the
+           rc's default) its draw is not made and the row replaces nothing
+           (rc16: no row's line); the row's reference is the row "the
+           present fold off (the reduction drawn into DISPLAY)" */
+        rd__present_fold_force(0);
         return;
     }
     switch (sw) {
@@ -3599,6 +3605,8 @@ void rd_bench_variant_marks(RdBenchVariant *v)
     }
     v->fam = (uint8_t)(strcmp(v->name, "baseline") == 0 ? ICO_BENCH_FAM_ALL : fam);
     v->removes = (uint8_t)(removes && v->sw != RD_BENCH_S_FAKE);
+    /* the reduction rows replace the reduction's draw: counted (rd_reduce_rows.c) */
+    v->replaces = (uint8_t)(v->sw >= RD_BENCH_S_RDR0 && v->sw <= RD_BENCH_S_RDR_LAST);
     v->pin = (uint8_t)(v->sw != RD_BENCH_S_FAKE && rd_bench_pins(v->classes, v->lists));
     if (v->sw >= RD_BENCH_S_FL0 && v->sw <= RD_BENCH_S_FL_LAST) {
         v->pin = (uint8_t)rd__floor_pinned(v->sw - RD_BENCH_S_FL0);
