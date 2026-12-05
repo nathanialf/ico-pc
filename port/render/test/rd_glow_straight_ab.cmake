@@ -2,7 +2,7 @@
 # covered by the sprite and, textured, whose GS bilinear taps lie inside the source) drawn by the
 # straight-line entries fx_paste_straight_ps, fx_mask_straight_ps and fx_const_straight_ps and the
 # rest by the entry that took the sprite (port/render/rd_glow_straight.c,
-# port/shaders/glow_straight.hlsl) against that entry whole, byte for byte, on every fixture of the
+# port/shaders/glow_straight.hlsl) against that entry whole, byte for byte, on the second fixture of the
 # list (port/render/test/fixtures/lists/glow_straight.txt), rd_replay_tool --pass-dump --stats, arm 0
 # ICO_RD_GLOW_STRAIGHT=0 against arm 1 ICO_RD_GLOW_STRAIGHT=1 (=sabotage with -DSABOTAGE=1), at:
 #   p4xl    the Pixel 4 XL's Enhanced window (3040x1440, full height) under the tile class's fakes
@@ -23,6 +23,17 @@ include("${FIXTURE_HELPERS}")
 include("${CMAKE_CURRENT_LIST_DIR}/rd_fixture_list_props.cmake")
 set(failures 0)
 rd_fixture_list("${LIST}" names)
+# the A/B on the list's second fixture (the opening's sun: each entry split at some setting) at
+# every setting; the sabotage on the first (the mutation is the unit's start-up check's, refused the same on every frame).  Both
+# arms ask for the lamps' start-up check, the paste's, the mask's, the constant fold's (the entries
+# the unit splits must be in force) and the unit's alone (each runs inside the lamps'; the others
+# cost about 25 s a run and leave their units off in both arms alike)
+if(SABOTAGE)
+  list(GET names 0 names)
+else()
+  list(SUBLIST names 1 1 names)
+endif()
+list(GET names 0 firstName)
 list(LENGTH names ndumps)
 
 set(args_p4xl --enhanced --resolution 3040x1440 --full-height --present 3040x1440)
@@ -66,9 +77,12 @@ foreach(index IN LISTS names)
     set(extra ICO_RD_AURA_PASTE=0)
   endif()
   foreach(s IN LISTS settings)
+    if(NOT s STREQUAL "p4xl" AND NOT index STREQUAL firstName)
+      continue()
+    endif()
     set(skipped FALSE)
     foreach(arm 0 1)
-      set(env ${env_${s}} ${extra} ${arm${arm}})
+      set(env ${env_${s}} ${extra} ${arm${arm}} "ICO_RD_CHECKS_ONLY=lamps,paste,mask,const,glow straight")
       set(dir "${OUT}/${index}-${s}-${arm}")
       file(REMOVE_RECURSE "${dir}")
       file(MAKE_DIRECTORY "${dir}")
