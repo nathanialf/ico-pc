@@ -393,6 +393,34 @@ size_t pic_rate_clause(double shownFps, double gpuMs, double cpuMs, double inFor
     return o.len;
 }
 
+size_t pic_keep_clause(unsigned keepN, unsigned timedN, double keepMs, double drawnMs,
+                       double drawnMedianMs, char *out, size_t cap)
+{
+    Out o = {out, cap, 0, cap == 0};
+
+    if (cap != 0) {
+        out[0] = '\0';
+    }
+    if (keepN == 0 || timedN < keepN) {
+        return 0;
+    }
+    put(&o, "; keep frames: %u of the %u timed pictures, their GPU work %.1f ms a picture; ", keepN,
+        timedN, keepMs);
+    if (timedN > keepN) {
+        put(&o, "the pictures drawn anew %.1f ms a picture (median %.1f ms)", drawnMs,
+            drawnMedianMs);
+    } else {
+        put(&o, "no picture drawn anew timed");
+    }
+    if (o.over) {
+        if (cap != 0) {
+            out[0] = '\0';
+        }
+        return 0;
+    }
+    return o.len;
+}
+
 bool pic_rule_after_present(int rule)
 {
     switch (rule) {

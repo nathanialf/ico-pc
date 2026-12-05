@@ -103,10 +103,26 @@ rate: per scene of the run's log (the scene the 10 s blocks name: `stage 41
   blur from the log's window line (else the run's config.toml), the screen
   softening from config.toml (else a release candidate's bench line saying
   it is off, else not known), and every mid-run `display changed` line and
-  frame rate change in capitals.  Last one line: every judged scene (kinds
-  scene, title, play, pause) averaging --target or more with no block under
-  it, or the list of those that do not; a loading screen, a settings page
-  or a block without a perf scene line (a movie) is printed, not judged.
+  frame rate change in capitals.  Then the keep frames (a held picture:
+  during a stage load the game presents the same picture at the rate
+  asked, a few ms of GPU each) apart, per scene and per block: the blocks
+  holding a stage load (`load`: a `stage switch request` to the stage's
+  `game: stage:` line inside the block's 10 s), the keep frames' share,
+  the full pictures' own GPU ms (drawn anew, keep frames left out: mean and
+  median), the keep frames' GPU ms, and a time-weighted allowed rate (the
+  keep frames at the rate asked, the rest of the seconds at the lower of
+  the rate asked, 1000 / the full pictures' GPU ms and the rate clause's
+  CPU part) with shown against it; the figures from the perf scene line's
+  keep frames clause, else the perf ranked line's split, else the perf
+  rates line's vertex fit (a range where it bounds the mean only).  A
+  block under --target is listed UNDER whatever it holds.  Per judged
+  scene: the full pictures' GPU ms against 1000 / --target and shown
+  against 0.9 of the time-weighted allowed, each its own verdict.  Last
+  one line: every judged scene (kinds scene, title, play, pause) averaging
+  --target or more with no block under it, or the list of those that do
+  not, and the judged scenes' blocks under --target with a stage load and
+  without; a loading screen, a settings page or a block without a perf
+  scene line (a movie) is printed, not judged.
 history: one line a run folder of DIR (one holding status.txt, scenes.csv,
   a bench CSV or ico-pc.log): label, version, commit, the first room in
   play, the lamps frame's baseline, the slowest stage (the pause left out),
@@ -1571,6 +1587,190 @@ def scene_label(key, first_room):
     return s
 
 
+# the 10 s block's figures on the keep frames (a held picture: in a stage
+# load the game holds the picture, each present of the rate asked a keep
+# frame of a few ms of GPU) and on the pictures drawn anew, from the lines
+# after its `N presents` line
+R_RB_SCENE = re.compile(r"^window: perf scene: .*?, (\d+) pictures \((\d+) keep frames\): ")
+R_RB_GPU = re.compile(r"the GPU's work ([\d.]+) ms a picture")
+R_RB_MEDIAN = re.compile(r"the pictures' GPU work median ([\d.]+) ms, worst ([\d.]+) ms( or more)?")
+R_RB_INFORCE = re.compile(r", the rate in force ([\d.]+): ")
+# the rate clause's CPU part (port/platform/pic_log.c pic_rate_clause)
+R_RB_CHAIN = re.compile(r"\(([\d.]+) - S ([\d.]+) ms\) / C ([\d.]+) ms a frame of [\d.]+ ms\)")
+R_RB_CMAX = re.compile(r"\(1000 / max\(G [\d.]+ ms, C ([\d.]+) ms\)\)")
+R_RB_CONLY = re.compile(r"\(1000 / C ([\d.]+) ms; G not timed\)")
+# the keep frames' clause after the rate clause (pic_log.c pic_keep_clause)
+R_RB_KEEP = re.compile(r"; keep frames: (\d+) of the (\d+) timed pictures, their GPU work "
+                       r"([\d.]+) ms a picture; (?:the pictures drawn anew ([\d.]+) ms a picture "
+                       r"\(median ([\d.]+) ms\)|no picture drawn anew timed)")
+# the perf ranked line of a block bound by waits elsewhere (rd_perf_rank.c)
+R_RB_SPLIT = re.compile(r"the pictures drawn anew ([\d.]+) ms, the keep frames ([\d.]+) ms")
+# the perf rates line's vertex fit over the pictures without keep frames
+# (rd_perf_rank.c): a least-squares line passes through its points' mean,
+# so their mean GPU work lies on the line between 0 and the most
+# invocations; without spread the line's text gives that mean itself
+R_RB_FIT = re.compile(r"the GPU's work (-?[\d.]+) ms \+ (-?[\d.]+) ms a thousand vertex "
+                      r"invocations \(R\^2 -?[\d.]+, (\d+) pictures without keep frames, "
+                      r"([\d.]+)k to ([\d.]+)k invocations")
+R_RB_NOSPREAD = re.compile(r"over (\d+) pictures without keep frames: the line's base would be "
+                           r"off by -?[\d.]+ ms, against ([\d.]+) ms of work a picture\)")
+# a stage load: the switch request to the stage entered (the game holds the
+# picture between them: StageManager's fbKeep)
+R_LOAD_REQ = re.compile(r"^ico_pc: \[[^\]]*\] stage switch request: stage (\d+)")
+R_LOAD_DONE = re.compile(r"^game: stage: tick \d+, stage (\d+) ")
+# the release's bar: shown at least this share of the time-weighted allowed
+RATE_SHARE = 0.9
+
+
+def load_spans(lines):
+    """(first line, last line) of each stage load in the log, 1-based: a
+    `stage switch request: stage S` line to the `game: stage: tick N, stage
+    S` line of the same stage; a request with no such line before the next
+    request (the start's first stage writes none) or the log's end is its
+    own line alone"""
+    spans, at = [], None
+    for n, line in enumerate(lines, 1):
+        m = R_LOAD_REQ.match(line)
+        if m:
+            if at is not None:
+                spans.append((at[0], at[0]))
+            at = (n, m.group(1))
+            continue
+        m = R_LOAD_DONE.match(line) if at is not None else None
+        if m and m.group(1) == at[1]:
+            spans.append((at[0], n))
+            at = None
+    if at is not None:
+        spans.append((at[0], at[0]))
+    return spans
+
+
+def block_keep(lines, first, last):
+    """a block's figures on its keep frames and its full pictures (drawn
+    anew) from its lines first .. last (1-based: its `N presents` line to
+    the line before the next block's): pictures, keep frames, the GPU's
+    work a picture over all (G) and the pictures' median, the rate in
+    force, the CPU's allowed rate (the rate clause's), the full pictures'
+    GPU mean as (low, high) and where it came from, their median, the keep
+    frames' GPU mean as (low, high)"""
+    d = {"pictures": None, "keep": None, "gpu": None, "median": None, "in_force": None,
+         "cpu_allow": None, "full": None, "full_median": None, "keep_gpu": None,
+         "source": None, "worst": None, "worst_more": False}
+    fit = nospread = split = clause = None
+    for line in lines[first - 1:last]:
+        if line.startswith("window: perf scene: "):
+            m = R_RB_SCENE.match(line)
+            if m:
+                d["pictures"], d["keep"] = int(m.group(1)), int(m.group(2))
+            m = R_RB_GPU.search(line)
+            d["gpu"] = float(m.group(1)) if m else None
+            m = R_RB_MEDIAN.search(line)
+            d["median"] = float(m.group(1)) if m else None
+            d["worst"] = float(m.group(2)) if m else None
+            d["worst_more"] = bool(m and m.group(3))
+            m = R_RB_INFORCE.search(line)
+            d["in_force"] = float(m.group(1)) if m else None
+            m = R_RB_CHAIN.search(line)
+            if m and float(m.group(3)) > 0:
+                fr, st, c = float(m.group(1)), float(m.group(2)), float(m.group(3))
+                d["cpu_allow"] = (fr - st) / c * 1000.0 / fr
+            else:
+                m = R_RB_CMAX.search(line) or R_RB_CONLY.search(line)
+                if m and float(m.group(1)) > 0:
+                    d["cpu_allow"] = 1000.0 / float(m.group(1))
+            clause = R_RB_KEEP.search(line) or clause
+        elif line.startswith("window: perf ranked: "):
+            split = R_RB_SPLIT.search(line) or split
+        elif line.startswith("window: perf rates "):
+            fit = R_RB_FIT.search(line)
+            nospread = R_RB_NOSPREAD.search(line)
+    k, n, g = d["keep"], d["pictures"], d["gpu"]
+    if k is None or g is None:
+        return d
+    if clause:
+        d["keep_gpu"] = (float(clause.group(3)),) * 2
+        if clause.group(4):
+            d["full"] = (float(clause.group(4)),) * 2
+            d["full_median"] = float(clause.group(5))
+        d["source"] = "line"
+    elif k == 0:
+        d["full"], d["full_median"], d["source"] = (g, g), d["median"], "no keep"
+    elif split:
+        d["full"] = (float(split.group(1)),) * 2
+        d["keep_gpu"] = (float(split.group(2)),) * 2
+        d["source"] = "split"
+    elif nospread or fit:
+        if nospread:
+            fn = int(nospread.group(1))
+            lo = hi = float(nospread.group(2))
+            d["source"] = "fit mean"
+        else:
+            a, s, fn = float(fit.group(1)), float(fit.group(2)), int(fit.group(3))
+            # the fewest invocations printed is the fewest above 0: a picture
+            # drawn anew with none (2D alone) would sit at the line's base
+            ys = (a, a + s * float(fit.group(4)), a + s * float(fit.group(5)))
+            lo, hi = min(ys), max(ys)
+            d["source"] = "fit bound"
+        # where every picture was timed (the fit's pictures and the keep
+        # frames make the block): the keep frames' work is between 0 and the
+        # block's worst picture (the top of its 1 ms bin), which bounds the
+        # full pictures' mean too, and the keep frames' mean is the block's
+        # less the full pictures'; G as printed is within 0.05 ms
+        if fn + k == n and fn > 0:
+            top = d["worst"] if d["worst"] is not None and not d["worst_more"] else None
+            g_lo, g_hi = g - 0.05, g + 0.05
+            lo = max(lo, (n * g_lo - k * top) / fn) if top is not None else lo
+            hi = min(hi, n * g_hi / fn)
+            if lo > hi:  # crossed by the printed figures' rounding
+                lo = hi = (lo + hi) / 2.0
+            cap = top if top is not None else float("inf")
+            d["keep_gpu"] = (min(max((n * g_lo - fn * hi) / k, 0.0), cap),
+                             min(max((n * g_hi - fn * lo) / k, 0.0), cap))
+        d["full"] = (lo, hi)
+    return d
+
+
+def tw_allow(asked, seconds, keep, full, cpu_allow):
+    """the pictures a second a block's times allow, weighted by time: its
+    keep frames at the rate asked (a held picture is presented at it), the
+    rest of its seconds at the lower of the rate asked, 1000 / the full
+    pictures' GPU mean and the CPU's allowed rate; (low, high) from the full
+    mean's (high, low); None when the rate asked or the full pictures' mean
+    is not known"""
+    if not asked or not seconds or full is None or keep is None:
+        return None
+    out = []
+    for f in (full[1], full[0]):  # the high time gives the low rate
+        fa = min([asked] + ([1000.0 / f] if f > 0 else []) +
+                 ([cpu_allow] if cpu_allow else []))
+        held = min(keep / asked, seconds)
+        out.append((asked * held + (seconds - held) * fa) / seconds)
+    return (out[0], out[1])
+
+
+def rng(v, fmt="%.1f"):
+    """a (low, high) pair, one figure where both print alike"""
+    if v is None:
+        return "-"
+    a, b = fmt % v[0], fmt % v[1]
+    return a if a == b else "%s-%s" % (a, b)
+
+
+def share_text(x):
+    return "-" if x is None else "%.0f%%" % x
+
+
+def judge(v, bar, below_good):
+    """a (low, high) figure against a bar: 'ok', 'NOT', or 'open' where the
+    pair straddles it (the log does not decide)"""
+    if v is None:
+        return "not known"
+    lo, hi = v
+    if below_good:
+        return "ok" if hi <= bar else ("NOT" if lo > bar else "open")
+    return "ok" if lo >= bar else ("NOT" if hi < bar else "open")
+
+
 def scene_rate_data(run, target=RATE_TARGET):
     """per scene of the run's log (its 10 s blocks, `window: N presents` and
     `window: perf scene:`, read by tools/report_read.py), in the run's
@@ -1587,6 +1787,8 @@ def scene_rate_data(run, target=RATE_TARGET):
         text = fp.read()
     rr = rr_module()
     lg = rr.Log(os.path.basename(path), text)
+    lines = text.splitlines()
+    loads = load_spans(lines)
     settings, changes = rate_settings(run, text)
     spans = bench_spans(lg)
     first_room = run.first_room_stage()
@@ -1594,7 +1796,15 @@ def scene_rate_data(run, target=RATE_TARGET):
     rates_seen = []
     # the first block after each bench run's end: its 10 s overlapped the run
     after = {next((b.line for b in lg.blocks if b.line > e), None) for _, e in spans}
-    for b in lg.blocks:
+    keepd = {}
+    for i, b in enumerate(lg.blocks):
+        # the block's 10 s: the lines after the block before's presents line
+        # up to its own; its figures: its presents line to the next block's
+        prev = lg.blocks[i - 1].line if i else 0
+        nxt = lg.blocks[i + 1].line - 1 if i + 1 < len(lg.blocks) else len(lines)
+        kd = block_keep(lines, b.line, nxt)
+        kd["load"] = any(a <= b.line and e > prev for a, e in loads)
+        keepd[b.line] = kd
         if b.line in after or any(a < b.line <= e for a, e in spans):
             left_out += 1
             continue
@@ -1607,6 +1817,7 @@ def scene_rate_data(run, target=RATE_TARGET):
             groups[k] = []
             order.append(k)
         groups[k].append(b)
+    bar_ms = 1000.0 / target if target > 0 else None
     scenes = []
     for k in order:
         bs = groups[k]
@@ -1617,6 +1828,38 @@ def scene_rate_data(run, target=RATE_TARGET):
         under = sum(1 for x in shown if x < target)
         judged = k[1] in JUDGED_KINDS
         mean = sum(shown) / len(shown)
+        rows = []
+        for b in bs:
+            kd = keepd[b.line]
+            asked = kd["in_force"] or b.rate_in_force()[0]
+            secs = b.seconds or 10.0
+            tw = tw_allow(asked, secs, kd["keep"], kd["full"], kd["cpu_allow"])
+            ratio = (b.shown / tw[1], b.shown / tw[0]) if tw and tw[0] > 0 else None
+            rows.append({"line": b.line, "shown": b.shown, "under": b.shown < target,
+                         "load": kd["load"], "seconds": secs, "asked": asked,
+                         "pictures": kd["pictures"], "keep": kd["keep"],
+                         "keep_share": 100.0 * kd["keep"] / kd["pictures"]
+                         if kd["pictures"] else None,
+                         "gpu": kd["gpu"], "full": kd["full"], "full_median": kd["full_median"],
+                         "keep_gpu": kd["keep_gpu"], "source": kd["source"],
+                         "cpu_allow": kd["cpu_allow"], "allow": b.scene_allow, "tw": tw,
+                         "ratio": ratio, "short": judge(ratio, RATE_SHARE, False)})
+        # the scene's: pictures over all its blocks; the full pictures' mean
+        # weighted by their count, the time-weighted allowed rate as the
+        # pictures all its blocks allowed over their seconds
+        full_rows = [r for r in rows if r["full"] and r["pictures"] is not None]
+        nf = sum(r["pictures"] - r["keep"] for r in full_rows)
+        full = tuple(sum(r["full"][i] * (r["pictures"] - r["keep"]) for r in full_rows) / nf
+                     for i in (0, 1)) if nf else None
+        fmeds = [r["full_median"] for r in rows if r["full_median"] is not None]
+        worst = max(full_rows, key=lambda r: r["full"][1]) if full_rows else None
+        all_tw = all(r["tw"] for r in rows)
+        secs = sum(r["seconds"] for r in rows)
+        tw = (tuple(sum(r["tw"][i] * r["seconds"] for r in rows) / secs for i in (0, 1))
+              if all_tw and secs else None)
+        shown_n = sum(r["shown"] * r["seconds"] for r in rows)
+        ratio = (shown_n / secs / tw[1], shown_n / secs / tw[0]) if tw and tw[0] > 0 else None
+        pics = sum(r["pictures"] or 0 for r in rows)
         scenes.append({"scene": scene_label(k, first_room), "stage": k[0], "kind": k[1],
                        "name": k[2], "blocks": len(bs), "mean": mean, "lowest": min(shown),
                        "gpu_median": med(gpu) if gpu else None, "gpu_worst": max(gpu) if gpu
@@ -1624,14 +1867,32 @@ def scene_rate_data(run, target=RATE_TARGET):
                        "cpu_worst": max(cpu) if cpu else None,
                        "allow_median": med(allow) if allow else None,
                        "allow_lowest": min(allow) if allow else None, "under": under,
+                       "under_load": sum(1 for r in rows if r["under"] and r["load"]),
+                       "loads": sum(1 for r in rows if r["load"]),
                        "under_share": 100.0 * under / len(bs), "judged": judged,
-                       "holds": mean >= target and under == 0})
+                       "holds": mean >= target and under == 0,
+                       "keep_share": 100.0 * sum(r["keep"] or 0 for r in rows) / pics
+                       if pics else None,
+                       "full": full, "full_median": med(fmeds) if fmeds else None,
+                       "full_medians": len(fmeds),
+                       "full_worst": worst["full"] if worst else None,
+                       "full_over": sum(1 for r in full_rows if judge(r["full"], bar_ms, True)
+                                        == "NOT"),
+                       "gpu_verdict": judge(full, bar_ms, True) if bar_ms else "not known",
+                       "tw": tw, "ratio": ratio,
+                       "rate_verdict": judge(ratio, RATE_SHARE, False),
+                       "short_blocks": sum(1 for r in rows if r["short"] == "NOT"),
+                       "rows": rows})
     missing = [s for s in scenes if s["judged"] and not s["holds"]]
+    js = [s for s in scenes if s["judged"]]
     return {"label": run.label, "version": run.version(), "commit": run.commit(), "log": path,
-            "target": target, "settings": settings, "changes": changes,
-            "framerates": rates_seen, "left_out": left_out, "bench_runs": len(spans),
-            "scenes": scenes, "judged": sum(1 for s in scenes if s["judged"]),
+            "target": target, "settings": settings, "changes": changes, "bar_ms": bar_ms,
+            "share": RATE_SHARE, "framerates": rates_seen, "left_out": left_out,
+            "bench_runs": len(spans), "loads": len(loads),
+            "scenes": scenes, "judged": len(js),
             "not_holding": [s["scene"] for s in missing],
+            "under_load": sum(s["under_load"] for s in js),
+            "under_no_load": sum(s["under"] - s["under_load"] for s in js),
             "every_scene_holds": bool(scenes) and any(s["judged"] for s in scenes)
             and not missing}
 
@@ -1667,14 +1928,81 @@ def render_scene_rate(d):
              "GPU's work ms a picture; CPU: the render thread's own ms a picture; allow: the "
              "pictures a second the times allow; under: blocks under %s and their share)"
              % f1(d["target"]))
+    tgt, bar, share = f1(d["target"]), f1(d["bar_ms"]), "%.1f" % d["share"]
+    o.append("")
+    o.append("-- the keep frames and the full pictures, per scene (%d stage loads in the log)"
+             % d["loads"])
+    o.append("  %-*s %6s %6s %5s %6s %11s %7s %11s %11s %11s" % (
+        w, "scene", "blocks", "loads", "keep", "mean", "full GPU", "full md", "full max",
+        "tw allow", "shown/tw"))
+    for x in d["scenes"]:
+        o.append("  %-*s %6d %6d %5s %6.1f %11s %7s %11s %11s %11s" % (
+            w, x["scene"], x["blocks"], x["loads"], share_text(x["keep_share"]), x["mean"],
+            rng(x["full"]), f1(x["full_median"]), rng(x["full_worst"]), rng(x["tw"]),
+            rng(x["ratio"], "%.2f")))
+    o.append("(loads: blocks holding a stage load, from a `stage switch request` to the stage "
+             "entered; keep: the keep frames' share of the pictures; full GPU: the GPU's work "
+             "ms a picture drawn anew (keep frames left out), the blocks' means weighted by "
+             "their full pictures; full md: the median of the blocks' full-picture medians; "
+             "full max: the highest block's; tw allow: the pictures a second the times allow, "
+             "weighted by time (the keep frames at the rate asked, the rest at the lower of "
+             "the rate asked, 1000 / the full pictures' GPU ms and the CPU's part of the rate "
+             "clause); a-b: a range where the log gives the full pictures' mean only between "
+             "bounds; - not in the log)")
+    o.append("")
+    o.append("-- per 10 s block (its `N presents` line)")
+    o.append("  %7s %6s %-5s %-4s %5s %5s %6s %11s %7s %9s %-9s %6s %11s %10s" % (
+        "line", "shown", "<" + tgt, "load", "pics", "keep", "G all", "full GPU", "full md",
+        "keep GPU", "from", "allow", "tw allow", "shown/tw"))
+    for x in d["scenes"]:
+        o.append("  %s:" % x["scene"])
+        for r in x["rows"]:
+            o.append("  %7d %6.1f %-5s %-4s %5s %5s %6s %11s %7s %9s %-9s %6s %11s %10s" % (
+                r["line"], r["shown"], "UNDER" if r["under"] else "", "load" if r["load"] else "",
+                r["pictures"] if r["pictures"] is not None else "-",
+                share_text(r["keep_share"]), f1(r["gpu"]),
+                rng(r["full"]), f1(r["full_median"]), rng(r["keep_gpu"]), r["source"] or "-",
+                f1(r["allow"]), rng(r["tw"]),
+                rng(r["ratio"], "%.2f") + ("" if r["short"] in ("ok", "not known")
+                                           else " <" + share if r["short"] == "NOT"
+                                           else " ?")))
+    o.append("(UNDER: shown under %s, listed whatever else the block holds; G all: the line's "
+             "GPU work over every picture, keep frames with the rest; from: where the full "
+             "pictures' figures come from: `no keep` the block had none, `line` the keep frames' "
+             "clause of the rate line, `split` the perf ranked line's, `fit mean` / `fit bound` "
+             "the perf rates line's vertex fit over the pictures without keep frames (its mean, "
+             "or on the line between 0 and its most invocations, narrowed by the block's G and "
+             "worst picture); keep GPU from the same, "
+             "or the block's G less the full pictures'; allow: the rate clause's, over every "
+             "picture; <%s: shown under %s of the time-weighted allowed, ?: the range straddles "
+             "it)" % (tgt, share, share))
+    o.append("")
+    o.append("-- per judged scene: the full pictures' GPU time against %s ms (1000 / %s), shown "
+             "against %s of the time-weighted allowed" % (bar, tgt, share))
+    for x in d["scenes"]:
+        if not x["judged"]:
+            continue
+        words = {"ok": "under it", "NOT": "OVER it", "open": "NOT DECIDED by the log (the "
+                 "range straddles it)", "not known": "not known"}
+        o.append("  %s: full pictures' GPU %s ms: %s (%d of %d blocks over); shown %s of the "
+                 "time-weighted %s: %s (%d blocks under %s); %d blocks under %s (%d holding a "
+                 "stage load)" % (
+                     x["scene"], rng(x["full"]), words[x["gpu_verdict"]], x["full_over"],
+                     x["blocks"], rng(x["ratio"], "%.2f"), rng(x["tw"]),
+                     {"ok": "at or above %s" % share, "NOT": "UNDER %s" % share,
+                      "open": "NOT DECIDED by the log", "not known": "not known"}[
+                          x["rate_verdict"]], x["short_blocks"], share, x["under"], tgt,
+                     x["under_load"]))
+    counts = ("; blocks under %s in judged scenes: %d holding a stage load, %d without one"
+              % (tgt, d["under_load"], d["under_no_load"]))
     if d["every_scene_holds"]:
         o.append("every scene at or above %s: all %d judged scenes average %s or more with no "
-                 "block under it" % (f1(d["target"]), d["judged"], f1(d["target"])))
+                 "block under it" % (tgt, d["judged"], tgt) + counts)
     elif not d["judged"]:
-        o.append("no judged scene in the log: nothing at or above %s shown" % f1(d["target"]))
+        o.append("no judged scene in the log: nothing at or above %s shown" % tgt)
     else:
-        o.append("NOT every scene at or above %s: %s" % (f1(d["target"]),
-                                                          "; ".join(d["not_holding"])))
+        o.append("NOT every scene at or above %s: %s" % (tgt, "; ".join(d["not_holding"]))
+                 + counts)
     return "\n".join(o)
 
 
