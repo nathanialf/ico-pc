@@ -49,6 +49,7 @@
 
 #include "rd_internal.h"
 #include "rd_mesh.h"
+#include "rd_replay_folddesign.h"
 #include "rd_replay_sheettri.h"
 #include "rd_sheet_add.h"
 #include "rd_zhide.h"
@@ -97,6 +98,7 @@ typedef struct StDraw {
     int texFn, colConst;
     double wlo, whi, map[6], mapDev;
     uint64_t pass;
+    uint32_t layer; /* its index in its run (the fold design's mask bit) */
 } StDraw;
 
 typedef struct StModel {
@@ -131,6 +133,7 @@ typedef struct StModel {
     /* the fold account: layers a pixel (all, passing GEQUAL), the frame's and the current
        run's; gap: an action not accounted since the last candidate */
     uint8_t *layAll, *layPass, *gAll, *gPass;
+    uint32_t *gMask, *gPMask; /* the run's layers a texel (bit = StDraw.layer), passing */
     uint32_t nGroups;
     bool gap;
 } StModel;
@@ -266,6 +269,10 @@ static void stRasterTri(StModel *m, StTri *t, StDraw *d, const RdStateBlock *st,
                     m->layPass[at] += pass && m->layPass[at] < 255u;
                     m->gAll[at] += m->gAll[at] < 255u;
                     m->gPass[at] += pass && m->gPass[at] < 255u;
+                    if (d->layer < 32u) {
+                        m->gMask[at] |= 1u << d->layer;
+                        m->gPMask[at] |= (uint32_t)pass << d->layer;
+                    }
                     d->pass += pass;
                     t->frags++;
                     t->cov[cy] |= 1ull << m->cellX[i];
@@ -670,8 +677,13 @@ static void stGroupEnd(StModel *m)
            d0 ? d0->texFn : -1, k, kLive, ready, fixes, (unsigned long long)frags,
            (unsigned long long)pass, (unsigned long long)uni, (unsigned long long)uniPass,
            (unsigned long long)mixed, (unsigned long long)mixedFrags, zlo, zhi, dev, hAll, hPass);
+    if (k >= 4u) {
+        rd_replay_fold_design(m->dump, g, m->w, m->h, m->gMask, m->gPMask, k > 32u ? 32 : (int)k);
+    }
     memset(m->gAll, 0, n);
     memset(m->gPass, 0, n);
+    memset(m->gMask, 0, n * sizeof(uint32_t));
+    memset(m->gPMask, 0, n * sizeof(uint32_t));
 }
 
 static bool stCand(StModel *m, int l, uint32_t idx, const RdCmd *c, const RdStateBlock *st)
@@ -733,6 +745,7 @@ static bool stCand(StModel *m, int l, uint32_t idx, const RdCmd *c, const RdStat
             m->nGroups++;
         }
         d->group = m->nGroups;
+        d->layer = pr && pr->group == d->group ? pr->layer + 1u : 0u;
         m->gap = false;
     }
     const uint32_t qpv = mr->qwPerVertex, nv = mr->vertexCount;
@@ -1306,7 +1319,12 @@ bool rd_replay_sheet_tris(const char *dump, const RdFrame *f, unsigned w, unsign
     m.layPass = calloc((size_t)w * h, 1);
     m.gAll = calloc((size_t)w * h, 1);
     m.gPass = calloc((size_t)w * h, 1);
-    if (!m.cellX || !m.cellY || !m.z || !m.zw || !m.layAll || !m.layPass || !m.gAll || !m.gPass) {
+    m.gMask = calloc((size_t)w * h, sizeof(uint32_t));
+    m.gPMask = calloc((size_t)w * h, sizeof(uint32_t));
+    if (!m.cellX || !m.cellY || !m.z || !m.zw || !m.layAll || !m.layPass || !m.gAll || !m.gPass ||
+        !m.gMask || !m.gPMask) {
+        free(m.gMask);
+        free(m.gPMask);
         free(m.layAll);
         free(m.layPass);
         free(m.gAll);
@@ -1489,5 +1507,7 @@ bool rd_replay_sheet_tris(const char *dump, const RdFrame *f, unsigned w, unsign
     free(m.layPass);
     free(m.gAll);
     free(m.gPass);
+    free(m.gMask);
+    free(m.gPMask);
     return ok;
 }
