@@ -1,0 +1,12 @@
+# rd_glow_rows_ab and rd_glow_rows_sabotage (port/render/test/rd_glow_rows_ab.cmake): the glow's
+# paste onto SCENE over the rows its glow can reach (rd_glow_rows.c) against its pass whole, the
+# pass area on, at the Pixel 4 XL's setting (Enhanced 3040x1440 Full height).  A name a line, no
+# QUANTITY words: each fixture's pastes over their rows are the test's report (over the list at
+# least one that left rows out is required).
+#
+# LAMPS: the lamps' meshes generated on WORK2 (the placement rules): the title's castle, the
+# Pixel's opening
+fx-lamps-title
+fx-lamps-opening
+# WHOLE: the sun's fans on the picture (not a lamps picture: refused, nothing changed)
+fx-opening-sun

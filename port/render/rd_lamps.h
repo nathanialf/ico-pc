@@ -216,7 +216,9 @@ enum {
     RD_GLOW_ROLE_MASK_SKIPPED,
     RD_GLOW_ROLE_LAMP,
     RD_GLOW_ROLE_REDUCTION,
-    RD_GLOW_ROLE_OTHER
+    RD_GLOW_ROLE_OTHER,
+    RD_GLOW_ROLE_EYE,  /* the eye blur WORK0 -> WORK3 (rd_glow_rows.c) */
+    RD_GLOW_ROLE_PASTE /* the paste of WORK3 onto SCENE (rd_glow_rows.c) */
 };
 
 /* rd_glow_light.c: the role of the chain command walked at ordinal ord in
@@ -484,6 +486,10 @@ enum {
 };
 
 int rd__lamps_lit_rows(uint32_t texH, uint32_t *y0, uint32_t *y1);
+/* the same rows asked after the reduction (the glow's paste, rd_glow_rows.c):
+ * every condition of rd__lamps_lit_rows but the walk at the reduction's
+ * ordinal, which it must be past; WORK2's own height */
+int rd__lamps_lit_rows_after(uint32_t *y0, uint32_t *y1);
 
 #ifdef __cplusplus
 }

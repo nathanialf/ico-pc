@@ -32,6 +32,7 @@
 
 #include "rd_cost_split.h" /* the rc bench's rows: a pass left out */
 #include "rd_glow_blur.h"
+#include "rd_glow_rows.h" /* the paste's rows: the down pass's taps */
 #include "rd_lamps.h"
 #include "rd_replay.h"
 
@@ -754,6 +755,8 @@ bool rd__glow_blur_chain(Replay *r, const RdFrame *f, const RdCmd *c)
         return true;
     }
     r->writeSerial += ch.n; /* the chain's alpha writes (DATE's snapshot reuse) */
+    /* the down pass's taps for the glow's paste rows (rd_glow_rows.c) */
+    rd__glow_rows_blur(s_gb.texels, s_gb.tw, RD_GLOW_BLUR_AXIS_ROWS, ch.h0, t0->th, t1->th);
     const uint64_t pairs = ch.n / 2u;
     /* the passes the replay would have drawn: each pass as one, or the blur
      * fold's pairs but the last as one pass each (every pair folds at 4:3

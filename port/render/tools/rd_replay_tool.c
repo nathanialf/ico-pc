@@ -657,6 +657,7 @@
 #include "rd_sheet_half.h"       /* --stats: lists 4-6's sheets at reduced size */
 #include "rd_tail_depth.h"       /* --stats: the last step without SCENE's dead depth */
 #include "rd_glow_band.h"        /* --stats: the glow's rows over the lamps' rows alone */
+#include "rd_glow_rows.h"        /* --stats: the glow's paste over its rows */
 #include "rd_fog_early.h"        /* --stats: the fog inside SCENE's pass */
 #include "rd_fog_ro.h"           /* --stats: the fog's depth read in place */
 #include "rd_turn_all.h"         /* the present turned whole: its self-test, its line */
@@ -4151,6 +4152,8 @@ int main(int argc, char **argv)
             rd__mblur_axis_text(ct, sizeof(ct)); /* rd_mblur_axis.c */
             printf("%s: stats: %s\n", dump, ct);
             rd__glow_band_text(ct, sizeof(ct)); /* rd_glow_band.c */
+            printf("%s: stats: %s\n", dump, ct);
+            rd__glow_rows_text(ct, sizeof(ct)); /* rd_glow_rows.c */
             printf("%s: stats: %s\n", dump, ct);
         }
         /* the screen sprites', the fold's and the present's straight-line

@@ -130,6 +130,7 @@
 
 #include "rd_aura_cost.h" /* rd__aura_cost_pass */
 #include "rd_floor.h"     /* the rc bench's floor row: the area widened */
+#include "rd_glow_rows.h" /* the glow's paste over its rows */
 #include "rd_lamps.h"
 #include "rd_replay.h"
 
@@ -287,6 +288,8 @@ typedef struct PaCmd {
     uint8_t whole;   /* PA_WHOLE: its RD_AREA_WHY_* (VU, FOG, SHADOW, POST, SCREEN) */
     uint32_t tw, th; /* the target's texture size at the scan */
     RhiRect box;     /* PA_BOX: the texels it can touch; w 0: none */
+    uint8_t glow;    /* PA_WHOLE: a glow sprite on a target with its own depth, the
+                        glow's paste perhaps (rd_glow_rows.c gives its box at the walk) */
 } PaCmd;
 
 int rd__pass_area_pick(const char *env, int def)
@@ -604,6 +607,26 @@ void rd__pass_area_scan_cmd(const RdFrame *f, const RdCmd *c, const RdStateBlock
     e->th = tc ? tc->th : 0u;
     e->kind = (uint8_t)rd__pass_area_cmd(f, c, st, ord, &e->box);
     e->whole = (uint8_t)wholeWhy(c);
+    e->glow =
+        (uint8_t)(e->kind == PA_WHOLE && c->type == RDC_POST_STUB && c->b[0] == RD_POST_FLARE &&
+                  st->ds.texEnabled && tc && tc->withDepth && tc->depth.id);
+}
+
+/* command i's box at the walk: a BOX's own, or the glow's paste's rows
+   (rd_glow_rows.c; every column); false: the pass has no area */
+static bool walkBox(const PaCmd *e, uint32_t i, const RdTargetRec *c, RhiRect *box)
+{
+    if (e->kind == PA_BOX) {
+        *box = e->box;
+        return true;
+    }
+    int32_t y0 = 0;
+    uint32_t h = 0;
+    if (e->kind != PA_WHOLE || !e->glow || !rd__glow_rows_area(i, c, &y0, &h)) {
+        return false;
+    }
+    *box = (RhiRect){0, y0, h ? c->tw : 0u, h};
+    return true;
 }
 
 void rd__pass_area_scan_end(uint32_t n)
@@ -643,12 +666,12 @@ static bool areaOf(uint32_t cid, const RdTargetRec *c, uint32_t k, RhiRect *area
     if (e->target != cid || e->tw != c->tw || e->th != c->th) {
         return false; /* begun for another target than the scan's command */
     }
-    if (e->kind != PA_BOX) {
+    RhiRect u;
+    if (!walkBox(e, k, c, &u)) {
         /* begun for work the scan cannot bound */
         *why = e->kind == PA_WHOLE ? e->whole : RD_AREA_WHY_BEGIN;
         return false;
     }
-    RhiRect u = e->box;
     uint32_t i = k + 1u;
     for (; i < s_pa.n; i++) {
         e = &s_pa.cmd[i];
@@ -658,11 +681,12 @@ static bool areaOf(uint32_t cid, const RdTargetRec *c, uint32_t k, RhiRect *area
         if (e->kind == PA_BREAK || e->target != cid) {
             break; /* the pass's commands end here at the latest */
         }
-        if (e->kind == PA_WHOLE || e->tw != c->tw || e->th != c->th) {
+        RhiRect b;
+        if (e->tw != c->tw || e->th != c->th || !walkBox(e, i, c, &b)) {
             *why = e->kind == PA_WHOLE ? e->whole : RD_AREA_WHY_SCAN;
             return false;
         }
-        boxAdd(&u, &e->box);
+        boxAdd(&u, &b);
     }
     if (!u.w || !u.h) {
         *why = RD_AREA_WHY_EMPTY;

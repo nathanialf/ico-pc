@@ -68,6 +68,7 @@
 #include "rd_date_area.h"    /* the DATE snapshot's pass over its area (RD_BENCH_S_DATE_AREA) */
 #include "rd_glow_cleanup.h" /* the glow's clean-up skipped (RD_BENCH_S_GLOW_CLEANUP_*) */
 #include "rd_fold_dead.h"    /* LETTERBOX: list 11's dead last sprites (RD_BENCH_S_FOLD_DEAD_*) */
+#include "rd_glow_rows.h"    /* GLOWROWS: the glow's paste over its rows (RD_BENCH_S_GLOW_ROWS_*) */
 #include "rd_float_shadow.h" /* FLOATSHADOW: per-pixel arithmetic in float (RD_BENCH_S_FSH_*) */
 #include "rd_sheet_half.h"   /* lists 4-6's sheets at reduced size (RD_BENCH_S_SHEET_HALF) */
 #include "rd_menu_lean.h"
@@ -719,6 +720,10 @@ static void switchesRestore(void)
     if (s_sw.set[RD_BENCH_S_FOLD_DEAD_ON] || s_sw.set[RD_BENCH_S_FOLD_DEAD_OFF]) {
         rd__fold_dead_bench(-1); /* rd_fold_dead.c */
     }
+    /* GLOWROWS's block */
+    if (s_sw.set[RD_BENCH_S_GLOW_ROWS_ON] || s_sw.set[RD_BENCH_S_GLOW_ROWS_OFF]) {
+        rd__glow_rows_force(-1); /* rd_glow_rows.c */
+    }
     if (s_sw.set[RD_BENCH_S_TURN_ALL]) {
         rd__turn_all_force(-1);
     }
@@ -1237,6 +1242,12 @@ static void switchSetHere(int sw)
         break;
     case RD_BENCH_S_FOLD_DEAD_OFF:
         rd__fold_dead_bench(0); /* drawn */
+        break;
+    case RD_BENCH_S_GLOW_ROWS_ON: /* GLOWROWS's block */
+        rd__glow_rows_force(1);   /* the paste's pass over its rows */
+        break;
+    case RD_BENCH_S_GLOW_ROWS_OFF:
+        rd__glow_rows_force(0); /* the paste's pass whole */
         break;
     case RD_BENCH_S_TURN_ALL:
         rd__turn_all_force(rd__turn_all_on() ? 0 : 1);
@@ -2822,6 +2833,18 @@ int rd_bench_candidates(const RdBenchFrame *b, RdBenchVariant *out, int max)
              RD_BENCH_S_FOLD_DEAD_ON, 1);
         cand(out, max, &n, "list 11's dead last sprites: off (drawn)", RD_BENCH_S_FOLD_DEAD_OFF, 1);
     }
+    /* GLOWROWS's block: the glow's paste over the rows its glow can reach in
+     * a lamps picture (rd_glow_rows.c: exact by its bound), where the frame
+     * has a paste: on and off; each row counts the pastes it turned, so a row
+     * that changed nothing (not a lamps picture, the pass area off) is flagged */
+    if (HAS(RD_BENCH_C_PASTE) && g_rd.hasDevice) {
+        cand(out, max, &n,
+             "the glow's paste onto SCENE over the rows its glow can reach in a lamps picture "
+             "(the lamps' rows through the chain's reach; the pass's area): on",
+             RD_BENCH_S_GLOW_ROWS_ON, 1);
+        cand(out, max, &n, "the glow's paste over its rows: off (the pass whole)",
+             RD_BENCH_S_GLOW_ROWS_OFF, 1);
+    }
     /* ZEROKILL's block: the premultiplied FIX passes' zero-term discard
      * (rd_zero_kill.c: exact where its rule holds, its self-test proves the
      * entry's bytes), where that self-test passed and the frame has such a
@@ -3746,6 +3769,8 @@ static unsigned swFamily(int sw)
     case RD_BENCH_S_HELD_TWICE:
     case RD_BENCH_S_GLOW_BOX:
     case RD_BENCH_S_GLOW_BAND:
+    case RD_BENCH_S_GLOW_ROWS_ON: /* GLOWROWS's block: the paste over its rows */
+    case RD_BENCH_S_GLOW_ROWS_OFF:
         return ICO_BENCH_FAM_GLOW;
     case RD_BENCH_S_FX_PLAIN:
     case RD_BENCH_S_FX_BLEND:
@@ -3916,7 +3941,9 @@ void rd_bench_variant_marks(RdBenchVariant *v)
                   v->sw == RD_BENCH_S_CLEAR_DUE_ON || /* CLEARDUE: the clears moved */
                   v->sw == RD_BENCH_S_CLEAR_DUE_OFF ||
                   v->sw == RD_BENCH_S_FOLD_DEAD_ON || /* LETTERBOX (rd_fold_dead.c) */
-                  v->sw == RD_BENCH_S_FOLD_DEAD_OFF);
+                  v->sw == RD_BENCH_S_FOLD_DEAD_OFF ||
+                  v->sw == RD_BENCH_S_GLOW_ROWS_ON || /* GLOWROWS (rd_glow_rows.c) */
+                  v->sw == RD_BENCH_S_GLOW_ROWS_OFF);
     v->pin = (uint8_t)(v->sw != RD_BENCH_S_FAKE && rd_bench_pins(v->classes, v->lists));
     if (v->sw >= RD_BENCH_S_FL0 && v->sw <= RD_BENCH_S_FL_LAST) {
         v->pin = (uint8_t)rd__floor_pinned(v->sw - RD_BENCH_S_FL0);
