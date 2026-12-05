@@ -803,6 +803,7 @@ static RhiTexture createTexture(const RhiTextureDesc *desc)
     t->depthAlone = (desc->usage & RHI_TEX_DEPTH_ALONE) != 0u &&
                     (fm->aspect & VK_IMAGE_ASPECT_DEPTH_BIT) != 0u &&
                     (fm->aspect & VK_IMAGE_ASPECT_STENCIL_BIT) != 0u;
+    t->vertexRead = (desc->usage & RHI_TEX_VERTEX_READ) != 0u;
     t->width = desc->width;
     t->height = desc->height;
     t->mips = mips;

@@ -21,8 +21,8 @@
  *                                  cover counted collapsed and live cells, the
  *                                  unit on; no validation error
  *   rd_shadow_cells_test sabotage  (ctest rd_shadow_cells_sabotage,
- *                                  ICO_RD_SHADOW_CELLS=sabotage): each cell
- *                                  tested half the grid away, the self-test
+ *                                  ICO_RD_SHADOW_CELLS=sabotage): each cell's
+ *                                  verdict inverted, the self-test
  *                                  refused, the unit off
  * 77 without a Vulkan device or with DATE by the stencil. */
 #include <math.h>
@@ -103,10 +103,16 @@ static void cpuEdges(void)
            (unsigned long long)grids);
 }
 
-/* the texels a bilinear tap of u reads on one axis, clamped */
-static void taps(double u, int size, int *a, int *b)
+/* the texels a bilinear tap of u reads on one axis, clamped, or wrapped
+ * where the axis repeats (the sampler's REPEAT) */
+static void taps(double u, int size, bool rep, int *a, int *b)
 {
     const int f = (int)floor(u - 0.5);
+    if (rep) {
+        *a = ((f % size) + size) % size;
+        *b = (((f + 1) % size) + size) % size;
+        return;
+    }
     *a = f < 0 ? 0 : (f > size - 1 ? size - 1 : f);
     *b = f + 1 < 0 ? 0 : (f + 1 > size - 1 ? size - 1 : f + 1);
 }
@@ -149,12 +155,14 @@ static void cpuCollapse(void)
         }
         const uint32_t cols = (t % 3) == 0 ? 32u : (t % 3) == 1 ? 16u : rndIn(1, 40);
         const uint32_t rows = (t % 3) == 0 ? 16u : (t % 3) == 1 ? 8u : rndIn(1, 40);
+        /* each axis clamped or repeating (the game's composites repeat) */
+        const unsigned rep = (unsigned)(t / 3) & 3u;
         maps++;
         for (uint32_t cy = 0; cy < rows; cy++) {
             for (uint32_t cx = 0; cx < cols; cx++) {
                 cells++;
                 if (rd_shadow_cells_live(s_alpha, lw, lh, cols, rows, cx, cy, area, sprite, uv,
-                                         RD_SHADOW_CELLS_MARGIN)) {
+                                         RD_SHADOW_CELLS_MARGIN, rep)) {
                     continue;
                 }
                 dead++;
@@ -175,8 +183,8 @@ static void cpuCollapse(void)
                     for (int j = -1; j <= 1 && !bad; j++) {
                         for (int i = -1; i <= 1 && !bad; i++) {
                             int ua, ub, va, vb;
-                            taps(u0 + 0.5 * i, lw, &ua, &ub);
-                            taps(v0 + 0.5 * j, lh, &va, &vb);
+                            taps(u0 + 0.5 * i, lw, (rep & 1u) != 0u, &ua, &ub);
+                            taps(v0 + 0.5 * j, lh, (rep & 2u) != 0u, &va, &vb);
                             const int tx[2] = {ua, ub}, ty[2] = {va, vb};
                             for (int k = 0; k < 4; k++) {
                                 if (s_alpha[ty[k >> 1] * lw + tx[k & 1]] != 0u) {

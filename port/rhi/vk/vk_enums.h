@@ -206,7 +206,9 @@ typedef struct VkrStateMap {
  * (rhi_cmd_copy_buffer).  So a barrier into or out of SHADER_READ or
  * DEPTH_READ does not hold the next pass's vertex work back for the
  * earlier pass's fragments.  A vertex shader that samples an image needs
- * VK_PIPELINE_STAGE_VERTEX_SHADER_BIT added here. */
+ * VK_PIPELINE_STAGE_VERTEX_SHADER_BIT: its texture is made with
+ * RHI_TEX_VERTEX_READ, which adds the stage for that texture alone
+ * (vk_cmd.c vkr_state_scope). */
 #define VKR_SAMPLE_STAGES VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT
 
 static const VkrStateMap vkr_stateMap[RHI_STATE_COUNT] = {

@@ -104,6 +104,9 @@ typedef struct VkrTexture {
     /* RHI_TEX_DEPTH_ALONE on a depth-stencil image: a copy into it takes
      * the depth aspect alone (vk_cmd.c rhi_cmd_copy_texture) */
     bool depthAlone;
+    /* RHI_TEX_VERTEX_READ: its SHADER_READ scope takes the vertex shader
+     * stage too (vk_cmd.c vkr_state_scope) */
+    bool vertexRead;
     /* hazard tracking (vk_cmd.c, "Hazards"): what touched the image since
      * its last barrier, valid while hzEpoch is the recording list's: the
      * mips a copy wrote, and an attachment write or read */

@@ -736,13 +736,12 @@ offered where the frame has a composite and the cells' vertex shader is made:
 | the shadow composites over their live cells at a 16x8 grid a rectangle: on | over their cells at 16x8 |
 
 Each row is priced (the picture may differ: a live cell's UV is interpolated from its corners,
-within the self-test's measured levels). Each counts the composites it turned in each timed
-replay (`RdPerfRecord.rowReplaced`): the on row a composite drawn over its cells where the run had
-them off, the off row a composite drawn whole where the run had them on, the 16x8 row every
-composite drawn over its cells (its grid is never the run's). A row that turned none is flagged
-`replaced_none`: on a release candidate whose self-test passed the on row turns nothing (read the
-off row), and where it refused the off row turns nothing (read the on row). A composite the snap
-tiles take, or one not of the cells' form, is never turned.
+within the self-test's measured levels). Each row forces its form whatever the start-up self-test
+decided (a row is a measurement; its picture check is the safety) and counts in each timed replay
+(`RdPerfRecord.rowReplaced`) every composite of the cells' form it drew its way: the on and 16x8
+rows each composite drawn over its cells, the off row each one drawn whole. A row flagged
+`replaced_none` met no composite of the form; the log's "shadow cells: a composite drawn as
+before: <reason>" line says why. A composite the snap tiles take is never turned.
 
 ## The glow's paste over its live cells and the clean-up left out
 
