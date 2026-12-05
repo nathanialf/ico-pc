@@ -89,7 +89,7 @@ def main():
         r['ps_cpu'] = f(r"render thread's own CPU ([\d.]+) ms", PS)
         r['ps_present'] = f(r'present calls ([\d.]+) ms \(', PS)
         lc = [float(x) for l in reg if l.startswith('window: bench: live check: kept picture')
-              for x in re.findall(r'([\d.]+) ms on the render thread copying it out', l)]
+              for x in re.findall(r'([\d.]+) ms (?:on the render thread copying it out|copying it out on a thread of its own)', l)]
         lcb = [float(x) for l in reg if l.startswith('window: bench: live check: kept picture')
                for x in re.findall(r'copied on the render thread in ([\d.]+) ms', l)]
         lcg = [float(x) for l in reg if l.startswith('window: bench: live check: kept picture')

@@ -4,12 +4,15 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include <SDL3/SDL.h>
+
 #include "rd_internal.h"
 #include "rd_present_scene.h"
 #include "rd_thread.h"
 
 /* armed by any thread; the copy's state is the replaying thread's */
 static int s_armed;
+static void copyCancelJoin(void);
 
 static struct {
     RhiBuffer buf;
@@ -73,6 +76,7 @@ void rd_live_pic_cancel(void)
 {
     __atomic_store_n(&s_armed, 0, __ATOMIC_RELEASE);
     (void)rd_thread_drain(); /* no replay reads the copy's state now */
+    copyCancelJoin();        /* a copy running: its picture handed over, freed below */
     s_c.pending = 0;         /* its buffer goes with its slot's read: let go here */
     free(s_c.frameBytes);
     s_c.frameBytes = NULL;
@@ -304,28 +308,34 @@ void rd__live_pic_pieces(const RdPerfPass *p, uint32_t n)
     }
 }
 
-void rd__live_pic_collect(uint32_t slot)
+/* The copy out of the readback runs on a thread of its own (rd live copy),
+ * not on the replaying thread: 3040x1440 of RGBA8 out of the phone's
+ * uncached readback memory took 30-54 ms there, inside a replay after its
+ * slot fence and before its walk, so the GPU went without its next picture
+ * that long, 1 to 7 times a cutscene block (docs/port/evidence/pacing/pace9/).
+ * The replaying thread maps the buffer and reads what must be read at the
+ * recycle (the gap figures, the next replay's rewrites); the copy thread
+ * makes the picture's bytes; a later recycle (or the cancel) joins it, lets
+ * the buffer go and hands the picture over.  The picture stays pending
+ * until then, so no other is armed or recorded meanwhile. */
+static struct {
+    SDL_Thread *thread;
+    int state; /* 0 none, 1 copying, 2 copied (the copy thread's release) */
+    const uint8_t *src;
+    uint8_t *px;
+    RdLivePic p; /* the figures read at the recycle */
+} s_cp;
+
+static void copyOut(void)
 {
-    const RdLivePicWatch *watch = __atomic_load_n(&s_watch, __ATOMIC_ACQUIRE);
-    if (watch != NULL && watch->collect != NULL) {
-        watch->collect(slot); /* the watch's reduce of this slot's picture (rd_live_flick.h) */
-    }
-    if (!s_c.pending) {
-        return;
-    }
-    if (slot != s_c.slot) {
-        s_c.recycles++;
-        return;
-    }
-    s_c.pending = 0;
     const double c0 = rd__now_ms();
-    /* the picture rd_read_display gives (Full pixel's guard columns left
-       out), so the quiet redraw's read compares byte for byte */
     const uint32_t g = s_c.guard, w = s_c.w - 2u * g;
     const size_t n = (size_t)w * s_c.h * 4u;
-    const uint8_t *src = rhi_map_buffer(s_c.buf);
+    const uint8_t *src = s_cp.src;
     uint8_t *px = src ? malloc(n) : NULL;
     if (px) {
+        /* the picture rd_read_display gives (Full pixel's guard columns
+           left out), so the quiet redraw's read compares byte for byte */
         for (uint32_t y = 0; y < s_c.h; y++) {
             memcpy(px + (size_t)y * w * 4u, src + ((size_t)y * s_c.w + g) * 4u, (size_t)w * 4u);
         }
@@ -344,19 +354,48 @@ void rd__live_pic_collect(uint32_t slot)
         }
     }
     s_c.held.copyMs = rd__now_ms() - h0;
-    s_c.w = w;
-    rhi_destroy_buffer(s_c.buf); /* waits for the frames in flight (rhi.h) */
+    s_cp.px = px;
+    s_cp.p.copyMs = rd__now_ms() - c0;
+}
+
+static int copyMain(void *unused)
+{
+    (void)unused;
+    copyOut();
+    __atomic_store_n(&s_cp.state, 2, __ATOMIC_RELEASE);
+    return 0;
+}
+
+/* the copy joined (wait: until it ends; else only once it has), the buffer
+   let go and the picture handed over; false while it still runs */
+static bool copyJoin(bool wait)
+{
+    if (s_cp.state == 0) {
+        return true;
+    }
+    if (!wait && __atomic_load_n(&s_cp.state, __ATOMIC_ACQUIRE) != 2) {
+        return false;
+    }
+    if (s_cp.thread) {
+        SDL_WaitThread(s_cp.thread, NULL);
+        s_cp.thread = NULL;
+    }
+    s_cp.state = 0;
+    rhi_destroy_buffer(s_c.buf); /* deferred past the frames in flight (rhi.h) */
     s_c.buf = (RhiBuffer){0};
+    __atomic_store_n(&s_c.pending, 0, __ATOMIC_RELEASE);
+    uint8_t *px = s_cp.px;
+    s_cp.px = NULL;
+    s_c.w -= 2u * s_c.guard;
     if (!px) {
         free(s_c.frameBytes);
         s_c.frameBytes = NULL;
         free(s_c.held.bytes);
         memset(&s_c.held, 0, sizeof(s_c.held));
         pass("its readback could not be read");
-        return;
+        return true;
     }
-    RdLivePic p;
-    memset(&p, 0, sizeof(p));
+    RdLivePic p = s_cp.p;
     const char *fake = getenv("ICO_RD_LIVE_FAKE");
     if (fake && strcmp(fake, "1") == 0 && s_c.w >= 3u * RD_LIVE_PIC_FAKE_SIDE &&
         s_c.h >= 3u * RD_LIVE_PIC_FAKE_SIDE) {
@@ -373,25 +412,8 @@ void rd__live_pic_collect(uint32_t slot)
     p.px = px;
     p.w = s_c.w;
     p.h = s_c.h;
-    p.frame = s_c.frame;
-    p.replay = s_c.replay;
-    p.recycles = s_c.recycles + 1u;
-    p.afterMs = c0 - s_c.t0;
-    p.copyMs = rd__now_ms() - c0;
-    p.overlapKnown = rd_overlap_now(s_c.replay, &p.ov);
-    /* read at the recycle of its slot: the next replay's uploads made, the
-       one after it not begun (it waited for this picture's slot) */
-    p.nextKnown = rd__arena_rewrites_of(s_c.replay + 1u, &p.next);
-    p.uploadBytes = s_c.uploadBytes;
-    p.meshUploads = s_c.meshUploads;
-    p.textureUploads = s_c.textureUploads;
-    p.wideScopes = s_c.wide;
     p.frameBytes = s_c.frameBytes;
     p.frameLen = s_c.frameLen;
-    p.between = s_c.between;
-    p.alpha = s_c.alpha;
-    p.dumpMs = s_c.dumpMs;
-    p.keep = s_c.keep;
     p.held = s_c.held;
     memset(&s_c.held, 0, sizeof(s_c.held));
     s_c.frameBytes = NULL;
@@ -400,8 +422,57 @@ void rd__live_pic_collect(uint32_t slot)
         free(p.frameBytes);
         free(p.held.bytes);
         pass("the picture before it not taken yet");
-        return;
+        return true;
     }
     s_ready = p;
     __atomic_store_n(&s_readyFlag, 1, __ATOMIC_RELEASE);
+    return true;
+}
+
+static void copyCancelJoin(void)
+{
+    (void)copyJoin(true);
+}
+
+void rd__live_pic_collect(uint32_t slot)
+{
+    const RdLivePicWatch *watch = __atomic_load_n(&s_watch, __ATOMIC_ACQUIRE);
+    if (watch != NULL && watch->collect != NULL) {
+        watch->collect(slot); /* the watch's reduce of this slot's picture (rd_live_flick.h) */
+    }
+    if (!s_c.pending || !copyJoin(false) || !s_c.pending) {
+        return;
+    }
+    if (slot != s_c.slot) {
+        s_c.recycles++;
+        return;
+    }
+    const double c0 = rd__now_ms();
+    RdLivePic *p = &s_cp.p;
+    memset(p, 0, sizeof(*p));
+    p->frame = s_c.frame;
+    p->replay = s_c.replay;
+    p->recycles = s_c.recycles + 1u;
+    p->afterMs = c0 - s_c.t0;
+    p->overlapKnown = rd_overlap_now(s_c.replay, &p->ov);
+    /* read at the recycle of its slot: the next replay's uploads made, the
+       one after it not begun (it waited for this picture's slot) */
+    p->nextKnown = rd__arena_rewrites_of(s_c.replay + 1u, &p->next);
+    p->uploadBytes = s_c.uploadBytes;
+    p->meshUploads = s_c.meshUploads;
+    p->textureUploads = s_c.textureUploads;
+    p->wideScopes = s_c.wide;
+    p->between = s_c.between;
+    p->alpha = s_c.alpha;
+    p->dumpMs = s_c.dumpMs;
+    p->keep = s_c.keep;
+    s_cp.src = rhi_map_buffer(s_c.buf);
+    s_cp.px = NULL;
+    s_cp.state = 1;
+    s_cp.thread = s_cp.src ? SDL_CreateThread(copyMain, "rd live copy", NULL) : NULL;
+    if (!s_cp.thread) {
+        copyOut(); /* no thread (or nothing mapped): here, as before */
+        s_cp.state = 2;
+        (void)copyJoin(true);
+    }
 }
