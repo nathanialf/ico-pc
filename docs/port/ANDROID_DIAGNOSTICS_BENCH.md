@@ -673,7 +673,11 @@ device with dual-source blending; everything else in the picture is the baseline
 | the fades draw by sprite_straight_tex_ps | today's entry with the fold's steps left out, the tint alone in integers | the fold's steps |
 
 The first three and the last change the picture (priced). The rows are offered where the frame
-has the reduction and the straight-line entries' self-test passed. Each row logs once whether it
+has the reduction and the straight-line entries' self-test passed. Each row turns the present fold
+off for its replays: with the fold on the reduction's draw is not made, so a row with the fold on
+replaced nothing (a run with the fold on every replay logged no row's line). Each row is read
+against the row "the present fold off (the reduction drawn into DISPLAY)", not the baseline, and
+its line counts the draws it replaced (`replaced_none` where it replaced none). Each row logs once whether it
 took the draw: `reduction rows: <row>: the reduction's draw by reduce_row_float_ps (replay N;
 reported once a row)`, or `... kept today's entry: <why> ...` (a key without dual-source
 blending, a DrawCB of neither straight-line case, a fades row on a draw without the fold, the
