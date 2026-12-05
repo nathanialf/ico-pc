@@ -454,3 +454,136 @@ What is left in list 6 on the host (1.85 ms): the live boxes still scanned footp
 (`rd_zc_live_box_fast` 0.49 ms a replay in the profile) and the runs' choice (`rd_zc_runs`, cubic
 in a command's live sprites in the worst case).
 
+
+## The floor's passes, accounted
+
+**Why.** On the Pixel 4 XL (Adreno 640, Enhanced 3040x1440) the rc bench's floor rows put about
+13 ms of every scene in "lists 0-2, the reduction and the present". This account lists every render
+pass of a picture with its attachments and their load and store operations, the bytes they move,
+and the work lists 0-2 do, to find what a pass boundary or an unused load or store costs there.
+
+**Method.** rd_replay_tool at the phone's setting (the fake Adreno, Enhanced at 3040x1440, Full
+pixel, `ICO_VK_FAKE_NO_DST=1`, `ICO_RD_AURA_PASTE=band` and the bench's pass-cut words) on the bench
+frames worst-1-1151 (the opening's lamps), worst-43-6148 (the hall) and worst-42-4436 (the boat),
+under a Vulkan layer that logs each `vkCmdBeginRendering` (attachments, load and store operations)
+and each draw's pipeline statistics, for the last picture. Bytes are the render area times the
+texel's bytes (RGBA8 4, R8 1, a D32F_S8 depth 4 and its stencil 1). MB are 10^6 bytes. SCENE is
+3042x1440 (4.38 M texels): its colour is 17.52 MB, its depth 17.52 MB and its stencil 4.38 MB.
+LOAD, CLEAR and DC (don't care) are load operations; STORE, DC and NONE (read-only, nothing written
+back) store operations.
+
+**The passes of the lamps picture (worst-1-1151), in order.** Every pass is begun from its own
+`rd_replay.c` `beginPass` or the unit named; none resumes another without a reader between.
+
+| # | pass | attachments: load / store | draws | fragments (M) | MB loaded | MB stored | why the boundary before it |
+|---|---|---|---|---|---|---|---|
+| 0, 1 | VU pre-pass record | none | 6 | 0 | 0 | 0 | records vertices for list 0 |
+| 2 | list 0 SCENE (lists 0-2, list 3's volumes) | colour CLEAR/STORE, depth CLEAR/STORE, stencil CLEAR/STORE | 143 | 18.46 shaded | 0 | 39.42 | the scene's start |
+| 3 | shadow count 816x448 | colour CLEAR/STORE | 1 | 0.37 | 0 | 1.46 | reads SCENE's stencil as a texture |
+| 4-6 | shadow levels SHADOW0-2 | colour LOAD/STORE | 3 | 0.14 | 0.55 | 0.55 | each reads the level before |
+| 7 | DATE snapshot (R8) | colour DC/STORE | 1 | 4.38 | 0 | 4.38 | reads SCENE's colour (alpha) |
+| 8 | list 3 SCENE (composites, fog, lists 4-6) | colour LOAD/STORE, depth LOAD/NONE, stencil LOAD/NONE | 7 | 13.37 | 39.42 | 17.52 | reads the levels and the snapshot |
+| 9 | crack fill, SCENE into its swap target | colour DC/STORE | 5 | 4.38 | 0 | 17.52 | reads SCENE's colour and depth around each texel |
+| 10 | glow: the lamps into WORK2 | colour CLEAR/STORE, depth LOAD/DC, stencil DC/DC | 6 | 0.03 | 17.52 | 17.52 | another target |
+| 11-16 | glow chain (ROWBOX, WORK0, WORK1, WORK3) | colour (small) | 6 | 0.51 | 1.26 | 3.61 | each reads the one before |
+| 17 | glow paste into SCENE | colour LOAD/STORE | 3 | 4.38 | 17.52 | 17.52 | reads WORK3 |
+| 18 | reduction into DISPLAY | colour CLEAR/STORE | 1 | 4.38 | 0 | 17.52 | reads SCENE |
+| 19 | present (its own command list) | colour CLEAR/STORE | 1 | 4.38 | 0 | 17.51 | reads DISPLAY; waits for the display's image |
+
+A picture loads 76.27 MB and stores 154.54 MB; no full-target copy, blit or resolve. The hall and
+the boat have the same shape with the aura in place of the glow: a clear-only pass of AURA_WORK
+first (17.52 MB stored, no draw; see below), list 0's pass (39.42 MB stored), the same shadow
+passes, list 3's pass (39.42 MB loaded, 17.52 stored; 1 draw on the hall, 60 on the boat), the aura's
+small passes, the crack fill (17.52 stored), an 11-row copy of the swap target back into SCENE
+(0.13 MB), the aura's paste into SCENE (17.52 each way), the reduction and the present: 58.02 MB
+loaded and 152.63 (hall) or 149.68 (boat) stored.
+
+**Each boundary.** No two neighbouring passes on one target can be one: list 0's and list 3's passes
+on SCENE have the shadow count (the stencil as a texture), the levels and the DATE snapshot (SCENE's
+alpha) between them, and the phone has no local read; the crack fill reads SCENE's colour and depth
+a texel around each one, so it cannot draw in list 3's pass; the fill and the glow's paste on the
+swap target have the lamps' pass between them, whose lamps write SCENE's depth (`zw 1` in that pass),
+which the fill reads, so the fill cannot wait for the paste (the late pass's own refusal: `the hold
+ended without a paste ... writing SCENE's depth`); the reduction and the present: the present fold
+that joined them was priced as a loss and removed ([RENDER_PERF_2.md](RENDER_PERF_2.md#the-present-fold-removed)).
+
+**Each load and store.** Read later: list 0's colour (the DATE snapshot, list 3's pass), depth (list
+3's pass, the lamps, the crack fill) and stencil (the shadow count); list 3's colour (the crack fill);
+the lamps' depth load (their Z test); the swap target's (the paste, the reduction); DISPLAY's (the
+present). Not read:
+- list 3's pass loads SCENE's stencil (4.38 MB, all three frames): no draw of that pass tests or
+  writes the stencil (the layer's per-draw stencil test is on only for list 0's volumes) and no pass
+  after it reads it. It is loaded because on an Adreno every pass keeps the stencil with the depth
+  (`rd__stencil_cut_forced`: an Adreno 710 read the depth sampled in place as far without it,
+  [WORK_BUFFERS.md](WORK_BUFFERS.md#the-stencil-outside-the-shadow-window)).
+- the hall's and the boat's AURA_WORK clear at the replay's start (17.52 MB stored): the clear skip
+  leaves the aura's clear undrawn (nothing reads it), and its lazy clear is pended at the next
+  replay's first touch only where `rd_clear_due.c`'s self-test passed; on the phone and on lavapipe
+  it fails (`failed at WORK0 after the first half sprite, texel 0: 08101840 for 04280C60`), so the
+  lazy clear is drawn as a pass of its own at every replay's start. The self-test's failing case is
+  its own half-width sprite into AURA_WORK, whose WORK0 read takes the pended clear's colour; the
+  game's frames draw the full black sprite there. Not fixed here.
+
+**Lists 0-2 (list 0's pass), per fragment entry.** Shaded = fragment shader invocations, passed =
+occlusion samples (above the shaded count for the early twins, a counter's semantics), vertices =
+indices drawn; every entry reads one texture, no vertex stage reads a texture.
+
+| frame | entry | draws | vertices | VS invocations | shaded M | passed M | Z-writing draws | blended draws |
+|---|---|---|---|---|---|---|---|---|
+| lamps | vu_np_lean_nd_ps | 13 | 18369 | 10295 | 6.16 | 6.16 | 13 | 5 |
+| lamps | vu_early_lean_b_ps | 55 | 27384 | 17088 | 4.61 | 7.22 | 0 | 55 |
+| lamps | vu_np_lean_s_ps | 9 | 13287 | 13287 | 3.79 | 3.79 | 9 | 1 |
+| lamps | vu_np_lean_a_ps | 55 | 27384 | 17088 | 3.56 | 3.56 | 55 | 55 |
+| lamps | vu_early_lean_s_ps | 1 | 1656 | 1656 | 0.35 | 0.35 | 0 | 1 |
+| lamps | date_clear_ps (volumes) | 10 | 9396 | 9396 | 0 | 43.50 | 0 | 0 |
+| hall | vu_np_lean_nd_ps | 82 | 48648 | 27827 | 5.98 | 5.98 | 80 | 20 |
+| hall | vu_np_lean_nd_fba_ps | 31 | 5025 | 4051 | 2.00 | 2.00 | 31 | 0 |
+| hall | vu_np_lean_s_ps | 40 | 9129 | 8985 | 1.96 | 1.96 | 40 | 1 |
+| hall | vu_np_lean_a_ps / vu_early_lean_b_ps | 78 + 78 | 11694 each | 5754 each | 0.66 / 0.02 | 0.66 / 0.66 | 78 / 0 | 39 / 39 |
+| hall | vu_np_lean_s_fba_ps | 17 | 3588 | 3588 | 0.50 | 0.50 | 17 | 0 |
+| hall | date_clear_ps (volumes) | 20 | 11460 | 11460 | 0 | 5.18 | 0 | 0 |
+| boat | vu_np_lean_s_ps | 4 | 10980 | 10836 | 3.98 | 3.98 | 4 | 1 |
+| boat | vu_np_lean_nd_ps | 74 | 107604 | 84298 | 3.82 | 3.82 | 73 | 20 |
+| boat | vu_np_pm_fba_s_ps | 3 | 15771 | 15771 | 2.25 | 2.25 | 0 | 3 |
+| boat | vu_early_lean_s_ps | 2 | 6954 | 6954 | 0.71 | 0.71 | 0 | 2 |
+| boat | the rest (nd_fba, a/b, pm_fba_nd) | 68 | 32607 | 21513 | 0.08 | 0.08 | 40 | 53 |
+| boat | date_clear_ps (volumes) | 18 | 14952 | 14952 | 0 | 0.33 | 0 | 0 |
+
+Draws and binds: the lamps' pass 143 draws under 133 pipeline binds, the hall's 346, the boat's
+169. The fragments rasterised without the depth test (the earlier lamps and hall counts in
+[RENDER_PERF_2.md](RENDER_PERF_2.md#list-0s-raster-and-depth-cost)): lamps lists 0, 1, 2 14.47,
+4.83 and 25.54 M; hall 18.96, 0.06 and 0.06 M; the boat's list 0 pass 24.13 M (23.65 M of it
+lists 0-2: vu_np_lean_nd_ps 10.31, vu_np_lean_s_ps 4.86, vu_early_lean_s_ps 4.68, vu_np_pm_fba_s_ps
+3.24), against 10.84 M shaded.
+
+**What the phone's floor rows already say** (the rc bench, GPU ms a picture, frames 1150 / 4435 /
+6147): floor A (lists 0-2, the reduction and the present) 16.78 / 12.73 / 12.78; A less list 0's
+draws 18.52 / 9.51 / 5.64; floor B (A less the draws of lists 0-2, their passes kept) 5.05 / 5.82 /
+4.55; floor C (B less the reduction's draws) 2.99 / 2.98 / 2.47; floor E (the present alone) 2.13 /
+2.15 / 1.65. On the hall, list 0 untextured 12.42, depth-only 12.30 and under a one-pixel scissor
+5.48 against A's 12.78: list 0's 7 ms there is its pixels' raster and depth test, not its shading,
+textures or vertices. "One pass more loading and storing SCENE's colour" (16.71 MB each way, no
+draw) read -0.43 and -0.18 ms, and with the depth and stencil (37.60 MB each way) -1.15 and +0.15:
+within the rows' noise. A pass with no draw may be skipped by the driver, so those rows bound the
+pass's own cost, not the bytes' cost inside a drawn pass.
+
+**The cut the account supports, built.** The stencil outside the shadow window, priced by a row
+pair: `SCENE's stencil outside the shadow window neither loaded nor stored (the PowerVR's form)`
+and `SCENE's stencil loaded and stored with the depth on every pass` (`RD_BENCH_S_STENCIL_CUT_ON`,
+`_OFF`; `rd__stencil_cut_bench` in `port/render/rd_stencil_selftest.c` over the device's decision),
+offered where that decision keeps the stencil with the depth (every Adreno). Each counts, in
+`g_rdPerf.rowReplaced`, the passes' stencil loads and stores the cut leaves out where the window is
+not open (`rd__stencil_cut_ops`: the load where the depth is loaded, the store where the depth is
+stored and not read-only): 2 a lamps picture (list 3's pass, the lamps' pass). Bytes: 4.38 MB loaded
+a picture fewer on all three frames (list 3's pass; the lamps' pass already loads none). The proof
+is the cut's own: nothing outside the window reads the stencil
+([WORK_BUFFERS.md](WORK_BUFFERS.md#the-stencil-outside-the-shadow-window)), ctest `rd_stencil_ab`
+(byte for byte with the poison on its fixtures), and the bench's picture check on the device. It is
+not on by default on the Adreno: the Adreno 710's depth read as far is unexplained, and the default
+stays until it is.
+
+**What is left.** The floor's time is list 0-2's raster and depth test (about 0.37 ns a rasterised
+fragment on the hall, against 0.1 to 0.16 for a plain fill) and the two full-target passes
+(the reduction about 2.1 ms, the present about 2.1 ms on the lamps). Neither is a load or a store
+that nothing reads. The AURA_WORK clear-only pass in the aura's frames waits on `rd_clear_due.c`'s
+self-test.
