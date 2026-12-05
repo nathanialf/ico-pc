@@ -59,8 +59,8 @@ set(env_p4xlfold ICO_VK_FAKE_LIMITS=moltenvk ICO_RD_SOFT_FOLD=1)
 set(env_desk2x ICO_RD_SOFT_FOLD=0)
 set(env_nodual ICO_VK_FAKE_LIMITS=moltenvk ICO_VK_FAKE_NO_DUAL=1 ICO_RD_SOFT_FOLD=0)
 # -DSETTINGS (without the sabotage; default "p4xl p4xlnd p4xlfold desk2x nodual"): the settings
-# this run replays, so the suite runs p4xl, p4xlnd and p4xlfold in rd_sprite_straight_ab and
-# nodual and desk2x in rd_sprite_straight_ab_nd (each under two minutes on lavapipe, the merge
+# this run replays, so the suite runs p4xl and p4xlnd in rd_sprite_straight_ab and
+# p4xlfold, nodual and desk2x in rd_sprite_straight_ab_nd (each under two minutes on lavapipe, the merge
 # check's budget); a group whose setting (need_ below) is not in the run is not required there
 string(REPLACE " " ";" SETTINGS "${SETTINGS}") # -DSETTINGS: names split by spaces
 if(SABOTAGE)
