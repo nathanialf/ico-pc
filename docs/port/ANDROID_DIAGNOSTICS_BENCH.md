@@ -372,7 +372,7 @@ The last step's rows, where list 11 draws and the self-test passed ([WORK_BUFFER
 and their passes with the depth loaded; `the last step's passes with SCENE's depth attached (its
 dead Z writes off)` (exact) keeps the depth attached with the writes off, so the two rows apart
 price the attachment and the writes each. Where SCENE's depth is read after the step instead (the
-crack fill at the end, the paused picture on a phone), `list 11 in SCENE's pass with its depth
+upscale point, an effects program), `list 11 in SCENE's pass with its depth
 loaded and stored (not in a pass without SCENE's depth or with it read-only)` (exact) draws the
 pause menu's list as before list 11 had a pass of its own; where that pass is off, the row reads `list
 11 in a pass without SCENE's depth (or with it read-only where a draw tests it), not with the depth
@@ -682,9 +682,8 @@ Test: `rd_adreno_ab` ([TESTING_PROGRAMS_2.md](TESTING_PROGRAMS_2.md#portrenderte
 ## The reduction's per-pixel work
 
 On the Pixel 4 XL the reduction's sprite (SCENE into DISPLAY at one texel a pixel, 4.38 M pixels
-at 3042x1440) cost 4.1 to 4.7 ms where the present's plain copy over the same pixels cost 0.7 ms,
-and when the present fold took the reduction's place the cost moved into the present with the
-per-pixel work. Five rows in the effects family split that work by suspect
+at 3042x1440) cost 4.1 to 4.7 ms where the present's plain copy over the same pixels cost 0.7 ms.
+Five rows in the effects family split that work by suspect
 (port/render/rd_reduce_rows.c, port/shaders/reduce_rows.hlsl). Each replaces only the reduction's
 draw (by whichever entry today's bind is) on a device with dual-source blending; everything else in
 the picture is the baseline's.
@@ -701,11 +700,8 @@ the picture is the baseline's.
 | a constant colour | the plain copy's outputs in the reduction's state with no texture read | the fill and DISPLAY's store alone |
 
 Every row changes the picture (priced) but the tint and fold in float. The rows are offered where the frame
-has the reduction and the straight-line entries' self-test passed. Each row turns the present fold
-off for its replays: with the fold on the reduction's draw is not made, so a row with the fold on
-replaced nothing (a run with the fold on every replay logged no row's line). Each row is read
-against the row "the present fold off (the reduction drawn into DISPLAY)", not the baseline, and
-its line counts the draws it replaced (`replaced_none` where it replaced none).
+has the reduction and the straight-line entries' self-test passed. Each row's line counts the
+draws it replaced (`replaced_none` where it replaced none).
 
 How a row finds the draw: the reduction's sprite (rd_replay.c doBlurSpriteDraw) opens a window
 around its own draw (rd_present_scene.c rd__reduce_nearest_begin and _end). Inside it the

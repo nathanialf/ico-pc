@@ -147,7 +147,6 @@
 #include "rd_pipe_finish.h"
 #include "rd_plain_camera.h"
 #include "rd_present_scene.h"
-#include "rd_present_fold.h"
 #include "rd_shadow_tile.h"
 #include "rd_volume_bounds.h" /* the volumes' bounded twins */
 #include "rd_volume_fs.h"
@@ -5931,14 +5930,6 @@ uint32_t rd__enumerate_reachable_screen(RdPipeKeyInt *out, uint32_t max)
         const RdPipeKeyInt sceneB = rd__post_key(RD_VS_BLIT, RD_FS_BLIT_SCENE, RHI_FMT_BGRA8_UNORM);
         n = rd__add_pipe_key(out, max, n, &sceneA);
         n = rd__add_pipe_key(out, max, n, &sceneB);
-    }
-    /* the present fold (rd_present_fold.c): its present on both outputs and
-     * DISPLAY's draw on demand (RGBA8), while its switch is on */
-    if (rd__present_fold_mode() != 0 && g_rd.fs[RD_FS_BLIT_FOLD].id) {
-        const RdPipeKeyInt foldA = rd__post_key(RD_VS_BLIT, RD_FS_BLIT_FOLD, RHI_FMT_RGBA8_UNORM);
-        const RdPipeKeyInt foldB = rd__post_key(RD_VS_BLIT, RD_FS_BLIT_FOLD, RHI_FMT_BGRA8_UNORM);
-        n = rd__add_pipe_key(out, max, n, &foldA);
-        n = rd__add_pipe_key(out, max, n, &foldB);
     }
     /* the present's box average of DISPLAY into an RGBA8 texture of the box's
      * (or the game's own) size (rd_present.c reduceInto: supersampling, a

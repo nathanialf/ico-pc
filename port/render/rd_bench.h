@@ -500,25 +500,6 @@ enum {
        (rd_volume_pairs.c rd__volume_pairs_force), the other way; priced
        (within its self-test's bound, not exact) */
     RD_BENCH_S_VOLUME_PAIRS,
-    /* the present fold forced on, then forced off (rd_present_fold.c
-       rd__present_fold_force): the reduction's pass on DISPLAY not begun
-       and the present drawing DISPLAY's texels from SCENE, or the
-       reduction drawn; exact where the present from SCENE is off (its
-       self-test compares every byte), priced where it is on */
-    RD_BENCH_S_FOLD_ON,
-    RD_BENCH_S_FOLD_OFF,
-    /* the present fold forced on with blit_fold_ps (g in uint), not its
-       float body (rd_fold_float.c rd__fold_float_force 0; FOLD_ON forces
-       the float body where its self-test passed); each of the three fold
-       rows counts rowReplaced: the presents its body drew (on), the
-       reductions the fold would have taken (off) */
-    RD_BENCH_S_FOLD_UINT,
-    /* the crack fill at the end forced on with the present fold, then forced off
-       (rd_crack_end.c rd__crack_end_force): the fill made in the fold's
-       read of SCENE (its own pass not drawn), or at its place after lists
-       4-6; priced (a crack takes its neighbour as the frame ends) */
-    RD_BENCH_S_CRACK_END_ON,
-    RD_BENCH_S_CRACK_END_OFF,
     /* the glow's clean-up skipped in a lamps picture (rd_glow_cleanup.c
        rd__glow_cleanup_force) forced on and off; each counts the sprites
        it turned (RdPerfRecord rowReplaced); exact (the effects family) */

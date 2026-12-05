@@ -325,9 +325,7 @@ typedef struct IcoBenchSample {
     float waitMs;    /* the render thread's wait for the GPU (the slot two pictures back) */
     uint32_t passes, draws, tris;
     uint16_t plan, noVolume, emptyComposites, merged, crackFills, presentScene;
-    uint16_t presentFold; /* the present fold taken (RdPerfRecord presentFoldTaken) */
-    uint16_t crackEnd;    /* the crack fill taken in the fold's read (RdPerfRecord crackEnd) */
-    uint16_t replaced;    /* the draws a row replaced by its own body (RdPerfRecord rowReplaced) */
+    uint16_t replaced; /* the draws a row replaced by its own body (RdPerfRecord rowReplaced) */
     uint8_t gpuValid;
     uint8_t excluded; /* a pipeline made in it, or not presented: left out */
     /* the check counters (RdPerfRecord): the attachments' bytes loaded and
@@ -444,7 +442,7 @@ int ico_bench_variants_ran(const IcoBenchResult *res, int n);
              picture M ms (Q1-Q3, n N) | GPU G ms (Q1-Q3) | wait W ms | +D
              ms against the baselines (rounds +A to +B) | removed C | cuts:
              plan lamps, no volume 1, composites skipped 3, volumes merged
-             1, crack fills 1, SCENE presented 0, present fold 0"
+             1, crack fills 1, SCENE presented 0"
    drift     "bench: frame F: the baseline over B blocks: first M ms, last
              M ms, from L to H ms (drift D ms)"
    rank      "bench: frame F: what removing each part saves (the picture

@@ -81,7 +81,6 @@
 #include <string.h>
 
 #include "rd_alpha_drop.h" /* the composites' alpha passes: its scan */
-#include "rd_crack_end.h"  /* the crack fill at the end: SCENE's depth read at the present */
 #include "rd_zero_cut.h"   /* lists 4-6's zero work: its scan */
 #include "rd_sheet_add.h"  /* lists 4-6's additive sheets within 2 levels: its scan */
 #include "rd_fog_early.h"  /* the fog's depth copy: its scan */
@@ -158,7 +157,7 @@ static struct {
     uint32_t lateTarget;
     /* why SCENE's depth is read after this replay's lists, RD_STORE_WHY_EFFECTS
      * (the present for an effects program, rd__effects_depth_wanted), _UPSCALE
-     * (the upscale point) or _CRACK_END (the crack fill at the end); NONE none */
+     * (the upscale point); NONE none */
     uint8_t effects;
     uint32_t fullPasses; /* passes with a depth the full plan does not hold */
     uint32_t n;
@@ -490,12 +489,10 @@ void rd__store_plan_scan(const RdFrame *f, int keep)
     const bool fxDepth = plan && rd__effects_depth_wanted();
     if (plan) {
         /* the present reads SCENE's depth, or the upscale point does after
-         * the lists (rd_upscale.h: the temporal upscaler's depth input), or
-         * the present fold's read takes the crack fill (rd_crack_end.h) */
-        s_plan.effects = fxDepth                    ? RD_STORE_WHY_EFFECTS
-                         : rd__upscale_point_on()   ? RD_STORE_WHY_UPSCALE
-                         : rd__crack_end_expected() ? RD_STORE_WHY_CRACK_END
-                                                    : RD_STORE_WHY_NONE;
+         * the lists (rd_upscale.h: the temporal upscaler's depth input) */
+        s_plan.effects = fxDepth                  ? RD_STORE_WHY_EFFECTS
+                         : rd__upscale_point_on() ? RD_STORE_WHY_UPSCALE
+                                                  : RD_STORE_WHY_NONE;
     }
     if (plan && g_rd.settings.effectsDepth) {
         /* once a run each way: the setting is on by default, and reads
@@ -818,8 +815,6 @@ const char *rd__store_why_text(int why)
         return "more depths than the plan holds";
     case RD_STORE_WHY_UPSCALE:
         return "kept for the upscale point after the lists";
-    case RD_STORE_WHY_CRACK_END:
-        return "kept for the crack fill at the end";
     default:
         return "none";
     }

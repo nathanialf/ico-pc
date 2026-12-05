@@ -2803,8 +2803,7 @@ enum {
  * a shadow window was open on it (rd__stencil_live); ANY a command the plan
  * does not know came later; LAST no pass with the depth bound began after
  * its last touch; FULL more depths than the plan holds; UPSCALE the
- * upscale point reads SCENE's depth after the lists; CRACK_END the crack
- * fill at the end reads it (rd_crack_end.h) */
+ * upscale point reads SCENE's depth after the lists */
 enum {
     RD_STORE_WHY_NONE,
     RD_STORE_WHY_EFFECTS,
@@ -2814,7 +2813,6 @@ enum {
     RD_STORE_WHY_LAST,
     RD_STORE_WHY_FULL,
     RD_STORE_WHY_UPSCALE,
-    RD_STORE_WHY_CRACK_END,
     RD_STORE_WHY_COUNT
 };
 
@@ -3259,13 +3257,6 @@ typedef struct RdPerfRecord {
      * this replay's span (presentSceneDrawWhy the last one's why) */
     uint32_t presentSceneSkipped, presentSceneShown, presentSceneKept, presentSceneWhy;
     uint32_t presentSceneDrawn, presentSceneDrawWhy;
-    /* the present fold (rd_present_fold.h): presentFoldTaken 1 when this
-     * replay's present drew DISPLAY's texels from SCENE in its own pass,
-     * presentFoldPresents 1 for every present while its switch is on */
-    uint32_t presentFoldTaken, presentFoldPresents;
-    /* the crack fill at the end (rd_crack_end.h): 1 when this replay's crack fill
-     * was taken in the present fold's read of SCENE (its own pass not drawn) */
-    uint32_t crackEnd;
     /* the rc bench: the draws a row that replaces draws (the reduction rows,
      * rd_reduce_rows.h) drew by its own body in this replay; the bench's
      * line and its CSV flags say a row that replaced none */

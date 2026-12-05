@@ -101,8 +101,7 @@ static const char *const expectedTiler[] = {"date_clear_ps",    "date_stencil_ps
  * them), and the rc bench's
  * probe draws (adreno_probe.hlsl; port/render/rd_adreno_rows.c) and reduction rows
  * (reduce_rows.hlsl; port/render/rd_reduce_rows.c), and the reduction's draw in float
- * (reduce_float.hlsl; port/render/rd_reduce_float.c) and the present fold's
- * (blit_fold.hlsl blit_fold_float_ps; port/render/rd_fold_float.c) */
+ * (reduce_float.hlsl; port/render/rd_reduce_float.c) */
 static const char *const expectedDiet[] = {"vu_np_ps",
                                            "vu_np_ps_nodual",
                                            "vu_texa_np_ps",
@@ -221,8 +220,6 @@ static const char *const expectedDiet[] = {"vu_np_ps",
                                            "fx_aura_rows24_ps",
                                            "soft_fold_one_fades_ps",
                                            "soft_fold_two_fades_ps",
-                                           "blit_fold_ps",
-                                           "blit_fold_float_ps",
                                            "sprite_straight_tex_fades_ps",
                                            "sprite_straight_tex_fades_ps_nodual",
                                            "vu_np_pm_fba_nd_ps",
