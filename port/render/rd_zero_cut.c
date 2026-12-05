@@ -21,6 +21,7 @@
 #include "rd_nodiscard.h" /* the twins' queue: rd__pipeline_twin_* */
 #include "shader_consts.h"
 #include "rd_rc_words.h" /* RD_RC_DEFAULT_WORDS */
+#include "rd_zc_fast.h"  /* the sprite test from a footprint table */
 
 /* ------------------------------------------------------------ the pure part */
 
@@ -359,6 +360,7 @@ static struct {
     uint64_t meshes, cmds, sprites, cut, runsDrawn, boxed, kept[ZC_WHY_COUNT];
     uint64_t selfMeshes, selfSprites, selfBoxed;
     uint32_t pictureAt;
+    uint32_t footMade, footFound; /* the sprite test's tables over the run (rd_zc_fast.h) */
 } s_zc = {.env = -1, .force = -1, .test = -1};
 
 static struct {
@@ -670,6 +672,20 @@ static int cutSprites(const RdFrame *f, const RdCmd *c, const RdStateBlock *st,
     const RdZcRule rule = {st->ds.blend, st->ds.blendFix, st->ds.tcc};
     const int32_t ox = 2048 - (int32_t)(st->gsW >> 1), oy = 2048 - (int32_t)(st->gsH >> 1);
     const int32_t pad = s_zc.env == 2 ? RD_ZC_SABOTAGE_PAD : RD_ZC_PAD;
+    /* the image's footprint table (rd_zc_fast.h; NULL: the reference at
+       every sprite) and the rule's thresholds at the last grey and alpha */
+    const RdZcFoot *foot = NULL;
+    if (rd_zc_fast_env(NULL) != 0) {
+        uint32_t m0 = 0, f0 = 0;
+        rd__zc_foot_peek(&m0, &f0);
+        foot = rd__zc_foot_of(&img);
+        uint32_t m1 = 0, f1 = 0;
+        rd__zc_foot_peek(&m1, &f1);
+        s_zc.footMade += m1 - m0;
+        s_zc.footFound += f1 - f0;
+    }
+    uint16_t thr[256];
+    int thrKey = -1;
     uint32_t live = 0, boxed = 0;
     for (uint32_t i = 0; i < n; i++) {
         float a[4], b[4];
@@ -717,8 +733,18 @@ static int cutSprites(const RdFrame *f, const RdCmd *c, const RdStateBlock *st,
         const bool minified =
             mips && (gw < 1.0f || gh < 1.0f || fabsf(k[1]) * (float)img.w > 0.5f * gw ||
                      fabsf(k[2]) * (float)img.h > 0.5f * gh);
-        const int v =
-            rd_zc_sprite_cut(&img, &rule, &s, minified, ox, oy, pad, s_spr.rect[i], s_spr.box[i]);
+        int v;
+        if (foot) {
+            if (thrKey != (s.grey << 8 | s.alpha)) {
+                thrKey = s.grey << 8 | s.alpha;
+                rd_zc_thresholds(&rule, s.grey, s.alpha, thr);
+            }
+            v = rd_zc_sprite_cut_fast(foot, thr, &s, minified, ox, oy, pad, s_spr.rect[i],
+                                      s_spr.box[i]);
+        } else {
+            v = rd_zc_sprite_cut(&img, &rule, &s, minified, ox, oy, pad, s_spr.rect[i],
+                                 s_spr.box[i]);
+        }
         if (v == RD_ZC_DEAD) {
             continue;
         }
@@ -871,6 +897,8 @@ void rd__zc_line(void)
         k[i] = __atomic_exchange_n(&s_blk.kept[i], 0, __ATOMIC_RELAXED);
         keptAll += k[i];
     }
+    uint32_t made = 0, found = 0;
+    rd__zc_foot_take(&made, &found); /* the sprite test's tables (rd_zc_fast.h) */
     if (s_zc.state == ZC_OFF || (pics == 0u && keptAll == 0u)) {
         return;
     }
@@ -880,9 +908,10 @@ void rd__zc_line(void)
             "window: zero cut: %llu pictures left out lists 4-6's zero work: %llu meshes at FIX 0 "
             "and %llu particle commands not drawn, %llu sprites not drawn, %llu particle "
             "commands cut into %llu runs under their live boxes' scissors | drawn whole "
-            "(commands): %s\n",
+            "(commands): %s | footprint tables: %u made, %u found\n",
             (unsigned long long)pics, (unsigned long long)meshes, (unsigned long long)cmds,
-            (unsigned long long)sprites, (unsigned long long)cut, (unsigned long long)runs, words);
+            (unsigned long long)sprites, (unsigned long long)cut, (unsigned long long)runs, words,
+            made, found);
 }
 
 int rd__zc_stats_text(char *out, size_t cap)
@@ -892,10 +921,11 @@ int rd__zc_stats_text(char *out, size_t cap)
     return snprintf(out, cap,
                     "zero cut: %llu meshes at FIX 0 not drawn, %llu particle commands not drawn, "
                     "%llu sprites not drawn, %llu particle commands cut into %llu runs | drawn "
-                    "whole: %s | %s",
+                    "whole: %s | %s | footprint tables: %u made, %u found",
                     (unsigned long long)s_zc.meshes, (unsigned long long)s_zc.cmds,
                     (unsigned long long)s_zc.sprites, (unsigned long long)s_zc.cut,
-                    (unsigned long long)s_zc.runsDrawn, words, s_zc.why);
+                    (unsigned long long)s_zc.runsDrawn, words, s_zc.why, s_zc.footMade,
+                    s_zc.footFound);
 }
 
 /* ------------------------------------------------------------ the self-test

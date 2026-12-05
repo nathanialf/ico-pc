@@ -1308,6 +1308,10 @@ rd_water_mali 4.82
 rd_water_nodual 9.21
 rd_water_nodual_gl 19.82
 rd_why_ab 553.66  # estimate: 207.00 x 2.67, the growth of this suite's rd_replay_tool tests measured in CI run 46977865974 (2026-12-02, baf676dc3) (not reached there)
+rd_zc_fast 3.00  # estimate: the local run's 2.76 s (CPU only, a random sweep of 120000 answers)
+rd_zc_fast_ab 115.00  # estimate: the local lavapipe run's 67.28 s times this table's ratio on rd_zero_cut_selftest (115.46 / 67.85)
+rd_zc_fast_ab_sabotage 126.00  # estimate: the local lavapipe run's 74.03 s times the same ratio
+rd_zc_fast_sabotage 1.00  # estimate: the local run's 0.61 s
 rd_zero_cut 0.50  # estimate: VOL9, never run: CPU tables, a random sweep of 20000 footprints
 rd_sheet_add 0.10  # estimate: CPU tables, every Cs and FIX (65536 pairs), small grids
 rd_sheet_add_selftest 51.1  # local lavapipe time (REV2), one fixture, two arms
