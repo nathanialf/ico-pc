@@ -2082,7 +2082,16 @@ round's end: `rd: start-up checks: made or drawn before the unit's turn outside 
 renderer's start, the pipeline set): vu lean 8 modules (vu_np_lean_nd_ps first); a1x 1 module
 (sprite_a1x_ps first); ...`. Today most of the units past the shader table's count make their
 modules in their init at the renderer's start (`rd__a1x_hw_init` and its kind), so that line lists
-them; moving each module into its own check is each unit's change. The counters are one atomic
+them; moving each module into its own check is each unit's change. A probe is the one exception
+by name: the lean entries' two-way line draws the native draw's check twice inside its own check
+(a release candidate's build runs it), and brackets each run with `rd__check_probe_begin`
+(`RD_CHECK_NATIVE`) and `rd__check_probe_end`, so what the native draw makes and draws there is
+its own, anything another unit makes or draws meanwhile is said as during the native draw check,
+and the native draw's check is neither begun nor ended by it (its own run stays in the order).
+Without the brackets every release candidate's watch said `native draw made or asked for a
+pipeline of the native draw's vertex shader 43 (pixel entry 39) during the vu lean two-way check,
+before its turn`, and `rd_start_checks_order` failed in a build with the release candidate's
+tooling while passing in one without (where the two-way line does not run). The counters are one atomic
 load a draw while no round is open and the watch is off. Tests: `rd_start_checks` (no device) and
 `rd_start_checks_order` (the game's order on a fixture; the lean entries' mutant `=leak` named).
 

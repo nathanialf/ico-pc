@@ -441,7 +441,8 @@ static struct {
     int round;       /* rounds ended */
     int stack[DEPTH_MAX];
     int depth;
-    int last; /* the last check begun this round (-1 none) */
+    int last;  /* the last check begun this round (-1 none) */
+    int probe; /* the check drawn as a probe (rd__check_probe_begin), -1 none */
     double mark;
     bool began[RD_CHECK_COUNT], ended[RD_CHECK_COUNT];
     double ms[RD_CHECK_COUNT];
@@ -545,6 +546,7 @@ void rd__checks_init(void)
 {
     memset(&s_c, 0, sizeof(s_c));
     s_c.last = -1;
+    s_c.probe = -1;
     s_c.watch = watchAsked();
     __atomic_store_n(&g_rdChecksOn, s_c.watch ? 1 : 0, __ATOMIC_RELEASE);
 }
@@ -664,11 +666,30 @@ void rd__checks_run(RdCheckId first, RdCheckId last, void (*name)(const char *))
     }
 }
 
-/* a unit's own: one of its checks open (any depth), or its last ended */
+void rd__check_probe_begin(RdCheckId id)
+{
+    lock();
+    s_c.probe = id >= 0 && id < RD_CHECK_COUNT && s_c.depth > 0 ? (int)id : -1;
+    unlock();
+}
+
+void rd__check_probe_end(void)
+{
+    lock();
+    s_c.probe = -1;
+    unlock();
+}
+
+/* a unit's own: one of its checks open (any depth; while a probe runs, the
+   probe's alone: the host's unit waits too), its check drawn as a probe, or
+   its last ended */
 static bool ownTurn(int unit)
 {
-    if (s_c.ended[unitLast(unit)]) {
+    if (s_c.ended[unitLast(unit)] || (s_c.probe >= 0 && unitOf(s_c.probe) == unit)) {
         return true;
+    }
+    if (s_c.probe >= 0) {
+        return false;
     }
     for (int d = 0; d < s_c.depth && d < DEPTH_MAX; d++) {
         if (unitOf(s_c.stack[d]) == unit) {
@@ -684,7 +705,7 @@ static void violation(int unit, int kind, const char *what)
     if (!s_c.watch || s_c.firstEnded || unit < 0 || ownTurn(unit)) {
         return;
     }
-    const int where = running();
+    const int where = s_c.probe >= 0 ? s_c.probe : running();
     const bool between = s_c.began[unit];
     Pair *p = NULL;
     for (int i = 0; i < s_c.npairs && !p; i++) {
