@@ -202,3 +202,121 @@ Their cost is the stencil test.
   composites (`sprite_straight_date_gt_ps`) shade 8.6 M fragments on the lamps. The fog
   (`fog_straight_ps`) shades 3.9 M on the boat. The shadow count (`shadow_count_straight5_ps`)
   also does, but on at most 0.37 M.
+
+## The shadow composites and the fog in float
+
+**Why.** On the Pixel 4 XL the shadows (list 3) and the fog are among the largest pieces of the
+three heaviest bench frames, and the composites cost far more per rasterised fragment than a
+plain fill although most of their fragments are discarded (81 to 88 % on the hall and stage 40
+frames below). The reduction's draw gained when
+its integer texel arithmetic was written in exact float. These are the same kind of cut for list
+3's entries and the fog.
+
+**Method.** rd_replay_tool at the phone's setting, as for the account above, under a Vulkan layer
+that records each draw's fragment shader invocations, occlusion samples and scissor, for the last
+replay of each frame. Rasterised = the draw's scissor area inside its pass (each of these sprites
+covers its target). Kept = lavapipe's fragment shader invocations, which for a discarding entry
+count the fragments that were not discarded. The per-fragment work is read from each entry's HLSL
+and its SPIR-V (cross-compiled to GLSL to read). Frames: the hall (worst-43-6148), the lamps
+(worst-1-1151), stage 40 (worst-40-11867), and the boat (worst-42-4436) for the fog.
+
+### Account, list 3 and the fog
+
+| entry | piece | target | hall rasterised / kept | lamps rasterised / kept | stage 40 rasterised / kept |
+|---|---|---|---|---|---|
+| date_clear_ps | the volumes (stencil only, colour writes off, in list 0's SCENE pass) | SCENE | 20 draws, 5.18 M samples | 10 draws, 43.50 M samples | 8 draws, 26.50 M samples |
+| shadow_count_straight5_ps | the count | 816x448 | 0.20 M / 0.20 M | 0.37 M / 0.37 M | 0.33 M / 0.33 M |
+| sprite_straight_tex_ps | the levels' filters (three draws) | 408x256, 204x128, 102x64 | 0.137 M / 0.137 M | 0.137 M / 0.137 M | 0.137 M / 0.137 M |
+| date_snap_ps | the DATE snapshot (its own pass) | SCENE | 4.38 M / 4.38 M | 4.38 M / 4.38 M | 4.38 M / 4.38 M |
+| sprite_straight_date_gt_ps | the composites | SCENE | 15 draws, 11.60 M / 1.44 M (87.6 % discarded) | 3 draws, 13.14 M / 8.61 M (34.4 %) | 4 draws, 13.10 M / 2.49 M (81.0 %) |
+| fog_straight_ps | the fog | SCENE | 4.38 M / 1.32 M (69.9 %) | 4.38 M / 0.19 M (95.6 %) | 4.38 M / 2.62 M (40.1 %) |
+| sprite_straight_flat_ps | the fog's offset sprite (lists 4-6) | SCENE | 4.38 M / 4.38 M | 4.38 M / 4.38 M | none |
+
+The boat: composites 19 draws, 2.37 M / 0.02 M; fog 4.38 M / 3.94 M (10.0 % discarded).
+
+Per fragment, from the entries:
+
+- **The composites** (`sprite_straight_date_gt_ps`, sprite_straight.hlsl SS_IN 2): two reads, the
+  level's bilinear `Sample` and the R8 snapshot's `Load` at the pixel. The texel and the vertex
+  colour are converted to uint (8 conversions), the alpha's MODULATE is an integer multiply, shift
+  and min; then one discard for the OR of DATE (the snapshot's MSB) and GREATER (As at or below the
+  reference). The RGB MODULATE (3 integer multiplies, shifts and mins) lies past the discard in the
+  SPIR-V. **A discarded fragment today pays both reads**, the conversions and the alpha's integer
+  MODULATE: the discard sits after all of them, and the snapshot read is made whether or not the
+  level texel is empty.
+- **The fog** (`fog_straight_ps`): the depth's address (its size, a floor and a clamp) and one
+  `Load` of the depth, then the Z test against the sprite's Z (a uniform) as one branch and
+  discard. Past it: the GS Z as a uint (the top band or the linear branch), min with the sprite's
+  Z, the index and fraction by shifts and masks, two table `Load`s, the Bayer cell (about 12
+  integer bit operations) and four channels of two integer multiplies, adds, a shift and a min.
+  The discard is already early: a discarded fragment pays the address, the depth read and the
+  compare.
+- **The snapshot** (`date_snap_ps`): one `Load` and a float compare, no integer arithmetic.
+- **The levels' filters** (`sprite_straight_tex_ps`): a bilinear `Sample` and an integer MODULATE,
+  no discard, on 0.137 M fragments a frame in all: about 1 % of the composites' rasterised
+  fragments. No twin built.
+- **The count** (`shadow_count_straight5_ps`): 4 reads and integer arithmetic, at 816x448, 0.20 to
+  0.37 M fragments. Not built (not asked; the smallest of the pieces with integer work).
+- **The volumes** (`date_clear_ps`, colour writes off): no fragment shader work; their cost is the
+  stencil test.
+- **The offset sprite** (`sprite_straight_flat_ps`): the colour to uint and back, no reads.
+
+### What was built
+
+`rd_float_shadow.c` (`rd_float_shadow.h`): two twins, made by their straight-line entries' own
+self-tests and turned at the bind after those entries' turns (`rd__sstr_turn`,
+`rd__fog_straight_pipe`), on by default where the self-test passed, dual-source only. Slots
+`RD_FS_FSH_COMP` and `RD_FS_FSH_FOG` (the two the present fold's removal freed: 224 of 224 again).
+
+- **`sprite_float_date_gt_ps`** (sprite_straight.hlsl SS_FLOAT) for `sprite_straight_date_gt_ps`:
+  the empty-texel test first. The level's `Sample`, the alpha's MODULATE in float
+  (min(floor(t c / 128), 255), t c below 2^16: exact) and GREATER as a branch and discard; only
+  then the snapshot's `Load` and DATE as a second branch and discard; then the RGB MODULATE in
+  float. The two discards of today's entry are one OR, so testing them one after the other keeps
+  the same fragments. A fragment discarded on the alpha test does not read the snapshot, and no
+  uint arithmetic is left on the texel. The lavapipe counter counts kept fragments only, so how
+  many fragments fail the alpha test before DATE is not measured here.
+- **`fog_float_ps`** (fog_float.hlsl) for `fog_straight_ps`: the GS Z, which a float cannot hold,
+  as two floats h = Z >> 16 and l = Z & 0xFFFF; min(Z, Zs) as the pairs' order; the index and the
+  fraction as floors of quotients by powers of two; the channel below 2^24 everywhere, so its float
+  sum and the floor of its quotient by 32768 are the integers; the Bayer cell from the position
+  modulo 8. The Z's work is placed past the Z test's discard, which reads the depth alone.
+- Self-tests: the composite's twin runs the sprite straight test's two cases (3040x1440 and 2x)
+  with its case drawn by the twin, byte for byte against `sprite_ps`; the fog's runs a third arm
+  of the fog straight test's frame (a ramp of 29 table entries across each cell), byte for byte
+  against `fog_lut_ps`. A failure keeps today's entry and logs the first texel.
+- Switches (tests only): `ICO_RD_FLOAT_SHADOW` and `ICO_RD_FLOAT_FOG` =0|1|sabotage
+  ([TESTING.md](TESTING.md)).
+- rc bench rows (effects family), each counting the draws it turned or kept in `rowReplaced`:
+  "the shadow composites' arithmetic in float (sprite_float_date_gt_ps): on" and "...: off
+  (sprite_straight_date_gt_ps)"; "the fog's arithmetic in float (fog_float_ps): on" and "...: off
+  (fog_straight_ps)".
+
+### Proof
+
+- Host (`rd_float_shadow_test`): with `--all`, 1,480,350,256 cases, 0 failures (the linear Z at
+  every float pattern up to the clamp's top, every float of the top band, 4 million drawn pairs
+  for min(Z, Zs), the channel over every f, mul and dither with lo and hi at their edges plus 4
+  million drawn, the Bayer cell, MODULATE over every byte pair, and the composite's discards in the
+  twin's order against today's over every texel alpha, colour alpha, reference and snapshot bit:
+  7,492,697 of 33,554,432 kept by both). The ctest's sampled form: 168,581,176 cases, 0 failures,
+  1.5 s. The sabotage (the channel's floor made a rounding): 44,861,706 of 108,857,600 differ,
+  caught.
+- Lavapipe, the phone's setting, both twins off then on (the default), the presented picture:
+  - the lamps (where the composites carry most): `sprite_float_date_gt_ps` 3 draws, 13,141,440
+    fragments rasterised, 8,614,917 kept (the same as today's entry); `fog_float_ps` 4,380,480 /
+    194,484; the PNGs the same bytes. Self-tests: "5295104 texels the same as sprite_ps at 3040x1440
+    and 2x, 4 draws by sprite_float_date_gt_ps"; "97344 texels of SCENE the same as fog_lut_ps, a
+    ramp of 29 table entries across each of 16 cells".
+  - the boat (where the fog carries most): `fog_float_ps` 4,380,480 rasterised, 3,942,894 kept (the
+    same as today's); the PNGs the same bytes.
+- The bench rows on the lamps, `ICO_RD_BENCH_ROWS=arithmetic_in_float`: 5 of 5 variants ran, each
+  row "replaced 3 draws" (the composites) or "replaced 1 draws" (the fog), the picture check 19
+  compared, 0 differing. Lavapipe times are not quoted: the phone prices the rows.
+
+### Left
+
+- The composites still rasterise every fragment of their rectangles; the live-cell form
+  (a mask of the cells where a level texel has alpha above 0, each cell's draw collapsed where it is 0) is not built.
+- The count (`shadow_count_straight5_ps`) in float: not built.
+- The levels' filters: no weight on these frames (0.137 M fragments).

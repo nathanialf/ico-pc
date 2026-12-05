@@ -67,7 +67,8 @@
 #include "rd_date_area.h"    /* the DATE snapshot's pass over its area (RD_BENCH_S_DATE_AREA) */
 #include "rd_glow_cleanup.h" /* the glow's clean-up skipped (RD_BENCH_S_GLOW_CLEANUP_*) */
 #include "rd_aura_lean.h" /* AURA40: the aura's paste's inside in floats (RD_BENCH_S_AURA_LEAN_*) */
-#include "rd_sheet_half.h" /* lists 4-6's sheets at reduced size (RD_BENCH_S_SHEET_HALF) */
+#include "rd_float_shadow.h" /* FLOATSHADOW: per-pixel arithmetic in float (RD_BENCH_S_FSH_*) */
+#include "rd_sheet_half.h"   /* lists 4-6's sheets at reduced size (RD_BENCH_S_SHEET_HALF) */
 #include "rd_menu_lean.h"
 #include "rd_shadow_box.h"     /* the triangles clipped (RD_BENCH_S_SB_CLIP) */
 #include "rd_count_straight.h" /* the count by a fixed window (RD_BENCH_S_COUNT_STRAIGHT) */
@@ -705,6 +706,13 @@ static void switchesRestore(void)
     if (s_sw.set[RD_BENCH_S_AURA_LEAN_ON] || s_sw.set[RD_BENCH_S_AURA_LEAN_OFF]) {
         rd__aura_lean_force(-1, false); /* rd_aura_lean.c */
     }
+    /* FLOATSHADOW's block */
+    if (s_sw.set[RD_BENCH_S_FSH_COMP_ON] || s_sw.set[RD_BENCH_S_FSH_COMP_OFF]) {
+        rd__float_shadow_force(RD_FSH_COMP, -1, false); /* rd_float_shadow.c */
+    }
+    if (s_sw.set[RD_BENCH_S_FSH_FOG_ON] || s_sw.set[RD_BENCH_S_FSH_FOG_OFF]) {
+        rd__float_shadow_force(RD_FSH_FOG, -1, false);
+    }
     if (s_sw.set[RD_BENCH_S_TURN_ALL]) {
         rd__turn_all_force(-1);
     }
@@ -1197,6 +1205,20 @@ static void switchSetHere(int sw)
         break;
     case RD_BENCH_S_AURA_LEAN_OFF:
         rd__aura_lean_force(0, true); /* fx_straight_aura_ps */
+        break;
+    /* FLOATSHADOW's block */
+    case RD_BENCH_S_FSH_COMP_ON:
+        rd__float_shadow_force(RD_FSH_COMP, 1,
+                               true); /* sprite_float_date_gt_ps, past its self-test */
+        break;
+    case RD_BENCH_S_FSH_COMP_OFF:
+        rd__float_shadow_force(RD_FSH_COMP, 0, true); /* sprite_straight_date_gt_ps */
+        break;
+    case RD_BENCH_S_FSH_FOG_ON:
+        rd__float_shadow_force(RD_FSH_FOG, 1, true); /* fog_float_ps, past its self-test */
+        break;
+    case RD_BENCH_S_FSH_FOG_OFF:
+        rd__float_shadow_force(RD_FSH_FOG, 0, true); /* fog_straight_ps */
         break;
     case RD_BENCH_S_TURN_ALL:
         rd__turn_all_force(rd__turn_all_on() ? 0 : 1);
@@ -2756,6 +2778,25 @@ int rd_bench_candidates(const RdBenchFrame *b, RdBenchVariant *out, int max)
              "(fx_straight_aura_ps)",
              RD_BENCH_S_AURA_LEAN_OFF, 1);
     }
+    /* FLOATSHADOW's block: the shadow composites' and the fog's per-pixel
+     * arithmetic in exact float (rd_float_shadow.c: their self-tests prove the
+     * bytes), where each self-test passed and the frame has the piece: on
+     * and off; each row counts the draws it turned or kept, so a row that
+     * changed nothing is flagged */
+    if (HAS(RD_BENCH_C_COMPOSITES) && rd__float_shadow_test_state(RD_FSH_COMP, NULL) == 1) {
+        cand(out, max, &n,
+             "the shadow composites' arithmetic in float (sprite_float_date_gt_ps): on",
+             RD_BENCH_S_FSH_COMP_ON, 1);
+        cand(out, max, &n,
+             "the shadow composites' arithmetic in float: off (sprite_straight_date_gt_ps)",
+             RD_BENCH_S_FSH_COMP_OFF, 1);
+    }
+    if (HAS(RD_BENCH_C_FOG) && rd__float_shadow_test_state(RD_FSH_FOG, NULL) == 1) {
+        cand(out, max, &n, "the fog's arithmetic in float (fog_float_ps): on",
+             RD_BENCH_S_FSH_FOG_ON, 1);
+        cand(out, max, &n, "the fog's arithmetic in float: off (fog_straight_ps)",
+             RD_BENCH_S_FSH_FOG_OFF, 1);
+    }
     /* lists 4-6's zero work drawn, where its self-test passed and the frame
      * has a list 4-6 command on SCENE it may take (rd_zero_cut.c: exact); the
      * row changes only whether those commands are drawn whole (their FIX 0
@@ -3671,6 +3712,10 @@ static unsigned swFamily(int sw)
         return ICO_BENCH_FAM_GLOW | ICO_BENCH_FAM_EFFECTS;
     case RD_BENCH_S_AURA_LEAN_ON: /* AURA40's block: the aura's paste's inside in floats */
     case RD_BENCH_S_AURA_LEAN_OFF:
+    case RD_BENCH_S_FSH_COMP_ON: /* FLOATSHADOW's block: per-pixel arithmetic in float */
+    case RD_BENCH_S_FSH_COMP_OFF:
+    case RD_BENCH_S_FSH_FOG_ON:
+    case RD_BENCH_S_FSH_FOG_OFF:
         return ICO_BENCH_FAM_EFFECTS;
     case RD_BENCH_S_FILTER:
     case RD_BENCH_S_SCOPES:
@@ -3818,7 +3863,11 @@ void rd_bench_variant_marks(RdBenchVariant *v)
                   v->sw == RD_BENCH_S_HIZ0_OFF ||
                   v->sw == RD_BENCH_S_DATE_SKIP || /* the snapshots it left out (rd_date_cut.c) */
                   v->sw == RD_BENCH_S_AURA_LEAN_ON || /* AURA40: the insides (rd_aura_lean.c) */
-                  v->sw == RD_BENCH_S_AURA_LEAN_OFF);
+                  v->sw == RD_BENCH_S_AURA_LEAN_OFF ||
+                  v->sw ==
+                      RD_BENCH_S_FSH_COMP_ON || /* FLOATSHADOW: the turns (rd_float_shadow.c) */
+                  v->sw == RD_BENCH_S_FSH_COMP_OFF ||
+                  v->sw == RD_BENCH_S_FSH_FOG_ON || v->sw == RD_BENCH_S_FSH_FOG_OFF);
     v->pin = (uint8_t)(v->sw != RD_BENCH_S_FAKE && rd_bench_pins(v->classes, v->lists));
     if (v->sw >= RD_BENCH_S_FL0 && v->sw <= RD_BENCH_S_FL_LAST) {
         v->pin = (uint8_t)rd__floor_pinned(v->sw - RD_BENCH_S_FL0);

@@ -272,6 +272,8 @@ static const ModOwner kModOwners[] = {
     {"fx_paste_lean_ps", RD_CHECK_POST_LEAN},
     {"fx_mblur_lean_ps", RD_CHECK_POST_LEAN},
     {"fx_aura_lean_ps", RD_CHECK_FX_STRAIGHT},
+    {"sprite_float_date_gt_ps", RD_CHECK_SPRITE_STRAIGHT},
+    {"fog_float_ps", RD_CHECK_FOG_STRAIGHT},
     {"fx_mblur_axis_ps", RD_CHECK_MBLUR_AXIS},
     {"vu_early_", RD_CHECK_VU_EARLY},
     {"snap_tile_", RD_CHECK_SNAP_TILE},
@@ -419,6 +421,8 @@ static const FsOwner kFsOwners[] = {
     {RD_FS_RFL_FADES, RD_CHECK_REDUCE_FLOAT, "reduce_float_fades_ps"},
     {RD_FS_RFL_COPY, RD_CHECK_REDUCE_FLOAT, "reduce_float_copy_ps"},
     {RD_FS_AURA_LEAN, RD_CHECK_FX_STRAIGHT, "fx_aura_lean_ps"},
+    {RD_FS_FSH_COMP, RD_CHECK_SPRITE_STRAIGHT, "sprite_float_date_gt_ps"},
+    {RD_FS_FSH_FOG, RD_CHECK_FOG_STRAIGHT, "fog_float_ps"},
 };
 
 #define DEPTH_MAX 8

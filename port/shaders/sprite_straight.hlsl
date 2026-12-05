@@ -37,10 +37,23 @@
 //            dual-source build would be SS_OUT 0's)
 // None of PABE, FBA, the premultiplied forms or Cd * FIX: the CPU admits
 // none of them (gs_dual_out's arms for them left out).
+//   SS_FLOAT 1 (SS_IN 2, SS_OUT 0, dual-source alone: sprite_float_date_gt_ps,
+//            port/render/rd_float_shadow.c): the same statements in 32-bit float
+//            alone on per-pixel data (reduce_float.hlsli rf_bytes and
+//            rf_modulate: MODULATE is min(floor(t c / 128), 255) with t c
+//            below 2^16, exact; the alpha test's compare on integers held
+//            as floats), no uint arithmetic on the texel; the alpha test on
+//            the sampled texel before the snapshot's read
 #if !defined(SS_IN) || !defined(SS_OUT) || SS_IN < 1 || SS_IN > 4 || SS_OUT < 0 || SS_OUT > 2
 #error "sprite_straight.hlsl: SS_IN 1..4 and SS_OUT 0..2"
 #endif
 #include "sprite.hlsl"
+#ifdef SS_FLOAT
+#if SS_IN != 2 || SS_OUT != 0 || defined(ICO_NO_DUAL)
+#error "sprite_straight.hlsl: SS_FLOAT with SS_IN 2, SS_OUT 0 and dual-source blending alone"
+#endif
+#include "reduce_float.hlsli"
+#endif
 
 // gs_dual_out's statements for a DrawCB without PABE, FBA, DF_PREMUL and
 // DF_C1_DST, the factor (DF_FIX_FACTOR) and the pass (DF_NODUAL_FACTOR,
@@ -147,6 +160,32 @@ uint4 ss_fold(float2 uv, uint4 t)
 #ifdef SS_EARLY
 [earlydepthstencil]
 #endif
+#ifdef SS_FLOAT
+// SS_IN 2's statements in float, the empty-texel test first: the sampled
+// texel's alpha through MODULATE and GREATER (As at or below the reference
+// fails, so a level texel of alpha 0 is discarded here, the shadows' empty
+// texels, 81 to 97 % of the composites' fragments on the phone's frames),
+// then the snapshot read and DATE DATM 0 (its MSB set fails) for the
+// fragments left, then the colour.  The two discards are one OR in
+// sprite_straight_ps: taken one after the other they keep the same
+// fragments, and a discarded fragment no longer reads the snapshot.
+DualOut sprite_straight_ps(SpriteVSOut i)
+{
+    const float4 t = rf_bytes(g_texture.Sample(g_sampler, i.uv));
+    const float4 c = floor(i.col + 0.5);
+    const float as = min(floor(t.a * c.a * (1.0 / 128.0)), 255.0);
+    [branch] if (as <= float(g_mode.w)) {
+        discard;
+    }
+    [branch] if (g_dateSnap.Load(int3(int2(i.pos.xy), 0)) >= 0.5) {
+        discard;
+    }
+    DualOut o;
+    o.c0 = float4(rf_modulate(t, c).rgb, as) * (1.0 / 255.0);
+    o.c1 = float4(as, as, as, as) * (1.0 / 128.0);
+    return o;
+}
+#else
 DualOut sprite_straight_ps(SpriteVSOut i)
 {
 #if SS_IN == 2
@@ -174,3 +213,4 @@ DualOut sprite_straight_ps(SpriteVSOut i)
 #endif
     return ss_out(col);
 }
+#endif

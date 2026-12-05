@@ -538,6 +538,15 @@ enum {
        rowReplaced); exact (the effects family) */
     RD_BENCH_S_AURA_LEAN_ON,
     RD_BENCH_S_AURA_LEAN_OFF,
+    /* FLOATSHADOW's block: the shadow composites by sprite_float_date_gt_ps and
+       the fog by fog_float_ps (their per-pixel arithmetic in exact float)
+       forced on past their self-tests, then off (today's entries)
+       (rd_float_shadow.c rd__float_shadow_force); each counts the draws it turned
+       or kept (RdPerfRecord rowReplaced); exact (the effects family) */
+    RD_BENCH_S_FSH_COMP_ON,
+    RD_BENCH_S_FSH_COMP_OFF,
+    RD_BENCH_S_FSH_FOG_ON,
+    RD_BENCH_S_FSH_FOG_OFF,
     RD_BENCH_S_COUNT
 };
 
