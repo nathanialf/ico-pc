@@ -220,6 +220,11 @@ Per fragment, from the entries:
 
 ### What was built
 
+The fog's twin (`fog_float_ps`, below) has since been retired: on the Pixel 4 XL its bench row
+pair priced no gain, and its fragment slot was freed. Its rows, its switch
+`ICO_RD_FLOAT_FOG`, its self-test arm and its host checks went with it; the composite's twin stays.
+What follows describes both as they were built.
+
 `rd_float_shadow.c` (`rd_float_shadow.h`): two twins, made by their straight-line entries' own
 self-tests and turned at the bind after those entries' turns (`rd__sstr_turn`,
 `rd__fog_straight_pipe`), on by default where the self-test passed, dual-source only. Slots

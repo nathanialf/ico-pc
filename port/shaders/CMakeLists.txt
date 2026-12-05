@@ -906,13 +906,11 @@ ico_add_shader(fx_mblur_lean_ps post_lean.hlsl fx_mblur_lean_ps fragment
 ico_add_shader(vu_zk_pmfix_s_ps vu_prelit.hlsl vu_ps fragment
                DEFINES ICO_VU_NO_PLANES=1 ICO_VU_LEAN=1 ICO_VU_LEAN_FORM=1 ICO_VU_LEAN_FBA=0
                ICO_VU_LEAN_PM=2 ICO_VU_LEAN_LOD=0 ICO_VU_EARLY=1 ICO_VU_ZERO_KILL=1)
-# per-pixel arithmetic in exact float (port/render/rd_float_shadow.c, each behind its straight-line
+# per-pixel arithmetic in exact float (port/render/rd_float_shadow.c, behind its straight-line
 # entry's own start-up self-test with this entry in that entry's arm), dual-source only: the shadow
 # composite's (sprite_float.hlsl, for sprite_straight_date_gt_ps: the level texel's alpha test before
-# the snapshot's read) and the fog's (fog_float.hlsl, for fog_straight_ps: the GS Z as two 16-bit
-# halves, past the Z test's discard)
+# the snapshot's read)
 ico_add_shader(sprite_float_date_gt_ps sprite_float.hlsl sprite_float_ps fragment)
-ico_add_shader(fog_float_ps fog_float.hlsl fog_float_ps fragment DEFINES FOG_FLOAT=1)
 # the motion blur's inside with its sample points from a table (mblur_axis.hlsl over
 # fx_sprite.hlsl's functions, behind fx_rect_vs; t3 the table the CPU proves, AXIS): fx_mblur_lean_ps
 # without the position's divide, integer multiplies and rounds; one block, no branch; the same

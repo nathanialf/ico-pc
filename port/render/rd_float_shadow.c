@@ -1,8 +1,8 @@
 /* rd_float_shadow.c: per-pixel arithmetic in exact float (rd_float_shadow.h says
  * what, why and how exact; port/shaders/sprite_float.hlsl,
- * port/shaders/fog_float.hlsl).
+ * docs/port/RENDER_PERF_3.md "The shadow composites and the fog in float").
  *
- *   rd__float_shadow_turn  rd_sprite_straight.c / rd_fog_straight.c: the bind's
+ *   rd__float_shadow_turn  rd_sprite_straight.c: the bind's
  *                       slot turned to the twin's
  *   the self-tests      the straight-line entries' own (their units), the
  *                       twin in the straight entry's arm; their verdicts
@@ -29,8 +29,6 @@ static const FshEntry kE[RD_FSH_COUNT] = {
     [RD_FSH_COMP] = {"sprite_float_date_gt_ps", "sprite_straight_date_gt_ps",
                      "the shadow composites", "ICO_RD_FLOAT_SHADOW", RD_FS_FSH_COMP,
                      RD_FS_SSTR_DATE_GT},
-    [RD_FSH_FOG] = {"fog_float_ps", "fog_straight_ps", "the fog", "ICO_RD_FLOAT_FOG", RD_FS_FSH_FOG,
-                    RD_FS_FOG_STRAIGHT},
 };
 
 static struct {
@@ -42,13 +40,13 @@ static struct {
     bool firstSaid[RD_FSH_COUNT], keptSaid[RD_FSH_COUNT];
     bool testing;
     char stateSaid[300];
-} s_fp = {.env = {-1, -1}};
+} s_fp = {.env = {-1}};
 
 static struct {
     uint64_t taken[RD_FSH_COUNT], kept[RD_FSH_COUNT];
 } s_blk;
 
-static int s_force[RD_FSH_COUNT] = {-1, -1}; /* the bench's, kept apart (init clears s_fp) */
+static int s_force[RD_FSH_COUNT] = {-1}; /* the bench's, kept apart (init clears s_fp) */
 static bool s_row[RD_FSH_COUNT];
 
 int rd__float_shadow_env(int which, const char *env)
@@ -242,7 +240,6 @@ static const char *howOf(int e)
 {
     static const char *const kHow[RD_FSH_COUNT][3] = {
         {"ICO_RD_FLOAT_SHADOW=0", "ICO_RD_FLOAT_SHADOW=1", "ICO_RD_FLOAT_SHADOW=sabotage"},
-        {"ICO_RD_FLOAT_FOG=0", "ICO_RD_FLOAT_FOG=1", "ICO_RD_FLOAT_FOG=sabotage"},
     };
     return s_fp.lost > 0      ? "the loss ladder: off for this start"
            : s_fp.env[e] >= 0 ? kHow[e][s_fp.env[e]]
@@ -254,9 +251,8 @@ static const char *howOf(int e)
 static void stateNote(void)
 {
     char line[sizeof(s_fp.stateSaid)];
-    snprintf(line, sizeof(line), "%s %s (%s), %s %s (%s)", kE[0].name,
-             rd__float_shadow_on(0) ? "on" : "off", howOf(0), kE[1].name,
-             rd__float_shadow_on(1) ? "on" : "off", howOf(1));
+    snprintf(line, sizeof(line), "%s %s (%s)", kE[0].name, rd__float_shadow_on(0) ? "on" : "off",
+             howOf(0));
     if (strcmp(line, s_fp.stateSaid) != 0) {
         snprintf(s_fp.stateSaid, sizeof(s_fp.stateSaid), "%s", line);
         rd__log("float shadow: %s", line);
@@ -307,15 +303,10 @@ void rd__float_shadow_counts(int e, uint64_t *taken, uint64_t *kept)
 
 void rd__float_shadow_text(char *out, size_t size)
 {
-    const char *w0 = NULL, *w1 = NULL;
+    const char *w0 = NULL;
     (void)rd__float_shadow_test_state(0, &w0);
-    (void)rd__float_shadow_test_state(1, &w1);
-    snprintf(
-        out, size,
-        "float shadow: %s %llu draws taken, %llu kept (self-test %s); %s %llu taken, %llu kept "
-        "(self-test %s)",
-        kE[0].name, (unsigned long long)s_fp.taken[0], (unsigned long long)s_fp.kept[0], w0,
-        kE[1].name, (unsigned long long)s_fp.taken[1], (unsigned long long)s_fp.kept[1], w1);
+    snprintf(out, size, "float shadow: %s %llu draws taken, %llu kept (self-test %s)", kE[0].name,
+             (unsigned long long)s_fp.taken[0], (unsigned long long)s_fp.kept[0], w0);
 }
 
 /* the 10 s window's line (rd_replay.c's window lines): the block's counts */
@@ -330,7 +321,6 @@ void rd__float_shadow_line(void)
     if (!any) {
         return;
     }
-    fprintf(stderr, "window: float shadow: %llu by %s, %llu kept; %llu by %s, %llu kept\n",
-            (unsigned long long)t[0], kE[0].name, (unsigned long long)k[0],
-            (unsigned long long)t[1], kE[1].name, (unsigned long long)k[1]);
+    fprintf(stderr, "window: float shadow: %llu by %s, %llu kept\n", (unsigned long long)t[0],
+            kE[0].name, (unsigned long long)k[0]);
 }

@@ -708,9 +708,6 @@ static void switchesRestore(void)
     if (s_sw.set[RD_BENCH_S_FSH_COMP_ON] || s_sw.set[RD_BENCH_S_FSH_COMP_OFF]) {
         rd__float_shadow_force(RD_FSH_COMP, -1, false); /* rd_float_shadow.c */
     }
-    if (s_sw.set[RD_BENCH_S_FSH_FOG_ON] || s_sw.set[RD_BENCH_S_FSH_FOG_OFF]) {
-        rd__float_shadow_force(RD_FSH_FOG, -1, false);
-    }
     /* ZEROKILL's block */
     if (s_sw.set[RD_BENCH_S_ZKILL_ON] || s_sw.set[RD_BENCH_S_ZKILL_OFF]) {
         rd__zk_force(-1); /* rd_zero_kill.c */
@@ -1218,12 +1215,6 @@ static void switchSetHere(int sw)
         break;
     case RD_BENCH_S_FSH_COMP_OFF:
         rd__float_shadow_force(RD_FSH_COMP, 0, true); /* sprite_straight_date_gt_ps */
-        break;
-    case RD_BENCH_S_FSH_FOG_ON:
-        rd__float_shadow_force(RD_FSH_FOG, 1, true); /* fog_float_ps, past its self-test */
-        break;
-    case RD_BENCH_S_FSH_FOG_OFF:
-        rd__float_shadow_force(RD_FSH_FOG, 0, true); /* fog_straight_ps */
         break;
     /* ZEROKILL's block */
     case RD_BENCH_S_ZKILL_ON:
@@ -2792,11 +2783,11 @@ int rd_bench_candidates(const RdBenchFrame *b, RdBenchVariant *out, int max)
         cand(out, max, &n, "the glow's clean-up left out in a lamps picture: off (drawn)",
              RD_BENCH_S_GLOW_CLEANUP_OFF, 1);
     }
-    /* FLOATSHADOW's block: the shadow composites' and the fog's per-pixel
-     * arithmetic in exact float (rd_float_shadow.c: their self-tests prove the
-     * bytes), where each self-test passed and the frame has the piece: on
-     * and off; each row counts the draws it turned or kept, so a row that
-     * changed nothing is flagged */
+    /* FLOATSHADOW's block: the shadow composites' per-pixel arithmetic in
+     * exact float (rd_float_shadow.c: its self-test proves the bytes), where
+     * that self-test passed and the frame has the piece: on and off; each
+     * row counts the draws it turned or kept, so a row that changed nothing
+     * is flagged */
     if (HAS(RD_BENCH_C_COMPOSITES) && rd__float_shadow_test_state(RD_FSH_COMP, NULL) == 1) {
         cand(out, max, &n,
              "the shadow composites' arithmetic in float (sprite_float_date_gt_ps): on",
@@ -2804,12 +2795,6 @@ int rd_bench_candidates(const RdBenchFrame *b, RdBenchVariant *out, int max)
         cand(out, max, &n,
              "the shadow composites' arithmetic in float: off (sprite_straight_date_gt_ps)",
              RD_BENCH_S_FSH_COMP_OFF, 1);
-    }
-    if (HAS(RD_BENCH_C_FOG) && rd__float_shadow_test_state(RD_FSH_FOG, NULL) == 1) {
-        cand(out, max, &n, "the fog's arithmetic in float (fog_float_ps): on",
-             RD_BENCH_S_FSH_FOG_ON, 1);
-        cand(out, max, &n, "the fog's arithmetic in float: off (fog_straight_ps)",
-             RD_BENCH_S_FSH_FOG_OFF, 1);
     }
     /* LETTERBOX's block: list 11's dead last sprites where the fades fold is
      * refused (rd_fold_dead.c: exact by its rule), where the frame's list 11
@@ -3755,8 +3740,6 @@ static unsigned swFamily(int sw)
         return ICO_BENCH_FAM_GLOW | ICO_BENCH_FAM_EFFECTS;
     case RD_BENCH_S_FSH_COMP_ON: /* FLOATSHADOW's block: per-pixel arithmetic in float */
     case RD_BENCH_S_FSH_COMP_OFF:
-    case RD_BENCH_S_FSH_FOG_ON:
-    case RD_BENCH_S_FSH_FOG_OFF:
     case RD_BENCH_S_ZKILL_ON: /* ZEROKILL's block: the zero-term discard */
     case RD_BENCH_S_ZKILL_OFF:
     case RD_BENCH_S_FOLD_DEAD_ON: /* LETTERBOX's block: list 11's dead last sprites */
@@ -3910,7 +3893,6 @@ void rd_bench_variant_marks(RdBenchVariant *v)
                   v->sw ==
                       RD_BENCH_S_FSH_COMP_ON || /* FLOATSHADOW: the turns (rd_float_shadow.c) */
                   v->sw == RD_BENCH_S_FSH_COMP_OFF ||
-                  v->sw == RD_BENCH_S_FSH_FOG_ON || v->sw == RD_BENCH_S_FSH_FOG_OFF ||
                   v->sw == RD_BENCH_S_ZKILL_ON || /* ZEROKILL: the turns (rd_zero_kill.c) */
                   v->sw == RD_BENCH_S_ZKILL_OFF ||
                   v->sw == RD_BENCH_S_CLEAR_DUE_ON || /* CLEARDUE: the clears moved */

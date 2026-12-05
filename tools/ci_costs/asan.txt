@@ -571,8 +571,8 @@ rd_flat_hw 0.05  # estimate: a CPU unit test, like rd_soft_hw (not run here)
 rd_flat_hw_ab 886.95  # estimate: 370.36 x 2.39, the growth of this suite's rd_replay_tool tests measured in CI run 46977865974 (2026-12-02, baf676dc3) (not reached there)
 rd_flat_hw_sabotage 662.94  # estimate: 276.82 x 2.39, the growth of this suite's rd_replay_tool tests measured in CI run 46977865974 (2026-12-02, baf676dc3) (not reached there)
 rd_flick_ab 229.90  # estimate: 96.00 x 2.39, the growth of this suite's rd_replay_tool tests measured in CI run 46977865974 (2026-12-02, baf676dc3) (not reached there)
-rd_float_shadow 15.30  # estimate: measured 1.53 s locally (RelWithDebInfo, standalone; --all, by hand, 17.6 s), times 10 for the sanitizers
-rd_float_shadow_sabotage 18.30  # estimate: measured 1.83 s locally (RelWithDebInfo, standalone), times 10 for the sanitizers
+rd_float_shadow 0.40  # estimate: measured 0.04 s locally (RelWithDebInfo, standalone; the fog twin's checks retired), times 10 for the sanitizers
+rd_float_shadow_sabotage 0.40  # estimate: measured 0.04 s locally (RelWithDebInfo, standalone), times 10 for the sanitizers
 rd_floor_ab 919.62  # estimate: 384.00 x 2.39, the growth of this suite's rd_replay_tool tests measured in CI run 46977865974 (2026-12-02, baf676dc3) (not reached there)
 rd_fog 5.90
 rd_fog_attachment 5.48

@@ -1,9 +1,9 @@
-/* rd_float_shadow.h: the shadow composites' and the fog's per-pixel
- * arithmetic in exact float (port/render/rd_float_shadow.c;
- * docs/port/RENDER_PERF_3.md "The shadow composites and the fog in float").
+/* rd_float_shadow.h: the shadow composites' per-pixel arithmetic in exact
+ * float (port/render/rd_float_shadow.c; docs/port/RENDER_PERF_3.md "The
+ * shadow composites and the fog in float").
  *
- * Two straight-line entries whose per-pixel work is integer arithmetic on
- * 8-bit values get a twin with the same statements in 32-bit float, as the
+ * A straight-line entry whose per-pixel work is integer arithmetic on 8-bit
+ * values gets a twin with the same statements in 32-bit float, as the
  * reduction's draw did (rd_reduce_float.h): every value an integer the float
  * holds exactly, every operation exact (products below 2^24, quotients by
  * powers of two, floor of exact values), so the twin writes the same bytes.
@@ -13,26 +13,22 @@
  *                the alpha test on the sampled texel first and
  *                the snapshot read only past it (the two discards are one
  *                OR: the order does not change which fragments are kept)
- *   RD_FSH_FOG   the fog: fog_straight_ps by fog_float_ps
- *                (port/shaders/fog_float.hlsl), the GS Z's 32 bits as two
- *                16-bit halves, computed past the Z test's discard
- * Both dual-source only (a device without it keeps today's entries).
+ * Dual-source only (a device without it keeps today's entry).  The fog's
+ * twin (fog_float_ps for fog_straight_ps) was priced on the Pixel 4 XL as no
+ * gain and retired, its fragment slot freed (docs/port/RENDER_PERF_3.md).
  *
  * The turn is made at the bind, after the straight-line entry's own turn
- * (rd_sprite_straight.c rd__sstr_turn, rd_fog_straight.c
- * rd__fog_straight_pipe): the key's slot changed to the twin's where the
- * twin's self-test passed.  The self-tests are the straight-line entries'
- * own, run again with the twin in the straight entry's arm, byte for byte
- * against the same reference (rd_sprite_straight.c's sprite test, a ramp of
- * texel values under several tints, references and snapshot bits;
- * rd_fog_straight.c's fog frame, plus a ramp of depths across the GS Z's
- * halves): a failure keeps today's entry and logs the first texel.
+ * (rd_sprite_straight.c rd__sstr_turn): the key's slot changed to the
+ * twin's where the twin's self-test passed.  The self-test is the
+ * straight-line entry's own, run again with the twin in the straight
+ * entry's arm, byte for byte against the same reference
+ * (rd_sprite_straight.c's sprite test, a ramp of texel values under several
+ * tints, references and snapshot bits): a failure keeps today's entry and
+ * logs the first texel.
  *
- * Switches: ICO_RD_FLOAT_SHADOW (the composites) and ICO_RD_FLOAT_FOG (the
- * fog) =0|1|sabotage (tests only; no config key): on by default where the
- * self-test passed.  sabotage turns the twins' self-test
- * arms into the untextured entry (the composite) and the reference entry's
- * sprite Z off by one (the fog), which must refuse. */
+ * Switch: ICO_RD_FLOAT_SHADOW =0|1|sabotage (tests only; no config key):
+ * on by default where the self-test passed.  sabotage turns the twin's
+ * self-test arm into the untextured entry, which must refuse. */
 #ifndef PORT_RENDER_RD_FLOAT_SHADOW_H
 #define PORT_RENDER_RD_FLOAT_SHADOW_H
 
@@ -46,10 +42,10 @@
 #define RD_FLOAT_SHADOW_DEFAULT 1
 #endif
 
-enum { RD_FSH_COMP = 0, RD_FSH_FOG, RD_FSH_COUNT };
+enum { RD_FSH_COMP = 0, RD_FSH_COUNT };
 
 /* -1 unset, 0 off, 1 on, 2 sabotage: env, else entry e's variable
- * (ICO_RD_FLOAT_SHADOW, ICO_RD_FLOAT_FOG) */
+ * (ICO_RD_FLOAT_SHADOW) */
 int rd__float_shadow_env(int e, const char *env);
 /* the twin's module name, its slot, the entry it replaces */
 const char *rd__float_shadow_entry_name(int e);

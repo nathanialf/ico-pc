@@ -531,15 +531,14 @@ enum {
        body, row k (RD_RDR_*) is RD_BENCH_S_RDR0 + k; the effects family */
     RD_BENCH_S_RDR0,
     RD_BENCH_S_RDR_LAST = RD_BENCH_S_RDR0 + 7,
-    /* FLOATSHADOW's block: the shadow composites by sprite_float_date_gt_ps and
-       the fog by fog_float_ps (their per-pixel arithmetic in exact float)
-       forced on past their self-tests, then off (today's entries)
-       (rd_float_shadow.c rd__float_shadow_force); each counts the draws it turned
-       or kept (RdPerfRecord rowReplaced); exact (the effects family) */
+    /* FLOATSHADOW's block: the shadow composites by sprite_float_date_gt_ps
+       (their per-pixel arithmetic in exact float) forced on past its
+       self-test, then off (today's entry) (rd_float_shadow.c
+       rd__float_shadow_force); each counts the draws it turned or kept
+       (RdPerfRecord rowReplaced); exact (the effects family).  The fog's
+       twin's pair (fog_float_ps) was retired with it */
     RD_BENCH_S_FSH_COMP_ON,
     RD_BENCH_S_FSH_COMP_OFF,
-    RD_BENCH_S_FSH_FOG_ON,
-    RD_BENCH_S_FSH_FOG_OFF,
     /* ZEROKILL's block: the premultiplied FIX passes' fragments whose colour
        term is 0 discarded by vu_zk_pmfix_s_ps where the rule holds, forced on
        past its self-test, then off (today's entries) (rd_zero_kill.c
