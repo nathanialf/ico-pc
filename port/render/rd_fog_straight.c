@@ -21,9 +21,10 @@
 #include <stdlib.h>
 #include <string.h>
 
-#include "rd_fog_one.h"   /* rd__crack_fill_test_mode: the fill not armed in the self-test */
-#include "rd_nodiscard.h" /* RD_NODUAL_ON */
-#include "rd_onepass.h"   /* RD_NODUAL_ONEPASS */
+#include "rd_float_shadow.h" /* fog_float_ps: the third arm, the turn after this one */
+#include "rd_fog_one.h"      /* rd__crack_fill_test_mode: the fill not armed in the self-test */
+#include "rd_nodiscard.h"    /* RD_NODUAL_ON */
+#include "rd_onepass.h"      /* RD_NODUAL_ONEPASS */
 #include "rd_replay.h"
 #include "shader_consts.h"
 #include "shaders_gen.h"
@@ -55,7 +56,8 @@ static struct {
     long lost;    /* ICO_LOSS_ROW */
     int test;     /* 0 not run, 1 passed, 2 failed or not run with a reason */
     bool offPath; /* not run: the fog's depth path draws no fog_lut_ps key */
-    int testing;  /* the self-test's replays: 1 its reference (off), 2 its entry (on) */
+    int testing;  /* the self-test's replays: 1 its reference (off), 2 its entry (on), 3 the
+                     float twin (rd_float_shadow.h) after its entry */
     uint64_t testDrawn;
     char words[200];
     uint64_t taken, seen;
@@ -88,7 +90,7 @@ static bool wanted(void)
         return false;
     }
     if (s_fst.testing) {
-        return s_fst.testing == 2;
+        return s_fst.testing >= 2;
     }
     if (s_force >= 0) {
         return s_force == 1;
@@ -214,7 +216,7 @@ RhiPipeline rd__fog_straight_pipe(RdPipeKeyInt *k, IcoDrawCB *cb, RhiPipeline pi
     int why = RD_FST_WHY_NONE;
     if (!wanted()) {
         why = RD_FST_WHY_OFF;
-    } else if (!moduleMade() || (s_fst.test != 1 && s_fst.testing != 2)) {
+    } else if (!moduleMade() || (s_fst.test != 1 && s_fst.testing < 2)) {
         why = RD_FST_WHY_TEST;
     } else if (g_rd.passSamples > 1 || !moduleFor(k)) {
         why = RD_FST_WHY_KEY; /* (a two-pass key where the two-pass build is not made) */
@@ -250,6 +252,22 @@ RhiPipeline rd__fog_straight_pipe(RdPipeKeyInt *k, IcoDrawCB *cb, RhiPipeline pi
             cb->mode[0] ^=
                 (uint32_t)ICO_DF_FBA; /* sabotage: the stored alpha's MSB the other way */
         }
+    }
+    /* the float twin (rd_float_shadow.c): in play where its self-test passed;
+       in this self-test's third arm always (ICO_RD_FLOAT_FOG=sabotage: its
+       Z scale a part in a thousand off, which the bytes must catch) */
+    if (s_fst.testing == 3) {
+        if (rd__float_shadow_turn(RD_FSH_FOG, &kt, 1u)) {
+            s_fst.testDrawn++;
+            if (rd__float_shadow_sabotage(RD_FSH_FOG)) {
+                cb->param[0] *= 1.001f;
+            }
+        }
+        pt = rd__get_pipeline(&kt);
+    } else if (counted && rd__float_shadow_turn(RD_FSH_FOG, &kt, 1u)) {
+        const RhiPipeline pf = rd__get_pipeline(&kt);
+        pt = pf.id ? pf : pt;
+        kt = pf.id ? kt : twin(k);
     }
     *k = kt;
     if (!counted) {
@@ -453,7 +471,10 @@ static bool fsBuildFrame(RdFrame *f, uint32_t scene, uint32_t w, uint32_t h)
             RdScreenVtx *p = &v[cell * 6 + (uint32_t)k];
             p->x = ox + (kRight[k] ? x1 : x0);
             p->y = oy + (kDown[k] ? y1 : y0);
-            p->z = z;
+            /* across the cell a ramp of 29 table entries (every index of
+               the cells' range and every fraction bit on the band's rows);
+               the top band's cell flat */
+            p->z = kRight[k] && cell != 5u ? z + (28u << 16) + 0xFFFFu - (z & 0xFFFFu) : z;
             p->q = 1.0f;
             memcpy(p->rgba, rgba, 4);
         }
@@ -607,12 +628,16 @@ bool rd__fog_straight_selftest(void)
     }
     static RdFrame f;
     const size_t size = t ? (size_t)t->tw * FS_BAND * 4u : 0u;
-    uint8_t *px[2] = {NULL, NULL};
-    uint64_t drawn[2] = {0, 0};
+    uint8_t *px[3] = {NULL, NULL, NULL};
+    uint64_t drawn[3] = {0, 0, 0};
+    /* the float twin's arm (rd_float_shadow.h): asked, dual-source, its module made */
+    char fpMissing[96] = "";
+    const bool fp = dual && rd__float_shadow_make(RD_FSH_FOG, fpMissing, sizeof(fpMissing));
     if (!why) {
         px[0] = (uint8_t *)malloc(size);
         px[1] = (uint8_t *)malloc(size);
-        if (!px[0] || !px[1]) {
+        px[2] = fp ? (uint8_t *)malloc(size) : NULL;
+        if (!px[0] || !px[1] || (fp && !px[2])) {
             why = "no memory for its readback";
         } else if (!fsBuildFrame(&f, rd_target(RD_TARGET_SCENE).id, t->w, t->h)) {
             why = "could not build its frame";
@@ -626,7 +651,8 @@ bool rd__fog_straight_selftest(void)
         RhiTexture band = {0};
         RhiState bandState = RHI_STATE_UNDEFINED;
         const uint32_t y0 = t->th / 4u - FS_BAND / 2u; /* across the first row of cells */
-        for (int arm = 0; arm < 2 && !why; arm++) {
+        rd__float_shadow_testing(true);
+        for (int arm = 0; arm < (fp ? 3 : 2) && !why; arm++) {
             s_fst.testing = arm + 1;
             s_fst.testDrawn = 0;
             if (!fsRun(&f, y0, px[arm], size, &band, &bandState)) {
@@ -635,6 +661,7 @@ bool rd__fog_straight_selftest(void)
             drawn[arm] = s_fst.testDrawn;
         }
         s_fst.testing = 0;
+        rd__float_shadow_testing(false);
         rd__crack_fill_test_mode(0);
         rd__fog_timing(false);
         g_rd.msaaBlocked = wasBlocked;
@@ -663,8 +690,49 @@ bool rd__fog_straight_selftest(void)
             }
         }
     }
+    /* the float twin against the reference, byte for byte */
+    long fbad = -1;
+    uint8_t fwant[4] = {0}, fgot[4] = {0};
+    if (!why && fp && drawn[2] != 0) {
+        for (size_t i = 0; i < size / 4u && fbad < 0; i++) {
+            if (memcmp(px[0] + i * 4u, px[2] + i * 4u, 4) != 0) {
+                fbad = (long)i;
+                memcpy(fwant, px[0] + i * 4u, 4);
+                memcpy(fgot, px[2] + i * 4u, 4);
+            }
+        }
+    }
+    if (fp || fpMissing[0]) {
+        char fw[200];
+        int fs = 2;
+        if (!fp) {
+            snprintf(fw, sizeof(fw), "not run: %s", fpMissing);
+            fs = strcmp(fpMissing, "off") == 0 ? 0 : 2;
+        } else if (why) {
+            snprintf(fw, sizeof(fw), "not run: %s", why);
+        } else if (drawn[2] == 0) {
+            snprintf(fw, sizeof(fw),
+                     "not run: its fog not drawn by fog_float_ps: the path did not "
+                     "run");
+        } else if (fbad >= 0) {
+            snprintf(fw, sizeof(fw),
+                     "failed at texel %ld of the band: %02X%02X%02X%02X for %02X%02X%02X%02X: "
+                     "today's entry draws the fog%s",
+                     fbad, fgot[0], fgot[1], fgot[2], fgot[3], fwant[0], fwant[1], fwant[2],
+                     fwant[3],
+                     rd__float_shadow_sabotage(RD_FSH_FOG) ? ", ICO_RD_FLOAT_FOG=sabotage" : "");
+        } else {
+            fs = 1;
+            snprintf(fw, sizeof(fw),
+                     "passed: %zu texels of SCENE the same as fog_lut_ps, a ramp of 29 table "
+                     "entries across each of %u cells, %llu fog draws by fog_float_ps",
+                     size / 4u, FS_COLS * FS_ROWS, (unsigned long long)drawn[2]);
+        }
+        rd__float_shadow_test_set(RD_FSH_FOG, fs, fw);
+    }
     free(px[0]);
     free(px[1]);
+    free(px[2]);
     /* no brackets in the words: the tests read them up to the next ')' */
     if (why) {
         snprintf(s_fst.words, sizeof(s_fst.words), "not run: %s", why);

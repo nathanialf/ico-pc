@@ -647,6 +647,7 @@
 #include "rd_count_straight.h"   /* --stats: the shadow count by a fixed window */
 #include "rd_post_lean.h"        /* --stats: the paste's and the motion blur's lean entries */
 #include "rd_aura_lean.h"        /* --stats: the aura's paste's inside in floats */
+#include "rd_float_shadow.h"     /* --stats: per-pixel arithmetic in float */
 #include "rd_mblur_axis.h"       /* --stats: the motion blur's inside by its table */
 #include "rd_glow_box.h"         /* --stats: the glow's reduction in two passes */
 #include "rd_depth_alone.h"      /* --stats: the depth copied without its stencil */
@@ -4120,6 +4121,8 @@ int main(int argc, char **argv)
                 printf("%s: stats: %s\n", dump, ct);
             }
             rd__aura_lean_text(ct, sizeof(ct)); /* rd_aura_lean.c */
+            printf("%s: stats: %s\n", dump, ct);
+            rd__float_shadow_text(ct, sizeof(ct)); /* rd_float_shadow.c */
             printf("%s: stats: %s\n", dump, ct);
             rd__mblur_axis_text(ct, sizeof(ct)); /* rd_mblur_axis.c */
             printf("%s: stats: %s\n", dump, ct);

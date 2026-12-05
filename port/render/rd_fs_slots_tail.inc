@@ -26,3 +26,6 @@ RD_FS_ADR_MB_D1,         /* adreno_mb_d1_ps */
     /* the aura's paste drawn whole by fx_straight_aura_ps's statements in
        exact floats (rd_aura_lean.h) */
     RD_FS_AURA_LEAN, /* fx_aura_lean_ps */
+    /* per-pixel arithmetic in exact float (rd_float_shadow.h) */
+    RD_FS_FSH_COMP, /* sprite_float_date_gt_ps */
+    RD_FS_FSH_FOG,  /* fog_float_ps */
