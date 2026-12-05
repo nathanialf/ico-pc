@@ -2473,6 +2473,34 @@ on the phone. Tests: `rd_f2b` (the rule on a pixel model), `rd_f2b_ab` (the same
 fixtures of `port/render/test/fixtures/lists/f2b.txt`, draws moved), `rd_f2b_sabotage` (each
 reordered run's last draw left out: the pictures differ).
 
+## List 0's overdraw, counted on the CPU
+
+`rd_replay_tool --l0-fill WxH` (`port/render/tools/rd_replay_l0fill.c`, the model `rd_zhide_l0`
+in `rd_zhide_model.c`) rasterises list 0's VU draws on SCENE on the CPU, in draw order, against
+SCENE's depth as a lower bound (a triangle not proven to write every fragment never raises it, so
+a pass is "may pass"). The four Pixel 4 XL frames of the scene family, at the phone's SCENE
+(3042x1440; replayed with the device, which settles the textures the alpha proofs read):
+
+| frame | list 0 fragments | passing depth in draw order | in triangles wholly hidden by earlier list 0 depth | in draws wholly hidden | the Hi-Z test leaves out | exact front to back: passing | by depth alone: passing |
+|---|---|---|---|---|---|---|---|
+| stage 43 hall (worst-43-6148) | 17.64 M | 10.77 M | 5.59 M (7332 of 16290 triangles) | 0.49 M (44 draws) | 1 draw, 0 fragments | 10.77 M (176 draws moved) | 9.18 M |
+| stage 45 (worst-45-9858) | 16.89 M | 6.40 M | 7.98 M (7169 of 14371) | 1.03 M (81 draws) | 17 draws, 0.07 M | 6.40 M (128 moved) | 6.49 M |
+| stage 1 (worst-1-1151) | 15.51 M | 14.31 M | 0.51 M (169 of 3945) | 0 | 0 | 13.48 M (9 moved) | 13.32 M |
+| stage 40 (worst-40-11867) | 11.19 M | 6.95 M | 1.81 M (1653 of 3944) | 0.17 M (3 draws) | 0 | 6.95 M (8 moved) | 6.20 M |
+
+The movable draws are opaque ones (no alpha blend, depth test GEQUAL or GREATER with the write, an
+alpha test with AFAIL KEEP or proven passing for the draw or each of its triangles, every colour
+channel written); the exact order keeps any two whose boxes and depth ranges meet in the game's
+order. On these frames every movable draw has an alpha test (AFAIL FB_ONLY) proven passing only
+triangle by triangle, so the existing unit (`rd_f2b.c`, proof by the draw's alpha range) takes
+none of them. The exact order leaves as many fragments passing as the game's own on three frames
+and 6 % fewer on stage 1; even the order by depth alone (not exact) leaves 0 to 15 % fewer. So
+reordering does not reach list 0's depth fill; the occlusion test, per draw over cells covered by
+whole occluder triangles, leaves out almost nothing; what lies wholly hidden is triangles inside
+draws that are partly visible (32 % of the hall's fragments, 47 % of stage 45's). The rc bench's
+`list 0: the Hi-Z test on (tile profile)` row prices the test on the phone all the same
+([ANDROID_DIAGNOSTICS_BENCH.md](ANDROID_DIAGNOSTICS_BENCH.md)).
+
 ## List 0's raster and depth cost
 
 On the Pixel 4 XL's bench frames, list 0's world draws cost 0.26-0.43 ns per rasterised
