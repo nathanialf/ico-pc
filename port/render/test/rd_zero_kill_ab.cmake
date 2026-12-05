@@ -1,6 +1,7 @@
 # rd_zero_kill_ab.cmake: the zero-term discard (port/render/rd_zero_kill.c) on a committed fixture
 # at the game's own size (one picture, the start-up checks limited to the ones it needs, under 120
-# s): MODE ab: ICO_RD_ZERO_KILL=0 against =held with its self-test: the same picture bytes, the
+# s; ICO_RD_VU_PM=1 in both arms: the premultiplied entries' pipelines made at once, so a single
+# picture's passes reach them): MODE ab: ICO_RD_ZERO_KILL=0 against =held with its self-test: the same picture bytes, the
 # self-test passed, at least one pass drawn by the twin; MODE sabotage: =sabotage with its
 # self-test: refused (failed), no pass by the twin, the same picture as =0.  No device: SKIP.
 cmake_policy(VERSION 3.10) # a -P script: every CMake reads it alike (tools/check_cmake_policy.py)
@@ -20,8 +21,8 @@ foreach(arm a b)
   else()
     set(sw ICO_RD_ZERO_KILL=held)
   endif()
-  execute_process(COMMAND "${CMAKE_COMMAND}" -E env ${sw} "${checksOnly}" "${TOOL}" "${dump}"
-                          "${OUT}/${arm}.png" --stats --game-selftests
+  execute_process(COMMAND "${CMAKE_COMMAND}" -E env ${sw} ICO_RD_VU_PM=1 "${checksOnly}" "${TOOL}"
+                          "${dump}" "${OUT}/${arm}.png" --stats --game-selftests --repeat 2
                   RESULT_VARIABLE rc OUTPUT_VARIABLE out ERROR_VARIABLE err)
   if(arm STREQUAL "a" AND rc EQUAL 77)
     message(STATUS "SKIP: no device: ${err}")

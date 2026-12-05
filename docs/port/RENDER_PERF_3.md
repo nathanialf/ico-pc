@@ -381,6 +381,18 @@ retired above), so one entry serves both forms.
 | worst-42-4436 | 26 (20 nd, 6 early s) | 26 315 072 | 16 322 494 | 9 992 578 | the same bytes |
 | at-42-4443 | 29 (23 nd, 6 early s) | 30 278 211 | 19 369 689 | 10 908 522 | the same bytes |
 
+The other frames, the same setting, without the trace layer (the tool's `--stats` counts passes
+in the last replay; the pictures compared with `cmp`):
+- worst-41-3023: 3 passes by the twin (list 4's early s passes, which shade nothing there), the
+  same bytes. The passes that differed under BOAT42's unconditional discard are list 2's Cs As + Cd
+  passes; the rule now refuses each of them: commands 1355 and 1364 of list 2 for the Z write,
+  commands 1373 and 2126 of list 2 because the shadow composites' DATE in list 3 reads their
+  alpha's top bit. (They have no twin either: the As forms are counted, never turned.)
+- worst-43-6148 (a hall): 33 passes by the twin, 20 refused (list 4 passes before the fog, whose
+  draws read SCENE's alpha), the same bytes.
+- worst-40-11867 (stage 40): 21 passes by the twin, 3 refused (list 4, before the fog), the same
+  bytes.
+
 **Rows.** The rc bench offers a pair where the self-test passed and the frame has a premultiplied
 FIX pass: "the premultiplied FIX passes' fragments of colour term 0 discarded where their alpha is
 never read (vu_zk_pmfix_s_ps): on" and "the premultiplied FIX passes' zero-term discard: off

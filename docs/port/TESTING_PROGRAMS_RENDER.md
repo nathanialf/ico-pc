@@ -2195,7 +2195,9 @@ default, is tested by `vu1`, `rd_native` (`checkStripCamera`), `rd_region_stats`
   candidate's fragment drawn and discarded: wherever the rule takes it, every byte read later is
   the same. `--sabotage`: the rule does not look at the alpha, which it must catch (a taken
   candidate whose bytes differ). `rd_zero_kill_ab.cmake` (`rd_zero_kill_ab`,
-  `rd_zero_kill_ab_sabotage`): `fx-deja` at the game's size, `ICO_RD_ZERO_KILL=0` against `held`
+  `rd_zero_kill_ab_sabotage`): `fx-deja` at the game's size, replayed twice with
+  `ICO_RD_VU_PM=1` (the premultiplied pipelines made at once, so the passes reach them in a short
+  run), `ICO_RD_ZERO_KILL=0` against `held`
   (the same bytes, the self-test passed, passes by the twin) and against `sabotage` (the
   self-test failed, no pass by the twin)
   ([RENDER_PERF_3.md](RENDER_PERF_3.md#the-zero-term-discard)). No device: SKIP.
