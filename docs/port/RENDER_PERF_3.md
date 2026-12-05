@@ -322,3 +322,91 @@ for 0 fragments: the depth test before the shader takes them.
   bytes): not built.
 - No fragment of the sheets is hidden by a later opaque write on SCENE (the only one after list
   6 is the crack fill, which copies colour into gaps).
+
+## The zero-term discard
+
+`port/render/rd_zero_kill.c` (`rd_zero_kill.h`), the entry `vu_zk_pmfix_s_ps` (vu_prelit.hlsl,
+`vu_early_pmfix_s_ps`'s defines with `ICO_VU_ZERO_KILL`).
+
+**Why.** The account above: on the boat's two pictures 10.0 M and 10.9 M of the premultiplied
+sheets' fragments add a colour term of 0, yet each still stores its alpha. A discard of them gave
+the same bytes on the boat and 930 differing pixels on stage 41, where a premultiplied As draw of
+list 0 stores an alpha that is read later.
+
+**The rule.** Per pass a premultiplied entry draws, the discard entry is bound only where all of
+these hold (`rd_zk_rule`); elsewhere the pass keeps today's entry and the reason is counted:
+- The blend is Cs F + Cd (ONE, ONE, ADD) or Cd - Cs F (ONE, ONE, REVERSE_SUBTRACT), F = FIX or As.
+  The entry discards where its term `min(floor(Cs F / 128), 255)` is 0 in R, G and B; the
+  blender then computes Cd + 0 or Cd - 0, the destination byte itself (0 is exact in every
+  format, so no rounding enters, with or without COLCLAMP).
+- No PABE (its unblended arm writes Cs), no DATE, no FBA.
+- The Z write off and no stencil test or write: a discarded fragment writes no depth.
+- Dual-source blending (the entry is that build), no occlusion measurement armed.
+- The alpha it would store is unobservable: the pass's colour write mask leaves alpha out, or
+  the store plan's scan proves SCENE's alpha is written whole again before anything reads it.
+  The scan (`rd__zk_scan_*`) runs over every command after the pass with
+  `rd_alpha_drop.h`'s classifier: a blend that reads Ad, DATE's top bit, SCENE as a texture or a
+  post sprite's source, the fog, an action on SCENE the scan does not know, a pass window and the
+  replay's end (the present) before an overwrite all refuse. The crack fill is not one of its
+  commands: it chooses each texel by depth alone and moves alpha with the colour (its texel's own
+  or its end's), so an alpha that is dead before it is dead after it.
+
+The entry is `vu_early_pmfix_s_ps` with the discard. It takes the passes of
+`vu_np_pmfix_nd_ps` too: those are exact commands, so the s form's side-band discard keeps
+nothing back (the fallback `rd_vu_pm.c` already uses). Early fragment tests are sound because
+nothing writes depth or stencil. Only one fragment slot was free (the aura's float entry,
+retired above), so one entry serves both forms.
+
+**Proof.**
+- Host (`rd_zero_kill`, under 1 s): the shader's float test against `(Cs F) >> 7 == 0` over every
+  Cs and F (65 536 cases), the blend of a 0 term over every Cd, each condition of the rule on its
+  own, and 200 000 random command sequences classified by the scan's classifier and run through
+  a one-pixel model twice (the candidate's fragment drawn, then discarded). Where the rule took
+  the candidate (48 353 sequences) every byte read later is the same; 151 647 were refused. The
+  sabotage twin (`rd_zero_kill_sabotage`: the rule does not look at the alpha) takes 166 587, and
+  94 941 of those read different bytes: caught.
+- Device, at the start (`RD_CHECK_ZERO_KILL`): SCENE cleared, a ramp texture of 256 x 4 whose rows
+  give R, G or B the largest value in turn, twelve FIX values from 2 to 255 in the nd and s forms,
+  add and subtract, so each ramp crosses its FIX's boundary between a term of 0 and 1; before
+  them four passes whose alpha a Cs Ad + Cd draw reads, which must be refused; then cleanUpFB's
+  alpha sprite. The frame is drawn without, with and without the twin and every byte is
+  compared. On lavapipe: "passed: the same bytes on 3042x1440 texels, 2841917 drawn, 12 nd and
+  12 s passes by the twin over 12 FIX ramps, 4 refused for the read alpha".
+- Lavapipe, the phone's setting (`ICO_VK_FAKE_NO_DST=1`, `ICO_RD_AURA_PASTE=band`), the unit on
+  against `ICO_RD_ZERO_KILL=0`, the fragment counts from the trace layer's FS invocations (a
+  discarded fragment is not counted):
+
+| frame | passes by the twin | their fragments off | kept on | discarded | picture |
+|---|---|---|---|---|---|
+| worst-42-4436 | 26 (20 nd, 6 early s) | 26 315 072 | 16 322 494 | 9 992 578 | the same bytes |
+| at-42-4443 | 29 (23 nd, 6 early s) | 30 278 211 | 19 369 689 | 10 908 522 | the same bytes |
+
+**Rows.** The rc bench offers a pair where the self-test passed and the frame has a premultiplied
+FIX pass: "the premultiplied FIX passes' fragments of colour term 0 discarded where their alpha is
+never read (vu_zk_pmfix_s_ps): on" and "the premultiplied FIX passes' zero-term discard: off
+(vu_np_pmfix_nd_ps, vu_early_pmfix_s_ps)" (`RD_BENCH_S_ZKILL_ON`, `_OFF`, the effects family). Each
+counts the passes it turned or kept in `rowReplaced`. On lavapipe on worst-42-4436 both rows
+"replaced 31 draws by its own body", and the picture check compared 11 pictures with 0 differing.
+A discard saves only the blend and the write; the texel is still sampled and the term computed.
+Whether that gains on the Adreno 640 is the phone's to price.
+
+**Lines.** Once a run: `rd: zero kill: the premultiplied FIX passes' fragments whose colour term
+is 0 discarded by vu_zk_pmfix_s_ps where their alpha is never read: on (self-test passed: ...)`
+(or `held ...`, `off for the run, today's entries (self-test failed: N of WxH texels differ, the
+first at texel T (x X, y Y): ...)`), and `rd: zero kill: a premultiplied FIX pass drawn by
+vu_zk_pmfix_s_ps in place of vu_np_pmfix_nd_ps, frame F (command C; reported once)`. The 10 s
+line: `window: zero kill: N passes by vu_zk_pmfix_s_ps, kept: <reason> n, ...`. The tool's
+`stats: zero kill on|off (self-test ...): the last replay N passes by vu_zk_pmfix_s_ps, kept:
+...; refused commands: command C of list L: <reason>, ...; the run ...`.
+
+**Whole triangles on the CPU (examined, not built).** A triangle whose every reachable texel
+(its UV box widened by the bilinear neighbour, at the vertex colour's largest) gives a term of 0
+could be left out of the draw before rasterising. `rd_replay_tool --sheet-tris` prices it: the
+triangles whose bound `(Cs FIX + 64) >> 7` is 0 (a stricter test than a term of 0: Cs FIX < 64
+against < 128) cover 2.28 M fragments on worst-42-4436, 2.27 M on at-42-4443 and 1.84 M on
+worst-41-3023; those whose bound is at most 1 (which takes in every term-0 triangle) 2.35 M, 2.35 M
+and 1.91 M. It is over 1 M, so it is worth building, but those fragments are already among the
+ones the discard throws away; what it adds is their rasterisation and texel reads. It needs a
+per-mesh index list without those triangles, cached by mesh, texture contents, FIX and vertex
+colour bound, in the VU draw path. Whole sheets: none on the boat's two pictures (no sheet's
+per-draw bound is 0 or 1; 41 % to 74 % of the fog1 texels give a term of 0, never all).

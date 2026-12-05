@@ -685,7 +685,7 @@ int rd__zk_stats_text(char *out, size_t cap)
  *           of that FIX in each channel;
  *   list 7  cleanUpFB's first sprite: SCENE's alpha written whole.
  * Drawn without the twin, with it, without again; every byte of SCENE
- * compared.  Passed where the three agree, passes of both forms took the
+ * compared.  Passed where the three agree, passes took the
  * twin and the reader's passes were refused; "not run" where its frame did
  * not reach it. */
 #define ZK_ROUNDS 5
@@ -1055,7 +1055,8 @@ bool rd__zk_selftest(void)
                  differ, t->tw, t->th, first / 4u, first / 4u % t->tw, first / 4u / t->tw, x[0],
                  x[1], x[2], x[3], y[0], y[1], y[2], y[3], tn, ts, ra,
                  s_zk.env == 2 ? ", ICO_RD_ZERO_KILL=sabotage" : "");
-    } else if (drawn == 0u || tn == 0u || ts == 0u || (ra == 0u && s_zk.env != 2)) {
+    } else if (drawn == 0u || tn + ts == 0u || (ra == 0u && s_zk.env != 2)) {
+        /* (at the game's own size the s bands take another entry: the nd passes alone) */
         notRun = true;
         snprintf(words, sizeof(words),
                  "not run: its frame did not reach it (%zu texels drawn, %llu nd and %llu s passes "
