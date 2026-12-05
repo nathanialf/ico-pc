@@ -42,6 +42,7 @@ const char *rd_zk_reason_name(int why)
         [RD_ZK_UNPLANNED] = "not planned",
         [RD_ZK_UNMADE] = "not made yet",
         [RD_ZK_UNTESTED] = "untested",
+        [RD_ZK_NOTWIN] = "no twin of its entry",
     };
     return why >= 0 && why < RD_ZK_REASONS && k[why] ? k[why] : "?";
 }
@@ -209,6 +210,7 @@ static struct {
     bool valid;
     uint32_t scanReplay;
     RdZkProof proof;
+    uint8_t list[RD_ZK_MAX];
     char why[900];
     char faultWhy[320];
     int faultReady;
@@ -219,7 +221,7 @@ static struct {
     uint32_t rReplay;
     uint64_t rTaken, rKept[RD_ZK_REASONS];
     uint32_t refusedOrd[8];
-    uint8_t refusedWhy[8];
+    uint8_t refusedWhy[8], refusedList[8];
     uint32_t nRefused;
 } s_zk = {.env = -1, .force = -1, .test = -1};
 
@@ -381,7 +383,7 @@ void rd__zk_scan_begin(const RdFrame *f)
 }
 
 void rd__zk_scan_cmd(const RdFrame *f, const RdCmd *c, const RdStateBlock *st, bool state,
-                     uint32_t ord)
+                     uint32_t ord, int l)
 {
     if (s_zk.state == ZK_OFF) {
         return; /* nothing reads the verdicts */
@@ -409,7 +411,11 @@ void rd__zk_scan_cmd(const RdFrame *f, const RdCmd *c, const RdStateBlock *st, b
         rd_zk_proof_event(p, e, why);
     }
     if (candidate(c, st, T)) {
+        const uint32_t n0 = p->n;
         rd_zk_proof_open(p, ord);
+        if (p->n > n0) {
+            s_zk.list[n0] = (uint8_t)l; /* the stats name a refused command by its list */
+        }
     }
 }
 
@@ -437,6 +443,18 @@ static int alphaVerdict(void)
 }
 
 /* ----------------------------------------------------------------- the turn */
+
+/* the list of the candidate at ord (255: not one) */
+static uint8_t listOf(uint32_t ord)
+{
+    const RdZkProof *p = &s_zk.proof;
+    for (uint32_t i = 0; i < p->n; i++) {
+        if (p->ord[i] == ord) {
+            return s_zk.list[i];
+        }
+    }
+    return 255u;
+}
 
 static void lastReplay(void)
 {
@@ -470,6 +488,7 @@ static void count(int src, int why)
             }
             if (!seen && s_zk.nRefused < 8u) {
                 s_zk.refusedOrd[s_zk.nRefused] = g_rdStoreOrd;
+                s_zk.refusedList[s_zk.nRefused] = listOf(g_rdStoreOrd);
                 s_zk.refusedWhy[s_zk.nRefused++] = (uint8_t)why;
             }
         }
@@ -518,8 +537,8 @@ static int verdictOf(const RdPipeKeyInt *key, const IcoDrawCB *cb)
 
 void rd__zk_pass(RdPipeKeyInt *key, RhiPipeline *pipe, const IcoDrawCB *cb, int e, bool vpmSelf)
 {
-    if (vpmSelf || (e != ZK_E_ND && e != ZK_E_S) || key->dst != RHI_DST_READ_NONE) {
-        return; /* not a pass of these entries */
+    if (vpmSelf || e < 0 || e >= RD_VPM_NP || key->dst != RHI_DST_READ_NONE) {
+        return; /* not a pass of vu_np_ps's premultiplied entries */
     }
     const bool rowOff = !s_zk.holding && s_zk.state == ZK_ON && s_zk.force == 0;
     if (!taking() && !rowOff) {
@@ -527,8 +546,10 @@ void rd__zk_pass(RdPipeKeyInt *key, RhiPipeline *pipe, const IcoDrawCB *cb, int 
     }
     const int src = e == ZK_E_S ? 1 : 0;
     const int v = verdictOf(key, cb);
-    if (v != RD_ZK_TAKE) {
-        count(src, v);
+    if (v != RD_ZK_TAKE || (e != ZK_E_ND && e != ZK_E_S)) {
+        /* refused, or the rule holds for an entry with no twin (the As forms: counted, so
+           the stats name the passes the rule refuses on every entry) */
+        count(src, v != RD_ZK_TAKE ? v : RD_ZK_NOTWIN);
         return;
     }
     if (rowOff) {
@@ -624,14 +645,15 @@ void rd__zk_line(void)
 
 int rd__zk_stats_text(char *out, size_t cap)
 {
-    char kt[600], rk[600], rf[300];
+    char kt[600], rk[600], rf[480];
     keptText(s_zk.kept, kt, sizeof(kt));
     keptText(s_zk.rKept, rk, sizeof(rk));
     int at = 0;
     rf[0] = '\0';
     for (uint32_t i = 0; i < s_zk.nRefused && at >= 0 && (size_t)at < sizeof(rf); i++) {
-        at += snprintf(rf + at, sizeof(rf) - (size_t)at, "%s%u %s", i ? ", " : "",
-                       s_zk.refusedOrd[i], rd_zk_reason_name(s_zk.refusedWhy[i]));
+        at += snprintf(rf + at, sizeof(rf) - (size_t)at, "%scommand %u of list %u: %s",
+                       i ? ", " : "", s_zk.refusedOrd[i], s_zk.refusedList[i],
+                       rd_zk_reason_name(s_zk.refusedWhy[i]));
     }
     return snprintf(out, cap,
                     "zero kill %s (self-test %s): the last replay %llu passes by " RD_ZK_ENTRY_NAME

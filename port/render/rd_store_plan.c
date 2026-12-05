@@ -551,7 +551,7 @@ void rd__store_plan_scan(const RdFrame *f, int keep)
             rd__zc_scan_cmd(f, c, &st, state, ord,
                             l); /* the same rule, lists 4-6's (rd_zero_cut.c) */
             rd__sadd_scan_cmd(f, c, &st, state, ord, l); /* the same rule (rd_sheet_add.c) */
-            rd__zk_scan_cmd(f, c, &st, state, ord);      /* the same rule (rd_zero_kill.c) */
+            rd__zk_scan_cmd(f, c, &st, state, ord, l);   /* the same rule (rd_zero_kill.c) */
             if (dateCut) {
                 rd__date_cut_scan_cmd(c, &st, state, ord);
             }

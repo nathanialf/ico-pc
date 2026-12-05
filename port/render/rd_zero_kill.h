@@ -101,6 +101,8 @@ enum {
     RD_ZK_UNPLANNED,     /* the scan did not name the command */
     RD_ZK_UNMADE,        /* its pipeline not made yet (asked for in the background) */
     RD_ZK_UNTESTED,      /* the self-test has not passed */
+    RD_ZK_NOTWIN,        /* the rule holds, but its entry has no twin (the As forms, the levels,
+                            the a and b forms): counted, never turned */
     RD_ZK_REASONS
 };
 
@@ -159,7 +161,7 @@ void rd__zk_shutdown(void);
 /* the store plan's scan (rd_store_plan.c, after rd__zc_scan_cmd) */
 void rd__zk_scan_begin(const RdFrame *f);
 void rd__zk_scan_cmd(const RdFrame *f, const RdCmd *c, const RdStateBlock *st, bool state,
-                     uint32_t ord);
+                     uint32_t ord, int l);
 void rd__zk_scan_end(void);
 /* rd_vu_pm.c rd__vpm_pass, after the early twins': a pass of entry e
    (rd_vu_pm.h) on key/pipe under the DrawCB's mode taken to the twin where
