@@ -713,14 +713,6 @@ compiled vertex shader to them:
   storage buffer or a stream is read one element at a time, and the pixel shaders with a local
   array indexed at run time (`font.hlsl`, font_sheet_ps; `yuv.hlsl`) build on those drivers and are
   allowed.
-- **One named extension: a mask read (`VS_MASK_READ`).** A vertex shader named in that table may
-  also declare a texture (`OpTypeImage`) and read it with at most the table's count of integer
-  loads (`Texture2D.Load`, `OpImageFetch`), every texture it declares in descriptor set 2, no other
-  image opcode (no size query, no sampling) and still no loop: the loads are straight-line, a fixed
-  count. Its one user is `shadow_cells_vs` (four loads of a shadow level's mask a cell; the
-  composites over a mask of cells, [RENDER_PERF_3.md](RENDER_PERF_3.md)). The loop rule is
-  unchanged: the cells' earlier vertex shader, which looped over the level's texels, failed this
-  gate. The extension is a gate change for the owner to rule on; no device has run it.
 
 **How the code is written** (`port/shaders/vu_common.hlsli`, header comment). Boolean logic is
 scalar comparisons joined with `&&`, `||` and `!`, which DXC makes branches; a choice is an `if` or

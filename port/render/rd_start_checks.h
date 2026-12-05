@@ -155,8 +155,6 @@ typedef enum RdCheckId {
                                 (rd_volume_bounds.c): the count on SCENE, its own frame */
     RD_CHECK_VOLUME_PAIRS,   /* the shadow volumes' shared side quads left out
                                 (rd_volume_pairs.c): the count on SCENE, its own frame */
-    RD_CHECK_SHADOW_CELLS,   /* the shadow composites over their live cells (rd_shadow_cells.c):
-                                the composites' entries' checks before it, on SCENE */
     RD_CHECK_GLOW_CLEANUP,   /* the glow's clean-up skipped in a lamps picture
                                 (rd_glow_cleanup.c): the paste's inside entries' checks before
                                 it, its own textures */

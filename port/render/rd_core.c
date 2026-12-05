@@ -63,7 +63,6 @@
 #include "rd_depth_alone.h"   /* the depth copied without its stencil */
 #include "rd_floor.h"         /* rd__depth_copy_floor_skip */
 #include "rd_sheet_half.h"    /* the sheets' reserved slot */
-#include "rd_shadow_cells.h"  /* rd__shadow_cells_shutdown: its masks */
 #include "texpack.h"
 
 RdContext g_rd;
@@ -2068,8 +2067,6 @@ void rd_shutdown(void)
         rd__hold_shutdown();        /* the paused scene's copy and readbacks (rd_hold.c) */
         rd__shadow_tile_shutdown(); /* the shadow tiles' masks (rd_shadow_tile.c) */
         rd__vu_skin_shutdown();     /* the skin check's probes (rd_vu_skin_check.c) */
-        /* the shadow cells' masks (rd_shadow_cells.c) */
-        rd__shadow_cells_shutdown();
         rd__gpu_shutdown();
     }
     rd__pipeline_cache_clear();

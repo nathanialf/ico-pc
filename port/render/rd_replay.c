@@ -123,7 +123,6 @@
 #include "rd_sheet_half.h"
 #include "rd_f2b.h" /* list 0 front to back */
 #include "rd_cost_rows.h"
-#include "rd_shadow_cells.h"
 
 /* the snapshots taken, copies and swaps alike (rd__blur_snapshot_count) */
 static uint64_t s_blurSnapCount;
@@ -141,8 +140,7 @@ static const char *const s_vsNames[RD_VS_COUNT] = {
     "vu_main_vs", "vu_particle_main_vs", "vu_tri_rule_pre_vs", "vu_tri_tick_pre_vs",
     "vu_tri_planes_pre_vs", "vu_particle_pre_vs", "vu_tri_rule_zero_pre_vs", "plain_corner_vs",
     "vu_native_prelit_vs", "vu_native_prelit_marks_vs", "vu_native_lit_vs",
-    "vu_native_lit_marks_vs", "vu_native_skin_vs", "vu_native_grid_vs", "snap_tile_quad_vs",
-    "shadow_cells_vs"};
+    "vu_native_lit_marks_vs", "vu_native_skin_vs", "vu_native_grid_vs", "snap_tile_quad_vs"};
 
 const char *rd__vs_name(uint8_t vs)
 {
@@ -315,8 +313,8 @@ bool rd__gpu_init(void *sdlWindow)
     }
     static const RhiBindSlot s0[1] = {{0, RHI_BIND_UNIFORM_BUFFER_DYNAMIC, VS | FS | CS}};
     static const RhiBindSlot s1[1] = {{1, RHI_BIND_UNIFORM_BUFFER_DYNAMIC, VS | FS}};
-    /* t2: sprite_ps's DATE snapshot; t1 in VS too: the cells' twins read it */
-    static const RhiBindSlot s2[3] = {{1, RHI_BIND_SAMPLED_TEXTURE, VS | FS},
+    /* t2: sprite_ps's DATE snapshot */
+    static const RhiBindSlot s2[3] = {{1, RHI_BIND_SAMPLED_TEXTURE, FS},
                                       {1, RHI_BIND_SAMPLER, FS},
                                       {2, RHI_BIND_SAMPLED_TEXTURE, FS}};
     static const RhiBindSlot s3[2] = {{1, RHI_BIND_SAMPLED_TEXTURE, FS},
@@ -326,13 +324,12 @@ bool rd__gpu_init(void *sdlWindow)
     g_rd.layoutTex = makeLayout(s2, 3, "rd tex");
     g_rd.layoutInt = makeLayout(s3, 2, "rd int");
     /* t1, s1 and two more textures (rhi.h: group 2 holds t1..t4, s1..s4 on
-     * every backend): the softening in the reduction (rd_soft_fold.c), t3
-     * in VS the shadow cells' mask (rd_shadow_cells.c); a backend that
-     * refuses it leaves that alone off, not the renderer */
+     * every backend): the softening in the reduction (rd_soft_fold.c); a
+     * backend that refuses it leaves that alone off, not the renderer */
     static const RhiBindSlot s5[4] = {{1, RHI_BIND_SAMPLED_TEXTURE, FS},
                                       {1, RHI_BIND_SAMPLER, FS},
                                       {2, RHI_BIND_SAMPLED_TEXTURE, FS},
-                                      {3, RHI_BIND_SAMPLED_TEXTURE, VS | FS}};
+                                      {3, RHI_BIND_SAMPLED_TEXTURE, FS}};
     g_rd.layoutTex3 = makeLayout(s5, 4, "rd tex3");
     /* the VU programs' group 1 (vu_common.hlsli): the stream, DrawCB,
      * VuCB, VuBoneCB, the vertex pre-pass's record (vu_rec_buf) and the
@@ -3406,9 +3403,6 @@ void rd__set_screen_merge(bool on)
  * scissored to it (rd_shadow_rects.c: disjoint, each pixel drawn once) */
 static void runDraws(const ScreenRun *q)
 {
-    if (rd__shadow_cells_run(q, s_runVx)) {
-        return; /* over its live cells (rd_shadow_cells.c) */
-    }
     if (!q->nRects) {
         drawCmd(s_cl, q->count, 0, 1);
         return;
