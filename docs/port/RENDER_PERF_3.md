@@ -221,7 +221,8 @@ Per fragment, from the entries:
 ### What was built
 
 The fog's twin (`fog_float_ps`, below) has since been retired: on the Pixel 4 XL its bench row
-pair priced no gain, and its fragment slot was freed. Its rows, its switch
+pair priced no gain, and its fragment slot went to the rc bench's price of a sheet fold
+(`adreno_fold_ps`, "The boat's stacked sheets, priced" below). Its rows, its switch
 `ICO_RD_FLOAT_FOG`, its self-test arm and its host checks went with it; the composite's twin stays.
 What follows describes both as they were built.
 
@@ -1168,3 +1169,97 @@ discard (blend and write saved, no gain) narrows but does not settle: the phone 
 
 **Not built.** The GPU fold (its entry, its plan, its self-test against the layers drawn one by
 one, its bench rows) is not in the tree; the account, the model and its tests are.
+Its price is measured first: "The boat's stacked sheets, priced" below.
+
+## The boat's stacked sheets, priced
+
+**Why.** A GPU fold of the boat's 21 `fog1` sheets ("The boat's stacked sheets, accounted for a
+fold" above) cuts the fragments from 26 to 27 M to 4.4 M a picture but makes each fragment do up
+to 21 texture reads and a depth read. On the Pixel 4 XL per-fragment arithmetic and discards
+priced as free and vertex-stage reads as ruinous; nothing measured says what 21 reads a pixel
+cost there. Building the fold is large, so its cost is bracketed on the phone first by rows that
+change the picture (priced, never a default).
+
+**The rows** (`rd_sheet_price.c`, `rd_sheet_price.h`; the adreno family of the rc bench, run only
+where the host's ROWS names them: `bench-run ROWS=sheet_fold`, or `ICO_RD_BENCH_ROWS=sheet_fold`
+on `rd_replay_tool --bench`). Each acts on the frame's longest run of stacked additive sheets,
+found by rule from the frame's state walk: consecutive list 4-6 MESH draws on SCENE drawn as Cs
+FIX + Cd (ABE, no PABE, no DATE, no PRIM.AA1, COLCLAMP, textured) of one list, one texture and
+one texture function, with only state commands between them, at least 4 of them. On
+worst-42-4436 that is 5:212..432, the 21 `fog1` sheets. Each row counts in `rowReplaced` the
+run's members it replaced or changed (20 on worst-42-4436: one member is left out before the row's hook by a rule ahead of it in the
+VU draw, the zero cut's or the additive sheets'; which one was not pinned).
+
+| row | what it draws in the run's place | prices |
+|---|---|---|
+| "sheet fold: the run of stacked sheets not drawn" | nothing | all the run costs: the upper bound of any gain |
+| "... one full-target draw of 1 bilinear tap" | one draw over SCENE through `adreno_fold_ps`, N = 1 | a full-target draw's own cost in that place |
+| "... 6 / 12 / 21 bilinear taps summed" | the same, N = 6, 12, 21 | the cost a tap a pixel |
+| "... one draw of 6 / 21 taps, SCENE's depth and 6 / 21 compares" | N = 6, 21 plus one load of SCENE's depth and N compares | the depth read and the per-layer tests |
+| "sheet fold: the run drawn with a 1 x 1 texture" | the 21 draws as today, their texture the renderer's 1x1 dummy | the texture read's share of today's cost |
+| "sheet fold: the run drawn with its blend off" | the 21 draws as today with ABE off | the blend's share (the draws take the unblended entries' keys) |
+
+The fold's draw (`adreno_fold_ps` in `adreno_probe.hlsl`, the slot `fog_float_ps` freed) is
+made at the run's first member, in the pass that member draws in, SCENE's depth attached with
+the test ALWAYS and no write, blended ONE / ONE. Per layer it takes one bilinear tap of the
+run's texture at its own affine map of the pixel (computed in the fragment stage, the texture spanning about
+the whole target once, as the run's first sheet does), the term min(floor(T C / 128), 255) then
+floor(term FIX / 128) as the premultiplied entries floor it, and sums them, clamped once; the
+depth rows read SCENE's depth once and select each layer's term by Z_i >= D, every tap still
+made. The loop is over a run-time count, as a fold over a layer list would be. No vertex-stage
+read.
+
+**The depth.** The depth rows sample SCENE's depth inside its pass, which the fog's read-only
+depth pass (`rd_fog_ro.c`) allows: there the depth is bound read-only and may be sampled. On
+worst-42-4436 the boat's list 5 runs inside that pass (the fog's "here" form at command 18:
+nothing between the fog and the run ends it). On the phone the same build's start says "fog in
+place: on (self-test passed ...)", but its "here" line is said once a run and on the phone's
+rc logs it was said before the boat's picture was benched, so the phone's logs do not show the
+boat's list 5 in that pass; the row's own line does (`in the fog's read-only depth pass`, or
+`no draw: the pass at command 5:212 is not the fog's read-only depth pass`, with the run still
+left out, so that row then reads as the knock-out).
+
+**Lavapipe** (worst-42-4436, PIXELCOST's phone-matched setting with `ICO_VK_FAKE_NO_DST=1` and
+`ICO_RD_AURA_PASTE=band`, `--bench 1`): 10 of 10 variants ran, each row's line said what it drew
+("adreno_fold_ps with 21 taps, SCENE's depth and the compares drawn over SCENE 3042x1440 in place
+of the run 5:212..432 (21 sheets, texture the run's 64x64), in the fog's read-only depth pass"),
+each counted 20 draws replaced, the picture after the bench the same bytes as before it.
+Lavapipe's times are not the phone's and are not quoted.
+
+**What the phone's numbers will mean** (B the baseline, K the knock-out, F_N and Z_N the fold
+rows, T and A the 1x1 texture and blend-off rows; each a GPU time from the same run):
+- B - K is what the run costs today and bounds every gain; a fold saves B - K less its own cost.
+- F_1 - K is one full-target draw's fixed cost in that pass; (F_21 - F_1) / 20 the cost a tap a
+  pixel; Z_N - F_N the depth read and N compares.
+- The fold the boat needs is the depth form: a layer passes only where its Z is at least the
+  stored depth, and 1.74 M of the pixels have layers on both sides. Over the whole target with
+  every layer in the loop that is 21 layers a pixel: Z_21. The probe does less than the real
+  fold (no edge tests or per-triangle UV and colour planes, one affine map a layer) and more
+  (every tap made where the real one could skip a failing layer's read), so Z_21 is its price
+  within that difference, not a bound either way.
+- With a per-tile layer list: the CPU knows each layer's triangles, so for each tile of the
+  target (say 64x64 SCENE texels, 48 x 23 tiles) it can make a mask of the layers whose
+  triangles touch the tile, passed as a small R32_UINT texture (or a buffer) read once per
+  fragment; the loop then walks the set bits, the same count for every pixel of a tile (no
+  divergence within a tile). Its extra cost is one integer load a fragment from a table of about
+  a thousand texels (cached) and a bit walk; its layer count is the tile's, at least the pixels'
+  rasterised count, which on worst-42-4436 averages 7.0 (30.71 M over 4.38 M; 5.97 passing). So
+  its price lies near Z_6 to Z_12 plus that load, not Z_21.
+- T and A split today's B - K: if B - T is most of B - K the texture reads carry the run, and a
+  fold that makes as many reads (or more: 21 at every pixel against about 6 to 7 today) cannot
+  gain; if neither T nor A moves much, the cost is the fragments themselves (launch, raster,
+  depth test), which is what a fold removes.
+
+**The decision rule** (no time predicted; "clearly below" means outside the baseline's quartiles
+with every round the same sign, as the bench line reports it):
+1. If K is not clearly below B, the run costs nothing measurable: no fold.
+2. If Z_21 is clearly below B, the whole-target fold pays; build it as designed above (the
+   per-triangle form, its self-test within 2 levels).
+3. Else if Z_6 is clearly below B (and Z_12 at most near B), only the per-tile fold can pay:
+   build that form, its layer mask from the CPU's triangle boxes, and price it on its own row
+   before anything else.
+4. Else (Z_6 at or above B) a fold of this kind does not pay on this GPU; the remaining cost is
+   in the layers' own reads or the target's pass, which T, A and K - F_1 say.
+
+Tests: `rd_sheet_price` (the run finder on synthetic streams and the rows' words). The rows are
+priced, so no picture is compared; the lavapipe run above is by hand.

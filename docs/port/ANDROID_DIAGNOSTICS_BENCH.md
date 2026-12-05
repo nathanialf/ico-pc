@@ -695,6 +695,14 @@ inside the open pass, the walk's target not SCENE with its depth). The motion bl
 draws: its source read four times (the source 3040x1440, FIX 36)`, and its inside alone `the
 motion blur's inside drawn alone, 4 edge rects beside it left out (their texels not written)`.
 
+The sheet fold's rows (`port/render/rd_sheet_price.c`) are in the same family and run the same
+way (ROWS `sheet_fold`): on the frame's longest run of stacked additive sheets (the boat's 21 fog
+sheets) the run not drawn, the run by one full-target draw of 1, 6, 12 or 21 bilinear taps summed
+(`adreno_fold_ps`), of 6 or 21 taps with a read of SCENE's depth and a compare a layer, the run
+drawn with a 1 x 1 texture, and with its blend off; all priced. Lines: `rd: sheet price: <row>:
+<what> (the rc bench's row; replay R; reported once a frame)`. What they decide:
+[RENDER_PERF_3.md](RENDER_PERF_3.md#the-boats-stacked-sheets-priced).
+
 Test: `rd_adreno_ab` ([TESTING_PROGRAMS_2.md](TESTING_PROGRAMS_2.md#portrendertest)).
 ## The reduction's per-pixel work
 

@@ -2212,6 +2212,12 @@ default, is tested by `vu1`, `rd_native` (`checkStripCamera`), `rd_region_stats`
   (the same bytes, the self-test passed, passes by the twin) and against `sabotage` (the
   self-test failed, no pass by the twin)
   ([RENDER_PERF_3.md](RENDER_PERF_3.md#the-zero-term-discard)). No device: SKIP.
+- `rd_sheet_price_test.c` (`rd_sheet_price`, CPU): the rc bench's sheet fold rows' run finder on
+  synthetic command streams: the boat's shape (a list 5 run of 21 members with a state command
+  between each pair, a shorter run of another texture before it) found at its indices; runs split
+  by another action, a texture change and a list change, the longest taken; each condition of
+  the member's rule broken alone refuses it; fewer than 4 members no run; the rows' names, taps
+  and depth words ([RENDER_PERF_3.md](RENDER_PERF_3.md#the-boats-stacked-sheets-priced)).
 - `rd_sheet_fold_test.c` (`rd_sheet_fold`, `rd_sheet_fold_sabotage`, CPU): the arithmetic of
   stacked additive sheets folded into one draw (`rd_sheet_fold.h`). The per-layer term
   `min(floor(Cs FIX / 128), 255)` against the GS's product over every Cs and FIX, then 200 000
