@@ -2086,6 +2086,23 @@ default, is tested by `vu1`, `rd_native` (`checkStripCamera`), `rd_region_stats`
   at least one count and one composite over rectangles over the list; `_sabotage`: refused, none
   over rectangles, the same bytes
   ([WORK_BUFFERS.md](WORK_BUFFERS.md#the-shadows-over-the-volumes-rectangles)). No device: SKIP.
+- `rd_shadow_cells_test.c` (`rd_shadow_cells`, CPU): `ICO_RD_SHADOW_CELLS`'s words; the cells'
+  edges over 20000 random areas and grids (each cell's last edge the next one's first, the ends the
+  area's, the widths summing to it: no gap, no overlap); the collapse arithmetic
+  (`rd_shadow_cells_live`, the vertex shader's in C) over 1200 random levels and sprites: every
+  bilinear tap of every sampled pixel of a collapsed cell, its UV moved by up to half a texel each
+  way, reads a texel of alpha 0. `rd_shadow_cells_selftest` (`frames`, `ICO_RD_SHADOW_CELLS=1`,
+  `ICO_RD_DATE_PATH=snapshot`, a 640x448 scene at 2x, 16:9, Full pixel): the start-up self-test
+  passed (exact, or within 1 level with no pixel changed outside the live cells) and its cover
+  counted the collapsed cells, the unit on, no validation error; `rd_shadow_cells_sabotage`
+  (`ICO_RD_SHADOW_CELLS=sabotage`): the self-test refused, the unit off.
+  `rd_shadow_cells_ab.cmake` (`rd_shadow_cells_ab`, `rd_shadow_cells_ab_sabotage`): the fixtures of
+  `lists/shadow_rects.txt` at the Pixel 4 XL's setting with DATE by the snapshot,
+  `ICO_RD_SHADOW_CELLS=0` and `1`: the self-test passed, every PNG within 1 level
+  (`png_level_diff.py`), the same passes, at least one composite over cells over the list;
+  `_sabotage`: refused, none over cells, the same bytes
+  ([RENDER_PERF_2.md](RENDER_PERF_2.md#the-shadow-composites-over-their-live-cells)). No device:
+  SKIP.
 - `rd_tail_depth_test.c` (`rd_tail_depth`, CPU): the dead point (the last kept touch, an unknown
   command, list 10's first ordinal), the writes-off key and every field that refuses it, the
   depth-off state and scale rules, `ICO_RD_TAIL_DEPTH`'s words, a replay's verdict without a device

@@ -2478,3 +2478,74 @@ rd: crack fill at the end: N of M replays with a fill took it in the present fol
 ```
 
 Tests: `rd_crack_end_ab` and `rd_crack_end_sabotage` (TESTING_PROGRAMS_RENDER_2.md). The A/B replays the present fold's fixtures today's way, with the fill at the end and with no fill. `tools/crack_end_ab.py` counts the pixels today's fill changed that the fill at the end left unfilled, which must be 0. It also reports the pixels more than 2 levels from today's picture with their box and a 4 x 4 grid of where they fall.
+
+## The shadow composites over their live cells
+
+On DATE's snapshot path a shadow's three composites into SCENE are sprites over the volumes'
+rectangles, and on the Pixel 4 XL they cost 4.9 to 5.7 GPU ms a frame in the halls and stage 40
+frames measured, a cost that follows the fragments drawn (9.3 to 13.1 million), of which 81 to 97 %
+fail the composite's alpha test (the level's taps read alpha 0 there). Here each rectangle's draw of
+a composite is one instanced draw of a grid of cells, 32x16 over the rectangle
+(port/render/rd_shadow_cells.c, port/shaders/shadow_cells.hlsl `shadow_cells_vs`, no vertex
+buffer, one instance a cell). A cell's corners are the sprite's own vertex at those GS places: the
+position and depth as the sprite's vertex shader takes them, its one colour, the UV the sprite's
+corners' UV taken in proportion to the place. The vertex shader reads the level itself (no mask:
+the level is already bound for the composite's fragment entry): a cell's window is the bilinear
+taps of the UVs at its edges, one texel wider each side, clamped; where no texel of the window has
+alpha above 0 the cell's six corners are put at one point and nothing of it is rasterised. A window
+wider than 48 texels on an axis is taken live unread. The fragment entry, blend, DATE read and the
+rectangle's scissor are the composite's own; there is no scissor per cell and no stencil.
+
+A collapsed cell writes the same nothing as today: every tap of every pixel reads alpha 0, the
+filtered alpha is 0, As is 0 after MODULATE, the composite's GREATER 0 test discards and AFAIL KEEP
+writes nothing. The map from place to UV is affine, so every pixel centre of a cell lies between
+its edges' UVs; the margin of one texel covers the interpolation's rounding (the CPU test moves each
+UV by up to half a texel). The cells share their edges (integer edges in GS units, the same
+function for both sides of an edge), so no pixel is drawn twice or missed.
+
+Not exact by construction. A live cell's UV is interpolated from the cell's corners, not from the
+sprite's, and both hardware rasterisers and lavapipe round an interpolated value per triangle, so a
+bilinear tap's weight can round otherwise than today's on some pixels. It is therefore a reversible
+item under the owner's rule for switchable items (on in release candidates, off in a release,
+priced on the phone and listed for his ruling), not an exact cut. The start-up self-test on the
+device draws the shadow tiles' synthetic frame three ways: today's draw, over the cells, and over
+the cells by a constant colour (`reduce_row_const_ps`, no blend, depth or DATE, nothing drawn after
+them), SCENE read back after each. The constant colour's pixels are the GPU's own live cells, so a
+cell with no covered pixel centre is a collapsed one, counted on the CPU. The verdict on SCENE's
+bytes: equal, exact on this device; no byte more than 1 level apart and no pixel that today's draw
+changed outside the live cells (a collapsed cell's), on in a release candidate with the counts
+logged; otherwise off for the run, the first differing pixel logged. It is also not run (off) where
+no composite was drawn over its cells, the cover could not be drawn, or no cell collapsed or none
+lived. The sabotage twin tests each cell half the grid away, so live cells collapse and the
+self-test must refuse.
+
+Where it is taken: a boxed composite on the snapshot path that the snap tiles do not take, its run
+one sprite of six vertices (an axis-aligned box with a UV per corner, one Z and colour) in one
+pass, the composites' straight-line case (DATE GREATER), both axes clamped, single-sampled, with
+dual-source blending, the twin's module and pipeline made. The twins of the composites' keys are in
+the start-up set where it is asked. Everything else is drawn as before, each reason logged once.
+
+How it is switched: on in release candidates (`RD_SHADOW_CELLS_DEFAULT`, `ICO_RC_TOOLS`) behind the
+self-test, off in a release until the owner rules, off after a lost start (the loss ladder); no
+config key; `ICO_RD_SHADOW_CELLS=0|1|sabotage` for tests. The rc bench prices it in the shadows
+family ([ANDROID_DIAGNOSTICS_BENCH.md](ANDROID_DIAGNOSTICS_BENCH.md#the-shadow-composites-over-their-live-cells)):
+on past the self-test, off, and on at a 16x8 grid, each counting the composites it turned so a row
+that changed nothing is flagged.
+
+The lines:
+
+```
+shadow cells: asked, held until its start-up self-test passes (...): each shadow composite's rectangle drawn as a grid of 32x16 cells, ...; on where its self-test finds SCENE's bytes within 1 level and no pixel changed outside the live cells   (once, at start)
+shadow cells: on (self-test passed, exact on this device: SCENE the same bytes over N texels, C composites over M cells, K of them collapsed (the cover's count))
+shadow cells: on (self-test passed, not exact (on in a release candidate): D bytes differ over N texels, the largest by 1 level, the first pixel X Y; none outside the live cells; ...)
+shadow cells: off for the run (self-test failed: D bytes differ, the largest by L levels (more than 1), the first pixel X Y)
+shadow cells: C composites over their cells (R draws, M cells issued: cells issued, not collapsed, the vertex shader's verdict is not read back here; the start-up self-test counts the collapsed ones), K drawn as before   (10 s)
+<dump>: stats: shadow cells on: C composites over cells (R draws, M cells), K as before (off a, test b, form c, pipe d)   (rd_replay_tool --stats)
+```
+
+Tests: `rd_shadow_cells`, `rd_shadow_cells_selftest`, `rd_shadow_cells_sabotage`,
+`rd_shadow_cells_ab` and `rd_shadow_cells_ab_sabotage`
+([TESTING_PROGRAMS_RENDER.md](TESTING_PROGRAMS_RENDER.md)). The A/B replays the
+shadow rectangles' fixtures at the Pixel 4 XL's setting with the cells off and on and holds every
+target within 1 level. Measured counts: none yet (no build dir has these sources; nothing has run on
+the phone or lavapipe).
