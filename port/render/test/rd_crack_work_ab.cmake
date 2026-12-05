@@ -96,8 +96,22 @@ set(args_desk3x --enhanced --resolution 3x --aspect 1.3333 --present 1920x1440)
 set(env_desk3x "")
 set(args_gl ${args_phone})
 set(env_gl "")
+# -DSETTINGS (Vulkan; default "phone desk21 desk3x"): the settings this run replays, so the
+# suite runs phone over the list in rd_crack_work_ab and desk21 and desk3x on the first fixture
+# in rd_crack_work_ab_desk (each under two minutes on lavapipe, the merge check's budget); a run
+# without phone holds its own pairs byte for byte and the swap or the early leave at work on
+# the first fixture (the reach of 3, the gathers and every fixture at phone are phone's)
+string(REPLACE " " ";" SETTINGS "${SETTINGS}") # -DSETTINGS: names split by spaces
+set(phoneRun TRUE)
 if("${BACKEND}" STREQUAL "opengl")
   set(settings gl)
+elseif(SETTINGS)
+  set(settings ${SETTINGS})
+  list(FIND settings phone atPhone)
+  if(atPhone EQUAL -1)
+    set(phoneRun FALSE)
+    list(GET dumps 0 dumps)
+  endif()
 else()
   set(settings phone desk21 desk3x)
 endif()
@@ -329,7 +343,7 @@ foreach(dump IN LISTS dumps)
   endforeach()
 endforeach()
 foreach(dump IN LISTS dumps)
-  if(NOT required_${dump})
+  if(NOT required_${dump} AND phoneRun)
     message(SEND_ERROR "${name_${dump}}: never replayed at the phone's setting (OpenGL: its one "
                        "setting): a fixture this test cannot measure is no test")
     math(EXPR failures "${failures} + 1")
@@ -343,7 +357,11 @@ math(EXPR failures "${failures} + ${RDFX_FAILURES}")
 if(failures GREATER 0)
   message(FATAL_ERROR "rd_crack_work_ab: ${failures} failures over ${ndumps} fixtures")
 endif()
-if(compared EQUAL 0 OR swapTotal EQUAL 0 OR tapTotal EQUAL 0 OR tap3Total EQUAL 0 OR
+if(NOT phoneRun)
+  if(compared EQUAL 0)
+    message(FATAL_ERROR "rd_crack_work_ab (${settings}): no target compared")
+  endif()
+elseif(compared EQUAL 0 OR swapTotal EQUAL 0 OR tapTotal EQUAL 0 OR tap3Total EQUAL 0 OR
    gatherTotal EQUAL 0)
   message(FATAL_ERROR "rd_crack_work_ab: ${compared} targets compared, ${swapTotal} snapshots "
                       "swapped, ${tapTotal} early-leave draws (${tap3Total} at a reach of 3, "
