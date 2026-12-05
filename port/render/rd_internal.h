@@ -1522,6 +1522,7 @@ typedef enum RdVsId {
      * instance a mask texel (rd_snap_tile.h): made only by its self-test */
     RD_VS_SNAP_TILE_QUAD,
     RD_VS_SHADOW_CELLS, /* shadow_cells_vs (rd_shadow_cells.h) */
+    RD_VS_GLOW_CELLS,   /* glow_cells_vs (rd_glow_cells.h) */
     RD_VS_COUNT
 } RdVsId;
 
