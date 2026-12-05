@@ -66,6 +66,21 @@
  *                (fx-adreno, fx-163-blended; the twelfth in fx-123-blended)
  *                and every draw of lists 1 and 2 is one (priced: the depth,
  *                and so what later draws test against, changes)
+ *   what LRZ holds where the rejection rows draw (each RD_REJ_LAYERS
+ *   full-target layers at depth 0.0 under GREATER, Z and colour writes off:
+ *   every fragment fails, nothing can be written; docs/port/RENDER_PERF_3.md
+ *   "LRZ in list 0's pass"):
+ *     REJ_END    the layers at list 2's end in SCENE's open pass (LRZ as
+ *                lists 0 to 2 left it; exact)
+ *     REJ_OFF    the LRZ-ending empty draw, then the layers there: the
+ *                layers' rejection by the depth test alone (exact)
+ *     REJ_BZ     the layers just before lists 0-2's first draw whose state
+ *                is blended with Z write (the draw after which, by turnip's
+ *                and Qualcomm's rules, LRZ is no longer written; exact)
+ *     REJ_NOZ    BLEND_NOZ, then the layers at list 2's end (priced)
+ *   so REJ_OFF less LRZ_L3 is the layers' price without LRZ, REJ_END less
+ *   the baseline with LRZ as the pass left it, and REJ_BZ against REJ_END
+ *   whether LRZ grew after the first blended draw with Z write
  *   the motion blur's own pass (MB_*; all priced: the picture changes).  On
  *   the Pixel the motion blur's draw costs 3.5 to 4.5 ms (its "draw not
  *   drawn, its swap kept" row: one pass less, colour DONT_CARE and a store
@@ -155,6 +170,10 @@ enum {
     RD_ADR_MB_NOLERP,
     RD_ADR_MB_FULL_DD,
     RD_ADR_MB_NO_EDGE,
+    RD_ADR_REJ_END,
+    RD_ADR_REJ_OFF,
+    RD_ADR_REJ_BZ,
+    RD_ADR_REJ_NOZ,
     RD_ADR_ROWS
 };
 

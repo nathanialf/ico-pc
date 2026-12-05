@@ -10,6 +10,9 @@
 #             load, a bilinear tap, blended; the point load unblended and with SCENE's depth) and
 #             in SCENE's open pass at lists 4 to 7's starts (drawn where one is open)
 #   MBPROBES  the eight probes in the motion blur's pass in place of its draws (MB_CONST .. MB_FULL_DD)
+#   REJ       the four rejection rows: 4 layers failing the depth test at list 2's end, the same after
+#             the LRZ-ending empty draw, the same before lists 0-2's first blended draw with Z write
+#             (exact), and BLEND_NOZ's change with the layers at list 2's end
 #   MBEDGE    the motion blur's inside alone, its edge rects left out (where fx_straight_mblur_ps
 #             takes its inside: lists/fx_straight.txt names this fixture as the Pixel's form)
 # Read from the fixtures' own commands (build-host evidence lrzscan.py and the actions by list):
@@ -23,4 +26,4 @@ fx-lightning-0300 FRAME_MB CLERP LRZ0 LRZ3 NOZ MBPROBES MBEDGE
 # depth all GEQUAL/GREATER with Z write and the alpha test GREATER, the first blended one with Z
 # write its ninth; lists 1 and 2 blended with Z write throughout; actions by list 98 26 36 12 7
 # 12 4 30 6 0 0 2 3
-fx-adreno LRZ0 LRZ3 NOZ PROBES
+fx-adreno LRZ0 LRZ3 NOZ PROBES REJ

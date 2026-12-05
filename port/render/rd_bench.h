@@ -422,7 +422,7 @@ enum {
     RD_BENCH_S_FL_LAST = RD_BENCH_S_FL0 + 31,
     /* the adreno rows (rd_adreno_rows.h): row k (RD_ADR_*) is RD_BENCH_S_ADR0 + k */
     RD_BENCH_S_ADR0,
-    RD_BENCH_S_ADR_LAST = RD_BENCH_S_ADR0 + 22,
+    RD_BENCH_S_ADR_LAST = RD_BENCH_S_ADR0 + 26,
     /* the pause menu's textured screen draws by their own entries
        (rd_menu_lean.c rd__mlean_force), the other way; exact */
     RD_BENCH_S_MENU_LEAN,
