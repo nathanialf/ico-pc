@@ -2339,6 +2339,28 @@ last step, C draws changed: W dead Z writes left out, D draws without the depth 
 without it, J open passes joined)`. Tests: `rd_tail_depth`, `rd_tail_depth_ab`,
 `rd_tail_depth_sabotage` ([TESTING_PROGRAMS_RENDER.md](TESTING_PROGRAMS_RENDER.md)).
 
+List 11 while the depth lives on. On a phone the dead point is never found while the crack fill
+at the end is owed: the present fold reads SCENE's depth after the replay, so the store plan keeps
+it to the end (`kept for the crack fill at the end`) and the unit says `the depth read after the
+replay`. Paused, the pause menu's list then drew on SCENE with the depth loaded and stored for
+nothing: on the Pixel 4 XL at Enhanced list 11's one pass loaded and stored 16.7 MB of colour and
+20.9 MB of depth for 6 draws, 7.39 ms a picture by the per-pass stamps, and none of its draws
+tests or writes the depth (Z ALWAYS, the Z write off, no DATE). So where the depth is read after
+the replay (or a command the plan does not know kept it) and form 2 is in force, the scan also
+judges list 11 alone: if every draw of it on SCENE is a screen draw that neither tests nor writes
+the depth (Z test off or ALWAYS, the Z write off, no DATE, no PRIM.AA1, no depth view) and meets
+form 2's scale rule, the walk draws the list without the depth (`rd__tail_depth_l11_free`, each
+draw checked again). The depth is left with the bytes the last pass with it stored, which is what
+list 11 would have left; the plan keeps those stores because the depth is read after. A list with
+any other draw keeps today's pass. The pause menu's text is textured at a fractional scale, so
+form 2's scale rule keeps the menu's own pass with the depth until the self-test covers textured
+draws at that scale. `ICO_RD_L11_NODEPTH=0|1|sabotage` (tests only; sabotage takes a list whose
+draws touch the depth). Lines: once `rd: tail depth: list 11 drawn without SCENE's depth while the
+depth is read after it, frame F (...)`, once a reason `rd: tail depth: list 11 keeps SCENE's depth
+attached: <why> (frame F; ...)`, and the 10 s line's clause `; list 11 with the depth read after
+it: L of M replays without the depth, D draws; the depth attached: N a draw that tests or writes
+it, N a textured draw at a fractional scale, N another draw on SCENE`.
+
 The one picture after. The writes left out are read only by a later picture that reads SCENE's
 depth before its own clear, and the store plan learns that in that later picture's own scan (a
 read before its clear: the stores kept from then on), when the picture before, the unit's, has

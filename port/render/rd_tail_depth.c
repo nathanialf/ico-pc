@@ -38,6 +38,16 @@ static const char *const kWhy[RD_TD_WHY_COUNT] = {
                                "(a later picture may read the depth before its clear)"),
 };
 
+static const char *const kWhy3[RD_TD3_WHY_COUNT] = {
+    [RD_TD3_WHY_NONE] = "the depth left off",
+    [RD_TD3_WHY_OFF] = "off",
+    [RD_TD3_WHY_EMPTY] = "no draw on SCENE",
+    [RD_TD3_WHY_DEPTH] = ("a draw that tests or writes the depth (a Z test, the Z write, DATE, "
+                          "PRIM.AA1 or a depth view)"),
+    [RD_TD3_WHY_TEXTURED] = "a textured screen draw on SCENE at a fractional scale",
+    [RD_TD3_WHY_OTHER] = "a draw on SCENE that is no screen prim",
+};
+
 static const char *const kWhy2[RD_TD2_WHY_COUNT] = {
     [RD_TD2_WHY_NONE] = "the depth left off",
     [RD_TD2_WHY_OFF] = "the writes alone (ICO_RD_TAIL_DEPTH=writes or the bench's variant)",
@@ -102,6 +112,9 @@ static struct {
     uint64_t why[RD_TD_WHY_COUNT], why2[RD_TD2_WHY_COUNT];
     bool firstSaid, nodepthSaid, keptSaid[RD_TD_WHY_COUNT], kept2Said[RD_TD2_WHY_COUNT];
     bool unknownSeen; /* a replay of the game met a command the store plan does not know */
+    /* list 11 apart: replays judged, taken, its draws without the depth */
+    uint64_t l11Seen, l11Replays, l11Draws, why3[RD_TD3_WHY_COUNT];
+    bool kept3Said[RD_TD3_WHY_COUNT], l11Said;
 } s_td = {.env = -2, .asked = -1};
 
 static int s_tdForce = -1; /* the bench's: kept apart from s_td (init clears it) */
@@ -110,6 +123,7 @@ static int s_tdForce = -1; /* the bench's: kept apart from s_td (init clears it)
 static struct {
     uint64_t replays, seen, writes, nodepth, passes, joined, keptOpen, keptState;
     uint64_t why[RD_TD_WHY_COUNT], why2[RD_TD2_WHY_COUNT];
+    uint64_t l11Seen, l11Replays, l11Draws, why3[RD_TD3_WHY_COUNT];
 } s_blk;
 
 static void blkAdd(uint64_t *v, uint64_t n)
@@ -206,6 +220,12 @@ static struct {
     int badWhy;
     float sx, sy;
     bool on;
+    /* list 11 apart from the dead point (the depth live after it): its first
+       ordinal (UINT32_MAX: not reached), a draw on SCENE in it, and the last
+       one that touches the depth or that form 2 refuses, plus one, and why */
+    uint32_t l11From, l11Bad;
+    int l11BadWhy;
+    bool l11Any;
 } s_scan;
 
 /* this replay's verdict (g_rd.replayCounter's, as the fades fold's) */
@@ -217,12 +237,17 @@ static struct {
     uint32_t frame;
     uint32_t ourSerial, joinedSerial; /* the pass form 2 began, the last open one it joined */
     bool ourValid, joinedValid;
+    /* list 11 without the depth while it lives on (rd_tail_depth.h, "List 11
+       apart"): from l11From, every draw of the list checked again at the walk */
+    bool l11;
+    uint32_t l11From;
 } s_rp = {.deadFrom = UINT32_MAX};
 
 void rd__tail_depth_scan_begin(const RdFrame *f)
 {
     memset(&s_scan, 0, sizeof(s_scan));
     s_scan.list10 = UINT32_MAX;
+    s_scan.l11From = UINT32_MAX;
     s_scan.scene = rd_target(RD_TARGET_SCENE).id;
     const RdTargetRec *sc = rd__target_rec(s_scan.scene);
     s_scan.sx = sc ? sc->sx : 1.0f;
@@ -230,6 +255,107 @@ void rd__tail_depth_scan_begin(const RdFrame *f)
     s_scan.on = f != NULL;
     s_rp.valid = false;
     s_rp.frame = f ? f->number : 0u;
+}
+
+/* ---------------------------------------- list 11 apart (rd_tail_depth.h) */
+
+int rd__tail_depth_l11_env(const char *env)
+{
+    if (env == NULL) {
+        static int s_env = -2;
+        if (s_env == -2) {
+            const char *w = getenv("ICO_RD_L11_NODEPTH"); /* the tests' word */
+            s_env = w ? rd__tail_depth_l11_env(w) : -1;
+        }
+        return s_env;
+    }
+    return strcmp(env, "sabotage") == 0 ? 2
+           : strcmp(env, "1") == 0      ? 1
+           : strcmp(env, "0") == 0      ? 0
+                                        : -1;
+}
+
+bool rd__tail_depth_l11_free(const RdDrawState *d, int aa1, bool depthView)
+{
+    return rd__tail_depth_state_free(d, aa1, depthView) && d->zwrite == RD_ZWRITE_OFF;
+}
+
+/* a command of list 11 on SCENE (after the state's own) */
+static void l11Cmd(const RdCmd *c, const RdStateBlock *st, uint32_t ord)
+{
+    if (c->type == RDC_NOP || c->type == RDC_OVERLAY_TEXT) {
+        return;
+    }
+    if (c->type != RDC_SCREEN) {
+        s_scan.l11Any = true;
+        s_scan.l11Bad = ord + 1u;
+        s_scan.l11BadWhy = RD_TD3_WHY_OTHER;
+        return;
+    }
+    if (rd__fades_fold_skip(ord) || (g_rd.deferText && c->b[3] == RD_SCREEN_TEXT_QUADS)) {
+        return; /* not drawn into SCENE */
+    }
+    s_scan.l11Any = true;
+    const RdTexRec *t = st->ds.texEnabled ? rd__tex_rec(st->tex) : NULL;
+    const bool view = t && t->kind == RD_TEXKIND_TARGET && t->view == RD_VIEW_DEPTH;
+    if (!rd__tail_depth_l11_free(&st->ds, (int)st->aa1, view)) {
+        s_scan.l11Bad = ord + 1u;
+        s_scan.l11BadWhy = RD_TD3_WHY_DEPTH;
+    } else if (!rd__tail_depth_scale_ok(st->ds.texEnabled != 0, s_scan.sx, s_scan.sy)) {
+        s_scan.l11Bad = ord + 1u;
+        s_scan.l11BadWhy = RD_TD3_WHY_TEXTURED;
+    }
+}
+
+int rd__tail_depth_l11_verdict(int env, bool form2, int why, bool any, uint32_t bad, int badWhy)
+{
+    if (env == 0 || !form2) {
+        return RD_TD3_WHY_OFF;
+    }
+    if (why != RD_TD_WHY_AFTER && why != RD_TD_WHY_UNKNOWN && why != RD_TD_WHY_UNKNOWN_RUN) {
+        return RD_TD3_WHY_OFF; /* not the depth live after the step (the dead point's own form) */
+    }
+    if (!any) {
+        return RD_TD3_WHY_EMPTY;
+    }
+    return bad != 0u ? badWhy : RD_TD3_WHY_NONE;
+}
+
+/* the replay's verdict for list 11 where the dead point was not taken */
+static void l11End(int why)
+{
+    const int env = rd__tail_depth_l11_env(NULL);
+    int w = rd__tail_depth_l11_verdict(env, rd__tail_depth_form2(), why, s_scan.l11Any,
+                                       s_scan.l11Bad, s_scan.l11BadWhy);
+    if (env == 2 && w == RD_TD3_WHY_DEPTH) {
+        w = RD_TD3_WHY_NONE; /* sabotage: a list that touches the depth taken too */
+    }
+    if (w == RD_TD3_WHY_OFF || w == RD_TD3_WHY_EMPTY || s_scan.l11From == UINT32_MAX) {
+        return;
+    }
+    s_td.l11Seen++;
+    blkAdd(&s_blk.l11Seen, 1);
+    s_td.why3[w]++;
+    blkAdd(&s_blk.why3[w], 1);
+    if (w != RD_TD3_WHY_NONE) {
+        if (!s_td.kept3Said[w]) {
+            s_td.kept3Said[w] = true;
+            rd__log("tail depth: list 11 keeps SCENE's depth attached: %s (frame %u; reported "
+                    "once for this reason)",
+                    kWhy3[w], s_rp.frame);
+        }
+        return;
+    }
+    s_rp.l11 = true;
+    s_rp.l11From = s_scan.l11From;
+    s_td.l11Replays++;
+    blkAdd(&s_blk.l11Replays, 1);
+}
+
+static bool l11Active(void)
+{
+    return s_rp.valid && s_rp.replay == g_rd.replayCounter && s_rp.l11 &&
+           g_rdStoreOrd >= s_rp.l11From && rd__replay_list() == RD_TAIL_DEPTH_L11;
 }
 
 void rd__tail_depth_scan_cmd(const RdCmd *c, const RdStateBlock *st, bool state, uint32_t ord,
@@ -241,8 +367,14 @@ void rd__tail_depth_scan_cmd(const RdCmd *c, const RdStateBlock *st, bool state,
     if (s_scan.list10 == UINT32_MAX) {
         s_scan.list10 = ord;
     }
+    if (l == RD_TAIL_DEPTH_L11 && s_scan.l11From == UINT32_MAX) {
+        s_scan.l11From = ord;
+    }
     if (state || st->color != s_scan.scene) {
         return;
+    }
+    if (l == RD_TAIL_DEPTH_L11) {
+        l11Cmd(c, st, ord);
     }
     switch (c->type) {
     case RDC_NOP:
@@ -307,6 +439,7 @@ uint32_t rd__tail_depth_scan_end(int mode, bool have, uint32_t last, uint32_t la
     s_rp.form2 = false;
     s_rp.ourValid = s_rp.joinedValid = false;
     s_rp.why2 = RD_TD2_WHY_OFF;
+    s_rp.l11 = false;
     if (!s_scan.on || s_scan.list10 == UINT32_MAX) {
         s_rp.valid = false; /* no list 10 on: no last step to take */
         return UINT32_MAX;
@@ -325,6 +458,7 @@ uint32_t rd__tail_depth_scan_end(int mode, bool have, uint32_t last, uint32_t la
     blkAdd(&s_blk.why[why], 1);
     if (why != RD_TD_WHY_NONE) {
         keptOnce(why);
+        l11End(why);
         return UINT32_MAX;
     }
     s_rp.deadFrom = rd__tail_depth_dead_from(lastKept, anyTouch, s_scan.list10, false);
@@ -392,7 +526,10 @@ void rd__tail_depth_key(const DrawSetup *ds, RdDrawPass *dp, int np)
 
 void rd__tail_depth_draw(Replay *r, DrawSetup *ds)
 {
-    if (!active() || !s_rp.form2 || !ds->tdId || rd__late_pass_cmd_type() != RDC_SCREEN ||
+    /* the dead zone's form 2, or list 11 apart while the depth lives on */
+    const bool dead = active() && s_rp.form2;
+    const bool l11 = !dead && l11Active();
+    if ((!dead && !l11) || !ds->tdId || rd__late_pass_cmd_type() != RDC_SCREEN ||
         r->st.color != s_scan.scene || ds->tdId != s_scan.scene) {
         return;
     }
@@ -400,8 +537,13 @@ void rd__tail_depth_draw(Replay *r, DrawSetup *ds)
     const RdTexRec *t = d->texEnabled ? rd__tex_rec(r->st.tex) : NULL;
     const bool view = t && t->kind == RD_TEXKIND_TARGET && t->view == RD_VIEW_DEPTH;
     const RdTargetRec *td = rd__target_rec(ds->tdId);
-    if (!rd__tail_depth_state_free(d, r->st.aa1, view) || ds->dateStencil || r->dateStNow ||
-        r->dateDstNow || !td || !ds->tc || rd__stencil_live(rd__replay_stencil(), td->depth.id) ||
+    /* list 11 apart: the depth is read after the step, so a draw that writes
+       it keeps it attached (the sabotage takes every draw) */
+    const bool free =
+        l11 ? rd__tail_depth_l11_env(NULL) == 2 || rd__tail_depth_l11_free(d, (int)r->st.aa1, view)
+            : rd__tail_depth_state_free(d, r->st.aa1, view);
+    if (!free || ds->dateStencil || r->dateStNow || r->dateDstNow || !td || !ds->tc ||
+        rd__stencil_live(rd__replay_stencil(), td->depth.id) ||
         rd__target_z_scale(ds->tdId) != rd__target_z_scale(0) || g_rd.passSamples > 1u ||
         rd__replay_msaa_want() > 1u || g_rd.dstMode != RD_BLEND_EXACT_OFF || rd__uber_on() ||
         !rd__tail_depth_scale_ok(d->texEnabled != 0, ds->tc->sx, ds->tc->sy)) {
@@ -434,6 +576,17 @@ void rd__tail_depth_draw(Replay *r, DrawSetup *ds)
     ds->depthFmt = RHI_FMT_UNKNOWN;
     s_td.nodepth++;
     blkAdd(&s_blk.nodepth, 1);
+    if (l11) {
+        s_td.l11Draws++;
+        blkAdd(&s_blk.l11Draws, 1);
+        if (!s_td.l11Said) {
+            s_td.l11Said = true;
+            rd__log("tail depth: list 11 drawn without SCENE's depth while the depth is read "
+                    "after it, frame %u (no draw of the list tests or writes it; reported once)",
+                    s_rp.frame);
+        }
+        return;
+    }
     firstSay("a screen draw without SCENE's depth attached");
     if (!s_td.nodepthSaid) {
         s_td.nodepthSaid = true;
@@ -473,6 +626,14 @@ void rd__tail_depth_line(void)
     for (int i = 0; i < RD_TD2_WHY_COUNT; i++) {
         w2[i] = __atomic_exchange_n(&s_blk.why2[i], 0, __ATOMIC_RELAXED);
     }
+    uint64_t l3[3], w3[RD_TD3_WHY_COUNT];
+    uint64_t *src3[3] = {&s_blk.l11Seen, &s_blk.l11Replays, &s_blk.l11Draws};
+    for (int i = 0; i < 3; i++) {
+        l3[i] = __atomic_exchange_n(src3[i], 0, __ATOMIC_RELAXED);
+    }
+    for (int i = 0; i < RD_TD3_WHY_COUNT; i++) {
+        w3[i] = __atomic_exchange_n(&s_blk.why3[i], 0, __ATOMIC_RELAXED);
+    }
     if (v[1] == 0 || v[1] == w[RD_TD_WHY_OFF]) {
         return; /* no last step, or every one off by choice: nothing to say each 10 s */
     }
@@ -484,7 +645,9 @@ void rd__tail_depth_line(void)
             "plan, %llu the depth read after the replay, %llu an unknown command, %llu one met "
             "earlier in the run; the depth attached: %llu the writes alone, %llu its self-test "
             "refused the depth off, %llu a textured draw at a fractional scale, %llu another draw "
-            "on SCENE\n",
+            "on SCENE; list 11 with the depth read after it: %llu of %llu replays without the "
+            "depth, %llu draws; the depth attached: %llu a draw that tests or writes it, %llu a "
+            "textured draw at a fractional scale, %llu another draw on SCENE\n",
             (unsigned long long)v[0], (unsigned long long)v[1], (unsigned long long)v[2],
             (unsigned long long)v[3], (unsigned long long)v[4], (unsigned long long)v[5],
             (unsigned long long)v[6], (unsigned long long)v[7],
@@ -492,7 +655,10 @@ void rd__tail_depth_line(void)
             (unsigned long long)w[RD_TD_WHY_PLAN], (unsigned long long)w[RD_TD_WHY_AFTER],
             (unsigned long long)w[RD_TD_WHY_UNKNOWN], (unsigned long long)w[RD_TD_WHY_UNKNOWN_RUN],
             (unsigned long long)w2[RD_TD2_WHY_OFF], (unsigned long long)w2[RD_TD2_WHY_TEST],
-            (unsigned long long)w2[RD_TD2_WHY_TEXTURED], (unsigned long long)w2[RD_TD2_WHY_OTHER]);
+            (unsigned long long)w2[RD_TD2_WHY_TEXTURED], (unsigned long long)w2[RD_TD2_WHY_OTHER],
+            (unsigned long long)l3[1], (unsigned long long)l3[0], (unsigned long long)l3[2],
+            (unsigned long long)w3[RD_TD3_WHY_DEPTH], (unsigned long long)w3[RD_TD3_WHY_TEXTURED],
+            (unsigned long long)w3[RD_TD3_WHY_OTHER]);
 }
 
 void rd__tail_depth_text(char *out, size_t size)
