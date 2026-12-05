@@ -87,6 +87,54 @@ const char *rd__hold_rule_text(int rule);
 /* ------------------------------------------------------------- the keys */
 uint64_t rd__hold_lists_key(const RdFrame *f);
 uint64_t rd__hold_state_key(void);
+/* the interpolation's scratch mesh m by what a draw reads from it: its
+ * stream, indices, batches, marks and the counts and flags beside them
+ * (rd_hold_key.c cmdKey; ~0 for none) */
+uint64_t rd__hold_scratch_key(const RdMeshRec *m);
+
+/* What moved the lists key from one paused picture to the next (the 10 s
+ * line's clause and the first lines; rd_hold_moved.c keeps the picture
+ * before's parts).  The key's parts: each command's key in list order
+ * (cap of them kept; valid false when more), each list's length, and the
+ * head's five (start state, camera, VU block, tick cameras, the scalars) */
+typedef struct RdHoldKeyParts {
+    uint64_t *cmd;
+    uint32_t cap, n;
+    uint32_t count[RD_HOLD_LIST];
+    uint64_t head[5];
+    bool valid;
+} RdHoldKeyParts;
+
+enum {
+    RD_HOLD_MOVED_NONE = 0,
+    RD_HOLD_MOVED_UNKNOWN, /* a picture's parts not kept (over the cap) */
+    RD_HOLD_MOVED_CMD,     /* a command or the payload bytes it names */
+    RD_HOLD_MOVED_SCRATCH, /* that command draws the interpolation's scratch mesh */
+    RD_HOLD_MOVED_LENGTH,  /* a list's command count */
+    RD_HOLD_MOVED_START,   /* then the head's five, in the key's order */
+    RD_HOLD_MOVED_CAMERA,
+    RD_HOLD_MOVED_VU,
+    RD_HOLD_MOVED_TICKCAMS,
+    RD_HOLD_MOVED_HEAD,
+    RD_HOLD_MOVED_COUNT
+};
+
+/* the key with its parts into p (NULL: rd__hold_lists_key) */
+uint64_t rd__hold_lists_key_parts(const RdFrame *f, RdHoldKeyParts *p);
+/* the first part a and b differ at (RD_HOLD_MOVED_*; never SCRATCH: the
+ * caller tells a scratch mesh's command from its frame), the list and the
+ * command index there for CMD and LENGTH (pure) */
+int rd__hold_moved_where(const RdHoldKeyParts *a, const RdHoldKeyParts *b, int *list,
+                         uint32_t *index);
+const char *rd__hold_moved_text_of(int why);
+/* rd_hold_moved.c: a paused picture's key parts against the picture
+ * before's (known false: none this picture, the one before forgotten);
+ * the block's clause for the 10 s line ("" when nothing moved), counters
+ * reset */
+uint64_t rd__hold_moved_key(const RdFrame *f);
+void rd__hold_moved_forget(void);
+void rd__hold_moved_text(char *out, size_t cap);
+void rd__hold_moved_shutdown(void);
 
 /* ---------------------------------------------------------- the decision */
 enum {

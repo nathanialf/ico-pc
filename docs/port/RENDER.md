@@ -2295,8 +2295,12 @@ every paused picture in full.
 offsets left out and the payload bytes they name hashed instead (a menu that records its payload
 first moves no key), the head's scalars, start state, camera, VU block and tick cameras (not the
 frame's number), and for a mesh draw that names the interpolation's scratch mesh (`transient`:
-`rd_interp.c` `morphDraw` rewrites one id at every present with another blend step) that mesh's
-stream serial, new at every rewrite, so a frame drawing one is never held; the settings, the filter, the fog path, the blend mode, SCENE's and DISPLAY's
+`rd_interp.c` `morphDraw` rewrites one id at every present) what the draw reads from that mesh
+(`rd__hold_scratch_key`: its stream, indices, batches and marks with the counts and flags beside
+them), not its stream serial. A mesh the game writes every tick keeps the version each tick drew
+(`rd_mesh.c` `keepVersion`), so every present of a still scene draws it through a scratch copy
+rewritten with the same bytes and a new serial; keyed by the serial, no two pictures keyed alike
+(the paused Pixel 4 XL: 0 pictures held, every take's key new). The settings, the filter, the fog path, the blend mode, SCENE's and DISPLAY's
 textures, sizes and formats; and two change counters: meshes (`rd__hold_mesh_changed`: made,
 destroyed, a morph with other bytes, a facing table, the content table's switches; `rd_mesh.c`)
 and textures (`rd__hold_tex_changed`: every place a texture is marked for upload, made or
@@ -2328,6 +2332,12 @@ join's devices are left out. While paused the aura's feedback takes nothing from
 (`staticBlur.c`: `copyCurrentFBToFeedBackArea` only while `systemStatus[5] == 0`), so FEED128 settles
 after one replay where its alpha is the frame's own.
 
+**Pictures shown again.** A keep frame with no command in any list (the still re-present's replay,
+`rd_reshow.c`, and a keep frame's later presents, `rd_interp.c`) replays no list, so it writes no
+target of the scene: the copy, the chain and the keys before stay, and it is not counted as a
+paused picture. Before, it counted as the pause's end and freed the copy, so at Frame rate 60,
+where every second present of a still tick is shown again, no chain lived past its first take.
+
 **Side replays.** A replay that presents nothing (a dump's, the VU skin check's, a start-up
 self-test's or probe's own frame) is never held or taken and is not counted; the chain starts again
 after it, since its lists 0-10 may write the carried targets. Only the tool's frame under
@@ -2358,7 +2368,15 @@ on this device or with these settings: <why>`; in each 10 s block with a paused 
 still scene: N pictures from the held scene (M under a menu), K replayed (... lists differ, ...
 feedback not settled, ... first, ... settings, ... uploads, ... lists 11-12 the hold cannot keep,
 ... the scene reads the picture before, ... scene work owed at list 11 [...], ... the device or
-settings, ... off); copies of SCENE at list 11: T taken, S left out while the scene moved`, each replay counted once under its reason (a take's at list 11, under `scene
+settings, ... off); copies of SCENE at list 11: T taken, S left out while the scene moved; P pictures
+shown again beside them (no list replayed: the copy and the chain kept)[; the lists key moved N times
+from the paused picture before (A a command, B a scratch mesh's bytes, C a list's length, D the start
+state, E the camera, F the VU block, G the tick cameras, H the head's values, U not recorded; list L
+the most, K)]`, the last clause only in a block where the key moved (`rd_hold_moved.c`: each paused
+picture's key with its parts, every command's key and each list's length, against the picture
+before's; measuring only, the decision reads the key alone), with the first 8 moves and every 500th
+named: `rd: still scene: the lists key moved at frame F: <part> at list L command I (type T, mesh
+"NAME")`; each replay counted once under its reason (a take's at list 11, under `scene
 work owed` when the take is refused there, on the replaying thread); a take refused `rd: still scene: no copy at list 11 of frame F: <why> ...`; the
 attempt ledger's row `the paused scene held under the menu`; each stall line's submissions `menu
 open, scene held` or `menu open, scene replayed` (`rd_hold_replay_kind`). `ICO_RD_SCENE_HOLD=0`

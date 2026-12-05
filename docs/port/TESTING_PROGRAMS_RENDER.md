@@ -1159,12 +1159,17 @@ default, is tested by `vu1`, `rd_native` (`checkStripCamera`), `rd_region_stats`
   texels and new ones, a rectangle of each, destroyed; a mesh made, morphed to the same stream and to
   another, destroyed: one change each, none for the same bytes), the lists key (another menu and the
   menu recorded first keep it; one scene colour word, one state command, one command more change it; a mesh draw's live mesh written again keeps it,
-  the interpolation's scratch mesh rewritten changes it),
+  the interpolation's scratch mesh rewritten with the same bytes keeps it and one byte of its stream,
+  an index, a batch word, its tiles or the draw's payload changes it),
   the state key (a setting), the frame's rules (a plain frame, the aura's FEED128 carried, the motion
   blur's DISPLAY, list 11 under a Z test, reading WORK0 or drawn into WORK0, a keep frame) and
   `rd__hold_why` for every input; the copy while the scene moves (`rd__hold_motion_step` over
   recorded frames' keys: a still sequence copies at every picture, a moving one leaves 4 of 9 out
-  and copies again once the key repeats, a picture without a key forgets). `rd_hold_ab.cmake` (`rd_hold_ab`): the fixtures of
+  and copies again once the key repeats, a picture without a key forgets); what moved the key
+  (`rd__hold_moved_where`: another menu nothing, one colour word a command at the sprite's index, one
+  command more list 0's length, parts over the cap not recorded); a picture shown again (a keep frame
+  with no command) not counted as the pause's end, a keep frame with a command counted (the sabotage
+  twin). `rd_hold_ab.cmake` (`rd_hold_ab`): the fixtures of
   `port/render/test/fixtures/lists/hold.txt` replayed with `--repeat 8`, every tick taken as paused
   (`ICO_RD_SCENE_HOLD=paused`) against `=0`, at the tablet's 3x path with and without the late pass
   and at Enhanced 2x 4:3: every target after the last tick, the last picture, and that picture under
