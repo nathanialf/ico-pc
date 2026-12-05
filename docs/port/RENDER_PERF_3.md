@@ -454,3 +454,69 @@ What is left in list 6 on the host (1.85 ms): the live boxes still scanned footp
 (`rd_zc_live_box_fast` 0.49 ms a replay in the profile) and the runs' choice (`rd_zc_runs`, cubic
 in a command's live sprites in the worst case).
 
+
+## The shadow volumes, accounted
+
+**Why.** On the Pixel 4 XL (Adreno 640, Enhanced at 3040x1440) the shadows cost 9.8 ms a picture on the lamps frame (worst-1-1151), 7.4 on stage 40 (worst-40-11867) and 6.0 on the hall (worst-43-6148). The composites take 5 to 7 of that (above); the rest is the volumes' stencil draws, which the account above counted at 43.50 M samples passing the depth test on the lamps, 26.50 M on stage 40 and 5.18 M on the hall, on a 4.38 M texel target. This section asks which of those samples do anything, and which exact cut could remove the ones that do not.
+
+**Method.** The replay tool at the phone-matched setting of the account above, with a measurement patch (`docs/port/evidence/shadow/volumes/volume_probe.patch`, not in the sources) that writes every volume strip as it is drawn (after the shared side quads' cut, which a release candidate makes) and reads back the depth the strips test against (lists 4 to 12 made NOPs, so the depth at the end of the replay is the depth at the volumes). `volume_account.c` in the same folder rasterises each strip's triangles on the CPU with Vulkan's rules and tests each fragment GEQUAL against that depth. Its passing counts match lavapipe's occlusion queries of the same draws within 2 % a draw and 0.1 to 0.8 % a frame (lamps 43,481,504 against 43.50 M, stage 40 26,333,773 against 26.50 M, hall 5,144,976 against 5.18 M). The per-draw outputs are `worst-1-1151-account.txt`, `worst-40-11867-account.txt` and `worst-43-6148-account.txt` there.
+
+**What the draws are.** Each `RDC_SHADOW_STRIP` command is one call of `Shadow.c`'s volume strip (one caster mesh, a prism of eight triangles per caster triangle, tagged by `rd_shadow_tris`), replayed as two draws in SCENE's open pass of list 0 (`rd_replay.c` `doShadowStripIn`): the increments, then the decrements. Every triangle is in exactly one of the two lists, so no face is drawn twice; the lamps' 10 draws are 5 strips, stage 40's 8 are 4, the hall's 20 are 10. All strips were in the tagged form. Pipeline state (the drawtrace layer's records): depth test GEQUAL, no depth write, colour write mask 0, stencil test on with compare ALWAYS, pass op `INCR_WRAP` or `DECR_WRAP` under write mask `0x3F`, fail and depth-fail ops KEEP, the scissor the whole target, one sample a texel. The fragment stage is `date_clear_ps` (`port/shaders/sprite.hlsl`: an empty body, no output, no discard); lavapipe ran it 0 times, and the phone's log says the volumes were drawn by it.
+
+**The account.** Rasterised = samples the triangles cover; passing = those passing the depth test (each a stencil write); changed = samples whose stencil the strip leaves different (its signed sum mod 64 not 0); cancelling = passing less the net count's size at each sample (writes that undo each other); all-pass = passing samples at texels where every fragment of the strip passes (the strip wholly in front of the scene there).
+
+| frame | strip | triangles (inc / dec) | rasterised a list | passing (inc / dec) | changed | cancelling | at all-pass texels | box (texels) |
+|---|---|---|---|---|---|---|---|---|
+| lamps | 0 | 231 / 369 | 22,309,136 | 11,620,672 / 10,162,494 | 1,353,387 | 20,324,988 | 14,523,248 | 0,0-3041,1439 |
+| lamps | 1 | 161 / 367 | 6,085,499 | 2,062,474 / 1,833,673 | 208,118 | 3,667,346 | 3,101,298 | 1263,0-3041,1439 |
+| lamps | 2 | 265 / 383 | 10,355,355 | 5,792,798 / 4,465,836 | 1,210,641 | 8,931,672 | 6,993,806 | 302,0-3041,1439 |
+| lamps | 3 | 294 / 390 | 7,576,623 | 3,845,260 / 2,500,444 | 1,065,045 | 5,000,872 | 4,037,996 | 0,0-2384,1439 |
+| lamps | 4 | 301 / 371 | 2,777,137 | 642,308 / 555,545 | 80,093 | 1,111,090 | 954,548 | 1715,26-3041,1439 |
+| stage 40 | 0 | 251 / 257 | 16,638,791 | 9,447,468 / 9,090,693 | 338,317 | 18,181,226 | 14,043,402 | 222,0-3041,1439 |
+| stage 40 | 1 | 68 / 76 | 8,196,395 | 3,933,428 / 3,845,966 | 86,105 | 7,691,932 | 5,754,386 | 1118,0-2779,1439 |
+| stage 40 | 2 | 436 / 432 | 824,549 | 7,798 / 4,239 | 2,996 | 8,478 | 1,884 | 1845,390-2413,1108 |
+| stage 40 | 3 | 87 / 97 | 91,535 | 2,605 / 1,576 | 924 | 3,152 | 2,554 | 1925,374-2380,798 |
+| hall | 0 | 28 / 32 | 779,643 | 271,191 / 40,199 | 205,964 | 80,398 | 39,372 | 579,328-1369,1439 |
+| hall | 1 | 20 / 36 | 501,562 | 45,221 / 1,522 | 36,178 | 3,044 | 2,196 | 1270,382-1611,1439 |
+| hall | 2 | 22 / 26 | 98,368 | 83,907 / 82,586 | 1,321 | 165,172 | 165,156 | 1309,478-2388,724 |
+| hall | 3 | 160 / 176 | 97,469 | 0 / 0 | 0 | 0 | 0 | 969,1005-1166,1241 |
+| hall | 4 | 32 / 36 | 7,190 | 0 / 0 | 0 | 0 | 0 | 1041,963-1111,1205 |
+| hall | 5 | 328 / 360 | 95,142 | 1,303 / 990 | 265 | 1,980 | 1,928 | 895,633-1021,999 |
+| hall | 6 | 434 / 426 | 135,386 | 0 / 0 | 0 | 0 | 0 | 1026,606-1145,997 |
+| hall | 7 | 337 / 335 | 1,785,679 | 1,380,861 / 1,322,338 | 51,265 | 2,644,676 | 2,510,268 | 1318,550-2445,1439 |
+| hall | 8 | 401 / 435 | 1,357,380 | 826,035 / 800,653 | 19,599 | 1,601,232 | 1,562,193 | 2003,720-3041,1439 |
+| hall | 9 | 96 / 100 | 148,810 | 144,713 / 143,457 | 1,095 | 286,914 | 286,350 | 2058,718-3041,1086 |
+
+(Where a strip's two lists differ in rasterised samples by a few, the table gives the increments'; the outputs have both.)
+
+| frame | triangles | rasterised | passing | changed (strips summed) | cancelling | final stencil not 0 | failing |
+|---|---|---|---|---|---|---|---|
+| lamps | 3,132 | 98,207,454 | 43,481,504 | 3,917,284 | 39,035,968 (89.8 %) | 2,534,042 texels | 54,725,950 |
+| stage 40 | 1,704 | 51,502,552 | 26,333,773 | 428,342 | 25,884,788 (98.3 %) | 415,959 | 25,168,779 |
+| hall | 3,820 | 10,013,175 | 5,144,976 | 315,687 | 4,783,416 (93.0 %) | 314,048 | 4,868,199 |
+
+So 90 to 98 % of the stencil writes undo each other, and of those, 76 % (lamps), 77 % (stage 40) and 95 % (hall) lie at texels where the whole strip passes: the volume ends in front of the scene there. By triangle: the side quads (prism triangles 0-1, 3-4, 6-7) carry 90 to 96 % of the rasterised samples, the caps the rest (lamps: sides 91.6 M, caps 6.6 M); no side quad left after the cut shares its four corners with one of another strip (0 on all three frames).
+
+**Pure waste, by kind.**
+- Wholly behind all depth: whole strips on the hall (3, 4 and 6: 480,012 samples rasterised, none passing). By triangle, those whose every sample fails: 4,996,509 samples on the lamps (435 triangles), 2,396,421 on stage 40 (867), 1,713,762 on the hall (2,179).
+- Wholly in front, cancelling: per texel above; whole triangles that pass everywhere: 4,151,087 samples on the lamps (60 triangles), 1,534,356 (63) on stage 40, 1,148,394 (438) on the hall. Such a triangle alone is not removable: only a closed set of them (its signed sum 0 at every sample) is.
+- Front and back faces cancelling everywhere: identical triangles with opposite signs, 2 pairs (3,388 samples) on the lamps, 16 (8,956) on stage 40, 58 (32,386) on the hall.
+- Repeats: 4, 12 and 40 triangles repeated exactly; no strip drawn twice.
+- Triangles that rasterise nothing (zero area, off the target or between sample centres): 1,500 of 3,132 on the lamps (332 of zero area), 103 on stage 40, 106 on the hall.
+
+**What the device does with them.** Three rows priced on the Pixel 4 XL decide which samples cost:
+- `adreno: the same empty draw at list 2's end in SCENE's open pass` (LRZ ended before the volumes; a release candidate's adreno rows): +3.61 ms on lamps frame 1150, +1.14 and +4.90 on the other two lamps frames, +1.44 on stage 40 (11866), +0.77 on the hall (6147). With LRZ the samples the depth test fails are dropped before the per-sample test, so they are nearly free; without it they are paid.
+- `the shadow volumes drawn whole (not their closed groups under the depth bounds)` (a release candidate's shadows rows, before the shared side quads): -0.13, -1.53 and +2.06 ms on the three lamps frames, -3.53 on stage 40, -0.23 on the hall; later runs scatter the same way about 0. The depth bounds leave out stencil writes of samples that pass the depth test, not the samples, and that did not pay.
+- `list 3: the shadow volumes' stencil draws under a one-pixel scissor (priced)` against `... not drawn, their box kept (priced)` (a later release candidate's shadows rows, with the shared side quads): the one-pixel row saves as much or more (-4.90 against -2.85 on the lamps, -3.25 against -1.17 on stage 40, -1.54 against -0.81 on the hall). The vertices, binning and draws cost about nothing; the fill is the cost.
+
+So the cost is the samples that pass the depth test, written or not, and the waste is the cancelling ones: 39.0 M on the lamps, 25.9 M on stage 40, 4.8 M on the hall.
+
+**The candidate cuts, checked.**
+- (a) Two-sided stencil in one draw: no face is drawn twice (each triangle is in one list by its sign), so one draw a strip in place of two removes no sample; the draws cost nothing measurable (the one-pixel row). Not built.
+- (b) A CPU cull of volumes outside the view or whose composite is refused: the triangles off the target already rasterise nothing (the rasterizer clips them); none of the three frames has a refused composite. Removes no sample. Not built.
+- (c) A depth-bounds range or scissor from the volume's own screen box: the triangles rasterise only their own area, so a scissor at their box removes nothing; the depth bounds are already built for closed groups (`rd_volume_bounds.c`) and priced as above. Not built.
+- (d) No fragment stage: `date_clear_ps` has no output and no discard and was run 0 times on lavapipe; nothing is left to remove that a measurement could show. Not built.
+- (e) Front and back faces that cancel, proven on the CPU: the CPU has no depth of the scene at the volumes but the culler's lower bound (`rd_vis_hiz.c`), which proves only "behind". A triangle whose samples all fail can be left out exactly (a failing fragment writes nothing), but even with the true depth's least over each triangle's box (grown by the culler's 4 texels, a better bound than the culler's) that proves 1,553,352 samples on the lamps (217 triangles, 1.6 % of rasterised), 326,043 on stage 40 and 859,751 on the hall, all of them samples the depth test fails, which LRZ already drops. Not built. "In front" needs an upper bound of the depth at every texel from every draw that writes it (none exists), and then only closed sets can go: the whole triangles that pass everywhere are 4.2 %, 3.0 % and 11.5 % of the rasterised samples.
+- The z-fail form of a closed group (its writes on the samples that fail, exact by the same closure as the depth bounds) moves the writes onto the failing samples (54.7 M against 43.5 M on the lamps, 25.2 M against 26.3 M on stage 40, 4.9 M against 5.1 M on the hall), and with a depth-fail write LRZ cannot drop them. Not built.
+
+**What is left.** The cancelling samples, 39.0 M, 25.9 M and 4.8 M a picture, are per texel: inside triangles that both pass and fail, where the volume reaches in front of the scene and ends before it. No exact cut from what the CPU knows reaches them; leaving them out needs the scene's depth at each texel before the volumes are rasterised (a GPU pass over the depth, which ends SCENE's pass on this tile-based GPU) or a change to the shapes drawn (not exact).
