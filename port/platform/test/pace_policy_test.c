@@ -2969,6 +2969,45 @@ static void testStepRule(void)
         CHECK(e.outliers == 2 && e.counted == 1 && pace_step_est_recent(&e) == 1u);
     }
 
+    /* an outlier miss by a picture's reads (pace_step_est_reads): a picture
+       whose own reads on the render thread ran over 7/4 of their typical,
+       from 3 steps before the miss to 1 after it, makes the miss an outlier
+       one as a GPU record does (not counted, its widening taken back, named
+       by the reads where no GPU record is over); at exactly 7/4, or with no
+       typical, it does not, and the miss counts */
+    {
+        PaceStepEst e;
+        const uint64_t typ = 14 * MS;
+
+        memset(&e, 0, sizeof e);
+        CHECK(!pace_step_reads_outlier(40 * MS, 0));
+        CHECK(!pace_step_reads_outlier(typ * 7u / 4u, typ));
+        CHECK(pace_step_reads_outlier(typ * 7u / 4u + 1u, typ));
+        for (unsigned i = 0; i < 4; i++) {
+            pace_step_est_note(&e, step, false, 0, false);
+        }
+        pace_step_est_reads(&e, 40 * MS, 0);         /* no typical: nothing */
+        pace_step_est_reads(&e, typ * 7u / 4u, typ); /* at 7/4: nothing */
+        CHECK(e.pic[4].at == 4u && e.pic[4].readsOverNs == 0 && e.pic[4].overNs == 0);
+        pace_step_est_reads(&e, 34 * MS, typ);
+        CHECK(e.pic[4].readsOverNs == 34 * MS && e.pic[4].readsOverTypNs == typ);
+        CHECK(pace_step_est_note(&e, 0, true, 5 * MS, true) == PACE_STEP_WIDEN);
+        pace_step_est_note(&e, 0, false, 0, false);
+        pace_step_est_note(&e, 0, false, 0, false);
+        CHECK(e.ev.judged == PACE_STEP_OUTLIER && e.ev.miss.at == 5u);
+        CHECK(e.ev.miss.picNs == 34 * MS && e.ev.miss.typNs == typ && e.ev.byReads);
+        CHECK(e.outliers == 1 && e.readOutliers == 1 && e.counted == 0 && e.widenNs == 0);
+        /* three misses with no picture over: the third begins a back-off */
+        for (unsigned m = 0; m < 3; m++) {
+            pace_step_est_reads(&e, typ, typ);
+            CHECK(pace_step_est_note(&e, step, true, 3 * MS, true) == PACE_STEP_WIDEN);
+            pace_step_est_note(&e, step, false, 0, false);
+            pace_step_est_note(&e, step, false, 0, false);
+            CHECK(e.ev.judged == PACE_STEP_COUNTED);
+        }
+        CHECK(e.counted == 3 && e.backoffs == 1 && e.backoff != 0 && e.readOutliers == 1);
+    }
+
     /* the back-off's evidence (pace_step_normal_fits): a further present
        the whole period holds (its reads past the next step's due time),
        the normal plan by the kinds' typical times hands over while its
@@ -3155,6 +3194,36 @@ static void testStepRule(void)
         q.gpuNs = 0;
         pace_rt_pipe_post(&p, 30 * MS, &q);
         CHECK(p.submitFreeNs == 32 * MS && p.gpuDoneNs[0] == 20 * MS && p.gpuDoneNs[1] == 28 * MS);
+        /* a keep frame's picture (PaceRtAsk.postGpuNs): its own GPU time, the
+           next picture's slot two pictures on by it; with no GPU time known
+           the ends are kept as before */
+        q.gpuNs = 24 * MS;
+        q.postGpuNs = MS;
+        pace_rt_pipe_post(&p, 40 * MS, &q);
+        CHECK(p.gpuDoneNs[0] == 28 * MS && p.gpuDoneNs[1] == 41 * MS);
+        q.postGpuNs = 0;
+        pace_rt_pipe_post(&p, 42 * MS, &q);
+        CHECK(p.gpuDoneNs[0] == 41 * MS && p.gpuDoneNs[1] == 66 * MS);
+        q.gpuNs = 0;
+        q.postGpuNs = MS;
+        pace_rt_pipe_post(&p, 70 * MS, &q);
+        CHECK(p.gpuDoneNs[0] == 41 * MS && p.gpuDoneNs[1] == 66 * MS);
+    }
+    {
+        /* pace_rt_post_gpu_ns: the keep frames' typical for a keep frame's
+           picture, under the picture estimate only; none timed, or not a keep
+           frame: 0 (the estimate) */
+        PaceRtTyp k;
+
+        memset(&k, 0, sizeof k);
+        CHECK(pace_rt_post_gpu_ns(true, &k, 24 * MS) == 0);
+        for (int i = 0; i < 16; i++) {
+            pace_rt_typ_note(&k, 1200000ull);
+        }
+        CHECK(pace_rt_post_gpu_ns(true, &k, 24 * MS) == pace_rt_typ_ns(&k));
+        CHECK(pace_rt_typ_ns(&k) >= 1200000ull && pace_rt_typ_ns(&k) < 2 * MS);
+        CHECK(pace_rt_post_gpu_ns(false, &k, 24 * MS) == 0);
+        CHECK(pace_rt_post_gpu_ns(true, &k, MS) == 0);
     }
 
     /* the holds: paced, the picture in progress past its estimate (as made

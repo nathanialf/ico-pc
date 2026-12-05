@@ -122,6 +122,9 @@ static void rt_ask(PaceRtAsk *q, const IcoRtPlan *p, Uint64 now, Uint64 refresh,
             q->gpuLongNs = s_pres.stepEst.gpuLongNs;
         }
     }
+    /* the picture a present makes now: a keep frame's planned by the keep
+       frames' own GPU time (pace_policy.h pace_rt_post_gpu_ns) */
+    q->postGpuNs = pace_rt_post_gpu_ns(rd_last_frame_keep(), &s_pres.keepTyp, q->gpuNs);
 }
 
 /* A further present of a frame already shown, handed to the render thread
@@ -267,7 +270,18 @@ static void step_events(const PaceStepEst *e, uint64_t tickNs)
     const PaceStepEvent *ev = &e->ev;
     char a[112], b[112], c[112];
 
-    if (ev->judged == PACE_STEP_OUTLIER) {
+    if (ev->judged == PACE_STEP_OUTLIER && ev->byReads) {
+        ico_log_limited("window: step rule reads outlier miss",
+                        "window: step rule: an outlier miss, not counted toward the back-off: the "
+                        "miss %u steps ago (late by %.1f ms) came with a picture whose own reads "
+                        "on the render thread took %.1f ms against a typical %.1f ms (over %u/%u "
+                        "of it, among the pictures from %u steps before it to %u after); %u "
+                        "outlier misses so far (%u by a picture's reads), %u counted",
+                        e->steps - ev->miss.at, (double)ev->miss.lateNs / 1e6,
+                        (double)ev->miss.picNs / 1e6, (double)ev->miss.typNs / 1e6,
+                        PACE_STEP_OUTLIER_NUM, PACE_STEP_OUTLIER_DEN, PACE_STEP_JUDGE_BEFORE,
+                        PACE_STEP_JUDGE_AFTER, e->outliers, e->readOutliers, e->counted);
+    } else if (ev->judged == PACE_STEP_OUTLIER) {
         ico_log_limited("window: step rule outlier miss",
                         "window: step rule: an outlier miss, not counted toward the back-off: the "
                         "miss %u steps ago (late by %.1f ms) came with a picture the GPU took %.1f "
@@ -396,6 +410,16 @@ static void step_note(Uint64 period, bool closed)
     const unsigned skipped0 = typ->skipped;
 
     pace_step_typ_note(typ, own, period, load);
+    {
+        /* a picture whose own reads ran far over their typical since the
+           last step: a miss around it is the picture's, not the plan's
+           (pace_policy.h pace_step_est_reads) */
+        uint64_t rOwn, rTyp;
+
+        if (ico_render_thread_take_reads_over(&rOwn, &rTyp)) {
+            pace_step_est_reads(&s_pres.stepEst, rOwn, rTyp);
+        }
+    }
     const PaceStepAct act = pace_step_est_note(&s_pres.stepEst, own, missed, late, byPictures);
     const PaceStepEst *e = &s_pres.stepEst;
     /* the game's frame length (as the pace's tick): the back-off's evidence

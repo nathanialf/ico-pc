@@ -1270,6 +1270,12 @@ uint32_t rd_frame_number(void);
  * frame header, dump version 10); false before the first.  The aspect sweep
  * (window_host.c) waits on it for a frame at the aspect it asked for. */
 bool rd_last_frame_native(uint32_t *number, float *aspect, uint32_t *gsW);
+/* The last closed frame is a keep frame (rd_end_frame's keep: lists 11 and
+ * 12 drawn over the picture held), so the presents rd_present makes of it
+ * now are keep frames' pictures: false before the first.  The game thread's
+ * (the frame's closer): the window's step rule plans such a picture by the
+ * keep frames' own GPU time (pace_policy.h pace_rt_post_gpu_ns) */
+bool rd_last_frame_keep(void);
 void rd_camera_cut(void);
 /* rd_camera_cut_wall: the frame being recorded is not blended from the one
  * before because the eye's path between them crossed the stage's collision

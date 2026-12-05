@@ -83,6 +83,10 @@ static struct {
     /* the estimates' state, the render thread's alone: reads, whole job,
        own reads, interpolation, the submit thread's job */
     PaceRtTyp readsTyp, pictureTyp, cpuTyp, interpTyp, submitTyp;
+    /* the longest picture since the game thread's last take whose own reads
+       ran over 7/4 of their typical before it, and that typical (0: none;
+       under lock: ico_render_thread_take_reads_over) */
+    uint64_t readsOverNs, readsOverTypNs;
     /* the further presents the game thread held back by them in the 10 s
        block, by why (pace_policy.h PaceRtHold; the game thread's) */
     unsigned held, heldMiss, heldOverrun, heldBehind;
@@ -1368,7 +1372,18 @@ static int SDLCALL rt_main(void *u)
                    PaceRtTyp): the reads of its own less the waits (at
                    least 1 ns, 0 is "not known") */
                 const uint64_t own = reads > waits ? reads - waits : 1u;
+                const uint64_t ownTyp = pace_rt_typ_ns(&s_rt.cpuTyp);
 
+                if (pace_step_reads_outlier(own, ownTyp)) {
+                    /* far over the ones before it: the step rule's judging
+                       of a miss it held (pace_policy.h pace_step_est_reads) */
+                    SDL_LockMutex(s_rt.lock);
+                    if (own > s_rt.readsOverNs) {
+                        s_rt.readsOverNs = own;
+                        s_rt.readsOverTypNs = ownTyp;
+                    }
+                    SDL_UnlockMutex(s_rt.lock);
+                }
                 pace_rt_typ_note(&s_rt.readsTyp, reads);
                 pace_rt_typ_note(&s_rt.pictureTyp, t1 - t0);
                 pace_rt_typ_note(&s_rt.cpuTyp, own);
@@ -1627,6 +1642,7 @@ FmMode ico_render_thread_start(void)
         memset(&s_rt.readsTyp, 0, sizeof(s_rt.readsTyp));
         memset(&s_rt.pictureTyp, 0, sizeof(s_rt.pictureTyp));
         memset(&s_rt.cpuTyp, 0, sizeof(s_rt.cpuTyp));
+        s_rt.readsOverNs = s_rt.readsOverTypNs = 0;
         memset(&s_rt.interpTyp, 0, sizeof(s_rt.interpTyp));
         memset(&s_rt.submitTyp, 0, sizeof(s_rt.submitTyp));
         s_rt.stepCloseMean = s_rt.stepCloseDev = 0;
@@ -1881,6 +1897,20 @@ bool ico_render_thread_wait_idle(uint64_t untilNs)
 void ico_render_thread_note_fill(uint64_t waitNs, bool late)
 {
     pace_rt_trace_sum_fill(&s_rt.asks, waitNs, late);
+}
+
+bool ico_render_thread_take_reads_over(uint64_t *ownNs, uint64_t *typNs)
+{
+    *ownNs = *typNs = 0;
+    if (!s_rt.lock) {
+        return false;
+    }
+    SDL_LockMutex(s_rt.lock);
+    *ownNs = s_rt.readsOverNs;
+    *typNs = s_rt.readsOverTypNs;
+    s_rt.readsOverNs = s_rt.readsOverTypNs = 0;
+    SDL_UnlockMutex(s_rt.lock);
+    return *ownNs != 0;
 }
 
 void ico_render_thread_note_fix(uint64_t fixNs)

@@ -1228,13 +1228,18 @@ typedef struct PaceStepPic {
     unsigned at;
     uint64_t maxNs, maxTypNs;
     uint64_t overNs, overTypNs;
+    /* the render thread's pictures whose own reads ended after that step's
+       note: the longest over 7/4 of their typical before it, with that
+       typical (0: none; pace_step_est_reads) */
+    uint64_t readsOverNs, readsOverTypNs;
 } PaceStepPic;
 
 /* What judged a miss (PaceStepEvent.judged) */
 typedef enum PaceStepCount {
     PACE_STEP_UNJUDGED = 0, /* none judged at this note */
     PACE_STEP_COUNTED,      /* counted toward the back-off: no outlier around it */
-    PACE_STEP_OUTLIER       /* an outlier miss: a GPU picture far over its typical around it */
+    PACE_STEP_OUTLIER       /* an outlier miss: a GPU picture far over its typical around it, or
+                               a picture's own reads on the render thread far over theirs */
 } PaceStepCount;
 
 /* Why a back-off ended (PaceStepEvent.ended) */
@@ -1249,6 +1254,8 @@ typedef enum PaceStepEnd {
 typedef struct PaceStepEvent {
     PaceStepCount judged;
     PaceStepMiss miss; /* the miss judged (judged not PACE_STEP_UNJUDGED) */
+    bool byReads;      /* an outlier by a picture's own reads (miss.picNs, typNs theirs): no
+                          GPU record around it over its median's 7/4 */
     bool began;        /* a back-off began: its three misses PaceStepEst.cnt, the newest [0] */
     PaceStepEnd ended;
     unsigned endSteps;  /* the ended back-off's steps */
@@ -1277,6 +1284,7 @@ typedef struct PaceStepEst {
     unsigned smallMisses;               /* of the pictures': under the floor */
     unsigned widens;                    /* the pictures' over the floor (each widened the margin) */
     unsigned counted, outliers;         /* of those, judged: counted, outlier misses */
+    unsigned readOutliers;              /* of the outliers: by a picture's reads alone */
     unsigned backoffs;                  /* back-offs begun (each a third counted miss) */
     unsigned fitEnds, limitEnds;        /* back-offs ended by the pictures fitting, at the limit */
     uint64_t missMaxNs;                 /* the latest of them past its deadline */
@@ -1313,6 +1321,28 @@ PaceStepAct pace_step_est_note(PaceStepEst *e, uint64_t ownNs, bool missed, uint
  * median.  The median with it (the GPU's time a picture the rule plans
  * by, pace_hist_add's). */
 uint64_t pace_step_est_gpu(PaceStepEst *e, PaceHist *h, uint64_t gpuNs);
+
+/* One picture's own reads on the render thread (its job's reads less their
+ * waits for the GPU's slot fence and the submit thread: render_thread.c's
+ * fold, as each job ends) and their typical before it (pace_rt_typ_ns of
+ * the render thread's PaceRtTyp; 0: not known), into the judging's ring by
+ * the step it came after.  Over 7/4 of the typical (pace_step_reads_outlier)
+ * it makes a miss around it an outlier miss, as a GPU picture far over its
+ * median does: a picture the render thread took far longer than the ones
+ * before it (a texture or mesh upload, a long interpolation at a camera
+ * cut), whose reads no plan from the typical times can foresee, so the
+ * step it held missed by the picture's time, not by the plan's.  The
+ * Pixel 4 XL's cutscenes (rc27): the closing steps waited for a picture
+ * still in its interpolation 35 to 119 times in a 10 s block (15 ms on
+ * average), the steps that missed by the pictures counted toward the
+ * back-off nearly all (14 of 16, 115 of 121), 44 to 541 steps a block
+ * planned at the whole period, 6 to 76 pictures lost a block; the model's
+ * cutscene (pace_rate_test testPhoneCutscene): 5 % of the pictures' reads
+ * 20 ms over their typical held 28 % of the steps at the whole period */
+void pace_step_est_reads(PaceStepEst *e, uint64_t ownNs, uint64_t typNs);
+/* A picture's own reads far over their typical: over 7/4 of it (typNs 0:
+   no) */
+bool pace_step_reads_outlier(uint64_t ownNs, uint64_t typNs);
 
 /* The counted misses within PACE_STEP_MISS_WINDOW steps of now (0-2: the
    third begins a back-off) */
@@ -1516,8 +1546,16 @@ typedef struct PaceRtAsk {
     bool submitOn;      /* the submit thread runs (its present's wait is inside the job the
                            next picture waits for: pace_rt_pipe_behind) */
     uint64_t gpuNs;     /* the GPU's time a picture (0: not known) */
-    bool paced;         /* vsync off or mailbox (pace_budget_paced_mode) */
-    bool asMade;        /* vsync off and uncapped (pace_rt_as_made) */
+    /* The GPU's time of the picture this ask hands over, when it is known to
+       differ from gpuNs (0: gpuNs): a keep frame's (lists 11 and 12 drawn
+       over the picture held, or that picture shown again: about a
+       millisecond on the Pixel 4 XL against a scene's 22 to 25 ms), its
+       typical from the keep frames' own records (pace_rt_post_gpu_ns).
+       pace_rt_pipe_post gives the picture this time; the step rule plans
+       the pictures after it by it */
+    uint64_t postGpuNs;
+    bool paced;  /* vsync off or mailbox (pace_budget_paced_mode) */
+    bool asMade; /* vsync off and uncapped (pace_rt_as_made) */
     /* The idle ask (slotAhead): the GPU's typical time a picture and its
        longest lately (PaceStepEst.gpuTyp, gpuLongNs; 0: not known) */
     uint64_t gpuTypNs, gpuLongNs;
@@ -1533,9 +1571,26 @@ uint64_t pace_rt_pipe_reads_end(const PaceRtPipe *p, uint64_t postNs, const Pace
 
 /* A picture handed over whose reads end at readsEndNs: the submit thread
  * busy until readsEndNs + submitNs, the GPU's newer picture ending gpuNs
- * after the later of those reads and the picture before it (gpuNs 0: the
- * GPU's ends kept) */
+ * (postGpuNs where set: a keep frame's) after the later of those reads and
+ * the picture before it (gpuNs 0: the GPU's ends kept) */
 void pace_rt_pipe_post(PaceRtPipe *p, uint64_t readsEndNs, const PaceRtAsk *q);
+
+/* The GPU's time a keep frame's picture is planned by (PaceRtAsk.postGpuNs):
+ * keep, the picture handed over is a keep frame's (rd_last_frame_keep), and
+ * keepTyp the keep frames' presented records' GPU times (pace_rt_typ_note,
+ * the window's perf_drain).  0 (the picture planned at gpuNs, as every
+ * other) when it is not a keep frame's, when no keep frame was timed yet,
+ * or when the keep frames' typical is not under gpuNs.  The Pixel 4 XL's
+ * frame slots one at a time (the submit thread on, no timeline semaphore):
+ * the picture after a keep frame waits for the GPU end of the picture
+ * before the keep frame (its slot fence, and the keep frame's present on
+ * the submit thread returning there), so the pipe that gave the keep frame
+ * the scene's 24.4 ms saw that picture's slot two pictures later than it
+ * came, held the further presents planned behind it, and the GPU, done
+ * with the keep frame in about a millisecond, idled (pace_rate_test
+ * testPhoneKeep: 44 of the 68 ms a second the GPU idled in the pause menu
+ * followed a keep frame) */
+uint64_t pace_rt_post_gpu_ns(bool keep, const PaceRtTyp *keepTyp, uint64_t gpuNs);
 
 /* The presents wait for the display or the GPU: the present call's wait
  * half a refresh or more (PACE_RT_BEHIND_DIV) */
