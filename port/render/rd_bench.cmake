@@ -124,8 +124,10 @@ if(ICO_RUN_TESTS AND TARGET rd_replay_tool)
 endif()
 
 # rd_bench_pic_ab (test/rd_bench_pic_ab.cmake): rd_replay_tool --bench 1
-# --bench-candidates on lavapipe over rd_pixel's dump and the fixtures of
-# test/fixtures/lists/bench_pic.txt (the PowerVR phone's aura frame, the clear
+# --bench-candidates on lavapipe over the fixtures of
+# test/fixtures/lists/bench_pic.txt (not rd_pixel's dump: its run at the
+# tool's own setting asserted nothing the fixture's does not, and the
+# fixture rd_dump left the test Not Run in a build without rd_pixel_test) (the PowerVR phone's aura frame, the clear
 # skip on): the phone's candidates and the picture check (bench_pic.h); every
 # exact candidate's picture the baseline's where the baseline reproduces its
 # own, and the tests' fake (ICO_RD_BENCH_FAKE=1) caught in some rounds and
@@ -134,14 +136,12 @@ if(ICO_RUN_TESTS AND TARGET rd_replay_tool)
     file(MAKE_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/bench_pic_ab")
     add_test(NAME rd_bench_pic_ab
              COMMAND "${CMAKE_COMMAND}" -DTOOL=$<TARGET_FILE:rd_replay_tool>
-                     "-DDUMP=${CMAKE_CURRENT_BINARY_DIR}/rd_pixel_frame.rddump"
                      -DFIXTURE_TOOL=$<TARGET_FILE:rd_fixture_tool>
                      "-DFIXTURES=${ICO_FIXTURE_DIR}" "-DFIXTURE_HELPERS=${ICO_FIXTURE_HELPERS}"
                      "-DLIST=${ICO_FIXTURE_DIR}/lists/bench_pic.txt"
                      "-DOUT=${CMAKE_CURRENT_BINARY_DIR}/bench_pic_ab"
                      -P "${CMAKE_CURRENT_SOURCE_DIR}/test/rd_bench_pic_ab.cmake")
-    set_tests_properties(rd_bench_pic_ab PROPERTIES SKIP_REGULAR_EXPRESSION "SKIP:"
-                                                    FIXTURES_REQUIRED rd_dump TIMEOUT 7200)
+    set_tests_properties(rd_bench_pic_ab PROPERTIES SKIP_REGULAR_EXPRESSION "SKIP:" TIMEOUT 7200)
     if(_env)
         set_tests_properties(rd_bench_pic_ab PROPERTIES ENVIRONMENT "${_env}")
     endif()
