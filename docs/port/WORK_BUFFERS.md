@@ -1280,6 +1280,10 @@ names [video] effects_depth), `kept for the upscale point after the lists` (the 
 depth input), `keep (a read before the clear or a readback) since frame F`,
 `anyTouch from command type T in list L at command K` (a command the scan does not know), or `last
 touch in the last pass` when no pass began after it (`more depths than the plan holds` past 64).
+Where no pass began after it but the depth is read after the replay (an effects program, the
+upscale point, a keep), that reader is the reason, not `last touch in the last pass`: the last
+touch's own pass kept its store for it (list 11 drawn without SCENE's depth while the depth is read
+after, `rd_tail_depth.c`, leaves no pass after the touch).
 The record carries it (`RdPerfRecord.storeWhy`, `RD_STORE_WHY_*`), and the 10 s line's parenthesis
 adds `; nothing dropped in N replays, M of them: <reason>`, the block's most frequent.
 
