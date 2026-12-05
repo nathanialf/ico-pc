@@ -907,10 +907,10 @@ ico_add_shader(fx_aura_lean_ps post_lean.hlsl fx_aura_lean_ps fragment
                DEFINES ICO_FX_BLEND=1 POST_LEAN=3)
 # per-pixel arithmetic in exact float (port/render/rd_float_shadow.c, each behind its straight-line
 # entry's own start-up self-test with this entry in that entry's arm), dual-source only: the shadow
-# composite's (sprite_straight.hlsl SS_FLOAT, for sprite_straight_date_gt_ps) and the fog's
-# (fog_float.hlsl, for fog_straight_ps: the GS Z as two 16-bit halves)
-ico_add_shader(sprite_float_date_gt_ps sprite_straight.hlsl sprite_straight_ps fragment
-               DEFINES SS_IN=2 SS_OUT=0 SS_FLOAT=1)
+# composite's (sprite_float.hlsl, for sprite_straight_date_gt_ps: the level texel's alpha test before
+# the snapshot's read) and the fog's (fog_float.hlsl, for fog_straight_ps: the GS Z as two 16-bit
+# halves, past the Z test's discard)
+ico_add_shader(sprite_float_date_gt_ps sprite_float.hlsl sprite_float_ps fragment)
 ico_add_shader(fog_float_ps fog_float.hlsl fog_float_ps fragment DEFINES FOG_FLOAT=1)
 # the motion blur's inside with its sample points from a table (mblur_axis.hlsl over
 # fx_sprite.hlsl's functions, behind fx_rect_vs; t3 the table the CPU proves, AXIS): fx_mblur_lean_ps

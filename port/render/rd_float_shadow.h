@@ -9,8 +9,8 @@
  * powers of two, floor of exact values), so the twin writes the same bytes.
  *   RD_FSH_COMP  the shadow composites: sprite_straight_date_gt_ps (DATE by
  *                the snapshot, GREATER, MODULATE with TCC) by
- *                sprite_float_date_gt_ps (port/shaders/sprite_straight.hlsl
- *                SS_FLOAT=1), the alpha test on the sampled texel first and
+ *                sprite_float_date_gt_ps (port/shaders/sprite_float.hlsl),
+ *                the alpha test on the sampled texel first and
  *                the snapshot read only past it (the two discards are one
  *                OR: the order does not change which fragments are kept)
  *   RD_FSH_FOG   the fog: fog_straight_ps by fog_float_ps
