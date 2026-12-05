@@ -356,8 +356,9 @@ static bool model_allows(void *u)
     const TimerModel *m = u;
     const bool blind = m->L->keepBlind || m->L->chargeBlind;
 
-    (void)blind;
-    return pace_budget_allows_paced(m->bud, false, m->gpuNsMed, m->P);
+    return pace_budget_allows_paced_as(
+        m->bud, false, m->gpuNsMed,
+        blind ? 0 : pace_rt_post_gpu_ns(m->keepNext, m->tKeep, m->gpuNsMed), m->P);
 }
 
 /* window_present.c's timer path with the render thread on, one step at a
@@ -717,7 +718,12 @@ static Run run_timer(const Load *L)
             made++;
             handCost = (t - at) - drained;
             slow = pace_slow_present(&presHist, t - at, refresh, P, false);
-            pace_budget_present(&bud, newFrame);
+            /* a keep frame's picture charged the keep frames' own time
+               (window_present.c, pace_budget_present_as) */
+            pace_budget_present_as(&bud, newFrame,
+                                   L->keepBlind || L->chargeBlind
+                                       ? 0
+                                       : pace_rt_post_gpu_ns(p->keep, &tKeep, gpuNsMed));
             presented = frame;
             skipOpen = false;
             {
