@@ -89,10 +89,6 @@ static int fails;
 /* a picture posted is taken by the render thread this long after (its
    wake-up): pending for the plan meanwhile (render_thread.c picPending) */
 #define TAKE_NS 50000ull
-/* the pace ended in the idle ask's wait, not idle (began: the wait began
-   before the deadline): whether window_present.c reads its end as a sleep's
-   (its lateness the pacer's wake) */
-#define IDLE_WAIT_SLEPT(began) false
 
 static uint32_t s_rng;
 
@@ -497,12 +493,14 @@ static Run run_timer(const Load *L)
                 if (rFree >= deadline) {
                     /* not idle by the deadline: the wait itself sleeps to the
                        deadline (its last part SDL_DelayPrecise) and returns
-                       past it by the wake; window_present.c then sleeps no
-                       more and reads the step as ended at that return */
-                    const bool began = t < deadline;
-                    t = began ? deadline + wake_ns(L->idleWakeMs > 0.0 ? L->idleWakeMs : L->wakeMs)
-                              : t;
-                    slept = IDLE_WAIT_SLEPT(began);
+                       past it by the wake; window_present.c reads that end
+                       as a sleep's when the wait began before the deadline
+                       (pace_idle_wait_slept) */
+                    const uint64_t began = t;
+                    t = began < deadline
+                            ? deadline + wake_ns(L->idleWakeMs > 0.0 ? L->idleWakeMs : L->wakeMs)
+                            : t;
+                    slept = pace_idle_wait_slept(began, deadline);
                     r.notIdle += counting ? 1u : 0u;
                     break;
                 }
