@@ -3,7 +3,8 @@
 The renderer's performance records continued from [RENDER_PERF_2.md](RENDER_PERF_2.md) (the repo
 keeps every file under 256 KiB): stage 40's lists 7-9 accounted, the aura's paste in floats,
 per-pixel integer arithmetic accounted, and the render thread's CPU a picture (the walk and the
-interpolation) accounted, with the zero cut's sprite test from a footprint table.
+interpolation) accounted, with the zero cut's sprite test from a footprint table, and AURA_WORK's
+clear-only pass with the fault that kept its cut off.
 
 ## Stage 40's lists 7-9, accounted
 
@@ -520,3 +521,80 @@ So the cost is the samples that pass the depth test, written or not, and the was
 - The z-fail form of a closed group (its writes on the samples that fail, exact by the same closure as the depth bounds) moves the writes onto the failing samples (54.7 M against 43.5 M on the lamps, 25.2 M against 26.3 M on stage 40, 4.9 M against 5.1 M on the hall), and with a depth-fail write LRZ cannot drop them. Not built.
 
 **What is left.** The cancelling samples, 39.0 M, 25.9 M and 4.8 M a picture, are per texel: inside triangles that both pass and fail, where the volume reaches in front of the scene and ends before it. No exact cut from what the CPU knows reaches them; leaving them out needs the scene's depth at each texel before the volumes are rasterised (a GPU pass over the depth, which ends SCENE's pass on this tile-based GPU) or a change to the shapes drawn (not exact).
+
+
+## AURA_WORK's clear-only pass, and why its self-test refused
+
+**Why.** On the Pixel 4 XL (Adreno 640, Enhanced at 3040x1440) every hall and boat picture without
+an aura object begins with a pass that clears AURA_WORK and stores it (3042x1440 RGBA8, 17.52 MB
+stored, no draw), the clear the clear skip left undrawn in the replay before
+([WORK_BUFFERS.md](WORK_BUFFERS.md) "The clear skip"). Nothing reads it as cleared content: the
+aura's black sprite clears AURA_WORK again before WORK0's sprite reads it. The pending at the first
+touch (`port/render/rd_pass_cut.c` `rd__clear_skip_due`) removes it by folding it into that black
+sprite's clear, but its start-up self-test (`port/render/rd_clear_due.c`) refused on every device
+it ran on, so it stayed off: in every test build's log on the Pixel 4 XL from the first that
+had it (`rd: pass cut: the lazy clear pended at the first touch: off for the run (self-test
+failed at WORK0 after the first half sprite, texel 0: 08101840 for 04280C60)`) and on lavapipe the
+same.
+
+**The cause.** The self-test's half frame: the pending, a sprite over AURA_WORK's left half (the
+target's first touch, so the pended clear goes just before it), then WORK0's sprite reading all of
+AURA_WORK. The constant read (`port/render/rd_const_read.c`) draws a sprite in a cleared source's
+colour when the clear was the action just before the sprite. `pendClear` notes every clear for it
+with the actions walked so far, and the list loop pends the due clear after counting the touching
+command, so the clear was noted as of the half sprite. WORK0's sprite, the next action, then took
+AURA_WORK as the clear's colour (kLazy 10203040 through the grey sprite's MODULATE: 08101840),
+where reading it gives the half sprite's green and the clear (04280C60). The pending's own
+arithmetic was right (AURA_WORK the same bytes both ways); the constant read was wrong. It came in
+with the pending itself (e40a9eed8, the clear skip's lazy clear pended before the first touch,
+2026-11-26); the self-test (33caf3074) was the first case with a partial sprite at the touch, so it
+refused from its first run.
+
+**The fix.** A clear pended before an action is noted as of the action before it
+(`rd__const_note_before`, called by the list loop after the due clear's `pendClear`): the next
+action is the touch itself, so a read after a partial draw is not the next action and reads the
+target. A clear made by its own action (an RDC_CLEAR, a black sprite the walk makes a clear) is
+noted as before. `rd_pass_cut` 2d holds it (the half frame after three aura frames, the pending off
+and on: no constant read either way, WORK0 the same bytes); before the fix it failed (`the half
+frame's constant reads 0 off, 1 on; WORK0 texel 0 00400080 off, 08101840 on`), and
+`rd_pass_cut_const_sabotage` (`ICO_RD_CONST_BEFORE=sabotage`, the note as of the touch again) must
+see it fail.
+
+**Pictures outside the self-test.** The wrong note needs the due clear's `pendClear`, which runs
+only where the pending is on: never in a release, never where the self-test refused (every run so
+far), and in the rc bench's variant row that forces it on. In the game's frames the first touch is
+the aura's black sprite, which the walk makes a clear of AURA_WORK, so its own `pendClear` notes
+the clear again as of its own action and the wrong note never reaches a read. Measured on
+lavapipe at the phone's setting (the drawtrace3 layer, the same flags as the floor's account
+above), the build before the fix with the pending forced on (`ICO_RD_CLEAR_DUE=1`) against off: 0
+of 17,510,400 bytes differ on worst-43-6148, worst-42-4436 and worst-40-11867. On the phone the
+bench row with it forced on differed on 1 pixel in four runs, at the same box as every other
+exact row of the same frame in that run (1507,307 or 1456,968): the frame's own intermittent
+pixel, not this row.
+
+**Proof after the fix** (lavapipe, the phone's setting, two replays a run, the last picture's
+passes from the drawtrace3 layer):
+
+| Frame | Self-test | Passes | Loaded MB | Stored MB | Clear-only passes | Picture against the pending off |
+|---|---|---|---|---|---|---|
+| worst-43-6148 (hall), on | passed | 18 | 58.02 | 135.11 | 0 | 0 of 17,510,400 bytes differ |
+| worst-43-6148, off (`ICO_RD_CLEAR_DUE=0`) | | 19 | 58.02 | 152.63 | 1 | |
+| worst-42-4436 (boat), on | passed | 18 | 58.02 | 132.16 | 0 | 0 differ |
+| worst-42-4436, off | | 19 | 58.02 | 149.68 | 1 | |
+| worst-40-11867 (stage 40), on | passed | 19 | 58.02 | 152.63 | 0 | 0 differ |
+| worst-40-11867, off | | 19 | 58.02 | 152.63 | 0 | |
+
+On the hall and the boat the clear-only pass is gone: one pass and 17.52 MB stored fewer a picture,
+nothing more loaded. Stage 40's picture has no clear-only pass either way (its replay has no lazy
+clear of AURA_WORK at the start), so nothing changes there. The pictures are also the same bytes as
+the build before the fix (the pending off by its refused self-test). The self-test's line:
+`rd: pass cut: the lazy clear pended at the first touch: on (self-test passed: AURA_WORK 3042x1440
+and WORK0 the same bytes after two sequences of the aura's frames replayed back to back both ways,
+5 clears pended at the black sprite; a release candidate's default)`. Nothing is priced in time yet: the phone's rows are the
+measure.
+
+The rc bench prices it on the phone with a pair in the effects family, forced on and off past the
+run's default, each counting the clears it moved in `RdPerfRecord.rowReplaced`
+([ANDROID_DIAGNOSTICS_BENCH.md](ANDROID_DIAGNOSTICS_BENCH.md) "AURA_WORK's clear pended at its first
+touch"). It is on in a release candidate where its self-test passes and off in a release until the
+owner rules (`RD_CLEAR_DUE_RC_DEFAULT`).
