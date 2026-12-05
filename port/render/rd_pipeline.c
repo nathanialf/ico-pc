@@ -131,7 +131,7 @@
 #include "rd_perf_rare.h" /* rd__perf_bind_note */
 #include "rd_count_straight.h"
 #include "rd_post_lean.h"
-#include "rd_aura_lean.h"
+#include "rd_zero_kill.h"
 #include "rd_float_shadow.h"
 #include "rd_mblur_axis.h"
 #include "rd_snap_tile.h"  /* the snapshot path's tiles: their composite's name */
@@ -1543,8 +1543,8 @@ static void keyFsName(const RdPipeKeyInt *k, char *out, size_t size)
     if (rd__post_lean_fs_name(k->fs)) {
         f = rd__post_lean_fs_name(k->fs); /* rd_post_lean.c */
     }
-    if (rd__aura_lean_fs_name(k->fs)) {
-        f = rd__aura_lean_fs_name(k->fs); /* rd_aura_lean.c */
+    if (rd__zk_fs_name(k->fs)) {
+        f = rd__zk_fs_name(k->fs); /* rd_zero_kill.c */
     }
     if (rd__float_shadow_fs_name(k->fs)) {
         f = rd__float_shadow_fs_name(k->fs); /* rd_float_shadow.c */
@@ -3765,6 +3765,8 @@ static void twinKeep(const RhiPipeline *bp)
                 rd__vpm_fault(what); /* the premultiplied passes' entries (rd_vu_pm.h) */
             } else if (rd__vez_key_is(s_twin.bk[j].fs)) {
                 rd__vez_fault(what); /* their early twins (rd_vu_early.h) */
+            } else if (rd__zk_key_is(s_twin.bk[j].fs)) {
+                rd__zk_fault(what); /* the zero-term discard (rd_zero_kill.h) */
             } else if ((s_twin.bk[j].gs.nodual & RD_NODUAL_ONEPASS) ||
                        !(s_twin.bk[j].gs.nodual & (RD_NODUAL_NODISCARD | RD_NODUAL_FAST))) {
                 /* the one-pass blend's (rd_onepass.h): its keys, and the
@@ -5212,7 +5214,6 @@ static uint32_t enumerateAll(RdPipeKeyInt *out, uint32_t max)
      * twins of their straight-line entries' keys above, once their self-test
      * passed */
     n = rd__post_lean_keys(out, max, n, n);
-    n = rd__aura_lean_keys(out, max, n, n); /* the aura's inside in floats (rd_aura_lean.c) */
     /* the motion blur's inside by its table (rd_mblur_axis.c): the twins of
      * fx_straight_mblur_ps's keys above, once its self-test passed */
     n = rd__mblur_axis_keys(out, max, n, n);

@@ -1159,12 +1159,17 @@ default, is tested by `vu1`, `rd_native` (`checkStripCamera`), `rd_region_stats`
   texels and new ones, a rectangle of each, destroyed; a mesh made, morphed to the same stream and to
   another, destroyed: one change each, none for the same bytes), the lists key (another menu and the
   menu recorded first keep it; one scene colour word, one state command, one command more change it; a mesh draw's live mesh written again keeps it,
-  the interpolation's scratch mesh rewritten changes it),
+  the interpolation's scratch mesh rewritten with the same bytes keeps it and one byte of its stream,
+  an index, a batch word, its tiles or the draw's payload changes it),
   the state key (a setting), the frame's rules (a plain frame, the aura's FEED128 carried, the motion
   blur's DISPLAY, list 11 under a Z test, reading WORK0 or drawn into WORK0, a keep frame) and
   `rd__hold_why` for every input; the copy while the scene moves (`rd__hold_motion_step` over
   recorded frames' keys: a still sequence copies at every picture, a moving one leaves 4 of 9 out
-  and copies again once the key repeats, a picture without a key forgets). `rd_hold_ab.cmake` (`rd_hold_ab`): the fixtures of
+  and copies again once the key repeats, a picture without a key forgets); what moved the key
+  (`rd__hold_moved_where`: another menu nothing, one colour word a command at the sprite's index, one
+  command more list 0's length, parts over the cap not recorded); a picture shown again (a keep frame
+  with no command) not counted as the pause's end, a keep frame with a command counted (the sabotage
+  twin). `rd_hold_ab.cmake` (`rd_hold_ab`): the fixtures of
   `port/render/test/fixtures/lists/hold.txt` replayed with `--repeat 8`, every tick taken as paused
   (`ICO_RD_SCENE_HOLD=paused`) against `=0`, at the tablet's 3x path with and without the late pass
   and at Enhanced 2x 4:3: every target after the last tick, the last picture, and that picture under
@@ -2188,14 +2193,19 @@ default, is tested by `vu1`, `rd_native` (`checkStripCamera`), `rd_region_stats`
   drawn lean over the list; `_sabotage`: refused (failed at texel), none lean, the same bytes
   ([RENDER_PERF_2.md](RENDER_PERF_2.md#the-pastes-and-the-motion-blurs-lean-entries)). No device:
   SKIP.
-- `rd_aura_lean_test.c` (`rd_aura_lean`, CPU): `fx_aura_lean_ps`'s float steps against the
-  integers of `fx_straight_aura_ps` over every value (the GS bilinear's step, MODULATE with TCC by
-  any RGBAQ, the As blend with COLCLAMP, PABE and FBA), `ICO_RD_AURA_LEAN`'s words, the slot, the
-  module in the shader table. `rd_aura_lean_ab.cmake` (`rd_aura_lean_ab`): `fx-vu-3086` at the
-  Pixel 4 XL's setting without the local read, `ICO_RD_AURA_LEAN=0`, `1` and `sabotage`: the same
-  passes, draws and insides seen, every target byte for byte, every inside lean with `1`, none and
-  the self-test refused (failed at texel) under sabotage
-  ([RENDER_PERF_3.md](RENDER_PERF_3.md#the-auras-paste-in-floats)). No device: SKIP.
+- `rd_zero_kill_test.c` (`rd_zero_kill`, `rd_zero_kill_sabotage`, CPU): the zero-term discard's
+  shader test against `(Cs F) >> 7 == 0` over every Cs and F, a 0 term's blend over every Cd, the
+  rule's conditions one by one, the switch's words, the slot; then 200 000 random command
+  sequences classified by `rd_adrop_effect` and run through a one-pixel model with the
+  candidate's fragment drawn and discarded: wherever the rule takes it, every byte read later is
+  the same. `--sabotage`: the rule does not look at the alpha, which it must catch (a taken
+  candidate whose bytes differ). `rd_zero_kill_ab.cmake` (`rd_zero_kill_ab`,
+  `rd_zero_kill_ab_sabotage`): `fx-deja` at the game's size, replayed twice with
+  `ICO_RD_VU_PM=1` (the premultiplied pipelines made at once, so the passes reach them in a short
+  run), `ICO_RD_ZERO_KILL=0` against `held`
+  (the same bytes, the self-test passed, passes by the twin) and against `sabotage` (the
+  self-test failed, no pass by the twin)
+  ([RENDER_PERF_3.md](RENDER_PERF_3.md#the-zero-term-discard)). No device: SKIP.
 - `rd_float_shadow_test.c` (`rd_float_shadow`, `rd_float_shadow_sabotage`, CPU): `fog_float_ps`'s
   and `sprite_float_date_gt_ps`'s float statements against the shaders' own integer functions
   (`gs_fog_channel`, `gs_bayer8`, `gs_tfx_mod`, included from the shader sources) and

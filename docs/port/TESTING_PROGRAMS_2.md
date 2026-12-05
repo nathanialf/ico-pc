@@ -423,7 +423,9 @@ page's do ([Reading the entries](TESTING_PROGRAMS.md#reading-the-entries)).
   row being written left out and counted, a picture's and a held row's lines word for word with
   `-` where nothing was measured and `~` before an estimated queued time, the reads in whole lines
   (none into a buffer under a line), the whole text cut at a line, and the rate clause at its 0.9
-  boundary (against 1000 / max(G, C), against the rate in force, G not timed, nothing known).
+  boundary (against 1000 / max(G, C), against the rate in force, G not timed, nothing known), and
+  the keep frames' clause word for word (with pictures drawn anew, keep frames alone, none, a
+  buffer too small).
 
 - `state_fiber_test.c`, its `misses` case (`state_fiber`): another build's load counting the
   program words it cannot translate by their place ([PLATFORM.md](PLATFORM.md#across-versions)

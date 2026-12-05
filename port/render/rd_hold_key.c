@@ -270,6 +270,35 @@ static uint64_t span(const RdFrame *f, uint32_t off, uint64_t n)
                : ~0ull;
 }
 
+uint64_t rd__hold_scratch_key(const RdMeshRec *m)
+{
+    if (!m) {
+        return ~0ull;
+    }
+    /* every field scratchFor and rd__vu_mesh_copy_marks write, and the ones
+       a scratch keeps from its making that a draw reads (the strip count,
+       the position's quadword, the late native flag, the tiles' grid) */
+    const uint32_t w[18] = {
+        m->vertexCount,   m->qwPerVertex, m->indexCount, m->batchCount,     m->stripCount,
+        m->materialCount, m->srcQw,       m->tiledFrom,  m->tiledIndexFrom, m->markCount,
+        m->facingFrom,    m->facingWhy,   m->posQw,      m->posTried,       m->nativeLate,
+        m->tileCols,      m->tileRows,    m->vu};
+    uint64_t h = bytes(w, sizeof(w));
+    if (m->stream) {
+        h = mix(h, bytes(m->stream, (size_t)m->vertexCount * m->qwPerVertex * 16u));
+    }
+    if (m->index) {
+        h = mix(h, bytes(m->index, (size_t)m->indexCount * 4u));
+    }
+    if (m->batches) {
+        h = mix(h, bytes(m->batches, (size_t)m->batchCount * sizeof(RdVuBatchRec)));
+    }
+    if (m->kickMark) {
+        h = mix(h, bytes(m->kickMark, m->markCount));
+    }
+    return h;
+}
+
 /* one command: its bytes with the payload offsets zeroed, then the bytes
  * they name */
 static uint64_t cmdKey(const RdFrame *f, const RdCmd *c)
@@ -295,13 +324,18 @@ static uint64_t cmdKey(const RdFrame *f, const RdCmd *c)
             /* the interpolation's scratch mesh (rd_interp.c morphDraw): one
                id from present to present, its stream, indices and batches
                rewritten at each (a blend step, another source mesh), none
-               of it counted by rd__hold_mesh_changed.  Its stream serial is
-               new at every rewrite (scratchFor, rd__mesh_stream_written),
-               so a list that draws one never keys equal to another
-               present's: never held, never the self-test's picture */
+               of it counted by rd__hold_mesh_changed.  It is keyed by what
+               it holds (rd__hold_scratch_key: every byte the draw reads
+               from it), not by its stream serial: a mesh the game writes
+               every tick keeps the version each tick drew (rd_mesh.c
+               keepVersion), so the presents of a still scene draw it
+               through a scratch copy rewritten with the same bytes at
+               every present (scratchFor), whose serial alone would never
+               key equal to another present's (the paused Pixel 4 XL:
+               every take's key new) */
             const RdMeshRec *m = rd__mesh_rec(c->u[0]);
             if (m && m->transient) {
-                h = mix(h, m->streamSerial);
+                h = mix(h, rd__hold_scratch_key(m));
             }
         }
         if ((c->u[3] & RD_VU_PREV) != 0u && c->type != RDC_PARTICLES) {
@@ -353,7 +387,17 @@ static uint64_t cmdKey(const RdFrame *f, const RdCmd *c)
 
 uint64_t rd__hold_lists_key(const RdFrame *f)
 {
+    return rd__hold_lists_key_parts(f, NULL);
+}
+
+uint64_t rd__hold_lists_key_parts(const RdFrame *f, RdHoldKeyParts *p)
+{
     uint64_t h = 0;
+    uint32_t n = 0;
+    if (p) {
+        p->n = 0;
+        p->valid = false;
+    }
     for (int l = 0; l < RD_HOLD_LIST; l++) {
         const RdCmdList *cl = &f->lists[l];
         h = mix(h, cl->count);
@@ -363,13 +407,33 @@ uint64_t rd__hold_lists_key(const RdFrame *f)
                 !rd__dump_cmd_valid(f->payload, f->payloadSize, c)) {
                 return mix(h, ~0ull); /* rd__hold_scan refuses the frame */
             }
-            h = mix(h, cmdKey(f, c));
+            const uint64_t k = cmdKey(f, c);
+            if (p && n < p->cap) {
+                p->cmd[n] = k;
+            }
+            n++;
+            h = mix(h, k);
         }
     }
-    h = mix(h, bytes(&f->startState, sizeof(f->startState)));
-    h = mix(h, f->hasCamera ? bytes(&f->camera, sizeof(f->camera)) : 0);
-    h = mix(h, f->hasVu ? bytes(&f->vu, sizeof(f->vu)) : 0);
-    h = mix(h, f->hasTickCams ? bytes(f->tickCams, sizeof(f->tickCams)) : 0);
+    if (p) {
+        for (int l = 0; l < RD_HOLD_LIST; l++) {
+            p->count[l] = f->lists[l].count;
+        }
+        p->n = n;
+        p->valid = n <= p->cap;
+    }
+    const uint64_t head[4] = {
+        bytes(&f->startState, sizeof(f->startState)),
+        f->hasCamera ? bytes(&f->camera, sizeof(f->camera)) : 0,
+        f->hasVu ? bytes(&f->vu, sizeof(f->vu)) : 0,
+        f->hasTickCams ? bytes(f->tickCams, sizeof(f->tickCams)) : 0,
+    };
+    for (int k = 0; k < 4; k++) {
+        h = mix(h, head[k]);
+        if (p) {
+            p->head[k] = head[k];
+        }
+    }
     uint32_t sc[16];
     memset(sc, 0, sizeof(sc));
     sc[0] = f->hasCamera;
@@ -388,7 +452,68 @@ uint64_t rd__hold_lists_key(const RdFrame *f)
     sc[13] = f->cut;
     sc[14] = f->freeCamera;
     sc[15] = f->hasTickCams;
-    return mix(h, bytes(sc, sizeof(sc)));
+    const uint64_t scal = bytes(sc, sizeof(sc));
+    if (p) {
+        p->head[4] = scal;
+    }
+    return mix(h, scal);
+}
+
+/* ------------------------------------------------- what moved the key */
+
+int rd__hold_moved_where(const RdHoldKeyParts *a, const RdHoldKeyParts *b, int *list,
+                         uint32_t *index)
+{
+    *list = -1;
+    *index = 0;
+    if (!a->valid || !b->valid) {
+        return RD_HOLD_MOVED_UNKNOWN;
+    }
+    uint32_t at = 0;
+    for (int l = 0; l < RD_HOLD_LIST; l++) {
+        if (a->count[l] != b->count[l]) {
+            *list = l;
+            /* the first command the two lists differ at, or the shorter's end */
+            const uint32_t m = a->count[l] < b->count[l] ? a->count[l] : b->count[l];
+            uint32_t i = 0;
+            while (i < m && a->cmd[at + i] == b->cmd[at + i]) {
+                i++;
+            }
+            *index = i;
+            return RD_HOLD_MOVED_LENGTH;
+        }
+        for (uint32_t i = 0; i < a->count[l]; i++) {
+            if (a->cmd[at + i] != b->cmd[at + i]) {
+                *list = l;
+                *index = i;
+                return RD_HOLD_MOVED_CMD;
+            }
+        }
+        at += a->count[l];
+    }
+    for (int k = 0; k < 5; k++) {
+        if (a->head[k] != b->head[k]) {
+            return RD_HOLD_MOVED_START + k;
+        }
+    }
+    return RD_HOLD_MOVED_NONE;
+}
+
+const char *rd__hold_moved_text_of(int why)
+{
+    static const char *const t[RD_HOLD_MOVED_COUNT] = {
+        [RD_HOLD_MOVED_NONE] = "nothing",
+        [RD_HOLD_MOVED_UNKNOWN] = "not recorded",
+        [RD_HOLD_MOVED_CMD] = "a command",
+        [RD_HOLD_MOVED_SCRATCH] = "a scratch mesh's bytes",
+        [RD_HOLD_MOVED_LENGTH] = "a list's length",
+        [RD_HOLD_MOVED_START] = "the start state",
+        [RD_HOLD_MOVED_CAMERA] = "the camera",
+        [RD_HOLD_MOVED_VU] = "the VU block",
+        [RD_HOLD_MOVED_TICKCAMS] = "the tick cameras",
+        [RD_HOLD_MOVED_HEAD] = "the head's values",
+    };
+    return why >= 0 && why < RD_HOLD_MOVED_COUNT && t[why] ? t[why] : "unknown";
 }
 
 /* a named target's part of the state key: its record's generation, sizes,

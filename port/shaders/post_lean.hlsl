@@ -40,8 +40,8 @@
 // (this entry inside, the replaced entry beside it) with the replaced entry
 // drawn whole, byte for byte (rd__post_lean_selftest).
 #if !defined(POST_LEAN) || (POST_LEAN == 1 && !defined(ICO_FX_PASTE)) ||                           \
-    (POST_LEAN == 2 && !defined(ICO_FX_MBLUR)) || (POST_LEAN == 3 && !defined(ICO_FX_BLEND))
-#error "post_lean.hlsl: POST_LEAN=1 with ICO_FX_PASTE, 2 with ICO_FX_MBLUR, 3 with ICO_FX_BLEND"
+    (POST_LEAN == 2 && !defined(ICO_FX_MBLUR))
+#error "post_lean.hlsl: POST_LEAN=1 with ICO_FX_PASTE, 2 with ICO_FX_MBLUR"
 #endif
 #include "fx_sprite.hlsl"
 
@@ -124,44 +124,3 @@ float4 fx_mblur_lean_ps(float4 pos : SV_Position) : SV_Target0
 }
 #endif
 
-#if POST_LEAN == 3
-// fx_aura_lean_ps (ICO_FX_BLEND=1 POST_LEAN=3; port/render/rd_aura_lean.c):
-// fx_straight_aura_ps (fx_straight.hlsl fxs_bilinear with TEXA's RGBA32
-// identity, ALPHA 0x44 and its flags) with every texel's arithmetic in
-// floats.  The position statements (GS coordinate, U and V, the source's
-// scale and crop) are fxs_gs_pos and fxs_uv's, unchanged (pln_gs_pos,
-// pln_uv's second form).  The rest is exact in floats because every value
-// is an integer or a fraction with a power-of-two denominator whose
-// numerator stays within 2^24:
-//   the GS bilinear   a + (((b - a) f) >> 4): (b - a) (f / 16), |b - a| <= 255,
-//                     f <= 15, then floor (the arithmetic shift's rounding)
-//   MODULATE, TCC     min((t c) >> 7, 255) per channel: t c <= 65025, / 128
-//   ALPHA 0x44        ((Cs - Cd) As >> 7) + Cd: |Cs - Cd| As <= 65025, / 128,
-//                     floor; COLCLAMP 1 clamps to 0..255
-//   PABE              Cs where As's MSB is clear (As < 128), else the blend
-//   FBA               As | 0x80: As + 128 where As < 128
-// No RGBAQ is assumed (the aura's paste draws 64 64 64 128).  The CPU swaps
-// it in only over fx_straight_aura_ps's inside (rd__aura_lean_pick); its
-// start-up self-test is fx_straight_aura_ps's own, with this entry inside
-// (rd_fx_straight.c rd__fx_straight_check_inside).
-float4 fx_aura_lean_ps(float4 pos : SV_Position) : SV_Target0
-{
-    const int2 px = int2(pos.xy);
-    const int2 c = pln_uv(pln_gs_pos(pos.xy)) - 8;
-    const int2 base = c >> 4;
-    const float fu = float(c.x & 15) * 0.0625, fv = float(c.y & 15) * 0.0625;
-    const float4 top = pln_lerp4(PLN_LOAD(base, 0, 0), PLN_LOAD(base, 1, 0), fu);
-    const float4 bot = pln_lerp4(PLN_LOAD(base, 0, 1), PLN_LOAD(base, 1, 1), fu);
-    const float4 t = pln_lerp4(top, bot, fv);
-    // fx_tfx: MODULATE with TCC by RGBAQ (0..255)
-    const float4 cs = min(floor(t * float4(g_col) * 0.0078125), 255.0);
-    // fx_dest, then the blend by As with COLCLAMP
-    const float3 cd = float3(fx_dest(px).rgb);
-    const float3 bl = clamp(cd + floor((cs.rgb - cd) * (cs.a * 0.0078125)), 0.0, 255.0);
-    const uint fl = g_mode.x;
-    const bool low = cs.a < 128.0;
-    const float3 rgb = ((fl & FXF_PABE) != 0u && low) ? cs.rgb : bl;
-    const float a = ((fl & FXF_FBA) != 0u && low) ? cs.a + 128.0 : cs.a;
-    return float4(rgb, a) * (1.0 / 255.0);
-}
-#endif

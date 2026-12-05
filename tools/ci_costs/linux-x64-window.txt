@@ -313,7 +313,7 @@ pad_script 0.00
 perf_block 0.00
 perf_hint 0.01
 perf_secs 0.01
-phone_report 0.34
+phone_report 0.44  # estimate: this suite's CI time x1.3 for the rate view's keep frames case (RATEFIX, 0.44-0.55 s -> 0.62-0.78 s local)
 phone_run 66.98
 photo 0.01
 pic_log 0.10
@@ -1329,6 +1329,10 @@ rd_sheet_add_sabotage 50.2  # local lavapipe time (REV2), one fixture, two arms
 rd_zero_cut_ab 1097.60  # estimate: 560 s local (VOL9, never run: 20 tool runs at 3040x1440, rd_vu_early_ab's per run) x 1.96
 rd_zero_cut_sabotage 40.44  # estimate: the local lavapipe run's 73.71 s times this table's ratio on rd_reduce_hw_ab (FASTCHECK2); before: 1470.00
 rd_zero_cut_selftest 37.23  # estimate: the local lavapipe run's 67.85 s times this table's ratio on rd_reduce_hw_ab (FASTCHECK2); before: 1470.00
+rd_zero_kill 0.15  # estimate: measured 0.12 s locally (RelWithDebInfo, standalone), not CI
+rd_zero_kill_sabotage 0.10  # estimate: measured 0.08 s locally (RelWithDebInfo, standalone), not CI
+rd_zero_kill_ab 28.00  # estimate: measured 11.3 s locally on lavapipe (two tool runs at the game's size), times 2 for CI
+rd_zero_kill_ab_sabotage 28.00  # estimate: measured 13.4 s locally on lavapipe, times 2 for CI
 rd_zfirst 0.01
 rd_zfirst_ab 294.00  # estimate: 150 s local (SCENE1P, never run: as rd_aa0_quads_ab) x 1.96
 rd_zfirst_sabotage 294.00  # estimate: 150 s local (SCENE1P, never run: as rd_aa0_quads_ab) x 1.96

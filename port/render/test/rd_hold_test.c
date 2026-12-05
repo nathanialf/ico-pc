@@ -14,13 +14,20 @@
  *   state key   a setting changed and back
  *   scratch     a mesh draw: its live mesh written again keeps the key; as
  *               the interpolation's scratch mesh (transient) the key holds
- *               until its stream is rewritten, then changes
+ *               while it is rewritten with the same bytes (a new serial),
+ *               and one byte of its stream, an index, a batch word, its
+ *               tiles or the draw's payload gives another (the sabotage
+ *               twins)
  *   scan        a plain frame: qualifies, list 11's draws counted; the aura
  *               into FEED128: FEED128 carried; the motion blur reading
  *               DISPLAY: the picture before; a list 11 sprite with a Z
  *               test on SCENE's depth, one reading WORK0, one drawn into
  *               WORK0: list 11 refused, its command named; a keep frame
  *   decision    rd__hold_why for every input in its order
+ *   moved       what moved the key: nothing (another menu), a command (one
+ *               colour word, at its index), a list's length, over the cap
+ *   shown again a keep frame with no command is not the pause's end; one
+ *               with a command is (the sabotage twin)
  */
 #include <stdio.h>
 #include <string.h>
@@ -258,8 +265,31 @@ static void testScratch(void)
     m->transient = 1;
     const uint64_t s0 = rd__hold_lists_key(&f);
     CHECK(rd__hold_lists_key(&f) == s0, "a scratch mesh not rewritten: the same key");
+    /* the next present's scratchFor: the same bytes copied in again, a new
+       serial (a mesh the game writes every tick, the scene still) */
     rd__mesh_stream_written(m);
-    CHECK(rd__hold_lists_key(&f) != s0, "a scratch mesh rewritten (the next present): another key");
+    CHECK(rd__hold_lists_key(&f) == s0,
+          "a scratch mesh rewritten with the same bytes (the next present): the same key");
+    /* the sabotage twins: one byte of what the draw reads from it */
+    uint8_t *sb = (uint8_t *)m->stream;
+    sb[5] ^= 1u;
+    rd__mesh_stream_written(m);
+    CHECK(rd__hold_lists_key(&f) != s0, "one byte of the scratch mesh's stream: another key");
+    sb[5] ^= 1u;
+    CHECK(rd__hold_lists_key(&f) == s0, "the byte back: the same key");
+    m->index[1] ^= 1u;
+    CHECK(rd__hold_lists_key(&f) != s0, "one index of the scratch mesh: another key");
+    m->index[1] ^= 1u;
+    m->batches[0].firstVertex ^= 1u;
+    CHECK(rd__hold_lists_key(&f) != s0, "one batch word of the scratch mesh: another key");
+    m->batches[0].firstVertex ^= 1u;
+    m->tiledFrom ^= 1u;
+    CHECK(rd__hold_lists_key(&f) != s0, "the scratch mesh's tiles: another key");
+    m->tiledFrom ^= 1u;
+    CHECK(rd__hold_lists_key(&f) == s0, "every field back: the same key");
+    payload[3] ^= 1u;
+    CHECK(rd__hold_lists_key(&f) != s0, "one payload byte of the draw: another key");
+    payload[3] ^= 1u;
     m->transient = 0;
     rd_destroy_vu_mesh((RdMesh){id});
 }
@@ -389,6 +419,60 @@ static void testMotion(void)
           "ICO_RD_HOLD_MOVING words");
 }
 
+/* what moved the key (rd__hold_moved_where, pure): two recordings of one
+ * scene under other menus: nothing; one colour word: a command, at the
+ * sprite's index in list 0; one command more: list 0's length */
+static void testMoved(void)
+{
+    static uint64_t ka[4096], kb[4096];
+    RdHoldKeyParts a = {.cmd = ka, .cap = 4096}, b = {.cmd = kb, .cap = 4096};
+    (void)keyOf(90, 200, 0); /* the start state the next frames share */
+    const uint64_t k0 = rd__hold_lists_key_parts(frame(90, 200, 0, 0), &a);
+    CHECK(k0 == rd__hold_lists_key(frame(90, 10, 0, 0)), "the parts' key is the key");
+    (void)rd__hold_lists_key_parts(frame(90, 10, 0, 0), &b);
+    int list = -9;
+    uint32_t index = 99;
+    CHECK(a.valid && b.valid && a.n > 4, "the parts kept (%u commands)", a.n);
+    CHECK(rd__hold_moved_where(&a, &b, &list, &index) == RD_HOLD_MOVED_NONE && list == -1,
+          "another menu: nothing moved");
+    (void)rd__hold_lists_key_parts(frame(91, 200, 0, 0), &b);
+    int why = rd__hold_moved_where(&a, &b, &list, &index);
+    const RdFrame *f = frame(91, 200, 0, 0);
+    CHECK(why == RD_HOLD_MOVED_CMD && list == 0 && index < f->lists[0].count &&
+              f->lists[0].cmds[index].type == RDC_SCREEN,
+          "one colour word: a command (%d) at list %d command %u", why, list, index);
+    (void)rd__hold_lists_key_parts(frame(90, 200, F_MORE, 0), &b);
+    why = rd__hold_moved_where(&a, &b, &list, &index);
+    CHECK(why == RD_HOLD_MOVED_LENGTH && list == 0, "one command more: list 0's length (%d, %d)",
+          why, list);
+    RdHoldKeyParts small = {.cmd = kb, .cap = 2};
+    (void)rd__hold_lists_key_parts(frame(90, 200, 0, 0), &small);
+    CHECK(!small.valid && rd__hold_moved_where(&a, &small, &list, &index) == RD_HOLD_MOVED_UNKNOWN,
+          "parts over the cap: not recorded");
+    for (int w = 0; w < RD_HOLD_MOVED_COUNT; w++) {
+        CHECK(strcmp(rd__hold_moved_text_of(w), "unknown") != 0, "moved part %d has words", w);
+    }
+}
+
+/* a picture shown again (rd_reshow.c: a keep frame with no command) is not
+ * the pause's end: no picture counted for it; its sabotage twin, a keep
+ * frame with a command, still counts as not paused (the old rule) */
+static void testShownAgain(void)
+{
+    static RdFrame empty;
+    empty.keep = 1;
+    const uint64_t n0 = rd__hold_count(RD_HOLD_NOT_PAUSED);
+    CHECK(rd__hold_frame(&empty, 1, true) == &empty, "shown again: the frame itself");
+    CHECK(rd__hold_count(RD_HOLD_NOT_PAUSED) == n0,
+          "shown again: not counted as the pause's end (%llu)",
+          (unsigned long long)(rd__hold_count(RD_HOLD_NOT_PAUSED) - n0));
+    const RdFrame *k = frame(90, 200, 0, 1);
+    CHECK(k->keep && rd__hold_frame(k, 1, true) == k, "a keep frame with commands");
+    CHECK(rd__hold_count(RD_HOLD_NOT_PAUSED) == n0 + 1,
+          "a keep frame with commands: counted as not paused (%llu)",
+          (unsigned long long)(rd__hold_count(RD_HOLD_NOT_PAUSED) - n0));
+}
+
 int main(void)
 {
     if (!rd__init_record_only(512, 512)) {
@@ -401,6 +485,8 @@ int main(void)
     testScan();
     testDecision();
     testMotion();
+    testMoved();
+    testShownAgain();
     rd_shutdown();
     if (failures) {
         printf("rd_hold_test: %d failures\n", failures);

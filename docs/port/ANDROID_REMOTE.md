@@ -765,10 +765,25 @@ data of any of them for other tools.
   from `config.toml` (else a release candidate's bench line saying it is Off, else `not
   known`), each with its source; a frame rate that changed between blocks (`THE FRAME RATE
   CHANGED`) and every `window: display changed:` line (`SETTINGS CHANGED`) in capitals, so a
-  number is never quoted without what it was made at. The last line is the verdict over the
-  judged scenes (the kinds scene, title, play and pause): `every scene at or above 45.0` when
-  each averages the target or more with no block under it, else `NOT every scene at or above
-  45.0:` and the list. A loading screen, a settings page, `other` and a block without a perf
+  number is never quoted without what it was made at. Below the table the keep frames are taken
+  apart, per scene and per block: during a stage load the game holds the picture (keep frames,
+  presented at the rate asked, a few ms of GPU each), so the perf scene line's G and allowed rate
+  mix them with the pictures drawn anew. Each block shows whether it holds a stage load (`load`:
+  a `stage switch request` up to that stage's `game: stage:` line inside its 10 s), the keep
+  frames' share, the full pictures' own GPU ms (mean and median, keep frames left out), the keep
+  frames' GPU ms, and a time-weighted allowed rate (the keep frames at the rate asked, the rest
+  of the seconds at the lower of the rate asked, 1000 / the full pictures' GPU ms and the rate
+  clause's CPU part) with shown against it, `<0.9` under 0.9 of it. The full pictures' figures
+  come from the line's keep frames clause where the build writes it, else the perf ranked line's
+  split, else the perf rates line's vertex fit, which gives their mean only between bounds (a
+  range `a-b`, `?` where a range straddles 0.9); a block under the target is listed `UNDER`
+  whatever it holds. Per judged scene two verdicts apart: the full pictures' GPU ms against 1000
+  / target (22.2 ms at 45) and shown against 0.9 of the time-weighted allowed rate. The last
+  line is the verdict over the judged scenes (the kinds scene, title, play and pause): `every
+  scene at or above 45.0` when each averages the target or more with no block under it, else
+  `NOT every scene at or above 45.0:` and the list, then the judged scenes' blocks under the
+  target holding a stage load and without one, counted apart (a load does not excuse a block).
+  A loading screen, a settings page, `other` and a block without a perf
   scene line (a movie) are printed with `(not judged: ...)`. The stable-rate check of a build is
   `run new-game-through` at the settings set by `set`, then `rate` on its label.
 

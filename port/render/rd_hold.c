@@ -130,6 +130,9 @@ static struct {
     bool skipCopy;
     int movingEnv;
     uint64_t copies, copiesSkipped, copiesRun, copiesSkippedRun;
+    /* the pictures shown again while the copy or chain lived (the block's,
+       __atomic): left out of the chain */
+    uint64_t reshown;
 } s_h = {.env = -1, .pending = -1, .movingEnv = -2};
 
 /* the bench's, kept apart */
@@ -655,7 +658,7 @@ static int decide(const RdFrame *f, int keep, RdHoldIn *in)
         return rd__hold_why(in);
     }
     in->take = s_h.take && s_h.held.id != 0;
-    in->lists = rd__hold_lists_key(f);
+    in->lists = rd__hold_moved_key(f); /* the key, its parts against the picture before's */
     in->state = rd__hold_state_key();
     in->meshGen = rd__hold_mesh_gen();
     in->texGen = rd__hold_tex_gen();
@@ -677,6 +680,20 @@ static bool sideReplay(bool present)
     return !present && envMode() != 2 && s_h.self != SELF_HELD;
 }
 
+/* a keep frame with no command in any list: the picture shown again */
+static bool emptyKeep(const RdFrame *f)
+{
+    if (!f) {
+        return false;
+    }
+    for (int l = 0; l < RD_LIST_COUNT; l++) {
+        if (f->lists[l].count) {
+            return false;
+        }
+    }
+    return true;
+}
+
 const RdFrame *rd__hold_frame(const RdFrame *f, int keep, bool present)
 {
     countPending(); /* a take that never reached list 11 */
@@ -690,12 +707,28 @@ const RdFrame *rd__hold_frame(const RdFrame *f, int keep, bool present)
         kindNote(RD_HOLD_KIND_NONE);
         return f;
     }
+    if (keep && emptyKeep(f)) {
+        /* a picture shown again (rd_reshow.c's re-present, rd_interp.c's
+           later present of a keep frame): no list replayed, so no target
+           of the scene written and nothing for the chain; the copy, the
+           chain and the keys before stay (at Frame rate 60 every second
+           present of a still tick is one: ending the pause there let no
+           chain live past its first take) */
+        if (s_h.held.id || s_h.take || s_h.motion.n) {
+            __atomic_add_fetch(&s_h.reshown, 1u, __ATOMIC_RELAXED);
+        }
+        kindNote(RD_HOLD_KIND_NONE);
+        return f;
+    }
     RdHoldIn in;
     int why = decide(f, keep, &in);
     /* this picture's lists key, where decide read it (the scene's rules
        hold): whether a take may copy (rd_hold.h RdHoldMotion) */
     const bool copyOk = rd__hold_motion_step(
         &s_h.motion, in.paused && in.on && in.device && in.rule == RD_HOLD_RULE_OK, in.lists);
+    if (!(in.paused && in.on && in.device && in.rule == RD_HOLD_RULE_OK)) {
+        rd__hold_moved_forget(); /* no key this picture (rd_hold_moved.c) */
+    }
     if (s_h.self == SELF_HELD) {
         why = RD_HOLD_HELD; /* the self-test's held picture (rd__hold_selftest_due said so) */
     } else if ((s_h.self == SELF_FULL || s_h.self == SELF_NONE) && why == RD_HOLD_HELD) {
@@ -705,6 +738,7 @@ const RdFrame *rd__hold_frame(const RdFrame *f, int keep, bool present)
         why = RD_HOLD_FEEDBACK;
     }
     if (why == RD_HOLD_NOT_PAUSED) {
+        count(why); /* not in the 10 s line's sums (the tests read it) */
         if (s_h.held.id || s_h.take) {
             freeAll("the pause ended");
         }
@@ -854,6 +888,7 @@ void rd__hold_selftest_end(bool ok)
 void rd__hold_shutdown(void)
 {
     countPending();
+    rd__hold_moved_shutdown();
     if (s_h.held.id) {
         rhi_destroy_texture(s_h.held);
     }
@@ -904,6 +939,9 @@ void rd_hold_line(void)
     }
     const uint64_t copies = __atomic_exchange_n(&s_h.copies, 0, __ATOMIC_RELAXED);
     const uint64_t skipped = __atomic_exchange_n(&s_h.copiesSkipped, 0, __ATOMIC_RELAXED);
+    const uint64_t reshown = __atomic_exchange_n(&s_h.reshown, 0, __ATOMIC_RELAXED);
+    char movedText[384];
+    rd__hold_moved_text(movedText, sizeof(movedText));
     if (any == 0) {
         return;
     }
@@ -914,7 +952,8 @@ void rd_hold_line(void)
             "picture before, %llu scene work owed at list 11 [%llu clears, %llu shadow, %llu "
             "crack fills, %llu glow pastes, %llu readable passes], %llu "
             "the device or settings, %llu off); copies of SCENE at list 11: %llu taken, %llu "
-            "left out while the scene moved%s\n",
+            "left out while the scene moved%s; %llu pictures shown again beside them (no list "
+            "replayed: the copy and the chain kept)%s\n",
             (unsigned long long)w[RD_HOLD_HELD], (unsigned long long)menuN,
             (unsigned long long)replayed, (unsigned long long)w[RD_HOLD_LISTS],
             (unsigned long long)w[RD_HOLD_FEEDBACK], (unsigned long long)w[RD_HOLD_FIRST],
@@ -924,5 +963,6 @@ void rd_hold_line(void)
             (unsigned long long)owed[1], (unsigned long long)owed[2], (unsigned long long)owed[3],
             (unsigned long long)owed[4], (unsigned long long)w[RD_HOLD_DEVICE],
             (unsigned long long)w[RD_HOLD_OFF], (unsigned long long)copies,
-            (unsigned long long)skipped, rd__hold_moving_on() ? "" : " (the rule off)");
+            (unsigned long long)skipped, rd__hold_moving_on() ? "" : " (the rule off)",
+            (unsigned long long)reshown, movedText);
 }

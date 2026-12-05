@@ -1,0 +1,5 @@
+# rd_zero_kill_ab and rd_zero_kill_sabotage (port/render/test/rd_zero_kill_ab.cmake): the
+# premultiplied FIX passes' zero-term discard (port/render/rd_zero_kill.c; docs/port/RENDER_PERF_3.md
+# "The zero-term discard") against today's entries.  A name a line: the stage 40 deja vu scene,
+# whose lists 4-6 draw premultiplied FIX meshes over SCENE before the aura's paste writes its alpha.
+fx-deja

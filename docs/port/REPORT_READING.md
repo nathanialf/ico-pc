@@ -267,6 +267,16 @@ the step's period, S the frame's two steps' CPU, from the block's step CPU):
 rate table above keeps its own test, min(rate in force, 1000 / max(G, C)). A block with neither
 time has no clause.
 
+A block with timed keep frames (a held picture: during a stage load the game presents the same
+picture at the rate asked, each a few ms of GPU) adds the keep frames apart, since G mixes them
+with the pictures drawn anew (`pic_keep_clause`):
+
+`; keep frames: 99 of the 397 timed pictures, their GPU work 5.7 ms a picture; the pictures drawn anew 25.1 ms a picture (median 24.5 ms)`
+
+The median is over 1 ms bins, as the line's own `median`; `no picture drawn anew timed` where every
+timed picture was a keep frame. `tools/phone_report.py rate` reads it for its time-weighted allowed
+rate.
+
 ## The lines it reads
 
 A wording change in any of these forms fails the `report_read` test, whose fixtures hold them

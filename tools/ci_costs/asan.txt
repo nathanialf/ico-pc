@@ -306,7 +306,7 @@ pad_script 0.02
 perf_block 0.01
 perf_hint 0.02
 perf_secs 0.00  # estimate: 0.0 s local (merge-wt_REVA-20261121T160834Z.rest.log) x 2.51
-phone_report 0.30  # estimate: 0.1 s local (BENCHREAD, by hand), python over five made-up runs and the script once under python3 -I
+phone_report 0.39  # estimate x1.3 for the rate view's keep frames case (RATEFIX, 0.44-0.55 s -> 0.62-0.78 s local); was: 0.1 s local (BENCHREAD, by hand), python over five made-up runs and the script once under python3 -I
 phone_run 58.00  # estimate: 40.4 s local (TOOLS1, by hand: the set, sequence and release-check cases added), python with a fake adb (a small python script per adb call)
 photo 0.10
 pic_log 0.20  # estimate: a CPU unit test of one pure file, 0.06 s here (8292 rows written and read twice; not run under CI yet)
@@ -1322,6 +1322,10 @@ rd_sheet_add_sabotage 50.2  # local lavapipe time (REV2), one fixture, two arms
 rd_zero_cut_ab 854.03
 rd_zero_cut_sabotage 66.12  # estimate: the local lavapipe run's 73.71 s times this table's ratio on rd_reduce_hw_ab (FASTCHECK2); before: 1072.22
 rd_zero_cut_selftest 60.87  # estimate: the local lavapipe run's 67.85 s times this table's ratio on rd_reduce_hw_ab (FASTCHECK2); before: 1505.16
+rd_zero_kill 1.50  # estimate: measured 0.12 s locally (RelWithDebInfo, standalone), times 10 for the sanitizers
+rd_zero_kill_sabotage 1.00  # estimate: measured 0.08 s locally (RelWithDebInfo, standalone), times 10 for the sanitizers
+rd_zero_kill_ab 56.00  # estimate: measured 11.3 s locally on lavapipe (two tool runs at the game's size), times 2 for the sanitizers
+rd_zero_kill_ab_sabotage 56.00  # estimate: measured 13.4 s locally on lavapipe, times 2 for the sanitizers
 rd_zfirst 0.50  # estimate: SCENE1P, never run: 18720 pixel sequences and a few plans on the CPU
 rd_zfirst_ab 344.86  # estimate: 144.00 x 2.39, the growth of this suite's rd_replay_tool tests measured in CI run 46977865974 (2026-12-02, baf676dc3) (not reached there)
 rd_zfirst_sabotage 344.86  # estimate: 144.00 x 2.39, the growth of this suite's rd_replay_tool tests measured in CI run 46977865974 (2026-12-02, baf676dc3) (not reached there)

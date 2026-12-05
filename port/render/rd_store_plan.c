@@ -83,6 +83,7 @@
 #include "rd_alpha_drop.h" /* the composites' alpha passes: its scan */
 #include "rd_zero_cut.h"   /* lists 4-6's zero work: its scan */
 #include "rd_sheet_add.h"  /* lists 4-6's additive sheets within 2 levels: its scan */
+#include "rd_zero_kill.h"  /* the zero-term discard: its scan */
 #include "rd_fog_early.h"  /* the fog's depth copy: its scan */
 #include "rd_lamps.h"
 #include "rd_layer.h"
@@ -461,6 +462,7 @@ void rd__store_plan_scan(const RdFrame *f, int keep)
     const bool box = rd__shadow_box_scan_begin(f);
     rd__adrop_scan_begin(f); /* the composites' alpha passes (rd_alpha_drop.c) */
     rd__zc_scan_begin(f);    /* lists 4-6's zero work (rd_zero_cut.c) */
+    rd__zk_scan_begin(f);    /* the zero-term discard (rd_zero_kill.c) */
     rd__sadd_scan_begin(f);  /* and their additive sheets within 2 levels (rd_sheet_add.c) */
     /* and a shadow window with no volume (rd_no_volume.c: after the box's
      * roles, which it reads) */
@@ -549,6 +551,7 @@ void rd__store_plan_scan(const RdFrame *f, int keep)
             rd__zc_scan_cmd(f, c, &st, state, ord,
                             l); /* the same rule, lists 4-6's (rd_zero_cut.c) */
             rd__sadd_scan_cmd(f, c, &st, state, ord, l); /* the same rule (rd_sheet_add.c) */
+            rd__zk_scan_cmd(f, c, &st, state, ord, l);   /* the same rule (rd_zero_kill.c) */
             if (dateCut) {
                 rd__date_cut_scan_cmd(c, &st, state, ord);
             }
@@ -658,6 +661,7 @@ void rd__store_plan_scan(const RdFrame *f, int keep)
     rd__adrop_scan_end();
     rd__zc_scan_end();
     rd__sadd_scan_end();
+    rd__zk_scan_end();
     rd__no_volume_scan_end();
     if (!plan) {
         (void)rd__tail_depth_scan_end(0, false, 0u, 0u, 0u, false); /* no plan: said */

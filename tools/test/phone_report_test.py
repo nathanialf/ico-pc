@@ -18,7 +18,12 @@ capitals), and the rate view: per scene of a log's 10 s blocks (the
 opening, the title, the horsemen, the first room's letterboxed shot, play
 and pause) the pictures shown a second against a target, the bench run's
 blocks left out, the settings from the log's window line and config.toml,
-the last line's verdict.  Run with python3 -I.
+the last line's verdict; and the rate view's keep frames apart (blocks made
+up in the game's line forms): a block holding a stage load marked beside
+UNDER, the full pictures' GPU time from the keep frames' clause, the perf
+ranked split or the vertex fit's range, the time-weighted allowed rate, the
+scene's two verdicts, the blocks under the target with and without a load
+counted apart.  Run with python3 -I.
 """
 import contextlib
 import io
@@ -443,10 +448,12 @@ def case_scene_rate(root, d):
           % text)
     last = text.strip().splitlines()[-1]
     check(last == "NOT every scene at or above 45.0: stage 41 scene (horsemen); stage 3 play: "
-          "first room in play", "rate: the last line names the scenes not holding: %r" % last)
+          "first room in play; blocks under 45.0 in judged scenes: 0 holding a stage load, 4 "
+          "without one", "rate: the last line names the scenes not holding: %r" % last)
     code, text = run(d + ["rate", "srate", "--target", "40"])
     check(text.strip().splitlines()[-1] == "every scene at or above 40.0: all 6 judged scenes "
-          "average 40.0 or more with no block under it", "rate --target 40: %r" % text)
+          "average 40.0 or more with no block under it; blocks under 40.0 in judged scenes: 0 "
+          "holding a stage load, 0 without one", "rate --target 40: %r" % text)
     code, js = run(d + ["--json", "rate", "srate"])
     j = json.loads(js) if code == 0 else {}
     check(j.get("not_holding") == ["stage 41 scene (horsemen)",
@@ -486,6 +493,151 @@ def case_scene_rate(root, d):
     check(p.returncode == 0 and p.stdout.strip().splitlines()[-1].startswith(
         "NOT every scene at or above 45.0"), "rate: the script under python3 -I: %r %r"
           % (p.stdout[-300:], p.stderr[-300:]))
+
+
+def keep_block(scene, shown, keep, gpu, median, worst, allow, bound="GPU-bound", clause=None,
+               more=()):
+    """a 10 s block with keep frames in the game's forms: the presents line,
+    the perf scene line (rd_perf_rank.c) with its rate clause (pic_log.c
+    pic_rate_clause, C 10.0 ms) and, where given, the keep frames' clause
+    (pic_keep_clause), then more lines of the block (perf ranked, perf
+    rates); numbers made up for the test"""
+    out = block(None, shown)
+    n = int(round(shown * 10))
+    line = ("window: perf scene: %s, %d pictures (%d keep frames): %.1f of 90.0 fps (the game "
+            "30.0 of 30.0), %s; the GPU's work %.1f ms a picture of the %.1f ms between "
+            "presents; the render thread's own CPU 10.0 ms (walk 5.0, uploads 1.0, binds 0.1, "
+            "interpolation 3.0), its waits for the GPU 0.0 ms; GPU a picture: span %.1f ms, "
+            "display wait 0.2, before list 0 0.1, VU pre-pass 0.8, present 0.7; the pictures' "
+            "GPU work median %.1f ms, worst %.0f ms; rate: shown %.1f a second, the pictures' "
+            "times allow %.1f (1000 / max(G %.1f ms, C 10.0 ms)), the rate in force 60.0: %.0f "
+            "%% of the lower" % (scene, n, keep, shown, bound, gpu, 1000.0 / shown, gpu, median,
+                                 worst, shown, allow, gpu, 100.0 * shown / min(allow, 60.0)))
+    out.append(line + (clause or ""))
+    out.extend(more)
+    return out
+
+
+def case_rate_keep(root, d):
+    """rate: the keep frames apart (a stage load's held picture): the blocks
+    holding a load marked beside UNDER, the full pictures' GPU time from the
+    keep frames' clause, the perf ranked split or the vertex fit (a range),
+    the time-weighted allowed rate, the two verdicts a scene apart, the
+    blocks under the target with and without a load counted apart, and the
+    target's verdict not changed by a load"""
+    s = os.path.join(root, "kload")
+    req = ("ico_pc: [512.399 s, vsync 11403, tick 5697, #43 fn libmain.so+0x10] stage switch "
+           "request: stage %d, fade in 0.5 out 4, cmd 1, by thread #43 fn libmain.so+0x10")
+    entered = ("game: stage: tick 5751, stage %d \"cut\"; entered from 42 \"before\" 52 ticks "
+               "after it began; Ico at (0, 0, 0); in the room before falls 0, downs 0, Shadows "
+               "killed 0, captures 0; values of tick 2828")
+    lines = ["ico_pc: version v1-kload (commit v0.0.0-1-gabc)",
+             WINDOW_LINE % ("Enhanced", "window", "60", "on", "off")]
+    # 1: play, no keep frame, before any load
+    lines += keep_block("stage 3 play", 50.0, 0, 19.0, 18.5, 25, 52.6)
+    # 2: the load's request inside its 10 s: a load block, under 45
+    lines.append(req % 43)
+    lines += keep_block("stage 42 scene (before)", 44.0, 0, 21.0, 21.5, 30, 47.6)
+    # 3: the stage entered inside its 10 s, the keep frames' clause: 100 keep
+    # frames of 5.0 ms and 300 pictures drawn anew of 25.0 ms (G 20.0); time
+    # weighted: 100 at 60 a second (1.67 s), 8.33 s at 1000 / 25 = 40:
+    # 433.3 pictures, 43.3 a second, 40.0 of it 0.92
+    lines.append(entered % 43)
+    lines += keep_block("stage 43 scene (cut)", 40.0, 100, 20.0, 24.5, 40, 50.0,
+                        clause="; keep frames: 100 of the 400 timed pictures, their GPU work 5.0 "
+                        "ms a picture; the pictures drawn anew 25.0 ms a picture (median 24.5 "
+                        "ms)")
+    lines += keep_block("stage 43 scene (cut)", 47.0, 0, 21.0, 20.5, 28, 47.6)
+    # 4: an older build's block: the vertex fit over the 400 pictures without
+    # keep frames bounds their mean on the line between 0 and 30k
+    # invocations, 22.0 to 22.6 ms (narrowed by G and the worst picture)
+    lines += keep_block("stage 45 scene (hall)", 41.0, 10, 22.0, 22.5, 30, 45.5, more=[
+        "window: perf rates (this device, from the block's own pictures): the DATE snapshots "
+        "and passes with no draw 0.06 ms a pass + 0.11 ms a MB loaded or stored (R^2 0.71, 32 "
+        "pieces); copies 0.10 ms a MB (7.1 MB in 0.7 ms); the GPU's work 22.0 ms + 0.020 ms a "
+        "thousand vertex invocations (R^2 0.30, 400 pictures without keep frames, 10.0k to "
+        "30.0k invocations; not used for an estimate); the estimates use the byte-bound "
+        "passes' fit (0.11 ms a MB)"])
+    # 5: the perf ranked line's split (bound by waits elsewhere): 369 drawn
+    # anew of 23.2 ms, 41 keep frames of 1.2 ms
+    lines += keep_block("stage 3 pause", 41.0, 41, 21.0, 22.5, 30, 47.6,
+                        bound="bound by waits elsewhere", more=[
+                            "window: perf ranked: stage 3 pause: 41.0 of 90.0 fps (the game 30.0 "
+                            "of 30.0), bound by waits elsewhere (the GPU's work 21.0 ms: the "
+                            "pictures drawn anew 23.2 ms, the keep frames 1.2 ms; the render "
+                            "thread's CPU 10.0 ms, the game step's 4.0 ms, of the 24.4 ms "
+                            "between presents): 1. list 0 6.0 ms measured"])
+    # 6: the fit without spread gives the drawn anew pictures' mean
+    lines += keep_block("stage 3 pause", 40.0, 4, 23.8, 24.5, 30, 42.0, more=[
+        "window: perf rates (this device, from the block's own pictures): copies under 0.5 MB; "
+        "the GPU's work against the vertex invocations: not enough spread (10.0k to 10.5k "
+        "invocations a picture over 396 pictures without keep frames: the line's base would be "
+        "off by 300.0 ms, against 24.0 ms of work a picture)"])
+    write(os.path.join(s, "ico-pc.log"), "\n".join(lines) + "\n")
+    code, text = run(d + ["rate", "kload"])
+    rows = {}
+    for ln in text.splitlines():
+        m = re.match(r"^ +(\d+) +(\d+\.\d) (.*)$", ln)
+        if m:
+            rows[int(m.group(1))] = (float(m.group(2)), m.group(3).split())
+    blocks = sorted(rows)
+    check(code == 0 and len(blocks) == 7, "rate keep: seven blocks listed: %r" % text)
+    if len(blocks) != 7:
+        return
+    b = [rows[k][1] for k in blocks]
+    check(b[0][:1] == ["500"] and "load" not in b[0] and "UNDER" not in b[0],
+          "rate keep: play before any load, not under, not a load: %s" % b[0])
+    check(b[1][:2] == ["UNDER", "load"], "rate keep: the request inside the block's 10 s marks "
+          "it a load, beside UNDER: %s" % b[1])
+    check(b[2][:5] == ["UNDER", "load", "400", "25%", "20.0"] and
+          b[2][5:12] == ["25.0", "24.5", "5.0", "line", "50.0", "43.3", "0.92"],
+          "rate keep: the keep frames' clause, the time-weighted allowed 43.3 and 0.92 of it: "
+          "%s" % b[2])
+    check(b[3][:1] == ["470"], "rate keep: the stage entered before this block's 10 s: not a "
+          "load: %s" % b[3])
+    check(b[4][:2] == ["UNDER", "410"] and b[4][4:6] == ["22.0-22.6", "-"] and
+          b[4][7:9] == ["fit", "bound"] and b[4][10:] == ["44.5-45.7", "0.90-0.92", "?"],
+          "rate keep: the fit's range, a ratio straddling 0.9 marked '?': %s" % b[4])
+    check(b[5][4:7] == ["23.2", "-", "1.2"] and b[5][7] == "split" and
+          b[5][9:11] == ["44.3", "0.93"], "rate keep: the perf ranked line's split: %s" % b[5])
+    check(b[6][4] == "24.0" and b[6][7:9] == ["fit", "mean"],
+          "rate keep: the fit's own mean without spread: %s" % b[6])
+    verdicts = [ln for ln in text.splitlines() if ln.startswith("  ") and "full pictures' GPU"
+                in ln]
+    v43 = [ln for ln in verdicts if "stage 43 scene" in ln]
+    v45 = [ln for ln in verdicts if "stage 45 scene" in ln]
+    check(v43 and "full pictures' GPU 22.6 ms: OVER it (1 of 2 blocks over)" in v43[0] and
+          "at or above 0.9 (0 blocks under 0.9); 1 blocks under 45.0 (1 holding a stage load)"
+          in v43[0], "rate keep: the scene's two verdicts apart, its block under 45 kept: %s"
+          % v43)
+    check(v45 and "22.0-22.6 ms: NOT DECIDED by the log" in v45[0] and
+          "shown 0.90-0.92 of the time-weighted 44.5-45.7: NOT DECIDED by the log" in v45[0],
+          "rate keep: a range across the bar not decided: %s" % v45)
+    last = text.strip().splitlines()[-1]
+    check(last == "NOT every scene at or above 45.0: stage 42 scene (before); stage 43 scene "
+          "(cut); stage 45 scene (hall); stage 3 pause: paused; blocks under 45.0 in judged "
+          "scenes: 2 holding a stage load, 3 without one",
+          "rate keep: a load does not make a scene hold; the blocks under counted apart: %r"
+          % last)
+    code, js = run(d + ["--json", "rate", "kload"])
+    j = json.loads(js) if code == 0 else {}
+    sc = {x["scene"]: x for x in j.get("scenes", [])}
+    r43 = sc.get("stage 43 scene (cut)", {}).get("rows", [{}])
+    check(j.get("under_load") == 2 and j.get("under_no_load") == 3 and j.get("loads") == 1 and
+          r43[0].get("load") is True and r43[0].get("source") == "line" and
+          r43[0].get("full") == [25.0, 25.0] and r43[0].get("keep") == 100,
+          "rate keep --json: %s" % js[:600])
+    # a request without its stage's entered line (the start's first stage):
+    # the block holding the request alone is a load
+    s2 = os.path.join(root, "kload2")
+    lines = ["ico_pc: version v1-kload2 (commit v0.0.0-1-gabc)", req % 1]
+    lines += keep_block("title", 46.0, 0, 20.0, 20.5, 25, 50.0)
+    lines += keep_block("title", 47.0, 0, 20.0, 20.5, 25, 50.0)
+    write(os.path.join(s2, "ico-pc.log"), "\n".join(lines) + "\n")
+    code, text = run(d + ["--json", "rate", "kload2"])
+    j = json.loads(text) if code == 0 else {}
+    rs = [r.get("load") for x in j.get("scenes", []) for r in x.get("rows", [])]
+    check(rs == [True, False], "rate keep: a request never entered marks its own block: %s" % rs)
 
 
 def main():
@@ -728,6 +880,7 @@ def main():
     case_gpu_delta(root, d)
     case_rate(root, d)
     case_scene_rate(root, d)
+    case_rate_keep(root, d)
 
     # ---- the script itself, as run by hand
     p = subprocess.run([sys.executable, "-I", TOOL, "--dir", root, "compare", "rcA", "rcB"],

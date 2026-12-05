@@ -2331,6 +2331,12 @@ starts from the held copies and draws the same frame). `[dev] still_represent = 
 rendered: ...` with the reasons, the window's uploaded-KB line ends `; N presents re-shown without a
 replay`, `RdPerfRecord.reshown` marks the replay, and `rd_replay_tool --presents` ends each present's
 line `shown again` or `rendered`.
+While the game is paused a re-shown present leaves the paused scene's hold alone: its replay runs
+no list, so the copy of SCENE at list 11 and its chain stay for the tick's next full present, which
+is then drawn from the held scene (lists 11-12 over the copy) where its lists key repeats
+([RENDER.md](RENDER.md#the-paused-scenes-hold)). The keep frames of a stage load are not that: their
+lists 0-10 are already not replayed (a keep frame replays lists 11-12 over DISPLAY, its later
+presents the present chain alone), so the hold has nothing of theirs to skip.
 
 **The glow between ticks.** A tick's later presents paste the glow its first present drew instead
 of drawing list 7's glow chain again (`port/render/rd_glow_hold.c`; [WORK_BUFFERS.md](WORK_BUFFERS.md#the-glow-between-ticks),

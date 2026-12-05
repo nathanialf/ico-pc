@@ -65,74 +65,29 @@ sum (fx_aura_sum_ps 22 848) are as above. The paste's source is now proven alpha
 rows)". The band is copied out of SCENE (3042x11), and the aura's SCENE pass loads and stores
 SCENE with three draws: fx_sprite_ps 33 462 (the band through its copy), fx_const_ps 3 042 and
 fx_const_straight_ps 4 343 976 (alpha only, colour write mask alpha). The crack fill's swap pass
-before it is crack_straight_22_ps 4 353 624. The aura lean below takes 0 of 0 here: no paste
-reaches fx_straight_aura_ps. The phone takes the split through the band because its profile's
+before it is crack_straight_22_ps 4 353 624. No paste reaches fx_straight_aura_ps here. The phone takes the split through the band because its profile's
 tile class sets `RdProfile.auraBand`; lavapipe needs `ICO_RD_AURA_PASTE=band` as well as
 `ICO_VK_FAKE_NO_DST=1` to take the same path (without it lavapipe draws the paste whole, "no local
 read and no band's snapshot here"). On this picture the full-size cost in list 8 is
 fx_const_straight_ps's alpha-only fill: no texel read, no integer arithmetic. No load or store
 that nothing reads, and no draw that changes no pixel, was found here either.
 
-## The aura's paste in floats
+## The aura's paste in floats (retired)
 
-`port/render/rd_aura_lean.c` (`rd_aura_lean.h`), `port/shaders/post_lean.hlsl`
-`fx_aura_lean_ps` (POST_LEAN=3, the ICO_FX_BLEND build).
-
-**Why.** The account above leaves one full-size draw in lists 7-9 with integer texel arithmetic:
-the paste drawn whole by fx_straight_aura_ps over 4.37 M texels. On the same phone the reduction's
-draw lost about 3 ms when the same kind of integer arithmetic was written in floats
-(`rd_reduce_float.h`). The lean entries of `rd_post_lean.c` cover the glow's paste and the motion
-blur only for RGBAQ 128 (MODULATE the identity); the aura's paste draws RGBAQ 64 64 64 128 with
-the As blend.
-
-**What.** fx_aura_lean_ps keeps fx_straight_aura_ps's statements for the texel's position and
-computes the GS bilinear, MODULATE with TCC by any RGBAQ, the blend `((Cs - Cd) As >> 7) + Cd`
-with COLCLAMP, PABE and FBA in floats. Each step is exact: every value is an integer or a fraction
-with a power-of-two denominator whose numerator is at most 65 025, and `floor` is the arithmetic
-shift's rounding for either sign. `rd_fx_straight.c` still draws the split (the inside under a
-scissor, fx_blend_ps beside it); only the inside's pipeline is swapped (`rd__aura_lean_pick`), so
-the passes, the draws and the texels drawn are the same.
-
-**Exact.** The start-up self-test is fx_straight_aura_ps's own (`rd__fx_straight_check_inside`):
-the sprite drawn three times into one random destination (fx_blend_ps whole, the split with
-fx_aura_lean_ps inside, fx_blend_ps whole again) at 3.75x3.214 and 2x, three forms (RGBAQ 64 64
-64 128 with both clamps, PABE over REPEAT with As 200, FBA with As 77), every byte compared. On by
-default where it passed; off for a start after a lost one (ICO_LOSS_ROW). `ICO_RD_AURA_LEAN=0|1|
-sabotage` is the tests' word (no config key); sabotage gives the split's first band another RGBAQ,
-so the check must refuse.
-
-**Proof on the stage 40 picture** (lavapipe, the setting above): with ICO_RD_AURA_LEAN=0 and =1
-the replay draws 191 draws in 19 passes both ways; the paste's pass shades 4 367 206 fragments by
-fx_straight_aura_ps, then the same 4 367 206 by fx_aura_lean_ps, its two strips beside by
-fx_blend_ps (6 084 and 7 190) both ways; the presented picture is byte for byte the same. The
-module is 1 880 SPIR-V words against fx_straight_aura_ps's 2 042. Its price on the phone is not
-measured yet: the rc bench's pair "the aura's paste drawn whole with its inside's arithmetic in
-floats (fx_aura_lean_ps): on" and "...: off (fx_straight_aura_ps)" (`RD_BENCH_S_AURA_LEAN_ON`,
-`_OFF`, the effects family, each counting the insides it drew in `rowReplaced`) is the measure.
-
-**Lines.** Once a run: `rd: aura lean: self-test of fx_aura_lean_ps inside fx_straight_aura_ps's
-split against fx_blend_ps whole: passed: N texels the same, M of them inside, ...`, the state line
-`rd: aura lean: the aura's paste drawn whole with fx_straight_aura_ps's inside by fx_aura_lean_ps
-(...): on (...)` and `rd: aura lean: the aura's paste's inside drawn by fx_aura_lean_ps in place
-of fx_straight_aura_ps (N texels), frame F (reported once)`; the 10 s line `window: aura lean: T
-of S of the aura's paste's insides by fx_aura_lean_ps (N texels), K kept by fx_straight_aura_ps
-(why)`; the tool's `stats: aura lean on|off (self-test ...): T of S lean, N texels by
-fx_aura_lean_ps`.
-
-**Tests.** `rd_aura_lean` (CPU): every float step against the integers it stands for over every
-value (the bilinear step over 256 x 256 x 16, MODULATE over 256 x 256, the blend over 256 x 256 x
-256, PABE and FBA), the switch's words, the slot, the module in the table. `rd_aura_lean_ab`
-(lavapipe): fx-vu-3086 (an aura object drawn, so the paste is drawn whole) at the Pixel 4 XL's
-setting without the local read, the entry off, on and under sabotage: the same passes, draws and
-bytes in every target the replay writes, every inside lean when on, none under sabotage with the
-self-test refused.
+`fx_aura_lean_ps` drew the inside of the aura's paste (drawn whole by fx_straight_aura_ps, 4.37 M
+texels on the stage 40 picture) with the texel's arithmetic in exact floats, behind
+fx_straight_aura_ps's own start-up self-test. The Pixel 4 XL priced its bench pair as no gain:
+on worst-40-11867 its rows read -0.35 ms and +0.24 ms in one run, inside the run-to-run
+noise. Its entry, its unit, its switch, its rows and its tests were removed
+to free the fragment slot that the sheets' zero-term discard takes ("The zero-term discard"
+below). The paste is drawn by fx_straight_aura_ps again, as before it.
 
 ## What is left in lists 7-9 without an exact cut here
 
 - **The rows' pass in floats** (fx_aura_rows16_ps: 16 weighted taps and an integer division at
   each of 293 760 texels). Exact in floats (the weighted sum stays under 2^24; the division by a
-  reciprocal with a one-step fix-up), unbuilt: the last fragment slot went to fx_aura_lean_ps, so
-  it needs another entry retired first.
+  reciprocal with a one-step fix-up), unbuilt: every fragment slot is taken, so it needs another
+  entry retired first.
 - **AURA_WORK's pass**: 16.7 MB stored and 20.9 MB of depth loaded for 95 635 fragments. The
   pass area cannot shrink it: the VU draws' coverage is known only to the GPU, and the clear
   covers the target. An exact smaller form needs a CPU bound of the aura object's draws.
@@ -753,3 +708,176 @@ list 2's end" (that row's own cost: the empty draw ends LRZ for the volumes too)
 - Shadow volumes: last in the pass, so they break nothing for the world; their own LRZ use is
   already shown by the phone (above). No cut.
 - Direction, ALWAYS with Z write, mid-pass depth clears: none in the pass. No cut.
+
+## The zero-term discard
+
+`port/render/rd_zero_kill.c` (`rd_zero_kill.h`), the entry `vu_zk_pmfix_s_ps` (vu_prelit.hlsl,
+`vu_early_pmfix_s_ps`'s defines with `ICO_VU_ZERO_KILL`).
+
+**Why.** The account above: on the boat's two pictures 10.0 M and 10.9 M of the premultiplied
+sheets' fragments add a colour term of 0, yet each still stores its alpha. A discard of them gave
+the same bytes on the boat and 930 differing pixels on stage 41, where a premultiplied As draw of
+list 0 stores an alpha that is read later.
+
+**The rule.** Per pass a premultiplied entry draws, the discard entry is bound only where all of
+these hold (`rd_zk_rule`); elsewhere the pass keeps today's entry and the reason is counted:
+- The blend is Cs F + Cd (ONE, ONE, ADD) or Cd - Cs F (ONE, ONE, REVERSE_SUBTRACT), F = FIX or As.
+  The entry discards where its term `min(floor(Cs F / 128), 255)` is 0 in R, G and B; the
+  blender then computes Cd + 0 or Cd - 0, the destination byte itself (0 is exact in every
+  format, so no rounding enters, with or without COLCLAMP).
+- No PABE (its unblended arm writes Cs), no DATE, no FBA.
+- The Z write off and no stencil test or write: a discarded fragment writes no depth.
+- Dual-source blending (the entry is that build), no occlusion measurement armed.
+- The alpha it would store is unobservable: the pass's colour write mask leaves alpha out, or
+  the store plan's scan proves SCENE's alpha is written whole again before anything reads it.
+  The scan (`rd__zk_scan_*`) runs over every command after the pass with
+  `rd_alpha_drop.h`'s classifier: a blend that reads Ad, DATE's top bit, SCENE as a texture or a
+  post sprite's source, the fog, an action on SCENE the scan does not know, a pass window and the
+  replay's end (the present) before an overwrite all refuse. The crack fill is not one of its
+  commands: it chooses each texel by depth alone and moves alpha with the colour (its texel's own
+  or its end's), so an alpha that is dead before it is dead after it.
+
+The entry is `vu_early_pmfix_s_ps` with the discard. It takes the passes of
+`vu_np_pmfix_nd_ps` too: those are exact commands, so the s form's side-band discard keeps
+nothing back (the fallback `rd_vu_pm.c` already uses). Early fragment tests are sound because
+nothing writes depth or stencil. Only one fragment slot was free (the aura's float entry,
+retired above), so one entry serves both forms.
+
+**Proof.**
+- Host (`rd_zero_kill`, under 1 s): the shader's float test against `(Cs F) >> 7 == 0` over every
+  Cs and F (65 536 cases), the blend of a 0 term over every Cd, each condition of the rule on its
+  own, and 200 000 random command sequences classified by the scan's classifier and run through
+  a one-pixel model twice (the candidate's fragment drawn, then discarded). Where the rule took
+  the candidate (48 353 sequences) every byte read later is the same; 151 647 were refused. The
+  sabotage twin (`rd_zero_kill_sabotage`: the rule does not look at the alpha) takes 166 587, and
+  94 941 of those read different bytes: caught.
+- Device, at the start (`RD_CHECK_ZERO_KILL`): SCENE cleared, a ramp texture of 256 x 4 whose rows
+  give R, G or B the largest value in turn, twelve FIX values from 2 to 255 in the nd and s forms,
+  add and subtract, so each ramp crosses its FIX's boundary between a term of 0 and 1; before
+  them four passes whose alpha a Cs Ad + Cd draw reads, which must be refused; then cleanUpFB's
+  alpha sprite. The frame is drawn without, with and without the twin and every byte is
+  compared. On lavapipe: "passed: the same bytes on 3042x1440 texels, 2841917 drawn, 12 nd and
+  12 s passes by the twin over 12 FIX ramps, 4 refused for the read alpha".
+- Lavapipe, the phone's setting (`ICO_VK_FAKE_NO_DST=1`, `ICO_RD_AURA_PASTE=band`), the unit on
+  against `ICO_RD_ZERO_KILL=0`, the fragment counts from the trace layer's FS invocations (a
+  discarded fragment is not counted):
+
+| frame | passes by the twin | their fragments off | kept on | discarded | picture |
+|---|---|---|---|---|---|
+| worst-42-4436 | 26 (20 nd, 6 early s) | 26 315 072 | 16 322 494 | 9 992 578 | the same bytes |
+| at-42-4443 | 29 (23 nd, 6 early s) | 30 278 211 | 19 369 689 | 10 908 522 | the same bytes |
+
+The other frames, the same setting, without the trace layer (the tool's `--stats` counts passes
+in the last replay; the pictures compared with `cmp`):
+- worst-41-3023: 3 passes by the twin (list 4's early s passes, which shade nothing there), the
+  same bytes. The passes that differed under BOAT42's unconditional discard are list 2's Cs As + Cd
+  passes; the rule now refuses each of them: commands 1355 and 1364 of list 2 for the Z write,
+  commands 1373 and 2126 of list 2 because the shadow composites' DATE in list 3 reads their
+  alpha's top bit. (They have no twin either: the As forms are counted, never turned.)
+- worst-43-6148 (a hall): 33 passes by the twin, 20 refused (list 4 passes before the fog, whose
+  draws read SCENE's alpha), the same bytes.
+- worst-40-11867 (stage 40): 21 passes by the twin, 3 refused (list 4, before the fog), the same
+  bytes.
+
+**Rows.** The rc bench offers a pair where the self-test passed and the frame has a premultiplied
+FIX pass: "the premultiplied FIX passes' fragments of colour term 0 discarded where their alpha is
+never read (vu_zk_pmfix_s_ps): on" and "the premultiplied FIX passes' zero-term discard: off
+(vu_np_pmfix_nd_ps, vu_early_pmfix_s_ps)" (`RD_BENCH_S_ZKILL_ON`, `_OFF`, the effects family). Each
+counts the passes it turned or kept in `rowReplaced`. On lavapipe on worst-42-4436 both rows
+"replaced 31 draws by its own body", and the picture check compared 11 pictures with 0 differing.
+A discard saves only the blend and the write; the texel is still sampled and the term computed.
+Whether that gains on the Adreno 640 is the phone's to price.
+
+**Lines.** Once a run: `rd: zero kill: the premultiplied FIX passes' fragments whose colour term
+is 0 discarded by vu_zk_pmfix_s_ps where their alpha is never read: on (self-test passed: ...)`
+(or `held ...`, `off for the run, today's entries (self-test failed: N of WxH texels differ, the
+first at texel T (x X, y Y): ...)`), and `rd: zero kill: a premultiplied FIX pass drawn by
+vu_zk_pmfix_s_ps in place of vu_np_pmfix_nd_ps, frame F (command C; reported once)`. The 10 s
+line: `window: zero kill: N passes by vu_zk_pmfix_s_ps, kept: <reason> n, ...`. The tool's
+`stats: zero kill on|off (self-test ...): the last replay N passes by vu_zk_pmfix_s_ps, kept:
+...; refused commands: command C of list L: <reason>, ...; the run ...`.
+
+**Whole triangles on the CPU (examined, not built).** A triangle whose every reachable texel
+(its UV box widened by the bilinear neighbour, at the vertex colour's largest) gives a term of 0
+could be left out of the draw before rasterising. `rd_replay_tool --sheet-tris` prices it: the
+triangles whose bound `(Cs FIX + 64) >> 7` is 0 (a stricter test than a term of 0: Cs FIX < 64
+against < 128) cover 2.28 M fragments on worst-42-4436, 2.27 M on at-42-4443 and 1.84 M on
+worst-41-3023; those whose bound is at most 1 (which takes in every term-0 triangle) 2.35 M, 2.35 M
+and 1.91 M. It is over 1 M, so it is worth building, but those fragments are already among the
+ones the discard throws away; what it adds is their rasterisation and texel reads. It needs a
+per-mesh index list without those triangles, cached by mesh, texture contents, FIX and vertex
+colour bound, in the VU draw path. Whole sheets: none on the boat's two pictures (no sheet's
+per-draw bound is 0 or 1; 41 % to 74 % of the fog1 texels give a term of 0, never all).
+
+## The paused picture, accounted
+
+**Why.** On the Pixel 4 XL (Adreno 640, Enhanced 3040x1440, Frame rate 60) the paused first room
+shows about 41 pictures a second at 22 to 24 ms of GPU work a picture, against about 20 ms for the
+same room in play. While the game is paused the world does not move, yet every picture draws the
+whole scene again and then the pause menu (list 11) over it. The paused scene's hold
+([RENDER.md](RENDER.md#the-paused-scenes-hold)) already draws lists 11-12 alone over a copy of SCENE
+taken at list 11 when the scene is the one the last full picture drew; this account says why it
+held no picture on the phone and what the hold does now.
+
+**The phone's paused blocks** (a release candidate before this, Enhanced, Frame rate 60; the window's 10 s lines). Each paused
+block: `window: still scene: 0 pictures from the held scene (0 under a menu), 386 replayed (38 lists
+differ, 0 feedback not settled, 348 first, ...); copies of SCENE at list 11: 40 taken, 346 left out
+while the scene moved`; the other three paused blocks 335, 394 and 354 replayed with 0 held. The
+held copy was made and freed ("the pause ended; 0 pictures held over it") 143 times in the run
+while the game stayed paused (the heartbeat's `pause 1`). The interpolation's lines of the same
+blocks: `250 frames, 339 presents: 250 blended`, `still re-present ...: 28 of 339 presents shown
+again without a replay`, `kept from an earlier present ...: 534 of 2034 comparisons of two ticks'
+mesh streams, ..., 678 of 678 shadow volumes' prism pairs, 0 of 0 bones' polar decompositions`: no
+bone and no shadow volume moved, yet about 6 meshes a tick were written anew.
+
+**Two causes, both in the port, neither in the picture.**
+
+1. *The picture shown again ended the pause.* A between-tick present whose frame would draw the
+   bytes of the tick's last rendered present is re-shown (`rd_reshow.c`): its replay is a keep frame
+   with no command (`shown.keep = 1`; `paused` never set). The hold took any keep frame as the game
+   not paused (`rd_hold.c` decide: `in->paused = f->paused && !keep`) and freed the copy and the
+   chain ("the pause ended"). At Frame rate 60 every second present of a still tick is such a
+   picture, so no chain lived past its first take and every next picture was `first`.
+2. *The scratch meshes keyed by their serial.* A mesh the game writes every tick (`rd_update_vu_mesh`;
+   which meshes they are on the phone the new line below names) keeps the version each tick drew
+   (`rd_mesh.c` `keepVersion`); a present then draws that version through the interpolation's
+   scratch mesh (`rd_interp.c` `morphDraw`: the kept version is not the live stream, so a scratch
+   is used even where the two ticks' shapes are the same), whose stream is copied in again at every
+   present with a new serial (`scratchFor`, `rd__mesh_stream_written`). The lists key mixed that
+   serial in (`rd_hold_key.c` cmdKey), so no two pictures keyed alike while such a mesh was drawn:
+   `lists differ` and, through the copy-while-moving rule, `first` at nearly every picture.
+
+**What a paused picture holds** (PAUSE7's account of the paused dump; the list numbers are
+`rd_replay.c`'s). Lists 0-10: the world, the shadows, the fog, the sheets, the aura and the glow,
+the softening; list 11: the pause menu, its first draw a full-frame untextured dim (blend 4), two
+bands, the menu's text from two font sheets and a full-frame brightness sprite (which the fades fold
+applies in the reduction); list 12: the reduction into DISPLAY; then the present. No draw of list 11
+tests or writes SCENE's depth. SCENE's colour holds the picture just before list 11 begins; it is
+not kept across pictures (the next picture clears it), so the hold copies it into a texture of its
+own (`rd held scene`, SCENE's size and format: 3042x1440, 16.7 MB) made at the first take and freed
+when the pause ends. The frame slots' readbacks of the carried targets (FEED128, FEED_HELD,
+WORK3_HELD) settle the chain (`rd__hold_collect`). DISPLAY is written by list 12 at every picture.
+Original and the display layer: the copy is of SCENE at list 11 in every preset; the device rules
+refuse a temporal upscaler, the present from SCENE, MSAA, the exact blend and Motion blur: Smooth.
+The motion blur at Original reads DISPLAY in list 7 and is refused by the frame's rules (the scene
+reads the picture before); the softening is kept in SCENE in a take and a held replay
+(`rd__hold_active`). Screenshots and dumps are side replays (no present): never held.
+
+**What the hold does now.** (a) A keep frame with no command in any list is left out of the hold: no
+picture counted, the copy, the chain and the keys before kept (`rd_hold.c` `emptyKeep`). It replays
+no list, so it writes no target of the scene. A keep frame with a command is counted as before.
+(b) A scratch mesh is keyed by what a draw reads from it (`rd__hold_scratch_key`: its stream,
+indices, batches, marks and the counts and flags beside them), not its serial. (c) Measuring only:
+each paused picture's key is made with its parts and compared with the picture before's
+(`rd_hold_moved.c`); the 10 s `still scene` line gains `; the lists key moved N times from the paused
+picture before (A a command, B a scratch mesh's bytes, C a list's length, ...)` and the first 8 moves
+are named (`rd: still scene: the lists key moved at frame F: <part> at list L command I (type T, mesh
+"NAME")`). The rule itself is unchanged: a held picture comes from a chain whose lists key, state
+key and change counters equal the take's, settled, and the run's first held picture is drawn twice
+(held, then in full) with SCENE and DISPLAY compared byte for byte on the device.
+
+**The keep frames of a stage load.** They are not the paused scene's redrawing: a keep frame
+replays lists 11-12 over DISPLAY (its later presents the present chain alone, `rd_interp.c`), so
+lists 0-10 are not drawn already and the hold has nothing of theirs to skip. Read from the code, not
+measured apart: their 4 to 10 ms on the phone are list 11's fade over DISPLAY at full size and the
+present. No change here, so their cost is as before.
