@@ -1324,6 +1324,24 @@ alpha stays the grid's.
   256-byte buffer cut that part off, losing its GPU figure. B, the part lost in steps planned at
   the whole period, and the `GPU between replays` line's idle after keep frames split the
   cutscenes' idle between the back-off and the fades (`docs/port/evidence/pacing/pace9/`).
+- **The GPU's idle after a keep frame, the slots' part, measured in the model** (`pace_rate_test`
+  `testPhoneFade`). The phone's fade blocks idle the GPU about 10 to 15 ms a keep frame (rc31: hall
+  43 99 keep frames of 397 pictures and 1.95 s idle in a block, hall 45 55 and 2.30 s, stage 40 38
+  and 1.41 s, the letterboxed room 163 and 1.87 s). The cell (the phone's slots, a quarter of the
+  pictures keep frames of 1.2 ms, the others 23.5 ms, reads 11.3 ms, Frame rate 60 at 90 Hz) shows
+  11.7 ms a keep frame, asserted at 8 ms or more so the model keeps showing the phone's cost. The
+  order that would remove the slots' part needs two changes, and either alone does nothing on the
+  phone: a third frame slot (the picture after a keep frame then waits for the fence of the picture
+  three before it, not the one before the keep frame), and the keep frame's job on the submit
+  thread ending at its submit, its present made as the next picture's job begins (the Adreno's
+  present returns at the picture before's GPU end, and with the calls one at a time the next
+  picture's first graphics call waits for that job). Its costs: the upload rings, command pools,
+  bind groups and query pools of a third slot (every per-slot buffer one and a half times), one
+  more picture's work allowed in flight, and a keep frame shown later by the time from its submit
+  to the next job (18.4 ms on average in the model). In the model that order leaves 10.1 of the
+  11.7 ms: most of the idle after a keep frame is the next picture's post, not the slots, so it is
+  not built; what holds that post (the step rule's plan of the picture after a keep frame, the
+  allowance, or the frame's arrival) is to be found first.
 - **A keep frame's picture is planned by the keep frames' own GPU time** (`pace_rt_post_gpu_ns`,
   `PaceRtAsk.postGpuNs`). What a keep frame is on this path: a game frame closed with the keep flag
   (`rd_end_frame`'s keep: the game drew lists 11 and 12, a menu or a fade, over the picture held),
