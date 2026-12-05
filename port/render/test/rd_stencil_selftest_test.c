@@ -84,10 +84,76 @@ static void cpuLines(void)
           "the stats words: %s", st);
 }
 
+/* the rc bench's stencil rows (rd__stencil_cut_bench): the override over the
+ * decision, and their count on a synthetic pass list: the passes with a
+ * depth of a lamps picture at the Pixel 4 XL's setting (worst-1-1151, the
+ * account in docs/port/RENDER_PERF_3.md "The floor's passes, accounted"):
+ * list 0's pass (the window opened by its clear: live; depth CLEAR, STORE),
+ * list 3's pass on SCENE after the shadow count (not live; depth LOAD,
+ * read-only), the lamps' pass on WORK2 (not live; depth LOAD, DONT_CARE) */
+typedef struct {
+    bool live, readOnly;
+    RhiLoadOp load;
+    RhiStoreOp store;
+} PassOps;
+
+/* the sabotage twin: the window's term left out (each pass counted as if
+   nothing read its stencil): it must count list 0's store too */
+static uint32_t opsNoWindow(const PassOps *p)
+{
+    return rd__stencil_cut_ops(false, p->load, p->store, p->readOnly);
+}
+
+static void benchRows(void)
+{
+    static const PassOps kPasses[3] = {
+        {true, false, RHI_LOAD_CLEAR, RHI_STORE_STORE},
+        {false, true, RHI_LOAD_LOAD, RHI_STORE_STORE},
+        {false, false, RHI_LOAD_LOAD, RHI_STORE_DONT_CARE},
+    };
+    static const uint32_t kWant[3] = {0u, 1u, 1u};
+    uint32_t sum = 0, twin = 0;
+    for (int i = 0; i < 3; i++) {
+        const uint32_t n = rd__stencil_cut_ops(kPasses[i].live, kPasses[i].load, kPasses[i].store,
+                                               kPasses[i].readOnly);
+        CHECK(n == kWant[i], "pass %d: %u stencil ops left out, %u expected", i, n, kWant[i]);
+        sum += n;
+        twin += opsNoWindow(&kPasses[i]);
+    }
+    CHECK(sum == 2u, "the lamps picture's passes: %u ops, 2 expected", sum);
+    CHECK(twin != sum, "the sabotage twin (no window term) counted the same %u", twin);
+    /* every combination: a live window never counts; else load and store apart */
+    for (int live = 0; live < 2; live++) {
+        for (int ro = 0; ro < 2; ro++) {
+            for (int l = RHI_LOAD_LOAD; l <= RHI_LOAD_DONT_CARE; l++) {
+                for (int s = RHI_STORE_STORE; s <= RHI_STORE_DONT_CARE; s++) {
+                    const uint32_t n =
+                        rd__stencil_cut_ops(live != 0, (RhiLoadOp)l, (RhiStoreOp)s, ro != 0);
+                    const uint32_t want = live ? 0u
+                                               : (l == RHI_LOAD_LOAD ? 1u : 0u) +
+                                                     (!ro && s == RHI_STORE_STORE ? 1u : 0u);
+                    CHECK(n == want, "live %d ro %d load %d store %d: %u, %u expected", live, ro, l,
+                          s, n, want);
+                }
+            }
+        }
+    }
+    /* the override (ctest's ICO_RD_STENCIL_PACKED=0: the decision is the cut) */
+    CHECK(rd__stencil_cut_bench_mode() == -1, "no row before the bench");
+    rd__stencil_cut_bench(0);
+    CHECK(rd__stencil_cut_forced(), "the off row: the stencil with the depth");
+    rd__stencil_cut_bench(1);
+    CHECK(!rd__stencil_cut_forced(), "the on row: inside the window only");
+    rd__stencil_cut_bench(-1);
+    CHECK(!rd__stencil_cut_forced() && rd__stencil_cut_bench_mode() == -1,
+          "the rows off: the decision again");
+}
+
 int main(void)
 {
     printf("rd_stencil_selftest_test\n");
     cpuLines();
+    benchRows();
     RdSettings st;
     memset(&st, 0, sizeof(st));
     st.preset = RD_PRESET_ENHANCED;

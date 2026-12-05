@@ -188,10 +188,36 @@ static void update(void)
     }
 }
 
+/* the rc bench's rows (rd__stencil_cut_bench): -1 none */
+static int s_bench = -1;
+
+void rd__stencil_cut_bench(int mode)
+{
+    s_bench = mode < 0 ? -1 : mode ? 1 : 0;
+}
+
+int rd__stencil_cut_bench_mode(void)
+{
+    return s_bench;
+}
+
+uint32_t rd__stencil_cut_ops(bool live, RhiLoadOp depthLoad, RhiStoreOp depthStore,
+                             bool readOnlyDepth)
+{
+    if (live) {
+        return 0u; /* the shadow window's count: kept both ways */
+    }
+    return (depthLoad == RHI_LOAD_LOAD ? 1u : 0u) +
+           (!readOnlyDepth && depthStore == RHI_STORE_STORE ? 1u : 0u);
+}
+
 bool rd__stencil_cut_forced(void)
 {
     if (s_sc.testing) {
         return s_sc.testing == 1;
+    }
+    if (s_bench >= 0) {
+        return s_bench == 0;
     }
     return s_sc.forced;
 }
@@ -649,6 +675,12 @@ void rd__stencil_cut_pass(RhiRenderPassDesc *p, bool ms)
         return;
     }
     const uint64_t px = passTexels(p);
+    if (s_bench >= 0) {
+        /* the rows' count: the ops the cut leaves out, either way */
+        g_rdPerf.rowReplaced +=
+            rd__stencil_cut_ops(rd__stencil_live(rd__replay_stencil(), d->texture.id), d->depthLoad,
+                                d->store, d->readOnlyDepth);
+    }
     if (!d->readOnlyDepth && d->store == RHI_STORE_STORE &&
         d->stencilStore == RHI_STORE_DONT_CARE) {
         g_rdPerf.stencilCutStores++;

@@ -32,6 +32,21 @@ struct RdPerfRecord;
  * shadow window only (rd__stencil_ops) */
 bool rd__stencil_cut_forced(void);
 
+/* The rc bench's rows (rd_bench.c RD_BENCH_S_STENCIL_CUT_ON / _OFF): -1 none
+ * (the decision above), 0 the stencil with the depth on every pass, 1 inside
+ * the shadow window only, over the decision.  Under either row each pass
+ * whose stencil load or store the cut leaves out (the depth loaded or
+ * stored, the window not open on it) adds 1 to g_rdPerf.rowReplaced per op,
+ * the same count both ways (rd__stencil_cut_pass). */
+void rd__stencil_cut_bench(int mode);
+/* the row's mode (-1 none) */
+int rd__stencil_cut_bench_mode(void);
+/* the pure count (the tests): the stencil ops of one pass the cut leaves
+ * out: its load where the depth is loaded, its store where the depth is
+ * stored and not read-only, each only where the window is not live */
+uint32_t rd__stencil_cut_ops(bool live, RhiLoadOp depthLoad, RhiStoreOp depthStore,
+                             bool readOnlyDepth);
+
 /* the fog's depth path changed (rd_fog_path.c rd__set_fog_path): the
  * decision again, a line when it changes after the start line */
 void rd__stencil_cut_path(int fogPath);
