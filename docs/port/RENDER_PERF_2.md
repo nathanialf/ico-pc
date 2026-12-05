@@ -2315,7 +2315,7 @@ OpenGL (a feedback loop), D3D11 and D3D12 (not wired) the capability is off and 
 so in a release it is on only where fog early is, [RENDER_PERF.md](RENDER_PERF.md#the-fog-inside-scenes-pass)), the
 fog's depth read in place (not the copy, the buffer or the local read; no forced depth copies;
 SCENE's depth sampleable), single-sampled, the fixed-function blend. On by default behind its
-own start-up self-test. `ICO_RD_FOG_RO=0|1|sabotage` is the tests' switch
+own start-up self-test. `ICO_RD_FOG_RO=0|1|sabotage|wide` is the tests' switch
 ([TESTING.md](TESTING.md)); no setting.
 
 **The self-test**: fog early's frame replayed a third time with the read in place forced on
@@ -2340,6 +2340,58 @@ window: fog in place: H held, E here (H depth copies and H+E depth stores not ma
 E here, K by a copy or its own pass[, the last: <why>]`. The rc bench has a variant each way
 (`the fog by a copy of the depth (not read in place)`), exact. Tests: `rd_fog_ro` (CPU),
 `rd_fog_ro_ab` and `rd_fog_ro_sabotage` ([TESTING_PROGRAMS_RENDER_2.md](TESTING_PROGRAMS_RENDER_2.md)).
+
+### Two of its tests judged as the draw is drawn
+
+On the stage 42 boat frame `worst-42-4436` (and the lamps' `worst-1-1151`, the hall's
+`worst-43-6148`) the plan refused every picture with `a stencil write (DATE, PRIM.AA1 or a shadow
+command) in the pass`, and the fog took fog early's depth copy: one 3042 x 1440 D32S8 copy a
+picture. The refusing test was the stencil test before the fog: the shadow composites of list 3
+lie between the pass's begin (fog early's copy point) and the fog and draw with DATE, and the plan
+counted every DATE draw as a stencil write. It protects the read-only pass from a draw that writes
+the stencil bit, but only the stencil form of DATE writes it (`prepareDrawEx`: with
+`RdProfile.dateStencil` off, as on Arm, Qualcomm and Apple GPUs (`rd_date_cut.c`), DATE takes the R8 snapshot or
+the uber read, neither of which touches the stencil). The test now counts DATE as a stencil write
+only where the profile's DATE path is the stencil bit (`RdFogRoScan.dateStencil`); PRIM.AA1 and
+the shadow commands still count, and the guard (`rd__fog_ro_breaks`) already judged DATE by the
+draw (`DrawSetup.dateStencil`).
+
+The second test the hand-back before this named, list 5's Z write after the fog, does not refuse
+on these frames: the walk's state for every list 4-6 draw there has the Z write off (`RD_ZWRITE_OFF`
+is 1; the lists' `w1` is that). It is narrowed all the same, to what it protects: a VU draw whose
+GS Z write is on writes no depth where its alpha test fails at every pixel by the As range the
+alpha plan plans it under and its AFAIL writes no depth (KEEP, FB_ONLY, RGB_ONLY; no DATE, no
+PRIM.AA1, the alpha plan on: `rd__fog_ro_alpha_no_zw`), because the plan then drops the passing
+pixels' pass, the only one with the Z write. The walk takes the range from the same frame, mesh
+and state (a texture whose alpha it does not know yet gives the full range, so a Z write); the
+guard takes the draw's own range (`rd__fog_ro_draw_range`, from `doVuDraw`), and `vuDraw` checks
+the planned passes (`rd__fog_ro_pass_check`: a pass with the Z write planned inside the read-only
+pass is logged as an error; none on the three frames). A walk verdict made stale by a texture
+changed after the walk can only end the read-only pass at the guard (counted), never write into it.
+
+**Where a device rule forbids it** nothing changes: no read-only depth sampled by its own pass
+(`RhiLimits.depthSampledReadOnly`: OpenGL's feedback loop, D3D11, D3D12, a Vulkan device without
+`STORE_OP_NONE`) keeps the copy with the start line's `not applicable` reason, and a stencil-form
+DATE device still refuses by the stencil test.
+
+**Result** (lavapipe, the Pixel 4 XL's matched setting, `--repeat 4`, `ICO_RD_FOG_RO=wide`
+against the default): on all three frames the copies a replay go from 2 to 1 (the fog's depth
+copy gone, the fog `held` in its read-only pass), the same 19, 20 and 19 passes and the same draws,
+and the presented picture the same bytes. The rc bench's pair (exact, effects family) prices it on
+the phone: `the fog's depth read in place where the narrowed tests allow it (list 3's DATE draws
+and list 5's Z write judged as drawn)` and `the fog's depth copied where today's tests refuse the
+read in place (every DATE draw a stencil write, the GS's Z write)`, each counting the fogs the two
+verdicts differ on (`rowReplaced`; on the boat frame 2 in 2 timed replays each, the picture check
+0 differing). `ICO_RD_FOG_RO=wide` is the tests' switch for today's tests. Lines:
+
+```
+rd: fog in place: read in place (held, command 1460) where today's tests copy the depth: they refuse it for a stencil write (DATE, PRIM.AA1 or a shadow command) in the pass (command 1470), the narrowed ones find no write there (DATE takes the R8 snapshot or the uber read on this device: no stencil bit written; by the narrowed DATE alone: read in place; reported once)
+rd: fog in place: the depth copied by today's tests (a stencil write (DATE, PRIM.AA1 or a shadow command) in the pass, command 1460; ICO_RD_FOG_RO=wide or the rc bench's row) where the narrowed ones read it in place; reported once
+rd: fog in place: error: a pass with the Z write planned inside the read-only pass at command C (list L; N so far): the narrowed tests' Z write rule missed a path
+```
+
+Tests: `rd_fog_ro` (CPU: the two cases), `rd_fog_ro_narrow_ab`
+([TESTING_PROGRAMS_RENDER_2.md](TESTING_PROGRAMS_RENDER_2.md)).
 
 ## The crack fill inside the reduction
 

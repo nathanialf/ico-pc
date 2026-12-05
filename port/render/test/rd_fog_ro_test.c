@@ -247,6 +247,39 @@ int main(void)
         v.st.ds.test.date = 0;
         fog(&v, 4);
         CHECK(v.s.lastStencil == 3u && rd__fog_ro_scan_verdict(&v.s, 1) == RD_FRO_STENCIL);
+        /* the narrowed plan's pass end before the fog (the puddle: list 4
+         * draws its water into targets of its own between the composites
+         * and the fog): a pass begun before it refused, one at or after it
+         * not; DATE draws in a row share their snapshot, a DATE draw after
+         * another draw may end the pass */
+        Walk e;
+        walkBegin(&e);
+        e.s.dateStencil = false;
+        e.s.ends = true;
+        draw(&e, 0); /* 0 */
+        e.st.ds.zwrite = RD_ZWRITE_OFF;
+        e.st.ds.test.date = 1;
+        cmd(&e, 3, RDC_SCREEN, 0, 0); /* 1: a composite (its snapshot before the pass) */
+        cmd(&e, 3, RDC_SCREEN, 0, 0); /* 2: the next composite */
+        e.st.ds.test.date = 0;
+        CHECK(e.s.lastEnd == 1u);
+        e.st.color = WATER;
+        e.st.depth = WATER;
+        draw(&e, 4); /* 3: the water */
+        e.st.color = SCENE;
+        e.st.depth = SCENE;
+        draw(&e, 4); /* 4 */
+        e.st.ds.test.date = 1;
+        cmd(&e, 4, RDC_SCREEN, 0, 0); /* 5: DATE after a plain draw */
+        e.st.ds.test.date = 0;
+        cmd(&e, 4, RDC_CLEAR, 0, WATER); /* 6: another target's clear */
+        fog(&e, 4);                      /* 7 */
+        CHECK(e.s.lastEnd == 5u);
+        CHECK(rd__fog_ro_scan_verdict(&e.s, 1) == RD_FRO_ENDS);
+        CHECK(rd__fog_ro_scan_verdict(&e.s, 4) == RD_FRO_ENDS);
+        CHECK(rd__fog_ro_scan_verdict(&e.s, 5) == RD_FRO_OK);
+        CHECK(rd__fog_ro_scan_verdict(&e.s, 7) == RD_FRO_OK); /* the here form */
+        CHECK(strcmp(rd__fog_ro_why_text(RD_FRO_ENDS), "?") != 0);
     }
     {
         /* the narrowed Z write (the boat's list 5: ZWRITE on, ATE GREATER

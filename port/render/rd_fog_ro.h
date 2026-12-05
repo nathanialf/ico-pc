@@ -98,6 +98,7 @@ enum {
                         not know after the fog */
     RD_FRO_OPS,     /* the pass's stencil load a clear (a shadow reset taken as its load) */
     RD_FRO_MET,     /* the read-only pass ended before the fog (a write met it) */
+    RD_FRO_ENDS,    /* SCENE's pass ends between the pass's begin and the fog (narrowed) */
     RD_FRO_WHY_COUNT
 };
 
@@ -110,6 +111,12 @@ typedef struct RdFogRoScan {
     bool dateStencil;     /* a DATE draw writes the stencil bit (RdProfile.dateStencil; the
                              reset's true): off, DATE takes the R8 snapshot or the uber read */
     uint32_t lastStencil; /* the last stencil write before the fog plus one, 0 none */
+    bool ends;            /* track lastEnd (the narrowed plan; the reset's false) */
+    uint32_t lastEnd;     /* the last command before the fog SCENE's pass may end at, 0 none:
+                             a draw into another colour target or on SCENE's colour without
+                             its depth, a copy, a shadow command, SCENE's clear, a DATE draw
+                             after a draw that is not one (its R8 snapshot may be taken again) */
+    bool prevDate;        /* the last draw on SCENE before the fog drew with DATE */
     uint32_t fogOrd;      /* the first fog's command */
     bool fog;             /* the first fog seen */
     bool closed;          /* a command after it that certainly ends SCENE's pass */

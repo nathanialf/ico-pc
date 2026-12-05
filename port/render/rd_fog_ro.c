@@ -23,6 +23,7 @@ static const char *const kWhy[RD_FRO_WHY_COUNT] = {
                       "know after the fog"),
     [RD_FRO_OPS] = "the pass's stencil load a shadow reset's clear",
     [RD_FRO_MET] = "the read-only pass ended before the fog",
+    [RD_FRO_ENDS] = "SCENE's pass ends between its begin and the fog",
 };
 
 const char *rd__fog_ro_why_text(int why)
@@ -121,8 +122,26 @@ void rd__fog_ro_scan_step_zw(RdFogRoScan *s, const RdCmd *c, const RdStateBlock 
         if (c->type == RDC_POST_STUB && c->b[0] == RD_POST_FOG) {
             s->fog = true;
             s->fogOrd = ord;
-        } else if (c->type == RDC_SHADOW_RESET || c->type == RDC_SHADOW_STRIP ||
-                   c->type == RDC_SHADOW_RESOLVE || (draw && stencilDraw(s, st))) {
+            return;
+        }
+        if (s->ends) {
+            /* where a read-only pass begun before here would end before the
+             * fog (its fallback, the fog's own read-only pass, costs a pass
+             * more than today's copy: the puddle's water targets) */
+            const bool scene = draw && st->color == s->scene && st->depth == s->scene;
+            const bool date = scene && st->ds.test.date != RD_DATE_OFF;
+            if (c->type == RDC_NOP || c->type == RDC_OVERLAY_TEXT || c->type == RDC_WORLD_PRIMS ||
+                (c->type == RDC_CLEAR && c->u[0] != s->scene)) {
+                /* nothing drawn here, or a clear another pass takes */
+            } else if (!scene || (date && !s->prevDate)) {
+                s->lastEnd = ord;
+            }
+            if (scene) {
+                s->prevDate = date;
+            }
+        }
+        if (c->type == RDC_SHADOW_RESET || c->type == RDC_SHADOW_STRIP ||
+            c->type == RDC_SHADOW_RESOLVE || (draw && stencilDraw(s, st))) {
             s->lastStencil = ord + 1u;
         }
         return;
@@ -169,6 +188,9 @@ int rd__fog_ro_scan_verdict(const RdFogRoScan *s, uint32_t ord)
     }
     if (s->lastStencil && ord < s->lastStencil) {
         return RD_FRO_STENCIL; /* a stencil write at or after the pass's begin */
+    }
+    if (s->ends && s->lastEnd && ord < s->lastEnd) {
+        return RD_FRO_ENDS; /* the pass begun at ord would end before the fog */
     }
     return s->why;
 }
@@ -279,6 +301,7 @@ void rd__fog_ro_scan_begin(uint32_t scene, const RdFrame *f)
     rd__fog_ro_scan_reset(&s_ro.wide, scene);
     rd__fog_ro_scan_reset(&s_ro.gsZw, scene);
     s_ro.scan.dateStencil = g_rd.profile.dateStencil;
+    s_ro.scan.ends = true;
     s_ro.gsZw.dateStencil = g_rd.profile.dateStencil;
     s_ro.f = f;
     s_ro.scanReplay = g_rd.replayCounter;
