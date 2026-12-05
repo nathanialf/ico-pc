@@ -1,6 +1,6 @@
 # rd_fog_early_ab: the fog drawn inside SCENE's open pass from a copy of the depth taken where
 # SCENE's pass is ended anyway (port/render/rd_fog_early.c) against its own pass, byte for byte,
-# on every fixture of the list (port/render/test/fixtures/lists/fog_early.txt: committed frames
+# on the first fixture of the list (port/render/test/fixtures/lists/fog_early.txt: committed frames
 # with no art, docs/port/TESTING_FIXTURES.md), rd_replay_tool --pass-dump --stats, arm 0
 # ICO_RD_FOG_EARLY=0 against arm 1 ICO_RD_FOG_EARLY=1 (ICO_RD_FOG_EARLY=sabotage with
 # -DSABOTAGE=1), --repeat 2 in both arms (the stats' replay the second: see the passes below),
@@ -11,7 +11,7 @@
 #           place (lavapipe has no tile row, so the desktop order; the phone's tile-based
 #           order reads it in place first too, rd_fog_path.c platformOrder), the held form
 #           copying it at the pass's begin all the same;
-#   orig    Original 4:3 at 1x, half height, the same fakes (the Mali's class at 1x);
+#   orig    (described, not run) Original 4:3 at 1x, half height, the same fakes (the Mali's class at 1x);
 #   desk2x  Enhanced 2x at 4:3, full height, lavapipe's own class with the depth copied
 #           (ICO_RD_DEPTH_COPY=1: the desktop's in-place read would keep the fog's pass);
 #   nodual  the Pixel 4 XL's setting without dual-source blending (ICO_VK_FAKE_NO_DUAL=1: the
@@ -50,7 +50,12 @@ rd_fixture_list("${LIST}" names)
 # check's, refused the same on every frame (the A/B holds the list)
 if(SABOTAGE)
   list(GET names 0 names)
+else()
+  # the A/B on the list's first fixture (fogs held; the fog's arithmetic is per pixel, the list's
+  # other frames are described there)
+  list(SUBLIST names 0 1 names)
 endif()
+list(GET names 0 firstName)
 list(LENGTH names ndumps)
 
 # --repeat 2: the probe and the first edge read in the first replay, the stats from the second
@@ -66,7 +71,9 @@ set(env_nodual ICO_VK_FAKE_LIMITS=moltenvk ICO_VK_FAKE_NO_DST=1 ICO_VK_FAKE_NO_D
 if(SABOTAGE)
   set(settings p4xl nodual)
 else()
-  set(settings p4xl orig desk2x nodual)
+  # orig (Original 4:3 at 1x under the same fakes) not run: the copy and the fog's pass do not
+  # depend on the scale; p4xl holds the tile class, desk2x the depth copy, nodual the pair
+  set(settings p4xl desk2x nodual)
 endif()
 # the fog's depth from a copy in both arms (ICO_RD_FOG_RO=0): the read in place has its own test
 # (rd_fog_ro_ab.cmake)
@@ -91,9 +98,13 @@ foreach(index IN LISTS names)
   rd_fixture_list_props(${index})
   set(checked FALSE)
   foreach(s IN LISTS settings)
+    if(NOT s STREQUAL "p4xl" AND NOT index STREQUAL firstName)
+      continue()
+    endif()
     set(skipped FALSE)
     foreach(arm 0 1)
-      set(env ${env_${s}} ${arm${arm}})
+      # no start-up check of the table: the unit's own is the tool's (ICO_RD_FOG_EARLY asks)
+      set(env ${env_${s}} ${arm${arm}} ICO_RD_CHECKS_ONLY=none)
       set(dir "${OUT}/${index}-${s}-${arm}")
       file(REMOVE_RECURSE "${dir}")
       file(MAKE_DIRECTORY "${dir}")

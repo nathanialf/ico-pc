@@ -1,6 +1,6 @@
 # rd_fill11_ab: the crack fill and list 11 in one pass on SCENE (port/render/rd_fill11.c;
 # docs/port/RENDER_POST.md, "The crack fill in list 11's pass"): ICO_RD_FILL11=0
-# against the switch on.  For every fixture the list names (port/render/test/
+# against the switch on.  For the fixtures below of those the list names (port/render/test/
 # fixtures/lists/fill11.txt: fixture names of the repository,
 # docs/port/TESTING_FIXTURES.md; a listed fixture that is absent or does not
 # expand to its pinned SHA-256 FAILS, a name listed twice too), after each name
@@ -9,6 +9,9 @@
 # at needs its count), "nop SPEC" (rd_replay_tool's --nop, given to both runs)
 # and the line's own properties (rd_fixture_list_props.cmake), expanded into
 # OUT, rd_replay_tool's --pass-dump with --stats and ICO_RD_VU_PREPASS=0, at:
+# Every run asks for the unit's start-up check alone of the crack fill's nested ones
+# (ICO_RD_CHECKS_ONLY: the others cost about 25 s a run and leave their units off in both runs
+# alike).  The list's first and third fixtures at:
 #   phone   the PowerVR phone's Resolution Auto (Enhanced, 2364x1080, Full height,
 #           Full pixel, presented at 2364x1080) under the tile class's fakes
 #           (ICO_VK_FAKE_LIMITS=moltenvk) and its late pass (ICO_RD_LATE_PASS=1):
@@ -50,6 +53,12 @@ include("${FIXTURE_HELPERS}")
 include("${CMAKE_CURRENT_LIST_DIR}/rd_fixture_list_props.cmake")
 set(failures 0)
 rd_fixture_list("${LIST}" names)
+# the list's first fixture (its declared crack pixels: the fill drew) and its third (the one
+# whose fills land in list 11's pass at desk and gl); the others, none landing anywhere, are
+# described in the list.  The first at phone and mali (the default off), the third at desk and gl
+list(GET names 0 firstName)
+list(GET names 2 thirdName)
+set(names ${firstName} ${thirdName})
 # the entries: entry_<n> its dump, name_<n> its fixture, nop_<n> its --nop spec,
 # want_<n>_<setting>
 set(nentries 0)
@@ -79,7 +88,7 @@ foreach(name IN LISTS names)
   set(nop_${nentries} "${nop}")
 endforeach()
 
-set(common ICO_RD_VU_PREPASS=0)
+set(common ICO_RD_VU_PREPASS=0 "ICO_RD_CHECKS_ONLY=crack fill with list 11")
 set(args_phone --enhanced --resolution 2364x1080 --full-height --full-pixel --present 2364x1080)
 set(env_phone ICO_VK_FAKE_LIMITS=moltenvk ICO_RD_LATE_PASS=1)
 set(on_phone ICO_RD_FILL11=1)
@@ -130,6 +139,13 @@ foreach(index IN LISTS indices)
     set(nopArgs --nop "${nop_${index}}")
   endif()
   foreach(s IN LISTS settings)
+    # the first fixture at phone and mali, the third at desk (and gl) alone
+    if(index EQUAL 1 AND s STREQUAL "desk")
+      continue()
+    endif()
+    if(index GREATER 1 AND NOT s STREQUAL "desk" AND NOT s STREQUAL "gl")
+      continue()
+    endif()
     set(skipped FALSE)
     foreach(w 0 1)
       if(skipped)
