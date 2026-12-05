@@ -320,3 +320,50 @@ self-tests and turned at the bind after those entries' turns (`rd__sstr_turn`,
   (a mask of the cells where a level texel has alpha above 0, each cell's draw collapsed where it is 0) is not built.
 - The count (`shadow_count_straight5_ps`) in float: not built.
 - The levels' filters: no weight on these frames (0.137 M fragments).
+
+## The boat's sheets, accounted
+
+**Why.** On the Pixel 4 XL the boat cutscene (stage 42) runs at 34.9 pictures a second, and
+lists 4-6 with the fog are 15.4 ms of the bench frame's ladder. The question here: of the
+sheets' fragments, how many change nothing.
+
+**Method.** rd_replay_tool at the phone's setting (the fake Adreno, Enhanced at 3040x1440, Full
+pixel, `ICO_VK_FAKE_NO_DST=1`, `ICO_RD_AURA_PASTE=band`) on lavapipe, through a Vulkan layer that
+counts each draw's fragment shader invocations on the last replay. It is run twice: as built, and
+with the premultiplied entries built with `ICO_VU_ZERO_KILL` (vu_common.hlsli: a discard where
+`Cs F >> 7` is 0 in R, G and B, so the blend's ONE, ONE adds or takes away 0). The difference in
+invocations is the fragments whose colour term is 0. `rd_replay_tool --no-device --sheet-tris`
+prints each sheet's texture (size, the corners' UV range, the share of texels whose term is 0 at
+the draw's largest vertex colour and FIX, and the others' bounding box). Fragments are in
+millions.
+
+| frame | premultiplied sheets shaded (not FBA) | colour term 0 | picture with the discard |
+|---|---|---|---|
+| worst-42-4436 | 26.32 | 10.00 (38 %) | the same bytes |
+| at-42-4443 | 30.28 | 10.91 (36 %) | the same bytes |
+| worst-41-3023 | 1.56 | 0.63 (40 %) | 930 pixels differ (rows 1249-1256, up to 33 levels and more) |
+
+On the boat almost all of it is the `fog1` sheets (a 64x64 texture, UV 0 to 1, 8 triangles each,
+FIX 8 to 68): 41 % to 74 % of its texels give a term of 0 at the sheets' vertex colour 63 and
+their FIX, and the texels that do not fill a box of 0.05-0.98 of the texture (0.14-0.84 at
+FIX 8). A full-screen `fog1` sheet at FIX 50 has no zero fragment at all (bilinear filtering
+lifts the zero texels between bright ones), the low-FIX sheets lose most of theirs (for one,
+0.90 M shaded and 0.81 M of term 0). The clouds of list 5 (three 256x256 `cloud` draws) are shaded
+for 0 fragments: the depth test before the shader takes them.
+
+**What it says.**
+- The colour term alone does not make a fragment a no-op: the sheet still stores its alpha.
+  On stage 41 the discard changed the picture, from the premultiplied As draws of lists 0-2,
+  whose stored alpha is read later. On the boat frames the sheets' alpha is overwritten (the
+  aura's paste of list 8) before anything reads it, so the picture stays the same there. An
+  exact cut needs the alpha proof per draw (rd_alpha_drop.h's scan, with the crack fill
+  modelled as a reader of colour and depth only) and binds the discard entries only where it
+  holds.
+- A discard saves only the blend and the write: the texel is sampled and the term computed
+  before it. Plain fill on the phone costs 0.1 to 0.16 ns a fragment and these sheets 0.36 ns,
+  so the share the discard can save is the phone's to price (a bench row pair).
+- Trimming each sheet to its texture's non-zero box saves rasterising as well, but the boxes
+  cover 50 % to 93 % of the texture, and new edges give new attribute values (not the same
+  bytes): not built.
+- No fragment of the sheets is hidden by a later opaque write on SCENE (the only one after list
+  6 is the crack fill, which copies colour into gaps).
