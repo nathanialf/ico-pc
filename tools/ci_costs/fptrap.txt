@@ -989,6 +989,11 @@ rd_shadow 88.71
 rd_shadow_box 0.00
 rd_shadow_box_ab 125.64  # estimate: 62.6 s local (merge-wt_SRCOUNT-20261116T191241Z.lvp.log) x 2.01
 rd_shadow_box_ab_gl 16.55  # estimate: 8.2 s local (merge-wt_SRCOUNT-20261116T191241Z.lvp.log) x 2.01
+rd_shadow_cells 1.00  # estimate: CUTS31, never run in CI: 0.86 s on the build host without sanitizers (20000 grids' edges, 1200 random levels' cells)
+rd_shadow_cells_ab 256.78  # estimate: CUTS31, never run: rd_shadow_rects_ab's (the same fixtures, one setting, --repeat 2, png_level_diff on a differing target)
+rd_shadow_cells_ab_sabotage 256.78  # estimate: CUTS31, never run: rd_shadow_rects_ab_sabotage's
+rd_shadow_cells_sabotage 32.27  # estimate: CUTS31, never run: rd_shadow_rects_sabotage's (the renderer started, one self-test of three replays)
+rd_shadow_cells_selftest 28.43  # estimate: CUTS31, never run: rd_shadow_rects_selftest's
 rd_shadow_clip_ab 75.38  # estimate: rd_shadow_box_ab x 0.6 (two fixtures at two settings, one at 3040x1440; SHADOW5, never run)
 rd_shadow_clip_sabotage 37.69  # estimate: rd_shadow_box_ab x 0.3 (two fixtures at one setting; SHADOW5, never run)
 rd_shadow_count_check 9.00  # estimate: 4.5 s local (merge-wt_SRCOUNT-20261116T191241Z.lvp.log) x 2.01
