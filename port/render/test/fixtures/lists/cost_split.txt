@@ -1,7 +1,10 @@
 # rd_cost_split_ab (port/render/test/rd_cost_split_ab.cmake): the rc bench's rows that split
-# list 3, list 0 and the glow (port/render/rd_cost_split.h) at the Pixel 4 XL's setting without
-# the local read.  A name a line; the words list3, list0 and glow: the families of rows the
-# frame must be offered (a row of each drawn and checked); the word glowpin: the frame's light
+# list 3 and list 0 (port/render/rd_cost_split.h) at the Pixel 4 XL's setting without the local
+# read; the glow's rows are cost_split_glow.txt's and cost_split_lamps.txt's (rd_cost_split_glow_ab,
+# rd_cost_split_lamps_ab: the time budget, 120 s
+# a test on lavapipe).  A fixture runs the rows of its family words alone.  A name a line;
+# the words list3, list0 and glow: the families of rows the frame must be offered (a row of
+# each drawn and checked); the word glowpin: the frame's light
 # plan is LAMPS, so the glow's rows must keep it (the lamps' meshes not drawn would make it DARK)
 # and the row of the whole chain be offered; the word dateheld: the DATE snapshots' row offered
 # and taken (the frame's composites copy the snapshot), nodateheld: not offered, its base replay
@@ -11,10 +14,3 @@
 # a character's shadow at 21:9 (fixtures/lists/shadow_cuts.txt: a window with volumes, the
 # three composites)
 fx-shadow-wide list3 list0 dateheld bench_variants>=4
-# the opening's sun: the shadow and the glow's whole chain (fixtures/lists/shadow_cuts.txt,
-# glow_light.txt)
-fx-opening-sun list3 list0 glow dateheld bench_variants>=4
-# the boot's glow drawn with its blur chain (fixtures/lists/glow_blur.txt: glow_chains>=1)
-fx-boot-0200 list0 glow dateheld bench_variants>=4
-# the Pixel's opening lamps frame (fixtures.txt glow_plan=lamps: six lamp meshes into WORK2)
-fx-lamps-opening list0 glow glowpin nodateheld bench_variants>=4

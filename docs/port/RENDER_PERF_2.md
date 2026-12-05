@@ -2722,8 +2722,8 @@ XL while its read of SCENE carried the reduction's uint arithmetic (`blit_fold_p
 `blit_scene_g`'s steps and texture function), and its default is off in every build. The
 reduction's own draw in float ([above](#the-reductions-texel-function-in-float)) then gained 2.3
 to 3.4 ms a picture in every scene on the same phone (its device self-test passed). So the
-fold's read has the same float body: `blit_fold_float_ps` (port/shaders/blit_straight.hlsl
-BS_ENTRY 8, port/render/rd_fold_float.c) is `blit_fold_ps` statement for statement (the texel
+fold's read has the same float body: `blit_fold_float_ps` (port/shaders/blit_fold.hlsl
+BF_ENTRY 2, port/render/rd_fold_float.c) is `blit_fold_ps` statement for statement (the texel
 under the pixel, the strips at their U, the crack fill at the end, the colour adjustment) with g
 as reduce_float.hlsli has it: `rf_bytes` of the sample, `rf_fold` (the steps, bars-only steps by
 the bars' rows against SCENE row q.y), `rf_modulate` by the tint. Exact on 8-bit values for the

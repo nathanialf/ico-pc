@@ -1198,6 +1198,59 @@ alpha stays the grid's.
   short). At 40 ms
   (no in-between fits) the game's rate is kept with or without game hitches of 25 ms; there the
   idle ask and the late skip keep it, and the halving changes nothing in the model.
+- **A step that ended in the idle ask's wait ended asleep.** The pace has a second way to end
+  besides its own sleep: the idle ask's wait for the render thread
+  (`ico_render_thread_wait_idle(deadline)`), not idle by the deadline. That wait sleeps to the
+  deadline itself (whole-millisecond condition waits, then `SDL_DelayPrecise`) and returns past it
+  by its wake, the condition's and the mutex's on top of the sleep's. The window counted only a
+  sleep of its own after the wait (`if (after < s_deadline)`), which never ran once the wait had
+  reached the deadline, so every step that ended not idle read its wake as lateness, past the
+  measured allowance, and halved the balance. A wait begun before the deadline now ends the step
+  as a sleep does (`pace_idle_wait_slept`): its wake is noted with the others and the allowance
+  covers it; a wait begun at or past the deadline slept nothing and its lateness stays the
+  step's. The owner's phone at Frame rate 60 (a test build's run, a 90 Hz mailbox, Enhanced) showed five scenes
+  under its own times: the halls of two cutscenes 41.0 and 42.3 a second where their GPU times
+  allow 45.2 and 48.3, a third cutscene 37.9 of 42.7, the first room letterboxed 38.5 of 43.9 and
+  the pause menu 39.0 of 42.9 (0.86 to 0.91). The refresh grid takes none of that: a picture is
+  shown at the first refresh after its GPU end, and two GPU ends are a picture's time apart, 18
+  ms or more against the 11.1 ms refresh, so every picture has a refresh of its own and the most a
+  90 Hz grid shows is `1000 / G` (the report's allowed figure; 45 a second needs a mean picture
+  time of 22.2 ms, a steady two refreshes a picture needs every picture under it). The loss is the
+  GPU's idle time: every block's pictures equal the 10 s less the `GPU between replays` idle,
+  over the span (the pause menu's block: `the GPU idle before 173 of them (8.4 ms on average)`,
+  1.45 s, 368 pictures at 23.2 ms against its 370; the in-play blocks at the GPU's rate idle 0
+  ms). That block's presents line, `237 refused ... the balance halved by 171 steps late, 394
+  steps past their due time by the wake alone (at most 0.11 ms), the wake allowance 0.08 ms`,
+  with `steps that missed their period: 0`, `steps started late by the pictures: 18` and `285
+  not idle by the step's deadline`: no step late by its own work, 171 halved. The halvings and
+  the idle time go together in the pause menu's four blocks (96 and 171 halved with 1.54 and
+  1.45 s idle, 10 and 11 with 0.50 and 0.62 s). The figures, the script that reads them and the
+  reasoning are in [rc26_finding.txt](evidence/pacing/pace7/rc26_finding.txt). The model
+  (`pace_rate_test`'s `testPhoneSlots`) runs the phone as it is: the submit thread with the frame
+  slots one at a time (a picture's reads wait after its interpolation for the submit thread's job
+  on the picture before and for the slot fence, the picture two before's GPU end, so the slot
+  ahead is off), a present that returns at the picture before's GPU end, 90 Hz, NTSC, the game's
+  closing step 8.1 ms, the reads 11 and 13.4 ms, G 20.7, 22.1, 22.8 and 23.4 ms, a sleep's wake
+  of 0 to 0.25 ms and the not-idle wait's return 0 to 1 ms past the deadline (an assumption: the
+  log gives no distribution, only that about half of the 285 returns passed 0.08 ms), with no
+  game hitch, a 14 ms closing step every third frame and an 18 ms one every fourth, Frame rate 60
+  and Uncapped. Frame rate 60, before and after (shown a second, of `1000 / G`):
+
+  | GPU a picture | allows | no hitch, before | after | 18 ms every 4th, before | after |
+  |---|---|---|---|---|---|
+  | 20.7 ms | 48.3 | 44.0 | 47.9 | 42.9 | 45.3 |
+  | 22.1 ms | 45.2 | 41.2 | 44.9 | 40.1 | 44.3 |
+  | 22.8 ms | 43.9 | 39.7 | 43.5 | 38.9 | 42.9 |
+  | 23.4 ms | 42.7 | 38.7 | 42.4 | 38.0 | 41.7 |
+
+  (reads 11 ms). Before, 0.87 to 0.91 of `1000 / G` over the 48 cells, 15 under 0.9; after, 0.94
+  to 0.99, the game's rate within 0.5 % and no lag dropped in every cell. The earlier phone cells
+  (`testPhone`, the slot ahead on) modelled the idle wait as a sleep, which is why they did not
+  show this. Not explained by the model and left: the pause menu's blocks with few halvings still
+  idle the GPU 0.5 to 0.6 s (157 and 159 refused, the step rule's 138 and 106 held, 100 and 31 of
+  them by the slot fence), and the cutscene blocks after the pictures' misses plan the steps at
+  the whole period (the back-off: 178 and 315 steps in the two hall blocks that idled the GPU 0.92
+  and 2.27 s, none in the one at 0.98 of `1000 / G`).
 - **FIFO keeps the whole-number rule** (vsync on without mailbox, the cap equal to the refresh,
   and the lock): a present there blocks until the display takes it, so the display's refresh, not
   the GPU, sets the pace; an in-between costs a whole refresh of the step's time whatever the GPU

@@ -4,7 +4,7 @@
  * The present fold (rd_present_fold.h: the reduction's pass on DISPLAY not
  * begun, the present drawing DISPLAY's texels from SCENE) priced on the
  * Pixel 4 XL as a net loss while its read of SCENE carried the reduction's
- * integer arithmetic (blit_straight.hlsl blit_fold_ps: blit_scene_g's uint
+ * integer arithmetic (blit_fold.hlsl blit_fold_ps: blit_scene_g's uint
  * steps and texture function); the reduction's own draw in float
  * (rd_reduce_float.h) gained on every scene.  This unit draws the fold's
  * read with the same float arithmetic (blit_fold_float_ps: reduce_float.hlsli

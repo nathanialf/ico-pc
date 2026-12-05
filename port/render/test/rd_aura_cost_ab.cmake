@@ -31,8 +31,10 @@ include("${CMAKE_CURRENT_LIST_DIR}/rd_fixture_list_props.cmake")
 file(REMOVE_RECURSE "${OUT}")
 file(MAKE_DIRECTORY "${OUT}")
 rd_fixture_list("${LIST}" names)
+# the aura's and list 11's rows alone (ICO_RD_BENCH_ROWS, the remote's bench-run ROWS: every
+# row below holds one of the two words), the baseline always run
 set(envs ICO_VK_FAKE_LIMITS=moltenvk ICO_VK_FAKE_NO_DST=1 ICO_RD_AURA_MOVE=1
-         ICO_RD_AURA_PASTE=band)
+         ICO_RD_AURA_PASTE=band ICO_RD_BENCH_ROWS=aura+list_11)
 set(args --enhanced --resolution 3040x1440 --full-height --present 3040x1440)
 # the move's rows: the name in the bench (rd_bench.c) @ the words its mode logs (rd_aura_cost.c)
 set(auraRows

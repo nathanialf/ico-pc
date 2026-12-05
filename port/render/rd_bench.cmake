@@ -230,25 +230,28 @@ if(ICO_RUN_TESTS AND TARGET rd_replay_tool)
     endif()
 endif()
 
-# rd_cost_split_ab (test/rd_cost_split_ab.cmake): rd_replay_tool --bench 1
-# --bench-candidates on lavapipe over the fixtures of test/fixtures/lists/cost_split.txt at the
-# Pixel 4 XL's setting without the local read: the rows that split list 3, list 0 and the glow
-# (rd_cost_split.h) offered by family, each knock-out removing commands and each mode's "cost
-# split:" line (it changed something), the baseline's traffic by piece printed, the picture after
-# the bench the one before it.  No device: SKIP.
+# rd_cost_split_ab, rd_cost_split_glow_ab, rd_cost_split_lamps_ab (test/rd_cost_split_ab.cmake): rd_replay_tool
+# --bench 1 --bench-candidates on lavapipe over the fixtures of test/fixtures/lists/cost_split.txt
+# (list 3's and list 0's rows), cost_split_glow.txt (the glow's) and cost_split_lamps.txt (a
+# lamps frame's glow rows; three tests for the time budget) at the Pixel 4 XL's setting without the local read: the rows that split list 3, list 0
+# and the glow (rd_cost_split.h) offered by family, each knock-out removing commands and each
+# mode's "cost split:" line (it changed something), the baseline's traffic by piece printed, the
+# picture after the bench the one before it.  No device: SKIP.
 if(ICO_RUN_TESTS AND TARGET rd_replay_tool)
-    file(MAKE_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/cost_split_ab")
-    add_test(NAME rd_cost_split_ab
-             COMMAND "${CMAKE_COMMAND}" -DTOOL=$<TARGET_FILE:rd_replay_tool>
-                     -DFIXTURE_TOOL=$<TARGET_FILE:rd_fixture_tool>
-                     "-DFIXTURES=${ICO_FIXTURE_DIR}" "-DFIXTURE_HELPERS=${ICO_FIXTURE_HELPERS}"
-                     "-DLIST=${ICO_FIXTURE_DIR}/lists/cost_split.txt"
-                     "-DOUT=${CMAKE_CURRENT_BINARY_DIR}/cost_split_ab"
-                     -P "${CMAKE_CURRENT_SOURCE_DIR}/test/rd_cost_split_ab.cmake")
-    set_tests_properties(rd_cost_split_ab PROPERTIES SKIP_REGULAR_EXPRESSION "SKIP:" TIMEOUT 3600)
-    if(_env)
-        set_tests_properties(rd_cost_split_ab PROPERTIES ENVIRONMENT "${_env}")
-    endif()
+    foreach(_cs cost_split cost_split_glow cost_split_lamps)
+        file(MAKE_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/${_cs}_ab")
+        add_test(NAME rd_${_cs}_ab
+                 COMMAND "${CMAKE_COMMAND}" -DTOOL=$<TARGET_FILE:rd_replay_tool>
+                         -DFIXTURE_TOOL=$<TARGET_FILE:rd_fixture_tool>
+                         "-DFIXTURES=${ICO_FIXTURE_DIR}" "-DFIXTURE_HELPERS=${ICO_FIXTURE_HELPERS}"
+                         "-DLIST=${ICO_FIXTURE_DIR}/lists/${_cs}.txt"
+                         "-DOUT=${CMAKE_CURRENT_BINARY_DIR}/${_cs}_ab"
+                         -P "${CMAKE_CURRENT_SOURCE_DIR}/test/rd_cost_split_ab.cmake")
+        set_tests_properties(rd_${_cs}_ab PROPERTIES SKIP_REGULAR_EXPRESSION "SKIP:" TIMEOUT 3600)
+        if(_env)
+            set_tests_properties(rd_${_cs}_ab PROPERTIES ENVIRONMENT "${_env}")
+        endif()
+    endforeach()
 endif()
 
 # rd_floor_ab (test/rd_floor_ab.cmake): rd_replay_tool --bench 1 --bench-candidates on lavapipe
@@ -511,8 +514,8 @@ endif()
 # The bench's tests that hold a player's path keep no label: rd_bench_pic_ab,
 # rd_bench_hist_ab, rd_live_pic_ab, rd_native_live_ab, rd_nodual_bench_ab_*.
 foreach(_bt rd_bench rd_bench_ab rd_bench_lamp_undo_ab rd_post_cost_ab rd_aura_cost_ab
-            rd_cost_split_ab rd_floor_ab rd_adreno_ab rd_why_ab rd_live_held_ab rd_flick_ab
-            rd_cut_ab)
+            rd_cost_split_ab rd_cost_split_glow_ab rd_cost_split_lamps_ab rd_floor_ab
+            rd_adreno_ab rd_why_ab rd_live_held_ab rd_flick_ab rd_cut_ab)
     if(TEST ${_bt})
         set_property(TEST ${_bt} APPEND PROPERTY LABELS bench)
     endif()

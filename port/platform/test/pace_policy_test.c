@@ -2541,6 +2541,12 @@ static void testWake(void)
     CHECK(pace_wake_ns(&w) == PACE_WAKE_CEIL_NS);
     pace_wake_text(&w, t, sizeof(t));
     CHECK(strcmp(t, "the ceiling: the sleeps' 6.00 ms") == 0);
+    /* the idle ask's wait, not idle: a sleep's end when begun before the
+       deadline, the step's own lateness when begun at or past it */
+    CHECK(pace_idle_wait_slept(10 * MS, 16 * MS));
+    CHECK(pace_idle_wait_slept(16 * MS - 1u, 16 * MS));
+    CHECK(!pace_idle_wait_slept(16 * MS, 16 * MS));
+    CHECK(!pace_idle_wait_slept(18 * MS, 16 * MS));
 }
 
 static void testBudgetPacedLoop(void)

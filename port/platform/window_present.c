@@ -1327,8 +1327,11 @@ void window_present_pace(int hz)
                 picNew = st.why == PACE_TIMER_NEW_NOT_IDLE;
                 if (after < s_deadline) {
                     SDL_DelayPrecise(s_deadline - after);
-                    slept = true;
                 }
+                /* the wait slept to the deadline itself when it began before
+                   it: its end is a sleep's (pace_policy.h
+                   pace_idle_wait_slept) */
+                slept = pace_idle_wait_slept(now, s_deadline);
                 break;
             }
             continue;

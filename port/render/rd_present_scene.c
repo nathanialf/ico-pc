@@ -1096,7 +1096,7 @@ static void fillCb(IcoDrawCB *cb, bool load, bool tone)
         cb->scale[0] = (float)s_ps.debt.dx;
         cb->scale[1] = (float)s_ps.debt.dy;
         rd__present_fold_cb(cb, &s_ps.debt.st);
-        cb->mode[2] = s_ps.debt.bars; /* the fades fold's bars (blit_straight.hlsl) */
+        cb->mode[2] = s_ps.debt.bars; /* the fades fold's bars (blit_fold.hlsl) */
         memcpy(cb->blend, s_ps.debt.late, sizeof(cb->blend)); /* the crack fill at the end's */
         return;
     }

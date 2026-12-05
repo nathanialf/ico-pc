@@ -12,7 +12,7 @@
 # docs/port/TESTING_FIXTURES.md; a listed fixture that is absent fails) with
 # ICO_RD_CRACK_SWAP and ICO_RD_CRACK_TAP2 both 0 and both 1, --pass-dump
 # --stats, at the PowerVR phone's profile (ICO_VK_FAKE_LIMITS=moltenvk) and
-# lavapipe's own at 1344x1008, 3x and 4x: every target and PRESENT byte for
+# lavapipe's own at 1344x1008 and 3x: every target and PRESENT byte for
 # byte, the same draws and passes, the copies and colour loads fewer by the
 # swapped snapshots' MB, the list's swaps and early-leave draws; the path ran:
 # each fixture's declared crack_pixels on every on run, a swap or an early leave

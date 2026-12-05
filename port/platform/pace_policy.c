@@ -422,6 +422,11 @@ uint64_t pace_wake_ns(const PaceWake *w)
     return w != NULL && w->noted >= PACE_WAKE_MIN ? w->estNs : PACE_WAKE_START_NS;
 }
 
+bool pace_idle_wait_slept(uint64_t beganNs, uint64_t deadlineNs)
+{
+    return beganNs < deadlineNs;
+}
+
 int pace_wake_text(const PaceWake *w, char *out, unsigned size)
 {
     if (w == NULL || w->noted < PACE_WAKE_MIN) {

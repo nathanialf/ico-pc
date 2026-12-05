@@ -21,6 +21,11 @@ include("${FIXTURE_HELPERS}")
 include("${CMAKE_CURRENT_LIST_DIR}/rd_fixture_list_props.cmake")
 set(failures 0)
 rd_fixture_list("${LIST}" names)
+# the sabotage twin on the list's first fixture alone: the mutation is the unit's own start-up
+# check's, refused the same on every frame (the A/B holds the list)
+if(SABOTAGE)
+  list(GET names 0 names)
+endif()
 list(LENGTH names ndumps)
 
 set(args_p4xl --enhanced --resolution 3040x1440 --full-height --present 3040x1440)

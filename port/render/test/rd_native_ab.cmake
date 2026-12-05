@@ -36,7 +36,9 @@
 # picked across a filter edge, an order changed), the first native draw that
 # brings one is found the same way against a strict gate (no wide pixel)
 # and printed with the wide pixel's place and both values: which draw, which
-# form.  No device (77): SKIP.
+# form (that second bisection only with ICO_TEST_BISECT_WIDE=1 in the
+# environment: it asserts nothing and cost the merge check a dozen replays a
+# fixture).  No device (77): SKIP.
 # -DTOOL=<rd_replay_tool> -DFIXTURE_TOOL=<rd_fixture_tool> -DFIXTURES=<dir>
 # -DFIXTURE_HELPERS=<rd_fixture_helpers.cmake> -DLIST=<lists/native_draw.txt>
 # -DHEADER=<rd_native.h> -DPYTHON=<python3> -DDIFF=<tools/png_dirs_diff.py>
@@ -471,9 +473,17 @@ foreach(run IN LISTS runs)
     set(bisectGate ${gate})
     set(bisectWhat "fails the gate")
   elseif(diffLine MATCHES "the most wide pixels in an image ([0-9]+)" AND NOT CMAKE_MATCH_1 EQUAL 0)
-    list(GET gate 0 levels)
-    set(bisectGate ${levels} 0 0 1000000 0)
-    set(bisectWhat "brings a wide pixel (within the gate)")
+    # within the gate: the wide pixels are in the gate's lines above; the bisection to the
+    # first native draw that brings one runs only with ICO_TEST_BISECT_WIDE=1 in the test's
+    # environment (a dozen replays a fixture, which made the merge check's longest wait)
+    if("$ENV{ICO_TEST_BISECT_WIDE}" STREQUAL "1")
+      list(GET gate 0 levels)
+      set(bisectGate ${levels} 0 0 1000000 0)
+      set(bisectWhat "brings a wide pixel (within the gate)")
+    else()
+      message(STATUS "rd_native_ab: ${name}: ${CMAKE_MATCH_1} wide pixels within the gate (the "
+                     "first native draw that brings one: ICO_TEST_BISECT_WIDE=1)")
+    endif()
   endif()
   if(bisectGate STREQUAL "")
     file(REMOVE_RECURSE "${dirA}" "${dirB}")

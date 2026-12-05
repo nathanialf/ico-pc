@@ -1337,6 +1337,21 @@ void pace_wake_note(PaceWake *w, uint64_t wakeNs);
    PACE_WAKE_MIN noted). */
 uint64_t pace_wake_ns(const PaceWake *w);
 
+/* The pace ended in the idle ask's wait, the render thread not idle
+   (window_present.c, ico_render_thread_wait_idle to the deadline): whether
+   that end is a sleep's, its lateness the pacer's wake (noted by
+   pace_wake_note, on time for the allowance within the measure).  A wait
+   begun before the deadline sleeps to it itself (whole-ms condition waits,
+   then SDL_DelayPrecise) and returns past it by its wake; begun at or past
+   the deadline it slept nothing and its lateness is the step's.  Before,
+   only a sleep after the wait counted, which never ran once the wait had
+   reached the deadline: every step that ended not idle read its wake as
+   lateness and halved the balance past the measured wake (the Pixel 4 XL,
+   paused at Frame rate 60: 171 halvings, 237 refused, 285 not idle and no
+   step late by its own work in a block, the GPU idle 1.45 s of the 10:
+   37.0 shown where its 23.2 ms a picture allow 43.1) */
+bool pace_idle_wait_slept(uint64_t beganNs, uint64_t deadlineNs);
+
 /* Where the allowance came from, for the 10 s line: "the start value: N of
  * 16 sleeps measured", "the floor: the sleeps' R ms", "the ceiling: the
  * sleeps' R ms" or "the second latest of the last 64 sleeps' wakes".  The

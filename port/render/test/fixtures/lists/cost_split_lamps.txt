@@ -1,0 +1,8 @@
+# rd_cost_split_lamps_ab (port/render/test/rd_cost_split_ab.cmake, as rd_cost_split_ab with this
+# list): the rc bench's glow rows on a lamps frame at the Pixel 4 XL's setting without the local
+# read; the words as cost_split.txt's (glowpin without glow: the whole glow's row and the eye
+# blur's WORK3 rows alone; nodateheld without list3: the DATE snapshots' row's name, which must
+# not be offered, and the line saying why).
+#
+# the Pixel's opening lamps frame (fixtures.txt glow_plan=lamps: six lamp meshes into WORK2)
+fx-lamps-opening glowpin nodateheld bench_variants>=3

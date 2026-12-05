@@ -303,7 +303,7 @@ options_kor 0.07
 options_ntsc 0.07
 pace_loop 1.15
 pace_policy 0.01
-pace_rate 2.04  # estimate: 1.20 x 1.70 (FIXROUND: the phone cells for four wakes and the sabotage, 0.93 s to 1.58 s local, the quickest of three, the gcc build at -O2)
+pace_rate 2.28  # estimate: 1.20 x 1.70 x 1.12 (FIXROUND: the phone cells for four wakes and the sabotage, 0.93 s to 1.58 s local; PACE2: the phone's slots, 48 cells of 40 s on the 384 phone cells of 40 s, the quickest of three 2.13 s before and 2.01 s after on a loaded host)
 package_textures 1.82
 pad_glyphs 1.99
 pad_invert 0.01  # estimate: by hand (I237), 0.07 s local, CPU only: a few bindings steps, frames and pad reads
@@ -372,13 +372,13 @@ rd_aura_alpha 0.03
 rd_aura_alpha_ab 301.42  # estimate: rd_aura_rows_ab x 0.75 (3 fixtures against 4, two settings each; AURA9, never run)
 rd_aura_alpha_sabotage 301.42  # estimate: rd_aura_rows_ab x 0.75 (AURA9, never run)
 rd_aura_box_ab 803.78  # estimate: 409.1 s local (merge-wt_FIX-P4d2-20261116T031841Z.lvp.log) x 1.96
-rd_aura_cost_ab 784.00  # estimate: 400 s local (PASS40, never run: two --bench 1 --bench-candidates runs as rd_post_cost_ab's, at 3040x1440 with the aura's and list 11's split rows) x 1.96
+rd_aura_cost_ab 111.12  # scaled by the local lavapipe run's 228.60 s against 1612.81 s (FASTCHECK: fewer rows, fixtures or settings); before: 784.00
 rd_aura_lerp 0.05  # estimate: CUTS12, never run here: a few hundred thousand texels of the two paths in C
 rd_aura_lerp_ab 200.95  # estimate: rd_aura_alpha_ab x 2/3 (4 fixtures against 3, one setting against two; CUTS12, never run)
-rd_aura_lerp_sabotage 200.95  # estimate: rd_aura_alpha_ab x 2/3 (CUTS12, never run)
+rd_aura_lerp_sabotage 24.61  # scaled by the local lavapipe run's 37.15 s against 303.36 s (FASTCHECK: fewer rows, fixtures or settings); before: 200.95
 rd_aura_move 5.02
 rd_aura_move_ab 650.90  # estimate: the line before x 4/3 (4 fixtures for 3: fx-adreno added; not run here)
-rd_aura_move_sabotage 592.19  # estimate: rd_mblur_pass_sabotage x 4/3 (4 fixtures at the Pixel 4 XL setting; not run here)
+rd_aura_move_sabotage 21.74  # scaled by the local lavapipe run's 19.00 s against 517.53 s (FASTCHECK: fewer rows, fixtures or settings); before: 592.19
 rd_aura_paste 0.00
 rd_aura_paste_ab 840.11  # estimate: 600.08 x 1.4 (a sixth fixture and the Mali setting at 1x, about half a setting's cost)
 rd_aura_rows 0.01
@@ -386,7 +386,7 @@ rd_aura_rows_ab 401.89  # estimate: rd_aura_box_ab x 0.5 (4 fixtures against 11,
 rd_aura_rows_sabotage 401.89  # estimate: rd_aura_box_ab x 0.5 (AURA5, never run)
 rd_bench 0.01
 rd_bench_ab 613.83  # estimate: 312.5 s local (merge-wt_FIX-P5b-20261115T232657Z.lvp.log) x 1.96
-rd_bench_hist_ab 588.00  # estimate: 300 s local (BENCHFIX, never run: two --bench 1 --bench-candidates runs at 640x480, against rd_bench_pic_ab's 150 s for one) x 1.96
+rd_bench_hist_ab 25.50  # scaled by the local lavapipe run's 175.38 s against 4044.68 s (FASTCHECK: fewer rows, fixtures or settings); before: 588.00
 rd_bench_lamp_undo_ab 235.20  # estimate: 120 s local (LAMPSLOW2, never run: one --bench 1 --bench-candidates run as rd_bench_pic_ab's one dump with five more candidates and their pipelines compiled again twice) x 1.96
 rd_bench_pic_ab 294.64  # estimate: 150 s local (BENCHPIC, never run: rd_bench_ab's 312.5 s scaled by a third of its replays) x 1.96
 rd_bisect_plan 0.00
@@ -423,7 +423,7 @@ rd_cmd_skip 0.01
 rd_cmd_skip_ab 446.00  # estimate: rd_vumerge_mali x 26 (about 209 replays, every fixture on and off and the Mali list's three runs of two pictures, to its 8; not run here)
 rd_comp_spec 0.00
 rd_comp_spec_ab 1155.22  # estimate: the v0.11.16 line x 2.0 (the p4xl and p4xlnd settings at 3040x1440 and the join fixture added, L3LEAN)
-rd_comp_spec_sabotage 313.17  # estimate: the v0.11.16 line x 1.5 (the p4xl setting and the join fixture added, L3LEAN)
+rd_comp_spec_sabotage 58.10  # scaled by the local lavapipe run's 153.58 s against 827.85 s (FASTCHECK: fewer rows, fixtures or settings); before: 313.17
 rd_comp_spec_selftest 18.72
 rd_comp_spec_selftest_date_sabotage 30.02
 rd_comp_spec_selftest_mali 107.69
@@ -434,7 +434,9 @@ rd_const_spec 0.00
 rd_const_spec_ab 137.76  # estimate: rd_reduce_spec_ab x 16/36 (16 replays against 36; not run here)
 rd_const_spec_sabotage 329.00  # estimate: rd_reduce_spec_sabotage x 16/12 (16 replays against 12; not run here)
 rd_constant_reads_ab 647.13  # estimate: 329.4 s local (merge-wt_FIX-P4a-20261115T182242Z.lvp.log) x 1.96
-rd_cost_split_ab 1568.00  # estimate: the three-fixture figure x 4/3 (HOTSCENE: fx-lamps-opening added; not run here); before: estimate: 600 s local (COST2, never run: three --bench 1 --bench-candidates runs as rd_aura_cost_ab's, at 3040x1440 with the list 3, list 0 and glow split rows) x 1.96
+rd_cost_split_ab 98.76  # TESTFIX2: 98.76 s locally on lavapipe (fx-shadow-wide alone, list 3 and list 0 rows: ICO_RD_BENCH_ROWS from its words)
+rd_cost_split_glow_ab 69.46  # TESTFIX2: 69.46 s locally on lavapipe (fx-boot-0200, the glow rows alone; 100 s under load)
+rd_cost_split_lamps_ab 71.94  # TESTFIX2: 71.94 s locally on lavapipe (fx-lamps-opening, the whole glow and eye blur rows alone)
 rd_count_straight 1.32
 rd_count_straight_ab 301.42  # estimate: rd_aura_rows_ab x 0.75 (3 fixtures against 4, two settings each; SHADOW5, never run)
 rd_count_straight_sabotage 301.42  # estimate: rd_aura_rows_ab x 0.75 (SHADOW5, never run)
@@ -483,7 +485,7 @@ rd_crack_resolved_msaa2 106.77  # estimate: unmeasured, the median of the fixtur
 rd_crack_resolved_msaa4 8.03  # estimate: 4.1 s local (merge-wt_FIX-P5a-20261115T213934Z.lvp.log) x 1.96
 rd_crack_straight 0.02
 rd_crack_straight_ab 729.58  # estimate: rd_crack_work_ab x 0.6 (4 fixtures at 3 settings against 5 at 4; not run here)
-rd_crack_straight_sabotage 243.19  # estimate: rd_crack_work_ab x 0.2 (4 fixtures at 1 setting; not run here)
+rd_crack_straight_sabotage 74.74  # scaled by the local lavapipe run's 75.45 s against 245.50 s (FASTCHECK: fewer rows, fixtures or settings); before: 243.19
 rd_crack_tiler 11.94
 rd_crack_tiler_fold 17.12
 rd_crack_tiler_fold_mali 12.91
@@ -505,7 +507,7 @@ rd_cull_ab_gl 962.75  # estimate: 490.1 s local (merge-wt_FIX-P5b2-20261116T0202
 rd_cut_ab 294.00  # estimate: 150 s local (CUTFLASH, never run: three tool runs of 48, 48 and 112 posts at 2364x1080 with the native draw on, one check of a kept picture with its quiet and reference redraws, as rd_flick_ab) x 1.96
 rd_date_area 0.10  # estimate: CUTS4, never run: a CPU test of the gate, the words and the pass's area
 rd_date_area_ab 251.18  # estimate: CUTS4, never run: rd_shadow_rects_ab's (the same 5 fixtures, one setting, --repeat 2)
-rd_date_area_ab_sabotage 251.18  # estimate: CUTS4, never run: rd_shadow_rects_ab_sabotage's
+rd_date_area_ab_sabotage 60.23  # scaled by the local lavapipe run's 59.09 s against 246.44 s (FASTCHECK: fewer rows, fixtures or settings); before: 251.18
 rd_date_area_sabotage 47.64  # estimate: CUTS4, never run: rd_shadow_rects_sabotage's
 rd_date_area_selftest 47.64  # estimate: CUTS4, never run: rd_shadow_rects_sabotage's (the renderer started, one small self-test)
 rd_date_cut 6.16
@@ -585,7 +587,7 @@ rd_fog_depth_copy_dump_d24s8 10.45  # estimate: 5.3 s local (merge-wt_FIX-P5c-20
 rd_fog_depth_copy_gl 6.26
 rd_fog_early 0.01
 rd_fog_early_ab 904.05  # estimate: rd_soft_hw_ab x 5/3 (5 fixtures, one at 48:9, at 4 settings up to 3040x1440 against 3; not run here)
-rd_fog_early_sabotage 822.50  # estimate: rd_soft_hw_sabotage x 5/3 (5 fixtures at 2 settings against 3; not run here)
+rd_fog_early_sabotage 170.10  # scaled by the local lavapipe run's 126.31 s against 610.75 s (FASTCHECK: fewer rows, fixtures or settings); before: 822.50
 rd_fog_fixed 4.55
 rd_fog_fixed_gl 4.79
 rd_fog_gl 8.76
@@ -804,7 +806,7 @@ rd_msaa_vk11s 3.87
 rd_native 83.76
 rd_native_ab 403.94  # estimate: eleven runs of ten fixtures (fx-mali-17008 under both blend modes), two runs each with --pass-dump and --present (a second replay), four --keys pairs (up to six gathering replays each) two twice pairs (ICO_RD_NATIVE_TWICE=1) and two splitexact pairs (ICO_RD_NATIVE_SPLIT_EXACT=1), and about ten more where a fixture has a wide pixel within the gate (its bisection; not run here)
 rd_native_gl 201.37
-rd_native_live_ab 470.40  # estimate: 240 s local (NATIVE, never run: two --live-check runs with the reference redraw and up to 13 bisect redraws at 2364x1080, two --bench 1 --bench-candidates runs as rd_bench_pic_ab's one dump) x 1.96
+rd_native_live_ab 63.79  # scaled by the local lavapipe run's 174.44 s against 1286.29 s (FASTCHECK: fewer rows, fixtures or settings); before: 470.40
 rd_native_modes 352.31  # estimate: twenty-nine comparisons (three of them under GS state as shader data), two runs each with --pass-dump and --present (an in-between picture or a tick before first: a second replay; not run here)
 rd_native_proof 0.02
 rd_native_round 0.90  # estimate: 0.9 s standalone on the build host (FIXROUND: the bounds' brute force with the inputs the gate's levels apart, 25 input pairs a texel pair, -O2)
@@ -907,7 +909,7 @@ rd_plain_draw_ab 53.15  # estimate: sixteen single replays of eight fixtures wit
 rd_plain_eval 0.02
 rd_plain_eval_ab 53.15  # estimate: eight fixture replays of two pictures, 1.6 x the five-fixture estimate (33.22; the merge check measured 6.74 s for five on lavapipe)
 rd_png_mem 0.02
-rd_post_cost_ab 392.00  # estimate: 200 s local (MBCOST, never run: one --bench 1 --bench-candidates run as rd_bench_pic_ab's one dump, at 3040x1440 with the cost split's rows) x 1.96
+rd_post_cost_ab 104.74  # scaled by the local lavapipe run's 775.12 s against 2900.85 s (FASTCHECK: fewer rows, fixtures or settings); before: 392.00
 rd_post_lean 0.04
 rd_post_lean_ab 723.24  # estimate: rd_glow_straight_ab x 1.0 (4 fixtures, the same settings; not run here)
 rd_post_lean_sabotage 658.00  # estimate: rd_glow_straight_sabotage x 1.0 (4 fixtures; not run here)
@@ -925,8 +927,8 @@ rd_present_nodual 150.38
 rd_present_nodual_gl 369.16
 rd_present_scene 0.22
 rd_present_scene_ab 834.72  # estimate: 424.9 s local (merge-wt_GLOWHOLD-20261116T005054Z.lvp.log) x 1.96
-rd_present_fold_ab 388.24  # estimate: rd_present_scene_ab's 834.72 x 20/43 (its 20 tool runs against that test's 43, not timed)
-rd_present_fold_sabotage 77.65  # estimate: rd_present_scene_ab's 834.72 x 4/43 (its 4 tool runs against that test's 43, not timed)
+rd_present_fold_ab 85.49  # TESTFIX2: 85.49 s locally on lavapipe (6 tool runs: fx-shadow-wide at 2364x1080 and 1920x1080, fx-maingate at 2560x1080, off and on, --repeat 3)
+rd_present_fold_sabotage 54.94  # TESTFIX2: 54.94 s locally on lavapipe (4 tool runs: fx-shadow-wide at 2364x1080, fx-maingate at 2560x1080, off and sabotage, --repeat 3)
 rd_crack_end_ab 873.54  # estimate: rd_present_scene_ab's 834.72 x 45/43 (its 30 tool runs of 3 replays counted as 45, against that test's 43, not timed)
 rd_crack_end_sabotage 58.24  # estimate: rd_present_scene_ab's 834.72 x 3/43 (its 2 tool runs of 3 replays counted as 3, against that test's 43, not timed)
 rd_present_scene_edges 23.52  # estimate: 12 s local (PRERC2: four presents of two phone fixtures at 2364x1080, as rd_replay_tool_prerotate's phone runs) x 1.96
@@ -954,8 +956,8 @@ rd_reduce_float_sabotage 0.20  # estimate: measured 0.15 s locally (its one exha
 rd_reduce_float_ab 92.28  # estimate: rd_sstr_own_run_ab x 0.17 (measured here on lavapipe 80.6 s against its 464.8 s: 6 replays of the presented picture against 14 with pass dumps)
 rd_reduce_float_ab_sabotage 114.00  # estimate: rd_sstr_own_run_ab x 0.21 (measured here on lavapipe 98.7 s against its 464.8 s)
 rd_reduce_hw 0.00
-rd_reduce_hw_ab 774.90  # estimate: rd_reduce_spec_ab x 2.5 (56 replays at up to 2364x1080 against 36 at 1x; not run here)
-rd_reduce_hw_sabotage 493.50  # estimate: rd_reduce_spec_sabotage x 2 (14 replays at 2364x1080 against 12 at 1x; not run here)
+rd_reduce_hw_ab 606.93  # scaled by the local lavapipe run's 1106.30 s against 1412.47 s (FASTCHECK: fewer rows, fixtures or settings); before: 774.90
+rd_reduce_hw_sabotage 78.14  # scaled by the local lavapipe run's 53.87 s against 340.24 s (FASTCHECK: fewer rows, fixtures or settings); before: 493.50
 rd_reduce_spec 0.00
 rd_reduce_spec_ab 309.96  # estimate: rd_paste_spec_ab x 0.75 (36 replays against 48; not run here)
 rd_reduce_spec_sabotage 246.75  # estimate: rd_paste_spec_sabotage x 0.75 (12 replays against 16; not run here)
@@ -1048,7 +1050,7 @@ rd_shape 0.00
 rd_sheet_bake 50.78
 rd_sheet_half 0.10  # estimate: CUTS6, never run: a CPU test of the gate, the blends, the words and the off path
 rd_sheet_half_ab 451.18  # estimate: CUTS6, never run: rd_date_area_ab's (5 fixtures, one setting, --repeat 2) without the pass dump, plus 40 s a fixture for the picture's measure in Python
-rd_sheet_half_ab_sabotage 251.18  # estimate: CUTS6, never run: rd_date_area_ab_sabotage's (5 fixtures, the pass dump compared)
+rd_sheet_half_ab_sabotage 48.43  # scaled by the local lavapipe run's 50.13 s against 259.98 s (FASTCHECK: fewer rows, fixtures or settings); before: 251.18
 rd_sheet_half_sabotage 47.64  # estimate: CUTS6, never run: rd_date_area_sabotage's (the renderer started, one small self-test)
 rd_sheet_half_selftest 47.64  # estimate: CUTS6, never run: rd_date_area_selftest's (the renderer started, one small self-test)
 rd_sideband_ab 69.33  # estimate: 35.3 s local (merge-wt_CAMPLAIN-20261116T233336Z.lvp.log) x 1.96
