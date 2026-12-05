@@ -427,7 +427,9 @@ rd_const_spec 0.01  # estimate: a CPU unit test, like rd_reduce_spec (not run he
 rd_const_spec_ab 277.18  # estimate: 103.63 x 2.67, the growth of this suite's rd_replay_tool tests measured in CI run 46977865974 (2026-12-02, baf676dc3) (not reached there)
 rd_const_spec_sabotage 536.62  # estimate: 200.63 x 2.67, the growth of this suite's rd_replay_tool tests measured in CI run 46977865974 (2026-12-02, baf676dc3) (not reached there)
 rd_constant_reads_ab 908.35
-rd_cost_split_ab 166.79  # scaled by the local lavapipe run's 523.83 s against 3091.23 s (FASTCHECK: fewer rows, fixtures or settings); before: 984.28
+rd_cost_split_ab 98.76  # TESTFIX2: 98.76 s locally on lavapipe (fx-shadow-wide alone, list 3 and list 0 rows: ICO_RD_BENCH_ROWS from its words)
+rd_cost_split_glow_ab 69.46  # TESTFIX2: 69.46 s locally on lavapipe (fx-boot-0200, the glow rows alone; 100 s under load)
+rd_cost_split_lamps_ab 71.94  # TESTFIX2: 71.94 s locally on lavapipe (fx-lamps-opening, the whole glow and eye blur rows alone)
 rd_count_straight 0.50  # estimate: SHADOW5, never run: about 1.5 million GS pixels of both sums in C
 rd_count_straight_ab 344.58  # estimate: 128.83 x 2.67, the growth of this suite's rd_replay_tool tests measured in CI run 46977865974 (2026-12-02, baf676dc3) (not reached there)
 rd_count_straight_sabotage 344.58  # estimate: 128.83 x 2.67, the growth of this suite's rd_replay_tool tests measured in CI run 46977865974 (2026-12-02, baf676dc3) (not reached there)

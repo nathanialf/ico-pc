@@ -1,0 +1,9 @@
+# rd_cost_split_glow_ab (port/render/test/rd_cost_split_ab.cmake, as rd_cost_split_ab with this
+# list): the rc bench's rows that split the glow (port/render/rd_cost_split.h) at the Pixel 4
+# XL's setting without the local read; the words as cost_split.txt's, a fixture running the rows
+# of its words alone (glowpin without glow: the whole glow's row and the eye blur's WORK3 rows;
+# nodateheld without list3: the DATE snapshots' row's name, which must not be offered).  The
+# lamps frame is cost_split_lamps.txt's (rd_cost_split_lamps_ab: the time budget, 120 s a test).
+#
+# the boot's glow drawn with its blur chain (fixtures/lists/glow_blur.txt: glow_chains>=1)
+fx-boot-0200 glow bench_variants>=4
