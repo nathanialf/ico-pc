@@ -919,10 +919,6 @@ rd_present_nodual 158.52
 rd_present_nodual_gl 357.18
 rd_present_scene 0.06
 rd_present_scene_ab 34.88  # scaled by the local lavapipe run's 108.07 s against 2127.07 s (FASTCHECK2: fewer runs, fixtures or settings, the start-up checks named); before: 686.61
-rd_present_fold_ab 85.49  # TESTFIX2: 85.49 s locally on lavapipe (6 tool runs: fx-shadow-wide at 2364x1080 and 1920x1080, fx-maingate at 2560x1080, off and on, --repeat 3)
-rd_present_fold_sabotage 54.94  # TESTFIX2: 54.94 s locally on lavapipe (4 tool runs: fx-shadow-wide at 2364x1080, fx-maingate at 2560x1080, off and sabotage, --repeat 3)
-rd_crack_end_ab 718.55  # estimate: rd_present_scene_ab's 686.61 x 45/43 (its 30 tool runs of 3 replays counted as 45, against that test's 43, not timed)
-rd_crack_end_sabotage 47.90  # estimate: rd_present_scene_ab's 686.61 x 3/43 (its 2 tool runs of 3 replays counted as 3, against that test's 43, not timed)
 rd_present_scene_edges 19.44  # estimate: 12 s local (PRERC2: four presents of two phone fixtures at 2364x1080, as rd_replay_tool_prerotate's phone runs) x 1.62
 rd_present_storage 165.60
 rd_present_storage_gl 372.13

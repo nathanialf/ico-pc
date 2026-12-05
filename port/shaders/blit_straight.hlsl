@@ -22,7 +22,6 @@
 //                      out, each taken by a select where gs_fold_applies
 //                      says (the step's count, its bars' rows: data and the
 //                      texel's row, no branch), in soft_fold_ps's order
-// The present fold's entries, which branch on DrawCB words, are blit_fold.hlsl's.
 #if !defined(BS_ENTRY)
 #error "blit_straight.hlsl: BS_ENTRY 1 (copy), 2 (copy with tone), 3 (fold one), 4 (fold two), 5 and 6 (with the fades fold)"
 #endif

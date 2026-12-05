@@ -1393,7 +1393,6 @@ address.
 | `fx_aura_sum_ps` (FEED128, 0.03 Mpx) | 4,365 | 1,067 | 176 | 1 (P) | 65 (U 53, P 5, D 3, - 4) | 3 | 2 (0) | 0 |
 | `blit_ps`, the present (1 x the window) | 923 | 215 | 23 | 0 | 8 (U 8) and a switch | 0 | 1 (0) | 0 |
 | `blit_scene_ps`, the present from SCENE | 1,670 | 370 | 30 | 1 (U) | 10 (U 7, - 3) | 0 | 2 (0) | 0 |
-| `blit_fold_ps`, the present fold (1 x the window; [RENDER_POST.md](RENDER_POST.md#the-present-fold)) | 1,736 | 388 | 33 | 1 (not scanned) | 11 (not scanned) | 0 | 2 (0) | not scanned |
 | `blit_tone_ps` | 1,120 | 250 | 23 | 0 | 8 (U 8) and a switch | 0 | 1 (0) | 0 |
 | `sprite_flat_ps`, the untextured sprite (the fog's offset, the pause dim: 1 x SCENE each) | 1,172 | 285 | 41 | 0 | 15 (U 13, P 2) | 1 | 0 | 0 |
 | `sprite_a1x_fixed_240x206_ps`, the softening's SCENE into AA0 (SOFTREG's, for reference) | 6,592 | 1,318 | 50 | 0 | 18 (U 16, D 2) | 1 | 72 (72) | 0 |
@@ -2580,35 +2579,6 @@ window: volume pairs: T of N volume triangles left out (P side-quad pairs in S o
 
 The start-up self-test (`rd__volume_pairs_selftest`, `RD_CHECK_VOLUME_PAIRS`, run again at a new SCENE scale) replays three meshes of 60 caster triangles sharing edges, each extruded into its prisms, over SCENE's cleared depth: one in front of it, one across it, one behind it, with the pairs drawn and left out, and reads the count back at its GS size each time: in front and behind the same bytes; across, at most one texel a GS pixel of the paired quads' longer edges plus two each; pairs left out in the second replay and none in the first; the count not empty. `ICO_RD_VOLUME_PAIRS=0|1|sabotage` is the tests' switch (no setting; sabotage leaves out only the increment of each pair in the self-test, so it must refuse). The rc bench has a variant each way (`the shadow volumes' shared side quads left out (priced: within its bound)`, or `drawn (not left out; priced)`), priced, in the shadows family. Tests: `rd_volume_pairs` (CPU: hand-made pairs, 300 random meshes, the CPU rasterizer: the same stencil where every fragment passes or every one fails, every differing sample in a sliver across; the sabotage differs; the cut's time), `rd_volume_pairs_selftest`, `rd_volume_pairs_sabotage` ([TESTING_PROGRAMS_RENDER.md](TESTING_PROGRAMS_RENDER.md)).
 
-## The crack fill at the end
-
-The crack fill above 1x (RENDER_POST.md "Crack filling above 1x") is a full-size pass of its own on SCENE after lists 4-6 in most rooms with fog: SCENE's colour copied, then `crack_fill_ps` reads the copy and SCENE's depth. On the Pixel 4 XL (Adreno 640, 3040x1440) the bench row "the fog's table sprite not drawn (and the crack fill it arms)" saved 4.5 to 6.4 GPU ms a frame and "the fog's table sprite not drawn, the crack fill kept" 0.5 to 2.0, so the fill costs about 3.5 ms where it is drawn. The owner's ruling allows the fill to be retooled in any form that meets the same goal (no visible cracks above 1x, no new artifacts).
-
-What marks a crack: SCENE's depth alone (`crack_test.hlsli` `crack_at`): a texel in a run of at most R texels along its row or column with a texel in front of it at each end, either not covered by any draw (depth 0) or behind both ends by a step in depth. The fill writes colour only, never the depth, and nothing reads a mark it leaves. The depth stays in SCENE to the frame's end, so the same test can be made later; a draw after list 7 that writes the depth is seen as that draw's surface.
-
-The form (`port/render/rd_crack_end.c`, `rd_crack_end.h`): where the present fold (RENDER_POST.md "The present fold") takes the reduction, `blit_fold_ps` is the frame's last read of SCENE (the present's own draw, or DISPLAY drawn on demand for another reader). With `g_blend.w` bit 16 it runs the fill's test at each middle texel on SCENE's depth, bound at `t2`, and reads the crack's nearer end instead of the crack: the same reach, share and early leave (`g_blend.xy`, `g_blend.z`, `g_blend.w` bit 2; no gathers). The fill's own pass, its colour copy and its swap are not made. The open border's strip columns are not tested, so a debt with strips draws the fill as before.
-
-When: the decision is made at the fog, where the fill is armed. The fill is owed at the end when the switch is on, its self-test passed, the present fold is wanted with its self-test passed, and the replay before folded its reduction without strips. At the reduction (`rd__present_scene_skip`) a fold debt without strips takes it; anything else draws the owed fill in its own pass before the reduction, or at the walk's end where no reduction came, each counted by reason. While the fill is owed the store plan keeps SCENE's depth stores to the replay's end, as for the effects depth.
-
-What changes in the picture: a crack takes its neighbour's colour as the frame ends instead of as lists 4-6 left it. Where a later draw (the glow's add, the aura's paste, list 11's 2D) fell differently on the crack and on its neighbour, the crack now shows the neighbour's finished texel, and the glow's and the aura's reads of SCENE see the cracks unfilled. The fill drawn after all (a debt it cannot ride) is drawn at the reduction, so it shows the same picture as the fill at the end.
-
-Gate: the start-up self-test (once, before a replay, from `rd__present_fold_due`) fills a synthetic 96x64 SCENE (a random colour; a depth of a near surface in blocks, a farther one with a small slope and uncovered texels, the early leave's own test input) at the reaches 1x1, 2x2, 3x2 and 3x3 three ways: `crack_fill_ps` with every texel written (today's fill), and `blit_fold_ps` with the fill at the end and the identity tint, by the full path and by the early leave. Both must equal today's fill byte for byte, and today's fill must have changed some texel. A difference turns the fill at the end off for the session. `ICO_RD_CRACK_END=sabotage` gives its arms a reach of 0, which must refuse.
-
-Switch: `ICO_RD_CRACK_END=0|1|sabotage` (tests and the bench only, no config key): on in a release candidate (`ICO_RC_TOOLS`), off in a release. The rc bench's rows in the effects family under the fog and the reduction: "the crack fill at the frame's end, in the present fold's read of SCENE (its own pass not drawn; priced: the cracks' colour)" (the fold forced on with it) and "the crack fill at its place after lists 4-6 (not at the end; priced: the cracks' colour)". The variant line's cuts end `crack end N` (`RdPerfRecord.crackEnd`), beside `crack fills N`.
-
-Lines:
-
-```
-rd: crack fill at the end: on (the release candidate's default): where the present fold takes the reduction, ...
-rd: crack fill at the end: self-test passed (96x64 texels at reaches 1x1, 2x2, 3x2 and 3x3, N texels filled: ...)
-rd: crack fill at the end: off for this session: the self-test refused: <the first differing texel>
-rd: crack fill at the end: the owed fill drawn in its own pass after all: <why> (the first 8, then every 100th: N so far)
-rd: crack fill at the end: N of M replays with a fill took it in the present fold's read of SCENE; first refusal: <why> (self-test passed)   (10 s, beside the present fold's line)
-<dump>: stats: crack end on (self-test passed): the last replay took it; N of M replays with a fill took it   (rd_replay_tool --stats)
-```
-
-Tests: `rd_crack_end_ab` and `rd_crack_end_sabotage` (TESTING_PROGRAMS_RENDER_2.md). The A/B replays the present fold's fixtures today's way, with the fill at the end and with no fill. `tools/crack_end_ab.py` counts the pixels today's fill changed that the fill at the end left unfilled, which must be 0. It also reports the pixels more than 2 levels from today's picture with their box and a 4 x 4 grid of where they fall.
-
 ## The shadow composites over their live cells
 
 Tried and removed. On DATE's snapshot path a shadow's three composites into SCENE are sprites over
@@ -2681,72 +2651,14 @@ reduce_float_fades_ps (case 13, Load at the pixel plus the whole offset (1, 0)),
 once a body)`; once a reason `reduce float: the reduction's draw kept today's entry: <why>, frame N
 (reported once a reason)`.
 
-## The present fold in float
+## The present fold (removed)
 
-The present fold ([RENDER_POST.md](RENDER_POST.md#the-present-fold): the reduction's pass on
-DISPLAY not begun, the present drawing DISPLAY's texels from SCENE) was a net loss on the Pixel 4
-XL while its read of SCENE carried the reduction's uint arithmetic (`blit_fold_ps`:
-`blit_scene_g`'s steps and texture function), and its default is off in every build. The
-reduction's own draw in float ([above](#the-reductions-texel-function-in-float)) then gained 2.3
-to 3.4 ms a picture in every scene on the same phone (its device self-test passed). So the
-fold's read has the same float body: `blit_fold_float_ps` (port/shaders/blit_fold.hlsl
-BF_ENTRY 2, port/render/rd_fold_float.c) is `blit_fold_ps` statement for statement (the texel
-under the pixel, the strips at their U, the crack fill at the end, the colour adjustment) with g
-as reduce_float.hlsli has it: `rf_bytes` of the sample, `rf_fold` (the steps, bars-only steps by
-the bars' rows against SCENE row q.y), `rf_modulate` by the tint. Exact on 8-bit values for the
-reasons given above. Taken where the fold's g is MODULATE with TCC (DECAL and TCC RGB keep
-`blit_fold_ps`), for the present's own draw, DISPLAY drawn on demand and the fold's self-test's
-way B alike (rd_present_scene.c `rd__present_scene_fs`).
-
-**The bars.** The fold refused a frame whose fades fold had bars-only steps (the letterbox), as
-`blit_scene_ps` does. It takes them now: the bars' SCENE rows go in the fold's `g_mode.z` (the
-strips hold `g_aux1.z`, the turns `g_aux1.w`), and both bodies apply a bars-only step where
-gs_fold_applies says at SCENE row q.y. The reduction's sprite under the fold reads that same row:
-the fold is taken only in the nearest window (one SCENE texel a DISPLAY texel, a whole offset),
-where sprite_fold's row r0 is the texel's own row, and the fades fold refuses bars where the
-reduction resamples over several rows (above 1x). The strips sample at the row's centre with a
-vertical weight of 0, so their row is q.y too. The present fold's self-test has a third run with
-the second step on the bars (rows inside SCENE). The flicker watch's read of SCENE
-(`flick_tiles_ps`) takes no bars: a frame folded with bars is a gap in the watch.
-
-**Gate.** A start-up self-test run with the reduction's float self-test (RD_CHECK_REDUCE_FLOAT):
-a ramp SCENE (each channel every value 0..255 along every row) presented one texel a pixel by
-`blit_fold_ps` and by `blit_fold_float_ps` with the same DrawCB, six bands (the tint 0x80, two
-other tints, one with the colour adjustment, three fades fold forms with the rounding or the floor,
-bars-only steps, edge words, the bars' rows inside each band), the strips on both sides at a U
-between two texels, at 3040x1440 (offset (1, 0)) and 2x (offset (1, 1)), every byte compared. A
-mismatch keeps `blit_fold_ps` and logs the first differing texel. Tests-only
-`ICO_RD_FOLD_FLOAT=0|1|sabotage` (sabotage: the float arm's red tint one level up, which the
-self-test must refuse).
-
-**Rows.** The fold stays off by default; the rc bench prices it (effects family, each row
-counting `rowReplaced`, so a row that changes nothing is flagged): `the present fold on with g in
-float` (the presents `blit_fold_float_ps` drew), `the present fold on with g in uint` (the
-presents `blit_fold_ps` drew), `the present fold off` (the reductions the fold would have taken).
-
-**Proof on lavapipe**, the phone-matched replay of at-45-9908 (the dump of a phone frame with a
-fades fold of three steps with the letterbox's bars-only step, which the fold refused before:
-`--enhanced --present 3040x1440 --full-height --full-pixel --game-selftests --stats --repeat 3`,
-the Adreno 640's fake device and pass env): the fold's float self-test passed (5295104 texels the
-same as `blit_fold_ps`), the present fold's own self-test passed with its third run (13132800
-pixels the same, DISPLAY and SCENE 3042x1440, offset (1, 0)), the fold took 1 of 1 presents by
-`blit_fold_float_ps` (286 draws and 18 passes against 288 and 20 with the fold off), and the
-presented picture is the same bytes as the fold off (the float reduction in its own pass; both
-PNGs SHA-256 5f8354f44bbd2f64...). The bench over the same frame (effects rows, one timed replay a
-row): every variant ran (57 of 57), the picture check compared 139 pictures with 0 differing, and
-each of the three fold rows replaced 1 draw in 1 of 1 timed replays (the two on rows one pass, one
-draw and 16.7 MB stored fewer than their baselines). Lavapipe's milliseconds are not a price; the
-phone's rows are. With `ICO_RD_FOLD_FLOAT=sabotage` the float self-test refused at
-its first texel (band 0, the float arm's 81 against `blit_fold_ps`'s 80), `blit_fold_ps` drew the
-fold with the bars, and the picture was again the fold off's bytes.
-
-Lines: `fold float: the present fold's read of SCENE with g in float (blit_fold_float_ps, where
-its g is MODULATE with TCC): on (the build's default; self-test passed: ...)`; `fold float:
-self-test: N texels the same as blit_fold_ps at the Pixel 4 XL's 3040x1440 (offset (1, 0)) and 2x
-(offset (1, 1)), ...: the same bytes`; on a mismatch `fold float: self-test failed at texel (X, Y)
-of case C (WxH, band B): the float body's RRGGBBAA, blit_fold_ps's RRGGBBAA: blit_fold_ps draws
-the fold`; once a body `fold float: the present fold drawn by blit_fold_float_ps (g in float),
-frame N (reported once a body)`.
+The present fold drew DISPLAY straight from SCENE with the reduction folded into the present: the
+reduction's pass on DISPLAY not begun, the present reading SCENE through the reduction's
+arithmetic, by a uint body or a float body. It was measured on the Pixel 4 XL as a loss: fold on =
++1.0 to +3.4 ms a picture with either body. It is removed, with its crack fill at the end (the
+crack fill's test made in the fold's read of SCENE instead of in the fill's own pass after lists
+4-6), which needed the fold.
 
 ## The glow's clean-up skipped in a lamps picture
 

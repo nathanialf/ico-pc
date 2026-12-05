@@ -80,8 +80,8 @@
  *
  * List 11 apart (the pause menu's list while SCENE's depth is read after
  * the step).  Where the dead point is not taken because the depth is read
- * after the replay (the crack fill at the end in the present fold, the
- * upscale point, an effects program: RD_TD_WHY_AFTER) or a command the plan
+ * after the replay (the upscale point, an effects program:
+ * RD_TD_WHY_AFTER) or a command the plan
  * does not know kept it (_UNKNOWN, _UNKNOWN_RUN), list 11 is drawn in a pass
  * of its own on SCENE that does not change the depth, decided per replay by
  * the store plan's scan from the draws' state (l11Cmd) and checked again per
