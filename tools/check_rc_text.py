@@ -135,6 +135,7 @@ DORMANT_HOOKS = [
      "port/render/rd_bench_skip.c"),
     ("rd_live_held_take", ("rd_bench_run.c", "rd_live_held.c"), "port/render/rd_live_held.c"),
     ("rhi_bench_draw_gate", ("rd_floor.c", "rhi_backend.c"), "port/rhi/rhi_backend.c"),
+    ("rd__zhide_arm", ("rd_zhide_model.c", "rd_zhide.c"), "port/render/rd_zhide.c"),
 ]
 # a unit's start line naming a release candidate's own default (port/render/rd_rc_words.h
 # RD_RC_DEFAULT_WORDS and the native draw's words, inside #if ICO_RC_TOOLS alone: the selftest
@@ -165,6 +166,7 @@ BENCH_ROW_MARKS = [
     "its paste by fx_aura_lerp_ps (its own entry",
     "the fog by a copy of the depth (not read in place)",
     "the shadow volumes drawn whole (not their closed groups under the depth bounds)",
+    "wholly hidden by depth left out",
 ]
 RC_LABEL = re.compile(r"-rc[0-9]+$")
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -636,6 +638,7 @@ def selftest():
     bench_src = read("port/render/rd_bench.c")
     # (rd_diag179_tool.c: rd_replay_tool's alone, port/render/rd_bench.cmake)
     rc_only = set(rc_sources) | {"rd_bench.c", "rd_bench_fx.c", "rd_nodual_bench.c",
+                                 "rd_zhide_model.c",
                                  "rd_bench_undo.c", "window_diag179.c", "rd_diag179_tool.c"}
     linked = {}
     for top, dirs, names in os.walk(os.path.join(ROOT, "port")):

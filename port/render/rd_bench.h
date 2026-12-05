@@ -539,6 +539,13 @@ enum {
        scene family) */
     RD_BENCH_S_SHEET_ADD_ON,
     RD_BENCH_S_SHEET_ADD_OFF,
+    /* lists 4-6's draws, and apart their triangles, that SCENE's depth hides
+       wholly left out (rd_zhide.h: decided once for the frame on the CPU,
+       the triangles marked hidden in their meshes); each counts the
+       draws or triangles it left out (RdPerfRecord rowReplaced); exact (the
+       scene family) */
+    RD_BENCH_S_ZHIDE_DRAWS,
+    RD_BENCH_S_ZHIDE_TRIS,
     /* the reduction rows (rd_reduce_rows.h): the reduction's draw by another
        body, row k (RD_RDR_*) is RD_BENCH_S_RDR0 + k; the effects family */
     RD_BENCH_S_RDR0,

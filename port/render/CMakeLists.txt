@@ -332,7 +332,8 @@ endif()
 # rd_replay_tool: a dump to a PNG, headless.
 # (and a F12 .zip: platform/dump_zip.c reads it)
 add_executable(rd_replay_tool tools/rd_replay_tool.c tools/rd_replay_region.c
-                              tools/rd_replay_crack.c ../platform/dump_zip.c)
+                              tools/rd_replay_crack.c tools/rd_replay_sheettri.c
+                              ../platform/dump_zip.c)
 target_compile_options(rd_replay_tool PRIVATE ${ICO_SEMANTIC_OPTIONS} ${ICO_PORT_WARNINGS})
 target_include_directories(rd_replay_tool PRIVATE ../platform)
 target_link_libraries(rd_replay_tool PRIVATE ico_render ico_vu1_ref ico_miniz ico_host_fs)

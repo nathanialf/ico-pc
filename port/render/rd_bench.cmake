@@ -35,6 +35,12 @@
 #                   rd_fx_plan.c, rd_late_pass.c, rd_replay.c, rd_aura_move.c
 #                   and rd_pass_area.c in every build (off but on the bench's
 #                   rows)
+#   rd_zhide.c      the hook of the rows that leave out what SCENE's depth
+#                   hides wholly (rd_zhide.h): read by rd_replay_vu.c in every
+#                   build, off but on the bench's rows
+#   rd_zhide_model.c their CPU model and switch, which rd_bench.c and
+#                   rd_replay_tool --sheet-tris alone call
+target_sources(ico_render PRIVATE rd_zhide.c rd_zhide_model.c)
 target_sources(ico_render PRIVATE rd_bench.c rd_bench_pipes.c rd_bench_undo.c rd_live_held.c
                                   rd_live_flick.c ../platform/flick_watch.c
                                   ../platform/cut_watch.c rd_post_cost.c rd_aura_cost.c)
