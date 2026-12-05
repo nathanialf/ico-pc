@@ -122,6 +122,7 @@
 #include "rd_glow_straight.h"
 #include "rd_aa0_rows.h"
 #include "rd_adreno_rows.h"
+#include "rd_reduce_float.h"
 #include "rd_reduce_rows.h"
 #include "rd_aura_rows.h"
 #include "rd_vu_pm.h"
@@ -2206,6 +2207,7 @@ void rd__set_pipeline(RhiCommandList cl, RhiPipeline p, const RdPipeKeyInt *k)
            its draw's case (rd_sprite_straight.c) */
         const RhiPipeline lean = p;
         p = rd__sstr_turn(p, k, turn);
+        p = rd__reduce_float_turn(p, k); /* the reduction in float (rd_reduce_float.c) */
         /* the rc bench's reduction rows: the noted reduction's bind by the
            row's body, whichever entry took it above (rd_reduce_rows.c) */
         p = rd__reduce_rows_turn(p, k, (const RhiPipeline[7]){p0, q, h, sh, fh, ah, lean});
@@ -5214,6 +5216,7 @@ static uint32_t enumerateAll(RdPipeKeyInt *out, uint32_t max)
     const uint32_t n0 = n;
     n = rd__comp_spec_keys(out, max, n, n0);
     n = rd__reduce_hw_keys(out, max, n, n0);
+    n = rd__reduce_float_keys(out, max, n, n0); /* and in float (rd_reduce_float.c) */
     /* and the softening's composite's (rd_soft_hw.c), the same module */
     n = rd__soft_hw_keys(out, max, n, n0);
     /* and an untextured screen draw's (rd_flat_hw.c), sprite_flat_ps */

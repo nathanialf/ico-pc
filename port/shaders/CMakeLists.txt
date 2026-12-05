@@ -769,6 +769,14 @@ ico_add_shader(reduce_row_const_uv_ps reduce_rows.hlsl reduce_row_const_uv_ps fr
                DEFINES RR_ENTRY=5)
 ico_add_shader(reduce_row_const_ps reduce_rows.hlsl reduce_row_const_ps fragment
                DEFINES RR_ENTRY=6)
+# the reduction's draw at one SCENE texel a DISPLAY texel in float (reduce_float.hlsl,
+# port/render/rd_reduce_float.c: made at start-up, held to the general entry by its self-test):
+# the TEX case, the TEX_FADES case and the identity's plain copy; dual-source only
+ico_add_shader(reduce_float_tex_ps reduce_float.hlsl reduce_float_tex_ps fragment DEFINES RF_ENTRY=1)
+ico_add_shader(reduce_float_fades_ps reduce_float.hlsl reduce_float_fades_ps fragment
+               DEFINES RF_ENTRY=2)
+ico_add_shader(reduce_float_copy_ps reduce_float.hlsl reduce_float_copy_ps fragment
+               DEFINES RF_ENTRY=3)
 # the rc bench's probe draws (adreno_probe.hlsl: one block each, no loop, branch or discard): a
 # full-target draw behind fx_rect_vs with a constant colour, one point load or one bilinear sample,
 # for the bench's adreno rows (port/render/rd_adreno_rows.c, made at their first use)

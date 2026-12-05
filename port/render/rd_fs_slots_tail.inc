@@ -19,3 +19,7 @@ RD_FS_ADR_MB_D1,         /* adreno_mb_d1_ps */
     RD_FS_RDR_FLOAT,     /* reduce_row_float_ps */
     RD_FS_RDR_CONST_UV,  /* reduce_row_const_uv_ps */
     RD_FS_RDR_CONST,     /* reduce_row_const_ps */
+    /* the reduction's draw in float (rd_reduce_float.h) */
+    RD_FS_RFL_TEX,   /* reduce_float_tex_ps */
+    RD_FS_RFL_FADES, /* reduce_float_fades_ps */
+    RD_FS_RFL_COPY,  /* reduce_float_copy_ps */

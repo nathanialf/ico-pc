@@ -41,6 +41,7 @@
 #include "rd_paste_spec.h"
 #include "rd_reduce_spec.h"
 #include "rd_reduce_hw.h"
+#include "rd_reduce_float.h"
 #include "rd_soft_hw.h"
 #include "rd_flat_hw.h"
 #include "rd_mblur_spec.h"
@@ -131,6 +132,7 @@ static const CheckEntry kChecks[RD_CHECK_COUNT] = {
     [RD_CHECK_MBG] = {"mblur gather", NULL, rd__mbg_selftest, NULL, true},
     [RD_CHECK_FX_STRAIGHT] = {"fx straight", NULL, rd__fx_straight_selftest, NULL, true},
     [RD_CHECK_SPRITE_STRAIGHT] = {"sprite straight", NULL, rd__sstr_selftest, NULL, true},
+    [RD_CHECK_REDUCE_FLOAT] = {"reduce float", NULL, rd__reduce_float_selftest, NULL, true},
     [RD_CHECK_GLOW_STRAIGHT] = {"glow straight", NULL, rd__glow_straight_selftest, NULL, true},
     [RD_CHECK_AA0_ROWS] = {"aa0 rows", NULL, rd__aa0_rows_selftest, NULL, true},
     [RD_CHECK_AURA_ROWS] = {"aura rows", NULL, rd__aura_rows_selftest, NULL, true},
@@ -271,6 +273,7 @@ static const ModOwner kModOwners[] = {
     {"snap_tile_", RD_CHECK_SNAP_TILE},
     {"fx_aura_alpha_ps", RD_CHECK_AURA_ALPHA},
     {"fx_aura_lerp_ps", RD_CHECK_AURA_LERP},
+    {"reduce_float_", RD_CHECK_REDUCE_FLOAT},
 };
 
 /* the units' own pixel entries past the table's count, by RdFsId */
@@ -408,6 +411,9 @@ static const FsOwner kFsOwners[] = {
     {RD_FS_SNAP_TILE_COMP, RD_CHECK_SNAP_TILE, "snap_tile_comp_ps"},
     {RD_FS_AURA_ALPHA, RD_CHECK_AURA_ALPHA, "fx_aura_alpha_ps"},
     {RD_FS_AURA_LERP, RD_CHECK_AURA_LERP, "fx_aura_lerp_ps"},
+    {RD_FS_RFL_TEX, RD_CHECK_REDUCE_FLOAT, "reduce_float_tex_ps"},
+    {RD_FS_RFL_FADES, RD_CHECK_REDUCE_FLOAT, "reduce_float_fades_ps"},
+    {RD_FS_RFL_COPY, RD_CHECK_REDUCE_FLOAT, "reduce_float_copy_ps"},
 };
 
 #define DEPTH_MAX 8

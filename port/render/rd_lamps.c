@@ -111,6 +111,7 @@
 #include "rd_glow_straight.h"
 #include "rd_aa0_rows.h"
 #include "rd_adreno_rows.h"
+#include "rd_reduce_float.h"
 #include "rd_reduce_rows.h"
 #include "rd_aura_rows.h"
 #include "rd_menu_lean.h"
@@ -883,6 +884,8 @@ void rd__lamps_init(void)
     rd__paste_spec_init();  /* the glow's paste by its own entry (rd_paste_spec.c) */
     rd__reduce_spec_init(); /* the reduction by its own entry (rd_reduce_spec.c) */
     rd__reduce_hw_init();   /* and above 1x (rd_reduce_hw.c) */
+    /* and in float at one texel a pixel (rd_reduce_float.c) */
+    rd__reduce_float_init();
     rd__soft_hw_init();     /* the softening's composite by its module (rd_soft_hw.c) */
     rd__flat_hw_init();     /* an untextured screen draw by its own entry (rd_flat_hw.c) */
     rd__mblur_spec_init();  /* the motion blur by its own entry (rd_mblur_spec.c) */
@@ -1127,7 +1130,8 @@ bool rd__lamps_selftest(void)
        without and with a blend, the glow's reduction at fixed taps, the
        motion blur's forms and its three gathers, the straight-line entries
        (rd_fx_straight.c, rd_sprite_straight.c: their modules made there),
-       the glow's paste, mask and constant fold by theirs (rd_glow_straight.c):
+       the reduction's draw in float (rd_reduce_float.c), the glow's paste,
+       mask and constant fold by theirs (rd_glow_straight.c):
        each logged in its own file, in the table's order (rd_start_checks.c) */
     rd__checks_run(RD_CHECK_BLUR_FOLD4, RD_CHECK_GLOW_STRAIGHT, NULL);
     /* the softening's AA0 in two steps (rd_aa0_rows.c: its modules made there) */
@@ -2081,6 +2085,8 @@ void rd__lamps_shutdown(void)
     /* the rc bench's probe draws' modules (rd_adreno_rows.c) */
     rd__adreno_shutdown();
     rd__reduce_rows_shutdown(); /* the rc bench's reduction rows' modules (rd_reduce_rows.c) */
+    /* the reduction's float modules (rd_reduce_float.c) */
+    rd__reduce_float_shutdown();
 }
 
 /* WORK2's own depth (w2) from SCENE's (sc): a depth-only pass of WORK2's

@@ -89,6 +89,7 @@ typedef enum RdCheckId {
        entries (rd_sprite_straight.c): after the lean sprite entries' and the
        fold's checks */
     RD_CHECK_SPRITE_STRAIGHT,
+    RD_CHECK_REDUCE_FLOAT, /* the reduction's draw in float (rd_reduce_float.c): sprite_ps's after */
     RD_CHECK_GLOW_STRAIGHT, /* the glow's paste, mask and the constant fold (rd_glow_straight.c) */
     RD_CHECK_AA0_ROWS, /* the softening's AA0 in two steps (rd_aa0_rows.c): sprite_a1x_ps's after */
     RD_CHECK_AURA_ROWS, /* the aura's rows at fixed taps (rd_aura_rows.c): fx_aura_rows_ps's after */

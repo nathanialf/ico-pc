@@ -946,6 +946,8 @@ rd_raw_nodual_gl 9.07
 rd_raw_vk10 4.56
 rd_raw_vk11 0.96
 rd_raw_vk11s 1.40
+rd_reduce_float 0.60  # estimate: measured 0.51 s locally (gcc -O2, standalone), not CI
+rd_reduce_float_sabotage 0.20  # estimate: measured 0.15 s locally (its one exhaustive step), not CI
 rd_reduce_hw 0.01
 rd_reduce_hw_ab 1865.31
 rd_reduce_hw_sabotage 468.96  # estimate: 277.08 x 1.69, the growth of this suite's rd_replay_tool tests measured in CI run 46977865974 (2026-12-02, baf676dc3) (not reached there)

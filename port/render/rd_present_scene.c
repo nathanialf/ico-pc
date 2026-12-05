@@ -96,6 +96,7 @@
 #include "rd_crack_end.h"
 #include "rd_layer.h"
 #include "rd_present_fold.h"
+#include "rd_reduce_float.h"
 #include "rd_reduce_rows.h" /* rd__reduce_rows_window: the rc bench's reduction rows */
 #include "rd_replay.h"
 #include "rd_upscale.h"
@@ -390,6 +391,7 @@ void rd__reduce_nearest_begin(const RdStateBlock *st, const RdScreenVtx v[2], bo
                                 : NULL;
     const RdTargetRec *d = rd__target_rec(st->color);
     if (!sc || !d || sc == d) {
+        rd__reduce_float_window(v, false, 0, 0);
         return; /* not the reduction's form: the state's sampler, nothing said */
     }
     int32_t dx = 0, dy = 0;
@@ -398,6 +400,7 @@ void rd__reduce_nearest_begin(const RdStateBlock *st, const RdScreenVtx v[2], bo
     s_rn.on = one && gs && sw;
     s_rn.dx = dx;
     s_rn.dy = dy;
+    rd__reduce_float_window(v, s_rn.on, dx, dy); /* the reduction in float (rd_reduce_float.c) */
     if (s_rn.on && !s_rn.saidNear) {
         s_rn.saidNear = true;
         rd__log("reduction: one texel a pixel: read by nearest (SCENE %ux%u at %.4gx%.4g into "
@@ -422,6 +425,7 @@ void rd__reduce_nearest_end(void)
 {
     s_rn.on = false;
     rd__reduce_rows_window_end();
+    rd__reduce_float_window_end();
 }
 
 bool rd__reduce_nearest_window(int32_t *dx, int32_t *dy)

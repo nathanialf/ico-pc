@@ -1134,6 +1134,19 @@ default, is tested by `vu1`, `rd_native` (`checkStripCamera`), `rd_region_stats`
   and whether a game cut is pending since the flip before; a crossing marks the frame that flip
   closes (`RdCamera.cut` 2, `RD_SNAP_WALL` against the frame before), not the next;
   `gsb_ResetGSSystem` forgets the eye (`checkCameraWall`).
+- `rd_reduce_float_test.c` (`rd_reduce_float`, `rd_reduce_float_sabotage`; `rd_reduce_hw.cmake`;
+  [RENDER_PERF_2.md](RENDER_PERF_2.md#the-reductions-texel-function-in-float)): the reduction's
+  texel function in float (`port/shaders/reduce_float.hlsli`) mirrored in C float against the uint
+  form of `gs_math.hlsli`: one fold step for every source, texel, factor 0..128 and both roundings,
+  MODULATE for every texel and tint, each step's factor against `gs_fold_applies`, 2^20 drawn
+  chains with the edges, the body's choice (the identity's copy) and the switch's words; with
+  `--sabotage` the float step's floor is made a rounding and the program must find a case that
+  differs. CPU only.
+- `rd_reduce_float_ab.cmake` (`rd_reduce_float_ab`, `rd_reduce_float_ab_sabotage`): the fixtures of
+  `lists/reduce_hw.txt` at the Pixel 4 XL's Enhanced window with the reduction's draw by its float
+  bodies (`ICO_RD_REDUCE_FLOAT=1`) against today's entry (`=0`): the same draws and passes, every
+  target byte for byte, the self-test's pass line, a body named (the path ran); the sabotage twin
+  draws every taken draw by the copy and a target must differ.
 - `rd_hold_test.c`: the paused scene's hold, its CPU half (`rd_hold`, no device;
   [RENDER.md](RENDER.md#the-paused-scenes-hold)): the change counters (a texture made, given the same
   texels and new ones, a rectangle of each, destroyed; a mesh made, morphed to the same stream and to

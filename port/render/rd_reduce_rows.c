@@ -7,6 +7,7 @@
 #include <string.h>
 
 #include "rd_present_scene.h"   /* rd__reduce_nearest_window: the reduction's window */
+#include "rd_reduce_float.h"    /* rd__reduce_float_fs_name */
 #include "rd_sprite_straight.h" /* rd__sstr_case, the TEX and TEX_FADES cases */
 #include "shader_consts.h"
 #include "shaders_gen.h" /* ico_find_shader */
@@ -304,6 +305,9 @@ void rd__reduce_rows_bound(RhiCommandList cl)
 
 const char *rd__reduce_rows_fs_name(int fs)
 {
+    if (rd__reduce_float_fs_name(fs)) {
+        return rd__reduce_float_fs_name(fs); /* rd_reduce_float.c's, named here for the pipelines */
+    }
     for (int i = 0; i < RR_MODS; i++) {
         if (fs == k_fs[i]) {
             return k_mod[i];

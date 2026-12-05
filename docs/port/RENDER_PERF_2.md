@@ -2577,3 +2577,50 @@ Tests: `rd_shadow_cells`, `rd_shadow_cells_selftest`, `rd_shadow_cells_sabotage`
 shadow rectangles' fixtures at the Pixel 4 XL's setting with the cells off and on and holds every
 target within 1 level. Measured counts: none yet (no build dir has these sources; nothing has run on
 the phone or lavapipe).
+
+## The reduction's texel function in float
+
+The reduction's sprite (SCENE into DISPLAY) was drawn by entries that read the texel and apply
+g, the fades fold's steps then MODULATE with the tint, in uint arithmetic (sprite_reduce_ps,
+sprite_comp_ps, the straight-line entries `sprite_straight_tex_ps` and
+`sprite_straight_tex_fades_ps`). On the Pixel 4 XL (Adreno 640, lamps frames, the rc bench's
+reduction rows, each row proven applied) the whole picture moved by -3.8 to -4.4 ms with the draw
+under a one-pixel scissor, -3.4 ms by the present's plain copy, -3.3 to -3.8 ms by Load, and -1.3 to
+-2.7 ms (GPU -2.7 ms) by `reduce_row_float_ps`, the same bytes in float, whose picture check passed.
+
+So wherever the nearest window is on (one SCENE texel a DISPLAY texel at a whole offset,
+port/render/rd_present_scene.c), a dual-source key of the reduction's form whose DrawCB is the
+TEX or TEX_FADES case is drawn by port/shaders/reduce_float.hlsl (port/render/rd_reduce_float.c):
+the texel by Load at the pixel plus the offset (the DrawCB's param.xy), g in float alone
+(reduce_float.hlsli): `reduce_float_tex_ps` (MODULATE), `reduce_float_fades_ps` (the steps, then
+MODULATE), and where the CPU sees the identity, `reduce_float_copy_ps`, the texel itself. The
+identity is the TEX case (MODULATE with TCC, an RGBA32 texel, no alpha test, no fold step) with the
+tint 0x80 on every channel of both of the sprite's vertices: (t 128) >> 7 is t and min(t, 255) is t.
+The fades case has one step at least and never takes the copy. The turn is at the bind, after
+every other entry's turn, inside the reduction's window (rd_reduce_hw.c rd__reduce_hw_window),
+matched by the key noted at the DrawCB and the replay.
+
+Exact on 8-bit values: a step cd + ((cs - cd) k + r) >> 7 is cd + floor((cs k + r - cd k) / 128)
+in float; every product is below 2^24 (cs, cd at most 255, k at most 0x80, the CPU's gate in
+rd_fades_fold.c), the shift of a signed value by 7 is the floor of its quotient by 128, and the
+product by 1/128 is exact. k at most 0x80 keeps each step's result in 0..255. MODULATE is
+min(floor(t c / 128), 255), t c below 2^16. A step applies by a factor 0 or 1 from step() on the
+count, its bars-only bit and the texel's row against the bars' rows (gs_fold_applies).
+
+Proof on the host: `rd_reduce_float_test` mirrors the float statements in C float against
+gs_math.hlsli: one step for every cs, cd, k 0..128 and both roundings, MODULATE for every texel and
+tint, the factors against gs_fold_applies, 2^20 drawn chains with the edges; the sabotage twin
+(the floor made a rounding) must differ. Proof on the device: a start-up self-test
+(RD_CHECK_REDUCE_FLOAT) draws a ramp (each channel every value 0..255 along every row) by
+`sprite_ps` at one texel a pixel by nearest and by the float bodies through the note and the turn,
+in six bands (the tint 0x80 by the copy, two other tints, three fades fold forms with the rounding
+or the floor, bars-only steps, edge words) at 3040x1440 (offset (1, 0)) and 2x (offset (1, 1)),
+every byte compared; a mismatch keeps today's entry and logs the first differing texel. Off on a
+device without dual-source blending and for a start after the loss ladder's rung. Tests-only
+`ICO_RD_REDUCE_FLOAT=0|1|sabotage`.
+
+Lines: `reduce float: the reduction's draw at one SCENE texel a pixel in float (...): on (the
+build's default; self-test passed: ...)`; once a body `reduce float: the reduction's draw by
+reduce_float_fades_ps (case 13, Load at the pixel plus the whole offset (1, 0)), frame N (reported
+once a body)`; once a reason `reduce float: the reduction's draw kept today's entry: <why>, frame N
+(reported once a reason)`.

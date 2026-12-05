@@ -59,6 +59,7 @@
 #include "rd_a1x_form.h"        /* the softening's AA0 form's entry */
 #include "rd_menu_lean.h"       /* the pause menu's textured draws by their own entries */
 #include "rd_reduce_rows.h"     /* the rc bench's reduction rows */
+#include "rd_reduce_float.h"    /* the reduction in float */
 
 static bool wholeScale(float s)
 {
@@ -165,6 +166,8 @@ void rd__fill_draw_cb_extra(const Replay *r, const RdDrawPass *dp, const DrawSet
         /* the softening's AA0 form's entry, kept for the note (rd_a1x_form.c) */
         (void)rd__a1x_form_note(ds ? ds->tc : NULL, ds ? ds->tfmt : 1u, cb);
         rd__a1x_hw_note(&dp->key, cb); /* a screen draw above 1x (rd_a1x_hw.c) */
+        /* the reduction in float: noted, its offset written (rd_reduce_float.c) */
+        rd__reduce_float_cb(&dp->key, cb);
         /* the rc bench's reduction rows: the reduction's draw noted, its
            offset written for the row's body (rd_reduce_rows.c) */
         rd__reduce_rows_cb(&dp->key, cb);
