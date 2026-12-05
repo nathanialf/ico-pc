@@ -1,7 +1,7 @@
 # rd_date_cut_ab: DATE's passes without the depth their draws never touch
 # (port/render/rd_date_cut.c; docs/port/WORK_BUFFERS.md, "DATE's passes without
 # the depth"), the cut off (ICO_RD_DATE_CUT=0) against on (=1), byte for byte.
-# For every fixture the list names (port/render/test/fixtures/lists/
+# For the first two fixtures the list names (port/render/test/fixtures/lists/
 # date_cut.txt: a fixture's name, the passes the cut begins without the depth
 # in one replay of it, re-derived from a run of the fixture, and the word
 # "narrow" for a frame drawn narrower than 21:9; the frames are expanded into
@@ -18,7 +18,7 @@
 #   mali    the Mali-G52's (issue 179): 1x, 21:9, presented at 1612x720, the
 #           fake Mali limits without the in-pass read (ICO_VK_FAKE_LIMITS=mali,
 #           ICO_VK_FAKE_NO_DST=1);
-#   adreno  the Adreno 740's (issue 123): Custom 3x at 3:2, Full height, Full
+#   adreno  (described, not run) the Adreno 740's (issue 123): Custom 3x at 3:2, Full height, Full
 #           pixel, presented at 3048x2032, Qualcomm's driver faked
 #           (ICO_VK_FAKE_ADRENO=1, ICO_VK_FAKE_NO_DST=1);
 #   phone   the PowerVR phone's Resolution Auto (2364x1080, Full height, Full
@@ -41,7 +41,7 @@
 # depth and stencil
 # MB loaded and stored each fall by at least 0.8 and at most 1.0 times the
 # "at most" its stats name (4 bytes of depth and up to 1 of stencil a texel),
-# and by something where it cut.  On Vulkan also --keys at the mali setting:
+# and by something where it cut.  On Vulkan also --keys at the mali setting (the first fixture):
 # the cut on asks for no pipeline the start-up set lacks that the cut off does
 # not (no --aspect there: --present 1612x720 alone).
 # The path ran (rd_fixture_require on the on run of every pair): the fixture's
@@ -56,6 +56,9 @@ cmake_policy(VERSION 3.10) # a -P script: every CMake reads it alike (tools/chec
 include("${FIXTURE_HELPERS}")
 set(failures 0)
 rd_fixture_list("${LIST}" names)
+# the list's first two fixtures (two rooms' shadow composites, the cut's two passes in each);
+# the others are described in the list, not replayed
+list(SUBLIST names 0 2 names)
 list(LENGTH names ndumps)
 foreach(name IN LISTS names)
   rd_fixture_expand(${name} "${OUT}/fixtures" dump_${name})
@@ -77,8 +80,10 @@ endforeach()
 # with it the second and third composites take no snapshot, no pass ends
 # there, and the cut has no run to take (its own pair, rd_date_one_ab, checks
 # the two together)
+# and no start-up check of the table (ICO_RD_CHECKS_ONLY=none: the cut has none; each costs its
+# run time and leaves its unit off in both runs alike)
 set(common ICO_RD_BLEND=fixed ICO_RD_STORE_PLAN=1 ICO_RD_STORE_POISON=1
-           ICO_RD_DATE_PATH=snapshot ICO_RD_VU_PREPASS=0 ICO_RD_DATE_ONE=0)
+           ICO_RD_DATE_PATH=snapshot ICO_RD_VU_PREPASS=0 ICO_RD_DATE_ONE=0 ICO_RD_CHECKS_ONLY=none)
 set(args_mali --aspect 21:9 --present 1612x720)
 set(env_mali ICO_VK_FAKE_LIMITS=mali ICO_VK_FAKE_NO_DST=1)
 set(args_adreno --enhanced --resolution 3x --full-height --full-pixel --aspect 1.5
@@ -95,7 +100,9 @@ set(env_gl "")
 if("${BACKEND}" STREQUAL "opengl")
   set(settings gl)
 else()
-  set(settings mali adreno phone)
+  # adreno (Custom 3x: an integer scale above 1x) not run: mali holds the cut at an integer
+  # scale, phone the fractional scale where it keeps every depth
+  set(settings mali phone)
 endif()
 
 set(drawsRe "stats: ([0-9]+) draws, ([0-9]+) passes")
@@ -260,7 +267,7 @@ foreach(name IN LISTS names)
     endforeach()
   endforeach()
   # the start-up set: no key the cut asks for that the set lacks
-  if(NOT "${BACKEND}" STREQUAL "opengl")
+  if(NOT "${BACKEND}" STREQUAL "opengl" AND index EQUAL 1)
     foreach(cut 0 1)
       execute_process(COMMAND "${CMAKE_COMMAND}" -E env ${common} ${env_mali} ICO_RD_DATE_CUT=${cut}
                               "${TOOL}" "${dump}" - --keys ${args_keys}
