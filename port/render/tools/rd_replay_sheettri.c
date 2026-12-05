@@ -81,6 +81,14 @@ typedef struct StDraw {
     uint64_t topN[3];
     double zmin, zmax; /* the candidate's fragments' GS Z */
     double occMin;     /* the least depth under its fragments */
+    /* the texture account (BOAT42): the corners' UV range, the texture's size, and inside
+       that range the texels whose term is 0 at the draw's largest vertex colour (the
+       share in 1/1000) with the bounding box of the others, normalised */
+    double uv[4];
+    uint32_t vhi, texW, texH;
+    int texFmt, emptyMil;
+    double nz[4];
+    char texName[24];
 } StDraw;
 
 typedef struct StModel {
@@ -405,6 +413,73 @@ static uint32_t stColour(float x)
     return (uint32_t)r & 255u;
 }
 
+/* the texture account (BOAT42): inside the draw's UV range, the base texels whose term
+   floor(Cs FIX / 128) is 0 in R, G and B (Cs = MODULATE's min((T C) >> 7, 255) at the draw's
+   largest vertex colour C, DECAL's T), their share and the others' bounding box */
+static void stTexAccount(StDraw *d, const RdTexRec *t, const RdStateBlock *st)
+{
+    if (!t) {
+        return;
+    }
+    d->texW = t->w;
+    d->texH = t->h;
+    d->texFmt = t->format;
+    memcpy(d->texName, t->name, sizeof(d->texName));
+    d->texName[sizeof(d->texName) - 1] = 0;
+    if (t->kind != RD_TEXKIND_IMAGE || !t->pixels || t->format != RD_TEXEL_RGBA8 || !t->w ||
+        !t->h || d->uv[0] > d->uv[1]) {
+        return;
+    }
+    const double s0 = d->uv[0] * t->w - 0.5, s1 = d->uv[1] * t->w + 0.5;
+    const double t0 = d->uv[2] * t->h - 0.5, t1 = d->uv[3] * t->h + 0.5;
+    if (!(s1 - s0 < 1e7 && t1 - t0 < 1e7)) {
+        return;
+    }
+    const int64_t i0 = (int64_t)floor(s0), i1 = (int64_t)ceil(s1);
+    const int64_t j0 = (int64_t)floor(t0), j1 = (int64_t)ceil(t1);
+    uint64_t n = 0, z = 0;
+    int64_t bx0 = INT64_MAX, bx1 = INT64_MIN, by0 = INT64_MAX, by1 = INT64_MIN;
+    for (int64_t j = j0; j <= j1; j++) {
+        int64_t y = j;
+        if (st->ds.wrap.t == RD_WRAP_REPEAT) {
+            y = ((y % (int64_t)t->h) + (int64_t)t->h) % (int64_t)t->h;
+        } else {
+            y = y < 0 ? 0 : (y >= (int64_t)t->h ? (int64_t)t->h - 1 : y);
+        }
+        for (int64_t i = i0; i <= i1; i++) {
+            int64_t x = i;
+            if (st->ds.wrap.s == RD_WRAP_REPEAT) {
+                x = ((x % (int64_t)t->w) + (int64_t)t->w) % (int64_t)t->w;
+            } else {
+                x = x < 0 ? 0 : (x >= (int64_t)t->w ? (int64_t)t->w - 1 : x);
+            }
+            const uint8_t *px = t->pixels + ((size_t)y * t->w + (size_t)x) * 4u;
+            int live = 0;
+            for (int ch = 0; ch < 3; ch++) {
+                uint32_t cs = st->ds.texFn == RD_TEXFN_DECAL ? px[ch] : (px[ch] * d->vhi) >> 7;
+                cs = cs > 255u ? 255u : cs;
+                live |= ((cs * (uint32_t)d->fix) >> 7) != 0u;
+            }
+            n++;
+            if (!live) {
+                z++;
+            } else {
+                bx0 = i < bx0 ? i : bx0;
+                bx1 = i > bx1 ? i : bx1;
+                by0 = j < by0 ? j : by0;
+                by1 = j > by1 ? j : by1;
+            }
+        }
+    }
+    d->emptyMil = n ? (int)((z * 1000u + n / 2u) / n) : -1;
+    if (bx0 <= bx1) {
+        d->nz[0] = (double)bx0 / t->w;
+        d->nz[1] = (double)(bx1 + 1) / t->w;
+        d->nz[2] = (double)by0 / t->h;
+        d->nz[3] = (double)(by1 + 1) / t->h;
+    }
+}
+
 /* ------------------------------------------------------------ the draws */
 
 typedef struct StVtx {
@@ -548,6 +623,9 @@ static void stCand(StModel *m, int l, uint32_t idx, const RdCmd *c, const RdStat
     const uint32_t stQw = qpv == RD_VU_QW_PRELIT ? 1u : 2u; /* ST: prelit 1, lit 2 */
     const RdTexRec *tex = st->ds.texEnabled ? rd__tex_rec(st->tex) : NULL;
     d->gsLevels = tex ? tex->gsLevels : 0;
+    d->uv[0] = d->uv[2] = 1e30;
+    d->uv[1] = d->uv[3] = -1e30;
+    d->emptyMil = -1;
     const float (*mem)[4] = (const float (*)[4])(const void *)(f->payload + c->u[1] + sizeof(p));
     static const float bones[4][4];
     StVtx *vx = calloc(nv ? nv : 1, sizeof(StVtx));
@@ -630,6 +708,10 @@ static void stCand(StModel *m, int l, uint32_t idx, const RdCmd *c, const RdStat
                 sy[e] = (cs[e].y - m->oy) * m->s;
                 uu[e] = (double)q[stQw][0] + st->uvOffset[0];
                 tt[e] = (double)q[stQw][1] + st->uvOffset[1];
+                d->uv[0] = fmin(d->uv[0], uu[e]);
+                d->uv[1] = fmax(d->uv[1], uu[e]);
+                d->uv[2] = fmin(d->uv[2], tt[e]);
+                d->uv[3] = fmax(d->uv[3], tt[e]);
                 if (d->prelit) {
                     for (int ch = 0; ch < 3; ch++) {
                         const uint32_t cv = stColour(q[2][ch]);
@@ -709,6 +791,8 @@ static void stCand(StModel *m, int l, uint32_t idx, const RdCmd *c, const RdStat
         }
     }
     free(vx);
+    d->vhi = vlo != vhi && vhi < 255u ? vhi + 1u : vhi;
+    stTexAccount(d, tex, st);
     for (uint32_t w = 0; w < m->nWr; w++) {
         for (int r = 0; r < 3; r++) {
             if (m->hist[w] > d->topN[r]) {
@@ -1144,6 +1228,11 @@ bool rd_replay_sheet_tris(const char *dump, const RdFrame *f, unsigned w, unsign
             (unsigned long long)d->byBound[2], (unsigned long long)d->byBound[3],
             (unsigned)d->outBoxTris, (unsigned long long)d->outBox, (unsigned)d->outCovTris,
             (unsigned long long)d->outCov);
+        printf("%s: sheet tris: %d:%u texture %s %ux%u fmt %d, vertex colour largest %u, uv "
+               "%.4f..%.4f x %.4f..%.4f; texels of term 0 in that range %d/1000, the others' box "
+               "%.4f..%.4f x %.4f..%.4f\n",
+               dump, d->list, d->idx, d->texName, d->texW, d->texH, d->texFmt, d->vhi, d->uv[0],
+               d->uv[1], d->uv[2], d->uv[3], d->emptyMil, d->nz[0], d->nz[1], d->nz[2], d->nz[3]);
         if (d->zfail) {
             char top[400];
             int at = 0;
