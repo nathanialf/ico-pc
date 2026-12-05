@@ -289,18 +289,25 @@ endif()
 # (ICO_RD_MBLUR_PASS=1: its blend's row): each row offered as the list declares, its "adreno:"
 # line (it took effect), the exact rows' pictures the baseline's.  No device: SKIP.
 if(ICO_RUN_TESTS AND TARGET rd_replay_tool)
-    file(MAKE_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/adreno_ab")
-    add_test(NAME rd_adreno_ab
-             COMMAND "${CMAKE_COMMAND}" -DTOOL=$<TARGET_FILE:rd_replay_tool>
-                     -DFIXTURE_TOOL=$<TARGET_FILE:rd_fixture_tool>
-                     "-DFIXTURES=${ICO_FIXTURE_DIR}" "-DFIXTURE_HELPERS=${ICO_FIXTURE_HELPERS}"
-                     "-DLIST=${ICO_FIXTURE_DIR}/lists/adreno.txt"
-                     "-DOUT=${CMAKE_CURRENT_BINARY_DIR}/adreno_ab"
-                     -P "${CMAKE_CURRENT_SOURCE_DIR}/test/rd_adreno_ab.cmake")
-    set_tests_properties(rd_adreno_ab PROPERTIES SKIP_REGULAR_EXPRESSION "SKIP:" TIMEOUT 3600)
-    if(_env)
-        set_tests_properties(rd_adreno_ab PROPERTIES ENVIRONMENT "${_env}")
-    endif()
+    # three shards over one script (-DPART; the merge check's two minutes a test): rd_adreno_ab
+    # the module's, LRZ and Z write rows, the constant form's run and MBEDGE's;
+    # rd_adreno_probes_ab the nine probe draws; rd_adreno_mbprobes_ab the motion blur's eight
+    foreach(_adr "rd_adreno_ab;main" "rd_adreno_probes_ab;probes" "rd_adreno_mbprobes_ab;mbprobes")
+        list(GET _adr 0 _adr_name)
+        list(GET _adr 1 _adr_part)
+        file(MAKE_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/${_adr_name}")
+        add_test(NAME ${_adr_name}
+                 COMMAND "${CMAKE_COMMAND}" -DTOOL=$<TARGET_FILE:rd_replay_tool>
+                         -DFIXTURE_TOOL=$<TARGET_FILE:rd_fixture_tool>
+                         "-DFIXTURES=${ICO_FIXTURE_DIR}" "-DFIXTURE_HELPERS=${ICO_FIXTURE_HELPERS}"
+                         "-DLIST=${ICO_FIXTURE_DIR}/lists/adreno.txt"
+                         "-DOUT=${CMAKE_CURRENT_BINARY_DIR}/${_adr_name}" "-DPART=${_adr_part}"
+                         -P "${CMAKE_CURRENT_SOURCE_DIR}/test/rd_adreno_ab.cmake")
+        set_tests_properties(${_adr_name} PROPERTIES SKIP_REGULAR_EXPRESSION "SKIP:" TIMEOUT 3600)
+        if(_env)
+            set_tests_properties(${_adr_name} PROPERTIES ENVIRONMENT "${_env}")
+        endif()
+    endforeach()
 endif()
 # rd_adreno_rej_ab: the same script on lists/adreno_rej.txt with the four rejection rows alone
 # (ICO_RD_BENCH_ROWS naming them: rd_adreno_rows.h REJ_*): offered, their lines, the exact
@@ -539,7 +546,7 @@ endif()
 # rd_bench_hist_ab, rd_live_pic_ab, rd_native_live_ab, rd_nodual_bench_ab_*.
 foreach(_bt rd_bench rd_bench_ab rd_bench_lamp_undo_ab rd_post_cost_ab rd_aura_cost_ab
             rd_cost_split_ab rd_cost_split_glow_ab rd_cost_split_lamps_ab rd_floor_ab
-            rd_adreno_ab rd_adreno_rej_ab rd_why_ab rd_live_held_ab rd_flick_ab rd_cut_ab)
+            rd_adreno_ab rd_adreno_probes_ab rd_adreno_mbprobes_ab rd_adreno_rej_ab rd_why_ab rd_live_held_ab rd_flick_ab rd_cut_ab)
     if(TEST ${_bt})
         set_property(TEST ${_bt} APPEND PROPERTY LABELS bench)
     endif()
