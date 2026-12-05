@@ -685,8 +685,15 @@ void pace_rt_pipe_post(PaceRtPipe *p, uint64_t readsEndNs, const PaceRtAsk *q)
         const uint64_t start = readsEndNs > p->gpuDoneNs[1] ? readsEndNs : p->gpuDoneNs[1];
 
         p->gpuDoneNs[0] = p->gpuDoneNs[1];
-        p->gpuDoneNs[1] = start + q->gpuNs;
+        p->gpuDoneNs[1] = start + (q->postGpuNs != 0 ? q->postGpuNs : q->gpuNs);
     }
+}
+
+uint64_t pace_rt_post_gpu_ns(bool keep, const PaceRtTyp *keepTyp, uint64_t gpuNs)
+{
+    const uint64_t k = keep ? pace_rt_typ_ns(keepTyp) : 0;
+
+    return k != 0 && k < gpuNs ? k : 0;
 }
 
 bool pace_rt_step_trace(const PaceRtAsk *q, const PaceRtPipe *p, uint64_t busyLeftNs, bool behind,

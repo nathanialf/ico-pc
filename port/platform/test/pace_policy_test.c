@@ -3155,6 +3155,36 @@ static void testStepRule(void)
         q.gpuNs = 0;
         pace_rt_pipe_post(&p, 30 * MS, &q);
         CHECK(p.submitFreeNs == 32 * MS && p.gpuDoneNs[0] == 20 * MS && p.gpuDoneNs[1] == 28 * MS);
+        /* a keep frame's picture (PaceRtAsk.postGpuNs): its own GPU time, the
+           next picture's slot two pictures on by it; with no GPU time known
+           the ends are kept as before */
+        q.gpuNs = 24 * MS;
+        q.postGpuNs = MS;
+        pace_rt_pipe_post(&p, 40 * MS, &q);
+        CHECK(p.gpuDoneNs[0] == 28 * MS && p.gpuDoneNs[1] == 41 * MS);
+        q.postGpuNs = 0;
+        pace_rt_pipe_post(&p, 42 * MS, &q);
+        CHECK(p.gpuDoneNs[0] == 41 * MS && p.gpuDoneNs[1] == 66 * MS);
+        q.gpuNs = 0;
+        q.postGpuNs = MS;
+        pace_rt_pipe_post(&p, 70 * MS, &q);
+        CHECK(p.gpuDoneNs[0] == 41 * MS && p.gpuDoneNs[1] == 66 * MS);
+    }
+    {
+        /* pace_rt_post_gpu_ns: the keep frames' typical for a keep frame's
+           picture, under the picture estimate only; none timed, or not a keep
+           frame: 0 (the estimate) */
+        PaceRtTyp k;
+
+        memset(&k, 0, sizeof k);
+        CHECK(pace_rt_post_gpu_ns(true, &k, 24 * MS) == 0);
+        for (int i = 0; i < 16; i++) {
+            pace_rt_typ_note(&k, 1200000ull);
+        }
+        CHECK(pace_rt_post_gpu_ns(true, &k, 24 * MS) == pace_rt_typ_ns(&k));
+        CHECK(pace_rt_typ_ns(&k) >= 1200000ull && pace_rt_typ_ns(&k) < 2 * MS);
+        CHECK(pace_rt_post_gpu_ns(false, &k, 24 * MS) == 0);
+        CHECK(pace_rt_post_gpu_ns(true, &k, MS) == 0);
     }
 
     /* the holds: paced, the picture in progress past its estimate (as made

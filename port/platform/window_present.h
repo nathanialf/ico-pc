@@ -179,6 +179,9 @@ typedef struct WindowPres {
        the timer path's last pace in the vsync-off uncapped mode (pace_rt_as_made) */
     PaceStepEst stepEst;
     PaceRtPipe rtPipe;
+    /* the keep frames' presented records' GPU times (perf_drain): a keep
+       frame's picture is planned by them (pace_policy.h pace_rt_post_gpu_ns) */
+    PaceRtTyp keepTyp;
     uint64_t readWaitAt;
     /* when the step before ended (step_note's now; 0: none yet): the
        presents' part of a late start is measured past it (pace_policy.h

@@ -4327,6 +4327,11 @@ static void perf_drain(void)
             pace_budget_settle(&s_pres.budget, r.gpuValid,
                                r.gpuValid ? (Uint64)(rd_perf_pace_gpu_ms(&r) * 1e6) : 0u);
         }
+        if (r.presented && r.gpuValid && r.keep) {
+            /* a keep frame's own GPU time: the step rule plans the next keep
+               frame's picture by it (pace_policy.h pace_rt_post_gpu_ns) */
+            pace_rt_typ_note(&s_pres.keepTyp, (Uint64)(rd_perf_pace_gpu_ms(&r) * 1e6));
+        }
         if (r.presented) {
             present_hist_add(&s_perf.presentHist, r.presentMs);
         }

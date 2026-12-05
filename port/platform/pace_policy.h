@@ -1516,8 +1516,16 @@ typedef struct PaceRtAsk {
     bool submitOn;      /* the submit thread runs (its present's wait is inside the job the
                            next picture waits for: pace_rt_pipe_behind) */
     uint64_t gpuNs;     /* the GPU's time a picture (0: not known) */
-    bool paced;         /* vsync off or mailbox (pace_budget_paced_mode) */
-    bool asMade;        /* vsync off and uncapped (pace_rt_as_made) */
+    /* The GPU's time of the picture this ask hands over, when it is known to
+       differ from gpuNs (0: gpuNs): a keep frame's (lists 11 and 12 drawn
+       over the picture held, or that picture shown again: about a
+       millisecond on the Pixel 4 XL against a scene's 22 to 25 ms), its
+       typical from the keep frames' own records (pace_rt_post_gpu_ns).
+       pace_rt_pipe_post gives the picture this time; the step rule plans
+       the pictures after it by it */
+    uint64_t postGpuNs;
+    bool paced;  /* vsync off or mailbox (pace_budget_paced_mode) */
+    bool asMade; /* vsync off and uncapped (pace_rt_as_made) */
     /* The idle ask (slotAhead): the GPU's typical time a picture and its
        longest lately (PaceStepEst.gpuTyp, gpuLongNs; 0: not known) */
     uint64_t gpuTypNs, gpuLongNs;
@@ -1533,9 +1541,26 @@ uint64_t pace_rt_pipe_reads_end(const PaceRtPipe *p, uint64_t postNs, const Pace
 
 /* A picture handed over whose reads end at readsEndNs: the submit thread
  * busy until readsEndNs + submitNs, the GPU's newer picture ending gpuNs
- * after the later of those reads and the picture before it (gpuNs 0: the
- * GPU's ends kept) */
+ * (postGpuNs where set: a keep frame's) after the later of those reads and
+ * the picture before it (gpuNs 0: the GPU's ends kept) */
 void pace_rt_pipe_post(PaceRtPipe *p, uint64_t readsEndNs, const PaceRtAsk *q);
+
+/* The GPU's time a keep frame's picture is planned by (PaceRtAsk.postGpuNs):
+ * keep, the picture handed over is a keep frame's (rd_last_frame_keep), and
+ * keepTyp the keep frames' presented records' GPU times (pace_rt_typ_note,
+ * the window's perf_drain).  0 (the picture planned at gpuNs, as every
+ * other) when it is not a keep frame's, when no keep frame was timed yet,
+ * or when the keep frames' typical is not under gpuNs.  The Pixel 4 XL's
+ * frame slots one at a time (the submit thread on, no timeline semaphore):
+ * the picture after a keep frame waits for the GPU end of the picture
+ * before the keep frame (its slot fence, and the keep frame's present on
+ * the submit thread returning there), so the pipe that gave the keep frame
+ * the scene's 24.4 ms saw that picture's slot two pictures later than it
+ * came, held the further presents planned behind it, and the GPU, done
+ * with the keep frame in about a millisecond, idled (pace_rate_test
+ * testPhoneKeep: 44 of the 68 ms a second the GPU idled in the pause menu
+ * followed a keep frame) */
+uint64_t pace_rt_post_gpu_ns(bool keep, const PaceRtTyp *keepTyp, uint64_t gpuNs);
 
 /* The presents wait for the display or the GPU: the present call's wait
  * half a refresh or more (PACE_RT_BEHIND_DIV) */

@@ -2976,6 +2976,12 @@ uint32_t rd_frame_number(void)
     return f && f->closed ? f->number : 0;
 }
 
+bool rd_last_frame_keep(void)
+{
+    const RdFrame *f = rd__last_frame();
+    return f && f->closed && f->keep;
+}
+
 bool rd_last_frame_native(uint32_t *number, float *aspect, uint32_t *gsW)
 {
     const RdFrame *f = rd__last_frame();

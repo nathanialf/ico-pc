@@ -122,6 +122,9 @@ static void rt_ask(PaceRtAsk *q, const IcoRtPlan *p, Uint64 now, Uint64 refresh,
             q->gpuLongNs = s_pres.stepEst.gpuLongNs;
         }
     }
+    /* the picture a present makes now: a keep frame's planned by the keep
+       frames' own GPU time (pace_policy.h pace_rt_post_gpu_ns) */
+    q->postGpuNs = pace_rt_post_gpu_ns(rd_last_frame_keep(), &s_pres.keepTyp, q->gpuNs);
 }
 
 /* A further present of a frame already shown, handed to the render thread
