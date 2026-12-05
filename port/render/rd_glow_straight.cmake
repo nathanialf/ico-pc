@@ -55,3 +55,30 @@ if(ICO_RUN_TESTS AND TARGET rd_replay_tool)
         endif()
     endforeach()
 endif()
+
+# rd_glow_cells_ab (test/rd_glow_cells_ab.cmake): the fixtures of
+# test/fixtures/lists/glow_cells.txt with the paste over its live cells, the clean-up left out,
+# and both, each against both off, the picture byte for byte, each self-test passed and each path
+# ran; rd_glow_cells_sabotage: both words sabotage, each self-test refused, none taken, the same
+# bytes.  No device: SKIP.
+if(ICO_RUN_TESTS AND TARGET rd_replay_tool)
+    foreach(_gcl ab sabotage)
+        file(MAKE_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/glow_cells_${_gcl}")
+        set(_gcl_sab "")
+        if(_gcl STREQUAL "sabotage")
+            set(_gcl_sab -DSABOTAGE=1)
+        endif()
+        add_test(NAME rd_glow_cells_${_gcl}
+                 COMMAND "${CMAKE_COMMAND}" -DTOOL=$<TARGET_FILE:rd_replay_tool>
+                         -DFIXTURE_TOOL=$<TARGET_FILE:rd_fixture_tool>
+                         "-DFIXTURES=${ICO_FIXTURE_DIR}" "-DFIXTURE_HELPERS=${ICO_FIXTURE_HELPERS}"
+                         "-DLIST=${ICO_FIXTURE_DIR}/lists/glow_cells.txt"
+                         "-DOUT=${CMAKE_CURRENT_BINARY_DIR}/glow_cells_${_gcl}"
+                         ${_gcl_sab} -P "${CMAKE_CURRENT_SOURCE_DIR}/test/rd_glow_cells_ab.cmake")
+        set_tests_properties(rd_glow_cells_${_gcl} PROPERTIES SKIP_REGULAR_EXPRESSION "SKIP:"
+                             TIMEOUT 14400)
+        if(_dc_env)
+            set_tests_properties(rd_glow_cells_${_gcl} PROPERTIES ENVIRONMENT "${_dc_env}")
+        endif()
+    endforeach()
+endif()
