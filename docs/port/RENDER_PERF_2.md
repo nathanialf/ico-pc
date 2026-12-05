@@ -4,7 +4,7 @@ The renderer's performance records continued from [RENDER_PERF.md](RENDER_PERF.m
 every file under 256 KiB): the softening's decimation by bilinear pairs, by quads and at fixed
 taps, the motion blur's forms, the scene without dual-source blending on the bench, the alpha-test
 split by depth first, the scene's own fragments by lean entries and the crack fill's snapshot on
-the bench.
+the bench. Continued in [RENDER_PERF_3.md](RENDER_PERF_3.md).
 
 ## The softening's decimation by bilinear pairs
 
@@ -2574,6 +2574,11 @@ Tests: `rd_crack_end_ab` and `rd_crack_end_sabotage` (TESTING_PROGRAMS_RENDER_2.
 
 ## The shadow composites over their live cells
 
+The form below (the vertex shader looping over the level) is replaced by the composites over a
+mask of cells ([RENDER_PERF_3.md](RENDER_PERF_3.md#the-shadow-composites-over-a-mask-of-cells)):
+its vertex shader failed spirv_check's envelope and it lost 5 to 30 ms a picture on the Pixel 4
+XL. The section is kept as the record of that form and its measurements.
+
 On DATE's snapshot path a shadow's three composites into SCENE are sprites over the volumes'
 rectangles, and on the Pixel 4 XL they cost 4.9 to 5.7 GPU ms a frame in the halls and stage 40
 frames measured, a cost that follows the fragments drawn (9.3 to 13.1 million), of which 81 to 97 %
@@ -2635,7 +2640,7 @@ until its run is met.
 How it is switched: on in release candidates (`RD_SHADOW_CELLS_DEFAULT`, `ICO_RC_TOOLS`) behind the
 self-test, off in a release until the owner rules, off after a lost start (the loss ladder); no
 config key; `ICO_RD_SHADOW_CELLS=0|1|sabotage` for tests. The rc bench prices it in the shadows
-family ([ANDROID_DIAGNOSTICS_BENCH.md](ANDROID_DIAGNOSTICS_BENCH.md#the-shadow-composites-over-their-live-cells)):
+family ([ANDROID_DIAGNOSTICS_BENCH.md](ANDROID_DIAGNOSTICS_BENCH.md#the-shadow-composites-over-a-mask-of-cells)):
 on, off, and on at a 16x8 grid, each forced whatever the self-test's verdict (a row is a
 measurement; its picture check is the safety) and each counting the composites of the form it
 drew its way, so only a row that met no composite of the form is flagged.

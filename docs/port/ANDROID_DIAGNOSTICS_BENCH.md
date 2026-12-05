@@ -723,23 +723,22 @@ draw by its float bodies: ... (not today's entry)`) prices it, exact, offered wh
 reduction is drawn and its self-test passed; its draws count in the CSV's replaced column (the
 off row counts the draws the float bodies would have taken).
 
-## The shadow composites over their live cells
+## The shadow composites over a mask of cells
 
-Three rows in the shadows family price the shadow composites drawn over their live cells
-(port/render/rd_shadow_cells.c, [RENDER_PERF_2.md](RENDER_PERF_2.md#the-shadow-composites-over-their-live-cells)),
-offered where the frame has a composite and the cells' vertex shader is made:
+Two rows in the shadows family price the shadow composites drawn over cells by a mask of each level
+(port/render/rd_shadow_cells.c, [RENDER_PERF_3.md](RENDER_PERF_3.md#the-shadow-composites-over-a-mask-of-cells)),
+offered where the frame has a composite and the cells' vertex shader and the mask's entry are made:
 
 | Row | The composites |
 |---|---|
-| the shadow composites over their live cells (...): on | over their cells at 32x16 a rectangle, past the start-up self-test's verdict |
-| the shadow composites over their live cells (...): off | drawn whole, as before |
-| the shadow composites over their live cells at a 16x8 grid a rectangle: on | over their cells at 16x8 |
+| the shadow composites over cells by a mask (...): on | a mask pass a level, then over their cells at 32x16 a rectangle, past the start-up self-test's verdict |
+| the shadow composites over cells by a mask (...): off | drawn whole, as before, no mask pass |
 
 Each row is priced (the picture may differ: a live cell's UV is interpolated from its corners,
 within the self-test's measured levels). Each row forces its form whatever the start-up self-test
 decided (a row is a measurement; its picture check is the safety) and counts in each timed replay
-(`RdPerfRecord.rowReplaced`) every composite of the cells' form it drew its way: the on and 16x8
-rows each composite drawn over its cells, the off row each one drawn whole. A row flagged
+(`RdPerfRecord.rowReplaced`) every composite of the cells' form it drew its way: the on row each
+composite drawn over its cells, the off row each one drawn whole. A row flagged
 `replaced_none` met no composite of the form; the log's "shadow cells: a composite drawn as
 before: <reason>" line says why. A composite the snap tiles take is never turned.
 
