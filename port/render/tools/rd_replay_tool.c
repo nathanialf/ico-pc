@@ -280,6 +280,8 @@
  *                         sub-pixel bits (4..12, default 8)
  *   --sheet-tris WxH      (a developer's measure, rd_replay_sheettri.c) the
  *                         additive sheets' bound per triangle at SCENE's WxH
+ *   --l0-fill WxH         (a developer's measure, rd_replay_l0fill.c) list 0's
+ *                         fill, overdraw and orders at SCENE's WxH
  *   --dump-textures DIR   writes every image texture of the dump to
  *                         DIR/tex-<id>-<w>x<h>.png as decoded (RGBA8, the
  *                         alpha byte as stored: GS 0x80 = 1.0; an R8
@@ -726,6 +728,7 @@
 #include "rd_replay_region.h"            /* --region-stats */
 #include "rd_replay_crack.h"             /* --crack-model */
 #include "rd_replay_sheettri.h"          /* --sheet-tris */
+#include "rd_replay_l0fill.h"            /* --l0-fill */
 
 static const char *const kNames[] = {
     "SCENE",    "DISPLAY",   "SHADOW0",   "SHADOW1",      "SHADOW2",   "WORK0", "WORK1",
@@ -2367,7 +2370,7 @@ int main(int argc, char **argv)
                 "[--occlusion-csv FILE]] [--skin-check] [--cull off|frustum|full] "
                 "[--gpu-repeat K] "
                 "[--region-stats] [--region-png FILE] [--region-out FILE] [--region-mask FILE] "
-                "[--crack-model SPEC [--crack-model-sub N]] [--sheet-tris WxH] "
+                "[--crack-model SPEC [--crack-model-sub N]] [--sheet-tris WxH] [--l0-fill WxH] "
                 "[--mesh NAME] [--dump-textures DIR] [--no-aa1] [--stats] [--pass-times] "
                 "[--time N] [--bench K] [--bench-candidates DIR] [--live-check DIR] [--keys] "
                 "[--game-selftests] "
@@ -2414,6 +2417,7 @@ int main(int argc, char **argv)
     RdRegionOpts regionOpts = {NULL, NULL, NULL, NULL};
     RdCrackModelOpts crackModel;     /* --crack-model (rd_replay_crack.c) */
     unsigned sheetW = 0, sheetH = 0; /* --sheet-tris */
+    unsigned l0W = 0, l0H = 0;       /* --l0-fill */
     memset(&crackModel, 0, sizeof(crackModel));
     crackModel.subBits = 8;
     bool regionFailed = false; /* its picture or spec could not be written */
@@ -2804,6 +2808,11 @@ int main(int argc, char **argv)
                 return 1;
             }
             crackModel.subBits = sub;
+        } else if (strcmp(argv[i], "--l0-fill") == 0 && i + 1 < argc) {
+            if (sscanf(argv[++i], "%ux%u", &l0W, &l0H) != 2) {
+                fprintf(stderr, "bad --l0-fill (WxH)\n");
+                return 1;
+            }
         } else if (strcmp(argv[i], "--sheet-tris") == 0 && i + 1 < argc) {
             if (sscanf(argv[++i], "%ux%u", &sheetW, &sheetH) != 2) {
                 fprintf(stderr, "bad --sheet-tris (WxH)\n");
@@ -2982,7 +2991,7 @@ int main(int argc, char **argv)
         return 77;
     }
     if (noDevice && !list && !texDir && !meshName && !vuRefCount && !regionStats && !crackModel.n &&
-        !sheetW) {
+        !sheetW && !l0W) {
         fprintf(stderr, "--no-device renders nothing: give --list, --mesh, --dump-textures, "
                         "--region-stats or --crack-model\n");
         return 1;
@@ -3294,6 +3303,9 @@ int main(int argc, char **argv)
     }
     if (sheetW) {
         regionFailed = !rd_replay_sheet_tris(dump, rf, sheetW, sheetH) || regionFailed;
+    }
+    if (l0W) {
+        regionFailed = !rd_replay_l0_fill(dump, rf, l0W, l0H) || regionFailed;
     }
     int rc = 1;
     if (noDevice) {

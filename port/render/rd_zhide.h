@@ -120,6 +120,33 @@ static inline uint64_t rd__zhide_key(const RdCmd *c)
 bool rd_zhide_model(const RdFrame *f, uint32_t w, uint32_t h, RdZhideModel *out);
 void rd_zhide_model_free(RdZhideModel *m);
 
+/* List 0's fill on the CPU (rd_replay_tool --l0-fill, a developer's measure:
+ * the model's raster, SCENE's depth as its lower bound, so a pass is "may
+ * pass").  Over list 0's VU draws on SCENE: fragments, those passing the
+ * depth test in draw order, the triangles and draws none of whose fragments
+ * pass (what an ideal occlusion test could leave out), the draws cut (by
+ * list 0 index, cutN long; the Hi-Z test's, the caller's) and their
+ * fragments, and the passes under two other orders of each run of the draws
+ * that may move (opaque: no alpha blend, depth test GEQUAL or GREATER with
+ * the write on, DATE and AA1 off, an alpha test with AFAIL KEEP or proven
+ * passing for the draw or for each of its triangles, every colour channel
+ * written): front to back keeping the order of any two whose
+ * boxes and depth ranges meet (exact: at a texel both cover, the nearer one
+ * is nearer by more than the culler's margin, so either order leaves the
+ * same picture), and front to back by depth alone (not exact). */
+typedef struct RdZhideL0 {
+    uint32_t cmds, draws, drawsHidden, tris, trisHidden, hizDraws;
+    uint32_t qualDraws, qualAlpha, movedExact, movedDepth;
+    uint64_t frags, pass, triHidFrags, drawHidFrags, hizFrags;
+    uint64_t qualFrags, qualPass, passExact, qualPassExact, passDepth, qualPassDepth;
+    uint32_t sureWrites, mayWrites, sureTris; /* the model's depth writers (RdZhideModel's) */
+    double zLo, zHi;                          /* the least and greatest GS Z of the fragments */
+    bool stopped;                             /* a depth writer the model does not draw */
+} RdZhideL0;
+
+bool rd_zhide_l0(const RdFrame *f, uint32_t w, uint32_t h, const uint8_t *cut, uint32_t cutN,
+                 RdZhideL0 *out);
+
 #ifdef __cplusplus
 }
 #endif
