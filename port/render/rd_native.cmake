@@ -129,10 +129,10 @@ endif()
 
 # rd_native_modes (test/rd_native_modes.cmake): the native draw against the
 # reference path in the modes rd_native_ab's single replays do not draw: the
-# in-between pictures of two two-tick fixture pairs at alpha 0.25, 0.5 and
-# 0.75, the motion blur (Original and Smooth) and the velocity pass after the
-# tick before, the Enhanced preset at 2x and 3x and Full pixel; every target
-# within the gate, no late refusal.  No device: SKIP.
+# in-between pictures of two two-tick fixture pairs at alpha 0.25 and 0.75
+# (0.5 under the Mali blend), the motion blur (Original and Smooth) and the
+# velocity pass after the tick before, the Enhanced preset at 2x and Full
+# pixel; every target within the gate, no late refusal.  No device: SKIP.
 if(ICO_RUN_TESTS AND TARGET rd_replay_tool AND Python3_FOUND)
     file(MAKE_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/native_modes")
     add_test(NAME rd_native_modes
