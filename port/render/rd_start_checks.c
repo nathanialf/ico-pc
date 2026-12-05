@@ -651,11 +651,41 @@ void rd__check_end(RdCheckId id)
     unlock();
 }
 
+/* ICO_RD_CHECKS_ONLY (the tests only: no config key): a list of the table's
+ * check names split by commas; a check of rd__checks_run that it does not
+ * name is not run (its unit stays undecided, so off) and said.  An A/B of
+ * one unit then does not pay every other unit's checks in each run; the unit
+ * under test names its own.  Unset or empty: every check runs */
+static bool checkNamed(int i)
+{
+    const char *e = getenv("ICO_RD_CHECKS_ONLY");
+    if (e == NULL || e[0] == '\0') {
+        return true;
+    }
+    const size_t n = strlen(kChecks[i].name);
+    for (const char *p = e; *p != '\0';) {
+        const char *q = strchr(p, ',');
+        const size_t len = q != NULL ? (size_t)(q - p) : strlen(p);
+        if (len == n && strncmp(p, kChecks[i].name, n) == 0) {
+            return true;
+        }
+        if (q == NULL) {
+            break;
+        }
+        p = q + 1;
+    }
+    fprintf(stderr, "rd: start-up check \"%s\" skipped (ICO_RD_CHECKS_ONLY)\n", kChecks[i].name);
+    return false;
+}
+
 void rd__checks_run(RdCheckId first, RdCheckId last, void (*name)(const char *))
 {
     const bool outer = first >= 0 && first < RD_CHECK_COUNT && !kChecks[first].nested;
     for (int i = (int)first; i <= (int)last && i < RD_CHECK_COUNT; i++) {
         if (kChecks[i].fn == NULL || (outer && kChecks[i].nested)) {
+            continue;
+        }
+        if (!checkNamed(i)) {
             continue;
         }
         if (name != NULL && kChecks[i].hook != NULL) {

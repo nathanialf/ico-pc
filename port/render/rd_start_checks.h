@@ -187,7 +187,9 @@ void rd__check_end(RdCheckId id);
 
 /* the entries first..last of the table that have a function, in order, each
  * bracketed; named first through name (the window's hook, rd_fog_path.c
- * selftestName) where the entry has a hook name and name is not NULL */
+ * selftestName) where the entry has a hook name and name is not NULL; under
+ * the tests' ICO_RD_CHECKS_ONLY=<name>,<name> only the entries it names
+ * (the rest skipped and said: rd_start_checks.c checkNamed) */
 void rd__checks_run(RdCheckId first, RdCheckId last, void (*name)(const char *));
 
 /* the round's lines (above), once; the first round's end also ends the
