@@ -245,9 +245,6 @@ int pace_gpu_gap_text(const PaceGpuGap *g, char *out, unsigned len);
 #define PACE_PROBE_WAIT_MAX 960
 #define PACE_PACED_HIGH (10u * PACE_ALLOW_MAX) /* pacedTenths: the budget binds nothing */
 #define PACE_PACED_UNKNOWN UINT_MAX            /* pacedTenths: no GPU time judged yet */
-/* the presents a paced allowance keeps for their records (PaceBudget.settleNs):
-   PACE_SETTLE_MAX charged and a step's PACE_ALLOW_MAX not yet charged */
-#define PACE_SETTLE_RING 16u
 
 typedef struct PaceBudget {
     unsigned allow, max;   /* presents allowed a step, the new frame's included (a new frame's
@@ -309,15 +306,6 @@ typedef struct PaceBudget {
     unsigned unsettled;
     uint64_t chargeNs;
     int64_t floorNs, ceilAtNs;
-    /* paced: this step's presents charged a figure of their own (a keep
-       frame's picture, pace_budget_present_as) and those charges summed;
-       and every present not yet settled, oldest first from settleHead
-       (settleN of them, this step's last): its own charge, 0 for the
-       figure its step's end charged (chargeNs) */
-    unsigned cheap;
-    uint64_t cheapNs;
-    uint64_t settleNs[PACE_SETTLE_RING];
-    unsigned settleHead, settleN;
     const struct PaceWake *wake; /* the pacer's measured wake (the window sets it every step,
                                     as paced; NULL: PACE_WAKE_START_NS) */
     unsigned asMade;             /* the window's: vsync off and uncapped, pictures as made
@@ -353,29 +341,12 @@ bool pace_budget_paced_mode(bool vsync, bool mailbox);
 bool pace_budget_allows_paced(const PaceBudget *b, bool newFrame, uint64_t gpuNs,
                               uint64_t periodNs);
 
-/* As pace_budget_allows_paced with the present asked about charged nextNs
- * (0: gpuNs) and this step's presents charged as made (pace_budget_present_as):
- * a keep frame's picture (the frame's lists 11 and 12 over the picture
- * held) costs the GPU about a millisecond, and charged the scene's figure
- * until its record came two pictures later it held the further presents
- * after it behind a backlog the GPU never had (port/platform/test/
- * pace_rate_test.c testPhoneFade: refused while the GPU ran dry). */
-bool pace_budget_allows_paced_as(const PaceBudget *b, bool newFrame, uint64_t gpuNs,
-                                 uint64_t nextNs, uint64_t periodNs);
-
 /* The budget's presents a step in tenths, rounded: periodNs * 10 / gpuNs,
  * PACE_PACED_HIGH at or above it, PACE_PACED_UNKNOWN for gpuNs 0. */
 unsigned pace_budget_paced_tenths(uint64_t gpuNs, uint64_t periodNs);
 
-/* A present made (newFrame: of a frame not shown before), charged at the
- * step's end the GPU figure in force then. */
+/* A present made (newFrame: of a frame not shown before). */
 void pace_budget_present(PaceBudget *b, bool newFrame);
-
-/* A present made, charged chargeNs of its own (0: as pace_budget_present):
- * a keep frame's picture by the keep frames' own typical, as the step rule
- * plans it (pace_rt_post_gpu_ns, 0 unless under the scene's figure).  Its
- * record settles that charge, not the step's figure. */
-void pace_budget_present_as(PaceBudget *b, bool newFrame, uint64_t chargeNs);
 
 /* The step's end: lateNs how late the next step starts against its due time
  * (0: on time), periodNs the step's period, refreshNs a display refresh,

@@ -1023,12 +1023,7 @@ static bool timer_allows(void *u)
 {
     const TimerIo *t = u;
 
-    /* a further present of a keep frame is charged the keep frames' own
-       GPU time, as the step rule plans it (pace_policy.h
-       pace_budget_allows_paced_as) */
-    return pace_budget_allows_paced_as(
-        &s_pres.budget, false, s_pres.gpuNs,
-        pace_rt_post_gpu_ns(rd_last_frame_keep(), &s_pres.keepTyp, s_pres.gpuNs), t->period);
+    return pace_budget_allows_paced(&s_pres.budget, false, s_pres.gpuNs, t->period);
 }
 
 static double timer_even(void *u, uint64_t nowNs)
@@ -1447,11 +1442,7 @@ void window_present_pace(int hz)
         now = SDL_GetTicksNS();
         if (ok) {
             s_pres.skipOpen = false;
-            /* a keep frame's picture charged the keep frames' own GPU time,
-               its record settling that (pace_policy.h pace_budget_present_as) */
-            pace_budget_present_as(
-                &s_pres.budget, fresh,
-                pace_rt_post_gpu_ns(rd_last_frame_keep(), &s_pres.keepTyp, s_pres.gpuNs));
+            pace_budget_present(&s_pres.budget, fresh);
             rt_pipe_posted(now, refresh, period);
             picShown++;
         }

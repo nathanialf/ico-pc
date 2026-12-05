@@ -2531,50 +2531,6 @@ static void testBudgetFifo120(void)
    new frames every other step, in-betweens while it allows, each record
    two pictures late: settled, the presents reach 0.97 of 600 x period /
    the mean picture; charged the median alone, 600 x period / 24.7 (405). */
-/* A keep frame's present charged its own figure (pace_budget_present_as):
-   the step's end charges it that, not the GPU figure in force; the asked
-   present's own charge counts in pace_budget_allows_paced_as; its record
-   settles that charge (the charge less its own time back), a full
-   picture's record after it the step's figure; a step not paced keeps no
-   present for a record. */
-static void testBudgetKeepCharge(void)
-{
-    PaceBudget b;
-    const uint64_t g = 24 * MS, k = 1200000ull;
-
-    pace_budget_reset_paced(&b, PACE_ALLOW_MAX);
-    b.balanceNs = (int64_t)PERIOD;
-    /* one present made: a full further one owes 48 ms against 16.7 + 16.7
-       in hand and owed (refused), a keep frame's 25.2 (allowed) */
-    pace_budget_present_as(&b, true, 0);
-    CHECK(!pace_budget_allows_paced_as(&b, false, g, 0, PERIOD));
-    CHECK(pace_budget_allows_paced_as(&b, false, g, k, PERIOD));
-    CHECK(!pace_budget_allows_paced(&b, false, g, PERIOD));
-    pace_budget_present_as(&b, false, k);
-    CHECK(b.presents == 2 && b.cheap == 1 && b.cheapNs == k && b.settleN == 2);
-    (void)pace_budget_step(&b, 0, PERIOD, REFRESH, 0, g, MS / 2, 0);
-    /* charged 24 + 1.2, a period more */
-    CHECK(b.balanceNs == 2 * (int64_t)PERIOD - (int64_t)(g + k));
-    CHECK(b.chargedNs == g + k && b.chargedPresents == 2 && b.unsettled == 2 && b.settleN == 2);
-    CHECK(b.cheap == 0 && b.cheapNs == 0);
-    pace_budget_settle(&b, true, 20 * MS); /* the full one: 24 less 20 back */
-    CHECK(b.balanceNs == 2 * (int64_t)PERIOD - (int64_t)(g + k) + 4 * (int64_t)MS);
-    pace_budget_settle(&b, true, 1000000ull); /* the keep frame's: 1.2 less 1.0 back */
-    CHECK(b.balanceNs == 2 * (int64_t)PERIOD - (int64_t)(g + k) + 4 * (int64_t)MS + 200000);
-    CHECK(b.unsettled == 0 && b.settleN == 0);
-    /* not paced (no GPU figure): nothing charged, nothing kept */
-    pace_budget_present_as(&b, true, k);
-    (void)pace_budget_step(&b, 0, PERIOD, REFRESH, 0, 0, MS / 2, 0);
-    CHECK(b.unsettled == 0 && b.settleN == 0);
-    /* more presents than the ring holds: the oldest go, the counts agree */
-    for (unsigned i = 0; i < PACE_SETTLE_RING + 3u; i++) {
-        pace_budget_present_as(&b, false, i % 2u ? k : 0);
-    }
-    CHECK(b.settleN == PACE_SETTLE_RING);
-    (void)pace_budget_step(&b, 0, PERIOD, REFRESH, 0, g, MS / 2, 0);
-    CHECK(b.unsettled == PACE_SETTLE_MAX && b.settleN == PACE_SETTLE_MAX);
-}
-
 static void testBudgetSettle(void)
 {
     PaceBudget b;
@@ -4372,7 +4328,6 @@ int main(void)
     testAutoResolution();
     testWake();
     testBudgetSettle();
-    testBudgetKeepCharge();
     testPresentGap();
     testCapEqualsRefresh();
     testLimiterGrid();
