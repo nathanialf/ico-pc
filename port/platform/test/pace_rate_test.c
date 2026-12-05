@@ -70,6 +70,13 @@
  * deadline by up to 1 ms; read as lateness, that wait's end halved the
  * allowance's balance and showed 0.87 to 0.91 x 1000 / G (the phone's 0.86
  * to 0.91); read as a sleep's (pace_idle_wait_slept), 0.94 to 0.99.
+ *
+ * The phone's scenes with keep frames (testPhoneKeep): a keep frame's
+ * picture planned by the keep frames' own GPU time (pace_rt_post_gpu_ns),
+ * 0.95 of 1000 / the pictures' mean GPU time; the plan before printed.
+ * The phone's cutscenes (testPhoneCutscene): pictures whose own reads run
+ * far over their typical make outlier misses (pace_step_est_reads), not
+ * back-offs; 0.9 of it; the rule before printed.
  */
 #include <stdbool.h>
 #include <stdint.h>
