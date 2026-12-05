@@ -2531,6 +2531,50 @@ static void testBudgetFifo120(void)
    new frames every other step, in-betweens while it allows, each record
    two pictures late: settled, the presents reach 0.97 of 600 x period /
    the mean picture; charged the median alone, 600 x period / 24.7 (405). */
+/* A keep frame's present charged its own figure (pace_budget_present_as):
+   the step's end charges it that, not the GPU figure in force; the asked
+   present's own charge counts in pace_budget_allows_paced_as; its record
+   settles that charge (the charge less its own time back), a full
+   picture's record after it the step's figure; a step not paced keeps no
+   present for a record. */
+static void testBudgetKeepCharge(void)
+{
+    PaceBudget b;
+    const uint64_t g = 24 * MS, k = 1200000ull;
+
+    pace_budget_reset_paced(&b, PACE_ALLOW_MAX);
+    b.balanceNs = (int64_t)PERIOD;
+    /* one present made: a full further one owes 48 ms against 16.7 + 16.7
+       in hand and owed (refused), a keep frame's 25.2 (allowed) */
+    pace_budget_present_as(&b, true, 0);
+    CHECK(!pace_budget_allows_paced_as(&b, false, g, 0, PERIOD));
+    CHECK(pace_budget_allows_paced_as(&b, false, g, k, PERIOD));
+    CHECK(!pace_budget_allows_paced(&b, false, g, PERIOD));
+    pace_budget_present_as(&b, false, k);
+    CHECK(b.presents == 2 && b.cheap == 1 && b.cheapNs == k && b.settleN == 2);
+    (void)pace_budget_step(&b, 0, PERIOD, REFRESH, 0, g, MS / 2, 0);
+    /* charged 24 + 1.2, a period more */
+    CHECK(b.balanceNs == 2 * (int64_t)PERIOD - (int64_t)(g + k));
+    CHECK(b.chargedNs == g + k && b.chargedPresents == 2 && b.unsettled == 2 && b.settleN == 2);
+    CHECK(b.cheap == 0 && b.cheapNs == 0);
+    pace_budget_settle(&b, true, 20 * MS); /* the full one: 24 less 20 back */
+    CHECK(b.balanceNs == 2 * (int64_t)PERIOD - (int64_t)(g + k) + 4 * (int64_t)MS);
+    pace_budget_settle(&b, true, 1000000ull); /* the keep frame's: 1.2 less 1.0 back */
+    CHECK(b.balanceNs == 2 * (int64_t)PERIOD - (int64_t)(g + k) + 4 * (int64_t)MS + 200000);
+    CHECK(b.unsettled == 0 && b.settleN == 0);
+    /* not paced (no GPU figure): nothing charged, nothing kept */
+    pace_budget_present_as(&b, true, k);
+    (void)pace_budget_step(&b, 0, PERIOD, REFRESH, 0, 0, MS / 2, 0);
+    CHECK(b.unsettled == 0 && b.settleN == 0);
+    /* more presents than the ring holds: the oldest go, the counts agree */
+    for (unsigned i = 0; i < PACE_SETTLE_RING + 3u; i++) {
+        pace_budget_present_as(&b, false, i % 2u ? k : 0);
+    }
+    CHECK(b.settleN == PACE_SETTLE_RING);
+    (void)pace_budget_step(&b, 0, PERIOD, REFRESH, 0, g, MS / 2, 0);
+    CHECK(b.unsettled == PACE_SETTLE_MAX && b.settleN == PACE_SETTLE_MAX);
+}
+
 static void testBudgetSettle(void)
 {
     PaceBudget b;
@@ -3816,12 +3860,17 @@ static void testGpuGap(void)
        phone's fades idle the GPU about 10-15 ms after each 1 ms keep frame
        while the next picture waits for its slot (docs/port/evidence/pacing/
        pace9/) */
-    pace_gpu_gap_keep(&g, 12500000ll);
-    pace_gpu_gap_keep(&g, 20000ll);
+    pace_gpu_gap_keep(&g, 12500000ll, false);
+    pace_gpu_gap_keep(&g, 20000ll, false);
     CHECK(g.keepAfter == 2 && g.keepIdle == 1 && g.keepIdleNs == 12500000ull);
+    /* a stage load's run: a keep frame after a keep frame, its idle apart
+       (ico2/common/src/StageManager.c keeps the picture through the load) */
+    pace_gpu_gap_keep(&g, 15500000ll, true);
+    CHECK(g.keepRun == 1 && g.keepRunIdle == 1 && g.keepRunIdleNs == 15500000ull);
     pace_gpu_gap_text(&g, text, sizeof text);
-    CHECK(strstr(text, "its span 10.35 ms; 2 after a keep frame, the GPU idle before 1 of them "
-                       "(0.01 s in all)") != NULL);
+    CHECK(strstr(text, "its span 10.35 ms; 3 after a keep frame (1 of them keep frames too), the "
+                       "GPU idle before 2 of them (0.03 s in all, 0.02 s before the 1 keep "
+                       "frames')") != NULL);
 
     /* issue 123: a reporter's block with three stalls, the replay after
        each one 301.2, 298.0 and 310.5 ms behind (the first across one
@@ -4323,6 +4372,7 @@ int main(void)
     testAutoResolution();
     testWake();
     testBudgetSettle();
+    testBudgetKeepCharge();
     testPresentGap();
     testCapEqualsRefresh();
     testLimiterGrid();

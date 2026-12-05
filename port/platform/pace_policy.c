@@ -1378,12 +1378,15 @@ void pace_gpu_gap_add(PaceGpuGap *g, uint64_t spanNs, int64_t gapNs, unsigned sk
     }
 }
 
-void pace_gpu_gap_keep(PaceGpuGap *g, int64_t gapNs)
+void pace_gpu_gap_keep(PaceGpuGap *g, int64_t gapNs, bool keep)
 {
     g->keepAfter++;
+    g->keepRun += keep ? 1u : 0u;
     if (gapNs > PACE_GPU_IDLE_NS) {
         g->keepIdle++;
         g->keepIdleNs += (uint64_t)gapNs;
+        g->keepRunIdle += keep ? 1u : 0u;
+        g->keepRunIdleNs += keep ? (uint64_t)gapNs : 0u;
     }
 }
 
@@ -1397,7 +1400,7 @@ void pace_gpu_gap_stall(PaceGpuGap *g, int64_t gapNs)
 
 int pace_gpu_gap_text(const PaceGpuGap *g, char *out, unsigned len)
 {
-    char across[64] = "", keep[96] = "", stalls[224] = "";
+    char across[64] = "", keep[192] = "", stalls[224] = "";
 
     if (len != 0) {
         out[0] = '\0';
@@ -1412,8 +1415,10 @@ int pace_gpu_gap_text(const PaceGpuGap *g, char *out, unsigned len)
     }
     if (g->keepAfter != 0) {
         snprintf(keep, sizeof keep,
-                 "; %u after a keep frame, the GPU idle before %u of them (%.2f s in all)",
-                 g->keepAfter, g->keepIdle, ns_ms(g->keepIdleNs) / 1e3);
+                 "; %u after a keep frame (%u of them keep frames too), the GPU idle before %u "
+                 "of them (%.2f s in all, %.2f s before the %u keep frames')",
+                 g->keepAfter, g->keepRun, g->keepIdle, ns_ms(g->keepIdleNs) / 1e3,
+                 ns_ms(g->keepRunIdleNs) / 1e3, g->keepRunIdle);
     }
     if (g->stalls != 0) {
         const unsigned kept = g->stalls < PACE_GPU_GAP_STALLS ? g->stalls : PACE_GPU_GAP_STALLS;
@@ -1491,6 +1496,18 @@ bool pace_budget_paced_mode(bool vsync, bool mailbox)
 
 bool pace_budget_allows_paced(const PaceBudget *b, bool newFrame, uint64_t gpuNs, uint64_t periodNs)
 {
+    return pace_budget_allows_paced_as(b, newFrame, gpuNs, 0, periodNs);
+}
+
+/* this step's presents' charges at the figure gpuNs (pace_budget_present_as) */
+static int64_t budget_owed(const PaceBudget *b, uint64_t gpuNs)
+{
+    return (int64_t)(b->presents - b->cheap) * (int64_t)gpuNs + (int64_t)b->cheapNs;
+}
+
+bool pace_budget_allows_paced_as(const PaceBudget *b, bool newFrame, uint64_t gpuNs,
+                                 uint64_t nextNs, uint64_t periodNs)
+{
     if (newFrame) {
         return true;
     }
@@ -1499,7 +1516,8 @@ bool pace_budget_allows_paced(const PaceBudget *b, bool newFrame, uint64_t gpuNs
     }
     /* one more picture leaves the GPU's backlog within a period */
     return !b->paced || gpuNs == 0 ||
-           b->balanceNs - ((int64_t)b->presents + 1) * (int64_t)gpuNs >= -(int64_t)periodNs;
+           b->balanceNs - budget_owed(b, gpuNs) - (int64_t)(nextNs != 0 ? nextNs : gpuNs) >=
+               -(int64_t)periodNs;
 }
 
 unsigned pace_budget_paced_tenths(uint64_t gpuNs, uint64_t periodNs)
@@ -1515,10 +1533,37 @@ unsigned pace_budget_paced_tenths(uint64_t gpuNs, uint64_t periodNs)
 
 void pace_budget_present(PaceBudget *b, bool newFrame)
 {
+    pace_budget_present_as(b, newFrame, 0);
+}
+
+void pace_budget_present_as(PaceBudget *b, bool newFrame, uint64_t chargeNs)
+{
     b->presents++;
     if (!newFrame) {
         b->optional++;
     }
+    if (chargeNs != 0) {
+        b->cheap++;
+        b->cheapNs += chargeNs;
+    }
+    if (b->settleN == PACE_SETTLE_RING) {
+        /* the oldest kept goes (its record settles at the step's figure) */
+        b->settleHead = (b->settleHead + 1u) % PACE_SETTLE_RING;
+        b->settleN--;
+        b->unsettled = b->unsettled > b->settleN ? b->settleN : b->unsettled;
+    }
+    b->settleNs[(b->settleHead + b->settleN) % PACE_SETTLE_RING] = chargeNs;
+    b->settleN++;
+}
+
+/* the step's end: the presents kept for their records are the unsettled
+   ones, the newest (pace_policy.h PaceBudget.settleNs) */
+static void budget_settle_keep(PaceBudget *b)
+{
+    const unsigned keep = b->unsettled < b->settleN ? b->unsettled : b->settleN;
+
+    b->settleHead = (b->settleHead + (b->settleN - keep)) % PACE_SETTLE_RING;
+    b->settleN = keep;
 }
 
 /* whether k presents a step leave the GPU the time (no GPU time known:
@@ -1734,12 +1779,13 @@ bool pace_budget_step(PaceBudget *b, uint64_t lateNs, uint64_t periodNs, uint64_
            written in the step before, 0.03 to 0.25 ms in 69 blocks */
         const int64_t p = (int64_t)periodNs;
         const int64_t hi = (int64_t)gpuNs > p ? (int64_t)gpuNs : p;
-        int64_t bal = b->balanceNs - (int64_t)b->presents * (int64_t)gpuNs + p;
+        const int64_t owed = budget_owed(b, gpuNs);
+        int64_t bal = b->balanceNs - owed + p;
         const unsigned tenths = pace_budget_paced_tenths(gpuNs, periodNs);
 
         const uint64_t wake = pace_wake_ns(b->wake);
 
-        b->chargedNs += (uint64_t)b->presents * gpuNs;
+        b->chargedNs += (uint64_t)owed;
         b->chargedPresents += b->presents;
         /* the presents' records settle them (pace_budget_settle) */
         b->unsettled += b->presents;
@@ -1773,9 +1819,14 @@ bool pace_budget_step(PaceBudget *b, uint64_t lateNs, uint64_t periodNs, uint64_
         }
     } else {
         b->balanceNs = 0;
+        /* not charged: this step's presents owe nothing */
+        b->settleN -= b->presents < b->settleN ? b->presents : b->settleN;
     }
+    budget_settle_keep(b);
     b->presents = 0;
     b->optional = 0;
+    b->cheap = 0;
+    b->cheapNs = 0;
     b->ruleHeld = b->backedOff = false;
     return b->allow != before;
 }
@@ -1790,11 +1841,17 @@ void pace_budget_settle(PaceBudget *b, bool timed, uint64_t ownNs)
         return; /* nothing charged: its present's step has not ended */
     }
     b->unsettled--;
+    uint64_t own = 0; /* its own charge (pace_budget_present_as), 0: the step's figure */
+    if (b->settleN != 0) {
+        own = b->settleNs[b->settleHead];
+        b->settleHead = (b->settleHead + 1u) % PACE_SETTLE_RING;
+        b->settleN--;
+    }
     if (!timed || !b->paced || b->chargeNs == 0) {
         return;
     }
     /* the present owes its own time: the charge less it back */
-    int64_t bal = b->balanceNs + (int64_t)b->chargeNs - (int64_t)ownNs;
+    int64_t bal = b->balanceNs + (int64_t)(own != 0 ? own : b->chargeNs) - (int64_t)ownNs;
 
     if (bal > b->ceilAtNs) {
         b->ceilNs += (uint64_t)(bal - b->ceilAtNs);

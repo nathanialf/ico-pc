@@ -4404,7 +4404,8 @@ static void perf_drain(void)
                 pace_gpu_gap_add(&s_perf.gpuGap, (uint64_t)(r.gpuMs * 1e6), r.gpuGapNs,
                                  r.gpuGapSkipped);
                 if (s_perf.prevKeep) {
-                    pace_gpu_gap_keep(&s_perf.gpuGap, r.gpuGapNs); /* the idle after a keep frame */
+                    /* the idle after a keep frame, apart before another */
+                    pace_gpu_gap_keep(&s_perf.gpuGap, r.gpuGapNs, r.keep != 0);
                 }
             }
             s_perf.prevKeep = r.keep != 0; /* the timed replay before the next one */
