@@ -3969,6 +3969,8 @@ int main(int argc, char **argv)
             printf("%s: stats: %s\n", dump, vl);
             (void)rd__sadd_stats_text(vl, sizeof(vl)); /* rd_sheet_add.c */
             printf("%s: stats: %s\n", dump, vl);
+            (void)rd__sadd_plan_text(vl, sizeof(vl));
+            printf("%s: stats: %s\n", dump, vl);
         }
         /* the softening's composite by the lean sprite entry (rd_soft_hw.c) */
         {

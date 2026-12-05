@@ -27,7 +27,7 @@ static void checkBound(void)
     for (uint32_t cs = 0; cs <= 255u; cs++) {
         for (uint32_t fix = 0; fix <= 255u; fix++) {
             const uint32_t p = cs * fix;
-            const uint32_t gs = p >> 7;
+            const uint32_t gs = (p >> 7) > 255u ? 255u : (p >> 7); /* min(.., 255) */
             const uint32_t near = (p + 64u) >> 7; /* half up: the larger of a tie */
             const uint32_t ceil = (p + 127u) >> 7;
             const uint32_t bn = rd_sadd_term_bound(cs, fix, RD_SADD_ROUND_NEAR);
@@ -64,6 +64,8 @@ static void checkKind(void)
     CHECK(rd_sadd_round_kind(0, 2, 2) == RD_SADD_ROUND_CEIL);
     CHECK(rd_sadd_round_kind(2, 2, 2) == RD_SADD_ROUND_NONE);
     CHECK(rd_sadd_round_kind(0, 1, 3) == RD_SADD_ROUND_NONE);
+    CHECK(rd_sadd_round_kind(0, 0, 0) == RD_SADD_ROUND_NONE); /* the bands not found */
+    CHECK(rd_sadd_round_kind(0, 1, 0) == RD_SADD_ROUND_NONE);
 }
 
 static void checkCells(void)

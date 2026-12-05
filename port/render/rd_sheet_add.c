@@ -46,6 +46,9 @@ uint32_t rd_sadd_cs_max(int32_t t, uint32_t v, uint8_t texFn)
 
 int rd_sadd_round_kind(uint32_t d63, uint32_t d191, uint32_t d255)
 {
+    if (d191 == 0u || d255 == 0u) {
+        return RD_SADD_ROUND_NONE; /* a probe not seen: no measure */
+    }
     if (d63 == 0u && d191 <= 1u && d255 <= 2u) {
         return RD_SADD_ROUND_NEAR;
     }
@@ -703,4 +706,17 @@ int rd__sadd_stats_text(char *out, size_t cap)
                     (unsigned long long)g_rdSadd.taken, (unsigned long long)g_rdSadd.exact,
                     (unsigned long long)(g_rdSadd.taken - g_rdSadd.exact), g_rdSadd.largest,
                     RD_SADD_BUDGET, roundWords(g_rdSadd.round), words, g_rdSadd.why);
+}
+
+int rd__sadd_plan_text(char *out, size_t cap)
+{
+    int at = snprintf(out, cap, "sheet add plan:");
+    for (uint32_t i = 0; i < g_rdSadd.n && at >= 0 && (size_t)at < cap; i++) {
+        const SaddCand *k = &g_rdSadd.c[i];
+        at += snprintf(out + at, cap - (size_t)at, " %u:%s%u%s", k->ord,
+                       k->taken ? "out b" : (k->verdict == SADD_WHY_BUDGET ? "b" : "why "),
+                       k->taken || k->verdict == SADD_WHY_BUDGET ? k->pick.bound : k->verdict,
+                       k->pick.whole ? "w" : "");
+    }
+    return at;
 }

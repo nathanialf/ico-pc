@@ -21,3 +21,28 @@ endif()
 if(ICO_RUN_TESTS)
     add_test(NAME rd_sheet_add COMMAND rd_sheet_add_test)
 endif()
+
+# rd_sheet_add_selftest (test/rd_sheet_add_ab.cmake, MODE=selftest): the fixture of
+# test/fixtures/lists/sheet_add.txt at the Pixel 4 XL's setting, ICO_RD_SHEET_ADD=held under
+# --game-selftests against =0: its self-test passed, sheets left out above 0 (the path ran), the
+# pictures within 2 levels; rd_sheet_add_sabotage (MODE=sabotage): refused, nothing left out, the
+# same bytes. No device: SKIP.
+include(rd_fixture.cmake)
+if(ICO_RUN_TESTS AND TARGET rd_replay_tool)
+    foreach(_sa selftest sabotage)
+        add_test(NAME rd_sheet_add_${_sa}
+                 COMMAND "${CMAKE_COMMAND}" -DTOOL=$<TARGET_FILE:rd_replay_tool>
+                         -DFIXTURE_TOOL=$<TARGET_FILE:rd_fixture_tool>
+                         "-DFIXTURES=${ICO_FIXTURE_DIR}" "-DFIXTURE_HELPERS=${ICO_FIXTURE_HELPERS}"
+                         "-DLIST=${ICO_FIXTURE_DIR}/lists/sheet_add.txt"
+                         "-DOUT=${CMAKE_CURRENT_BINARY_DIR}/sheet_add_${_sa}" -DMODE=${_sa}
+                         "-DPYTHON=${Python3_EXECUTABLE}"
+                         "-DDIFF=${CMAKE_SOURCE_DIR}/tools/png_level_diff.py"
+                         -P "${CMAKE_CURRENT_SOURCE_DIR}/test/rd_sheet_add_ab.cmake")
+        set_tests_properties(rd_sheet_add_${_sa} PROPERTIES SKIP_REGULAR_EXPRESSION "SKIP:"
+                             TIMEOUT 600)
+        if(_dc_env)
+            set_tests_properties(rd_sheet_add_${_sa} PROPERTIES ENVIRONMENT "${_dc_env}")
+        endif()
+    endforeach()
+endif()

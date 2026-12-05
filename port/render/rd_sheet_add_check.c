@@ -8,15 +8,16 @@
  *   band 1  T 63:  the term 63/128 of a level (to nearest it adds 0)
  *   band 2  T 191: 191/128 (to nearest 1)
  *   band 3  T 255: 255/128 (to nearest 2)
- *   band 4  T 0 once (bound 0: exact), then T 100 six times (100/128:
- *           bound 1 each, six levels in all where all are drawn)
+ *   band 4  T 0 once (bound 0: exact), then T 160 six times (160/128:
+ *           bound 1 to nearest, 2 by the ceiling; at least a level each on a
+ *           blender that rounds down, so six where all are left out)
  * and in list 7 cleanUpFB's first sprite (SCENE's alpha written whole).
  * Drawn without the unit: the three probes' increments over the clear give
  * the blend's rounding kind (rd_sadd_round_kind); with the unit at that
  * kind; without again.  Passed where the two draws without agree byte for
  * byte, every byte with the unit lies within RD_SADD_BUDGET levels of
  * without, and draws were left out (an exact one among them).  The
- * sabotage (the budget 255) leaves out all six T 100 sheets: band 4 six
+ * sabotage (the budget 255) leaves out all six T 160 sheets: band 4 six
  * levels darker, refused. */
 #include <math.h>
 #include <stdio.h>
@@ -223,7 +224,7 @@ static bool saFrame(RdFrame *f, uint32_t scene, uint32_t w, uint32_t h, const Rd
     }
     ok = ok && c && rd__st_push1(f, 0, RDC_COLCLAMP, 1) && rd__st_push1(f, 0, RDC_SHADE, 1) &&
          rd__st_push1(f, 0, RDC_TEXA, RD_TEXA_80_80);
-    /* textures: 0 T 63, 1 T 191, 2 T 255, 3 T 0, 4 T 100 */
+    /* textures: 0 T 63, 1 T 191, 2 T 255, 3 T 0, 4 T 160 */
     ok = ok && saSheet(f, tex[0], mesh[0], 1u) && saSheet(f, tex[1], mesh[1], 2u) &&
          saSheet(f, tex[2], mesh[2], 3u) && saSheet(f, tex[3], mesh[3], 4u);
     for (uint32_t k = 0; k < 6u && ok; k++) {
@@ -311,7 +312,7 @@ bool rd__sadd_selftest(void)
         return true;
     }
     const double t0 = rd__now_ms();
-    static const uint8_t kGrey[5] = {63, 191, 255, 0, 100};
+    static const uint8_t kGrey[5] = {63, 191, 255, 0, 160};
     RdMesh mesh[SA_BANDS];
     RdTex tex[5];
     bool made = true;

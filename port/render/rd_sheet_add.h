@@ -103,7 +103,8 @@ uint32_t rd_sadd_term_bound(uint32_t csMax, uint32_t fix, int kind);
 uint32_t rd_sadd_cs_max(int32_t t, uint32_t v, uint8_t texFn);
 /* the kind the three probes' increments give: d63 the term 63/128 (must be
    0 to nearest, at most 1 within a level), d191 the term 191/128 (1, 2),
-   d255 the term 255/128 (2, 2) */
+   d255 the term 255/128 (2, 2); NONE where d191 or d255 is 0 (a probe not
+   seen) */
 int rd_sadd_round_kind(uint32_t d63, uint32_t d191, uint32_t d255);
 
 /* a candidate for the choice: its bound and its cells (c0..c1 x r0..r1,
@@ -155,6 +156,9 @@ bool rd__sadd_frame_has(const struct RdFrame *f);
 /* the 10 s line and --stats' words */
 void rd__sadd_line(void);
 int rd__sadd_stats_text(char *out, size_t cap);
+/* the last plan's candidates, "ord:out bB" (left out at bound B), "ord:bB"
+   (past the budget), "ord:why W" (drawn by why W), "w" a box on every cell */
+int rd__sadd_plan_text(char *out, size_t cap);
 
 #ifdef __cplusplus
 }
