@@ -1276,8 +1276,7 @@ The last touch is the command's type, its list and its index in the list (`not t
 frame` without one); the passes counted are those begun after it with the depth bound; the reason
 is the first of those passes' (the drop's own order): `stencil live (a shadow window open on it)`,
 `kept for an effects program` (the present's read for ReShade or vkBasalt, the one reason that
-names [video] effects_depth), `kept for the crack fill at the end` (the present fold's read takes
-the fill, `rd_crack_end.h`), `kept for the upscale point after the lists` (the temporal upscaler's
+names [video] effects_depth), `kept for the upscale point after the lists` (the temporal upscaler's
 depth input), `keep (a read before the clear or a readback) since frame F`,
 `anyTouch from command type T in list L at command K` (a command the scan does not know), or `last
 touch in the last pass` when no pass began after it (`more depths than the plan holds` past 64).
@@ -2339,11 +2338,12 @@ last step, C draws changed: W dead Z writes left out, D draws without the depth 
 without it, J open passes joined)`. Tests: `rd_tail_depth`, `rd_tail_depth_ab`,
 `rd_tail_depth_sabotage` ([TESTING_PROGRAMS_RENDER.md](TESTING_PROGRAMS_RENDER.md)).
 
-List 11 while the depth lives on. On a phone the dead point is never found while the crack fill
-at the end is owed: the present fold reads SCENE's depth after the replay, so the store plan keeps
-it to the end (`kept for the crack fill at the end`) and the unit says `the depth read after the
-replay`. Paused, the pause menu's list then drew on SCENE with the depth loaded and stored for
-nothing: on the Pixel 4 XL at Enhanced list 11's one pass loaded and stored 16.7 MB of colour and
+List 11 while the depth lives on. The dead point is never found while SCENE's depth is read after
+the replay (the upscale point, an effects program; on the phone it was the crack fill at the end,
+removed with the present fold, RENDER_PERF_2.md "The present fold (removed)"): the store plan keeps
+it to the end and the unit says `the depth read after the replay`. Paused, the pause menu's list
+then drew on SCENE with the depth loaded and stored for nothing: on the Pixel 4 XL at Enhanced
+list 11's one pass loaded and stored 16.7 MB of colour and
 20.9 MB of depth for 6 draws, 7.39 ms a picture by the per-pass stamps, and none of its draws
 tests or writes the depth (Z ALWAYS, the Z write off, no DATE). So where the depth is read after
 the replay (or a command the plan does not know kept it) and the unit is on, the scan also judges

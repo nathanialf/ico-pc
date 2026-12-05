@@ -107,9 +107,6 @@
 #include "rd_post_cost.h" /* the motion blur's and the softening's cost split */
 #include "rd_reduce_spec.h"
 #include "rd_shadowres.h" /* the shadow levels' tent forms */
-#include "rd_crack_end.h" /* the crack fill at the end's rows */
-#include "rd_present_fold.h"
-#include "rd_fold_float.h"
 #include "rd_present_scene.h"
 #include "rd_vis.h"
 #include "rd_volume_fs.h"
@@ -701,15 +698,6 @@ static void switchesRestore(void)
     if (s_sw.set[RD_BENCH_S_VOLUME_PAIRS]) {
         rd__volume_pairs_force(-1); /* rd_volume_pairs.c */
     }
-    if (s_sw.set[RD_BENCH_S_FOLD_ON] || s_sw.set[RD_BENCH_S_FOLD_OFF] ||
-        s_sw.set[RD_BENCH_S_FOLD_UINT] || s_sw.set[RD_BENCH_S_CRACK_END_ON]) {
-        rd__present_fold_force(-1); /* rd_present_fold.c */
-        rd__fold_float_force(-1);   /* rd_fold_float.c */
-        rd__fold_float_row(-1);
-    }
-    if (s_sw.set[RD_BENCH_S_CRACK_END_ON] || s_sw.set[RD_BENCH_S_CRACK_END_OFF]) {
-        rd__crack_end_force(-1); /* rd_crack_end.c */
-    }
     if (s_sw.set[RD_BENCH_S_GLOW_CLEANUP_ON] || s_sw.set[RD_BENCH_S_GLOW_CLEANUP_OFF]) {
         rd__glow_cleanup_force(-1); /* rd_glow_cleanup.c */
     }
@@ -759,8 +747,7 @@ static void switchesRestore(void)
     }
     for (int sw = RD_BENCH_S_RDR0; sw <= RD_BENCH_S_RDR_LAST; sw++) {
         if (s_sw.set[sw]) {
-            rd__reduce_rows_force(-1);  /* the reduction's draw by today's entry */
-            rd__present_fold_force(-1); /* the fold's own mode again */
+            rd__reduce_rows_force(-1); /* the reduction's draw by today's entry */
         }
     }
     for (int sw = AC_FIRST; sw <= AC_LAST; sw++) {
@@ -844,11 +831,6 @@ static void switchSetHere(int sw)
     }
     if (sw >= RD_BENCH_S_RDR0 && sw <= RD_BENCH_S_RDR_LAST) {
         rd__reduce_rows_force(sw - RD_BENCH_S_RDR0); /* rd_reduce_rows.h: RD_RDR_* */
-        /* the reduction drawn into DISPLAY: with the present fold on (the
-           rc's default) its draw is not made and the row replaces nothing
-           (rc16: no row's line); the row's reference is the row "the
-           present fold off (the reduction drawn into DISPLAY)" */
-        rd__present_fold_force(0);
         return;
     }
     switch (sw) {
@@ -1202,27 +1184,6 @@ static void switchSetHere(int sw)
         break;
     case RD_BENCH_S_VOLUME_PAIRS:
         rd__volume_pairs_force(rd__volume_pairs_on() ? 0 : 1);
-        break;
-    case RD_BENCH_S_FOLD_ON:
-        rd__present_fold_force(1);
-        rd__fold_float_force(1); /* the float body where its self-test passed */
-        rd__fold_float_row(1);
-        break;
-    case RD_BENCH_S_FOLD_OFF:
-        rd__present_fold_force(0);
-        rd__fold_float_row(2); /* the reductions the fold would have taken counted */
-        break;
-    case RD_BENCH_S_FOLD_UINT:
-        rd__present_fold_force(1);
-        rd__fold_float_force(0); /* blit_fold_ps */
-        rd__fold_float_row(0);
-        break;
-    case RD_BENCH_S_CRACK_END_ON:
-        rd__present_fold_force(1); /* the end fill rides the fold */
-        rd__crack_end_force(1);
-        break;
-    case RD_BENCH_S_CRACK_END_OFF:
-        rd__crack_end_force(0);
         break;
     case RD_BENCH_S_GLOW_CLEANUP_ON:
         rd__glow_cleanup_force(1); /* the clean-up left out, past the self-test */
@@ -2077,21 +2038,6 @@ int rd_bench_candidates(const RdBenchFrame *b, RdBenchVariant *out, int max)
                                    : "the crack fill first in the fog's own pass (priced: the "
                                      "cracks' colour)",
                  RD_BENCH_S_FOG_FILL, 0);
-        }
-        /* the crack fill at the end each way, forced (rd_crack_end.h): the on
-           row's cuts say "crack end N" (the replays whose fill the fold's
-           read took) and "crack fills 0", its passes one fewer than the off
-           row's; priced (the cracks take their neighbours as the frame ends) */
-        if (HAS(RD_BENCH_C_REDUCTION)) {
-            cand(
-                out, max, &n,
-                "the crack fill at the frame's end, in the present fold's read of SCENE (its own pass not "
-                "drawn; priced: the cracks' colour)",
-                RD_BENCH_S_CRACK_END_ON, 0);
-            cand(out, max, &n,
-                 "the crack fill at its place after lists 4-6 (not at the end; priced: the cracks' "
-                 "colour)",
-                 RD_BENCH_S_CRACK_END_OFF, 0);
         }
         /* what the fill's cost is (PIXFILL): its taps, or its pass and copy;
            the early leave off is exact (the same verdict at every texel), a
@@ -2964,8 +2910,8 @@ int rd_bench_candidates(const RdBenchFrame *b, RdBenchVariant *out, int max)
                  RD_BENCH_S_TAIL_DEPTH_ATTACHED, 1);
         }
         /* list 11 in a pass of its own that does not change SCENE's depth
-           while the depth is read after the step (the crack fill at the end),
-           the other way: exact (rd_tail_depth.h, "List 11 apart") */
+           while the depth is read after the step (the upscale point, an
+           effects program), the other way: exact (rd_tail_depth.h, "List 11 apart") */
         cand(out, max, &n,
              rd__tail_depth_l11_on()
                  ? "list 11 in SCENE's pass with its depth loaded and stored (not in a pass "
@@ -3207,23 +3153,6 @@ int rd_bench_candidates(const RdBenchFrame *b, RdBenchVariant *out, int max)
                          "picture changes)"
                        : "the present from SCENE (priced: the picture changes)",
              RD_BENCH_S_SCENE, 0);
-        /* the present fold each way, forced (rd_present_fold.h): the row's
-           cuts say "present fold N" (the presents that drew DISPLAY's
-           texels from SCENE) and its passes one fewer with it on; exact
-           where the present from SCENE is off (the other form then the
-           reduction's own bytes), priced where it is on (the form off is
-           then the present from SCENE's) */
-        const int ex = rd__present_scene_on() ? 0 : 1;
-        cand(out, max, &n,
-             ("the present fold on with g in float (the reduction's pass on DISPLAY not begun; "
-              "blit_fold_float_ps where its self-test passed)"),
-             RD_BENCH_S_FOLD_ON, ex);
-        cand(out, max, &n, "the present fold off (the reduction drawn into DISPLAY)",
-             RD_BENCH_S_FOLD_OFF, ex);
-        cand(out, max, &n,
-             ("the present fold on with g in uint (the reduction's pass on DISPLAY not begun; "
-              "blit_fold_ps)"),
-             RD_BENCH_S_FOLD_UINT, ex);
     }
     /* list 3, list 0 and the glow split into their parts (rd_cost_split.h):
      * a knock-out of classes, or the plan's row as a switch; priced, each */
@@ -3876,9 +3805,8 @@ void rd_bench_variant_marks(RdBenchVariant *v)
     /* the reduction rows replace the reduction's draw: counted (rd_reduce_rows.c) */
     v->replaces =
         (uint8_t)((v->sw >= RD_BENCH_S_RDR0 && v->sw <= RD_BENCH_S_RDR_LAST) ||
-                  v->sw == RD_BENCH_S_SSTR_OWN ||     /* rd_sprite_straight.c */
-                  v->sw == RD_BENCH_S_REDUCE_FLOAT || /* rd_reduce_float.c */
-                  (v->sw >= RD_BENCH_S_FOLD_ON && v->sw <= RD_BENCH_S_FOLD_UINT) || /* fold */
+                  v->sw == RD_BENCH_S_SSTR_OWN ||      /* rd_sprite_straight.c */
+                  v->sw == RD_BENCH_S_REDUCE_FLOAT ||  /* rd_reduce_float.c */
                   v->sw == RD_BENCH_S_FOG_RO_NARROW || /* rd_fog_ro.c */
                   v->sw == RD_BENCH_S_FOG_RO_WIDE ||
                   v->sw == RD_BENCH_S_GLOW_CLEANUP_ON || /* rd_glow_cleanup.c */

@@ -161,7 +161,7 @@ static const char *const s_fsNames[RD_FS_COUNT] = {
     "crack_fill_ps", "crack_count_ps", "shadow_count_ps", "crack_fill1_ps", "fx_aura_rows_ps",
     "fx_aura_sum_ps", "shadow_count_load_ps", "fsr1_easu_ps", "fsr1_rcas_ps", "vu_pre_cs",
     "blit_scene_ps", "shadow_tile_mask_ps", "shadow_tile_mark_ps", "fx_blur4_ps", "depth_down_ps",
-    "depth_down_ms_ps", "fx_glowblur_ps", "flick_tiles_ps", "blit_fold_ps"};
+    "depth_down_ms_ps", "fx_glowblur_ps", "flick_tiles_ps"};
 
 const char *rd__fs_name(uint8_t fs)
 {
@@ -5787,7 +5787,6 @@ static bool replayFrame(const RdFrame *f, int keep, bool present)
     }
     rd__perf_collect_gpu();  /* the timestamps of the slot just recycled */
     rd__vu_merge_fallback(); /* PC port: a refused merge build (rd_replay_vu.c) */
-    rd__present_fold_due();
     g_rdPerf.waitMs = (t1 = rd__now_ms()) - t;
     t = t1;
     s_slot = g_rd.replayCounter % RHI_FRAMES_IN_FLIGHT;
@@ -6209,5 +6208,3 @@ RhiViewport rd__replay_exact_viewport(uint32_t w, uint32_t h)
                             1.0f};
     return vp;
 }
-
-#include "rd_replay_fold.inc"

@@ -391,10 +391,6 @@ float4 aa_reduce_ps(BlitVSOut i) : SV_Target0
 // the whole offset g_scale.zw (DISPLAY texel x, y is SCENE texel x + z,
 // y + w) and its sample put through g as the present's blit_scene_ps does
 // (g_mode.x DF_TEXTURED set, the fold's meta and alphas in g_aux1.yz).
-// Under the present fold (port/render/rd_present_fold.h) the open border's
-// strips: DISPLAY's columns below g_blend.x & 0xFFFF and from g_blend.x >> 16
-// read SCENE at the strip's constant U (asfloat g_blend.y left, z right) as
-// blit_fold_ps does; no strips: g_blend.x 0xFFFF0000.
 #define FLICK_TAPS_MAX 8u
 
 float4 flick_tiles_ps(BlitVSOut i) : SV_Target0
@@ -415,26 +411,6 @@ float4 flick_tiles_ps(BlitVSOut i) : SV_Target0
             float4 s = g_texture.SampleLevel(g_sampler, (t + 1.0) / size, 0.0);
             [branch] if (scene)
             {
-                const float lcols = float(g_blend.x & 0xFFFFu);
-                const float rfirst = float(g_blend.x >> 16);
-                [branch] if (d.x < lcols || d.x + 1.0 >= rfirst)
-                {
-                    // a column of the pair in a strip of the present fold:
-                    // SCENE at the strip's U, the other at its texel's
-                    // centre; each the mean of the pair's two rows
-                    float4 m = float4(0.0, 0.0, 0.0, 0.0);
-                    for (uint c = 0u; c < 2u; c++) {
-                        const float dc = d.x + float(c);
-                        float u = (t.x + float(c) + 0.5) / size.x;
-                        if (dc < lcols) {
-                            u = asfloat(g_blend.y);
-                        } else if (dc >= rfirst) {
-                            u = asfloat(g_blend.z);
-                        }
-                        m += g_texture.SampleLevel(g_sampler, float2(u, (t.y + 1.0) / size.y), 0.0);
-                    }
-                    s = m * 0.5;
-                }
                 s = blit_scene_g(uint4(floor(s * 255.0 + 0.5)), g_aux1.y, g_aux1.z);
             }
             sum += s;

@@ -59,10 +59,8 @@ enum {
     RD_PS_WHY_AFTER,    /* DISPLAY or SCENE touched after the reduction in the frame */
     /* drawn on demand (presentSceneDrawWhy) */
     RD_PS_WHY_READ, /* a later replay reads DISPLAY first (a keep frame, the motion blur's held copy) */
-    RD_PS_WHY_SCENE,     /* a later replay draws on SCENE and not DISPLAY again */
-    RD_PS_WHY_READBACK,  /* a read of DISPLAY outside a replay (F12, a state's picture, the tool) */
-    RD_PS_WHY_FOLD_BOX,  /* the present fold: the present not one DISPLAY texel a pixel */
-    RD_PS_WHY_FOLD_TEST, /* the present fold: its self-test not passed for these sizes */
+    RD_PS_WHY_SCENE,    /* a later replay draws on SCENE and not DISPLAY again */
+    RD_PS_WHY_READBACK, /* a read of DISPLAY outside a replay (F12, a state's picture, the tool) */
     RD_PS_WHY_COUNT
 };
 
@@ -109,8 +107,8 @@ bool rd__present_scene_axis(int32_t pa, int32_t pb, double ua, double ub, int32_
  *                      sc into d, XYOFFSET centred on a gsW x gsH frame: true
  *                      and the whole offset (*dx, *dy, either may be NULL)
  *                      when every d texel reads one sc texel's centre.  The
- *                      plan (planPair), the replay's sampler and the present
- *                      fold's self-test (its way A) all ask this one test
+ *                      plan (planPair) and the replay's sampler both ask
+ *                      this one test
  * rd__reduce_nearest_begin, _end  rd_replay.c doBlurSpriteDraw, around the
  *                      reduction's hardware sprite (gs: no above-1x kernel):
  *                      where rd__reduce_one_texel holds, the sprite's sampler
@@ -118,7 +116,7 @@ bool rd__present_scene_axis(int32_t pa, int32_t pb, double ua, double ub, int32_
  *                      (rd__reduce_nearest_filter, rd_replay.c texSampler).
  *                      Linear at a texel's centre is the texel only where the
  *                      device rounds the neighbour's weight to 0; the Pixel 4
- *                      XL's Adreno 640 gave it 1/256 (rd_present_fold_test.c).
+ *                      XL's Adreno 640 gave it 1/256.
  *                      The open border's strips (one U a strip) keep LINEAR
  * rd__reduce_nearest_on  the switch: ICO_RD_REDUCE_NEAREST=0 keeps LINEAR
  *                      (tests only, no config key); on otherwise
@@ -200,23 +198,13 @@ int rd__present_scene_present_why(void);
 bool rd__present_scene_ready(RhiFormat outFmt);
 RhiTexture rd__present_scene_texture(RhiCommandList cl);
 /* the present's bind group for SCENE's colour (rd__present_scene_texture's)
- * under sampler s: with the crack fill at the end SCENE's depth at t2
- * (rd_crack_end.h), else rd__tex_group's */
+ * under sampler s (rd__tex_group's) */
 RhiBindGroup rd__present_scene_group(RhiTexture color, RhiSampler s);
 void rd__present_scene_cb(struct IcoDrawCB *cb, bool tone);
 void rd__present_scene_shown(void);
 bool rd__present_scene_draw(RhiCommandList cl, int why);
 bool rd__present_scene_watch_cb(uint32_t disp, struct IcoDrawCB *cb);
-/* the present fold (rd_present_fold.h): the owed DISPLAY is the fold's (its
- * present draws blit_fold_ps at one texel a pixel); the present's shader
- * slot for the debt (RD_FS_BLIT_FOLD or RD_FS_BLIT_SCENE); the reason the
- * last reduction was drawn, for the fold's count */
-bool rd__present_scene_fold(void);
-/* rd_present_fold.c: replayFrame's start, before anything is recorded (and
- * before the slot is taken): the self-test a plan asked for, in its own
- * frame (declared here too: rd_replay.c is at its size cap) */
-void rd__present_fold_due(void);
+/* the present's shader slot for the debt (RD_FS_BLIT_SCENE) */
 int rd__present_scene_fs(void);
-const char *rd__present_scene_last_kept(void);
 
 #endif /* PORT_RENDER_RD_PRESENT_SCENE_H */

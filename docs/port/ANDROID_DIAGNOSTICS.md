@@ -1367,7 +1367,7 @@ looks for the marks `window: bench: ` and `bench: frame ` in a release's program
   start of the replay before, both of the block: present to present), the GPU span (first stamp to
   last), the render thread's wait for the GPU, the passes, draws and VU triangles executed, and the
   cuts that fired (the glow plan, the no-volume windows taken, the empty composites skipped, the
-  volumes merged into SCENE's pass, the crack fills, SCENE presented, the present fold). A replay
+  volumes merged into SCENE's pass, the crack fills, SCENE presented). A replay
   that made a pipeline or was not presented is left out.
 - **The candidates** (`rd_bench.c` `rd_bench_candidates`, the phone's set). The baseline, then the
   release's candidate changes, each switched by the renderer between replays with the threads idle
@@ -1464,7 +1464,7 @@ looks for the marks `window: bench: ` and `bench: frame ` in a release's program
   GPU times, `not known (no replay was timed)` where the run ended before any); one line a variant, `bench: frame 2 | without the glow paste | 14 passes, 500 draws, 25000
   triangles | picture 18.00 ms (17.90-18.20, n 20) | GPU 17.00 ms (16.90-17.10) | wait 6.00 ms |
   -2.50 ms against the baselines (rounds -2.40 to -2.60) | removed 1 | cuts: plan lamps, no volume
-  0, composites skipped 3, volumes merged 0, crack fills 1, SCENE presented 0, present fold 0` (the delta: the
+  0, composites skipped 3, volumes merged 0, crack fills 1, SCENE presented 0` (the delta: the
   variant's block median less the mean of the baseline blocks before and after it, averaged over
   the rounds); the baseline's drift, `bench: frame 2: the baseline over 18 blocks: first 20.10 ms,
   last 20.30 ms, from 19.90 to 20.40 ms (drift 0.50 ms)`; the ranking, `bench: frame 2: what removing

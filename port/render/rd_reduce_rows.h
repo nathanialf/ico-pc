@@ -49,9 +49,7 @@ extern "C" {
  *   RD_RDR_CONST_UV   RD_RDR_COPY_STATE with every pixel sampling one
  *                     constant SCENE texel: no spread of the reads
  *   RD_RDR_CONST      RD_RDR_COPY_STATE's outputs with no texture read: a
- *                     constant colour, the fill and DISPLAY's store alone
- * Every row turns the present fold off for its replays (rd_bench.c): with
- * the fold on the reduction's draw is not made. */
+ *                     constant colour, the fill and DISPLAY's store alone */
 enum {
     RD_RDR_COPY = 0,
     RD_RDR_COPY_STATE,

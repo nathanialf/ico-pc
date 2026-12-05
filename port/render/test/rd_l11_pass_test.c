@@ -8,8 +8,7 @@
  * On a Vulkan device (77 without one), Enhanced at 16:9 and scale 2, the
  * tail depth unit asked (ICO_RD_TAIL_DEPTH=1) and its start-up self-test
  * run here, the effects depth forced (rd__force_effects_depth: SCENE's depth
- * read after the replay, as the crack fill at the end reads it on the
- * phone), three synthetic frames in the paused picture's shape: list 0
+ * read after the replay, as the upscale point reads it), three synthetic frames in the paused picture's shape: list 0
  * clears SCENE and draws a Z GEQUAL sprite that writes the depth, list 4 a
  * pass on WORK3 then a Z-tested sprite on SCENE, list 8 a pass on WORK3 (the
  * aura's passes), list 11 on SCENE:
