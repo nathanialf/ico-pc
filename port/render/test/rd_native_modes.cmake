@@ -46,8 +46,11 @@ foreach(word LEVELS WIDE_PPM WIDE_MIN ANY_PPM SHOWN_WIDE)
   endif()
   list(APPEND gate "${v}")
 endforeach()
+# no start-up check of the table (ICO_RD_CHECKS_ONLY=none: the native draw's check is bracketed
+# outside it and runs, the volumes' entry's is the tool's own; the others cost about 25 s a run
+# and leave their units off in both arms alike)
 set(env ICO_VK_FAKE_LIMITS=mali ICO_VK_FAKE_VENDOR=0x13B5 ICO_RD_VU_RECORD=compute
-        ICO_RD_VOLUME_FS=1)
+        ICO_RD_VOLUME_FS=1 ICO_RD_CHECKS_ONLY=none)
 foreach(fx fx-gate fx-gate-prev fx-adreno fx-adreno-prev fx-mali-17008)
   rd_fixture_expand(${fx} "${OUT}/fixtures" dump_${fx})
 endforeach()
