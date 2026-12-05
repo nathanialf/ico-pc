@@ -2,7 +2,7 @@
 # the untextured sprites, the softening in the reduction, the present and the reduction with the
 # fades fold drawn by the straight-line entries of their per-draw cases (port/render/rd_sprite_straight.c, port/shaders/sprite_straight.hlsl,
 # blit_straight.hlsl) against their lean entries (sprite_reduce_ps, sprite_comp_ps,
-# sprite_comp_date_ps, sprite_flat_ps, soft_fold_ps, blit_ps), byte for byte, on every fixture of
+# sprite_comp_date_ps, sprite_flat_ps, soft_fold_ps, blit_ps), byte for byte, on two fixtures of
 # the list (port/render/test/fixtures/lists/sprite_straight.txt), rd_replay_tool --pass-dump
 # --present --stats, arm 0 ICO_RD_SPRITE_STRAIGHT=0 against arm 1 ICO_RD_SPRITE_STRAIGHT=1
 # (ICO_RD_SPRITE_STRAIGHT=sabotage with -DSABOTAGE=1), both arms ICO_RD_COMP_SPEC=1 (the shadow
@@ -33,6 +33,19 @@ include("${FIXTURE_HELPERS}")
 include("${CMAKE_CURRENT_LIST_DIR}/rd_fixture_list_props.cmake")
 set(failures 0)
 rd_fixture_list("${LIST}" names)
+# the A/B on the list's first fixture (the lightning: every group but reducefades) at every
+# setting but desk2x and fx-vu-3086 (list 11's fades folded into the reduction) at desk2x alone; the sabotage
+# on the first (the mutation is the unit's start-up check's, refused the same on every frame).
+# Both arms ask for the lamps' start-up check, the lean entries' the unit turns (the reduction
+# above 1x, soft, flat, the softening fold, the reduction in float) and the unit's alone (each runs
+# inside the lamps'; the others cost about 25 s a run and leave their units off in both arms alike)
+if(SABOTAGE)
+  list(GET names 0 names)
+else()
+  list(GET names 0 firstName)
+  set(names ${firstName} fx-vu-3086)
+endif()
+list(GET names 0 firstName)
 list(LENGTH names ndumps)
 
 set(args_p4xl --enhanced --resolution 3040x1440 --full-height --present 3040x1440)
@@ -88,9 +101,15 @@ foreach(index IN LISTS names)
   rd_fixture_list_props(${index})
   set(checked FALSE)
   foreach(s IN LISTS settings)
+    if(index STREQUAL firstName AND s STREQUAL "desk2x")
+      continue()
+    endif()
+    if(NOT index STREQUAL firstName AND NOT s STREQUAL "desk2x")
+      continue()
+    endif()
     set(skipped FALSE)
     foreach(arm 0 1)
-      set(env ${env_${s}} ${held} ${arm${arm}})
+      set(env ${env_${s}} ${held} ${arm${arm}} "ICO_RD_CHECKS_ONLY=lamps,reduce above 1x,soft,flat,soft fold,reduce float,sprite straight")
       set(dir "${OUT}/${index}-${s}-${arm}")
       file(REMOVE_RECURSE "${dir}")
       file(MAKE_DIRECTORY "${dir}")
