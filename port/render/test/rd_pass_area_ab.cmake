@@ -1,11 +1,12 @@
 # rd_pass_area_ab: the passes' render areas (port/render/rd_pass_area.c;
 # docs/port/RENDER.md, "The pass area") against whole passes, byte for byte.
-# For every fixture the list names (port/render/test/fixtures/lists/
+# For the list's first fixture and fx-pass-area (port/render/test/fixtures/lists/
 # pass_area.txt: fixture names of the repository, docs/port/
 # TESTING_FIXTURES.md; the word phone after a name marks a PowerVR phone's
 # frame; a listed fixture that is absent or does not expand to its pinned
 # SHA-256 FAILS), expanded into OUT, rd_replay_tool's --pass-dump with --stats
-# twice under ICO_RD_BLEND=fixed,
+# twice under ICO_RD_BLEND=fixed without the table's start-up checks
+# (ICO_RD_CHECKS_ONLY=none: the areas have none; each leaves its unit off in both runs alike),
 # with ICO_RD_PASS_AREA=0 (every pass its whole target) and
 # ICO_RD_PASS_AREA=1 (on whatever the device: lavapipe is not a tile-based
 # GPU, but it clips every draw to the area, so an area that misses a texel
@@ -43,6 +44,11 @@ include("${FIXTURE_HELPERS}")
 include("${CMAKE_CURRENT_LIST_DIR}/rd_fixture_list_props.cmake")
 set(dumps "")
 rd_fixture_list("${LIST}" names)
+# the list's first fixture (a phone frame whose passes are kept whole for their full-frame
+# sprites) and fx-pass-area (the frame whose passes take an area: the only case where an area
+# could miss a texel); the list's other frames, each kept whole, are described there
+list(GET names 0 firstName)
+set(names ${firstName} fx-pass-area)
 foreach(name IN LISTS names)
   rd_fixture_list_props(${name})
   rd_fixture_list_word(${name} phone isPhone)
@@ -76,7 +82,7 @@ foreach(dump IN LISTS dumps)
     set(dirOn "${OUT}/${index}-${s}-on")
     file(REMOVE_RECURSE "${dirOff}" "${dirOn}")
     file(MAKE_DIRECTORY "${dirOff}" "${dirOn}")
-    execute_process(COMMAND "${CMAKE_COMMAND}" -E env ICO_RD_BLEND=fixed ICO_RD_PASS_AREA=0
+    execute_process(COMMAND "${CMAKE_COMMAND}" -E env ICO_RD_BLEND=fixed ICO_RD_CHECKS_ONLY=none ICO_RD_PASS_AREA=0
                             ${env_${s}} "${TOOL}" "${dump}" "${OUT}/out.png" --pass-dump
                             "${dirOff}" --stats ${args_${s}}
                     RESULT_VARIABLE rcOff OUTPUT_VARIABLE outOff ERROR_VARIABLE errOff)
@@ -88,7 +94,7 @@ foreach(dump IN LISTS dumps)
       message(STATUS "${dump} ${s}: skipped (drawn narrower than the setting's aspect)")
       continue()
     endif()
-    execute_process(COMMAND "${CMAKE_COMMAND}" -E env ICO_RD_BLEND=fixed ICO_RD_PASS_AREA=1
+    execute_process(COMMAND "${CMAKE_COMMAND}" -E env ICO_RD_BLEND=fixed ICO_RD_CHECKS_ONLY=none ICO_RD_PASS_AREA=1
                             ${env_${s}} "${TOOL}" "${dump}" "${OUT}/out.png" --pass-dump
                             "${dirOn}" --stats ${args_${s}}
                     RESULT_VARIABLE rcOn OUTPUT_VARIABLE outOn ERROR_VARIABLE errOn)
