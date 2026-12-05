@@ -1075,6 +1075,8 @@ rd_subpass_probe_refused 42.68
 rd_subpass_probe_rule 0.00
 rd_subpass_probe_selftest 44.74
 rd_tail_depth 0.00
+rd_l11_pass 27.04  # estimate: rd_store_plan's shape (rd_init, a self-test, 12 replays), not run here
+rd_l11_pass_sabotage 27.04  # estimate: as rd_l11_pass
 rd_tail_depth_ab 499.05  # estimate: rd_flat_hw_ab x 0.9 (4 fixtures, 7 runs each against its 8; L11, not run here)
 rd_tail_depth_sabotage 504.50  # estimate: rd_flat_hw_sabotage x 1.0 (4 fixtures at 2 settings; L11, not run here)
 rd_tex 111.96

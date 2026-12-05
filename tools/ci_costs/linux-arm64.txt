@@ -1081,6 +1081,8 @@ rd_subpass_probe_refused 42.34
 rd_subpass_probe_rule 0.00
 rd_subpass_probe_selftest 37.88
 rd_tail_depth 0.01
+rd_l11_pass 24.04  # estimate: rd_store_plan's shape (rd_init, a self-test, 12 replays), not run here
+rd_l11_pass_sabotage 24.04  # estimate: as rd_l11_pass
 rd_tail_depth_ab 529.94  # estimate: 313.11 x 1.69, the growth of this suite's rd_replay_tool tests measured in CI run 46977865974 (2026-12-02, baf676dc3) (not reached there)
 rd_tail_depth_sabotage 468.96  # estimate: 277.08 x 1.69, the growth of this suite's rd_replay_tool tests measured in CI run 46977865974 (2026-12-02, baf676dc3) (not reached there)
 rd_tex 110.65

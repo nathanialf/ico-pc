@@ -1074,6 +1074,8 @@ rd_subpass_probe_refused 11.67
 rd_subpass_probe_rule 0.04
 rd_subpass_probe_selftest 10.81
 rd_tail_depth 0.05  # estimate: a CPU unit test, like rd_flat_hw (L11, not run here)
+rd_l11_pass 11.12  # estimate: rd_store_plan's shape (rd_init, a self-test, 12 replays), not run here
+rd_l11_pass_sabotage 11.12  # estimate: as rd_l11_pass
 rd_tail_depth_ab 798.25  # estimate: 333.32 x 2.39, the growth of this suite's rd_replay_tool tests measured in CI run 46977865974 (2026-12-02, baf676dc3) (not reached there)
 rd_tail_depth_sabotage 662.94  # estimate: 276.82 x 2.39, the growth of this suite's rd_replay_tool tests measured in CI run 46977865974 (2026-12-02, baf676dc3) (not reached there)
 rd_tex 116.82  # estimate: the run before plus the ahead order's nine cases (18 runs of 50 ticks at 40 ms) and the 37.5 ms case's 100 ticks with its one-at-a-time twin (8 s more), not run here

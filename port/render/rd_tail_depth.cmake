@@ -13,6 +13,11 @@
 # passes, the self-test passed, the replays each fixture declares; rd_tail_depth_sabotage: the
 # self-test sabotaged (ICO_RD_TAIL_DEPTH=sabotage) refused, nothing changed, the same bytes.  No
 # device: SKIP.
+# rd_l11_pass (test/rd_l11_pass_test.c): list 11 in a pass of its own while SCENE's depth is read
+# after the step (the effects depth forced), three synthetic paused frames replayed with it off and
+# on: SCENE's colour and depth byte for byte, form A and form B each ran, a list that writes the
+# depth kept; rd_l11_pass_sabotage: ICO_RD_L11_NODEPTH=sabotage, the writing list taken without the
+# depth and its depth apart (the A/B sees it).  No device: 77 (skipped).
 target_sources(ico_render PRIVATE rd_tail_depth.c)
 
 add_executable(rd_tail_depth_test test/rd_tail_depth_test.c)
@@ -27,6 +32,25 @@ if(COMMAND ico_copy_sdl3_dll)
 endif()
 if(ICO_RUN_TESTS)
     add_test(NAME rd_tail_depth COMMAND rd_tail_depth_test)
+endif()
+
+add_executable(rd_l11_pass_test test/rd_l11_pass_test.c)
+target_compile_options(rd_l11_pass_test PRIVATE ${ICO_SEMANTIC_OPTIONS} ${ICO_PORT_WARNINGS})
+target_include_directories(rd_l11_pass_test PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}"
+                                                    "${CMAKE_SOURCE_DIR}/port/rhi"
+                                                    "${CMAKE_SOURCE_DIR}/port/shaders"
+                                                    "${CMAKE_SOURCE_DIR}/port/platform")
+target_link_libraries(rd_l11_pass_test PRIVATE ico_render)
+if(COMMAND ico_copy_sdl3_dll)
+    ico_copy_sdl3_dll(rd_l11_pass_test)
+endif()
+if(ICO_RUN_TESTS)
+    add_test(NAME rd_l11_pass COMMAND rd_l11_pass_test)
+    add_test(NAME rd_l11_pass_sabotage COMMAND rd_l11_pass_test sabotage)
+    set_tests_properties(rd_l11_pass rd_l11_pass_sabotage PROPERTIES SKIP_RETURN_CODE 77)
+    if(_dc_env)
+        set_tests_properties(rd_l11_pass rd_l11_pass_sabotage PROPERTIES ENVIRONMENT "${_dc_env}")
+    endif()
 endif()
 
 include(rd_fixture.cmake)
