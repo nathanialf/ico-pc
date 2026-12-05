@@ -1,21 +1,31 @@
 # rd_present_fold_ab and rd_present_fold_sabotage: the present fold
 # (port/render/rd_present_fold.c; docs/port/RENDER_POST.md "The present
-# fold") against the reduction drawn into DISPLAY.  For every fixture the
-# list names (port/render/test/fixtures/lists/present_scene.txt, the present
-# from SCENE's: a listed fixture that is absent or does not expand to its
-# pinned SHA-256 FAILS), rd_replay_tool --stats --repeat 2 (the first replay
-# asks the fold's self-test, the second runs it before it records anything
-# and takes the fold) with ICO_RD_PRESENT_SCENE=0 and ICO_RD_PRESENT_FOLD=0,
-# then =1, at two settings at the frame's exact width (the open border's
-# strips drawn where the frame has them, as the main gate's):
+# fold") against the reduction drawn into DISPLAY.  For the fixtures the runs
+# below name, from the list (port/render/test/fixtures/lists/present_scene.txt,
+# the present from SCENE's: a named fixture that is absent or does not expand
+# to its pinned SHA-256 FAILS), rd_replay_tool --stats --repeat 3 (the first replay
+# asks the fold's self-test, the second runs it at its start, inside its own
+# record, and takes the fold; the third's record holds the frame alone) with
+# ICO_RD_PRESENT_SCENE=0 and ICO_RD_PRESENT_FOLD=0, then =1, at the settings
+# below, each the window's Resolution (no --resolution: the scene is the
+# presentation box's own pixels, so the present is one DISPLAY texel a pixel
+# and the nearest window holds; a fixed --resolution keeps the frame's
+# cropped columns in DISPLAY and the fold is never taken):
 #   phone   the PowerVR phone's Resolution Auto on lavapipe (2364x1080, full
 #           height, Full pixel, ICO_VK_FAKE_LIMITS=moltenvk,
 #           ICO_RD_VU_PREPASS=0);
-#   desk    a 16:9 desktop window (1920x1080, full height, Full pixel).
+#   desk    a 16:9 desktop window (1920x1080, full height, Full pixel);
+#   wide    a 2560x1080 window (full height, Full pixel), where a 32:9 frame
+#           at its exact width is a 2560x480 box: the open border's strips.
+# The runs (the time budget, 120 s on lavapipe): fx-shadow-wide at phone and
+# desk (21:9, the frame cropped), fx-maingate at wide (32:9, the strips).
 # The presented picture byte for byte (the fold is exact); where the on run's
 # stats say "present fold on (self-test passed): 1 of 1 presents" (the path
-# ran) its passes one fewer than the off run's and its colour stored less
-# (DISPLAY's pass not begun, its store gone).  The off runs must say "present
+# ran) its passes (--pass-times: the last replay's passes by name, target,
+# list and draws) the off run's less the one pass "reduction DISPLAY" and
+# nothing else, its traffic line's passes fewer and its colour stored less
+# (DISPLAY's pass not begun, its store gone; the RHI's count, which holds the
+# reduction's own begun passes, may fall by more than one).  The off runs must say "present
 # fold off".  Some fixture must take the fold, and some fixture must take it
 # with the strips (its log's "present fold: self-test passed (... strips on").
 # Where the fold is taken the reduction is one texel a pixel, so the on run's
@@ -23,8 +33,8 @@
 # sampler, rd_present_scene.c rd__reduce_nearest_begin) and the self-test's
 # pass line "the reduction's sprite read by nearest" (its way A asked the same
 # test).
-# SABOTAGE=1 (rd_present_fold_sabotage): the first fixture and the main gate
-# at the phone's setting with ICO_RD_PRESENT_FOLD=sabotage, the self-test's
+# SABOTAGE=1 (rd_present_fold_sabotage): the first fixture at the phone's
+# setting and the main gate at wide with ICO_RD_PRESENT_FOLD=sabotage, the self-test's
 # fold arm one SCENE texel off: the log must say "present fold: off for this
 # session: the self-test refused", the stats "0 of", and the picture must be
 # the off run's byte for byte; the refusal must name way A's DISPLAY exact
@@ -39,7 +49,13 @@ include("${FIXTURE_HELPERS}")
 set(dumps "")
 set(failures 0)
 rd_fixture_list("${LIST}" names)
+# the runs: a fixture and a setting (the settings below)
+set(cases "fx-shadow-wide phone" "fx-shadow-wide desk" "fx-maingate wide")
 foreach(name IN LISTS names)
+  string(FIND "${cases}" "${name} " used)
+  if(used LESS 0)
+    continue()
+  endif()
   rd_fixture_expand(${name} "${OUT}/fixtures" d)
   list(APPEND dumps "${d}")
   set(name_${d} "${name}")
@@ -47,11 +63,12 @@ endforeach()
 list(LENGTH dumps ndumps)
 file(MAKE_DIRECTORY "${OUT}/tmp")
 
-set(settings phone desk)
 set(env_phone ICO_VK_FAKE_LIMITS=moltenvk ICO_RD_VU_PREPASS=0)
-set(args_phone --enhanced --resolution 2364x1080 --full-height --full-pixel --present 2364x1080)
+set(args_phone --enhanced --full-height --full-pixel --present 2364x1080)
 set(env_desk "")
-set(args_desk --enhanced --resolution 1920x1080 --full-height --full-pixel --present 1920x1080)
+set(args_desk --enhanced --full-height --full-pixel --present 1920x1080)
+set(env_wide "")
+set(args_wide --enhanced --full-height --full-pixel --present 2560x1080)
 set(foldRe "stats: present fold (on|off|sabotage) \\(self-test (passed|refused|not run)\\): ([0-9]+) of ([0-9]+) presents")
 set(trafficRe "stats: traffic: colour ([0-9.]+) MB loaded ([0-9.]+) MB stored[^\n]* ([0-9]+) passes")
 set(passedRe "present fold: self-test passed \\([^\n]*strips (on|off)")
@@ -63,7 +80,7 @@ function(runOne var dump png fold env)
   file(REMOVE "${png}")
   execute_process(COMMAND "${CMAKE_COMMAND}" -E env "TMPDIR=${OUT}/tmp" ICO_RD_PRESENT_SCENE=0
                           ICO_RD_PRESENT_FOLD=${fold} ${env} "${TOOL}" "${dump}" "${png}" --stats
-                          --repeat 2 ${ARGN}
+                          --pass-times --repeat 3 ${ARGN}
                   RESULT_VARIABLE rc OUTPUT_VARIABLE out ERROR_VARIABLE err)
   set(rc_${var} "${rc}" PARENT_SCOPE)
   set(out_${var} "${out}${err}" PARENT_SCOPE)
@@ -89,21 +106,24 @@ endfunction()
 if(SABOTAGE)
   list(GET dumps 0 first)
   set(sab "${first}")
+  set(sabSet_${first} phone)
   foreach(dump IN LISTS dumps)
     if(name_${dump} STREQUAL "fx-maingate")
       list(APPEND sab "${dump}")
+      set(sabSet_${dump} wide)
     endif()
   endforeach()
   set(refused 0)
   set(index 0)
   foreach(dump IN LISTS sab)
     math(EXPR index "${index} + 1")
-    runOne(off "${dump}" "${OUT}/s${index}-off.png" 0 "${env_phone}" ${args_phone})
+    set(s "${sabSet_${dump}}")
+    runOne(off "${dump}" "${OUT}/s${index}-off.png" 0 "${env_${s}}" ${args_${s}})
     if(rc_off EQUAL 77)
       message(STATUS "SKIP: no device: ${err_off}")
       return()
     endif()
-    runOne(sab "${dump}" "${OUT}/s${index}-sab.png" sabotage "${env_phone}" ${args_phone})
+    runOne(sab "${dump}" "${OUT}/s${index}-sab.png" sabotage "${env_${s}}" ${args_${s}})
     if(NOT rc_off EQUAL 0 OR NOT rc_sab EQUAL 0)
       message(SEND_ERROR "${dump}: exit ${rc_off} (off) and ${rc_sab} (sabotage):\n${err_off}\n${err_sab}")
       math(EXPR failures "${failures} + 1")
@@ -153,6 +173,15 @@ set(stripsTaken 0)
 set(index 0)
 foreach(dump IN LISTS dumps)
   math(EXPR index "${index} + 1")
+  set(settings "")
+  foreach(c IN LISTS cases)
+    string(REPLACE " " ";" c "${c}")
+    list(GET c 0 cName)
+    list(GET c 1 cSet)
+    if(cName STREQUAL name_${dump})
+      list(APPEND settings ${cSet})
+    endif()
+  endforeach()
   foreach(s IN LISTS settings)
     set(tag "${index}-${s}")
     runOne(off "${dump}" "${OUT}/${tag}-off.png" 0 "${env_${s}}" ${args_${s}})
@@ -207,9 +236,29 @@ foreach(dump IN LISTS dumps)
         message(SEND_ERROR "${dump} ${s}: the fold taken but the reduction not read by nearest (the replay's line or the self-test's way A):\n${out_on}")
         math(EXPR failures "${failures} + 1")
       endif()
-      math(EXPR want "${passesOff} - 1")
-      if(NOT passesOn EQUAL want OR NOT storedOn LESS storedOff)
-        message(SEND_ERROR "${dump} ${s}: the fold taken but not one pass fewer and less stored (${passesOff} -> ${passesOn} passes, ${storedOff} -> ${storedOn} MB)")
+      if(NOT passesOn LESS passesOff OR NOT storedOn LESS storedOff)
+        message(SEND_ERROR "${dump} ${s}: the fold taken but not fewer passes and less stored (${passesOff} -> ${passesOn} passes, ${storedOff} -> ${storedOn} MB)")
+        math(EXPR failures "${failures} + 1")
+      endif()
+      # the pass lists: the on run's is the off run's less the reduction's pass on DISPLAY
+      set(passRe "pass [0-9]+: [^,\n]*, list -?[0-9]+, [0-9]+ draws")
+      string(REGEX MATCHALL "${passRe}" listOff "${out_off}")
+      string(REGEX MATCHALL "${passRe}" listOn "${out_on}")
+      list(TRANSFORM listOff REPLACE "^pass [0-9]+: " "")
+      list(TRANSFORM listOn REPLACE "^pass [0-9]+: " "")
+      set(gone "")
+      set(rest "")
+      set(dropped FALSE)
+      foreach(e IN LISTS listOff)
+        if(NOT dropped AND e MATCHES "^reduction DISPLAY ")
+          set(dropped TRUE)
+          set(gone "${e}")
+        else()
+          list(APPEND rest "${e}")
+        endif()
+      endforeach()
+      if(NOT dropped OR NOT "${rest}" STREQUAL "${listOn}")
+        message(SEND_ERROR "${dump} ${s}: the fold taken but its passes are not the off run's less the reduction's on DISPLAY (removed: ${gone}):\noff: ${listOff}\non: ${listOn}")
         math(EXPR failures "${failures} + 1")
       endif()
     endif()

@@ -2621,12 +2621,13 @@ tests, from `rd_store_plan_test.c` to `rd_glow_light_ab.cmake`. The entries read
   with N above 0; some run must leave it undrawn; the path ran: each fixture's declared
   `present_scene_skipped` on the `=1` run at the phone's setting
   (`rd_present_scene_ab`). SKIP without a device.
-- `rd_present_fold_ab.cmake`: the present fold against the reduction drawn: the same fixtures by
-  `--stats --repeat 2` with `ICO_RD_PRESENT_FOLD=0` and `=1` at the phone's and a 16:9 window's
-  exact width: the presented picture byte for byte, a run that takes the fold one pass fewer and
-  less stored, some fixture taking it with the open border's strips (`rd_present_fold_ab`); with
-  `-DSABOTAGE=1` the first fixture and the main gate with `=sabotage`: the self-test refuses,
-  nothing taken, the picture the off run's (`rd_present_fold_sabotage`). SKIP without a device.
+- `rd_present_fold_ab.cmake`: the present fold against the reduction drawn: fx-shadow-wide at
+  the phone's and a 16:9 window, fx-maingate at 2560x1080 (window Resolution), `--stats
+  --pass-times --repeat 3`, `ICO_RD_PRESENT_FOLD=0` and `=1`: the picture byte for byte, a run
+  taking the fold the off run's passes less the reduction's on DISPLAY and less stored, the main
+  gate with the strips (`rd_present_fold_ab`); `-DSABOTAGE=1` the two with `=sabotage`: the
+  self-test refuses, nothing taken, the off run's picture (`rd_present_fold_sabotage`). SKIP
+  without a device.
 - `rd_crack_end_ab.cmake`: the crack fill at the end against the fill after lists 4-6: the same
   fixtures by `--stats --repeat 3` with the present fold on and `ICO_RD_CRACK_END=0`, `=1` and
   `=0` with `--no-crack-fill` at the phone's and a 16:9 window's exact width;
