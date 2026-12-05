@@ -443,10 +443,12 @@ def case_scene_rate(root, d):
           % text)
     last = text.strip().splitlines()[-1]
     check(last == "NOT every scene at or above 45.0: stage 41 scene (horsemen); stage 3 play: "
-          "first room in play", "rate: the last line names the scenes not holding: %r" % last)
+          "first room in play; blocks under 45.0 in judged scenes: 0 holding a stage load, 4 "
+          "without one", "rate: the last line names the scenes not holding: %r" % last)
     code, text = run(d + ["rate", "srate", "--target", "40"])
     check(text.strip().splitlines()[-1] == "every scene at or above 40.0: all 6 judged scenes "
-          "average 40.0 or more with no block under it", "rate --target 40: %r" % text)
+          "average 40.0 or more with no block under it; blocks under 40.0 in judged scenes: 0 "
+          "holding a stage load, 0 without one", "rate --target 40: %r" % text)
     code, js = run(d + ["--json", "rate", "srate"])
     j = json.loads(js) if code == 0 else {}
     check(j.get("not_holding") == ["stage 41 scene (horsemen)",
