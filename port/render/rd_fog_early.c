@@ -198,10 +198,9 @@ int rd__fog_early_test_state(const char **words)
 
 void rd__fog_early_scan_begin(const RdFrame *f)
 {
-    (void)f;
     const uint32_t scene = rd_target(RD_TARGET_SCENE).id;
     rd__fog_early_scan_reset(&s_fe.scan, g_rdWin.first ? 0u : scene); /* a pass window: none */
-    rd__fog_ro_scan_begin(g_rdWin.first ? 0u : scene); /* the read in place's plan (rd_fog_ro.c) */
+    rd__fog_ro_scan_begin(g_rdWin.first ? 0u : scene, f);             /* the read in place's plan */
     s_fe.scanReplay = g_rd.replayCounter;
     s_fe.takenReplay = 0;
 }

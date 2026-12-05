@@ -38,7 +38,18 @@
  * ZWRITE on (a depth write), with DATE or PRIM.AA1 (the stencil bit), a
  * shadow command, a clear of SCENE, a copy, an exact blend or a command
  * the scan does not know (each a refusal with its reason); and before the
- * fog no stencil write may lie at or after the pass's begin.  A frame the
+ * fog no stencil write may lie at or after the pass's begin.  Two of those
+ * tests are judged as the draw is drawn, not by the GS register alone (the
+ * boat's stage 42 copied its depth on every picture for want of it): DATE
+ * is a stencil write only where the profile's DATE path is the stencil bit
+ * (RdProfile.dateStencil; else the R8 snapshot or the uber read, neither
+ * of which writes it), and a VU draw's ZWRITE is no depth write where its
+ * alpha test fails at every pixel by the As range the alpha plan plans it
+ * under and its AFAIL writes no depth (rd__fog_ro_alpha_no_zw: the plan
+ * drops the passing pixels' pass, the only one with the Z write); the
+ * guard below judges the same draw by the range it is drawn under, and
+ * vuDraw's planned passes are checked (rd__fog_ro_pass_check).
+ * ICO_RD_FOG_RO=wide (the tests' switch) keeps today's wider tests.  A frame the
  * plan refuses keeps today's path (fog early's copy or the fog's own pass),
  * counted by its reason.  The walk's guard (rd__fog_ro_breaks, bindDrawEx):
  * a draw that could write the depth or stencil meeting the read-only pass
@@ -50,10 +61,12 @@
  * the fog's path in place (not the copy, the buffer or the local read; no
  * forced depth copies, SCENE's depth made sampleable), single-sampled, the
  * fixed-function blend.  On by default behind its start-up self-test (it
- * is exact); ICO_RD_FOG_RO=0|1|sabotage the tests' switch (1 forces it on
- * whatever the default, the self-test still decides; sabotage makes the
- * self-test's read-only arm read zeros, so it must refuse); the rc bench's
- * row each way (rd_bench.c RD_BENCH_S_FOG_RO).
+ * is exact); ICO_RD_FOG_RO=0|1|sabotage|wide the tests' switch (1 forces it
+ * on whatever the default, the self-test still decides; sabotage makes the
+ * self-test's read-only arm read zeros, so it must refuse; wide is 1 with
+ * today's wider DATE and Z write tests); the rc bench's row each way
+ * (rd_bench.c RD_BENCH_S_FOG_RO) and the pair by the narrowed tests and
+ * today's (RD_BENCH_S_FOG_RO_NARROW, _WIDE).
  *
  * The lines:
  *   fog in place: on (self-test passed: ...) | off (...) | not applicable
@@ -94,6 +107,8 @@ enum { RD_FRO_HELD = 1, RD_FRO_HERE = 2 };
 
 typedef struct RdFogRoScan {
     uint32_t scene;       /* SCENE's target id (0: no plan) */
+    bool dateStencil;     /* a DATE draw writes the stencil bit (RdProfile.dateStencil; the
+                             reset's true): off, DATE takes the R8 snapshot or the uber read */
     uint32_t lastStencil; /* the last stencil write before the fog plus one, 0 none */
     uint32_t fogOrd;      /* the first fog's command */
     bool fog;             /* the first fog seen */
@@ -107,12 +122,23 @@ void rd__fog_ro_scan_reset(RdFogRoScan *s, uint32_t scene);
 /* one command of the walk (pure): st after the command's state */
 void rd__fog_ro_scan_step(RdFogRoScan *s, const RdCmd *c, const RdStateBlock *st, bool state,
                           uint32_t ord, int list);
+/* the same with the draw's depth write as it is drawn (zw; the step above
+ * passes the GS's ZWRITE) */
+void rd__fog_ro_scan_step_zw(RdFogRoScan *s, const RdCmd *c, const RdStateBlock *st, bool state,
+                             uint32_t ord, int list, bool zw);
+/* the draw under st with the source alpha As in as writes no depth as the
+ * alpha plan (alphaPlan: RdProfile.alphaPlan) draws it (pure): ZWRITE off,
+ * or the alpha test failing for every As in as with an AFAIL that writes no
+ * depth (KEEP, FB_ONLY, RGB_ONLY), no DATE and no PRIM.AA1 (the plan's own
+ * conditions: rd_alpha_plan.c rd__plan_screen_draw_alpha drops the passing
+ * pixels' pass, the only one with the Z write) */
+bool rd__fog_ro_alpha_no_zw(const RdStateBlock *st, RdAlphaRange as, bool alphaPlan);
 /* the plan's verdict for a read-only pass begun at command ord (pure):
  * RD_FRO_OK, or the refusal */
 int rd__fog_ro_scan_verdict(const RdFogRoScan *s, uint32_t ord);
 
 /* rd_fog_early.c's scan: begin (every replay), each command */
-void rd__fog_ro_scan_begin(uint32_t scene);
+void rd__fog_ro_scan_begin(uint32_t scene, const RdFrame *f);
 void rd__fog_ro_scan_cmd(const RdCmd *c, const RdStateBlock *st, bool state, uint32_t ord,
                          int list);
 
@@ -156,6 +182,19 @@ void rd__fog_ro_pass(struct Replay *r, uint32_t did, RhiRenderPassDesc *p);
 /* bindDrawEx: the read-only pass open and this draw may write its depth or
  * stencil (it then begins its own pass: counted) */
 bool rd__fog_ro_breaks(const struct Replay *r, const struct DrawSetup *ds);
+/* rd_replay_vu.c doVuDraw, before the bind: the command's As range (the
+ * one its passes are planned under), so the guard above judges the Z write
+ * as drawn */
+void rd__fog_ro_draw_range(RdAlphaRange as);
+/* rd_replay_vu.c vuDraw, the passes planned: a pass with the Z write in the
+ * read-only pass would be the narrowed tests' error (counted and logged;
+ * never expected) */
+void rd__fog_ro_pass_check(const struct Replay *r, const RdDrawPass *dp, int np);
+/* the narrowed tests (the DATE draws' stencil and list 5's Z write judged
+ * as drawn) or today's (ICO_RD_FOG_RO=wide, the tests' switch); the rc
+ * bench's row pair: 1 today's, 0 narrowed, -1 the run's own */
+void rd__fog_ro_wide_force(int v);
+bool rd__fog_ro_wide_now(void);
 
 /* ------------------------------------------------------------ the lines */
 

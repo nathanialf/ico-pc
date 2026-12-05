@@ -484,6 +484,13 @@ enum {
     /* the fog reading SCENE's depth in its read-only pass, or from a copy
        (rd_fog_ro.c rd__fog_ro_force), the other way; exact */
     RD_BENCH_S_FOG_RO,
+    /* the fog's depth read in place by the narrowed tests (the DATE draws'
+       stencil where the profile's DATE path writes it, list 5's Z write as
+       drawn: rd_fog_ro.c rd__fog_ro_wide_force 0) and by today's wider ones
+       (1); each counts the fogs whose verdict the two differ on, read in
+       place or copied (RdPerfRecord rowReplaced); exact */
+    RD_BENCH_S_FOG_RO_NARROW,
+    RD_BENCH_S_FOG_RO_WIDE,
     /* the shadow volumes' closed groups under the depth bounds, or drawn
        whole (rd_volume_bounds.c rd__volume_bounds_force), the other way;
        exact */

@@ -7,6 +7,7 @@
 #include <string.h>
 
 #include "rd_fog_early.h"
+#include "rd_mesh.h" /* RdVuPayload: list 5's As ranges */
 #include "rd_replay.h"
 #include "rd_tail_depth.h" /* list 11's read-only pass (form B) */
 
@@ -35,6 +36,7 @@ void rd__fog_ro_scan_reset(RdFogRoScan *s, uint32_t scene)
 {
     memset(s, 0, sizeof(*s));
     s->scene = scene;
+    s->dateStencil = true;
     s->whyList = -1;
 }
 
@@ -48,14 +50,62 @@ static void refuse(RdFogRoScan *s, int why, uint32_t ord, int list)
 }
 
 /* a draw's stencil write on SCENE's depth: DATE's bit (its set-up and
- * the AA1 pairs under it) or PRIM.AA1's pairs */
+ * the AA1 pairs under it) where the profile's DATE path is the stencil bit
+ * (rd_replay.c prepareDrawEx: without RdProfile.dateStencil a DATE draw
+ * takes the R8 snapshot or the uber read, neither of which writes the
+ * stencil), or PRIM.AA1's pairs */
 static bool stencilDraw(const RdFogRoScan *s, const RdStateBlock *st)
 {
-    return st->depth == s->scene && (st->ds.test.date != RD_DATE_OFF || st->aa1 != 0);
+    return st->depth == s->scene &&
+           ((st->ds.test.date != RD_DATE_OFF && s->dateStencil) || st->aa1 != 0);
+}
+
+/* gs_alpha_pass fails for every a in lo..hi (rd_alpha_plan.c testOutcome's
+ * AT_FAIL) */
+static bool alphaFailsAll(uint32_t atst, uint32_t aref, uint32_t lo, uint32_t hi)
+{
+    switch (atst) {
+    case RD_ATST_NEVER:
+        return true;
+    case RD_ATST_LESS:
+        return lo >= aref;
+    case RD_ATST_LEQUAL:
+        return lo > aref;
+    case RD_ATST_EQUAL:
+        return hi < aref || lo > aref;
+    case RD_ATST_GEQUAL:
+        return hi < aref;
+    case RD_ATST_GREATER:
+        return hi <= aref;
+    case RD_ATST_NOTEQUAL:
+        return lo == aref && hi == aref;
+    default:
+        return false; /* ALWAYS */
+    }
+}
+
+bool rd__fog_ro_alpha_no_zw(const RdStateBlock *st, RdAlphaRange as, bool alphaPlan)
+{
+    if (st->ds.zwrite != RD_ZWRITE_ON) {
+        return true;
+    }
+    const RdTestState *t = &st->ds.test;
+    if (!alphaPlan || !t->ate || t->date != RD_DATE_OFF || st->aa1 != 0 || as.lo > as.hi ||
+        (t->afail != RD_AFAIL_KEEP && t->afail != RD_AFAIL_FB_ONLY &&
+         t->afail != RD_AFAIL_RGB_ONLY)) {
+        return false;
+    }
+    return alphaFailsAll(t->atst, t->aref, as.lo, as.hi);
 }
 
 void rd__fog_ro_scan_step(RdFogRoScan *s, const RdCmd *c, const RdStateBlock *st, bool state,
                           uint32_t ord, int list)
+{
+    rd__fog_ro_scan_step_zw(s, c, st, state, ord, list, st->ds.zwrite == RD_ZWRITE_ON);
+}
+
+void rd__fog_ro_scan_step_zw(RdFogRoScan *s, const RdCmd *c, const RdStateBlock *st, bool state,
+                             uint32_t ord, int list, bool zw)
 {
     /* the point upscale is an action the walk counts with the state
      * (rd__cmd_is_state): a copy between targets here */
@@ -105,7 +155,7 @@ void rd__fog_ro_scan_step(RdFogRoScan *s, const RdCmd *c, const RdStateBlock *st
         s->closed = true;
         return;
     }
-    if (st->ds.zwrite == RD_ZWRITE_ON) {
+    if (zw) {
         refuse(s, RD_FRO_DEPTH, ord, list);
     } else if (stencilDraw(s, st)) {
         refuse(s, RD_FRO_STENCIL, ord, list);
@@ -131,8 +181,18 @@ static struct {
     int test;  /* -1 not run, 0 failed, 1 passed, 2 not applicable */
     char words[200];
     bool inSelftest;
-    RdFogRoScan scan;
+    RdFogRoScan scan; /* the narrowed tests' plan */
+    RdFogRoScan wide; /* today's beside it (the GS's ZWRITE, every DATE a stencil write) */
+    RdFogRoScan gsZw; /* the narrowed DATE with the GS's ZWRITE (the once line's split) */
+    const RdFrame *f; /* the walk's frame (the As ranges of list 5's draws) */
     uint32_t scanReplay;
+    int wideForce; /* -1 none, 0 narrowed, 1 today's (the rc bench's row pair) */
+    /* the VU draw's As range (rd__fog_ro_draw_range): its command, replay */
+    RdAlphaRange drawAs;
+    uint32_t drawAsOrd, drawAsReplay;
+    uint32_t zwMet;            /* rd__fog_ro_pass_check's finds (never expected) */
+    uint32_t rNarrow;          /* this replay's fogs read in place today's tests refused */
+    bool saidNarrow, saidWide; /* their once lines */
     /* the source fog early's take gave (held), and whether it is the depth */
     RdFogSource src;
     bool srcRo;
@@ -149,11 +209,11 @@ static struct {
     int rWhy;
     bool saidHeld, saidHere;
     uint32_t metSeen;
-} s_ro = {.env = -2, .force = -1, .test = -1};
+} s_ro = {.env = -2, .force = -1, .test = -1, .wideForce = -1};
 
 /* the 10 s block's */
 static struct {
-    uint64_t held, here, met;
+    uint64_t held, here, met, narrow;
     uint64_t why[RD_FRO_WHY_COUNT];
 } s_blk;
 
@@ -165,9 +225,10 @@ int rd__fog_ro_env(void)
                    : strcmp(e, "1") == 0 || strcmp(e, "on") == 0  ? 1
                    : strcmp(e, "0") == 0 || strcmp(e, "off") == 0 ? 0
                    : strcmp(e, "sabotage") == 0                   ? 2
+                   : strcmp(e, "wide") == 0                       ? 3
                                                                   : -1;
         if (e != NULL && e[0] != '\0' && s_ro.env < 0) {
-            rd__log("fog in place: ICO_RD_FOG_RO=%s is none of 0, 1, sabotage: unset", e);
+            rd__log("fog in place: ICO_RD_FOG_RO=%s is none of 0, 1, sabotage, wide: unset", e);
         }
     }
     return s_ro.env;
@@ -202,15 +263,69 @@ int rd__fog_ro_test_state(const char **words)
     return s_ro.test;
 }
 
-void rd__fog_ro_scan_begin(uint32_t scene)
+void rd__fog_ro_wide_force(int v)
+{
+    s_ro.wideForce = v < 0 ? -1 : (v ? 1 : 0);
+}
+
+bool rd__fog_ro_wide_now(void)
+{
+    return s_ro.wideForce >= 0 ? s_ro.wideForce == 1 : rd__fog_ro_env() == 3;
+}
+
+void rd__fog_ro_scan_begin(uint32_t scene, const RdFrame *f)
 {
     rd__fog_ro_scan_reset(&s_ro.scan, scene);
+    rd__fog_ro_scan_reset(&s_ro.wide, scene);
+    rd__fog_ro_scan_reset(&s_ro.gsZw, scene);
+    s_ro.scan.dateStencil = g_rd.profile.dateStencil;
+    s_ro.gsZw.dateStencil = g_rd.profile.dateStencil;
+    s_ro.f = f;
     s_ro.scanReplay = g_rd.replayCounter;
+}
+
+/* the walk's verdict on a draw's depth write as drawn: the GS's ZWRITE, but
+ * a VU draw whose alpha test fails at every pixel by the As range the alpha
+ * plan plans it under (rd_replay_vu.c doVuDraw's, from the same frame, mesh
+ * and state) writes none.  A texture whose alpha the walk does not know yet
+ * gives the full range (rd__alpha_range_of_draw), so a Z write; one that
+ * changes after the walk is the guard's (rd__fog_ro_breaks judges by the
+ * draw's own range) */
+static bool walkZw(const RdCmd *c, const RdStateBlock *st)
+{
+    if (st->ds.zwrite != RD_ZWRITE_ON) {
+        return false;
+    }
+    const RdFrame *f = s_ro.f;
+    const bool mesh = c->type == RDC_MESH || c->type == RDC_SKINNED;
+    if (!f || !f->payload || (!mesh && c->type != RDC_GRID && c->type != RDC_PARTICLES) ||
+        c->u[2] < sizeof(RdVuPayload) + sizeof(RdVuBlock) ||
+        (uint64_t)c->u[1] + c->u[2] > f->payloadSize) {
+        return true;
+    }
+    RdVuPayload p;
+    memcpy(&p, f->payload + c->u[1], sizeof(p));
+    const RdMeshRec *m = mesh ? rd__mesh_rec(c->u[0]) : NULL;
+    if (mesh && !m) {
+        return true;
+    }
+    RdAlphaRange as;
+    rd__alpha_range_of_draw(
+        st,
+        &(RdAlphaSrc){
+            .kind = RD_ALPHA_SRC_VU, .prog = p.prog, .cmdType = c->type, .f = f, .c = c, .mesh = m},
+        &as);
+    return !rd__fog_ro_alpha_no_zw(st, as, g_rd.profile.alphaPlan);
 }
 
 void rd__fog_ro_scan_cmd(const RdCmd *c, const RdStateBlock *st, bool state, uint32_t ord, int list)
 {
-    rd__fog_ro_scan_step(&s_ro.scan, c, st, state, ord, list);
+    rd__fog_ro_scan_step(&s_ro.wide, c, st, state, ord, list);
+    rd__fog_ro_scan_step(&s_ro.gsZw, c, st, state, ord, list);
+    const bool live = !state && s_ro.scan.scene && s_ro.scan.fog && !s_ro.scan.closed &&
+                      s_ro.scan.why == RD_FRO_OK;
+    rd__fog_ro_scan_step_zw(&s_ro.scan, c, st, state, ord, list,
+                            live ? walkZw(c, st) : st->ds.zwrite == RD_ZWRITE_ON);
 }
 
 /* ------------------------------------------------------------ the walk */
@@ -259,7 +374,54 @@ static int whyNot(const RdTargetRec *d)
     if (s_ro.scanReplay != g_rd.replayCounter) {
         return RD_FRO_OTHER;
     }
-    return rd__fog_ro_scan_verdict(&s_ro.scan, g_rdStoreOrd);
+    return rd__fog_ro_scan_verdict(rd__fog_ro_wide_now() ? &s_ro.wide : &s_ro.scan, g_rdStoreOrd);
+}
+
+/* a read in place begun (ok) or refused (why) at the walk's command where
+ * the narrowed tests and today's disagree: counted (the rc bench's row
+ * pair counts it as the draw its row changes: RdPerfRecord rowReplaced),
+ * reported once each way */
+static void narrowNote(int why, int form)
+{
+    if (s_ro.scanReplay != g_rd.replayCounter) {
+        return;
+    }
+    const int n = rd__fog_ro_scan_verdict(&s_ro.scan, g_rdStoreOrd);
+    const int w = rd__fog_ro_scan_verdict(&s_ro.wide, g_rdStoreOrd);
+    if (n != RD_FRO_OK || w == RD_FRO_OK || (why != RD_FRO_OK && why != w)) {
+        return; /* the same verdict both ways, or refused by something else */
+    }
+    if (s_ro.inSelftest) {
+        return;
+    }
+    g_rdPerf.rowReplaced += s_ro.wideForce >= 0; /* the rc bench's row pair */
+    if (why == RD_FRO_OK) {
+        s_ro.rNarrow++;
+        __atomic_add_fetch(&s_blk.narrow, 1, __ATOMIC_RELAXED);
+        if (!s_ro.saidNarrow) {
+            s_ro.saidNarrow = true;
+            rd__log("fog in place: read in place (%s, command %u) where today's tests copy the "
+                    "depth: they refuse it for %s (command %u), the narrowed ones find "
+                    "no write there (%s; by the narrowed DATE alone: %s; reported once)",
+                    form == RD_FRO_HERE ? "here" : "held", (unsigned)g_rdStoreOrd, kWhy[w],
+                    (unsigned)(w == RD_FRO_STENCIL && s_ro.wide.lastStencil &&
+                                       g_rdStoreOrd < s_ro.wide.lastStencil
+                                   ? s_ro.wide.lastStencil - 1u
+                                   : s_ro.wide.whyOrd),
+                    w == RD_FRO_STENCIL ? "DATE takes the R8 snapshot or the uber read on this "
+                                          "device: no stencil bit written"
+                                        : "the draw's alpha test fails at every pixel by its As "
+                                          "range and its AFAIL writes no depth: drawn without "
+                                          "the Z write",
+                    kWhy[rd__fog_ro_scan_verdict(&s_ro.gsZw, g_rdStoreOrd)]);
+        }
+    } else if (!s_ro.saidWide) {
+        s_ro.saidWide = true;
+        rd__log("fog in place: the depth copied by today's tests (%s, command %u; "
+                "ICO_RD_FOG_RO=wide or the rc bench's row) where the narrowed ones read it in "
+                "place; reported once",
+                kWhy[w], (unsigned)g_rdStoreOrd);
+    }
 }
 
 void rd__fog_early_take(struct Replay *r, RdTargetRec *d, uint32_t did, RhiLoadOp depthLoad,
@@ -274,6 +436,7 @@ void rd__fog_early_take(struct Replay *r, RdTargetRec *d, uint32_t did, RhiLoadO
     if (why == RD_FRO_OK && stencilLoad == RHI_LOAD_CLEAR) {
         why = RD_FRO_OPS;
     }
+    narrowNote(why, RD_FRO_HELD);
     if (why == RD_FRO_OK) {
         /* the pass about to begin read-only (rd__fog_ro_pass), the fog's
          * source SCENE's depth itself, in RHI_STATE_DEPTH_READ from the
@@ -353,6 +516,7 @@ bool rd__fog_ro_here(const RdTargetRec *tz, const RdTargetRec *tc, uint32_t zid)
         return false;
     }
     const int why = whyNot(tz);
+    narrowNote(why, RD_FRO_HERE);
     if (why != RD_FRO_OK) {
         if (why != RD_FRO_CAP && why != RD_FRO_OFF) {
             counted(0, why);
@@ -429,8 +593,16 @@ bool rd__fog_ro_breaks(const struct Replay *r, const struct DrawSetup *ds)
         g_rdStoreOrd == s_ro.scan.fogOrd) {
         return false; /* the fog itself: its keys test ALWAYS, write nothing (rd_fog_early.c) */
     }
-    const bool writes = (ds->tdId && r->st.ds.zwrite == RD_ZWRITE_ON) || ds->dateStencil ||
-                        ds->shadowTile || ds->snapTile || r->st.aa1;
+    /* the Z write as drawn (narrowed): a VU draw's As range given for this
+     * command (rd__fog_ro_draw_range) under which the alpha plan drops the
+     * passing pixels' pass; rd__fog_ro_pass_check checks the passes */
+    const bool asHere = !rd__fog_ro_wide_now() && s_ro.drawAsReplay == g_rd.replayCounter &&
+                        s_ro.drawAsOrd == g_rdStoreOrd;
+    const bool zw =
+        r->st.ds.zwrite == RD_ZWRITE_ON &&
+        !(asHere && rd__fog_ro_alpha_no_zw(&r->st, s_ro.drawAs, g_rd.profile.alphaPlan != 0));
+    const bool writes =
+        (ds->tdId && zw) || ds->dateStencil || ds->shadowTile || ds->snapTile || r->st.aa1;
     if (!writes) {
         return false;
     }
@@ -445,6 +617,32 @@ bool rd__fog_ro_breaks(const struct Replay *r, const struct DrawSetup *ds)
                 (unsigned)g_rdStoreOrd, rd__replay_list(), s_ro.metSeen);
     }
     return true;
+}
+
+void rd__fog_ro_draw_range(RdAlphaRange as)
+{
+    s_ro.drawAs = as;
+    s_ro.drawAsOrd = g_rdStoreOrd;
+    s_ro.drawAsReplay = g_rd.replayCounter;
+}
+
+void rd__fog_ro_pass_check(const struct Replay *r, const RdDrawPass *dp, int np)
+{
+    if (r != s_ro.r || !roOpen() || r->passDepth == 0u) {
+        return;
+    }
+    for (int i = 0; i < np; i++) {
+        if (dp[i].key.depthFmt != RHI_FMT_UNKNOWN && dp[i].key.gs.zwrite == RD_ZWRITE_ON) {
+            s_ro.zwMet++;
+            if (s_ro.zwMet <= 4u || s_ro.zwMet % 100u == 0u) {
+                rd__log("fog in place: error: a pass with the Z write planned inside the "
+                        "read-only pass at command %u (list %d; %u so far): the narrowed "
+                        "tests' Z write rule missed a path",
+                        (unsigned)g_rdStoreOrd, rd__replay_list(), s_ro.zwMet);
+            }
+            return;
+        }
+    }
 }
 
 /* ------------------------------------------------------------ the lines */

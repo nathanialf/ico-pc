@@ -216,6 +216,90 @@ int main(void)
         CHECK(v.s.lastStencil == 0u && rd__fog_ro_scan_verdict(&v.s, 0) == RD_FRO_OK);
     }
     {
+        /* the narrowed DATE (the boat's stage 42: the shadow composites'
+         * DATE after the pass's begin, before the fog): where the profile's
+         * DATE path is the R8 snapshot or the uber read (dateStencil off)
+         * DATE writes no stencil, before the fog or after it; PRIM.AA1
+         * still does; with dateStencil on (the reset's) it refuses */
+        Walk w;
+        walkBegin(&w);
+        w.s.dateStencil = false;
+        draw(&w, 0); /* 0 */
+        w.st.ds.zwrite = RD_ZWRITE_OFF;
+        draw(&w, 3); /* 1: the pass begins */
+        w.st.ds.test.date = 1;
+        cmd(&w, 3, RDC_SCREEN, 0, 0); /* 2: a composite, DATE */
+        w.st.ds.test.date = 0;
+        fog(&w, 4); /* 3 */
+        w.st.ds.test.date = 1;
+        draw(&w, 5); /* 4: DATE after the fog */
+        CHECK(w.s.lastStencil == 0u && rd__fog_ro_scan_verdict(&w.s, 1) == RD_FRO_OK);
+        w.st.aa1 = 1;
+        draw(&w, 5); /* 5: PRIM.AA1 */
+        CHECK(rd__fog_ro_scan_verdict(&w.s, 1) == RD_FRO_STENCIL && w.s.whyOrd == 5u);
+        Walk v;
+        walkBegin(&v);
+        draw(&v, 0);
+        v.st.ds.zwrite = RD_ZWRITE_OFF;
+        draw(&v, 3);
+        v.st.ds.test.date = 1;
+        cmd(&v, 3, RDC_SCREEN, 0, 0);
+        v.st.ds.test.date = 0;
+        fog(&v, 4);
+        CHECK(v.s.lastStencil == 3u && rd__fog_ro_scan_verdict(&v.s, 1) == RD_FRO_STENCIL);
+    }
+    {
+        /* the narrowed Z write (the boat's list 5: ZWRITE on, ATE GREATER
+         * aref 96 or 128 with AFAIL FB_ONLY, every As at or under aref):
+         * the alpha plan drops the passing pixels' pass, so no depth write;
+         * the scan takes the drawn verdict */
+        RdStateBlock st;
+        memset(&st, 0, sizeof(st));
+        st.color = SCENE;
+        st.depth = SCENE;
+        st.ds.zwrite = RD_ZWRITE_ON;
+        st.ds.test.ate = 1;
+        st.ds.test.atst = RD_ATST_GREATER;
+        st.ds.test.aref = 96;
+        st.ds.test.afail = RD_AFAIL_FB_ONLY;
+        const RdAlphaRange under = {0, 96}, over = {0, 97};
+        CHECK(rd__fog_ro_alpha_no_zw(&st, under, true));
+        CHECK(!rd__fog_ro_alpha_no_zw(&st, over, true));
+        CHECK(!rd__fog_ro_alpha_no_zw(&st, under, false)); /* no alpha plan: two passes */
+        st.ds.test.afail = RD_AFAIL_RGB_ONLY;
+        CHECK(rd__fog_ro_alpha_no_zw(&st, under, true));
+        st.ds.test.afail = RD_AFAIL_KEEP;
+        CHECK(rd__fog_ro_alpha_no_zw(&st, under, true));
+        st.ds.test.afail = RD_AFAIL_ZB_ONLY; /* the failing pixels write Z */
+        CHECK(!rd__fog_ro_alpha_no_zw(&st, under, true));
+        st.ds.test.afail = RD_AFAIL_FB_ONLY;
+        st.ds.test.date = 1; /* the plan leaves DATE draws alone */
+        CHECK(!rd__fog_ro_alpha_no_zw(&st, under, true));
+        st.ds.test.date = 0;
+        st.aa1 = 1;
+        CHECK(!rd__fog_ro_alpha_no_zw(&st, under, true));
+        st.aa1 = 0;
+        st.ds.test.ate = 0; /* no alpha test: every pixel writes Z */
+        CHECK(!rd__fog_ro_alpha_no_zw(&st, under, true));
+        st.ds.test.ate = 1;
+        st.ds.test.atst = RD_ATST_LESS; /* LESS 96 over 96..200: fails everywhere */
+        CHECK(rd__fog_ro_alpha_no_zw(&st, (RdAlphaRange){96, 200}, true));
+        CHECK(!rd__fog_ro_alpha_no_zw(&st, (RdAlphaRange){95, 200}, true));
+        st.ds.zwrite = RD_ZWRITE_OFF;
+        CHECK(rd__fog_ro_alpha_no_zw(&st, over, false));
+        /* the scan: a GS Z write drawn without it passes, with it refuses */
+        Walk w;
+        head(&w);
+        w.st.ds.zwrite = RD_ZWRITE_ON;
+        RdCmd c;
+        memset(&c, 0, sizeof(c));
+        c.type = RDC_MESH;
+        rd__fog_ro_scan_step_zw(&w.s, &c, &w.st, false, 4, 5, false);
+        CHECK(rd__fog_ro_scan_verdict(&w.s, 2) == RD_FRO_OK);
+        rd__fog_ro_scan_step_zw(&w.s, &c, &w.st, false, 5, 5, true);
+        CHECK(rd__fog_ro_scan_verdict(&w.s, 2) == RD_FRO_DEPTH && w.s.whyOrd == 5u);
+    }
+    {
         /* no fog, no plan; a second fog is one more draw */
         Walk w;
         walkBegin(&w);
