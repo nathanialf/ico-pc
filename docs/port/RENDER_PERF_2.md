@@ -2630,3 +2630,12 @@ glow clean-up skip: N sprites not drawn in P pictures, K pictures drew their cle
 
 Tests: `rd_glow_cells_ab` and `rd_glow_cells_sabotage`
 ([TESTING_PROGRAMS_RENDER.md](TESTING_PROGRAMS_RENDER.md)).
+
+Measured on lavapipe (the lamps' worst frame at the Pixel 4 XL's matched setting, the phone's
+3040 x 1440 with Full height and Full pixel): both self-tests passed (the cells': the same bytes over
+1,088,640 texels, 1,026,696 inside pixels in collapsed cells and 54,464 in live ones, two inside
+entries; the clean-up's: RGB the same over 2,177,280 texels, whole and over the cells); the paste's
+inside was drawn over 4,608 cells and the clean-up's two sprites were not drawn; the presented
+picture is the same bytes with each cut alone, with both, and with neither; with both words
+`sabotage` both self-tests refused and the picture is the same. No phone time yet: the rc bench rows
+price them.

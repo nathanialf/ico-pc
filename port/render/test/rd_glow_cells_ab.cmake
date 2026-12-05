@@ -5,7 +5,8 @@
 # For every fixture the list names (port/render/test/fixtures/lists/
 # glow_cells.txt; a line's word nocull replays that fixture with
 # ICO_RD_CULL=off in every arm), rd_replay_tool --stats at the PowerVR
-# phone's Resolution Auto (Enhanced 2364x1080, Full height), four arms:
+# phone's Resolution Auto (Enhanced 2364x1080, Full height) with the start-up checks
+# (--game-selftests: the two units' self-tests are among them), four arms:
 #   a  both 0;  c  cells 1;  k  clean-up 1;  b  both 1
 # c, k and b: each self-test asked passed ("glow cells: on (self-test
 # passed", "glow clean-up skip: on (self-test passed"), the picture the same
@@ -26,7 +27,7 @@ include("${FIXTURE_HELPERS}")
 file(REMOVE_RECURSE "${OUT}")
 file(MAKE_DIRECTORY "${OUT}")
 rd_fixture_list("${LIST}" names)
-set(args --enhanced --resolution 2364x1080 --full-height --present 2364x1080)
+set(args --enhanced --resolution 2364x1080 --full-height --present 2364x1080 --game-selftests)
 set(env_a ICO_RD_GLOW_CELLS=0 ICO_RD_GLOW_CLEANUP_SKIP=0)
 set(env_c ICO_RD_GLOW_CELLS=1 ICO_RD_GLOW_CLEANUP_SKIP=0)
 set(env_k ICO_RD_GLOW_CELLS=0 ICO_RD_GLOW_CLEANUP_SKIP=1)
