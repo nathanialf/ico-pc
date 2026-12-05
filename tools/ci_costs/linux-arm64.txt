@@ -1065,6 +1065,8 @@ rd_sprite_straight_ab 1755.63
 rd_sprite_straight_sabotage 625.28  # estimate: 369.44 x 1.69, the growth of this suite's rd_replay_tool tests measured in CI run 46977865974 (2026-12-02, baf676dc3) (not reached there)
 rd_ssaa_shadow 16.43
 rd_ssaa_shadow_4096 9.94
+rd_sstr_own_run_ab 515.86  # estimate: rd_reduce_hw_sabotage x 1.1 (the same 7 fixtures, 14 replays at 3040x1440 against 14 at 2364x1080; not run here)
+rd_sstr_own_run_sabotage 515.86  # estimate: rd_reduce_hw_sabotage x 1.1 (the same 7 fixtures, 14 replays at 3040x1440 against 14 at 2364x1080; not run here)
 rd_start_checks 0.01
 rd_start_checks_order 154.02  # estimate: 91.00 x 1.69, the growth of this suite's rd_replay_tool tests measured in CI run 46977865974 (2026-12-02, baf676dc3) (not reached there)
 rd_state 0.06

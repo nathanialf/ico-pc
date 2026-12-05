@@ -26,6 +26,7 @@
 #include "rd_nodiscard.h"      /* RD_NODUAL_ON */
 #include "rd_onepass.h"        /* RD_NODUAL_ONEPASS */
 #include "rd_onepass_screen.h" /* rd__ops_lean_pipe */
+#include "rd_reduce_hw.h"      /* rd__reduce_hw_window: the reduction's own run */
 #include "rd_replay.h"
 #include "rd_soft_fold.h" /* rd__soft_fold_key: the reference's key */
 #include "rd_soft_hw.h"   /* rd__soft_hw_run_holds: a run's commands */
@@ -182,7 +183,13 @@ static struct {
     } q[SS_PEND];
 
     unsigned nextQ, nQ;
-} s_ss = {.env = -1};
+
+    /* the reduction's own run (rd__sstr_own_holds) */
+    int ownEnv;                         /* rd__sstr_own_env, read at init */
+    uint64_t ownTaken[RD_SSTR_G_COUNT]; /* by a group's entry through it */
+    uint64_t ownKept;                   /* kept on the lean entry by the bench's off row */
+    bool ownSaid;
+} s_ss = {.env = -1, .ownEnv = -1};
 
 static struct {
     uint64_t taken[RD_SSTR_G_COUNT], seen[RD_SSTR_G_COUNT], noCase;
@@ -191,6 +198,7 @@ static struct {
 
 /* the bench's, kept apart (init clears s_ss) */
 static int s_force[RD_SSTR_G_COUNT] = {-1, -1, -1, -1, -1, -1, -1};
+static int s_ownForce = -1;
 
 int rd__sstr_env(const char *env)
 {
@@ -203,6 +211,45 @@ int rd__sstr_env(const char *env)
         return 2;
     }
     return e[0] == '0' ? 0 : 1;
+}
+
+bool rd__sstr_own_holds(uint32_t ord, uint32_t owner, uint32_t cur, bool window)
+{
+    return window && owner != 0u && owner == cur + 1u && ord == cur;
+}
+
+int rd__sstr_own_env(const char *env)
+{
+    const char *e = env ? env : getenv("ICO_RD_SSTR_OWN_RUN"); /* the tests only: no config key */
+    if (!e || !e[0]) {
+        return -1;
+    }
+    if (strcmp(e, "sabotage") == 0) {
+        return 2;
+    }
+    return e[0] == '0' ? 0 : 1;
+}
+
+bool rd__sstr_own_on(void)
+{
+    if (s_ownForce >= 0) {
+        return s_ownForce == 1;
+    }
+    return s_ss.ownEnv != 0;
+}
+
+void rd__sstr_own_force(int v)
+{
+    s_ownForce = v < 0 ? -1 : (v ? 1 : 0);
+}
+
+void rd__sstr_own_counts(uint64_t *taken, uint64_t *keptByRow)
+{
+    *taken = 0;
+    for (int g = 0; g < RD_SSTR_G_COUNT; g++) {
+        *taken += s_ss.ownTaken[g];
+    }
+    *keptByRow = s_ss.ownKept;
 }
 
 static bool wantedGroup(int g)
@@ -487,9 +534,16 @@ RhiPipeline rd__sstr_turn(RhiPipeline p, const RdPipeKeyInt *k, int turn)
     int c = -2;
     bool mixed = false;
     uint32_t hits = 0;
+    /* the reduction's sprite, flushed by the command that recorded it: its
+       own note (ord == cur) is the bind's (rd__sstr_own_holds); matched while
+       on, and while the bench's off row is set (to count what it keeps) */
+    const bool own =
+        turn == 2 && (rd__sstr_own_on() || s_ownForce == 0) &&
+        rd__sstr_own_holds(g_rdStoreOrd, g_rdDrawOwner, g_rdStoreOrd, rd__reduce_hw_window());
     for (unsigned i = 0; i < SS_PEND; i++) {
         if (s_ss.q[i].live && s_ss.q[i].replay == g_rd.replayCounter &&
-            rd__soft_hw_run_holds(s_ss.q[i].ord, g_rdDrawOwner, g_rdStoreOrd) &&
+            (own ? s_ss.q[i].ord == g_rdStoreOrd
+                 : rd__soft_hw_run_holds(s_ss.q[i].ord, g_rdDrawOwner, g_rdStoreOrd)) &&
             memcmp(&s_ss.q[i].key, k, sizeof(*k)) == 0) {
             s_ss.q[i].live = false;
             s_ss.nQ--;
@@ -502,6 +556,18 @@ RhiPipeline rd__sstr_turn(RhiPipeline p, const RdPipeKeyInt *k, int turn)
         }
     }
     if (!hits) {
+        return p;
+    }
+    if (own && !rd__sstr_own_on()) {
+        /* the bench's off row: the bind stays as it was before the own run
+           (nothing seen, kept or said); counted where the entry would have
+           drawn it */
+        const bool nd0 = (k->gs.nodual & (uint32_t)RD_NODUAL_ON) != 0u;
+        if (c >= 0 && !mixed && turnTakes(turn, c) && wantedGroup(kEntry[c].group) &&
+            rd__sstr_built(c, nd0) && moduleOf(c, nd0).id && s_ss.test[kEntry[c].test] == 1) {
+            s_ss.ownKept += hits;
+            g_rdPerf.rowReplaced += hits;
+        }
         return p;
     }
     if (c < 0 || !turnTakes(turn, c)) {
@@ -529,7 +595,9 @@ RhiPipeline rd__sstr_turn(RhiPipeline p, const RdPipeKeyInt *k, int turn)
     RhiPipeline tp = {0};
     RdPipeKeyInt t = *k;
     if (why == RD_SSTR_WHY_NONE) {
-        t.fs = (uint8_t)rd__sstr_fs(c);
+        /* ICO_RD_SSTR_OWN_RUN=sabotage: the own run's draw by the untextured
+           entry, which the tests' bytes must catch */
+        t.fs = (uint8_t)rd__sstr_fs(own && s_ss.ownEnv == 2 ? RD_SSTR_FLAT : c);
         if (c == RD_SSTR_DATE_GT) {
             rd__snap_tile_comp_turn(&t); /* over the live tiles: its early twin (rd_snap_tile.c) */
         }
@@ -541,6 +609,20 @@ RhiPipeline rd__sstr_turn(RhiPipeline p, const RdPipeKeyInt *k, int turn)
         return p;
     }
     taken(g, c, hits);
+    if (own) {
+        s_ss.ownTaken[g] += hits;
+        if (s_ownForce == 1) {
+            g_rdPerf.rowReplaced += hits; /* the bench's on row turned it */
+        }
+        if (!s_ss.ownSaid) {
+            s_ss.ownSaid = true;
+            rd__log("sprite straight: the reduction's sprite, its run flushed by its own command, "
+                    "drawn by %s%s in place of its lean entry, frame %u (its own run; reported "
+                    "once)",
+                    kEntry[s_ss.ownEnv == 2 ? RD_SSTR_FLAT : c].name, nd ? "_nodual" : "",
+                    g_rd.replayCounter);
+        }
+    }
     return tp;
 }
 
@@ -722,6 +804,7 @@ void rd__sstr_init(void)
     memset(&s_ss, 0, sizeof(s_ss));
     memset(&s_blk, 0, sizeof(s_blk));
     s_ss.env = rd__sstr_env(NULL);
+    s_ss.ownEnv = rd__sstr_own_env(NULL);
     const char *row = getenv("ICO_LOSS_ROW");
     s_ss.lost = row != NULL ? strtol(row, NULL, 10) : 0;
     s_ss.lost = s_ss.lost > 0 ? s_ss.lost : 0;
@@ -756,11 +839,18 @@ void rd__sstr_text(int g, char *out, size_t size)
 {
     const int k = g >= 0 && g < RD_SSTR_G_COUNT ? g : 0;
     const int t = rd__sstr_group_test(k);
-    snprintf(out, size, "sprite straight %s %s (self-test %s): %llu of %llu turned%s%s", kTag[k],
+    /* the reduction's groups add their draws through its own run */
+    char own[96] = "";
+    if (k == RD_SSTR_G_TEX || k == RD_SSTR_G_TEX_FADES) {
+        snprintf(own, sizeof(own), "; the reduction's own run %s: %llu turned",
+                 rd__sstr_own_on() ? (s_ss.ownEnv == 2 ? "sabotage" : "on") : "off",
+                 (unsigned long long)s_ss.ownTaken[k]);
+    }
+    snprintf(out, size, "sprite straight %s %s (self-test %s): %llu of %llu turned%s%s%s", kTag[k],
              rd__sstr_group_on(k) ? "on" : "off", s_ss.words[t][0] ? s_ss.words[t] : "not run",
              (unsigned long long)s_ss.taken[k], (unsigned long long)s_ss.seen[k],
              s_ss.taken[k] < s_ss.seen[k] ? "; last kept: " : "",
-             s_ss.taken[k] < s_ss.seen[k] ? kWhy[s_ss.lastWhy[k]] : "");
+             s_ss.taken[k] < s_ss.seen[k] ? kWhy[s_ss.lastWhy[k]] : "", own);
 }
 
 void rd__sstr_line(void)

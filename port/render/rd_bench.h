@@ -384,6 +384,11 @@ enum {
        way; exact.  RD_BENCH_S_SSTR0 + group (RD_SSTR_G_*) */
     RD_BENCH_S_SSTR0,
     RD_BENCH_S_SSTR_LAST = RD_BENCH_S_SSTR0 + 6,
+    /* the reduction's sprite, its run flushed by its own command, by the
+       straight-line entry of its case through its own run
+       (rd_sprite_straight.c rd__sstr_own_force), the other way; exact; the
+       draws it changes counted (RdPerfRecord rowReplaced) */
+    RD_BENCH_S_SSTR_OWN,
     /* the glow's paste, its mask and the constant fold by straight-line
        entries over their inside (rd_glow_straight.c rd__glow_straight_force),
        each the other way; exact */

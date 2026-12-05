@@ -50,6 +50,7 @@
 #include "rd_onepass.h"    /* RD_NODUAL_ONEPASS */
 #include "rd_list_draws.h" /* RD_LIST_DRAWS_FS */
 #include "rd_replay.h"
+#include "rd_soft_hw.h" /* rd__soft_hw_run_holds */
 #include "rd_sprite_straight.h"
 #include "shader_consts.h"
 
@@ -498,6 +499,27 @@ static void t8Fades(void)
     CHECK(rd__sstr_keys(keys, 2u, 1u) == 1u, "its key added while off");
 }
 
+/* the reduction's own run (rd__sstr_own_holds): its run flushed by its own
+ * command inside the reduction's window takes its own note; a run flushed by
+ * the next command's doScreen never takes that command's note (`ord < cur`
+ * kept for it), nor does a run outside the window */
+static void t9OwnRun(void)
+{
+    CHECK(rd__sstr_own_env("") == -1 && rd__sstr_own_env("0") == 0 && rd__sstr_own_env("1") == 1 &&
+              rd__sstr_own_env("sabotage") == 2,
+          "ICO_RD_SSTR_OWN_RUN words");
+    /* opened and flushed by command 7: owner 8, cur 7 */
+    CHECK(rd__sstr_own_holds(7u, 8u, 7u, true), "its own note in the window");
+    CHECK(!rd__sstr_own_holds(7u, 8u, 7u, false), "outside the reduction's window");
+    CHECK(!rd__sstr_own_holds(6u, 8u, 7u, true), "an older command's note");
+    /* opened by 5, flushed while 7 is replayed: 7's note is the next run's */
+    CHECK(!rd__sstr_own_holds(7u, 6u, 7u, true), "the next run's note taken");
+    CHECK(!rd__soft_hw_run_holds(7u, 6u, 7u), "run holds: the next run's note");
+    CHECK(rd__soft_hw_run_holds(5u, 6u, 7u), "run holds: the run's opener");
+    CHECK(!rd__soft_hw_run_holds(7u, 8u, 7u), "run holds: its own command (the own run's case)");
+    CHECK(!rd__sstr_own_holds(7u, 0u, 7u, true), "outside a screen run's draw");
+}
+
 int main(void)
 {
     t1Env();
@@ -508,6 +530,7 @@ int main(void)
     t6Slots();
     t7Text();
     t8Fades();
+    t9OwnRun();
     if (failures) {
         printf("rd_sprite_straight_test: %d failures\n", failures);
         return 1;

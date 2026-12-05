@@ -213,6 +213,30 @@ RhiPipeline rd__sstr_fold_pipe(const struct IcoDrawCB *cb, const RdPipeKeyInt *k
 RhiPipeline rd__sstr_blit_pipe(const struct IcoDrawCB *cb, bool tone, const RdPipeKeyInt *k,
                                RhiPipeline pipe, RdPipeKeyInt *outKey);
 
+/* The reduction's own run.  rd_replay.c doBlurSpriteDraw records the
+ * reduction's sprite and flushes its run in the same command, so at its bind
+ * the run's opener is the command being replayed (owner == cur + 1).
+ * rd__soft_hw_run_holds keeps `ord < cur` because a run flushed by the NEXT
+ * command's doScreen is bound after that command's DrawCB was noted (its
+ * note's ord is cur and belongs to the next run); for the run opened by the
+ * command being replayed no later run's note exists yet, so its own note
+ * (ord == cur) is the bind's.  Taken only inside the reduction's window
+ * (rd_reduce_hw.c rd__reduce_hw_begin/_end: the reduction's sprite alone in
+ * its run), pure: */
+bool rd__sstr_own_holds(uint32_t ord, uint32_t owner, uint32_t cur, bool window);
+/* ICO_RD_SSTR_OWN_RUN (the tests only): -1 unset (on), 0 off, 1 on, 2
+ * sabotage (the own run's draw by sprite_straight_flat_ps: the test must see
+ * other bytes); env NULL reads the environment */
+int rd__sstr_own_env(const char *env);
+/* in force: the bench's force, else the environment's, else on */
+bool rd__sstr_own_on(void);
+/* the bench's row: 0 off, 1 on, -1 the environment's again; while it is
+ * set, each draw it changes adds g_rdPerf.rowReplaced */
+void rd__sstr_own_force(int v);
+/* the reduction's draws by a straight-line entry through its own run, and
+ * those the bench's off row kept on their lean entry */
+void rd__sstr_own_counts(uint64_t *taken, uint64_t *keptByRow);
+
 /* the twins of the start-up set's lean, fold and present keys, where on */
 uint32_t rd__sstr_keys(RdPipeKeyInt *out, uint32_t max, uint32_t n);
 

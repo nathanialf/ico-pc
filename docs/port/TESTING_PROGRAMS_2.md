@@ -1043,3 +1043,16 @@ page's do ([Reading the entries](TESTING_PROGRAMS.md#reading-the-entries)).
   `rd_lamps_ab`: colour loaded the same both ways (the fold's WORK0 passes begin after a swap,
   whose pass loads nothing). `rd_aa0_pairs_ab`, `rd_aa0_quads_ab`: the gate on AA0 from
   `--pass-dump` (the decimation's claim), the presented picture's difference printed.
+- `rd_sstr_own_run_ab.cmake` (`rd_sstr_own_run_ab`, `rd_sstr_own_run_sabotage`;
+  `rd_sprite_straight.cmake`): the reduction's sprite, its run flushed by its own command, by the
+  straight-line entry of its case through its own run against its lean entry, over the fixtures of
+  `lists/reduce_hw.txt` at the Pixel 4 XL's Enhanced window (3040x1440, full height,
+  `ICO_VK_FAKE_LIMITS=moltenvk`, `ICO_RD_SOFT_FOLD=0`), both arms `ICO_RD_REDUCE_HW=1
+  ICO_RD_SPRITE_STRAIGHT=1`, arm 0 `ICO_RD_SSTR_OWN_RUN=0`, arm 1 `=1` (`=sabotage`),
+  `rd_replay_tool --pass-dump --stats`. Asserts: the same draws and passes; arm 0's own run off
+  with none turned (the `--stats` clause on the `reduce` and `reducefades` lines); every target
+  byte for byte, at least one draw turned over the list and the once line naming the entry; the
+  sabotage (the own run's draw by `sprite_straight_flat_ps`) a target differing on each fixture
+  where one turned, on at least one. No device: SKIP. `rd_sprite_straight_test`'s `t9OwnRun`
+  holds the match itself: the run's own note in the window, never the next run's note, never
+  outside the window ([RENDER_PERF_2.md](RENDER_PERF_2.md#straight-line-entries)).

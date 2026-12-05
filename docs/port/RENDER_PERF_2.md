@@ -1588,6 +1588,34 @@ straight-line entry sprite_straight_tex_fades_ps (not sprite_reduce_ps)" where i
 where the frame has a reduction, the fades fold is on and the softening is not in the reduction.
 The host A/B (`rd_sprite_straight_ab`) holds `fx-vu-3086` for it at Enhanced 2x.
 
+**The reduction's own run.** A straight-line entry turns a lean entry's bind where a note of the
+draw's case matches it (`rd__sstr_turn`), and the match is `rd__soft_hw_run_holds`: the note's
+command from the run's opener up to, not including, the command being replayed (`ord < cur`). The
+`<` is needed: `doScreen` fills the next run's DrawCB (its note at `cur`) before it flushes the run
+before it, so at that flush the note at `cur` is the next run's. The reduction above 1x never met
+the test: `doBlurSpriteDraw` (`rd_replay.c`) records the reduction's sprite and flushes its run in
+the same command, so its own note is at `cur` and the reduction stayed on `sprite_reduce_ps` (or
+`sprite_comp_ps`) in play, while the straight-line entries drew only runs flushed by a later
+command. `rd__sstr_own_holds` adds the one case where a note at `cur` is the bind's own: the run's
+opener is the command being replayed (the owner `cur + 1`), inside the reduction's window
+(`rd_reduce_hw.c` `rd__reduce_hw_begin` / `_end`: the run before is flushed first, the reduction's
+sprite is alone in its run, and no later run's note exists yet). Every other draw keeps `ord <
+cur`. The entry's own conditions are unchanged (its case `TEX` or `TEX_FADES`, its group on, its
+self-test passed, its pipeline made); the bind it turns is the reduction's own entry's (turn 2), so
+`ICO_RD_REDUCE_HW=0` leaves it on `sprite_ps` as before. The same bytes (the entries are held to the
+lean entry by their self-tests). On in every build; `ICO_RD_SSTR_OWN_RUN=0|1|sabotage` is the tests'
+switch (sabotage: the own run's draw by `sprite_straight_flat_ps`, so the bytes must differ).
+Lines: once, `rd: sprite straight: the reduction's sprite, its run flushed by its own command, drawn
+by sprite_straight_tex_fades_ps in place of its lean entry, frame F (its own run; reported once)`;
+`--stats` adds to the `reduce` and `reducefades` lines `; the reduction's own run on: N turned`
+(those draws are in the group's turned and seen counts too). The rc bench's row (effects, exact,
+the draws it changes counted as replaced): "the reduction's sprite by its lean entry (its own run
+not turned to its straight-line entry)" where it is on, "the reduction's sprite by its straight-line
+entry through its own run (not its lean entry)" where it is off; offered where the frame has a
+reduction, the reduction's own entry is on and the sprite or the fades self-test passed. Host A/B:
+`rd_sstr_own_run_ab` and `rd_sstr_own_run_sabotage` (`lists/reduce_hw.txt` at the Pixel 4 XL's
+setting).
+
 **Left as it is, and why.**
 - The cases the fixtures do not hold (DECAL, FBA, nearest, an alpha test on the levels): the lean
   entries draw them as before.

@@ -590,6 +590,9 @@ static void switchesRestore(void)
             rd__sstr_force(g, -1); /* rd_sprite_straight.c */
         }
     }
+    if (s_sw.set[RD_BENCH_S_SSTR_OWN]) {
+        rd__sstr_own_force(-1); /* rd_sprite_straight.c, the reduction's own run */
+    }
     for (int e = 0; e < RD_GLS_COUNT; e++) {
         if (s_sw.set[RD_BENCH_S_GLS_PASTE + e]) {
             rd__glow_straight_force(e, -1); /* rd_glow_straight.c */
@@ -1060,6 +1063,9 @@ static void switchSetHere(int sw)
     case RD_BENCH_S_SSTR0 + 5:
     case RD_BENCH_S_SSTR_LAST:
         rd__sstr_force(sw - RD_BENCH_S_SSTR0, rd__sstr_group_on(sw - RD_BENCH_S_SSTR0) ? 0 : 1);
+        break;
+    case RD_BENCH_S_SSTR_OWN:
+        rd__sstr_own_force(rd__sstr_own_on() ? 0 : 1);
         break;
     case RD_BENCH_S_AA0_ROWS:
         rd__aa0_rows_force(rd__aa0_rows_on() ? 0 : 1);
@@ -2914,6 +2920,20 @@ int rd_bench_candidates(const RdBenchFrame *b, RdBenchVariant *out, int max)
                      1);
             }
         }
+        /* the reduction's sprite through its own run (its run flushed by its
+           own command): where its own entry draws it and a straight-line
+           entry of its case passed its self-test; exact, its draws counted */
+        if (HAS(RD_BENCH_C_REDUCTION) && rd__reduce_hw_on() &&
+            (rd__sstr_test_state(RD_SSTR_T_SPRITE, NULL) == 1 ||
+             rd__sstr_test_state(RD_SSTR_T_FADES, NULL) == 1)) {
+            cand(out, max, &n,
+                 rd__sstr_own_on()
+                     ? ("the reduction's sprite by its lean entry (its own run not turned to its "
+                        "straight-line entry)")
+                     : ("the reduction's sprite by its straight-line entry through its own run "
+                        "(not its lean entry)"),
+                 RD_BENCH_S_SSTR_OWN, 1);
+        }
     }
     /* the softening's SCENE into AA0 above 1x by its own entry the other
      * way, where its self-test passed: exact (rd_a1x_hw.c) */
@@ -3646,7 +3666,8 @@ void rd_bench_variant_marks(RdBenchVariant *v)
     v->replaces =
         (uint8_t)((v->sw >= RD_BENCH_S_RDR0 && v->sw <= RD_BENCH_S_RDR_LAST) ||
                   v->sw == RD_BENCH_S_SHADOW_CELLS_ON || v->sw == RD_BENCH_S_SHADOW_CELLS_WHOLE ||
-                  v->sw == RD_BENCH_S_SHADOW_CELLS_16X8); /* rd_shadow_cells.c */
+                  v->sw == RD_BENCH_S_SHADOW_CELLS_16X8 || /* rd_shadow_cells.c */
+                  v->sw == RD_BENCH_S_SSTR_OWN);           /* rd_sprite_straight.c */
     v->pin = (uint8_t)(v->sw != RD_BENCH_S_FAKE && rd_bench_pins(v->classes, v->lists));
     if (v->sw >= RD_BENCH_S_FL0 && v->sw <= RD_BENCH_S_FL_LAST) {
         v->pin = (uint8_t)rd__floor_pinned(v->sw - RD_BENCH_S_FL0);

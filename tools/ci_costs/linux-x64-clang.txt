@@ -1058,6 +1058,8 @@ rd_sprite_straight_ab 743.63  # estimate: rd_fx_straight_ab x 1.0 (4 fixtures ag
 rd_sprite_straight_sabotage 541.26  # estimate: rd_fx_straight_sabotage x 0.8 (4 fixtures against 5, two settings; not run here)
 rd_ssaa_shadow 16.99
 rd_ssaa_shadow_4096 10.05
+rd_sstr_own_run_ab 446.53  # estimate: rd_reduce_hw_sabotage x 1.1 (the same 7 fixtures, 14 replays at 3040x1440 against 14 at 2364x1080; not run here)
+rd_sstr_own_run_sabotage 446.53  # estimate: rd_reduce_hw_sabotage x 1.1 (the same 7 fixtures, 14 replays at 3040x1440 against 14 at 2364x1080; not run here)
 rd_start_checks 0.00
 rd_start_checks_order 162.00  # estimate: 100 s local (STARTSIZE, never run: 2 tool runs with --game-selftests) x 1.62
 rd_state 0.05
