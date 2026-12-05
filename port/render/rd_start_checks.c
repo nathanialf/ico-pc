@@ -39,6 +39,7 @@
 #include "rd_tail_depth.h"
 #include "rd_glow_band.h"
 #include "rd_vu_early.h"
+#include "rd_sheet_add.h"
 #include "rd_zero_cut.h"
 #include "rd_paste_spec.h"
 #include "rd_reduce_spec.h"
@@ -212,6 +213,8 @@ static const CheckEntry kChecks[RD_CHECK_COUNT] = {
                                 "the shadow volumes' depth bounds", false},
     [RD_CHECK_VOLUME_PAIRS] = {"volume pairs", NULL, rd__volume_pairs_selftest,
                                "the shadow volumes' shared side quads", false},
+    [RD_CHECK_SHEET_ADD] = {"sheet add", NULL, rd__sadd_selftest,
+                            "lists 4-6's additive sheets within 2 levels left out", false},
 };
 
 /* the units' own modules by name: an entry ending in '_' a prefix, else the

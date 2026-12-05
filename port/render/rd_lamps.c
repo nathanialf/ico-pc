@@ -97,6 +97,7 @@
 #include "rd_vu_lean.h"
 #include "rd_vu_pm.h"
 #include "rd_vu_early.h"
+#include "rd_sheet_add.h"
 #include "rd_zero_cut.h"
 #include "rd_mask_spec.h"
 #include "rd_a1x_hw.h"
@@ -927,6 +928,7 @@ void rd__lamps_init(void)
     rd__tail_depth_init(); /* the last step without SCENE's dead depth: nothing made here */
     rd__glow_band_init();  /* the glow's rows over the lamps' rows alone: nothing made here */
     rd__zc_init();         /* lists 4-6's zero work not drawn (rd_zero_cut.c): nothing made */
+    rd__sadd_init(); /* their additive sheets within 2 levels (rd_sheet_add.c): nothing made */
 }
 
 void rd__lamps_force(int bits)
@@ -2881,6 +2883,7 @@ void rd_lamps_line(void)
     rd__vpm_line();            /* the premultiplied passes' lean entries (rd_vu_pm.c) */
     rd__vez_line();            /* their early twins (rd_vu_early.c) */
     rd__zc_line();             /* lists 4-6's zero work not drawn (rd_zero_cut.c) */
+    rd__sadd_line();           /* their additive sheets within 2 levels (rd_sheet_add.c) */
     rd__fog_early_line();      /* the fog inside SCENE's pass (rd_fog_early.c) */
     rd__turn_all_line();       /* the present turned in one pass (rd_turn_all.c) */
     rd__mblur_pass_line();     /* the motion blur in SCENE's open pass (rd_mblur_pass.c) */

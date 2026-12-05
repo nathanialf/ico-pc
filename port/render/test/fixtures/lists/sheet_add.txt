@@ -1,0 +1,8 @@
+# rd_sheet_add_selftest and rd_sheet_add_sabotage (port/render/test/rd_sheet_add_ab.cmake): lists
+# 4-6's additive sheets within 2 levels left out (port/render/rd_sheet_add.c; docs/port/RENDER_PERF_2.md
+# "The additive sheets within 2 levels left out") against every sheet drawn, at the Pixel 4 XL's
+# setting.  A name a line.  One fixture keeps the test under its time budget.
+#
+# the deja vu frame: 40 meshes at FIX 0 in list 5 (Cs FIX + Cd among them), the aura's paste on SCENE
+# in list 8
+fx-deja

@@ -2714,3 +2714,63 @@ inside was drawn over 4,608 cells and the clean-up's two sprites were not drawn;
 picture is the same bytes with each cut alone, with both, and with neither; with both words
 `sabotage` both self-tests refused and the picture is the same. No phone time yet: the rc bench rows
 price them.
+
+## The additive sheets within 2 levels left out
+
+A reversible item (switchable, on in release candidates behind its start-up self-test, off in a
+release, priced on the phone). On stage 42's boat picture lists 4-6 hold 37 sheets that rasterise
+45.2 million fragments at 3042 x 1440 on lavapipe, about 12 layers a pixel; most are drawn as Cs FIX
++ Cd (mode 0) at FIX 4 to 86 of 128, and on lavapipe 2.03 million of their fragments change no byte
+and a further 5.45 million change none by more than 2 levels (per draw, not summed).
+
+What it does (port/render/rd_sheet_add.c, rd_sheet_add_check.c). A list 4-6 MESH on SCENE drawn as
+Cs FIX + Cd (ABE, no PABE, no DATE, no PRIM.AA1, COLCLAMP 1) that writes no depth (Z write off, or
+an alpha test that fails at every pixel by the alpha plan's range of As with AFAIL FB_ONLY or
+RGB_ONLY) and whose SCENE alpha is written again before anything reads it (rd_alpha_drop.c's rule
+over the replay's commands, the scan rd_zero_cut.c uses) adds to each colour channel a term the
+blender rounds from x = Cs FIX / 128 levels. The plan bounds Cs per draw on the CPU: the texture's
+largest R, G or B over every texel (a plain RGBA32 image, no GS levels, no pack replacement; every
+filter weights texels by non-negative weights and generated levels are averages), the prelit
+stream's largest vertex colour as vu_prelit_vertex converts it (plus one where the vertices differ,
+for the interpolation's rounding), MODULATE's min((T C) >> 7, 255). The draw's bound b is
+(Cs FIX + 64) >> 7 where the self-test measured the blend to round a term to nearest, else the
+ceiling (Cs FIX + 127) >> 7. Draws are left out smallest bound first while, at every cell of a 64 x
+64 grid of 64 GS pixels the draw's screen box touches, the bounds already left out there plus b
+stay at most 2; b = 0 draws are left out whatever the budget. A pixel's change is at most the sum of
+the bounds of the left-out draws whose box holds it, and each such box touches the pixel's cell, so
+the cell's sum bounds it. The box is the mesh's stream bound through the payload's matrix
+(rd__vis_gs_bounds); a box not known counts on every cell; at the draw the box is worked out again
+from the matrix it is drawn with and must lie in the planned cells. Leaving a sheet out only
+removes light: later adds and subtracts carry a difference as it is (the blend rounds the same for
+an integer Cd), a lerp shrinks it, COLCLAMP cuts it. Premises not proven: that the device rounds a
+term the same way at every Cs and FIX as at the self-test's three probes, and that its rounding of
+Cd + x does not depend on Cd.
+
+The self-test (RD_CHECK_SHEET_ADD): SCENE cleared; in list 5 band meshes at FIX 1 over grey 8 x 8
+textures at vertex colour 128: three probes (terms 63, 191 and 255 of 128) whose increments give the
+rounding kind, then one black sheet (bound 0) and six of grey 160 (a term of 1.25 levels each: bound 1 to nearest, 2 by the ceiling) over one band;
+cleanUpFB's alpha sprite in list 7. Drawn without, with and without again: passed where the two
+without agree, every byte with the unit is within 2 levels of without, and sheets were left out
+(one exact). ICO_RD_SHEET_ADD=sabotage raises the budget to 255, all six grey sheets go and the band
+is six levels darker: refused. Lines: `rd: sheet add: ...: on (self-test passed: N of 10 sheets
+left out (E exact), D of B bytes differ by up to L levels (the bound 2); the blend's term rounded to
+nearest (the probes added 0, 1 and 1 levels for 63, 191 and 255 of 128), in T ms)`; 10 s `window:
+sheet add: P pictures left out N additive sheets (E exact, B by a bound), the largest summed bound
+at a cell L of 2 levels, the term rounded to nearest (measured) | drawn: why n, ...`; `--stats`
+`stats: sheet add: ...` and `stats: sheet add plan: ord:out bB ord:bB ord:why W ...` (the last
+plan's candidates). The rc bench rows "lists 4-6's additive sheets ... left out: on" and "...: off
+(drawn)" in the scene family each count the draws they turned (rowReplaced).
+
+Measured (lavapipe, the boat's worst picture worst-42-4436 at the Pixel 4 XL's 3040 x 1440
+setting, the unit held behind its self-test against ICO_RD_SHEET_ADD=0, the same repeat count): the
+self-test passed (lavapipe's probes added 0, 1 and 1 levels: a blender that rounds the term down,
+which the nearest rule's bound holds; 6 of 10 sheets left out, up to 1 level). Of the 40 list 5 commands 40 were candidates: 9 drawn for their
+GS levels (the window fog), 2 for a vertex colour not bounded here (the boat's ripples are not a
+prelit stream), 29 past the budget, 1 left out: the ninth fog sheet (FIX 8, bound 2, 2,915,543
+fragments rasterised on lavapipe by the per-draw count of the boat frame's ledger, matched by order).
+The presented picture: largest difference 2 levels, 1,291,813 of 4,377,600 pixels differ (none by
+more than 2). The other fog sheets' bounds are 2 to 19 levels and the clouds' 52 against measured
+changes of at most 2 for several of them: the bound by the texture's largest texel and the draw's
+largest vertex colour is far above what the sheets add at most pixels, so the budget is spent on
+one draw. A bound per triangle (each triangle's own vertex colours over its own cells) is the next
+form; not built. No phone time yet.

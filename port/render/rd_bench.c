@@ -59,6 +59,7 @@
 #include "rd_vu_early.h"     /* their early twins (RD_BENCH_S_VU_EARLY) */
 #include "rd_snap_tile.h"    /* the composites over the live tiles (RD_BENCH_S_SNAP_TILE) */
 #include "rd_zero_cut.h"     /* lists 4-6's zero work (RD_BENCH_S_ZERO_CUT) */
+#include "rd_sheet_add.h"    /* their additive sheets within 2 levels (RD_BENCH_S_SHEET_ADD_*) */
 #include "rd_vu_early.h"     /* their early twins (RD_BENCH_S_VU_EARLY) */
 #include "rd_snap_tile.h"    /* the composites over the live tiles (RD_BENCH_S_SNAP_TILE) */
 #include "rd_shadow_rects.h" /* the count and composites over rectangles (RD_BENCH_S_SHADOW_RECTS) */
@@ -627,6 +628,9 @@ static void switchesRestore(void)
     if (s_sw.set[RD_BENCH_S_ZERO_CUT]) {
         rd__zc_force(-1); /* rd_zero_cut.c */
     }
+    if (s_sw.set[RD_BENCH_S_SHEET_ADD_ON] || s_sw.set[RD_BENCH_S_SHEET_ADD_OFF]) {
+        rd__sadd_force(-1); /* rd_sheet_add.c */
+    }
     if (s_sw.set[RD_BENCH_S_SHADOW_RECTS]) {
         rd__shadow_rects_force(-1); /* rd_shadow_rects.c */
     }
@@ -1107,6 +1111,12 @@ static void switchSetHere(int sw)
         break;
     case RD_BENCH_S_ZERO_CUT:
         rd__zc_force(0); /* every list 4-6 command drawn whole */
+        break;
+    case RD_BENCH_S_SHEET_ADD_ON:
+        rd__sadd_force(1); /* the sheets within the budget left out, past the self-test */
+        break;
+    case RD_BENCH_S_SHEET_ADD_OFF:
+        rd__sadd_force(0); /* every candidate drawn, counted */
         break;
     case RD_BENCH_S_SHADOW_RECTS:
         rd__shadow_rects_force(0); /* the count and composites over their box */
@@ -2742,6 +2752,18 @@ int rd_bench_candidates(const RdBenchFrame *b, RdBenchVariant *out, int max)
              "nothing, drawn whole (not left out where SCENE's alpha is dead)",
              RD_BENCH_S_ZERO_CUT, 1);
     }
+    /* lists 4-6's additive sheets within 2 levels left out, on and off, where
+     * its self-test passed and the frame has a candidate (rd_sheet_add.c:
+     * priced, not exact); each row counts the draws it left out or drew, so
+     * a row that changed nothing is flagged */
+    if (rd__sadd_on() && rd__sadd_test_state() == 1 && rd__sadd_frame_has(&b->f)) {
+        cand(out, max, &n,
+             "lists 4-6's additive sheets whose summed bound stays within 2 levels at every cell "
+             "left out: on",
+             RD_BENCH_S_SHEET_ADD_ON, 0);
+        cand(out, max, &n, "lists 4-6's additive sheets within 2 levels: off (drawn)",
+             RD_BENCH_S_SHEET_ADD_OFF, 0);
+    }
     /* the shadow count and composites over the volumes' box, where its
      * self-test passed and the frame has a composite (rd_shadow_rects.c:
      * exact); the row changes only the scissors the count's draw and the
@@ -3639,7 +3661,9 @@ static unsigned swFamily(int sw)
     case RD_BENCH_S_VU_LEAN_ND:
     case RD_BENCH_S_F2B_NEAR:
     case RD_BENCH_S_F2B_FAR:
-    case RD_BENCH_S_VU_PM_FBA: /* list 2's sea */
+    case RD_BENCH_S_VU_PM_FBA:    /* list 2's sea */
+    case RD_BENCH_S_SHEET_ADD_ON: /* lists 4-6's additive sheets (rd_sheet_add.c) */
+    case RD_BENCH_S_SHEET_ADD_OFF:
         return ICO_BENCH_FAM_SCENE;
     case RD_BENCH_S_ONEPASS:
     case RD_BENCH_S_RUN_PASSES:
@@ -3754,7 +3778,9 @@ void rd_bench_variant_marks(RdBenchVariant *v)
                   v->sw == RD_BENCH_S_SSTR_OWN ||          /* rd_sprite_straight.c */
                   v->sw == RD_BENCH_S_REDUCE_FLOAT ||      /* rd_reduce_float.c */
                   (v->sw >= RD_BENCH_S_GLOW_CELLS_ON &&
-                   v->sw <= RD_BENCH_S_GLOW_CLEANUP_OFF)); /* rd_glow_cells.c, rd_glow_cleanup.c */
+                   v->sw <= RD_BENCH_S_GLOW_CLEANUP_OFF) || /* rd_glow_cells.c, rd_glow_cleanup.c */
+                  v->sw == RD_BENCH_S_SHEET_ADD_ON ||
+                  v->sw == RD_BENCH_S_SHEET_ADD_OFF);
     v->pin = (uint8_t)(v->sw != RD_BENCH_S_FAKE && rd_bench_pins(v->classes, v->lists));
     if (v->sw >= RD_BENCH_S_FL0 && v->sw <= RD_BENCH_S_FL_LAST) {
         v->pin = (uint8_t)rd__floor_pinned(v->sw - RD_BENCH_S_FL0);

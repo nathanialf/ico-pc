@@ -46,6 +46,7 @@
 #include "rd_drawjoin.h"  /* the two-pass runs drawn pass by pass */
 #include "rd_walk_keep.h" /* a VU pass's DrawCB kept by its every input word */
 #include "rd_zero_cut.h"  /* lists 4-6's zero work: not drawn, or in runs */
+#include "rd_sheet_add.h" /* lists 4-6's additive sheets within 2 levels: not drawn */
 #include "rd_zfirst.h"    /* an alpha-test split counted, drawn by depth first */
 #include "shader_consts.h"
 #include "vu1_ref.h"       /* vu1ref_region_mirror: ICO_VU_MIRROR */
@@ -4969,6 +4970,11 @@ static void doVuDraw(Replay *r, const RdFrame *f, const RdCmd *c)
        alpha is written again before any read; a particle command it cuts
        keeps its runs for the draw below */
     if (rd__zc_skip(f, c, &r->st, (const float (*)[4])src->vcb.mem, rd__target_rec(r->st.color))) {
+        return;
+    }
+    /* and an additive sheet whose bound the replay's plan holds within 2
+       levels at every cell (rd_sheet_add.h) */
+    if (rd__sadd_skip(f, c, &r->st, (const float (*)[4])src->vcb.mem)) {
         return;
     }
     /* the native draw's late refusals (rd_native.h): this command left the
