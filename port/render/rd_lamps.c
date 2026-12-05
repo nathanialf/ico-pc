@@ -136,6 +136,7 @@
 #include "rd_tail_depth.h"   /* the last step without SCENE's dead depth */
 #include "rd_glow_box.h"
 #include "rd_glow_band.h" /* the glow's rows over the lamps' rows alone */
+#include "rd_glow_rows.h" /* the glow's paste over its rows: its init and line */
 #include "rd_mblur_forms.h"
 #include "rd_mblur_gather.h"
 #include "rd_soft_fold.h"
@@ -929,6 +930,7 @@ void rd__lamps_init(void)
     rd__vez_init();        /* their early twins (rd_vu_early.c): nothing made here */
     rd__tail_depth_init(); /* the last step without SCENE's dead depth: nothing made here */
     rd__glow_band_init();  /* the glow's rows over the lamps' rows alone: nothing made here */
+    rd__glow_rows_init();  /* the glow's paste over its rows: nothing made here */
     rd__zc_init();         /* lists 4-6's zero work not drawn (rd_zero_cut.c): nothing made */
     rd__sadd_init(); /* their additive sheets within 2 levels (rd_sheet_add.c): nothing made */
     rd__zk_init();   /* the zero-term discard (rd_zero_kill.c): nothing made */
@@ -1557,7 +1559,15 @@ int rd__lamps_lit_rows(uint32_t texH, uint32_t *y0, uint32_t *y1)
         return RD_LAMPS_LIT_CLEAR;
     }
     const RdTargetRec *t2 = rd__target_rec(s_scan.w2);
-    if (g_rdStoreOrd != s_scan.redOrd || !t2 || t2->th != texH || rd__lamps_lowres_on()) {
+    if (texH == UINT32_MAX && t2) {
+        texH = t2->th; /* rd__lamps_lit_rows_after: past the reduction */
+        if (g_rdStoreOrd <= s_scan.redOrd || s_scan.redOrd == UINT32_MAX) {
+            return RD_LAMPS_LIT_ORDER;
+        }
+    } else if (g_rdStoreOrd != s_scan.redOrd) {
+        return RD_LAMPS_LIT_ORDER;
+    }
+    if (!t2 || t2->th != texH || rd__lamps_lowres_on()) {
         return RD_LAMPS_LIT_ORDER;
     }
     const RhiRect b = s_scan.litBox;
@@ -1570,6 +1580,11 @@ int rd__lamps_lit_rows(uint32_t texH, uint32_t *y0, uint32_t *y1)
     *y0 = (uint32_t)lo;
     *y1 = hi > (int64_t)texH ? texH : (uint32_t)hi;
     return RD_LAMPS_LIT_ROWS;
+}
+
+int rd__lamps_lit_rows_after(uint32_t *y0, uint32_t *y1)
+{
+    return rd__lamps_lit_rows(UINT32_MAX, y0, y1);
 }
 
 /* WORK2's texture still the tracker's */
@@ -2884,6 +2899,7 @@ void rd_lamps_line(void)
     rd__tail_depth_line();     /* the last step without SCENE's dead depth (rd_tail_depth.c) */
     rd__glow_box_line();       /* the glow's reduction in two passes (rd_glow_box.c) */
     rd__glow_band_line();      /* the glow's rows over the lamps' rows (rd_glow_band.c) */
+    rd__glow_rows_line();      /* the glow's paste over its rows (rd_glow_rows.c) */
     rd__aura_alpha_line();     /* the aura's AURA_WORK into WORK0 at fixed taps (rd_aura_alpha.c) */
     rd__aura_lerp_line();      /* the aura's moved paste by its own entry (rd_aura_lerp.c) */
     rd__volume_pairs_line();   /* the volumes' shared side quads left out (rd_volume_pairs.c) */

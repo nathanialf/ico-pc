@@ -1373,3 +1373,91 @@ with every round the same sign, as the bench line reports it):
 
 Tests: `rd_sheet_price` (the run finder on synthetic streams and the rows' words). The rows are
 priced, so no picture is compared; the lavapipe run above is by hand.
+## The glow's paste over its rows
+
+**Account.** In a lamps picture (the opening's lamps, the light plan's LAMPS form,
+`rd_glow_light.c`) the glow is a chain of eight passes after list 3; on the Pixel 4 XL's setting
+(Enhanced, 3042 x 1440, lavapipe with the phone's limits and no dual-source blending, the pass
+area on as on a tiler) on the worst opening picture (frame 1151 of the rc's worst run):
+
+| pass | target, size | load / store | fragments | bytes the pass changes |
+|---|---|---|---|---|
+| lamps | WORK2 3042 x 1440 (colour CLEAR, depth LOAD) | 17.52 / 17.52 MB | 34,018 (6 draws) | rows 0 to 583, columns 112 to 2982: 33,836 texels not 0 |
+| reduction rows | ROWBOX 408 x 1440 | CLEAR / 2.35 MB | 248,064 | the lamps' band (the glow band's) |
+| reduction sum, blur pairs, eye blur, alpha | WORK0, WORK1, WORK3 408 x 128 | 0.21 to 0.42 MB each | 52,224 each | WORK0 rows 0 to 38 (1,499 texels); WORK3 rows 0 to 38, columns 12 to 291 (1,634 texels) |
+| paste | SCENE 3042 x 1440 | 17.52 / 17.52 MB | 4,380,480 (3 draws) | RGB: rows 0 to 440, columns 84 to 2179, 145,396 texels; alpha: every texel |
+
+The other two pictures: frame 952, WORK2 rows 0 to 809, WORK0 0 to 71, WORK3 0 to 72, the paste
+changing SCENE's RGB on rows 0 to 824 (779,890 texels); frame 1196, WORK2 rows 0 to 1181, WORK0 0
+to 106, WORK3 0 to 107, SCENE rows 0 to 1220 (625,304 texels). So the paste, the chain's largest
+pass, loads and stores the whole of SCENE and runs a fragment on every texel for a glow that lies in
+the rows around the lamps. The eye blur WORK0 -> WORK3 has no blend (ABE 0): it writes all of
+WORK3, which is not a running average of earlier pictures.
+
+**The rule** (`rd_glow_rows.c` `rd__glow_rows_bound`, on the CPU before the paste's pass begins,
+from the commands alone): WORK2 is cleared and the lamps draw only inside their screen boxes
+(`rd__lamps_lit_rows`), so every other row of WORK2 is 0. Each stage's sprite writes a row from
+the source rows its UVs reach over that row, one GS texel more on each side (the above-1x box and
+the bilinear read inside it): the reduction from WORK2, the glow blur's down pass from the rows of
+its taps as uploaded (`rd_glow_blur.c`'s table; the two rows around each tap, with 1/64 of a texel
+of slack unless WORK0's and WORK1's heights are powers of two, where every coordinate is exact; a
+tap past WORK0's rows reads WORK1's own rows and makes its row lit), the eye blur from WORK0, the
+paste from WORK3 with SCENE's rows widened by one each side. CLAMP clamps a window to the source's
+rows; REPEAT does the same where the window stays inside one period of the TEX0 height (the
+reduction reads WORK2's 1440 rows under a period of 1646), else the source counts as lit. Zero in
+gives zero out at every stage (the blur's `max(sum * gain - loss - lc, 0)`), and the paste adds
+`Cs * 128 >> 7` to SCENE, so outside the bound SCENE's RGB is as it was. The paste also writes
+SCENE's alpha everywhere (WORK3's, 0); in the LAMPS form no command reads SCENE's alpha after the
+paste (the light plan's scan refuses the plan otherwise), and the next frame's list 0 clears SCENE,
+so the alpha left outside is never read. It is not rewritten on the port's own output either: a
+pass dump at the end of frame 1151 shows SCENE's alpha below the area as list 3 left it (4) where
+the whole paste leaves 0 (2,140,160 texels, rows 736 to 1439), every other target and every RGB
+byte the same. The bound becomes the paste pass's render area
+(`rd_pass_area.c`, every column, tile-aligned), where the pass area is on (the tile classes); the
+RHI cuts the scissor to it, so the rows outside are neither drawn, loaded nor stored. Refused, the
+pass whole and counted: not a LAMPS picture or WORK2's rows unknown, a stage of another form (a
+scale on WORK0 or WORK3, a rect short of its target's rows), the blur pairs not drawn by the glow
+blur, the paste deferred, the bound every row, and the pass's other draws reaching every tile
+row (list 11's dim or fade drawn in the same pass: the pass area's union; counted when the pass
+begins). On by default; `ICO_RD_GLOW_ROWS=0` keeps the pass
+whole and `=sabotage` drops the first half of the bound's rows (tests only, no config key). Log: `rd: glow
+rows: the glow's paste over SCENE's rows A to B of N alone ...` (once), the 10 s `window: glow
+rows: T of N glow pastes over their rows (K of A SCENE rows kept), W whole (... off, ... not a
+lamps picture, ... form, ... blur, ... late, ... every row, ... its pass)`, and `rd_replay_tool --stats`' `glow
+rows on: ...`.
+
+**Proof.** `rd_glow_rows_test`: the bound against a row model of the chain (the reduction's box
+over each row's footprint, the taps with stale WORK1 rows, the bilinear at each pixel's centre and
+corners, CLAMP and REPEAT) on 3000 synthetic lamp sets: every model-lit SCENE row inside the bound,
+1613 cases with rows left out, 1387 whole; the sabotage twin (every window one source texel
+narrower, no slack) caught in 1548 of 1548 cases where it could be; under a second. On lavapipe in
+the phone-matched setting, on against `ICO_RD_GLOW_ROWS=0`:
+
+| picture | the bound (SCENE rows) | the paste's area | its fragments, on / off | its load + store, on / off | removed | the picture |
+|---|---|---|---|---|---|---|
+| 1151 | 0 to 730 (glow changes 0 to 440) | 3042 x 736 | 2,238,912 / 4,380,480 | 17.92 / 35.04 MB | 2,141,568 fragments, 17.12 MB | the same bytes |
+| 952 | 0 to 956 (changes 0 to 824) | 3042 x 960 | 2,920,320 / 4,380,480 | 23.36 / 35.04 MB | 1,460,160 fragments, 11.68 MB | the same bytes |
+| 1196 | 0 to 1340 (changes 0 to 1220) | 3042 x 1344 | 4,088,448 / 4,380,480 | 32.70 / 35.04 MB | 292,032 fragments, 2.34 MB | the same bytes |
+
+Pass dumps of 1151, on against off: every target the same bytes but SCENE's alpha below the
+area (above). Every other pass is unchanged (the same draws, passes and fragments); the picture's total goes from
+76.27 MB loaded and 154.54 MB stored to 67.70 and 145.97 (1151), 70.43 and 148.70 (952), 75.10 and
+153.37 (1196). Each pass's numbers are from a draw trace of the replay (the pass's area, its
+fragments and its attachments' load and store); the pictures were compared byte for byte, on
+against off and against the build before the change.
+
+`rd_glow_rows_ab` (the fixtures of `lists/glow_rows.txt` at the Pixel 4 XL's setting, the pass
+area on; the opening's fixture with list 11's dim and fade left out, `--nop 11:26,11:61`, so
+the paste's pass ends at the paste: drawn, they reach every tile row and the title's pass stays
+whole, counted as its pass) finds every pass-dump PNG and the picture byte for byte (SCENE in RGB) and the same passes and draws;
+`rd_glow_rows_sabotage` finds a picture apart. The rc bench offers a row pair in the glow family
+where the frame has a paste on the glow chain: `the glow's paste onto SCENE over the rows its glow
+can reach in a lamps picture (...): on` and `the glow's paste over its rows: off (the pass whole)`,
+each adding to rowReplaced the pastes it turned (on: a pass begun over the bound; off: a paste
+with a bound, kept whole). No phone price yet.
+
+**Left.** The lamps' own pass on WORK2 over its area (`RD_LAMPS_AREA`) stays off on the Qualcomm
+class by its own rule; ROWBOX's clear stays whole; the chain's small passes on WORK0, WORK1 and
+WORK3 (0.2 to 0.4 MB each) are not cut. The bound is in rows only: the paste's columns (84 to
+2179 of 3042 on frame 1151) are not cut, and its rows are the chain's reach, wider than the rows
+the glow changes (0 to 730 kept for 0 to 440 changed on frame 1151).

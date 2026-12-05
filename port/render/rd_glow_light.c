@@ -100,6 +100,7 @@
 
 #include "rd_cost_split.h"   /* the rc bench's glow rows keep the plan */
 #include "rd_glow_cleanup.h" /* cleanUpFB not drawn in a LAMPS picture */
+#include "rd_glow_rows.h"    /* the paste over its rows: the chain noted */
 #include "rd_lamps.h"
 #include "rd_replay.h"
 
@@ -1394,6 +1395,10 @@ static int roleOf(const GlCmd *e)
         return RD_GLOW_ROLE_LAMP;
     case E_RED:
         return RD_GLOW_ROLE_REDUCTION;
+    case E_EYE:
+        return RD_GLOW_ROLE_EYE;
+    case E_PASTE:
+        return RD_GLOW_ROLE_PASTE;
     default:
         return RD_GLOW_ROLE_OTHER;
     }
@@ -1742,6 +1747,7 @@ static bool wholePad(Replay *r, const RdCmd *c)
 
 bool rd__glow_light_sprite(Replay *r, const RdFrame *f, const RdCmd *c)
 {
+    rd__glow_rows_sprite(r, f, c); /* the paste's rows: the chain's maps (rd_glow_rows.c) */
     if (rd__glow_cleanup_take(c)) {
         r->writeSerial++; /* as the sprite's draw (DATE's snapshot reuse) */
         return true;      /* cleanUpFB in a LAMPS picture (rd_glow_cleanup.c) */

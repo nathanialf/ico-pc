@@ -668,6 +668,9 @@ rd_glass 0.01
 rd_glow_band 0.05  # estimate: a CPU unit test, like rd_tail_depth (GLOW8, not run here)
 rd_glow_band_ab 365.50  # estimate: 152.62 x 2.39, the growth of this suite's rd_replay_tool tests measured in CI run 46977865974 (2026-12-02, baf676dc3) (not reached there)
 rd_glow_band_sabotage 365.50  # estimate: 152.62 x 2.39, the growth of this suite's rd_replay_tool tests measured in CI run 46977865974 (2026-12-02, baf676dc3) (not reached there)
+rd_glow_rows 0.01  # estimate: a CPU unit test, 0.44 s on the build host (GLOWROWS, not run here)
+rd_glow_rows_ab 253.53  # estimate: 106.08 s on the build host x 2.39, this suite's growth of rd_replay_tool tests in CI run 46977865974 (2 fixtures at 1 setting, two runs each with pass dumps; GLOWROWS, not run here)
+rd_glow_rows_sabotage 135.85  # estimate: 56.84 s on the build host x 2.39, this suite's growth of rd_replay_tool tests in CI run 46977865974 (the pictures alone; GLOWROWS, not run here)
 rd_glow_blur 0.36
 rd_glow_blur_ab 4171.17
 rd_glow_blur_gl 688.12  # estimate: 220.06 x 3.13, the growth of this suite's rd_replay_tool tests measured in CI run 46977865974 (2026-12-02, baf676dc3) (not reached there)

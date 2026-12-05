@@ -566,6 +566,12 @@ enum {
        changed (RdPerfRecord rowReplaced); priced (the adreno family) */
     RD_BENCH_S_SP0,
     RD_BENCH_S_SP_LAST = RD_BENCH_S_SP0 + 8,
+    /* GLOWROWS's block: the glow's paste onto SCENE over the rows its glow
+       can reach in a lamps picture (rd_glow_rows.c rd__glow_rows_force)
+       forced on and off; each counts the pastes it turned (RdPerfRecord
+       rowReplaced); exact (the glow family) */
+    RD_BENCH_S_GLOW_ROWS_ON,
+    RD_BENCH_S_GLOW_ROWS_OFF,
     RD_BENCH_S_COUNT
 };
 
