@@ -33,7 +33,11 @@ page's do ([Reading the entries](TESTING_PROGRAMS.md#reading-the-entries)).
   its wait not counting the run), the default of one title run (New Game sent after it, its files
   pulled after New Game when nothing is held, the bound said),
   and a failed run (exit 1, the app not stopped, the last status printed, the latest bench files
-  pulled into `at-failure/`).
+  pulled into `at-failure/`); the thermal gate before a measuring run (`dumpsys thermalservice`
+  texts written for the test read into the status and the headroom made from the SKIN sensors,
+  the gate's decisions, the app's own figures first, warm: the app closed and read until cool,
+  never cool: given up and started warm, nothing readable: not gated, `--no-cool`, the figures in
+  `run-manifest.txt`, the read-only `thermal` verb, `frames-bench` with the gate before its push).
 - `check_drop_ledger.py` (`drop_ledger_gate`, `drop_ledger_gate_selftest`; `rd_ledger.cmake`,
   [SCENE_LEDGER.md](SCENE_LEDGER.md#the-gate)): every place that leaves a model's draw out names a
   ledger reason. The reasons of `RdLedgerReason` and `rd_ledger.c`'s words agree in number and

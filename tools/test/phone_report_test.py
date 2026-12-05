@@ -23,7 +23,12 @@ up in the game's line forms): a block holding a stage load marked beside
 UNDER, the full pictures' GPU time from the keep frames' clause, the perf
 ranked split or the vertex fit's range, the time-weighted allowed rate, the
 scene's two verdicts, the blocks under the target with and without a load
-counted apart.  Run with python3 -I.
+counted apart; the thermal status and headroom per block and per scene
+(the game's three line forms, not read as '-'), the run's range, the
+comparability line, phone_run.py's run-manifest.txt (STARTED WARM), and
+rate-compare's pairs (comparable at one status with the headrooms within
+0.1; a status apart, a headroom apart, a status changed, not read, a scene
+in one run alone).  Run with python3 -I.
 """
 import contextlib
 import io
@@ -428,8 +433,9 @@ def case_scene_rate(root, d):
     check("2 blocks left out: inside one of the 1 bench runs or the block after one" in text and
           rows.get("title", [])[:3] == ["1", "50.0", "50.0"],
           "rate: the bench's block and the one after it left out: %r" % text)
+    # therm and headroom "-": no thermal line in these blocks
     check(rows.get("stage 1 scene (lamps)") == ["2", "46.5", "46.0", "20.5", "21.0", "12.5",
-                                                "13.0", "48.8", "47.6", "0", "0%"],
+                                                "13.0", "48.8", "47.6", "-", "-", "0", "0%"],
           "rate: the opening's mean, lowest, GPU, CPU, allow: %s" % rows.get(
               "stage 1 scene (lamps)"))
     check(rows.get("stage 41 scene (horsemen)", [])[:3] == ["2", "46.0", "44.0"] and
@@ -579,7 +585,12 @@ def case_rate_keep(root, d):
     for ln in text.splitlines():
         m = re.match(r"^ +(\d+) +(\d+\.\d) (.*)$", ln)
         if m:
-            rows[int(m.group(1))] = (float(m.group(2)), m.group(3).split())
+            # the thermal status and headroom after UNDER and load ("-": no
+            # thermal line in these blocks) taken out
+            toks = m.group(3).split()
+            i = next(j for j, t in enumerate(toks) if t not in ("UNDER", "load"))
+            check(toks[i:i + 2] == ["-", "-"], "rate keep: no thermal figures: %s" % toks)
+            rows[int(m.group(1))] = (float(m.group(2)), toks[:i] + toks[i + 2:])
     blocks = sorted(rows)
     check(code == 0 and len(blocks) == 7, "rate keep: seven blocks listed: %r" % text)
     if len(blocks) != 7:
@@ -638,6 +649,112 @@ def case_rate_keep(root, d):
     j = json.loads(text) if code == 0 else {}
     rs = [r.get("load") for x in j.get("scenes", []) for r in x.get("rows", [])]
     check(rs == [True, False], "rate keep: a request never entered marks its own block: %s" % rs)
+
+TH_BLOCK = ("window: thermal in the block: status %s, headroom %s, no zone read; cores 0-3 "
+            "1478-1786 MHz of 1786; cores 4-6 710-1805 MHz, allowed 2419-2419 MHz of 2419; core "
+            "7 826-2842 MHz, allowed 2842-2842 MHz of 2842; the allowed most changed: no")
+TH_WHERE = ("window: where: phone: thermal (status/headroom/hottest zone C/clusters' clock:"
+            "allowed most MHz) %s/%s/-/1478:-,710:2419,1056:2842; battery -896 mA; memory 317 MB "
+            "available, pressure not readable; stalls: 0")
+TH_ONCE = ("window: thermal: headroom %s (1.0 is the throttling point), status %s (%s) (asked "
+           "0.1 s before on the log thread)")
+
+
+def thermal_log(version, scenes):
+    """a log of 10 s blocks, each (scene, shown, gpu, thermal lines): the
+    thermal lines in the game's forms (thermal_read.c's block line, the where
+    line's token, window_thermal.c's once line)"""
+    lines = ["ico_pc: version %s (commit v0.0.0-1-gabc)" % version,
+             WINDOW_LINE % ("Enhanced", "window", "60", "on", "off")]
+    for scene, shown, gpu, th in scenes:
+        lines += block(scene, shown, gpu, 10.0, 1000.0 / gpu)
+        lines += th
+    return "\n".join(lines) + "\n"
+
+
+def case_rate_thermal(root, d):
+    """rate: each block's and scene's thermal status and headroom (the block
+    line, else the where line's token, else the once line; a status not
+    read), the run's range in the header, the comparability line (status 0,
+    1, 2 or more, changed); rate-compare: two runs' scenes side by side,
+    comparable only at one status with the headrooms' means within 0.1;
+    phone_run.py's run-manifest.txt said (STARTED WARM)"""
+    a = os.path.join(root, "thermA")
+    write(os.path.join(a, "ico-pc.log"), thermal_log("v1-thA", [
+        ("stage 41 scene (horsemen)", 46.0, 20.0, [TH_BLOCK % ("0-0 (steady)", "0.50-0.52")]),
+        ("stage 41 scene (horsemen)", 45.0, 21.0, [TH_BLOCK % ("0-0 (steady)", "0.53-0.55")]),
+        ("stage 42 scene (boat)", 40.0, 24.0, [TH_BLOCK % ("0-1 (changed)", "0.70-0.76")]),
+        ("stage 43 scene (hall)", 42.0, 22.0, [TH_WHERE % ("1", "0.80")]),
+        ("stage 45 scene (hall)", 44.0, 21.0, [TH_ONCE % ("0.85", "LIGHT", "1")]),
+        ("stage 40 scene (deja)", 38.0, 25.4, [TH_BLOCK % ("1-1 (steady)", "0.88-0.91")]),
+        ("stage 3 play", 49.0, 19.7, [TH_BLOCK % ("not read", "not read")])]))
+    write(os.path.join(a, "run-manifest.txt"),
+          "plan=new-game-through\ncool_gate=gave up after 1200 s: status 1, headroom 0.72 "
+          "(dumpsys thermalservice)\nstarted_warm=1\nthermal_start=status 1, headroom 0.72\n"
+          "thermal_end=status 2, headroom 0.93\nend=1\n")
+    b = os.path.join(root, "thermB")
+    write(os.path.join(b, "ico-pc.log"), thermal_log("v1-thB", [
+        ("stage 41 scene (horsemen)", 46.5, 20.0, [TH_BLOCK % ("0-0 (steady)", "0.58-0.60")]),
+        ("stage 42 scene (boat)", 41.0, 24.0, [TH_BLOCK % ("1-1 (steady)", "0.80-0.82")]),
+        ("stage 43 scene (hall)", 42.0, 22.0, [TH_BLOCK % ("1-1 (steady)", "0.95-0.95")]),
+        ("stage 45 scene (hall)", 43.0, 21.5, [TH_BLOCK % ("1-1 (steady)", "0.86-0.88")]),
+        ("stage 40 scene (deja)", 29.2, 33.4, [TH_BLOCK % ("3-3 (steady)", "0.96-1.00")]),
+        ("stage 3 play", 49.0, 19.7, [TH_BLOCK % ("2-2 (steady)", "0.93-0.95")]),
+        ("stage 3 pause", 40.0, 23.0, [TH_BLOCK % ("2-2 (steady)", "0.93-0.95")])]))
+    code, text = run(d + ["rate", "thermA"])
+    rows = {m.group(1): m.group(2).split() for m in
+            (re.match(r"^((?:stage|title)\S*(?: \S+)*?) {2,}(\d+ .*)$", ln)
+             for ln in text.splitlines()) if m}
+    therm = {k: v[9:11] for k, v in rows.items()}
+    check(code == 0 and therm.get("stage 41 scene (horsemen)") == ["0", "0.50-0.55"] and
+          therm.get("stage 42 scene (boat)") == ["0-1", "0.70-0.76"] and
+          therm.get("stage 43 scene (hall)") == ["1", "0.80"] and
+          therm.get("stage 45 scene (hall)") == ["1", "0.85"] and
+          therm.get("stage 3 play: first room in play") == ["-", "-"],
+          "rate thermal: each scene's status and headroom from the block line, the where "
+          "token and the once line; not read as '-': %s" % therm)
+    check("thermal over the run: status 0-1, headroom 0.50-0.91 (" in text,
+          "rate thermal: the run's range in the header: %r" % text)
+    check("comparable only at one thermal state: at status 0: stage 41 scene (horsemen); at "
+          "status 1: stage 43 scene (hall), stage 45 scene (hall), stage 40 scene (deja); status "
+          "changed 0-1: stage 42 scene (boat); thermal not read: stage 3 play: first room in "
+          "play" in text, "rate thermal: the comparability line: %r" % text)
+    check("STARTED WARM: the cool-down gate (phone_run.py's run-manifest.txt): gave up after "
+          "1200 s: status 1, headroom 0.72 (dumpsys thermalservice); at the start status 1, "
+          "headroom 0.72; at the end status 2, headroom 0.93" in text,
+          "rate thermal: the run manifest's gate said: %r" % text)
+    blk = [ln.split() for ln in text.splitlines() if re.match(r"^ +\d+ +\d+\.\d ", ln)]
+    check(len(blk) == 7 and blk[0][2:4] == ["0", "0.50-0.52"] and
+          blk[3][3:5] == ["1", "0.80"], "rate thermal: per block: %s" % blk)
+    code, js = run(d + ["--json", "rate", "thermA"])
+    j = json.loads(js)
+    check(j["thermal_status"] == [0, 1] and j["thermal_groups"]["0"] ==
+          ["stage 41 scene (horsemen)"], "rate thermal --json: %s" % js[:300])
+    code, text = run(d + ["rate-compare", "thermA", "thermB"])
+    v = {}
+    for ln in text.splitlines():
+        m = re.match(r"^(stage .*?) +A .*\| B .*?  (comparable|not comparable.*|only in .*)$", ln)
+        if m:
+            v[m.group(1)] = m.group(2)
+    check(code == 0 and v.get("stage 41 scene (horsemen)") == "comparable" and
+          v.get("stage 42 scene (boat)") == "not comparable (thermal): the status changed in "
+          "the scene (0-1, 1)" and
+          v.get("stage 43 scene (hall)") == "not comparable (thermal): headroom 0.80 against "
+          "0.95" and v.get("stage 45 scene (hall)") == "comparable" and
+          v.get("stage 40 scene (deja)") == "not comparable (thermal): status 1 against 3" and
+          v.get("stage 3 play: first room in play") == "not comparable (thermal not read)" and
+          v.get("stage 3 pause: paused") == "only in B",
+          "rate-compare: each pair's verdict: %s / %r" % (v, text))
+    check("2 of 6 scenes in both runs comparable at one thermal state: a difference in the "
+          "others may be the phone's heat, not the code" in text and
+          "A STARTED WARM: the cool-down gate: gave up after 1200 s" in text,
+          "rate-compare: the count and the gate: %r" % text)
+    deja = [ln for ln in text.splitlines() if ln.startswith("stage 40 scene (deja)")]
+    check(deja and re.search(r"A +38\.0 +25\.4 +25\.4 +1 0\.88-0\.91 \| B +29\.2 +33\.4 +33\.4 "
+                             r"+3 0\.96-1\.00", deja[0]),
+          "rate-compare: fps, GPU and thermal side by side: %s" % deja)
+    code, _ = run(d + ["rate-compare", "thermA", "nosuch"])
+    check(code == 1, "rate-compare: a run not found exits 1")
 
 
 def main():
@@ -881,6 +998,7 @@ def main():
     case_rate(root, d)
     case_scene_rate(root, d)
     case_rate_keep(root, d)
+    case_rate_thermal(root, d)
 
     # ---- the script itself, as run by hand
     p = subprocess.run([sys.executable, "-I", TOOL, "--dir", root, "compare", "rcA", "rcB"],

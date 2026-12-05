@@ -412,8 +412,9 @@ them ([The host's tool](#the-hosts-tool)).
 
 ```
 python3 -I tools/phone_run.py --device HOST:PORT status
+python3 -I tools/phone_run.py --device HOST:PORT thermal [--json]
 python3 -I tools/phone_run.py --device HOST:PORT cmd press cross 3
-python3 -I tools/phone_run.py --device HOST:PORT --out phone-runs run new-game-through --label LABEL --walk 60 --pauses 4 --paused-blocks 3
+python3 -I tools/phone_run.py --device HOST:PORT --out phone-runs run new-game-through --label LABEL --walk 60 --pauses 4 --paused-blocks 3 [--cool-headroom 0.60 --cool-timeout 1200 | --no-cool]
 python3 -I tools/phone_run.py --device HOST:PORT --out phone-runs run first-room-bench --label LABEL --slot 4 --settle 30 --walk 60 --kind play3
 python3 -I tools/phone_run.py --device HOST:PORT run frame-file-bench --label LABEL --frame first-room.rddump --kind room3
 python3 -I tools/phone_run.py --device HOST:PORT --out phone-runs run frames-capture --label LABEL
@@ -548,6 +549,30 @@ python3 -I tools/phone_run.py --device HOST:PORT cmd release
   (name, kind, number, SHA-256, bytes, rows, baseline, how the run ended, the battery, and the
   bench's `holds` words for it); a new start where the bench's bound of frames a process is
   reached. `tools/phone_report.py compare` matches two such runs frame by frame.
+  **The thermal gate** (`new-game-through`, `frames-bench`, and those steps of a `sequence`,
+  each before its own start): numbers made at different thermal states are not comparable (one
+  scene's GPU time a picture moved by a third between two play-throughs of nearly one build, one
+  started cool and one started at Android's thermal status 2), so the phone is let cool first.
+  Android's thermal status (0 none, 1 light, 2 moderate, 3 severe ...) and its thermal headroom
+  (1.0 the throttling point) are read: from the running app's status (`thermal=`, `headroom=`:
+  the game's own reads of Android's figures) while its process is there, else (and for a figure
+  it lacks) from `adb shell dumpsys thermalservice`, which needs no root: its `Thermal Status:`
+  line, and the headroom made as Android makes it for `PowerManager.getThermalHeadroom`, from the
+  dump's current temperatures of the SKIN sensors (type 3) against each one's SEVERE hot
+  threshold (the fourth of its static thresholds): (T - severe + 30) / 30, the largest of them.
+  Unless the status is 0 and the headroom at most `--cool-headroom` (0.60), the app is closed (the
+  game's `quit` where the remote answers, else a force stop), no key is sent (the screen is left
+  as the phone keeps it: a power key could bring up the lock screen in front of the next start),
+  and the figures are read again every 30 s until they pass, at most `--cool-timeout` s (1200,
+  which also bounds `--cool-to`'s wait). A phone that does not cool in that time gets a clear
+  line (`GAVE UP after ... s`) and the run starts all the same, marked started warm. With
+  neither figure readable the gate says so and does not wait; `--no-cool` skips the wait (the
+  figures are still read). A `frames-bench` whose app the gate closed starts fresh even with
+  `--no-restart`. `<label>/run-manifest.txt` (key=value lines, `end=1` last) records the gate's
+  words (`cool_gate`), how long it waited, `started_warm` (0 or 1), and the figures at its first
+  read (`thermal_first`), at the start (`thermal_start`) and at the run's end (`thermal_end`, the
+  app's status then); the summary line names the gate's words and the figures at the end.
+  `thermal` prints the figures alone and the default gate's decision; it only reads.
   `frames-capture`: as `new-game-through` (nothing skipped: the opening to the title, the new
   game's scenes, play in the first room), with `bench-save` sent first and the title bench
   stopped once begun (its frames written at their keep); `frame-save` at the horsemen
@@ -678,6 +703,7 @@ python3 -I tools/phone_report.py --dir phone-runs compare LABEL_A LABEL_B [--thr
 python3 -I tools/phone_report.py --dir phone-runs [--logs DIR] history
 python3 -I tools/phone_report.py --dir phone-runs under LABEL [--fps 30] [--frames DIR] [--near 15]
 python3 -I tools/phone_report.py --dir phone-runs rate LABEL [--target 45]
+python3 -I tools/phone_report.py --dir phone-runs rate-compare LABEL_A LABEL_B [--target 45] [--near 0.1]
 ```
 
 A run is a folder (its `ico-pc.log`, `bench-*.csv`, `scenes.csv`, `status.txt` and
@@ -785,7 +811,25 @@ data of any of them for other tools.
   target holding a stage load and without one, counted apart (a load does not excuse a block).
   A loading screen, a settings page, `other` and a block without a perf
   scene line (a movie) are printed with `(not judged: ...)`. The stable-rate check of a build is
-  `run new-game-through` at the settings set by `set`, then `rate` on its label.
+  `run new-game-through` at the settings set by `set`, then `rate` on its label. The phone's
+  thermal state is printed beside the figures: Android's thermal status and headroom per block
+  and per scene (`therm`, `headroom`: low-high over its blocks), read from the block's `window:
+  thermal in the block:` line (else its `window: where: phone: thermal ...` token, else its
+  `window: thermal:` line; `-` where none is read); the run's range in the header (every
+  block's, the left out ones too); a line naming the scenes that ran at status 0, at 1, at 2 or
+  more, with the status changing, and with none read; and, where the run's folder holds
+  `run-manifest.txt`, the thermal gate's words and the figures at the start and the end
+  (`STARTED WARM` in capitals when the gate gave up).
+- **rate-compare**: two runs' rate views side by side, per scene (matched by the scene's name,
+  A's order then B's own): the blocks' mean pictures shown a second, the median of the blocks'
+  GPU ms a picture, the pictures drawn anew's GPU ms, the thermal status and headroom; each pair
+  `comparable` only when both runs held the scene at one thermal status, the same, with the means
+  of the blocks' headrooms within `--near` (0.1), else `not comparable (thermal)` and why (a
+  status apart, a headroom apart, the status changing inside the scene, not read); a scene in
+  one run alone says so; the settings in capitals when they differ; a count last. The same
+  scene's GPU time a picture moved by a third between two play-throughs of nearly one build made
+  at different thermal states: a difference between scenes not comparable is not evidence about
+  the code.
 
 ## The phone loop from a clean checkout
 
@@ -848,6 +892,15 @@ data), no save deleted, and nothing written outside the app's own folder (the co
 
    `summary` and `compare` open with the settings each run was made at; a compare of runs made
    at different settings says `NOT THE SAME SETTINGS` ([Reading the runs](#reading-the-runs)).
+   Two play-throughs are compared scene by scene with their thermal state beside them:
+
+   ```
+   python3 -I tools/phone_report.py rate-compare <older label>-4-new-game-through <label>-4-new-game-through
+   ```
+
+   Only the pairs it marks `comparable` say anything about the code; each measuring step
+   waited for the phone to cool before it started ([The host's tool](#the-hosts-tool), the
+   thermal gate), and a step marked started warm is read with that in mind.
 5. **The settings toggle.** A measurement at other settings (motion blur and screen softening
    off, say), then the player's file back:
 
@@ -934,8 +987,8 @@ input: a key pressed and let go between two reads of the pad kept down for the g
 | `remote_status` (`port/platform/test/remote_status_test.c`) | the status's keys in order (the held frames' five last), the `touch` line (none, or its fingers, shown, acting, editor and holds) and the `cam_stick` lines, what is a change of state (the touch screen's fingers, shown, acting and editor are; what they hold and the camera stick are not), the system log line, the atomic write (whole, replaced, no temporary name left, a missing folder refused), the manifest, the bench's screen words |
 | `remote_touch` (`port/input/test/remote_touch_test.c`) | the remote's fingers through the real touch mapper and pad host, no SDL: every control's place by name on the test phone's layout (3040 x 1440 at 560 dpi, with and without insets) and a monitor's at every size, the mapper giving it to that control; L3 and R3 refused until their settings bring them; an Off control and a control covered whole refused, a covered middle moved to a point of the control; pixels and fractions; `drag look look:1,0 30 3` read by the game tick by tick (the stick as pushed growing to 255,128, each read the live pad's), the stick given turned by Invert camera X and Mirror in the four combinations and by Invert camera Y down, decaying to the centre after the lift; a remote finger on each of the 16 buttons pressing it in the game's read and letting go; R2 held by one finger while another drags the look pad right (both in the same reads); a pad script's stick as written; the remote's ids apart from a screen's |
 | `key_hold` (`port/input/test/key_hold_test.c`) | a key pressed and let go in one pump kept down until a read, let go after it, the bound, the focus lost |
-| `phone_run` (`tools/test/phone_run_test.py`) | the host's tool against a fake adb: the waits, a timeout, the status standing still, the process gone, the app not in front, too warm, a fresh start waiting for the stopped process (started only after `pidof` names it no more, the line with both times; no process before the stop: no wait; one that never goes: refused and not started), the reconnect by mDNS, the manifest's pull, the first-room plan end to end; `frames-bench` over three frames (pushed once, the phone's same SHA-256 passed over, each frame's rows cut and indexed, a changed file refused, too warm before a frame, `--cool-to`); `new-game-through` with three frames at the title and one timed a run (three title runs pulled, nothing sent before the third ended, at `--title-benches 4`), the `--title-benches` bound (said, and New Game waiting out a title run longer than its timeout), the default of one title run (New Game after it, its files pulled after New Game), the paused hold (`pause` and `unpause` before the benches, its rows' stage `pause` and its own `stage 3 pause` range in the summary, none at `--paused-blocks 0`, `NOT PAUSED` when no read showed the menu), a failed run (the app not stopped, the last status, the files pulled); `worst-capture` with `--at-from` (an earlier `scenes.csv`'s slowest seconds a stage, apart, at their middle, eight a command; `held-worst` and `held-at` left before the start, nothing else sent before the title bench; the frames and `held.tsv` pulled into a manifest `frames-bench` reads; the moments and frames in the summary), a build that refuses `held-worst`, and the GPU fault stop (the run before's GPU driver lines and the loss ladder at the start, the game quit; `--no-gpu-fault-stop`; a pulled log read the same way); `set` and `restore` (the app stopped, the file saved before any change, the allowed keys alone, `framerate` (`original`, `uncapped`, 30 to 1000, written quoted; 29, 1001, 45.5 refused) and `vsync`, a key's own line rewritten or added at the section's end and every other line kept, the read back, the oldest copy restored); `sequence` (each step its own start with its rows, the index and one summary, a GPU fault ending it); `release-check` (a release's APK installed, the two command files left before the start, the keys decided from the log's lines through the menu with Continue and New Game alone, the logs read by `report_read.py`, nothing debug answered, the game stopped; a build that answers fails; an rc's APK or version refused); `touch-look` (the four drags in order, each result's camera stick checked against Invert and Mirror in six combinations, the rows written, an unturned stick failing, touch controls taking no touch failing before any drag, `--drag-ticks 0` refused); the tool's verbs the same as `remote_cmd.c`'s, each with a row in this page's commands, and `cmd` refusing another before adb |
-| `phone_report` (`tools/test/phone_report_test.py`) | the runs' reader over made-up runs: the CSV's old and paired columns, a header repeated and a shorter copy of a frame, a CSV with no header, each verdict, the signs across frames, a failed run's partial files and `--logs`, the compare's stages, baselines, verdicts and paths, two `frames-bench` runs matched by name with each row's spread, the history, `under` (the seconds under the rate by stage, a still tick left out, the covering frame by the manifest's tick or number and stage, `--fps`, `--near`), `stair` (the floor rows by `port/render/rd_floor.c`'s names, a stage not timed), a long row name printed whole, the frame rate and the settings in `summary` and `compare` (`--threshold`, the menu and still seconds left out, `NOT THE SAME SETTINGS`), `rate` over a log written in the test (each scene's mean, lowest, GPU, CPU and allowed rate, the blocks under the target, the bench run's block and the one after it left out, the first room's shot, play and pause named, a loading screen and a block without a scene line not judged, the settings from the log's window line and `config.toml`, a frame rate and a display change in capitals, the verdict line, `--target`, `--json`, no log, the script under `python3 -I`), the exits |
+| `phone_run` (`tools/test/phone_run_test.py`) | the host's tool against a fake adb: the waits, a timeout, the status standing still, the process gone, the app not in front, too warm, a fresh start waiting for the stopped process (started only after `pidof` names it no more, the line with both times; no process before the stop: no wait; one that never goes: refused and not started), the reconnect by mDNS, the manifest's pull, the first-room plan end to end; `frames-bench` over three frames (pushed once, the phone's same SHA-256 passed over, each frame's rows cut and indexed, a changed file refused, too warm before a frame, `--cool-to`); `new-game-through` with three frames at the title and one timed a run (three title runs pulled, nothing sent before the third ended, at `--title-benches 4`), the `--title-benches` bound (said, and New Game waiting out a title run longer than its timeout), the default of one title run (New Game after it, its files pulled after New Game), the paused hold (`pause` and `unpause` before the benches, its rows' stage `pause` and its own `stage 3 pause` range in the summary, none at `--paused-blocks 0`, `NOT PAUSED` when no read showed the menu), a failed run (the app not stopped, the last status, the files pulled); `worst-capture` with `--at-from` (an earlier `scenes.csv`'s slowest seconds a stage, apart, at their middle, eight a command; `held-worst` and `held-at` left before the start, nothing else sent before the title bench; the frames and `held.tsv` pulled into a manifest `frames-bench` reads; the moments and frames in the summary), a build that refuses `held-worst`, and the GPU fault stop (the run before's GPU driver lines and the loss ladder at the start, the game quit; `--no-gpu-fault-stop`; a pulled log read the same way); `set` and `restore` (the app stopped, the file saved before any change, the allowed keys alone, `framerate` (`original`, `uncapped`, 30 to 1000, written quoted; 29, 1001, 45.5 refused) and `vsync`, a key's own line rewritten or added at the section's end and every other line kept, the read back, the oldest copy restored); `sequence` (each step its own start with its rows, the index and one summary, a GPU fault ending it); `release-check` (a release's APK installed, the two command files left before the start, the keys decided from the log's lines through the menu with Continue and New Game alone, the logs read by `report_read.py`, nothing debug answered, the game stopped; a build that answers fails; an rc's APK or version refused); `touch-look` (the four drags in order, each result's camera stick checked against Invert and Mirror in six combinations, the rows written, an unturned stick failing, touch controls taking no touch failing before any drag, `--drag-ticks 0` refused); the tool's verbs the same as `remote_cmd.c`'s, each with a row in this page's commands, and `cmd` refusing another before adb; the thermal gate (`dumpsys thermalservice` texts written for the test in the HIDL and AIDL thresholds' words read into the status and the headroom from the SKIN sensors, the gate's decisions, the app's own figures first with no dump read, warm: the app closed and read until cool, never cool: given up and started warm, nothing readable: not gated, `--no-cool`, `run-manifest.txt`'s figures, `thermal` alone, `frames-bench` with the gate before its push and the figures at its end) |
+| `phone_report` (`tools/test/phone_report_test.py`) | the runs' reader over made-up runs: the CSV's old and paired columns, a header repeated and a shorter copy of a frame, a CSV with no header, each verdict, the signs across frames, a failed run's partial files and `--logs`, the compare's stages, baselines, verdicts and paths, two `frames-bench` runs matched by name with each row's spread, the history, `under` (the seconds under the rate by stage, a still tick left out, the covering frame by the manifest's tick or number and stage, `--fps`, `--near`), `stair` (the floor rows by `port/render/rd_floor.c`'s names, a stage not timed), a long row name printed whole, the frame rate and the settings in `summary` and `compare` (`--threshold`, the menu and still seconds left out, `NOT THE SAME SETTINGS`), `rate` over a log written in the test (each scene's mean, lowest, GPU, CPU and allowed rate, the blocks under the target, the bench run's block and the one after it left out, the first room's shot, play and pause named, a loading screen and a block without a scene line not judged, the settings from the log's window line and `config.toml`, a frame rate and a display change in capitals, the verdict line, `--target`, `--json`, no log, the script under `python3 -I`), the thermal status and headroom per block and per scene from the game's three line forms (not read as `-`), the run's range, the comparability line, `run-manifest.txt`'s gate (`STARTED WARM`), `rate-compare` (comparable at one status with the headrooms within 0.1; a status apart, a headroom apart, a status changing, not read, a scene in one run alone; the count), the exits |
 | `rc_tools_gate`, `rc_tools_binary` | above |
 
 What no test here can show: the remote on a phone. The window's side is checked by compiling it

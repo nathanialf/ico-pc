@@ -403,7 +403,10 @@ headroom 0.67-0.71, hottest zone 46.5-47.0 C; cores 0-5 1200-1200 MHz, allowed 1
 cores 6-7 1100-2000 MHz, allowed 1200-1500 MHz of 2000; the allowed most changed: yes`.
 
 Questions: was the phone throttling in the slow stretches (the status up, the headroom near 1.0, an
-allowed most lowered), and did the stalls fall in those seconds?
+allowed most lowered), and did the stalls fall in those seconds? `tools/phone_report.py rate`
+prints each block's and each scene's status and headroom from the block line, and `rate-compare`
+compares two runs' scenes only where both ran at one status with headrooms within 0.1
+([ANDROID_REMOTE.md](ANDROID_REMOTE.md#reading-the-runs)).
 
 ### Where the time went
 

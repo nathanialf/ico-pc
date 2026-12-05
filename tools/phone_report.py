@@ -13,6 +13,8 @@ standard library alone; run with `python3 -I`.
   phone_report.py [--dir DIR] [--logs DIR] [--json] history
   phone_report.py [--dir DIR] [--json] under RUN [--fps F] [--frames DIR] [--near T]
   phone_report.py [--dir DIR] [--logs DIR] [--json] rate RUN [--target F]
+  phone_report.py [--dir DIR] [--logs DIR] [--json] rate-compare RUN_A RUN_B [--target F]
+                  [--near H]
 
 RUN is a path, or a label looked up under --dir (default $ICO_PHONE_OUT, else
 ./phone-runs, as phone_run.py writes).  --logs names a folder of extra logs:
@@ -122,7 +124,26 @@ rate: per scene of the run's log (the scene the 10 s blocks name: `stage 41
   --target or more with no block under it, or the list of those that do
   not, and the judged scenes' blocks under --target with a stage load and
   without; a loading screen, a settings page or a block without a perf
-  scene line (a movie) is printed, not judged.
+  scene line (a movie) is printed, not judged.  The phone's thermal state
+  beside the figures: Android's thermal status (0 none, 1 light, 2
+  moderate, 3 severe) and headroom (1.0 the throttling point) per block
+  and per scene (low-high over its blocks), from the block's `thermal in
+  the block:` line (else its where line's thermal token, else its
+  `window: thermal:` line); the run's range in the header (every block's,
+  the left out too); a line naming the scenes that ran at status 0, at 1,
+  at 2 or more, with the status changing, or with none read; and where the
+  run's folder holds phone_run.py's run-manifest.txt, its cool-down gate's
+  words and the thermal figures at the start and the end (STARTED WARM in
+  capitals when the gate gave up).
+rate-compare: two runs' rate views side by side, per scene (by its name,
+  A's order then B's own): the blocks' mean shown a second, the median of
+  the blocks' GPU ms, the pictures drawn anew's GPU ms, the thermal status
+  and headroom; each pair "comparable" only when both ran the scene at one
+  thermal status, the same, with the means of the blocks' headrooms within
+  --near (0.1), else "not comparable (thermal)" and why; a count last.
+  The same scene's GPU time moved by a third between two runs of nearly
+  one build at different thermal states: a difference between scenes not
+  comparable is not evidence about the code.
 history: one line a run folder of DIR (one holding status.txt, scenes.csv,
   a bench CSV or ico-pc.log): label, version, commit, the first room in
   play, the lamps frame's baseline, the slowest stage (the pause left out),
@@ -1771,6 +1792,90 @@ def judge(v, bar, below_good):
     return "ok" if lo >= bar else ("NOT" if hi < bar else "open")
 
 
+# the phone's thermal state in a 10 s block (port/platform/thermal_read.c's
+# block line, else the where line's token of the block's last second, else
+# the once-a-block line window_thermal.c writes): Android's thermal status
+# (0 none, 1 light, 2 moderate, 3 severe ...) and its headroom (1.0 the
+# throttling point).  Runs at different states are not comparable: the same
+# scene's GPU time moved by a third between two runs of nearly one build
+R_TH_BLOCK = re.compile(r"^window: thermal in the block: status (?:(-?\d+)-(-?\d+) \(\w+\)|not "
+                        r"read), headroom (?:([\d.]+)-([\d.]+)|not read)")
+R_TH_WHERE = re.compile(r"^window: where: phone: thermal \(status/headroom/[^)]*\) (-?\d+|-)/"
+                        r"([\d.]+|-)/")
+R_TH_ONCE = re.compile(r"^window: thermal:(?: headroom ([\d.]+) \(1\.0 is the throttling "
+                       r"point\),?)?(?: status \w+ \((-?\d+)\))?")
+# the headroom two runs' scenes may differ by and still be compared
+THERMAL_NEAR = 0.1
+# phone_run.py's own record of a run (its cool-down gate and the thermal
+# figures at the start and the end), beside the game's manifest.txt
+RUN_MANIFEST = "run-manifest.txt"
+
+
+def block_thermal(lines, first, last):
+    """a block's thermal status and headroom from its lines first .. last
+    (1-based, as block_keep): {"status": (lo, hi) or None, "headroom": (lo,
+    hi) or None, "from": "block" | "where" | "once" | None}; the block line
+    first (the range over the block's seconds), else the where line's token,
+    else the once-a-block line (one second's figures each).  A status under
+    0 (not read) is None"""
+    d = {"status": None, "headroom": None, "from": None}
+    where = once = None
+    for line in lines[first - 1:last]:
+        if not line.startswith("window: "):
+            continue
+        m = R_TH_BLOCK.match(line)
+        if m:
+            if m.group(1) is not None and int(m.group(1)) >= 0:
+                d["status"] = (int(m.group(1)), int(m.group(2)))
+            if m.group(3) is not None:
+                d["headroom"] = (float(m.group(3)), float(m.group(4)))
+            d["from"] = "block"
+            return d
+        where = where or R_TH_WHERE.match(line)
+        m = R_TH_ONCE.match(line)
+        once = once or (m if m and (m.group(1) or m.group(2)) else None)
+    if where:
+        s, h = where.group(1), where.group(2)
+        d["status"] = (int(s),) * 2 if s != "-" and int(s) >= 0 else None
+        d["headroom"] = (float(h),) * 2 if h != "-" else None
+        d["from"] = "where"
+    elif once:
+        h, s = once.group(1), once.group(2)
+        d["headroom"] = (float(h),) * 2 if h else None
+        d["status"] = (int(s),) * 2 if s and int(s) >= 0 else None
+        d["from"] = "once"
+    return d
+
+
+def span(pairs):
+    """the (low, high) over (low, high) pairs, None for none"""
+    pairs = [p for p in pairs if p is not None]
+    return (min(p[0] for p in pairs), max(p[1] for p in pairs)) if pairs else None
+
+
+def status_text(v):
+    if v is None:
+        return "-"
+    return "%d" % v[0] if v[0] == v[1] else "%d-%d" % v
+
+
+def thermal_group(status):
+    """the comparability line's group of a scene's status range"""
+    if status is None:
+        return "not read"
+    lo, hi = status
+    if lo != hi:
+        return "changed %d-%d" % (lo, hi)
+    return "%d" % lo if lo < 2 else "2+"
+
+
+def read_run_manifest(run):
+    """phone_run.py's run-manifest.txt of the run's folder ({} without one)"""
+    if not os.path.isdir(run.path):
+        return {}
+    return read_kv(os.path.join(run.path, RUN_MANIFEST))
+
+
 def scene_rate_data(run, target=RATE_TARGET):
     """per scene of the run's log (its 10 s blocks, `window: N presents` and
     `window: perf scene:`, read by tools/report_read.py), in the run's
@@ -1797,6 +1902,7 @@ def scene_rate_data(run, target=RATE_TARGET):
     # the first block after each bench run's end: its 10 s overlapped the run
     after = {next((b.line for b in lg.blocks if b.line > e), None) for _, e in spans}
     keepd = {}
+    all_th = []  # every block's thermal figures, the left out too
     for i, b in enumerate(lg.blocks):
         # the block's 10 s: the lines after the block before's presents line
         # up to its own; its figures: its presents line to the next block's
@@ -1804,6 +1910,8 @@ def scene_rate_data(run, target=RATE_TARGET):
         nxt = lg.blocks[i + 1].line - 1 if i + 1 < len(lg.blocks) else len(lines)
         kd = block_keep(lines, b.line, nxt)
         kd["load"] = any(a <= b.line and e > prev for a, e in loads)
+        kd["thermal"] = block_thermal(lines, b.line, nxt)
+        all_th.append(kd["thermal"])
         keepd[b.line] = kd
         if b.line in after or any(a < b.line <= e for a, e in spans):
             left_out += 1
@@ -1835,7 +1943,10 @@ def scene_rate_data(run, target=RATE_TARGET):
             secs = b.seconds or 10.0
             tw = tw_allow(asked, secs, kd["keep"], kd["full"], kd["cpu_allow"])
             ratio = (b.shown / tw[1], b.shown / tw[0]) if tw and tw[0] > 0 else None
+            th = kd["thermal"]
             rows.append({"line": b.line, "shown": b.shown, "under": b.shown < target,
+                         "status": th["status"], "headroom": th["headroom"],
+                         "thermal_from": th["from"],
                          "load": kd["load"], "seconds": secs, "asked": asked,
                          "pictures": kd["pictures"], "keep": kd["keep"],
                          "keep_share": 100.0 * kd["keep"] / kd["pictures"]
@@ -1860,7 +1971,12 @@ def scene_rate_data(run, target=RATE_TARGET):
         shown_n = sum(r["shown"] * r["seconds"] for r in rows)
         ratio = (shown_n / secs / tw[1], shown_n / secs / tw[0]) if tw and tw[0] > 0 else None
         pics = sum(r["pictures"] or 0 for r in rows)
-        scenes.append({"scene": scene_label(k, first_room), "stage": k[0], "kind": k[1],
+        hmids = [(r["headroom"][0] + r["headroom"][1]) / 2.0 for r in rows if r["headroom"]]
+        scenes.append({"status": span(r["status"] for r in rows),
+                       "headroom": span(r["headroom"] for r in rows),
+                       "headroom_mean": sum(hmids) / len(hmids) if hmids else None,
+                       "thermal_blocks": sum(1 for r in rows if r["status"] or r["headroom"]),
+                       "scene": scene_label(k, first_room), "stage": k[0], "kind": k[1],
                        "name": k[2], "blocks": len(bs), "mean": mean, "lowest": min(shown),
                        "gpu_median": med(gpu) if gpu else None, "gpu_worst": max(gpu) if gpu
                        else None, "cpu_median": med(cpu) if cpu else None,
@@ -1885,10 +2001,17 @@ def scene_rate_data(run, target=RATE_TARGET):
                        "rows": rows})
     missing = [s for s in scenes if s["judged"] and not s["holds"]]
     js = [s for s in scenes if s["judged"]]
+    groups = {}
+    for x in scenes:
+        groups.setdefault(thermal_group(x["status"]), []).append(x["scene"])
     return {"label": run.label, "version": run.version(), "commit": run.commit(), "log": path,
             "target": target, "settings": settings, "changes": changes, "bar_ms": bar_ms,
             "share": RATE_SHARE, "framerates": rates_seen, "left_out": left_out,
             "bench_runs": len(spans), "loads": len(loads),
+            "thermal_status": span(t["status"] for t in all_th),
+            "thermal_headroom": span(t["headroom"] for t in all_th),
+            "thermal_blocks": sum(1 for t in all_th if t["from"]),
+            "thermal_groups": groups, "run_manifest": read_run_manifest(run),
             "scenes": scenes, "judged": len(js),
             "not_holding": [s["scene"] for s in missing],
             "under_load": sum(s["under_load"] for s in js),
@@ -1909,25 +2032,36 @@ def render_scene_rate(d):
                  % ", ".join(d["framerates"]))
     for c in d["changes"]:
         o.append("SETTINGS CHANGED in the run: %s" % c)
+    o.append(thermal_header(d))
+    rm = d["run_manifest"]
+    if rm.get("cool_gate"):
+        o.append("%sthe cool-down gate (phone_run.py's %s): %s; at the start %s; at the end %s"
+                 % ("STARTED WARM: " if rm.get("started_warm") == "1" else "", RUN_MANIFEST,
+                    rm["cool_gate"], rm.get("thermal_start", "not recorded"),
+                    rm.get("thermal_end", "not recorded")))
     if d["left_out"]:
         o.append("%d blocks left out: inside one of the %d bench runs or the block after one"
                  % (d["left_out"], d["bench_runs"]))
     w = max([20] + [len(x["scene"]) for x in d["scenes"]])  # a scene's name printed whole
-    o.append("%-*s %6s %6s %6s %8s %8s %8s %8s %8s %8s %9s" % (
+    o.append("%-*s %6s %6s %6s %8s %8s %8s %8s %8s %8s %5s %9s %9s" % (
         w, "scene", "blocks", "mean", "lowest", "GPU med", "GPU max", "CPU med", "CPU max",
-        "allow md", "allow lo", "under"))
+        "allow md", "allow lo", "therm", "headroom", "under"))
     for x in d["scenes"]:
-        o.append("%-*s %6d %6.1f %6.1f %8s %8s %8s %8s %8s %8s %4d %3.0f%%%s" % (
+        o.append("%-*s %6d %6.1f %6.1f %8s %8s %8s %8s %8s %8s %5s %9s %4d %3.0f%%%s" % (
             w, x["scene"], x["blocks"], x["mean"], x["lowest"], f1(x["gpu_median"]),
             f1(x["gpu_worst"]), f1(x["cpu_median"]), f1(x["cpu_worst"]),
-            f1(x["allow_median"]), f1(x["allow_lowest"]), x["under"], x["under_share"],
+            f1(x["allow_median"]), f1(x["allow_lowest"]), status_text(x["status"]),
+            rng(x["headroom"], "%.2f"), x["under"], x["under_share"],
             "" if x["judged"] else "  (not judged: %s)" % (x["kind"] or "no scene line")))
     if not d["scenes"]:
         o.append("(no 10 s block in the log)")
     o.append("(mean: the blocks' pictures shown a second; lowest: the lowest block; GPU: the "
              "GPU's work ms a picture; CPU: the render thread's own ms a picture; allow: the "
-             "pictures a second the times allow; under: blocks under %s and their share)"
+             "pictures a second the times allow; therm, headroom: Android's thermal status "
+             "(0 none, 1 light, 2 moderate, 3 severe) and its headroom (1.0 the throttling "
+             "point) over the scene's blocks; under: blocks under %s and their share)"
              % f1(d["target"]))
+    o.append(thermal_groups_line(d))
     tgt, bar, share = f1(d["target"]), f1(d["bar_ms"]), "%.1f" % d["share"]
     o.append("")
     o.append("-- the keep frames and the full pictures, per scene (%d stage loads in the log)"
@@ -1951,14 +2085,15 @@ def render_scene_rate(d):
              "bounds; - not in the log)")
     o.append("")
     o.append("-- per 10 s block (its `N presents` line)")
-    o.append("  %7s %6s %-5s %-4s %5s %5s %6s %11s %7s %9s %-9s %6s %11s %10s" % (
-        "line", "shown", "<" + tgt, "load", "pics", "keep", "G all", "full GPU", "full md",
+    o.append("  %7s %6s %-5s %-4s %5s %9s %5s %5s %6s %11s %7s %9s %-9s %6s %11s %10s" % (
+        "line", "shown", "<" + tgt, "load", "therm", "headroom", "pics", "keep", "G all", "full GPU", "full md",
         "keep GPU", "from", "allow", "tw allow", "shown/tw"))
     for x in d["scenes"]:
         o.append("  %s:" % x["scene"])
         for r in x["rows"]:
-            o.append("  %7d %6.1f %-5s %-4s %5s %5s %6s %11s %7s %9s %-9s %6s %11s %10s" % (
+            o.append("  %7d %6.1f %-5s %-4s %5s %9s %5s %5s %6s %11s %7s %9s %-9s %6s %11s %10s" % (
                 r["line"], r["shown"], "UNDER" if r["under"] else "", "load" if r["load"] else "",
+                status_text(r["status"]), rng(r["headroom"], "%.2f"),
                 r["pictures"] if r["pictures"] is not None else "-",
                 share_text(r["keep_share"]), f1(r["gpu"]),
                 rng(r["full"]), f1(r["full_median"]), rng(r["keep_gpu"]), r["source"] or "-",
@@ -2006,6 +2141,110 @@ def render_scene_rate(d):
     return "\n".join(o)
 
 
+def thermal_header(d):
+    """the rate view's line on the run's thermal range"""
+    st, hr = d["thermal_status"], d["thermal_headroom"]
+    if st is None and hr is None:
+        return "thermal over the run: not in the log (no thermal line in its 10 s blocks)"
+    return ("thermal over the run: status %s, headroom %s (every 10 s block's, the left out "
+            "too; status 0 none, 1 light, 2 moderate, 3 severe; headroom 1.0 the throttling "
+            "point)" % (status_text(st), rng(hr, "%.2f")))
+
+
+THERMAL_GROUP_ORDER = ("0", "1", "2+")
+
+
+def thermal_groups_line(d):
+    """which scenes ran at status 0, 1, 2 and more, changed, not read"""
+    g = d["thermal_groups"]
+    keys = [k for k in THERMAL_GROUP_ORDER if k in g] + sorted(
+        k for k in g if k not in THERMAL_GROUP_ORDER)
+    words = {"0": "at status 0", "1": "at status 1", "2+": "at status 2 or more",
+             "not read": "thermal not read"}
+    return ("comparable only at one thermal state: " + "; ".join(
+        "%s: %s" % (words.get(k, "status " + k), ", ".join(g[k])) for k in keys)
+        if keys else "comparable only at one thermal state: no scene")
+
+
+def scene_pair(a, b, near=THERMAL_NEAR):
+    """two runs' figures of one scene: 'comparable', or why not"""
+    if a is None or b is None:
+        return "only in %s" % ("A" if b is None else "B")
+    sa, sb = a["status"], b["status"]
+    if sa is None or sb is None:
+        return "not comparable (thermal not read)"
+    if sa[0] != sa[1] or sb[0] != sb[1]:
+        return "not comparable (thermal): the status changed in the scene (%s, %s)" % (
+            status_text(sa), status_text(sb))
+    if sa != sb:
+        return "not comparable (thermal): status %d against %d" % (sa[0], sb[0])
+    ha, hb = a["headroom_mean"], b["headroom_mean"]
+    if ha is None or hb is None:
+        return "not comparable (thermal): headroom not read"
+    if abs(ha - hb) > near + 1e-9:
+        return "not comparable (thermal): headroom %.2f against %.2f" % (ha, hb)
+    return "comparable"
+
+
+def rate_compare_data(da, db, near=THERMAL_NEAR):
+    """two rate views' scenes side by side (by the scene's name, A's order
+    and then B's own), each pair comparable only at one thermal status with
+    the headrooms' means within near"""
+    sa = {x["scene"]: x for x in da["scenes"]}
+    sb = {x["scene"]: x for x in db["scenes"]}
+    names = [x["scene"] for x in da["scenes"]] + [x["scene"] for x in db["scenes"]
+                                                  if x["scene"] not in sa]
+    pairs = []
+    for n in names:
+        a, b = sa.get(n), sb.get(n)
+        pairs.append({"scene": n, "a": a, "b": b, "verdict": scene_pair(a, b, near)})
+    both = [p for p in pairs if p["a"] and p["b"]]
+    return {"a": da, "b": db, "near": near, "pairs": pairs, "both": len(both),
+            "comparable": sum(1 for p in both if p["verdict"] == "comparable")}
+
+
+def render_rate_compare(d):
+    da, db = d["a"], d["b"]
+    o = ["== rate-compare: A %s (%s) and B %s (%s): pictures shown a second, the GPU's work ms "
+         "a picture and the thermal state per scene" % (
+             da["label"], da["version"] or "version not known", db["label"],
+             db["version"] or "version not known")]
+    for k, x in (("A", da), ("B", db)):
+        o.append("%s %s" % (k, thermal_header(x)))
+        rm = x["run_manifest"]
+        if rm.get("cool_gate"):
+            o.append("%s %sthe cool-down gate: %s" % (
+                k, "STARTED WARM: " if rm.get("started_warm") == "1" else "", rm["cool_gate"]))
+    if any(da["settings"][n][0] != db["settings"][n][0] for n in da["settings"]
+           if n in db["settings"]):
+        o.append("THE SETTINGS DIFFER: A %s; B %s" % tuple(
+            ", ".join("%s %s" % (n, v[0] or "not known") for n, v in x["settings"].items())
+            for x in (da, db)))
+    w = max([20] + [len(p["scene"]) for p in d["pairs"]])
+    head = "%5s %6s %11s %5s %9s"
+    o.append(("%-*s A " + head + " | B " + head + "  %s") % (
+        (w, "scene") + ("fps", "GPU md", "full GPU", "therm", "headroom") * 2 + ("",)))
+
+    def side(x):
+        if x is None:
+            return head % ("-", "-", "-", "-", "-")
+        return head % ("%.1f" % x["mean"], f1(x["gpu_median"]), rng(x["full"]),
+                       status_text(x["status"]), rng(x["headroom"], "%.2f"))
+
+    for p in d["pairs"]:
+        o.append("%-*s A %s | B %s  %s" % (w, p["scene"], side(p["a"]), side(p["b"]),
+                                          p["verdict"]))
+    o.append("(fps: the blocks' mean pictures shown a second; GPU md: the median of the blocks' "
+             "GPU work ms a picture; full GPU: the pictures drawn anew (keep frames left out); "
+             "therm, headroom: Android's thermal status and headroom over the scene's blocks; "
+             "comparable: one status in both, the same, and the headrooms' means within %.2f)"
+             % d["near"])
+    o.append("%d of %d scenes in both runs comparable at one thermal state%s" % (
+        d["comparable"], d["both"], "" if d["comparable"] == d["both"] else
+        ": a difference in the others may be the phone's heat, not the code"))
+    return "\n".join(o)
+
+
 def resolve(arg, root):
     if os.path.exists(arg):
         return arg
@@ -2038,6 +2277,13 @@ def main(argv=None):
     s.add_argument("--threshold", type=float, default=RATE_THRESHOLD,
                    help="the frame rate's line: the share of seconds at or above this (29.5)")
     sub.add_parser("history")
+    s = sub.add_parser("rate-compare")
+    s.add_argument("run_a")
+    s.add_argument("run_b")
+    s.add_argument("--target", type=float, default=RATE_TARGET,
+                   help="the pictures a second every scene must hold (default 45)")
+    s.add_argument("--near", type=float, default=THERMAL_NEAR,
+                   help="the headroom two scenes may differ by and be compared (default 0.1)")
     s = sub.add_parser("rate")
     s.add_argument("run")
     s.add_argument("--target", type=float, default=RATE_TARGET,
@@ -2079,6 +2325,17 @@ def main(argv=None):
             return 1
         d = compare_data(ra, rb, a.threshold)
         text = render_compare(d)
+    elif a.cmd == "rate-compare":
+        ra, rb = load(a.run_a), load(a.run_b)
+        if ra is None or rb is None:
+            return 1
+        da, db = scene_rate_data(ra, a.target), scene_rate_data(rb, a.target)
+        if da is None or db is None:
+            print("phone_report: %s: no log (the rate view reads its 10 s blocks)"
+                  % (ra.path if da is None else rb.path), file=sys.stderr)
+            return 1
+        d = rate_compare_data(da, db, a.near)
+        text = render_rate_compare(d)
     else:
         r = load(a.run)
         if r is None:
