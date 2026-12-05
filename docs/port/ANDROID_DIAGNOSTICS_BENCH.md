@@ -221,16 +221,6 @@ made NOPs`.
   hidden by depth (SCENE WxH, CPU): N list 4-6 candidates, F fragments; draws hidden D (F
   fragments); triangles hidden T (F fragments), marked P (F fragments) ...`. `rd_replay_tool
   --sheet-tris WxH` prints the same choice on the CPU ("the bench rows' choice");
-- `SCENE's stencil outside the shadow window neither loaded nor stored (the PowerVR's form)` and
-  `SCENE's stencil loaded and stored with the depth on every pass` (exact; `rd_stencil_selftest.c`
-  `rd__stencil_cut_bench`, where the device keeps the stencil with the depth: every Adreno, the
-  fog's copy and buffer paths): what the stencil's loads and stores outside the shadow window cost.
-  Nothing outside the window reads the stencil ([WORK_BUFFERS.md](WORK_BUFFERS.md#the-stencil-outside-the-shadow-window));
-  on the Pixel 4 XL's lamps, hall and boat frames the first row leaves out list 3's pass's stencil
-  load, 4.38 MB a picture. Both rows count the same: each pass's stencil load where its depth is
-  loaded and store where its depth is stored and not read-only, outside the window
-  (`rd__stencil_cut_ops`, `rowReplaced`). The device's default stays (an Adreno 710 read the depth
-  sampled in place as far without the stencil kept; that read is unexplained).
 - `list 0: the Hi-Z test on (tile profile)` and `list 0: the Hi-Z test off (the frustum skip
   alone)` (exact; `rd_vis.c` `rd__vis_bench_row`, where the frame has a list 0 VU draw): what the
   port's occlusion test (frustum and Hi-Z, list 0's draws wholly behind the depth the opaque draws
