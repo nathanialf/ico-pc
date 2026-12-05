@@ -25,7 +25,7 @@
 # changed outside the live cells) and its cover counted the collapsed cells; no validation error.
 # rd_shadow_cells_sabotage (=sabotage): the self-test refused.  77 (SKIP) without a Vulkan device.
 # rd_shadow_cells_ab (test/rd_shadow_cells_ab.cmake): the fixture of
-# test/fixtures/lists/shadow_cells.txt at 1920x1440 with DATE by the snapshot and the start-up
+# test/fixtures/lists/shadow_cells.txt at 1600x1440 with DATE by the snapshot and the start-up
 # self-tests run,
 # ICO_RD_SHADOW_CELLS=0 against =1: every target within 1 level (png_level_diff.py), A's passes
 # plus the mask passes, at least one composite over cells over the list; rd_shadow_cells_ab_sabotage: =sabotage

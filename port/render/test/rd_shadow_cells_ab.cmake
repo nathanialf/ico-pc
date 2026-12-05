@@ -11,7 +11,7 @@
 # can round otherwise; the self-test's bound), A's passes plus the last replay's mask passes (one
 # a level, at least one where a composite went over cells), and over the list at least one
 # composite over cells (the --stats line: the path ran).  Sabotage: B's self-test refused ("shadow
-# cells: off for the run (self-test failed"), none over cells, A's bytes.
+# cells: off for the run (self-test failed"), none over cells, no mask pass (run B alone).
 # -DTOOL=<rd_replay_tool> -DFIXTURE_TOOL=<rd_fixture_tool> -DFIXTURES=<the fixtures folder>
 # -DFIXTURE_HELPERS=<rd_fixture_helpers.cmake> -DLIST=<the list> -DOUT=<a folder>
 # -DPY=<python3> -DDIFF=<png_level_diff.py> [-DSABOTAGE=1]
@@ -27,11 +27,16 @@ rd_fixture_list("${LIST}" names)
 # stays held and no composite is drawn over its cells)
 # the Pixel 4 XL's 1440 rows (the scene's scale above 3: the levels at the PS2's size, which the
 # cells take; at half that height the levels are drawn at the scene's scale and none is noted)
-# over 1920 columns, not its 3040: the start-up self-tests run in both arms, and at 3040x1440 the
-# test took 98 to 169 s on lavapipe (the 120 s budget)
-set(args --enhanced --resolution 1920x1440 --full-height --present 1920x1440 --game-selftests
+# over 1600 columns, not its 3040: the start-up self-tests run in both arms (about 50 s of each
+# arm on lavapipe, whatever the columns), and at 3040x1440 the test took 98 to 169 s, at 1920x1440
+# 126 to 130 s and at 1600x1440 109 s at a load of 10 to 13 (the 120 s budget)
+set(args --enhanced --resolution 1600x1440 --full-height --present 1600x1440 --game-selftests
     --repeat 2)
-set(env ICO_VK_FAKE_LIMITS=moltenvk ICO_VK_FAKE_NO_DST=1 ICO_RD_DATE_PATH=snapshot)
+# two motion blur forms, the menu's lean entries and the above-1x form off in every arm: their
+# start-up self-tests are seconds each on lavapipe; off in both arms alike, so A and B still differ
+# by the cells alone
+set(env ICO_VK_FAKE_LIMITS=moltenvk ICO_VK_FAKE_NO_DST=1 ICO_RD_DATE_PATH=snapshot
+    ICO_RD_MBLUR_AXIS=0 ICO_RD_MBLUR_GATHER=0 ICO_RD_MENU_LEAN=0 ICO_RD_A1X_FORM=0)
 set(drawsRe "stats: ([0-9]+) draws, ([0-9]+) passes")
 set(scRe "stats: shadow cells (on|off): ([0-9]+) composites over cells \\(([0-9]+) draws, ([0-9]+) cells\\), ([0-9]+) mask passes \\(([0-9]+) in the last replay")
 set(diffRe "png_level_diff: [0-9]+ x [0-9]+, [0-9]+ channels: [0-9]+ equal, ([0-9]+) one level apart, ([0-9]+) more \\(largest ([0-9]+)\\), ([0-9]+) pixels differ")
@@ -44,7 +49,13 @@ set(largest 0)
 foreach(name IN LISTS names)
   rd_fixture_expand(${name} "${OUT}/fixtures" dump)
   set(bad FALSE)
-  foreach(arm a b)
+  # the sabotage runs B alone: its self-test refused leaves the unit off, the off path arm A
+  # already proves in rd_shadow_cells_ab (one arm keeps it inside the time budget)
+  set(arms a b)
+  if(SABOTAGE)
+    set(arms b)
+  endif()
+  foreach(arm IN LISTS arms)
     if(arm STREQUAL "a")
       set(sw ICO_RD_SHADOW_CELLS=0)
     elseif(SABOTAGE)
@@ -97,38 +108,35 @@ foreach(name IN LISTS names)
     continue()
   endif()
   math(EXPR ran "${ran} + 1")
+  if(SABOTAGE)
+    string(FIND "${log_b}" "shadow cells: off for the run (self-test failed" atOffB)
+    if(atOffB LESS 0 OR NOT np_b EQUAL 0 OR NOT mk_b EQUAL 0)
+      message(SEND_ERROR "${name}: the sabotaged self-test was not refused, or ${np_b} composites "
+                         "over cells, ${mk_b} mask passes")
+      math(EXPR failures "${failures} + 1")
+    endif()
+    message(STATUS "${name}: sabotage refused, ${np_b} composites over cells, ${mk_b} mask passes")
+    continue()
+  endif()
   string(FIND "${log_a}" "stats: shadow cells off" atOffA)
   if(atOffA LESS 0 OR NOT np_a EQUAL 0)
     message(SEND_ERROR "${name}: run A not off, or ${np_a} composites over cells")
     math(EXPR failures "${failures} + 1")
   endif()
   set(bound 1)
-  if(SABOTAGE)
-    set(bound 0)
-    string(FIND "${log_b}" "shadow cells: off for the run (self-test failed" atOffB)
-    if(atOffB LESS 0 OR NOT np_b EQUAL 0)
-      message(SEND_ERROR "${name}: the sabotaged self-test was not refused, or ${np_b} composites "
-                         "over cells")
-      math(EXPR failures "${failures} + 1")
-    endif()
-  else()
-    string(FIND "${log_b}" "shadow cells: on (self-test passed" atOnB)
-    if(atOnB LESS 0)
-      message(SEND_ERROR "${name}: run B's self-test did not pass (${OUT}/${name}/b.txt)")
-      math(EXPR failures "${failures} + 1")
-    endif()
-    math(EXPR comps "${comps} + ${np_b}")
-    message(STATUS "${name}: ${np_b} composites over cells")
+  string(FIND "${log_b}" "shadow cells: on (self-test passed" atOnB)
+  if(atOnB LESS 0)
+    message(SEND_ERROR "${name}: run B's self-test did not pass (${OUT}/${name}/b.txt)")
+    math(EXPR failures "${failures} + 1")
   endif()
+  math(EXPR comps "${comps} + ${np_b}")
+  message(STATUS "${name}: ${np_b} composites over cells")
   # the cells add their levels' mask passes (one a level, the last replay's) and take none
-  if(NOT SABOTAGE AND np_b GREATER 0 AND mk_b LESS 1)
+  if(np_b GREATER 0 AND mk_b LESS 1)
     message(SEND_ERROR "${name}: composites over cells in run B but no mask pass")
     math(EXPR failures "${failures} + 1")
   endif()
   math(EXPR want "${passes_a} + ${mk_b}")
-  if(SABOTAGE)
-    set(want "${passes_a}")
-  endif()
   if(NOT passes_b EQUAL want)
     message(SEND_ERROR "${name}: ${passes_b} passes in run B, ${passes_a} in A with ${mk_b} mask "
                        "passes: the cells add their masks' passes alone")

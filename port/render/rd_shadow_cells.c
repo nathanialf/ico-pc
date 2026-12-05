@@ -693,7 +693,7 @@ static int formOf(const ScreenRun *q, const void *vx, const IcoSpriteVertex **a,
         return RD_SCELL_WHY_LEVEL;
     }
     *mi = maskOf(q->tex);
-    if (*mi < 0) {
+    if (*mi < 0 && whyNow() == RD_SCELL_WHY_NONE) { /* else drawn as before for that reason */
         snprintf(d, size, "texture %u, masks drawn in replay %u", q->tex, s_mkReplay);
         return RD_SCELL_WHY_MASK;
     }
