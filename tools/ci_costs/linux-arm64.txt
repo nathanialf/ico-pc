@@ -313,8 +313,8 @@ pad_script 0.00
 perf_block 0.00
 perf_hint 0.02
 perf_secs 0.01
-phone_report 0.20  # estimate: this suite's CI time x1.3 for the rate view's keep frames case (RATEFIX, 0.44-0.55 s -> 0.62-0.78 s local)
-phone_run 69.76
+phone_report 0.26  # estimate x1.3 for the rate view's thermal and rate-compare case (THERMAL, 0.3 -> 0.4 s local); before it: this suite's CI time x1.3 for the rate view's keep frames case (RATEFIX, 0.44-0.55 s -> 0.62-0.78 s local)
+phone_run 73.95  # estimate: this suite's CI time x1.06 for the thermal gate case (THERMAL, 55.8 -> 58.9 s local)
 photo 0.02
 pic_log 0.06
 pic_log_race 0.09
