@@ -12,8 +12,9 @@
 #   hold the fake's line with K of N differing, 0 < K < N (an intermittent
 #   difference counted, not missed), its box, and its "first difference
 #   saved: written:" line naming two PNG files that exist.
-# The dumps: DUMP (rd_pixel's, may be absent) at the tool's own setting with
-# a 640x480 present, and the fixtures LIST names
+# The dumps: DUMP (optional, a by-hand run's: the registration passes none,
+# port/render/rd_bench.cmake) at the tool's own setting with a 640x480
+# present, and the fixtures LIST names
 # (port/render/test/fixtures/lists/bench_pic.txt; a listed fixture that is
 # absent or does not expand to its pinned SHA-256 FAILS) at the PowerVR
 # phone's setting with the clear skip on (ICO_RD_CLEAR_SKIP=1), where the

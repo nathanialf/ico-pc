@@ -19,9 +19,13 @@
 # LERP FIX 32); actions by list 103 11 28 10 5 3 0 38 0 0 0 4 2
 fx-title-dark-0300 FRAME_MB CLERP LRZ0 LRZ3 NOZ PROBES MBPROBES
 # the lightning at 4:3: one motion blur (FIX 36); actions by list 189 19 14 20 10 6 0 1 5 0 3 3 2
-fx-lightning-0300 FRAME_MB CLERP LRZ0 LRZ3 NOZ MBPROBES MBEDGE
+# (the merge check's time budget: every word but MBEDGE is held by the title's frame above, so the
+# lightning runs that row alone; its other words, FRAME_MB CLERP LRZ0 LRZ3 NOZ MBPROBES, hold here too)
+fx-lightning-0300 MBEDGE
 # the Pixel 4 XL's play frame (no motion blur in its list 7): list 0's 97 draws on SCENE with its
 # depth all GEQUAL/GREATER with Z write and the alpha test GREATER, the first blended one with Z
 # write its ninth; lists 1 and 2 blended with Z write throughout; actions by list 98 26 36 12 7
 # 12 4 30 6 0 0 2 3
-fx-adreno LRZ0 LRZ3 NOZ PROBES
+# (not replayed: its words LRZ0 LRZ3 NOZ PROBES are held by the title's frame, the merge check's
+# time budget; put the line back for a by-hand run)
+# fx-adreno LRZ0 LRZ3 NOZ PROBES

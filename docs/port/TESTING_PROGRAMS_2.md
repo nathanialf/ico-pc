@@ -795,7 +795,8 @@ page's do ([Reading the entries](TESTING_PROGRAMS.md#reading-the-entries)).
 
 ## port/render/test
 
-- `rd_release_mali_gate.cmake` (`rd_release_mali_gate`; `rd_onepass.cmake`, label `mali`): the
+- `rd_release_mali_gate.cmake` (`rd_release_mali_gate`, `_enh`, `_full`: one setting a test on the list's
+  first fixture, `-DSETTINGS`, `-DALL=1` for every fixture; `rd_onepass.cmake`, label `mali`): the
   release's defaults on a device without dual-source blending (the Mali's class:
   `ICO_VK_FAKE_LIMITS=mali ICO_VK_FAKE_NO_DST=1 ICO_VK_FAKE_NO_DUAL=1 ICO_VK_FAKE_NO_DYNAMIC=1`,
   its swapchain turned 90 degrees as the reporter's, `ICO_VK_FAKE_TRANSFORM=90`) against every

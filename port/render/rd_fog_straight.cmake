@@ -8,7 +8,8 @@
 # at the Pixel 4 XL's setting without the local read, Enhanced 3x and without dual-source blending
 # (in place, on the Mali class, and with the local read: not run, its reason), byte for byte, the
 # path ran; rd_fog_straight_sabotage: refused with the entry drawn in its check, none drawn by it
-# in play, the same bytes.
+# in play, the same bytes.  The list's first fixture; rd_fog_straight_ab holds p4xl and desk3x,
+# rd_fog_straight_ab_nd nodual and ndlocal, rd_fog_straight_ab_mali mali (-DSETTINGS).
 # No device: SKIP.
 target_sources(ico_render PRIVATE rd_fog_straight.c)
 
@@ -33,11 +34,19 @@ endif()
 
 include(rd_fixture.cmake)
 if(ICO_RUN_TESTS AND TARGET rd_replay_tool)
-    foreach(_fst ab sabotage)
+    # rd_fog_straight_ab, _ab_nd and _ab_mali: three shards over one script (the merge check's
+    # two minutes a test): p4xl and desk3x, nodual and ndlocal, mali
+    foreach(_fst ab ab_nd ab_mali sabotage)
         file(MAKE_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/fog_straight_${_fst}")
         set(_fst_sab "")
         if(_fst STREQUAL "sabotage")
             set(_fst_sab -DSABOTAGE=1)
+        elseif(_fst STREQUAL "ab")
+            set(_fst_sab "-DSETTINGS=p4xl desk3x")
+        elseif(_fst STREQUAL "ab_nd")
+            set(_fst_sab "-DSETTINGS=nodual ndlocal")
+        else()
+            set(_fst_sab "-DSETTINGS=mali")
         endif()
         add_test(NAME rd_fog_straight_${_fst}
                  COMMAND "${CMAKE_COMMAND}" -DTOOL=$<TARGET_FILE:rd_replay_tool>

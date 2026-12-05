@@ -16,22 +16,32 @@
 # byte, the same draws and passes, the copies and colour loads fewer by the
 # swapped snapshots' MB, the list's swaps and early-leave draws; the path ran:
 # each fixture's declared crack_pixels on every on run, a swap or an early leave
-# on every fixture at the phone's setting; rd_crack_work_gl: the phone's setting
+# on every fixture at the phone's setting (rd_crack_work_ab: phone over the list;
+# rd_crack_work_ab_desk: 1344x1008 and 3x on the first fixture, one script,
+# -DSETTINGS); rd_crack_work_gl: the phone's setting
 # on OpenGL (llvmpipe), the fill in a pass of its own there.  No device: SKIP.
 include(rd_fixture.cmake)
 if(ICO_RUN_TESTS AND TARGET rd_replay_tool)
     set(_cw_fx -DFIXTURE_TOOL=$<TARGET_FILE:rd_fixture_tool> "-DFIXTURES=${ICO_FIXTURE_DIR}"
                "-DFIXTURE_HELPERS=${ICO_FIXTURE_HELPERS}"
                "-DLIST=${ICO_FIXTURE_DIR}/lists/crack_work.txt")
-    file(MAKE_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/crack_work_ab")
-    add_test(NAME rd_crack_work_ab
-             COMMAND "${CMAKE_COMMAND}" -DTOOL=$<TARGET_FILE:rd_replay_tool> ${_cw_fx}
-                     "-DOUT=${CMAKE_CURRENT_BINARY_DIR}/crack_work_ab" -DBACKEND=vulkan
-                     -P "${CMAKE_CURRENT_SOURCE_DIR}/test/rd_crack_work_ab.cmake")
-    set_tests_properties(rd_crack_work_ab PROPERTIES SKIP_REGULAR_EXPRESSION "SKIP:" TIMEOUT 7200)
-    if(_dc_env)
-        set_tests_properties(rd_crack_work_ab PROPERTIES ENVIRONMENT "${_dc_env}")
-    endif()
+    # two shards over one script (the merge check's two minutes a test): the phone's setting
+    # over the list, and desk21 and desk3x on its first fixture
+    foreach(_cw_shard "ab;phone" "ab_desk;desk21 desk3x")
+        list(GET _cw_shard 0 _cw_name)
+        list(GET _cw_shard 1 _cw_settings)
+        file(MAKE_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/crack_work_${_cw_name}")
+        add_test(NAME rd_crack_work_${_cw_name}
+                 COMMAND "${CMAKE_COMMAND}" -DTOOL=$<TARGET_FILE:rd_replay_tool> ${_cw_fx}
+                         "-DOUT=${CMAKE_CURRENT_BINARY_DIR}/crack_work_${_cw_name}" -DBACKEND=vulkan
+                         "-DSETTINGS=${_cw_settings}"
+                         -P "${CMAKE_CURRENT_SOURCE_DIR}/test/rd_crack_work_ab.cmake")
+        set_tests_properties(rd_crack_work_${_cw_name} PROPERTIES SKIP_REGULAR_EXPRESSION "SKIP:"
+                                                                  TIMEOUT 7200)
+        if(_dc_env)
+            set_tests_properties(rd_crack_work_${_cw_name} PROPERTIES ENVIRONMENT "${_dc_env}")
+        endif()
+    endforeach()
     if(ICO_RHI_OPENGL AND ICO_SHADERS_GLSL AND TARGET ico_rhi_opengl)
         file(MAKE_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/gl/crack_work_ab")
         add_test(NAME rd_crack_work_gl

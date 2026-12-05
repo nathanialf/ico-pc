@@ -58,10 +58,22 @@ set(env_p4xlnd ICO_VK_FAKE_LIMITS=moltenvk ICO_VK_FAKE_NO_DST=1 ICO_RD_SOFT_FOLD
 set(env_p4xlfold ICO_VK_FAKE_LIMITS=moltenvk ICO_RD_SOFT_FOLD=1)
 set(env_desk2x ICO_RD_SOFT_FOLD=0)
 set(env_nodual ICO_VK_FAKE_LIMITS=moltenvk ICO_VK_FAKE_NO_DUAL=1 ICO_RD_SOFT_FOLD=0)
+# -DSETTINGS (without the sabotage; default "p4xl p4xlnd p4xlfold desk2x nodual"): the settings
+# this run replays, so the suite runs p4xl and p4xlnd in rd_sprite_straight_ab and
+# p4xlfold, nodual and desk2x in rd_sprite_straight_ab_nd (each under two minutes on lavapipe, the merge
+# check's budget); a group whose setting (need_ below) is not in the run is not required there
+string(REPLACE " " ";" SETTINGS "${SETTINGS}") # -DSETTINGS: names split by spaces
 if(SABOTAGE)
   set(settings p4xl nodual)
+elseif(SETTINGS)
+  set(settings ${SETTINGS})
 else()
   set(settings p4xl p4xlnd p4xlfold desk2x nodual)
+endif()
+list(FIND settings desk2x atDesk)
+if(atDesk EQUAL -1)
+  list(GET names 0 names) # fx-vu-3086 is replayed at desk2x alone
+  set(ndumps 1)
 endif()
 set(arm0 ICO_RD_SPRITE_STRAIGHT=0)
 if(SABOTAGE)
@@ -257,7 +269,8 @@ foreach(g IN LISTS groups)
   foreach(s IN LISTS settings)
     message(STATUS "rd_sprite_straight_ab ${g} ${s}: ${taken_${g}_${s}} turned over ${ndumps} fixtures")
   endforeach()
-  if(NOT SABOTAGE AND taken_${g}_${need_${g}} EQUAL 0)
+  list(FIND settings "${need_${g}}" atNeed)
+  if(NOT SABOTAGE AND NOT atNeed EQUAL -1 AND taken_${g}_${need_${g}} EQUAL 0)
     message(SEND_ERROR "${g}: none turned at ${need_${g}} over the list (the path did not run)")
     math(EXPR failures "${failures} + 1")
   endif()

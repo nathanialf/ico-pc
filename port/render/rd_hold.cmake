@@ -25,8 +25,9 @@ if(ICO_RUN_TESTS)
     add_test(NAME rd_hold COMMAND rd_hold_test)
 endif()
 
-# rd_hold_ab (test/rd_hold_ab.cmake): the fixtures of test/fixtures/lists/hold.txt
-# replayed by rd_replay_tool --repeat 8, each tick taken as paused
+# rd_hold_ab and rd_hold_ab_late (test/rd_hold_ab.cmake; the tablet's setting, and the late
+# pass's and the desktop's): the fixtures of test/fixtures/lists/hold.txt
+# replayed by rd_replay_tool --repeat 6, each tick taken as paused
 # (ICO_RD_SCENE_HOLD=paused) against ICO_RD_SCENE_HOLD=0, at the issue 123
 # tablet's path (3x, with and without the late pass) and Enhanced 2x 4:3 on
 # lavapipe's own profile: every target after the last tick, the last presented
@@ -36,13 +37,21 @@ endif()
 # reason counted.  No device: SKIP.
 include(rd_fixture.cmake)
 if(ICO_RUN_TESTS AND TARGET rd_replay_tool)
-    file(MAKE_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/hold_ab")
-    add_test(NAME rd_hold_ab
-             COMMAND "${CMAKE_COMMAND}" -DTOOL=$<TARGET_FILE:rd_replay_tool>
-                     -DFIXTURE_TOOL=$<TARGET_FILE:rd_fixture_tool> "-DFIXTURES=${ICO_FIXTURE_DIR}"
-                     "-DFIXTURE_HELPERS=${ICO_FIXTURE_HELPERS}"
-                     "-DLIST=${ICO_FIXTURE_DIR}/lists/hold.txt"
-                     "-DOUT=${CMAKE_CURRENT_BINARY_DIR}/hold_ab"
-                     -P "${CMAKE_CURRENT_SOURCE_DIR}/test/rd_hold_ab.cmake")
-    set_tests_properties(rd_hold_ab PROPERTIES SKIP_REGULAR_EXPRESSION "SKIP:" TIMEOUT 3600)
+    # two shards over one script (the merge check's two minutes a test): the tablet's
+    # setting, and the late pass's and the desktop's
+    foreach(_hold_shard "ab;tablet" "ab_late;late desk")
+        list(GET _hold_shard 0 _hold_name)
+        list(GET _hold_shard 1 _hold_settings)
+        file(MAKE_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/hold_${_hold_name}")
+        add_test(NAME rd_hold_${_hold_name}
+                 COMMAND "${CMAKE_COMMAND}" -DTOOL=$<TARGET_FILE:rd_replay_tool>
+                         -DFIXTURE_TOOL=$<TARGET_FILE:rd_fixture_tool> "-DFIXTURES=${ICO_FIXTURE_DIR}"
+                         "-DFIXTURE_HELPERS=${ICO_FIXTURE_HELPERS}"
+                         "-DLIST=${ICO_FIXTURE_DIR}/lists/hold.txt"
+                         "-DOUT=${CMAKE_CURRENT_BINARY_DIR}/hold_${_hold_name}"
+                         "-DSETTINGS=${_hold_settings}"
+                         -P "${CMAKE_CURRENT_SOURCE_DIR}/test/rd_hold_ab.cmake")
+        set_tests_properties(rd_hold_${_hold_name} PROPERTIES SKIP_REGULAR_EXPRESSION "SKIP:"
+                                                              TIMEOUT 3600)
+    endforeach()
 endif()

@@ -30,7 +30,10 @@
 # "refused WHY" fixture none held and its reason counted.  No device: SKIP (77).
 # -DTOOL=<rd_replay_tool> -DFIXTURE_TOOL=<rd_fixture_tool> -DFIXTURES=<the
 # fixtures folder> -DFIXTURE_HELPERS=<rd_fixture_helpers.cmake> -DLIST=<a
-# fixture list> -DOUT=<a folder the test may write>
+# fixture list> -DOUT=<a folder the test may write> [-DSETTINGS=<settings>]
+# -DSETTINGS (default "tablet late desk"): the settings this run replays, so the suite runs
+# the tablet's in rd_hold_ab and late and desk in rd_hold_ab_late (each under two minutes on
+# lavapipe, the merge check's budget); each shard holds the path ran on its own settings.
 # A quoted word is a word: without it CMake 3.31 (a build folder configured
 # with /usr/bin/cmake) reads "held" in if() as the variable held below, the
 # pictures' count, and every "held" fixture failed as not "held or refused
@@ -59,11 +62,15 @@ set(whyRe_menu "lists 11-12 the hold cannot keep")
 set(compared 0)
 set(heldTotal 0)
 set(n 0)
+string(REPLACE " " ";" SETTINGS "${SETTINGS}") # -DSETTINGS: names split by spaces
+if(NOT SETTINGS)
+  set(SETTINGS tablet late desk)
+endif()
 foreach(name IN LISTS names)
   math(EXPR n "${n} + 1")
   set(word "${RDFX_FIELDS_${name}}")
   rd_fixture_expand(${name} "${OUT}/fixtures" dump)
-  foreach(s tablet late desk)
+  foreach(s IN LISTS SETTINGS)
     foreach(mode targets picture clear)
       # the targets and the clear at the tablet's setting (the targets hold PRESENT, so the
       # picture mode is not run), the targets alone at late and desk; a refused fixture at the
