@@ -119,6 +119,7 @@
 #include "rd_menu_lean.h"
 #include "rd_post_lean.h"
 #include "rd_float_shadow.h" /* per-pixel arithmetic in float */
+#include "rd_fold_dead.h"    /* list 11's dead last sprites */
 #include "rd_mblur_axis.h"
 #include "rd_count_straight.h"
 #include "rd_depth_alone.h"  /* the depth copied without its stencil */
@@ -2866,6 +2867,7 @@ void rd_lamps_line(void)
     rd__zc_line();             /* lists 4-6's zero work not drawn (rd_zero_cut.c) */
     rd__sadd_line();           /* their additive sheets within 2 levels (rd_sheet_add.c) */
     rd__zk_line();             /* the zero-term discard (rd_zero_kill.c) */
+    rd__fold_dead_line();      /* list 11's dead last sprites (rd_fold_dead.c) */
     rd__fog_early_line();      /* the fog inside SCENE's pass (rd_fog_early.c) */
     rd__turn_all_line();       /* the present turned in one pass (rd_turn_all.c) */
     rd__mblur_pass_line();     /* the motion blur in SCENE's open pass (rd_mblur_pass.c) */
