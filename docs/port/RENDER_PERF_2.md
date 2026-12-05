@@ -2082,7 +2082,16 @@ round's end: `rd: start-up checks: made or drawn before the unit's turn outside 
 renderer's start, the pipeline set): vu lean 8 modules (vu_np_lean_nd_ps first); a1x 1 module
 (sprite_a1x_ps first); ...`. Today most of the units past the shader table's count make their
 modules in their init at the renderer's start (`rd__a1x_hw_init` and its kind), so that line lists
-them; moving each module into its own check is each unit's change. The counters are one atomic
+them; moving each module into its own check is each unit's change. A probe is the one exception
+by name: the lean entries' two-way line draws the native draw's check twice inside its own check
+(a release candidate's build runs it), and brackets each run with `rd__check_probe_begin`
+(`RD_CHECK_NATIVE`) and `rd__check_probe_end`, so what the native draw makes and draws there is
+its own, anything another unit makes or draws meanwhile is said as during the native draw check,
+and the native draw's check is neither begun nor ended by it (its own run stays in the order).
+Without the brackets every release candidate's watch said `native draw made or asked for a
+pipeline of the native draw's vertex shader 43 (pixel entry 39) during the vu lean two-way check,
+before its turn`, and `rd_start_checks_order` failed in a build with the release candidate's
+tooling while passing in one without (where the two-way line does not run). The counters are one atomic
 load a draw while no round is open and the watch is off. Tests: `rd_start_checks` (no device) and
 `rd_start_checks_order` (the game's order on a fixture; the lean entries' mutant `=leak` named).
 
@@ -2463,6 +2472,34 @@ farthest first (the same rule, the order's other end). It is off in play until i
 on the phone. Tests: `rd_f2b` (the rule on a pixel model), `rd_f2b_ab` (the same bytes on the
 fixtures of `port/render/test/fixtures/lists/f2b.txt`, draws moved), `rd_f2b_sabotage` (each
 reordered run's last draw left out: the pictures differ).
+
+## List 0's overdraw, counted on the CPU
+
+`rd_replay_tool --l0-fill WxH` (`port/render/tools/rd_replay_l0fill.c`, the model `rd_zhide_l0`
+in `rd_zhide_model.c`) rasterises list 0's VU draws on SCENE on the CPU, in draw order, against
+SCENE's depth as a lower bound (a triangle not proven to write every fragment never raises it, so
+a pass is "may pass"). The four Pixel 4 XL frames of the scene family, at the phone's SCENE
+(3042x1440; replayed with the device, which settles the textures the alpha proofs read):
+
+| frame | list 0 fragments | passing depth in draw order | in triangles wholly hidden by earlier list 0 depth | in draws wholly hidden | the Hi-Z test leaves out | exact front to back: passing | by depth alone: passing |
+|---|---|---|---|---|---|---|---|
+| stage 43 hall (worst-43-6148) | 17.64 M | 10.77 M | 5.59 M (7332 of 16290 triangles) | 0.49 M (44 draws) | 1 draw, 0 fragments | 10.77 M (176 draws moved) | 9.18 M |
+| stage 45 (worst-45-9858) | 16.89 M | 6.40 M | 7.98 M (7169 of 14371) | 1.03 M (81 draws) | 17 draws, 0.07 M | 6.40 M (128 moved) | 6.49 M |
+| stage 1 (worst-1-1151) | 15.51 M | 14.31 M | 0.51 M (169 of 3945) | 0 | 0 | 13.48 M (9 moved) | 13.32 M |
+| stage 40 (worst-40-11867) | 11.19 M | 6.95 M | 1.81 M (1653 of 3944) | 0.17 M (3 draws) | 0 | 6.95 M (8 moved) | 6.20 M |
+
+The movable draws are opaque ones (no alpha blend, depth test GEQUAL or GREATER with the write, an
+alpha test with AFAIL KEEP or proven passing for the draw or each of its triangles, every colour
+channel written); the exact order keeps any two whose boxes and depth ranges meet in the game's
+order. On these frames every movable draw has an alpha test (AFAIL FB_ONLY) proven passing only
+triangle by triangle, so the existing unit (`rd_f2b.c`, proof by the draw's alpha range) takes
+none of them. The exact order leaves as many fragments passing as the game's own on three frames
+and 6 % fewer on stage 1; even the order by depth alone (not exact) leaves 0 to 15 % fewer. So
+reordering does not reach list 0's depth fill; the occlusion test, per draw over cells covered by
+whole occluder triangles, leaves out almost nothing; what lies wholly hidden is triangles inside
+draws that are partly visible (32 % of the hall's fragments, 47 % of stage 45's). The rc bench's
+`list 0: the Hi-Z test on (tile profile)` row prices the test on the phone all the same
+([ANDROID_DIAGNOSTICS_BENCH.md](ANDROID_DIAGNOSTICS_BENCH.md)).
 
 ## List 0's raster and depth cost
 

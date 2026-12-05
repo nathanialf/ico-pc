@@ -24,6 +24,7 @@
 #include "rd_native.h"
 #include "rd_nodiscard.h"     /* RD_NODUAL_ON, the twins' queue */
 #include "rd_onepass.h"       /* RD_NODUAL_ONEPASS */
+#include "rd_start_checks.h"  /* rd__check_probe_begin: the two-way line's probes */
 #include "rd_vu_compact.h"    /* rd__attempt_selftest_name: another start-up check runs */
 #include "rd_vu_early.h"      /* the early twins of the entries with a discard */
 #include "rd_vu_skin_check.h" /* rd__vu_prepass_selftest_running */
@@ -1603,9 +1604,16 @@ void rd__vl_twoway(struct RdTargetRec *t)
     }
     static char bare[640], made[640];
     const double t0 = rd__now_ms();
+    /* each probe is the native draw's check drawn in its turn (rd_start_checks.h
+       rd__check_probe_begin): what it makes and draws is its own, a lean entry
+       taken meanwhile is a lean draw during the native draw's check */
+    rd__check_probe_begin(RD_CHECK_NATIVE);
     const bool okBare = rd__native_selftest_probe(t, bare, sizeof(bare));
+    rd__check_probe_end();
     const bool built = makeModules();
+    rd__check_probe_begin(RD_CHECK_NATIVE);
     const bool okMade = built && rd__native_selftest_probe(t, made, sizeof(made));
+    rd__check_probe_end();
     if (!built) {
         snprintf(made, sizeof(made), "not run (its modules not in the shader table)");
     }

@@ -183,6 +183,15 @@ void rd__checks_init(void);
 void rd__check_begin(RdCheckId id);
 void rd__check_end(RdCheckId id);
 
+/* A probe: inside the running check, check id's own run drawn on that
+ * check's behalf (the lean entries' two-way line draws the native draw's
+ * check twice, its verdict not given).  Until rd__check_probe_end, id's unit
+ * is in its turn, and anything another unit makes or draws is counted as
+ * during id's check; the running check keeps its time, and id is neither
+ * begun nor ended (its own run later stays in the order).  One at a time. */
+void rd__check_probe_begin(RdCheckId id);
+void rd__check_probe_end(void);
+
 /* the entries first..last of the table that have a function, in order, each
  * bracketed; named first through name (the window's hook, rd_fog_path.c
  * selftestName) where the entry has a hook name and name is not NULL */

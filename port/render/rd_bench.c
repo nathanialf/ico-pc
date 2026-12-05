@@ -635,6 +635,10 @@ static void switchesRestore(void)
     if (s_sw.set[RD_BENCH_S_ZHIDE_DRAWS] || s_sw.set[RD_BENCH_S_ZHIDE_TRIS]) {
         rd__zhide_bench_set(NULL, RD_ZHIDE_OFF); /* rd_zhide_model.c: the lists put back */
     }
+    if (s_sw.set[RD_BENCH_S_HIZ0_ON] || s_sw.set[RD_BENCH_S_HIZ0_OFF]) {
+        rd__vis_bench_row(0, 0u); /* rd_vis.c: list 0's Hi-Z rows */
+        rd__vis_set_mode(-1);
+    }
     if (s_sw.set[RD_BENCH_S_SHADOW_RECTS]) {
         rd__shadow_rects_force(-1); /* rd_shadow_rects.c */
     }
@@ -1868,6 +1872,38 @@ static bool formRows(void)
 
 /* ------------------------------------- the hidden-by-depth rows (rd_zhide.h) */
 
+/* ------------------------------------- list 0's Hi-Z rows (rd_vis.h rd__vis_bench_row) */
+
+/* f holds a list 0 VU mesh draw (the rows are offered) */
+static bool hiz0FrameHas(const RdFrame *f)
+{
+    for (uint32_t i = 0; i < f->lists[0].count; i++) {
+        const uint8_t t = f->lists[0].cmds[i].type;
+        if (t == RDC_MESH || t == RDC_SKINNED || t == RDC_GRID) {
+            return true;
+        }
+    }
+    return false;
+}
+
+/* the row's mode for b's frame; the off row's count worked out here, by the
+   test run once on the frame on the CPU */
+static void hiz0Apply(RdBenchFrame *b, int sw)
+{
+    if (sw == RD_BENCH_S_HIZ0_ON) {
+        rd__vis_set_mode(RD_VIS_FULL);
+        rd__vis_bench_row(1, 0u);
+    } else if (sw == RD_BENCH_S_HIZ0_OFF) {
+        rd__vis_bench_row(0, 0u);
+        rd__vis_set_mode(RD_VIS_FULL);
+        (void)rd__vis_frame(&b->f, (int)b->f.keep);
+        RdVisCounts c;
+        rd__vis_counts(&c);
+        rd__vis_set_mode(RD_VIS_FRUSTUM);
+        rd__vis_bench_row(2, c.occluded);
+    }
+}
+
 /* f holds a list 4-6 VU mesh drawn on SCENE (the rows are offered) */
 static bool zhideFrameHas(const RdFrame *f)
 {
@@ -2810,6 +2846,15 @@ int rd_bench_candidates(const RdBenchFrame *b, RdBenchVariant *out, int max)
          * from before list 5 and the baselines after it (exact on the boat);
          * offered again once that is found */
     }
+    /* list 0's occlusion test forced on (a tile-based GPU's profile leaves
+     * it off) and off, where the frame has a list 0 VU draw (rd_vis.h
+     * rd__vis_bench_row); exact; each counts the draws it left out or the
+     * test's draws it drew */
+    if (hiz0FrameHas(&b->f) && rd__vis_mode() != RD_VIS_OFF) {
+        cand(out, max, &n, "list 0: the Hi-Z test on (tile profile)", RD_BENCH_S_HIZ0_ON, 1);
+        cand(out, max, &n, "list 0: the Hi-Z test off (the frustum skip alone)",
+             RD_BENCH_S_HIZ0_OFF, 1);
+    }
     /* the shadow count and composites over the volumes' box, where its
      * self-test passed and the frame has a composite (rd_shadow_rects.c:
      * exact); the row changes only the scissors the count's draw and the
@@ -3588,6 +3633,7 @@ uint32_t rd_bench_apply(RdBenchFrame *b, const RdBenchVariant *v)
     rd__bench_undo_frame(&b->f); /* the frame the lamp frames' undoings act on */
     switchSet(v->sw);
     zhideApply(b, v->sw); /* the hidden-by-depth rows' choice for this frame (rd_zhide.h) */
+    hiz0Apply(b, v->sw);  /* list 0's Hi-Z rows' mode (rd_vis.h rd__vis_bench_row) */
     const uint32_t k = rd__cost_split_knock(&b->f); /* a cost split row's commands */
     uint32_t fl = 0;
     if (rd__floor_apply(b, &fl)) {
@@ -3717,6 +3763,8 @@ static unsigned swFamily(int sw)
     case RD_BENCH_S_SHEET_ADD_OFF:
     case RD_BENCH_S_ZHIDE_DRAWS: /* what SCENE's depth hides wholly (rd_zhide.h) */
     case RD_BENCH_S_ZHIDE_TRIS:
+    case RD_BENCH_S_HIZ0_ON: /* list 0's Hi-Z test (rd_vis.h rd__vis_bench_row) */
+    case RD_BENCH_S_HIZ0_OFF:
         return ICO_BENCH_FAM_SCENE;
     case RD_BENCH_S_ONEPASS:
     case RD_BENCH_S_RUN_PASSES:
@@ -3816,6 +3864,7 @@ void rd_bench_variant_marks(RdBenchVariant *v)
         case RD_BENCH_S_PC_MB_NO_SCENE:
         case RD_BENCH_S_PC_SOFT_ONE_TAP:
         case RD_BENCH_S_ZHIDE_DRAWS: /* draws left out (the triangles row uploads a list) */
+        case RD_BENCH_S_HIZ0_ON:     /* list 0's draws the occlusion test leaves out */
             removes = true;
             break;
         default:
@@ -3837,6 +3886,8 @@ void rd_bench_variant_marks(RdBenchVariant *v)
                   v->sw == RD_BENCH_S_SHEET_ADD_OFF ||
                   v->sw == RD_BENCH_S_ZHIDE_DRAWS || /* rd_zhide.h */
                   v->sw == RD_BENCH_S_ZHIDE_TRIS ||
+                  v->sw == RD_BENCH_S_HIZ0_ON || /* rd_vis.h rd__vis_bench_row */
+                  v->sw == RD_BENCH_S_HIZ0_OFF ||
                   v->sw == RD_BENCH_S_DATE_SKIP || /* the snapshots it left out (rd_date_cut.c) */
                   v->sw == RD_BENCH_S_AURA_LEAN_ON || /* AURA40: the insides (rd_aura_lean.c) */
                   v->sw == RD_BENCH_S_AURA_LEAN_OFF);

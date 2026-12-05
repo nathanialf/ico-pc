@@ -624,6 +624,25 @@ int main(void)
         CHECK(!rd__zhide_skip(&c[0]) && g_rdPerf.rowReplaced == 0, "zhide hook disarmed");
     }
 
+    /* list 0's Hi-Z rows (rd_vis.h rd__vis_bench_row): their marks */
+    {
+        static const int kSw[2] = {RD_BENCH_S_HIZ0_ON, RD_BENCH_S_HIZ0_OFF};
+        static const char *const kName[2] = {"list 0: the Hi-Z test on (tile profile)",
+                                             "list 0: the Hi-Z test off (the frustum skip alone)"};
+        for (int i = 0; i < 2; i++) {
+            RdBenchVariant v;
+            memset(&v, 0, sizeof(v));
+            snprintf(v.name, sizeof(v.name), "%s", kName[i]);
+            v.sw = kSw[i];
+            v.exact = 1;
+            rd_bench_variant_marks(&v);
+            CHECK(v.fam == ICO_BENCH_FAM_SCENE && v.removes == (i == 0) && v.replaces == 1 &&
+                      v.pin == 0,
+                  "hiz0 row %d: families 0x%x removes %u replaces %u pin %u", i, v.fam, v.removes,
+                  v.replaces, v.pin);
+        }
+    }
+
     heldReads();
     heldPlans();
 

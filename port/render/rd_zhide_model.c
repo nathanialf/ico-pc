@@ -67,7 +67,23 @@ typedef struct Zm {
     uint32_t nHid, capHid;
     ZhUse *use;
     uint32_t nUse, capUse;
+    struct ZhL0Acc *acc; /* list 0's fill counted (rd_zhide_l0), else NULL */
 } Zm;
+
+/* rd_zhide_l0's count of the list 0 draw being drawn (on), its depth test,
+   whether its depth write is left out of the bound (noWrite: Z write off),
+   the triangle's and the draw's fragments and passes, the draw's fragment
+   box and depth range */
+typedef struct ZhL0Acc {
+    bool on, noWrite, tPass;
+    uint8_t ztst;
+    uint64_t dFrags, dPass, tFrags;
+    double zmin, zmax;
+    int64_t bx0, by0, bx1, by1;
+    uint32_t tris, trisHidden;
+    uint32_t trisMaybe; /* the draw's triangles not proven to write every fragment */
+    uint64_t triHidFrags;
+} ZhL0Acc;
 
 static bool grow(void **p, uint32_t *cap, uint32_t n, size_t size)
 {
@@ -195,7 +211,8 @@ static void zhRasterTri(Zm *m, int wr, int64_t x0, int64_t y0, double z0, int64_
                         double z1, int64_t x2, int64_t y2, double z2)
 {
     int64_t area = (x1 - x0) * (y2 - y0) - (y1 - y0) * (x2 - x0);
-    if (area == 0 || wr == 3) {
+    ZhL0Acc *acc = m->acc && m->acc->on && wr != 0 ? m->acc : NULL;
+    if (area == 0 || (wr == 3 && !acc)) {
         return;
     }
     if (area < 0) {
@@ -263,8 +280,26 @@ static void zhRasterTri(Zm *m, int wr, int64_t x0, int64_t y0, double z0, int64_
                 } else {
                     const uint32_t v = zFloor(z);
                     uint32_t *d = &m->lb[at];
-                    *d = wr == 1 ? (v > *d ? v : *d) : wr == 2 ? v : (v < *d ? v : *d);
-                    m->erDirty = true;
+                    if (acc) {
+                        /* list 0's fill (rd_zhide_l0): the test against the bound */
+                        const bool p = acc->ztst == RD_ZTST_ALWAYS ||
+                                       (acc->ztst == RD_ZTST_GEQUAL && v >= *d) ||
+                                       (acc->ztst == RD_ZTST_GREATER && v > *d);
+                        acc->dFrags++;
+                        acc->tFrags++;
+                        acc->dPass += p;
+                        acc->tPass = acc->tPass || p;
+                        acc->zmin = z < acc->zmin ? z : acc->zmin;
+                        acc->zmax = z > acc->zmax ? z : acc->zmax;
+                        acc->bx0 = i < acc->bx0 ? i : acc->bx0;
+                        acc->by0 = j < acc->by0 ? j : acc->by0;
+                        acc->bx1 = i > acc->bx1 ? i : acc->bx1;
+                        acc->by1 = j > acc->by1 ? j : acc->by1;
+                    }
+                    if (wr != 3 && !(acc && acc->noWrite)) {
+                        *d = wr == 1 ? (v > *d ? v : *d) : wr == 2 ? v : (v < *d ? v : *d);
+                        m->erDirty = true;
+                    }
                 }
             }
             E[0] += dE[0];
@@ -659,7 +694,20 @@ static void zhVu(Zm *m, int wr, const RdCmd *c, const RdStateBlock *st, RdZhideC
                     m->out->sureTris++;
                 }
             }
+            ZhL0Acc *acc = m->acc && m->acc->on ? m->acc : NULL;
+            if (acc) {
+                acc->tFrags = 0;
+                acc->tPass = false;
+            }
             zhDrawTri(m, k2, cs, NULL);
+            if (acc && (k2 == 3 || k2 == 4)) {
+                acc->trisMaybe++;
+            }
+            if (acc && acc->tFrags) {
+                acc->tris++;
+                acc->trisHidden += !acc->tPass;
+                acc->triHidFrags += acc->tPass ? 0u : acc->tFrags;
+            }
             continue;
         }
         m->tFrags = 0;
@@ -1128,4 +1176,294 @@ int rd__zhide_bench_text(char *out, size_t cap)
         (unsigned long long)m->triFragsKept, m->sureWrites, m->mayWrites, m->sureTris,
         m->stopped ? "; stopped at a depth writer not drawn here" : "",
         m->oom ? "; no memory" : "");
+}
+
+/* ------------------------------------------------ list 0's fill (rd_zhide.h rd_zhide_l0) */
+
+typedef struct ZhL0Rec {
+    const RdCmd *c;
+    RdStateBlock st;
+    uint32_t idx;
+    uint8_t vu;     /* a VU draw on SCENE the model draws */
+    uint8_t qual;   /* may move (rd_zhide.h: the order's rule); 2 before the raster: if
+                      every triangle is proven to pass the alpha test */
+    uint32_t maybe; /* its triangles not proven to write every fragment */
+    uint8_t alpha;  /* qualifies with an alpha test (AFAIL KEEP) */
+    uint64_t frags, pass;
+    double zmin, zmax;
+    int64_t bx0, by0, bx1, by1;
+} ZhL0Rec;
+
+typedef struct ZhL0Walk {
+    Zm *m;
+    ZhL0Rec *rec;
+    uint32_t n, cap;
+    bool oom;
+} ZhL0Walk;
+
+static int l0Qualifies(const RdFrame *f, const RdCmd *c, const RdStateBlock *st, uint8_t *alpha)
+{
+    const uint32_t scene = RD_TARGET_SCENE + 1u;
+    const RdTestState *t = &st->ds.test;
+    const bool vu = c->type == RDC_MESH || c->type == RDC_SKINNED || c->type == RDC_GRID;
+    const bool at = t->ate && t->atst != RD_ATST_ALWAYS;
+    *alpha = at;
+    if (!(vu && st->color == scene && st->depth == scene && t->zte &&
+          (t->ztst == RD_ZTST_GEQUAL || t->ztst == RD_ZTST_GREATER) &&
+          st->ds.zwrite == RD_ZWRITE_ON && !st->ds.abe && t->date == RD_DATE_OFF && st->aa1 == 0u &&
+          st->ds.colorMask == 0xFu && st->ds.fbmsk == 0u)) {
+        return false;
+    }
+    if (!at || t->afail == RD_AFAIL_KEEP) {
+        return true; /* every fragment written whole, or not at all */
+    }
+    /* another AFAIL: only where the alpha test passes every As the draw gives */
+    RdVuPayload p;
+    if ((uint64_t)c->u[1] + sizeof(p) > f->payloadSize) {
+        return false;
+    }
+    memcpy(&p, f->payload + c->u[1], sizeof(p));
+    const RdAlphaSrc as = {.kind = RD_ALPHA_SRC_VU,
+                           .prog = p.prog,
+                           .cmdType = c->type,
+                           .f = f,
+                           .c = c,
+                           .mesh = c->type == RDC_GRID ? NULL : rd__mesh_rec(c->u[0])};
+    RdAlphaRange r = {0, 255};
+    rd__alpha_range_of_draw(st, &as, &r);
+    return alphaPasses(t->atst, t->aref, r.lo, r.hi) ? 1 : 2; /* 2: by its triangles */
+}
+
+/* one list 0 command into the bound, its fill counted where it is a VU draw on SCENE */
+static void l0Draw(Zm *m, ZhL0Rec *r)
+{
+    const uint32_t scene = RD_TARGET_SCENE + 1u;
+    const RdCmd *c = r->c;
+    const RdStateBlock *st = &r->st;
+    ZhL0Acc *a = m->acc;
+    const bool vu = c->type == RDC_MESH || c->type == RDC_SKINNED || c->type == RDC_GRID;
+    r->vu = vu && st->color == scene && st->depth == scene;
+    if (!r->vu) {
+        zhCmd(m, 0, r->idx, c, st);
+        return;
+    }
+    const RdTestState *t = &st->ds.test;
+    a->on = true;
+    a->noWrite = st->ds.zwrite != RD_ZWRITE_ON;
+    a->ztst = !t->zte ? (uint8_t)RD_ZTST_ALWAYS : t->ztst;
+    a->dFrags = a->dPass = 0;
+    a->trisMaybe = 0;
+    a->zmin = 1e30;
+    a->zmax = -1e30;
+    a->bx0 = a->by0 = INT64_MAX;
+    a->bx1 = a->by1 = INT64_MIN;
+    if (a->noWrite) {
+        zhVu(m, 1, c, st, NULL); /* drawn for its fill, the bound left */
+    } else {
+        zhCmd(m, 0, r->idx, c, st);
+    }
+    a->on = false;
+    r->frags = a->dFrags;
+    r->pass = a->dPass;
+    r->maybe = a->trisMaybe;
+    r->zmin = a->zmin;
+    r->zmax = a->zmax;
+    r->bx0 = a->bx0;
+    r->by0 = a->by0;
+    r->bx1 = a->bx1;
+    r->by1 = a->by1;
+}
+
+static void l0Collect(void *user, int l, uint32_t idx, const RdCmd *c, const RdStateBlock *st)
+{
+    ZhL0Walk *w = user;
+    if (l != 0 || w->oom || rd__cmd_is_state(c->type) || c->type == RDC_NOP) {
+        return;
+    }
+    if (!grow((void **)&w->rec, &w->cap, w->n, sizeof(ZhL0Rec))) {
+        w->oom = true;
+        return;
+    }
+    ZhL0Rec *r = &w->rec[w->n++];
+    memset(r, 0, sizeof(*r));
+    r->c = c;
+    r->st = *st;
+    r->idx = idx;
+    r->qual = (uint8_t)l0Qualifies(w->m->f, c, st, &r->alpha);
+}
+
+/* a pair that keeps its order: their boxes (2 texels wider) meet and their
+   depth ranges (the culler's margin wider) meet */
+static bool l0Conflict(const ZhL0Rec *a, const ZhL0Rec *b)
+{
+    if (!a->frags || !b->frags) {
+        return false;
+    }
+    if (a->bx1 + 2 < b->bx0 || b->bx1 + 2 < a->bx0 || a->by1 + 2 < b->by0 || b->by1 + 2 < a->by0) {
+        return false;
+    }
+    const double ma = 4096.0 + a->zmax / 131072.0 + 1.0, mb = 4096.0 + b->zmax / 131072.0 + 1.0;
+    return !(a->zmin - ma > b->zmax + mb || b->zmin - mb > a->zmax + ma);
+}
+
+/* the order: each run of qualifying draws front to back (the greatest Z
+   first) where exact (exact) or by depth alone (!exact); out the record
+   indexes, moved the draws not at their place */
+static uint32_t l0Order(const ZhL0Rec *rec, uint32_t n, bool exact, uint32_t *out, bool *done)
+{
+    uint32_t moved = 0, k = 0;
+    for (uint32_t i = 0; i < n;) {
+        if (!rec[i].qual) {
+            out[k++] = i++;
+            continue;
+        }
+        uint32_t j = i;
+        while (j < n && rec[j].qual) {
+            j++;
+        }
+        for (uint32_t q = i; q < j; q++) {
+            done[q] = false;
+        }
+        for (uint32_t emitted = 0; emitted < j - i; emitted++) {
+            int64_t best = -1;
+            for (uint32_t q = i; q < j; q++) {
+                if (done[q]) {
+                    continue;
+                }
+                bool free_ = true;
+                for (uint32_t e = i; exact && e < q && free_; e++) {
+                    free_ = done[e] || !l0Conflict(&rec[e], &rec[q]);
+                }
+                const double zq = rec[q].frags ? rec[q].zmax : -1e30;
+                if (free_ && (best < 0 || zq > (rec[best].frags ? rec[best].zmax : -1e30))) {
+                    best = q;
+                }
+            }
+            done[best] = true;
+            moved += (uint32_t)best != i + emitted;
+            out[k++] = (uint32_t)best;
+        }
+        i = j;
+    }
+    return moved;
+}
+
+bool rd_zhide_l0(const RdFrame *f, uint32_t w, uint32_t h, const uint8_t *cut, uint32_t cutN,
+                 RdZhideL0 *out)
+{
+    memset(out, 0, sizeof(*out));
+    if (!f || !f->gsW || !f->gsH || !w || !h) {
+        return false;
+    }
+    RdZhideModel dummy;
+    memset(&dummy, 0, sizeof(dummy));
+    ZhL0Acc acc;
+    memset(&acc, 0, sizeof(acc));
+    Zm m;
+    memset(&m, 0, sizeof(m));
+    m.f = f;
+    m.w = w;
+    m.h = h;
+    m.s = (double)h / (double)f->gsH;
+    m.ox = 2048.0 - (double)w / m.s * 0.5;
+    m.oy = 2048.0 - (double)f->gsH * 0.5;
+    m.out = &dummy;
+    m.acc = &acc;
+    const size_t np = (size_t)w * h;
+    m.lb = calloc(np, 4);
+    m.er = calloc(np, 4);
+    m.tmp = calloc(np, 4);
+    ZhL0Walk wk = {.m = &m};
+    bool ok = m.lb && m.er && m.tmp;
+    if (ok) {
+        rd__join_parts(f, (int)f->keep);
+        RdStateBlock st = f->startState;
+        rd__walk(f, (int)f->keep, &st, l0Collect, &wk);
+        ok = !wk.oom;
+    }
+    uint32_t *ord = ok ? malloc((size_t)(wk.n ? wk.n : 1) * sizeof(uint32_t)) : NULL;
+    bool *done = ok ? calloc(wk.n ? wk.n : 1, 1) : NULL;
+    ok = ok && ord && done;
+    /* three walks of list 0 alone: today's order, the exact front to back
+       order, the order by depth alone */
+    for (int pass = 0; ok && pass < 3; pass++) {
+        memset(m.lb, 0, np * 4);
+        m.nUse = 0;
+        if (pass == 0) {
+            for (uint32_t i = 0; i < wk.n; i++) {
+                ord[i] = i;
+            }
+        } else {
+            const uint32_t mv = l0Order(wk.rec, wk.n, pass == 1, ord, done);
+            if (pass == 1) {
+                out->movedExact = mv;
+            } else {
+                out->movedDepth = mv;
+            }
+        }
+        acc.tris = acc.trisHidden = 0;
+        acc.triHidFrags = 0;
+        uint64_t qPass = 0, allPass = 0;
+        for (uint32_t k = 0; k < wk.n; k++) {
+            ZhL0Rec *r = &wk.rec[ord[k]];
+            l0Draw(&m, r);
+            allPass += r->pass;
+            qPass += r->qual == 1 ? r->pass : 0u;
+            if (pass != 0 || !r->vu) {
+                continue;
+            }
+            out->draws++;
+            out->frags += r->frags;
+            if (r->frags) {
+                out->zLo = out->frags == r->frags || r->zmin < out->zLo ? r->zmin : out->zLo;
+                out->zHi = out->frags == r->frags || r->zmax > out->zHi ? r->zmax : out->zHi;
+            }
+            if (r->frags && !r->pass) {
+                out->drawsHidden++;
+                out->drawHidFrags += r->frags;
+            }
+            if (cut && r->idx < cutN && cut[r->idx]) {
+                out->hizDraws++;
+                out->hizFrags += r->frags;
+            }
+        }
+        if (pass == 0) {
+            /* a draw whose alpha test is proven by its triangles alone: movable
+               where every triangle is proven (each writes every fragment) */
+            qPass = 0;
+            for (uint32_t k = 0; k < wk.n; k++) {
+                ZhL0Rec *r = &wk.rec[k];
+                r->qual = r->qual == 2 ? (uint8_t)(r->maybe == 0u) : r->qual;
+                out->qualDraws += r->qual;
+                out->qualAlpha += r->qual && r->alpha;
+                out->qualFrags += r->qual ? r->frags : 0u;
+                qPass += r->qual ? r->pass : 0u;
+            }
+            out->pass = allPass;
+            out->qualPass = qPass;
+            out->tris = acc.tris;
+            out->trisHidden = acc.trisHidden;
+            out->triHidFrags = acc.triHidFrags;
+        } else if (pass == 1) {
+            out->passExact = allPass;
+            out->qualPassExact = qPass;
+        } else {
+            out->passDepth = allPass;
+            out->qualPassDepth = qPass;
+        }
+    }
+    out->stopped = dummy.stopped;
+    out->sureWrites = dummy.sureWrites / 3u; /* three walks */
+    out->mayWrites = dummy.mayWrites / 3u;
+    out->sureTris = dummy.sureTris / 3u;
+    out->cmds = wk.n;
+    free(ord);
+    free(done);
+    free(wk.rec);
+    free(m.lb);
+    free(m.er);
+    free(m.tmp);
+    free(m.hid);
+    free(m.use);
+    return ok && !dummy.oom;
 }

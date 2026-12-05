@@ -208,6 +208,14 @@ void rd__vis_init(void);
 int rd__vis_mode(void);
 const char *rd__vis_mode_name(int mode);
 void rd__vis_set_mode(int mode);
+
+/* The rc bench's rows "list 0: the Hi-Z test on (tile profile)" and "off"
+ * (rd_bench.c, the scene family): with the mode the row sets
+ * (rd__vis_set_mode), each picture's walk adds to g_rdPerf.rowReplaced the
+ * list 0 draws the occlusion test left out (row 1), or dry, the draws it
+ * leaves out on the bench frame, which the frustum skip alone draws (row
+ * 2).  0 ends both (the bench's restore). */
+void rd__vis_bench_row(int row, uint32_t dry);
 /* A test's MSAA state for the walk (1: as with samples in force, 0: as
  * without, -1: rd__aa_mode's again) */
 void rd__vis_set_msaa(int on);

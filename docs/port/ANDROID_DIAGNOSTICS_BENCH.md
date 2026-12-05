@@ -221,6 +221,19 @@ made NOPs`.
   hidden by depth (SCENE WxH, CPU): N list 4-6 candidates, F fragments; draws hidden D (F
   fragments); triangles hidden T (F fragments), marked P (F fragments) ...`. `rd_replay_tool
   --sheet-tris WxH` prints the same choice on the CPU ("the bench rows' choice");
+- `list 0: the Hi-Z test on (tile profile)` and `list 0: the Hi-Z test off (the frustum skip
+  alone)` (exact; `rd_vis.c` `rd__vis_bench_row`, where the frame has a list 0 VU draw): what the
+  port's occlusion test (frustum and Hi-Z, list 0's draws wholly behind the depth the opaque draws
+  before them wrote) is worth on a tile-based GPU, whose profile runs the frustum skip alone. The
+  first row sets the test on, so its CPU time and the draws it leaves out are both in the row's
+  time; the second sets the frustum skip alone, the tile-based profile's way, for the GPUs whose
+  profile has the test on. The first counts the list 0 draws the test left out in each picture,
+  the second the draws the test leaves out on the frame (worked out once, at the row's apply, by
+  the test run on the CPU), which it draws (`rowReplaced`). The test itself is the play path's,
+  so a play-time form exists already (`[dev] cull = full`); the rows price it.
+  `rd_replay_tool --l0-fill WxH` counts list 0's fill on the CPU for a frame: fragments, those
+  passing the depth test in draw order, what an ideal occlusion test and the Hi-Z test leave out,
+  and the passes under the front to back orders;
 - `the crack fill's snapshot by a copy of SCENE, its pass loaded (not the swap)` (exact, where the
   swap's self-test passed and the swap is on; `the crack fill's snapshot by the swap: ...` where it
   is off): the swap's worth ([RENDER_PERF_2.md](RENDER_PERF_2.md#the-crack-fills-snapshot-on-the-bench));
