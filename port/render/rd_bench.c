@@ -3583,6 +3583,8 @@ void rd_bench_variant_marks(RdBenchVariant *v)
     }
     v->fam = (uint8_t)(strcmp(v->name, "baseline") == 0 ? ICO_BENCH_FAM_ALL : fam);
     v->removes = (uint8_t)(removes && v->sw != RD_BENCH_S_FAKE);
+    /* the reduction rows replace the reduction's draw: counted (rd_reduce_rows.c) */
+    v->replaces = (uint8_t)(v->sw >= RD_BENCH_S_RDR0 && v->sw <= RD_BENCH_S_RDR_LAST);
     v->pin = (uint8_t)(v->sw != RD_BENCH_S_FAKE && rd_bench_pins(v->classes, v->lists));
     if (v->sw >= RD_BENCH_S_FL0 && v->sw <= RD_BENCH_S_FL_LAST) {
         v->pin = (uint8_t)rd__floor_pinned(v->sw - RD_BENCH_S_FL0);

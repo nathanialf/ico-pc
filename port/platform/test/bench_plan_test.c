@@ -462,6 +462,47 @@ static void testPairs(void)
                                        "0.000,3.000,3.000,3.000,6,3.000,3.000,2,1,1,shadows,"
                                        "passes_up+loaded_up+slower") == 0,
           "csv row 2: %s", line);
+
+    /* a row that replaces draws (the reduction rows): the draws it replaced
+       counted on its line; none replaced flags it replaced_none, none in
+       some timed replays replaced_part (row 3's own blocks: 9 and 10) */
+    CHECK(run.block[9].variant == 3 && run.block[10].variant == 3, "row 3's blocks 9 and 10");
+    run.info[3].replaces = 1;
+    ico_bench_results(&run, res, &d);
+    CHECK(res[3].replaced == 0 && res[3].replacedIn == 0 &&
+              res[3].flags == (ICO_BENCH_FLAG_NOISE | ICO_BENCH_FLAG_REPLACED_NONE),
+          "row 3 replaced none: 0x%x", res[3].flags);
+    ico_bench_variant_line(line, sizeof(line), &run, 3, &res[3]);
+    CHECK(strstr(line, " | replaced 0 draws by its own body in 0 of 6 timed replays") != NULL &&
+              strstr(line, "FLAGGED, not what its name says: replaced_none") != NULL,
+          "row 3's line, none replaced: %s", line);
+    ico_bench_csv_row(line, sizeof(line), &run, 3, &res[3], &d);
+    CHECK(strstr(line, ",inside_noise+replaced_none") != NULL, "csv row 3, none replaced: %s",
+          line);
+    for (int j = 0; j < 3; j++) {
+        run.s[9][j].replaced = 2;
+    }
+    ico_bench_results(&run, res, &d);
+    CHECK(res[3].replaced == 6 && res[3].replacedIn == 3 &&
+              res[3].flags == (ICO_BENCH_FLAG_NOISE | ICO_BENCH_FLAG_REPLACED_PART),
+          "row 3 replaced in half: %u in %d, 0x%x", res[3].replaced, res[3].replacedIn,
+          res[3].flags);
+    for (int j = 0; j < 3; j++) {
+        run.s[10][j].replaced = 1;
+    }
+    ico_bench_results(&run, res, &d);
+    ico_bench_variant_line(line, sizeof(line), &run, 3, &res[3]);
+    CHECK(res[3].replaced == 9 && res[3].replacedIn == 6 && res[3].flags == ICO_BENCH_FLAG_NOISE &&
+              strstr(line, " | replaced 9 draws by its own body in 6 of 6 timed replays") != NULL,
+          "row 3 replaced in every replay: 0x%x, %s", res[3].flags, line);
+    CHECK(strcmp(ico_bench_flag_words(ICO_BENCH_FLAG_REPLACED_NONE | ICO_BENCH_FLAG_REPLACED_PART,
+                                      words, sizeof(words)),
+                 "replaced_none+replaced_part") == 0,
+          "replaced words: %s", words);
+    /* a row that does not replace draws: no count, no such flag */
+    CHECK(res[2].flags ==
+              (ICO_BENCH_FLAG_PASSES_UP | ICO_BENCH_FLAG_LOAD_UP | ICO_BENCH_FLAG_SLOWER),
+          "row 2 unchanged: 0x%x", res[2].flags);
 }
 
 /* the rows a host chooses (bench_rows.h) */

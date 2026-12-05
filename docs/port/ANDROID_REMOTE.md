@@ -705,8 +705,8 @@ data of any of them for other tools.
   frame, and of a frame found in several CSVs the longest copy is read), each row's paired
   median (`pair_ms`) and its alternations' range (`pair_lo_ms` to `pair_hi_ms`), or the old
   delta and its rounds' range where the paired columns are absent or empty, and a verdict:
-  `SUSPECT` (the row's own flags `passes_up` or `loaded_up`, or `slower` outside the frame's
-  baseline spread; in a CSV without flags, a row that removes commands with more passes than its
+  `SUSPECT` (the row's own flags `passes_up` or `loaded_up`, `slower` outside the frame's
+  baseline spread, or `replaced_none` or `replaced_part`; in a CSV without flags, a row that removes commands with more passes than its
   baseline or slower outside its range), `INSIDE NOISE` (its range spans 0, or its size is under
   the frame's baseline spread: the baseline's picture IQR), `WIN` (faster than the baseline) or
   `LOSS` (slower). A row named on several frames says whether the frames outside the noise agree

@@ -163,6 +163,7 @@ RhiPipeline rd__reduce_rows_turn(RhiPipeline tp, const RdPipeKeyInt *k, const Rd
         return tp;
     }
     s_rr.taken[row]++;
+    g_rdPerf.rowReplaced++; /* the bench's count of the draws the row replaced */
     say(row, NULL);
     return p;
 }

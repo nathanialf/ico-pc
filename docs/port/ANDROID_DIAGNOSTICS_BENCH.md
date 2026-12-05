@@ -374,8 +374,12 @@ a knock-out, a cost split row but the extra breaks, the crack fill off or withou
 motion blur's and the softening's parts left out, DATE's set-ups left out) is flagged
 (`bench_plan.h` `ICO_BENCH_FLAG_*`) where its passes rose (`passes_up`), its loaded megabytes rose
 by more than 0.25 MB (`loaded_up`), or its picture came out slower outside the noise (`slower`);
-any row whose alternations' range spans 0 is `inside_noise`. A flagged row is mislabelled until
-the code explains it.
+any row whose alternations' range spans 0 is `inside_noise`. A row that replaces draws by a body
+of its own (`RdBenchVariant.replaces`: the reduction rows) counts the draws it replaced in each
+timed replay (`RdPerfRecord.rowReplaced`); its line adds `| replaced 9 draws by its own body in 6
+of 6 timed replays`, and it is flagged `replaced_none` where no timed replay replaced a draw (the
+row did not apply: its time is the baseline's) or `replaced_part` where some did not. A flagged
+row is mislabelled until the code explains it.
 
 The CSV keeps its first 30 columns as they were (tools read the frame at 0, the name at 3, the
 picture at 9 and the delta at 18) and adds after them: `loaded_mb, stored_mb, area_mpx` (the row's
