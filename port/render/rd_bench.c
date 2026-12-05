@@ -685,6 +685,9 @@ static void switchesRestore(void)
     if (s_sw.set[RD_BENCH_S_FOG_RO]) {
         rd__fog_ro_force(-1); /* rd_fog_ro.c */
     }
+    if (s_sw.set[RD_BENCH_S_FOG_RO_NARROW] || s_sw.set[RD_BENCH_S_FOG_RO_WIDE]) {
+        rd__fog_ro_wide_force(-1); /* rd_fog_ro.c, the narrowed tests or today's */
+    }
     if (s_sw.set[RD_BENCH_S_VOLUME_BOUNDS]) {
         rd__volume_bounds_force(-1); /* rd_volume_bounds.c */
     }
@@ -1184,6 +1187,12 @@ static void switchSetHere(int sw)
         break;
     case RD_BENCH_S_FOG_RO:
         rd__fog_ro_force(rd__fog_ro_on() ? 0 : 1);
+        break;
+    case RD_BENCH_S_FOG_RO_NARROW:
+        rd__fog_ro_wide_force(0); /* the narrowed tests: read in place where they allow it */
+        break;
+    case RD_BENCH_S_FOG_RO_WIDE:
+        rd__fog_ro_wide_force(1); /* today's tests: the depth copied where they refuse */
         break;
     case RD_BENCH_S_VOLUME_BOUNDS:
         rd__volume_bounds_force(rd__volume_bounds_on() ? 0 : 1);
@@ -2135,6 +2144,18 @@ int rd_bench_candidates(const RdBenchFrame *b, RdBenchVariant *out, int max)
              rd__fog_ro_on() ? "the fog by a copy of the depth (not read in place)"
                              : "the fog reading the depth in place (its pass read-only)",
              RD_BENCH_S_FOG_RO, 1);
+    }
+    /* the fog's depth by the narrowed tests and by today's, where its
+     * self-test passed: exact; each row counts the fogs the two differ on */
+    if (HAS(RD_BENCH_C_FOG) && rd__fog_ro_test_state(NULL) == 1) {
+        cand(out, max, &n,
+             ("the fog's depth read in place where the narrowed tests allow it (list 3's DATE "
+              "draws and list 5's Z write judged as drawn)"),
+             RD_BENCH_S_FOG_RO_NARROW, 1);
+        cand(out, max, &n,
+             ("the fog's depth copied where today's tests refuse the read in place (every DATE "
+              "draw a stencil write, the GS's Z write)"),
+             RD_BENCH_S_FOG_RO_WIDE, 1);
     }
     /* the shadow volumes' closed groups under the depth bounds the other
      * way, where its self-test passed: exact */
@@ -3795,6 +3816,8 @@ void rd_bench_variant_marks(RdBenchVariant *v)
                   v->sw == RD_BENCH_S_SSTR_OWN ||          /* rd_sprite_straight.c */
                   v->sw == RD_BENCH_S_REDUCE_FLOAT ||      /* rd_reduce_float.c */
                   (v->sw >= RD_BENCH_S_FOLD_ON && v->sw <= RD_BENCH_S_FOLD_UINT) || /* fold */
+                  v->sw == RD_BENCH_S_FOG_RO_NARROW || /* rd_fog_ro.c */
+                  v->sw == RD_BENCH_S_FOG_RO_WIDE ||
                   (v->sw >= RD_BENCH_S_GLOW_CELLS_ON &&
                    v->sw <= RD_BENCH_S_GLOW_CLEANUP_OFF) || /* rd_glow_cells.c, rd_glow_cleanup.c */
                   v->sw == RD_BENCH_S_SHEET_ADD_ON ||

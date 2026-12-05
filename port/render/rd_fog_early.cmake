@@ -22,6 +22,9 @@
 # draws, no more passes, the self-test passed, a fog read in place over the list;
 # rd_fog_ro_sabotage the self-test sabotaged (ICO_RD_FOG_RO=sabotage): refused, the same bytes
 # and passes.
+# rd_fog_ro_narrow_ab (test/rd_fog_ro_narrow_ab.cmake): fx-lightning-0300 with the read in place
+# by the narrowed tests (ICO_RD_FOG_RO=1) against today's wider ones (ICO_RD_FOG_RO=wide): the
+# presented picture byte for byte, the fog held in place where today's copy, a copy fewer.
 # No device: SKIP.
 target_sources(ico_render PRIVATE rd_fog_early.c rd_fog_ro.c)
 
@@ -74,6 +77,18 @@ if(ICO_RUN_TESTS AND TARGET rd_replay_tool)
             set_tests_properties(rd_fog_early_${_fe} PROPERTIES ENVIRONMENT "${_dc_env}")
         endif()
     endforeach()
+    file(MAKE_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/fog_ro_narrow_ab")
+    add_test(NAME rd_fog_ro_narrow_ab
+             COMMAND "${CMAKE_COMMAND}" -DTOOL=$<TARGET_FILE:rd_replay_tool>
+                     -DFIXTURE_TOOL=$<TARGET_FILE:rd_fixture_tool>
+                     "-DFIXTURES=${ICO_FIXTURE_DIR}" "-DFIXTURE_HELPERS=${ICO_FIXTURE_HELPERS}"
+                     -DFIXTURE=fx-lightning-0300
+                     "-DOUT=${CMAKE_CURRENT_BINARY_DIR}/fog_ro_narrow_ab"
+                     -P "${CMAKE_CURRENT_SOURCE_DIR}/test/rd_fog_ro_narrow_ab.cmake")
+    set_tests_properties(rd_fog_ro_narrow_ab PROPERTIES SKIP_REGULAR_EXPRESSION "SKIP:" TIMEOUT 600)
+    if(_dc_env)
+        set_tests_properties(rd_fog_ro_narrow_ab PROPERTIES ENVIRONMENT "${_dc_env}")
+    endif()
     foreach(_fr ab sabotage)
         file(MAKE_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/fog_ro_${_fr}")
         set(_fr_sab "")

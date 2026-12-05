@@ -1016,6 +1016,13 @@ default, is tested by `vu1`, `rd_native` (`checkStripCamera`), `rd_region_stats`
   a pass frame with the game's fade sprite over it (`RD_POST_FADE`, a full-frame lerp of the
   title's pale colour) presents the letter alone byte for byte under the pass and the fade without it;
   no validation errors (`rd_icon_hold`, and `rd_icon_hold_gl` on OpenGL).
+- `rd_fog_ro_narrow_ab.cmake` (`rd_fog_ro_narrow_ab`; `rd_fog_early.cmake`): the fog's depth read in
+  place by the narrowed tests ([RENDER_PERF_2.md](RENDER_PERF_2.md#two-of-its-tests-judged-as-the-draw-is-drawn))
+  on `fx-lightning-0300` at the Pixel 4 XL's Enhanced window under the tile fakes without the local
+  read, fog early on, `ICO_RD_FOG_RO=wide` (today's tests) against `=1`, `--repeat 2`, the presented
+  picture: the same bytes, the same draws, no more passes, a copy fewer; arm 0 by a copy for `a
+  stencil write`, arm 1 held with the narrowed tests' line; no Z-writing pass planned inside the
+  read-only pass and no draw meeting it. About 43 s on lavapipe. Its CPU cases are in `rd_fog_ro`.
 - `rd_fog_selftest_test.c` with `rd_fog_selftest.cmake`: the fog's self-test and probe (its first
   run's twelve self-test names to `rd_set_selftest_fn` in order, issue 215); its log line
   matched for each path (`<path>/<path after>` and `-DFOG_PATH_AFTER`: another path at the
