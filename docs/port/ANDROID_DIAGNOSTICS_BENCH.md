@@ -671,8 +671,11 @@ device with dual-source blending; everything else in the picture is the baseline
 | the plain copy by Load | the texel read by Load at the pixel plus the whole offset | the dependent read |
 | the tint and fold in float | the texel by Load, the fades fold's steps and the tint in float alone | the candidate (exact: the bench checks its picture) |
 | the fades draw by sprite_straight_tex_ps | today's entry with the fold's steps left out, the tint alone in integers | the fold's steps |
+| under a one-pixel scissor | today's entry with a 1x1 scissor set at its bind; its pass begun and ended, SCENE bound and made readable as today | the pass and what the driver does to SCENE before it is read |
+| one constant texel | the plain copy in the reduction's state, every pixel sampling one constant SCENE texel | the spread of the reads |
+| a constant colour | the plain copy's outputs in the reduction's state with no texture read | the fill and DISPLAY's store alone |
 
-The first three and the last change the picture (priced). The rows are offered where the frame
+Every row changes the picture (priced) but the tint and fold in float. The rows are offered where the frame
 has the reduction and the straight-line entries' self-test passed. Each row turns the present fold
 off for its replays: with the fold on the reduction's draw is not made, so a row with the fold on
 replaced nothing (a run with the fold on every replay logged no row's line). Each row is read

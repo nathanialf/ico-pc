@@ -12,7 +12,8 @@
 typedef struct RrRow {
     const char *name;
     bool exact;
-    int fs;          /* the body's slot, -1 today's TEX entry (RD_RDR_NO_LOOP) */
+    int fs;          /* the body's slot, -1 today's TEX entry (RD_RDR_NO_LOOP), -2 today's
+                        entry under a one-pixel scissor (RD_RDR_SCISSOR) */
     const char *mod; /* its module */
 } RrRow;
 
@@ -33,13 +34,23 @@ static const RrRow k_rows[RD_RDR_ROWS] = {
                          "fold's steps left out, the tint alone in uint (priced: the picture "
                          "changes)"),
                         false, -1, "sprite_straight_tex_ps"},
+    [RD_RDR_SCISSOR] = {("the reduction's draw under a one-pixel scissor: its pass, SCENE bound "
+                         "and made readable as today (priced: the picture changes)"),
+                        false, -2, "today's entry"},
+    [RD_RDR_CONST_UV] = {("the reduction by the plain copy in its state, every pixel sampling "
+                          "one constant SCENE texel (priced: the picture changes)"),
+                         false, RD_FS_RDR_CONST_UV, "reduce_row_const_uv_ps"},
+    [RD_RDR_CONST] = {("the reduction by a constant colour in its state, no texture read: the "
+                       "fill and DISPLAY's store alone (priced: the picture changes)"),
+                      false, RD_FS_RDR_CONST, "reduce_row_const_ps"},
 };
 
-#define RR_MODS 4
-static const int k_fs[RR_MODS] = {RD_FS_RDR_COPY, RD_FS_RDR_COPY_DUAL, RD_FS_RDR_LOAD,
-                                  RD_FS_RDR_FLOAT};
-static const char *const k_mod[RR_MODS] = {"reduce_row_copy_ps", "reduce_row_copy_dual_ps",
-                                           "reduce_row_load_ps", "reduce_row_float_ps"};
+#define RR_MODS 6
+static const int k_fs[RR_MODS] = {RD_FS_RDR_COPY,  RD_FS_RDR_COPY_DUAL, RD_FS_RDR_LOAD,
+                                  RD_FS_RDR_FLOAT, RD_FS_RDR_CONST_UV,  RD_FS_RDR_CONST};
+static const char *const k_mod[RR_MODS] = {"reduce_row_copy_ps",     "reduce_row_copy_dual_ps",
+                                           "reduce_row_load_ps",     "reduce_row_float_ps",
+                                           "reduce_row_const_uv_ps", "reduce_row_const_ps"};
 
 static struct {
     int force; /* the row in force, -1 none */
@@ -48,6 +59,7 @@ static struct {
     uint32_t replay;
     RdPipeKeyInt key;
     bool said[RD_RDR_ROWS]; /* each row's line once */
+    bool scissorDue;        /* RD_RDR_SCISSOR took the bind: the scissor at its end */
     uint32_t taken[RD_RDR_ROWS];
 } s_rr = {.force = -1};
 
@@ -131,6 +143,14 @@ RhiPipeline rd__reduce_rows_turn(RhiPipeline tp, const RdPipeKeyInt *k, const Rd
     const int row = s_rr.force;
     const RrRow *r = &k_rows[row];
     RdPipeKeyInt u = *t;
+    if (r->fs == -2) {
+        /* today's entry, its draw under a one-pixel scissor */
+        s_rr.taken[row]++;
+        g_rdPerf.rowReplaced++;
+        s_rr.scissorDue = true;
+        say(row, NULL);
+        return tp;
+    }
     if (r->fs < 0) {
         if (c != RD_SSTR_TEX_FADES) {
             say(row, "a draw without the fades fold (today's entry is the row's)");
@@ -166,6 +186,16 @@ RhiPipeline rd__reduce_rows_turn(RhiPipeline tp, const RdPipeKeyInt *k, const Rd
     g_rdPerf.rowReplaced++; /* the bench's count of the draws the row replaced */
     say(row, NULL);
     return p;
+}
+
+void rd__reduce_rows_bound(RhiCommandList cl)
+{
+    if (!s_rr.scissorDue) {
+        return;
+    }
+    s_rr.scissorDue = false;
+    const RhiRect one = {0, 0, 1, 1};
+    rhi_cmd_set_scissor(cl, &one);
 }
 
 const char *rd__reduce_rows_fs_name(int fs)
