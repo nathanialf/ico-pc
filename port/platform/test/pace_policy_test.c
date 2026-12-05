@@ -3860,12 +3860,17 @@ static void testGpuGap(void)
        phone's fades idle the GPU about 10-15 ms after each 1 ms keep frame
        while the next picture waits for its slot (docs/port/evidence/pacing/
        pace9/) */
-    pace_gpu_gap_keep(&g, 12500000ll);
-    pace_gpu_gap_keep(&g, 20000ll);
+    pace_gpu_gap_keep(&g, 12500000ll, false);
+    pace_gpu_gap_keep(&g, 20000ll, false);
     CHECK(g.keepAfter == 2 && g.keepIdle == 1 && g.keepIdleNs == 12500000ull);
+    /* a stage load's run: a keep frame after a keep frame, its idle apart
+       (ico2/common/src/StageManager.c keeps the picture through the load) */
+    pace_gpu_gap_keep(&g, 15500000ll, true);
+    CHECK(g.keepRun == 1 && g.keepRunIdle == 1 && g.keepRunIdleNs == 15500000ull);
     pace_gpu_gap_text(&g, text, sizeof text);
-    CHECK(strstr(text, "its span 10.35 ms; 2 after a keep frame, the GPU idle before 1 of them "
-                       "(0.01 s in all)") != NULL);
+    CHECK(strstr(text, "its span 10.35 ms; 3 after a keep frame (1 of them keep frames too), the "
+                       "GPU idle before 2 of them (0.03 s in all, 0.02 s before the 1 keep "
+                       "frames')") != NULL);
 
     /* issue 123: a reporter's block with three stalls, the replay after
        each one 301.2, 298.0 and 310.5 ms behind (the first across one

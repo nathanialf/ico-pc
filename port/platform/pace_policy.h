@@ -88,9 +88,11 @@ typedef struct PaceGpuGap {
     uint64_t idleNs, idleMaxNs, overlapNs, spanNs;
     unsigned stalls; /* pace_gpu_gap_stall's, every one counted */
     /* pace_gpu_gap_keep's: the replays after a keep frame, and of them the
-       ones after an idle GPU, their idle */
-    unsigned keepAfter, keepIdle;
-    uint64_t keepIdleNs;
+       ones after an idle GPU, their idle; keepRun* the same for the replays
+       that are a keep frame's too (a stage load holds the picture: the GPU
+       has nothing else to draw) */
+    unsigned keepAfter, keepIdle, keepRun, keepRunIdle;
+    uint64_t keepIdleNs, keepRunIdleNs;
     int64_t stallNs[PACE_GPU_GAP_STALLS];
 } PaceGpuGap;
 
@@ -99,8 +101,9 @@ typedef struct PaceGpuGap {
    (RdPerfRecord.gpuGapSkipped; the gap holds their GPU work too) */
 void pace_gpu_gap_add(PaceGpuGap *g, uint64_t spanNs, int64_t gapNs, unsigned skipped);
 /* The replay just added came after a keep frame's (window_host.c
-   perf_drain: the record before it had keep set); its gap counted again */
-void pace_gpu_gap_keep(PaceGpuGap *g, int64_t gapNs);
+   perf_drain: the record before it had keep set); its gap counted again,
+   and apart when it is a keep frame's itself (keep) */
+void pace_gpu_gap_keep(PaceGpuGap *g, int64_t gapNs, bool keep);
 /* The gap of the replay after a present that blocked (window_stall.c) */
 void pace_gpu_gap_stall(PaceGpuGap *g, int64_t gapNs);
 
@@ -119,7 +122,7 @@ int pace_gpu_gap_text(const PaceGpuGap *g, char *out, unsigned len);
 /* The buffer the window gives pace_gpu_gap_text (window_host.c perf_log):
    the longest text, every count at 10 digits and 8 stalls of -60 s, fits
    (pace_policy_test testGpuGap) */
-#define PACE_GPU_GAP_TEXT_MAX 768u
+#define PACE_GPU_GAP_TEXT_MAX 1024u
 
 /* ------------------------------------------------------------------------
  * The present allowance (docs/port/DISPLAY.md "Pacing"): the presents of a

@@ -1324,24 +1324,42 @@ alpha stays the grid's.
   256-byte buffer cut that part off, losing its GPU figure. B, the part lost in steps planned at
   the whole period, and the `GPU between replays` line's idle after keep frames split the
   cutscenes' idle between the back-off and the fades (`docs/port/evidence/pacing/pace9/`).
-- **The GPU's idle after a keep frame, the slots' part, measured in the model** (`pace_rate_test`
-  `testPhoneFade`). The phone's fade blocks idle the GPU about 10 to 15 ms a keep frame (one play-through's log: hall
-  43 99 keep frames of 397 pictures and 1.95 s idle in a block, hall 45 55 and 2.30 s, stage 40 38
-  and 1.41 s, the letterboxed room 163 and 1.87 s). The cell (the phone's slots, a quarter of the
-  pictures keep frames of 1.2 ms, the others 23.5 ms, reads 11.3 ms, Frame rate 60 at 90 Hz) shows
-  11.7 ms a keep frame, asserted at 8 ms or more so the model keeps showing the phone's cost. The
-  order that would remove the slots' part needs two changes, and either alone does nothing on the
-  phone: a third frame slot (the picture after a keep frame then waits for the fence of the picture
-  three before it, not the one before the keep frame), and the keep frame's job on the submit
-  thread ending at its submit, its present made as the next picture's job begins (the Adreno's
-  present returns at the picture before's GPU end, and with the calls one at a time the next
-  picture's first graphics call waits for that job). Its costs: the upload rings, command pools,
-  bind groups and query pools of a third slot (every per-slot buffer one and a half times), one
-  more picture's work allowed in flight, and a keep frame shown later by the time from its submit
-  to the next job (18.4 ms on average in the model). In the model that order leaves 10.1 of the
-  11.7 ms: most of the idle after a keep frame is the next picture's post, not the slots, so it is
-  not built; what holds that post (the step rule's plan of the picture after a keep frame, the
-  allowance, or the frame's arrival) is to be found first.
+- **The GPU's idle after a keep frame is a stage load's held picture, not a hold** (`pace_rate_test`
+  `testPhoneFade`). The phone's fade blocks idle the GPU about 10 to 15 ms a keep frame (one
+  play-through's log at Enhanced, Frame rate 60: hall 43 99 keep frames of 397 pictures and 1.95 s
+  idle in a block, hall 45 55 and 2.30 s, stage 40 38 and 1.41 s, the letterboxed room 163 and
+  1.87 s). Each of those blocks holds a stage switch (its `stage switch request` line), and the game
+  keeps the picture from the request to the load's end (`ico2/common/src/StageManager.c`: `fbKeep`
+  1 at the request, 0 once the stage is loaded): 54, 32, 28 and 81 ticks, 1.8, 1.7, 1.4 and 2.0
+  keep frames a tick. So a fade's keep frames come in one run: every present of those frames is a
+  keep frame's (lists 11 and 12 over the picture held, about a millisecond of GPU; a tick's later
+  presents draw the held picture again through the present chain), two a frame at Frame rate 60,
+  and the GPU has nothing else to draw for the rest of each 16.7 ms. The cell models it (54 of every
+  300 frames a load's, the other pictures 23.5 ms, reads 11.3 ms, the phone's slots, 90 Hz): the
+  loads' frames presented at 59.0 a second of the 59.9 asked, the rest at 42.2 of the 42.4 their
+  pictures allow, 15.7 ms of idle after each keep frame, with or without the change below; nothing
+  holds the picture after a keep frame there. The phone report's yardstick, 1000 / the pictures'
+  mean GPU time, mixes the load's 1 ms pictures with the full ones and asks 0.83 of it where the
+  pacing is at 0.99 of the two weighted by their time; a block with a load reads under 0.9 whatever
+  the pacing does. Keep frames among full pictures (a quarter at random, the pause menu's form) are
+  where the pacing held the next picture: the allowance charged a keep frame's present the scene's
+  figure until its record came two pictures later, and refused further presents after it while the
+  GPU ran dry (35 in the cell). Now a keep frame's present is charged the keep frames' own typical,
+  as the step rule plans it (`pace_budget_present_as`, `pace_budget_allows_paced_as`; its record
+  settles that charge, `PaceBudget.settleNs`): 11 such refusals (the balance's own lag behind the
+  records, after full pictures too), the idle a keep frame 11.7 to 10.4 ms, 47.2 to 48.4 presented a
+  second. What is left is what the slots and the frames' arrival force: the picture after a keep
+  frame records after the picture before the keep frame ends on the GPU (two frame slots, the calls
+  one at a time) and, two times in three, after its own frame's closing step. The order designed
+  against the slots (a third frame slot and the keep frame's present made as the next picture's job
+  begins; its costs: every per-slot buffer one and a half times, one more picture in flight, the
+  keep frame shown 17.8 ms later on average) leaves 7.9 ms of the 10.4 at random and nothing in a
+  load, where there is nothing to draw: not built. Skipping a load's repeated presents (the panel
+  holds the picture) gives the GPU no time it could use, halves the shown count against the rate
+  asked and the present clock's cadence: not built. The `GPU between replays` 10 s line's
+  `N after a keep frame (R of them keep frames too), the GPU idle before I of them (T s in all, TR s
+  before the K keep frames')` tells the load's idle (before keep frames) from the idle before a
+  full picture after one.
 - **A keep frame's picture is planned by the keep frames' own GPU time** (`pace_rt_post_gpu_ns`,
   `PaceRtAsk.postGpuNs`). What a keep frame is on this path: a game frame closed with the keep flag
   (`rd_end_frame`'s keep: the game drew lists 11 and 12, a menu or a fade, over the picture held),

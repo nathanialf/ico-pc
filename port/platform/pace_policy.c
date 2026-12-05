@@ -1378,12 +1378,15 @@ void pace_gpu_gap_add(PaceGpuGap *g, uint64_t spanNs, int64_t gapNs, unsigned sk
     }
 }
 
-void pace_gpu_gap_keep(PaceGpuGap *g, int64_t gapNs)
+void pace_gpu_gap_keep(PaceGpuGap *g, int64_t gapNs, bool keep)
 {
     g->keepAfter++;
+    g->keepRun += keep ? 1u : 0u;
     if (gapNs > PACE_GPU_IDLE_NS) {
         g->keepIdle++;
         g->keepIdleNs += (uint64_t)gapNs;
+        g->keepRunIdle += keep ? 1u : 0u;
+        g->keepRunIdleNs += keep ? (uint64_t)gapNs : 0u;
     }
 }
 
@@ -1397,7 +1400,7 @@ void pace_gpu_gap_stall(PaceGpuGap *g, int64_t gapNs)
 
 int pace_gpu_gap_text(const PaceGpuGap *g, char *out, unsigned len)
 {
-    char across[64] = "", keep[96] = "", stalls[224] = "";
+    char across[64] = "", keep[192] = "", stalls[224] = "";
 
     if (len != 0) {
         out[0] = '\0';
@@ -1412,8 +1415,10 @@ int pace_gpu_gap_text(const PaceGpuGap *g, char *out, unsigned len)
     }
     if (g->keepAfter != 0) {
         snprintf(keep, sizeof keep,
-                 "; %u after a keep frame, the GPU idle before %u of them (%.2f s in all)",
-                 g->keepAfter, g->keepIdle, ns_ms(g->keepIdleNs) / 1e3);
+                 "; %u after a keep frame (%u of them keep frames too), the GPU idle before %u "
+                 "of them (%.2f s in all, %.2f s before the %u keep frames')",
+                 g->keepAfter, g->keepRun, g->keepIdle, ns_ms(g->keepIdleNs) / 1e3,
+                 ns_ms(g->keepRunIdleNs) / 1e3, g->keepRunIdle);
     }
     if (g->stalls != 0) {
         const unsigned kept = g->stalls < PACE_GPU_GAP_STALLS ? g->stalls : PACE_GPU_GAP_STALLS;
