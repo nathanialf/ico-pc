@@ -307,7 +307,7 @@ pad_script 0.00
 perf_block 0.00
 perf_hint 0.03
 perf_secs 0.00
-phone_report 0.19
+phone_report 0.25  # estimate: this suite's CI time x1.3 for the rate view's keep frames case (RATEFIX, 0.44-0.55 s -> 0.62-0.78 s local)
 phone_run 71.66
 photo 0.02
 pic_log 0.07
