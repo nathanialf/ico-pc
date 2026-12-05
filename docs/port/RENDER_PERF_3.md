@@ -1167,9 +1167,53 @@ same (one per passing layer a pixel), the blends and fragment launches fall to o
 Whether the phone gains depends on what the 0.36 ns a fragment is spent on, which the zero-term
 discard (blend and write saved, no gain) narrows but does not settle: the phone prices it.
 
-**Not built.** The GPU fold (its entry, its plan, its self-test against the layers drawn one by
-one, its bench rows) is not in the tree; the account, the model and its tests are.
-Its price is measured first: "The boat's stacked sheets, priced" below.
+**The fold's form, chosen by reads a fragment.** `rd_replay_tool --sheet-tris` prints, for each
+run of 4 or more sheets, a `fold design` line per form (`port/render/tools/rd_replay_folddesign.c`,
+CPU raster and CPU depth as above, 3042 x 1440). A fold that tests each layer's depth before its
+tap reads the texture once a passing layer whatever its form; the forms differ in the layers a
+fragment visits, the fragments shaded and the blended passes. On the run 5:212..432:
+
+| Form | worst-42-4436 | at-42-4443 |
+|---|---|---|
+| ideal (taps = passing layers), mean / max | 5.97 / 14 | 6.17 / 13 |
+| taps a 64-lane wave issues (8 x 8 blocks, the branch skipping failing layers) | 6.02 / 14 | 6.22 / 13 |
+| (a) tiles 64 x 64: loop mean / max, draws | 7.37 / 14, 1104 | 7.43 / 14, 1104 |
+| (a) tiles 128 x 128 | 7.74 / 14, 288 | 7.83 / 14, 288 |
+| (a) tiles 256 x 256 | 8.44 / 14, 72 | 8.63 / 14, 72 |
+| (b) sub-runs of 6: loop, blended passes a texel | 20.65 / 21, 3.89 | 20.82 / 21, 3.94 |
+| (c) per-texel mask: loop (+1 mask read) | 7.01 / 14 | 7.06 / 13 |
+
+Histograms (4436, taps a wave issues): 2: 471,040, 3: 413,824, 4: 510,912, 5: 741,472, 6:
+351,712, 7: 541,504, 8: 547,456, 9 or more: 802,560 fragments. The branch costs almost nothing
+(6.02 against 5.97: a layer's depth edge is coherent over a block). Sub-runs (b) lose: each
+sheet's box spans most of the target, so every sub-run's box is the whole target (4 blended
+full-target passes at K = 6, a loop of 20.65). A per-texel mask (c) visits the fewest layers but
+needs a 4.38 M texel mask a picture from the CPU. The form chosen is (c) at tile grain: one draw
+over the run's box, one read a fragment of a small table (a 32-bit layer mask a 64 x 64 tile,
+48 x 23 texels at 3040 x 1440) built on the CPU from the layers' screen boxes, the loop over the
+mask's set bits (7.37 a fragment), a depth compare a layer before its tap (6.02 taps a wave).
+Per the phone's rows ("priced" below) a full-target draw of 6 taps with the depth read gained 4.2
+and 6.0 ms and 12 taps came out inside noise; no time is predicted for this form.
+
+**The gate (CPU, no depth).** The renderer knows a run's layers and their screen boxes, not the
+depth. The rule: at least 8 layers, the boxes' summed area at least 4 times their union's, and
+the union at least half the target. Measured inputs: 4436 21 layers, 8.30 (union the whole
+target): taken; 4443 21 layers, 8.53: taken; at-42-4534's longest run (the bubble sheets, 32 or
+more layers) 1.97 over 1.38 M texels: left as today (its passing layers a texel 0.09, the phone's
+knock-out gained nothing there); the window fog run (9 layers) 1.64: left; worst-41-3023 has no run
+of 4 or more (the clouds are 3 sheets): nothing to take.
+
+**Exactness.** The arithmetic is exact (the model above). The inputs are not: the fold computes a
+layer's UV and colour from planes the CPU makes from its corners, the rasteriser interpolates
+them itself, and a rounding step (the colour's `floor(c + 0.5)`, a filter weight) can land on the
+other side for one layer at one texel. A conservative bound counts one level a layer where that
+can happen: with 6 passing layers that is 6 levels, above the 2-level budget, so a strictly
+conservative CPU bound refuses every group of more than 2 layers. The fold can therefore only be
+held to the measured picture (lavapipe against the sequential draws on the boat frames, a device
+self-test on a synthetic stack), an owner's ruling.
+
+**Not built.** The GPU fold (its entry, the per-triangle planes, the tile mask, its self-test,
+its bench rows) is not in the tree; the account, the design measure, the model and its tests are.
 
 ## The boat's stacked sheets, priced
 
