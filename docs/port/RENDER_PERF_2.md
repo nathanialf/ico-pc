@@ -2403,8 +2403,8 @@ rd: fog in place: the depth copied by today's tests (a stencil write (DATE, PRIM
 rd: fog in place: error: a pass with the Z write planned inside the read-only pass at command C (list L; N so far): the narrowed tests' Z write rule missed a path
 ```
 
-Tests: `rd_fog_ro` (CPU: the two cases), `rd_fog_ro_narrow_ab`
-([TESTING_PROGRAMS_RENDER_2.md](TESTING_PROGRAMS_RENDER_2.md)).
+Tests: `rd_fog_ro` (CPU: the narrowed DATE, the Z write as drawn, the pass's end before the fog),
+`rd_fog_ro_narrow_ab` ([TESTING_PROGRAMS_RENDER.md](TESTING_PROGRAMS_RENDER.md)).
 
 ## The crack fill inside the reduction
 
