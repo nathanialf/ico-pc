@@ -315,11 +315,10 @@ bool rd__gpu_init(void *sdlWindow)
     }
     static const RhiBindSlot s0[1] = {{0, RHI_BIND_UNIFORM_BUFFER_DYNAMIC, VS | FS | CS}};
     static const RhiBindSlot s1[1] = {{1, RHI_BIND_UNIFORM_BUFFER_DYNAMIC, VS | FS}};
-    /* t2: sprite_ps's DATE snapshot; t1 seen by the vertex stage too where
-     * the shadow cells are asked (their test reads the level there) */
-    const RhiBindSlot s2[3] = {{1, RHI_BIND_SAMPLED_TEXTURE, FS | rd__shadow_cells_t1_vs()},
-                               {1, RHI_BIND_SAMPLER, FS},
-                               {2, RHI_BIND_SAMPLED_TEXTURE, FS}};
+    /* t2: sprite_ps's DATE snapshot */
+    static const RhiBindSlot s2[3] = {{1, RHI_BIND_SAMPLED_TEXTURE, FS},
+                                      {1, RHI_BIND_SAMPLER, FS},
+                                      {2, RHI_BIND_SAMPLED_TEXTURE, FS}};
     static const RhiBindSlot s3[2] = {{1, RHI_BIND_SAMPLED_TEXTURE, FS},
                                       {2, RHI_BIND_SAMPLED_TEXTURE, FS}};
     g_rd.layoutFrame = makeLayout(s0, 1, "rd frame");

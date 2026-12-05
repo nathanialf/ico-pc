@@ -101,6 +101,8 @@ bool rd_shadow_cells_live(const uint8_t *alpha, int lw, int lh, uint32_t cols, u
 
 enum { SC_NOT_RUN = 0, SC_PASSED = 1, SC_NOT = 2 };
 
+#define SC_PEND 8 /* composites noted and not yet met by their run, at most */
+
 static struct {
     int env;   /* -2 not read */
     int asked; /* -1 not decided */
@@ -108,16 +110,24 @@ static struct {
     int test;  /* SC_* */
     char words[900];
     int testing; /* the self-test's replays: 1 off, 2 on, 3 the cover, 0 none */
-    bool t1vs;   /* the texture layout gives t1 to the vertex stage */
     uint32_t cols, rows;
-    /* the composite noted (rd__shadow_cells_note) and its target's map */
-    uint32_t curOrd;
+    /* the composites noted (rd__shadow_cells_note) and not yet met by their
+     * run (a run stays open past the next composite's note), each with its
+     * target's map; the one met copied into sx .. gsH */
+    unsigned nPend;
+
+    struct {
+        uint32_t ord, replay;
+        float sx, sy, ox;
+        uint32_t gsW, gsH;
+    } pend[SC_PEND];
+
     float sx, sy, ox;
     uint32_t gsW, gsH;
     uint64_t taken, kept, why[RD_SCELL_WHY_COUNT], cells, draws;
     bool firstSaid, whySaid[RD_SCELL_WHY_COUNT];
     char detail[RD_SCELL_WHY_COUNT][160]; /* each reason's first case, said */
-} s_sc = {.env = -2, .asked = -1, .force = -1, .curOrd = UINT32_MAX};
+} s_sc = {.env = -2, .asked = -1, .force = -1};
 
 /* the self-test's cover replay (testing 3): the cells drawn by a constant
  * colour, the draws after them not drawn; each rectangle's cells kept to
@@ -217,15 +227,9 @@ void rd__shadow_cells_grid(uint32_t cols, uint32_t rows)
     s_sc.rows = rows;
 }
 
-uint32_t rd__shadow_cells_t1_vs(void)
-{
-    s_sc.t1vs = rd__shadow_cells_asked();
-    return s_sc.t1vs ? 1u << RHI_STAGE_VERTEX : 0u;
-}
-
 bool rd__shadow_cells_offer(void)
 {
-    return g_rd.hasDevice && g_rd.vs[RD_VS_SHADOW_CELLS].id != 0u && s_sc.t1vs;
+    return g_rd.hasDevice && g_rd.vs[RD_VS_SHADOW_CELLS].id != 0u;
 }
 
 int rd__shadow_cells_test_state(const char **words)
@@ -261,18 +265,50 @@ static void kept(int why, const char *detail)
 
 /* ------------------------------------------------------------ the draws */
 
-/* a noted composite whose command opened no run of its own (drawn split,
- * immediate, or joined to the run before it): drawn as before, said */
+/* noted composite i dropped: met by its run (met), or not (its command
+ * opened no run of its own: drawn split or immediate, joined to the run
+ * before it, or its replay ended first), drawn as before and said */
+static void dropPend(unsigned i, bool met)
+{
+    if (!met) {
+        char d[64];
+        snprintf(d, sizeof(d), "the noted command %u", s_sc.pend[i].ord);
+        const int why = whyNow();
+        kept(why == RD_SCELL_WHY_OFF ? why : RD_SCELL_WHY_UNMET, d);
+    }
+    s_sc.nPend--;
+    memmove(&s_sc.pend[i], &s_sc.pend[i + 1], (s_sc.nPend - i) * sizeof(s_sc.pend[0]));
+}
+
+/* every noted composite left (after a self-test replay) */
 static void unmet(void)
 {
-    if (s_sc.curOrd == UINT32_MAX) {
-        return;
+    while (s_sc.nPend) {
+        dropPend(0, false);
     }
-    char d[64];
-    snprintf(d, sizeof(d), "the noted command %u", s_sc.curOrd);
-    s_sc.curOrd = UINT32_MAX;
-    const int why = whyNow();
-    kept(why == RD_SCELL_WHY_OFF ? why : RD_SCELL_WHY_UNMET, d);
+}
+
+/* the run opened by command ord of this replay: its noted composite found
+ * (its map in sx .. gsH), the earlier ones and another replay's dropped */
+static bool metPend(uint32_t ord)
+{
+    for (unsigned i = 0; i < s_sc.nPend;) {
+        if (s_sc.pend[i].replay != g_rd.replayCounter || s_sc.pend[i].ord < ord) {
+            dropPend(i, false); /* runs flush in order: its run was passed */
+            continue;
+        }
+        if (s_sc.pend[i].ord == ord) {
+            s_sc.sx = s_sc.pend[i].sx;
+            s_sc.sy = s_sc.pend[i].sy;
+            s_sc.ox = s_sc.pend[i].ox;
+            s_sc.gsW = s_sc.pend[i].gsW;
+            s_sc.gsH = s_sc.pend[i].gsH;
+            dropPend(i, true);
+            return true;
+        }
+        i++;
+    }
+    return false;
 }
 
 void rd__shadow_cells_note(const Replay *r, const DrawSetup *ds)
@@ -281,13 +317,17 @@ void rd__shadow_cells_note(const Replay *r, const DrawSetup *ds)
     if (!tc || !(tc->sx > 0.0f) || !(tc->sy > 0.0f)) {
         return;
     }
-    unmet();
-    s_sc.curOrd = g_rdStoreOrd;
-    s_sc.sx = tc->sx;
-    s_sc.sy = tc->sy;
-    s_sc.ox = tc->ox;
-    s_sc.gsW = r->st.gsW;
-    s_sc.gsH = r->st.gsH;
+    if (s_sc.nPend == SC_PEND) {
+        dropPend(0, false);
+    }
+    s_sc.pend[s_sc.nPend].ord = g_rdStoreOrd;
+    s_sc.pend[s_sc.nPend].replay = g_rd.replayCounter;
+    s_sc.pend[s_sc.nPend].sx = tc->sx;
+    s_sc.pend[s_sc.nPend].sy = tc->sy;
+    s_sc.pend[s_sc.nPend].ox = tc->ox;
+    s_sc.pend[s_sc.nPend].gsW = r->st.gsW;
+    s_sc.pend[s_sc.nPend].gsH = r->st.gsH;
+    s_sc.nPend++;
 }
 
 /* the sprite's two corners from its six staged vertices (q0 q1 q2 q2 q1 q3):
@@ -314,7 +354,7 @@ static bool spriteOf(const IcoSpriteVertex *v, const IcoSpriteVertex **a, const 
 
 uint32_t rd__shadow_cells_keys(RdPipeKeyInt *out, uint32_t max, uint32_t n)
 {
-    if (!rd__shadow_cells_asked() || g_rd.noDual || !g_rd.vs[RD_VS_SHADOW_CELLS].id || !s_sc.t1vs) {
+    if (!rd__shadow_cells_asked() || g_rd.noDual || !g_rd.vs[RD_VS_SHADOW_CELLS].id) {
         return n; /* not asked, the two-pass blend (drawn as before), or no twin module */
     }
     const int date = rd__sstr_fs(RD_SSTR_DATE_GT);
@@ -421,13 +461,9 @@ bool rd__shadow_cells_run(const ScreenRun *q, const void *vx)
     if (s_sc.testing == 3 && s_cov.swallow) {
         return true; /* the cover replay: nothing after the cells is drawn */
     }
-    if (s_sc.curOrd != UINT32_MAX && q->ord > s_sc.curOrd) {
-        unmet(); /* a later command's run: the noted one drew without one of its own */
-    }
-    if (s_sc.curOrd != q->ord) {
+    if (!s_sc.nPend || !metPend(q->ord)) {
         return false; /* not a noted composite */
     }
-    s_sc.curOrd = UINT32_MAX;
     const bool asked = s_sc.testing || s_sc.force >= 0 || rd__shadow_cells_asked();
     if (!asked) {
         kept(RD_SCELL_WHY_OFF, NULL);
@@ -452,9 +488,8 @@ bool rd__shadow_cells_run(const ScreenRun *q, const void *vx)
     }
     RdPipeKeyInt k = q->key;
     k.vs = (uint8_t)RD_VS_SHADOW_CELLS;
-    /* the twin reads t1 in its vertex stage: only where the layout lets it */
-    RhiPipeline p =
-        g_rd.vs[RD_VS_SHADOW_CELLS].id && s_sc.t1vs ? rd__get_pipeline(&k) : (RhiPipeline){0};
+    /* the twin reads t1 in its vertex stage (rd_replay.c's layout gives it) */
+    RhiPipeline p = g_rd.vs[RD_VS_SHADOW_CELLS].id ? rd__get_pipeline(&k) : (RhiPipeline){0};
     if (p.id && s_sc.testing == 3) {
         p = coverPipe(&k);
         s_cov.failed = !p.id;
@@ -463,9 +498,8 @@ bool rd__shadow_cells_run(const ScreenRun *q, const void *vx)
         return false; /* the key named; the gathering replay draws as before */
     }
     if (!p.id) {
-        snprintf(d, sizeof(d), "the vertex module %s, t1 %s the vertex stage, fs %u%s",
-                 g_rd.vs[RD_VS_SHADOW_CELLS].id ? "made" : "not made",
-                 s_sc.t1vs ? "seen by" : "not seen by", (unsigned)q->key.fs,
+        snprintf(d, sizeof(d), "the vertex module %s, fs %u%s",
+                 g_rd.vs[RD_VS_SHADOW_CELLS].id ? "made" : "not made", (unsigned)q->key.fs,
                  s_sc.testing == 3 ? ", the cover's replay" : "");
         kept(RD_SCELL_WHY_PIPE, d);
         return false;

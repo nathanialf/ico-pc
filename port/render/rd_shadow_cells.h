@@ -104,11 +104,7 @@ bool rd__shadow_cells_on(void);
 void rd__shadow_cells_force(int v);
 /* the rc bench's grid: 0, 0 the default */
 void rd__shadow_cells_grid(uint32_t cols, uint32_t rows);
-/* rd_replay.c's texture layout (group 2): the vertex stage's bit for t1
- * where the cells are asked (their vertex shader reads the level), else 0;
- * the cells are taken only where it was given */
-uint32_t rd__shadow_cells_t1_vs(void);
-/* the rc bench's rows offered: the twin's module made, t1 seen by it */
+/* the rc bench's rows offered: the twin's module made */
 bool rd__shadow_cells_offer(void);
 /* 0 not run, 1 passed, 2 failed or not run with a reason; *words its words */
 int rd__shadow_cells_test_state(const char **words);
