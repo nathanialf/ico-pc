@@ -215,8 +215,12 @@ static void zhRasterTri(Zm *m, int wr, int64_t x0, int64_t y0, double z0, int64_
     const int64_t maxx = x0 > x1 ? (x0 > x2 ? x0 : x2) : (x1 > x2 ? x1 : x2);
     const int64_t miny = y0 < y1 ? (y0 < y2 ? y0 : y2) : (y1 < y2 ? y1 : y2);
     const int64_t maxy = y0 > y1 ? (y0 > y2 ? y0 : y2) : (y1 > y2 ? y1 : y2);
-    int64_t i0 = -zhFloorDiv(-(minx - H), S), i1 = zhFloorDiv(maxx - H, S);
-    int64_t j0 = -zhFloorDiv(-(miny - H), S), j1 = zhFloorDiv(maxy - H, S);
+    /* a candidate's test reaches every texel centre within one texel of the
+       triangle (the GPU's placing may light one the CPU's does not: a
+       sliver's), its fragments counted by the fill rule alone */
+    const int64_t D = wr == 0 ? S : 0;
+    int64_t i0 = -zhFloorDiv(-(minx - D - H), S), i1 = zhFloorDiv(maxx + D - H, S);
+    int64_t j0 = -zhFloorDiv(-(miny - D - H), S), j1 = zhFloorDiv(maxy + D - H, S);
     i0 = i0 < 0 ? 0 : i0;
     j0 = j0 < 0 ? 0 : j0;
     i1 = i1 >= (int64_t)m->w ? (int64_t)m->w - 1 : i1;
@@ -227,9 +231,11 @@ static void zhRasterTri(Zm *m, int wr, int64_t x0, int64_t y0, double z0, int64_
     const int64_t ax[3] = {x1, x2, x0}, ay[3] = {y1, y2, y0};
     const int64_t bx[3] = {x2, x0, x1}, by[3] = {y2, y0, y1};
     int own[3];
+    int64_t grow_[3];
     for (int e = 0; e < 3; e++) {
         const int64_t dx = bx[e] - ax[e], dy = by[e] - ay[e];
         own[e] = dy > 0 || (dy == 0 && dx < 0);
+        grow_[e] = D ? (int64_t)ceil(sqrt((double)dx * dx + (double)dy * dy) * (double)D) : 0;
     }
     for (int64_t j = j0; j <= j1; j++) {
         const int64_t py = j * S + H, px0 = i0 * S + H;
@@ -239,8 +245,15 @@ static void zhRasterTri(Zm *m, int wr, int64_t x0, int64_t y0, double z0, int64_
             dE[e] = -(by[e] - ay[e]) * S;
         }
         for (int64_t i = i0; i <= i1; i++) {
-            if ((E[0] > 0 || (E[0] == 0 && own[0])) && (E[1] > 0 || (E[1] == 0 && own[1])) &&
-                (E[2] > 0 || (E[2] == 0 && own[2]))) {
+            const bool in = (E[0] > 0 || (E[0] == 0 && own[0])) &&
+                            (E[1] > 0 || (E[1] == 0 && own[1])) &&
+                            (E[2] > 0 || (E[2] == 0 && own[2]));
+            if (D && !in && E[0] + grow_[0] >= 0 && E[1] + grow_[1] >= 0 && E[2] + grow_[2] >= 0) {
+                /* within a texel of the triangle, not covered: tested alone */
+                const double z = ((double)E[0] * z0 + (double)E[1] * z1 + (double)E[2] * z2) * inv;
+                m->tPass = m->tPass || !zHides(m, (size_t)j * m->w + (size_t)i, z);
+            }
+            if (in) {
                 const double z = ((double)E[0] * z0 + (double)E[1] * z1 + (double)E[2] * z2) * inv;
                 const size_t at = (size_t)j * m->w + (size_t)i;
                 if (wr == 0) {
@@ -262,7 +275,7 @@ static void zhRasterTri(Zm *m, int wr, int64_t x0, int64_t y0, double z0, int64_
 
 /* the triangle's corners (GS pixels at w 1, else homogeneous) rasterised;
    false where nothing of it is left inside the guard planes */
-static bool zhDrawTri(Zm *m, int wr, const ZhCorner c[3], double *cx, double *cy)
+static bool zhDrawTri(Zm *m, int wr, const ZhCorner c[3], double box[4])
 {
     ZhCorner p[16];
     memcpy(p, c, 3 * sizeof(c[0]));
@@ -293,16 +306,20 @@ static bool zhDrawTri(Zm *m, int wr, const ZhCorner c[3], double *cx, double *cy
         return false;
     }
     int64_t X[16], Y[16];
-    double sx = 0.0, sy = 0.0;
+    double bx0 = 1e30, by0 = 1e30, bx1 = -1e30, by1 = -1e30;
     for (int i = 0; i < k; i++) {
         X[i] = llround(s[i].x * (double)(1 << ZH_SUB));
         Y[i] = llround(s[i].y * (double)(1 << ZH_SUB));
-        sx += s[i].x;
-        sy += s[i].y;
+        bx0 = fmin(bx0, s[i].x);
+        by0 = fmin(by0, s[i].y);
+        bx1 = fmax(bx1, s[i].x);
+        by1 = fmax(by1, s[i].y);
     }
-    if (cx) {
-        *cx = sx / k;
-        *cy = sy / k;
+    if (box) {
+        box[0] = bx0;
+        box[1] = by0;
+        box[2] = bx1;
+        box[3] = by1;
     }
     for (int i = 1; i + 1 < k; i++) {
         zhRasterTri(m, wr, X[0], Y[0], s[0].z, X[i], Y[i], s[i].z, X[i + 1], Y[i + 1], s[i + 1].z);
@@ -641,28 +658,15 @@ static void zhVu(Zm *m, int wr, const RdCmd *c, const RdStateBlock *st, RdZhideC
                     m->out->sureTris++;
                 }
             }
-            zhDrawTri(m, k2, cs, NULL, NULL);
+            zhDrawTri(m, k2, cs, NULL);
             continue;
         }
         m->tFrags = 0;
         m->tPass = false;
-        double cx = 0.0, cy = 0.0;
-        const bool inside = zhDrawTri(m, 0, cs, &cx, &cy);
+        const bool inside = zhDrawTri(m, 0, cs, NULL);
         /* a corner without a GS position: hidden only where nothing of it is
            left inside the frustum and the guard planes (no fragment either way) */
         bool hid = ok ? !m->tPass : !inside;
-        if (hid && inside && m->tFrags == 0) {
-            /* no texel centre on the CPU: the GPU may still light one near
-               it, tested by the texel nearest its centre at its far corner */
-            const double zf = fmax(cs[0].z, fmax(cs[1].z, cs[2].z));
-            const double px = floor(cx), py = floor(cy);
-            if (px >= -RD_ZHIDE_RADIUS && py >= -RD_ZHIDE_RADIUS &&
-                px < (double)m->w + RD_ZHIDE_RADIUS && py < (double)m->h + RD_ZHIDE_RADIUS) {
-                const uint32_t ix = px < 0.0 ? 0u : (px >= m->w ? m->w - 1u : (uint32_t)px);
-                const uint32_t iy = py < 0.0 ? 0u : (py >= m->h ? m->h - 1u : (uint32_t)py);
-                hid = zHides(m, (size_t)iy * m->w + ix, zf);
-            }
-        }
         frags += m->tFrags;
         all = all && hid;
         if (hid && grow((void **)&m->hid, &m->capHid, m->nHid, sizeof(ZhHid))) {
@@ -752,10 +756,10 @@ static void zhScreen(Zm *m, const RdCmd *c, const RdStateBlock *st)
             const int32_t y = v[k].y < 0 ? 0 : (v[k].y > 0xFFFF ? 0xFFFF : v[k].y);
             cs[k] = (ZhCorner){(double)x / 16.0, (double)y / 16.0, (double)v[k].z, 1.0};
         }
-        zhDrawTri(m, wr, cs, NULL, NULL);
+        zhDrawTri(m, wr, cs, NULL);
         if (corners == 4) {
             const ZhCorner c2[3] = {cs[0], cs[2], cs[3]};
-            zhDrawTri(m, wr, c2, NULL, NULL);
+            zhDrawTri(m, wr, c2, NULL);
         }
     }
 }

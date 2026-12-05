@@ -20,8 +20,9 @@
  * texel within RD_ZHIDE_RADIUS, and each list 4-6 VU mesh draw on SCENE
  * under GEQUAL or GREATER (no DATE, no PRIM.AA1) tested fragment by
  * fragment against it with the culler's margin (4096 + Z / 2^17,
- * rd_vis_hiz.c).  A triangle is hidden when every fragment fails (an empty
- * one by the texel nearest its centre; one with a corner without a GS
+ * rd_vis_hiz.c).  A triangle is hidden when every fragment fails, and
+ * every texel centre within one texel of it (by its plane's Z: the GPU may
+ * place a sliver's fragments where the CPU has none); one with a corner without a GS
  * position only where nothing of it is left inside the frustum and the
  * guard planes), a draw when every triangle is.
  *   - the draws row (RD_ZHIDE_DRAWS): every hidden draw left out at
