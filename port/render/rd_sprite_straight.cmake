@@ -11,7 +11,9 @@
 # test/fixtures/lists/sprite_straight.txt with the entries on (ICO_RD_SPRITE_STRAIGHT=1) against off
 # (=0) at the Pixel 4 XL's setting, without the local read, with the softening in the reduction,
 # Enhanced 2x and without dual-source blending, byte for byte (the present too), the path ran;
-# rd_sprite_straight_sabotage: refused, none turned, the same bytes.  No device: SKIP.
+# rd_sprite_straight_sabotage: refused, none turned, the same bytes.  rd_sprite_straight_ab holds
+# the three Pixel 4 XL settings, rd_sprite_straight_ab_nd the no-dual and Enhanced 2x ones (one
+# script, -DSETTINGS).  No device: SKIP.
 # rd_sstr_own_run_ab (test/rd_sstr_own_run_ab.cmake): the fixtures of
 # test/fixtures/lists/reduce_hw.txt at the Pixel 4 XL's setting, the reduction's sprite (its run
 # flushed by its own command) by its straight-line entry through its own run
@@ -40,11 +42,17 @@ endif()
 
 include(rd_fixture.cmake)
 if(ICO_RUN_TESTS AND TARGET rd_replay_tool)
-    foreach(_sst ab sabotage)
+    # rd_sprite_straight_ab and rd_sprite_straight_ab_nd: two shards over one script (the merge
+    # check's two minutes a test), the Pixel 4 XL's three settings and the no-dual and desktop ones
+    foreach(_sst ab ab_nd sabotage)
         file(MAKE_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/sprite_straight_${_sst}")
         set(_sst_sab "")
         if(_sst STREQUAL "sabotage")
             set(_sst_sab -DSABOTAGE=1)
+        elseif(_sst STREQUAL "ab")
+            set(_sst_sab "-DSETTINGS=p4xl p4xlnd p4xlfold")
+        else()
+            set(_sst_sab "-DSETTINGS=nodual desk2x")
         endif()
         add_test(NAME rd_sprite_straight_${_sst}
                  COMMAND "${CMAKE_COMMAND}" -DTOOL=$<TARGET_FILE:rd_replay_tool>
