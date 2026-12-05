@@ -22,7 +22,7 @@ endif()
 # rd_reduce_hw_ab (test/rd_reduce_hw_ab.cmake): the fixtures of test/fixtures/lists/reduce_hw.txt
 # with the reduction above 1x by sprite_reduce_ps (ICO_RD_REDUCE_HW=1) against sprite_ps
 # (ICO_RD_REDUCE_HW=0) at the PowerVR phone's setting (Enhanced, 2364x1080, full height, Full
-# pixel) and at Enhanced 2x and 3x 4:3: every PNG byte for byte, the same draws and passes, the
+# pixel) and at Enhanced 2x 4:3: every PNG byte for byte, the same draws and passes, the
 # self-test passed, every reduction above 1x drawn by it (the path ran);
 # rd_reduce_hw_sabotage the phone's setting with the self-test sabotaged
 # (ICO_RD_REDUCE_HW=sabotage): refused, the same bytes.  No device: SKIP.

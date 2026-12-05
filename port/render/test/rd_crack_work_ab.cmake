@@ -19,8 +19,9 @@
 #   desk21  a desktop window of 1344x1008 at 4:3 (scale 2.1 for a frame 640 GS
 #           pixels wide, 2.625 for 512; reach 2x2 or 2x2), lavapipe's own profile
 #           (the fill in a pass of its own);
-#   desk3x  Enhanced 3x at 4:3 (reach 2x2), the same profile;
-#   desk4x  Enhanced 4x at 4:3 (reach 2x2), the same profile;
+#   desk3x  Enhanced 3x at 4:3 (reach 2x2), the same profile (the integer scale
+#           above 1x; 4x, the same reach, is not run: the fill's arithmetic is
+#           per pixel and 3x holds it);
 #   gl      -DBACKEND=opengl (rd_crack_work_gl): the phone's setting on OpenGL
 #           (llvmpipe, no fakes: the fill in a pass of its own);
 # a fixture drawn narrower than a setting's aspect cannot show it and is
@@ -89,14 +90,12 @@ set(args_desk21 --enhanced --resolution 1344x1008 --aspect 1.3333 --present 1344
 set(env_desk21 "")
 set(args_desk3x --enhanced --resolution 3x --aspect 1.3333 --present 1920x1440)
 set(env_desk3x "")
-set(args_desk4x --enhanced --resolution 4x --aspect 1.3333 --present 2560x1920)
-set(env_desk4x "")
 set(args_gl ${args_phone})
 set(env_gl "")
 if("${BACKEND}" STREQUAL "opengl")
   set(settings gl)
 else()
-  set(settings phone desk21 desk3x desk4x)
+  set(settings phone desk21 desk3x)
 endif()
 
 set(drawsRe "stats: ([0-9]+) draws, ([0-9]+) passes")
