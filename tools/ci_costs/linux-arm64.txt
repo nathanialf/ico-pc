@@ -1003,11 +1003,6 @@ rd_shadow 53.38
 rd_shadow_box 0.00
 rd_shadow_box_ab 362.84  # estimate: 138.82 x 2.61, the growth of this suite's rd_replay_tool tests measured in CI run 46977865974 (2026-12-02, baf676dc3) (not reached there)
 rd_shadow_box_ab_gl 29.33  # estimate: 11.22 x 2.61, the growth of this suite's rd_replay_tool tests measured in CI run 46977865974 (2026-12-02, baf676dc3) (not reached there)
-rd_shadow_cells 0.42  # SHADOWMASK: 0.42 s locally (20000 grids' edges, 1200 random levels' cells by the mask and the exact rule)
-rd_shadow_cells_ab 109.24  # SHADOWMASK: 109.24 s locally on lavapipe at load 10-11 (one fixture, lists/shadow_cells.txt, 1600x1440, --game-selftests, --repeat 2, two arms)
-rd_shadow_cells_ab_sabotage 62.77  # SHADOWMASK: 53.60 to 62.77 s locally on lavapipe (run B alone)
-rd_shadow_cells_sabotage 1.22  # SHADOWMASK: 1.22 s locally on lavapipe
-rd_shadow_cells_selftest 1.37  # SHADOWMASK: 1.37 s locally on lavapipe (the renderer started, the self-test of four replays with its mask passes)
 rd_shadow_clip_ab 140.97  # estimate: 83.29 x 1.69, the growth of this suite's rd_replay_tool tests measured in CI run 46977865974 (2026-12-02, baf676dc3) (not reached there)
 rd_shadow_clip_sabotage 70.49  # estimate: 41.65 x 1.69, the growth of this suite's rd_replay_tool tests measured in CI run 46977865974 (2026-12-02, baf676dc3) (not reached there)
 rd_shadow_count_check 9.77  # estimate: 5.77 x 1.69, the growth of this suite's rd_replay_tool tests measured in CI run 46977865974 (2026-12-02, baf676dc3) (not reached there)

@@ -381,7 +381,7 @@ motion blur's and the softening's parts left out, DATE's set-ups left out) is fl
 (`bench_plan.h` `ICO_BENCH_FLAG_*`) where its passes rose (`passes_up`), its loaded megabytes rose
 by more than 0.25 MB (`loaded_up`), or its picture came out slower outside the noise (`slower`);
 any row whose alternations' range spans 0 is `inside_noise`. A row that replaces draws by a body
-of its own (`RdBenchVariant.replaces`: the reduction rows, the shadow cells' rows) counts the draws it replaced in each
+of its own (`RdBenchVariant.replaces`: the reduction rows among them) counts the draws it replaced in each
 timed replay (`RdPerfRecord.rowReplaced`); its line adds `| replaced 9 draws by its own body in 6
 of 6 timed replays`, and it is flagged `replaced_none` where no timed replay replaced a draw (the
 row did not apply: its time is the baseline's) or `replaced_part` where some did not. A flagged
@@ -722,25 +722,6 @@ bodies: Load and g in float, the identity's plain copy)` (on by default; off: `t
 draw by its float bodies: ... (not today's entry)`) prices it, exact, offered where the
 reduction is drawn and its self-test passed; its draws count in the CSV's replaced column (the
 off row counts the draws the float bodies would have taken).
-
-## The shadow composites over a mask of cells
-
-Two rows in the shadows family price the shadow composites drawn over cells by a mask of each level
-(port/render/rd_shadow_cells.c, [RENDER_PERF_3.md](RENDER_PERF_3.md#the-shadow-composites-over-a-mask-of-cells)),
-offered where the frame has a composite and the cells' vertex shader and the mask's entry are made:
-
-| Row | The composites |
-|---|---|
-| the shadow composites over cells by a mask (...): on | a mask pass a level, then over their cells at 32x16 a rectangle, past the start-up self-test's verdict |
-| the shadow composites over cells by a mask (...): off | drawn whole, as before, no mask pass |
-
-Each row is priced (the picture may differ: a live cell's UV is interpolated from its corners,
-within the self-test's measured levels). Each row forces its form whatever the start-up self-test
-decided (a row is a measurement; its picture check is the safety) and counts in each timed replay
-(`RdPerfRecord.rowReplaced`) every composite of the cells' form it drew its way: the on row each
-composite drawn over its cells, the off row each one drawn whole. A row flagged
-`replaced_none` met no composite of the form; the log's "shadow cells: a composite drawn as
-before: <reason>" line says why. A composite the snap tiles take is never turned.
 
 ## The glow's clean-up left out
 
