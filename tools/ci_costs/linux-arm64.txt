@@ -422,8 +422,8 @@ rd_check_diag 0.01
 rd_cmd_skip 0.01
 rd_cmd_skip_ab 957.96  # estimate: 566.00 x 1.69, the growth of this suite's rd_replay_tool tests measured in CI run 46977865974 (2026-12-02, baf676dc3) (not reached there)
 rd_comp_spec 0.01
-rd_comp_spec_ab 2242.81
-rd_comp_spec_sabotage 89.34  # scaled by the local lavapipe run's 153.58 s against 827.85 s (FASTCHECK: fewer rows, fixtures or settings); before: 481.55
+rd_comp_spec_ab 142.97  # scaled by the local lavapipe run's 93.06 s against 1459.88 s (FASTCHECK2: fewer runs, fixtures or settings, the start-up checks named); before: 2242.81
+rd_comp_spec_sabotage 19.69  # scaled by the local lavapipe run's 33.84 s against 153.58 s (FASTCHECK2: fewer runs, fixtures or settings, the start-up checks named); before: 89.34
 rd_comp_spec_selftest 19.16
 rd_comp_spec_selftest_date_sabotage 20.84
 rd_comp_spec_selftest_mali 30.92
@@ -490,7 +490,7 @@ rd_crack_tiler 12.44
 rd_crack_tiler_fold 12.28
 rd_crack_tiler_fold_mali 12.40
 rd_crack_tiler_on 13.55
-rd_crack_work_ab 1615.88
+rd_crack_work_ab 134.11  # scaled by the local lavapipe run's 145.13 s against 1748.63 s (FASTCHECK2: fewer runs, fixtures or settings, the start-up checks named); before: 1615.88
 rd_crack_work_gl 254.32  # estimate: 97.30 x 2.61, the growth of this suite's rd_replay_tool tests measured in CI run 46977865974 (2026-12-02, baf676dc3) (not reached there)
 rd_crt 55.51
 rd_crt_attachment 38.03
@@ -511,10 +511,10 @@ rd_date_area_ab_sabotage 52.09  # scaled by the local lavapipe run's 59.09 s aga
 rd_date_area_sabotage 23.59  # estimate: CUTS4, never run: rd_shadow_rects_sabotage's
 rd_date_area_selftest 23.59  # estimate: CUTS4, never run: rd_shadow_rects_sabotage's (the renderer started, one small self-test)
 rd_date_cut 5.85
-rd_date_cut_ab 1364.57  # estimate: 522.07 x 2.61, the growth of this suite's rd_replay_tool tests measured in CI run 46977865974 (2026-12-02, baf676dc3) (not reached there)
+rd_date_cut_ab 120.96  # scaled by the local lavapipe run's 103.88 s against 1171.93 s (FASTCHECK2: fewer runs, fixtures or settings, the start-up checks named); before: 1364.57
 rd_date_cut_ab_gl 77.32  # estimate: 29.58 x 2.61, the growth of this suite's rd_replay_tool tests measured in CI run 46977865974 (2026-12-02, baf676dc3) (not reached there)
 rd_date_one 1.45
-rd_date_one_ab 1433.34  # estimate: 548.38 x 2.61, the growth of this suite's rd_replay_tool tests measured in CI run 46977865974 (2026-12-02, baf676dc3) (not reached there)
+rd_date_one_ab 59.44  # scaled by the local lavapipe run's 82.65 s against 1993.15 s (FASTCHECK2: fewer runs, fixtures or settings, the start-up checks named); before: 1433.34
 rd_date_one_ab_gl 92.55  # estimate: 35.41 x 2.61, the growth of this suite's rd_replay_tool tests measured in CI run 46977865974 (2026-12-02, baf676dc3) (not reached there)
 rd_date_selftest 19.31
 rd_date_selftest_sabotage 21.30
@@ -563,7 +563,7 @@ rd_fastps 0.00
 rd_fastps_ab 93.95  # estimate: 55.51 x 1.69, the growth of this suite's rd_replay_tool tests measured in CI run 46977865974 (2026-12-02, baf676dc3) (not reached there)
 rd_fastps_ab_gl 78.87  # estimate: 46.60 x 1.69, the growth of this suite's rd_replay_tool tests measured in CI run 46977865974 (2026-12-02, baf676dc3) (not reached there)
 rd_fastps_ab_nd 140.94  # estimate: 83.27 x 1.69, the growth of this suite's rd_replay_tool tests measured in CI run 46977865974 (2026-12-02, baf676dc3) (not reached there)
-rd_fill11_ab 914.66  # estimate: 349.94 x 2.61, the growth of this suite's rd_replay_tool tests measured in CI run 46977865974 (2026-12-02, baf676dc3) (not reached there)
+rd_fill11_ab 80.51  # scaled by the local lavapipe run's 67.08 s against 762.05 s (FASTCHECK2: fewer runs, fixtures or settings, the start-up checks named); before: 914.66
 rd_fill11_gl 158.05  # estimate: 60.47 x 2.61, the growth of this suite's rd_replay_tool tests measured in CI run 46977865974 (2026-12-02, baf676dc3) (not reached there)
 rd_filter 0.01
 rd_fixture_format 0.02
@@ -586,8 +586,8 @@ rd_fog_depth_copy_dump 20.20  # estimate: 7.73 x 2.61, the growth of this suite'
 rd_fog_depth_copy_dump_d24s8 21.35  # estimate: 8.17 x 2.61, the growth of this suite's rd_replay_tool tests measured in CI run 46977865974 (2026-12-02, baf676dc3) (not reached there)
 rd_fog_depth_copy_gl 4.13
 rd_fog_early 0.00
-rd_fog_early_ab 1318.49
-rd_fog_early_sabotage 194.64  # scaled by the local lavapipe run's 126.31 s against 610.75 s (FASTCHECK: fewer rows, fixtures or settings); before: 941.15
+rd_fog_early_ab 111.86  # scaled by the local lavapipe run's 78.37 s against 923.73 s (FASTCHECK2: fewer runs, fixtures or settings, the start-up checks named); before: 1318.49
+rd_fog_early_sabotage 114.83  # scaled by the local lavapipe run's 74.52 s against 126.31 s (FASTCHECK2: fewer runs, fixtures or settings, the start-up checks named); before: 194.64
 rd_fog_fixed 3.83
 rd_fog_fixed_gl 5.25
 rd_fog_gl 5.72
@@ -677,15 +677,15 @@ rd_glow_cleanup_ab 49.90  # estimate: SHEET40, the local lavapipe time (one fixt
 rd_glow_light_ab 3523.85
 rd_glow_offset 0.00
 rd_glow_straight 0.00
-rd_glow_straight_ab 1327.62
-rd_glow_straight_sabotage 625.28  # estimate: 369.44 x 1.69, the growth of this suite's rd_replay_tool tests measured in CI run 46977865974 (2026-12-02, baf676dc3) (not reached there)
+rd_glow_straight_ab 134.05  # estimate: the local lavapipe run's 101.51 s times this table's ratio on rd_reduce_hw_ab (FASTCHECK2); before: 1327.62
+rd_glow_straight_sabotage 80.26  # estimate: the local lavapipe run's 60.78 s times this table's ratio on rd_reduce_hw_ab (FASTCHECK2); before: 625.28
 rd_gsbase 6.87
 rd_gsbase_gl 11.74
 rd_gsbase_mali 3.26
 rd_hash 0.00
 rd_health 0.00
 rd_hold 0.00
-rd_hold_ab 568.85  # estimate: 336.10 x 1.69, the growth of this suite's rd_replay_tool tests measured in CI run 46977865974 (2026-12-02, baf676dc3) (not reached there)
+rd_hold_ab 194.71  # estimate: the local lavapipe run's 147.44 s times this table's ratio on rd_reduce_hw_ab (FASTCHECK2); before: 568.85
 rd_icon_hold 1.49
 rd_icon_hold_gl 1.13
 rd_icon_pass 0.01
@@ -705,8 +705,8 @@ rd_interp_vk11s 8.47
 rd_jitter 0.70
 rd_jitter_gl 2.37
 rd_lamps 0.01
-rd_lamps_ab 2025.98
-rd_lamps_fillpaste_ab 795.29  # estimate: 304.27 x 2.61, the growth of this suite's rd_replay_tool tests measured in CI run 46977865974 (2026-12-02, baf676dc3) (not reached there)
+rd_lamps_ab 182.21  # estimate: the local lavapipe run's 137.98 s times this table's ratio on rd_reduce_hw_ab (FASTCHECK2); before: 2025.98
+rd_lamps_fillpaste_ab 89.14  # estimate: the local lavapipe run's 67.50 s times this table's ratio on rd_reduce_hw_ab (FASTCHECK2); before: 795.29
 rd_lamps_gl 232.36  # estimate: 88.90 x 2.61, the growth of this suite's rd_replay_tool tests measured in CI run 46977865974 (2026-12-02, baf676dc3) (not reached there)
 rd_lamps_lowres_ab 2616.50  # estimate: 1545.93 x 1.69, the growth of this suite's rd_replay_tool tests measured in CI run 46977865974 (2026-12-02, baf676dc3) (not reached there)
 rd_late_pass 0.01
@@ -751,8 +751,8 @@ rd_mblur_spec 0.01
 rd_mblur_spec_ab 504.71  # estimate: 298.20 x 1.69, the growth of this suite's rd_replay_tool tests measured in CI run 46977865974 (2026-12-02, baf676dc3) (not reached there)
 rd_mblur_spec_sabotage 140.68  # estimate: 83.12 x 1.69, the growth of this suite's rd_replay_tool tests measured in CI run 46977865974 (2026-12-02, baf676dc3) (not reached there)
 rd_menu_lean 0.00
-rd_menu_lean_ab 139.04  # estimate: 82.15 x 1.69, the growth of this suite's rd_replay_tool tests measured in CI run 46977865974 (2026-12-02, baf676dc3) (not reached there)
-rd_menu_lean_sabotage 139.04  # estimate: 82.15 x 1.69, the growth of this suite's rd_replay_tool tests measured in CI run 46977865974 (2026-12-02, baf676dc3) (not reached there)
+rd_menu_lean_ab 50.04  # scaled by the local lavapipe run's 65.64 s against 182.40 s (FASTCHECK2: fewer runs, fixtures or settings, the start-up checks named); before: 139.04
+rd_menu_lean_sabotage 10.52  # scaled by the local lavapipe run's 13.39 s against 177.00 s (FASTCHECK2: fewer runs, fixtures or settings, the start-up checks named); before: 139.04
 rd_mesh.1of4 0.79
 rd_mesh.1of4_gl 2.46
 rd_mesh.2of4 1.33
@@ -803,14 +803,14 @@ rd_msaa_vk10 3.89
 rd_msaa_vk11 5.28
 rd_msaa_vk11s 2.65
 rd_native 95.06
-rd_native_ab 412.90  # estimate: 243.96 x 1.69, the growth of this suite's rd_replay_tool tests measured in CI run 46977865974 (2026-12-02, baf676dc3) (not reached there)
+rd_native_ab 19.17  # scaled by the local lavapipe run's 118.55 s against 2552.78 s (FASTCHECK2: fewer runs, fixtures or settings, the start-up checks named); before: 412.90
 rd_native_gl 237.78
 rd_native_live_ab 50.13  # scaled by the local lavapipe run's 174.44 s against 1286.29 s (FASTCHECK: fewer rows, fixtures or settings); before: 369.64
 rd_native_modes 360.13  # estimate: 212.78 x 1.69, the growth of this suite's rd_replay_tool tests measured in CI run 46977865974 (2026-12-02, baf676dc3) (not reached there)
 rd_native_proof 0.02
 rd_native_round 0.90  # estimate: 0.9 s standalone on the build host (FIXROUND: the bounds' brute force with the inputs the gate's levels apart, 25 input pairs a texel pair, -O2)
 rd_native_round_selftest 74.36  # estimate: 61.97 x 6 / 5 (FIXROUND: six runs, the rounding not measured added; BLENDROUND's estimate, never run)
-rd_native_selftest 161.36  # estimate: 95.34 x 1.69, the growth of this suite's rd_replay_tool tests measured in CI run 46977865974 (2026-12-02, baf676dc3) (not reached there)
+rd_native_selftest 10.42  # scaled by the local lavapipe run's 71.69 s against 1110.65 s (FASTCHECK2: fewer runs, fixtures or settings, the start-up checks named); before: 161.36
 rd_native_share_ab 206.45  # estimate: 121.98 x 1.69, the growth of this suite's rd_replay_tool tests measured in CI run 46977865974 (2026-12-02, baf676dc3) (not reached there)
 rd_native_vtxpos_ab 154.83  # estimate: 91.48 x 1.69, the growth of this suite's rd_replay_tool tests measured in CI run 46977865974 (2026-12-02, baf676dc3) (not reached there)
 rd_native_vtxpos_sabotage 12.90  # estimate: 7.62 x 1.69, the growth of this suite's rd_replay_tool tests measured in CI run 46977865974 (2026-12-02, baf676dc3) (not reached there)
@@ -847,7 +847,7 @@ rd_onepass_screen_sabotage 245.99  # estimate: 145.34 x 1.69, the growth of this
 rd_overlap 0.01
 rd_pace_gpu 0.02
 rd_pace_screen 0.29
-rd_pass_area_ab 826.92  # estimate: 316.37 x 2.61, the growth of this suite's rd_replay_tool tests measured in CI run 46977865974 (2026-12-02, baf676dc3) (not reached there)
+rd_pass_area_ab 34.88  # scaled by the local lavapipe run's 38.14 s against 904.29 s (FASTCHECK2: fewer runs, fixtures or settings, the start-up checks named); before: 826.92
 rd_pass_area_frame 0.01
 rd_pass_cut 1.57
 rd_pass_cut_ab 3881.74  # estimate: 115 of 124 tool runs done at the 3600 s timeout in CI run 46977865974 (2026-12-02, baf676dc3)
@@ -925,7 +925,7 @@ rd_present_minlimits 142.53
 rd_present_nodual 153.38
 rd_present_nodual_gl 302.56
 rd_present_scene 0.14
-rd_present_scene_ab 1135.29
+rd_present_scene_ab 57.68  # scaled by the local lavapipe run's 108.07 s against 2127.07 s (FASTCHECK2: fewer runs, fixtures or settings, the start-up checks named); before: 1135.29
 rd_present_fold_ab 85.49  # TESTFIX2: 85.49 s locally on lavapipe (6 tool runs: fx-shadow-wide at 2364x1080 and 1920x1080, fx-maingate at 2560x1080, off and on, --repeat 3)
 rd_present_fold_sabotage 54.94  # TESTFIX2: 54.94 s locally on lavapipe (4 tool runs: fx-shadow-wide at 2364x1080, fx-maingate at 2560x1080, off and sabotage, --repeat 3)
 rd_crack_end_ab 1188.09  # estimate: rd_present_scene_ab's 1135.29 x 45/43 (its 30 tool runs of 3 replays counted as 45, against that test's 43, not timed)
@@ -955,8 +955,8 @@ rd_reduce_float_sabotage 0.20  # estimate: measured 0.15 s locally (its one exha
 rd_reduce_float_ab 87.70  # estimate: rd_sstr_own_run_ab x 0.17 (measured here on lavapipe 80.6 s against its 464.8 s: 6 replays of the presented picture against 14 with pass dumps)
 rd_reduce_float_ab_sabotage 108.33  # estimate: rd_sstr_own_run_ab x 0.21 (measured here on lavapipe 98.7 s against its 464.8 s)
 rd_reduce_hw 0.01
-rd_reduce_hw_ab 1460.98  # scaled by the local lavapipe run's 1106.30 s against 1412.47 s (FASTCHECK: fewer rows, fixtures or settings); before: 1865.31
-rd_reduce_hw_sabotage 74.25  # scaled by the local lavapipe run's 53.87 s against 340.24 s (FASTCHECK: fewer rows, fixtures or settings); before: 468.96
+rd_reduce_hw_ab 108.05  # scaled by the local lavapipe run's 81.82 s against 1106.30 s (FASTCHECK2: fewer runs, fixtures or settings, the start-up checks named); before: 1460.98
+rd_reduce_hw_sabotage 24.51  # scaled by the local lavapipe run's 17.78 s against 53.87 s (FASTCHECK2: fewer runs, fixtures or settings, the start-up checks named); before: 74.25
 rd_reduce_spec 0.01
 rd_reduce_spec_ab 336.47  # estimate: 198.80 x 1.69, the growth of this suite's rd_replay_tool tests measured in CI run 46977865974 (2026-12-02, baf676dc3) (not reached there)
 rd_reduce_spec_sabotage 234.48  # estimate: 138.54 x 1.69, the growth of this suite's rd_replay_tool tests measured in CI run 46977865974 (2026-12-02, baf676dc3) (not reached there)
@@ -1023,8 +1023,8 @@ rd_shadow_merge_ab 412.82  # estimate: 157.94 x 2.61, the growth of this suite's
 rd_shadow_nodual 90.52
 rd_shadow_nodual_gl 61.59
 rd_shadow_rects 15.47
-rd_shadow_rects_ab 217.25  # estimate: 128.36 x 1.69, the growth of this suite's rd_replay_tool tests measured in CI run 46977865974 (2026-12-02, baf676dc3) (not reached there)
-rd_shadow_rects_ab_sabotage 217.25  # estimate: 128.36 x 1.69, the growth of this suite's rd_replay_tool tests measured in CI run 46977865974 (2026-12-02, baf676dc3) (not reached there)
+rd_shadow_rects_ab 29.24  # scaled by the local lavapipe run's 40.51 s against 301.00 s (FASTCHECK2: fewer runs, fixtures or settings, the start-up checks named); before: 217.25
+rd_shadow_rects_ab_sabotage 13.76  # scaled by the local lavapipe run's 19.90 s against 314.30 s (FASTCHECK2: fewer runs, fixtures or settings, the start-up checks named); before: 217.25
 rd_shadow_rects_sabotage 23.59
 rd_shadow_rects_selftest 22.70
 rd_shadow_rects_selftest_stencil 22.43
@@ -1069,12 +1069,12 @@ rd_soft_hw 0.01
 rd_soft_hw_ab 588.82  # estimate: 347.90 x 1.69, the growth of this suite's rd_replay_tool tests measured in CI run 46977865974 (2026-12-02, baf676dc3) (not reached there)
 rd_soft_hw_sabotage 468.96  # estimate: 277.08 x 1.69, the growth of this suite's rd_replay_tool tests measured in CI run 46977865974 (2026-12-02, baf676dc3) (not reached there)
 rd_sprite_straight 0.01
-rd_sprite_straight_ab 1755.63
-rd_sprite_straight_sabotage 625.28  # estimate: 369.44 x 1.69, the growth of this suite's rd_replay_tool tests measured in CI run 46977865974 (2026-12-02, baf676dc3) (not reached there)
+rd_sprite_straight_ab 292.83  # estimate: the local lavapipe run's 221.74 s times this table's ratio on rd_reduce_hw_ab (FASTCHECK2); before: 1755.63
+rd_sprite_straight_sabotage 88.85  # estimate: the local lavapipe run's 67.28 s times this table's ratio on rd_reduce_hw_ab (FASTCHECK2); before: 625.28
 rd_ssaa_shadow 16.43
 rd_ssaa_shadow_4096 9.94
-rd_sstr_own_run_ab 515.86  # estimate: rd_reduce_hw_sabotage x 1.1 (the same 7 fixtures, 14 replays at 3040x1440 against 14 at 2364x1080; not run here)
-rd_sstr_own_run_sabotage 515.86  # estimate: rd_reduce_hw_sabotage x 1.1 (the same 7 fixtures, 14 replays at 3040x1440 against 14 at 2364x1080; not run here)
+rd_sstr_own_run_ab 109.82  # estimate: the local lavapipe run's 83.16 s times this table's ratio on rd_reduce_hw_ab (FASTCHECK2); before: 515.86
+rd_sstr_own_run_sabotage 28.87  # estimate: the local lavapipe run's 21.86 s times this table's ratio on rd_reduce_hw_ab (FASTCHECK2); before: 515.86
 rd_start_checks 0.01
 rd_start_checks_order 154.02  # estimate: 91.00 x 1.69, the growth of this suite's rd_replay_tool tests measured in CI run 46977865974 (2026-12-02, baf676dc3) (not reached there)
 rd_state 0.06
@@ -1098,8 +1098,8 @@ rd_subpass_probe_selftest 37.88
 rd_tail_depth 0.01
 rd_l11_pass 24.04  # estimate: rd_store_plan's shape (rd_init, a self-test, 12 replays), not run here
 rd_l11_pass_sabotage 24.04  # estimate: as rd_l11_pass
-rd_tail_depth_ab 529.94  # estimate: 313.11 x 1.69, the growth of this suite's rd_replay_tool tests measured in CI run 46977865974 (2026-12-02, baf676dc3) (not reached there)
-rd_tail_depth_sabotage 468.96  # estimate: 277.08 x 1.69, the growth of this suite's rd_replay_tool tests measured in CI run 46977865974 (2026-12-02, baf676dc3) (not reached there)
+rd_tail_depth_ab 141.59  # estimate: the local lavapipe run's 107.22 s times this table's ratio on rd_reduce_hw_ab (FASTCHECK2); before: 529.94
+rd_tail_depth_sabotage 66.68  # estimate: the local lavapipe run's 50.49 s times this table's ratio on rd_reduce_hw_ab (FASTCHECK2); before: 468.96
 rd_tex 110.65
 rd_tex_gl 3.24
 rd_tex_mali 111.66
@@ -1329,8 +1329,8 @@ rd_sheet_add 0.10  # estimate: CPU tables, every Cs and FIX (65536 pairs), small
 rd_sheet_add_selftest 51.1  # local lavapipe time (REV2), one fixture, two arms
 rd_sheet_add_sabotage 50.2  # local lavapipe time (REV2), one fixture, two arms
 rd_zero_cut_ab 494.07
-rd_zero_cut_sabotage 757.42
-rd_zero_cut_selftest 802.80
+rd_zero_cut_sabotage 97.34  # estimate: the local lavapipe run's 73.71 s times this table's ratio on rd_reduce_hw_ab (FASTCHECK2); before: 757.42
+rd_zero_cut_selftest 89.60  # estimate: the local lavapipe run's 67.85 s times this table's ratio on rd_reduce_hw_ab (FASTCHECK2); before: 802.80
 rd_zfirst 0.01
 rd_zfirst_ab 231.03  # estimate: 136.50 x 1.69, the growth of this suite's rd_replay_tool tests measured in CI run 46977865974 (2026-12-02, baf676dc3) (not reached there)
 rd_zfirst_sabotage 231.03  # estimate: 136.50 x 1.69, the growth of this suite's rd_replay_tool tests measured in CI run 46977865974 (2026-12-02, baf676dc3) (not reached there)

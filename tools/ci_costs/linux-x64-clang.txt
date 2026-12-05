@@ -415,8 +415,8 @@ rd_check_diag 0.00
 rd_cmd_skip 0.01
 rd_cmd_skip_ab 367.00  # estimate: rd_vumerge_mali x 26 (about 209 replays, every fixture on and off and the Mali list's three runs of two pictures, to its 8; not run here)
 rd_comp_spec 0.00
-rd_comp_spec_ab 950.24  # estimate: the v0.11.16 line x 2.0 (the p4xl and p4xlnd settings at 3040x1440 and the join fixture added, L3LEAN)
-rd_comp_spec_sabotage 47.79  # scaled by the local lavapipe run's 153.58 s against 827.85 s (FASTCHECK: fewer rows, fixtures or settings); before: 257.61
+rd_comp_spec_ab 60.57  # scaled by the local lavapipe run's 93.06 s against 1459.88 s (FASTCHECK2: fewer runs, fixtures or settings, the start-up checks named); before: 950.24
+rd_comp_spec_sabotage 10.53  # scaled by the local lavapipe run's 33.84 s against 153.58 s (FASTCHECK2: fewer runs, fixtures or settings, the start-up checks named); before: 47.79
 rd_comp_spec_selftest 21.34
 rd_comp_spec_selftest_date_sabotage 17.76
 rd_comp_spec_selftest_mali 71.19
@@ -483,7 +483,7 @@ rd_crack_tiler 13.23
 rd_crack_tiler_fold 12.69
 rd_crack_tiler_fold_mali 11.20
 rd_crack_tiler_on 11.00
-rd_crack_work_ab 1000.21  # estimate: 619.0 s local (merge-wt_GLOWHOLD-20261116T005054Z.lvp.log) x 1.62
+rd_crack_work_ab 83.01  # scaled by the local lavapipe run's 145.13 s against 1748.63 s (FASTCHECK2: fewer runs, fixtures or settings, the start-up checks named); before: 1000.21
 rd_crack_work_gl 89.78  # estimate: 55.6 s local (merge-wt_FIX-P5a-20261115T213934Z.lvp.log) x 1.62
 rd_crt 41.22
 rd_crt_attachment 71.88
@@ -504,10 +504,10 @@ rd_date_area_ab_sabotage 49.54  # scaled by the local lavapipe run's 59.09 s aga
 rd_date_area_sabotage 24.91  # estimate: CUTS4, never run: rd_shadow_rects_sabotage's
 rd_date_area_selftest 24.91  # estimate: CUTS4, never run: rd_shadow_rects_sabotage's (the renderer started, one small self-test)
 rd_date_cut 3.67
-rd_date_cut_ab 648.45  # estimate: 401.3 s local (merge-wt_FIX-P4a-20261115T182242Z.lvp.log) x 1.62
+rd_date_cut_ab 57.48  # scaled by the local lavapipe run's 103.88 s against 1171.93 s (FASTCHECK2: fewer runs, fixtures or settings, the start-up checks named); before: 648.45
 rd_date_cut_ab_gl 47.06  # estimate: 29.1 s local (merge-wt_FIX-P2c-20261115T073759Z.lvp.log) x 1.62
 rd_date_one 0.46
-rd_date_one_ab 1197.33  # estimate: 741.0 s local (merge-wt_REVIEWFIX7-20261116T033201Z.lvp.log) x 1.62
+rd_date_one_ab 49.65  # scaled by the local lavapipe run's 82.65 s against 1993.15 s (FASTCHECK2: fewer runs, fixtures or settings, the start-up checks named); before: 1197.33
 rd_date_one_ab_gl 45.97  # estimate: 28.4 s local (merge-wt_FIX-P2a-20261115T053727Z.lvp.log) x 1.62
 rd_date_selftest 20.34
 rd_date_selftest_sabotage 21.88
@@ -556,7 +556,7 @@ rd_fastps 0.00
 rd_fastps_ab 88.92  # estimate: rd_nodiscard_ab x 1.3 (three fixtures under four profiles; not run here)
 rd_fastps_ab_gl 65.46  # estimate: rd_nodiscard_ab_gl (three fixtures; not run here)
 rd_fastps_ab_nd 133.38  # estimate: rd_fastps_ab x 1.5 (--repeat 3; not run here)
-rd_fill11_ab 393.74  # estimate: 243.7 s local (merge-wt_FIX-P5a-20261115T213934Z.lvp.log) x 1.62
+rd_fill11_ab 34.66  # scaled by the local lavapipe run's 67.08 s against 762.05 s (FASTCHECK2: fewer runs, fixtures or settings, the start-up checks named); before: 393.74
 rd_fill11_gl 76.81  # estimate: 47.5 s local (merge-wt_FIX-P5a-20261115T213934Z.lvp.log) x 1.62
 rd_filter 0.01
 rd_fixture_format 0.01
@@ -579,8 +579,8 @@ rd_fog_depth_copy_dump 13.72  # estimate: 8.5 s local (merge-wt_FIX-P5c-20261115
 rd_fog_depth_copy_dump_d24s8 8.60  # estimate: 5.3 s local (merge-wt_FIX-P5c-20261115T235450Z.lvp.log) x 1.62
 rd_fog_depth_copy_gl 5.43
 rd_fog_early 0.00
-rd_fog_early_ab 743.63  # estimate: rd_soft_hw_ab x 5/3 (5 fixtures, one at 48:9, at 4 settings up to 3040x1440 against 3; not run here)
-rd_fog_early_sabotage 139.92  # scaled by the local lavapipe run's 126.31 s against 610.75 s (FASTCHECK: fewer rows, fixtures or settings); before: 676.57
+rd_fog_early_ab 63.09  # scaled by the local lavapipe run's 78.37 s against 923.73 s (FASTCHECK2: fewer runs, fixtures or settings, the start-up checks named); before: 743.63
+rd_fog_early_sabotage 82.55  # scaled by the local lavapipe run's 74.52 s against 126.31 s (FASTCHECK2: fewer runs, fixtures or settings, the start-up checks named); before: 139.92
 rd_fog_fixed 3.08
 rd_fog_fixed_gl 6.09
 rd_fog_gl 6.25
@@ -670,15 +670,15 @@ rd_glow_cleanup_ab 49.90  # estimate: SHEET40, the local lavapipe time (one fixt
 rd_glow_light_ab 1873.51  # estimate: 1159.4 s local (merge-wt_GLOWHOLD-20261116T005054Z.lvp.log) x 1.62
 rd_glow_offset 0.00
 rd_glow_straight 0.00
-rd_glow_straight_ab 594.90  # estimate: rd_fx_straight_ab x 0.8 (4 fixtures against 5, the same settings; not run here)
-rd_glow_straight_sabotage 541.26  # estimate: rd_fx_straight_sabotage x 0.8 (4 fixtures against 5; not run here)
+rd_glow_straight_ab 45.80  # estimate: the local lavapipe run's 101.51 s times this table's ratio on rd_reduce_hw_ab (FASTCHECK2); before: 594.90
+rd_glow_straight_sabotage 27.43  # estimate: the local lavapipe run's 60.78 s times this table's ratio on rd_reduce_hw_ab (FASTCHECK2); before: 541.26
 rd_gsbase 5.89
 rd_gsbase_gl 11.80
 rd_gsbase_mali 5.89
 rd_hash 0.00
 rd_health 0.00
 rd_hold 0.00
-rd_hold_ab 421.58  # estimate: 260.9 s local (merge-wt_FIX1-20261117T010612Z.lvp.log) x 1.62
+rd_hold_ab 66.53  # estimate: the local lavapipe run's 147.44 s times this table's ratio on rd_reduce_hw_ab (FASTCHECK2); before: 421.58
 rd_icon_hold 0.59
 rd_icon_hold_gl 2.01
 rd_icon_pass 0.00
@@ -698,8 +698,8 @@ rd_interp_vk11s 6.85
 rd_jitter 0.86
 rd_jitter_gl 2.30
 rd_lamps 0.00
-rd_lamps_ab 799.07  # estimate: 494.5 s local (merge-wt_FIX-P4a-20261115T182242Z.lvp.log) x 1.62
-rd_lamps_fillpaste_ab 553.28  # estimate: 342.4 s local (merge-wt_GLOWHOLD-20261116T005054Z.lvp.log) x 1.62
+rd_lamps_ab 62.26  # estimate: the local lavapipe run's 137.98 s times this table's ratio on rd_reduce_hw_ab (FASTCHECK2); before: 799.07
+rd_lamps_fillpaste_ab 30.46  # estimate: the local lavapipe run's 67.50 s times this table's ratio on rd_reduce_hw_ab (FASTCHECK2); before: 553.28
 rd_lamps_gl 98.94  # estimate: 61.2 s local (merge-wt_FIX-P4a-20261115T182242Z.lvp.log) x 1.62
 rd_lamps_lowres_ab 1939.13  # estimate: 1200.0 s local (assumed) x 1.62
 rd_late_pass 0.00
@@ -744,8 +744,8 @@ rd_mblur_spec 0.00
 rd_mblur_spec_ab 382.44  # estimate: rd_reduce_hw_ab x 0.6 (1 fixture at 4 settings up to 3040x1440 against 7 at 4; not run here)
 rd_mblur_spec_sabotage 121.78  # estimate: rd_reduce_hw_sabotage x 0.3 (1 fixture against 7; not run here)
 rd_menu_lean 0.00
-rd_menu_lean_ab 132.23  # estimate: rd_aura_rows_ab x 0.4 (3 fixtures at one setting against 4 at two; PAUSE5, never run)
-rd_menu_lean_sabotage 132.23  # estimate: rd_aura_rows_ab x 0.4 (PAUSE5, never run)
+rd_menu_lean_ab 47.59  # scaled by the local lavapipe run's 65.64 s against 182.40 s (FASTCHECK2: fewer runs, fixtures or settings, the start-up checks named); before: 132.23
+rd_menu_lean_sabotage 10.00  # scaled by the local lavapipe run's 13.39 s against 177.00 s (FASTCHECK2: fewer runs, fixtures or settings, the start-up checks named); before: 132.23
 rd_mesh.1of4 0.77
 rd_mesh.1of4_gl 1.90
 rd_mesh.2of4 0.92
@@ -796,14 +796,14 @@ rd_msaa_vk10 3.88
 rd_msaa_vk11 4.31
 rd_msaa_vk11s 7.91
 rd_native 86.73
-rd_native_ab 332.22  # estimate: eleven runs of ten fixtures (fx-mali-17008 under both blend modes), two runs each with --pass-dump and --present (a second replay), four --keys pairs (up to six gathering replays each) two twice pairs (ICO_RD_NATIVE_TWICE=1) and two splitexact pairs (ICO_RD_NATIVE_SPLIT_EXACT=1), and about ten more where a fixture has a wide pixel within the gate (its bisection; not run here)
+rd_native_ab 15.43  # scaled by the local lavapipe run's 118.55 s against 2552.78 s (FASTCHECK2: fewer runs, fixtures or settings, the start-up checks named); before: 332.22
 rd_native_gl 229.77
 rd_native_live_ab 52.73  # scaled by the local lavapipe run's 174.44 s against 1286.29 s (FASTCHECK: fewer rows, fixtures or settings); before: 388.80
 rd_native_modes 289.75  # estimate: twenty-nine comparisons (three of them under GS state as shader data), two runs each with --pass-dump and --present (an in-between picture or a tick before first: a second replay; not run here)
 rd_native_proof 0.03
 rd_native_round 0.90  # estimate: 0.9 s standalone on the build host (FIXROUND: the bounds' brute force with the inputs the gate's levels apart, 25 input pairs a texel pair, -O2)
 rd_native_round_selftest 44.00  # estimate: 36.67 x 6 / 5 (FIXROUND: six runs, the rounding not measured added; BLENDROUND's estimate, never run)
-rd_native_selftest 95.34  # estimate: thirteen runs of one fixture with the game's start-up self-tests (forced, forced without dual-source blending, held, the skin check on twice, the sabotage, the loss ladder, twice in both blend modes) or --keys (both blend modes; not run here); the two since VTXSHARE (share-off, share-sabotage) and its third native replay in each check: 73.34 x 13 / 11 x 1.1
+rd_native_selftest 6.15  # scaled by the local lavapipe run's 71.69 s against 1110.65 s (FASTCHECK2: fewer runs, fixtures or settings, the start-up checks named); before: 95.34
 rd_native_share_ab 166.11  # estimate: rd_native_ab x 0.5 (VTXSHARE, never run: 32 replays with --pass-dump, four fixtures under both blend modes and with and without the merge, against about 60 for rd_native_ab)
 rd_native_vtxpos_ab 124.58  # estimate: rd_native_share_ab x 0.75 (VTXPOS, never run: 24 replays with --pass-dump, three fixtures under both blend modes and with and without the merge, against its 32)
 rd_native_vtxpos_sabotage 10.38  # estimate: rd_native_share_ab / 16 (VTXPOS, never run: two replays with --pass-dump of one fixture)
@@ -840,7 +840,7 @@ rd_onepass_screen_sabotage 237.56  # estimate: rd_onepass_screen_ab x 0.5 (the c
 rd_overlap 0.00
 rd_pace_gpu 0.02
 rd_pace_screen 0.31
-rd_pass_area_ab 606.64  # estimate: 375.4 s local (merge-wt_FIX-P4d2-20261116T031841Z.lvp.log) x 1.62
+rd_pass_area_ab 25.59  # scaled by the local lavapipe run's 38.14 s against 904.29 s (FASTCHECK2: fewer runs, fixtures or settings, the start-up checks named); before: 606.64
 rd_pass_area_frame 0.00
 rd_pass_cut 1.63
 rd_pass_cut_ab 2058.60  # estimate: 1273.9 s local (merge-wt_FIX-P4d2-20261116T031841Z.lvp.log) x 1.62
@@ -918,7 +918,7 @@ rd_present_minlimits 158.03
 rd_present_nodual 158.52
 rd_present_nodual_gl 357.18
 rd_present_scene 0.06
-rd_present_scene_ab 686.61  # estimate: 424.9 s local (merge-wt_GLOWHOLD-20261116T005054Z.lvp.log) x 1.62
+rd_present_scene_ab 34.88  # scaled by the local lavapipe run's 108.07 s against 2127.07 s (FASTCHECK2: fewer runs, fixtures or settings, the start-up checks named); before: 686.61
 rd_present_fold_ab 85.49  # TESTFIX2: 85.49 s locally on lavapipe (6 tool runs: fx-shadow-wide at 2364x1080 and 1920x1080, fx-maingate at 2560x1080, off and on, --repeat 3)
 rd_present_fold_sabotage 54.94  # TESTFIX2: 54.94 s locally on lavapipe (4 tool runs: fx-shadow-wide at 2364x1080, fx-maingate at 2560x1080, off and sabotage, --repeat 3)
 rd_crack_end_ab 718.55  # estimate: rd_present_scene_ab's 686.61 x 45/43 (its 30 tool runs of 3 replays counted as 45, against that test's 43, not timed)
@@ -948,8 +948,8 @@ rd_reduce_float_sabotage 0.20  # estimate: measured 0.15 s locally (its one exha
 rd_reduce_float_ab 75.91  # estimate: rd_sstr_own_run_ab x 0.17 (measured here on lavapipe 80.6 s against its 464.8 s: 6 replays of the presented picture against 14 with pass dumps)
 rd_reduce_float_ab_sabotage 93.77  # estimate: rd_sstr_own_run_ab x 0.21 (measured here on lavapipe 98.7 s against its 464.8 s)
 rd_reduce_hw 0.00
-rd_reduce_hw_ab 499.24  # scaled by the local lavapipe run's 1106.30 s against 1412.47 s (FASTCHECK: fewer rows, fixtures or settings); before: 637.40
-rd_reduce_hw_sabotage 64.27  # scaled by the local lavapipe run's 53.87 s against 340.24 s (FASTCHECK: fewer rows, fixtures or settings); before: 405.94
+rd_reduce_hw_ab 36.92  # scaled by the local lavapipe run's 81.82 s against 1106.30 s (FASTCHECK2: fewer runs, fixtures or settings, the start-up checks named); before: 499.24
+rd_reduce_hw_sabotage 21.21  # scaled by the local lavapipe run's 17.78 s against 53.87 s (FASTCHECK2: fewer runs, fixtures or settings, the start-up checks named); before: 64.27
 rd_reduce_spec 0.00
 rd_reduce_spec_ab 254.96  # estimate: rd_paste_spec_ab x 0.75 (36 replays against 48; not run here)
 rd_reduce_spec_sabotage 202.97  # estimate: rd_paste_spec_sabotage x 0.75 (12 replays against 16; not run here)
@@ -1016,8 +1016,8 @@ rd_shadow_merge_ab 98.54  # estimate: 61.0 s local (merge-wt_SRCOUNT-20261116T19
 rd_shadow_nodual 105.30
 rd_shadow_nodual_gl 88.74
 rd_shadow_rects 21.05
-rd_shadow_rects_ab 206.62  # estimate: SHADOW9, never run: rd_snap_tile_ab's (5 fixtures, one setting, --repeat 2)
-rd_shadow_rects_ab_sabotage 206.62  # estimate: SHADOW9, never run: rd_shadow_rects_ab's
+rd_shadow_rects_ab 27.81  # scaled by the local lavapipe run's 40.51 s against 301.00 s (FASTCHECK2: fewer runs, fixtures or settings, the start-up checks named); before: 206.62
+rd_shadow_rects_ab_sabotage 13.08  # scaled by the local lavapipe run's 19.90 s against 314.30 s (FASTCHECK2: fewer runs, fixtures or settings, the start-up checks named); before: 206.62
 rd_shadow_rects_sabotage 24.91
 rd_shadow_rects_selftest 24.87
 rd_shadow_rects_selftest_stencil 27.07
@@ -1062,12 +1062,12 @@ rd_soft_hw 0.00
 rd_soft_hw_ab 446.18  # estimate: rd_reduce_hw_ab x 0.7 (3 fixtures, one at 48:9, at 4 settings up to 3040x1440 against 7 at 4; check 1 measured 233.5 s for 5 on the int build; not run here)
 rd_soft_hw_sabotage 405.94  # estimate: rd_reduce_hw_sabotage x 1.0 (12 replays at 3040x1440 against 14 at 2364x1080; check 1 measured 78.0 s for 5 at 1 on the int build; not run here)
 rd_sprite_straight 0.00
-rd_sprite_straight_ab 743.63  # estimate: rd_fx_straight_ab x 1.0 (4 fixtures against 5, five settings against four; not run here)
-rd_sprite_straight_sabotage 541.26  # estimate: rd_fx_straight_sabotage x 0.8 (4 fixtures against 5, two settings; not run here)
+rd_sprite_straight_ab 100.06  # estimate: the local lavapipe run's 221.74 s times this table's ratio on rd_reduce_hw_ab (FASTCHECK2); before: 743.63
+rd_sprite_straight_sabotage 30.36  # estimate: the local lavapipe run's 67.28 s times this table's ratio on rd_reduce_hw_ab (FASTCHECK2); before: 541.26
 rd_ssaa_shadow 16.99
 rd_ssaa_shadow_4096 10.05
-rd_sstr_own_run_ab 446.53  # estimate: rd_reduce_hw_sabotage x 1.1 (the same 7 fixtures, 14 replays at 3040x1440 against 14 at 2364x1080; not run here)
-rd_sstr_own_run_sabotage 446.53  # estimate: rd_reduce_hw_sabotage x 1.1 (the same 7 fixtures, 14 replays at 3040x1440 against 14 at 2364x1080; not run here)
+rd_sstr_own_run_ab 37.52  # estimate: the local lavapipe run's 83.16 s times this table's ratio on rd_reduce_hw_ab (FASTCHECK2); before: 446.53
+rd_sstr_own_run_sabotage 9.86  # estimate: the local lavapipe run's 21.86 s times this table's ratio on rd_reduce_hw_ab (FASTCHECK2); before: 446.53
 rd_start_checks 0.00
 rd_start_checks_order 162.00  # estimate: 100 s local (STARTSIZE, never run: 2 tool runs with --game-selftests) x 1.62
 rd_state 0.05
@@ -1091,8 +1091,8 @@ rd_subpass_probe_selftest 36.19
 rd_tail_depth 0.00
 rd_l11_pass 26.35  # estimate: rd_store_plan's shape (rd_init, a self-test, 12 replays), not run here
 rd_l11_pass_sabotage 26.35  # estimate: as rd_l11_pass
-rd_tail_depth_ab 401.56  # estimate: rd_flat_hw_ab x 0.9 (4 fixtures, 7 runs each against its 8; L11, not run here)
-rd_tail_depth_sabotage 405.94  # estimate: rd_flat_hw_sabotage x 1.0 (4 fixtures at 2 settings; L11, not run here)
+rd_tail_depth_ab 48.38  # estimate: the local lavapipe run's 107.22 s times this table's ratio on rd_reduce_hw_ab (FASTCHECK2); before: 401.56
+rd_tail_depth_sabotage 22.78  # estimate: the local lavapipe run's 50.49 s times this table's ratio on rd_reduce_hw_ab (FASTCHECK2); before: 405.94
 rd_tex 110.44
 rd_tex_gl 5.63
 rd_tex_mali 111.54
@@ -1322,8 +1322,8 @@ rd_sheet_add 0.10  # estimate: CPU tables, every Cs and FIX (65536 pairs), small
 rd_sheet_add_selftest 51.1  # local lavapipe time (REV2), one fixture, two arms
 rd_sheet_add_sabotage 50.2  # local lavapipe time (REV2), one fixture, two arms
 rd_zero_cut_ab 907.20  # estimate: 560 s local (VOL9, never run: 20 tool runs at 3040x1440, rd_vu_early_ab's per run) x 1.62
-rd_zero_cut_sabotage 1215.00  # estimate: 750 s local (VOL9, never run: 20 tool runs, 10 with --game-selftests) x 1.62
-rd_zero_cut_selftest 1215.00  # estimate: 750 s local (VOL9, never run: 20 tool runs, 10 with --game-selftests) x 1.62
+rd_zero_cut_sabotage 33.26  # estimate: the local lavapipe run's 73.71 s times this table's ratio on rd_reduce_hw_ab (FASTCHECK2); before: 1215.00
+rd_zero_cut_selftest 30.62  # estimate: the local lavapipe run's 67.85 s times this table's ratio on rd_reduce_hw_ab (FASTCHECK2); before: 1215.00
 rd_zfirst 0.00
 rd_zfirst_ab 243.00  # estimate: 150 s local (SCENE1P, never run: as rd_aa0_quads_ab) x 1.62
 rd_zfirst_sabotage 243.00  # estimate: 150 s local (SCENE1P, never run: as rd_aa0_quads_ab) x 1.62

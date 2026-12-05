@@ -1412,6 +1412,45 @@ above half their `TIMEOUT` were raised the same way: `rd_glow_cheap_ab` 7200, `r
 pair 1800, `rd_replay_tool_jitter` 1200, `rd_vustage_ab_pixel`, `rd_vufuse_ab_pixel`,
 `rd_replay_tool_loss_bisect` and `rd_replay_tool_snap_swap` 900, `rd_replay_tool_velocity` 600.
 
+### The fixture A/B tests' short forms
+
+A merge check must be short (the owner): every lavapipe test under two minutes on the build host.
+An `rd_replay_tool` run of a phone frame cost about 30 s, 25 of them the start-up checks the crack
+fill's swap runs inside it (the lamps' and every unit after them in the table), whatever unit the
+test was about. The fixture A/B tests of one unit now set `ICO_RD_CHECKS_ONLY` (the table above)
+in both runs to the unit's own check and the outer ones it runs inside (`lamps,menu lean`, or
+`none` where the unit's check is the tool's own, asked by its switch), so each run costs 5 to 10 s;
+the other units are off in both runs alike, so a pair still differs by its unit alone, and the
+units' own A/B tests hold them. A unit that turns another unit's entries names those checks too
+(`rd_glow_straight_ab`: the paste, the mask and the constant fold; `rd_sprite_straight_ab`: the
+reduction above 1x, soft, flat, the softening fold and the reduction in float). Each script also
+replays fewer frames and settings, keeping one setting a distinct path; its header names what it
+runs and what is described but not run:
+
+| test | runs | described, not run |
+|---|---|---|
+| `rd_reduce_hw_ab` | phone on the list's first two, desk2x and nodual on the first | the list's other five frames (`rd_sstr_own_run_ab` replays three) |
+| `rd_present_scene_ab` | the first fixture at phone and enh2x, the main gate at phone; the kept readers from their on run | desk (16:9 window), the display layer reader (kept for "an upscaler" as FSR 1.0 is), three frames |
+| `rd_comp_spec_ab` | the first fixture at phone, mali, msaa, p4xl, p4xlnd; the join's frame at phone and p4xl | desk, four frames |
+| `rd_date_one_ab`, `rd_empty_skip_ab`, `rd_no_volume_break_ab` | a volume and a novolume frame; `--keys` on the first | dateone's adreno (the snapshot at an integer scale above 1x), four frames |
+| `rd_date_cut_ab` | two frames at mali and phone, `--keys` on the first | adreno (Custom 3x), three frames with the narrow frame's skip |
+| `rd_fog_early_ab` | the first fixture at p4xl, desk2x, nodual | orig (1x under the same fakes), four frames |
+| `rd_pass_area_ab` | the first fixture and fx-pass-area at both settings | ten frames, each kept whole |
+| `rd_fill11_ab` | the first fixture at phone and mali, the third at desk (and gl) | three frames |
+| `rd_glow_straight_ab` | the opening's sun at every setting | three frames |
+| `rd_sprite_straight_ab` | the lightning at every setting but desk2x, fx-vu-3086 at desk2x | three frames |
+| `rd_sstr_own_run_ab` | the list's first three | four frames |
+| `rd_tail_depth_ab`, `rd_shadow_rects_ab` | the first two frames (the tail depth's settings but p4xl on the first) | two and three frames |
+| `rd_hold_ab` | 6 ticks (8 before); the targets and the clear at the tablet's setting, the targets alone at late and desk; the refused frame at the tablet's targets | the picture mode (the targets hold PRESENT), five pairs of the refused frame |
+| `rd_lamps_ab` | the title's lamps and dark frames at every setting, the two sequences | three frames |
+| `rd_lamps_fillpaste_ab` | three frames, the poison arm on the first | five frames |
+| `rd_crack_work_ab` | every frame at phone (the reach of 3 is one frame's), desk21 and desk3x on the first | the desktop settings on four frames |
+
+The sabotage twins replay the list's first fixture; `rd_zero_cut_selftest` and
+`rd_zero_cut_sabotage` the first fixture (their verdict is the device's). `rd_native_selftest`
+keeps the game's order with only the volumes' entry's check of the table; the native draw's, the
+blend's, the VU checks and the fog's are bracketed outside it and run.
+
 ### The bench's tests
 
 The rc bench is not part of a release (the owner: a test that could affect players stays in the
