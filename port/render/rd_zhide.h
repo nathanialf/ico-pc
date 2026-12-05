@@ -21,8 +21,9 @@
  * under GEQUAL or GREATER (no DATE, no PRIM.AA1) tested fragment by
  * fragment against it with the culler's margin (4096 + Z / 2^17,
  * rd_vis_hiz.c).  A triangle is hidden when every fragment fails (an empty
- * one by the texel nearest its centre, one with a corner the GPU clips
- * never), a draw when every triangle is.
+ * one by the texel nearest its centre; one with a corner without a GS
+ * position only where nothing of it is left inside the frustum and the
+ * guard planes), a draw when every triangle is.
  *   - the draws row (RD_ZHIDE_DRAWS): every hidden draw left out at
  *     rd_replay_vu.c doVuDraw (by its mesh and payload offset), each
  *     counted in g_rdPerf.rowReplaced;

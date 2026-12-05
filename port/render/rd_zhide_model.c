@@ -648,7 +648,9 @@ static void zhVu(Zm *m, int wr, const RdCmd *c, const RdStateBlock *st, RdZhideC
         m->tPass = false;
         double cx = 0.0, cy = 0.0;
         const bool inside = zhDrawTri(m, 0, cs, &cx, &cy);
-        bool hid = ok && !m->tPass;
+        /* a corner without a GS position: hidden only where nothing of it is
+           left inside the frustum and the guard planes (no fragment either way) */
+        bool hid = ok ? !m->tPass : !inside;
         if (hid && inside && m->tFrags == 0) {
             /* no texel centre on the CPU: the GPU may still light one near
                it, tested by the texel nearest its centre at its far corner */
