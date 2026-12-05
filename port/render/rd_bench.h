@@ -519,14 +519,6 @@ enum {
        4-6; priced (a crack takes its neighbour as the frame ends) */
     RD_BENCH_S_CRACK_END_ON,
     RD_BENCH_S_CRACK_END_OFF,
-    /* the shadow composites over a mask of cells (rd_shadow_cells.c
-       rd__shadow_cells_force): forced on past its self-test (each level's
-       mask pass with it) and forced to the composites' whole draw; each
-       counts the composites it turned (RdPerfRecord rowReplaced); priced (a
-       live cell's UV is interpolated from the cell's corners: within the
-       self-test's levels, not exact) */
-    RD_BENCH_S_SHADOW_CELLS_ON,
-    RD_BENCH_S_SHADOW_CELLS_WHOLE,
     /* the glow's clean-up skipped in a lamps picture (rd_glow_cleanup.c
        rd__glow_cleanup_force) forced on and off; each counts the sprites
        it turned (RdPerfRecord rowReplaced); exact (the effects family) */

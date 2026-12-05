@@ -65,7 +65,6 @@
 #include "rd_snap_tile.h"    /* the composites over the live tiles (RD_BENCH_S_SNAP_TILE) */
 #include "rd_shadow_rects.h" /* the count and composites over rectangles (RD_BENCH_S_SHADOW_RECTS) */
 #include "rd_date_area.h"    /* the DATE snapshot's pass over its area (RD_BENCH_S_DATE_AREA) */
-#include "rd_shadow_cells.h" /* the composites over their live cells (RD_BENCH_S_SHADOW_CELLS_*) */
 #include "rd_glow_cleanup.h" /* the glow's clean-up skipped (RD_BENCH_S_GLOW_CLEANUP_*) */
 #include "rd_sheet_half.h"   /* lists 4-6's sheets at reduced size (RD_BENCH_S_SHEET_HALF) */
 #include "rd_menu_lean.h"
@@ -706,9 +705,6 @@ static void switchesRestore(void)
     if (s_sw.set[RD_BENCH_S_CRACK_END_ON] || s_sw.set[RD_BENCH_S_CRACK_END_OFF]) {
         rd__crack_end_force(-1); /* rd_crack_end.c */
     }
-    if (s_sw.set[RD_BENCH_S_SHADOW_CELLS_ON] || s_sw.set[RD_BENCH_S_SHADOW_CELLS_WHOLE]) {
-        rd__shadow_cells_force(-1); /* rd_shadow_cells.c */
-    }
     if (s_sw.set[RD_BENCH_S_GLOW_CLEANUP_ON] || s_sw.set[RD_BENCH_S_GLOW_CLEANUP_OFF]) {
         rd__glow_cleanup_force(-1); /* rd_glow_cleanup.c */
     }
@@ -1218,12 +1214,6 @@ static void switchSetHere(int sw)
         break;
     case RD_BENCH_S_CRACK_END_OFF:
         rd__crack_end_force(0);
-        break;
-    case RD_BENCH_S_SHADOW_CELLS_ON:
-        rd__shadow_cells_force(1); /* over the mask's live cells, past the self-test */
-        break;
-    case RD_BENCH_S_SHADOW_CELLS_WHOLE:
-        rd__shadow_cells_force(0); /* the composites' whole draw */
         break;
     case RD_BENCH_S_GLOW_CLEANUP_ON:
         rd__glow_cleanup_force(1); /* the clean-up left out, past the self-test */
@@ -2744,21 +2734,6 @@ int rd_bench_candidates(const RdBenchFrame *b, RdBenchVariant *out, int max)
              "of their level's mask, the stencil's bit 7)",
              RD_BENCH_S_SNAP_TILE, 1);
     }
-    /* the shadow composites over a mask of cells (rd_shadow_cells.c),
-     * where the twin's and the mask's modules are made and the frame has a
-     * composite: on past its self-test (the masks' passes with it) and off;
-     * priced (within its self-test's levels, not exact); each row counts
-     * the composites it turned, so a row that changed nothing is flagged */
-    if (HAS(RD_BENCH_C_COMPOSITES) && rd__shadow_cells_offer()) {
-        cand(out, max, &n,
-             "the shadow composites over cells by a mask (a 32x16 grid a rectangle, a cell its "
-             "level's mask finds empty collapsed; a mask pass a level): on",
-             RD_BENCH_S_SHADOW_CELLS_ON, 0);
-        cand(out, max, &n,
-             "the shadow composites over cells by a mask (a 32x16 grid a rectangle, a cell its "
-             "level's mask finds empty collapsed; a mask pass a level): off",
-             RD_BENCH_S_SHADOW_CELLS_WHOLE, 0);
-    }
     /* the glow's clean-up skipped in a lamps picture (rd_glow_cleanup.c),
      * where the frame has the paste: on and off; exact (its self-test
      * proves the bytes); each row counts the sprites it turned, so a row
@@ -3664,11 +3639,9 @@ static unsigned swFamily(int sw)
     case RD_BENCH_S_SB_CLIP:
     case RD_BENCH_S_COUNT_STRAIGHT:
     case RD_BENCH_S_DATE_AREA:
-    case RD_BENCH_S_SHADOW_RECTS:    /* the count and composites over rectangles */
-    case RD_BENCH_S_SNAP_TILE:       /* the composites over the live tiles */
-    case RD_BENCH_S_SHADOW_CELLS_ON: /* the composites over a mask of cells */
-    case RD_BENCH_S_SHADOW_CELLS_WHOLE:
-    case RD_BENCH_S_DATE_SKIP: /* the DATE snapshot's pass not drawn */
+    case RD_BENCH_S_SHADOW_RECTS: /* the count and composites over rectangles */
+    case RD_BENCH_S_SNAP_TILE:    /* the composites over the live tiles */
+    case RD_BENCH_S_DATE_SKIP:    /* the DATE snapshot's pass not drawn */
     case RD_BENCH_S_VOLUME_BOUNDS:
     case RD_BENCH_S_VOLUME_PAIRS:
         return ICO_BENCH_FAM_SHADOWS;
@@ -3824,8 +3797,6 @@ void rd_bench_variant_marks(RdBenchVariant *v)
     /* the reduction rows replace the reduction's draw: counted (rd_reduce_rows.c) */
     v->replaces =
         (uint8_t)((v->sw >= RD_BENCH_S_RDR0 && v->sw <= RD_BENCH_S_RDR_LAST) ||
-                  v->sw == RD_BENCH_S_SHADOW_CELLS_ON || /* rd_shadow_cells.c */
-                  v->sw == RD_BENCH_S_SHADOW_CELLS_WHOLE ||
                   v->sw == RD_BENCH_S_SSTR_OWN ||     /* rd_sprite_straight.c */
                   v->sw == RD_BENCH_S_REDUCE_FLOAT || /* rd_reduce_float.c */
                   (v->sw >= RD_BENCH_S_FOLD_ON && v->sw <= RD_BENCH_S_FOLD_UINT) || /* fold */

@@ -1,7 +1,0 @@
-# rd_shadow_cells_ab and rd_shadow_cells_ab_sabotage (port/render/test/rd_shadow_cells_ab.cmake):
-# the shadow composites over their live cells (rd_shadow_cells.c) against drawn whole, every
-# target within 1 level.  A name a line, no QUANTITY words: one fixture, so the test stays under
-# two minutes on lavapipe with the start-up self-tests run (--game-selftests).
-#
-# a character's shadow at 21:9, seven strips (lists/shadow_rects.txt)
-fx-shadow-wide

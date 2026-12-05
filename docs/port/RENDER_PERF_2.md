@@ -4,7 +4,7 @@ The renderer's performance records continued from [RENDER_PERF.md](RENDER_PERF.m
 every file under 256 KiB): the softening's decimation by bilinear pairs, by quads and at fixed
 taps, the motion blur's forms, the scene without dual-source blending on the bench, the alpha-test
 split by depth first, the scene's own fragments by lean entries and the crack fill's snapshot on
-the bench. Continued in [RENDER_PERF_3.md](RENDER_PERF_3.md).
+the bench.
 
 ## The softening's decimation by bilinear pairs
 
@@ -2574,103 +2574,28 @@ Tests: `rd_crack_end_ab` and `rd_crack_end_sabotage` (TESTING_PROGRAMS_RENDER_2.
 
 ## The shadow composites over their live cells
 
-The form below (the vertex shader looping over the level) is replaced by the composites over a
-mask of cells ([RENDER_PERF_3.md](RENDER_PERF_3.md#the-shadow-composites-over-a-mask-of-cells)):
-its vertex shader failed spirv_check's envelope and it lost 5 to 30 ms a picture on the Pixel 4
-XL. The section is kept as the record of that form and its measurements.
+Tried and removed. On DATE's snapshot path a shadow's three composites into SCENE are sprites over
+the volumes' rectangles; on the Pixel 4 XL they cost 4.9 to 5.7 GPU ms a frame in the halls and
+stage 40 frames measured, and 81 to 97 % of their fragments fail the composite's alpha test (the
+level's taps read alpha 0 there). The unit drew each rectangle as one instanced draw of a 32x16 grid
+of cells whose vertex shader put a cell with no live level texel in reach at one point, so its
+fragments were never rasterised. It was built in two forms, each behind a start-up self-test that
+held SCENE's bytes, and both were priced by the rc bench on the Pixel 4 XL (Adreno 640):
 
-On DATE's snapshot path a shadow's three composites into SCENE are sprites over the volumes'
-rectangles, and on the Pixel 4 XL they cost 4.9 to 5.7 GPU ms a frame in the halls and stage 40
-frames measured, a cost that follows the fragments drawn (9.3 to 13.1 million), of which 81 to 97 %
-fail the composite's alpha test (the level's taps read alpha 0 there). Here each rectangle's draw of
-a composite is one instanced draw of a grid of cells, 32x16 over the rectangle
-(port/render/rd_shadow_cells.c, port/shaders/shadow_cells.hlsl `shadow_cells_vs`, no vertex
-buffer, one instance a cell). A cell's corners are the sprite's own vertex at those GS places: the
-position and depth as the sprite's vertex shader takes them, its one colour, the UV the sprite's
-corners' UV taken in proportion to the place. The vertex shader reads the level itself (no mask:
-the level is already bound for the composite's fragment entry, and the texture layout gives that
-slot to the vertex stage as well as the fragment stage; the shadow levels are made with
-`RHI_TEX_VERTEX_READ`, so on Vulkan their barriers into and out of the sampled state wait for the
-vertex shader stage too, for those textures alone, and a composite whose texture is not such a
-level is drawn as before): a cell's window is the bilinear
-taps of the UVs at its edges, one texel wider each side, clamped on a clamped axis and each texel
-wrapped as the sampler's REPEAT wraps it on a repeating one (the game's composites and the
-self-test's frame sample their level with REPEAT on both axes; a repeating window as wide as its
-axis is taken live); where no texel of the window has
-alpha above 0 the cell's six corners are put at one point and nothing of it is rasterised. A window
-wider than 48 texels on an axis is taken live unread. The fragment entry, blend, DATE read and the
-rectangle's scissor are the composite's own; there is no scissor per cell and no stencil.
+- **The loop form** (the vertex shader looping over the level's texels, up to 48x48 loads a cell):
+  5.5 to 29 ms a picture slower than today's rectangles.
+- **The mask form** (a small mask pass a level a replay, the vertex shader reading four fixed texels
+  of it, no loop): 19.5 to 32 ms a picture slower on the lamps frames and 9 to 12 ms on the hall
+  frames.
 
-A collapsed cell writes the same nothing as today: every tap of every pixel reads alpha 0, the
-filtered alpha is 0, As is 0 after MODULATE, the composite's GREATER 0 test discards and AFAIL KEEP
-writes nothing. The map from place to UV is affine, so every pixel centre of a cell lies between
-its edges' UVs; the margin of one texel covers the interpolation's rounding (the CPU test moves each
-UV by up to half a texel). The cells share their edges (integer edges in GS units, the same
-function for both sides of an edge), so no pixel is drawn twice or missed.
-
-Not exact by construction. A live cell's UV is interpolated from the cell's corners, not from the
-sprite's, and both hardware rasterisers and lavapipe round an interpolated value per triangle, so a
-bilinear tap's weight can round otherwise than today's on some pixels. It is therefore a reversible
-item under the owner's rule for switchable items (on in release candidates, off in a release,
-priced on the phone and listed for his ruling), not an exact cut. The start-up self-test on the
-device draws the shadow tiles' synthetic frame (its second variant, whose shadow lies where the
-composite's DATE test passes, so today's composite writes pixels) four ways: today's draw, over the
-cells, without the composites, and over the cells by a constant colour (`reduce_row_const_ps`, no blend, depth or DATE, nothing drawn after
-them), SCENE read back after each. The constant colour's pixels are the GPU's own live cells, so a
-cell with no covered pixel centre is a collapsed one, counted on the CPU. The verdict on SCENE's
-bytes: equal, exact on this device; no byte more than 1 level apart and no pixel that today's draw
-changed outside the live cells (a collapsed cell's), on in a release candidate with the counts
-logged; otherwise off for the run, the first differing pixel logged. A pixel today's composites
-write (today's draw against the replay without them) that no live cell covers fails it. It is also
-not run (off) where today's composites change no pixel, no composite was drawn over its cells (each
-reason said with its count), the cover could not be drawn, or no cell collapsed or none lived. The sabotage twin inverts each cell's verdict, so the live cells collapse and the
-self-test must refuse.
-
-Where it is taken: a boxed composite on the snapshot path that the snap tiles do not take, its run
-one sprite of six vertices (an axis-aligned box with a UV per corner, one Z and colour) in one
-pass, the composites' straight-line case (DATE GREATER), either wrap, single-sampled, with
-dual-source blending, the twin's module and pipeline made. The twins of the composites' keys are in
-the start-up set where it is asked. Everything else is drawn as before, each reason logged once
-with its first case: not six staged sprite vertices, the two-pass fallback, the MSAA epoch, not the
-composites' case (the DrawCB's words said), not one box with a UV per corner, the twin's pipeline
-not made, or a noted composite whose command opened no run of its own. A run stays open past the
-next composite's note (two composites sharing one DATE set-up), so every noted composite is kept
-until its run is met.
-
-How it is switched: on in release candidates (`RD_SHADOW_CELLS_DEFAULT`, `ICO_RC_TOOLS`) behind the
-self-test, off in a release until the owner rules, off after a lost start (the loss ladder); no
-config key; `ICO_RD_SHADOW_CELLS=0|1|sabotage` for tests. The rc bench prices it in the shadows
-family ([ANDROID_DIAGNOSTICS_BENCH.md](ANDROID_DIAGNOSTICS_BENCH.md#the-shadow-composites-over-a-mask-of-cells)):
-on, off, and on at a 16x8 grid, each forced whatever the self-test's verdict (a row is a
-measurement; its picture check is the safety) and each counting the composites of the form it
-drew its way, so only a row that met no composite of the form is flagged.
-
-The lines:
-
-```
-shadow cells: asked, held until its start-up self-test passes (...): each shadow composite's rectangle drawn as a grid of 32x16 cells, ...; on where its self-test finds SCENE's bytes within 1 level and no pixel changed outside the live cells   (once, at start)
-shadow cells: on (self-test passed, exact on this device: SCENE the same bytes over N texels, C composites over M cells, K of them collapsed (the cover's count))
-shadow cells: on (self-test passed, not exact (on in a release candidate): D bytes differ over N texels, the largest by 1 level, the first pixel X Y; none outside the live cells; ...)
-shadow cells: off for the run (self-test failed: D bytes differ, the largest by L levels (more than 1), the first pixel X Y)
-shadow cells: C composites over their cells (R draws, M cells issued: cells issued, not collapsed, the vertex shader's verdict is not read back here; the start-up self-test counts the collapsed ones), K drawn as before   (10 s)
-shadow cells: off for the run (self-test not run: no composite was drawn over its cells: N <reason> (<its first case>), ...)
-shadow cells: a composite drawn as before: <reason> (<its first case>; command C, frame F; reported once for this reason)
-<dump>: stats: shadow cells on: C composites over cells (R draws, M cells), K as before: N <reason> (<its first case>), ...   (rd_replay_tool --stats)
-```
-
-Tests: `rd_shadow_cells`, `rd_shadow_cells_selftest`, `rd_shadow_cells_sabotage`,
-`rd_shadow_cells_ab` and `rd_shadow_cells_ab_sabotage`
-([TESTING_PROGRAMS_RENDER.md](TESTING_PROGRAMS_RENDER.md)). The A/B replays one shadow fixture at
-1920x1440 (the Pixel 4 XL's rows) with the cells off and on and holds every target within 1 level.
-
-Measured on lavapipe (the hall's worst frame of the Pixel 4 XL's bench set, at the phone's setting
-with the Adreno profile faked): the self-test passed exact (SCENE the same bytes over 4380480
-texels, 207631 of them written by the composites, 752 of the 1024 cells collapsed by the cover's
-count); the frame's three composites all drawn over their cells (15 draws, 7680 cells), the
-picture the same bytes as with the cells off; the three bench rows each turned the frame's
-composites. The cover's count is an upper bound: with every cell forced live it still found 32 of
-1024 cells without a covered pixel centre (cells the rectangles' scissors cut to nothing). No
-phone figures yet.
+On lavapipe both forms gave the same bytes as the composites drawn whole, and the mask form collapsed
+702 of 1,024 cells on the self-test's frame at the hall frame's size. The finding: on this device a
+vertex stage that reads a texture costs far more than the fragments it spares, so the unit, its
+shader, its texture usage bit for the vertex stage (`RHI_TEX_VERTEX_READ`) and spirv_check's named
+rule for it were removed. The composites are drawn as before, over the volumes' rectangles
+([WORK_BUFFERS.md](WORK_BUFFERS.md#the-shadows-over-the-volumes-rectangles)). The glow's paste over
+its live cells was withdrawn on the same evidence
+([The glow's clean-up skipped in a lamps picture](#the-glows-clean-up-skipped-in-a-lamps-picture)).
 
 ## The reduction's texel function in float
 

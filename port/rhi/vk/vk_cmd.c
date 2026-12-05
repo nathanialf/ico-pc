@@ -1238,9 +1238,6 @@ static void vkr_state_scope(RhiState s, const VkrTexture *t, VkPipelineStageFlag
          * and writes (rhi_native.h) */
         *stages |= VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT;
     }
-    if (s == RHI_STATE_SHADER_READ && t && t->vertexRead) {
-        *stages |= VK_PIPELINE_STAGE_VERTEX_SHADER_BIT; /* rhi.h RHI_TEX_VERTEX_READ */
-    }
 }
 
 void vkr_image_barrier(VkrCmdList *c, VkrTexture *t, RhiState before, RhiState after)

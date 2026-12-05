@@ -122,8 +122,7 @@ static const char *const kVs[] = {"sprite_ui_vs",
                                   "vu_native_lit_marks_vs",
                                   "vu_native_skin_vs",
                                   "vu_native_grid_vs",
-                                  "snap_tile_quad_vs",
-                                  "shadow_cells_vs"};
+                                  "snap_tile_quad_vs"};
 
 /* rd_replay_vu.c kMergeVs, by their own names (rd__vs_name) */
 static const char *const kMerge[] = {"vu_prelit_vs",    "vu_lit_vs",  "vu_lit_spec_vs",
