@@ -438,6 +438,9 @@ enum {
        writes still off (force 1); exact */
     RD_BENCH_S_TAIL_DEPTH,
     RD_BENCH_S_TAIL_DEPTH_ATTACHED,
+    /* list 11 in a pass of its own while SCENE's depth is read after the
+       step (rd_tail_depth.c rd__tail_depth_l11_force), the other way; exact */
+    RD_BENCH_S_L11_PASS,
     /* the premultiplied VU passes with a discard by their premultiplied
        entries, not the early twins (rd_vu_early.c rd__vez_force 0): the
        depth test after the pixel; exact */

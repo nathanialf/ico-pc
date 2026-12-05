@@ -649,6 +649,9 @@ static void switchesRestore(void)
     if (s_sw.set[RD_BENCH_S_TAIL_DEPTH] || s_sw.set[RD_BENCH_S_TAIL_DEPTH_ATTACHED]) {
         rd__tail_depth_force(-1); /* rd_tail_depth.c */
     }
+    if (s_sw.set[RD_BENCH_S_L11_PASS]) {
+        rd__tail_depth_l11_force(-1); /* rd_tail_depth.c, list 11 apart */
+    }
     for (int e = 0; e < RD_PL_COUNT; e++) {
         if (s_sw.set[RD_BENCH_S_PL_PASTE + e]) {
             rd__post_lean_force(e, -1); /* rd_post_lean.c */
@@ -1103,6 +1106,9 @@ static void switchSetHere(int sw)
         break;
     case RD_BENCH_S_TAIL_DEPTH_ATTACHED:
         rd__tail_depth_force(1); /* the writes off, the depth attached */
+        break;
+    case RD_BENCH_S_L11_PASS:
+        rd__tail_depth_l11_force(rd__tail_depth_l11_on() ? 0 : 1);
         break;
     case RD_BENCH_S_PL_PASTE:
     case RD_BENCH_S_PL_MBLUR: {
@@ -2741,6 +2747,16 @@ int rd_bench_candidates(const RdBenchFrame *b, RdBenchVariant *out, int max)
                  "the last step's passes with SCENE's depth attached (its dead Z writes off)",
                  RD_BENCH_S_TAIL_DEPTH_ATTACHED, 1);
         }
+        /* list 11 in a pass of its own that does not change SCENE's depth
+           while the depth is read after the step (the crack fill at the end),
+           the other way: exact (rd_tail_depth.h, "List 11 apart") */
+        cand(out, max, &n,
+             rd__tail_depth_l11_on()
+                 ? "list 11 in SCENE's pass with its depth loaded and stored (not in a pass "
+                   "without SCENE's depth or with it read-only)"
+                 : "list 11 in a pass without SCENE's depth (or with it read-only where a draw "
+                   "tests it), not with the depth loaded and stored",
+             RD_BENCH_S_L11_PASS, 1);
     }
     /* the glow's paste's and the motion blur's insides by their lean entries
      * the other way, each where its self-test passed (rd_post_lean.c:

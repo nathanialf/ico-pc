@@ -352,7 +352,13 @@ The last step's rows, where list 11 draws and the self-test passed ([WORK_BUFFER
 10 to 12's screen draws on SCENE as before, the letterbox's bars with their Z write by `sprite_ps`
 and their passes with the depth loaded; `the last step's passes with SCENE's depth attached (its
 dead Z writes off)` (exact) keeps the depth attached with the writes off, so the two rows apart
-price the attachment and the writes each.
+price the attachment and the writes each. Where SCENE's depth is read after the step instead (the
+crack fill at the end, the paused picture on a phone), `list 11 in SCENE's pass with its depth
+loaded and stored (not in a pass without SCENE's depth or with it read-only)` (exact) draws the
+pause menu's list as before list 11 had a pass of its own; where that pass is off, the row reads `list
+11 in a pass without SCENE's depth (or with it read-only where a draw tests it), not with the depth
+loaded and stored` and turns it on. Each prices the 20.9 MB depth load and store at the Pixel 4 XL's
+SCENE, measured only on a frame whose list 11 draws (the pause).
 
 ## What each row changed
 
