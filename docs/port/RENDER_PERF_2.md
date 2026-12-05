@@ -2930,3 +2930,56 @@ changes of at most 2 for several of them: the bound by the texture's largest tex
 largest vertex colour is far above what the sheets add at most pixels, so the budget is spent on
 one draw. A bound per triangle (each triangle's own vertex colours over its own cells) is the next
 form; not built. No phone time yet.
+
+The bound per triangle, counted (rd_replay_tool --sheet-tris 3042x1440 --no-device, CPU only,
+port/render/tools/rd_replay_sheettri.c; its fragment counts agree with lavapipe's per-draw counts
+within 4 %, 43.56 million against 45.21 million on the boat): each triangle's own vertex colours,
+the texels inside its UV box at every GS level (so the window fog is a candidate too), the same
+2-level rule over the triangles' cells. Fragments left out, the unit's per-draw choice in brackets:
+boat worst-42-4436 2.68 million by the boxes' cells, 2.81 million by the covered cells (2.81), of
+which 2.28 million exact (the clouds' dark triangles); at-42-4443 2.35 million (0); stage 40's
+worst-40-11867 16.71 million (16.69, nearly all exact). Each fog sheet is 8 large triangles of one
+bright texture at one vertex colour, so its triangles' bounds are the sheet's (4 to 19 levels). The
+boat's ripples, the only candidates that are not prelit, are 8,312 fragments. So the per-triangle
+form is not built.
+
+Where the waste is: depth. SCENE's depth from lists 0-3 drawn on the CPU (the same tool) puts 11.2
+million of the boat's sheet fragments in sheets every fragment of which fails GEQUAL and 13.0
+million in triangles that wholly fail (at-42-4443 11.0 and 13.0, stage 40 13.7 and 17.2). The three
+cloud sheets (10.85 million on the CPU, 10.83 million on lavapipe, merged into one draw) lie at GS Z
+74,119 to 213,653; the least depth under them is 1,118,472, written by list 0's stage mesh
+st24a_p2_demo (commands 0:640, 0:706, 0:715: opaque prelit draws of code 32, one mesh under the
+same matrix rows). Lists 1-4 write no depth over them (the sheets and the fog sprites have Z write
+off), so the depth at list 5 is list 0's.
+
+Why the culler cannot say it today (port/render/rd_vis.c, rd_vis_hiz.c): it tests only list 0's
+mesh and grid draws (hizDraw); its record is reset at every copy (hizCommand), which the fog's
+depth read is; an occluder draw whose screen box is under a 64th of the frame is refused and only
+triangles that large count (hizCollect), and a cell counts as covered only when one triangle
+covers it whole (rd__vis_hiz_raster), so a mesh of many medium triangles covers almost nothing; and
+on a tile-based GPU the occlusion test is off by default (rd_vis.c modeOf: it cost 6.8 ms of the
+Mali-G52's CPU a replay), so on the phone it would not run. Counted with the culler's margin: the
+cloud fragments inside one draw's interior (every texel within 2 GS pixels written by the same
+draw) are 86 % but no cloud triangle is wholly inside one; inside one group's interior (the draws of
+one mesh under the same rows) 96 % of the cloud fragments and 77 of the 101 cloud triangles on
+screen (8.40 million fragments), never a whole cloud draw. Hidden triangles inside one group's
+interior: 9.86 million on the boat, 9.16 million at-42-4443, 3.31 million on stage 40.
+
+The design (exact, not built: it needs the per-triangle draw the bound did not justify, and a CPU
+cost to price on the phone). A unit of its own beside the sheets' plan: (1) occluders: list 0-3
+prelit or lit mesh draws writing SCENE's depth under GEQUAL, their triangles from
+rd__vis_hiz_mesh_ex with no area floor (exact corners within r, as today); (2) groups: draws of one
+mesh with the same matrix rows and clip mode; an edge whose two corners another triangle of the
+group has bitwise the same is inside, any other is a boundary; (3) a cell of 2 x 2 GS pixels is
+covered when the group's triangles wind round its centre (no face culling: a winding number other
+than 0 means some triangle of the group holds the point) and no boundary edge comes within the
+culler's grown cell plus er and HIZ_SHRINK of it: the GPU's fill rule gives every sample on a shared
+edge to one of its two triangles, so the snapped group leaves no hole away from its boundary; the
+cell's bound is the least corner Z of the group's triangles touching it, less 1; (4) the record
+holds from list 0 to the sheet while nothing lowers SCENE's depth (judged by the drawn state: a
+clear or a copy into SCENE's depth, a Z write under a test other than GEQUAL or GREATER resets it;
+copies out of it do not); (5) occludee: each sheet triangle's box and largest Z, hidden when every
+cell under the box holds a bound above Zmax plus the culler's margin; the hidden triangles left out
+of the draw's index list, the merged cloud draw split where a triangle is kept. On the boat that
+would leave out about 8.4 million cloud fragments; the CPU cost (projecting the stage mesh's 15,740
+vertices a picture) is the open price.
