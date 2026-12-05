@@ -1143,10 +1143,10 @@ default, is tested by `vu1`, `rd_native` (`checkStripCamera`), `rd_region_stats`
   `--sabotage` the float step's floor is made a rounding and the program must find a case that
   differs. CPU only.
 - `rd_reduce_float_ab.cmake` (`rd_reduce_float_ab`, `rd_reduce_float_ab_sabotage`): the fixtures of
-  `lists/reduce_hw.txt` at the Pixel 4 XL's Enhanced window with the reduction's draw by its float
-  bodies (`ICO_RD_REDUCE_FLOAT=1`) against today's entry (`=0`): the same draws and passes, every
-  target byte for byte, the self-test's pass line, a body named (the path ran); the sabotage twin
-  draws every taken draw by the copy and a target must differ.
+  `lists/reduce_float.txt` at the Pixel 4 XL's Enhanced window with the reduction's draw by its float
+  bodies (`ICO_RD_REDUCE_FLOAT=1`) against today's entry (`=0`): the same draws and passes, the
+  presented picture byte for byte, the self-test's pass line, a body named (the path ran); the sabotage twin
+  draws every taken draw by the copy and a picture must differ.
 - `rd_hold_test.c`: the paused scene's hold, its CPU half (`rd_hold`, no device;
   [RENDER.md](RENDER.md#the-paused-scenes-hold)): the change counters (a texture made, given the same
   texels and new ones, a rectangle of each, destroyed; a mesh made, morphed to the same stream and to

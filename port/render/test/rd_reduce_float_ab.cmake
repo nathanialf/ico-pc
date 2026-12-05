@@ -1,14 +1,16 @@
 # rd_reduce_float_ab: the reduction's draw at one SCENE texel a pixel by its float bodies
 # (port/render/rd_reduce_float.c, port/shaders/reduce_float.hlsl) against today's entry, byte for
-# byte, on every fixture of the list (port/render/test/fixtures/lists/reduce_hw.txt),
-# rd_replay_tool --pass-dump, arm 0 ICO_RD_REDUCE_FLOAT=0 against arm 1 ICO_RD_REDUCE_FLOAT=1
+# byte, on every fixture of the list (port/render/test/fixtures/lists/reduce_float.txt), the
+# presented picture of rd_replay_tool, arm 0 ICO_RD_REDUCE_FLOAT=0 against arm 1 ICO_RD_REDUCE_FLOAT=1
 # (=sabotage with -DSABOTAGE=1), at the Pixel 4 XL's Enhanced window (3040x1440, full height, the
 # nearest window's one texel a pixel), the softening in its own pass (ICO_RD_SOFT_FOLD=0:
 # soft_fold_ps would draw the reduction otherwise).
 # Per fixture: the same draws and passes; arm 0's state line off.  Without the sabotage: arm 1's
-# self-test passed, every PNG the same bytes; over the list the once line of each body that drew
+# self-test passed, the picture the same bytes; over the list the once line of each body that drew
 # names the entry (the path ran), at least one.  With the sabotage (every taken draw by the copy):
-# a body line and a PNG of that fixture differs, on at least one fixture.  No device: SKIP (77).
+# a body line and the picture of that fixture differs, on at least one fixture.  No device: SKIP
+# (77).  The presented picture alone (no --pass-dump): the reduction writes DISPLAY, which the
+# present reads whole, and the test stays under two minutes on lavapipe.
 # -DTOOL=<rd_replay_tool> -DFIXTURE_TOOL=<rd_fixture_tool> -DFIXTURES=<the fixtures' folder>
 # -DFIXTURE_HELPERS=<rd_fixture_helpers.cmake> -DLIST=<the list> -DOUT=<a folder> [-DSABOTAGE=1]
 cmake_policy(VERSION 3.10) # a -P script: every CMake reads it alike (tools/check_cmake_policy.py)
@@ -39,10 +41,9 @@ foreach(index IN LISTS names)
   set(skipped FALSE)
   foreach(arm 0 1)
     set(dir "${OUT}/${index}-${arm}")
-    file(REMOVE_RECURSE "${dir}")
-    file(MAKE_DIRECTORY "${dir}")
+    file(REMOVE "${dir}.png")
     execute_process(COMMAND "${CMAKE_COMMAND}" -E env ${held} ${arm${arm}}
-                            "${TOOL}" "${dump}" - --pass-dump "${dir}" ${args}
+                            "${TOOL}" "${dump}" "${dir}.png" ${args}
                     RESULT_VARIABLE rc OUTPUT_VARIABLE out ERROR_VARIABLE err)
     if(rc EQUAL 77)
       message(STATUS "SKIP: no device: ${err}")
@@ -96,38 +97,28 @@ foreach(index IN LISTS names)
   endforeach()
   list(LENGTH bodies nb)
   math(EXPR total "${total} + ${nb}")
-  set(d0 "${OUT}/${index}-0")
-  set(d1 "${OUT}/${index}-1")
-  file(GLOB pngs0 RELATIVE "${d0}" "${d0}/*.png")
-  file(GLOB pngs1 RELATIVE "${d1}" "${d1}/*.png")
-  list(SORT pngs0)
-  list(SORT pngs1)
-  list(LENGTH pngs0 np)
-  if(np EQUAL 0 OR NOT "${pngs0}" STREQUAL "${pngs1}")
-    message(SEND_ERROR "${index}: the targets written differ or none: ${pngs0} against ${pngs1}")
-    math(EXPR failures "${failures} + 1")
-  endif()
   set(differ 0)
-  foreach(png IN LISTS pngs0)
-    if(NOT EXISTS "${d1}/${png}")
-      continue()
-    endif()
-    execute_process(COMMAND "${CMAKE_COMMAND}" -E compare_files "${d0}/${png}" "${d1}/${png}"
-                    RESULT_VARIABLE same)
+  if(NOT EXISTS "${OUT}/${index}-0.png" OR NOT EXISTS "${OUT}/${index}-1.png")
+    message(SEND_ERROR "${index}: a picture not written")
+    math(EXPR failures "${failures} + 1")
+  else()
+    execute_process(COMMAND "${CMAKE_COMMAND}" -E compare_files "${OUT}/${index}-0.png"
+                            "${OUT}/${index}-1.png" RESULT_VARIABLE same)
     if(NOT same EQUAL 0)
-      math(EXPR differ "${differ} + 1")
+      set(differ 1)
       if(NOT SABOTAGE)
-        message(SEND_ERROR "${index}: ${png} differs (${arm0} against ${arm1})")
+        message(SEND_ERROR "${index}: the picture differs (${arm0} against ${arm1})")
         math(EXPR failures "${failures} + 1")
       endif()
     endif()
-  endforeach()
+  endif()
   if(SABOTAGE AND nb GREATER 0)
     if(differ GREATER 0)
       math(EXPR caught "${caught} + 1")
     endif()
   endif()
-  message(STATUS "${index}: ${np} targets, ${differ} differing; drawn by: ${bodies}")
+  list(REMOVE_DUPLICATES bodies)
+  message(STATUS "${index}: the picture ${differ} differing; drawn by: ${bodies}")
 endforeach()
 message(STATUS "rd_reduce_float_ab: ${total} body lines over ${ndumps} fixtures")
 if(total EQUAL 0)

@@ -941,6 +941,8 @@ rd_raw_vk11 1.21
 rd_raw_vk11s 2.42
 rd_reduce_float 5.00  # estimate: measured 0.51 s locally (gcc -O2, standalone), times 10 for the sanitizers
 rd_reduce_float_sabotage 2.00  # estimate: measured 0.15 s locally (its one exhaustive step), times 10 for the sanitizers
+rd_reduce_float_ab 123.97  # estimate: rd_sstr_own_run_ab x 0.17 (measured here on lavapipe 80.6 s against its 464.8 s: 6 replays of the presented picture against 14 with pass dumps)
+rd_reduce_float_ab_sabotage 153.14  # estimate: rd_sstr_own_run_ab x 0.21 (measured here on lavapipe 98.7 s against its 464.8 s)
 rd_reduce_hw 0.05  # estimate: a CPU unit test, like rd_reduce_spec (not run here)
 rd_reduce_hw_ab 1267.06  # estimate: 529.08 x 2.39, the growth of this suite's rd_replay_tool tests measured in CI run 46977865974 (2026-12-02, baf676dc3) (not reached there)
 rd_reduce_hw_sabotage 662.94  # estimate: 276.82 x 2.39, the growth of this suite's rd_replay_tool tests measured in CI run 46977865974 (2026-12-02, baf676dc3) (not reached there)

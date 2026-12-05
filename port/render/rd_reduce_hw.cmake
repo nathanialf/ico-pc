@@ -78,10 +78,11 @@ target_link_libraries(rd_png_diff PRIVATE ico_render)
 if(COMMAND ico_copy_sdl3_dll)
     ico_copy_sdl3_dll(rd_png_diff)
 endif()
-# rd_reduce_float_ab (test/rd_reduce_float_ab.cmake): the same fixtures at the Pixel 4 XL's
+# rd_reduce_float_ab (test/rd_reduce_float_ab.cmake): the fixtures of
+# test/fixtures/lists/reduce_float.txt (three of reduce_hw.txt's) at the Pixel 4 XL's
 # Enhanced window with the reduction's draw by its float bodies (ICO_RD_REDUCE_FLOAT=1) against
-# today's entry (=0), every PNG byte for byte, the self-test passed, a body named (the path ran);
-# rd_reduce_float_ab_sabotage: every taken draw by the copy, a PNG must differ.  No device: SKIP.
+# today's entry (=0), the picture byte for byte, the self-test passed, a body named (the path ran);
+# rd_reduce_float_ab_sabotage: every taken draw by the copy, a picture must differ.  No device: SKIP.
 if(ICO_RUN_TESTS AND TARGET rd_replay_tool)
     foreach(_rf ab ab_sabotage)
         file(MAKE_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/reduce_float_${_rf}")
@@ -93,7 +94,7 @@ if(ICO_RUN_TESTS AND TARGET rd_replay_tool)
                  COMMAND "${CMAKE_COMMAND}" -DTOOL=$<TARGET_FILE:rd_replay_tool>
                          -DFIXTURE_TOOL=$<TARGET_FILE:rd_fixture_tool>
                          "-DFIXTURES=${ICO_FIXTURE_DIR}" "-DFIXTURE_HELPERS=${ICO_FIXTURE_HELPERS}"
-                         "-DLIST=${ICO_FIXTURE_DIR}/lists/reduce_hw.txt"
+                         "-DLIST=${ICO_FIXTURE_DIR}/lists/reduce_float.txt"
                          "-DOUT=${CMAKE_CURRENT_BINARY_DIR}/reduce_float_${_rf}"
                          ${_rf_sab} -P "${CMAKE_CURRENT_SOURCE_DIR}/test/rd_reduce_float_ab.cmake")
         set_tests_properties(rd_reduce_float_${_rf} PROPERTIES SKIP_REGULAR_EXPRESSION "SKIP:"

@@ -34,13 +34,13 @@ static const char *const kWhy[RD_RFL_WHY_COUNT] = {
     [RD_RFL_WHY_NODUAL] = "a device or a key without dual-source blending (today's entry)",
     [RD_RFL_WHY_MODULE] = "its modules not made (not in the shader table)",
     [RD_RFL_WHY_TEST] = "its self-test has not passed",
-    [RD_RFL_WHY_LINEAR] = "read by linear (not one SCENE texel a DISPLAY texel at a whole "
-                          "offset): the Load needs the nearest window",
+    [RD_RFL_WHY_LINEAR] = ("read by linear (not one SCENE texel a DISPLAY texel at a whole "
+                           "offset): the Load needs the nearest window"),
     [RD_RFL_WHY_KEY] = "not a key of the reduction's form (rd__reduce_hw_key_ok)",
     [RD_RFL_WHY_CASE] = "its DrawCB neither the TEX nor the TEX_FADES case",
     [RD_RFL_WHY_PIPE] = "its pipeline not made",
-    [RD_RFL_WHY_BIND] = "noted at its DrawCB and never bound with its key inside the "
-                        "reduction's window",
+    [RD_RFL_WHY_BIND] = ("noted at its DrawCB and never bound with its key inside the "
+                         "reduction's window"),
 };
 
 const char *rd__reduce_float_why_text(int why)

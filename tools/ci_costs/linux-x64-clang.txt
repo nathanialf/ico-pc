@@ -941,6 +941,8 @@ rd_raw_vk11 4.47
 rd_raw_vk11s 1.06
 rd_reduce_float 0.60  # estimate: measured 0.51 s locally (gcc -O2, standalone), not CI
 rd_reduce_float_sabotage 0.20  # estimate: measured 0.15 s locally (its one exhaustive step), not CI
+rd_reduce_float_ab 75.91  # estimate: rd_sstr_own_run_ab x 0.17 (measured here on lavapipe 80.6 s against its 464.8 s: 6 replays of the presented picture against 14 with pass dumps)
+rd_reduce_float_ab_sabotage 93.77  # estimate: rd_sstr_own_run_ab x 0.21 (measured here on lavapipe 98.7 s against its 464.8 s)
 rd_reduce_hw 0.00
 rd_reduce_hw_ab 637.40  # estimate: rd_reduce_spec_ab x 2.5 (56 replays at up to 2364x1080 against 36 at 1x; not run here)
 rd_reduce_hw_sabotage 405.94  # estimate: rd_reduce_spec_sabotage x 2 (14 replays at 2364x1080 against 12 at 1x; not run here)
