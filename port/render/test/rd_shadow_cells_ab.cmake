@@ -1,5 +1,5 @@
-# rd_shadow_cells_ab: the shadow composites over their live cells (port/render/rd_shadow_cells.c;
-# docs/port/RENDER_PERF_2.md "The shadow composites over their live cells") against drawn whole, on
+# rd_shadow_cells_ab: the shadow composites over a mask of cells (port/render/rd_shadow_cells.c;
+# docs/port/RENDER_PERF_3.md "The shadow composites over a mask of cells") against drawn whole, on
 # every fixture of the list (port/render/test/fixtures/lists/shadow_cells.txt), rd_replay_tool's
 # --pass-dump with --stats and --repeat 2 at the Pixel 4 XL's setting (ICO_VK_FAKE_LIMITS=moltenvk,
 # ICO_VK_FAKE_NO_DST=1, ICO_RD_DATE_PATH=snapshot; Enhanced 3040x1440, Full height), run A
@@ -8,7 +8,8 @@
 # A: "shadow cells off" and none over cells.  B: its self-test passed ("shadow cells: on (self-test
 # passed"), every PNG of the pass dump and the picture within 1 level of A's channel by channel
 # (png_level_diff.py: a live cell's UV is interpolated from the cell's corners, so a bilinear tap
-# can round otherwise; the self-test's bound), the same passes, and over the list at least one
+# can round otherwise; the self-test's bound), A's passes plus the last replay's mask passes (one
+# a level, at least one where a composite went over cells), and over the list at least one
 # composite over cells (the --stats line: the path ran).  Sabotage: B's self-test refused ("shadow
 # cells: off for the run (self-test failed"), none over cells, A's bytes.
 # -DTOOL=<rd_replay_tool> -DFIXTURE_TOOL=<rd_fixture_tool> -DFIXTURES=<the fixtures folder>
@@ -32,7 +33,7 @@ set(args --enhanced --resolution 1920x1440 --full-height --present 1920x1440 --g
     --repeat 2)
 set(env ICO_VK_FAKE_LIMITS=moltenvk ICO_VK_FAKE_NO_DST=1 ICO_RD_DATE_PATH=snapshot)
 set(drawsRe "stats: ([0-9]+) draws, ([0-9]+) passes")
-set(scRe "stats: shadow cells (on|off): ([0-9]+) composites over cells \\(([0-9]+) draws, ([0-9]+) cells\\)")
+set(scRe "stats: shadow cells (on|off): ([0-9]+) composites over cells \\(([0-9]+) draws, ([0-9]+) cells\\), ([0-9]+) mask passes \\(([0-9]+) in the last replay")
 set(diffRe "png_level_diff: [0-9]+ x [0-9]+, [0-9]+ channels: [0-9]+ equal, ([0-9]+) one level apart, ([0-9]+) more \\(largest ([0-9]+)\\), ([0-9]+) pixels differ")
 set(failures 0)
 set(first TRUE)
@@ -90,6 +91,7 @@ foreach(name IN LISTS names)
       break()
     endif()
     set(np_${arm} "${CMAKE_MATCH_2}")
+    set(mk_${arm} "${CMAKE_MATCH_6}")
   endforeach()
   if(bad)
     continue()
@@ -118,11 +120,21 @@ foreach(name IN LISTS names)
     math(EXPR comps "${comps} + ${np_b}")
     message(STATUS "${name}: ${np_b} composites over cells")
   endif()
-  if(NOT passes_b EQUAL passes_a)
-    message(SEND_ERROR "${name}: ${passes_b} passes in run B, ${passes_a} in A: the cells add or "
-                       "take none")
+  # the cells add their levels' mask passes (one a level, the last replay's) and take none
+  if(NOT SABOTAGE AND np_b GREATER 0 AND mk_b LESS 1)
+    message(SEND_ERROR "${name}: composites over cells in run B but no mask pass")
     math(EXPR failures "${failures} + 1")
   endif()
+  math(EXPR want "${passes_a} + ${mk_b}")
+  if(SABOTAGE)
+    set(want "${passes_a}")
+  endif()
+  if(NOT passes_b EQUAL want)
+    message(SEND_ERROR "${name}: ${passes_b} passes in run B, ${passes_a} in A with ${mk_b} mask "
+                       "passes: the cells add their masks' passes alone")
+    math(EXPR failures "${failures} + 1")
+  endif()
+  message(STATUS "${name}: passes ${passes_a} off, ${passes_b} on (${mk_b} mask passes)")
   file(GLOB pngs RELATIVE "${OUT}/${name}/a" "${OUT}/${name}/a/*.png")
   list(LENGTH pngs npng)
   if(npng EQUAL 0)

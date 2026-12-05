@@ -18,17 +18,17 @@
 # and one composite over rectangles over the list; rd_shadow_rects_ab_sabotage: =sabotage
 # refused, none over rectangles, A's bytes.
 # rd_shadow_cells (rd_shadow_cells_test cpu): ICO_RD_SHADOW_CELLS's words, the cells' edges over
-# 20000 random areas and grids (no gap, no overlap) and the collapse arithmetic over 1200 random
-# levels and sprites (every bilinear tap of a collapsed cell's pixels, half a texel either way,
-# reads alpha 0).  No device.  rd_shadow_cells_selftest (frames, ICO_RD_SHADOW_CELLS=1,
+# 20000 random areas and grids (no gap, no overlap) and the collapse arithmetic by the levels' mask
+# over 1200 random levels and sprites (the exact rule's live cells kept; every bilinear tap of a
+# collapsed cell's pixels, half a texel either way, reads alpha 0).  No device.  rd_shadow_cells_selftest (frames, ICO_RD_SHADOW_CELLS=1,
 # ICO_RD_DATE_PATH=snapshot): the start-up self-test passed (exact, or within 1 level with no pixel
 # changed outside the live cells) and its cover counted the collapsed cells; no validation error.
 # rd_shadow_cells_sabotage (=sabotage): the self-test refused.  77 (SKIP) without a Vulkan device.
 # rd_shadow_cells_ab (test/rd_shadow_cells_ab.cmake): the fixture of
 # test/fixtures/lists/shadow_cells.txt at 1920x1440 with DATE by the snapshot and the start-up
 # self-tests run,
-# ICO_RD_SHADOW_CELLS=0 against =1: every target within 1 level (png_level_diff.py), the same
-# passes, at least one composite over cells over the list; rd_shadow_cells_ab_sabotage: =sabotage
+# ICO_RD_SHADOW_CELLS=0 against =1: every target within 1 level (png_level_diff.py), A's passes
+# plus the mask passes, at least one composite over cells over the list; rd_shadow_cells_ab_sabotage: =sabotage
 # refused, none over cells, A's bytes.
 target_sources(ico_render PRIVATE rd_shadow_rects.c rd_shadow_cells.c)
 
