@@ -1390,6 +1390,7 @@ void window_present_pace(int hz)
                 }
                 /* the ledger's part lost at the ceiling under the step rule */
                 s_pres.budget.ruleHeld = !st.guard && st.rtWhy != PACE_RT_GO;
+                s_pres.budget.backedOff = s_pres.stepEst.backoff != 0;
                 picWhy = pic_further_rule(st.guard, now, st.rtWhy);
                 break;
             case PACE_TIMER_GAP:

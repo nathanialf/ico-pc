@@ -1295,8 +1295,10 @@ alpha stays the grid's.
   anything else; blocks with 44 to 380 of them lose 6 to 76). That back-off is the outlier rule's
   gap below (a picture's own reads far over their typical). The 10 s line's allowance part now carries the ledger that splits the idle
   time (`charged C s for N presents, their own O s (T timed), L s lost at its ceiling in S steps (R
-  s where the step rule held)`; [DISPLAY_STATS.md](DISPLAY_STATS.md)); before, a 256-byte buffer
-  cut that part off, losing its GPU figure.
+  s where the step rule held, B s of it backed off)`; [DISPLAY_STATS.md](DISPLAY_STATS.md)); before, a
+  256-byte buffer cut that part off, losing its GPU figure. B, the part lost in steps planned at
+  the whole period, and the `GPU between replays` line's idle after keep frames split the
+  cutscenes' idle between the back-off and the fades (`docs/port/evidence/pacing/pace9/`).
 - **A keep frame's picture is planned by the keep frames' own GPU time** (`pace_rt_post_gpu_ns`,
   `PaceRtAsk.postGpuNs`). What a keep frame is on this path: a game frame closed with the keep flag
   (`rd_end_frame`'s keep: the game drew lists 11 and 12, a menu or a fade, over the picture held),
