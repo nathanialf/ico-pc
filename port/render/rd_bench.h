@@ -531,13 +531,6 @@ enum {
        body, row k (RD_RDR_*) is RD_BENCH_S_RDR0 + k; the effects family */
     RD_BENCH_S_RDR0,
     RD_BENCH_S_RDR_LAST = RD_BENCH_S_RDR0 + 7,
-    /* AURA40's block: the aura's paste's inside by fx_aura_lean_ps (its
-       texel's arithmetic in exact floats) forced on past its self-test,
-       then forced off (fx_straight_aura_ps) (rd_aura_lean.c
-       rd__aura_lean_force); each counts the insides it drew (RdPerfRecord
-       rowReplaced); exact (the effects family) */
-    RD_BENCH_S_AURA_LEAN_ON,
-    RD_BENCH_S_AURA_LEAN_OFF,
     /* FLOATSHADOW's block: the shadow composites by sprite_float_date_gt_ps and
        the fog by fog_float_ps (their per-pixel arithmetic in exact float)
        forced on past their self-tests, then off (today's entries)

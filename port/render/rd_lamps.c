@@ -117,7 +117,6 @@
 #include "rd_aura_rows.h"
 #include "rd_menu_lean.h"
 #include "rd_post_lean.h"
-#include "rd_aura_lean.h"    /* the aura's paste's inside in floats */
 #include "rd_float_shadow.h" /* per-pixel arithmetic in float */
 #include "rd_mblur_axis.h"
 #include "rd_count_straight.h"
@@ -911,7 +910,6 @@ void rd__lamps_init(void)
     rd__aura_rows_init();      /* the aura's rows at fixed taps: nothing made here */
     rd__mlean_init();          /* the pause menu's textured draws' entries: nothing made here */
     rd__post_lean_init();      /* the paste's and the motion blur's lean entries: nothing made */
-    rd__aura_lean_init();      /* the aura's paste's inside in floats: nothing made here */
     rd__float_shadow_init();   /* per-pixel arithmetic in float: nothing made here */
     rd__mblur_axis_init();     /* the motion blur's inside by its table: nothing made here */
     rd__adrop_init();          /* the composites' alpha passes not drawn (rd_alpha_drop.c) */
@@ -2082,7 +2080,6 @@ void rd__lamps_shutdown(void)
     rd__aura_rows_shutdown();      /* its modules (rd_aura_rows.c) */
     rd__mlean_shutdown();          /* its modules (rd_menu_lean.c) */
     rd__post_lean_shutdown();      /* its modules (rd_post_lean.c) */
-    rd__aura_lean_shutdown();      /* its module (rd_aura_lean.c) */
     rd__float_shadow_shutdown();   /* its modules (rd_float_shadow.c) */
     rd__mblur_axis_shutdown();     /* its module and AXIS (rd_mblur_axis.c) */
     rd__count_straight_shutdown(); /* its modules (rd_count_straight.c) */
@@ -2855,7 +2852,6 @@ void rd_lamps_line(void)
     rd__aura_rows_line();      /* the aura's rows at fixed taps (rd_aura_rows.c) */
     rd__mlean_line();          /* the pause menu's textured draws' entries (rd_menu_lean.c) */
     rd__post_lean_line();      /* the paste's and the motion blur's lean entries (rd_post_lean.c) */
-    rd__aura_lean_line();      /* the aura's paste's inside in floats (rd_aura_lean.c) */
     rd__float_shadow_line();   /* per-pixel arithmetic in float (rd_float_shadow.c) */
     rd__mblur_axis_line();     /* the motion blur's inside by its table (rd_mblur_axis.c) */
     rd__adrop_line();          /* the composites' alpha passes not drawn (rd_alpha_drop.c) */

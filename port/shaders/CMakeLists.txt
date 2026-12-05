@@ -899,12 +899,6 @@ ico_add_shader(fx_paste_lean_ps post_lean.hlsl fx_paste_lean_ps fragment
                DEFINES ICO_FX_FRAME=1 ICO_FX_PASTE=1 POST_LEAN=1)
 ico_add_shader(fx_mblur_lean_ps post_lean.hlsl fx_mblur_lean_ps fragment
                DEFINES ICO_FX_MBLUR=1 POST_LEAN=2)
-# the aura's paste drawn whole by fx_straight_aura_ps's statements with the texel's arithmetic in
-# exact floats (post_lean.hlsl POST_LEAN=3: the GS bilinear, MODULATE by any RGBAQ, the As blend,
-# PABE and FBA; one block; port/render/rd_aura_lean.c, over fx_straight_aura_ps's inside, behind
-# that entry's own start-up self-test with this entry inside), on every backend
-ico_add_shader(fx_aura_lean_ps post_lean.hlsl fx_aura_lean_ps fragment
-               DEFINES ICO_FX_BLEND=1 POST_LEAN=3)
 # per-pixel arithmetic in exact float (port/render/rd_float_shadow.c, each behind its straight-line
 # entry's own start-up self-test with this entry in that entry's arm), dual-source only: the shadow
 # composite's (sprite_float.hlsl, for sprite_straight_date_gt_ps: the level texel's alpha test before

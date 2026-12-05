@@ -64,74 +64,29 @@ sum (fx_aura_sum_ps 22 848) are as above. The paste's source is now proven alpha
 rows)". The band is copied out of SCENE (3042x11), and the aura's SCENE pass loads and stores
 SCENE with three draws: fx_sprite_ps 33 462 (the band through its copy), fx_const_ps 3 042 and
 fx_const_straight_ps 4 343 976 (alpha only, colour write mask alpha). The crack fill's swap pass
-before it is crack_straight_22_ps 4 353 624. The aura lean below takes 0 of 0 here: no paste
-reaches fx_straight_aura_ps. The phone takes the split through the band because its profile's
+before it is crack_straight_22_ps 4 353 624. No paste reaches fx_straight_aura_ps here. The phone takes the split through the band because its profile's
 tile class sets `RdProfile.auraBand`; lavapipe needs `ICO_RD_AURA_PASTE=band` as well as
 `ICO_VK_FAKE_NO_DST=1` to take the same path (without it lavapipe draws the paste whole, "no local
 read and no band's snapshot here"). On this picture the full-size cost in list 8 is
 fx_const_straight_ps's alpha-only fill: no texel read, no integer arithmetic. No load or store
 that nothing reads, and no draw that changes no pixel, was found here either.
 
-## The aura's paste in floats
+## The aura's paste in floats (retired)
 
-`port/render/rd_aura_lean.c` (`rd_aura_lean.h`), `port/shaders/post_lean.hlsl`
-`fx_aura_lean_ps` (POST_LEAN=3, the ICO_FX_BLEND build).
-
-**Why.** The account above leaves one full-size draw in lists 7-9 with integer texel arithmetic:
-the paste drawn whole by fx_straight_aura_ps over 4.37 M texels. On the same phone the reduction's
-draw lost about 3 ms when the same kind of integer arithmetic was written in floats
-(`rd_reduce_float.h`). The lean entries of `rd_post_lean.c` cover the glow's paste and the motion
-blur only for RGBAQ 128 (MODULATE the identity); the aura's paste draws RGBAQ 64 64 64 128 with
-the As blend.
-
-**What.** fx_aura_lean_ps keeps fx_straight_aura_ps's statements for the texel's position and
-computes the GS bilinear, MODULATE with TCC by any RGBAQ, the blend `((Cs - Cd) As >> 7) + Cd`
-with COLCLAMP, PABE and FBA in floats. Each step is exact: every value is an integer or a fraction
-with a power-of-two denominator whose numerator is at most 65 025, and `floor` is the arithmetic
-shift's rounding for either sign. `rd_fx_straight.c` still draws the split (the inside under a
-scissor, fx_blend_ps beside it); only the inside's pipeline is swapped (`rd__aura_lean_pick`), so
-the passes, the draws and the texels drawn are the same.
-
-**Exact.** The start-up self-test is fx_straight_aura_ps's own (`rd__fx_straight_check_inside`):
-the sprite drawn three times into one random destination (fx_blend_ps whole, the split with
-fx_aura_lean_ps inside, fx_blend_ps whole again) at 3.75x3.214 and 2x, three forms (RGBAQ 64 64
-64 128 with both clamps, PABE over REPEAT with As 200, FBA with As 77), every byte compared. On by
-default where it passed; off for a start after a lost one (ICO_LOSS_ROW). `ICO_RD_AURA_LEAN=0|1|
-sabotage` is the tests' word (no config key); sabotage gives the split's first band another RGBAQ,
-so the check must refuse.
-
-**Proof on the stage 40 picture** (lavapipe, the setting above): with ICO_RD_AURA_LEAN=0 and =1
-the replay draws 191 draws in 19 passes both ways; the paste's pass shades 4 367 206 fragments by
-fx_straight_aura_ps, then the same 4 367 206 by fx_aura_lean_ps, its two strips beside by
-fx_blend_ps (6 084 and 7 190) both ways; the presented picture is byte for byte the same. The
-module is 1 880 SPIR-V words against fx_straight_aura_ps's 2 042. Its price on the phone is not
-measured yet: the rc bench's pair "the aura's paste drawn whole with its inside's arithmetic in
-floats (fx_aura_lean_ps): on" and "...: off (fx_straight_aura_ps)" (`RD_BENCH_S_AURA_LEAN_ON`,
-`_OFF`, the effects family, each counting the insides it drew in `rowReplaced`) is the measure.
-
-**Lines.** Once a run: `rd: aura lean: self-test of fx_aura_lean_ps inside fx_straight_aura_ps's
-split against fx_blend_ps whole: passed: N texels the same, M of them inside, ...`, the state line
-`rd: aura lean: the aura's paste drawn whole with fx_straight_aura_ps's inside by fx_aura_lean_ps
-(...): on (...)` and `rd: aura lean: the aura's paste's inside drawn by fx_aura_lean_ps in place
-of fx_straight_aura_ps (N texels), frame F (reported once)`; the 10 s line `window: aura lean: T
-of S of the aura's paste's insides by fx_aura_lean_ps (N texels), K kept by fx_straight_aura_ps
-(why)`; the tool's `stats: aura lean on|off (self-test ...): T of S lean, N texels by
-fx_aura_lean_ps`.
-
-**Tests.** `rd_aura_lean` (CPU): every float step against the integers it stands for over every
-value (the bilinear step over 256 x 256 x 16, MODULATE over 256 x 256, the blend over 256 x 256 x
-256, PABE and FBA), the switch's words, the slot, the module in the table. `rd_aura_lean_ab`
-(lavapipe): fx-vu-3086 (an aura object drawn, so the paste is drawn whole) at the Pixel 4 XL's
-setting without the local read, the entry off, on and under sabotage: the same passes, draws and
-bytes in every target the replay writes, every inside lean when on, none under sabotage with the
-self-test refused.
+`fx_aura_lean_ps` drew the inside of the aura's paste (drawn whole by fx_straight_aura_ps, 4.37 M
+texels on the stage 40 picture) with the texel's arithmetic in exact floats, behind
+fx_straight_aura_ps's own start-up self-test. The Pixel 4 XL priced its bench pair as no gain:
+on worst-40-11867 its rows read -0.35 ms and +0.24 ms in one run, inside the run-to-run
+noise. Its entry, its unit, its switch, its rows and its tests were removed
+to free the fragment slot that the sheets' zero-term discard takes ("The zero-term discard"
+below). The paste is drawn by fx_straight_aura_ps again, as before it.
 
 ## What is left in lists 7-9 without an exact cut here
 
 - **The rows' pass in floats** (fx_aura_rows16_ps: 16 weighted taps and an integer division at
   each of 293 760 texels). Exact in floats (the weighted sum stays under 2^24; the division by a
-  reciprocal with a one-step fix-up), unbuilt: the last fragment slot went to fx_aura_lean_ps, so
-  it needs another entry retired first.
+  reciprocal with a one-step fix-up), unbuilt: every fragment slot is taken, so it needs another
+  entry retired first.
 - **AURA_WORK's pass**: 16.7 MB stored and 20.9 MB of depth loaded for 95 635 fragments. The
   pass area cannot shrink it: the VU draws' coverage is known only to the GPU, and the clear
   covers the target. An exact smaller form needs a CPU bound of the aura object's draws.
