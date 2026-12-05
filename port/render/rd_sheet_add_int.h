@@ -20,6 +20,7 @@ enum {
     SADD_WHY_MOVED,
     SADD_WHY_ROUND,
     SADD_WHY_FULL,
+    SADD_WHY_ZERO, /* a FIX 0 mesh: the zero cut's while it is on (drawn in its bench row) */
     SADD_WHY_COUNT
 };
 

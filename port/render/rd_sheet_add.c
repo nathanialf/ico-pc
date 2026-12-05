@@ -19,7 +19,8 @@
 #include "rd_rc_words.h" /* RD_RC_DEFAULT_WORDS */
 #include "rd_sheet_add_int.h"
 #include "rd_tex.h"
-#include "rd_vis.h" /* rd__vis_mesh_box, rd__vis_gs_bounds: a draw's screen box */
+#include "rd_vis.h"      /* rd__vis_mesh_box, rd__vis_gs_bounds: a draw's screen box */
+#include "rd_zero_cut.h" /* rd_zc_state_kind, rd__zc_on: the FIX 0 meshes it takes first */
 
 /* ------------------------------------------------------------ the pure part */
 
@@ -151,6 +152,7 @@ static const char *const kWhy[SADD_WHY_COUNT - RD_ADROP_WHY_COUNT] = {
     "its box at the draw outside the planned cells",
     "the blend's rounding not measured",
     "the plan's table full",
+    "a FIX 0 mesh the zero cut takes (drawn whole in its bench row)",
 };
 
 const char *rd__sadd_why_text(int why)
@@ -282,6 +284,7 @@ bool rd__sadd_frame_has(const RdFrame *f)
     }
     RdStateBlock st = f->startState;
     const uint32_t T = sceneId();
+    const bool zcOn = rd__zc_on();
     for (int l = 0; l < RD_LIST_COUNT; l++) {
         const RdCmdList *list = &f->lists[l];
         for (uint32_t i = 0; i < list->count; i++) {
@@ -289,7 +292,12 @@ bool rd__sadd_frame_has(const RdFrame *f)
             if (rd__apply_state(&st, c)) {
                 continue;
             }
-            if (l >= 4 && l <= 6 && st.color == T && candidateState(c->type, &st)) {
+            /* a FIX 0 mesh with Z write off is the zero cut's where it is on
+               (rd_zero_cut.c rd__zc_skip runs first at the draw, by the same
+               alpha rule): it never reaches this unit, so it does not make
+               the bench's row (stage 40's 38 deja vu sheets are all such) */
+            if (l >= 4 && l <= 6 && st.color == T && candidateState(c->type, &st) &&
+                !(zcOn && rd_zc_state_kind(c->type, &st.ds) == RD_ZC_KIND_MESH0)) {
                 return true;
             }
         }
@@ -518,6 +526,7 @@ static void plan(const RdFrame *f)
     g_rdSadd.nTex = 0;
     const int kind = g_rdSadd.round;
     const uint32_t budget = g_rdSadd.env == 2 ? RD_SADD_SABOTAGE : RD_SADD_BUDGET;
+    const bool zcOn = rd__zc_on();
     uint32_t np = 0;
     for (uint32_t i = 0; i < g_rdSadd.n; i++) {
         SaddCand *k = &g_rdSadd.c[i];
@@ -526,6 +535,14 @@ static void plan(const RdFrame *f)
             continue;
         }
         const RdCmd *c = k->cmd;
+        /* a FIX 0 mesh with Z write off is the zero cut's while it is on: it
+           takes it first at the draw by the same alpha rule, and its bench
+           row (the zero cut forced off) must find it drawn, not left out
+           here as an exact sheet */
+        if (zcOn && rd_zc_state_kind(c->type, &k->st.ds) == RD_ZC_KIND_MESH0) {
+            k->verdict = SADD_WHY_ZERO;
+            continue;
+        }
         RdVuPayload p;
         if (!f || !f->payload || c->u[2] < sizeof(p)) {
             k->verdict = SADD_WHY_VERTEX;
