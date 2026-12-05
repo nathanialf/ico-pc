@@ -2300,7 +2300,18 @@ frame's number), and for a mesh draw that names the interpolation's scratch mesh
 them), not its stream serial. A mesh the game writes every tick keeps the version each tick drew
 (`rd_mesh.c` `keepVersion`), so every present of a still scene draws it through a scratch copy
 rewritten with the same bytes and a new serial; keyed by the serial, no two pictures keyed alike
-(the paused Pixel 4 XL: 0 pictures held, every take's key new). The settings, the filter, the fog path, the blend mode, SCENE's and DISPLAY's
+(the paused Pixel 4 XL: 0 pictures held, every take's key new). Every mesh draw is keyed by what it
+reads from its mesh the same way, not by the mesh's id (`meshKey`, kept per id until the stream's
+serial, the mesh's generation or an array moves; a game mesh by its stream's bytes and the counts it was made with: its marks, indices and the counts beside them are written in place at its first upload from its own stream and batches, so equal streams give equal ones, and hashed they keyed a mesh's first replay apart from its second; a scratch mesh whole): a part with morphs is
+drawn from `grp->packets` on odd frames and `grp->morph` on even ones (`RegistPacket.c`,
+`buffer_ID = frame_count & 1`), two meshes of one layout that hold the same bytes while the game is
+paused, so by id every tick keyed apart (the boy's morph part on the paused Pixel 4 XL: the key
+moved at its draw at every tick). The interpolation's head copy of the feedback pair
+(`rd_interp.c` `feedback`: FEED128 into FEED_HELD at a tick's first present, FEED_HELD into FEED128
+at the later ones) is keyed as one copy in either direction (`RdHoldScan.feedPair`); a chain whose
+lists copy the pair settles only where the settled readback holds FEED128 and FEED_HELD as the same
+bytes (`rd__hold_pair_equal`), where either copy writes a target with its own bytes, so a take of
+one direction stands for a picture of the other. The settings, the filter, the fog path, the blend mode, SCENE's and DISPLAY's
 textures, sizes and formats; and two change counters: meshes (`rd__hold_mesh_changed`: made,
 destroyed, a morph with other bytes, a facing table, the content table's switches; `rd_mesh.c`)
 and textures (`rd__hold_tex_changed`: every place a texture is marked for upload, made or

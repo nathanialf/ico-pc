@@ -79,6 +79,11 @@ typedef struct RdHoldScan {
     /* RD_HOLD_RULE_MENU: the first list 11-12 command refused (list, index) */
     int8_t badList;
     uint32_t badCmd;
+    /* lists 0-10 copy FEED128 into FEED_HELD or back (the interpolation's
+       head copy, rd_interp.c feedback: one direction at a tick's first
+       present, the other at the later ones); the key takes the two as one,
+       so a chain settles only where the pair holds the same bytes */
+    bool feedPair;
 } RdHoldScan;
 
 int rd__hold_scan(const RdFrame *f, RdHoldScan *s);
@@ -91,6 +96,17 @@ uint64_t rd__hold_state_key(void);
  * stream, indices, batches, marks and the counts and flags beside them
  * (rd_hold_key.c cmdKey; ~0 for none) */
 uint64_t rd__hold_scratch_key(const RdMeshRec *m);
+
+/* A carried target's rows in a readback: its id, where they start, how many
+ * bytes (pitch padding left out) */
+typedef struct RdHoldPart {
+    uint32_t id;
+    uint64_t off, bytes;
+} RdHoldPart;
+
+/* FEED128's and FEED_HELD's rows among parts the same bytes (false when
+ * either is not among them; pure) */
+bool rd__hold_pair_equal(const uint8_t *rows, const RdHoldPart *parts, uint32_t n);
 
 /* What moved the lists key from one paused picture to the next (the 10 s
  * line's clause and the first lines; rd_hold_moved.c keeps the picture

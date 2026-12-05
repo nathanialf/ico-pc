@@ -28,6 +28,15 @@
  *               colour word, at its index), a list's length, over the cap
  *   shown again a keep frame with no command is not the pause's end; one
  *               with a command is (the sabotage twin)
+ *   phone       the paused Pixel 4 XL's pictures at Frame rate 60 through
+ *               rd__interp_frame: a tick picture, an in-between picture and
+ *               a picture shown again each tick, the aura's head copy turned
+ *               at every in-between picture and a morph part drawn from its
+ *               two packets in turn: every key the picture before's, most
+ *               pictures held, one first; the other packet with another
+ *               shape keys apart (the sabotage twin)
+ *   feed pair   FEED128 and FEED_HELD the same bytes in a readback: one; a
+ *               byte apart or one of them missing: not (the sabotage twins)
  */
 #include <stdio.h>
 #include <string.h>
@@ -473,6 +482,188 @@ static void testShownAgain(void)
           (unsigned long long)(rd__hold_count(RD_HOLD_NOT_PAUSED) - n0));
 }
 
+/* The Pixel 4 XL's paused first room at Frame rate 60: the game records a
+ * tick every 33 ms while paused, and the presenter shows each tick through
+ * the interpolation (rd_interp.c rd__interp_frame) as a tick picture (the
+ * tick's first present), an in-between picture (a later present) and a
+ * picture shown again (rd_reshow.c's empty keep frame), in that order.  Two
+ * things differ from picture to picture while the scene stands still:
+ *
+ *   the head copy   the aura writes FEED128, so the interpolation puts a
+ *                   copy at list 0's head: FEED128 into FEED_HELD at a tick
+ *                   picture, FEED_HELD into FEED128 at an in-between one
+ *                   (rd_interp.c feedback)
+ *   a morph part    a part with morphCount is drawn from grp->packets on
+ *                   odd frames and grp->morph on even ones (RegistPacket.c,
+ *                   buffer_ID = frame_count & 1): two meshes of one layout
+ *                   and the same bytes, the mesh id another every tick
+ *                   (the boy's "boymodel" part, key ...0308)
+ *
+ * Each picture's lists key and what the chain makes of it (the decision
+ * rd__hold_why and the copy's rule rd__hold_motion_step, as rd__hold_frame
+ * applies them: a new chain at "first" or "lists differ", its take copying
+ * unless the copy is left out, the feedback taken as settled) over 12
+ * ticks: most pictures must come from the held scene. */
+static const char kPart;
+
+static void identityAt(float (*m)[4], int at)
+{
+    for (int c = 0; c < 4; c++) {
+        for (int r = 0; r < 4; r++) {
+            m[at + c][r] = c == r ? 1.0f : 0.0f;
+        }
+    }
+}
+
+static const RdFrame *pausedTick(RdMesh part)
+{
+    rd_begin_frame();
+    scene(90, F_AURA);
+    rd_select_list(0);
+    RdVuDraw d;
+    memset(&d, 0, sizeof(d));
+    d.prog = RD_PROG_PRELIT;
+    d.code = 32;
+    identityAt(d.vu.mem, 4);
+    identityAt(d.vu.mem, 12);
+    identityAt(d.vu.mem, 16);
+    identityAt(d.vu.mem, 24);
+    d.vu.mem[19][0] = 2048.0f;
+    d.vu.mem[19][1] = 2048.0f;
+    rd_draw_vu_mesh(part, &d, RD_KEY(&kPart, 0, 32));
+    menu(200, 0);
+    rd_end_frame(0);
+    return rd__last_frame();
+}
+
+typedef struct Chain {
+    RdHoldMotion motion;
+    bool take;
+    uint64_t ref;
+    int counts[RD_HOLD_COUNT];
+} Chain;
+
+/* one picture through the chain's rules: its decision */
+static int chainStep(Chain *ch, uint64_t key)
+{
+    const bool copyOk = rd__hold_motion_step(&ch->motion, true, key);
+    RdHoldIn in;
+    memset(&in, 0, sizeof(in));
+    in.paused = in.on = in.device = in.settled = true;
+    in.rule = RD_HOLD_RULE_OK;
+    in.take = ch->take;
+    in.lists = key;
+    in.refLists = ch->ref;
+    const int why = rd__hold_why(&in);
+    if (why == RD_HOLD_FIRST || why == RD_HOLD_LISTS) {
+        ch->ref = key;     /* a new chain: this picture its first take */
+        ch->take = copyOk; /* the copy left out: no take (rd_hold.c take) */
+    } else if (why == RD_HOLD_FEEDBACK) {
+        ch->take = ch->take || copyOk;
+    }
+    ch->counts[why]++;
+    return why;
+}
+
+static void testPhoneSequence(void)
+{
+    float stream[3][4];
+    memset(stream, 0, sizeof(stream));
+    for (int i = 0; i < 3; i++) {
+        stream[i][0] = (float)(i * 8);
+        stream[i][1] = (float)(i & 1) * 8.0f;
+    }
+    const uint32_t index[3] = {0, 1, 2};
+    RdVuBatchRec b;
+    memset(&b, 0, sizeof(b));
+    b.indexCount = 3;
+    b.vertexCount = 3;
+    /* the part's two packets: one layout, the same bytes */
+    const RdMesh pa = {rd__vu_mesh_create_raw(stream, 3, 1, index, 3, &b, 1, "boymodel")};
+    const RdMesh pb = {rd__vu_mesh_create_raw(stream, 3, 1, index, 3, &b, 1, "boymodel")};
+    CHECK(pa.id && pb.id && pa.id != pb.id, "the morph part's two meshes");
+    static RdFrame shown;
+    shown.keep = 1;
+    Chain ch;
+    memset(&ch, 0, sizeof(ch));
+    int pictures = 0, keyed = 0, sameAsBefore = 0;
+    uint64_t before = 0;
+    (void)pausedTick(pb); /* the tick before the first */
+    for (int t = 0; t < 12; t++) {
+        (void)pausedTick((t & 1) ? pb : pa);
+        for (int k = 0; k < 2; k++) {
+            /* the tick picture, then the in-between one */
+            const RdFrame *f =
+                rd__interp_frame(rd__prev_frame(), rd__last_frame(), k ? 0.9f : 0.4f, k == 0, NULL);
+            CHECK(f != NULL, "tick %d picture %d: a frame", t, k);
+            if (!f) {
+                continue;
+            }
+            if (t == 0) {
+                /* the head copy is there (the premise) */
+                const RdCmd *c0 = &f->lists[0].cmds[0];
+                CHECK(f->lists[0].count && c0->type == RDC_COPY &&
+                          c0->u[0] == rd_target(k ? RD_TARGET_FEED_HELD : RD_TARGET_FEED128).id,
+                      "picture %d: the interpolation's head copy (%u)", k, c0->type);
+                RdHoldScan s;
+                CHECK(rd__hold_scan(f, &s) == RD_HOLD_RULE_OK && s.feedPair,
+                      "picture %d: qualifies, the feedback pair copied", k);
+            }
+            const uint64_t key = rd__hold_lists_key(f);
+            sameAsBefore += keyed && key == before;
+            keyed++;
+            before = key;
+            (void)chainStep(&ch, key);
+            pictures++;
+        }
+        /* the picture shown again: no list, left out of the chain */
+        CHECK(rd__hold_frame(&shown, 1, true) == &shown, "tick %d: shown again", t);
+    }
+    printf("rd_hold_test: phone sequence: %d pictures: %d held, %d first, %d lists differ, "
+           "%d feedback; keys equal to the picture before's %d of %d\n",
+           pictures, ch.counts[RD_HOLD_HELD], ch.counts[RD_HOLD_FIRST], ch.counts[RD_HOLD_LISTS],
+           ch.counts[RD_HOLD_FEEDBACK], sameAsBefore, keyed - 1);
+    CHECK(sameAsBefore == keyed - 1, "every key equals the picture before's (%d of %d)",
+          sameAsBefore, keyed - 1);
+    CHECK(ch.counts[RD_HOLD_HELD] * 2 > pictures, "held %d of %d pictures, want above half",
+          ch.counts[RD_HOLD_HELD], pictures);
+    CHECK(ch.counts[RD_HOLD_FIRST] <= 1, "first %d times, want once", ch.counts[RD_HOLD_FIRST]);
+    /* the sabotage twin: the part's other packet with one byte of another
+       shape (a real morph) keys apart */
+    RdMeshRec *mb = rd__mesh_rec(pb.id);
+    if (mb) {
+        (void)pausedTick(pa);
+        const uint64_t ka =
+            rd__hold_lists_key(rd__interp_frame(rd__prev_frame(), rd__last_frame(), 0.4f, 1, NULL));
+        ((uint8_t *)mb->stream)[4] ^= 1u;
+        rd__mesh_stream_written(mb);
+        (void)pausedTick(pb);
+        const uint64_t kb =
+            rd__hold_lists_key(rd__interp_frame(rd__prev_frame(), rd__last_frame(), 0.4f, 1, NULL));
+        CHECK(ka != kb, "the other packet with another shape: another key");
+        ((uint8_t *)mb->stream)[4] ^= 1u;
+        rd__mesh_stream_written(mb);
+    }
+    rd_destroy_vu_mesh(pa);
+    rd_destroy_vu_mesh(pb);
+}
+
+/* the feedback pair's two directions are one only where FEED128 and
+ * FEED_HELD hold the same bytes in the settled readback (rd_hold.c collect):
+ * a byte apart, not settled (the sabotage twin) */
+static void testFeedPair(void)
+{
+    uint8_t rows[2 * 64];
+    memset(rows, 7, sizeof(rows));
+    const uint32_t feed = rd_target(RD_TARGET_FEED128).id;
+    const uint32_t held = rd_target(RD_TARGET_FEED_HELD).id;
+    const RdHoldPart parts[2] = {{feed, 0, 64}, {held, 64, 64}};
+    CHECK(rd__hold_pair_equal(rows, parts, 2), "the pair the same: one");
+    rows[70] ^= 1u;
+    CHECK(!rd__hold_pair_equal(rows, parts, 2), "a byte apart: not one");
+    CHECK(!rd__hold_pair_equal(rows, parts, 1), "one of the two not read: not one");
+}
+
 int main(void)
 {
     if (!rd__init_record_only(512, 512)) {
@@ -487,6 +678,8 @@ int main(void)
     testMotion();
     testMoved();
     testShownAgain();
+    testPhoneSequence();
+    testFeedPair();
     rd_shutdown();
     if (failures) {
         printf("rd_hold_test: %d failures\n", failures);

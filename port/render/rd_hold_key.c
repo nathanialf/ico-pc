@@ -174,6 +174,29 @@ static bool menuOk(const RdFrame *f, const RdCmd *c, const RdStateBlock *st)
     return d->test.date == RD_DATE_OFF && st->aa1 == 0;
 }
 
+/* a copy of FEED128 into FEED_HELD or back (rd_interp.c feedback) */
+static bool feedPairCopy(const RdCmd *c)
+{
+    const uint32_t feed = rd_target(RD_TARGET_FEED128).id;
+    const uint32_t held = rd_target(RD_TARGET_FEED_HELD).id;
+    return feed && held &&
+           ((c->u[0] == feed && c->u[1] == held) || (c->u[0] == held && c->u[1] == feed));
+}
+
+bool rd__hold_pair_equal(const uint8_t *rows, const RdHoldPart *parts, uint32_t n)
+{
+    const RdHoldPart *a = NULL, *b = NULL;
+    for (uint32_t k = 0; k < n; k++) {
+        if (slotOf(parts[k].id) == RD_TARGET_FEED128) {
+            a = &parts[k];
+        } else if (slotOf(parts[k].id) == RD_TARGET_FEED_HELD) {
+            b = &parts[k];
+        }
+    }
+    return a && b && rows && a->bytes == b->bytes &&
+           memcmp(rows + a->off, rows + b->off, (size_t)a->bytes) == 0;
+}
+
 int rd__hold_scan(const RdFrame *f, RdHoldScan *s)
 {
     memset(s, 0, sizeof(*s));
@@ -204,6 +227,9 @@ int rd__hold_scan(const RdFrame *f, RdHoldScan *s)
                 s->menuDraws +=
                     l == RD_HOLD_LIST && c->type != RDC_NOP && c->type != RDC_OVERLAY_TEXT;
                 continue;
+            }
+            if (c->type == RDC_COPY && feedPairCopy(c)) {
+                s->feedPair = true;
             }
             uint32_t ids[6];
             const uint32_t n = touched(f, c, &st, ids);
@@ -299,6 +325,49 @@ uint64_t rd__hold_scratch_key(const RdMeshRec *m)
     return h;
 }
 
+/* A game mesh's key: its stream's bytes and the counts it was made with,
+ * kept by its id until the stream is written again (its serial, unique over
+ * every mesh) or the mesh made again (gen).  Not its indices, batches,
+ * marks or the counts beside them: the mesh's first upload writes some of
+ * them in place from the mesh's own stream and batches (the marks and their
+ * count, the index of a sheet; on fx-mobile-164's replays 0 marks before
+ * the first and 64 after), so equal streams of one layout give equal ones,
+ * and hashed they keyed a mesh's first replay apart from its second.  A
+ * scratch mesh (transient) is keyed whole every time (rd__hold_scratch_key):
+ * scratchFor copies another mesh's arrays into it. */
+#define MESH_MEMO 1024u
+
+typedef struct MeshMemo {
+    uint32_t id, gen;
+    uint64_t serial, key;
+    const void *stream;
+} MeshMemo;
+
+static MeshMemo s_meshMemo[MESH_MEMO];
+
+static uint64_t meshKey(uint32_t id)
+{
+    const RdMeshRec *m = rd__mesh_rec(id);
+    if (!m) {
+        return ~0ull;
+    }
+    if (m->transient) {
+        return rd__hold_scratch_key(m); /* rewritten at every present */
+    }
+    const uint32_t w[6] = {m->vertexCount,   m->qwPerVertex, m->batchCount,
+                           m->materialCount, m->srcQw,       m->vu};
+    MeshMemo *e = &s_meshMemo[(id * 2654435761u >> 8) % MESH_MEMO];
+    if (!(e->id == id && e->gen == m->gen && e->serial == m->streamSerial &&
+          e->stream == (const void *)m->stream)) {
+        e->key = m->stream ? bytes(m->stream, (size_t)m->vertexCount * m->qwPerVertex * 16u) : 0u;
+        e->id = id;
+        e->gen = m->gen;
+        e->serial = m->streamSerial;
+        e->stream = m->stream;
+    }
+    return mix(e->key, bytes(w, sizeof(w)));
+}
+
 /* one command: its bytes with the payload offsets zeroed, then the bytes
  * they name */
 static uint64_t cmdKey(const RdFrame *f, const RdCmd *c)
@@ -313,6 +382,15 @@ static uint64_t cmdKey(const RdFrame *f, const RdCmd *c)
     case RDC_COPY:
         k.u[2] = 0;
         h = span(f, c->u[2], sizeof(RdCopyRec));
+        if (feedPairCopy(c)) {
+            /* the interpolation's head copy (rd_interp.c feedback): FEED128
+               into FEED_HELD at a tick's first present, back at the later
+               ones; one key for both, the chain settling only where the
+               two hold the same bytes (rd_hold.c collect,
+               rd__hold_pair_equal), so either copy is then a no-op */
+            k.u[0] = rd_target(RD_TARGET_FEED128).id;
+            k.u[1] = rd_target(RD_TARGET_FEED_HELD).id;
+        }
         break;
     case RDC_MESH:
     case RDC_SKINNED:
@@ -321,6 +399,15 @@ static uint64_t cmdKey(const RdFrame *f, const RdCmd *c)
         k.u[1] = 0;
         h = span(f, c->u[1], c->u[2]);
         if (c->type == RDC_MESH || c->type == RDC_SKINNED) {
+            /* the mesh by what the draw reads from it, not by its id: a
+               part with morphs is drawn from grp->packets on odd frames and
+               from grp->morph on even ones (RegistPacket.c, buffer_ID =
+               frame_count & 1), two meshes of one layout that hold the
+               same bytes while the game is paused, so the id alone gave
+               every tick another key (the boy's morph part on the paused
+               Pixel 4 XL: the key moved at its draw at every tick) */
+            k.u[0] = 0;
+            h = mix(h, meshKey(c->u[0]));
             /* the interpolation's scratch mesh (rd_interp.c morphDraw): one
                id from present to present, its stream, indices and batches
                rewritten at each (a blend step, another source mesh), none
@@ -333,10 +420,6 @@ static uint64_t cmdKey(const RdFrame *f, const RdCmd *c)
                every present (scratchFor), whose serial alone would never
                key equal to another present's (the paused Pixel 4 XL:
                every take's key new) */
-            const RdMeshRec *m = rd__mesh_rec(c->u[0]);
-            if (m && m->transient) {
-                h = mix(h, rd__hold_scratch_key(m));
-            }
         }
         if ((c->u[3] & RD_VU_PREV) != 0u && c->type != RDC_PARTICLES) {
             /* the VuPrevCB (velocity): its bytes, the offset left out */
