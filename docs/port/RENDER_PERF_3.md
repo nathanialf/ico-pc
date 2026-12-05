@@ -1,7 +1,8 @@
 # The renderer's performance records, continued further
 
 The renderer's performance records continued from [RENDER_PERF_2.md](RENDER_PERF_2.md) (the repo
-keeps every file under 256 KiB): stage 40's lists 7-9 accounted, and the aura's paste in floats.
+keeps every file under 256 KiB): stage 40's lists 7-9 accounted, the aura's paste in floats,
+and per-pixel integer arithmetic accounted.
 
 ## Stage 40's lists 7-9, accounted
 
@@ -137,3 +138,67 @@ self-test refused.
 - **The paste's rows outside the aura object**: where FEED128's alpha is 0 the paste writes SCENE's
   RGB unchanged and alpha 0 (`rd_aura_paste.c` draws those rows as the alpha alone when no aura
   object is drawn). With an object drawn, which rows hold alpha 0 is known only to the GPU.
+
+## Per-pixel integer arithmetic, accounted
+
+**Why.** On the Pixel 4 XL the one cut that gained in every scene was the reduction's integer
+texel arithmetic written in exact float (`rd_reduce_float.h`). This account lists which fragment
+entries bound at the phone's setting do integer arithmetic per pixel, and how many fragments each
+shades.
+
+**Method.** rd_replay_tool at the phone's setting: the fake Adreno, Enhanced at 3040x1440, Full
+pixel, `ICO_VK_FAKE_NO_DST=1` (the phone has no local read) and `ICO_RD_AURA_PASTE=band` (its band
+split). A Vulkan layer counts each draw's fragment shader invocations on lavapipe, for the last
+replay of each frame. "Integer per pixel" means uint or int arithmetic on per-pixel data in the
+entry's SPIR-V. Work on uniform words alone does not count, and neither do the loads' addresses.
+Fragments are in millions. The columns are the boat (worst-42-4436), the lamps (worst-1-1151),
+the hall (worst-43-6148) and stage 40 (worst-40-11867).
+
+| entry | piece | worst-42-4436 | worst-1-1151 | worst-43-6148 | worst-40-11867 | integer per pixel |
+|---|---|---|---|---|---|---|
+| vu_np_pmfix_nd_ps | lists 4-6 sheets (premultiplied, FIX) | 23.18 | 0.00 | 1.29 | 13.19 | no |
+| sprite_straight_date_gt_ps | shadow composites | 0.02 | 8.61 | 1.44 | 2.49 | yes: MODULATE, alpha test |
+| vu_np_lean_nd_ps | lists 0-2 (and 4-6) meshes | 3.82 | 6.16 | 5.98 | 2.71 | no |
+| vu_early_pmfix_s_ps | lists 4-6 sheets (premultiplied, FIX) | 6.05 | 0.10 | 0.00 | 0.00 | no |
+| vu_early_lean_b_ps | lists 0-2 meshes (alpha test) | 0.00 | 4.61 | 0.02 | 0.89 | alpha byte compare |
+| fx_const_straight_ps | glow constant / aura band (full size) | 4.34 | 4.41 | 4.34 | 0.00 | uniform words only |
+| date_snap_ps | DATE snapshot | 1.43 | 4.38 | 4.38 | 4.38 | no |
+| sprite_straight_flat_ps | fog offset (untextured sprite) | 4.38 | 4.38 | 4.38 | 0.00 | conversions only |
+| reduce_float_fades_ps | reduction | 4.38 | 4.38 | 4.38 | 4.38 | no (float already) |
+| blit_copy_ps | present | 4.38 | 4.38 | 4.38 | 4.38 | no |
+| fx_aura_lean_ps | aura paste whole (stage 40) | 0.00 | 0.00 | 0.00 | 4.37 | no (float already) |
+| fx_paste_lean_ps | glow paste (full size) | 0.00 | 4.36 | 0.00 | 0.00 | address only (products to 2^32) |
+| crack_straight_22_ps | crack fill | 4.35 | 4.35 | 4.35 | 4.35 | test booleans only |
+| vu_np_lean_s_ps | lists 0-2 meshes | 3.98 | 3.79 | 1.96 | 3.16 | no |
+| fog_straight_ps | fog | 3.94 | 0.19 | 1.32 | 2.62 | yes: GS Z bits, table lerp, dither |
+| vu_np_lean_a_ps | lists 0-2 meshes (alpha test) | 0.00 | 3.56 | 0.66 | 1.21 | alpha byte compare |
+| vu_np_pm_fba_s_ps | lists 4-6 sheets (premultiplied, FBA) | 2.25 | 0.00 | 0.00 | 0.00 | FBA bit only |
+| vu_np_lean_nd_fba_ps | lists 0-2 meshes (FBA) | 0.08 | 0.00 | 2.00 | 0.86 | FBA bit only |
+| vu_early_lean_s_ps | lists 0-2 meshes | 0.71 | 0.35 | 0.00 | 0.00 | no |
+| vu_np_lean_s_fba_ps | lists 0-2 meshes (FBA) | 0.00 | 0.00 | 0.50 | 0.00 | FBA bit only |
+| shadow_count_straight5_ps | shadow count | 0.01 | 0.37 | 0.21 | 0.35 | yes (34 reads) |
+| vu_np_pmfix_lod_nd_ps | lists 4-6 sheets (levels) | 0.01 | 0.00 | 0.00 | 0.00 | level select |
+| date_clear_ps | shadow volumes (stencil, no colour) | 0.00 | 0.00 | 0.00 | 0.00 | no (no fragment shader work) |
+
+The shadow volumes (`date_clear_ps`, colour writes off) run no fragment shader work on lavapipe.
+Their cost is the stencil test.
+
+**What the table says.**
+- The sheets of lists 4-6 have no integer arithmetic per pixel: `vu_np_pmfix_nd_ps` shades 23.2 M
+  fragments on the boat and 13.2 M on stage 40, and `vu_early_pmfix_s_ps` 6.1 M on the boat.
+  These entries already compute in float (the `_f` helpers in `vu_common.hlsli`). Their only
+  integer step is a uniform word's test on a fused kick's pixel. List 0-2's lean entries are the
+  same, apart from the alpha test's byte compare (`_a`, `_b`) and FBA's bit (`_fba`).
+  For these entries the cost is the fragments themselves (overdraw and the blend), so a float
+  body has nothing to remove and no twin was built.
+- The crack fill (`crack_straight_22_ps`) has no texel arithmetic. Its integers are the tests'
+  booleans and the run's small offsets.
+- The glow's full-size paste (`fx_paste_lean_ps`) already computes its colour in float. Its
+  integers are the texel's position, `(X - x0) (u1 - u0)` divided by `x1 - x0`, with products up
+  to 2^32, so float cannot be exact there.
+- The untextured sprites (`sprite_straight_flat_ps`) only convert the colour to an integer and
+  back.
+- Only two entries have integer texel arithmetic over a large share of the picture. The shadow
+  composites (`sprite_straight_date_gt_ps`) shade 8.6 M fragments on the lamps. The fog
+  (`fog_straight_ps`) shades 3.9 M on the boat. The shadow count (`shadow_count_straight5_ps`)
+  also does, but on at most 0.37 M.
