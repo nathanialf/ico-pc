@@ -1952,6 +1952,17 @@ void rd_vis_cost_take(RdVisCost *out)
     rd_walk_cost_take(&out->w);
 }
 
+static struct {
+    int row;      /* 0 none, 1 the test on, 2 off */
+    uint32_t dry; /* off: the draws the test leaves out on the bench frame */
+} s_benchRow;
+
+void rd__vis_bench_row(int row, uint32_t dry)
+{
+    s_benchRow.row = row == 1 || row == 2 ? row : 0;
+    s_benchRow.dry = s_benchRow.row == 2 ? dry : 0u;
+}
+
 const RdFrame *rd__vis_frame(const RdFrame *f, int keep)
 {
     s_vis.src = NULL;
@@ -2041,6 +2052,10 @@ const RdFrame *rd__vis_frame(const RdFrame *f, int keep)
     g_rdPerf.cullSkipped = w.n.skipped;
     g_rdPerf.cullFrustum = w.n.frustum;
     g_rdPerf.cullOccluded = w.n.occluded;
+    /* the rc bench's list 0 Hi-Z rows (rd__vis_bench_row): the draws left out, or drawn */
+    g_rdPerf.rowReplaced += s_benchRow.row == 1   ? w.n.occluded
+                            : s_benchRow.row == 2 ? s_benchRow.dry
+                                                  : 0u;
     g_rdPerf.cullMs = w.n.ms;
     g_rdPerf.cullHizMs = w.n.hizMs;
     g_rdPerf.cullHizSettleMs = w.n.hizSettleMs;

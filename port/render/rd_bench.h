@@ -538,6 +538,14 @@ enum {
        scene family) */
     RD_BENCH_S_ZHIDE_DRAWS,
     RD_BENCH_S_ZHIDE_TRIS,
+    /* list 0's occlusion test (rd_vis.c, frustum + Hi-Z) forced on, as a
+       tile-based GPU's profile leaves it off, and forced off (the frustum
+       skip alone); the on row counts the list 0 draws it left out, the off
+       row the draws the test leaves out on the frame (worked out once at
+       the row's apply), drawn (RdPerfRecord rowReplaced); exact (the scene
+       family) */
+    RD_BENCH_S_HIZ0_ON,
+    RD_BENCH_S_HIZ0_OFF,
     /* the reduction rows (rd_reduce_rows.h): the reduction's draw by another
        body, row k (RD_RDR_*) is RD_BENCH_S_RDR0 + k; the effects family */
     RD_BENCH_S_RDR0,
