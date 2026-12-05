@@ -77,6 +77,10 @@
  * The phone's cutscenes (testPhoneCutscene): pictures whose own reads run
  * far over their typical make outlier misses (pace_step_est_reads), not
  * back-offs; 0.9 of it; the rule before printed.
+ * The phone's back-off (testPhoneBackoff): render-thread-bound cutscene
+ * pictures whose closing steps keep missing by the frame's own picture
+ * must not hold the further presents at the whole period: 0.9 of the
+ * lower of the rate asked, 1000 / G and (2P - S) / C a frame.
  */
 #include <stdbool.h>
 #include <stdint.h>
@@ -1476,8 +1480,77 @@ static void testPhoneCutscene(void)
     }
 }
 
+/* The Pixel 4 XL's back-off held where it does not help (rc31, Enhanced,
+   Frame rate 60, the second cutscene's hall: the blocks at the log's lines
+   6406 and 7097, its 10 s lines).  There the render thread's reads run 20
+   to 28 ms a picture (6406's held asks: "reads 20.9 ms (20.0 its own, 7.9
+   the interpolation)", half their deviation 2.6 ms; 7097's own CPU 28.0
+   ms), the GPU 25.1 to 27.1 ms (median 26.5, worst 30), the closing step
+   5.7 ms (its deviation 0.5 ms), the wake 0.09 ms; the closing steps wait
+   for the frame's own picture, a picture the back-off never holds, so its
+   steps go on missing: 6406 372 of its 600 steps at the whole period with
+   65 misses of the pictures', stage 40's 8037 538 with 337 missed steps,
+   the back-off begun again by its own misses, each time for 120 steps.
+   The cell: the phone's slots, 90 Hz, NTSC, reads 24 ms +-50 % (a third
+   and more the interpolation), the GPU 27.1 ms +-15 % and +-30 %, the
+   closing step 5.7 ms +-15 %, the wake 0.09 ms, Frame rate 60 and
+   Uncapped.  The rule before held 1159 to 1629 of the 1798 steps at the
+   whole period with 99 to 118 misses of the pictures' among the steps,
+   0.875 to 0.893 of what the stages allow.  Asserted: presented at least
+   0.9 of the lower of the rate asked, 1000 / the pictures' mean GPU time
+   and the closing step and the reads one after another ((2P - S) / C a
+   frame: the phone's report's "allowed"), the game's rate within 0.5 %,
+   no lag dropped */
+static void testPhoneBackoff(void)
+{
+    static const double gj[] = {0.15, 0.3};
+
+    for (unsigned i = 0; i < sizeof gj / sizeof gj[0]; i++) {
+        for (int mode = 0; mode < 2; mode++) {
+            Load L;
+            char name[192];
+            Run r;
+
+            memset(&L, 0, sizeof L);
+            L.closeMs = 5.7;
+            L.closeJ = 0.15;
+            L.readsMs = 24.0;
+            L.readsJ = 0.5;
+            L.gpuMs = 27.1;
+            L.gpuJ = gj[i];
+            L.seconds = 40.0;
+            L.period = NTSC;
+            L.refresh = 11111111ull;
+            L.wakeMs = 0.09;
+            L.idleWakeMs = 1.0;
+            L.uncappedVsync = mode == 1;
+            L.grid = true;
+            L.slotsOne = true;
+            L.interpShare = 0.38;
+            s_rng = 4242u;
+            s_wake = 2025u;
+            r = run_timer(&L);
+            const double asked = mode == 1 ? 90.0 : 60.0;
+            const double most = most_frames(asked, r.gpuMeanMs, 0.0, L.readsMs, L.closeMs, NTSC);
+
+            snprintf(name, sizeof name,
+                     "the phone's back-off, NTSC 90 Hz %s G 27.1 +-%.0f %% (the mean %.2f) C 24.0 "
+                     "+-50 %% S 5.7",
+                     mode ? "Uncapped" : "Frame rate 60", gj[i] * 100.0, r.gpuMeanMs);
+            phone_line(name, &r, most, 0.9);
+            printf("  presented %.3f of the allowed, %u steps backed off of %u, %u missed by the "
+                   "pictures\n",
+                   r.fps / most, r.backoffSteps, r.steps, r.picMisses);
+            cell(r.fps >= 0.9 * most, "the rate presented", name);
+            cell(r.gameFps > 29.97 * 0.995 && r.gameFps < 29.97 * 1.005, "the game's rate", name);
+            cell(r.resyncs == 0, "no lag dropped", name);
+        }
+    }
+}
+
 int main(void)
 {
+    testPhoneBackoff();
     testPhoneKeep();
     testPhoneCutscene();
     testPhoneSlots();
