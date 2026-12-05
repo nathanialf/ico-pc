@@ -806,7 +806,8 @@ page's do ([Reading the entries](TESTING_PROGRAMS.md#reading-the-entries)).
   `ICO_RD_NATIVE_DRAW=0 ICO_RD_TURN_ALL=0 ICO_RD_SOFT_FOLD=0 ICO_RD_AA0_PAIRS=0`), release (no
   switch), and one arm a gated unit with only that one on (the native draw at every setting, the
   one-pass present at 1x, the softening in the reduction and the softening's pairs at the
-  window's size). Asserts: the one-pass blend on in base and release, the release's pairs in one
+  window's size), on the list's first fixture alone (each unit's own A/B holds its gate over its
+  own list). Asserts: the one-pass blend on in base and release, the release's pairs in one
   pass at least the base's, its draws drawn twice at most the base's, its render passes at most
   the base's plus the two-step units' own (the softening's AA0 rows, the glow's reduction in two
   passes); exact against base every target byte for byte; each gated unit's arm against exact by
