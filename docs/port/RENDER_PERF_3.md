@@ -510,19 +510,26 @@ that joined them was priced as a loss and removed ([RENDER_PERF_2.md](RENDER_PER
 **Each load and store.** Read later: list 0's colour (the DATE snapshot, list 3's pass), depth (list
 3's pass, the lamps, the crack fill) and stencil (the shadow count); list 3's colour (the crack fill);
 the lamps' depth load (their Z test); the swap target's (the paste, the reduction); DISPLAY's (the
-present). Not read:
-- list 3's pass loads SCENE's stencil (4.38 MB, all three frames): no draw of that pass tests or
-  writes the stencil (the layer's per-draw stencil test is on only for list 0's volumes) and no pass
-  after it reads it. It is loaded because on an Adreno every pass keeps the stencil with the depth
-  (`rd__stencil_cut_forced`: an Adreno 710 read the depth sampled in place as far without it,
-  [WORK_BUFFERS.md](WORK_BUFFERS.md#the-stencil-outside-the-shadow-window)).
-- the hall's and the boat's AURA_WORK clear at the replay's start (17.52 MB stored): the clear skip
-  leaves the aura's clear undrawn (nothing reads it), and its lazy clear is pended at the next
-  replay's first touch only where `rd_clear_due.c`'s self-test passed; on the phone and on lavapipe
-  it fails (`failed at WORK0 after the first half sprite, texel 0: 08101840 for 04280C60`), so the
-  lazy clear is drawn as a pass of its own at every replay's start. The self-test's failing case is
-  its own half-width sprite into AURA_WORK, whose WORK0 read takes the pended clear's colour; the
-  game's frames draw the full black sprite there. Not fixed here.
+present). List 3's pass also loads SCENE's stencil (4.38 MB, all three frames) although no draw of
+that pass tests or writes it (the layer's per-draw stencil test is on only for list 0's volumes)
+and no pass after it reads it: the fog samples SCENE's depth in place in that pass (`rd_fog_ro.c`),
+and a read-only depth pass sampled by its own shaders must load both aspects (`rhi.h`
+`readOnlyDepth`: a CLEAR or DONT_CARE load is a write; `rd__fog_ro_pass` loads both). Measured: with
+the stencil outside the shadow window cut (`ICO_RD_STENCIL_PACKED=0`, the store plan's poison on)
+the read-only pass found its stencil load not LOAD, turned itself off for the run, and the fog took
+a copy of the depth instead: depth and stencil 33.42 MiB loaded and 37.60 stored with 16.71 copied,
+against 37.60, 20.89 and 0 (lamps; the hall the same shape), the picture the same bytes. A load
+operation of NONE (VK_EXT_load_store_op_none) would leave the stencil unread in a read-only pass;
+the Pixel 4 XL's driver is Vulkan 1.1.128 and does not offer it.
+
+Not read: the hall's and the boat's AURA_WORK clear at the replay's start (17.52 MB stored). The
+clear skip leaves the aura's clear undrawn (nothing reads it), and its lazy clear is pended at the
+next replay's first touch only where `rd_clear_due.c`'s self-test passed. On the phone and on
+lavapipe that self-test fails (`failed at WORK0 after the first half sprite, texel 0: 08101840 for
+04280C60`), so the lazy clear is drawn as a pass of its own at every replay's start. The failing
+case is the self-test's own half-width sprite into AURA_WORK, whose WORK0 read takes the pended
+clear's colour (the pended clear, then a sprite over part of the target, then a read that takes the
+target as one colour); the game's frames draw the full black sprite there. Not fixed here.
 
 **Lists 0-2 (list 0's pass), per fragment entry.** Shaded = fragment shader invocations, passed =
 occlusion samples (above the shaded count for the early twins, a counter's semantics), vertices =
@@ -567,20 +574,9 @@ draw) read -0.43 and -0.18 ms, and with the depth and stencil (37.60 MB each way
 within the rows' noise. A pass with no draw may be skipped by the driver, so those rows bound the
 pass's own cost, not the bytes' cost inside a drawn pass.
 
-**The cut the account supports, built.** The stencil outside the shadow window, priced by a row
-pair: `SCENE's stencil outside the shadow window neither loaded nor stored (the PowerVR's form)`
-and `SCENE's stencil loaded and stored with the depth on every pass` (`RD_BENCH_S_STENCIL_CUT_ON`,
-`_OFF`; `rd__stencil_cut_bench` in `port/render/rd_stencil_selftest.c` over the device's decision),
-offered where that decision keeps the stencil with the depth (every Adreno). Each counts, in
-`g_rdPerf.rowReplaced`, the passes' stencil loads and stores the cut leaves out where the window is
-not open (`rd__stencil_cut_ops`: the load where the depth is loaded, the store where the depth is
-stored and not read-only): 2 a lamps picture (list 3's pass, the lamps' pass). Bytes: 4.38 MB loaded
-a picture fewer on all three frames (list 3's pass; the lamps' pass already loads none). The proof
-is the cut's own: nothing outside the window reads the stencil
-([WORK_BUFFERS.md](WORK_BUFFERS.md#the-stencil-outside-the-shadow-window)), ctest `rd_stencil_ab`
-(byte for byte with the poison on its fixtures), and the bench's picture check on the device. It is
-not on by default on the Adreno: the Adreno 710's depth read as far is unexplained, and the default
-stays until it is.
+**Cuts built.** None. The one load of the floor's frames that nothing reads (list 3's stencil) is
+required by its read-only pass on this driver, and the one pass that writes what nothing reads (the
+aura frames' AURA_WORK clear) waits on its own unit's failing self-test.
 
 **What is left.** The floor's time is list 0-2's raster and depth test (about 0.37 ns a rasterised
 fragment on the hall, against 0.1 to 0.16 for a plain fill) and the two full-target passes
