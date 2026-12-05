@@ -92,6 +92,7 @@
 #include "rd_cost_split.h"  /* list 3's, list 0's and the glow's cost split */
 #include "rd_floor.h"       /* the floor's account of a picture */
 #include "rd_adreno_rows.h" /* the adreno rows: one mechanism of a tiler each */
+#include "rd_sheet_price.h" /* SHEETPRICE: the sheet fold's price (RD_BENCH_S_SP*) */
 #include "rd_reduce_rows.h" /* the reduction rows */
 #include "rd_aa0_pairs.h"   /* the softening's AA0 by bilinear pairs */
 #include "rd_aa0_quads.h"   /* and by bilinear quads */
@@ -756,6 +757,11 @@ static void switchesRestore(void)
             rd__adreno_force(-1); /* the adreno row off, the constant form put back */
         }
     }
+    for (int sw = RD_BENCH_S_SP0; sw <= RD_BENCH_S_SP_LAST; sw++) {
+        if (s_sw.set[sw]) {
+            rd__sprice_force(-1); /* SHEETPRICE: the sheet fold's row off */
+        }
+    }
     for (int sw = RD_BENCH_S_RDR0; sw <= RD_BENCH_S_RDR_LAST; sw++) {
         if (s_sw.set[sw]) {
             rd__reduce_rows_force(-1); /* the reduction's draw by today's entry */
@@ -838,6 +844,10 @@ static void switchSetHere(int sw)
     }
     if (sw >= RD_BENCH_S_ADR0 && sw <= RD_BENCH_S_ADR_LAST) {
         rd__adreno_force(sw - RD_BENCH_S_ADR0); /* rd_adreno_rows.h: RD_ADR_* */
+        return;
+    }
+    if (sw >= RD_BENCH_S_SP0 && sw <= RD_BENCH_S_SP_LAST) {
+        rd__sprice_force(sw - RD_BENCH_S_SP0); /* SHEETPRICE: rd_sheet_price.h RD_SP_* */
         return;
     }
     if (sw >= RD_BENCH_S_RDR0 && sw <= RD_BENCH_S_RDR_LAST) {
@@ -3240,6 +3250,15 @@ int rd_bench_candidates(const RdBenchFrame *b, RdBenchVariant *out, int max)
                  rd__adreno_exact(k) ? 1 : 0);
         }
     }
+    /* SHEETPRICE's block: the sheet fold's price (rd_sheet_price.h), where
+     * the frame has a run of stacked additive sheets; the adreno family's
+     * rule (run only where ROWS names them); priced, each */
+    rd__sprice_plan(&b->f);
+    for (int k = 0; k < RD_SP_ROWS && k <= RD_BENCH_S_SP_LAST - RD_BENCH_S_SP0; k++) {
+        if (rd__sprice_offer(k)) {
+            cand(out, max, &n, rd__sprice_name(k), RD_BENCH_S_SP0 + k, 0);
+        }
+    }
     /* the floor's account of the picture (rd_floor.h): timed, each; the
      * two extra passes exact */
     const int floors = rd__floor_plan(b);
@@ -3847,6 +3866,11 @@ void rd_bench_variant_marks(RdBenchVariant *v)
            (rd_adreno_rows.h) */
         fam |= ICO_BENCH_FAM_ADRENO;
         removes = false;
+    } else if (v->sw >= RD_BENCH_S_SP0 && v->sw <= RD_BENCH_S_SP_LAST) {
+        /* SHEETPRICE: the sheet fold's rows, the adreno family alone; the
+           knock-out leaves the run out (rd_sheet_price.h) */
+        fam |= ICO_BENCH_FAM_ADRENO;
+        removes = v->sw == RD_BENCH_S_SP0 + RD_SP_KNOCK;
     } else if (v->sw >= RD_BENCH_S_FL0 && v->sw <= RD_BENCH_S_FL_LAST) {
         /* the floor's rows: their own family alone (rd_floor.h) */
         const int k = v->sw - RD_BENCH_S_FL0;
@@ -3898,7 +3922,9 @@ void rd_bench_variant_marks(RdBenchVariant *v)
                   v->sw == RD_BENCH_S_CLEAR_DUE_ON || /* CLEARDUE: the clears moved */
                   v->sw == RD_BENCH_S_CLEAR_DUE_OFF ||
                   v->sw == RD_BENCH_S_FOLD_DEAD_ON || /* LETTERBOX (rd_fold_dead.c) */
-                  v->sw == RD_BENCH_S_FOLD_DEAD_OFF);
+                  v->sw == RD_BENCH_S_FOLD_DEAD_OFF ||
+                  (v->sw >= RD_BENCH_S_SP0 && /* SHEETPRICE (rd_sheet_price.c) */
+                   v->sw <= RD_BENCH_S_SP_LAST));
     v->pin = (uint8_t)(v->sw != RD_BENCH_S_FAKE && rd_bench_pins(v->classes, v->lists));
     if (v->sw >= RD_BENCH_S_FL0 && v->sw <= RD_BENCH_S_FL_LAST) {
         v->pin = (uint8_t)rd__floor_pinned(v->sw - RD_BENCH_S_FL0);

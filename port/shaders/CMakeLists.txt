@@ -911,6 +911,10 @@ ico_add_shader(vu_zk_pmfix_s_ps vu_prelit.hlsl vu_ps fragment
 # composite's (sprite_float.hlsl, for sprite_straight_date_gt_ps: the level texel's alpha test before
 # the snapshot's read)
 ico_add_shader(sprite_float_date_gt_ps sprite_float.hlsl sprite_float_ps fragment)
+# the rc bench's price of a fold of stacked additive sheets (adreno_probe.hlsl adreno_fold_ps; port/
+# render/rd_sheet_price.c, made at its first use): N bilinear reads of the run's texture at N affine
+# maps of the pixel summed, with or without one read of SCENE's depth and N compares
+ico_add_shader(adreno_fold_ps adreno_probe.hlsl adreno_fold_ps fragment DEFINES ICO_ADRENO_PROBE=10)
 # the motion blur's inside with its sample points from a table (mblur_axis.hlsl over
 # fx_sprite.hlsl's functions, behind fx_rect_vs; t3 the table the CPU proves, AXIS): fx_mblur_lean_ps
 # without the position's divide, integer multiplies and rounds; one block, no branch; the same

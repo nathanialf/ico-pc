@@ -9,8 +9,9 @@
 #include "rd_fx_straight.h" /* rd__fx_straight_on: the motion blur's inside and edge rects */
 #include "rd_mblur_pass.h"  /* the constant form, RD_NODUAL_CONSTLERP, rd__mblur_pass_bind */
 #include "rd_replay.h"
-#include "rd_thread.h"   /* rd__stats_here: a probe's draw counted */
-#include "shaders_gen.h" /* ico_find_shader */
+#include "rd_sheet_price.h" /* the sheet fold's price: its module, its blend-off row's walk */
+#include "rd_thread.h"      /* rd__stats_here: a probe's draw counted */
+#include "shaders_gen.h"    /* ico_find_shader */
 
 /* where a row draws, what its probe draws */
 enum { AP_NONE = 0, AP_L0, AP_L3, AP_OPEN, AP_END, AP_MB, AP_BZ };
@@ -180,7 +181,7 @@ const char *rd__adreno_fs_name(int fs)
             return k_mod[i];
         }
     }
-    return NULL;
+    return rd__sprice_fs_name(fs); /* the sheet fold's price (rd_sheet_price.h) */
 }
 
 void rd__adreno_shutdown(void)
@@ -191,6 +192,7 @@ void rd__adreno_shutdown(void)
         }
         g_rd.fs[k_fs[i]] = (RhiShader){0};
     }
+    rd__sprice_shutdown();
 }
 
 static bool sceneRec(RdTargetRec **out)
@@ -352,6 +354,9 @@ bool rd__adreno_is_draw(uint8_t type)
 
 bool rd__adreno_probe_due(int l, const RdCmd *c)
 {
+    if (c) {
+        rd__sprice_action(c); /* the sheet fold's blend-off row: ABE back past the run */
+    }
     if (s_adr.force < 0 || k_rows[s_adr.force].place == AP_NONE ||
         s_adr.drawnAt == g_rd.replayCounter + 1u) {
         return false; /* no draw of a row, or drawn this replay */
@@ -799,6 +804,7 @@ static void bzTrack(int l, const RdStateBlock *st)
 
 void rd__adreno_list(int l, RdStateBlock *st)
 {
+    rd__sprice_list(l, st); /* the sheet fold's blend-off row: ABE back at a list's start */
     if (s_adr.force == RD_ADR_REJ_BZ) {
         bzTrack(l, st);
     }
@@ -829,6 +835,7 @@ void rd__adreno_list(int l, RdStateBlock *st)
 
 void rd__adreno_state(int l, const RdCmd *c, RdStateBlock *st)
 {
+    rd__sprice_state(c, st); /* the sheet fold's blend-off row inside its run */
     if (s_adr.force == RD_ADR_REJ_BZ) {
         bzTrack(l, st);
     }

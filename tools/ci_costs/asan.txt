@@ -1335,6 +1335,7 @@ rd_zero_cut_ab 854.03
 rd_zero_cut_sabotage 66.12  # estimate: the local lavapipe run's 73.71 s times this table's ratio on rd_reduce_hw_ab (FASTCHECK2); before: 1072.22
 rd_zero_cut_selftest 60.87  # estimate: the local lavapipe run's 67.85 s times this table's ratio on rd_reduce_hw_ab (FASTCHECK2); before: 1505.16
 rd_zero_kill 1.50  # estimate: measured 0.12 s locally (RelWithDebInfo, standalone), times 10 for the sanitizers
+rd_sheet_price 0.10  # estimate: measured 0.001 s locally (RelWithDebInfo, standalone), times 10 for the sanitizers
 rd_sheet_fold 1.40  # estimate: measured 0.14 s locally (RelWithDebInfo, standalone), times 10 for the sanitizers
 rd_sheet_fold_sabotage 1.40  # estimate: measured 0.14 s locally (RelWithDebInfo, standalone), times 10 for the sanitizers
 rd_zero_kill_sabotage 1.00  # estimate: measured 0.08 s locally (RelWithDebInfo, standalone), times 10 for the sanitizers

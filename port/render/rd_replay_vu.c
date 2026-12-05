@@ -54,6 +54,9 @@
 #include "vu1_ref.h"       /* vu1ref_region_mirror: ICO_VU_MIRROR */
 #include "rd_sheet_half.h" /* lists 4-6's sheets at reduced size */
 
+/* the rc bench's rows: the sheet fold's price */
+#include "rd_sheet_price.h"
+
 /* -------------------------------------------------------------- VU draws
  * RDC_MESH / RDC_SKINNED (rd_draw_vu_mesh), RDC_GRID (rd_draw_vu_grid) and
  * RDC_PARTICLES (rd_draw_vu_particles) through the vu_*.hlsl vertex shaders
@@ -4984,6 +4987,11 @@ static void doVuDraw(Replay *r, const RdFrame *f, const RdCmd *c)
     if (rd__zhide_skip(c)) {
         return;
     }
+    /* the rc bench's sheet fold rows: the run's sheets left out, the fold's
+       draw in their place, or their blend off (rd_sheet_price.h) */
+    if (rd__sprice_vu(r, f, c)) {
+        return;
+    }
     /* the native draw's late refusals (rd_native.h): this command left the
        pre-pass for it */
     g_rdVun.left = pre != NULL && pre->nativeLeft != 0u;
@@ -5014,6 +5022,7 @@ static void doVuDraw(Replay *r, const RdFrame *f, const RdCmd *c)
     if (!rd__replay_prepare_draw(r, &ds, NULL)) {
         return;
     }
+    rd__sprice_tex(c, &ds); /* the rc bench's 1 x 1 texture row (rd_sheet_price.h) */
     const RdVuPayload p = src->p;
     RdMeshRec *m = src->m;
     /* the command's VuCB where its source holds it, read in place; copied

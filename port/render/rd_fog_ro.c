@@ -513,6 +513,11 @@ static bool roOpen(void)
            s_ro.r->passSerial == s_ro.serial;
 }
 
+bool rd__fog_ro_open_for(const struct Replay *r)
+{
+    return r != NULL && r == s_ro.r && roOpen();
+}
+
 bool rd__fog_ro_held_ok(void)
 {
     if (s_ro.srcReplay != g_rd.replayCounter || !s_ro.srcRo) {

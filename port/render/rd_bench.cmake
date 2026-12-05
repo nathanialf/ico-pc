@@ -61,6 +61,27 @@ target_sources(ico_render PRIVATE rd_floor.c)
 # (rd_adreno_rows.h), called by rd_bench.c, rd_replay.c and rd_fx_plan.c (one test each outside
 # the bench)
 target_sources(ico_render PRIVATE rd_adreno_rows.c)
+# rd_sheet_price.c: the rc bench's price of a fold of stacked additive sheets (rd_sheet_price.h),
+# called by rd_bench.c, rd_replay_vu.c and rd_adreno_rows.c (one test each outside the bench)
+target_sources(ico_render PRIVATE rd_sheet_price.c)
+# rd_sheet_price_test (rd_sheet_price, CPU): its run finder on synthetic command streams (the
+# boat's shape, the breaks, the member's rule) and its rows' words
+add_executable(rd_sheet_price_test test/rd_sheet_price_test.c)
+target_compile_options(rd_sheet_price_test PRIVATE ${ICO_SEMANTIC_OPTIONS} ${ICO_PORT_WARNINGS})
+target_include_directories(rd_sheet_price_test PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}"
+                                                  "${CMAKE_SOURCE_DIR}/port/rhi"
+                                                  "${CMAKE_SOURCE_DIR}/port/shaders"
+                                                  "${CMAKE_SOURCE_DIR}/port/platform")
+target_link_libraries(rd_sheet_price_test PRIVATE ico_render)
+if(NOT WIN32)
+    target_link_libraries(rd_sheet_price_test PRIVATE m)
+endif()
+if(COMMAND ico_copy_sdl3_dll)
+    ico_copy_sdl3_dll(rd_sheet_price_test)
+endif()
+if(ICO_RUN_TESTS)
+    add_test(NAME rd_sheet_price COMMAND rd_sheet_price_test)
+endif()
 # rd_reduce_rows.c: the rc bench's reduction rows, the reduction's draw by other bodies
 # (rd_reduce_rows.h), called by rd_bench.c, rd_pixel_plan.c and rd_sprite_straight.c (one test
 # each outside the bench)

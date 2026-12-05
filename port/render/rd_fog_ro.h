@@ -180,6 +180,9 @@ const RdFogSource *rd__fog_early_src(void);
  * read-only pass open, or a copy); a fog fog early would keep as before
  * because it reads the depth in place drawn here in a read-only pass
  * (true: the pass the fog begins is read-only) */
+/* whether r's open pass is the read-only one (SCENE's depth bound
+   read-only: a draw in it may sample that depth; rd_sheet_price.c) */
+bool rd__fog_ro_open_for(const struct Replay *r);
 bool rd__fog_ro_held_ok(void);
 bool rd__fog_ro_here(const RdTargetRec *tz, const RdTargetRec *tc, uint32_t zid);
 /* beginPass: the state the depth of a pass on did is put in */
