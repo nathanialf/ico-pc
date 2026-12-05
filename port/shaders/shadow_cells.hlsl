@@ -20,8 +20,10 @@
 //            w its colour (RGBA8, R in the low byte)
 //   g_aux1   x the columns | the rows << 16, y and z the cells' area's
 //            first and last corner (GS 12.4, x | y << 16, inside the
-//            sprite), w the margin in level texels | 1 << 16 for the
-//            sabotage (every cell tested half the grid away)
+//            sprite), w the margin in level texels (low byte) | 1 << 16
+//            for the sabotage (every cell tested half the grid away) |
+//            1 << 17 where s repeats | 1 << 18 where t repeats (the window's
+//            texels wrapped as the sampler's REPEAT wraps them)
 //   g_uvRect the UV (t1's texels) at the sprite's first corner (xy) and at
 //            its second (zw), as its vertices hold them
 // FrameCB is the composite's.
@@ -47,13 +49,21 @@ float sc_uv(uint g, uint a, uint b, float ua, float ub)
 }
 
 // the level texels [lo, hi] the bilinear taps of UVs between u0 and u1 can
-// read, widened by m texels each side and clamped to the level's size
-int2 sc_window(float u0, float u1, int m, int size)
+// read, widened by m texels each side; clamped to the level's size where
+// the axis clamps, left unwrapped where it repeats (sc_texel wraps each)
+int2 sc_window(float u0, float u1, int m, int size, bool rep)
 {
     const float lo = min(u0, u1), hi = max(u0, u1);
     const int a = int(floor(lo - 0.5)) - m;
     const int b = int(floor(hi - 0.5)) + 1 + m;
-    return int2(clamp(a, 0, size - 1), clamp(b, 0, size - 1));
+    return rep ? int2(a, b) : int2(clamp(a, 0, size - 1), clamp(b, 0, size - 1));
+}
+
+// texel i of a repeating axis of size texels (the sampler's REPEAT)
+int sc_texel(int i, int size)
+{
+    const int r = i % size;
+    return r < 0 ? r + size : r;
 }
 
 SpriteVSOut shadow_cells_vs(uint vid : SV_VertexID, uint iid : SV_InstanceID)
@@ -70,7 +80,7 @@ SpriteVSOut shadow_cells_vs(uint vid : SV_VertexID, uint iid : SV_InstanceID)
     // the cell's test: its window of level texels (the sabotage's half the
     // grid away), every texel's alpha read
     uint tx = cx, ty = cy;
-    if ((g_aux1.w >> 16) != 0u) {
+    if (((g_aux1.w >> 16) & 1u) != 0u) {
         tx = (cx + cols / 2u) % cols;
         ty = (cy + rows / 2u) % rows;
     }
@@ -78,17 +88,22 @@ SpriteVSOut shadow_cells_vs(uint vid : SV_VertexID, uint iid : SV_InstanceID)
     const uint wy0 = sc_edge(ly, hy, ty, rows), wy1 = sc_edge(ly, hy, ty + 1u, rows);
     uint lw, lh;
     g_texture.GetDimensions(lw, lh);
-    const int m = int(g_aux1.w & 0xFFFFu);
+    const int m = int(g_aux1.w & 0xFFu);
+    const bool repS = ((g_aux1.w >> 17) & 1u) != 0u, repT = ((g_aux1.w >> 18) & 1u) != 0u;
     const int2 wu = sc_window(sc_uv(wx0, ax, bx, g_uvRect.x, g_uvRect.z),
-                              sc_uv(wx1, ax, bx, g_uvRect.x, g_uvRect.z), m, int(lw));
+                              sc_uv(wx1, ax, bx, g_uvRect.x, g_uvRect.z), m, int(lw), repS);
     const int2 wv = sc_window(sc_uv(wy0, ay, by, g_uvRect.y, g_uvRect.w),
-                              sc_uv(wy1, ay, by, g_uvRect.y, g_uvRect.w), m, int(lh));
-    bool live = wu.y - wu.x >= SC_CAP || wv.y - wv.x >= SC_CAP;
+                              sc_uv(wy1, ay, by, g_uvRect.y, g_uvRect.w), m, int(lh), repT);
+    // a window at the cap, or a repeating one as wide as its axis: live
+    bool live = wu.y - wu.x >= SC_CAP || wv.y - wv.x >= SC_CAP ||
+                (repS && wu.y - wu.x + 1 >= int(lw)) || (repT && wv.y - wv.x + 1 >= int(lh));
     [loop] for (int y = wv.x; y <= wv.y && !live; y++)
     {
         [loop] for (int x = wu.x; x <= wu.y && !live; x++)
         {
-            live = g_texture.Load(int3(x, y, 0)).a > 0.0;
+            const int tu = repS ? sc_texel(x, int(lw)) : x;
+            const int tv = repT ? sc_texel(y, int(lh)) : y;
+            live = g_texture.Load(int3(tu, tv, 0)).a > 0.0;
         }
     }
 

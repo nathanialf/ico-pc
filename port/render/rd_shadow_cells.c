@@ -16,11 +16,16 @@
 #include "shaders_gen.h"        /* ico_find_shader (the self-test's cover entry) */
 
 static const char *const kWhy[RD_SCELL_WHY_COUNT] = {
-    "over its cells",
-    "off",
-    "its self-test has not passed",
-    "not one clamped sprite in one pass of the composites' case",
-    "the twin's module or pipeline not made",
+    [RD_SCELL_WHY_NONE] = "over its cells",
+    [RD_SCELL_WHY_OFF] = "off",
+    [RD_SCELL_WHY_TEST] = "its self-test has not passed",
+    [RD_SCELL_WHY_FORM] = "its run not six staged sprite vertices",
+    [RD_SCELL_WHY_PIPE] = "the twin's module or pipeline not made",
+    [RD_SCELL_WHY_UNMET] = "its command opened no run of its own (drawn split or immediate)",
+    [RD_SCELL_WHY_PASSES] = "the two-pass fallback",
+    [RD_SCELL_WHY_MSAA] = "the MSAA epoch",
+    [RD_SCELL_WHY_CASE] = "not the shadow composites' straight-line case (DATE GT)",
+    [RD_SCELL_WHY_SPRITE] = "its vertices not one axis-aligned box with per-corner UV",
 };
 
 const char *rd__shadow_cells_why_text(int why)
@@ -46,34 +51,45 @@ static int clampI(int v, int lo, int hi)
     return v < lo ? lo : (v > hi ? hi : v);
 }
 
-void rd_shadow_cells_window(float u0, float u1, int m, int size, int *w0, int *w1)
+void rd_shadow_cells_window(float u0, float u1, int m, int size, bool rep, int *w0, int *w1)
 {
     const float lo = u0 < u1 ? u0 : u1, hi = u0 < u1 ? u1 : u0;
-    *w0 = clampI((int)floorf(lo - 0.5f) - m, 0, size - 1);
-    *w1 = clampI((int)floorf(hi - 0.5f) + 1 + m, 0, size - 1);
+    const int a = (int)floorf(lo - 0.5f) - m, b = (int)floorf(hi - 0.5f) + 1 + m;
+    *w0 = rep ? a : clampI(a, 0, size - 1);
+    *w1 = rep ? b : clampI(b, 0, size - 1);
+}
+
+int rd_shadow_cells_texel(int i, int size)
+{
+    const int r = i % size;
+    return r < 0 ? r + size : r;
 }
 
 bool rd_shadow_cells_live(const uint8_t *alpha, int lw, int lh, uint32_t cols, uint32_t rows,
                           uint32_t cx, uint32_t cy, const uint32_t area[4],
-                          const uint32_t sprite[4], const float uv[4], int m)
+                          const uint32_t sprite[4], const float uv[4], int m, unsigned rep)
 {
+    const bool rs = (rep & 1u) != 0u, rt = (rep & 2u) != 0u;
     const uint32_t x0 = rd_shadow_cells_edge(area[0], area[2], cx, cols);
     const uint32_t x1 = rd_shadow_cells_edge(area[0], area[2], cx + 1u, cols);
     const uint32_t y0 = rd_shadow_cells_edge(area[1], area[3], cy, rows);
     const uint32_t y1 = rd_shadow_cells_edge(area[1], area[3], cy + 1u, rows);
     int u0, u1, v0, v1;
     rd_shadow_cells_window(rd_shadow_cells_uv(x0, sprite[0], sprite[2], uv[0], uv[2]),
-                           rd_shadow_cells_uv(x1, sprite[0], sprite[2], uv[0], uv[2]), m, lw, &u0,
-                           &u1);
+                           rd_shadow_cells_uv(x1, sprite[0], sprite[2], uv[0], uv[2]), m, lw, rs,
+                           &u0, &u1);
     rd_shadow_cells_window(rd_shadow_cells_uv(y0, sprite[1], sprite[3], uv[1], uv[3]),
-                           rd_shadow_cells_uv(y1, sprite[1], sprite[3], uv[1], uv[3]), m, lh, &v0,
-                           &v1);
-    if (u1 - u0 >= RD_SHADOW_CELLS_CAP || v1 - v0 >= RD_SHADOW_CELLS_CAP) {
+                           rd_shadow_cells_uv(y1, sprite[1], sprite[3], uv[1], uv[3]), m, lh, rt,
+                           &v0, &v1);
+    if (u1 - u0 >= RD_SHADOW_CELLS_CAP || v1 - v0 >= RD_SHADOW_CELLS_CAP ||
+        (rs && u1 - u0 + 1 >= lw) || (rt && v1 - v0 + 1 >= lh)) {
         return true;
     }
     for (int y = v0; y <= v1; y++) {
         for (int x = u0; x <= u1; x++) {
-            if (alpha[(size_t)y * (size_t)lw + (size_t)x] != 0u) {
+            const int tu = rs ? rd_shadow_cells_texel(x, lw) : x;
+            const int tv = rt ? rd_shadow_cells_texel(y, lh) : y;
+            if (alpha[(size_t)tv * (size_t)lw + (size_t)tu] != 0u) {
                 return true;
             }
         }
@@ -90,8 +106,9 @@ static struct {
     int asked; /* -1 not decided */
     int force; /* the bench's: -1 none, 0, 1 */
     int test;  /* SC_* */
-    char words[400];
+    char words[900];
     int testing; /* the self-test's replays: 1 off, 2 on, 3 the cover, 0 none */
+    bool t1vs;   /* the texture layout gives t1 to the vertex stage */
     uint32_t cols, rows;
     /* the composite noted (rd__shadow_cells_note) and its target's map */
     uint32_t curOrd;
@@ -99,6 +116,7 @@ static struct {
     uint32_t gsW, gsH;
     uint64_t taken, kept, why[RD_SCELL_WHY_COUNT], cells, draws;
     bool firstSaid, whySaid[RD_SCELL_WHY_COUNT];
+    char detail[RD_SCELL_WHY_COUNT][160]; /* each reason's first case, said */
 } s_sc = {.env = -2, .asked = -1, .force = -1, .curOrd = UINT32_MAX};
 
 /* the self-test's cover replay (testing 3): the cells drawn by a constant
@@ -183,13 +201,6 @@ static int whyNow(void)
     return s_sc.test == SC_PASSED ? RD_SCELL_WHY_NONE : RD_SCELL_WHY_TEST;
 }
 
-/* the run's own state, without the bench's force: asked and its self-test
- * passed */
-static bool sessionOn(void)
-{
-    return rd__shadow_cells_asked() && s_sc.test == SC_PASSED;
-}
-
 bool rd__shadow_cells_on(void)
 {
     return whyNow() == RD_SCELL_WHY_NONE;
@@ -206,9 +217,15 @@ void rd__shadow_cells_grid(uint32_t cols, uint32_t rows)
     s_sc.rows = rows;
 }
 
+uint32_t rd__shadow_cells_t1_vs(void)
+{
+    s_sc.t1vs = rd__shadow_cells_asked();
+    return s_sc.t1vs ? 1u << RHI_STAGE_VERTEX : 0u;
+}
+
 bool rd__shadow_cells_offer(void)
 {
-    return g_rd.hasDevice && g_rd.vs[RD_VS_SHADOW_CELLS].id != 0u;
+    return g_rd.hasDevice && g_rd.vs[RD_VS_SHADOW_CELLS].id != 0u && s_sc.t1vs;
 }
 
 int rd__shadow_cells_test_state(const char **words)
@@ -219,21 +236,44 @@ int rd__shadow_cells_test_state(const char **words)
     return s_sc.test;
 }
 
-static void kept(int why)
+/* a composite drawn as before, and why: each reason logged once a run with
+ * its first case (detail, may be NULL), the self-test's replays apart (their
+ * reasons go into its verdict), the off state unsaid (its own line says it) */
+static void kept(int why, const char *detail)
 {
     s_sc.kept++;
     s_sc.why[why]++;
     blkAdd(&s_blk.kept, 1);
+    if (!s_sc.detail[why][0]) {
+        snprintf(s_sc.detail[why], sizeof(s_sc.detail[why]), "%s", detail ? detail : "");
+        if (!s_sc.detail[why][0]) {
+            snprintf(s_sc.detail[why], sizeof(s_sc.detail[why]), "command %u", g_rdStoreOrd);
+        }
+    }
     if (why != RD_SCELL_WHY_OFF && !(why == RD_SCELL_WHY_TEST && s_sc.test == SC_NOT_RUN) &&
         !s_sc.testing && !s_sc.whySaid[why]) {
         s_sc.whySaid[why] = true;
-        rd__log("shadow cells: a composite drawn as before: %s (command %u, frame %u; reported "
-                "once for this reason)",
-                kWhy[why], g_rdStoreOrd, g_rd.replayCounter);
+        rd__log("shadow cells: a composite drawn as before: %s (%s; command %u, frame %u; "
+                "reported once for this reason)",
+                kWhy[why], detail && detail[0] ? detail : "-", g_rdStoreOrd, g_rd.replayCounter);
     }
 }
 
 /* ------------------------------------------------------------ the draws */
+
+/* a noted composite whose command opened no run of its own (drawn split,
+ * immediate, or joined to the run before it): drawn as before, said */
+static void unmet(void)
+{
+    if (s_sc.curOrd == UINT32_MAX) {
+        return;
+    }
+    char d[64];
+    snprintf(d, sizeof(d), "the noted command %u", s_sc.curOrd);
+    s_sc.curOrd = UINT32_MAX;
+    const int why = whyNow();
+    kept(why == RD_SCELL_WHY_OFF ? why : RD_SCELL_WHY_UNMET, d);
+}
 
 void rd__shadow_cells_note(const Replay *r, const DrawSetup *ds)
 {
@@ -241,6 +281,7 @@ void rd__shadow_cells_note(const Replay *r, const DrawSetup *ds)
     if (!tc || !(tc->sx > 0.0f) || !(tc->sy > 0.0f)) {
         return;
     }
+    unmet();
     s_sc.curOrd = g_rdStoreOrd;
     s_sc.sx = tc->sx;
     s_sc.sy = tc->sy;
@@ -273,7 +314,7 @@ static bool spriteOf(const IcoSpriteVertex *v, const IcoSpriteVertex **a, const 
 
 uint32_t rd__shadow_cells_keys(RdPipeKeyInt *out, uint32_t max, uint32_t n)
 {
-    if (!rd__shadow_cells_asked() || g_rd.noDual || !g_rd.vs[RD_VS_SHADOW_CELLS].id) {
+    if (!rd__shadow_cells_asked() || g_rd.noDual || !g_rd.vs[RD_VS_SHADOW_CELLS].id || !s_sc.t1vs) {
         return n; /* not asked, the two-pass blend (drawn as before), or no twin module */
     }
     const int date = rd__sstr_fs(RD_SSTR_DATE_GT);
@@ -341,35 +382,79 @@ static RhiPipeline coverPipe(RdPipeKeyInt *k)
     return rd__get_pipeline(&c);
 }
 
+/* the run's form: RD_SCELL_WHY_NONE where it can be drawn over its cells,
+ * else the first reason it cannot, said in d */
+static int formOf(const ScreenRun *q, const void *vx, const IcoSpriteVertex **a,
+                  const IcoSpriteVertex **b, char *d, size_t size)
+{
+    d[0] = '\0';
+    if (q->count != 6u || q->stride != sizeof(IcoSpriteVertex)) {
+        snprintf(d, size, "%u vertices of %u bytes (one sprite: 6 of %zu)", q->count, q->stride,
+                 sizeof(IcoSpriteVertex));
+        return RD_SCELL_WHY_FORM;
+    }
+    if (q->passes == 2) {
+        return RD_SCELL_WHY_PASSES;
+    }
+    if (g_rd.passSamples > 1u) {
+        snprintf(d, size, "%u samples", g_rd.passSamples);
+        return RD_SCELL_WHY_MSAA;
+    }
+    const int c = rd__sstr_case(q->key.gs.nodual, &q->cb);
+    if (c != RD_SSTR_DATE_GT) {
+        snprintf(d, size, "case %d, mode 0x%08x 0x%08x 0x%08x, nodual %u, fs %u", c, q->cb.mode[0],
+                 q->cb.mode[1], q->cb.mode[2], (unsigned)q->key.gs.nodual, (unsigned)q->key.fs);
+        return RD_SCELL_WHY_CASE;
+    }
+    if (!spriteOf((const IcoSpriteVertex *)vx, a, b)) {
+        const IcoSpriteVertex *v = (const IcoSpriteVertex *)vx;
+        snprintf(d, size, "first %u,%u uv %g,%g; last %u,%u uv %g,%g", (unsigned)v[0].x,
+                 (unsigned)v[0].y, (double)v[0].u, (double)v[0].v, (unsigned)v[5].x,
+                 (unsigned)v[5].y, (double)v[5].u, (double)v[5].v);
+        return RD_SCELL_WHY_SPRITE;
+    }
+    return RD_SCELL_WHY_NONE;
+}
+
 bool rd__shadow_cells_run(const ScreenRun *q, const void *vx)
 {
     if (s_sc.testing == 3 && s_cov.swallow) {
         return true; /* the cover replay: nothing after the cells is drawn */
     }
+    if (s_sc.curOrd != UINT32_MAX && q->ord > s_sc.curOrd) {
+        unmet(); /* a later command's run: the noted one drew without one of its own */
+    }
     if (s_sc.curOrd != q->ord) {
         return false; /* not a noted composite */
     }
     s_sc.curOrd = UINT32_MAX;
-    const int why = whyNow();
-    if (why != RD_SCELL_WHY_NONE) {
-        if (s_sc.force == 0 && !s_sc.testing && sessionOn()) {
-            g_rdPerf.rowReplaced++; /* the bench's row turned it to its whole draw */
-        }
-        kept(why);
+    const bool asked = s_sc.testing || s_sc.force >= 0 || rd__shadow_cells_asked();
+    if (!asked) {
+        kept(RD_SCELL_WHY_OFF, NULL);
         return false;
     }
+    /* the form first, whatever the state: a bench row forces it on or off
+       over every composite of the form, and says each reason it is not */
     const IcoSpriteVertex *a = NULL, *b = NULL;
-    if (q->count != 6u || q->stride != sizeof(IcoSpriteVertex) || q->passes == 2 ||
-        g_rd.passSamples > 1u || q->st.ds.wrap.s != RD_WRAP_CLAMP ||
-        q->st.ds.wrap.t != RD_WRAP_CLAMP ||
-        rd__sstr_case(q->key.gs.nodual, &q->cb) != RD_SSTR_DATE_GT ||
-        !spriteOf((const IcoSpriteVertex *)vx, &a, &b)) {
-        kept(RD_SCELL_WHY_FORM);
+    char d[160];
+    const int form = formOf(q, vx, &a, &b, d, sizeof(d));
+    if (form != RD_SCELL_WHY_NONE) {
+        kept(form, d);
+        return false;
+    }
+    const int why = whyNow();
+    if (why != RD_SCELL_WHY_NONE) {
+        if (s_sc.force == 0 && !s_sc.testing) {
+            g_rdPerf.rowReplaced++; /* the bench's row drew one of the form whole */
+        }
+        kept(why, NULL);
         return false;
     }
     RdPipeKeyInt k = q->key;
     k.vs = (uint8_t)RD_VS_SHADOW_CELLS;
-    RhiPipeline p = g_rd.vs[RD_VS_SHADOW_CELLS].id ? rd__get_pipeline(&k) : (RhiPipeline){0};
+    /* the twin reads t1 in its vertex stage: only where the layout lets it */
+    RhiPipeline p =
+        g_rd.vs[RD_VS_SHADOW_CELLS].id && s_sc.t1vs ? rd__get_pipeline(&k) : (RhiPipeline){0};
     if (p.id && s_sc.testing == 3) {
         p = coverPipe(&k);
         s_cov.failed = !p.id;
@@ -378,7 +463,11 @@ bool rd__shadow_cells_run(const ScreenRun *q, const void *vx)
         return false; /* the key named; the gathering replay draws as before */
     }
     if (!p.id) {
-        kept(RD_SCELL_WHY_PIPE);
+        snprintf(d, sizeof(d), "the vertex module %s, t1 %s the vertex stage, fs %u%s",
+                 g_rd.vs[RD_VS_SHADOW_CELLS].id ? "made" : "not made",
+                 s_sc.t1vs ? "seen by" : "not seen by", (unsigned)q->key.fs,
+                 s_sc.testing == 3 ? ", the cover's replay" : "");
+        kept(RD_SCELL_WHY_PIPE, d);
         return false;
     }
     const uint32_t cols = s_sc.cols ? s_sc.cols : RD_SHADOW_CELLS_COLS;
@@ -392,8 +481,12 @@ bool rd__shadow_cells_run(const ScreenRun *q, const void *vx)
     cb.aux0[3] = (uint32_t)a->rgba[0] | (uint32_t)a->rgba[1] << 8 | (uint32_t)a->rgba[2] << 16 |
                  (uint32_t)a->rgba[3] << 24;
     cb.aux1[0] = cols | rows << 16;
-    cb.aux1[3] =
-        (uint32_t)RD_SHADOW_CELLS_MARGIN | (rd__shadow_cells_env(NULL) == 2 ? 1u << 16 : 0u);
+    /* the margin, the sabotage, and each repeating axis (its window wrapped
+       as the sampler wraps it; a clamped one clamped) */
+    cb.aux1[3] = (uint32_t)RD_SHADOW_CELLS_MARGIN |
+                 (rd__shadow_cells_env(NULL) == 2 ? 1u << 16 : 0u) |
+                 (q->st.ds.wrap.s == RD_WRAP_REPEAT ? 1u << 17 : 0u) |
+                 (q->st.ds.wrap.t == RD_WRAP_REPEAT ? 1u << 18 : 0u);
     cb.uvRect[0] = a->u;
     cb.uvRect[1] = a->v;
     cb.uvRect[2] = b->u;
@@ -427,8 +520,8 @@ bool rd__shadow_cells_run(const ScreenRun *q, const void *vx)
         s_cov.cols = cols;
         s_cov.rows = rows;
     }
-    if (s_sc.force == 1 && !s_sc.testing && (!sessionOn() || s_sc.cols)) {
-        g_rdPerf.rowReplaced++; /* the bench's row drew it over its cells, or at its grid */
+    if (s_sc.force == 1 && !s_sc.testing) {
+        g_rdPerf.rowReplaced++; /* the bench's row drew it over its cells (at its grid) */
     }
     s_sc.taken++;
     s_sc.draws += drawn;
@@ -463,17 +556,36 @@ void rd__shadow_cells_line(void)
             (unsigned long long)keptN);
 }
 
+/* "N reason (its first case), ..." of the counts since since[] (NULL: the
+ * run's) */
+static void reasonsText(char *out, size_t size, const uint64_t *since)
+{
+    size_t at = 0;
+    out[0] = '\0';
+    for (int i = RD_SCELL_WHY_OFF; i < RD_SCELL_WHY_COUNT && at + 1u < size; i++) {
+        const uint64_t n = s_sc.why[i] - (since ? since[i] : 0u);
+        if (!n) {
+            continue;
+        }
+        const int w = snprintf(out + at, size - at, "%s%llu %s (%s)", at ? ", " : "",
+                               (unsigned long long)n, kWhy[i], s_sc.detail[i]);
+        at += w > 0 ? (size_t)w : 0u;
+    }
+    if (!at) {
+        snprintf(out, size, "none noted");
+    }
+}
+
 void rd__shadow_cells_text(char *out, size_t size)
 {
+    char why[600];
+    reasonsText(why, sizeof(why), NULL);
     snprintf(out, size,
              "shadow cells %s: %llu composites over cells (%llu draws, %llu cells), %llu as "
-             "before (off %llu, test %llu, form %llu, pipe %llu)",
+             "before: %s",
              rd__shadow_cells_on() ? "on" : "off", (unsigned long long)s_sc.taken,
              (unsigned long long)s_sc.draws, (unsigned long long)s_sc.cells,
-             (unsigned long long)s_sc.kept, (unsigned long long)s_sc.why[RD_SCELL_WHY_OFF],
-             (unsigned long long)s_sc.why[RD_SCELL_WHY_TEST],
-             (unsigned long long)s_sc.why[RD_SCELL_WHY_FORM],
-             (unsigned long long)s_sc.why[RD_SCELL_WHY_PIPE]);
+             (unsigned long long)s_sc.kept, why);
 }
 
 void rd__shadow_cells_counts(uint64_t *taken, uint64_t *keptN, uint64_t *cells)
@@ -586,21 +698,25 @@ bool rd__shadow_cells_selftest_variant(int variant, char *words, size_t size)
     const bool wasBlocked = g_rd.msaaBlocked;
     g_rd.msaaBlocked = true;
     bool doneRef = false, doneGot = false, doneCov = false;
-    uint64_t taken = 0, cells = 0;
+    uint64_t taken = 0, cells = 0, why0[RD_SCELL_WHY_COUNT] = {0};
     memset(&s_cov, 0, sizeof(s_cov));
     if (ref && got && cov && mark) {
         s_sc.testing = 1;
         t->clearPending = k->clearPending = l->clearPending = 1;
         doneRef = rd__replay_frame(&f, 0, false) && readScene(t, ref, bytes);
+        unmet();
         s_sc.testing = 2;
         const uint64_t t0 = s_sc.taken, c0 = s_sc.cells;
+        memcpy(why0, s_sc.why, sizeof(why0));
         t->clearPending = k->clearPending = l->clearPending = 1;
         doneGot = rd__replay_frame(&f, 0, false) && readScene(t, got, bytes);
+        unmet();
         taken = s_sc.taken - t0;
         cells = s_sc.cells - c0;
         s_sc.testing = 3;
         t->clearPending = k->clearPending = l->clearPending = 1;
         doneCov = rd__replay_frame(&f, 0, false) && readScene(t, cov, bytes);
+        unmet();
     }
     s_sc.testing = 0;
     g_rd.msaaBlocked = wasBlocked;
@@ -612,7 +728,9 @@ bool rd__shadow_cells_selftest_variant(int variant, char *words, size_t size)
     if (!doneRef || !doneGot) {
         snprintf(words, size, "not run: a replay or its readback could not be done");
     } else if (taken == 0) {
-        snprintf(words, size, "not run: no composite was drawn over its cells");
+        char why[600];
+        reasonsText(why, sizeof(why), why0);
+        snprintf(words, size, "not run: no composite was drawn over its cells: %s", why);
     } else if (!doneCov || !s_cov.drawn || s_cov.failed || s_cov.cols * s_cov.rows > 256u * 256u) {
         snprintf(words, size,
                  "not run: the cover replay (the cells by a constant colour) could not be drawn");
@@ -700,6 +818,8 @@ bool rd__shadow_cells_selftest(void)
     const uint64_t run[4] = {s_sc.taken, s_sc.kept, s_sc.cells, s_sc.draws};
     uint64_t why[RD_SCELL_WHY_COUNT];
     memcpy(why, s_sc.why, sizeof(why));
+    static char detail[RD_SCELL_WHY_COUNT][160];
+    memcpy(detail, s_sc.detail, sizeof(detail));
     char words[sizeof(s_sc.words)];
     const bool ok = rd__shadow_cells_selftest_variant(0, words, sizeof(words));
     s_sc.taken = run[0];
@@ -707,6 +827,7 @@ bool rd__shadow_cells_selftest(void)
     s_sc.cells = run[2];
     s_sc.draws = run[3];
     memcpy(s_sc.why, why, sizeof(why));
+    memcpy(s_sc.detail, detail, sizeof(detail));
     __atomic_store_n(&s_blk.taken, 0, __ATOMIC_RELAXED);
     __atomic_store_n(&s_blk.kept, 0, __ATOMIC_RELAXED);
     __atomic_store_n(&s_blk.cells, 0, __ATOMIC_RELAXED);

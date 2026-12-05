@@ -84,8 +84,13 @@ enum {
     RD_SCELL_WHY_NONE = 0, /* over its cells */
     RD_SCELL_WHY_OFF,      /* ICO_RD_SHADOW_CELLS=0, a release's default, the ladder, the bench */
     RD_SCELL_WHY_TEST,     /* its self-test has not passed */
-    RD_SCELL_WHY_FORM,     /* not one sprite of six vertices in one pass of its case, clamped */
+    RD_SCELL_WHY_FORM,     /* not six staged sprite vertices (a joined run, STQ vertices) */
     RD_SCELL_WHY_PIPE,     /* the twin's module or pipeline not made */
+    RD_SCELL_WHY_UNMET,    /* noted, but its command opened no run of its own (a split draw) */
+    RD_SCELL_WHY_PASSES,   /* the two-pass fallback */
+    RD_SCELL_WHY_MSAA,     /* the MSAA epoch */
+    RD_SCELL_WHY_CASE,     /* not sprite_straight's DATE GT case (its DrawCB's words) */
+    RD_SCELL_WHY_SPRITE,   /* its vertices not one axis-aligned box with per-corner UV */
     RD_SCELL_WHY_COUNT
 };
 
@@ -99,7 +104,11 @@ bool rd__shadow_cells_on(void);
 void rd__shadow_cells_force(int v);
 /* the rc bench's grid: 0, 0 the default */
 void rd__shadow_cells_grid(uint32_t cols, uint32_t rows);
-/* the rc bench's rows offered: the twin's module made */
+/* rd_replay.c's texture layout (group 2): the vertex stage's bit for t1
+ * where the cells are asked (their vertex shader reads the level), else 0;
+ * the cells are taken only where it was given */
+uint32_t rd__shadow_cells_t1_vs(void);
+/* the rc bench's rows offered: the twin's module made, t1 seen by it */
 bool rd__shadow_cells_offer(void);
 /* 0 not run, 1 passed, 2 failed or not run with a reason; *words its words */
 int rd__shadow_cells_test_state(const char **words);
@@ -107,16 +116,19 @@ int rd__shadow_cells_test_state(const char **words);
 /* shadow_cells.hlsl's arithmetic in C (the tests): edge k of n over
  * [lo, hi]; the UV at place g between corners a (UV ua) and b (ub); the
  * window [*w0, *w1] of level texels the taps of UVs between u0 and u1 read,
- * m texels wider, clamped to [0, size - 1] */
+ * m texels wider, clamped to [0, size - 1] where the axis clamps, unwrapped
+ * where it repeats (rep; rd_shadow_cells_texel wraps each texel) */
 uint32_t rd_shadow_cells_edge(uint32_t lo, uint32_t hi, uint32_t k, uint32_t n);
 float rd_shadow_cells_uv(uint32_t g, uint32_t a, uint32_t b, float ua, float ub);
-void rd_shadow_cells_window(float u0, float u1, int m, int size, int *w0, int *w1);
+void rd_shadow_cells_window(float u0, float u1, int m, int size, bool rep, int *w0, int *w1);
+int rd_shadow_cells_texel(int i, int size);
 /* the cell test of shadow_cells_vs on a level's alpha bytes (lw x lh, row
  * major): cell (cx, cy) of cols x rows over [lx, hx] x [ly, hy] of a sprite
- * from (ax, ay) UV (ua, va) to (bx, by) UV (ub, vb), margin m */
+ * from (ax, ay) UV (ua, va) to (bx, by) UV (ub, vb), margin m; rep bit 0
+ * where s repeats, bit 1 where t does (else the axis clamps) */
 bool rd_shadow_cells_live(const uint8_t *alpha, int lw, int lh, uint32_t cols, uint32_t rows,
                           uint32_t cx, uint32_t cy, const uint32_t area[4],
-                          const uint32_t sprite[4], const float uv[4], int m);
+                          const uint32_t sprite[4], const float uv[4], int m, unsigned rep);
 
 /* the start-up set (rd_pipeline.c enumerateAll, last): where asked, the
  * twin (vs RD_VS_SHADOW_CELLS) of every single-sampled dual-source key of
