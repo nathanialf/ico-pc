@@ -648,3 +648,108 @@ fragment on the hall, against 0.1 to 0.16 for a plain fill) and the two full-tar
 (the reduction about 2.1 ms, the present about 2.1 ms on the lamps). Neither is a load or a store
 that nothing reads. The AURA_WORK clear-only pass in the aura's frames waits on `rd_clear_due.c`'s
 self-test.
+
+## LRZ in list 0's pass
+
+**Why.** On the Pixel 4 XL (Adreno 640, Enhanced 3040x1440, D32F_S8 depth, GEQUAL as on the PS2)
+lists 0-2 cost about 0.37 ns a rasterised fragment on the hall, against 0.1 to 0.16 for a plain
+fill, and they rasterise far more than they shade (above). The question: is the GPU's low-resolution
+depth test (LRZ, a per-block early rejection) off or starved for much of list 0's pass because of
+our state?
+
+**The rules.** Two public sources. The open driver for this GPU family is Mesa's turnip; what the
+phone runs is Qualcomm's own driver (Vulkan 1.1.128), which may differ. Mesa is cited at commit
+d2ae4da1934822f2e486e1a69127f6d1c67f23c3 (gitlab.freedesktop.org/mesa/mesa).
+
+| rule | open driver (turnip) | Qualcomm's list | list 0's pass |
+|---|---|---|---|
+| LRZ exists in a pass only where the pass clears the depth (no GPU direction tracking before a650; the Adreno 640 is `a6xx_gen2`, which lacks `has_lrz_dir_tracking`) | `src/freedreno/vulkan/tu_lrz.cc` 241-256 (`tu_lrz_init_state`); `src/freedreno/common/freedreno_devices.py` 174-187 (`a6xx_gen2`), 461 (`GPUId(640)`); `docs/drivers/freedreno/hw/lrz.rst` 33-39 | - | the pass clears depth and stencil (`L1`): LRZ valid at its start |
+| a Z write under ALWAYS or NOT_EQUAL, or under a compare of the other direction, ends LRZ (test and write) until the next clear; without a Z write it is off for that draw | `tu_lrz.cc` 1413, 1456 (`tu6_calculate_lrz_state`) | "Test and Write Disabled Until the Next Clear" | none: every draw of the pass compares GEQUAL, the volumes included |
+| a mid-pass depth clear (`vkCmdClearAttachments`) ends LRZ | `src/freedreno/vulkan/tu_clear_blit.cc` 5312 | - | none in the pass |
+| a Z write with blending, a partial colour mask, or (after a coloured depth-tested draw) no colour write stops LRZ writes for the rest of the pass; the test goes on against what was written | `tu_lrz.cc` 1525, 1535; `src/freedreno/vulkan/tu_pipeline.cc` 3248-3292 (`tu6_calc_blend_lrz`) | "Write Disabled Until Next Clear": fixed-function blending or a colour-masked write, then a depth write in the same draw | yes: the first blended draw with Z write (below) |
+| a shader with a discard writes no LRZ in that draw (test kept) | `src/freedreno/vulkan/tu_shader.cc` 3819-3820 (`has_kill`), `tu_lrz.cc` 1329-1331 | "Disabled for the Current Draw Only": a fragment shader that uses discard; and "Early Z-rejection is disabled if ... Discard shader instruction is used" | every lean entry but `_nd_` discards (`vu_np_lean_s/a`, `vu_early_lean_b/s`, `vu_np_pm_*_s`) |
+| stencil that may kill a fragment stops LRZ writes for the pass; a stencil write tied to the depth test that is not the REPLACE tagging form stops them too; a stencil write on depth fail turns the test off for that draw | `tu_lrz.cc` 1489, 1498, 1245-1287 | "any stencil operation (reads or writes) in almost any situation" | the shadow volumes (stencil ALWAYS, INCR/DECR on pass, KEEP on fail): the pass's last draws, so no world draw comes after them |
+
+Qualcomm's list: "Adreno GPU on Mobile: Best Practices", docs.qualcomm.com/bundle/publicresource/80-78185-2/topics/mobile_best_practices.md,
+sections "Test and Write Disabled Until the Next Clear", "Write Disabled Until Next Clear",
+"Disabled for the Current Draw Only" and "Early Z Rejection" (which also says Adreno rejects
+occluded pixels "at up to 4x the drawn pixel fill rate").
+
+**The break points.** `docs/port/evidence/lrz/lrzscan.py` walks list 0's pass of a draw trace
+(the draw layer's per-draw state and counts, lavapipe, the phone's setting as in "The floor's
+passes, accounted", the last picture) under the open driver's rules; rasterised = fragments with
+the depth test off (the second trace), world = lists 0-2 without the volumes.
+
+| frame | draws (world + volumes) | world rasterised M | LRZ ended (ALWAYS, direction, clear) | LRZ writes stop for the pass at | world rasterised after it M | world draws that write LRZ (rasterised M) | first discard draw with Z write (world rasterised after M) | volumes from draw (rasterised M) |
+|---|---|---|---|---|---|---|---|---|
+| hall worst-43-6148 | 326 + 20 | 19.08 | never | draw 82, `vu_np_lean_nd_ps` blended with Z write | 17.30 | 6 (0.62) | draw 3, `vu_np_lean_a_ps` (18.47) | 326 (10.06) |
+| lamps worst-1-1151 | 133 + 10 | 44.84 | never | draw 16, `vu_np_lean_nd_ps` blended with Z write | 36.74 | 8 (3.34) | draw 5, `vu_np_lean_s_ps` (41.76) | 133 (98.29) |
+| boat worst-42-4436 | 151 + 18 | 23.65 | never | draw 64, `vu_np_lean_nd_ps` blended with Z write | 8.15 | 61 (10.64) | draw 57, `vu_np_lean_s_ps` (20.01) | 151 (0.48) |
+
+So by the open driver's rules LRZ is never ended in this pass but is written by few draws: on the
+hall 6 draws (0.62 M of 19.08 M rasterised) write it before draw 82 stops its writes for the rest
+of the pass, and the discard forms before that write none. The world fragments after draw 82 are
+tested against that sparse LRZ and otherwise rejected one by one by the depth test. Whether
+Qualcomm's driver does the same is what the rows below measure.
+
+**What the phone already said** (rc bench rows, GPU ms against the baseline, the adreno family's
+first run): "LRZ ended at list 0's first draw by an empty draw" +1.75 / +1.89 / +2.75 on the hall
+(6147 / 6184 / 6275), +0.66 on the boat (4435), +4.52 on the lamps (1150); "the same empty draw at
+list 2's end" (LRZ ended before the volumes only) +0.77 / +0.34 / +1.25, +0.39, +3.61. The
+difference, what LRZ is worth to lists 0-2, is 1.0 to 1.5 ms on the hall, 0.3 on the boat, 0.9 on
+the lamps. "Lists 0-2's blended draws without their Z write" (which would lift the write stop)
+read -0.22 / -1.28 / -0.43 on the hall, -0.18 on the boat and +3.34 on the lamps: inside or near
+the rows' noise, and the picture changes with it.
+
+**Rows built** (the adreno family, `port/render/rd_adreno_rows.c`, run with `bench-run adreno` or
+ROWS naming them; [ANDROID_DIAGNOSTICS_BENCH.md](ANDROID_DIAGNOSTICS_BENCH.md)). A second walk of
+list 0 under GREATER would also price pure rejection, but it needs the replay's list walk run twice
+(its store plan, culler and vertex pre-pass indices); four full-target layers do the same job with
+no walk change. Each layer is `RD_VS_FX_RECT`'s triangle at depth 0.0 (the far end under GEQUAL)
+through `adreno_const_ps` with the depth test GREATER (LRZ's own direction), Z and colour writes
+off and the blend off: every fragment fails, nothing can be written, and by both rule sets the
+draw neither ends LRZ nor stops its writes. Where LRZ holds a block above 0.0 (a block that
+LRZ-writing draws covered) it rejects the layer's fragments per block; elsewhere the depth test
+rejects them one by one. Each row adds its draws to `g_rdPerf.rowReplaced`.
+
+- `adreno: 4 layers failing the depth test at list 2's end (LRZ as lists 0-2 left it)` (exact)
+- `adreno: the 4 failing layers after the LRZ-ending empty draw at list 2's end (no LRZ)` (exact)
+- `adreno: the 4 failing layers before lists 0-2's first blended draw with Z write` (exact: drawn
+  before the first draw whose walk state is blended with Z write on SCENE with its depth)
+- `adreno: lists 0-2's blended draws without Z write, then the 4 failing layers (priced)`
+
+On lavapipe (the hall, the phone's setting) all four ran and took effect; the three exact rows'
+pictures were the baseline's (4 compared, 0 differing each); the picture after the bench the one
+before. `rd_adreno_rej_ab` holds this on `fx-adreno` (106.5 s here).
+
+**What the phone must show.** Read each against the baseline and against "the same empty draw at
+list 2's end" (that row's own cost: the empty draw ends LRZ for the volumes too):
+- the layers' price without LRZ = "after the LRZ-ending empty draw" less "the same empty draw at
+  list 2's end"; with LRZ as the pass left it = "at list 2's end" less the baseline.
+- LRZ starved (the hypothesis): the two prices nearly equal, both near 17.5 M fragments at the
+  depth test's own rate. LRZ full: "at list 2's end" near nothing.
+- the write stop at the first blended draw with Z write: "before ... first blended draw" priced as
+  "at list 2's end" (LRZ did not grow after that draw; the depth did) says the phone's driver stops
+  LRZ writes there as turnip does; "at list 2's end" clearly cheaper says it kept writing.
+- the stop lifted: "without Z write, then the layers" clearly cheaper than "at list 2's end" says
+  the blended draws' Z write is what starves LRZ.
+- the discard forms (no LRZ write of their own, no early Z by Qualcomm's list): not isolated by a
+  new row; the scene family's "one-pass native draws by vu_np_lean_ps (not the discard-free nd)"
+  already prices the discard on the nd draws.
+
+**The cuts each would allow (not built).**
+- Write stop at the first blended draw with Z write: move each such draw (and its alpha split's
+  second pass with it) after the opaque Z-writing draws that follow it, where provably
+  order-independent. Moving a blended Z-writing draw B past an opaque Z-writing GEQUAL draw C is
+  exact when their boxes (two texels grown) are apart, or when C's Z range lies strictly in front
+  of B's (old order: C overwrites B; new: B fails where C wrote). `rd_f2b.c`'s apart test and its
+  units are the machinery; the units here are blended, which `rd_f2b` refuses today. On the hall the
+  first such draw is 82 of 326 and the opaque nd draws after it rasterise most of the 17.30 M.
+  A second form: the blend off where the draw's As is 0x80 at every fragment (the blend then
+  writes the source alone), proven by the alpha plan's range; how many of the 19 (hall) blended
+  `nd` draws qualify is not counted here.
+- Discard draws with Z write: the per-triangle alpha proof (`rd_zhide_model.c`) could move proven
+  triangles to the discard-free entry; a pipeline-state change only, but a mesh split.
+- Shadow volumes: last in the pass, so they break nothing for the world; their own LRZ use is
+  already shown by the phone (above). No cut.
+- Direction, ALWAYS with Z write, mid-pass depth clears: none in the pass. No cut.
