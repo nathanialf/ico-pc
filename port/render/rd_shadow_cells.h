@@ -61,7 +61,8 @@ struct ScreenRun;
 struct RdPipeKeyInt;
 
 #if defined(ICO_RC_TOOLS) && ICO_RC_TOOLS
-#define RD_SHADOW_CELLS_DEFAULT 1 /* a release candidate's default, behind its self-test */
+#define RD_SHADOW_CELLS_DEFAULT                                                                    \
+    0 /* off: on the Adreno 640 the cells cost 5 to 30 ms a picture (rc24 rows) */
 #else
 #define RD_SHADOW_CELLS_DEFAULT 0 /* off in a release until ruled */
 #endif
