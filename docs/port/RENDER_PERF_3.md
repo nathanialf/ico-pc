@@ -2,7 +2,8 @@
 
 The renderer's performance records continued from [RENDER_PERF_2.md](RENDER_PERF_2.md) (the repo
 keeps every file under 256 KiB): stage 40's lists 7-9 accounted, the aura's paste in floats,
-and per-pixel integer arithmetic accounted.
+per-pixel integer arithmetic accounted, and the render thread's CPU a picture (the walk and the
+interpolation) accounted, with the zero cut's sprite test from a footprint table.
 
 ## Stage 40's lists 7-9, accounted
 
@@ -367,3 +368,89 @@ for 0 fragments: the depth test before the shader takes them.
   bytes): not built.
 - No fragment of the sheets is hidden by a later opaque write on SCENE (the only one after list
   6 is the crack fill, which copies colour into gaps).
+## The render thread's CPU a picture, accounted
+
+At Enhanced, Frame rate 60, on the Pixel 4 XL the render thread was the limit in two kinds of
+cutscene shot. Its 10 s lines (`perf scene`, `CPU walk ms per replay by list`, `CPU phases`,
+`zero cut`) of one release candidate's play-through give, a picture:
+
+| shot (game frames) | own CPU | walk | of it list 6 | interpolation (of it the blend) | particle commands cut / not drawn by the zero cut |
+|---|---|---|---|---|---|
+| stage 45, the cutscene's heavy shot (about 9600-9880) | 28.0 | 22.7 | 14.99 | 3.4 (3.02) | 454 / 146 in 10 s |
+| stage 45, an earlier shot (about 8230-8530) | 17.8 | 9.1 | 0.00 | 6.7 (6.28) | none |
+| stage 43 (about 4410-4670) | - | - | 21.51 | - | 1381 / 200 |
+| stage 1, the opening (about 440-720) | - | - | 15.99-16.37 | - | 33-89 / 12-62 |
+| play (first room) | 10.2-10.6 | - | 0.00 | 2.4-3.8 | none |
+
+The list 6 walk is large exactly in the blocks where the zero cut cut particle commands, and
+nowhere else. The rest of the walk is list 0 (1.3-4.0 ms) and list 3 (1.6-3.9 ms), spread over
+their 300-500 draws (about 600-1200 pipeline look-ups a picture, every one a hit).
+
+**The walk's list 6: the zero cut's sprite test.** `rd_zero_cut.c` tests every sprite of a cut
+candidate (`rd_zc_sprite_cut`) by reading each 2 x 2 footprint its texels reach: four texels,
+sixteen compares and up to four wrap divisions a footprint. A sprite drawn smaller than its
+texels on a texture with generated levels reads the whole image: 65 536 footprints of a 256 x 256
+puff, for each of a command's sprites (up to 256). On the host (`rd_replay_tool --time`, the
+phone's setting, RelWithDebInfo -O2, measured on the hall 45 frame 9857 dump `worst-45-9858` of
+the slowest-frame set, used for measuring only) the walk took 9.55 ms a picture (the quickest
+6.59), list 6 5.55 of it; a sampling profile of the main thread's CPU clock over 59 replays put
+`rd_zc_live_box`, `rd_zc_live`, `mod7` and `wrapIdx` at 2.65 ms of the 7.75 ms sampled a replay.
+Nothing of it depends on the picture beyond the image's bytes and the sprite's grey, alpha and
+texel range: the image's footprints are the same at every picture of a run.
+
+**The interpolation.** `rd__interp_frame`'s phases on the host, on the two consecutive ticks
+an F12 zip keeps (another release candidate's play-through: stage 1 frame 1401 and stage 45 frame
+7038, alpha 0.5, 80 pictures each): copy 0.26 / 0.58 ms, the pairing's index 0.02 / 0.07, the
+blend 3.03 / 7.69, morph 0.01, the rest 0.31 / 0.03 (the quickest whole interpolation 1.84 / 2.61
+ms). The blend's samples by source file on stage 45: `rd_interp.c` 0.84 ms a picture, the C
+library 1.26 (its local symbols not resolved by the profile; the blend's copies are the likely
+part: each matched VU draw copies 576-byte blocks up to five times, cur's, cur's as recorded, both
+re-based, prev's lights; not measured apart), the shadow prisms'
+alignment (`selectMedian`, `prismsOf`, `prismCost`), the camera algebra (`rdcb_mul4d`,
+`rdcb_invert4d`, `camRebase`) and the re-projection (`reprojUnproject`) about 0.1-0.2 ms each: no
+function holds a fifth of it. What depends on the tick pair alone is already kept from the pair's
+first blended picture (`rd_interp_pair.h`: the pairing and the skinned bones' decompositions), and
+`camOf` keeps its last answer. In the render-bound stage 45 shot the phone made 296 pairings for
+330 blended pictures (1.1 pictures a tick): a render thread at its limit draws about one picture a
+tick, so a further cache keyed by the tick pair is used about once and pays almost nothing there.
+The blend's cost is per picture by nature (every draw's block at the picture's alpha); no exact
+cut of it was built here.
+
+## The zero cut's sprite test from a footprint table
+
+`port/render/rd_zc_fast.c`, `rd_zc_fast.h`. The same answers as `rd_zc_sprite_cut` from two things
+worked out once:
+
+- the image's footprint table: for every footprint origin class under the image's wrap (CLAMP's
+  origins left of 0 read column 0 twice and right of the last column the last twice; REPEAT's are
+  the origin modulo the size) the largest of R, G, B (fc) and the largest A (fa) of its four
+  texels, and over the whole image's origins the largest fa of each fc;
+- the rule's thresholds at the sprite's grey and alpha: `thr[c]`, the least fa whose footprint of
+  fc = c adds a level (256: none). `rd_zc_live` is non-decreasing in both maxima (min((a b) >> 7,
+  255) is), so a footprint is live exactly when fa >= thr[fc]: a staircase of at most 512 tests.
+
+A live box is then two bytes a footprint and the whole image's test 256 compares. The tables are
+kept (eight, the least recently used replaced) with a copy of the texels each was made from, and
+one is used again only while the image's bytes, size and wrap compare equal byte for byte (at each
+command): exact by construction, no switch. `ICO_RD_ZC_FAST=0` (a test word) takes the reference
+at every sprite, `sabotage` halves every footprint's maxima.
+
+Proof: `rd_zc_fast` (the thresholds against `rd_zc_live` at every (mtc, mta) for 400 rules; 120 000
+box and sprite answers over random images of 1 x 1 to 40 x 40, REPEAT and CLAMP, minified sprites,
+sprites past four repeats and the sabotage's pad, all the same; the kept tables found again only
+for the same bytes), `rd_zc_fast_sabotage` (1761 answers differed), `rd_zc_fast_ab` (the five zero
+cut fixtures: the pictures byte for byte and the zero cut's words the same with the reference at
+every sprite; 15 tables used), `rd_zc_fast_ab_sabotage` (the words differ on four fixtures).
+
+Host, the same dump and flags before and after (30 replays each, the quickest in brackets):
+the walk 9.55 (6.59) -> 7.08 (3.20) ms a picture, list 6 5.55 -> 1.85; the picture the same
+bytes. `rd_zc_fast`'s own case, 64 minified sprites over a 256 x 256 puff: 61.7 -> 0.19 ms (the
+table found again). These are host measurements only. The phone prices it with figures it already
+logs: `CPU walk ms per replay by list` (list 6) and the `window: zero cut:` line, which now ends
+`| footprint tables: K made, F found` (a table made where an image's bytes changed or it was
+evicted; found, a command that used a kept one).
+
+What is left in list 6 on the host (1.85 ms): the live boxes still scanned footprint by footprint
+(`rd_zc_live_box_fast` 0.49 ms a replay in the profile) and the runs' choice (`rd_zc_runs`, cubic
+in a command's live sprites in the worst case).
+

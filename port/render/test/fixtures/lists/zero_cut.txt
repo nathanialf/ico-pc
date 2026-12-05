@@ -1,4 +1,5 @@
-# rd_zero_cut_ab, rd_zero_cut_selftest and rd_zero_cut_sabotage (port/render/test/rd_zero_cut_ab.cmake):
+# rd_zero_cut_ab, rd_zero_cut_selftest and rd_zero_cut_sabotage (port/render/test/rd_zero_cut_ab.cmake),
+# and rd_zc_fast_ab and rd_zc_fast_ab_sabotage (port/render/test/rd_zc_fast_ab.cmake):
 # lists 4-6's zero work not drawn where SCENE's alpha is written again before any read
 # (port/render/rd_zero_cut.c; docs/port/RENDER_PERF_2.md "Lists 4-6's zero work not drawn") against
 # every such command drawn whole, at the Pixel 4 XL's setting (Enhanced 3040x1440 Full height).  A

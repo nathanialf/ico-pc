@@ -920,6 +920,19 @@ page's do ([Reading the entries](TESTING_PROGRAMS.md#reading-the-entries)).
   `=held` under `--game-selftests`, its self-test passed, the same bytes; `_sabotage`: refused,
   nothing left out, the same bytes
   ([RENDER_PERF_2.md](RENDER_PERF_2.md#lists-4-6s-zero-work-not-drawn)). No device: SKIP.
+- `rd_zc_fast_test.c` (`rd_zc_fast`, `rd_zc_fast_sabotage`; `rd_zero_cut.cmake`): the zero cut's
+  sprite test from a footprint table (`rd_zc_fast.h`) against `rd_zc_sprite_cut`: the rule's
+  thresholds at every (mtc, mta), 120000 answers over random images, boxes and sprites (REPEAT,
+  CLAMP, minified, the sabotage's pad) the same, the kept tables found again only for the same
+  bytes, the table quicker on 64 minified sprites of a 256 x 256 puff; `_sabotage`
+  (`ICO_RD_ZC_FAST=sabotage`, every footprint's maxima halved): differences seen.
+- `rd_zc_fast_ab.cmake` (`rd_zc_fast_ab`, `rd_zc_fast_ab_sabotage`; `rd_zero_cut.cmake`): the
+  fixtures of `port/render/test/fixtures/lists/zero_cut.txt` at the Pixel 4 XL's setting, the zero
+  cut on: `ICO_RD_ZC_FAST=0` (the reference at every sprite) against the tables, the pictures byte
+  for byte and the stats' zero cut words the same, tables used over the list; `_sabotage`: a
+  difference seen on at least one fixture
+  ([RENDER_PERF_3.md](RENDER_PERF_3.md#the-zero-cuts-sprite-test-from-a-footprint-table)). No
+  device: SKIP.
 - `rd_menu_lean_test.c` (`rd_menu_lean`), `rd_menu_lean_ab.cmake` (`rd_menu_lean_ab`, `_sabotage`):
   the pause menu's textured draws by their own entries, the gate on the paused frame's forms and
   its refusals, the entries' names and slots, the shader file; the fixtures byte for byte against

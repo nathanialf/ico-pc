@@ -661,6 +661,7 @@
 #include "rd_fog_early.h"        /* --stats: the fog inside SCENE's pass */
 #include "rd_fog_ro.h"           /* --stats: the fog's depth read in place */
 #include "rd_turn_all.h"         /* the present turned whole: its self-test, its line */
+#include "rd_cpu_phase.h"        /* --time: the CPU phases of the N replays */
 #include "rd_mblur_pass.h"       /* --stats: the motion blur in SCENE's open pass */
 #include "rd_aura_move.h"        /* --stats: the aura at the shadow break */
 #include "rd_aa0_pairs.h"        /* the softening's AA0 by bilinear pairs: its self-test */
@@ -2108,6 +2109,9 @@ static bool timeReplays(const char *dump, const RdFrame *pf, const RdFrame *f, c
     size_t cap[2] = {0, 0}, size[2] = {0, 0};
     bool ok = true;
     memset(&first, 0, sizeof(first));
+    double wl[RD_LIST_COUNT] = {0};
+    RdCpuWindow cw;
+    rd_cpu_phase_take(&cw); /* the N replays' alone */
     for (int k = 0; k < n && ok; k++) {
         if (interpPrev) {
             RdInterpStats ist;
@@ -2145,6 +2149,9 @@ static bool timeReplays(const char *dump, const RdFrame *pf, const RdFrame *f, c
         skipGroups += r.bindGroupBindsSkipped;
         skipStates += r.stateSetsSkipped;
         glowHeld += r.glowHeld;
+        for (int l = 0; l < RD_LIST_COUNT; l++) {
+            wl[l] += r.walkListMs[l];
+        }
         if (k == 0) {
             first = r;
         }
@@ -2179,6 +2186,16 @@ static bool timeReplays(const char *dump, const RdFrame *pf, const RdFrame *f, c
         }
         printf("%s: time: the first replay: interp %.3f ms, total %.3f\n", dump, first.interpMs,
                first.totalMs);
+        char cl[1200];
+        int o = snprintf(cl, sizeof(cl), "walk ms by list 0-12:");
+        for (int l = 0; l < RD_LIST_COUNT && o > 0 && o < (int)sizeof(cl); l++) {
+            o += snprintf(cl + o, sizeof(cl) - (size_t)o, " %.3f", wl[l] / m);
+        }
+        printf("%s: time: %s\n", dump, cl);
+        rd_cpu_phase_take(&cw);
+        if (rd_cpu_phase_format(&cw, cl, sizeof(cl))) {
+            printf("%s: time: %s\n", dump, cl);
+        }
         if (interpPrev) {
             /* rd_glow_hold.c: the later replays of the tick paste the first's glow */
             printf("%s: time: glow held in %u of %d replays\n", dump, glowHeld, n);
