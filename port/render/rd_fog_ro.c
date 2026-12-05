@@ -8,6 +8,7 @@
 
 #include "rd_fog_early.h"
 #include "rd_replay.h"
+#include "rd_tail_depth.h" /* list 11's read-only pass (form B) */
 
 static const char *const kWhy[RD_FRO_WHY_COUNT] = {
     [RD_FRO_OK] = "read in place",
@@ -382,11 +383,14 @@ static bool pending(uint32_t did)
 
 RhiState rd__fog_ro_depth_state(uint32_t did)
 {
-    return pending(did) ? RHI_STATE_DEPTH_READ : RHI_STATE_DEPTH_WRITE;
+    /* and list 11's read-only pass (rd_tail_depth.c form B) */
+    return pending(did) || rd__tail_depth_ro_pending(did) ? RHI_STATE_DEPTH_READ
+                                                          : RHI_STATE_DEPTH_WRITE;
 }
 
 void rd__fog_ro_pass(struct Replay *r, uint32_t did, RhiRenderPassDesc *p)
 {
+    rd__tail_depth_ro_pass(r, did, p); /* list 11's read-only pass (rd_tail_depth.c form B) */
     if (!pending(did) || !p->depth.texture.id) {
         return;
     }
@@ -415,6 +419,9 @@ void rd__fog_ro_pass(struct Replay *r, uint32_t did, RhiRenderPassDesc *p)
 
 bool rd__fog_ro_breaks(const struct Replay *r, const struct DrawSetup *ds)
 {
+    if (rd__tail_depth_ro_breaks(r, ds)) {
+        return true; /* list 11's read-only pass met a draw that writes (rd_tail_depth.c) */
+    }
     if (r != s_ro.r || !roOpen() || r->passDepth != ds->tdId) {
         return false;
     }

@@ -695,7 +695,7 @@ typedef struct MlOut {
 } MlOut;
 
 /* the band's passes as the screen planner makes them on this device */
-static int mlPasses(uint32_t b, RdDrawPass out[4])
+static int mlPasses(uint32_t b, RhiFormat depth, RdDrawPass out[4])
 {
     RdStateBlock s;
     rd__reset_state_block(&s);
@@ -712,8 +712,8 @@ static int mlPasses(uint32_t b, RdDrawPass out[4])
     s.ds.test.ztst = RD_ZTST_ALWAYS;
     s.ds.zwrite = RD_ZWRITE_OFF;
     RdDrawPass pl[2];
-    int n = rd__plan_screen_draw(&s, RD_PRIM_TRIANGLES, RD_SPACE_UI, RHI_FMT_RGBA8_UNORM,
-                                 RHI_FMT_UNKNOWN, pl);
+    int n =
+        rd__plan_screen_draw(&s, RD_PRIM_TRIANGLES, RD_SPACE_UI, RHI_FMT_RGBA8_UNORM, depth, pl);
     if (n <= 0) {
         return 0;
     }
@@ -796,6 +796,56 @@ static void mlVerts(const MlCase *c, uint32_t b, bool sabotage, IcoSpriteVertex 
     }
 }
 
+/* the bands for another unit's check (rd_tail_depth.c, list 11's own pass
+   with and without the depth): the same passes, words, corners and sources */
+uint32_t rd__mlean_band_count(void)
+{
+    return ML_BANDS;
+}
+
+int rd__mlean_band_passes(uint32_t b, RhiFormat depth, RdDrawPass out[4])
+{
+    return b < ML_BANDS ? mlPasses(b, depth, out) : 0;
+}
+
+void rd__mlean_band_cb(IcoDrawCB *cb, uint32_t b, const RdDrawPass *dp)
+{
+    mlCb(cb, b, dp);
+}
+
+bool rd__mlean_band_sheet(uint32_t b)
+{
+    return b < ML_BANDS && kBand[b].sheet != 0;
+}
+
+void rd__mlean_band_verts(uint32_t w, uint32_t h, uint32_t gsW, uint32_t gsH, uint32_t b,
+                          IcoSpriteVertex *v)
+{
+    const MlCase c = {"band", w, h, gsW, gsH};
+    mlVerts(&c, b, false, v);
+}
+
+void rd__mlean_band_sources(uint32_t *imgW, uint32_t *imgH, uint32_t *sheetW, uint32_t *sheetH)
+{
+    *imgW = ML_IMG_W;
+    *imgH = ML_IMG_H;
+    *sheetW = ML_SHEET_W;
+    *sheetH = ML_SHEET_H;
+}
+
+static void fillSheet(uint8_t *m, uint32_t pitch, uint32_t seed);
+
+void rd__mlean_band_fill(uint8_t *img, uint32_t iPitch, uint8_t *sheet, uint32_t sPitch,
+                         uint32_t seed)
+{
+    for (uint32_t y = 0; y < ML_IMG_H; y++) {
+        for (uint32_t x = 0; x < ML_IMG_W * 4u; x++) {
+            img[(size_t)y * iPitch + x] = mlLevel(y * ML_IMG_W * 4u + x, 11u + seed);
+        }
+    }
+    fillSheet(sheet, sPitch, 17u + seed);
+}
+
 static RhiTexture makeTex(uint32_t w, uint32_t h, RhiFormat fmt, const char *name)
 {
     return rhi_create_texture(
@@ -860,7 +910,7 @@ static void mlRun(const MlCase *c, uint32_t ci, bool sabotage, MlOut *o)
         o->why = "no memory for its textures";
     }
     for (uint32_t b = 0; !o->why && b < ML_BANDS; b++) {
-        np[b] = mlPasses(b, dp[b]);
+        np[b] = mlPasses(b, RHI_FMT_UNKNOWN, dp[b]);
         if (np[b] <= 0) {
             o->why = "the screen planner gave no pass";
         }
