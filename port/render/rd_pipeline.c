@@ -1134,6 +1134,8 @@ static bool pipelineDesc(const RdPipeKeyInt *k, RhiPipelineDesc *d, RhiBindGroup
         d->vertexBindingCount = 1;
         d->vertexAttrs = vaSnapTile;
         d->vertexAttrCount = 1;
+    } else if (k->vs == RD_VS_SHADOW_CELLS) {
+        d->vertexBindingCount = d->vertexAttrCount = 0; /* rd_shadow_cells.c: none */
     }
     d->topology = k->gs.prim == RD_PRIM_LINES ? RHI_TOPO_LINE_LIST : RHI_TOPO_TRIANGLE_LIST;
     d->cullNone = true;

@@ -29,9 +29,10 @@
 #include "rd_replay.h"
 #include "rd_shadow_box.h"
 #include "rd_shadow_tile.h"
-#include "rd_shadowres.h" /* rd__shadow_fine_level */
-#include "shaders_gen.h"  /* ico_find_shader */
-#include "rd_rc_words.h"  /* RD_RC_DEFAULT_WORDS */
+#include "rd_shadowres.h"    /* rd__shadow_fine_level */
+#include "shaders_gen.h"     /* ico_find_shader */
+#include "rd_rc_words.h"     /* RD_RC_DEFAULT_WORDS */
+#include "rd_shadow_cells.h" /* rd__shadow_cells_note */
 
 static const char *const kWhy[RD_SNT_WHY_COUNT] = {
     [RD_SNT_WHY_NONE] = "over the live tiles",
@@ -315,6 +316,7 @@ void rd__snap_tile_prepare(Replay *r, DrawSetup *ds, const RdScreenVtx *v, uint3
     const int why = whyNow();
     if (why != RD_SNT_WHY_NONE) {
         kept(why);
+        rd__shadow_cells_note(r, ds); /* over its live cells instead (rd_shadow_cells.c) */
         return;
     }
     if (!ds->tdId || g_rd.passSamples > 1u) {

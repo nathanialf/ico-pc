@@ -1521,6 +1521,7 @@ typedef enum RdVsId {
     /* snap_tile_quad_vs: the shadow tiles' quads on DATE's snapshot path, one
      * instance a mask texel (rd_snap_tile.h): made only by its self-test */
     RD_VS_SNAP_TILE_QUAD,
+    RD_VS_SHADOW_CELLS, /* shadow_cells_vs (rd_shadow_cells.h) */
     RD_VS_COUNT
 } RdVsId;
 

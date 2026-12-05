@@ -123,6 +123,7 @@
 #include "rd_sheet_half.h"
 #include "rd_f2b.h" /* list 0 front to back */
 #include "rd_cost_rows.h"
+#include "rd_shadow_cells.h"
 
 /* the snapshots taken, copies and swaps alike (rd__blur_snapshot_count) */
 static uint64_t s_blurSnapCount;
@@ -140,7 +141,8 @@ static const char *const s_vsNames[RD_VS_COUNT] = {
     "vu_main_vs", "vu_particle_main_vs", "vu_tri_rule_pre_vs", "vu_tri_tick_pre_vs",
     "vu_tri_planes_pre_vs", "vu_particle_pre_vs", "vu_tri_rule_zero_pre_vs", "plain_corner_vs",
     "vu_native_prelit_vs", "vu_native_prelit_marks_vs", "vu_native_lit_vs",
-    "vu_native_lit_marks_vs", "vu_native_skin_vs", "vu_native_grid_vs", "snap_tile_quad_vs"};
+    "vu_native_lit_marks_vs", "vu_native_skin_vs", "vu_native_grid_vs", "snap_tile_quad_vs",
+    "shadow_cells_vs"};
 
 const char *rd__vs_name(uint8_t vs)
 {
@@ -3403,6 +3405,9 @@ void rd__set_screen_merge(bool on)
  * scissored to it (rd_shadow_rects.c: disjoint, each pixel drawn once) */
 static void runDraws(const ScreenRun *q)
 {
+    if (rd__shadow_cells_run(q, s_runVx)) {
+        return; /* over its live cells (rd_shadow_cells.c) */
+    }
     if (!q->nRects) {
         drawCmd(s_cl, q->count, 0, 1);
         return;

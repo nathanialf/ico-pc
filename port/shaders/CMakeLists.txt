@@ -952,6 +952,10 @@ endforeach()
 # date_clear_ps), and the composite's straight-line entry sprite_straight_date_gt_ps with early
 # fragment tests (sprite_straight.hlsl SS_EARLY), its _nodual twin with it
 ico_add_shader(snap_tile_quad_vs snap_tile.hlsl snap_tile_quad_vs vertex)
+# the shadow composites over their live cells (port/render/rd_shadow_cells.c, behind its start-up
+# self-test): the composite sprite's vertex twin, one instance a cell of a grid over a rectangle, a
+# dead cell's corners at one point; the composite's own fragment entry
+ico_add_shader(shadow_cells_vs shadow_cells.hlsl shadow_cells_vs vertex)
 ico_add_shader(snap_tile_comp_ps sprite_straight.hlsl sprite_straight_ps fragment
                DEFINES SS_IN=2 SS_OUT=0 SS_EARLY=1)
 ico_add_shader(snap_tile_comp_ps sprite_straight.hlsl sprite_straight_ps fragment

@@ -17,7 +17,7 @@
 # ICO_RD_SHADOW_RECTS=0 against =1: every target byte for byte, the same passes, at least one count
 # and one composite over rectangles over the list; rd_shadow_rects_ab_sabotage: =sabotage
 # refused, none over rectangles, A's bytes.
-target_sources(ico_render PRIVATE rd_shadow_rects.c)
+target_sources(ico_render PRIVATE rd_shadow_rects.c rd_shadow_cells.c)
 
 set(_srect_env "")
 set(_srect_vvl "${ICO_DEPS_DIR}/vulkan-validation")

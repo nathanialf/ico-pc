@@ -127,6 +127,7 @@
 #include "rd_depth_alone.h"  /* the depth copied without its stencil */
 #include "rd_snap_tile.h"    /* the composites over the live tiles on the snapshot path */
 #include "rd_shadow_rects.h" /* the count and composites over the volumes' rectangles */
+#include "rd_shadow_cells.h" /* the composites over their live cells */
 #include "rd_tail_depth.h"   /* the last step without SCENE's dead depth */
 #include "rd_glow_box.h"
 #include "rd_glow_band.h" /* the glow's rows over the lamps' rows alone */
@@ -2860,6 +2861,7 @@ void rd_lamps_line(void)
     rd__sheet_half_line();     /* lists 4-6's sheets at reduced size (rd_sheet_half.c) */
     rd__snap_tile_line();      /* the composites over the live tiles (rd_snap_tile.c) */
     rd__shadow_rects_line();   /* the count and composites over rectangles (rd_shadow_rects.c) */
+    rd__shadow_cells_line();   /* the composites over their live cells (rd_shadow_cells.c) */
     rd__tail_depth_line();     /* the last step without SCENE's dead depth (rd_tail_depth.c) */
     rd__glow_box_line();       /* the glow's reduction in two passes (rd_glow_box.c) */
     rd__glow_band_line();      /* the glow's rows over the lamps' rows (rd_glow_band.c) */

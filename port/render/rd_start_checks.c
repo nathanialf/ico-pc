@@ -30,6 +30,7 @@
 #include "rd_aura_alpha.h"
 #include "rd_aura_lerp.h"
 #include "rd_shadow_rects.h"
+#include "rd_shadow_cells.h"
 #include "rd_date_area.h"
 #include "rd_sheet_half.h"
 #include "rd_onepass_check.h"
@@ -185,6 +186,8 @@ static const CheckEntry kChecks[RD_CHECK_COUNT] = {
     [RD_CHECK_SHADOW_RECTS] = {"shadow rects", NULL, rd__shadow_rects_selftest,
                                "the shadow count and composites over the volumes' rectangles",
                                false},
+    [RD_CHECK_SHADOW_CELLS] = {"shadow cells", NULL, rd__shadow_cells_selftest,
+                               "the shadow composites over their live cells", false},
     [RD_CHECK_ONEPASS_SCREEN] = {"one-pass screen", NULL, rd__ops_check,
                                  "the one-pass blend's screen draws' and fog's pairs", false},
     [RD_CHECK_GLOW_BOX] = {"glow box", NULL, rd__glow_box_selftest,
