@@ -1,7 +1,7 @@
 /* rd_present_fold.c: the present fold (rd_present_fold.h; docs/port/RENDER_POST.md
  * "The present fold").  The plan's side is rd_present_scene.c planPair (the
  * debt's fold words), the present's rd_present.c rd__present_record, the
- * shader blit_straight.hlsl blit_fold_ps. */
+ * shader blit_fold.hlsl blit_fold_ps. */
 #include <math.h>
 #include <stdio.h>
 #include <stdlib.h>

@@ -8,7 +8,7 @@ target_sources(ico_render PRIVATE rd_reduce_hw.c)
 # port/shaders/reduce_float.hlsl), its turn after rd_reduce_hw.c's
 target_sources(ico_render PRIVATE rd_reduce_float.c)
 # rd_fold_float.c: the present fold's read of SCENE with g in float (rd_fold_float.h;
-# port/shaders/blit_straight.hlsl blit_fold_float_ps), made and tested with rd_reduce_float.c
+# port/shaders/blit_fold.hlsl blit_fold_float_ps), made and tested with rd_reduce_float.c
 target_sources(ico_render PRIVATE rd_fold_float.c)
 
 # rd_reduce_hw_test: the pure parts (CPU): the key's form and every field that refuses it, the

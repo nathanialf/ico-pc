@@ -102,7 +102,7 @@ static const char *const expectedTiler[] = {"date_clear_ps",    "date_stencil_ps
  * probe draws (adreno_probe.hlsl; port/render/rd_adreno_rows.c) and reduction rows
  * (reduce_rows.hlsl; port/render/rd_reduce_rows.c), and the reduction's draw in float
  * (reduce_float.hlsl; port/render/rd_reduce_float.c) and the present fold's
- * (blit_straight.hlsl blit_fold_float_ps; port/render/rd_fold_float.c) */
+ * (blit_fold.hlsl blit_fold_float_ps; port/render/rd_fold_float.c) */
 static const char *const expectedDiet[] = {"vu_np_ps",
                                            "vu_np_ps_nodual",
                                            "vu_texa_np_ps",
