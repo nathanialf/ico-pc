@@ -642,23 +642,6 @@ int main(void)
                   v.replaces, v.pin);
         }
     }
-    /* the stencil rows (rd_stencil_selftest.h rd__stencil_cut_bench): their marks */
-    {
-        static const int kSw[2] = {RD_BENCH_S_STENCIL_CUT_ON, RD_BENCH_S_STENCIL_CUT_OFF};
-        for (int i = 0; i < 2; i++) {
-            RdBenchVariant v;
-            memset(&v, 0, sizeof(v));
-            snprintf(v.name, sizeof(v.name), "%s",
-                     i == 0 ? "SCENE's stencil outside the shadow window neither loaded nor stored"
-                            : "SCENE's stencil loaded and stored with the depth on every pass");
-            v.sw = kSw[i];
-            v.exact = 1;
-            rd_bench_variant_marks(&v);
-            CHECK(v.fam == ICO_BENCH_FAM_SCENE && v.removes == 0 && v.replaces == 1 && v.pin == 0,
-                  "stencil row %d: families 0x%x removes %u replaces %u pin %u", i, v.fam,
-                  v.removes, v.replaces, v.pin);
-        }
-    }
 
     heldReads();
     heldPlans();

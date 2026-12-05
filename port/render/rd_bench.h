@@ -527,14 +527,6 @@ enum {
        family) */
     RD_BENCH_S_HIZ0_ON,
     RD_BENCH_S_HIZ0_OFF,
-    /* the stencil outside the shadow window (rd_stencil_selftest.h
-       rd__stencil_cut_bench): ON neither loaded nor stored (the PowerVR's
-       form, rd__stencil_ops), OFF with the depth on every pass (the
-       Adreno's form, rd__stencil_ops_packed); each counts the stencil loads
-       and stores the cut leaves out (RdPerfRecord rowReplaced); exact (the
-       scene family) */
-    RD_BENCH_S_STENCIL_CUT_ON,
-    RD_BENCH_S_STENCIL_CUT_OFF,
     /* the reduction rows (rd_reduce_rows.h): the reduction's draw by another
        body, row k (RD_RDR_*) is RD_BENCH_S_RDR0 + k; the effects family */
     RD_BENCH_S_RDR0,

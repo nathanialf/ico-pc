@@ -137,8 +137,6 @@ DORMANT_HOOKS = [
     ("rhi_bench_draw_gate", ("rd_floor.c", "rhi_backend.c"), "port/rhi/rhi_backend.c"),
     ("rd__zhide_arm", ("rd_zhide_model.c", "rd_zhide.c"), "port/render/rd_zhide.c"),
     ("rd__vis_bench_row", ("rd_bench.c", "rd_vis.c"), "port/render/rd_vis.c"),
-    ("rd__stencil_cut_bench", ("rd_bench.c", "rd_stencil_selftest.c"),
-     "port/render/rd_stencil_selftest.c"),
 ]
 # a unit's start line naming a release candidate's own default (port/render/rd_rc_words.h
 # RD_RC_DEFAULT_WORDS and the native draw's words, inside #if ICO_RC_TOOLS alone: the selftest
@@ -171,7 +169,6 @@ BENCH_ROW_MARKS = [
     "the shadow volumes drawn whole (not their closed groups under the depth bounds)",
     "wholly hidden by depth left out",
     "list 0: the Hi-Z test on (tile profile)",
-    "outside the shadow window neither loaded nor stored",
 ]
 RC_LABEL = re.compile(r"-rc[0-9]+$")
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))

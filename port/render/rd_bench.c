@@ -110,7 +110,6 @@
 #include "rd_shadowres.h" /* the shadow levels' tent forms */
 #include "rd_present_scene.h"
 #include "rd_vis.h"
-#include "rd_stencil_selftest.h" /* rd__stencil_cut_bench */
 #include "rd_volume_fs.h"
 #include "rhi_native.h"     /* rhi_bench_scopes */
 #include "rd_drawjoin.h"    /* the two-pass runs drawn pass by pass */
@@ -638,9 +637,6 @@ static void switchesRestore(void)
         rd__vis_bench_row(0, 0u); /* rd_vis.c: list 0's Hi-Z rows */
         rd__vis_set_mode(-1);
     }
-    if (s_sw.set[RD_BENCH_S_STENCIL_CUT_ON] || s_sw.set[RD_BENCH_S_STENCIL_CUT_OFF]) {
-        rd__stencil_cut_bench(-1); /* rd_stencil_selftest.c: the stencil rows */
-    }
     if (s_sw.set[RD_BENCH_S_SHADOW_RECTS]) {
         rd__shadow_rects_force(-1); /* rd_shadow_rects.c */
     }
@@ -1032,12 +1028,6 @@ static void switchSetHere(int sw)
         break;
     case RD_BENCH_S_LAMPS_AREA:
         rd__lamps_area_force((rd__lamps_bits() & RD_LAMPS_AREA) ? 0 : 1);
-        break;
-    case RD_BENCH_S_STENCIL_CUT_ON:
-        rd__stencil_cut_bench(1);
-        break;
-    case RD_BENCH_S_STENCIL_CUT_OFF:
-        rd__stencil_cut_bench(0);
         break;
     case RD_BENCH_S_FX_BLEND:
         rd__fx_blend_force(rd__fx_blend_on() ? 0 : 1);
@@ -2852,20 +2842,6 @@ int rd_bench_candidates(const RdBenchFrame *b, RdBenchVariant *out, int max)
         cand(out, max, &n, "list 0: the Hi-Z test off (the frustum skip alone)",
              RD_BENCH_S_HIZ0_OFF, 1);
     }
-    /* the stencil outside the shadow window neither loaded nor stored, and
-     * with the depth on every pass, where the device's form keeps it with
-     * the depth (rd_stencil_selftest.h rd__stencil_cut_bench: an Adreno, the
-     * fog's copy or buffer path); exact (nothing outside the window reads
-     * it: docs/port/WORK_BUFFERS.md); each counts the stencil loads and
-     * stores the cut leaves out */
-    if (rhi_backend() == RHI_BACKEND_VULKAN && rd__stencil_cut_forced()) {
-        cand(out, max, &n,
-             "SCENE's stencil outside the shadow window neither loaded nor stored (the "
-             "PowerVR's form)",
-             RD_BENCH_S_STENCIL_CUT_ON, 1);
-        cand(out, max, &n, "SCENE's stencil loaded and stored with the depth on every pass",
-             RD_BENCH_S_STENCIL_CUT_OFF, 1);
-    }
     /* the shadow count and composites over the volumes' box, where its
      * self-test passed and the frame has a composite (rd_shadow_rects.c:
      * exact); the row changes only the scissors the count's draw and the
@@ -3763,8 +3739,6 @@ static unsigned swFamily(int sw)
     case RD_BENCH_S_ZHIDE_TRIS:
     case RD_BENCH_S_HIZ0_ON: /* list 0's Hi-Z test (rd_vis.h rd__vis_bench_row) */
     case RD_BENCH_S_HIZ0_OFF:
-    case RD_BENCH_S_STENCIL_CUT_ON: /* the stencil outside the window (rd_stencil_selftest.h) */
-    case RD_BENCH_S_STENCIL_CUT_OFF:
         return ICO_BENCH_FAM_SCENE;
     case RD_BENCH_S_ONEPASS:
     case RD_BENCH_S_RUN_PASSES:
@@ -3887,8 +3861,6 @@ void rd_bench_variant_marks(RdBenchVariant *v)
                   v->sw == RD_BENCH_S_ZHIDE_TRIS ||
                   v->sw == RD_BENCH_S_HIZ0_ON || /* rd_vis.h rd__vis_bench_row */
                   v->sw == RD_BENCH_S_HIZ0_OFF ||
-                  v->sw == RD_BENCH_S_STENCIL_CUT_ON || /* rd_stencil_selftest.h */
-                  v->sw == RD_BENCH_S_STENCIL_CUT_OFF ||
                   v->sw == RD_BENCH_S_DATE_SKIP || /* the snapshots it left out (rd_date_cut.c) */
                   v->sw == RD_BENCH_S_AURA_LEAN_ON || /* AURA40: the insides (rd_aura_lean.c) */
                   v->sw == RD_BENCH_S_AURA_LEAN_OFF ||
