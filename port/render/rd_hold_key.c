@@ -325,6 +325,63 @@ uint64_t rd__hold_scratch_key(const RdMeshRec *m)
     return h;
 }
 
+/* A mesh's key (rd__hold_scratch_key) kept by its id: made again when the
+ * stream was written (its serial, unique over every mesh), the mesh made
+ * again (gen) or a count or array moved; the marks, written in place, are
+ * hashed again each time.  The meshes a paused frame draws are keyed once
+ * each, the ones the game writes every tick (a morph's packets) at every
+ * tick: a hash of their bytes each. */
+#define MESH_MEMO 1024u
+
+typedef struct MeshMemo {
+    uint32_t id, gen, vertexCount, indexCount, batchCount;
+    uint64_t serial, key;
+    const void *stream, *index, *batches;
+} MeshMemo;
+
+static MeshMemo s_meshMemo[MESH_MEMO];
+
+static uint64_t meshKey(uint32_t id)
+{
+    const RdMeshRec *m = rd__mesh_rec(id);
+    if (!m) {
+        return ~0ull;
+    }
+    if (m->transient) {
+        return rd__hold_scratch_key(m); /* rewritten at every present */
+    }
+    MeshMemo *e = &s_meshMemo[(id * 2654435761u >> 8) % MESH_MEMO];
+    if (!(e->id == id && e->gen == m->gen && e->serial == m->streamSerial &&
+          e->vertexCount == m->vertexCount && e->indexCount == m->indexCount &&
+          e->batchCount == m->batchCount && e->stream == (const void *)m->stream &&
+          e->index == (const void *)m->index && e->batches == (const void *)m->batches)) {
+        RdMeshRec t = *m;
+        t.kickMark = NULL; /* the marks below, every time */
+        e->key = rd__hold_scratch_key(&t);
+        e->id = id;
+        e->gen = m->gen;
+        e->serial = m->streamSerial;
+        e->vertexCount = m->vertexCount;
+        e->indexCount = m->indexCount;
+        e->batchCount = m->batchCount;
+        e->stream = m->stream;
+        e->index = m->index;
+        e->batches = m->batches;
+    }
+    uint64_t h = e->key;
+    /* the fields beside the arrays, and the marks */
+    const uint32_t w[18] = {
+        m->vertexCount,   m->qwPerVertex, m->indexCount, m->batchCount,     m->stripCount,
+        m->materialCount, m->srcQw,       m->tiledFrom,  m->tiledIndexFrom, m->markCount,
+        m->facingFrom,    m->facingWhy,   m->posQw,      m->posTried,       m->nativeLate,
+        m->tileCols,      m->tileRows,    m->vu};
+    h = mix(h, bytes(w, sizeof(w)));
+    if (m->kickMark) {
+        h = mix(h, bytes(m->kickMark, m->markCount));
+    }
+    return h;
+}
+
 /* one command: its bytes with the payload offsets zeroed, then the bytes
  * they name */
 static uint64_t cmdKey(const RdFrame *f, const RdCmd *c)
@@ -339,6 +396,15 @@ static uint64_t cmdKey(const RdFrame *f, const RdCmd *c)
     case RDC_COPY:
         k.u[2] = 0;
         h = span(f, c->u[2], sizeof(RdCopyRec));
+        if (feedPairCopy(c)) {
+            /* the interpolation's head copy (rd_interp.c feedback): FEED128
+               into FEED_HELD at a tick's first present, back at the later
+               ones; one key for both, the chain settling only where the
+               two hold the same bytes (rd_hold.c collect,
+               rd__hold_pair_equal), so either copy is then a no-op */
+            k.u[0] = rd_target(RD_TARGET_FEED128).id;
+            k.u[1] = rd_target(RD_TARGET_FEED_HELD).id;
+        }
         break;
     case RDC_MESH:
     case RDC_SKINNED:
@@ -347,6 +413,15 @@ static uint64_t cmdKey(const RdFrame *f, const RdCmd *c)
         k.u[1] = 0;
         h = span(f, c->u[1], c->u[2]);
         if (c->type == RDC_MESH || c->type == RDC_SKINNED) {
+            /* the mesh by what the draw reads from it, not by its id: a
+               part with morphs is drawn from grp->packets on odd frames and
+               from grp->morph on even ones (RegistPacket.c, buffer_ID =
+               frame_count & 1), two meshes of one layout that hold the
+               same bytes while the game is paused, so the id alone gave
+               every tick another key (the boy's morph part on the paused
+               Pixel 4 XL: the key moved at its draw at every tick) */
+            k.u[0] = 0;
+            h = mix(h, meshKey(c->u[0]));
             /* the interpolation's scratch mesh (rd_interp.c morphDraw): one
                id from present to present, its stream, indices and batches
                rewritten at each (a blend step, another source mesh), none
@@ -359,10 +434,6 @@ static uint64_t cmdKey(const RdFrame *f, const RdCmd *c)
                every present (scratchFor), whose serial alone would never
                key equal to another present's (the paused Pixel 4 XL:
                every take's key new) */
-            const RdMeshRec *m = rd__mesh_rec(c->u[0]);
-            if (m && m->transient) {
-                h = mix(h, rd__hold_scratch_key(m));
-            }
         }
         if ((c->u[3] & RD_VU_PREV) != 0u && c->type != RDC_PARTICLES) {
             /* the VuPrevCB (velocity): its bytes, the offset left out */

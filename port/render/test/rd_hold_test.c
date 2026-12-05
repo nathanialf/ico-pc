@@ -28,6 +28,15 @@
  *               colour word, at its index), a list's length, over the cap
  *   shown again a keep frame with no command is not the pause's end; one
  *               with a command is (the sabotage twin)
+ *   phone       the paused Pixel 4 XL's pictures at Frame rate 60 through
+ *               rd__interp_frame: a tick picture, an in-between picture and
+ *               a picture shown again each tick, the aura's head copy turned
+ *               at every in-between picture and a morph part drawn from its
+ *               two packets in turn: every key the picture before's, most
+ *               pictures held, one first; the other packet with another
+ *               shape keys apart (the sabotage twin)
+ *   feed pair   FEED128 and FEED_HELD the same bytes in a readback: one; a
+ *               byte apart or one of them missing: not (the sabotage twins)
  */
 #include <stdio.h>
 #include <string.h>
@@ -577,7 +586,7 @@ static void testPhoneSequence(void)
     shown.keep = 1;
     Chain ch;
     memset(&ch, 0, sizeof(ch));
-    int pictures = 0, copies = 0, keyed = 0, sameAsBefore = 0;
+    int pictures = 0, keyed = 0, sameAsBefore = 0;
     uint64_t before = 0;
     (void)pausedTick(pb); /* the tick before the first */
     for (int t = 0; t < 12; t++) {
@@ -604,8 +613,7 @@ static void testPhoneSequence(void)
             sameAsBefore += keyed && key == before;
             keyed++;
             before = key;
-            const int why = chainStep(&ch, key);
-            copies += why != RD_HOLD_HELD && ch.take;
+            (void)chainStep(&ch, key);
             pictures++;
         }
         /* the picture shown again: no list, left out of the chain */

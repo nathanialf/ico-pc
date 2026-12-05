@@ -78,10 +78,11 @@ typedef struct Readback {
     uint32_t chain, take; /* the chain and its take that copied it */
     uint64_t bytes;       /* the rows' bytes (pitch padding left out) */
     uint32_t n;
+    bool pair; /* the take's lists copy the feedback pair (RdHoldScan.feedPair) */
 
     struct {
         uint64_t off;
-        uint32_t pitch, row, rows;
+        uint32_t pitch, row, rows, id;
     } part[RD_HOLD_CROSS_MAX];
 } Readback;
 
@@ -412,10 +413,12 @@ static bool readbackRecord(RhiCommandList cl)
         rb->part[rb->n].pitch = pitch;
         rb->part[rb->n].row = row;
         rb->part[rb->n].rows = t->th;
+        rb->part[rb->n].id = s_h.scan.cross[k];
         rb->n++;
         off += (uint64_t)pitch * t->th;
     }
     rb->bytes = rows;
+    rb->pair = s_h.scan.feedPair;
     rb->pending = true;
     rb->chain = s_h.chain;
     rb->take = s_h.takes;
@@ -568,7 +571,11 @@ void rd__hold_collect(uint32_t slot)
         return;
     }
     uint64_t at = 0;
+    RdHoldPart parts[RD_HOLD_CROSS_MAX];
     for (uint32_t k = 0; k < rb->n; k++) {
+        parts[k].id = rb->part[k].id;
+        parts[k].off = at;
+        parts[k].bytes = (uint64_t)rb->part[k].row * rb->part[k].rows;
         for (uint32_t y = 0; y < rb->part[k].rows; y++) {
             memcpy(now + at, src + rb->part[k].off + (uint64_t)y * rb->part[k].pitch,
                    rb->part[k].row);
@@ -579,7 +586,20 @@ void rd__hold_collect(uint32_t slot)
        bytes: settled (the file's header) */
     const bool next = s_h.last && rb->chain == s_h.lastChain && rb->take == s_h.lastTake + 1u;
     const bool same = next && rb->bytes == s_h.lastBytes && memcmp(now, s_h.last, at) == 0;
-    if (same && rb->chain == s_h.chain && s_h.take) {
+    /* the head copy's two directions are one in the key: the same only
+       where FEED128 and FEED_HELD hold the same bytes, either copy then
+       copying a target onto its own bytes */
+    const bool pairOk = !rb->pair || rd__hold_pair_equal(now, parts, rb->n);
+    if (same && !pairOk) {
+        static uint32_t saidPair;
+        if (saidPair++ < 8u) {
+            rd__log("still scene: the feedback repeats but FEED128 and FEED_HELD differ at list "
+                    "11 (take %u of the chain): not settled while a tick's first and later "
+                    "presents copy the pair in turn",
+                    rb->take);
+        }
+    }
+    if (same && pairOk && rb->chain == s_h.chain && s_h.take) {
         if (!s_h.settled) {
             static uint32_t said;
             if (said++ < 8u) {

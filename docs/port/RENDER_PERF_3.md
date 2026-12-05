@@ -889,6 +889,72 @@ lists 0-10 are not drawn already and the hold has nothing of theirs to skip. Rea
 measured apart: their 4 to 10 ms on the phone are list 11's fade over DISPLAY at full size and the
 present. No change here, so their cost is as before.
 
+**The next phone run: still 0 held, every paused picture `first`.** Three runs with the measuring
+lines (Enhanced, Frame rate 60, the paused first room) give the same blocks: `0 pictures from the
+held scene (0 under a menu), 372 replayed (0 lists differ, 0 feedback not settled, 372 first, ...);
+copies of SCENE at list 11: 0 taken, 372 left out while the scene moved; 36 pictures shown again
+beside them ...; the lists key moved 372 times from the paused picture before (372 a command, 0 a
+scratch mesh's bytes, ...; list 0 the most, 372)`. `first` is the decision's "no take": a take sets
+the chain's take only once its copy is made, and the copy is left out while the key differs from the
+picture before's and that one from the one before it (`rd__hold_motion_step`), so with a new key at
+every picture no copy was ever taken and every next picture was `first` again. The first 8 moves
+name two places, the same in all three runs:
+
+    rd: still scene: the lists key moved at frame 13452: a command at list 0 command 1842 (type 24, mesh "boymodel") ...
+    rd: still scene: the lists key moved at frame 13453: a command at list 0 command 1842 (type 24, mesh "boymodel") ...
+    rd: still scene: the lists key moved at frame 13453: a command at list 0 command 0 (type 22) ...
+    rd: still scene: the lists key moved at frame 13454: a command at list 0 command 0 (type 22) ...
+
+1. *Command 0, an RDC_COPY: the interpolation's head copy.* The aura writes FEED128, so every present
+   of a tick begins with a copy at list 0's head (`rd_interp.c` `feedback`): FEED128 into FEED_HELD
+   at the tick's first present, FEED_HELD into FEED128 at the later ones. The two moves at frame
+   13453 are its first and its in-between picture; the move at 13454 is the next tick's first against
+   that in-between one. The re-present's own hash leaves the copy out ("before the head copies,
+   which differ between a tick's first present and the later ones"); the hold's key did not.
+2. *Command 1842, an RDC_SKINNED of "boymodel": a morph part's two packets.* In the paused dump the
+   draw is list 0 command 1841 (key `003c010aeb400308`, 60 vertices, 2 batches, ABE off; the phone's
+   1842 is the same draw after the head copy); two dumps of the paused room 38 ticks apart hold every
+   list 0 command and payload byte the same. A part with morphs is drawn from `grp->packets` on odd
+   frames and from `grp->morph` on even ones (`RegistPacket.c`, `buffer_ID = frame_count & 1` in
+   `GsBase.c`), each packet its own mesh with the same bytes while paused: the mesh id in the command
+   changes at every tick, the picture does not (the interpolation's "0 mesh streams kept or blended";
+   534 of 2034 stream comparisons kept, the rest, about 6 a tick, made again).
+
+**What the hold does now.** A mesh draw is keyed by the bytes it reads from its mesh (stream,
+indices, batches, marks, the counts and flags beside them), kept per mesh id until its stream is
+written again, not by the id; the head copy of the feedback pair is keyed as one copy in either
+direction, and a chain whose lists copy the pair settles only where FEED128 and FEED_HELD read back
+as the same bytes at list 11 (either copy then writes a target with its own bytes), with the line
+`rd: still scene: the feedback repeats but FEED128 and FEED_HELD differ at list 11 (take T of the
+chain): ...` where they do not. The first held picture's byte-for-byte self-test and every other
+rule are unchanged. On the host, `rd_hold_test` drives the phone's order through `rd__interp_frame`
+(a tick picture, an in-between picture and a picture shown again each tick, the aura's head copy,
+a morph part from two meshes in turn) and the chain's rules: before, `24 pictures: 0 held, 22
+first, 2 lists differ; keys equal to the picture before's 0 of 23`; now `23 held, 1 first; 23 of
+23`. With the mesh id back in the key, 12 held; with the copy's direction back, 0 held.
+
+**The next run must show** (Enhanced, Frame rate 60, the paused first room) `window: still scene: H
+pictures from the held scene (H under a menu)` with H most of the block's paused pictures, copies of
+SCENE at list 11 a few taken and few left out, the self-test `equal ... the hold on for the run`, the
+lists key's clause absent or small, no `FEED128 and FEED_HELD differ` line, and the `perf scene`
+line's GPU work a picture well under the 21 ms before (a held picture draws lists 11-12 and the
+present).
+
+**Why paused showed 0.86 of what its times allow.** The block's rate line: `rate: shown 40.9 a
+second, the pictures' times allow 47.3 (the lower of 1000 / G 21.1 ms and ...); keep frames: 59 of
+the 409 timed pictures, their GPU work 0.6 ms a picture; the pictures drawn anew 24.6 ms a picture`.
+G averages the 59 pictures shown again (0.6 ms) with the 350 drawn anew (24.6 ms); 350 x 24.6 ms is
+8.6 s of the 10 s, so the GPU was idle about 1.4 s: `the GPU idle before 181 of them (7.6 ms on
+average)`, `59 after a keep frame ..., the GPU idle before 59 of them (0.65 s in all)`, and the
+pacing line's `1.35 s lost at its ceiling in 90 steps (0.83 s where the step rule held)`. The step
+rule: `480 further presents asked of the rule, 296 held by a step's period (296 the next step's start
+past its slack, by 12.7 ms on average ...); the held ones' reads ended by ... the GPU's slot fence
+296`. The pictures are held back by the step rule, whose estimate of a further present's reads is
+set by the GPU slot fence at 24.5 ms a picture over a 16.7 ms period, and the GPU waits behind each
+picture shown again because the next picture drawn anew is held for the next step. That is the
+pacing's, not the hold's or the keep frame's path, and is left to the pacing work; a held picture
+(lists 11-12 alone) changes that rule's inputs, so it is to be measured again once the hold holds.
+
 
 ## AURA_WORK's clear-only pass, and why its self-test refused
 
