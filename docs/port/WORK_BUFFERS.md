@@ -1275,7 +1275,10 @@ where the replay has it, else the first depth with a pass:
 The last touch is the command's type, its list and its index in the list (`not touched in the
 frame` without one); the passes counted are those begun after it with the depth bound; the reason
 is the first of those passes' (the drop's own order): `stencil live (a shadow window open on it)`,
-`kept for an effects program`, `keep (a read before the clear or a readback) since frame F`,
+`kept for an effects program` (the present's read for ReShade or vkBasalt, the one reason that
+names [video] effects_depth), `kept for the crack fill at the end` (the present fold's read takes
+the fill, `rd_crack_end.h`), `kept for the upscale point after the lists` (the temporal upscaler's
+depth input), `keep (a read before the clear or a readback) since frame F`,
 `anyTouch from command type T in list L at command K` (a command the scan does not know), or `last
 touch in the last pass` when no pass began after it (`more depths than the plan holds` past 64).
 The record carries it (`RdPerfRecord.storeWhy`, `RD_STORE_WHY_*`), and the 10 s line's parenthesis

@@ -179,6 +179,7 @@ static void record(RdPerfRecord *r, double list0)
     r->gpuPresentMs = 2.9;
     r->gpuListMs[0] = list0;
     r->gpuListMs[3] = 10.1;
+    r->gpuListMs[11] = 7.8; /* the pause menu's list: named, not left in the span */
     r->gpuPostMs[RD_PERF_POST_AURA] = 5.5;
     r->gpuPostMs[RD_PERF_POST_REDUCTION] = 4.3;
 }
@@ -223,14 +224,15 @@ static void test_lines(void)
             __LINE__);
     (void)rd_perf_more_compare_text(&b, "stage 42 scene (24a4demo)", true,
                                     "on, buffers (gpu_robust)", t, sizeof t);
-    text_is(t,
-            "compare: stage 42 scene (24a4demo): 2 pictures (1 keep frames); a picture 52k "
-            "triangles, 351 draws, 21.0 passes, 3.0 breaks; GPU ms a picture: span 110.0, before "
-            "list 0 4.3, list 0 76.5, list 3 10.1, aura 5.5, reduction 4.3, glow 0.0, crack fill "
-            "0.0, present 2.9, pre-pass 6.2; vertex invocations a picture: the pre-pass's 85k, "
-            "the draws' 156k (3 a triangle; never summed); glow plans: none 2; robust access on, "
-            "buffers (gpu_robust)",
-            __LINE__);
+    text_is(
+        t,
+        "compare: stage 42 scene (24a4demo): 2 pictures (1 keep frames); a picture 52k "
+        "triangles, 351 draws, 21.0 passes, 3.0 breaks; GPU ms a picture: span 110.0, before "
+        "list 0 4.3, list 0 76.5, list 3 10.1, list 11 7.8, aura 5.5, reduction 4.3, glow 0.0, "
+        "crack fill 0.0, present 2.9, pre-pass 6.2; vertex invocations a picture: the pre-pass's 85k, "
+        "the draws' 156k (3 a triangle; never summed); glow plans: none 2; robust access on, "
+        "buffers (gpu_robust)",
+        __LINE__);
     /* a picture at the in-play judge's off arm (rd_ab.h, RdPerfRecord
        abOff): counted beside the keep frames */
     {

@@ -2796,7 +2796,9 @@ enum {
  * one loaded); KEEP a read before the clear or a readback kept it; STENCIL
  * a shadow window was open on it (rd__stencil_live); ANY a command the plan
  * does not know came later; LAST no pass with the depth bound began after
- * its last touch; FULL more depths than the plan holds */
+ * its last touch; FULL more depths than the plan holds; UPSCALE the
+ * upscale point reads SCENE's depth after the lists; CRACK_END the crack
+ * fill at the end reads it (rd_crack_end.h) */
 enum {
     RD_STORE_WHY_NONE,
     RD_STORE_WHY_EFFECTS,
@@ -2805,6 +2807,8 @@ enum {
     RD_STORE_WHY_ANY,
     RD_STORE_WHY_LAST,
     RD_STORE_WHY_FULL,
+    RD_STORE_WHY_UPSCALE,
+    RD_STORE_WHY_CRACK_END,
     RD_STORE_WHY_COUNT
 };
 

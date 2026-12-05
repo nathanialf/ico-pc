@@ -1751,9 +1751,10 @@ default, is tested by `vu1`, `rd_native` (`checkStripCamera`), `rd_region_stats`
   box (inside 800 px, clipped 450, outside 0, the scissor mode's w range 1250, behind the eye the
   whole target), the costs and compare lines word for word from two made-up records of stage 42's
   shape (the two-pass blend, two DATE breaks and an aura break with their MB, three snapshots by
-  why, list 0's boxes against its triangles and a list without boxes, the GPU ms a picture, the
-  pre-pass's and the draws' vertex invocations, the glow plans, robust access's words), a
-  dual-source device (no two-pass clause) without the pre-pass (9 a triangle), a short buffer
+  why, list 0's boxes against its triangles and a list without boxes, the GPU ms a picture with
+  list 11's own bucket (the pause menu's list), the pre-pass's and the draws' vertex invocations,
+  the glow plans, robust access's words), a dual-source device (no two-pass clause) without the
+  pre-pass (9 a triangle), a short buffer
   (`rd_perf_more`).
 - `rd_perf_split_test.c`: the 10 s block's split lines (`port/render/rd_perf_split.h`), word for
   word from made-up records and pieces: the VU pre-pass's end at the compute stage (two of three

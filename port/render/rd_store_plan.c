@@ -155,7 +155,10 @@ static struct {
     /* a fog that may arm the crack fill: its colour target (SCENE), whose
      * depth the fill reads at the start of the next list from 7 on; 0 none */
     uint32_t lateTarget;
-    bool effects;        /* this replay's present reads SCENE's depth (rd__effects_depth_wanted) */
+    /* why SCENE's depth is read after this replay's lists, RD_STORE_WHY_EFFECTS
+     * (the present for an effects program, rd__effects_depth_wanted), _UPSCALE
+     * (the upscale point) or _CRACK_END (the crack fill at the end); NONE none */
+    uint8_t effects;
     uint32_t fullPasses; /* passes with a depth the full plan does not hold */
     uint32_t n;
     PlanDepth d[PLAN_DEPTHS];
@@ -226,11 +229,11 @@ static PlanDepth *planDepth(uint32_t id, bool add)
     p->firstClear = p->fresh ? 0u : PLAN_NONE; /* rd__clear_new_targets clears it */
     p->frameClear = PLAN_NONE;
     p->firstList = -1;
-    const bool effects = s_plan.effects && id == RD_TARGET_SCENE + 1u;
+    const bool effects = s_plan.effects != RD_STORE_WHY_NONE && id == RD_TARGET_SCENE + 1u;
     if (effects || planHas(s_plan.keep, s_plan.nKeep, p->tex)) {
         p->last = PLAN_AFTER;
         p->lastKept = PLAN_AFTER;
-        p->why = effects ? RD_STORE_WHY_EFFECTS : RD_STORE_WHY_KEEP;
+        p->why = effects ? s_plan.effects : RD_STORE_WHY_KEEP;
     }
     p->lastList = -1;
     return p;
@@ -487,7 +490,10 @@ void rd__store_plan_scan(const RdFrame *f, int keep)
         /* the present reads SCENE's depth, or the upscale point does after
          * the lists (rd_upscale.h: the temporal upscaler's depth input), or
          * the present fold's read takes the crack fill (rd_crack_end.h) */
-        s_plan.effects = fxDepth || rd__upscale_point_on() || rd__crack_end_expected();
+        s_plan.effects = fxDepth                    ? RD_STORE_WHY_EFFECTS
+                         : rd__upscale_point_on()   ? RD_STORE_WHY_UPSCALE
+                         : rd__crack_end_expected() ? RD_STORE_WHY_CRACK_END
+                                                    : RD_STORE_WHY_NONE;
     }
     if (plan && g_rd.settings.effectsDepth) {
         /* once a run each way: the setting is on by default, and reads
@@ -806,6 +812,10 @@ const char *rd__store_why_text(int why)
         return "last touch in the last pass";
     case RD_STORE_WHY_FULL:
         return "more depths than the plan holds";
+    case RD_STORE_WHY_UPSCALE:
+        return "kept for the upscale point after the lists";
+    case RD_STORE_WHY_CRACK_END:
+        return "kept for the crack fill at the end";
     default:
         return "none";
     }

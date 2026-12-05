@@ -531,9 +531,14 @@ paths or formats has been checked on a device.
 
 `window: compare: stage 42 scene (24a4demo): 91 pictures (0 keep frames); a picture 52k triangles,
 351 draws, 21.0 passes, 3.0 breaks; GPU ms a picture: span 110.0, before list 0 4.3, list 0 76.5,
-list 3 10.1, aura 5.5, reduction 4.3, glow 0.0, crack fill 0.0, present 2.9, pre-pass 6.2; vertex
-invocations a picture: the pre-pass's 85k, the draws' 156k (3 a triangle; never summed); glow
-plans: none 91; robust access on, buffers (gpu_robust)`
+list 3 10.1, list 11 7.8, aura 5.5, reduction 4.3, glow 0.0, crack fill 0.0, present 2.9, pre-pass
+6.2; vertex invocations a picture: the pre-pass's 85k, the draws' 156k (3 a triangle; never
+summed); glow plans: none 91; robust access on, buffers (gpu_robust)`
+
+List 11 is the 2D list drawn after the effects (the pause menu, the title's text, the letterbox's
+bands). It is named so that a paused block's span is accounted for: on the Pixel 4 XL at Enhanced
+it timed 0.00 ms in play and 7.84 ms paused, and before it had a bucket those milliseconds were in
+the span and in no named field.
 
 This is one line per block with the fields that compare two logs of the same scene. The scene key
 is `window_scene_key`'s, as the `perf scene` line uses. Where some of the block's pictures were

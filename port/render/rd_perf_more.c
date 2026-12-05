@@ -505,10 +505,10 @@ size_t rd_perf_more_compare_text(const RdPerfMore *b, const char *scene, bool ti
     if (b->gpuN) {
         const double g = (double)b->gpuN;
         put(&o,
-            "; GPU ms a picture: span %.1f, %s %.1f, list 0 %.1f, list 3 %.1f, aura %.1f, "
-            "reduction %.1f, glow %.1f, crack fill %.1f, present %.1f, pre-pass %.1f",
+            "; GPU ms a picture: span %.1f, %s %.1f, list 0 %.1f, list 3 %.1f, list 11 %.1f, "
+            "aura %.1f, reduction %.1f, glow %.1f, crack fill %.1f, present %.1f, pre-pass %.1f",
             b->gpuMs / g, tiler ? "before list 0" : "uploads", b->uploadMs / g, b->listMs[0] / g,
-            b->listMs[3] / g, b->postMs[RD_PERF_POST_AURA] / g,
+            b->listMs[3] / g, b->listMs[11] / g, b->postMs[RD_PERF_POST_AURA] / g,
             b->postMs[RD_PERF_POST_REDUCTION] / g, b->postMs[RD_PERF_POST_GLOW] / g,
             b->postMs[RD_PERF_POST_CRACK] / g, b->presentMs / g, b->prepassMs / g);
     } else {
