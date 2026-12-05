@@ -2156,6 +2156,22 @@ default, is tested by `vu1`, `rd_native` (`checkStripCamera`), `rd_region_stats`
   over the lamps' rows alone that leaves a row out over the list; `_sabotage`: refused (failed at
   texel), none banded, the same bytes
   ([WORK_BUFFERS.md](WORK_BUFFERS.md#the-glows-rows-over-the-lamps-band)). No device: SKIP.
+- `rd_glow_rows_test.c` (`rd_glow_rows`, CPU): the glow's paste rows bound (`rd__glow_rows_bound`)
+  against a row model of the chain on 3000 synthetic lamp sets (lamps at the top and the bottom
+  edge, one row, none, WORK2 whole; CLAMP, and REPEAT on a period at, above or not known; the
+  blur's taps with stale WORK1 rows past WORK0's, or none; WORK0 at 96, 128 and 256 rows): every
+  model-lit SCENE row inside the bound, rows left out in more than a third of the cases, the
+  sabotage twin (every window one source texel narrower, no row of slack) caught in more than a
+  tenth; a lamps case at the phone's shape, the forms refused, `ICO_RD_GLOW_ROWS`'s words.
+  `rd_glow_rows_ab.cmake` (`rd_glow_rows_ab`, `rd_glow_rows_sabotage`): the fixtures of
+  `lists/glow_rows.txt` at the Pixel 4 XL's setting with the pass area on (`ICO_RD_PASS_AREA=1`;
+  the opening's with list 11's dim and fade left out, `--nop 11:26,11:61`, so its paste's pass
+  ends at the paste),
+  `ICO_RD_GLOW_ROWS=0` against `1`: every pass-dump PNG and the picture byte for byte (SCENE in RGB: its alpha after the
+  paste is dead), the same
+  passes and draws, at least one paste over its rows that kept fewer SCENE rows than SCENE holds;
+  `_sabotage`: the bound's first half dropped, some picture apart
+  ([RENDER_PERF_3.md](RENDER_PERF_3.md#the-glows-paste-over-its-rows)). No device: SKIP.
 - `rd_aura_alpha_test.c` (`rd_aura_alpha`, CPU): `fx_frame_ps`'s above-1x box on the aura's
   AURA_WORK into WORK0 (two loops under CLAMP with a crop and TEX0 sizes, each row's rounding,
   MODULATE with TCC, FBA) against `fx_aura_alpha_ps`'s 9 x 14 window with clamped weights, written
