@@ -2096,8 +2096,9 @@ default, is tested by `vu1`, `rd_native` (`checkStripCamera`), `rd_region_stats`
   passed (exact, or within 1 level with no pixel changed outside the live cells) and its cover
   counted the collapsed cells, the unit on, no validation error; `rd_shadow_cells_sabotage`
   (`ICO_RD_SHADOW_CELLS=sabotage`): the self-test refused, the unit off.
-  `rd_shadow_cells_ab.cmake` (`rd_shadow_cells_ab`, `rd_shadow_cells_ab_sabotage`): the fixtures of
-  `lists/shadow_rects.txt` at the Pixel 4 XL's setting with DATE by the snapshot,
+  `rd_shadow_cells_ab.cmake` (`rd_shadow_cells_ab`, `rd_shadow_cells_ab_sabotage`): the fixture of
+  `lists/shadow_cells.txt` at the Pixel 4 XL's setting with DATE by the snapshot and the start-up
+  self-tests run (`--game-selftests`),
   `ICO_RD_SHADOW_CELLS=0` and `1`: the self-test passed, every PNG within 1 level
   (`png_level_diff.py`), the same passes, at least one composite over cells over the list;
   `_sabotage`: refused, none over cells, the same bytes

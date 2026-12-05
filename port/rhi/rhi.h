@@ -225,7 +225,14 @@ typedef enum RhiTextureUsage {
      * its stencil left undefined (Vulkan: VkImageCopy's aspect mask DEPTH
      * on both sides).  The other backends ignore the bit and copy both
      * aspects (the same depth).  Only with RHI_FMT_D32F_S8 and COPY_DST */
-    RHI_TEX_DEPTH_ALONE = 1 << 10
+    RHI_TEX_DEPTH_ALONE = 1 << 10,
+    /* a texture a vertex shader samples as well as a fragment shader (the
+     * shadow composites' cells, port/render/rd_shadow_cells.c): Vulkan's
+     * barriers into and out of SHADER_READ take the vertex shader stage
+     * too for it alone (vk_enums.h VKR_SAMPLE_STAGES keeps the fragment
+     * stage for every other texture).  The other backends ignore the bit
+     * (D3D12's shader-resource state covers both stages) */
+    RHI_TEX_VERTEX_READ = 1 << 11
 } RhiTextureUsage;
 
 typedef struct RhiTextureDesc {

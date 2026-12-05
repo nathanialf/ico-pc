@@ -21,7 +21,7 @@
 //   g_aux1   x the columns | the rows << 16, y and z the cells' area's
 //            first and last corner (GS 12.4, x | y << 16, inside the
 //            sprite), w the margin in level texels (low byte) | 1 << 16
-//            for the sabotage (every cell tested half the grid away) |
+//            for the sabotage (every cell's verdict inverted) |
 //            1 << 17 where s repeats | 1 << 18 where t repeats (the window's
 //            texels wrapped as the sampler's REPEAT wraps them)
 //   g_uvRect the UV (t1's texels) at the sprite's first corner (xy) and at
@@ -77,13 +77,8 @@ SpriteVSOut shadow_cells_vs(uint vid : SV_VertexID, uint iid : SV_InstanceID)
     const uint x0 = sc_edge(lx, hx, cx, cols), x1 = sc_edge(lx, hx, cx + 1u, cols);
     const uint y0 = sc_edge(ly, hy, cy, rows), y1 = sc_edge(ly, hy, cy + 1u, rows);
 
-    // the cell's test: its window of level texels (the sabotage's half the
-    // grid away), every texel's alpha read
-    uint tx = cx, ty = cy;
-    if (((g_aux1.w >> 16) & 1u) != 0u) {
-        tx = (cx + cols / 2u) % cols;
-        ty = (cy + rows / 2u) % rows;
-    }
+    // the cell's test: its window of level texels, every texel's alpha read
+    const uint tx = cx, ty = cy;
     const uint wx0 = sc_edge(lx, hx, tx, cols), wx1 = sc_edge(lx, hx, tx + 1u, cols);
     const uint wy0 = sc_edge(ly, hy, ty, rows), wy1 = sc_edge(ly, hy, ty + 1u, rows);
     uint lw, lh;
@@ -105,6 +100,11 @@ SpriteVSOut shadow_cells_vs(uint vid : SV_VertexID, uint iid : SV_InstanceID)
             const int tv = repT ? sc_texel(y, int(lh)) : y;
             live = g_texture.Load(int3(tu, tv, 0)).a > 0.0;
         }
+    }
+
+    // the sabotage: every cell's verdict inverted (the live cells collapse)
+    if (((g_aux1.w >> 16) & 1u) != 0u) {
+        live = !live;
     }
 
     // corners 0..5: (0,0) (1,0) (0,1) (0,1) (1,0) (1,1); a dead cell's all

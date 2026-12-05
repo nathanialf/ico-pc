@@ -63,6 +63,7 @@
 #include "rd_depth_alone.h"   /* the depth copied without its stencil */
 #include "rd_floor.h"         /* rd__depth_copy_floor_skip */
 #include "rd_sheet_half.h"    /* the sheets' reserved slot */
+#include "rd_shadow_cells.h"  /* rd__shadow_cells_asked: the levels its vertex shader reads */
 #include "texpack.h"
 
 RdContext g_rd;
@@ -1000,6 +1001,10 @@ bool rd__target_create_gpu(RdTargetRec *t, const char *name)
                     g_rd.profile.uintViewWork ? "on" : "off",
                     g_rd.profile.uintViewScene ? "on" : "off", device ? "present" : "absent");
         }
+    }
+    /* a shadow level the shadow cells' vertex shader reads (rd_shadow_cells.c) */
+    if (namedSlot >= 0 && shadowLevel(namedSlot) && rd__shadow_cells_asked()) {
+        usage |= RHI_TEX_VERTEX_READ;
     }
     t->color = rhi_create_texture(&(RhiTextureDesc){t->tw, t->th, 1, t->format, usage, name, 0});
     t->colorState = RHI_STATE_UNDEFINED;

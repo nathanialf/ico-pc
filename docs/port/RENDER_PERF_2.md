@@ -2520,7 +2520,7 @@ bytes: equal, exact on this device; no byte more than 1 level apart and no pixel
 changed outside the live cells (a collapsed cell's), on in a release candidate with the counts
 logged; otherwise off for the run, the first differing pixel logged. It is also not run (off) where
 no composite was drawn over its cells, the cover could not be drawn, or no cell collapsed or none
-lived. The sabotage twin tests each cell half the grid away, so live cells collapse and the
+lived. The sabotage twin inverts each cell's verdict, so the live cells collapse and the
 self-test must refuse.
 
 Where it is taken: a boxed composite on the snapshot path that the snap tiles do not take, its run

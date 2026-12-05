@@ -21,8 +21,8 @@
  *                                  cover counted collapsed and live cells, the
  *                                  unit on; no validation error
  *   rd_shadow_cells_test sabotage  (ctest rd_shadow_cells_sabotage,
- *                                  ICO_RD_SHADOW_CELLS=sabotage): each cell
- *                                  tested half the grid away, the self-test
+ *                                  ICO_RD_SHADOW_CELLS=sabotage): each cell's
+ *                                  verdict inverted, the self-test
  *                                  refused, the unit off
  * 77 without a Vulkan device or with DATE by the stencil. */
 #include <math.h>

@@ -40,7 +40,7 @@
  * the twin's module made.  On in a release candidate where its self-test
  * passed (RD_SHADOW_CELLS_DEFAULT), off in a release until ruled and after a
  * lost start (ICO_LOSS_ROW).  ICO_RD_SHADOW_CELLS=0|1|sabotage (tests only:
- * no setting, no config key); sabotage tests each cell half the grid away
+ * no setting, no config key); sabotage inverts each cell's verdict
  * (live cells collapsed: the self-test's bytes differ).  The rc bench's rows
  * force it off and on and draw it at 16x8 (rd__shadow_cells_force,
  * rd__shadow_cells_grid). */
@@ -92,6 +92,7 @@ enum {
     RD_SCELL_WHY_MSAA,     /* the MSAA epoch */
     RD_SCELL_WHY_CASE,     /* not sprite_straight's DATE GT case (its DrawCB's words) */
     RD_SCELL_WHY_SPRITE,   /* its vertices not one axis-aligned box with per-corner UV */
+    RD_SCELL_WHY_LEVEL,    /* its texture not a shadow level made for a vertex read */
     RD_SCELL_WHY_COUNT
 };
 

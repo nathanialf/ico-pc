@@ -1,6 +1,6 @@
 # rd_shadow_cells_ab: the shadow composites over their live cells (port/render/rd_shadow_cells.c;
 # docs/port/RENDER_PERF_2.md "The shadow composites over their live cells") against drawn whole, on
-# every fixture of the list (port/render/test/fixtures/lists/shadow_rects.txt), rd_replay_tool's
+# every fixture of the list (port/render/test/fixtures/lists/shadow_cells.txt), rd_replay_tool's
 # --pass-dump with --stats and --repeat 2 at the Pixel 4 XL's setting (ICO_VK_FAKE_LIMITS=moltenvk,
 # ICO_VK_FAKE_NO_DST=1, ICO_RD_DATE_PATH=snapshot; Enhanced 3040x1440, Full height), run A
 # ICO_RD_SHADOW_CELLS=0 against run B ICO_RD_SHADOW_CELLS=1 (=sabotage with -DSABOTAGE=1).
@@ -22,7 +22,9 @@ endif()
 file(REMOVE_RECURSE "${OUT}")
 file(MAKE_DIRECTORY "${OUT}")
 rd_fixture_list("${LIST}" names)
-set(args --enhanced --resolution 3040x1440 --full-height --present 3040x1440 --repeat 2)
+# --game-selftests: the start-up self-test decides the cells as in play (without it the unit
+# stays held and no composite is drawn over its cells)
+set(args --enhanced --resolution 3040x1440 --full-height --present 3040x1440 --game-selftests)
 set(env ICO_VK_FAKE_LIMITS=moltenvk ICO_VK_FAKE_NO_DST=1 ICO_RD_DATE_PATH=snapshot)
 set(drawsRe "stats: ([0-9]+) draws, ([0-9]+) passes")
 set(scRe "stats: shadow cells (on|off): ([0-9]+) composites over cells \\(([0-9]+) draws, ([0-9]+) cells\\)")
