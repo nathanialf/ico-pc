@@ -62,6 +62,7 @@
 #include "rd_snap_tile.h"    /* the composites over the live tiles (RD_BENCH_S_SNAP_TILE) */
 #include "rd_shadow_rects.h" /* the count and composites over rectangles (RD_BENCH_S_SHADOW_RECTS) */
 #include "rd_date_area.h"    /* the DATE snapshot's pass over its area (RD_BENCH_S_DATE_AREA) */
+#include "rd_shadow_cells.h" /* the composites over their live cells (RD_BENCH_S_SHADOW_CELLS_*) */
 #include "rd_sheet_half.h"   /* lists 4-6's sheets at reduced size (RD_BENCH_S_SHEET_HALF) */
 #include "rd_menu_lean.h"
 #include "rd_shadow_box.h"     /* the triangles clipped (RD_BENCH_S_SB_CLIP) */
@@ -679,6 +680,11 @@ static void switchesRestore(void)
     if (s_sw.set[RD_BENCH_S_CRACK_END_ON] || s_sw.set[RD_BENCH_S_CRACK_END_OFF]) {
         rd__crack_end_force(-1); /* rd_crack_end.c */
     }
+    if (s_sw.set[RD_BENCH_S_SHADOW_CELLS_ON] || s_sw.set[RD_BENCH_S_SHADOW_CELLS_WHOLE] ||
+        s_sw.set[RD_BENCH_S_SHADOW_CELLS_16X8]) {
+        rd__shadow_cells_force(-1); /* rd_shadow_cells.c */
+        rd__shadow_cells_grid(0, 0);
+    }
     if (s_sw.set[RD_BENCH_S_TURN_ALL]) {
         rd__turn_all_force(-1);
     }
@@ -1156,6 +1162,16 @@ static void switchSetHere(int sw)
         break;
     case RD_BENCH_S_CRACK_END_OFF:
         rd__crack_end_force(0);
+        break;
+    case RD_BENCH_S_SHADOW_CELLS_ON:
+        rd__shadow_cells_force(1); /* over the live cells, past the self-test */
+        break;
+    case RD_BENCH_S_SHADOW_CELLS_WHOLE:
+        rd__shadow_cells_force(0); /* the composites' whole draw */
+        break;
+    case RD_BENCH_S_SHADOW_CELLS_16X8:
+        rd__shadow_cells_force(1);
+        rd__shadow_cells_grid(16, 8);
         break;
     case RD_BENCH_S_TURN_ALL:
         rd__turn_all_force(rd__turn_all_on() ? 0 : 1);
@@ -2634,6 +2650,24 @@ int rd_bench_candidates(const RdBenchFrame *b, RdBenchVariant *out, int max)
              "of their level's mask, the stencil's bit 7)",
              RD_BENCH_S_SNAP_TILE, 1);
     }
+    /* the shadow composites over their live cells (rd_shadow_cells.c),
+     * where the twin's module is made and the frame has a composite: on past
+     * its self-test, off, and on at 16x8; priced (within its self-test's
+     * levels, not exact); each row counts the composites it turned, so a
+     * row that changed nothing is flagged */
+    if (HAS(RD_BENCH_C_COMPOSITES) && rd__shadow_cells_offer()) {
+        cand(out, max, &n,
+             "the shadow composites over their live cells (a 32x16 grid a rectangle, the cells "
+             "no tap of whose pixels reaches a live level texel collapsed): on",
+             RD_BENCH_S_SHADOW_CELLS_ON, 0);
+        cand(out, max, &n,
+             "the shadow composites over their live cells (a 32x16 grid a rectangle, the cells "
+             "no tap of whose pixels reaches a live level texel collapsed): off",
+             RD_BENCH_S_SHADOW_CELLS_WHOLE, 0);
+        cand(out, max, &n,
+             "the shadow composites over their live cells at a 16x8 grid a rectangle: on",
+             RD_BENCH_S_SHADOW_CELLS_16X8, 0);
+    }
     /* lists 4-6's zero work drawn, where its self-test passed and the frame
      * has a list 4-6 command on SCENE it may take (rd_zero_cut.c: exact); the
      * row changes only whether those commands are drawn whole (their FIX 0
@@ -3457,9 +3491,12 @@ static unsigned swFamily(int sw)
     case RD_BENCH_S_SB_CLIP:
     case RD_BENCH_S_COUNT_STRAIGHT:
     case RD_BENCH_S_DATE_AREA:
-    case RD_BENCH_S_SHADOW_RECTS: /* the count and composites over rectangles */
-    case RD_BENCH_S_SNAP_TILE:    /* the composites over the live tiles */
-    case RD_BENCH_S_DATE_SKIP:    /* the DATE snapshot's pass not drawn */
+    case RD_BENCH_S_SHADOW_RECTS:    /* the count and composites over rectangles */
+    case RD_BENCH_S_SNAP_TILE:       /* the composites over the live tiles */
+    case RD_BENCH_S_SHADOW_CELLS_ON: /* the composites over their live cells */
+    case RD_BENCH_S_SHADOW_CELLS_WHOLE:
+    case RD_BENCH_S_SHADOW_CELLS_16X8:
+    case RD_BENCH_S_DATE_SKIP: /* the DATE snapshot's pass not drawn */
     case RD_BENCH_S_VOLUME_BOUNDS:
     case RD_BENCH_S_VOLUME_PAIRS:
         return ICO_BENCH_FAM_SHADOWS;
@@ -3606,7 +3643,10 @@ void rd_bench_variant_marks(RdBenchVariant *v)
     v->fam = (uint8_t)(strcmp(v->name, "baseline") == 0 ? ICO_BENCH_FAM_ALL : fam);
     v->removes = (uint8_t)(removes && v->sw != RD_BENCH_S_FAKE);
     /* the reduction rows replace the reduction's draw: counted (rd_reduce_rows.c) */
-    v->replaces = (uint8_t)(v->sw >= RD_BENCH_S_RDR0 && v->sw <= RD_BENCH_S_RDR_LAST);
+    v->replaces =
+        (uint8_t)((v->sw >= RD_BENCH_S_RDR0 && v->sw <= RD_BENCH_S_RDR_LAST) ||
+                  v->sw == RD_BENCH_S_SHADOW_CELLS_ON || v->sw == RD_BENCH_S_SHADOW_CELLS_WHOLE ||
+                  v->sw == RD_BENCH_S_SHADOW_CELLS_16X8); /* rd_shadow_cells.c */
     v->pin = (uint8_t)(v->sw != RD_BENCH_S_FAKE && rd_bench_pins(v->classes, v->lists));
     if (v->sw >= RD_BENCH_S_FL0 && v->sw <= RD_BENCH_S_FL_LAST) {
         v->pin = (uint8_t)rd__floor_pinned(v->sw - RD_BENCH_S_FL0);

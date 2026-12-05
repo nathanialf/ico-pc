@@ -381,7 +381,7 @@ motion blur's and the softening's parts left out, DATE's set-ups left out) is fl
 (`bench_plan.h` `ICO_BENCH_FLAG_*`) where its passes rose (`passes_up`), its loaded megabytes rose
 by more than 0.25 MB (`loaded_up`), or its picture came out slower outside the noise (`slower`);
 any row whose alternations' range spans 0 is `inside_noise`. A row that replaces draws by a body
-of its own (`RdBenchVariant.replaces`: the reduction rows) counts the draws it replaced in each
+of its own (`RdBenchVariant.replaces`: the reduction rows, the shadow cells' rows) counts the draws it replaced in each
 timed replay (`RdPerfRecord.rowReplaced`); its line adds `| replaced 9 draws by its own body in 6
 of 6 timed replays`, and it is flagged `replaced_none` where no timed replay replaced a draw (the
 row did not apply: its time is the baseline's) or `replaced_part` where some did not. A flagged
@@ -698,6 +698,27 @@ The float form's arithmetic (port/shaders/reduce_float.hlsli): a step of the fad
 gate), and division by 128 is exact in binary floating point, so the float results are the
 integer ones. A step applies by a factor of 0 or 1 from `step()` on the count and on the bars'
 rows, so the body has no loop and no branch.
+
+## The shadow composites over their live cells
+
+Three rows in the shadows family price the shadow composites drawn over their live cells
+(port/render/rd_shadow_cells.c, [RENDER_PERF_2.md](RENDER_PERF_2.md#the-shadow-composites-over-their-live-cells)),
+offered where the frame has a composite and the cells' vertex shader is made:
+
+| Row | The composites |
+|---|---|
+| the shadow composites over their live cells (...): on | over their cells at 32x16 a rectangle, past the start-up self-test's verdict |
+| the shadow composites over their live cells (...): off | drawn whole, as before |
+| the shadow composites over their live cells at a 16x8 grid a rectangle: on | over their cells at 16x8 |
+
+Each row is priced (the picture may differ: a live cell's UV is interpolated from its corners,
+within the self-test's measured levels). Each counts the composites it turned in each timed
+replay (`RdPerfRecord.rowReplaced`): the on row a composite drawn over its cells where the run had
+them off, the off row a composite drawn whole where the run had them on, the 16x8 row every
+composite drawn over its cells (its grid is never the run's). A row that turned none is flagged
+`replaced_none`: on a release candidate whose self-test passed the on row turns nothing (read the
+off row), and where it refused the off row turns nothing (read the on row). A composite the snap
+tiles take, or one not of the cells' form, is never turned.
 
 ## Frame files: every build timed on the same frames
 A kept frame is a different picture from run to run (the play frame's number, the scene's

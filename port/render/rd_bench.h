@@ -492,6 +492,15 @@ enum {
        4-6; priced (a crack takes its neighbour as the frame ends) */
     RD_BENCH_S_CRACK_END_ON,
     RD_BENCH_S_CRACK_END_OFF,
+    /* the shadow composites over their live cells (rd_shadow_cells.c
+       rd__shadow_cells_force, rd__shadow_cells_grid): forced on past its
+       self-test, forced to the composites' whole draw, and on at a grid of
+       16x8; each counts the composites it turned (RdPerfRecord
+       rowReplaced); priced (a live cell's UV is interpolated from the
+       cell's corners: within the self-test's levels, not exact) */
+    RD_BENCH_S_SHADOW_CELLS_ON,
+    RD_BENCH_S_SHADOW_CELLS_WHOLE,
+    RD_BENCH_S_SHADOW_CELLS_16X8,
     /* the reduction rows (rd_reduce_rows.h): the reduction's draw by another
        body, row k (RD_RDR_*) is RD_BENCH_S_RDR0 + k; the effects family */
     RD_BENCH_S_RDR0,

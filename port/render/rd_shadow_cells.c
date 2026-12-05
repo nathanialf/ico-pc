@@ -168,6 +168,13 @@ static int whyNow(void)
     return s_sc.test == SC_PASSED ? RD_SCELL_WHY_NONE : RD_SCELL_WHY_TEST;
 }
 
+/* the run's own state, without the bench's force: asked and its self-test
+ * passed */
+static bool sessionOn(void)
+{
+    return rd__shadow_cells_asked() && s_sc.test == SC_PASSED;
+}
+
 bool rd__shadow_cells_on(void)
 {
     return whyNow() == RD_SCELL_WHY_NONE;
@@ -182,6 +189,11 @@ void rd__shadow_cells_grid(uint32_t cols, uint32_t rows)
 {
     s_sc.cols = cols;
     s_sc.rows = rows;
+}
+
+bool rd__shadow_cells_offer(void)
+{
+    return g_rd.hasDevice && g_rd.vs[RD_VS_SHADOW_CELLS].id != 0u;
 }
 
 int rd__shadow_cells_test_state(const char **words)
@@ -274,6 +286,9 @@ bool rd__shadow_cells_run(const ScreenRun *q, const void *vx)
     s_sc.curOrd = UINT32_MAX;
     const int why = whyNow();
     if (why != RD_SCELL_WHY_NONE) {
+        if (s_sc.force == 0 && !s_sc.testing && sessionOn()) {
+            g_rdPerf.rowReplaced++; /* the bench's row turned it to its whole draw */
+        }
         kept(why);
         return false;
     }
@@ -333,6 +348,9 @@ bool rd__shadow_cells_run(const ScreenRun *q, const void *vx)
         drawn++;
     }
     rhi_cmd_set_scissor(cl, &q->sc);
+    if (s_sc.force == 1 && !s_sc.testing && (!sessionOn() || s_sc.cols)) {
+        g_rdPerf.rowReplaced++; /* the bench's row drew it over its cells, or at its grid */
+    }
     s_sc.taken++;
     s_sc.draws += drawn;
     s_sc.cells += (uint64_t)drawn * cols * rows;
