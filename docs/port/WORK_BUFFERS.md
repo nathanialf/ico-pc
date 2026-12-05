@@ -2364,7 +2364,11 @@ never joined. Two forms:
   where the check differs takes form B for a list with such draws.
 - Form B, the depth read-only: where a draw tests the depth without writing it, or the check
   refused form A. The depth is bound with both aspects loaded, `readOnlyDepth`, and stored by no
-  store op (the fog's read in place does the same); the pipelines are the same ones. A draw that
+  store op (the fog's read in place does the same); the pipelines are the same ones. A stencil the
+  pass would not load (outside the shadow window it is DONT_CARE wherever the stencil is not kept
+  with the depth: the desktop's and the PowerVR class's) is loaded instead, since a DONT_CARE load
+  is a write; only a clear refuses the pass (each draw then opened a read-only pass of its own
+  before this was so). A draw that
   would write the depth or stencil in that pass ends it.
 
 The depth keeps the bytes the last pass with it stored, which is what list 11 would have left; the
