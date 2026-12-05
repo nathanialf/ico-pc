@@ -128,6 +128,8 @@
 #include "rd_depth_alone.h"  /* the depth copied without its stencil */
 #include "rd_snap_tile.h"    /* the composites over the live tiles on the snapshot path */
 #include "rd_shadow_rects.h" /* the count and composites over the volumes' rectangles */
+#include "rd_glow_cells.h"   /* the paste over its live cells */
+#include "rd_glow_cleanup.h" /* cleanUpFB not drawn in a lamps picture */
 #include "rd_shadow_cells.h" /* the composites over their live cells */
 #include "rd_tail_depth.h"   /* the last step without SCENE's dead depth */
 #include "rd_glow_box.h"
@@ -1565,6 +1567,30 @@ int rd__lamps_lit_rows(uint32_t texH, uint32_t *y0, uint32_t *y1)
     return RD_LAMPS_LIT_ROWS;
 }
 
+/* rd_lamps.h rd__lamps_boxes: the LAMPS picture's lamps' boxes (WORK2
+ * texels) where its scan knew every one and saw nothing else written into
+ * WORK2 at its full size (the rows pass's own verdict, s_scan.lit) */
+int rd__lamps_boxes(RhiRect *out, int max)
+{
+    if (!s_scan.on || s_scan.replay != g_rd.replayCounter || !s_scan.lit ||
+        rd__glow_light_plan() != RD_GLOW_LIGHT_LAMPS || max <= 0) {
+        return -1;
+    }
+    int n = 0;
+    for (uint32_t i = 0; i < s_scan.n; i++) {
+        const W2Write *w = &s_scan.w[i];
+        if (rd__glow_light_role(w->ord) != RD_GLOW_ROLE_LAMP || !w->box.w || !w->box.h) {
+            continue;
+        }
+        if (n < max) {
+            out[n++] = w->box;
+        } else {
+            out[max - 1] = rd__lamps_union(out[max - 1], w->box); /* the last holds the rest */
+        }
+    }
+    return n;
+}
+
 /* WORK2's texture still the tracker's */
 static bool sameTexture(const RdTargetRec *t)
 {
@@ -2868,6 +2894,8 @@ void rd_lamps_line(void)
     rd__snap_tile_line();      /* the composites over the live tiles (rd_snap_tile.c) */
     rd__shadow_rects_line();   /* the count and composites over rectangles (rd_shadow_rects.c) */
     rd__shadow_cells_line();   /* the composites over their live cells (rd_shadow_cells.c) */
+    rd__glow_cells_line();     /* the paste over its live cells (rd_glow_cells.c) */
+    rd__glow_cleanup_line();   /* cleanUpFB not drawn in a lamps picture (rd_glow_cleanup.c) */
     rd__tail_depth_line();     /* the last step without SCENE's dead depth (rd_tail_depth.c) */
     rd__glow_box_line();       /* the glow's reduction in two passes (rd_glow_box.c) */
     rd__glow_band_line();      /* the glow's rows over the lamps' rows (rd_glow_band.c) */

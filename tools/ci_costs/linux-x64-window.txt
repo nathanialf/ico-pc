@@ -675,6 +675,8 @@ rd_glow_offset 0.00
 rd_glow_straight 0.00
 rd_glow_straight_ab 723.24  # estimate: rd_fx_straight_ab x 0.8 (4 fixtures against 5, the same settings; not run here)
 rd_glow_straight_sabotage 658.00  # estimate: rd_fx_straight_sabotage x 0.8 (4 fixtures against 5; not run here)
+rd_glow_cells_ab 93.83  # estimate: CUTS33, the local lavapipe time (one fixture, four arms with the start-up checks; not CI)
+rd_glow_cells_sabotage 42.57  # estimate: CUTS33, the local lavapipe time (one fixture, two arms; not CI)
 rd_gsbase 5.97
 rd_gsbase_gl 19.44
 rd_gsbase_mali 5.69

@@ -142,7 +142,7 @@ static const char *const s_vsNames[RD_VS_COUNT] = {
     "vu_tri_planes_pre_vs", "vu_particle_pre_vs", "vu_tri_rule_zero_pre_vs", "plain_corner_vs",
     "vu_native_prelit_vs", "vu_native_prelit_marks_vs", "vu_native_lit_vs",
     "vu_native_lit_marks_vs", "vu_native_skin_vs", "vu_native_grid_vs", "snap_tile_quad_vs",
-    "shadow_cells_vs"};
+    "shadow_cells_vs", "glow_cells_vs"};
 
 const char *rd__vs_name(uint8_t vs)
 {
@@ -315,8 +315,8 @@ bool rd__gpu_init(void *sdlWindow)
     }
     static const RhiBindSlot s0[1] = {{0, RHI_BIND_UNIFORM_BUFFER_DYNAMIC, VS | FS | CS}};
     static const RhiBindSlot s1[1] = {{1, RHI_BIND_UNIFORM_BUFFER_DYNAMIC, VS | FS}};
-    /* t2: sprite_ps's DATE snapshot */
-    static const RhiBindSlot s2[3] = {{1, RHI_BIND_SAMPLED_TEXTURE, FS},
+    /* t2: sprite_ps's DATE snapshot; t1 in VS too: the cells' twins read it */
+    static const RhiBindSlot s2[3] = {{1, RHI_BIND_SAMPLED_TEXTURE, VS | FS},
                                       {1, RHI_BIND_SAMPLER, FS},
                                       {2, RHI_BIND_SAMPLED_TEXTURE, FS}};
     static const RhiBindSlot s3[2] = {{1, RHI_BIND_SAMPLED_TEXTURE, FS},

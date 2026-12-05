@@ -2101,6 +2101,14 @@ default, is tested by `vu1`, `rd_native` (`checkStripCamera`), `rd_region_stats`
   at least one count and one composite over rectangles over the list; `_sabotage`: refused, none
   over rectangles, the same bytes
   ([WORK_BUFFERS.md](WORK_BUFFERS.md#the-shadows-over-the-volumes-rectangles)). No device: SKIP.
+- `rd_glow_cells_ab.cmake` (`rd_glow_cells_ab`, `rd_glow_cells_sabotage`): the fixtures of
+  `lists/glow_cells.txt` (the lamps with the visibility test off: a LAMPS picture) at the PowerVR
+  phone's Resolution Auto, four arms: `ICO_RD_GLOW_CELLS` and `ICO_RD_GLOW_CLEANUP_SKIP` both 0,
+  the cells alone, the clean-up skip alone, both; each self-test asked passed, the presented
+  picture byte for byte against both off, at least one paste over cells and one clean-up sprite not
+  drawn over the list (the `--stats` lines); `_sabotage`: both words `sabotage`, each self-test
+  refused, none taken, the same picture
+  ([RENDER_PERF_2.md](RENDER_PERF_2.md#the-glows-paste-over-its-live-cells)). No device: SKIP.
 - `rd_shadow_cells_test.c` (`rd_shadow_cells`, CPU): `ICO_RD_SHADOW_CELLS`'s words; the cells'
   edges over 20000 random areas and grids (each cell's last edge the next one's first, the ends the
   area's, the widths summing to it: no gap, no overlap); the collapse arithmetic

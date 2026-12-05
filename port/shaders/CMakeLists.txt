@@ -964,6 +964,11 @@ ico_add_shader(snap_tile_quad_vs snap_tile.hlsl snap_tile_quad_vs vertex)
 # self-test): the composite sprite's vertex twin, one instance a cell of a grid over a rectangle, a
 # dead cell's corners at one point; the composite's own fragment entry
 ico_add_shader(shadow_cells_vs shadow_cells.hlsl shadow_cells_vs vertex)
+# the glow's paste over its live cells (port/render/rd_glow_cells.c, behind its start-up
+# self-test): fx_rect_vs's twin for the paste's inside, one instance a cell of a grid, a dead cell's
+# corners at one point; the inside's own fragment entry
+ico_add_shader(glow_cells_vs glow_cells.hlsl glow_cells_vs vertex
+               DEFINES ICO_FX_FRAME=1 ICO_FX_PASTE=1 POST_LEAN=1)
 ico_add_shader(snap_tile_comp_ps sprite_straight.hlsl sprite_straight_ps fragment
                DEFINES SS_IN=2 SS_OUT=0 SS_EARLY=1)
 ico_add_shader(snap_tile_comp_ps sprite_straight.hlsl sprite_straight_ps fragment

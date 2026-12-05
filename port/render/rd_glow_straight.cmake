@@ -8,7 +8,11 @@
 # entries on (ICO_RD_GLOW_STRAIGHT=1) against off (=0) at the Pixel 4 XL's setting with and without
 # the local read, Enhanced 2x and without dual-source blending, byte for byte, the path ran;
 # rd_glow_straight_sabotage: refused, none split, the same bytes.  No device: SKIP.
-target_sources(ico_render PRIVATE rd_glow_straight.c)
+# The paste's inside over its live cells (rd_glow_cells.c, rd_glow_cells.h; port/shaders/
+# glow_cells.hlsl; docs/port/RENDER_PERF_2.md, "The glow's paste over its live cells") rides here,
+# with the clean-up skipped in a lamps picture (rd_glow_cleanup.c, rd_glow_cleanup.h; the same
+# section) and the two units' start-up self-tests (rd_glow_selftest.c).
+target_sources(ico_render PRIVATE rd_glow_straight.c rd_glow_cells.c rd_glow_cleanup.c rd_glow_selftest.c)
 
 add_executable(rd_glow_straight_test test/rd_glow_straight_test.c)
 target_compile_options(rd_glow_straight_test PRIVATE ${ICO_SEMANTIC_OPTIONS} ${ICO_PORT_WARNINGS})
@@ -48,6 +52,33 @@ if(ICO_RUN_TESTS AND TARGET rd_replay_tool)
                              TIMEOUT 14400)
         if(_dc_env)
             set_tests_properties(rd_glow_straight_${_gls} PROPERTIES ENVIRONMENT "${_dc_env}")
+        endif()
+    endforeach()
+endif()
+
+# rd_glow_cells_ab (test/rd_glow_cells_ab.cmake): the fixtures of
+# test/fixtures/lists/glow_cells.txt with the paste over its live cells, the clean-up left out,
+# and both, each against both off, the picture byte for byte, each self-test passed and each path
+# ran; rd_glow_cells_sabotage: both words sabotage, each self-test refused, none taken, the same
+# bytes.  No device: SKIP.
+if(ICO_RUN_TESTS AND TARGET rd_replay_tool)
+    foreach(_gcl ab sabotage)
+        file(MAKE_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/glow_cells_${_gcl}")
+        set(_gcl_sab "")
+        if(_gcl STREQUAL "sabotage")
+            set(_gcl_sab -DSABOTAGE=1)
+        endif()
+        add_test(NAME rd_glow_cells_${_gcl}
+                 COMMAND "${CMAKE_COMMAND}" -DTOOL=$<TARGET_FILE:rd_replay_tool>
+                         -DFIXTURE_TOOL=$<TARGET_FILE:rd_fixture_tool>
+                         "-DFIXTURES=${ICO_FIXTURE_DIR}" "-DFIXTURE_HELPERS=${ICO_FIXTURE_HELPERS}"
+                         "-DLIST=${ICO_FIXTURE_DIR}/lists/glow_cells.txt"
+                         "-DOUT=${CMAKE_CURRENT_BINARY_DIR}/glow_cells_${_gcl}"
+                         ${_gcl_sab} -P "${CMAKE_CURRENT_SOURCE_DIR}/test/rd_glow_cells_ab.cmake")
+        set_tests_properties(rd_glow_cells_${_gcl} PROPERTIES SKIP_REGULAR_EXPRESSION "SKIP:"
+                             TIMEOUT 14400)
+        if(_dc_env)
+            set_tests_properties(rd_glow_cells_${_gcl} PROPERTIES ENVIRONMENT "${_dc_env}")
         endif()
     endforeach()
 endif()

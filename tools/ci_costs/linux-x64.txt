@@ -668,6 +668,8 @@ rd_glow_offset 0.00  # estimate: 0.0 s local (merge-wt_DIAG5-20261116T202500Z.lv
 rd_glow_straight 0.01  # estimate: a CPU unit test, like rd_fx_straight (not run here)
 rd_glow_straight_ab 1606.19
 rd_glow_straight_sabotage 866.18
+rd_glow_cells_ab 93.83  # estimate: CUTS33, the local lavapipe time (one fixture, four arms with the start-up checks; not CI)
+rd_glow_cells_sabotage 42.57  # estimate: CUTS33, the local lavapipe time (one fixture, two arms; not CI)
 rd_gsbase 4.90
 rd_gsbase_gl 8.80
 rd_gsbase_mali 7.55

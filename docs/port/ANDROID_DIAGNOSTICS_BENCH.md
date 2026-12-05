@@ -744,6 +744,29 @@ composite drawn over its cells (its grid is never the run's). A row that turned 
 off row), and where it refused the off row turns nothing (read the on row). A composite the snap
 tiles take, or one not of the cells' form, is never turned.
 
+## The glow's paste over its live cells and the clean-up left out
+
+Four rows in the effects family (and the glow family) price two cuts of the glow in a lamps picture
+([RENDER_PERF_2.md](RENDER_PERF_2.md#the-glows-paste-over-its-live-cells)): the paste's inside drawn
+over its live cells (port/render/rd_glow_cells.c), offered where the frame has the glow's paste and
+the cells' vertex shader is made, and the glow's clean-up (two sprites of SCENE's alpha alone) left
+out (port/render/rd_glow_cleanup.c), offered where the frame has the paste:
+
+| Row | The glow |
+|---|---|
+| the glow's paste's inside over its live cells (...): on | over its cells at 96x48, past the start-up self-test's verdict |
+| the glow's paste's inside over its live cells: off (drawn whole) | the paste's inside drawn whole, as before |
+| the glow's clean-up (...) left out in a lamps picture whose paste rewrites the alpha: on | the clean-up's two sprites not drawn, past the self-test's verdict |
+| the glow's clean-up left out in a lamps picture: off (drawn) | the clean-up drawn, as before |
+
+Each row is exact (each cut's self-test proves the bytes on the device). Each counts what it turned
+in each timed replay (`RdPerfRecord.rowReplaced`): the cells' on row a paste drawn over its cells
+where the run had them off, its off row a paste drawn whole where the run had them on; the clean-up's
+on row a sprite left out where the run drew it, its off row a sprite drawn where the run left it out.
+A row that turned none is flagged `replaced_none`: on a release candidate whose self-tests passed the
+on rows turn nothing (read the off rows), and a frame that is not a lamps picture turns nothing in
+any of the four.
+
 ## Frame files: every build timed on the same frames
 A kept frame is a different picture from run to run (the play frame's number, the scene's
 moment), so a baseline change between two runs mixes the build with the picture, and a frame
