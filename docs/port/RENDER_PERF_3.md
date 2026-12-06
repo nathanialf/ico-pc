@@ -397,9 +397,12 @@ worked out once:
   255) is), so a footprint is live exactly when fa >= thr[fc]: a staircase of at most 512 tests.
 
 A live box is then two bytes a footprint and the whole image's test 256 compares. The tables are
-kept (eight, the least recently used replaced) with a copy of the texels each was made from, and
-one is used again only while the image's bytes, size and wrap compare equal byte for byte (at each
-command): exact by construction, no switch. `ICO_RD_ZC_FAST=0` (a test word) takes the reference
+kept with a copy of the texels each was made from, and one is used again only while the image's
+bytes, size and wrap compare equal (at each command a 64-bit hash of the bytes picks the candidate,
+then the bytes are compared byte for byte, so a miss costs the hash): exact by construction, no
+switch. At most eight tables and 16 MiB of tables and copies together are kept (two of the largest
+image the unit keeps, 1024 x 1024: 4 MiB of copy and 2 MiB of table each), the least recently used
+put out first; all are freed at `rd_shutdown` (the end, a device rebuild, a loss). `ICO_RD_ZC_FAST=0` (a test word) takes the reference
 at every sprite, `sabotage` halves every footprint's maxima.
 
 Proof: `rd_zc_fast` (the thresholds against `rd_zc_live` at every (mtc, mta) for 400 rules; 120 000
@@ -407,15 +410,18 @@ box and sprite answers over random images of 1 x 1 to 40 x 40, REPEAT and CLAMP,
 sprites past four repeats and the sabotage's pad, all the same; the kept tables found again only
 for the same bytes), `rd_zc_fast_sabotage` (1761 answers differed), `rd_zc_fast_ab` (the five zero
 cut fixtures: the pictures byte for byte and the zero cut's words the same with the reference at
-every sprite; 15 tables used), `rd_zc_fast_ab_sabotage` (the words differ on four fixtures).
+every sprite; 15 tables used), `rd_zc_fast_ab_sabotage` (the words differ on four fixtures); the
+bound and the free in `rd_zc_fast` (nine small images: the least recently used put out, the one
+used last kept; four 1024 x 1024 images: never past 16 MiB, two kept; after the free nothing kept).
 
 Host, the same dump and flags before and after (30 replays each, the quickest in brackets):
 the walk 9.55 (6.59) -> 7.08 (3.20) ms a picture, list 6 5.55 -> 1.85; the picture the same
 bytes. `rd_zc_fast`'s own case, 64 minified sprites over a 256 x 256 puff: 61.7 -> 0.19 ms (the
 table found again). These are host measurements only. The phone prices it with figures it already
 logs: `CPU walk ms per replay by list` (list 6) and the `window: zero cut:` line, which now ends
-`| footprint tables: K made, F found` (a table made where an image's bytes changed or it was
-evicted; found, a command that used a kept one).
+`| footprint tables: K made, F found, O put out by the bound; N kept now, M MiB (at most 8 and 16
+MiB)` (a table made where an image's bytes changed or it was put out; found, a command that used a
+kept one; put out, a table the count or the bytes bound removed).
 
 What is left in list 6 on the host (1.85 ms): the live boxes still scanned footprint by footprint
 (`rd_zc_live_box_fast` 0.49 ms a replay in the profile) and the runs' choice (`rd_zc_runs`, cubic

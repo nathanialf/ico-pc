@@ -2391,10 +2391,12 @@ size. A difference turns the hold off for the run (`rd: still scene: self-test: 
 ...; the hold off for the run`, the ledger's row refused). It costs one extra replay and two
 read-backs with the GPU idle, once a run. Both pictures are made in one job of the render thread,
 and both from the state the game thread posted: the held picture's reads do not end the hand-over
-(`rd_thread.h` `rd__reads_hold`, turned on by `rd__hold_selftest_due` and off after the held
-picture's read-back; the job's end always ends it), so the game thread's next tick (a frame slot
-reset with its temporaries freed, meshes and textures written), which waits for the reads, falls
-after the full picture. Without it the full picture drew the next tick's state: on the Pixel 4 XL
+(`rd_thread.h` `rd__reads_hold`, turned on by `rd__hold_selftest_due` and off by
+`rd__hold_selftest_end` after the full picture's read-back, which then ends the hand-over; the
+job's end always ends it), so the game thread's next tick (a frame slot reset with its temporaries
+freed, meshes and textures written), which waits for the reads, falls after the full picture and
+its read-back (whose hooks draw owed work from the target records and temporaries that tick resets
+and frees). Without it the full picture drew the next tick's state: on the Pixel 4 XL
 the first refusal, `different (SCENE 3042x1440, 6946674 bytes apart; DISPLAY 3042x1440, 6911195
 bytes apart)`, came with the full picture's `shadow command without a depth-stencil target of the
 colour target's size: skipped` and `draw with a destroyed or unknown texture: untextured` (the
@@ -2406,7 +2408,10 @@ hands the pictures to the render thread and stands for the tick (`ICO_RD_HOLD_FA
 fake: another thread writes every texture lists 0-10 read, released between the two pictures,
 `rd__hold_selftest_between`): the write waits for the reads and the self-test is equal (with the
 hold left out it runs between them and the self-test refuses, SCENE 34090 bytes apart on
-fx-mobile-164 at the desk setting).
+fx-mobile-164 at the desk setting); the tool waits again after the full picture, before the second
+read-back, and the arm asserts the write still waits there (`hold tick: the game thread's write
+waited for the self-test's second read-back`; with the hold ended by the full picture's own reads
+it says `ran before the self-test's second read-back`).
 
 On a refusal the self-test says what differs, at no cost when equal (`rd_hold_diff.c`; a memcmp
 first): a line a target, `rd: still scene: self-test: SCENE: P pixels apart; bytes apart R r, G g,

@@ -1108,10 +1108,20 @@ bool rd__present_scene_draw(RhiCommandList cl, int why)
     RdPipeKeyInt k = rd__post_key(RD_VS_BLIT, (uint8_t)fs, d->format);
     const RhiPipeline pipe = g_rd.fs[fs].id ? rd__get_pipeline(&k) : (RhiPipeline){0};
     if (!sceneSame(scc) || !pipe.id) {
-        s_lost = true;
+        s_lost = true; /* turns off the blit_scene_ps form only (rd__present_scene_on) */
+        /* what goes on: the exact form (rd__rwin_on) is not turned off by a
+           lost debt, so the line says which form stops and which carries on */
+        const char *next = exact ? "the exact form (the reduction into the window) carries on"
+                           : rd__rwin_on()
+                               ? "the blit_scene_ps form is off from now on and the exact form "
+                                 "(the reduction into the window) carries on"
+                               : "the present from SCENE is off from now on";
         rd__log("present from SCENE: DISPLAY could not be drawn from SCENE (%s; frame %u): it "
-                "holds an older picture; the present from SCENE is off from now on",
-                pipe.id ? "SCENE made again" : "no blit_scene_ps pipeline", s_ps.debt.frame);
+                "holds an older picture; %s",
+                pipe.id ? "SCENE made again"
+                : exact ? "no reduce_window_ps pipeline"
+                        : "no blit_scene_ps pipeline",
+                s_ps.debt.frame, next);
         return false;
     }
     /* a plain pass, as the present's own (its pipeline is the box blit's

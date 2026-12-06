@@ -246,16 +246,71 @@ int rd_zc_sprite_cut_fast(const RdZcFoot *f, const uint16_t thr[256], const RdZc
 
 /* ------------------------------------------------------ the kept tables */
 
-#define ZC_FOOT_KEPT 8
+/* At most ZC_FOOT_KEPT tables and ZC_FOOT_KEPT_BYTES of tables and texel
+   copies together (rd_zc_fast.h), the least recently used out first; all
+   freed at rd_shutdown (the end, a device rebuild, a loss) */
 #define ZC_FOOT_MAX_TEXELS (1024u * 1024u) /* a larger image takes the reference */
 
-static struct {
+typedef struct ZcKept {
     RdZcFoot foot;
     uint8_t *texels; /* the bytes it was made from (w h 4) */
+    uint64_t hash;   /* zcHash of those bytes */
+    size_t bytes;    /* the table's and the copy's bytes */
     uint32_t used;   /* the clock of its last use */
-} s_kept[ZC_FOOT_KEPT];
+} ZcKept;
 
-static uint32_t s_clock, s_made, s_found;
+static ZcKept s_kept[ZC_FOOT_KEPT];
+
+static uint32_t s_clock, s_made, s_found, s_out;
+static size_t s_keptBytes;
+
+/* a 64-bit hash of n bytes, eight at a time over four lanes (the lookup's
+   key; a match is still compared byte for byte) */
+static uint64_t zcHash(const uint8_t *p, size_t n)
+{
+    const uint64_t K = 0x9E3779B97F4A7C15ull;
+    uint64_t h[4] = {K, K ^ 1u, K ^ 2u, K ^ 3u};
+    size_t i = 0;
+    for (; i + 32u <= n; i += 32u) {
+        for (int l = 0; l < 4; l++) {
+            uint64_t w;
+            memcpy(&w, p + i + 8u * (size_t)l, 8);
+            h[l] = (h[l] ^ w) * K;
+            h[l] ^= h[l] >> 29;
+        }
+    }
+    uint64_t r = (uint64_t)n * K;
+    for (; i < n; i++) {
+        r = (r ^ p[i]) * 0x100000001B3ull;
+    }
+    for (int l = 0; l < 4; l++) {
+        r = (r ^ h[l]) * K;
+        r ^= r >> 31;
+    }
+    return r;
+}
+
+static void keptFree(ZcKept *k)
+{
+    if (k->foot.ff) {
+        s_keptBytes -= k->bytes;
+    }
+    rd_zc_foot_free(&k->foot);
+    free(k->texels);
+    memset(k, 0, sizeof(*k));
+}
+
+/* the least recently used kept table (-1: none kept) */
+static int keptOldest(void)
+{
+    int at = -1;
+    for (int k = 0; k < ZC_FOOT_KEPT; k++) {
+        if (s_kept[k].foot.ff && (at < 0 || s_kept[k].used < s_kept[at].used)) {
+            at = k;
+        }
+    }
+    return at;
+}
 
 const RdZcFoot *rd__zc_foot_of(const RdZcImage *t)
 {
@@ -263,56 +318,79 @@ const RdZcFoot *rd__zc_foot_of(const RdZcImage *t)
         return NULL;
     }
     const size_t bytes = (size_t)t->w * t->h * 4u;
-    /* a table of the same size and wrap whose texels are these bytes */
+    const uint64_t hash = zcHash(t->px, bytes);
+    /* a table of the same size, wrap and hash whose texels are these bytes */
     for (int k = 0; k < ZC_FOOT_KEPT; k++) {
         RdZcFoot *f = &s_kept[k].foot;
-        if (f->ff && f->w == t->w && f->h == t->h && f->wrapS == t->wrapS && f->wrapT == t->wrapT &&
+        if (f->ff && s_kept[k].hash == hash && f->w == t->w && f->h == t->h &&
+            f->wrapS == t->wrapS && f->wrapT == t->wrapT &&
             memcmp(s_kept[k].texels, t->px, bytes) == 0) {
             s_kept[k].used = ++s_clock;
             s_found++;
             return f;
         }
     }
-    /* else made in the least recently used slot, an empty one first */
-    int slot = 0;
-    for (int k = 0; k < ZC_FOOT_KEPT; k++) {
-        if (!s_kept[k].foot.ff) {
-            slot = k;
-            break;
-        }
-        if (s_kept[k].used < s_kept[slot].used) {
-            slot = k;
-        }
-    }
-    rd_zc_foot_free(&s_kept[slot].foot);
-    free(s_kept[slot].texels);
-    s_kept[slot].texels = malloc(bytes);
-    if (!s_kept[slot].texels || !rd_zc_foot_build(&s_kept[slot].foot, t)) {
-        free(s_kept[slot].texels);
-        s_kept[slot].texels = NULL;
+    /* else made in an empty slot, the least recently used put out first
+       until the count and the bytes fit */
+    const size_t need = bytes + (size_t)(t->w + 1u) * (t->h + 1u) * 2u;
+    if (need > ZC_FOOT_KEPT_BYTES) {
         return NULL;
     }
-    memcpy(s_kept[slot].texels, t->px, bytes);
-    s_kept[slot].used = ++s_clock;
+    int slot = -1;
+    for (;;) {
+        for (int k = 0; k < ZC_FOOT_KEPT && slot < 0; k++) {
+            slot = s_kept[k].foot.ff ? -1 : k;
+        }
+        if (slot >= 0 && s_keptBytes + need <= ZC_FOOT_KEPT_BYTES) {
+            break;
+        }
+        const int old = keptOldest();
+        if (old < 0) {
+            break; /* nothing kept: the slot is free and the bytes fit */
+        }
+        keptFree(&s_kept[old]);
+        s_out++;
+    }
+    ZcKept *e = &s_kept[slot];
+    keptFree(e);
+    e->texels = malloc(bytes);
+    if (!e->texels || !rd_zc_foot_build(&e->foot, t)) {
+        keptFree(e);
+        return NULL;
+    }
+    memcpy(e->texels, t->px, bytes);
+    e->hash = hash;
+    e->bytes = need;
+    e->used = ++s_clock;
+    s_keptBytes += need;
     s_made++;
-    return &s_kept[slot].foot;
+    return &e->foot;
 }
 
 void rd__zc_foot_drop_all(void)
 {
     for (int k = 0; k < ZC_FOOT_KEPT; k++) {
-        rd_zc_foot_free(&s_kept[k].foot);
-        free(s_kept[k].texels);
-        s_kept[k].texels = NULL;
-        s_kept[k].used = 0;
+        keptFree(&s_kept[k]);
     }
+    s_keptBytes = 0;
 }
 
-void rd__zc_foot_take(uint32_t *made, uint32_t *found)
+void rd__zc_foot_kept(uint32_t *count, size_t *bytes)
+{
+    uint32_t n = 0;
+    for (int k = 0; k < ZC_FOOT_KEPT; k++) {
+        n += s_kept[k].foot.ff != NULL;
+    }
+    *count = n;
+    *bytes = s_keptBytes;
+}
+
+void rd__zc_foot_take(uint32_t *made, uint32_t *found, uint32_t *out)
 {
     *made = s_made;
     *found = s_found;
-    s_made = s_found = 0;
+    *out = s_out;
+    s_made = s_found = s_out = 0;
 }
 
 void rd__zc_foot_peek(uint32_t *made, uint32_t *found)

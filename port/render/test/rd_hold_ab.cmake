@@ -182,6 +182,9 @@ endforeach()
 # and ICO_RD_HOLD_FAKE_TICK=1 (rd_replay_tool: another thread writes every texture lists 0-10
 # read, released between the two pictures): the write must wait for the reads and the
 # self-test be "equal" (without the hold it runs between them and the self-test refuses).
+# The tool waits again after the full picture, before the self-test's second read-back: the
+# write must still wait there (released by the full picture's own reads, it runs while the
+# read-back's hooks read the target records and temporaries the tick resets and frees).
 list(FIND SETTINGS desk deskAt)
 if(NOT deskAt EQUAL -1)
   set(n 0)
@@ -209,12 +212,13 @@ if(NOT deskAt EQUAL -1)
     endif()
     if(NOT rc EQUAL 0 OR NOT flat MATCHES "hold tick: armed: [1-9]" OR
        NOT flat MATCHES "hold tick: the game thread's write waited for the self-test's reads" OR
+       NOT flat MATCHES "hold tick: the game thread's write waited for the self-test's second read-back" OR
        NOT self STREQUAL "equal")
       message(SEND_ERROR "${name} desk tick: exit ${rc}, self-test '${self}' ('equal' and the "
-                         "write waiting for the reads expected):\n${err}")
+                         "write waiting for the reads and the second read-back expected):\n${err}")
       math(EXPR failures "${failures} + 1")
     else()
-      message(STATUS "${name} desk tick: the write waited for the reads, the self-test equal")
+      message(STATUS "${name} desk tick: the write waited for the reads and the second read-back, the self-test equal")
     endif()
   endforeach()
 endif()

@@ -2253,7 +2253,10 @@ default, is tested by `vu1`, `rd_native` (`checkStripCamera`), `rd_region_stats`
   `ICO_RD_REDUCE_WINDOW=0` against the default, the presented picture byte for byte, the traffic
   ledger at least one pass fewer where the form was taken (the reduction's pass, and a black clear of
   DISPLAY flushed as a pass of its own with it); at least one take in each form; the sabotage on
-  the first take must change the picture.
+  the first take must change the picture; on the first fixture in each form,
+  `ICO_RD_REDUCE_WINDOW=0` with `--present-linear` (the present of one texel a pixel read with the
+  settings' linear filter, as before the nearest read) the same bytes as without it, and the tool's
+  `present: N read linear at one texel a pixel` with N above 0.
 - `rd_sheet_price_test.c` (`rd_sheet_price`, CPU): the rc bench's sheet fold rows' run finder on
   synthetic command streams: the boat's shape (a list 5 run of 21 members with a state command
   between each pair, a shorter run of another texture before it) found at its indices; runs split

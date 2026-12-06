@@ -10,14 +10,19 @@
  * game thread's tick falling between them.  This fake stands for that tick with
  * --render-thread on: a thread of its own (the game thread) writes new texels into every
  * image texture lists 0-10 read (up to 64), released by the hold between the self-test's two
- * pictures (rd__hold_selftest_between).  The replaying thread then waits for the write to end
- * or for 150 ms (the write takes microseconds, so 150 ms means it waits for the reads), and
- * says which:
+ * pictures (rd__hold_selftest_between, at 0).  The replaying thread then waits for the write
+ * to end or for 150 ms (the write takes microseconds, so 150 ms means it waits for the reads),
+ * and says which:
  *   hold tick: the game thread's write ran between the self-test's two pictures
  *   hold tick: the game thread's write waited for the self-test's reads (150 ms)
- * With the reads held across the self-test the second; the full picture is then the held
- * one's state and the self-test equal.  The write lands after the job (later pictures see new
- * texels: an "uploads" refusal). */
+ * After the full picture, before the self-test's second read-back (at 1), it waits again for
+ * the write or 150 ms and says which:
+ *   hold tick: the game thread's write ran before the self-test's second read-back
+ *   hold tick: the game thread's write waited for the self-test's second read-back (150 ms)
+ * (the first where the full picture's own reads end the hand-over: the tick then resets and
+ * frees what the read-back's hooks read).  With the reads held across the whole self-test the
+ * second of each; the full picture is then the held one's state and the self-test equal.  The
+ * write lands after the self-test (later pictures see new texels: an "uploads" refusal). */
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -57,9 +62,20 @@ static void ticker(void *arg)
     __atomic_store_n(&s_ht.done, 1, __ATOMIC_RELEASE);
 }
 
-static void between(void)
+static void between(int at)
 {
-    rd__hold_selftest_between(NULL); /* once */
+    if (at == 1) {
+        rd__hold_selftest_between(NULL); /* once */
+        const double t0 = ico_thread_now_ms();
+        while (__atomic_load_n(&s_ht.attempting, __ATOMIC_ACQUIRE) &&
+               !__atomic_load_n(&s_ht.done, __ATOMIC_ACQUIRE) && ico_thread_now_ms() - t0 < 150.0) {
+        }
+        fprintf(stderr, "hold tick: the game thread's write %s\n",
+                __atomic_load_n(&s_ht.done, __ATOMIC_ACQUIRE)
+                    ? "ran before the self-test's second read-back"
+                    : "waited for the self-test's second read-back (150 ms)");
+        return;
+    }
     ico_mutex_lock(s_ht.m);
     s_ht.go = 1;
     ico_cond_broadcast(s_ht.c);

@@ -1329,7 +1329,8 @@ the same bytes on 3040x1440 texels, N drawn, 1 mesh not drawn, S sprites not dra
 live boxes, in T ms, its K pipelines released)`; 10 s `window: zero cut: P pictures left out lists
 4-6's zero work: M meshes at FIX 0 and C particle commands not drawn, S sprites not drawn, X
 particle commands cut into R runs under their live boxes' scissors | drawn whole (commands): no
-overwrite before the replay's end 3, ... | footprint tables: K made, F found` (the sprite test's
+overwrite before the replay's end 3, ... | footprint tables: K made, F found, O put out by the
+bound; N kept now, M MiB (at most 8 and 16 MiB)` (the sprite test's
 tables, [RENDER_PERF_3.md](RENDER_PERF_3.md#the-zero-cuts-sprite-test-from-a-footprint-table)); `--stats`
 `stats: zero cut: ... | footprint tables: K made, F found`. The rc bench's row
 `lists 4-6's zero work drawn: FIX 0 meshes, particle sprites and texels that add nothing, drawn
