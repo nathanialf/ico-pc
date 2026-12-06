@@ -22,6 +22,19 @@
 #include "sprite.hlsl"
 #include "reduce_float.hlsli"
 
+// the texel read: the whole offset can put the last column or row past
+// SCENE's edge (the Pixel 4 XL's (1, 0), the 2x setting's (1, 1)), where a
+// Load is not defined (zero on some devices, the edge on others); the
+// sprite this draw replaces reads the edge texel there (its sampler's
+// CLAMP), so the coordinate is held inside the texture as
+// reduce_window.hlsl holds it
+int2 rf_texel(float2 q)
+{
+    uint w, h;
+    g_texture.GetDimensions(w, h);
+    return clamp(int2(q), int2(0, 0), int2(int(max(w, 1u)) - 1, int(max(h, 1u)) - 1));
+}
+
 DualOut rf_out(float4 c0, float as)
 {
     DualOut o;
@@ -33,7 +46,7 @@ DualOut rf_out(float4 c0, float as)
 #if RF_ENTRY == 3
 DualOut reduce_float_copy_ps(SpriteVSOut i)
 {
-    const float4 s = g_texture.Load(int3(int2(i.pos.xy) + int2(g_param.xy), 0));
+    const float4 s = g_texture.Load(int3(rf_texel(float2(int2(i.pos.xy)) + g_param.xy), 0));
     return rf_out(s, floor(s.a * 255.0 + 0.5));
 }
 #else
@@ -44,7 +57,7 @@ DualOut reduce_float_fades_ps(SpriteVSOut i)
 #endif
 {
     const float2 q = floor(i.pos.xy) + g_param.xy;
-    float4 t = rf_bytes(g_texture.Load(int3(int2(q), 0)));
+    float4 t = rf_bytes(g_texture.Load(int3(rf_texel(q), 0)));
 #if RF_ENTRY == 2
     t = rf_fold(t, q.y, g_aux0, g_aux1.x, g_aux1.y, g_aux1.z);
 #endif

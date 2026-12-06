@@ -27,6 +27,15 @@
 #include "sprite.hlsl"
 #include "reduce_float.hlsli"
 
+// the texel a Load reads: held inside the texture, as reduce_float.hlsl's
+// rf_texel (the whole offset puts the last column or row past the edge)
+int2 rr_texel(float2 q)
+{
+    uint w, h;
+    g_texture.GetDimensions(w, h);
+    return clamp(int2(q), int2(0, 0), int2(int(max(w, 1u)) - 1, int(max(h, 1u)) - 1));
+}
+
 #if RR_ENTRY == 1
 float4 reduce_row_copy_ps(SpriteVSOut i) : SV_Target0
 {
@@ -61,14 +70,14 @@ DualOut reduce_row_const_ps(SpriteVSOut i)
 #elif RR_ENTRY == 3
 DualOut reduce_row_load_ps(SpriteVSOut i)
 {
-    const float4 s = g_texture.Load(int3(int2(i.pos.xy) + int2(g_param.xy), 0));
+    const float4 s = g_texture.Load(int3(rr_texel(float2(int2(i.pos.xy)) + g_param.xy), 0));
     return rr_out(s, floor(s.a * 255.0 + 0.5));
 }
 #else
 DualOut reduce_row_float_ps(SpriteVSOut i)
 {
     const float2 q = floor(i.pos.xy) + g_param.xy;
-    float4 t = rf_bytes(g_texture.Load(int3(int2(q), 0)));
+    float4 t = rf_bytes(g_texture.Load(int3(rr_texel(q), 0)));
     t = rf_fold(t, q.y, g_aux0, g_aux1.x, g_aux1.y, g_aux1.z);
     const float4 c = rf_modulate(t, floor(i.col + 0.5));
     return rr_out(c * (1.0 / 255.0), c.a);
