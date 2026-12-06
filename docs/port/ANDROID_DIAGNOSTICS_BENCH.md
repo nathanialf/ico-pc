@@ -937,3 +937,37 @@ it off in both (tests only: no config key). Test: `rd_gpuclock_ab`
 ([TESTING_PROGRAMS_RENDER_2.md](TESTING_PROGRAMS_RENDER_2.md)), `rd_gpuclock`
 ([TESTING_PROGRAMS_RENDER.md](TESTING_PROGRAMS_RENDER.md)). Why and what an app can do about the
 clock: [RENDER_PERF_3.md](RENDER_PERF_3.md#does-the-gpus-clock-follow-its-load).
+
+## Platform switches for one start
+
+Switches below the renderer (the swapchain, its images, the depth format) need a fresh start: the
+swapchain and the device are made once. The phone tool selects them with `run ... --env
+NAME=VALUE` ([ANDROID_REMOTE.md](ANDROID_REMOTE.md#the-hosts-tool)): the game takes them from
+`<files>/remote/env.txt` before the renderer starts, for that start alone, a line each in the log.
+They are measurements, not settings (no config key). A price is two runs of one plan on one build,
+one with the switch and one without, at one thermal state (the gate), compared by the picture
+rate and the GPU lines in play (`tools/phone_report.py`); the bench's rows do not see them, since
+both halves of a row run on the same swapchain.
+
+| `--env` | What it changes | The picture | The log says |
+| --- | --- | --- | --- |
+| `ICO_VK_PREROTATE=0` | the swapchain in identity: the compositor turns every image (the phone held sideways reports a turned surface) instead of the present's last pass turning the picture into images made in the surface's own turn (the default) | the same | `rhi_vk: surface transform 0x2 (offered 0x...): presenting with identity, the compositor rotates ([dev] prerotate = false, ICO_VK_PREROTATE=0)` and the swapchain line's `pre-transform 0x1` |
+| `ICO_VK_SWAP_FIFO=1` | FIFO at the fewest images from the first swapchain (as the FIFO fallback), whatever vsync and the mailbox preference ask | the same picture; the pacing may differ | the swapchain line's `present mode fifo (vsync on, fifo asked (ICO_VK_SWAP_FIFO=1))` |
+| `ICO_VK_SWAP_USAGE=attach` | the swapchain's images made with the colour attachment usage alone (not the two copy bits), while the picture is turned into them (no copy reads or writes them then); Android turns the usage into the buffers' gralloc usage, which the driver may read to pick their layout | the same; a copy asked of one is refused with a line instead (a state picture or photo from an unturned output) | the surface facts line's `the images' usage 0x10 (the colour attachment alone: ICO_VK_SWAP_USAGE=attach)`; a refusal `rhi_vk: a texture copy refused: the swapchain's images have the colour attachment usage alone ...` |
+| `ICO_VK_FAKE_D24S8=1` | the scene's depth-stencil as D24_UNORM_S8_UINT (4 bytes a pixel) instead of D32_SFLOAT_S8_UINT (a float depth and a stencil plane); the sampled depth (the fog) then reads a copy first (`rd_core.c` `rd__sampled_depth`), work the default does not have | may change: 24-bit depth has less precision than the float depth the game's depth is compared in; priced only | `rhi_vk: depth-stencil: D24S8 in use (ICO_VK_FAKE_D24S8) ...` and the facts line's `(in use D24S8)` |
+
+Every start also logs the surface's facts once (and again when the images' usage changes), read
+only:
+
+`rhi_vk: surface facts (read only): composite alpha offered 0x8 (inherit only (the system's window
+decides whether the picture is opaque)), asked 0x8; the images' usage 0x13 (colour attachment and
+both copies), offered 0x9f; images 5 (the surface's least 2, most 64); current extent 3040x1440,
+transform 0x2 (offered 0x10f); offered: VK_QCOM_render_pass_transform no, VK_KHR_incremental_present
+yes, VK_KHR_shared_presentable_image yes, VK_EXT_swapchain_maintenance1 no; depth-stencil D32S8
+attachment yes sampled yes, D24S8 attachment yes sampled yes (in use D32S8); lazily allocated
+memory yes` (the figures illustrative: the phone's are not known yet).
+
+The compositor's side (whether the game's layer reaches the display as an overlay plane or is
+drawn by the compositor's GPU) is read by `phone_run.py surfaceflinger` and, once in play, by
+new-game-through ([ANDROID_REMOTE.md](ANDROID_REMOTE.md#the-hosts-tool)). Why each switch and what
+the code does today: [RENDER_PERF_3.md](RENDER_PERF_3.md#the-platform-below-the-renderer).

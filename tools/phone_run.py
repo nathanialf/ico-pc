@@ -184,6 +184,16 @@ and in every pulled log: "the run before's GPU driver lines: N ..." or
 "loss ladder: N ..." with N from 1; the game is then quit gently, its files
 pulled into <label>/at-gpu-fault).
 
+run's --env NAME=VALUE (again for each): a renderer or graphics backend
+switch (ICO_VK_, ICO_RD_ or ICO_RHI_) for every start of the run, written to
+<files>/remote/env.txt before each start (the file removed when none is
+given); the game reads it before its renderer, removes it, and logs each
+switch (docs/port/ANDROID_DIAGNOSTICS_BENCH.md, "Platform switches for one
+start").  surfaceflinger --label LABEL: `dumpsys SurfaceFlinger` kept in
+<out>/<label>/surfaceflinger.txt and each layer's composition type printed
+(the game's layers, the ones the compositor drew with the GPU: CLIENT);
+new-game-through takes the same capture once in play.
+
 A command's wait does not count down while the status says a bench run is
 in progress (the run holds the game's pump and the command behind it);
 bench-run's own wait does.
@@ -237,6 +247,19 @@ GONE_TIMEOUT = 30.0
 # first) were starts within a second of the previous process's end
 START_SETTLE_TICKS = 10
 TOKEN = re.compile(r"^[A-Za-z0-9_.,:+-]+$")
+# --env NAME=VALUE: a renderer or graphics backend switch for the starts of
+# this run, written to <files>/remote/env.txt before each start (the game's
+# window_remote_env_early reads it before the renderer and removes it; the
+# same rule as port/platform/remote_cmd.c ico_remote_env_line)
+ENV_LINE = re.compile(r"^(ICO_VK_|ICO_RD_|ICO_RHI_)[A-Z0-9_]+=[A-Za-z0-9_.,:+-]+$")
+ENV_FILE = REMOTE + "/env.txt"
+# the compositor's view of the run (`dumpsys SurfaceFlinger`): its whole text
+# kept in the run's folder and the game's layers' composition read from the
+# hardware composer's layer table (DEVICE: an overlay plane, no GPU work of
+# the compositor's; CLIENT: the compositor draws it with the GPU)
+SF_DUMP = "dumpsys SurfaceFlinger"
+SF_FILE = "surfaceflinger.txt"
+SF_COMP = ("DEVICE", "CLIENT", "SOLID_COLOR", "CURSOR", "SIDEBAND", "DISPLAY_DECORATION")
 # a GPU fault in a log the tool reads: the kernel GPU driver's faults of the
 # run before (port/platform/exit_info.c, "the run before's GPU driver lines:
 # N GPU faults ...", "no GPU fault ..." when none) and the starts in a row
@@ -369,6 +392,9 @@ class Phone:
         self.next_id = 0
         self.last_seq = None
         self.last_seq_at = None
+        # --env's lines, written before every start (launch); none: the file
+        # removed so a start is plain
+        self.env_lines = []
 
     # ------------------------------------------------------------ adb
 
@@ -665,6 +691,7 @@ class Phone:
         old = (self.status() or {}).get("run")
         self.shell("mkdir -p %s && rm -f %s/cmd-*.txt %s/.cmd-*.tmp" % (REMOTE, REMOTE, REMOTE),
                    timeout=20, check=True)
+        self.put_env()
         for words in boot:
             self.send(words)
         before = self.pid().split()
@@ -688,6 +715,17 @@ class Phone:
                  % (st.get("version"), st.get("stage"), st.get("commit"), st.get("run")))
         self.fault_check_phone()
         return st
+
+    def put_env(self):
+        """--env's switches into the start's switch file (ENV_FILE), or the
+        file removed when there are none (a file a crashed start left)"""
+        if not self.env_lines:
+            self.shell("rm -f %s" % ENV_FILE, timeout=20, check=True)
+            return
+        text = "".join(ln + "\n" for ln in self.env_lines)
+        self.shell("printf %%s %s > %s.tmp && mv %s.tmp %s"
+                   % (shlex.quote(text), ENV_FILE, ENV_FILE, ENV_FILE), timeout=20, check=True)
+        self.log("switches for the start (%s): %s" % (ENV_FILE, " ".join(self.env_lines)))
 
     def fault_check_phone(self):
         """the app's log on the phone read for a GPU fault line (the start's
@@ -1064,6 +1102,7 @@ def plan_new_game_through(ph, args, steps):
                      "%.0f s of play in the first room" % args.play_seconds,
                      args.play_seconds + 60)
         steps.append("%.0f s of play recorded" % args.play_seconds)
+    steps.append(sf_capture(ph, dest, "in play"))
     if args.paused_blocks > 0:
         steps.append(paused_hold(ph, args, log))
     steps.append(log.summary())
@@ -1589,7 +1628,8 @@ def cool_gate(ph, args, dest, plan):
     same, marked started warm.  The figures and the gate's words into
     <dest>/run-manifest.txt; the words for the summary"""
     limit = args.cool_headroom
-    m = {"plan": plan, "label": os.path.basename(dest), "cool_headroom": "%.2f" % limit}
+    m = {"plan": plan, "label": os.path.basename(dest), "cool_headroom": "%.2f" % limit,
+         "env": " ".join(ph.env_lines) or "none"}
     first = read_thermal(ph)
     m["thermal_first"] = thermal_words(first)
     warm = False
@@ -1650,6 +1690,62 @@ def cool_end(ph, dest, m):
     write_run_manifest(dest, m)
     return "thermal at the end: %s%s" % (thermal_words(t), "; STARTED WARM"
                                          if m.get("started_warm") == "1" else "")
+
+
+def sf_layers(text):
+    """`dumpsys SurfaceFlinger`'s hardware composer tables read: a list of
+    (layer name, composition type) for every layer of every display's
+    "HWC layers" table (the name on its own line, the row with the type on
+    the next, as Android 12 writes them)"""
+    rows = []
+    name = None
+    inside = False
+    for line in text.splitlines():
+        if "HWC layers" in line:
+            inside = True
+            name = None
+            continue
+        if not inside:
+            continue
+        if line.startswith("---") or "Comp Type" in line or line.strip() == "Layer name":
+            continue
+        if not line.strip():
+            inside = False
+            continue
+        if "|" in line:
+            fields = [f.strip() for f in line.split("|")]
+            comp = next((f for f in fields if f in SF_COMP), None)
+            if comp is not None and name is not None:
+                rows.append((name, comp))
+            name = None
+        else:
+            name = line.strip()
+    return rows
+
+
+def sf_words(rows, app=APP):
+    """the composition in words: the game's layers' types, and every layer
+    the compositor drew with the GPU (CLIENT)"""
+    if not rows:
+        return "no hardware composer layer table read (the dump's form not known)"
+    game = ["%s %s" % (n, c) for n, c in rows if app in n]
+    client = [n for n, c in rows if c == "CLIENT"]
+    return ("the game's layers: %s; layers drawn by the compositor's GPU (CLIENT): %s; %d "
+            "layers in all" % ("; ".join(game) if game else "none found",
+                               ", ".join(client) if client else "none", len(rows)))
+
+
+def sf_capture(ph, dest, when):
+    """the compositor's dump (SF_DUMP) into dest/SF_FILE (a later capture
+    appended under its own heading) and the composition in words"""
+    rc, out, err = ph.shell(SF_DUMP, timeout=60)
+    if rc != 0 or not out:
+        return "SurfaceFlinger: no dump (%s)" % (err or "rc %s" % rc).strip()[:120]
+    os.makedirs(dest, exist_ok=True)
+    with open(os.path.join(dest, SF_FILE), "a", encoding="utf-8") as f:
+        f.write("==== %s (%s UTC) ====\n" % (when, stamp()))
+        f.write(out if out.endswith("\n") else out + "\n")
+    return "SurfaceFlinger %s: %s (%s)" % (when, sf_words(sf_layers(out)), SF_FILE)
 
 
 def frames_start(ph, args):
@@ -2983,6 +3079,10 @@ def main(argv, adb=None):
     r.add_argument("--frame", default="")
     r.add_argument("--restart", action="store_true")
     r.add_argument("--skip-opening", action="store_true")
+    r.add_argument("--env", action="append", default=[], metavar="NAME=VALUE",
+                   help="a renderer or backend switch (ICO_VK_, ICO_RD_ or ICO_RHI_) for every "
+                        "start of the run (again for each switch; docs/port/"
+                        "ANDROID_DIAGNOSTICS_BENCH.md lists the platform ones)")
     r.add_argument("--allow-checkpoint", action="store_true")
     r.add_argument("--start-timeout", type=float, default=600.0)
     r.add_argument("--helper-timeout", type=float, default=300.0)
@@ -3045,6 +3145,8 @@ def main(argv, adb=None):
                    help="release-check: the new game's scenes played with nothing pressed")
     p = sub.add_parser("pull")
     p.add_argument("--label", required=True)
+    sf = sub.add_parser("surfaceflinger")
+    sf.add_argument("--label", required=True)
     s2 = sub.add_parser("set")
     s2.add_argument("pairs", nargs="+", metavar="KEY=VALUE")
     s2.add_argument("--label", default="settings")
@@ -3055,7 +3157,13 @@ def main(argv, adb=None):
     if not args.what:
         ap.print_usage(sys.stderr)
         return 2
-    if args.what in ("run", "set", "restore") and not TOKEN.match(args.label):
+    bad_env = [e for e in getattr(args, "env", []) if not ENV_LINE.match(e) or len(e) > 95]
+    if bad_env:
+        print("phone_run: --env takes NAME=VALUE, NAME ICO_VK_, ICO_RD_ or ICO_RHI_ and capitals, "
+              "digits or _, VALUE one word of letters, digits and _.,:+- (not %s)"
+              % ", ".join(bad_env), file=sys.stderr)
+        return 2
+    if args.what in ("run", "set", "restore", "surfaceflinger") and not TOKEN.match(args.label):
         print("phone_run: --label holds letters, digits and _.,+- alone", file=sys.stderr)
         return 2
     if args.what == "cmd" and args.words[0] not in REMOTE_VERBS:
@@ -3079,6 +3187,7 @@ def main(argv, adb=None):
                    stop_battery=getattr(args, "stop_battery", 15),
                    falling_under=getattr(args, "falling_under", 25),
                    fault_stop=not args.no_gpu_fault_stop)
+        ph.env_lines = list(getattr(args, "env", []))
         ph.connect()
         if args.what == "status":
             st = ph.status()
@@ -3105,6 +3214,9 @@ def main(argv, adb=None):
         if args.what in ("set", "restore"):
             words = do_set(ph, args) if args.what == "set" else do_restore(ph, args)
             print("phone_run: %s: %s" % (args.what, words))
+            return 0
+        if args.what == "surfaceflinger":
+            print("phone_run: %s" % sf_capture(ph, os.path.join(args.out, label), "now"))
             return 0
         if args.what == "pull":
             m, got = ph.pull(os.path.join(args.out, label))

@@ -2370,3 +2370,99 @@ limits lowers its ceiling. If the calibration shows the clock following the load
 knock-out rows understate their saving at a fixed clock, and a cut's worth on this device is read
 from the picture rate in play (when the load stays above the governor's lowest step), not from the
 GPU span alone.
+
+## The platform below the renderer
+
+The Vulkan swapchain, the surface and the formats below the renderer were read for what a tiled
+phone GPU and Android's compositor charge, against the Pixel 4 XL's log at Enhanced (3040x1440,
+landscape on a portrait panel, the VkRenderPass path). Each item: what the code does, what was
+built, how the phone selects it ([ANDROID_DIAGNOSTICS_BENCH.md](ANDROID_DIAGNOSTICS_BENCH.md#platform-switches-for-one-start)),
+whether the picture changes.
+
+**Pre-rotation: already done, now priced.** Android's guidance: a swapchain whose `preTransform`
+is not the surface's `currentTransform` makes the compositor rotate every image, and on a Pixel 4
+XL SurfaceFlinger then "regularly preempts the application's work, causing 1-3ms hits to
+frametimes" and runs the GPU at a boosted clock; the fix is `preTransform = currentTransform`,
+the identity extent, and the rotation applied in clip space
+(https://developer.android.com/games/optimize/vulkan-prerotation). The port does this:
+`port/rhi/vk/vk_swapchain.c` `vkr_swapchain_create` takes the current transform as the
+preTransform with the extent's sides swapped (`vkr_prerotate_turns`, `vk_present_mode.c`), and the
+phone's log shows `swapchain 3040x1440 pre-rotated 90 (the surface's transform 0x2 ...): images
+1440x3040`. The turn costs no pass of its own on the phone: the present's own pass draws the
+picture, the scaled box blit and the overlay turned straight into the image (`rd: present: turn
+all: the 3040x1440 picture drawn turned into the image in one pass, with the overlay (no turn
+pass ...)`, `port/render/rd_turn_all.h`). Touch needs no change: SDL gives touches in the window's
+own coordinates, which the swapchain's turn does not touch. What was missing was a price: the
+existing `ICO_VK_PREROTATE=0` (identity: the compositor rotates) is now selectable on the phone
+for one start (`phone_run.py run ... --env ICO_VK_PREROTATE=0`). The picture is the same.
+
+**Composition.** Android 12's loader offers `VK_COMPOSITE_ALPHA_INHERIT_BIT_KHR` alone and never
+reads the swapchain's `compositeAlpha`: "window composition is a WindowManager property"
+(`vulkan/libvulkan/swapchain.cpp`,
+https://android.googlesource.com/platform/frameworks/native/+/refs/heads/android12-release/vulkan/libvulkan/swapchain.cpp),
+which is why the phone's line says `composite alpha 0x8`. The window's layer decides opacity:
+SDL's `SDLSurface` is a `SurfaceView` that never calls `setFormat` (the SDL Java sources the
+build copies), so it keeps `SurfaceView`'s default `PixelFormat.RGB_565`, and `updateOpaqueFlag`
+sets `SurfaceControl.OPAQUE` for a format without alpha (`core/java/android/view/SurfaceView.java`,
+https://android.googlesource.com/platform/frameworks/base/+/refs/heads/android12-release/core/java/android/view/SurfaceView.java);
+the Vulkan loader then sets the buffers to RGBA_8888 for the swapchain's format, which does not
+change the layer's flag. So the game's layer is already opaque and full screen at the panel's
+size (no scaling: the swapchain is the window's size). Whether the hardware composer takes it as
+an overlay plane (`DEVICE`) or the compositor draws it with the GPU (`CLIENT`), and whether any
+other layer (the rounded corners' overlays, the system bars) forces GPU composition, is the
+compositor's answer: `phone_run.py surfaceflinger` and new-game-through now keep `dumpsys
+SurfaceFlinger` in the run's folder and print each layer's composition type. The window is left as it
+is: no evidence yet that composition costs anything.
+
+**Swapchain images, present mode, format.** Android's loader makes `max(the system's minimum
+undequeued buffers + 2, minImageCount)` buffers and changes nothing else for MAILBOX against FIFO
+but the swap interval (0 against 1) (`swapchain.cpp` above): the phone's `images asked 3 got 5`
+is the loader's, and asking fewer cannot lower it. The present mode is mailbox with vsync on
+(`vk_present_mode.c` `vkr_choose_present_mode`, the pacing's preference); `ICO_VK_SWAP_FIFO=1`
+(new) prices FIFO for one start. The images' usage is the colour attachment and both copy bits
+(`vk_swapchain.c`, the create info); Android turns the usage into the buffers' gralloc usage
+through the driver (`vkGetSwapchainGrallocUsage2ANDROID`), which may decide their layout or
+compression, so `ICO_VK_SWAP_USAGE=attach` (new, `vkr_swap_usage`) makes them with the colour
+attachment alone while the picture is turned into them (the present's pass is then their only
+writer); a copy asked of one is refused with a line (`vk_cmd.c` `vkr_swap_copy_refused`). Whether
+Qualcomm's driver chooses differently for the copy bits is not documented; the run says. The
+format is R8G8B8A8_UNORM in sRGB non-linear (37/0, the first offered), 4 bytes a pixel: no sRGB
+or 10-bit format is taken. RGB565 (offered as 4/0) would halve the image's bytes but band the
+picture and needs a renderer format the RHI does not have: not built.
+
+**Render target formats.** SCENE and DISPLAY are RGBA8 (format 37); the scene's depth-stencil is
+D32_SFLOAT_S8_UINT (130), sampled by the fog (`vk_device.c` `vkr_choose_depth_stencil`, `rd: image
+SCENE ... format 130, usage 0x25`). D24_UNORM_S8_UINT is 4 bytes a pixel against D32S8's float
+depth and stencil plane, but the game's depth compares are made in the float depth the port keeps
+exact, and on D24S8 the fog samples a copy of the depth (`rd_core.c` `rd__sampled_depth`), work
+the default does not do: not an exact cut, so a priced row only, through the existing
+`ICO_VK_FAKE_D24S8=1` now selectable on the phone. The new surface facts line says whether the
+640 has D24S8 as an attachment and sampled. The RGBA16F targets in the renderer belong to effects
+off at the measured settings (motion blur Smooth, the upscalers' capture) and to start-up
+self-tests; none is on the phone's measured path.
+
+**What a tiler punishes, in the backend (read, nothing found to fix).**
+
+| Pattern | The backend |
+| --- | --- |
+| `vkCmdClearAttachments` inside passes | none in `port/rhi/vk/`: clears are load operations |
+| `vkQueueWaitIdle`, `vkDeviceWaitIdle` in a picture | no `vkQueueWaitIdle`; `vkDeviceWaitIdle` only at a swapchain rebuild (`vk_swapchain.c` `rhi_resize_swapchain` and its neighbour), `rhi_wait_idle` (tests, the loss bisect: `vk_cmd.c`), a full deferred-destroy list (`vk_resource.c`, logged) and shut-down (`vk_device.c`) |
+| fence waits | the frame slot's wait (`vk_sync.c`), one per picture of `RHI_FRAMES_IN_FLIGHT` 2, the tiler's single submission wait (logged) |
+| transient attachments in lazily allocated memory | supported (`vk_resource.c` `rhi_create_texture`, `RHI_TEX_TRANSIENT`: the attachment usages alone with `TRANSIENT_ATTACHMENT`, lazily allocated memory where offered); used by the lamps' multisampled targets; the scene's depth is sampled by the fog, so it cannot be transient |
+| stores of attachments nothing reads | store `DONT_CARE` / `NONE` through the renderer's store plan and `VK_QCOM_render_pass_store_ops` where offered (`vk_device.c`); the read-only pass's stencil discarded (the read-only stencil cut) |
+| descriptor and pipeline churn | the bind cache and the consecutive sets bound in one call are on (the phone's `bind cache: on`, `descriptor sets bound together: on`) |
+
+**The driver's own transform.** `VK_QCOM_render_pass_transform` lets a render pass be drawn in
+the unrotated coordinates into a pre-rotated swapchain image, the driver turning the
+rasterization (renderArea, viewports and scissors in the unrotated system; renderArea at offset 0
+and, transformed, the framebuffer's size: https://docs.vulkan.org/refpages/latest/refpages/source/VK_QCOM_render_pass_transform.html,
+https://docs.vulkan.org/refpages/latest/refpages/source/VkRenderPassBeginInfo.html). With turn
+all already drawing the present turned in one pass, it would save no pass; it would only replace
+the port's turned vertices. Not built; the facts line says whether the phone's driver offers it.
+
+**What the phone must show.** The facts line and a `surfaceflinger.txt` from one plain run (the
+game's layer `DEVICE`, no `CLIENT` layer expected); then new-game-through pairs on one build,
+each switch against a plain run at one thermal state: the in-play picture rate and GPU lines for
+`ICO_VK_PREROTATE=0` (expected slower if the compositor's turn costs what Google measured),
+`ICO_VK_SWAP_USAGE=attach`, `ICO_VK_SWAP_FIFO=1` and `ICO_VK_FAKE_D24S8=1` (the last may change
+the picture: compare its pictures before reading its time). No figure here is a measurement.
