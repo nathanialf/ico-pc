@@ -51,6 +51,9 @@
  *               camera's word
  *   feed pair   FEED128 and FEED_HELD the same bytes in a readback: one; a
  *               byte apart or one of them missing: not (the sabotage twins)
+ *   diff        the self-test's difference (rd_hold_diff.c): per channel,
+ *               the largest, the box, the 4:3 centre and the sides, the
+ *               first pixels, the words, the three PNGs written and named
  */
 #include <stdio.h>
 #include <string.h>
@@ -951,6 +954,65 @@ static void testFeedPair(void)
     CHECK(!rd__hold_pair_equal(rows, parts, 1), "one of the two not read: not one");
 }
 
+/* the self-test's difference (rd_hold_diff.c): an alpha-only difference
+ * counted in A alone, the box, the 4:3 centre against the sides, the first
+ * pixels with both values, the line's words; the same pictures: nothing */
+static void testDiff(void)
+{
+    enum { W = 32, H = 12 }; /* the 4:3 centre: x 8 to 23 */
+
+    static uint8_t a[W * H * 4], b[W * H * 4];
+    for (size_t i = 0; i < sizeof(a); i++) {
+        a[i] = b[i] = (uint8_t)(i * 7u);
+    }
+    RdHoldDiff d;
+    rd__hold_diff(a, b, W, H, &d);
+    CHECK(d.bytes == 0 && d.pixels == 0 && d.firstN == 0, "the same: nothing apart");
+    b[(3 * W + 2) * 4 + 3] ^= 0x10u; /* alpha at 2,3: beside the centre */
+    b[(5 * W + 12) * 4 + 0] += 1u;   /* R at 12,5: in the centre */
+    b[(9 * W + 20) * 4 + 1] -= 9u;   /* G at 20,9 */
+    rd__hold_diff(a, b, W, H, &d);
+    CHECK(d.bytes == 3 && d.pixels == 3, "three bytes, three pixels (%llu, %llu)",
+          (unsigned long long)d.bytes, (unsigned long long)d.pixels);
+    CHECK(d.chan[0] == 1 && d.chan[1] == 1 && d.chan[2] == 0 && d.chan[3] == 1, "per channel");
+    CHECK(d.maxd[0] == 1 && d.maxd[1] == 9 && d.maxd[3] == 16, "the largest (%u %u %u)", d.maxd[0],
+          d.maxd[1], d.maxd[3]);
+    CHECK(d.x0 == 2 && d.y0 == 3 && d.x1 == 20 && d.y1 == 9, "the box %u,%u-%u,%u", d.x0, d.y0,
+          d.x1, d.y1);
+    CHECK(d.centre == 2 && d.sides == 1, "centre %llu sides %llu", (unsigned long long)d.centre,
+          (unsigned long long)d.sides);
+    CHECK(d.firstN == 3 && d.first[0].x == 2 && d.first[0].y == 3 && d.first[1].x == 12,
+          "the first in order");
+    char t[600];
+    rd__hold_diff_text(&d, t, sizeof(t));
+    printf("diff: %s\n", t);
+    CHECK(strstr(t, "bytes apart R 1, G 1, B 0, A 1") && strstr(t, "the box 2,3 to 20,9") &&
+              strstr(t, "2 of them in the 4:3 centre, 1 beside it") && strstr(t, " 2,3 held "),
+          "the words");
+    /* the files: no folder, none written */
+    char files[100];
+    CHECK(!rd__hold_diff_write("", "scene", a, b, W, H, files, sizeof(files)) && !files[0],
+          "no folder: no file");
+    /* written into the test's folder (the build's), read back, removed */
+    CHECK(rd__hold_diff_write(".", "test", a, b, W, H, files, sizeof(files)) &&
+              strcmp(files, "hold-selftest-test-held.png, hold-selftest-test-full.png, "
+                            "hold-selftest-test-diff.png") == 0,
+          "three files named (%s)", files);
+    static const char *const kFile[3] = {"./hold-selftest-test-held.png",
+                                         "./hold-selftest-test-full.png",
+                                         "./hold-selftest-test-diff.png"};
+    for (int k = 0; k < 3; k++) {
+        FILE *fp = fopen(kFile[k], "rb");
+        unsigned char sig[8] = {0};
+        CHECK(fp && fread(sig, 1, 8, fp) == 8 && sig[1] == 'P' && sig[2] == 'N', "%s a PNG",
+              kFile[k]);
+        if (fp) {
+            fclose(fp);
+        }
+        remove(kFile[k]);
+    }
+}
+
 int main(void)
 {
     if (!rd__init_record_only(512, 512)) {
@@ -970,6 +1032,7 @@ int main(void)
     testTemps();
     testCmdDiff();
     testFeedPair();
+    testDiff();
     rd_shutdown();
     if (failures) {
         printf("rd_hold_test: %d failures\n", failures);

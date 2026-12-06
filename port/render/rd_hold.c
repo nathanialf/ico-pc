@@ -65,6 +65,7 @@
 #include "rd_thread.h"
 #include "rd_upscale.h"
 #include "rd_upscale_capture.h"
+#include "rd_vu_skin_check.h" /* the log's folder (rd__vu_skin_capture_dir) */
 
 enum { MODE_NONE = 0, MODE_TAKE, MODE_HELD };
 
@@ -917,15 +918,29 @@ void rd__hold_selftest_mid(void)
 void rd__hold_selftest_end(bool ok)
 {
     ok = ok && s_selfReadOk && readBoth(1);
+    const double ms = rd__now_ms() - s_h.selfT0; /* the files below left out */
     uint64_t diff[2] = {0, 0};
+    /* the difference's words and pictures, on a failure only (an equal
+       picture costs its memcmp) */
+    char why[2][720];
+    why[0][0] = why[1][0] = 0;
     for (int i = 0; i < 2 && ok; i++) {
         const size_t need = (size_t)s_h.selfW[i] * s_h.selfH[i] * 4u;
         const uint8_t *a = s_h.selfPx[i], *b = s_h.selfPx[i] + need;
-        for (size_t p = 0; p < need; p++) {
-            diff[i] += a[p] != b[p];
+        if (memcmp(a, b, need) == 0) {
+            continue;
+        }
+        RdHoldDiff d;
+        rd__hold_diff(a, b, s_h.selfW[i], s_h.selfH[i], &d);
+        diff[i] = d.bytes;
+        size_t n = rd__hold_diff_text(&d, why[i], sizeof(why[0]) - 200u);
+        char files[200];
+        static const char *const kName[2] = {"scene", "display"};
+        if (rd__hold_diff_write(rd__vu_skin_capture_dir(), kName[i], a, b, s_h.selfW[i],
+                                s_h.selfH[i], files, sizeof(files))) {
+            snprintf(why[i] + n, sizeof(why[0]) - n, "; beside the log, 4x smaller: %s", files);
         }
     }
-    const double ms = rd__now_ms() - s_h.selfT0;
     const bool same = ok && diff[0] == 0 && diff[1] == 0;
     s_h.self = same ? SELF_PASSED : SELF_FAILED;
     rd__log("still scene: self-test: the first held picture against the same picture in full: "
@@ -936,6 +951,11 @@ void rd__hold_selftest_end(bool ok)
                    : "different",
             s_h.selfW[0], s_h.selfH[0], (unsigned long long)diff[0], s_h.selfW[1], s_h.selfH[1],
             (unsigned long long)diff[1], same ? "on" : "off", ms);
+    for (int i = 0; i < 2; i++) {
+        if (why[i][0]) {
+            rd__log("still scene: self-test: %s: %s", i ? "DISPLAY" : "SCENE", why[i]);
+        }
+    }
     if (!same) {
         ico_attempt_state(ICO_ATT_SCENE_HOLD, ICO_ATT_REFUSED,
                           ok ? "the first held picture differed from the same picture in full"

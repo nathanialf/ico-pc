@@ -280,6 +280,37 @@ bool rd__hold_active(void);
 bool rd__hold_selftest_due(const RdFrame *f, int keep, bool present);
 void rd__hold_selftest_mid(void);
 void rd__hold_selftest_end(bool ok);
+/* The self-test's two pictures hold the renderer's state for both
+ * (rd_thread.h rd__reads_hold): the held replay's reads do not end the
+ * hand-over, so the game thread's next calls (its next tick: a frame slot
+ * reset, its temporaries freed, meshes and textures written) wait until the
+ * full picture's reads end too; both pictures are made from the state the
+ * game thread posted. */
+
+/* the self-test's difference (rd_hold_diff.c), on a failure only */
+#define RD_HOLD_DIFF_FIRST 4
+
+typedef struct RdHoldDiff {
+    uint64_t bytes, pixels;  /* bytes and pixels apart */
+    uint64_t chan[4];        /* bytes apart per channel (R, G, B, A as read back) */
+    uint8_t maxd[4];         /* the largest difference per channel */
+    uint32_t x0, y0, x1, y1; /* the box around them (inclusive; 0 when none) */
+    uint64_t centre, sides;  /* pixels apart in the 4:3 centre and beside it */
+    uint32_t firstN;
+
+    struct {
+        uint32_t x, y;
+        uint8_t a[4], b[4]; /* the held picture's and the full one's */
+    } first[RD_HOLD_DIFF_FIRST];
+} RdHoldDiff;
+
+void rd__hold_diff(const uint8_t *a, const uint8_t *b, uint32_t w, uint32_t h, RdHoldDiff *d);
+size_t rd__hold_diff_text(const RdHoldDiff *d, char *out, size_t cap);
+/* dir/hold-selftest-NAME-{held,full,diff}.png (4x smaller); their names
+ * into files */
+bool rd__hold_diff_write(const char *dir, const char *name, const uint8_t *a, const uint8_t *b,
+                         uint32_t w, uint32_t h, char *files, size_t cap);
+
 /* rd_perf.c rd__perf_collect_gpu: the feedback's readback of slot */
 void rd__hold_collect(uint32_t slot);
 /* what the walk leaves owed at list 11, read at the copy: rd_replay.c

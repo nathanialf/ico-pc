@@ -1,7 +1,7 @@
 # rd_hold.cmake: the paused scene's hold (rd_hold.h, rd_hold_key.c, rd_hold.c;
 # docs/port/RENDER.md "The paused scene's hold"; issue 123), included from
 # port/render/CMakeLists.txt after ico_render and rd_replay_tool.
-target_sources(ico_render PRIVATE rd_hold_key.c rd_hold_moved.c rd_hold.c)
+target_sources(ico_render PRIVATE rd_hold_key.c rd_hold_moved.c rd_hold.c rd_hold_diff.c)
 
 # rd_hold_test: the CPU half on frames recorded without a device: the change
 # counters (a texture and a mesh made, written with the same bytes, with others,
