@@ -2370,3 +2370,59 @@ limits lowers its ceiling. If the calibration shows the clock following the load
 knock-out rows understate their saving at a fixed clock, and a cut's worth on this device is read
 from the picture rate in play (when the load stays above the governor's lowest step), not from the
 GPU span alone.
+
+## Experiments priced by rows
+
+**Why.** The Pixel 4 XL misses 22.2 ms a picture on the lamps, the boat, stage 40, hall 43 and
+the letterboxed first room. Every reversible idea on the decision table that had no phone price
+is built here as an rc bench row (`port/render/rd_try_rows.c`, `rd_try_rows.h`; ROWS=tryrev, the
+adreno family alone, so a run without ROWS keeps its length), so the phone prices it; what ships
+is decided from the prices. Most rows change the picture: none is on in play, and each row's
+difference against today's picture was measured on lavapipe at the phone's setting
+(`rd_replay_tool` with the fake Adreno words, `ICO_VK_FAKE_NO_DST=1`, `ICO_RD_AURA_PASTE=band`,
+`ICO_VK_LEGACY_PASSES=1`, `--enhanced --present 3040x1440 --full-height --full-pixel
+--game-selftests --filter anisotropic`; the row by the tests' word `ICO_RD_TRY_ROW=k`), by
+`tools/png_level_diff.py` (the largest level difference over R, G and B, and the pixels more
+than 2 levels apart, of 4,377,600).
+
+| row (selection name, ROWS=tryrev) | what it changes | lavapipe frame | largest level / pixels over 2 (of 4,377,600) / differ at all | replaced on that frame (bench) |
+|---|---|---|---|---|
+| `tryrev: the aura's work buffer at the game's size (priced: the picture changes)` | AURA_WORK drawn at the GS frame's size (816x448) instead of 3042x1440, with a depth of its own taken down from SCENE's by `depth_down_ps` once a replay (a pass more, the lamps' `lowresFill`); the WORK0 sprite reads it as at 1x | stage 40 worst-40-11867 | 10 / 5,822 (0.133 %) / 37,391 | 15 draws moved; 21 passes against 19 |
+| `tryrev: list 11's fade folded into the reduction (priced: the picture changes)` | the fades fold's rounding refusal ("two steps between levels on one row after the hardware filter") not made: the run's steps applied after the reduction's sample, list 11's pass gone (DIVERGENCES VD-27 wider) | letterboxed first room with the fade on (a phone capture, frame 12359) | 2 / 0 / 2,073,277 | 5 sprites folded; 22 passes against 23 |
+| `tryrev: the scene at 0.85 of its size, upscaled (priced: the picture changes)` | every named target made again at 0.85 of the scale each way (2584x1224), the present drawing it over the same 3040x1440 window | lamps worst-1-1151 | 214 / 186,748 (4.27 %) / 1,604,844 | a replay at the size (1) |
+| `tryrev: the scene at 0.75 of its size, upscaled (priced: the picture changes)` | as above at 0.75 (2280x1080). Below 3x the shadow levels take the scene's scale (9 passes a shadow, `rd_shadowres.c`), so this row also prices that chain | lamps worst-1-1151 | 212 / 288,511 (6.59 %) / 1,751,791 | a replay at the size (1) |
+| `tryrev: the glow's WORK2 at the game's size (priced: the picture changes)` | the lamps' LOWRES in force (`rd_lamps.h`): WORK2 at the GS frame's size with its own depth, the glow chain one level smaller | lamps worst-1-1151 | 63 / 63,242 (1.45 %) / 78,084 | a replay with WORK2 at the size (1); 21 passes against 20 |
+
+**Rows already on the bench (not built again).** The crack fill off ("the crack fill off
+(priced: the picture changes)") and its taps off ("the crack fill's taps off (its pass and copy
+alone; ...)"), the fog alone not drawn, the shadow window off (the whole shadow chain), the three
+shadow composites not drawn, the glow not drawn, the aura not drawn, and lists 4-6's sheets at
+full size against the reduced form: these re-anchor the ladder as they are.
+
+**Not built in this batch, and why.**
+- The aura's chain with one pass fewer: no two neighbouring passes of the chain share a target
+  (AURA_WORK, WORK0, FEED128, SCENE, FEED128, ROWBOX, FEED128), and each reads the one before, so
+  joining two needs a new fragment entry doing both steps and a fragment slot retired for it. The
+  bound is "the aura not drawn".
+- The crack fill in the reduction's or the present's shader: it needs a new entry (a slot) and
+  SCENE's depth kept until the reduction; the existing rows split today's fill already ("the crack
+  fill off" against "the crack fill's taps off": the pass and the copy against the taps).
+- The crack fill only over the cells where seams lie: it keeps the fill's pass and its copy and
+  removes taps, so "the crack fill's taps off" is its bound as it stands.
+- The fog at half size and the shadow composites from a half-size buffer, each with a
+  depth-aware upsample: each needs a half-size target, an upsample entry (a slot) and a full-size
+  upsample pass. The fog draws inside SCENE's open pass today and the composites are draws in
+  SCENE's pass, so both forms add a full-target pass (1 to 5 ms each on the Pixel) to remove
+  fragments (priced as noise there).
+- The cut-out cards split by cell: the draw split belongs in the VU replay, which is at its file
+  cap; the earlier count found 0.078 M of 28.8 M fragments in empty cells and the opaque-cell
+  share is not counted.
+- The shadow composites as one draw: removed before as no gain, and its form has not changed.
+- FSR 1 on the scale rows: FSR 1 is in force only where the picture has fewer texels than the
+  window at 1x or after Downsampling; the scale rows use the present's own upscale.
+
+**Reading the scale rows.** The two scale rows say how the picture's time follows its pixel
+count on the device: 0.85 keeps 72 % of the texels, 0.75 keeps 56 %. A picture whose time falls
+in step with the texels is bound by fill; one that hardly moves is bound elsewhere (vertices,
+passes, the clock). On lavapipe a scale row's first replays after the targets are made again run
+the start-up checks again; they fall in the warm-up on the bench.
