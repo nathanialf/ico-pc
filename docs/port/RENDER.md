@@ -2497,6 +2497,12 @@ noted:
 - the reduction drawn straight into the window's image where only the present reads DISPLAY
   (`rd_reduce_window.c`).
 
+On Arm (Mali) GPUs under Vulkan the device table's row `mali-held` holds four of these back: the
+fog drawn early with its depth read in place, the clears done when due, the read-only pass's
+stencil left unloaded (`rd_ro_stencil.c`) and the reduction into the window. No Mali has run them,
+and that family's device losses came where the GPU's work changes at the first 3D scene and in
+the present; see [DEVICE_TABLE.md](DEVICE_TABLE.md).
+
 ## Dumps and the replay tool
 
 A [.rddump](ARCHITECTURE.md#terms) is the in-memory frame, little-endian, versioned by
