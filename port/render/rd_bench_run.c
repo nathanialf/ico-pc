@@ -1137,6 +1137,20 @@ static void picEmit(const RdBenchRunCb *cb, RdBenchRunOut *out)
 /* the host's rows (../platform/bench_rows.h): the baseline and the rows sel
    takes, in their order (the floor's only where sel names them:
    ico_bench_rows_offer); the count */
+/* the rows the variants are listed under (rd_bench_variants_rows): words alone, no family */
+static const IcoBenchRows *s_namedSel;
+
+static int rowsNamed(const char *name)
+{
+    return ico_bench_rows_match(s_namedSel, name, 0u);
+}
+
+static void listUnder(const IcoBenchRows *sel)
+{
+    s_namedSel = sel;
+    rd_bench_variants_rows(sel && sel->any && sel->fam == 0u ? rowsNamed : NULL);
+}
+
 static int chooseRows(const IcoBenchRows *sel, RdBenchVariant *v, int n)
 {
     int k = 0;
@@ -1190,7 +1204,9 @@ int rd_bench_run_frame(RdBenchFrame *b, int frame, int frames, int kind, const R
     /* TRYREV's rows first where ROWS names them (rd_try_rows.h) */
     rd__tr_first(cfg->rows && trNamed(cfg->rows));
     rd__ppr_first(cfg->rows && ppNamed(cfg->rows)); /* PREPASS's likewise */
+    listUnder(cfg->rows);                           /* the cap counts the host's rows alone */
     s_run.nVariants = rd_bench_variants_of(b, cfg->set, s_var, ICO_BENCH_VARIANTS);
+    listUnder(NULL);
     const int offered = s_run.nVariants;
     s_run.nVariants = chooseRows(cfg->rows, s_var, s_run.nVariants);
     s_run.pairs = cfg->pairs > 0 ? cfg->pairs : 0;
@@ -1624,8 +1640,10 @@ int rd_bench_run_kept(const RdBenchKept *kept, int n, const char *tmpPath, const
             if (rd_bench_frame_load(&b, kept[j].bytes, kept[j].len, tmpPath)) {
                 rd__tr_first(c.rows && trNamed(c.rows));
                 rd__ppr_first(c.rows && ppNamed(c.rows));
+                listUnder(c.rows); /* the cap counts the host's rows alone */
                 out->waitVariants +=
                     chooseRows(c.rows, v, rd_bench_variants_of(&b, c.set, v, ICO_BENCH_VARIANTS));
+                listUnder(NULL);
                 rd_bench_frame_free(&b);
             }
         }

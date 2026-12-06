@@ -372,6 +372,22 @@ size (the lamps' LOWRES in force, WORK2 made again). Each adds what it changed t
 replaced count (the draws moved onto AURA_WORK, the sprites folded, a replay drawn at the row's
 size) and logs once `rd: try rows: <what> (... reported once)`. Each row's measured picture
 difference is in [RENDER_PERF_3.md](RENDER_PERF_3.md#experiments-priced-by-rows).
+
+**The vertex price rows** (`port/render/rd_vtx_price.c`, `rd_vtx_price.h`): nine rows of the scene
+family, `ROWS=vertex_price` (every name ends "(vertex price)"), offered where the frame has list
+0's actions. They change SCENE's first render pass of the replay (list 0's: lists 0 to 2 and the
+shadow volumes) or its second (list 3's: the composites, the fog, lists 4 to 6), at the GPU draw
+itself (`rd_occlusion.c`'s two draw wrappers; a merged run is one GPU draw); a mesh draw is one
+whose bound vertex shader draws a VU mesh, grid or skinned command. List 0's pass: its opaque
+mesh draws (blending off, no stencil, no destination read) drawn twice, the same draw again
+(exact); every mesh draw drawn twice, the repeat with colour and depth writes off; every other
+mesh draw left out; each mesh draw's first half of its triangles alone; each mesh draw of 6 or
+more triangles split in two draws in order (exact); nothing drawn (its clear and store alone).
+List 3's pass: nothing drawn (its load and store alone); its mesh draws drawn twice, blended
+ones too (priced); its mesh draws drawn twice with the repeat writing nothing. Each adds the GPU draws it
+changed to the record's replaced count and logs once a frame `rd: vtx price: <row>: SCENE's pass
+P of the replay (the rc bench's row; replay R; reported once a frame)`. How to read them:
+[RENDER_PERF_3.md](RENDER_PERF_3.md#the-vertex-and-binning-side-of-the-big-passes-priced).
 ## Rows that keep the baseline's plans
 
 A knock-out row made its commands NOPs in the bench's copy of the frame, so every scan before the
@@ -748,9 +764,14 @@ fog sheets) the run not drawn, the run drawn with a 1 x 1 texture, and with its 
 priced. The probe rows of one full-target draw of N taps are retired: the real fold
 (`port/render/rd_sheet_fold_draw.c`) took their module's slot and is priced by its own pair in the
 scene family, `sheet fold: the run of stacked sheets as one draw: on` and `...: off (drawn)` and
-two variants of the on row, `..., each layer's tap at its level behind its tests (priced)` and
-`..., its layer table read per triangle (the earlier form, priced)` (ROWS `as_one_draw` selects
-the four), each counting the run's members it folded or drew. Lines: `rd: sheet price: <row>:
+seven variants of the on row (the split form), each isolating one construct of the fold's
+shader: `..., the lean form's loop over the layers (priced)`, `..., by region with every slot
+evaluated (priced)`, `..., 19 layers straight, every test a weight (priced)`, `..., 19 layers
+unrolled with the loop's branches (priced)`, `..., 19 layers straight, each outline its box
+(priced, wrong where a sheet is not its box)`, `..., 19 layers straight, each outline its box, the
+tile mask a weight (priced)` and `..., 19 layers straight, each outline its box, the taps at their
+level (priced)` (ROWS `as_one_draw` selects the nine), each counting the run's members it folded
+or drew. Lines: `rd: sheet price: <row>:
 <what> (the rc bench's row; replay R; reported once a frame)`. What they decide:
 [RENDER_PERF_3.md](RENDER_PERF_3.md#the-boats-stacked-sheets-priced).
 
@@ -918,7 +939,7 @@ longer, and work taken out may leave the span as it was if the clock drops with 
 **The pass.** While the bench runs a kept frame, every replay (warm-ups, timed halves, the
 picture check's) ends its walk with one render pass of its own (`port/render/rd_gpuclock.c`,
 called from `rd_replay.c` after the walk's last pass and the rows' passes there, before the
-present's pass and the submit): a 2048 x 2048 RGBA8 scratch target cleared at its load and now stored (rc48 read 0.06 ms for the unstored 1024 x 1024 form, too small to judge),
+present's pass and the submit): a 2048 x 2048 RGBA8 scratch target cleared at its load and now stored (an earlier phone run read 0.06 ms for the unstored 1024 x 1024 form, too small to judge),
 16 full-target draws of the adreno rows'
 `adreno_bilinear_ps` behind `fx_rect_vs` (one bilinear tap of the renderer's 1 x 1 dummy texture
 a pixel, the constant blend whose output is the target's own colour: every layer shaded and

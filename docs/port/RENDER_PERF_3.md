@@ -1906,30 +1906,34 @@ the device's filter setting generates, read trilinear or anisotropic); drawn lay
 folded, and layer by layer again; passed where the two unfolded draws agree byte for byte, the
 fold was drawn, and every colour byte lies within 2 levels; otherwise the unit stays off for the
 run with the reason in its line. The passed line names the form it ran in: `on (self-test passed:
-10 sheets folded into one draw of the lean form in the fog's read-only depth pass, the run's
-texture of 4 levels through the anisotropic sampler, D of T colour bytes differ by up to W levels
-(the bound 2), in X ms)`. `rd_sheet_fold_phone` (`port/render/test/rd_sheet_fold_phone.cmake`) runs it at the
+10 sheets folded in N draws of the split form (loop-free, a draw a region) in the fog's read-only
+depth pass, the run's texture of 4 levels through the anisotropic sampler, D of T colour bytes
+differ by up to W levels (the bound 2), in X ms)` (the form's words from `rd__sfd_last_form`). `rd_sheet_fold_phone` (`port/render/test/rd_sheet_fold_phone.cmake`) runs it at the
 Pixel's form on lavapipe (VkRenderPass objects, the Adreno fakes, the anisotropic filter, the
 read-only pass's stencil by the device's form and by the Vulkan 1.1 layout form) and fails unless
-it passes in that form: 6,721 of 2,332,800 bytes differ there, by up to 1 level, the lean form as
-the earlier one, in 8.8 s.
+it passes in that form: 6,721 of 2,332,800 bytes differ there, by up to 1 level, the split form as
+the lean and the earlier one (2 draws), in 11.4 s.
 
 **Switches.** A reversible item, off by default in a release candidate and in a release
 (`RD_SHEET_FOLD_DEFAULT`): on the Pixel 4 XL, with its self-test passed, the fold took the boat's
 two heavy frames to 156.9 and 161.4 ms a picture where the run drawn as today took 33 to 34 ms
 (the off row -105.5 and -108.7 ms); see "The fold on the Pixel: 157 ms" below.
 `ICO_RD_SHEET_FOLD=0|1|held` is the tests' switch (1 on without the self-test, `held` on behind
-its start-up self-test); no config key. The rc bench's pair in the scene family,
+its start-up self-test; a form's word, `loop`, `split`, `split8`, `split32`, `s19`, `s19branch`,
+`s19box`, `s19boxtile` or `s19boxlevel`, on in that form without the self-test); no config key. The rc bench's pair in the scene family,
 `sheet fold: the run of stacked sheets as one draw: on` and `...: off (drawn)` (ROWS
 `as_one_draw`), forces it either way and counts the run's members folded or drawn in
-`rowReplaced`; the variant rows are under "The lean form" below. Lines: `rd: sheet fold: the run
-5:212..432 (21 sheets, 19 folded, 0 left as today for the lean form) drawn as one draw through
-sheet_fold_ps (form 1) in the fog's read-only depth pass: boxes 2960715 GS px^2, union 365568
+`rowReplaced`; the variant rows are under "The loop-free forms" below. Lines: `rd: sheet fold: the run
+5:212..432 (21 sheets, 19 folded, 0 left as today for the form) drawn through sheet_fold_ps (form
+2: the split form (loop-free, a draw a region)) in the fog's read-only depth pass: boxes 2960715 GS px^2, union 365568
 (8.10 x), mask 51x28 tiles of 16 GS px naming 8.37 layers a pixel; one UV map a layer, its largest
 miss 0.0068 texels; texel reads a fragment: the lean form's 9.11 (largest 15: the depth and a tap
 a layer whose box holds it), with taps behind the tests at most 7.20 (largest 14), the earlier
 form's 278.20 (largest 464: the depth, the mask, 8.37 taps and the table); outline against the
-triangles: 0 of 740773 samples differ (reported once a run)` (or "in a read-only depth pass begun
+triangles: 0 of 740773 samples differ; 13 draws; the split: 8 regions naming 10.00 layers a region
+(largest 15), taps a fragment 10.40 (largest 15; at 16 rectangles 9.45, largest 14, 27 draws; at 32
+8.85, largest 14, 51 draws); outlines: 0 boxes, 0 turned rectangles, 19 others (152 edges)
+(reported once a run)` (or "in a read-only depth pass begun
 for it"); `rd: fog in place: the read-only pass begun again after
 the fog's own read of the depth for its probe or edge check (command 1532; reported once)`;
 a refusal once a run by reason (`rd: sheet fold: a run drawn as today: <reason> (...)`); the
@@ -2014,20 +2018,118 @@ what it does not tell is the Adreno's filter precision on either path, which onl
 self-test measures. So the lean form keeps the members' own implicit tap and is held to the 2-level
 bound on lavapipe; the explicit tap is a priced variant.
 
-**Rows** (scene family, ROWS `as_one_draw` selects all four; each counts the 19 members folded in
-`rowReplaced`, lavapipe: `replaced 19 draws by its own body in 1 of 1 timed replays` on every row
-of both frames, passes +0):
-- `sheet fold: the run of stacked sheets as one draw: on`: the lean form;
-- `sheet fold: the run of stacked sheets as one draw: off (drawn)`;
-- `sheet fold: the run of stacked sheets as one draw, each layer's tap at its level behind its
-  tests (priced)`: the lean form with the LEVEL tap through the trilinear set (against on: the
-  implicit tap through the anisotropic sampler and the taps of failing layers, about 9.1 against
-  at most 7.2 reads a fragment before the depth test's cut);
-- `sheet fold: the run of stacked sheets as one draw, its layer table read per triangle (the
-  earlier form, priced)`: the earlier form (against on: the table's 269 texel reads a fragment).
-The four forms are one module (`g_mode.w`), so every row pays the register footprint of the
-largest path; the slot count is unchanged (224 of 224). D3D11, GL and Metal not run.
+**Rows.** The lean form's rows (on, off, LEVEL, TABLE) are replaced by the loop-free forms' rows
+below ("The loop-free forms"): the lean form keeps a priced row of its own, the LEVEL and TABLE
+forms are retired (both priced as losses on the Pixel: +30.7 and +113.3 ms on the heavy boat frame
+against the 35.0 ms baseline, the lean form +37.1).
 
+### The loop-free forms
+
+**What the phone said.** The Pixel's rows run of the lean form (Adreno 640, the
+heavy boat frame, baseline 35.0 ms): the lean form +37.1 ms, its LEVEL variant +30.7, the earlier
+TABLE form +113.3. The stand-in rows on the same run (one full-target draw, N fixed bilinear taps at
+N fixed affine maps of the pixel's position, no loop, no branch, summed): 6 taps -3.4 to -4.9 ms,
+6 taps with one depth read and 6 compares -4.2 to -6.0, 12 taps inside noise, 21 taps +3 to +6.
+Straight-line code with fixed taps is cheap on this GPU; the lean form's fragment (9.1 reads)
+differs from the stand-in's by its loop over the layers, its branches on the pixel (the quad near
+the box, the layer live), its per-layer constants read from the block by the loop's index, and its
+outline of up to 8 edges. Which of these costs is what the rows below isolate.
+
+**The forms** (`sheet_fold.hlsl`, one module, the form in `g_mode.w`; `rd_sheet_fold_draw.h`
+`RD_SFD_FORM_*`). In every loop-free form a layer is one weight, inside its box x its depth test x
+its outline (or its box alone), each compare a float (`float(a >= b)`) multiplied in, so no branch
+and no select on the pixel; its tap is always taken (an implicit `Sample` in uniform flow: the
+members' level and filter, one UV map a layer so its derivatives are the members'), and its term is
+multiplied by the weight. The straight-line code is written out by the preprocessor
+(`SF_REP8`, `SF_REP19`): DXC's SPIR-V keeps an `[unroll]`ed loop as a loop with an unroll hint and
+a variable index (checked: the first build's `[unroll]` forms left 8 loops in the SPIR-V and every
+block read by a computed index). Written out, the SPIR-V (`spirv-cross` back to GLSL) has 3,807
+block reads by a literal index (`g_sfL[285u]`) and 56 by a variable one, all in the lean form's
+loop; the loop-free forms have no loop, and their only branches are on uniform values (the frame's
+Z scale and the layer's Z inside `gs_depth`, the layer's DECAL bit in its term).
+
+- SPLIT (the default, the on row): the run drawn as a few draws by screen region. The CPU
+  (`rd_sfd_split`) cuts the union's texels into at most 8 rectangles at the layers' box edges (each
+  box widened by half a GS pixel), greedily, the cut that lowers the taps summed over the pixels
+  (area x layers) most, until 8 or no cut lowers it; each region names the layers whose box meets
+  it, and its draw (scissor the region) holds them in slots 0..K-1 of the block (a region past 8
+  layers drawn twice: the terms add under ONE / ONE, the same sum by `rd_sheet_fold.h`). The shader
+  takes slot j behind a branch on j < K, uniform over the draw. The RHI has no specialization
+  constant and the slots are full (224 of 224), so K is a uniform.
+- SPLIT8: SPLIT with every slot evaluated (a slot past K a zero layer, its weight 0, its tap at
+  texel 0): the uniform branch apart.
+- SPLIT32: SPLIT at 32 rectangles: the regions' count apart.
+- S19: one draw, 19 layers straight (a run of fewer padded by zero layers, more drawn as today):
+  the loop and the branches apart.
+- S19_BRANCH: one draw, the 19 written out with the lean form's body (its branches: the tap behind
+  the quad's nearness, the term behind live): the indices literals with the branches kept, so
+  against LOOP the indexing, against S19 the branches.
+- S19_BOX: S19 with each outline its box (4 compares): the outline's cost. Exact only where a
+  sheet's outline is its box; wrong in the picture elsewhere.
+- S19_BOX_TILE: S19_BOX times the layer's bit of the tile mask (one table `Load` a fragment): the
+  mask as a multiply.
+- S19_BOX_LEVEL: S19_BOX with each tap `SampleLevel` at the layer's level through the members'
+  sampler: the implicit tap against the explicit one.
+- LOOP: the lean form, unchanged.
+
+**Counts on the boat** (the run's line, the CPU's: worst-42-4436 / at-42-4443). The split at 8
+rectangles: 13 draws (5 of the 8 regions name more than 8 layers and are drawn twice), 10.00 /
+10.25 layers a region (largest 15), taps a fragment 10.40 / 10.66 (area-weighted mean; largest
+15). At 16 rectangles 9.45 / 9.66 (27 draws), at 32 (SPLIT32) 8.85 / 8.91 (largest 14, 51 draws).
+The per-pixel floor, a tap for each layer whose box holds the pixel, is the lean form's 8.11 /
+8.33 (its 9.11 / 9.33 reads less the depth). So by the stand-in's measure (12 fixed taps inside
+noise) the split sits below break-even on taps alone; what its per-layer ALU (the 8-edge outline,
+the depth and box weights, the term) costs on the Adreno only its row says. SPLIT8 takes 8 taps a
+draw (16 at a pixel of a region drawn twice). The straight 19-layer forms take 19 taps a fragment,
+near the stand-in's 21-tap loss: their rows isolate constructs, they are not candidates.
+
+Outlines: of the boat's 19 folded layers none is its box and none a turned rectangle
+(`rd_sfd_outline_kind`): every one is the turned square of 8 edges with 2 reflex corners (152 edges
+in all), its side's middle corner snapped off the line by up to 1/32 GS pixel. A turned-rectangle
+test (two edge pairs, 4 dot products) would be exact everywhere but in those slivers; the box
+test (S19_BOX) is wrong over a large area (below).
+
+**Pictures** (lavapipe in the Pixel's form, against the run drawn as today):
+
+| form | worst-42-4436 | at-42-4443 | draws (234 / 235 off) |
+|---|---|---|---|
+| SPLIT (on) | 5638 pixels differ, largest 2 | 8178, largest 2 | 229 / 229 |
+| SPLIT32 | 5638, 2 | 8178, 2 | 267 / 267 |
+| SPLIT8 | 5638, 2 | 8178, 2 | 229 / 229 |
+| S19, S19_BRANCH, LOOP | 5638, 2 | 8178, 2 | 217 / 217 |
+| S19_BOX, S19_BOX_TILE | 1051284, largest 12 (457228 over 2) | 1238407, largest 13 (403038 over 2) | 217 |
+| S19_BOX_LEVEL | 1208309, 12 (460888 over 2) | 1383695, 13 (409267 over 2) | 217 |
+
+Every exact form gives the lean form's bytes (the same weights, the same taps). at-42-4534,
+worst-41-3023 and worst-40-11867 are the same bytes with the split form on (no run, or the run
+refused: boxes under 4 x union, under 8 layers). The self-test in the split form: `10 sheets folded
+in 2 draws of the split form (loop-free, a draw a region) in the fog's read-only depth pass, the
+run's texture of 4 levels through the anisotropic sampler, 6721 of 2332800 colour bytes differ by
+up to 1 levels (the bound 2)`, the lean form's count; `rd_sheet_fold_phone` passes in 11.4 s.
+
+**Rows** (scene family, ROWS `as_one_draw` selects the ten; on lavapipe `bench: done; every
+variant ran: 11 of 11` on both boat frames, every fold row `replaced 19 draws by its own body in 1
+of 1 timed replays`; lavapipe times are not quoted):
+- `sheet fold: the run of stacked sheets as one draw: on`: SPLIT;
+- `sheet fold: the run of stacked sheets as one draw: off (drawn)`;
+- `..., the lean form's loop over the layers (priced)`: LOOP;
+- `..., by region with every slot evaluated (priced)`: SPLIT8 (against on: the uniform branch);
+- `..., by 32 regions (priced)`: SPLIT32 (against on: fewer taps for more draws);
+- `..., 19 layers straight, every test a weight (priced)`: S19 (against LOOP: the loop, the
+  indexing and the branches together);
+- `..., 19 layers unrolled with the loop's branches (priced)`: S19_BRANCH (against LOOP: the
+  indexing; against S19: the branches);
+- `..., 19 layers straight, each outline its box (priced, wrong where a sheet is not its box)`:
+  S19_BOX (against S19: the outline);
+- `..., 19 layers straight, each outline its box, the tile mask a weight (priced)`: S19_BOX_TILE
+  (against S19_BOX: one table read a fragment, its weight a multiply);
+- `..., 19 layers straight, each outline its box, the taps at their level (priced)`:
+  S19_BOX_LEVEL (against S19_BOX: the implicit tap against `SampleLevel`).
+All forms are one module, so every row pays the register footprint of the module's largest path
+(the SPIR-V is 765 KB: 19 written-out layers in five forms); the slot count is unchanged (224 of
+224). D3D11, GL and Metal not run. The run's line adds `D draws; the split: R regions naming L
+layers a region (largest M), taps a fragment T (largest M; at 16 rectangles ..., at 32 ...);
+outlines: B boxes, Q turned rectangles, O others (E edges)`.
 ## The shadow break's stencil
 
 **Why SCENE's pass breaks for the shadows.** In every profile the shadow chain ends SCENE's pass
@@ -2744,3 +2846,182 @@ off) records 1 entry of 838 vertices (the region refusal) in its two passes.
 - (d) a tiny record folded into its consumer: that is the pre-pass off for the command (its draw
   evaluates the program in its own vertex shader, `vu_X_vs`, up to 52,286 SPIR-V words against
   `vu_main_vs`'s 7,133), priced by the off row.
+
+## The vertex and binning side of the big passes, priced
+
+**Why.** On the Pixel 4 XL (Adreno 640, a binning tiler: a pass's vertex work runs once to bin
+and again to render) the phone's piece times put list 0's pass at 10.90 ms on the lamps picture,
+7.96 on the boat, 8.01 on the hall and 7.01 in the first room, and SCENE's second pass (list 3's:
+the shadow composites, the fog, lists 4 to 6) at 5.26 to 7.96 ([Where the GPU's time sits by
+pass](#where-the-gpus-time-sits-by-pass)). List 0's whole fragment work is worth about 3 ms
+([List 0's fragment work, priced](#list-0s-fragment-work-priced)) and a one-draw full-size pass
+floors at about 2.1 ms (the reduction 2.06, the present 2.13). What is left of list 0 was the
+question: the vertex shaders, the binning, the draw calls and state, or the pass's clear and store.
+
+### The account (CPU and lavapipe)
+
+Two counts, both on the frames' dumps:
+- `rd_replay_tool --no-device --l0-fill 3042x1440` now prints `l0 geometry:` lines after the
+  account (`tools/rd_replay_l0acct.c`, `rd_zhide.h` `RdZhideGeo`, counted in `rd_zhide_model.c`
+  `zhGeo` on the model's raster of list 0's VU draws on SCENE): by VU program and in all, the
+  draws, the triangles drawn (each a kick, not hidden by its mark) and their indices, the distinct
+  vertices they name, and each triangle by what reaches the raster: a corner without a GS position
+  (the GPU clips it), every corner placed but its box off SCENE, on SCENE but holding no texel
+  centre (zero area or a sliver), and the rest by their winding on SCENE.
+- `rd_replay_tool ... --stats` now prints `vtx price: SCENE pass N of the last replay` lines
+  (`rd_vtx_price.c`, armed by `--stats`): SCENE's first render pass of the replay (list 0's) and
+  its second (list 3's), each with its GPU draws, the indices or vertices submitted and the
+  instances by bound vertex shader (a merged run of the native draw is one GPU draw), and the
+  pipeline changes between its draws.
+
+List 0 on the CPU (`l0 geometry:`, every program; the six frames, phone-matched SCENE 3042x1440):
+
+| frame | draws | triangles | vertices named | a corner clipped | off SCENE | on SCENE, no sample | with samples |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| lamps 1-1151 | 45 | 16,214 | 28,158 | 1,201 | 11,036 | 32 | 3,945 (24 %) |
+| lamps 1-952 | 54 | 17,157 | 29,411 | 1,258 | 6,653 | 120 | 9,126 (53 %) |
+| lamps 1-1196 | 44 | 16,161 | 28,039 | 1,603 | 11,043 | 27 | 3,488 (22 %) |
+| boat 42-4436 | 133 | 44,155 | 103,753 | 337 | 2,236 | 9,895 | 31,687 (72 %) |
+| hall 43-6148 | 366 | 29,136 | 55,288 | 1,459 | 10,089 | 1,299 | 16,289 (56 %) |
+| stage 40 11867 | 94 | 27,063 | 53,315 | 719 | 22,076 | 324 | 3,944 (15 %) |
+
+By program on the lamps frame: prelit 16 draws, 6,741 triangles (1,330 with samples), skin spec 29
+draws, 9,473 (6,836 off SCENE, 2,615 with samples); the boat: prelit 80 draws, 32,237 triangles,
+lit 19 draws 2,594, skin spec 34 draws 9,324 (5,203 of them on SCENE without a sample: small
+far triangles). The windings split about evenly on every frame (lamps 1,950 clockwise, 1,995
+counter-clockwise) because a strip's triangles alternate their order: a back-face test would need
+each strip's parity, which the account does not model. So list 0 submits 16,000 to 44,000
+triangles a picture (48,000 to 132,000 indices), and three quarters of the lamps' and four fifths
+of stage 40's are clipped or off SCENE before the raster: what they cost is their vertex and
+binning work alone.
+
+The GPU draws on lavapipe (`--stats`, the phone-matched setting with ICO_VK_FAKE_NO_DST=1,
+ICO_RD_AURA_PASTE=band, ICO_VK_LEGACY_PASSES=1 and `--filter anisotropic`; the native draw on
+after its start-up check):
+
+- lamps 1-1151, list 0's pass: 144 GPU draws, 97,479 indices, 33 pipeline changes between draws:
+  `vu_native_prelit_vs` 43 draws 9,231 indices, `vu_main_vs` 33 draws 26,664 (the record path:
+  the commands the native draw does not take), `vu_native_prelit_marks_vs` 12 draws 3,624,
+  `vu_native_skin_vs` 41 draws 48,177, `vu_native_lit_vs` 4 draws 384, `sprite_world_vs` 10 draws
+  9,396 vertices (the shadow volumes), `blit_vs` 1 draw. List 3's pass: 4 draws, 24 vertices
+  (`sprite_world_vs` 3, `sprite_ui_vs` 1): the composites and the fog, no mesh draw, so its 7.71 ms
+  on the phone is fill and its load and store, and the list 3 repeat rows have nothing to repeat
+  on the lamps frames.
+- boat 42-4436, list 0's pass: 177 GPU draws, 188,892 indices, 40 pipeline changes:
+  `vu_native_prelit_vs` 58 draws 89,541, `vu_native_skin_vs` 58 draws 39,822,
+  `vu_native_prelit_marks_vs` 5 draws 22,215, `vu_main_vs` 3 draws 11,250, `vu_native_lit_vs` 18
+  draws 9,126, `vu_native_lit_marks_vs` 2 draws 1,578, `vu_native_grid_vs` 7 draws 384,
+  `sprite_world_vs` 18 draws 14,952 vertices, `blit_vs` 8 draws. List 3's pass: 24 draws, 1,464
+  indices: `sprite_world_vs` 19 draws 114 vertices, `vu_native_lit_vs` 4 draws 1,344 (its only
+  mesh draws), `sprite_ui_vs` 1.
+
+So list 0's pass binds a pipeline about once every four draws and submits 97,000 (lamps) to
+189,000 (boat) indices; the native draw takes all but 3 to 33 of its mesh draws. Instancing: none
+(one instance a draw). Index reuse: the native draw's shared lists name a strip's vertices once
+(rd_vu_share.h), so its invocations are about the vertices named (the CPU's count above), the
+record path's (`vu_main_vs`) three a triangle.
+
+### The rows
+
+Nine rows of the scene family (`port/render/rd_vtx_price.c`, `rd_vtx_price.h`; block
+`RD_BENCH_S_VTXP0` .. `RD_BENCH_S_VTXP_LAST` at the end of `rd_bench.h`'s enum), every name ending
+"(vertex price)", so `ROWS=vertex_price` takes them all (`rd_replay_tool`:
+`ICO_RD_BENCH_ROWS=vertex_price` with `--bench 1 --bench-candidates DIR`); a word of a name takes
+fewer (`drawn_twice` the four repeats, `nothing_drawn` the two empty passes). They act at the GPU
+draw itself (`rd_occlusion.c` `rd__replay_draw`, `rd__replay_draw_indexed`), in SCENE's first or
+second render pass of the replay (noted at `rd_pass_area.c` `rd__pass_area_begin`); a mesh draw is
+one whose bound vertex shader (`rd_drawjoin.c` `rd__dj_bound`) draws a VU mesh, grid or skinned
+command. Each adds the GPU draws it changed to `g_rdPerf.rowReplaced`.
+
+| row | what it prices |
+| --- | --- |
+| `list 0's opaque mesh draws drawn twice, the same draw again (vertex price)` (exact) | the marginal vertex, binning, raster and fragment cost of list 0's opaque mesh draws: each draw with blending off, no stencil and no destination read is drawn again at once (under GEQUAL or GREATER the repeat writes what the draw wrote: the bench's picture check holds the bytes) |
+| `list 0's mesh draws drawn twice, the repeat writing nothing (vertex price)` | the same with no colour output: the repeat with colour and depth writes off (its depth test kept): vertex, binning, raster and depth test |
+| `list 0's every other mesh draw left out (vertex price)` | half the draws (and about half the triangles) |
+| `list 0's mesh draws with their first half of triangles alone (vertex price)` | half the triangles at the same draw count: read against the one above, the draws' share against the triangles' |
+| `list 0's mesh draws each split in two, the same triangles in order (vertex price)` (exact) | twice the draw calls at the same work: the cost of a draw call (draws of 6 triangles or more) |
+| `list 0's pass with nothing drawn, its clear and store alone (vertex price)` | the pass's floor on this frame (the shadow volumes in it left out too, so the shadow count reads an empty stencil after it) |
+| `list 3's pass with nothing drawn, its load and store alone (vertex price)` | the same for list 3's pass (its composites, the fog and lists 4-6 not drawn) |
+| `list 3's pass's mesh draws drawn twice, the same draw again, blended too (vertex price)` | every mesh draw of lists 4-6 drawn again at once, blended ones too (no mesh draw of list 3's pass has blending off on the boat, stage 40 or the lamps: a blended repeat adds its colour again, so it is priced, not exact) |
+| `list 3's pass's mesh draws drawn twice, the repeat writing nothing (vertex price)` | the second row's form over lists 4-6's mesh draws |
+
+Each logs once a frame `rd: vtx price: <row>: SCENE's pass P of the replay (the rc bench's row;
+replay R; reported once a frame)`. Rows not built, and why:
+- a pass-through vertex shader with CPU positions (the brief's (a)): the phone has priced the
+  vertex form already. The native draw off (the record path: the vertex pre-pass and `vu_main_vs`
+  three times a triangle, the heaviest vertex form the port has) read on the lamps picture of one
+  release candidate's bench +0.95 ms of GPU (44.28 to 45.23, outside the quartiles) and +0.47 ms
+  of picture on another lamps frame; and the hall's floor rows put lists 0-2's draws under a
+  one-pixel scissor (every vertex, binning and draw kept, no pixel) at 0.93 ms above the same
+  passes with no draws (5.48 against 4.55 ms). A leaner vertex entry can save only part of what
+  the vertex stage costs, so it waits for the repeat rows; a CPU form reusing the culler's
+  positions is not the GPU's bytes (the culler's model rounds its own way: `rd_zhide_model.c`
+  `zhVertex` uses `vu1ref_region_position` and a float divide, where the native draw's position
+  is the vertex shader's), so it would need the native draw's gate, not a byte check;
+- the off-screen and back-facing triangles removed by rebuilt index lists: the GPU clips them
+  before the raster, so what is left is their vertex and binning share, which the repeat rows and
+  the half-triangle row bracket; a culled list would change the shared vertices' lists
+  (`rd_vu_share.h`) and the native draw's marks forms, which no bench row may do lightly;
+- consecutive draws merged: the native draw already merges consecutive draws of one state into
+  one GPU draw through its merge build (`docs/port/NATIVE_DRAW.md`); the split row prices what one
+  more draw call costs instead.
+
+**Lavapipe** (the phone-matched setting above, `--bench 1 --bench-candidates DIR`; times
+meaningless there, counts and bytes only):
+- lamps 1-1151, `ROWS=drawn_twice`: `bench: done; every variant ran: 3 of 3`; `list 0's opaque
+  mesh draws drawn twice, the same draw again` replaced 16 draws (draws +16: only 16 of list 0's
+  133 mesh draws have blending off), pictures compared 4, differing 0; `... the repeat writing
+  nothing` replaced 133 (draws +133); the picture check 7 compared, 0 differing; the picture after
+  the bench the same bytes.
+- lamps 1-1151, `ROWS=left_out,first_half,split_in_two,nothing_drawn` (16 variants, the other
+  rows those words name among them): every variant ran 16 of 16; `list 0's every other mesh draw
+  left out` replaced 66 (draws -66); `... first half of triangles alone` replaced 133 (draws +0);
+  `... each split in two` replaced 114 (draws +114: the mesh draws of 6 triangles or more),
+  pictures compared 4, differing 0; `list 0's pass with nothing drawn` replaced 144 (draws -144:
+  every GPU draw of the pass, the volumes' included); the picture check 31 compared, 0 differing;
+  the picture after the bench the same bytes.
+- boat 42-4436, `ROWS=load_and_store_alone,drawn_twice`: list 0's opaque repeat replaced 71
+  (draws +71), pictures compared 4, differing 0; list 0's repeat writing nothing replaced 151;
+  `list 3's pass with nothing drawn` replaced 60 (draws -60); list 3's repeat writing nothing
+  replaced 39 (its mesh draws: lists 4-6's sheets, every one blended); `list 3's pass's opaque mesh
+  draws drawn twice` in its first, opaque-only form replaced 0 (no mesh draw of the boat's list 3
+  pass has blending off; stage 40 the same), so the row now repeats the blended ones too. The
+  picture check 11 compared, 0 differing; the picture after the bench the same bytes.
+- boat 42-4436, `ROWS=same_draw_again,blended_too`: `list 3's pass's mesh draws drawn twice, the
+  same draw again, blended too` replaced 39 (draws +39); every variant ran 3 of 3; the picture check
+  7 compared, 0 differing; the picture after the bench the same bytes.
+The bench lists its variants up to a cap of 160, and on the lamps frame these rows sat past it
+(`... (past the bench's 160 variants)`), so a run naming them by ROWS was never offered them. Now,
+where the host's ROWS name rows by words alone (no family word), a row they do not name is not
+listed (`rd_bench.c` `put`, through `rd_bench_variants_rows` from `rd_bench_run.c`), so the cap
+counts the named rows; a run without ROWS, or naming a family, lists as before.
+
+### The decision rule
+
+No ms predicted; "clearly" is outside the baseline's quartiles with the same sign every round.
+0. Read the repeat writing nothing first: it doubles every mesh draw (133 on the lamps frame,
+   151 on the boat), where the opaque repeat doubles only the draws with blending off (16 of 133
+   on the lamps frame, 71 of 151 on the boat).
+1. `list 0's pass with nothing drawn` against the baseline gives the pass's floor on the frame
+   (list 0's piece time less the row's saving). If the floor is most of list 0's piece (near the
+   2.1 ms of a one-draw full-size pass or above it), the cost is the pass itself: its clear and its
+   store of colour, depth and stencil (39.42 MB on the lamps frame). List 3 loads all three and the
+   fog reads the depth, so the store cannot go; what can change is the depth format: the pass
+   stores D32F_S8 (4 bytes of depth and 1 of stencil a texel); a D24S8 target would store 3 of
+   depth. Whether a 24-bit depth holds every GS Z these frames draw in the same order is not
+   checked here (it needs the depth's mapping proved for 24 bits), so it is a candidate for its
+   own check, not an exact cut.
+   The same reading for `list 3's pass with nothing drawn`.
+2. If the floor is small and `... the repeat writing nothing` is clearly above the baseline, the
+   vertex, binning and raster side is real: then the split row says whether draw calls carry it
+   (clearly above: fewer draws, longer merged runs) and the half rows whether triangles do (the
+   half-triangle row clearly below and the every-other-draw row no further below: triangles; the
+   other way: draws). A triangle-carried cost with most triangles off SCENE (the account) points
+   at a CPU cull of whole batches off SCENE before the draw; a vertex-carried one at a leaner
+   native entry. A CPU-side transform for drawing would have to give the native draw's bytes (it
+   does not today: the note under the rows), so it is the gate's form, not an exact cut.
+3. If the repeat writing nothing is inside noise and `... the same draw again` is clearly above,
+   the repeat's own cost is its fragments and writes (the fragment price rows' side), not the
+   vertices.
+4. Neither repeat clearly above and the floor small: list 0's time is its raster and depth test of
+   the pixels (the hall's one-pixel scissor already says so there), not its vertices or draws.

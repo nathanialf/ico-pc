@@ -7,9 +7,10 @@
 # its self-test (ICO_RD_SHEET_FOLD=held: its self-test decides; off by default in any build).  Two runs: the
 # read-only pass's stencil by the device's choice (the load op NONE on lavapipe) and in the
 # Vulkan 1.1 form (ICO_RD_RO_STENCIL=layout).  Each must say the fold passed in the phone's form:
-# "on (self-test passed: 10 sheets folded into one draw of the lean form in the fog's read-only
-# depth pass, the run's texture of N levels through the anisotropic sampler" with N above 1 (the
-# lean form: the layers' constants in the draw's block, the members' own implicit tap), after fog in place's
+# "on (self-test passed: 10 sheets folded in D draws of the split form (loop-free, a draw a region)
+# in the fog's read-only depth pass, the run's texture of N levels through the anisotropic
+# sampler" with N above 1 and D at least 1 (the split form, the default: the layers' constants in
+# each region's block, straight-line, the members' own implicit tap), after fog in place's
 # "on (self-test passed".  It fails where the fold stops engaging in that form (the run refused
 # for its texture's levels, or the read-only pass not open at the run: the Pixel's rc45 refusals)
 # or its picture leaves the 2-level bound.  No device (77): SKIP.
@@ -49,10 +50,10 @@ foreach(form default layout)
                        "pass needs it): ${OUT}/${form}.log")
     math(EXPR failures "${failures} + 1")
   endif()
-  set(re "sheet fold: a run of stacked additive sheets drawn as one draw \\(sheet_fold_ps\\): on \\(self-test passed: 10 sheets folded into one draw of the lean form in the fog's read-only depth pass, the run's texture of ([0-9]+) levels through the anisotropic sampler, ([0-9]+) of ([0-9]+) colour bytes differ by up to ([0-9]) levels")
+  set(re "sheet fold: a run of stacked additive sheets drawn as one draw \\(sheet_fold_ps\\): on \\(self-test passed: 10 sheets folded in ([1-9][0-9]*) draws of the split form \\(loop-free, a draw a region\\) in the fog's read-only depth pass, the run's texture of ([0-9]+) levels through the anisotropic sampler, ([0-9]+) of ([0-9]+) colour bytes differ by up to ([0-9]) levels")
   if(all MATCHES "${re}")
-    set(levels "${CMAKE_MATCH_1}")
-    message(STATUS "rd_sheet_fold_phone: ${form}: passed: ${CMAKE_MATCH_1} levels, ${CMAKE_MATCH_2} of ${CMAKE_MATCH_3} bytes differ, up to ${CMAKE_MATCH_4}")
+    set(levels "${CMAKE_MATCH_2}")
+    message(STATUS "rd_sheet_fold_phone: ${form}: passed: ${CMAKE_MATCH_1} draws, ${CMAKE_MATCH_2} levels, ${CMAKE_MATCH_3} of ${CMAKE_MATCH_4} bytes differ, up to ${CMAKE_MATCH_5}")
     if(levels LESS 2)
       message(SEND_ERROR "rd_sheet_fold_phone: ${form}: the texture had ${levels} level (the "
                          "anisotropic filter's chain not generated): ${OUT}/${form}.log")

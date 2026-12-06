@@ -519,14 +519,25 @@ enum {
        measure, not exact; the scene family) */
     RD_BENCH_S_SHEET_FOLD_ON,
     RD_BENCH_S_SHEET_FOLD_OFF,
-    /* SHEETFOLD5: the fold's variants, priced against the ON row (the lean
-       form: rd_sheet_fold_draw.h RD_SFD_FORM_*): LEVEL each layer's tap
-       SampleLevel at its level behind its tests (the anisotropic sampler's
-       implicit tap and the failing layers' taps apart); TABLE the layer table
-       read per triangle with the implicit tap (the earlier form: the table's
-       fetches apart); each counts the members folded (rowReplaced) */
-    RD_BENCH_S_SHEET_FOLD_LEVEL,
-    RD_BENCH_S_SHEET_FOLD_TABLE,
+    /* FOLDSTATIC: the fold's other forms, priced against the ON row (the
+       split form: rd_sheet_fold_draw.h RD_SFD_FORM_*), each isolating one
+       construct: LOOP the lean form (a loop over the layers, the indices
+       the loop's, branches); SPLIT8 the split with every slot evaluated
+       (its uniform branch apart); S19 19 layers straight, every test a
+       weight (the loop and the branches apart); S19_BRANCH the 19 unrolled
+       with the lean form's branches (the indexing apart from the branches);
+       S19_BOX each outline its box (the outline's cost); S19_BOX_TILE the
+       tile mask as a weight; S19_BOX_LEVEL the taps SampleLevel; SPLIT32
+       the split at 32 rectangles (the regions' count apart); each
+       counts the members folded (rowReplaced) */
+    RD_BENCH_S_SHEET_FOLD_LOOP,
+    RD_BENCH_S_SHEET_FOLD_SPLIT8,
+    RD_BENCH_S_SHEET_FOLD_S19,
+    RD_BENCH_S_SHEET_FOLD_S19_BRANCH,
+    RD_BENCH_S_SHEET_FOLD_S19_BOX,
+    RD_BENCH_S_SHEET_FOLD_S19_BOX_TILE,
+    RD_BENCH_S_SHEET_FOLD_S19_BOX_LEVEL,
+    RD_BENCH_S_SHEET_FOLD_SPLIT32,
     /* lists 4-6's draws, and apart their triangles, that SCENE's depth hides
        wholly left out (rd_zhide.h: decided once for the frame on the CPU,
        the triangles marked hidden in their meshes); each counts the
@@ -599,6 +610,12 @@ enum {
        ROWS=VU_pre-pass) */
     RD_BENCH_S_PP0,
     RD_BENCH_S_PP_LAST = RD_BENCH_S_PP0 + 5,
+    /* VTXPRICE's block: the vertex, binning and draw side of SCENE's two big
+       passes priced (rd_vtx_price.h): row k (RD_VTXP_*) is RD_BENCH_S_VTXP0 +
+       k; each counts the GPU draws it changed (RdPerfRecord rowReplaced);
+       TWICE and SPLIT exact, the others priced (the scene family) */
+    RD_BENCH_S_VTXP0,
+    RD_BENCH_S_VTXP_LAST = RD_BENCH_S_VTXP0 + 8,
     RD_BENCH_S_COUNT
 };
 
@@ -683,6 +700,10 @@ void rd_bench_variant_marks(RdBenchVariant *v);
    command, a list with no action and a switch that cannot change here are
    left out); the count */
 int rd_bench_variants(const RdBenchFrame *b, RdBenchVariant *out, int max);
+/* the host's rows while rd_bench_variants_of lists the variants: named(name) false for a row
+   they do not name, which is then not listed, so the cap counts the named rows; NULL lists every
+   row (rd_bench_run.c sets it around each listing where the rows name words alone) */
+void rd_bench_variants_rows(int (*named)(const char *name));
 /* The candidates this frame can run, the baseline first: the barrier scopes
    wide (where the device runs narrow), AURA_WORK's clear pended at its first
    touch (where the clear skip runs and the frame has the aura), the per-pass

@@ -41,7 +41,8 @@
  * before the replay's passes: per layer its GS Z, FIX, depth test, GS box
  * and anchor, per triangle its edges and its colour and STQ planes in GS
  * pixels; then a 32-bit layer mask per tile of RD_SFD_TILE_GS GS pixels),
- * read only by the bench's TABLE row.  Outside that pass the run is drawn
+ * its tile mask read only by the bench's S19_BOX_TILE row (the layer
+ * rows by the CPU's outline check).  Outside that pass the run is drawn
  * as today.
  *
  * Exactness.  The arithmetic is the GS's per layer (rd_sheet_fold.c); the
@@ -53,13 +54,18 @@
  * the unit stays off.  A reversible item, off by default in any build
  * (RD_SHEET_FOLD_DEFAULT: the Pixel's 157 ms boat).
  *
- * Switch (tests only, no config key): ICO_RD_SHEET_FOLD=0|1|held: 1 on
- * without the self-test, held behind its self-test (run at start-up, on
+ * The default form since the lean form's loss on the Pixel: SPLIT, the
+ * loop-free layers drawn by screen region (RD_SFD_FORM_* below).
+ *
+ * Switch (tests only, no config key): ICO_RD_SHEET_FOLD=0|1|held or a
+ * form's word (rd_sfd_env_form): 1 on without the self-test (a word: on in
+ * that form), held behind its self-test (run at start-up, on
  * where it passes).  Counted: the 10 s line
  * "sheet fold: ..." (groups folded, members, refusals by reason).  The rc
  * bench's rows RD_BENCH_S_SHEET_FOLD_ON / _OFF (the scene family) force it
- * either way, RD_BENCH_S_SHEET_FOLD_LEVEL / _TABLE force its variants
- * (RD_SFD_FORM_*); each counts the members folded in g_rdPerf.rowReplaced. */
+ * either way, the variant rows (RD_BENCH_S_SHEET_FOLD_LOOP and the rest)
+ * force its other forms (RD_SFD_FORM_*); each counts the members folded in
+ * g_rdPerf.rowReplaced. */
 #ifndef PORT_RENDER_RD_SHEET_FOLD_DRAW_H
 #define PORT_RENDER_RD_SHEET_FOLD_DRAW_H
 
@@ -97,16 +103,45 @@ extern "C" {
 #define RD_SFD_LVEC (7u + RD_SFD_EDGES)
 #define RD_SFD_MAP_MISS 0.0625 /* texels: a layer's one UV map against its triangles' */
 
-/* the fold's forms (the bench's rows; sheet_fold.hlsl g_mode.w): LEAN the
-   layers' constants from the block (one outline, one colour plane, one UV
-   map a layer), the tap an implicit Sample through the members' sampler
-   (anisotropic on the Pixel) for every layer whose box the 2 x 2 quad nears
-   (the quad's uniform flow); LEVEL the tap SampleLevel at the layer's level
-   of that sampler behind the layer's tests (a failing layer takes none);
-   TABLE the layers read from the table texture triangle by triangle (the
-   tile mask, the header, every triangle's edges and planes: with the
-   implicit tap the earlier form) */
-enum { RD_SFD_FORM_LEAN = 1, RD_SFD_FORM_LEVEL = 2, RD_SFD_FORM_TABLE = 4 };
+/* the fold's forms (the bench's rows; sheet_fold.hlsl g_mode.w).  LEAN the
+   lean form: a loop over the layers, the per-layer constants read from the
+   block by the loop's index, a layer's tap and term behind branches (the
+   quad near its box, live); the Pixel priced it a loss (+37 ms on the
+   boat's heavy frame).  The loop-free forms: each layer one weight (inside
+   its box x its depth test x its outline) made by float arithmetic, no
+   branch on the pixel, the tap always taken, the indices literals:
+   SPLIT (the default) the run drawn as a few draws by screen region
+   (rd_sfd_split), each region's layers in slots 0..K-1 of a draw of at most
+   RD_SFD_SLOTS, a slot past K skipped by a branch uniform over the draw;
+   SPLIT8 the same with every slot evaluated (a slot past K a zero layer);
+   S19 one draw of RD_SFD_K layers straight (fewer padded by zero layers,
+   more drawn as today); S19_BRANCH one draw of RD_SFD_K layers unrolled
+   with the lean form's branches (the loop and the indexing apart);
+   S19_BOX S19 with each outline its box (4 compares; wrong in the picture
+   where a sheet is not its box); S19_BOX_TILE S19_BOX times the layer's bit
+   of the tile mask (one table Load a fragment); S19_BOX_LEVEL S19_BOX with
+   each tap SampleLevel at the layer's level; SPLIT32 SPLIT at 32 rectangles
+   (more draws, fewer layers a region) */
+enum {
+    RD_SFD_FORM_LEAN = 1,
+    RD_SFD_FORM_SPLIT,
+    RD_SFD_FORM_SPLIT8,
+    RD_SFD_FORM_S19,
+    RD_SFD_FORM_S19_BRANCH,
+    RD_SFD_FORM_S19_BOX,
+    RD_SFD_FORM_S19_BOX_TILE,
+    RD_SFD_FORM_S19_BOX_LEVEL,
+    RD_SFD_FORM_SPLIT32,
+    RD_SFD_FORM_COUNT
+};
+
+#define RD_SFD_FORM_DEFAULT RD_SFD_FORM_SPLIT
+#define RD_SFD_K 19u           /* the straight forms' layers (sheet_fold.hlsl SF_K) */
+#define RD_SFD_SLOTS 8u        /* a split draw's layers (SF_SLOTS) */
+#define RD_SFD_MAX_REGIONS 32u /* the split's rectangles at most */
+#define RD_SFD_REGIONS 8u      /* the split's rectangles (SPLIT32's 32; the line counts 16 too) */
+#define RD_SFD_MAX_DRAWS 64u /* the split's draws (a region past RD_SFD_SLOTS layers drawn twice) */
+#define RD_SFD_REGION_MARGIN 0.5 /* GS pixels a layer's box is widened by for the regions */
 
 /* ------------------------------------------------------------ the pure part */
 
@@ -150,9 +185,38 @@ bool rd_sfd_lean(const uint32_t (*out32)[32], const int32_t (*xy16)[3][2], const
    outline (out from rd_sfd_lean): the shader's test on the CPU */
 bool rd_sfd_lean_inside(const uint32_t *out, float x, float y);
 
-/* ICO_RD_SHEET_FOLD's words: -1 unset, 0, 1, 3 held (env NULL reads the
-   environment) */
+/* the split (the SPLIT forms): the union rectangle uni (x0, y0, x1, y1,
+   target pixels, half-open) cut into at most maxRegions (<= RD_SFD_MAX_REGIONS) rectangles
+   that tile it, each naming the layers whose box (box[l], target pixels)
+   meets it.  Greedy: the cut at a box edge inside a region that lowers the
+   taps summed over the pixels (area x layers) most, until the regions are
+   all taken or no cut lowers it */
+typedef struct RdSfdSplit {
+    uint32_t regions;
+    int32_t rect[RD_SFD_MAX_REGIONS][4];
+    uint32_t count[RD_SFD_MAX_REGIONS];
+    uint8_t layer[RD_SFD_MAX_REGIONS][RD_SFD_MAX_LAYERS];
+} RdSfdSplit;
+
+void rd_sfd_split(const double (*box)[4], uint32_t n, const int32_t uni[4], uint32_t maxRegions,
+                  RdSfdSplit *out);
+/* its draws (a region of K layers drawn in ceil(K / RD_SFD_SLOTS)), the
+   taps a fragment over the union (mean, area-weighted; largest) and the
+   layers a region (mean, largest) */
+uint32_t rd_sfd_split_draws(const RdSfdSplit *s);
+void rd_sfd_split_taps(const RdSfdSplit *s, double *mean, uint32_t *max);
+
+/* the lean layer's outline in kind: 0 its box (4 axis-aligned edges, no
+   turned corner), 1 a turned rectangle (4 edges, convex, no turned corner:
+   two edge pairs), 2 anything else; *edges its edges */
+int rd_sfd_outline_kind(const uint32_t *out, uint32_t *edges);
+
+/* ICO_RD_SHEET_FOLD's words: -1 unset, 0, 1 (or a form's word), 3 held
+   (env NULL reads the environment); rd_sfd_env_form: the form a word names
+   (loop, split, split8, s19, s19branch, s19box, s19boxtile, s19boxlevel, split32:
+   RD_SFD_FORM_*, on in that form), else 0 */
 int rd_sfd_env(const char *env);
+int rd_sfd_env_form(const char *env);
 
 /* ------------------------------------------------ the renderer's part */
 
@@ -183,9 +247,10 @@ void rd__sfd_verdict(int verdict, const char *words);
 uint64_t rd__sfd_folded_count(void);
 /* the last fold drawn: its pass (true: a read-only pass begun for it, false:
    the fog's own), its texture's levels, the members' sampler's words (one
-   level, trilinear or anisotropic) and whether its tap was the lean one (at
-   each layer's level of that sampler): the self-test's line names the form */
-void rd__sfd_last_form(bool *began, uint32_t *levels, const char **sampler, bool *lean);
+   level, trilinear or anisotropic), its form's words and its draws: the
+   self-test's line names them */
+void rd__sfd_last_form(bool *began, uint32_t *levels, const char **sampler, const char **form,
+                       uint32_t *draws);
 /* the 10 s line (rd_lamps.c's lines): runs folded, refusals by reason;
    nothing when there were none */
 void rd__sfd_line(void);

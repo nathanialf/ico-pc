@@ -55,4 +55,5 @@ endif()
 
 include(rd_l0_price.cmake)
 include(rd_try_rows.cmake)
+include(rd_vtx_price.cmake) # VTXPRICE: the vertex and binning side priced
 include(rd_fold_dead.cmake)
