@@ -1914,10 +1914,11 @@ the earlier one, in 8.8 s.
 two heavy frames to 156.9 and 161.4 ms a picture where the run drawn as today took 33 to 34 ms
 (the off row -105.5 and -108.7 ms); see "The fold on the Pixel: 157 ms" below.
 `ICO_RD_SHEET_FOLD=0|1|held` is the tests' switch (1 on without the self-test, `held` on behind
-its start-up self-test); no config key. The rc bench's pair in the scene family,
+its start-up self-test; a form's word, `loop`, `split`, `split8`, `split32`, `s19`, `s19branch`,
+`s19box`, `s19boxtile` or `s19boxlevel`, on in that form without the self-test); no config key. The rc bench's pair in the scene family,
 `sheet fold: the run of stacked sheets as one draw: on` and `...: off (drawn)` (ROWS
 `as_one_draw`), forces it either way and counts the run's members folded or drawn in
-`rowReplaced`; the variant rows are under "The lean form" below. Lines: `rd: sheet fold: the run
+`rowReplaced`; the variant rows are under "The loop-free forms" below. Lines: `rd: sheet fold: the run
 5:212..432 (21 sheets, 19 folded, 0 left as today for the lean form) drawn as one draw through
 sheet_fold_ps (form 1) in the fog's read-only depth pass: boxes 2960715 GS px^2, union 365568
 (8.10 x), mask 51x28 tiles of 16 GS px naming 8.37 layers a pixel; one UV map a layer, its largest
@@ -2009,20 +2010,61 @@ what it does not tell is the Adreno's filter precision on either path, which onl
 self-test measures. So the lean form keeps the members' own implicit tap and is held to the 2-level
 bound on lavapipe; the explicit tap is a priced variant.
 
-**Rows** (scene family, ROWS `as_one_draw` selects all four; each counts the 19 members folded in
-`rowReplaced`, lavapipe: `replaced 19 draws by its own body in 1 of 1 timed replays` on every row
-of both frames, passes +0):
-- `sheet fold: the run of stacked sheets as one draw: on`: the lean form;
-- `sheet fold: the run of stacked sheets as one draw: off (drawn)`;
-- `sheet fold: the run of stacked sheets as one draw, each layer's tap at its level behind its
-  tests (priced)`: the lean form with the LEVEL tap through the trilinear set (against on: the
-  implicit tap through the anisotropic sampler and the taps of failing layers, about 9.1 against
-  at most 7.2 reads a fragment before the depth test's cut);
-- `sheet fold: the run of stacked sheets as one draw, its layer table read per triangle (the
-  earlier form, priced)`: the earlier form (against on: the table's 269 texel reads a fragment).
-The four forms are one module (`g_mode.w`), so every row pays the register footprint of the
-largest path; the slot count is unchanged (224 of 224). D3D11, GL and Metal not run.
+**Rows.** The lean form's rows (on, off, LEVEL, TABLE) are replaced by the loop-free forms' rows
+below ("The loop-free forms"): the lean form keeps a priced row of its own, the LEVEL and TABLE
+forms are retired (both priced as losses on the Pixel: +30.7 and +113.3 ms on the heavy boat frame
+against the 35.0 ms baseline, the lean form +37.1).
 
+### The loop-free forms
+
+**What the phone said.** The Pixel's rows run of the lean form (Adreno 640, the
+heavy boat frame, baseline 35.0 ms): the lean form +37.1 ms, its LEVEL variant +30.7, the earlier
+TABLE form +113.3. The stand-in rows on the same run (one full-target draw, N fixed bilinear taps at
+N fixed affine maps of the pixel's position, no loop, no branch, summed): 6 taps -3.4 to -4.9 ms,
+6 taps with one depth read and 6 compares -4.2 to -6.0, 12 taps inside noise, 21 taps +3 to +6.
+Straight-line code with fixed taps is cheap on this GPU; the lean form's fragment (9.1 reads)
+differs from the stand-in's by its loop over the layers, its branches on the pixel (the quad near
+the box, the layer live), its per-layer constants read from the block by the loop's index, and its
+outline of up to 8 edges. Which of these costs is what the rows below isolate.
+
+**The forms** (`sheet_fold.hlsl`, one module, the form in `g_mode.w`; `rd_sheet_fold_draw.h`
+`RD_SFD_FORM_*`). In every loop-free form a layer is one weight, inside its box x its depth test x
+its outline (or its box alone), each compare a float (`float(a >= b)`) multiplied in, so no branch
+and no select on the pixel; its tap is always taken (an implicit `Sample` in uniform flow: the
+members' level and filter, one UV map a layer so its derivatives are the members'), and its term is
+multiplied by the weight. The straight-line code is written out by the preprocessor
+(`SF_REP8`, `SF_REP19`): DXC's SPIR-V keeps an `[unroll]`ed loop as a loop with an unroll hint and
+a variable index (checked: the first build's `[unroll]` forms left 8 loops in the SPIR-V and every
+block read by a computed index). Written out, the SPIR-V (`spirv-cross` back to GLSL) has 3,807
+block reads by a literal index (`g_sfL[285u]`) and 56 by a variable one, all in the lean form's
+loop; the loop-free forms have no loop, and their only branches are on uniform values (the frame's
+Z scale and the layer's Z inside `gs_depth`, the layer's DECAL bit in its term).
+
+- SPLIT (the default, the on row): the run drawn as a few draws by screen region. The CPU
+  (`rd_sfd_split`) cuts the union's texels into at most 8 rectangles at the layers' box edges (each
+  box widened by half a GS pixel), greedily, the cut that lowers the taps summed over the pixels
+  (area x layers) most, until 8 or no cut lowers it; each region names the layers whose box meets
+  it, and its draw (scissor the region) holds them in slots 0..K-1 of the block (a region past 8
+  layers drawn twice: the terms add under ONE / ONE, the same sum by `rd_sheet_fold.h`). The shader
+  takes slot j behind a branch on j < K, uniform over the draw. The RHI has no specialization
+  constant and the slots are full (224 of 224), so K is a uniform.
+- SPLIT8: SPLIT with every slot evaluated (a slot past K a zero layer, its weight 0, its tap at
+  texel 0): the uniform branch apart.
+- SPLIT32: SPLIT at 32 rectangles: the regions' count apart.
+- S19: one draw, 19 layers straight (a run of fewer padded by zero layers, more drawn as today):
+  the loop and the branches apart.
+- S19_BRANCH: one draw, the 19 written out with the lean form's body (its branches: the tap behind
+  the quad's nearness, the term behind live): the indices literals with the branches kept, so
+  against LOOP the indexing, against S19 the branches.
+- S19_BOX: S19 with each outline its box (4 compares): the outline's cost. Exact only where a
+  sheet's outline is its box; wrong in the picture elsewhere.
+- S19_BOX_TILE: S19_BOX times the layer's bit of the tile mask (one table `Load` a fragment): the
+  mask as a multiply.
+- S19_BOX_LEVEL: S19_BOX with each tap `SampleLevel` at the layer's level through the members'
+  sampler: the implicit tap against the explicit one.
+- LOOP: the lean form, unchanged.
+
+FOLDSTATIC_NUMBERS
 ## The shadow break's stencil
 
 **Why SCENE's pass breaks for the shadows.** In every profile the shadow chain ends SCENE's pass
