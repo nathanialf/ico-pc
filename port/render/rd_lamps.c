@@ -86,6 +86,7 @@
 
 #include "rd_glow_blur.h"
 #include "rd_lamps.h"
+#include "rd_try_rows.h" /* the rc bench's aura row */
 #include "rd_start_checks.h"
 #include "rd_mesh.h"
 #include "rd_paste_spec.h"
@@ -1942,8 +1943,36 @@ bool rd__lamps_lowres_on(void)
             s_lr.box = true;
             s_lr.on = msEligible() ? 1 : 0;
         }
+        if (rd__tr_forced() == RD_TR_GLOW_LOWRES) {
+            s_lr.on = 1; /* the rc bench's glow row by the tests' word (rd_try_rows.h) */
+        }
     }
     return s_lr.on == 1;
+}
+
+/* the rc bench's glow row (rd_try_rows.h RD_TR_GLOW_LOWRES): LOWRES in
+ * force while the row is (1) and back (0), WORK2 made again at the size;
+ * on the bench's thread while the render thread idles */
+void rd__target_remake_one(int named);
+void rd__lamps_lowres_bench(int on);
+
+void rd__lamps_lowres_bench(int on)
+{
+    static int s_saved = -1;     /* s_lr.on before the row, -1 not in force */
+    (void)rd__lamps_lowres_on(); /* the setting read first */
+    if (on && s_saved < 0) {
+        s_saved = s_lr.on;
+        s_lr.on = 1;
+    } else if (!on && s_saved >= 0) {
+        s_lr.on = s_saved;
+        s_saved = -1;
+    } else {
+        return;
+    }
+    s_lr.fresh = false;
+    if (g_rd.hasDevice) {
+        rd__target_remake_one(RD_TARGET_WORK2);
+    }
 }
 
 float rd__lamps_lowres_factor(void)
@@ -2178,7 +2207,22 @@ static void fillCB(IcoDrawCB *cb, const RdTargetRec *w2, const RdTargetRec *sc)
     cb->scale[2] = (float)s_lmsN; /* depth_down_ms_ps's sample table (4 or 8) */
 }
 
+static bool lowresFillAs(Replay *r, RdTargetRec *w2, RdTargetRec *sc, uint32_t id);
+
 static bool lowresFill(Replay *r, RdTargetRec *w2, RdTargetRec *sc)
+{
+    return lowresFillAs(r, w2, sc, idOf(RD_TARGET_WORK2));
+}
+
+/* the rc bench's aura row (rd_try_rows.c): AURA_WORK's depth at the game's size */
+bool rd__lamps_depth_down(Replay *r, RdTargetRec *dst, RdTargetRec *sc, uint32_t id);
+
+bool rd__lamps_depth_down(Replay *r, RdTargetRec *dst, RdTargetRec *sc, uint32_t id)
+{
+    return lowresFillAs(r, dst, sc, id);
+}
+
+static bool lowresFillAs(Replay *r, RdTargetRec *w2, RdTargetRec *sc, uint32_t id)
 {
     RdPipeKeyInt k = rd__post_key(RD_VS_BLIT, RD_FS_DEPTH_DOWN, RHI_FMT_UNKNOWN);
     k.depthFmt = RHI_FMT_D32F_S8;
@@ -2198,7 +2242,7 @@ static bool lowresFill(Replay *r, RdTargetRec *w2, RdTargetRec *sc)
     if (!g.id) {
         return false;
     }
-    const uint32_t w = w2->tw, h = w2->th, id = idOf(RD_TARGET_WORK2);
+    const uint32_t w = w2->tw, h = w2->th;
     const bool poison = rd__lamps_poison();
     rd__transition(cl, w2->depth, &w2->depthState, RHI_STATE_DEPTH_WRITE);
     RhiRenderPassDesc p;
@@ -2728,6 +2772,9 @@ static void lowresNote(void)
 
 void rd__lamps_lowres_depth(Replay *r, DrawSetup *ds)
 {
+    if (rd__tr_aura_depth(r, ds)) {
+        return; /* the rc bench's aura row: AURA_WORK at the game's size (rd_try_rows.h) */
+    }
     if (s_lr.on != 1 || !ds || !ds->tdId) {
         return;
     }

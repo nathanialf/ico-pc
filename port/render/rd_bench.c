@@ -96,6 +96,7 @@
 #include "rd_adreno_rows.h" /* the adreno rows: one mechanism of a tiler each */
 #include "rd_sheet_price.h" /* SHEETPRICE: the sheet fold's price (RD_BENCH_S_SP*) */
 #include "rd_l0_price.h"    /* LIST0PRICE: list 0's fragment work priced (RD_BENCH_S_L0P*) */
+#include "rd_try_rows.h"    /* TRYREV: the experiment rows (RD_BENCH_S_TR*) */
 #include "rd_reduce_rows.h" /* the reduction rows */
 #include "rd_aa0_pairs.h"   /* the softening's AA0 by bilinear pairs */
 #include "rd_aa0_quads.h"   /* and by bilinear quads */
@@ -778,6 +779,11 @@ static void switchesRestore(void)
             rd__l0p_force(-1); /* LIST0PRICE: the price row off */
         }
     }
+    for (int sw = RD_BENCH_S_TR0; sw <= RD_BENCH_S_TR_LAST; sw++) {
+        if (s_sw.set[sw]) {
+            rd__tr_force(-1); /* TRYREV: the experiment row off */
+        }
+    }
     for (int sw = RD_BENCH_S_RDR0; sw <= RD_BENCH_S_RDR_LAST; sw++) {
         if (s_sw.set[sw]) {
             rd__reduce_rows_force(-1); /* the reduction's draw by today's entry */
@@ -868,6 +874,10 @@ static void switchSetHere(int sw)
     }
     if (sw >= RD_BENCH_S_L0P0 && sw <= RD_BENCH_S_L0P_LAST) {
         rd__l0p_force(sw - RD_BENCH_S_L0P0); /* LIST0PRICE: rd_l0_price.h RD_L0P_* */
+        return;
+    }
+    if (sw >= RD_BENCH_S_TR0 && sw <= RD_BENCH_S_TR_LAST) {
+        rd__tr_force(sw - RD_BENCH_S_TR0); /* TRYREV: rd_try_rows.h RD_TR_* */
         return;
     }
     if (sw >= RD_BENCH_S_RDR0 && sw <= RD_BENCH_S_RDR_LAST) {
@@ -1970,6 +1980,13 @@ int rd_bench_candidates(const RdBenchFrame *b, RdBenchVariant *out, int max)
     put(out, max, &n, "baseline", 0, 0, RD_BENCH_S_NONE, 0, 0);
     if (!g_rd.hasDevice) {
         return n;
+    }
+    /* TRYREV's experiment rows first where ROWS names them (rd_try_rows.h:
+       ahead of the cap of variants), else at the block's place below */
+    for (int k = 0; rd__tr_first_get() && k < RD_TR_ROWS; k++) {
+        if (rd__tr_offer(k, b->listActions)) {
+            cand(out, max, &n, rd__tr_name(k), RD_BENCH_S_TR0 + k, 0);
+        }
     }
     /* exact: the order and the work change, the picture must not */
     if (rhi_backend() == RHI_BACKEND_VULKAN && !rhi_limits()->wideBarriers) {
@@ -3334,6 +3351,14 @@ int rd_bench_candidates(const RdBenchFrame *b, RdBenchVariant *out, int max)
             cand(out, max, &n, rd__l0p_name(k), RD_BENCH_S_L0P0 + k, 0);
         }
     }
+    /* TRYREV's block: the experiment rows (rd_try_rows.h), where each can
+     * change the frame; the adreno family's rule (run only where ROWS names
+     * them); priced, each */
+    for (int k = 0; k < RD_TR_ROWS && k <= RD_BENCH_S_TR_LAST - RD_BENCH_S_TR0; k++) {
+        if (!rd__tr_first_get() && rd__tr_offer(k, b->listActions)) {
+            cand(out, max, &n, rd__tr_name(k), RD_BENCH_S_TR0 + k, 0);
+        }
+    }
     /* the floor's account of the picture (rd_floor.h): timed, each; the
      * two extra passes exact */
     const int floors = rd__floor_plan(b);
@@ -3947,6 +3972,10 @@ void rd_bench_variant_marks(RdBenchVariant *v)
            (rd_adreno_rows.h) */
         fam |= ICO_BENCH_FAM_ADRENO;
         removes = false;
+    } else if (v->sw >= RD_BENCH_S_TR0 && v->sw <= RD_BENCH_S_TR_LAST) {
+        /* TRYREV: the experiment rows, the adreno family alone (rd_try_rows.h) */
+        fam |= ICO_BENCH_FAM_ADRENO;
+        removes = false;
     } else if (v->sw >= RD_BENCH_S_L0P0 && v->sw <= RD_BENCH_S_L0P_LAST) {
         /* LIST0PRICE: the scene family, no work left out (rd_l0_price.h) */
         fam |= ICO_BENCH_FAM_SCENE;
@@ -4015,7 +4044,9 @@ void rd_bench_variant_marks(RdBenchVariant *v)
                   v->sw == RD_BENCH_S_RO_STENCIL_ON || /* PASSBREAK (rd_ro_stencil.c) */
                   v->sw == RD_BENCH_S_RO_STENCIL_OFF ||
                   (v->sw >= RD_BENCH_S_L0P0 && /* LIST0PRICE (rd_l0_price.c) */
-                   v->sw <= RD_BENCH_S_L0P_LAST));
+                   v->sw <= RD_BENCH_S_L0P_LAST) ||
+                  (v->sw >= RD_BENCH_S_TR0 && /* TRYREV (rd_try_rows.c) */
+                   v->sw <= RD_BENCH_S_TR_LAST));
     v->pin = (uint8_t)(v->sw != RD_BENCH_S_FAKE && rd_bench_pins(v->classes, v->lists));
     if (v->sw >= RD_BENCH_S_FL0 && v->sw <= RD_BENCH_S_FL_LAST) {
         v->pin = (uint8_t)rd__floor_pinned(v->sw - RD_BENCH_S_FL0);

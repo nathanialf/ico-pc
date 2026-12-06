@@ -28,7 +28,8 @@
 #include <string.h>
 #include <time.h>
 #include "../fmv/rd_video.h"
-#include "rd_glass.h" /* rd_glass_reset */
+#include "rd_try_rows.h" /* the rc bench's experiment rows */
+#include "rd_glass.h"    /* rd_glass_reset */
 #include "rd_lamps.h"
 #include "rd_log_line.h"
 #include "rd_made_outside.h" /* what play makes outside the key cache, named */
@@ -744,6 +745,9 @@ static void namedTargetDesc(int id, uint32_t gsW, uint32_t gsH, uint32_t *w, uin
     if (id == RD_TARGET_WORK2 && rd__lamps_lowres_on()) {
         *depth = 1; /* the lamps' own depth at that size (rd_lamps.c) */
     }
+    if (id == RD_TARGET_AURA_WORK && rd__tr_aura_gs()) {
+        *depth = 1; /* the rc bench's aura row: its own depth at the GS size (rd_try_rows.h) */
+    }
     /* the scene's scale applies to a scene-class target's texture, not to
      * the GS size: rd__target_scale_of */
 }
@@ -761,8 +765,9 @@ static int sceneClass(int id)
      * (rd_lamps.h: the lamps and the mask drawn at the PS2's own resolution,
      * the reduction's input), with its own depth (namedTargetDesc) */
     return id == RD_TARGET_SCENE || id == RD_TARGET_DISPLAY ||
-           (id == RD_TARGET_WORK2 && !rd__lamps_lowres_on()) || id == RD_TARGET_AURA_WORK ||
-           id == RD_TARGET_DATE_SNAPSHOT || id == RD_TARGET_DISPLAY_HELD;
+           (id == RD_TARGET_WORK2 && !rd__lamps_lowres_on()) ||
+           (id == RD_TARGET_AURA_WORK && !rd__tr_aura_gs()) || id == RD_TARGET_DATE_SNAPSHOT ||
+           id == RD_TARGET_DISPLAY_HELD;
 }
 
 /* DISPLAY and its held copy (the motion blur), of one size and scale */
@@ -2414,6 +2419,36 @@ static void recreateTargets(void *arg)
     createNamedTargets();
     rd__temp_target_pool_clear(); /* the parked textures have the old scale */
     rd__fog_scene_remade();       /* a new SCENE size: the fog's probe and self-test */
+}
+
+/* the rc bench's experiment rows (rd_try_rows.c), on the bench's thread
+ * while the render thread idles: one named target made again at the scale
+ * in force (every named target so: rd__targets_remake) */
+void rd__target_remake_one(int named);
+
+void rd__target_remake_one(int named)
+{
+    if (named < 0 || named >= RD_TARGET_COUNT) {
+        return;
+    }
+    rhi_wait_idle();
+    RdTargetRec *t = &g_rd.targets[named];
+    if (t->live) {
+        rd__target_destroy_gpu(t);
+    }
+    uint32_t keepViews[3];
+    memcpy(keepViews, t->viewTex, sizeof(keepViews));
+    memset(t, 0, sizeof(*t));
+    memcpy(t->viewTex, keepViews, sizeof(keepViews));
+    t->live = 1;
+    t->named = 1;
+    namedTargetDesc(named, g_rd.gsW, g_rd.gsH, &t->w, &t->h, &t->format, &t->withDepth);
+    rd__target_scale_of(t, named);
+    if (!rd__target_create_gpu(t, s_targetNames[named])) {
+        rd__log("could not create target %s", s_targetNames[named]);
+    }
+    t->clearPending = 1;
+    rd__temp_target_pool_clear();
 }
 
 static void fogAaReconcile(void *arg)
