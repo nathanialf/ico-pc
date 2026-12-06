@@ -577,7 +577,11 @@ bool rd__fog_ro_here(const RdTargetRec *tz, const RdTargetRec *tc, uint32_t zid)
 void rd__fog_ro_resume(uint32_t zid)
 {
     const struct Replay *r = s_ro.r;
-    if (!r || zid == 0 || r->passOpen || s_ro.openReplay != g_rd.replayCounter ||
+    /* the replay's counter first: s_ro.r is a replay's own record, on that
+     * replay's stack, and outlives it here (read after its replay it is
+     * another call's memory: the sanitizer's stack-use-after-return in
+     * rd_vu_pm_sabotage); it is this replay's only while openReplay is */
+    if (!r || zid == 0 || s_ro.openReplay != g_rd.replayCounter || r->passOpen ||
         r->passSerial != s_ro.serial) {
         return; /* the read-only pass still open, ended by a write, or another pass since */
     }

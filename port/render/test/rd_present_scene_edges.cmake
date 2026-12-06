@@ -16,7 +16,10 @@
 # ICO_VK_FAKE_TRANSFORM=90 (the Pixel's pre-rotated swapchain: the present
 # draws the picture, the swapchain path's turn pass turns it into a 1080x2364
 # twin, and the PNG is that twin read back and turned back): with
-# ICO_RD_PRESENT_SCENE=0 and =1.  No target is read before the present (no
+# ICO_RD_PRESENT_SCENE=0 and =1, both under ICO_RD_REDUCE_WINDOW=0 (the
+# reduction into the window, on by default, leaves the reduction undrawn
+# too: the off run here is the present through DISPLAY, the reduction drawn).
+# No target is read before the present (no
 # --pass-dump: a read of DISPLAY draws it on demand and the present then
 # reads DISPLAY), so the on run's present is the window's: the box blit
 # sampling SCENE through the reduction's steps.  The path ran: the on run's
@@ -56,6 +59,7 @@ foreach(name IN LISTS names)
     execute_process(COMMAND "${CMAKE_COMMAND}" -E env "TMPDIR=${OUT}/tmp"
                             ICO_VK_FAKE_LIMITS=moltenvk ICO_RD_VU_PREPASS=0
                             ICO_VK_FAKE_TRANSFORM=90 ICO_RD_PRESENT_SCENE=${onoff}
+                            ICO_RD_REDUCE_WINDOW=0
                             "${TOOL}" "${dump}" "${png}" ${args}
                     RESULT_VARIABLE rc OUTPUT_VARIABLE out ERROR_VARIABLE err)
     if(first AND rc EQUAL 77)
