@@ -666,8 +666,8 @@ in the `x64` folder, beside the program's `.exe`; on any computer, if the game o
 Options > Graphics > Graphics API to OpenGL and start it again, or write `backend = "opengl"`
 under `[video]` in `config.toml` ([more](OPTIONS.md#choosing-the-renderer)). OpenGL needs a graphics driver with OpenGL 4.3,
 or OpenGL 4.2 with the additions the game needs; the log says which version your driver offers
-and names anything missing. OpenGL has only been checked on a software
-renderer, so if it fails or looks wrong, send `logs/ico-pc.log` (the lines starting `window:`
+and names anything missing. OpenGL has been checked on a software renderer and started on one
+older Intel graphics chip, so if it fails or looks wrong, send `logs/ico-pc.log` (the lines starting `window:`
 and `rhi_gl:`) with your graphics card and driver.
 
 **The window goes black and "Not Responding" after switching the Graphics API to OpenGL.**
@@ -681,21 +681,24 @@ long, and either "the graphics driver is working" (it is busy: wait, it gets the
 from the driver" with for how long. The game only gives up when the driver has done no work at
 all for about 15 seconds (half the watchdog time in `ico-pc.ini`); a driver that is slow but
 working is waited for. Some of the 3D graphics are now prepared after the game starts instead of
-before, so the first room can pause for a moment the first time some things appear; that is the
-driver finishing them, not a freeze. If the driver stops answering, the game goes back to the
+before, so the picture can stop the first time something appears that needs a part still being
+prepared: a moment on most computers, longer on a slow driver. That is the driver finishing it,
+once for each part, not a freeze. If the driver stops answering, the game goes back to the
 Graphics API you had before and shows a message that says "OpenGL could not start: the graphics
 driver stalled compiling ...". Keep the Graphics API you had, or update the graphics driver and
-try again. If the game stops responding during a switch for a whole minute, it closes itself
-with a message and writes a report file. Either way the log says how far the switch got: its last
+try again. If no part of the graphics gets ready for a whole minute during a switch, the game
+closes itself with a message and writes a report file, even if the second line still says the
+driver is working; the next start uses the Graphics API you had before. Either way the log says how far the switch got: its last
 lines start with `window: switch` and name each step, a line with `compiling for` in it names what
 the driver was busy with and whether it was working, and the lines with `start-up set` in them
 say how far it got. Send the newest file in `logs` that starts with `report-` (or `ico-pc.log`)
 with your graphics card and driver.
 
 **The game crashed when I closed it after trying OpenGL.** If the switch to OpenGL did not
-start and you closed the game later, the game could crash on the way out. This release has an
-attempted fix. If it still happens, send the newest file in `logs` that starts with `report-` (or
-`ico-pc.log`): its crash lines now name the part of the graphics driver the crash was in.
+start and you closed the game later, the game could crash on the way out. The game has an
+attempted fix. If it still happens, send the newest file in `logs` that starts with
+`report-` (or `ico-pc.log`); on Linux its crash lines name the part of the graphics driver the
+crash was in.
 
 **I chose Direct3D 11 and the game does not start.** Direct3D 11 has not been tried on any
 Windows computer, so this can happen. Open `ico-pc.ini` in the `x64` folder with Notepad and

@@ -68,8 +68,8 @@ game's **Button configuration** gives the zoom.
 In cutscenes on the European, Japanese, Korean and Asian discs you can zoom
 with R2 too, but the game lets the zoom go back out each time the scene cuts
 to a new shot. Turn on **Options > Gameplay > Cutscenes > Keep zoom between
-shots** to stay zoomed in across the cuts while you hold R2 (or after you
-turned it on with **Toggle**).
+shots** to stay zoomed in across the cuts while you hold R2 (or turned it
+on with **Toggle** during the cutscene).
 
 The right stick turns the camera to look around, and the camera drifts back
 to Ico slowly once you let go. To bring it back at once, turn on **Options >
@@ -96,10 +96,12 @@ menus, the touch screen's buttons, photo mode (see
 not changed. With **Mirror mode** on, **Invert camera left/right** still
 turns the camera the opposite way on the screen, the same as without it.
 Both start Off, show from the title screen and the pause menu on every
-disc and on phones, and are kept in the settings file. A settings file
-with the old **Invert mouse up/down** turned on starts with **Invert
-camera up/down** On. Photo mode has a setting of its own for up and down
-and does not follow **Invert camera up/down**; the old **Invert mouse
+disc and on phones, and are kept in the settings file. If your settings
+have the old **Invert mouse up/down** turned on, **Invert camera up/down**
+starts On, and it now also turns the controller's stick, the look pad on the
+touch screen and the camera keys the other way, not only the mouse; turn it
+off here if you do not want that. Photo mode has its own up and down setting
+and does not follow **Invert camera up/down**, and the old **Invert mouse
 up/down** is not carried over to it (see [Take a photo](#take-a-photo)).
 
 To see where Yorda is without calling her, set **Options > Controls > Look

@@ -2478,6 +2478,25 @@ still sequences.
 
 [RENDER_PERF.md](RENDER_PERF.md): the per-replay performance record, its GPU timestamps, the 10 s lines built from it and the measurements kept from the phones.
 
+### The units on in a release
+
+Each runs behind its own start-up self-test and is off where that fails. The checked list is
+`tools/check_rc_text.py` `RELEASE_ON_UNITS` (each unit's default `#define`), which also holds the
+earlier ones (`rd_native.c`, `rd_native_share.c`, `rd_vtx_pos.c`, `rd_turn_all.c`,
+`rd_soft_fold.c`, `rd_aa0_pairs.c`, `rd_sprite_straight.c`). The units added to it since the last
+of those, and the reduction into the window (its default in `rd_reduce_window.h`), exact unless
+noted:
+
+- the fog drawn early, with its depth read in place (`rd_fog_early.c`);
+- the glow clean-up skip (`rd_glow_cleanup.c`);
+- clears done when due (`rd_clear_due.c`);
+- additive sheets left out within a summed bound of 2 levels (`rd_sheet_add.c`; not exact: up to 2
+  levels on the stage 42 boat frame, 1 of the 26 gate frames);
+- the shadow volumes' shared side quads in their exact form (`rd_volume_pairs.c`; the every-pair
+  form is a bench row only);
+- the reduction drawn straight into the window's image where only the present reads DISPLAY
+  (`rd_reduce_window.c`).
+
 ## Dumps and the replay tool
 
 A [.rddump](ARCHITECTURE.md#terms) is the in-memory frame, little-endian, versioned by

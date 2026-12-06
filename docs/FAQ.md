@@ -38,7 +38,10 @@ instead?**
 Yes. Open **Options > Controls > Zoom type** and choose **Toggle**. Then one
 press of R2 zooms the camera in and another press zooms it out. The camera
 also zooms back out by itself when a cutscene takes over or the game zooms
-the camera itself, and when you go into another room. **Hold** is the
+the camera itself, and when you go into another room. In cutscenes on the
+European, Japanese, Korean and Asian discs, the zoom also goes back out
+each time the scene cuts to a new shot, unless you turn on **Options >
+Gameplay > Cutscenes > Keep zoom between shots**. **Hold** is the
 game's own way. The row shows from the title screen and the pause menu, on
 every disc, and it is kept in your settings. A save state made with the
 other Zoom type loads with the one you have now.
@@ -239,15 +242,27 @@ second of play has passed. Turn it Off the same way.
 
 ## The counter shows 30 at Frame rate 60
 
-The game makes 30 new pictures a second of its own and fills the gaps with
-pictures in between, so 60 a second needs the graphics card to draw every
-screen refresh in time. When a picture takes longer than one refresh of the
-screen, the game shows only its own pictures (30 a second) until the card
-has the time again, so the game keeps its normal speed. It goes back to 60
-within a couple of seconds once the card keeps up. A card that is always
-too slow stays at 30, and tries 60 again from time to time (every few
-seconds at first, then at most every 16 seconds); each try can show as one
-small stutter.
+The game makes 30 new pictures a second of its own (25 with a European
+disc) and fills the gaps with pictures in between, so 60 a second needs the
+graphics card to draw a picture every screen refresh. When it cannot, the
+game itself keeps its normal speed and only the pictures in between are
+left out.
+
+Where the game can time the graphics card, it shows as many of the pictures
+in between as the card has time for, so the counter shows a number between
+30 and 60 that follows how heavy the scene is: about 40 when a picture
+takes 25 ms. A card too slow even for the game's own 30 shows fewer, and
+pictures are left out instead of the game slowing down.
+
+In the other cases the game shows only its own 30 while the card is too
+slow, and goes back to 60 within a couple of seconds once it keeps up. A
+card that is always too slow stays at 30 and tries 60 again from time to
+time (every few seconds at first, then at most every 16 seconds); each try
+can show as one small stutter. These cases are: a device that does not
+report how long its pictures take; **Vertical sync** on with **Frame rate**
+equal to your screen's refresh rate (60 on a 60 Hz screen); and
+**Vertical sync** on with Direct3D 12, Direct3D 11 or OpenGL, or with a
+screen that only takes a new picture at each refresh.
 
 What to lower, in this order (Options):
 
