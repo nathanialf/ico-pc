@@ -5945,6 +5945,7 @@ static bool replayFrame(const RdFrame *f, int keep, bool present)
     rd_cpu_picture(f->number); /* the walk's end: the picture's phases folded */
     rd__vu_skin_end();         /* outside every pass */
     s_ms.r = NULL;
+    rd__fog_ro_walk_end(&r); /* the unit's pointer to this walk's record dropped (rd_fog_ro.c) */
     rd__diag_frame(f, s_ms.want);
     s_vpExact = false; /* the present sets its own viewports */
     rd__stats_here()->pipelines = rd__pipeline_count();
