@@ -110,6 +110,9 @@ int rd_layers_unit(const char *label, const char *fs, int list)
     if (starts(label, "motion blur")) {
         return RD_LU_MOTION_BLUR;
     }
+    if (list == 11) {
+        return RD_LU_LIST11; /* list 11's draws in the softening's pass too */
+    }
     if (starts(label, "soften")) {
         return RD_LU_SOFTEN;
     }
@@ -118,6 +121,9 @@ int rd_layers_unit(const char *label, const char *fs, int list)
     }
     if (starts(label, "present") || starts(label, "window")) {
         return RD_LU_PRESENT;
+    }
+    if (strstr(fs, "reduce") != NULL) {
+        return RD_LU_REDUCTION; /* DISPLAY drawn on demand at a replay's start */
     }
     if (starts(label, "shadow count") || starts(label, "DATE snapshot") ||
         strstr(label, "SHADOW") != NULL) {

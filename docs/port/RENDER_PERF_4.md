@@ -307,3 +307,151 @@ with only small passes or a copy between them (MB the pair's loads and stores):
 
 The first room and the pause also keep the reduction's pass under the reduction into the window:
 their motion blur reads DISPLAY at the next replay's start, so DISPLAY is drawn there on demand.
+
+## Full-screen layers, counted
+
+On the Pixel 4 XL a full-size pass with one full-screen draw costs about 2.1 ms and list 3's pass on the
+lamps frame (the shadow composites, the fog and its tint) about 10.8 ms over the same pass with nothing
+drawn, while triangle count, draw calls and shader weight price near nothing (the rows above and in
+RENDER_PERF_3). So the count that matters is the full-screen layers: the pixels each draw writes or
+blends, divided by the picture's 3040 x 1440 = 4,377,600.
+
+**The report.** `rd_replay_tool <dump> <png> ... --layers` is `--traffic` plus, for the analysed
+picture, one line a draw and the totals by unit (`port/render/tools/rd_replay_layers.c`; the records in
+`port/rhi/rhi_ledger.h`). While the report is armed, each rasterising draw of that picture sits in an
+occlusion query of its own, begun and ended by the RHI's draw forwarders around the backend's draw
+(`rhi_backend.c`); the tool reads the counts when the frame slots come round, before the next picture.
+A line gives the pass's piece label, the list being replayed, the fragment shader's name, the vertex
+count, whether the draw blends or writes (or writes no colour), the depth and stencil tests, the scissor
+within the render area ("box", and its share of the picture) and the samples that passed ("passed": the
+pixels written or blended after the depth and stencil tests and the discards). The unit comes from the
+piece label, the fragment shader and the list (`rd_layers_unit`). Totals: per unit the layers written
+or blended and the layers of the boxes; the frame's colour total leaves out the shadow volumes (stencil
+only, no colour) and the VU pre-pass (no raster).
+
+What "passed" is not: a discarded fragment is not counted, so a draw that discards most of what it
+rasterises (the shadow composites, the fog) shows its box as its rasterised count and "passed" as what
+it wrote; both are printed. A full-screen sprite's box is its rasterised count (every one here is drawn
+over the whole target or its scissor). Mesh draws' boxes are their scissors, not their coverage. The
+counts are lavapipe's, in the phone's form (the traffic ledger's environment above, `--filter
+anisotropic`), the last of three replays.
+
+**The eight frames** (layers written or blended; the composites' and the fog's rasterised layers in the
+second table):
+
+| frame | list 0 | lists 1-2 | count+levels+DATE snap | shadow composites | fog+tint | lists 4-6 sheets | crack fill | aura | glow | motion blur | softening | list 11 | reduction | present | volumes (stencil) | colour total |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| lamps 1151 | 2.89 | 1.92 | 1.12 | 1.97 | 1.05 | 0.04 | 1.00 | - | 0.64 | - | - | - | - | 1.00 | 9.94 | 11.62 |
+| lamps 952 | 1.86 | 3.49 | 1.12 | 0.87 | 1.28 | 0.16 | 1.00 | - | 0.86 | - | - | - | - | 1.00 | 9.35 | 11.63 |
+| lamps 1196 | 2.61 | 2.95 | 1.12 | 1.77 | 1.13 | 0.23 | 1.00 | - | 1.17 | - | - | - | - | 1.00 | 8.16 | 12.97 |
+| boat 4436 | 1.80 | 0.68 | 0.36 | 0.00 | 1.90 | 6.01 | 1.00 | 1.09 | - | - | - | - | - | 1.00 | 0.08 | 13.85 |
+| stage 40 11867 | 1.62 | 0.68 | 1.11 | 0.57 | 0.60 | 3.01 | 1.00 | 1.11 | - | - | - | - | - | 1.00 | 6.05 | 10.70 |
+| hall 43 6148 | 2.67 | 0.02 | 1.08 | 0.33 | 1.30 | 0.30 | 1.00 | 1.09 | - | - | - | - | - | 1.00 | 1.18 | 8.78 |
+| room 3 (letterboxed) | 2.05 | 0.67 | 1.05 | 0.29 | 1.89 | 0.01 | 1.00 | 1.09 | - | 1.00 | 2.17 | 2.26 | 1.00 | 1.00 | 0.77 | 15.47 |
+| pause | 1.47 | 0.07 | 0.25 | 0.01 | 1.72 | 0.00 | 1.00 | 1.02 | - | 1.00 | 2.17 | 1.57 | 1.00 | 1.00 | 0.03 | 12.27 |
+
+| frame | composites: draws, rasterised (boxes) / written | fog + tint: rasterised / written | lists 4-6: draws, boxes / written |
+|---|---|---|---|
+| lamps 1151 | 3, 3.00 / 1.97 | 2.00 / 1.05 | 2, 2.00 / 0.04 |
+| lamps 952 | 3, 3.00 / 0.87 | 2.00 / 1.28 | 4, 4.00 / 0.16 |
+| lamps 1196 | 3, 3.00 / 1.77 | 2.00 / 1.13 | 2, 2.00 / 0.23 |
+| boat 4436 | 19, 0.54 / 0.00 | 2.00 / 1.90 | 39, 39.03 / 6.01 |
+| stage 40 11867 | 4, 2.99 / 0.57 | 1.00 / 0.60 | 17, 17.01 / 3.01 |
+| hall 43 6148 | 15, 2.65 / 0.33 | 2.00 / 1.30 | 15, 15.01 / 0.30 |
+| room 3 (letterboxed) | 7, 1.98 / 0.29 | 2.00 / 1.89 | 3, 3.00 / 0.01 |
+| pause | 6, 0.37 / 0.01 | 2.00 / 1.72 | 3, 3.00 / 0.00 |
+
+Read across: every frame pays three full layers by construction (the DATE snapshot, the crack fill's
+copy and fill into SCENE's next texture, the present), the fog's flat tint is a whole layer on every frame
+but stage 40 (list 4's first sprite: `rgba 223,219,205,4` on the lamps, `0,0,0,50` on the boat, `52,52,52,25`
+in the hall, `57,68,74,15` in the first room and the pause; a LERP by As over every pixel), and the rest
+is the scene's own: list 0 and lists 1-2 (2.5 to 5.4 layers), the boat's and stage 40's list 5 sheets (6.0
+and 3.0), the first room's softening and list 11 (4.4).
+
+**What the phone has already priced of these layers** (the rc bench's knock-out rows, GPU ms, the
+medians of the earlier phone runs the pixel cost account gathered, on lamps 1196 / 952 / boat 41-2816): the three
+shadow composites with the DATE snapshot's pass 5.60 / 3.85 / -1.82; the fog's table sprite (the fog
+draw) 3.36 / 3.51 / 1.61; the fog's offset and clean-up sprites (the flat tint among them, 13.14 M
+fragments) 1.02 / 1.11 / 2.74. So a full-screen layer is not one price: a flat sprite
+blended over SCENE costs a third of a millisecond or less, a textured layer that reads a second
+texture and discards costs several. And the composites' one-draw form (RENDER_PERF_2, "The shadow
+composites as one draw": three rasterised layers to one, within 2 levels) priced -2.1 to +0.5 ms over
+sixteen frames, nothing measurable: the composites' price is not their rasterised layers.
+
+### The candidates, examined
+
+(a) **The shadow composites** (3 draws a level set, 15 in the hall with the volumes' rectangles).
+Each is `sprite_straight_date_gt_ps`: a bilinear tap of its level (SHADOW2, 1, 0), MODULATE, DATE by the
+R8 snapshot's top bit and the alpha test GREATER 0 (`discard`), then a LERP by As (`(Cs - Cd) As >> 7 +
+Cd`, fixed-function dual-source on the phone), black at vertex alpha 120 / 80 / 40 on the lamps (As the level's alpha times that, >> 7). Not a multiply.
+The three LERPs round to 8 bits one after another into SCENE; one fixed-function blend applies one
+rounded `Cs F + Cd G`, and the composition of three rounded LERPs is not one rounded affine map of
+Cd, so one draw can give the same bytes only by reading Cd. The phone has no destination read (the
+profile's "local read no"). The one exact one-draw form is therefore: the DATE snapshot's pass, which
+already samples SCENE whole, writes SCENE's RGBA (16.7 MB stored instead of the R8's 4.2 MB), and one
+draw in list 3's pass reads that copy and the three levels (4 taps, no loop) and writes the three
+LERPs' integer result with the blend off; byte-identical only where the fixed-function LERP equals the
+integer form, which the blend self-test checks on the device for the forest tint (`rd_blend_selftest.c`,
+row 0) and not for every As and Cd. The form priced on the phone was the dual-source fold within 2
+levels (still one draw, no copy); no integer one-draw form was ever on the phone. Not built: it moves
+12.5 MB a picture into the snapshot's store to remove two rasterised layers whose removal (in the
+fold) priced nothing measurable, and its exactness on the phone needs a self-test of every As the
+composites take.
+
+(b) **The crack fill's 5 draws**: four border strips (3 texels wide, `crack_fill_ps`, 0.006 of a layer
+in all) and one interior draw (`crack_straight_22_ps`, 3036 x 1434, 0.995). It is one full layer
+because it writes SCENE's next texture whole (the copy and the fill in one draw, DONT_CARE load):
+there is no separate copy/fill pair to collapse. Writing only the cracks in place would read
+neighbours of the texel being written (a feedback the phone has no read for).
+
+(c) **List 11.** The first room's (letterboxed cutscene) list 11 run is drawn in the softening's
+pass: the white brightness sprite (`rgba 255,255,255,7`, LERP As 7, 1.00 layer), the black dim
+(`0,0,0,52`, 1.00) and the two bars (`0,0,0,128` at FIX 128, 0.26). The dim at As 0 (11:26) is already
+left out (`rd_fold_dead.c`); neither remaining fade is a no-op, so they do not fold (two roundings).
+Under the bars both fades are dead (the bars store Cs and As whatever was there; the run's Z writes
+are dead by the fades fold's own rule): scissoring the two fades to the rows between the bars removes
+0.52 of a layer on that frame alone, two flat sprites of the kind the phone prices at a third of a
+millisecond a whole layer. Not built (value below a bench row's noise; the screen draw's scissor hook
+lives in `rd_replay.c`, at its size cap). The pause's list 11 has a dim at As 76 and the brightness at
+7, both real, and textured menu sprites.
+
+(d) **Full-screen sprites whose blend leaves the target unchanged**: none in the eight frames. Every
+full-screen sprite was checked from `--list`: the fog's flat tint has As 4 to 50 on every frame that
+has it, the composites' alpha test discards where As is 0 already (the `discard` is the no-op), the
+fades are 7, 52 and 76, the only As 0 sprite (the first room's 11:26) is left out today, and the
+boat's and stage 40's list 5 sheets are additive at FIX 4 to 8 over textures with texels above
+`128 / FIX` (the zero cut, `rd_zero_cut.c`, already leaves out FIX 0 meshes and zero particle sprites).
+
+(e) **Clears drawn as full-screen draws**: none. The passes whose first draw is opaque and full-mask
+(the shadow count, the levels, the DATE snapshot, the reduction, the present) are copies or filters
+that read another texture, not clears.
+
+(f) **List 0 backdrops**: no list 0 sprite on any frame (every list 0 draw is a VU mesh). The largest
+single mesh draws write 0.44 of a layer (lamps 1151's first draw, 72 indices) and 0.91 (the boat's sea,
+9273 indices); later opaque draws overwrite part of them. Their order is the front-to-back unit's
+question (`rd_f2b.c`, exact by its rule, priced inside noise, off by default); no CPU proof of a whole
+draw hidden exists on these frames (RENDER_PERF_2, "List 0's overdraw, counted on the CPU": the Hi-Z
+test leaves out 0 to 1 draws).
+
+(g) **The glow's and the aura's pastes.** The glow's paste on the lamps is limited to its rows by the
+pass area (box 3042 x 734 at row 2 on 1151) but not its columns. A column bound by the same rule (the lamps' box columns
+through the reduction, the across taps, the eye blur and the paste) was written and dropped before
+its tests: the lamps' union box spans WORK2's columns 31 to 800 of 816 on 1151 and 0 to 815 on 952
+(`--pass-dump` at 816 x 448, WORK2's lit texels), so the bound is every column on the frames that
+pay for the glow.
+The aura's paste (boat, hall, stage 40, first room, pause) writes 0.99 to 1.00 of SCENE: on the boat
+and the hall `fx_const_straight_ps` over 3042 x 1428 (the band form's interior, alpha-only), on stage
+40 `fx_straight_aura_ps` over 3037 x 1438; its rows and columns are the whole picture because the
+aura's feedback covers it: the aura's box unit (`rd_aura_box.c`, on in this form) leaves the paste
+at 0.99 of SCENE on these frames.
+
+### Cuts built, and the layers after
+
+None. No full-screen layer in the eight frames is a no-op or dead for its whole extent; the dead
+parts found (the first room's fades under its bars, 0.52 of a layer of flat sprites) are below a
+bench row's noise by the phone's own price of a flat layer, and the composites' exact one-draw form
+needs a copy the phone does not make today and replaces a fold that priced nothing. The layers after
+are the layers above. What the counts point at instead: the layers with a price are the textured,
+discarding ones (the composites with their snapshot, the fog's draw) and the boat's and stage 40's
+list 5 sheets (6.0 and 3.0 layers of additive FIX 4 to 8 meshes; the sheet fold, a loss on the phone in
+every form, is RENDER_PERF_3's), not the flat ones.
