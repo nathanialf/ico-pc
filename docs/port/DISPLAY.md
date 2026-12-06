@@ -1337,23 +1337,24 @@ alpha stays the grid's.
   and the GPU has nothing else to draw for the rest of each 16.7 ms. The cell models it (54 of every
   300 frames a load's, the other pictures 23.5 ms, reads 11.3 ms, the phone's slots, 90 Hz): the
   loads' frames presented at 59.0 a second of the 59.9 asked, the rest at 42.2 of the 42.4 their
-  pictures allow, 15.7 ms of idle after each keep frame, with or without the change below; nothing
+  pictures allow, 15.7 ms of idle after each keep frame; nothing
   holds the picture after a keep frame there. The phone report's yardstick, 1000 / the pictures'
   mean GPU time, mixes the load's 1 ms pictures with the full ones and asks 0.83 of it where the
   pacing is at 0.99 of the two weighted by their time; a block with a load reads under 0.9 whatever
   the pacing does. Keep frames among full pictures (a quarter at random, the pause menu's form) are
   where the pacing held the next picture: the allowance charged a keep frame's present the scene's
   figure until its record came two pictures later, and refused further presents after it while the
-  GPU ran dry (35 in the cell). Now a keep frame's present is charged the keep frames' own typical,
-  as the step rule plans it (`pace_budget_present_as`, `pace_budget_allows_paced_as`; its record
-  settles that charge, `PaceBudget.settleNs`): 11 such refusals (the balance's own lag behind the
-  records, after full pictures too), the idle a keep frame 11.7 to 10.4 ms, 47.2 to 48.4 presented a
-  second. What is left is what the slots and the frames' arrival force: the picture after a keep
+  GPU ran dry (35 in the cell, 11.7 ms of idle after a keep frame, 47.2 presented a second).
+  Charging a keep frame's present the keep frames' own typical instead was built and taken out
+  again: the cell's refusals fell to 11, and on the Pixel 4 XL the pictures then overlapped on the
+  GPU (the letterboxed room's GPU time 30.4 ms with the change, 21.6 ms with it reverted on the same
+  head), so the allowance still charges the scene's figure. What it leaves is what the slots and
+  the frames' arrival force: the picture after a keep
   frame records after the picture before the keep frame ends on the GPU (two frame slots, the calls
   one at a time) and, two times in three, after its own frame's closing step. The order designed
   against the slots (a third frame slot and the keep frame's present made as the next picture's job
   begins; its costs: every per-slot buffer one and a half times, one more picture in flight, the
-  keep frame shown 17.8 ms later on average) leaves 7.9 ms of the 10.4 at random and nothing in a
+  keep frame shown 18.4 ms later on average) leaves 10.1 ms of the 11.7 at random and nothing in a
   load, where there is nothing to draw: not built. Skipping a load's repeated presents (the panel
   holds the picture) gives the GPU no time it could use, halves the shown count against the rate
   asked and the present clock's cadence: not built. The `GPU between replays` 10 s line's
