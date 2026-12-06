@@ -1851,6 +1851,10 @@ it (the tests: lavapipe has the load op NONE).
 `rd_ro_stencil_ab` runs a third arm, `ICO_RD_RO_STENCIL=layout`, on `fx-shadow-wide` at the Pixel 4
 XL's setting on the VkRenderPass path: every pass-dump PNG and the picture byte for byte against the
 stencil loaded, the same passes and draws, guard 0, the form "layout". The eight shadow frames on
-the VkRenderPass path: RESULT_EIGHT. Lavapipe does not model a tiler's load operations or layouts,
+the VkRenderPass path (`ICO_VK_LEGACY_PASSES=1`, `ICO_RD_RO_STENCIL=0` against `=layout`): the
+presented picture byte for byte the same on all eight, the same draws and passes (e.g. lamps 1151:
+183 and 20), one read-only pass a frame with its stencil not loaded (4,380,480 texels), guard 0,
+the backend's line naming the mixed layout on a VkRenderPass; hall 43 6148 on dynamic rendering the
+same (the picture byte for byte, the line naming dynamic rendering). Lavapipe does not model a tiler's load operations or layouts,
 so this proves the replay's side (the same draws, no stencil reader) and the backend's commands
 being accepted, not the phone's driver; the fog's self-test on the phone is the device's check.
