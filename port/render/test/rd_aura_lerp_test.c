@@ -50,7 +50,6 @@ static int s_fails;
 #define SRC_MAX_H 160
 
 static uint8_t s_src[SRC_MAX_H][SRC_MAX_W][4];
-static int s_sw, s_sh;
 
 static uint32_t s_rng = 0x2F6B1E3Du;
 
@@ -64,8 +63,6 @@ static uint32_t rnd(void)
 
 static void fillSource(int w, int h, int kind)
 {
-    s_sw = w;
-    s_sh = h;
     for (int y = 0; y < h; y++) {
         for (int x = 0; x < w; x++) {
             for (int c = 0; c < 4; c++) {
