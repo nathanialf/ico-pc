@@ -31,3 +31,6 @@ RD_FS_ADR_MB_D1,         /* adreno_mb_d1_ps */
     RD_FS_L0P_ND,    /* vu_np_price_nd_ps */
     RD_FS_L0P_D,     /* vu_np_price_ps */
     RD_FS_L0P_EARLY, /* vu_np_price_early_ps */
+    /* the rc bench's experiment rows' fog upsample (rd_try_fog_half.c), in the
+       slot the zero-term discard (vu_zk_pmfix_s_ps, retired) held */
+    RD_FS_TR_FOG_UP, /* try_fog_up_ps */

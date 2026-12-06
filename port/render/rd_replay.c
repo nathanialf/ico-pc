@@ -86,6 +86,7 @@
 #include "rd_plain_draw.h" /* rd_plain_draw_on: plain_corner_vs */
 #include "rd_drawjoin.h"
 #include "rd_replay.h"
+#include "rd_try_rows.h" /* the experiment rows' fog (rd_try_fog_half.c) */
 #include "rd_fog_early.h"
 #include "rd_fog_ro.h"
 #include "rd_aura_move.h" /* the aura's small passes at the shadow break */
@@ -4465,6 +4466,11 @@ void rd__shadow_count_forget(void)
  * binds it takes it back to DEPTH_WRITE (beginPass). */
 static RhiTexture s_fogLut;
 
+RhiTexture rd__fog_lut_tex(void)
+{
+    return s_fogLut;
+}
+
 static RhiState s_fogLutState;
 
 static RdDepthCopy s_fogDepth; /* the depth's copy on the RD_FOG_COPY path */
@@ -4852,7 +4858,7 @@ static void doFog(Replay *r, const RdFrame *f, const RdCmd *c)
         rd__set_pipeline(s_cl, pipe, &useKey);
         rd__bind_uniform(s_cl, 0, frame);
         rd__bind_uniform(s_cl, 1, rd__draw_group(&cb));
-        rhi_cmd_set_bind_group(s_cl, 2, g2);
+        rhi_cmd_set_bind_group(s_cl, 2, rd__tr_fog_group(r, g2, &useKey, &cb, out, nv, &src, zid));
         dstBind(r, &dp[i].key);
         drawCmd(s_cl, nv, 0, 1);
         if (!rd__no_dual_second(dp, i)) {

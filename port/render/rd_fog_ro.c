@@ -11,6 +11,7 @@
 #include "rd_replay.h"
 #include "rd_tail_depth.h" /* list 11's read-only pass (form B) */
 #include "rd_ro_stencil.h" /* the read-only pass's stencil left untouched */
+#include "rd_try_rows.h"   /* the experiment rows' fog (rd_try_fog_half.c) */
 
 static const char *const kWhy[RD_FRO_WHY_COUNT] = {
     [RD_FRO_OK] = "read in place",
@@ -476,6 +477,7 @@ void rd__fog_early_take(struct Replay *r, RdTargetRec *d, uint32_t did, RhiLoadO
         s_ro.pendForm = RD_FRO_HELD;
         s_ro.r = r;
         rd__fog_early_taken(true);
+        rd__tr_fog_half_pass(r); /* the experiment rows' small fog pass (rd_try_fog_half.c) */
         return;
     }
     if (why != RD_FRO_CAP && why != RD_FRO_OFF) {
@@ -501,6 +503,9 @@ void rd__fog_early_take(struct Replay *r, RdTargetRec *d, uint32_t did, RhiLoadO
         ok = s_ro.src.tex.id != 0;
     }
     rd__fog_early_taken(ok);
+    if (ok) {
+        rd__tr_fog_half_pass(r); /* the experiment rows' small fog pass (rd_try_fog_half.c) */
+    }
 }
 
 const RdFogSource *rd__fog_early_src(void)

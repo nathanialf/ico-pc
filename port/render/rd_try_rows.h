@@ -30,7 +30,13 @@
  *   RD_TR_GLOW_LOWRES the glow's WORK2 one level smaller: the lamps' LOWRES
  *                    (rd_lamps.h; WORK2 at the game's size with its own
  *                    depth taken down from SCENE's) in force; counts WORK2
- *                    remade */
+ *                    remade
+ *   RD_TR_FOG_HALF,  the fog's colour and factor drawn at half (a quarter)
+ *   RD_TR_FOG_QUARTER of SCENE's size each way into a small target of its
+ *                    own where SCENE's pass is ended anyway (the begin of
+ *                    the pass that holds the fog), applied in the fog's
+ *                    place by try_fog_up_ps with a depth-aware upsample
+ *                    (rd_try_fog_half.c); counts the fog draws turned */
 #ifndef PORT_RENDER_RD_TRY_ROWS_H
 #define PORT_RENDER_RD_TRY_ROWS_H
 
@@ -52,6 +58,8 @@ enum {
     RD_TR_RES_85,
     RD_TR_RES_75,
     RD_TR_GLOW_LOWRES,
+    RD_TR_FOG_HALF,    /* rd_try_fog_half.c */
+    RD_TR_FOG_QUARTER, /* rd_try_fog_half.c */
     RD_TR_ROWS
 };
 
@@ -83,6 +91,23 @@ void rd__tr_first(bool first);
 bool rd__tr_first_get(void);
 /* the --stats line */
 int rd__tr_text(char *out, size_t cap);
+/* a row in force by the bench (not the tests' word): rowReplaced counted */
+bool rd__tr_bench_row(void);
+
+/* rd_try_fog_half.c (RD_TR_FOG_HALF, RD_TR_FOG_QUARTER) */
+struct IcoDrawCB;
+/* rd_fog_ro.c rd__fog_early_take: the small pass, the fog's depth source ready */
+void rd__tr_fog_half_pass(struct Replay *r);
+/* rd_fog_straight.c rd__fog_straight_pipe: the fog's draw turned to
+   try_fog_up_ps where the small pass ran this replay (pipeline 0: not) */
+RhiPipeline rd__tr_fog_up(RdPipeKeyInt *k, struct IcoDrawCB *cb);
+/* rd_replay.c doFog: the bind group the draw takes; the draw's words kept */
+RhiBindGroup rd__tr_fog_group(struct Replay *r, RhiBindGroup g2, const RdPipeKeyInt *k,
+                              const struct IcoDrawCB *cb, const void *v, uint32_t nv,
+                              const RdFogSource *src, uint32_t zid);
+int rd__tr_fog_text(char *out, size_t cap);
+/* rd_replay.c: the fog's table texture (0 none made) */
+RhiTexture rd__fog_lut_tex(void);
 
 #ifdef __cplusplus
 }

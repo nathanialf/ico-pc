@@ -5031,6 +5031,7 @@ RdKeyFamily rd__pipe_key_family(const RdPipeKeyInt *k)
     case RD_FS_CRACK_STRAIGHT_32:
     case RD_FS_FOG_STRAIGHT:
     case RD_FS_FOG_CRACK:
+    case RD_FS_TR_FOG_UP:
         return RD_KF_FOG;
     case RD_FS_CRT_BLOOM:
     case RD_FS_CRT_BLUR:

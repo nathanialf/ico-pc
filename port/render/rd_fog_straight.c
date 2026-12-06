@@ -25,6 +25,7 @@
 #include "rd_nodiscard.h" /* RD_NODUAL_ON */
 #include "rd_onepass.h"   /* RD_NODUAL_ONEPASS */
 #include "rd_replay.h"
+#include "rd_try_rows.h" /* the experiment rows' fog (rd_try_fog_half.c) */
 #include "shader_consts.h"
 #include "shaders_gen.h"
 
@@ -205,6 +206,10 @@ RhiPipeline rd__fog_straight_pipe(RdPipeKeyInt *k, IcoDrawCB *cb, RhiPipeline pi
 {
     if (!k || k->fs != RD_FS_FOG) {
         return pipe; /* only fog_lut_ps's draws are counted */
+    }
+    const RhiPipeline up = rd__tr_fog_up(k, cb); /* the experiment rows (rd_try_fog_half.c) */
+    if (up.id) {
+        return up;
     }
     const bool counted = !s_fst.testing; /* the self-test's replays are not the run's */
     if (counted) {

@@ -729,6 +729,9 @@ ico_add_shader(fog_straight_ps fog_straight.hlsl fog_straight_ps fragment DEFINE
 # DrawCB's DF_NODUAL_FACTOR as a select), for a device without dual-source blending
 ico_add_shader(fog_straight_ps fog_straight.hlsl fog_straight_ps fragment DEFINES FOG_STRAIGHT=1
                ICO_NO_DUAL=1 SUFFIX _nodual)
+# the rc bench's experiment rows' fog upsample (try_fog_half.hlsl; port/render/rd_try_fog_half.c):
+# the fog drawn at half or a quarter of SCENE's size applied in the fog's place, depth-aware
+ico_add_shader(try_fog_up_ps try_fog_half.hlsl try_fog_up_ps fragment DEFINES FOG_STRAIGHT=1)
 # the glow's paste, its mask and the constant fold by straight-line entries (glow_straight.hlsl: no
 # loop, no per-draw branch, the GS bilinear's taps as loads at constant offsets), each for its one
 # case, over the texels the sprite covers with its taps inside the source

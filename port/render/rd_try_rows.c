@@ -27,6 +27,10 @@ static const char *const k_names[RD_TR_ROWS] = {
         "tryrev: the scene at 0.75 of its size, upscaled (priced: the picture changes)",
     [RD_TR_GLOW_LOWRES] =
         "tryrev: the glow's WORK2 at the game's size (priced: the picture changes)",
+    [RD_TR_FOG_HALF] =
+        "tryrev: the fog at half size, a depth-aware upsample (priced: the picture changes)",
+    [RD_TR_FOG_QUARTER] =
+        "tryrev: the fog at quarter size, a depth-aware upsample (priced: the picture changes)",
 };
 
 static struct {
@@ -136,6 +140,9 @@ bool rd__tr_offer(int k, const uint32_t listActions[RD_LIST_COUNT])
         return above;
     case RD_TR_GLOW_LOWRES:
         return above && listActions[7] != 0u;
+    case RD_TR_FOG_HALF: /* the fog: a list 4 post sprite */
+    case RD_TR_FOG_QUARTER:
+        return above && listActions[4] != 0u;
     default:
         return false;
     }
@@ -222,10 +229,15 @@ bool rd__tr_fade_take(uint32_t sprites)
     return true;
 }
 
+bool rd__tr_bench_row(void)
+{
+    return s_tr.force >= 0;
+}
+
 int rd__tr_text(char *out, size_t cap)
 {
     if (s_tr.moved + s_tr.dropped + s_tr.folded + s_tr.remade == 0u) {
-        return 0;
+        return rd__tr_fog_text(out, cap);
     }
     return snprintf(out, cap,
                     "try rows: aura draws moved %llu (depth taken down %llu, dropped %llu), fade "

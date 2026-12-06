@@ -3,7 +3,7 @@
 #
 # rd_try_rows_test (rd_try_rows, CPU): every row's name begins "try:" and says it is priced, the
 # offers on a frame without a device, the scale rows' factors under the tests' word.
-target_sources(ico_render PRIVATE rd_try_rows.c)
+target_sources(ico_render PRIVATE rd_try_rows.c rd_try_fog_half.c)
 
 add_executable(rd_try_rows_test test/rd_try_rows_test.c)
 target_compile_options(rd_try_rows_test PRIVATE ${ICO_SEMANTIC_OPTIONS} ${ICO_PORT_WARNINGS})
