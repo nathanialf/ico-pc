@@ -2652,7 +2652,28 @@ Two counts, both on the frames' dumps:
   instances by bound vertex shader (a merged run of the native draw is one GPU draw), and the
   pipeline changes between its draws.
 
-VTXACCT_TABLE
+List 0 on the CPU (`l0 geometry:`, every program; the six frames, phone-matched SCENE 3042x1440):
+
+| frame | draws | triangles | vertices named | a corner clipped | off SCENE | on SCENE, no sample | with samples |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| lamps 1-1151 | 45 | 16,214 | 28,158 | 1,201 | 11,036 | 32 | 3,945 (24 %) |
+| lamps 1-952 | 54 | 17,157 | 29,411 | 1,258 | 6,653 | 120 | 9,126 (53 %) |
+| lamps 1-1196 | 44 | 16,161 | 28,039 | 1,603 | 11,043 | 27 | 3,488 (22 %) |
+| boat 42-4436 | 133 | 44,155 | 103,753 | 337 | 2,236 | 9,895 | 31,687 (72 %) |
+| hall 43-6148 | 366 | 29,136 | 55,288 | 1,459 | 10,089 | 1,299 | 16,289 (56 %) |
+| stage 40 11867 | 94 | 27,063 | 53,315 | 719 | 22,076 | 324 | 3,944 (15 %) |
+
+By program on the lamps frame: prelit 16 draws, 6,741 triangles (1,330 with samples), skin spec 29
+draws, 9,473 (6,836 off SCENE, 2,615 with samples); the boat: prelit 80 draws, 32,237 triangles,
+lit 19 draws 2,594, skin spec 34 draws 9,324 (5,203 of them on SCENE without a sample: small
+far triangles). The windings split about evenly on every frame (lamps 1,950 clockwise, 1,995
+counter-clockwise) because a strip's triangles alternate their order: a back-face test would need
+each strip's parity, which the account does not model. So list 0 submits 16,000 to 44,000
+triangles a picture (48,000 to 132,000 indices), and three quarters of the lamps' and four fifths
+of stage 40's are clipped or off SCENE before the raster: what they cost is their vertex and
+binning work alone.
+
+VTXGPU_TABLE
 
 ### The rows
 
