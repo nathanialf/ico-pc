@@ -1722,4 +1722,4 @@ yorda_trip_kor 0.00
 yorda_trip_ntsc 0.00
 zoom_toggle 0.00
 rd_ro_stencil 0.01  # estimate: a CPU unit test, 0.06 s on the build host (PASSBREAK)
-rd_ro_stencil_ab 86.83  # estimate: 51.38 s on the build host x 1.69, this suite's growth of rd_replay_tool tests in CI run 46977865974 (1 fixture at 1 setting, two runs with pass dumps; PASSBREAK)
+rd_ro_stencil_ab 116.49  # estimate: 68.93 s on the build host x 1.69, this suite's growth of rd_replay_tool tests in CI run 46977865974 (1 fixture at 1 setting, three runs with pass dumps: the layout arm; ROSTENCIL2)
