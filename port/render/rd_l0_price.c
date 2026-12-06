@@ -27,6 +27,7 @@ static struct {
     uint64_t turned[RD_L0P_E_COUNT]; /* passes turned, by entry, since the start */
     uint64_t twoPass;                /* two-pass passes left as they are */
     uint64_t unmade;                 /* passes left for want of a module or pipeline */
+    bool saidNot;                    /* the rows' refusal said once */
 } s_l0p = {.force = -1};
 
 const char *rd__l0p_name(int k)
@@ -66,15 +67,19 @@ const char *rd__l0p_fs_name(int fs)
 
 bool rd__l0p_can(void)
 {
-    if (!g_rd.hasDevice || g_rd.noDual || !rhi_limits()->dualSourceBlend || !rd__vl_on()) {
-        return false;
+    const char *why = !g_rd.hasDevice                  ? "no device"
+                      : g_rd.noDual                    ? "no dual-source blending"
+                      : !rhi_limits()->dualSourceBlend ? "no dual-source blending"
+                      : !rd__vl_on()                   ? "the lean entries not on"
+                      : !ico_find_shader(k_entry[0]) || !ico_find_shader(k_entry[1]) ||
+                              !ico_find_shader(k_entry[2])
+                          ? "a price entry not in the build"
+                          : NULL;
+    if (why && !s_l0p.saidNot) {
+        s_l0p.saidNot = true;
+        rd__log("l0 price: the rows not offered: %s", why);
     }
-    for (int e = 0; e < RD_L0P_E_COUNT; e++) {
-        if (!ico_find_shader(k_entry[e])) {
-            return false;
-        }
-    }
-    return true;
+    return why == NULL;
 }
 
 void rd__l0p_force(int k)
