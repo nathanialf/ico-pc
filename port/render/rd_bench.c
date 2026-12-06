@@ -1640,9 +1640,23 @@ static struct {
     char text[768];
 } s_drop;
 
+/* the host's rows while the variants are listed (rd_bench_variants_rows), or NULL */
+static const IcoBenchRows *s_rowsSel;
+
+void rd_bench_variants_rows(const IcoBenchRows *sel)
+{
+    s_rowsSel = sel;
+}
+
 static void put(RdBenchVariant *out, int max, int *n, const char *name, uint32_t classes,
                 uint32_t lists, int sw, int knock, int sum)
 {
+    if (s_rowsSel && s_rowsSel->any && s_rowsSel->fam == 0u && *n > 0 &&
+        !ico_bench_rows_match(s_rowsSel, name, 0u)) {
+        return; /* a row the host's words do not name: not listed, so the bench's cap of
+                   variants counts the named rows alone (VTXPRICE: rows past 160 were
+                   never offered on a frame with many rows) */
+    }
     if (*n >= max) {
         s_drop.n++;
         if (s_drop.at < sizeof(s_drop.text)) {
