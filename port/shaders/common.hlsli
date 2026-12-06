@@ -305,6 +305,11 @@ cbuffer DrawCB : ICO_REG(b1, 1)
     // in blit_vs the present's quarter turns (blit.hlsl), else 0
     uint4 g_aux0;
     uint4 g_aux1;
+#ifdef ICO_DRAWCB_TAIL
+    // a shader's own words after the block's (sheet_fold.hlsl's layers: the CPU binds a longer
+    // block, rd_replay.c rd__draw_group_n)
+    ICO_DRAWCB_TAIL
+#endif
 };
 
 #ifdef ICO_VU_FAST

@@ -519,6 +519,14 @@ enum {
        measure, not exact; the scene family) */
     RD_BENCH_S_SHEET_FOLD_ON,
     RD_BENCH_S_SHEET_FOLD_OFF,
+    /* SHEETFOLD5: the fold's variants, priced against the ON row (the lean
+       form: rd_sheet_fold_draw.h RD_SFD_FORM_*): LEVEL each layer's tap
+       SampleLevel at its level behind its tests (the anisotropic sampler's
+       implicit tap and the failing layers' taps apart); TABLE the layer table
+       read per triangle with the implicit tap (the earlier form: the table's
+       fetches apart); each counts the members folded (rowReplaced) */
+    RD_BENCH_S_SHEET_FOLD_LEVEL,
+    RD_BENCH_S_SHEET_FOLD_TABLE,
     /* lists 4-6's draws, and apart their triangles, that SCENE's depth hides
        wholly left out (rd_zhide.h: decided once for the frame on the CPU,
        the triangles marked hidden in their meshes); each counts the

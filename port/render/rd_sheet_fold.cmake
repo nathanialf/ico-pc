@@ -25,8 +25,11 @@ endif()
 # rd_sheet_fold_draw (rd_sheet_fold_draw_test, no device): the fold's gate on the frames' runs and
 # at its edges, a triangle's table texels (its planes give its corners back), and coverage as
 # sheet_fold.hlsl evaluates it (a quad and a 2 x 2 grid of eight triangles sampled on a 1/16 GS
-# pixel grid: every sample inside covered once, none outside). rd_sheet_fold_draw_sabotage: the
-# gate without its overlap rule must be caught.
+# pixel grid: every sample inside covered once, none outside), and the lean form's layer
+# (rd_sfd_lean) on one of the boat's sheets: its outline's test against its triangles' union at
+# every half GS pixel and every sixteenth near its corners (none apart; apart once the reflex
+# corners' unions are dropped), its one UV map's miss, planar and non-planar colours, triangles
+# apart, a bent map. rd_sheet_fold_draw_sabotage: the gate without its overlap rule must be caught.
 add_executable(rd_sheet_fold_draw_test test/rd_sheet_fold_draw_test.c)
 target_compile_options(rd_sheet_fold_draw_test PRIVATE ${ICO_SEMANTIC_OPTIONS} ${ICO_PORT_WARNINGS})
 target_include_directories(rd_sheet_fold_draw_test PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")

@@ -453,17 +453,18 @@ bool rd__sfd_selftest(void)
                  differ, worst, SF_BUDGET, first, t->tw, t->th);
     } else {
         verdict = 1;
-        bool began = false;
+        bool began = false, lean = false;
         uint32_t levels = 0;
         const char *sampler = "";
-        rd__sfd_last_form(&began, &levels, &sampler);
+        rd__sfd_last_form(&began, &levels, &sampler, &lean);
         snprintf(words, sizeof(words),
-                 "passed: %d sheets folded into one draw in %s, the run's texture of %u levels "
-                 "through the %s sampler, %zu of %zu colour bytes differ by up to %u levels (the "
-                 "bound %u), in %.1f ms",
+                 "passed: %d sheets folded into one draw of the lean form in %s, the run's "
+                 "texture of %u levels %s the %s sampler, %zu of %zu colour bytes differ by up "
+                 "to %u levels (the bound %u), in %.1f ms",
                  SF_SHEETS,
                  began ? "a read-only depth pass begun for it" : "the fog's read-only depth pass",
-                 levels, sampler, differ, size / 4u * 3u, worst, SF_BUDGET, rd__now_ms() - t0);
+                 levels, lean ? "read at each layer's level of" : "through", sampler, differ,
+                 size / 4u * 3u, worst, SF_BUDGET, rd__now_ms() - t0);
     }
     rd__frame_free(&f);
     (void)rd__pipeline_forget_since(pipeMark);

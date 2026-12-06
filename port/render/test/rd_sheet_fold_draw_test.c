@@ -9,7 +9,13 @@
  *     outside refused, a degenerate triangle refused;
  *   coverage as sheet_fold.hlsl evaluates it in float (sf_inside): a quad of two triangles and a
  *     fan of eight sampled on a 1/16 GS pixel grid, the shared edges and corners included:
- *     every sample inside the quad is covered by exactly one triangle, none outside by any.
+ *     every sample inside the quad is covered by exactly one triangle, none outside by any;
+ *   the lean form's layer (rd_sfd_lean) on one of the boat's sheets (its 8 triangles' corners as
+ *     the frame has them): taken, 8 outline edges, the one UV map within RD_SFD_MAP_MISS, the
+ *     outline's test (rd_sfd_lean_inside) and the triangles' union agreeing at every half GS
+ *     pixel of its box and every sixteenth near its corners, and disagreeing once its reflex
+ *     corners' unions are dropped; a planar colour taken, a colour off its plane refused, two
+ *     triangles apart refused, a bent UV map refused.
  *   rd_sheet_fold_draw_test sabotage: the gate without its overlap rule: the bubbles' and the
  *     window fog's runs are then taken, which must be caught (exit 0 when caught).
  * Exits 1 on the first failure in the normal form, naming it. */
@@ -140,6 +146,163 @@ static bool inSquare(double x, double y)
     return x >= 0.0 && x < 32.0 && y >= 0.0 && y < 32.0;
 }
 
+/* the boat's sheet (worst-42-4436, list 5's run, its fourth folded layer): 8 triangles of a 3 x 3
+   grid of corners on the 12.4 grid (a square turned about 35 degrees), S and T at its corners
+   (Q 0.001652 at every one), colour 47 58 62 at every one */
+static const double k_boat[8][3][4] = {
+    {{2852.1875, 2522.5625, 0.000000, 0.001652},
+     {2514.3750, 2280.4375, 0.000000, 0.000826},
+     {3060.5625, 2126.8125, 0.000826, 0.001652}},
+    {{2514.3750, 2280.4375, 0.000000, 0.000826},
+     {3060.5625, 2126.8125, 0.000826, 0.001652},
+     {2722.7500, 1884.6875, 0.000826, 0.000826}},
+    {{3060.5625, 2126.8125, 0.000826, 0.001652},
+     {2722.7500, 1884.6875, 0.000826, 0.000826},
+     {2931.1250, 1489.0000, 0.001652, 0.000826}},
+    {{2722.7500, 1884.6875, 0.000826, 0.000826},
+     {2931.1250, 1489.0000, 0.001652, 0.000826},
+     {2385.0000, 1642.6250, 0.000826, 0.000000}},
+    {{2931.1250, 1489.0000, 0.001652, 0.000826},
+     {2385.0000, 1642.6250, 0.000826, 0.000000},
+     {2593.3750, 1246.8750, 0.001652, 0.000000}},
+    {{2722.7500, 1884.6875, 0.000826, 0.000826},
+     {2385.0000, 1642.6250, 0.000826, 0.000000},
+     {2514.3750, 2280.4375, 0.000000, 0.000826}},
+    {{2385.0000, 1642.6250, 0.000826, 0.000000},
+     {2514.3750, 2280.4375, 0.000000, 0.000826},
+     {2176.6250, 2038.3125, 0.000000, 0.000000}},
+    {{3060.5625, 2126.8125, 0.000826, 0.001652},
+     {3268.9375, 1731.0625, 0.001652, 0.001652},
+     {2931.1250, 1489.0000, 0.001652, 0.000826}},
+};
+
+/* the lean layer of n triangles (k_boat's form: x, y, S, T; colour col[t][c] or the boat's) */
+static bool leanOf(const double (*tri)[3][4], uint32_t n, const double (*col)[3][3], double q,
+                   uint32_t t32[16][32], uint32_t *out, double *miss)
+{
+    int32_t t16[16][3][2];
+    double val[16][3][6];
+    const double ax = tri[0][0][0], ay = tri[0][0][1];
+    for (uint32_t t = 0; t < n; t++) {
+        double xy[3][2];
+        for (int c = 0; c < 3; c++) {
+            xy[c][0] = tri[t][c][0] - ax;
+            xy[c][1] = tri[t][c][1] - ay;
+            t16[t][c][0] = (int32_t)lround(xy[c][0] * 16.0);
+            t16[t][c][1] = (int32_t)lround(xy[c][1] * 16.0);
+            for (int k = 0; k < 3; k++) {
+                val[t][c][k] = col ? col[t][c][k] : (k == 0 ? 47.0 : k == 1 ? 58.0 : 62.0);
+            }
+            val[t][c][3] = tri[t][c][2];
+            val[t][c][4] = tri[t][c][3];
+            val[t][c][5] = q;
+        }
+        if (!rd_sfd_tri(xy, (const double (*)[6])val[t], t32[t])) {
+            return false;
+        }
+    }
+    return rd_sfd_lean((const uint32_t (*)[32])t32, (const int32_t (*)[3][2])t16,
+                       (const double (*)[3][6])val, n, 64.0, 64.0, out, miss);
+}
+
+/* the lean layer's outline (rd_sfd_lean_inside, the shader's test) against its triangles'
+   union, at every half GS pixel of its box and every sixteenth near its corners; returns the
+   samples that disagree */
+static uint64_t outlineAgainst(const double (*tri)[3][4], uint32_t n, const uint32_t t32[16][32],
+                               const uint32_t *out, uint64_t *samples)
+{
+    const double ax = tri[0][0][0], ay = tri[0][0][1];
+    double lo[2] = {1e30, 1e30}, hi[2] = {-1e30, -1e30};
+    for (uint32_t t = 0; t < n; t++) {
+        for (int c = 0; c < 3; c++) {
+            for (int k = 0; k < 2; k++) {
+                const double v = tri[t][c][k] - (k ? ay : ax);
+                lo[k] = fmin(lo[k], v);
+                hi[k] = fmax(hi[k], v);
+            }
+        }
+    }
+    uint64_t bad = 0;
+    *samples = 0;
+    for (int pass = 0; pass < 2; pass++) {
+        for (uint32_t t = 0; t < (pass ? n : 1u); t++) {
+            for (int c = 0; c < (pass ? 3 : 1); c++) {
+                const double step = pass ? 1.0 / 16.0 : 0.5;
+                const double x0 = pass ? tri[t][c][0] - ax - 2.0 : lo[0] - 2.0;
+                const double x1 = pass ? tri[t][c][0] - ax + 2.0 : hi[0] + 2.0;
+                const double y0 = pass ? tri[t][c][1] - ay - 2.0 : lo[1] - 2.0;
+                const double y1 = pass ? tri[t][c][1] - ay + 2.0 : hi[1] + 2.0;
+                for (double y = y0; y <= y1; y += step) {
+                    for (double x = x0; x <= x1; x += step) {
+                        bool any = false;
+                        for (uint32_t k = 0; k < n && !any; k++) {
+                            any = inside(t32[k], (float)x, (float)y);
+                        }
+                        bad += any != rd_sfd_lean_inside(out, (float)x, (float)y);
+                        (*samples)++;
+                    }
+                }
+            }
+        }
+    }
+    return bad;
+}
+
+static void lean(void)
+{
+    uint32_t t32[16][32], out[RD_SFD_LVEC * 4u];
+    double miss = 0.0;
+    check(leanOf(k_boat, 8, NULL, 0.001652, t32, out, &miss), "the boat's sheet taken as lean");
+    uint32_t edges = 0, reflex = 0;
+    for (uint32_t i = 0; i < RD_SFD_EDGES; i++) {
+        const uint32_t *e = out + 4u * (7u + i);
+        edges += !(ff(e[0]) == 0.0f && ff(e[1]) == 0.0f);
+        reflex += (e[3] >> 1) & 1u;
+    }
+    uint64_t samples = 0;
+    const uint64_t bad = outlineAgainst(k_boat, 8, t32, out, &samples);
+    char msg[240];
+    snprintf(msg, sizeof(msg),
+             "the boat's sheet: %u outline edges, %u reflex corners, the one map's miss %.4f "
+             "texels, %llu of %llu samples where the outline and the triangles disagree",
+             edges, reflex, miss, (unsigned long long)bad, (unsigned long long)samples);
+    check(edges == 8u && bad == 0u && miss < RD_SFD_MAP_MISS, msg);
+    printf("rd_sheet_fold_draw_test: %s\n", msg);
+    /* the reflex corners' union matters: the outline with every group closed (the half-planes
+       intersected) leaves samples of the triangles out */
+    for (uint32_t i = 0; i < RD_SFD_EDGES; i++) {
+        out[4u * (7u + i) + 3u] &= ~2u;
+    }
+    const uint64_t bad2 = outlineAgainst(k_boat, 8, t32, out, &samples);
+    check(reflex == 0u || bad2 > 0u, "the outline without its reflex unions disagrees");
+    printf("rd_sheet_fold_draw_test: the outline without its reflex unions: %llu samples "
+           "disagree\n",
+           (unsigned long long)bad2);
+    /* the colour one plane (the corners' colours a plane: taken; one corner off: refused) */
+    double col[8][3][3];
+    for (int t = 0; t < 8; t++) {
+        for (int c = 0; c < 3; c++) {
+            col[t][c][0] = 0.02 * k_boat[t][c][0];
+            col[t][c][1] = 100.0 - 0.01 * k_boat[t][c][1];
+            col[t][c][2] = 30.0;
+        }
+    }
+    check(leanOf(k_boat, 8, (const double (*)[3][3])col, 0.001652, t32, out, &miss),
+          "a planar colour taken");
+    col[2][2][1] += 5.0;
+    check(!leanOf(k_boat, 8, (const double (*)[3][3])col, 0.001652, t32, out, &miss),
+          "a colour off its plane refused");
+    /* two triangles apart: not one outline */
+    const double apart[2][3][4] = {{{0, 0, 0, 0}, {16, 0, 1, 0}, {0, 16, 0, 1}},
+                                   {{40, 40, 0, 0}, {56, 40, 1, 0}, {40, 56, 0, 1}}};
+    check(!leanOf(apart, 2, NULL, 1.0, t32, out, &miss), "two triangles apart refused");
+    /* a UV map that two triangles do not share: refused for its miss */
+    const double bent[2][3][4] = {{{0, 0, 0, 0}, {32, 0, 1, 0}, {32, 32, 1, 1}},
+                                  {{0, 0, 0, 0}, {32, 32, 1, 1}, {0, 32, 0.3, 1}}};
+    check(!leanOf(bent, 2, NULL, 1.0, t32, out, &miss) && miss > RD_SFD_MAP_MISS,
+          "a bent UV map refused");
+}
+
 int main(int argc, char **argv)
 {
     const bool sabotage = argc > 1 && strcmp(argv[1], "sabotage") == 0;
@@ -165,6 +328,7 @@ int main(int argc, char **argv)
         }
     }
     partition((const double (*)[3][2])fan, 8, -2.0, 34.0, inSquare, "a 2 x 2 grid of 8");
+    lean();
     printf("rd_sheet_fold_draw_test: %s\n", s_fail ? "FAILED" : "ok");
     return s_fail ? 1 : 0;
 }

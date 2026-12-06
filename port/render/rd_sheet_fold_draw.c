@@ -129,6 +129,345 @@ bool rd_sfd_tri(const double xy[3][2], const double v[3][6], uint32_t out[32])
     return true;
 }
 
+/* the plane value = a0 + gx x + gy y through three corners (double) */
+static bool planeOf(const double xy[3][2], const double f[3], double pl[3])
+{
+    const double x1 = xy[1][0] - xy[0][0], y1 = xy[1][1] - xy[0][1];
+    const double x2 = xy[2][0] - xy[0][0], y2 = xy[2][1] - xy[0][1];
+    const double det = x1 * y2 - x2 * y1;
+    if (!(fabs(det) > 0.0)) {
+        return false;
+    }
+    const double f1 = f[1] - f[0], f2 = f[2] - f[0];
+    pl[1] = (f1 * y2 - f2 * y1) / det;
+    pl[2] = (f2 * x1 - f1 * x2) / det;
+    pl[0] = f[0] - pl[1] * xy[0][0] - pl[2] * xy[0][1];
+    return true;
+}
+
+/* u = a + b x + c y by least squares over n points */
+static bool fitMap(const double (*p)[3], uint32_t n, double m[3])
+{
+    double sx = 0, sy = 0, su = 0, sxx = 0, sxy = 0, syy = 0, sxu = 0, syu = 0;
+    for (uint32_t i = 0; i < n; i++) {
+        const double x = p[i][0], y = p[i][1], u = p[i][2];
+        sx += x;
+        sy += y;
+        su += u;
+        sxx += x * x;
+        sxy += x * y;
+        syy += y * y;
+        sxu += x * u;
+        syu += y * u;
+    }
+    /* centred normal equations */
+    const double N = (double)n, mx = sx / N, my = sy / N, mu = su / N;
+    const double cxx = sxx - N * mx * mx, cxy = sxy - N * mx * my, cyy = syy - N * my * my;
+    const double cxu = sxu - N * mx * mu, cyu = syu - N * my * mu;
+    const double det = cxx * cyy - cxy * cxy;
+    if (!(fabs(det) > 0.0) || !isfinite(det)) {
+        return false;
+    }
+    m[1] = (cxu * cyy - cyu * cxy) / det;
+    m[2] = (cyu * cxx - cxu * cxy) / det;
+    m[0] = mu - m[1] * mx - m[2] * my;
+    return true;
+}
+
+static float wordF(uint32_t u);
+
+/* the outline's edges alone at (x, y) (sheet_fold.hlsl sf_outline's loop) */
+static bool outlineAt(const uint32_t *out, float x, float y)
+{
+    bool in = true, grp = false;
+    for (uint32_t i = 0; i < RD_SFD_EDGES; i++) {
+        const uint32_t *e = out + 4u * (7u + i);
+        /* sheet_fold.hlsl's precise evaluation, in float */
+        const float a = wordF(e[0]) * x + wordF(e[1]) * y + wordF(e[2]);
+        grp = grp || a > 0.0f || (a == 0.0f && (e[3] & 1u) != 0u);
+        if ((e[3] & 2u) == 0u) {
+            in = in && grp;
+            grp = false;
+        }
+    }
+    return in;
+}
+
+/* the triangles' union at (x, y) (sheet_fold.hlsl sf_inside over each) */
+static bool trianglesAt(const uint32_t (*out32)[32], uint32_t nt, float x, float y)
+{
+    for (uint32_t t = 0; t < nt; t++) {
+        bool all = true;
+        for (uint32_t e = 0; e < 3 && all; e++) {
+            const float a = wordF(out32[t][4 * e]) * x + wordF(out32[t][4 * e + 1]) * y +
+                            wordF(out32[t][4 * e + 2]);
+            all = a > 0.0f || (a == 0.0f && ((out32[t][3] >> e) & 1u) != 0u);
+        }
+        if (all) {
+            return true;
+        }
+    }
+    return false;
+}
+
+bool rd_sfd_lean(const uint32_t (*out32)[32], const int32_t (*xy16)[3][2], const double (*v)[3][6],
+                 uint32_t nt, double tw, double th, uint32_t *out, double *miss)
+{
+    *miss = 0.0;
+    if (nt == 0u || nt > RD_SFD_MAX_TRIS) {
+        return false;
+    }
+    memset(out + 4, 0, (RD_SFD_LVEC * 4u - 4u) * sizeof(uint32_t));
+
+    /* the outline: the edges one triangle alone holds */
+    enum { MAXE = RD_SFD_MAX_TRIS * 3 };
+
+    int32_t ea[MAXE][2], eb[MAXE][2];
+    uint32_t owner[MAXE], count[MAXE], ne = 0;
+    int64_t triArea2 = 0;
+    for (uint32_t t = 0; t < nt; t++) {
+        const int32_t (*c)[2] = xy16[t];
+        const int64_t det = (int64_t)(c[1][0] - c[0][0]) * (c[2][1] - c[0][1]) -
+                            (int64_t)(c[2][0] - c[0][0]) * (c[1][1] - c[0][1]);
+        triArea2 += det < 0 ? -det : det;
+        for (uint32_t e = 0; e < 3; e++) {
+            const int32_t *a = c[e], *b = c[(e + 1) % 3];
+            uint32_t k = 0;
+            for (; k < ne; k++) {
+                if ((ea[k][0] == a[0] && ea[k][1] == a[1] && eb[k][0] == b[0] &&
+                     eb[k][1] == b[1]) ||
+                    (ea[k][0] == b[0] && ea[k][1] == b[1] && eb[k][0] == a[0] &&
+                     eb[k][1] == a[1])) {
+                    break;
+                }
+            }
+            if (k == ne) {
+                ea[k][0] = a[0];
+                ea[k][1] = a[1];
+                eb[k][0] = b[0];
+                eb[k][1] = b[1];
+                owner[k] = t * 4u + e;
+                count[k] = 0;
+                ne++;
+            }
+            count[k]++;
+        }
+    }
+    uint32_t outer[MAXE], no = 0;
+    for (uint32_t k = 0; k < ne; k++) {
+        if (count[k] > 2u) {
+            return false; /* an edge three triangles hold: not a sheet */
+        }
+        if (count[k] == 1u) {
+            outer[no++] = k;
+        }
+    }
+    if (no < 3u || no > RD_SFD_EDGES) {
+        return false;
+    }
+    /* the loop: each edge followed from its end; every outline corner held
+       by two outline edges */
+    uint32_t loop[RD_SFD_EDGES];
+    bool fwd[RD_SFD_EDGES], used[MAXE] = {false};
+    loop[0] = outer[0];
+    fwd[0] = true;
+    used[0] = true;
+    for (uint32_t i = 1; i < no; i++) {
+        const uint32_t pk = loop[i - 1];
+        const int32_t *end = fwd[i - 1] ? eb[pk] : ea[pk];
+        uint32_t found = 0, at = 0;
+        bool dir = true;
+        for (uint32_t j = 0; j < no; j++) {
+            const uint32_t k = outer[j];
+            if (used[j]) {
+                continue;
+            }
+            if (ea[k][0] == end[0] && ea[k][1] == end[1]) {
+                found++;
+                at = j;
+                dir = true;
+            } else if (eb[k][0] == end[0] && eb[k][1] == end[1]) {
+                found++;
+                at = j;
+                dir = false;
+            }
+        }
+        if (found != 1u) {
+            return false;
+        }
+        used[at] = true;
+        loop[i] = outer[at];
+        fwd[i] = dir;
+    }
+    {
+        const uint32_t k = loop[no - 1];
+        const int32_t *end = fwd[no - 1] ? eb[k] : ea[k];
+        if (end[0] != ea[loop[0]][0] || end[1] != ea[loop[0]][1]) {
+            return false; /* not one closed outline */
+        }
+    }
+    /* the outline's corners in order, its area: the triangles tile it */
+    int32_t p[RD_SFD_EDGES][2];
+    for (uint32_t i = 0; i < no; i++) {
+        const uint32_t k = loop[i];
+        p[i][0] = fwd[i] ? ea[k][0] : eb[k][0];
+        p[i][1] = fwd[i] ? ea[k][1] : eb[k][1];
+    }
+    int64_t area2 = 0;
+    for (uint32_t i = 0; i < no; i++) {
+        const int32_t *a = p[i], *b = p[(i + 1) % no];
+        area2 += (int64_t)a[0] * b[1] - (int64_t)b[0] * a[1];
+    }
+    if (area2 == 0 || (area2 < 0 ? -area2 : area2) != triArea2) {
+        return false;
+    }
+    /* a corner is reflex where the turn there is against the outline's */
+    bool reflex[RD_SFD_EDGES];
+    for (uint32_t i = 0; i < no; i++) {
+        const int32_t *a = p[i], *b = p[(i + 1) % no], *c = p[(i + 2) % no];
+        const int64_t cr =
+            (int64_t)(b[0] - a[0]) * (c[1] - b[1]) - (int64_t)(b[1] - a[1]) * (c[0] - b[0]);
+        reflex[i] = area2 > 0 ? cr < 0 : cr > 0; /* the corner at the end of edge i */
+    }
+    uint32_t start = no;
+    for (uint32_t i = 0; i < no && start == no; i++) {
+        if (!reflex[(i + no - 1) % no]) {
+            start = i; /* an edge that begins at a convex corner */
+        }
+    }
+    if (start == no) {
+        return false;
+    }
+    for (uint32_t i = 0; i < RD_SFD_EDGES; i++) {
+        uint32_t *e = out + 4u * (7u + i);
+        if (i >= no) {
+            e[0] = fbits(0.0);
+            e[1] = fbits(0.0);
+            e[2] = fbits(1.0); /* always inside, closing its group */
+            e[3] = 0;
+            continue;
+        }
+        const uint32_t j = (start + i) % no, k = loop[j];
+        const uint32_t t = owner[k] / 4u, ed = owner[k] % 4u;
+        e[0] = out32[t][4 * ed + 0];
+        e[1] = out32[t][4 * ed + 1];
+        e[2] = out32[t][4 * ed + 2];
+        e[3] = ((out32[t][3] >> ed) & 1u) | (reflex[j] ? 2u : 0u);
+    }
+    /* the corners where the edges alone and the triangles' union differ (a
+       corner itself: the union's top-left rules there are its inner
+       edges'): at most two, held as points where the answer is turned
+       (words 11, 25 and 26, 27; none NaN, equal to nothing) */
+    const uint32_t nan = 0x7FC00000u;
+    out[11] = out[25] = out[26] = out[27] = nan;
+    uint32_t turned = 0;
+    for (uint32_t t = 0; t < nt; t++) {
+        for (uint32_t c = 0; c < 3; c++) {
+            const float x = (float)(xy16[t][c][0] / 16.0), y = (float)(xy16[t][c][1] / 16.0);
+            if (outlineAt(out, x, y) == trianglesAt(out32, nt, x, y)) {
+                continue;
+            }
+            bool seen = false;
+            for (uint32_t k = 0; k < turned; k++) {
+                seen = seen || (wordF(out[k ? 26 : 11]) == x && wordF(out[k ? 27 : 25]) == y);
+            }
+            if (seen) {
+                continue;
+            }
+            if (turned >= 2u) {
+                return false;
+            }
+            out[turned ? 26 : 11] = fbits(x);
+            out[turned ? 27 : 25] = fbits(y);
+            turned++;
+        }
+    }
+    /* the colour: one plane through every corner; Q one value */
+    uint32_t big = 0;
+    double bigA = -1.0;
+    double xy[RD_SFD_MAX_TRIS][3][2];
+    for (uint32_t t = 0; t < nt; t++) {
+        for (int c = 0; c < 3; c++) {
+            xy[t][c][0] = xy16[t][c][0] / 16.0;
+            xy[t][c][1] = xy16[t][c][1] / 16.0;
+        }
+        const double a = fabs((xy[t][1][0] - xy[t][0][0]) * (xy[t][2][1] - xy[t][0][1]) -
+                              (xy[t][2][0] - xy[t][0][0]) * (xy[t][1][1] - xy[t][0][1]));
+        if (a > bigA) {
+            bigA = a;
+            big = t;
+        }
+    }
+    double col[3][3];
+    for (int ch = 0; ch < 3; ch++) {
+        const double f[3] = {v[big][0][ch], v[big][1][ch], v[big][2][ch]};
+        if (!planeOf((const double (*)[2])xy[big], f, col[ch])) {
+            return false;
+        }
+    }
+    const double q0 = v[0][0][5];
+    double pts[RD_SFD_MAX_TRIS * 3][3], ptt[RD_SFD_MAX_TRIS * 3][3];
+    uint32_t np = 0;
+    for (uint32_t t = 0; t < nt; t++) {
+        for (int c = 0; c < 3; c++) {
+            const double x = xy[t][c][0], y = xy[t][c][1];
+            for (int ch = 0; ch < 3; ch++) {
+                if (fabs(col[ch][0] + col[ch][1] * x + col[ch][2] * y - v[t][c][ch]) > 1e-3) {
+                    return false;
+                }
+            }
+            const double q = v[t][c][5];
+            if (!(fabs(q - q0) <= 1e-6 * fabs(q0)) || !(fabs(q0) > 0.0)) {
+                return false;
+            }
+            pts[np][0] = ptt[np][0] = x;
+            pts[np][1] = ptt[np][1] = y;
+            pts[np][2] = v[t][c][3] / q;
+            ptt[np][2] = v[t][c][4] / q;
+            np++;
+        }
+    }
+    double mu[3], mv[3];
+    if (!fitMap((const double (*)[3])pts, np, mu) || !fitMap((const double (*)[3])ptt, np, mv)) {
+        return false;
+    }
+    for (uint32_t i = 0; i < np; i++) {
+        const double du = fabs(mu[0] + mu[1] * pts[i][0] + mu[2] * pts[i][1] - pts[i][2]) * tw;
+        const double dv = fabs(mv[0] + mv[1] * ptt[i][0] + mv[2] * ptt[i][1] - ptt[i][2]) * th;
+        *miss = fmax(*miss, fmax(du, dv));
+    }
+    out[4] = fbits(mu[0]);
+    out[5] = fbits(mu[1]);
+    out[6] = fbits(mu[2]);
+    out[8] = fbits(mv[0]);
+    out[9] = fbits(mv[1]);
+    out[10] = fbits(mv[2]);
+    out[16] = fbits(col[0][0]);
+    out[17] = fbits(col[0][1]);
+    out[18] = fbits(col[0][2]);
+    out[19] = fbits(col[1][0]);
+    out[20] = fbits(col[1][1]);
+    out[21] = fbits(col[1][2]);
+    out[22] = fbits(col[2][0]);
+    out[23] = fbits(col[2][1]);
+    out[24] = fbits(col[2][2]);
+    return *miss <= RD_SFD_MAP_MISS;
+}
+
+static float wordF(uint32_t u)
+{
+    float f;
+    memcpy(&f, &u, 4);
+    return f;
+}
+
+bool rd_sfd_lean_inside(const uint32_t *out, float x, float y)
+{
+    const bool turn = (x == wordF(out[11]) && y == wordF(out[25])) ||
+                      (x == wordF(out[26]) && y == wordF(out[27]));
+    return outlineAt(out, x, y) != turn;
+}
+
 int rd_sfd_env(const char *env)
 {
     const char *v = env ? env : getenv("ICO_RD_SHEET_FOLD");
@@ -148,6 +487,9 @@ int rd_sfd_env(const char *env)
 }
 
 /* ------------------------------------------------ the renderer's part */
+
+static int memberSet(const RdTexRec *t, int minFilter);
+static double lodOf(const uint32_t *lw, const RdTexRec *t, const RdTargetRec *sc, int set);
 
 /* a member as the walk saw it */
 typedef struct SfdMember {
@@ -281,6 +623,12 @@ static struct {
     bool said;
     uint64_t foldedAll; /* every fold drawn (the self-test's count) */
     int test;           /* the self-test: 1 passed, 0 failed, -1 not run */
+    /* the lean form's block (RD_SFD_LVEC vec4 a layer: rd_sfd_lean), its
+       layers refused and the UV map's largest miss (texels) */
+    uint32_t lean[RD_SFD_MAX_LAYERS][RD_SFD_LVEC * 4u];
+    uint32_t leanRefused;
+    double leanMiss;
+    int form; /* the drawn fold's RD_SFD_FORM_* bits */
 } s_sfd = {.env = -2, .force = -1, .list = -1, .test = -1};
 
 /* a refusal counted, said once a run by reason */
@@ -305,13 +653,19 @@ static int envOf(void)
 
 void rd__sfd_force(int v)
 {
-    s_sfd.force = v < 0 ? -1 : v != 0;
+    s_sfd.force = v < 0 ? -1 : v & (RD_SFD_FORM_LEAN | RD_SFD_FORM_LEVEL | RD_SFD_FORM_TABLE);
+}
+
+/* the form drawn: the bench's, else the lean form */
+static int formOf(void)
+{
+    return s_sfd.force > 0 ? s_sfd.force : RD_SFD_FORM_LEAN;
 }
 
 bool rd__sfd_on(void)
 {
     if (s_sfd.force >= 0) {
-        return s_sfd.force == 1;
+        return s_sfd.force != 0;
     }
     const int e = envOf();
     if (e == 0 || e == 3) {
@@ -348,11 +702,14 @@ uint64_t rd__sfd_folded_count(void)
     return s_sfd.foldedAll;
 }
 
-void rd__sfd_last_form(bool *began, uint32_t *levels, const char **sampler)
+void rd__sfd_last_form(bool *began, uint32_t *levels, const char **sampler, bool *lean)
 {
     *began = s_sfd.began;
     *levels = s_sfd.levels;
-    *sampler = s_sfd.set == 2 ? "anisotropic" : s_sfd.set ? "trilinear" : "one-level";
+    /* set < 0: the lean tap, at the level of the members' set -1 - set */
+    const int set = s_sfd.set < 0 ? -1 - s_sfd.set : s_sfd.set;
+    *sampler = set == 2 ? "anisotropic" : set ? "trilinear" : "one-level";
+    *lean = s_sfd.set < 0;
 }
 
 const char *rd__sfd_fs_name(int fs)
@@ -447,7 +804,8 @@ typedef struct SfdVtx {
 
 /* member m's layer into row `row` of the table: false where it cannot be
    folded (drawn as today) */
-static bool layerOf(const RdFrame *f, const SfdMember *m, uint32_t row, double box[4])
+static bool layerOf(const RdFrame *f, const SfdMember *m, uint32_t row, double box[4], double tw,
+                    double th)
 {
     const RdCmd *c = m->c;
     const RdDrawState *d = &m->ds;
@@ -485,6 +843,11 @@ static bool layerOf(const RdFrame *f, const SfdMember *m, uint32_t row, double b
     uint32_t tris = 0, gz = 0;
     bool haveZ = false, haveAnchor = false;
     double ax = 0.0, ay = 0.0;
+    /* the lean form's inputs: each triangle's texels, corners in sixteenths
+       from the anchor, values */
+    static uint32_t t32[RD_SFD_MAX_TRIS][32];
+    static int32_t t16[RD_SFD_MAX_TRIS][3][2];
+    static double tval[RD_SFD_MAX_TRIS][3][6];
     box[0] = box[1] = 1e30;
     box[2] = box[3] = -1e30;
     for (uint32_t i = 0; i < nt && b0->firstIndex + 3 * i < mr->indexCount; i++) {
@@ -541,9 +904,16 @@ static bool layerOf(const RdFrame *f, const SfdMember *m, uint32_t row, double b
             xy[e][1] = v[e].gy - ay;
             memcpy(val[e], v[e].val, sizeof(val[e]));
         }
-        if (!rd_sfd_tri(xy, (const double (*)[6])val,
-                        rowp + (RD_SFD_HEAD_TEXELS + tris * RD_SFD_TRI_TEXELS) * 4u)) {
+        uint32_t *tx = rowp + (RD_SFD_HEAD_TEXELS + tris * RD_SFD_TRI_TEXELS) * 4u;
+        if (!rd_sfd_tri(xy, (const double (*)[6])val, tx)) {
             continue; /* no area: no pixel */
+        }
+        memcpy(t32[tris], tx, sizeof(t32[tris]));
+        for (int e = 0; e < 3; e++) {
+            /* the 12.4 grid's sixteenths, exact */
+            t16[tris][e][0] = (int32_t)lround(xy[e][0] * 16.0);
+            t16[tris][e][1] = (int32_t)lround(xy[e][1] * 16.0);
+            memcpy(tval[tris][e], val[e], sizeof(tval[tris][e]));
         }
         tris++;
         for (int e = 0; e < 3; e++) {
@@ -566,6 +936,25 @@ static bool layerOf(const RdFrame *f, const SfdMember *m, uint32_t row, double b
     rowp[6] = fbits(box[2]);
     rowp[7] = fbits(box[3]);
     rowp[8] = fbits(ay);
+    /* the lean form's layer: one outline, one colour plane, one UV map, or
+       the member drawn as today */
+    uint32_t *lw = s_sfd.lean[row];
+    double miss = 0.0;
+    if (!rd_sfd_lean((const uint32_t (*)[32])t32, (const int32_t (*)[3][2])t16,
+                     (const double (*)[3][6])tval, tris, tw, th, lw, &miss)) {
+        s_sfd.leanMiss = fmax(s_sfd.leanMiss, miss);
+        s_sfd.leanRefused++;
+        return false;
+    }
+    s_sfd.leanMiss = fmax(s_sfd.leanMiss, miss);
+    lw[0] = gz;
+    lw[1] = rowp[2];
+    lw[2] = fbits(ax);
+    lw[3] = fbits(ay);
+    lw[12] = fbits(box[0]);
+    lw[13] = fbits(box[1]);
+    lw[14] = fbits(box[2]);
+    lw[15] = fbits(box[3]);
     return true;
 }
 
@@ -592,6 +981,8 @@ uint64_t rd__sfd_ring_bytes(const RdFrame *f, int keep)
     s_sfd.replay = 0;
     s_sfd.list = -1;
     s_sfd.n = 0;
+    s_sfd.leanRefused = 0;
+    s_sfd.leanMiss = 0.0;
     /* planned where on, and for the bench's off row (its members counted) */
     if (!f || !g_rd.hasDevice || (!rd__sfd_on() && s_sfd.force != 0)) {
         return 0;
@@ -664,7 +1055,7 @@ uint64_t rd__sfd_ring_bytes(const RdFrame *f, int keep)
             continue; /* drawn as today (nothing written, or by pixel) */
         }
         double b[4];
-        if (!layerOf(f, m, n, b)) {
+        if (!layerOf(f, m, n, b, (double)t->w, (double)t->h)) {
             continue;
         }
         for (int e = 0; e < 4; e++) {
@@ -744,6 +1135,13 @@ uint64_t rd__sfd_ring_bytes(const RdFrame *f, int keep)
     s_sfd.list = w->list;
     s_sfd.count = f->lists[w->list].count;
     s_sfd.n = n;
+    /* each layer's level for the lean tap: the members' own (the footprint a
+       target pixel, the anisotropic sampler's count of probes), one number
+       a layer (one UV map) */
+    const int mset = memberSet(t, m0->ds.minFilter);
+    for (uint32_t k = 0; k < n; k++) {
+        s_sfd.lean[k][7] = fbits(lodOf(s_sfd.lean[k], t, sc, mset));
+    }
     s_sfd.texId = m0->tex;
     s_sfd.mag = m0->ds.magFilter;
     s_sfd.min = m0->ds.minFilter;
@@ -762,7 +1160,9 @@ uint64_t rd__sfd_ring_bytes(const RdFrame *f, int keep)
     const RhiLimits *lim = rhi_limits();
     const uint64_t pa = lim->copyRowPitchAlign ? lim->copyRowPitchAlign : 1u;
     const uint64_t pitch = ((uint64_t)RD_SFD_TABLE_W * 16u + pa - 1u) / pa * pa;
-    return pitch * s_sfd.rows + (lim->copyOffsetAlign ? lim->copyOffsetAlign : 16u) + 16u;
+    /* the table, and the fold's block (DrawCB and the lean layers) */
+    return pitch * s_sfd.rows + (lim->copyOffsetAlign ? lim->copyOffsetAlign : 16u) + 16u +
+           sizeof(IcoDrawCB) + sizeof(s_sfd.lean) + (lim->uniformAlign ? lim->uniformAlign : 256u);
 }
 
 void rd__sfd_upload(void)
@@ -802,21 +1202,141 @@ void rd__sfd_upload(void)
     rd__transition(cl, s_sfd.tex, &s_sfd.texState, RHI_STATE_SHADER_READ);
 }
 
+/* the members' sampler set (rd_replay.c texSampler for a game image): with
+   the Enhanced filter on and the texture's generated chain, a linear
+   minification samples trilinear (1) or anisotropic (2) over the chain;
+   else the one-level sampler (0) */
+static int memberSet(const RdTexRec *t, int minFilter)
+{
+    if (t->mipLevels > 1u && minFilter == RD_FILTER_LINEAR && g_rd.filterUpgrade) {
+        return g_rd.filterUpgrade >= RD_FILTER_UPGRADE_ANISOTROPIC ? 2 : RD_SAMPLER_SET_MIP_LINEAR;
+    }
+    return 0;
+}
+
+/* a lean layer's level of detail (Vulkan's rho and, through the anisotropic
+   sampler, its probe count: lambda = log2(rho max / N), N = min(ceil(rho
+   max / rho min), the sampler's largest anisotropy)), clamped to the chain;
+   0 for the one-level sampler (the magnification filter at 0, as the
+   members' taps where lambda <= 0) */
+static double lodOf(const uint32_t *lw, const RdTexRec *t, const RdTargetRec *sc, int set)
+{
+    if (set == 0 || t->mipLevels <= 1u || !sc || !(sc->sx > 0.0f) || !(sc->sy > 0.0f)) {
+        return 0.0;
+    }
+    const double ux = wordF(lw[5]) * t->w / sc->sx, uy = wordF(lw[6]) * t->w / sc->sy;
+    const double vx = wordF(lw[9]) * t->h / sc->sx, vy = wordF(lw[10]) * t->h / sc->sy;
+    const double rx = hypot(ux, vx), ry = hypot(uy, vy);
+    const double hi = fmax(rx, ry), lo = fmin(rx, ry);
+    if (!(hi > 0.0)) {
+        return 0.0;
+    }
+    double n = 1.0;
+    if (set == 2) {
+        const float a = rhi_limits()->maxAnisotropy;
+        const double amax = a > 16.0f ? 16.0 : a < 1.0f ? 1.0 : (double)a;
+        n = lo > 0.0 ? fmin(ceil(hi / lo), amax) : amax;
+    }
+    const double l = log2(hi / n);
+    return l <= 0.0 ? 0.0 : fmin(l, (double)(t->mipLevels - 1u));
+}
+
 /* the members' sampler (rd_replay.c texSampler for a game image): with
    the Enhanced filter on and the texture's generated chain, a linear
    minification samples trilinear (anisotropic under that option) over the
    chain; else the one-level sampler.  sheet_fold_ps taps it by SampleGrad
    with the member's footprint, so the level and filter are the member's */
-static RhiSampler foldSampler(const RdTexRec *t)
+static RhiSampler foldSampler(const RdTexRec *t, int form)
 {
     int i =
         (s_sfd.mag ? 1 : 0) | (s_sfd.min ? 2 : 0) | (s_sfd.wrapS ? 4 : 0) | (s_sfd.wrapT ? 8 : 0);
-    s_sfd.set = 0;
-    if (t->mipLevels > 1u && s_sfd.min == RD_FILTER_LINEAR && g_rd.filterUpgrade) {
-        s_sfd.set =
-            g_rd.filterUpgrade >= RD_FILTER_UPGRADE_ANISOTROPIC ? 2 : RD_SAMPLER_SET_MIP_LINEAR;
+    s_sfd.set = memberSet(t, s_sfd.min);
+    /* the implicit tap: the members' own sampler; the LEVEL form's
+       (SampleLevel at the layer's level) the trilinear set over the same
+       chain */
+    const bool level = (form & RD_SFD_FORM_LEVEL) != 0;
+    const int set = !level || s_sfd.set == 0 ? s_sfd.set : RD_SAMPLER_SET_MIP_LINEAR;
+    s_sfd.set = level ? -1 - s_sfd.set : s_sfd.set;
+    return g_rd.samplers[i + RD_SAMPLER_COUNT * set];
+}
+
+/* the reads a fragment of the run's box makes, counted on the CPU (the once
+   a run line): r[0], r[1] the earlier form's (TABLE, the implicit tap: the depth,
+   the tile mask, per layer the tile names its header, box and anchor, every
+   triangle's three edges and the hit's five planes, and the layer's
+   implicit tap) mean and largest texel fetches; r[2], r[3] the lean form's
+   (the depth and a tap a layer whose box holds the pixel) mean and largest;
+   r[4] the mean taps of the earlier form; r[5] the samples whose outline
+   test (rd_sfd_lean_inside) and the triangles' (the table's edges) disagree,
+   r[6] the samples; r[7], r[8] the LEVEL form's (the depth and a tap a layer
+   whose outline holds the pixel: the depth test, not known here, cuts more)
+   mean and largest */
+static void readsOf(double r[9])
+{
+    memset(r, 0, 9 * sizeof(double));
+    const double *u = s_sfd.box, tile = s_sfd.grid[2];
+    const uint32_t *mask = s_sfd.table + (size_t)RD_SFD_MAX_LAYERS * RD_SFD_TABLE_W * 4u;
+    double area = 0.0;
+    for (uint32_t y = 0; y < s_sfd.tilesY; y++) {
+        for (uint32_t x = 0; x < s_sfd.tilesX; x++) {
+            const uint32_t bits = mask[((size_t)y * RD_SFD_TABLE_W + x) * 4u];
+            double f = 2.0;
+            for (uint32_t l = 0; l < s_sfd.n; l++) {
+                if ((bits >> l) & 1u) {
+                    const uint32_t tris = s_sfd.table[(size_t)l * RD_SFD_TABLE_W * 4u];
+                    f += 3.0 + 3.0 * tris + 5.0 + 1.0;
+                }
+            }
+            const double a =
+                fmin(tile, u[2] - (u[0] + x * tile)) * fmin(tile, u[3] - (u[1] + y * tile));
+            area += a;
+            r[0] += a * f;
+            r[1] = fmax(r[1], f);
+            r[4] += a * __builtin_popcount(bits);
+        }
     }
-    return g_rd.samplers[i + RD_SAMPLER_COUNT * s_sfd.set];
+    r[0] = area > 0.0 ? r[0] / area : 0.0;
+    r[4] = area > 0.0 ? r[4] / area : 0.0;
+    /* the lean form's, at every second GS pixel's centre of the box */
+    double cnt = 0.0, sum = 0.0, sumBox = 0.0;
+    for (double y = floor(u[1]) + 0.5; y < u[3]; y += 2.0) {
+        for (double x = floor(u[0]) + 0.5; x < u[2]; x += 2.0) {
+            double f = 1.0, fb = 1.0;
+            for (uint32_t l = 0; l < s_sfd.n; l++) {
+                const uint32_t *lw = s_sfd.lean[l];
+                if (x < wordF(lw[12]) || y < wordF(lw[13]) || x > wordF(lw[14]) ||
+                    y > wordF(lw[15])) {
+                    continue;
+                }
+                fb += 1.0;
+                const float dx = (float)x - wordF(lw[2]), dy = (float)y - wordF(lw[3]);
+                const bool in = rd_sfd_lean_inside(lw, dx, dy);
+                /* the triangles' union by the table's edges */
+                const uint32_t *row = s_sfd.table + (size_t)l * RD_SFD_TABLE_W * 4u;
+                bool tri = false;
+                for (uint32_t t = 0; t < row[0] && !tri; t++) {
+                    const uint32_t *tx = row + (RD_SFD_HEAD_TEXELS + t * RD_SFD_TRI_TEXELS) * 4u;
+                    bool all = true;
+                    for (uint32_t e = 0; e < 3; e++) {
+                        const float a = wordF(tx[4 * e]) * dx + wordF(tx[4 * e + 1]) * dy +
+                                        wordF(tx[4 * e + 2]);
+                        all = all && (a > 0.0f || (a == 0.0f && ((tx[3] >> e) & 1u)));
+                    }
+                    tri = all;
+                }
+                r[5] += in != tri;
+                r[6] += 1.0;
+                f += in ? 1.0 : 0.0;
+            }
+            sum += f;
+            sumBox += fb;
+            cnt += 1.0;
+            r[8] = fmax(r[8], f);
+            r[3] = fmax(r[3], fb);
+        }
+    }
+    r[7] = cnt > 0.0 ? sum / cnt : 0.0;
+    r[2] = cnt > 0.0 ? sumBox / cnt : 0.0;
 }
 
 /* the fold's draw at the first folded member (r in its pass): false where
@@ -881,6 +1401,7 @@ static bool foldDraw(Replay *r)
         refuse(SFD_R_PASS, "the fold's module or pipeline not made");
         return false;
     }
+    const int form = formOf();
     RhiBinding b[4];
     memset(b, 0, sizeof(b));
     b[0].slot = 1;
@@ -889,7 +1410,7 @@ static bool foldDraw(Replay *r)
     b[0].aspect = RHI_ASPECT_COLOR;
     b[1].slot = 1;
     b[1].type = RHI_BIND_SAMPLER;
-    b[1].sampler = foldSampler(t);
+    b[1].sampler = foldSampler(t, form);
     b[2].slot = 2;
     b[2].type = RHI_BIND_SAMPLED_TEXTURE;
     b[2].texture = sc->depth;
@@ -904,23 +1425,43 @@ static bool foldDraw(Replay *r)
         return false;
     }
     const RhiCommandList cl = rd__replay_cl();
-    IcoDrawCB cb;
-    memset(&cb, 0, sizeof(cb)); /* GS Z 0: the fullscreen triangle at depth 0.0, test ALWAYS */
-    cb.mode[0] = s_sfd.n;
-    cb.mode[1] = s_sfd.tilesX;
-    cb.mode[2] = RD_SFD_MAX_LAYERS;
-    cb.param[0] = (float)s_sfd.grid[0];
-    cb.param[1] = (float)s_sfd.grid[1];
-    cb.param[2] = (float)(1.0 / s_sfd.grid[2]);
-    cb.param[3] = (float)s_sfd.tilesY;
+
+    /* DrawCB's words (fx_rect_vs reads them) and the lean form's layers
+       after them (sheet_fold.hlsl g_sfL), one block */
+    static struct {
+        IcoDrawCB cb;
+        uint32_t layer[RD_SFD_MAX_LAYERS][RD_SFD_LVEC * 4u];
+    } blk;
+
+    IcoDrawCB *cb = &blk.cb;
+    memset(cb, 0, sizeof(*cb)); /* GS Z 0: the fullscreen triangle at depth 0.0, test ALWAYS */
+    cb->mode[0] = s_sfd.n;
+    cb->mode[1] = s_sfd.tilesX;
+    cb->mode[2] = RD_SFD_MAX_LAYERS;
+    cb->mode[3] = (uint32_t)form;
+    cb->param[0] = (float)s_sfd.grid[0];
+    cb->param[1] = (float)s_sfd.grid[1];
+    cb->param[2] = (float)(1.0 / s_sfd.grid[2]);
+    cb->param[3] = (float)s_sfd.tilesY;
+    /* the implicit tap's nearness of a 2 x 2 quad: two texels in GS pixels */
+    cb->uvRect[0] = sc->sx > 0.0f ? 2.0f / sc->sx : 2.0f;
+    cb->uvRect[1] = sc->sy > 0.0f ? 2.0f / sc->sy : 2.0f;
+    memset(blk.layer, 0, sizeof(blk.layer));
+    memcpy(blk.layer, s_sfd.lean, (size_t)s_sfd.n * sizeof(s_sfd.lean[0]));
+    const RdUniform u = rd__draw_group_n(&blk, (uint32_t)sizeof(blk));
+    if (!u.group.id) {
+        refuse(SFD_R_PASS, "its block not made (the ring full)");
+        return false;
+    }
     rd__set_pipeline(cl, pipe, &key);
     rd__bind_uniform(cl, 0, r->frameBG);
-    rd__bind_uniform(cl, 1, rd__draw_group(&cb));
+    rd__bind_uniform(cl, 1, u);
     rhi_cmd_set_bind_group(cl, 2, g2);
     rd__replay_draw(cl, 3, 0, 1);
     rd__stats_here()->draws++;
     s_sfd.began = began;
     s_sfd.levels = t->mipLevels;
+    s_sfd.form = form;
     return true;
 }
 
@@ -955,16 +1496,25 @@ bool rd__sfd_vu(Replay *r, const RdFrame *f, const RdCmd *c)
             s_sfd.foldedMembers += s_sfd.n;
             if (!s_sfd.said) {
                 s_sfd.said = true;
+                double rd[9];
+                readsOf(rd);
                 rd__log(
-                    "sheet fold: the run %d:%u..%u (%u sheets, %u folded) drawn as one draw "
-                    "through %s in %s: boxes %.0f GS px^2, union "
-                    "%.0f (%.2f x), mask %ux%u tiles of %.0f GS px naming %.2f layers a pixel (reported once "
-                    "a run)",
-                    s_sfd.list, s_sfd.first, s_sfd.last, s_sfd.members, s_sfd.n, SFD_MODULE,
+                    "sheet fold: the run %d:%u..%u (%u sheets, %u folded, %u left as today for "
+                    "the lean form) drawn as one draw through %s (form %d) in %s: boxes %.0f GS "
+                    "px^2, union %.0f (%.2f x), mask %ux%u tiles of %.0f GS px naming %.2f layers "
+                    "a pixel; one UV map a layer, its largest miss %.4f texels; texel reads a "
+                    "fragment: the lean form's %.2f (largest %.0f: the depth and a tap a layer "
+                    "whose box holds it), with taps behind the tests at most %.2f (largest %.0f), "
+                    "the earlier form's %.2f (largest %.0f: the depth, the mask, %.2f taps and "
+                    "the table); outline against the triangles: %.0f of %.0f samples differ "
+                    "(reported once a run)",
+                    s_sfd.list, s_sfd.first, s_sfd.last, s_sfd.members, s_sfd.n, s_sfd.leanRefused,
+                    SFD_MODULE, s_sfd.form,
                     s_sfd.began ? "a read-only depth pass begun for it"
                                 : "the fog's read-only depth pass",
                     s_sfd.sum, s_sfd.uni, s_sfd.uni > 0.0 ? s_sfd.sum / s_sfd.uni : 0.0,
-                    s_sfd.tilesX, s_sfd.tilesY, s_sfd.grid[2], s_sfd.visit);
+                    s_sfd.tilesX, s_sfd.tilesY, s_sfd.grid[2], s_sfd.visit, s_sfd.leanMiss, rd[2],
+                    rd[3], rd[7], rd[8], rd[0], rd[1], rd[4], rd[5], rd[6]);
             }
         }
     }

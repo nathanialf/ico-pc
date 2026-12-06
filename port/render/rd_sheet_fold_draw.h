@@ -27,11 +27,22 @@
  * RD_FS_ADR_FOLD): at the first folded member the replay reaches, inside the
  * fog's read-only depth pass (rd_fog_ro.h: SCENE's depth bound read-only, so
  * the draw samples it), one fullscreen draw over the members' scissor,
- * blended ONE / ONE, depth test ALWAYS, no depth write; t3 the layer table
- * (RGBA32_UINT, planned and uploaded before the replay's passes): per layer
- * its GS Z, FIX, depth test, GS box and anchor, per triangle its edges and
- * its colour and STQ planes in GS pixels; then a 32-bit layer mask per tile
- * of RD_SFD_TILE_GS GS pixels.  Outside that pass the run is drawn as today.
+ * blended ONE / ONE, depth test ALWAYS, no depth write.  The lean form (the
+ * default; after the Pixel's 157 ms boat with the earlier form, whose
+ * fragment read the layer table triangle by triangle: about 278 texel
+ * fetches a fragment on the boat): each layer's constants in the draw's
+ * uniform block after DrawCB's words (rd_sfd_lean: GS Z, FIX, depth test,
+ * the outline of its triangles as at most 8 edges with their own top-left
+ * rules, one colour plane, one UV map), so a fragment reads SCENE's depth
+ * and one tap a layer near its 2 x 2 quad (the members' own implicit tap
+ * through their sampler) and nothing else; a member whose layer is not one
+ * outline, one colour plane and one UV map within RD_SFD_MAP_MISS texels is
+ * drawn as today.  t3 the layer table (RGBA32_UINT, planned and uploaded
+ * before the replay's passes: per layer its GS Z, FIX, depth test, GS box
+ * and anchor, per triangle its edges and its colour and STQ planes in GS
+ * pixels; then a 32-bit layer mask per tile of RD_SFD_TILE_GS GS pixels),
+ * read only by the bench's TABLE row.  Outside that pass the run is drawn
+ * as today.
  *
  * Exactness.  The arithmetic is the GS's per layer (rd_sheet_fold.c); the
  * coverage and the planes are evaluated in float from the CPU's corners
@@ -47,7 +58,8 @@
  * where it passes).  Counted: the 10 s line
  * "sheet fold: ..." (groups folded, members, refusals by reason).  The rc
  * bench's rows RD_BENCH_S_SHEET_FOLD_ON / _OFF (the scene family) force it
- * either way and count the members folded in g_rdPerf.rowReplaced. */
+ * either way, RD_BENCH_S_SHEET_FOLD_LEVEL / _TABLE force its variants
+ * (RD_SFD_FORM_*); each counts the members folded in g_rdPerf.rowReplaced. */
 #ifndef PORT_RENDER_RD_SHEET_FOLD_DRAW_H
 #define PORT_RENDER_RD_SHEET_FOLD_DRAW_H
 
@@ -79,6 +91,22 @@ extern "C" {
 #define RD_SFD_TILE_GS 16.0 /* the mask's tile, GS pixels a side (at least) */
 #define RD_SFD_MIN_LAYERS 8u
 #define RD_SFD_OVERLAP 4.0
+/* the lean form's block (sheet_fold.hlsl g_sfL, after DrawCB's words):
+   RD_SFD_LVEC vec4 a layer, its outline at most RD_SFD_EDGES edges */
+#define RD_SFD_EDGES 8u
+#define RD_SFD_LVEC (7u + RD_SFD_EDGES)
+#define RD_SFD_MAP_MISS 0.0625 /* texels: a layer's one UV map against its triangles' */
+
+/* the fold's forms (the bench's rows; sheet_fold.hlsl g_mode.w): LEAN the
+   layers' constants from the block (one outline, one colour plane, one UV
+   map a layer), the tap an implicit Sample through the members' sampler
+   (anisotropic on the Pixel) for every layer whose box the 2 x 2 quad nears
+   (the quad's uniform flow); LEVEL the tap SampleLevel at the layer's level
+   of that sampler behind the layer's tests (a failing layer takes none);
+   TABLE the layers read from the table texture triangle by triangle (the
+   tile mask, the header, every triangle's edges and planes: with the
+   implicit tap the earlier form) */
+enum { RD_SFD_FORM_LEAN = 1, RD_SFD_FORM_LEVEL = 2, RD_SFD_FORM_TABLE = 4 };
 
 /* ------------------------------------------------------------ the pure part */
 
@@ -102,6 +130,26 @@ const char *rd_sfd_why_text(int why);
    no area (nothing written) */
 bool rd_sfd_tri(const double xy[3][2], const double v[3][6], uint32_t out[32]);
 
+/* the lean form's layer (RD_SFD_LVEC x 4 words into out) from its nt
+   triangles (out32: each one's rd_sfd_tri texels; xy16: its corners in
+   sixteenths of a GS pixel from the layer's anchor; v: their R, G, B, S,
+   T, Q); tw, th the texture's size.  The outline (the edges one triangle
+   alone holds, a loop of at most RD_SFD_EDGES) with each edge's own
+   coefficients and top-left bit, and the group bit where it meets the next
+   at a reflex corner (the region there the union of the two half-planes),
+   and up to two corners where the edges alone and the triangles' union
+   answer differently (the answer turned there);
+   the colour one plane, the UV one map (S/Q, T/Q) by least squares.  False
+   where the layer is not one outline the triangles tile, more than two
+   such corners, its colour not one plane, Q not one value or the map
+   misses a corner by more than
+   RD_SFD_MAP_MISS texels; *miss the map's largest miss in texels */
+bool rd_sfd_lean(const uint32_t (*out32)[32], const int32_t (*xy16)[3][2], const double (*v)[3][6],
+                 uint32_t nt, double tw, double th, uint32_t *out, double *miss);
+/* whether (x, y) (GS pixels from the anchor) is inside the lean layer's
+   outline (out from rd_sfd_lean): the shader's test on the CPU */
+bool rd_sfd_lean_inside(const uint32_t *out, float x, float y);
+
 /* ICO_RD_SHEET_FOLD's words: -1 unset, 0, 1, 3 held (env NULL reads the
    environment) */
 int rd_sfd_env(const char *env);
@@ -121,7 +169,8 @@ void rd__sfd_upload(void);
 /* rd_replay_vu.c doVuDraw: true where the command is a folded member (not
    drawn: the fold's draw made at the first) */
 bool rd__sfd_vu(struct Replay *r, const RdFrame *f, const RdCmd *c);
-/* the bench's rows: 1 on, 0 off, -1 the run's own state */
+/* the bench's rows: 0 off, -1 the run's own state, else on in the form v
+   (RD_SFD_FORM_* bits; 1 the lean form, the default's) */
 void rd__sfd_force(int v);
 bool rd__sfd_on(void);
 /* the start-up self-test (RD_CHECK_SHEET_FOLD, rd_sheet_fold_check.c):
@@ -133,9 +182,10 @@ bool rd__sfd_held(void);
 void rd__sfd_verdict(int verdict, const char *words);
 uint64_t rd__sfd_folded_count(void);
 /* the last fold drawn: its pass (true: a read-only pass begun for it, false:
-   the fog's own), its texture's levels and its sampler's words (one level,
-   trilinear or anisotropic): the self-test's line names the form it ran */
-void rd__sfd_last_form(bool *began, uint32_t *levels, const char **sampler);
+   the fog's own), its texture's levels, the members' sampler's words (one
+   level, trilinear or anisotropic) and whether its tap was the lean one (at
+   each layer's level of that sampler): the self-test's line names the form */
+void rd__sfd_last_form(bool *began, uint32_t *levels, const char **sampler, bool *lean);
 /* the 10 s line (rd_lamps.c's lines): runs folded, refusals by reason;
    nothing when there were none */
 void rd__sfd_line(void);

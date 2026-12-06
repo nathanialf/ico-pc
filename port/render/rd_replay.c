@@ -1175,6 +1175,11 @@ RdUniform rd__crt_group(const void *crtCB)
     return uniformGroup(g_rd.layoutDraw, 1, crtCB, sizeof(IcoCrtCB));
 }
 
+RdUniform rd__draw_group_n(const void *cb, uint32_t size)
+{
+    return uniformGroup(g_rd.layoutDraw, 1, cb, size);
+}
+
 /* texture groups cached by (texture, sampler, DATE snapshot) */
 #define RD_TEX_CACHE 512
 

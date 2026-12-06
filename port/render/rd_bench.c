@@ -636,7 +636,8 @@ static void switchesRestore(void)
     if (s_sw.set[RD_BENCH_S_SHEET_ADD_ON] || s_sw.set[RD_BENCH_S_SHEET_ADD_OFF]) {
         rd__sadd_force(-1); /* rd_sheet_add.c */
     }
-    if (s_sw.set[RD_BENCH_S_SHEET_FOLD_ON] || s_sw.set[RD_BENCH_S_SHEET_FOLD_OFF]) {
+    if (s_sw.set[RD_BENCH_S_SHEET_FOLD_ON] || s_sw.set[RD_BENCH_S_SHEET_FOLD_OFF] ||
+        s_sw.set[RD_BENCH_S_SHEET_FOLD_LEVEL] || s_sw.set[RD_BENCH_S_SHEET_FOLD_TABLE]) {
         rd__sfd_force(-1); /* rd_sheet_fold_draw.c */
     }
     if (s_sw.set[RD_BENCH_S_ZHIDE_DRAWS] || s_sw.set[RD_BENCH_S_ZHIDE_TRIS]) {
@@ -1156,7 +1157,13 @@ static void switchSetHere(int sw)
         rd__sadd_force(0); /* every candidate drawn, counted */
         break;
     case RD_BENCH_S_SHEET_FOLD_ON:
-        rd__sfd_force(1); /* the run folded into one draw, past the self-test */
+        rd__sfd_force(RD_SFD_FORM_LEAN); /* the run folded into one draw, past the self-test */
+        break;
+    case RD_BENCH_S_SHEET_FOLD_LEVEL:
+        rd__sfd_force(RD_SFD_FORM_LEAN | RD_SFD_FORM_LEVEL); /* the taps behind the tests */
+        break;
+    case RD_BENCH_S_SHEET_FOLD_TABLE:
+        rd__sfd_force(RD_SFD_FORM_LEAN | RD_SFD_FORM_TABLE); /* the earlier form's table */
         break;
     case RD_BENCH_S_SHEET_FOLD_OFF:
         rd__sfd_force(0); /* the run drawn as today, its members counted */
@@ -2905,6 +2912,14 @@ int rd_bench_candidates(const RdBenchFrame *b, RdBenchVariant *out, int max)
              RD_BENCH_S_SHEET_FOLD_ON, 0);
         cand(out, max, &n, "sheet fold: the run of stacked sheets as one draw: off (drawn)",
              RD_BENCH_S_SHEET_FOLD_OFF, 0);
+        cand(out, max, &n,
+             "sheet fold: the run of stacked sheets as one draw, each layer's tap at its level "
+             "behind its tests (priced)",
+             RD_BENCH_S_SHEET_FOLD_LEVEL, 0);
+        cand(out, max, &n,
+             "sheet fold: the run of stacked sheets as one draw, its layer table read per "
+             "triangle (the earlier form, priced)",
+             RD_BENCH_S_SHEET_FOLD_TABLE, 0);
     }
     /* lists 4-6's draws and triangles that SCENE's depth hides wholly left
      * out, where the frame has a list 4-6 VU mesh on SCENE (rd_zhide.h: the
@@ -3846,6 +3861,8 @@ static unsigned swFamily(int sw)
     case RD_BENCH_S_SHEET_ADD_OFF:
     case RD_BENCH_S_SHEET_FOLD_ON: /* the run of stacked sheets folded (rd_sheet_fold_draw.c) */
     case RD_BENCH_S_SHEET_FOLD_OFF:
+    case RD_BENCH_S_SHEET_FOLD_LEVEL:
+    case RD_BENCH_S_SHEET_FOLD_TABLE:
     case RD_BENCH_S_ZHIDE_DRAWS: /* what SCENE's depth hides wholly (rd_zhide.h) */
     case RD_BENCH_S_ZHIDE_TRIS:
     case RD_BENCH_S_HIZ0_ON: /* list 0's Hi-Z test (rd_vis.h rd__vis_bench_row) */
@@ -3978,7 +3995,8 @@ void rd_bench_variant_marks(RdBenchVariant *v)
                   v->sw == RD_BENCH_S_GLOW_CLEANUP_OFF || v->sw == RD_BENCH_S_SHEET_ADD_ON ||
                   v->sw == RD_BENCH_S_SHEET_ADD_OFF ||
                   v->sw == RD_BENCH_S_SHEET_FOLD_ON || /* rd_sheet_fold_draw.c */
-                  v->sw == RD_BENCH_S_SHEET_FOLD_OFF ||
+                  v->sw == RD_BENCH_S_SHEET_FOLD_OFF || v->sw == RD_BENCH_S_SHEET_FOLD_LEVEL ||
+                  v->sw == RD_BENCH_S_SHEET_FOLD_TABLE ||
                   v->sw == RD_BENCH_S_ZHIDE_DRAWS || /* rd_zhide.h */
                   v->sw == RD_BENCH_S_ZHIDE_TRIS ||
                   v->sw == RD_BENCH_S_HIZ0_ON || /* rd_vis.h rd__vis_bench_row */
