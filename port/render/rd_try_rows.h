@@ -88,6 +88,9 @@ bool rd__tr_fade_take(uint32_t sprites);
 /* rd_bench_run.c: ROWS chooses these rows (ROWS=tryrev), so the bench
    offers them first, before its cap of variants (rd_bench.c) */
 void rd__tr_first(bool first);
+/* ROWS names any of these rows (any one named offers them first) */
+struct IcoBenchRows;
+bool rd__tr_rows_named(const struct IcoBenchRows *rows);
 bool rd__tr_first_get(void);
 /* the --stats line */
 int rd__tr_text(char *out, size_t cap);
