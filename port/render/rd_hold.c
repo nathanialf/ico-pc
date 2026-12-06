@@ -95,7 +95,9 @@ static struct {
     RdHoldScan scan;
     /* the chain */
     uint32_t chain, takes;
-    bool take, settled;
+    /* take: the chain has a take (its readback recorded); copied: the held
+       copy is one of this chain's, taken once the chain was settled */
+    bool take, settled, copied;
     uint64_t lists, state, meshGen, texGen;
     /* the held copy */
     RhiTexture held;
@@ -131,6 +133,9 @@ static struct {
     bool skipCopy;
     int movingEnv;
     uint64_t copies, copiesSkipped, copiesRun, copiesSkippedRun;
+    /* the takes that drew the lists without the copy while the feedback
+       settled (the block's, __atomic) */
+    uint64_t copiesSettling;
     /* the pictures shown again while the copy or chain lived (the block's,
        __atomic): left out of the chain */
     uint64_t reshown;
@@ -298,6 +303,7 @@ static void chainReset(void)
     s_h.takes = 0;
     s_h.take = false;
     s_h.settled = false;
+    s_h.copied = false;
 }
 
 /* --------------------------------------------------------------- memory */
@@ -502,7 +508,14 @@ static void take(Replay *r)
         }
         return;
     }
-    if (!heldEnsure(tc)) {
+    /* SCENE is copied once a chain: at its first take when nothing is
+       carried, else at its first take after the feedback settled (the
+       takes before draw the same lists to find that out, and a copy of one
+       of them would be replaced unused: 16.7 MB at the Pixel 4 XL's 3042 x
+       1440 at every picture while the feedback settles, or for ever if it
+       never does) */
+    const bool copy = s_h.settled || s_h.scan.crossN == 0;
+    if (copy && !heldEnsure(tc)) {
         chainReset();
         return;
     }
@@ -515,11 +528,16 @@ static void take(Replay *r)
        draws, and the held replays arm it to fall there too */
     s_h.repeat = rd__scene_border_repeat_pending();
     const RhiCommandList cl = rd__replay_cl();
-    rd__transition(cl, tc->color, &tc->colorState, RHI_STATE_COPY_SRC);
-    rd__transition(cl, s_h.held, &s_h.heldState, RHI_STATE_COPY_DST);
-    rhi_cmd_copy_texture(cl, tc->color, (RhiRect){0, 0, tc->tw, tc->th}, s_h.held, 0, 0);
-    __atomic_add_fetch(&s_h.copies, 1u, __ATOMIC_RELAXED);
-    s_h.copiesRun++;
+    if (copy) {
+        rd__transition(cl, tc->color, &tc->colorState, RHI_STATE_COPY_SRC);
+        rd__transition(cl, s_h.held, &s_h.heldState, RHI_STATE_COPY_DST);
+        rhi_cmd_copy_texture(cl, tc->color, (RhiRect){0, 0, tc->tw, tc->th}, s_h.held, 0, 0);
+        __atomic_add_fetch(&s_h.copies, 1u, __ATOMIC_RELAXED);
+        s_h.copiesRun++;
+        s_h.copied = true;
+    } else {
+        __atomic_add_fetch(&s_h.copiesSettling, 1u, __ATOMIC_RELAXED);
+    }
     s_h.takes++;
     s_h.take = true;
     if (s_h.scan.crossN == 0) {
@@ -683,7 +701,7 @@ static int decide(const RdFrame *f, int keep, RdHoldIn *in)
     if (in->rule != RD_HOLD_RULE_OK) {
         return rd__hold_why(in);
     }
-    in->take = s_h.take && s_h.held.id != 0;
+    in->take = s_h.take;
     in->lists = rd__hold_moved_key(f); /* the key, its parts against the picture before's */
     in->state = rd__hold_state_key();
     rd__hold_upload_facts(f, in);
@@ -691,7 +709,8 @@ static int decide(const RdFrame *f, int keep, RdHoldIn *in)
     in->refState = s_h.state;
     in->refMeshGen = s_h.meshGen;
     in->refTexGen = s_h.texGen;
-    in->settled = s_h.settled;
+    /* held only from a copy of this chain's, taken settled */
+    in->settled = s_h.settled && s_h.copied && s_h.held.id != 0;
     return rd__hold_why(in);
 }
 
@@ -983,6 +1002,7 @@ void rd_hold_line(void)
         owed[k] = __atomic_exchange_n(&s_h.owedWhy[k], 0, __ATOMIC_RELAXED);
     }
     const uint64_t copies = __atomic_exchange_n(&s_h.copies, 0, __ATOMIC_RELAXED);
+    const uint64_t settling = __atomic_exchange_n(&s_h.copiesSettling, 0, __ATOMIC_RELAXED);
     const uint64_t skipped = __atomic_exchange_n(&s_h.copiesSkipped, 0, __ATOMIC_RELAXED);
     const uint64_t reshown = __atomic_exchange_n(&s_h.reshown, 0, __ATOMIC_RELAXED);
     char movedText[384];
@@ -1024,7 +1044,8 @@ void rd_hold_line(void)
             "picture before, %llu scene work owed at list 11 [%llu clears, %llu shadow, %llu "
             "crack fills, %llu glow pastes, %llu readable passes], %llu "
             "the device or settings, %llu off); copies of SCENE at list 11: %llu taken, %llu "
-            "left out while the scene moved%s; %llu pictures shown again beside them (no list "
+            "left out while the scene moved%s, %llu left out while the feedback settled (the "
+            "copy taken once a chain, settled); %llu pictures shown again beside them (no list "
             "replayed: the copy and the chain kept)%s; changes in the block the hold reads only "
             "where lists 0-10 read them: textures %llu made, %llu new texels, %llu levels made "
             "again, %llu text pages baked again, %llu destroyed; %llu mesh streams made, freed or "
@@ -1039,8 +1060,8 @@ void rd_hold_line(void)
             (unsigned long long)owed[4], (unsigned long long)w[RD_HOLD_DEVICE],
             (unsigned long long)w[RD_HOLD_OFF], (unsigned long long)copies,
             (unsigned long long)skipped, rd__hold_moving_on() ? "" : " (the rule off)",
-            (unsigned long long)reshown, upLine, (unsigned long long)tex[RD_HOLD_TEX_MADE],
-            (unsigned long long)tex[RD_HOLD_TEX_TEXELS],
+            (unsigned long long)settling, (unsigned long long)reshown, upLine,
+            (unsigned long long)tex[RD_HOLD_TEX_MADE], (unsigned long long)tex[RD_HOLD_TEX_TEXELS],
             (unsigned long long)tex[RD_HOLD_TEX_LEVELS], (unsigned long long)tex[RD_HOLD_TEX_SHEET],
             (unsigned long long)tex[RD_HOLD_TEX_GONE], (unsigned long long)writes, movedText);
 }
