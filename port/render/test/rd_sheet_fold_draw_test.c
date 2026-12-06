@@ -7,7 +7,7 @@
  *     the target: refused) and at its edges (8 layers, exactly 4 times, exactly half: taken);
  *   a triangle's texels: its corners' values back from its planes, its inside positive, a point
  *     outside refused, a degenerate triangle refused;
- *   coverage as sheet_fold.hlsl evaluates it in float (sf_inside): a quad of two triangles and a
+ *   coverage as the table's triangles give it in float (the earlier form's test): a quad of two triangles and a
  *     fan of eight sampled on a 1/16 GS pixel grid, the shared edges and corners included:
  *     every sample inside the quad is covered by exactly one triangle, none outside by any;
  *   the lean form's layer (rd_sfd_lean) on one of the boat's sheets (its 8 triangles' corners as
@@ -15,7 +15,11 @@
  *     outline's test (rd_sfd_lean_inside) and the triangles' union agreeing at every half GS
  *     pixel of its box and every sixteenth near its corners, and disagreeing once its reflex
  *     corners' unions are dropped; a planar colour taken, a colour off its plane refused, two
- *     triangles apart refused, a bent UV map refused.
+ *     triangles apart refused, a bent UV map refused; its outline's kind (rd_sfd_outline_kind)
+ *     "other" with 8 edges, an axis-aligned quad's a box, a turned one's a turned rectangle;
+ *   the split (rd_sfd_split) of a staggered stack of 19 boxes: at most RD_SFD_REGIONS
+ *     rectangles tiling the union (their areas summing to it, none overlapping), each naming
+ *     exactly the boxes that meet it, and fewer taps a fragment than the 19 of one draw.
  *   rd_sheet_fold_draw_test sabotage: the gate without its overlap rule: the bubbles' and the
  *     window fog's runs are then taken, which must be caught (exit 0 when caught).
  * Exits 1 on the first failure in the normal form, naming it. */
@@ -248,6 +252,8 @@ static uint64_t outlineAgainst(const double (*tri)[3][4], uint32_t n, const uint
     return bad;
 }
 
+static void kinds(const uint32_t *boat);
+
 static void lean(void)
 {
     uint32_t t32[16][32], out[RD_SFD_LVEC * 4u];
@@ -268,6 +274,7 @@ static void lean(void)
              edges, reflex, miss, (unsigned long long)bad, (unsigned long long)samples);
     check(edges == 8u && bad == 0u && miss < RD_SFD_MAP_MISS, msg);
     printf("rd_sheet_fold_draw_test: %s\n", msg);
+    kinds(out);
     /* the reflex corners' union matters: the outline with every group closed (the half-planes
        intersected) leaves samples of the triangles out */
     for (uint32_t i = 0; i < RD_SFD_EDGES; i++) {
@@ -303,6 +310,74 @@ static void lean(void)
           "a bent UV map refused");
 }
 
+/* the outline's kind: an axis-aligned quad a box, a turned quad a turned rectangle */
+static void kinds(const uint32_t *boat)
+{
+    uint32_t edges = 0;
+    check(rd_sfd_outline_kind(boat, &edges) == 2 && edges == 8u,
+          "the boat's sheet's outline is neither a box nor a turned rectangle (8 edges)");
+    uint32_t t32[16][32], out[RD_SFD_LVEC * 4u];
+    double miss = 0.0;
+    const double box[2][3][4] = {{{100, 100, 0, 0}, {132, 100, 1, 0}, {132, 132, 1, 1}},
+                                 {{100, 100, 0, 0}, {132, 132, 1, 1}, {100, 132, 0, 1}}};
+    check(leanOf(box, 2, NULL, 1.0, t32, out, &miss), "an axis-aligned quad taken as lean");
+    check(rd_sfd_outline_kind(out, &edges) == 0 && edges == 4u, "an axis-aligned quad is a box");
+    const double turned[2][3][4] = {{{100, 100, 0, 0}, {132, 108, 1, 0}, {124, 140, 1, 1}},
+                                    {{100, 100, 0, 0}, {124, 140, 1, 1}, {92, 132, 0, 1}}};
+    check(leanOf(turned, 2, NULL, 1.0, t32, out, &miss), "a turned quad taken as lean");
+    check(rd_sfd_outline_kind(out, &edges) == 1 && edges == 4u,
+          "a turned quad is a turned rectangle");
+}
+
+/* the split of a staggered stack of 19 boxes over a 3040 x 1440 target */
+static void split(void)
+{
+    double box[19][4];
+    for (int l = 0; l < 19; l++) {
+        const double x = 40.0 + 130.0 * l, y = 20.0 + 40.0 * (l % 7);
+        box[l][0] = x;
+        box[l][1] = y;
+        box[l][2] = x + 900.0;
+        box[l][3] = y + 1100.0;
+    }
+    const int32_t uni[4] = {40, 20, 3280 < 3040 ? 3280 : 3040, 1360};
+    RdSfdSplit s;
+    rd_sfd_split((const double (*)[4])box, 19, uni, RD_SFD_REGIONS, &s);
+    double area = 0.0;
+    bool overlap = false, names = true;
+    for (uint32_t i = 0; i < s.regions; i++) {
+        const int32_t *r = s.rect[i];
+        area += (double)(r[2] - r[0]) * (r[3] - r[1]);
+        for (uint32_t j = i + 1; j < s.regions; j++) {
+            const int32_t *q = s.rect[j];
+            overlap = overlap || (r[0] < q[2] && q[0] < r[2] && r[1] < q[3] && q[1] < r[3]);
+        }
+        uint32_t c = 0;
+        for (int l = 0; l < 19; l++) {
+            const bool meets =
+                box[l][0] < r[2] && box[l][2] > r[0] && box[l][1] < r[3] && box[l][3] > r[1];
+            if (meets) {
+                names = names && c < s.count[i] && s.layer[i][c] == (uint8_t)l;
+                c++;
+            }
+        }
+        names = names && c == s.count[i];
+    }
+    double taps = 0.0;
+    uint32_t most = 0;
+    rd_sfd_split_taps(&s, &taps, &most);
+    char msg[240];
+    snprintf(msg, sizeof(msg),
+             "the split of 19 staggered boxes: %u regions, %u draws, area %.0f of %.0f, taps a "
+             "fragment %.2f (largest %u)",
+             s.regions, rd_sfd_split_draws(&s), area, (double)(uni[2] - uni[0]) * (uni[3] - uni[1]),
+             taps, most);
+    check(s.regions >= 2u && s.regions <= RD_SFD_REGIONS && !overlap && names &&
+              area == (double)(uni[2] - uni[0]) * (uni[3] - uni[1]) && taps < 19.0,
+          msg);
+    printf("rd_sheet_fold_draw_test: %s\n", msg);
+}
+
 int main(int argc, char **argv)
 {
     const bool sabotage = argc > 1 && strcmp(argv[1], "sabotage") == 0;
@@ -329,6 +404,7 @@ int main(int argc, char **argv)
     }
     partition((const double (*)[3][2])fan, 8, -2.0, 34.0, inSquare, "a 2 x 2 grid of 8");
     lean();
+    split();
     printf("rd_sheet_fold_draw_test: %s\n", s_fail ? "FAILED" : "ok");
     return s_fail ? 1 : 0;
 }

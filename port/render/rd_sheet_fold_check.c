@@ -400,11 +400,11 @@ bool rd__sfd_selftest(void)
     uint32_t worst = 0, folded = 0;
     if (built) {
         rd__fog_timing(true); /* no probe or edge read: the fog as in a game frame */
-        rd__sfd_force(1);
+        rd__sfd_force(RD_SFD_FORM_DEFAULT);
         sfGatherAll(&f);
         rd__sfd_force(0);
         okC = sfReplayRead(&f, t, c, size);
-        rd__sfd_force(1);
+        rd__sfd_force(RD_SFD_FORM_DEFAULT);
         const uint64_t before = rd__sfd_folded_count();
         okA = okC && sfReplayRead(&f, t, a, size);
         folded = (uint32_t)(rd__sfd_folded_count() - before);
@@ -453,18 +453,17 @@ bool rd__sfd_selftest(void)
                  differ, worst, SF_BUDGET, first, t->tw, t->th);
     } else {
         verdict = 1;
-        bool began = false, lean = false;
-        uint32_t levels = 0;
-        const char *sampler = "";
-        rd__sfd_last_form(&began, &levels, &sampler, &lean);
+        bool began = false;
+        uint32_t levels = 0, draws = 0;
+        const char *sampler = "", *form = "";
+        rd__sfd_last_form(&began, &levels, &sampler, &form, &draws);
         snprintf(words, sizeof(words),
-                 "passed: %d sheets folded into one draw of the lean form in %s, the run's "
-                 "texture of %u levels %s the %s sampler, %zu of %zu colour bytes differ by up "
-                 "to %u levels (the bound %u), in %.1f ms",
-                 SF_SHEETS,
+                 "passed: %d sheets folded in %u draws of %s in %s, the run's texture of %u "
+                 "levels through the %s sampler, %zu of %zu colour bytes differ by up to %u "
+                 "levels (the bound %u), in %.1f ms",
+                 SF_SHEETS, draws, form,
                  began ? "a read-only depth pass begun for it" : "the fog's read-only depth pass",
-                 levels, lean ? "read at each layer's level of" : "through", sampler, differ,
-                 size / 4u * 3u, worst, SF_BUDGET, rd__now_ms() - t0);
+                 levels, sampler, differ, size / 4u * 3u, worst, SF_BUDGET, rd__now_ms() - t0);
     }
     rd__frame_free(&f);
     (void)rd__pipeline_forget_since(pipeMark);
