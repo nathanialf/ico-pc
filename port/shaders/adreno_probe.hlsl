@@ -2,7 +2,7 @@
 // PROBE_*): one full-target draw behind fx_rect_vs (a fullscreen triangle, the scissor the
 // target) through the smallest pixel work of each kind, so the bench prices a full-target draw
 // on a tile-based GPU by what it does a pixel and where it is drawn, apart from any effect's
-// arithmetic.  Each entry but adreno_fold_ps is one block: no loop, no branch, no discard.
+// arithmetic.  Each entry is one block: no loop, no branch, no discard.
 //   adreno_const_ps     the DrawCB's colour g_col / 255: no texture read
 //   adreno_point_ps     one load of t1 at the fragment's own texel (Load at SV_Position)
 //   adreno_bilinear_ps  one filtered sample of t1 through s1 at the fragment's centre moved a
@@ -25,19 +25,8 @@
 //                        bilinear of t1's four texels by g_col.xy sixteenths, then the lerp with
 //                        t2's texel by FIX / 128 (g_blend.y), alpha 128
 //   adreno_mb_nolerp_ps  the same without the lerp: the bilinear written, t2 not read
-// The price of a fold of stacked additive sheets (port/render/rd_sheet_price.h): one full-target
-// draw in place of a run of sheets, t1 the run's texture through s1 (bilinear), t2 SCENE's depth
-// (read-only in the fog's pass) or the dummy:
-//   adreno_fold_ps       g_param.x layers N (at most 32): per layer one bilinear tap of t1 at the
-//                        pixel through the layer's own affine map (scale and offset from the
-//                        layer's index), the term min(floor(T C / 128), 255) then
-//                        floor(term FIX_i / 128) as the GS's premultiplied add floors it,
-//                        summed, clamped once; with g_param.y non-zero one load of t2 and per
-//                        layer the compare Z_i >= D selecting its term (every tap still made);
-//                        g_param.zw the target's 1 / w, 1 / h; the output's alpha 0.5.  A loop
-//                        over a run-time count, as the fold would draw.
 #ifndef ICO_ADRENO_PROBE
-#error "adreno_probe.hlsl: ICO_ADRENO_PROBE=1 (const), 2 (point), 3 (bilinear), 4 to 9 (mb_*), 10 (fold)"
+#error "adreno_probe.hlsl: ICO_ADRENO_PROBE=1 (const), 2 (point), 3 (bilinear), 4 to 9 (mb_*)"
 #endif
 #define ICO_FX_FRAME 1
 #include "fx_sprite.hlsl"
@@ -140,27 +129,5 @@ float4 adreno_mb_full_ps(float4 pos : SV_Position) : SV_Target0
 float4 adreno_mb_nolerp_ps(float4 pos : SV_Position) : SV_Target0
 {
     return float4(adreno_mb_cs(pos) * (1.0 / 255.0), 128.0 * (1.0 / 255.0));
-}
-#endif
-
-#if ICO_ADRENO_PROBE == 10
-float4 adreno_fold_ps(float4 pos : SV_Position) : SV_Target0
-{
-    const uint n = min(uint(g_param.x), 32u);
-    const bool zt = g_param.y != 0.0;
-    const float d = zt ? g_dest.Load(int3(int2(pos.xy), 0)).r : 0.0;
-    const float2 p = pos.xy * g_param.zw;
-    const float c = float(g_col.x);
-    float3 sum = float3(0.0, 0.0, 0.0);
-    for (uint i = 0u; i < n; i++) {
-        const float fi = float(i);
-        const float2 uv = p * (0.75 + 0.03 * fi) + float2(0.11 * fi, 0.07 * fi);
-        const float3 t = floor(g_texture.SampleLevel(g_sampler, uv, 0.0).rgb * 255.0 + 0.5);
-        const float3 cs = min(floor(t * c * (1.0 / 128.0)), 255.0);
-        const float3 term = floor(cs * (8.0 + 3.0 * fi) * (1.0 / 128.0));
-        const float zi = (fi + 0.5) / float(n);
-        sum += (!zt || zi >= d) ? term : float3(0.0, 0.0, 0.0);
-    }
-    return float4(min(sum, 255.0) * (1.0 / 255.0), 0.5);
 }
 #endif

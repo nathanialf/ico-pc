@@ -162,6 +162,8 @@ typedef enum RdCheckId {
                                 (rd_sheet_add_check.c): on SCENE, its own frame */
     RD_CHECK_ZERO_KILL,      /* the premultiplied FIX passes' zero-term discard (rd_zero_kill.c):
                                 on SCENE, its own frame of FIX ramps */
+    RD_CHECK_SHEET_FOLD,     /* a run of stacked additive sheets as one draw
+                                (rd_sheet_fold_check.c): on SCENE, its own frame */
     RD_CHECK_COUNT
 } RdCheckId;
 

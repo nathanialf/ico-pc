@@ -22,34 +22,25 @@
  * ROWS=sheet_fold; each priced, the picture changes; each counts the run's
  * members it replaced or changed in g_rdPerf.rowReplaced):
  *   KNOCK    the run not drawn: the upper bound of any gain
- *   N1..N21  the run replaced by one full-target draw through
- *            adreno_fold_ps (port/shaders/adreno_probe.hlsl) at the first
- *            member, in its pass and with its depth attached (test ALWAYS,
- *            no write), blended ONE / ONE: N bilinear taps of the run's
- *            texture at N affine maps of the pixel, each floored as the
- *            GS's premultiplied term, summed; N = 1, 6, 12, 21
- *   Z6, Z21  as N6 and N21 plus one load of SCENE's depth and N compares;
- *            drawn only where the pass is the fog's read-only depth pass
- *            (rd_fog_ro.h: the depth bound read-only, so the draw may
- *            sample it); elsewhere the run is still left out and the line
- *            says no draw was made
  *   TEX1     the run drawn as today with its texture a 1 x 1 one (the
  *            renderer's dummy): the texture read's share of today's cost
  *   NOBLEND  the run drawn as today with ABE off: the blend's share (the
  *            members then take the unblended entries' keys)
- * so KNOCK against the baseline is all the run costs, N_k against KNOCK
- * what one full-target draw of k taps costs in its place, Z_k against N_k
- * the depth read and the compares, TEX1 and NOBLEND against the baseline
- * the texture's and the blend's shares of today's draws.
+ * so KNOCK against the baseline is all the run costs, TEX1 and NOBLEND
+ * against the baseline the texture's and the blend's shares of today's
+ * draws.  The probe rows of one full-target draw of N taps (with and
+ * without SCENE's depth) are retired: the real fold
+ * (rd_sheet_fold_draw.h) took their module's slot, and its own rows
+ * (RD_BENCH_S_SHEET_FOLD_ON / _OFF) price it.  The run finder below is the
+ * fold's as well.
  *
  * Sites (one call each): rd_bench.c (the off loop, switchSet, the
  * candidates, the marks), rd_replay_vu.c doVuDraw (rd__sprice_vu after the
  * rc bench's other skips; rd__sprice_tex after the draw's set-up),
  * rd_adreno_rows.c (rd__adreno_list, rd__adreno_state, rd__adreno_probe_due:
- * NOBLEND's ABE put back where the run ends; the module's name and its
- * destruction).  Every hook is one test of the row in force (-1 outside
- * the bench's variants): nothing runs in play, and the module is made at
- * the first fold draw.  Each row logs once a frame when it took effect:
+ * NOBLEND's ABE put back where the run ends).  Every hook is one test of
+ * the row in force (-1 outside the bench's variants): nothing runs in
+ * play.  Each row logs once a frame when it took effect:
  * `rd: sheet price: <row>: <what> (the rc bench's row; replay R; reported
  * once a frame)`.  No config key, no player setting. */
 #ifndef PORT_RENDER_RD_SHEET_PRICE_H
@@ -69,18 +60,7 @@ struct DrawSetup;
 
 #define RD_SP_MIN 4u /* members a run needs */
 
-enum {
-    RD_SP_KNOCK = 0,
-    RD_SP_N1,
-    RD_SP_N6,
-    RD_SP_N12,
-    RD_SP_N21,
-    RD_SP_Z6,
-    RD_SP_Z21,
-    RD_SP_TEX1,
-    RD_SP_NOBLEND,
-    RD_SP_ROWS
-};
+enum { RD_SP_KNOCK = 0, RD_SP_TEX1, RD_SP_NOBLEND, RD_SP_ROWS };
 
 /* ------------------------------------------------------------ the pure part */
 
@@ -106,11 +86,8 @@ void rd_sp_scan_cmd(RdSpScan *s, int l, uint32_t i, const RdCmd *c, const RdStat
 /* the run ended at the walk's end; false where no run has RD_SP_MIN members */
 bool rd_sp_scan_end(RdSpScan *s);
 
-/* row k's name ("" past them; under 96 bytes), its taps (0 none), whether
-   it reads the depth */
+/* row k's name ("" past them; under 96 bytes) */
 const char *rd__sprice_name(int k);
-uint32_t rd__sprice_taps(int k);
-bool rd__sprice_depth(int k);
 
 /* ------------------------------------------------ the renderer's part */
 
@@ -123,7 +100,7 @@ void rd__sprice_force(int k);
 int rd__sprice_forced(void);
 
 /* doVuDraw, after the rc bench's other skips: true where the command is
-   not drawn (KNOCK, N*, Z*: the fold's draw made at the first member);
+   not drawn (KNOCK);
    NOBLEND: the member's ABE turned off (put back by rd__sprice_end) */
 bool rd__sprice_vu(struct Replay *r, const RdFrame *f, const RdCmd *c);
 /* doVuDraw after its set-up: TEX1 binds the dummy for a member */
@@ -134,11 +111,6 @@ void rd__sprice_tex(const RdCmd *c, struct DrawSetup *ds);
 void rd__sprice_list(int l, RdStateBlock *st);
 void rd__sprice_state(const RdCmd *c, RdStateBlock *st);
 void rd__sprice_action(const RdCmd *c);
-
-/* the fold's module by slot (rd_pipeline.c through rd__adreno_fs_name), its
-   destruction (rd__adreno_shutdown) */
-const char *rd__sprice_fs_name(int fs);
-void rd__sprice_shutdown(void);
 
 #ifdef __cplusplus
 }

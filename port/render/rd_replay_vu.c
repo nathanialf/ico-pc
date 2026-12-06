@@ -55,6 +55,7 @@
 #include "rd_sheet_half.h" /* lists 4-6's sheets at reduced size */
 
 /* the rc bench's rows: the sheet fold's price */
+#include "rd_sheet_fold_draw.h" /* rd__sfd_vu */
 #include "rd_sheet_price.h"
 
 /* -------------------------------------------------------------- VU draws
@@ -4969,6 +4970,11 @@ static void doVuDraw(Replay *r, const RdFrame *f, const RdCmd *c)
     VuSource local;
     const VuSource *src = pre ? &pre->src : &local;
     if (!pre && !vuSource(f, c, &local)) {
+        return;
+    }
+    /* a run of stacked additive sheets folded into one draw, made at the
+       first (rd_sheet_fold_draw.h) */
+    if (rd__sfd_vu(r, f, c)) {
         return;
     }
     /* lists 4-6's zero work (rd_zero_cut.h): a FIX 0 mesh or a particle

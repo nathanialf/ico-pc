@@ -10,8 +10,7 @@
  *     PABE, no DATE, no PRIM.AA1, COLCLAMP, textured; each condition broken
  *     alone refuses it;
  *   fewer than RD_SP_MIN members: no run;
- *   the rows' names (each under 96 bytes, distinct, all with "sheet fold"),
- *     taps and depth words.
+ *   the rows' names (each under 96 bytes, distinct, all with "sheet fold").
  * Exits 1 on the first failure, naming it. */
 #include <stdio.h>
 #include <string.h>
@@ -161,14 +160,6 @@ static void names(void)
         }
     }
     check(rd__sprice_name(RD_SP_ROWS)[0] == '\0', "no name past the rows");
-    check(rd__sprice_taps(RD_SP_KNOCK) == 0 && rd__sprice_taps(RD_SP_N1) == 1 &&
-              rd__sprice_taps(RD_SP_N6) == 6 && rd__sprice_taps(RD_SP_N12) == 12 &&
-              rd__sprice_taps(RD_SP_N21) == 21 && rd__sprice_taps(RD_SP_Z6) == 6 &&
-              rd__sprice_taps(RD_SP_Z21) == 21 && rd__sprice_taps(RD_SP_TEX1) == 0 &&
-              rd__sprice_taps(RD_SP_NOBLEND) == 0,
-          "the rows' taps");
-    check(!rd__sprice_depth(RD_SP_N21) && rd__sprice_depth(RD_SP_Z6) && rd__sprice_depth(RD_SP_Z21),
-          "the rows' depth words");
 }
 
 int main(void)

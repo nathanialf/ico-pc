@@ -97,6 +97,7 @@
 #include "rd_vu_lean.h"
 #include "rd_vu_pm.h"
 #include "rd_vu_early.h"
+#include "rd_sheet_fold_draw.h" /* rd__sfd_line */
 #include "rd_sheet_add.h"
 #include "rd_zero_cut.h"
 #include "rd_zero_kill.h"
@@ -2881,6 +2882,7 @@ void rd_lamps_line(void)
     rd__vez_line();            /* their early twins (rd_vu_early.c) */
     rd__zc_line();             /* lists 4-6's zero work not drawn (rd_zero_cut.c) */
     rd__sadd_line();           /* their additive sheets within 2 levels (rd_sheet_add.c) */
+    rd__sfd_line();            /* a run of stacked sheets as one draw (rd_sheet_fold_draw.c) */
     rd__zk_line();             /* the zero-term discard (rd_zero_kill.c) */
     rd__fold_dead_line();      /* list 11's dead last sprites (rd_fold_dead.c) */
     rd__fog_early_line();      /* the fog inside SCENE's pass (rd_fog_early.c) */

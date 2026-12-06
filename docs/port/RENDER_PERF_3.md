@@ -222,7 +222,8 @@ Per fragment, from the entries:
 
 The fog's twin (`fog_float_ps`, below) has since been retired: on the Pixel 4 XL its bench row
 pair priced no gain, and its fragment slot went to the rc bench's price of a sheet fold
-(`adreno_fold_ps`, "The boat's stacked sheets, priced" below). Its rows, its switch
+(`adreno_fold_ps`, "The boat's stacked sheets, priced" below), and from that to the fold itself
+(`sheet_fold_ps`, "The boat's stacked sheets folded" below). Its rows, its switch
 `ICO_RD_FLOAT_FOG`, its self-test arm and its host checks went with it; the composite's twin stays.
 What follows describes both as they were built.
 
@@ -1546,3 +1547,76 @@ built.
 
 **Not checked here.** Original, desktop and Mali's single passes were not replayed: the account
 stops at the boxes, which do not depend on the device.
+
+The probe rows of one full-target draw of N taps (`adreno_fold_ps`, with and without the depth
+read) are retired: the fold itself ("The boat's stacked sheets folded" below) took their
+module's slot, and its own row pair prices it. The knock-out, 1x1 texture and blend-off rows
+stay, with the run finder, which the fold shares.
+
+## The boat's stacked sheets folded
+
+**What.** `port/render/rd_sheet_fold_draw.c` (`rd_sheet_fold_draw.h`) draws the frame's longest
+run of stacked additive sheets (the price rows' finder above) as one draw through
+`sheet_fold_ps` (`port/shaders/sheet_fold.hlsl`, the slot `RD_FS_ADR_FOLD`). Before the replay's
+passes (with the ring's estimate, uploaded with the late uploads) the CPU builds a table
+(`RGBA32_UINT`, 131 x 96 texels): per folded layer its GS Z, FIX, depth test and texture
+function, its GS box and an anchor, and per triangle (the corners through
+`vu1ref_region_position` on the 12.4 grid, as the VU programs place them) its three edge
+functions with the top-left rule's bits and its colour and STQ planes, all in GS pixels from the
+layer's anchor; after the layers, a 32-bit layer mask per tile of 16 GS pixels (doubled until the
+grid fits) naming the layers whose box touches the tile. At the first folded member the replay
+reaches, the fold is drawn once over the members' scissor, blended ONE / ONE, test ALWAYS, no
+write. A fragment finds its GS position as the VU pixel side places the planes' corners, reads
+its tile's mask, and for each layer named: the layer's box, its depth test against SCENE's depth
+(`gs_depth` of its one Z, as the members' corners have it), the triangle that holds the pixel,
+the colour's integer from its plane, one tap of the run's texture through the members' sampler
+at S/Q, T/Q, MODULATE (or DECAL) and the GS's premultiplied term; the terms are summed and the
+sum clamped once (`rd_sheet_fold.c`: the same bytes as the terms added one by one).
+
+**Which members.** A member is folded where it is a prelit mesh in the region or no-test clip
+mode, every corner of every triangle it draws has its GS position (else the GPU clips it: on
+worst-42-4436 the run's first and third sheets, drawn as today), one GS Z, at most 16 triangles,
+the run's texture and sampler (one level, no GS levels, no pack replacement), every colour
+channel written, and its alpha test leaves its colour written at every pixel and no depth (Z
+write off, or AFAIL FB_ONLY / RGB_ONLY: the boat's sheets test alpha GREATER with FB_ONLY and Z
+write off). A member that may write depth refuses the whole run (the later members test against
+it). The order does not matter: the terms are non-negative and clamped at 255.
+
+**The depth.** The fold samples SCENE's depth, legal only where the pass has it bound
+read-only. The fog's read-only pass (`rd_fog_ro.c`) does not reach the boat's run on
+worst-42-4436 (the fog reads in place at command 1532; the run's first member is at 1765, in a
+later pass with the depth writable), so the fold begins one: the open pass is ended and the next
+begun with the depth read-only (the fog's "here" form, `rd__fog_ro_here`), where the draws after
+the run stay until one that writes depth ends it. That pass break is part of what the bench row
+prices; where `rd_fog_ro.c` refuses the form the run is drawn as today.
+
+**The gate** (`rd_sfd_gate`): at least 8 folded layers, their GS boxes (clipped to the target)
+summing to at least 4 times their union, and the union (the mask's tiles any box touches) at
+least half the target. worst-42-4436: 19 layers, boxes 2,960,715 GS px^2 over a union of
+365,568 (8.10 times), the whole target: taken.
+
+**The picture** (lavapipe, PIXELCOST's phone-matched setting with `ICO_VK_FAKE_NO_DST=1` and
+`ICO_RD_AURA_PASTE=band`, the additive sheets unit off both ways so that only the fold differs;
+`tools/png_level_diff.py`):
+
+| frame | taken | largest difference | pixels differing | over 2 levels |
+|---|---|---|---|---|
+| worst-42-4436 | yes, 19 of 21 sheets | 1 | 73 of 4,377,600 | 0 |
+
+**Self-test** (`RD_CHECK_SHEET_FOLD`, `rd_sheet_fold_check.c`): ten prelit sheets over the whole
+of SCENE at FIX 8 to 71, 8 x 8 ramp textures, corner colours that differ, UV offsets per sheet,
+drawn layer by layer, folded, and layer by layer again; passed where the two unfolded draws agree
+byte for byte, the fold was drawn, and every colour byte lies within 2 levels; otherwise the unit
+stays off for the run with the reason in its line.
+
+**Switches.** A reversible item: on in a release candidate behind its self-test
+(`RD_SHEET_FOLD_DEFAULT`), off in a release. `ICO_RD_SHEET_FOLD=0|1|held` is the tests' switch
+(1 on without the self-test); no config key. The rc bench's pair in the scene family,
+`sheet fold: the run of stacked sheets as one draw: on` and `...: off (drawn)` (ROWS
+`as_one_draw`), forces it either way and counts the run's members folded or drawn in
+`rowReplaced`. Lines: `rd: sheet fold: the run 5:212..432 (21 sheets, 19 folded) drawn as one
+draw through sheet_fold_ps in a read-only depth pass begun for it: boxes 2960715 GS px^2, union
+365568 (8.10 x), mask 51x28 tiles of 16 GS px naming N layers a pixel (reported once a run)`;
+a refusal once a run by reason (`rd: sheet fold: a run drawn as today: <reason> (...)`); the
+10 s line `window: sheet fold: R runs folded into one draw (S sheets) | drawn as today: <reason
+counts>`.
