@@ -16,6 +16,7 @@ bool g_rhiLedgerOn;
 #define PIPE_BITS 14u
 #define BG_BITS 16u
 #define BG_USES 8u
+#define SH_BITS 13u
 
 typedef struct TexSlot {
     uint32_t id;
@@ -31,7 +32,13 @@ typedef struct PipeSlot {
     uint8_t colorCount, dstRead, noRaster;
     uint32_t dynamic;
     char name[40];
+    char fs[40]; /* the fragment shader's entry (the layers report) */
 } PipeSlot;
+
+typedef struct ShSlot {
+    uint32_t id;
+    char name[40];
+} ShSlot;
 
 typedef struct Use {
     uint32_t tex;
@@ -47,6 +54,7 @@ typedef struct BgSlot {
 static TexSlot *s_tex;
 static PipeSlot *s_pipe;
 static BgSlot *s_bg;
+static ShSlot *s_sh;
 
 static uint32_t hashOf(uint32_t id, uint32_t bits)
 {
@@ -116,6 +124,15 @@ typedef struct Ev {
     uint32_t use0, nuse; /* a draw: its sampled textures */
     uint32_t src, dst;
     RhiRect region; /* a copy's destination region */
+    /* a draw, for the layers report: its scissor within the render area,
+       vertices, the state it was drawn under, its occlusion query (-1 none)
+       and the frame slot the query is in */
+    RhiRect box;
+    uint32_t vertices;
+    uint8_t indexed, blend, depthTest, depthWrite, stencilTest, writeMask, qslot;
+    uint8_t srcColor, dstColor, srcAlpha, dstAlpha;
+    int32_t query;
+    int32_t tag; /* the tagger's word (rhi_ledger_set_tagger), -1 none */
 } Ev;
 
 typedef struct PassRec {
@@ -135,6 +152,9 @@ static PassRec *s_pass;
 static uint32_t s_npass, s_pcap;
 static uint32_t s_picture, s_open = UINT32_MAX;
 static char s_label[48];
+bool g_rhiLedgerLayers;
+static int (*s_tagger)(void);
+static uint32_t s_nq[RHI_FRAMES_IN_FLIGHT];
 
 /* the state the draws are recorded under */
 static PipeSlot s_cur;
@@ -190,13 +210,16 @@ void rhi_ledger_enable(bool on)
         s_tex = calloc(1u << TEX_BITS, sizeof(TexSlot));
         s_pipe = calloc(1u << PIPE_BITS, sizeof(PipeSlot));
         s_bg = calloc(1u << BG_BITS, sizeof(BgSlot));
-        if (!s_tex || !s_pipe || !s_bg) {
+        s_sh = calloc(1u << SH_BITS, sizeof(ShSlot));
+        if (!s_tex || !s_pipe || !s_bg || !s_sh) {
             free(s_tex);
             free(s_pipe);
             free(s_bg);
+            free(s_sh);
             s_tex = NULL;
             s_pipe = NULL;
             s_bg = NULL;
+            s_sh = NULL;
             on = false;
         }
     }
@@ -207,6 +230,7 @@ void rhi_ledger_reset(void)
 {
     s_nev = s_nuse = s_npass = 0;
     s_picture = 0;
+    memset(s_nq, 0, sizeof(s_nq));
     s_open = UINT32_MAX;
     s_label[0] = '\0';
 }
@@ -240,6 +264,30 @@ void rhi_ledger_texture_made(RhiTexture t, const RhiTextureDesc *desc)
     }
 }
 
+void rhi_ledger_shader_made(RhiShader sh, const RhiShaderDesc *desc)
+{
+    if (!g_rhiLedgerOn || !sh.id || !desc || !s_sh) {
+        return;
+    }
+    ShSlot *slot = NULL;
+    FIND(s_sh, SH_BITS, sh.id, true);
+    if (slot) {
+        const char *n = desc->debugName && desc->debugName[0] ? desc->debugName
+                        : desc->entryPoint                    ? desc->entryPoint
+                                                              : "";
+        snprintf(slot->name, sizeof(slot->name), "%s", n);
+    }
+}
+
+static const char *shaderName(uint32_t id)
+{
+    ShSlot *slot = NULL;
+    if (s_sh && id) {
+        FIND(s_sh, SH_BITS, id, false);
+    }
+    return slot ? slot->name : "";
+}
+
 static void pipeFill(PipeSlot *slot, const RhiPipelineDesc *desc)
 {
     const uint32_t id = slot->id;
@@ -252,6 +300,8 @@ static void pipeFill(PipeSlot *slot, const RhiPipelineDesc *desc)
     slot->noRaster = desc->noRaster ? 1u : 0u;
     slot->dynamic = desc->dynamic;
     snprintf(slot->name, sizeof(slot->name), "%s", desc->debugName ? desc->debugName : "");
+    snprintf(slot->fs, sizeof(slot->fs), "%s",
+             desc->noRaster ? "(no raster)" : shaderName(desc->fragment.id));
 }
 
 void rhi_ledger_pipeline_made(RhiPipeline p, const RhiPipelineDesc *desc)
@@ -456,6 +506,10 @@ void rhi_ledger_draw(uint32_t vertices, bool indexed)
     }
     uint8_t reads = 0;
     bool fullMask = false;
+    e->query = -1;
+    e->tag = s_tagger ? s_tagger() : -1;
+    e->vertices = vertices;
+    e->indexed = indexed ? 1u : 0u;
     if (s_haveCur && !s_cur.noRaster) {
         e->pipe = s_cur.id;
         const RhiBlendState b =
@@ -471,7 +525,18 @@ void rhi_ledger_draw(uint32_t vertices, bool indexed)
                 reads |= RD_COLOR;
             }
             fullMask = b.writeMask == 0xFu;
+            e->writeMask = (uint8_t)b.writeMask;
+            e->blend = b.enable && b.writeMask ? 1u : 0u;
+            e->srcColor = (uint8_t)b.srcColor;
+            e->dstColor = (uint8_t)b.dstColor;
+            e->srcAlpha = (uint8_t)b.srcAlpha;
+            e->dstAlpha = (uint8_t)b.dstAlpha;
         }
+        e->depthTest = p->d.depth.texture.id && test && cmp != RHI_CMP_ALWAYS;
+        e->depthWrite =
+            p->d.depth.texture.id && !p->d.depth.readOnlyDepth &&
+            ((s_cur.dynamic & RHI_DYN_DEPTH) && s_dynDepth ? s_depthWrite : s_cur.ds.depthWrite);
+        e->stencilTest = p->d.depth.texture.id && s_cur.ds.stencilTest;
         if (p->d.depth.texture.id && test && cmp != RHI_CMP_ALWAYS) {
             reads |= RD_DEPTH;
         }
@@ -482,6 +547,16 @@ void rhi_ledger_draw(uint32_t vertices, bool indexed)
     }
     e->reads = reads;
     const RhiRect a = p->d.area.w ? p->d.area : (RhiRect){0, 0, p->d.width, p->d.height};
+    {
+        const int64_t x0 = s_scissor.x > a.x ? s_scissor.x : a.x;
+        const int64_t y0 = s_scissor.y > a.y ? s_scissor.y : a.y;
+        const int64_t x1s = (int64_t)s_scissor.x + s_scissor.w, x1a = (int64_t)a.x + a.w;
+        const int64_t y1s = (int64_t)s_scissor.y + s_scissor.h, y1a = (int64_t)a.y + a.h;
+        const int64_t x1 = x1s < x1a ? x1s : x1a, y1 = y1s < y1a ? y1s : y1a;
+        if (x1 > x0 && y1 > y0) {
+            e->box = (RhiRect){(int32_t)x0, (int32_t)y0, (uint32_t)(x1 - x0), (uint32_t)(y1 - y0)};
+        }
+    }
     e->opaque = !reads && fullMask && !indexed && vertices <= 6u && s_scissor.x <= a.x &&
                 s_scissor.y <= a.y && (int64_t)s_scissor.x + s_scissor.w >= (int64_t)a.x + a.w &&
                 (int64_t)s_scissor.y + s_scissor.h >= (int64_t)a.y + a.h;
@@ -883,4 +958,73 @@ void rhi_ledger_print(FILE *f, const char *prefix, uint32_t picture)
         "%.1f MB loaded, %.1f MB stored\n",
         prefix, passes, load, store, load + store, deadLoad, deadStore);
     free(info);
+}
+
+/* ------------------------------------------------------------ the layers
+   (rhi_ledger.h: the replay tool's --layers) */
+int rhi_ledger_layers_query(uint32_t slot)
+{
+    if (!g_rhiLedgerOn || !g_rhiLedgerLayers || s_picture != 1u || s_open == UINT32_MAX || !s_nev ||
+        s_ev[s_nev - 1u].kind != EV_DRAW || slot >= RHI_FRAMES_IN_FLIGHT || !s_haveCur ||
+        s_cur.noRaster || s_nq[slot] >= RHI_MAX_OCCLUSION) {
+        return -1;
+    }
+    Ev *e = &s_ev[s_nev - 1u];
+    e->query = (int32_t)s_nq[slot]++;
+    e->qslot = (uint8_t)slot;
+    return e->query;
+}
+
+uint32_t rhi_ledger_draws(uint32_t picture, RhiLedgerDrawInfo *out, uint32_t max)
+{
+    uint32_t n = 0;
+    uint32_t inPass = 0, pass = UINT32_MAX;
+    for (uint32_t i = 0; i < s_nev; i++) {
+        const Ev *e = &s_ev[i];
+        if (e->kind == EV_PASS) {
+            pass = e->pass;
+            inPass = 0;
+            continue;
+        }
+        if (e->kind != EV_DRAW || e->pass >= s_npass || s_pass[e->pass].picture != picture) {
+            continue;
+        }
+        if (out && n < max) {
+            RhiLedgerDrawInfo *d = &out[n];
+            memset(d, 0, sizeof(*d));
+            d->pass = e->pass;
+            d->draw = e->pass == pass ? inPass : 0u;
+            d->vertices = e->vertices;
+            d->indexed = e->indexed;
+            d->blend = e->blend;
+            d->reads = e->reads;
+            d->depthTest = e->depthTest;
+            d->depthWrite = e->depthWrite;
+            d->stencilTest = e->stencilTest;
+            d->writeMask = e->writeMask;
+            d->srcColor = e->srcColor;
+            d->dstColor = e->dstColor;
+            d->srcAlpha = e->srcAlpha;
+            d->dstAlpha = e->dstAlpha;
+            d->box = e->box;
+            d->query = e->query;
+            d->slot = e->qslot;
+            d->tag = e->tag;
+            const PipeSlot *ps = pipeOf(e->pipe);
+            snprintf(d->fs, sizeof(d->fs), "%s", ps ? ps->fs : "?");
+        }
+        n++;
+        inPass++;
+    }
+    return n;
+}
+
+void rhi_ledger_set_tagger(int (*fn)(void))
+{
+    s_tagger = fn;
+}
+
+const char *rhi_ledger_pass_label(uint32_t pass)
+{
+    return pass < s_npass ? s_pass[pass].label : "";
 }

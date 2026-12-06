@@ -224,6 +224,54 @@ int main(void)
     rhi_ledger_why_text(&info[1].at[RHI_LEDGER_AT_COLOR].st, info, n, buf, sizeof(buf));
     CHECK(strstr(buf, "carried by pass 3") != NULL && strstr(buf, "pass 4") != NULL);
 
+    /* the layers report: a named fragment shader, picture 1's draws in
+       queries of their own (per slot), the scissor within the area */
+    {
+        RhiShaderDesc sd;
+        memset(&sd, 0, sizeof(sd));
+        sd.stage = RHI_STAGE_FRAGMENT;
+        sd.debugName = "fog_straight_ps";
+        rhi_ledger_shader_made((RhiShader){77}, &sd);
+        RhiPipelineDesc d;
+        memset(&d, 0, sizeof(d));
+        d.colorCount = 1;
+        d.blend[0].writeMask = 0xF;
+        d.blend[0].enable = true;
+        d.blend[0].srcColor = RHI_BF_SRC_ALPHA;
+        d.blend[0].dstColor = RHI_BF_ONE_MINUS_SRC_ALPHA;
+        d.fragment.id = 77;
+        rhi_ledger_pipeline_made((RhiPipeline){88}, &d);
+        g_rhiLedgerLayers = true;
+        rhi_ledger_reset();
+        rhi_ledger_mark();
+        pass(T_SCENE, RHI_LOAD_LOAD, RHI_STORE_STORE, 0, RHI_LOAD_DONT_CARE, RHI_STORE_DONT_CARE,
+             false, whole);
+        rhi_ledger_set_pipeline((RhiPipeline){88});
+        rhi_ledger_scissor(&(RhiRect){10, 2, 200, 3}); /* past the 100x10 target */
+        rhi_ledger_draw(6, false);
+        CHECK(rhi_ledger_layers_query(0) == 0);
+        rhi_ledger_draw(6, false);
+        CHECK(rhi_ledger_layers_query(1) == 0); /* another slot: its own count */
+        rhi_ledger_draw(6, false);
+        CHECK(rhi_ledger_layers_query(0) == 1);
+        CHECK(rhi_ledger_layers_query(5) == -1); /* no such slot */
+        rhi_ledger_pass_end();
+        rhi_ledger_mark(); /* picture 2: no queries */
+        pass(T_SCENE, RHI_LOAD_LOAD, RHI_STORE_STORE, 0, RHI_LOAD_DONT_CARE, RHI_STORE_DONT_CARE,
+             false, whole);
+        rhi_ledger_set_pipeline((RhiPipeline){88});
+        rhi_ledger_draw(6, false);
+        CHECK(rhi_ledger_layers_query(0) == -1);
+        rhi_ledger_pass_end();
+        RhiLedgerDrawInfo di[4];
+        CHECK(rhi_ledger_draws(1, di, 4) == 3);
+        CHECK(strcmp(di[0].fs, "fog_straight_ps") == 0 && di[0].blend == 1);
+        CHECK(di[0].box.x == 10 && di[0].box.y == 2 && di[0].box.w == 90 && di[0].box.h == 3);
+        CHECK(di[2].query == 1 && di[2].slot == 0 && di[1].slot == 1 && di[2].draw == 2);
+        CHECK(rhi_ledger_draws(2, NULL, 0) == 1);
+        g_rhiLedgerLayers = false;
+    }
+
     rhi_ledger_enable(false);
     rhi_ledger_draw(3, false); /* off: nothing recorded, no crash */
     if (s_fail) {

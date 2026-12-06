@@ -575,6 +575,9 @@ RhiShader rhi_create_shader(const RhiShaderDesc *desc)
     } else {
         s = be()->create_shader(desc);
     }
+    if (g_rhiLedgerOn) {
+        rhi_ledger_shader_made(s, desc); /* the layers report's shader names */
+    }
     noteMade(); /* the window's lines read rhi_plan_progress there */
     return s;
 }
@@ -879,10 +882,18 @@ void rhi_cmd_draw(RhiCommandList cl, uint32_t vertexCount, uint32_t firstVertex,
         return; /* the rc bench's floor row: not recorded */
     }
     FOLD(18, vertexCount, firstVertex, instanceCount);
+    int q = -1;
     if (g_rhiLedgerOn) {
         rhi_ledger_draw(vertexCount, false);
+        q = rhi_ledger_layers_query(rhi_frame_slot()); /* the layers report */
+    }
+    if (q >= 0) {
+        rhi_cmd_begin_occlusion(cl, (uint32_t)q);
     }
     be()->cmd_draw(cl, vertexCount, firstVertex, instanceCount);
+    if (q >= 0) {
+        rhi_cmd_end_occlusion(cl, (uint32_t)q);
+    }
 }
 
 void rhi_cmd_draw_indexed(RhiCommandList cl, uint32_t indexCount, uint32_t firstIndex,
@@ -892,10 +903,18 @@ void rhi_cmd_draw_indexed(RhiCommandList cl, uint32_t indexCount, uint32_t first
         return; /* the rc bench's floor row: not recorded */
     }
     FOLD(19, indexCount, firstIndex, (uint32_t)vertexOffset, instanceCount);
+    int q = -1;
     if (g_rhiLedgerOn) {
         rhi_ledger_draw(indexCount, true);
+        q = rhi_ledger_layers_query(rhi_frame_slot()); /* the layers report */
+    }
+    if (q >= 0) {
+        rhi_cmd_begin_occlusion(cl, (uint32_t)q);
     }
     be()->cmd_draw_indexed(cl, indexCount, firstIndex, vertexOffset, instanceCount);
+    if (q >= 0) {
+        rhi_cmd_end_occlusion(cl, (uint32_t)q);
+    }
 }
 
 void rhi_cmd_copy_buffer(RhiCommandList cl, RhiBuffer src, uint64_t srcOffset, RhiBuffer dst,

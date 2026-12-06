@@ -440,6 +440,7 @@
  *                         its passes by kind
  *   --traffic             after the picture, the traffic ledger (rd_replay_traffic.h):
  *                         every pass's loads and stores with their readers
+ *   --layers              --traffic and each draw's pixels (rd_replay_layers.h)
  *   --bench K             after the picture is written, the rc bench over
  *                         the frame (rd_bench_run.h rd_bench_tool: every
  *                         variant, W 1 and K timed replays a block, one
@@ -737,6 +738,7 @@
 #include "rd_replay_sheettri.h"          /* --sheet-tris */
 #include "rd_replay_l0fill.h"            /* --l0-fill */
 #include "rd_replay_traffic.h"           /* --traffic */
+#include "rd_replay_layers.h"            /* --layers */
 
 static const char *const kNames[] = {
     "SCENE",    "DISPLAY",   "SHADOW0",   "SHADOW1",      "SHADOW2",   "WORK0", "WORK1",
@@ -2681,9 +2683,12 @@ int main(int argc, char **argv)
             keysCheck = true;
         } else if (strcmp(argv[i], "--game-selftests") == 0) {
             gameSelftests = true;
-        } else if (strcmp(argv[i], "--traffic") == 0) {
+        } else if (strcmp(argv[i], "--traffic") == 0 || strcmp(argv[i], "--layers") == 0) {
             traffic = true;
             rd_replay_traffic_arm();
+            if (argv[i][2] == 'l') {
+                rd_replay_layers_arm();
+            }
         } else if (strcmp(argv[i], "--pass-times") == 0) {
             stats = passTimes = true;
         } else if (strcmp(argv[i], "--time") == 0 && i + 1 < argc) {

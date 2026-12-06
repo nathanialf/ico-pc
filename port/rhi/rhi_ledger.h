@@ -139,6 +139,40 @@ int rhi_ledger_why_text(const RhiLedgerWhy *w, const RhiLedgerPassInfo *passes, 
    reader */
 void rhi_ledger_print(FILE *f, const char *prefix, uint32_t picture);
 
+/* The layers report (the replay tool's --layers,
+ * port/render/tools/rd_replay_layers.c; docs/port/RENDER_PERF_4.md, "Full-screen
+ * layers").  With g_rhiLedgerLayers set, every rasterising draw of picture 1
+ * sits in an occlusion query of its own: the forwarders (rhi_backend.c) ask
+ * rhi_ledger_layers_query(rhi_frame_slot()) after rhi_ledger_draw and begin
+ * and end the query it returns around the backend's draw (-1: none).  The
+ * tool reads the counts once the slot is recycled; rhi_ledger_draws hands
+ * back each draw of a picture with its pass, its fragment shader's entry,
+ * its blend, the tests it was drawn under and its scissor within the
+ * render area (box). */
+extern bool g_rhiLedgerLayers;
+
+typedef struct RhiLedgerDrawInfo {
+    uint32_t pass;     /* its pass's index in the log */
+    uint32_t draw;     /* its index in the pass (0 based) */
+    uint32_t vertices; /* vertices or indices */
+    uint8_t indexed, blend, reads, depthTest, depthWrite, stencilTest, writeMask;
+    uint8_t srcColor, dstColor, srcAlpha, dstAlpha; /* RhiBlendFactor */
+    RhiRect box;   /* the scissor within the render area (w 0: empty) */
+    int32_t query; /* its occlusion query, -1 none */
+    uint32_t slot; /* the frame slot the query is in */
+    int32_t tag;   /* the tagger's word at the draw, -1 none */
+    char fs[40];   /* the fragment shader's name (its table entry) */
+} RhiLedgerDrawInfo;
+
+void rhi_ledger_shader_made(RhiShader s, const RhiShaderDesc *desc);
+int rhi_ledger_layers_query(uint32_t slot);
+/* the draws of picture `picture` into out (at most max); the count */
+uint32_t rhi_ledger_draws(uint32_t picture, RhiLedgerDrawInfo *out, uint32_t max);
+/* a word recorded with each draw (the replay tool: the list being replayed) */
+void rhi_ledger_set_tagger(int (*fn)(void));
+/* a pass's piece label ("" past the log) */
+const char *rhi_ledger_pass_label(uint32_t pass);
+
 #ifdef __cplusplus
 }
 #endif
