@@ -1818,12 +1818,13 @@ the device's filter setting generates, read trilinear or anisotropic); drawn lay
 folded, and layer by layer again; passed where the two unfolded draws agree byte for byte, the
 fold was drawn, and every colour byte lies within 2 levels; otherwise the unit stays off for the
 run with the reason in its line. The passed line names the form it ran in: `on (self-test passed:
-10 sheets folded into one draw in the fog's read-only depth pass, the run's texture of 4 levels
-through the anisotropic sampler, D of T colour bytes differ by up to W levels (the bound 2), in
-X ms)`. `rd_sheet_fold_phone` (`port/render/test/rd_sheet_fold_phone.cmake`) runs it at the
+10 sheets folded into one draw of the lean form in the fog's read-only depth pass, the run's
+texture of 4 levels through the anisotropic sampler, D of T colour bytes differ by up to W levels
+(the bound 2), in X ms)`. `rd_sheet_fold_phone` (`port/render/test/rd_sheet_fold_phone.cmake`) runs it at the
 Pixel's form on lavapipe (VkRenderPass objects, the Adreno fakes, the anisotropic filter, the
 read-only pass's stencil by the device's form and by the Vulkan 1.1 layout form) and fails unless
-it passes in that form: 6,721 of 2,332,800 bytes differ there, by up to 1 level, in 9.5 s.
+it passes in that form: 6,721 of 2,332,800 bytes differ there, by up to 1 level, the lean form as
+the earlier one, in 8.8 s.
 
 **Switches.** A reversible item, off by default in a release candidate and in a release
 (`RD_SHEET_FOLD_DEFAULT`): on the Pixel 4 XL, with its self-test passed, the fold took the boat's
@@ -1833,10 +1834,15 @@ two heavy frames to 156.9 and 161.4 ms a picture where the run drawn as today to
 its start-up self-test); no config key. The rc bench's pair in the scene family,
 `sheet fold: the run of stacked sheets as one draw: on` and `...: off (drawn)` (ROWS
 `as_one_draw`), forces it either way and counts the run's members folded or drawn in
-`rowReplaced`. Lines: `rd: sheet fold: the run 5:212..432 (21 sheets, 19 folded) drawn as one
-draw through sheet_fold_ps in the fog's read-only depth pass: boxes 2960715 GS px^2, union
-365568 (8.10 x), mask 51x28 tiles of 16 GS px naming N layers a pixel (reported once a run)` (or
-"in a read-only depth pass begun for it"); `rd: fog in place: the read-only pass begun again after
+`rowReplaced`; the variant rows are under "The lean form" below. Lines: `rd: sheet fold: the run
+5:212..432 (21 sheets, 19 folded, 0 left as today for the lean form) drawn as one draw through
+sheet_fold_ps (form 1) in the fog's read-only depth pass: boxes 2960715 GS px^2, union 365568
+(8.10 x), mask 51x28 tiles of 16 GS px naming 8.37 layers a pixel; one UV map a layer, its largest
+miss 0.0068 texels; texel reads a fragment: the lean form's 9.11 (largest 15: the depth and a tap
+a layer whose box holds it), with taps behind the tests at most 7.20 (largest 14), the earlier
+form's 278.20 (largest 464: the depth, the mask, 8.37 taps and the table); outline against the
+triangles: 0 of 740773 samples differ (reported once a run)` (or "in a read-only depth pass begun
+for it"); `rd: fog in place: the read-only pass begun again after
 the fog's own read of the depth for its probe or edge check (command 1532; reported once)`;
 a refusal once a run by reason (`rd: sheet fold: a run drawn as today: <reason> (...)`); the
 10 s line `window: sheet fold: R runs folded into one draw (S sheets) | drawn as today: <reason
@@ -1853,6 +1859,86 @@ against it. Drawn as today those frames take 33 to 34 ms. The stand-in rows pric
 (bilinear taps from a plain image, no table) read: 6 taps -3.4 to -4.9 ms, 6 taps with the depth
 read and compares -4.2 to -6.0 ms, 12 taps inside noise, 21 taps +3 to +6 ms. The fold is off by
 default in every build since.
+
+**What made it dear (by reasoning; the phone's rows below decide).** The stand-in read no table;
+the fold's fragment read its layer table as `RGBA32_UINT` texels, and walked every triangle of
+every layer its tile named. Counted on the CPU over the run's box (the run's line above): a
+fragment of the earlier form makes 278.2 texel reads on worst-42-4436 and 286.1 on at-42-4443
+(largest 464): the depth, the tile's mask, and per layer named (8.37 and 8.61 a pixel) its header,
+box and anchor, the three edges of each of its 8 triangles (the loop runs to the end, it does not
+stop at the triangle that holds the pixel) and the hit triangle's five planes, 32 texels of 16
+bytes a layer, plus the layer's tap. That is about 30 times the stand-in's 6 to 21 reads, and of
+the order of the phone's loss. The anisotropic sampler is not a likely cause on the boat: each
+sheet maps its 64 x 64 texture once over about 830 GS pixels (4.75 target pixels a GS pixel), some
+0.016 texels a target pixel, a magnification by about 60, where the filter is the magnification
+filter (one bilinear footprint) and the anisotropy plays no part. The depth read is one a
+fragment (the stand-in's depth rows priced it as cheap).
+
+### The lean form
+
+The fold's default form since. Each layer's constants are in the draw's uniform block after
+DrawCB's 128 bytes (`rd_replay.c rd__draw_group_n`: DrawCB's dynamic slot with a longer block;
+`common.hlsli` takes the shader's own words through `ICO_DRAWCB_TAIL`), 15 vec4 a layer, 32
+layers, 7.8 KB: its GS Z, FIX, depth test, anchor and box; one UV map (S/Q, T/Q by least squares
+over its corners, refused past 1/16 texel at a corner: the boat's largest miss 0.0068 and 0.0094
+texels); one colour plane (refused where a corner is off it by 0.001: the boat's sheets have one
+colour, 47 58 62); and the outline of its triangles (`rd_sfd_lean`): the edges one triangle alone
+holds, a loop of at most 8, each with its own triangle's coefficients and top-left bit, so the
+test at a pixel is the one the per-triangle walk made. The boat's sheets are squares turned about
+35 degrees, a 3 x 3 grid of corners on the 12.4 grid, so a side's middle corner is snapped off the
+side's line by up to 1/32 GS pixel: a side is two edges, and where their corner is reflex the
+region there is the union of the two half-planes (the groups intersected); at a corner itself the
+union's top-left rules are its inner edges', so up to two corners where the edges alone answer
+otherwise are held as points where the answer is turned. On the CPU the outline's test and the
+triangles' union agree at every sample of the boat's runs (740773 and 761310, every second GS
+pixel) and in `rd_sheet_fold_draw` at every half GS pixel and every sixteenth near the corners of
+one of the boat's sheets (5,715,480 samples; 343 differ once the reflex unions are dropped). A
+member whose layer is not one outline, one colour plane and one UV map is drawn as today (on the
+boat none: 19 of 19 folded).
+
+A fragment walks the layers in order (the loop uniform over the draw, the constants read as
+uniforms), and a layer whose box its 2 x 2 quad nears takes one implicit tap through the members'
+sampler in the quad's uniform flow and adds its term where the pixel passes the box, the depth
+test and the outline. Its texel reads: SCENE's depth and the taps, no table: 9.11 a fragment on
+worst-42-4436 (largest 15) and 9.33 on at-42-4443 (largest 14), against the earlier form's 278.2
+and 286.1. The picture against the run drawn as today, lavapipe in the Pixel's form
+(`--filter anisotropic`, `ICO_VK_LEGACY_PASSES=1`, the phone-matched settings, the sheet add off):
+
+| frame | the lean form | each layer's tap at its level (LEVEL) | the earlier form (TABLE) |
+|---|---|---|---|
+| worst-42-4436 | 5638 pixels differ, largest 2 | 244167, largest 3 (4 pixels over 2) | 56, largest 1 |
+| at-42-4443 | 8178, largest 2 | 285105, largest 3 (5 over 2) | 93, largest 1 |
+
+at-42-4534, worst-41-3023 and worst-40-11867 are the same bytes with the fold on (no run, or the
+run refused). Passes 21 on and off on both boat frames, draws 234 / 235 to 217.
+
+**Why the tap stays implicit.** The brief's first candidate was a `SampleLevel` at each layer's
+level (one number a layer: the members' level from the one UV map, Vulkan's rho and, through the
+anisotropic sampler, its probe count, `lodOf`), behind the layer's tests so a failing layer takes
+no tap. On lavapipe that form leaves the bound by one level at a few pixels (the LEVEL column): its
+explicit-level taps filter apart from its implicit ones by a level here and there even where both
+are magnifications at level 0 (the same counts through the trilinear, the anisotropic and the
+one-level sampler, with a negative level, and with `SampleGrad` at the map's exact gradients), and
+up to 8 layers' differences add. What lavapipe's anisotropy does: its implicit `Sample` through
+the anisotropic sampler takes the anisotropic footprint (the self-test's minified sheets moved by
+up to 13 levels from the trilinear ones), its `SampleGrad` does not (SHEETFOLD4's finding above);
+what it does not tell is the Adreno's filter precision on either path, which only the device's
+self-test measures. So the lean form keeps the members' own implicit tap and is held to the 2-level
+bound on lavapipe; the explicit tap is a priced variant.
+
+**Rows** (scene family, ROWS `as_one_draw` selects all four; each counts the 19 members folded in
+`rowReplaced`, lavapipe: `replaced 19 draws by its own body in 1 of 1 timed replays` on every row
+of both frames, passes +0):
+- `sheet fold: the run of stacked sheets as one draw: on`: the lean form;
+- `sheet fold: the run of stacked sheets as one draw: off (drawn)`;
+- `sheet fold: the run of stacked sheets as one draw, each layer's tap at its level behind its
+  tests (priced)`: the lean form with the LEVEL tap through the trilinear set (against on: the
+  implicit tap through the anisotropic sampler and the taps of failing layers, about 9.1 against
+  at most 7.2 reads a fragment before the depth test's cut);
+- `sheet fold: the run of stacked sheets as one draw, its layer table read per triangle (the
+  earlier form, priced)`: the earlier form (against on: the table's 269 texel reads a fragment).
+The four forms are one module (`g_mode.w`), so every row pays the register footprint of the
+largest path; the slot count is unchanged (224 of 224). D3D11, GL and Metal not run.
 
 ## The shadow break's stencil
 
