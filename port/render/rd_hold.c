@@ -134,6 +134,12 @@ static struct {
     /* the pictures shown again while the copy or chain lived (the block's,
        __atomic): left out of the chain */
     uint64_t reshown;
+    /* the "uploads" refusals by kind (RD_HOLD_UP_*, the block's, __atomic)
+       and the last one named (two buffers: the render thread writes the
+       one not published, the line reads the published one) */
+    uint64_t upKind[4];
+    char upText[2][224];
+    int upPub;
 } s_h = {.env = -1, .pending = -1, .movingEnv = -2};
 
 /* the bench's, kept apart */
@@ -689,6 +695,24 @@ static int decide(const RdFrame *f, int keep, RdHoldIn *in)
     return rd__hold_why(in);
 }
 
+/* an "uploads" refusal: counted by kind, named for the 10 s line, and the
+ * first 8 (then every 100th) said */
+static void noteUploads(const RdHoldIn *in)
+{
+    const int pub = __atomic_load_n(&s_h.upPub, __ATOMIC_ACQUIRE);
+    char *t = s_h.upText[pub ^ 1];
+    const int kind = rd__hold_upload_text(in, t, sizeof(s_h.upText[0]));
+    __atomic_store_n(&s_h.upPub, pub ^ 1, __ATOMIC_RELEASE);
+    __atomic_add_fetch(&s_h.upKind[kind & 3], 1u, __ATOMIC_RELAXED);
+    static uint32_t said;
+    if (said < 8u || said % 100u == 0u) {
+        rd__log("still scene: refused for an upload at frame %u: %s (the scene is drawn in "
+                "full and a new copy taken; held again once it repeats)",
+                g_rdPerf.frame, t);
+    }
+    said++;
+}
+
 /* a replay that presents nothing, outside the self-test: a dump's, a check's
  * or a probe's own replay (the VU skin check, F12's dump, the start-up
  * self-tests); the replay tool's frame under ICO_RD_SCENE_HOLD=paused is the
@@ -766,6 +790,9 @@ const RdFrame *rd__hold_frame(const RdFrame *f, int keep, bool present)
     const RdTargetRec *sc = rd__target_rec(rd_target(RD_TARGET_SCENE).id);
     if (why == RD_HOLD_HELD && (!sc || sc->tw != s_h.w || sc->th != s_h.h)) {
         why = RD_HOLD_SETTINGS; /* SCENE made again since the copy */
+    }
+    if (why == RD_HOLD_UPLOADS && s_h.self != SELF_HELD) {
+        noteUploads(&in);
     }
     if (why == RD_HOLD_HELD) {
         const RdFrame *h = heldFrame(f);
@@ -960,6 +987,33 @@ void rd_hold_line(void)
     const uint64_t reshown = __atomic_exchange_n(&s_h.reshown, 0, __ATOMIC_RELAXED);
     char movedText[384];
     rd__hold_moved_text(movedText, sizeof(movedText));
+    uint64_t up[4];
+    for (int k = 0; k < 4; k++) {
+        up[k] = __atomic_exchange_n(&s_h.upKind[k], 0, __ATOMIC_RELAXED);
+    }
+    /* the texture changes and mesh writes of the block (the run's counts
+       less the last line's: this thread alone reads them) */
+    static uint64_t lastTex[RD_HOLD_TEX_KINDS], lastWrites;
+    uint64_t tex[RD_HOLD_TEX_KINDS];
+    for (int k = 0; k < RD_HOLD_TEX_KINDS; k++) {
+        const uint64_t n = rd__hold_tex_count(k);
+        tex[k] = n - lastTex[k];
+        lastTex[k] = n;
+    }
+    const uint64_t writesRun = rd__hold_mesh_writes();
+    const uint64_t writes = writesRun - lastWrites;
+    lastWrites = writesRun;
+    char upLine[480];
+    upLine[0] = 0;
+    if (w[RD_HOLD_UPLOADS]) {
+        snprintf(upLine, sizeof(upLine),
+                 "; uploads: %llu a texture lists 0-10 read changed, %llu one waited for its "
+                 "upload, %llu a mesh change the lists key does not read (the last: %s)",
+                 (unsigned long long)up[RD_HOLD_UP_TEXTURE],
+                 (unsigned long long)up[RD_HOLD_UP_WAITING],
+                 (unsigned long long)up[RD_HOLD_UP_MESH],
+                 s_h.upText[__atomic_load_n(&s_h.upPub, __ATOMIC_ACQUIRE)]);
+    }
     if (any == 0) {
         return;
     }
@@ -971,7 +1025,10 @@ void rd_hold_line(void)
             "crack fills, %llu glow pastes, %llu readable passes], %llu "
             "the device or settings, %llu off); copies of SCENE at list 11: %llu taken, %llu "
             "left out while the scene moved%s; %llu pictures shown again beside them (no list "
-            "replayed: the copy and the chain kept)%s\n",
+            "replayed: the copy and the chain kept)%s; changes in the block the hold reads only "
+            "where lists 0-10 read them: textures %llu made, %llu new texels, %llu levels made "
+            "again, %llu text pages baked again, %llu destroyed; %llu mesh streams made, freed or "
+            "rewritten (the lists key reads their bytes)%s\n",
             (unsigned long long)w[RD_HOLD_HELD], (unsigned long long)menuN,
             (unsigned long long)replayed, (unsigned long long)w[RD_HOLD_LISTS],
             (unsigned long long)w[RD_HOLD_FEEDBACK], (unsigned long long)w[RD_HOLD_FIRST],
@@ -982,5 +1039,8 @@ void rd_hold_line(void)
             (unsigned long long)owed[4], (unsigned long long)w[RD_HOLD_DEVICE],
             (unsigned long long)w[RD_HOLD_OFF], (unsigned long long)copies,
             (unsigned long long)skipped, rd__hold_moving_on() ? "" : " (the rule off)",
-            (unsigned long long)reshown, movedText);
+            (unsigned long long)reshown, upLine, (unsigned long long)tex[RD_HOLD_TEX_MADE],
+            (unsigned long long)tex[RD_HOLD_TEX_TEXELS],
+            (unsigned long long)tex[RD_HOLD_TEX_LEVELS], (unsigned long long)tex[RD_HOLD_TEX_SHEET],
+            (unsigned long long)tex[RD_HOLD_TEX_GONE], (unsigned long long)writes, movedText);
 }

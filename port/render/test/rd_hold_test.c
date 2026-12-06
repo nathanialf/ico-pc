@@ -192,9 +192,14 @@ static void testCounters(void)
     memset(four, 200, sizeof(four));
     rd_update_texture_rect(tex, 0, 0, 2, 2, four);
     CHECK(rd__hold_tex_gen() == t0 + 1, "a rectangle of new texels: one change");
+    int what = -1;
+    CHECK(rd__hold_tex_serial(tex.id, &what) == rd__hold_tex_gen() && what == RD_HOLD_TEX_TEXELS,
+          "its serial the last change's, new texels (%d)", what);
     t0 = rd__hold_tex_gen();
+    const uint64_t gone = rd__hold_tex_count(RD_HOLD_TEX_GONE);
     rd_destroy_texture(tex);
     CHECK(rd__hold_tex_gen() == t0 + 1, "destroyed: one change");
+    CHECK(rd__hold_tex_count(RD_HOLD_TEX_GONE) == gone + 1, "counted as destroyed");
 
     /* a mesh of 3 vertices of one quadword, one batch whose tag is
        quadword 0 of the update's stream (the vertices from quadword 1) */
@@ -208,22 +213,26 @@ static void testCounters(void)
     memset(&b, 0, sizeof(b));
     b.indexCount = 3;
     b.vertexCount = 3;
-    uint64_t m0 = rd__hold_mesh_gen();
+    /* a mesh's own writes are the lists key's (its stream's bytes): counted
+       apart (rd__hold_mesh_writes), not as a change the key does not read */
+    const uint64_t g0 = rd__hold_mesh_gen();
+    uint64_t m0 = rd__hold_mesh_writes();
     const uint32_t id = rd__vu_mesh_create_raw(stream, 3, 1, index, 3, &b, 1, "hold test");
     CHECK(id != 0, "a mesh");
-    CHECK(rd__hold_mesh_gen() == m0 + 1, "made: one change (%llu)",
-          (unsigned long long)(rd__hold_mesh_gen() - m0));
+    CHECK(rd__hold_mesh_writes() == m0 + 1, "made: one write (%llu)",
+          (unsigned long long)(rd__hold_mesh_writes() - m0));
     memset(qw, 0, sizeof(qw));
     memcpy(qw[1], stream, sizeof(stream));
-    m0 = rd__hold_mesh_gen();
+    m0 = rd__hold_mesh_writes();
     CHECK(rd_update_vu_mesh((RdMesh){id}, (const float (*)[4])qw), "morphed");
-    CHECK(rd__hold_mesh_gen() == m0, "morphed to the same stream: no change");
+    CHECK(rd__hold_mesh_writes() == m0, "morphed to the same stream: no write");
     qw[2][1] = 5.0f;
     CHECK(rd_update_vu_mesh((RdMesh){id}, (const float (*)[4])qw), "morphed again");
-    CHECK(rd__hold_mesh_gen() == m0 + 1, "another stream: one change");
-    m0 = rd__hold_mesh_gen();
+    CHECK(rd__hold_mesh_writes() == m0 + 1, "another stream: one write");
+    m0 = rd__hold_mesh_writes();
     rd_destroy_vu_mesh((RdMesh){id});
-    CHECK(rd__hold_mesh_gen() == m0 + 1, "destroyed: one change");
+    CHECK(rd__hold_mesh_writes() == m0 + 1, "destroyed: one write");
+    CHECK(rd__hold_mesh_gen() == g0, "none of them a change the key does not read");
 }
 
 static void testKeys(void)
@@ -783,6 +792,8 @@ static void testPhoneSequence(void)
  * 0-10 read, given new texels once at tick 4 and then at every tick from
  * tick 8: each change refuses the hold at its first picture ("uploads"),
  * named; the same texels written again refuse nothing */
+static char s_twinText[224];
+
 static int twinTick(Chain *ch, RdMesh part, RdTex wall)
 {
     (void)pausedTick(part, (RdTex){0}, wall);
@@ -790,8 +801,15 @@ static int twinTick(Chain *ch, RdMesh part, RdTex wall)
     for (int k = 0; k < 2; k++) {
         const RdFrame *f =
             rd__interp_frame(rd__prev_frame(), rd__last_frame(), k ? 0.92f : 0.43f, k == 0, NULL);
-        if (f) {
-            ups += chainStep(ch, f, rd__hold_lists_key(f)) == RD_HOLD_UPLOADS;
+        if (f && chainStep(ch, f, rd__hold_lists_key(f)) == RD_HOLD_UPLOADS) {
+            ups++;
+            /* named as rd_hold.c's line names it */
+            RdHoldIn in;
+            memset(&in, 0, sizeof(in));
+            rd__hold_upload_facts(f, &in);
+            in.refMeshGen = in.meshGen;
+            in.refTexGen = in.texGen - 1u;
+            (void)rd__hold_upload_text(&in, s_twinText, sizeof(s_twinText));
         }
     }
     return ups;
@@ -833,6 +851,10 @@ static void testUploadTwin(void)
         CHECK(t == 4 || ups[t] == 0, "tick %d: the same texels: not refused (%d)", t, ups[t]);
     }
     CHECK(ch.counts[RD_HOLD_HELD] >= 12, "held %d of 24, want 12 or more", ch.counts[RD_HOLD_HELD]);
+    printf("rd_hold_test: upload twin: the refusal named: %s\n", s_twinText);
+    CHECK(strstr(s_twinText, "\"room wall\"") && strstr(s_twinText, "8x8") &&
+              strstr(s_twinText, "list 0 command") && strstr(s_twinText, "new texels"),
+          "the wall named: %s", s_twinText);
     rd_destroy_texture(wall);
     rd_destroy_vu_mesh(part);
 }

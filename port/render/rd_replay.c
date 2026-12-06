@@ -2383,7 +2383,7 @@ static void noteMipUse(RdTexRec *t, const RdDrawState *d)
     if (boost == t->mipBuiltBoost && (!boost || want == t->mipBuiltRef)) {
         return;
     }
-    rd__hold_tex_changed(); /* its levels made again (rd_hold.h) */
+    rd__hold_tex_changed(t, RD_HOLD_TEX_LEVELS); /* its levels made again (rd_hold.h) */
     if (!t->dirty) {
         g_rd.texDirtyCount++;
     }

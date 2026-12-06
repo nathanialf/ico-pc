@@ -6,6 +6,7 @@
  * device, so the unit test (test/rd_hold_test.c) runs it on frames recorded
  * without one.
  */
+#include <stddef.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -22,16 +23,44 @@ bool rd__dump_cmd_valid(const uint8_t *payload, uint32_t psz, const RdCmd *c);
 
 /* bumped on the game thread (meshes, textures) and the render thread (a
  * texture's mips marked for upload in a replay), read on the render thread */
-static uint64_t s_meshGen, s_texGen;
+static uint64_t s_meshGen, s_meshWrites, s_texGen;
+static uint64_t s_texKinds[RD_HOLD_TEX_KINDS];
+
+/* each texture slot's last change: the id it had, its serial (one count over
+ * every slot) and its kind */
+static struct {
+    uint32_t id;
+    uint8_t what;
+    uint64_t serial;
+} s_texLast[RD_MAX_TEXTURES];
 
 void rd__hold_mesh_changed(void)
 {
     __atomic_add_fetch(&s_meshGen, 1u, __ATOMIC_RELAXED);
 }
 
-void rd__hold_tex_changed(void)
+void rd__hold_mesh_written(void)
 {
-    __atomic_add_fetch(&s_texGen, 1u, __ATOMIC_RELAXED);
+    __atomic_add_fetch(&s_meshWrites, 1u, __ATOMIC_RELAXED);
+}
+
+void rd__hold_tex_changed(const RdTexRec *t, int what)
+{
+    const uint64_t serial = __atomic_add_fetch(&s_texGen, 1u, __ATOMIC_RELAXED);
+    const ptrdiff_t slot = g_rd.textures && t ? t - g_rd.textures : -1;
+    if (slot < 0 || slot >= RD_MAX_TEXTURES || what < 0 || what >= RD_HOLD_TEX_KINDS) {
+        return;
+    }
+    const uint32_t id = (t->gen << 16) | (uint32_t)(slot + 1);
+    if (what != RD_HOLD_TEX_GONE) {
+        if (__atomic_load_n(&s_texLast[slot].id, __ATOMIC_RELAXED) != id) {
+            what = RD_HOLD_TEX_MADE; /* the id's first change */
+        }
+        s_texLast[slot].what = (uint8_t)what;
+        __atomic_store_n(&s_texLast[slot].id, id, __ATOMIC_RELAXED);
+        __atomic_store_n(&s_texLast[slot].serial, serial, __ATOMIC_RELAXED);
+    }
+    __atomic_add_fetch(&s_texKinds[what], 1u, __ATOMIC_RELAXED);
 }
 
 uint64_t rd__hold_mesh_gen(void)
@@ -39,9 +68,45 @@ uint64_t rd__hold_mesh_gen(void)
     return __atomic_load_n(&s_meshGen, __ATOMIC_RELAXED);
 }
 
+uint64_t rd__hold_mesh_writes(void)
+{
+    return __atomic_load_n(&s_meshWrites, __ATOMIC_RELAXED);
+}
+
 uint64_t rd__hold_tex_gen(void)
 {
     return __atomic_load_n(&s_texGen, __ATOMIC_RELAXED);
+}
+
+uint64_t rd__hold_tex_count(int what)
+{
+    return what >= 0 && what < RD_HOLD_TEX_KINDS
+               ? __atomic_load_n(&s_texKinds[what], __ATOMIC_RELAXED)
+               : 0u;
+}
+
+uint64_t rd__hold_tex_serial(uint32_t id, int *what)
+{
+    const int slot = (int)(id & 0xFFFFu) - 1;
+    *what = RD_HOLD_TEX_MADE;
+    if (id == 0 || slot < 0 || slot >= RD_MAX_TEXTURES ||
+        __atomic_load_n(&s_texLast[slot].id, __ATOMIC_RELAXED) != id) {
+        return 0u; /* no change under this id (made before the counts) */
+    }
+    *what = s_texLast[slot].what;
+    return __atomic_load_n(&s_texLast[slot].serial, __ATOMIC_RELAXED);
+}
+
+const char *rd__hold_tex_what_text(int what)
+{
+    static const char *const t[RD_HOLD_TEX_KINDS] = {
+        [RD_HOLD_TEX_MADE] = "made",
+        [RD_HOLD_TEX_TEXELS] = "new texels",
+        [RD_HOLD_TEX_LEVELS] = "its levels made again",
+        [RD_HOLD_TEX_SHEET] = "its text page baked again",
+        [RD_HOLD_TEX_GONE] = "destroyed",
+    };
+    return what >= 0 && what < RD_HOLD_TEX_KINDS ? t[what] : "unknown";
 }
 
 /* ------------------------------------------------------------ the rules */
@@ -775,12 +840,83 @@ int rd__hold_why(const RdHoldIn *in)
     return in->settled ? RD_HOLD_HELD : RD_HOLD_FEEDBACK;
 }
 
+/* one image texture lists 0-10 read (id, at list l command i): its change
+ * serial into the facts, the highest named */
+static void readTex(RdHoldIn *in, uint32_t id, uint32_t l, uint32_t i)
+{
+    const RdTexRec *t = id ? rd__tex_rec(id) : NULL;
+    if (!t || t->kind != RD_TEXKIND_IMAGE) {
+        return; /* a target's view: what the frame's own commands draw */
+    }
+    int what;
+    const uint64_t serial = rd__hold_tex_serial(id, &what);
+    const bool waiting = t->dirty != 0;
+    if (serial > in->texGen || (waiting && !in->texWaiting)) {
+        in->texId = id;
+        in->texList = l;
+        in->texIndex = i;
+    }
+    in->texGen = serial > in->texGen ? serial : in->texGen;
+    in->texWaiting = in->texWaiting || waiting;
+}
+
 void rd__hold_upload_facts(const RdFrame *f, RdHoldIn *in)
 {
-    (void)f;
     in->meshGen = rd__hold_mesh_gen();
-    in->texGen = rd__hold_tex_gen();
-    in->texWaiting = g_rd.texDirtyCount != 0 || g_rd.texLevelsFilter != (int)g_rd.filterUpgrade;
+    in->texGen = 0;
+    in->texId = in->texList = in->texIndex = 0;
+    in->texWaiting = false;
+    /* the textures lists 0-10 read: every RDC_TEXTURE there, and the start
+       state's texture where a draw may read it before the first (as the
+       lists key: rd__hold_lists_key_parts) */
+    bool named = false, startRead = false;
+    for (uint32_t l = 0; f && l < RD_HOLD_LIST; l++) {
+        const RdCmdList *cl = &f->lists[l];
+        for (uint32_t i = 0; i < cl->count; i++) {
+            const RdCmd *c = &cl->cmds[i];
+            if (c->type == RDC_TEXTURE) {
+                named = true;
+                readTex(in, c->u[0], l, i);
+            } else if (!named && !startRead && isDraw(c->type) &&
+                       (c->type == RDC_POST_STUB || f->startState.ds.texEnabled)) {
+                startRead = true;
+                readTex(in, f->startState.tex, l, i);
+            }
+        }
+    }
+    /* the levels' filter not walked yet: every texture's levels to make */
+    in->texWaiting = in->texWaiting || g_rd.texLevelsFilter != (int)g_rd.filterUpgrade;
+}
+
+int rd__hold_upload_text(const RdHoldIn *in, char *out, size_t cap)
+{
+    if (in->meshGen != in->refMeshGen) {
+        snprintf(out, cap,
+                 "a mesh change the lists key does not read (a part hidden or extended, a "
+                 "facing table, the bench's hidden triangles)");
+        return RD_HOLD_UP_MESH;
+    }
+    const bool changed = in->texGen != in->refTexGen;
+    if (!changed && !in->texWaiting) {
+        snprintf(out, cap, "nothing");
+        return RD_HOLD_UP_NONE;
+    }
+    const RdTexRec *t = in->texId ? rd__tex_rec(in->texId) : NULL;
+    if (!t) {
+        snprintf(out, cap,
+                 changed ? "a texture lists 0-10 read changed"
+                         : "the levels' filter not walked yet");
+        return changed ? RD_HOLD_UP_TEXTURE : RD_HOLD_UP_WAITING;
+    }
+    int what;
+    (void)rd__hold_tex_serial(in->texId, &what);
+    snprintf(out, cap, "%s: \"%s\" (id 0x%08x, %ux%u, list %u command %u)%s%s",
+             changed ? "a texture lists 0-10 read changed"
+                     : "a texture lists 0-10 read waits "
+                       "for its upload",
+             t->name, in->texId, t->w, t->h, in->texList, in->texIndex, changed ? ": " : "",
+             changed ? rd__hold_tex_what_text(what) : "");
+    return changed ? RD_HOLD_UP_TEXTURE : RD_HOLD_UP_WAITING;
 }
 
 const char *rd__hold_why_text(int why)

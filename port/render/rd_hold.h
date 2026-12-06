@@ -50,10 +50,38 @@ struct Replay;
 #define RD_HOLD_LIST 11
 
 /* ------------------------------------------------------------- counters */
+/* What a change does to the hold.  A texture's change (t: its record, what:
+ * RD_HOLD_TEX_*) gives its slot a new serial; the decision reads the
+ * serials of the image textures lists 0-10 read (rd__hold_upload_facts), so
+ * a texture only lists 11-12 read (the pause menu's text) or one destroyed
+ * (a frame temporary's view, freed with it at every tick) never refuses the
+ * hold.  A texture write of the same texels is no change: rd_update_texture
+ * and rd_update_texture_rect compare the bytes and call nothing.  A mesh
+ * made, freed or its stream rewritten with other bytes (rd__hold_mesh_written)
+ * is read by the lists key (a draw's mesh by its stream's bytes, rd_hold_key.c
+ * meshKey); the changes it does not read (a part hidden or extended, a
+ * facing table, the bench's hidden triangles: rd__hold_mesh_changed) refuse
+ * the hold until the next take. */
+enum {
+    RD_HOLD_TEX_MADE = 0, /* made (or the slot's first change under this id) */
+    RD_HOLD_TEX_TEXELS,   /* new texels: an update whose bytes differ */
+    RD_HOLD_TEX_LEVELS,   /* its levels made again (the replay's mip use) */
+    RD_HOLD_TEX_SHEET,    /* a menu text page baked again (its style) */
+    RD_HOLD_TEX_GONE,     /* destroyed */
+    RD_HOLD_TEX_KINDS
+};
+
 void rd__hold_mesh_changed(void);
-void rd__hold_tex_changed(void);
+void rd__hold_mesh_written(void);
+void rd__hold_tex_changed(const RdTexRec *t, int what);
 uint64_t rd__hold_mesh_gen(void);
+uint64_t rd__hold_mesh_writes(void);
 uint64_t rd__hold_tex_gen(void);
+/* the texture changes by kind (RD_HOLD_TEX_*) since the start */
+uint64_t rd__hold_tex_count(int what);
+/* a texture slot's last change: its serial (0: none under this id) and kind */
+uint64_t rd__hold_tex_serial(uint32_t id, int *what);
+const char *rd__hold_tex_what_text(int what);
 
 /* ------------------------------------------------------------ the rules */
 /* the targets lists 0-10 may carry across replays (FEED128, FEED_HELD,
@@ -182,15 +210,30 @@ typedef struct RdHoldIn {
     bool take; /* a copy of the chain's scene is held */
     uint64_t lists, refLists;
     uint64_t state, refState;
+    /* meshGen: the mesh changes the lists key does not read
+       (rd__hold_mesh_changed); texGen: the highest change serial of the
+       image textures lists 0-10 read (rd__hold_tex_changed), texId the one
+       that has it, at list texList command texIndex */
     uint64_t meshGen, refMeshGen, texGen, refTexGen;
-    bool texWaiting; /* a texture marked for upload not uploaded yet */
+    uint32_t texId, texList, texIndex;
+    /* a texture lists 0-10 read marked for upload, not uploaded yet (texId
+       names it), or the levels' filter not walked yet */
+    bool texWaiting;
     bool settled;
 } RdHoldIn;
 
 int rd__hold_why(const RdHoldIn *in);
-/* the uploads' facts of frame f (meshGen, texGen, texWaiting) into in, as
- * rd_hold.c's decision reads them (the tests apply the same) */
+/* the uploads' facts of frame f (meshGen, texGen, texId, texList,
+ * texIndex, texWaiting) into in, as rd_hold.c's decision reads them (the
+ * tests apply the same) */
 void rd__hold_upload_facts(const RdFrame *f, RdHoldIn *in);
+
+/* the "uploads" refusal of in, named ("a texture lists 0-10 read changed:
+ * \"name\" (id 0x..., WxH, list L command I): new texels"); its kind
+ * (RD_HOLD_UP_*) returned */
+enum { RD_HOLD_UP_NONE = 0, RD_HOLD_UP_TEXTURE, RD_HOLD_UP_WAITING, RD_HOLD_UP_MESH };
+
+int rd__hold_upload_text(const RdHoldIn *in, char *out, size_t cap);
 const char *rd__hold_why_text(int why);
 
 /* The copy while the scene moves under the menu.  A take copies SCENE at

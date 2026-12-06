@@ -1499,7 +1499,7 @@ static uint32_t texAlloc(void)
 /* The whole texture changed (a create, rd_update_texture) */
 static void texDirtyAll(RdTexRec *t)
 {
-    rd__hold_tex_changed(); /* the paused scene's hold (rd_hold.h) */
+    rd__hold_tex_changed(t, RD_HOLD_TEX_TEXELS); /* the paused scene's hold (rd_hold.h) */
     if (!t->dirty) {
         g_rd.texDirtyCount++;
     }
@@ -1713,7 +1713,7 @@ void rd_update_texture_rect(RdTex tex, uint32_t x, uint32_t y, uint32_t w, uint3
         return; /* nothing changed: nothing to upload */
     }
     g_rd.texRectUpdates++;
-    rd__hold_tex_changed();
+    rd__hold_tex_changed(t, RD_HOLD_TEX_TEXELS);
     if (!t->dirty) {
         g_rd.texDirtyCount++;
         t->dirty = 1;
@@ -1748,7 +1748,7 @@ void rd_destroy_texture(RdTex tex)
     if (t->dirty && g_rd.texDirtyCount) {
         g_rd.texDirtyCount--;
     }
-    rd__hold_tex_changed();
+    rd__hold_tex_changed(t, RD_HOLD_TEX_GONE);
     free(t->pixels);
     free(t->gsChain);
     rd__free_pending(t); /* a replacement destroyed before its upload */

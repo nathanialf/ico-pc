@@ -540,7 +540,7 @@ static void meshFree(RdMeshRec *m)
         s_staleCount--;
     }
     m->stale = 0;
-    rd__hold_mesh_changed(); /* a stream gone (rd_hold.h) */
+    rd__hold_mesh_written(); /* a stream gone (rd_hold.h) */
     meshGpuRelease(m);       /* its span of the device arena */
     for (int i = 0; i < 2; i++) {
         free(m->hist[i].stream);
@@ -621,7 +621,7 @@ static RdMeshRec *meshAlloc(uint32_t *id)
             m->live = 1;
             m->lastUsed = g_rd.frameCounter;
             *id = (m->gen << 16) | (i + 1);
-            rd__hold_mesh_changed(); /* a stream made (rd_hold.h) */
+            rd__hold_mesh_written(); /* a stream made (rd_hold.h) */
             return m;
         }
         evict();
@@ -2638,7 +2638,7 @@ bool rd_update_vu_mesh(RdMesh mesh, const float (*qw)[4])
         retileSheet(m);
     }
     if (changed) {
-        rd__hold_mesh_changed(); /* the paused scene's hold sees the morph */
+        rd__hold_mesh_written(); /* the paused scene's key reads the morph */
     }
     rd__mesh_stream_written(m);
     m->replaySeen = 0; /* upload again at the next replay */
