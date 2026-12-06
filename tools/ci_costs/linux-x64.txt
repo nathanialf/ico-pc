@@ -571,8 +571,6 @@ rd_flat_hw 0.01  # estimate: a CPU unit test, like rd_soft_hw (not run here)
 rd_flat_hw_ab 1387.89
 rd_flat_hw_sabotage 804.92  # estimate: 300.94 x 2.67, the growth of this suite's rd_replay_tool tests measured in CI run 46977865974 (2026-12-02, baf676dc3) (not reached there)
 rd_flick_ab 123.03  # estimate: 46.00 x 2.67, the growth of this suite's rd_replay_tool tests measured in CI run 46977865974 (2026-12-02, baf676dc3) (not reached there)
-rd_float_shadow 0.05  # estimate: measured 0.04 s locally (RelWithDebInfo, standalone; the fog twin's checks retired), not CI
-rd_float_shadow_sabotage 0.05  # estimate: measured 0.04 s locally (RelWithDebInfo, standalone), not CI
 rd_floor_ab 492.14  # estimate: 184.00 x 2.67, the growth of this suite's rd_replay_tool tests measured in CI run 46977865974 (2026-12-02, baf676dc3) (not reached there)
 rd_fog 2.53
 rd_fog_attachment 3.77
@@ -1339,6 +1337,7 @@ rd_zero_cut_sabotage 125.43  # estimate: the local lavapipe run's 73.71 s times 
 rd_zero_cut_selftest 115.46  # estimate: the local lavapipe run's 67.85 s times this table's ratio on rd_reduce_hw_ab (FASTCHECK2); before: 922.76
 rd_zero_kill 0.15  # estimate: measured 0.12 s locally (RelWithDebInfo, standalone), not CI
 rd_sheet_price 0.01  # estimate: measured 0.001 s locally (RelWithDebInfo, standalone), not CI
+rd_l0_price 0.01  # estimate: measured 0.004 s locally (RelWithDebInfo, standalone), not CI
 rd_sheet_fold 0.14  # estimate: measured 0.14 s locally (RelWithDebInfo, standalone), not CI
 rd_sheet_fold_sabotage 0.14  # estimate: measured 0.14 s locally (RelWithDebInfo, standalone), not CI
 rd_sheet_fold_draw 0.07  # estimate: measured 0.07 s locally (RelWithDebInfo, standalone), not CI

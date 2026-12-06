@@ -83,11 +83,9 @@ set(row_MB_CONST "adreno: the motion blur's draw by a constant colour in its pas
 set(row_MB_D1 "adreno: the motion blur's draw by one load of DISPLAY (priced)")
 set(row_MB_D4 "adreno: the motion blur's draw by four loads of DISPLAY (priced)")
 set(row_MB_S1 "adreno: the motion blur's draw by one load of its snapshot (priced)")
-set(row_MB_D1S1 "adreno: the motion blur's draw by one load of DISPLAY and one of its snapshot (priced)")
 set(row_MB_FULL "adreno: the motion blur's draw by its arithmetic at fixed offsets (priced)")
-set(row_MB_NOLERP "adreno: the motion blur's draw by its arithmetic, no snapshot, no lerp (priced)")
 set(row_MB_FULL_DD "adreno: the motion blur's draw by its arithmetic, DISPLAY as its snapshot (priced)")
-set(mbprobes MB_CONST MB_D1 MB_D4 MB_S1 MB_D1S1 MB_FULL MB_NOLERP MB_FULL_DD)
+set(mbprobes MB_CONST MB_D1 MB_D4 MB_S1 MB_FULL MB_FULL_DD)
 foreach(w IN LISTS mbprobes)
   set(said_${w} "${mb_said}")
   set(exact_${w} FALSE)
@@ -146,7 +144,7 @@ foreach(name IN LISTS names)
       set(words FRAME_MB LRZ0 LRZ3 NOZ ${probes} ${mbprobes} MB_NO_EDGE ${rejs})
       # -DPART (without -DROWS): the suite's three shards of the adreno rows (each under two
       # minutes on lavapipe, the merge check's budget): main the module's, the LRZ and the Z write
-      # rows; edge MBEDGE's run; probes the nine probe draws; mbprobes the motion blur's pass's
+      # rows; edge MBEDGE's run; probes the probe draws; mbprobes the motion blur's pass's
       # eight probes and the constant form's run
       if(NOT DEFINED ROWS AND PART STREQUAL "probes")
         set(rows "one_full-target_draw")

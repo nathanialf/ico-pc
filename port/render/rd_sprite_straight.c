@@ -20,7 +20,6 @@
 #include "rd_sprite_straight.h"
 
 #include <stdio.h>
-#include "rd_float_shadow.h" /* sprite_float_date_gt_ps: its self-test arm, the turn after this one */
 #include <stdlib.h>
 #include <string.h>
 
@@ -601,8 +600,6 @@ RhiPipeline rd__sstr_turn(RhiPipeline p, const RdPipeKeyInt *k, int turn)
         t.fs = (uint8_t)rd__sstr_fs(own && s_ss.ownEnv == 2 ? RD_SSTR_FLAT : c);
         if (c == RD_SSTR_DATE_GT) {
             rd__snap_tile_comp_turn(&t); /* over the live tiles: its early twin (rd_snap_tile.c) */
-            /* else its arithmetic in float where that self-test passed (rd_float_shadow.c) */
-            (void)rd__float_shadow_turn(RD_FSH_COMP, &t, hits);
         }
         tp = rd__ops_lean_pipe(&t); /* a one-pass key's in the background */
         why = tp.id ? RD_SSTR_WHY_NONE : RD_SSTR_WHY_PIPE;
@@ -1319,12 +1316,6 @@ static bool bandOf(uint32_t b, bool fades)
     return (b >= SS_FOLD_BAND0) == fades;
 }
 
-/* the float twin's run (rd_float_shadow.h): arm 1 draws the shadow composite's
- * case by sprite_float_date_gt_ps (ICO_RD_FLOAT_SHADOW=sabotage: by the
- * untextured entry, which must differ); its draws counted */
-static bool s_fpArm;
-static uint32_t s_fpDrawn;
-
 static void sprRun(const SsCase *c, uint32_t ci, bool fades, bool sabotage, SsOut *o)
 {
     const uint32_t w = c->w, h = c->h;
@@ -1418,12 +1409,6 @@ static void sprRun(const SsCase *c, uint32_t ci, bool fades, bool sabotage, SsOu
                 if (arm == 1u) {
                     k.fs = (uint8_t)rd__sstr_fs(cs);
                     o->drawn[cs]++;
-                    if (s_fpArm && cs == RD_SSTR_DATE_GT && !nd) {
-                        k.fs = (uint8_t)(rd__float_shadow_sabotage(RD_FSH_COMP)
-                                             ? rd__sstr_fs(RD_SSTR_FLAT)
-                                             : rd__float_shadow_slot(RD_FSH_COMP));
-                        s_fpDrawn++;
-                    }
                 }
                 const RhiPipeline pp = rd__get_pipeline(&k);
                 if (!pp.id) {
@@ -1791,56 +1776,6 @@ static bool makeModules(int t, char *missing, size_t size)
     return all;
 }
 
-/* the shadow composite's float twin: the sprite test's two cases again, arm
- * 1 drawing its case by sprite_float_date_gt_ps, byte for byte against
- * sprite_ps (rd_float_shadow.h); dual-source alone */
-static void fpSelftest(void)
-{
-    char missing[96] = "";
-    if (g_rd.noDual) {
-        rd__float_shadow_test_set(RD_FSH_COMP, 2, "not run: no dual-source blending");
-        return;
-    }
-    if (!rd__float_shadow_make(RD_FSH_COMP, missing, sizeof(missing))) {
-        rd__float_shadow_test_set(RD_FSH_COMP, strcmp(missing, "off") == 0 ? 0 : 2, missing);
-        return;
-    }
-    SsOut o;
-    memset(&o, 0, sizeof(o));
-    o.bad = -1;
-    s_fpArm = true;
-    s_fpDrawn = 0;
-    rd__float_shadow_testing(true);
-    uint32_t at = 0;
-    for (uint32_t i = 0; i < 2u && !o.why && o.bad < 0; i++) {
-        at = i;
-        sprRun(&kCases[i], i, false, false, &o);
-    }
-    rd__float_shadow_testing(false);
-    s_fpArm = false;
-    char w[200];
-    int st = 2;
-    if (o.why) {
-        snprintf(w, sizeof(w), "not run: %s, case %s", o.why, kCases[at].name);
-    } else if (!s_fpDrawn) {
-        snprintf(w, sizeof(w), "not run: no draw by sprite_float_date_gt_ps: the path did not run");
-    } else if (o.bad >= 0) {
-        snprintf(w, sizeof(w),
-                 "failed at texel %d of case %s: %02X%02X%02X%02X for %02X%02X%02X%02X: today's "
-                 "entry draws the shadow composites%s",
-                 o.bad, kCases[o.badCase].name, o.got[0], o.got[1], o.got[2], o.got[3], o.want[0],
-                 o.want[1], o.want[2], o.want[3],
-                 rd__float_shadow_sabotage(RD_FSH_COMP) ? ", ICO_RD_FLOAT_SHADOW=sabotage" : "");
-    } else {
-        st = 1;
-        snprintf(w, sizeof(w),
-                 "passed: %llu texels the same as sprite_ps at 3040x1440 and 2x, %u draws by "
-                 "sprite_float_date_gt_ps",
-                 (unsigned long long)o.texels, s_fpDrawn);
-    }
-    rd__float_shadow_test_set(RD_FSH_COMP, st, w);
-}
-
 static void selftestOne(int t)
 {
     s_ss.test[t] = 0;
@@ -1907,9 +1842,6 @@ static void selftestOne(int t)
                  o.badArm == 2 ? "the reference not steady" : "the straight entries apart",
                  o.got[0], o.got[1], o.got[2], o.got[3], o.want[0], o.want[1], o.want[2], o.want[3],
                  sabotage ? ", ICO_RD_SPRITE_STRAIGHT=sabotage" : "");
-    }
-    if (t == RD_SSTR_T_SPRITE && s_ss.test[t] == 1) {
-        fpSelftest();
     }
     rd__log("sprite straight: self-test of the %s entries against %s: %s", kTestWhat[t],
             spriteTest(t) ? "sprite_ps"

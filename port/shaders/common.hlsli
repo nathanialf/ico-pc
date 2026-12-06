@@ -357,8 +357,16 @@ float4 vu_lean_scale() { return g_scale; }
 #define VU_LEAN_FIXED_MASK                                                                         \
     (1u | 2u | 4u | 8u | 16u | 32u | 64u | 128u | 256u | 8388608u | 262144u | 16777216u |         \
      67108864u | 1073741824u)
-#if ICO_VU_LEAN_FBA
+#if ICO_VU_LEAN_FBA == 1
 #define VU_LEAN_FIXED (1u | 4u | 8u) // DF_TEXTURED | DF_TCC_RGBA | DF_FBA
+#elif ICO_VU_LEAN_FBA == 2
+// the rc bench's list 0 price entries (port/render/rd_l0_price.h): FBA read
+// at run time, as vu_np_ps reads it (its bit left out of the mask)
+#undef VU_LEAN_FIXED_MASK
+#define VU_LEAN_FIXED_MASK                                                                         \
+    (1u | 2u | 4u | 16u | 32u | 64u | 128u | 256u | 8388608u | 262144u | 16777216u | 67108864u |  \
+     1073741824u)
+#define VU_LEAN_FIXED (1u | 4u) // DF_TEXTURED | DF_TCC_RGBA
 #else
 #define VU_LEAN_FIXED (1u | 4u) // DF_TEXTURED | DF_TCC_RGBA
 #endif
@@ -391,6 +399,8 @@ float4 vu_lean_scale() { return g_scale; }
 #define VU_LEAN_Z (6u | 256u | 65536u) // ATST GREATER, ate, split 1
 #elif ICO_VU_LEAN_FORM == 3
 #define VU_LEAN_Z (6u | 256u | 131072u) // ATST GREATER, ate, split 2
+#elif ICO_VU_LEAN_FORM == 4
+#define VU_LEAN_Z vu_lean_mode().z // the price entries: the alpha test's words read at run time
 #else
 #define VU_LEAN_Z 0u // the alpha test off
 #endif

@@ -29,9 +29,7 @@ enum {
     AK_MB_D1,
     AK_MB_D4,
     AK_MB_S1,
-    AK_MB_D1S1,
     AK_MB_FULL,
-    AK_MB_NOLERP,
     AK_MB_EDGE,
     AK_REJECT /* RD_REJ_LAYERS full-target layers failing the depth test (rejectDraw) */
 };
@@ -103,15 +101,9 @@ static const struct {
                       AK_MB_D4, 0, 0, 0, 0},
     [RD_ADR_MB_S1] = {"adreno: the motion blur's draw by one load of its snapshot (priced)", 0,
                       AP_MB, AK_MB_S1, 0, 0, 0, 0},
-    [RD_ADR_MB_D1S1] = {"adreno: the motion blur's draw by one load of DISPLAY and one of its "
-                        "snapshot (priced)",
-                        0, AP_MB, AK_MB_D1S1, 0, 0, 0, 0},
     [RD_ADR_MB_FULL] = {"adreno: the motion blur's draw by its arithmetic at fixed offsets "
                         "(priced)",
                         0, AP_MB, AK_MB_FULL, 0, 0, 0, 0},
-    [RD_ADR_MB_NOLERP] = {"adreno: the motion blur's draw by its arithmetic, no snapshot, no lerp "
-                          "(priced)",
-                          0, AP_MB, AK_MB_NOLERP, 0, 0, 0, 0},
     [RD_ADR_MB_FULL_DD] = {"adreno: the motion blur's draw by its arithmetic, DISPLAY as its "
                            "snapshot (priced)",
                            0, AP_MB, AK_MB_FULL, 0, 0, 1, 0},
@@ -133,16 +125,16 @@ static const struct {
                         0, AP_L3, AK_REJECT, 0, 1, 0, 0},
 };
 
-/* the probe modules (adreno_probe.hlsl), by AK_CONST .. AK_MB_NOLERP */
-enum { AK_MODS = AK_MB_NOLERP - AK_CONST + 1 };
+/* the probe modules (adreno_probe.hlsl), by AK_CONST .. AK_MB_FULL (adreno_mb_d1s1_ps and
+   adreno_mb_nolerp_ps retired for the list 0 price entries' slots, rd_l0_price.h) */
+enum { AK_MODS = AK_MB_FULL - AK_CONST + 1 };
 
 static const char *const k_mod[AK_MODS] = {
-    "adreno_const_ps",   "adreno_point_ps",   "adreno_bilinear_ps",
-    "adreno_mb_d1_ps",   "adreno_mb_d4_ps",   "adreno_mb_s1_ps",
-    "adreno_mb_d1s1_ps", "adreno_mb_full_ps", "adreno_mb_nolerp_ps"};
-static const int k_fs[AK_MODS] = {RD_FS_ADR_CONST,   RD_FS_ADR_POINT,   RD_FS_ADR_BILINEAR,
-                                  RD_FS_ADR_MB_D1,   RD_FS_ADR_MB_D4,   RD_FS_ADR_MB_S1,
-                                  RD_FS_ADR_MB_D1S1, RD_FS_ADR_MB_FULL, RD_FS_ADR_MB_NOLERP};
+    "adreno_const_ps", "adreno_point_ps", "adreno_bilinear_ps", "adreno_mb_d1_ps",
+    "adreno_mb_d4_ps", "adreno_mb_s1_ps", "adreno_mb_full_ps"};
+static const int k_fs[AK_MODS] = {RD_FS_ADR_CONST,  RD_FS_ADR_POINT, RD_FS_ADR_BILINEAR,
+                                  RD_FS_ADR_MB_D1,  RD_FS_ADR_MB_D4, RD_FS_ADR_MB_S1,
+                                  RD_FS_ADR_MB_FULL};
 
 static struct {
     int force;         /* the row in force, -1 none */
@@ -742,16 +734,14 @@ bool rd__adreno_mb_draw(Replay *r, const IcoDrawCB *cb, uint8_t post, const RdTa
     rd__replay_draw(cl, 3, 0, 1);
     rhi_cmd_set_scissor(cl, &r->sc);
     rd__stats_here()->draws++;
-    /* what the probe reads a pixel, by AK_CONST .. AK_MB_NOLERP */
+    /* what the probe reads a pixel, by AK_CONST .. AK_MB_FULL */
     static const char *const reads[AK_MODS] = {"nothing read",
                                                "",
                                                "",
                                                "its source read once",
                                                "its source read four times",
                                                "its snapshot read once",
-                                               "its source and its snapshot read once each",
-                                               "its source read four times, its snapshot once",
-                                               "its source read four times, its snapshot not read"};
+                                               "its source read four times, its snapshot once"};
     char what[240];
     snprintf(what, sizeof(what),
              "%s drawn over %ux%u in the motion blur's pass (%s) in place of its draws: %s (the "

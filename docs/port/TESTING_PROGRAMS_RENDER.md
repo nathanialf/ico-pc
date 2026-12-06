@@ -2251,6 +2251,12 @@ default, is tested by `vu1`, `rd_native` (`checkStripCamera`), `rd_region_stats`
   by another action, a texture change and a list change, the longest taken; each condition of
   the member's rule broken alone refuses it; fewer than 4 members no run; the rows' names, taps
   and depth words ([RENDER_PERF_3.md](RENDER_PERF_3.md#the-boats-stacked-sheets-priced)).
+- `rd_l0_price_test.c` (`rd_l0_price`, CPU): the rc bench's list 0 price rows (`rd_l0_price.h`):
+  the rows' names (under 96 bytes, distinct, beginning "list 0", priced) and their DrawCB words
+  (0 to 3, the words `vu_pixel_price` reads); the price entry of every fragment slot (the lean
+  nd entries the discard-free one, the s, a and b entries the discarding one, the lean entries'
+  early twins the early one, every other slot none); the entries' slot names; the fragment slots
+  within 224 ([RENDER_PERF_3.md](RENDER_PERF_3.md#list-0s-fragment-work-priced)).
 - `rd_sheet_fold_test.c` (`rd_sheet_fold`, `rd_sheet_fold_sabotage`, CPU): the arithmetic of
   stacked additive sheets folded into one draw (`rd_sheet_fold.h`). The per-layer term
   `min(floor(Cs FIX / 128), 255)` against the GS's product over every Cs and FIX, then 200 000
@@ -2260,13 +2266,6 @@ default, is tested by `vu1`, `rd_native` (`checkStripCamera`), `rd_region_stats`
   stack mixed the depth or clamped. `sabotage`: the real products summed and floored once, which
   must differ, never by more than n - 1 levels where nothing clamps
   ([RENDER_PERF_3.md](RENDER_PERF_3.md#the-boats-stacked-sheets-accounted-for-a-fold)).
-- `rd_float_shadow_test.c` (`rd_float_shadow`, `rd_float_shadow_sabotage`, CPU):
-  `sprite_float_date_gt_ps`'s float statements against the shaders' own integer function
-  (`gs_tfx_mod`, included from the shader sources): the alpha with FBA's bit, MODULATE over every
-  byte pair, and the composite's two discards in the twin's order against today's one test over
-  every texel alpha, colour alpha, reference and snapshot bit; the switch's words. `--sabotage`:
-  MODULATE's floor made a rounding, which it must catch (the fog twin's checks were retired with
-  it) ([RENDER_PERF_3.md](RENDER_PERF_3.md#the-shadow-composites-and-the-fog-in-float)).
 - `rd_mblur_axis_test.c` (`rd_mblur_axis`, CPU): `ICO_RD_MBLUR_AXIS`'s words, every reason's words,
   the slot's name; the table's values against `fx_mblur_ps`'s statements in C floats at every texel
   of the Pixel 4 XL's play (3.75 x 3.214 with and without Full pixel's crop), its title (5.9375 x

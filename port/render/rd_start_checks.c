@@ -279,7 +279,6 @@ static const ModOwner kModOwners[] = {
     {"fx_paste_lean_ps", RD_CHECK_POST_LEAN},
     {"fx_mblur_lean_ps", RD_CHECK_POST_LEAN},
     {"vu_zk_pmfix_s_ps", RD_CHECK_ZERO_KILL},
-    {"sprite_float_date_gt_ps", RD_CHECK_SPRITE_STRAIGHT},
     {"fx_mblur_axis_ps", RD_CHECK_MBLUR_AXIS},
     {"vu_early_", RD_CHECK_VU_EARLY},
     {"snap_tile_", RD_CHECK_SNAP_TILE},
@@ -426,7 +425,6 @@ static const FsOwner kFsOwners[] = {
     {RD_FS_RFL_TEX, RD_CHECK_REDUCE_FLOAT, "reduce_float_tex_ps"},
     {RD_FS_RFL_FADES, RD_CHECK_REDUCE_FLOAT, "reduce_float_fades_ps"},
     {RD_FS_RFL_COPY, RD_CHECK_REDUCE_FLOAT, "reduce_float_copy_ps"},
-    {RD_FS_FSH_COMP, RD_CHECK_SPRITE_STRAIGHT, "sprite_float_date_gt_ps"},
     {RD_FS_ZKILL, RD_CHECK_ZERO_KILL, "vu_zk_pmfix_s_ps"},
 };
 

@@ -9,5 +9,7 @@
 
 /* Prints the line for frame f at SCENE's W x H texels; false on no memory or no GS size */
 bool rd_replay_l0_fill(const char *dump, const RdFrame *f, unsigned w, unsigned h);
+/* then the account of list 0 by state and its overdraw (rd_replay_l0acct.c), the same model */
+bool rd_replay_l0_account(const char *dump, const RdFrame *f, unsigned w, unsigned h);
 
 #endif

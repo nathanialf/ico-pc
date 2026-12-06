@@ -76,5 +76,5 @@ bool rd_replay_l0_fill(const char *dump, const RdFrame *f, unsigned w, unsigned 
     }
     free(full);
     free(fr);
-    return ok;
+    return ok && rd_replay_l0_account(dump, f, w, h); /* rd_replay_l0acct.c */
 }

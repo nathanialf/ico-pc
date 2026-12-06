@@ -225,9 +225,11 @@ bool rd__vl_on(void);
 /* rd_replay_vu.c vuDraw, a pass at its draw (its DrawCB filled; exact: a
    native draw of an exact command; tris the draw's triangles): the pass
    takes its lean entry's pipeline where it may and that pipeline is made
-   (key and pipe changed), else nothing changes */
-void rd__vl_pass(struct RdPipeKeyInt *key, RhiPipeline *pipe, const struct IcoDrawCB *cb,
-                 bool exact, uint32_t tris);
+   (key and pipe changed), else nothing changes; under the rc bench's list 0
+   price rows the pass then takes its price entry and cb its word
+   (rd_l0_price.h) */
+void rd__vl_pass(struct RdPipeKeyInt *key, RhiPipeline *pipe, struct IcoDrawCB *cb, bool exact,
+                 uint32_t tris);
 /* a replay's start: under ICO_RD_VU_LEAN=1 the pipelines asked for in the
    replays before made now */
 void rd__vl_replay_begin(void);

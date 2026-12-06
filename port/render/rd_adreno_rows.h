@@ -96,11 +96,9 @@
  *     MB_D1      one load of DISPLAY
  *     MB_D4      four loads of DISPLAY at constant offsets
  *     MB_S1      one load of the snapshot
- *     MB_D1S1    one of each
  *     MB_FULL    the motion blur's arithmetic at constant offsets and
  *                weights: four loads of DISPLAY, the GS bilinear, one load
  *                of the snapshot, the lerp by FIX (no position, no table)
- *     MB_NOLERP  MB_FULL without the lerp: the snapshot not read
  *     MB_FULL_DD MB_FULL with DISPLAY bound as the snapshot too: no second
  *                full-size image
  *   and on the motion blur's own entries:
@@ -112,7 +110,7 @@
  *   more, MB_S1 against MB_D1 the snapshot's read against DISPLAY's (the
  *   image the pass before wrote against last picture's), MB_FULL against
  *   the baseline the entry's position and table reads, MB_FULL less
- *   MB_NOLERP the snapshot and the lerp, MB_FULL less MB_FULL_DD the second
+ *   MB_FULL_DD the second
  *   image, the baseline against MB_NO_EDGE the edge draws
  *
  * Sites (one call each): rd_bench.c (switchSet, the restore, the
@@ -165,9 +163,7 @@ enum {
     RD_ADR_MB_D1,
     RD_ADR_MB_D4,
     RD_ADR_MB_S1,
-    RD_ADR_MB_D1S1,
     RD_ADR_MB_FULL,
-    RD_ADR_MB_NOLERP,
     RD_ADR_MB_FULL_DD,
     RD_ADR_MB_NO_EDGE,
     RD_ADR_REJ_END,

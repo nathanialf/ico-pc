@@ -20,13 +20,13 @@
 //   adreno_mb_d1_ps      one load of t1
 //   adreno_mb_d4_ps      four loads of t1 at the constant offsets (0,0) (1,0) (0,1) (1,1)
 //   adreno_mb_s1_ps      one load of t2
-//   adreno_mb_d1s1_ps    one load of each
 //   adreno_mb_full_ps    fx_mblur_axis_ps's arithmetic with constant offsets and weights: the GS
 //                        bilinear of t1's four texels by g_col.xy sixteenths, then the lerp with
 //                        t2's texel by FIX / 128 (g_blend.y), alpha 128
-//   adreno_mb_nolerp_ps  the same without the lerp: the bilinear written, t2 not read
+//   (adreno_mb_d1s1_ps, one load of each, and adreno_mb_nolerp_ps, adreno_mb_full_ps without the
+//   lerp, were retired for the list 0 price entries' slots: port/render/rd_l0_price.h)
 #ifndef ICO_ADRENO_PROBE
-#error "adreno_probe.hlsl: ICO_ADRENO_PROBE=1 (const), 2 (point), 3 (bilinear), 4 to 9 (mb_*)"
+#error "adreno_probe.hlsl: ICO_ADRENO_PROBE=1 (const), 2 (point), 3 (bilinear), 4 to 6 and 8 (mb_*)"
 #endif
 #define ICO_FX_FRAME 1
 #include "fx_sprite.hlsl"
@@ -107,14 +107,6 @@ float4 adreno_mb_s1_ps(float4 pos : SV_Position) : SV_Target0
 }
 #endif
 
-#if ICO_ADRENO_PROBE == 7
-float4 adreno_mb_d1s1_ps(float4 pos : SV_Position) : SV_Target0
-{
-    return (g_texture.Load(int3(adreno_mb_base(pos), 0)) + g_dest.Load(int3(int2(pos.xy), 0))) *
-           0.5;
-}
-#endif
-
 #if ICO_ADRENO_PROBE == 8
 float4 adreno_mb_full_ps(float4 pos : SV_Position) : SV_Target0
 {
@@ -122,12 +114,5 @@ float4 adreno_mb_full_ps(float4 pos : SV_Position) : SV_Target0
     const float3 cd = ADR_MB_LOAD(g_dest, int2(pos.xy), 0, 0).rgb;
     const float3 o = cd + floor((cs - cd) * (float(g_blend.y) * 0.0078125));
     return float4(o * (1.0 / 255.0), 128.0 * (1.0 / 255.0));
-}
-#endif
-
-#if ICO_ADRENO_PROBE == 9
-float4 adreno_mb_nolerp_ps(float4 pos : SV_Position) : SV_Target0
-{
-    return float4(adreno_mb_cs(pos) * (1.0 / 255.0), 128.0 * (1.0 / 255.0));
 }
 #endif

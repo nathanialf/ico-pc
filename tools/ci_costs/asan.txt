@@ -571,8 +571,6 @@ rd_flat_hw 0.05  # estimate: a CPU unit test, like rd_soft_hw (not run here)
 rd_flat_hw_ab 886.95  # estimate: 370.36 x 2.39, the growth of this suite's rd_replay_tool tests measured in CI run 46977865974 (2026-12-02, baf676dc3) (not reached there)
 rd_flat_hw_sabotage 662.94  # estimate: 276.82 x 2.39, the growth of this suite's rd_replay_tool tests measured in CI run 46977865974 (2026-12-02, baf676dc3) (not reached there)
 rd_flick_ab 229.90  # estimate: 96.00 x 2.39, the growth of this suite's rd_replay_tool tests measured in CI run 46977865974 (2026-12-02, baf676dc3) (not reached there)
-rd_float_shadow 0.40  # estimate: measured 0.04 s locally (RelWithDebInfo, standalone; the fog twin's checks retired), times 10 for the sanitizers
-rd_float_shadow_sabotage 0.40  # estimate: measured 0.04 s locally (RelWithDebInfo, standalone), times 10 for the sanitizers
 rd_floor_ab 919.62  # estimate: 384.00 x 2.39, the growth of this suite's rd_replay_tool tests measured in CI run 46977865974 (2026-12-02, baf676dc3) (not reached there)
 rd_fog 5.90
 rd_fog_attachment 5.48
@@ -1339,6 +1337,7 @@ rd_zero_cut_sabotage 66.12  # estimate: the local lavapipe run's 73.71 s times t
 rd_zero_cut_selftest 60.87  # estimate: the local lavapipe run's 67.85 s times this table's ratio on rd_reduce_hw_ab (FASTCHECK2); before: 1505.16
 rd_zero_kill 1.50  # estimate: measured 0.12 s locally (RelWithDebInfo, standalone), times 10 for the sanitizers
 rd_sheet_price 0.10  # estimate: measured 0.001 s locally (RelWithDebInfo, standalone), times 10 for the sanitizers
+rd_l0_price 0.10  # estimate: measured 0.004 s locally (RelWithDebInfo, standalone), times 10 for the sanitizers
 rd_sheet_fold 1.40  # estimate: measured 0.14 s locally (RelWithDebInfo, standalone), times 10 for the sanitizers
 rd_sheet_fold_sabotage 1.40  # estimate: measured 0.14 s locally (RelWithDebInfo, standalone), times 10 for the sanitizers
 rd_sheet_fold_draw 0.70  # estimate: measured 0.07 s locally (RelWithDebInfo, standalone), times 10 for the sanitizers

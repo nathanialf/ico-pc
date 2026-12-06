@@ -571,8 +571,6 @@ rd_flat_hw 0.00
 rd_flat_hw_ab 446.18  # estimate: rd_soft_hw_ab x 1.0 (3 fixtures at 4 settings, 2 arms each, against 3 at 4; not run here)
 rd_flat_hw_sabotage 405.94  # estimate: rd_soft_hw_sabotage x 1.0 (3 fixtures at 2 settings against 3; not run here)
 rd_flick_ab 162.00  # estimate: 100 s local (FLICKER, PRERC, never run: three tool runs of 21 posts at 2364x1080, the fault and scene runs' checks with their reference redraws and up to 13 bisect redraws each, as rd_native_live_ab's live half) x 1.62
-rd_float_shadow 0.05  # estimate: measured 0.04 s locally (RelWithDebInfo, standalone; the fog twin's checks retired), not CI
-rd_float_shadow_sabotage 0.05  # estimate: measured 0.04 s locally (RelWithDebInfo, standalone), not CI
 rd_floor_ab 648.00  # estimate: 400 s local (FLOOR, never run: two --bench 1 --bench-candidates runs at 3040x1440 with the floor rows alone, 17 and 18 rows) x 1.62
 rd_fog 4.64
 rd_fog_attachment 3.80
@@ -1339,6 +1337,7 @@ rd_zero_cut_sabotage 33.26  # estimate: the local lavapipe run's 73.71 s times t
 rd_zero_cut_selftest 30.62  # estimate: the local lavapipe run's 67.85 s times this table's ratio on rd_reduce_hw_ab (FASTCHECK2); before: 1215.00
 rd_zero_kill 0.15  # estimate: measured 0.12 s locally (RelWithDebInfo, standalone), not CI
 rd_sheet_price 0.01  # estimate: measured 0.001 s locally (RelWithDebInfo, standalone), not CI
+rd_l0_price 0.01  # estimate: measured 0.004 s locally (RelWithDebInfo, standalone), not CI
 rd_sheet_fold 0.14  # estimate: measured 0.14 s locally (RelWithDebInfo, standalone), not CI
 rd_sheet_fold_sabotage 0.14  # estimate: measured 0.14 s locally (RelWithDebInfo, standalone), not CI
 rd_sheet_fold_draw 0.07  # estimate: measured 0.07 s locally (RelWithDebInfo, standalone), not CI
