@@ -132,7 +132,10 @@ void rhi_traffic_pass_sum(const RhiRenderPassDesc *pass, const RhiTrafficFmt *co
         } else if (d->depthLoad == RHI_LOAD_CLEAR) {
             out->clear += db;
         }
-        if (d->stencilLoad == RHI_LOAD_LOAD) {
+        /* a stencil left untouched (rhi.h RhiDepthAttachment) is neither
+         * loaded nor stored */
+        const bool untouched = d->readOnlyDepth && d->stencilUntouched;
+        if (d->stencilLoad == RHI_LOAD_LOAD && !untouched) {
             out->depthLoad += sb;
         } else if (d->stencilLoad == RHI_LOAD_CLEAR) {
             out->clear += sb;
@@ -140,7 +143,7 @@ void rhi_traffic_pass_sum(const RhiRenderPassDesc *pass, const RhiTrafficFmt *co
         if (!d->readOnlyDepth && d->store == RHI_STORE_STORE) {
             out->depthStore += db;
         }
-        if (d->stencilStore == RHI_STORE_STORE) {
+        if (d->stencilStore == RHI_STORE_STORE && !untouched) {
             out->depthStore += sb;
         }
     }

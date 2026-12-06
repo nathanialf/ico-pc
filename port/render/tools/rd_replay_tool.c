@@ -660,6 +660,7 @@
 #include "rd_glow_rows.h"        /* --stats: the glow's paste over its rows */
 #include "rd_fog_early.h"        /* --stats: the fog inside SCENE's pass */
 #include "rd_fog_ro.h"           /* --stats: the fog's depth read in place */
+#include "rd_ro_stencil.h"       /* --stats: the read-only pass's stencil */
 #include "rd_turn_all.h"         /* the present turned whole: its self-test, its line */
 #include "rd_cpu_phase.h"        /* --time: the CPU phases of the N replays */
 #include "rd_mblur_pass.h"       /* --stats: the motion blur in SCENE's open pass */
@@ -4190,6 +4191,9 @@ int main(int argc, char **argv)
                    "its own pass%s%s\n",
                    dump, rd__fog_ro_on() ? "on" : (rs == 2 ? "not applicable" : "off"), rtw, rh, re,
                    rk, rk ? ", the last: " : "", rk ? rd__fog_ro_why_text(rw) : "");
+            char rst[256];
+            (void)rd__ro_stencil_text(rst, sizeof(rst)); /* rd_ro_stencil.c */
+            printf("%s: stats: %s\n", dump, rst);
         }
         /* the motion blur in SCENE's open pass (rd_mblur_pass.c): this
          * replay's motion blurs by the constant blend and kept, the run's */

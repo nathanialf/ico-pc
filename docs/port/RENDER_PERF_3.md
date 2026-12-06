@@ -1546,3 +1546,85 @@ built.
 
 **Not checked here.** Original, desktop and Mali's single passes were not replayed: the account
 stops at the boxes, which do not depend on the device.
+
+## The shadow break's stencil
+
+**Why SCENE's pass breaks for the shadows.** In every profile the shadow chain ends SCENE's pass
+after the volumes and begins it again for the composites and lists 4-6 (the replay tool on
+lavapipe at the Pixel 4 XL's setting: Enhanced 3042 x 1440, the Qualcomm profile with no
+dual-source blending and no local read, the fog read in place, the last of two replays; the
+passes as "The shadow chain's passes over the volumes' box" lists them). Two reads need SCENE's
+attachments in memory, so the pass that wrote them must end first:
+
+- the count (`shadow_count_straight*_ps`, or the seven stencil-tested draws) reads SCENE's
+  stencil as a texture. Each of its 816 x 448 GS pixels sums the overlap of 3.73 x 3.21 stencil
+  texels (`rd_count_straight.h`): a window of texels around the pixel, not the pixel's own, which
+  no attachment read inside a pass can give (an input attachment or a local read reads the
+  fragment's own texel only). This holds on every device: with a local read, the subpass read or
+  none;
+- the DATE snapshot (`date_snap_ps`, R8 over the whole target) reads SCENE's colour as a texture
+  for its alpha's top bit. On a profile with a read of the pass's own colour (the local read,
+  rasterization-order access) the composites could test the alpha in the pass instead; the Adreno
+  640's profile has none ("local read no", the subpass read off on Qualcomm's driver), and the
+  count needs the break anyway;
+- the composites need the count's levels (the 3-texel taps of the bilinear and B-spline over
+  SHADOW0-2), so they cannot be drawn before the count: one Vulkan pass is open at a time, so the
+  volumes' stencil, the count and the levels cannot be produced "beside" SCENE's open colour pass.
+
+**The options weighed (bytes a picture at 3042 x 1440; the break moves colour 17.52 MB, depth
+17.52 MB and stencil 4.38 MB each way).**
+
+| option | what it would remove | why built or not |
+|---|---|---|
+| (a) the volumes, count and levels in a side chain while SCENE's colour pass stays open | 35.04 + 8.76 MB (the whole break) | not possible: the volumes test list 0-2's whole depth (complete only at the end of SCENE's pass) and another pass cannot run while SCENE's is open; a depth pre-pass would draw lists 0-2 twice and still leave the DATE snapshot needing the colour stored |
+| (b1) the second pass's stencil not loaded | 4.38 MB load | built (below): nothing in the read-only pass reads the stencil |
+| (b2) the first pass's depth or colour not stored | none | the composites and lists 4-6 blend onto the colour and test the depth (GEQUAL), the fog samples the depth in place, the snapshot reads the colour |
+| (b3) the volumes into a stencil of the count's 816 x 448 against a reduced depth | 4.38 MB store and the count's 4.38 MB read, the volumes' fragments | not exact: the count is the coverage of 3.73 x 3.21 full-size stencil texels a GS pixel, so the stencil's full-size information reaches the picture as each shadow edge's partial coverage ("shadows scale with resolution and keep their look") |
+| (c) the DATE snapshot by a form without its pass | 4.38 MB store and 17.52 MB colour read, 4.38 M fragments | a form that keeps the alpha's bit in the same pass needs the composites to read their own target (not on this profile) or every draw of lists 0-2 to write a second R8 target (every pipeline of the scene changed, more tile memory a pixel on the tiler); the phone priced the whole snapshot pass inside noise ("list 3: the DATE snapshot's pass not drawn", +0.10, -0.59, -1.72) |
+
+So the break stays on every profile; what the read-only pass after it loads can be cut.
+
+**The account.** The pass after the break is the fog's read-only pass where the fog reads the
+depth in place (`rd_fog_ro.c`, the Pixel 4 XL's log: "the fog read SCENE's depth in its read-only
+pass"): colour LOAD / STORE, depth LOAD / NONE, stencil LOAD / NONE. Under the read-only layout
+the stencil cannot be DONT_CARE (a DONT_CARE load is a write); it was loaded for nothing: the
+shadow window closed at the count (`rd__stencil_close`), no draw of the read-only pass tests the
+stencil (every draw that writes it, DATE's stencil bit, the shadow tiles' marks, PRIM.AA1, ends
+the pass, `rd__fog_ro_breaks`, and the tests of those bits read a bit written in the same pass),
+and the next shadow reset clears it.
+
+**What was built** (`rd_ro_stencil.c`). The rule: a read-only pass on a depth whose shadow window
+is closed leaves its stencil untouched (`RhiDepthAttachment.stencilUntouched`: Vulkan
+`VK_ATTACHMENT_LOAD_OP_NONE` and `STORE_OP_NONE`, no access, the bytes in memory kept), where the
+device has the load op (`RhiLimits.loadOpNone`: Vulkan 1.4, or `VK_KHR_load_store_op_none` or
+`VK_EXT_load_store_op_none`; `VK_QCOM_render_pass_store_ops` has the store op alone). The guard
+(`rd__ro_stencil_bind` from `rd__set_pipeline`): a pipeline with a stencil mode bound in a pass
+the backend began so (its breadcrumb's `stencilNone`) is counted and logged once. The fog's
+read-only self-test draws its read-only pass the same way, so a device that mishandles the form
+fails that self-test and keeps the fog's copy. On by default (exact); `ICO_RD_RO_STENCIL=0|1|
+sabotage` is the tests' switch.
+
+**Passes, loads and stores a picture, before and after** (the eight shadow frames: lamps 1151,
+952, 1196, stage 40 11867, hall 43 6148 and 6185, hall 45 9858 and 9908; on dynamic rendering and
+on the VkRenderPass path, `ICO_VK_LEGACY_PASSES=1`): the same passes and draws; the read-only pass's
+stencil LOAD (4,380,480 texels, 4.38 MB) becomes NONE on every frame (the layer's trace: stencil
+load op 1000400000, `VK_ATTACHMENT_LOAD_OP_NONE`); every other load and store unchanged; the
+presented picture byte for byte the same.
+
+**Proof.** `rd_ro_stencil` (CPU, the rule against a model of the stencil's users, the sabotage
+twin caught) and `rd_ro_stencil_ab` (`fx-shadow-wide` at the Pixel 4 XL's setting on dynamic
+rendering and on the VkRenderPass path: every target byte for byte, no guard hit, the path ran).
+The fog's read-only A/B (`rd_fog_ro_ab`) now runs its read-only arm with the stencil untouched.
+
+**The rc bench's rows** (the shadows family, each counting the passes it turned in
+`rowReplaced`): "SCENE's read-only pass after the shadow break: its stencil (the count's, read
+already) neither loaded nor stored: on" and "SCENE's read-only pass after the shadow break: its
+stencil loaded: off". The 10 s line: `window: ro stencil: P read-only passes left their stencil
+untouched (T stencil texels not loaded), K loaded (reasons); G guard`.
+
+**Left.** Whether the Pixel 4 XL's driver (Qualcomm 512.490, Vulkan 1.1.128) offers either load op
+extension is not known: the start line `rhi_vk: load op none: ...` says it in the next log. Without
+it the stencil stays loaded there; the form for such a device is the layout
+`DEPTH_READ_ONLY_STENCIL_ATTACHMENT_OPTIMAL` (Vulkan 1.1: depth read-only, stencil writable, so
+its load can be DONT_CARE), which needs the fog's depth binding in that layout too (the backend's
+sampled-depth layout is fixed today): not built.

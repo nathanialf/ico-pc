@@ -2095,6 +2095,36 @@ static bool vkr_create_device(void)
             }
         }
     }
+    /* VK_ATTACHMENT_LOAD_OP_NONE (a read-only pass's stencil neither loaded
+     * nor stored, rhi.h RhiDepthAttachment.stencilUntouched): core in 1.4;
+     * below, VK_KHR or VK_EXT_load_store_op_none (enabled here unless the
+     * store op's choice above enabled it; VK_QCOM_render_pass_store_ops has
+     * the store op alone) */
+    g_vkr.loadOpNone = g_vkr.apiVersion >= VK_API_VERSION_1_4;
+    const char *loadNoneHow = g_vkr.loadOpNone ? "core 1.4" : NULL;
+    {
+        static const char *const loadNone[] = {
+            VK_KHR_LOAD_STORE_OP_NONE_EXTENSION_NAME,
+            VK_EXT_LOAD_STORE_OP_NONE_EXTENSION_NAME,
+        };
+        for (size_t i = 0; i < sizeof loadNone / sizeof loadNone[0] && !g_vkr.loadOpNone; i++) {
+            if (!vkr_device_has_ext(g_vkr.phys, loadNone[i])) {
+                continue;
+            }
+            bool listed = false;
+            for (uint32_t j = 0; j < extCount; j++) {
+                listed = listed || strcmp(exts[j], loadNone[i]) == 0;
+            }
+            if (!listed) {
+                exts[extCount++] = loadNone[i];
+            }
+            g_vkr.loadOpNone = true;
+            loadNoneHow = loadNone[i];
+        }
+    }
+    VKR_LOG("load op none: %s (a read-only pass's stencil %s)",
+            loadNoneHow ? loadNoneHow : "not offered (no VK_KHR or VK_EXT_load_store_op_none)",
+            loadNoneHow ? "can be left unloaded and unstored" : "is loaded");
 #ifdef ICO_RHI_MOLTENVK
     /* the subset MoltenVK implements, with its features (below) */
     const bool portability = vkr_device_has_ext(g_vkr.phys, "VK_KHR_portability_subset");
@@ -3304,6 +3334,8 @@ static void vkr_fill_limits(void)
      * op is NONE (vk_cmd.c rhi_cmd_begin_render_pass, the same test) */
     o->depthSampledReadOnly =
         g_vkr.legacyPasses ? g_vkr.storeOpNone : g_vkr.apiVersion >= VK_API_VERSION_1_3;
+    /* its stencil left untouched (rhi.h RhiDepthAttachment.stencilUntouched) */
+    o->loadOpNone = o->depthSampledReadOnly && g_vkr.loadOpNone;
     /* the destination read (vkr_create_device) */
     o->fragmentInterlock = g_vkr.interlock;
     o->rov = false;

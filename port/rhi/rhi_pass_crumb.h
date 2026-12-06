@@ -49,6 +49,7 @@ typedef struct RhiPassCrumb {
     uint32_t areaX, areaY, areaW, areaH;
     uint32_t fbW, fbH;
     uint8_t hasStencil, readOnlyDepth;
+    uint8_t stencilNone; /* the stencil neither loaded nor stored (stencilUntouched taken) */
     uint8_t legacy;      /* 1: a VkRenderPass (vkCmdBeginRenderPass), 0: dynamic rendering */
     uint8_t viewMissing; /* bit i: colour i without a view; bit 7: the depth's */
     uint8_t phase;       /* RhiPassCrumbPhase */

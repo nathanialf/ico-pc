@@ -1843,6 +1843,14 @@ void rhi_cmd_begin_render_pass(RhiCommandList cl, const RhiRenderPassDesc *pass)
                                : pass->depth.stencilStore == RHI_STORE_DONT_CARE
                                    ? VK_ATTACHMENT_STORE_OP_DONT_CARE
                                    : VK_ATTACHMENT_STORE_OP_STORE;
+            /* left untouched (rhi.h RhiDepthAttachment.stencilUntouched):
+             * no access, the contents in memory kept */
+            if (pass->depth.readOnlyDepth && pass->depth.stencilUntouched && g_vkr.loadOpNone &&
+                (g_vkr.legacyPasses ? g_vkr.storeOpNone : g_vkr.apiVersion >= VK_API_VERSION_1_3)) {
+                pa->stencilLoad = VK_ATTACHMENT_LOAD_OP_NONE_EXT;
+                pa->stencilStore = VK_ATTACHMENT_STORE_OP_NONE;
+                d.stencilNone = true;
+            }
         }
         /* STORE_OP_NONE is core in 1.3 only.  Dynamic rendering keeps the
          * version check (a 1.2 device stores, as it always has); a
@@ -1935,10 +1943,12 @@ void rhi_cmd_begin_render_pass(RhiCommandList cl, const RhiRenderPassDesc *pass)
          * a write access in Vulkan's synchronisation) */
         bool depthWrites = false;
         if (depthTex) {
-            depthWrites = d.depth.store != VK_ATTACHMENT_STORE_OP_NONE ||
-                          d.depth.load != VK_ATTACHMENT_LOAD_OP_LOAD ||
-                          (d.hasStencil && (d.depth.stencilStore != VK_ATTACHMENT_STORE_OP_NONE ||
-                                            d.depth.stencilLoad != VK_ATTACHMENT_LOAD_OP_LOAD));
+            depthWrites =
+                d.depth.store != VK_ATTACHMENT_STORE_OP_NONE ||
+                d.depth.load != VK_ATTACHMENT_LOAD_OP_LOAD ||
+                (d.hasStencil && (d.depth.stencilStore != VK_ATTACHMENT_STORE_OP_NONE ||
+                                  (d.depth.stencilLoad != VK_ATTACHMENT_LOAD_OP_LOAD &&
+                                   d.depth.stencilLoad != VK_ATTACHMENT_LOAD_OP_NONE_EXT)));
             /* a readable depth is also read by the fragment shaders */
             const bool rdz = pass->depth.readable;
             vkr_hz_image(&h, c, depthTex, d.depth.layout,

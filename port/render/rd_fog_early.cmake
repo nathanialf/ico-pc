@@ -109,3 +109,4 @@ if(ICO_RUN_TESTS AND TARGET rd_replay_tool)
         endif()
     endforeach()
 endif()
+include(rd_ro_stencil.cmake) # the read-only pass's stencil left untouched

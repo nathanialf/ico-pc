@@ -812,6 +812,7 @@ static void dx_fill_limits(void)
     /* the destination read: ROVs (no interlock or attachment read here) */
     o->rov = dx_rov_supported();
     o->depthSampledReadOnly = false; /* rhi.h: the caller samples a copy */
+    o->loadOpNone = false;           /* rhi.h: not wired */
     o->fragmentInterlock = false;
     /* no vertex stores this release (rhi.h RhiLimits.vertexStores), no
      * compute dispatches (RhiLimits.computeStores) */

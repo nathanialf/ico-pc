@@ -665,6 +665,12 @@ typedef struct RhiDepthAttachment {
      * was "not allowed; use a copy", from the RHI's first headers with no
      * reason given; the backends without the capability keep that rule.) */
     bool readOnlyDepth;
+    /* with readOnlyDepth, where RhiLimits.loadOpNone: the stencil aspect
+     * neither loaded nor stored (Vulkan LOAD_OP_NONE and STORE_OP_NONE: no
+     * access, its contents in memory kept), stencilLoad and stencilStore
+     * ignored.  The stencil is undefined to the pass: no pipeline drawn in
+     * it may test it.  Ignored (the stencil loaded) without loadOpNone */
+    bool stencilUntouched;
     RhiStoreOp store;        /* the depth aspect */
     RhiStoreOp stencilStore; /* the stencil aspect (a format with one); zero stores it */
     /* the depth can be read by the pass's own fragment shaders as an input
@@ -816,6 +822,12 @@ typedef struct RhiLimits {
      * attached to the bound framebuffer is a feedback loop), D3D11 and
      * D3D12 (not wired: they keep the copy) */
     bool depthSampledReadOnly;
+    /* loadOpNone: RhiDepthAttachment.stencilUntouched is honoured (Vulkan
+     * VK_ATTACHMENT_LOAD_OP_NONE: core in 1.4, else VK_KHR or
+     * VK_EXT_load_store_op_none; the QCOM extension has the store op
+     * alone), on a device that also has depthSampledReadOnly.  False on
+     * OpenGL, D3D11 and D3D12 (not wired) */
+    bool loadOpNone;
     /* The destination read (RhiDstRead), each false where the device
      * lacks it:
      *   fragmentInterlock      Vulkan fragmentShaderPixelInterlock

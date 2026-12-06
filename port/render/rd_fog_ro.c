@@ -10,6 +10,7 @@
 #include "rd_mesh.h" /* RdVuPayload: list 5's As ranges */
 #include "rd_replay.h"
 #include "rd_tail_depth.h" /* list 11's read-only pass (form B) */
+#include "rd_ro_stencil.h" /* the read-only pass's stencil left untouched */
 
 static const char *const kWhy[RD_FRO_WHY_COUNT] = {
     [RD_FRO_OK] = "read in place",
@@ -580,9 +581,17 @@ RhiState rd__fog_ro_depth_state(uint32_t did)
                                                           : RHI_STATE_DEPTH_WRITE;
 }
 
+static void roPass(struct Replay *r, uint32_t did, RhiRenderPassDesc *p);
+
 void rd__fog_ro_pass(struct Replay *r, uint32_t did, RhiRenderPassDesc *p)
 {
     rd__tail_depth_ro_pass(r, did, p); /* list 11's read-only pass (rd_tail_depth.c form B) */
+    roPass(r, did, p);
+    rd__ro_stencil_pass(p); /* a read-only pass's stencil left untouched (rd_ro_stencil.c) */
+}
+
+static void roPass(struct Replay *r, uint32_t did, RhiRenderPassDesc *p)
+{
     if (!pending(did) || !p->depth.texture.id) {
         return;
     }
@@ -722,6 +731,7 @@ void rd__fog_ro_line(void)
         why[i] = __atomic_exchange_n(&s_blk.why[i], 0, __ATOMIC_RELAXED);
         kept += i ? why[i] : 0u;
     }
+    rd__ro_stencil_line(); /* the read-only passes' stencil (rd_ro_stencil.c) */
     if (held + here + kept + met == 0) {
         return;
     }
