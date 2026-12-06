@@ -2673,7 +2673,31 @@ triangles a picture (48,000 to 132,000 indices), and three quarters of the lamps
 of stage 40's are clipped or off SCENE before the raster: what they cost is their vertex and
 binning work alone.
 
-VTXGPU_TABLE
+The GPU draws on lavapipe (`--stats`, the phone-matched setting with ICO_VK_FAKE_NO_DST=1,
+ICO_RD_AURA_PASTE=band, ICO_VK_LEGACY_PASSES=1 and `--filter anisotropic`; the native draw on
+after its start-up check):
+
+- lamps 1-1151, list 0's pass: 144 GPU draws, 97,479 indices, 33 pipeline changes between draws:
+  `vu_native_prelit_vs` 43 draws 9,231 indices, `vu_main_vs` 33 draws 26,664 (the record path:
+  the commands the native draw does not take), `vu_native_prelit_marks_vs` 12 draws 3,624,
+  `vu_native_skin_vs` 41 draws 48,177, `vu_native_lit_vs` 4 draws 384, `sprite_world_vs` 10 draws
+  9,396 vertices (the shadow volumes), `blit_vs` 1 draw. List 3's pass: 4 draws, 24 vertices
+  (`sprite_world_vs` 3, `sprite_ui_vs` 1): the composites and the fog, no mesh draw, so its 7.71 ms
+  on the phone is fill and its load and store, and the list 3 repeat rows have nothing to repeat
+  on the lamps frames.
+- boat 42-4436, list 0's pass: 177 GPU draws, 188,892 indices, 40 pipeline changes:
+  `vu_native_prelit_vs` 58 draws 89,541, `vu_native_skin_vs` 58 draws 39,822,
+  `vu_native_prelit_marks_vs` 5 draws 22,215, `vu_main_vs` 3 draws 11,250, `vu_native_lit_vs` 18
+  draws 9,126, `vu_native_lit_marks_vs` 2 draws 1,578, `vu_native_grid_vs` 7 draws 384,
+  `sprite_world_vs` 18 draws 14,952 vertices, `blit_vs` 8 draws. List 3's pass: 24 draws, 1,464
+  indices: `sprite_world_vs` 19 draws 114 vertices, `vu_native_lit_vs` 4 draws 1,344 (its only
+  mesh draws), `sprite_ui_vs` 1.
+
+So list 0's pass binds a pipeline about once every four draws and submits 97,000 (lamps) to
+189,000 (boat) indices; the native draw takes all but 3 to 33 of its mesh draws. Instancing: none
+(one instance a draw). Index reuse: the native draw's shared lists name a strip's vertices once
+(rd_vu_share.h), so its invocations are about the vertices named (the CPU's count above), the
+record path's (`vu_main_vs`) three a triangle.
 
 ### The rows
 
