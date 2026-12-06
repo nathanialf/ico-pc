@@ -212,6 +212,10 @@ def f1(x, sign=False):
     return ("%+.1f" if sign else "%.1f") % x
 
 
+def f3(x):
+    return "-" if x is None else "%.3f" % x
+
+
 def f2(x, sign=False):
     if x is None:
         return "-"
@@ -566,6 +570,50 @@ def kind_name(k):
     return KINDS[k] if 0 <= k < len(KINDS) else "kind %d" % k
 
 
+def cal_of(r):
+    """a CSV row's calibration time, median and quartiles (None where none was timed)"""
+    if num(r.get("cal_n"), 0) <= 0:
+        return None, None, None
+    return num(r.get("cal_ms")), num(r.get("cal_q1_ms")), num(r.get("cal_q3_ms"))
+
+
+def mhz_of(r):
+    v = num(r.get("gpu_mhz"))
+    return v if v is not None and v > 0 else None
+
+
+def calibration_data(f):
+    """the frame's calibration times over its rows and the baseline: the largest and the
+    smallest and their ratio (None where fewer than two were timed)"""
+    b = f["baseline"]
+    pts = [("baseline", b.get("cal"))] + [(e["name"], e.get("cal")) for e in f["rows"]]
+    pts = [(n, v) for n, v in pts if v is not None and v > 0]
+    mhz = [v for v in [b.get("mhz")] + [e.get("mhz") for e in f["rows"]] if v is not None]
+    if len(pts) < 2:
+        return {"n": len(pts), "ratio": None, "mhz": [min(mhz), max(mhz)] if mhz else None}
+    hi = max(pts, key=lambda p: p[1])
+    lo = min(pts, key=lambda p: p[1])
+    return {"n": len(pts), "hi": hi[1], "hi_row": hi[0], "lo": lo[1], "lo_row": lo[0],
+            "ratio": hi[1] / lo[1], "base": b.get("cal"), "base_q1": b.get("cal_q1"),
+            "base_q3": b.get("cal_q3"), "mhz": [min(mhz), max(mhz)] if mhz else None}
+
+
+def calibration_line(f):
+    c = f.get("calibration") or calibration_data(f)
+    clock = ("; GPU clock %.0f-%.0f MHz" % tuple(c["mhz"])) if c.get("mhz") else ""
+    if c["ratio"] is None:
+        return ("calibration: %s%s" % (
+            "timed on one row alone" if c["n"] == 1 else
+            "none timed (a build before the calibration pass, or it was off)", clock))
+    base = ""
+    if c.get("base") is not None:
+        base = ", the baseline %s ms (IQR %s-%s)" % (f3(c["base"]), f3(c["base_q1"]),
+                                                    f3(c["base_q3"]))
+    return ("calibration: largest %s ms (%s), smallest %s ms (%s): ratio %.2f over %d rows "
+            "with the baseline%s%s" % (f3(c["hi"]), c["hi_row"], f3(c["lo"]), c["lo_row"],
+                                       c["ratio"], c["n"], base, clock))
+
+
 def analyse_frame(fr):
     rows = fr["rows"]
     base = next((r for r in rows if r.get("variant") == "baseline"), None)
@@ -581,6 +629,11 @@ def analyse_frame(fr):
     # delta (a stall on the CPU side moves the picture time alone)
     b["gpu"] = num(base.get("gpu_ms")) if base is not None and num(base.get("gpu_n"), 0) > 0 \
         else None
+    # the calibration pass (port/render/rd_gpuclock.h): the same fixed work at the end of every
+    # replay, timed apart; and the GPU's clock where the app could read it (columns a run
+    # before them lacks: None)
+    b["cal"], b["cal_q1"], b["cal_q3"] = cal_of(base) if base is not None else (None,) * 3
+    b["mhz"] = mhz_of(base) if base is not None else None
     out = []
     for r in rows:
         if r is base:
@@ -589,6 +642,8 @@ def analyse_frame(fr):
         e = {"name": name, "value": None, "lo": None, "hi": None, "q1": None, "q3": None,
              "source": None, "flags": [], "verdict": "NOT TIMED", "noise_why": None,
              "gpu_delta": None}
+        e["cal"] = cal_of(r)[0]
+        e["mhz"] = mhz_of(r)
         g = num(r.get("gpu_ms"))
         if b.get("gpu") is not None and g is not None and num(r.get("gpu_n"), 0) > 0:
             e["gpu_delta"] = g - b["gpu"]
@@ -1089,7 +1144,8 @@ def rows_data(run, kind=None, top=None):
             counts[e["verdict"]] = counts.get(e["verdict"], 0) + 1
         if top:
             timed = timed[:top]
-        frames.append(dict(f, rows=timed, untimed=[e["name"] for e in untimed], counts=counts))
+        frames.append(dict(f, rows=timed, untimed=[e["name"] for e in untimed], counts=counts,
+                           calibration=calibration_data(f)))
     return {"label": run.label, "version": run.version(), "frames": frames}
 
 
@@ -1106,14 +1162,16 @@ def render_rows(d):
             f["layout"], f2(b["ms"]), f2(b["spread"]), b["n"], f2(b.get("gpu")),
             ", ".join("%s %d" % kv for kv in sorted(f["counts"].items())) or "no row timed",
             len(f["untimed"])))
-        o.append("%10s %17s %10s %-12s %-16s %s" % ("picture ms", "range", "GPU ms", "verdict",
-                                                    "frames", "row"))
+        o.append(calibration_line(f))
+        o.append("%10s %17s %10s %7s %-12s %-16s %s" % ("picture ms", "range", "GPU ms", "cal ms",
+                                                        "verdict", "frames", "row"))
         for e in f["rows"]:
             rng = "%s..%s" % (f2(e["lo"], True), f2(e["hi"], True)) if e["lo"] is not None \
                 else "-"
-            o.append("%10s %17s %10s %-12s %-16s %s%s" % (
+            o.append("%10s %17s %10s %7s %-12s %-16s %s%s" % (
                 f2(e["value"], True), rng,
                 f2(e["gpu_delta"], True) if e.get("gpu_delta") is not None else "-",
+                f3(e.get("cal")),
                 e["verdict"], e["agree"], e["name"],
                 ((" [" + "+".join(e["flags"]) + "]") if e["flags"] else "")
                 + (" (a refresh apart?)" if e.get("refresh") else "")))

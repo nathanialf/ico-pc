@@ -1338,6 +1338,8 @@ rd_zero_cut_selftest 60.87  # estimate: the local lavapipe run's 67.85 s times t
 rd_zero_kill 1.50  # estimate: measured 0.12 s locally (RelWithDebInfo, standalone), times 10 for the sanitizers
 rd_sheet_price 0.10  # estimate: measured 0.001 s locally (RelWithDebInfo, standalone), times 10 for the sanitizers
 rd_l0_price 0.10  # estimate: measured 0.004 s locally (RelWithDebInfo, standalone), times 10 for the sanitizers
+rd_gpuclock 0.10  # estimate: measured 0.001 s locally (RelWithDebInfo, standalone), times 10 for the sanitizers
+rd_gpuclock_ab 83.31  # estimate: 16.6 s local x 2.1 (the sanitizers, rd_floor_ab's ratio to linux-x64) x 2.39 (GPUCLOCK: two --bench 1 runs of one fixture at 640x480, the baseline alone, with and without the calibration pass, lavapipe, flock-capped)
 rd_sheet_fold 1.40  # estimate: measured 0.14 s locally (RelWithDebInfo, standalone), times 10 for the sanitizers
 rd_sheet_fold_sabotage 1.40  # estimate: measured 0.14 s locally (RelWithDebInfo, standalone), times 10 for the sanitizers
 rd_sheet_fold_draw 0.70  # estimate: measured 0.07 s locally (RelWithDebInfo, standalone), times 10 for the sanitizers

@@ -61,6 +61,8 @@ OLD_HEAD = ("frame,kind,number,variant,knock,removed,passes,draws,triangles,pict
 NEW_HEAD = OLD_HEAD + (",loaded_mb,stored_mb,area_mpx,d_passes,d_draws,d_loaded_mb,d_stored_mb,"
                        "d_area_mpx,pair_ms,pair_q1_ms,pair_q3_ms,pair_n,pair_lo_ms,pair_hi_ms,"
                        "pair_runs,removes,pinned,families,flags")
+# the calibration pass's columns after them (port/platform/bench_plan.c ico_bench_csv_header)
+CAL_HEAD = NEW_HEAD + ",cal_ms,cal_q1_ms,cal_q3_ms,cal_n,gpu_mhz,gpu_busy"
 
 
 def old_row(frame, kind, number, name, passes, pic, q1, q3, n, delta, lo, hi, rounds,
@@ -76,6 +78,13 @@ def new_row(frame, kind, number, name, passes, pic, q1, q3, n, pair, plo, phi, p
                     delta + 0.1, rounds, gpu=gpu) +
             ',1,1,1,0,0,0,0,0,%.3f,%.3f,%.3f,%d,%.3f,%.3f,%d,%d,0,scene,%s' % (
                 pair, plo, phi, pn, plo, phi, 3 if pn else 0, removes, flags))
+
+
+def cal_row(row, cal, mhz=-1):
+    """a new_row with the calibration's columns: cal ms (None: none timed) and the clock"""
+    if cal is None:
+        return row + ",0.000,0.000,0.000,0,%d,-1" % mhz
+    return row + ",%.3f,%.3f,%.3f,12,%d,-1" % (cal, cal - 0.01, cal + 0.01, mhz)
 
 
 def write(path, text):
@@ -757,6 +766,50 @@ def case_rate_thermal(root, d):
     check(code == 1, "rate-compare: a run not found exits 1")
 
 
+def case_calibration(root, d):
+    """rows: the calibration pass's time a row (the cal ms column), and a line a frame with the
+    largest and smallest of its rows and the baseline and their ratio; the GPU clock's range
+    where the app read it; a frame without the columns says none was timed"""
+    rows = [cal_row(new_row(1, 8, 415, "baseline", 20, 71.3, 70.6, 72.1, 200, 0, 0, 0, 0,
+                            gpu=40.7), 1.000, 585),
+            cal_row(new_row(1, 8, 415, "the glow not drawn (priced)", 20, 71.0, 0, 0, 12, -0.3,
+                            -0.6, 0.1, 12, gpu=40.4), 1.500, 427),
+            cal_row(new_row(1, 8, 415, "one extra pass break", 20, 76.8, 0, 0, 12, 5.5, 5.0,
+                            6.0, 12, gpu=46.2), 0.980, 585),
+            cal_row(new_row(1, 8, 415, "row not timed", 20, 0, 0, 0, 0, 0, 0, 0, 0, rounds=0),
+                    None)]
+    s = os.path.join(root, "calib")
+    write(os.path.join(s, "bench-1.csv"), "\n".join([CAL_HEAD] + rows) + "\n")
+    # a second frame from a build before the columns
+    write(os.path.join(s, "bench-2.csv"), "\n".join(
+        [NEW_HEAD, new_row(1, 10, 600, "baseline", 20, 40.0, 39.0, 41.0, 200, 0, 0, 0, 0),
+         new_row(1, 10, 600, "row old", 20, 41.0, 0, 0, 12, 1.0, 0.5, 1.5, 12)]) + "\n")
+    code, js = run(d + ["--json", "rows", "calib"])
+    j = json.loads(js) if code == 0 else {"frames": []}
+    fr = {f["number"]: f for f in j["frames"]}
+    c = fr.get(415, {}).get("calibration", {})
+    check(abs((c.get("ratio") or 0) - 1.5 / 0.98) < 1e-6 and c.get("hi_row") ==
+          "the glow not drawn (priced)" and c.get("lo_row") == "one extra pass break" and
+          c.get("n") == 3 and c.get("mhz") == [427, 585],
+          "rows --json: the calibration's largest, smallest, ratio and clock range: %r" % c)
+    glow = next((e for e in fr.get(415, {}).get("rows", []) if e["name"].startswith("the glow")),
+                {})
+    check(glow.get("cal") == 1.5 and glow.get("mhz") == 427,
+          "rows --json: a row's calibration time and clock: %r" % glow)
+    check(fr.get(600, {}).get("calibration", {}).get("ratio", 0) is None,
+          "rows --json: no calibration in a frame without the columns: %r" % fr.get(600))
+    code, text = run(d + ["rows", "calib"])
+    lines = text.splitlines()
+    head = next((ln for ln in lines if "picture ms" in ln), "")
+    glow_line = next((ln for ln in lines if ln.endswith("the glow not drawn (priced)")), "")
+    check(code == 0 and "cal ms" in head and "1.500" in glow_line.split() and
+          "calibration: largest 1.500 ms (the glow not drawn (priced)), smallest 0.980 ms (one "
+          "extra pass break): ratio 1.53 over 3 rows with the baseline, the baseline 1.000 ms "
+          "(IQR 0.990-1.010); GPU clock 427-585 MHz" in text and
+          "calibration: none timed (a build before the calibration pass, or it was off)" in text,
+          "rows: the cal ms column and the calibration line a frame: %r" % text)
+
+
 def main():
     base = os.path.abspath("phone_report_test.d")
     shutil.rmtree(base, ignore_errors=True)
@@ -995,6 +1048,7 @@ def main():
 
     case_stair(root, d)
     case_gpu_delta(root, d)
+    case_calibration(root, d)
     case_rate(root, d)
     case_scene_rate(root, d)
     case_rate_keep(root, d)

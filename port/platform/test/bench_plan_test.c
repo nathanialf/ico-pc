@@ -274,7 +274,7 @@ static void testResults(void)
     CHECK(strcmp(line, "2,1,1234,\"without the fog\",1,7,14,500,25000,18.000,18.000,18.000,3,"
                        "17.000,17.000,17.000,3,6.000,-2.500,-2.500,-2.500,1,1.000,lamps,1,3,0,1,"
                        "0,1,0.00,0.00,0.000,0.0,0.0,0.00,0.00,0.000,0.000,0.000,0.000,0,0.000,"
-                       "0.000,0,0,0,none,none") == 0,
+                       "0.000,0,0,0,none,none,0.000,0.000,0.000,0,-1,-1") == 0,
           "csv row: %s", line);
     /* the GPU stamps: none timed is not known, not "no" (the head line is
        written after the run) */
@@ -454,13 +454,14 @@ static void testPairs(void)
                        "empty_composites,merged,crack_fills,present_scene,excluded,loaded_mb,"
                        "stored_mb,area_mpx,d_passes,d_draws,d_loaded_mb,d_stored_mb,d_area_mpx,"
                        "pair_ms,pair_q1_ms,pair_q3_ms,pair_n,pair_lo_ms,pair_hi_ms,pair_runs,"
-                       "removes,pinned,families,flags") == 0,
+                       "removes,pinned,families,flags,cal_ms,cal_q1_ms,cal_q3_ms,cal_n,gpu_mhz,"
+                       "gpu_busy") == 0,
           "csv head: the old 30 columns first, the new after: %s", line);
     ico_bench_csv_row(line, sizeof(line), &run, 2, &res[2], &d);
     const char *tail = strstr(line, ",none,0,0,0,0,0,1,");
     CHECK(tail != NULL && strcmp(tail, ",none,0,0,0,0,0,1,66.70,30.00,4.500,1.0,0.0,16.70,0.00,"
                                        "0.000,3.000,3.000,3.000,6,3.000,3.000,2,1,1,shadows,"
-                                       "passes_up+loaded_up+slower") == 0,
+                                       "passes_up+loaded_up+slower,0.000,0.000,0.000,0,-1,-1") == 0,
           "csv row 2: %s", line);
 
     /* a row that replaces draws (the reduction rows): the draws it replaced
@@ -503,6 +504,35 @@ static void testPairs(void)
     CHECK(res[2].flags ==
               (ICO_BENCH_FLAG_PASSES_UP | ICO_BENCH_FLAG_LOAD_UP | ICO_BENCH_FLAG_SLOWER),
           "row 2 unchanged: 0x%x", res[2].flags);
+    /* the calibration pass (port/render/rd_gpuclock.h): row 3's block 9 timed it (1.0, 1.2,
+       1.4 ms) with the clock read (427, 427, 585 MHz) and busy 80 %; block 10 not (a
+       replay without its stamps): the median of the three, the clock's and busy's medians on
+       the line and in the CSV's last columns; row 2 none: no clause, 0 and -1 there */
+    for (int j = 0; j < 3; j++) {
+        run.s[9][j].calValid = 1;
+        run.s[9][j].calMs = 1.0f + 0.2f * (float)j;
+        run.s[9][j].mhz = (int16_t)(j < 2 ? 427 : 585);
+        run.s[9][j].busy = 80;
+        run.s[9][j].busyValid = 1;
+    }
+    ico_bench_results(&run, res, &d);
+    CHECK(res[3].cal.n == 3 && res[3].cal.median > 1.199 && res[3].cal.median < 1.201 &&
+              res[3].mhz == 427.0 && res[3].busy == 80.0 && res[2].cal.n == 0 &&
+              res[2].mhz == -1.0 && res[2].busy == -1.0,
+          "calibration: row 3 n %d median %.3f clock %.0f busy %.0f; row 2 n %d clock %.0f",
+          res[3].cal.n, res[3].cal.median, res[3].mhz, res[3].busy, res[2].cal.n, res[2].mhz);
+    ico_bench_variant_line(line, sizeof(line), &run, 3, &res[3]);
+    CHECK(strstr(line, " | calibration 1.200 ms (1.100-1.300, n 3) | GPU clock 427 MHz | GPU busy "
+                       "80 % | ") != NULL,
+          "row 3's line, the calibration: %s", line);
+    ico_bench_variant_line(line, sizeof(line), &run, 2, &res[2]);
+    CHECK(strstr(line, "calibration") == NULL && strstr(line, "GPU clock") == NULL,
+          "row 2's line, no calibration: %s", line);
+    ico_bench_csv_row(line, sizeof(line), &run, 3, &res[3], &d);
+    const char *calCols = ",1.200,1.100,1.300,3,427,80";
+    CHECK(strlen(line) > strlen(calCols) &&
+              strcmp(line + strlen(line) - strlen(calCols), calCols) == 0,
+          "csv row 3, the calibration's columns last: %s", line);
 }
 
 /* the rows a host chooses (bench_rows.h) */

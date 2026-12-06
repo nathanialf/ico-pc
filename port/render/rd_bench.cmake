@@ -64,6 +64,24 @@ target_sources(ico_render PRIVATE rd_adreno_rows.c)
 # rd_gpuclock.c: the rc bench's calibration pass at every bench replay's walk end and the GPU
 # clock's files (rd_gpuclock.h), called by rd_replay.c, rd_perf.c and rd_bench_run.c
 target_sources(ico_render PRIVATE rd_gpuclock.c)
+# rd_gpuclock_test (CPU): the calibration's stamps' span and what it takes out of the picture's
+# time, the GPU clock files' line (none reads on a host) and the sample that then reads nothing
+add_executable(rd_gpuclock_test test/rd_gpuclock_test.c)
+target_compile_options(rd_gpuclock_test PRIVATE ${ICO_SEMANTIC_OPTIONS} ${ICO_PORT_WARNINGS})
+target_include_directories(rd_gpuclock_test PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}"
+                                               "${CMAKE_SOURCE_DIR}/port/rhi"
+                                               "${CMAKE_SOURCE_DIR}/port/shaders"
+                                               "${CMAKE_SOURCE_DIR}/port/platform")
+target_link_libraries(rd_gpuclock_test PRIVATE ico_render)
+if(NOT WIN32)
+    target_link_libraries(rd_gpuclock_test PRIVATE m)
+endif()
+if(COMMAND ico_copy_sdl3_dll)
+    ico_copy_sdl3_dll(rd_gpuclock_test)
+endif()
+if(ICO_RUN_TESTS)
+    add_test(NAME rd_gpuclock COMMAND rd_gpuclock_test)
+endif()
 # rd_sheet_price.c: the rc bench's price of a fold of stacked additive sheets (rd_sheet_price.h),
 # called by rd_bench.c, rd_replay_vu.c and rd_adreno_rows.c (one test each outside the bench)
 target_sources(ico_render PRIVATE rd_sheet_price.c)
@@ -303,6 +321,24 @@ if(ICO_RUN_TESTS AND TARGET rd_replay_tool)
     set_tests_properties(rd_floor_ab PROPERTIES SKIP_REGULAR_EXPRESSION "SKIP:" TIMEOUT 3600)
     if(_env)
         set_tests_properties(rd_floor_ab PROPERTIES ENVIRONMENT "${_env}")
+    endif()
+endif()
+
+# rd_gpuclock_ab (test/rd_gpuclock_ab.cmake): rd_replay_tool --bench 1 on lavapipe over one
+# fixture at 640x480, the baseline alone, with the calibration pass (ICO_RD_BENCH_CAL=1) and
+# without it (the tool's default): its line, its time in the row line and the CSV, one pass and
+# its draws more, none without it, the picture after the bench the one before it.  No device: SKIP.
+if(ICO_RUN_TESTS AND TARGET rd_replay_tool)
+    file(MAKE_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/gpuclock_ab")
+    add_test(NAME rd_gpuclock_ab
+             COMMAND "${CMAKE_COMMAND}" -DTOOL=$<TARGET_FILE:rd_replay_tool>
+                     -DFIXTURE_TOOL=$<TARGET_FILE:rd_fixture_tool>
+                     "-DFIXTURES=${ICO_FIXTURE_DIR}" "-DFIXTURE_HELPERS=${ICO_FIXTURE_HELPERS}"
+                     -DFIXTURE=fx-shadow-wide "-DOUT=${CMAKE_CURRENT_BINARY_DIR}/gpuclock_ab"
+                     -P "${CMAKE_CURRENT_SOURCE_DIR}/test/rd_gpuclock_ab.cmake")
+    set_tests_properties(rd_gpuclock_ab PROPERTIES SKIP_REGULAR_EXPRESSION "SKIP:" TIMEOUT 600)
+    if(_env)
+        set_tests_properties(rd_gpuclock_ab PROPERTIES ENVIRONMENT "${_env}")
     endif()
 endif()
 
