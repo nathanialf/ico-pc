@@ -873,6 +873,9 @@ bool rd__hold_selftest_due(const RdFrame *f, int keep, bool present)
     }
     s_h.self = SELF_HELD;
     s_h.selfT0 = rd__now_ms();
+    /* the held picture's reads do not end the hand-over: the game thread's
+       next tick waits for the full picture's reads (rd_thread.h) */
+    rd__reads_hold(true);
     return true;
 }
 
@@ -923,6 +926,7 @@ void rd__hold_selftest_mid(void)
 {
     s_selfReadOk = readBoth(0);
     s_h.self = SELF_FULL;
+    rd__reads_hold(false); /* the full picture's reads end the hand-over */
     if (s_between) {
         s_between();
     }

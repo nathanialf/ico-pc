@@ -696,7 +696,7 @@ rd_hash 0.00
 rd_health 0.00
 rd_hold 0.01
 rd_hold_ab 53.51  # estimate: the local lavapipe run's 97.53 s times this table's ratio on rd_reduce_hw_ab (TESTFAST); before: 80.89
-rd_hold_ab_late 31.16  # estimate: the local lavapipe run's 56.79 s times this table's ratio on rd_reduce_hw_ab (TESTFAST, a new shard of rd_hold_ab)
+rd_hold_ab_late 37.18  # estimate: the local lavapipe run's 67.76 s (with the tick arm) times this table's ratio on rd_reduce_hw_ab (TESTFAST, a new shard of rd_hold_ab); before: 31.16
 rd_icon_hold 0.55
 rd_icon_hold_gl 1.25
 rd_icon_pass 0.01

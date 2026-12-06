@@ -689,7 +689,7 @@ rd_hash 0.00
 rd_health 0.00
 rd_hold 0.00  # estimate: 0.0 s local (merge-wt_FIX1-20261117T010612Z.lvp.log) x 1.35
 rd_hold_ab 165.96  # estimate: the local lavapipe run's 97.53 s times this table's ratio on rd_reduce_hw_ab (TESTFAST); before: 250.89
-rd_hold_ab_late 96.64  # estimate: the local lavapipe run's 56.79 s times this table's ratio on rd_reduce_hw_ab (TESTFAST, a new shard of rd_hold_ab)
+rd_hold_ab_late 115.31  # estimate: the local lavapipe run's 67.76 s (with the tick arm) times this table's ratio on rd_reduce_hw_ab (TESTFAST, a new shard of rd_hold_ab); before: 96.64
 rd_icon_hold 0.45
 rd_icon_hold_gl 1.83
 rd_icon_pass 0.01

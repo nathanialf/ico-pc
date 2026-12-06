@@ -173,6 +173,51 @@ foreach(name IN LISTS names)
     endforeach()
   endforeach()
 endforeach()
+# the "tick" arm (with desk): the game thread's next tick between the self-test's two pictures.
+# On a device the game thread goes on recording while paused; the self-test makes its held and
+# its full picture in one job of the render thread, and the full one must be made from the
+# state the game thread posted (rd_thread.h rd__reads_hold), or it draws the next tick's
+# textures, meshes and freed temporaries (the Pixel 4 XL's refusal: 6.9 M of SCENE's 17.5 M
+# bytes apart).  A "held" fixture at desk with --render-thread on (the pictures handed over)
+# and ICO_RD_HOLD_FAKE_TICK=1 (rd_replay_tool: another thread writes every texture lists 0-10
+# read, released between the two pictures): the write must wait for the reads and the
+# self-test be "equal" (without the hold it runs between them and the self-test refuses).
+list(FIND SETTINGS desk deskAt)
+if(NOT deskAt EQUAL -1)
+  set(n 0)
+  foreach(name IN LISTS names)
+    math(EXPR n "${n} + 1")
+    if(NOT "${RDFX_FIELDS_${name}}" STREQUAL "held")
+      continue()
+    endif()
+    rd_fixture_expand(${name} "${OUT}/fixtures" dump)
+    set(dir "${OUT}/${n}-desk-tick")
+    file(REMOVE_RECURSE "${dir}")
+    file(MAKE_DIRECTORY "${dir}")
+    execute_process(COMMAND "${CMAKE_COMMAND}" -E env ICO_RD_VU_PREPASS=0 ICO_RD_CHECKS_ONLY=none
+                            ICO_RD_SCENE_HOLD=paused ICO_RD_HOLD_FAKE_TICK=1 "${TOOL}" "${dump}"
+                            "${dir}/out.png" --render-thread on --repeat 8 ${args_desk}
+                    RESULT_VARIABLE rc OUTPUT_VARIABLE out ERROR_VARIABLE err)
+    if(rc EQUAL 77)
+      message(STATUS "SKIP: no device: ${err}")
+      return()
+    endif()
+    string(REPLACE ";" "," flat "${err}")
+    set(self "")
+    if(flat MATCHES "${selfRe}")
+      set(self "${CMAKE_MATCH_1}")
+    endif()
+    if(NOT rc EQUAL 0 OR NOT flat MATCHES "hold tick: armed: [1-9]" OR
+       NOT flat MATCHES "hold tick: the game thread's write waited for the self-test's reads" OR
+       NOT self STREQUAL "equal")
+      message(SEND_ERROR "${name} desk tick: exit ${rc}, self-test '${self}' ('equal' and the "
+                         "write waiting for the reads expected):\n${err}")
+      math(EXPR failures "${failures} + 1")
+    else()
+      message(STATUS "${name} desk tick: the write waited for the reads, the self-test equal")
+    endif()
+  endforeach()
+endif()
 math(EXPR failures "${failures} + ${RDFX_FAILURES}")
 if(failures GREATER 0)
   message(FATAL_ERROR "rd_hold_ab: ${failures} failures over ${n} fixtures")

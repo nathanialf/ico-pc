@@ -322,6 +322,15 @@ void rd__thread_note_submit(double ms);
 /* The render thread: this job's reads of the renderer's state end (the
  * game thread's calls go on); once a job, later calls do nothing */
 void rd__reads_done(void);
+/* The paused scene's self-test (rd_hold.c) makes two pictures of one frame
+ * in one job, held then in full, and compares them: on, the first one's
+ * rd__reads_done does nothing, so the game thread's next calls (its next
+ * tick: a frame slot reset with its temporaries, meshes and textures
+ * written) wait until the second's reads end, and both pictures are made
+ * from the state the game thread posted; off, the next rd__reads_done ends
+ * them.  The job's end turns it off (on the replaying thread; nothing where
+ * no picture was handed over: the replay tool's own replays) */
+void rd__reads_hold(bool on);
 /* rhi_destroy_texture now, or with a host on the game thread at the render
  * thread's next job */
 void rd__retire_texture(RhiTexture t);
