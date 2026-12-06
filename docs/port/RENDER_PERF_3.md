@@ -2684,3 +2684,182 @@ count on the device: 0.85 keeps 72 % of the texels, 0.75 keeps 56 %. A picture w
 in step with the texels is bound by fill; one that hardly moves is bound elsewhere (vertices,
 passes, the clock). On lavapipe a scale row's first replays after the targets are made again run
 the start-up checks again; they fall in the warm-up on the bench.
+
+## The vertex and binning side of the big passes, priced
+
+**Why.** On the Pixel 4 XL (Adreno 640, a binning tiler: a pass's vertex work runs once to bin
+and again to render) the phone's piece times put list 0's pass at 10.90 ms on the lamps picture,
+7.96 on the boat, 8.01 on the hall and 7.01 in the first room, and SCENE's second pass (list 3's:
+the shadow composites, the fog, lists 4 to 6) at 5.26 to 7.96 ([Where the GPU's time sits by
+pass](#where-the-gpus-time-sits-by-pass)). List 0's whole fragment work is worth about 3 ms
+([List 0's fragment work, priced](#list-0s-fragment-work-priced)) and a one-draw full-size pass
+floors at about 2.1 ms (the reduction 2.06, the present 2.13). What is left of list 0 was the
+question: the vertex shaders, the binning, the draw calls and state, or the pass's clear and store.
+
+### The account (CPU and lavapipe)
+
+Two counts, both on the frames' dumps:
+- `rd_replay_tool --no-device --l0-fill 3042x1440` now prints `l0 geometry:` lines after the
+  account (`tools/rd_replay_l0acct.c`, `rd_zhide.h` `RdZhideGeo`, counted in `rd_zhide_model.c`
+  `zhGeo` on the model's raster of list 0's VU draws on SCENE): by VU program and in all, the
+  draws, the triangles drawn (each a kick, not hidden by its mark) and their indices, the distinct
+  vertices they name, and each triangle by what reaches the raster: a corner without a GS position
+  (the GPU clips it), every corner placed but its box off SCENE, on SCENE but holding no texel
+  centre (zero area or a sliver), and the rest by their winding on SCENE.
+- `rd_replay_tool ... --stats` now prints `vtx price: SCENE pass N of the last replay` lines
+  (`rd_vtx_price.c`, armed by `--stats`): SCENE's first render pass of the replay (list 0's) and
+  its second (list 3's), each with its GPU draws, the indices or vertices submitted and the
+  instances by bound vertex shader (a merged run of the native draw is one GPU draw), and the
+  pipeline changes between its draws.
+
+List 0 on the CPU (`l0 geometry:`, every program; the six frames, phone-matched SCENE 3042x1440):
+
+| frame | draws | triangles | vertices named | a corner clipped | off SCENE | on SCENE, no sample | with samples |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| lamps 1-1151 | 45 | 16,214 | 28,158 | 1,201 | 11,036 | 32 | 3,945 (24 %) |
+| lamps 1-952 | 54 | 17,157 | 29,411 | 1,258 | 6,653 | 120 | 9,126 (53 %) |
+| lamps 1-1196 | 44 | 16,161 | 28,039 | 1,603 | 11,043 | 27 | 3,488 (22 %) |
+| boat 42-4436 | 133 | 44,155 | 103,753 | 337 | 2,236 | 9,895 | 31,687 (72 %) |
+| hall 43-6148 | 366 | 29,136 | 55,288 | 1,459 | 10,089 | 1,299 | 16,289 (56 %) |
+| stage 40 11867 | 94 | 27,063 | 53,315 | 719 | 22,076 | 324 | 3,944 (15 %) |
+
+By program on the lamps frame: prelit 16 draws, 6,741 triangles (1,330 with samples), skin spec 29
+draws, 9,473 (6,836 off SCENE, 2,615 with samples); the boat: prelit 80 draws, 32,237 triangles,
+lit 19 draws 2,594, skin spec 34 draws 9,324 (5,203 of them on SCENE without a sample: small
+far triangles). The windings split about evenly on every frame (lamps 1,950 clockwise, 1,995
+counter-clockwise) because a strip's triangles alternate their order: a back-face test would need
+each strip's parity, which the account does not model. So list 0 submits 16,000 to 44,000
+triangles a picture (48,000 to 132,000 indices), and three quarters of the lamps' and four fifths
+of stage 40's are clipped or off SCENE before the raster: what they cost is their vertex and
+binning work alone.
+
+The GPU draws on lavapipe (`--stats`, the phone-matched setting with ICO_VK_FAKE_NO_DST=1,
+ICO_RD_AURA_PASTE=band, ICO_VK_LEGACY_PASSES=1 and `--filter anisotropic`; the native draw on
+after its start-up check):
+
+- lamps 1-1151, list 0's pass: 144 GPU draws, 97,479 indices, 33 pipeline changes between draws:
+  `vu_native_prelit_vs` 43 draws 9,231 indices, `vu_main_vs` 33 draws 26,664 (the record path:
+  the commands the native draw does not take), `vu_native_prelit_marks_vs` 12 draws 3,624,
+  `vu_native_skin_vs` 41 draws 48,177, `vu_native_lit_vs` 4 draws 384, `sprite_world_vs` 10 draws
+  9,396 vertices (the shadow volumes), `blit_vs` 1 draw. List 3's pass: 4 draws, 24 vertices
+  (`sprite_world_vs` 3, `sprite_ui_vs` 1): the composites and the fog, no mesh draw, so its 7.71 ms
+  on the phone is fill and its load and store, and the list 3 repeat rows have nothing to repeat
+  on the lamps frames.
+- boat 42-4436, list 0's pass: 177 GPU draws, 188,892 indices, 40 pipeline changes:
+  `vu_native_prelit_vs` 58 draws 89,541, `vu_native_skin_vs` 58 draws 39,822,
+  `vu_native_prelit_marks_vs` 5 draws 22,215, `vu_main_vs` 3 draws 11,250, `vu_native_lit_vs` 18
+  draws 9,126, `vu_native_lit_marks_vs` 2 draws 1,578, `vu_native_grid_vs` 7 draws 384,
+  `sprite_world_vs` 18 draws 14,952 vertices, `blit_vs` 8 draws. List 3's pass: 24 draws, 1,464
+  indices: `sprite_world_vs` 19 draws 114 vertices, `vu_native_lit_vs` 4 draws 1,344 (its only
+  mesh draws), `sprite_ui_vs` 1.
+
+So list 0's pass binds a pipeline about once every four draws and submits 97,000 (lamps) to
+189,000 (boat) indices; the native draw takes all but 3 to 33 of its mesh draws. Instancing: none
+(one instance a draw). Index reuse: the native draw's shared lists name a strip's vertices once
+(rd_vu_share.h), so its invocations are about the vertices named (the CPU's count above), the
+record path's (`vu_main_vs`) three a triangle.
+
+### The rows
+
+Nine rows of the scene family (`port/render/rd_vtx_price.c`, `rd_vtx_price.h`; block
+`RD_BENCH_S_VTXP0` .. `RD_BENCH_S_VTXP_LAST` at the end of `rd_bench.h`'s enum), every name ending
+"(vertex price)", so `ROWS=vertex_price` takes them all (`rd_replay_tool`:
+`ICO_RD_BENCH_ROWS=vertex_price` with `--bench 1 --bench-candidates DIR`); a word of a name takes
+fewer (`drawn_twice` the four repeats, `nothing_drawn` the two empty passes). They act at the GPU
+draw itself (`rd_occlusion.c` `rd__replay_draw`, `rd__replay_draw_indexed`), in SCENE's first or
+second render pass of the replay (noted at `rd_pass_area.c` `rd__pass_area_begin`); a mesh draw is
+one whose bound vertex shader (`rd_drawjoin.c` `rd__dj_bound`) draws a VU mesh, grid or skinned
+command. Each adds the GPU draws it changed to `g_rdPerf.rowReplaced`.
+
+| row | what it prices |
+| --- | --- |
+| `list 0's opaque mesh draws drawn twice, the same draw again (vertex price)` (exact) | the marginal vertex, binning, raster and fragment cost of list 0's opaque mesh draws: each draw with blending off, no stencil and no destination read is drawn again at once (under GEQUAL or GREATER the repeat writes what the draw wrote: the bench's picture check holds the bytes) |
+| `list 0's mesh draws drawn twice, the repeat writing nothing (vertex price)` | the same with no colour output: the repeat with colour and depth writes off (its depth test kept): vertex, binning, raster and depth test |
+| `list 0's every other mesh draw left out (vertex price)` | half the draws (and about half the triangles) |
+| `list 0's mesh draws with their first half of triangles alone (vertex price)` | half the triangles at the same draw count: read against the one above, the draws' share against the triangles' |
+| `list 0's mesh draws each split in two, the same triangles in order (vertex price)` (exact) | twice the draw calls at the same work: the cost of a draw call (draws of 6 triangles or more) |
+| `list 0's pass with nothing drawn, its clear and store alone (vertex price)` | the pass's floor on this frame (the shadow volumes in it left out too, so the shadow count reads an empty stencil after it) |
+| `list 3's pass with nothing drawn, its load and store alone (vertex price)` | the same for list 3's pass (its composites, the fog and lists 4-6 not drawn) |
+| `list 3's pass's mesh draws drawn twice, the same draw again, blended too (vertex price)` | every mesh draw of lists 4-6 drawn again at once, blended ones too (no mesh draw of list 3's pass has blending off on the boat, stage 40 or the lamps: a blended repeat adds its colour again, so it is priced, not exact) |
+| `list 3's pass's mesh draws drawn twice, the repeat writing nothing (vertex price)` | the second row's form over lists 4-6's mesh draws |
+
+Each logs once a frame `rd: vtx price: <row>: SCENE's pass P of the replay (the rc bench's row;
+replay R; reported once a frame)`. Rows not built, and why:
+- a pass-through vertex shader with CPU positions (the brief's (a)): the phone has priced the
+  vertex form already. The native draw off (the record path: the vertex pre-pass and `vu_main_vs`
+  three times a triangle, the heaviest vertex form the port has) read on the lamps picture of one
+  release candidate's bench +0.95 ms of GPU (44.28 to 45.23, outside the quartiles) and +0.47 ms
+  of picture on another lamps frame; and the hall's floor rows put lists 0-2's draws under a
+  one-pixel scissor (every vertex, binning and draw kept, no pixel) at 0.93 ms above the same
+  passes with no draws (5.48 against 4.55 ms). A leaner vertex entry can save only part of what
+  the vertex stage costs, so it waits for the repeat rows; a CPU form reusing the culler's
+  positions is not the GPU's bytes (the culler's model rounds its own way: `rd_zhide_model.c`
+  `zhVertex` uses `vu1ref_region_position` and a float divide, where the native draw's position
+  is the vertex shader's), so it would need the native draw's gate, not a byte check;
+- the off-screen and back-facing triangles removed by rebuilt index lists: the GPU clips them
+  before the raster, so what is left is their vertex and binning share, which the repeat rows and
+  the half-triangle row bracket; a culled list would change the shared vertices' lists
+  (`rd_vu_share.h`) and the native draw's marks forms, which no bench row may do lightly;
+- consecutive draws merged: the native draw already merges consecutive draws of one state into
+  one GPU draw through its merge build (`docs/port/NATIVE_DRAW.md`); the split row prices what one
+  more draw call costs instead.
+
+**Lavapipe** (the phone-matched setting above, `--bench 1 --bench-candidates DIR`; times
+meaningless there, counts and bytes only):
+- lamps 1-1151, `ROWS=drawn_twice`: `bench: done; every variant ran: 3 of 3`; `list 0's opaque
+  mesh draws drawn twice, the same draw again` replaced 16 draws (draws +16: only 16 of list 0's
+  133 mesh draws have blending off), pictures compared 4, differing 0; `... the repeat writing
+  nothing` replaced 133 (draws +133); the picture check 7 compared, 0 differing; the picture after
+  the bench the same bytes.
+- lamps 1-1151, `ROWS=left_out,first_half,split_in_two,nothing_drawn` (16 variants, the other
+  rows those words name among them): every variant ran 16 of 16; `list 0's every other mesh draw
+  left out` replaced 66 (draws -66); `... first half of triangles alone` replaced 133 (draws +0);
+  `... each split in two` replaced 114 (draws +114: the mesh draws of 6 triangles or more),
+  pictures compared 4, differing 0; `list 0's pass with nothing drawn` replaced 144 (draws -144:
+  every GPU draw of the pass, the volumes' included); the picture check 31 compared, 0 differing;
+  the picture after the bench the same bytes.
+- boat 42-4436, `ROWS=load_and_store_alone,drawn_twice`: list 0's opaque repeat replaced 71
+  (draws +71), pictures compared 4, differing 0; list 0's repeat writing nothing replaced 151;
+  `list 3's pass with nothing drawn` replaced 60 (draws -60); list 3's repeat writing nothing
+  replaced 39 (its mesh draws: lists 4-6's sheets, every one blended); `list 3's pass's opaque mesh
+  draws drawn twice` in its first, opaque-only form replaced 0 (no mesh draw of the boat's list 3
+  pass has blending off; stage 40 the same), so the row now repeats the blended ones too. The
+  picture check 11 compared, 0 differing; the picture after the bench the same bytes.
+- boat 42-4436, `ROWS=same_draw_again,blended_too`: `list 3's pass's mesh draws drawn twice, the
+  same draw again, blended too` replaced 39 (draws +39); every variant ran 3 of 3; the picture check
+  7 compared, 0 differing; the picture after the bench the same bytes.
+The bench lists its variants up to a cap of 160, and on the lamps frame these rows sat past it
+(`... (past the bench's 160 variants)`), so a run naming them by ROWS was never offered them. Now,
+where the host's ROWS name rows by words alone (no family word), a row they do not name is not
+listed (`rd_bench.c` `put`, through `rd_bench_variants_rows` from `rd_bench_run.c`), so the cap
+counts the named rows; a run without ROWS, or naming a family, lists as before.
+
+### The decision rule
+
+No ms predicted; "clearly" is outside the baseline's quartiles with the same sign every round.
+0. Read the repeat writing nothing first: it doubles every mesh draw (133 on the lamps frame,
+   151 on the boat), where the opaque repeat doubles only the draws with blending off (16 of 133
+   on the lamps frame, 71 of 151 on the boat).
+1. `list 0's pass with nothing drawn` against the baseline gives the pass's floor on the frame
+   (list 0's piece time less the row's saving). If the floor is most of list 0's piece (near the
+   2.1 ms of a one-draw full-size pass or above it), the cost is the pass itself: its clear and its
+   store of colour, depth and stencil (39.42 MB on the lamps frame). List 3 loads all three and the
+   fog reads the depth, so the store cannot go; what can change is the depth format: the pass
+   stores D32F_S8 (4 bytes of depth and 1 of stencil a texel); a D24S8 target would store 3 of
+   depth. Whether a 24-bit depth holds every GS Z these frames draw in the same order is not
+   checked here (it needs the depth's mapping proved for 24 bits), so it is a candidate for its
+   own check, not an exact cut.
+   The same reading for `list 3's pass with nothing drawn`.
+2. If the floor is small and `... the repeat writing nothing` is clearly above the baseline, the
+   vertex, binning and raster side is real: then the split row says whether draw calls carry it
+   (clearly above: fewer draws, longer merged runs) and the half rows whether triangles do (the
+   half-triangle row clearly below and the every-other-draw row no further below: triangles; the
+   other way: draws). A triangle-carried cost with most triangles off SCENE (the account) points
+   at a CPU cull of whole batches off SCENE before the draw; a vertex-carried one at a leaner
+   native entry. A CPU-side transform for drawing would have to give the native draw's bytes (it
+   does not today: the note under the rows), so it is the gate's form, not an exact cut.
+3. If the repeat writing nothing is inside noise and `... the same draw again` is clearly above,
+   the repeat's own cost is its fragments and writes (the fragment price rows' side), not the
+   vertices.
+4. Neither repeat clearly above and the floor small: list 0's time is its raster and depth test of
+   the pixels (the hall's one-pixel scissor already says so there), not its vertices or draws.

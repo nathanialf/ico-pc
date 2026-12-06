@@ -155,11 +155,23 @@ bool rd_zhide_l0(const RdFrame *f, uint32_t w, uint32_t h, const uint8_t *cut, u
  * taken as passing (each Z-writing draw writes its depth at every fragment it rasterises, and
  * an alpha-tested draw may move in the orders): "pass" is then a lower bound, where without it
  * an alpha-tested draw writes no bound and "pass" is an upper bound */
+/* a draw's triangles by what reaches the raster (the account's geo, rd_vtx_price.h's CPU side):
+   its triangles drawn (a kick past the first two of a batch, not hidden by its mark), those with
+   a corner without a GS position (clipped by the GPU), those with every corner's GS position
+   whose box misses SCENE, those on SCENE that hold no sample (zero area or a sliver between
+   texel centres), the rest by their winding on SCENE (clockwise, counter-clockwise, exactly
+   flat), and the distinct vertices the triangles name */
+typedef struct RdZhideGeo {
+    uint32_t tris, clip, off, zero, cw, ccw, flat, vertices;
+} RdZhideGeo;
+
 typedef struct RdZhideL0Opt {
     void *user;
     bool assumePass;
     void (*draw)(void *user, const RdCmd *c, const RdStateBlock *st, uint64_t frags, uint64_t pass);
     uint16_t *frags, *pass;
+    /* where not NULL, told each draw's triangles by what reaches the raster, after draw */
+    void (*geo)(void *user, const RdCmd *c, const RdZhideGeo *g);
 } RdZhideL0Opt;
 
 bool rd_zhide_l0_opt(const RdFrame *f, uint32_t w, uint32_t h, const uint8_t *cut, uint32_t cutN,

@@ -590,6 +590,12 @@ enum {
        alone: run where ROWS names them, ROWS=try) */
     RD_BENCH_S_TR0,
     RD_BENCH_S_TR_LAST = RD_BENCH_S_TR0 + 15,
+    /* VTXPRICE's block: the vertex, binning and draw side of SCENE's two big
+       passes priced (rd_vtx_price.h): row k (RD_VTXP_*) is RD_BENCH_S_VTXP0 +
+       k; each counts the GPU draws it changed (RdPerfRecord rowReplaced);
+       TWICE and SPLIT exact, the others priced (the scene family) */
+    RD_BENCH_S_VTXP0,
+    RD_BENCH_S_VTXP_LAST = RD_BENCH_S_VTXP0 + 8,
     RD_BENCH_S_COUNT
 };
 
@@ -674,6 +680,10 @@ void rd_bench_variant_marks(RdBenchVariant *v);
    command, a list with no action and a switch that cannot change here are
    left out); the count */
 int rd_bench_variants(const RdBenchFrame *b, RdBenchVariant *out, int max);
+/* the host's rows while rd_bench_variants_of lists the variants: named(name) false for a row
+   they do not name, which is then not listed, so the cap counts the named rows; NULL lists every
+   row (rd_bench_run.c sets it around each listing where the rows name words alone) */
+void rd_bench_variants_rows(int (*named)(const char *name));
 /* The candidates this frame can run, the baseline first: the barrier scopes
    wide (where the device runs narrow), AURA_WORK's clear pended at its first
    touch (where the clear skip runs and the frame has the aura), the per-pass

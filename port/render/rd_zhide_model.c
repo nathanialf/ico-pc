@@ -84,6 +84,7 @@ typedef struct ZhL0Acc {
     uint32_t trisMaybe; /* the draw's triangles not proven to write every fragment */
     uint64_t triHidFrags;
     uint16_t *pxFrags, *pxPass; /* the account's per-texel counters (rd_zhide_l0_opt), or NULL */
+    RdZhideGeo geo;             /* the draw's triangles by what reaches the raster */
 } ZhL0Acc;
 
 static bool grow(void **p, uint32_t *cap, uint32_t n, size_t size)
@@ -381,6 +382,41 @@ static void zhVertex(int kind, const float (*mem)[4], const float (*bones)[4], c
             o->gx != INT32_MIN && o->gy != INT32_MAX && o->gy != INT32_MIN;
 }
 
+/* the account's count of one triangle (RdZhideGeo): its corners cs (GS positions where ok),
+   the samples the raster gave it, its kick k (its vertices k - 2 .. k marked in seen) */
+static void zhGeo(const Zm *m, RdZhideGeo *g, const ZhCorner cs[3], bool ok, uint64_t frags,
+                  uint8_t *seen, uint32_t k)
+{
+    g->tris++;
+    for (uint32_t e = 0; seen && e < 3; e++) {
+        g->vertices += !seen[k - 2u + e];
+        seen[k - 2u + e] = 1;
+    }
+    if (!ok) {
+        g->clip++;
+        return;
+    }
+    double x[3], y[3];
+    for (int e = 0; e < 3; e++) {
+        x[e] = (cs[e].x - m->ox) * m->s;
+        y[e] = (cs[e].y - m->oy) * m->s;
+    }
+    const double x0 = fmin(x[0], fmin(x[1], x[2])), x1 = fmax(x[0], fmax(x[1], x[2]));
+    const double y0 = fmin(y[0], fmin(y[1], y[2])), y1 = fmax(y[0], fmax(y[1], y[2]));
+    if (x1 < 0.0 || y1 < 0.0 || x0 > (double)m->w || y0 > (double)m->h) {
+        g->off++;
+        return;
+    }
+    if (frags == 0u) {
+        g->zero++;
+        return;
+    }
+    const double a = (x[1] - x[0]) * (y[2] - y[0]) - (x[2] - x[0]) * (y[1] - y[0]);
+    g->cw += a > 0.0;
+    g->ccw += a < 0.0;
+    g->flat += a == 0.0;
+}
+
 static ZhCorner zhCorner(const ZhVtx *a, bool ok)
 {
     return ok ? (ZhCorner){a->gx / 16.0, a->gy / 16.0, (double)(uint32_t)a->gz, 1.0}
@@ -646,6 +682,8 @@ static void zhVu(Zm *m, int wr, const RdCmd *c, const RdStateBlock *st, RdZhideC
     const bool texA = st->ds.texEnabled && st->ds.tcc == RD_TCC_RGBA;
     const RdTexRec *tex = triProof && texA ? rd__tex_rec(st->tex) : NULL;
     const uint32_t stQw = qpv == RD_VU_QW_PRELIT ? 1u : 2u; /* ST: prelit 1, lit 2 */
+    /* the account's distinct vertices (zhGeo) */
+    uint8_t *seen = m->acc && m->acc->on && wr != 0 ? calloc(nv ? nv : 1, 1) : NULL;
     bool all = true;
     uint64_t frags = 0;
     for (uint32_t i = 0; i < nk; i++) {
@@ -709,6 +747,9 @@ static void zhVu(Zm *m, int wr, const RdCmd *c, const RdStateBlock *st, RdZhideC
                 acc->tPass = false;
             }
             zhDrawTri(m, k2, cs, NULL);
+            if (acc) {
+                zhGeo(m, &acc->geo, cs, ok, acc->tFrags, seen, k);
+            }
             if (acc && (k2 == 3 || k2 == 4)) {
                 acc->trisMaybe++;
             }
@@ -743,6 +784,7 @@ static void zhVu(Zm *m, int wr, const RdCmd *c, const RdStateBlock *st, RdZhideC
             m->out->drawFrags += frags;
         }
     }
+    free(seen);
     free(vx);
     free(kicks);
 }
@@ -1201,6 +1243,7 @@ typedef struct ZhL0Rec {
     uint64_t frags, pass;
     double zmin, zmax;
     int64_t bx0, by0, bx1, by1;
+    RdZhideGeo geo;
 } ZhL0Rec;
 
 typedef struct ZhL0Walk {
@@ -1262,6 +1305,7 @@ static void l0Draw(Zm *m, ZhL0Rec *r)
     a->ztst = !t->zte ? (uint8_t)RD_ZTST_ALWAYS : t->ztst;
     a->dFrags = a->dPass = 0;
     a->trisMaybe = 0;
+    memset(&a->geo, 0, sizeof(a->geo));
     a->zmin = 1e30;
     a->zmax = -1e30;
     a->bx0 = a->by0 = INT64_MAX;
@@ -1275,6 +1319,7 @@ static void l0Draw(Zm *m, ZhL0Rec *r)
     r->frags = a->dFrags;
     r->pass = a->dPass;
     r->maybe = a->trisMaybe;
+    r->geo = a->geo;
     r->zmin = a->zmin;
     r->zmax = a->zmax;
     r->bx0 = a->bx0;
@@ -1444,6 +1489,9 @@ static bool zhL0Run(const RdFrame *f, uint32_t w, uint32_t h, const uint8_t *cut
             }
             if (opt && opt->draw) {
                 opt->draw(opt->user, r->c, &r->st, r->frags, r->pass);
+            }
+            if (opt && opt->geo) {
+                opt->geo(opt->user, r->c, &r->geo);
             }
             out->draws++;
             out->frags += r->frags;
