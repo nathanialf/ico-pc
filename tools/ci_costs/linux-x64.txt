@@ -1340,6 +1340,7 @@ rd_l0_price 0.01  # estimate: measured 0.004 s locally (RelWithDebInfo, standalo
 rd_try_rows 0.01  # estimate: measured 0.001 s locally (RelWithDebInfo, standalone), not CI
 rd_gpuclock 0.01  # estimate: measured 0.001 s locally (RelWithDebInfo, standalone), not CI
 rd_pass_order 0.01  # estimate (TRYPASS): measured 0.004 s locally (RelWithDebInfo, standalone), not CI
+rd_vu_pp_rows 0.13  # estimate (PREPASS): measured 0.12 s locally (RelWithDebInfo, standalone), not CI
 rd_gpuclock_ab 44.32  # estimate: 16.6 s local x 2.67, the growth rd_floor_ab's line uses (GPUCLOCK: two --bench 1 runs of one fixture at 640x480, the baseline alone, with and without the calibration pass, lavapipe, flock-capped)
 rd_sheet_fold 0.14  # estimate: measured 0.14 s locally (RelWithDebInfo, standalone), not CI
 rd_sheet_fold_sabotage 0.14  # estimate: measured 0.14 s locally (RelWithDebInfo, standalone), not CI

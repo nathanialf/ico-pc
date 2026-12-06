@@ -69,6 +69,7 @@
 #include "rd_glow_cleanup.h" /* the glow's clean-up skipped (RD_BENCH_S_GLOW_CLEANUP_*) */
 #include "rd_fold_dead.h"    /* LETTERBOX: list 11's dead last sprites (RD_BENCH_S_FOLD_DEAD_*) */
 #include "rd_glow_rows.h"    /* GLOWROWS: the glow's paste over its rows (RD_BENCH_S_GLOW_ROWS_*) */
+#include "rd_vu_pp_rows.h"   /* PREPASS: the VU pre-pass's rows (RD_BENCH_S_PP0..) */
 #include "rd_ro_stencil.h"   /* PASSBREAK: the read-only pass's stencil (RD_BENCH_S_RO_STENCIL_*) */
 #include "rd_sheet_half.h"   /* lists 4-6's sheets at reduced size (RD_BENCH_S_SHEET_HALF) */
 #include "rd_menu_lean.h"
@@ -779,6 +780,11 @@ static void switchesRestore(void)
             rd__tr_force(-1); /* TRYREV: the experiment row off */
         }
     }
+    for (int sw = RD_BENCH_S_PP0; sw <= RD_BENCH_S_PP_LAST; sw++) {
+        if (s_sw.set[sw]) {
+            (void)rd__ppr_force(-1); /* PREPASS: the run's own pre-pass back */
+        }
+    }
     for (int sw = RD_BENCH_S_RDR0; sw <= RD_BENCH_S_RDR_LAST; sw++) {
         if (s_sw.set[sw]) {
             rd__reduce_rows_force(-1); /* the reduction's draw by today's entry */
@@ -873,6 +879,10 @@ static void switchSetHere(int sw)
     }
     if (sw >= RD_BENCH_S_TR0 && sw <= RD_BENCH_S_TR_LAST) {
         rd__tr_force(sw - RD_BENCH_S_TR0); /* TRYREV: rd_try_rows.h RD_TR_* */
+        return;
+    }
+    if (sw >= RD_BENCH_S_PP0 && sw <= RD_BENCH_S_PP_LAST) {
+        (void)rd__ppr_force(sw - RD_BENCH_S_PP0); /* PREPASS: rd_vu_pp_rows.h RD_PPR_* */
         return;
     }
     if (sw >= RD_BENCH_S_RDR0 && sw <= RD_BENCH_S_RDR_LAST) {
@@ -1974,6 +1984,12 @@ int rd_bench_candidates(const RdBenchFrame *b, RdBenchVariant *out, int max)
     for (int k = 0; rd__tr_first_get() && k < RD_TR_ROWS; k++) {
         if (rd__tr_offer(k, b->listActions)) {
             cand(out, max, &n, rd__tr_name(k), RD_BENCH_S_TR0 + k, 0);
+        }
+    }
+    /* PREPASS's rows first where ROWS names them (rd_vu_pp_rows.h) */
+    for (int k = 0; rd__ppr_first_get() && k < RD_PPR_COUNT; k++) {
+        if (rd__ppr_can(k) && rd__ppr_frame_has(&b->f)) {
+            cand(out, max, &n, rd__ppr_name(k), RD_BENCH_S_PP0 + k, k != RD_PPR_SKIN);
         }
     }
     /* exact: the order and the work change, the picture must not */
@@ -3333,6 +3349,14 @@ int rd_bench_candidates(const RdBenchFrame *b, RdBenchVariant *out, int max)
             cand(out, max, &n, rd__tr_name(k), RD_BENCH_S_TR0 + k, 0);
         }
     }
+    /* PREPASS's block: the VU pre-pass off, on, recorded twice and its
+     * record the other buffered way (rd_vu_pp_rows.h), where the frame has a
+     * VU command and the row can run; exact, each (the picture the same) */
+    for (int k = 0; !rd__ppr_first_get() && k < RD_PPR_COUNT; k++) {
+        if (rd__ppr_can(k) && rd__ppr_frame_has(&b->f)) {
+            cand(out, max, &n, rd__ppr_name(k), RD_BENCH_S_PP0 + k, k != RD_PPR_SKIN);
+        }
+    }
     /* the floor's account of the picture (rd_floor.h): timed, each; the
      * two extra passes exact */
     const int floors = rd__floor_plan(b);
@@ -3944,6 +3968,10 @@ void rd_bench_variant_marks(RdBenchVariant *v)
            (rd_adreno_rows.h) */
         fam |= ICO_BENCH_FAM_ADRENO;
         removes = false;
+    } else if (v->sw >= RD_BENCH_S_PP0 && v->sw <= RD_BENCH_S_PP_LAST) {
+        /* PREPASS: the scene family, no work left out (rd_vu_pp_rows.h) */
+        fam |= ICO_BENCH_FAM_SCENE;
+        removes = false;
     } else if (v->sw >= RD_BENCH_S_TR0 && v->sw <= RD_BENCH_S_TR_LAST) {
         /* TRYREV: the experiment rows, the adreno family alone (rd_try_rows.h) */
         fam |= ICO_BENCH_FAM_ADRENO;
@@ -4020,7 +4048,9 @@ void rd_bench_variant_marks(RdBenchVariant *v)
                    rd__cost_split_row(v->sw - RD_BENCH_S_CS0) &&
                    rd__cost_split_row(v->sw - RD_BENCH_S_CS0)->breakOps) ||
                   (v->sw >= RD_BENCH_S_TR0 && /* TRYREV (rd_try_rows.c) */
-                   v->sw <= RD_BENCH_S_TR_LAST));
+                   v->sw <= RD_BENCH_S_TR_LAST) ||
+                  (v->sw >= RD_BENCH_S_PP0 && /* PREPASS (rd_vu_pp_rows.c) */
+                   v->sw <= RD_BENCH_S_PP_LAST));
     v->pin = (uint8_t)(v->sw != RD_BENCH_S_FAKE && rd_bench_pins(v->classes, v->lists));
     if (v->sw >= RD_BENCH_S_FL0 && v->sw <= RD_BENCH_S_FL_LAST) {
         v->pin = (uint8_t)rd__floor_pinned(v->sw - RD_BENCH_S_FL0);

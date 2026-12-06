@@ -590,6 +590,15 @@ enum {
        alone: run where ROWS names them, ROWS=try) */
     RD_BENCH_S_TR0,
     RD_BENCH_S_TR_LAST = RD_BENCH_S_TR0 + 15,
+    /* PREPASS's block: the VU pre-pass priced (rd_vu_pp_rows.h): row k
+       (RD_PPR_*: off, on, twice, compute, stores, skin) is RD_BENCH_S_PP0 + k;
+       each counts what it turned (RdPerfRecord rowReplaced: the VU commands
+       drawn the old way, the entries recorded, recorded again or recorded
+       the other way, the skinned commands given to the native draw); exact,
+       the picture the same, but the skin row priced (the scene family;
+       ROWS=VU_pre-pass) */
+    RD_BENCH_S_PP0,
+    RD_BENCH_S_PP_LAST = RD_BENCH_S_PP0 + 5,
     RD_BENCH_S_COUNT
 };
 

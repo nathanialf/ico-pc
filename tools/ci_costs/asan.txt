@@ -1340,6 +1340,7 @@ rd_l0_price 0.10  # estimate: measured 0.004 s locally (RelWithDebInfo, standalo
 rd_try_rows 0.10  # estimate: measured 0.001 s locally (RelWithDebInfo, standalone), times 10 for the sanitizers
 rd_gpuclock 0.10  # estimate: measured 0.001 s locally (RelWithDebInfo, standalone), times 10 for the sanitizers
 rd_pass_order 0.10  # estimate (TRYPASS): measured 0.004 s locally (RelWithDebInfo, standalone), times 10 for the sanitizers
+rd_vu_pp_rows 1.20  # estimate (PREPASS): measured 0.12 s locally (RelWithDebInfo, standalone), times 10 for the sanitizers
 rd_gpuclock_ab 83.31  # estimate: 16.6 s local x 2.1 (the sanitizers, rd_floor_ab's ratio to linux-x64) x 2.39 (GPUCLOCK: two --bench 1 runs of one fixture at 640x480, the baseline alone, with and without the calibration pass, lavapipe, flock-capped)
 rd_sheet_fold 1.40  # estimate: measured 0.14 s locally (RelWithDebInfo, standalone), times 10 for the sanitizers
 rd_sheet_fold_sabotage 1.40  # estimate: measured 0.14 s locally (RelWithDebInfo, standalone), times 10 for the sanitizers
