@@ -515,9 +515,48 @@ static void identityAt(float (*m)[4], int at)
     }
 }
 
+/* list 3 as the phone's paused dump has it: the shadow count, a per-frame
+ * temporary target (rd_shadow_count_target, a new id at every tick: its
+ * generation and often its slot), set with SCENE's depth, reset and resolved
+ * into, then read as a texture in list 4 */
+static void shadowCount(uint32_t w, uint32_t h)
+{
+    static const uint8_t c[4] = {40, 40, 40, 0x80};
+    const RdTarget cnt = rd_shadow_count_target(w, h);
+    rd_select_list(3);
+    rd_set_target(cnt, rd_target(RD_TARGET_SCENE), TW, TH, 0);
+    rd_shadow_reset();
+    rd_shadow_resolve();
+    rd_select_list(4);
+    rd_set_target(rd_target(RD_TARGET_SCENE), rd_target(RD_TARGET_SCENE), TW, TH, 0);
+    rd_texture(rd_target_texture(cnt, RD_VIEW_RGBA), RD_TEXFN_MODULATE, RD_TCC_RGBA);
+    sprite(0, 0, 16, 16, c);
+    rd_texture_off();
+}
+
+/* the room's camera, the same at every tick: the paused Pixel 4 XL's
+ * recorded camera word for word (its paused first room's dump: the view,
+ * the projection, zoom, aspect, near, far and the flag bytes); the
+ * interpolation blends it at every picture */
+static void stillCamera(void)
+{
+    static const uint32_t w[37] = {
+        0xbf77ba39u, 0x3d95d8b2u, 0xbe76ff65u, 0x00000000u, 0x00000000u, 0x3f74f88fu, 0x3e949defu,
+        0x00000000u, 0x3e810f19u, 0x3e8fd07du, 0xbf6d0e05u, 0x00000000u, 0xc43d5021u, 0x43f097c3u,
+        0x425e7ca8u, 0x3f800000u, 0x43ec8360u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u,
+        0x4409f74cu, 0x00000000u, 0x00000000u, 0x45000000u, 0x45000000u, 0xc57ff07eu, 0x3f800000u,
+        0x00000000u, 0x00000000u, 0x4e80003fu, 0x00000000u, 0x43ec8360u, 0x40071c71u, 0x40000000u,
+        0x48800000u, 0x00000000u};
+    RdCamera cam;
+    memset(&cam, 0, sizeof(cam));
+    memcpy(&cam, w, sizeof(w) < sizeof(cam) ? sizeof(w) : sizeof(cam));
+    rd_set_camera(&cam);
+}
+
 static const RdFrame *pausedTick(RdMesh part)
 {
     rd_begin_frame();
+    stillCamera();
     scene(90, F_AURA);
     rd_select_list(0);
     RdVuDraw d;
@@ -531,6 +570,7 @@ static const RdFrame *pausedTick(RdMesh part)
     d.vu.mem[19][0] = 2048.0f;
     d.vu.mem[19][1] = 2048.0f;
     rd_draw_vu_mesh(part, &d, RD_KEY(&kPart, 0, 32));
+    shadowCount(TW, TH);
     menu(200, 0);
     rd_end_frame(0);
     return rd__last_frame();
@@ -588,13 +628,21 @@ static void testPhoneSequence(void)
     memset(&ch, 0, sizeof(ch));
     int pictures = 0, keyed = 0, sameAsBefore = 0;
     uint64_t before = 0;
+    RdHoldKeyParts prevParts;
+    memset(&prevParts, 0, sizeof(prevParts));
+    bool said = false;
     (void)pausedTick(pb); /* the tick before the first */
     for (int t = 0; t < 12; t++) {
         (void)pausedTick((t & 1) ? pb : pa);
         for (int k = 0; k < 2; k++) {
-            /* the tick picture, then the in-between one */
-            const RdFrame *f =
-                rd__interp_frame(rd__prev_frame(), rd__last_frame(), k ? 0.9f : 0.4f, k == 0, NULL);
+            /* the tick picture, then the in-between one; at 0.43 the room's
+               still camera blended through rd__blend_affine came out with
+               view[4] (0 recorded) -1.4e-17 and at 0.92 -4.2e-17 on the
+               host before the still camera was kept to its bits: a key
+               apart between a tick's two pictures, the phone's "the
+               camera" moves */
+            const RdFrame *f = rd__interp_frame(rd__prev_frame(), rd__last_frame(),
+                                                k ? 0.92f : 0.43f, k == 0, NULL);
             CHECK(f != NULL, "tick %d picture %d: a frame", t, k);
             if (!f) {
                 continue;
@@ -605,11 +653,29 @@ static void testPhoneSequence(void)
                 CHECK(f->lists[0].count && c0->type == RDC_COPY &&
                           c0->u[0] == rd_target(k ? RD_TARGET_FEED_HELD : RD_TARGET_FEED128).id,
                       "picture %d: the interpolation's head copy (%u)", k, c0->type);
+                CHECK(f->hasCamera && memcmp(f->camera.view, rd__last_frame()->camera.view,
+                                             sizeof(f->camera.view)) == 0,
+                      "picture %d: the room's camera, blended to its own bits", k);
                 RdHoldScan s;
                 CHECK(rd__hold_scan(f, &s) == RD_HOLD_RULE_OK && s.feedPair,
                       "picture %d: qualifies, the feedback pair copied", k);
             }
-            const uint64_t key = rd__hold_lists_key(f);
+            static uint64_t kp[2][4096];
+            RdHoldKeyParts parts = {.cmd = kp[pictures & 1], .cap = 4096};
+            const uint64_t key = rd__hold_lists_key_parts(f, &parts);
+            if (keyed && key != before && !said) {
+                int list = -1;
+                uint32_t index = 0;
+                const int why = rd__hold_moved_where(&prevParts, &parts, &list, &index);
+                printf("rd_hold_test: phone sequence: the first move at tick %d picture %d: %s at "
+                       "list %d command %u (type %u)\n",
+                       t, k, rd__hold_moved_text_of(why), list, index,
+                       list >= 0 && index < f->lists[list].count
+                           ? (unsigned)f->lists[list].cmds[index].type
+                           : 0u);
+                said = true;
+            }
+            prevParts = parts;
             sameAsBefore += keyed && key == before;
             keyed++;
             before = key;
