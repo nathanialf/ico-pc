@@ -1901,13 +1901,13 @@ the device's filter setting generates, read trilinear or anisotropic); drawn lay
 folded, and layer by layer again; passed where the two unfolded draws agree byte for byte, the
 fold was drawn, and every colour byte lies within 2 levels; otherwise the unit stays off for the
 run with the reason in its line. The passed line names the form it ran in: `on (self-test passed:
-10 sheets folded into one draw of the lean form in the fog's read-only depth pass, the run's
-texture of 4 levels through the anisotropic sampler, D of T colour bytes differ by up to W levels
-(the bound 2), in X ms)`. `rd_sheet_fold_phone` (`port/render/test/rd_sheet_fold_phone.cmake`) runs it at the
+10 sheets folded in N draws of the split form (loop-free, a draw a region) in the fog's read-only
+depth pass, the run's texture of 4 levels through the anisotropic sampler, D of T colour bytes
+differ by up to W levels (the bound 2), in X ms)` (the form's words from `rd__sfd_last_form`). `rd_sheet_fold_phone` (`port/render/test/rd_sheet_fold_phone.cmake`) runs it at the
 Pixel's form on lavapipe (VkRenderPass objects, the Adreno fakes, the anisotropic filter, the
 read-only pass's stencil by the device's form and by the Vulkan 1.1 layout form) and fails unless
-it passes in that form: 6,721 of 2,332,800 bytes differ there, by up to 1 level, the lean form as
-the earlier one, in 8.8 s.
+it passes in that form: 6,721 of 2,332,800 bytes differ there, by up to 1 level, the split form as
+the lean and the earlier one (2 draws), in 11.4 s.
 
 **Switches.** A reversible item, off by default in a release candidate and in a release
 (`RD_SHEET_FOLD_DEFAULT`): on the Pixel 4 XL, with its self-test passed, the fold took the boat's
@@ -1919,13 +1919,16 @@ its start-up self-test; a form's word, `loop`, `split`, `split8`, `split32`, `s1
 `sheet fold: the run of stacked sheets as one draw: on` and `...: off (drawn)` (ROWS
 `as_one_draw`), forces it either way and counts the run's members folded or drawn in
 `rowReplaced`; the variant rows are under "The loop-free forms" below. Lines: `rd: sheet fold: the run
-5:212..432 (21 sheets, 19 folded, 0 left as today for the lean form) drawn as one draw through
-sheet_fold_ps (form 1) in the fog's read-only depth pass: boxes 2960715 GS px^2, union 365568
+5:212..432 (21 sheets, 19 folded, 0 left as today for the form) drawn through sheet_fold_ps (form
+2: the split form (loop-free, a draw a region)) in the fog's read-only depth pass: boxes 2960715 GS px^2, union 365568
 (8.10 x), mask 51x28 tiles of 16 GS px naming 8.37 layers a pixel; one UV map a layer, its largest
 miss 0.0068 texels; texel reads a fragment: the lean form's 9.11 (largest 15: the depth and a tap
 a layer whose box holds it), with taps behind the tests at most 7.20 (largest 14), the earlier
 form's 278.20 (largest 464: the depth, the mask, 8.37 taps and the table); outline against the
-triangles: 0 of 740773 samples differ (reported once a run)` (or "in a read-only depth pass begun
+triangles: 0 of 740773 samples differ; 13 draws; the split: 8 regions naming 10.00 layers a region
+(largest 15), taps a fragment 10.40 (largest 15; at 16 rectangles 9.45, largest 14, 27 draws; at 32
+8.85, largest 14, 51 draws); outlines: 0 boxes, 0 turned rectangles, 19 others (152 edges)
+(reported once a run)` (or "in a read-only depth pass begun
 for it"); `rd: fog in place: the read-only pass begun again after
 the fog's own read of the depth for its probe or edge check (command 1532; reported once)`;
 a refusal once a run by reason (`rd: sheet fold: a run drawn as today: <reason> (...)`); the
@@ -2064,7 +2067,64 @@ Z scale and the layer's Z inside `gs_depth`, the layer's DECAL bit in its term).
   sampler: the implicit tap against the explicit one.
 - LOOP: the lean form, unchanged.
 
-FOLDSTATIC_NUMBERS
+**Counts on the boat** (the run's line, the CPU's: worst-42-4436 / at-42-4443). The split at 8
+rectangles: 13 draws (5 of the 8 regions name more than 8 layers and are drawn twice), 10.00 /
+10.25 layers a region (largest 15), taps a fragment 10.40 / 10.66 (area-weighted mean; largest
+15). At 16 rectangles 9.45 / 9.66 (27 draws), at 32 (SPLIT32) 8.85 / 8.91 (largest 14, 51 draws).
+The per-pixel floor, a tap for each layer whose box holds the pixel, is the lean form's 8.11 /
+8.33 (its 9.11 / 9.33 reads less the depth). So by the stand-in's measure (12 fixed taps inside
+noise) the split sits below break-even on taps alone; what its per-layer ALU (the 8-edge outline,
+the depth and box weights, the term) costs on the Adreno only its row says. SPLIT8 takes 8 taps a
+draw (16 at a pixel of a region drawn twice). The straight 19-layer forms take 19 taps a fragment,
+near the stand-in's 21-tap loss: their rows isolate constructs, they are not candidates.
+
+Outlines: of the boat's 19 folded layers none is its box and none a turned rectangle
+(`rd_sfd_outline_kind`): every one is the turned square of 8 edges with 2 reflex corners (152 edges
+in all), its side's middle corner snapped off the line by up to 1/32 GS pixel. A turned-rectangle
+test (two edge pairs, 4 dot products) would be exact everywhere but in those slivers; the box
+test (S19_BOX) is wrong over a large area (below).
+
+**Pictures** (lavapipe in the Pixel's form, against the run drawn as today):
+
+| form | worst-42-4436 | at-42-4443 | draws (234 / 235 off) |
+|---|---|---|---|
+| SPLIT (on) | 5638 pixels differ, largest 2 | 8178, largest 2 | 229 / 229 |
+| SPLIT32 | 5638, 2 | 8178, 2 | 267 / 267 |
+| SPLIT8 | 5638, 2 | 8178, 2 | 229 / 229 |
+| S19, S19_BRANCH, LOOP | 5638, 2 | 8178, 2 | 217 / 217 |
+| S19_BOX, S19_BOX_TILE | 1051284, largest 12 (457228 over 2) | 1238407, largest 13 (403038 over 2) | 217 |
+| S19_BOX_LEVEL | 1208309, 12 (460888 over 2) | 1383695, 13 (409267 over 2) | 217 |
+
+Every exact form gives the lean form's bytes (the same weights, the same taps). at-42-4534,
+worst-41-3023 and worst-40-11867 are the same bytes with the split form on (no run, or the run
+refused: boxes under 4 x union, under 8 layers). The self-test in the split form: `10 sheets folded
+in 2 draws of the split form (loop-free, a draw a region) in the fog's read-only depth pass, the
+run's texture of 4 levels through the anisotropic sampler, 6721 of 2332800 colour bytes differ by
+up to 1 levels (the bound 2)`, the lean form's count; `rd_sheet_fold_phone` passes in 11.4 s.
+
+**Rows** (scene family, ROWS `as_one_draw` selects the ten; on lavapipe `bench: done; every
+variant ran: 11 of 11` on both boat frames, every fold row `replaced 19 draws by its own body in 1
+of 1 timed replays`; lavapipe times are not quoted):
+- `sheet fold: the run of stacked sheets as one draw: on`: SPLIT;
+- `sheet fold: the run of stacked sheets as one draw: off (drawn)`;
+- `..., the lean form's loop over the layers (priced)`: LOOP;
+- `..., by region with every slot evaluated (priced)`: SPLIT8 (against on: the uniform branch);
+- `..., by 32 regions (priced)`: SPLIT32 (against on: fewer taps for more draws);
+- `..., 19 layers straight, every test a weight (priced)`: S19 (against LOOP: the loop, the
+  indexing and the branches together);
+- `..., 19 layers unrolled with the loop's branches (priced)`: S19_BRANCH (against LOOP: the
+  indexing; against S19: the branches);
+- `..., 19 layers straight, each outline its box (priced, wrong where a sheet is not its box)`:
+  S19_BOX (against S19: the outline);
+- `..., 19 layers straight, each outline its box, the tile mask a weight (priced)`: S19_BOX_TILE
+  (against S19_BOX: one table read a fragment, its weight a multiply);
+- `..., 19 layers straight, each outline its box, the taps at their level (priced)`:
+  S19_BOX_LEVEL (against S19_BOX: the implicit tap against `SampleLevel`).
+All forms are one module, so every row pays the register footprint of the module's largest path
+(the SPIR-V is 765 KB: 19 written-out layers in five forms); the slot count is unchanged (224 of
+224). D3D11, GL and Metal not run. The run's line adds `D draws; the split: R regions naming L
+layers a region (largest M), taps a fragment T (largest M; at 16 rectangles ..., at 32 ...);
+outlines: B boxes, Q turned rectangles, O others (E edges)`.
 ## The shadow break's stencil
 
 **Why SCENE's pass breaks for the shadows.** In every profile the shadow chain ends SCENE's pass
