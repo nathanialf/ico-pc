@@ -2744,7 +2744,19 @@ replay R; reported once a frame)`. Rows not built, and why:
   one GPU draw through its merge build (`docs/port/NATIVE_DRAW.md`); the split row prices what one
   more draw call costs instead.
 
-VTXLAVA
+**Lavapipe** (the phone-matched setting above, `--bench 1 --bench-candidates DIR`; times
+meaningless there, counts and bytes only):
+- lamps 1-1151, `ROWS=drawn_twice`: `bench: done; every variant ran: 3 of 3`; `list 0's opaque
+  mesh draws drawn twice, the same draw again` replaced 16 draws (draws +16: only 16 of list 0's
+  133 mesh draws have blending off), pictures compared 4, differing 0; `... the repeat writing
+  nothing` replaced 133 (draws +133); the picture check 7 compared, 0 differing; the picture after
+  the bench the same bytes.
+VTXLAVA_MORE
+The bench lists its variants up to a cap of 160, and on the lamps frame these rows sat past it
+(`... (past the bench's 160 variants)`), so a run naming them by ROWS was never offered them. Now,
+where the host's ROWS name rows by words alone (no family word), a row they do not name is not
+listed (`rd_bench.c` `put`, through `rd_bench_variants_rows` from `rd_bench_run.c`), so the cap
+counts the named rows; a run without ROWS, or naming a family, lists as before.
 
 ### The decision rule
 
