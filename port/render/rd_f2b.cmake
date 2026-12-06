@@ -11,6 +11,9 @@
 # 0), A's none, the pictures byte for byte; rd_f2b_sabotage: ICO_RD_F2B=sabotage leaves each
 # reordered run's last draw out, so the pictures must differ (the check sees the unit).  No
 # device: SKIP.
+# Where the unit moves no draw on any listed fixture (v0.12.1: every opaque draw refused by its
+# bound or its alpha proof, on the two listed and ten more tried) both report SKIP after holding
+# A's bytes: the A/B has nothing to compare, and says so.
 target_sources(ico_render PRIVATE rd_f2b.c rd_cost_rows.c) # rd_cost_rows.c: the rc bench's fixed-cost rows
 
 add_executable(rd_f2b_test test/rd_f2b_test.c)

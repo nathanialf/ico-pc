@@ -5,7 +5,8 @@
 # the word phone after a name marks a PowerVR phone's frame; a listed fixture
 # that is absent or does not expand to its pinned SHA-256 FAILS), expanded
 # into OUT, rd_replay_tool's --pass-dump with
-# --stats under ICO_RD_BLEND=fixed, the store plan (ICO_RD_STORE_PLAN=1) and
+# --stats under ICO_RD_BLEND=fixed, the reduction in DISPLAY's own pass
+# (ICO_RD_REDUCE_WINDOW=0, below), the store plan (ICO_RD_STORE_PLAN=1) and
 # its poison (ICO_RD_STORE_POISON=1: a depth or stencil load the plan leaves
 # undefined clears to garbage, lavapipe itself keeps an attachment's contents
 # whatever its store op says, so a store dropped that a later pass reads
@@ -70,7 +71,15 @@ set(env_enh2x "")
 # reduction's DISPLAY clear is then taken by the reduction's own pass with no barrier in between:
 # nothing is left for the carry to cut on the phone's frames (rc3's v15677 at the phone's setting:
 # 39 passes and 1 clear carried with the sprites drawn, 38 and 0 with the fold)
-set(common ICO_RD_BLEND=fixed ICO_RD_STORE_PLAN=1 ICO_RD_STORE_POISON=1 ICO_RD_FADES_FOLD=0)
+# ICO_RD_REDUCE_WINDOW=0: the reduction drawn into DISPLAY in a pass of its own, as the carry's
+# subject needs.  With the reduce window (on by default since v0.12.1, rd_reduce_window.c) the
+# phone's frames at the phone's setting begin no reduction pass on DISPLAY, so the reduction's
+# DISPLAY clear, the one clear the carry cuts there, is never drawn (2026-12-06, fx-phone-4657
+# all on: 46 passes and 0 clears carried with it, 47 and 1 without it, "DISPLAY's clear drawn as
+# the load of its next pass").  The carry still runs in play wherever the reduce window refuses
+# (another reader of DISPLAY, the CRT filter, Downsampling, a keep frame: rd_reduce_window.h).
+set(common ICO_RD_BLEND=fixed ICO_RD_STORE_PLAN=1 ICO_RD_STORE_POISON=1 ICO_RD_FADES_FOLD=0
+           ICO_RD_REDUCE_WINDOW=0)
 # the runs: name and the three switches (carry, skip, last)
 set(runs off carry skip last all)
 set(runsNoFill offnf lastnf)

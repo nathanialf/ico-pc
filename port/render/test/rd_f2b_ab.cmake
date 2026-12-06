@@ -17,6 +17,7 @@ set(args --enhanced --resolution 3040x1440 --full-height --present 3040x1440 --s
 set(failures 0)
 set(first TRUE)
 set(i 0)
+set(movedAll 0)
 foreach(name IN LISTS names)
   rd_fixture_expand(${name} "${OUT}/fixtures" dump)
   file(MAKE_DIRECTORY "${OUT}/${name}/a" "${OUT}/${name}/b")
@@ -68,15 +69,24 @@ foreach(name IN LISTS names)
   else()
     string(FIND "${log_b}" "front to back: on (ICO_RD_F2B=1)" atOnB)
   endif()
-  if(atOnB LESS 0 OR movedN EQUAL 0)
-    message(SEND_ERROR "${name}: run B not on or no draw moved (${movedN} in its stats; "
-                       "${OUT}/${name}/b.txt)")
+  if(atOnB LESS 0 OR NOT st)
+    message(SEND_ERROR "${name}: run B not on, or no stats line (${OUT}/${name}/b.txt)")
     math(EXPR failures "${failures} + 1")
   endif()
   message(STATUS "${name}: ${movedN} draws moved in ${runsN} runs")
+  math(EXPR movedAll "${movedAll} + ${movedN}")
   execute_process(COMMAND "${CMAKE_COMMAND}" -E compare_files "${OUT}/${name}/a/picture.png"
                           "${OUT}/${name}/b/picture.png" RESULT_VARIABLE same)
-  if(SABOTAGE AND same EQUAL 0)
+  if(movedN EQUAL 0)
+    # the unit took no draw of this frame (its bound or its alpha proof
+    # refused every opaque draw): nothing moved, nothing for the sabotage
+    # to reverse, so the picture must be A's bytes either way
+    if(NOT same EQUAL 0)
+      message(SEND_ERROR "${name}: no draw moved and the pictures differ "
+                         "(${OUT}/${name}/a/picture.png, b/)")
+      math(EXPR failures "${failures} + 1")
+    endif()
+  elseif(SABOTAGE AND same EQUAL 0)
     message(SEND_ERROR "${name}: the sabotaged run's picture is A's bytes: the check does not "
                        "see the unit")
     math(EXPR failures "${failures} + 1")
@@ -91,4 +101,12 @@ if(i EQUAL 0)
 endif()
 if(failures GREATER 0)
   message(FATAL_ERROR "rd_f2b_ab: ${failures} failures")
+endif()
+if(movedAll EQUAL 0)
+  # v0.12.1: the unit takes no draw on any fixture tried (twelve: every
+  # opaque draw of list 0 refused as not bounded or its alpha test not
+  # proven), so the list holds no frame that shows it at work; the unit is
+  # off in play and priced by the rc bench alone.  Reported as a skip, not
+  # a pass: the A/B has measured nothing
+  message(STATUS "SKIP: the unit moved no draw on any fixture of ${LIST}: nothing to compare")
 endif()

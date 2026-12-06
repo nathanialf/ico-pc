@@ -574,13 +574,22 @@ bool rd__fog_ro_here(const RdTargetRec *tz, const RdTargetRec *tc, uint32_t zid)
     return true;
 }
 
+void rd__fog_ro_walk_end(const struct Replay *r)
+{
+    if (s_ro.r == r) {
+        s_ro.r = NULL; /* the record leaves replayFrame's stack with the walk */
+        s_ro.openReplay = 0;
+    }
+}
+
 void rd__fog_ro_resume(uint32_t zid)
 {
     const struct Replay *r = s_ro.r;
-    /* the replay's counter first: s_ro.r is a replay's own record, on that
-     * replay's stack, and outlives it here (read after its replay it is
-     * another call's memory: the sanitizer's stack-use-after-return in
-     * rd_vu_pm_sabotage); it is this replay's only while openReplay is */
+    /* s_ro.r is a walk's own record, on replayFrame's stack: dropped at the
+     * walk's end (rd__fog_ro_walk_end; read after it, it is another call's
+     * memory: the sanitizer's stack-use-after-return in rd_vu_pm_sabotage
+     * and rd_depth_alone_ab, where the counter alone did not tell, a walk
+     * made twice under one counter), and the counter compared first */
     if (!r || zid == 0 || s_ro.openReplay != g_rd.replayCounter || r->passOpen ||
         r->passSerial != s_ro.serial) {
         return; /* the read-only pass still open, ended by a write, or another pass since */

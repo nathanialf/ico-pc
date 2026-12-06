@@ -137,6 +137,14 @@ foreach(name IN LISTS names)
       endif()
     endforeach()
   else()
+    # a device whose filter is past the unit's bound (the arm64 runner's
+    # lavapipe: one texel 187 for 190, bound 2): the unit's own verdict, the
+    # unit off for the run, so there is no B to measure here
+    string(FIND "${log_b}" "sheet half: off for the run (self-test failed at texel" atRefB)
+    if(atRefB GREATER_EQUAL 0)
+      message(STATUS "SKIP: this device's self-test refuses the unit (${OUT}/${name}/b.txt)")
+      return()
+    endif()
     string(FIND "${log_b}" "sheet half: on (self-test passed" atOnB)
     if(atOnB LESS 0)
       message(SEND_ERROR "${name}: run B's self-test did not pass (${OUT}/${name}/b.txt)")

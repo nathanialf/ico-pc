@@ -570,13 +570,14 @@ tests, from `rd_store_plan_test.c` to `rd_glow_light_ab.cmake`. The entries read
   on another depth) after which nothing counts, the stencil's writes before the fog against the
   pass's begin, no fog and no plan; the 10 s line's text; the reasons' words.
 - `rd_fog_ro_ab.cmake` (`rd_fog_ro_ab`, `rd_fog_ro_sabotage`; `rd_fog_early.cmake`): the fixtures
-  of `test/fixtures/lists/fog_early.txt`, fog early on in both arms, `ICO_RD_FOG_RO=0` against
-  `=1`, at the Pixel 4 XL's Enhanced window under the tile fakes without the local read, the same
-  on the VkRenderPass path (`ICO_VK_LEGACY_PASSES=1`) and without dual-source blending, `--repeat
-  2`: every PNG the same bytes, the same draws, no more passes, arm 1 on with its self-test passed,
-  at least one fog read in place over the list at each setting; `_sabotage` at the first two
-  settings: the self-test refuses (`failed at texel`), no fog read in place, the same bytes and
-  passes.
+  of `test/fixtures/lists/fog_early.txt`, fog early on in both arms, `ICO_RD_FOG_RO=sabotage`
+  (refused by its self-test, whose replay both arms then run) against `=1`, at the Pixel 4 XL's
+  Enhanced window under the tile fakes without the local read, the same on the VkRenderPass path
+  (`ICO_VK_LEGACY_PASSES=1`) and without dual-source blending, `--repeat 2`: every PNG the same
+  bytes, the same draws, no more passes, arm 1's self-test passed, a fog read in place over the
+  list at each setting; `_sabotage` at the first two, `=0` against `=sabotage`: refused (`failed
+  at texel`), no fog read in place, the same bytes, draws and passes equal or both one apart
+  (`--stats`' crack fill count, drawn every other replay, falls in one arm's record).
 - `rd_turn_all_test.c` (`rd_turn_all`; `rd_turn_all.cmake`): the present turned in one pass's
   pure parts: the reasons in their order (the scaled blit and the overlay none of them), a 12.4
   point turned for each quarter turn against the turn pass's pixel table, its range, the gate's
