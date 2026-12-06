@@ -17,6 +17,7 @@
 #include <string.h>
 
 #include "rd_vu_lean.h"
+#include "rd_l0_price.h"    /* the rc bench's list 0 price rows */
 #include "rd_bench_pipes.h" /* RD_BENCH_PIPES_FRESH, _CACHED: the diagnosis's */
 #include "rd_check_diag.h"  /* a failed check's passes and pipelines made again */
 #include "rd_internal.h"
@@ -462,8 +463,7 @@ static bool entryUsable(int e, bool nodual)
     return s_vl.forced || s_vl.testing || s_vl.entryOk[e];
 }
 
-void rd__vl_pass(RdPipeKeyInt *key, RhiPipeline *pipe, const IcoDrawCB *cb, bool exact,
-                 uint32_t tris)
+void rd__vl_pass(RdPipeKeyInt *key, RhiPipeline *pipe, IcoDrawCB *cb, bool exact, uint32_t tris)
 {
     (void)tris;
     /* a failed check's diagnosis (rd_check_diag.h): every VU pass of a
@@ -563,6 +563,11 @@ void rd__vl_pass(RdPipeKeyInt *key, RhiPipeline *pipe, const IcoDrawCB *cb, bool
     /* the s, a and b forms with no depth or stencil written: their early
        twins (rd_vu_early.h) */
     rd__vez_pass_lean(key, pipe, e, s_vl.holding);
+    /* the rc bench's list 0 price rows (rd_l0_price.h): the entry bound turned to its price
+       entry with the row's word, where a row is in force and no start-up check holds */
+    if (!s_vl.holding) {
+        rd__l0p_pass(key, pipe, cb);
+    }
     rd__cdiag_pass_bound(rec, key, *pipe);
 }
 

@@ -71,7 +71,6 @@
 #include "rd_fold_dead.h"    /* LETTERBOX: list 11's dead last sprites (RD_BENCH_S_FOLD_DEAD_*) */
 #include "rd_glow_rows.h"    /* GLOWROWS: the glow's paste over its rows (RD_BENCH_S_GLOW_ROWS_*) */
 #include "rd_ro_stencil.h"   /* PASSBREAK: the read-only pass's stencil (RD_BENCH_S_RO_STENCIL_*) */
-#include "rd_float_shadow.h" /* FLOATSHADOW: per-pixel arithmetic in float (RD_BENCH_S_FSH_*) */
 #include "rd_sheet_half.h"   /* lists 4-6's sheets at reduced size (RD_BENCH_S_SHEET_HALF) */
 #include "rd_menu_lean.h"
 #include "rd_shadow_box.h"     /* the triangles clipped (RD_BENCH_S_SB_CLIP) */
@@ -96,6 +95,7 @@
 #include "rd_floor.h"       /* the floor's account of a picture */
 #include "rd_adreno_rows.h" /* the adreno rows: one mechanism of a tiler each */
 #include "rd_sheet_price.h" /* SHEETPRICE: the sheet fold's price (RD_BENCH_S_SP*) */
+#include "rd_l0_price.h"    /* LIST0PRICE: list 0's fragment work priced (RD_BENCH_S_L0P*) */
 #include "rd_reduce_rows.h" /* the reduction rows */
 #include "rd_aa0_pairs.h"   /* the softening's AA0 by bilinear pairs */
 #include "rd_aa0_quads.h"   /* and by bilinear quads */
@@ -711,10 +711,6 @@ static void switchesRestore(void)
     if (s_sw.set[RD_BENCH_S_GLOW_CLEANUP_ON] || s_sw.set[RD_BENCH_S_GLOW_CLEANUP_OFF]) {
         rd__glow_cleanup_force(-1); /* rd_glow_cleanup.c */
     }
-    /* FLOATSHADOW's block */
-    if (s_sw.set[RD_BENCH_S_FSH_COMP_ON] || s_sw.set[RD_BENCH_S_FSH_COMP_OFF]) {
-        rd__float_shadow_force(RD_FSH_COMP, -1, false); /* rd_float_shadow.c */
-    }
     /* ZEROKILL's block */
     if (s_sw.set[RD_BENCH_S_ZKILL_ON] || s_sw.set[RD_BENCH_S_ZKILL_OFF]) {
         rd__zk_force(-1); /* rd_zero_kill.c */
@@ -774,6 +770,11 @@ static void switchesRestore(void)
     for (int sw = RD_BENCH_S_SP0; sw <= RD_BENCH_S_SP_LAST; sw++) {
         if (s_sw.set[sw]) {
             rd__sprice_force(-1); /* SHEETPRICE: the sheet fold's row off */
+        }
+    }
+    for (int sw = RD_BENCH_S_L0P0; sw <= RD_BENCH_S_L0P_LAST; sw++) {
+        if (s_sw.set[sw]) {
+            rd__l0p_force(-1); /* LIST0PRICE: the price row off */
         }
     }
     for (int sw = RD_BENCH_S_RDR0; sw <= RD_BENCH_S_RDR_LAST; sw++) {
@@ -862,6 +863,10 @@ static void switchSetHere(int sw)
     }
     if (sw >= RD_BENCH_S_SP0 && sw <= RD_BENCH_S_SP_LAST) {
         rd__sprice_force(sw - RD_BENCH_S_SP0); /* SHEETPRICE: rd_sheet_price.h RD_SP_* */
+        return;
+    }
+    if (sw >= RD_BENCH_S_L0P0 && sw <= RD_BENCH_S_L0P_LAST) {
+        rd__l0p_force(sw - RD_BENCH_S_L0P0); /* LIST0PRICE: rd_l0_price.h RD_L0P_* */
         return;
     }
     if (sw >= RD_BENCH_S_RDR0 && sw <= RD_BENCH_S_RDR_LAST) {
@@ -1237,14 +1242,6 @@ static void switchSetHere(int sw)
         break;
     case RD_BENCH_S_GLOW_CLEANUP_OFF:
         rd__glow_cleanup_force(0); /* the clean-up drawn */
-        break;
-    /* FLOATSHADOW's block */
-    case RD_BENCH_S_FSH_COMP_ON:
-        rd__float_shadow_force(RD_FSH_COMP, 1,
-                               true); /* sprite_float_date_gt_ps, past its self-test */
-        break;
-    case RD_BENCH_S_FSH_COMP_OFF:
-        rd__float_shadow_force(RD_FSH_COMP, 0, true); /* sprite_straight_date_gt_ps */
         break;
     /* ZEROKILL's block */
     case RD_BENCH_S_ZKILL_ON:
@@ -2825,19 +2822,6 @@ int rd_bench_candidates(const RdBenchFrame *b, RdBenchVariant *out, int max)
         cand(out, max, &n, "the glow's clean-up left out in a lamps picture: off (drawn)",
              RD_BENCH_S_GLOW_CLEANUP_OFF, 1);
     }
-    /* FLOATSHADOW's block: the shadow composites' per-pixel arithmetic in
-     * exact float (rd_float_shadow.c: its self-test proves the bytes), where
-     * that self-test passed and the frame has the piece: on and off; each
-     * row counts the draws it turned or kept, so a row that changed nothing
-     * is flagged */
-    if (HAS(RD_BENCH_C_COMPOSITES) && rd__float_shadow_test_state(RD_FSH_COMP, NULL) == 1) {
-        cand(out, max, &n,
-             "the shadow composites' arithmetic in float (sprite_float_date_gt_ps): on",
-             RD_BENCH_S_FSH_COMP_ON, 1);
-        cand(out, max, &n,
-             "the shadow composites' arithmetic in float: off (sprite_straight_date_gt_ps)",
-             RD_BENCH_S_FSH_COMP_OFF, 1);
-    }
     /* LETTERBOX's block: list 11's dead last sprites where the fades fold is
      * refused (rd_fold_dead.c: exact by its rule), where the frame's list 11
      * has a lerp of factor 0 on SCENE: on and off; each row counts the
@@ -3324,6 +3308,14 @@ int rd_bench_candidates(const RdBenchFrame *b, RdBenchVariant *out, int max)
     for (int k = 0; k < RD_SP_ROWS && k <= RD_BENCH_S_SP_LAST - RD_BENCH_S_SP0; k++) {
         if (rd__sprice_offer(k)) {
             cand(out, max, &n, rd__sprice_name(k), RD_BENCH_S_SP0 + k, 0);
+        }
+    }
+    /* LIST0PRICE's block: list 0's fragment work priced (rd_l0_price.h),
+     * where the frame has list 0's actions and the lean entries and their
+     * price entries can draw; priced, each */
+    if (b->listActions[0] && rd__l0p_can()) {
+        for (int k = 0; k < RD_L0P_ROWS && k <= RD_BENCH_S_L0P_LAST - RD_BENCH_S_L0P0; k++) {
+            cand(out, max, &n, rd__l0p_name(k), RD_BENCH_S_L0P0 + k, 0);
         }
     }
     /* the floor's account of the picture (rd_floor.h): timed, each; the
@@ -3828,8 +3820,6 @@ static unsigned swFamily(int sw)
     case RD_BENCH_S_GLOW_CLEANUP_ON: /* the clean-up skipped in a lamps picture */
     case RD_BENCH_S_GLOW_CLEANUP_OFF:
         return ICO_BENCH_FAM_GLOW | ICO_BENCH_FAM_EFFECTS;
-    case RD_BENCH_S_FSH_COMP_ON: /* FLOATSHADOW's block: per-pixel arithmetic in float */
-    case RD_BENCH_S_FSH_COMP_OFF:
     case RD_BENCH_S_ZKILL_ON: /* ZEROKILL's block: the zero-term discard */
     case RD_BENCH_S_ZKILL_OFF:
     case RD_BENCH_S_FOLD_DEAD_ON: /* LETTERBOX's block: list 11's dead last sprites */
@@ -3939,6 +3929,10 @@ void rd_bench_variant_marks(RdBenchVariant *v)
            (rd_adreno_rows.h) */
         fam |= ICO_BENCH_FAM_ADRENO;
         removes = false;
+    } else if (v->sw >= RD_BENCH_S_L0P0 && v->sw <= RD_BENCH_S_L0P_LAST) {
+        /* LIST0PRICE: the scene family, no work left out (rd_l0_price.h) */
+        fam |= ICO_BENCH_FAM_SCENE;
+        removes = false;
     } else if (v->sw >= RD_BENCH_S_SP0 && v->sw <= RD_BENCH_S_SP_LAST) {
         /* SHEETPRICE: the sheet fold's rows, the adreno family alone; the
            knock-out leaves the run out (rd_sheet_price.h) */
@@ -3989,10 +3983,7 @@ void rd_bench_variant_marks(RdBenchVariant *v)
                   v->sw == RD_BENCH_S_HIZ0_ON || /* rd_vis.h rd__vis_bench_row */
                   v->sw == RD_BENCH_S_HIZ0_OFF ||
                   v->sw == RD_BENCH_S_DATE_SKIP || /* the snapshots it left out (rd_date_cut.c) */
-                  v->sw ==
-                      RD_BENCH_S_FSH_COMP_ON || /* FLOATSHADOW: the turns (rd_float_shadow.c) */
-                  v->sw == RD_BENCH_S_FSH_COMP_OFF ||
-                  v->sw == RD_BENCH_S_ZKILL_ON || /* ZEROKILL: the turns (rd_zero_kill.c) */
+                  v->sw == RD_BENCH_S_ZKILL_ON ||  /* ZEROKILL: the turns (rd_zero_kill.c) */
                   v->sw == RD_BENCH_S_ZKILL_OFF ||
                   v->sw == RD_BENCH_S_CLEAR_DUE_ON || /* CLEARDUE: the clears moved */
                   v->sw == RD_BENCH_S_CLEAR_DUE_OFF ||
@@ -4003,7 +3994,9 @@ void rd_bench_variant_marks(RdBenchVariant *v)
                   v->sw == RD_BENCH_S_GLOW_ROWS_ON || /* GLOWROWS (rd_glow_rows.c) */
                   v->sw == RD_BENCH_S_GLOW_ROWS_OFF ||
                   v->sw == RD_BENCH_S_RO_STENCIL_ON || /* PASSBREAK (rd_ro_stencil.c) */
-                  v->sw == RD_BENCH_S_RO_STENCIL_OFF);
+                  v->sw == RD_BENCH_S_RO_STENCIL_OFF ||
+                  (v->sw >= RD_BENCH_S_L0P0 && /* LIST0PRICE (rd_l0_price.c) */
+                   v->sw <= RD_BENCH_S_L0P_LAST));
     v->pin = (uint8_t)(v->sw != RD_BENCH_S_FAKE && rd_bench_pins(v->classes, v->lists));
     if (v->sw >= RD_BENCH_S_FL0 && v->sw <= RD_BENCH_S_FL_LAST) {
         v->pin = (uint8_t)rd__floor_pinned(v->sw - RD_BENCH_S_FL0);

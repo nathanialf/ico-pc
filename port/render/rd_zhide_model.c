@@ -83,6 +83,7 @@ typedef struct ZhL0Acc {
     uint32_t tris, trisHidden;
     uint32_t trisMaybe; /* the draw's triangles not proven to write every fragment */
     uint64_t triHidFrags;
+    uint16_t *pxFrags, *pxPass; /* the account's per-texel counters (rd_zhide_l0_opt), or NULL */
 } ZhL0Acc;
 
 static bool grow(void **p, uint32_t *cap, uint32_t n, size_t size)
@@ -289,6 +290,10 @@ static void zhRasterTri(Zm *m, int wr, int64_t x0, int64_t y0, double z0, int64_
                         acc->tFrags++;
                         acc->dPass += p;
                         acc->tPass = acc->tPass || p;
+                        if (acc->pxFrags) {
+                            acc->pxFrags[at] += acc->pxFrags[at] != 0xFFFFu;
+                            acc->pxPass[at] += p && acc->pxPass[at] != 0xFFFFu;
+                        }
                         acc->zmin = z < acc->zmin ? z : acc->zmin;
                         acc->zmax = z > acc->zmax ? z : acc->zmax;
                         acc->bx0 = i < acc->bx0 ? i : acc->bx0;
@@ -1351,6 +1356,12 @@ static uint32_t l0Order(const ZhL0Rec *rec, uint32_t n, bool exact, uint32_t *ou
 bool rd_zhide_l0(const RdFrame *f, uint32_t w, uint32_t h, const uint8_t *cut, uint32_t cutN,
                  RdZhideL0 *out)
 {
+    return rd_zhide_l0_opt(f, w, h, cut, cutN, NULL, out);
+}
+
+bool rd_zhide_l0_opt(const RdFrame *f, uint32_t w, uint32_t h, const uint8_t *cut, uint32_t cutN,
+                     const RdZhideL0Opt *opt, RdZhideL0 *out)
+{
     memset(out, 0, sizeof(*out));
     if (!f || !f->gsW || !f->gsH || !w || !h) {
         return false;
@@ -1403,6 +1414,9 @@ bool rd_zhide_l0(const RdFrame *f, uint32_t w, uint32_t h, const uint8_t *cut, u
         }
         acc.tris = acc.trisHidden = 0;
         acc.triHidFrags = 0;
+        const bool counted = pass == 0 && opt && opt->frags && opt->pass;
+        acc.pxFrags = counted ? opt->frags : NULL;
+        acc.pxPass = counted ? opt->pass : NULL;
         uint64_t qPass = 0, allPass = 0;
         for (uint32_t k = 0; k < wk.n; k++) {
             ZhL0Rec *r = &wk.rec[ord[k]];
@@ -1411,6 +1425,9 @@ bool rd_zhide_l0(const RdFrame *f, uint32_t w, uint32_t h, const uint8_t *cut, u
             qPass += r->qual == 1 ? r->pass : 0u;
             if (pass != 0 || !r->vu) {
                 continue;
+            }
+            if (opt && opt->draw) {
+                opt->draw(opt->user, r->c, &r->st, r->frags, r->pass);
             }
             out->draws++;
             out->frags += r->frags;

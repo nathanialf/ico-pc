@@ -333,7 +333,7 @@ endif()
 # (and a F12 .zip: platform/dump_zip.c reads it)
 add_executable(rd_replay_tool tools/rd_replay_tool.c tools/rd_replay_region.c
                               tools/rd_replay_crack.c tools/rd_replay_folddesign.c tools/rd_replay_sheettri.c
-                              tools/rd_replay_l0fill.c
+                              tools/rd_replay_l0fill.c tools/rd_replay_l0acct.c
                               ../platform/dump_zip.c)
 target_compile_options(rd_replay_tool PRIVATE ${ICO_SEMANTIC_OPTIONS} ${ICO_PORT_WARNINGS})
 target_include_directories(rd_replay_tool PRIVATE ../platform)

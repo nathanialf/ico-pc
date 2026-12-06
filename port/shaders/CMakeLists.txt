@@ -783,16 +783,13 @@ ico_add_shader(adreno_point_ps adreno_probe.hlsl adreno_point_ps fragment
 ico_add_shader(adreno_bilinear_ps adreno_probe.hlsl adreno_bilinear_ps fragment
                DEFINES ICO_ADRENO_PROBE=3)
 # and in the motion blur's pass in place of its draws (the adreno rows MB_*): DISPLAY's loads, the
-# snapshot's, both, the motion blur's arithmetic at fixed offsets with and without its lerp
+# snapshot's, the motion blur's arithmetic at fixed offsets (the one-of-each and no-lerp probes
+# retired for the list 0 price entries' slots, port/render/rd_l0_price.h)
 ico_add_shader(adreno_mb_d1_ps adreno_probe.hlsl adreno_mb_d1_ps fragment DEFINES ICO_ADRENO_PROBE=4)
 ico_add_shader(adreno_mb_d4_ps adreno_probe.hlsl adreno_mb_d4_ps fragment DEFINES ICO_ADRENO_PROBE=5)
 ico_add_shader(adreno_mb_s1_ps adreno_probe.hlsl adreno_mb_s1_ps fragment DEFINES ICO_ADRENO_PROBE=6)
-ico_add_shader(adreno_mb_d1s1_ps adreno_probe.hlsl adreno_mb_d1s1_ps fragment
-               DEFINES ICO_ADRENO_PROBE=7)
 ico_add_shader(adreno_mb_full_ps adreno_probe.hlsl adreno_mb_full_ps fragment
                DEFINES ICO_ADRENO_PROBE=8)
-ico_add_shader(adreno_mb_nolerp_ps adreno_probe.hlsl adreno_mb_nolerp_ps fragment
-               DEFINES ICO_ADRENO_PROBE=9)
 # the aura's SCENE into ROWBOX by a fixed window of loads (aura_rows.hlsl over fx_sprite.hlsl's
 # functions, behind fx_rect_vs: 16 or 24 loads at immediate offsets, no loop; the same bytes as
 # fx_aura_rows_ps; port/render/rd_aura_rows.c, behind its start-up self-test), on every backend
@@ -906,11 +903,20 @@ ico_add_shader(fx_mblur_lean_ps post_lean.hlsl fx_mblur_lean_ps fragment
 ico_add_shader(vu_zk_pmfix_s_ps vu_prelit.hlsl vu_ps fragment
                DEFINES ICO_VU_NO_PLANES=1 ICO_VU_LEAN=1 ICO_VU_LEAN_FORM=1 ICO_VU_LEAN_FBA=0
                ICO_VU_LEAN_PM=2 ICO_VU_LEAN_LOD=0 ICO_VU_EARLY=1 ICO_VU_ZERO_KILL=1)
-# per-pixel arithmetic in exact float (port/render/rd_float_shadow.c, behind its straight-line
-# entry's own start-up self-test with this entry in that entry's arm), dual-source only: the shadow
-# composite's (sprite_float.hlsl, for sprite_straight_date_gt_ps: the level texel's alpha test before
-# the snapshot's read)
-ico_add_shader(sprite_float_date_gt_ps sprite_float.hlsl sprite_float_ps fragment)
+# the rc bench's list 0 price entries (port/render/rd_l0_price.c, made at their first use; priced
+# rows only): the lean entries' pixel with one part changed by the row's DrawCB word (vu_common.hlsli
+# vu_pixel_price), FBA and the alpha test's words read at run time; the discard-free form with early
+# fragment tests, the discarding form, and the discarding form with early fragment tests (the passes
+# that write no depth and no stencil); dual-source only
+ico_add_shader(vu_np_price_nd_ps vu_prelit.hlsl vu_ps fragment
+               DEFINES ICO_VU_NO_PLANES=1 ICO_VU_LEAN=1 ICO_VU_LEAN_FORM=0 ICO_VU_LEAN_FBA=2
+               ICO_VU_NODISCARD=1 ICO_L0_PRICE=1)
+ico_add_shader(vu_np_price_ps vu_prelit.hlsl vu_ps fragment
+               DEFINES ICO_VU_NO_PLANES=1 ICO_VU_LEAN=1 ICO_VU_LEAN_FORM=4 ICO_VU_LEAN_FBA=2
+               ICO_L0_PRICE=1)
+ico_add_shader(vu_np_price_early_ps vu_prelit.hlsl vu_ps fragment
+               DEFINES ICO_VU_NO_PLANES=1 ICO_VU_LEAN=1 ICO_VU_LEAN_FORM=4 ICO_VU_LEAN_FBA=2
+               ICO_VU_EARLY=1 ICO_L0_PRICE=1)
 # the fold of a run of stacked additive sheets into one draw (sheet_fold.hlsl; port/render/
 # rd_sheet_fold_draw.c, made at its first use, behind its start-up self-test): per layer of the
 # run its depth test, its triangle's planes, one tap of the run's texture, the GS's term, summed

@@ -646,7 +646,7 @@
 #include "rd_menu_lean.h"        /* --stats: the pause menu's textured draws' entries */
 #include "rd_count_straight.h"   /* --stats: the shadow count by a fixed window */
 #include "rd_post_lean.h"        /* --stats: the paste's and the motion blur's lean entries */
-#include "rd_float_shadow.h"     /* --stats: per-pixel arithmetic in float */
+#include "rd_l0_price.h"         /* --stats: the list 0 price rows */
 #include "rd_mblur_axis.h"       /* --stats: the motion blur's inside by its table */
 #include "rd_glow_box.h"         /* --stats: the glow's reduction in two passes */
 #include "rd_depth_alone.h"      /* --stats: the depth copied without its stencil */
@@ -4148,7 +4148,7 @@ int main(int argc, char **argv)
                 rd__post_lean_text(e, ct, sizeof(ct)); /* rd_post_lean.c */
                 printf("%s: stats: %s\n", dump, ct);
             }
-            rd__float_shadow_text(ct, sizeof(ct)); /* rd_float_shadow.c */
+            rd__l0p_text(ct, sizeof(ct)); /* rd_l0_price.c */
             printf("%s: stats: %s\n", dump, ct);
             rd__mblur_axis_text(ct, sizeof(ct)); /* rd_mblur_axis.c */
             printf("%s: stats: %s\n", dump, ct);

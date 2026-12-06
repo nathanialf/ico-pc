@@ -133,7 +133,7 @@
 #include "rd_count_straight.h"
 #include "rd_post_lean.h"
 #include "rd_zero_kill.h"
-#include "rd_float_shadow.h"
+#include "rd_l0_price.h"
 #include "rd_mblur_axis.h"
 #include "rd_snap_tile.h"  /* the snapshot path's tiles: their composite's name */
 #include "rd_aura_alpha.h" /* the aura's AURA_WORK into WORK0 at fixed taps: its entry's name */
@@ -1548,8 +1548,8 @@ static void keyFsName(const RdPipeKeyInt *k, char *out, size_t size)
     if (rd__zk_fs_name(k->fs)) {
         f = rd__zk_fs_name(k->fs); /* rd_zero_kill.c */
     }
-    if (rd__float_shadow_fs_name(k->fs)) {
-        f = rd__float_shadow_fs_name(k->fs); /* rd_float_shadow.c */
+    if (rd__l0p_fs_name(k->fs)) {
+        f = rd__l0p_fs_name(k->fs); /* rd_l0_price.c */
     }
     if (rd__mblur_axis_fs_name(k->fs)) {
         f = rd__mblur_axis_fs_name(k->fs); /* rd_mblur_axis.c */
@@ -5072,9 +5072,7 @@ RdKeyFamily rd__pipe_key_family(const RdPipeKeyInt *k)
     case RD_FS_ADR_MB_D1: /* the probes in the motion blur's pass (rd_adreno_rows.c) */
     case RD_FS_ADR_MB_D4:
     case RD_FS_ADR_MB_S1:
-    case RD_FS_ADR_MB_D1S1:
     case RD_FS_ADR_MB_FULL:
-    case RD_FS_ADR_MB_NOLERP:
     case RD_FS_FX_MBLUR_FORMS:
     case RD_FS_FX_MBLUR_GATHER:
     case RD_FS_FX_LOCAL:
@@ -5238,8 +5236,7 @@ static uint32_t enumerateAll(RdPipeKeyInt *out, uint32_t max)
     n = rd__soft_fold_keys(out, max, n); /* the softening in the reduction (rd_soft_fold.c) */
     /* the straight-line entries' twins of the lean, the fold's and the
        present's keys, once their self-tests passed (rd_sprite_straight.c) */
-    n = rd__sstr_keys(out, max, n);
-    return rd__float_shadow_keys(out, max, n, n); /* and in float (rd_float_shadow.c) */
+    return rd__sstr_keys(out, max, n);
 }
 
 /* In the two-pass fallback every key is what rd__expand_no_dual
@@ -5368,7 +5365,6 @@ uint32_t rd__enumerate_reachable_fog(RdPipeKeyInt *out, uint32_t max, uint32_t n
     /* the fog's one case by its own entry, once its self-test passed
      * (rd_fog_straight.c) */
     n = rd__fog_straight_keys(out, max, n, n);
-    n = rd__float_shadow_keys(out, max, n, n); /* and in float (rd_float_shadow.c) */
     /* the crack filler before the fog above 1x (rd_crack_fill.c) */
     if (g_rd.fs[RD_FS_CRACK_FILL].id && g_rd.fs[RD_FS_CRACK_COUNT].id) {
         /* the fills, the count, and each fill's RGB alone (after the

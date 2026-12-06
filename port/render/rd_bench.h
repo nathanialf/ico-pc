@@ -538,14 +538,6 @@ enum {
        body, row k (RD_RDR_*) is RD_BENCH_S_RDR0 + k; the effects family */
     RD_BENCH_S_RDR0,
     RD_BENCH_S_RDR_LAST = RD_BENCH_S_RDR0 + 7,
-    /* FLOATSHADOW's block: the shadow composites by sprite_float_date_gt_ps
-       (their per-pixel arithmetic in exact float) forced on past its
-       self-test, then off (today's entry) (rd_float_shadow.c
-       rd__float_shadow_force); each counts the draws it turned or kept
-       (RdPerfRecord rowReplaced); exact (the effects family).  The fog's
-       twin's pair (fog_float_ps) was retired with it */
-    RD_BENCH_S_FSH_COMP_ON,
-    RD_BENCH_S_FSH_COMP_OFF,
     /* ZEROKILL's block: the premultiplied FIX passes' fragments whose colour
        term is 0 discarded by vu_zk_pmfix_s_ps where the rule holds, forced on
        past its self-test, then off (today's entries) (rd_zero_kill.c
@@ -585,6 +577,12 @@ enum {
        rowReplaced); exact (the shadows family) */
     RD_BENCH_S_RO_STENCIL_ON,
     RD_BENCH_S_RO_STENCIL_OFF,
+    /* LIST0PRICE's block: list 0's fragment work priced by the lean passes'
+       price entries (rd_l0_price.h): row k (RD_L0P_*) is RD_BENCH_S_L0P0 + k;
+       each counts the passes it turned (RdPerfRecord rowReplaced); priced
+       (the scene family) */
+    RD_BENCH_S_L0P0,
+    RD_BENCH_S_L0P_LAST = RD_BENCH_S_L0P0 + 3,
     RD_BENCH_S_COUNT
 };
 

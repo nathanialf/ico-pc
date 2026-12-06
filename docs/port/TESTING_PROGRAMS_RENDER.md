@@ -2257,13 +2257,6 @@ default, is tested by `vu1`, `rd_native` (`checkStripCamera`), `rd_region_stats`
   stack mixed the depth or clamped. `sabotage`: the real products summed and floored once, which
   must differ, never by more than n - 1 levels where nothing clamps
   ([RENDER_PERF_3.md](RENDER_PERF_3.md#the-boats-stacked-sheets-accounted-for-a-fold)).
-- `rd_float_shadow_test.c` (`rd_float_shadow`, `rd_float_shadow_sabotage`, CPU):
-  `sprite_float_date_gt_ps`'s float statements against the shaders' own integer function
-  (`gs_tfx_mod`, included from the shader sources): the alpha with FBA's bit, MODULATE over every
-  byte pair, and the composite's two discards in the twin's order against today's one test over
-  every texel alpha, colour alpha, reference and snapshot bit; the switch's words. `--sabotage`:
-  MODULATE's floor made a rounding, which it must catch (the fog twin's checks were retired with
-  it) ([RENDER_PERF_3.md](RENDER_PERF_3.md#the-shadow-composites-and-the-fog-in-float)).
 - `rd_mblur_axis_test.c` (`rd_mblur_axis`, CPU): `ICO_RD_MBLUR_AXIS`'s words, every reason's words,
   the slot's name; the table's values against `fx_mblur_ps`'s statements in C floats at every texel
   of the Pixel 4 XL's play (3.75 x 3.214 with and without Full pixel's crop), its title (5.9375 x

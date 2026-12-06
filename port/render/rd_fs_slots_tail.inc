@@ -5,9 +5,7 @@
 RD_FS_ADR_MB_D1,         /* adreno_mb_d1_ps */
     RD_FS_ADR_MB_D4,     /* adreno_mb_d4_ps */
     RD_FS_ADR_MB_S1,     /* adreno_mb_s1_ps */
-    RD_FS_ADR_MB_D1S1,   /* adreno_mb_d1s1_ps */
     RD_FS_ADR_MB_FULL,   /* adreno_mb_full_ps */
-    RD_FS_ADR_MB_NOLERP, /* adreno_mb_nolerp_ps */
     /* snap_tile_comp_ps (rd_snap_tile.h) */
     RD_FS_SNAP_TILE_COMP, RD_FS_AURA_ALPHA, /* fx_aura_alpha_ps (rd_aura_alpha.h) */
     RD_FS_AURA_LERP,                        /* fx_aura_lerp_ps (rd_aura_lerp.h) */
@@ -23,10 +21,14 @@ RD_FS_ADR_MB_D1,         /* adreno_mb_d1_ps */
     RD_FS_RFL_TEX,   /* reduce_float_tex_ps */
     RD_FS_RFL_FADES, /* reduce_float_fades_ps */
     RD_FS_RFL_COPY,  /* reduce_float_copy_ps */
-    /* per-pixel arithmetic in exact float (rd_float_shadow.h) */
-    RD_FS_FSH_COMP, /* sprite_float_date_gt_ps */
     /* the fold of a run of stacked sheets (rd_sheet_fold_draw.h), in the slot
        the fog's float twin (fog_float_ps, retired) held */
     RD_FS_ADR_FOLD, /* sheet_fold_ps (rd_sheet_fold_draw.h) */
     /* the premultiplied FIX passes' zero-term discard (rd_zero_kill.h) */
     RD_FS_ZKILL, /* vu_zk_pmfix_s_ps */
+    /* the rc bench's list 0 price entries (rd_l0_price.h), in the slots of
+       sprite_float_date_gt_ps, adreno_mb_d1s1_ps and adreno_mb_nolerp_ps
+       (retired) */
+    RD_FS_L0P_ND,    /* vu_np_price_nd_ps */
+    RD_FS_L0P_D,     /* vu_np_price_ps */
+    RD_FS_L0P_EARLY, /* vu_np_price_early_ps */

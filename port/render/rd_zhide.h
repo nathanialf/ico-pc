@@ -147,6 +147,20 @@ typedef struct RdZhideL0 {
 bool rd_zhide_l0(const RdFrame *f, uint32_t w, uint32_t h, const uint8_t *cut, uint32_t cutN,
                  RdZhideL0 *out);
 
+/* rd_zhide_l0 with the account's outputs (rd_replay_tool --l0-fill's account of list 0,
+ * tools/rd_replay_l0acct.c): draw, where not NULL, is told each list 0 VU draw on SCENE in
+ * today's order (its command, its state, its fragments and those that may pass the depth
+ * test); frags and pass, where not NULL, are w x h counters of today's order's fragments and
+ * of those that may pass, at each texel (saturating at 65535) */
+typedef struct RdZhideL0Opt {
+    void *user;
+    void (*draw)(void *user, const RdCmd *c, const RdStateBlock *st, uint64_t frags, uint64_t pass);
+    uint16_t *frags, *pass;
+} RdZhideL0Opt;
+
+bool rd_zhide_l0_opt(const RdFrame *f, uint32_t w, uint32_t h, const uint8_t *cut, uint32_t cutN,
+                     const RdZhideL0Opt *opt, RdZhideL0 *out);
+
 #ifdef __cplusplus
 }
 #endif
