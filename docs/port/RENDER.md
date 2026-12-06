@@ -2401,7 +2401,7 @@ before's; measuring only, the decision reads the key alone), with the first 8 mo
 named: `rd: still scene: the lists key moved at frame F: <part> at list L command I (type T, mesh
 "NAME"; FIELD A then B)` (FIELD the command's first field that differs from the picture before's,
 `u[0] 0x109b0015 then 0x10a80014`, or `its fields the same: ...` when only what it names moved) or
-`... the camera (view[K] A (a) then B (b))`; each replay counted once under its reason (a take's at list 11, under `scene
+`... the camera (view[K] A (a) then B (b))` or `... the start state (tex at byte 28: 0xA then 0xB)`; each replay counted once under its reason (a take's at list 11, under `scene
 work owed` when the take is refused there, on the replaying thread); a take refused `rd: still scene: no copy at list 11 of frame F: <why> ...`; the
 attempt ledger's row `the paused scene held under the menu`; each stall line's submissions `menu
 open, scene held` or `menu open, scene replayed` (`rd_hold_replay_kind`). `ICO_RD_SCENE_HOLD=0`
