@@ -273,7 +273,9 @@ static struct {
     /* the replay's draw */
     uint32_t drawnAt; /* replay + 1 the fold was decided in */
     bool drawOk;
-    bool began; /* the fold's read-only pass begun for it (not the fog's) */
+    bool began;      /* the fold's read-only pass begun for it (not the fog's) */
+    uint32_t levels; /* the last fold's texture levels and sampler set */
+    int set;
     /* the 10 s line's counts */
     uint64_t folded, foldedMembers, refused[SFD_R_COUNT], left;
     bool said;
@@ -318,14 +320,16 @@ bool rd__sfd_on(void)
     if (e == 1) {
         return true;
     }
-    /* the default: a release candidate's, behind its start-up self-test */
-    return RD_SHEET_FOLD_DEFAULT && s_sfd.test == 1;
+    /* the default: a release candidate's, behind its start-up self-test
+       (held: the same in any build, for the tests) */
+    return (RD_SHEET_FOLD_DEFAULT || e == 3) && s_sfd.test == 1;
 }
 
 bool rd__sfd_held(void)
 {
     const int e = envOf();
-    return s_sfd.force < 0 && RD_SHEET_FOLD_DEFAULT && e != 0 && e != 1 && s_sfd.test != 1;
+    return s_sfd.force < 0 && (RD_SHEET_FOLD_DEFAULT || e == 3) && e != 0 && e != 1 &&
+           s_sfd.test != 1;
 }
 
 void rd__sfd_verdict(int verdict, const char *words)
@@ -342,6 +346,13 @@ void rd__sfd_verdict(int verdict, const char *words)
 uint64_t rd__sfd_folded_count(void)
 {
     return s_sfd.foldedAll;
+}
+
+void rd__sfd_last_form(bool *began, uint32_t *levels, const char **sampler)
+{
+    *began = s_sfd.began;
+    *levels = s_sfd.levels;
+    *sampler = s_sfd.set == 2 ? "anisotropic" : s_sfd.set ? "trilinear" : "one-level";
 }
 
 const char *rd__sfd_fs_name(int fs)
@@ -613,12 +624,17 @@ uint64_t rd__sfd_ring_bytes(const RdFrame *f, int keep)
             return 0;
         }
     }
-    /* the run's texture and sampler (the first member's), one level */
+    /* the run's texture and sampler (the first member's): a game image, its
+       level 0 alone or with the chain the Enhanced filter generates from it
+       (rd_upload.c texLevels; the fold's tap takes the member's level,
+       foldDraw); not a pack's replacement, the TIM2's own levels, or the
+       Original preset's GS levels (rd_replay.c drawGsLevels) */
     const SfdMember *m0 = &w->m[0];
     const RdTexRec *t = rd__tex_rec(m0->tex);
     if (!t || t->kind != RD_TEXKIND_IMAGE || t->gsLevels > 1u || t->replacement ||
-        t->mipLevels > 1u) {
-        refuse(SFD_R_TEXTURE, "the run's texture is not one plain image level");
+        (t->mipLevels > 1u && g_rd.settings.preset == RD_PRESET_ORIGINAL)) {
+        refuse(SFD_R_TEXTURE, "the run's texture is not a game image with its level 0 alone or "
+                              "the Enhanced filter's chain");
         free(w);
         return 0;
     }
@@ -670,7 +686,14 @@ uint64_t rd__sfd_ring_bytes(const RdFrame *f, int keep)
         return 0;
     }
     /* the mask's grid over the union box (clipped to the target), and the
-       union's area as the tiles any layer's box touches */
+       union's area as the tiles any layer's box touches.  sheet_fold_ps reads
+       the tile of a pixel's 2 x 2 quad's first texel (its implicit tap's
+       flow the quad's): each box is widened up and left by two texels for
+       it in the mask (and the grid's origin with it), not in the gate */
+    const double dx = sc && sc->sx > 0.0f ? 2.0 / sc->sx : 2.0;
+    const double dy = sc && sc->sy > 0.0f ? 2.0 / sc->sy : 2.0;
+    uni[0] = fmax(uni[0] - dx, clip[0]);
+    uni[1] = fmax(uni[1] - dy, clip[1]);
     double tile = RD_SFD_TILE_GS;
     const double uw = uni[2] - uni[0], uh = uni[3] - uni[1];
     if (n && uw > 0.0 && uh > 0.0) {
@@ -686,14 +709,16 @@ uint64_t rd__sfd_ring_bytes(const RdFrame *f, int keep)
     for (uint32_t y = 0; y < ty; y++) {
         for (uint32_t x = 0; x < tx; x++) {
             const double x0 = uni[0] + x * tile, y0 = uni[1] + y * tile;
-            uint32_t bits = 0;
+            uint32_t bits = 0, wide = 0;
             for (uint32_t l = 0; l < n; l++) {
-                if (boxes[l][0] <= x0 + tile && boxes[l][2] >= x0 && boxes[l][1] <= y0 + tile &&
-                    boxes[l][3] >= y0) {
-                    bits |= 1u << l;
+                if (boxes[l][2] >= x0 && boxes[l][3] >= y0) {
+                    bits |= (uint32_t)(boxes[l][0] <= x0 + tile && boxes[l][1] <= y0 + tile) << l;
+                    wide |=
+                        (uint32_t)(boxes[l][0] - dx <= x0 + tile && boxes[l][1] - dy <= y0 + tile)
+                        << l;
                 }
             }
-            mask[((size_t)y * RD_SFD_TABLE_W + x) * 4u] = bits;
+            mask[((size_t)y * RD_SFD_TABLE_W + x) * 4u] = wide;
             if (bits) {
                 const double a = fmin(tile, uni[2] - x0) * fmin(tile, uni[3] - y0);
                 uniArea += a;
@@ -777,6 +802,23 @@ void rd__sfd_upload(void)
     rd__transition(cl, s_sfd.tex, &s_sfd.texState, RHI_STATE_SHADER_READ);
 }
 
+/* the members' sampler (rd_replay.c texSampler for a game image): with
+   the Enhanced filter on and the texture's generated chain, a linear
+   minification samples trilinear (anisotropic under that option) over the
+   chain; else the one-level sampler.  sheet_fold_ps taps it by SampleGrad
+   with the member's footprint, so the level and filter are the member's */
+static RhiSampler foldSampler(const RdTexRec *t)
+{
+    int i =
+        (s_sfd.mag ? 1 : 0) | (s_sfd.min ? 2 : 0) | (s_sfd.wrapS ? 4 : 0) | (s_sfd.wrapT ? 8 : 0);
+    s_sfd.set = 0;
+    if (t->mipLevels > 1u && s_sfd.min == RD_FILTER_LINEAR && g_rd.filterUpgrade) {
+        s_sfd.set =
+            g_rd.filterUpgrade >= RD_FILTER_UPGRADE_ANISOTROPIC ? 2 : RD_SAMPLER_SET_MIP_LINEAR;
+    }
+    return g_rd.samplers[i + RD_SAMPLER_COUNT * s_sfd.set];
+}
+
 /* the fold's draw at the first folded member (r in its pass): false where
    it cannot be made (the run then drawn as today) */
 static bool foldDraw(Replay *r)
@@ -847,8 +889,7 @@ static bool foldDraw(Replay *r)
     b[0].aspect = RHI_ASPECT_COLOR;
     b[1].slot = 1;
     b[1].type = RHI_BIND_SAMPLER;
-    b[1].sampler = rd__sampler((RdFilter)s_sfd.mag, (RdFilter)s_sfd.min, (RdWrap)s_sfd.wrapS,
-                               (RdWrap)s_sfd.wrapT);
+    b[1].sampler = foldSampler(t);
     b[2].slot = 2;
     b[2].type = RHI_BIND_SAMPLED_TEXTURE;
     b[2].texture = sc->depth;
@@ -879,6 +920,7 @@ static bool foldDraw(Replay *r)
     rd__replay_draw(cl, 3, 0, 1);
     rd__stats_here()->draws++;
     s_sfd.began = began;
+    s_sfd.levels = t->mipLevels;
     return true;
 }
 

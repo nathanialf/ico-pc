@@ -43,7 +43,8 @@
  * that self-test, off in a release (RD_SHEET_FOLD_DEFAULT).
  *
  * Switch (tests only, no config key): ICO_RD_SHEET_FOLD=0|1|held: 1 on
- * without the self-test, held as the default.  Counted: the 10 s line
+ * without the self-test, held as a release candidate's default in any build
+ * (its self-test run, on where it passes).  Counted: the 10 s line
  * "sheet fold: ..." (groups folded, members, refusals by reason).  The rc
  * bench's rows RD_BENCH_S_SHEET_FOLD_ON / _OFF (the scene family) force it
  * either way and count the members folded in g_rdPerf.rowReplaced. */
@@ -130,6 +131,10 @@ bool rd__sfd_selftest(void);
 bool rd__sfd_held(void);
 void rd__sfd_verdict(int verdict, const char *words);
 uint64_t rd__sfd_folded_count(void);
+/* the last fold drawn: its pass (true: a read-only pass begun for it, false:
+   the fog's own), its texture's levels and its sampler's words (one level,
+   trilinear or anisotropic): the self-test's line names the form it ran */
+void rd__sfd_last_form(bool *began, uint32_t *levels, const char **sampler);
 /* the 10 s line (rd_lamps.c's lines): runs folded, refusals by reason;
    nothing when there were none */
 void rd__sfd_line(void);

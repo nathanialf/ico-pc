@@ -1731,28 +1731,52 @@ layer's anchor; after the layers, a 32-bit layer mask per tile of 16 GS pixels (
 grid fits) naming the layers whose box touches the tile. At the first folded member the replay
 reaches, the fold is drawn once over the members' scissor, blended ONE / ONE, test ALWAYS, no
 write. A fragment finds its GS position as the VU pixel side places the planes' corners, reads
-its tile's mask, and for each layer named: the layer's box, its depth test against SCENE's depth
-(`gs_depth` of its one Z, as the members' corners have it), the triangle that holds the pixel,
-the colour's integer from its plane, one tap of the run's texture through the members' sampler
-at S/Q, T/Q, MODULATE (or DECAL) and the GS's premultiplied term; the terms are summed and the
-sum clamped once (`rd_sheet_fold.c`: the same bytes as the terms added one by one).
+the mask of the tile its 2 x 2 quad's first texel lies in (each box widened up and left by two
+texels in the mask for it), and for each layer named: the layer's box, its depth test against
+SCENE's depth (`gs_depth` of its one Z, as the members' corners have it), the triangle that holds
+the pixel, the colour's integer from its plane, one tap of the run's texture through the members'
+sampler at S/Q, T/Q, MODULATE (or DECAL) and the GS's premultiplied term; the terms are summed
+and the sum clamped once (`rd_sheet_fold.c`: the same bytes as the terms added one by one). The
+tap is an implicit `Sample`, taken for every layer the quad's mask names whether or not the pixel
+passes (the term is added only where it does), so the four texels of a quad walk the same layers
+and the tap's derivatives are the quad's own: the level of a generated chain and the anisotropic
+filter are the device's own, as for the members' taps. An explicit gradient would not do on every
+device: lavapipe's `SampleGrad` takes no anisotropy where its implicit tap does (the self-test's
+frame under the anisotropic filter: the fold by `SampleGrad` gave the same bytes as through the
+trilinear sampler, while the members' own taps moved by up to 13 levels from their trilinear
+ones, so the fold failed its self-test by 13 levels).
 
 **Which members.** A member is folded where it is a prelit mesh in the region or no-test clip
 mode, every corner of every triangle it draws has its GS position (else the GPU clips it: on
 worst-42-4436 the run's first and third sheets, drawn as today), one GS Z, at most 16 triangles,
-the run's texture and sampler (one level, no GS levels, no pack replacement), every colour
+the run's texture and sampler (a game image with its level 0 alone or the chain the Enhanced
+filter generates from it; no TIM2 levels, no pack replacement, not the Original preset's GS
+levels), every colour
 channel written, and its alpha test leaves its colour written at every pixel and no depth (Z
 write off, or AFAIL FB_ONLY / RGB_ONLY: the boat's sheets test alpha GREATER with FB_ONLY and Z
 write off). A member that may write depth refuses the whole run (the later members test against
 it). The order does not matter: the terms are non-negative and clamped at 255.
 
 **The depth.** The fold samples SCENE's depth, legal only where the pass has it bound
-read-only. The fog's read-only pass (`rd_fog_ro.c`) does not reach the boat's run on
-worst-42-4436 (the fog reads in place at command 1532; the run's first member is at 1765, in a
-later pass with the depth writable), so the fold begins one: the open pass is ended and the next
-begun with the depth read-only (the fog's "here" form, `rd__fog_ro_here`), where the draws after
-the run stay until one that writes depth ends it. That pass break is part of what the bench row
-prices; where `rd_fog_ro.c` refuses the form the run is drawn as today.
+read-only. On the boat's frames the fog reads the depth in place at command 1532 (list 4, held
+from fog early's copy point) and the run's first member is at 1765 (list 5): the fog's read-only
+pass reaches the run, so the fold is drawn in it and SCENE's passes are the same on and off. On a
+replay where the fog's own probe (the first fogged replay after the start or a new scene size) or
+its edge check (every 32nd fogged replay) reads the depth, `doFog` ends the open pass for that
+copy; the next pass on the depth is begun read-only again (`rd__fog_ro_resume`, `rd_fog_ro.c`:
+the plan that held the pass holds on, nothing has written the depth since), not writable, so the
+run is still in a read-only pass there (a plain replay of worst-42-4436 is such a replay: before
+the resume it took a break of SCENE of the fold's own, 22 passes against 21). Where neither is
+open the fold begins one itself (the open pass ended, the next begun read-only: the fog's "here"
+form, `rd__fog_ro_here`), and where `rd_fog_ro.c` refuses that the run is drawn as today.
+
+**The Pixel's refusals.** The phone's first bench run of the rows took the fold nowhere (every
+row `replaced_none`): the run's texture was refused as "not one plain image level" (the Pixel plays
+with the anisotropic filter, so fog1's 64 x 64 image carries the 7 levels `rd_upload.c` generates
+for it; lavapipe replays had taken the filter off); the start-up self-test's frame had no fog, so
+`rd__fog_ro_here` refused its read-only pass ("not open and cannot be begun here": the plan's
+verdict needs a fog in the frame), and the unit stayed held. `--filter anisotropic` on the replay
+tool reproduces the first, the self-test's frame without a fog the second.
 
 **The gate** (`rd_sfd_gate`): at least 8 folded layers, their GS boxes (clipped to the target)
 summing to at least 4 times their union, and the union (the mask's tiles any box touches) at
@@ -1767,20 +1791,51 @@ least half the target. worst-42-4436: 19 layers, boxes 2,960,715 GS px^2 over a 
 |---|---|---|---|---|
 | worst-42-4436 | yes, 19 of 21 sheets | 1 | 73 of 4,377,600 | 0 |
 
-**Self-test** (`RD_CHECK_SHEET_FOLD`, `rd_sheet_fold_check.c`): ten prelit sheets over the whole
-of SCENE at FIX 8 to 71, 8 x 8 ramp textures, corner colours that differ, UV offsets per sheet,
-drawn layer by layer, folded, and layer by layer again; passed where the two unfolded draws agree
-byte for byte, the fold was drawn, and every colour byte lies within 2 levels; otherwise the unit
-stays off for the run with the reason in its line.
+At the Pixel's form (the same setting with render passes as VkRenderPass objects,
+`ICO_VK_LEGACY_PASSES=1`, and `--filter anisotropic`; the start-up checks fog early's alone so
+the fog reads in place; the sheet add off both ways), the fold forced off and on, one replay each:
+
+| frame | taken | SCENE's passes off / on | draws off / on | largest difference | pixels differing |
+|---|---|---|---|---|---|
+| worst-42-4436 | yes, 19 of 21, in the fog's read-only pass | 21 / 21 | 234 / 217 | 1 | 56 |
+| at-42-4443 | yes, 19 of 21, in the fog's read-only pass | 21 / 21 | 235 / 217 | 1 | 93 |
+| at-42-4534 | no: boxes under 4 x union | 21 / 21 | 179 / 179 | 0 | 0 (the same bytes) |
+| worst-41-3023 | no: no run of 4 | 16 / 16 | 152 / 152 | 0 | 0 (the same bytes) |
+| worst-40-11867 | no: under 8 layers | 23 / 23 | 184 / 184 | 0 | 0 (the same bytes) |
+
+The bench's rows at that form (`--bench 1`, ROWS `as_one_draw`) on worst-42-4436 and at-42-4443:
+`replaced 19 draws by its own body in 1 of 1 timed replays` on both rows, passes +0, draws -17
+and -18 on the on row (lavapipe's times not quoted). With the fold's begun pass before the
+resume, the plain replay of worst-42-4436 took 22 passes against 21.
+
+**Self-test** (`RD_CHECK_SHEET_FOLD`, `rd_sheet_fold_check.c`): SCENE cleared, a flat sprite
+writing the largest Z over its left quarter, the fog reading SCENE's depth in list 4 (on a device
+that reads it in place the run then follows in the fog's read-only pass, the boat's form), and in
+list 5 ten prelit sheets over the whole of SCENE at FIX 2 to 20 (the sum mostly under 255, so a
+layer's difference is not hidden by the clamp), one 8 x 8 ramp texture, corner colours that
+differ, UV offsets per sheet, the odd sheets' UVs repeated hundreds of times (minified: the levels
+the device's filter setting generates, read trilinear or anisotropic); drawn layer by layer,
+folded, and layer by layer again; passed where the two unfolded draws agree byte for byte, the
+fold was drawn, and every colour byte lies within 2 levels; otherwise the unit stays off for the
+run with the reason in its line. The passed line names the form it ran in: `on (self-test passed:
+10 sheets folded into one draw in the fog's read-only depth pass, the run's texture of 4 levels
+through the anisotropic sampler, D of T colour bytes differ by up to W levels (the bound 2), in
+X ms)`. `rd_sheet_fold_phone` (`port/render/test/rd_sheet_fold_phone.cmake`) runs it at the
+Pixel's form on lavapipe (VkRenderPass objects, the Adreno fakes, the anisotropic filter, the
+read-only pass's stencil by the device's form and by the Vulkan 1.1 layout form) and fails unless
+it passes in that form: 6,721 of 2,332,800 bytes differ there, by up to 1 level, in 9.5 s.
 
 **Switches.** A reversible item: on in a release candidate behind its self-test
 (`RD_SHEET_FOLD_DEFAULT`), off in a release. `ICO_RD_SHEET_FOLD=0|1|held` is the tests' switch
-(1 on without the self-test); no config key. The rc bench's pair in the scene family,
+(1 on without the self-test, `held` the release candidate's default in any build); no config
+key. The rc bench's pair in the scene family,
 `sheet fold: the run of stacked sheets as one draw: on` and `...: off (drawn)` (ROWS
 `as_one_draw`), forces it either way and counts the run's members folded or drawn in
 `rowReplaced`. Lines: `rd: sheet fold: the run 5:212..432 (21 sheets, 19 folded) drawn as one
-draw through sheet_fold_ps in a read-only depth pass begun for it: boxes 2960715 GS px^2, union
-365568 (8.10 x), mask 51x28 tiles of 16 GS px naming N layers a pixel (reported once a run)`;
+draw through sheet_fold_ps in the fog's read-only depth pass: boxes 2960715 GS px^2, union
+365568 (8.10 x), mask 51x28 tiles of 16 GS px naming N layers a pixel (reported once a run)` (or
+"in a read-only depth pass begun for it"); `rd: fog in place: the read-only pass begun again after
+the fog's own read of the depth for its probe or edge check (command 1532; reported once)`;
 a refusal once a run by reason (`rd: sheet fold: a run drawn as today: <reason> (...)`); the
 10 s line `window: sheet fold: R runs folded into one draw (S sheets) | drawn as today: <reason
 counts>`.
