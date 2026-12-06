@@ -325,6 +325,19 @@ With a break row's delta (the ms a reload of SCENE costs) and the MB a reload mo
 line, a reader can multiply out what the other reloads of the frame cost. Test: `rd_cost_split_ab`
 ([TESTING_PROGRAMS_RENDER_2.md](TESTING_PROGRAMS_RENDER_2.md)).
 
+
+**List 0's price rows** (`port/render/rd_l0_price.c`, `rd_l0_price.h`): four priced rows of the
+scene family, `ROWS=lean_passes`, offered where the frame has list 0's actions, the lean entries
+are on and the device blends with two outputs. Each replaces the fragment entry of every pass of
+lists 0 to 2 that a lean entry (or its early twin) draws by a price entry with the row's DrawCB
+word: the lean pixel as it is (the control), a constant colour (the texel's alpha read only where
+the alpha test is on), a constant texel (no texture read), and no side band test and no integer
+rounding. Each adds the passes it turned to the record's replaced count and logs once a frame
+`rd: l0 price: <row>: lists 0-2's lean passes by vu_np_price_nd_ps, vu_np_price_ps and
+vu_np_price_early_ps with the word W (turned so far: N, D, E; two-pass passes left T, unmade U)
+(the rc bench's row; replay R; reported once a frame)`, or once `rd: l0 price: the rows not
+offered: <why>`. Read the other three against the control
+([RENDER_PERF_3.md](RENDER_PERF_3.md#list-0s-fragment-work-priced)).
 ## Rows that keep the baseline's plans
 
 A knock-out row made its commands NOPs in the bench's copy of the frame, so every scan before the
@@ -663,8 +676,8 @@ alone beside the baseline on every kept frame; they are never in a run without R
 | the 4 failing layers before lists 0-2's first blended draw with Z write | the same layers just before the draw from which on the low-resolution depth takes no more writes by the rules: whether it grew after that draw | yes |
 | lists 0-2's blended draws without Z write, then the 4 failing layers | the blended draws' row with the layers: what the low-resolution depth would hold had they not written Z | priced |
 | the motion blur's draw by a constant colour in its pass | the motion blur's draws (its inside and four edge rects) replaced, in its own pass after its swap, by one full-target draw of a constant colour: the pass with a minimal draw | priced |
-| the motion blur's draw by one load of DISPLAY; four loads of DISPLAY; one load of its snapshot; one of each | the same place, one draw through `adreno_probe.hlsl` reading the motion blur's source (DISPLAY: the picture before, at constant offsets), its snapshot (the target before the sprite, written by the pass just before), or both | priced |
-| the motion blur's draw by its arithmetic at fixed offsets; without its lerp (no snapshot); with DISPLAY as its snapshot | the motion blur's sums (the GS bilinear of four DISPLAY texels, the lerp with the snapshot by FIX / 128) with constant offsets and weights, no position or table read; the same writing the bilinear alone; the same with DISPLAY bound in the snapshot's place (no second full-size image) | priced |
+| the motion blur's draw by one load of DISPLAY; four loads of DISPLAY; one load of its snapshot | the same place, one draw through `adreno_probe.hlsl` reading the motion blur's source (DISPLAY: the picture before, at constant offsets) or its snapshot (the target before the sprite, written by the pass just before); the one-of-each probe was retired for the list 0 price entries' slots | priced |
+| the motion blur's draw by its arithmetic at fixed offsets; with DISPLAY as its snapshot (the no-lerp probe retired for the list 0 price entries' slots) | the motion blur's sums (the GS bilinear of four DISPLAY texels, the lerp with the snapshot by FIX / 128) with constant offsets and weights, no position or table read; the same writing the bilinear alone; the same with DISPLAY bound in the snapshot's place (no second full-size image) | priced |
 | the motion blur's inside alone, its edge rects left out | the motion blur's own entries, the four rects beside its inside not drawn (their texels not written) | priced |
 
 "Blend on" in the probe draws is the constant blend ONE / ONE_MINUS_CONSTANT with the constant 0
@@ -680,9 +693,9 @@ and 4.38 Mpx away, and the bench's pass and megabyte columns read the same for t
 motion blur off), each against the "not drawn" row and the others on the same frame: the constant
 colour the pass with a minimal draw; one load of DISPLAY less that a read; four less one three
 more at constant offsets; the snapshot's one load against DISPLAY's the image the pass just before
-wrote against the picture before; one of each two images; the arithmetic at fixed offsets against
-the baseline the motion blur's position and table reads and its edge draws; the arithmetic less
-the same without its lerp the snapshot and the lerp; less the same with DISPLAY as its snapshot
+wrote against the picture before; the arithmetic at fixed offsets against
+the baseline the motion blur's position and table reads and its edge draws; the arithmetic
+less the same with DISPLAY as its snapshot
 the second full-size image; the baseline against the inside alone the edge draws.
 
 Lines, once a frame each: `rd: adreno: <row>: <what> (the rc bench's row; replay R; reported

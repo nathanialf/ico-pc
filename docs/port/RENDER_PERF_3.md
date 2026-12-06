@@ -1778,3 +1778,123 @@ it the stencil stays loaded there; the form for such a device is the layout
 `DEPTH_READ_ONLY_STENCIL_ATTACHMENT_OPTIMAL` (Vulkan 1.1: depth read-only, stencil writable, so
 its load can be DONT_CARE), which needs the fog's depth binding in that layout too (the backend's
 sampled-depth layout is fixed today): not built.
+
+## List 0's fragment work, priced
+
+**Why.** On the Pixel 4 XL (Adreno 640, Enhanced 3040x1440) the opening's lamps picture costs
+33 ms of GPU a picture in play and 38 to 42 ms in the bench, against 22.2 ms needed. The phone's
+rows on the worst lamps frame (GPU ms against the baseline): list 0's no-planes passes by the
+full `vu_np_ps` instead of the lean entries +10.65 (a loss: the one row where list 0's shader
+weight moved the frame); list 0's blending off -2.56; SCENE's pass ended and begun once more in
+list 0's middle +5.52; the whole glow not drawn and its paste over half the target inside noise.
+Earlier rows: depth-failed fragments nearly free, hidden-draw culling and Hi-Z no gain,
+per-fragment float and discard changes no gain. How much of what is left is the lean entries'
+own fragment work, and in which part, had not been priced.
+
+### The account of list 0 (CPU)
+
+`rd_replay_tool --no-device --l0-fill 3042x1440` prints, after its `l0 fill` line, the account
+of list 0 by state (`tools/rd_replay_l0acct.c`, over `rd_zhide.h` `rd_zhide_l0_opt`: the culler's
+model raster of list 0's VU draws on SCENE). A fragment "may pass" against the model's depth
+bound. Every list 0 draw of these frames is alpha-tested with the AFAIL FB_ONLY split, whose depth
+write the model cannot prove, so the account brackets the passing count: the upper bound is the
+alpha tests as drawn (no depth bound written: every fragment may pass); the lower bound takes
+every alpha test as passing (each draw writes its depth at every fragment it rasterises). List 0
+alone (lists 1 and 2 not counted; the GPU table above, "Lists 0-2 (list 0's pass), per fragment
+entry", has the lamps' and the hall's shaded fragments by entry, lists 0-2 together).
+
+| frame | draws | rasterised M | may pass M | blended draws (rasterised M) | texture 256 or 512 (rasterised M) | overdraw a covered texel, rasterised / passing lower bound | lower bound today / front to back exact / by depth alone M |
+|---|---|---|---|---|---|---|---|
+| lamps 1-1151 | 45 | 15.51 | 12.40..15.51 | 29 (6.78) | 32 (12.81) | 3.88 / 3.10 | 12.40 / 10.22 / 9.67 |
+| lamps 1-952 | 54 | 9.06 | 6.61..9.06 | 36 (3.60) | 27 (5.91) | 3.27 / 2.39 | 6.61 / 5.74 / 5.35 |
+| lamps 1-1196 | 44 | 13.82 | 9.57..13.82 | 29 (9.70) | 31 (12.69) | 3.90 / 2.70 | 9.57 / 8.85 / 8.57 |
+| hall 43-6148 | 366 | 17.64 | 10.68..17.64 | 50 (0.29) | 211 (12.95) | 4.03 / 2.44 | 10.68 / 9.44 / 6.16 |
+| stage 40 11867 | 94 | 11.19 | 6.61..11.19 | 11 (0.07) | 35 (3.26) | 2.55 / 1.51 | 6.61 / 6.61 / 5.22 |
+
+- Every draw writes Z, every sampler is linear for magnification and minification (with the
+  Enhanced mips and the anisotropic upgrade on the GPU), every draw is textured, every draw but
+  stage 40's 12 (another AFAIL) is the FB_ONLY split (on the GPU the alpha plan makes some one
+  pass by their As range, the rest the a and b passes).
+- Programs (the lights are per vertex): lamps 1-1151 prelit 16 draws 8.73 M, skin with
+  specular 29 draws 6.78 M; hall prelit 258 draws 15.82 M, lit 74 draws 1.58 M, skin 34 draws
+  0.24 M; stage 40 prelit 69 draws 7.28 M, lit 15 draws 3.84 M.
+- Fog: none per fragment in the lean entries (list 3's own pass draws it).
+- Overdraw (texels of SCENE by fragments): lamps 1-1151 rasterised 384,074 none, 514,053 one,
+  764,673 two, 679,621 three, 768,941 four, 1,111,799 five to eight, 155,906 nine to 16, 1,413
+  more; the passing lower bound 650,406 / 1,040,247 / 977,208 / 549,198 / 754,638 / 24,709 / 0.
+  Hall: rasterised 1,150,341 / 57,426 / 1,267,490 / 245,081 / 1,340,596 / 314,855 / 4,691.
+- The order: under the lower bound the exact front to back order (the boxes and depth ranges
+  rule) leaves 82 %, 87 %, 92 %, 88 % and 100 % of today's passing fragments; front to back by
+  depth alone (not exact) 78 %, 81 %, 90 %, 58 % and 79 %. The renderer's own exact order
+  (`rd_f2b.c`, below) takes fewer draws: it needs the alpha test proven passing.
+
+### The rows
+
+Scene family; `ROWS=lean_passes` (`ICO_RD_BENCH_ROWS=lean_passes` in rd_replay_tool's bench with
+`--bench-candidates DIR`) names the four new ones. Each is priced (the picture changes; the
+control is the same bytes on lavapipe, below, not proven on the phone) and adds every pass it
+turned to `rowReplaced`. They replace the fragment entry of every pass of lists 0 to 2 that a
+lean entry or a lean entry's early twin draws by a price entry (`rd_l0_price.c`, `vu_common.hlsli`
+`vu_pixel_price`), which reads the row's word from the DrawCB (`g_aux1.x`):
+
+| row | word | what changes |
+|---|---|---|
+| `list 0's lean passes by the price entries as they are, the price rows' control (priced)` | 0 | nothing: the lean pixel, with FBA and the alpha test's words read at run time and the word's branch (the other rows are read against this one) |
+| `list 0's lean passes writing a constant colour, the texel's alpha only where tested (priced)` | 1 | (a) a constant colour; the texture read only for the alpha where the alpha test is on (it decides coverage); same depth |
+| `list 0's lean passes with a constant texel, no texture read (priced)` | 2 | (b) no texture read: MODULATE with a constant texel |
+| `list 0's lean passes without the side band's test and the integer rounding (priced)` | 3 | (d) no side band test (`vu_pixel_in_picture`), no `vu_col_int`, `vu_texel_int` or MODULATE floor and clamp; the lean entries compute no fog and no lighting term per fragment, so these are the per-fragment terms left beside the texel |
+
+The entries keep each pass's form: `vu_np_price_nd_ps` (no discard, early fragment tests) for
+the discard-free entries, `vu_np_price_ps` for the s, a and b entries, `vu_np_price_early_ps`
+for their early twins. Dual-source builds only (the Pixel blends so); a two-pass pass is left as
+it is and counted. Slots: three, freed by retiring `sprite_float_date_gt_ps` (above) and the
+adreno motion blur probes `adreno_mb_d1s1_ps` and `adreno_mb_nolerp_ps` (never run on the phone;
+their rows went with them): 224 of 224.
+
+The other parts of the list are rows already built and priced on the phone (lamps worst,
+GPU ms): (c) `list 0: textures bilinear on their first level, no mips (priced)` -0.09 and
+`list 0: textures nearest on their first level (priced)` +0.04; (e) `list 0's opaque draws
+nearest first where the order cannot change a byte (the same bytes)` -0.07 and the farthest
+first +0.09 (`rd_f2b.c`, exact); (g) `list 0: its alpha test off, one pass a draw without discard
+(priced)` +0.14; all inside noise. (f), list 0 drawn depth-only first and then in colour with
+depth-equal, is not built: the existing pre-pass machinery forces it only for the alpha-tested
+splits (`list 0's alpha-test splits by depth first ...`, rd_zfirst.c, +0.93 inside noise), and a
+whole-list depth-only walk needs a second walk of list 0 in rd_replay.c (at its file cap; the
+LRZ package's finding); the floor rows' "list 0 depth-only" costs about what list 0 costs.
+
+**Lavapipe** (lamps 1-1151, the phone-matched setting with `ICO_VK_FAKE_NO_DST=1` and
+`ICO_RD_AURA_PASTE=band`, `--bench 1`): `bench: done; every variant ran: 8 of 8` with the four
+new rows and (c), (e) and (g); every new row's line, each replay turning 17 discard-free, 64
+discarding and 56 early passes (`turned so far` rising by 17, 64, 56 a replay); the picture
+after the bench the same bytes. The control marked exact for one run (not committed): 7
+pictures compared, 0 differing. The exact (e): 4 compared, 0 differing; with `ICO_RD_F2B=1` it
+moved 33 draws in 16 runs over 149 replays of the lamps frame and 32 over the hall's (its own
+`--stats` line: of list 0's draws, 323 and 355 blended, 217 and 445 not bounded, 25 and 172
+alpha test not proven). Lavapipe times are not quoted.
+
+### The decision rule
+
+The phone's rows feed this rule; no saving is predicted. "Clearly below" is outside the
+baseline's quartiles with the same sign every round (the bench's own verdict), read against the
+control row for the new rows and against the baseline for the old.
+
+1. Control against the baseline: equal is the precondition for reading the others; a control
+   clearly above says the price entries' run-time words or branch cost, and the rows are read
+   against the control alone.
+2. CONST not clearly below the control: list 0's pixel work is not where the frame's time is;
+   no leaner entry is pursued, and the remaining list 0 time is raster, depth and blend (the
+   blend row's -2.56 stands as the one priced part).
+3. CONST clearly below the control: the weight is in the pixel. Then:
+   - TEXEL clearly below the control: the texture read carries it. A texture format or mip change
+     is allowed only within 2 levels of the picture: the rows (c) (inside noise) already say the
+     filter and mips are not the cost, so the next step is a measured read of the texture
+     formats' bandwidth (RGBA8 at 256 and 512 on these frames), not a format change;
+   - TERMS clearly below the control: the integer rounding and side band test carry it; a leaner
+     entry that drops the side band test where the CPU proves no triangle is beside the picture,
+     and keeps the rounding (exact), is the cut to build and price;
+   - neither: the weight is in the colour arithmetic and output; CONST less TEXEL less TERMS
+     bounds it, and a leaner entry is designed from that remainder.
+4. (e) priced inside noise on both lamps frames: the front to back order stays off by default;
+   the account says the exact rule moves few draws there because the alpha tests are not proven,
+   and only by depth alone (not exact) does the passing lower bound fall by 10 to 42 %, which no
+   exact cut can take. No sort is turned on.
