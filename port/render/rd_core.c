@@ -57,6 +57,7 @@
 #include "rd_vis.h"
 #include "rd_vu_record.h" /* the record's write on the display line */
 #include "rd_vu_skin_check.h"
+#include "rd_zc_fast.h"       /* the zero cut's kept tables, freed at rd_shutdown */
 #include "rhi_device_table.h" /* the summary's device table rows */
 #include "rd_device_rows.h"   /* rd__device_value */
 #include "rd_start_checks.h"  /* the start-up checks' order, times and turns */
@@ -2040,8 +2041,9 @@ void rd_shutdown(void)
         rd__frame_free(&g_rd.frames[i]);
     }
     rd__loss_keep_shutdown();
-    rd__loss_test_reset(); /* the start-up checks' copies (rd_loss_test.h) */
-    rd__shape_shutdown();  /* the draw shapes' tallies (rd_shape.h) */
+    rd__loss_test_reset();  /* the start-up checks' copies (rd_loss_test.h) */
+    rd__shape_shutdown();   /* the draw shapes' tallies (rd_shape.h) */
+    rd__zc_foot_drop_all(); /* the zero cut's footprint tables and copies (rd_zc_fast.h) */
     rd__interp_shutdown();
     for (int i = 0; i < RD_MAX_TARGETS; i++) {
         if (g_rd.targets[i].live || g_rd.targets[i].parked) {

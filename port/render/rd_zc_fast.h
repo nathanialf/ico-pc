@@ -24,7 +24,12 @@
  * A live box is then a scan of two bytes a footprint, the whole image's
  * test 256 compares.  The table is kept with a copy of the texels it was
  * made from and used again only while the image's bytes, size and wrap are
- * those (compared byte for byte at every command): exact by construction.
+ * those (a 64-bit hash of the bytes first, then the bytes compared byte for
+ * byte where the hash matches): exact by construction.  At most
+ * ZC_FOOT_KEPT tables are kept, and at most ZC_FOOT_KEPT_BYTES of tables
+ * and copies together (two of the largest image kept, 1024 x 1024: 4 MiB of
+ * copy and 2 MiB of table each), the least recently used put out first; all
+ * are freed at rd_shutdown (the end, a device rebuild, a loss).
  * rd_zc_sprite_cut stays the reference (rd_zc_fast_test compares the two on
  * random images, sprites and rules; ICO_RD_ZC_FAST=sabotage, a test word,
  * halves every footprint's maxima in the table, which the tests must see). */
@@ -32,6 +37,7 @@
 #define PORT_RENDER_RD_ZC_FAST_H
 
 #include <stdbool.h>
+#include <stddef.h>
 #include <stdint.h>
 
 #include "rd_zero_cut.h"
@@ -65,14 +71,23 @@ int rd_zc_sprite_cut_fast(const RdZcFoot *f, const uint16_t thr[256], const RdZc
                           bool minified, int32_t ox, int32_t oy, int32_t pad, int32_t rect[4],
                           int32_t box[4]);
 
-/* the kept tables (the render thread's): image t's, made or found (its
-   texels, size and wrap compared with those it was made from); NULL where
-   it cannot be kept (the caller takes rd_zc_sprite_cut) */
-const RdZcFoot *rd__zc_foot_of(const RdZcImage *t);
-void rd__zc_foot_drop_all(void);
+#define ZC_FOOT_KEPT 8
+#define ZC_FOOT_KEPT_BYTES (16u * 1024u * 1024u)
 
-/* the tables made and found since the last take (the 10 s figure) */
-void rd__zc_foot_take(uint32_t *made, uint32_t *found);
+/* the kept tables (the render thread's): image t's, made or found (its
+   texels' hash, then its texels, size and wrap compared with those it was
+   made from); NULL where it cannot be kept (the caller takes
+   rd_zc_sprite_cut) */
+const RdZcFoot *rd__zc_foot_of(const RdZcImage *t);
+/* every kept table and copy freed (rd_shutdown: the end, a device rebuild,
+   a loss) */
+void rd__zc_foot_drop_all(void);
+/* the tables kept now and their bytes (tables and copies) */
+void rd__zc_foot_kept(uint32_t *count, size_t *bytes);
+
+/* the tables made, found and put out (the bound) since the last take (the
+   10 s figure) */
+void rd__zc_foot_take(uint32_t *made, uint32_t *found, uint32_t *out);
 /* the same counts, not emptied */
 void rd__zc_foot_peek(uint32_t *made, uint32_t *found);
 

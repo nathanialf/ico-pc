@@ -897,8 +897,10 @@ void rd__zc_line(void)
         k[i] = __atomic_exchange_n(&s_blk.kept[i], 0, __ATOMIC_RELAXED);
         keptAll += k[i];
     }
-    uint32_t made = 0, found = 0;
-    rd__zc_foot_take(&made, &found); /* the sprite test's tables (rd_zc_fast.h) */
+    uint32_t made = 0, found = 0, out = 0, keptN = 0;
+    size_t keptB = 0;
+    rd__zc_foot_take(&made, &found, &out); /* the sprite test's tables (rd_zc_fast.h) */
+    rd__zc_foot_kept(&keptN, &keptB);
     if (s_zc.state == ZC_OFF || (pics == 0u && keptAll == 0u)) {
         return;
     }
@@ -908,10 +910,12 @@ void rd__zc_line(void)
             "window: zero cut: %llu pictures left out lists 4-6's zero work: %llu meshes at FIX 0 "
             "and %llu particle commands not drawn, %llu sprites not drawn, %llu particle "
             "commands cut into %llu runs under their live boxes' scissors | drawn whole "
-            "(commands): %s | footprint tables: %u made, %u found\n",
+            "(commands): %s | footprint tables: %u made, %u found, %u put out by the bound; "
+            "%u kept now, %.1f MiB (at most %u and %u MiB)\n",
             (unsigned long long)pics, (unsigned long long)meshes, (unsigned long long)cmds,
             (unsigned long long)sprites, (unsigned long long)cut, (unsigned long long)runs, words,
-            made, found);
+            made, found, out, keptN, (double)keptB / (1024.0 * 1024.0), (unsigned)ZC_FOOT_KEPT,
+            (unsigned)(ZC_FOOT_KEPT_BYTES / (1024u * 1024u)));
 }
 
 int rd__zc_stats_text(char *out, size_t cap)

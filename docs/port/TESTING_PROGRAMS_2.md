@@ -931,7 +931,8 @@ page's do ([Reading the entries](TESTING_PROGRAMS.md#reading-the-entries)).
   sprite test from a footprint table (`rd_zc_fast.h`) against `rd_zc_sprite_cut`: the rule's
   thresholds at every (mtc, mta), 120000 answers over random images, boxes and sprites (REPEAT,
   CLAMP, minified, the sabotage's pad) the same, the kept tables found again only for the same
-  bytes, the table quicker on 64 minified sprites of a 256 x 256 puff; `_sabotage`
+  bytes, the bound (eight tables and 16 MiB, the least recently used put out) and the free, the
+  table quicker on 64 minified sprites of a 256 x 256 puff; `_sabotage`
   (`ICO_RD_ZC_FAST=sabotage`, every footprint's maxima halved): differences seen.
 - `rd_zc_fast_ab.cmake` (`rd_zc_fast_ab`, `rd_zc_fast_ab_sabotage`; `rd_zero_cut.cmake`): the
   fixtures of `port/render/test/fixtures/lists/zero_cut.txt` at the Pixel 4 XL's setting, the zero

@@ -11,6 +11,9 @@
  *            rd_zc_sprite_cut's return, rect and box
  *   kept     rd__zc_foot_of: the same table for the same bytes, a new one
  *            after a byte changes, another for another wrap
+ *   bound    ZC_FOOT_KEPT small images and one more: the least recently used
+ *            put out, the one used last kept; 1024 x 1024 images: never past
+ *            ZC_FOOT_KEPT_BYTES; rd__zc_foot_drop_all: nothing kept, 0 bytes
  *   speed    a 256 x 256 puff with generated levels, 64 minified sprites:
  *            the table's quickest repeat under the reference's quickest
  *   sabotage (argument "sabotage", ICO_RD_ZC_FAST=sabotage) every footprint's
@@ -162,26 +165,95 @@ static void keptCheck(void)
     }
     RdZcImage t = {px, 16, 16, RD_WRAP_REPEAT, RD_WRAP_REPEAT};
     rd__zc_foot_drop_all();
-    uint32_t made = 0, found = 0;
-    rd__zc_foot_take(&made, &found);
+    uint32_t made = 0, found = 0, out = 0;
+    rd__zc_foot_take(&made, &found, &out);
     const RdZcFoot *a = rd__zc_foot_of(&t);
     const RdZcFoot *b = rd__zc_foot_of(&t);
     CHECK(a != NULL && a == b);
-    rd__zc_foot_take(&made, &found);
+    rd__zc_foot_take(&made, &found, &out);
     CHECK(made == 1u && found == 1u);
     px[100] ^= 0xFFu;
     const RdZcFoot *c = rd__zc_foot_of(&t);
-    rd__zc_foot_take(&made, &found);
+    rd__zc_foot_take(&made, &found, &out);
     CHECK(c != NULL && made == 1u && found == 0u);
     t.wrapS = RD_WRAP_CLAMP;
     const RdZcFoot *d = rd__zc_foot_of(&t);
-    rd__zc_foot_take(&made, &found);
+    rd__zc_foot_take(&made, &found, &out);
     CHECK(d != NULL && d != c && made == 1u && found == 0u);
     /* a changed table answers for its own bytes */
     RdZcFoot fresh;
     CHECK(rd_zc_foot_build(&fresh, &t));
     CHECK(d && fresh.ff && memcmp(d->ff, fresh.ff, 17u * 17u * 2u) == 0);
     rd_zc_foot_free(&fresh);
+    rd__zc_foot_drop_all();
+}
+
+static void boundCheck(void)
+{
+    uint32_t made = 0, found = 0, out = 0, n = 0;
+    size_t bytes = 0;
+    rd__zc_foot_drop_all();
+    rd__zc_foot_take(&made, &found, &out);
+    /* the count: ZC_FOOT_KEPT 8 x 8 images, image 0 used again, one more */
+    static uint8_t small[ZC_FOOT_KEPT + 1][8 * 8 * 4];
+    RdZcImage im[ZC_FOOT_KEPT + 1];
+    for (int k = 0; k <= ZC_FOOT_KEPT; k++) {
+        for (uint32_t i = 0; i < sizeof(small[0]); i++) {
+            small[k][i] = (uint8_t)(i * 13u + (uint32_t)k * 101u + 1u);
+        }
+        im[k] = (RdZcImage){small[k], 8, 8, RD_WRAP_REPEAT, RD_WRAP_REPEAT};
+    }
+    for (int k = 0; k < ZC_FOOT_KEPT; k++) {
+        CHECK(rd__zc_foot_of(&im[k]) != NULL);
+    }
+    CHECK(rd__zc_foot_of(&im[0]) != NULL); /* image 1 the least recently used now */
+    rd__zc_foot_kept(&n, &bytes);
+    CHECK(n == (uint32_t)ZC_FOOT_KEPT && bytes == (size_t)ZC_FOOT_KEPT * (256u + 81u * 2u));
+    CHECK(rd__zc_foot_of(&im[ZC_FOOT_KEPT]) != NULL);
+    rd__zc_foot_take(&made, &found, &out);
+    CHECK(made == (uint32_t)ZC_FOOT_KEPT + 1u && found == 1u && out == 1u);
+    CHECK(rd__zc_foot_of(&im[0]) != NULL); /* kept: found */
+    CHECK(rd__zc_foot_of(&im[1]) != NULL); /* put out: made again */
+    rd__zc_foot_take(&made, &found, &out);
+    CHECK(made == 1u && found == 1u && out == 1u);
+    rd__zc_foot_kept(&n, &bytes);
+    CHECK(n == (uint32_t)ZC_FOOT_KEPT);
+    /* the bytes: 1024 x 1024 images, about 6 MiB each with the table */
+    const size_t big = 1024u * 1024u * 4u;
+    uint8_t *px = malloc(4u * big);
+    CHECK(px != NULL);
+    if (px) {
+        for (size_t i = 0; i < 4u * big; i++) {
+            px[i] = (uint8_t)rnd(); /* four different images */
+        }
+        const size_t one = big + 1025u * 1025u * 2u;
+        for (int k = 0; k < 4; k++) {
+            const RdZcImage t = {px + (size_t)k * big, 1024, 1024, RD_WRAP_CLAMP, RD_WRAP_CLAMP};
+            CHECK(rd__zc_foot_of(&t) != NULL);
+            rd__zc_foot_kept(&n, &bytes);
+            CHECK(bytes <= ZC_FOOT_KEPT_BYTES);
+        }
+        rd__zc_foot_take(&made, &found, &out);
+        /* the last two large ones kept, the small ones and the first two out */
+        rd__zc_foot_kept(&n, &bytes);
+        CHECK(made == 4u && n == 2u && bytes == 2u * one);
+        CHECK(out == (uint32_t)ZC_FOOT_KEPT + 2u);
+        const RdZcImage last = {px + 3u * big, 1024, 1024, RD_WRAP_CLAMP, RD_WRAP_CLAMP};
+        CHECK(rd__zc_foot_of(&last) != NULL);
+        rd__zc_foot_take(&made, &found, &out);
+        CHECK(found == 1u && made == 0u);
+        printf("bound: %u small tables kept at most; 1024 x 1024: %u kept, %.1f MiB of %u MiB\n",
+               (unsigned)ZC_FOOT_KEPT, n, (double)bytes / (1024.0 * 1024.0),
+               (unsigned)(ZC_FOOT_KEPT_BYTES / (1024u * 1024u)));
+        free(px);
+    }
+    /* the free (rd_shutdown's call): nothing kept, no bytes, made again after */
+    rd__zc_foot_drop_all();
+    rd__zc_foot_kept(&n, &bytes);
+    CHECK(n == 0u && bytes == 0u);
+    CHECK(rd__zc_foot_of(&im[0]) != NULL);
+    rd__zc_foot_take(&made, &found, &out);
+    CHECK(made == 1u && found == 0u && out == 0u);
     rd__zc_foot_drop_all();
 }
 
@@ -270,6 +342,7 @@ int main(int argc, char **argv)
            1500u * 40u * 2u);
     CHECK(s_diff == 0u);
     keptCheck();
+    boundCheck();
     speedCheck();
     if (failures) {
         printf("rd_zc_fast_test: %d failures\n", failures);
