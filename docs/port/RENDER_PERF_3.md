@@ -1868,8 +1868,9 @@ and the next shadow reset clears it.
 **What was built** (`rd_ro_stencil.c`). The rule: a read-only pass on a depth whose shadow window
 is closed leaves its stencil untouched (`RhiDepthAttachment.stencilUntouched`: Vulkan
 `VK_ATTACHMENT_LOAD_OP_NONE` and `STORE_OP_NONE`, no access, the bytes in memory kept), where the
-device has the load op (`RhiLimits.loadOpNone`: Vulkan 1.4, or `VK_KHR_load_store_op_none` or
-`VK_EXT_load_store_op_none`; `VK_QCOM_render_pass_store_ops` has the store op alone). The guard
+device has the load op (`RhiLimits.loadOpNone`: `VK_KHR_load_store_op_none` or
+`VK_EXT_load_store_op_none`, enabled on a Vulkan 1.4 device too: the instance is 1.3 at most, so
+the core form is refused without the extension; `VK_QCOM_render_pass_store_ops` has the store op alone). The guard
 (`rd__ro_stencil_bind` from `rd__set_pipeline`): a pipeline with a stencil mode bound in a pass
 the backend began so (its breadcrumb's `stencilNone`) is counted and logged once. The fog's
 read-only self-test draws its read-only pass the same way, so a device that mishandles the form
@@ -1960,8 +1961,8 @@ tiles' bit are written before they are tested within one pass (the unit test's m
 find no untouched pass with a stencil test and catches the sabotage twin that leaves a live window
 unloaded).
 
-**The selection** (`rd__ro_stencil_form`): the load op NONE where the device has it (Vulkan 1.4,
-`VK_KHR_load_store_op_none` or `VK_EXT_load_store_op_none`), else this layout where the device has
+**The selection** (`rd__ro_stencil_form`): the load op NONE where the device has it
+(`VK_KHR_load_store_op_none` or `VK_EXT_load_store_op_none`), else this layout where the device has
 Vulkan 1.1 or `VK_KHR_maintenance2` (with the read-only depth's store op), else off (the stencil
 loaded). The start line names the form taken, e.g. `ro stencil: a read-only pass's stencil (the
 shadow count's, read before it) not loaded (the same picture): on (the build's default); form
