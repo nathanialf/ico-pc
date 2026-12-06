@@ -307,7 +307,9 @@ gate (`rd_release_mali_gate`) runs its arms with their words at 0, as the device
   with the same margin); `ONE_AT_A_TIME` on Arm's GPUs on Android alone, `NARROW_SCOPES` on
   Imagination's alone and `COMP_TWO_PASS` on the Mali class alone, with `ICO_VK_FAKE_VENDOR`'s
   value for each; `NATIVE_DRAW` and `NATIVE_SHARE` on the Mali class alone, the real GPU's under the
-  vendor fake.
+  vendor fake; the four held units (`FOG_EARLY_OFF`, `RO_STENCIL_OFF`, `REDUCE_WINDOW_OFF`,
+  `CLEAR_DUE_OFF`) from the row `mali-held` on the Mali class alone, the real GPU's, and none of
+  them on the Adreno 640 on Qualcomm's driver.
 - `rhi_device_table_equiv` (`port/rhi/test/rhi_device_table_equiv_test.c`, pure): copies of every
   rule the table replaces (`rhi_device_table_ref.inc`, each naming its source lines) against the
   table, value and words byte for byte, over about 1.4 million identities (every vendor that sent
