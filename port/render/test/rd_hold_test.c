@@ -561,11 +561,40 @@ static void stillCamera(void)
     rd_set_camera(&cam);
 }
 
-static const RdFrame *pausedTick(RdMesh part)
+/* the pause menu's text page, drawn by list 11 alone, given new texels at
+ * every tick (tick parity: two texel sets in turn); a room texture drawn
+ * by list 0 (0: none) */
+static void pausePage(RdTex page, int tick)
 {
+    uint8_t px[8 * 8 * 4];
+    memset(px, (tick & 1) ? 0x40 : 0xC0, sizeof(px));
+    rd_update_texture_rect(page, 0, 0, 8, 8, px);
+}
+
+/* what the replay's upload (rd_upload.c rd__upload_dirty_textures) leaves
+ * on a device: no texture dirty, the levels' filter walked; a context made
+ * without one uploads nothing */
+static void uploaded(void)
+{
+    for (uint32_t i = 0; i < RD_MAX_TEXTURES; i++) {
+        g_rd.textures[i].dirty = 0;
+    }
+    g_rd.texDirtyCount = 0;
+    g_rd.texLevelsFilter = (int)g_rd.filterUpgrade;
+}
+
+static const RdFrame *pausedTick(RdMesh part, RdTex page, RdTex wall)
+{
+    static const uint8_t white[4] = {128, 128, 128, 0x80};
     rd_begin_frame();
     stillCamera();
     scene(90, F_AURA);
+    if (wall.id) {
+        rd_select_list(0);
+        rd_texture(wall, RD_TEXFN_MODULATE, RD_TCC_RGBA);
+        sprite(20, 20, 40, 40, white);
+        rd_texture_off();
+    }
     rd_select_list(0);
     RdVuDraw d;
     memset(&d, 0, sizeof(d));
@@ -580,7 +609,14 @@ static const RdFrame *pausedTick(RdMesh part)
     rd_draw_vu_mesh(part, &d, RD_KEY(&kPart, 0, 32));
     shadowCount(TW, TH);
     menu(200, 0);
+    if (page.id) {
+        rd_select_list(11);
+        rd_texture(page, RD_TEXFN_MODULATE, RD_TCC_RGBA);
+        sprite(100, 70, 140, 80, white);
+        rd_texture_off();
+    }
     rd_end_frame(0);
+    uploaded();
     return rd__last_frame();
 }
 
@@ -588,11 +624,13 @@ typedef struct Chain {
     RdHoldMotion motion;
     bool take;
     uint64_t ref;
+    RdHoldIn refIn; /* the chain's first take's upload facts */
     int counts[RD_HOLD_COUNT];
 } Chain;
 
-/* one picture through the chain's rules: its decision */
-static int chainStep(Chain *ch, uint64_t key)
+/* one picture (frame f, its lists key) through the chain's rules, the
+ * upload facts read as rd_hold.c decide reads them: its decision */
+static int chainStep(Chain *ch, const RdFrame *f, uint64_t key)
 {
     const bool copyOk = rd__hold_motion_step(&ch->motion, true, key);
     RdHoldIn in;
@@ -602,9 +640,13 @@ static int chainStep(Chain *ch, uint64_t key)
     in.take = ch->take;
     in.lists = key;
     in.refLists = ch->ref;
+    rd__hold_upload_facts(f, &in);
+    in.refMeshGen = ch->refIn.meshGen;
+    in.refTexGen = ch->refIn.texGen;
     const int why = rd__hold_why(&in);
-    if (why == RD_HOLD_FIRST || why == RD_HOLD_LISTS) {
+    if (why == RD_HOLD_FIRST || why == RD_HOLD_LISTS || why == RD_HOLD_UPLOADS) {
         ch->ref = key;     /* a new chain: this picture its first take */
+        ch->refIn = in;    /* rd_hold.c: s_h.meshGen, s_h.texGen */
         ch->take = copyOk; /* the copy left out: no take (rd_hold.c take) */
     } else if (why == RD_HOLD_FEEDBACK) {
         ch->take = ch->take || copyOk;
@@ -639,9 +681,17 @@ static void testPhoneSequence(void)
     RdHoldKeyParts prevParts;
     memset(&prevParts, 0, sizeof(prevParts));
     bool said = false;
-    (void)pausedTick(pb); /* the tick before the first */
+    /* the pause menu's page: list 11 alone draws it, new texels each tick */
+    uint8_t px0[8 * 8 * 4];
+    memset(px0, 0x80, sizeof(px0));
+    const RdTex page = rd_create_texture(8, 8, px0, (RdTexA)0, "pause menu page");
+    CHECK(page.id != 0, "the menu's page");
+    const RdTex none = {0};
+    pausePage(page, 1);
+    (void)pausedTick(pb, page, none); /* the tick before the first */
     for (int t = 0; t < 12; t++) {
-        (void)pausedTick((t & 1) ? pb : pa);
+        pausePage(page, t);
+        (void)pausedTick((t & 1) ? pb : pa, page, none);
         for (int k = 0; k < 2; k++) {
             /* the tick picture, then the in-between one; at 0.43 the room's
                still camera blended through rd__blend_affine came out with
@@ -687,16 +737,22 @@ static void testPhoneSequence(void)
             sameAsBefore += keyed && key == before;
             keyed++;
             before = key;
-            (void)chainStep(&ch, key);
+            (void)chainStep(&ch, f, key);
             pictures++;
         }
         /* the picture shown again: no list, left out of the chain */
         CHECK(rd__hold_frame(&shown, 1, true) == &shown, "tick %d: shown again", t);
     }
     printf("rd_hold_test: phone sequence: %d pictures: %d held, %d first, %d lists differ, "
-           "%d feedback; keys equal to the picture before's %d of %d\n",
+           "%d feedback, %d uploads; keys equal to the picture before's %d of %d\n",
            pictures, ch.counts[RD_HOLD_HELD], ch.counts[RD_HOLD_FIRST], ch.counts[RD_HOLD_LISTS],
-           ch.counts[RD_HOLD_FEEDBACK], sameAsBefore, keyed - 1);
+           ch.counts[RD_HOLD_FEEDBACK], ch.counts[RD_HOLD_UPLOADS], sameAsBefore, keyed - 1);
+    /* the shadow count's view destroyed with its temporary at every tick
+       and the menu's page given new texels: neither is read by lists 0-10
+       (the paused Pixel 4 XL: "145 replayed (... 140 uploads ...)", 0
+       textures uploaded a replay) */
+    CHECK(ch.counts[RD_HOLD_UPLOADS] == 0, "uploads %d times, want none",
+          ch.counts[RD_HOLD_UPLOADS]);
     CHECK(sameAsBefore == keyed - 1, "every key equals the picture before's (%d of %d)",
           sameAsBefore, keyed - 1);
     CHECK(ch.counts[RD_HOLD_HELD] * 2 > pictures, "held %d of %d pictures, want above half",
@@ -706,12 +762,12 @@ static void testPhoneSequence(void)
        shape (a real morph) keys apart */
     RdMeshRec *mb = rd__mesh_rec(pb.id);
     if (mb) {
-        (void)pausedTick(pa);
+        (void)pausedTick(pa, none, none);
         const uint64_t ka =
             rd__hold_lists_key(rd__interp_frame(rd__prev_frame(), rd__last_frame(), 0.4f, 1, NULL));
         ((uint8_t *)mb->stream)[4] ^= 1u;
         rd__mesh_stream_written(mb);
-        (void)pausedTick(pb);
+        (void)pausedTick(pb, none, none);
         const uint64_t kb =
             rd__hold_lists_key(rd__interp_frame(rd__prev_frame(), rd__last_frame(), 0.4f, 1, NULL));
         CHECK(ka != kb, "the other packet with another shape: another key");
@@ -720,6 +776,65 @@ static void testPhoneSequence(void)
     }
     rd_destroy_vu_mesh(pa);
     rd_destroy_vu_mesh(pb);
+    rd_destroy_texture(page);
+}
+
+/* The sabotage twin of the phone sequence's uploads: a room texture lists
+ * 0-10 read, given new texels once at tick 4 and then at every tick from
+ * tick 8: each change refuses the hold at its first picture ("uploads"),
+ * named; the same texels written again refuse nothing */
+static int twinTick(Chain *ch, RdMesh part, RdTex wall)
+{
+    (void)pausedTick(part, (RdTex){0}, wall);
+    int ups = 0;
+    for (int k = 0; k < 2; k++) {
+        const RdFrame *f =
+            rd__interp_frame(rd__prev_frame(), rd__last_frame(), k ? 0.92f : 0.43f, k == 0, NULL);
+        if (f) {
+            ups += chainStep(ch, f, rd__hold_lists_key(f)) == RD_HOLD_UPLOADS;
+        }
+    }
+    return ups;
+}
+
+static void testUploadTwin(void)
+{
+    float stream[3][4];
+    memset(stream, 0, sizeof(stream));
+    const uint32_t index[3] = {0, 1, 2};
+    RdVuBatchRec b;
+    memset(&b, 0, sizeof(b));
+    b.indexCount = 3;
+    b.vertexCount = 3;
+    const RdMesh part = {rd__vu_mesh_create_raw(stream, 3, 1, index, 3, &b, 1, "twin")};
+    uint8_t px[8 * 8 * 4];
+    memset(px, 0x30, sizeof(px));
+    const RdTex wall = rd_create_texture(8, 8, px, (RdTexA)0, "room wall");
+    Chain ch;
+    memset(&ch, 0, sizeof(ch));
+    int ups[12];
+    for (int t = 0; t < 12; t++) {
+        if (t == 4 || t >= 8) {
+            px[3] = (uint8_t)(0x31 + t); /* new texels */
+        }
+        rd_update_texture(wall, px); /* the same texels at the other ticks */
+        ups[t] = twinTick(&ch, part, wall);
+    }
+    printf("rd_hold_test: upload twin: %d held, %d first, %d uploads, %d feedback; uploads at "
+           "ticks 0-11: %d %d %d %d %d %d %d %d %d %d %d %d\n",
+           ch.counts[RD_HOLD_HELD], ch.counts[RD_HOLD_FIRST], ch.counts[RD_HOLD_UPLOADS],
+           ch.counts[RD_HOLD_FEEDBACK], ups[0], ups[1], ups[2], ups[3], ups[4], ups[5], ups[6],
+           ups[7], ups[8], ups[9], ups[10], ups[11]);
+    CHECK(ups[4] == 1, "the wall's new texels at tick 4: one picture refused (%d)", ups[4]);
+    for (int t = 8; t < 12; t++) {
+        CHECK(ups[t] == 1, "tick %d: the wall changed again: refused (%d)", t, ups[t]);
+    }
+    for (int t = 1; t < 8; t++) {
+        CHECK(t == 4 || ups[t] == 0, "tick %d: the same texels: not refused (%d)", t, ups[t]);
+    }
+    CHECK(ch.counts[RD_HOLD_HELD] >= 12, "held %d of 24, want 12 or more", ch.counts[RD_HOLD_HELD]);
+    rd_destroy_texture(wall);
+    rd_destroy_vu_mesh(part);
 }
 
 /* a frame with list 3 drawing into temporaries: shape 0 one temporary of
@@ -823,6 +938,7 @@ int main(void)
     testMoved();
     testShownAgain();
     testPhoneSequence();
+    testUploadTwin();
     testTemps();
     testCmdDiff();
     testFeedPair();

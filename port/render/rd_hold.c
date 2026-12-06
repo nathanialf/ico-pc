@@ -680,9 +680,7 @@ static int decide(const RdFrame *f, int keep, RdHoldIn *in)
     in->take = s_h.take && s_h.held.id != 0;
     in->lists = rd__hold_moved_key(f); /* the key, its parts against the picture before's */
     in->state = rd__hold_state_key();
-    in->meshGen = rd__hold_mesh_gen();
-    in->texGen = rd__hold_tex_gen();
-    in->texWaiting = g_rd.texDirtyCount != 0 || g_rd.texLevelsFilter != (int)g_rd.filterUpgrade;
+    rd__hold_upload_facts(f, in);
     in->refLists = s_h.lists;
     in->refState = s_h.state;
     in->refMeshGen = s_h.meshGen;

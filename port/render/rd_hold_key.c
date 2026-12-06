@@ -775,6 +775,14 @@ int rd__hold_why(const RdHoldIn *in)
     return in->settled ? RD_HOLD_HELD : RD_HOLD_FEEDBACK;
 }
 
+void rd__hold_upload_facts(const RdFrame *f, RdHoldIn *in)
+{
+    (void)f;
+    in->meshGen = rd__hold_mesh_gen();
+    in->texGen = rd__hold_tex_gen();
+    in->texWaiting = g_rd.texDirtyCount != 0 || g_rd.texLevelsFilter != (int)g_rd.filterUpgrade;
+}
+
 const char *rd__hold_why_text(int why)
 {
     static const char *const k[RD_HOLD_COUNT] = {

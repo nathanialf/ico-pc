@@ -188,6 +188,9 @@ typedef struct RdHoldIn {
 } RdHoldIn;
 
 int rd__hold_why(const RdHoldIn *in);
+/* the uploads' facts of frame f (meshGen, texGen, texWaiting) into in, as
+ * rd_hold.c's decision reads them (the tests apply the same) */
+void rd__hold_upload_facts(const RdFrame *f, RdHoldIn *in);
 const char *rd__hold_why_text(int why);
 
 /* The copy while the scene moves under the menu.  A take copies SCENE at
