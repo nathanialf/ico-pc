@@ -7,7 +7,8 @@
 #include <string.h>
 
 #include "shader_consts.h"
-#include "shaders_gen.h" /* ico_find_shader */
+#include "shaders_gen.h"    /* ico_find_shader */
+#include "rd_device_rows.h" /* rd__device_value: the row mali's REDUCE_WINDOW_OFF */
 
 static const char *const kPresent[RD_RWIN_P_COUNT] = {
     "taken",
@@ -142,6 +143,9 @@ bool rd__rwin_on(void)
     } else if (s_sw.lost > 0) {
         on = false;
         how = "for this start: the loss ladder, a start before this one lost the graphics device";
+    } else if (g_rd.hasDevice && rd__device_value(RHI_DC_REDUCE_WINDOW_OFF) != 0) {
+        on = false;
+        how = "the device table's REDUCE_WINDOW_OFF, row mali: held back on this device";
     } else {
         on = RD_REDUCE_WINDOW_DEFAULT != 0;
         how = "the build's default";

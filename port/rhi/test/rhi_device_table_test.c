@@ -174,9 +174,9 @@ static void testDevices(void)
           "v1.r32p1-01eac0.2a893c04ca0026c2e6802dbe7d7af5c5, version 32.1.0",
           "32.1.0"},
          "device table: Mali-G52 MC2 (device 13b5:74021000; driver ID 9, version 32.1.0; Vulkan "
-         "1.1.177; Android): 9 of the table's 30 rows: tile-vendors, android, tiler, tile-phone, "
-         "arm, arm-android, mali, mali-g52, tile-classes; overridden here: other-tiler",
-         "device table rows: 9 of 30 (the start lines name them)"},
+         "1.1.177; Android): 10 of the table's 31 rows: tile-vendors, android, tiler, tile-phone, "
+         "arm, arm-android, mali, mali-held, mali-g52, tile-classes; overridden here: other-tiler",
+         "device table rows: 10 of 31 (the start lines name them)"},
         {"Adreno 740",
          {RHI_DT_VULKAN, RHI_DT_ANDROID, 0, 0, 0x5143u, 0x43050A01u, 8, API(1, 3, 128),
           "Adreno (TM) 740",
@@ -185,11 +185,11 @@ static void testDevices(void)
           "E031.41.03.64 Driver Branch:, version 512.676.1",
           "512.676.1"},
          "device table: Adreno (TM) 740 (device 5143:43050a01; driver ID 8, version 512.676.1; "
-         "Vulkan 1.3.128; Android): 13 of the table's 30 rows: tile-vendors, android, tiler, "
+         "Vulkan 1.3.128; Android): 13 of the table's 31 rows: tile-vendors, android, tiler, "
          "tile-phone, qualcomm-android, qualcomm, qualcomm-text, qualcomm-text-android, "
          "qualcomm-vendor, adreno, adreno-740-qualcomm, stock-qualcomm-android, tile-classes; "
          "overridden here: other-tiler",
-         "device table rows: 13 of 30 (the start lines name them)"},
+         "device table rows: 13 of 31 (the start lines name them)"},
         {"PowerVR DXT",
          {RHI_DT_VULKAN, RHI_DT_ANDROID, 0, 0, 0x1010u, 0x71061212u, 7, API(1, 4, 344),
           "PowerVR D-Series DXT-48-1536 MC1",
@@ -197,25 +197,25 @@ static void testDevices(void)
           "1.693.3716",
           "1.693.3716"},
          "device table: PowerVR D-Series DXT-48-1536 MC1 (device 1010:71061212; driver ID 7, "
-         "version 1.693.3716; Vulkan 1.4.344; Android): 8 of the table's 30 rows: tile-vendors, "
+         "version 1.693.3716; Vulkan 1.4.344; Android): 8 of the table's 31 rows: tile-vendors, "
          "android, tiler, tile-phone, powervr, powervr-android, powervr-dxt-48-1536, "
          "tile-classes; overridden here: other-tiler",
-         "device table rows: 8 of 30 (the start lines name them)"},
+         "device table rows: 8 of 31 (the start lines name them)"},
         {"Intel HD 530",
          {RHI_DT_VULKAN, RHI_DT_WINDOWS, 0, 0, 0x8086u, 0x1912u, 5, API(1, 3, 215),
           "Intel(R) HD Graphics 530",
           "device 8086:1912; driver Intel Corporation Intel driver, version 101.2125", "101.2125"},
          "device table: Intel(R) HD Graphics 530 (device 8086:1912; driver ID 5, version "
-         "101.2125; Vulkan 1.3.215; Windows): 1 of the table's 30 rows: intel-windows-1.3.215",
-         "device table rows: 1 of 30 (the start lines name them)"},
+         "101.2125; Vulkan 1.3.215; Windows): 1 of the table's 31 rows: intel-windows-1.3.215",
+         "device table rows: 1 of 31 (the start lines name them)"},
         {"RTX 3090",
          {RHI_DT_VULKAN, RHI_DT_WINDOWS, 0, 0, 0x10DEu, 0x2204u, 4, API(1, 4, 341),
           "NVIDIA GeForce RTX 3090", "device 10de:2204; driver NVIDIA 610.88, version 610.88",
           "610.88"},
          "device table: NVIDIA GeForce RTX 3090 (device 10de:2204; driver ID 4, version 610.88; "
-         "Vulkan 1.4.341; Windows): none of the table's 30 rows: every choice as capability and "
+         "Vulkan 1.4.341; Windows): none of the table's 31 rows: every choice as capability and "
          "self-tests decide",
-         "device table rows: none of 30"},
+         "device table rows: none of 31"},
     };
     char line[2048];
     for (size_t i = 0; i < sizeof devs / sizeof devs[0]; i++) {
@@ -320,15 +320,15 @@ static void testOtherBackends(void)
         {{RHI_DT_D3D12, RHI_DT_WINDOWS, 0, 0, 0u, 0u, 0, 0, "Microsoft Basic Render Driver", NULL,
           NULL},
          "device table: Microsoft Basic Render Driver (device 0000:0000; D3D12; Windows): 1 of "
-         "the table's 30 rows: vendor-unknown"},
+         "the table's 31 rows: vendor-unknown"},
         {{RHI_DT_D3D11, RHI_DT_WINDOWS, 0, 0, 0x10DEu, 0x1380u, 0, 0, "NVIDIA GeForce GTX 750 Ti",
           "driver version 32.0.15.8180", NULL},
          "device table: NVIDIA GeForce GTX 750 Ti (device 10de:1380; D3D11; Windows): none of the "
-         "table's 30 rows: every choice as capability and self-tests decide"},
+         "table's 31 rows: every choice as capability and self-tests decide"},
         {{RHI_DT_OPENGL, RHI_DT_LINUX, 0, 0, 0u, 0u, 0, 0, "llvmpipe (LLVM 19.1.7, 256 bits)",
           "llvmpipe (LLVM 19.1.7, 256 bits) 4.5 (Core Profile) Mesa 25.0.7", NULL},
          "device table: llvmpipe (LLVM 19.1.7, 256 bits) (device 0000:0000; OpenGL; Linux): 2 of "
-         "the table's 30 rows: vendor-unknown, mesa-drivers"},
+         "the table's 31 rows: vendor-unknown, mesa-drivers"},
     };
 
     char line[RHI_DT_LINE_MAX];
@@ -912,6 +912,33 @@ static void testCompTwoPass(void)
               (int)c.value[RHI_DC_NATIVE_SHARE], k[i].want);
         CHECK(!k[i].want || c.row[RHI_DC_NATIVE_SHARE] == row,
               "%s: NATIVE_SHARE set by the mali row", k[i].tag);
+        /* the units held back on the class (rd_fog_early.c, rd_ro_stencil.c,
+           rd_reduce_window.c, rd_clear_due.c): the row mali-held, the same
+           identities, and on no other device (the Adreno 640 among them) */
+        static const RhiDeviceChoice held[] = {RHI_DC_FOG_EARLY_OFF, RHI_DC_RO_STENCIL_OFF,
+                                               RHI_DC_REDUCE_WINDOW_OFF, RHI_DC_CLEAR_DUE_OFF};
+        for (size_t h = 0; h < sizeof held / sizeof held[0]; h++) {
+            CHECK(c.value[held[h]] == k[i].want, "%s: %s %d, want %d", k[i].tag,
+                  rhi_device_choice_name(held[h]), (int)c.value[held[h]], k[i].want);
+            CHECK(!k[i].want || c.row[held[h]] == rhi_device_table_find("mali-held"),
+                  "%s: %s set by the row mali-held", k[i].tag, rhi_device_choice_name(held[h]));
+        }
+    }
+    {
+        /* the owner's Pixel 4 XL keeps every one of them (its numbers stand) */
+        RhiDeviceId id;
+        RhiDeviceChoices c;
+        memset(&id, 0, sizeof id);
+        id.backend = RHI_DT_VULKAN;
+        id.os = RHI_DT_ANDROID;
+        id.vendorId = 0x5143u;
+        id.deviceId = 0x06040001u;
+        id.driverId = 8u;
+        id.deviceName = "Adreno (TM) 640";
+        rhi_device_table_eval(&id, NULL, &c);
+        CHECK(!c.value[RHI_DC_FOG_EARLY_OFF] && !c.value[RHI_DC_RO_STENCIL_OFF] &&
+                  !c.value[RHI_DC_REDUCE_WINDOW_OFF] && !c.value[RHI_DC_CLEAR_DUE_OFF],
+              "the Adreno 640 holds none of the Mali's held units back");
     }
 
     static const struct {
@@ -950,6 +977,9 @@ static void testCompTwoPass(void)
         CHECK(c.value[RHI_DC_NATIVE_SHARE] == (f[i].real == 0x13B5u ? 1 : 0),
               "%s: NATIVE_SHARE %d, want the real GPU's", f[i].tag,
               (int)c.value[RHI_DC_NATIVE_SHARE]);
+        CHECK(c.value[RHI_DC_FOG_EARLY_OFF] == (f[i].real == 0x13B5u ? 1 : 0),
+              "%s: FOG_EARLY_OFF %d, want the real GPU's", f[i].tag,
+              (int)c.value[RHI_DC_FOG_EARLY_OFF]);
     }
 }
 

@@ -8,6 +8,7 @@
 
 #include "rd_bench.h" /* rd__clear_due_bench_force */
 #include "rd_internal.h"
+#include "rd_device_rows.h" /* rd__device_value: the row mali's CLEAR_DUE_OFF */
 
 /* the build's default, on in a release too (the owner's word of 2026-12-05) */
 #define RD_CLEAR_DUE_DEFAULT 1
@@ -31,10 +32,24 @@ int rd__clear_due_env(void)
                                         : -1;
 }
 
+/* held back by the device table (CLEAR_DUE_OFF, the row mali) where no
+   test word decides: said once */
+static bool held(int e)
+{
+    static bool said;
+    const bool h = e < 0 && g_rd.hasDevice && rd__device_value(RHI_DC_CLEAR_DUE_OFF) != 0;
+    if (h && !said) {
+        said = true;
+        rd__log("pass cut: the lazy clear pended at the first touch: off (the device table's "
+                "CLEAR_DUE_OFF, row mali: held back on this device): drawn at the replay's start");
+    }
+    return h;
+}
+
 static bool asked(void)
 {
     const int e = rd__clear_due_env();
-    return e >= 2 || (e < 0 && RD_CLEAR_DUE_DEFAULT);
+    return e >= 2 || (e < 0 && RD_CLEAR_DUE_DEFAULT && !held(e));
 }
 
 int rd__clear_due_test_state(const char **words)
@@ -49,7 +64,9 @@ bool rd__clear_due_default(const char **why)
 {
     const bool on = asked() && s_cd.test == 1;
     if (why) {
-        *why = on               ? "its start-up self-test passed"
+        *why = on ? "its start-up self-test passed"
+               : !asked() && held(rd__clear_due_env())
+                   ? "held back by the device table (CLEAR_DUE_OFF): drawn at the replay's start"
                : !asked()       ? "not asked: drawn at the replay's start"
                : s_cd.test == 0 ? "its self-test failed: drawn at the replay's start"
                                 : "its self-test not passed: drawn at the replay's start";
