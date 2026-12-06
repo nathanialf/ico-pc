@@ -92,6 +92,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include "rd_try_rows.h" /* the rc bench's scale rows */
 #include "rd_internal.h"
 #include "rd_device_rows.h" /* rd__device_value */
 #include "rd_diag_notes.h"  /* the display line once more at the width's first change */
@@ -489,6 +490,11 @@ bool rd__apply_display(void)
     const float dsx = w / gw < 1.0f ? 1.0f : w / gw;
     const float dsy = h / gh < 1.0f ? 1.0f : h / gh;
     float sx = dsx, sy = dsy;
+    /* the rc bench's scale rows (rd_try_rows.h): the scene at a share of its size */
+    if (rd__tr_scene_factor() != 1.0f && !temporal) {
+        sx = sx * rd__tr_scene_factor() < 1.0f ? 1.0f : sx * rd__tr_scene_factor();
+        sy = sy * rd__tr_scene_factor() < 1.0f ? 1.0f : sy * rd__tr_scene_factor();
+    }
     if (temporal) {
         rd__upscale_follow(st, rd__crt_on(), dsy); /* FSR 3.1's ratio at this display scale */
         rd__upscale_render_scale(dsx, dsy, rd__upscale_ratio(), st->upscaleRenderCap, &sx, &sy);

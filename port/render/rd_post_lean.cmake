@@ -54,4 +54,5 @@ if(ICO_RUN_TESTS AND TARGET rd_replay_tool)
 endif()
 
 include(rd_l0_price.cmake)
+include(rd_try_rows.cmake)
 include(rd_fold_dead.cmake)

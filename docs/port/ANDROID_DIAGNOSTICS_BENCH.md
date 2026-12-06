@@ -359,6 +359,19 @@ vu_np_price_early_ps with the word W (turned so far: N, D, E; two-pass passes le
 (the rc bench's row; replay R; reported once a frame)`, or once `rd: l0 price: the rows not
 offered: <why>`. Read the other three against the control
 ([RENDER_PERF_3.md](RENDER_PERF_3.md#list-0s-fragment-work-priced)).
+
+**The experiment rows** (`port/render/rd_try_rows.c`, `rd_try_rows.h`): priced rows of the adreno
+family alone, run where `ROWS` names them (`ROWS=tryrev`: every name begins "tryrev:"; offered first then, ahead of the bench's cap of variants). Most change
+the picture; none is on in play. The aura's work buffer at the game's size (where the frame has a
+list 8 command above 1x: AURA_WORK made again at the GS frame's size with a depth of its own,
+taken down from SCENE's once a replay by `depth_down_ps`), list 11's fade folded into the
+reduction past the fades fold's two-step refusal (where the frame has a list 11 command), the
+scene at 0.85 and at 0.75 of its size each way (every named target made again at the scale;
+the present draws the smaller picture over the same window), and the glow's WORK2 at the game's
+size (the lamps' LOWRES in force, WORK2 made again). Each adds what it changed to the record's
+replaced count (the draws moved onto AURA_WORK, the sprites folded, a replay drawn at the row's
+size) and logs once `rd: try rows: <what> (... reported once)`. Each row's measured picture
+difference is in [RENDER_PERF_3.md](RENDER_PERF_3.md#experiments-priced-by-rows).
 ## Rows that keep the baseline's plans
 
 A knock-out row made its commands NOPs in the bench's copy of the frame, so every scan before the

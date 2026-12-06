@@ -1339,6 +1339,7 @@ rd_zero_cut_selftest 38.05  # estimate: the local lavapipe run's 67.85 s times t
 rd_zero_kill 0.15  # estimate: measured 0.12 s locally (RelWithDebInfo, standalone), not CI
 rd_sheet_price 0.01  # estimate: measured 0.001 s locally (RelWithDebInfo, standalone), not CI
 rd_l0_price 0.01  # estimate: measured 0.004 s locally (RelWithDebInfo, standalone), not CI
+rd_try_rows 0.01  # estimate: measured 0.001 s locally (RelWithDebInfo, standalone), not CI
 rd_gpuclock 0.01  # estimate: measured 0.001 s locally (RelWithDebInfo, standalone), not CI
 rd_pass_order 0.01  # estimate (TRYPASS): measured 0.004 s locally (RelWithDebInfo, standalone), not CI
 rd_gpuclock_ab 33.37  # estimate: 16.6 s local x 2.01 (GPUCLOCK: two --bench 1 runs of one fixture at 640x480, the baseline alone, with and without the calibration pass, lavapipe, flock-capped)

@@ -108,6 +108,7 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "rd_try_rows.h"  /* the rc bench's fade fold row */
 #include "rd_fold_dead.h" /* the refused run's dead sprites */
 #include "rd_layer.h"
 #include "rd_replay.h"
@@ -541,8 +542,8 @@ const char *rd__fades_fold_plan(const RdFrame *f, int keep, const RdFadesFoldEnv
         return "the reduction resamples SCENE over several rows (above 1x) under the bars";
     }
     const char *rounding = roundingRefusal(out, env->exact, scaled);
-    if (rounding) {
-        deadSprites(run, n, out); /* drawn into SCENE: those it draws for nothing */
+    if (rounding && !rd__tr_fade_take(n)) { /* the rc bench's experiment row (rd_try_rows.h) */
+        deadSprites(run, n, out);           /* drawn into SCENE: those it draws for nothing */
         return rounding;
     }
     out->meta |= out->n | (env->exact ? 0u : 8u);

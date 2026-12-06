@@ -2251,6 +2251,10 @@ default, is tested by `vu1`, `rd_native` (`checkStripCamera`), `rd_region_stats`
   by another action, a texture change and a list change, the longest taken; each condition of
   the member's rule broken alone refuses it; fewer than 4 members no run; the rows' names, taps
   and depth words ([RENDER_PERF_3.md](RENDER_PERF_3.md#the-boats-stacked-sheets-priced)).
+- `rd_try_rows_test.c` (`rd_try_rows`, CPU): the rc bench's experiment rows (`rd_try_rows.h`):
+  the rows' names (under 96 bytes, distinct, beginning "tryrev:", priced); with no row in force no
+  scene factor, the aura row off and the fade not taken; the bench's switch without a device puts
+  each row in force and back.
 - `rd_l0_price_test.c` (`rd_l0_price`, CPU): the rc bench's list 0 price rows (`rd_l0_price.h`):
   the rows' names (under 96 bytes, distinct, beginning "list 0", priced) and their DrawCB words
   (0 to 3, the words `vu_pixel_price` reads); the price entry of every fragment slot (the lean
