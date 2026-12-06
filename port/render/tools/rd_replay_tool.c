@@ -177,6 +177,9 @@
  *   --filter F            original, trilinear or anisotropic
  *   --mirror              the mirror mode: UI prims flipped at replay, the
  *                         present flipped (any preset)
+ *   --present-linear      a present of one texel a pixel read with the
+ *                         settings' filter, not nearest (the A/B; its count
+ *                         said at the end: rd_present_scene.h)
  *   --crt MODE            (with --present) the CRT filter in MODE
  *                         (scanlines, consumer, trinitron, pvm, shadow) at
  *                         full strength, the modes' own parameters;
@@ -2608,6 +2611,8 @@ int main(int argc, char **argv)
             /* the default since v0.11.7: the blocks at the scene's scale */
         } else if (strcmp(argv[i], "--mirror") == 0) {
             s.mirror = 1;
+        } else if (strcmp(argv[i], "--present-linear") == 0) {
+            (void)rd__present_one_linear(1);
         } else if (strcmp(argv[i], "--pass-dump") == 0 && i + 1 < argc) {
             passDir = argv[++i];
         } else if (strcmp(argv[i], "--render-thread") == 0 && i + 1 < argc) {
@@ -4972,6 +4977,10 @@ int main(int argc, char **argv)
 #endif
     if (occFailed || regionFailed || skinFailed || velFailed || fsr3Failed || fineFailed) {
         rc = 1;
+    }
+    if (rd__present_one_linear(-1) > 0) {
+        fprintf(stderr, "present: %u read linear at one texel a pixel\n",
+                rd__present_one_linear(-1));
     }
     rd__frame_free(&f);
     rd__frame_free(&pf);

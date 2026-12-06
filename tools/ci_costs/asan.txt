@@ -1348,7 +1348,7 @@ rd_fold_dead 2.00  # estimate: measured 0.20 s locally (RelWithDebInfo, standalo
 rd_fold_dead_sabotage 5.00  # estimate: measured 0.50 s locally (RelWithDebInfo, standalone), times 10 for the sanitizers
 rd_reduce_window 11.10  # estimate: measured 1.11 s locally (RelWithDebInfo, standalone), times 10 for the sanitizers
 rd_reduce_window_sabotage 8.40  # estimate: measured 0.84 s locally (RelWithDebInfo, standalone), times 10 for the sanitizers
-rd_reduce_window_ab 106.36  # estimate: 44.50 s on the build host x 2.39, this suite's growth of rd_replay_tool tests in CI run 46977865974 (1 fixture, two forms, two runs each and the sabotage once; STRUCT)
+rd_reduce_window_ab 148.90  # estimate: 62.30 s on the build host x 2.39, this suite's growth of rd_replay_tool tests in CI run 46977865974 (1 fixture, two forms, two runs each, the sabotage once and the linear read at one texel a pixel in each form: 44.50 s for five runs scaled to seven; STRUCT, REVFIX)
 rd_zfirst 0.50  # estimate: SCENE1P, never run: 18720 pixel sequences and a few plans on the CPU
 rd_zfirst_ab 344.86  # estimate: 144.00 x 2.39, the growth of this suite's rd_replay_tool tests measured in CI run 46977865974 (2026-12-02, baf676dc3) (not reached there)
 rd_zfirst_sabotage 344.86  # estimate: 144.00 x 2.39, the growth of this suite's rd_replay_tool tests measured in CI run 46977865974 (2026-12-02, baf676dc3) (not reached there)

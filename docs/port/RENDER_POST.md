@@ -1160,7 +1160,16 @@ every reason, the debt's verdicts on recorded frames) and `rd_present_scene_ab` 
 (`rd__reduce_one_texel`; the open border's strips linear; tests: `ICO_RD_REDUCE_NEAREST=0`):
 linear at a texel's centre moved a level on the Pixel 4 XL (a neighbour's weight of 1/256). The
 present fold, which drew DISPLAY's texels from SCENE in the present's own pass, was measured a
-loss and removed ([RENDER_PERF_2.md](RENDER_PERF_2.md#the-present-fold-removed)).
+loss and removed ([RENDER_PERF_2.md](RENDER_PERF_2.md#the-present-fold-removed)). The box blit's
+nearest read is the same bytes as the linear read wherever the device weighs the coordinate's
+float error at 0: at one texel a pixel (the source the box's size with no crop, or the snapped
+window at the box's height) every pixel centre maps to a texel centre (`blit_vs`: u = u0 + i + 1/2
+with u0 a whole texel, mirrored or turned alike), where the linear weights are 1 and 0. It applies
+to every present drawn by the box blit (`blit_ps`, `blit_tone_ps`, the straight-line entry, the
+effects depth's blit and `blit_scene_ps`, at those coordinates; the exact form's `reduce_window_ps`
+reads by Load). `rd_reduce_window_ab` holds it on a repository fixture, upright and turned, with
+the reduction into the window off: the replay tool's `--present-linear` (the filter as before)
+gives the same presented picture byte for byte.
 
 ### The turn in the present's blit (off by default until a phone rc)
 

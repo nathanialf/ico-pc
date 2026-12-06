@@ -234,4 +234,14 @@ int rd__present_scene_present_fs(void);
 void rd__present_scene_window_cb(struct IcoDrawCB *cb, uint32_t turns, uint32_t picW, uint32_t picH,
                                  RhiRect box, int32_t u0, bool mirror);
 
+/* rd_present.c: a present of one texel a pixel reads its source nearest
+ * (each pixel centre on a texel centre: the texel itself, where a linear
+ * filter returns it only when the device rounds the coordinate's float
+ * error to a weight of 0).  on 1: the filter left as the settings give it
+ * there (the linear read before; the replay tool's --present-linear, for
+ * the A/B that holds the two the same bytes), 0: nearest again, -1: no
+ * change; returns the presents read linear at one texel a pixel since the
+ * start */
+uint32_t rd__present_one_linear(int on);
+
 #endif /* PORT_RENDER_RD_PRESENT_SCENE_H */

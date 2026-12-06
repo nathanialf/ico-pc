@@ -2731,6 +2731,23 @@ static int rwinWhy(const RdTargetRec *disp, int pw)
     return rd__rwin_present_why(&p);
 }
 
+/* rd__present_one_linear (rd_present_scene.h): the box blit's filter left
+ * as the settings give it at one texel a pixel (the tests' A/B against the
+ * nearest read; the replay tool's --present-linear), and how many presents
+ * it applied to */
+static struct {
+    bool on;
+    uint32_t n;
+} s_oneLinear;
+
+uint32_t rd__present_one_linear(int on)
+{
+    if (on >= 0) {
+        s_oneLinear.on = on != 0;
+    }
+    return s_oneLinear.n;
+}
+
 void rd__present_record(RhiCommandList cl)
 {
     if (s_turnFailed) {
@@ -2920,7 +2937,9 @@ void rd__present_record(RhiCommandList cl)
          * whatever the error below half a texel (the fold's Load the same) */
         const bool oneTexel =
             (crop == 0.0f && sw == box.w && sh == box.h) || (!reduced && snapped && sh == box.h);
-        if (oneTexel) {
+        if (oneTexel && s_oneLinear.on && scaleFilter != RD_FILTER_NEAREST) {
+            s_oneLinear.n++; /* the test's A/B: the filter as it was before (linear) */
+        } else if (oneTexel) {
             scaleFilter = RD_FILTER_NEAREST;
         }
         if ((foldOn || allAsked) && s_turns && !s_turnFailed) {
