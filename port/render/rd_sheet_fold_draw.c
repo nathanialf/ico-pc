@@ -269,6 +269,7 @@ static struct {
     double grid[3]; /* the mask's origin (GS) and tile */
     double box[4];  /* the union box */
     double sum, uni;
+    double visit; /* the layers a pixel's tile names, the union's mean */
     /* the replay's draw */
     uint32_t drawnAt; /* replay + 1 the fold was decided in */
     bool drawOk;
@@ -533,13 +534,31 @@ static bool layerOf(const RdFrame *f, const SfdMember *m, uint32_t row, double b
     return true;
 }
 
+bool rd__sfd_frame_has(const RdFrame *f)
+{
+    if (!f || !g_rd.hasDevice) {
+        return false;
+    }
+    SfdWalk *w = calloc(1, sizeof(*w));
+    if (!w) {
+        return false;
+    }
+    rd_sp_scan_reset(&w->scan, rd_target(RD_TARGET_SCENE).id);
+    RdStateBlock st = f->startState;
+    rd__walk(f, (int)f->keep, &st, scanFn, w);
+    const bool has = rd_sp_scan_end(&w->scan) && w->scan.bestList >= 0;
+    free(w);
+    return has;
+}
+
 uint64_t rd__sfd_ring_bytes(const RdFrame *f, int keep)
 {
     s_sfd.pending = false;
     s_sfd.replay = 0;
     s_sfd.list = -1;
     s_sfd.n = 0;
-    if (!f || !g_rd.hasDevice || !rd__sfd_on()) {
+    /* planned where on, and for the bench's off row (its members counted) */
+    if (!f || !g_rd.hasDevice || (!rd__sfd_on() && s_sfd.force != 0)) {
         return 0;
     }
     if (!ico_find_shader(SFD_MODULE) || !g_rd.layoutTex3.id) {
@@ -639,7 +658,7 @@ uint64_t rd__sfd_ring_bytes(const RdFrame *f, int keep)
     const uint32_t ty = n && uh > 0.0 ? (uint32_t)ceil(uh / tile) : 0u;
     uint32_t *mask = s_sfd.table + (size_t)RD_SFD_MAX_LAYERS * RD_SFD_TABLE_W * 4u;
     memset(mask, 0, (size_t)RD_SFD_MAX_TILE_ROWS * RD_SFD_TABLE_W * 16u);
-    double uniArea = 0.0;
+    double uniArea = 0.0, visit = 0.0;
     for (uint32_t y = 0; y < ty; y++) {
         for (uint32_t x = 0; x < tx; x++) {
             const double x0 = uni[0] + x * tile, y0 = uni[1] + y * tile;
@@ -652,13 +671,16 @@ uint64_t rd__sfd_ring_bytes(const RdFrame *f, int keep)
             }
             mask[((size_t)y * RD_SFD_TABLE_W + x) * 4u] = bits;
             if (bits) {
-                uniArea += fmin(tile, uni[2] - x0) * fmin(tile, uni[3] - y0);
+                const double a = fmin(tile, uni[2] - x0) * fmin(tile, uni[3] - y0);
+                uniArea += a;
+                visit += a * (double)__builtin_popcount(bits);
             }
         }
     }
     const int why = rd_sfd_gate(n, sum, uniArea, tw * th);
     s_sfd.sum = sum;
     s_sfd.uni = uniArea;
+    s_sfd.visit = uniArea > 0.0 ? visit / uniArea : 0.0;
     s_sfd.members = w->scan.bestN;
     s_sfd.first = w->first;
     s_sfd.last = w->last;
@@ -854,6 +876,10 @@ bool rd__sfd_vu(Replay *r, const RdFrame *f, const RdCmd *c)
     if (!member) {
         return false;
     }
+    if (s_sfd.force == 0) {
+        g_rdPerf.rowReplaced++; /* the bench's off row: the member drawn as today, counted */
+        return false;
+    }
     if (s_sfd.drawnAt != s_sfd.replay) {
         s_sfd.drawnAt = s_sfd.replay;
         s_sfd.drawOk = foldDraw(r);
@@ -862,14 +888,16 @@ bool rd__sfd_vu(Replay *r, const RdFrame *f, const RdCmd *c)
             s_sfd.foldedMembers += s_sfd.n;
             if (!s_sfd.said) {
                 s_sfd.said = true;
-                rd__log("sheet fold: the run %d:%u..%u (%u sheets, %u folded) drawn as one draw "
-                        "through %s in %s: boxes %.0f GS px^2, union "
-                        "%.0f (%.2f x), mask %ux%u tiles of %.0f GS px (reported once a run)",
-                        s_sfd.list, s_sfd.first, s_sfd.last, s_sfd.members, s_sfd.n, SFD_MODULE,
-                        s_sfd.began ? "a read-only depth pass begun for it"
-                                    : "the fog's read-only depth pass",
-                        s_sfd.sum, s_sfd.uni, s_sfd.uni > 0.0 ? s_sfd.sum / s_sfd.uni : 0.0,
-                        s_sfd.tilesX, s_sfd.tilesY, s_sfd.grid[2]);
+                rd__log(
+                    "sheet fold: the run %d:%u..%u (%u sheets, %u folded) drawn as one draw "
+                    "through %s in %s: boxes %.0f GS px^2, union "
+                    "%.0f (%.2f x), mask %ux%u tiles of %.0f GS px naming %.2f layers a pixel (reported once "
+                    "a run)",
+                    s_sfd.list, s_sfd.first, s_sfd.last, s_sfd.members, s_sfd.n, SFD_MODULE,
+                    s_sfd.began ? "a read-only depth pass begun for it"
+                                : "the fog's read-only depth pass",
+                    s_sfd.sum, s_sfd.uni, s_sfd.uni > 0.0 ? s_sfd.sum / s_sfd.uni : 0.0,
+                    s_sfd.tilesX, s_sfd.tilesY, s_sfd.grid[2], s_sfd.visit);
             }
         }
     }

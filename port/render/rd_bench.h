@@ -512,6 +512,13 @@ enum {
        scene family) */
     RD_BENCH_S_SHEET_ADD_ON,
     RD_BENCH_S_SHEET_ADD_OFF,
+    /* SHEETFOLD3: the run of stacked additive sheets folded into one draw
+       (rd_sheet_fold_draw.c rd__sfd_force) forced on past its self-test and
+       forced off (the run drawn as today); each counts the run's members it
+       folded or drew (RdPerfRecord rowReplaced); priced (within 2 levels by
+       measure, not exact; the scene family) */
+    RD_BENCH_S_SHEET_FOLD_ON,
+    RD_BENCH_S_SHEET_FOLD_OFF,
     /* lists 4-6's draws, and apart their triangles, that SCENE's depth hides
        wholly left out (rd_zhide.h: decided once for the frame on the CPU,
        the triangles marked hidden in their meshes); each counts the

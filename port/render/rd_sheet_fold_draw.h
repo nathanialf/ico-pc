@@ -108,6 +108,9 @@ int rd_sfd_env(const char *env);
 
 struct Replay;
 
+/* the bench's candidates: the frame has a run of at least 4 (the finder
+   alone; the gate decides at the replay) */
+bool rd__sfd_frame_has(const RdFrame *f);
 /* rd_upload.c rd__estimate_ring: the replay's fold planned (the run found,
    its table built on the CPU); the ring bytes its upload takes */
 uint64_t rd__sfd_ring_bytes(const RdFrame *f, int keep);
