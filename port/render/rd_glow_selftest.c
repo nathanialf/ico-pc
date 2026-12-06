@@ -360,7 +360,7 @@ bool rd__glow_cleanup_selftest(void)
     if (!g_rd.inited || !g_rd.hasDevice || !rd__glow_cleanup_asked()) {
         return true;
     }
-    char words[256];
+    char words[384];
     int fs[3];
     uint32_t nFs = entries(fs);
     if (nFs == 0) {

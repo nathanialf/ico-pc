@@ -303,7 +303,11 @@ int main(void)
     for (int w = 0; w < RD_GROWS_WHY_COUNT; w++) {
         CHECK(strcmp(rd__glow_rows_why_text(w), "?") != 0, "why %d has no text", w);
     }
-    setenv("ICO_RD_GLOW_ROWS", "sabotage", 1);
+#ifdef _WIN32
+    (void)_putenv_s("ICO_RD_GLOW_ROWS", "sabotage");
+#else
+    (void)setenv("ICO_RD_GLOW_ROWS", "sabotage", 1);
+#endif
     CHECK(rd__glow_rows_env() == 2, "the word sabotage");
     printf("%u cases, %u with rows left out, %u whole; sabotage twin caught %u of %u\n", ran, left,
            refused, edgeCaught, edgeCases);
