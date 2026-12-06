@@ -810,6 +810,91 @@ def case_calibration(root, d):
           "rows: the cal ms column and the calibration line a frame: %r" % text)
 
 
+PO_LINE = ("%d timed replays, the span's median %.2f ms; each piece: its median GPU ms (its share "
+           "of the span), draws, MB colour loaded/stored, depth loaded/stored, cleared: 1 uploads "
+           "none 0x0 0.10 (0 %%) 0 draws; 2 list 0 SCENE 3042x1440 %.2f (30 %%) 143 draws c "
+           "0.0/16.7 d 0.0/20.9 clr 37.6; 3 glow WORK0 408x128 0.40 (1 %%) 1 draws c 0.2/0.2 d "
+           "0.0/0.0 clr 0.0; 4 glow WORK0 408x128 0.60 (2 %%) 1 draws c 0.2/0.2 d 0.0/0.0 clr "
+           "0.0 in 2 of 4; 5 present window 3040x1440 1.20 (4 %%) 4 draws c 0.0/16.7 d 0.0/0.0 "
+           "clr 16.7; the medians summed 9.30 ms")
+
+
+def case_passes(root, d):
+    """passes: per scene, every piece in order from the window's passes-in-order lines (the
+    median of the blocks' medians, like pieces kept apart by their rank, bytes, share of the
+    span), a scene of an older build from its top passes and classes, and per bench frame its
+    passes-in-order line or, from an older build, the baseline's traffic without times"""
+    s = os.path.join(root, "passes")
+    lines = ["ico_pc: version v1-passes (commit v0.0.0-1-gabc)"]
+    for span, l0 in ((30.0, 8.0), (34.0, 10.0), (32.0, 9.0)):
+        lines += block("stage 1 scene (lamps)", 30.0, span, 12.0)
+        lines.append("window: GPU passes in order: " + PO_LINE % (4, span, l0))
+    lines += block("stage 40 scene (deja)", 40.0, 25.0, 12.0)
+    lines.append("window: perf classes a picture (37 timed replays): list 3 7.54 ms: 3.6 passes, "
+                 "18 draws, 6 binds, colour 10.0/10.0 MB, depth 9.5/0.0 MB loaded/stored, 0.0 MB "
+                 "cleared, 2.62 Mpx, copies 0.0 MB; after DATE snapshots 3042x1440 (the last "
+                 "seen; the piece before was full size in 0 of 58); fog 7.06 ms: 0.5 passes, 13 "
+                 "draws, 4 binds, colour 7.7/7.7 MB, depth 7.7/0.0 MB loaded/stored, 0.0 MB "
+                 "cleared, 2.01 Mpx (2 of 13 classes; all 39.10 ms)")
+    lines.append("window: GPU top passes: list 3 SCENE 3042x1440 0.6 passes 15 draws 7.47 ms after "
+                 "DATE snapshot SCENE 3042x1440 (the last seen; the piece before was full size in "
+                 "0 of 21), fog SCENE 3042x1440 0.5 passes 13 draws 7.06 ms (2 of 20.1 passes a "
+                 "replay, 37 timed replays; passes under 0.05 ms: 6.1 a replay, 0.14 ms)")
+    lines.append("window: bench: starts by a command: 2 frames, present mode mailbox")
+    lines.append("window: bench: frame 1 of 2: the lamps (frame 1150, 2224 commands, 7271 KB): 35 "
+                 "variants")
+    lines.append("window: bench: frame 1 | baseline | 20 passes, 183 draws, 22369 triangles | "
+                 "picture 40.0 ms (39.0-41.0, n 400) | GPU 38.68 ms (38.0-39.0) | wait 1.0 ms")
+    lines.append("window: bench: frame 1 | passes in order (the baseline's replays timed piece by "
+                 "piece, one every 250 ms): " + PO_LINE % (4, 38.5, 12.0))
+    lines.append("window: bench: frame 2 of 2: the boat (frame 4435, 2000 commands, 7000 KB): 30 "
+                 "variants")
+    lines.append("window: bench: frame 2 | baseline | 21 passes, 200 draws, 20000 triangles | "
+                 "picture 30.0 ms (29.0-31.0, n 400) | GPU 27.50 ms (27.0-28.0) | wait 1.0 ms")
+    lines.append("window: bench: frame 2 | traffic a picture by piece (the baseline, one replay; "
+                 "MB loaded/stored, colour then depth, as the RHI counted each pass's load and "
+                 "store ops): 1 uploads none 0; 2 list 0 SCENE colour 0.0/16.7 depth 0.0/20.9; 3 "
+                 "snapshot SCENE colour 0.0/0.0 depth 0.0/0.0 copied 0.1; all: loaded 0.0")
+    lines.append("window: bench: ended (done) after 30.0 s: 2 of 2 frames")
+    write(os.path.join(s, "ico-pc.log"), "\n".join(lines) + "\n")
+    code, js = run(d + ["--json", "passes", "passes"])
+    j = json.loads(js) if code == 0 else {"scenes": [], "frames": []}
+    sc = {x["scene"]: x for x in j["scenes"]}
+    lamps = sc.get("stage 1 scene (lamps)", {})
+    pcs = lamps.get("pieces", [])
+    check(lamps.get("source") == "passes in order" and lamps.get("replays") == 12 and
+          lamps.get("span") == 32.0 and len(pcs) == 5,
+          "passes --json: the lamps' table from three blocks: %r" % lamps)
+    check(len(pcs) == 5 and pcs[1]["label"] == "list 0" and pcs[1]["ms"] == 9.0 and
+          abs(pcs[1]["share"] - 100.0 * 9.0 / 32.0) < 1e-6 and pcs[1]["d_store"] == 20.9 and
+          pcs[2]["ms"] == 0.4 and pcs[3]["ms"] == 0.6 and pcs[2]["label"] == "glow",
+          "passes --json: list 0's median of the blocks' medians, the two WORK0 passes apart: %r"
+          % pcs)
+    check([p["label"] for p in lamps.get("largest", [])][:2] == ["list 0", "present"],
+          "passes --json: the lamps' largest pieces: %r" % lamps.get("largest"))
+    deja = sc.get("stage 40 scene (deja)", {})
+    check(deja.get("source") == "top passes" and [p["ms"] for p in deja.get("pieces", [])] ==
+          [7.47, 7.06] and deja.get("passes_a_replay") == 20.1 and
+          [c["label"] for c in deja.get("classes", [])] == ["list 3", "fog"] and
+          deja["classes"][0]["d_load"] == 9.5,
+          "passes --json: an older build's scene from its top passes and classes: %r" % deja)
+    fr = {f["frame"]: f for f in j["frames"]}
+    f1_ = fr.get(1, {})
+    check(f1_.get("name") == "the lamps" and f1_.get("gpu") == 38.68 and f1_.get("order") and
+          f1_["order"]["pieces"][1]["ms"] == 12.0 and f1_["order"]["span"] == 38.5,
+          "passes --json: the bench frame's passes in order: %r" % f1_)
+    f2_ = fr.get(2, {})
+    check(f2_.get("order") is None and len(f2_.get("traffic", [])) == 3 and
+          f2_["traffic"][1]["d_store"] == 20.9 and f2_["traffic"][2]["copied"] == 0.1,
+          "passes --json: an older bench frame's traffic without times: %r" % f2_)
+    code, text = run(d + ["passes", "passes"])
+    check(code == 0 and "stage 1 scene (lamps): 3 blocks, 12 timed replays, span median 32.00 ms"
+          in text and "bench run 1 frame 2: the boat (frame 4435), baseline GPU 27.50 ms" in text
+          and "no times by pass (a build before the passes-in-order line)" in text and
+          "the five most expensive pieces a block (this build logs no full table; 20.1 passes "
+          "a replay)" in text, "passes: the text view: %r" % text)
+
+
 def main():
     base = os.path.abspath("phone_report_test.d")
     shutil.rmtree(base, ignore_errors=True)
@@ -1049,6 +1134,7 @@ def main():
     case_stair(root, d)
     case_gpu_delta(root, d)
     case_calibration(root, d)
+    case_passes(root, d)
     case_rate(root, d)
     case_scene_rate(root, d)
     case_rate_keep(root, d)

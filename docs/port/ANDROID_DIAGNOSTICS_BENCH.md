@@ -239,6 +239,16 @@ made NOPs`.
   is off): the swap's worth ([RENDER_PERF_2.md](RENDER_PERF_2.md#the-crack-fills-snapshot-on-the-bench));
 - `list 0: SCENE's pass ended and begun once more at its middle (priced)`: the extra break as
   list 3's, armed from list 0's middle command.
+- `list 0: SCENE's pass broken at its middle, depth and stencil not stored or loaded (priced)`,
+  `list 0: SCENE's pass broken at its middle, nothing loaded after it (priced)` and `list 0:
+  SCENE's pass broken at its middle, its depth and stencil not loaded after (priced)`: the same
+  break with its attachments' bytes taken out step by step (`rd__cost_split_break_ops`, at the
+  pass's begin: the second half's loads made DONT_CARE, a clear kept; for the third also the
+  first half's depth and stencil stores), each op changed counted in the row's replaced count:
+  a boundary's own price against its loads and stores
+  ([RENDER_PERF_3.md](RENDER_PERF_3.md#where-the-gpus-time-sits-by-pass)). Planned after the
+  glow's rows, so the 32-row table drops these first, the last named first (the lamps frame
+  1-1151 keeps the first two on lavapipe).
 A row drawing list 0 into a smaller target is not built (it would price a different picture, not
 a part of this one). The scene's pixel shaders have no fog or specular term to leave out: the fog
 is a pass of its own after the scene (its rows are the bench's fog rows) and the GS has no
@@ -322,7 +332,18 @@ colour 0.0/16.7 depth 0.0/20.9; 3 list 3 count colour 0.0/0.4 depth
 54.2 (colour 34.4, depth 19.8), stored 120.3 (colour 70.0, depth 50.3), copied 0.1`
 
 With a break row's delta (the ms a reload of SCENE costs) and the MB a reload moves from this
-line, a reader can multiply out what the other reloads of the frame cost. Test: `rd_cost_split_ab`
+line, a reader can multiply out what the other reloads of the frame cost. The pieces' times in the same
+order come from the baseline's replays timed piece by piece (one every 250 ms, as every replay of
+the bench is; `port/render/rd_pass_order.h`), once a frame (the form; no phone figure yet):
+
+`bench: frame 1 | passes in order (the baseline's replays timed piece by piece, one every 250
+ms): 41 timed replays, the span's median 38.50 ms; each piece: its median GPU ms (its share of the
+span), draws, MB colour loaded/stored, depth loaded/stored, cleared: 1 before list 0 none 0x0 0.06
+(0 %) 0 draws; ...; 4 list 0 SCENE 3042x1440 ... c 0.0/16.7 d 0.0/20.9 clr 37.6; ...; the medians
+summed N ms`
+
+`tools/phone_report.py passes LABEL` prints it as a table a frame (and the window's 10 s line
+`window: GPU passes in order: ...` a scene); the traffic line alone where a build has no times. Test: `rd_cost_split_ab`
 ([TESTING_PROGRAMS_RENDER_2.md](TESTING_PROGRAMS_RENDER_2.md)).
 
 

@@ -4015,7 +4015,11 @@ void rd_bench_variant_marks(RdBenchVariant *v)
                   v->sw == RD_BENCH_S_RO_STENCIL_ON || /* PASSBREAK (rd_ro_stencil.c) */
                   v->sw == RD_BENCH_S_RO_STENCIL_OFF ||
                   (v->sw >= RD_BENCH_S_L0P0 && /* LIST0PRICE (rd_l0_price.c) */
-                   v->sw <= RD_BENCH_S_L0P_LAST));
+                   v->sw <= RD_BENCH_S_L0P_LAST) ||
+                  /* TRYPASS: the break rows' attachment ops (rd__cost_split_break_ops) */
+                  (v->sw >= RD_BENCH_S_CS0 && v->sw <= RD_BENCH_S_CS_LAST &&
+                   rd__cost_split_row(v->sw - RD_BENCH_S_CS0) &&
+                   rd__cost_split_row(v->sw - RD_BENCH_S_CS0)->breakOps));
     v->pin = (uint8_t)(v->sw != RD_BENCH_S_FAKE && rd_bench_pins(v->classes, v->lists));
     if (v->sw >= RD_BENCH_S_FL0 && v->sw <= RD_BENCH_S_FL_LAST) {
         v->pin = (uint8_t)rd__floor_pinned(v->sw - RD_BENCH_S_FL0);

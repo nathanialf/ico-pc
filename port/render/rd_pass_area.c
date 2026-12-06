@@ -128,9 +128,10 @@
 #include <stdlib.h>
 #include <string.h>
 
-#include "rd_aura_cost.h" /* rd__aura_cost_pass */
-#include "rd_floor.h"     /* the rc bench's floor row: the area widened */
-#include "rd_glow_rows.h" /* the glow's paste over its rows */
+#include "rd_aura_cost.h"  /* rd__aura_cost_pass */
+#include "rd_cost_split.h" /* rd__cost_split_break_ops */
+#include "rd_floor.h"      /* the rc bench's floor row: the area widened */
+#include "rd_glow_rows.h"  /* the glow's paste over its rows */
 #include "rd_lamps.h"
 #include "rd_replay.h"
 
@@ -781,6 +782,7 @@ void rd__pass_area_begin(RhiRenderPassDesc *p, const RdTargetRec *c, uint32_t ci
                          bool ms, bool storage)
 {
     rd__aura_cost_pass(p, cid); /* the rc bench's row: SCENE without its loads (rd_aura_cost.h) */
+    rd__cost_split_break_ops(p, cid); /* the rc bench's break rows' ops (rd_cost_split.h) */
     rd__glow_light_pass(cid, c, (int)p->color[0].load); /* the light plan's chain passes named */
     if (s_pa.ended && cid == s_pa.endFor && p->depth.texture.id == s_pa.endDepth && !storage) {
         /* the pass the walk would have kept on: ended at its area's end,

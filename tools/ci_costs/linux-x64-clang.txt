@@ -306,7 +306,7 @@ pad_script 0.00
 perf_block 0.00
 perf_hint 0.01
 perf_secs 0.00
-phone_report 0.33  # estimate x1.3 for the rate view's thermal and rate-compare case (THERMAL, 0.3 -> 0.4 s local); before it: this suite's CI time x1.3 for the rate view's keep frames case (RATEFIX, 0.44-0.55 s -> 0.62-0.78 s local)
+phone_report 0.36  # estimate x1.1 for the passes view's case (TRYPASS, 0.69 s local on a loaded host); before it: estimate x1.3 for the rate view's thermal and rate-compare case (THERMAL, 0.3 -> 0.4 s local); before it: this suite's CI time x1.3 for the rate view's keep frames case (RATEFIX, 0.44-0.55 s -> 0.62-0.78 s local)
 phone_run 72.67  # estimate: this suite's CI time x1.06 for the thermal gate case (THERMAL, 55.8 -> 58.9 s local)
 photo 0.01
 pic_log 0.06
@@ -1339,6 +1339,7 @@ rd_zero_kill 0.15  # estimate: measured 0.12 s locally (RelWithDebInfo, standalo
 rd_sheet_price 0.01  # estimate: measured 0.001 s locally (RelWithDebInfo, standalone), not CI
 rd_l0_price 0.01  # estimate: measured 0.004 s locally (RelWithDebInfo, standalone), not CI
 rd_gpuclock 0.01  # estimate: measured 0.001 s locally (RelWithDebInfo, standalone), not CI
+rd_pass_order 0.01  # estimate (TRYPASS): measured 0.004 s locally (RelWithDebInfo, standalone), not CI
 rd_gpuclock_ab 26.89  # estimate: 16.6 s local x 1.62 (GPUCLOCK: two --bench 1 runs of one fixture at 640x480, the baseline alone, with and without the calibration pass, lavapipe, flock-capped)
 rd_sheet_fold 0.14  # estimate: measured 0.14 s locally (RelWithDebInfo, standalone), not CI
 rd_sheet_fold_sabotage 0.14  # estimate: measured 0.14 s locally (RelWithDebInfo, standalone), not CI

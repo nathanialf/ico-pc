@@ -82,6 +82,27 @@ endif()
 if(ICO_RUN_TESTS)
     add_test(NAME rd_gpuclock COMMAND rd_gpuclock_test)
 endif()
+# rd_pass_order.c: a picture's pieces of GPU work in their order with their median times
+# (rd_pass_order.h), read by rd_bench_run.c (the baseline's line a frame) and the window's summary
+target_sources(ico_render PRIVATE rd_pass_order.c)
+# rd_pass_order_test (CPU): the table from synthetic timed replays (medians, like pieces kept
+# apart, a piece some replays lack, the order, the bytes, the line's words)
+add_executable(rd_pass_order_test test/rd_pass_order_test.c)
+target_compile_options(rd_pass_order_test PRIVATE ${ICO_SEMANTIC_OPTIONS} ${ICO_PORT_WARNINGS})
+target_include_directories(rd_pass_order_test PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}"
+                                                 "${CMAKE_SOURCE_DIR}/port/rhi"
+                                                 "${CMAKE_SOURCE_DIR}/port/shaders"
+                                                 "${CMAKE_SOURCE_DIR}/port/platform")
+target_link_libraries(rd_pass_order_test PRIVATE ico_render)
+if(NOT WIN32)
+    target_link_libraries(rd_pass_order_test PRIVATE m)
+endif()
+if(COMMAND ico_copy_sdl3_dll)
+    ico_copy_sdl3_dll(rd_pass_order_test)
+endif()
+if(ICO_RUN_TESTS)
+    add_test(NAME rd_pass_order COMMAND rd_pass_order_test)
+endif()
 # rd_sheet_price.c: the rc bench's price of a fold of stacked additive sheets (rd_sheet_price.h),
 # called by rd_bench.c, rd_replay_vu.c and rd_adreno_rows.c (one test each outside the bench)
 target_sources(ico_render PRIVATE rd_sheet_price.c)

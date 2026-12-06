@@ -148,8 +148,30 @@ typedef struct RdCostSplitRow {
     RdCsCmd cmd[RD_CS_CMDS];
     int armList; /* RD_CS_BREAK: the command the break is armed from */
     uint32_t armIndex;
+    /* RD_CS_BREAK: the break's attachments (RD_CS_BREAK_OPS_*: kept as any break keeps them, or
+       the second half's depth and stencil, or all three, begun DONT_CARE, or also the first
+       half's depth and stencil stored DONT_CARE; rd__cost_split_break_ops) */
+    uint8_t breakOps;
     uint8_t glowPin; /* a glow row: the frame's light plan pinned while in force */
 } RdCostSplitRow;
+
+/* RdCostSplitRow.breakOps: a pass boundary priced apart from the bytes it moves (the
+   diagnostic rows beside "SCENE's pass ended and begun once more at its middle"; every one changes
+   the picture: priced, timed only) */
+enum {
+    RD_CS_BREAK_OPS_KEEP = 0, /* the break loads and stores as any break does */
+    RD_CS_BREAK_OPS_DS_LOAD,  /* the second half's depth and stencil not loaded */
+    RD_CS_BREAK_OPS_ALL_LOAD, /* the second half's colour, depth and stencil not loaded */
+    RD_CS_BREAK_OPS_DS_BOTH   /* the first half's depth and stencil not stored, nor loaded after */
+};
+
+/* rd_pass_area.c rd__pass_area_begin (every render pass, its desc filled): the break rows'
+   attachments (RdCostSplitRow.breakOps) on SCENE's pass begun by the break (its loads made
+   DONT_CARE, a clear kept) and, for RD_CS_BREAK_OPS_DS_BOTH, on SCENE's pass begun before the
+   break's command in the replay (its depth and stencil stores made DONT_CARE); every op it changed
+   counted in g_rdPerf.rowReplaced; nothing outside such a row */
+struct RhiRenderPassDesc;
+void rd__cost_split_break_ops(struct RhiRenderPassDesc *p, uint32_t cid);
 
 /* The rows for frame b (classified: b->cls, b->classCount), planned anew;
    their count (0 on a start after a lost one, without a device, or for no

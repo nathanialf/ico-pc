@@ -2466,3 +2466,161 @@ each switch against a plain run at one thermal state: the in-play picture rate a
 `ICO_VK_PREROTATE=0` (expected slower if the compositor's turn costs what Google measured),
 `ICO_VK_SWAP_USAGE=attach`, `ICO_VK_SWAP_FIFO=1` and `ICO_VK_FAKE_D24S8=1` (the last may change
 the picture: compare its pictures before reading its time). No figure here is a measurement.
+## Where the GPU's time sits by pass
+
+**Why.** On the Pixel 4 XL (Adreno 640, VkRenderPass path, Enhanced 3040 x 1440) the lamps picture
+takes about 33 ms of GPU work a picture in play, the boat 27.5, stage 40 25.5, against the 22.2 ms
+that 45 pictures a second need. Rows that knock out whole effects price inside the noise, while
+the extra break of SCENE at list 0's middle prices +5.5 ms on the lamps frame. One reading: the
+time sits in the passes' boundaries (a tiler bins each pass's geometry, then loads and stores each
+attachment of each pass), not in what the passes draw. This section puts the phone's own numbers
+per pass in one table, lists the passes of the frames in order, and adds what the logs lacked.
+
+### What the phone's logs give
+
+The window's 10 s summary times one replay every 250 ms piece by piece (`port/render/rd_perf.c`
+`rd__perf_pass`: one stamp at the start of each render pass, copy, snapshot or present, written
+outside any pass). It prints the five most expensive pieces (`window: GPU top passes:`) and six
+classes (`window: perf classes a picture`), not every pass; the rc bench prints the baseline's
+attachment traffic by piece without times (`bench: frame F | traffic a picture by piece`). The
+piece times also carry a tiler's offset: a stamp lands where the GPU was, so a piece holds part of
+the binning of the pass after it or the resolve of the one before (the window's own words: "the
+last scene pass carries the earlier passes' tile work"). Read with `tools/phone_report.py passes
+LABEL` from two release candidates' in-play runs on the phone (run A the earlier, run B the later,
+the same Enhanced settings; run B's boat blocks held 83 ms pictures, so the boat
+and the others come from run A), the scenes' largest pieces (median over the scene's blocks; share of the scene's median
+GPU work; "list 3" and "fog" are SCENE's second pass under the two names it takes, whichever
+effect was in force when it began):
+
+| scene (run, blocks, GPU median) | 1 | 2 | 3 | 4 | 5 |
+|---|---|---|---|---|---|
+| lamps: stage 1 scene (8 blocks, 33.15 ms; run B) | list 0 10.90 (33 %) | fog 8.06 (24 %, 5 of 8 blocks) | list 3 7.71 (23 %) | crack fill 2.50 (8 %) | reduction 2.10 (6 %) |
+| boat: stage 42 scene (5, 27.60 ms; run A) | list 0 7.96 (29 %) | list 3 7.47 (27 %) | fog 3.53 (13 %, 2 of 5) | reduction 2.05 (7 %) | crack fill 1.96 (7 %) |
+| stage 40 scene (6, 25.75 ms; run A) | list 3 7.96 (31 %) | list 0 6.50 (25 %) | fog 3.44 (13 %, 4 of 6) | aura SCENE 2.75 (11 %, 2 of 6) | reduction 2.12 (8 %) |
+| hall: stage 43 scene (4, 22.40 ms; run A) | list 0 8.01 (36 %) | list 3 5.62 (25 %) | list 11 2.59 (12 %, 1 of 4) | reduction 2.02 (9 %) | crack fill 1.89 (8 %) |
+| first room in play: stage 3 play (3, 19.90 ms; run A) | list 0 7.01 (35 %) | list 3 5.26 (26 %) | reduction 2.07 (10 %) | crack fill 1.89 (9 %) | - |
+
+(list 0 is "before list 0 + list 0": the uploads' stretch joined to it on a tiler.) What kind of
+cost each is, from the traffic lines of the same build (stage 40's bench frame 11866, run B) and
+the floor's pass table above:
+
+- list 0: the big target's first pass, cleared, its colour, depth and stencil stored (16.7 + 20.9
+  MB), every scene draw (143 to 366 draws);
+- list 3 / fog: the big target's second pass after the shadow break, its colour, depth and stencil
+  loaded (16.7 + 16.7 MB plus the stencil), its colour stored (16.7 MB), few draws (the composites,
+  lists 4-6, the fog);
+- crack fill, reduction, present, the glow's paste, aura SCENE: a big-target pass each (one store
+  of 16.7 to 17.0 MB, the paste and aura loading too), one to five draws;
+- small-target passes (the shadow count and levels, the glow's and the aura's chains): each under
+  0.2 ms in the top lists, but the aura's ROWBOX 204x1440 at 1.07 to 1.09 ms where it is drawn.
+
+Nothing in these logs says what share of a big pass is its boundary (binning, loads, stores) and
+what share its draws. The existing rows that touch boundaries: `floor: one pass more loading and
+storing SCENE's colour, nothing drawn` (-0.43 / -0.18 ms) and `... colour, depth and
+stencil` (-1.15 / +0.15 on the floor rows' run): noise, but an empty pass may be skipped by the driver; `list 3: SCENE's
+pass ended and begun once more after the composites (priced)` (+1.11 / +2.35 / +5.20); `list 0:
+SCENE's pass ended and begun once more at its middle (the volumes' merge lost; priced)` (+5.5 on
+the lamps frame): that row's second half begins loaded, so the shadow volumes lose their merge into
+it and take a pass of their own (`port/render/rd_cost_split.c`): it prices one break and two passes
+more, not one boundary.
+
+### What is built
+
+- **Every piece in order, with its median** (`port/render/rd_pass_order.c`, `rd_pass_order.h`):
+  each piece of the replays timed piece by piece, told apart by what it is and by its rank among
+  the like in its replay (the glow's chain draws WORK0 three times), with its median GPU time, its
+  share of the span's median, its draws and the attachment bytes its passes asked for. The window
+  prints it every 10 s after the top passes:
+  `window: GPU passes in order: 37 timed replays, the span's median 33.70 ms; each piece: ...: 1
+  before list 0 none 0x0 0.06 (0 %) 0 draws; 2 VU pre-pass record 1024x18 0.40 (1 %) 2 draws; 3
+  list 0 SCENE 3042x1440 ... c 0.0/16.7 d 0.0/20.9 clr 37.6; ...; the medians summed N ms`
+  (the form; no phone figure yet). The rc bench prints it once a frame from the baseline's own
+  replays timed piece by piece (the one every 250 ms that every replay of the bench already
+  takes, so the baseline's timing is not changed):
+  `bench: frame F | passes in order (the baseline's replays timed piece by piece, one every 250
+  ms): ...`. The bench's timestamp budget is not touched: the pieces use RD_PERF_PASS_MAX's
+  indices as before, the calibration its own two. `tools/phone_report.py passes LABEL` reads both
+  (per scene, the median of the blocks' medians; per bench frame its line), and older logs from
+  their top passes, classes and traffic lines.
+- **A boundary priced apart from its bytes**: three cost split rows beside list 0's break, each the
+  same break with the attachments' bytes taken out step by step at the pass's begin
+  (`rd__cost_split_break_ops`, called from `rd__pass_area_begin`; each op changed counted in the
+  row's replaced count; every one changes the picture: priced):
+  `list 0: SCENE's pass broken at its middle, its depth and stencil not loaded after (priced)`,
+  `list 0: SCENE's pass broken at its middle, nothing loaded after it (priced)`,
+  `list 0: SCENE's pass broken at its middle, depth and stencil not stored or loaded (priced)`.
+  Against the break row itself: the first gives the depth and stencil reload's share, the second
+  the whole reload's, the third the depth and stencil's store and reload; what is left in the
+  third is the boundary itself (the binning of a second pass over list 0's second half, the
+  colour's store and load, the volumes' own pass). Scene family (the names begin `list 0:`),
+  planned after the glow's rows so the 32-row table keeps those first. A small target has no
+  pass of more than one draw on these frames (the shadow count and levels, the glow's and the
+  aura's chains: one draw a pass), so no break can be put inside one; their passes are priced
+  by the existing rows that leave each out (the levels, the blur pairs, the glow's passes).
+
+The rows on lavapipe (lamps 1-1151 at the phone-matched setting, `rd_replay_tool --bench 1` with
+`ICO_RD_BENCH_ROWS=pass_broken_at_its_middle,ended_and_begun_once_more_at_its_middle`; times not
+meaningful there, the counts are): every variant ran (4 of 4), the picture after the bench the
+same bytes; each row 22 passes against the baseline's 20 (the break and the volumes' own pass);
+against the baseline, the break row loads +50.1 MB and stores +71.0 MB; `depth and stencil not
+stored or loaded` +33.4 / +54.3 MB (`replaced 2`: the first half's depth store, the second half's
+depth load; the stencil is loaded and stored inside the shadow window only, so neither is a LOAD
+or STORE here); `nothing loaded after it` +16.7 / +71.0 MB (`replaced 2`: the colour and depth
+loads; what it still loads is the volumes' own pass). The third row, `its depth and stencil not
+loaded after`, ran in the first run (+33.4 / +71.0 MB) and is the one this frame's 32-row table
+leaves out now (it is planned last).
+
+### The passes of the frames, in order
+
+`rd_replay_tool --pass-times` (lavapipe at the phone-matched setting: the fake Adreno profile,
+no subpass read, the aura's band paste, VkRenderPass objects, anisotropic filtering, Enhanced
+3040x1440 Full pixel; the last of two replays). Render passes begun (`stats: render passes`),
+then the pieces in order (`>` a full-size pass, 3042x1440 or the window):
+
+| frame | render passes | order |
+|---|---|---|
+| lamps 1-1151, 1-952, 1-1196 | 20, 20, 20 | VU pre-pass x2; >list 0 SCENE; shadow count 816x448; SHADOW0-2; >DATE snapshot (R8); >list 3 SCENE; >crack fill (SCENE's swap); >glow WORK2 (the lamps); glow ROWBOX 408x1440, WORK0, WORK1, WORK0, WORK3, WORK0; >glow paste SCENE (its rows' area: 736, 960, 1344 of 1440 rows); >reduction DISPLAY; >present |
+| boat 42-4436 | 18 | VU pre-pass x2; >list 0; count; SHADOW0-2; DATE snapshot 1519x939; >list 3 (60 draws); aura WORK0, FEED128; >crack fill; snapshot copy 3042x11; >aura SCENE; aura FEED128, ROWBOX 204x1440, FEED128; >reduction; >present |
+| stage 40 11867 | 19 | VU pre-pass x2; >list 0; count; SHADOW0-2; >DATE snapshot; >list 3 (22 draws); >crack fill; >aura AURA_WORK (8 draws); aura WORK0, FEED128; >aura SCENE; aura FEED128, ROWBOX, FEED128; >reduction; >present |
+| hall 43-6148 | 18 | as the boat's, list 0 346 draws, list 3 32, the DATE snapshot whole |
+
+Full-size passes a picture: lamps 8, boat 6 (its snapshot over a box), stage 40 8, hall 7. The
+phone's own floor rows price two of them alone: the reduction (B less C) 2.06 ms and the present
+(floor E) 2.13 ms, one full-target draw each.
+
+### The merges asked for, checked
+
+- **(a) A pass ended and begun again on the same target with no reader between.** None on these
+  six frames: every boundary has a reader of what the pass before wrote (list 0 | list 3: the
+  shadow count reads the stencil, the DATE snapshot SCENE's alpha; list 3 | crack fill: the fill
+  reads SCENE's neighbours; crack fill | glow or aura paste: their chains read the filled SCENE
+  (the glow's mask, the aura's band); paste | reduction: the reduction reads SCENE; reduction |
+  present: the present reads DISPLAY). The window's break counter names the rest on the phone
+  (`window: costs a picture: SCENE's pass ended mid-picture ...`): "the same state" 0.0 to 1.0 a
+  picture is the shadow break begun again after its chain, "a unit's own pass" the crack fill's (under
+  the crack fill 1.0), "another depth" a SCENE pass begun with another depth attachment (0.5,
+  under the lists); none is a pass ended for no reader.
+- **(b) The side chains moved out of SCENE's passes.** The shadow chain (count, three levels,
+  the snapshot) needs list 0's complete stencil and colour and feeds list 3's composites: it can
+  only sit in the shadow break, which is required on this profile (no local read; the
+  [shadow break's stencil](#the-shadow-breaks-stencil) section). The glow's chain reads the
+  filled SCENE (its mask) and feeds the paste: it can run neither before the fill nor after the
+  paste. The aura's chain is split around the fill (WORK0 and FEED128 before it, the rest
+  after); that unit is the aura's (not built here).
+- **(c) Clear-only passes.** None in these traces. The phone's traffic line shows AURA_WORK's
+  pass with draws on stage 40 (8 draws, 16.7 MB stored, 20.9 MB of depth loaded); its clear-only
+  form on the halls is [AURA_WORK's clear-only pass](#aura_works-clear-only-pass-and-why-its-self-test-refused).
+- **(d) The present.** Two passes on this profile: the reduction into DISPLAY (cleared, stored)
+  and the present into the window (one draw). No 2D layer adds a pass on these frames (list 11's
+  draws are in SCENE's passes; the present draws one sprite). The one form that removes a pass,
+  the reduction folded into the present, was measured on the phone as a loss (+1.0 to +3.4 ms;
+  [RENDER_PERF_2.md](RENDER_PERF_2.md#the-present-fold-removed)) and removed.
+- **(e) A boundary's unit price.** The three break rows above; with the floor rows (an empty
+  pass more: noise, so the driver may skip it) and the two existing breaks.
+
+No exact merge was found to build: every pass on these frames is held by a reader of the pass
+before it, a data dependency of a chain, or the profile's lack of a local read. Whether the
+boundaries are the cost is the break rows' question; the passes-in-order line gives each big
+pass's share in play. What the phone prints next: the 10 s line `window: GPU passes in order:`
+per block, `bench: frame F | passes in order (...)` per bench frame, and the three break rows
+in the scene family on every frame with list 0's draws (`ROWS=pass_broken_at_its_middle`).

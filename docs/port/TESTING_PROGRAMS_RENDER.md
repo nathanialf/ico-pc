@@ -2263,6 +2263,12 @@ default, is tested by `vu1`, `rd_native` (`checkStripCamera`), `rd_region_stats`
   the stamps' indices, the GPU clock files' line (every kgsl file named, read once) and the
   sample that reads nothing where no file read at the probe
   ([ANDROID_DIAGNOSTICS_BENCH.md](ANDROID_DIAGNOSTICS_BENCH.md#the-calibration-pass)).
+- `rd_pass_order_test.c` (`rd_pass_order`, CPU): a picture's pieces in their order with their
+  median GPU times (`rd_pass_order.h`) from three synthetic timed replays: each piece's median,
+  two like pieces of one replay (the glow's WORK0 passes) kept apart by their rank, a piece one
+  replay lacks ("in 1 of 3"), the order by mean place, the bytes a piece asked for, the line's
+  words and its sum of medians, an even count's median, a short buffer ending in "...", and the
+  line with nothing timed ([RENDER_PERF_3.md](RENDER_PERF_3.md#where-the-gpus-time-sits-by-pass)).
 - `rd_sheet_fold_test.c` (`rd_sheet_fold`, `rd_sheet_fold_sabotage`, CPU): the arithmetic of
   stacked additive sheets folded into one draw (`rd_sheet_fold.h`). The per-layer term
   `min(floor(Cs FIX / 128), 255)` against the GS's product over every Cs and FIX, then 200 000
