@@ -2257,6 +2257,13 @@ default, is tested by `vu1`, `rd_native` (`checkStripCamera`), `rd_region_stats`
   nd entries the discard-free one, the s, a and b entries the discarding one, the lean entries'
   early twins the early one, every other slot none); the entries' slot names; the fragment slots
   within 224 ([RENDER_PERF_3.md](RENDER_PERF_3.md#list-0s-fragment-work-priced)).
+- `rd_vtx_price_test.c` (`rd_vtx_price`, CPU): the rc bench's vertex price rows (`rd_vtx_price.h`):
+  the rows' names (under 96 bytes, distinct, beginning "list 0's" or "list 3's" but never the cost
+  split rows' "list 0: " or "list 3: ", ending "(vertex price)"), which are exact and which SCENE
+  pass each changes; the half count and the split point (whole triangles, a split only from 6
+  triangles, its halves the draw); the vertex shaders that draw a VU mesh (`vu_main_vs`, the
+  native draw's six, the plain path's, the program entries but the particles'); no account line
+  before it is armed ([RENDER_PERF_3.md](RENDER_PERF_3.md#the-vertex-and-binning-side-of-the-big-passes-priced)).
 - `rd_gpuclock_test.c` (`rd_gpuclock`, CPU): the rc bench's calibration pass (`rd_gpuclock.h`):
   the span of its two stamps and what it takes out of the picture's GPU time and display wait
   (a wait shorter than the span held at 0; a missing stamp or one out of order changes nothing),

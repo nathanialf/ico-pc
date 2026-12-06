@@ -359,6 +359,22 @@ vu_np_price_early_ps with the word W (turned so far: N, D, E; two-pass passes le
 (the rc bench's row; replay R; reported once a frame)`, or once `rd: l0 price: the rows not
 offered: <why>`. Read the other three against the control
 ([RENDER_PERF_3.md](RENDER_PERF_3.md#list-0s-fragment-work-priced)).
+
+**The vertex price rows** (`port/render/rd_vtx_price.c`, `rd_vtx_price.h`): nine rows of the scene
+family, `ROWS=vertex_price` (every name ends "(vertex price)"), offered where the frame has list
+0's actions. They change SCENE's first render pass of the replay (list 0's: lists 0 to 2 and the
+shadow volumes) or its second (list 3's: the composites, the fog, lists 4 to 6), at the GPU draw
+itself (`rd_occlusion.c`'s two draw wrappers; a merged run is one GPU draw); a mesh draw is one
+whose bound vertex shader draws a VU mesh, grid or skinned command. List 0's pass: its opaque
+mesh draws (blending off, no stencil, no destination read) drawn twice, the same draw again
+(exact); every mesh draw drawn twice, the repeat with colour and depth writes off; every other
+mesh draw left out; each mesh draw's first half of its triangles alone; each mesh draw of 6 or
+more triangles split in two draws in order (exact); nothing drawn (its clear and store alone).
+List 3's pass: nothing drawn (its load and store alone); its opaque mesh draws drawn twice
+(exact); its mesh draws drawn twice with the repeat writing nothing. Each adds the GPU draws it
+changed to the record's replaced count and logs once a frame `rd: vtx price: <row>: SCENE's pass
+P of the replay (the rc bench's row; replay R; reported once a frame)`. How to read them:
+[RENDER_PERF_3.md](RENDER_PERF_3.md#the-vertex-and-binning-side-of-the-big-passes-priced).
 ## Rows that keep the baseline's plans
 
 A knock-out row made its commands NOPs in the bench's copy of the frame, so every scan before the
@@ -905,7 +921,7 @@ longer, and work taken out may leave the span as it was if the clock drops with 
 **The pass.** While the bench runs a kept frame, every replay (warm-ups, timed halves, the
 picture check's) ends its walk with one render pass of its own (`port/render/rd_gpuclock.c`,
 called from `rd_replay.c` after the walk's last pass and the rows' passes there, before the
-present's pass and the submit): a 2048 x 2048 RGBA8 scratch target cleared at its load and now stored (rc48 read 0.06 ms for the unstored 1024 x 1024 form, too small to judge),
+present's pass and the submit): a 2048 x 2048 RGBA8 scratch target cleared at its load and now stored (an earlier phone run read 0.06 ms for the unstored 1024 x 1024 form, too small to judge),
 16 full-target draws of the adreno rows'
 `adreno_bilinear_ps` behind `fx_rect_vs` (one bilinear tap of the renderer's 1 x 1 dummy texture
 a pixel, the constant blend whose output is the target's own colour: every layer shaded and

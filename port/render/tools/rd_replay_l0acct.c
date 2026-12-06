@@ -109,8 +109,9 @@ static void onGeo(void *user, const RdCmd *c, const RdZhideGeo *g)
     }
     const uint32_t ps[2] = {progOf(a->f, c), VALS};
     for (int i = 0; i < 2; i++) {
-        RdZhideGeo *o = &a->geo[ps[i] < VALS ? ps[i] : VALS - 1];
-        a->geoDraws[ps[i] < VALS ? ps[i] : VALS - 1]++;
+        const uint32_t at = i == 1 ? VALS : ps[i] < VALS ? ps[i] : VALS - 1;
+        RdZhideGeo *o = &a->geo[at];
+        a->geoDraws[at]++;
         o->tris += g->tris;
         o->clip += g->clip;
         o->off += g->off;
