@@ -291,3 +291,19 @@ full-size passes fewer), K drew DISPLAY first (reasons); B reductions the bench'
 Switch: `RD_REDUCE_WINDOW_DEFAULT` 1; `ICO_RD_REDUCE_WINDOW=0|1|sabotage` the tests' (no config
 key); off for a start after a lost one. Tests: `rd_reduce_window`, `rd_reduce_window_sabotage`,
 `rd_reduce_window_ab` ([TESTING_PROGRAMS_RENDER.md](TESTING_PROGRAMS_RENDER.md)).
+
+## Other pairs of full-size passes, checked
+
+The ledgers of the eight frames in `docs/port/evidence/traffic/`, every pair of full-size passes
+with only small passes or a copy between them (MB the pair's loads and stores):
+
+| frames | pair | between | why it stays two passes |
+| --- | --- | --- | --- |
+| lamps 1151 / 952 / 1196 | crack fill (16.7) and the glow's paste (17.0 / 22.2 / 31.2), both on SCENE's next colour | the lamps' pass on WORK2 (33.4) and six small glow passes (6.9) | the lamps' meshes write SCENE's depth: `rd_replay_tool --list` on 1151 shows list 7's three meshes with `zte 1 ztst 2 zwrite 0`, and `RD_ZWRITE_ON` is 0 (`rd_state.h`); the late pass unit, built for exactly this landing (`rd_late_pass.h` `RD_LATE_LAND_GLOW`), ends its hold there: `late pass: the hold ended without a paste at list 7 command 70 (type 23, into WORK2, writing SCENE's depth)`. The fill reads the depth as list 3 left it; after the lamps it would read their Z. Keeping SCENE's depth for the fill needs the lamps' pass to store it (STORE_OP_NONE keeps memory only where the pass writes nothing) or a copy of 16.7 MB each way, more than the pair's 17 to 31 MB |
+| boat 42-4436, hall 43-6148 | crack fill (16.7) and the aura's paste (33.4) on the same texture | a copy of 3042 x 11 rows | the copy reads the fill's output (its store's first reader) into SCENE's other texture, which the paste samples; so the fill's store must land before the paste's pass begins. Computing those rows apart would draw the fill into the texture the fill itself samples |
+| first room (letterboxed), pause | the motion blur (16.7) and the aura's paste (33.4) on SCENE | the same 3042 x 11 copy, two small aura passes (0.6) | the copy reads the motion blur's output, as above; and the motion blur samples the crack fill's output (the pair before it), so neither neighbour joins it |
+| first room, pause | the aura's paste (33.4) and the softening's composite (33.4) on SCENE | the aura's ROWBOX and FEED128, the softening's AA0 and AA1 (5.5 to 8.1) | ROWBOX samples the pasted SCENE and the softening's chain samples SCENE after it: each small pass needs the first big pass's store |
+| every frame | list 0 (37.6) and list 3 (50.1) on SCENE | the shadow count, the levels, the DATE snapshot | the shadow break (RENDER_PERF_3, the shadow break's stencil) |
+
+The first room and the pause also keep the reduction's pass under the reduction into the window:
+their motion blur reads DISPLAY at the next replay's start, so DISPLAY is drawn there on demand.
