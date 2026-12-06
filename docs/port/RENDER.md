@@ -2311,7 +2311,19 @@ moved at its draw at every tick). The interpolation's head copy of the feedback 
 at the later ones) is keyed as one copy in either direction (`RdHoldScan.feedPair`); a chain whose
 lists copy the pair settles only where the settled readback holds FEED128 and FEED_HELD as the same
 bytes (`rd__hold_pair_equal`), where either copy writes a target with its own bytes, so a take of
-one direction stands for a picture of the other. The settings, the filter, the fog path, the blend mode, SCENE's and DISPLAY's
+one direction stands for a picture of the other. A frame's own temporary targets (`rd_temp_target`
+with keepAcrossFrames 0, `rd__block_temp_target`: the shadow count, the block targets) are keyed in
+the lists and the start state by the order the frame names them in and the sizes, format, depth and
+block flag they were made with (`tempId`), their texture views by that number and the view
+(`texId`), not by their ids: each is cleared at its first replay and freed with its frame, so what
+it holds is made by the frame's own commands, while its id takes a new generation at every
+allocation and the first free slot (the paused Pixel 4 XL's shadow count, list 3's first command,
+`RDC_TARGET` colour `0x109b0015` in one paused dump and `0x10a80014` in the next, its view
+`0x00200092` and `0x00de0091`, keyed every tick apart). A target kept across frames, a named one and
+the display layer's keep their ids. The interpolation keeps a still view to its bits at every alpha
+(`rd_interp.c` `camSetup`: both ticks' view the same, the tick before's taken as at alpha 0), where
+the blend and its inverse had left the paused room's `view[4]` (0) at -1.4e-17 or -4.2e-17 by the
+alpha and the frame's camera moved between a tick's two pictures. The settings, the filter, the fog path, the blend mode, SCENE's and DISPLAY's
 textures, sizes and formats; and two change counters: meshes (`rd__hold_mesh_changed`: made,
 destroyed, a morph with other bytes, a facing table, the content table's switches; `rd_mesh.c`)
 and textures (`rd__hold_tex_changed`: every place a texture is marked for upload, made or
@@ -2387,7 +2399,9 @@ the most, K)]`, the last clause only in a block where the key moved (`rd_hold_mo
 picture's key with its parts, every command's key and each list's length, against the picture
 before's; measuring only, the decision reads the key alone), with the first 8 moves and every 500th
 named: `rd: still scene: the lists key moved at frame F: <part> at list L command I (type T, mesh
-"NAME")`; each replay counted once under its reason (a take's at list 11, under `scene
+"NAME"; FIELD A then B)` (FIELD the command's first field that differs from the picture before's,
+`u[0] 0x109b0015 then 0x10a80014`, or `its fields the same: ...` when only what it names moved) or
+`... the camera (view[K] A (a) then B (b))` or `... the start state (tex at byte 28: 0xA then 0xB)`; each replay counted once under its reason (a take's at list 11, under `scene
 work owed` when the take is refused there, on the replaying thread); a take refused `rd: still scene: no copy at list 11 of frame F: <why> ...`; the
 attempt ledger's row `the paused scene held under the menu`; each stall line's submissions `menu
 open, scene held` or `menu open, scene replayed` (`rd_hold_replay_kind`). `ICO_RD_SCENE_HOLD=0`

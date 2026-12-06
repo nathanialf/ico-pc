@@ -957,6 +957,79 @@ pacing's, not the hold's or the keep frame's path, and is left to the pacing wor
 (lists 11-12 alone) changes that rule's inputs, so it is to be measured again once the hold holds.
 
 
+## The paused picture: the shadow count's id and the still camera
+
+**The next phone run.** The Pixel 4 XL with the morph part and head copy keyed (Enhanced, Frame rate
+60, the paused first room) still held 0: `0 pictures from the held scene (0 under a menu), 57
+replayed (4 lists differ, 0 feedback not settled, 52 first, ...); copies of SCENE at list 11: 4
+taken, 52 left out while the scene moved; ... the lists key moved 54 times from the paused picture
+before (54 a command, ...; list 3 the most, 54)`, its first 8 moves all `rd: still scene: the lists
+key moved at frame 13457: a command at list 3 command 0 (type 15)`, one a frame. Its fully paused
+blocks: `346 replayed (... 346 first ...); ... moved 346 times (300 a command, ... 46 the camera,
+...; list 3 the most, 300)`: 300 ticks in 10 s, each tick's first picture moved by list 3, and 46
+more pictures, a tick's in-between ones, moved by the camera.
+
+**List 3's first command: the shadow count's new id.** Type 15 is RDC_TARGET. Two dumps of the paused
+room 38 ticks apart differ in lists 0-10 in three commands alone, list 3's two RDC_TARGETs and its
+RDC_TEXTURE: colour `0x109b0015` then `0x10a80014`, the texture `0x00200092` then `0x00de0091`. That
+target is the shadow count (`rd_shadow.c` `rd_shadow_count_target`, `rd_temp_target(gsW, gsH, 0,
+0)`), a temporary target made for one frame: `rd__temp_target_alloc_ex` takes the first free slot
+and a new generation (`return (t->gen << 16) | (uint32_t)(pick + 1)`), and the frame's reset frees
+it (`rd__frame_reset`). Its id is new at every tick, its texture view made again with it; what it
+holds is not: it is cleared at its first replay (`clearPending`) and written by the frame's own
+commands. The host test and lavapipe did not see it: `rd_hold_test` recorded no temporary target,
+and `rd_replay_tool --repeat` replays one loaded frame, whose temporaries are made once at load.
+
+**The camera: a still view blended.** The interpolation blends the view through `rd__blend_affine`
+and an inverse (`rd_interp.c` `camSetup`) at every alpha but 0, and writes the frame's view from it.
+With both ticks' view the same, the paused room's recorded view (in `rd_hold_test` word for word)
+came back with `view[4]`, 0 recorded, at -1.4e-17 for one alpha and -4.2e-17 for another (on the
+host, 3 of 15 alphas from 0.01 to 0.99 in steps of 0.07 gave the first value, 0.22, 0.43 and 0.57,
+the rest the second), so the camera in the key moved between a tick's first picture and its
+in-between one.
+
+**What the hold does now.** A frame's own temporaries (keepAcrossFrames 0, the block targets) are
+keyed in the lists and the start state by the order the frame names them in and the sizes, format,
+depth and block flag they were made with, their views by that number and the view
+(`rd_hold_key.c` `tempId`, `texId`); a target kept across frames, a named one and the display
+layer's keep their ids. The start state's texture is left out where no draw can read it (none
+before the frame's first RDC_TEXTURE with texturing on at the start, no post stub): the tick
+before's last texture, the shadow count's view, keyed a later picture apart in the test. The
+interpolation keeps a still view to its bits at every alpha, as at alpha 0 (`camSetup`). The first
+held picture's byte-for-byte self-test and every refusal are unchanged. The moved line now names
+what moved: `(type 15; u[0] 0x109b0015 then 0x10a80014)` for a command's first field that differs,
+`its fields the same: ...` when only what it names moved, `the camera (view[4] 00000000 (0) then
+a43ffb15 (-4.2e-17))`, `the start state (tex at byte 28: ...)`.
+
+**Host test.** `rd_hold_test`'s phone sequence now records list 3 as the paused dump has it (the
+shadow count set with SCENE's depth, reset, resolved, read as a texture) and the room's recorded
+camera, its tick and in-between pictures at alpha 0.43 and 0.92. Before the fix: `the first move at
+tick 0 picture 1: the camera`, `24 pictures: 0 held, 22 first, 2 lists differ, 0 feedback; keys
+equal to the picture before's 0 of 23` (5 failures, the camera not blended to its own bits among
+them); with the camera kept and the temporaries by id: `the first move at tick 1 picture 0: a
+command at list 3 command 0 (type 15)`, `12 held, 1 first, 11 lists differ; 12 of 23`; after: `23
+held, 1 first, 0 lists differ, 0 feedback; 23 of 23`. Sabotage: the temporaries keyed by id again,
+12 held and the twin `two temporaries recorded again: the same key` fails; the still camera blended
+again, 0 held, 22 first. New twins: another size, one temporary for two, and a target kept across
+frames made again key apart.
+
+**Other movers looked for.** On fx-mobile-164 at the phone's env (fake Adreno, no destination
+read, the aura paste in bands, the pass-cut and clear units on), `--repeat 16` with every tick
+paused: `11 pictures from the held scene (11 under a menu), 5 replayed (0 lists differ, 4 feedback
+not settled, 1 first, ...)`, no key move, the self-test equal, the picture the same bytes with the
+hold off. The two paused phone dumps differ in no list 0-10 command but the three above; the
+interpolation of the one from the other could not be held on lavapipe (that build's dump keeps the
+game's motion blur, list 7 reading DISPLAY, so the rule refuses it before the key; with those
+commands made NOPs, `--presents` draws through the reshow path, not the hold). Not seen there: a
+mover the game makes only on the phone; the next log's moved lines name it with its field.
+
+**The next run must show** (Enhanced, Frame rate 60, the paused first room): `window: still scene:
+H pictures from the held scene (H under a menu)` with H most of the block's paused pictures; few
+copies left out while the scene moved; the self-test `equal ... the hold on for the run`; the
+moved clause absent or small, and where present its first lines naming the field
+(`rd: still scene: the lists key moved at frame F: ... (type T; FIELD A then B)`, `the camera
+(view[K] ...)`, `the start state (... at byte B: ...)`).
+
 ## AURA_WORK's clear-only pass, and why its self-test refused
 
 **Why.** On the Pixel 4 XL (Adreno 640, Enhanced at 3040x1440) every hall and boat picture without

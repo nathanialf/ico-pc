@@ -148,6 +148,13 @@ const char *rd__hold_moved_text_of(int why);
  * the block's clause for the 10 s line ("" when nothing moved), counters
  * reset */
 uint64_t rd__hold_moved_key(const RdFrame *f);
+/* the first field of command b that differs from a's, with both values
+ * ("u[0] 0x10014 then 0x20015"; "its fields the same: ..." when only what
+ * it names moved), for the moved line (pure) */
+void rd__hold_cmd_diff(const RdCmd *a, const RdCmd *b, char *out, size_t cap);
+/* the camera's first word that differs, named, with both values
+ * ("view[4] 00000000 (0) then a43ffb15 (-4.2e-17)") (pure) */
+void rd__hold_camera_diff(const RdCamera *a, const RdCamera *b, char *out, size_t cap);
 void rd__hold_moved_forget(void);
 void rd__hold_moved_text(char *out, size_t cap);
 void rd__hold_moved_shutdown(void);
