@@ -368,13 +368,92 @@ static uint64_t meshKey(uint32_t id)
     return mix(e->key, bytes(w, sizeof(w)));
 }
 
+/* The frame's own temporary targets, numbered as the key walk first meets
+ * them.  A temporary target made for one frame (rd_temp_target with
+ * keepAcrossFrames 0, rd__block_temp_target: the shadow count, the block
+ * targets) is cleared at its first replay and freed with its frame
+ * (rd_core.c rd__temp_target_alloc_ex, rd__frame_reset), so what it holds is
+ * made by the frame's own commands; its id is not: every allocation takes a
+ * new generation (id = generation << 16 | slot + 1), and the slot is the
+ * first free one, so the paused Pixel 4 XL's shadow count (list 3's first
+ * command, RDC_TARGET colour 0x10014 in the paused dump) and its texture
+ * view (list 3's RDC_TEXTURE) were new at every tick and moved the key at
+ * every picture.  Keyed by the order the frame names them in and by what
+ * the record was made as (sizes, format, depth, block), two frames that use
+ * their temporaries alike key alike; a target kept across frames
+ * (keepAcross), a named one and the display layer's keep their ids. */
+#define TEMP_IDS 64
+
+typedef struct TempIds {
+    uint32_t id[TEMP_IDS];
+    uint32_t n;
+} TempIds;
+
+static uint32_t tempId(TempIds *tm, uint32_t id, uint64_t *h)
+{
+    const int slot = slotOf(id);
+    const RdTargetRec *t =
+        slot >= RD_TARGET_COUNT && slot < RD_LAYER_SLOT_FIRST ? rd__target_rec(id) : NULL;
+    if (!tm || !t || t->named || t->keepAcross) {
+        return id;
+    }
+    uint32_t i = 0;
+    while (i < tm->n && tm->id[i] != id) {
+        i++;
+    }
+    if (i == tm->n) {
+        if (tm->n == TEMP_IDS) {
+            return id; /* past the map: its own id (another key, never a wrong one) */
+        }
+        tm->id[tm->n++] = id;
+    }
+    const uint32_t d[8] = {i,       t->w, t->h, t->tw, t->th, (uint32_t)t->format, t->withDepth,
+                           t->block};
+    *h = mix(*h, bytes(d, sizeof(d)));
+    /* in the top generation (a named target's id is its slot + 1, in
+       generation 0); the record's words mixed in tell it from any id */
+    return 0xFFFF0000u | i;
+}
+
+/* a texture id: a frame temporary's view by the temporary's number and the
+ * view (its view texture is made again with every new temporary) */
+static uint32_t texId(TempIds *tm, uint32_t tex, uint64_t *h)
+{
+    const RdTexRec *r = tex ? rd__tex_rec(tex) : NULL;
+    if (!r || r->kind != RD_TEXKIND_TARGET) {
+        return tex;
+    }
+    const uint32_t t = tempId(tm, r->target, h);
+    if (t == r->target) {
+        return tex;
+    }
+    const uint32_t d[2] = {t, r->view};
+    *h = mix(*h, bytes(d, sizeof(d)));
+    return 0;
+}
+
 /* one command: its bytes with the payload offsets zeroed, then the bytes
- * they name */
-static uint64_t cmdKey(const RdFrame *f, const RdCmd *c)
+ * they name; a frame temporary target by its number (TempIds) */
+static uint64_t cmdKey(const RdFrame *f, const RdCmd *c, TempIds *tm)
 {
     RdCmd k = *c;
     uint64_t h = 0;
     switch (c->type) {
+    case RDC_TARGET:
+        k.u[0] = tempId(tm, c->u[0], &h);
+        k.u[1] = tempId(tm, c->u[1], &h);
+        break;
+    case RDC_TEXTURE:
+        k.u[0] = texId(tm, c->u[0], &h);
+        break;
+    case RDC_CLEAR:
+        k.u[0] = tempId(tm, c->u[0], &h);
+        break;
+    case RDC_EXACT_BLEND:
+    case RDC_UPSCALE_POINT:
+        k.u[0] = tempId(tm, c->u[0], &h);
+        k.u[1] = tempId(tm, c->u[1], &h);
+        break;
     case RDC_SCREEN:
         k.u[0] = 0;
         h = span(f, c->u[0], (uint64_t)c->u[1] * sizeof(RdScreenVtx));
@@ -382,6 +461,8 @@ static uint64_t cmdKey(const RdFrame *f, const RdCmd *c)
     case RDC_COPY:
         k.u[2] = 0;
         h = span(f, c->u[2], sizeof(RdCopyRec));
+        k.u[0] = tempId(tm, c->u[0], &h);
+        k.u[1] = tempId(tm, c->u[1], &h);
         if (feedPairCopy(c)) {
             /* the interpolation's head copy (rd_interp.c feedback): FEED128
                into FEED_HELD at a tick's first present, back at the later
@@ -451,7 +532,10 @@ static uint64_t cmdKey(const RdFrame *f, const RdCmd *c)
         memcpy(&p, f->payload + c->u[1], sizeof(p));
         const uint32_t lut = p.lutOffset;
         p.lutOffset = lut == ~0u ? ~0u : 0u;
-        h = bytes(&p, sizeof(p));
+        uint64_t ids = 0;
+        p.src = tempId(tm, p.src, &ids);
+        p.dst = tempId(tm, p.dst, &ids);
+        h = mix(bytes(&p, sizeof(p)), ids);
         if (lut != ~0u) {
             h = mix(h, span(f, lut,
                             c->b[0] == RD_POST_REDUCTION ? 4u * sizeof(RdScreenVtx) : 256u * 4u));
@@ -477,6 +561,9 @@ uint64_t rd__hold_lists_key_parts(const RdFrame *f, RdHoldKeyParts *p)
 {
     uint64_t h = 0;
     uint32_t n = 0;
+    TempIds temps;
+    temps.n = 0;
+    bool texNamed = false, startTexRead = false;
     if (p) {
         p->n = 0;
         p->valid = false;
@@ -490,7 +577,13 @@ uint64_t rd__hold_lists_key_parts(const RdFrame *f, RdHoldKeyParts *p)
                 !rd__dump_cmd_valid(f->payload, f->payloadSize, c)) {
                 return mix(h, ~0ull); /* rd__hold_scan refuses the frame */
             }
-            const uint64_t k = cmdKey(f, c);
+            if (c->type == RDC_TEXTURE) {
+                texNamed = true;
+            } else if (!texNamed && isDraw(c->type) &&
+                       (c->type == RDC_POST_STUB || f->startState.ds.texEnabled)) {
+                startTexRead = true; /* may read the start state's texture */
+            }
+            const uint64_t k = cmdKey(f, c, &temps);
             if (p && n < p->cap) {
                 p->cmd[n] = k;
             }
@@ -505,8 +598,21 @@ uint64_t rd__hold_lists_key_parts(const RdFrame *f, RdHoldKeyParts *p)
         p->n = n;
         p->valid = n <= p->cap;
     }
+    /* the start state names the targets and the texture the frame before
+       ended on (the paused phone's: its shadow count's view), so a frame
+       temporary there is keyed by its number as in the lists */
+    RdStateBlock start = f->startState;
+    uint64_t startIds = 0;
+    start.color = tempId(&temps, start.color, &startIds);
+    start.depth = tempId(&temps, start.depth, &startIds);
+    /* the start state's texture where no draw reads it (none before the
+       first RDC_TEXTURE with texturing on at the start, no post stub, which
+       reads it either way: touched) is left out: the tick before's last
+       texture, a view of a temporary already freed or not, keyed a later
+       picture apart in rd_hold_test */
+    start.tex = startTexRead ? texId(&temps, start.tex, &startIds) : 0u;
     const uint64_t head[4] = {
-        bytes(&f->startState, sizeof(f->startState)),
+        mix(bytes(&start, sizeof(start)), startIds),
         f->hasCamera ? bytes(&f->camera, sizeof(f->camera)) : 0,
         f->hasVu ? bytes(&f->vu, sizeof(f->vu)) : 0,
         f->hasTickCams ? bytes(f->tickCams, sizeof(f->tickCams)) : 0,

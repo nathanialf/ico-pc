@@ -32,9 +32,17 @@
  *               rd__interp_frame: a tick picture, an in-between picture and
  *               a picture shown again each tick, the aura's head copy turned
  *               at every in-between picture and a morph part drawn from its
- *               two packets in turn: every key the picture before's, most
- *               pictures held, one first; the other packet with another
- *               shape keys apart (the sabotage twin)
+ *               two packets in turn, the shadow count (a temporary target,
+ *               a new id at every tick) in list 3 and the room's recorded
+ *               camera blended at alpha 0.43 and 0.92: every key the
+ *               picture before's, most pictures held, one first, the
+ *               camera blended to its own bits; the other packet with
+ *               another shape keys apart (the sabotage twin)
+ *   temps       a frame's temporaries recorded again (new ids): one key;
+ *               another size, one temporary for two, a target kept across
+ *               frames made again: another (the sabotage twins)
+ *   cmd diff    the moved line's field: a target id, a byte, none; the
+ *               camera's word
  *   feed pair   FEED128 and FEED_HELD the same bytes in a readback: one; a
  *               byte apart or one of them missing: not (the sabotage twins)
  */
@@ -714,6 +722,76 @@ static void testPhoneSequence(void)
     rd_destroy_vu_mesh(pb);
 }
 
+/* a frame with list 3 drawing into temporaries: shape 0 one temporary of
+ * w x h set and cleared, then set again; shape 1 two temporaries of w x h,
+ * one each; keep: the second made as kept across frames */
+static uint64_t tempsKey(uint32_t w, uint32_t h, int shape, int keep)
+{
+    static const uint8_t black[4] = {0, 0, 0, 0x80};
+    rd_begin_frame();
+    scene(90, 0);
+    const RdTarget a = rd_temp_target(w, h, 0, 0);
+    const RdTarget b = shape ? rd_temp_target(w, h, 0, keep) : a;
+    rd_select_list(3);
+    rd_set_target(a, rd_target(RD_TARGET_SCENE), TW, TH, 0);
+    rd_clear_target(a, black, 0, 0);
+    rd_set_target(b, rd_target(RD_TARGET_SCENE), TW, TH, 0);
+    rd_clear_target(b, black, 0, 0);
+    menu(200, 0);
+    rd_end_frame(0);
+    const uint64_t k = rd__hold_lists_key(rd__last_frame());
+    if (keep && shape) {
+        rd__temp_target_free(b.id);
+    }
+    return k;
+}
+
+/* the frame's temporaries by the order they are named in and what they
+ * were made as: one shape recorded again (new ids) keys alike; another
+ * size, one temporary where there were two, and a target kept across
+ * frames (its own id) key apart (the sabotage twins) */
+static void testTemps(void)
+{
+    const uint64_t k0 = tempsKey(64, 32, 1, 0);
+    CHECK(tempsKey(64, 32, 1, 0) == k0, "two temporaries recorded again: the same key");
+    CHECK(tempsKey(64, 32, 1, 0) == k0, "and again: the same key");
+    CHECK(tempsKey(64, 16, 1, 0) != k0, "another size: another key");
+    CHECK(tempsKey(64, 32, 0, 0) != k0, "one temporary for both: another key");
+    const uint64_t kk = tempsKey(64, 32, 1, 1);
+    CHECK(tempsKey(64, 32, 1, 1) != kk, "a target kept across frames, made again: its own id");
+}
+
+/* the moved line's field: a target id, a colour byte, the payload alone */
+static void testCmdDiff(void)
+{
+    RdCmd a, b;
+    memset(&a, 0, sizeof(a));
+    a.type = RDC_TARGET;
+    a.u[0] = 0x109b0015u;
+    b = a;
+    b.u[0] = 0x10a80014u;
+    char t[96];
+    rd__hold_cmd_diff(&a, &b, t, sizeof(t));
+    CHECK(strcmp(t, "u[0] 0x109b0015 then 0x10a80014") == 0, "a target id: %s", t);
+    b = a;
+    b.b[2] = 7;
+    rd__hold_cmd_diff(&a, &b, t, sizeof(t));
+    CHECK(strcmp(t, "b[2] 0 then 7") == 0, "a byte: %s", t);
+    rd__hold_cmd_diff(&a, &a, t, sizeof(t));
+    CHECK(strncmp(t, "its fields the same", 19) == 0, "the same fields: %s", t);
+    RdCamera ca, cb;
+    memset(&ca, 0, sizeof(ca));
+    cb = ca;
+    const uint32_t tiny = 0xa43ffb15u;
+    memcpy(&cb.view[4], &tiny, 4);
+    rd__hold_camera_diff(&ca, &cb, t, sizeof(t));
+    CHECK(strncmp(t, "view[4] 00000000 (0) then a43ffb15", 34) == 0, "the camera's word: %s", t);
+    cb = ca;
+    cb.farZ = 2.0f;
+    rd__hold_camera_diff(&ca, &cb, t, sizeof(t));
+    CHECK(strncmp(t, "farZ ", 5) == 0, "the camera's far: %s", t);
+}
+
 /* the feedback pair's two directions are one only where FEED128 and
  * FEED_HELD hold the same bytes in the settled readback (rd_hold.c collect):
  * a byte apart, not settled (the sabotage twin) */
@@ -745,6 +823,8 @@ int main(void)
     testMoved();
     testShownAgain();
     testPhoneSequence();
+    testTemps();
+    testCmdDiff();
     testFeedPair();
     rd_shutdown();
     if (failures) {

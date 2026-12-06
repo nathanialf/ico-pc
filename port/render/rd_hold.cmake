@@ -10,7 +10,11 @@ target_sources(ico_render PRIVATE rd_hold_key.c rd_hold_moved.c rd_hold.c)
 # state key (a setting), the frame's rules (a plain frame, the aura's FEED128
 # carried, the motion blur's DISPLAY, list 11 with a Z test, reading WORK0,
 # drawn into WORK0, a keep frame), the decision for every input, what moved the
-# key (a command, a list's length) and a picture shown again not ending the pause
+# key (a command, a list's length), a picture shown again not ending the pause,
+# the paused phone's pictures through the interpolation (the aura's head copy, a
+# morph part's two packets, the shadow count's new temporary at every tick, the
+# room's still camera at two alphas), a frame's temporaries recorded again and
+# the moved line's field
 add_executable(rd_hold_test test/rd_hold_test.c)
 target_compile_options(rd_hold_test PRIVATE ${ICO_SEMANTIC_OPTIONS} ${ICO_PORT_WARNINGS})
 target_include_directories(rd_hold_test PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}"
