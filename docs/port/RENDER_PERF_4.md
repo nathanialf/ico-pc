@@ -616,3 +616,97 @@ box proof fails, skinned and grid draws), and each sets its whole screen to the 
   fragments where the stored depth lies outside its range ([RENDER_PERF_2.md](RENDER_PERF_2.md#the-shadow-volumes-depth-bounds)).
   It leaves out stencil writes, not rasterisation, and priced at noise on the phone (RENDER_PERF_3);
   it skips a strip whose exact pairs were cut (`rd__volume_bounds_out`).
+
+## The units held back on Mali
+
+The owner's question before a release: from how Mali phones (and the weaker Adrenos) failed
+before, which of the release's units could lose the device on a Mali, and which to hold back
+there. No Mali ran any of them: the project has no Mali device, and the host's Mali release gate
+(`rd_release_mali_gate`) is lavapipe with a Mali's limits faked, which shows the pictures and the
+pass counts, not a driver's faults. So this is a reading of the history, and each decision below
+that holds a unit back is a guess from it, not a fault seen.
+
+### The failures on record
+
+No failure below has a proven root cause; each mechanism is the leading account, said as such.
+
+| Device | Released in, contained in | What happened | Mechanism (as far as known) | Kind of change | What was done |
+| --- | --- | --- | --- | --- | --- |
+| Mali-G52 MC2 (Arm r32p1, Vulkan 1.1), issue 179 | presents in the step; fixed the next release | presents blocked 100 to 300 ms and stalled the game | established: the present ran inside the game's step; the FIFO fallback lengthened the blocks | the present path | the present moved off the step; the FIFO fallback kept to Qualcomm's driver (row `qualcomm-text`) |
+| Mali-G52 MC2, issue 179, and Adreno 710, issue 211 | the release with narrow barrier scopes; contained the next | device lost (`VK_ERROR_DEVICE_LOST` at the submission wait) at game frames 124 to 130 of the first 3D scene, three starts in a row | unproven: narrower barrier scopes with uploads after the pre-pass, or the polled wait; later the VU record growing next to the mesh arena's first chunk | the work of the first 3D scene changed (barriers, waits, allocations) | row `android` `TILE_PHONE` (the wide scopes and single wait back); the record and arena made at start-up |
+| Mali-G52 MC2, issue 179 | the index compaction on; held off the next release | every picture black from the first 3D picture (GPU work stopping in list 0's pass), a loss when backgrounded | unproven: index lists written by a compute pass, read by the driver as it sizes or fetches; robust access removed in the same release | a compute-written index buffer at the first 3D scene | row `mali-g52` `COMPACTION_DEFAULT` no |
+| Adreno 710, issue 217 | two releases; an attempt the next | three of four runs lost the device at the first 3D scene | a hypothesis that fits all four runs: the skin check's own pipelines compiled and drawn | new pipelines drawn first in the first 3D scene | row `tile-phone` `SKIN_AS_BEFORE` |
+| Mali-G52 MC2, issue 179 | the one-pass blend; removed three releases later (the reporter: "The texture glitches have been fixed") | exploded triangles ("graphical glitches everywhere") | unproven: the leading guess is the near-clip (code 36) pairs left unfused; the self-test never drew one | which blend pairs are drawn in one pass | the one-pass blend removed, back later in a narrower form (outside code 36, every corner at w = 1) |
+| Mali-G52 MC2, issue 179 | the compaction's own form; held off the next release (the one this follows) | device lost on the first start, in a start-up self-test's replay (replay 28: 14 of 21 stamps unwritten) right after the compaction passed its own test | not found; narrowed to the shape of the compacted lists (a first index not a multiple of 4, draws of fillers alone) | a start-up self-test replaying a new form | `RD_VU_COMPACT_ARM_DEFAULT 0` |
+| Mali-G52 MC2, issue 179 | several releases; contained by one picture at a time | single passes stalling at 13 to 44 times their median (no loss) | a correlation: the stalls come with two pictures queued | more than one picture in flight | row `arm-android` `ONE_AT_A_TIME`; the reporter's next log: no loss, 24 to 26 of 25 fps |
+| Adreno 740, issues 93, 107, 123 | several releases | a frozen device compiling the VU shaders; a hang at the title's first 3D frame; hangs inside list 0's pass | unproven: the VU pre-pass and robust access live in both hangs; the hang follows the scene's first pass of a submission | shader constructs, the first 3D frame's passes | rows `adreno-740-qualcomm` (plain VU set, careful set, pre-pass off), `qualcomm-android` (`VkRenderPass` objects) |
+| Adreno 740, issue 215 | three releases | silent ends and device restarts in the start-up set | a hypothesis: the kernel driver's memory near 4.4 GB, 20 to 24 MB a pipeline | memory | the start-up set stops at a kernel-memory limit |
+| Adreno 640 (the owner's Pixel 4 XL) | release candidates only | three losses, three recovered hangs, each at the first draws of pipelines made just before | inferred: pipelines made on several threads at once occasionally bad on this driver | pipelines made in parallel | row `adreno-640-qualcomm` `COMPILER_SERIAL` |
+
+Sources: the device table's settings (their evidence column, [DEVICE_TABLE.md](DEVICE_TABLE.md)),
+[ANDROID_DIAGNOSTICS.md](ANDROID_DIAGNOSTICS.md) (issue 179's sections, the issue 123 hang's),
+[evidence/android/ROOT179.md](evidence/android/ROOT179.md),
+[evidence/android/I179.md](evidence/android/I179.md),
+[evidence/android/LOSS3.md](evidence/android/LOSS3.md),
+[evidence/android/DEVICES.md](evidence/android/DEVICES.md).
+
+The pattern: the losses come (1) at the first draws after the GPU's work changes, in the first 3D
+scene above all; (2) from index buffers the GPU wrote; (3) in start-up self-tests whose replays
+draw a new form, and at the first draws of newly made pipelines. The one glitch came from changing
+which pairs are drawn in one pass. Nothing on record traces a failure to a render area smaller than
+the target (the pass area, pass cut and local reads where offered have been on for every
+tile-based class, Mali included, for many releases) or to a read-only depth form (no Mali log
+shows one running).
+
+### What the Mali profile already turns off
+
+The subpass read (row `arm`, a precaution: it had never run on a device), the blur fold (row
+`mali`, the G52 bound by its ALU), the index compaction (row `mali-g52`), the narrow barrier scopes
+and polled wait (row `android`), the skin check's own pipelines (row `tile-phone`), dynamic state and the
+occlusion cull (row `tiler`), the ahead order (row `arm-android`). Dual-source blending is no row:
+the G52 lacks it, so the two-pass blend applies, the one-pass blend chosen by its own device check
+and held to "no pair back to two passes" by the gate. The lamps' render area (`LAMPS_AREA`) is set
+by the PowerVR row and the desktop classes' default alone, the classes it was measured on; a Mali,
+like Qualcomm's driver, keeps the lamps' pass whole by that rule, which is a rule of where it was
+measured, not of a fault. The fog's read-only pass is **not** turned off by any Mali row: it runs
+where `RhiLimits.depthSampledReadOnly` holds, which on a Vulkan 1.3 Mali (the r38p1 G52 a
+reporter has) is dynamic rendering's own, and on issue 179's Vulkan 1.1 G52 depends on the driver
+offering a store op NONE extension, which no log of it records.
+
+### The release's units that reach a Mali, ranked
+
+Ranked by how closely each resembles the record above and how much of its kind's history it
+touches. Gains are the Pixel 4 XL's (no Mali priced any).
+
+| Rank | Unit | Resembles | How closely | Exact | Gain measured | On a Mali |
+| --- | --- | --- | --- | --- | --- | --- |
+| 1 | the reduction drawn into the window's image (`rd_reduce_window.c`) | the present path (blocked presents); a new shader drawn first | close: a new entry drawing into the swapchain's image under the pre-rotation (the device's surface turned 90 degrees), the present's pass changing form, and no start-up self-test of its own (it rests on the float reduction's) | yes (host) | 0.6 ms | **off** (row `mali-held`) |
+| 2 | fog early, with the fog's depth read in place riding it (`rd_fog_early.c`, `rd_fog_ro.c`) | the first 3D scene's work changed; a self-test's replays of a new form | close: it moves SCENE's depth copy and the fog into other passes in every fogged 3D scene from the first, adds a start-up self-test of replays, and where the device offers it opens SCENE's depth read-only while the fog samples it | yes | fog in place 2.3 to 3.1 ms | **off** |
+| 3 | the read-only pass's stencil forms (`rd_ro_stencil.c`) | a new attachment form at the first 3D scene | middling: `LOAD_OP_NONE`, or the layout `DEPTH_READ_ONLY_STENCIL_ATTACHMENT_OPTIMAL` with a `DONT_CARE` stencil load, which the specification lets a driver without `separateDepthStencilAttachmentAccess` turn into a write of the depth the fog is sampling; the pass it acts on in a release is fog early's | yes (host) | inside noise | **off** |
+| 4 | AURA_WORK's clear pended (`rd_clear_due.c`) | the clear skip's family (wrong textures or geometry on a PowerVR phone, cause not found); a pass removed | middling: one pass fewer where the aura draws, on a tile-based class alone | yes | inside noise | **off** |
+| 5 | the paused scene's hold (`rd_hold.c`, its fixes) | a self-test's replays; a copy kept in memory | weak: the pause alone (not the first 3D scene), existing pipelines and a copy of SCENE; the game thread waits once a run through its self-test, a CPU wait, not a GPU form | yes (its self-test compares) | paused 40.6 to 59.5 fps | on |
+| 6 | the float reduction's entries, the lean entries, the aura's lerp entry (`rd_reduce_float.c`, `rd_sprite_straight.c`, `rd_aura_lerp.c`) | new pipelines drawn first | weak: plain arithmetic entries of the start-up set, each behind its device self-test; the failures of fresh pipelines were Qualcomm's driver's (parallel creation) and the skin check's own pipelines on an Adreno 710 | yes | 2.3 to 3.4 ms (float); noise (lean) | on |
+| 7 | the glow's paste over its rows (`rd_glow_rows.c`) | a render-area pass | weak: the existing pass area's render area on one more pass, a mechanism every tile-based class has run for many releases without a failure on record | yes | not on a phone | on |
+| 8 | the additive sheets within 2 levels, the glow clean-up skip, the dead list 11 sprites, the zero cut's table, the shared side quads' exact form, the volume depth bounds, the NEAREST reads at one texel a pixel, the pacing changes | none | none: draws left out, CPU work, a sampler, a test the device offers or not | all but the sheets (2 levels) and the NEAREST reads (the bleed) | GPU: inside noise; CPU: 3.7 ms (the zero cut's table) | on |
+
+### The decisions
+
+- **Off on a Mali** (row `mali-held`, the start lines say so; behaviour automatic, no setting): the
+  reduction into the window, fog early with the fog's depth read in place, the read-only pass's
+  stencil forms, AURA_WORK's pended clear. Each changes the passes or the present path where the
+  history says a Mali is sensitive, and its gain on a Mali is unmeasured. Where the history gave no
+  basis either way (the stencil forms, the pended clear), the rule taken was to hold back what
+  changes pass structure or the present path. These are guesses.
+- **On**, as on every device: everything else in the table. The render-area unit stays on because
+  the history has the pass area running on the class without a failure; the hold because it is the
+  pause's alone and uses existing work; the new entries because each has its device self-test and
+  no Mali failure on record came from an entry of that kind.
+- **Every other device keeps them**: the row matches Arm's GPUs under Vulkan alone; the Adreno 640
+  holds none back, so the Pixel 4 XL's numbers do not change (`rhi_device_table_test` checks it).
+- **The gate**: `rd_release_mali_gate`'s base arm turns off every switch new since the last
+  release's units (now with the reduction into the window, the stencil forms, the glow rows, the
+  hold, the fog read in place, the float and NEAREST reductions, the own-run entry, the dead
+  sprites, the zero cut's table, the depth bounds and the aura's lerp), and its exact, release and
+  gated arms carry the four held units off as the device has them.
+- **Bringing one back**: each setting's revisit condition: a Mali log from a release candidate
+  with it on, without a loss.

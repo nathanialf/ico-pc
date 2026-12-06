@@ -810,8 +810,8 @@ page's do ([Reading the entries](TESTING_PROGRAMS.md#reading-the-entries)).
   arm `rd_replay_tool --game-selftests --repeat 3 --pass-dump --stats` (the one-pass blend chosen
   by its own device check, its install mark under the test's folder). Arms: base (every new unit
   off), exact (the release's defaults with the four units held to gates of their own off:
-  `ICO_RD_NATIVE_DRAW=0 ICO_RD_TURN_ALL=0 ICO_RD_SOFT_FOLD=0 ICO_RD_AA0_PAIRS=0`), release (no
-  switch), and one arm a gated unit with only that one on (the native draw at every setting, the
+  `ICO_RD_NATIVE_DRAW=0 ICO_RD_TURN_ALL=0 ICO_RD_SOFT_FOLD=0 ICO_RD_AA0_PAIRS=0`), release (the
+  build's defaults), and one arm a gated unit with only that one on (the native draw at every setting, the
   one-pass present at 1x, the softening in the reduction and the softening's pairs at the
   window's size), on the list's first fixture alone (each unit's own A/B holds its gate over its
   own list). Asserts: the one-pass blend on in base and release, the release's pairs in one
@@ -824,6 +824,10 @@ page's do ([Reading the entries](TESTING_PROGRAMS.md#reading-the-entries)).
   `RD_SOFT_FOLD_TINT_LEVELS`; the softening's pairs AA0 within `RD_A0P_GATE_LEVELS`, the targets
   drawn from it after said, not gated), every other target byte for byte, its start-up check
   passed; a pair in one pass and a native draw over the list. No device: SKIP.
+  Every arm but base carries the four units the device table's row `mali-held` holds back on a
+  Mali off (`ICO_RD_FOG_EARLY=0 ICO_RD_RO_STENCIL=0 ICO_RD_REDUCE_WINDOW=0 ICO_RD_CLEAR_DUE=0`:
+  the row reads the real GPU, so lavapipe would keep them), so each arm is what a Mali runs
+  ([DEVICE_TABLE.md](DEVICE_TABLE.md)).
 - The one-pass blend's proven cuts (`rd_onepass_test.c`'s `cuts`, `rd_onepass`; the device check's
   proven-cut frame through `rd_vuprepass_selftest_onepass`, `_onepass_dynamic` and
   `_onepass_provencut`, `rd_onepass.cmake`; entries in
