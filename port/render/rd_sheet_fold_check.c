@@ -1,18 +1,26 @@
 /* rd_sheet_fold_check.c: the sheet fold's start-up self-test
  * (RD_CHECK_SHEET_FOLD; rd_sheet_fold_draw.h says what the unit does).
  *
- * A frame on SCENE: its clear (colour 20 30 40 80, depth 0); in list 5 ten
- * prelit sheets over the whole target (each a quad of two triangles a little
- * larger than the target, Z write off, GEQUAL against the clear), drawn as
- * Cs FIX + Cd at FIX 8 to 71 (the boat's range) of one 8 x 8 texture (a run
- * has one) with a ramp in each channel, vertex colours that differ at every corner
- * (the planes interpolated, each layer's own), the textures' UVs shifted a
- * little per sheet; then in list 7 cleanUpFB's first sprite (SCENE's alpha
- * written whole).  Drawn layer by layer (the unit off), folded (on), and
- * layer by layer again.  Passed where the two draws without agree byte for
- * byte, every colour byte with the fold lies within 2 levels of without, and
- * the fold was drawn; otherwise the unit stays off with the reason in the
- * log. */
+ * A frame on SCENE: its clear (colour 20 30 40 80, depth 0) and a flat
+ * sprite over its left quarter at the largest Z (written); in list 4 the
+ * fog reading SCENE's depth (where the device reads it in place, the boat's
+ * form: list 5's run in the fog's read-only pass); in list 5 ten prelit
+ * sheets over the whole target (each a quad of two triangles a little larger
+ * than the target, Z write off, GEQUAL against the depth), drawn as Cs FIX +
+ * Cd at FIX 2 to 20 (the sum mostly under 255, so a layer's difference is
+ * not hidden by the clamp) of one 8 x 8 texture (a run has one) with a ramp
+ * in each channel, vertex colours that differ at every corner (the planes
+ * interpolated, each layer's own), the textures' UVs shifted a little per
+ * sheet and the odd sheets' repeated hundreds of times (minified: the levels
+ * the device's filter setting generates read, trilinear or anisotropic, as
+ * the members' own taps read them); then in list 7 cleanUpFB's first sprite
+ * (SCENE's alpha written whole).  Drawn layer by layer (the unit off),
+ * folded (on), and layer by layer again.  Passed where the two draws without
+ * agree byte for byte, every colour byte with the fold lies within 2 levels
+ * of without, and the fold was drawn; otherwise the unit stays off with the
+ * reason in the log.  The passed line names the form the fold took (the
+ * fog's read-only pass or one begun for it, the texture's levels, the
+ * sampler). */
 #include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -93,7 +101,14 @@ static RdMesh sfMesh(uint32_t w, uint32_t h, int k)
         const float gx = 2048.0f + hx * kCorner[v][0], gy = 2048.0f + hy * kCorner[v][1];
         const float z = 2.0f;
         qw4(q[at++], (gx - 2048.0f) * z / 16.0f, (gy - 2048.0f) * z / 16.0f, z, 1.0f);
-        qw4(q[at++], kCorner[v][0] > 0.0f ? 1.0f : 0.0f, kCorner[v][1] > 0.0f ? 1.0f : 0.0f, 1.0f,
+        /* the odd sheets' UVs repeat the texture hundreds of times across
+           the target: minified, so the Enhanced filter's generated chain is
+           read at a level above 0, trilinear or anisotropic as the device's
+           filter setting has it */
+        const bool min = (k & 1) != 0;
+        const float su = min ? 200.0f + 100.0f * (float)k : 1.0f;
+        const float sv = min ? 100.0f + 60.0f * (float)k : 1.0f;
+        qw4(q[at++], kCorner[v][0] > 0.0f ? su : 0.0f, kCorner[v][1] > 0.0f ? sv : 0.0f, 1.0f,
             v % 3 == 0 ? 0.0f : 1.0f);
         const float c0 = kCorner[v][0] > 0.0f ? 128.0f : 60.0f + 4.0f * (float)k;
         const float c1 = kCorner[v][1] > 0.0f ? 100.0f : 128.0f;
@@ -120,7 +135,7 @@ static bool sfSheet(RdFrame *f, RdTex tex, RdMesh mesh, int k)
         return false;
     }
     b->b[0] = RD_BLEND_CS_FIX_ADD_CD;
-    b->b[1] = (uint8_t)(8 + 7 * k); /* FIX 8 .. 71 */
+    b->b[1] = (uint8_t)(2 + 2 * k); /* FIX 2 .. 20 */
     b->b[2] = 1;
     if (!rd__st_push1(f, 5, RDC_ABE, 1) || !rd__st_push1(f, 5, RDC_ZWRITE, RD_ZWRITE_OFF) ||
         !rd__st_push1(f, 5, RDC_FBA, 0) || !rd__st_push1(f, 5, RDC_PABE, 0) ||
@@ -207,6 +222,93 @@ static bool sfOverwrite(RdFrame *f, uint32_t scene, uint32_t w, uint32_t h)
     return c != NULL;
 }
 
+/* list 0 after the clear: a flat sprite over the target's left quarter at
+   the largest Z, written (the sheets' GEQUAL fails there: the fold's depth
+   test read), so SCENE's pass holds a draw before the fog (the clear its
+   load, not the fog's) */
+static bool sfDepthBlock(RdFrame *f, uint32_t w, uint32_t h)
+{
+    RdScreenVtx v[2];
+    memset(v, 0, sizeof(v));
+    for (int k = 0; k < 2; k++) {
+        v[k].x = (int32_t)(2048 - w / 2 + (k ? w / 4 : 0)) * 16;
+        v[k].y = (int32_t)(2048 - h / 2 + (k ? h : 0)) * 16;
+        v[k].z = 0xFFFFFFu;
+        v[k].q = 1.0f;
+        v[k].rgba[0] = 90;
+        v[k].rgba[1] = 60;
+        v[k].rgba[2] = 30;
+        v[k].rgba[3] = 0x80;
+    }
+    if (!rd__st_push(f, 0, RDC_TEXTURE_OFF) || !rd__st_push1(f, 0, RDC_ABE, 0) ||
+        !rd__st_test(f, 0, RD_TEST_Z_ALWAYS) || !rd__st_push1(f, 0, RDC_ZWRITE, RD_ZWRITE_ON) ||
+        !rd__st_push1(f, 0, RDC_FBA, 0) || !rd__st_push1(f, 0, RDC_SHADE, 0)) {
+        return false;
+    }
+    RdCmd *c = rd__st_push(f, 0, RDC_SCREEN);
+    if (c) {
+        c->b[0] = RD_PRIM_SPRITES;
+        c->b[1] = RD_SPACE_FULLFRAME;
+        c->u[0] = rd__frame_payload(f, v, (uint32_t)sizeof(v));
+        c->u[1] = 2;
+    }
+    return c != NULL;
+}
+
+/* list 4: the fog over SCENE, reading its depth (rd_fog_early.c
+   feBuildFrame's): on a device that reads it in place, list 5's run follows
+   in the fog's read-only pass, the form the boat's run takes */
+static bool sfFog(RdFrame *f, uint32_t scene, uint32_t w, uint32_t h)
+{
+    const RdTex depthView = rd_target_texture((RdTarget){scene}, RD_VIEW_DEPTH);
+    bool ok = depthView.id && rd__st_target(f, 4, scene, w, h) && rd__st_push1(f, 4, RDC_PABE, 0);
+    RdCmd *c = ok ? rd__st_push(f, 4, RDC_ALPHA) : NULL;
+    if (c) {
+        c->b[0] = RD_BLEND_LERP_AS;
+        c->b[1] = 128;
+    }
+    c = c ? rd__st_push(f, 4, RDC_TEXTURE) : NULL;
+    if (c) {
+        c->u[0] = depthView.id;
+        c->b[0] = RD_TEXFN_MODULATE;
+        c->b[1] = RD_TCC_RGBA;
+    }
+    ok = c && rd__st_push1(f, 4, RDC_ZWRITE, RD_ZWRITE_OFF) && rd__st_test(f, 4, RD_TEST_Z_GEQUAL);
+    c = ok ? rd__st_push(f, 4, RDC_FILTER) : NULL;
+    if (c) {
+        c->b[0] = RD_FILTER_NEAREST;
+        c->b[1] = RD_FILTER_NEAREST;
+    }
+    ok = c && rd__st_push1(f, 4, RDC_ABE, 1) && rd__st_push1(f, 4, RDC_SHADE, 0);
+    uint8_t lut[256 * 4];
+    for (int i = 0; i < 256; i++) {
+        lut[i * 4 + 0] = (uint8_t)(i * 3);
+        lut[i * 4 + 1] = (uint8_t)(200 - i / 2);
+        lut[i * 4 + 2] = (uint8_t)(i * 11);
+        lut[i * 4 + 3] = (uint8_t)(0x20 + (i & 0x1F));
+    }
+    RdPostRec p;
+    memset(&p, 0, sizeof(p));
+    p.rgba[0] = p.rgba[1] = p.rgba[2] = p.rgba[3] = 0x80;
+    p.z = 0xFFFFFF;
+    p.rect[0] = (float)(0x8000 - (int32_t)w * 8);
+    p.rect[1] = (float)(0x8000 - (int32_t)h * 8);
+    p.rect[2] = (float)(0x8000 + (int32_t)w * 8);
+    p.rect[3] = (float)(0x8000 + (int32_t)h * 8);
+    p.uv[0] = 8.0f;
+    p.uv[1] = 8.0f;
+    p.uv[2] = (float)(8 + w * 16);
+    p.uv[3] = (float)(8 + h * 16);
+    p.lutOffset = ok ? rd__frame_payload(f, lut, sizeof(lut)) : ~0u;
+    c = ok ? rd__st_push(f, 4, RDC_POST_STUB) : NULL;
+    if (c) {
+        c->b[0] = RD_POST_FOG;
+        c->u[1] = rd__frame_payload(f, &p, (uint32_t)sizeof(p));
+        c->u[2] = (uint32_t)sizeof(p);
+    }
+    return c != NULL && rd__st_target(f, 5, scene, w, h);
+}
+
 static bool sfFrame(RdFrame *f, uint32_t scene, uint32_t w, uint32_t h, const RdMesh *mesh,
                     const RdTex *tex)
 {
@@ -225,8 +327,9 @@ static bool sfFrame(RdFrame *f, uint32_t scene, uint32_t w, uint32_t h, const Rd
         c->b[4] = 1;
         c->u[1] = 0;
     }
-    ok = ok && c && rd__st_push1(f, 0, RDC_COLCLAMP, 1) && rd__st_push1(f, 0, RDC_SHADE, 1) &&
-         rd__st_push1(f, 0, RDC_TEXA, RD_TEXA_80_80);
+    ok = ok && c && sfDepthBlock(f, w, h) && rd__st_push1(f, 0, RDC_COLCLAMP, 1) &&
+         rd__st_push1(f, 0, RDC_SHADE, 1) && rd__st_push1(f, 0, RDC_TEXA, RD_TEXA_80_80) &&
+         sfFog(f, scene, w, h);
     for (int k = 0; k < SF_SHEETS && ok; k++) {
         ok = sfSheet(f, tex[0], mesh[k], k); /* one texture: the run's */
     }
@@ -348,11 +451,17 @@ bool rd__sfd_selftest(void)
                  differ, worst, SF_BUDGET, first, t->tw, t->th);
     } else {
         verdict = 1;
-        snprintf(
-            words, sizeof(words),
-            "passed: %d sheets folded into one draw, %zu of %zu colour bytes differ by up to %u "
-            "levels (the bound %u), in %.1f ms",
-            SF_SHEETS, differ, size / 4u * 3u, worst, SF_BUDGET, rd__now_ms() - t0);
+        bool began = false;
+        uint32_t levels = 0;
+        const char *sampler = "";
+        rd__sfd_last_form(&began, &levels, &sampler);
+        snprintf(words, sizeof(words),
+                 "passed: %d sheets folded into one draw in %s, the run's texture of %u levels "
+                 "through the %s sampler, %zu of %zu colour bytes differ by up to %u levels (the "
+                 "bound %u), in %.1f ms",
+                 SF_SHEETS,
+                 began ? "a read-only depth pass begun for it" : "the fog's read-only depth pass",
+                 levels, sampler, differ, size / 4u * 3u, worst, SF_BUDGET, rd__now_ms() - t0);
     }
     rd__frame_free(&f);
     (void)rd__pipeline_forget_since(pipeMark);

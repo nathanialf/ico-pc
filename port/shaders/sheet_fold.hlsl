@@ -17,8 +17,8 @@
 // test against SCENE's depth (gs_depth of its one GS Z, as the members' corners have it), the
 // triangle that holds the pixel (edge functions, the top-left rule on a tie), the colour and
 // STQ from that triangle's planes, the colour's integer (vu_col_int), one tap of t1 at S/Q,
-// T/Q with the member's footprint (SampleGrad: its level of a generated chain), the texel's
-// integer, MODULATE (or DECAL), the GS's premultiplied term
+// T/Q (an implicit tap in the 2 x 2 quad's uniform flow: the members' level and filter), the
+// texel's integer, MODULATE (or DECAL), the GS's premultiplied term
 // min(floor(Cs FIX / 128), 255) (vu_dual_out_f DF_PREMUL), summed; the sum clamped once
 // (rd_sheet_fold.h: the members' integer terms added one by one under COLCLAMP give the same
 // bytes).  The output's alpha 0: SCENE's alpha under the run is written again before any read
@@ -49,16 +49,21 @@ float4 sheet_fold_ps(float4 pos : SV_Position) : SV_Target0
     const uint n = min(g_mode.x, 32u);
     const float d = g_dest.Load(int3(int2(pos.xy), 0)).r;
     // the texel's offset from the target's centre (gs_plane_offset with corner 0), and its
-    // GS position (gs_texel_offset's inverse)
+    // GS position (gs_texel_offset's inverse); the same for its 2 x 2 quad's first texel, whose
+    // tile names the layers for all four (the CPU's boxes widened by a texel for it), so the
+    // four walk the same layers and the texture's implicit tap below runs in the quad's
+    // uniform flow: its derivatives the quad's own, as the members' taps have them (the level,
+    // trilinear or anisotropic, each device's own Sample, not an explicit gradient's)
     precise float2 ct = g_target.xy * g_vp.zw * 0.5 - float2(g_vpo.z, 0.0);
-    precise float2 pt = (pos.xy - ct - g_jitter.xy) - g_frame.w;
     precise float2 c = g_origin.xy + g_target.xy * 0.5;
-    precise float2 gp = pt / g_vp.zw + c;
+    precise float2 gp = ((pos.xy - ct - g_jitter.xy) - g_frame.w) / g_vp.zw + c;
+    precise float2 gq =
+        ((floor(pos.xy * 0.5) * 2.0 + 0.5 - ct - g_jitter.xy) - g_frame.w) / g_vp.zw + c;
     uint mask = n >= 32u ? 0xFFFFFFFFu : ((1u << n) - 1u);
     if (g_mode.y != 0u) {
         // the tile of the mask's grid (GS pixels from g_param.xy, g_param.z tiles a GS pixel,
-        // g_mode.y by g_param.w tiles) the pixel lies in; none outside it
-        const float2 tf = floor((gp - g_param.xy) * g_param.z);
+        // g_mode.y by g_param.w tiles) the quad lies in; none outside it
+        const float2 tf = floor((gq - g_param.xy) * g_param.z);
         if (tf.x < 0.0 || tf.y < 0.0 || tf.x >= float(g_mode.y) || tf.y >= g_param.w) {
             mask = 0u;
         } else {
@@ -71,48 +76,42 @@ float4 sheet_fold_ps(float4 pos : SV_Position) : SV_Target0
         mask &= mask - 1u;
         const uint4 h = g_fold.Load(int3(0, int(l), 0));
         const float4 box = asfloat(g_fold.Load(int3(1, int(l), 0)));
-        if (gp.x < box.x || gp.y < box.y || gp.x > box.z || gp.y > box.w) {
-            continue;
-        }
         // the depth test (GS ZTST: 1 ALWAYS, 2 GEQUAL, 3 GREATER) of the layer's one Z
         const uint ztst = (h.z >> 8) & 3u;
         const float z = gs_depth(h.y);
-        if ((ztst == 2u && !(z >= d)) || (ztst == 3u && !(z > d)) || ztst == 0u) {
-            continue;
-        }
+        bool live = !(gp.x < box.x || gp.y < box.y || gp.x > box.z || gp.y > box.w) &&
+                    !((ztst == 2u && !(z >= d)) || (ztst == 3u && !(z > d)) || ztst == 0u);
         const float2 anchor = float2(asfloat(h.w), asfloat(g_fold.Load(int3(2, int(l), 0)).x));
         precise float2 dg = gp - anchor;
+        // the first triangle that holds the pixel (a pixel outside them all takes the first's
+        // planes for the quad's derivatives, as a helper pixel extrapolates its triangle's)
+        uint hit = 0xFFFFFFFFu;
         for (uint j = 0u; j < h.x; j++) {
-            const int x0 = int(SF_HEAD_TEXELS + j * SF_TRI_TEXELS);
-            const float4 e0 = asfloat(g_fold.Load(int3(x0, int(l), 0)));
-            const float4 e1 = asfloat(g_fold.Load(int3(x0 + 1, int(l), 0)));
-            const float4 e2 = asfloat(g_fold.Load(int3(x0 + 2, int(l), 0)));
-            if (!sf_inside(e0, e1, e2, asuint(e0.w), dg)) {
-                continue;
+            const int xj = int(SF_HEAD_TEXELS + j * SF_TRI_TEXELS);
+            const float4 e0 = asfloat(g_fold.Load(int3(xj, int(l), 0)));
+            const float4 e1 = asfloat(g_fold.Load(int3(xj + 1, int(l), 0)));
+            const float4 e2 = asfloat(g_fold.Load(int3(xj + 2, int(l), 0)));
+            if (hit == 0xFFFFFFFFu && sf_inside(e0, e1, e2, asuint(e0.w), dg)) {
+                hit = j;
             }
-            const float4 p0 = asfloat(g_fold.Load(int3(x0 + 3, int(l), 0))); // col a0, s a0
-            const float4 px = asfloat(g_fold.Load(int3(x0 + 4, int(l), 0))); // col gx, s gx
-            const float4 py = asfloat(g_fold.Load(int3(x0 + 5, int(l), 0))); // col gy, s gy
-            const float4 tq = asfloat(g_fold.Load(int3(x0 + 6, int(l), 0))); // t a0 gx gy, q a0
-            const float4 qq = asfloat(g_fold.Load(int3(x0 + 7, int(l), 0))); // q gx gy
-            precise float4 cs = p0 + px * dg.x + py * dg.y;
-            precise float tt = tq.x + tq.y * dg.x + tq.z * dg.y;
-            precise float q = tq.w + qq.x * dg.x + qq.y * dg.y;
+        }
+        live = live && hit != 0xFFFFFFFFu;
+        const int x0 = int(SF_HEAD_TEXELS + (hit != 0xFFFFFFFFu ? hit : 0u) * SF_TRI_TEXELS);
+        const float4 p0 = asfloat(g_fold.Load(int3(x0 + 3, int(l), 0))); // col a0, s a0
+        const float4 px = asfloat(g_fold.Load(int3(x0 + 4, int(l), 0))); // col gx, s gx
+        const float4 py = asfloat(g_fold.Load(int3(x0 + 5, int(l), 0))); // col gy, s gy
+        const float4 tq = asfloat(g_fold.Load(int3(x0 + 6, int(l), 0))); // t a0 gx gy, q a0
+        const float4 qq = asfloat(g_fold.Load(int3(x0 + 7, int(l), 0))); // q gx gy
+        precise float4 cs = p0 + px * dg.x + py * dg.y;
+        precise float tt = tq.x + tq.y * dg.x + tq.z * dg.y;
+        precise float q = tq.w + qq.x * dg.x + qq.y * dg.y;
+        const float3 t =
+            max(floor(g_texture.Sample(g_sampler, float2(cs.w, tt) / q).rgb * 255.0 + 0.5), 0.0);
+        if (live) {
             const float3 col = max(floor(cs.rgb + 0.5), 0.0);
-            const float2 uv = float2(cs.w, tt) / q;
-            // the tap as the member's Sample takes it: its footprint from the UV's change a
-            // target texel (the planes' derivative of S/Q and T/Q, a GS pixel being g_vp.zw
-            // texels), so a mip chain the Enhanced filter generated is read at the member's
-            // level (trilinear or anisotropic: the sampler s1 is the member's)
-            const float2 ux = (float2(px.w, tq.y) - uv * qq.x) / q;
-            const float2 uy = (float2(py.w, tq.z) - uv * qq.y) / q;
-            const float3 t =
-                max(floor(g_texture.SampleGrad(g_sampler, uv, ux / g_vp.z, uy / g_vp.w).rgb * 255.0 +
-                          0.5),
-                    0.0);
-            const float3 m = (h.z & 0x1000u) != 0u ? t : min(floor(t * col * (1.0 / 128.0)), 255.0);
+            const float3 m =
+                (h.z & 0x1000u) != 0u ? t : min(floor(t * col * (1.0 / 128.0)), 255.0);
             sum += min(floor(m * float(h.z & 0xFFu) * (1.0 / 128.0)), 255.0);
-            break;
         }
     }
     return float4(min(sum, 255.0) * (1.0 / 255.0), 0.0);

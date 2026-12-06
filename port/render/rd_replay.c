@@ -4880,6 +4880,7 @@ static void doFog(Replay *r, const RdFrame *f, const RdCmd *c)
         rd__fog_edge_record(s_cl, tz, zid, &src,
                             p.lutOffset != ~0u ? f->payload + p.lutOffset : NULL);
     }
+    rd__fog_ro_resume(zid);  /* the read-only pass those reads ended begun again */
     rd__scene_border_arm(r); /* SCENE's outer columns repeated (rd_blur_border.c) */
     (void)topo;
 }

@@ -185,6 +185,9 @@ const RdFogSource *rd__fog_early_src(void);
 bool rd__fog_ro_open_for(const struct Replay *r);
 bool rd__fog_ro_held_ok(void);
 bool rd__fog_ro_here(const RdTargetRec *tz, const RdTargetRec *tc, uint32_t zid);
+/* doFog, after its probe or edge read ended the read-only pass: the next
+   pass on zid begun read-only again (rd_fog_ro.c) */
+void rd__fog_ro_resume(uint32_t zid);
 /* beginPass: the state the depth of a pass on did is put in */
 RhiState rd__fog_ro_depth_state(uint32_t did);
 /* beginPass, just before the pass begins: a pass made read-only here */

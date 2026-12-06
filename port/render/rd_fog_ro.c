@@ -230,7 +230,7 @@ static struct {
     /* this replay's */
     uint32_t rReplay, rHeld, rHere, rKept;
     int rWhy;
-    bool saidHeld, saidHere;
+    bool saidHeld, saidHere, saidResume;
     uint32_t metSeen;
 } s_ro = {.env = -2, .force = -1, .test = -1, .wideForce = -1};
 
@@ -567,6 +567,29 @@ bool rd__fog_ro_here(const RdTargetRec *tz, const RdTargetRec *tc, uint32_t zid)
                 (unsigned)g_rdStoreOrd, tz->tw, tz->th);
     }
     return true;
+}
+
+void rd__fog_ro_resume(uint32_t zid)
+{
+    const struct Replay *r = s_ro.r;
+    if (!r || zid == 0 || r->passOpen || s_ro.openReplay != g_rd.replayCounter ||
+        r->passSerial != s_ro.serial) {
+        return; /* the read-only pass still open, ended by a write, or another pass since */
+    }
+    /* doFog ended the read-only pass for the fog's probe or edge read (a copy
+     * of the depth outside any pass); nothing has written the depth since,
+     * so the plan that held the pass holds on: the next pass on it is begun
+     * read-only again (roPass), not writable (the draws after the fog, the
+     * sheet fold's run among them, stay in a read-only pass; no extra break) */
+    s_ro.pendDid = zid;
+    s_ro.pendReplay = g_rd.replayCounter;
+    s_ro.pendForm = RD_FRO_HERE;
+    if (!s_ro.saidResume && !s_ro.inSelftest) {
+        s_ro.saidResume = true;
+        rd__log("fog in place: the read-only pass begun again after the fog's own read of the "
+                "depth for its probe or edge check (command %u; reported once)",
+                (unsigned)g_rdStoreOrd);
+    }
 }
 
 static bool pending(uint32_t did)

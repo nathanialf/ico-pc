@@ -130,6 +130,10 @@ bool rd__sfd_selftest(void);
 bool rd__sfd_held(void);
 void rd__sfd_verdict(int verdict, const char *words);
 uint64_t rd__sfd_folded_count(void);
+/* the last fold drawn: its pass (true: a read-only pass begun for it, false:
+   the fog's own), its texture's levels and its sampler's words (one level,
+   trilinear or anisotropic): the self-test's line names the form it ran */
+void rd__sfd_last_form(bool *began, uint32_t *levels, const char **sampler);
 /* the 10 s line (rd_lamps.c's lines): runs folded, refusals by reason;
    nothing when there were none */
 void rd__sfd_line(void);
