@@ -43,6 +43,7 @@
 #include "rd_ratecard.h" /* rd_rate_card: the device's unit costs at start-up */
 #include "rd.h"
 #include "rd_bisect_plan.h"
+#include "rd_pass_order.h" /* every piece in its order, the 10 s line */
 #include "rd_passring.h"
 #include "rd_tex.h"
 #include "../fmv/rd_video.h"
@@ -232,6 +233,7 @@ static struct {
     int passCsvTried;
     FILE *passCsv;
     RdPerfPassAgg passAgg; /* the timed replays' pieces (rd.h rd_perf_pass_agg_*) */
+    RdPassOrder passOrder; /* the same in the picture's order (rd_pass_order.h) */
     /* the pieces begun by kind and the render passes by effect, the walk's
        CPU time by list, and of the bytes uploaded the textures, the uniform
        blocks, the interpolated meshes and the VU streams (rd.h
@@ -4068,6 +4070,7 @@ static void perf_passes_add(const RdPerfRecord *r)
     window_stall_passes(r, &s_perf.passAgg, p, n, s_perf.gpuN,
                         s_perf.gpuN ? s_perf.gpu / s_perf.gpuN : 0.0);
     rd_perf_pass_agg_add(&s_perf.passAgg, p, n);
+    rd_pass_order_add(&s_perf.passOrder, p, n, r->gpuValid ? r->gpuMs : -1.0);
     window_perf_rank_pieces(r, p, n); /* the performance lines by scene */
     if (!s_perf.passCsvTried) {
         perf_pass_csv_open();
@@ -4685,6 +4688,10 @@ static void perf_log(void)
 
         rd_perf_pass_agg_text_ex(&s_perf.passAgg, 5, rhi_limits()->tiler, true, top, sizeof(top));
         fprintf(stderr, "window: GPU top passes: %s%s\n", top, window_tiler_words());
+        /* every piece in the picture's order with its median (rd_pass_order.h) */
+        static char order[6144];
+        rd_pass_order_text(&s_perf.passOrder, order, sizeof(order));
+        fprintf(stderr, "window: GPU passes in order: %s\n", order);
         window_log_cost_mark("the GPU lines");
     }
     {

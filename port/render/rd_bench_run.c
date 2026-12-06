@@ -13,6 +13,7 @@
 #include "rd_gpuclock.h"     /* the calibration pass, the GPU clock's files */
 #include "rd_live_held.h"    /* the picture check's history written back */
 #include "rd_native.h"       /* the native draw's gate (the gated candidate) */
+#include "rd_pass_order.h"   /* the baseline's pieces in their order */
 #include "rd_nodiscard.h"    /* rd__pipeline_twin_tick (the priming's background pipelines) */
 #include "rd_shadow_count.h" /* the count's form held for the run */
 #if ICO_DIAG179
@@ -95,6 +96,9 @@ static struct {
 
 /* the bench's records (its frame's number) in replay order, each made the
    sample of its replay */
+/* the frame's baseline replays timed piece by piece (rd_pass_order.h), reset at its start */
+static RdPassOrder s_order;
+
 static void collect(const RdBenchFrame *b)
 {
     RdPerfRecord r;
@@ -112,6 +116,14 @@ static void collect(const RdBenchFrame *b)
         s_prevQ = q;
         s_prevStart = r.startMs;
         const int blk = s_seq[q].block, j = s_seq[q].timed;
+        if (r.passTimed && blk >= 0 && blk < s_run.nBlocks && s_run.block[blk].variant == 0 &&
+            r.pipelineCreates == 0) {
+            /* a baseline replay timed piece by piece (one every 250 ms, rd_perf.c): its pieces
+               into the frame's table (rd_pass_order.h) */
+            const RdPerfPass *pp;
+            const uint32_t pn = rd_perf_passes_of(r.replay, &pp);
+            rd_pass_order_add(&s_order, pp, pn, r.gpuValid ? r.gpuMs : -1.0);
+        }
         if (blk < 0 || j < 0 || blk >= s_run.nBlocks || j >= ICO_BENCH_K_MAX) {
             continue;
         }
@@ -1122,6 +1134,7 @@ int rd_bench_run_frame(RdBenchFrame *b, int frame, int frames, int kind, const R
     char text[192];
     memset(out, 0, sizeof(*out));
     memset(&s_run, 0, sizeof(s_run));
+    rd_pass_order_reset(&s_order);
     for (int bl = 0; bl < ICO_BENCH_BLOCKS; bl++) {
         for (int j = 0; j < ICO_BENCH_K_MAX; j++) {
             s_run.s[bl][j].excluded = 1; /* a replay whose record never came counts for nothing */
@@ -1411,6 +1424,19 @@ int rd_bench_run_frame(RdBenchFrame *b, int frame, int frames, int kind, const R
         static char tl[4096], line[4160];
         if (rd__cost_traffic_line(tl, sizeof(tl)) > 0) {
             snprintf(line, sizeof(line), "bench: frame %d | %s", frame, tl);
+            say(cb, line);
+        }
+    }
+    {
+        /* the baseline's pieces in their order with their median GPU times, once a frame
+           (rd_pass_order.h; its replays timed piece by piece, one every 250 ms) */
+        static char po[6144], line[6272];
+        if (s_order.replays > 0) {
+            rd_pass_order_text(&s_order, po, sizeof(po));
+            snprintf(line, sizeof(line),
+                     "bench: frame %d | passes in order (the baseline's replays timed piece by "
+                     "piece, one every 250 ms): %s",
+                     frame, po);
             say(cb, line);
         }
     }
