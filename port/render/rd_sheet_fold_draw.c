@@ -320,14 +320,16 @@ bool rd__sfd_on(void)
     if (e == 1) {
         return true;
     }
-    /* the default: a release candidate's, behind its start-up self-test */
-    return RD_SHEET_FOLD_DEFAULT && s_sfd.test == 1;
+    /* the default: a release candidate's, behind its start-up self-test
+       (held: the same in any build, for the tests) */
+    return (RD_SHEET_FOLD_DEFAULT || e == 3) && s_sfd.test == 1;
 }
 
 bool rd__sfd_held(void)
 {
     const int e = envOf();
-    return s_sfd.force < 0 && RD_SHEET_FOLD_DEFAULT && e != 0 && e != 1 && s_sfd.test != 1;
+    return s_sfd.force < 0 && (RD_SHEET_FOLD_DEFAULT || e == 3) && e != 0 && e != 1 &&
+           s_sfd.test != 1;
 }
 
 void rd__sfd_verdict(int verdict, const char *words)

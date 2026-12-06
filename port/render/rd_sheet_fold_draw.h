@@ -43,7 +43,8 @@
  * that self-test, off in a release (RD_SHEET_FOLD_DEFAULT).
  *
  * Switch (tests only, no config key): ICO_RD_SHEET_FOLD=0|1|held: 1 on
- * without the self-test, held as the default.  Counted: the 10 s line
+ * without the self-test, held as a release candidate's default in any build
+ * (its self-test run, on where it passes).  Counted: the 10 s line
  * "sheet fold: ..." (groups folded, members, refusals by reason).  The rc
  * bench's rows RD_BENCH_S_SHEET_FOLD_ON / _OFF (the scene family) force it
  * either way and count the members folded in g_rdPerf.rowReplaced. */

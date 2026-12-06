@@ -38,3 +38,19 @@ if(ICO_RUN_TESTS)
     add_test(NAME rd_sheet_fold_draw COMMAND rd_sheet_fold_draw_test)
     add_test(NAME rd_sheet_fold_draw_sabotage COMMAND rd_sheet_fold_draw_test sabotage)
 endif()
+
+# rd_sheet_fold_phone (test/rd_sheet_fold_phone.cmake): the fold's start-up self-test in the Pixel
+# 4 XL's form on fx-adreno (VkRenderPass objects, the Adreno fakes, the fog read in place, the
+# anisotropic filter's generated levels, the read-only pass's stencil both ways): it must pass in
+# the fog's read-only depth pass through the anisotropic sampler.  No device: SKIP.
+if(ICO_RUN_TESTS AND TARGET rd_replay_tool)
+    file(MAKE_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/sheet_fold_phone")
+    add_test(NAME rd_sheet_fold_phone
+             COMMAND "${CMAKE_COMMAND}" -DTOOL=$<TARGET_FILE:rd_replay_tool>
+                     -DFIXTURE_TOOL=$<TARGET_FILE:rd_fixture_tool> "-DFIXTURES=${ICO_FIXTURE_DIR}"
+                     "-DFIXTURE_HELPERS=${ICO_FIXTURE_HELPERS}" -DFIXTURE=fx-adreno
+                     "-DOUT=${CMAKE_CURRENT_BINARY_DIR}/sheet_fold_phone"
+                     -P "${CMAKE_CURRENT_SOURCE_DIR}/test/rd_sheet_fold_phone.cmake")
+    set_tests_properties(rd_sheet_fold_phone PROPERTIES SKIP_REGULAR_EXPRESSION "SKIP:"
+                         TIMEOUT 300)
+endif()
