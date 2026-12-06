@@ -1461,3 +1461,88 @@ class by its own rule; ROWBOX's clear stays whole; the chain's small passes on W
 WORK3 (0.2 to 0.4 MB each) are not cut. The bound is in rows only: the paste's columns (84 to
 2179 of 3042 on frame 1151) are not cut, and its rows are the chain's reach, wider than the rows
 the glow changes (0 to 730 kept for 0 to 440 changed on frame 1151).
+
+## The shadow chain's passes over the volumes' box (not built)
+
+**The question.** On the Pixel 4 XL the shadows cost 5 to 7.5 ms a picture in the lamps scene; a
+tiler pays a full-target pass for its tile loads and stores and full-screen layers. Would the
+shadow chain's passes, each limited to the tile-aligned box where it can change anything (known on
+the CPU from the same picture's commands before the passes are drawn), load, store and rasterise
+less?
+
+**The passes as drawn** (the replay tool on lavapipe at the phone's setting: Enhanced, 3042 x
+1440, the Qualcomm profile with no dual-source blending, the shadow volumes in the scene's pass,
+the shadow box, rects, DATE area and pass area on; the last of two replays, each pass's render area
+and load and store ops and each draw's scissor and occlusion count from a Vulkan layer). On every
+frame the chain is the same seven passes:
+
+| pass | target, size | render area | load / store | fragments |
+|---|---|---|---|---|
+| list 0 (the volumes drawn at its end) | SCENE 3042 x 1440, colour RGBA8, depth D32F, stencil S8 | whole | colour, depth and stencil CLEAR / STORE (17.52, 17.52 and 4.38 MB stored) | the volumes' stencil draws (accounted in "The shadow volumes, accounted") |
+| the count | 816 x 448 RGBA8 | whole | CLEAR / STORE 1.46 MB; SCENE's stencil read as a texture (4.38 MB) | 18,496 to 365,568 |
+| the levels | SHADOW0-2: 408 x 256, 204 x 128, 102 x 64 | whole | LOAD / STORE 0.42, 0.10, 0.03 MB | 137,088 |
+| the DATE snapshot | R8 3042 x 1440 | whole on every frame below | DONT_CARE / STORE 4.38 MB; SCENE's colour read as a texture (17.52 MB) | 4,380,480 |
+| the composites (with lists 4-6) | SCENE | whole (the fog and lists 4-6 share the pass) | colour, depth, stencil LOAD (17.52, 17.52, 4.38 MB) / colour STORE | below |
+
+The volumes have no pass of their own: they are drawn at the end of list 0's pass, whose stencil
+clear is part of that pass's CLEAR (no extra load or store). The two shadow-only full-target passes
+are therefore the DATE snapshot's (one byte a texel) and, as a break, the end of SCENE's pass for
+the count and the snapshot and its second begin for the composites.
+
+**The boxes.** The count's box is the volumes' triangles clipped to the picture
+(`rd_shadow_box.c`, `rd_sb_extent_add_tri`: from the strips' vertices the replay already
+converts on the CPU, the same picture, exact; nothing is read back), on the count's 816 x 448:
+
+| frame | count's box (GS pixels) | share of the target | composites: rasterised / kept | their rects' hull | hull of the rects with a kept fragment | rasterised in rects with none kept |
+|---|---|---|---|---|---|---|
+| lamps, 1151 | 0..815 x 0..447 | 100 % | 13,141,440 / 8,614,917 | whole | whole | 0 |
+| lamps, 952 | 0..815 x 0..447 | 100 % | 13,141,440 / 3,815,537 | whole | whole | 0 |
+| lamps, 1196 | 0..815 x 0..447 | 100 % | 13,141,440 / 7,753,540 | whole | whole | 0 |
+| hall 43, 6148 | 151..815 x 97..447 | 64 % | 11,603,046 / 1,442,007 | whole | 0..3042 x 231..1440 (84 %) | 1,761,474 |
+| hall 45, 9858 | 9..749 x 65..447 | 78 % | 9,145,380 / 211,282 | whole | 0..2121 x 0..1440 (70 %) | 1,447,215 |
+| hall 43, 6185 | 140..815 x 95..447 | 65 % | 11,814,240 / 1,501,427 | whole | 0..3042 x 206..1440 (86 %) | 1,768,650 |
+| hall 45, 9908 | 122,507 GS pixels | 34 % | 4,656,509 / 29,184 | whole | 831..2924 x 0..1440 (69 %) | 2,052,558 |
+| stage 40, 11867 | 50..815 x 0..447 | 94 % | 13,098,240 / 2,489,753 | whole | whole | 116,640 |
+
+Kept = lavapipe's fragment shader invocations of the composites' entry, which count the
+fragments not discarded (every composite draw's count equals its occlusion samples). On the lamps pictures the volumes cover the whole
+target, and on stage 40 94 % of it (the count's box reaching its top, bottom and right edges): every volume strip's own box there runs to the picture's edges ("The shadow volumes,
+accounted": strip 0's box is 0,0-3041,1439). So in the scene where the shadows cost most, every
+shadow pass already covers exactly the box where it can change anything, and a render area or
+scissor cuts nothing.
+
+On the halls the count's box is 34 % to 78 % of the target, but the composites' rects' hull is the
+whole target: the count's box reaches the count's last row (447) and the levels and composites
+read under REPEAT, so the box's margin (`RD_SB_TEX_MARGIN`, three source texels, to cover the
+bilinear taps, the B-spline's and the above-1x snap in every mode) wraps over the edge and maps a
+copy of the box to the top and left of the picture. Those rects keep no fragment on these frames
+(the taps there weigh texels that are 0). Their DATE snapshot (`rd_date_area.c`) takes the
+composites' box, so it stays whole too.
+
+**What an exact cut would remove, at most.** On the halls only: the composites' rects that keep
+nothing (1.45 M to 2.05 M rasterised fragments of 4.66 M to 11.81 M; 0.12 M on stage 40, 0 on the
+lamps) and the DATE snapshot's tiles outside the hull of the rects that keep something (at most 14
+% to 31 % of its 4.38 MB store and 4.38 M fragments). Both need a footprint tighter than the three-texel margin that is still
+proven for every mode the margin covers. The phone has priced the whole snapshot pass inside
+noise ("list 3: the DATE snapshot's pass not drawn", +0.10 hall 43, -0.59 hall 45, -1.72 stage 40,
+on the phone's bench), so its tiles are not where the shadows' milliseconds are. Nothing was
+built.
+
+**What would cut the shadow passes instead.**
+- The break. SCENE's pass ends at the volumes because the count reads the stencil and the DATE
+  snapshot reads SCENE's alpha as textures, and begins again for the composites: SCENE's colour
+  and depth stored and loaded again (17.52 + 17.52 MB each way) and its stencil stored for the
+  count and loaded again (4.38 MB each way) though the composites do not test it. The phone's row
+  "list 3: SCENE's pass ended and begun once more after the composites (priced)" (+1.11, +2.35,
+  +5.20 picture on hall 43, hall 45 and stage 40 on the phone's bench) prices one such break. Removing it
+  needs the count and the DATE test inside the open pass (a local read the Adreno 640's profile
+  does not have: "local read no"), so it is not a render-area cut.
+- The second pass's stencil load: the composites' pass loads SCENE's stencil and stores it with
+  STORE_OP_NONE; where nothing in that pass tests the stencil its load could be DONT_CARE (4.38
+  MB a picture). Not checked here which later draws of lists 4-6 test it.
+- The composites' layers on the lamps pictures: three whole-target layers (13.14 M rasterised
+  fragments, 29 to 66 % kept) by construction of the game's three levels; the one-draw form was
+  priced with no gain ("A shadow's three composites as one draw").
+
+**Not checked here.** Original, desktop and Mali's single passes were not replayed: the account
+stops at the boxes, which do not depend on the device.
