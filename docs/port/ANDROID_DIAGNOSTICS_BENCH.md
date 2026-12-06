@@ -239,15 +239,16 @@ made NOPs`.
   is off): the swap's worth ([RENDER_PERF_2.md](RENDER_PERF_2.md#the-crack-fills-snapshot-on-the-bench));
 - `list 0: SCENE's pass ended and begun once more at its middle (priced)`: the extra break as
   list 3's, armed from list 0's middle command.
-- `list 0: SCENE's pass broken at its middle, its depth and stencil not loaded after (priced)`,
+- `list 0: SCENE's pass broken at its middle, depth and stencil not stored or loaded (priced)`,
   `list 0: SCENE's pass broken at its middle, nothing loaded after it (priced)` and `list 0:
-  SCENE's pass broken at its middle, depth and stencil not stored or loaded (priced)`: the same
+  SCENE's pass broken at its middle, its depth and stencil not loaded after (priced)`: the same
   break with its attachments' bytes taken out step by step (`rd__cost_split_break_ops`, at the
   pass's begin: the second half's loads made DONT_CARE, a clear kept; for the third also the
   first half's depth and stencil stores), each op changed counted in the row's replaced count:
   a boundary's own price against its loads and stores
   ([RENDER_PERF_3.md](RENDER_PERF_3.md#where-the-gpus-time-sits-by-pass)). Planned after the
-  glow's rows, so the 32-row table drops these first.
+  glow's rows, so the 32-row table drops these first, in that order last first (the lamps
+  frames keep the first two).
 A row drawing list 0 into a smaller target is not built (it would price a different picture, not
 a part of this one). The scene's pixel shaders have no fog or specular term to leave out: the fog
 is a pass of its own after the scene (its rows are the bench's fog rows) and the GS has no

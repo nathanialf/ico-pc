@@ -2463,6 +2463,18 @@ more, not one boundary.
   aura's chains: one draw a pass), so no break can be put inside one; their passes are priced
   by the existing rows that leave each out (the levels, the blur pairs, the glow's passes).
 
+The rows on lavapipe (lamps 1-1151 at the phone-matched setting, `rd_replay_tool --bench 1` with
+`ICO_RD_BENCH_ROWS=pass_broken_at_its_middle,ended_and_begun_once_more_at_its_middle`; times not
+meaningful there, the counts are): every variant ran (4 of 4), the picture after the bench the
+same bytes; each row 22 passes against the baseline's 20 (the break and the volumes' own pass);
+against the baseline, the break row loads +50.1 MB and stores +71.0 MB; `depth and stencil not
+stored or loaded` +33.4 / +54.3 MB (`replaced 2`: the first half's depth store, the second half's
+depth load; the stencil is loaded and stored inside the shadow window only, so neither is a LOAD
+or STORE here); `nothing loaded after it` +16.7 / +71.0 MB (`replaced 2`: the colour and depth
+loads; what it still loads is the volumes' own pass). The third row, `its depth and stencil not
+loaded after`, ran in the first run (+33.4 / +71.0 MB) and is the one this frame's 32-row table
+leaves out now (it is planned last).
+
 ### The passes of the frames, in order
 
 `rd_replay_tool --pass-times` (lavapipe at the phone-matched setting: the fake Adreno profile,
