@@ -65,12 +65,13 @@
 #include "rd_snap_tile.h"    /* the composites over the live tiles (RD_BENCH_S_SNAP_TILE) */
 #include "rd_shadow_rects.h" /* the count and composites over rectangles (RD_BENCH_S_SHADOW_RECTS) */
 #include "rd_date_area.h"    /* the DATE snapshot's pass over its area (RD_BENCH_S_DATE_AREA) */
-#include "rd_glow_cleanup.h" /* the glow's clean-up skipped (RD_BENCH_S_GLOW_CLEANUP_*) */
-#include "rd_fold_dead.h"    /* LETTERBOX: list 11's dead last sprites (RD_BENCH_S_FOLD_DEAD_*) */
-#include "rd_glow_rows.h"    /* GLOWROWS: the glow's paste over its rows (RD_BENCH_S_GLOW_ROWS_*) */
-#include "rd_vu_pp_rows.h"   /* PREPASS: the VU pre-pass's rows (RD_BENCH_S_PP0..) */
-#include "rd_ro_stencil.h"   /* PASSBREAK: the read-only pass's stencil (RD_BENCH_S_RO_STENCIL_*) */
-#include "rd_sheet_half.h"   /* lists 4-6's sheets at reduced size (RD_BENCH_S_SHEET_HALF) */
+#include "rd_glow_cleanup.h"  /* the glow's clean-up skipped (RD_BENCH_S_GLOW_CLEANUP_*) */
+#include "rd_reduce_window.h" /* STRUCT: the reduction into the window (RD_BENCH_S_RWIN_*) */
+#include "rd_fold_dead.h"     /* LETTERBOX: list 11's dead last sprites (RD_BENCH_S_FOLD_DEAD_*) */
+#include "rd_glow_rows.h"  /* GLOWROWS: the glow's paste over its rows (RD_BENCH_S_GLOW_ROWS_*) */
+#include "rd_vu_pp_rows.h" /* PREPASS: the VU pre-pass's rows (RD_BENCH_S_PP0..) */
+#include "rd_ro_stencil.h" /* PASSBREAK: the read-only pass's stencil (RD_BENCH_S_RO_STENCIL_*) */
+#include "rd_sheet_half.h" /* lists 4-6's sheets at reduced size (RD_BENCH_S_SHEET_HALF) */
 #include "rd_menu_lean.h"
 #include "rd_shadow_box.h"     /* the triangles clipped (RD_BENCH_S_SB_CLIP) */
 #include "rd_count_straight.h" /* the count by a fixed window (RD_BENCH_S_COUNT_STRAIGHT) */
@@ -713,6 +714,10 @@ static void switchesRestore(void)
     if (s_sw.set[RD_BENCH_S_FOLD_DEAD_ON] || s_sw.set[RD_BENCH_S_FOLD_DEAD_OFF]) {
         rd__fold_dead_bench(-1); /* rd_fold_dead.c */
     }
+    /* STRUCT's block */
+    if (s_sw.set[RD_BENCH_S_RWIN_ON] || s_sw.set[RD_BENCH_S_RWIN_OFF]) {
+        rd__rwin_force(-1); /* rd_reduce_window.c */
+    }
     /* GLOWROWS's block */
     if (s_sw.set[RD_BENCH_S_GLOW_ROWS_ON] || s_sw.set[RD_BENCH_S_GLOW_ROWS_OFF]) {
         rd__glow_rows_force(-1); /* rd_glow_rows.c */
@@ -1263,6 +1268,12 @@ static void switchSetHere(int sw)
         break;
     case RD_BENCH_S_FOLD_DEAD_OFF:
         rd__fold_dead_bench(0); /* drawn */
+        break;
+    case RD_BENCH_S_RWIN_ON: /* STRUCT's block */
+        rd__rwin_force(1);   /* the reduction into the window */
+        break;
+    case RD_BENCH_S_RWIN_OFF:
+        rd__rwin_force(0); /* the reduction into DISPLAY, the present reads it */
         break;
     case RD_BENCH_S_GLOW_ROWS_ON: /* GLOWROWS's block */
         rd__glow_rows_force(1);   /* the paste's pass over its rows */
@@ -2872,6 +2883,19 @@ int rd_bench_candidates(const RdBenchFrame *b, RdBenchVariant *out, int max)
      * a lamps picture (rd_glow_rows.c: exact by its bound), where the frame
      * has a paste: on and off; each row counts the pastes it turned, so a row
      * that changed nothing (not a lamps picture, the pass area off) is flagged */
+    /* STRUCT's block: the reduction drawn straight into the window's image
+     * where only the present reads DISPLAY (rd_reduce_window.c: exact), on
+     * every frame where its module is made: on and off; each row counts the
+     * reductions it left undrawn or kept, so a row that changed nothing (the
+     * plan refused: the present from SCENE's line says why) is flagged */
+    if (g_rd.hasDevice && rd__rwin_fs() >= 0) {
+        cand(out, max, &n,
+             "the reduction drawn straight into the window's image in the present's pass "
+             "(DISPLAY's pass not drawn where only the present reads it): on",
+             RD_BENCH_S_RWIN_ON, 1);
+        cand(out, max, &n, "the reduction into the window: off (into DISPLAY, then the present)",
+             RD_BENCH_S_RWIN_OFF, 1);
+    }
     if (HAS(RD_BENCH_C_PASTE) && g_rd.hasDevice) {
         cand(out, max, &n,
              "the glow's paste onto SCENE over the rows its glow can reach in a lamps picture "
@@ -3850,6 +3874,9 @@ static unsigned swFamily(int sw)
     case RD_BENCH_S_GLOW_ROWS_ON: /* GLOWROWS's block: the paste over its rows */
     case RD_BENCH_S_GLOW_ROWS_OFF:
         return ICO_BENCH_FAM_GLOW;
+    case RD_BENCH_S_RWIN_ON: /* STRUCT's block: the reduction into the window */
+    case RD_BENCH_S_RWIN_OFF:
+        return ICO_BENCH_FAM_SCENE;
     case RD_BENCH_S_FX_PLAIN:
     case RD_BENCH_S_FX_BLEND:
     case RD_BENCH_S_FX_BOX:
@@ -4034,6 +4061,8 @@ void rd_bench_variant_marks(RdBenchVariant *v)
                    v->sw <= RD_BENCH_S_SP_LAST) ||
                   v->sw == RD_BENCH_S_GLOW_ROWS_ON || /* GLOWROWS (rd_glow_rows.c) */
                   v->sw == RD_BENCH_S_GLOW_ROWS_OFF ||
+                  v->sw == RD_BENCH_S_RWIN_ON || /* STRUCT (rd_reduce_window.c) */
+                  v->sw == RD_BENCH_S_RWIN_OFF ||
                   v->sw == RD_BENCH_S_RO_STENCIL_ON || /* PASSBREAK (rd_ro_stencil.c) */
                   v->sw == RD_BENCH_S_RO_STENCIL_OFF ||
                   (v->sw >= RD_BENCH_S_L0P0 && /* LIST0PRICE (rd_l0_price.c) */

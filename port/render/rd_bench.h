@@ -545,6 +545,12 @@ enum {
        effects family) */
     RD_BENCH_S_FOLD_DEAD_ON,
     RD_BENCH_S_FOLD_DEAD_OFF,
+    /* STRUCT's block: the reduction drawn straight into the window's image
+       (rd_reduce_window.c rd__rwin_force), then into DISPLAY as before; each
+       counts the reductions it left undrawn or kept (RdPerfRecord
+       rowReplaced); exact (the scene family) */
+    RD_BENCH_S_RWIN_ON,
+    RD_BENCH_S_RWIN_OFF,
     /* SHEETPRICE's block: the price of folding a run of stacked additive
        sheets into one draw (rd_sheet_price.h): row k (RD_SP_*) is
        RD_BENCH_S_SP0 + k; each counts the run's members it replaced or

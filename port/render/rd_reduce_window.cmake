@@ -20,3 +20,24 @@ if(ICO_RUN_TESTS)
     add_test(NAME rd_reduce_window COMMAND rd_reduce_window_test)
     add_test(NAME rd_reduce_window_sabotage COMMAND rd_reduce_window_test --sabotage)
 endif()
+
+# rd_reduce_window_ab (test/rd_reduce_window_ab.cmake): the fixtures of
+# test/fixtures/lists/reduce_window.txt at the Pixel 4 XL's setting, upright and turned (the
+# pre-rotated swapchain's twin, the present turned in one pass): ICO_RD_REDUCE_WINDOW=0 against the
+# default, the presented picture byte for byte, one pass fewer where taken, the sabotage seen.  No
+# device: SKIP.
+include(rd_fixture.cmake)
+if(ICO_RUN_TESTS AND TARGET rd_replay_tool)
+    file(MAKE_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/reduce_window_ab")
+    add_test(NAME rd_reduce_window_ab
+             COMMAND "${CMAKE_COMMAND}" -DTOOL=$<TARGET_FILE:rd_replay_tool>
+                     -DFIXTURE_TOOL=$<TARGET_FILE:rd_fixture_tool>
+                     "-DFIXTURES=${ICO_FIXTURE_DIR}" "-DFIXTURE_HELPERS=${ICO_FIXTURE_HELPERS}"
+                     "-DLIST=${ICO_FIXTURE_DIR}/lists/reduce_window.txt"
+                     "-DOUT=${CMAKE_CURRENT_BINARY_DIR}/reduce_window_ab"
+                     -P "${CMAKE_CURRENT_SOURCE_DIR}/test/rd_reduce_window_ab.cmake")
+    set_tests_properties(rd_reduce_window_ab PROPERTIES SKIP_REGULAR_EXPRESSION "SKIP:" TIMEOUT 600)
+    if(_dc_env)
+        set_tests_properties(rd_reduce_window_ab PROPERTIES ENVIRONMENT "${_dc_env}")
+    endif()
+endif()

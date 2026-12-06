@@ -2239,6 +2239,21 @@ default, is tested by `vu1`, `rd_native` (`checkStripCamera`), `rd_region_stats`
   floor and the blender's nearest level, whole and without the sprites the rule calls dead; colour
   and alpha must match, and the letterboxed cutscene's own run (dim, brightness, fade, bars) must
   give the dim alone. `--sabotage` takes every factor-0 sprite and must differ.
+- `rd_reduce_window_test.c` (`rd_reduce_window`, `rd_reduce_window_sabotage`, CPU): the reduction
+  into the window's image (`rd_reduce_window.c`): its map of the image's pixel to the reduction's
+  SCENE texel against the box blit's own read (the pixel centre's place in the turned viewport,
+  `rd__turn_rect`, blit_vs's turn of it, the source window, nearest) over every quarter turn, four
+  picture sizes (the Pixel 4 XL's 3040x1440 among them), whole and inset boxes, source crops,
+  mirrored or not and whole offsets (327,905,664 pixels, none may differ), and the present's rule
+  against its model over every combination of its facts. `--sabotage` reads the turn the wrong way
+  round and must differ.
+- `rd_reduce_window_ab.cmake` (`rd_reduce_window_ab`): the fixtures of
+  `test/fixtures/lists/reduce_window.txt` at the Pixel 4 XL's setting on the VkRenderPass path,
+  upright and turned (`ICO_VK_FAKE_TRANSFORM=90`, the present turned in one pass):
+  `ICO_RD_REDUCE_WINDOW=0` against the default, the presented picture byte for byte, the traffic
+  ledger at least one pass fewer where the form was taken (the reduction's pass, and a black clear of
+  DISPLAY flushed as a pass of its own with it); at least one take in each form; the sabotage on
+  the first take must change the picture.
 - `rd_sheet_price_test.c` (`rd_sheet_price`, CPU): the rc bench's sheet fold rows' run finder on
   synthetic command streams: the boat's shape (a list 5 run of 21 members with a state command
   between each pair, a shorter run of another texture before it) found at its indices; runs split

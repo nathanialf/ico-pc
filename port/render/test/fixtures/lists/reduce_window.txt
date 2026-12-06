@@ -1,0 +1,8 @@
+# Fixtures for rd_reduce_window_ab (port/render/test/rd_reduce_window_ab.cmake: the reduction drawn
+# straight into the window's image against the reduction into DISPLAY, at the Pixel 4 XL's
+# setting, upright and turned): fixture names of this repository, a name a line.
+#
+# the lamps at the opening (the form taken at this setting; the PowerVR phone's frames and the wide
+# shadow are not one texel a pixel here, so they would only repeat the refusal at the merge
+# check's cost)
+fx-lamps-opening

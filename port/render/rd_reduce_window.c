@@ -219,9 +219,6 @@ void rd__rwin_present_note(int why, uint32_t w, uint32_t h, uint32_t turns)
     if (why == RD_RWIN_P_TAKEN) {
         s_blk.taken++;
         s_run.taken++;
-        if (rd__rwin_forced() == 1) {
-            g_rdPerf.rowReplaced++; /* the bench's on row: the passes it left out */
-        }
         static bool said;
         if (!said) {
             said = true;
@@ -246,6 +243,9 @@ void rd__rwin_skip_note(void)
 {
     s_blk.skipped++;
     s_run.skipped++;
+    if (rd__rwin_forced() == 1) {
+        g_rdPerf.rowReplaced++; /* the bench's on row: the reductions it left undrawn */
+    }
 }
 
 void rd__rwin_would(void)

@@ -1346,6 +1346,9 @@ rd_vu_pp_rows 1.20  # estimate (PREPASS): measured 0.12 s locally (RelWithDebInf
 rd_gpuclock_ab 83.31  # estimate: 16.6 s local x 2.1 (the sanitizers, rd_floor_ab's ratio to linux-x64) x 2.39 (GPUCLOCK: two --bench 1 runs of one fixture at 640x480, the baseline alone, with and without the calibration pass, lavapipe, flock-capped)
 rd_fold_dead 2.00  # estimate: measured 0.20 s locally (RelWithDebInfo, standalone), times 10 for the sanitizers
 rd_fold_dead_sabotage 5.00  # estimate: measured 0.50 s locally (RelWithDebInfo, standalone), times 10 for the sanitizers
+rd_reduce_window 11.10  # estimate: measured 1.11 s locally (RelWithDebInfo, standalone), times 10 for the sanitizers
+rd_reduce_window_sabotage 8.40  # estimate: measured 0.84 s locally (RelWithDebInfo, standalone), times 10 for the sanitizers
+rd_reduce_window_ab 106.36  # estimate: 44.50 s on the build host x 2.39, this suite's growth of rd_replay_tool tests in CI run 46977865974 (1 fixture, two forms, two runs each and the sabotage once; STRUCT)
 rd_zfirst 0.50  # estimate: SCENE1P, never run: 18720 pixel sequences and a few plans on the CPU
 rd_zfirst_ab 344.86  # estimate: 144.00 x 2.39, the growth of this suite's rd_replay_tool tests measured in CI run 46977865974 (2026-12-02, baf676dc3) (not reached there)
 rd_zfirst_sabotage 344.86  # estimate: 144.00 x 2.39, the growth of this suite's rd_replay_tool tests measured in CI run 46977865974 (2026-12-02, baf676dc3) (not reached there)

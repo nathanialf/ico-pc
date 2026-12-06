@@ -186,3 +186,108 @@ phone's in-play table, one by one:
   together, priced on the phone apart.
 - SCENE's stencil out of loads that need the depth alone: nothing left (the read-only pass and the lamps'
   pass load it DONT_CARE already).
+
+## The reduction into the window
+
+A picture ended with two full-size passes: the reduction (list 12's black and textured sprites,
+SCENE into DISPLAY, 16.7 MB stored at 3042x1440) and the present (DISPLAY one texel a pixel into
+the window's image with the port's overlay, turned into the pre-rotated swapchain in the same pass:
+[RENDER_PERF.md](RENDER_PERF.md)'s turn in one pass). Where only the present reads DISPLAY before
+DISPLAY is written again, the reduction's pass is now not begun, and in the present's own pass the
+box blit's draw is replaced by one draw of `reduce_window_ps` (`port/shaders/reduce_window.hlsl`,
+`port/render/rd_reduce_window.c`): at each pixel it stores what the reduction would have stored at
+the DISPLAY texel the box blit reads there. The same number of draws as the present had, the
+deferred text and the overlay after it in the same pass, one full-size pass fewer.
+
+**Exact.** The box blit is one texel a pixel, read nearest, so its texel is an integer map of the
+image's pixel: the turn of the swapchain undone (`rd_prerotate.c`'s table read backwards), the box's
+place, the source crop (a whole texel, `snapWindow`), the mirror. The reduction's texel there is
+g(SCENE(q)) with q a whole offset from it, clamped to SCENE as the reduction's CLAMP holds it. The
+whole map is one integer affine (`rd__rwin_map`; DrawCB `param` and `scale.xy`), and g is the
+reduction's float form (`reduce_float.hlsli`, the statements of `reduce_float_fades_ps`: the fades
+fold's steps with their bars, then MODULATE with TCC by the flat tint), which
+`rd_reduce_float.c`'s start-up self-test holds to `sprite_ps` on the device; the unit requires that
+self-test passed. `rd_reduce_window_test` holds the map to the box blit's own read (blit_vs's
+interpolated place in the turned viewport, read nearest) on 327,905,664 pixels: every quarter turn,
+four picture sizes, whole and inset boxes, crops, the mirror, whole offsets; none differs, and the
+turn read the wrong way round (its sabotage twin) differs on half of them.
+
+**DISPLAY's other readers.** The unit drives [the present from SCENE](RENDER_POST.md#the-present-from-scene-off-by-default-until-measured)'s
+owed DISPLAY in an exact form of its own: any flat tint (the brightness's tint was what held that
+plan on the phone: `the reduction's sprites not in the form (tint not 0x80)` in every block of
+play), MODULATE or DECAL with TCC, the fades fold's bars, and DISPLAY drawn on demand by the same
+entry with the identity map (the reduction's own draw by Load). The readers found in the code and
+how each is served:
+
+| reader of DISPLAY | served by |
+| --- | --- |
+| the present (`rd_present.c rd__present_record`) | the reduction into the window, or DISPLAY drawn first where the present's own steps read it (the CRT filter, Downsampling, the doubled lines, the effects depth, FSR 1.0, a capture, the box average) or the box blit is not one texel a pixel at whole texels and rows, or the colour adjustment is on (counted by reason) |
+| a present of the same picture again with no replay between (the still re-present, `rd_reshow.c`; an in-between present) | the debt kept: the present draws from SCENE again (SCENE untouched until the next replay) |
+| the next replay: a keep frame's KEEP sprite, the motion blur's DISPLAY, the interpolation's held copy (`rd_interp.c feedback`), the water's block of FBP 0 | `rd__present_scene_begin`: DISPLAY drawn at the replay's start before its first pass (the cost of a reduction's pass on those pictures alone) |
+| a replay that draws on SCENE first | the same: DISPLAY drawn before SCENE changes |
+| reads outside a replay: `rd__read_target` (the F12 dump and its picture, a save state's picture, the paused scene's hold self-test `rd_hold.c readBoth`, the tools' PNGs), `rd_display_probe`, the quiet redraw's copy (`rd_live_pic.c`) | `rd__present_scene_readback` / `rd__present_scene_draw`: DISPLAY drawn in a frame of its own first |
+| the bench's picture check | reads the presented picture (`rd_read_presented`) or DISPLAY through `rd__read_target`: both the same bytes |
+| the flicker watch of a release candidate (`rd_live_flick.c`) | `rd__present_scene_watch_cb` (it skips a debt with bars: a gap in the watch, not in the picture) |
+| the paused scene's hold (`rd_hold.c`) | the plan refuses a take or held replay (`a paused scene's hold`); the hold still refuses the filtered present from SCENE alone |
+
+The replay's side refuses, each counted in `rd: present from SCENE: ...` every 10 s, where the
+softening is folded into this replay's reduction (`rd_soft_fold.c`), in a paused scene's take or
+held replay, where the reduction's float form is off, and with the colour adjustment, beside the
+present from SCENE's own conditions. A re-show is rare on the Pixel 4 XL at Frame rate 60 (its
+run of 2026-12-06): presents shown again without a replay 1,473 of 19,997 over the run (most on
+the pause menu, where the hold refuses this form anyway; 0 or 1 a block in play), keep frames 26
+of 1,358 pictures in play in the first room, 52 to 110 of about 2,000 in stages 40 to 43, 163 of
+852 in the first room's cutscene and 1,470 of 3,078 on the pause menu.
+
+**What was different from the present fold** ([RENDER_PERF_2.md](RENDER_PERF_2.md#the-present-fold-removed),
+a loss of 1.0 to 3.4 ms a picture on the phone): the fold folded the reduction and the crack fill
+into one branching present entry (`blit_fold_ps`: the strips' branch with a linear sample, the
+crack fill's depth taps and test, the fades fold's loop, the colour adjustment) and its float twin,
+so the present's shader did the fill's work too and grew. Here the present's entry is the
+reduction's own branch-free float arithmetic with one Load and an integer map (no taps, no loop,
+no depth), the crack fill stays in its own pass, and the turn stays in the present's pass.
+
+**The A/B** (lavapipe, the Pixel 4 XL's form: PIXELCOST's environment with ICO_VK_FAKE_NO_DST=1,
+ICO_RD_AURA_PASTE=band, ICO_VK_LEGACY_PASSES=1, ICO_RD_RO_STENCIL=layout, `--filter anisotropic`,
+`--present 3040x1440 --full-height --full-pixel`; `ICO_RD_REDUCE_WINDOW=0` against the default),
+upright and turned (`ICO_VK_FAKE_TRANSFORM=90` with the present turned in one pass,
+`ICO_RD_TURN_ALL=1`: the swapchain's twin, which `rd_read_presented` turns back), the presented
+picture compared byte for byte and the traffic ledger's totals:
+
+| frame | presented picture, upright / turned | passes before / after | MB a picture before / after |
+| --- | --- | --- | --- |
+| lamps 1-1151 | same bytes / same bytes | 20 / 19 | 201.8 / 185.1 |
+| lamps 1-952 | same / same | 20 / 19 | 207.0 / 190.3 |
+| lamps 1-1196 | same / same | 20 / 19 | 216.0 / 199.2 |
+| boat 42-4436 | same / same | 18 / 17 | 178.3 / 161.6 |
+| stage 40 11867 | same / same | 19 / 18 | 197.8 / 181.1 |
+| hall 43-6148 | same / same | 18 / 17 | 181.1 / 164.4 |
+| first room, letterboxed (room3-shot) | same / same | 23 / 23 | 236.7 / 236.7 |
+| pause | same / same | 20 / 20 | 230.8 / 230.8 |
+
+On six frames DISPLAY's 16.7 MB store (and the present's read of it) is gone with its pass. The
+first room and the pause have the motion blur, which reads DISPLAY (the picture before) at the next
+replay's start: DISPLAY is drawn there on demand, so those pictures keep as many passes and bytes
+as before (no gain, no loss; the plan could learn to refuse there and save the debt's
+bookkeeping). The sabotage (the map one SCENE texel to the right) changed the turned lamps
+picture.
+
+Not checked on the host: the phone's compositor and its own swapchain image (the twin stands for
+it), and the driver's lowering of `reduce_window_ps` (held by the float form's self-test on the
+same statements, not by a self-test of this entry).
+
+**Rows** (the scene family, rc bench; each counts in `rowReplaced` the reductions it left undrawn
+or kept): `the reduction drawn straight into the window's image in the present's pass (DISPLAY's
+pass not drawn where only the present reads it): on` and `the reduction into the window: off (into
+DISPLAY, then the present)`; select with `ROWS=into_the_window`
+(rd_replay_tool: `ICO_RD_BENCH_ROWS`).
+
+Lines: once `rd: reduce window: the reduction drawn straight into the window's image where only
+the present reads DISPLAY (one full-size pass fewer, the same bytes): on (the build's default)`;
+`rd: reduce window: the reduction drawn into the 3040x1440 window's image turned in the present's
+pass, DISPLAY not drawn (reported once)`; each present-side reason once; every 10 s `window: reduce
+window: R reductions left undrawn, P presents drew the reduction into the window (that many
+full-size passes fewer), K drew DISPLAY first (reasons); B reductions the bench's off row kept`.
+Switch: `RD_REDUCE_WINDOW_DEFAULT` 1; `ICO_RD_REDUCE_WINDOW=0|1|sabotage` the tests' (no config
+key); off for a start after a lost one. Tests: `rd_reduce_window`, `rd_reduce_window_sabotage`,
+`rd_reduce_window_ab` ([TESTING_PROGRAMS_RENDER.md](TESTING_PROGRAMS_RENDER.md)).
