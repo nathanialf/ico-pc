@@ -104,7 +104,7 @@ void rd__gpuclock_draw(struct Replay *r)
     memset(&p, 0, sizeof(p));
     p.color[0].texture = s_tex;
     p.color[0].load = RHI_LOAD_CLEAR;
-    p.color[0].store = RHI_STORE_DONT_CARE;
+    p.color[0].store = RHI_STORE_STORE;
     p.colorCount = 1;
     p.width = RD_GPUCLOCK_W;
     p.height = RD_GPUCLOCK_H;
@@ -132,12 +132,13 @@ void rd__gpuclock_draw(struct Replay *r)
     rhi_cmd_set_scissor(cl, &r->sc);
     if (!s_said) {
         s_said = true;
-        rd__log("bench: calibration: every replay of the bench ends its walk with one pass of its "
-                "own on a %ux%u scratch target (cleared, not stored): %u full-target draws of "
-                "adreno_bilinear_ps (one bilinear tap of a 1 x 1 texture a pixel, the constant "
-                "blend that keeps the target's colour), timed by two GPU timestamps of its own and "
-                "taken out of the picture's GPU time (said once a run)",
-                RD_GPUCLOCK_W, RD_GPUCLOCK_H, RD_GPUCLOCK_LAYERS);
+        rd__log(
+            "bench: calibration: every replay of the bench ends its walk with one pass of its "
+            "own on a %ux%u scratch target (cleared and stored, so a tiler cannot drop it): %u full-target draws of "
+            "adreno_bilinear_ps (one bilinear tap of a 1 x 1 texture a pixel, the constant "
+            "blend that keeps the target's colour), timed by two GPU timestamps of its own and "
+            "taken out of the picture's GPU time (said once a run)",
+            RD_GPUCLOCK_W, RD_GPUCLOCK_H, RD_GPUCLOCK_LAYERS);
     }
 }
 

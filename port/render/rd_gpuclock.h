@@ -64,9 +64,9 @@ extern "C" {
 
 struct Replay;
 
-#define RD_GPUCLOCK_W 1024u
-#define RD_GPUCLOCK_H 1024u
-#define RD_GPUCLOCK_LAYERS 8u
+#define RD_GPUCLOCK_W 2048u
+#define RD_GPUCLOCK_H 2048u
+#define RD_GPUCLOCK_LAYERS 16u
 /* the two stamps: above the pieces' last end (rd_internal.h
    RD_PERF_PASS_MAX leaves them), below the pre-pass's compute-stage stamp */
 #define RD_GPUCLOCK_TS0 (RHI_MAX_TIMESTAMPS - 3u)

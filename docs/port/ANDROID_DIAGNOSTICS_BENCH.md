@@ -884,8 +884,8 @@ longer, and work taken out may leave the span as it was if the clock drops with 
 **The pass.** While the bench runs a kept frame, every replay (warm-ups, timed halves, the
 picture check's) ends its walk with one render pass of its own (`port/render/rd_gpuclock.c`,
 called from `rd_replay.c` after the walk's last pass and the rows' passes there, before the
-present's pass and the submit): a 1024 x 1024 RGBA8 scratch target cleared at its load and not
-stored (no attachment bytes loaded or stored), 8 full-target draws of the adreno rows'
+present's pass and the submit): a 2048 x 2048 RGBA8 scratch target cleared at its load and now stored (rc48 read 0.06 ms for the unstored 1024 x 1024 form, too small to judge),
+16 full-target draws of the adreno rows'
 `adreno_bilinear_ps` behind `fx_rect_vs` (one bilinear tap of the renderer's 1 x 1 dummy texture
 a pixel, the constant blend whose output is the target's own colour: every layer shaded and
 blended), the same work every replay of every row. Two timestamps of its own bracket it (the two
@@ -897,7 +897,7 @@ differences are as before. In a replay timed piece by piece the walk's last piec
 piece of its own). Said once a run:
 
 `rd: bench: calibration: every replay of the bench ends its walk with one pass of its own on a
-1024x1024 scratch target (cleared, not stored): 8 full-target draws of adreno_bilinear_ps (one
+2048x2048 scratch target (cleared and stored, so a tiler cannot drop it): 16 full-target draws of adreno_bilinear_ps (one
 bilinear tap of a 1 x 1 texture a pixel, the constant blend that keeps the target's colour),
 timed by two GPU timestamps of its own and taken out of the picture's GPU time (said once a run)`
 
