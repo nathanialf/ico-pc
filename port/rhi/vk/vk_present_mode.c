@@ -5,6 +5,8 @@
  * on its own. */
 #include "vk_internal.h"
 
+#include <string.h>
+
 static bool vkr_offered(const VkPresentModeKHR *modes, uint32_t n, VkPresentModeKHR m)
 {
     for (uint32_t i = 0; i < n; i++) {
@@ -107,4 +109,40 @@ uint32_t vkr_prerotate_turns(uint32_t currentTransform, uint32_t supportedTransf
         return 0;
     }
     return turns;
+}
+
+bool vkr_switch_one(const char *v)
+{
+    return v != NULL && v[0] == '1' && v[1] == '\0';
+}
+
+VkImageUsageFlags vkr_swap_usage(const char *asked, uint32_t turns, bool *attachOnly)
+{
+    /* the present's own pass writes the image; the copies (a state picture
+     * or a photo taken from the output, rd_present.c) read the output, which
+     * is the image itself only when the picture is not turned */
+    const bool strip = asked != NULL && strcmp(asked, "attach") == 0 && turns != 0u;
+    if (attachOnly != NULL) {
+        *attachOnly = strip;
+    }
+    return strip ? (VkImageUsageFlags)VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT
+                 : (VkImageUsageFlags)(VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT |
+                                       VK_IMAGE_USAGE_TRANSFER_DST_BIT |
+                                       VK_IMAGE_USAGE_TRANSFER_SRC_BIT);
+}
+
+const char *vkr_composite_alpha_words(uint32_t offered)
+{
+    switch (offered & 0xfu) {
+    case 0x1u:
+        return "opaque only";
+    case 0x8u:
+        return "inherit only (the system's window decides whether the picture is opaque)";
+    case 0x9u:
+        return "opaque and inherit";
+    case 0x0u:
+        return "none";
+    default:
+        return "a mix with pre- or post-multiplied alpha";
+    }
 }

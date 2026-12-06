@@ -2793,13 +2793,31 @@ static VkImageAspectFlags vkr_copy_aspect(const VkrTexture *t, RhiViewAspect asp
     return VK_IMAGE_ASPECT_COLOR_BIT;
 }
 
+/* ICO_VK_SWAP_USAGE=attach (vkr_swap_usage): a swapchain image made with
+ * the colour attachment usage alone takes no copy; one asked for is
+ * refused with a line (the first 4), never recorded */
+static bool vkr_swap_copy_refused(const VkrTexture *t, const char *what)
+{
+    static unsigned s_said;
+    if (t == NULL || !t->swapchain || !g_vkr.swapAttachOnly) {
+        return false;
+    }
+    if (s_said < 4u) {
+        s_said++;
+        VKR_LOG("%s refused: the swapchain's images have the colour attachment usage alone "
+                "(ICO_VK_SWAP_USAGE=attach); the measurement's picture misses it",
+                what);
+    }
+    return true;
+}
+
 void rhi_cmd_copy_buffer_to_texture(RhiCommandList cl, RhiBuffer src, uint64_t srcOffset,
                                     uint32_t rowPitch, RhiTexture dst, uint32_t mip, RhiRect region)
 {
     VkrCmdList *c = vkr_get_cmd(cl);
     VkrBuffer *s = vkr_get_buffer(src);
     VkrTexture *t = vkr_get_texture(dst);
-    if (!c || !s || !t) {
+    if (!c || !s || !t || vkr_swap_copy_refused(t, "a buffer-to-texture copy")) {
         return;
     }
     /* bufferRowLength is in texels; a BC row of blocks (rowPitch bytes)
@@ -2829,7 +2847,8 @@ void rhi_cmd_copy_texture(RhiCommandList cl, RhiTexture src, RhiRect srcRegion, 
     VkrCmdList *c = vkr_get_cmd(cl);
     VkrTexture *s = vkr_get_texture(src);
     VkrTexture *d = vkr_get_texture(dst);
-    if (!c || !s || !d) {
+    if (!c || !s || !d || vkr_swap_copy_refused(s, "a texture copy") ||
+        vkr_swap_copy_refused(d, "a texture copy")) {
         return;
     }
     if (s->samples > 1u || d->samples > 1u) {
@@ -2890,7 +2909,7 @@ void rhi_cmd_copy_texture_to_buffer(RhiCommandList cl, RhiTexture src, RhiViewAs
     VkrCmdList *c = vkr_get_cmd(cl);
     VkrTexture *t = vkr_get_texture(src);
     VkrBuffer *d = vkr_get_buffer(dst);
-    if (!c || !t || !d) {
+    if (!c || !t || !d || vkr_swap_copy_refused(t, "a texture-to-buffer copy")) {
         return;
     }
     uint32_t texel = vkr_formatMap[t->rhiFormat].texelBytes;
@@ -3145,6 +3164,9 @@ bool rhi_readback_texture(RhiTexture h, RhiViewAspect aspect, void *dst, size_t 
     VkrTexture *t = vkr_get_texture(h);
     if (!t || !dst || t->samples > 1u) {
         return false; /* a multisampled texture is resolved first (rhi.h) */
+    }
+    if (vkr_swap_copy_refused(t, "a texture readback")) {
+        return false;
     }
     if (aspect == RHI_ASPECT_DEPTH && !(t->aspects & VK_IMAGE_ASPECT_DEPTH_BIT)) {
         return false;

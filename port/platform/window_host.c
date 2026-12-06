@@ -2014,6 +2014,9 @@ int ico_window_open(unsigned int gsW, unsigned int gsH)
     const uint64_t openNs = SDL_GetTicksNS(); /* the last start-up step's time */
 
     ico_cdvd_host_set_windowed(1);
+#if ICO_RC_TOOLS && defined(__ANDROID__)
+    window_remote_env_early(); /* the phone tool's switches for this start */
+#endif
 
     /* [video] backend (config.toml) or backend= (ico-pc.ini), also the
        Options > Graphics > Graphics API row: "", the default, is Vulkan first,

@@ -1383,6 +1383,52 @@ static void status_tick(int force)
 
 /* ------------------------------------------------------------ the calls */
 
+void window_remote_env_early(void)
+{
+    char files[ICO_PATH_MAX], dir[ICO_PATH_MAX], path[ICO_PATH_MAX], text[2048];
+    if (ico_android_files_dir(files, sizeof(files)) != 0 ||
+        ico_path_join(dir, sizeof(dir), files, "remote") != 0 ||
+        ico_path_join(path, sizeof(path), dir, "env.txt") != 0) {
+        return;
+    }
+    FILE *f = ico_fopen(path, "rb");
+    if (f == NULL) {
+        return; /* the usual start: no switch asked */
+    }
+    const size_t k = fread(text, 1, sizeof(text) - 1, f);
+    text[k] = '\0';
+    fclose(f);
+    /* removed before anything is applied: a start that ends inside the
+       renderer's set-up does not take the switches again */
+    const int removed = remove(path) == 0;
+    int taken = 0, refused = 0;
+    for (char *line = text; *line != '\0';) {
+        char *end = line + strcspn(line, "\n");
+        const char keep = *end;
+        *end = '\0';
+        char name[ICO_REMOTE_ENV_MAX], value[ICO_REMOTE_ENV_MAX], why[160];
+        const int r = ico_remote_env_line(line, name, value, why, sizeof(why));
+        if (r > 0) {
+            const char *before = getenv(name);
+            fprintf(stderr,
+                    "window: remote: switch %s=%s for this start, from remote/env.txt (a release "
+                    "candidate's measurement; %s)\n",
+                    name, value,
+                    before != NULL ? "over the value the start had" : "not set before");
+            (void)setenv(name, value, 1);
+            taken++;
+        } else if (r < 0) {
+            fprintf(stderr, "window: remote: remote/env.txt: a line refused: %s\n", why);
+            refused++;
+        }
+        line = keep != '\0' ? end + 1 : end;
+    }
+    fprintf(stderr,
+            "window: remote: remote/env.txt: %d switch%s taken, %d refused; the file %s (the "
+            "next start is without them)\n",
+            taken, taken == 1 ? "" : "es", refused, removed ? "removed" : "NOT removed");
+}
+
 void window_remote_start(void)
 {
     const time_t t = time(NULL);
