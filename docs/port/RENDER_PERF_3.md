@@ -2765,7 +2765,9 @@ meaningless there, counts and bytes only):
   draws drawn twice` in its first, opaque-only form replaced 0 (no mesh draw of the boat's list 3
   pass has blending off; stage 40 the same), so the row now repeats the blended ones too. The
   picture check 11 compared, 0 differing; the picture after the bench the same bytes.
-VTXLAVA_MORE
+- boat 42-4436, `ROWS=same_draw_again,blended_too`: `list 3's pass's mesh draws drawn twice, the
+  same draw again, blended too` replaced 39 (draws +39); every variant ran 3 of 3; the picture check
+  7 compared, 0 differing; the picture after the bench the same bytes.
 The bench lists its variants up to a cap of 160, and on the lamps frame these rows sat past it
 (`... (past the bench's 160 variants)`), so a run naming them by ROWS was never offered them. Now,
 where the host's ROWS name rows by words alone (no family word), a row they do not name is not
