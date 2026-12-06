@@ -835,9 +835,9 @@ typedef struct RhiLimits {
      * D3D12 (not wired: they keep the copy) */
     bool depthSampledReadOnly;
     /* loadOpNone: RhiDepthAttachment.stencilUntouched is honoured (Vulkan
-     * VK_ATTACHMENT_LOAD_OP_NONE: core in 1.4, else VK_KHR or
-     * VK_EXT_load_store_op_none; the QCOM extension has the store op
-     * alone), on a device that also has depthSampledReadOnly.  False on
+     * VK_ATTACHMENT_LOAD_OP_NONE: VK_KHR or VK_EXT_load_store_op_none,
+     * enabled also on a 1.4 device since the instance is 1.3 at most; the
+     * QCOM extension has the store op alone), on a device that also has depthSampledReadOnly.  False on
      * OpenGL, D3D11 and D3D12 (not wired) */
     bool loadOpNone;
     /* stencilAttachRo: RhiDepthAttachment.stencilDiscard is honoured

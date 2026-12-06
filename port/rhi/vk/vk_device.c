@@ -2096,12 +2096,16 @@ static bool vkr_create_device(void)
         }
     }
     /* VK_ATTACHMENT_LOAD_OP_NONE (a read-only pass's stencil neither loaded
-     * nor stored, rhi.h RhiDepthAttachment.stencilUntouched): core in 1.4;
-     * below, VK_KHR or VK_EXT_load_store_op_none (enabled here unless the
-     * store op's choice above enabled it; VK_QCOM_render_pass_store_ops has
-     * the store op alone) */
-    g_vkr.loadOpNone = g_vkr.apiVersion >= VK_API_VERSION_1_4;
-    const char *loadNoneHow = g_vkr.loadOpNone ? "core 1.4" : NULL;
+     * nor stored, rhi.h RhiDepthAttachment.stencilUntouched): VK_KHR or
+     * VK_EXT_load_store_op_none (enabled here unless the store op's choice
+     * above enabled it; VK_QCOM_render_pass_store_ops has the store op
+     * alone).  Core in Vulkan 1.4, but the instance is created at 1.3 at
+     * most (s_instanceApi), so a 1.4 device's core form is not this
+     * program's to use: the validation layer refuses the op without the
+     * extension (Mesa 25.2's lavapipe, Vulkan 1.4.318).  Core only on an
+     * instance of 1.4, should one be created */
+    g_vkr.loadOpNone = false;
+    const char *loadNoneHow = NULL;
     {
         static const char *const loadNone[] = {
             VK_KHR_LOAD_STORE_OP_NONE_EXTENSION_NAME,
@@ -2121,6 +2125,11 @@ static bool vkr_create_device(void)
             g_vkr.loadOpNone = true;
             loadNoneHow = loadNone[i];
         }
+    }
+    if (!g_vkr.loadOpNone && s_instanceApi >= VK_API_VERSION_1_4 &&
+        g_vkr.apiVersion >= VK_API_VERSION_1_4) {
+        g_vkr.loadOpNone = true;
+        loadNoneHow = "core 1.4";
     }
     /* the form without it: DEPTH_READ_ONLY_STENCIL_ATTACHMENT_OPTIMAL
      * (Vulkan 1.1, or VK_KHR_maintenance2 on 1.0: viewUsage above), the
