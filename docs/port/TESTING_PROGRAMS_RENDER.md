@@ -2260,6 +2260,17 @@ default, is tested by `vu1`, `rd_native` (`checkStripCamera`), `rd_region_stats`
   replay lacks ("in 1 of 3"), the order by mean place, the bytes a piece asked for, the line's
   words and its sum of medians, an even count's median, a short buffer ending in "...", and the
   line with nothing timed ([RENDER_PERF_3.md](RENDER_PERF_3.md#where-the-gpus-time-sits-by-pass)).
+  Then the VU pre-pass's two passes with the record's rows changing from replay to replay, and a
+  DATE snapshot of changing area: one row each (not one a size), the sizes as a range
+  (`record 1024x7-15`), no "in K of N"; and the twin: a full pass of another size is another row.
+- `rd_vu_pp_rows_test.c` (`rd_vu_pp_rows`, CPU): the VU pre-pass records' content key
+  (`rd_vu_pp_rows.h`): equal inputs one key, a float of the matrix, the stream's place or the
+  vertex count changed another, a byte moved from one part to the next another (the sabotage twin
+  without the parts' lengths collides there), an empty part not a missing one; the unchanged
+  count between two pictures' keys as a multiset (one key recorded three times against two: two
+  unchanged; the twin that reuses a key counts three), a still picture all unchanged, a moved view
+  none; the rows' words and names, no row without a device
+  ([RENDER_PERF_3.md](RENDER_PERF_3.md#the-vu-pre-passs-passes)).
 - `rd_sheet_fold_test.c` (`rd_sheet_fold`, `rd_sheet_fold_sabotage`, CPU): the arithmetic of
   stacked additive sheets folded into one draw (`rd_sheet_fold.h`). The per-layer term
   `min(floor(Cs FIX / 128), 255)` against the GS's product over every Cs and FIX, then 200 000

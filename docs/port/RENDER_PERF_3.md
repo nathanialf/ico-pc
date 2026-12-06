@@ -2684,3 +2684,63 @@ count on the device: 0.85 keeps 72 % of the texels, 0.75 keeps 56 %. A picture w
 in step with the texels is bound by fill; one that hardly moves is bound elsewhere (vertices,
 passes, the clock). On lavapipe a scale row's first replays after the targets are made again run
 the start-up checks again; they fall in the warm-up on the bench.
+
+## The VU pre-pass's passes
+
+**Why.** The Pixel 4 XL's passes-in-order table for the lamps scene (the window's 10 s line in a
+release candidate's log, `tools/phone_report.py passes`) listed 13 pieces named "VU pre-pass" on targets
+"record 1024xN" (N from 7 to 141), 0.07 to 1.87 ms each, 7.56 ms summed, all before list 0. Read
+as 13 passes a picture that would have been the largest piece of the picture not yet priced.
+
+**What the 13 pieces are.** Two passes a picture, not 13. The pre-pass (`port/render/
+rd_replay_vu.c` `vuPrepassRun`) runs once a replay, before list 0: every mesh, grid and particle
+command the native draw does not take is evaluated once into the frame slot's record buffer, in
+pass V (a point draw a batch of entries: their vertices, then the sprites) and pass T (the
+triangle stages over pass V's records; T reads V's slots, so a barrier sits between them). Each
+pass is a timing piece of 1024 x the rows it fills (`rd__perf_pass(..., RD_PERF_ID_RECORD,
+ICO_VU_REC_W, usedV)` and `usedT`). The table told pieces apart by their size, so each picture's
+row counts made a piece of their own: the line's own words say "in 17 of 33", "in 9 of 33", ...
+and the 13 pieces' replay counts add to 66, two a replay over the block's 33 timed replays.
+Weighted by the replays each was in, the 13 pieces are 0.81 ms a picture, which is the 0.8 ms the
+same log's `window: compare:` line gives for "pre-pass" in that scene (the logo picture 0.2 ms;
+its vertex invocations 11 k a picture in the lamps scene, 2.8 k in the logo).
+
+What bounds the count: two passes a replay always (pass T only where a triangle slot is used).
+What they load, clear and store: nothing. On the Pixel the record is written by the vertex
+shaders' stores (the log: "the record stored by the vertex shaders into the frame slot's record
+buffer: no render targets, no copies"; "the store passes begin without an attachment"), so each
+pass is a render pass without an attachment (`recStorePassOpen`): the table's bytes for them are
+0.0 loaded, stored and cleared. The record is one buffer for both passes (pass V's slots from row
+0, pass T's from row `rowsV`), so the requested atlas already exists: one target, row ranges.
+Who reads it: the draws of the commands left in the pre-pass, through `vu_main_vs`, which reads
+its corners from the record at t4 (`vu_common.hlsli` `vu_rec_buf`, a `StructuredBuffer<uint4>`):
+a storage buffer read, not a texture sample, so the phone's vertex-stage texture price does not
+apply to it.
+
+**What the pre-pass records on the Pixel.** The same log's native draw line (cumulative over the
+run; its "a replay" figures at the lamps scene): about 26 entries and 9,300 vertices a replay;
+the reasons the native draw did not take them: prelit 12 entries, 5,700 vertices "region" (code 32
+without the proof that every vertex is inside the region window: the region test is a triangle's,
+it needs the three corners, which pass T gives and a vertex shader does not have), and skinned 13
+entries, 3,700 vertices "skin": every skinned command is kept in the pre-pass while the VU skin
+check is on (`rd_replay_vu.c`: `c->type == RDC_SKINNED && rd__vu_skin_check_on() ?
+RD_NATIVE_NO_SKIN`), because the check picks its command at the draw (at most one every 100 ms,
+`rd_vu_skin_check.c` `rd__vu_skin_pick`); the check is on by itself on an Adreno with a window
+(issue 163's device table row), so on the Pixel every skinned command of every picture is drawn by
+`vu_main_vs` from the record rather than by the native draw. That is most of the 33 `vu_main_vs`
+draws of list 0 on the lamps frame. The tool's replay of the lamps frame (no window, so the check
+off) records 1 entry of 838 vertices (the region refusal) in its two passes.
+
+**The cuts asked for, checked.**
+- (a) every record in one pass on one target: there is one target (the record buffer) and two
+  passes, held apart by pass T's read of pass V; nothing to merge on this path.
+- (b) records kept across pictures: a record's words are its corners after the program's
+  transform (GS positions, colours, the triangle stages' verdicts), so a record is the same only
+  where its matrices, constants, frame and mesh are; under a moving camera or the between-ticks
+  blend of the presents (every picture at 60 against the game's 30) the matrices change every
+  picture. Counted with the content key (below).
+- (c) no clear and no load: none today (no attachment on the stores; under the targets the planes
+  are DONT_CARE already, `vuRecPassBegin`).
+- (d) a tiny record folded into its consumer: that is the pre-pass off for the command (its draw
+  evaluates the program in its own vertex shader, `vu_X_vs`, up to 52,286 SPIR-V words against
+  `vu_main_vs`'s 7,133), priced by the off row.
