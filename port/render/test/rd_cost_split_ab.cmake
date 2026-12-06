@@ -149,6 +149,11 @@ foreach(name IN LISTS names)
       endif()
     elseif(row MATCHES "^list 3: SCENE's pass ended")
       set(mode said)
+    elseif(row MATCHES "^list 0: the Hi-Z test ")
+      # the Hi-Z rows (rd_vis.h rd__vis_bench_row) begin "list 0: " but are no cost split row:
+      # exact rows that replace draws, held by their own tests (none to replace on a frame the
+      # culler leaves whole)
+      set(mode skip)
     elseif(row MATCHES "^list 0: SCENE's pass broken at its middle")
       # the break's attachment rows: the ops they made DONT_CARE are their replaced count, in
       # every timed replay (rd__cost_split_break_ops)
@@ -169,6 +174,7 @@ foreach(name IN LISTS names)
                            "replay (${OUT}/d${i}.txt)")
         math(EXPR failures "${failures} + 1")
       endif()
+    elseif(mode STREQUAL "skip")
     elseif(mode STREQUAL "ops")
       if(NOT line MATCHES "\\| replaced [1-9][0-9]* draws by its own body in ([0-9]+) of ([0-9]+) " OR
          NOT CMAKE_MATCH_1 EQUAL CMAKE_MATCH_2)

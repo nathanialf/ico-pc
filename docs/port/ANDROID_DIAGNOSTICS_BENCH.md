@@ -247,8 +247,8 @@ made NOPs`.
   first half's depth and stencil stores), each op changed counted in the row's replaced count:
   a boundary's own price against its loads and stores
   ([RENDER_PERF_3.md](RENDER_PERF_3.md#where-the-gpus-time-sits-by-pass)). Planned after the
-  glow's rows, so the 32-row table drops these first, in that order last first (the lamps
-  frames keep the first two).
+  glow's rows, so the 32-row table drops these first, the last named first (the lamps frame
+  1-1151 keeps the first two on lavapipe).
 A row drawing list 0 into a smaller target is not built (it would price a different picture, not
 a part of this one). The scene's pixel shaders have no fog or specular term to leave out: the fog
 is a pass of its own after the scene (its rows are the bench's fog rows) and the GS has no
