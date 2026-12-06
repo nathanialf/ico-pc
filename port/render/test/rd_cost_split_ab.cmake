@@ -18,6 +18,8 @@
 #   blur's two passes where the run drew the blur as two passes ("glow blur: the glow's");
 #   list 3's row "the DATE snapshot's pass not drawn" (a setting row: it removes no command)
 #   count the snapshots it left out in every timed replay ("replaced N ... in K of K"),
+#   list 0's break's attachment rows ("SCENE's pass broken at its middle, ...") count the ops they
+#   made DONT_CARE in every timed replay ("replaced N ... in K of K"),
 #   list 3's extra break said when taken (not required: it takes the first draw on SCENE in
 #   SCENE's open pass after the composites, which a frame may not have),
 #   on a fixture with the word glowpin (a LAMPS frame) say that a glow row kept the frame's light
@@ -147,6 +149,10 @@ foreach(name IN LISTS names)
       endif()
     elseif(row MATCHES "^list 3: SCENE's pass ended")
       set(mode said)
+    elseif(row MATCHES "^list 0: SCENE's pass broken at its middle")
+      # the break's attachment rows: the ops they made DONT_CARE are their replaced count, in
+      # every timed replay (rd__cost_split_break_ops)
+      set(mode ops)
     elseif(row MATCHES "^list 3: the DATE snapshot's pass not drawn")
       # a setting row, no command removed: the snapshots it left out are its replaced count
       set(mode replaced)
@@ -160,6 +166,13 @@ foreach(name IN LISTS names)
       if(NOT line MATCHES "\\| replaced [1-9][0-9]* draws by its own body in ([0-9]+) of ([0-9]+) " OR
          NOT CMAKE_MATCH_1 EQUAL CMAKE_MATCH_2)
         message(SEND_ERROR "${name}: \"${row}\" did not leave a snapshot out in every timed "
+                           "replay (${OUT}/d${i}.txt)")
+        math(EXPR failures "${failures} + 1")
+      endif()
+    elseif(mode STREQUAL "ops")
+      if(NOT line MATCHES "\\| replaced [1-9][0-9]* draws by its own body in ([0-9]+) of ([0-9]+) " OR
+         NOT CMAKE_MATCH_1 EQUAL CMAKE_MATCH_2)
+        message(SEND_ERROR "${name}: \"${row}\" made no attachment op DONT_CARE in every timed "
                            "replay (${OUT}/d${i}.txt)")
         math(EXPR failures "${failures} + 1")
       endif()
