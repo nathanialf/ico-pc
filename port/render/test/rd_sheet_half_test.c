@@ -260,6 +260,16 @@ static int device(bool sabotage)
         CHECK(!passed && state == 2 && strncmp(words, "failed", 6) == 0,
               "the sabotaged self-test refused: %s", words);
         CHECK(!rd__sheet_half_on(), "the unit off after a refused self-test");
+    } else if (!passed && state == 2 && strncmp(words, "failed at texel", 15) == 0) {
+        /* a device whose filter is past the bound (the arm64 runner's
+           lavapipe: 187 for 190, bound 2): the unit's own verdict, the unit
+           off for the run; nothing more to hold here */
+        CHECK(!rd__sheet_half_on(), "the unit off after a refused self-test");
+        CHECK(rhi_vk_validation_error_count() == 0, "%u validation errors",
+              rhi_vk_validation_error_count());
+        rd_shutdown();
+        printf("rd_sheet_half_test: SKIP: this device's self-test refused the unit (%s)\n", words);
+        return failures ? 1 : 77;
     } else {
         CHECK(passed && state == 1, "the start-up self-test passed: %s", words);
         CHECK(rd__sheet_half_on(), "the unit on (ICO_RD_SHEET_HALF=1)");

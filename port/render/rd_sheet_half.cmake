@@ -7,7 +7,9 @@
 # replay's hooks take nothing (no slot reserved, no depth kept, no key added, the state left as
 # it was); the --stats words.
 # rd_sheet_half_selftest (selftest, ICO_RD_SHEET_HALF=1): the start-up self-test passed on the
-# device, the unit on, no validation error.  rd_sheet_half_sabotage (ICO_RD_SHEET_HALF=sabotage):
+# device, the unit on, no validation error (skipped where the device's own self-test refuses
+# the unit, as the arm64 runner's lavapipe does: the unit off, no validation error).
+# rd_sheet_half_sabotage (ICO_RD_SHEET_HALF=sabotage):
 # the self-test refused, the unit off.
 # rd_sheet_half_ab (test/rd_sheet_half_ab.cmake): the fixtures of
 # test/fixtures/lists/sheet_half.txt at the Pixel 4 XL's setting, ICO_RD_SHEET_HALF=1 against =0:
