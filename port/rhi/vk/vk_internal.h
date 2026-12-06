@@ -475,6 +475,7 @@ typedef struct VkrPassDesc {
     uint32_t colorCount;
     VkrPassAttach color[RHI_MAX_COLOR_TARGETS];
     bool hasDepth, hasStencil, readOnlyDepth;
+    bool stencilNone; /* the stencil LOAD_OP_NONE and STORE_OP_NONE (stencilUntouched) */
     /* legacy path, the subpass read (vkr_subpass_class): colour 0 is also
      * the subpass's input attachment 0, the render pass has the
      * self-dependency (vk_renderpass.c vkr_rp_make) */
@@ -760,6 +761,7 @@ typedef struct VkrState {
     bool driverProps;
     bool formatList;
     bool storeOpNone;
+    bool loadOpNone; /* VK_ATTACHMENT_LOAD_OP_NONE (vkr_create_device) */
     bool viewUsage;
 
     /* frames */

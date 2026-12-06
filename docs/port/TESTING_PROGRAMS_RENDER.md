@@ -2156,6 +2156,20 @@ default, is tested by `vu1`, `rd_native` (`checkStripCamera`), `rd_region_stats`
   over the lamps' rows alone that leaves a row out over the list; `_sabotage`: refused (failed at
   texel), none banded, the same bytes
   ([WORK_BUFFERS.md](WORK_BUFFERS.md#the-glows-rows-over-the-lamps-band)). No device: SKIP.
+- `rd_ro_stencil_test.c` (`rd_ro_stencil`, CPU): the rule that leaves a read-only pass's stencil
+  untouched (`rd__ro_stencil_rule`) against a model of the stencil's users over 20000 synthetic
+  frames (the shadow window's volumes and resolve tests, DATE's bit and the shadow tiles' marks set
+  and tested in one pass, read-only passes inside a live window): no untouched pass holds a draw
+  with a stencil mode (the guard's test, `rd__ro_stencil_violates`), some passes untouched, none
+  without the load op or off, the sabotage twin (a live window untouched too) caught; the guard's
+  truth table and the why texts. `rd_ro_stencil_ab.cmake` (`rd_ro_stencil_ab`): the fixtures of
+  `lists/ro_stencil.txt` (the shadow window's) at the Pixel 4 XL's setting on the VkRenderPass
+  path (`ICO_VK_LEGACY_PASSES=1`, the phone's; dynamic rendering's read-only pass takes the cut in
+  `rd_fog_ro_ab`), the fog read in place,
+  `ICO_RD_RO_STENCIL=0` against the default: every pass-dump PNG and the picture byte for byte, the
+  same passes and draws, no guard hit, at each setting at least one read-only pass with its
+  stencil untouched ([RENDER_PERF_3.md](RENDER_PERF_3.md#the-shadow-breaks-stencil)). No device or
+  no load op NONE: SKIP.
 - `rd_glow_rows_test.c` (`rd_glow_rows`, CPU): the glow's paste rows bound (`rd__glow_rows_bound`)
   against a row model of the chain on 3000 synthetic lamp sets (lamps at the top and the bottom
   edge, one row, none, WORK2 whole; CLAMP, and REPEAT on a period at, above or not known; the

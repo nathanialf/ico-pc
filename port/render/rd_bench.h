@@ -579,6 +579,12 @@ enum {
        rowReplaced); exact (the glow family) */
     RD_BENCH_S_GLOW_ROWS_ON,
     RD_BENCH_S_GLOW_ROWS_OFF,
+    /* PASSBREAK's block: SCENE's read-only pass after the shadow break
+       leaves its stencil untouched (rd_ro_stencil.c rd__ro_stencil_force)
+       forced on and off; each counts the passes it turned (RdPerfRecord
+       rowReplaced); exact (the shadows family) */
+    RD_BENCH_S_RO_STENCIL_ON,
+    RD_BENCH_S_RO_STENCIL_OFF,
     RD_BENCH_S_COUNT
 };
 

@@ -93,6 +93,7 @@
 #include "rd_drawjoin.h"
 #include "rd_later.h" /* rd__later_count: OpenGL's merge builds after the start */
 #include "rd_internal.h"
+#include "rd_ro_stencil.h"
 #include "rd_bench_pipes.h"  /* the rc bench's pipelines made again: the bind's turn */
 #include "rd_check_diag.h"   /* RdPipeOrigin: how each entry was made */
 #include "rd_vu_zero.h"      /* rd__pipeline_drop_vs */
@@ -2185,6 +2186,7 @@ RhiPipeline rd__pipeline_cached(const RdPipeKeyInt *k, RdPipeKeyInt *norm)
  * dynamically (the RHI skips the values already in force) */
 void rd__set_pipeline(RhiCommandList cl, RhiPipeline p, const RdPipeKeyInt *k)
 {
+    rd__ro_stencil_bind(k); /* rd_ro_stencil.c's guard */
     /* a shadow composite's or level's run noted for its own entry: the twin's
      * pipeline, every fixed-function state the same (rd_comp_spec.c) */
     int turn = 0; /* the two-pass blend's counts: the lean entry the bind took */

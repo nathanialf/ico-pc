@@ -1713,3 +1713,5 @@ yorda_trip_jun26 0.02
 yorda_trip_kor 0.02
 yorda_trip_ntsc 0.02
 zoom_toggle 0.01  # estimate: a CPU-only unit test of 2000 ticks, as door_grace (ZOOM)
+rd_ro_stencil 0.01  # estimate: a CPU unit test, 0.06 s on the build host (PASSBREAK)
+rd_ro_stencil_ab 122.80  # estimate: 51.38 s on the build host x 2.39, this suite's growth of rd_replay_tool tests in CI run 46977865974 (1 fixture at 1 setting, two runs with pass dumps; PASSBREAK)

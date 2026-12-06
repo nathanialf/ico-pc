@@ -483,6 +483,7 @@ static void gl_fill_limits(void)
                            !gl_env_on("ICO_GL_FAKE_NO_DST");
     o->rov = false;
     o->depthSampledReadOnly = false; /* rhi.h: the caller samples a copy */
+    o->loadOpNone = false;           /* rhi.h: not wired */
     o->rasterOrderAttachment = false;
     o->rasterOrderOff = NULL;
     /* no vertex stores this release (rhi.h RhiLimits.vertexStores): the

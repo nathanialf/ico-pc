@@ -70,6 +70,7 @@
 #include "rd_glow_cleanup.h" /* the glow's clean-up skipped (RD_BENCH_S_GLOW_CLEANUP_*) */
 #include "rd_fold_dead.h"    /* LETTERBOX: list 11's dead last sprites (RD_BENCH_S_FOLD_DEAD_*) */
 #include "rd_glow_rows.h"    /* GLOWROWS: the glow's paste over its rows (RD_BENCH_S_GLOW_ROWS_*) */
+#include "rd_ro_stencil.h"   /* PASSBREAK: the read-only pass's stencil (RD_BENCH_S_RO_STENCIL_*) */
 #include "rd_float_shadow.h" /* FLOATSHADOW: per-pixel arithmetic in float (RD_BENCH_S_FSH_*) */
 #include "rd_sheet_half.h"   /* lists 4-6's sheets at reduced size (RD_BENCH_S_SHEET_HALF) */
 #include "rd_menu_lean.h"
@@ -726,6 +727,10 @@ static void switchesRestore(void)
     if (s_sw.set[RD_BENCH_S_GLOW_ROWS_ON] || s_sw.set[RD_BENCH_S_GLOW_ROWS_OFF]) {
         rd__glow_rows_force(-1); /* rd_glow_rows.c */
     }
+    /* PASSBREAK's block */
+    if (s_sw.set[RD_BENCH_S_RO_STENCIL_ON] || s_sw.set[RD_BENCH_S_RO_STENCIL_OFF]) {
+        rd__ro_stencil_force(-1); /* rd_ro_stencil.c */
+    }
     if (s_sw.set[RD_BENCH_S_TURN_ALL]) {
         rd__turn_all_force(-1);
     }
@@ -1259,6 +1264,12 @@ static void switchSetHere(int sw)
         break;
     case RD_BENCH_S_GLOW_ROWS_OFF:
         rd__glow_rows_force(0); /* the paste's pass whole */
+        break;
+    case RD_BENCH_S_RO_STENCIL_ON: /* PASSBREAK's block */
+        rd__ro_stencil_force(1);   /* the read-only pass's stencil untouched */
+        break;
+    case RD_BENCH_S_RO_STENCIL_OFF:
+        rd__ro_stencil_force(0); /* loaded */
         break;
     case RD_BENCH_S_TURN_ALL:
         rd__turn_all_force(rd__turn_all_on() ? 0 : 1);
@@ -2850,6 +2861,19 @@ int rd_bench_candidates(const RdBenchFrame *b, RdBenchVariant *out, int max)
         cand(out, max, &n, "the glow's paste over its rows: off (the pass whole)",
              RD_BENCH_S_GLOW_ROWS_OFF, 1);
     }
+    /* PASSBREAK's block: SCENE's read-only pass after the shadow break
+     * leaves the stencil the count has read untouched (rd_ro_stencil.c:
+     * exact, no draw of the pass reads it), where the frame has a shadow
+     * window and the device the load op: on and off; each row counts the
+     * passes it turned, so a row that changed nothing is flagged */
+    if (HAS(RD_BENCH_C_WINDOW) && g_rd.hasDevice && rhi_limits()->loadOpNone) {
+        cand(out, max, &n,
+             "SCENE's read-only pass after the shadow break: its stencil (the count's, read "
+             "already) neither loaded nor stored: on",
+             RD_BENCH_S_RO_STENCIL_ON, 1);
+        cand(out, max, &n, "SCENE's read-only pass after the shadow break: its stencil loaded: off",
+             RD_BENCH_S_RO_STENCIL_OFF, 1);
+    }
     /* ZEROKILL's block: the premultiplied FIX passes' zero-term discard
      * (rd_zero_kill.c: exact where its rule holds, its self-test proves the
      * entry's bytes), where that self-test passed and the frame has such a
@@ -3777,6 +3801,8 @@ static unsigned swFamily(int sw)
     case RD_BENCH_S_DATE_SKIP:    /* the DATE snapshot's pass not drawn */
     case RD_BENCH_S_VOLUME_BOUNDS:
     case RD_BENCH_S_VOLUME_PAIRS:
+    case RD_BENCH_S_RO_STENCIL_ON: /* PASSBREAK's block: the read-only pass's stencil */
+    case RD_BENCH_S_RO_STENCIL_OFF:
         return ICO_BENCH_FAM_SHADOWS;
     case RD_BENCH_S_ALPHA_DROP:
         return ICO_BENCH_FAM_SHADOWS | ICO_BENCH_FAM_NODUAL;
@@ -3975,7 +4001,9 @@ void rd_bench_variant_marks(RdBenchVariant *v)
                   (v->sw >= RD_BENCH_S_SP0 && /* SHEETPRICE (rd_sheet_price.c) */
                    v->sw <= RD_BENCH_S_SP_LAST) ||
                   v->sw == RD_BENCH_S_GLOW_ROWS_ON || /* GLOWROWS (rd_glow_rows.c) */
-                  v->sw == RD_BENCH_S_GLOW_ROWS_OFF);
+                  v->sw == RD_BENCH_S_GLOW_ROWS_OFF ||
+                  v->sw == RD_BENCH_S_RO_STENCIL_ON || /* PASSBREAK (rd_ro_stencil.c) */
+                  v->sw == RD_BENCH_S_RO_STENCIL_OFF);
     v->pin = (uint8_t)(v->sw != RD_BENCH_S_FAKE && rd_bench_pins(v->classes, v->lists));
     if (v->sw >= RD_BENCH_S_FL0 && v->sw <= RD_BENCH_S_FL_LAST) {
         v->pin = (uint8_t)rd__floor_pinned(v->sw - RD_BENCH_S_FL0);
