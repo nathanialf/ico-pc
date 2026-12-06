@@ -4,8 +4,8 @@
  * A frame on SCENE: its clear (colour 20 30 40 80, depth 0); in list 5 ten
  * prelit sheets over the whole target (each a quad of two triangles a little
  * larger than the target, Z write off, GEQUAL against the clear), drawn as
- * Cs FIX + Cd at FIX 8 to 77 (the boat's range) of 8 x 8 textures with a
- * bilinear ramp in each channel, vertex colours that differ at every corner
+ * Cs FIX + Cd at FIX 8 to 71 (the boat's range) of one 8 x 8 texture (a run
+ * has one) with a ramp in each channel, vertex colours that differ at every corner
  * (the planes interpolated, each layer's own), the textures' UVs shifted a
  * little per sheet; then in list 7 cleanUpFB's first sprite (SCENE's alpha
  * written whole).  Drawn layer by layer (the unit off), folded (on), and
@@ -122,8 +122,9 @@ static bool sfSheet(RdFrame *f, RdTex tex, RdMesh mesh, int k)
     b->b[0] = RD_BLEND_CS_FIX_ADD_CD;
     b->b[1] = (uint8_t)(8 + 7 * k); /* FIX 8 .. 71 */
     b->b[2] = 1;
-    if (!rd__st_push1(f, 5, RDC_ZWRITE, RD_ZWRITE_OFF) || !rd__st_push1(f, 5, RDC_FBA, 0) ||
-        !rd__st_push1(f, 5, RDC_PABE, 0) || !rd__st_test(f, 5, RD_TEST_Z_GEQUAL)) {
+    if (!rd__st_push1(f, 5, RDC_ABE, 1) || !rd__st_push1(f, 5, RDC_ZWRITE, RD_ZWRITE_OFF) ||
+        !rd__st_push1(f, 5, RDC_FBA, 0) || !rd__st_push1(f, 5, RDC_PABE, 0) ||
+        !rd__st_test(f, 5, RD_TEST_Z_GEQUAL)) {
         return false;
     }
     RdCmd *c = rd__st_push(f, 5, RDC_TEXTURE);
@@ -227,7 +228,7 @@ static bool sfFrame(RdFrame *f, uint32_t scene, uint32_t w, uint32_t h, const Rd
     ok = ok && c && rd__st_push1(f, 0, RDC_COLCLAMP, 1) && rd__st_push1(f, 0, RDC_SHADE, 1) &&
          rd__st_push1(f, 0, RDC_TEXA, RD_TEXA_80_80);
     for (int k = 0; k < SF_SHEETS && ok; k++) {
-        ok = sfSheet(f, tex[k], mesh[k], k);
+        ok = sfSheet(f, tex[0], mesh[k], k); /* one texture: the run's */
     }
     return ok && sfOverwrite(f, scene, w, h);
 }
