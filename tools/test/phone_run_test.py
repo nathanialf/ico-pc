@@ -92,7 +92,7 @@ import re
 import shutil
 import sys
 import tempfile
-from contextlib import redirect_stdout
+from contextlib import redirect_stderr, redirect_stdout
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.dirname(HERE))
@@ -353,6 +353,16 @@ elif args[:1] == ["shell"]:
         # recorded text a read in turn; none by default (not readable)
         st["thermal_reads"] = st.get("thermal_reads", 0) + 1
         out = take("thermalservice", "")
+    elif cmd == "dumpsys SurfaceFlinger":
+        # the compositor's dump (sf_capture): a recorded text, none by default
+        st["sf_reads"] = st.get("sf_reads", 0) + 1
+        out = st.get("sf", "")
+        rc = 0 if out else 1
+    elif cmd.startswith("printf %s ") and "remote/env.txt.tmp && mv " in cmd:
+        # the start's switch file (Phone.put_env): its text kept
+        import shlex as _sh
+        w = _sh.split(cmd.split(" > ", 1)[0])
+        st.setdefault("files", {})["remote/env.txt"] = w[2]
     elif cmd.startswith("dumpsys battery"):
         out = "  status: %d\n  level: %d\n  temperature: %d\n" % (
             take("bstatus", 2), take("level", 80), take("battery", 300))
@@ -1873,6 +1883,64 @@ def case_touch_look(root):
     ok(pr.stick_expect((0, 128), "x+y", False) == (255, 128), "the centre stays the centre")
 
 
+SF_TEXT = """Display 4619827259835644672 (active) HWC layers:
+-------------------------------------------------------------------------------------------
+ Layer name
+           Z |  Window Type |  Comp Type |  Transform |   Disp Frame (LTRB) |  Source Crop
+-------------------------------------------------------------------------------------------
+ SurfaceView[com.defnf.icopc/com.defnf.icopc.IcoActivity]#0
+  rel      0 |            1 |     DEVICE |          0 |    0    0 1440 3040 |    0.0    0.0
+-------------------------------------------------------------------------------------------
+ ScreenDecorOverlay#0
+  rel      0 |         2024 |     CLIENT |          0 |    0    0 1440  130 |    0.0    0.0
+-------------------------------------------------------------------------------------------
+
+Other text
+"""
+
+
+def case_platform(root):
+    """--env (the start's switch file) and the compositor's dump
+    (sf_layers, sf_words, the surfaceflinger command)"""
+    rows = pr.sf_layers(SF_TEXT)
+    ok(rows == [("SurfaceView[com.defnf.icopc/com.defnf.icopc.IcoActivity]#0", "DEVICE"),
+                ("ScreenDecorOverlay#0", "CLIENT")], "sf: the HWC table read (%r)" % rows)
+    words = pr.sf_words(rows)
+    ok("IcoActivity]#0 DEVICE" in words and "(CLIENT): ScreenDecorOverlay#0" in words and
+       "2 layers in all" in words, "sf: the words (%s)" % words)
+    ok(pr.sf_words([]).startswith("no hardware composer layer table"), "sf: no table")
+    f = Fake(root, {"sf": SF_TEXT, "connect_10.0.0.5:5555": "connected to 10.0.0.5:5555"})
+    out = os.path.join(f.dir, "runs")
+    buf = io.StringIO()
+    with redirect_stdout(buf):
+        rc = pr.main(["--device", "10.0.0.5:5555", "--out", out, "surfaceflinger", "--label",
+                      "sf1"], adb=f.adb())
+    text = buf.getvalue()
+    ok(rc == 0 and "SurfaceFlinger now: the game's layers: SurfaceView" in text and
+       f.get().get("sf_reads") == 1, "sf: the command (%s)" % text.strip())
+    with open(os.path.join(out, "sf1", pr.SF_FILE)) as fh:
+        kept = fh.read()
+    ok(kept.startswith("==== now (") and "ScreenDecorOverlay#0" in kept, "sf: the dump kept")
+    # --env: refused before the phone is touched; written before a start
+    f2 = Fake(root, {})
+    for bad in ("PATH=/x", "ICO_VK_A=1 2", "ICO_VK_A", "ico_vk_a=1"):
+        with redirect_stdout(io.StringIO()):
+            with redirect_stderr(io.StringIO()):
+                rc = pr.main(["--device", "10.0.0.5:5555", "run", "first-room-bench", "--label", "e",
+                              "--env", bad], adb=f2.adb())
+        ok(rc == 2 and not f2.get().get("calls"), "--env %s refused before adb" % bad)
+    ph = f.phone()
+    ph.env_lines = ["ICO_VK_PREROTATE=0", "ICO_VK_SWAP_USAGE=attach"]
+    ph.put_env()
+    ok(f.get()["files"].get("remote/env.txt") == "ICO_VK_PREROTATE=0\nICO_VK_SWAP_USAGE=attach\n",
+       "--env: the switch file written (%r)" % f.get()["files"].get("remote/env.txt"))
+    ph.env_lines = []
+    ph.put_env()
+    ok("remote/env.txt" not in f.get()["files"] and
+       any(c.endswith("/remote/env.txt") for c in f.get().get("removed", [])),
+       "--env: none, the file removed")
+
+
 def case_verbs(root):
     """the tool's verbs are the game's (port/platform/remote_cmd.c k_verbs), each
     with a row in docs/port/ANDROID_REMOTE.md's commands; cmd refuses another
@@ -1914,6 +1982,7 @@ def main():
         case_release(root)
         case_touch_look(root)
         case_verbs(root)
+        case_platform(root)
     finally:
         shutil.rmtree(root, ignore_errors=True)
     print("phone_run_test: %s" % ("ok" if not fails else "%d failures" % len(fails)))

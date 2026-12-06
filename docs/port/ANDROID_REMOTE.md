@@ -427,7 +427,33 @@ python3 -I tools/phone_run.py --device HOST:PORT --out phone-runs restore --labe
 python3 -I tools/phone_run.py --device HOST:PORT --out phone-runs run sequence --label LABEL --frames DIR --step frames-bench --step frames-bench:floor --step new-game-through
 python3 -I tools/phone_run.py --device HOST:PORT --out phone-runs run release-check --label LABEL --apk FILE --watch-seconds 600
 python3 -I tools/phone_run.py --device HOST:PORT --out phone-runs run touch-look --label LABEL --drag-ticks 15 --drag-hold 10
+python3 -I tools/phone_run.py --device HOST:PORT --out phone-runs run new-game-through --label LABEL --env ICO_VK_PREROTATE=0
+python3 -I tools/phone_run.py --device HOST:PORT --out phone-runs surfaceflinger --label LABEL
 ```
+
+**Switches for a start (`--env`).** `run`'s `--env NAME=VALUE` (again for each) gives every start
+of the run a renderer or graphics backend switch: NAME is `ICO_VK_`, `ICO_RD_` or `ICO_RHI_` and
+capitals, digits or `_`, VALUE one word of letters, digits and `_.,:+-` (anything else refused
+before adb is called). Before each start the tool writes the lines to `<files>/remote/env.txt`
+(through a temporary name), or removes the file when the run has none, so a file a crashed start
+left never reaches the next run. The game reads it at the window's opening, before the renderer
+and its graphics device are made (`window_remote.c` `window_remote_env_early`, the rule in
+`remote_cmd.c` `ico_remote_env_line`), removes it, and puts each line it takes into its
+environment for that start alone, over what the start had (a `[dev]` key's value too); a line
+each in the log. The run's `run-manifest.txt` records them (`env`). It is a release candidate's
+alone (the file is not read by a release build). The platform switches the phone prices this way
+are listed in [ANDROID_DIAGNOSTICS_BENCH.md](ANDROID_DIAGNOSTICS_BENCH.md#platform-switches-for-one-start).
+
+**The compositor's view (`surfaceflinger`).** `surfaceflinger --label LABEL` (no restart: the game
+as it is) keeps `adb shell dumpsys SurfaceFlinger` in `<out>/<label>/surfaceflinger.txt` and
+prints how the hardware composer took each layer: the game's layers (the `SurfaceView[...]` of
+the app's package) with their composition type, and every layer the compositor drew with the GPU
+(`CLIENT`); `DEVICE` is a display overlay plane, no GPU work of the compositor's. new-game-through
+takes the same capture once in play, after the play seconds and before the pause (a step line
+`SurfaceFlinger in play: the game's layers: ... DEVICE; layers drawn by the compositor's GPU
+(CLIENT): none; 6 layers in all (surfaceflinger.txt)`). The table read is Android 12's form (each
+layer's name on its own line, its row with `| Comp Type |` on the next); a dump of another form
+says `no hardware composer layer table read`, and the whole text is kept either way.
 
 `cmd` takes the remote's verbs alone (`REMOTE_VERBS`, the game's own list in `remote_cmd.c`; the
 `phone_run` test compares the two) and refuses another before adb is called. Touch by command,
@@ -981,6 +1007,9 @@ window: bench: held: the moment stage <s>, Main tick <t>: frame <f> kept at Main
 window: bench: held: the moment stage <s>, Main tick <t>: missed (first seen in stage <s> at Main tick <t2>, more than 90 ticks after it)
 window: bench: held: held-save: <n> frames written to remote/frames/ (<bytes> bytes in <ms> ms), 0 failed; held.tsv lists every frame written this process
 input: a key pressed and let go between two reads of the pad kept down for the game's next read (<n> so far)
+window: remote: switch ICO_VK_PREROTATE=0 for this start, from remote/env.txt (a release candidate's measurement; not set before)
+window: remote: remote/env.txt: a line refused: PATH is not a renderer or backend switch (ICO_VK_, ICO_RD_ or ICO_RHI_)
+window: remote: remote/env.txt: 1 switch taken, 0 refused; the file removed (the next start is without them)
 ```
 
 ## Tests

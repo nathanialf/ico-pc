@@ -244,6 +244,17 @@ int ico_remote_file_complete(const char *text, size_t len);
    0 for any other name */
 uint32_t ico_remote_file_id(const char *name);
 
+/* One line of the start's switch file <files>/remote/env.txt (an rc build's
+   own; tools/phone_run.py --env writes it before a start, the game reads it
+   at the window's opening, before the renderer, and removes it): NAME=VALUE
+   with NAME a renderer or graphics backend switch (ICO_VK_, ICO_RD_ or
+   ICO_RHI_ and capitals, digits, underscores, at most 47 characters) and
+   VALUE one word of letters, digits and _.,:+- (at most 47).  1 with name
+   and value filled, 0 for a blank or # line, -1 with why for any other */
+#define ICO_REMOTE_ENV_MAX 48
+int ico_remote_env_line(const char *line, char name[ICO_REMOTE_ENV_MAX],
+                        char value[ICO_REMOTE_ENV_MAX], char *why, size_t n);
+
 /* ---------------------------------------------------------- the helpers */
 
 /* What the game shows, read by the window each poll */

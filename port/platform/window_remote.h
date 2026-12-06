@@ -37,6 +37,11 @@
 struct RdPerfRecord;
 
 void window_remote_start(void);
+/* at the window's opening, before the renderer and its device: the start's
+   switch file <files>/remote/env.txt (tools/phone_run.py --env), each
+   NAME=VALUE line ico_remote_env_line takes put into the environment for
+   this start, a line each; the file removed so the next start is plain */
+void window_remote_env_early(void);
 void window_remote_picture(const struct RdPerfRecord *r);
 void window_remote_pump(void);
 /* while a bench run holds the pump: the status (at least once a second),

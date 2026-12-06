@@ -355,6 +355,34 @@ static void files(void)
     CHECK(ico_remote_file_complete("1 ping\n", 7) && !ico_remote_file_complete("1 ping", 6) &&
               !ico_remote_file_complete("", 0) && !ico_remote_file_complete(NULL, 0),
           "complete only with its last newline");
+    {
+        /* the start's switch file (ico_remote_env_line) */
+        char nm[ICO_REMOTE_ENV_MAX], val[ICO_REMOTE_ENV_MAX], why[160];
+        CHECK(ico_remote_env_line("ICO_VK_PREROTATE=0\n", nm, val, why, sizeof why) == 1 &&
+                  strcmp(nm, "ICO_VK_PREROTATE") == 0 && strcmp(val, "0") == 0,
+              "env: a backend switch");
+        CHECK(ico_remote_env_line("  ICO_RD_X=a.b,c:d+e-f_g \r\n", nm, val, why, sizeof why) == 1 &&
+                  strcmp(nm, "ICO_RD_X") == 0 && strcmp(val, "a.b,c:d+e-f_g") == 0,
+              "env: spaces trimmed, the value's characters");
+        CHECK(ico_remote_env_line("", nm, val, why, sizeof why) == 0 &&
+                  ico_remote_env_line("# a note\n", nm, val, why, sizeof why) == 0 &&
+                  ico_remote_env_line("   \n", nm, val, why, sizeof why) == 0,
+              "env: blank and # lines");
+        CHECK(ico_remote_env_line("PATH=/x\n", nm, val, why, sizeof why) == -1 && nm[0] == '\0' &&
+                  strstr(why, "not a renderer") != NULL,
+              "env: another variable refused");
+        CHECK(ico_remote_env_line("ICO_VK_=1", nm, val, why, sizeof why) == -1 &&
+                  ico_remote_env_line("ICO_VK_a=1", nm, val, why, sizeof why) == -1 &&
+                  ico_remote_env_line("ICO_VK_A=", nm, val, why, sizeof why) == -1 &&
+                  ico_remote_env_line("ICO_VK_A", nm, val, why, sizeof why) == -1 &&
+                  ico_remote_env_line("=1", nm, val, why, sizeof why) == -1 &&
+                  ico_remote_env_line("ICO_VK_A=1 2", nm, val, why, sizeof why) == -1 &&
+                  ico_remote_env_line("ICO_VK_A=$(x)", nm, val, why, sizeof why) == -1,
+              "env: malformed lines refused");
+        CHECK(ico_remote_env_line("ICO_VK_AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=1", nm, val,
+                                  why, sizeof why) == -1,
+              "env: a name of 48 characters refused");
+    }
 }
 
 static IcoRemoteSeen seen(int title, int scene, int play, int pause, int menu, int movie,

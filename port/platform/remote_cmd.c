@@ -637,6 +637,65 @@ int ico_remote_press_script(char *out, size_t n, unsigned from, unsigned buttons
     return w;
 }
 
+int ico_remote_env_line(const char *line, char name[ICO_REMOTE_ENV_MAX],
+                        char value[ICO_REMOTE_ENV_MAX], char *why, size_t n)
+{
+    static const char *const prefixes[] = {"ICO_VK_", "ICO_RD_", "ICO_RHI_"};
+    size_t a = 0, len, eq;
+    int ok = 0;
+
+    name[0] = value[0] = '\0';
+    while (line[a] == ' ' || line[a] == '\t') {
+        a++;
+    }
+    len = strcspn(line + a, "\r\n");
+    while (len > 0 && (line[a + len - 1] == ' ' || line[a + len - 1] == '\t')) {
+        len--;
+    }
+    if (len == 0 || line[a] == '#') {
+        return 0;
+    }
+    eq = 0;
+    while (eq < len && line[a + eq] != '=') {
+        eq++;
+    }
+    if (eq == len || eq == 0 || eq >= ICO_REMOTE_ENV_MAX || len - eq - 1 == 0 ||
+        len - eq - 1 >= ICO_REMOTE_ENV_MAX) {
+        snprintf(why, n, "not NAME=VALUE (each 1 to %d characters)", ICO_REMOTE_ENV_MAX - 1);
+        return -1;
+    }
+    memcpy(name, line + a, eq);
+    name[eq] = '\0';
+    memcpy(value, line + a + eq + 1, len - eq - 1);
+    value[len - eq - 1] = '\0';
+    for (size_t i = 0; i < sizeof(prefixes) / sizeof(prefixes[0]); i++) {
+        const size_t p = strlen(prefixes[i]);
+        if (strncmp(name, prefixes[i], p) == 0 && name[p] != '\0') {
+            ok = 1;
+        }
+    }
+    for (size_t i = 0; ok && name[i] != '\0'; i++) {
+        const char c = name[i];
+        ok = (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '_';
+    }
+    if (!ok) {
+        snprintf(why, n, "%s is not a renderer or backend switch (ICO_VK_, ICO_RD_ or ICO_RHI_)",
+                 name);
+        name[0] = value[0] = '\0';
+        return -1;
+    }
+    for (size_t i = 0; value[i] != '\0'; i++) {
+        const char c = value[i];
+        if (!((c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') ||
+              strchr("_.,:+-", c) != NULL)) {
+            snprintf(why, n, "%s's value is not one word of letters, digits and _.,:+-", name);
+            name[0] = value[0] = '\0';
+            return -1;
+        }
+    }
+    return 1;
+}
+
 int ico_remote_file_complete(const char *text, size_t len)
 {
     return text != NULL && len > 0 && text[len - 1] == '\n';
