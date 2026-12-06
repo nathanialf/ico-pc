@@ -896,13 +896,6 @@ ico_add_shader(fx_paste_lean_ps post_lean.hlsl fx_paste_lean_ps fragment
                DEFINES ICO_FX_FRAME=1 ICO_FX_PASTE=1 POST_LEAN=1)
 ico_add_shader(fx_mblur_lean_ps post_lean.hlsl fx_mblur_lean_ps fragment
                DEFINES ICO_FX_MBLUR=1 POST_LEAN=2)
-# vu_early_pmfix_s_ps built with the zero-term discard (vu_common.hlsli ICO_VU_ZERO_KILL: a
-# discard where the premultiplied term is 0 in R, G and B), bound by port/render/rd_zero_kill.c
-# only where its rule proves the discard changes no byte that is read, behind its start-up
-# self-test; dual-source blending only
-ico_add_shader(vu_zk_pmfix_s_ps vu_prelit.hlsl vu_ps fragment
-               DEFINES ICO_VU_NO_PLANES=1 ICO_VU_LEAN=1 ICO_VU_LEAN_FORM=1 ICO_VU_LEAN_FBA=0
-               ICO_VU_LEAN_PM=2 ICO_VU_LEAN_LOD=0 ICO_VU_EARLY=1 ICO_VU_ZERO_KILL=1)
 # the rc bench's list 0 price entries (port/render/rd_l0_price.c, made at their first use; priced
 # rows only): the lean entries' pixel with one part changed by the row's DrawCB word (vu_common.hlsli
 # vu_pixel_price), FBA and the alpha test's words read at run time; the discard-free form with early

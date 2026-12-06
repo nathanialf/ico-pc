@@ -546,13 +546,6 @@ enum {
        body, row k (RD_RDR_*) is RD_BENCH_S_RDR0 + k; the effects family */
     RD_BENCH_S_RDR0,
     RD_BENCH_S_RDR_LAST = RD_BENCH_S_RDR0 + 7,
-    /* ZEROKILL's block: the premultiplied FIX passes' fragments whose colour
-       term is 0 discarded by vu_zk_pmfix_s_ps where the rule holds, forced on
-       past its self-test, then off (today's entries) (rd_zero_kill.c
-       rd__zk_force); each counts the passes it turned or kept (RdPerfRecord
-       rowReplaced); exact (the effects family) */
-    RD_BENCH_S_ZKILL_ON,
-    RD_BENCH_S_ZKILL_OFF,
     /* CLEARDUE's block: AURA_WORK's lazy clear pended at its first touch
        forced on (rd_pass_cut.c rd__clear_due_bench_force 1) and off (0:
        drawn at the replay's start), where its start-up self-test passed;

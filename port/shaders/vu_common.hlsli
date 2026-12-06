@@ -2534,15 +2534,6 @@ DualOut vu_dual_out_f(float4 col, uint flags, uint fix VU_FUSED_ARG)
     }
     if ((flags & DF_PREMUL) != 0u) {
         const float3 p = min(floor(col.rgb * f * (1.0 / 128.0)), 255.0);
-#ifdef ICO_VU_ZERO_KILL
-        // the zero term's discard (port/render/rd_zero_term.h): Cs F >> 7 is 0 in R, G
-        // and B, so ONE, ONE adds (or takes away) 0 and the colour stays Cd; the alpha
-        // this pixel would store is never read (the CPU binds the entry only where its
-        // proof holds), so the pixel changes nothing
-        if (p.r == 0.0 && p.g == 0.0 && p.b == 0.0) {
-            discard;
-        }
-#endif
         o.c0 = float4(p, a) * (1.0 / 255.0);
         o.c1 = float4(1.0, 1.0, 1.0, 1.0);
         return o;

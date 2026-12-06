@@ -39,7 +39,6 @@
 #include "rd_vu_early.h"
 #include "rd_sheet_fold_draw.h" /* rd__sfd_selftest */
 #include "rd_sheet_add.h"
-#include "rd_zero_kill.h"
 #include "rd_zero_cut.h"
 #include "rd_paste_spec.h"
 #include "rd_reduce_spec.h"
@@ -211,8 +210,6 @@ static const CheckEntry kChecks[RD_CHECK_COUNT] = {
                                "the shadow volumes' shared side quads", false},
     [RD_CHECK_SHEET_ADD] = {"sheet add", NULL, rd__sadd_selftest,
                             "lists 4-6's additive sheets within 2 levels left out", false},
-    [RD_CHECK_ZERO_KILL] = {"zero kill", NULL, rd__zk_selftest,
-                            "the premultiplied FIX passes' zero-term discard", false},
     [RD_CHECK_SHEET_FOLD] = {"sheet fold", NULL, rd__sfd_selftest,
                              "a run of stacked additive sheets as one draw", false},
 };
@@ -278,7 +275,6 @@ static const ModOwner kModOwners[] = {
     {"shadow_count_straight6_ps", RD_CHECK_COUNT_STRAIGHT},
     {"fx_paste_lean_ps", RD_CHECK_POST_LEAN},
     {"fx_mblur_lean_ps", RD_CHECK_POST_LEAN},
-    {"vu_zk_pmfix_s_ps", RD_CHECK_ZERO_KILL},
     {"fx_mblur_axis_ps", RD_CHECK_MBLUR_AXIS},
     {"vu_early_", RD_CHECK_VU_EARLY},
     {"snap_tile_", RD_CHECK_SNAP_TILE},
@@ -425,7 +421,6 @@ static const FsOwner kFsOwners[] = {
     {RD_FS_RFL_TEX, RD_CHECK_REDUCE_FLOAT, "reduce_float_tex_ps"},
     {RD_FS_RFL_FADES, RD_CHECK_REDUCE_FLOAT, "reduce_float_fades_ps"},
     {RD_FS_RFL_COPY, RD_CHECK_REDUCE_FLOAT, "reduce_float_copy_ps"},
-    {RD_FS_ZKILL, RD_CHECK_ZERO_KILL, "vu_zk_pmfix_s_ps"},
 };
 
 #define DEPTH_MAX 8

@@ -80,7 +80,7 @@ texels on the stage 40 picture) with the texel's arithmetic in exact floats, beh
 fx_straight_aura_ps's own start-up self-test. The Pixel 4 XL priced its bench pair as no gain:
 on worst-40-11867 its rows read -0.35 ms and +0.24 ms in one run, inside the run-to-run
 noise. Its entry, its unit, its switch, its rows and its tests were removed
-to free the fragment slot that the sheets' zero-term discard takes ("The zero-term discard"
+to free the fragment slot that the sheets' zero-term discard took ("The zero-term discard"
 below). The paste is drawn by fx_straight_aura_ps again, as before it.
 
 ## What is left in lists 7-9 without an exact cut here
@@ -722,6 +722,11 @@ list 2's end" (that row's own cost: the empty draw ends LRZ for the volumes too)
 - Direction, ALWAYS with Z write, mid-pass depth clears: none in the pass. No cut.
 
 ## The zero-term discard
+
+The zero-term discard has since been retired: on the Pixel 4 XL its bench row pair priced no
+gain, and its fragment slot went to the rc bench's experiment rows ("Experiments priced by rows"
+below). Its entry, its unit, its rows, its switch `ICO_RD_ZERO_KILL`, its start-up self-test and
+its host and fixture tests went with it. What follows describes it as it was built.
 
 `port/render/rd_zero_kill.c` (`rd_zero_kill.h`), the entry `vu_zk_pmfix_s_ps` (vu_prelit.hlsl,
 `vu_early_pmfix_s_ps`'s defines with `ICO_VU_ZERO_KILL`).

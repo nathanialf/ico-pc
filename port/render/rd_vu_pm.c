@@ -18,8 +18,7 @@
 
 #include "rd_vu_pm.h"
 #include "rd_internal.h"
-#include "rd_vu_early.h"  /* the s, a and b forms' early twins */
-#include "rd_zero_kill.h" /* the FIX forms' zero-term discard */
+#include "rd_vu_early.h" /* the s, a and b forms' early twins */
 #include "rd_mesh.h"
 #include "rd_native.h"
 #include "rd_nodiscard.h"     /* RD_NODUAL_ON */
@@ -486,8 +485,7 @@ void rd__vpm_pass(RdPipeKeyInt *key, RhiPipeline *pipe, const IcoDrawCB *cb, boo
     const RhiPipeline tp = rd__pipeline_twin(&t); /* made, or asked for in the background */
     if (!tp.id || gathering) {
         count(-1, RD_VPM_UNMADE);
-        rd__vez_ask(&t, e, s_vpm.holding);    /* its early twin's key asked for with it */
-        rd__zk_ask(&t, cb, e, s_vpm.holding); /* and its zero-term discard's */
+        rd__vez_ask(&t, e, s_vpm.holding); /* its early twin's key asked for with it */
         return;
     }
     *key = t;
@@ -496,8 +494,6 @@ void rd__vpm_pass(RdPipeKeyInt *key, RhiPipeline *pipe, const IcoDrawCB *cb, boo
     /* the s, a and b forms with no depth or stencil written: their early
        twins (rd_vu_early.h) */
     rd__vez_pass(key, pipe, e, s_vpm.holding);
-    /* the FIX forms' zero-term discard where its rule holds (rd_zero_kill.h) */
-    rd__zk_pass(key, pipe, cb, e, s_vpm.holding);
 }
 
 void rd__vpm_replay_begin(void)

@@ -24,8 +24,7 @@ RD_FS_ADR_MB_D1,         /* adreno_mb_d1_ps */
     /* the fold of a run of stacked sheets (rd_sheet_fold_draw.h), in the slot
        the fog's float twin (fog_float_ps, retired) held */
     RD_FS_ADR_FOLD, /* sheet_fold_ps (rd_sheet_fold_draw.h) */
-    /* the premultiplied FIX passes' zero-term discard (rd_zero_kill.h) */
-    RD_FS_ZKILL, /* vu_zk_pmfix_s_ps */
+    /* (the premultiplied FIX passes' zero-term discard's slot was here, retired) */
     /* the rc bench's list 0 price entries (rd_l0_price.h), in the slots of
        sprite_float_date_gt_ps, adreno_mb_d1s1_ps and adreno_mb_nolerp_ps
        (retired) */

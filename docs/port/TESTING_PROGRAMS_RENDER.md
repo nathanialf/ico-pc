@@ -2232,19 +2232,6 @@ default, is tested by `vu1`, `rd_native` (`checkStripCamera`), `rd_region_stats`
   floor and the blender's nearest level, whole and without the sprites the rule calls dead; colour
   and alpha must match, and the letterboxed cutscene's own run (dim, brightness, fade, bars) must
   give the dim alone. `--sabotage` takes every factor-0 sprite and must differ.
-- `rd_zero_kill_test.c` (`rd_zero_kill`, `rd_zero_kill_sabotage`, CPU): the zero-term discard's
-  shader test against `(Cs F) >> 7 == 0` over every Cs and F, a 0 term's blend over every Cd, the
-  rule's conditions one by one, the switch's words, the slot; then 200 000 random command
-  sequences classified by `rd_adrop_effect` and run through a one-pixel model with the
-  candidate's fragment drawn and discarded: wherever the rule takes it, every byte read later is
-  the same. `--sabotage`: the rule does not look at the alpha, which it must catch (a taken
-  candidate whose bytes differ). `rd_zero_kill_ab.cmake` (`rd_zero_kill_ab`,
-  `rd_zero_kill_ab_sabotage`): `fx-deja` at the game's size, replayed twice with
-  `ICO_RD_VU_PM=1` (the premultiplied pipelines made at once, so the passes reach them in a short
-  run), `ICO_RD_ZERO_KILL=0` against `held`
-  (the same bytes, the self-test passed, passes by the twin) and against `sabotage` (the
-  self-test failed, no pass by the twin)
-  ([RENDER_PERF_3.md](RENDER_PERF_3.md#the-zero-term-discard)). No device: SKIP.
 - `rd_sheet_price_test.c` (`rd_sheet_price`, CPU): the rc bench's sheet fold rows' run finder on
   synthetic command streams: the boat's shape (a list 5 run of 21 members with a state command
   between each pair, a shorter run of another texture before it) found at its indices; runs split

@@ -1,6 +1,6 @@
 # rd_sheet_fold.cmake: the arithmetic of lists 4-6's stacked additive sheets folded into one draw
 # (rd_sheet_fold.c, rd_sheet_fold.h; docs/port/RENDER_PERF_3.md, "The boat's stacked sheets,
-# accounted for a fold"), included from rd_lamps.cmake after rd_zero_kill.cmake.
+# accounted for a fold"), included from rd_lamps.cmake after rd_sheet_add.cmake.
 #
 # rd_sheet_fold (rd_sheet_fold_test, no device): the per-layer term against the GS's product over
 # every Cs and FIX, then 200,000 random stacks of 1 to 32 layers (depth on both sides, clamps at

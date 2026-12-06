@@ -1335,7 +1335,6 @@ rd_sheet_add_sabotage 50.2  # local lavapipe time (REV2), one fixture, two arms
 rd_zero_cut_ab 907.20  # estimate: 560 s local (VOL9, never run: 20 tool runs at 3040x1440, rd_vu_early_ab's per run) x 1.62
 rd_zero_cut_sabotage 33.26  # estimate: the local lavapipe run's 73.71 s times this table's ratio on rd_reduce_hw_ab (FASTCHECK2); before: 1215.00
 rd_zero_cut_selftest 30.62  # estimate: the local lavapipe run's 67.85 s times this table's ratio on rd_reduce_hw_ab (FASTCHECK2); before: 1215.00
-rd_zero_kill 0.15  # estimate: measured 0.12 s locally (RelWithDebInfo, standalone), not CI
 rd_sheet_price 0.01  # estimate: measured 0.001 s locally (RelWithDebInfo, standalone), not CI
 rd_l0_price 0.01  # estimate: measured 0.004 s locally (RelWithDebInfo, standalone), not CI
 rd_try_rows 0.01  # estimate: measured 0.001 s locally (RelWithDebInfo, standalone), not CI
@@ -1347,11 +1346,8 @@ rd_sheet_fold_sabotage 0.14  # estimate: measured 0.14 s locally (RelWithDebInfo
 rd_sheet_fold_draw 0.38  # estimate: measured 0.38 s locally (RelWithDebInfo, standalone; SHEETFOLD5: the lean outline sampled), not CI
 rd_sheet_fold_draw_sabotage 0.01  # estimate: measured 0.004 s locally (RelWithDebInfo, standalone), not CI
 rd_sheet_fold_phone 9.49  # estimate: 9.49 s on the build host (1 fixture, two runs with the start-up checks fog early and sheet fold alone; SHEETFOLD4)
-rd_zero_kill_sabotage 0.10  # estimate: measured 0.08 s locally (RelWithDebInfo, standalone), not CI
 rd_fold_dead 0.25  # estimate: measured 0.20 s locally (RelWithDebInfo, standalone), not CI
 rd_fold_dead_sabotage 0.60  # estimate: measured 0.50 s locally (RelWithDebInfo, standalone), not CI
-rd_zero_kill_ab 28.00  # estimate: measured 11.3 s locally on lavapipe (two tool runs at the game's size), times 2 for CI
-rd_zero_kill_ab_sabotage 28.00  # estimate: measured 13.4 s locally on lavapipe, times 2 for CI
 rd_zfirst 0.00
 rd_zfirst_ab 243.00  # estimate: 150 s local (SCENE1P, never run: as rd_aa0_quads_ab) x 1.62
 rd_zfirst_sabotage 243.00  # estimate: 150 s local (SCENE1P, never run: as rd_aa0_quads_ab) x 1.62
