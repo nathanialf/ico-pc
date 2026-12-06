@@ -918,7 +918,7 @@ longer, and work taken out may leave the span as it was if the clock drops with 
 **The pass.** While the bench runs a kept frame, every replay (warm-ups, timed halves, the
 picture check's) ends its walk with one render pass of its own (`port/render/rd_gpuclock.c`,
 called from `rd_replay.c` after the walk's last pass and the rows' passes there, before the
-present's pass and the submit): a 2048 x 2048 RGBA8 scratch target cleared at its load and now stored (rc48 read 0.06 ms for the unstored 1024 x 1024 form, too small to judge),
+present's pass and the submit): a 2048 x 2048 RGBA8 scratch target cleared at its load and stored (an unstored 1024 x 1024 form read 0.06 ms on the Adreno 640, too small to judge),
 16 full-target draws of the adreno rows'
 `adreno_bilinear_ps` behind `fx_rect_vs` (one bilinear tap of the renderer's 1 x 1 dummy texture
 a pixel, the constant blend whose output is the target's own colour: every layer shaded and
