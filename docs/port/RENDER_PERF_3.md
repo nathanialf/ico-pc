@@ -2130,3 +2130,59 @@ control row for the new rows and against the baseline for the old.
    the account says the exact rule moves few draws there because the alpha tests are not proven,
    and only by depth alone (not exact) does the passing lower bound fall by 10 to 42 %, which no
    exact cut can take. No sort is turned on.
+
+## Does the GPU's clock follow its load?
+
+**Why.** On the Pixel 4 XL (Snapdragon 855, Adreno 640) the opening's lamps picture takes about
+33 ms of GPU work in play and 38 to 42 ms in the bench. Nearly every bench row that leaves work
+out prices inside the noise (the whole glow not drawn, a full-target pass at half its area, list
+0's fragments writing a constant colour), while rows that add work cost about what they add (list
+0 by the full shader, one pass break more, 21 taps a pixel). One explanation that fits: the GPU's
+clock follows its load (the kgsl devfreq governor, `msm-adreno-tz`), so work taken out is paid
+back by a lower clock. The bench's GPU time is the span between the picture's first and last
+timestamps on the GPU's counter: wall time, not work at a known clock. The phone's log names the
+system as `Android 12 (API 31), Google Pixel 4 XL (coral)` (`window: device:` line).
+
+**The test.** The rc bench's calibration pass
+([ANDROID_DIAGNOSTICS_BENCH.md](ANDROID_DIAGNOSTICS_BENCH.md#the-calibration-pass),
+`port/render/rd_gpuclock.h`): the same fixed work at the end of every replay of every row, timed
+by its own two stamps. A knock-out row whose calibration times slower than the baseline's on the
+same frame shows the clock fell with the load; every row within the baseline's spread shows it
+held. `tools/phone_report.py rows` prints the ratio of the largest to the smallest a frame. The
+app also opens the kgsl clock files from its own process once and logs each answer; where the
+clock reads, each row carries its median MHz. Not run on the phone yet.
+
+**The governor (sources).** The Pixel 4's kernel (`android-msm-coral-4.14-android13`,
+`drivers/devfreq/governor_msm_adreno_tz.c`,
+https://android.googlesource.com/kernel/msm/+/refs/heads/android-msm-coral-4.14-android13/drivers/devfreq/governor_msm_adreno_tz.c)
+adds up the GPU's busy time and total time, decides nothing until at least 5 ms of total and
+1 ms of busy time have built up, jumps to the highest level when more than 50 ms of busy time
+built up, and otherwise passes the level, total, busy and context count to TrustZone, whose
+algorithm is not public, for the level's change. So the clock is driven by utilisation; its
+thresholds cannot be read. Arm's general description of mobile GPU power management (the clock
+scaled to the workload, the lowest frequency that holds the rate:
+https://developer.arm.com/community/arm-community-blogs/b/mobile-graphics-and-gaming-blog/posts/energy-efficiency-in-gpu-applications-part-1)
+says the same of GPUs in general; no Android or Qualcomm document found says it of the present
+mode or idle gaps.
+
+**What an app can do (sources), and what the port does.**
+
+| Means | What it does | GPU clock | The port |
+| --- | --- | --- | --- |
+| Performance hint sessions (ADPF): Java `PerformanceHintManager` API 31; NDK `APerformanceHint_*` API 33, `setThreads` 34, the report with the GPU's time 35, `notifyWorkload*` 36 (https://developer.android.com/ndk/reference/group/a-performance-hint, https://android.googlesource.com/platform/frameworks/native/+/refs/heads/main/include/android/performance_hint.h) | a target and actual work durations for a group of threads; AOSP documents it as for "CPU clock speed and core type" (https://source.android.com/docs/core/perf/performance-hint-api) | not documented before API 35/36. The Pixel power HAL on Android 13 sets per-thread `uclamp.min` alone (https://android.googlesource.com/platform/hardware/google/pixel/+/refs/heads/android13-release/power-libperfmgr/aidl/PowerHintSession.cpp); its main branch adds a GPU vote only where a device's ADPF profile turns it on. `createHintSession` answers unsupported where the device has no ADPF profile (`Power.cpp`, same tree), and the Pixel 4's `powerhint.json` has none (https://android.googlesource.com/device/google/coral/+/refs/heads/android13-release/powerhint.json): a session is not expected on this phone | the NDK session from API 33 with the GPU time from 35 (`port/platform/perf_hint.h`, `port/platform/android/perf_hint_android.c`): off on the phone (`performance hints: off (API level 31 ...)`). On API 31 and 32 the Java manager is now asked once whether it makes a session (`IcoActivity.hintProbe`, logged by `window_perf_hint.c`); nothing is reported through it, since the documentation gives it no GPU effect there |
+| Game Mode: `android:appCategory="game"`, the `android.game_mode_config` meta-data (`supportsPerformanceGameMode`, `supportsBatteryGameMode`, `allowGameDownscaling`, `allowGameFpsOverride`), API 33 and some Android 12 devices (https://developer.android.com/games/optimize/adpf/gamemode/gamemode-api) | the player picks the mode (Game Dashboard, an OEM app); the documented interventions are downscaling, a frame rate cap and ANGLE (https://developer.android.com/games/optimize/adpf/gamemode/gamemode-interventions) | none documented | declared (`android/app/src/main/AndroidManifest.xml`, `res/xml/game_mode_config.xml`), the mode read for the log (`IcoActivity.gameMode`): `game mode unsupported` on the phone |
+| `GameManager.setGameState` (API 33) | Android 13's framework sends the power HAL `GAME_LOADING` only while the player has the game in Performance mode; `GAME` for a foreground game from Android 14 (`GameManagerService.java`, https://android.googlesource.com/platform/frameworks/base/+/refs/heads/android13-release/services/core/java/com/android/server/app/GameManagerService.java); the Pixel 4's `powerhint.json` has no action for either | none on the Pixel 4 | told once, in play (`IcoActivity.gameStatePlay`); not on the phone (API 31) |
+| `Window.setSustainedPerformanceMode` (API 24; https://developer.android.com/reference/android/os/PowerManager) | a consistent level for a long time | on the Pixel 4 it caps the GPU at 427 MHz of 585 and the CPU's cores lower (`powerhint.json` above): a ceiling, never a floor | read only, never asked (`IcoActivity.gameStatePlay`) |
+| `Surface.setFrameRate` / `ANativeWindow_setFrameRate` (API 30; https://developer.android.com/media/optimize/performance/frame-rate) | picks the display's refresh | none documented | the frame rate pin (`port/platform/display_rate.c`) |
+| Thermal headroom and status (API 30, 29) | read only | none | logged every block (`IcoActivity.thermalHeadroom`, `thermalStatus`) |
+| Vulkan global queue priority (`VK_EXT/KHR_global_priority`; https://docs.vulkan.org/refpages/latest/refpages/source/VK_KHR_global_priority.html) | the driver may favour the higher-priority queue's work | not documented to touch clocks | offered on the phone, not asked (taken off after a tablet slowed and a device ended at start, `port/rhi/vk/vk_device.c`) |
+| `VK_QCOM_*` extensions | tiling, transforms, store ops | none found that touches the frequency | none for this |
+| The Pixel 4 power HAL's GPU hints: LAUNCH (5 s at launch), EXPENSIVE_RENDERING (GPU min 427 MHz, raised by SurfaceFlinger itself during costly client composition: `Output.cpp`, https://android.googlesource.com/platform/frameworks/native/+/refs/heads/android13-release/services/surfaceflinger/CompositionEngine/src/Output.cpp) | system-internal | the only floors the HAL writes | no public API reaches them |
+| Qualcomm's own boosts: QAPE `boost_gpu` ("intended only for OEM use. There is no third-party support": https://docs.qualcomm.com/bundle/publicresource/80-PK177-134/topics/qape_boost_gpu.md); `android.util.BoostFramework` / perflock (a vendor class outside the SDK, absent on Pixel) | | | not usable: OEM only, or a non-SDK class by reflection |
+| The kgsl sysfs files (`gpuclk`, `devfreq/cur_freq`, `gpu_busy_percentage`) | the clock and the load | read only | AOSP forbids untrusted apps the default `sysfs` label (`app_neverallows.te`, https://android.googlesource.com/platform/system/sepolicy/+/refs/heads/android13-release/private/app_neverallows.te) and the Pixel 4 labels `devfreq` as `sysfs_msm_subsys` (https://android.googlesource.com/device/google/coral-sepolicy): refused reads are expected; the bench opens them once from the app and logs the answer (`rd_gpuclock.c`) |
+
+So on this phone no public API raises the GPU's floor: the one app-reachable writer of the GPU's
+limits lowers its ceiling. If the calibration shows the clock following the load, the bench's
+knock-out rows understate their saving at a fixed clock, and a cut's worth on this device is read
+from the picture rate in play (when the load stays above the governor's lowest step), not from the
+GPU span alone.
