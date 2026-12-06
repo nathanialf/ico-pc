@@ -640,6 +640,7 @@
 #include "rd_glow_straight.h"    /* --stats: the paste, mask, constant fold straight */
 #include "rd_aa0_rows.h"         /* --stats: the softening's AA0 in two steps */
 #include "rd_aura_rows.h"        /* --stats: the aura's rows at fixed taps */
+#include "rd_replay_holdtick.h"  /* ICO_RD_HOLD_FAKE_TICK */
 #include "rd_aura_alpha.h"       /* --stats, its self-test: the aura's alpha at fixed taps */
 #include "rd_aura_lerp.h"        /* --stats, its self-test: the moved paste's own entry */
 #include "rd_perf_hooks.h"       /* rd__perf_rebase: --stats counts the replays alone */
@@ -3390,6 +3391,7 @@ int main(int argc, char **argv)
            window's are (sync: waited), its submit and present on the
            submit thread (rd_submit_thread.h), read back after the drain;
            --repeat's pictures back to back, nothing drained between them */
+        rd_replay_holdtick_arm(rf); /* ICO_RD_HOLD_FAKE_TICK (rd_replay_holdtick.c) */
         for (int k = 0; k < repeatN; k++) {
             if (k == repeatN - 1) {
                 fsr3DumpArm(dump); /* --fsr3-dump: the last picture's dispatch */
@@ -3397,6 +3399,7 @@ int main(int argc, char **argv)
             (void)rd__replay_frame_async(rf, (int)rf->keep, true);
         }
         (void)rd_thread_drain();
+        rd_replay_holdtick_end();
         replayed = rd_thread_last_ok();
     } else {
         replayed = true;

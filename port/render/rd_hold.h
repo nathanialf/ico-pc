@@ -279,6 +279,9 @@ bool rd__hold_active(void);
  * this one in full, rd__hold_selftest_end compares their pictures) */
 bool rd__hold_selftest_due(const RdFrame *f, int keep, bool present);
 void rd__hold_selftest_mid(void);
+/* the replay tool's ICO_RD_HOLD_FAKE_TICK: fn runs on the replaying thread
+ * between the self-test's two pictures (NULL: none) */
+void rd__hold_selftest_between(void (*fn)(void));
 void rd__hold_selftest_end(bool ok);
 /* The self-test's two pictures hold the renderer's state for both
  * (rd_thread.h rd__reads_hold): the held replay's reads do not end the

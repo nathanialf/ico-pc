@@ -909,10 +909,23 @@ static bool readBoth(int k)
 
 static bool s_selfReadOk;
 
+/* the replay tool's test fake (ICO_RD_HOLD_FAKE_TICK): called between the
+ * self-test's two pictures, where the game thread's next tick falls on a
+ * device when the reads have ended */
+static void (*s_between)(void);
+
+void rd__hold_selftest_between(void (*fn)(void))
+{
+    s_between = fn;
+}
+
 void rd__hold_selftest_mid(void)
 {
     s_selfReadOk = readBoth(0);
     s_h.self = SELF_FULL;
+    if (s_between) {
+        s_between();
+    }
 }
 
 void rd__hold_selftest_end(bool ok)
