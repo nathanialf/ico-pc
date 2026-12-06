@@ -455,3 +455,72 @@ are the layers above. What the counts point at instead: the layers with a price 
 discarding ones (the composites with their snapshot, the fog's draw) and the boat's and stage 40's
 list 5 sheets (6.0 and 3.0 layers of additive FIX 4 to 8 meshes; the sheet fold, a loss on the phone in
 every form, is RENDER_PERF_3's), not the flat ones.
+
+## The shared side quads made exact
+
+**Why the earlier form was not exact.** The shadow volumes' shared side quads
+(`rd_volume_pairs.c`, [RENDER_PERF_2.md](RENDER_PERF_2.md#the-shadow-volumes-shared-side-quads))
+left out every pair of side quads with the same four corners, one in the increments and one in the
+decrements. On lavapipe at the phone's setting (Enhanced 3040x1440, full height, full pixel,
+anisotropic filter, the phone-matched fakes) the stencil after the volumes on the worst lamps frame
+(lamps 1151) differs at 298 samples between that form and every quad drawn. Each differing sample
+was traced to the pairs whose quads cover it, with each quad's depth there by its own two triangles
+(the GS position times the scale 3.75 x 3.214 about the target's centre, plus the half texel) and the
+stored depth: 297 lie strictly inside the depth gap of a pair whose two quads are cut along different
+diagonals, the last within 3 float steps of one such pair's edge of the gap; none lies under a pair
+cut along the same diagonal, and none outside every pair. So the cause is (a), the diagonal: the four
+corners are equal bit for bit, but the two triangulations interpolate different depths inside the
+quad (the snapped corners are not coplanar), and where the scene's depth lies between them one quad
+passes and the other fails. The other candidates explain nothing there: the pairing key holds all
+four corners with z, so no pair has different far corners (d, e); every corner is inside the
+no-clip limit (b); the two draws differ only in the stencil's pass op (c); every differing sample is
+inside some pair (f).
+
+Why the diagonals differ: Shadow.c emits each caster triangle's prism as one strip (vertex order
+0 1 3 4 5 1 2 0 5 3), so a side quad's diagonal follows from the side's place in its caster triangle.
+Two triangles that walk their shared edge in opposite directions (a consistently wound mesh) get
+different diagonals except where one side is the strip's middle quad; there the two quads are the
+same triangles with the corners reversed. Where two caster triangles of opposite winding walk the
+edge the same way from the same place, the two quads are the same two triangles in the same order.
+On lamps 1151: 673 pairs, 541 on different diagonals, 25 on the same diagonal with the corners
+reversed, 107 the same two triangles in the same order.
+
+**The rule.** A pair is left out only when its two quads are the same two primitives: each triangle
+of one is a triangle of the other with the same three corners, x, y and z bit for bit, in the same
+order (`rd_volume_pairs_plan.c` `sameQuad`, the form `RD_VP_EXACT`). The two draws then share the
+vertex shader, the positions, the depth test and the target, and differ only in the stencil's pass
+op; Vulkan's invariance rules (the specification's appendix "Invariance": rule 1, and rule 2 with its
+corollary 1, fragment generation independent of the stencil parameters) give both the same samples
+and the same depths, so the +1 and the -1 meet at the same samples, and the stencil's ops (wrapping
+under the mask 0x3F) commute. No convexity or clipping argument is needed. Matched pairs that are not
+the same primitives are drawn and counted in the 10 s line (the other diagonal; the same diagonal in
+another vertex order). The start-up self-test now has three arms: every quad drawn, the exact pairs
+left out (the count must be the same byte for byte in front of, across and behind the cleared
+depth), and every shared pair left out (the earlier form's bound); its mesh turns a third of the
+caster triangles clockwise so exact pairs exist.
+
+**Measured (lavapipe, the phone's setting).** Lamps 1151: the stencil after the volumes is the same
+bytes with the exact pairs left out and with every quad drawn (the earlier form: 298 samples apart).
+Per frame, the volumes' passing stencil samples from `rd_replay_tool --layers` with every quad drawn,
+the exact pairs left out and every shared pair left out, and the share of the earlier form's saving
+the exact form keeps; the stencil and the presented picture the same bytes with the exact pairs left
+out and drawn:
+
+| frame | stencil, picture | passing: drawn | exact | every pair | kept |
+|---|---|---:|---:|---:|---:|
+| lamps 1196 | same, same | 78,833,137 | 70,885,641 | 35,722,401 | 18 % |
+| lamps 952 | same, same | 47,209,427 | 46,217,799 | 40,944,658 | 16 % |
+| stage 41 2816 | same, same | 0 | 0 | 0 | - |
+
+**What it keeps.** About a sixth of the earlier form's saving on the lamps frames: little. It is
+exact, so it is on in every build. What else would cancel volume samples exactly: SHADOWVOL's account
+(RENDER_PERF_3, "The shadow volumes, accounted") puts 90 to 98 % of the volumes' passing samples at
+texels whose count ends where it started; leaving those out needs the scene's depth per texel before
+the volumes (a pass that ends SCENE's pass on the tiler) or a CPU bound on the scene's depth from
+above, which nobody has; whole interior volumes whose every sample cancels need the same. Not built.
+
+**Rows.** The rc bench's shadows family: "the shadow volumes' exact shared side quads left out (the
+same primitives; exact)", "the shadow volumes' shared side quads all drawn (exact)" and "the shadow
+volumes' shared side quads all left out, the release candidates' earlier form (priced: within its
+bound)", each counting in its replaced column the pairs it left out or the strips it drew whole.
+`ICO_RD_VOLUME_PAIRS=all` selects the earlier form in a test or an A/B.

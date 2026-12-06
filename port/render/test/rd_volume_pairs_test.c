@@ -422,6 +422,7 @@ static void testRandom(void)
             sabotaged += memcmp(ra.st, rb.st, sizeof(ra.st)) != 0;
         }
     }
+    CHECK(scenes == 300);
     printf("rd_volume_pairs: 300 meshes, %llu of %llu side quads paired, %llu of %llu triangles "
            "left out; %d of 200 scenes in front or behind the same; across: %llu samples differ of "
            "%llu written, %llu of them in a sliver; sabotage: %d of 100 scenes differ\n",
