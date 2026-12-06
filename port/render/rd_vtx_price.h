@@ -32,7 +32,8 @@
  *                a draw call by doubling them
  *   EMPTY        list 0's pass with nothing drawn: its clear and store alone
  *   L3_EMPTY     list 3's pass with nothing drawn: its load and store alone
- *   L3_TWICE     list 3's pass: as TWICE over its mesh draws (lists 4-6)
+ *   L3_TWICE     list 3's pass: every mesh draw (lists 4-6) drawn again at once, blended ones
+                too (none there has blending off on the frames looked at; priced)
  *   L3_TWICE_BARE list 3's pass: as TWICE_BARE over its mesh draws
  * TWICE and SPLIT are exact rows (the picture must be the same bytes); the others priced.  The
  * scene family; selected by ROWS (ICO_RD_BENCH_ROWS) words of the names: every name ends

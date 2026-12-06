@@ -2720,7 +2720,7 @@ command. Each adds the GPU draws it changed to `g_rdPerf.rowReplaced`.
 | `list 0's mesh draws each split in two, the same triangles in order (vertex price)` (exact) | twice the draw calls at the same work: the cost of a draw call (draws of 6 triangles or more) |
 | `list 0's pass with nothing drawn, its clear and store alone (vertex price)` | the pass's floor on this frame (the shadow volumes in it left out too, so the shadow count reads an empty stencil after it) |
 | `list 3's pass with nothing drawn, its load and store alone (vertex price)` | the same for list 3's pass (its composites, the fog and lists 4-6 not drawn) |
-| `list 3's pass's opaque mesh draws drawn twice (vertex price)` (exact) | the first row's form over lists 4-6's mesh draws |
+| `list 3's pass's mesh draws drawn twice, the same draw again, blended too (vertex price)` | every mesh draw of lists 4-6 drawn again at once, blended ones too (no mesh draw of list 3's pass has blending off on the boat, stage 40 or the lamps: a blended repeat adds its colour again, so it is priced, not exact) |
 | `list 3's pass's mesh draws drawn twice, the repeat writing nothing (vertex price)` | the second row's form over lists 4-6's mesh draws |
 
 Each logs once a frame `rd: vtx price: <row>: SCENE's pass P of the replay (the rc bench's row;
@@ -2762,7 +2762,8 @@ meaningless there, counts and bytes only):
   (draws +71), pictures compared 4, differing 0; list 0's repeat writing nothing replaced 151;
   `list 3's pass with nothing drawn` replaced 60 (draws -60); list 3's repeat writing nothing
   replaced 39 (its mesh draws: lists 4-6's sheets, every one blended); `list 3's pass's opaque mesh
-  draws drawn twice` replaced 0: the boat's list 3 pass has no mesh draw with blending off. The
+  draws drawn twice` in its first, opaque-only form replaced 0 (no mesh draw of the boat's list 3
+  pass has blending off; stage 40 the same), so the row now repeats the blended ones too. The
   picture check 11 compared, 0 differing; the picture after the bench the same bytes.
 VTXLAVA_MORE
 The bench lists its variants up to a cap of 160, and on the lamps frame these rows sat past it
@@ -2774,6 +2775,9 @@ counts the named rows; a run without ROWS, or naming a family, lists as before.
 ### The decision rule
 
 No ms predicted; "clearly" is outside the baseline's quartiles with the same sign every round.
+0. Read the repeat writing nothing first: it doubles every mesh draw (133 on the lamps frame,
+   151 on the boat), where the opaque repeat doubles only the draws with blending off (16 of 133
+   on the lamps frame, 71 of 151 on the boat).
 1. `list 0's pass with nothing drawn` against the baseline gives the pass's floor on the frame
    (list 0's piece time less the row's saving). If the floor is most of list 0's piece (near the
    2.1 ms of a one-draw full-size pass or above it), the cost is the pass itself: its clear and its

@@ -4,7 +4,7 @@
  *   the rows' names: each under 96 bytes (RdBenchVariant.name), distinct,
  *     beginning "list 0's" or "list 3's" (never "list 0: " or "list 3: ",
  *     the cost split rows' prefixes) and ending "(vertex price)";
- *   exact: TWICE, SPLIT and L3_TWICE alone; the pass each row changes;
+ *   exact: TWICE and SPLIT alone; the pass each row changes;
  *   the half count: whole triangles, at least one, a count under three as
  *     it is; the split point: whole triangles, none under 6 triangles, both
  *     halves together the draw;
@@ -44,9 +44,7 @@ int main(void)
         for (int j = 0; j < k; j++) {
             check(strcmp(n, rd__vtxp_name(j)) != 0, "names distinct");
         }
-        check(rd__vtxp_exact(k) ==
-                  (k == RD_VTXP_TWICE || k == RD_VTXP_SPLIT || k == RD_VTXP_L3_TWICE),
-              "exact rows");
+        check(rd__vtxp_exact(k) == (k == RD_VTXP_TWICE || k == RD_VTXP_SPLIT), "exact rows");
     }
     check(rd__vtxp_name(RD_VTXP_ROWS)[0] == '\0' && rd__vtxp_name(-1)[0] == '\0', "past");
     check(rd__vtxp_pass_of(RD_VTXP_ROWS) == 0, "no pass past the rows");

@@ -370,8 +370,8 @@ mesh draws (blending off, no stencil, no destination read) drawn twice, the same
 (exact); every mesh draw drawn twice, the repeat with colour and depth writes off; every other
 mesh draw left out; each mesh draw's first half of its triangles alone; each mesh draw of 6 or
 more triangles split in two draws in order (exact); nothing drawn (its clear and store alone).
-List 3's pass: nothing drawn (its load and store alone); its opaque mesh draws drawn twice
-(exact); its mesh draws drawn twice with the repeat writing nothing. Each adds the GPU draws it
+List 3's pass: nothing drawn (its load and store alone); its mesh draws drawn twice, blended
+ones too (priced); its mesh draws drawn twice with the repeat writing nothing. Each adds the GPU draws it
 changed to the record's replaced count and logs once a frame `rd: vtx price: <row>: SCENE's pass
 P of the replay (the rc bench's row; replay R; reported once a frame)`. How to read them:
 [RENDER_PERF_3.md](RENDER_PERF_3.md#the-vertex-and-binning-side-of-the-big-passes-priced).

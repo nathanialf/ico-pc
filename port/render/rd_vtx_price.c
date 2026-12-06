@@ -20,7 +20,8 @@ static const char *const k_names[RD_VTXP_ROWS] = {
                        "(vertex price)"),
     [RD_VTXP_L3_EMPTY] = ("list 3's pass with nothing drawn, its load and store alone "
                           "(vertex price)"),
-    [RD_VTXP_L3_TWICE] = "list 3's pass's opaque mesh draws drawn twice (vertex price)",
+    [RD_VTXP_L3_TWICE] = ("list 3's pass's mesh draws drawn twice, the same draw again, blended "
+                          "too (vertex price)"),
     [RD_VTXP_L3_TWICE_BARE] = ("list 3's pass's mesh draws drawn twice, the repeat writing "
                                "nothing (vertex price)"),
 };
@@ -61,7 +62,7 @@ const char *rd__vtxp_name(int k)
 
 bool rd__vtxp_exact(int k)
 {
-    return k == RD_VTXP_TWICE || k == RD_VTXP_SPLIT || k == RD_VTXP_L3_TWICE;
+    return k == RD_VTXP_TWICE || k == RD_VTXP_SPLIT;
 }
 
 int rd__vtxp_pass_of(int k)
@@ -200,7 +201,10 @@ bool rd__vtxp_draw(RhiCommandList cl, bool indexed, uint32_t n, uint32_t first, 
     switch (k) {
     case RD_VTXP_TWICE:
     case RD_VTXP_L3_TWICE:
-        if (key.gs.blend != RD_BLEND_COUNT || key.gs.stencil != 0u || key.dst != 0u) {
+        /* list 0's: the opaque draws alone (exact); list 3's: every mesh draw (lists 4-6's are
+           all blended on the frames looked at: a blended repeat adds its colour again, priced) */
+        if ((k == RD_VTXP_TWICE && key.gs.blend != RD_BLEND_COUNT) || key.gs.stencil != 0u ||
+            key.dst != 0u) {
             return false;
         }
         issue(cl, indexed, n, first, vo, inst);

@@ -3359,8 +3359,8 @@ int rd_bench_candidates(const RdBenchFrame *b, RdBenchVariant *out, int max)
         }
     }
     /* VTXPRICE's block: the vertex and binning side of SCENE's two big passes
-     * (rd_vtx_price.h), where the frame has list 0's actions; TWICE, SPLIT
-     * and L3_TWICE exact, the others priced */
+     * (rd_vtx_price.h), where the frame has list 0's actions; TWICE and
+     * SPLIT exact, the others priced */
     if (b->listActions[0] && g_rd.hasDevice) {
         for (int k = 0; k < RD_VTXP_ROWS && k <= RD_BENCH_S_VTXP_LAST - RD_BENCH_S_VTXP0; k++) {
             cand(out, max, &n, rd__vtxp_name(k), RD_BENCH_S_VTXP0 + k, rd__vtxp_exact(k));
