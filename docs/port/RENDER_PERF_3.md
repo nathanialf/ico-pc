@@ -1121,6 +1121,87 @@ handful a block (once a chain) with the rest left out while the feedback settled
 `equal ... the hold on for the run`, and the line's changes the hold did not refuse for (textures
 destroyed about one a tick) beside them.
 
+## The paused picture: the self-test's two pictures and the game thread's tick
+
+**The phone run.** With the uploads out of the way (the Pixel 4 XL, Adreno 640, Enhanced
+3040x1440, Frame rate 60, the paused first room, the phone's unit set: no dual-source, no local
+read, snapshots, the fog's read-only pass, the read-only stencil's layout form, fog early, clear due
+and the rest on) a chain reached its held picture for the first time: `rd: still scene: the feedback
+settled (2 targets, 208896 bytes the same at takes 1 and 2 of the chain)`, `the held copy made:
+SCENE 3042x1440, 16.7 MB`, then `the lists key moved at frame 13458: a command at list 3 command 0
+(type 15; its fields the same: the bytes or the target, mesh or texture it names)`, then `self-test:
+the first held picture against the same picture in full: different (SCENE 3042x1440, 6946674 bytes
+apart; DISPLAY 3042x1440, 6911195 bytes apart); the hold off for the run; it cost one extra replay
+and two read-backs, 268.8 ms`. Between the last two lines, for the first time in the run's 810 s
+(each line is said once a run): `shadow command without a depth-stencil target of the colour
+target's size: skipped` and `draw with a destroyed or unknown texture: untextured`. On lavapipe
+with the phone-matched settings the self-test was equal.
+
+**What differed.** The self-test makes the held picture and then the full one in one job of the
+render thread (`rd__replay_frame_here`: the held replay without a present, its read-back, the full
+replay, its read-back). Each replay ends its submit with `rd__reads_done`, which ends the
+hand-over (`rd_thread.h`): from there the game thread's calls that change the renderer's state go
+on. So the held picture's end let the game thread run its next tick (the paused game still steps:
+`rd_begin_frame` resets the slot after the last closed frame, freeing that frame's temporaries;
+meshes and textures written) during the held picture's read-back, and the full picture drew that
+state, not the one the game thread posted: the frame's shadow count target (a temporary, list 3
+command 0's RDC_TARGET) and the start state's texture (the tick before's temporary's view) gone,
+hence the two once-lines and the shadow count skipped; the lists key moved at list 3 command 0 with
+its fields the same because `rd_hold_key.c` `tempId` keys a live temporary by its number and the
+freed one by its raw id. A whole-picture difference fits the shadows and every texture the next
+tick wrote. Not the pictures' kind (the held and full replays are the same frame and tick), not a
+channel nothing reads (the new words name the channels at the next refusal), not the device's
+arithmetic: the replay tool hands nothing over (its own replays run where they are made), so
+lavapipe could not see it.
+
+**The candidates the code rules out.** The in-between or a different tick's picture: both
+replays take the same `RdFrame` pointer in one call. The present's deferred text (a held replay
+without a present draws the text quads the present would draw): `rd_set_deferred_text_fn` has no
+caller in the game (only `rd_present_test`), so `g_rd.deferText` is false in both. Work after list
+11 that the hold skips or does twice: `rd_hold_ab` holds every target and the presented picture
+byte for byte at the tablet's, the late pass's and the desktop's paths, and the phone-matched run
+below is equal. Frame-number noise, a jittered probe, the fog's edge read every 32nd replay: the
+replay tool's runs repeat one frame number at successive replay numbers and stay equal; any left
+would show in the new words.
+
+**The fix.** `rd__reads_hold(true)` at `rd__hold_selftest_due` keeps the reads open past the held
+picture; `rd__hold_selftest_mid` turns it off after the held picture's read-back, so the full
+picture's `rd__reads_done` ends the hand-over as any picture's does; a job's end always ends it
+(the render thread's job runner clears it before its own `rd__reads_done`), so no path leaves the
+game thread waiting. The game thread waits through the full picture and both read-backs once a run
+(the 268.8 ms above, against a 33 ms tick).
+
+**The reproduction.** `rd_replay_tool` with `--render-thread on` hands its pictures to the render
+thread; `ICO_RD_HOLD_FAKE_TICK=1` (a test fake) stands for the tick: another thread writes every
+image texture lists 0-10 read (36 on fx-mobile-164) and is released between the self-test's two
+pictures (`rd__hold_selftest_between`); the replaying thread waits for its write or 150 ms. Before
+the fix on fx-mobile-164 at the desk setting, 8 ticks paused: `hold tick: the game thread's write
+ran between the self-test's two pictures`, `different (SCENE 1824x1024, 34090 bytes apart; DISPLAY
+1824x512, 20145 bytes apart)`, `SCENE: 15429 pixels apart; bytes apart R 8450, G 15052, B 10588, A
+0; the largest difference R 12, G 56, B 25, A 0; the box 586,0 to 1275,721; 15429 of them in the 4:3
+centre, 0 beside it`. After: `hold tick: the game thread's write waited for the self-test's reads
+(150 ms)`, `equal (SCENE 1824x1024, 0 bytes apart; DISPLAY 1824x512, 0 bytes apart)`. At the
+phone-matched settings (the fake Adreno and no dual-source, the band paste, the legacy passes,
+anisotropic filtering, the read-only stencil's layout form, fog early, clear due, glow rows, the
+fog's read-only pass), Enhanced 3040x1440, the same: the write waits, `equal (SCENE 3042x1283, 0
+bytes apart; DISPLAY 3042x1283, 0 bytes apart)`. `rd_hold_ab`'s tick arm (with the desk setting,
+in `rd_hold_ab_late`) asserts the wait and the equal self-test; with the hold left out it fails
+(`self-test 'different'`).
+
+**The words at a refusal.** The self-test's line is as before; after it, on a refusal only, a line
+a target: the pixels apart, per channel the bytes apart and the largest difference, the box, the
+pixels apart in the 4:3 centre and beside it, the first four differing pixels with both values, and
+three PNGs beside the log (the held picture, the full one and their difference, 4x smaller). An
+equal self-test costs its memcmp.
+
+**The next run must show** (Enhanced, Frame rate 60, the paused first room): `self-test: ...:
+equal (SCENE 3042x1440, 0 bytes apart; DISPLAY 3042x1440, 0 bytes apart); the hold on for the
+run`, no `shadow command without a depth-stencil target ...` or `draw with a destroyed or unknown
+texture` line beside it, no `lists key moved` line at the self-test's frame, then `window: still
+scene: H pictures from the held scene (H under a menu)` with H most of the block's paused pictures.
+If it still refuses, the two `self-test: SCENE: ...` and `DISPLAY: ...` lines name the channels, the
+box and the first pixels, and the three files in the log's folder show where.
+
 ## AURA_WORK's clear-only pass, and why its self-test refused
 
 **Why.** On the Pixel 4 XL (Adreno 640, Enhanced at 3040x1440) every hall and boat picture without

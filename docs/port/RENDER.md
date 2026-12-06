@@ -2389,7 +2389,33 @@ replay are exceptions.
 without a present, then in full; SCENE and DISPLAY are read back and compared byte for byte at their
 size. A difference turns the hold off for the run (`rd: still scene: self-test: ...: different
 ...; the hold off for the run`, the ledger's row refused). It costs one extra replay and two
-read-backs with the GPU idle, once a run.
+read-backs with the GPU idle, once a run. Both pictures are made in one job of the render thread,
+and both from the state the game thread posted: the held picture's reads do not end the hand-over
+(`rd_thread.h` `rd__reads_hold`, turned on by `rd__hold_selftest_due` and off after the held
+picture's read-back; the job's end always ends it), so the game thread's next tick (a frame slot
+reset with its temporaries freed, meshes and textures written), which waits for the reads, falls
+after the full picture. Without it the full picture drew the next tick's state: on the Pixel 4 XL
+the first refusal, `different (SCENE 3042x1440, 6946674 bytes apart; DISPLAY 3042x1440, 6911195
+bytes apart)`, came with the full picture's `shadow command without a depth-stencil target of the
+colour target's size: skipped` and `draw with a destroyed or unknown texture: untextured` (the
+shadow count's temporary and the start state's view freed by the tick; both lines once a run, said
+for the first time between the copy and the verdict) and a lists key moved at list 3 command 0
+with `its fields the same` (the temporary's record gone, so keyed by its raw id). The replay tool's
+own replays hand nothing over, which is why lavapipe's self-test was equal; `rd_hold_ab`'s tick arm
+hands the pictures to the render thread and stands for the tick (`ICO_RD_HOLD_FAKE_TICK=1`, a test
+fake: another thread writes every texture lists 0-10 read, released between the two pictures,
+`rd__hold_selftest_between`): the write waits for the reads and the self-test is equal (with the
+hold left out it runs between them and the self-test refuses, SCENE 34090 bytes apart on
+fx-mobile-164 at the desk setting).
+
+On a refusal the self-test says what differs, at no cost when equal (`rd_hold_diff.c`; a memcmp
+first): a line a target, `rd: still scene: self-test: SCENE: P pixels apart; bytes apart R r, G g,
+B b, A a; the largest difference R .., G .., B .., A ..; the box x0,y0 to x1,y1; C of them in the
+4:3 centre, S beside it; the first: X,Y held RRGGBBAA full RRGGBBAA; ...; beside the log, 4x smaller:
+hold-selftest-scene-held.png, hold-selftest-scene-full.png, hold-selftest-scene-diff.png` (and the
+same for DISPLAY): the two pictures as box averages and their difference (black the same, grey a
+step of one, white four or more), written in the log's folder (the skin check's,
+`rd_set_vu_skin_capture_dir`).
 
 **Memory.** The held copy is SCENE's colour (1728 x 1344 x 4 = 9.3 MB at the tablet's 3x 3:2), made
 at the first take and let go when the game is unpaused (`rd: still scene: the held copy made: ...`,
