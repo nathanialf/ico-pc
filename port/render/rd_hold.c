@@ -25,7 +25,7 @@
  *               the held copy copied back into SCENE's colour.
  *
  * The chain: the full replays since the last change of the key (the lists,
- * the settings, the meshes' and textures' counters), each a take.  The held
+ * the settings, the uploads lists 0-10 read), each a take.  The held
  * copy stands for every later replay of the chain once it is settled: no
  * carried target, or the carried targets byte for byte the same at the copy
  * of two consecutive takes (their readbacks, compared at the slot's

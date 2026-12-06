@@ -38,6 +38,12 @@
  *               picture before's, most pictures held, one first, the
  *               camera blended to its own bits; the other packet with
  *               another shape keys apart (the sabotage twin)
+ *   uploads     the phone sequence reads the upload facts as rd_hold.c does,
+ *               the menu's page (list 11) given new texels at every tick and
+ *               the shadow count's view destroyed with its temporary: no
+ *               refusal; the twin: a room texture list 0 reads given new
+ *               texels refuses at that picture alone, named; the same texels
+ *               written again refuse nothing
  *   temps       a frame's temporaries recorded again (new ids): one key;
  *               another size, one temporary for two, a target kept across
  *               frames made again: another (the sabotage twins)

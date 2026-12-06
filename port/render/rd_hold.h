@@ -7,11 +7,12 @@
  * over a copy of SCENE taken at the start of list 11 in that replay.
  *
  * rd_hold_key.c (CPU, pure):
- *   the change counters: rd__hold_mesh_changed (a mesh stream made,
- *     destroyed or rewritten with other bytes, rd_mesh.c) and
- *     rd__hold_tex_changed (a texture made, destroyed or given new texels:
- *     every place a texture is marked for upload, rd_core.c, rd_tex.c,
- *     rd_replay.c), read back by rd__hold_mesh_gen / rd__hold_tex_gen;
+ *   the change counters: rd__hold_mesh_changed (a mesh change the lists
+ *     key does not read), rd__hold_mesh_written (a mesh stream made, freed
+ *     or rewritten with other bytes, rd_mesh.c: counted only) and
+ *     rd__hold_tex_changed (a texture made, given new texels, its levels or
+ *     text page made again, or destroyed: rd_core.c, rd_tex.c, rd_replay.c),
+ *     each texture slot's last change kept for rd__hold_upload_facts;
  *   rd__hold_scan: the frame's rules: lists 0-10 do not read the picture
  *     before (DISPLAY, DISPLAY_HELD, the display layer's slots: the motion
  *     blur, a keep sprite); the targets lists 0-10 carry from one replay to
