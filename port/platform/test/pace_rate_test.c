@@ -231,7 +231,7 @@ typedef struct Load {
        time (the phone's keep frames and re-presents: about 1 ms) */
     double keepShare, keepMs;
     bool keepBlind; /* the window before: a keep frame's picture planned at the scene's GPU
-                       time (no PaceRtAsk.postGpuNs), and charged it (chargeBlind) */
+                       time (no PaceRtAsk.postGpuNs) */
     /* the Pixel 4 XL's cutscenes (testPhoneCutscene): the GPU's spread
        (0: 0.1), the interpolation's share of a picture's reads (0: 0.3 with
        slotsOne), spikeShare of the pictures with spikeMs more reads of
@@ -247,8 +247,6 @@ typedef struct Load {
        present (the Adreno's: the picture before's GPU end) nor for that
        picture's slot */
     bool keepOrder;
-    bool chargeBlind; /* the allowance before: a keep frame's present charged the scene's GPU
-                         figure until its record came (no pace_budget_present_as) */
     /* the phone's fades as the game makes them (testPhoneFade): a stage
        load holds the picture (StageManager.c fbKeep from the switch
        request to the load's end), so every present of keepRun frames in
@@ -354,9 +352,6 @@ static PaceRtHold model_further(void *u, uint64_t nowNs)
 static bool model_allows(void *u)
 {
     const TimerModel *m = u;
-    const bool blind = m->L->keepBlind || m->L->chargeBlind;
-
-    (void)blind;
     return pace_budget_allows_paced(m->bud, false, m->gpuNsMed, m->P);
 }
 
@@ -806,7 +801,7 @@ static void testInBetween(void)
                         Load L = {4.0,   0.3,       k_c[j], 0.1,   k_g[i], mode == 1, false, 70.0,
                                   P,     tile == 1, 0.0,    0u,    0,      0.0,       false, false,
                                   false, false,     0.0,    0.0,   0.0,    false,     0.0,   0.0,
-                                  0.0,   0.0,       false,  false, false,  0u,        0u};
+                                  0.0,   0.0,       false,  false, 0u,     0u};
                         const double target = mode == 1 ? 0.0 : 60.0; /* Frame rate 60 */
                         const double gap = tile ? 0.43 : 0.0;
                         const double most = most_frames(target, k_g[i], gap, k_c[j], 4.0, P);
@@ -863,9 +858,9 @@ static void testDeckWaterfall(void)
 
     for (unsigned i = 0; i < sizeof reads / sizeof reads[0]; i++) {
         const double most = most_frames(60.0, 14.7, 0.0, reads[i], 5.0, NTSC);
-        Load L = {5.0, 0.59, reads[i], 0.09,  14.7,  false, true,  70.0, NTSC, false, 0.0,
-                  0u,  0,    0.0,      false, false, false, false, 0.0,  0.0,  0.0,   false,
-                  0.0, 0.0,  0.0,      0.0,   false, false, false, 0u,   0u};
+        Load L = {5.0, 0.59,  reads[i], 0.09, 14.7,  false, true,  70.0,  NTSC, false,
+                  0.0, 0u,    0,        0.0,  false, false, false, false, 0.0,  0.0,
+                  0.0, false, 0.0,      0.0,  0.0,   0.0,   false, false, 0u,   0u};
         Run before, now;
 
         s_rng = 777u;
@@ -885,9 +880,9 @@ static void testDeckWaterfall(void)
         /* reads of 25 ms, the closing step 5 ms: a picture more every eighth
            frame or so, (2P - S) / C a frame, where step by step it was the
            game's 30; the game's own rate kept */
-        Load L = {5.0, 0.59, 25.0, 0.09,  14.7,  false, true,  70.0, NTSC, false, 0.0,
-                  0u,  0,    0.0,  false, false, false, false, 0.0,  0.0,  0.0,   false,
-                  0.0, 0.0,  0.0,  0.0,   false, false, false, 0u,   0u};
+        Load L = {5.0, 0.59,  25.0, 0.09, 14.7,  false, true,  70.0,  NTSC, false,
+                  0.0, 0u,    0,    0.0,  false, false, false, false, 0.0,  0.0,
+                  0.0, false, 0.0,  0.0,  0.0,   0.0,   false, false, 0u,   0u};
         const double most = most_frames(60.0, 14.7, 0.0, 25.0, 5.0, NTSC);
         Run before, now;
 
@@ -1157,9 +1152,9 @@ static void testHitch(void)
 
     for (int mode = 0; mode < 2; mode++) {
         for (unsigned i = 0; i < 2; i++) {
-            Load L = {4.0, 0.3, 12.0, 0.1,   gs[i], mode == 1, false, 40.0, NTSC, false, 50.0,
-                      2u,  0,   0.0,  false, false, false,     false, 0.0,  0.0,  0.0,   false,
-                      0.0, 0.0, 0.0,  0.0,   false, false,     false, 0u,   0u};
+            Load L = {4.0,  0.3,   12.0, 0.1, gs[i], mode == 1, false, 40.0,  NTSC, false,
+                      50.0, 2u,    0,    0.0, false, false,     false, false, 0.0,  0.0,
+                      0.0,  false, 0.0,  0.0, 0.0,   0.0,       false, false, 0u,   0u};
             char name[96];
             Run r;
 
@@ -1176,9 +1171,9 @@ static void testHitch(void)
         }
     }
     {
-        Load L = {4.0, 0.3, 12.0, 0.1,   30.0,  false, false, 40.0, NTSC, false, 25.0,
-                  2u,  0,   0.0,  false, false, false, false, 0.0,  0.0,  0.0,   false,
-                  0.0, 0.0, 0.0,  0.0,   false, false, false, 0u,   0u};
+        Load L = {4.0,  0.3,   12.0, 0.1, 30.0,  false, false, 40.0,  NTSC, false,
+                  25.0, 2u,    0,    0.0, false, false, false, false, 0.0,  0.0,
+                  0.0,  false, 0.0,  0.0, 0.0,   0.0,   false, false, 0u,   0u};
         const char *name = "a 25 ms hitch every other frame, Frame rate 60 G 30";
         Run r;
 
@@ -1228,10 +1223,9 @@ static void testHitch(void)
 static Run phone_run_as(uint64_t P, uint64_t refresh, bool uncapped, double g, double c,
                         double wakeMs, double hitchMs, unsigned hitchEvery, bool wakeFixed)
 {
-    Load L = {3.0,       0.3,   c,       0.1,        g,       false,  false,    40.0,
-              P,         false, hitchMs, hitchEvery, refresh, wakeMs, uncapped, true,
-              wakeFixed, false, 0.0,     0.0,        0.0,     false,  0.0,      0.0,
-              0.0,       0.0,   false,   false,      false,   0u,     0u};
+    Load L = {3.0,     0.3,        c,       0.1,    g,        false, false,     40.0,  P,   false,
+              hitchMs, hitchEvery, refresh, wakeMs, uncapped, true,  wakeFixed, false, 0.0, 0.0,
+              0.0,     false,      0.0,     0.0,    0.0,      0.0,   false,     false, 0u,  0u};
 
     s_rng = 4242u;
     s_wake = 2025u;
@@ -1358,11 +1352,11 @@ static void testPhoneSlots(void)
         for (int mode = 0; mode < 2; mode++) {
             for (unsigned i = 0; i < sizeof gs / sizeof gs[0]; i++) {
                 for (unsigned j = 0; j < sizeof cs / sizeof cs[0]; j++) {
-                    Load L = {8.1,       0.3,  cs[j], 0.1,        gs[i],         false,       false,
-                              40.0,      NTSC, false, hitchMs[h], hitchEvery[h], 11111111ull, 0.25,
-                              mode == 1, true, false, true,       1.0,           0.0,         0.0,
-                              false,     0.0,  0.0,   0.0,        0.0,           false,       false,
-                              false,     0u,   0u};
+                    Load L = {8.1,         0.3,  cs[j],     0.1,   gs[i],      false,
+                              false,       40.0, NTSC,      false, hitchMs[h], hitchEvery[h],
+                              11111111ull, 0.25, mode == 1, true,  false,      true,
+                              1.0,         0.0,  0.0,       false, 0.0,        0.0,
+                              0.0,         0.0,  false,     false, 0u,         0u};
                     const double asked = mode == 1 ? 90.0 : 60.0;
                     const double most = asked < 1000.0 / gs[i] ? asked : 1000.0 / gs[i];
                     char name[192];
@@ -1440,11 +1434,11 @@ static void testPhoneKeep(void)
 
     for (unsigned i = 0; i < sizeof k / sizeof k[0]; i++) {
         for (int mode = 0; mode < 2; mode++) {
-            Load L = {
-                k[i].closeMs, 0.3,   k[i].readsMs, 0.1,        k[i].gpuMs,  false, false,     40.0,
-                NTSC,         false, 0.0,          0u,         11111111ull, 0.25,  mode == 1, true,
-                false,        true,  1.0,          k[i].share, k[i].keepMs, false, 0.0,       0.0,
-                0.0,          0.0,   false,        false,      false,       0u,    0u};
+            Load L = {k[i].closeMs, 0.3,        k[i].readsMs, 0.1,   k[i].gpuMs, false,
+                      false,        40.0,       NTSC,         false, 0.0,        0u,
+                      11111111ull,  0.25,       mode == 1,    true,  false,      true,
+                      1.0,          k[i].share, k[i].keepMs,  false, 0.0,        0.0,
+                      0.0,          0.0,        false,        false, 0u,         0u};
             const double asked = mode == 1 ? 90.0 : 60.0;
             char name[192];
             Run r;
@@ -1512,7 +1506,7 @@ static void testPhoneCutscene(void)
             Load L = {7.0,        0.4,          14.0,  0.3,   21.9,        false, false,     40.0,
                       NTSC,       false,        0.0,   0u,    11111111ull, 0.25,  mode == 1, true,
                       false,      true,         1.0,   0.0,   0.0,         false, 0.3,       0.35,
-                      k[i].share, k[i].spikeMs, false, false, false,       0u,    0u};
+                      k[i].share, k[i].spikeMs, false, false, 0u,          0u};
             const double asked = mode == 1 ? 90.0 : 60.0;
             char name[192];
             Run r, r0;
@@ -1636,11 +1630,13 @@ static void testPhoneBackoff(void)
    (B) Keep frames among full pictures at random (a quarter, the pause
    menu's form): a keep frame's present charged the scene's figure held
    the further presents after it behind a backlog the GPU did not have,
-   refused while the GPU ran dry (Load.chargeBlind, printed); charged the
-   keep frames' own time (pace_budget_present_as) those refusals fall from
-   35 to 11 (the rest the balance's lag behind the records two pictures
-   late, after full pictures too) and the idle after a keep frame from
-   11.7 to 10.4 ms; asserted: at most half the refusals, the idle shorter.
+   refused while the GPU ran dry (35 in the cell, 11.7 ms of idle after a
+   keep frame; printed).  Charging the keep frames' own time instead was
+   built and taken out again: in the model the refusals fell to 11, on the
+   Pixel 4 XL the pictures then overlapped on the GPU (the letterboxed
+   room's GPU time 30.4 ms with it, 21.6 ms without), so the scene's
+   figure stays and nothing is asserted of the refusals; asserted: the
+   game's rate.
    The keep frames' order designed against the slots (Load.keepOrder:
    three frame slots and the keep frame's present made at the start of the
    next picture's job; not built, docs/port/DISPLAY.md) is printed beside
@@ -1699,7 +1695,7 @@ static void testPhoneFade(void)
     }
     for (int order = 0; order < 2; order++) {
         Load L;
-        Run r, r0;
+        Run r;
 
         memset(&L, 0, sizeof L);
         L.closeMs = 7.1;
@@ -1719,11 +1715,6 @@ static void testPhoneFade(void)
         L.keepShare = 0.25;
         L.keepMs = 1.2;
         L.keepOrder = order == 1;
-        L.chargeBlind = true;
-        s_rng = 4242u;
-        s_wake = 2025u;
-        r0 = run_timer(&L);
-        L.chargeBlind = false;
         s_rng = 4242u;
         s_wake = 2025u;
         r = run_timer(&L);
@@ -1732,24 +1723,14 @@ static void testPhoneFade(void)
         printf("the phone's keep frames at random (25 %%), NTSC 90 Hz Frame rate 60, %s: "
                "presented %.1f a second (%.2f of %.1f), the GPU idle %.0f ms a second, %.1f ms "
                "after a keep frame, %u presents refused after a keep frame with the GPU running "
-               "dry; keep frames charged the scene's figure: %.1f, idle %.0f, %.1f ms, %u "
-               "refused so%s",
+               "dry%s",
                order ? "the keep frames' order as designed (not built)" : "today's order", r.fps,
-               r.fps / most, most, r.gpuIdleMs, r.keepIdleEachMs, r.keepRefusedDry, r0.fps,
-               r0.gpuIdleMs, r0.keepIdleEachMs, r0.keepRefusedDry, order ? "" : "\n");
+               r.fps / most, most, r.gpuIdleMs, r.keepIdleEachMs, r.keepRefusedDry,
+               order ? "" : "\n");
         if (order) {
             printf("; the keep frame shown %.1f ms later than its submit on average\n",
                    r.keepLateMs);
         }
-        /* the refusals the keep frames' charge made gone: at most half as
-           many as with the scene's figure (the rest the balance's own lag
-           behind the records, after full pictures as well), and the GPU's
-           idle after a keep frame shorter */
-        cell(r.keepRefusedDry * 2u <= r0.keepRefusedDry,
-             "the presents refused after a keep frame with the GPU dry halved",
-             "the phone's keep frames at random");
-        cell(r.keepIdleEachMs < r0.keepIdleEachMs, "the idle after a keep frame shorter",
-             "the phone's keep frames at random");
         cell(r.gameFps > 29.97 * 0.995 && r.gameFps < 29.97 * 1.005, "the game's rate",
              "the phone's keep frames at random");
     }
