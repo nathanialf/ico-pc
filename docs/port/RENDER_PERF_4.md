@@ -524,3 +524,95 @@ same primitives; exact)", "the shadow volumes' shared side quads all drawn (exac
 volumes' shared side quads all left out, the release candidates' earlier form (priced: within its
 bound)", each counting in its replaced column the pairs it left out or the strips it drew whole.
 `ICO_RD_VOLUME_PAIRS=all` selects the earlier form in a test or an A/B.
+
+## Shadow volumes wholly in front or behind, counted
+
+**The question.** A closed shadow volume counted where its faces pass the depth test adds 0 at a
+sample where every one of its faces passes there (it lies wholly in front of the scene's depth) and
+0 where every one fails (wholly behind). So a closed volume whose whole extent lies in front of the
+nearest scene depth over its screen box, or behind the farthest, could be left out exactly; and in
+a finer form, the part of a volume inside a screen tile where it lies wholly in front or behind,
+by drawing it under scissor rectangles that leave such tiles out. Counted before anything was built.
+
+**The facts the rule rests on.**
+- Grouping. Each `RDC_SHADOW_STRIP` is one Shadow.c call (5 on the lamps frames, 10 on hall 43, 4
+  on stage 40) and holds one prism per caster triangle: eight triangles (two caps and three side
+  quads of two triangles), tagged 8 p + 1 .. 8 p + 8 in their colour (`rd_shadow_tris`), drawn as
+  two lists, increments then decrements (`rd_volume_bounds_plan.h`). Every prism has both caps:
+  the strips' prisms are closed (`rd_vb_closed`'s edge chain; 0 prisms of the frames below lack a
+  triangle as Shadow.c sends them). The exact pairs' cut (above) removes faces, so after it a
+  closed unit is the set of prisms joined by cut pairs.
+- The count. Stencil pass op `INCR_WRAP` or `DECR_WRAP` by the face's facing, fail and depth-fail
+  `KEEP`, write mask 0x3F, Z `GEQUAL` without a Z write, no colour (`rd_shadow.c`; RENDER_PERF_3,
+  "The shadow volumes, accounted"): the depth-pass form. A sample cancels by passing when the
+  volume is in front (written, the cost) and by failing when it is behind (dropped by the
+  Adreno's low-resolution depth test, nearly free there: RENDER_PERF_3's rows).
+- Clipping. The corners are GS screen positions with a GS Z, drawn at w = 1 with a depth in
+  0..1: the GPU cuts nothing at a near or far plane, and inside 8000 texels of the target's origin
+  (`rd_volume_bounds.c`'s gate) nothing at the viewport either. Shadow.c drops a whole prism when
+  any of its six corners leaves the guard band or lies behind the eye (`volumeVertsOutOfRange`),
+  and slides projected edge ends onto its screen box (`clipVolumeEdge`), which moves corners that
+  every face of the prism shares: the prism stays closed. No plane opens a volume on screen.
+- The CPU's depth bounds at the volumes. The culler's record (`rd_vis_hiz.c`) holds, per cell of
+  2 x 2 GS pixels, a lower bound of the depth (tiles of 8 x 8 cells keep their least cell), made
+  from list 0's opaque occluder triangles (codes 32 and 36 under the exact region rule, the largest
+  first within 12000 a picture) and reset at list 0's head, at a target change, a clear, a copy or
+  a draw that may lower the depth. It holds one direction only: nothing bounds the depth from
+  above. It is a bound, not the GPU's depth. It serves list 0's own draws, while the volumes are in
+  list 3 after lists 1 and 2. And it is off on a tile-based GPU by default (`[dev] cull`'s profile
+  default is `frustum` there: [CONFIG.md](CONFIG.md)), so on the phone no record exists. A lower
+  bound can prove only "behind", the samples the phone already drops cheaply.
+
+**The count.** A probe of the replay tool (`docs/port/evidence/shadow/volumes/volcull_probe.patch`,
+never in the sources) wrote each frame's strips as Shadow.c sent them, the volumes' depth target
+read back with the lists after the volumes made NOPs, and every command before the first strip that
+may write that depth with the culler's GS bound of each mesh batch where its proof gives one;
+`volcull_model.c` beside it rasterises the prisms with the GPU's rules against that depth
+(lavapipe, the phone's setting: Enhanced 3040x1440, full height, full pixel, anisotropic filter, the
+phone-matched fakes as in the side quads' runs above, with `ICO_VK_FAKE_NO_DST=1`,
+`ICO_RD_AURA_PASTE=band`, `ICO_VK_LEGACY_PASSES=1` and `ICO_RD_RO_STENCIL=layout`). Samples are stencil samples of the volumes as drawn after the exact pairs' cut;
+"in front by tile" uses the true depth's largest value in each tile and each closed unit's least
+depth, so it is the most any CPU bound could prove; the last column is a conservative CPU bound
+from above (the largest of the depth clears and of every depth writer's GS Z bound over the tiles
+its box touches, a writer without a bound setting every tile to the top):
+
+| frame | prisms | rasterised (after the exact pairs) | passing | whole prism in front (passing) | whole prism behind (rasterised) | in front by tile 16 (passing, true depth) | tile 32 | tile 64 | behind by tile 16 (rasterised) | in front by the CPU bound | depth writers without a bound |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---|
+| at-1-1196 | 645 | 211,926,784 | 70,948,112 | 0 prisms, 0.0 % | 0.2 % | 55.7 % | 49.5 % | 41.7 % | 48.0 % | 0 | 34 mesh batches 42 skinned; 100 bounded batches |
+| at-1-952 | 656 | 97,608,164 | 46,126,819 | 2 prisms, 0.0 % | 1.1 % | 85.1 % | 80.3 % | 72.4 % | 45.4 % | 0 | 28 mesh batches 52 skinned 5 grid; 231 bounded batches |
+| at-41-2816 | no volume |
+| at-41-3555 | 751 | 0 | 0 | - | - | - | - | - | 216 mesh batches 48 skinned 5 grid |
+| at-42-4443 | 810 | 1,316,536 | 993,813 | 0 prisms, 0.0 % | 7.4 % | 76.3 % | 68.0 % | 54.6 % | 11.4 % | 0 | 165 mesh batches 48 skinned 5 grid; 586 bounded batches |
+| at-42-4534 | 543 | 5,009,656 | 385,124 | 0 prisms, 0.0 % | 0.0 % | 51.0 % | 29.0 % | 0.0 % | 85.7 % | 0 | 323 mesh batches 48 skinned 5 grid; 441 bounded batches |
+| at-43-6185 | 847 | 31,201,026 | 14,559,782 | 0 prisms, 0.0 % | 3.6 % | 72.5 % | 68.1 % | 56.9 % | 41.2 % | 0 | 168 mesh batches 48 skinned 5 grid; 717 bounded batches |
+| at-43-6276 | 842 | 24,231,702 | 5,012,563 | 0 prisms, 0.0 % | 5.6 % | 42.0 % | 29.4 % | 19.7 % | 56.8 % | 0 | 168 mesh batches 48 skinned 5 grid; 717 bounded batches |
+| at-45-7857 | 282 | 66,103,986 | 16,838,740 | 0 prisms, 0.0 % | 0.0 % | 60.5 % | 55.0 % | 45.1 % | 36.9 % | 0 | 483 mesh batches 48 skinned 5 grid; 175 bounded batches |
+| at-45-9908 | 249 | 1,278,662 | 23,392 | 0 prisms, 0.0 % | 3.3 % | 0.0 % | 0.0 % | 0.0 % | 87.1 % | 0 | 545 mesh batches 16 skinned 5 grid; 560 bounded batches |
+
+Frames not in the table were not yet run when this was written.
+
+**What it says.** Whole volumes: none of them lies wholly in front over its box on any of these
+frames, and those wholly behind hold 0 to 7 % of the rasterised samples and none of the passing
+ones; the prisms are long and cross the floor somewhere in their box. The whole-volume cut
+qualifies under 10 % on the lamps frames, so it was not built. The per-tile form with the true
+depth would prove half to four fifths of the passing samples on the lamps frames, but no bound the
+CPU holds proves any of them: every frame has depth writers with no GS bound (mesh batches whose
+box proof fails, skinned and grid draws), and each sets its whole screen to the top.
+
+**What a finer rule would need.**
+- A bound of the scene's depth from above per tile at the volumes: the largest of the clears and
+  of every depth writer's Z over the tile (under any depth test, the depth left at a sample is a
+  value some writer wrote or the clear's). Every writer of lists 0 to 3 has to be bounded: per
+  triangle, with the near plane's cut, for the mesh batches whose box crosses the eye's plane (the
+  culler's occluder path does this for its 12000 triangles at a measured 6.8 ms of a Mali-G52's CPU
+  a picture), per bone box for the skinned draws, per strip for the grids.
+- Closed units after the exact pairs' cut: the prisms joined by cut pairs, with the unit's least
+  depth (the table's columns already use them; they keep what per prism would prove).
+- The draw: one scissor rectangle per draw, so a closed unit's tiles drawn as rectangles, or the
+  strip drawn once per screen region with the units not proven zero there. Each drawn tile must
+  hold every face of the unit there (the scissor cuts samples, not faces, so any closed unit stays
+  exact per sample).
+- The per-sample GPU form of the same rule exists: the depth bounds unit drops a closed group's
+  fragments where the stored depth lies outside its range ([RENDER_PERF_2.md](RENDER_PERF_2.md#the-shadow-volumes-depth-bounds)).
+  It leaves out stencil writes, not rasterisation, and priced at noise on the phone (RENDER_PERF_3);
+  it skips a strip whose exact pairs were cut (`rd__volume_bounds_out`).

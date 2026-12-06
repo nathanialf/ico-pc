@@ -1,0 +1,267 @@
+diff --git a/port/render/rd_volume_bounds.c b/port/render/rd_volume_bounds.c
+index ad3b586bd..789ca5177 100644
+--- a/port/render/rd_volume_bounds.c
++++ b/port/render/rd_volume_bounds.c
+@@ -225,6 +225,7 @@ IcoSpriteVertex *rd__volume_bounds_in(const RdStateBlock *st, const uint32_t cou
+     }
+     s_vb.bounds = want && offered() && stripFits(st, &s_vb.scale);
+     s_vb.pairs = !s_vb.testing && rd__volume_pairs_want(st); /* rd_volume_pairs.c */
++    { void rd__sq_probe_st(const RdStateBlock *); rd__sq_probe_st(st); }
+     if (!s_vb.bounds && !s_vb.pairs) {
+         return ring;
+     }
+@@ -250,6 +251,7 @@ void rd__volume_bounds_out(void)
+         return;
+     }
+     s_vb.pending = false;
++    { void rd__sq_probe(const IcoSpriteVertex *, const uint32_t *); rd__sq_probe(s_vb.buf, s_vb.count); }
+     if (s_vb.pairs && rd__volume_pairs_cut(s_vb.buf, s_vb.count)) {
+         /* pairs left out: some prisms lack faces, so no groups; the
+          * two lists drawn by rd__volume_bounds_draw with their new counts */
+@@ -672,3 +674,211 @@ bool rd__volume_bounds_selftest(void)
+     stateNote();
+     return s_vb.test == 1;
+ }
++
++/* SQ probe (measurement only, never committed): SQ_PROBE=<dir> writes every
++ * tagged strip before the pairs' cut, and at the end the depth (float) and
++ * stencil (byte) of the strips' depth target. */
++static FILE *s_sqf;
++static uint32_t s_sqDepth;
++static const RdStateBlock *s_sqSt;
++void rd__sq_probe_st(const RdStateBlock *st);
++void rd__sq_probe_st(const RdStateBlock *st) { s_sqSt = st; if (!s_vb.testing && !rd__volume_pairs_testing()) s_sqDepth = st->depth; }
++void rd__sq_probe(const IcoSpriteVertex *v, const uint32_t *count);
++void rd__sq_probe(const IcoSpriteVertex *v, const uint32_t *count)
++{
++    const char *d = getenv("SQ_PROBE");
++    if (!d || !d[0] || !s_sqSt || s_vb.testing || rd__volume_pairs_testing()) {
++        return;
++    }
++    if (!s_sqf) {
++        char p[512];
++        snprintf(p, sizeof(p), "%s/strips.bin", d);
++        s_sqf = fopen(p, "wb");
++        if (!s_sqf) {
++            return;
++        }
++    }
++    const RdTargetRec *td = rd__target_rec(s_sqSt->depth);
++    s_sqDepth = s_sqSt->depth;
++    uint32_t h[10] = {0x53515052u, count[0], count[1], td ? td->w : 0, td ? td->h : 0,
++                      td ? td->tw : 0, td ? td->th : 0, s_sqSt->ds.test.ztst, g_rd.replayCounter, 0};
++    float sc = rd__target_z_scale(s_sqSt->depth);
++    fwrite(h, sizeof(h), 1, s_sqf);
++    fwrite(&sc, sizeof(sc), 1, s_sqf);
++    fwrite(v, sizeof(IcoSpriteVertex), count[0] + count[1], s_sqf);
++    fflush(s_sqf);
++}
++
++void rd__sq_probe_end(void);
++void rd__sq_probe_end(void)
++{
++    const char *d = getenv("SQ_PROBE");
++    if (!d || !d[0] || !s_sqDepth) {
++        return;
++    }
++    if (s_sqf) {
++        uint32_t m = 0x454E4421u;
++        fwrite(&m, 4, 1, s_sqf);
++        fflush(s_sqf);
++    }
++    RdTargetRec *td = rd__target_rec(s_sqDepth);
++    if (!td) {
++        return;
++    }
++    size_t n = (size_t)td->tw * td->th;
++    float *z = malloc(n * sizeof(float));
++    uint8_t *sb = malloc(n);
++    uint32_t w = 0, hh = 0;
++    RdTarget t = {s_sqDepth};
++    if (z && rd__read_target_depth(t, z, n * sizeof(float), &w, &hh)) {
++        char p[512];
++        snprintf(p, sizeof(p), "%s/depth.f32", d);
++        FILE *f = fopen(p, "wb");
++        if (f) {
++            fwrite(&w, 4, 1, f);
++            fwrite(&hh, 4, 1, f);
++            fwrite(z, sizeof(float), n, f);
++            fclose(f);
++        }
++    }
++    uint32_t pitch = 0;
++    if (sb && rhi_readback_texture(td->depth, RHI_ASPECT_STENCIL, sb, n, &pitch)) {
++        char p[512];
++        snprintf(p, sizeof(p), "%s/stencil.u8", d);
++        FILE *f = fopen(p, "wb");
++        if (f) {
++            fwrite(&td->tw, 4, 1, f);
++            fwrite(&td->th, 4, 1, f);
++            fwrite(sb, 1, n, f);
++            fclose(f);
++        }
++    } else {
++        fprintf(stderr, "SQ probe: no stencil readback\n");
++    }
++    free(z);
++    free(sb);
++}
++
++/* VC probe (measurement only, never committed): at SQ_PROBE, writes zw.bin: every command
++ * of lists 0.. before the first volume strip that may write the volumes' depth target, with
++ * the GS bounds of each mesh batch (rd__vis_gs_bounds) where the culler can bound it. */
++#include "rd_mesh.h"
++#include "rd_vis.h"
++typedef struct {
++    uint32_t list, idx, type, kind; /* kind 0 bounded batch, 1 bounded whole draw, 2 unbounded, 3 clear */
++    double lo[3], hi[3];
++} VcRec;
++void rd__vc_probe(const RdFrame *f);
++void rd__vc_probe(const RdFrame *f)
++{
++    const char *d = getenv("SQ_PROBE");
++    if (!d || !d[0] || !f || !s_sqDepth) {
++        return;
++    }
++    char p[512];
++    snprintf(p, sizeof(p), "%s/zw.bin", d);
++    FILE *o = fopen(p, "wb");
++    if (!o) {
++        return;
++    }
++    RdStateBlock st = f->startState;
++    uint32_t n[4] = {0};
++    for (uint32_t l = 0; l < RD_LIST_COUNT; l++) {
++        const RdCmdList *cl = &f->lists[l];
++        for (uint32_t i = 0; i < cl->count; i++) {
++            const RdCmd *c = &cl->cmds[i];
++            if (c->type == RDC_SHADOW_STRIP) {
++                goto done;
++            }
++            if (rd__apply_state(&st, c) || c->type == RDC_NOP) {
++                continue;
++            }
++            VcRec r;
++            memset(&r, 0, sizeof(r));
++            r.list = l;
++            r.idx = i;
++            r.type = c->type;
++            if (c->type == RDC_CLEAR) {
++                if (c->u[0] != s_sqDepth || !c->b[4]) {
++                    continue;
++                }
++                r.kind = 3;
++                r.hi[2] = r.lo[2] = c->u[1];
++                fwrite(&r, sizeof(r), 1, o);
++                n[3]++;
++                continue;
++            }
++            if (c->type == RDC_COPY) {
++                if (c->u[1] == s_sqDepth) {
++                    r.kind = 2;
++                    fwrite(&r, sizeof(r), 1, o);
++                    n[2]++;
++                }
++                continue;
++            }
++            if (st.depth != s_sqDepth || st.ds.zwrite != RD_ZWRITE_ON) {
++                continue;
++            }
++            bool done1 = false;
++            if (c->type == RDC_MESH && f->payload && c->u[2] >= sizeof(RdVuPayload) + 20 * 16 &&
++                (uint64_t)c->u[1] + c->u[2] <= f->payloadSize) {
++                const uint8_t *pay = f->payload + c->u[1];
++                RdVuPayload pl;
++                memcpy(&pl, pay, sizeof(pl));
++                const RdMeshRec *m = rd__mesh_rec(c->u[0]);
++                float mem[20][4];
++                memcpy(mem, pay + sizeof(RdVuPayload), sizeof(mem));
++                const bool sc = pl.clip == RD_VU_CLIP_SCISSOR;
++                if (m && m->vu && m->stream && (pl.clip == RD_VU_CLIP_REGION || sc) &&
++                    pl.prog <= RD_PROG_REFLECT) {
++                    bool all = true;
++                    uint32_t b1 = pl.firstBatch + pl.batchCount;
++                    if (b1 > m->batchCount) b1 = m->batchCount;
++                    long at = ftell(o);
++                    uint32_t k = 0;
++                    for (uint32_t b = pl.firstBatch; b < b1 && all; b++) {
++                        RdVisBox box;
++                        if (!rd__vis_mesh_batches_box(c->u[0], m, b, b + 1, &box)) {
++                            continue; /* holds no vertex */
++                        }
++                        if (box.n == 0) continue;
++                        r.kind = 0;
++                        if (!rd__vis_gs_bounds((const float (*)[4]) & mem[16], &box, sc, r.lo, r.hi)) {
++                            r.kind = 2; /* this batch alone: no GS bound (a vertex behind the eye or beyond ftoi4) */
++                            memset(r.lo, 0, sizeof(r.lo));
++                            memset(r.hi, 0, sizeof(r.hi));
++                            n[2]++;
++                        } else {
++                            k++;
++                        }
++                        fwrite(&r, sizeof(r), 1, o);
++                    }
++                    if (all) {
++                        done1 = true;
++                        n[0] += k;
++                    } else {
++                        fseek(o, at, SEEK_SET);
++                        RdVisBox box;
++                        if (rd__vis_mesh_box(c->u[0], m, &box) && box.n &&
++                            rd__vis_gs_bounds((const float (*)[4]) & mem[16], &box, sc, r.lo, r.hi)) {
++                            r.kind = 1;
++                            fwrite(&r, sizeof(r), 1, o);
++                            n[1]++;
++                            done1 = true;
++                        }
++                    }
++                }
++            }
++            if (!done1) {
++                r.kind = 2;
++                memset(r.lo, 0, sizeof(r.lo));
++                memset(r.hi, 0, sizeof(r.hi));
++                fwrite(&r, sizeof(r), 1, o);
++                n[2]++;
++            }
++        }
++    }
++done:
++    fclose(o);
++    fprintf(stderr, "VC probe: %u batches bounded, %u whole draws bounded, %u unbounded, %u clears\n", n[0], n[1], n[2], n[3]);
++}
+diff --git a/port/render/tools/rd_replay_tool.c b/port/render/tools/rd_replay_tool.c
+index 1f366c5f3..d89fd9268 100644
+--- a/port/render/tools/rd_replay_tool.c
++++ b/port/render/tools/rd_replay_tool.c
+@@ -3420,6 +3420,7 @@ int main(int argc, char **argv)
+                 fsr3DumpArm(dump); /* --fsr3-dump: the last picture's dispatch */
+             }
+             replayed = rd__replay_frame(rf, (int)rf->keep, pw != 0 && !passDir);
++            { void rd__sq_probe_end(void); void rd__vc_probe(const RdFrame *); rd__vc_probe(rf); rd__sq_probe_end(); }
+         }
+     }
+     rd_hold_line(); /* the paused scene's hold, when a picture was taken as paused (rd_hold.c) */
+diff --git a/port/rhi/vk/vk_cmd.c b/port/rhi/vk/vk_cmd.c
+index ef1379b36..e201bbb6a 100644
+--- a/port/rhi/vk/vk_cmd.c
++++ b/port/rhi/vk/vk_cmd.c
+@@ -2786,6 +2786,9 @@ void rhi_cmd_copy_buffer(RhiCommandList cl, RhiBuffer src, uint64_t srcOffset, R
+ 
+ static VkImageAspectFlags vkr_copy_aspect(const VkrTexture *t, RhiViewAspect aspect)
+ {
++    if (aspect == RHI_ASPECT_STENCIL && (t->aspects & VK_IMAGE_ASPECT_STENCIL_BIT)) {
++        return VK_IMAGE_ASPECT_STENCIL_BIT; /* SQ probe */
++    }
+     if (t->aspects & VK_IMAGE_ASPECT_DEPTH_BIT) {
+         (void)aspect; /* depth formats copy their depth aspect */
+         return VK_IMAGE_ASPECT_DEPTH_BIT;
+@@ -3174,7 +3177,7 @@ bool rhi_readback_texture(RhiTexture h, RhiViewAspect aspect, void *dst, size_t
+     if (aspect == RHI_ASPECT_DEPTH && t->format == VK_FORMAT_D24_UNORM_S8_UINT) {
+         return false; /* RhiLimits.depthReadback is false: no float depth to give */
+     }
+-    uint32_t texel = vkr_formatMap[t->rhiFormat].texelBytes;
++    uint32_t texel = aspect == RHI_ASPECT_STENCIL ? 1u : vkr_formatMap[t->rhiFormat].texelBytes;
+     uint32_t pitch = t->width * texel;
+     size_t size = (size_t)pitch * t->height;
+     if (outRowPitch) {
