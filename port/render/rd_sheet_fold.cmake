@@ -8,7 +8,7 @@
 # products floored once must differ, within the single rounding's bound.
 target_sources(ico_render PRIVATE rd_sheet_fold.c)
 # rd_sheet_fold_draw.c: the fold drawn (rd_sheet_fold_draw.h, port/shaders/sheet_fold.hlsl)
-target_sources(ico_render PRIVATE rd_sheet_fold_draw.c)
+target_sources(ico_render PRIVATE rd_sheet_fold_draw.c rd_sheet_fold_check.c)
 
 add_executable(rd_sheet_fold_test test/rd_sheet_fold_test.c)
 target_compile_options(rd_sheet_fold_test PRIVATE ${ICO_SEMANTIC_OPTIONS} ${ICO_PORT_WARNINGS})

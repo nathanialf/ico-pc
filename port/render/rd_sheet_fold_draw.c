@@ -277,7 +277,9 @@ static struct {
     /* the 10 s line's counts */
     uint64_t folded, foldedMembers, refused[SFD_R_COUNT], left;
     bool said;
-} s_sfd = {.env = -2, .force = -1, .list = -1};
+    uint64_t foldedAll; /* every fold drawn (the self-test's count) */
+    int test;           /* the self-test: 1 passed, 0 failed, -1 not run */
+} s_sfd = {.env = -2, .force = -1, .list = -1, .test = -1};
 
 /* a refusal counted, said once a run by reason */
 static void refuse(int k, const char *what)
@@ -316,8 +318,30 @@ bool rd__sfd_on(void)
     if (e == 1) {
         return true;
     }
-    /* the default: held until its start-up self-test (not built yet) */
-    return false;
+    /* the default: a release candidate's, behind its start-up self-test */
+    return RD_SHEET_FOLD_DEFAULT && s_sfd.test == 1;
+}
+
+bool rd__sfd_held(void)
+{
+    const int e = envOf();
+    return s_sfd.force < 0 && RD_SHEET_FOLD_DEFAULT && e != 0 && e != 1 && s_sfd.test != 1;
+}
+
+void rd__sfd_verdict(int verdict, const char *words)
+{
+    s_sfd.test = verdict;
+    rd__log("sheet fold: a run of stacked additive sheets drawn as one draw (sheet_fold_ps): %s "
+            "(self-test %s)",
+            verdict == 1   ? "on"
+            : verdict == 0 ? "off for the run"
+                           : "held, tried again at the next start",
+            words);
+}
+
+uint64_t rd__sfd_folded_count(void)
+{
+    return s_sfd.foldedAll;
 }
 
 const char *rd__sfd_fs_name(int fs)
@@ -885,6 +909,7 @@ bool rd__sfd_vu(Replay *r, const RdFrame *f, const RdCmd *c)
         s_sfd.drawOk = foldDraw(r);
         if (s_sfd.drawOk) {
             s_sfd.folded++;
+            s_sfd.foldedAll++;
             s_sfd.foldedMembers += s_sfd.n;
             if (!s_sfd.said) {
                 s_sfd.said = true;

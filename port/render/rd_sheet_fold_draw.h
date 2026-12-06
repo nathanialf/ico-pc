@@ -122,6 +122,14 @@ bool rd__sfd_vu(struct Replay *r, const RdFrame *f, const RdCmd *c);
 /* the bench's rows: 1 on, 0 off, -1 the run's own state */
 void rd__sfd_force(int v);
 bool rd__sfd_on(void);
+/* the start-up self-test (RD_CHECK_SHEET_FOLD, rd_sheet_fold_check.c):
+   false where it ran and did not pass; rd__sfd_held: the default waits on
+   it; rd__sfd_verdict: its result (1 passed, 0 failed, -1 not run) and
+   words, logged; rd__sfd_folded_count: the folds drawn so far */
+bool rd__sfd_selftest(void);
+bool rd__sfd_held(void);
+void rd__sfd_verdict(int verdict, const char *words);
+uint64_t rd__sfd_folded_count(void);
 /* the 10 s line (rd_lamps.c's lines): runs folded, refusals by reason;
    nothing when there were none */
 void rd__sfd_line(void);

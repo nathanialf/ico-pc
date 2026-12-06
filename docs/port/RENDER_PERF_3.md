@@ -222,7 +222,8 @@ Per fragment, from the entries:
 
 The fog's twin (`fog_float_ps`, below) has since been retired: on the Pixel 4 XL its bench row
 pair priced no gain, and its fragment slot went to the rc bench's price of a sheet fold
-(`adreno_fold_ps`, "The boat's stacked sheets, priced" below). Its rows, its switch
+(`adreno_fold_ps`, "The boat's stacked sheets, priced" below), and from that to the fold itself
+(`sheet_fold_ps`, "The boat's stacked sheets folded" below). Its rows, its switch
 `ICO_RD_FLOAT_FOG`, its self-test arm and its host checks went with it; the composite's twin stays.
 What follows describes both as they were built.
 
