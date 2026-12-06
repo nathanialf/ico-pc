@@ -8,6 +8,7 @@
 
 #include "rd_internal.h"
 #include "rhi_pass_crumb.h" /* the backend's record of the open pass (the guard) */
+#include "rd_device_rows.h" /* rd__device_value: the row mali's RO_STENCIL_OFF */
 
 static const char *const kWhy[RD_ROS_WHY_COUNT] = {
     [RD_ROS_UNTOUCHED] = "untouched",
@@ -119,14 +120,24 @@ static bool cap(void)
     return form() != RD_ROS_FORM_NONE;
 }
 
-/* the env as the rule takes it: the bench's force first */
+/* held back by the device table (RO_STENCIL_OFF, the row mali: the read-only
+   depth forms resemble that device's loss history, docs/port/DEVICE_TABLE.md)
+   where no test word decides */
+static bool held(void)
+{
+    return rd__ro_stencil_env() < 0 && g_rd.hasDevice &&
+           rd__device_value(RHI_DC_RO_STENCIL_OFF) != 0;
+}
+
+/* the env as the rule takes it: the bench's force first, then the device
+   table's hold (off) */
 static int envNow(void)
 {
     const int env = rd__ro_stencil_env();
     if (s_rs.force >= 0) {
         return env == 2 && s_rs.force ? 2 : s_rs.force;
     }
-    return env;
+    return held() ? 0 : env;
 }
 
 void rd__ro_stencil_start(void)
@@ -142,6 +153,8 @@ void rd__ro_stencil_start(void)
             !cap()     ? "off (the device has neither the load op NONE nor the layout "
                          "DEPTH_READ_ONLY_STENCIL_ATTACHMENT_OPTIMAL: the stencil loaded)"
             : env == 0 ? "off (ICO_RD_RO_STENCIL=0)"
+            : held()   ? ("off (the device table's RO_STENCIL_OFF, row mali: held back on this "
+                          "device, the stencil loaded as before)")
             : env == 2 ? "sabotage (ICO_RD_RO_STENCIL=sabotage: a live count untouched too)"
             : env == 1 ? "on (ICO_RD_RO_STENCIL=1)"
             : env == 3 ? "on (ICO_RD_RO_STENCIL=layout: the layout form forced)"

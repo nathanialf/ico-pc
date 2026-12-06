@@ -631,6 +631,17 @@ static void compare(const RefIn *in, bool withRun)
         SAME(in, "AA0_FIXED", false, v[RHI_DC_AA0_FIXED]);
         /* no rule before the table (rd_a1x_form.c): set by no row */
         SAME(in, "A1X_FORMS", false, v[RHI_DC_A1X_FORMS]);
+        /* no rule before the table: v0.12.1's settings of the row mali (the
+           units held back there: rd_fog_early.c, rd_ro_stencil.c,
+           rd_reduce_window.c, rd_clear_due.c), Arm's GPUs under Vulkan but
+           MoltenVK; no vendor fake read (the real GPU's) */
+        {
+            const bool mali = vulkan && !in->moltenvk && in->vendor == 0x13B5u;
+            SAME(in, "FOG_EARLY_OFF", mali, v[RHI_DC_FOG_EARLY_OFF]);
+            SAME(in, "RO_STENCIL_OFF", mali, v[RHI_DC_RO_STENCIL_OFF]);
+            SAME(in, "REDUCE_WINDOW_OFF", mali, v[RHI_DC_REDUCE_WINDOW_OFF]);
+            SAME(in, "CLEAR_DUE_OFF", mali, v[RHI_DC_CLEAR_DUE_OFF]);
+        }
     }
     rendererReads(in, &c, true, NULL);
 

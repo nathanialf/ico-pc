@@ -372,6 +372,57 @@ static const RhiDeviceSetting kMali[] = {
      "and the bench's candidate with them off"},
 };
 
+/* rd_fog_early.c, rd_ro_stencil.c, rd_reduce_window.c, rd_clear_due.c */
+static const RhiDeviceSetting kMaliHeld[] = {
+    /* The units new in v0.12.1 held back (a row of their own beside mali, which
+     * matches the same GPUs, so each start line stays under its cap).  The
+     * four hold back units new in v0.12.1 that resemble this
+     * class's loss history (docs/port/RENDER_PERF_4.md "The units held back
+     * on Mali"): the Mali-G52 lost the device at the first 3D scene when the
+     * work there changed (v0.11.3), in a start-up self-test's replay of a new
+     * form (v0.11.16), and its presents stalled where the present path
+     * changed (v0.10.2); no cause was ever proven, so a unit of the same kind
+     * whose gain on a Mali is unmeasured is held back: a guess from the
+     * history, not a fault seen.  Every other device keeps them as the build
+     * has them. */
+    {RHI_DC_FOG_EARLY_OFF, 1,
+     "fog early off, and the fog's depth read in place that rides it (SCENE's depth copied at "
+     "the fog and the fog drawn in a pass of its own, as before)",
+     NULL, "issue 179",
+     "a guess, no Mali log with it on: it moves SCENE's depth copy and the fog into other passes "
+     "at the first 3D scene and adds a start-up self-test's replays, the two places the "
+     "Mali-G52 lost the device (docs/port/ANDROID_DIAGNOSTICS.md, docs/port/evidence/android/"
+     "ROOT179.md); its gain measured on the Pixel 4 XL alone",
+     "v0.12.1",
+     "a Mali log from a release candidate with it on: no loss, its 10 s line, list 4's ms"},
+    {RHI_DC_RO_STENCIL_OFF, 1,
+     "a read-only pass's stencil loaded as before (neither LOAD_OP_NONE nor the layout "
+     "DEPTH_READ_ONLY_STENCIL_ATTACHMENT_OPTIMAL with a DONT_CARE stencil load)",
+     NULL, "issue 179",
+     "a guess, no Mali log with it on: a new attachment form on the depth the fog samples, the "
+     "layout form relying on the driver not touching the depth for a DONT_CARE stencil load "
+     "(without separateDepthStencilAttachmentAccess the specification allows it); the pass it "
+     "acts on in a release rides fog early, held back here too; priced inside noise on the Pixel",
+     "v0.12.1", "a Mali log with fog early on and no loss, then one with this on"},
+    {RHI_DC_REDUCE_WINDOW_OFF, 1,
+     "the reduction drawn into DISPLAY, then the present, as before (not into the window's image "
+     "in the present's pass)",
+     NULL, "issue 179",
+     "a guess, no Mali log with it on: a new shader on the swapchain's image under the "
+     "pre-rotation with no start-up self-test of its own, and the Mali-G52's presents are the "
+     "path whose changes it felt (blocked presents, the FIFO switch lengthening them: "
+     "docs/port/ANDROID_DIAGNOSTICS.md); 0.6 ms measured on the Pixel 4 XL alone",
+     "v0.12.1", "a Mali log from a release candidate with it on: no loss and its window line"},
+    {RHI_DC_CLEAR_DUE_OFF, 1,
+     "AURA_WORK's lazy clear drawn at the replay's start as before (its clear-only pass kept)",
+     NULL, "issue 179",
+     "a guess, no Mali log with it on: it removes a pass on a tile-based GPU, and the clear skip "
+     "of the same family drew wrong textures or geometry on the owner's PowerVR phone, cause not "
+     "found; the clear-only pass priced inside noise on the Pixel 4 XL",
+     "v0.12.1",
+     "a Mali log from a release candidate with it on: no loss, the aura's pictures right"},
+};
+
 /* rd_vu_compact.c rd_vu_cmp_class (no backend test: as the rule reads its
    arguments) */
 static const RhiDeviceSetting kMaliG52[] = {
@@ -649,6 +700,12 @@ static const RhiDeviceRow kRows[] = {
      "other-tiler",
      kMali,
      N(kMali)},
+    {"mali-held",
+     "Vulkan, vendor 0x13B5, not MoltenVK (the units held back)",
+     {.backends = VK, .vendorCount = 1, .vendors = {0x13B5u}, .moltenvk = RHI_DT_NO},
+     "",
+     kMaliHeld,
+     N(kMaliHeld)},
     {"mali-g52",
      "vendor 0x13B5, not MoltenVK, a device name with \"Mali-G52\"",
      {.vendorCount = 1, .vendors = {0x13B5u}, .moltenvk = RHI_DT_NO, .nameHas = "Mali-G52"},
@@ -804,6 +861,10 @@ static const char *const kChoiceNames[RHI_DC_COUNT] = {
     [RHI_DC_MBLUR_GATHER] = "MBLUR_GATHER",
     [RHI_DC_AA0_FIXED] = "AA0_FIXED",
     [RHI_DC_A1X_FORMS] = "A1X_FORMS",
+    [RHI_DC_FOG_EARLY_OFF] = "FOG_EARLY_OFF",
+    [RHI_DC_RO_STENCIL_OFF] = "RO_STENCIL_OFF",
+    [RHI_DC_REDUCE_WINDOW_OFF] = "REDUCE_WINDOW_OFF",
+    [RHI_DC_CLEAR_DUE_OFF] = "CLEAR_DUE_OFF",
 };
 
 const char *rhi_device_choice_name(RhiDeviceChoice choice)
