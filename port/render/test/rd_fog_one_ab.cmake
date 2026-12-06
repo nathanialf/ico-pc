@@ -4,7 +4,12 @@
 # docs/port/TESTING_FIXTURES.md), rd_replay_tool --game-selftests --pass-dump --stats at the
 # Pixel 4 XL's setting (its Enhanced at its window, 3040x1440, full height, under the tile
 # fakes without the local read: ICO_VK_FAKE_LIMITS=moltenvk ICO_VK_FAKE_NO_DST=1, as
-# rd_mblur_spec_ab's p4xl) with ICO_RD_VU_PREPASS=0.
+# rd_mblur_spec_ab's p4xl) with ICO_RD_VU_PREPASS=0 and ICO_RD_FOG_EARLY=0 in every arm: fog early
+# (rd_fog_early.c, on by default since v0.12.1, and the fog's depth read in place, rd_fog_ro.c,
+# which rides it) draws the fog inside SCENE's open pass, where the fill has no pass of its own:
+# doFog hands rd__fog_fill_take fe != RD_FE_NONE as another path (rd_replay.c), so with it on the
+# fill's self-test frame finds its fog on that path and says "not applicable" and no fog takes the
+# fill.  The arms below are the fog's own pass, the fill's subject.
 # rd_fog_one_ab, three arms a fixture:
 #   0  ICO_RD_FOG_TILER=0 ICO_RD_FOG_FILL=0: the tile-based order with the copy first (before;
 #      the word gives that order on any device: lavapipe under these fakes has no tile row,
@@ -69,7 +74,7 @@ foreach(word LEVELS WIDE_PPM WIDE_MIN ANY_PPM SHOWN_WIDE)
   list(APPEND gate "${CMAKE_MATCH_1}")
 endforeach()
 
-set(common ICO_RD_VU_PREPASS=0 ICO_VK_FAKE_LIMITS=moltenvk ICO_VK_FAKE_NO_DST=1)
+set(common ICO_RD_VU_PREPASS=0 ICO_RD_FOG_EARLY=0 ICO_VK_FAKE_LIMITS=moltenvk ICO_VK_FAKE_NO_DST=1)
 set(args --game-selftests --enhanced --resolution 3040x1440 --full-height --present 3040x1440)
 if(SABOTAGE)
   set(arm0 ICO_RD_FOG_TILER=0 ICO_RD_FOG_FILL=0)
