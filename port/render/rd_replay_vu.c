@@ -29,6 +29,7 @@
 #include "rd_vu_compact.h"
 #include "rd_vu_flat0.h"
 #include "rd_vu_rec_early.h"
+#include "rd_vu_pp_rows.h" /* the bench's pre-pass rows and keys */
 #include "rd_vu_record.h"
 #include "rd_vu_rec_sink.h"
 #include "rd_vu_skin_check.h"
@@ -2934,6 +2935,28 @@ void rd__vu_prepass_sabotage(int mode)
 
 static void vuPrepassRun(const RdFrame *f, int keep);
 
+/* ICO_RD_PP_KEYS: each recorded entry's content key (rd_vu_pp_rows.h): its
+ * VuCB less the record's slots (rec, tri), its source, vertices and frame */
+static void vuPpKeys(void)
+{
+    for (uint32_t i = 0; rd__ppr_keys_on() && i < s_preN; i++) {
+        const VuPre *e = &s_pre[i];
+        const uint64_t ids[4] = {e->src.streamBuf.id, e->src.streamOff, e->src.streamSize,
+                                 ((uint64_t)e->first << 32) | e->count};
+        const uint8_t kinds[4] = {e->src.vs, e->preVs, e->particle, e->ticks};
+        const void *const parts[7] = {&e->src.vcb, &e->src.vcb.lo, ids,        kinds,
+                                      e->frameKey, e->src.bones,   e->src.grid};
+        const size_t sizes[7] = {offsetof(IcoVuCB, rec),
+                                 sizeof(float) * 8u,
+                                 sizeof(ids),
+                                 sizeof(kinds),
+                                 sizeof(e->frameKey),
+                                 e->src.bones ? (size_t)e->src.boneQw * 16u : 0u,
+                                 e->src.grid ? (size_t)e->src.gridQw * 16u : 0u};
+        rd__ppr_key_note(g_rd.replayCounter, i, rd__ppr_key(parts, sizes, 7), e->count);
+    }
+}
+
 void rd__vu_prepass(const RdFrame *f, int keep)
 {
     /* t5's base this replay: past the uploads (ringRange) */
@@ -2959,6 +2982,10 @@ void rd__vu_prepass(const RdFrame *f, int keep)
     rd__vl_replay_begin();  /* list 0's lean pixel entries' (rd_vu_lean.h) */
     rd__vpm_replay_begin(); /* the premultiplied passes' lean entries (rd_vu_pm.h) */
     rd__op_replay_begin();  /* the one-pass blend's (rd_onepass.h) */
+    if (!vuPlainHeld()) {
+        rd__ppr_env(); /* ICO_RD_PP_ROW, the tests' row: once, after the self-tests */
+    }
+    rd__ppr_before(f, rd__first_list(keep)); /* the bench's off row's count */
     if (!g_rd.vuPrepass) {
         return;
     }
@@ -2978,6 +3005,13 @@ void rd__vu_prepass(const RdFrame *f, int keep)
     rd_pre_memo_begin(&s_preMemo);
     s_preT.t0 = rd__now_ms();
     vuPrepassRun(f, keep);
+    if (rd__ppr_after(s_preN)) { /* the bench's twice row (rd_vu_pp_rows.h) */
+        s_preN = s_preAt = 0;
+        rd_pre_memo_begin(&s_preMemo);
+        vuPrepassRun(f, keep);
+        rd__ppr_again(s_preN);
+    }
+    vuPpKeys();
     /* its parts into the render CPU line (rd_walk_cost.h): the entries to
        step 3, step 3, the passes after it less their sorts and draws */
     {
@@ -3847,8 +3881,9 @@ static void vuPrepassRun(const RdFrame *f, int keep)
                    here keeps it in the pre-pass: the skin check's picks
                    (made at the draw), a mesh or grid refused late before */
                 const int natEarly =
-                    !natCmd                                            ? -1
-                    : c->type == RDC_SKINNED && rd__vu_skin_check_on() ? RD_NATIVE_NO_SKIN
+                    !natCmd ? -1
+                    : c->type == RDC_SKINNED && rd__vu_skin_check_on() && !rd__ppr_skin_free()
+                        ? RD_NATIVE_NO_SKIN
                     : (e->src.m != NULL && e->src.m->nativeLate) ||
                             (c->type == RDC_GRID && g_rdVunGridLate)
                         ? RD_NATIVE_NO_LATE

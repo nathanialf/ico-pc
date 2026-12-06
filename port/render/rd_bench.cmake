@@ -634,3 +634,25 @@ foreach(_bt rd_bench rd_bench_ab rd_bench_lamp_undo_ab rd_post_cost_ab rd_aura_c
         set_property(TEST ${_bt} APPEND PROPERTY LABELS bench)
     endif()
 endforeach()
+
+# rd_vu_pp_rows.c: the VU pre-pass priced on the rc bench (off, on, recorded twice, its record the
+# other buffered way) and its records' content key (rd_vu_pp_rows.h; docs/port/RENDER_PERF_3.md,
+# "The VU pre-pass's passes")
+target_sources(ico_render PRIVATE rd_vu_pp_rows.c)
+# rd_vu_pp_rows_test (CPU): the content key (equal inputs one key, a byte changed or moved between
+# parts another; the sabotage twin: a key without the parts' lengths collides on a moved byte) and
+# the unchanged count between two pictures' keys (a multiset match; the sabotage twin: a match that
+# reuses a key counts too many); the rows' words and names
+add_executable(rd_vu_pp_rows_test test/rd_vu_pp_rows_test.c)
+target_compile_options(rd_vu_pp_rows_test PRIVATE ${ICO_SEMANTIC_OPTIONS} ${ICO_PORT_WARNINGS})
+target_include_directories(rd_vu_pp_rows_test PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}"
+                                                  "${CMAKE_SOURCE_DIR}/port/rhi"
+                                                  "${CMAKE_SOURCE_DIR}/port/shaders"
+                                                  "${CMAKE_SOURCE_DIR}/port/platform")
+target_link_libraries(rd_vu_pp_rows_test PRIVATE ico_render)
+if(COMMAND ico_copy_sdl3_dll)
+    ico_copy_sdl3_dll(rd_vu_pp_rows_test)
+endif()
+if(ICO_RUN_TESTS)
+    add_test(NAME rd_vu_pp_rows COMMAND rd_vu_pp_rows_test)
+endif()

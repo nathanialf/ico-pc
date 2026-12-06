@@ -94,6 +94,43 @@ int main(void)
     char small[64];
     const int sl = rd_pass_order_text(&o, small, sizeof(small));
     CHECK(sl == 63 && strcmp(small + 60, "...") == 0);
+    /* the VU pre-pass's two passes a replay with the record's rows changing from replay to
+       replay (pass V 11, 15, 7 rows; pass T 30, 44, 30): two rows, not one a size (the lamps
+       scene's two passes showed as 13 rows each "in K of N"), the rows given as a range, the
+       medians each pass's own; a DATE snapshot's area likewise one row */
+    rd_pass_order_reset(&o);
+    const int vr[3] = {11, 15, 7}, tr[3] = {30, 44, 30}, dh[3] = {737, 711, 737};
+    const double vm[3] = {0.13, 0.15, 0.07}, tm[3] = {0.63, 0.80, 0.60};
+    for (int r = 0; r < 3; r++) {
+        RdPerfPass p[4];
+        p[0] = piece(RD_PERF_PASS_PREPASS, RD_PERF_TARGET_RECORD, -1, -1, 1024, vr[r], vm[r]);
+        p[1] = piece(RD_PERF_PASS_PREPASS, RD_PERF_TARGET_RECORD, -1, -1, 1024, tr[r], tm[r]);
+        p[2] = piece(RD_PERF_PASS_RENDER, RD_TARGET_SCENE, 0, -1, 3042, 1440, 8.0);
+        p[3] = piece(RD_PERF_PASS_DATE, RD_TARGET_SCENE, 3, -1, 799, dh[r], 0.09);
+        rd_pass_order_add(&o, p, 4, 20.0);
+    }
+    CHECK(rd_pass_order_size_free(RD_PERF_PASS_PREPASS, RD_PERF_TARGET_RECORD));
+    CHECK(!rd_pass_order_size_free(RD_PERF_PASS_RENDER, RD_TARGET_SCENE));
+    CHECK(o.count == 4); /* pass V, pass T, list 0, the snapshot: not 3 + 2 + 1 + 2 */
+    CHECK(o.e[0].seen == 3 && o.e[1].seen == 3 && o.e[0].nth == 0 && o.e[1].nth == 1);
+    CHECK(o.e[0].h == 7 && o.e[0].hMax == 15 && o.e[1].h == 30 && o.e[1].hMax == 44);
+    CHECK(near(rd_pass_order_median(o.e[0].ms, o.e[0].nms), 0.13));
+    CHECK(near(rd_pass_order_median(o.e[1].ms, o.e[1].nms), 0.63));
+    rd_pass_order_text(&o, buf, sizeof(buf));
+    printf("%s\n", buf);
+    CHECK(strstr(buf, " 1 VU pre-pass record 1024x7-15 0.13 (1 %) 10 draws;") != NULL);
+    CHECK(strstr(buf, " 2 VU pre-pass record 1024x30-44 0.63 (3 %) 10 draws;") != NULL);
+    CHECK(strstr(buf, "SCENE 799x711-737 0.09") != NULL);
+    CHECK(strstr(buf, " in ") == NULL); /* every piece in every replay */
+    /* the sabotage twin: a size-keyed list 0 still splits by size (a full pass of another size
+       is another piece) */
+    rd_pass_order_reset(&o);
+    for (int r = 0; r < 2; r++) {
+        const RdPerfPass q =
+            piece(RD_PERF_PASS_RENDER, RD_TARGET_SCENE, 0, -1, 3042, 1440 - r, 8.0);
+        rd_pass_order_add(&o, &q, 1, 20.0);
+    }
+    CHECK(o.count == 2);
     /* nothing timed */
     rd_pass_order_reset(&o);
     rd_pass_order_text(&o, buf, sizeof(buf));

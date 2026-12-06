@@ -2312,7 +2312,7 @@ def render_rate_compare(d):
 # passes:`), the classes (`window: perf classes a picture`) and, in the
 # bench, the baseline's traffic by piece without times.
 R_PO_HEAD = re.compile(r"^(\d+) timed replays, the span's median ([\d.]+) ms")
-R_PO_PIECE = re.compile(r"^(\d+) (.+?) (\S+) (\d+)x(\d+) ([\d.]+) \((\d+) %\) (\d+) draws"
+R_PO_PIECE = re.compile(r"^(\d+) (.+?) (\S+) (\d+(?:-\d+)?)x(\d+(?:-\d+)?) ([\d.]+) \((\d+) %\) (\d+) draws"
                         r"(?: c ([\d.]+)/([\d.]+) d ([\d.]+)/([\d.]+) clr ([\d.]+)"
                         r"(?: copied ([\d.]+))?)?(?: in (\d+) of (\d+))?$")
 R_TOP_PIECE = re.compile(r"^(.+?) (\S+) (\d+)x(\d+)(?: ([\d.]+) passes)?(?: (\d+) draws)? "
@@ -2417,6 +2417,10 @@ def merge_orders(orders):
     a piece by its label, target, size and its rank among the like; its ms the
     median of the blocks' medians, bytes their mean; the span the median"""
     keyed, order = {}, []
+    # a piece in K of a block's N replays (a pass some pictures lack, or one
+    # whose size changes from picture to picture in a build that keyed it by
+    # size: the record's passes) counts K/N of the block toward its picture
+    # share; a block without it counts 0
     for _, _, pieces in orders:
         seen = {}
         for p in pieces:
@@ -2437,8 +2441,26 @@ def merge_orders(orders):
         for f in ("c_load", "c_store", "d_load", "d_store", "cleared"):
             r[f] = sum(p[f] for p in ps) / len(ps)
         r["share"] = 100.0 * r["ms"] / span if span else None
+        r["frac"] = sum(p["in"][0] / p["in"][1] if p.get("in") else 1.0
+                        for p in ps) / max(1, len(orders))
         rows.append(r)
     return {"replays": sum(o[0] for o in orders), "span": span, "pieces": rows}
+
+
+def per_picture(rows):
+    """each pass name's time a picture where any of its pieces is in only some
+    replays: the pieces' medians times their share of the replays, summed
+    (the 13 record pieces of an older lamps log are its two passes a picture)"""
+    by, names = {}, []
+    for r in rows:
+        if r["label"] not in by:
+            by[r["label"]] = [0.0, 0, False]
+            names.append(r["label"])
+        b = by[r["label"]]
+        b[0] += r["ms"] * r.get("frac", 1.0)
+        b[1] += 1
+        b[2] = b[2] or r.get("frac", 1.0) < 0.995
+    return [(n, by[n][0], by[n][1]) for n in names if by[n][2]]
 
 
 def top_five(rows):
@@ -2584,9 +2606,16 @@ def render_passes(d):
             o.append("  %-3s %-28s %-14s %7s %6s %6s  %s" % ("#", "pass", "target", "ms",
                                                             "share", "draws", "MB"))
             for i, r in enumerate(sc["pieces"], 1):
-                o.append("  %-3d %-28s %-14s %7.2f %5.0f%% %6.0f  %s clr %.1f" % (
+                o.append("  %-3d %-28s %-14s %7.2f %5.0f%% %6.0f  %s clr %.1f%s" % (
                     i, r["label"], r["target"] + " " + r["size"], r["ms"], r["share"] or 0,
-                    r["draws"], mb_text(r), r["cleared"]))
+                    r["draws"], mb_text(r), r["cleared"],
+                    "  in %.0f%% of replays" % (100.0 * r["frac"])
+                    if r.get("frac", 1.0) < 0.995 else ""))
+            pp = per_picture(sc["pieces"])
+            if pp:
+                o.append("  a picture, where a pass's pieces are in only some replays (each "
+                         "median times its share of the replays, summed): " + ", ".join(
+                             "%s %.2f ms over %d pieces" % x for x in pp))
         else:
             o.append("%s: %d blocks, GPU median %s ms; the five most expensive pieces a block "
                      "(this build logs no full table; %s passes a replay)"

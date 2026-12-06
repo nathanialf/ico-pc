@@ -2787,6 +2787,10 @@ in step with the texels is bound by fill; one that hardly moves is bound elsewhe
 passes, the clock). On lavapipe a scale row's first replays after the targets are made again run
 the start-up checks again; they fall in the warm-up on the bench.
 
+## The VU pre-pass's passes
+
+In [RENDER_PERF_4.md](RENDER_PERF_4.md#the-vu-pre-passs-passes).
+
 ## The vertex and binning side of the big passes, priced
 
 **Why.** On the Pixel 4 XL (Adreno 640, a binning tiler: a pass's vertex work runs once to bin

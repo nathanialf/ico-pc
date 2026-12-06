@@ -15,6 +15,14 @@
  * of one size and target): the second WORK0 pass is its own row.  Its place is the mean of its
  * indices.  Pieces seen in only some replays (a pass half the pictures draw) say so.
  *
+ * Two kinds of piece change their size from picture to picture: the VU pre-pass's passes (the
+ * record's rows this picture fills: 1024 x usedV for pass V, 1024 x usedT for pass T) and the DATE
+ * snapshot (the area it copies).  Told apart by size, each picture's sizes made pieces of their own,
+ * each "in K of N": the lamps scene's two record passes a picture showed as 13 rows whose listed
+ * medians summed to 7.56 ms against the 0.8 ms the two passes take a picture.  Those two kinds are
+ * told apart without their size (rd_pass_order_size_free); their row gives the sizes seen as a range
+ * (`record 1024x7-141`), and the occurrence keeps pass V and pass T apart.
+ *
  * On a tile-based GPU a piece's stamp can land inside work already queued (the binning of the
  * pass after it, the resolve of the one before), so a piece's time is where the GPU was between
  * two stamps, not a pass's own cost alone; the table is read beside the bench's rows, which price
@@ -41,11 +49,12 @@ typedef struct RdPassOrderEntry {
     uint8_t kind, target, sub, nth;
     int8_t list, post;
     uint16_t w, h;
-    uint32_t seen; /* replays it was in */
-    double posSum; /* its index in each, summed */
-    double draws;  /* summed */
-    double kb[6];  /* colour load, colour store, depth load, depth store, cleared, copied */
-    double msSum;  /* every replay's time, summed (the mean beside the median) */
+    uint16_t wMax, hMax; /* the largest seen (w, h the smallest) where the size is not its key */
+    uint32_t seen;       /* replays it was in */
+    double posSum;       /* its index in each, summed */
+    double draws;        /* summed */
+    double kb[6];        /* colour load, colour store, depth load, depth store, cleared, copied */
+    double msSum;        /* every replay's time, summed (the mean beside the median) */
     float ms[RD_PASS_ORDER_SAMPLES];
     uint32_t nms;
 } RdPassOrderEntry;
@@ -60,6 +69,8 @@ typedef struct RdPassOrder {
 } RdPassOrder;
 
 void rd_pass_order_reset(RdPassOrder *o);
+/* a piece told apart without its size: the record's passes and the DATE snapshot (above) */
+int rd_pass_order_size_free(int kind, int target);
 /* one timed replay's pieces (rd_perf_passes_of) and its GPU span (ms; < 0 not known) */
 void rd_pass_order_add(RdPassOrder *o, const RdPerfPass *p, uint32_t n, double spanMs);
 /* the median of v[0..n) (0 for none); v is not changed */

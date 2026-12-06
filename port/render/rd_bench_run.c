@@ -3,7 +3,8 @@
  *
  * The rc-only bench's loop over one kept frame (rd_bench_run.h).
  */
-#include "rd_try_rows.h" /* TRYREV: its rows first where ROWS names them */
+#include "rd_vu_pp_rows.h" /* PREPASS: its rows offered first where ROWS names them */
+#include "rd_try_rows.h"   /* TRYREV: its rows first where ROWS names them */
 #include "rd_bench_run.h"
 
 #include "../platform/bench_rows.h" /* the host's choice of rows */
@@ -38,6 +39,17 @@ static bool trNamed(const IcoBenchRows *rows)
 {
     for (int k = 0; rows && k < RD_TR_ROWS; k++) {
         if (ico_bench_rows_offer(rows, rd__tr_name(k), ICO_BENCH_FAM_ADRENO)) {
+            return true;
+        }
+    }
+    return false;
+}
+
+/* PREPASS's rows named by ROWS (rd_vu_pp_rows.h: offered first) */
+static bool ppNamed(const IcoBenchRows *rows)
+{
+    for (int k = 0; rows && k < RD_PPR_COUNT; k++) {
+        if (ico_bench_rows_offer(rows, rd__ppr_name(k), 0u)) { /* by name alone */
             return true;
         }
     }
@@ -1191,7 +1203,8 @@ int rd_bench_run_frame(RdBenchFrame *b, int frame, int frames, int kind, const R
     }
     /* TRYREV's rows first where ROWS names them (rd_try_rows.h) */
     rd__tr_first(cfg->rows && trNamed(cfg->rows));
-    listUnder(cfg->rows); /* the cap counts the host's rows alone */
+    rd__ppr_first(cfg->rows && ppNamed(cfg->rows)); /* PREPASS's likewise */
+    listUnder(cfg->rows);                           /* the cap counts the host's rows alone */
     s_run.nVariants = rd_bench_variants_of(b, cfg->set, s_var, ICO_BENCH_VARIANTS);
     listUnder(NULL);
     const int offered = s_run.nVariants;
@@ -1626,6 +1639,7 @@ int rd_bench_run_kept(const RdBenchKept *kept, int n, const char *tmpPath, const
             out->waitFrames++;
             if (rd_bench_frame_load(&b, kept[j].bytes, kept[j].len, tmpPath)) {
                 rd__tr_first(c.rows && trNamed(c.rows));
+                rd__ppr_first(c.rows && ppNamed(c.rows));
                 listUnder(c.rows); /* the cap counts the host's rows alone */
                 out->waitVariants +=
                     chooseRows(c.rows, v, rd_bench_variants_of(&b, c.set, v, ICO_BENCH_VARIANTS));
