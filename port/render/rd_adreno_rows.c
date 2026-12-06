@@ -1,6 +1,7 @@
 /* rd_adreno_rows.c: the rc bench's adreno rows (rd_adreno_rows.h says what
  * and why). */
 #include "rd_adreno_rows.h"
+#include "rd_reduce_window.h" /* RD_RWIN_MODULE */
 
 #include <stdio.h>
 #include <string.h>
@@ -168,6 +169,9 @@ bool rd__adreno_exact(int k)
 
 const char *rd__adreno_fs_name(int fs)
 {
+    if (fs == RD_FS_RWIN) {
+        return RD_RWIN_MODULE; /* the reduction into the window (rd_reduce_window.h) */
+    }
     for (int i = 0; i < AK_MODS; i++) {
         if (fs == k_fs[i]) {
             return k_mod[i];

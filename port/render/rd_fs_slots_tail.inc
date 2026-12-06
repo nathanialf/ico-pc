@@ -21,7 +21,9 @@ RD_FS_ADR_MB_D1,         /* adreno_mb_d1_ps */
     RD_FS_RFL_TEX,   /* reduce_float_tex_ps */
     RD_FS_RFL_FADES, /* reduce_float_fades_ps */
     RD_FS_RFL_COPY,  /* reduce_float_copy_ps */
-    /* (the sheet fold's slot, sheet_fold_ps, was here, retired) */
+    /* the reduction into the window (rd_reduce_window.h), in the slot the sheet fold
+       (sheet_fold_ps, retired) held */
+    RD_FS_RWIN, /* reduce_window_ps */
     /* (the premultiplied FIX passes' zero-term discard's slot was here, retired) */
     /* the rc bench's list 0 price entries (rd_l0_price.h), in the slots of
        sprite_float_date_gt_ps, adreno_mb_d1s1_ps and adreno_mb_nolerp_ps

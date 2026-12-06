@@ -649,6 +649,11 @@ static bool active(void)
     return s_plan.on && s_plan.replay == g_rd.replayCounter;
 }
 
+bool rd__soft_fold_planned(void)
+{
+    return active();
+}
+
 /* a planned fold the reduction did not take: the frame lacks the softening */
 static void notTaken(const char *why)
 {

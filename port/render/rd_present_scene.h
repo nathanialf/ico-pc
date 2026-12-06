@@ -57,10 +57,17 @@ enum {
     RD_PS_WHY_RESAMPLE, /* not one SCENE texel a DISPLAY texel at a whole offset */
     RD_PS_WHY_BARS,     /* the fades fold's bars (their rows' split filter) */
     RD_PS_WHY_AFTER,    /* DISPLAY or SCENE touched after the reduction in the frame */
+    /* the exact form's own (rd_reduce_window.h) */
+    RD_PS_WHY_SOFT,  /* the softening folded into this replay's reduction (rd_soft_fold.c) */
+    RD_PS_WHY_HOLD,  /* a paused scene's take or held replay (rd_hold.c) */
+    RD_PS_WHY_FLOAT, /* the reduction's float form not on (rd_reduce_float.c's self-test) */
+    RD_PS_WHY_TONE,  /* the colour adjustment (the present's box blit applies it) */
     /* drawn on demand (presentSceneDrawWhy) */
     RD_PS_WHY_READ, /* a later replay reads DISPLAY first (a keep frame, the motion blur's held copy) */
     RD_PS_WHY_SCENE,    /* a later replay draws on SCENE and not DISPLAY again */
     RD_PS_WHY_READBACK, /* a read of DISPLAY outside a replay (F12, a state's picture, the tool) */
+    RD_PS_WHY_WINFORM,  /* the present cannot draw the reduction into the window (rd_reduce_window.h
+                           RD_RWIN_P_*) */
     RD_PS_WHY_COUNT
 };
 
@@ -82,7 +89,8 @@ void rd__present_scene_init(void);
 typedef struct RdPresentSceneIn {
     bool on, device, window, scaled, msaa, uber, upscaler, layer;
     bool borderOpen, strips, formOk, mapOk, bars, after;
-    int presentWhy; /* rd__present_scene_present_why (rd_present.c): 0 none */
+    bool soft, hold, floatOff, tone; /* the exact form's (rd_reduce_window.h) */
+    int presentWhy;                  /* rd__present_scene_present_why (rd_present.c): 0 none */
 } RdPresentSceneIn;
 
 /* RD_PS_WHY_NONE when the reduction may go undrawn, else the first reason
@@ -206,5 +214,24 @@ bool rd__present_scene_draw(RhiCommandList cl, int why);
 bool rd__present_scene_watch_cb(uint32_t disp, struct IcoDrawCB *cb);
 /* the present's shader slot for the debt (RD_FS_BLIT_SCENE) */
 int rd__present_scene_fs(void);
+
+/* The exact form (rd_reduce_window.h): the debt planned with the
+ * reduction's own arithmetic at one texel a pixel, the present drawing it
+ * into the window by reduce_window_ps.
+ * rd__present_scene_exact      the form in force: the reduction into the
+ *                              window on and the filtered present from
+ *                              SCENE (ICO_RD_PRESENT_SCENE) off
+ * rd__present_scene_present_fs the present's slot (RD_FS_RWIN in the exact
+ *                              form, else RD_FS_BLIT_SCENE)
+ * rd__present_scene_window_cb  reduce_window_ps's DrawCB for the present's
+ *                              box blit (rd_present.c blit): the debt's g,
+ *                              the map of the image's pixel to SCENE's
+ *                              texel (rd__rwin_map) from the turn, the
+ *                              picture's size, the box, its first source
+ *                              column and the mirror */
+bool rd__present_scene_exact(void);
+int rd__present_scene_present_fs(void);
+void rd__present_scene_window_cb(struct IcoDrawCB *cb, uint32_t turns, uint32_t picW, uint32_t picH,
+                                 RhiRect box, int32_t u0, bool mirror);
 
 #endif /* PORT_RENDER_RD_PRESENT_SCENE_H */

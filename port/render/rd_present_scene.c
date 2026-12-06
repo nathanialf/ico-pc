@@ -98,6 +98,10 @@
 #include "rd_reduce_rows.h" /* rd__reduce_rows_window: the rc bench's reduction rows */
 #include "rd_replay.h"
 #include "rd_upscale.h"
+#include "rd_reduce_window.h" /* the exact form */
+#include "rd_soft_fold.h"     /* rd__soft_fold_planned */
+#include "rd_hold.h"          /* rd__hold_active */
+#include "rd_tone.h"          /* rd__tone_active */
 
 /* The build's default: off; the device table's PRESENT_SCENE
  * (RdProfile.presentScene) would turn it on for a device a row names, and no
@@ -127,9 +131,14 @@ static const char *const kWhy[RD_PS_WHY_COUNT] = {
     "not one SCENE texel a DISPLAY texel at a whole offset",
     "the fades fold's bars",
     "DISPLAY or SCENE touched after the reduction",
+    "the softening folded into the reduction",
+    "a paused scene's hold",
+    "the reduction's float form not on",
+    "the colour adjustment",
     "a replay reads DISPLAY first",
     "a replay draws on SCENE first",
     "a read of DISPLAY outside a replay",
+    "the present cannot draw the reduction into the window",
 };
 
 /* The pair's form, the first condition it fails (the 10 s line's count of
@@ -147,7 +156,7 @@ enum {
     PS_FORM_MASKS,     /* FBA, a colour mask or FBMSK, AA1 */
     PS_FORM_DEPTH,     /* a Z write or test */
     PS_FORM_OFFSET,    /* a field offset or a UV offset */
-    PS_FORM_TINT,      /* the tint not a flat 0x80 */
+    PS_FORM_TINT,      /* the tint not a flat 0x80 (the exact form: not flat) */
     PS_FORM_GS_KEEP,   /* the GS's own sprite model kept (rd__a1x_gs_keep) */
     PS_FORM_COVER,     /* not covering every GS pixel of DISPLAY */
     PS_FORM_FOLD,      /* the fades fold not planned for the hardware sprite */
@@ -280,6 +289,18 @@ int rd__present_scene_why(const RdPresentSceneIn *in)
     }
     if (in->after) {
         return RD_PS_WHY_AFTER;
+    }
+    if (in->soft) {
+        return RD_PS_WHY_SOFT;
+    }
+    if (in->hold) {
+        return RD_PS_WHY_HOLD;
+    }
+    if (in->floatOff) {
+        return RD_PS_WHY_FLOAT;
+    }
+    if (in->tone) {
+        return RD_PS_WHY_TONE;
     }
     return RD_PS_WHY_NONE;
 }
@@ -537,6 +558,8 @@ typedef struct PsPlan {
     uint32_t mode;                   /* ICO_DF_TEXTURED | DECAL | TCC_RGBA | FOLD */
     uint32_t steps[4], meta, alphas; /* the fades fold's words (sprite.hlsl sprite_fold) */
     uint32_t frame;                  /* the frame's number (the log) */
+    uint32_t bars;                   /* the fades fold's bars' rows (the exact form) */
+    bool exact;                      /* planned in the exact form (rd_reduce_window.h) */
 } PsPlan;
 
 static struct {
@@ -564,7 +587,17 @@ static struct {
 /* the switch: the plan made, the debt kept */
 static bool active(void)
 {
-    return rd__present_scene_on();
+    return rd__present_scene_on() || rd__rwin_on();
+}
+
+static bool exactSwitch(void)
+{
+    return !rd__present_scene_on() && rd__rwin_on();
+}
+
+bool rd__present_scene_exact(void)
+{
+    return s_ps.owed ? s_ps.debt.exact : exactSwitch();
 }
 
 /* A release candidate (ICO_RC_TOOLS) plans the pair with the switch off
@@ -744,7 +777,7 @@ static void noteKept(int why, uint32_t frame)
 /* the textured sprite's form and payload (planPair), its pair of vertices
  * after the snap in v: PS_FORM_OK or the first condition failed */
 static int texturedForm(const RdStateBlock *st, const RdFrame *f, const RdCmd *c, uint32_t disp,
-                        uint32_t scene, RdScreenVtx v[2], bool *scaled)
+                        uint32_t scene, RdScreenVtx v[2], bool *scaled, bool exact)
 {
     *scaled = false;
     if (c->u[1] > f->payloadSize || f->payloadSize - c->u[1] < sizeof(RdPostRec)) {
@@ -786,10 +819,15 @@ static int texturedForm(const RdStateBlock *st, const RdFrame *f, const RdCmd *c
     if (st->useOffset != 0 || st->uvOffset[0] != 0.0f || st->uvOffset[1] != 0.0f) {
         return PS_FORM_OFFSET;
     }
-    /* a flat 0x80 */
+    /* the exact form: the reduction's float arithmetic (reduce_float.hlsli:
+     * MODULATE with TCC by a flat tint; DECAL with TCC the texel itself) */
+    if (exact && d->tcc != RD_TCC_RGBA) {
+        return PS_FORM_TEXFN;
+    }
+    /* a flat 0x80 (the exact form: any flat tint) */
     const bool grey = v[0].rgba[0] == 0x80 && v[0].rgba[1] == 0x80 && v[0].rgba[2] == 0x80 &&
                       v[0].rgba[3] == 0x80;
-    if (memcmp(v[0].rgba, v[1].rgba, 4) != 0 || !grey) {
+    if (memcmp(v[0].rgba, v[1].rgba, 4) != 0 || (!grey && !exact)) {
         return PS_FORM_TINT;
     }
     return rd__a1x_gs_keep() ? PS_FORM_OK : PS_FORM_GS_KEEP;
@@ -812,12 +850,13 @@ static bool coversPixels(const RdScreenVtx v[2], const RdStateBlock *st, const R
  * plan of the pair, RD_PS_WHY_NONE when the reduction may go undrawn;
  * *texOrd the textured sprite's ordinal */
 static int planPair(Replay *r, const RdFrame *f, const RdCmd *c, bool strips, PsPlan *out,
-                    uint32_t *texOrd)
+                    uint32_t *texOrd, bool exact)
 {
     RdPresentSceneIn in;
     memset(&in, 0, sizeof(in));
     in.on = true;
-    in.device = g_rd.hasDevice && g_rd.fs[RD_FS_BLIT_SCENE].id != 0;
+    in.device =
+        g_rd.hasDevice && g_rd.fs[RD_FS_BLIT_SCENE].id != 0 && (!exact || rd__rwin_fs() >= 0);
     in.window = g_rdWin.first != 0;
     in.msaa = rd_aa_samples(rd__aa_mode()) > 1u;
     in.uber = rd__uber_on();
@@ -870,7 +909,7 @@ static int planPair(Replay *r, const RdFrame *f, const RdCmd *c, bool strips, Ps
     if (tc && d && sc && d->color.id && sc->color.id && d->format == RHI_FMT_RGBA8_UNORM &&
         sc->format == RHI_FMT_RGBA8_UNORM) {
         bool scaled = false;
-        s_formWhy = texturedForm(&st, f, tc, disp, scene, v, &scaled);
+        s_formWhy = texturedForm(&st, f, tc, disp, scene, v, &scaled, exact);
         if (s_formWhy == PS_FORM_OK && !coversPixels(v, &st, d)) {
             s_formWhy = PS_FORM_COVER;
         }
@@ -892,8 +931,8 @@ static int planPair(Replay *r, const RdFrame *f, const RdCmd *c, bool strips, Ps
         in.formOk = false;
         s_formWhy = PS_FORM_FOLD;
     }
-    /* the bars: blit_scene_ps does not take them */
-    in.bars = folded && (fold.meta & 0xF0u) != 0u;
+    /* the bars: blit_scene_ps does not take them (reduce_window_ps does) */
+    in.bars = !exact && folded && (fold.meta & 0xF0u) != 0u;
     /* nothing after the textured sprite touches DISPLAY or SCENE */
     if (in.formOk && l >= 0) {
         RdStateBlock at = st;
@@ -912,6 +951,16 @@ static int planPair(Replay *r, const RdFrame *f, const RdCmd *c, bool strips, Ps
             }
         }
     }
+    if (exact) {
+        /* the exact form's own: the softening folded into this reduction,
+         * a paused scene's take or held replay, the reduction's float form
+         * (its arithmetic, held to sprite_ps on the device), the colour
+         * adjustment (the present's box blit would apply it) */
+        in.soft = rd__soft_fold_planned();
+        in.hold = rd__hold_active();
+        in.floatOff = !rd__reduce_float_on();
+        in.tone = rd__tone_active();
+    }
     const int why = rd__present_scene_why(&in);
     if (why != RD_PS_WHY_NONE) {
         return why;
@@ -923,7 +972,8 @@ static int planPair(Replay *r, const RdFrame *f, const RdCmd *c, bool strips, Ps
     out->dispTex = d->color.id;
     out->sceneTex = sc->color.id;
     for (int k = 0; k < 4; k++) {
-        out->col[k] = v[0].rgba[k];
+        /* DECAL in the exact form: the texel itself, MODULATE by 0x80 */
+        out->col[k] = exact && st.ds.texFn == RD_TEXFN_DECAL ? 0x80u : v[0].rgba[k];
     }
     out->mode = ICO_DF_TEXTURED | (st.ds.texFn == RD_TEXFN_DECAL ? ICO_DF_DECAL : 0u) |
                 (st.ds.tcc == RD_TCC_RGBA ? ICO_DF_TCC_RGBA : 0u);
@@ -932,7 +982,9 @@ static int planPair(Replay *r, const RdFrame *f, const RdCmd *c, bool strips, Ps
         memcpy(out->steps, fold.steps, sizeof(out->steps));
         out->meta = fold.meta;
         out->alphas = fold.alphas;
+        out->bars = fold.bars;
     }
+    out->exact = exact;
     out->frame = f->number;
     return RD_PS_WHY_NONE;
 }
@@ -954,11 +1006,15 @@ bool rd__present_scene_skip(struct Replay *rp, const RdFrame *f, const RdCmd *c,
     }
     PsPlan plan;
     uint32_t texOrd = 0;
-    if (!rd__present_scene_on()) {
+    if (!active()) {
+        if (rd__rwin_forced() == 0 &&
+            planPair(r, f, c, strips, &plan, &texOrd, true) == RD_PS_WHY_NONE) {
+            rd__rwin_would(); /* the bench's off row: a reduction it keeps */
+        }
         if (PS_PROBE && s_ps.probeReplay != g_rd.replayCounter) {
             /* the rc's count with the switch off: the plan, never taken */
             s_ps.probeReplay = g_rd.replayCounter;
-            const int would = planPair(r, f, c, strips, &plan, &texOrd);
+            const int would = planPair(r, f, c, strips, &plan, &texOrd, false);
             s_ps.probeWhy[would]++;
             if (would == RD_PS_WHY_FORM && s_formWhy > PS_FORM_OK && s_formWhy < PS_FORM_COUNT) {
                 s_ps.probeForm[s_formWhy]++;
@@ -966,10 +1022,14 @@ bool rd__present_scene_skip(struct Replay *rp, const RdFrame *f, const RdCmd *c,
         }
         return false;
     }
-    const int why = planPair(r, f, c, strips, &plan, &texOrd);
+    const bool exact = exactSwitch();
+    const int why = planPair(r, f, c, strips, &plan, &texOrd, exact);
     if (why != RD_PS_WHY_NONE) {
         noteKept(why, f->number);
         return false;
+    }
+    if (exact) {
+        rd__rwin_skip_note();
     }
     if ((plan.mode & ICO_DF_FOLD) != 0u) {
         (void)rd__fades_fold_present(texOrd, true, NULL); /* the fold taken */
@@ -1000,6 +1060,8 @@ bool rd__present_scene_skip(struct Replay *rp, const RdFrame *f, const RdCmd *c,
 
 /* blit_scene_ps's DrawCB: the plan's g, the offset, load (DISPLAY drawn one
  * texel a pixel) or the present's filter, the colour adjustment */
+static void windowCbDisplay(IcoDrawCB *cb, uint32_t w, uint32_t h);
+
 static void fillCb(IcoDrawCB *cb, bool load, bool tone)
 {
     memcpy(cb->col, s_ps.debt.col, sizeof(cb->col));
@@ -1041,7 +1103,8 @@ bool rd__present_scene_draw(RhiCommandList cl, int why)
     }
     RdTargetRec *d = rd__target_rec(s_ps.debt.disp);
     RdTargetRec *sc = rd__target_rec(s_ps.debt.scene);
-    const int fs = rd__present_scene_fs();
+    const bool exact = s_ps.debt.exact && rd__rwin_fs() >= 0;
+    const int fs = exact ? rd__rwin_fs() : rd__present_scene_fs();
     RdPipeKeyInt k = rd__post_key(RD_VS_BLIT, (uint8_t)fs, d->format);
     const RhiPipeline pipe = g_rd.fs[fs].id ? rd__get_pipeline(&k) : (RhiPipeline){0};
     if (!sceneSame(scc) || !pipe.id) {
@@ -1069,7 +1132,11 @@ bool rd__present_scene_draw(RhiCommandList cl, int why)
     rhi_cmd_set_scissor(cl, &all);
     IcoDrawCB cb;
     memset(&cb, 0, sizeof(cb));
-    fillCb(&cb, true, false);
+    if (exact) {
+        windowCbDisplay(&cb, d->tw, d->th);
+    } else {
+        fillCb(&cb, true, false);
+    }
     cb.uvRect[2] = (float)d->tw;
     cb.uvRect[3] = (float)d->th;
     cb.tex[0] = (float)d->tw;
@@ -1184,9 +1251,39 @@ int rd__present_scene_fs(void)
     return RD_FS_BLIT_SCENE;
 }
 
+int rd__present_scene_present_fs(void)
+{
+    return rd__present_scene_exact() && rd__rwin_fs() >= 0 ? rd__rwin_fs() : RD_FS_BLIT_SCENE;
+}
+
+/* the exact form's DISPLAY on demand: reduce_window_ps one texel a pixel
+ * into DISPLAY (the identity map: the reduction's own draw, by Load) */
+static void windowCbDisplay(IcoDrawCB *cb, uint32_t w, uint32_t h)
+{
+    rd__present_scene_window_cb(cb, 0u, w, h, (RhiRect){0, 0, w, h}, 0, false);
+}
+
+void rd__present_scene_window_cb(struct IcoDrawCB *cb, uint32_t turns, uint32_t picW, uint32_t picH,
+                                 RhiRect box, int32_t u0, bool mirror)
+{
+    memcpy(cb->col, s_ps.debt.col, sizeof(cb->col));
+    cb->mode[0] = s_ps.debt.mode;
+    const bool fold = (s_ps.debt.mode & ICO_DF_FOLD) != 0u;
+    memcpy(cb->aux0, s_ps.debt.steps, sizeof(cb->aux0));
+    cb->aux1[0] = fold ? s_ps.debt.meta : 0u; /* no step: the identity */
+    cb->aux1[1] = fold ? s_ps.debt.alphas : 0u;
+    cb->aux1[2] = fold ? s_ps.debt.bars : 0u;
+    RdRwinMap m;
+    const int32_t dx = s_ps.debt.dx + (rd__rwin_sabotage() ? 1 : 0);
+    if (!rd__rwin_map(turns, picW, picH, box, u0, mirror, dx, s_ps.debt.dy, &m)) {
+        memset(&m, 0, sizeof(m));
+    }
+    rd__rwin_map_cb(&m, cb);
+}
+
 bool rd__present_scene_ready(RhiFormat outFmt)
 {
-    const int fs = rd__present_scene_fs();
+    const int fs = rd__present_scene_present_fs();
     if (!g_rd.fs[fs].id) {
         return false;
     }

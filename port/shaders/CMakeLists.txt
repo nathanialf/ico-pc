@@ -776,6 +776,9 @@ ico_add_shader(reduce_float_fades_ps reduce_float.hlsl reduce_float_fades_ps fra
                DEFINES RF_ENTRY=2)
 ico_add_shader(reduce_float_copy_ps reduce_float.hlsl reduce_float_copy_ps fragment
                DEFINES RF_ENTRY=3)
+# the reduction drawn straight into the window's image in the present's pass (reduce_window.hlsl,
+# port/render/rd_reduce_window.c: the reduction's float arithmetic at the box blit's texel)
+ico_add_shader(reduce_window_ps reduce_window.hlsl reduce_window_ps fragment)
 # the rc bench's probe draws (adreno_probe.hlsl: one block each, no loop, branch or discard): a
 # full-target draw behind fx_rect_vs with a constant colour, one point load or one bilinear sample,
 # for the bench's adreno rows (port/render/rd_adreno_rows.c, made at their first use)

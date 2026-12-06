@@ -115,6 +115,7 @@
 #include "rd_adreno_rows.h"
 #include "rd_reduce_float.h"
 #include "rd_reduce_rows.h"
+#include "rd_reduce_window.h" /* the reduction into the window */
 #include "rd_aura_rows.h"
 #include "rd_menu_lean.h"
 #include "rd_post_lean.h"
@@ -891,6 +892,7 @@ void rd__lamps_init(void)
     rd__reduce_hw_init();   /* and above 1x (rd_reduce_hw.c) */
     /* and in float at one texel a pixel (rd_reduce_float.c) */
     rd__reduce_float_init();
+    rd__rwin_init();        /* the reduction into the window's module (rd_reduce_window.c) */
     rd__soft_hw_init();     /* the softening's composite by its module (rd_soft_hw.c) */
     rd__flat_hw_init();     /* an untextured screen draw by its own entry (rd_flat_hw.c) */
     rd__mblur_spec_init();  /* the motion blur by its own entry (rd_mblur_spec.c) */
@@ -2136,6 +2138,7 @@ void rd__lamps_shutdown(void)
     rd__reduce_rows_shutdown(); /* the rc bench's reduction rows' modules (rd_reduce_rows.c) */
     /* the reduction's float modules (rd_reduce_float.c) */
     rd__reduce_float_shutdown();
+    rd__rwin_shutdown(); /* the reduction into the window's module */
 }
 
 /* WORK2's own depth (w2) from SCENE's (sc): a depth-only pass of WORK2's
@@ -2924,6 +2927,7 @@ void rd_lamps_line(void)
     rd__zc_line();             /* lists 4-6's zero work not drawn (rd_zero_cut.c) */
     rd__sadd_line();           /* their additive sheets within 2 levels (rd_sheet_add.c) */
     rd__fold_dead_line();      /* list 11's dead last sprites (rd_fold_dead.c) */
+    rd__rwin_line();           /* the reduction into the window (rd_reduce_window.c) */
     rd__fog_early_line();      /* the fog inside SCENE's pass (rd_fog_early.c) */
     rd__turn_all_line();       /* the present turned in one pass (rd_turn_all.c) */
     rd__mblur_pass_line();     /* the motion blur in SCENE's open pass (rd_mblur_pass.c) */

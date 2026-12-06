@@ -108,6 +108,8 @@
 #include "rd_present_scene.h"
 #include "rd_turn_fold.h"
 #include "rd_turn_all.h"
+#include "rd_reduce_window.h" /* the reduction into the window */
+#include "rd_tone.h"
 #include "rd_sprite_straight.h" /* rd__sstr_blit_pipe: the present by its straight-line entry */
 #include "shader_consts.h"
 
@@ -818,7 +820,7 @@ static void blit(RhiCommandList cl, RhiTexture src, uint32_t sw, uint32_t sh, Rh
     rhi_cmd_set_viewport(cl, &vp);
     rhi_cmd_set_scissor(cl, &vsc);
     RdPipeKeyInt k = rd__post_key(RD_VS_BLIT,
-                                  s_blitScene ? (uint8_t)rd__present_scene_fs()
+                                  s_blitScene ? (uint8_t)rd__present_scene_present_fs()
                                               : (tone ? RD_FS_BLIT_TONE : RD_FS_BLIT),
                                   dstFmt);
     RhiPipeline pipe = rd__get_pipeline(&k);
@@ -849,6 +851,15 @@ static void blit(RhiCommandList cl, RhiTexture src, uint32_t sw, uint32_t sh, Rh
         cb.tex[2] = 1.0f / (float)sw;
         cb.tex[3] = 1.0f / (float)sh;
         cb.aux1[3] = s_blitTurns; /* blit_vs: the source read at the turned position */
+        if (s_blitScene && rd__present_scene_exact()) {
+            /* the reduction into the window: the image's pixel mapped to
+             * SCENE's texel (reduce_window_ps; u0 a whole texel there) */
+            const RhiRect wb = *box;
+            rd__present_scene_window_cb(&cb, s_blitTurns, s_blitTurns ? s_blitPicW : dw,
+                                        s_blitTurns ? s_blitPicH : dh, wb, (int32_t)u0,
+                                        mirror != 0);
+            cb.aux1[3] = s_blitTurns;
+        }
         /* the straight-line entry of the present's DrawCB where on
            (rd_sprite_straight.c), else blit_ps or blit_tone_ps */
         RdPipeKeyInt bk = k;
@@ -2697,6 +2708,29 @@ int rd__present_scene_present_why(void)
 static void d179MarkerRecord(RhiCommandList cl, RdTargetRec *disp);
 #endif
 
+/* the reduction into the window's present facts (rd_reduce_window.h): the
+ * box blit of DISPLAY as rd__present_record draws it below where nothing
+ * else reads DISPLAY (pw, the present's own reasons: 0 none) */
+static int rwinWhy(const RdTargetRec *disp, int pw)
+{
+    RdRwinPresent p;
+    memset(&p, 0, sizeof(p));
+    p.presentWhy = pw;
+    if (!pw && s_outW && s_outH) {
+        RhiRect box;
+        outputBox(s_outW, s_outH, &box);
+        const float crop = sourceCrop(disp, disp->tw);
+        float u0, u1;
+        const bool snapped = snapWindow(disp->tw, crop, box.w, &u0, &u1);
+        p.oneTexel = (crop == 0.0f && disp->tw == box.w && disp->th == box.h) ||
+                     (snapped && disp->th == box.h);
+        p.whole = u0 == floorf(u0) && disp->th == box.h;
+        p.tone = rd__tone_active();
+        p.pipe = rd__present_scene_ready(s_outFormat);
+    }
+    return rd__rwin_present_why(&p);
+}
+
 void rd__present_record(RhiCommandList cl)
 {
     if (s_turnFailed) {
@@ -2719,8 +2753,17 @@ void rd__present_record(RhiCommandList cl)
      * else drawn from SCENE first, in this list before its first pass */
     bool fromScene = false;
     if (rd__present_scene_owed()) {
-        const int why = rd__present_scene_present_why();
+        int why = rd__present_scene_present_why();
         fromScene = why == 0 && rd__present_scene_ready(s_outFormat);
+        if (rd__present_scene_exact()) {
+            /* the reduction into the window (rd_reduce_window.h): the box
+             * blit one texel a pixel at whole texels and rows, no colour
+             * adjustment; else DISPLAY drawn from SCENE first, as below */
+            const int rw = rwinWhy(disp, why);
+            rd__rwin_present_note(rw, s_outW, s_outH, s_turns);
+            fromScene = rw == RD_RWIN_P_TAKEN;
+            why = fromScene ? 0 : (why ? why : RD_PS_WHY_WINFORM);
+        }
         if (!fromScene) {
             (void)rd__present_scene_draw(cl, why ? why : RD_PS_WHY_DEVICE);
         }
@@ -2887,7 +2930,7 @@ void rd__present_record(RhiCommandList cl)
             const RdTurnFoldPresent fp = {
                 .crt = rd__crt_on(),
                 .depth = depthWanted(),
-                .scene = fromScene && src.id == disp->color.id,
+                .scene = fromScene && src.id == disp->color.id && !rd__present_scene_exact(),
                 .oneToOne = oneTexel,
                 .batches = s_ov.buf.bCount,
                 .capture = s_cap.armed || s_shot.armed || s_shot.copied || rd__icon_hold_asked(),
@@ -2939,6 +2982,12 @@ void rd__present_record(RhiCommandList cl)
             /* from SCENE: src is still DISPLAY's texture (no reduce, FSR
              * 1.0 or downsample took it: rd__present_scene_present_why) */
             s_blitScene = fromScene && src.id == disp->color.id;
+            if (s_blitScene && rd__present_scene_exact() && !oneTexel) {
+                /* the facts changed under the record: DISPLAY drawn after all */
+                (void)rd__present_scene_draw(cl, RD_PS_WHY_WINFORM);
+                rd__transition(cl, disp->color, &disp->colorState, RHI_STATE_SHADER_READ);
+                s_blitScene = false;
+            }
             const RhiTexture from = s_blitScene ? rd__present_scene_texture(cl) : src;
             /* folded: the image's turned size, the box and scissor turned
              * in blit (s_blitTurns) */

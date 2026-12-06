@@ -148,6 +148,7 @@
 #include "rd_pipe_finish.h"
 #include "rd_plain_camera.h"
 #include "rd_present_scene.h"
+#include "rd_reduce_window.h"
 #include "rd_shadow_tile.h"
 #include "rd_volume_bounds.h" /* the volumes' bounded twins */
 #include "rd_volume_fs.h"
@@ -5925,7 +5926,8 @@ uint32_t rd__enumerate_reachable_screen(RdPipeKeyInt *out, uint32_t max)
      * outputs and its draw of DISPLAY on demand (RGBA8), only while the
      * switch is on (off by default in v0.11.5) and the module is in the
      * table; so a start with it off makes no pipeline more */
-    if (rd__present_scene_on() && g_rd.fs[RD_FS_BLIT_SCENE].id) {
+    n = rd__rwin_keys(out, max, n); /* rd_reduce_window.c */
+    if ((rd__present_scene_on() || rd__rwin_on()) && g_rd.fs[RD_FS_BLIT_SCENE].id) {
         const RdPipeKeyInt sceneA = rd__post_key(RD_VS_BLIT, RD_FS_BLIT_SCENE, RHI_FMT_RGBA8_UNORM);
         const RdPipeKeyInt sceneB = rd__post_key(RD_VS_BLIT, RD_FS_BLIT_SCENE, RHI_FMT_BGRA8_UNORM);
         n = rd__add_pipe_key(out, max, n, &sceneA);
