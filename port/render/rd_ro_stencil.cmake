@@ -6,7 +6,8 @@
 # stencil's users (the shadow window's volumes and resolve, DATE's bit, the shadow tiles' marks)
 # over 20000 synthetic frames: no pass left untouched holds a draw with a stencil mode, some
 # passes left untouched, none without the load op or off, and the sabotage twin (a live window
-# untouched too) caught; the guard's truth table and the why texts.
+# untouched too) caught; the form's table (the load op NONE, else the layout, ICO_RD_RO_STENCIL=
+# layout the layout alone), the guard's truth table and the why texts.
 target_sources(ico_render PRIVATE rd_ro_stencil.c)
 
 add_executable(rd_ro_stencil_test test/rd_ro_stencil_test.c)
@@ -24,9 +25,11 @@ if(ICO_RUN_TESTS)
 endif()
 
 # rd_ro_stencil_ab (test/rd_ro_stencil_ab.cmake): the fixtures of test/fixtures/lists/ro_stencil.txt
-# at the Pixel 4 XL's setting on the VkRenderPass path (the phone's), the fog read in place, ICO_RD_RO_STENCIL=0 against the default: every target byte for byte, the same passes and
-# draws, no guard hit, and at each setting at least one read-only pass with its stencil untouched.
-# No device or no load op NONE: SKIP.
+# at the Pixel 4 XL's setting on the VkRenderPass path (the phone's), the fog read in place,
+# ICO_RD_RO_STENCIL=0 against the default (the load op NONE) and against ICO_RD_RO_STENCIL=layout
+# (the Vulkan 1.1 form the phone takes, forced): every target byte for byte, the same passes and
+# draws, no guard hit, and at each setting at least one read-only pass with its stencil not loaded
+# in each form.  No device, or a device with neither form: SKIP.
 include(rd_fixture.cmake)
 if(ICO_RUN_TESTS AND TARGET rd_replay_tool)
     file(MAKE_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/ro_stencil_ab")

@@ -1,5 +1,7 @@
 /* rd_ro_stencil_test: the rule that leaves a read-only pass's stencil
- * untouched (rd_ro_stencil.c rd__ro_stencil_rule) against a model of the
+ * untouched (rd_ro_stencil.c rd__ro_stencil_rule), and the form it takes
+ * (rd__ro_stencil_form: the load op NONE, else the layout, ICO_RD_RO_STENCIL=
+ * layout the layout alone; the table), against a model of the
  * stencil's users (docs/port/RENDER_PERF_3.md, "The shadow break's
  * stencil").
  *
@@ -138,8 +140,26 @@ static int runModel(bool cap, int env, int frames, int *untouched)
 
 int main(void)
 {
-    /* the rule's table */
-    for (int env = -1; env <= 2; env++) {
+    /* the form's table: the load op NONE first, the layout where the device
+     * has no load op, env 3 (layout) the layout alone */
+    for (int env = -1; env <= 3; env++) {
+        for (int ln = 0; ln < 2; ln++) {
+            for (int ar = 0; ar < 2; ar++) {
+                const int f = rd__ro_stencil_form(ln != 0, ar != 0, env);
+                const int want = env == 3 ? (ar ? RD_ROS_FORM_LAYOUT : RD_ROS_FORM_NONE)
+                                 : ln     ? RD_ROS_FORM_LOAD_NONE
+                                 : ar     ? RD_ROS_FORM_LAYOUT
+                                          : RD_ROS_FORM_NONE;
+                CHECK(f == want, "form: env %d load op none %d layout %d: %d, want %d", env, ln, ar,
+                      f, want);
+            }
+        }
+    }
+    for (int i = 0; i < RD_ROS_FORM_COUNT; i++) {
+        CHECK(strcmp(rd__ro_stencil_form_text(i), "?") != 0, "form %d has no text", i);
+    }
+    /* the rule's table (env 3, the layout forced, as 1) */
+    for (int env = -1; env <= 3; env++) {
         for (int live = 0; live < 2; live++) {
             const int w0 = rd__ro_stencil_rule(false, env, live != 0);
             CHECK(w0 == RD_ROS_CAP, "no load op: %d for env %d live %d", w0, env, live);
@@ -168,6 +188,9 @@ int main(void)
     int u1 = 0;
     bad = runModel(true, 1, frames, &u1);
     CHECK(bad == 0 && u1 > 0, "env 1: %d read, %d untouched", bad, u1);
+    int u3 = 0;
+    bad = runModel(true, 3, frames, &u3);
+    CHECK(bad == 0 && u3 > 0, "env 3 (layout): %d read, %d untouched", bad, u3);
     int u0 = 0;
     bad = runModel(true, 0, frames, &u0);
     CHECK(bad == 0 && u0 == 0, "env 0: %d untouched", u0);
