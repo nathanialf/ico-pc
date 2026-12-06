@@ -280,15 +280,16 @@ bool rd__hold_active(void);
 bool rd__hold_selftest_due(const RdFrame *f, int keep, bool present);
 void rd__hold_selftest_mid(void);
 /* the replay tool's ICO_RD_HOLD_FAKE_TICK: fn runs on the replaying thread
- * between the self-test's two pictures (NULL: none) */
-void rd__hold_selftest_between(void (*fn)(void));
+ * between the self-test's two pictures (at 0) and after the full picture,
+ * before the self-test's second read-back (at 1) (NULL: none) */
+void rd__hold_selftest_between(void (*fn)(int at));
 void rd__hold_selftest_end(bool ok);
 /* The self-test's two pictures hold the renderer's state for both
  * (rd_thread.h rd__reads_hold): the held replay's reads do not end the
  * hand-over, so the game thread's next calls (its next tick: a frame slot
  * reset, its temporaries freed, meshes and textures written) wait until the
- * full picture's reads end too; both pictures are made from the state the
- * game thread posted. */
+ * full picture's reads and the self-test's second read-back end too; both
+ * pictures are made and read from the state the game thread posted. */
 
 /* the self-test's difference (rd_hold_diff.c), on a failure only */
 #define RD_HOLD_DIFF_FIRST 4

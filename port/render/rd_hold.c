@@ -913,11 +913,11 @@ static bool readBoth(int k)
 static bool s_selfReadOk;
 
 /* the replay tool's test fake (ICO_RD_HOLD_FAKE_TICK): called between the
- * self-test's two pictures, where the game thread's next tick falls on a
- * device when the reads have ended */
-static void (*s_between)(void);
+ * self-test's two pictures (0) and before its second read-back (1), where
+ * the game thread's next tick falls on a device when the reads have ended */
+static void (*s_between)(int at);
 
-void rd__hold_selftest_between(void (*fn)(void))
+void rd__hold_selftest_between(void (*fn)(int at))
 {
     s_between = fn;
 }
@@ -926,15 +926,27 @@ void rd__hold_selftest_mid(void)
 {
     s_selfReadOk = readBoth(0);
     s_h.self = SELF_FULL;
-    rd__reads_hold(false); /* the full picture's reads end the hand-over */
+    /* the reads stay held through the full picture and its read-back: the
+       full replay's own rd__reads_done does nothing, rd__hold_selftest_end
+       ends the hand-over after readBoth(1) (its target records, the read-back
+       hooks' draws and their temporaries are what the game thread's next
+       tick resets and frees) */
     if (s_between) {
-        s_between();
+        s_between(0);
     }
 }
 
 void rd__hold_selftest_end(bool ok)
 {
+    if (s_between) {
+        s_between(1);
+    }
     ok = ok && s_selfReadOk && readBoth(1);
+    /* the self-test's last read: the hand-over ends here (an outer job's end
+       clears the hold anyway, rd_thread.c, so a path that never gets here
+       cannot leave the game thread waiting) */
+    rd__reads_hold(false);
+    rd__reads_done();
     const double ms = rd__now_ms() - s_h.selfT0; /* the files below left out */
     uint64_t diff[2] = {0, 0};
     /* the difference's words and pictures, on a failure only (an equal
