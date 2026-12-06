@@ -399,6 +399,7 @@ bool rd__sfd_selftest(void)
     size_t differ = 0, unsteady = 0, first = 0;
     uint32_t worst = 0, folded = 0;
     if (built) {
+        rd__fog_timing(true); /* no probe or edge read: the fog as in a game frame */
         rd__sfd_force(1);
         sfGatherAll(&f);
         rd__sfd_force(0);
@@ -410,6 +411,7 @@ bool rd__sfd_selftest(void)
         rd__sfd_force(0);
         okB = okA && sfReplayRead(&f, t, b, size);
         rd__sfd_force(-1);
+        rd__fog_timing(false);
         if (okA && okB && okC) {
             for (size_t k = 0; k < size; k++) {
                 unsteady += b[k] != c[k];
