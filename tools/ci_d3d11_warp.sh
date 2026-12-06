@@ -102,7 +102,12 @@ report_failure() {
 }
 
 # run_test <name> <command...>: the command's output to <name>.log, its exit
-# status noted
+# status noted.  The two streams are taken apart and joined after the run
+# (the errors' lines, then the output's): written into one file they
+# collided (v0.12.1: a block of rd_replay_tool's --stats output ended in
+# the middle of a line and the next 15 bytes of a backend line were gone,
+# so a log_has check missed a line that had been printed); every check
+# here is a search of the log, none reads the order of the two streams
 run_test() {
     local name="$1"
     shift
@@ -110,8 +115,10 @@ run_test() {
     local t0 t1 rc
     t0=$(date +%s)
     echo "== $name: $*"
-    (cd "$WORK" && "$TIMEOUT" 2400 "$@") > "$log" 2>&1
+    (cd "$WORK" && "$TIMEOUT" 2400 "$@") > "$log.out" 2> "$log"
     rc=$?
+    cat "$log.out" >> "$log"
+    rm -f "$log.out"
     t1=$(date +%s)
     local verdict="passed"
     if [ "$rc" -eq 77 ]; then
