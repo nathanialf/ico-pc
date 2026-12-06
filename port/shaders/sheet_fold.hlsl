@@ -17,7 +17,8 @@
 // test against SCENE's depth (gs_depth of its one GS Z, as the members' corners have it), the
 // triangle that holds the pixel (edge functions, the top-left rule on a tie), the colour and
 // STQ from that triangle's planes, the colour's integer (vu_col_int), one tap of t1 at S/Q,
-// T/Q, the texel's integer, MODULATE (or DECAL), the GS's premultiplied term
+// T/Q with the member's footprint (SampleGrad: its level of a generated chain), the texel's
+// integer, MODULATE (or DECAL), the GS's premultiplied term
 // min(floor(Cs FIX / 128), 255) (vu_dual_out_f DF_PREMUL), summed; the sum clamped once
 // (rd_sheet_fold.h: the members' integer terms added one by one under COLCLAMP give the same
 // bytes).  The output's alpha 0: SCENE's alpha under the run is written again before any read
@@ -99,8 +100,16 @@ float4 sheet_fold_ps(float4 pos : SV_Position) : SV_Target0
             precise float q = tq.w + qq.x * dg.x + qq.y * dg.y;
             const float3 col = max(floor(cs.rgb + 0.5), 0.0);
             const float2 uv = float2(cs.w, tt) / q;
-            const float3 t = max(floor(g_texture.SampleLevel(g_sampler, uv, 0.0).rgb * 255.0 + 0.5),
-                                 0.0);
+            // the tap as the member's Sample takes it: its footprint from the UV's change a
+            // target texel (the planes' derivative of S/Q and T/Q, a GS pixel being g_vp.zw
+            // texels), so a mip chain the Enhanced filter generated is read at the member's
+            // level (trilinear or anisotropic: the sampler s1 is the member's)
+            const float2 ux = (float2(px.w, tq.y) - uv * qq.x) / q;
+            const float2 uy = (float2(py.w, tq.z) - uv * qq.y) / q;
+            const float3 t =
+                max(floor(g_texture.SampleGrad(g_sampler, uv, ux / g_vp.z, uy / g_vp.w).rgb * 255.0 +
+                          0.5),
+                    0.0);
             const float3 m = (h.z & 0x1000u) != 0u ? t : min(floor(t * col * (1.0 / 128.0)), 255.0);
             sum += min(floor(m * float(h.z & 0xFFu) * (1.0 / 128.0)), 255.0);
             break;

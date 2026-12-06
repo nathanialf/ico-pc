@@ -613,12 +613,17 @@ uint64_t rd__sfd_ring_bytes(const RdFrame *f, int keep)
             return 0;
         }
     }
-    /* the run's texture and sampler (the first member's), one level */
+    /* the run's texture and sampler (the first member's): a game image, its
+       level 0 alone or with the chain the Enhanced filter generates from it
+       (rd_upload.c texLevels; the fold's tap takes the member's level,
+       foldDraw); not a pack's replacement, the TIM2's own levels, or the
+       Original preset's GS levels (rd_replay.c drawGsLevels) */
     const SfdMember *m0 = &w->m[0];
     const RdTexRec *t = rd__tex_rec(m0->tex);
     if (!t || t->kind != RD_TEXKIND_IMAGE || t->gsLevels > 1u || t->replacement ||
-        t->mipLevels > 1u) {
-        refuse(SFD_R_TEXTURE, "the run's texture is not one plain image level");
+        (t->mipLevels > 1u && g_rd.settings.preset == RD_PRESET_ORIGINAL)) {
+        refuse(SFD_R_TEXTURE, "the run's texture is not a game image with its level 0 alone or "
+                              "the Enhanced filter's chain");
         free(w);
         return 0;
     }
@@ -777,6 +782,22 @@ void rd__sfd_upload(void)
     rd__transition(cl, s_sfd.tex, &s_sfd.texState, RHI_STATE_SHADER_READ);
 }
 
+/* the members' sampler (rd_replay.c texSampler for a game image): with
+   the Enhanced filter on and the texture's generated chain, a linear
+   minification samples trilinear (anisotropic under that option) over the
+   chain; else the one-level sampler.  sheet_fold_ps taps it by SampleGrad
+   with the member's footprint, so the level and filter are the member's */
+static RhiSampler foldSampler(const RdTexRec *t)
+{
+    int i =
+        (s_sfd.mag ? 1 : 0) | (s_sfd.min ? 2 : 0) | (s_sfd.wrapS ? 4 : 0) | (s_sfd.wrapT ? 8 : 0);
+    if (t->mipLevels > 1u && s_sfd.min == RD_FILTER_LINEAR && g_rd.filterUpgrade) {
+        i += RD_SAMPLER_COUNT *
+             (g_rd.filterUpgrade >= RD_FILTER_UPGRADE_ANISOTROPIC ? 2 : RD_SAMPLER_SET_MIP_LINEAR);
+    }
+    return g_rd.samplers[i];
+}
+
 /* the fold's draw at the first folded member (r in its pass): false where
    it cannot be made (the run then drawn as today) */
 static bool foldDraw(Replay *r)
@@ -847,8 +868,7 @@ static bool foldDraw(Replay *r)
     b[0].aspect = RHI_ASPECT_COLOR;
     b[1].slot = 1;
     b[1].type = RHI_BIND_SAMPLER;
-    b[1].sampler = rd__sampler((RdFilter)s_sfd.mag, (RdFilter)s_sfd.min, (RdWrap)s_sfd.wrapS,
-                               (RdWrap)s_sfd.wrapT);
+    b[1].sampler = foldSampler(t);
     b[2].slot = 2;
     b[2].type = RHI_BIND_SAMPLED_TEXTURE;
     b[2].texture = sc->depth;
