@@ -636,8 +636,11 @@ static void switchesRestore(void)
     if (s_sw.set[RD_BENCH_S_SHEET_ADD_ON] || s_sw.set[RD_BENCH_S_SHEET_ADD_OFF]) {
         rd__sadd_force(-1); /* rd_sheet_add.c */
     }
-    if (s_sw.set[RD_BENCH_S_SHEET_FOLD_ON] || s_sw.set[RD_BENCH_S_SHEET_FOLD_OFF] ||
-        s_sw.set[RD_BENCH_S_SHEET_FOLD_LEVEL] || s_sw.set[RD_BENCH_S_SHEET_FOLD_TABLE]) {
+    bool sfdSet = false;
+    for (int k = RD_BENCH_S_SHEET_FOLD_LOOP; k <= RD_BENCH_S_SHEET_FOLD_SPLIT32; k++) {
+        sfdSet = sfdSet || s_sw.set[k];
+    }
+    if (sfdSet || s_sw.set[RD_BENCH_S_SHEET_FOLD_ON] || s_sw.set[RD_BENCH_S_SHEET_FOLD_OFF]) {
         rd__sfd_force(-1); /* rd_sheet_fold_draw.c */
     }
     if (s_sw.set[RD_BENCH_S_ZHIDE_DRAWS] || s_sw.set[RD_BENCH_S_ZHIDE_TRIS]) {
@@ -1157,13 +1160,21 @@ static void switchSetHere(int sw)
         rd__sadd_force(0); /* every candidate drawn, counted */
         break;
     case RD_BENCH_S_SHEET_FOLD_ON:
-        rd__sfd_force(RD_SFD_FORM_LEAN); /* the run folded into one draw, past the self-test */
+        rd__sfd_force(
+            RD_SFD_FORM_DEFAULT); /* the run folded (the split form), past the self-test */
         break;
-    case RD_BENCH_S_SHEET_FOLD_LEVEL:
-        rd__sfd_force(RD_SFD_FORM_LEAN | RD_SFD_FORM_LEVEL); /* the taps behind the tests */
-        break;
-    case RD_BENCH_S_SHEET_FOLD_TABLE:
-        rd__sfd_force(RD_SFD_FORM_LEAN | RD_SFD_FORM_TABLE); /* the earlier form's table */
+    case RD_BENCH_S_SHEET_FOLD_LOOP: /* the fold's other forms, in RD_SFD_FORM_* order */
+    case RD_BENCH_S_SHEET_FOLD_SPLIT8:
+    case RD_BENCH_S_SHEET_FOLD_S19:
+    case RD_BENCH_S_SHEET_FOLD_S19_BRANCH:
+    case RD_BENCH_S_SHEET_FOLD_S19_BOX:
+    case RD_BENCH_S_SHEET_FOLD_S19_BOX_TILE:
+    case RD_BENCH_S_SHEET_FOLD_S19_BOX_LEVEL:
+    case RD_BENCH_S_SHEET_FOLD_SPLIT32:
+        rd__sfd_force(sw == RD_BENCH_S_SHEET_FOLD_LOOP ? RD_SFD_FORM_LEAN
+                      : sw == RD_BENCH_S_SHEET_FOLD_SPLIT32
+                          ? RD_SFD_FORM_SPLIT32
+                          : RD_SFD_FORM_SPLIT8 + (int)(sw - RD_BENCH_S_SHEET_FOLD_SPLIT8));
         break;
     case RD_BENCH_S_SHEET_FOLD_OFF:
         rd__sfd_force(0); /* the run drawn as today, its members counted */
@@ -2912,14 +2923,39 @@ int rd_bench_candidates(const RdBenchFrame *b, RdBenchVariant *out, int max)
              RD_BENCH_S_SHEET_FOLD_ON, 0);
         cand(out, max, &n, "sheet fold: the run of stacked sheets as one draw: off (drawn)",
              RD_BENCH_S_SHEET_FOLD_OFF, 0);
-        cand(out, max, &n,
-             "sheet fold: the run of stacked sheets as one draw, each layer's tap at its level "
-             "behind its tests (priced)",
-             RD_BENCH_S_SHEET_FOLD_LEVEL, 0);
-        cand(out, max, &n,
-             "sheet fold: the run of stacked sheets as one draw, its layer table read per "
-             "triangle (the earlier form, priced)",
-             RD_BENCH_S_SHEET_FOLD_TABLE, 0);
+
+        static const struct {
+            const char *name;
+            int sw;
+        } k_sfdRows[] = {
+            {("sheet fold: the run of stacked sheets as one draw, the lean form's loop over the "
+              "layers (priced)"),
+             RD_BENCH_S_SHEET_FOLD_LOOP},
+            {("sheet fold: the run of stacked sheets as one draw, by region with every slot "
+              "evaluated (priced)"),
+             RD_BENCH_S_SHEET_FOLD_SPLIT8},
+            {("sheet fold: the run of stacked sheets as one draw, 19 layers straight, every "
+              "test a weight (priced)"),
+             RD_BENCH_S_SHEET_FOLD_S19},
+            {("sheet fold: the run of stacked sheets as one draw, 19 layers unrolled with the "
+              "loop's branches (priced)"),
+             RD_BENCH_S_SHEET_FOLD_S19_BRANCH},
+            {("sheet fold: the run of stacked sheets as one draw, 19 layers straight, each "
+              "outline its box (priced, wrong where a sheet is not its box)"),
+             RD_BENCH_S_SHEET_FOLD_S19_BOX},
+            {("sheet fold: the run of stacked sheets as one draw, 19 layers straight, each "
+              "outline its box, the tile mask a weight (priced)"),
+             RD_BENCH_S_SHEET_FOLD_S19_BOX_TILE},
+            {("sheet fold: the run of stacked sheets as one draw, 19 layers straight, each "
+              "outline its box, the taps at their level (priced)"),
+             RD_BENCH_S_SHEET_FOLD_S19_BOX_LEVEL},
+            {"sheet fold: the run of stacked sheets as one draw, by 32 regions (priced)",
+             RD_BENCH_S_SHEET_FOLD_SPLIT32},
+        };
+
+        for (size_t k = 0; k < sizeof(k_sfdRows) / sizeof(k_sfdRows[0]); k++) {
+            cand(out, max, &n, k_sfdRows[k].name, k_sfdRows[k].sw, 0);
+        }
     }
     /* lists 4-6's draws and triangles that SCENE's depth hides wholly left
      * out, where the frame has a list 4-6 VU mesh on SCENE (rd_zhide.h: the
@@ -3861,8 +3897,14 @@ static unsigned swFamily(int sw)
     case RD_BENCH_S_SHEET_ADD_OFF:
     case RD_BENCH_S_SHEET_FOLD_ON: /* the run of stacked sheets folded (rd_sheet_fold_draw.c) */
     case RD_BENCH_S_SHEET_FOLD_OFF:
-    case RD_BENCH_S_SHEET_FOLD_LEVEL:
-    case RD_BENCH_S_SHEET_FOLD_TABLE:
+    case RD_BENCH_S_SHEET_FOLD_LOOP:
+    case RD_BENCH_S_SHEET_FOLD_SPLIT8:
+    case RD_BENCH_S_SHEET_FOLD_S19:
+    case RD_BENCH_S_SHEET_FOLD_S19_BRANCH:
+    case RD_BENCH_S_SHEET_FOLD_S19_BOX:
+    case RD_BENCH_S_SHEET_FOLD_S19_BOX_TILE:
+    case RD_BENCH_S_SHEET_FOLD_S19_BOX_LEVEL:
+    case RD_BENCH_S_SHEET_FOLD_SPLIT32:
     case RD_BENCH_S_ZHIDE_DRAWS: /* what SCENE's depth hides wholly (rd_zhide.h) */
     case RD_BENCH_S_ZHIDE_TRIS:
     case RD_BENCH_S_HIZ0_ON: /* list 0's Hi-Z test (rd_vis.h rd__vis_bench_row) */
@@ -3995,8 +4037,8 @@ void rd_bench_variant_marks(RdBenchVariant *v)
                   v->sw == RD_BENCH_S_GLOW_CLEANUP_OFF || v->sw == RD_BENCH_S_SHEET_ADD_ON ||
                   v->sw == RD_BENCH_S_SHEET_ADD_OFF ||
                   v->sw == RD_BENCH_S_SHEET_FOLD_ON || /* rd_sheet_fold_draw.c */
-                  v->sw == RD_BENCH_S_SHEET_FOLD_OFF || v->sw == RD_BENCH_S_SHEET_FOLD_LEVEL ||
-                  v->sw == RD_BENCH_S_SHEET_FOLD_TABLE ||
+                  v->sw == RD_BENCH_S_SHEET_FOLD_OFF ||
+                  (v->sw >= RD_BENCH_S_SHEET_FOLD_LOOP && v->sw <= RD_BENCH_S_SHEET_FOLD_SPLIT32) ||
                   v->sw == RD_BENCH_S_ZHIDE_DRAWS || /* rd_zhide.h */
                   v->sw == RD_BENCH_S_ZHIDE_TRIS ||
                   v->sw == RD_BENCH_S_HIZ0_ON || /* rd_vis.h rd__vis_bench_row */

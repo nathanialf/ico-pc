@@ -714,9 +714,14 @@ fog sheets) the run not drawn, the run drawn with a 1 x 1 texture, and with its 
 priced. The probe rows of one full-target draw of N taps are retired: the real fold
 (`port/render/rd_sheet_fold_draw.c`) took their module's slot and is priced by its own pair in the
 scene family, `sheet fold: the run of stacked sheets as one draw: on` and `...: off (drawn)` and
-two variants of the on row, `..., each layer's tap at its level behind its tests (priced)` and
-`..., its layer table read per triangle (the earlier form, priced)` (ROWS `as_one_draw` selects
-the four), each counting the run's members it folded or drew. Lines: `rd: sheet price: <row>:
+seven variants of the on row (the split form), each isolating one construct of the fold's
+shader: `..., the lean form's loop over the layers (priced)`, `..., by region with every slot
+evaluated (priced)`, `..., 19 layers straight, every test a weight (priced)`, `..., 19 layers
+unrolled with the loop's branches (priced)`, `..., 19 layers straight, each outline its box
+(priced, wrong where a sheet is not its box)`, `..., 19 layers straight, each outline its box, the
+tile mask a weight (priced)` and `..., 19 layers straight, each outline its box, the taps at their
+level (priced)` (ROWS `as_one_draw` selects the nine), each counting the run's members it folded
+or drew. Lines: `rd: sheet price: <row>:
 <what> (the rc bench's row; replay R; reported once a frame)`. What they decide:
 [RENDER_PERF_3.md](RENDER_PERF_3.md#the-boats-stacked-sheets-priced).
 

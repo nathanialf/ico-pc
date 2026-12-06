@@ -468,6 +468,154 @@ bool rd_sfd_lean_inside(const uint32_t *out, float x, float y)
     return outlineAt(out, x, y) != turn;
 }
 
+int rd_sfd_outline_kind(const uint32_t *out, uint32_t *edges)
+{
+    uint32_t ne = 0, axis = 0;
+    bool reflex = false;
+    for (uint32_t i = 0; i < RD_SFD_EDGES; i++) {
+        const uint32_t *e = out + (7u + i) * 4u;
+        const float a = wordF(e[0]), b = wordF(e[1]);
+        reflex = reflex || (e[3] & 2u) != 0u;
+        if (a == 0.0f && b == 0.0f) {
+            continue; /* an unused edge (always inside) */
+        }
+        ne++;
+        axis += a == 0.0f || b == 0.0f;
+    }
+    *edges = ne;
+    const bool turned = !isnan(wordF(out[11])) || !isnan(wordF(out[25])) ||
+                        !isnan(wordF(out[26])) || !isnan(wordF(out[27]));
+    if (ne != 4u || reflex || turned) {
+        return 2;
+    }
+    return axis == 4u ? 0 : 1;
+}
+
+/* the layers of the n whose box meets r */
+static uint32_t splitCount(const double (*box)[4], uint32_t n, const int32_t r[4], uint8_t *list)
+{
+    uint32_t c = 0;
+    for (uint32_t l = 0; l < n; l++) {
+        if (box[l][0] < r[2] && box[l][2] > r[0] && box[l][1] < r[3] && box[l][3] > r[1]) {
+            if (list) {
+                list[c] = (uint8_t)l;
+            }
+            c++;
+        }
+    }
+    return c;
+}
+
+static double splitArea(const int32_t r[4])
+{
+    return (double)(r[2] - r[0]) * (double)(r[3] - r[1]);
+}
+
+void rd_sfd_split(const double (*box)[4], uint32_t n, const int32_t uni[4], uint32_t maxRegions,
+                  RdSfdSplit *out)
+{
+    memset(out, 0, sizeof(*out));
+    if (n > RD_SFD_MAX_LAYERS) {
+        n = RD_SFD_MAX_LAYERS;
+    }
+    if (uni[2] <= uni[0] || uni[3] <= uni[1]) {
+        return;
+    }
+    memcpy(out->rect[0], uni, sizeof(out->rect[0]));
+    out->regions = 1;
+    if (maxRegions > RD_SFD_MAX_REGIONS) {
+        maxRegions = RD_SFD_MAX_REGIONS;
+    }
+    while (out->regions < maxRegions) {
+        /* the best cut over every region: the most taps saved */
+        double best = 0.0;
+        int32_t bi = -1, bAxis = 0, bAt = 0;
+        for (uint32_t i = 0; i < out->regions; i++) {
+            const int32_t *r = out->rect[i];
+            const double now = splitArea(r) * splitCount(box, n, r, NULL);
+            for (uint32_t l = 0; l < n; l++) {
+                for (int k = 0; k < 4; k++) {
+                    const int axis = k & 1; /* 0 x, 1 y */
+                    const double v = box[l][k];
+                    const int32_t at = (int32_t)(k < 2 ? floor(v) : ceil(v));
+                    if (at <= r[axis] || at >= r[axis + 2]) {
+                        continue;
+                    }
+                    int32_t a[4], b[4];
+                    memcpy(a, r, sizeof(a));
+                    memcpy(b, r, sizeof(b));
+                    a[axis + 2] = at;
+                    b[axis] = at;
+                    const double then = splitArea(a) * splitCount(box, n, a, NULL) +
+                                        splitArea(b) * splitCount(box, n, b, NULL);
+                    if (now - then > best) {
+                        best = now - then;
+                        bi = (int32_t)i;
+                        bAxis = axis;
+                        bAt = at;
+                    }
+                }
+            }
+        }
+        if (bi < 0) {
+            break;
+        }
+        int32_t *r = out->rect[bi], *s = out->rect[out->regions++];
+        memcpy(s, r, sizeof(out->rect[0]));
+        r[bAxis + 2] = bAt;
+        s[bAxis] = bAt;
+    }
+    for (uint32_t i = 0; i < out->regions; i++) {
+        out->count[i] = splitCount(box, n, out->rect[i], out->layer[i]);
+    }
+}
+
+uint32_t rd_sfd_split_draws(const RdSfdSplit *s)
+{
+    uint32_t d = 0;
+    for (uint32_t i = 0; i < s->regions; i++) {
+        d += (s->count[i] + RD_SFD_SLOTS - 1u) / RD_SFD_SLOTS;
+    }
+    return d;
+}
+
+void rd_sfd_split_taps(const RdSfdSplit *s, double *mean, uint32_t *max)
+{
+    double sum = 0.0, area = 0.0;
+    *max = 0;
+    for (uint32_t i = 0; i < s->regions; i++) {
+        const double a = splitArea(s->rect[i]);
+        sum += a * s->count[i];
+        area += a;
+        *max = s->count[i] > *max ? s->count[i] : *max;
+    }
+    *mean = area > 0.0 ? sum / area : 0.0;
+}
+
+/* the forms' words for ICO_RD_SHEET_FOLD (RD_SFD_FORM_* order from LEAN) */
+static const char *const k_formWord[RD_SFD_FORM_COUNT] = {
+    [RD_SFD_FORM_LEAN] = "loop",
+    [RD_SFD_FORM_SPLIT] = "split",
+    [RD_SFD_FORM_SPLIT8] = "split8",
+    [RD_SFD_FORM_S19] = "s19",
+    [RD_SFD_FORM_S19_BRANCH] = "s19branch",
+    [RD_SFD_FORM_S19_BOX] = "s19box",
+    [RD_SFD_FORM_S19_BOX_TILE] = "s19boxtile",
+    [RD_SFD_FORM_S19_BOX_LEVEL] = "s19boxlevel",
+    [RD_SFD_FORM_SPLIT32] = "split32",
+};
+
+int rd_sfd_env_form(const char *env)
+{
+    const char *v = env ? env : getenv("ICO_RD_SHEET_FOLD");
+    for (int k = RD_SFD_FORM_LEAN; v && k < RD_SFD_FORM_COUNT; k++) {
+        if (strcmp(v, k_formWord[k]) == 0) {
+            return k;
+        }
+    }
+    return 0;
+}
+
 int rd_sfd_env(const char *env)
 {
     const char *v = env ? env : getenv("ICO_RD_SHEET_FOLD");
@@ -477,7 +625,7 @@ int rd_sfd_env(const char *env)
     if (strcmp(v, "0") == 0) {
         return 0;
     }
-    if (strcmp(v, "1") == 0) {
+    if (strcmp(v, "1") == 0 || rd_sfd_env_form(v) != 0) {
         return 1;
     }
     if (strcmp(v, "held") == 0) {
@@ -628,7 +776,19 @@ static struct {
     uint32_t lean[RD_SFD_MAX_LAYERS][RD_SFD_LVEC * 4u];
     uint32_t leanRefused;
     double leanMiss;
-    int form; /* the drawn fold's RD_SFD_FORM_* bits */
+    int form; /* the drawn fold's RD_SFD_FORM_* */
+    /* the plan's form, its layers folded (the straight forms take at most
+       RD_SFD_K: the rest drawn as today), the split (the SPLIT forms) and
+       its draws, the draws the last fold made; the outlines by kind
+       (rd_sfd_outline_kind: boxes, turned rectangles, others) and the
+       others' edges */
+    int planForm;
+    uint32_t nFold;
+    RdSfdSplit split;
+    uint32_t splitDraws, drawn;
+    uint32_t kinds[3], otherEdges;
+    double altTaps[2]; /* the split at 16 and 32 rectangles: taps a fragment, largest, draws */
+    uint32_t altMax[2], altDraws[2];
 } s_sfd = {.env = -2, .force = -1, .list = -1, .test = -1};
 
 /* a refusal counted, said once a run by reason */
@@ -653,14 +813,41 @@ static int envOf(void)
 
 void rd__sfd_force(int v)
 {
-    s_sfd.force = v < 0 ? -1 : v & (RD_SFD_FORM_LEAN | RD_SFD_FORM_LEVEL | RD_SFD_FORM_TABLE);
+    s_sfd.force = v < 0 ? -1 : v > 0 && v < RD_SFD_FORM_COUNT ? v : 0;
 }
 
-/* the form drawn: the bench's, else the lean form */
+/* the form drawn: the bench's, else the default form */
 static int formOf(void)
 {
-    return s_sfd.force > 0 ? s_sfd.force : RD_SFD_FORM_LEAN;
+    static int envForm = -1;
+    if (envForm < 0) {
+        envForm = rd_sfd_env_form(NULL);
+    }
+    return s_sfd.force > 0 ? s_sfd.force : envForm > 0 ? envForm : RD_SFD_FORM_DEFAULT;
 }
+
+static bool formSplit(int form)
+{
+    return form == RD_SFD_FORM_SPLIT || form == RD_SFD_FORM_SPLIT8 || form == RD_SFD_FORM_SPLIT32;
+}
+
+static bool formStraight(int form)
+{
+    return form >= RD_SFD_FORM_S19 && form <= RD_SFD_FORM_S19_BOX_LEVEL;
+}
+
+static const char *const k_form[RD_SFD_FORM_COUNT] = {
+    [0] = "none",
+    [RD_SFD_FORM_LEAN] = "the lean form (a loop over the layers)",
+    [RD_SFD_FORM_SPLIT] = "the split form (loop-free, a draw a region)",
+    [RD_SFD_FORM_SPLIT8] = "the split form with every slot evaluated",
+    [RD_SFD_FORM_S19] = "19 layers straight",
+    [RD_SFD_FORM_S19_BRANCH] = "19 layers unrolled with the lean form's branches",
+    [RD_SFD_FORM_S19_BOX] = "19 layers straight, each outline its box",
+    [RD_SFD_FORM_S19_BOX_TILE] = "19 layers straight, each outline its box, the tile mask a weight",
+    [RD_SFD_FORM_S19_BOX_LEVEL] = "19 layers straight, each outline its box, the taps SampleLevel",
+    [RD_SFD_FORM_SPLIT32] = "the split form at 32 rectangles",
+};
 
 bool rd__sfd_on(void)
 {
@@ -702,14 +889,14 @@ uint64_t rd__sfd_folded_count(void)
     return s_sfd.foldedAll;
 }
 
-void rd__sfd_last_form(bool *began, uint32_t *levels, const char **sampler, bool *lean)
+void rd__sfd_last_form(bool *began, uint32_t *levels, const char **sampler, const char **form,
+                       uint32_t *draws)
 {
     *began = s_sfd.began;
     *levels = s_sfd.levels;
-    /* set < 0: the lean tap, at the level of the members' set -1 - set */
-    const int set = s_sfd.set < 0 ? -1 - s_sfd.set : s_sfd.set;
-    *sampler = set == 2 ? "anisotropic" : set ? "trilinear" : "one-level";
-    *lean = s_sfd.set < 0;
+    *sampler = s_sfd.set == 2 ? "anisotropic" : s_sfd.set ? "trilinear" : "one-level";
+    *form = k_form[s_sfd.form > 0 && s_sfd.form < RD_SFD_FORM_COUNT ? s_sfd.form : 0];
+    *draws = s_sfd.drawn;
 }
 
 const char *rd__sfd_fs_name(int fs)
@@ -1157,12 +1344,66 @@ uint64_t rd__sfd_ring_bytes(const RdFrame *f, int keep)
     s_sfd.pending = true;
     s_sfd.replay = g_rd.replayCounter + 1u;
     free(w);
+    /* the form's plan: the layers folded, the outlines by kind, the split
+       (SCENE's texels: GS x at (x - (2048 - w / 2)) sx - ox, each box
+       widened by RD_SFD_REGION_MARGIN GS pixels, so a region names every
+       layer that can reach a pixel of it; the regions tile the union's
+       texels, so each pixel is drawn once) */
+    s_sfd.planForm = formOf();
+    s_sfd.nFold = formStraight(s_sfd.planForm) && n > RD_SFD_K ? RD_SFD_K : n;
+    memset(s_sfd.kinds, 0, sizeof(s_sfd.kinds));
+    s_sfd.otherEdges = 0;
+    for (uint32_t k = 0; k < n; k++) {
+        uint32_t ne = 0;
+        const int kind = rd_sfd_outline_kind(s_sfd.lean[k], &ne);
+        s_sfd.kinds[kind]++;
+        s_sfd.otherEdges += kind == 2 ? ne : 0u;
+    }
+    memset(&s_sfd.split, 0, sizeof(s_sfd.split));
+    memset(s_sfd.altTaps, 0, sizeof(s_sfd.altTaps));
+    memset(s_sfd.altMax, 0, sizeof(s_sfd.altMax));
+    memset(s_sfd.altDraws, 0, sizeof(s_sfd.altDraws));
+    s_sfd.splitDraws = 1;
+    if (formSplit(s_sfd.planForm) && sc) {
+        const double sx = sc->sx > 0.0f ? sc->sx : 1.0, sy = sc->sy > 0.0f ? sc->sy : 1.0;
+        const double gx0 = 2048.0 - tw * 0.5, gy0 = 2048.0 - th * 0.5, ox = sc->ox;
+        const double mg = RD_SFD_REGION_MARGIN;
+        double px[RD_SFD_MAX_LAYERS][4];
+        for (uint32_t k = 0; k < n; k++) {
+            px[k][0] = (boxes[k][0] - mg - gx0) * sx - ox;
+            px[k][1] = (boxes[k][1] - mg - gy0) * sy;
+            px[k][2] = (boxes[k][2] + mg - gx0) * sx - ox;
+            px[k][3] = (boxes[k][3] + mg - gy0) * sy;
+        }
+        const int32_t pu[4] = {(int32_t)fmax(floor((uni[0] - mg - gx0) * sx - ox), 0.0),
+                               (int32_t)fmax(floor((uni[1] - mg - gy0) * sy), 0.0),
+                               (int32_t)fmin(ceil((uni[2] + mg - gx0) * sx - ox), (double)sc->tw),
+                               (int32_t)fmin(ceil((uni[3] + mg - gy0) * sy), (double)sc->th)};
+        /* the taps a fragment at 16 and 32 rectangles, for the line */
+        for (int k = 0; k < 2; k++) {
+            RdSfdSplit *alt = malloc(sizeof(*alt));
+            if (alt) {
+                rd_sfd_split((const double (*)[4])px, n, pu, k ? 32u : 16u, alt);
+                rd_sfd_split_taps(alt, &s_sfd.altTaps[k], &s_sfd.altMax[k]);
+                s_sfd.altDraws[k] = rd_sfd_split_draws(alt);
+                free(alt);
+            }
+        }
+        rd_sfd_split((const double (*)[4])px, n, pu,
+                     s_sfd.planForm == RD_SFD_FORM_SPLIT32 ? 32u : RD_SFD_REGIONS, &s_sfd.split);
+        s_sfd.splitDraws = rd_sfd_split_draws(&s_sfd.split);
+        if (s_sfd.splitDraws == 0u || s_sfd.splitDraws > RD_SFD_MAX_DRAWS) {
+            s_sfd.splitDraws = 0; /* drawn as today (foldDraw refuses) */
+        }
+    }
     const RhiLimits *lim = rhi_limits();
     const uint64_t pa = lim->copyRowPitchAlign ? lim->copyRowPitchAlign : 1u;
     const uint64_t pitch = ((uint64_t)RD_SFD_TABLE_W * 16u + pa - 1u) / pa * pa;
-    /* the table, and the fold's block (DrawCB and the lean layers) */
+    /* the table, and the fold's blocks (DrawCB and the layers, a draw's) */
     return pitch * s_sfd.rows + (lim->copyOffsetAlign ? lim->copyOffsetAlign : 16u) + 16u +
-           sizeof(IcoDrawCB) + sizeof(s_sfd.lean) + (lim->uniformAlign ? lim->uniformAlign : 256u);
+           (uint64_t)(s_sfd.splitDraws ? s_sfd.splitDraws : 1u) *
+               (sizeof(IcoDrawCB) + sizeof(s_sfd.lean) +
+                (lim->uniformAlign ? lim->uniformAlign : 256u));
 }
 
 void rd__sfd_upload(void)
@@ -1244,20 +1485,17 @@ static double lodOf(const uint32_t *lw, const RdTexRec *t, const RdTargetRec *sc
 /* the members' sampler (rd_replay.c texSampler for a game image): with
    the Enhanced filter on and the texture's generated chain, a linear
    minification samples trilinear (anisotropic under that option) over the
-   chain; else the one-level sampler.  sheet_fold_ps taps it by SampleGrad
-   with the member's footprint, so the level and filter are the member's */
-static RhiSampler foldSampler(const RdTexRec *t, int form)
+   chain; else the one-level sampler.  sheet_fold_ps's implicit taps through
+   it take the members' level and filter (one UV map a layer: its
+   derivatives the members') */
+static RhiSampler foldSampler(const RdTexRec *t)
 {
     int i =
         (s_sfd.mag ? 1 : 0) | (s_sfd.min ? 2 : 0) | (s_sfd.wrapS ? 4 : 0) | (s_sfd.wrapT ? 8 : 0);
+    /* every form's: the members' own sampler (S19_BOX_LEVEL's SampleLevel
+       through it too) */
     s_sfd.set = memberSet(t, s_sfd.min);
-    /* the implicit tap: the members' own sampler; the LEVEL form's
-       (SampleLevel at the layer's level) the trilinear set over the same
-       chain */
-    const bool level = (form & RD_SFD_FORM_LEVEL) != 0;
-    const int set = !level || s_sfd.set == 0 ? s_sfd.set : RD_SAMPLER_SET_MIP_LINEAR;
-    s_sfd.set = level ? -1 - s_sfd.set : s_sfd.set;
-    return g_rd.samplers[i + RD_SAMPLER_COUNT * set];
+    return g_rd.samplers[i + RD_SAMPLER_COUNT * s_sfd.set];
 }
 
 /* the reads a fragment of the run's box makes, counted on the CPU (the once
@@ -1401,7 +1639,11 @@ static bool foldDraw(Replay *r)
         refuse(SFD_R_PASS, "the fold's module or pipeline not made");
         return false;
     }
-    const int form = formOf();
+    const int form = s_sfd.planForm;
+    if (formSplit(form) && s_sfd.splitDraws == 0u) {
+        refuse(SFD_R_PASS, "its split past the draws a fold makes");
+        return false;
+    }
     RhiBinding b[4];
     memset(b, 0, sizeof(b));
     b[0].slot = 1;
@@ -1410,7 +1652,7 @@ static bool foldDraw(Replay *r)
     b[0].aspect = RHI_ASPECT_COLOR;
     b[1].slot = 1;
     b[1].type = RHI_BIND_SAMPLER;
-    b[1].sampler = foldSampler(t, form);
+    b[1].sampler = foldSampler(t);
     b[2].slot = 2;
     b[2].type = RHI_BIND_SAMPLED_TEXTURE;
     b[2].texture = sc->depth;
@@ -1426,8 +1668,11 @@ static bool foldDraw(Replay *r)
     }
     const RhiCommandList cl = rd__replay_cl();
 
-    /* DrawCB's words (fx_rect_vs reads them) and the lean form's layers
-       after them (sheet_fold.hlsl g_sfL), one block */
+    /* DrawCB's words (fx_rect_vs reads them) and the layers after them
+       (sheet_fold.hlsl g_sfL), one block a draw: the whole fold's (LEAN and
+       the straight forms: one draw over the members' scissor), or a
+       region's slots (the SPLIT forms: a draw a region, or two where it
+       names more than RD_SFD_SLOTS layers, its scissor the region's) */
     static struct {
         IcoDrawCB cb;
         uint32_t layer[RD_SFD_MAX_LAYERS][RD_SFD_LVEC * 4u];
@@ -1435,7 +1680,6 @@ static bool foldDraw(Replay *r)
 
     IcoDrawCB *cb = &blk.cb;
     memset(cb, 0, sizeof(*cb)); /* GS Z 0: the fullscreen triangle at depth 0.0, test ALWAYS */
-    cb->mode[0] = s_sfd.n;
     cb->mode[1] = s_sfd.tilesX;
     cb->mode[2] = RD_SFD_MAX_LAYERS;
     cb->mode[3] = (uint32_t)form;
@@ -1443,25 +1687,64 @@ static bool foldDraw(Replay *r)
     cb->param[1] = (float)s_sfd.grid[1];
     cb->param[2] = (float)(1.0 / s_sfd.grid[2]);
     cb->param[3] = (float)s_sfd.tilesY;
-    /* the implicit tap's nearness of a 2 x 2 quad: two texels in GS pixels */
+    /* the lean form's nearness of a 2 x 2 quad: two texels in GS pixels */
     cb->uvRect[0] = sc->sx > 0.0f ? 2.0f / sc->sx : 2.0f;
     cb->uvRect[1] = sc->sy > 0.0f ? 2.0f / sc->sy : 2.0f;
-    memset(blk.layer, 0, sizeof(blk.layer));
-    memcpy(blk.layer, s_sfd.lean, (size_t)s_sfd.n * sizeof(s_sfd.lean[0]));
-    const RdUniform u = rd__draw_group_n(&blk, (uint32_t)sizeof(blk));
-    if (!u.group.id) {
-        refuse(SFD_R_PASS, "its block not made (the ring full)");
-        return false;
-    }
     rd__set_pipeline(cl, pipe, &key);
     rd__bind_uniform(cl, 0, r->frameBG);
-    rd__bind_uniform(cl, 1, u);
     rhi_cmd_set_bind_group(cl, 2, g2);
-    rd__replay_draw(cl, 3, 0, 1);
-    rd__stats_here()->draws++;
+    const RhiRect own = r->sc;
+    uint32_t drawn = 0;
+    const uint32_t regions = formSplit(form) ? s_sfd.split.regions : 1u;
+    for (uint32_t i = 0; i < regions; i++) {
+        const uint32_t count = formSplit(form) ? s_sfd.split.count[i] : s_sfd.nFold;
+        RhiRect rc = own;
+        if (formSplit(form)) {
+            /* the region within the members' scissor */
+            const int32_t *q = s_sfd.split.rect[i];
+            const int32_t x0 = q[0] > own.x ? q[0] : own.x, y0 = q[1] > own.y ? q[1] : own.y;
+            const int32_t x1 = q[2] < own.x + (int32_t)own.w ? q[2] : own.x + (int32_t)own.w;
+            const int32_t y1 = q[3] < own.y + (int32_t)own.h ? q[3] : own.y + (int32_t)own.h;
+            if (x1 <= x0 || y1 <= y0 || count == 0u) {
+                continue;
+            }
+            rc = (RhiRect){x0, y0, (uint32_t)(x1 - x0), (uint32_t)(y1 - y0)};
+            rhi_cmd_set_scissor(cl, &rc);
+        }
+        for (uint32_t c0 = 0; c0 < count || (c0 == 0u && count == 0u); c0 += RD_SFD_SLOTS) {
+            const uint32_t k =
+                formSplit(form) ? (count - c0 < RD_SFD_SLOTS ? count - c0 : RD_SFD_SLOTS) : count;
+            cb->mode[0] = k;
+            memset(blk.layer, 0, sizeof(blk.layer));
+            for (uint32_t j = 0; j < k; j++) {
+                const uint32_t l = formSplit(form) ? s_sfd.split.layer[i][c0 + j] : j;
+                memcpy(blk.layer[j], s_sfd.lean[l], sizeof(s_sfd.lean[0]));
+            }
+            const RdUniform u = rd__draw_group_n(&blk, (uint32_t)sizeof(blk));
+            if (!u.group.id) {
+                if (formSplit(form)) {
+                    rhi_cmd_set_scissor(cl, &own);
+                }
+                /* a fold half drawn cannot be undone: said, the members not drawn again */
+                refuse(SFD_R_PASS, "its block not made (the ring full)");
+                return drawn > 0u;
+            }
+            rd__bind_uniform(cl, 1, u);
+            rd__replay_draw(cl, 3, 0, 1);
+            rd__stats_here()->draws++;
+            drawn++;
+            if (!formSplit(form)) {
+                break;
+            }
+        }
+    }
+    if (formSplit(form)) {
+        rhi_cmd_set_scissor(cl, &own);
+    }
     s_sfd.began = began;
     s_sfd.levels = t->mipLevels;
     s_sfd.form = form;
+    s_sfd.drawn = drawn;
     return true;
 }
 
@@ -1477,7 +1760,7 @@ bool rd__sfd_vu(Replay *r, const RdFrame *f, const RdCmd *c)
     }
     const uint32_t i = (uint32_t)(c - base);
     bool member = false;
-    for (uint32_t k = 0; k < s_sfd.n && !member; k++) {
+    for (uint32_t k = 0; k < s_sfd.nFold && !member; k++) {
         member = s_sfd.idx[k] == i;
     }
     if (!member) {
@@ -1493,28 +1776,41 @@ bool rd__sfd_vu(Replay *r, const RdFrame *f, const RdCmd *c)
         if (s_sfd.drawOk) {
             s_sfd.folded++;
             s_sfd.foldedAll++;
-            s_sfd.foldedMembers += s_sfd.n;
+            s_sfd.foldedMembers += s_sfd.nFold;
             if (!s_sfd.said) {
                 s_sfd.said = true;
-                double rd[9];
+                double rd[9], taps = 0.0, layersMean = 0.0;
+                uint32_t tapMax = 0;
                 readsOf(rd);
+                rd_sfd_split_taps(&s_sfd.split, &taps, &tapMax);
+                for (uint32_t i = 0; i < s_sfd.split.regions; i++) {
+                    layersMean += (double)s_sfd.split.count[i] / s_sfd.split.regions;
+                }
                 rd__log(
                     "sheet fold: the run %d:%u..%u (%u sheets, %u folded, %u left as today for "
-                    "the lean form) drawn as one draw through %s (form %d) in %s: boxes %.0f GS "
+                    "the form) drawn through %s (form %d: %s) in %s: boxes %.0f GS "
                     "px^2, union %.0f (%.2f x), mask %ux%u tiles of %.0f GS px naming %.2f layers "
                     "a pixel; one UV map a layer, its largest miss %.4f texels; texel reads a "
                     "fragment: the lean form's %.2f (largest %.0f: the depth and a tap a layer "
                     "whose box holds it), with taps behind the tests at most %.2f (largest %.0f), "
                     "the earlier form's %.2f (largest %.0f: the depth, the mask, %.2f taps and "
-                    "the table); outline against the triangles: %.0f of %.0f samples differ "
-                    "(reported once a run)",
-                    s_sfd.list, s_sfd.first, s_sfd.last, s_sfd.members, s_sfd.n, s_sfd.leanRefused,
-                    SFD_MODULE, s_sfd.form,
+                    "the table); outline against the triangles: %.0f of %.0f samples differ; "
+                    "%u draws; the split: %u regions naming %.2f layers a region (largest %u), "
+                    "taps a fragment %.2f (largest %u; at 16 rectangles %.2f, largest %u, %u "
+                    "draws; at 32 %.2f, largest %u, %u draws); outlines: %u boxes, %u turned "
+                    "rectangles, %u others (%u edges) (reported once a run)",
+                    s_sfd.list, s_sfd.first, s_sfd.last, s_sfd.members, s_sfd.nFold,
+                    s_sfd.leanRefused + (s_sfd.n - s_sfd.nFold), SFD_MODULE, s_sfd.form,
+                    k_form[s_sfd.form],
                     s_sfd.began ? "a read-only depth pass begun for it"
                                 : "the fog's read-only depth pass",
                     s_sfd.sum, s_sfd.uni, s_sfd.uni > 0.0 ? s_sfd.sum / s_sfd.uni : 0.0,
                     s_sfd.tilesX, s_sfd.tilesY, s_sfd.grid[2], s_sfd.visit, s_sfd.leanMiss, rd[2],
-                    rd[3], rd[7], rd[8], rd[0], rd[1], rd[4], rd[5], rd[6]);
+                    rd[3], rd[7], rd[8], rd[0], rd[1], rd[4], rd[5], rd[6], s_sfd.drawn,
+                    s_sfd.split.regions, layersMean, s_sfd.split.regions ? tapMax : 0u, taps,
+                    tapMax, s_sfd.altTaps[0], s_sfd.altMax[0], s_sfd.altDraws[0], s_sfd.altTaps[1],
+                    s_sfd.altMax[1], s_sfd.altDraws[1], s_sfd.kinds[0], s_sfd.kinds[1],
+                    s_sfd.kinds[2], s_sfd.otherEdges);
             }
         }
     }
