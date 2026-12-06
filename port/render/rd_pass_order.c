@@ -11,10 +11,30 @@ void rd_pass_order_reset(RdPassOrder *o)
     memset(o, 0, sizeof(*o));
 }
 
+int rd_pass_order_size_free(int kind, int target)
+{
+    return target == RD_PERF_TARGET_RECORD || kind == RD_PERF_PASS_DATE;
+}
+
+/* like pieces: the same kind, target, list, effect and sub-step, and the same size unless the
+   kind's size is not its key */
+static int alike(const RdPerfPass *a, const RdPerfPass *q)
+{
+    return a->kind == q->kind && a->target == q->target && a->list == q->list &&
+           a->post == q->post && a->sub == q->sub &&
+           (rd_pass_order_size_free(q->kind, q->target) || (a->w == q->w && a->h == q->h));
+}
+
 static int same(const RdPassOrderEntry *e, const RdPerfPass *q, uint8_t nth)
 {
-    return e->kind == q->kind && e->target == q->target && e->list == q->list &&
-           e->post == q->post && e->w == q->w && e->h == q->h && e->sub == q->sub && e->nth == nth;
+    const RdPerfPass a = {.kind = e->kind,
+                          .target = e->target,
+                          .list = e->list,
+                          .post = e->post,
+                          .sub = e->sub,
+                          .w = e->w,
+                          .h = e->h};
+    return alike(&a, q) && e->nth == nth;
 }
 
 void rd_pass_order_add(RdPassOrder *o, const RdPerfPass *p, uint32_t n, double spanMs)
@@ -32,8 +52,7 @@ void rd_pass_order_add(RdPassOrder *o, const RdPerfPass *p, uint32_t n, double s
         uint32_t nth = 0;
         for (uint32_t i = 0; i < k; i++) {
             const RdPerfPass *b = &p[i];
-            nth += b->kind == q->kind && b->target == q->target && b->list == q->list &&
-                   b->post == q->post && b->w == q->w && b->h == q->h && b->sub == q->sub;
+            nth += (uint32_t)alike(b, q);
         }
         const uint8_t nt = (uint8_t)(nth > 255u ? 255u : nth);
         RdPassOrderEntry *e = NULL;
@@ -56,10 +75,16 @@ void rd_pass_order_add(RdPassOrder *o, const RdPerfPass *p, uint32_t n, double s
             e->post = q->post;
             e->w = q->w;
             e->h = q->h;
+            e->wMax = q->w;
+            e->hMax = q->h;
             e->sub = q->sub;
             e->nth = nt;
         }
         const double ms = q->gpuUs >= 0.0f ? (double)q->gpuUs / 1e3 : 0.0;
+        e->w = q->w < e->w ? q->w : e->w;
+        e->h = q->h < e->h ? q->h : e->h;
+        e->wMax = q->w > e->wMax ? q->w : e->wMax;
+        e->hMax = q->h > e->hMax ? q->h : e->hMax;
         e->seen++;
         e->posSum += (double)k;
         e->draws += (double)q->draws;
@@ -151,7 +176,7 @@ int rd_pass_order_text(const RdPassOrder *o, char *buf, size_t n)
         const RdPassOrderEntry *e = &o->e[idx[k]];
         const RdPerfPass lp = {
             .kind = e->kind, .target = e->target, .list = e->list, .post = e->post, .sub = e->sub};
-        char label[40], in[32] = "", mb[96] = "";
+        char label[40], in[32] = "", mb[96] = "", size[32];
         rd_perf_pass_label(&lp, label, sizeof(label));
         const double med = rd_pass_order_median(e->ms, e->nms);
         sum += med * (double)e->seen / r;
@@ -168,8 +193,23 @@ int rd_pass_order_text(const RdPassOrder *o, char *buf, size_t n)
                 snprintf(mb + l, sizeof(mb) - l, " %.1f", e->kb[5] * s);
             }
         }
-        w = snprintf(buf + at, n - at, " %u %s %s %ux%u %.2f (%.0f %%) %.0f draws%s%s;", k + 1,
-                     label, rd_perf_target_name(e->target), (unsigned)e->w, (unsigned)e->h, med,
+        {
+            /* the size, or the range of sizes where it is not the key */
+            char ws[14], hs[14];
+            if (e->wMax != e->w) {
+                snprintf(ws, sizeof(ws), "%u-%u", (unsigned)e->w, (unsigned)e->wMax);
+            } else {
+                snprintf(ws, sizeof(ws), "%u", (unsigned)e->w);
+            }
+            if (e->hMax != e->h) {
+                snprintf(hs, sizeof(hs), "%u-%u", (unsigned)e->h, (unsigned)e->hMax);
+            } else {
+                snprintf(hs, sizeof(hs), "%u", (unsigned)e->h);
+            }
+            snprintf(size, sizeof(size), "%sx%s", ws, hs);
+        }
+        w = snprintf(buf + at, n - at, " %u %s %s %s %.2f (%.0f %%) %.0f draws%s%s;", k + 1, label,
+                     rd_perf_target_name(e->target), size, med,
                      span > 0.0 ? 100.0 * med / span : 0.0, e->draws / (double)e->seen, mb, in);
     }
     if (w < 0 || (size_t)w >= n - at) {
