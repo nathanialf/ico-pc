@@ -2751,6 +2751,19 @@ meaningless there, counts and bytes only):
   133 mesh draws have blending off), pictures compared 4, differing 0; `... the repeat writing
   nothing` replaced 133 (draws +133); the picture check 7 compared, 0 differing; the picture after
   the bench the same bytes.
+- lamps 1-1151, `ROWS=left_out,first_half,split_in_two,nothing_drawn` (16 variants, the other
+  rows those words name among them): every variant ran 16 of 16; `list 0's every other mesh draw
+  left out` replaced 66 (draws -66); `... first half of triangles alone` replaced 133 (draws +0);
+  `... each split in two` replaced 114 (draws +114: the mesh draws of 6 triangles or more),
+  pictures compared 4, differing 0; `list 0's pass with nothing drawn` replaced 144 (draws -144:
+  every GPU draw of the pass, the volumes' included); the picture check 31 compared, 0 differing;
+  the picture after the bench the same bytes.
+- boat 42-4436, `ROWS=load_and_store_alone,drawn_twice`: list 0's opaque repeat replaced 71
+  (draws +71), pictures compared 4, differing 0; list 0's repeat writing nothing replaced 151;
+  `list 3's pass with nothing drawn` replaced 60 (draws -60); list 3's repeat writing nothing
+  replaced 39 (its mesh draws: lists 4-6's sheets, every one blended); `list 3's pass's opaque mesh
+  draws drawn twice` replaced 0: the boat's list 3 pass has no mesh draw with blending off. The
+  picture check 11 compared, 0 differing; the picture after the bench the same bytes.
 VTXLAVA_MORE
 The bench lists its variants up to a cap of 160, and on the lamps frame these rows sat past it
 (`... (past the bench's 160 variants)`), so a run naming them by ROWS was never offered them. Now,
