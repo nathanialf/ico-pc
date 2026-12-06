@@ -18,17 +18,18 @@
  *             every VU draw evaluates its corners in its own vertex shader
  *             (exact: the pre-pass self-test compares the two byte for
  *             byte); counts the frame's VU commands drawn the old way
- *   on        the pre-pass on (the run's own); counts the entries recorded
+ *   on        the pre-pass on (the run's own); counts the commands its step 1
+ *             walked (its entries: recorded, or left to the native draw)
  *   twice     the pre-pass recorded twice in the replay (its CPU steps and
  *             both passes once more; the second record the same bytes, so
  *             the picture the same; priced: what the passes cost); counts
- *             the entries recorded the second time
+ *             the commands walked the second time
  *   compute   the record written by compute dispatches (no render pass)
  *             where the run writes it by the vertex shaders' stores, and
  *   stores    the stores where the run writes it by compute dispatches:
  *             the other buffered way (rd_vu_record.c rd__vu_record_bench;
  *             the same bytes by the record's design); each counts the
- *             entries recorded the other way
+ *             commands walked
  *   skin      where the VU skin check is on (an Adreno with a window) every
  *             skinned command is kept in the pre-pass and drawn by
  *             vu_main_vs, because the check picks its command at the draw
