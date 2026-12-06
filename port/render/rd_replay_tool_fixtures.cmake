@@ -21,6 +21,14 @@ if(ICO_RUN_TESTS AND TARGET rd_replay_tool)
                      "-DARGS=--enhanced|--aspect|4:3|--resolution|2x|--present|1280x960"
                      -P "${CMAKE_CURRENT_SOURCE_DIR}/test/rd_replay_tool_still.cmake")
     set_tests_properties(rd_replay_tool_still PROPERTIES SKIP_REGULAR_EXPRESSION "SKIP:" TIMEOUT 600)
+    # the traffic ledger (rd_replay_tool --traffic): every pass's loads and stores with their
+    # readers on a shadow frame at the Pixel 4 XL's setting (test/rd_traffic_ledger.cmake)
+    add_test(NAME rd_traffic_ledger
+             COMMAND "${CMAKE_COMMAND}" -DTOOL=$<TARGET_FILE:rd_replay_tool> ${_rtf_fx}
+                     "-DLIST=${ICO_FIXTURE_DIR}/lists/traffic_ledger.txt"
+                     "-DOUT=${CMAKE_CURRENT_BINARY_DIR}/rd_traffic_ledger"
+                     -P "${CMAKE_CURRENT_SOURCE_DIR}/test/rd_traffic_ledger.cmake")
+    set_tests_properties(rd_traffic_ledger PROPERTIES SKIP_REGULAR_EXPRESSION "SKIP:" TIMEOUT 300)
     # the glow held between ticks (rd_glow_hold.c) against its chain drawn at
     # every present (ICO_RD_GLOW_REDRAW=1), 2 presents a tick at Enhanced 4:3
     # 2x, every present rendered: a still tick (a frame as its own tick

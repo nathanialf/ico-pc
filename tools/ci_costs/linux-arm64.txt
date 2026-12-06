@@ -1112,6 +1112,7 @@ rd_tex_gl 3.24
 rd_tex_mali 111.66
 rd_tex_pool 0.56
 rd_thread_ab 464.44  # estimate: 177.69 x 2.61, the growth of this suite's rd_replay_tool tests measured in CI run 46977865974 (2026-12-02, baf676dc3) (not reached there)
+rd_traffic_ledger 11.84  # estimate: 7.64 s local x 1.55
 rd_turn_all 0.01
 rd_turn_all_ab 86.94  # estimate: 51.37 x 1.69, the growth of this suite's rd_replay_tool tests measured in CI run 46977865974 (2026-12-02, baf676dc3) (not reached there)
 rd_turn_all_sabotage 20.06  # estimate: 11.85 x 1.69, the growth of this suite's rd_replay_tool tests measured in CI run 46977865974 (2026-12-02, baf676dc3) (not reached there)
@@ -1391,6 +1392,7 @@ rhi_gl_nobindcache 0.22
 rhi_gl_nodual 0.18
 rhi_gl_stores 0.04
 rhi_gl_sync_wait 0.00
+rhi_ledger 0.00  # estimate: 0.0 s local x 1.55
 rhi_native 0.07
 rhi_subpass_verdict 0.00
 rhi_traffic 0.00
