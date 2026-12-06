@@ -223,7 +223,7 @@ Per fragment, from the entries:
 The fog's twin (`fog_float_ps`, below) has since been retired: on the Pixel 4 XL its bench row
 pair priced no gain, and its fragment slot went to the rc bench's price of a sheet fold
 (`adreno_fold_ps`, "The boat's stacked sheets, priced" below), and from that to the fold itself
-(`sheet_fold_ps`, "The boat's stacked sheets folded" below). Its rows, its switch
+("The boat's stacked sheets folded" below, since removed). Its rows, its switch
 `ICO_RD_FLOAT_FOG`, its self-test arm and its host checks went with it. The composite's twin
 (`sprite_float_date_gt_ps`) has been retired as well: its bench row pair priced no gain on the
 Pixel 4 XL, and its slot went to the rc bench's list 0 price entries ("List 0's fragment work,
@@ -1453,9 +1453,8 @@ is at least 0, so once a step clamps every later one stays at 255 (`min(min(a + 
 group has to be refused for it. Summing the real products and rounding once instead would
 differ by up to n - 1 levels for n layers with truncation (each layer's lost fraction is below
 1) and up to ceil(n / 2) rounding to nearest; the fold avoids that by keeping each layer's floor.
-`rd_sheet_fold.h` is this model, with its unit test and sabotage twin (`rd_sheet_fold`,
-`rd_sheet_fold_sabotage`: 200,000 random stacks, the same bytes; the single rounding caught,
-up to 18 levels apart).
+A CPU model of this, with a unit test and a sabotage twin (200,000 random stacks, the same bytes;
+the single rounding caught, up to 18 levels apart), was removed with the fold.
 
 **The attributes are not.** Each layer's Cs is the texture's bilinear sample at the UV the GPU
 interpolates across that layer's own triangle, times the vertex colour interpolated and rounded
@@ -1799,337 +1798,21 @@ built.
 stops at the boxes, which do not depend on the device.
 
 The probe rows of one full-target draw of N taps (`adreno_fold_ps`, with and without the depth
-read) are retired: the fold itself ("The boat's stacked sheets folded" below) took their
-module's slot, and its own row pair prices it. The knock-out, 1x1 texture and blend-off rows
-stay, with the run finder, which the fold shares.
+read) are retired, and so is the fold itself ("The boat's stacked sheets folded" below). The
+knock-out, 1x1 texture and blend-off rows stay, with the run finder.
 
 ## The boat's stacked sheets folded
 
-**What.** `port/render/rd_sheet_fold_draw.c` (`rd_sheet_fold_draw.h`) draws the frame's longest
-run of stacked additive sheets (the price rows' finder above) as one draw through
-`sheet_fold_ps` (`port/shaders/sheet_fold.hlsl`, the slot `RD_FS_ADR_FOLD`). (This paragraph
-describes the earlier form, now the bench's TABLE variant; the default is "The lean form" below.)
-Before the replay's
-passes (with the ring's estimate, uploaded with the late uploads) the CPU builds a table
-(`RGBA32_UINT`, 131 x 96 texels): per folded layer its GS Z, FIX, depth test and texture
-function, its GS box and an anchor, and per triangle (the corners through
-`vu1ref_region_position` on the 12.4 grid, as the VU programs place them) its three edge
-functions with the top-left rule's bits and its colour and STQ planes, all in GS pixels from the
-layer's anchor; after the layers, a 32-bit layer mask per tile of 16 GS pixels (doubled until the
-grid fits) naming the layers whose box touches the tile. At the first folded member the replay
-reaches, the fold is drawn once over the members' scissor, blended ONE / ONE, test ALWAYS, no
-write. A fragment finds its GS position as the VU pixel side places the planes' corners, reads
-the mask of the tile its 2 x 2 quad's first texel lies in (each box widened up and left by two
-texels in the mask for it), and for each layer named: the layer's box, its depth test against
-SCENE's depth (`gs_depth` of its one Z, as the members' corners have it), the triangle that holds
-the pixel, the colour's integer from its plane, one tap of the run's texture through the members'
-sampler at S/Q, T/Q, MODULATE (or DECAL) and the GS's premultiplied term; the terms are summed
-and the sum clamped once (`rd_sheet_fold.c`: the same bytes as the terms added one by one). The
-tap is an implicit `Sample`, taken for every layer the quad's mask names whether or not the pixel
-passes (the term is added only where it does), so the four texels of a quad walk the same layers
-and the tap's derivatives are the quad's own: the level of a generated chain and the anisotropic
-filter are the device's own, as for the members' taps. An explicit gradient would not do on every
-device: lavapipe's `SampleGrad` takes no anisotropy where its implicit tap does (the self-test's
-frame under the anisotropic filter: the fold by `SampleGrad` gave the same bytes as through the
-trilinear sampler, while the members' own taps moved by up to 13 levels from their trilinear
-ones, so the fold failed its self-test by 13 levels).
+Removed. The fold drew the frame's longest run of stacked additive sheets (the price rows' finder
+above) as one draw through a fragment entry of its own, behind a start-up self-test, off by
+default. Every form priced on the Pixel 4 XL (Adreno 640, the boat scene's heavy frames) was a
+loss against the run drawn as today (33 to 35 ms a picture): the first form, a table walked per
+fragment, took 156.9 and 161.4 ms a picture with the fold on (+113.3 ms in a later run); the lean
+form, a loop over the layers' constants, +37.1 ms, and with its taps at their level +30.7 ms; the
+loop-free forms (the layers written out, or the run split by region) did not win either. The unit,
+its shader, its self-test, its bench rows, its CPU model and their tests are gone, and its
+fragment slot is free. The price rows above and their run finder stay.
 
-**Which members.** A member is folded where it is a prelit mesh in the region or no-test clip
-mode, every corner of every triangle it draws has its GS position (else the GPU clips it: on
-worst-42-4436 the run's first and third sheets, drawn as today), one GS Z, at most 16 triangles,
-the run's texture and sampler (a game image with its level 0 alone or the chain the Enhanced
-filter generates from it; no TIM2 levels, no pack replacement, not the Original preset's GS
-levels), every colour
-channel written, and its alpha test leaves its colour written at every pixel and no depth (Z
-write off, or AFAIL FB_ONLY / RGB_ONLY: the boat's sheets test alpha GREATER with FB_ONLY and Z
-write off). A member that may write depth refuses the whole run (the later members test against
-it). The order does not matter: the terms are non-negative and clamped at 255.
-
-**The depth.** The fold samples SCENE's depth, legal only where the pass has it bound
-read-only. On the boat's frames the fog reads the depth in place at command 1532 (list 4, held
-from fog early's copy point) and the run's first member is at 1765 (list 5): the fog's read-only
-pass reaches the run, so the fold is drawn in it and SCENE's passes are the same on and off. On a
-replay where the fog's own probe (the first fogged replay after the start or a new scene size) or
-its edge check (every 32nd fogged replay) reads the depth, `doFog` ends the open pass for that
-copy; the next pass on the depth is begun read-only again (`rd__fog_ro_resume`, `rd_fog_ro.c`:
-the plan that held the pass holds on, nothing has written the depth since), not writable, so the
-run is still in a read-only pass there (a plain replay of worst-42-4436 is such a replay: before
-the resume it took a break of SCENE of the fold's own, 22 passes against 21). Where neither is
-open the fold begins one itself (the open pass ended, the next begun read-only: the fog's "here"
-form, `rd__fog_ro_here`), and where `rd_fog_ro.c` refuses that the run is drawn as today.
-
-**The Pixel's refusals.** The phone's first bench run of the rows took the fold nowhere (every
-row `replaced_none`): the run's texture was refused as "not one plain image level" (the Pixel plays
-with the anisotropic filter, so fog1's 64 x 64 image carries the 7 levels `rd_upload.c` generates
-for it; lavapipe replays had taken the filter off); the start-up self-test's frame had no fog, so
-`rd__fog_ro_here` refused its read-only pass ("not open and cannot be begun here": the plan's
-verdict needs a fog in the frame), and the unit stayed held. `--filter anisotropic` on the replay
-tool reproduces the first, the self-test's frame without a fog the second.
-
-**The gate** (`rd_sfd_gate`): at least 8 folded layers, their GS boxes (clipped to the target)
-summing to at least 4 times their union, and the union (the mask's tiles any box touches) at
-least half the target. worst-42-4436: 19 layers, boxes 2,960,715 GS px^2 over a union of
-365,568 (8.10 times), the whole target: taken.
-
-**The picture** (lavapipe, PIXELCOST's phone-matched setting with `ICO_VK_FAKE_NO_DST=1` and
-`ICO_RD_AURA_PASTE=band`, the additive sheets unit off both ways so that only the fold differs;
-`tools/png_level_diff.py`):
-
-| frame | taken | largest difference | pixels differing | over 2 levels |
-|---|---|---|---|---|
-| worst-42-4436 | yes, 19 of 21 sheets | 1 | 73 of 4,377,600 | 0 |
-
-At the Pixel's form (the same setting with render passes as VkRenderPass objects,
-`ICO_VK_LEGACY_PASSES=1`, and `--filter anisotropic`; the start-up checks fog early's alone so
-the fog reads in place; the sheet add off both ways), the fold forced off and on, one replay each:
-
-| frame | taken | SCENE's passes off / on | draws off / on | largest difference | pixels differing |
-|---|---|---|---|---|---|
-| worst-42-4436 | yes, 19 of 21, in the fog's read-only pass | 21 / 21 | 234 / 217 | 1 | 56 |
-| at-42-4443 | yes, 19 of 21, in the fog's read-only pass | 21 / 21 | 235 / 217 | 1 | 93 |
-| at-42-4534 | no: boxes under 4 x union | 21 / 21 | 179 / 179 | 0 | 0 (the same bytes) |
-| worst-41-3023 | no: no run of 4 | 16 / 16 | 152 / 152 | 0 | 0 (the same bytes) |
-| worst-40-11867 | no: under 8 layers | 23 / 23 | 184 / 184 | 0 | 0 (the same bytes) |
-
-The bench's rows at that form (`--bench 1`, ROWS `as_one_draw`) on worst-42-4436 and at-42-4443:
-`replaced 19 draws by its own body in 1 of 1 timed replays` on both rows, passes +0, draws -17
-and -18 on the on row (lavapipe's times not quoted). With the fold's begun pass before the
-resume, the plain replay of worst-42-4436 took 22 passes against 21.
-
-**Self-test** (`RD_CHECK_SHEET_FOLD`, `rd_sheet_fold_check.c`): SCENE cleared, a flat sprite
-writing the largest Z over its left quarter, the fog reading SCENE's depth in list 4 (on a device
-that reads it in place the run then follows in the fog's read-only pass, the boat's form), and in
-list 5 ten prelit sheets over the whole of SCENE at FIX 2 to 20 (the sum mostly under 255, so a
-layer's difference is not hidden by the clamp), one 8 x 8 ramp texture, corner colours that
-differ, UV offsets per sheet, the odd sheets' UVs repeated hundreds of times (minified: the levels
-the device's filter setting generates, read trilinear or anisotropic); drawn layer by layer,
-folded, and layer by layer again; passed where the two unfolded draws agree byte for byte, the
-fold was drawn, and every colour byte lies within 2 levels; otherwise the unit stays off for the
-run with the reason in its line. The passed line names the form it ran in: `on (self-test passed:
-10 sheets folded in N draws of the split form (loop-free, a draw a region) in the fog's read-only
-depth pass, the run's texture of 4 levels through the anisotropic sampler, D of T colour bytes
-differ by up to W levels (the bound 2), in X ms)` (the form's words from `rd__sfd_last_form`). `rd_sheet_fold_phone` (`port/render/test/rd_sheet_fold_phone.cmake`) runs it at the
-Pixel's form on lavapipe (VkRenderPass objects, the Adreno fakes, the anisotropic filter, the
-read-only pass's stencil by the device's form and by the Vulkan 1.1 layout form) and fails unless
-it passes in that form: 6,721 of 2,332,800 bytes differ there, by up to 1 level, the split form as
-the lean and the earlier one (2 draws), in 11.4 s.
-
-**Switches.** A reversible item, off by default in a release candidate and in a release
-(`RD_SHEET_FOLD_DEFAULT`): on the Pixel 4 XL, with its self-test passed, the fold took the boat's
-two heavy frames to 156.9 and 161.4 ms a picture where the run drawn as today took 33 to 34 ms
-(the off row -105.5 and -108.7 ms); see "The fold on the Pixel: 157 ms" below.
-`ICO_RD_SHEET_FOLD=0|1|held` is the tests' switch (1 on without the self-test, `held` on behind
-its start-up self-test; a form's word, `loop`, `split`, `split8`, `split32`, `s19`, `s19branch`,
-`s19box`, `s19boxtile` or `s19boxlevel`, on in that form without the self-test); no config key. The rc bench's pair in the scene family,
-`sheet fold: the run of stacked sheets as one draw: on` and `...: off (drawn)` (ROWS
-`as_one_draw`), forces it either way and counts the run's members folded or drawn in
-`rowReplaced`; the variant rows are under "The loop-free forms" below. Lines: `rd: sheet fold: the run
-5:212..432 (21 sheets, 19 folded, 0 left as today for the form) drawn through sheet_fold_ps (form
-2: the split form (loop-free, a draw a region)) in the fog's read-only depth pass: boxes 2960715 GS px^2, union 365568
-(8.10 x), mask 51x28 tiles of 16 GS px naming 8.37 layers a pixel; one UV map a layer, its largest
-miss 0.0068 texels; texel reads a fragment: the lean form's 9.11 (largest 15: the depth and a tap
-a layer whose box holds it), with taps behind the tests at most 7.20 (largest 14), the earlier
-form's 278.20 (largest 464: the depth, the mask, 8.37 taps and the table); outline against the
-triangles: 0 of 740773 samples differ; 13 draws; the split: 8 regions naming 10.00 layers a region
-(largest 15), taps a fragment 10.40 (largest 15; at 16 rectangles 9.45, largest 14, 27 draws; at 32
-8.85, largest 14, 51 draws); outlines: 0 boxes, 0 turned rectangles, 19 others (152 edges)
-(reported once a run)` (or "in a read-only depth pass begun
-for it"); `rd: fog in place: the read-only pass begun again after
-the fog's own read of the depth for its probe or edge check (command 1532; reported once)`;
-a refusal once a run by reason (`rd: sheet fold: a run drawn as today: <reason> (...)`); the
-10 s line `window: sheet fold: R runs folded into one draw (S sheets) | drawn as today: <reason
-counts>`.
-### The fold on the Pixel: 157 ms
-
-The phone's rows run (Pixel 4 XL, Adreno 640, the rc's rows on the boat scene) showed the fold
-engaged and its self-test passed on the device (`on (self-test passed: 10 sheets folded into one
-draw in the fog's read-only depth pass, the run's texture of 4 levels through the anisotropic
-sampler, 69643 of 13132800 colour bytes differ by up to 2 levels (the bound 2), in 505.2 ms)`),
-and a loss: with the fold on, the two heavy boat frames took 156.9 and 161.4 ms a picture; the
-row `sheet fold: the run of stacked sheets as one draw: off (drawn)` read -105.5 and -108.7 ms
-against it. Drawn as today those frames take 33 to 34 ms. The stand-in rows priced before
-(bilinear taps from a plain image, no table) read: 6 taps -3.4 to -4.9 ms, 6 taps with the depth
-read and compares -4.2 to -6.0 ms, 12 taps inside noise, 21 taps +3 to +6 ms. The fold is off by
-default in every build since.
-
-**What made it dear (by reasoning; the phone's rows below decide).** The stand-in read no table;
-the fold's fragment read its layer table as `RGBA32_UINT` texels, and walked every triangle of
-every layer its tile named. Counted on the CPU over the run's box (the run's line above): a
-fragment of the earlier form makes 278.2 texel reads on worst-42-4436 and 286.1 on at-42-4443
-(largest 464): the depth, the tile's mask, and per layer named (8.37 and 8.61 a pixel) its header,
-box and anchor, the three edges of each of its 8 triangles (the loop runs to the end, it does not
-stop at the triangle that holds the pixel) and the hit triangle's five planes, 32 texels of 16
-bytes a layer, plus the layer's tap. That is about 30 times the stand-in's 6 to 21 reads, and of
-the order of the phone's loss. The anisotropic sampler is not a likely cause on the boat: each
-sheet maps its 64 x 64 texture once over about 830 GS pixels (4.75 target pixels a GS pixel), some
-0.016 texels a target pixel, a magnification by about 60, where the filter is the magnification
-filter (one bilinear footprint) and the anisotropy plays no part. The depth read is one a
-fragment (the stand-in's depth rows priced it as cheap).
-
-### The lean form
-
-The fold's default form since. Each layer's constants are in the draw's uniform block after
-DrawCB's 128 bytes (`rd_replay.c rd__draw_group_n`: DrawCB's dynamic slot with a longer block;
-`common.hlsli` takes the shader's own words through `ICO_DRAWCB_TAIL`), 15 vec4 a layer, 32
-layers, 7.8 KB: its GS Z, FIX, depth test, anchor and box; one UV map (S/Q, T/Q by least squares
-over its corners, refused past 1/16 texel at a corner: the boat's largest miss 0.0068 and 0.0094
-texels); one colour plane (refused where a corner is off it by 0.001: the boat's sheets have one
-colour, 47 58 62); and the outline of its triangles (`rd_sfd_lean`): the edges one triangle alone
-holds, a loop of at most 8, each with its own triangle's coefficients and top-left bit, so the
-test at a pixel is the one the per-triangle walk made. The boat's sheets are squares turned about
-35 degrees, a 3 x 3 grid of corners on the 12.4 grid, so a side's middle corner is snapped off the
-side's line by up to 1/32 GS pixel: a side is two edges, and where their corner is reflex the
-region there is the union of the two half-planes (the groups intersected); at a corner itself the
-union's top-left rules are its inner edges', so up to two corners where the edges alone answer
-otherwise are held as points where the answer is turned. On the CPU the outline's test and the
-triangles' union agree at every sample of the boat's runs (740773 and 761310, every second GS
-pixel) and in `rd_sheet_fold_draw` at every half GS pixel and every sixteenth near the corners of
-one of the boat's sheets (5,715,480 samples; 343 differ once the reflex unions are dropped). A
-member whose layer is not one outline, one colour plane and one UV map is drawn as today (on the
-boat none: 19 of 19 folded).
-
-A fragment walks the layers in order (the loop uniform over the draw, the constants read as
-uniforms), and a layer whose box its 2 x 2 quad nears takes one implicit tap through the members'
-sampler in the quad's uniform flow and adds its term where the pixel passes the box, the depth
-test and the outline. Its texel reads: SCENE's depth and the taps, no table: 9.11 a fragment on
-worst-42-4436 (largest 15) and 9.33 on at-42-4443 (largest 14), against the earlier form's 278.2
-and 286.1. The picture against the run drawn as today, lavapipe in the Pixel's form
-(`--filter anisotropic`, `ICO_VK_LEGACY_PASSES=1`, the phone-matched settings, the sheet add off):
-
-| frame | the lean form | each layer's tap at its level (LEVEL) | the earlier form (TABLE) |
-|---|---|---|---|
-| worst-42-4436 | 5638 pixels differ, largest 2 | 244167, largest 3 (4 pixels over 2) | 56, largest 1 |
-| at-42-4443 | 8178, largest 2 | 285105, largest 3 (5 over 2) | 93, largest 1 |
-
-at-42-4534, worst-41-3023 and worst-40-11867 are the same bytes with the fold on (no run, or the
-run refused). Passes 21 on and off on both boat frames, draws 234 / 235 to 217.
-
-**Why the tap stays implicit.** The brief's first candidate was a `SampleLevel` at each layer's
-level (one number a layer: the members' level from the one UV map, Vulkan's rho and, through the
-anisotropic sampler, its probe count, `lodOf`), behind the layer's tests so a failing layer takes
-no tap. On lavapipe that form leaves the bound by one level at a few pixels (the LEVEL column): its
-explicit-level taps filter apart from its implicit ones by a level here and there even where both
-are magnifications at level 0 (the same counts through the trilinear, the anisotropic and the
-one-level sampler, with a negative level, and with `SampleGrad` at the map's exact gradients), and
-up to 8 layers' differences add. What lavapipe's anisotropy does: its implicit `Sample` through
-the anisotropic sampler takes the anisotropic footprint (the self-test's minified sheets moved by
-up to 13 levels from the trilinear ones), its `SampleGrad` does not (SHEETFOLD4's finding above);
-what it does not tell is the Adreno's filter precision on either path, which only the device's
-self-test measures. So the lean form keeps the members' own implicit tap and is held to the 2-level
-bound on lavapipe; the explicit tap is a priced variant.
-
-**Rows.** The lean form's rows (on, off, LEVEL, TABLE) are replaced by the loop-free forms' rows
-below ("The loop-free forms"): the lean form keeps a priced row of its own, the LEVEL and TABLE
-forms are retired (both priced as losses on the Pixel: +30.7 and +113.3 ms on the heavy boat frame
-against the 35.0 ms baseline, the lean form +37.1).
-
-### The loop-free forms
-
-**What the phone said.** The Pixel's rows run of the lean form (Adreno 640, the
-heavy boat frame, baseline 35.0 ms): the lean form +37.1 ms, its LEVEL variant +30.7, the earlier
-TABLE form +113.3. The stand-in rows on the same run (one full-target draw, N fixed bilinear taps at
-N fixed affine maps of the pixel's position, no loop, no branch, summed): 6 taps -3.4 to -4.9 ms,
-6 taps with one depth read and 6 compares -4.2 to -6.0, 12 taps inside noise, 21 taps +3 to +6.
-Straight-line code with fixed taps is cheap on this GPU; the lean form's fragment (9.1 reads)
-differs from the stand-in's by its loop over the layers, its branches on the pixel (the quad near
-the box, the layer live), its per-layer constants read from the block by the loop's index, and its
-outline of up to 8 edges. Which of these costs is what the rows below isolate.
-
-**The forms** (`sheet_fold.hlsl`, one module, the form in `g_mode.w`; `rd_sheet_fold_draw.h`
-`RD_SFD_FORM_*`). In every loop-free form a layer is one weight, inside its box x its depth test x
-its outline (or its box alone), each compare a float (`float(a >= b)`) multiplied in, so no branch
-and no select on the pixel; its tap is always taken (an implicit `Sample` in uniform flow: the
-members' level and filter, one UV map a layer so its derivatives are the members'), and its term is
-multiplied by the weight. The straight-line code is written out by the preprocessor
-(`SF_REP8`, `SF_REP19`): DXC's SPIR-V keeps an `[unroll]`ed loop as a loop with an unroll hint and
-a variable index (checked: the first build's `[unroll]` forms left 8 loops in the SPIR-V and every
-block read by a computed index). Written out, the SPIR-V (`spirv-cross` back to GLSL) has 3,807
-block reads by a literal index (`g_sfL[285u]`) and 56 by a variable one, all in the lean form's
-loop; the loop-free forms have no loop, and their only branches are on uniform values (the frame's
-Z scale and the layer's Z inside `gs_depth`, the layer's DECAL bit in its term).
-
-- SPLIT (the default, the on row): the run drawn as a few draws by screen region. The CPU
-  (`rd_sfd_split`) cuts the union's texels into at most 8 rectangles at the layers' box edges (each
-  box widened by half a GS pixel), greedily, the cut that lowers the taps summed over the pixels
-  (area x layers) most, until 8 or no cut lowers it; each region names the layers whose box meets
-  it, and its draw (scissor the region) holds them in slots 0..K-1 of the block (a region past 8
-  layers drawn twice: the terms add under ONE / ONE, the same sum by `rd_sheet_fold.h`). The shader
-  takes slot j behind a branch on j < K, uniform over the draw. The RHI has no specialization
-  constant and the slots are full (224 of 224), so K is a uniform.
-- SPLIT8: SPLIT with every slot evaluated (a slot past K a zero layer, its weight 0, its tap at
-  texel 0): the uniform branch apart.
-- SPLIT32: SPLIT at 32 rectangles: the regions' count apart.
-- S19: one draw, 19 layers straight (a run of fewer padded by zero layers, more drawn as today):
-  the loop and the branches apart.
-- S19_BRANCH: one draw, the 19 written out with the lean form's body (its branches: the tap behind
-  the quad's nearness, the term behind live): the indices literals with the branches kept, so
-  against LOOP the indexing, against S19 the branches.
-- S19_BOX: S19 with each outline its box (4 compares): the outline's cost. Exact only where a
-  sheet's outline is its box; wrong in the picture elsewhere.
-- S19_BOX_TILE: S19_BOX times the layer's bit of the tile mask (one table `Load` a fragment): the
-  mask as a multiply.
-- S19_BOX_LEVEL: S19_BOX with each tap `SampleLevel` at the layer's level through the members'
-  sampler: the implicit tap against the explicit one.
-- LOOP: the lean form, unchanged.
-
-**Counts on the boat** (the run's line, the CPU's: worst-42-4436 / at-42-4443). The split at 8
-rectangles: 13 draws (5 of the 8 regions name more than 8 layers and are drawn twice), 10.00 /
-10.25 layers a region (largest 15), taps a fragment 10.40 / 10.66 (area-weighted mean; largest
-15). At 16 rectangles 9.45 / 9.66 (27 draws), at 32 (SPLIT32) 8.85 / 8.91 (largest 14, 51 draws).
-The per-pixel floor, a tap for each layer whose box holds the pixel, is the lean form's 8.11 /
-8.33 (its 9.11 / 9.33 reads less the depth). So by the stand-in's measure (12 fixed taps inside
-noise) the split sits below break-even on taps alone; what its per-layer ALU (the 8-edge outline,
-the depth and box weights, the term) costs on the Adreno only its row says. SPLIT8 takes 8 taps a
-draw (16 at a pixel of a region drawn twice). The straight 19-layer forms take 19 taps a fragment,
-near the stand-in's 21-tap loss: their rows isolate constructs, they are not candidates.
-
-Outlines: of the boat's 19 folded layers none is its box and none a turned rectangle
-(`rd_sfd_outline_kind`): every one is the turned square of 8 edges with 2 reflex corners (152 edges
-in all), its side's middle corner snapped off the line by up to 1/32 GS pixel. A turned-rectangle
-test (two edge pairs, 4 dot products) would be exact everywhere but in those slivers; the box
-test (S19_BOX) is wrong over a large area (below).
-
-**Pictures** (lavapipe in the Pixel's form, against the run drawn as today):
-
-| form | worst-42-4436 | at-42-4443 | draws (234 / 235 off) |
-|---|---|---|---|
-| SPLIT (on) | 5638 pixels differ, largest 2 | 8178, largest 2 | 229 / 229 |
-| SPLIT32 | 5638, 2 | 8178, 2 | 267 / 267 |
-| SPLIT8 | 5638, 2 | 8178, 2 | 229 / 229 |
-| S19, S19_BRANCH, LOOP | 5638, 2 | 8178, 2 | 217 / 217 |
-| S19_BOX, S19_BOX_TILE | 1051284, largest 12 (457228 over 2) | 1238407, largest 13 (403038 over 2) | 217 |
-| S19_BOX_LEVEL | 1208309, 12 (460888 over 2) | 1383695, 13 (409267 over 2) | 217 |
-
-Every exact form gives the lean form's bytes (the same weights, the same taps). at-42-4534,
-worst-41-3023 and worst-40-11867 are the same bytes with the split form on (no run, or the run
-refused: boxes under 4 x union, under 8 layers). The self-test in the split form: `10 sheets folded
-in 2 draws of the split form (loop-free, a draw a region) in the fog's read-only depth pass, the
-run's texture of 4 levels through the anisotropic sampler, 6721 of 2332800 colour bytes differ by
-up to 1 levels (the bound 2)`, the lean form's count; `rd_sheet_fold_phone` passes in 11.4 s.
-
-**Rows** (scene family, ROWS `as_one_draw` selects the ten; on lavapipe `bench: done; every
-variant ran: 11 of 11` on both boat frames, every fold row `replaced 19 draws by its own body in 1
-of 1 timed replays`; lavapipe times are not quoted):
-- `sheet fold: the run of stacked sheets as one draw: on`: SPLIT;
-- `sheet fold: the run of stacked sheets as one draw: off (drawn)`;
-- `..., the lean form's loop over the layers (priced)`: LOOP;
-- `..., by region with every slot evaluated (priced)`: SPLIT8 (against on: the uniform branch);
-- `..., by 32 regions (priced)`: SPLIT32 (against on: fewer taps for more draws);
-- `..., 19 layers straight, every test a weight (priced)`: S19 (against LOOP: the loop, the
-  indexing and the branches together);
-- `..., 19 layers unrolled with the loop's branches (priced)`: S19_BRANCH (against LOOP: the
-  indexing; against S19: the branches);
-- `..., 19 layers straight, each outline its box (priced, wrong where a sheet is not its box)`:
-  S19_BOX (against S19: the outline);
-- `..., 19 layers straight, each outline its box, the tile mask a weight (priced)`: S19_BOX_TILE
-  (against S19_BOX: one table read a fragment, its weight a multiply);
-- `..., 19 layers straight, each outline its box, the taps at their level (priced)`:
-  S19_BOX_LEVEL (against S19_BOX: the implicit tap against `SampleLevel`).
-All forms are one module, so every row pays the register footprint of the module's largest path
-(the SPIR-V is 765 KB: 19 written-out layers in five forms); the slot count is unchanged (224 of
-224). D3D11, GL and Metal not run. The run's line adds `D draws; the split: R regions naming L
-layers a region (largest M), taps a fragment T (largest M; at 16 rectangles ..., at 32 ...);
-outlines: B boxes, Q turned rectangles, O others (E edges)`.
 ## The shadow break's stencil
 
 **Why SCENE's pass breaks for the shadows.** In every profile the shadow chain ends SCENE's pass

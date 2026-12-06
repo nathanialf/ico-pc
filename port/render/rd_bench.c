@@ -52,18 +52,17 @@
 #include "rd_aa0_rows.h"
 #include "rd_aura_rows.h"
 #include "rd_vu_pm.h"
-#include "rd_vu_early.h"        /* their early twins (RD_BENCH_S_VU_EARLY) */
-#include "rd_snap_tile.h"       /* the composites over the live tiles (RD_BENCH_S_SNAP_TILE) */
-#include "rd_aura_alpha.h"      /* the aura's AURA_WORK into WORK0 (RD_BENCH_S_AURA_ALPHA) */
-#include "rd_aura_lerp.h"       /* the moved paste's own entry (RD_BENCH_S_AC_LEAN) */
-#include "rd_vu_early.h"        /* their early twins (RD_BENCH_S_VU_EARLY) */
-#include "rd_snap_tile.h"       /* the composites over the live tiles (RD_BENCH_S_SNAP_TILE) */
-#include "rd_zero_cut.h"        /* lists 4-6's zero work (RD_BENCH_S_ZERO_CUT) */
-#include "rd_sheet_add.h"       /* their additive sheets within 2 levels (RD_BENCH_S_SHEET_ADD_*) */
-#include "rd_sheet_fold_draw.h" /* the stacked sheets as one draw (RD_BENCH_S_SHEET_FOLD_*) */
-#include "rd_zhide.h"           /* what SCENE's depth hides wholly (RD_BENCH_S_ZHIDE_*) */
-#include "rd_vu_early.h"        /* their early twins (RD_BENCH_S_VU_EARLY) */
-#include "rd_snap_tile.h"       /* the composites over the live tiles (RD_BENCH_S_SNAP_TILE) */
+#include "rd_vu_early.h"     /* their early twins (RD_BENCH_S_VU_EARLY) */
+#include "rd_snap_tile.h"    /* the composites over the live tiles (RD_BENCH_S_SNAP_TILE) */
+#include "rd_aura_alpha.h"   /* the aura's AURA_WORK into WORK0 (RD_BENCH_S_AURA_ALPHA) */
+#include "rd_aura_lerp.h"    /* the moved paste's own entry (RD_BENCH_S_AC_LEAN) */
+#include "rd_vu_early.h"     /* their early twins (RD_BENCH_S_VU_EARLY) */
+#include "rd_snap_tile.h"    /* the composites over the live tiles (RD_BENCH_S_SNAP_TILE) */
+#include "rd_zero_cut.h"     /* lists 4-6's zero work (RD_BENCH_S_ZERO_CUT) */
+#include "rd_sheet_add.h"    /* their additive sheets within 2 levels (RD_BENCH_S_SHEET_ADD_*) */
+#include "rd_zhide.h"        /* what SCENE's depth hides wholly (RD_BENCH_S_ZHIDE_*) */
+#include "rd_vu_early.h"     /* their early twins (RD_BENCH_S_VU_EARLY) */
+#include "rd_snap_tile.h"    /* the composites over the live tiles (RD_BENCH_S_SNAP_TILE) */
 #include "rd_shadow_rects.h" /* the count and composites over rectangles (RD_BENCH_S_SHADOW_RECTS) */
 #include "rd_date_area.h"    /* the DATE snapshot's pass over its area (RD_BENCH_S_DATE_AREA) */
 #include "rd_glow_cleanup.h" /* the glow's clean-up skipped (RD_BENCH_S_GLOW_CLEANUP_*) */
@@ -638,13 +637,6 @@ static void switchesRestore(void)
     if (s_sw.set[RD_BENCH_S_SHEET_ADD_ON] || s_sw.set[RD_BENCH_S_SHEET_ADD_OFF]) {
         rd__sadd_force(-1); /* rd_sheet_add.c */
     }
-    bool sfdSet = false;
-    for (int k = RD_BENCH_S_SHEET_FOLD_LOOP; k <= RD_BENCH_S_SHEET_FOLD_SPLIT32; k++) {
-        sfdSet = sfdSet || s_sw.set[k];
-    }
-    if (sfdSet || s_sw.set[RD_BENCH_S_SHEET_FOLD_ON] || s_sw.set[RD_BENCH_S_SHEET_FOLD_OFF]) {
-        rd__sfd_force(-1); /* rd_sheet_fold_draw.c */
-    }
     if (s_sw.set[RD_BENCH_S_ZHIDE_DRAWS] || s_sw.set[RD_BENCH_S_ZHIDE_TRIS]) {
         rd__zhide_bench_set(NULL, RD_ZHIDE_OFF); /* rd_zhide_model.c: the lists put back */
     }
@@ -1183,26 +1175,6 @@ static void switchSetHere(int sw)
         break;
     case RD_BENCH_S_SHEET_ADD_OFF:
         rd__sadd_force(0); /* every candidate drawn, counted */
-        break;
-    case RD_BENCH_S_SHEET_FOLD_ON:
-        rd__sfd_force(
-            RD_SFD_FORM_DEFAULT); /* the run folded (the split form), past the self-test */
-        break;
-    case RD_BENCH_S_SHEET_FOLD_LOOP: /* the fold's other forms, in RD_SFD_FORM_* order */
-    case RD_BENCH_S_SHEET_FOLD_SPLIT8:
-    case RD_BENCH_S_SHEET_FOLD_S19:
-    case RD_BENCH_S_SHEET_FOLD_S19_BRANCH:
-    case RD_BENCH_S_SHEET_FOLD_S19_BOX:
-    case RD_BENCH_S_SHEET_FOLD_S19_BOX_TILE:
-    case RD_BENCH_S_SHEET_FOLD_S19_BOX_LEVEL:
-    case RD_BENCH_S_SHEET_FOLD_SPLIT32:
-        rd__sfd_force(sw == RD_BENCH_S_SHEET_FOLD_LOOP ? RD_SFD_FORM_LEAN
-                      : sw == RD_BENCH_S_SHEET_FOLD_SPLIT32
-                          ? RD_SFD_FORM_SPLIT32
-                          : RD_SFD_FORM_SPLIT8 + (int)(sw - RD_BENCH_S_SHEET_FOLD_SPLIT8));
-        break;
-    case RD_BENCH_S_SHEET_FOLD_OFF:
-        rd__sfd_force(0); /* the run drawn as today, its members counted */
         break;
     case RD_BENCH_S_SHADOW_RECTS:
         rd__shadow_rects_force(0); /* the count and composites over their box */
@@ -2945,49 +2917,6 @@ int rd_bench_candidates(const RdBenchFrame *b, RdBenchVariant *out, int max)
         cand(out, max, &n, "lists 4-6's additive sheets within 2 levels: off (drawn)",
              RD_BENCH_S_SHEET_ADD_OFF, 0);
     }
-    /* the run of stacked additive sheets folded into one draw, on and off,
-     * where the frame has a run of at least 4 (rd_sheet_fold_draw.c: priced,
-     * within 2 levels by measure; its gate decides at the replay, and a run
-     * it refuses counts nothing, so a row that changed nothing is flagged) */
-    if (rd__sfd_frame_has(&b->f)) {
-        cand(out, max, &n, "sheet fold: the run of stacked sheets as one draw: on",
-             RD_BENCH_S_SHEET_FOLD_ON, 0);
-        cand(out, max, &n, "sheet fold: the run of stacked sheets as one draw: off (drawn)",
-             RD_BENCH_S_SHEET_FOLD_OFF, 0);
-
-        static const struct {
-            const char *name;
-            int sw;
-        } k_sfdRows[] = {
-            {("sheet fold: the run of stacked sheets as one draw, the lean form's loop over the "
-              "layers (priced)"),
-             RD_BENCH_S_SHEET_FOLD_LOOP},
-            {("sheet fold: the run of stacked sheets as one draw, by region with every slot "
-              "evaluated (priced)"),
-             RD_BENCH_S_SHEET_FOLD_SPLIT8},
-            {("sheet fold: the run of stacked sheets as one draw, 19 layers straight, every "
-              "test a weight (priced)"),
-             RD_BENCH_S_SHEET_FOLD_S19},
-            {("sheet fold: the run of stacked sheets as one draw, 19 layers unrolled with the "
-              "loop's branches (priced)"),
-             RD_BENCH_S_SHEET_FOLD_S19_BRANCH},
-            {("sheet fold: the run of stacked sheets as one draw, 19 layers straight, each "
-              "outline its box (priced, wrong where a sheet is not its box)"),
-             RD_BENCH_S_SHEET_FOLD_S19_BOX},
-            {("sheet fold: the run of stacked sheets as one draw, 19 layers straight, each "
-              "outline its box, the tile mask a weight (priced)"),
-             RD_BENCH_S_SHEET_FOLD_S19_BOX_TILE},
-            {("sheet fold: the run of stacked sheets as one draw, 19 layers straight, each "
-              "outline its box, the taps at their level (priced)"),
-             RD_BENCH_S_SHEET_FOLD_S19_BOX_LEVEL},
-            {"sheet fold: the run of stacked sheets as one draw, by 32 regions (priced)",
-             RD_BENCH_S_SHEET_FOLD_SPLIT32},
-        };
-
-        for (size_t k = 0; k < sizeof(k_sfdRows) / sizeof(k_sfdRows[0]); k++) {
-            cand(out, max, &n, k_sfdRows[k].name, k_sfdRows[k].sw, 0);
-        }
-    }
     /* lists 4-6's draws and triangles that SCENE's depth hides wholly left
      * out, where the frame has a list 4-6 VU mesh on SCENE (rd_zhide.h: the
      * choice is made on the CPU at the row's apply, once for the frame);
@@ -3948,16 +3877,6 @@ static unsigned swFamily(int sw)
     case RD_BENCH_S_VU_PM_FBA:    /* list 2's sea */
     case RD_BENCH_S_SHEET_ADD_ON: /* lists 4-6's additive sheets (rd_sheet_add.c) */
     case RD_BENCH_S_SHEET_ADD_OFF:
-    case RD_BENCH_S_SHEET_FOLD_ON: /* the run of stacked sheets folded (rd_sheet_fold_draw.c) */
-    case RD_BENCH_S_SHEET_FOLD_OFF:
-    case RD_BENCH_S_SHEET_FOLD_LOOP:
-    case RD_BENCH_S_SHEET_FOLD_SPLIT8:
-    case RD_BENCH_S_SHEET_FOLD_S19:
-    case RD_BENCH_S_SHEET_FOLD_S19_BRANCH:
-    case RD_BENCH_S_SHEET_FOLD_S19_BOX:
-    case RD_BENCH_S_SHEET_FOLD_S19_BOX_TILE:
-    case RD_BENCH_S_SHEET_FOLD_S19_BOX_LEVEL:
-    case RD_BENCH_S_SHEET_FOLD_SPLIT32:
     case RD_BENCH_S_ZHIDE_DRAWS: /* what SCENE's depth hides wholly (rd_zhide.h) */
     case RD_BENCH_S_ZHIDE_TRIS:
     case RD_BENCH_S_HIZ0_ON: /* list 0's Hi-Z test (rd_vis.h rd__vis_bench_row) */
@@ -4102,9 +4021,6 @@ void rd_bench_variant_marks(RdBenchVariant *v)
                   v->sw == RD_BENCH_S_GLOW_CLEANUP_ON || /* rd_glow_cleanup.c */
                   v->sw == RD_BENCH_S_GLOW_CLEANUP_OFF || v->sw == RD_BENCH_S_SHEET_ADD_ON ||
                   v->sw == RD_BENCH_S_SHEET_ADD_OFF ||
-                  v->sw == RD_BENCH_S_SHEET_FOLD_ON || /* rd_sheet_fold_draw.c */
-                  v->sw == RD_BENCH_S_SHEET_FOLD_OFF ||
-                  (v->sw >= RD_BENCH_S_SHEET_FOLD_LOOP && v->sw <= RD_BENCH_S_SHEET_FOLD_SPLIT32) ||
                   v->sw == RD_BENCH_S_ZHIDE_DRAWS || /* rd_zhide.h */
                   v->sw == RD_BENCH_S_ZHIDE_TRIS ||
                   v->sw == RD_BENCH_S_HIZ0_ON || /* rd_vis.h rd__vis_bench_row */

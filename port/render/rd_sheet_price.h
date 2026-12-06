@@ -29,10 +29,8 @@
  * so KNOCK against the baseline is all the run costs, TEX1 and NOBLEND
  * against the baseline the texture's and the blend's shares of today's
  * draws.  The probe rows of one full-target draw of N taps (with and
- * without SCENE's depth) are retired: the real fold
- * (rd_sheet_fold_draw.h) took their module's slot, and its own rows
- * (RD_BENCH_S_SHEET_FOLD_ON / _OFF) price it.  The run finder below is the
- * fold's as well.
+ * without SCENE's depth) are retired, and so is the fold they priced
+ * (docs/port/RENDER_PERF_3.md, "The boat's stacked sheets folded").
  *
  * Sites (one call each): rd_bench.c (the off loop, switchSet, the
  * candidates, the marks), rd_replay_vu.c doVuDraw (rd__sprice_vu after the

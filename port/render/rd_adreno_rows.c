@@ -9,10 +9,9 @@
 #include "rd_fx_straight.h" /* rd__fx_straight_on: the motion blur's inside and edge rects */
 #include "rd_mblur_pass.h"  /* the constant form, RD_NODUAL_CONSTLERP, rd__mblur_pass_bind */
 #include "rd_replay.h"
-#include "rd_sheet_fold_draw.h" /* the sheet fold's module (rd__sfd_fs_name) */
-#include "rd_sheet_price.h"     /* the sheet fold's price: its blend-off row's walk */
-#include "rd_thread.h"          /* rd__stats_here: a probe's draw counted */
-#include "shaders_gen.h"        /* ico_find_shader */
+#include "rd_sheet_price.h" /* the sheet fold's price: its blend-off row's walk */
+#include "rd_thread.h"      /* rd__stats_here: a probe's draw counted */
+#include "shaders_gen.h"    /* ico_find_shader */
 
 /* where a row draws, what its probe draws */
 enum { AP_NONE = 0, AP_L0, AP_L3, AP_OPEN, AP_END, AP_MB, AP_BZ };
@@ -174,7 +173,7 @@ const char *rd__adreno_fs_name(int fs)
             return k_mod[i];
         }
     }
-    return rd__sfd_fs_name(fs); /* the sheet fold (rd_sheet_fold_draw.h) */
+    return NULL;
 }
 
 void rd__adreno_shutdown(void)
@@ -185,7 +184,6 @@ void rd__adreno_shutdown(void)
         }
         g_rd.fs[k_fs[i]] = (RhiShader){0};
     }
-    rd__sfd_shutdown();
     rd__gpuclock_shutdown(); /* the calibration's scratch target (rd_gpuclock.h) */
 }
 

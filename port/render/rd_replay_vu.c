@@ -56,7 +56,6 @@
 #include "rd_sheet_half.h" /* lists 4-6's sheets at reduced size */
 
 /* the rc bench's rows: the sheet fold's price */
-#include "rd_sheet_fold_draw.h" /* rd__sfd_vu */
 #include "rd_sheet_price.h"
 
 /* -------------------------------------------------------------- VU draws
@@ -5007,11 +5006,6 @@ static void doVuDraw(Replay *r, const RdFrame *f, const RdCmd *c)
     if (!pre && !vuSource(f, c, &local)) {
         return;
     }
-    /* a run of stacked additive sheets folded into one draw, made at the
-       first (rd_sheet_fold_draw.h) */
-    if (rd__sfd_vu(r, f, c)) {
-        return;
-    }
     /* lists 4-6's zero work (rd_zero_cut.h): a FIX 0 mesh or a particle
        command none of whose sprites adds a level not drawn, where SCENE's
        alpha is written again before any read; a particle command it cuts
@@ -5028,8 +5022,8 @@ static void doVuDraw(Replay *r, const RdFrame *f, const RdCmd *c)
     if (rd__zhide_skip(c)) {
         return;
     }
-    /* the rc bench's sheet fold rows: the run's sheets left out, the fold's
-       draw in their place, or their blend off (rd_sheet_price.h) */
+    /* the rc bench's sheet fold rows: the run's sheets left out, drawn with
+       a 1 x 1 texture, or their blend off (rd_sheet_price.h) */
     if (rd__sprice_vu(r, f, c)) {
         return;
     }

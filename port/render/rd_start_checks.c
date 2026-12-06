@@ -37,7 +37,6 @@
 #include "rd_tail_depth.h"
 #include "rd_glow_band.h"
 #include "rd_vu_early.h"
-#include "rd_sheet_fold_draw.h" /* rd__sfd_selftest */
 #include "rd_sheet_add.h"
 #include "rd_zero_cut.h"
 #include "rd_paste_spec.h"
@@ -210,8 +209,6 @@ static const CheckEntry kChecks[RD_CHECK_COUNT] = {
                                "the shadow volumes' shared side quads", false},
     [RD_CHECK_SHEET_ADD] = {"sheet add", NULL, rd__sadd_selftest,
                             "lists 4-6's additive sheets within 2 levels left out", false},
-    [RD_CHECK_SHEET_FOLD] = {"sheet fold", NULL, rd__sfd_selftest,
-                             "a run of stacked additive sheets as one draw", false},
 };
 
 /* the units' own modules by name: an entry ending in '_' a prefix, else the
@@ -224,7 +221,6 @@ typedef struct ModOwner {
 
 static const ModOwner kModOwners[] = {
     {"sprite_a1x_ps", RD_CHECK_A1X_HW},
-    {"sheet_fold_ps", RD_CHECK_SHEET_FOLD},
     {"sprite_a1x_", RD_CHECK_A1X_FORM},
     {"vu_np_lean_", RD_CHECK_VU_LEAN},
     {"vu_np_pm_", RD_CHECK_VU_PM},

@@ -15,7 +15,6 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include "rd_sheet_fold_draw.h" /* rd__sfd_ring_bytes, rd__sfd_upload */
 #include "rd_internal.h"
 #include "rd_arena_guard.h" /* a rewrite into a fresh range */
 #include "rd_plain_draw.h"
@@ -177,8 +176,7 @@ uint64_t rd__estimate_ring(const RdFrame *f, int keep)
     }
     /* the skin check's probes and copies (rd_vu_skin_check.c rd__vu_skin_end) */
     return total + rd__texture_ring_bytes() + rd__vu_skin_ring_bytes() +
-           rd__mblur_axis_ring_bytes() + /* the motion blur's table (rd_mblur_axis.c) */
-           rd__sfd_ring_bytes(f, keep); /* the sheet fold's plan and table (rd_sheet_fold_draw.c) */
+           rd__mblur_axis_ring_bytes(); /* the motion blur's table (rd_mblur_axis.c) */
 }
 
 uint64_t rd__texture_ring_bytes(void)
@@ -745,7 +743,6 @@ uint64_t rd__upload_late_reserve(const RdFrame *f, int keep)
         g_rdPerf.uploadTextureBytes = rd__ring_alloc(0, 1) - texOff;
         rd__fog_lut_upload(f, keep); /* the fog's table, outside any pass (doFog) */
         rd__mblur_axis_upload();     /* the motion blur's table (rd_mblur_axis.c) */
-        rd__sfd_upload();            /* the sheet fold's table (rd_sheet_fold_draw.c) */
         s_lateDone = true;
         return ~0ull;
     }
@@ -785,7 +782,6 @@ void rd__upload_late(const RdFrame *f, int keep, uint64_t win)
     rd__fog_lut_upload(f, keep); /* the fog's table, outside any pass (doFog) */
     (void)rd__ring_window(0, 0);
     rd__mblur_axis_upload(); /* the motion blur's table, outside any pass (rd_mblur_axis.c) */
-    rd__sfd_upload();        /* the sheet fold's table, outside any pass (rd_sheet_fold_draw.c) */
 }
 
 /* m's bytes laid in the ring as they lie in the arena and copied there:

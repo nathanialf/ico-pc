@@ -4308,8 +4308,6 @@ uint64_t rd__draw_cb_offset(const void *drawCB);
  * layout; the layout's dynamic group is cached per block size, so the two
  * sizes need not match (rd_replay.c dynamicGroup). */
 RdUniform rd__crt_group(const void *crtCB);
-/* DrawCB's slot with a longer block (sheet_fold.hlsl's layers) */
-RdUniform rd__draw_group_n(const void *cb, uint32_t size);
 RhiBindGroup rd__tex_group(RhiTexture t, RhiSampler s);
 /* The same with t2 (sprite_ps's DATE snapshot) bound to date; rd__tex_group binds
  * the 1x1 dummy there (sprite_ps reads t2 only under DF_DATE). */

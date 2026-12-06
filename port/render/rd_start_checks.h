@@ -160,8 +160,6 @@ typedef enum RdCheckId {
                                 it, its own textures */
     RD_CHECK_SHEET_ADD,      /* lists 4-6's additive sheets within 2 levels left out
                                 (rd_sheet_add_check.c): on SCENE, its own frame */
-    RD_CHECK_SHEET_FOLD,     /* a run of stacked additive sheets as one draw
-                                (rd_sheet_fold_check.c): on SCENE, its own frame */
     RD_CHECK_COUNT
 } RdCheckId;
 

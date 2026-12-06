@@ -2285,15 +2285,6 @@ default, is tested by `vu1`, `rd_native` (`checkStripCamera`), `rd_region_stats`
   unchanged; the twin that reuses a key counts three), a still picture all unchanged, a moved view
   none; the rows' words and names, no row without a device
   ([RENDER_PERF_3.md](RENDER_PERF_4.md#the-vu-pre-passs-passes)).
-- `rd_sheet_fold_test.c` (`rd_sheet_fold`, `rd_sheet_fold_sabotage`, CPU): the arithmetic of
-  stacked additive sheets folded into one draw (`rd_sheet_fold.h`). The per-layer term
-  `min(floor(Cs FIX / 128), 255)` against the GS's product over every Cs and FIX, then 200 000
-  random stacks of 1 to 32 layers (each with its own Z against one stored depth, so some pass
-  and some fail; faint and bright, so channels clamp at 255) drawn one by one and folded (the
-  passing layers' integer terms summed, one clamp): the same bytes, and the run fails if no
-  stack mixed the depth or clamped. `sabotage`: the real products summed and floored once, which
-  must differ, never by more than n - 1 levels where nothing clamps
-  ([RENDER_PERF_3.md](RENDER_PERF_3.md#the-boats-stacked-sheets-accounted-for-a-fold)).
 - `rd_mblur_axis_test.c` (`rd_mblur_axis`, CPU): `ICO_RD_MBLUR_AXIS`'s words, every reason's words,
   the slot's name; the table's values against `fx_mblur_ps`'s statements in C floats at every texel
   of the Pixel 4 XL's play (3.75 x 3.214 with and without Full pixel's crop), its title (5.9375 x

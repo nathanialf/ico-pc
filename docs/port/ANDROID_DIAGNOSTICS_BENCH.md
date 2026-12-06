@@ -761,18 +761,10 @@ motion blur's inside drawn alone, 4 edge rects beside it left out (their texels 
 The sheet fold's price rows (`port/render/rd_sheet_price.c`) are in the same family and run the
 same way (ROWS `sheet_fold`): on the frame's longest run of stacked additive sheets (the boat's 21
 fog sheets) the run not drawn, the run drawn with a 1 x 1 texture, and with its blend off; all
-priced. The probe rows of one full-target draw of N taps are retired: the real fold
-(`port/render/rd_sheet_fold_draw.c`) took their module's slot and is priced by its own pair in the
-scene family, `sheet fold: the run of stacked sheets as one draw: on` and `...: off (drawn)` and
-seven variants of the on row (the split form), each isolating one construct of the fold's
-shader: `..., the lean form's loop over the layers (priced)`, `..., by region with every slot
-evaluated (priced)`, `..., 19 layers straight, every test a weight (priced)`, `..., 19 layers
-unrolled with the loop's branches (priced)`, `..., 19 layers straight, each outline its box
-(priced, wrong where a sheet is not its box)`, `..., 19 layers straight, each outline its box, the
-tile mask a weight (priced)` and `..., 19 layers straight, each outline its box, the taps at their
-level (priced)` (ROWS `as_one_draw` selects the nine), each counting the run's members it folded
-or drew. Lines: `rd: sheet price: <row>:
-<what> (the rc bench's row; replay R; reported once a frame)`. What they decide:
+priced. The probe rows of one full-target draw of N taps are retired, and so is the fold they
+priced, with its own rows (every form a measured loss on the Pixel 4 XL:
+[RENDER_PERF_3.md](RENDER_PERF_3.md#the-boats-stacked-sheets-folded)). Lines: `rd: sheet price:
+<row>: <what> (the rc bench's row; replay R; reported once a frame)`. What they decide:
 [RENDER_PERF_3.md](RENDER_PERF_3.md#the-boats-stacked-sheets-priced).
 
 Test: `rd_adreno_ab` ([TESTING_PROGRAMS_2.md](TESTING_PROGRAMS_2.md#portrendertest)).

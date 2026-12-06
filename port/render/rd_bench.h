@@ -512,32 +512,6 @@ enum {
        scene family) */
     RD_BENCH_S_SHEET_ADD_ON,
     RD_BENCH_S_SHEET_ADD_OFF,
-    /* SHEETFOLD3: the run of stacked additive sheets folded into one draw
-       (rd_sheet_fold_draw.c rd__sfd_force) forced on past its self-test and
-       forced off (the run drawn as today); each counts the run's members it
-       folded or drew (RdPerfRecord rowReplaced); priced (within 2 levels by
-       measure, not exact; the scene family) */
-    RD_BENCH_S_SHEET_FOLD_ON,
-    RD_BENCH_S_SHEET_FOLD_OFF,
-    /* FOLDSTATIC: the fold's other forms, priced against the ON row (the
-       split form: rd_sheet_fold_draw.h RD_SFD_FORM_*), each isolating one
-       construct: LOOP the lean form (a loop over the layers, the indices
-       the loop's, branches); SPLIT8 the split with every slot evaluated
-       (its uniform branch apart); S19 19 layers straight, every test a
-       weight (the loop and the branches apart); S19_BRANCH the 19 unrolled
-       with the lean form's branches (the indexing apart from the branches);
-       S19_BOX each outline its box (the outline's cost); S19_BOX_TILE the
-       tile mask as a weight; S19_BOX_LEVEL the taps SampleLevel; SPLIT32
-       the split at 32 rectangles (the regions' count apart); each
-       counts the members folded (rowReplaced) */
-    RD_BENCH_S_SHEET_FOLD_LOOP,
-    RD_BENCH_S_SHEET_FOLD_SPLIT8,
-    RD_BENCH_S_SHEET_FOLD_S19,
-    RD_BENCH_S_SHEET_FOLD_S19_BRANCH,
-    RD_BENCH_S_SHEET_FOLD_S19_BOX,
-    RD_BENCH_S_SHEET_FOLD_S19_BOX_TILE,
-    RD_BENCH_S_SHEET_FOLD_S19_BOX_LEVEL,
-    RD_BENCH_S_SHEET_FOLD_SPLIT32,
     /* lists 4-6's draws, and apart their triangles, that SCENE's depth hides
        wholly left out (rd_zhide.h: decided once for the frame on the CPU,
        the triangles marked hidden in their meshes); each counts the

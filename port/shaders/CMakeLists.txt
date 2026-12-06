@@ -913,10 +913,6 @@ ico_add_shader(vu_np_price_ps vu_prelit.hlsl vu_ps fragment
 ico_add_shader(vu_np_price_early_ps vu_prelit.hlsl vu_ps fragment
                DEFINES ICO_VU_NO_PLANES=1 ICO_VU_LEAN=1 ICO_VU_LEAN_FORM=4 ICO_VU_LEAN_FBA=2
                ICO_VU_EARLY=1 ICO_L0_PRICE=1)
-# the fold of a run of stacked additive sheets into one draw (sheet_fold.hlsl; port/render/
-# rd_sheet_fold_draw.c, made at its first use, behind its start-up self-test): per layer of the
-# run its depth test, its triangle's planes, one tap of the run's texture, the GS's term, summed
-ico_add_shader(sheet_fold_ps sheet_fold.hlsl sheet_fold_ps fragment)
 # the motion blur's inside with its sample points from a table (mblur_axis.hlsl over
 # fx_sprite.hlsl's functions, behind fx_rect_vs; t3 the table the CPU proves, AXIS): fx_mblur_lean_ps
 # without the position's divide, integer multiplies and rounds; one block, no branch; the same
