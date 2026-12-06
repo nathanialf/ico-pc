@@ -1768,9 +1768,89 @@ already) neither loaded nor stored: on" and "SCENE's read-only pass after the sh
 stencil loaded: off". The 10 s line: `window: ro stencil: P read-only passes left their stencil
 untouched (T stencil texels not loaded), K loaded (reasons); G guard`.
 
-**Left.** Whether the Pixel 4 XL's driver (Qualcomm 512.490, Vulkan 1.1.128) offers either load op
-extension is not known: the start line `rhi_vk: load op none: ...` says it in the next log. Without
-it the stencil stays loaded there; the form for such a device is the layout
-`DEPTH_READ_ONLY_STENCIL_ATTACHMENT_OPTIMAL` (Vulkan 1.1: depth read-only, stencil writable, so
-its load can be DONT_CARE), which needs the fog's depth binding in that layout too (the backend's
-sampled-depth layout is fixed today): not built.
+**The form for a Vulkan 1.1 driver.** The Pixel 4 XL's driver (Qualcomm 512.490) reports Vulkan
+1.1.128 and offers `VK_QCOM_render_pass_store_ops` but neither `VK_KHR_load_store_op_none` nor
+`VK_EXT_load_store_op_none` (the phone's `cmd gpu vkjson`), so the load op NONE is not there. The
+form built for such a device: the read-only pass's depth-stencil attachment in
+`VK_IMAGE_LAYOUT_DEPTH_READ_ONLY_STENCIL_ATTACHMENT_OPTIMAL` (Vulkan 1.1 core, or
+`VK_KHR_maintenance2`), the depth aspect read-only and loaded as before, the stencil aspect a
+writable attachment so its load can be `DONT_CARE` (not loaded), its store `NONE` (the store op the
+read-only depth already needs: `depthSampledReadOnly` requires it). `RhiDepthAttachment.stencilDiscard`
+asks for it, `RhiLimits.stencilAttachRo` says the device has it. The texture stays in
+`DEPTH_STENCIL_READ_ONLY_OPTIMAL` (`RHI_STATE_DEPTH_READ`) outside the pass; the backend takes it to
+the mixed layout with one barrier before the pass and back with one after (`vk_cmd.c
+vkr_mix_transition`), on the VkRenderPass path (whose attachment description holds the mixed layout
+as its initial, subpass and final layout, as every attachment holds its own) and on dynamic
+rendering (the depth and stencil attachments both in the mixed layout).
+
+Why it is legal (the Vulkan specification's text, Vulkan-Docs main as of this change):
+
+- the layout: "`VK_IMAGE_LAYOUT_DEPTH_READ_ONLY_STENCIL_ATTACHMENT_OPTIMAL` specifies a layout for
+  depth/stencil format images allowing read and write access to the stencil aspect as a stencil
+  attachment, and read only access to the depth aspect as a depth attachment or in shaders as a
+  sampled image, combined image/sampler, or input attachment" (`VkImageLayout`);
+- the fog's descriptor: VUID-vkCmdDraw-imageLayout-00344 asks the descriptor's layout to match "as
+  defined by the image layout matching rules", and those say "Descriptors referring just to the
+  depth aspect of a depth/stencil image only need to match in the image layout of the depth aspect,
+  thus `VK_IMAGE_LAYOUT_DEPTH_STENCIL_READ_ONLY_OPTIMAL` and
+  `VK_IMAGE_LAYOUT_DEPTH_READ_ONLY_STENCIL_ATTACHMENT_OPTIMAL` are considered to match". The fog
+  binds the depth through its depth-aspect view (`RHI_ASPECT_DEPTH`, `VkrTexture.depthView`;
+  VUID-VkDescriptorImageInfo-imageView-01976 requires one aspect anyway), so the descriptor's
+  `DEPTH_STENCIL_READ_ONLY_OPTIMAL` (`vkr_sampled_layout`) matches the pass in either form: the
+  descriptor follows the pass's form without a second layout;
+- the draws: VUID-vkCmdDraw-None-06886 (depth writes disabled under a read-only depth layout: every
+  pipeline of the read-only pass has depth write off), VUID-vkCmdDraw-None-10797 (a stencil
+  attachment written by the load or store operations "must not be accessed in any way other than as
+  an attachment": nothing samples the stencil in the pass), VUID-vkCmdDraw-None-10796 and -12339
+  (the depth attachment, read through a descriptor, is not written: depth LOAD and store NONE,
+  depth write off); the stencil test is off in every draw of the pass (the guard, 0 on every run);
+- the specification's own example ("Depth/Stencil and Input Attachments"): "to read from depth
+  while writing stencil, the attachment must be in
+  `VK_IMAGE_LAYOUT_DEPTH_READ_ONLY_STENCIL_ATTACHMENT_OPTIMAL` (or equivalent), and depth write
+  enable must be `VK_FALSE`";
+- the render pass: `VkRenderPassCreateInfo` refuses the mixed layout only with a depth CLEAR load
+  (VUID-VkRenderPassCreateInfo-pAttachments-01566; the depth is LOAD), and `VkRenderingInfo` only
+  as a colour attachment's or a depth resolve's layout (VUID-VkRenderingInfo-colorAttachmentCount-
+  06096, -pDepthAttachment-06098).
+
+One clause stands against it on a strict reading: the load and store operations' text says "For
+depth/stencil images, if `separateDepthStencilAttachmentAccess` is `VK_FALSE`, writes to one aspect
+may also result in read-modify-write operations for the other aspect" (`VK_KHR_maintenance7`'s
+property; a Vulkan 1.1 driver has no maintenance7, so it is false there). The stencil's `DONT_CARE`
+load counts as a write, so on that reading it could rewrite the depth aspect's bytes (with the
+values it read) while the fog samples them, which VUID-vkCmdDraw-None-10796 forbids. The stencil's
+store is `NONE` (no write), so only the load is in question. This form relies on the driver not
+writing the depth aspect for a `DONT_CARE` stencil load (a tile-based GPU does not load the tile's
+stencil at all), and the fog's read-only self-test runs its read-only pass in the form the device
+takes, so a driver that breaks the depth fails that self-test and keeps the fog's copy.
+
+**The stencil's contents afterwards.** In the load op NONE form the stencil's bytes in memory are
+kept; in this form they are undefined after the pass (a `DONT_CARE` load). That is the same
+picture only because the shadow window is closed when the pass begins: `rd__ro_stencil_rule`
+leaves the stencil unloaded only where `rd__stencil_live` is false (the count read it), and the
+stencil's next reader is the next reset's volumes after the reset's clear over the whole depth
+(`rd_pass_area.c` gives no area to a pass that clears the stencil); DATE's bit and the shadow
+tiles' bit are written before they are tested within one pass (the unit test's model, which must
+find no untouched pass with a stencil test and catches the sabotage twin that leaves a live window
+unloaded).
+
+**The selection** (`rd__ro_stencil_form`): the load op NONE where the device has it (Vulkan 1.4,
+`VK_KHR_load_store_op_none` or `VK_EXT_load_store_op_none`), else this layout where the device has
+Vulkan 1.1 or `VK_KHR_maintenance2` (with the read-only depth's store op), else off (the stencil
+loaded). The start line names the form taken, e.g. `ro stencil: a read-only pass's stencil (the
+shadow count's, read before it) not loaded (the same picture): on (the build's default); form
+layout (DEPTH_READ_ONLY_STENCIL_ATTACHMENT_OPTIMAL, the stencil's load DONT_CARE: its contents
+discarded, no later reader before the next shadow reset's clear)`; the backend's line `rhi_vk: load
+op none: not offered (no VK_KHR or VK_EXT_load_store_op_none) (a read-only pass's stencil can be
+left unloaded in the layout DEPTH_READ_ONLY_STENCIL_ATTACHMENT_OPTIMAL, its contents discarded)`;
+the `--stats` line ends `; form load op none|layout|none`. The rc bench's two rows are offered
+where the device has either form. `ICO_RD_RO_STENCIL=layout` forces this form where the device has
+it (the tests: lavapipe has the load op NONE).
+
+**Proof of the layout form** (lavapipe, which has both forms, so the layout is forced):
+`rd_ro_stencil_ab` runs a third arm, `ICO_RD_RO_STENCIL=layout`, on `fx-shadow-wide` at the Pixel 4
+XL's setting on the VkRenderPass path: every pass-dump PNG and the picture byte for byte against the
+stencil loaded, the same passes and draws, guard 0, the form "layout". The eight shadow frames on
+the VkRenderPass path: RESULT_EIGHT. Lavapipe does not model a tiler's load operations or layouts,
+so this proves the replay's side (the same draws, no stencil reader) and the backend's commands
+being accepted, not the phone's driver; the fog's self-test on the phone is the device's check.

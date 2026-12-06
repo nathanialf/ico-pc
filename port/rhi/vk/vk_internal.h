@@ -775,6 +775,7 @@ typedef struct VkrState {
     /* DEPTH_READ_ONLY_STENCIL_ATTACHMENT_OPTIMAL (Vulkan 1.1 or
      * VK_KHR_maintenance2: vkr_create_device) */
     bool stencilAttachRo;
+    bool stencilMixSaid; /* vk_cmd.c: the form's first pass logged */
     bool viewUsage;
 
     /* frames */

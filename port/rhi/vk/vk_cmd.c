@@ -2059,6 +2059,13 @@ void rhi_cmd_begin_render_pass(RhiCommandList cl, const RhiRenderPassDesc *pass)
         return;
     }
     c->passMixTex = d.stencilMix ? depthTex : NULL;
+    if (d.stencilMix && !__atomic_exchange_n(&g_vkr.stencilMixSaid, true, __ATOMIC_RELAXED)) {
+        VKR_LOG("render pass: a read-only pass's stencil discarded (the first: %ux%u, "
+                "DEPTH_READ_ONLY_STENCIL_ATTACHMENT_OPTIMAL, stencil load DONT_CARE, store NONE, "
+                "%s)",
+                depthTex->width, depthTex->height,
+                g_vkr.legacyPasses ? "a VkRenderPass" : "dynamic rendering");
+    }
     if (d.subpassRead) {
         g_vkr.subpassPasses++;
     }
