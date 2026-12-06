@@ -168,6 +168,27 @@ void window_perf_hint_open(void)
         fprintf(stderr,
                 "window: performance hints: off (%s; game mode %s); the port runs as before\n",
                 s_info.why, perf_hint_game_mode_words(s_gameMode));
+        if (s_info.api >= 31 && s_info.api < 33) {
+            /* Android 12: whether its Java hint manager would make a session
+               at all (IcoActivity.hintProbe; one made and closed, nothing
+               reported through it) */
+            const int p = ico_android_hint_probe();
+            char what[96];
+
+            if (p > 0) {
+                snprintf(what, sizeof(what), "made a session (its preferred update rate %d us)", p);
+            } else {
+                snprintf(what, sizeof(what), "%s",
+                         p == 0    ? "made no session (the system offers none on this device)"
+                         : p == -1 ? "was not asked (before Android 12)"
+                                   : "could not be asked (the call failed)");
+            }
+            fprintf(stderr,
+                    "window: performance hints: Android 12's Java hint manager %s (asked once "
+                    "for the log: a session of the game thread at a 16.7 ms target, closed at "
+                    "once; no hint is sent through it)\n",
+                    what);
+        }
         return;
     }
     ops.rateNs = s_info.rateNs; /* the refused line's (perf_hint_refused_text) */

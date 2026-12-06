@@ -224,7 +224,7 @@ void window_bench_start(void)
            each answered (rd_gpuclock.h; the shell's reads are refused) */
         char line[1600];
         (void)rd_gpuclock_probe_line(line, sizeof(line));
-        fprintf(stderr, "window: %s\n", line);
+        fprintf(stderr, "%s\n", line);
     }
     fprintf(stderr,
             "window: bench: on (a release candidate): the candidates' bench. Frames kept: four of "

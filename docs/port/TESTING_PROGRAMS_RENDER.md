@@ -2257,6 +2257,12 @@ default, is tested by `vu1`, `rd_native` (`checkStripCamera`), `rd_region_stats`
   nd entries the discard-free one, the s, a and b entries the discarding one, the lean entries'
   early twins the early one, every other slot none); the entries' slot names; the fragment slots
   within 224 ([RENDER_PERF_3.md](RENDER_PERF_3.md#list-0s-fragment-work-priced)).
+- `rd_gpuclock_test.c` (`rd_gpuclock`, CPU): the rc bench's calibration pass (`rd_gpuclock.h`):
+  the span of its two stamps and what it takes out of the picture's GPU time and display wait
+  (a wait shorter than the span held at 0; a missing stamp or one out of order changes nothing),
+  the stamps' indices, the GPU clock files' line (every kgsl file named, read once) and the
+  sample that reads nothing where no file read at the probe
+  ([ANDROID_DIAGNOSTICS_BENCH.md](ANDROID_DIAGNOSTICS_BENCH.md#the-calibration-pass)).
 - `rd_sheet_fold_test.c` (`rd_sheet_fold`, `rd_sheet_fold_sabotage`, CPU): the arithmetic of
   stacked additive sheets folded into one draw (`rd_sheet_fold.h`). The per-layer term
   `min(floor(Cs FIX / 128), 255)` against the GS's product over every Cs and FIX, then 200 000

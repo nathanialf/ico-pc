@@ -866,3 +866,72 @@ worst mode on and pulls the frames with a `manifest.tsv` that `frames-bench` rea
 on it or on `frames-capture` turns a run's slowest seconds into moments; `tools/phone_report.py
 under RUN --frames DIR` lists a run's seconds under 30 pictures a second by stage and the frame
 that covers each ([Reading the runs](ANDROID_REMOTE.md#reading-the-runs)).
+
+## The calibration pass
+
+**How the GPU time is measured.** A replay's GPU time (`RdPerfRecord.gpuMs`, the rows' `GPU`
+and the CSV's `gpu_ms`) is the span from its first timestamp (`RD_PERF_TS_BEGIN`, after the frame
+slot's wait) to its last in the order written (`RD_PERF_TS_PRESENT`, after the present's blits),
+read RHI_FRAMES_IN_FLIGHT replays later (`rd_perf.c` `rd__perf_collect_gpu`). Between them each
+list's end and each effect's change writes a stamp, and a replay timed piece by piece (one every
+250 ms of wall time, or every replay under `[dev] perf_passes`) writes one before every render
+pass (`rd__perf_pass`), so passes are bracketed only in those replays; the bench's rows read the
+whole span. It is wall time on the GPU's counter: the same work run at a lower clock reads
+longer, and work taken out may leave the span as it was if the clock drops with it.
+
+**The pass.** While the bench runs a kept frame, every replay (warm-ups, timed halves, the
+picture check's) ends its walk with one render pass of its own (`port/render/rd_gpuclock.c`,
+called from `rd_replay.c` after the walk's last pass and the rows' passes there, before the
+present's pass and the submit): a 1024 x 1024 RGBA8 scratch target cleared at its load and not
+stored (no attachment bytes loaded or stored), 8 full-target draws of the adreno rows'
+`adreno_bilinear_ps` behind `fx_rect_vs` (one bilinear tap of the renderer's 1 x 1 dummy texture
+a pixel, the constant blend whose output is the target's own colour: every layer shaded and
+blended), the same work every replay of every row. Two timestamps of its own bracket it (the two
+indices above the pieces', outside the order the span is read from); their difference is the
+replay's calibration time (`gpuCalMs`), and the picture's `gpuMs` and display wait (the stretch
+from the last list's stamp to the present's list, which holds the pass) are given without it.
+The pass adds one pass and 8 draws to every replay's counts, the baseline's too, so the rows'
+differences are as before. In a replay timed piece by piece the walk's last piece holds it (no
+piece of its own). Said once a run:
+
+`rd: bench: calibration: every replay of the bench ends its walk with one pass of its own on a
+1024x1024 scratch target (cleared, not stored): 8 full-target draws of adreno_bilinear_ps (one
+bilinear tap of a 1 x 1 texture a pixel, the constant blend that keeps the target's colour),
+timed by two GPU timestamps of its own and taken out of the picture's GPU time (said once a run)`
+
+Each row's line adds `| calibration 0.912 ms (0.905-0.920, n 12) |` after its wait (the figures
+illustrative), and the CSV the columns `cal_ms, cal_q1_ms, cal_q3_ms, cal_n` after `flags`. A
+device without timestamps, or a pass still open at the walk's end, says once why it was not
+drawn.
+
+**Reading it.** The calibration is a fixed amount of work. If the GPU's clock follows its load,
+a row that leaves work out times it slower than the baseline on the same frame (the clock fell
+with the load) and a row that adds work faster; if not, every row times it within the baseline's
+own spread. `tools/phone_report.py rows` prints each row's `cal ms` and a line a frame:
+`calibration: largest 1.500 ms (the glow not drawn (priced)), smallest 0.980 ms (one extra pass
+break): ratio 1.53 over 3 rows with the baseline, the baseline 1.000 ms (IQR 0.990-1.010); GPU
+clock 427-585 MHz` (illustrative). A ratio near 1 with the baseline's IQR covering every row: the
+clock held; a ratio well above the baseline's spread with the knock-out rows on the slow side:
+the governor absorbed the work taken out, and those rows' GPU deltas understate what they save
+at a fixed clock (at the baseline's clock the row's work is about its GPU time divided by its
+calibration time's ratio to the baseline's; the baseline's GPU time less that is what it saves).
+
+**The clock's files.** At the bench's start (once a process) the app opens the kgsl files from
+its own process and logs what each answered, the value or the error:
+
+`rd: GPU clock files from inside the app: /sys/class/kgsl/kgsl-3d0/gpuclk permission
+denied (errno 13); /sys/class/kgsl/kgsl-3d0/devfreq/cur_freq ...; ... the bench cannot read the
+clock: the calibration draw's time stands for it (Android gives an app no API that names the
+GPU's clock)` (the answers illustrative: the phone's are not known yet). Where `gpuclk` or
+`devfreq/cur_freq` reads, every replay samples it when posted (`rd_bench_run.c` `post`), and
+`gpu_busy_percentage` where that reads; the row line adds `| GPU clock 585 MHz | GPU busy 80 % |`
+(medians) and the CSV `gpu_mhz, gpu_busy` (-1 not read). The sample is the clock while the GPU
+runs the replays before the one posted (two in flight), so it is the row's neighbourhood, not
+the replay itself.
+
+**Off.** On by default in the window's bench; rd_replay_tool's bench draws it only with
+`ICO_RD_BENCH_CAL=1` (the host's lavapipe runs keep their length), and `ICO_RD_BENCH_CAL=0` turns
+it off in both (tests only: no config key). Test: `rd_gpuclock_ab`
+([TESTING_PROGRAMS_RENDER_2.md](TESTING_PROGRAMS_RENDER_2.md)), `rd_gpuclock`
+([TESTING_PROGRAMS_RENDER.md](TESTING_PROGRAMS_RENDER.md)). Why and what an app can do about the
+clock: [RENDER_PERF_3.md](RENDER_PERF_3.md#does-the-gpus-clock-follow-its-load).

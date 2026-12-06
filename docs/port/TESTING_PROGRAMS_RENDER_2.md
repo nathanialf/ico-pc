@@ -1975,6 +1975,14 @@ tests, from `rd_store_plan_test.c` to `rd_glow_light_ab.cmake`. The entries read
   WORK0 not drawn (priced)` with no more passes than the baseline (the glow blur's two passes
   kept). No device: SKIP.
 
+- `rd_gpuclock_ab.cmake` (`rd_gpuclock_ab`; `rd_bench.cmake`): `rd_replay_tool --bench 1` on
+  lavapipe over `fx-shadow-wide` at 640x480, the baseline alone (`ICO_RD_BENCH_ROWS` matching no
+  row), twice: with `ICO_RD_BENCH_CAL=1` the calibration's line, the GPU clock files' line, the
+  baseline's line with its calibration time and its CSV row's `cal_n` and `cal_ms` above 0 (the
+  stamps came: the pass ran), one pass and the pass's draws more than the run without it; without
+  it no calibration line and `cal_n` 0; each run's picture after the bench the one before it
+  ([ANDROID_DIAGNOSTICS_BENCH.md](ANDROID_DIAGNOSTICS_BENCH.md#the-calibration-pass)). No
+  device: SKIP.
 - `rd_floor_ab.cmake` (`rd_floor_ab`; `rd_bench.cmake`): `rd_replay_tool --bench 1
   --bench-candidates` on lavapipe over the fixtures of `port/render/test/fixtures/lists/floor.txt`
   (a character's shadow at 21:9, the deja vu scene; a listed fixture that is absent FAILS) at the

@@ -295,6 +295,39 @@ public class IcoActivity extends SDLActivity {
         return out;
     }
 
+    // The Java performance hint manager on Android 12 (API 31 and 32), where
+    // the NDK's hint calls (API 33) are absent: whether the system gives a
+    // hint session at all, asked once for the log (window_perf_hint.c) with
+    // the calling thread and a 16.7 ms target, the session closed at once
+    // (PerformanceHintManager.createHintSession, getPreferredUpdateRateNanos
+    // and Session.close, API 31). No hint is reported through it. Returns
+    // the preferred update rate in microseconds (at least 1) when a session
+    // was made, 0 when the system made none (null), -1 before API 31, -2
+    // when the call failed (host_android.c ico_android_hint_probe).
+    public static int hintProbe() {
+        if (Build.VERSION.SDK_INT < 31 || sInstance == null) {
+            return -1;
+        }
+        try {
+            android.os.PerformanceHintManager m = (android.os.PerformanceHintManager)
+                    sInstance.getSystemService(Context.PERFORMANCE_HINT_SERVICE);
+            if (m == null) {
+                return 0;
+            }
+            long rate = m.getPreferredUpdateRateNanos();
+            android.os.PerformanceHintManager.Session s = m.createHintSession(
+                    new int[] {android.os.Process.myTid()}, 16666667L);
+            if (s == null) {
+                return 0;
+            }
+            s.close();
+            long us = rate > 0 ? rate / 1000L : 1L;
+            return (int) Math.max(1L, Math.min(us, (long) Integer.MAX_VALUE));
+        } catch (RuntimeException | LinkageError e) {
+            return -2;
+        }
+    }
+
     // The display the activity is on, for the frame rate pin under Uncapped
     // (host_android.c ico_android_display_modes, window_display_rate.c): the
     // current mode's physical width and height, the display's refresh rate
