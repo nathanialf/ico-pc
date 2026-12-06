@@ -32,7 +32,7 @@ static const char *const kName[RD_PPR_COUNT] = {
     [RD_PPR_STORES] = ("the VU pre-pass's record written by the vertex shaders' stores where "
                        "compute dispatches write it"),
     [RD_PPR_SKIN] = ("the VU pre-pass without the skin check's hold: the skinned commands drawn "
-                     "by the native draw, the check off (priced)"),
+                     "by the native draw where the check does not pick them (priced)"),
 };
 
 const char *rd__ppr_name(int row)
@@ -91,9 +91,6 @@ int rd__ppr_force(int row)
         if (s_row == RD_PPR_COMPUTE || s_row == RD_PPR_STORES) {
             (void)rd__vu_record_bench(-1);
         }
-        if (s_row == RD_PPR_SKIN) {
-            rd__vu_skin_check_bench(false);
-        }
         s_row = RD_PPR_NONE;
         return 1;
     }
@@ -129,7 +126,6 @@ int rd__ppr_force(int row)
         if (!rd__vu_skin_check_on() || !rd_native_draw_on()) {
             return 0;
         }
-        rd__vu_skin_check_bench(true);
         break;
     default:
         return 0;
@@ -190,6 +186,11 @@ void rd__ppr_before(const RdFrame *f, int first)
         /* the skin row: the frame's skinned commands, given to the native draw */
         g_rdPerf.rowReplaced += vuCommands(f, first, true);
     }
+}
+
+bool rd__ppr_skin_free(void)
+{
+    return s_row == RD_PPR_SKIN;
 }
 
 bool rd__ppr_after(uint32_t n)

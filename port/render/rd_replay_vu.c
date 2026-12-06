@@ -3881,8 +3881,9 @@ static void vuPrepassRun(const RdFrame *f, int keep)
                    here keeps it in the pre-pass: the skin check's picks
                    (made at the draw), a mesh or grid refused late before */
                 const int natEarly =
-                    !natCmd                                            ? -1
-                    : c->type == RDC_SKINNED && rd__vu_skin_check_on() ? RD_NATIVE_NO_SKIN
+                    !natCmd ? -1
+                    : c->type == RDC_SKINNED && rd__vu_skin_check_on() && !rd__ppr_skin_free()
+                        ? RD_NATIVE_NO_SKIN
                     : (e->src.m != NULL && e->src.m->nativeLate) ||
                             (c->type == RDC_GRID && g_rdVunGridLate)
                         ? RD_NATIVE_NO_LATE

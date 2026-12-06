@@ -161,17 +161,10 @@ const char *rd__vu_skin_check_why(void)
                          : "off without a window: ICO_RD_VU_SKIN_CHECK=1 turns it on";
 }
 
-static bool s_benchOff; /* rd__vu_skin_check_bench: the rc bench's row holds it off */
-
-void rd__vu_skin_check_bench(bool off)
-{
-    s_benchOff = off;
-}
-
 bool rd__vu_skin_check_on(void)
 {
     return g_rd.inited && g_rd.hasDevice && rhi_backend() == RHI_BACKEND_VULKAN && skMode() != 0 &&
-           !rhi_device_lost() && !s_benchOff;
+           !rhi_device_lost();
 }
 
 static int s_twinSet = -1; /* rd__vu_skin_twins_set */

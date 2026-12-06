@@ -350,9 +350,6 @@ bool rd__profile_adreno(void);
 
 /* whether the in-game check runs (the device, the settings, the run) */
 bool rd__vu_skin_check_on(void);
-/* the rc bench's skin row (rd_vu_pp_rows.h RD_PPR_SKIN): the check held off
- * (true) for the row's pictures, back (false) after; nothing logged */
-void rd__vu_skin_check_bench(bool off);
 /* why it is on or off, for the start and off lines: "on by default on an
  * Adreno with a window (Turnip)", "[dev] vu_skin_check = true
  * (ICO_RD_VU_SKIN_CHECK=1)", "not an Adreno (...turns it on)", ... */

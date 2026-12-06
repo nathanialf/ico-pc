@@ -29,14 +29,16 @@
  *             the other buffered way (rd_vu_record.c rd__vu_record_bench;
  *             the same bytes by the record's design); each counts the
  *             entries recorded the other way
- *   skin      the VU skin check held off for the picture (rd_vu_skin_check.h
- *             rd__vu_skin_check_bench), where it is on (an Adreno with a
- *             window): while it is on every skinned command is kept in the
- *             pre-pass and drawn by vu_main_vs (the check picks at the draw,
- *             at most one every 100 ms), so the row gives them to the native
- *             draw; priced (the native draw's skinned picture is held to its
- *             gate, not byte for byte; its probes not drawn); counts the
- *             frame's skinned commands
+ *   skin      where the VU skin check is on (an Adreno with a window) every
+ *             skinned command is kept in the pre-pass and drawn by
+ *             vu_main_vs, because the check picks its command at the draw
+ *             (at most one every 100 ms); the row lifts that hold
+ *             (rd__ppr_skin_free, rd_replay_vu.c vuPrepassRun's natEarly), so
+ *             the native draw takes them; a command the check then picks is
+ *             refused by the native draw at its draw (vuNativeHeld) and drawn
+ *             by its program's own entry; the check itself runs as before.
+ *             Priced (the native draw is held to its gate, not byte for
+ *             byte); counts the frame's skinned commands
  * ICO_RD_PP_ROW=off|on|twice|compute|stores|skin (the tests' word, read once by
  * rd__ppr_env: rd_replay_tool's A/B; no config key) holds a row for the run.
  *
@@ -95,6 +97,9 @@ struct RdFrame;
 bool rd__ppr_frame_has(const struct RdFrame *f);
 void rd__ppr_before(const struct RdFrame *f, int first);
 bool rd__ppr_after(uint32_t n);
+/* the skin row holds: the skinned commands not kept in the pre-pass for the
+ * skin check */
+bool rd__ppr_skin_free(void);
 void rd__ppr_again(uint32_t n);
 
 /* the content key: FNV-1a 64 over parts[0..n) (sizes[k] bytes each), a
