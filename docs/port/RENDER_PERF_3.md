@@ -1721,7 +1721,9 @@ stay, with the run finder, which the fold shares.
 
 **What.** `port/render/rd_sheet_fold_draw.c` (`rd_sheet_fold_draw.h`) draws the frame's longest
 run of stacked additive sheets (the price rows' finder above) as one draw through
-`sheet_fold_ps` (`port/shaders/sheet_fold.hlsl`, the slot `RD_FS_ADR_FOLD`). Before the replay's
+`sheet_fold_ps` (`port/shaders/sheet_fold.hlsl`, the slot `RD_FS_ADR_FOLD`). (This paragraph
+describes the earlier form, now the bench's TABLE variant; the default is "The lean form" below.)
+Before the replay's
 passes (with the ring's estimate, uploaded with the late uploads) the CPU builds a table
 (`RGBA32_UINT`, 131 x 96 texels): per folded layer its GS Z, FIX, depth test and texture
 function, its GS box and an anchor, and per triangle (the corners through
