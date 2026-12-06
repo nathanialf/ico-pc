@@ -2303,6 +2303,331 @@ def render_rate_compare(d):
     return "\n".join(o)
 
 
+# ---------------------------------------------------------------- passes
+# the per-pass table of a run (`passes LABEL`): from the window's 10 s lines
+# per scene and the rc bench's lines per frame.  The newest lines give every
+# piece in the picture's order with its median (port/render/rd_pass_order.h:
+# `window: GPU passes in order: ...`, `bench: frame F | passes in order
+# ...`); older logs give the five most expensive pieces (`window: GPU top
+# passes:`), the classes (`window: perf classes a picture`) and, in the
+# bench, the baseline's traffic by piece without times.
+R_PO_HEAD = re.compile(r"^(\d+) timed replays, the span's median ([\d.]+) ms")
+R_PO_PIECE = re.compile(r"^(\d+) (.+?) (\S+) (\d+)x(\d+) ([\d.]+) \((\d+) %\) (\d+) draws"
+                        r"(?: c ([\d.]+)/([\d.]+) d ([\d.]+)/([\d.]+) clr ([\d.]+)"
+                        r"(?: copied ([\d.]+))?)?(?: in (\d+) of (\d+))?$")
+R_TOP_PIECE = re.compile(r"^(.+?) (\S+) (\d+)x(\d+)(?: ([\d.]+) passes)?(?: (\d+) draws)? "
+                         r"([\d.]+) ms")
+R_TOP_TAIL = re.compile(r"\((\d+) of ([\d.]+) passes a replay, (\d+) timed replays")
+R_CLASS = re.compile(r"^(.+?) ([\d.]+) ms: ([\d.]+) passes, (\d+) draws, \d+ binds, colour "
+                     r"([\d.]+)/([\d.]+) MB, depth ([\d.]+)/([\d.]+) MB loaded/stored, "
+                     r"([\d.]+) MB cleared")
+R_TRAFFIC_PIECE = re.compile(r"^(\d+) (.+?) (\S+) (?:0|colour ([\d.]+)/([\d.]+) depth "
+                             r"([\d.]+)/([\d.]+)(?: copied ([\d.]+))?)$")
+R_BENCH_NAME = re.compile(r"^frame (\d+) of (\d+): (.+?) \(frame (\d+), \d+ commands")
+R_BENCH_BASE = re.compile(r"^frame (\d+) \| baseline \| (\d+) passes.*?\| GPU ([\d.]+) ms")
+
+
+def split_at(s, sep):
+    """s split at sep outside brackets"""
+    parts, depth, cur, i = [], 0, [], 0
+    while i < len(s):
+        c = s[i]
+        if c == "(":
+            depth += 1
+        elif c == ")":
+            depth = max(0, depth - 1)
+        if depth == 0 and s.startswith(sep, i):
+            parts.append("".join(cur))
+            cur = []
+            i += len(sep)
+            continue
+        cur.append(c)
+        i += 1
+    parts.append("".join(cur))
+    return parts
+
+
+def parse_order(text):
+    """a passes-in-order text (rd_pass_order_text): (replays, span median,
+    [piece dicts]) or None"""
+    m = R_PO_HEAD.match(text)
+    if not m:
+        return None
+    body = text.split("cleared:", 1)[1] if "cleared:" in text else ""
+    pieces = []
+    for part in body.split(";"):
+        q = R_PO_PIECE.match(part.strip())
+        if not q:
+            continue
+        g = q.groups()
+        mb = [float(x) if x else 0.0 for x in g[8:14]]
+        pieces.append({"place": int(g[0]), "label": g[1], "target": g[2],
+                       "size": "%sx%s" % (g[3], g[4]), "ms": float(g[5]), "share": int(g[6]),
+                       "draws": int(g[7]), "c_load": mb[0], "c_store": mb[1], "d_load": mb[2],
+                       "d_store": mb[3], "cleared": mb[4], "copied": mb[5],
+                       "in": (int(g[14]), int(g[15])) if g[14] else None})
+    return int(m.group(1)), float(m.group(2)), pieces
+
+
+def parse_top(text):
+    """the GPU top passes line's text: ([(label, target, size, passes, draws,
+    ms)], (shown, passes a replay, timed replays) or None)"""
+    out = []
+    for part in split_at(text, ", "):
+        q = R_TOP_PIECE.match(part.strip())
+        if q:
+            out.append({"label": q.group(1), "target": q.group(2),
+                        "size": "%sx%s" % (q.group(3), q.group(4)),
+                        "passes": float(q.group(5)) if q.group(5) else 1.0,
+                        "draws": int(q.group(6)) if q.group(6) else None,
+                        "ms": float(q.group(7))})
+    t = R_TOP_TAIL.search(text)
+    return out, ((int(t.group(1)), float(t.group(2)), int(t.group(3))) if t else None)
+
+
+def parse_classes(text):
+    """the perf classes line's text after its colon: [class dicts]"""
+    out = []
+    for part in split_at(text, "; "):
+        q = R_CLASS.match(part.strip())
+        if q:
+            g = q.groups()
+            out.append({"label": g[0], "ms": float(g[1]), "passes": float(g[2]),
+                        "draws": int(g[3]), "c_load": float(g[4]), "c_store": float(g[5]),
+                        "d_load": float(g[6]), "d_store": float(g[7]), "cleared": float(g[8])})
+    return out
+
+
+def parse_traffic(text):
+    """the bench's traffic line (after `pass's load and store ops):`): [piece dicts]"""
+    body = text.split("ops):", 1)[1] if "ops):" in text else text
+    out = []
+    for part in body.split(";"):
+        q = R_TRAFFIC_PIECE.match(part.strip())
+        if q:
+            g = q.groups()
+            mb = [float(x) if x else 0.0 for x in g[3:8]]
+            out.append({"place": int(g[0]), "label": g[1], "target": g[2], "c_load": mb[0],
+                        "c_store": mb[1], "d_load": mb[2], "d_store": mb[3], "copied": mb[4]})
+    return out
+
+
+def merge_orders(orders):
+    """several blocks' passes-in-order (replays, span, pieces) into one table:
+    a piece by its label, target, size and its rank among the like; its ms the
+    median of the blocks' medians, bytes their mean; the span the median"""
+    keyed, order = {}, []
+    for _, _, pieces in orders:
+        seen = {}
+        for p in pieces:
+            k0 = (p["label"], p["target"], p["size"])
+            seen[k0] = seen.get(k0, 0) + 1
+            k = k0 + (seen[k0],)
+            if k not in keyed:
+                keyed[k] = []
+                order.append((p["place"], len(order), k))
+            keyed[k].append(p)
+    order.sort()
+    span = med([o[1] for o in orders]) if orders else None
+    rows = []
+    for _, _, k in order:
+        ps = keyed[k]
+        r = {"label": k[0], "target": k[1], "size": k[2], "blocks": len(ps),
+             "ms": med([p["ms"] for p in ps]), "draws": med([p["draws"] for p in ps])}
+        for f in ("c_load", "c_store", "d_load", "d_store", "cleared"):
+            r[f] = sum(p[f] for p in ps) / len(ps)
+        r["share"] = 100.0 * r["ms"] / span if span else None
+        rows.append(r)
+    return {"replays": sum(o[0] for o in orders), "span": span, "pieces": rows}
+
+
+def top_five(rows):
+    """the five largest pieces of a table by ms"""
+    return sorted(rows, key=lambda r: -r["ms"])[:5]
+
+
+def passes_data(run):
+    """the per-pass table per scene (the 10 s blocks outside bench runs) and per
+    bench frame; None without a log"""
+    path = (run.log or {}).get("path")
+    if not path:
+        return None
+    with open(path, errors="replace") as fp:
+        text = fp.read()
+    rr = rr_module()
+    lg = rr.Log(os.path.basename(path), text)
+    lines = text.splitlines()
+    spans = bench_spans(lg)
+    first_room = run.first_room_stage()
+    groups, korder = {}, []
+    for i, b in enumerate(lg.blocks):
+        if any(a < b.line <= e for a, e in spans):
+            continue
+        nxt = lg.blocks[i + 1].line - 1 if i + 1 < len(lg.blocks) else len(lines)
+        k = b.stage_key()
+        g = groups.get(k)
+        if g is None:
+            g = groups[k] = {"orders": [], "tops": [], "classes": [], "blocks": 0, "gpu": []}
+            korder.append(k)
+        g["blocks"] += 1
+        if b.scene_gpu is not None:
+            g["gpu"].append(b.scene_gpu)
+        for line in lines[b.line - 1:nxt]:
+            if line.startswith("window: GPU passes in order: "):
+                o = parse_order(line[len("window: GPU passes in order: "):])
+                if o and o[2]:
+                    g["orders"].append(o)
+            elif line.startswith("window: GPU top passes: "):
+                g["tops"].append(parse_top(line[len("window: GPU top passes: "):]))
+            elif line.startswith("window: perf classes a picture"):
+                g["classes"].append(parse_classes(line.split("): ", 1)[1] if "): " in line
+                                                  else ""))
+    scenes = []
+    for k in korder:
+        g = groups[k]
+        sc = {"scene": scene_label(k, first_room), "stage": k[0], "kind": k[1],
+              "blocks": g["blocks"], "gpu_median": med(g["gpu"]) if g["gpu"] else None}
+        if g["orders"]:
+            sc["source"] = "passes in order"
+            sc.update(merge_orders(g["orders"]))
+        else:
+            # older logs: the five most expensive pieces a block, by label
+            keyed, ko = {}, []
+            per = []
+            for tops, tail in g["tops"]:
+                if tail:
+                    per.append(tail[1])
+                for t in tops:
+                    kk = (t["label"], t["target"], t["size"])
+                    if kk not in keyed:
+                        keyed[kk] = []
+                        ko.append(kk)
+                    keyed[kk].append(t)
+            rows = [{"label": kk[0], "target": kk[1], "size": kk[2], "blocks": len(keyed[kk]),
+                     "ms": med([t["ms"] for t in keyed[kk]]),
+                     "passes": med([t["passes"] for t in keyed[kk]])} for kk in ko]
+            for r in rows:
+                r["share"] = (100.0 * r["ms"] / sc["gpu_median"] if sc["gpu_median"]
+                              else None)
+            ckeyed, cko = {}, []
+            for cl in g["classes"]:
+                for c in cl:
+                    if c["label"] not in ckeyed:
+                        ckeyed[c["label"]] = []
+                        cko.append(c["label"])
+                    ckeyed[c["label"]].append(c)
+            classes = []
+            for lab in cko:
+                cs = ckeyed[lab]
+                c = {"label": lab, "blocks": len(cs), "ms": med([x["ms"] for x in cs])}
+                for f in ("passes", "c_load", "c_store", "d_load", "d_store", "cleared"):
+                    c[f] = sum(x[f] for x in cs) / len(cs)
+                classes.append(c)
+            sc.update({"source": "top passes" if rows else "none", "pieces":
+                       sorted(rows, key=lambda r: -r["ms"]), "classes":
+                       sorted(classes, key=lambda c: -c["ms"]),
+                       "passes_a_replay": med(per) if per else None})
+        sc["largest"] = top_five(sc.get("pieces", []))
+        scenes.append(sc)
+    # the bench's frames: one entry a frame of each bench run
+    frames, run_no, cur = [], 0, {}
+    for n, t in lg.bench:
+        if t.startswith("starts "):
+            run_no += 1
+            cur = {}
+            continue
+        m = R_BENCH_NAME.match(t)
+        if m:
+            f = {"run": run_no, "frame": int(m.group(1)), "name": m.group(3),
+                 "number": int(m.group(4)), "gpu": None, "order": None, "traffic": []}
+            cur[f["frame"]] = f
+            frames.append(f)
+            continue
+        m = re.match(r"^frame (\d+) \| ", t)
+        if not m or int(m.group(1)) not in cur:
+            continue
+        f = cur[int(m.group(1))]
+        rest = t[m.end():]
+        mb = R_BENCH_BASE.match(t)
+        if mb:
+            f["gpu"] = float(mb.group(3))
+            f["passes"] = int(mb.group(2))
+        elif rest.startswith("passes in order"):
+            o = parse_order(rest.split("): ", 1)[1] if "): " in rest else "")
+            if o:
+                f["order"] = merge_orders([o])
+        elif rest.startswith("traffic a picture by piece"):
+            f["traffic"] = parse_traffic(rest)
+    for f in frames:
+        f["largest"] = top_five(f["order"]["pieces"]) if f["order"] else []
+    return {"label": run.label, "version": run.version(), "commit": run.commit(), "log": path,
+            "scenes": scenes, "frames": frames}
+
+
+def mb_text(r):
+    return "c %.1f/%.1f d %.1f/%.1f" % (r["c_load"], r["c_store"], r["d_load"], r["d_store"])
+
+
+def render_passes(d):
+    o = ["== %s: %s (commit %s); GPU time by pass per scene (the log's 10 s blocks outside bench "
+         "runs) and per bench frame; MB loaded/stored, colour (c) then depth (d)"
+         % (d["label"], d["version"] or "version not known", d["commit"] or "-")]
+    for sc in d["scenes"]:
+        if sc["source"] == "none":
+            continue
+        o.append("")
+        gm = sc["gpu_median"]
+        if sc["source"] == "passes in order":
+            o.append("%s: %d blocks, %d timed replays, span median %s ms; every piece in order "
+                     "(median of the blocks' medians)" % (sc["scene"], sc["blocks"],
+                                                          sc["replays"], f2(sc["span"])))
+            o.append("  %-3s %-28s %-14s %7s %6s %6s  %s" % ("#", "pass", "target", "ms",
+                                                            "share", "draws", "MB"))
+            for i, r in enumerate(sc["pieces"], 1):
+                o.append("  %-3d %-28s %-14s %7.2f %5.0f%% %6.0f  %s clr %.1f" % (
+                    i, r["label"], r["target"] + " " + r["size"], r["ms"], r["share"] or 0,
+                    r["draws"], mb_text(r), r["cleared"]))
+        else:
+            o.append("%s: %d blocks, GPU median %s ms; the five most expensive pieces a block "
+                     "(this build logs no full table; %s passes a replay)"
+                     % (sc["scene"], sc["blocks"], f2(gm), f1(sc["passes_a_replay"])
+                        if sc["passes_a_replay"] is not None else "?"))
+            for r in sc["pieces"]:
+                o.append("  %-28s %-14s %7.2f ms %5s  in %d of %d blocks, %.1f passes" % (
+                    r["label"], r["target"] + " " + r["size"], r["ms"],
+                    "%.0f%%" % r["share"] if r["share"] is not None else "-", r["blocks"],
+                    sc["blocks"], r["passes"]))
+            if sc["classes"]:
+                o.append("  classes (the six largest a block): " + "; ".join(
+                    "%s %.2f ms %.1f passes %s clr %.1f" % (c["label"], c["ms"], c["passes"],
+                                                            mb_text(c), c["cleared"])
+                    for c in sc["classes"]))
+        if sc["largest"]:
+            o.append("  largest: " + ", ".join("%s %s %.2f ms" % (r["label"], r["target"],
+                                                                  r["ms"]) for r in sc["largest"]))
+    for f in d["frames"]:
+        o.append("")
+        o.append("bench run %d frame %d: %s (frame %d), baseline GPU %s ms" % (
+            f["run"], f["frame"], f["name"], f["number"], f2(f["gpu"])))
+        if f["order"]:
+            for i, r in enumerate(f["order"]["pieces"], 1):
+                o.append("  %-3d %-28s %-14s %7.2f %5.0f%% %6.0f  %s clr %.1f" % (
+                    i, r["label"], r["target"] + " " + r["size"], r["ms"], r["share"] or 0,
+                    r["draws"], mb_text(r), r["cleared"]))
+            o.append("  largest: " + ", ".join("%s %s %.2f ms" % (r["label"], r["target"],
+                                                                  r["ms"]) for r in f["largest"]))
+        elif f["traffic"]:
+            o.append("  no times by pass (a build before the passes-in-order line); the "
+                     "baseline's traffic by piece:")
+            for r in f["traffic"]:
+                o.append("  %-3d %-28s %-10s %s%s" % (r["place"], r["label"], r["target"],
+                                                     mb_text(r), " copied %.1f" % r["copied"]
+                                                     if r["copied"] else ""))
+        else:
+            o.append("  no pass line for this frame")
+    return "\n".join(o)
+
+
 def resolve(arg, root):
     if os.path.exists(arg):
         return arg
@@ -2346,6 +2671,8 @@ def main(argv=None):
     s.add_argument("run")
     s.add_argument("--target", type=float, default=RATE_TARGET,
                    help="the pictures a second every scene must hold (default 45)")
+    s = sub.add_parser("passes")
+    s.add_argument("run")
     s = sub.add_parser("under")
     s.add_argument("run")
     s.add_argument("--fps", type=float, default=30.0,
@@ -2408,6 +2735,13 @@ def main(argv=None):
                       file=sys.stderr)
                 return 1
             text = render_scene_rate(d)
+        elif a.cmd == "passes":
+            d = passes_data(r)
+            if d is None:
+                print("phone_report: %s: no log (the passes view reads its lines)" % r.path,
+                      file=sys.stderr)
+                return 1
+            text = render_passes(d)
         elif a.cmd == "stair":
             d = stair_data(r, a.kind)
             text = render_stair(d)
