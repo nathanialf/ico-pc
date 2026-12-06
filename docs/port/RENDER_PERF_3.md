@@ -1034,6 +1034,93 @@ moved clause absent or small, and where present its first lines naming the field
 (`rd: still scene: the lists key moved at frame F: ... (type T; FIELD A then B)`, `the camera
 (view[K] ...)`, `the start state (... at byte B: ...)`).
 
+## The paused picture: the uploads the scene does not read
+
+**The next phone run.** The Pixel 4 XL with the shadow count and the camera keyed (Enhanced, Frame
+rate 60, the paused first room): the key held (`0 lists differ`, a copy taken at every picture) but
+the hold still drew nothing from the copy, for another reason: `window: still scene: 0 pictures
+from the held scene (0 under a menu), 145 replayed (0 lists differ, 2 feedback not settled, 2 first,
+0 settings, 140 uploads, 1 lists 11-12 the hold cannot keep, ...); copies of SCENE at list 11: 144
+taken, 0 left out`, the fully paused blocks `299 replayed (... 299 uploads ...); ... 299 taken`, and
+later blocks 44 of 47 and 32 of 37. The same blocks: `0.0 textures and 4.6 meshes uploaded` a
+replay, `uploaded KB per replay: textures 0, meshes 63`, each tick's first picture `0 textures and 6
+meshes (83 KB) uploaded`. The paused room drew at 39.5 pictures a second against 40.6 in the run
+before, the copy now taken at every picture and never used.
+
+**What "uploads" was.** `rd__hold_why` refused a take's chain when either of two counters had moved
+since its first take, or when any texture waited for its upload: `in->meshGen != in->refMeshGen ||
+in->texGen != in->refTexGen || in->texWaiting`, the counters bumped at every texture made, given new
+texels, its levels made again, a text page baked again, or destroyed, and at every mesh made, freed
+or rewritten with other bytes. Every texture change but the destroy marks the texture for upload, and
+the block uploaded none; a destroy uploads nothing. The shadow count's view (list 3's RDC_TEXTURE,
+`0x00200092` then `0x00de0091` in the two paused dumps 38 ticks apart, the dumps' only differing
+texture: each dump holds one frame and no history of uploads) is destroyed with its temporary at
+every tick (`rd__temp_target_free`: `rd_destroy_texture` of each view), so the texture counter moved
+at every tick. That every picture was refused, the in-between ones too, fits the game thread
+recording the next tick (and freeing the tick before's temporaries) while the render thread draws a
+tick's in-between picture (inferred from the counts, not seen in a line). The mesh counter
+may have moved too (6 meshes uploaded at each tick's first picture: the morph path rewrites the
+part's packet at every tick, `rd_update_vu_mesh`, which bumps the counter only where the bytes
+differ); the log cannot tell the two counters apart, and the change below takes both out of the way.
+
+**What the hold does now.** An upload refuses only where lists 0-10 read it (`rd_hold_key.c`
+`rd__hold_upload_facts`). Each texture slot keeps the serial and kind of its last change; the
+decision reads the highest serial among the image textures lists 0-10 name (every RDC_TEXTURE there,
+and the start state's where a draw reads it) and whether one of them waits for its upload, so the
+menu's own textures (lists 11-12, drawn at every picture anyway) and a freed temporary's view never
+refuse, and a write of the same texels was never a change (`rd_update_texture` and
+`rd_update_texture_rect` compare the bytes first). A texture the scene reads that changes refuses,
+named: `rd: still scene: refused for an upload at frame F: a texture lists 0-10 read changed:
+"NAME" (id 0xID, WxH, list L command I): new texels (...)`. A mesh made, freed or its stream
+rewritten is the lists key's (a draw's mesh by its stream's bytes) and is counted apart; the mesh
+changes the key does not read (the content table's switches, a facing table, the bench's hidden
+triangles) still refuse. The 10 s line counts the block's texture changes by kind and the mesh
+writes, and names the last refusal.
+
+**The copy once a chain.** A take copied SCENE (16.7 MB at 3042 x 1440) at every take of a chain,
+while the carried feedback settled too; only the copy of a take after it settled is ever drawn
+from. On the phone the copy taken at every picture cost what the block's own lines show: `copies
+13.1 MB` a picture over 395 pictures (95 of them shown again, which copy nothing), against `copies
+0.2 MB` before; at the block's own measured copy rate, `copies 0.09 ms a MB`, about 1.5 ms of GPU
+work a drawn picture; the drawn pictures' GPU work was 25.5 ms in that block, and about 24.7 ms in
+the run before (its 21.1 ms a picture over 406 pictures less 60 keep frames at 0.6 ms). SCENE is
+now copied once a chain: at its first take where nothing is carried, else at its first take after
+the feedback settled; the takes before draw the lists to settle the feedback and copy nothing, and
+a held picture reads only its own chain's copy. On fx-mobile-164 at the tablet's setting, 10 ticks
+paused: `5 pictures from the held scene (5 under a menu), 5 replayed (0 lists differ, 4 feedback not
+settled, 1 first, ...); copies of SCENE at list 11: 2 taken, 0 left out while the scene moved, 3 left
+out while the feedback settled`, the self-test `equal (SCENE 2736x1536, 0 bytes apart; DISPLAY
+2736x1536, 0 bytes apart)` (the second copy is the self-test's full picture, itself a take).
+
+**Host test.** `rd_hold_test`'s phone sequence now reads the upload facts as the decision does
+(`rd__hold_upload_facts`), with the pause menu's page (list 11 alone) given new texels at every tick
+and the device's upload marked done after each tick. Before: `24 pictures: 12 held, 1 first, 0
+lists differ, 0 feedback, 11 uploads` (the test records a tick and then draws its two pictures, so
+only each tick's first picture saw the counters move; on the phone the next tick is recorded
+during the in-between picture). After: `24 pictures: 23 held, 1 first, 0 lists differ, 0 feedback,
+0 uploads`. The sabotage twin, a room texture list 0 reads given new texels at tick 4 and at every
+tick from 8 and the same texels at the others: `18 held, 1 first, 5 uploads`, refused at exactly
+those ticks' first pictures, named `a texture lists 0-10 read changed: "room wall" (id 0x00020003,
+8x8, list 0 command 12): new texels`; with the scene's textures left out of the facts, 0 uploads and
+the twin fails (6 failures).
+
+**The other refusals in the same lines.** `first` (1 to 3 a block) and `lists 11-12 the hold cannot
+keep` (1 or 2 a block) fall at the pause's start and end, a picture each. `feedback not settled` (0
+to 2 a block) were chains' second takes, never reached while every picture started a new chain;
+with chains living, each chain spends its first takes settling the aura's feedback (FEED128, and on
+the phone the head copy's FEED_HELD with it): on lavapipe 4 takes a chain. Whether the phone's pair
+settles is not known: the log has neither `the feedback settled` nor `FEED128 and FEED_HELD differ`
+(no chain reached a second take). If it never settles, `feedback not settled` will take the
+uploads' place, now without a copy at each picture.
+
+**The next run must show** (Enhanced, Frame rate 60, the paused first room): `window: still scene:
+H pictures from the held scene (H under a menu)` with H most of the block's paused pictures, `0
+uploads` or few (and where any, `rd: still scene: refused for an upload ...` naming the texture
+lists 0-10 read), `rd: still scene: the feedback settled (...)` once a chain, copies of SCENE taken a
+handful a block (once a chain) with the rest left out while the feedback settled, the self-test
+`equal ... the hold on for the run`, and the line's changes the hold did not refuse for (textures
+destroyed about one a tick) beside them.
+
 ## AURA_WORK's clear-only pass, and why its self-test refused
 
 **Why.** On the Pixel 4 XL (Adreno 640, Enhanced at 3040x1440) every hall and boat picture without

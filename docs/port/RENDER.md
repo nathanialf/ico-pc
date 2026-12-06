@@ -2324,10 +2324,21 @@ the display layer's keep their ids. The interpolation keeps a still view to its 
 (`rd_interp.c` `camSetup`: both ticks' view the same, the tick before's taken as at alpha 0), where
 the blend and its inverse had left the paused room's `view[4]` (0) at -1.4e-17 or -4.2e-17 by the
 alpha and the frame's camera moved between a tick's two pictures. The settings, the filter, the fog path, the blend mode, SCENE's and DISPLAY's
-textures, sizes and formats; and two change counters: meshes (`rd__hold_mesh_changed`: made,
-destroyed, a morph with other bytes, a facing table, the content table's switches; `rd_mesh.c`)
-and textures (`rd__hold_tex_changed`: every place a texture is marked for upload, made or
-destroyed; `rd_core.c`, `rd_tex.c`, `rd_replay.c`), with no texture waiting for its upload.
+textures, sizes and formats; and the uploads lists 0-10 read (`rd__hold_upload_facts`). Each
+texture slot keeps the serial and kind of its last change (`rd__hold_tex_changed`: made, new
+texels, its levels made again, a text page baked again; `rd_core.c`, `rd_tex.c`, `rd_replay.c`;
+a write of the same texels is no change, `rd_update_texture` and `rd_update_texture_rect` compare
+the bytes first), and the decision reads the highest serial among the image textures lists 0-10
+name (every RDC_TEXTURE there, and the start state's where a draw reads it) and whether one of them
+waits for its upload: a texture only lists 11-12 read (the menu's text) and one destroyed (a frame
+temporary's view, freed with it at every tick) never refuse. On the paused Pixel 4 XL a single
+counter of every texture change refused 140 of 145 replays as `uploads` with no texture uploaded
+(`0.0 textures and 4.6 meshes uploaded` a replay): of the changes counted, only a destroy uploads
+nothing, and the shadow count's view (list 3's RDC_TEXTURE) is destroyed with its temporary at
+every tick (`rd__temp_target_free`). A mesh made, freed or its stream rewritten with other bytes
+(`rd__hold_mesh_written`) is the lists key's (a draw's mesh by its stream's bytes) and refuses
+nothing of its own; the mesh changes the key does not read (`rd__hold_mesh_changed`: the content
+table's switches, a facing table, the bench's hidden triangles) refuse until the next take.
 
 **The chain.** Each full replay of a paused frame that qualifies is a take: at the start of list 11
 (`rd__hold_list`, from `rd_replay.c`'s list loop) the open pass ends and SCENE's colour is copied
@@ -2340,6 +2351,13 @@ border repeat still due at list 11 (the fog's outer columns, `rd_blur_border.c`,
 sprite of lists 0-10 read SCENE) stays where it falls, after list 11's draws, and the held replays
 arm it (`rd__scene_border_rearm`) so it falls at the same command. A change of key starts a new chain. The chain is settled when it carries
 nothing, or when the carried targets read back from two consecutive takes are the same bytes.
+SCENE is copied once a chain: at its first take when it carries nothing, else at its first take
+after it settled; the takes before draw the lists only to settle the feedback (their readbacks), and
+a held picture reads only a copy of its own chain's taken settled. Before, every take copied, and
+the copies before the settled one were replaced unused: on the paused Pixel 4 XL, whose chains
+never lived past their first picture, 16.7 MB a picture (the block's `copies 13.1 MB` a picture
+over 395 pictures with 95 shown again, against 0.2 MB before the copy was taken at every picture),
+at the block's own measured copy rate of 0.09 ms a MB about 1.5 ms of GPU work a drawn picture.
 
 **Held.** A settled chain's next replay walks the frame with every action of lists 0-10 an RDC_NOP
 (state commands, overlay text, ordinals and every scan as in the full frame, the rule of
@@ -2391,8 +2409,13 @@ on this device or with these settings: <why>`; in each 10 s block with a paused 
 still scene: N pictures from the held scene (M under a menu), K replayed (... lists differ, ...
 feedback not settled, ... first, ... settings, ... uploads, ... lists 11-12 the hold cannot keep,
 ... the scene reads the picture before, ... scene work owed at list 11 [...], ... the device or
-settings, ... off); copies of SCENE at list 11: T taken, S left out while the scene moved; P pictures
-shown again beside them (no list replayed: the copy and the chain kept)[; the lists key moved N times
+settings, ... off); copies of SCENE at list 11: T taken, S left out while the scene moved, F left out
+while the feedback settled (the copy taken once a chain, settled); P pictures shown again beside them
+(no list replayed: the copy and the chain kept)[; uploads: A a texture lists 0-10 read changed, W one
+waited for its upload, M a mesh change the lists key does not read (the last: WHAT)]; changes in the
+block the hold reads only where lists 0-10 read them: textures A made, B new texels, C levels made
+again, D text pages baked again, E destroyed; W mesh streams made, freed or rewritten (the lists key
+reads their bytes)[; the lists key moved N times
 from the paused picture before (A a command, B a scratch mesh's bytes, C a list's length, D the start
 state, E the camera, F the VU block, G the tick cameras, H the head's values, U not recorded; list L
 the most, K)]`, the last clause only in a block where the key moved (`rd_hold_moved.c`: each paused
@@ -2401,7 +2424,7 @@ before's; measuring only, the decision reads the key alone), with the first 8 mo
 named: `rd: still scene: the lists key moved at frame F: <part> at list L command I (type T, mesh
 "NAME"; FIELD A then B)` (FIELD the command's first field that differs from the picture before's,
 `u[0] 0x109b0015 then 0x10a80014`, or `its fields the same: ...` when only what it names moved) or
-`... the camera (view[K] A (a) then B (b))` or `... the start state (tex at byte 28: 0xA then 0xB)`; each replay counted once under its reason (a take's at list 11, under `scene
+`... the camera (view[K] A (a) then B (b))` or `... the start state (tex at byte 28: 0xA then 0xB)`; an `uploads` refusal named (the first 8 and every 100th): `rd: still scene: refused for an upload at frame F: a texture lists 0-10 read changed: "NAME" (id 0xID, WxH, list L command I): new texels (the scene is drawn in full and a new copy taken; held again once it repeats)` (or `... waits for its upload: ...`, or `a mesh change the lists key does not read (...)`); each replay counted once under its reason (a take's at list 11, under `scene
 work owed` when the take is refused there, on the replaying thread); a take refused `rd: still scene: no copy at list 11 of frame F: <why> ...`; the
 attempt ledger's row `the paused scene held under the menu`; each stall line's submissions `menu
 open, scene held` or `menu open, scene replayed` (`rd_hold_replay_kind`). `ICO_RD_SCENE_HOLD=0`
