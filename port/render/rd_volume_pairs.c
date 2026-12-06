@@ -7,6 +7,7 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "rd_rc_words.h" /* RD_RC_DEFAULT_WORDS */
 #include "rd_replay.h"
 #include "rd_volume_fs.h"          /* the shadow count's self-test frame's replay */
 #include "rd_volume_bounds_plan.h" /* rd_vb_prism, RD_VB_PRISM_TRIS */
@@ -80,7 +81,7 @@ static void stateNote(void)
                       : s_vp.env == 0   ? "ICO_RD_VOLUME_PAIRS=0"
                       : s_vp.env == 1   ? "ICO_RD_VOLUME_PAIRS=1"
                       : s_vp.env == 2   ? "ICO_RD_VOLUME_PAIRS=sabotage"
-                                        : "the build's default, on in a release";
+                                        : RD_RC_DEFAULT_WORDS;
     if (!rd__volume_pairs_wanted()) {
         snprintf(line, sizeof(line), "off (%s)", how);
     } else if (!g_rd.hasDevice) {

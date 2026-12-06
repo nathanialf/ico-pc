@@ -2965,3 +2965,28 @@ No ms predicted; "clearly" is outside the baseline's quartiles with the same sig
    vertices.
 4. Neither repeat clearly above and the floor small: list 0's time is its raster and depth test of
    the pixels (the hall's one-pixel scissor already says so there), not its vertices or draws.
+
+## The candidate-only units' pictures against a release
+
+The six units that were on in a release candidate alone, each turned on by itself over all six off
+and compared byte for byte with the off picture (every colour channel, the largest difference in
+levels of 255). Replayed on lavapipe: the sixteen frames the Pixel 4 XL kept at its 3040x1440 setting
+(Enhanced, Full pixel, the phone's device fakes), and five synthetic fixtures (the deja veil, the
+lamps at the opening, the lightning, a phone frame, a wide shadow) at the game's size and at
+1920x1080 Enhanced: 26 pictures a unit. The four exact units were also run alone on four of them
+(the deja veil fixture at both sizes and stage 1's two kept frames).
+
+| Unit | Pictures | Pictures differing | Largest difference | Pictures over 2 levels |
+|---|---|---|---|---|
+| fog early (`rd_fog_early.c`) | 4 alone, 26 with all six | 0 | 0 | 0 |
+| fog's depth read in place (rides fog early) | 4 alone, 26 with all six | 0 | 0 | 0 |
+| the glow's clean-up skip (`rd_glow_cleanup.c`) | 4 alone, 26 with all six | 0 | 0 | 0 |
+| AURA_WORK's clear pended (`rd_clear_due.c`) | 4 alone, 26 with all six | 0 | 0 | 0 |
+| additive sheets within 2 levels (`rd_sheet_add.c`) | 26 | 1 (stage 42's boat, 1,291,837 texels: 1,226,923 at 1 level, 64,914 at 2) | 2 | 0 |
+| shadow volumes' shared side quads (`rd_volume_pairs.c`) | 26 | 9 (all at the phone's setting, every one darker) | 6 (stage 1's slowest frame: 2,419 texels, 241 at 3-4 levels, 20 at 5-6) | 5 |
+
+With all six on together the 26 pictures differ exactly where the sheets and the side quads do, by
+the same texel counts and largest levels, so the four exact units add no difference there. Fog
+early, its depth read in place, the clean-up skip, the pended clear and the additive sheets are on
+in a release by the owner's word of 2026-12-05; the side quads stay on in a release candidate and
+off in a release until the owner rules on their pictures (over 2 levels on 5 of the 26).

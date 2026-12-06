@@ -103,10 +103,9 @@ RELEASE_ON_UNITS = [
     ("port/render/rd_aa0_pairs.c", "port/render/rd_aa0_pairs.h", "#define RD_AA0_PAIRS_DEFAULT 1"),
     ("port/render/rd_sprite_straight.c", "port/render/rd_sprite_straight.h",
      "#define RD_SSTR_FADES_DEFAULT 1"),
-    # the owner's word of 2026-12-05: the six units on in a release candidate alone until then
-    # (the fog's depth read in place rides fog early and has no default of its own)
-    ("port/render/rd_volume_pairs.c", "port/render/rd_volume_pairs.h",
-     "#define RD_VOLUME_PAIRS_DEFAULT 1"),
+    # the owner's word of 2026-12-05: four units on in a release candidate alone until then (the
+    # fog's depth read in place rides fog early and has no default of its own; the shadow volumes'
+    # shared side quads stay a candidate's until the owner rules on their pictures)
     ("port/render/rd_fog_early.c", "port/render/rd_fog_early.h", "#define RD_FOG_EARLY_DEFAULT 1"),
     ("port/render/rd_glow_cleanup.c", "port/render/rd_glow_cleanup.h",
      "#define RD_GLOW_CLEANUP_DEFAULT 1"),

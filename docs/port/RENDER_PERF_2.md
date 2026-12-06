@@ -2562,7 +2562,7 @@ The device's own line says whether the feature is there (`rhi_vk: depth bounds: 
 
 ## The shadow volumes' shared side quads
 
-On in a release and a release candidate alike behind its start-up self-test (`RD_VOLUME_PAIRS_DEFAULT` in `port/render/rd_volume_pairs.h`, 1 in every build: the owner's word of 2026-12-05); within a bound, not the same bytes.
+On in a release candidate behind its start-up self-test (`RD_VOLUME_PAIRS_DEFAULT` in `port/render/rd_volume_pairs.h`: 1 under `ICO_RC_TOOLS`, else 0), off in a release; within a bound, not the same bytes. The owner's ruling is open; measured: up to 6 levels on 9 of 26 frames ([RENDER_PERF_3.md](RENDER_PERF_3.md#the-candidate-only-units-pictures-against-a-release)).
 
 **What rasterizes the volumes' samples.** Of the depth bounds' two halves (above) only the fragments' stencil writes are left out; the samples are still rasterized. On the Pixel 4 XL the volumes' draws under a one-pixel scissor cost almost nothing against the same draws whole, so the time is the rasterized fill. `Shadow.c` extrudes one prism a caster triangle, so two caster triangles sharing an edge give two prisms with the same side quad on that edge: the same four corners (the edge and its two extruded ends, bit for bit after the snap to 1/16 GS pixel), one facing out each way, so one in the increments and one in the decrements. Drawn together they change no stencil sample where both pass the depth test or both fail it. Over the sixteen pictures the phone kept as its slowest, replayed at its 3040x1440 setting on lavapipe with each pair's faces drawn again by a probe (nothing written, an occlusion query): on the lamps pictures 690 pairs of 2,184 side quads carry 60.2 % of the volumes' rasterized area (12,393,732 of 20,587,476 GS pixels) and 56.1 % of their passing samples (55,480,587 of 98,977,197); 59.0 % and 54.7 %, and 35.8 % and 13.3 %, on the two other pictures kept at that place; 48.6 % and 46.2 % on one more, and 65 % to 74 % of the area on the rest where the volumes reach the picture (in two pictures they reach none of it). No caps pair up there (25 in two pictures).
 
@@ -2573,7 +2573,7 @@ On in a release and a release candidate alike behind its start-up self-test (`RD
 The lines:
 
 ```
-rd: shadow volumes' shared side quads: on (the build's default, on in a release; self-test passed: T of N triangles left out over WxH, the count the same in front and behind, D texels apart across (the bound B), S texels shadowed)
+rd: shadow volumes' shared side quads: on (a release candidate's default; self-test passed: T of N triangles left out over WxH, the count the same in front and behind, D texels apart across (the bound B), S texels shadowed)
 rd: shadow volumes' shared side quads: off (the build's default)
 rd: shadow volumes' shared side quads: first strip cut, frame F: P of Q side quads paired, T of N triangles left out (reported once)
 window: volume pairs: T of N volume triangles left out (P side-quad pairs in S of A strips)
