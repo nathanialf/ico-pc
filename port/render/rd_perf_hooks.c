@@ -26,6 +26,7 @@
 #include "rd_cost_split.h" /* the rc bench's traffic by piece */
 #include "rd_internal.h"
 #include "rd_perf_more.h"
+#include "rhi_ledger.h"    /* the traffic ledger's piece names (the tool's --traffic) */
 #include "shader_consts.h" /* ICO_DF_NODUAL_* */
 
 static struct {
@@ -90,6 +91,18 @@ static uint32_t sinceKB(const uint64_t now[4], int stores)
 void rd__perf_hooks_pass(int kind, int target, int post)
 {
     rd__cost_traffic_pass(kind, target, post);
+    if (g_rhiLedgerOn) {
+        RdPerfPass q;
+        char label[48], name[32];
+        memset(&q, 0, sizeof(q));
+        q.kind = (uint8_t)kind;
+        q.target = (uint8_t)target;
+        q.list = (int8_t)rd__replay_list();
+        q.post = (int8_t)post;
+        rd_perf_pass_label(&q, name, sizeof(name));
+        snprintf(label, sizeof(label), "%s %s", name, rd_perf_target_name(q.target));
+        rhi_ledger_label(label);
+    }
     const bool scene = kind == RD_PERF_PASS_RENDER && target == RD_TARGET_SCENE;
     uint64_t now[4] = {0, 0, 0, 0};
     bool have = false;

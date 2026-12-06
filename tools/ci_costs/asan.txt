@@ -1383,6 +1383,7 @@ rhi_gl_nobindcache 0.64
 rhi_gl_nodual 1.92
 rhi_gl_stores 0.09
 rhi_gl_sync_wait 0.01
+rhi_ledger 0.00  # estimate: 0.0 s local x 1.55
 rhi_native 0.21
 rhi_subpass_verdict 0.01
 rhi_traffic 0.02

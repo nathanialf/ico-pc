@@ -408,6 +408,14 @@ the suites per backend are [TESTING.md](TESTING.md)'s.
   it wide; the fakes over it both ways; not read off a phone); the vendor
   table (Qualcomm, Arm, Imagination, Samsung, Apple, Broadcom; not lavapipe, AMD, NVIDIA, Intel or
   0) and `ICO_LOSS_ROW`'s parse (not a number 0, at most 9) (`rhi_vk_tile_rule`).
+- `rhi_ledger_test.c`: the traffic ledger (`port/rhi/rhi_ledger.c`, the replay tool's `--traffic`;
+  RENDER_PERF_3.md, "The traffic ledger") over nine made-up passes: a colour store read by a later
+  pass's blend, a depth store sampled by a read-only pass's draw, a stencil left untouched there and
+  loaded but never tested or stored after (no reader), a depth load read by a depth test, a store
+  carried through a pass that loads and stores it without reading and then sampled, a load kept
+  for its pass's store's reader, a load over half the target nothing reads (no reader, its bytes
+  halved), the window's image presented, a partial render area's CLEAR passing the bytes and a
+  whole one killing them, the byte counts (D32F_S8 as depth 4 and stencil 1) (`rhi_ledger`).
 - `rhi_traffic_test.c`: the attachment bytes each render pass asks a tile-based GPU to move and
   the texture copies' bytes (`port/rhi/rhi_traffic.c`, pure; issue 179's performance lines): the
   bytes a texel by format and aspect (RGBA8 4, R8 1, RGBA16F 8, RGBA32_UINT 16, a block format 0,
