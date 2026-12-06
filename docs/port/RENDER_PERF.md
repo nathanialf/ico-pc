@@ -2019,7 +2019,10 @@ Replayed with the path off and on, MSAA held off, SCENE read back at a 16 x 16 g
 the same bytes both ways, the fog held on and drawn as before off. Neither replay takes the
 fog's first probe, so both read the fog's table alike (the probe's replay reads the exact entry,
 any other replay above 1x reads between entries). Anything else keeps the fog's own pass for the
-run. The targets owed their first clear are owed it again afterwards. `ICO_RD_FOG_EARLY=sabotage` takes
+run. The targets owed their first clear are owed it again afterwards; AA1, where an earlier start-up
+check had made it, is copied before the replays and copied back after, so the self-test's sprites
+are not in it for the first frames (a frame that does not write that corner of AA1 would keep
+them: the release gate's exact arm found it, AA1 differing from fog early off). `ICO_RD_FOG_EARLY=sabotage` takes
 the copy at the first pass on SCENE's depth begun with it loaded, before the bottom four rows of
 cells: the fog reads the clear's depth there, so it must refuse.
 

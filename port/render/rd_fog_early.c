@@ -691,6 +691,63 @@ static bool feRun(const RdFrame *f, RdTargetRec *t, int on, uint8_t px[FE_SAMPLE
     return rd__read_rhi_texture(s_feRead.tex, &s_feRead.state, FE_SAMPLES, 1, px, FE_SAMPLES * 4u);
 }
 
+/* AA1's texels as they were before the self-test, where AA1 was live (made
+ * by an earlier start-up check): the self-test's sprite into AA1 is not left
+ * in it for the first frames, which may not write that corner of AA1 (the
+ * release gate's exact arm compares every target with fog early off) */
+static struct {
+    RhiTexture tex;
+    RhiState state;
+    bool saved;
+} s_feAa1;
+
+static void feAa1Copy(RdTargetRec *a, bool save)
+{
+    RhiCommandList cl = rhi_begin_commands();
+    if (!cl.id) {
+        return;
+    }
+    const RhiRect all = {0, 0, a->tw, a->th};
+    if (save) {
+        rd__transition(cl, a->color, &a->colorState, RHI_STATE_COPY_SRC);
+        rd__transition(cl, s_feAa1.tex, &s_feAa1.state, RHI_STATE_COPY_DST);
+        rhi_cmd_copy_texture(cl, a->color, all, s_feAa1.tex, 0, 0);
+    } else {
+        rd__transition(cl, s_feAa1.tex, &s_feAa1.state, RHI_STATE_COPY_SRC);
+        rd__transition(cl, a->color, &a->colorState, RHI_STATE_COPY_DST);
+        rhi_cmd_copy_texture(cl, s_feAa1.tex, all, a->color, 0, 0);
+    }
+    rhi_end_commands(cl);
+    rhi_submit(cl);
+    s_feAa1.saved = save;
+}
+
+static void feAa1Save(RdTargetRec *a)
+{
+    s_feAa1.saved = false;
+    if (!a || !a->live || !a->color.id || !a->tw || !a->th) {
+        return;
+    }
+    s_feAa1.tex = rhi_create_texture(&(RhiTextureDesc){a->tw, a->th, 1, a->format,
+                                                       RHI_TEX_COPY_SRC | RHI_TEX_COPY_DST,
+                                                       "rd fog early self-test AA1", 0});
+    s_feAa1.state = RHI_STATE_UNDEFINED;
+    if (s_feAa1.tex.id) {
+        feAa1Copy(a, true);
+    }
+}
+
+static void feAa1Restore(RdTargetRec *a)
+{
+    if (s_feAa1.saved && a && a->live && a->color.id) {
+        feAa1Copy(a, false);
+    }
+    if (s_feAa1.tex.id) {
+        rd__retire_texture(s_feAa1.tex);
+    }
+    memset(&s_feAa1, 0, sizeof(s_feAa1));
+}
+
 /* the read in place's arm (rd_fog_ro.c rd__fog_ro_selftest): fog early on */
 static bool feRunRo(const RdFrame *f, RdTargetRec *t, uint8_t *px, uint32_t *held, uint32_t *here)
 {
@@ -737,6 +794,9 @@ bool rd__fog_early_selftest(void)
         const RdTargetRec *o = &g_rd.targets[i];
         owed[i] = o->live && o->clearPending ? o->color.id : 0u;
     }
+    if (aaLive) {
+        feAa1Save(rd__target_rec(aa1));
+    }
     const bool wasBlocked = g_rd.msaaBlocked;
     g_rd.msaaBlocked = true; /* single-sampled: the path's own rule */
     /* no probe in either replay (it is left armed for the first game frame):
@@ -766,6 +826,7 @@ bool rd__fog_early_selftest(void)
     if (ta && !aaLive) {
         ta->clearPending = 1; /* made by the self-test: cleared as a new target would be */
     }
+    feAa1Restore(ta); /* live before: its texels as they were */
     for (int i = 0; i < RD_MAX_TARGETS; i++) {
         RdTargetRec *o = &g_rd.targets[i];
         if (owed[i] && o->live && o->color.id == owed[i]) {
