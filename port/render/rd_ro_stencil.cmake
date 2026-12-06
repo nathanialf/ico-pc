@@ -24,8 +24,7 @@ if(ICO_RUN_TESTS)
 endif()
 
 # rd_ro_stencil_ab (test/rd_ro_stencil_ab.cmake): the fixtures of test/fixtures/lists/ro_stencil.txt
-# at the Pixel 4 XL's setting on dynamic rendering and on the VkRenderPass path, the fog read in
-# place, ICO_RD_RO_STENCIL=0 against the default: every target byte for byte, the same passes and
+# at the Pixel 4 XL's setting on the VkRenderPass path (the phone's), the fog read in place, ICO_RD_RO_STENCIL=0 against the default: every target byte for byte, the same passes and
 # draws, no guard hit, and at each setting at least one read-only pass with its stencil untouched.
 # No device or no load op NONE: SKIP.
 include(rd_fixture.cmake)

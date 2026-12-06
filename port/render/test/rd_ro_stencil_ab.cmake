@@ -3,9 +3,10 @@
 # the stencil loaded, on every fixture of the list (port/render/test/fixtures/lists/ro_stencil.txt),
 # rd_replay_tool's --pass-dump with --stats, the fog inside SCENE's pass and read in place
 # (ICO_RD_FOG_EARLY=1), run A ICO_RD_RO_STENCIL=0 against run B unset (the default), at:
-#   p4xl    the Pixel 4 XL's Enhanced at its window (3040x1440, full height) under the tile
-#           class's fakes without the local read (ICO_VK_FAKE_LIMITS=moltenvk ICO_VK_FAKE_NO_DST=1);
-#   legacy  the same on the VkRenderPass path (ICO_VK_LEGACY_PASSES=1: the phone's).
+#   legacy  the Pixel 4 XL's Enhanced at its window (3040x1440, full height) under the tile
+#           class's fakes without the local read (ICO_VK_FAKE_LIMITS=moltenvk ICO_VK_FAKE_NO_DST=1)
+#           on the VkRenderPass path (ICO_VK_LEGACY_PASSES=1: the phone's).  Dynamic rendering's
+#           read-only pass takes the same cut in rd_fog_ro_ab's arm 1 (the merge check's time).
 # Per fixture and setting: every PNG of the pass dump and the picture the same bytes, as many
 # passes and draws as A, A "ro stencil off" with no pass untouched, B no guard hit (no pipeline
 # with a stencil mode bound in an untouched pass); over the list at each setting at least one
@@ -17,9 +18,8 @@ include("${FIXTURE_HELPERS}")
 file(REMOVE_RECURSE "${OUT}")
 file(MAKE_DIRECTORY "${OUT}")
 rd_fixture_list("${LIST}" names)
-set(settings p4xl legacy)
+set(settings legacy)
 set(args --enhanced --resolution 3040x1440 --full-height --present 3040x1440)
-set(env_p4xl ICO_VK_FAKE_LIMITS=moltenvk ICO_VK_FAKE_NO_DST=1)
 set(env_legacy ICO_VK_FAKE_LIMITS=moltenvk ICO_VK_FAKE_NO_DST=1 ICO_VK_LEGACY_PASSES=1)
 set(drawsRe "stats: ([0-9]+) draws, ([0-9]+) passes")
 set(rsRe "stats: ro stencil (on|off): ([0-9]+) read-only passes left their stencil untouched \\(([0-9]+) stencil texels not loaded\\), ([0-9]+) loaded.*[,;] ([0-9]+) guard")

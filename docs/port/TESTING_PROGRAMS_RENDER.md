@@ -2163,8 +2163,9 @@ default, is tested by `vu1`, `rd_native` (`checkStripCamera`), `rd_region_stats`
   with a stencil mode (the guard's test, `rd__ro_stencil_violates`), some passes untouched, none
   without the load op or off, the sabotage twin (a live window untouched too) caught; the guard's
   truth table and the why texts. `rd_ro_stencil_ab.cmake` (`rd_ro_stencil_ab`): the fixtures of
-  `lists/ro_stencil.txt` (the shadow window's) at the Pixel 4 XL's setting on dynamic rendering
-  and on the VkRenderPass path (`ICO_VK_LEGACY_PASSES=1`), the fog read in place,
+  `lists/ro_stencil.txt` (the shadow window's) at the Pixel 4 XL's setting on the VkRenderPass
+  path (`ICO_VK_LEGACY_PASSES=1`, the phone's; dynamic rendering's read-only pass takes the cut in
+  `rd_fog_ro_ab`), the fog read in place,
   `ICO_RD_RO_STENCIL=0` against the default: every pass-dump PNG and the picture byte for byte, the
   same passes and draws, no guard hit, at each setting at least one read-only pass with its
   stencil untouched ([RENDER_PERF_3.md](RENDER_PERF_3.md#the-shadow-breaks-stencil)). No device or

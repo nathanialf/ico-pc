@@ -1612,8 +1612,8 @@ load op 1000400000, `VK_ATTACHMENT_LOAD_OP_NONE`); every other load and store un
 presented picture byte for byte the same.
 
 **Proof.** `rd_ro_stencil` (CPU, the rule against a model of the stencil's users, the sabotage
-twin caught) and `rd_ro_stencil_ab` (`fx-shadow-wide` at the Pixel 4 XL's setting on dynamic
-rendering and on the VkRenderPass path: every target byte for byte, no guard hit, the path ran).
+twin caught) and `rd_ro_stencil_ab` (`fx-shadow-wide` at the Pixel 4 XL's setting on the
+VkRenderPass path: every target byte for byte, no guard hit, the path ran).
 The fog's read-only A/B (`rd_fog_ro_ab`) now runs its read-only arm with the stencil untouched.
 
 **The rc bench's rows** (the shadows family, each counting the passes it turned in
