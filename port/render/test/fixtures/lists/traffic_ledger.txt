@@ -1,0 +1,7 @@
+# rd_traffic_ledger (port/render/test/rd_traffic_ledger.cmake): the traffic ledger
+# (rd_replay_tool --traffic, port/rhi/rhi_ledger.h) on a frame at the Pixel 4 XL's setting on the
+# VkRenderPass path.  A name a line, no QUANTITY words: the test asserts the ledger's lines.
+#
+# SHADOW: list 0's pass storing SCENE's colour, depth and stencil, the shadow count sampling the
+# stencil, the read-only pass after the shadow break loading the colour and the depth
+fx-shadow-wide

@@ -115,6 +115,7 @@ typedef struct Ev {
     uint32_t pipe;
     uint32_t use0, nuse; /* a draw: its sampled textures */
     uint32_t src, dst;
+    RhiRect region; /* a copy's destination region */
 } Ev;
 
 typedef struct PassRec {
@@ -511,6 +512,9 @@ void rhi_ledger_copy(RhiTexture src, RhiViewAspect aspect, RhiTexture dst, RhiRe
     }
     e->src = src.id;
     e->dst = dst.id;
+    if (e->pass == UINT32_MAX && s_npass) {
+        e->pass = s_npass - 1u; /* outside a pass: the pass before it (its name) */
+    }
     const TexSlot *t = texOf(src.id);
     e->aspect = (uint8_t)aspect;
     if (aspect == RHI_ASPECT_COLOR && t &&
@@ -518,8 +522,12 @@ void rhi_ledger_copy(RhiTexture src, RhiViewAspect aspect, RhiTexture dst, RhiRe
         e->aspect = RHI_ASPECT_DEPTH; /* a depth texture's copy: its depth aspect */
     }
     const TexSlot *d = texOf(dst.id);
+    e->region = region;
     e->full = d && region.x == 0 && region.y == 0 && region.w >= d->w && region.h >= d->h;
 }
+
+/* the phone's lines' megabyte (rd_pass_order.h: 2^20 bytes) */
+#define MIB 1048576.0
 
 /* ------------------------------------------------------------ the analysis */
 static bool aspectMatch(uint8_t aspect, int at)
@@ -773,7 +781,7 @@ int rhi_ledger_why_text(const RhiLedgerWhy *w, const RhiLedgerPassInfo *passes, 
         return snprintf(buf, len, "%s%spass %u (%s) draw %u samples it [%s]", kept, carrier,
                         w->pass, label, w->draw, rhi_ledger_pipe_name(w->pipe));
     case RHI_LEDGER_WHY_COPIED:
-        return snprintf(buf, len, "%s%scopied or read back (after pass %u)", kept, carrier,
+        return snprintf(buf, len, "%s%scopied or read back (the copy after pass %u)", kept, carrier,
                         w->pass);
     case RHI_LEDGER_WHY_PRESENTED:
         return snprintf(buf, len, "%s%spresented", kept, carrier);
@@ -783,9 +791,6 @@ int rhi_ledger_why_text(const RhiLedgerWhy *w, const RhiLedgerPassInfo *passes, 
         return snprintf(buf, len, "-");
     }
 }
-
-/* the phone's lines' megabyte (rd_pass_order.h: 2^20 bytes) */
-#define MIB 1048576.0
 
 static const char *opName(uint8_t op)
 {
@@ -848,6 +853,28 @@ void rhi_ledger_print(FILE *f, const char *prefix, uint32_t picture)
             }
             fprintf(f, "%s  %s store %s %.1f MB: %s\n", prefix, k_at[at],
                     a->store ? "STORE" : "none", sm, a->store ? why : "-");
+        }
+        /* the copies between this pass and the next */
+        const uint32_t e1 = pi + 1u < s_npass ? s_pass[pi + 1u].ev : s_nev;
+        for (uint32_t i = s_pass[pi].end == UINT32_MAX ? e1 : s_pass[pi].end; i < e1; i++) {
+            if (s_ev[i].kind != EV_COPY) {
+                continue;
+            }
+            const TexSlot *src = texOf(s_ev[i].src), *dst = texOf(s_ev[i].dst);
+            why[0] = '\0';
+            if (s_ev[i].dst) {
+                /* the copy's bytes: their first reader as a store's */
+                const RhiLedgerWhy cw = walk(
+                    i + 1u, s_ev[i].dst,
+                    s_ev[i].aspect == RHI_ASPECT_DEPTH ? RHI_LEDGER_AT_DEPTH : RHI_LEDGER_AT_COLOR);
+                rhi_ledger_why_text(&cw, info, n, why, sizeof(why));
+            }
+            fprintf(f, "%s  then a copy of %ux%u at %d,%d (%.1f MB): %s (%s) into %s%s%s%s\n",
+                    prefix, s_ev[i].region.w, s_ev[i].region.h, s_ev[i].region.x, s_ev[i].region.y,
+                    (double)s_ev[i].region.w * s_ev[i].region.h * 4.0 / MIB, src ? src->name : "?",
+                    s_ev[i].aspect == RHI_ASPECT_DEPTH ? "depth" : "colour",
+                    s_ev[i].dst ? (dst ? dst->name : "?") : "a buffer (read back)",
+                    s_ev[i].full ? " (whole)" : "", why[0] ? ", read by: " : "", why);
         }
     }
     fprintf(

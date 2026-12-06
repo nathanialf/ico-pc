@@ -2965,3 +2965,75 @@ No ms predicted; "clearly" is outside the baseline's quartiles with the same sig
    vertices.
 4. Neither repeat clearly above and the floor small: list 0's time is its raster and depth test of
    the pixels (the hall's one-pixel scissor already says so there), not its vertices or draws.
+
+## The traffic ledger
+
+On the Pixel 4 XL (Adreno 640, a binning tiler) a picture's time follows its big targets' load and store
+megabytes, not its draws or shader weight (the vertex price rows above). `rd_replay_tool --traffic` prints
+every render pass of a frame in order with, per attachment (colour, depth, stencil), its load op and MB,
+its store op and MB, and for each load and store the first later reader of those bytes: a draw that blends
+over them, depth- or stencil-tests against them or samples them, a copy, the presentation, or none
+(`port/rhi/rhi_ledger.h` for the rules; recorded beside the RHI forwarders only when the tool turns it
+on). A pass that loads and stores bytes without reading them carries them to the next reader; a load no
+draw of its pass reads is kept for its store's reader (a draw's coverage is not known, so a draw never
+kills bytes). MB are 2^20 bytes, as the phone's `GPU passes in order` line.
+
+The phone's form on lavapipe: `ICO_VK_FAKE_VENDOR=0x5143 ICO_VK_FAKE_ADRENO=1 ICO_VK_FAKE_NO_DST=1
+ICO_RD_AURA_PASTE=band ICO_VK_LEGACY_PASSES=1 ICO_RD_RO_STENCIL=layout`, the pixel cost runs' switches
+(`ICO_RD_GLOW_FOLD=0 ICO_RD_UINT_VIEW=0 ICO_RD_AURA_BOX=1 ICO_RD_PASS_AREA=1 ICO_RD_SHADOW_MERGE=1
+ICO_RD_CLEAR_CARRY=on ICO_RD_CLEAR_SKIP=on ICO_RD_LAST_STORE=on ICO_RD_LATE_PASS=1 ICO_RD_DEPTH_COPY=0
+ICO_RD_DATE_AREA=1 ICO_RD_DEPTH_ALONE=1 ICO_RD_FOG_EARLY=1 ICO_RD_SHADOW_RECTS=1 ICO_RD_TAIL_DEPTH=1
+ICO_RD_VU_EARLY=1 ICO_RD_ZERO_CUT=1`), `--enhanced --present 3040x1440 --full-height --full-pixel
+--game-selftests --filter anisotropic`. Each frame's whole ledger is in
+`docs/port/evidence/traffic/ledger-<frame>.txt` (the lamps one: [ledger-worst-1-1151.txt](evidence/traffic/ledger-worst-1-1151.txt)).
+
+| frame | passes | full-size | MB loaded | MB stored | MB a picture | with no reader |
+|---|---|---|---|---|---|---|
+| lamps 1-1151 | 20 | 7 | 60.4 | 141.5 | 201.8 | 0 |
+| lamps 1-952 | 20 | 7 | 63.0 | 144.1 | 207.0 | 0 |
+| lamps 1-1196 | 20 | 7 | 67.4 | 148.5 | 216.0 | 0 |
+| boat 42-4436 | 18 | 6 | 51.2 | 127.2 | 178.3 | 0 |
+| stage 40 11867 | 19 | 8 | 51.2 | 146.7 | 197.8 | 0 |
+| hall 43-6148 | 18 | 7 | 51.2 | 130.0 | 181.1 | 0 |
+| letterboxed room (room3) | 23 | 9 | 68.4 | 168.4 | 236.7 | 0 |
+| paused room | 20 | 8 | 68.2 | 162.7 | 230.8 | 0 |
+
+The phone's bench prints the lamps 1-1151 baseline at 21 passes, 64.57 MB loaded and 157.45 stored, one
+full-size store more than here. The same frame at the build's own defaults (only the device fakes and
+`ICO_RD_RO_STENCIL=layout`) is 22 passes and 318.4 MB, and with `ICO_RD_FOG_EARLY=0` alone 318.8 MB: the
+fog early unit is worth 117 MB on this frame and the phone's form above has it.
+
+**What it found: no load or store without a reader on any of the eight frames.** The store plan, the
+read-only stencil and the pass cuts already removed every unread store. The suspects named from the
+phone's in-play table, one by one:
+- The glow's lamps pass on WORK2: loads SCENE's depth (16.7) for the lamps' GEQUAL test, its stencil
+  DONT_CARE, its depth not stored (the store plan); its colour (16.7) is read by the rows pass into ROWBOX.
+  The in-play depth store and the second and third WORK2 passes are not in these frames.
+- The fog's own pass: in this form the fog is drawn inside SCENE's second pass ("list 3": 7 draws on
+  1-1151, the fog's draw sampling the read-only depth). The in-play table's separate `fog` and `list 3`
+  pieces are that pass named by the effect in force when it began; the phone's own count (`fog early:
+  776 fogs in SCENE's open pass ... of 961`) agrees. Both orders are priced by the fog early row.
+- The crack fill's store (16.7) is sampled by the glow's paste (lamps), the motion blur (room3, paused)
+  or the aura's paste; the glow's paste (lamps, already over its rows: 8.5 / 11.1 / 15.6 MB each way) is
+  read by the reduction; the reduction's store by the present; the present's store is presented.
+- List 11 loading depth: not in these frames (the late join puts list 11's draws in the aura's pass).
+- Loads of a target every pixel of which an opaque draw rewrites: only small targets (the shadow levels,
+  the glow's and the softening's blur targets, FEED128), 0.7 to 1.2 MB a frame in all; every big pass's
+  load is read (list 3 blends over SCENE, the aura's alpha-only paste keeps RGB).
+- Depth-stencil attached and never used: none (every depth load is read by a test or a sampler).
+
+**Structural candidates (not built: none is exact and contained).**
+- The glow's paste joined to the crack fill (lamps): one full-size pass and the paste's area each way
+  (17.0 / 22.2 / 31.2 MB on 1151 / 952 / 1196). The glow chain between them writes SCENE's depth in the
+  lamps' pass with its store DONT_CARE, and the fill reads SCENE's depth; a store op NONE keeps memory
+  only where the pass writes nothing, so moving either past the other reads other depths.
+- The motion blur's and the aura's paste passes on SCENE (room3, paused): 33.4 MB (one store, one load)
+  if they were one pass; between them the 3042x11 border rows are copied from the blurred SCENE for the
+  paste to sample, so a break stays.
+- The reduction straight into the window's image: DISPLAY's 16.7 MB store and the present's read of it;
+  DISPLAY is what the presenter shows again between pictures, so it stays (the present fold, which
+  removed it with heavier shaders, was a measured loss).
+- D24S8 for SCENE's depth: list 0's stencil store (4.2 MB) and the D32F depth's 4 bytes a texel become 4
+  together, priced on the phone apart.
+- SCENE's stencil out of loads that need the depth alone: nothing left (the read-only pass and the lamps'
+  pass load it DONT_CARE already).

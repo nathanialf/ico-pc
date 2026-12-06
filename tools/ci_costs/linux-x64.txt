@@ -1105,6 +1105,7 @@ rd_tex_gl 7.74
 rd_tex_mali 117.02  # estimate: the run before plus the ahead order's nine cases (18 runs of 50 ticks at 40 ms) and the 37.5 ms case's 100 ticks with its one-at-a-time twin (8 s more), not run here
 rd_tex_pool 0.40
 rd_thread_ab 928.95  # estimate: 279.65 x 3.32, the growth of this suite's rd_replay_tool tests measured in CI run 46977865974 (2026-12-02, baf676dc3) (not reached there)
+rd_traffic_ledger 11.84  # estimate: 7.64 s local x 1.55
 rd_turn_all 0.01  # estimate: a CPU unit test, like rd_fog_early (not run here)
 rd_turn_all_ab 139.97  # estimate: 52.33 x 2.67, the growth of this suite's rd_replay_tool tests measured in CI run 46977865974 (2026-12-02, baf676dc3) (not reached there)
 rd_turn_all_sabotage 32.31  # estimate: 12.08 x 2.67, the growth of this suite's rd_replay_tool tests measured in CI run 46977865974 (2026-12-02, baf676dc3) (not reached there)

@@ -1105,6 +1105,7 @@ rd_tex_gl 5.63
 rd_tex_mali 111.54
 rd_tex_pool 1.50
 rd_thread_ab 348.24  # estimate: 215.5 s local (merge-wt_FIX-P4a-20261115T182242Z.lvp.log) x 1.62
+rd_traffic_ledger 11.84  # estimate: 7.64 s local x 1.55
 rd_turn_all 0.01
 rd_turn_all_ab 110.48  # estimate: rd_turn_fold_ab x 0.26 (36 runs against about 138; not run here)
 rd_turn_all_sabotage 25.49  # estimate: rd_turn_fold_ab x 0.06 (8 runs; not run here)

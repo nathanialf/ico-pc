@@ -1182,6 +1182,13 @@ default, is tested by `vu1`, `rd_native` (`checkStripCamera`), `rd_region_stats`
   input. The pictures: `rd_replay_tool DUMP out.png --interp 0.9 DUMP --interp-any --presents 3
   --present WxH` (a dump as its own tick before: nothing moves) writes the same PNGs with and without
   `ICO_RD_STILL_REPRESENT=0`, and its lines say which presents were `shown again`.
+- `rd_traffic_ledger.cmake` (`rd_traffic_ledger`): the traffic ledger (`rd_replay_tool --traffic`,
+  `port/rhi/rhi_ledger.h`; RENDER_PERF_3.md, "The traffic ledger") on the fixtures of
+  `port/render/test/fixtures/lists/traffic_ledger.txt` (`fx-shadow-wide`) at the Pixel 4 XL's device fakes on the
+  VkRenderPass path, Enhanced at 1280x960: a total line with 8 passes or more, list 0's pass on SCENE storing its colour
+  and depth each with a reader named (not `none`), a stencil store read by the shadow count's sampling, a SCENE colour
+  load read by a blend, the present's store presented. The path ran: those lines exist only where the ledger recorded
+  the replay's passes and draws.
 - `rd_replay_tool_still.cmake` (`rd_replay_tool_still`): the still re-present on the fixtures of
   `port/render/test/fixtures/lists/replay_still.txt` (the title's castle, `fx-boot-0200`), each as its own tick
   before, 4 presents at Enhanced 4:3 2x at 1280x960: presents 1 to 3 end `; shown again`, and all four pictures are the same bytes
