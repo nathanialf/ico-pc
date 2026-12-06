@@ -591,6 +591,12 @@ enum {
        (the scene family) */
     RD_BENCH_S_L0P0,
     RD_BENCH_S_L0P_LAST = RD_BENCH_S_L0P0 + 3,
+    /* VTXPRICE's block: the vertex, binning and draw side of SCENE's two big
+       passes priced (rd_vtx_price.h): row k (RD_VTXP_*) is RD_BENCH_S_VTXP0 +
+       k; each counts the GPU draws it changed (RdPerfRecord rowReplaced);
+       TWICE, SPLIT and L3_TWICE exact, the others priced (the scene family) */
+    RD_BENCH_S_VTXP0,
+    RD_BENCH_S_VTXP_LAST = RD_BENCH_S_VTXP0 + 8,
     RD_BENCH_S_COUNT
 };
 

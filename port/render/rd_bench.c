@@ -96,6 +96,7 @@
 #include "rd_adreno_rows.h" /* the adreno rows: one mechanism of a tiler each */
 #include "rd_sheet_price.h" /* SHEETPRICE: the sheet fold's price (RD_BENCH_S_SP*) */
 #include "rd_l0_price.h"    /* LIST0PRICE: list 0's fragment work priced (RD_BENCH_S_L0P*) */
+#include "rd_vtx_price.h"   /* VTXPRICE: the vertex and binning side priced (RD_BENCH_S_VTXP*) */
 #include "rd_reduce_rows.h" /* the reduction rows */
 #include "rd_aa0_pairs.h"   /* the softening's AA0 by bilinear pairs */
 #include "rd_aa0_quads.h"   /* and by bilinear quads */
@@ -778,6 +779,11 @@ static void switchesRestore(void)
             rd__l0p_force(-1); /* LIST0PRICE: the price row off */
         }
     }
+    for (int sw = RD_BENCH_S_VTXP0; sw <= RD_BENCH_S_VTXP_LAST; sw++) {
+        if (s_sw.set[sw]) {
+            rd__vtxp_force(-1); /* VTXPRICE: the vertex price row off */
+        }
+    }
     for (int sw = RD_BENCH_S_RDR0; sw <= RD_BENCH_S_RDR_LAST; sw++) {
         if (s_sw.set[sw]) {
             rd__reduce_rows_force(-1); /* the reduction's draw by today's entry */
@@ -868,6 +874,10 @@ static void switchSetHere(int sw)
     }
     if (sw >= RD_BENCH_S_L0P0 && sw <= RD_BENCH_S_L0P_LAST) {
         rd__l0p_force(sw - RD_BENCH_S_L0P0); /* LIST0PRICE: rd_l0_price.h RD_L0P_* */
+        return;
+    }
+    if (sw >= RD_BENCH_S_VTXP0 && sw <= RD_BENCH_S_VTXP_LAST) {
+        rd__vtxp_force(sw - RD_BENCH_S_VTXP0); /* VTXPRICE: rd_vtx_price.h RD_VTXP_* */
         return;
     }
     if (sw >= RD_BENCH_S_RDR0 && sw <= RD_BENCH_S_RDR_LAST) {
@@ -3334,6 +3344,14 @@ int rd_bench_candidates(const RdBenchFrame *b, RdBenchVariant *out, int max)
             cand(out, max, &n, rd__l0p_name(k), RD_BENCH_S_L0P0 + k, 0);
         }
     }
+    /* VTXPRICE's block: the vertex and binning side of SCENE's two big passes
+     * (rd_vtx_price.h), where the frame has list 0's actions; TWICE, SPLIT
+     * and L3_TWICE exact, the others priced */
+    if (b->listActions[0] && g_rd.hasDevice) {
+        for (int k = 0; k < RD_VTXP_ROWS && k <= RD_BENCH_S_VTXP_LAST - RD_BENCH_S_VTXP0; k++) {
+            cand(out, max, &n, rd__vtxp_name(k), RD_BENCH_S_VTXP0 + k, rd__vtxp_exact(k));
+        }
+    }
     /* the floor's account of the picture (rd_floor.h): timed, each; the
      * two extra passes exact */
     const int floors = rd__floor_plan(b);
@@ -3951,6 +3969,11 @@ void rd_bench_variant_marks(RdBenchVariant *v)
         /* LIST0PRICE: the scene family, no work left out (rd_l0_price.h) */
         fam |= ICO_BENCH_FAM_SCENE;
         removes = false;
+    } else if (v->sw >= RD_BENCH_S_VTXP0 && v->sw <= RD_BENCH_S_VTXP_LAST) {
+        /* VTXPRICE: the scene family; the draws each row changes counted as
+           replaced, the half and empty rows' too (rd_vtx_price.h) */
+        fam |= ICO_BENCH_FAM_SCENE;
+        removes = false;
     } else if (v->sw >= RD_BENCH_S_SP0 && v->sw <= RD_BENCH_S_SP_LAST) {
         /* SHEETPRICE: the sheet fold's rows, the adreno family alone; the
            knock-out leaves the run out (rd_sheet_price.h) */
@@ -4016,6 +4039,8 @@ void rd_bench_variant_marks(RdBenchVariant *v)
                   v->sw == RD_BENCH_S_RO_STENCIL_OFF ||
                   (v->sw >= RD_BENCH_S_L0P0 && /* LIST0PRICE (rd_l0_price.c) */
                    v->sw <= RD_BENCH_S_L0P_LAST) ||
+                  (v->sw >= RD_BENCH_S_VTXP0 && /* VTXPRICE (rd_vtx_price.c) */
+                   v->sw <= RD_BENCH_S_VTXP_LAST) ||
                   /* TRYPASS: the break rows' attachment ops (rd__cost_split_break_ops) */
                   (v->sw >= RD_BENCH_S_CS0 && v->sw <= RD_BENCH_S_CS_LAST &&
                    rd__cost_split_row(v->sw - RD_BENCH_S_CS0) &&

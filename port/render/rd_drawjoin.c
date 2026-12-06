@@ -314,6 +314,15 @@ void rd__dj_pipe_note(RhiPipeline p, const RdPipeKeyInt *k)
     }
 }
 
+bool rd__dj_bound(RhiPipeline *p, RdPipeKeyInt *k)
+{
+    *p = s_pipe.p;
+    if (s_pipe.valid) {
+        *k = s_pipe.key;
+    }
+    return s_pipe.valid;
+}
+
 /* the bind groups' bindings by hash: this replay's and the two before's
    (open addressing, 0 empty; a full table takes no more) */
 #define RD_DJ_GROUPS 1024u

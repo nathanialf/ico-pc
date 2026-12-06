@@ -31,6 +31,8 @@ typedef struct {
     const RdFrame *f;
     bool lo; /* the run with every alpha test taken as passing: pass's lower bound */
     AcRow row[C_COUNT][VALS];
+    RdZhideGeo geo[VALS + 1]; /* by program, [VALS] every draw (the first run's) */
+    uint32_t geoDraws[VALS + 1];
 } Ac;
 
 static const char *const k_class[C_COUNT] = {"form",    "blend",  "alpha test", "Z write",
@@ -98,6 +100,28 @@ static void onDraw(void *user, const RdCmd *c, const RdStateBlock *st, uint64_t 
     }
 }
 
+/* a draw's triangles by what reaches the raster, summed by program (the first run alone) */
+static void onGeo(void *user, const RdCmd *c, const RdZhideGeo *g)
+{
+    Ac *a = user;
+    if (a->lo) {
+        return;
+    }
+    const uint32_t ps[2] = {progOf(a->f, c), VALS};
+    for (int i = 0; i < 2; i++) {
+        RdZhideGeo *o = &a->geo[ps[i] < VALS ? ps[i] : VALS - 1];
+        a->geoDraws[ps[i] < VALS ? ps[i] : VALS - 1]++;
+        o->tris += g->tris;
+        o->clip += g->clip;
+        o->off += g->off;
+        o->zero += g->zero;
+        o->cw += g->cw;
+        o->ccw += g->ccw;
+        o->flat += g->flat;
+        o->vertices += g->vertices;
+    }
+}
+
 static const char *valName(int k, int v)
 {
     switch (k) {
@@ -146,7 +170,7 @@ bool rd_replay_l0_account(const char *dump, const RdFrame *f, unsigned w, unsign
     RdZhideL0 hi, lo;
     if (ok) {
         a->f = f;
-        const RdZhideL0Opt opt = {.user = a, .draw = onDraw, .frags = fr, .pass = pa};
+        const RdZhideL0Opt opt = {.user = a, .draw = onDraw, .frags = fr, .pass = pa, .geo = onGeo};
         ok = rd_zhide_l0_opt(f, w, h, NULL, 0, &opt, &hi);
     }
     if (ok) {
@@ -167,6 +191,20 @@ bool rd_replay_l0_account(const char *dump, const RdFrame *f, unsigned w, unsign
                        (unsigned long long)r->frags, (unsigned long long)r->passLo,
                        (unsigned long long)r->pass);
             }
+        }
+        for (int v = 0; v <= VALS; v++) {
+            const RdZhideGeo *g = &a->geo[v];
+            if (!a->geoDraws[v]) {
+                continue;
+            }
+            const uint32_t reach = g->cw + g->ccw + g->flat;
+            printf("%s: l0 geometry: %s: %u draws, %u triangles (%u indices), %u vertices named; "
+                   "a corner clipped %u, off SCENE %u, on SCENE without a sample %u, reaching "
+                   "the raster with samples %u (%.1f %%: clockwise %u, counter-clockwise %u, "
+                   "flat %u)\n",
+                   dump, v == VALS ? "every program" : k_prog[v], a->geoDraws[v], g->tris,
+                   3u * g->tris, g->vertices, g->clip, g->off, g->zero, reach,
+                   g->tris ? 100.0 * reach / g->tris : 0.0, g->cw, g->ccw, g->flat);
         }
         histLine(dump, "rasterised", fr, n);
         histLine(dump, "passing (upper bound)", pa, n);

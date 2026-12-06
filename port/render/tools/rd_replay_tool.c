@@ -648,6 +648,7 @@
 #include "rd_count_straight.h"   /* --stats: the shadow count by a fixed window */
 #include "rd_post_lean.h"        /* --stats: the paste's and the motion blur's lean entries */
 #include "rd_l0_price.h"         /* --stats: the list 0 price rows */
+#include "rd_vtx_price.h"        /* --stats: SCENE's two passes' draws */
 #include "rd_mblur_axis.h"       /* --stats: the motion blur's inside by its table */
 #include "rd_glow_box.h"         /* --stats: the glow's reduction in two passes */
 #include "rd_depth_alone.h"      /* --stats: the depth copied without its stencil */
@@ -2660,6 +2661,7 @@ int main(int argc, char **argv)
         } else if (strcmp(argv[i], "--stats") == 0) {
             stats = true;
             rd__crack_fill_count_all(true); /* the replay's own count */
+            rd__vtxp_account_arm();         /* SCENE's two passes' draws (rd_vtx_price.c) */
         } else if (strcmp(argv[i], "--no-crack-fill") == 0) {
             rd__crack_fill_set_enabled(false);
         } else if (strcmp(argv[i], "--work-clear") == 0 && i + 1 < argc) {
@@ -4153,6 +4155,12 @@ int main(int argc, char **argv)
             }
             rd__l0p_text(ct, sizeof(ct)); /* rd_l0_price.c */
             printf("%s: stats: %s\n", dump, ct);
+            for (int vl = 0; vl < 2; vl++) {
+                char vt[2048];
+                if (rd__vtxp_text(vl, vt, sizeof(vt)) > 0) { /* rd_vtx_price.c */
+                    printf("%s: stats: %s\n", dump, vt);
+                }
+            }
             rd__mblur_axis_text(ct, sizeof(ct)); /* rd_mblur_axis.c */
             printf("%s: stats: %s\n", dump, ct);
             rd__glow_band_text(ct, sizeof(ct)); /* rd_glow_band.c */
