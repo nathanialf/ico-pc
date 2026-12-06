@@ -7,31 +7,31 @@
 #include <stdlib.h>
 #include <string.h>
 
-#include "rd_rc_words.h" /* RD_RC_DEFAULT_WORDS */
 #include "rd_replay.h"
 #include "rd_volume_fs.h"          /* the shadow count's self-test frame's replay */
 #include "rd_volume_bounds_plan.h" /* rd_vb_prism, RD_VB_PRISM_TRIS */
 
 static struct {
     bool envRead;
-    int env;   /* rd__volume_pairs_env */
-    int force; /* -1, 0, 1 */
-    int test;  /* 0 not run, 1 passed, 2 failed */
-    char words[240];
-    char stateSaid[360];
+    int env;     /* rd__volume_pairs_env */
+    int force;   /* -1, 0 off, 1 the exact form, 2 every shared pair */
+    int test;    /* 0 not run, 1 passed, 2 failed: the exact form's */
+    int testAll; /* the same for every shared pair (RD_VP_ALL): its bound */
+    char words[400];
+    char stateSaid[560];
     bool testing; /* the self-test's replays */
-    int testArm;  /* 0 drawn, 1 left out */
+    int testArm;  /* 0 drawn, 1 the exact form left out, 2 every shared pair */
     bool firstSaid;
     int32_t lim[4];
     RdVpScratch scratch;
     /* the run's */
-    uint64_t strips, cut, tris, dropped, pairs, quads;
+    uint64_t strips, cut, tris, dropped, pairs, quads, otherDiag, otherOrder;
     uint32_t testDropped; /* in the self-test's current replay */
 } s_vp = {.force = -1};
 
 /* the 10 s block's (__atomic: the render thread adds, the window's line takes) */
 static struct {
-    uint64_t strips, cut, tris, dropped, pairs;
+    uint64_t strips, cut, tris, dropped, pairs, otherDiag, otherOrder;
 } s_blk;
 
 int rd__volume_pairs_env(const char *env)
@@ -42,6 +42,9 @@ int rd__volume_pairs_env(const char *env)
     }
     if (strcmp(e, "sabotage") == 0) {
         return 2;
+    }
+    if (strcmp(e, "all") == 0) {
+        return 3; /* every shared pair (not exact): the bench's and the A/Bs' */
     }
     return e[0] == '0' ? 0 : 1;
 }
@@ -58,14 +61,27 @@ bool rd__volume_pairs_wanted(void)
 {
     envRead();
     if (s_vp.force >= 0) {
-        return s_vp.force == 1;
+        return s_vp.force >= 1;
     }
     return s_vp.env >= 1 || (s_vp.env < 0 && RD_VOLUME_PAIRS_DEFAULT);
 }
 
+int rd__volume_pairs_mode(void)
+{
+    envRead();
+    if (s_vp.testing) {
+        return s_vp.testArm == 2 ? RD_VP_ALL : RD_VP_EXACT;
+    }
+    if (s_vp.force >= 0) {
+        return s_vp.force == 2 ? RD_VP_ALL : RD_VP_EXACT;
+    }
+    return s_vp.env == 3 ? RD_VP_ALL : RD_VP_EXACT;
+}
+
 bool rd__volume_pairs_on(void)
 {
-    return g_rd.hasDevice && rd__volume_pairs_wanted() && s_vp.test == 1;
+    return g_rd.hasDevice && rd__volume_pairs_wanted() &&
+           (rd__volume_pairs_mode() == RD_VP_ALL ? s_vp.testAll == 1 : s_vp.test == 1);
 }
 
 bool rd__volume_pairs_testing(void)
@@ -77,16 +93,18 @@ static void stateNote(void)
 {
     char line[sizeof(s_vp.stateSaid)];
     const char *how = s_vp.force == 0   ? "the bench's variant: off"
-                      : s_vp.force == 1 ? "the bench's variant: on"
+                      : s_vp.force == 1 ? "the bench's variant: the exact pairs"
+                      : s_vp.force == 2 ? "the bench's variant: every shared pair, not exact"
                       : s_vp.env == 0   ? "ICO_RD_VOLUME_PAIRS=0"
                       : s_vp.env == 1   ? "ICO_RD_VOLUME_PAIRS=1"
                       : s_vp.env == 2   ? "ICO_RD_VOLUME_PAIRS=sabotage"
-                                        : RD_RC_DEFAULT_WORDS;
+                      : s_vp.env == 3   ? "ICO_RD_VOLUME_PAIRS=all, every shared pair, not exact"
+                                        : "the build's default";
     if (!rd__volume_pairs_wanted()) {
         snprintf(line, sizeof(line), "off (%s)", how);
     } else if (!g_rd.hasDevice) {
         snprintf(line, sizeof(line), "off (%s): no device", how);
-    } else if (s_vp.test == 1) {
+    } else if (rd__volume_pairs_on()) {
         snprintf(line, sizeof(line), "on (%s; self-test %s)", how, s_vp.words);
     } else {
         snprintf(line, sizeof(line), "off until its self-test passes (%s; self-test %s)", how,
@@ -100,7 +118,7 @@ static void stateNote(void)
 
 void rd__volume_pairs_force(int v)
 {
-    s_vp.force = v < 0 ? -1 : (v ? 1 : 0);
+    s_vp.force = v < 0 ? -1 : v > 2 ? 2 : v;
     stateNote();
 }
 
@@ -144,7 +162,7 @@ static bool fits(const RdStateBlock *st)
 
 bool rd__volume_pairs_want(const RdStateBlock *st)
 {
-    const bool want = s_vp.testing ? s_vp.testArm == 1 : rd__volume_pairs_on();
+    const bool want = s_vp.testing ? s_vp.testArm >= 1 : rd__volume_pairs_on();
     return want && fits(st);
 }
 
@@ -153,8 +171,9 @@ uint32_t rd__volume_pairs_cut(IcoSpriteVertex *v, uint32_t count[2])
     uint32_t ni = count[0] / 3u, nd = count[1] / 3u;
     const uint32_t n = ni + nd;
     RdVpStats st;
-    const bool sabotage = s_vp.testing && s_vp.env == 2;
-    const uint32_t dropped = rd_vp_cut(v, &ni, &nd, s_vp.lim, sabotage, &s_vp.scratch, &st);
+    const bool sabotage = s_vp.testing && s_vp.testArm == 1 && s_vp.env == 2;
+    const uint32_t dropped =
+        rd_vp_cut(v, &ni, &nd, s_vp.lim, rd__volume_pairs_mode(), sabotage, &s_vp.scratch, &st);
     if (s_vp.testing) {
         s_vp.testDropped += dropped;
     } else {
@@ -162,6 +181,10 @@ uint32_t rd__volume_pairs_cut(IcoSpriteVertex *v, uint32_t count[2])
         s_vp.tris += n;
         __atomic_add_fetch(&s_blk.strips, 1, __ATOMIC_RELAXED);
         __atomic_add_fetch(&s_blk.tris, n, __ATOMIC_RELAXED);
+        s_vp.otherDiag += st.otherDiag;
+        s_vp.otherOrder += st.otherOrder;
+        __atomic_add_fetch(&s_blk.otherDiag, st.otherDiag, __ATOMIC_RELAXED);
+        __atomic_add_fetch(&s_blk.otherOrder, st.otherOrder, __ATOMIC_RELAXED);
         if (dropped) {
             s_vp.cut++;
             s_vp.dropped += dropped;
@@ -192,14 +215,20 @@ void rd__volume_pairs_line(void)
     const uint64_t tris = __atomic_exchange_n(&s_blk.tris, 0, __ATOMIC_RELAXED);
     const uint64_t dropped = __atomic_exchange_n(&s_blk.dropped, 0, __ATOMIC_RELAXED);
     const uint64_t pairs = __atomic_exchange_n(&s_blk.pairs, 0, __ATOMIC_RELAXED);
-    if (cut == 0) {
-        return; /* off, or no strip with a pair: nothing to say each 10 s */
+    const uint64_t od = __atomic_exchange_n(&s_blk.otherDiag, 0, __ATOMIC_RELAXED);
+    const uint64_t oo = __atomic_exchange_n(&s_blk.otherOrder, 0, __ATOMIC_RELAXED);
+    if (strips == 0) {
+        return; /* off, or no volume strip: nothing to say each 10 s */
     }
     fprintf(stderr,
             "window: volume pairs: %llu of %llu volume triangles left out (%llu side-quad pairs in "
-            "%llu of %llu strips)\n",
+            "%llu of %llu strips, %s; shared quads drawn as not the same primitives: %llu cut "
+            "along the other diagonal, %llu with a triangle's corners in another order)\n",
             (unsigned long long)dropped, (unsigned long long)tris, (unsigned long long)pairs,
-            (unsigned long long)cut, (unsigned long long)strips);
+            (unsigned long long)cut, (unsigned long long)strips,
+            rd__volume_pairs_mode() == RD_VP_ALL ? "every shared pair, not exact"
+                                                 : "the exact pairs",
+            (unsigned long long)od, (unsigned long long)oo);
 }
 
 /* ------------------------------------------------------------ the self-test
@@ -315,6 +344,19 @@ static bool buildFrame(RdFrame *f, uint32_t scene, uint32_t w, uint32_t h, uint3
             const int a[2][3] = {{c00, c01, c11}, {c00, c11, c10}};
             memcpy(cs, a[half], sizeof(cs));
         }
+        /* a third of the caster triangles turned clockwise (corners
+         * reversed, from a rotated start) and extruded with the opposite
+         * sign, as a caster mesh of mixed winding gives: where such a
+         * triangle and a neighbour walk their shared edge the same way
+         * from the same place, their two side quads there are the same two
+         * primitives (the exact form's pairs) */
+        int s0 = 1;
+        if (jit((uint32_t)p, 6, 1) == 1) {
+            const int r = jit((uint32_t)p, 7, 1) + 1;
+            const int t[3] = {cs[r % 3], cs[(r + 2) % 3], cs[(r + 1) % 3]};
+            memcpy(cs, t, sizeof(cs));
+            s0 = -1;
+        }
         int32_t xs[6], ys[6];
         for (int k = 0; k < 3; k++) {
             int32_t top[2], bot[2];
@@ -331,7 +373,7 @@ static bool buildFrame(RdFrame *f, uint32_t scene, uint32_t w, uint32_t h, uint3
             px[p][k][0] = xs[k];
             px[p][k][1] = ys[k];
         }
-        rd_vb_prism(xs, ys, 1, &corner[p * RD_VB_PRISM_TRIS], &incOf[p * RD_VB_PRISM_TRIS]);
+        rd_vb_prism(xs, ys, s0, &corner[p * RD_VB_PRISM_TRIS], &incOf[p * RD_VB_PRISM_TRIS]);
         for (int k = 0; k < RD_VB_PRISM_TRIS; k++) {
             nInc += incOf[p * RD_VB_PRISM_TRIS + k];
         }
@@ -393,6 +435,7 @@ bool rd__volume_pairs_selftest(void)
 {
     envRead();
     s_vp.test = 0;
+    s_vp.testAll = 0;
     s_vp.words[0] = '\0';
     if (!g_rd.inited || !g_rd.hasDevice || !rd__volume_pairs_wanted()) {
         stateNote();
@@ -415,19 +458,19 @@ bool rd__volume_pairs_selftest(void)
     }
     const uint32_t w = t->w, h = t->h;
     const size_t texels = (size_t)w * h, size = texels * 4u;
-    uint8_t *px[2] = {malloc(size), malloc(size)};
+    uint8_t *px[3] = {malloc(size), malloc(size), malloc(size)};
     const bool wasBlocked = g_rd.msaaBlocked;
     g_rd.msaaBlocked = true; /* SCENE's colour is this count's target */
-    uint32_t dropped[2] = {0, 0}, bound = 0;
+    uint32_t dropped[3] = {0, 0, 0}, bound = 0;
     const char *err = NULL;
     static RdFrame f;
     memset(&f, 0, sizeof(f));
-    if (!px[0] || !px[1]) {
+    if (!px[0] || !px[1] || !px[2]) {
         err = "no memory for its readbacks";
     } else if (!buildFrame(&f, scene, w, h, rd__shadow_disc_step(), &bound)) {
         err = "could not build its frame";
     } else {
-        for (int arm = 0; arm < 2 && !err; arm++) {
+        for (int arm = 0; arm < 3 && !err; arm++) {
             s_vp.testing = true;
             s_vp.testArm = arm;
             s_vp.testDropped = 0;
@@ -450,56 +493,67 @@ bool rd__volume_pairs_selftest(void)
             o->clearPending = 1;
         }
     }
-    /* the texels that differ, by band (0 in front, 1 across, 2 behind) */
-    size_t diff[VP_BANDS] = {0, 0, 0}, first[VP_BANDS] = {0, 0, 0}, lit = 0;
+    /* the texels that differ from the drawn arm, by band (0 in front, 1
+     * across, 2 behind): [0] the exact form's, [1] every shared pair's */
+    size_t diff[2][VP_BANDS] = {{0, 0, 0}, {0, 0, 0}}, first[2][VP_BANDS] = {{0, 0, 0}, {0, 0, 0}};
+    size_t lit = 0;
     if (!err) {
         const uint32_t bandH = h / VP_BANDS;
         for (size_t i = 0; i < texels; i++) {
-            const uint8_t *a = &px[0][i * 4u], *b = &px[1][i * 4u];
+            const uint8_t *a = &px[0][i * 4u];
             lit += (a[0] | a[1] | a[2] | a[3]) != 0;
-            if (memcmp(a, b, 4) != 0) {
-                uint32_t band = (uint32_t)(i / w) / (bandH ? bandH : 1u);
-                band = band >= VP_BANDS ? VP_BANDS - 1u : band;
-                if (!diff[band]++) {
-                    first[band] = i;
+            uint32_t band = (uint32_t)(i / w) / (bandH ? bandH : 1u);
+            band = band >= VP_BANDS ? VP_BANDS - 1u : band;
+            for (int f = 0; f < 2; f++) {
+                if (memcmp(a, &px[1 + f][i * 4u], 4) != 0 && !diff[f][band]++) {
+                    first[f][band] = i;
                 }
             }
         }
     }
     const bool sabotage = s_vp.env == 2;
+    s_vp.testAll = 2;
     if (err) {
         snprintf(s_vp.words, sizeof(s_vp.words), "not run: %s", err);
-    } else if (dropped[1] == 0 || dropped[0] != 0) {
+    } else if (dropped[1] == 0 || dropped[2] == 0 || dropped[0] != 0) {
         snprintf(s_vp.words, sizeof(s_vp.words),
-                 "not run: the pairs not left out as asked, %u triangles with the cut on, %u off",
-                 dropped[1], dropped[0]);
-    } else if (diff[0] || diff[2] || diff[1] > bound) {
-        const int b = diff[0] ? 0 : diff[2] ? 2 : 1;
-        const size_t at = first[b];
+                 "not run: the pairs not left out as asked, %u triangles by the exact form, %u by "
+                 "every shared pair, %u drawn whole",
+                 dropped[1], dropped[2], dropped[0]);
+    } else if (lit == 0) {
+        snprintf(s_vp.words, sizeof(s_vp.words),
+                 "not run: the count is empty, the depth test did not act");
+    } else if (diff[0][0] || diff[0][1] || diff[0][2]) {
+        const int b = diff[0][0] ? 0 : diff[0][1] ? 1 : 2;
+        const size_t at = first[0][b];
         snprintf(s_vp.words, sizeof(s_vp.words), "failed in the %s band",
                  b == 0   ? "in-front"
                  : b == 2 ? "behind"
                           : "across");
-        rd__log("shadow volumes' shared side quads: self-test failed: the count differs at %zu "
-                "texels in front, %zu across (the bound %u), %zu behind, the first in the %s band "
-                "(%zu,%zu)%s",
-                diff[0], diff[1], bound, diff[2],
+        rd__log("shadow volumes' shared side quads: self-test failed: the exact pairs left out "
+                "change the count at %zu texels in front, %zu across, %zu behind, the first in the "
+                "%s band (%zu,%zu)%s",
+                diff[0][0], diff[0][1], diff[0][2],
                 b == 0   ? "in-front"
                 : b == 2 ? "behind"
                          : "across",
                 at % w, at / w, sabotage ? " (ICO_RD_VOLUME_PAIRS=sabotage)" : "");
-    } else if (lit == 0) {
-        snprintf(s_vp.words, sizeof(s_vp.words),
-                 "not run: the count is empty, the depth test did not act");
     } else {
         s_vp.test = 1;
+        /* every shared pair (the bench's form): the same in front and
+         * behind, across within the sliver's bound */
+        s_vp.testAll = diff[1][0] || diff[1][2] || diff[1][1] > bound ? 2 : 1;
         snprintf(s_vp.words, sizeof(s_vp.words),
-                 "passed: %u of %u triangles left out over %ux%u, the count the same in front and "
-                 "behind, %zu texels apart across (the bound %u), %zu texels shadowed",
-                 dropped[1], (unsigned)(VP_PRISMS * RD_VB_PRISM_TRIS), w, h, diff[1], bound, lit);
+                 "passed: the exact pairs, %u of %u triangles left out over %ux%u, the count the "
+                 "same in every band, %zu texels shadowed; every shared pair (%u left out): %zu "
+                 "texels apart across (the bound %u), %zu in front or behind, %s",
+                 dropped[1], (unsigned)(VP_PRISMS * RD_VB_PRISM_TRIS), w, h, lit, dropped[2],
+                 diff[1][1], bound, diff[1][0] + diff[1][2],
+                 s_vp.testAll == 1 ? "within" : "refused");
     }
     free(px[0]);
     free(px[1]);
+    free(px[2]);
     stateNote();
     return s_vp.test == 1;
 }

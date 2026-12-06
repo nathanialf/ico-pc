@@ -242,7 +242,7 @@ static uint32_t s_z[MAXP][6];
 static uint32_t cutOf(Strip *s, bool sabotage, RdVpStats *st)
 {
     static RdVpScratch scr;
-    return rd_vp_cut(s->v, &s->nInc, &s->nDec, NULL, sabotage, &scr, st);
+    return rd_vp_cut(s->v, &s->nInc, &s->nDec, NULL, RD_VP_ALL, sabotage, &scr, st);
 }
 
 static void testHand(void)
@@ -366,7 +366,7 @@ static void testRandom(void)
             s_b = s_a;
             static RdVpScratch scr2;
             RdVpStats st2;
-            (void)rd_vp_cut(s_b.v, &s_b.nInc, &s_b.nDec, NULL, false, &scr2, &st2);
+            (void)rd_vp_cut(s_b.v, &s_b.nInc, &s_b.nDec, NULL, RD_VP_ALL, false, &scr2, &st2);
             /* the left-out ones: those of s_a not kept (keptInOrder's walk) */
             const uint32_t n0 = s_a.nInc + s_a.nDec, n1 = s_b.nInc + s_b.nDec;
             uint32_t j = 0;

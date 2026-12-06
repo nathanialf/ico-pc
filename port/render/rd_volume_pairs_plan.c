@@ -177,6 +177,23 @@ static bool convexOf(const IcoSpriteVertex *p, const IcoSpriteVertex *q)
     return true;
 }
 
+/* triangle p and triangle q the same primitive: the same three corners in
+ * the same order (x, y and z bit for bit) */
+static bool sameTri(const IcoSpriteVertex *p, const IcoSpriteVertex *q)
+{
+    return keyOf(&p[0]) == keyOf(&q[0]) && keyOf(&p[1]) == keyOf(&q[1]) &&
+           keyOf(&p[2]) == keyOf(&q[2]);
+}
+
+/* the exact form's test: quad (a0, a1) and quad (b0, b1) the same two
+ * primitives, corner for corner and in order (one quad's first triangle
+ * the other's first or second) */
+static bool sameQuad(const IcoSpriteVertex *a0, const IcoSpriteVertex *a1,
+                     const IcoSpriteVertex *b0, const IcoSpriteVertex *b1)
+{
+    return (sameTri(a0, b0) && sameTri(a1, b1)) || (sameTri(a0, b1) && sameTri(a1, b0));
+}
+
 static uint32_t hashOf(const uint64_t k[4])
 {
     uint64_t h = 0x84222325CBF29CE4ull;
@@ -189,7 +206,7 @@ static uint32_t hashOf(const uint64_t k[4])
 }
 
 uint32_t rd_vp_cut(IcoSpriteVertex *v, uint32_t *nInc, uint32_t *nDec, const int32_t lim[4],
-                   bool sabotage, RdVpScratch *s, RdVpStats *st)
+                   int mode, bool sabotage, RdVpScratch *s, RdVpStats *st)
 {
     memset(st, 0, sizeof(*st));
     const uint32_t ni = *nInc, n = ni + *nDec;
@@ -237,7 +254,20 @@ uint32_t rd_vp_cut(IcoSpriteVertex *v, uint32_t *nInc, uint32_t *nDec, const int
                 }
                 h = (h + 1u) & mask;
             }
-            if (hit && !convexOf(&v[(size_t)hit->tri * 3u], &v[(size_t)hit->tri2 * 3u])) {
+            if (hit && mode == RD_VP_EXACT &&
+                !sameQuad(&v[(size_t)hit->tri * 3u], &v[(size_t)hit->tri2 * 3u], &v[(size_t)a * 3u],
+                          &v[(size_t)b * 3u])) {
+                /* not the same primitives: neither left out, this one not entered */
+                if (hit->diag != diag) {
+                    st->otherDiag++;
+                } else {
+                    st->otherOrder++;
+                }
+                continue;
+            }
+            if (hit && mode != RD_VP_EXACT &&
+                !convexOf(&v[(size_t)hit->tri * 3u], &v[(size_t)hit->tri2 * 3u])) {
+                st->notConvex++;
                 continue; /* not safe from the snap: neither left out, this one not entered */
             }
             if (hit) {

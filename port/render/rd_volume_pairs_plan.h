@@ -76,6 +76,11 @@ typedef struct RdVpStats {
     uint32_t pairs;    /* pairs found */
     uint32_t sameDiag; /* of them, the two quads cut along the same diagonal */
     uint32_t dropped;  /* triangles left out */
+    /* matched quads refused (neither left out): the exact form's two
+     * reasons, the whole form's one */
+    uint32_t otherDiag;  /* cut along different diagonals */
+    uint32_t otherOrder; /* the same diagonal, a triangle's corners in another order */
+    uint32_t notConvex;  /* RD_VP_ALL: not convex with the snap's margin */
 } RdVpStats;
 
 /* the cut's working memory, kept between strips (zero it first) */
@@ -88,13 +93,19 @@ typedef struct RdVpScratch {
 
 void rd_vp_scratch_free(RdVpScratch *s);
 
+/* the forms (rd_vp_cut's mode) */
+enum {
+    RD_VP_EXACT = 0, /* only pairs whose two quads are the same two primitives */
+    RD_VP_ALL = 1    /* every shared pair, convex with the snap's margin (not exact) */
+};
+
 /* the pairs of strip v (*nInc then *nDec triangles) left out, in place: the
  * kept triangles, increments then decrements, each list in its own order,
  * *nInc and *nDec their counts.  lim (12.4 units: x0, y0, x1, y1) or NULL.
  * sabotage (the tests' and the self-test's refusal): of each pair only the
  * increment is left out.  Returns the triangles left out (0: v as it was). */
 uint32_t rd_vp_cut(IcoSpriteVertex *v, uint32_t *nInc, uint32_t *nDec, const int32_t lim[4],
-                   bool sabotage, RdVpScratch *s, RdVpStats *st);
+                   int mode, bool sabotage, RdVpScratch *s, RdVpStats *st);
 
 #ifdef __cplusplus
 }

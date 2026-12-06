@@ -60,19 +60,20 @@
 extern "C" {
 #endif
 
-#if defined(ICO_RC_TOOLS) && ICO_RC_TOOLS
+/* the exact form, on in every build behind its self-test */
 #define RD_VOLUME_PAIRS_DEFAULT 1
-#else
-#define RD_VOLUME_PAIRS_DEFAULT 0
-#endif
 
 /* ICO_RD_VOLUME_PAIRS's words (env NULL: the variable): -1 unset, 0, 1,
  * 2 sabotage */
 int rd__volume_pairs_env(const char *env);
 bool rd__volume_pairs_wanted(void);
+/* the form in use: RD_VP_EXACT, or RD_VP_ALL (ICO_RD_VOLUME_PAIRS=all or
+ * the bench's force 2) */
+int rd__volume_pairs_mode(void);
 /* wanted, a device, and the self-test passed */
 bool rd__volume_pairs_on(void);
-/* the bench's force: 0 off, 1 on (still behind the self-test), -1 back */
+/* the bench's force: 0 off, 1 the exact form, 2 every shared pair (each
+ * behind its self-test), -1 back */
 void rd__volume_pairs_force(int v);
 /* 0 not run, 1 passed, 2 failed; its words */
 int rd__volume_pairs_test_state(const char **words);
