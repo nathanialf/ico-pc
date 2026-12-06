@@ -28,6 +28,7 @@
 #include "rd_bench.h"    /* RD_BENCH_BIT, RD_BENCH_C_LAMPS: the opening lamps frame's check */
 #include "rd_bench_fx.h" /* the classes of the frame the effects' pick keeps */
 #include "rd_bench_run.h"
+#include "rd_gpuclock.h" /* the GPU clock's files: what the app may read, once */
 #include "rhi.h"
 #include "video_options.h" /* the effect switches: what a play picture can hold */
 #include "window_held.h"   /* the remote's held frames (bench_held.h) */
@@ -218,6 +219,13 @@ void window_bench_start(void)
         return;
     }
     rd_png_prepare(); /* the picture check's PNGs are written on this thread */
+    {
+        /* the kgsl clock files opened from the app's own process, once: what
+           each answered (rd_gpuclock.h; the shell's reads are refused) */
+        char line[1600];
+        (void)rd_gpuclock_probe_line(line, sizeof(line));
+        fprintf(stderr, "window: %s\n", line);
+    }
     fprintf(stderr,
             "window: bench: on (a release candidate): the candidates' bench. Frames kept: four of "
             "the opening (a lamps picture with a shadow volume and one without, a dark picture, a "
@@ -724,6 +732,7 @@ static void run(const char *where)
     cfg.set = RD_BENCH_SET_CANDIDATES; /* the release's candidates and the picture check */
     cfg.picRounds = ICO_BENCH_PIC_ROUNDS_MAX;
     cfg.picBudgetMs = ICO_BENCH_PIC_BUDGET_MS;
+    cfg.cal = 1; /* the calibration pass at every replay (rd_gpuclock.h; ICO_RD_BENCH_CAL=0 off) */
     cfg.startMs = 0.0; /* the cap from the run's start (rd_bench_run_kept) */
     memset(&out, 0, sizeof(out));
     /* the bytes the live check holds through the bench (its pictures run

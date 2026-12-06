@@ -61,6 +61,9 @@ target_sources(ico_render PRIVATE rd_floor.c)
 # (rd_adreno_rows.h), called by rd_bench.c, rd_replay.c and rd_fx_plan.c (one test each outside
 # the bench)
 target_sources(ico_render PRIVATE rd_adreno_rows.c)
+# rd_gpuclock.c: the rc bench's calibration pass at every bench replay's walk end and the GPU
+# clock's files (rd_gpuclock.h), called by rd_replay.c, rd_perf.c and rd_bench_run.c
+target_sources(ico_render PRIVATE rd_gpuclock.c)
 # rd_sheet_price.c: the rc bench's price of a fold of stacked additive sheets (rd_sheet_price.h),
 # called by rd_bench.c, rd_replay_vu.c and rd_adreno_rows.c (one test each outside the bench)
 target_sources(ico_render PRIVATE rd_sheet_price.c)

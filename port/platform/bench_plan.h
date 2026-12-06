@@ -332,6 +332,13 @@ typedef struct IcoBenchSample {
        stored by the passes' load and store ops (colour and depth, MB), and the
        passes' render areas (Mpx: the texels each pass covers, not fragments) */
     float loadMB, storeMB, areaMpx;
+    /* the calibration pass's GPU time (port/render/rd_gpuclock.h: the same
+       fixed work at the end of every replay, taken out of gpuMs), calValid;
+       the GPU's clock in MHz (0: not read) and its busy percentage
+       (busyValid) when the replay was posted, where the app can read them */
+    float calMs;
+    uint8_t calValid, busyValid;
+    int16_t mhz, busy;
 } IcoBenchSample;
 
 /* a variant as the lines name it */
@@ -369,6 +376,10 @@ typedef struct IcoBenchRun {
 
 typedef struct IcoBenchResult {
     IcoBenchStat pic, gpu, wait;
+    /* the calibration pass's times (IcoBenchSample.calMs, cal.n 0: none),
+       the clock's and busy percentage's medians (-1: not read) */
+    IcoBenchStat cal;
+    double mhz, busy;
     double passes, draws, tris; /* medians */
     double delta, deltaLo, deltaHi;
     int deltaRounds;     /* rounds with a delta (0: none) */

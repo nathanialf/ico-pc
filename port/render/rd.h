@@ -3072,6 +3072,11 @@ typedef struct RdPerfRecord {
      * colour output alone (a Mali in the v0.10.4 logs) the stamp comes
      * early and the wait shows in gpuPresentMs instead */
     double gpuDisplayWaitMs;
+    /* the rc bench's calibration pass (rd_gpuclock.h): its two stamps' span,
+     * gpuCalValid when both came; gpuMs and gpuDisplayWaitMs above are given
+     * without it */
+    double gpuCalMs;
+    uint8_t gpuCalValid;
     /* per picture effect (RD_PERF_POST_*), inside the times above */
     double gpuPostMs[RD_PERF_POST_COUNT];
     double startMs;      /* the replay's start (rd's monotonic ms clock) */

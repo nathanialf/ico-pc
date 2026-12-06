@@ -136,6 +136,7 @@
 #include <stdint.h>
 
 #include "../shaders/shader_consts.h" /* IcoDrawCB */
+#include "rd_gpuclock.h"              /* rd_replay.c's walk end: the calibration pass */
 #include "rd_internal.h"
 
 #ifdef __cplusplus

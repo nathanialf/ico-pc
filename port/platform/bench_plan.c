@@ -651,11 +651,12 @@ void ico_bench_results(const IcoBenchRun *run, IcoBenchResult *out, IcoBenchDrif
         wait[ICO_BENCH_BLOCKS * ICO_BENCH_K_MAX], passes[ICO_BENCH_BLOCKS * ICO_BENCH_K_MAX],
         draws[ICO_BENCH_BLOCKS * ICO_BENCH_K_MAX], tris[ICO_BENCH_BLOCKS * ICO_BENCH_K_MAX],
         load[ICO_BENCH_BLOCKS * ICO_BENCH_K_MAX], store[ICO_BENCH_BLOCKS * ICO_BENCH_K_MAX],
-        area[ICO_BENCH_BLOCKS * ICO_BENCH_K_MAX];
+        area[ICO_BENCH_BLOCKS * ICO_BENCH_K_MAX], cal[ICO_BENCH_BLOCKS * ICO_BENCH_K_MAX],
+        mhz[ICO_BENCH_BLOCKS * ICO_BENCH_K_MAX], busy[ICO_BENCH_BLOCKS * ICO_BENCH_K_MAX];
     for (int v = 0; v < run->nVariants; v++) {
         IcoBenchResult *r = &out[v];
         memset(r, 0, sizeof(*r));
-        int np = 0, ng = 0;
+        int np = 0, ng = 0, nc = 0, nm = 0, nb = 0;
         double dsum = 0.0;
         for (int b = 0; b < run->nBlocks; b++) {
             if (run->block[b].variant != v) {
@@ -679,6 +680,15 @@ void ico_bench_results(const IcoBenchRun *run, IcoBenchResult *out, IcoBenchDrif
                 r->replacedIn += s->replaced ? 1 : 0;
                 if (s->gpuValid) {
                     gpu[ng++] = s->gpuMs;
+                }
+                if (s->calValid) {
+                    cal[nc++] = s->calMs;
+                }
+                if (s->mhz > 0) {
+                    mhz[nm++] = (float)s->mhz;
+                }
+                if (s->busyValid) {
+                    busy[nb++] = (float)s->busy;
                 }
                 r->last = *s;
             }
@@ -711,6 +721,9 @@ void ico_bench_results(const IcoBenchRun *run, IcoBenchResult *out, IcoBenchDrif
         r->ran = np;
         r->pic = ico_bench_stat(pic, np);
         r->gpu = ico_bench_stat(gpu, ng);
+        r->cal = ico_bench_stat(cal, nc);
+        r->mhz = nm ? ico_bench_quantile(mhz, nm, 0.5) : -1.0;
+        r->busy = nb ? ico_bench_quantile(busy, nb, 0.5) : -1.0;
         r->wait = ico_bench_stat(wait, np);
         r->passes = ico_bench_quantile(passes, np, 0.5);
         r->draws = ico_bench_quantile(draws, np, 0.5);
@@ -867,6 +880,17 @@ int ico_bench_variant_line(char *out, size_t size, const IcoBenchRun *run, int v
         PUTS("GPU no stamps | ");
     }
     PUTS("wait %.2f ms | ", r->wait.median);
+    if (r->cal.n > 0) {
+        /* the calibration pass (rd_gpuclock.h): the same work every replay */
+        PUTS("calibration %.3f ms (%.3f-%.3f, n %d) | ", r->cal.median, r->cal.q1, r->cal.q3,
+             r->cal.n);
+    }
+    if (r->mhz >= 0.0) {
+        PUTS("GPU clock %.0f MHz | ", r->mhz);
+    }
+    if (r->busy >= 0.0) {
+        PUTS("GPU busy %.0f %% | ", r->busy);
+    }
     if (v == 0) {
         PUTS("the baseline");
     } else if (r->deltaRounds > 0) {
@@ -1011,7 +1035,8 @@ int ico_bench_csv_header(char *out, size_t size)
                     "empty_composites,merged,crack_fills,present_scene,excluded,loaded_mb,"
                     "stored_mb,area_mpx,d_passes,d_draws,d_loaded_mb,d_stored_mb,d_area_mpx,"
                     "pair_ms,pair_q1_ms,pair_q3_ms,pair_n,pair_lo_ms,pair_hi_ms,pair_runs,"
-                    "removes,pinned,families,flags");
+                    "removes,pinned,families,flags,cal_ms,cal_q1_ms,cal_q3_ms,cal_n,gpu_mhz,"
+                    "gpu_busy");
 }
 
 int ico_bench_csv_row(char *out, size_t size, const IcoBenchRun *run, int v,
@@ -1040,6 +1065,10 @@ int ico_bench_csv_row(char *out, size_t size, const IcoBenchRun *run, int v,
              ico_bench_fam_words(run->info[v].fam, fam, sizeof(fam)),
              ico_bench_flag_words(v ? r->flags : 0u, words, sizeof(words)));
     }
+    /* the calibration pass's columns (rd_gpuclock.h), the clock's and busy's
+       medians (-1: not read) */
+    PUTS(",%.3f,%.3f,%.3f,%d,%.0f,%.0f", r->cal.median, r->cal.q1, r->cal.q3, r->cal.n, r->mhz,
+         r->busy);
     return (int)at;
 }
 

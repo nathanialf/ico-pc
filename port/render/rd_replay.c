@@ -5934,6 +5934,7 @@ static bool replayFrame(const RdFrame *f, int keep, bool present)
     if (rd__adreno_probe_due(-1, NULL)) {
         rd__adreno_draw(&r, -1); /* the rc bench's adreno row: its pass after the walk */
     }
+    rd__gpuclock_draw(&r); /* the rc bench's calibration pass (rd_gpuclock.h) */
     rd__store_plan_end();
     rd_cpu_picture(f->number); /* the walk's end: the picture's phases folded */
     rd__vu_skin_end();         /* outside every pass */

@@ -10,6 +10,7 @@
 #include "rd_bench_why.h"
 #include "rd_cost_split.h"   /* the baseline's traffic by piece */
 #include "rd_date_cut.h"     /* the base replay's DATE snapshot copies */
+#include "rd_gpuclock.h"     /* the calibration pass, the GPU clock's files */
 #include "rd_live_held.h"    /* the picture check's history written back */
 #include "rd_native.h"       /* the native draw's gate (the gated candidate) */
 #include "rd_nodiscard.h"    /* rd__pipeline_twin_tick (the priming's background pipelines) */
@@ -59,6 +60,9 @@ static struct {
 } s_seq[SEQ_MAX];
 
 static double s_postMs[SEQ_MAX];
+/* the GPU's clock (MHz, 0 not read) and busy percentage (-1 not read) when
+   each replay was posted (rd_gpuclock.h rd_gpuclock_sample) */
+static int16_t s_postMhz[SEQ_MAX], s_postBusy[SEQ_MAX];
 static int s_posted, s_popped, s_prevQ;
 static double s_prevStart;
 /* the last replay before the frame's run (rd_perf_last_replay_work): a
@@ -132,6 +136,13 @@ static void collect(const RdBenchFrame *b)
         s->storeMB = (float)((double)(r.colorStoreBytes + r.depthStoreBytes) / 1048576.0);
         s->areaMpx = (float)((double)r.passTexels / 1e6);
         s->excluded = r.pipelineCreates > 0 || !r.presented || pic <= 0.0;
+        /* the calibration pass's time (rd_gpuclock.h) and the clock when it
+           was posted */
+        s->calValid = r.gpuCalValid;
+        s->calMs = (float)r.gpuCalMs;
+        s->mhz = s_postMhz[q];
+        s->busy = s_postBusy[q];
+        s->busyValid = s_postBusy[q] >= 0;
         s_run.excluded += s->excluded;
         {
             const int v = s_run.block[blk].variant;
@@ -410,6 +421,12 @@ static bool post(RdBenchFrame *b, int block, int timed)
     s_seq[s_posted].block = (int16_t)block;
     s_seq[s_posted].timed = (int8_t)timed;
     s_postMs[s_posted] = rd__now_ms();
+    {
+        int mhz = -1, busy = -1;
+        rd_gpuclock_sample(&mhz, &busy);
+        s_postMhz[s_posted] = (int16_t)(mhz > 0 && mhz < 32767 ? mhz : 0);
+        s_postBusy[s_posted] = (int16_t)busy;
+    }
     s_posted++;
 #if ICO_DIAG179
     watchPoll(); /* the test build: the step's switch's state at this replay */
@@ -1214,6 +1231,9 @@ int rd_bench_run_frame(RdBenchFrame *b, int frame, int frames, int kind, const R
        the trial; which pipeline no log says).  Held, a row draws one form
        at every replay, and its untimed ones make what it draws */
     rd__shadow_count_bench_hold(true);
+    /* the calibration pass at every replay's walk end, the same work each
+       time (rd_gpuclock.h): held for the frame's run */
+    rd__gpuclock_hold(cfg->cal != 0);
     while (rd_perf_pop(NULL)) {}
     {
         /* the threads idle: the last replay's number is final (its record
@@ -1381,6 +1401,7 @@ int rd_bench_run_frame(RdBenchFrame *b, int frame, int frames, int kind, const R
     collect(b);
     rd_bench_switches_restore();
     rd__shadow_count_bench_hold(false);
+    rd__gpuclock_hold(false);
     rd__fold_bench_hold(false);
     rd__fades_fold_off_restore(fadesOff); /* a row's left-out reduction is not the game's */
     (void)rd_bench_mask(&b->f, b->orig, b->cls, 0, 0); /* the commands whole again */
@@ -1459,6 +1480,9 @@ int rd_bench_run_kept(const RdBenchKept *kept, int n, const char *tmpPath, const
     *framesRun = 0;
     const double t0 = rd__now_ms();
     RdBenchRunCfg c = *cfg;
+    if (rd_gpuclock_env() == 0) {
+        c.cal = 0; /* ICO_RD_BENCH_CAL=0: the calibration pass off (rd_gpuclock.h) */
+    }
     if (!(c.startMs > 0.0)) {
         c.startMs = t0; /* the cap from here */
     }
@@ -1645,6 +1669,14 @@ int rd_bench_tool(const RdFrame *f, int k, bool present, const char *picDir, con
     cfg.startMs = rd__now_ms();
     cfg.presentMode = "headless";
     cfg.csvHeader = true;
+    /* the calibration pass (rd_gpuclock.h): off here unless ICO_RD_BENCH_CAL=1
+       (the host's lavapipe runs keep their length); the files' line once */
+    cfg.cal = rd_gpuclock_env() == 1;
+    if (cfg.cal) {
+        char line[1600];
+        (void)rd_gpuclock_probe_line(line, sizeof(line));
+        printf("%s\n", line);
+    }
     ToolPics pics = {picDir, dump, 0};
     if (picDir) {
         cfg.set = RD_BENCH_SET_CANDIDATES;

@@ -51,6 +51,7 @@
 #include "rd_stencil_selftest.h"
 #include "rd_occ_pay.h"  /* the occlusion test kept where it pays (issue 230) */
 #include "rd_drawjoin.h" /* the draw joins' sums and clause */
+#include "rd_gpuclock.h" /* the rc bench's calibration taken out of the picture's time */
 #include "rd_vis.h"
 #include "rd_drv_share.h" /* the driver's recording time on the render thread */
 #include "rd_vu_skin_check.h"
@@ -1675,6 +1676,7 @@ void rd__perf_collect_gpu(void)
         }
         r->gpuMs = (double)(last - t0) / 1e6;
         r->gpuValid = 1;
+        rd__gpuclock_collect(r, ts, n); /* the rc bench's calibration taken out (rd_gpuclock.h) */
         /* the timed replay before's last stamp, before gpuGap makes this one
            the last: the pre-pass's end at the compute stage against it
            (RD_PERF_TS_PREPASS_STAGE, outside the order above) */

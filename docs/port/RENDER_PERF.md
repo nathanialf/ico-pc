@@ -141,7 +141,7 @@ after the last piece (`rd__perf_pass_end`, before the last list ends); a piece's
 to the next one's, so it includes the barriers before its first command and nothing of another
 piece. Its draws and pipeline binds are the RHI's counters between the two, its CPU time the
 replay's recording of it. Each frame slot has 256 timestamps (`RHI_MAX_TIMESTAMPS`,
-[RHI.md](RHI.md#the-interface)), so a replay times up to 222 pieces; a replay that begins more times
+[RHI.md](RHI.md#the-interface)), so a replay times up to 220 pieces (the two stamps above them the rc bench's calibration draw); a replay that begins more times
 the rest with the last and says so (`passPartial`). The pieces wait for their times with the
 record and then in a queue of 8 replays for `rd_perf_passes_of` (`port/render/rd_perf.c`, "the
 passes").

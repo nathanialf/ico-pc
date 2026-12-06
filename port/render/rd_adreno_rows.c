@@ -186,6 +186,7 @@ void rd__adreno_shutdown(void)
         g_rd.fs[k_fs[i]] = (RhiShader){0};
     }
     rd__sfd_shutdown();
+    rd__gpuclock_shutdown(); /* the calibration's scratch target (rd_gpuclock.h) */
 }
 
 static bool sceneRec(RdTargetRec **out)

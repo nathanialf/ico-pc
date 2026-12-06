@@ -234,6 +234,10 @@ typedef struct RdBenchRunCfg {
     /* the rows the host chose (../platform/bench_rows.h; NULL every row): every
        kept frame runs the baseline and those alone */
     const struct IcoBenchRows *rows;
+    /* the calibration pass at every replay's walk end (rd_gpuclock.h): the
+       window's bench on (ICO_RD_BENCH_CAL=0 off), rd_bench_tool's off
+       (ICO_RD_BENCH_CAL=1 on) */
+    int cal;
 } RdBenchRunCfg;
 
 typedef struct RdBenchRunOut {
