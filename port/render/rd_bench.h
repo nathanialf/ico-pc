@@ -681,10 +681,10 @@ void rd_bench_variant_marks(RdBenchVariant *v);
    command, a list with no action and a switch that cannot change here are
    left out); the count */
 int rd_bench_variants(const RdBenchFrame *b, RdBenchVariant *out, int max);
-/* the host's rows (bench_rows.h) while rd_bench_variants_of lists the variants: where they name
-   rows by words alone (no family), a row they do not name is not listed, so the cap counts the
-   named rows; NULL lists every row (rd_bench_run.c sets it around each listing) */
-void rd_bench_variants_rows(const IcoBenchRows *sel);
+/* the host's rows while rd_bench_variants_of lists the variants: named(name) false for a row
+   they do not name, which is then not listed, so the cap counts the named rows; NULL lists every
+   row (rd_bench_run.c sets it around each listing where the rows name words alone) */
+void rd_bench_variants_rows(int (*named)(const char *name));
 /* The candidates this frame can run, the baseline first: the barrier scopes
    wide (where the device runs narrow), AURA_WORK's clear pended at its first
    touch (where the clear skip runs and the frame has the aura), the per-pass
