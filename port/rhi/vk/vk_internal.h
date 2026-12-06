@@ -289,6 +289,10 @@ typedef struct VkrCmdList {
     /* the open pass is a VkRenderPass of the subpass read (VkrPassDesc
      * .subpassRead): rhi_cmd_local_read_barrier records its barrier */
     bool passSubpassRead;
+    /* the open pass's depth in DEPTH_READ_ONLY_STENCIL_ATTACHMENT_OPTIMAL
+     * (VkrPassDesc.stencilMix): rhi_cmd_end_render_pass takes it back to
+     * DEPTH_STENCIL_READ_ONLY_OPTIMAL; NULL none */
+    struct VkrTexture *passMixTex;
     /* the list's hazard-tracking epoch (g_vkr.hzEpoch when it began);
      * globalOrder: a global barrier before every pass and copy instead
      * (ICO_VK_GLOBAL_BARRIERS=1, or lists recorded interleaved) */
@@ -475,7 +479,13 @@ typedef struct VkrPassDesc {
     uint32_t colorCount;
     VkrPassAttach color[RHI_MAX_COLOR_TARGETS];
     bool hasDepth, hasStencil, readOnlyDepth;
-    bool stencilNone; /* the stencil LOAD_OP_NONE and STORE_OP_NONE (stencilUntouched) */
+    /* the stencil not loaded: LOAD_OP_NONE and STORE_OP_NONE
+     * (stencilUntouched), or the mixed layout's DONT_CARE (stencilMix) */
+    bool stencilNone;
+    /* stencilDiscard taken: depth.layout DEPTH_READ_ONLY_STENCIL_ATTACHMENT_
+     * OPTIMAL for the pass, the texture in DEPTH_STENCIL_READ_ONLY_OPTIMAL
+     * outside it (vk_cmd.c vkr_mix_transition, before and after) */
+    bool stencilMix;
     /* legacy path, the subpass read (vkr_subpass_class): colour 0 is also
      * the subpass's input attachment 0, the render pass has the
      * self-dependency (vk_renderpass.c vkr_rp_make) */
@@ -762,6 +772,9 @@ typedef struct VkrState {
     bool formatList;
     bool storeOpNone;
     bool loadOpNone; /* VK_ATTACHMENT_LOAD_OP_NONE (vkr_create_device) */
+    /* DEPTH_READ_ONLY_STENCIL_ATTACHMENT_OPTIMAL (Vulkan 1.1 or
+     * VK_KHR_maintenance2: vkr_create_device) */
+    bool stencilAttachRo;
     bool viewUsage;
 
     /* frames */

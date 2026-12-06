@@ -597,6 +597,7 @@ static void d11_fill_limits(void)
     o->rov = false;
     o->depthSampledReadOnly = false; /* rhi.h: the caller samples a copy */
     o->loadOpNone = false;           /* rhi.h: not wired */
+    o->stencilAttachRo = false;      /* rhi.h: not wired */
     o->fragmentInterlock = false;
     /* feature level 11_0 has no vertex shader UAVs (rhi.h RhiLimits.vertexStores) */
     o->vertexStores = false;

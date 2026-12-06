@@ -2122,9 +2122,17 @@ static bool vkr_create_device(void)
             loadNoneHow = loadNone[i];
         }
     }
+    /* the form without it: DEPTH_READ_ONLY_STENCIL_ATTACHMENT_OPTIMAL
+     * (Vulkan 1.1, or VK_KHR_maintenance2 on 1.0: viewUsage above), the
+     * stencil writable so its load can be DONT_CARE */
+    g_vkr.stencilAttachRo = g_vkr.viewUsage;
     VKR_LOG("load op none: %s (a read-only pass's stencil %s)",
             loadNoneHow ? loadNoneHow : "not offered (no VK_KHR or VK_EXT_load_store_op_none)",
-            loadNoneHow ? "can be left unloaded and unstored" : "is loaded");
+            loadNoneHow ? "can be left unloaded and unstored"
+            : g_vkr.stencilAttachRo
+                ? "can be left unloaded in the layout DEPTH_READ_ONLY_STENCIL_ATTACHMENT_OPTIMAL, "
+                  "its contents discarded"
+                : "is loaded");
 #ifdef ICO_RHI_MOLTENVK
     /* the subset MoltenVK implements, with its features (below) */
     const bool portability = vkr_device_has_ext(g_vkr.phys, "VK_KHR_portability_subset");
@@ -3336,6 +3344,7 @@ static void vkr_fill_limits(void)
         g_vkr.legacyPasses ? g_vkr.storeOpNone : g_vkr.apiVersion >= VK_API_VERSION_1_3;
     /* its stencil left untouched (rhi.h RhiDepthAttachment.stencilUntouched) */
     o->loadOpNone = o->depthSampledReadOnly && g_vkr.loadOpNone;
+    o->stencilAttachRo = o->depthSampledReadOnly && g_vkr.stencilAttachRo;
     /* the destination read (vkr_create_device) */
     o->fragmentInterlock = g_vkr.interlock;
     o->rov = false;

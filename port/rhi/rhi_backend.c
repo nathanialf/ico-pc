@@ -718,8 +718,9 @@ void rhi_cmd_begin_render_pass(RhiCommandList cl, const RhiRenderPassDesc *pass)
         const RhiDepthAttachment *d = &pass->depth;
         FOLD(4, d->texture.id, (uint32_t)d->depthLoad, (uint32_t)d->stencilLoad,
              fbits(d->clearDepth), d->clearStencil,
-             (d->readOnlyDepth ? 1u : 0u) | (d->stencilUntouched ? 2u : 0u), (uint32_t)d->store,
-             (uint32_t)d->stencilStore, d->readable ? 1u : 0u);
+             (d->readOnlyDepth ? 1u : 0u) | (d->stencilUntouched ? 2u : 0u) |
+                 (d->stencilDiscard ? 4u : 0u),
+             (uint32_t)d->store, (uint32_t)d->stencilStore, d->readable ? 1u : 0u);
     }
     be()->cmd_begin_render_pass(cl, pass);
 }

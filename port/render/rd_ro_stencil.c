@@ -11,7 +11,7 @@
 
 static const char *const kWhy[RD_ROS_WHY_COUNT] = {
     [RD_ROS_UNTOUCHED] = "untouched",
-    [RD_ROS_CAP] = "the device has no load op NONE",
+    [RD_ROS_CAP] = "the device has no form (load op NONE or the layout)",
     [RD_ROS_OFF] = "off",
     [RD_ROS_LIVE] = "its stencil window open",
 };
@@ -19,6 +19,27 @@ static const char *const kWhy[RD_ROS_WHY_COUNT] = {
 const char *rd__ro_stencil_why_text(int why)
 {
     return why >= 0 && why < RD_ROS_WHY_COUNT ? kWhy[why] : "?";
+}
+
+static const char *const kForm[RD_ROS_FORM_COUNT] = {
+    [RD_ROS_FORM_NONE] = "none",
+    [RD_ROS_FORM_LOAD_NONE] = "load op none",
+    [RD_ROS_FORM_LAYOUT] = "layout",
+};
+
+const char *rd__ro_stencil_form_text(int form)
+{
+    return form >= 0 && form < RD_ROS_FORM_COUNT ? kForm[form] : "?";
+}
+
+/* ------------------------------------------------------------ the form */
+
+int rd__ro_stencil_form(bool loadOpNone, bool attachRo, int env)
+{
+    if (env == 3) {
+        return attachRo ? RD_ROS_FORM_LAYOUT : RD_ROS_FORM_NONE; /* the tests' forced fallback */
+    }
+    return loadOpNone ? RD_ROS_FORM_LOAD_NONE : attachRo ? RD_ROS_FORM_LAYOUT : RD_ROS_FORM_NONE;
 }
 
 /* ------------------------------------------------------------ the rule */
@@ -69,9 +90,10 @@ int rd__ro_stencil_env(void)
                    : strcmp(e, "1") == 0 || strcmp(e, "on") == 0  ? 1
                    : strcmp(e, "0") == 0 || strcmp(e, "off") == 0 ? 0
                    : strcmp(e, "sabotage") == 0                   ? 2
+                   : strcmp(e, "layout") == 0                     ? 3
                                                                   : -1;
         if (e != NULL && e[0] != '\0' && s_rs.env < 0) {
-            rd__log("ro stencil: ICO_RD_RO_STENCIL=%s is none of 0, 1, sabotage: unset", e);
+            rd__log("ro stencil: ICO_RD_RO_STENCIL=%s is none of 0, 1, sabotage, layout: unset", e);
         }
     }
     return s_rs.env;
@@ -82,9 +104,19 @@ void rd__ro_stencil_force(int v)
     s_rs.force = v < 0 ? -1 : (v ? 1 : 0);
 }
 
+/* the form the device takes (rd__ro_stencil_form) */
+static int form(void)
+{
+    if (!g_rd.hasDevice) {
+        return RD_ROS_FORM_NONE;
+    }
+    const RhiLimits *l = rhi_limits();
+    return rd__ro_stencil_form(l->loadOpNone, l->stencilAttachRo, rd__ro_stencil_env());
+}
+
 static bool cap(void)
 {
-    return g_rd.hasDevice && rhi_limits()->loadOpNone;
+    return form() != RD_ROS_FORM_NONE;
 }
 
 /* the env as the rule takes it: the bench's force first */
@@ -104,13 +136,23 @@ void rd__ro_stencil_start(void)
     }
     s_rs.said = true;
     const int env = rd__ro_stencil_env();
-    rd__log("ro stencil: a read-only pass's stencil (the shadow count's, read before it) left "
-            "untouched, neither loaded nor stored (the same picture): %s",
-            !cap()     ? "off (the device has no load op NONE: the stencil loaded)"
+    const int f = form();
+    rd__log("ro stencil: a read-only pass's stencil (the shadow count's, read before it) not "
+            "loaded (the same picture): %s; form %s",
+            !cap()     ? "off (the device has neither the load op NONE nor the layout "
+                         "DEPTH_READ_ONLY_STENCIL_ATTACHMENT_OPTIMAL: the stencil loaded)"
             : env == 0 ? "off (ICO_RD_RO_STENCIL=0)"
             : env == 2 ? "sabotage (ICO_RD_RO_STENCIL=sabotage: a live count untouched too)"
             : env == 1 ? "on (ICO_RD_RO_STENCIL=1)"
-                       : "on (the build's default)");
+            : env == 3 ? "on (ICO_RD_RO_STENCIL=layout: the layout form forced)"
+                       : "on (the build's default)",
+            f == RD_ROS_FORM_LOAD_NONE
+                ? "load op none (LOAD_OP_NONE and STORE_OP_NONE: the stencil's bytes kept)"
+            : f == RD_ROS_FORM_LAYOUT
+                ? "layout (DEPTH_READ_ONLY_STENCIL_ATTACHMENT_OPTIMAL, the stencil's load "
+                  "DONT_CARE: its contents discarded, no later reader before the next shadow "
+                  "reset's clear)"
+                : "none");
 }
 
 static void countsFresh(void)
@@ -143,7 +185,11 @@ void rd__ro_stencil_pass(void *pv)
         }
         return;
     }
-    p->depth.stencilUntouched = true;
+    if (form() == RD_ROS_FORM_LAYOUT) {
+        p->depth.stencilDiscard = true; /* the stencil writable, its load DONT_CARE */
+    } else {
+        p->depth.stencilUntouched = true;
+    }
     s_rs.untouched++;
     s_rs.texels += texels;
     __atomic_add_fetch(&s_blk.untouched, 1, __ATOMIC_RELAXED);
@@ -194,9 +240,10 @@ int rd__ro_stencil_text(char *buf, size_t n)
     rd__ro_stencil_replay(&u, &l, &why, &t, &g);
     return snprintf(buf, n,
                     "ro stencil %s: %u read-only passes left their stencil untouched (%llu "
-                    "stencil texels not loaded), %u loaded%s%s; %u guard",
+                    "stencil texels not loaded), %u loaded%s%s; %u guard; form %s",
                     cap() && envNow() != 0 ? "on" : "off", u, (unsigned long long)t, l,
-                    l ? ", the last: " : "", l ? rd__ro_stencil_why_text(why) : "", g);
+                    l ? ", the last: " : "", l ? rd__ro_stencil_why_text(why) : "", g,
+                    rd__ro_stencil_form_text(form()));
 }
 
 void rd__ro_stencil_line(void)

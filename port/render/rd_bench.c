@@ -2866,7 +2866,8 @@ int rd_bench_candidates(const RdBenchFrame *b, RdBenchVariant *out, int max)
      * exact, no draw of the pass reads it), where the frame has a shadow
      * window and the device the load op: on and off; each row counts the
      * passes it turned, so a row that changed nothing is flagged */
-    if (HAS(RD_BENCH_C_WINDOW) && g_rd.hasDevice && rhi_limits()->loadOpNone) {
+    if (HAS(RD_BENCH_C_WINDOW) && g_rd.hasDevice &&
+        (rhi_limits()->loadOpNone || rhi_limits()->stencilAttachRo)) {
         cand(out, max, &n,
              "SCENE's read-only pass after the shadow break: its stencil (the count's, read "
              "already) neither loaded nor stored: on",

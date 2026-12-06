@@ -1545,6 +1545,44 @@ static void vkr_hz_buffer(VkrHz *h, const VkrCmdList *c, VkrBuffer *b, bool writ
     }
 }
 
+/* The stencil-discard form's layout (rhi.h RhiDepthAttachment
+ * .stencilDiscard, VkrPassDesc.stencilMix): a depth texture in
+ * DEPTH_STENCIL_READ_ONLY_OPTIMAL (RHI_STATE_DEPTH_READ, where the
+ * caller's barriers and the hazard barrier before the pass leave it) taken
+ * to DEPTH_READ_ONLY_STENCIL_ATTACHMENT_OPTIMAL before the pass (into) and
+ * back after it.  Both layouts hold the depth aspect read-only; a layout
+ * transition keeps the contents (the stencil's are undefined after the
+ * pass anyway).  Before: after the depth stages' and the fragment
+ * shaders' earlier accesses (their writes made available by the barriers
+ * before), ahead of the pass's attachment accesses, its DONT_CARE load (a
+ * write) included, and its fragment shaders' sampling.  After: the pass's
+ * stencil writes (the load, a store) ahead of the next reads in
+ * DEPTH_READ, whose barriers chain from these stages.  One barrier
+ * command each, both aspects (an image's subresource range). */
+static void vkr_mix_transition(VkCommandBuffer cb, const VkrTexture *t, bool into)
+{
+    const VkPipelineStageFlags stages = VKR_DEPTH_STAGES | VKR_SAMPLE_STAGES;
+    const VkImageMemoryBarrier b = {
+        .sType = VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER,
+        .srcAccessMask = into ? 0u : VK_ACCESS_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT,
+        .dstAccessMask =
+            into ? VK_ACCESS_DEPTH_STENCIL_ATTACHMENT_READ_BIT |
+                       VK_ACCESS_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT | VK_ACCESS_SHADER_READ_BIT
+                 : VK_ACCESS_DEPTH_STENCIL_ATTACHMENT_READ_BIT | VK_ACCESS_SHADER_READ_BIT,
+        .oldLayout = into ? VK_IMAGE_LAYOUT_DEPTH_STENCIL_READ_ONLY_OPTIMAL
+                          : VK_IMAGE_LAYOUT_DEPTH_READ_ONLY_STENCIL_ATTACHMENT_OPTIMAL,
+        .newLayout = into ? VK_IMAGE_LAYOUT_DEPTH_READ_ONLY_STENCIL_ATTACHMENT_OPTIMAL
+                          : VK_IMAGE_LAYOUT_DEPTH_STENCIL_READ_ONLY_OPTIMAL,
+        .srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED,
+        .dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED,
+        .image = t->image,
+        .subresourceRange = {t->aspects, 0, t->mips, 0, 1},
+    };
+    vkCmdPipelineBarrier(cb, stages, stages, 0, 0, NULL, 0, NULL, 1, &b);
+    vkr_hold_note(VKR_HOLD_HAZARD, stages, stages, 1u, false);
+    g_vkr.stats.barriers++;
+}
+
 static void vkr_hz_flush(VkCommandBuffer cb, const VkrHz *h)
 {
     if (h->imgCount + h->bufCount == 0 && h->memDst == 0 && !h->force) {
@@ -1850,6 +1888,21 @@ void rhi_cmd_begin_render_pass(RhiCommandList cl, const RhiRenderPassDesc *pass)
                 pa->stencilLoad = VK_ATTACHMENT_LOAD_OP_NONE_EXT;
                 pa->stencilStore = VK_ATTACHMENT_STORE_OP_NONE;
                 d.stencilNone = true;
+            } else if (pass->depth.readOnlyDepth && pass->depth.stencilDiscard &&
+                       g_vkr.stencilAttachRo &&
+                       (g_vkr.legacyPasses ? g_vkr.storeOpNone
+                                           : g_vkr.apiVersion >= VK_API_VERSION_1_3)) {
+                /* discarded (rhi.h RhiDepthAttachment.stencilDiscard): the
+                 * pass in DEPTH_READ_ONLY_STENCIL_ATTACHMENT_OPTIMAL, the
+                 * depth read-only as before, the stencil writable so its
+                 * load can be DONT_CARE; its store NONE (the store op the
+                 * read-only depth has already, noneOk below), the
+                 * texture taken there and back by vkr_mix_transition */
+                pa->layout = VK_IMAGE_LAYOUT_DEPTH_READ_ONLY_STENCIL_ATTACHMENT_OPTIMAL;
+                pa->stencilLoad = VK_ATTACHMENT_LOAD_OP_DONT_CARE;
+                pa->stencilStore = VK_ATTACHMENT_STORE_OP_NONE;
+                d.stencilNone = true;
+                d.stencilMix = true;
             }
         }
         /* STORE_OP_NONE is core in 1.3 only.  Dynamic rendering keeps the
@@ -1949,9 +2002,13 @@ void rhi_cmd_begin_render_pass(RhiCommandList cl, const RhiRenderPassDesc *pass)
                 (d.hasStencil && (d.depth.stencilStore != VK_ATTACHMENT_STORE_OP_NONE ||
                                   (d.depth.stencilLoad != VK_ATTACHMENT_LOAD_OP_LOAD &&
                                    d.depth.stencilLoad != VK_ATTACHMENT_LOAD_OP_NONE_EXT)));
-            /* a readable depth is also read by the fragment shaders */
+            /* a readable depth is also read by the fragment shaders; the
+             * mixed layout's texture is in DEPTH_READ until the
+             * transition below */
             const bool rdz = pass->depth.readable;
-            vkr_hz_image(&h, c, depthTex, d.depth.layout,
+            vkr_hz_image(&h, c, depthTex,
+                         d.stencilMix ? VK_IMAGE_LAYOUT_DEPTH_STENCIL_READ_ONLY_OPTIMAL
+                                      : d.depth.layout,
                          VKR_DEPTH_STAGES | (rdz ? VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT : 0u),
                          VK_ACCESS_DEPTH_STENCIL_ATTACHMENT_READ_BIT |
                              (depthWrites ? VK_ACCESS_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT : 0) |
@@ -1992,9 +2049,16 @@ void rhi_cmd_begin_render_pass(RhiCommandList cl, const RhiRenderPassDesc *pass)
             }
         }
     }
+    if (d.stencilMix) {
+        vkr_mix_transition(c->cb, depthTex, true);
+    }
     if (!vkr_pass_begin(c, &d)) {
+        if (d.stencilMix) {
+            vkr_mix_transition(c->cb, depthTex, false);
+        }
         return;
     }
+    c->passMixTex = d.stencilMix ? depthTex : NULL;
     if (d.subpassRead) {
         g_vkr.subpassPasses++;
     }
@@ -2029,6 +2093,10 @@ void rhi_cmd_end_render_pass(RhiCommandList cl)
     vkr_pass_end(c);
     c->inPass = false;
     c->passSubpassRead = false;
+    if (c->passMixTex) {
+        vkr_mix_transition(c->cb, c->passMixTex, false);
+        c->passMixTex = NULL;
+    }
 }
 
 void rhi_cmd_set_viewport(RhiCommandList cl, const RhiViewport *v)

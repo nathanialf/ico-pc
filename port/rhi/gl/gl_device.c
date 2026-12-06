@@ -484,6 +484,7 @@ static void gl_fill_limits(void)
     o->rov = false;
     o->depthSampledReadOnly = false; /* rhi.h: the caller samples a copy */
     o->loadOpNone = false;           /* rhi.h: not wired */
+    o->stencilAttachRo = false;      /* rhi.h: not wired */
     o->rasterOrderAttachment = false;
     o->rasterOrderOff = NULL;
     /* no vertex stores this release (rhi.h RhiLimits.vertexStores): the

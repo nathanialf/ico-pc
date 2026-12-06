@@ -671,6 +671,18 @@ typedef struct RhiDepthAttachment {
      * ignored.  The stencil is undefined to the pass: no pipeline drawn in
      * it may test it.  Ignored (the stencil loaded) without loadOpNone */
     bool stencilUntouched;
+    /* with readOnlyDepth, where RhiLimits.stencilAttachRo (the form for a
+     * device without loadOpNone): the stencil aspect a writable attachment
+     * (Vulkan DEPTH_READ_ONLY_STENCIL_ATTACHMENT_OPTIMAL, Vulkan 1.1 or
+     * VK_KHR_maintenance2), its load DONT_CARE and its store NONE where the
+     * device has the store op, else DONT_CARE: its contents undefined to
+     * the pass and AFTER it (the caller has proved no later reader before
+     * a write).  The depth aspect read-only and sampled as with
+     * readOnlyDepth (a depth-only view's descriptor in DEPTH_READ matches:
+     * Vulkan's layout matching rule for one aspect).  stencilUntouched
+     * wins where both are set; ignored (the stencil loaded) without the
+     * limit */
+    bool stencilDiscard;
     RhiStoreOp store;        /* the depth aspect */
     RhiStoreOp stencilStore; /* the stencil aspect (a format with one); zero stores it */
     /* the depth can be read by the pass's own fragment shaders as an input
@@ -828,6 +840,11 @@ typedef struct RhiLimits {
      * alone), on a device that also has depthSampledReadOnly.  False on
      * OpenGL, D3D11 and D3D12 (not wired) */
     bool loadOpNone;
+    /* stencilAttachRo: RhiDepthAttachment.stencilDiscard is honoured
+     * (Vulkan 1.1, or VK_KHR_maintenance2 on 1.0: the layout
+     * DEPTH_READ_ONLY_STENCIL_ATTACHMENT_OPTIMAL), on a device that also
+     * has depthSampledReadOnly.  False on OpenGL, D3D11 and D3D12 */
+    bool stencilAttachRo;
     /* The destination read (RhiDstRead), each false where the device
      * lacks it:
      *   fragmentInterlock      Vulkan fragmentShaderPixelInterlock
