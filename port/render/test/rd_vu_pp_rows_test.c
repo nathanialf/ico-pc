@@ -128,7 +128,9 @@ int main(void)
     CHECK(strcmp(rd__ppr_word(RD_PPR_OFF), "off") == 0);
     CHECK(strcmp(rd__ppr_word(RD_PPR_COMPUTE), "compute") == 0);
     CHECK(strcmp(rd__ppr_word(RD_PPR_COUNT), "?") == 0);
+    CHECK(strcmp(rd__ppr_word(RD_PPR_SKIN), "skin") == 0);
     for (int k = 0; k < RD_PPR_COUNT; k++) {
+        CHECK(strcmp(rd__ppr_word(k), "?") != 0); /* every row has its word */
         CHECK(strncmp(rd__ppr_name(k), "the VU pre-pass", 15) == 0);
         for (int j = 0; j < k; j++) {
             CHECK(strcmp(rd__ppr_name(k), rd__ppr_name(j)) != 0);

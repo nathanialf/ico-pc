@@ -13,12 +13,12 @@
 
 static const char *const kWord[RD_PPR_COUNT] = {
     [RD_PPR_OFF] = "off",         [RD_PPR_ON] = "on",         [RD_PPR_TWICE] = "twice",
-    [RD_PPR_COMPUTE] = "compute", [RD_PPR_STORES] = "stores",
+    [RD_PPR_COMPUTE] = "compute", [RD_PPR_STORES] = "stores", [RD_PPR_SKIN] = "skin",
 };
 
 const char *rd__ppr_word(int row)
 {
-    return row >= 0 && row < RD_PPR_COUNT ? kWord[row] : "?";
+    return row >= 0 && row < RD_PPR_COUNT && kWord[row] ? kWord[row] : "?";
 }
 
 static const char *const kName[RD_PPR_COUNT] = {
@@ -146,7 +146,7 @@ void rd__ppr_env(void)
         return;
     }
     for (int k = 0; k < RD_PPR_COUNT; k++) {
-        if (strcmp(e, kWord[k]) == 0) {
+        if (strcmp(e, rd__ppr_word(k)) == 0) {
             const int ok = rd__ppr_force(k);
             rd__log("VU pre-pass row: ICO_RD_PP_ROW=%s %s", e,
                     ok ? "held for the run" : "cannot run here (nothing changed)");
