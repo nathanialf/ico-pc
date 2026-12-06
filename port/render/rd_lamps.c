@@ -86,6 +86,7 @@
 
 #include "rd_glow_blur.h"
 #include "rd_lamps.h"
+#include "rd_try_rows.h" /* the rc bench's aura row */
 #include "rd_start_checks.h"
 #include "rd_mesh.h"
 #include "rd_paste_spec.h"
@@ -97,6 +98,7 @@
 #include "rd_vu_lean.h"
 #include "rd_vu_pm.h"
 #include "rd_vu_early.h"
+#include "rd_sheet_add.h"
 #include "rd_zero_cut.h"
 #include "rd_mask_spec.h"
 #include "rd_a1x_hw.h"
@@ -111,21 +113,31 @@
 #include "rd_glow_straight.h"
 #include "rd_aa0_rows.h"
 #include "rd_adreno_rows.h"
+#include "rd_reduce_float.h"
+#include "rd_reduce_rows.h"
+#include "rd_reduce_window.h" /* the reduction into the window */
 #include "rd_aura_rows.h"
 #include "rd_menu_lean.h"
 #include "rd_post_lean.h"
+#include "rd_l0_price.h"  /* the rc bench's list 0 price entries */
+#include "rd_fold_dead.h" /* list 11's dead last sprites */
 #include "rd_mblur_axis.h"
 #include "rd_count_straight.h"
 #include "rd_depth_alone.h"  /* the depth copied without its stencil */
+#include "rd_date_area.h"    /* the DATE snapshot's pass over its area */
+#include "rd_sheet_half.h"   /* lists 4-6's sheets at reduced size */
 #include "rd_snap_tile.h"    /* the composites over the live tiles on the snapshot path */
 #include "rd_aura_alpha.h"   /* the aura's AURA_WORK into WORK0 at fixed taps */
+#include "rd_aura_lerp.h"    /* the aura's moved paste by its own entry */
 #include "rd_tail_depth.h"   /* the last step without SCENE's dead depth */
 #include "rd_depth_alone.h"  /* the depth copied without its stencil */
 #include "rd_snap_tile.h"    /* the composites over the live tiles on the snapshot path */
 #include "rd_shadow_rects.h" /* the count and composites over the volumes' rectangles */
+#include "rd_glow_cleanup.h" /* cleanUpFB not drawn in a lamps picture */
 #include "rd_tail_depth.h"   /* the last step without SCENE's dead depth */
 #include "rd_glow_box.h"
 #include "rd_glow_band.h" /* the glow's rows over the lamps' rows alone */
+#include "rd_glow_rows.h" /* the glow's paste over its rows: its init and line */
 #include "rd_mblur_forms.h"
 #include "rd_mblur_gather.h"
 #include "rd_soft_fold.h"
@@ -143,7 +155,8 @@
 #include "rd_device_rows.h" /* rd__device_value */
 #include "rd_vis.h"
 #include "rd_volume_fs.h"
-#include "rd_zfirst.h" /* the alpha-test splits' 10 s line */
+#include "rd_volume_pairs.h" /* the volumes' shared side quads' 10 s line */
+#include "rd_zfirst.h"       /* the alpha-test splits' 10 s line */
 #include "rhi_traffic.h"
 #include "shader_consts.h" /* ICO_VU_INDEX_MASK */
 
@@ -877,6 +890,9 @@ void rd__lamps_init(void)
     rd__paste_spec_init();  /* the glow's paste by its own entry (rd_paste_spec.c) */
     rd__reduce_spec_init(); /* the reduction by its own entry (rd_reduce_spec.c) */
     rd__reduce_hw_init();   /* and above 1x (rd_reduce_hw.c) */
+    /* and in float at one texel a pixel (rd_reduce_float.c) */
+    rd__reduce_float_init();
+    rd__rwin_init();        /* the reduction into the window's module (rd_reduce_window.c) */
     rd__soft_hw_init();     /* the softening's composite by its module (rd_soft_hw.c) */
     rd__flat_hw_init();     /* an untextured screen draw by its own entry (rd_flat_hw.c) */
     rd__mblur_spec_init();  /* the motion blur by its own entry (rd_mblur_spec.c) */
@@ -903,8 +919,11 @@ void rd__lamps_init(void)
     rd__adrop_init();          /* the composites' alpha passes not drawn (rd_alpha_drop.c) */
     rd__count_straight_init(); /* the shadow count by a fixed window: nothing made here */
     rd__depth_alone_init();    /* the depth copied without its stencil: nothing made here */
+    rd__date_area_init();      /* the DATE snapshot's pass over its area: nothing made here */
+    rd__sheet_half_init();     /* lists 4-6's sheets at reduced size: nothing made here */
     rd__glow_box_init();       /* the glow's reduction in two passes: its counts */
     rd__aura_alpha_init();     /* the aura's AURA_WORK into WORK0 at fixed taps: nothing made */
+    rd__aura_lerp_init();      /* the aura's moved paste by its own entry: nothing made */
     rd__volume_fs_init();  /* the volumes' stencil-only entry: this renderer's (rd_volume_fs.c) */
     rd__comp_spec_init();  /* the shadow composites' own entry (rd_comp_spec.c) */
     rd__vl_init();         /* list 0's no-planes passes by lean entries (rd_vu_lean.c) */
@@ -912,7 +931,9 @@ void rd__lamps_init(void)
     rd__vez_init();        /* their early twins (rd_vu_early.c): nothing made here */
     rd__tail_depth_init(); /* the last step without SCENE's dead depth: nothing made here */
     rd__glow_band_init();  /* the glow's rows over the lamps' rows alone: nothing made here */
+    rd__glow_rows_init();  /* the glow's paste over its rows: nothing made here */
     rd__zc_init();         /* lists 4-6's zero work not drawn (rd_zero_cut.c): nothing made */
+    rd__sadd_init(); /* their additive sheets within 2 levels (rd_sheet_add.c): nothing made */
 }
 
 void rd__lamps_force(int bits)
@@ -1118,7 +1139,8 @@ bool rd__lamps_selftest(void)
        without and with a blend, the glow's reduction at fixed taps, the
        motion blur's forms and its three gathers, the straight-line entries
        (rd_fx_straight.c, rd_sprite_straight.c: their modules made there),
-       the glow's paste, mask and constant fold by theirs (rd_glow_straight.c):
+       the reduction's draw in float (rd_reduce_float.c), the glow's paste,
+       mask and constant fold by theirs (rd_glow_straight.c):
        each logged in its own file, in the table's order (rd_start_checks.c) */
     rd__checks_run(RD_CHECK_BLUR_FOLD4, RD_CHECK_GLOW_STRAIGHT, NULL);
     /* the softening's AA0 in two steps (rd_aa0_rows.c: its modules made there) */
@@ -1537,7 +1559,15 @@ int rd__lamps_lit_rows(uint32_t texH, uint32_t *y0, uint32_t *y1)
         return RD_LAMPS_LIT_CLEAR;
     }
     const RdTargetRec *t2 = rd__target_rec(s_scan.w2);
-    if (g_rdStoreOrd != s_scan.redOrd || !t2 || t2->th != texH || rd__lamps_lowres_on()) {
+    if (texH == UINT32_MAX && t2) {
+        texH = t2->th; /* rd__lamps_lit_rows_after: past the reduction */
+        if (g_rdStoreOrd <= s_scan.redOrd || s_scan.redOrd == UINT32_MAX) {
+            return RD_LAMPS_LIT_ORDER;
+        }
+    } else if (g_rdStoreOrd != s_scan.redOrd) {
+        return RD_LAMPS_LIT_ORDER;
+    }
+    if (!t2 || t2->th != texH || rd__lamps_lowres_on()) {
         return RD_LAMPS_LIT_ORDER;
     }
     const RhiRect b = s_scan.litBox;
@@ -1550,6 +1580,11 @@ int rd__lamps_lit_rows(uint32_t texH, uint32_t *y0, uint32_t *y1)
     *y0 = (uint32_t)lo;
     *y1 = hi > (int64_t)texH ? texH : (uint32_t)hi;
     return RD_LAMPS_LIT_ROWS;
+}
+
+int rd__lamps_lit_rows_after(uint32_t *y0, uint32_t *y1)
+{
+    return rd__lamps_lit_rows(UINT32_MAX, y0, y1);
 }
 
 /* WORK2's texture still the tracker's */
@@ -1907,8 +1942,36 @@ bool rd__lamps_lowres_on(void)
             s_lr.box = true;
             s_lr.on = msEligible() ? 1 : 0;
         }
+        if (rd__tr_forced() == RD_TR_GLOW_LOWRES) {
+            s_lr.on = 1; /* the rc bench's glow row by the tests' word (rd_try_rows.h) */
+        }
     }
     return s_lr.on == 1;
+}
+
+/* the rc bench's glow row (rd_try_rows.h RD_TR_GLOW_LOWRES): LOWRES in
+ * force while the row is (1) and back (0), WORK2 made again at the size;
+ * on the bench's thread while the render thread idles */
+void rd__target_remake_one(int named);
+void rd__lamps_lowres_bench(int on);
+
+void rd__lamps_lowres_bench(int on)
+{
+    static int s_saved = -1;     /* s_lr.on before the row, -1 not in force */
+    (void)rd__lamps_lowres_on(); /* the setting read first */
+    if (on && s_saved < 0) {
+        s_saved = s_lr.on;
+        s_lr.on = 1;
+    } else if (!on && s_saved >= 0) {
+        s_lr.on = s_saved;
+        s_saved = -1;
+    } else {
+        return;
+    }
+    s_lr.fresh = false;
+    if (g_rd.hasDevice) {
+        rd__target_remake_one(RD_TARGET_WORK2);
+    }
 }
 
 float rd__lamps_lowres_factor(void)
@@ -2063,13 +2126,19 @@ void rd__lamps_shutdown(void)
     rd__aura_rows_shutdown();      /* its modules (rd_aura_rows.c) */
     rd__mlean_shutdown();          /* its modules (rd_menu_lean.c) */
     rd__post_lean_shutdown();      /* its modules (rd_post_lean.c) */
+    rd__l0p_shutdown();            /* its modules (rd_l0_price.c) */
     rd__mblur_axis_shutdown();     /* its module and AXIS (rd_mblur_axis.c) */
     rd__count_straight_shutdown(); /* its modules (rd_count_straight.c) */
     rd__aura_alpha_shutdown();     /* its module (rd_aura_alpha.c) */
+    rd__aura_lerp_shutdown();      /* its module and the bench's probe (rd_aura_lerp.c) */
     rd__comp_spec_shutdown();      /* sprite_comp_ps's module (rd_comp_spec.c) */
     msFree();                      /* the 4-sample pair (LOWRESMS) */
     /* the rc bench's probe draws' modules (rd_adreno_rows.c) */
     rd__adreno_shutdown();
+    rd__reduce_rows_shutdown(); /* the rc bench's reduction rows' modules (rd_reduce_rows.c) */
+    /* the reduction's float modules (rd_reduce_float.c) */
+    rd__reduce_float_shutdown();
+    rd__rwin_shutdown(); /* the reduction into the window's module */
 }
 
 /* WORK2's own depth (w2) from SCENE's (sc): a depth-only pass of WORK2's
@@ -2137,7 +2206,22 @@ static void fillCB(IcoDrawCB *cb, const RdTargetRec *w2, const RdTargetRec *sc)
     cb->scale[2] = (float)s_lmsN; /* depth_down_ms_ps's sample table (4 or 8) */
 }
 
+static bool lowresFillAs(Replay *r, RdTargetRec *w2, RdTargetRec *sc, uint32_t id);
+
 static bool lowresFill(Replay *r, RdTargetRec *w2, RdTargetRec *sc)
+{
+    return lowresFillAs(r, w2, sc, idOf(RD_TARGET_WORK2));
+}
+
+/* the rc bench's aura row (rd_try_rows.c): AURA_WORK's depth at the game's size */
+bool rd__lamps_depth_down(Replay *r, RdTargetRec *dst, RdTargetRec *sc, uint32_t id);
+
+bool rd__lamps_depth_down(Replay *r, RdTargetRec *dst, RdTargetRec *sc, uint32_t id)
+{
+    return lowresFillAs(r, dst, sc, id);
+}
+
+static bool lowresFillAs(Replay *r, RdTargetRec *w2, RdTargetRec *sc, uint32_t id)
 {
     RdPipeKeyInt k = rd__post_key(RD_VS_BLIT, RD_FS_DEPTH_DOWN, RHI_FMT_UNKNOWN);
     k.depthFmt = RHI_FMT_D32F_S8;
@@ -2157,7 +2241,7 @@ static bool lowresFill(Replay *r, RdTargetRec *w2, RdTargetRec *sc)
     if (!g.id) {
         return false;
     }
-    const uint32_t w = w2->tw, h = w2->th, id = idOf(RD_TARGET_WORK2);
+    const uint32_t w = w2->tw, h = w2->th;
     const bool poison = rd__lamps_poison();
     rd__transition(cl, w2->depth, &w2->depthState, RHI_STATE_DEPTH_WRITE);
     RhiRenderPassDesc p;
@@ -2687,6 +2771,9 @@ static void lowresNote(void)
 
 void rd__lamps_lowres_depth(Replay *r, DrawSetup *ds)
 {
+    if (rd__tr_aura_depth(r, ds)) {
+        return; /* the rc bench's aura row: AURA_WORK at the game's size (rd_try_rows.h) */
+    }
     if (s_lr.on != 1 || !ds || !ds->tdId) {
         return;
     }
@@ -2838,6 +2925,9 @@ void rd_lamps_line(void)
     rd__vpm_line();            /* the premultiplied passes' lean entries (rd_vu_pm.c) */
     rd__vez_line();            /* their early twins (rd_vu_early.c) */
     rd__zc_line();             /* lists 4-6's zero work not drawn (rd_zero_cut.c) */
+    rd__sadd_line();           /* their additive sheets within 2 levels (rd_sheet_add.c) */
+    rd__fold_dead_line();      /* list 11's dead last sprites (rd_fold_dead.c) */
+    rd__rwin_line();           /* the reduction into the window (rd_reduce_window.c) */
     rd__fog_early_line();      /* the fog inside SCENE's pass (rd_fog_early.c) */
     rd__turn_all_line();       /* the present turned in one pass (rd_turn_all.c) */
     rd__mblur_pass_line();     /* the motion blur in SCENE's open pass (rd_mblur_pass.c) */
@@ -2846,12 +2936,18 @@ void rd_lamps_line(void)
     rd__zf_line();             /* the alpha-test splits, by depth first (rd_zfirst.c) */
     rd__count_straight_line(); /* the shadow count by a fixed window (rd_count_straight.c) */
     rd__depth_alone_line();    /* the depth copied without its stencil (rd_depth_alone.c) */
+    rd__date_area_line();      /* the DATE snapshot's pass over its area (rd_date_area.c) */
+    rd__sheet_half_line();     /* lists 4-6's sheets at reduced size (rd_sheet_half.c) */
     rd__snap_tile_line();      /* the composites over the live tiles (rd_snap_tile.c) */
     rd__shadow_rects_line();   /* the count and composites over rectangles (rd_shadow_rects.c) */
+    rd__glow_cleanup_line();   /* cleanUpFB not drawn in a lamps picture (rd_glow_cleanup.c) */
     rd__tail_depth_line();     /* the last step without SCENE's dead depth (rd_tail_depth.c) */
     rd__glow_box_line();       /* the glow's reduction in two passes (rd_glow_box.c) */
     rd__glow_band_line();      /* the glow's rows over the lamps' rows (rd_glow_band.c) */
+    rd__glow_rows_line();      /* the glow's paste over its rows (rd_glow_rows.c) */
     rd__aura_alpha_line();     /* the aura's AURA_WORK into WORK0 at fixed taps (rd_aura_alpha.c) */
+    rd__aura_lerp_line();      /* the aura's moved paste by its own entry (rd_aura_lerp.c) */
+    rd__volume_pairs_line();   /* the volumes' shared side quads left out (rd_volume_pairs.c) */
     uint64_t v[9];
     uint64_t *const src[9] = {&s_sum.areas,      &s_sum.whole,  &s_sum.pads,
                               &s_sum.areaTexels, &s_sum.texels, &s_sum.clear,

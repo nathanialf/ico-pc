@@ -122,6 +122,9 @@ static void rt_ask(PaceRtAsk *q, const IcoRtPlan *p, Uint64 now, Uint64 refresh,
             q->gpuLongNs = s_pres.stepEst.gpuLongNs;
         }
     }
+    /* the picture a present makes now: a keep frame's planned by the keep
+       frames' own GPU time (pace_policy.h pace_rt_post_gpu_ns) */
+    q->postGpuNs = pace_rt_post_gpu_ns(rd_last_frame_keep(), &s_pres.keepTyp, q->gpuNs);
 }
 
 /* A further present of a frame already shown, handed to the render thread
@@ -267,7 +270,18 @@ static void step_events(const PaceStepEst *e, uint64_t tickNs)
     const PaceStepEvent *ev = &e->ev;
     char a[112], b[112], c[112];
 
-    if (ev->judged == PACE_STEP_OUTLIER) {
+    if (ev->judged == PACE_STEP_OUTLIER && ev->byReads) {
+        ico_log_limited("window: step rule reads outlier miss",
+                        "window: step rule: an outlier miss, not counted toward the back-off: the "
+                        "miss %u steps ago (late by %.1f ms) came with a picture whose own reads "
+                        "on the render thread took %.1f ms against a typical %.1f ms (over %u/%u "
+                        "of it, among the pictures from %u steps before it to %u after); %u "
+                        "outlier misses so far (%u by a picture's reads), %u counted",
+                        e->steps - ev->miss.at, (double)ev->miss.lateNs / 1e6,
+                        (double)ev->miss.picNs / 1e6, (double)ev->miss.typNs / 1e6,
+                        PACE_STEP_OUTLIER_NUM, PACE_STEP_OUTLIER_DEN, PACE_STEP_JUDGE_BEFORE,
+                        PACE_STEP_JUDGE_AFTER, e->outliers, e->readOutliers, e->counted);
+    } else if (ev->judged == PACE_STEP_OUTLIER) {
         ico_log_limited("window: step rule outlier miss",
                         "window: step rule: an outlier miss, not counted toward the back-off: the "
                         "miss %u steps ago (late by %.1f ms) came with a picture the GPU took %.1f "
@@ -321,6 +335,23 @@ static void step_events(const PaceStepEst *e, uint64_t tickNs)
                         "needed); %u ended so, %u by the pictures fitting",
                         PACE_STEP_BACKOFF_STEPS, ev->endFrames, pace_step_fit_frames(tickNs),
                         e->limitEnds, e->fitEnds);
+    } else if (ev->ended == PACE_STEP_END_MISS) {
+        ico_log_limited("window: step rule back-off end",
+                        "window: step rule: back-off ended after %u steps: its own steps missed "
+                        "by the pictures 3 times within %u steps, as often as the steps that "
+                        "began it (the whole period did not bring them in on time); none begins "
+                        "again until the pictures' misses over %.0f ms stop for %u steps; %u "
+                        "ended so",
+                        ev->endSteps, PACE_STEP_MISS_WINDOW, (double)PACE_STEP_MISS_FLOOR_NS / 1e6,
+                        PACE_STEP_MISS_WINDOW, e->missEnds);
+    }
+    if (ev->refused) {
+        ico_log_limited("window: step rule back-off refused",
+                        "window: step rule: a third counted miss within %u steps began no "
+                        "back-off: one ended by its own steps' misses and the pictures' misses "
+                        "over %.0f ms have not stopped for %u steps since; %u so far",
+                        PACE_STEP_MISS_WINDOW, (double)PACE_STEP_MISS_FLOOR_NS / 1e6,
+                        PACE_STEP_MISS_WINDOW, e->restRefused);
     }
 }
 
@@ -365,7 +396,7 @@ static void step_note(Uint64 period, bool closed)
     if (!closed) {
         /* the frame after it is planned whole only while the step between
            waits for no picture's reads (pace_step_frame_planned) */
-        s_pres.betweenWaited = waited >= PACE_STEP_WAKE_NS;
+        s_pres.betweenWaited = waited >= pace_wake_ns(&s_pres.wake);
     }
     const bool backedOff = s_pres.stepEst.backoff != 0;
     /* whose miss: the pictures' only when their holds on this step (the
@@ -374,8 +405,8 @@ static void step_note(Uint64 period, bool closed)
        (a load, a compile, a bug report's capture, the disc), the lateness
        one carries into the next start, or a hold under the floor, is the
        game's and changes nothing */
-    const uint64_t presentsLate =
-        pace_step_start_late(s_pres.paceEnd, s_deadline - period, prevEnd);
+    const uint64_t presentsLate = pace_step_start_late(s_pres.paceEnd, s_deadline - period, prevEnd,
+                                                       pace_wake_ns(&s_pres.wake));
     const bool byPictures = pace_step_by_pictures(missed, late, presentsLate, waited);
     /* the step's typical time by its kind (closing a frame or between
        frames), the game's loading work left out: disc reads, texture
@@ -396,6 +427,16 @@ static void step_note(Uint64 period, bool closed)
     const unsigned skipped0 = typ->skipped;
 
     pace_step_typ_note(typ, own, period, load);
+    {
+        /* a picture whose own reads ran far over their typical since the
+           last step: a miss around it is the picture's, not the plan's
+           (pace_policy.h pace_step_est_reads) */
+        uint64_t rOwn, rTyp;
+
+        if (ico_render_thread_take_reads_over(&rOwn, &rTyp)) {
+            pace_step_est_reads(&s_pres.stepEst, rOwn, rTyp);
+        }
+    }
     const PaceStepAct act = pace_step_est_note(&s_pres.stepEst, own, missed, late, byPictures);
     const PaceStepEst *e = &s_pres.stepEst;
     /* the game's frame length (as the pace's tick): the back-off's evidence
@@ -1121,6 +1162,7 @@ void window_present_pace(int hz)
     s_pres.budget.optional = 0;
     /* paced by the GPU's time: vsync off or mailbox in use (pace_policy.h) */
     s_pres.budget.paced = pace_budget_paced_mode(s_pres.vsync, rhi_present_mailbox());
+    s_pres.budget.wake = &s_pres.wake; /* the device's measured wake (pace_wake_ns) */
     s_deadline += period;
     s_pres.statVsyncs++;
     const int newFrame = frame_seen(s_deadline - period);
@@ -1234,6 +1276,9 @@ void window_present_pace(int hz)
     int picWhy = PIC_RULE_NONE;
     bool picNew = false;
     unsigned picShown = 0;
+    /* the pace ended by sleeping to the deadline: the step's lateness is
+       the pacer's wake alone (pace_wake_note) */
+    bool slept = false;
     TimerIo tio = {refresh, period, tick, asMade};
     const PaceTimerIo io = {&tio, timer_plan, timer_further, timer_allows, timer_even};
 
@@ -1324,6 +1369,10 @@ void window_present_pace(int hz)
                 if (after < s_deadline) {
                     SDL_DelayPrecise(s_deadline - after);
                 }
+                /* the wait slept to the deadline itself when it began before
+                   it: its end is a sleep's (pace_policy.h
+                   pace_idle_wait_slept) */
+                slept = pace_idle_wait_slept(now, s_deadline);
                 break;
             }
             continue;
@@ -1356,6 +1405,9 @@ void window_present_pace(int hz)
                 if (st.refused) {
                     s_pres.budget.refused++;
                 }
+                /* the ledger's part lost at the ceiling under the step rule */
+                s_pres.budget.ruleHeld = !st.guard && st.rtWhy != PACE_RT_GO;
+                s_pres.budget.backedOff = s_pres.stepEst.backoff != 0;
                 picWhy = pic_further_rule(st.guard, now, st.rtWhy);
                 break;
             case PACE_TIMER_GAP:
@@ -1367,6 +1419,7 @@ void window_present_pace(int hz)
             }
             if (st.sleep && now < s_deadline) {
                 SDL_DelayPrecise(s_deadline - now);
+                slept = true;
             }
             break;
         }
@@ -1398,6 +1451,7 @@ void window_present_pace(int hz)
             picWhy = PIC_RULE_NONE;
             if (now < s_deadline) {
                 SDL_DelayPrecise(s_deadline - now);
+                slept = true;
             }
             break;
         }
@@ -1417,6 +1471,10 @@ void window_present_pace(int hz)
         const unsigned refusals = s_pres.budget.climbRefusals;
         const unsigned paced = s_pres.budget.pacedChanges;
 
+        if (slept) {
+            /* the device's wake, measured (pace_policy.h pace_wake_note) */
+            pace_wake_note(&s_pres.wake, now > s_deadline ? now - s_deadline : 0);
+        }
         (void)pace_budget_step(&s_pres.budget, now > s_deadline ? now - s_deadline : 0, period,
                                refresh, s_pres.displayWaitNs, s_pres.gpuNs, s_pres.stepNs,
                                window_disc_wait_ns());

@@ -167,8 +167,9 @@
 #include <stdlib.h>
 #include <string.h>
 
-#include "rd_bench.h" /* the rc bench's force (its variants) */
-#include "rd_lamps.h" /* rd__lamps_lowres_ms */
+#include "rd_bench.h"     /* the rc bench's force (its variants) */
+#include "rd_clear_due.h" /* the pending at the first touch: its self-test */
+#include "rd_lamps.h"     /* rd__lamps_lowres_ms */
 #include "rd_replay.h"
 
 static const char *const kEnv[RD_CUT_COUNT] = {"ICO_RD_CLEAR_CARRY", "ICO_RD_CLEAR_SKIP",
@@ -662,12 +663,29 @@ static void lazyRecord(RhiCommandList cl, int i)
     lazyDrop(i); /* a new texture holds nothing of it either (cleared, clearPending) */
 }
 
-/* the pending at the first touch: off in the product (the PowerVR phone's
- * rc10 showed wrong models with it, cause not found: docs/port/WORK_BUFFERS.md
- * "The clear skip"); ICO_RD_CLEAR_DUE=1 turns it on, the tests' switch
- * (rd_pass_cut_test 2b, rd_pass_cut_repeat_ab, rd_pass_cut_syncval_*), read
- * at each replay so a test may set it between cells */
+/* the pending at the first touch: on where its start-up self-test passed,
+ * in a release and a release candidate alike (rd_clear_due.h; the PowerVR
+ * phone's rc10 showed wrong models with it before the self-test, cause not
+ * found: docs/port/WORK_BUFFERS.md "The clear skip"); ICO_RD_CLEAR_DUE=1 turns it on without the
+ * self-test, the tests' switch (rd_pass_cut_test 2b, rd_pass_cut_repeat_ab,
+ * rd_pass_cut_syncval_*), 0 off, read at each replay so a test may set it
+ * between cells */
 static int s_dueBench = -1; /* the rc bench's variant (rd_bench.h), -1 none */
+static uint32_t s_dueTaken; /* the pended clears taken (rd__clear_due_taken) */
+
+uint32_t rd__clear_due_taken(void)
+{
+    return s_dueTaken;
+}
+
+void rd__clear_skip_forget(uint32_t id)
+{
+    for (int i = (int)s_cut.nLazy - 1; i >= 0; i--) {
+        if (s_cut.lazy[i].id == id) {
+            lazyDrop(i);
+        }
+    }
+}
 
 void rd__clear_due_bench_force(int on)
 {
@@ -676,17 +694,24 @@ void rd__clear_due_bench_force(int on)
 
 static bool dueOn(void)
 {
-    const char *e = getenv("ICO_RD_CLEAR_DUE");
-    const bool on = s_dueBench >= 0 ? s_dueBench == 1 : (e && strcmp(e, "1") == 0);
+    const int e = rd__clear_due_env();
+    const char *why = NULL;
+    bool on;
+    if (s_dueBench >= 0) {
+        on = s_dueBench == 1;
+        why = on ? "the rc bench's variant" : "the rc bench's baseline";
+    } else if (e == 1 || e == 0) {
+        on = e == 1;
+        why = on ? "ICO_RD_CLEAR_DUE=1, the tests' switch" : "ICO_RD_CLEAR_DUE=0";
+    } else {
+        on = rd__clear_due_default(&why);
+    }
     static int said = -1;
-    if ((int)on != said) {
+    if ((int)on != said && !rd__clear_due_testing()) {
         said = on;
         rd__log("pass cut: the clear skip's lazy clear pended before the replay's first touch: %s "
                 "(%s)",
-                on ? "on" : "off",
-                on ? (s_dueBench == 1 ? "the rc bench's variant"
-                                      : "ICO_RD_CLEAR_DUE=1, the tests' switch")
-                   : "drawn at the replay's start");
+                on ? "on" : "off", why);
     }
     return on;
 }
@@ -726,6 +751,9 @@ void rd__clear_skip_begin(void)
             s_cut.lazy[i].due = s_cut.first[k];
             continue;
         }
+        /* the rc bench's off row: a clear the pending would have taken */
+        g_rdPerf.rowReplaced += s_dueBench == 0 && s_cut.on[RD_CUT_SKIP] && scanHere() && k >= 0 &&
+                                s_cut.firstSprite[k] && !s_cut.dueOff;
         lazyRecord(rd__replay_cl(), i);
     }
 }
@@ -741,7 +769,10 @@ bool rd__clear_skip_due(uint32_t ord, uint32_t *id, float col[4])
         *id = s_cut.lazy[i].id;
         memcpy(col, s_cut.lazy[i].col, sizeof(s_cut.lazy[i].col));
         lazyDrop((int)i); /* a pending clear now (or a new texture: cleared) */
-        return same;
+        s_dueTaken++;
+        g_rdPerf.rowReplaced += s_dueBench == 1; /* the rc bench's on row (rd_bench.h) */
+        /* the self-test's sabotaged arm (rd_clear_due.h): the clear lost */
+        return same && !rd__clear_due_sabotage_now();
     }
     return false;
 }

@@ -137,6 +137,14 @@ int ico_android_game_mode(void);
    performance mode (read for the line only, never asked for) */
 int ico_android_game_state_play(void);
 
+/* Whether Android 12's Java hint manager makes a hint session
+   (IcoActivity.hintProbe: PerformanceHintManager.createHintSession for the
+   calling thread, closed at once; API 31 and 32, where the NDK's calls are
+   absent), once at the window's open for the log: the preferred update rate
+   in microseconds (at least 1) when it made one, 0 when it made none, -1
+   before API 31, -2 the call failed */
+int ico_android_hint_probe(void);
+
 /* The display the activity is on (IcoActivity.displayModes, Android 11 and
    later), for the frame rate pin under Uncapped (window_display_rate.c):
    up to cap floats into out, the current mode's physical width and

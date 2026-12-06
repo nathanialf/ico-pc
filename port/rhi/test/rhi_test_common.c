@@ -2604,8 +2604,17 @@ int rhi_test_run_cells(const RhiTestConfig *cfg)
                                  false,
                                  {0}};
         rp.colorCount = 1;
-        rp.depth = (RhiDepthAttachment){depth, RHI_LOAD_CLEAR,  RHI_LOAD_CLEAR,  0.0f, 0,
-                                        false, RHI_STORE_STORE, RHI_STORE_STORE, false};
+        rp.depth = (RhiDepthAttachment){.texture = depth,
+                                        .depthLoad = RHI_LOAD_CLEAR,
+                                        .stencilLoad = RHI_LOAD_CLEAR,
+                                        .clearDepth = 0.0f,
+                                        .clearStencil = 0,
+                                        .readOnlyDepth = false,
+                                        .stencilUntouched = false,
+                                        .stencilDiscard = false,
+                                        .store = RHI_STORE_STORE,
+                                        .stencilStore = RHI_STORE_STORE,
+                                        .readable = false};
         rp.width = W;
         rp.height = H;
         rhi_cmd_begin_label(cl, "scene");

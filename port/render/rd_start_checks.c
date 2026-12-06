@@ -28,15 +28,21 @@
 #include "rd_depth_alone.h"
 #include "rd_snap_tile.h"
 #include "rd_aura_alpha.h"
+#include "rd_aura_lerp.h"
 #include "rd_shadow_rects.h"
+#include "rd_glow_cleanup.h"
+#include "rd_date_area.h"
+#include "rd_sheet_half.h"
 #include "rd_onepass_check.h"
 #include "rd_tail_depth.h"
 #include "rd_glow_band.h"
 #include "rd_vu_early.h"
+#include "rd_sheet_add.h"
 #include "rd_zero_cut.h"
 #include "rd_paste_spec.h"
 #include "rd_reduce_spec.h"
 #include "rd_reduce_hw.h"
+#include "rd_reduce_float.h"
 #include "rd_soft_hw.h"
 #include "rd_flat_hw.h"
 #include "rd_mblur_spec.h"
@@ -63,6 +69,9 @@
 #include "rd_aa0_quads.h"
 #include "rd_fog_one.h"
 #include "rd_glow_box.h"
+#include "rd_clear_due.h"
+#include "rd_volume_bounds.h"
+#include "rd_volume_pairs.h"
 
 /* the units: a unit's checks share its name's pointer (the two-way line is
  * the lean entries' own) */
@@ -124,6 +133,7 @@ static const CheckEntry kChecks[RD_CHECK_COUNT] = {
     [RD_CHECK_MBG] = {"mblur gather", NULL, rd__mbg_selftest, NULL, true},
     [RD_CHECK_FX_STRAIGHT] = {"fx straight", NULL, rd__fx_straight_selftest, NULL, true},
     [RD_CHECK_SPRITE_STRAIGHT] = {"sprite straight", NULL, rd__sstr_selftest, NULL, true},
+    [RD_CHECK_REDUCE_FLOAT] = {"reduce float", NULL, rd__reduce_float_selftest, NULL, true},
     [RD_CHECK_GLOW_STRAIGHT] = {"glow straight", NULL, rd__glow_straight_selftest, NULL, true},
     [RD_CHECK_AA0_ROWS] = {"aa0 rows", NULL, rd__aa0_rows_selftest, NULL, true},
     [RD_CHECK_AURA_ROWS] = {"aura rows", NULL, rd__aura_rows_selftest, NULL, true},
@@ -179,10 +189,26 @@ static const CheckEntry kChecks[RD_CHECK_COUNT] = {
     [RD_CHECK_SHADOW_RECTS] = {"shadow rects", NULL, rd__shadow_rects_selftest,
                                "the shadow count and composites over the volumes' rectangles",
                                false},
+    [RD_CHECK_GLOW_CLEANUP] = {"glow clean-up skip", NULL, rd__glow_cleanup_selftest,
+                               "the glow's clean-up skipped in a lamps picture", false},
     [RD_CHECK_ONEPASS_SCREEN] = {"one-pass screen", NULL, rd__ops_check,
                                  "the one-pass blend's screen draws' and fog's pairs", false},
     [RD_CHECK_GLOW_BOX] = {"glow box", NULL, rd__glow_box_selftest,
                            "the glow's reduction in two passes", false},
+    [RD_CHECK_DATE_AREA] = {"date area", NULL, rd__date_area_selftest,
+                            "the DATE snapshot's pass over its area", false},
+    [RD_CHECK_AURA_LERP] = {"aura lerp", NULL, rd__aura_lerp_selftest,
+                            "the aura's moved paste by its own entry", false},
+    [RD_CHECK_SHEET_HALF] = {"sheet half", NULL, rd__sheet_half_selftest,
+                             "lists 4-6's sheets at reduced size", false},
+    [RD_CHECK_CLEAR_DUE] = {"clear due", NULL, rd__clear_due_selftest,
+                            "the lazy clear pended at the first touch", false},
+    [RD_CHECK_VOLUME_BOUNDS] = {"volume bounds", NULL, rd__volume_bounds_selftest,
+                                "the shadow volumes' depth bounds", false},
+    [RD_CHECK_VOLUME_PAIRS] = {"volume pairs", NULL, rd__volume_pairs_selftest,
+                               "the shadow volumes' shared side quads", false},
+    [RD_CHECK_SHEET_ADD] = {"sheet add", NULL, rd__sadd_selftest,
+                            "lists 4-6's additive sheets within 2 levels left out", false},
 };
 
 /* the units' own modules by name: an entry ending in '_' a prefix, else the
@@ -249,6 +275,8 @@ static const ModOwner kModOwners[] = {
     {"vu_early_", RD_CHECK_VU_EARLY},
     {"snap_tile_", RD_CHECK_SNAP_TILE},
     {"fx_aura_alpha_ps", RD_CHECK_AURA_ALPHA},
+    {"fx_aura_lerp_ps", RD_CHECK_AURA_LERP},
+    {"reduce_float_", RD_CHECK_REDUCE_FLOAT},
 };
 
 /* the units' own pixel entries past the table's count, by RdFsId */
@@ -312,6 +340,11 @@ static const FsOwner kFsOwners[] = {
     {RD_FS_SSTR_FOLD_TWO_FADES, RD_CHECK_SPRITE_STRAIGHT, "soft_fold_two_fades_ps"},
     {RD_FS_SSTR_BLIT, RD_CHECK_SPRITE_STRAIGHT, "blit_copy_ps"},
     {RD_FS_SSTR_BLIT_TONE, RD_CHECK_SPRITE_STRAIGHT, "blit_copy_tone_ps"},
+    {RD_FS_SSTR_TEX_FADES, RD_CHECK_SPRITE_STRAIGHT, "sprite_straight_tex_fades_ps"},
+    {RD_FS_VU_PM_FBA, RD_CHECK_VU_PM, "vu_np_pm_fba_nd_ps"},
+    {RD_FS_VU_PM_FBA + 1, RD_CHECK_VU_PM, "vu_np_pm_fba_s_ps"},
+    {RD_FS_VU_PM_FBA + 2, RD_CHECK_VU_PM, "vu_np_pm_fba_a_ps"},
+    {RD_FS_VU_PM_FBA + 3, RD_CHECK_VU_PM, "vu_np_pm_fba_b_ps"},
     {RD_FS_GLS_PASTE, RD_CHECK_GLOW_STRAIGHT, "fx_paste_straight_ps"},
     {RD_FS_GLS_MASK, RD_CHECK_GLOW_STRAIGHT, "fx_mask_straight_ps"},
     {RD_FS_GLS_CONST, RD_CHECK_GLOW_STRAIGHT, "fx_const_straight_ps"},
@@ -380,6 +413,10 @@ static const FsOwner kFsOwners[] = {
     {RD_FS_VU_EARLY + 23, RD_CHECK_VU_EARLY, "vu_early_lean_b_fba_ps"},
     {RD_FS_SNAP_TILE_COMP, RD_CHECK_SNAP_TILE, "snap_tile_comp_ps"},
     {RD_FS_AURA_ALPHA, RD_CHECK_AURA_ALPHA, "fx_aura_alpha_ps"},
+    {RD_FS_AURA_LERP, RD_CHECK_AURA_LERP, "fx_aura_lerp_ps"},
+    {RD_FS_RFL_TEX, RD_CHECK_REDUCE_FLOAT, "reduce_float_tex_ps"},
+    {RD_FS_RFL_FADES, RD_CHECK_REDUCE_FLOAT, "reduce_float_fades_ps"},
+    {RD_FS_RFL_COPY, RD_CHECK_REDUCE_FLOAT, "reduce_float_copy_ps"},
 };
 
 #define DEPTH_MAX 8
@@ -404,7 +441,8 @@ static struct {
     int round;       /* rounds ended */
     int stack[DEPTH_MAX];
     int depth;
-    int last; /* the last check begun this round (-1 none) */
+    int last;  /* the last check begun this round (-1 none) */
+    int probe; /* the check drawn as a probe (rd__check_probe_begin), -1 none */
     double mark;
     bool began[RD_CHECK_COUNT], ended[RD_CHECK_COUNT];
     double ms[RD_CHECK_COUNT];
@@ -508,6 +546,7 @@ void rd__checks_init(void)
 {
     memset(&s_c, 0, sizeof(s_c));
     s_c.last = -1;
+    s_c.probe = -1;
     s_c.watch = watchAsked();
     __atomic_store_n(&g_rdChecksOn, s_c.watch ? 1 : 0, __ATOMIC_RELEASE);
 }
@@ -611,11 +650,41 @@ void rd__check_end(RdCheckId id)
     unlock();
 }
 
+/* ICO_RD_CHECKS_ONLY (the tests only: no config key): a list of the table's
+ * check names split by commas; a check of rd__checks_run that it does not
+ * name is not run (its unit stays undecided, so off) and said.  An A/B of
+ * one unit then does not pay every other unit's checks in each run; the unit
+ * under test names its own.  Unset or empty: every check runs */
+static bool checkNamed(int i)
+{
+    const char *e = getenv("ICO_RD_CHECKS_ONLY");
+    if (e == NULL || e[0] == '\0') {
+        return true;
+    }
+    const size_t n = strlen(kChecks[i].name);
+    for (const char *p = e; *p != '\0';) {
+        const char *q = strchr(p, ',');
+        const size_t len = q != NULL ? (size_t)(q - p) : strlen(p);
+        if (len == n && strncmp(p, kChecks[i].name, n) == 0) {
+            return true;
+        }
+        if (q == NULL) {
+            break;
+        }
+        p = q + 1;
+    }
+    fprintf(stderr, "rd: start-up check \"%s\" skipped (ICO_RD_CHECKS_ONLY)\n", kChecks[i].name);
+    return false;
+}
+
 void rd__checks_run(RdCheckId first, RdCheckId last, void (*name)(const char *))
 {
     const bool outer = first >= 0 && first < RD_CHECK_COUNT && !kChecks[first].nested;
     for (int i = (int)first; i <= (int)last && i < RD_CHECK_COUNT; i++) {
         if (kChecks[i].fn == NULL || (outer && kChecks[i].nested)) {
+            continue;
+        }
+        if (!checkNamed(i)) {
             continue;
         }
         if (name != NULL && kChecks[i].hook != NULL) {
@@ -627,11 +696,30 @@ void rd__checks_run(RdCheckId first, RdCheckId last, void (*name)(const char *))
     }
 }
 
-/* a unit's own: one of its checks open (any depth), or its last ended */
+void rd__check_probe_begin(RdCheckId id)
+{
+    lock();
+    s_c.probe = id >= 0 && id < RD_CHECK_COUNT && s_c.depth > 0 ? (int)id : -1;
+    unlock();
+}
+
+void rd__check_probe_end(void)
+{
+    lock();
+    s_c.probe = -1;
+    unlock();
+}
+
+/* a unit's own: one of its checks open (any depth; while a probe runs, the
+   probe's alone: the host's unit waits too), its check drawn as a probe, or
+   its last ended */
 static bool ownTurn(int unit)
 {
-    if (s_c.ended[unitLast(unit)]) {
+    if (s_c.ended[unitLast(unit)] || (s_c.probe >= 0 && unitOf(s_c.probe) == unit)) {
         return true;
+    }
+    if (s_c.probe >= 0) {
+        return false;
     }
     for (int d = 0; d < s_c.depth && d < DEPTH_MAX; d++) {
         if (unitOf(s_c.stack[d]) == unit) {
@@ -647,7 +735,7 @@ static void violation(int unit, int kind, const char *what)
     if (!s_c.watch || s_c.firstEnded || unit < 0 || ownTurn(unit)) {
         return;
     }
-    const int where = running();
+    const int where = s_c.probe >= 0 ? s_c.probe : running();
     const bool between = s_c.began[unit];
     Pair *p = NULL;
     for (int i = 0; i < s_c.npairs && !p; i++) {

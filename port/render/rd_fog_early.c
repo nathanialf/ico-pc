@@ -7,7 +7,7 @@
 #include <string.h>
 
 #include "rd_device_rows.h"
-#include "rd_rc_words.h" /* RD_RC_DEFAULT_WORDS */
+#include "rd_fog_ro.h" /* the fog reading SCENE's depth in place */
 
 static const char *const kWhy[RD_FE_WHY_COUNT] = {
     [RD_FE_WHY_DRAWN] = "drawn in the pass",
@@ -148,7 +148,10 @@ bool rd__fog_early_asked(void)
     if (s_fe.asked < 0) {
         const int e = rd__fog_early_env();
         const bool row = e < 0 && rd__device_value(RHI_DC_FOG_EARLY) != 0;
-        const bool rc = e < 0 && !row && RD_FOG_EARLY_RC_DEFAULT;
+        /* held back by the device table (FOG_EARLY_OFF, the row mali), over
+           the build's default; a test word still decides */
+        const bool held = e < 0 && !row && rd__device_value(RHI_DC_FOG_EARLY_OFF) != 0;
+        const bool rc = e < 0 && !row && !held && RD_FOG_EARLY_DEFAULT;
         s_fe.asked = e >= 1 || row || rc ? 1 : 0;
         const char *lr = getenv("ICO_LOSS_ROW");
         s_fe.lost = lr != NULL ? strtol(lr, NULL, 10) : 0;
@@ -165,7 +168,9 @@ bool rd__fog_early_asked(void)
                     : e >= 1        ? (e == 2 ? "ICO_RD_FOG_EARLY=sabotage" : "ICO_RD_FOG_EARLY=1")
                     : s_fe.lost > 0 ? "the loss ladder: a start after a lost one"
                     : row           ? "the device table's FOG_EARLY"
-                    : rc            ? RD_RC_DEFAULT_WORDS
+                    : held          ? ("the device table's FOG_EARLY_OFF, row mali: held back on "
+                                       "this device, the fog's depth read in place with it")
+                    : rc            ? "the build's default, on in a release"
                                     : "the build's default");
         }
     }
@@ -197,9 +202,9 @@ int rd__fog_early_test_state(const char **words)
 
 void rd__fog_early_scan_begin(const RdFrame *f)
 {
-    (void)f;
     const uint32_t scene = rd_target(RD_TARGET_SCENE).id;
     rd__fog_early_scan_reset(&s_fe.scan, g_rdWin.first ? 0u : scene); /* a pass window: none */
+    rd__fog_ro_scan_begin(g_rdWin.first ? 0u : scene, f);             /* the read in place's plan */
     s_fe.scanReplay = g_rd.replayCounter;
     s_fe.takenReplay = 0;
 }
@@ -207,6 +212,7 @@ void rd__fog_early_scan_begin(const RdFrame *f)
 void rd__fog_early_scan_cmd(const RdCmd *c, const RdStateBlock *st, bool state, uint32_t ord,
                             int list)
 {
+    rd__fog_ro_scan_cmd(c, st, state, ord, list); /* past the fog too */
     if (s_fe.scan.done || state) {
         return;
     }
@@ -287,8 +293,16 @@ int rd__fog_early_at_fog(const RdTargetRec *tz, const RdTargetRec *tc, uint32_t 
     const bool held = s_fe.takenReplay == g_rd.replayCounter &&
                       s_fe.scanReplay == g_rd.replayCounter && s_fe.scan.ok &&
                       zid == s_fe.scan.scene && g_rdStoreOrd == s_fe.scan.fogOrd;
-    if (held) {
+    /* a source read in place needs its read-only pass still open
+     * (rd_fog_ro.c); else the forms below */
+    if (held && rd__fog_ro_held_ok()) {
         return RD_FE_HELD;
+    }
+    if (rd__fog_ro_here(tz, tc, zid)) {
+        /* the fog in a pass with the depth bound read-only, reading it in
+         * place (doFog's in-place source): no copy */
+        s_fe.scan.ok = false;
+        return RD_FE_HERE;
     }
     if (!rd__fog_early_path_ok(tz, tc)) {
         /* in place (rd_fog_one.h): no copy at the fog, FOGONE's own pass */
@@ -441,6 +455,7 @@ void rd__fog_early_line(void)
     for (int i = 0; i < RD_FE_WHY_COUNT; i++) {
         why[i] = __atomic_exchange_n(&s_blk.why[i], 0, __ATOMIC_RELAXED);
     }
+    rd__fog_ro_line(); /* the read in place's (rd_fog_ro.c) */
     if (held + here + kept == 0 || (held + here == 0 && why[RD_FE_WHY_OFF] == kept)) {
         return; /* no fog, or the path off: nothing to say */
     }
@@ -681,6 +696,69 @@ static bool feRun(const RdFrame *f, RdTargetRec *t, int on, uint8_t px[FE_SAMPLE
     return rd__read_rhi_texture(s_feRead.tex, &s_feRead.state, FE_SAMPLES, 1, px, FE_SAMPLES * 4u);
 }
 
+/* AA1's texels as they were before the self-test, where AA1 was live (made
+ * by an earlier start-up check): the self-test's sprite into AA1 is not left
+ * in it for the first frames, which may not write that corner of AA1 (the
+ * release gate's exact arm compares every target with fog early off) */
+static struct {
+    RhiTexture tex;
+    RhiState state;
+    bool saved;
+} s_feAa1;
+
+static void feAa1Copy(RdTargetRec *a, bool save)
+{
+    RhiCommandList cl = rhi_begin_commands();
+    if (!cl.id) {
+        return;
+    }
+    const RhiRect all = {0, 0, a->tw, a->th};
+    if (save) {
+        rd__transition(cl, a->color, &a->colorState, RHI_STATE_COPY_SRC);
+        rd__transition(cl, s_feAa1.tex, &s_feAa1.state, RHI_STATE_COPY_DST);
+        rhi_cmd_copy_texture(cl, a->color, all, s_feAa1.tex, 0, 0);
+    } else {
+        rd__transition(cl, s_feAa1.tex, &s_feAa1.state, RHI_STATE_COPY_SRC);
+        rd__transition(cl, a->color, &a->colorState, RHI_STATE_COPY_DST);
+        rhi_cmd_copy_texture(cl, s_feAa1.tex, all, a->color, 0, 0);
+    }
+    rhi_end_commands(cl);
+    rhi_submit(cl);
+    s_feAa1.saved = save;
+}
+
+static void feAa1Save(RdTargetRec *a)
+{
+    s_feAa1.saved = false;
+    if (!a || !a->live || !a->color.id || !a->tw || !a->th) {
+        return;
+    }
+    s_feAa1.tex = rhi_create_texture(&(RhiTextureDesc){a->tw, a->th, 1, a->format,
+                                                       RHI_TEX_COPY_SRC | RHI_TEX_COPY_DST,
+                                                       "rd fog early self-test AA1", 0});
+    s_feAa1.state = RHI_STATE_UNDEFINED;
+    if (s_feAa1.tex.id) {
+        feAa1Copy(a, true);
+    }
+}
+
+static void feAa1Restore(RdTargetRec *a)
+{
+    if (s_feAa1.saved && a && a->live && a->color.id) {
+        feAa1Copy(a, false);
+    }
+    if (s_feAa1.tex.id) {
+        rd__retire_texture(s_feAa1.tex);
+    }
+    memset(&s_feAa1, 0, sizeof(s_feAa1));
+}
+
+/* the read in place's arm (rd_fog_ro.c rd__fog_ro_selftest): fog early on */
+static bool feRunRo(const RdFrame *f, RdTargetRec *t, uint8_t *px, uint32_t *held, uint32_t *here)
+{
+    return feRun(f, t, 1, px, held, here);
+}
+
 bool rd__fog_early_selftest(void)
 {
     if (!g_rd.inited || !g_rd.hasDevice || !rd__fog_early_asked()) {
@@ -721,6 +799,9 @@ bool rd__fog_early_selftest(void)
         const RdTargetRec *o = &g_rd.targets[i];
         owed[i] = o->live && o->clearPending ? o->color.id : 0u;
     }
+    if (aaLive) {
+        feAa1Save(rd__target_rec(aa1));
+    }
     const bool wasBlocked = g_rd.msaaBlocked;
     g_rd.msaaBlocked = true; /* single-sampled: the path's own rule */
     /* no probe in either replay (it is left armed for the first game frame):
@@ -729,7 +810,14 @@ bool rd__fog_early_selftest(void)
     rd__fog_timing(true);
     static uint8_t px0[FE_SAMPLES * 4], px1[FE_SAMPLES * 4];
     uint32_t held0 = 0, here0 = 0, held1 = 0, here1 = 0;
+    rd__fog_ro_force(0); /* both arms with the depth copied (rd_fog_ro.c) */
     const bool ran = feRun(&f, t, 0, px0, &held0, &here0) && feRun(&f, t, 1, px1, &held1, &here1);
+    rd__fog_ro_force(-1);
+    if (ran && held1 == 1u && memcmp(px0, px1, sizeof(px0)) == 0) {
+        /* the third arm: list 4's pass read-only, the fog reading SCENE's
+         * depth in it, against the first arm */
+        rd__fog_ro_selftest(&f, t, px0, FE_SAMPLES, feRunRo);
+    }
     rd__fog_timing(false);
     g_rd.msaaBlocked = wasBlocked;
     rd__frame_free(&f);
@@ -743,6 +831,7 @@ bool rd__fog_early_selftest(void)
     if (ta && !aaLive) {
         ta->clearPending = 1; /* made by the self-test: cleared as a new target would be */
     }
+    feAa1Restore(ta); /* live before: its texels as they were */
     for (int i = 0; i < RD_MAX_TARGETS; i++) {
         RdTargetRec *o = &g_rd.targets[i];
         if (owed[i] && o->live && o->color.id == owed[i]) {

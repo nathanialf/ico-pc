@@ -26,6 +26,7 @@
 #include "rd_nodiscard.h"      /* RD_NODUAL_ON */
 #include "rd_onepass.h"        /* RD_NODUAL_ONEPASS */
 #include "rd_onepass_screen.h" /* rd__ops_lean_pipe */
+#include "rd_reduce_hw.h"      /* rd__reduce_hw_window: the reduction's own run */
 #include "rd_replay.h"
 #include "rd_soft_fold.h" /* rd__soft_fold_key: the reference's key */
 #include "rd_soft_hw.h"   /* rd__soft_hw_run_holds: a run's commands */
@@ -34,7 +35,7 @@
 #include "shaders_gen.h"
 
 _Static_assert(RD_FS_SSTR_BLIT_TONE - RD_FS_SSTR_TEX + 1 == RD_SSTR_FOLD_ONE_FADES &&
-                   RD_FS_SSTR_FOLD_TWO_FADES - RD_FS_SSTR_FOLD_ONE_FADES + 1 ==
+                   RD_FS_SSTR_TEX_FADES - RD_FS_SSTR_FOLD_ONE_FADES + 1 ==
                        RD_SSTR_COUNT - RD_SSTR_FOLD_ONE_FADES,
                "one slot an entry, in the entries' order (the fades cases' block apart)");
 
@@ -76,11 +77,18 @@ static const SstrEntry kEntry[RD_SSTR_COUNT] = {
                                 RD_SSTR_T_FOLD},
     [RD_SSTR_FOLD_TWO_FADES] = {"soft_fold_two_fades_ps", true, false, RD_SSTR_G_FOLD,
                                 RD_SSTR_T_FOLD},
+    [RD_SSTR_TEX_FADES] = {"sprite_straight_tex_fades_ps", true, true, RD_SSTR_G_TEX_FADES,
+                           RD_SSTR_T_FADES},
 };
 
 static const char *const kTag[RD_SSTR_G_COUNT] = {
-    [RD_SSTR_G_TEX] = "reduce", [RD_SSTR_G_TEX_FIX] = "softcomp", [RD_SSTR_G_SHADOW] = "shadow",
-    [RD_SSTR_G_FLAT] = "flat",  [RD_SSTR_G_FOLD] = "fold",        [RD_SSTR_G_BLIT] = "present",
+    [RD_SSTR_G_TEX] = "reduce",
+    [RD_SSTR_G_TEX_FIX] = "softcomp",
+    [RD_SSTR_G_SHADOW] = "shadow",
+    [RD_SSTR_G_FLAT] = "flat",
+    [RD_SSTR_G_FOLD] = "fold",
+    [RD_SSTR_G_BLIT] = "present",
+    [RD_SSTR_G_TEX_FADES] = "reducefades",
 };
 
 static const char *const kWhat[RD_SSTR_G_COUNT] = {
@@ -90,9 +98,18 @@ static const char *const kWhat[RD_SSTR_G_COUNT] = {
     [RD_SSTR_G_FLAT] = "the untextured sprites by sprite_straight_flat_ps",
     [RD_SSTR_G_FOLD] = "the softening in the reduction by soft_fold_one_ps and soft_fold_two_ps",
     [RD_SSTR_G_BLIT] = "the present by blit_copy_ps",
+    [RD_SSTR_G_TEX_FADES] = "the reduction with the fades fold by sprite_straight_tex_fades_ps",
 };
 
-static const char *const kTestWhat[RD_SSTR_T_COUNT] = {"sprite", "fold", "present"};
+static const char *const kTestWhat[RD_SSTR_T_COUNT] = {"sprite", "fold", "present",
+                                                       "reduction with the fades fold"};
+
+/* a self-test of screen sprites (sprRun; _nodual twins without dual-source
+   blending) */
+static bool spriteTest(int t)
+{
+    return t == RD_SSTR_T_SPRITE || t == RD_SSTR_T_FADES;
+}
 
 const char *rd__sstr_why_text(int why)
 {
@@ -122,7 +139,7 @@ int rd__sstr_fs(int c)
 
 const char *rd__sstr_fs_name(int fs)
 {
-    if (fs >= RD_FS_SSTR_FOLD_ONE_FADES && fs <= RD_FS_SSTR_FOLD_TWO_FADES) {
+    if (fs >= RD_FS_SSTR_FOLD_ONE_FADES && fs <= RD_FS_SSTR_TEX_FADES) {
         return kEntry[RD_SSTR_FOLD_ONE_FADES + (fs - RD_FS_SSTR_FOLD_ONE_FADES)].name;
     }
     return fs >= RD_FS_SSTR_TEX && fs <= RD_FS_SSTR_BLIT_TONE ? kEntry[fs - RD_FS_SSTR_TEX].name
@@ -137,8 +154,10 @@ bool rd__sstr_fs_tex3(int fs)
 
 int rd__sstr_group_test(int g)
 {
-    return g == RD_SSTR_G_FOLD ? RD_SSTR_T_FOLD
-                               : (g == RD_SSTR_G_BLIT ? RD_SSTR_T_BLIT : RD_SSTR_T_SPRITE);
+    return g == RD_SSTR_G_FOLD        ? RD_SSTR_T_FOLD
+           : g == RD_SSTR_G_BLIT      ? RD_SSTR_T_BLIT
+           : g == RD_SSTR_G_TEX_FADES ? RD_SSTR_T_FADES
+                                      : RD_SSTR_T_SPRITE;
 }
 
 /* the notes waiting for their bind: a run's joined commands, the two-pass
@@ -164,7 +183,13 @@ static struct {
     } q[SS_PEND];
 
     unsigned nextQ, nQ;
-} s_ss = {.env = -1};
+
+    /* the reduction's own run (rd__sstr_own_holds) */
+    int ownEnv;                         /* rd__sstr_own_env, read at init */
+    uint64_t ownTaken[RD_SSTR_G_COUNT]; /* by a group's entry through it */
+    uint64_t ownKept;                   /* kept on the lean entry by the bench's off row */
+    bool ownSaid;
+} s_ss = {.env = -1, .ownEnv = -1};
 
 static struct {
     uint64_t taken[RD_SSTR_G_COUNT], seen[RD_SSTR_G_COUNT], noCase;
@@ -172,7 +197,8 @@ static struct {
 } s_blk;
 
 /* the bench's, kept apart (init clears s_ss) */
-static int s_force[RD_SSTR_G_COUNT] = {-1, -1, -1, -1, -1, -1};
+static int s_force[RD_SSTR_G_COUNT] = {-1, -1, -1, -1, -1, -1, -1};
+static int s_ownForce = -1;
 
 int rd__sstr_env(const char *env)
 {
@@ -185,6 +211,45 @@ int rd__sstr_env(const char *env)
         return 2;
     }
     return e[0] == '0' ? 0 : 1;
+}
+
+bool rd__sstr_own_holds(uint32_t ord, uint32_t owner, uint32_t cur, bool window)
+{
+    return window && owner != 0u && owner == cur + 1u && ord == cur;
+}
+
+int rd__sstr_own_env(const char *env)
+{
+    const char *e = env ? env : getenv("ICO_RD_SSTR_OWN_RUN"); /* the tests only: no config key */
+    if (!e || !e[0]) {
+        return -1;
+    }
+    if (strcmp(e, "sabotage") == 0) {
+        return 2;
+    }
+    return e[0] == '0' ? 0 : 1;
+}
+
+bool rd__sstr_own_on(void)
+{
+    if (s_ownForce >= 0) {
+        return s_ownForce == 1;
+    }
+    return s_ss.ownEnv != 0;
+}
+
+void rd__sstr_own_force(int v)
+{
+    s_ownForce = v < 0 ? -1 : (v ? 1 : 0);
+}
+
+void rd__sstr_own_counts(uint64_t *taken, uint64_t *keptByRow)
+{
+    *taken = 0;
+    for (int g = 0; g < RD_SSTR_G_COUNT; g++) {
+        *taken += s_ss.ownTaken[g];
+    }
+    *keptByRow = s_ss.ownKept;
 }
 
 static bool wantedGroup(int g)
@@ -215,6 +280,13 @@ static bool wantedAny(void)
     return s_ss.env >= 1 || (s_ss.env < 0 && RD_SPRITE_STRAIGHT_DEFAULT);
 }
 
+/* a screen sprite's case (sprite_straight.hlsl: a _nodual twin on a device
+   without dual-source blending), not the fold's or the present's */
+static bool isSprite(int c)
+{
+    return (c >= 0 && c <= RD_SSTR_FLAT_ASF) || c == RD_SSTR_TEX_FADES;
+}
+
 static RhiShader moduleOf(int c, bool nodual)
 {
     const int fs = rd__sstr_fs(c);
@@ -226,7 +298,7 @@ bool rd__sstr_on(int c)
     if (c < 0 || c >= RD_SSTR_COUNT) {
         return false;
     }
-    const bool nd = c <= RD_SSTR_FLAT_ASF && g_rd.noDual;
+    const bool nd = isSprite(c) && g_rd.noDual;
     return moduleOf(c, nd).id && wantedGroup(kEntry[c].group) && s_ss.test[kEntry[c].test] == 1;
 }
 
@@ -308,6 +380,14 @@ int rd__sstr_case(uint32_t nodual, const IcoDrawCB *cb)
     const bool rgba32 = (cb->mode[1] >> 8) == (uint32_t)ICO_TEXFMT_RGBA32;
     if (base == SS_TEX && !ate && rgba32) {
         return out == 0 ? RD_SSTR_TEX : (out == 1 ? RD_SSTR_TEX_FIX : -1);
+    }
+    /* the reduction with the fades fold: one to four steps (sprite_fold's
+       loop runs i < aux1.x & 7, a step i >= 3 reads aux0.w: four written
+       out), the output TEX's (As, or c0 alone); the steps' constants and
+       the bars' rows are uniforms, read as sprite_fold reads them */
+    if (base == (SS_TEX | (uint32_t)ICO_DF_FOLD) && !ate && rgba32) {
+        const uint32_t steps = cb->aux1[0] & 7u;
+        return out == 0 && steps >= 1u && steps <= 4u ? RD_SSTR_TEX_FADES : -1;
     }
     if (base == (SS_TEX | (uint32_t)ICO_DF_DATE) && cb->mode[2] == SS_GREATER_KEEP && rgba32) {
         return out == 0 ? RD_SSTR_DATE_GT : (out == 2 ? RD_SSTR_DATE_GT_ASF : -1);
@@ -432,7 +512,7 @@ static bool turnTakes(int turn, int c)
     case 1:
         return c == RD_SSTR_TEX || c == RD_SSTR_DATE_GT || c == RD_SSTR_DATE_GT_ASF;
     case 2:
-        return c == RD_SSTR_TEX || c == RD_SSTR_TEX_FIX;
+        return c == RD_SSTR_TEX || c == RD_SSTR_TEX_FIX || c == RD_SSTR_TEX_FADES;
     case 3:
         return c == RD_SSTR_FLAT || c == RD_SSTR_FLAT_FIX || c == RD_SSTR_FLAT_ASF;
     default:
@@ -445,12 +525,25 @@ RhiPipeline rd__sstr_turn(RhiPipeline p, const RdPipeKeyInt *k, int turn)
     if (!s_ss.nQ || !p.id || !k || k->fs != RD_FS_SPRITE || turn < 1 || turn > 3) {
         return p;
     }
+    /* the untextured cases' self-test draws rd_soft_hw.h's form alone: the
+       flat entry's second form (a Z write, a part mask: rd_flat_hw.c) stays
+       on sprite_flat_ps, whose self-test draws it */
+    if (turn == 3 && !rd__soft_hw_key_ok(k)) {
+        return p;
+    }
     int c = -2;
     bool mixed = false;
     uint32_t hits = 0;
+    /* the reduction's sprite, flushed by the command that recorded it: its
+       own note (ord == cur) is the bind's (rd__sstr_own_holds); matched while
+       on, and while the bench's off row is set (to count what it keeps) */
+    const bool own =
+        turn == 2 && (rd__sstr_own_on() || s_ownForce == 0) &&
+        rd__sstr_own_holds(g_rdStoreOrd, g_rdDrawOwner, g_rdStoreOrd, rd__reduce_hw_window());
     for (unsigned i = 0; i < SS_PEND; i++) {
         if (s_ss.q[i].live && s_ss.q[i].replay == g_rd.replayCounter &&
-            rd__soft_hw_run_holds(s_ss.q[i].ord, g_rdDrawOwner, g_rdStoreOrd) &&
+            (own ? s_ss.q[i].ord == g_rdStoreOrd
+                 : rd__soft_hw_run_holds(s_ss.q[i].ord, g_rdDrawOwner, g_rdStoreOrd)) &&
             memcmp(&s_ss.q[i].key, k, sizeof(*k)) == 0) {
             s_ss.q[i].live = false;
             s_ss.nQ--;
@@ -463,6 +556,18 @@ RhiPipeline rd__sstr_turn(RhiPipeline p, const RdPipeKeyInt *k, int turn)
         }
     }
     if (!hits) {
+        return p;
+    }
+    if (own && !rd__sstr_own_on()) {
+        /* the bench's off row: the bind stays as it was before the own run
+           (nothing seen, kept or said); counted where the entry would have
+           drawn it */
+        const bool nd0 = (k->gs.nodual & (uint32_t)RD_NODUAL_ON) != 0u;
+        if (c >= 0 && !mixed && turnTakes(turn, c) && wantedGroup(kEntry[c].group) &&
+            rd__sstr_built(c, nd0) && moduleOf(c, nd0).id && s_ss.test[kEntry[c].test] == 1) {
+            s_ss.ownKept += hits;
+            g_rdPerf.rowReplaced += hits;
+        }
         return p;
     }
     if (c < 0 || !turnTakes(turn, c)) {
@@ -488,9 +593,11 @@ RhiPipeline rd__sstr_turn(RhiPipeline p, const RdPipeKeyInt *k, int turn)
         why = RD_SSTR_WHY_TEST;
     }
     RhiPipeline tp = {0};
+    RdPipeKeyInt t = *k;
     if (why == RD_SSTR_WHY_NONE) {
-        RdPipeKeyInt t = *k;
-        t.fs = (uint8_t)rd__sstr_fs(c);
+        /* ICO_RD_SSTR_OWN_RUN=sabotage: the own run's draw by the untextured
+           entry, which the tests' bytes must catch */
+        t.fs = (uint8_t)rd__sstr_fs(own && s_ss.ownEnv == 2 ? RD_SSTR_FLAT : c);
         if (c == RD_SSTR_DATE_GT) {
             rd__snap_tile_comp_turn(&t); /* over the live tiles: its early twin (rd_snap_tile.c) */
         }
@@ -502,6 +609,20 @@ RhiPipeline rd__sstr_turn(RhiPipeline p, const RdPipeKeyInt *k, int turn)
         return p;
     }
     taken(g, c, hits);
+    if (own) {
+        s_ss.ownTaken[g] += hits;
+        if (s_ownForce == 1) {
+            g_rdPerf.rowReplaced += hits; /* the bench's on row turned it */
+        }
+        if (!s_ss.ownSaid) {
+            s_ss.ownSaid = true;
+            rd__log("sprite straight: the reduction's sprite, its run flushed by its own command, "
+                    "drawn by %s%s in place of its lean entry, frame %u (its own run; reported "
+                    "once)",
+                    kEntry[s_ss.ownEnv == 2 ? RD_SSTR_FLAT : c].name, nd ? "_nodual" : "",
+                    g_rd.replayCounter);
+        }
+    }
     return tp;
 }
 
@@ -597,9 +718,9 @@ uint32_t rd__sstr_keys(RdPipeKeyInt *out, uint32_t max, uint32_t n)
         const bool nd = (out[i].gs.nodual & (uint32_t)RD_NODUAL_ON) != 0u;
         for (int c = 0; c < RD_SSTR_COUNT; c++) {
             bool take = false;
-            if (c <= RD_SSTR_FLAT_ASF && nd != g_rd.noDual) {
+            if (isSprite(c) && nd != g_rd.noDual) {
                 take = false; /* a key of the other build: its module is not made */
-            } else if (c <= RD_SSTR_FLAT_ASF) {
+            } else if (isSprite(c)) {
                 /* the two-pass blend's passes: the alpha pass (mask A) c0
                    alone, the colour pass (mask RGB, or the one-pass's RGBA)
                    a factor */
@@ -607,9 +728,11 @@ uint32_t rd__sstr_keys(RdPipeKeyInt *out, uint32_t max, uint32_t n)
                 const bool colourPass = nd && !alphaPass &&
                                         (out[i].gs.colorMask == 0x7u ||
                                          (out[i].gs.nodual & (uint32_t)RD_NODUAL_ONEPASS) != 0u);
-                const bool plain = c == RD_SSTR_TEX || c == RD_SSTR_DATE_GT || c == RD_SSTR_FLAT;
+                const bool plain = c == RD_SSTR_TEX || c == RD_SSTR_DATE_GT || c == RD_SSTR_FLAT ||
+                                   c == RD_SSTR_TEX_FADES;
                 take = leanTakes(fs, c) && rd__sstr_built(c, nd) && (!alphaPass || plain) &&
-                       (!colourPass || !plain || c == RD_SSTR_TEX || c == RD_SSTR_FLAT);
+                       (!colourPass || !plain || c == RD_SSTR_TEX || c == RD_SSTR_FLAT ||
+                        c == RD_SSTR_TEX_FADES);
             } else if (c <= RD_SSTR_FOLD_TWO || c >= RD_SSTR_FOLD_ONE_FADES) {
                 take = fs == RD_FS_SOFT_FOLD && (c < RD_SSTR_FOLD_ONE_FADES || fadesWanted());
             } else {
@@ -668,9 +791,9 @@ static void stateNote(void)
     if (strcmp(line, s_ss.stateSaid) != 0) {
         snprintf(s_ss.stateSaid, sizeof(s_ss.stateSaid), "%s", line);
         rd__log("sprite straight: the reduction, the shadow levels and composites, the softening's "
-                "composites, the untextured sprites, the softening in the reduction and the "
-                "present by straight-line entries, one a per-draw case (no loop, no branch on a "
-                "DrawCB word): %s",
+                "composites, the untextured sprites, the softening in the reduction, the "
+                "present and the reduction with the fades fold by straight-line entries, one a "
+                "per-draw case (no loop, no branch on a DrawCB word): %s",
                 line);
     }
 }
@@ -681,6 +804,7 @@ void rd__sstr_init(void)
     memset(&s_ss, 0, sizeof(s_ss));
     memset(&s_blk, 0, sizeof(s_blk));
     s_ss.env = rd__sstr_env(NULL);
+    s_ss.ownEnv = rd__sstr_own_env(NULL);
     const char *row = getenv("ICO_LOSS_ROW");
     s_ss.lost = row != NULL ? strtol(row, NULL, 10) : 0;
     s_ss.lost = s_ss.lost > 0 ? s_ss.lost : 0;
@@ -715,11 +839,18 @@ void rd__sstr_text(int g, char *out, size_t size)
 {
     const int k = g >= 0 && g < RD_SSTR_G_COUNT ? g : 0;
     const int t = rd__sstr_group_test(k);
-    snprintf(out, size, "sprite straight %s %s (self-test %s): %llu of %llu turned%s%s", kTag[k],
+    /* the reduction's groups add their draws through its own run */
+    char own[96] = "";
+    if (k == RD_SSTR_G_TEX || k == RD_SSTR_G_TEX_FADES) {
+        snprintf(own, sizeof(own), "; the reduction's own run %s: %llu turned",
+                 rd__sstr_own_on() ? (s_ss.ownEnv == 2 ? "sabotage" : "on") : "off",
+                 (unsigned long long)s_ss.ownTaken[k]);
+    }
+    snprintf(out, size, "sprite straight %s %s (self-test %s): %llu of %llu turned%s%s%s", kTag[k],
              rd__sstr_group_on(k) ? "on" : "off", s_ss.words[t][0] ? s_ss.words[t] : "not run",
              (unsigned long long)s_ss.taken[k], (unsigned long long)s_ss.seen[k],
              s_ss.taken[k] < s_ss.seen[k] ? "; last kept: " : "",
-             s_ss.taken[k] < s_ss.seen[k] ? kWhy[s_ss.lastWhy[k]] : "");
+             s_ss.taken[k] < s_ss.seen[k] ? kWhy[s_ss.lastWhy[k]] : "", own);
 }
 
 void rd__sstr_line(void)
@@ -974,14 +1105,21 @@ static void upload(RhiCommandList cl, RhiBuffer up, uint64_t off, uint32_t pitch
 
 /* --- the sprites */
 
-#define SS_BANDS 10u
+#define SS_BANDS 12u
+#define SS_FOLD_BAND0 10u /* the fades fold's bands: the last two */
 
 /* the bands: each a form of a case, its state as the screen planner sees it
- * (Z ALWAYS without a write, the colour mask whole, no depth) */
+ * (Z ALWAYS without a write, the colour mask whole, no depth); the last two
+ * the reduction with the fades fold (fold: its aux1.x, the steps' count and
+ * which are bars-only: two steps under the fixed-function rounding, the
+ * second bars-only; four under the GS's floor, the second and fourth
+ * bars-only), the bars' rows inside the band so its rows at a bar's edge take
+ * the split */
 static const struct {
     uint8_t textured, date, blend; /* RdBlend, RD_BLEND_COUNT: ABE off */
     uint8_t fix, aref;             /* aref with date: ATST GREATER, AFAIL KEEP */
     uint8_t c[4][4];               /* the corners: (x0, y0), (x1, y0), (x0, y1), (x1, y1) */
+    uint8_t fold;                  /* the fades fold's aux1.x, 0 none */
 } kSsBand[SS_BANDS] = {
     /* the reduction's and the levels' form: no blend, the tint 0x80 and apart */
     {1,
@@ -989,59 +1127,83 @@ static const struct {
      RD_BLEND_COUNT,
      0,
      0,
-     {{128, 128, 128, 128}, {128, 128, 128, 128}, {128, 128, 128, 128}, {128, 128, 128, 128}}},
+     {{128, 128, 128, 128}, {128, 128, 128, 128}, {128, 128, 128, 128}, {128, 128, 128, 128}},
+     0},
     {1,
      0,
      RD_BLEND_COUNT,
      0,
      0,
-     {{149, 142, 139, 128}, {30, 200, 90, 200}, {255, 64, 1, 77}, {0, 255, 128, 255}}},
+     {{149, 142, 139, 128}, {30, 200, 90, 200}, {255, 64, 1, 77}, {0, 255, 128, 255}},
+     0},
     /* the softening's composites: LERP FIX */
     {1,
      0,
      RD_BLEND_LERP_FIX,
      24,
      0,
-     {{128, 128, 128, 128}, {128, 128, 128, 128}, {128, 128, 128, 128}, {128, 128, 128, 128}}},
+     {{128, 128, 128, 128}, {128, 128, 128, 128}, {128, 128, 128, 128}, {128, 128, 128, 128}},
+     0},
     {1,
      0,
      RD_BLEND_LERP_FIX,
      100,
      0,
-     {{90, 128, 200, 40}, {128, 7, 128, 128}, {60, 60, 255, 128}, {128, 128, 128, 0}}},
+     {{90, 128, 200, 40}, {128, 7, 128, 128}, {60, 60, 255, 128}, {128, 128, 128, 0}},
+     0},
     /* the shadow composites: DATE, GREATER, LERP As */
     {1,
      1,
      RD_BLEND_LERP_AS,
      0,
      0,
-     {{128, 128, 128, 128}, {128, 128, 128, 128}, {128, 128, 128, 128}, {128, 128, 128, 128}}},
+     {{128, 128, 128, 128}, {128, 128, 128, 128}, {128, 128, 128, 128}, {128, 128, 128, 128}},
+     0},
     {1,
      1,
      RD_BLEND_LERP_AS,
      0,
      60,
-     {{200, 100, 50, 30}, {20, 40, 60, 128}, {128, 128, 128, 90}, {255, 0, 255, 160}}},
+     {{200, 100, 50, 30}, {20, 40, 60, 128}, {128, 128, 128, 90}, {255, 0, 255, 160}},
+     0},
     /* the untextured sprites: LERP As (the pause dim), LERP As 7, LERP FIX, none */
-    {0, 0, RD_BLEND_LERP_AS, 0, 0, {{0, 0, 0, 76}, {0, 0, 0, 76}, {0, 0, 0, 76}, {0, 0, 0, 76}}},
+    {0, 0, RD_BLEND_LERP_AS, 0, 0, {{0, 0, 0, 76}, {0, 0, 0, 76}, {0, 0, 0, 76}, {0, 0, 0, 76}}, 0},
     {0,
      0,
      RD_BLEND_LERP_AS_ALT,
      0,
      0,
-     {{255, 0, 40, 128}, {10, 200, 90, 30}, {128, 64, 250, 192}, {3, 7, 1, 127}}},
+     {{255, 0, 40, 128}, {10, 200, 90, 30}, {128, 64, 250, 192}, {3, 7, 1, 127}},
+     0},
     {0,
      0,
      RD_BLEND_LERP_FIX,
      48,
      0,
-     {{30, 60, 90, 80}, {30, 60, 90, 80}, {200, 1, 90, 255}, {30, 60, 90, 80}}},
+     {{30, 60, 90, 80}, {30, 60, 90, 80}, {200, 1, 90, 255}, {30, 60, 90, 80}},
+     0},
     {0,
      0,
      RD_BLEND_COUNT,
      0,
      0,
-     {{200, 100, 50, 0}, {200, 100, 50, 128}, {10, 20, 30, 48}, {10, 20, 30, 112}}},
+     {{200, 100, 50, 0}, {200, 100, 50, 128}, {10, 20, 30, 48}, {10, 20, 30, 112}},
+     0},
+    /* the reduction with the fades fold: the tint 0x80, then apart */
+    {1,
+     0,
+     RD_BLEND_COUNT,
+     0,
+     0,
+     {{128, 128, 128, 128}, {128, 128, 128, 128}, {128, 128, 128, 128}, {128, 128, 128, 128}},
+     2u | 8u | (1u << 5)},
+    {1,
+     0,
+     RD_BLEND_COUNT,
+     0,
+     0,
+     {{149, 142, 139, 128}, {30, 200, 90, 200}, {255, 64, 1, 77}, {0, 255, 128, 255}},
+     4u | (1u << 5) | (1u << 7)},
 };
 
 static int ssPasses(uint32_t b, RdDrawPass out[4])
@@ -1081,7 +1243,10 @@ static int ssPasses(uint32_t b, RdDrawPass out[4])
 }
 
 /* the DrawCB fillDrawCB fills for the pass: DATE by the snapshot (the
- * planner keeps it out of the key: a uniform), an RGBA32 texel */
+ * planner keeps it out of the key: a uniform), an RGBA32 texel; the fades
+ * fold's words (rd_fades_fold.c's: steps R | G << 8 | B << 16 | K << 24,
+ * their alphas a byte each, the bars' texel rows of the source a few rows
+ * inside the band's) */
 static void ssCb(IcoDrawCB *cb, uint32_t b, const RdDrawPass *dp, uint32_t sw, uint32_t sh)
 {
     memset(cb, 0, sizeof(*cb));
@@ -1103,6 +1268,17 @@ static void ssCb(IcoDrawCB *cb, uint32_t b, const RdDrawPass *dp, uint32_t sw, u
     cb->tex[1] = (float)sh;
     cb->tex[2] = 1.0f / (float)sw;
     cb->tex[3] = 1.0f / (float)sh;
+    if (kSsBand[b].fold) {
+        const uint32_t y0 = sh * b / SS_BANDS, y1 = sh * (b + 1u) / SS_BANDS;
+        cb->mode[0] |= (uint32_t)ICO_DF_FOLD;
+        cb->aux0[0] = 0x3CC83Cu | (0x50u << 24);
+        cb->aux0[1] = 0x8C1EDCu | (0x33u << 24);
+        cb->aux0[2] = 0x10F0A0u | (0x21u << 24);
+        cb->aux0[3] = 0xE0602Au | (0x6Au << 24);
+        cb->aux1[0] = kSsBand[b].fold;
+        cb->aux1[1] = 0x90A0B0C0u;
+        cb->aux1[2] = (y0 + 3u) | ((y1 > 3u ? y1 - 3u : 0u) << 16);
+    }
 }
 
 /* the six corners over the case's frame, the source magnified about 2.8
@@ -1133,7 +1309,14 @@ static void ssVerts(const SsCase *c, uint32_t b, uint32_t sw, uint32_t sh, bool 
     }
 }
 
-static void sprRun(const SsCase *c, uint32_t ci, bool sabotage, SsOut *o)
+/* the bands of the sprite cases (fades false: 0 .. SS_FOLD_BAND0 - 1) or of
+   the reduction with the fades fold (SS_FOLD_BAND0 ..) */
+static bool bandOf(uint32_t b, bool fades)
+{
+    return (b >= SS_FOLD_BAND0) == fades;
+}
+
+static void sprRun(const SsCase *c, uint32_t ci, bool fades, bool sabotage, SsOut *o)
 {
     const uint32_t w = c->w, h = c->h;
     const uint32_t sw = c->gsW * 10u / 28u + 3u, sh = c->gsH * 10u / 28u + 1u;
@@ -1158,7 +1341,10 @@ static void sprRun(const SsCase *c, uint32_t ci, bool sabotage, SsOut *o)
         o->why = "no memory for its textures";
     }
     for (uint32_t b = 0; !o->why && b < SS_BANDS; b++) {
-        np[b] = ssPasses(b, dp[b]);
+        np[b] = bandOf(b, fades) ? ssPasses(b, dp[b]) : 0;
+        if (!bandOf(b, fades)) {
+            continue;
+        }
         if (np[b] <= 0) {
             o->why = "the screen planner gave no pass";
         }
@@ -1167,7 +1353,8 @@ static void sprRun(const SsCase *c, uint32_t ci, bool sabotage, SsOut *o)
         for (uint32_t b = 0; b < SS_BANDS; b++) {
             ssVerts(c, b, sw, sh, false, vm + 6u * b);
         }
-        ssVerts(c, 0, sw, sh, true, vm + 6u * SS_BANDS); /* the sabotage's band 0 */
+        /* the sabotage's band: the first of this test's */
+        ssVerts(c, fades ? SS_FOLD_BAND0 : 0u, sw, sh, true, vm + 6u * SS_BANDS);
         rhi_unmap_buffer(vb);
         vm = NULL;
         fillDst(m, &s, w, h, 3u + ci);
@@ -1199,10 +1386,13 @@ static void sprRun(const SsCase *c, uint32_t ci, bool sabotage, SsOut *o)
             o->why = "no bind group";
         }
         for (uint32_t b = 0; !o->why && b < SS_BANDS; b++) {
+            if (!bandOf(b, fades)) {
+                continue;
+            }
             const uint32_t y0 = h * b / SS_BANDS, y1 = h * (b + 1u) / SS_BANDS;
             const RhiRect band = {0, (int32_t)y0, w, y1 - y0};
             rhi_cmd_set_scissor(cl, &band);
-            const bool sab = sabotage && arm == 1u && b == 0u;
+            const bool sab = sabotage && arm == 1u && b == (fades ? SS_FOLD_BAND0 : 0u);
             rhi_cmd_set_vertex_buffer(
                 cl, 0, vb, (uint64_t)(6u * (sab ? SS_BANDS : b) * sizeof(IcoSpriteVertex)));
             for (int j = 0; !o->why && j < np[b]; j++) {
@@ -1567,7 +1757,7 @@ static bool makeModules(int t, char *missing, size_t size)
         if (kEntry[c].test != t) {
             continue;
         }
-        const bool nd = t == RD_SSTR_T_SPRITE && g_rd.noDual;
+        const bool nd = spriteTest(t) && g_rd.noDual;
         if (!rd__sstr_built(c, nd)) {
             continue;
         }
@@ -1617,8 +1807,8 @@ static void selftestOne(int t)
     uint32_t at = 0;
     for (uint32_t i = 0; i < 2u && !o.why && o.bad < 0; i++) {
         at = i;
-        if (t == RD_SSTR_T_SPRITE) {
-            sprRun(&kCases[i], i, sabotage, &o);
+        if (spriteTest(t)) {
+            sprRun(&kCases[i], i, t == RD_SSTR_T_FADES, sabotage, &o);
         } else if (t == RD_SSTR_T_FOLD) {
             foldRun(&kCases[i], i, sabotage, &o);
         } else {
@@ -1628,7 +1818,7 @@ static void selftestOne(int t)
     /* every entry of this build drawn: the path ran */
     uint32_t entries = 0;
     for (int c = 0; c < RD_SSTR_COUNT && !o.why && o.bad < 0; c++) {
-        const bool nd = t == RD_SSTR_T_SPRITE && g_rd.noDual;
+        const bool nd = spriteTest(t) && g_rd.noDual;
         if (kEntry[c].test == t && rd__sstr_built(c, nd)) {
             entries++;
             if (!o.drawn[c]) {
@@ -1654,9 +1844,8 @@ static void selftestOne(int t)
                  sabotage ? ", ICO_RD_SPRITE_STRAIGHT=sabotage" : "");
     }
     rd__log("sprite straight: self-test of the %s entries against %s: %s", kTestWhat[t],
-            t == RD_SSTR_T_SPRITE
-                ? "sprite_ps"
-                : (t == RD_SSTR_T_FOLD ? "soft_fold_ps" : "blit_ps and blit_tone_ps"),
+            spriteTest(t) ? "sprite_ps"
+                          : (t == RD_SSTR_T_FOLD ? "soft_fold_ps" : "blit_ps and blit_tone_ps"),
             s_ss.words[t]);
 }
 

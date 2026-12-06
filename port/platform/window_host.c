@@ -43,6 +43,7 @@
 #include "rd_ratecard.h" /* rd_rate_card: the device's unit costs at start-up */
 #include "rd.h"
 #include "rd_bisect_plan.h"
+#include "rd_pass_order.h" /* every piece in its order, the 10 s line */
 #include "rd_passring.h"
 #include "rd_tex.h"
 #include "../fmv/rd_video.h"
@@ -232,6 +233,7 @@ static struct {
     int passCsvTried;
     FILE *passCsv;
     RdPerfPassAgg passAgg; /* the timed replays' pieces (rd.h rd_perf_pass_agg_*) */
+    RdPassOrder passOrder; /* the same in the picture's order (rd_pass_order.h) */
     /* the pieces begun by kind and the render passes by effect, the walk's
        CPU time by list, and of the bytes uploaded the textures, the uniform
        blocks, the interpolated meshes and the VU streams (rd.h
@@ -301,6 +303,7 @@ static struct {
     double presentBlockedMaxMs;
     PresentHist presentHist; /* every presented replay's present call (present_hist.h) */
     PaceGpuGap gpuGap;       /* the GPU's time between replays (rd.h RdPerfRecord.gpuGapNs) */
+    bool prevKeep;           /* the last timed replay was a keep frame's (pace_gpu_gap_keep) */
 } s_perf;
 
 /* The display under the vsync lock, for the 10 s display line
@@ -1976,6 +1979,36 @@ static void menu_quit(void)
 }
 #endif
 
+/* SDL ended (the window's close, a failed open).  A thread left inside
+   the OpenGL driver (rhi.h rhi_left_in_driver: a compile given up on that
+   never returned) keeps SDL's video to the process's end: SDL_Quit would
+   destroy its hidden window, unload the OpenGL library whatever its load
+   count and close the display connection its context uses, under a driver
+   call that may still return (issue 233's crash at close was inside a
+   driver).  audioLeft: SDL's audio stays too (audio_host.h). */
+static void window_sdl_end(int audioLeft)
+{
+    const uint32_t left = rhi_left_in_driver(NULL, NULL);
+    SDL_InitFlags keep = 0;
+    if (left > 0) {
+        keep |= SDL_INIT_VIDEO;
+        fprintf(stderr,
+                "window: %u OpenGL compile thread%s still inside the graphics driver (given up "
+                "on): SDL's video left to the process's end (its windows, the OpenGL library and "
+                "the display connection kept)\n",
+                left, left == 1 ? "" : "s");
+    }
+    if (audioLeft) {
+        keep |= SDL_INIT_AUDIO;
+        fprintf(stderr, "window: SDL's audio left to the process's end\n");
+    }
+    if (keep != 0) {
+        SDL_QuitSubSystem(SDL_WasInit(0) & ~keep);
+    } else {
+        SDL_Quit();
+    }
+}
+
 int ico_window_open(unsigned int gsW, unsigned int gsH)
 {
     RdSettings rs;
@@ -1983,6 +2016,9 @@ int ico_window_open(unsigned int gsW, unsigned int gsH)
     const uint64_t openNs = SDL_GetTicksNS(); /* the last start-up step's time */
 
     ico_cdvd_host_set_windowed(1);
+#if ICO_RC_TOOLS && defined(__ANDROID__)
+    window_remote_env_early(); /* the phone tool's switches for this start */
+#endif
 
     /* [video] backend (config.toml) or backend= (ico-pc.ini), also the
        Options > Graphics > Graphics API row: "", the default, is Vulkan first,
@@ -2205,7 +2241,7 @@ open_window:
             goto open_window;
         }
         window_stall_gpu_close(); /* a sampler a failed open started */
-        SDL_Quit();
+        window_sdl_end(0);
         return -1;
     }
     window_attach(start.windowMode);
@@ -2354,7 +2390,7 @@ open_window:
         SDL_DestroyWindow(s_window);
         s_window = NULL;
         window_stall_gpu_close(); /* a sampler a failed open started */
-        SDL_Quit();
+        window_sdl_end(0);
         return -3;
     }
     if (!up) {
@@ -2406,7 +2442,7 @@ open_window:
             goto open_window;
         }
         window_stall_gpu_close(); /* a sampler a failed open started */
-        SDL_Quit();
+        window_sdl_end(0);
 #ifdef __ANDROID__
         return -2; /* the player chose Quit, or a driver package for the next
                       start; the box said why */
@@ -2844,6 +2880,9 @@ int ico_window_reopen(const char *backend, bool backendExplicit)
         ico_diag_step("window: switch to %s: destroying the old window", backend);
         SDL_DestroyWindow(s_window);
         s_window = NULL;
+        /* the old backend's driver libraries, unloaded with its last
+           window, out of the crash report's table (diag_libs.h) */
+        ico_diag_libs_refresh();
     }
     if (!rhi_create_backend(backend)) {
         return 0; /* rhi said why */
@@ -4034,6 +4073,7 @@ static void perf_passes_add(const RdPerfRecord *r)
     window_stall_passes(r, &s_perf.passAgg, p, n, s_perf.gpuN,
                         s_perf.gpuN ? s_perf.gpu / s_perf.gpuN : 0.0);
     rd_perf_pass_agg_add(&s_perf.passAgg, p, n);
+    rd_pass_order_add(&s_perf.passOrder, p, n, r->gpuValid ? r->gpuMs : -1.0);
     window_perf_rank_pieces(r, p, n); /* the performance lines by scene */
     if (!s_perf.passCsvTried) {
         perf_pass_csv_open();
@@ -4288,6 +4328,17 @@ static void perf_drain(void)
             s_pres.gpuNs = pace_step_est_gpu(&s_pres.stepEst, &s_pres.gpuHist,
                                              (Uint64)(rd_perf_pace_gpu_ms(&r) * 1e6));
         }
+        if (r.presented && s_pres.lockN == 0) {
+            /* the timer path's allowance: the picture's own GPU time against
+               what its step was charged (pace_policy.h pace_budget_settle) */
+            pace_budget_settle(&s_pres.budget, r.gpuValid,
+                               r.gpuValid ? (Uint64)(rd_perf_pace_gpu_ms(&r) * 1e6) : 0u);
+        }
+        if (r.presented && r.gpuValid && r.keep) {
+            /* a keep frame's own GPU time: the step rule plans the next keep
+               frame's picture by it (pace_policy.h pace_rt_post_gpu_ns) */
+            pace_rt_typ_note(&s_pres.keepTyp, (Uint64)(rd_perf_pace_gpu_ms(&r) * 1e6));
+        }
         if (r.presented) {
             present_hist_add(&s_perf.presentHist, r.presentMs);
         }
@@ -4358,7 +4409,12 @@ static void perf_drain(void)
             if (r.gpuGapValid) {
                 pace_gpu_gap_add(&s_perf.gpuGap, (uint64_t)(r.gpuMs * 1e6), r.gpuGapNs,
                                  r.gpuGapSkipped);
+                if (s_perf.prevKeep) {
+                    /* the idle after a keep frame, apart before another */
+                    pace_gpu_gap_keep(&s_perf.gpuGap, r.gpuGapNs, r.keep != 0);
+                }
             }
+            s_perf.prevKeep = r.keep != 0; /* the timed replay before the next one */
         }
         s_perf.draws += r.draws;
         s_perf.passes += r.renderPasses;
@@ -4635,6 +4691,10 @@ static void perf_log(void)
 
         rd_perf_pass_agg_text_ex(&s_perf.passAgg, 5, rhi_limits()->tiler, true, top, sizeof(top));
         fprintf(stderr, "window: GPU top passes: %s%s\n", top, window_tiler_words());
+        /* every piece in the picture's order with its median (rd_pass_order.h) */
+        static char order[6144];
+        rd_pass_order_text(&s_perf.passOrder, order, sizeof(order));
+        fprintf(stderr, "window: GPU passes in order: %s\n", order);
         window_log_cost_mark("the GPU lines");
     }
     {
@@ -5035,7 +5095,7 @@ void window_pace_log(Uint64 now)
        where it holds the in-between presents, its lowest this block, the
        presents it refused, its drops and climbs, and the GPU time its climb
        is gated on */
-    char budget[256];
+    char budget[768]; /* 256 cut the paced part short (the GPU figure lost) */
     {
         PaceBudget *b = s_pres.lockN > 0 ? &s_pres.lock.budget : &s_pres.budget;
         if (s_pres.budgetAtOf != b || b->refused < s_pres.budgetRefusedAt ||
@@ -5411,16 +5471,21 @@ void ico_window_close(void)
     rd_set_replay_gate(NULL);
     rd_shutdown();
     if (s_window != NULL) {
-        SDL_DestroyWindow(s_window);
+        /* a compile thread left inside the OpenGL driver with its context
+           current on the game's window (no hidden window of its own could
+           be made) keeps it: the process's end takes it */
+        bool held = false;
+        (void)rhi_left_in_driver(s_window, &held);
+        if (held) {
+            fprintf(stderr, "window: the game's window left to the process's end (an OpenGL "
+                            "compile thread still inside the driver has its context on it)\n");
+        } else {
+            SDL_DestroyWindow(s_window);
+        }
         s_window = NULL;
     }
     /* SDL's own SIGINT and SIGTERM handlers back in place, so SDL_Quit
        restores the defaults as it always did (exit_bus.h) */
     ico_exit_quit_unwatch_signals();
-    if (ico_audio_sdl_open_left()) { /* audio_host.h */
-        fprintf(stderr, "window: SDL's audio left to the process's end\n");
-        SDL_QuitSubSystem(SDL_WasInit(0) & ~SDL_INIT_AUDIO);
-    } else {
-        SDL_Quit();
-    }
+    window_sdl_end(ico_audio_sdl_open_left()); /* audio_host.h */
 }

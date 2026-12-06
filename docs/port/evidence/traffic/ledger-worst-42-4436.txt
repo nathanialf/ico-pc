@@ -1,0 +1,62 @@
+# The traffic ledger of the frame dump worst-42-4436.rddump (dumps are not in the repository), printed by
+# rd_replay_tool --traffic at the Pixel 4 XL's form on lavapipe (docs/port/RENDER_PERF_3.md, "The traffic ledger":
+# the environment and flags listed there). MB are 2^20 bytes, as the phone's lines. [rd] is the pipelines' debug name.
+pass 0: VU pre-pass record on - 1024x1 area 1024x1 at 0,0, 1 draws
+pass 1: VU pre-pass record on - 1024x1 area 1024x1 at 0,0, 2 draws
+pass 2: list 0 SCENE on SCENE 3042x1440, 169 draws
+  c load CLEAR 0.0 MB: -
+  c store STORE 16.7 MB: pass 7 (DATE snapshot SCENE) draw 0 samples it [rd]
+  d load CLEAR 0.0 MB: -
+  d store STORE 16.7 MB: pass 8 (list 3 SCENE) draw 19 depth-tests against it [rd]
+  s load CLEAR 0.0 MB: -
+  s store STORE 4.2 MB: pass 3 (shadow count) draw 0 samples it [rd]
+pass 3: shadow count on rd shadow count reduced 816x448, 8 draws
+  c load CLEAR 0.0 MB: -
+  c store STORE 1.4 MB: pass 4 (list 3 SHADOW0) draw 0 samples it [rd]
+pass 4: list 3 SHADOW0 on SHADOW0 408x256, 1 draws, first draw opaque full-mask
+  c load LOAD 0.4 MB: kept for pass 5 (list 3 SHADOW1) draw 0 samples it [rd]
+  c store STORE 0.4 MB: pass 5 (list 3 SHADOW1) draw 0 samples it [rd]
+pass 5: list 3 SHADOW1 on SHADOW1 204x128, 1 draws, first draw opaque full-mask
+  c load LOAD 0.1 MB: kept for pass 6 (list 3 SHADOW2) draw 0 samples it [rd]
+  c store STORE 0.1 MB: pass 6 (list 3 SHADOW2) draw 0 samples it [rd]
+pass 6: list 3 SHADOW2 on SHADOW2 102x64, 1 draws, first draw opaque full-mask
+  c load LOAD 0.0 MB: kept for pass 8 (list 3 SCENE) draw 0 samples it [rd]
+  c store STORE 0.0 MB: pass 8 (list 3 SCENE) draw 0 samples it [rd]
+pass 7: DATE snapshot SCENE on DATE_SNAPSHOT 3042x1440 area 1519x939 at 426,501, 1 draws, first draw opaque full-mask
+  c load DONT_CARE 0.0 MB: -
+  c store STORE 1.4 MB: pass 8 (list 3 SCENE) draw 0 samples it [rd]
+pass 8: list 3 SCENE on SCENE 3042x1440, 60 draws
+  c load LOAD 16.7 MB: pass 8 (list 3 SCENE) draw 0 blends over it [rd]
+  c store STORE 16.7 MB: pass 11 (crack fill SCENE) draw 0 samples it [rd]
+  d load LOAD 16.7 MB: pass 8 (list 3 SCENE) draw 19 depth-tests against it [rd]
+  d store none 0.0 MB: -
+  s load DONT_CARE 0.0 MB: -
+  s store none 0.0 MB: -
+pass 9: aura WORK0 on WORK0 408x128, 1 draws
+  c load LOAD 0.2 MB: kept for pass 10 (aura FEED128) draw 0 samples it [rd]
+  c store STORE 0.2 MB: pass 10 (aura FEED128) draw 0 samples it [rd]
+pass 10: aura FEED128 on FEED128 204x128, 1 draws
+  c load LOAD 0.1 MB: pass 10 (aura FEED128) draw 0 blends over it [rd]
+  c store STORE 0.1 MB: pass 12 (aura SCENE) draw 0 samples it [rd]
+pass 11: crack fill SCENE on rd snap 3042x1440, 5 draws
+  c load DONT_CARE 0.0 MB: -
+  c store STORE 16.7 MB: copied (a copy outside a pass: 3042x11 border rows into the other SCENE texture, then sampled by the aura paste)
+pass 12: aura SCENE on rd snap 3042x1440, 3 draws
+  c load LOAD 16.7 MB: kept for pass 14 (aura ROWBOX) draw 0 samples it [rd]
+  c store STORE 16.7 MB: pass 14 (aura ROWBOX) draw 0 samples it [rd]
+pass 13: aura FEED128 on FEED128 204x128, 1 draws, first draw opaque full-mask
+  c load LOAD 0.1 MB: kept for carried by pass 15 (aura FEED128), then pass 28 (aura FEED128) draw 0 blends over it [rd]
+  c store STORE 0.1 MB: carried by pass 15 (aura FEED128), then pass 28 (aura FEED128) draw 0 blends over it [rd]
+pass 14: aura ROWBOX on rd aura ROWBOX 204x1440, 1 draws, first draw opaque full-mask
+  c load DONT_CARE 0.0 MB: -
+  c store STORE 2.2 MB: pass 15 (aura FEED128) draw 0 samples it [rd]
+pass 15: aura FEED128 on FEED128 204x128, 1 draws, first draw opaque full-mask
+  c load LOAD 0.1 MB: kept for pass 28 (aura FEED128) draw 0 blends over it [rd]
+  c store STORE 0.1 MB: pass 28 (aura FEED128) draw 0 blends over it [rd]
+pass 16: reduction DISPLAY on DISPLAY 3042x1440, 1 draws, first draw opaque full-mask
+  c load CLEAR 0.0 MB: -
+  c store STORE 16.7 MB: pass 17 (present window) draw 0 samples it [rd]
+pass 17: present window on rd present out 3040x1440, 1 draws, first draw opaque full-mask
+  c load CLEAR 0.0 MB: -
+  c store STORE 16.7 MB: presented (the present's target)
+total (MB of 2^20 bytes): 18 passes, 51.2 MB loaded, 127.2 MB stored, 178.3 MB a picture; with no reader: 0.0 MB loaded, 0.0 MB stored

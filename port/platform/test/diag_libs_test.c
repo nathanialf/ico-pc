@@ -10,7 +10,13 @@
  *  - the system's table (Linux and Android): a refresh finds the loaded
  *    libraries, the C library's memcpy is named inside one of them with a
  *    build ID of 40 hex digits where the system's C library has one, and this
- *    program's main is inside the program's entry ("the program").
+ *    program's main is inside the program's entry ("the program");
+ *  - a report's pin (last: it holds for the run): a table set after the pin
+ *    is not the one read, a set after that writes nothing (the pinned table
+ *    would be its target), the pinned table's library is still named and
+ *    named once; a refresh while pinned returns -1;
+ *  - a library gone from a later table (unloaded before a refresh) is no
+ *    longer named.
  *
  * Prints `diag_libs_test: ok` and exits 0, or names each failure and exits
  * 1. */
@@ -125,10 +131,48 @@ static void testSystem(void)
 #endif
 }
 
+static void testPin(void)
+{
+    IcoDiagLib a = {0x10000, 0x20000, 0x10000, "liba.so", ""};
+    IcoDiagLib b = {0x30000, 0x40000, 0x30000, "libb.so", ""};
+    char out[160];
+
+    /* unloaded before a refresh: the next table has no row for it */
+    ico_diag_libs_set(&a, 1);
+    CHECK(ico_diag_libs_describe(0x10010, out, sizeof(out)) == 1, "liba named");
+    ico_diag_libs_set(&b, 1);
+    CHECK(ico_diag_libs_describe(0x10010, out, sizeof(out)) == 0, "liba named after it went");
+    ico_diag_libs_named(onNamed, NULL); /* the marks cleared */
+
+    ico_diag_libs_set(&a, 1);
+    const IcoDiagLib *pinned = ico_diag_libs_pin();
+    CHECK(pinned != NULL && strcmp(pinned->name, "liba.so") == 0, "the pinned table: %s",
+          pinned ? pinned->name : "none");
+    ico_diag_libs_set(&b, 1); /* the other table: written, not read */
+    CHECK(ico_diag_libs_describe(0x10010, out, sizeof(out)) == 1 &&
+              strcmp(out, "liba.so+0x10") == 0,
+          "pinned, after one set: %s", out);
+    CHECK(ico_diag_libs_describe(0x30010, out, sizeof(out)) == 0, "libb read while pinned");
+    ico_diag_libs_set(&b, 1); /* its target is the pinned table: nothing */
+    CHECK(ico_diag_libs_describe(0x10010, out, sizeof(out)) == 1 &&
+              strcmp(out, "liba.so+0x10") == 0,
+          "pinned, after two sets: %s", out);
+#if defined(__linux__) || defined(__ANDROID__)
+    CHECK(ico_diag_libs_refresh() == -1, "a refresh while pinned wrote");
+#endif
+    s_named[0] = '\0';
+    s_namedN = 0;
+    ico_diag_libs_named(onNamed, NULL);
+    CHECK(s_namedN == 1 && strstr(s_named, "liba.so: build ID none, code at 0x10000-0x20000 "
+                                           "(load address 0x10000)") != NULL,
+          "named while pinned: %d\n%s", s_namedN, s_named);
+}
+
 int main(void)
 {
     testSynthetic();
     testSystem();
+    testPin();
     if (s_fail) {
         printf("diag_libs_test: %d failure(s)\n", s_fail);
         return 1;

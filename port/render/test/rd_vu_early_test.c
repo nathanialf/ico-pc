@@ -72,7 +72,7 @@ static void rule(void)
 {
     int seen[RD_VEZ_ENTRIES] = {0};
     int nd = 0, twins = 0;
-    for (int e = 0; e < RD_VPM_ENTRIES; e++) {
+    for (int e = 0; e < RD_VPM_FBA; e++) {
         RdVezPass p = pass(e);
         int ez = -2;
         const int v = rd_vez_eligible(&p, &ez);
@@ -129,6 +129,12 @@ static void rule(void)
     CHECK(rd_vez_eligible(&p, &ez) == -1 && ez == -1);
     p.pm = RD_VPM_ENTRIES;
     CHECK(rd_vez_eligible(&p, &ez) == -1);
+    /* the FBA entries (rd_vu_pm.h): no early twin */
+    for (int e = RD_VPM_FBA; e < RD_VPM_ENTRIES; e++) {
+        p = pass(e);
+        ez = 0;
+        CHECK(rd_vez_eligible(&p, &ez) == -1 && ez == -1);
+    }
     CHECK(rd_vez_pm_of(-1) == -1 && rd_vez_pm_of(RD_VEZ_ENTRIES) == -1);
 }
 

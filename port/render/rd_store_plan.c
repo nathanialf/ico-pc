@@ -82,6 +82,7 @@
 
 #include "rd_alpha_drop.h" /* the composites' alpha passes: its scan */
 #include "rd_zero_cut.h"   /* lists 4-6's zero work: its scan */
+#include "rd_sheet_add.h"  /* lists 4-6's additive sheets within 2 levels: its scan */
 #include "rd_fog_early.h"  /* the fog's depth copy: its scan */
 #include "rd_lamps.h"
 #include "rd_layer.h"
@@ -90,6 +91,7 @@
 #include "rd_shadowres.h"  /* rd__shadow_count_end */
 #include "rd_soft_fold.h"  /* the softening's composites: its scan and end */
 #include "rd_tail_depth.h" /* the last step's dead depth: its scan and verdict */
+#include "rd_sheet_half.h" /* the sheets' depths kept */
 #include "rd_upscale.h"
 
 /* the command the walk replays (rd_replay.c replayFrame), counted as the
@@ -153,7 +155,10 @@ static struct {
     /* a fog that may arm the crack fill: its colour target (SCENE), whose
      * depth the fill reads at the start of the next list from 7 on; 0 none */
     uint32_t lateTarget;
-    bool effects;        /* this replay's present reads SCENE's depth (rd__effects_depth_wanted) */
+    /* why SCENE's depth is read after this replay's lists, RD_STORE_WHY_EFFECTS
+     * (the present for an effects program, rd__effects_depth_wanted), _UPSCALE
+     * (the upscale point); NONE none */
+    uint8_t effects;
     uint32_t fullPasses; /* passes with a depth the full plan does not hold */
     uint32_t n;
     PlanDepth d[PLAN_DEPTHS];
@@ -224,11 +229,11 @@ static PlanDepth *planDepth(uint32_t id, bool add)
     p->firstClear = p->fresh ? 0u : PLAN_NONE; /* rd__clear_new_targets clears it */
     p->frameClear = PLAN_NONE;
     p->firstList = -1;
-    const bool effects = s_plan.effects && id == RD_TARGET_SCENE + 1u;
+    const bool effects = s_plan.effects != RD_STORE_WHY_NONE && id == RD_TARGET_SCENE + 1u;
     if (effects || planHas(s_plan.keep, s_plan.nKeep, p->tex)) {
         p->last = PLAN_AFTER;
         p->lastKept = PLAN_AFTER;
-        p->why = effects ? RD_STORE_WHY_EFFECTS : RD_STORE_WHY_KEEP;
+        p->why = effects ? s_plan.effects : RD_STORE_WHY_KEEP;
     }
     p->lastList = -1;
     return p;
@@ -456,6 +461,7 @@ void rd__store_plan_scan(const RdFrame *f, int keep)
     const bool box = rd__shadow_box_scan_begin(f);
     rd__adrop_scan_begin(f); /* the composites' alpha passes (rd_alpha_drop.c) */
     rd__zc_scan_begin(f);    /* lists 4-6's zero work (rd_zero_cut.c) */
+    rd__sadd_scan_begin(f);  /* and their additive sheets within 2 levels (rd_sheet_add.c) */
     /* and a shadow window with no volume (rd_no_volume.c: after the box's
      * roles, which it reads) */
     rd__no_volume_scan_begin(f, keep);
@@ -484,7 +490,9 @@ void rd__store_plan_scan(const RdFrame *f, int keep)
     if (plan) {
         /* the present reads SCENE's depth, or the upscale point does after
          * the lists (rd_upscale.h: the temporal upscaler's depth input) */
-        s_plan.effects = fxDepth || rd__upscale_point_on();
+        s_plan.effects = fxDepth                  ? RD_STORE_WHY_EFFECTS
+                         : rd__upscale_point_on() ? RD_STORE_WHY_UPSCALE
+                                                  : RD_STORE_WHY_NONE;
     }
     if (plan && g_rd.settings.effectsDepth) {
         /* once a run each way: the setting is on by default, and reads
@@ -540,6 +548,7 @@ void rd__store_plan_scan(const RdFrame *f, int keep)
             rd__adrop_scan_cmd(f, c, &st, state, ord);
             rd__zc_scan_cmd(f, c, &st, state, ord,
                             l); /* the same rule, lists 4-6's (rd_zero_cut.c) */
+            rd__sadd_scan_cmd(f, c, &st, state, ord, l); /* the same rule (rd_sheet_add.c) */
             if (dateCut) {
                 rd__date_cut_scan_cmd(c, &st, state, ord);
             }
@@ -648,6 +657,7 @@ void rd__store_plan_scan(const RdFrame *f, int keep)
     }
     rd__adrop_scan_end();
     rd__zc_scan_end();
+    rd__sadd_scan_end();
     rd__no_volume_scan_end();
     if (!plan) {
         (void)rd__tail_depth_scan_end(0, false, 0u, 0u, 0u, false); /* no plan: said */
@@ -718,8 +728,11 @@ void rd__store_plan_pass(const RdTargetRec *d, uint32_t did, RhiLoadOp *depthLoa
         return;
     }
     g_rdPerf.storeDepthPasses++;
-    if (s_plan.mode == 0 || rd__lamps_own_depth(did)) {
-        return; /* WORK2's own depth under the lamps' LOWRES: not in the scan, kept */
+    if (s_plan.mode == 0 || rd__lamps_own_depth(did) || rd__sheet_half_keeps_depth(did)) {
+        /* WORK2's own depth under the lamps' LOWRES: not in the scan, kept;
+         * the sheets target's, and SCENE's while its sheets may be reduced
+         * (rd_sheet_half.h: the reduced depth reads it mid-pass) */
+        return;
     }
     PlanDepth *p = planDepth(did, true);
     if (!p) {
@@ -800,6 +813,8 @@ const char *rd__store_why_text(int why)
         return "last touch in the last pass";
     case RD_STORE_WHY_FULL:
         return "more depths than the plan holds";
+    case RD_STORE_WHY_UPSCALE:
+        return "kept for the upscale point after the lists";
     default:
         return "none";
     }
@@ -851,9 +866,15 @@ static void planNothingDropped(void)
             }
         }
     }
+    /* no pass begun after the last touch in the frame: where the depth is
+     * read after the replay (an effects program, the upscale point, a keep)
+     * that reader kept the last touch's pass's store, not the order (list 11
+     * drawn without SCENE's depth while it is read after, rd_tail_depth.c,
+     * leaves no pass after the touch to carry the reason) */
     const uint8_t why = !p               ? RD_STORE_WHY_FULL
                         : p->afterPasses ? (p->afterWhy ? p->afterWhy : RD_STORE_WHY_ANY)
-                                         : RD_STORE_WHY_LAST;
+                        : p->last == PLAN_AFTER && p->why ? p->why
+                                                          : RD_STORE_WHY_LAST;
     g_rdPerf.storeWhy = why;
     static uint32_t s_seen;
     s_seen++;

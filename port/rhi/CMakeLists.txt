@@ -233,6 +233,17 @@ if(ICO_RUN_TESTS)
     add_test(NAME rhi_traffic COMMAND rhi_traffic_test)
 endif()
 
+# rhi_ledger.c: the traffic ledger (rhi_ledger.h, the replay tool's --traffic):
+# every load and store with its first later reader over made-up passes (a
+# blend, a depth test, a sampler, a carrier, a kill by CLEAR, a partial area,
+# a read-only depth sampled in its pass, an untouched stencil, the window).
+add_executable(rhi_ledger_test test/rhi_ledger_test.c rhi_ledger.c rhi_traffic.c)
+target_include_directories(rhi_ledger_test PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
+target_compile_options(rhi_ledger_test PRIVATE ${ICO_SEMANTIC_OPTIONS} ${ICO_PORT_WARNINGS})
+if(ICO_RUN_TESTS)
+    add_test(NAME rhi_ledger COMMAND rhi_ledger_test)
+endif()
+
 # --- The SPIR-V scan (CPU only, every target) --------------------------------
 # vk/vk_spirv_scan.c: whether a module is a fragment shader that declares a
 # storage buffer (the buffer barriers' first scopes, vk_cmd.c), over the RHI
@@ -546,7 +557,7 @@ if(_ico_have_gl)
 endif()
 
 # --- ico_rhi: the dispatcher ----------------------------------------------------
-add_library(ico_rhi STATIC rhi_backend.c rhi_traffic.c rhi_fold.c)
+add_library(ico_rhi STATIC rhi_backend.c rhi_traffic.c rhi_ledger.c rhi_fold.c)
 target_include_directories(ico_rhi PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}")
 target_link_libraries(ico_rhi PUBLIC ico_device_table) # the renderer's reads
 target_compile_options(ico_rhi PRIVATE ${ICO_SEMANTIC_OPTIONS} ${ICO_PORT_WARNINGS})
@@ -584,7 +595,7 @@ if(_ico_have_vk)
     # Every rhi.h enumeration maps to a Vulkan value (static asserts plus a
     # run over the tables). Needs only the headers.
     # With rhi_backend.c's layer classifiers (no backend linked).
-    add_executable(rhi_vk_enum_test test/rhi_vk_enum_test.c rhi_backend.c rhi_traffic.c rhi_fold.c
+    add_executable(rhi_vk_enum_test test/rhi_vk_enum_test.c rhi_backend.c rhi_traffic.c rhi_ledger.c rhi_fold.c
                    rhi_start_note.c)
     target_include_directories(rhi_vk_enum_test PRIVATE "${ICO_VULKAN_INCLUDE_DIR}")
     target_compile_options(rhi_vk_enum_test PRIVATE ${ICO_SEMANTIC_OPTIONS} ${ICO_PORT_WARNINGS})
@@ -1162,11 +1173,16 @@ if(_ico_have_gl)
         # ICO_GL_COMPILE_TEST_HOLD holding one compile past the 3 s limit
         # (test/rhi_gl_compile_hold_test.c): on the CPU, made; asleep, given
         # up on, then the abandoned compile's return, its thread's reap and
-        # OpenGL again. In an X server of its own (xvfb-run, SDL's x11 driver:
+        # OpenGL again. rhi_gl_compile_hold_later: the after-the-start
+        # queue's take and abandon paths (a module the thread was left
+        # inside is the thread's to free), then a pipeline's wait given up
+        # on while another thread keeps a core busy.
+        # rhi_gl_compile_hold_others: a start-up compile held asleep is
+        # given up on while the after-the-start thread compiles on a core. In an X server of its own (xvfb-run, SDL's x11 driver:
         # GLX, the hidden window a real one) where xvfb-run is found, else on
         # SDL's offscreen driver (EGL).
         find_program(ICO_XVFB_RUN xvfb-run)
-        foreach(_mode busy blocked)
+        foreach(_mode busy blocked later others)
             set(_log "${CMAKE_CURRENT_BINARY_DIR}/rhi_gl_compile_hold_${_mode}.log")
             if(ICO_XVFB_RUN)
                 add_test(NAME rhi_gl_compile_hold_${_mode}

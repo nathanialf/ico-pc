@@ -29,9 +29,19 @@
  *   t6  the slots and names: one slot an entry in order, the fold's two on
  *       the three-texture layout, the keys added none while every entry is
  *       off (no self-test run)
- *   t7  the shaders' text: no loop keyword in either file, one branch (the
- *       discard's) in sprite_straight.hlsl, the constants the C side assumes
- *       (DF_* values, ATST_GREATER 6) */
+ *   t7  the shaders' text: no loop keyword in either file, two branches in
+ *       sprite_straight.hlsl (the discard's and the fades fold's row split),
+ *       the constants the C side assumes (DF_* values, ATST_GREATER 6)
+ *   t8  the reduction with the fades fold (RD_SSTR_TEX_FADES): the
+ *       reduction's DrawCB with DF_FOLD of one to four steps (the bars-only
+ *       bits, the rounding bit and the bars' rows free: data), dual-source
+ *       and as the two-pass blend's alpha pass; each refusal: no step, five
+ *       to seven steps (sprite_fold's loop reads aux0.w past the fourth: the
+ *       entry writes out four), the alpha test, another texel format (TEXA's
+ *       expansion), no TCC, the FIX output (a composite's, never the
+ *       reduction's), the two-pass colour pass's As output, every other
+ *       held flag beside the fold, untextured; its slot, name, layout, its
+ *       own self-test and group, its _nodual twin built */
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -40,6 +50,7 @@
 #include "rd_onepass.h"    /* RD_NODUAL_ONEPASS */
 #include "rd_list_draws.h" /* RD_LIST_DRAWS_FS */
 #include "rd_replay.h"
+#include "rd_soft_hw.h" /* rd__soft_hw_run_holds */
 #include "rd_sprite_straight.h"
 #include "shader_consts.h"
 
@@ -242,7 +253,7 @@ static void t4Built(void)
 {
     for (int c = 0; c < RD_SSTR_COUNT; c++) {
         const bool asf = c == RD_SSTR_DATE_GT_ASF || c == RD_SSTR_FLAT_ASF;
-        const bool sprite = c <= RD_SSTR_FLAT_ASF;
+        const bool sprite = c <= RD_SSTR_FLAT_ASF || c == RD_SSTR_TEX_FADES;
         CHECK(rd__sstr_built(c, false) == !asf, "case %d dual-built", c);
         CHECK(rd__sstr_built(c, true) == sprite, "case %d _nodual-built", c);
     }
@@ -388,8 +399,12 @@ static void t7Text(void)
     if (a && b) {
         CHECK(countOf(a, "for (") == 0 && countOf(a, "while (") == 0, "a loop in sprite_straight");
         CHECK(countOf(b, "for (") == 0 && countOf(b, "while (") == 0, "a loop in blit_straight");
-        CHECK(countOf(a, "if (") == 1 && countOf(a, "discard;") == 1,
-              "sprite_straight's one branch is not the discard alone");
+        CHECK(countOf(a, "if (") == 2 && countOf(a, "discard;") == 1 &&
+                  countOf(a, "[branch] if (split != 0u)") == 1,
+              "sprite_straight's two branches are not the discard and the fold's row split");
+        CHECK(countOf(a, "SS_FADE_STEP(u0, r0, 3u, g_aux0.w)") == 1 &&
+                  countOf(a, "SS_FADE_STEP(u1, rb, 3u, g_aux0.w)") == 1,
+              "the fades fold's four steps not written out for both rows");
         CHECK(countOf(b, "if (") == 0 && countOf(b, "discard") == 0, "a branch in blit_straight");
         CHECK(strstr(a, "g_mode.w") != NULL, "the alpha reference not read as data");
     }
@@ -401,6 +416,110 @@ static void t7Text(void)
     CHECK(RD_ATST_GREATER == 6, "ATST_GREATER moved");
 }
 
+static void t8Fades(void)
+{
+    IcoDrawCB base;
+    memset(&base, 0, sizeof(base));
+    base.mode[0] = TEX | (uint32_t)ICO_DF_FOLD;
+    base.mode[1] = (uint32_t)ICO_TEXFMT_RGBA32 << 8;
+    base.aux0[0] = 0x50101010u;
+    base.aux1[1] = 0x80808080u;
+    base.aux1[2] = 40u | (400u << 16);
+    for (uint32_t n = 0; n <= 7u; n++) {
+        IcoDrawCB cb = base;
+        cb.aux1[0] = n | 8u | (n >= 2u ? 1u << 5 : 0u);
+        const int want = n >= 1u && n <= 4u ? RD_SSTR_TEX_FADES : -1;
+        CHECK(rd__sstr_case(0u, &cb) == want, "%u steps: case %d, want %d", n,
+              rd__sstr_case(0u, &cb), want);
+        /* the two-pass blend's alpha pass: c0 alone, the same case */
+        cb.mode[0] |= (uint32_t)ICO_DF_NODUAL_ALPHA_PASS;
+        CHECK(rd__sstr_case(1u, &cb) == want, "%u steps, the alpha pass", n);
+        /* the colour pass's As output: none written for the fold */
+        cb.mode[0] =
+            (cb.mode[0] & ~(uint32_t)ICO_DF_NODUAL_ALPHA_PASS) | (uint32_t)ICO_DF_NODUAL_FACTOR;
+        CHECK(rd__sstr_case(1u, &cb) == -1, "%u steps, the colour pass's As taken", n);
+    }
+    {
+        IcoDrawCB cb = base;
+        cb.aux1[0] = 4u | (15u << 4); /* every step bars-only, the GS's floor */
+        CHECK(rd__sstr_case(0u, &cb) == RD_SSTR_TEX_FADES, "bars-only steps refused");
+        cb.aux1[2] = 0u | (0xFFFFu << 16); /* no bar: data */
+        CHECK(rd__sstr_case(0u, &cb) == RD_SSTR_TEX_FADES, "no bar refused");
+        cb.mode[2] = 6u | (1u << 8);
+        CHECK(rd__sstr_case(0u, &cb) == -1, "an alpha test taken");
+        cb = base;
+        cb.aux1[0] = 2u;
+        cb.mode[1] = (uint32_t)ICO_TEXFMT_RGB24 << 8;
+        CHECK(rd__sstr_case(0u, &cb) == -1, "RGB24 taken (TEXA's expansion)");
+        cb = base;
+        cb.aux1[0] = 2u;
+        cb.mode[0] &= ~(uint32_t)ICO_DF_TCC_RGBA;
+        CHECK(rd__sstr_case(0u, &cb) == -1, "no TCC taken");
+        cb = base;
+        cb.aux1[0] = 2u;
+        cb.mode[0] |= (uint32_t)ICO_DF_FIX_FACTOR;
+        CHECK(rd__sstr_case(0u, &cb) == -1, "the FIX output taken");
+        cb = base;
+        cb.aux1[0] = 2u;
+        cb.mode[0] &= ~((uint32_t)ICO_DF_TEXTURED | (uint32_t)ICO_DF_TCC_RGBA);
+        CHECK(rd__sstr_case(0u, &cb) == -1, "untextured taken");
+    }
+    static const uint32_t kHeld[] = {
+        ICO_DF_DECAL,     ICO_DF_FBA,
+        ICO_DF_PABE,      ICO_DF_PREMUL,
+        ICO_DF_C1_DST,    ICO_DF_NEAREST,
+        ICO_DF_ABOVE1X,   ICO_DF_GS_LOD,
+        ICO_DF_DATM,      ICO_DF_DATE_DST,
+        ICO_DF_PLANE,     ICO_DF_AA1_FULL,
+        ICO_DF_A1X_PAIRS, ICO_DF_GS_BILINEAR_GRID,
+        ICO_DF_DATE,
+    };
+    for (size_t i = 0; i < sizeof(kHeld) / sizeof(kHeld[0]); i++) {
+        IcoDrawCB cb = base;
+        cb.aux1[0] = 3u;
+        cb.mode[0] |= kHeld[i];
+        CHECK(rd__sstr_case(0u, &cb) == -1, "flag 0x%X with the fold taken", kHeld[i]);
+    }
+    CHECK(rd__sstr_built(RD_SSTR_TEX_FADES, false) && rd__sstr_built(RD_SSTR_TEX_FADES, true),
+          "the fades entry or its twin not built");
+    CHECK(rd__sstr_fs(RD_SSTR_TEX_FADES) == RD_FS_SSTR_TEX_FADES, "its slot");
+    CHECK(strcmp(rd__sstr_name(RD_SSTR_TEX_FADES), "sprite_straight_tex_fades_ps") == 0,
+          "its name");
+    CHECK(!rd__sstr_fs_tex3(RD_FS_SSTR_TEX_FADES), "the three-texture layout");
+    CHECK(rd__sstr_group(RD_SSTR_TEX_FADES) == RD_SSTR_G_TEX_FADES &&
+              strcmp(rd__sstr_group_tag(RD_SSTR_G_TEX_FADES), "reducefades") == 0,
+          "its group");
+    CHECK(rd__sstr_group_test(RD_SSTR_G_TEX_FADES) == RD_SSTR_T_FADES &&
+              rd__sstr_group_test(RD_SSTR_G_TEX) == RD_SSTR_T_SPRITE,
+          "its self-test not its own");
+    /* the lean slot it stands for: the reduction's, beside the plain case's */
+    RdPipeKeyInt keys[2];
+    memset(keys, 0, sizeof(keys));
+    keys[0].fs = RD_FS_SPRITE_REDUCE;
+    CHECK(rd__sstr_keys(keys, 2u, 1u) == 1u, "its key added while off");
+}
+
+/* the reduction's own run (rd__sstr_own_holds): its run flushed by its own
+ * command inside the reduction's window takes its own note; a run flushed by
+ * the next command's doScreen never takes that command's note (`ord < cur`
+ * kept for it), nor does a run outside the window */
+static void t9OwnRun(void)
+{
+    CHECK(rd__sstr_own_env("") == -1 && rd__sstr_own_env("0") == 0 && rd__sstr_own_env("1") == 1 &&
+              rd__sstr_own_env("sabotage") == 2,
+          "ICO_RD_SSTR_OWN_RUN words");
+    /* opened and flushed by command 7: owner 8, cur 7 */
+    CHECK(rd__sstr_own_holds(7u, 8u, 7u, true), "its own note in the window");
+    CHECK(!rd__sstr_own_holds(7u, 8u, 7u, false), "outside the reduction's window");
+    CHECK(!rd__sstr_own_holds(6u, 8u, 7u, true), "an older command's note");
+    /* opened by 5, flushed while 7 is replayed: 7's note is the next run's */
+    CHECK(!rd__sstr_own_holds(7u, 6u, 7u, true), "the next run's note taken");
+    CHECK(!rd__soft_hw_run_holds(7u, 6u, 7u), "run holds: the next run's note");
+    CHECK(rd__soft_hw_run_holds(5u, 6u, 7u), "run holds: the run's opener");
+    CHECK(!rd__soft_hw_run_holds(7u, 8u, 7u), "run holds: its own command (the own run's case)");
+    CHECK(!rd__sstr_own_holds(7u, 0u, 7u, true), "outside a screen run's draw");
+}
+
 int main(void)
 {
     t1Env();
@@ -410,6 +529,8 @@ int main(void)
     t5FoldBlit();
     t6Slots();
     t7Text();
+    t8Fades();
+    t9OwnRun();
     if (failures) {
         printf("rd_sprite_straight_test: %d failures\n", failures);
         return 1;

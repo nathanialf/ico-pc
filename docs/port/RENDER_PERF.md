@@ -141,7 +141,7 @@ after the last piece (`rd__perf_pass_end`, before the last list ends); a piece's
 to the next one's, so it includes the barriers before its first command and nothing of another
 piece. Its draws and pipeline binds are the RHI's counters between the two, its CPU time the
 replay's recording of it. Each frame slot has 256 timestamps (`RHI_MAX_TIMESTAMPS`,
-[RHI.md](RHI.md#the-interface)), so a replay times up to 222 pieces; a replay that begins more times
+[RHI.md](RHI.md#the-interface)), so a replay times up to 220 pieces (the two stamps above them the rc bench's calibration draw); a replay that begins more times
 the rest with the last and says so (`passPartial`). The pieces wait for their times with the
 record and then in a queue of 8 replays for `rd_perf_passes_of` (`port/render/rd_perf.c`, "the
 passes").
@@ -1615,7 +1615,7 @@ DISPLAY and SCENE, list 7's MotionBlur at FIX 36) with the twin off and on and c
 of SCENE; both replays must have drawn the motion blur by the local read, the second through the
 twin. `ICO_RD_MBLUR_LOCAL=sabotage` gives the twin's draw FIX 37 there: it must refuse.
 
-**Switch and lines.** The pattern of the fog inside SCENE's pass: on in release candidates
+**Switch and lines.** On in release candidates
 (`RD_MBLUR_LOCAL_RC_DEFAULT`, `ICO_RC_TOOLS`) on every device with the local read, held until the
 self-test passes; a release reads the device table's `MBLUR_LOCAL`, which no row sets; off for a
 start after a lost one; not applicable without the local read. `ICO_RD_MBLUR_LOCAL=0|1|sabotage`
@@ -1664,7 +1664,9 @@ destinations, and compares every byte: 3042 x 1440 from 408 x 256, 2366 x 1080 f
 and 2x, five FIX and DrawCB forms each. It is on where that and the module's own self-test pass.
 
 **Switch and lines.** `RD_SOFT_HW_DEFAULT` 1; the tests' `ICO_RD_SOFT_HW=0`, `1` and `sabotage`
-(the twin's arm given FBA in its first band). No setting. The rc bench's exact row `the
+(the twin's arm given FBA in its first band). No setting. The host A/B's `nofold` setting (the
+fades fold off, the tail's dead depth off) draws the bars on `fx-lightning-0300` and
+`fx-boot-0400` (`flat_hw_ext`). The rc bench's exact row `the
 softening's composite by sprite_ps (not the lean entry)` prices it.
 
 ```
@@ -1710,9 +1712,34 @@ its pass's key, as the softening composite's. A start-up self-test (`rd__flat_hw
 five untextured forms both ways through the planner's passes for each on the device over random
 destinations and compares every byte: the dim (black at As 76, LERP As), LERP As with PABE and the
 corners' colours apart (As across and above 0x80), LERP FIX 0x30 with FBA, the premultiplied add
-`Cs As + Cd`, and no blend with the alpha test GREATER 0x40; at 3040 x 1440, 2366 x 1080 and 2x.
+`Cs As + Cd`, and no blend with the alpha test GREATER 0x40 (and the second form's two, below); at
+3040 x 1440, 2366 x 1080 and 2x.
 It is on where that passes. The draw draws over every column and row of SCENE as before: the
 pass, its loads and stores and the softening's composites are as they were.
+
+**The second form: a Z write, a part mask.** Two of list 11's full-picture untextured sprites were
+still drawn by `sprite_ps` (11,558 SPIR-V words, 4 loops) on the Pixel 4 XL's boat frames, both
+refused as "not a key of the form": the letterbox's two bars (`rd_fades_fold.c`: black, ALPHA 0x64
+at FIX = the bars' level, Z write on; with ZTST ALWAYS, and at FIX 0x80 the alpha plan turns the
+blend off), 1.13 M pixels a frame where the fades fold does not take them, and a LERP As sprite
+over the whole picture at As 0, whose blend the alpha plan (`rd_alpha_plan.c` `blendRule`) turns
+into the colour mask A alone where the blend state is dynamic, 4.38 M pixels. (That the second is
+at As 0 is read from the gate and the alpha plan, not from a logged vertex.) Neither module writes
+depth (no `SV_Depth`, no early-depth attribute in these builds) and neither discards under ATST
+ALWAYS, so with Z ALWAYS the depth write and the colour mask, fixed-function state the twin keeps,
+store the same values: `rd__flat_hw_key_form` takes them as a second form (the first form's fields
+with the Z write and the mask free; another depth test, the alpha test, a stencil, DATE, AA1, MSAA,
+an AFAIL split, another primitive, format, build or destination read still refused, "not a key of
+the form"). The untextured straight-line entries (`sprite_straight_flat_ps`, whose self-test draws
+the first form alone) leave the second form on `sprite_flat_ps`. The self-test draws two bands
+more: LERP As at As 0 through the alpha plan, and the bars' form (LERP FIX 0x80, Z write on) over a
+D32F_S8 depth cleared to 0.25 in a pass of its own, the corners' Z apart, its depth read back and
+compared too where the device reads depth back. Its own rc bench row, `list 11's depth-writing and
+alpha-only full-picture sprites (the letterbox's bars) by sprite_ps (not the flat entry)`, offered
+on a frame with an action in list 11 where the entry is on, keeps the second form on `sprite_ps`
+(the kept reason `a depth-writing or part-mask form kept on sprite_ps (the bench's variant)`). In
+a release candidate the tail's dead depth (`rd_tail_depth.c`, on there) can turn the bars' Z write
+off as dead, so the bars are then the first form and the row prices the As 0 sprite alone.
 
 **Switch and lines.** `RD_FLAT_HW_DEFAULT` 1, every device and backend where the module is made,
 off on the loss ladder's rung (`ICO_LOSS_ROW`); the tests' `ICO_RD_FLAT_HW=0`, `1` and `sabotage`
@@ -1721,11 +1748,11 @@ sprites (the fog's offset, the pause dim) by sprite_ps (not their own entry)`, o
 with the fog or an action in list 11, prices it.
 
 ```
-rd: flat: untextured screen draws (the pause menu's dim) by their own entry (sprite_flat_ps, sprite_ps's untextured path alone): on (the build's default; self-test passed: N texels the same at 3040x1440, 2366x1080 and 2x, five untextured forms each)
+rd: flat: untextured screen draws (the pause menu's dim) by their own entry (sprite_flat_ps, sprite_ps's untextured path alone): on (the build's default; self-test passed: N texels the same at 3040x1440, 2366x1080 and 2x, seven untextured forms each, the bars' depth too)
 rd: flat: an untextured screen draw drawn by sprite_flat_ps, frame F (command C; reported once)
 rd: flat: an untextured screen draw kept sprite_ps: <why> (frame F, command C; reported once for this reason)
 window: flat: T untextured screen draws by sprite_flat_ps of S, K kept on sprite_ps (counts by why)
-<dump>: stats: flat hw on (self-test passed: ...): 1 untextured screen draws by sprite_flat_ps of 1; the run: 1 of 1
+<dump>: stats: flat hw on (self-test passed: ...): 3 untextured screen draws by sprite_flat_ps of 3, 2 of them with a Z write or a part mask; the run: 3 of 3
 ```
 
 Tests: `rd_flat_hw` (CPU), `rd_flat_hw_ab` and `rd_flat_hw_sabotage`
@@ -1975,10 +2002,10 @@ taken: on the local read (the fog is in the scene pass already), the buffer path
 sampled in place, the MSAA epoch, the exact blend or GS state as shader data, a fog whose
 colour and depth are not SCENE's one target. Counted by reason.
 
-**Where.** Every backend and class whose fog reads a copy. On by default in a release
-candidate (`ICO_RC_TOOLS`) behind its start-up self-test; in a release where the device table's
-`FOG_EARLY` says so, which no row does: off until the owner rules
-([DEVICE_TABLE.md](DEVICE_TABLE.md)). Off for a start after a lost one (`ICO_LOSS_ROW`).
+**Where.** Every backend and class whose fog reads a copy. On by default in a release and
+a release candidate alike behind its start-up self-test (`RD_FOG_EARLY_DEFAULT`, the owner's word
+of 2026-12-05; the device table's `FOG_EARLY`, set by no row, adds nothing:
+[DEVICE_TABLE.md](DEVICE_TABLE.md)). Off for a start after a lost one (`ICO_LOSS_ROW`).
 `ICO_RD_FOG_EARLY=0|1|sabotage` is the tests' switch ([TESTING.md](TESTING.md)); no setting.
 
 **The self-test** (`rd__fog_early_selftest`, from `rd_fog_selftest`'s first run after the
@@ -1992,7 +2019,10 @@ Replayed with the path off and on, MSAA held off, SCENE read back at a 16 x 16 g
 the same bytes both ways, the fog held on and drawn as before off. Neither replay takes the
 fog's first probe, so both read the fog's table alike (the probe's replay reads the exact entry,
 any other replay above 1x reads between entries). Anything else keeps the fog's own pass for the
-run. The targets owed their first clear are owed it again afterwards. `ICO_RD_FOG_EARLY=sabotage` takes
+run. The targets owed their first clear are owed it again afterwards; AA1, where an earlier start-up
+check had made it, is copied before the replays and copied back after, so the self-test's sprites
+are not in it for the first frames (a frame that does not write that corner of AA1 would keep
+them: the release gate's exact arm found it, AA1 differing from fog early off). `ICO_RD_FOG_EARLY=sabotage` takes
 the copy at the first pass on SCENE's depth begun with it loaded, before the bottom four rows of
 cells: the fog reads the clear's depth there, so it must refuse.
 
@@ -2004,7 +2034,7 @@ copy, the fog's own pass's colour), about 10 ms at the log's 0.10 ms a MB; on th
 Lines:
 
 ```
-rd: fog early: asked, held until its start-up self-test passes (a release candidate's default): ...
+rd: fog early: asked, held until its start-up self-test passes (the build's default, on in a release): ...
 rd: fog early: on (self-test passed: SCENE the same at 256 texels of 3042x1440 both ways, the fog drawn in the open pass from the depth copied at list 4's pass)
 rd: fog early: off for the run (self-test failed at texel N of 256 (D differ): RRGGBBAA for RRGGBBAA): the fog's pass as before
 rd: fog early: the fog drawn inside SCENE's open pass from the depth copied at an earlier pass's begin (command C, 3042x1440; up to two full-target passes fewer: the fog's own, and the one begun again after it where a draw on SCENE's depth follows; reported once)
@@ -2020,6 +2050,8 @@ SCENE's pass)`), exact.
 
 Tests: `rd_fog_early` (CPU), `rd_fog_early_ab` and `rd_fog_early_sabotage`
 ([TESTING_PROGRAMS_RENDER_2.md](TESTING_PROGRAMS_RENDER_2.md)).
+
+The fog's depth read in place in that pass, its depth read-only: [RENDER_PERF_2.md](RENDER_PERF_2.md#the-fogs-depth-read-in-place).
 
 ## The present drawn turned in one pass
 
@@ -2849,10 +2881,125 @@ reported once)`):
   (offered where no loss step is set; it joins only where the pass open before list 11 has no
   depth, and its line says when it did), against "list 11 not drawn (the pause menu, priced:
   the picture changes)", the list's whole cost.
-A row "the paste's source made readable before it" was not built: on this frame the crack fill's
-own pass comes between, so the paste would still begin a pass.
 
-Every row changes the picture against the baseline (the move is off there): priced, timed only.
-The move's rows are offered where the frame has the aura and the move's self-test passed (a
+**Where the move's 37 to 40 GPU ms go.** A later release candidate's bench on the Pixel 4 XL
+(Enhanced 3040x1440) priced the move 37.1 to 40.4 GPU ms slower than its break on 21 frame rows
+with the aura (the bench's `gpu_ms` column against the frame's baseline, two settings and the
+effects' rows; one more row, frame 11866, 0.0), with the same passes (`d_passes` 0 to 1), no more
+colour or depth loaded (`d_loaded_mb` 0.00) or stored (`d_stored_mb` 0 to 0.25) and one or two
+draws fewer. So the attachment traffic the RHI counts does not explain it. Four more
+rows split it, the move forced on for each (`rd_aura_cost.h` `RD_AC_NO_SMALL`, `_NO_PASTE`,
+`_OPEN`, `_NO_LOAD`):
+- "the aura at the shadow break without its small passes (the paste alone, priced: the picture
+  changes)": the range's commands passed over at the shadow break (`rd_replay.c` `auraMoveRun`),
+  the paste reading FEED128 as the last picture left it. Near the move if the time is not the
+  small passes' work;
+- "the aura at the shadow break without its paste (the small passes alone, priced: the picture
+  changes)": the moved paste not drawn, so no pass is ended for it either. Against "the aura not
+  drawn" below, the small passes' own price at the shadow break;
+- "the aura at the shadow break, FEED128 readable before SCENE begins again (its paste in the
+  open pass)": right after the small passes their last pass is ended and FEED128 made readable
+  (`rd__aura_move_ran`), so the paste need not end SCENE's pass to read it (the same bytes as the
+  move; the crack fill's own pass may still come between: the break's names in the 10 s line say
+  which pass began);
+- "the aura at the shadow break, SCENE begun again after its small passes without its loads
+  (priced: the picture changes)": the first SCENE pass after them begun with its colour and depth
+  DONT_CARE (`rd__aura_cost_pass` from `rd_pass_area.c`): what loading SCENE around them costs.
+A stall shows as a move row whose price stays near 37 to 40 ms with neither the small passes nor
+the paste drawn in it; work as a price that follows the part drawn; a load or store as the last
+row near the baseline. The bound "the aura not drawn (a bound, priced: the picture changes)"
+(every command of the aura's class knocked out, `rd_bench.c`) prices the whole aura with its
+break, and "the fog not drawn (and the crack fill it arms; a bound, ...)" the fog, the title
+screen's on its kept frame (`bench-keep title`, [ANDROID_REMOTE.md](ANDROID_REMOTE.md)).
+
+The Pixel 4 XL's bench priced every row that draws the moved paste 34 to 39 ms slower (GPU 59 to
+69 ms against 23 to 30 on four frames), the small passes alone 0.6 to 2.4 ms faster, with one
+pass more and the CPU's own time the same (picture less wait about 11 ms both ways): the time is
+the moved paste's draw on the GPU, not a stall of the CPU, a pipeline made each picture, the
+small passes or their place. The moved paste is the whole target through `fx_frame_ps`; the
+paste in place is the alpha alone over the rows proven alpha 0 and the paste over the band's
+rows (`fxAuraSplitSnap`). Four rows take the moved draw apart (`RD_AC_SNAP_PASTE`,
+`_UNTEXTURED`, `_DUMMY_TEX`, `_NO_DEPTH`):
+- "the aura's small passes at the shadow break, its paste by its snapshot as in place (the same
+  picture)": the move's small passes and today's paste; exact (nothing names FEED128 between,
+  `rd__aura_move_scan`), so the small passes' place alone;
+- "the aura at the shadow break, its paste reading no texture (priced: the picture changes)":
+  the moved draw through `fx_frame_ps` with its RGBAQ colour alone, nothing sampled;
+- "the aura at the shadow break, its paste reading a 1x1 texture (priced: the picture
+  changes)": the same draw sampling a 1 x 1 texture in FEED128's place;
+- "the aura at the shadow break, its paste without a depth (priced where it had one)": the moved
+  key without a depth format (Z ALWAYS, no write), its pass SCENE's colour alone.
+A price that stays near 37 ms on the untextured row names the module or the full-target blend;
+one that falls there and not on the 1 x 1 row names FEED128's read; one that falls on the
+depthless row names the depth attachment. The adreno rows (`bench-run adreno`,
+[ANDROID_DIAGNOSTICS_BENCH.md](ANDROID_DIAGNOSTICS_BENCH.md#the-adreno-rows)) take `fx_frame_ps`
+apart from the pass and the blend on the motion blur's constant form, which priced 42.8 ms slower the same
+way.
+
+Every row but the snapshot's changes the picture against the baseline (the move is off there):
+priced, timed only. The move's rows are offered where the frame has the aura and the move's self-test passed (a
 release candidate runs it with the path off; a start after a lost one does not). Test:
 `rd_aura_cost_ab` ([TESTING_PROGRAMS_RENDER_2.md](TESTING_PROGRAMS_RENDER_2.md)).
+
+## The aura's moved paste by its own entry
+
+The release candidate's bench on the Pixel 4 XL (stage 42's frames, four rows with the aura) priced
+the rows of [The aura's move and list 11 on the Adreno 640](#the-auras-move-and-list-11-on-the-adreno-640):
+every row that draws the moved paste +34 to +40 ms against the baseline, the paste reading a 1 x 1
+texture in FEED128's place +33 to +38, the paste reading no texture +8 to +11. The split row, the
+GS taps' row and the depthless row said "not taken on this frame" (the move leaves no split
+planned, the paste has no above-1x kernel there, and no depth), so they priced the move again. The
+adreno rows' probes on the same device (one full-target draw over SCENE in a pass of its own, one
+bilinear tap, a module of one block) priced 0 to 2 ms. So about 28 ms goes with `fx_frame_ps`
+reading a texture at all: not its size or bandwidth (the 1 x 1 row), not the blend (the
+unblended row), not a depth or a pass of its own.
+
+**What `fx_frame_ps` runs a texel for the paste** (`port/shaders/fx_sprite.hlsl`, the paste's
+flags TEXTURED, TCC, LINEAR, CLAMP_S, CLAMP_T and the As factor, TFX 0): the coverage test, U and V
+by `gs_div_trunc_rcp` (a reciprocal's multiply and a correction, no integer divide), the source's
+scale and crop, uniform branches past the alpha-only, above-1x and glow forms, `fx_sprite_texel`'s
+LINEAR branch (four `fx_axis` addresses under CLAMP, four loads each turned to integers, TEXA the
+identity on RGBA32, `gs_bilerp`), `fx_tfx` and `fx_sprite_out`'s As factor return. No loop runs, no
+integer divide, no 64-bit arithmetic; the loads are `Load`, not `Sample`. Without a texture the
+same draw takes none of the texel's work. The module is the frame's general one (every staticBlur
+form, five loops, about 18 thousand SPIR-V words), so its register count is set by its largest
+path and the textured path runs at that occupancy. Two causes remain, not told apart by the
+code: the textured path's arithmetic, or its loads' latency left uncovered at that occupancy.
+The +8 to +11 ms without a texture is the same module's untextured path over the whole target
+(no depth, and the probes put the pass's loads and stores at 2 ms at most).
+
+**The rows that tell them apart** (`rd_aura_cost.h` `RD_AC_NEAREST`, `_NOLOAD`, `_LEAN`, the move
+forced on for each; `rd_bench.c` keeps `fx_aura_lerp_ps` off on every other row of the move so
+their prices stay `fx_frame_ps`'s):
+- "the aura at the shadow break, its paste at the nearest texel (one load, priced: the picture
+  changes)": `fx_frame_ps` with LINEAR cleared, one address and one load for four. A price that
+  falls about in step with the loads names their number;
+- "the aura at the shadow break, its paste's addresses without its loads (fx_frame_noload_ps,
+  priced)": `fx_frame_ps` built with `ICO_FX_NOLOAD`, every address computed and the texel made
+  from its address and the DrawCB's aux0 words in place of the load (the module the same otherwise). Near the
+  untextured row (+8 to +11) names the loads' latency; near the textured rows (+34 to +40) names
+  the arithmetic;
+- "the aura at the shadow break, its paste by fx_aura_lerp_ps (its own entry, not fx_frame_ps)":
+  the move's real price with the entry below (the same picture as the move); offered where its
+  self-test passed. At or under the untextured row, the general module was the cost there too.
+
+**The entry.** `fx_aura_lerp_ps` (`port/shaders/aura_lerp.hlsl`, `port/render/rd_aura_lerp.c`,
+`rd_aura_lerp_why.c`) draws the moved paste with `fx_frame_ps`'s own key, DrawCB, FrameCB and
+pass: `fx_pixel_gs`, the coverage's discard, `fx_sprite_su` and `fx_sprite_sv`, four loads at
+`clamp(c, 0, min(lsz, asz) - 1)` (`fx_axis` under CLAMP with no crop, for sizes of at least one
+texel), `gs_bilerp`, MODULATE with TCC and the As factor output; no loop and no branch but the
+discard. The gate (`rd__aura_lerp_why`) takes the paste's flags exactly, an RGBA32 source with no
+alpha test, no crop and sizes of at least one texel; where it refuses, `fx_frame_ps` draws as
+before and the 10 s line counts the reason (`window: aura lerp: T of S moved aura pastes by
+fx_aura_lerp_ps, N kept on fx_frame_ps (...)`). A start-up self-test (`RD_CHECK_AURA_LERP`, where
+the move's passed) draws three geometries (the phone's 3.728 x 3.214, 2 x 2 and 1 x 1, UVs
+before and past the texture, TEX0 sizes short of it and past it), three colours, the blend on and
+off, by both entries and requires the same texels; a failure turns it off for the run. On in a
+release and a release candidate (`RD_AURA_LERP_DEFAULT`), off for a start after a lost one; the
+tests' word `ICO_RD_AURA_LERP` ([TESTING.md](TESTING.md)). Tests: `rd_aura_lerp` (both paths in C,
+the gate's refusals counted), `rd_aura_lerp_ab` and `rd_aura_lerp_sabotage`
+([TESTING_PROGRAMS_RENDER.md](TESTING_PROGRAMS_RENDER.md)).
+
+Not measured yet: every row above, and the entry's price on any device. The motion blur's
+constant form (42.8 ms slower the same way, one full-target draw through `fx_frame_ps`) may share
+the cause; its rows are not part of this.

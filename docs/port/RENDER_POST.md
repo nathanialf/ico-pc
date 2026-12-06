@@ -1133,12 +1133,43 @@ rd: present from SCENE: off (the default off this device): the reduction is draw
 rd: present from SCENE: the reduction not drawn (frame N): DISPLAY is SCENE through the reduction's steps at a whole offset (1, 0) texels (SCENE 2364x1080 at 2.788x2.411, 2 fold steps); the present samples SCENE, every other reader gets DISPLAY drawn on demand (reported once)
 rd: present from SCENE: the reduction drawn into DISPLAY: <why> (frame N; reported once for this reason)
 rd: present from SCENE: DISPLAY drawn on demand from SCENE (frame N's): <why> (the first 8, then every 100th: K so far)
-rd: present from SCENE: 0.98 a replay (0.98 presents from SCENE), 0.02 through DISPLAY (<n why>, ...); D drawn on demand (<n why>, ...) (M replays, 10 s)
+rd: present from SCENE: 0.98 a replay (0.98 presents from SCENE), 0.02 through DISPLAY (<n why>, ...); D drawn on demand (<n why>, ...) (M replays, 10 s); P DISPLAY passes begun after the reduction was not drawn
+rd: present from SCENE: a pass on DISPLAY begun at the frame's command C after the reduction was not drawn (frame N): DISPLAY's pass is kept (reported once)
+rd: present from SCENE (off: its plan made each replay, not taken): T of M replays would take it; held by <n why>, ... (10 s)
 ```
 
-the last every 10 s while the switch is on. Tests: `rd_present_scene` (the map, the bound's model,
+the sixth every 10 s while the switch is on: its last clause counts the render passes begun
+on the owed DISPLAY in the replay whose reduction was not drawn (`rd__present_scene_pass_note`,
+from `rd_perf.c rd__perf_pass`: a clear of DISPLAY flushed as a pass of its own, any draw into
+it), each of which keeps the pass the skip was to remove; the seventh names the first one's
+command. The eighth is a release candidate's alone
+(`ICO_RC_TOOLS`): with the switch off it makes the pair's plan once a replay anyway, takes
+nothing, and counts what would hold the reduction, so a phone run at the default names the
+refusing condition. In both lines `the reduction's sprites not in the form` is followed by the
+first condition of the pair's form each failed (`planPair`, `texturedForm`), counted:
+`no textured sprite` (after the black one), `the targets` (DISPLAY or SCENE not RGBA8), `its
+payload` (or no hardware sprite), `not into DISPLAY`, `not SCENE's colour`, `texture function`
+(not MODULATE or DECAL), `blend`, `DATE or alpha test`, `masks` (FBA, a colour mask, FBMSK,
+AA1), `Z`, `offset` (a field or UV offset), `tint not 0x80`, `GS sprite model`
+(`rd__a1x_gs_keep`), `not covering` (a GS pixel of DISPLAY), `fades fold` (not planned for the
+hardware sprite). Tests: `rd_present_scene` (the map, the bound's model,
 every reason, the debt's verdicts on recorded frames) and `rd_present_scene_ab` (the corpus,
 [TESTING_PROGRAMS_RENDER.md](TESTING_PROGRAMS_RENDER.md)).
+
+**One texel a pixel is read nearest** by the box blit and the reduction's sprite
+(`rd__reduce_one_texel`; the open border's strips linear; tests: `ICO_RD_REDUCE_NEAREST=0`):
+linear at a texel's centre moved a level on the Pixel 4 XL (a neighbour's weight of 1/256). The
+present fold, which drew DISPLAY's texels from SCENE in the present's own pass, was measured a
+loss and removed ([RENDER_PERF_2.md](RENDER_PERF_2.md#the-present-fold-removed)). The box blit's
+nearest read is the same bytes as the linear read wherever the device weighs the coordinate's
+float error at 0: at one texel a pixel (the source the box's size with no crop, or the snapped
+window at the box's height) every pixel centre maps to a texel centre (`blit_vs`: u = u0 + i + 1/2
+with u0 a whole texel, mirrored or turned alike), where the linear weights are 1 and 0. It applies
+to every present drawn by the box blit (`blit_ps`, `blit_tone_ps`, the straight-line entry, the
+effects depth's blit and `blit_scene_ps`, at those coordinates; the exact form's `reduce_window_ps`
+reads by Load). `rd_reduce_window_ab` holds it on a repository fixture, upright and turned, with
+the reduction into the window off: the replay tool's `--present-linear` (the filter as before)
+gives the same presented picture byte for byte.
 
 ### The turn in the present's blit (off by default until a phone rc)
 
@@ -2407,6 +2438,18 @@ MSAA epoch wanted, the exact blend, the whole-mask pipeline missing, `ICO_RD_CRA
 tests only, [TESTING.md](TESTING.md); no config key). What it saves where it swaps: the colour copy
 (about 9.7 MB read and as many written at 2364 x 1080) and the fill pass's colour load.
 
+A clear pending on another target at the swap stays pending (`rd_late_pass.h`
+`rd__crack_fill_swapping`): `blurSwapTarget` ends the open pass with `endPassFor` while the fill
+swaps, as the staticBlur swap and the fill's own pass do, so the aura's clear of `AURA_WORK`
+before the fill (stage 40's frames) is the load op of that target's next pass under the clear
+carry (`rd_pass_cut.c` 1) instead of a pass of its own drawn at the swap. The fill and its count
+are passes begun and ended there with the RHI that read SCENE's snapshot and depth and write
+SCENE's colour and the count's texture alone, never the pending clear's target, so the bytes are
+the same. With the copy (the swap refused) `takeSnap` still ends the pass with `endPass`, which
+records the clear. `rd_crack_carry` (`rd_crack_test 2 carry`) checks it: a clear of WORK3 pending
+at the fill, the frame with the swap against without it and with the carry off; one clear carried
+and one render pass fewer with the swap, every byte the same.
+
 The general shader's early leave (CRACKTAP): `crack_fill_ps` is drawn with `g_mode.x` bit 2
 (EARLY): a texel with no texel in front of it (`crack_front`) within h = (R + 1) / 2 on either side
 along each axis of reach R (h 1 at a reach of 1 or 2, 2 at 3; `crack_near`) is no crack at once.
@@ -2801,6 +2844,11 @@ X % of SCENE's rows, K KB copied a paste), K read whole (why)` (when any aura pa
 `stats: aura paste on|off: S split (R rows as the alpha alone, B band rows), K drawn whole (why)`.
 `rd_aura_paste` (CPU) and `rd_aura_paste_ab` (committed fixtures) check it
 ([TESTING_PROGRAMS_RENDER.md](TESTING_PROGRAMS_RENDER.md)).
+
+### The fill inside the reduction
+
+Tried and removed: a reader snapshots SCENE after list 7 in every slow scene
+([RENDER_PERF_2.md](RENDER_PERF_2.md#the-crack-fill-inside-the-reduction)).
 
 ## Start-up
 

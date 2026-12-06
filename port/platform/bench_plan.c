@@ -294,6 +294,8 @@ const char *ico_bench_kind_name(int kind)
                "its switch is on)";
     case ICO_BENCH_DEJA:
         return "the deja vu scene (stage 40, an aura object drawn)";
+    case ICO_BENCH_TITLE:
+        return "the title screen (its fog)";
     default:
         return "a picture";
     }
@@ -622,7 +624,9 @@ const char *ico_bench_flag_words(unsigned flags, char *buf, size_t n)
     } k[] = {{ICO_BENCH_FLAG_NOISE, "inside_noise"},
              {ICO_BENCH_FLAG_PASSES_UP, "passes_up"},
              {ICO_BENCH_FLAG_LOAD_UP, "loaded_up"},
-             {ICO_BENCH_FLAG_SLOWER, "slower"}};
+             {ICO_BENCH_FLAG_SLOWER, "slower"},
+             {ICO_BENCH_FLAG_REPLACED_NONE, "replaced_none"},
+             {ICO_BENCH_FLAG_REPLACED_PART, "replaced_part"}};
 
     size_t at = 0;
     if (n == 0) {
@@ -647,11 +651,12 @@ void ico_bench_results(const IcoBenchRun *run, IcoBenchResult *out, IcoBenchDrif
         wait[ICO_BENCH_BLOCKS * ICO_BENCH_K_MAX], passes[ICO_BENCH_BLOCKS * ICO_BENCH_K_MAX],
         draws[ICO_BENCH_BLOCKS * ICO_BENCH_K_MAX], tris[ICO_BENCH_BLOCKS * ICO_BENCH_K_MAX],
         load[ICO_BENCH_BLOCKS * ICO_BENCH_K_MAX], store[ICO_BENCH_BLOCKS * ICO_BENCH_K_MAX],
-        area[ICO_BENCH_BLOCKS * ICO_BENCH_K_MAX];
+        area[ICO_BENCH_BLOCKS * ICO_BENCH_K_MAX], cal[ICO_BENCH_BLOCKS * ICO_BENCH_K_MAX],
+        mhz[ICO_BENCH_BLOCKS * ICO_BENCH_K_MAX], busy[ICO_BENCH_BLOCKS * ICO_BENCH_K_MAX];
     for (int v = 0; v < run->nVariants; v++) {
         IcoBenchResult *r = &out[v];
         memset(r, 0, sizeof(*r));
-        int np = 0, ng = 0;
+        int np = 0, ng = 0, nc = 0, nm = 0, nb = 0;
         double dsum = 0.0;
         for (int b = 0; b < run->nBlocks; b++) {
             if (run->block[b].variant != v) {
@@ -671,8 +676,19 @@ void ico_bench_results(const IcoBenchRun *run, IcoBenchResult *out, IcoBenchDrif
                 store[np] = s->storeMB;
                 area[np] = s->areaMpx;
                 np++;
+                r->replaced += s->replaced;
+                r->replacedIn += s->replaced ? 1 : 0;
                 if (s->gpuValid) {
                     gpu[ng++] = s->gpuMs;
+                }
+                if (s->calValid) {
+                    cal[nc++] = s->calMs;
+                }
+                if (s->mhz > 0) {
+                    mhz[nm++] = (float)s->mhz;
+                }
+                if (s->busyValid) {
+                    busy[nb++] = (float)s->busy;
                 }
                 r->last = *s;
             }
@@ -705,6 +721,9 @@ void ico_bench_results(const IcoBenchRun *run, IcoBenchResult *out, IcoBenchDrif
         r->ran = np;
         r->pic = ico_bench_stat(pic, np);
         r->gpu = ico_bench_stat(gpu, ng);
+        r->cal = ico_bench_stat(cal, nc);
+        r->mhz = nm ? ico_bench_quantile(mhz, nm, 0.5) : -1.0;
+        r->busy = nb ? ico_bench_quantile(busy, nb, 0.5) : -1.0;
         r->wait = ico_bench_stat(wait, np);
         r->passes = ico_bench_quantile(passes, np, 0.5);
         r->draws = ico_bench_quantile(draws, np, 0.5);
@@ -717,6 +736,12 @@ void ico_bench_results(const IcoBenchRun *run, IcoBenchResult *out, IcoBenchDrif
     for (int v = 1; v < run->nVariants; v++) {
         pairsOf(run, v, &out[v], &out[0]);
         out[v].flags = ico_bench_flags_of(&out[v], run->info[v].removes);
+        if (run->info[v].replaces && out[v].ran > 0) {
+            /* a row that replaces draws: none replaced is not the row */
+            out[v].flags |= out[v].replacedIn == 0           ? ICO_BENCH_FLAG_REPLACED_NONE
+                            : out[v].replacedIn < out[v].ran ? ICO_BENCH_FLAG_REPLACED_PART
+                                                             : 0u;
+        }
     }
     if (drift) {
         memset(drift, 0, sizeof(*drift));
@@ -816,6 +841,10 @@ static void checkText(char *out, size_t size, size_t *atp, const IcoBenchRun *ru
         PUTS(" | paired %+.2f ms (IQR %+.2f to %+.2f, n %d; alternations %+.2f to %+.2f, %d)",
              r->pair.median, r->pair.q1, r->pair.q3, r->pair.n, r->pairLo, r->pairHi, r->pairRuns);
     }
+    if (run->info[v].replaces) {
+        PUTS(" | replaced %u draws by its own body in %d of %d timed replays", r->replaced,
+             r->replacedIn, r->ran);
+    }
     if (run->info[v].pin) {
         PUTS(" | pinned: its commands passed over at the replay, every plan the baseline's");
     }
@@ -851,6 +880,17 @@ int ico_bench_variant_line(char *out, size_t size, const IcoBenchRun *run, int v
         PUTS("GPU no stamps | ");
     }
     PUTS("wait %.2f ms | ", r->wait.median);
+    if (r->cal.n > 0) {
+        /* the calibration pass (rd_gpuclock.h): the same work every replay */
+        PUTS("calibration %.3f ms (%.3f-%.3f, n %d) | ", r->cal.median, r->cal.q1, r->cal.q3,
+             r->cal.n);
+    }
+    if (r->mhz >= 0.0) {
+        PUTS("GPU clock %.0f MHz | ", r->mhz);
+    }
+    if (r->busy >= 0.0) {
+        PUTS("GPU busy %.0f %% | ", r->busy);
+    }
     if (v == 0) {
         PUTS("the baseline");
     } else if (r->deltaRounds > 0) {
@@ -995,7 +1035,8 @@ int ico_bench_csv_header(char *out, size_t size)
                     "empty_composites,merged,crack_fills,present_scene,excluded,loaded_mb,"
                     "stored_mb,area_mpx,d_passes,d_draws,d_loaded_mb,d_stored_mb,d_area_mpx,"
                     "pair_ms,pair_q1_ms,pair_q3_ms,pair_n,pair_lo_ms,pair_hi_ms,pair_runs,"
-                    "removes,pinned,families,flags");
+                    "removes,pinned,families,flags,cal_ms,cal_q1_ms,cal_q3_ms,cal_n,gpu_mhz,"
+                    "gpu_busy");
 }
 
 int ico_bench_csv_row(char *out, size_t size, const IcoBenchRun *run, int v,
@@ -1024,6 +1065,10 @@ int ico_bench_csv_row(char *out, size_t size, const IcoBenchRun *run, int v,
              ico_bench_fam_words(run->info[v].fam, fam, sizeof(fam)),
              ico_bench_flag_words(v ? r->flags : 0u, words, sizeof(words)));
     }
+    /* the calibration pass's columns (rd_gpuclock.h), the clock's and busy's
+       medians (-1: not read) */
+    PUTS(",%.3f,%.3f,%.3f,%d,%.0f,%.0f", r->cal.median, r->cal.q1, r->cal.q3, r->cal.n, r->mhz,
+         r->busy);
     return (int)at;
 }
 
@@ -1061,7 +1106,8 @@ static int floorRow(const IcoBenchRun *run, const IcoBenchResult *res, int p, do
 }
 
 /* the account's places: the stack (0 the picture, 1 the passes, 2 list 0's
-   work, 3 the loads and stores), its tag and its words; the baseline is
+   work, 3 the loads and stores, 4 lists 1 and 2's work: against A), its tag
+   and its words; the baseline is
    ICO_BENCH_FLOOR_KINDS here */
 typedef struct FloorPlace {
     int place, stack;
@@ -1106,12 +1152,31 @@ static const FloorPlace k_floor[] = {
      "SCENE's depth not copied for the fog (the copy an earlier replay took read again)"},
     {ICO_BENCH_FLOOR_A_SCISSOR, 2, "A-scissor",
      "A with list 0 under a one-pixel scissor (its vertices, binning and draws; no pixel)"},
+    {ICO_BENCH_FLOOR_A_NOZW, 2, "A-noZwrite",
+     "A with list 0 without its Z write (its depth test kept)"},
+    {ICO_BENCH_FLOOR_A_NOZ, 2, "A-noZ", "A with list 0 with neither depth test nor Z write"},
+    {ICO_BENCH_FLOOR_RED_NEAREST, 3, "reduction-nearest",
+     "the reduction's texture read by one nearest tap (a bound)"},
+    {ICO_BENCH_FLOOR_B1, 4, "A-L1", "A less list 1's draws (its passes kept)"},
+    {ICO_BENCH_FLOOR_B2, 4, "A-L2", "A less list 2's draws (its passes kept)"},
+    {ICO_BENCH_FLOOR_A1_SCISSOR, 4, "A1-scissor",
+     "A with list 1 under a one-pixel scissor (its vertices, binning and draws; no pixel)"},
+    {ICO_BENCH_FLOOR_A2_SCISSOR, 4, "A2-scissor",
+     "A with list 2 under a one-pixel scissor (its vertices, binning and draws; no pixel)"},
+    {ICO_BENCH_FLOOR_A1_UNTEX, 4, "A1-untextured",
+     "A with list 1 untextured (no texture, alpha test or blending)"},
+    {ICO_BENCH_FLOOR_A2_UNTEX, 4, "A2-untextured",
+     "A with list 2 untextured (no texture, alpha test or blending)"},
+    {ICO_BENCH_FLOOR_A12_NOZ, 4, "A12-noZ",
+     "A with lists 1 and 2 with neither depth test nor Z write (every fragment shaded)"},
+    {ICO_BENCH_FLOOR_A12_NOZW, 4, "A12-noZwrite",
+     "A with lists 1 and 2 without their Z write (their depth test kept)"},
 };
 
 #define FLOOR_PLACES ((int)(sizeof(k_floor) / sizeof(k_floor[0])))
 
 static const char *const k_floorStack[] = {"the picture", "the passes", "list 0's work",
-                                           "the loads and stores"};
+                                           "the loads and stores", "lists 1 and 2's work"};
 
 /* the place k_floor[k] has in run: its difference (d), its variant (-1:
    the baseline, -2: not in the run) */
@@ -1173,7 +1238,7 @@ int ico_bench_floor_line(char *out, size_t size, const IcoBenchRun *run, const I
                 continue; /* a stack with no row: no baseline line */
             }
         } else if (k_floor[k].place == ICO_BENCH_FLOOR_A_UNTEX ||
-                   k_floor[k].place == ICO_BENCH_FLOOR_A_DEPTH) {
+                   k_floor[k].place == ICO_BENCH_FLOOR_A_DEPTH || stack == 4) {
             vb = floorRow(run, res, ICO_BENCH_FLOOR_A, db);
             if (vb < 0) {
                 continue; /* A not in the run: no account against it */

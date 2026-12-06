@@ -817,7 +817,8 @@ static bool fsRun(int e, const FxsCase *c, bool sabotage, FxsOut *o, uint64_t *t
     const size_t backSize = (size_t)(w * 4u + 1024u) * h + 4096u;
     uint8_t *back[3] = {malloc(backSize), malloc(backSize), malloc(backSize)};
     uint32_t pitch[3] = {0, 0, 0};
-    const RdPipeKeyInt kr = refKey(e), ks = twin(e, &kr);
+    const RdPipeKeyInt kr = refKey(e);
+    RdPipeKeyInt ks = twin(e, &kr);
     const RhiPipeline pr = rd__get_pipeline(&kr), ps = rd__get_pipeline(&ks);
     o->why = NULL;
     if (!src.id || !snap.id || !dst.id || !m || !back[0] || !back[1] || !back[2]) {

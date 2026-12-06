@@ -2666,7 +2666,7 @@ static RtRun rtTimerLoopRule(unsigned steps, const RtLoad *L, int mode, uint64_t
         const uint64_t gpuNs = burst && L->burstGpu ? L->burstGpu : L->gpuNs;
         const uint64_t due = deadline;
         /* the presents' part of a late start, before the read wait */
-        const uint64_t presentsLate = pace_step_start_late(t, due, prevEnd);
+        const uint64_t presentsLate = pace_step_start_late(t, due, prevEnd, PACE_WAKE_START_NS);
         const bool closes = k % 2 == 0; /* this step closes a frame */
         const uint64_t base = s_rtGame.fieldNs == 0 ? L->stepNs
                               : closes ? s_rtGame.frameSeq[(k / 2) % s_rtGame.frameSeqN]

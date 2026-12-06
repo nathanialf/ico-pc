@@ -1,0 +1,11 @@
+# rd_f2b_ab and rd_f2b_sabotage (port/render/test/rd_f2b_ab.cmake): list 0's opaque draws front to
+# back (rd_f2b.c) against the game's order, at the Pixel 4 XL's setting (Enhanced 3040x1440 Full
+# height).  A name a line.  Each fixture's list 0 holds runs of mesh draws without blending under
+# Z GEQUAL with the Z write whose alpha test passes every texel at vertex alpha 0x80 (read from
+# the fixtures' --list by a build-host script: fx-deja 78 such draws of 88 in one run,
+# fx-phone-2199 68 of 97 in four).
+#
+# the deja veil's room
+fx-deja
+# a phone frame of the hall
+fx-phone-2199

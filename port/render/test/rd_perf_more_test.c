@@ -1,5 +1,6 @@
 /* rd_perf_more_test.c: the cost counters' block sums and lines
- * (rd_perf_more.h): the breaks' reasons by piece, the screen box's area
+ * (rd_perf_more.h): the breaks' reasons by piece, each break's names (the
+ * first piece, what the pass begun again changed, the effect), the screen box's area
  * (inside, clipped, behind the eye, the scissor mode's w range), and the
  * costs and compare lines word for word from two made-up records of
  * issue 179's stage 42 shape (CPU only). */
@@ -48,6 +49,84 @@ static void test_breaks(void)
     CHECK(strcmp(rd_perf_break_word(RD_BREAK_AGAIN), "again") == 0);
     CHECK(strcmp(rd_perf_break_word(-1), "other") == 0);
     CHECK(strcmp(rd_perf_break_word(RD_BREAK_COUNT), "other") == 0);
+}
+
+/* each break's names: the first piece, what the pass begun again changed
+   (the rule's order), the effect; the costs line's brackets word for word */
+static void test_break_names(void)
+{
+    CHECK(rd_perf_break_piece(RD_PERF_PASS_STENCIL, RD_TARGET_SCENE, -1) == RD_BREAK_PIECE_STENCIL);
+    CHECK(rd_perf_break_piece(RD_PERF_PASS_RENDER, RD_PERF_TARGET_SHADOW_COUNT, -1) ==
+          RD_BREAK_PIECE_COUNT_PS2);
+    CHECK(rd_perf_break_piece(RD_PERF_PASS_RENDER, RD_TARGET_SHADOW2, -1) == RD_BREAK_PIECE_LEVELS);
+    CHECK(rd_perf_break_piece(RD_PERF_PASS_RENDER, RD_PERF_TARGET_ROWBOX, RD_PERF_POST_AURA) ==
+          RD_BREAK_PIECE_ROWBOX);
+    CHECK(rd_perf_break_piece(RD_PERF_PASS_RENDER, RD_TARGET_AURA_WORK, RD_PERF_POST_AURA) ==
+          RD_BREAK_PIECE_AURA_WORK);
+    CHECK(rd_perf_break_piece(RD_PERF_PASS_RENDER, RD_TARGET_FEED_HELD, RD_PERF_POST_AURA) ==
+          RD_BREAK_PIECE_FEED);
+    CHECK(rd_perf_break_piece(RD_PERF_PASS_SNAP, RD_TARGET_SCENE, -1) == RD_BREAK_PIECE_SNAP);
+    CHECK(rd_perf_break_piece(RD_PERF_PASS_RENDER, RD_PERF_TARGET_TEMP, -1) ==
+          RD_BREAK_PIECE_OTHER);
+    CHECK(strcmp(rd_perf_break_piece_word(RD_BREAK_PIECE_COUNT), "another pass") == 0);
+    CHECK(strcmp(rd_perf_break_sub_word(-1), "the same state") == 0);
+
+    const RdPerfSceneDesc last = {7u, 9u, false, false, false, false};
+    RdPerfSceneDesc d = last;
+    CHECK(rd_perf_break_restart(NULL, &last, true, RD_BREAK_SUB_AREA, false) == RD_BREAK_SUB_UNIT);
+    CHECK(rd_perf_break_restart(&d, &last, true, -1, false) == RD_BREAK_SUB_SAME);
+    CHECK(rd_perf_break_restart(&d, &last, true, -1, true) == RD_BREAK_SUB_AFTER_UNIT);
+    CHECK(rd_perf_break_restart(&d, &last, true, RD_BREAK_SUB_AREA, true) == RD_BREAK_SUB_AREA);
+    /* the note names an `again` only: a piece came between */
+    CHECK(rd_perf_break_restart(&d, &last, false, RD_BREAK_SUB_AREA, false) == RD_BREAK_SUB_SAME);
+    CHECK(rd_perf_break_restart(&d, &last, true, RD_BREAK_SUB_COUNT, false) == RD_BREAK_SUB_SAME);
+    d.depthRead = true;
+    CHECK(rd_perf_break_restart(&d, &last, true, RD_BREAK_SUB_AREA, false) ==
+          RD_BREAK_SUB_DEPTH_READ);
+    d.depth = 0u;
+    CHECK(rd_perf_break_restart(&d, &last, true, -1, false) == RD_BREAK_SUB_DEPTH);
+    /* no last pass of beginPass's: no state compared */
+    CHECK(rd_perf_break_restart(&d, NULL, true, -1, false) == RD_BREAK_SUB_SAME);
+    d.ms = true;
+    CHECK(rd_perf_break_restart(&d, &last, true, -1, false) == RD_BREAK_SUB_MSAA);
+    d.storage = true;
+    CHECK(rd_perf_break_restart(&d, &last, true, -1, false) == RD_BREAK_SUB_STORAGE);
+    d.color = 8u;
+    CHECK(rd_perf_break_restart(&d, &last, true, -1, false) == RD_BREAK_SUB_TARGET);
+    d.clears = true;
+    CHECK(rd_perf_break_restart(&d, &last, true, -1, false) == RD_BREAK_SUB_CLEAR);
+
+    /* two pictures: an `again` each (another depth under the fog, then the
+       same state past its area in the lists), a shadow break each after its
+       stencil pass */
+    RdPerfMore b;
+    RdPerfRecord r;
+    char t[2048];
+    rd_perf_more_reset(&b);
+    for (int k = 0; k < 2; k++) {
+        memset(&r, 0, sizeof(r));
+        r.breakN[RD_BREAK_SHADOW] = 1;
+        r.breakKB[RD_BREAK_SHADOW] = 1024;
+        r.breakPiece[RD_BREAK_SHADOW][RD_BREAK_PIECE_STENCIL] = 1;
+        r.breakSub[RD_BREAK_SHADOW][RD_BREAK_SUB_SAME] = 1;
+        r.breakPost[RD_BREAK_SHADOW][0] = 1;
+        r.breakN[RD_BREAK_AGAIN] = 1;
+        r.breakKB[RD_BREAK_AGAIN] = 2048;
+        r.breakPiece[RD_BREAK_AGAIN][RD_BREAK_PIECE_NONE] = 1;
+        r.breakSub[RD_BREAK_AGAIN][k ? RD_BREAK_SUB_AREA : RD_BREAK_SUB_DEPTH] = 1;
+        r.breakPost[RD_BREAK_AGAIN][k ? 0 : RD_PERF_POST_FOG + 1] = 1;
+        rd_perf_more_add(&b, &r, true);
+    }
+    (void)rd_perf_more_cost_text(&b, t, sizeof t);
+    static const char kWant[] =
+        "costs a picture: SCENE's pass ended mid-picture 2.0 times (shadow 1.0, 1.0 MB [after: a "
+        "stencil pass 1.0; begun again: the same state 1.0; under: the lists 1.0]; again 1.0, 2.0 "
+        "MB [begun again: another depth 0.5, the same state past its area 0.5; under: the lists "
+        "0.5, fog 0.5]); DATE snapshots";
+    CHECK(strncmp(t, kWant, sizeof kWant - 1u) == 0);
+    if (strncmp(t, kWant, sizeof kWant - 1u) != 0) {
+        printf(" got  %s\n", t);
+    }
 }
 
 static void test_box(void)
@@ -100,6 +179,7 @@ static void record(RdPerfRecord *r, double list0)
     r->gpuPresentMs = 2.9;
     r->gpuListMs[0] = list0;
     r->gpuListMs[3] = 10.1;
+    r->gpuListMs[11] = 7.8; /* the pause menu's list: named, not left in the span */
     r->gpuPostMs[RD_PERF_POST_AURA] = 5.5;
     r->gpuPostMs[RD_PERF_POST_REDUCTION] = 4.3;
 }
@@ -144,14 +224,15 @@ static void test_lines(void)
             __LINE__);
     (void)rd_perf_more_compare_text(&b, "stage 42 scene (24a4demo)", true,
                                     "on, buffers (gpu_robust)", t, sizeof t);
-    text_is(t,
-            "compare: stage 42 scene (24a4demo): 2 pictures (1 keep frames); a picture 52k "
-            "triangles, 351 draws, 21.0 passes, 3.0 breaks; GPU ms a picture: span 110.0, before "
-            "list 0 4.3, list 0 76.5, list 3 10.1, aura 5.5, reduction 4.3, glow 0.0, crack fill "
-            "0.0, present 2.9, pre-pass 6.2; vertex invocations a picture: the pre-pass's 85k, "
-            "the draws' 156k (3 a triangle; never summed); glow plans: none 2; robust access on, "
-            "buffers (gpu_robust)",
-            __LINE__);
+    text_is(
+        t,
+        "compare: stage 42 scene (24a4demo): 2 pictures (1 keep frames); a picture 52k "
+        "triangles, 351 draws, 21.0 passes, 3.0 breaks; GPU ms a picture: span 110.0, before "
+        "list 0 4.3, list 0 76.5, list 3 10.1, list 11 7.8, aura 5.5, reduction 4.3, glow 0.0, "
+        "crack fill 0.0, present 2.9, pre-pass 6.2; vertex invocations a picture: the pre-pass's 85k, "
+        "the draws' 156k (3 a triangle; never summed); glow plans: none 2; robust access on, "
+        "buffers (gpu_robust)",
+        __LINE__);
     /* a picture at the in-play judge's off arm (rd_ab.h, RdPerfRecord
        abOff): counted beside the keep frames */
     {
@@ -200,6 +281,7 @@ static void test_lines(void)
 int main(void)
 {
     test_breaks();
+    test_break_names();
     test_box();
     test_lines();
     if (fails) {

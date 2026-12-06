@@ -151,6 +151,23 @@ void rd__mlean_text(char *out, size_t size);
 /* the run's counts: taken[c] each entry's draws, seen the draws counted */
 void rd__mlean_counts(uint64_t taken[RD_MLEAN_COUNT], uint64_t *seen);
 
+struct IcoSpriteVertex;
+/* the self-test's bands for another unit's check (rd_tail_depth.c: list
+   11's own pass with and without SCENE's depth): their count, each band's
+   passes planned with this depth format (the general modules: sprite_ps,
+   font_sheet_ps), its DrawCB words, whether it reads the sheet, its corners
+   over a w x h target of a gsW x gsH frame, the sources' sizes and bytes
+   (img RGBA8, sheet R8; seed apart per case) */
+uint32_t rd__mlean_band_count(void);
+int rd__mlean_band_passes(uint32_t b, RhiFormat depth, RdDrawPass out[4]);
+void rd__mlean_band_cb(struct IcoDrawCB *cb, uint32_t b, const RdDrawPass *dp);
+bool rd__mlean_band_sheet(uint32_t b);
+void rd__mlean_band_verts(uint32_t w, uint32_t h, uint32_t gsW, uint32_t gsH, uint32_t b,
+                          struct IcoSpriteVertex *v);
+void rd__mlean_band_sources(uint32_t *imgW, uint32_t *imgH, uint32_t *sheetW, uint32_t *sheetH);
+void rd__mlean_band_fill(uint8_t *img, uint32_t iPitch, uint8_t *sheet, uint32_t sPitch,
+                         uint32_t seed);
+
 #ifdef __cplusplus
 }
 #endif

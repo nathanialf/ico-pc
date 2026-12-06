@@ -64,8 +64,12 @@
 cmake_policy(VERSION 3.10) # a -P script: every CMake reads it alike (tools/check_cmake_policy.py)
 include("${FIXTURE_HELPERS}")
 rd_fixture_expand(${FIXTURE} "${OUT}/fixtures" dump)
+# the game's start-up order with the table's checks but the volumes' entry's left out
+# (ICO_RD_CHECKS_ONLY: the native draw's check, the blend's, the VU checks and the fog's are
+# bracketed outside the table and run; the others cost about a minute a run and leave their
+# units off in every run alike)
 set(env ICO_VK_FAKE_LIMITS=mali ICO_VK_FAKE_VENDOR=0x13B5 ICO_RD_VU_RECORD=compute
-        ICO_RD_VOLUME_FS=1)
+        ICO_RD_VOLUME_FS=1 "ICO_RD_CHECKS_ONLY=shadow volumes")
 set(failures 0)
 
 macro(native_run name words)

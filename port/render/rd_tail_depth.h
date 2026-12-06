@@ -78,6 +78,39 @@
  * "the last step's passes with SCENE's depth attached (...)" (form 2 off)
  * draw the other way where the self-test passed and list 11 draws.
  *
+ * List 11 apart (the pause menu's list while SCENE's depth is read after
+ * the step).  Where the dead point is not taken because the depth is read
+ * after the replay (the upscale point, an effects program:
+ * RD_TD_WHY_AFTER) or a command the plan
+ * does not know kept it (_UNKNOWN, _UNKNOWN_RUN), list 11 is drawn in a pass
+ * of its own on SCENE that does not change the depth, decided per replay by
+ * the store plan's scan from the draws' state (l11Cmd) and checked again per
+ * draw at the walk (l11Draw):
+ *   - form A, the pass without the depth: every draw of the list on SCENE a
+ *     screen draw (not folded away) with its Z test off or ALWAYS, the Z
+ *     write off, no DATE, no PRIM.AA1 and no depth view sampled.  The same
+ *     draws in the same order with the same pipelines' colour state into
+ *     the same colour target; only the attachment set differs (the keys
+ *     without the depth: rd__enumerate_reachable_screen makes each state
+ *     with and without it at the start).  No scale rule: a textured draw at
+ *     a fractional scale is taken where its own start-up check passed
+ *     (rd__tail_depth_l11_selftest: the menu's dim and text drawn with and
+ *     without the depth at SCENE's scale, byte for byte), else the list
+ *     takes form B;
+ *   - form B, the depth read-only (rd_fog_ro.c's way: both aspects loaded,
+ *     RhiDepthAttachment.readOnlyDepth, stored by no store op): where a draw
+ *     tests the depth without writing it, or the textured check refused
+ *     form A.  The same pipelines (the depth's format is the same).
+ * The pass is begun at the list's first draw on SCENE: an open pass there
+ * (the aura's paste) is ended, never joined.  The depth's bytes stay the
+ * ones the last pass with it stored (the plan keeps those stores: the depth
+ * is read after).  A list with a draw that writes the depth or stencil, or
+ * that is no screen prim, keeps today's pass.  Under the unit (its
+ * self-test passed); ICO_RD_L11_NODEPTH=0|1|sabotage is the tests' word (0
+ * off, sabotage: a list whose draws write the depth taken by form A too, and
+ * the textured check's second arm another dim).  The bench's rows
+ * (rd__tail_depth_l11_force) draw the other way.
+ *
  * Lines:
  *   rd: tail depth: asked, held until its start-up self-test passes ...
  *   rd: tail depth: on (self-test passed: ...)     (the self-test; "...; without
@@ -90,7 +123,17 @@
  *   window: tail depth: R of S replays with SCENE's depth dead from list
  *       10 on, W dead Z writes left out, D draws without the depth (P
  *       passes begun without it, J joined an open pass without it, K kept
- *       on an open pass with it); kept: ...           (the 10 s line)
+ *       on an open pass with it); kept: ...; list 11 with the depth read
+ *       after it: L of M replays without the depth, D draws; the depth
+ *       attached: ...                                  (the 10 s line)
+ *   rd: tail depth: list 11 in a pass of its own without SCENE's depth
+ *       while the depth is read after it, frame F (...; reported once)
+ *   rd: tail depth: list 11 in a pass of its own with SCENE's depth
+ *       read-only, frame F (<why>; reported once)
+ *   rd: tail depth: list 11 keeps SCENE's depth attached: <why> (frame F;
+ *       reported once for this reason)
+ *   rd: tail depth: list 11's own pass without the depth: its check passed
+ *       (...) | refused (...): ...                (the start-up check)
  *   stats: tail depth on|off (self-test ...): ...     (--stats) */
 #ifndef PORT_RENDER_RD_TAIL_DEPTH_H
 #define PORT_RENDER_RD_TAIL_DEPTH_H
@@ -125,6 +168,20 @@ enum {
     RD_TD_WHY_UNKNOWN,     /* a command the store plan does not know (every depth) */
     RD_TD_WHY_UNKNOWN_RUN, /* such a command met in an earlier replay of the run (below) */
     RD_TD_WHY_COUNT
+};
+
+/* list 11 with the depth read after the step (the 10 s line) */
+#define RD_TAIL_DEPTH_L11 11
+
+enum {
+    RD_TD3_WHY_NONE = 0, /* form A: list 11 in a pass without the depth */
+    RD_TD3_WHY_OFF,      /* off (ICO_RD_L11_NODEPTH=0, the unit off, the bench) or not this case */
+    RD_TD3_WHY_EMPTY,    /* list 11 draws nothing on SCENE */
+    RD_TD3_WHY_DEPTH,    /* kept: a draw that writes the depth or stencil (or a depth view) */
+    RD_TD3_WHY_TEXTURED, /* form B: a textured draw at a fractional scale, its check refused A */
+    RD_TD3_WHY_OTHER,    /* kept: a draw on SCENE that is no screen prim */
+    RD_TD3_WHY_RO_TEST,  /* form B: a draw tests the depth without writing it */
+    RD_TD3_WHY_COUNT
 };
 
 /* why form 2 was not taken in a replay with the dead point */
@@ -187,6 +244,35 @@ bool rd__tail_depth_state_free(const RdDrawState *d, int aa1, bool depthView);
    texels a GS pixel are whole on both axes (rd_date_cut.h's rule) */
 bool rd__tail_depth_scale_ok(bool textured, float sx, float sy);
 
+/* list 11 apart: a draw state that neither tests nor writes the depth
+   (rd__tail_depth_state_free and the Z write off): form A's */
+bool rd__tail_depth_l11_free(const RdDrawState *d, int aa1, bool depthView);
+/* a draw state that writes nothing of the depth or stencil and samples no
+   depth view (its Z test may read): form B's */
+bool rd__tail_depth_l11_ro_free(const RdDrawState *d, int aa1, bool depthView);
+
+/* list 11 apart's verdict (RD_TD3_WHY_*): env ICO_RD_L11_NODEPTH's, on the
+   unit in force and not the bench's off, texOk the textured check passed,
+   why the replay's RD_TD_WHY_*, any a draw on SCENE in list 11, bad a draw
+   that keeps today's pass plus one (0 none) and its why, roTest a draw that
+   tests the depth, texFrac a textured draw at a fractional scale.  NONE is
+   form A; TEXTURED and RO_TEST form B */
+int rd__tail_depth_l11_verdict(int env, bool on, bool texOk, int why, bool any, uint32_t bad,
+                               int badWhy, bool roTest, bool texFrac);
+/* the form a verdict takes: 0 none, 1 A, 2 B */
+int rd__tail_depth_l11_form(int verdict);
+/* the bench (rd_bench.c): 0 off, 1 on, -1 back */
+void rd__tail_depth_l11_force(int v);
+/* list 11 apart in force (the unit on, not off by the word or the bench) */
+bool rd__tail_depth_l11_on(void);
+/* 0 not run, 1 passed, 2 refused or not run (form A's textured draws at a
+   fractional scale), its words */
+int rd__tail_depth_l11_test_state(const char **words);
+
+/* ICO_RD_L11_NODEPTH: -1 unset, 0, 1, 2 sabotage (env NULL: the
+   environment's, read once; else env parsed) */
+int rd__tail_depth_l11_env(const char *env);
+
 /* ICO_RD_TAIL_DEPTH: -1 unset, 0, 1, 2 sabotage, 3 writes (form 1 alone)
    (env NULL: the environment's, read once; else env parsed) */
 int rd__tail_depth_env(const char *env);
@@ -228,6 +314,13 @@ void rd__tail_depth_draw(struct Replay *r, struct DrawSetup *ds);
 void rd__tail_depth_key(const struct DrawSetup *ds, RdDrawPass *dp, int np);
 
 /* --------------------------------------------------------- the rest */
+
+/* form B's read-only pass (rd_fog_ro.c calls these beside its own):
+   the depth's state at the pass's begin, the pass made read-only, a draw
+   that would write in it ends it */
+bool rd__tail_depth_ro_pending(uint32_t did);
+void rd__tail_depth_ro_pass(struct Replay *r, uint32_t did, RhiRenderPassDesc *p);
+bool rd__tail_depth_ro_breaks(const struct Replay *r, const struct DrawSetup *ds);
 
 /* rd_lamps.c: this renderer's state (nothing made) */
 void rd__tail_depth_init(void);

@@ -36,6 +36,8 @@
  *      an effects program's stand-in): nothing dropped either way, the
  *      record's reason RD_STORE_WHY_EFFECTS; nothing kept after it (the
  *      effects depth adds no keep: off again, the drop is back);
+ *      The reason's words name the reader: the effects program's alone
+ *      say [video] effects_depth, the upscale point's its own;
  *   6. the records reach the 10 s line: the frame replayed with its
  *      presents, every popped record (rd_perf_pop) holds the drops its
  *      replay counted, and rd_perf_backend_text says 'stores: 1 depth';
@@ -324,6 +326,13 @@ int main(void)
               (unsigned)RD_STORE_WHY_EFFECTS);
     }
     rd__force_effects_depth(false);
+    /* 5b. the two readers of SCENE's depth after the lists are named
+     * apart: only an effects program blames [video] effects_depth */
+    CHECK(strstr(rd__store_why_text(RD_STORE_WHY_EFFECTS), "effects_depth") != NULL &&
+              strstr(rd__store_why_text(RD_STORE_WHY_UPSCALE), "upscale point") != NULL &&
+              strstr(rd__store_why_text(RD_STORE_WHY_UPSCALE), "effects_depth") == NULL,
+          "the store plan's reasons: %s / %s", rd__store_why_text(RD_STORE_WHY_EFFECTS),
+          rd__store_why_text(RD_STORE_WHY_UPSCALE));
     CHECK(replayKeep(&ph, 0) && g_rdPerf.storeDepthDropped == 1u,
           "the effects depth off again: %u dropped, 1 expected", g_rdPerf.storeDepthDropped);
     CHECK(!rd__store_plan_kept(scene), "the effects depth left SCENE's depth kept");

@@ -1016,6 +1016,13 @@ default, is tested by `vu1`, `rd_native` (`checkStripCamera`), `rd_region_stats`
   a pass frame with the game's fade sprite over it (`RD_POST_FADE`, a full-frame lerp of the
   title's pale colour) presents the letter alone byte for byte under the pass and the fade without it;
   no validation errors (`rd_icon_hold`, and `rd_icon_hold_gl` on OpenGL).
+- `rd_fog_ro_narrow_ab.cmake` (`rd_fog_ro_narrow_ab`; `rd_fog_early.cmake`): the fog's depth read in
+  place by the narrowed tests ([RENDER_PERF_2.md](RENDER_PERF_2.md#two-of-its-tests-judged-as-the-draw-is-drawn))
+  on `fx-lightning-0300` at the Pixel 4 XL's Enhanced window under the tile fakes without the local
+  read, fog early on, `ICO_RD_FOG_RO=wide` (today's tests) against `=1`, `--repeat 2`, the presented
+  picture: the same bytes, the same draws, no more passes, a copy fewer; arm 0 by a copy for `a
+  stencil write`, arm 1 held with the narrowed tests' line; no Z-writing pass planned inside the
+  read-only pass and no draw meeting it. About 43 s on lavapipe. Its CPU cases are in `rd_fog_ro`.
 - `rd_fog_selftest_test.c` with `rd_fog_selftest.cmake`: the fog's self-test and probe (its first
   run's twelve self-test names to `rd_set_selftest_fn` in order, issue 215); its log line
   matched for each path (`<path>/<path after>` and `-DFOG_PATH_AFTER`: another path at the
@@ -1134,15 +1141,35 @@ default, is tested by `vu1`, `rd_native` (`checkStripCamera`), `rd_region_stats`
   and whether a game cut is pending since the flip before; a crossing marks the frame that flip
   closes (`RdCamera.cut` 2, `RD_SNAP_WALL` against the frame before), not the next;
   `gsb_ResetGSSystem` forgets the eye (`checkCameraWall`).
+- `rd_reduce_float_test.c` (`rd_reduce_float`, `rd_reduce_float_sabotage`; `rd_reduce_hw.cmake`;
+  [RENDER_PERF_2.md](RENDER_PERF_2.md#the-reductions-texel-function-in-float)): the reduction's
+  texel function in float (`port/shaders/reduce_float.hlsli`) mirrored in C float against the uint
+  form of `gs_math.hlsli`: one fold step for every source, texel, factor 0..128 and both roundings,
+  MODULATE for every texel and tint, each step's factor against `gs_fold_applies`, 2^20 drawn
+  chains with the edges, the body's choice (the identity's copy) and the switch's words; with
+  `--sabotage` the float step's floor is made a rounding and the program must find a case that
+  differs. CPU only.
+- `rd_reduce_float_ab.cmake` (`rd_reduce_float_ab`, `rd_reduce_float_ab_sabotage`): the fixtures of
+  `lists/reduce_float.txt` at the Pixel 4 XL's Enhanced window with the reduction's draw by its float
+  bodies (`ICO_RD_REDUCE_FLOAT=1`) against today's entry (`=0`): the same draws and passes, the
+  presented picture byte for byte, the self-test's pass line, a body named (the path ran); the sabotage twin
+  draws every taken draw by the copy and a picture must differ.
 - `rd_hold_test.c`: the paused scene's hold, its CPU half (`rd_hold`, no device;
   [RENDER.md](RENDER.md#the-paused-scenes-hold)): the change counters (a texture made, given the same
   texels and new ones, a rectangle of each, destroyed; a mesh made, morphed to the same stream and to
   another, destroyed: one change each, none for the same bytes), the lists key (another menu and the
   menu recorded first keep it; one scene colour word, one state command, one command more change it; a mesh draw's live mesh written again keeps it,
-  the interpolation's scratch mesh rewritten changes it),
+  the interpolation's scratch mesh rewritten with the same bytes keeps it and one byte of its stream,
+  an index, a batch word, its tiles or the draw's payload changes it),
   the state key (a setting), the frame's rules (a plain frame, the aura's FEED128 carried, the motion
   blur's DISPLAY, list 11 under a Z test, reading WORK0 or drawn into WORK0, a keep frame) and
-  `rd__hold_why` for every input. `rd_hold_ab.cmake` (`rd_hold_ab`): the fixtures of
+  `rd__hold_why` for every input; the copy while the scene moves (`rd__hold_motion_step` over
+  recorded frames' keys: a still sequence copies at every picture, a moving one leaves 4 of 9 out
+  and copies again once the key repeats, a picture without a key forgets); what moved the key
+  (`rd__hold_moved_where`: another menu nothing, one colour word a command at the sprite's index, one
+  command more list 0's length, parts over the cap not recorded); a picture shown again (a keep frame
+  with no command) not counted as the pause's end, a keep frame with a command counted (the sabotage
+  twin). `rd_hold_ab.cmake` (`rd_hold_ab`): the fixtures of
   `port/render/test/fixtures/lists/hold.txt` replayed with `--repeat 8`, every tick taken as paused
   (`ICO_RD_SCENE_HOLD=paused`) against `=0`, at the tablet's 3x path with and without the late pass
   and at Enhanced 2x 4:3: every target after the last tick, the last picture, and that picture under
@@ -1155,6 +1182,13 @@ default, is tested by `vu1`, `rd_native` (`checkStripCamera`), `rd_region_stats`
   input. The pictures: `rd_replay_tool DUMP out.png --interp 0.9 DUMP --interp-any --presents 3
   --present WxH` (a dump as its own tick before: nothing moves) writes the same PNGs with and without
   `ICO_RD_STILL_REPRESENT=0`, and its lines say which presents were `shown again`.
+- `rd_traffic_ledger.cmake` (`rd_traffic_ledger`): the traffic ledger (`rd_replay_tool --traffic`,
+  `port/rhi/rhi_ledger.h`; RENDER_PERF_3.md, "The traffic ledger") on the fixtures of
+  `port/render/test/fixtures/lists/traffic_ledger.txt` (`fx-shadow-wide`) at the Pixel 4 XL's device fakes on the
+  VkRenderPass path, Enhanced at 1280x960: a total line with 8 passes or more, list 0's pass on SCENE storing its colour
+  and depth each with a reader named (not `none`), a stencil store read by the shadow count's sampling, a SCENE colour
+  load read by a blend, the present's store presented. The path ran: those lines exist only where the ledger recorded
+  the replay's passes and draws.
 - `rd_replay_tool_still.cmake` (`rd_replay_tool_still`): the still re-present on the fixtures of
   `port/render/test/fixtures/lists/replay_still.txt` (the title's castle, `fx-boot-0200`), each as its own tick
   before, 4 presents at Enhanced 4:3 2x at 1280x960: presents 1 to 3 end `; shown again`, and all four pictures are the same bytes
@@ -1751,9 +1785,10 @@ default, is tested by `vu1`, `rd_native` (`checkStripCamera`), `rd_region_stats`
   box (inside 800 px, clipped 450, outside 0, the scissor mode's w range 1250, behind the eye the
   whole target), the costs and compare lines word for word from two made-up records of stage 42's
   shape (the two-pass blend, two DATE breaks and an aura break with their MB, three snapshots by
-  why, list 0's boxes against its triangles and a list without boxes, the GPU ms a picture, the
-  pre-pass's and the draws' vertex invocations, the glow plans, robust access's words), a
-  dual-source device (no two-pass clause) without the pre-pass (9 a triangle), a short buffer
+  why, list 0's boxes against its triangles and a list without boxes, the GPU ms a picture with
+  list 11's own bucket (the pause menu's list), the pre-pass's and the draws' vertex invocations,
+  the glow plans, robust access's words), a dual-source device (no two-pass clause) without the
+  pre-pass (9 a triangle), a short buffer
   (`rd_perf_more`).
 - `rd_perf_split_test.c`: the 10 s block's split lines (`port/render/rd_perf_split.h`), word for
   word from made-up records and pieces: the VU pre-pass's end at the compute stage (two of three
@@ -2036,6 +2071,37 @@ default, is tested by `vu1`, `rd_native` (`checkStripCamera`), `rd_region_stats`
   `ICO_RD_SNAP_TILE=0` and `1`: the self-test passed, every PNG byte for byte, no fewer passes, at
   least one composite over the live tiles over the list; `_sabotage`: refused, none tiled, the same
   bytes ([RENDER_POST.md](RENDER_POST.md#the-shadow-tiles-on-the-snapshot-path)). No device: SKIP.
+- `rd_date_area_test.c` (`rd_date_area`, CPU): the gate; `ICO_RD_DATE_AREA`'s words; the pass's
+  area and load op (`rd__date_area_form`) over the Pixel 4 XL's play take, the whole target and the
+  last texel, refused (the pass unchanged) for empty takes, takes past an edge and a pass with no
+  colour, the sabotage's area one texel right and cut to the pass; without a device a pass kept
+  whole and counted, the self-test asking nothing, the `--stats` words. `rd_date_area_selftest`
+  (`selftest`, `ICO_RD_DATE_AREA=1`, a 640x448 scene at 2x): the start-up self-test passed, the
+  unit on, no validation error; `rd_date_area_sabotage` (`ICO_RD_DATE_AREA=sabotage`): the
+  self-test refused, the unit off. `rd_date_area_ab.cmake` (`rd_date_area_ab`,
+  `rd_date_area_ab_sabotage`): the fixtures of `lists/date_area.txt` at the Pixel 4 XL's setting
+  with DATE by the snapshot, `ICO_RD_DATE_AREA=0` and `1`: the self-test passed, every PNG byte for
+  byte, the same draws and passes, at least one snapshot over its area that is a part of the target
+  over the list; `_sabotage`: refused, none over its area, the same bytes
+  ([WORK_BUFFERS.md](WORK_BUFFERS.md#the-date-snapshots-pass-over-its-area)). No device: SKIP.
+- `rd_sheet_half_test.c` (`rd_sheet_half`, CPU, `ICO_RD_SHEET_HALF=0`): the gate's every reason
+  and the first that holds; the target's size (3042x1440 to 1521x720, odd sizes up); the sheets
+  target's blend (a lerp's colour SCENE's own and its T `T (1 - f)`, an add's T kept, A written)
+  and no other key's (SCENE's, the overlay's, a subtractive mode); the composite's (ONE,
+  SRC_ALPHA, RGB); `ICO_RD_SHEET_HALF`'s words; off, the hooks take nothing (the temporaries'
+  slots as before, no depth kept, no key added, the replay's state as it was) and the `--stats`
+  words. `rd_sheet_half_selftest` (`selftest`, `ICO_RD_SHEET_HALF=1`, a 640x448 scene at 2x): the
+  start-up self-test passed, the slot reserved, the unit on, no validation error;
+  `rd_sheet_half_sabotage` (`ICO_RD_SHEET_HALF=sabotage`): the self-test refused, the unit off.
+  `rd_sheet_half_ab.cmake` (`rd_sheet_half_ab`, `rd_sheet_half_ab_sabotage`): the fixtures of
+  `lists/sheet_half.txt` at the Pixel 4 XL's setting with DATE by the snapshot,
+  `ICO_RD_SHEET_HALF=0` and `1`: the self-test passed, each fixture's sheets reduced and refused
+  and its picture's largest level difference and pixels over 2 levels printed
+  (`tools/png_level_diff.py`), at least one sheet reduced over the list; `_sabotage`: refused,
+  none reduced, every PNG the same bytes, the same draws and passes. `png_level_diff_selftest`:
+  the measure on three known pictures; `png_level_diff_sabotage` (`WILL_FAIL`): the count over 1
+  level instead of 2 must fail ([WORK_BUFFERS.md](WORK_BUFFERS.md#lists-4-6s-sheets-at-reduced-size)).
+  No device: SKIP.
 - `rd_shadow_rects_test.c` (`rd_shadow_rects`, CPU): `ICO_RD_SHADOW_RECTS`'s words; the bands
   (`rd_srect_bands`) over 600 random grids: at most the cap asked, every marked pixel inside one,
   no pixel in two; their texels (`rd_srect_texels`) at the Pixel 4 XL's scale, 2x, 1x and 3x with a
@@ -2057,7 +2123,16 @@ default, is tested by `vu1`, `rd_native` (`checkStripCamera`), `rd_region_stats`
 - `rd_tail_depth_test.c` (`rd_tail_depth`, CPU): the dead point (the last kept touch, an unknown
   command, list 10's first ordinal), the writes-off key and every field that refuses it, the
   depth-off state and scale rules, `ICO_RD_TAIL_DEPTH`'s words, a replay's verdict without a device
-  (kept for the self-test), the `--stats` words. `rd_tail_depth_ab.cmake` (`rd_tail_depth_ab`,
+  (kept for the self-test), the `--stats` words, list 11 apart (the menu's draw without the depth,
+  a Z write, DATE, PRIM.AA1 or depth view keeping today's pass, a Z test taking the read-only form,
+  a textured draw at a fractional scale taking the form without the depth only where its check
+  passed, the verdict taken only where the depth is read after the replay, `ICO_RD_L11_NODEPTH`'s
+  words). `rd_l11_pass_test.c` (`rd_l11_pass`, `rd_l11_pass_sabotage`): three synthetic paused
+  frames with SCENE's depth read after the step (the effects depth forced), list 11 apart off and
+  on: SCENE's colour and depth byte for byte, the form without the depth and the read-only form
+  each ran, a list that writes the depth kept; `_sabotage`: that list taken without the depth and
+  its depth apart ([WORK_BUFFERS.md](WORK_BUFFERS.md#the-last-step-without-scenes-dead-depth)). No
+  device: skipped. `rd_tail_depth_ab.cmake` (`rd_tail_depth_ab`,
   `rd_tail_depth_sabotage`): the fixtures of `lists/tail_depth.txt` with the fades fold off, the
   store plan and its poison, `ICO_RD_TAIL_DEPTH=0` against `1` (and `writes` at the Pixel 4 XL's
   setting) at the Pixel 4 XL's setting, Enhanced 2x and without dual-source blending: the self-test
@@ -2073,6 +2148,11 @@ default, is tested by `vu1`, `rd_native` (`checkStripCamera`), `rd_region_stats`
   of U on) must change a target; `_checksabotage`: `=checksabotage` (the same in the check alone)
   fails the check, no reduction in two passes, every target the same bytes
   ([WORK_BUFFERS.md](WORK_BUFFERS.md#the-glows-reduction-in-two-passes)). No device: SKIP.
+- `rd_glow_cleanup_ab.cmake` (`rd_glow_cleanup_ab`): `lists/glow_cleanup.txt`,
+  `ICO_RD_GLOW_CLEANUP_SKIP=0` against `=1` at the Pixel 4 XL's window with the start-up checks:
+  the skip's self-test passed, at least one clean-up sprite not drawn over the list, the same
+  presented bytes ([RENDER_PERF_2.md](RENDER_PERF_2.md#the-glows-clean-up-skipped-in-a-lamps-picture)).
+  No device: SKIP.
 - `rd_glow_band_test.c` (`rd_glow_band`, CPU): the verdict from each input (the switch, each of the
   lamps' answers, the source's format, an empty band, a band of every row, rows past the target),
   `ICO_RD_GLOW_BAND`'s words, a rows pass asked without a device (over every row, counted), the
@@ -2083,6 +2163,39 @@ default, is tested by `vu1`, `rd_native` (`checkStripCamera`), `rd_region_stats`
   over the lamps' rows alone that leaves a row out over the list; `_sabotage`: refused (failed at
   texel), none banded, the same bytes
   ([WORK_BUFFERS.md](WORK_BUFFERS.md#the-glows-rows-over-the-lamps-band)). No device: SKIP.
+- `rd_ro_stencil_test.c` (`rd_ro_stencil`, CPU): the rule that leaves a read-only pass's stencil
+  untouched (`rd__ro_stencil_rule`) against a model of the stencil's users over 20000 synthetic
+  frames (the shadow window's volumes and resolve tests, DATE's bit and the shadow tiles' marks set
+  and tested in one pass, read-only passes inside a live window): no untouched pass holds a draw
+  with a stencil mode (the guard's test, `rd__ro_stencil_violates`), some passes untouched, none
+  without the load op or off, the sabotage twin (a live window untouched too) caught; the guard's
+  truth table and the why texts; the form's table (`rd__ro_stencil_form`: the load op NONE, else the
+  layout, `ICO_RD_RO_STENCIL=layout` the layout alone). `rd_ro_stencil_ab.cmake` (`rd_ro_stencil_ab`): the fixtures of
+  `lists/ro_stencil.txt` (the shadow window's) at the Pixel 4 XL's setting on the VkRenderPass
+  path (`ICO_VK_LEGACY_PASSES=1`, the phone's; dynamic rendering's read-only pass takes the cut in
+  `rd_fog_ro_ab`), the fog read in place,
+  `ICO_RD_RO_STENCIL=0` against the default (the load op NONE) and against
+  `ICO_RD_RO_STENCIL=layout` (the Vulkan 1.1 form, forced): every pass-dump PNG and the picture
+  byte for byte, the same passes and draws, no guard hit, the third run's form "layout", at each
+  setting at least one read-only pass with its stencil not loaded in each form
+  ([RENDER_PERF_3.md](RENDER_PERF_3.md#the-shadow-breaks-stencil)). No device, or neither form:
+  SKIP.
+- `rd_glow_rows_test.c` (`rd_glow_rows`, CPU): the glow's paste rows bound (`rd__glow_rows_bound`)
+  against a row model of the chain on 3000 synthetic lamp sets (lamps at the top and the bottom
+  edge, one row, none, WORK2 whole; CLAMP, and REPEAT on a period at, above or not known; the
+  blur's taps with stale WORK1 rows past WORK0's, or none; WORK0 at 96, 128 and 256 rows): every
+  model-lit SCENE row inside the bound, rows left out in more than a third of the cases, the
+  sabotage twin (every window one source texel narrower, no row of slack) caught in more than a
+  tenth; a lamps case at the phone's shape, the forms refused, `ICO_RD_GLOW_ROWS`'s words.
+  `rd_glow_rows_ab.cmake` (`rd_glow_rows_ab`, `rd_glow_rows_sabotage`): the fixtures of
+  `lists/glow_rows.txt` at the Pixel 4 XL's setting with the pass area on (`ICO_RD_PASS_AREA=1`;
+  the opening's with list 11's dim and fade left out, `--nop 11:26,11:61`, so its paste's pass
+  ends at the paste),
+  `ICO_RD_GLOW_ROWS=0` against `1`: every pass-dump PNG and the picture byte for byte (SCENE in RGB: its alpha after the
+  paste is dead), the same
+  passes and draws, at least one paste over its rows that kept fewer SCENE rows than SCENE holds;
+  `_sabotage`: the bound's first half dropped, some picture apart
+  ([RENDER_PERF_3.md](RENDER_PERF_3.md#the-glows-paste-over-its-rows)). No device: SKIP.
 - `rd_aura_alpha_test.c` (`rd_aura_alpha`, CPU): `fx_frame_ps`'s above-1x box on the aura's
   AURA_WORK into WORK0 (two loops under CLAMP with a crop and TEX0 sizes, each row's rounding,
   MODULATE with TCC, FBA) against `fx_aura_alpha_ps`'s 9 x 14 window with clamped weights, written
@@ -2094,6 +2207,19 @@ default, is tested by `vu1`, `rd_native` (`checkStripCamera`), `rd_region_stats`
   by the entry over the list; `_sabotage`: refused (failed at texel), none by the entry, the same
   bytes ([RENDER_PERF_2.md](RENDER_PERF_2.md#the-auras-alpha-into-work0-at-fixed-taps)). No device:
   SKIP.
+- `rd_aura_lerp_test.c` (`rd_aura_lerp`, CPU): `fx_frame_ps`'s path for the aura's moved paste
+  (the coverage, U and V by `gs_div_trunc_rcp`, LINEAR or nearest, `fx_axis` under CLAMP or REPEAT
+  with a crop and TEX0 sizes, TEXA, `fx_tfx`, the alpha test, the As factor) against
+  `fx_aura_lerp_ps`'s, written out in C with `gs_math.hlsli` itself: the phone's sprite over a grid
+  of SCENE and its last rows, 400 random sprites (sizes, scales, UVs before and past the texture,
+  TEX0 sizes short of it and past it, colours) texel by texel, the same output; the gate's twelve
+  refusals each counted by its reason and each refused form but FBA's, the key's and the size's shown to differ
+  somewhere; the shader's statements and no loop. `rd_aura_lerp_ab.cmake` (`rd_aura_lerp_ab`,
+  `rd_aura_lerp_sabotage`): the fixtures of `lists/aura_move.txt` at the Pixel 4 XL's setting
+  without the local read, the move on, `ICO_RD_AURA_LERP=0` against `1`: the self-test passed,
+  every PNG byte for byte, the same passes and draws, at least one moved paste by the entry over
+  the list; `_sabotage`: refused (failed at texel), none by the entry, the same bytes
+  ([RENDER_PERF.md](RENDER_PERF.md#the-auras-moved-paste-by-its-own-entry)). No device: SKIP.
 - `rd_post_lean_test.c` (`rd_post_lean`, CPU): `ICO_RD_POST_LEAN`'s words, the slots, the gate
   (the phone's paste and motion blur taken with PABE, FBA and CLAMP either way where the entry
   allows; another RGBAQ, the paste's FIX 100 or FBA, the motion blur's FIX 129 and the straight-line
@@ -2107,6 +2233,76 @@ default, is tested by `vu1`, `rd_native` (`checkStripCamera`), `rd_region_stats`
   drawn lean over the list; `_sabotage`: refused (failed at texel), none lean, the same bytes
   ([RENDER_PERF_2.md](RENDER_PERF_2.md#the-pastes-and-the-motion-blurs-lean-entries)). No device:
   SKIP.
+- `rd_fold_dead_test.c` (`rd_fold_dead`, `rd_fold_dead_sabotage`, CPU): list 11's dead last sprites
+  (`rd_fold_dead.c`) against a model of the run drawn: 400,000 random runs of up to 8 full-frame or
+  bar lerps (factor 0, 0x80 or between) over a texel on each kind of row, applied under the GS's
+  floor and the blender's nearest level, whole and without the sprites the rule calls dead; colour
+  and alpha must match, and the letterboxed cutscene's own run (dim, brightness, fade, bars) must
+  give the dim alone. `--sabotage` takes every factor-0 sprite and must differ.
+- `rd_reduce_window_test.c` (`rd_reduce_window`, `rd_reduce_window_sabotage`, CPU): the reduction
+  into the window's image (`rd_reduce_window.c`): its map of the image's pixel to the reduction's
+  SCENE texel against the box blit's own read (the pixel centre's place in the turned viewport,
+  `rd__turn_rect`, blit_vs's turn of it, the source window, nearest) over every quarter turn, four
+  picture sizes (the Pixel 4 XL's 3040x1440 among them), whole and inset boxes, source crops,
+  mirrored or not and whole offsets (327,905,664 pixels, none may differ), and the present's rule
+  against its model over every combination of its facts. `--sabotage` reads the turn the wrong way
+  round and must differ.
+- `rd_reduce_window_ab.cmake` (`rd_reduce_window_ab`): the fixtures of
+  `test/fixtures/lists/reduce_window.txt` at the Pixel 4 XL's setting on the VkRenderPass path,
+  upright and turned (`ICO_VK_FAKE_TRANSFORM=90`, the present turned in one pass):
+  `ICO_RD_REDUCE_WINDOW=0` against the default, the presented picture byte for byte, the traffic
+  ledger at least one pass fewer where the form was taken (the reduction's pass, and a black clear of
+  DISPLAY flushed as a pass of its own with it); at least one take in each form; the sabotage on
+  the first take must change the picture; on the first fixture in each form,
+  `ICO_RD_REDUCE_WINDOW=0` with `--present-linear` (the present of one texel a pixel read with the
+  settings' linear filter, as before the nearest read) the same bytes as without it, and the tool's
+  `present: N read linear at one texel a pixel` with N above 0.
+- `rd_sheet_price_test.c` (`rd_sheet_price`, CPU): the rc bench's sheet fold rows' run finder on
+  synthetic command streams: the boat's shape (a list 5 run of 21 members with a state command
+  between each pair, a shorter run of another texture before it) found at its indices; runs split
+  by another action, a texture change and a list change, the longest taken; each condition of
+  the member's rule broken alone refuses it; fewer than 4 members no run; the rows' names, taps
+  and depth words ([RENDER_PERF_3.md](RENDER_PERF_3.md#the-boats-stacked-sheets-priced)).
+- `rd_try_rows_test.c` (`rd_try_rows`, CPU): the rc bench's experiment rows (`rd_try_rows.h`):
+  the rows' names (under 96 bytes, distinct, beginning "tryrev:", priced); with no row in force no
+  scene factor, the aura row off and the fade not taken; the bench's switch without a device puts
+  each row in force and back.
+- `rd_l0_price_test.c` (`rd_l0_price`, CPU): the rc bench's list 0 price rows (`rd_l0_price.h`):
+  the rows' names (under 96 bytes, distinct, beginning "list 0", priced) and their DrawCB words
+  (0 to 3, the words `vu_pixel_price` reads); the price entry of every fragment slot (the lean
+  nd entries the discard-free one, the s, a and b entries the discarding one, the lean entries'
+  early twins the early one, every other slot none); the entries' slot names; the fragment slots
+  within 224 ([RENDER_PERF_3.md](RENDER_PERF_3.md#list-0s-fragment-work-priced)).
+- `rd_vtx_price_test.c` (`rd_vtx_price`, CPU): the rc bench's vertex price rows (`rd_vtx_price.h`):
+  the rows' names (under 96 bytes, distinct, beginning "list 0's" or "list 3's" but never the cost
+  split rows' "list 0: " or "list 3: ", ending "(vertex price)"), which are exact and which SCENE
+  pass each changes; the half count and the split point (whole triangles, a split only from 6
+  triangles, its halves the draw); the vertex shaders that draw a VU mesh (`vu_main_vs`, the
+  native draw's six, the plain path's, the program entries but the particles'); no account line
+  before it is armed ([RENDER_PERF_3.md](RENDER_PERF_3.md#the-vertex-and-binning-side-of-the-big-passes-priced)).
+- `rd_gpuclock_test.c` (`rd_gpuclock`, CPU): the rc bench's calibration pass (`rd_gpuclock.h`):
+  the span of its two stamps and what it takes out of the picture's GPU time and display wait
+  (a wait shorter than the span held at 0; a missing stamp or one out of order changes nothing),
+  the stamps' indices, the GPU clock files' line (every kgsl file named, read once) and the
+  sample that reads nothing where no file read at the probe
+  ([ANDROID_DIAGNOSTICS_BENCH.md](ANDROID_DIAGNOSTICS_BENCH.md#the-calibration-pass)).
+- `rd_pass_order_test.c` (`rd_pass_order`, CPU): a picture's pieces in their order with their
+  median GPU times (`rd_pass_order.h`) from three synthetic timed replays: each piece's median,
+  two like pieces of one replay (the glow's WORK0 passes) kept apart by their rank, a piece one
+  replay lacks ("in 1 of 3"), the order by mean place, the bytes a piece asked for, the line's
+  words and its sum of medians, an even count's median, a short buffer ending in "...", and the
+  line with nothing timed ([RENDER_PERF_3.md](RENDER_PERF_3.md#where-the-gpus-time-sits-by-pass)).
+  Then the VU pre-pass's two passes with the record's rows changing from replay to replay, and a
+  DATE snapshot of changing area: one row each (not one a size), the sizes as a range
+  (`record 1024x7-15`), no "in K of N"; and the twin: a full pass of another size is another row.
+- `rd_vu_pp_rows_test.c` (`rd_vu_pp_rows`, CPU): the VU pre-pass records' content key
+  (`rd_vu_pp_rows.h`): equal inputs one key, a float of the matrix, the stream's place or the
+  vertex count changed another, a byte moved from one part to the next another (the sabotage twin
+  without the parts' lengths collides there), an empty part not a missing one; the unchanged
+  count between two pictures' keys as a multiset (one key recorded three times against two: two
+  unchanged; the twin that reuses a key counts three), a still picture all unchanged, a moved view
+  none; the rows' words and names, no row without a device
+  ([RENDER_PERF_3.md](RENDER_PERF_4.md#the-vu-pre-passs-passes)).
 - `rd_mblur_axis_test.c` (`rd_mblur_axis`, CPU): `ICO_RD_MBLUR_AXIS`'s words, every reason's words,
   the slot's name; the table's values against `fx_mblur_ps`'s statements in C floats at every texel
   of the Pixel 4 XL's play (3.75 x 3.214 with and without Full pixel's crop), its title (5.9375 x
@@ -2149,3 +2345,68 @@ default, is tested by `vu1`, `rd_native` (`checkStripCamera`), `rd_region_stats`
   `rd_sheet_bake`'s looks section), `above1x_ref.c`/`.h` (the above-1x
   kernels and the fog's formula on the CPU, written from their definitions).
 
+- `rd_draw_pattern.cmake` (`rd_draw_pattern_mali`, `rd_draw_pattern_powervr`,
+  `rd_draw_pattern_adreno`, `rd_draw_pattern_desktop`; `rd_draw_pattern.cmake`; issue 179): the
+  draw pattern gate ([TESTING.md](TESTING.md#the-draw-pattern-gate)): the fixtures of
+  `test/fixtures/lists/draw_pattern.txt` ([TESTING_FIXTURES.md](TESTING_FIXTURES.md)) once each
+  under the profile's fakes with `rd_replay_tool --stats --game-selftests`, every count of each
+  fixture's line in `test/draw_pattern/<profile>.txt` equal (the GPU draws and passes, the VU draw
+  merge's draws, GPU draws, merged and alone, code 36's pairs fused, kept apart and each reason,
+  under one pipeline already, the two-pass blend's draws drawn twice, their VU triangles and its
+  colour pass alone, the pipelines made); a change fails with each count's old and new value and
+  the sentence to update the table and name the change in the release's device checklist; a table
+  marked `ungenerated` fails with the command that writes it (the target `rd_draw_pattern_tables`,
+  `-DWRITE=1`). The path ran: the profile's fakes in each run's log, the game self-tests' line,
+  every count's line, each fixture's declared `prepass_vertices` under `mali` and `desktop`, the
+  two-pass blend's draws over the list under `mali`; SKIP without a device.
+
+- `rd_diag_notes_test.c` (`rd_diag_notes`; `rd_diag_notes.cmake`, CPU): the display line's width
+  note and the upload ring's grow words (`rd_diag_notes.c`, issue 179): the line at the start, the
+  frame's width changed alone written once more with ` (written again: the frame's width changed
+  from 512)`, later changes alone not, a change with another reason written without the words;
+  the ring's words with no ring before, made and never used, made and used (`; the 32 MB ring it
+  replaces was made 41.2 s before, last used 0.08 s before for 31 MB`), a new ring's note; short
+  buffers cut and ended.
+- `rd_ledger_test.c` (`rd_ledger`; `rd_ledger.cmake`, CPU; [SCENE_LEDGER.md](SCENE_LEDGER.md)):
+  the scene ledger's tally and text from synthetic scenes. A model left out by each reason in
+  ten ticks, twice in each, five of them between ticks: its row reads `never drawn; left out by
+  <the reason's words> in 10 ticks (5 with the cameras between ticks), 20 draws or parts` (the
+  port's tests in pictures, between ticks; the whole object's box `times`), and the header's
+  counts. A model built and never drawn nor left out reads `never drawn, no reason recorded, 1
+  mesh built`, before the drawn rows, counted in the header; carried into the next stage it reads
+  `built before the stage began` while a drawn or left out row is not carried. A drawn row reads
+  back with `sscanf` as put in (831 ticks, 1662 draws, two a tick counted as one tick). The
+  replay's half added into the game's (one row a name). The table full: 256 rows in order, five
+  names past it counted, a known name still found, stray rows and reasons ignored; a long name cut
+  to 23 bytes, no name `(no name)`. The effects line (`none`; fog's last strength, shadow
+  volumes' triangles). The text's bounds: 58 rows, 48 listed and `10 more models not listed`,
+  every line the ledger's and under 1500 bytes, a 40-byte buffer cut and ended, no buffer
+  nothing. The kept stages: the last four, oldest first, then the stage in play. The cost: a
+  draw's tally over 4 million calls under 40 ns on average or within six times a control loop of
+  the same additions in the same run. One model one row from the call sites' name sources (the
+  mesh's name cut to 23 bytes, a model pack's `<model> part 12` cut inside `part`, the box cull's
+  and the hide's whole name, for names of 10, 18 and 30 bytes); the row cache looked up only at a
+  new id or epoch. A row hidden by the game's flag reads `hidden by the game's flag (its display
+  flag off) in 3 ticks` and the header counts it apart from rows with no reason; a drawn row's
+  triangles hidden by the content table and drawn over an overlap; an unnamed `(a grid)` row of
+  the draw filter. The rows listed (issue 221): past 60 rows the game hid, a model built in the
+  stage and never drawn (10790 triangles, then one of 12) and a model left out at times are
+  listed, in that order before the hidden ones, and 15 rows counted. Textures: the counts line, the failed ones by name with why, the replaced ones
+  by name, the table bounded at 256. The cost of a busy tick (3000 draws of 300 meshes, 60 box
+  drops, 100 skips) over 2000 ticks, printed and under 250 us.
+- `rd_shape_test.c` (ctest `rd_shape`; [CRASH_LOGS.md](CRASH_LOGS.md)): the draw shape audit's pure
+  part with the shapes of issue 179's start: the compaction's own test (one merged compacted draw a
+  pass at 0) and its coverage line word for word with nothing play drew that it did not; the
+  twins' test's replay 28 (seven compacted draws in one pass at 0, 15 .. 90, five not a multiple
+  of 4, two fillers alone read back, twin draw passes); play's frames (two passes of four draws,
+  three misaligned each, one filler-only, zero-area cull draws) and the 10 s line word for word,
+  emptied after; the ring's pass line word for word, the oldest of 37 passes dropped; the fillers
+  from counts texels (a call keeping nothing counted, calls past the texels not read); replays of
+  other frames numbered 0 in no tally; a test drawing a class makes it covered; every text cut
+  at its buffer.
+- `rd_loss_test_pick_test.c` (ctest `rd_loss_test_pick`; [CRASH_LOGS.md](CRASH_LOGS.md)): which
+  start-up check copy a loss names: the wait's submission before the first open one, the newest
+  stamped copy when the backend names none (an unstamped one never), none when it names another
+  replay or there is no copy.
+
+- `rd_volume_pairs_test.c` (`rd_volume_pairs`, `rd_volume_pairs_selftest`, `rd_volume_pairs_sabotage`; `rd_volume_pairs.cmake`): the shadow volumes' shared side quads left out (`rd_volume_pairs.c`, `rd_volume_pairs_plan.c`; [RENDER_PERF_2.md](RENDER_PERF_2.md#the-shadow-volumes-shared-side-quads)). `cpu`: hand-made pairs (two prisms on one edge: one pair, four triangles left out; none with a sign flipped, a corner's z or x one unit off, a thin quad, an untagged strip), the cut over 300 random grid meshes (every kept triangle once, in its list's order, four triangles a pair), the same meshes on a CPU rasterizer with the GPU's rules (corners snapped at 0.5x to 3.75x, one owner a shared edge, interpolated depth, GEQUAL, `INCR` and `DECR` mod 64): the stencil drawn whole and cut the same where every fragment passes or every one fails, and where the stored depth lies across the volumes every differing sample lies under left-out triangles of which some pass and some fail (a sliver); the sabotaged cut (the increments alone) differs in most scenes; all of this the earlier form (every shared pair); then the exact form: hand-made pairs (the same primitives: one pair; a far corner one unit off: no match; the other diagonal, and the same diagonal with a triangle's corners in another order: refused and counted while the earlier form pairs them; a corner outside the limit: no candidate; the sabotage twin: the increment alone) and 200 random meshes of mixed winding (a third of the caster triangles clockwise, extruded with the opposite sign) with the stored depth across the volumes: the stencil drawn whole and cut by the exact form the same byte for byte in all 200 scenes, the earlier form differing in most, the sabotage differing; the cut's time on five lamps-size strips (the quickest of 200, held under 5 ms outside sanitizer builds). `frames`: the renderer at Enhanced 2x, the start-up self-test passed (the exact pairs the same in every band) and the unit on, the bench's force off, its earlier form, and back; `sabotage` (`ICO_RD_VOLUME_PAIRS=sabotage`): refused, off. 77 (SKIP) without a device.

@@ -47,8 +47,8 @@ int rd_vez_eligible(const RdVezPass *p, int *ez)
             return RD_VEZ_NODUAL; /* its _nodual module: no early build */
         }
         e = RD_VEZ_LEAN + vl - 2;
-    } else if (p->pm < 0 || p->pm >= RD_VPM_ENTRIES) {
-        return -1;
+    } else if (p->pm < 0 || p->pm >= RD_VPM_FBA) {
+        return -1; /* (the FBA entries, rd_vu_pm.h: no early twin) */
     } else if (p->pm < RD_VPM_NP) {
         /* rd_vu_pm.h: 8 fix + 4 lod + form; the nd form has no discard and
            declares early fragment tests already */

@@ -34,7 +34,15 @@ tests, from `rd_store_plan_test.c` to `rd_glow_light_ab.cmake`. The entries read
   for it): skipped, but not with a later read, a depth or the cut off; after a skip a read of
   AURA_WORK shows the clear's colour (its green fill gone), a later replay drawing its left half
   leaves the right half the clear's colour, a later replay clearing it first leaves that clear; the
-  last store: list 0 clears SCENE and draws Z-tested, list 4 draws on WORK3, then on SCENE a sprite,
+  pending at the first touch's start-up self-test (`rd_clear_due.c`) asked with
+  `ICO_RD_CLEAR_DUE=check`: passed and the default on by it, then `=sabotage`: refused at a texel
+  and the default off; the constant read after the pended clear's touch (AURA_WORK filled, the
+  aura's frame three times, then a frame whose sprite covers AURA_WORK's left half, the pending
+  forced off and on): WORK0's sprite after the half sprite reads AURA_WORK (no constant read either
+  way) and WORK0 is the same bytes both ways, and the rc bench's pair forced on and off each counts
+  the clear it moved (`rowReplaced` 1 and 1); `rd_pass_cut_const_sabotage` runs that cell alone with
+  `ICO_RD_CONST_BEFORE=sabotage` (the pended clear noted as of its touch) and passes when the cell
+  fails; the last store: list 0 clears SCENE and draws Z-tested, list 4 draws on WORK3, then on SCENE a sprite,
   the depth's last touch and another sprite: `storeLastDropped` 1 on, 0 off, one depth store more
   dropped, SCENE byte for byte; a copy or a draw on another target between: 1 (the pass begun at
   the touch), a DATE draw between: 0 with one last store counted as kept for a DATE draw
@@ -126,6 +134,12 @@ tests, from `rd_store_plan_test.c` to `rd_glow_light_ab.cmake`. The entries read
   none early, no fill pass of its own; against the late pass off (`rd__late_pass_force(0)`) SCENE's
   colour and depth byte for byte, one render pass fewer, the crack filled and each copy the repeat
   laid of it the filled texel's bytes; the main checks leave out the repeat's outer columns.
+- `rd_crack_carry` (`rd_crack_test 2 carry`, `ICO_VK_FAKE_LIMITS=moltenvk`; `rd_late_pass.cmake`):
+  a clear of WORK3 after the fog (list 6), pending when the crack fill swaps SCENE, and a sprite
+  over WORK3's left half (list 8); the clear carry forced on: the swap on against the swap off (the
+  snapshot copied, the clear recorded at `takeSnap`'s `endPass`) and against the swap on with the
+  carry off: one clear carried and one render pass fewer with the swap and the carry, SCENE's
+  colour and depth and WORK3 byte for byte, WORK3's right half the clear's colour.
 - `rd_crack_heldglow` (`rd_crack_test 2 heldglow`, the same fakes): `rd_crack_held`'s frame with a
   sprite into WORK2 under a Z GEQUAL test of SCENE's depth after the mask (a lamp's stand-in, no Z
   write) and the glow's paste (WORK0 added over SCENE, Cs * FIX + Cd at FIX 128, the fx plan's
@@ -307,7 +321,7 @@ tests, from `rd_store_plan_test.c` to `rd_glow_light_ab.cmake`. The entries read
 - `rd_reduce_hw_ab.cmake` (`rd_reduce_hw_ab`, `rd_reduce_hw_sabotage`; `rd_reduce_hw.cmake`): the
   fixtures of `test/fixtures/lists/reduce_hw.txt`, `ICO_RD_REDUCE_HW=0` against `=1`,
   `--pass-dump --stats`, at the PowerVR phone's setting (Enhanced 2364x1080, full height, Full
-  pixel, the tile class's fakes), Enhanced 2x and 3x at 4:3 at full height, and the phone's
+  pixel, the tile class's fakes), Enhanced 2x at 4:3 at full height, and the phone's
   setting without dual-source blending: every PNG the same bytes, the same draws and passes, arm 0
   off, arm 1 on with its self-test passed and every reduction above 1x by `sprite_reduce_ps`, at
   least one at each setting; the path ran at the phone's setting (`reduce_hw_seen`,
@@ -357,17 +371,20 @@ tests, from `rd_store_plan_test.c` to `rd_glow_light_ab.cmake`. The entries read
   refuses (`failed at texel`), arm 1 off with the same bytes.
 - `rd_flat_hw_test.c` (`rd_flat_hw`; `rd_flat_hw.cmake`): an untextured screen draw by its own
   entry's pure parts: the key's form taken (a LERP blend, none, a depth neither tested nor written,
-  the two-pass blend's colour and alpha passes) and each field that refuses it; a textured DrawCB
+  the two-pass blend's colour and alpha passes), the second form (a Z write under Z ALWAYS, any
+  colour mask) and each field that refuses either (another depth test, the alpha test, ...); a textured DrawCB
   and each held flag refused, the run-time words free; the twin; the start-up set's twins (the
   blended and the unblended key with a stand-in module, the blended key's pair and the unblended
   key's pass without dual-source blending, none for another key); the note (a textured draw not
   seen, an untextured one kept for want of the module, off on the loss ladder's rung, by the
-  switch's 0 and by the bench's force), the unnoted bind untouched; `ICO_RD_FLAT_HW`'s words.
+  switch's 0 and by the bench's force; the second form by the bench's variant, the first not), the
+  unnoted bind untouched; `ICO_RD_FLAT_HW`'s words, every reason's text.
 - `rd_flat_hw_ab.cmake` (`rd_flat_hw_ab`, `rd_flat_hw_sabotage`; `rd_flat_hw.cmake`): the paused
   fixtures of `test/fixtures/lists/flat_hw.txt`, `ICO_RD_FLAT_HW=0` against `=1`, at the Pixel 4
-  XL's Enhanced window, Original 1x, Enhanced 2x and without dual-source blending: every PNG the
-  same bytes, the same draws and passes, arm 1 on with at least one untextured draw by
-  `sprite_flat_ps` and none more than seen; the path ran (`flat_hw_seen`, `flat_hw_taken`);
+  XL's Enhanced window, Original 1x, Enhanced 2x, without dual-source blending and with the fades
+  fold off (`nofold`: the letterbox's bars drawn with their Z write): every PNG the same bytes, the
+  same draws and passes, arm 1 on with at least one untextured draw by `sprite_flat_ps` and none
+  more than seen; the path ran (`flat_hw_seen`, `flat_hw_taken`, at `nofold` `flat_hw_ext`);
   `_sabotage` at the Pixel 4 XL's setting with and without dual-source blending: the self-test
   refuses (`failed at texel`), arm 1 off with the same bytes.
 - `rd_mask_spec_test.c` (`rd_mask_spec`; `rd_mask_spec.cmake`): the glow's mask by its own
@@ -499,14 +516,19 @@ tests, from `rd_store_plan_test.c` to `rd_glow_light_ab.cmake`. The entries read
   dual-source key and other two-pass builds refused; which cases have a dual-source and a `_nodual`
   module; the fold's cases (one composite, two) and the present's, and their refusals; the slots,
   names and layouts, no key added while every entry is off; the shaders' text (no loop, the discard
-  the one branch, the constants the C side assumes).
+  and the fades fold's row split the two branches, the four steps written out, the constants the C
+  side assumes); the reduction with the fades fold (`TEX_FADES`): one to four steps taken with
+  dual-source blending and as the alpha pass, every refusal (no step, five to seven, the colour
+  pass's As, FIX, the alpha test, RGB24, no TCC, untextured, each other held flag), its slot, group,
+  own self-test and twin.
 - `rd_sprite_straight_ab.cmake` (`rd_sprite_straight_ab`, `rd_sprite_straight_sabotage`;
   `rd_sprite_straight.cmake`): the fixtures of `test/fixtures/lists/sprite_straight.txt`,
   `ICO_RD_SPRITE_STRAIGHT=0` against `=1`, at the Pixel 4 XL's Enhanced window, without the local
   read, with the softening in the reduction, Enhanced 2x and without dual-source blending, with
   `--present`: every PNG the same bytes (PRESENT.png among them), the same passes and draws, the same
   draws seen a group, arm 0 off with none turned, arm 1 on with none more than seen; over the list
-  each group turned at least once at its setting; `_sabotage`: the sprites' and the present's
+  each group turned at least once at its setting (the reduction with the fades fold at Enhanced 2x,
+  on `fx-vu-3086`); `_sabotage`: the sprites', the reduction with the fades fold's and the present's
   self-tests refuse, none turned, the same bytes.
 - `rd_glow_straight_test.c` (`rd_glow_straight`; `rd_glow_straight.cmake`): the glow's paste, mask
   and constant fold's straight-line entries: the switch; the slots; the gate (the fixtures' paste and
@@ -538,7 +560,23 @@ tests, from `rd_store_plan_test.c` to `rd_glow_light_ab.cmake`. The entries read
   held, none or one a fog drawn here), arm 1 on with every fog in SCENE's pass; the
   path ran (`fog_early_seen`, `fog_early_inpass`, `fog_early_held`); `_sabotage` at the Pixel 4
   XL's setting with and without dual-source blending: the self-test refuses (`failed at texel`),
-  arm 1 off with the same bytes and passes.
+  arm 1 off with the same bytes and passes; both arms with the depth from a copy
+  (`ICO_RD_FOG_RO=0`).
+- `rd_fog_ro_test.c` (`rd_fog_ro`; `rd_fog_early.cmake`): the fog's depth read in place's pure
+  parts: the plan after the frame's first fog for each command kind (a Z-writing draw on SCENE's
+  depth, DATE and PRIM.AA1 on it, each shadow command, a clear of SCENE, a copy, an exact blend, the
+  point upscale; another target's clear, a culled draw and state commands left alone; the first
+  refusal kept), the pass's end (another colour target, SCENE's colour without its depth, a Z write
+  on another depth) after which nothing counts, the stencil's writes before the fog against the
+  pass's begin, no fog and no plan; the 10 s line's text; the reasons' words.
+- `rd_fog_ro_ab.cmake` (`rd_fog_ro_ab`, `rd_fog_ro_sabotage`; `rd_fog_early.cmake`): the fixtures
+  of `test/fixtures/lists/fog_early.txt`, fog early on in both arms, `ICO_RD_FOG_RO=0` against
+  `=1`, at the Pixel 4 XL's Enhanced window under the tile fakes without the local read, the same
+  on the VkRenderPass path (`ICO_VK_LEGACY_PASSES=1`) and without dual-source blending, `--repeat
+  2`: every PNG the same bytes, the same draws, no more passes, arm 1 on with its self-test passed,
+  at least one fog read in place over the list at each setting; `_sabotage` at the first two
+  settings: the self-test refuses (`failed at texel`), no fog read in place, the same bytes and
+  passes.
 - `rd_turn_all_test.c` (`rd_turn_all`; `rd_turn_all.cmake`): the present turned in one pass's
   pure parts: the reasons in their order (the scaled blit and the overlay none of them), a 12.4
   point turned for each quarter turn against the turn pass's pixel table, its range, the gate's
@@ -832,6 +870,7 @@ tests, from `rd_store_plan_test.c` to `rd_glow_light_ab.cmake`. The entries read
   the fog's self-test (the copy taken), `ICO_RD_FOG_FILL=sabotage` refused by its own (none drawn
   so), both pictures the copy's byte for byte.
 - `rd_volume_fs_test.c` (`rd_volume_fs`; `rd_volume_fs.cmake`, CPU): the shadow volumes' stencil-only entry (`rd_volume_fs.c`): the gate's reasons in order, the `date_clear_ps` twin (the fragment entry alone differs), the volume key without a device (`sprite_ps`, seen, none taken), no twin in the start-up set there, `ICO_RD_VOLUME_FS`'s words, the bench's force, the ledger's row.
+- `rd_volume_bounds_test.c` (`rd_volume_bounds`, `rd_volume_bounds_selftest`, `rd_volume_bounds_sabotage`, `rd_volume_bounds_fake_selftest`, `rd_volume_bounds_fake_sabotage`; `rd_volume_bounds.cmake`): the shadow volumes' closed groups under the depth bounds (`rd_volume_bounds.c`, `rd_volume_bounds_plan.c`). `cpu`: the closure rules on hand-made prisms (closed either way round; a sign flipped, a crack, a missing triangle, degenerate and thin triangles, a corner past the limit open), the plan over 200 random strips (every triangle once, whole, with its sign; each closed group's vertices inside its Z range; an untagged strip one open group), and 400 random scenes on a CPU rasterizer with the GPU's rules (corners snapped at 0.5x to 3.75x, one owner a shared edge, interpolated depth, GEQUAL, `INCR` and `DECR` mod 64, the bounds on the stored depth): the stencil drawn as recorded equals the plan's with each group's widened range, with fragments left out; sabotaged (each group's upper bound cut to its middle) some scene differs. `frames`: the renderer at Enhanced 2x, the start-up self-test passed and the unit on, the bench's force off and back; `sabotage` (`ICO_RD_VOLUME_BOUNDS=sabotage`): refused, off. 77 (SKIP) without a Vulkan device or without `depthBounds`; the `_fake_` twins (`ICO_RD_VOLUME_BOUNDS_FAKE=1`) run on lavapipe with no range set (the sabotage leaving the bounded groups' decrements out).
 - `rd_comp_spec_test.c` (`rd_comp_spec`; `rd_comp_spec.cmake`, CPU): the composites' own entry (`rd_comp_spec.c`): the planner's composite and level keys take their forms, each held field refused alone; the DrawCB's flags (each one `sprite_ps` reads refused, the others taken, the two-pass bits among them, the TEXA word); the twin; the two-pass blend's passes (`g_rd.noDual` by hand): the composite's colour and alpha passes and the level's pass take their forms with `gs.nodual` 1, every other nodual bit, a Z write, the other pass's mask refused, the twin keeps `gs.nodual`, a note on a class without the row kept for the device; no device: seen, kept, none taken, no twin; the words; the ledger.
 - `rd_comp_spec_ab.cmake` (`rd_comp_spec_ab`, `rd_comp_spec_sabotage`; `rd_comp_spec.cmake`): the fixtures of `test/fixtures/lists/comp_spec.txt` ([TESTING_FIXTURES.md](TESTING_FIXTURES.md); the frames of `rd_volume_fs_ab`), `ICO_RD_COMP_SPEC=0` against `=1` at the phone's setting, Enhanced 2x 16:9, the Mali profile at 1x (the two-pass blend's passes by `sprite_comp_ps_nodual` against `sprite_ps_nodual`), MSAA 4x and the Pixel 4 XL's Enhanced 3040x1440 without the local read (`ICO_VK_FAKE_NO_DST=1`: DATE by the snapshot), with and without dual-source blending, then `lists/comp_spec_join.txt`'s `fx-vu-3112` (its list 11 sprites join a run; the line declares the quantities): every PNG, draws, passes and traffic the same, arm 1 on, a draw by it at the phone on each fixture whose run shows volume draws, and over the list at the phone, the desktop, the Mali and both Pixel 4 XL settings; the split line (`stats: comp spec split:`) 0 and 0 in arm 0, at the Pixel 4 XL settings a composite under DATE by the snapshot by the entry on each fixture whose run takes a snapshot, and at least one draw in another command's run over the list. The path ran: at the phone's setting arm 1 shows each fixture's declared (or its list line's) `shadow_volume_draws`, `comp_spec_seen`, `comp_spec_taken` and `comp_spec_joined`; a fixture the phone's setting did not check fails. `_sabotage`: the phone's, the Mali's and the Pixel 4 XL's settings: refused, the same bytes, the declared `shadow_volume_draws` and `comp_spec_seen` shown. `rd_comp_spec_selftest`, `_selftest_sabotage`: as the volumes'. `rd_comp_spec_selftest_mali`, `_selftest_mali_sabotage`: the same under the Mali fakes, the self-test's arms through the two-pass blend: its passed line with the two-pass words, nine passes, four alpha passes and the DATE band's under DATE by the snapshot (the Mali fakes have no local read) and the entry on (`ICO_RD_COMP_SPEC=1`); sabotaged, SCENE differs and it stays off. `rd_comp_spec_selftest_date_sabotage`: the Pixel 4 XL's class without the local read, the second arm's DATE band with DATM 1 (`ICO_RD_COMP_SPEC=sabotage-date`): SCENE differs and the entry stays off.
 - `rd_volume_fs_ab.cmake` (`rd_volume_fs_ab`, `rd_volume_fs_sabotage`; `rd_volume_fs.cmake`): the fixtures of `test/fixtures/lists/volume_fs.txt` ([TESTING_FIXTURES.md](TESTING_FIXTURES.md): a character's shadow at 21:9, the opening's lamps view with no volume, the opening's sun, the Mali-G52's frame, the main gate at 32:9; an absent one FAILS), `ICO_RD_VOLUME_FS=0` against `=1` at the phone's setting, Enhanced 2x 16:9, the Mali class at 1x and MSAA 4x at 2x: every PNG, the draws, passes and traffic the same, arm 1's self-test passed, every single-sampled volume draw by `date_clear_ps`. The path ran: at the three single-sampled settings arm 1 shows each fixture's declared `shadow_volume_draws` (none on the lamps view) and `volume_fs_taken`; a fixture no setting checked fails. `_sabotage`: the phone's setting: refused, the same bytes, the declared `shadow_volume_draws` shown. `rd_volume_fs_selftest` and `_selftest_sabotage` (`test/rd_shadow_selftest.cmake` through `rd_fog_selftest_test`): the device self-test's passed line and the entry on; sabotaged, the Z ALWAYS frame differs and it stays off.
@@ -1073,10 +1112,10 @@ tests, from `rd_store_plan_test.c` to `rd_glow_light_ab.cmake`. The entries read
 - `rd_native_modes.cmake` (`rd_native_modes`; `rd_native.cmake`): the native draw
   (`ICO_RD_NATIVE_DRAW=1`) against the reference path (`=count`) in the modes `rd_native_ab` does
   not draw, under the Arm fakes: the in-between pictures of the two-tick pairs fx-gate-prev/fx-gate
-  and fx-adreno-prev/fx-adreno at alpha 0.25, 0.5 and 0.75 (`--interp T PREV`), the motion blur
+  and fx-adreno-prev/fx-adreno at alpha 0.25 and 0.75 (`--interp T PREV`), the motion blur
   after the tick before (`--prev PREV`, Original and `--motion-blur smooth`), the velocity pass
   (`ICO_RD_VELOCITY=1`, as the upscaler turns it on), and fx-mali-17008 under the Enhanced preset at
-  2x and 3x and under Full pixel; for each, both paths' targets and PRESENT within the native
+  2x and under Full pixel; for each, both paths' targets and PRESENT within the native
   draw's gate, at least one native draw and no late refusal; and under `ICO_VK_FAKE_NO_DUAL=1`
   fx-gate's in-between picture at 0.5, its motion blur Original and Smooth, fx-mali-17008 at 4:3
   and at Enhanced 2x; under `ICO_RD_UBER=on` (GS state as shader data) fx-mali-17008, fx-gate and
@@ -1912,22 +1951,21 @@ tests, from `rd_store_plan_test.c` to `rd_glow_light_ab.cmake`. The entries read
   menu frame with list 11; a listed fixture that is absent FAILS) at the Pixel 4 XL's setting
   without the local read (`ICO_VK_FAKE_LIMITS=moltenvk ICO_VK_FAKE_NO_DST=1`, the move's
   self-test run by `ICO_RD_AURA_MOVE=1`, the paste's split by `ICO_RD_AURA_PASTE=band`): every
-  variant ran (the path ran: `bench_variants`), on a frame with the aura the move's three rows
-  (`rd_aura_cost.h`) each offered with its `aura cost:` line (the unblended row's a change, the
-  other two's a change or why not),
+  variant ran (the path ran: `bench_variants`), on a frame with the aura the move's rows
+  (`rd_aura_cost.h`; `fx_aura_lerp_ps`'s where its self-test passed) each offered with its `aura cost:` line (the unblended row's and the four
+  splits' a change, the split's and the GS taps' a change or why not) and the aura's bound row,
   on a frame with list 11 its knock-out row and its join row offered (whether the join took a
   draw reported, not required), and the picture after the bench the one before it. No device:
   SKIP.
 
-- `rd_cost_split_ab.cmake` (`rd_cost_split_ab`; `rd_bench.cmake`): `rd_replay_tool --bench 1
-  --bench-candidates` on lavapipe over the fixtures of
-  `port/render/test/fixtures/lists/cost_split.txt` (a character's shadow at 21:9, the opening's
-  sun, the boot's glow, the Pixel's opening lamps frame; a listed fixture that is absent FAILS)
-  at the Pixel 4 XL's setting
+- `rd_cost_split_ab.cmake` (`rd_cost_split_ab`, `_glow_ab`, `_lamps_ab`; `rd_bench.cmake`):
+  `rd_replay_tool --bench 1 --bench-candidates` on lavapipe over `lists/cost_split.txt` (a
+  shadow at 21:9: list 3's and 0's rows), `cost_split_glow.txt` (the boot's glow) and
+  `cost_split_lamps.txt` (the lamps frame), each fixture its words' rows alone, at the Pixel 4 XL's setting
   without the local read (`ICO_VK_FAKE_LIMITS=moltenvk ICO_VK_FAKE_NO_DST=1`): every variant
   ran (the path ran: `bench_variants`), a row of each family the list line names offered
   (`list 3: `, `list 0: `, `the glow: `; `rd_cost_split.h`), each row that leaves commands out
-  with `removed N` above 0, each mode row's `cost split:` line in the log (the textures' rows,
+  with `removed N` above 0 (the DATE snapshot's pass row a replaced count), each mode row's `cost split:` line in the log (the textures' rows,
   list 0's extra break and the DATE snapshots held required; the glow blur's two passes where
   the run drew the blur as two passes; list 3's extra break reported), the baseline's traffic
   line with its total, and the picture after the bench the one before it; on a fixture with
@@ -1937,6 +1975,14 @@ tests, from `rd_store_plan_test.c` to `rd_glow_light_ab.cmake`. The entries read
   WORK0 not drawn (priced)` with no more passes than the baseline (the glow blur's two passes
   kept). No device: SKIP.
 
+- `rd_gpuclock_ab.cmake` (`rd_gpuclock_ab`; `rd_bench.cmake`): `rd_replay_tool --bench 1` on
+  lavapipe over `fx-shadow-wide` at 640x480, the baseline alone (`ICO_RD_BENCH_ROWS` matching no
+  row), twice: with `ICO_RD_BENCH_CAL=1` the calibration's line, the GPU clock files' line, the
+  baseline's line with its calibration time and its CSV row's `cal_n` and `cal_ms` above 0 (the
+  stamps came: the pass ran), one pass and the pass's draws more than the run without it; without
+  it no calibration line and `cal_n` 0; each run's picture after the bench the one before it
+  ([ANDROID_DIAGNOSTICS_BENCH.md](ANDROID_DIAGNOSTICS_BENCH.md#the-calibration-pass)). No
+  device: SKIP.
 - `rd_floor_ab.cmake` (`rd_floor_ab`; `rd_bench.cmake`): `rd_replay_tool --bench 1
   --bench-candidates` on lavapipe over the fixtures of `port/render/test/fixtures/lists/floor.txt`
   (a character's shadow at 21:9, the deja vu scene; a listed fixture that is absent FAILS) at the
@@ -2045,7 +2091,7 @@ tests, from `rd_store_plan_test.c` to `rd_glow_light_ab.cmake`. The entries read
   with `ICO_RD_CRACK_SWAP` and `ICO_RD_CRACK_TAP2` both `0` and both `1`, `--pass-dump --stats`,
   `ICO_RD_VU_PREPASS=0`, at the PowerVR phone's Resolution Auto (`ICO_VK_FAKE_LIMITS=moltenvk` and `ICO_RD_LATE_PASS=1`, the
   phone's default: the fake leaves `RhiLimits.tiler` false on lavapipe) and
-  on lavapipe's own profile at 1344x1008, 3x and 4x (4:3; scales 2.1 to 4, the fill in a pass of its
+  on lavapipe's own profile at 1344x1008 and 3x (4:3; scales 2.1 to 3, the fill in a pass of its
   own); the `_gl` twin the phone's setting on OpenGL. Each pair: every PNG byte for byte, the same
   draws, passes, fill passes and pixels filled, the off run swapping and leaving early nothing, the
   swap's self-test passed in both runs where the fill drew, the colour MB copied and loaded each
@@ -2718,66 +2764,3 @@ tests, from `rd_store_plan_test.c` to `rd_glow_light_ab.cmake`. The entries read
   whole run's, one fewer under lamps, no more otherwise. The path ran: at every row the plan's run
   shows each fixture's declared `glow_plan` (on the fixture or its list line), and each of the five
   pinned rows has a dark, a lamps and a whole run (`rd_glow_light_ab`; SKIP without a device).
-- `rd_draw_pattern.cmake` (`rd_draw_pattern_mali`, `rd_draw_pattern_powervr`,
-  `rd_draw_pattern_adreno`, `rd_draw_pattern_desktop`; `rd_draw_pattern.cmake`; issue 179): the
-  draw pattern gate ([TESTING.md](TESTING.md#the-draw-pattern-gate)): the fixtures of
-  `test/fixtures/lists/draw_pattern.txt` ([TESTING_FIXTURES.md](TESTING_FIXTURES.md)) once each
-  under the profile's fakes with `rd_replay_tool --stats --game-selftests`, every count of each
-  fixture's line in `test/draw_pattern/<profile>.txt` equal (the GPU draws and passes, the VU draw
-  merge's draws, GPU draws, merged and alone, code 36's pairs fused, kept apart and each reason,
-  under one pipeline already, the two-pass blend's draws drawn twice, their VU triangles and its
-  colour pass alone, the pipelines made); a change fails with each count's old and new value and
-  the sentence to update the table and name the change in the release's device checklist; a table
-  marked `ungenerated` fails with the command that writes it (the target `rd_draw_pattern_tables`,
-  `-DWRITE=1`). The path ran: the profile's fakes in each run's log, the game self-tests' line,
-  every count's line, each fixture's declared `prepass_vertices` under `mali` and `desktop`, the
-  two-pass blend's draws over the list under `mali`; SKIP without a device.
-
-- `rd_diag_notes_test.c` (`rd_diag_notes`; `rd_diag_notes.cmake`, CPU): the display line's width
-  note and the upload ring's grow words (`rd_diag_notes.c`, issue 179): the line at the start, the
-  frame's width changed alone written once more with ` (written again: the frame's width changed
-  from 512)`, later changes alone not, a change with another reason written without the words;
-  the ring's words with no ring before, made and never used, made and used (`; the 32 MB ring it
-  replaces was made 41.2 s before, last used 0.08 s before for 31 MB`), a new ring's note; short
-  buffers cut and ended.
-- `rd_ledger_test.c` (`rd_ledger`; `rd_ledger.cmake`, CPU; [SCENE_LEDGER.md](SCENE_LEDGER.md)):
-  the scene ledger's tally and text from synthetic scenes. A model left out by each reason in
-  ten ticks, twice in each, five of them between ticks: its row reads `never drawn; left out by
-  <the reason's words> in 10 ticks (5 with the cameras between ticks), 20 draws or parts` (the
-  port's tests in pictures, between ticks; the whole object's box `times`), and the header's
-  counts. A model built and never drawn nor left out reads `never drawn, no reason recorded, 1
-  mesh built`, before the drawn rows, counted in the header; carried into the next stage it reads
-  `built before the stage began` while a drawn or left out row is not carried. A drawn row reads
-  back with `sscanf` as put in (831 ticks, 1662 draws, two a tick counted as one tick). The
-  replay's half added into the game's (one row a name). The table full: 256 rows in order, five
-  names past it counted, a known name still found, stray rows and reasons ignored; a long name cut
-  to 23 bytes, no name `(no name)`. The effects line (`none`; fog's last strength, shadow
-  volumes' triangles). The text's bounds: 58 rows, 48 listed and `10 more models not listed`,
-  every line the ledger's and under 1500 bytes, a 40-byte buffer cut and ended, no buffer
-  nothing. The kept stages: the last four, oldest first, then the stage in play. The cost: a
-  draw's tally over 4 million calls under 40 ns on average or within six times a control loop of
-  the same additions in the same run. One model one row from the call sites' name sources (the
-  mesh's name cut to 23 bytes, a model pack's `<model> part 12` cut inside `part`, the box cull's
-  and the hide's whole name, for names of 10, 18 and 30 bytes); the row cache looked up only at a
-  new id or epoch. A row hidden by the game's flag reads `hidden by the game's flag (its display
-  flag off) in 3 ticks` and the header counts it apart from rows with no reason; a drawn row's
-  triangles hidden by the content table and drawn over an overlap; an unnamed `(a grid)` row of
-  the draw filter. The rows listed (issue 221): past 60 rows the game hid, a model built in the
-  stage and never drawn (10790 triangles, then one of 12) and a model left out at times are
-  listed, in that order before the hidden ones, and 15 rows counted. Textures: the counts line, the failed ones by name with why, the replaced ones
-  by name, the table bounded at 256. The cost of a busy tick (3000 draws of 300 meshes, 60 box
-  drops, 100 skips) over 2000 ticks, printed and under 250 us.
-- `rd_shape_test.c` (ctest `rd_shape`; [CRASH_LOGS.md](CRASH_LOGS.md)): the draw shape audit's pure
-  part with the shapes of issue 179's start: the compaction's own test (one merged compacted draw a
-  pass at 0) and its coverage line word for word with nothing play drew that it did not; the
-  twins' test's replay 28 (seven compacted draws in one pass at 0, 15 .. 90, five not a multiple
-  of 4, two fillers alone read back, twin draw passes); play's frames (two passes of four draws,
-  three misaligned each, one filler-only, zero-area cull draws) and the 10 s line word for word,
-  emptied after; the ring's pass line word for word, the oldest of 37 passes dropped; the fillers
-  from counts texels (a call keeping nothing counted, calls past the texels not read); replays of
-  other frames numbered 0 in no tally; a test drawing a class makes it covered; every text cut
-  at its buffer.
-- `rd_loss_test_pick_test.c` (ctest `rd_loss_test_pick`; [CRASH_LOGS.md](CRASH_LOGS.md)): which
-  start-up check copy a loss names: the wait's submission before the first open one, the newest
-  stamped copy when the backend names none (an unstamped one never), none when it names another
-  replay or there is no copy.

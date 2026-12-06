@@ -177,6 +177,9 @@
  *   --filter F            original, trilinear or anisotropic
  *   --mirror              the mirror mode: UI prims flipped at replay, the
  *                         present flipped (any preset)
+ *   --present-linear      a present of one texel a pixel read with the
+ *                         settings' filter, not nearest (the A/B; its count
+ *                         said at the end: rd_present_scene.h)
  *   --crt MODE            (with --present) the CRT filter in MODE
  *                         (scanlines, consumer, trinitron, pvm, shadow) at
  *                         full strength, the modes' own parameters;
@@ -278,6 +281,10 @@
  *                         its ends ("<dump>: crack model: ..." lines; with
  *                         --no-device too); --crack-model-sub N the GPU's
  *                         sub-pixel bits (4..12, default 8)
+ *   --sheet-tris WxH      (a developer's measure, rd_replay_sheettri.c) the
+ *                         additive sheets' bound per triangle at SCENE's WxH
+ *   --l0-fill WxH         (a developer's measure, rd_replay_l0fill.c) list 0's
+ *                         fill, overdraw and orders at SCENE's WxH
  *   --dump-textures DIR   writes every image texture of the dump to
  *                         DIR/tex-<id>-<w>x<h>.png as decoded (RGBA8, the
  *                         alpha byte as stored: GS 0x80 = 1.0; an R8
@@ -434,6 +441,9 @@
  *                         after its size, rd_pass_area.c), then
  *                         the window's top-passes text over that replay and
  *                         its passes by kind
+ *   --traffic             after the picture, the traffic ledger (rd_replay_traffic.h):
+ *                         every pass's loads and stores with their readers
+ *   --layers              --traffic and each draw's pixels (rd_replay_layers.h)
  *   --bench K             after the picture is written, the rc bench over
  *                         the frame (rd_bench_run.h rd_bench_tool: every
  *                         variant, W 1 and K timed replays a block, one
@@ -611,14 +621,14 @@
 #include "rd_internal.h"
 #include "rd_jitter.h"
 #include "rd_layer.h"
-#include "rd_aura_paste.h"       /* --stats: the aura's paste split */
-#include "rd_late_pass.h"        /* --stats: the late passes on SCENE */
-#include "rd_lamps.h"            /* --stats: the lamps' glow for less */
-#include "rd_glow_blur.h"        /* --stats: the glow blur in two passes */
-#include "rd_paste_spec.h"       /* --stats: the glow's paste by its own entry */
-#include "rd_volume_fs.h"        /* --stats: the shadow volumes' stencil-only entry */
-#include "rd_comp_spec.h"        /* --stats: the shadow composites' own entry */
-#include "rd_reduce_hw.h"        /* --stats: the reduction above 1x by its own entry */
+#include "rd_aura_paste.h" /* --stats: the aura's paste split */
+#include "rd_late_pass.h"  /* --stats: the late passes on SCENE */
+#include "rd_lamps.h"      /* --stats: the lamps' glow for less */
+#include "rd_glow_blur.h"  /* --stats: the glow blur in two passes */
+#include "rd_paste_spec.h" /* --stats: the glow's paste by its own entry */
+#include "rd_volume_fs.h"  /* --stats: the shadow volumes' stencil-only entry */
+#include "rd_comp_spec.h"  /* --stats: the shadow composites' own entry */
+#include "rd_reduce_hw.h"
 #include "rd_mblur_spec.h"       /* --stats: the motion blur by its own entry */
 #include "rd_mblur_forms.h"      /* --stats: the motion blur's forms */
 #include "rd_mblur_gather.h"     /* --stats: its three gathers */
@@ -636,28 +646,43 @@
 #include "rd_glow_straight.h"    /* --stats: the paste, mask, constant fold straight */
 #include "rd_aa0_rows.h"         /* --stats: the softening's AA0 in two steps */
 #include "rd_aura_rows.h"        /* --stats: the aura's rows at fixed taps */
+#include "rd_replay_holdtick.h"  /* ICO_RD_HOLD_FAKE_TICK */
 #include "rd_aura_alpha.h"       /* --stats, its self-test: the aura's alpha at fixed taps */
+#include "rd_aura_lerp.h"        /* --stats, its self-test: the moved paste's own entry */
+#include "rd_perf_hooks.h"       /* rd__perf_rebase: --stats counts the replays alone */
 #include "rd_menu_lean.h"        /* --stats: the pause menu's textured draws' entries */
 #include "rd_count_straight.h"   /* --stats: the shadow count by a fixed window */
 #include "rd_post_lean.h"        /* --stats: the paste's and the motion blur's lean entries */
+#include "rd_l0_price.h"         /* --stats: the list 0 price rows */
+#include "rd_vtx_price.h"        /* --stats: SCENE's two passes' draws */
 #include "rd_mblur_axis.h"       /* --stats: the motion blur's inside by its table */
 #include "rd_glow_box.h"         /* --stats: the glow's reduction in two passes */
 #include "rd_depth_alone.h"      /* --stats: the depth copied without its stencil */
 #include "rd_snap_tile.h"        /* --stats: the composites over the live tiles */
 #include "rd_shadow_rects.h"     /* --stats: the count and composites over rectangles */
+#include "rd_glow_cleanup.h"     /* --stats: cleanUpFB not drawn in a lamps picture */
+#include "rd_date_area.h"        /* --stats: the DATE snapshot's pass over its area */
+#include "rd_sheet_half.h"       /* --stats: lists 4-6's sheets at reduced size */
 #include "rd_tail_depth.h"       /* --stats: the last step without SCENE's dead depth */
 #include "rd_glow_band.h"        /* --stats: the glow's rows over the lamps' rows alone */
+#include "rd_glow_rows.h"        /* --stats: the glow's paste over its rows */
 #include "rd_fog_early.h"        /* --stats: the fog inside SCENE's pass */
+#include "rd_fog_ro.h"           /* --stats: the fog's depth read in place */
+#include "rd_ro_stencil.h"       /* --stats: the read-only pass's stencil */
 #include "rd_turn_all.h"         /* the present turned whole: its self-test, its line */
+#include "rd_cpu_phase.h"        /* --time: the CPU phases of the N replays */
 #include "rd_mblur_pass.h"       /* --stats: the motion blur in SCENE's open pass */
 #include "rd_aura_move.h"        /* --stats: the aura at the shadow break */
 #include "rd_aa0_pairs.h"        /* the softening's AA0 by bilinear pairs: its self-test */
 #include "rd_aa0_quads.h"        /* and by bilinear quads: its self-test */
+#include "rd_f2b.h"              /* list 0 front to back: --stats */
 #include "rd_zfirst.h"           /* an alpha-test split by depth first: its self-test, --stats */
 #include "rd_vu_lean.h"          /* list 0's lean pixel entries: the --stats line */
 #include "rd_vu_pm.h"            /* the premultiplied passes' lean entries: --stats */
 #include "rd_vu_early.h"         /* their early twins: --stats */
 #include "rd_zero_cut.h"         /* lists 4-6's zero work: --stats */
+#include "rd_sheet_add.h"        /* and their additive sheets within 2 levels */
+#include "rd_fold_dead.h"        /* list 11's dead sprites: --stats */
 #include "rd_mblur_local.h"      /* --stats: the motion blur on the local read */
 #include "rd_soft_fold.h"        /* --stats: the softening applied in the reduction */
 #include "rd_reduce_spec.h"      /* --stats: the reduction by its own entry */
@@ -713,6 +738,10 @@
 #include "font.h"                        /* port/ui: the overlay test's text */
 #include "rd_replay_region.h"            /* --region-stats */
 #include "rd_replay_crack.h"             /* --crack-model */
+#include "rd_replay_sheettri.h"          /* --sheet-tris */
+#include "rd_replay_l0fill.h"            /* --l0-fill */
+#include "rd_replay_traffic.h"           /* --traffic */
+#include "rd_replay_layers.h"            /* --layers */
 
 static const char *const kNames[] = {
     "SCENE",    "DISPLAY",   "SHADOW0",   "SHADOW1",      "SHADOW2",   "WORK0", "WORK1",
@@ -1035,6 +1064,10 @@ static void listCmd(void *user, int list, uint32_t index, const RdCmd *c, const 
         printf(" %s space %u n %u xy (%.2f,%.2f)-(%.2f,%.2f)%s",
                c->b[0] < 7 ? kPrimNames[c->b[0]] : "?", c->b[1], c->u[1], x0, y0, x1, y1,
                c->b[3] == RD_SCREEN_TEXT_QUADS ? " text-quads" : "");
+        if (c->u[1] > 0u) {
+            /* the first vertex's colour: a flat sprite's one colour */
+            printf(" rgba %u,%u,%u,%u", v[0].rgba[0], v[0].rgba[1], v[0].rgba[2], v[0].rgba[3]);
+        }
         if (st->aa1) {
             printf(" aa1");
         }
@@ -2092,6 +2125,9 @@ static bool timeReplays(const char *dump, const RdFrame *pf, const RdFrame *f, c
     size_t cap[2] = {0, 0}, size[2] = {0, 0};
     bool ok = true;
     memset(&first, 0, sizeof(first));
+    double wl[RD_LIST_COUNT] = {0};
+    RdCpuWindow cw;
+    rd_cpu_phase_take(&cw); /* the N replays' alone */
     for (int k = 0; k < n && ok; k++) {
         if (interpPrev) {
             RdInterpStats ist;
@@ -2129,6 +2165,9 @@ static bool timeReplays(const char *dump, const RdFrame *pf, const RdFrame *f, c
         skipGroups += r.bindGroupBindsSkipped;
         skipStates += r.stateSetsSkipped;
         glowHeld += r.glowHeld;
+        for (int l = 0; l < RD_LIST_COUNT; l++) {
+            wl[l] += r.walkListMs[l];
+        }
         if (k == 0) {
             first = r;
         }
@@ -2163,6 +2202,16 @@ static bool timeReplays(const char *dump, const RdFrame *pf, const RdFrame *f, c
         }
         printf("%s: time: the first replay: interp %.3f ms, total %.3f\n", dump, first.interpMs,
                first.totalMs);
+        char cl[1200];
+        int o = snprintf(cl, sizeof(cl), "walk ms by list 0-12:");
+        for (int l = 0; l < RD_LIST_COUNT && o > 0 && o < (int)sizeof(cl); l++) {
+            o += snprintf(cl + o, sizeof(cl) - (size_t)o, " %.3f", wl[l] / m);
+        }
+        printf("%s: time: %s\n", dump, cl);
+        rd_cpu_phase_take(&cw);
+        if (rd_cpu_phase_format(&cw, cl, sizeof(cl))) {
+            printf("%s: time: %s\n", dump, cl);
+        }
         if (interpPrev) {
             /* rd_glow_hold.c: the later replays of the tick paste the first's glow */
             printf("%s: time: glow held in %u of %d replays\n", dump, glowHeld, n);
@@ -2354,7 +2403,7 @@ int main(int argc, char **argv)
                 "[--occlusion-csv FILE]] [--skin-check] [--cull off|frustum|full] "
                 "[--gpu-repeat K] "
                 "[--region-stats] [--region-png FILE] [--region-out FILE] [--region-mask FILE] "
-                "[--crack-model SPEC [--crack-model-sub N]] "
+                "[--crack-model SPEC [--crack-model-sub N]] [--sheet-tris WxH] [--l0-fill WxH] "
                 "[--mesh NAME] [--dump-textures DIR] [--no-aa1] [--stats] [--pass-times] "
                 "[--time N] [--bench K] [--bench-candidates DIR] [--live-check DIR] [--keys] "
                 "[--game-selftests] "
@@ -2380,7 +2429,7 @@ int main(int argc, char **argv)
     uint32_t pw = 0, ph = 0;
     /* the display options */
     RdSettings s;
-    bool list = false, overlay = false, stats = false, passTimes = false;
+    bool list = false, overlay = false, stats = false, passTimes = false, traffic = false;
     int timeN = 0;                /* --time N */
     int benchK = 0;               /* --bench K */
     const char *benchPics = NULL; /* --bench-candidates DIR */
@@ -2399,7 +2448,9 @@ int main(int argc, char **argv)
     bool fsr3Failed = false;         /* --fsr3-dump: no dispatch or a picture not written */
     bool regionStats = false;        /* --region-stats (rd_replay_region.c) */
     RdRegionOpts regionOpts = {NULL, NULL, NULL, NULL};
-    RdCrackModelOpts crackModel; /* --crack-model (rd_replay_crack.c) */
+    RdCrackModelOpts crackModel;     /* --crack-model (rd_replay_crack.c) */
+    unsigned sheetW = 0, sheetH = 0; /* --sheet-tris */
+    unsigned l0W = 0, l0H = 0;       /* --l0-fill */
     memset(&crackModel, 0, sizeof(crackModel));
     crackModel.subBits = 8;
     bool regionFailed = false; /* its picture or spec could not be written */
@@ -2560,6 +2611,8 @@ int main(int argc, char **argv)
             /* the default since v0.11.7: the blocks at the scene's scale */
         } else if (strcmp(argv[i], "--mirror") == 0) {
             s.mirror = 1;
+        } else if (strcmp(argv[i], "--present-linear") == 0) {
+            (void)rd__present_one_linear(1);
         } else if (strcmp(argv[i], "--pass-dump") == 0 && i + 1 < argc) {
             passDir = argv[++i];
         } else if (strcmp(argv[i], "--render-thread") == 0 && i + 1 < argc) {
@@ -2617,6 +2670,7 @@ int main(int argc, char **argv)
         } else if (strcmp(argv[i], "--stats") == 0) {
             stats = true;
             rd__crack_fill_count_all(true); /* the replay's own count */
+            rd__vtxp_account_arm();         /* SCENE's two passes' draws (rd_vtx_price.c) */
         } else if (strcmp(argv[i], "--no-crack-fill") == 0) {
             rd__crack_fill_set_enabled(false);
         } else if (strcmp(argv[i], "--work-clear") == 0 && i + 1 < argc) {
@@ -2634,6 +2688,12 @@ int main(int argc, char **argv)
             keysCheck = true;
         } else if (strcmp(argv[i], "--game-selftests") == 0) {
             gameSelftests = true;
+        } else if (strcmp(argv[i], "--traffic") == 0 || strcmp(argv[i], "--layers") == 0) {
+            traffic = true;
+            rd_replay_traffic_arm();
+            if (argv[i][2] == 'l') {
+                rd_replay_layers_arm();
+            }
         } else if (strcmp(argv[i], "--pass-times") == 0) {
             stats = passTimes = true;
         } else if (strcmp(argv[i], "--time") == 0 && i + 1 < argc) {
@@ -2790,6 +2850,16 @@ int main(int argc, char **argv)
                 return 1;
             }
             crackModel.subBits = sub;
+        } else if (strcmp(argv[i], "--l0-fill") == 0 && i + 1 < argc) {
+            if (sscanf(argv[++i], "%ux%u", &l0W, &l0H) != 2) {
+                fprintf(stderr, "bad --l0-fill (WxH)\n");
+                return 1;
+            }
+        } else if (strcmp(argv[i], "--sheet-tris") == 0 && i + 1 < argc) {
+            if (sscanf(argv[++i], "%ux%u", &sheetW, &sheetH) != 2) {
+                fprintf(stderr, "bad --sheet-tris (WxH)\n");
+                return 1;
+            }
         } else if (strcmp(argv[i], "--crack-model-sub") == 0 && i + 1 < argc) {
             char *end = NULL;
             const long n = strtol(argv[++i], &end, 10);
@@ -2962,7 +3032,8 @@ int main(int argc, char **argv)
         fprintf(stderr, "--keys needs a device\n");
         return 77;
     }
-    if (noDevice && !list && !texDir && !meshName && !vuRefCount && !regionStats && !crackModel.n) {
+    if (noDevice && !list && !texDir && !meshName && !vuRefCount && !regionStats && !crackModel.n &&
+        !sheetW && !l0W) {
         fprintf(stderr, "--no-device renders nothing: give --list, --mesh, --dump-textures, "
                         "--region-stats or --crack-model\n");
         return 1;
@@ -3028,6 +3099,9 @@ int main(int argc, char **argv)
          * (rd_aura_move.c: the game runs it with rd_fog_selftest) */
         if (getenv("ICO_RD_AURA_MOVE") != NULL) {
             (void)rd__aura_move_selftest();
+            /* the moved paste's own entry (rd_aura_lerp.c: run where the
+             * move's passed, as the game runs it after the move's) */
+            (void)rd__aura_lerp_selftest();
         }
         /* the softening's AA0 by bilinear pairs where ICO_RD_AA0_PAIRS asks
          * (rd_aa0_pairs.c: the game runs it with rd_fog_selftest) */
@@ -3121,9 +3195,25 @@ int main(int argc, char **argv)
         if (getenv("ICO_RD_DEPTH_ALONE") != NULL) {
             (void)rd__depth_alone_selftest();
         }
+        /* the DATE snapshot's pass over its area where ICO_RD_DATE_AREA asks
+         * (rd_date_area.c: the game runs it last of the table; held until it
+         * passes) */
+        if (getenv("ICO_RD_DATE_AREA") != NULL) {
+            (void)rd__date_area_selftest();
+        }
+        /* lists 4-6's sheets at reduced size where ICO_RD_SHEET_HALF asks
+         * (rd_sheet_half.c: held until its self-test passes) */
+        if (getenv("ICO_RD_SHEET_HALF") != NULL) {
+            (void)rd__sheet_half_selftest();
+        }
         /* the rate card, as the window runs it after the fog's self-test
            (rd_ratecard.h: only under ICO_RD_RATECARD=1 or a results file) */
         rd_rate_card();
+        /* --stats counts the replays alone: a self-test above that draws on
+         * its own after another's replays (the aura's moved paste's after
+         * the move's) left its draws and passes for the first replay's
+         * record (rd_perf.c counts the RHI's from the last record's end) */
+        rd__perf_rebase();
     }
     if (!noDevice && getenv("ICO_RD_EARLY_PREPARE") != NULL &&
         strcmp(getenv("ICO_RD_EARLY_PREPARE"), "1") == 0) {
@@ -3253,6 +3343,12 @@ int main(int argc, char **argv)
     if (crackModel.n) {
         regionFailed = !rd_replay_crack_model(dump, rf, &crackModel) || regionFailed;
     }
+    if (sheetW) {
+        regionFailed = !rd_replay_sheet_tris(dump, rf, sheetW, sheetH) || regionFailed;
+    }
+    if (l0W) {
+        regionFailed = !rd_replay_l0_fill(dump, rf, l0W, l0H) || regionFailed;
+    }
     int rc = 1;
     if (noDevice) {
         rd__frame_free(&f);
@@ -3312,6 +3408,7 @@ int main(int argc, char **argv)
            window's are (sync: waited), its submit and present on the
            submit thread (rd_submit_thread.h), read back after the drain;
            --repeat's pictures back to back, nothing drained between them */
+        rd_replay_holdtick_arm(rf); /* ICO_RD_HOLD_FAKE_TICK (rd_replay_holdtick.c) */
         for (int k = 0; k < repeatN; k++) {
             if (k == repeatN - 1) {
                 fsr3DumpArm(dump); /* --fsr3-dump: the last picture's dispatch */
@@ -3319,6 +3416,7 @@ int main(int argc, char **argv)
             (void)rd__replay_frame_async(rf, (int)rf->keep, true);
         }
         (void)rd_thread_drain();
+        rd_replay_holdtick_end();
         replayed = rd_thread_last_ok();
     } else {
         replayed = true;
@@ -3887,6 +3985,8 @@ int main(int argc, char **argv)
             char zt[640];
             (void)rd__zf_stats_text(zt, sizeof(zt));
             printf("%s: stats: %s\n", dump, zt);
+            (void)rd__f2b_stats_text(zt, sizeof(zt)); /* rd_f2b.c */
+            printf("%s: stats: %s\n", dump, zt);
         }
         /* list 0's no-planes passes by lean entries (rd_vu_lean.c) */
         {
@@ -3898,6 +3998,12 @@ int main(int argc, char **argv)
             (void)rd__vez_stats_text(vl, sizeof(vl)); /* rd_vu_early.c */
             printf("%s: stats: %s\n", dump, vl);
             (void)rd__zc_stats_text(vl, sizeof(vl)); /* rd_zero_cut.c */
+            printf("%s: stats: %s\n", dump, vl);
+            (void)rd__sadd_stats_text(vl, sizeof(vl)); /* rd_sheet_add.c */
+            printf("%s: stats: %s\n", dump, vl);
+            (void)rd__fold_dead_stats_text(vl, sizeof(vl)); /* rd_fold_dead.c */
+            printf("%s: stats: %s\n", dump, vl);
+            (void)rd__sadd_plan_text(vl, sizeof(vl));
             printf("%s: stats: %s\n", dump, vl);
         }
         /* the softening's composite by the lean sprite entry (rd_soft_hw.c) */
@@ -3926,9 +4032,11 @@ int main(int argc, char **argv)
             rd__flat_hw_replay(&rt, &rs);
             (void)rd__flat_hw_test_state(&qtw);
             printf("%s: stats: flat hw %s (self-test %s): %u untextured screen draws by "
-                   "sprite_flat_ps of %u; the run: %llu of %llu%s%s\n",
-                   dump, rd__flat_hw_on() ? "on" : "off", qtw, rt, rs, (unsigned long long)qt,
-                   (unsigned long long)qs, qt < qs ? ", last kept on sprite_ps: " : "",
+                   "sprite_flat_ps of %u, %u of them with a Z write or a part mask; the run: "
+                   "%llu of %llu%s%s\n",
+                   dump, rd__flat_hw_on() ? "on" : "off", qtw, rt, rs, rd__flat_hw_replay_ext(),
+                   (unsigned long long)qt, (unsigned long long)qs,
+                   qt < qs ? ", last kept on sprite_ps: " : "",
                    qt < qs ? rd__flat_hw_why_text(qw) : "");
         }
         /* the glow's mask by its own entry (rd_mask_spec.c) */
@@ -4032,6 +4140,8 @@ int main(int argc, char **argv)
             printf("%s: stats: %s\n", dump, ct);
             rd__aura_alpha_text(ct, sizeof(ct)); /* rd_aura_alpha.c */
             printf("%s: stats: %s\n", dump, ct);
+            rd__aura_lerp_text(ct, sizeof(ct)); /* rd_aura_lerp.c */
+            printf("%s: stats: %s\n", dump, ct);
             rd__mlean_text(ct, sizeof(ct)); /* rd_menu_lean.c */
             printf("%s: stats: %s\n", dump, ct);
             rd__count_straight_text(ct, sizeof(ct)); /* rd_count_straight.c */
@@ -4044,15 +4154,31 @@ int main(int argc, char **argv)
             printf("%s: stats: %s\n", dump, ct);
             rd__shadow_rects_text(ct, sizeof(ct)); /* rd_shadow_rects.c */
             printf("%s: stats: %s\n", dump, ct);
+            rd__glow_cleanup_text(ct, sizeof(ct)); /* rd_glow_cleanup.c */
+            printf("%s: stats: %s\n", dump, ct);
+            rd__date_area_text(ct, sizeof(ct)); /* rd_date_area.c */
+            printf("%s: stats: %s\n", dump, ct);
+            rd__sheet_half_text(ct, sizeof(ct)); /* rd_sheet_half.c */
+            printf("%s: stats: %s\n", dump, ct);
             rd__tail_depth_text(ct, sizeof(ct)); /* rd_tail_depth.c */
             printf("%s: stats: %s\n", dump, ct);
             for (int e = 0; e < RD_PL_COUNT; e++) {
                 rd__post_lean_text(e, ct, sizeof(ct)); /* rd_post_lean.c */
                 printf("%s: stats: %s\n", dump, ct);
             }
+            rd__l0p_text(ct, sizeof(ct)); /* rd_l0_price.c */
+            printf("%s: stats: %s\n", dump, ct);
+            for (int vl = 0; vl < 2; vl++) {
+                char vt[2048];
+                if (rd__vtxp_text(vl, vt, sizeof(vt)) > 0) { /* rd_vtx_price.c */
+                    printf("%s: stats: %s\n", dump, vt);
+                }
+            }
             rd__mblur_axis_text(ct, sizeof(ct)); /* rd_mblur_axis.c */
             printf("%s: stats: %s\n", dump, ct);
             rd__glow_band_text(ct, sizeof(ct)); /* rd_glow_band.c */
+            printf("%s: stats: %s\n", dump, ct);
+            rd__glow_rows_text(ct, sizeof(ct)); /* rd_glow_rows.c */
             printf("%s: stats: %s\n", dump, ct);
         }
         /* the screen sprites', the fold's and the present's straight-line
@@ -4079,6 +4205,19 @@ int main(int argc, char **argv)
                    dump, rd__fog_early_on() ? "on" : "off", ftw, fh + fe, fh + fe + fk, fh, fe, fk,
                    fk ? ", the last: " : "", fk ? rd__fog_early_why_text(fw) : "",
                    (unsigned long long)th, (unsigned long long)te, (unsigned long long)tk);
+            /* the fog's depth read in place (rd_fog_ro.c): this replay's */
+            uint32_t rh = 0, re = 0, rk = 0;
+            int rw = 0;
+            const char *rtw = NULL;
+            rd__fog_ro_replay(&rh, &re, &rk, &rw);
+            const int rs = rd__fog_ro_test_state(&rtw);
+            printf("%s: stats: fog in place %s (self-test %s): %u held, %u here, %u by a copy or "
+                   "its own pass%s%s\n",
+                   dump, rd__fog_ro_on() ? "on" : (rs == 2 ? "not applicable" : "off"), rtw, rh, re,
+                   rk, rk ? ", the last: " : "", rk ? rd__fog_ro_why_text(rw) : "");
+            char rst[256];
+            (void)rd__ro_stencil_text(rst, sizeof(rst)); /* rd_ro_stencil.c */
+            printf("%s: stats: %s\n", dump, rst);
         }
         /* the motion blur in SCENE's open pass (rd_mblur_pass.c): this
          * replay's motion blurs by the constant blend and kept, the run's */
@@ -4820,6 +4959,9 @@ int main(int argc, char **argv)
     if (rc == 0 && timeN > 0 && !timeReplays(dump, &pf, &f, rf, timeN, pw != 0)) {
         rc = 1;
     }
+    if (rc == 0 && traffic && !rd_replay_traffic(dump, rf, pw != 0)) {
+        rc = 1;
+    }
     if (rc == 0 && benchK > 0 &&
         (interpPrev || rd_bench_tool(&f, benchK, pw != 0, benchPics, dump) != 0)) {
         rc = 1; /* the rc bench (rd_bench_run.h); not over an --interp frame */
@@ -4835,6 +4977,10 @@ int main(int argc, char **argv)
 #endif
     if (occFailed || regionFailed || skinFailed || velFailed || fsr3Failed || fineFailed) {
         rc = 1;
+    }
+    if (rd__present_one_linear(-1) > 0) {
+        fprintf(stderr, "present: %u read linear at one texel a pixel\n",
+                rd__present_one_linear(-1));
     }
     rd__frame_free(&f);
     rd__frame_free(&pf);

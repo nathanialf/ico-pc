@@ -111,6 +111,7 @@
 #include <stddef.h>
 #include <stdint.h>
 
+#include "rd_aura_cost.h" /* the rc bench's rows at the shadow break */
 #include "rd_internal.h"
 
 #ifdef __cplusplus
@@ -203,11 +204,14 @@ int rd__aura_move_test_state(const char **words);
    moves list l's range after its command i (the shadow break) and the
    range; whether list l's command i was moved (state alone at list 8);
    the range's run done, end past the last command it drew (a fold reading
-   past the range takes those too, and the paste then draws as before) */
+   past the range takes those too, and the paste then draws as before); the
+   rc bench's rows there (rd_aura_cost.h RD_AC_OPEN: the open pass ended
+   and FEED128 made readable; RD_AC_NO_LOAD: SCENE's next pass armed) */
 void rd__aura_move_plan(const RdFrame *f, int keep);
 bool rd__aura_move_due(int l, uint32_t i, const RdAuraMovePlan **plan);
 bool rd__aura_move_moved(int l, uint32_t i);
-void rd__aura_move_ran(uint32_t end);
+struct Replay;
+void rd__aura_move_ran(struct Replay *r, uint32_t end);
 
 /* rd_fx_plan.c fxPlanDraw: the paste of a moved aura (or the self-test's),
    its key and flags; the draw's outcome */

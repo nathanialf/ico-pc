@@ -66,6 +66,21 @@
  *                (fx-adreno, fx-163-blended; the twelfth in fx-123-blended)
  *                and every draw of lists 1 and 2 is one (priced: the depth,
  *                and so what later draws test against, changes)
+ *   what LRZ holds where the rejection rows draw (each RD_REJ_LAYERS
+ *   full-target layers at depth 0.0 under GREATER, Z and colour writes off:
+ *   every fragment fails, nothing can be written; docs/port/RENDER_PERF_3.md
+ *   "LRZ in list 0's pass"):
+ *     REJ_END    the layers at list 2's end in SCENE's open pass (LRZ as
+ *                lists 0 to 2 left it; exact)
+ *     REJ_OFF    the LRZ-ending empty draw, then the layers there: the
+ *                layers' rejection by the depth test alone (exact)
+ *     REJ_BZ     the layers just before lists 0-2's first draw whose state
+ *                is blended with Z write (the draw after which, by turnip's
+ *                and Qualcomm's rules, LRZ is no longer written; exact)
+ *     REJ_NOZ    BLEND_NOZ, then the layers at list 2's end (priced)
+ *   so REJ_OFF less LRZ_L3 is the layers' price without LRZ, REJ_END less
+ *   the baseline with LRZ as the pass left it, and REJ_BZ against REJ_END
+ *   whether LRZ grew after the first blended draw with Z write
  *   the motion blur's own pass (MB_*; all priced: the picture changes).  On
  *   the Pixel the motion blur's draw costs 3.5 to 4.5 ms (its "draw not
  *   drawn, its swap kept" row: one pass less, colour DONT_CARE and a store
@@ -81,11 +96,9 @@
  *     MB_D1      one load of DISPLAY
  *     MB_D4      four loads of DISPLAY at constant offsets
  *     MB_S1      one load of the snapshot
- *     MB_D1S1    one of each
  *     MB_FULL    the motion blur's arithmetic at constant offsets and
  *                weights: four loads of DISPLAY, the GS bilinear, one load
  *                of the snapshot, the lerp by FIX (no position, no table)
- *     MB_NOLERP  MB_FULL without the lerp: the snapshot not read
  *     MB_FULL_DD MB_FULL with DISPLAY bound as the snapshot too: no second
  *                full-size image
  *   and on the motion blur's own entries:
@@ -97,7 +110,7 @@
  *   more, MB_S1 against MB_D1 the snapshot's read against DISPLAY's (the
  *   image the pass before wrote against last picture's), MB_FULL against
  *   the baseline the entry's position and table reads, MB_FULL less
- *   MB_NOLERP the snapshot and the lerp, MB_FULL less MB_FULL_DD the second
+ *   MB_FULL_DD the second
  *   image, the baseline against MB_NO_EDGE the edge draws
  *
  * Sites (one call each): rd_bench.c (switchSet, the restore, the
@@ -123,6 +136,7 @@
 #include <stdint.h>
 
 #include "../shaders/shader_consts.h" /* IcoDrawCB */
+#include "rd_gpuclock.h"              /* rd_replay.c's walk end: the calibration pass */
 #include "rd_internal.h"
 
 #ifdef __cplusplus
@@ -150,11 +164,13 @@ enum {
     RD_ADR_MB_D1,
     RD_ADR_MB_D4,
     RD_ADR_MB_S1,
-    RD_ADR_MB_D1S1,
     RD_ADR_MB_FULL,
-    RD_ADR_MB_NOLERP,
     RD_ADR_MB_FULL_DD,
     RD_ADR_MB_NO_EDGE,
+    RD_ADR_REJ_END,
+    RD_ADR_REJ_OFF,
+    RD_ADR_REJ_BZ,
+    RD_ADR_REJ_NOZ,
     RD_ADR_ROWS
 };
 

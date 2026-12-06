@@ -1,6 +1,7 @@
 /* rd_adreno_rows.c: the rc bench's adreno rows (rd_adreno_rows.h says what
  * and why). */
 #include "rd_adreno_rows.h"
+#include "rd_reduce_window.h" /* RD_RWIN_MODULE */
 
 #include <stdio.h>
 #include <string.h>
@@ -9,11 +10,12 @@
 #include "rd_fx_straight.h" /* rd__fx_straight_on: the motion blur's inside and edge rects */
 #include "rd_mblur_pass.h"  /* the constant form, RD_NODUAL_CONSTLERP, rd__mblur_pass_bind */
 #include "rd_replay.h"
-#include "rd_thread.h"   /* rd__stats_here: a probe's draw counted */
-#include "shaders_gen.h" /* ico_find_shader */
+#include "rd_sheet_price.h" /* the sheet fold's price: its blend-off row's walk */
+#include "rd_thread.h"      /* rd__stats_here: a probe's draw counted */
+#include "shaders_gen.h"    /* ico_find_shader */
 
 /* where a row draws, what its probe draws */
-enum { AP_NONE = 0, AP_L0, AP_L3, AP_OPEN, AP_END, AP_MB };
+enum { AP_NONE = 0, AP_L0, AP_L3, AP_OPEN, AP_END, AP_MB, AP_BZ };
 
 /* the probe kinds from AK_CONST on index k_mod and k_fs (kind - AK_CONST);
    AK_MB_EDGE draws no probe (the motion blur's own entries, its edge rects
@@ -27,11 +29,16 @@ enum {
     AK_MB_D1,
     AK_MB_D4,
     AK_MB_S1,
-    AK_MB_D1S1,
     AK_MB_FULL,
-    AK_MB_NOLERP,
-    AK_MB_EDGE
+    AK_MB_EDGE,
+    AK_REJECT /* RD_REJ_LAYERS full-target layers failing the depth test (rejectDraw) */
 };
+
+/* the REJ rows' layers: each a full-target triangle at GS Z 0 (depth 0.0,
+   the far end under GEQUAL: no texel of SCENE's depth holds less) under
+   the depth test GREATER, Z write off, colour mask 0, the blend off: every
+   fragment fails the test, and none could write anything if one passed */
+#define RD_REJ_LAYERS 4u
 
 static const struct {
     const char *name; /* under 96 bytes: RdBenchVariant.name */
@@ -41,85 +48,93 @@ static const struct {
     uint8_t blend;    /* the probe's blend on (the exact form) */
     uint8_t depth;    /* the probe's pass with SCENE's depth attached */
     uint8_t dd;       /* AP_MB: DISPLAY bound as the snapshot too */
+    uint8_t pre;      /* AK_REJECT: the LRZ-ending empty draw first */
 } k_rows[RD_ADR_ROWS] = {
     [RD_ADR_FRAME_MB] = {"adreno: the motion blur by fx_frame_ps in its swap's pass (the constant "
                          "form's module)",
-                         1, AP_NONE, AK_NONE, 0, 0, 0},
+                         1, AP_NONE, AK_NONE, 0, 0, 0, 0},
     [RD_ADR_CLERP_NOBLEND] = {"adreno: the constant form's motion blur, its blend off, not its "
                               "swap (priced)",
-                              0, AP_NONE, AK_NONE, 0, 0, 0},
+                              0, AP_NONE, AK_NONE, 0, 0, 0, 0},
     [RD_ADR_LRZ_L0] = {"adreno: LRZ ended at list 0's first draw by an empty draw, Z ALWAYS with Z "
                        "write",
-                       1, AP_L0, AK_EMPTY, 0, 0, 0},
+                       1, AP_L0, AK_EMPTY, 0, 0, 0, 0},
     [RD_ADR_LRZ_L3] = {"adreno: the same empty draw at list 2's end in SCENE's open pass", 1, AP_L3,
-                       AK_EMPTY, 0, 0, 0},
+                       AK_EMPTY, 0, 0, 0, 0},
     [RD_ADR_BLEND_NOZ] = {"adreno: lists 0-2's blended draws without their Z write (priced)", 0,
-                          AP_NONE, AK_NONE, 0, 0, 0},
+                          AP_NONE, AK_NONE, 0, 0, 0, 0},
     [RD_ADR_PR_CONST_OWN] = {"adreno: one full-target draw in a pass of its own, a constant colour "
                              "(blend on)",
-                             1, AP_END, AK_CONST, 1, 0, 0},
+                             1, AP_END, AK_CONST, 1, 0, 0, 0},
     [RD_ADR_PR_POINT_OWN] = {"adreno: one full-target draw in a pass of its own, one point load "
                              "(blend on)",
-                             1, AP_END, AK_POINT, 1, 0, 0},
+                             1, AP_END, AK_POINT, 1, 0, 0, 0},
     [RD_ADR_PR_BIL_OWN] = {"adreno: one full-target draw in a pass of its own, one bilinear tap "
                            "(blend on)",
-                           1, AP_END, AK_BIL, 1, 0, 0},
+                           1, AP_END, AK_BIL, 1, 0, 0, 0},
     [RD_ADR_PR_POINT_OWN_NB] =
         {"adreno: one full-target draw in a pass of its own, one point load, "
          "blend off",
-         0, AP_END, AK_POINT, 0, 0, 0},
+         0, AP_END, AK_POINT, 0, 0, 0, 0},
     [RD_ADR_PR_POINT_OWN_Z] = {"adreno: one full-target draw in a pass of its own with SCENE's "
                                "depth, one point load",
-                               1, AP_END, AK_POINT, 1, 1, 0},
+                               1, AP_END, AK_POINT, 1, 1, 0, 0},
     [RD_ADR_PR_CONST_OPEN] =
         {"adreno: one full-target draw in SCENE's open pass, a constant colour "
          "(blend on)",
-         1, AP_OPEN, AK_CONST, 1, 1, 0},
+         1, AP_OPEN, AK_CONST, 1, 1, 0, 0},
     [RD_ADR_PR_POINT_OPEN] = {"adreno: one full-target draw in SCENE's open pass, one point load "
                               "(blend on)",
-                              1, AP_OPEN, AK_POINT, 1, 1, 0},
+                              1, AP_OPEN, AK_POINT, 1, 1, 0, 0},
     [RD_ADR_PR_BIL_OPEN] = {"adreno: one full-target draw in SCENE's open pass, one bilinear tap "
                             "(blend on)",
-                            1, AP_OPEN, AK_BIL, 1, 1, 0},
+                            1, AP_OPEN, AK_BIL, 1, 1, 0, 0},
     [RD_ADR_PR_POINT_OPEN_NB] = {"adreno: one full-target draw in SCENE's open pass, one point "
                                  "load, blend off (priced)",
-                                 0, AP_OPEN, AK_POINT, 0, 1, 0},
+                                 0, AP_OPEN, AK_POINT, 0, 1, 0, 0},
     /* the motion blur's own pass (rd__adreno_mb_draw, rd__adreno_mb_rest) */
     [RD_ADR_MB_CONST] = {"adreno: the motion blur's draw by a constant colour in its pass (priced)",
-                         0, AP_MB, AK_CONST, 0, 0, 0},
+                         0, AP_MB, AK_CONST, 0, 0, 0, 0},
     [RD_ADR_MB_D1] = {"adreno: the motion blur's draw by one load of DISPLAY (priced)", 0, AP_MB,
-                      AK_MB_D1, 0, 0, 0},
+                      AK_MB_D1, 0, 0, 0, 0},
     [RD_ADR_MB_D4] = {"adreno: the motion blur's draw by four loads of DISPLAY (priced)", 0, AP_MB,
-                      AK_MB_D4, 0, 0, 0},
+                      AK_MB_D4, 0, 0, 0, 0},
     [RD_ADR_MB_S1] = {"adreno: the motion blur's draw by one load of its snapshot (priced)", 0,
-                      AP_MB, AK_MB_S1, 0, 0, 0},
-    [RD_ADR_MB_D1S1] = {"adreno: the motion blur's draw by one load of DISPLAY and one of its "
-                        "snapshot (priced)",
-                        0, AP_MB, AK_MB_D1S1, 0, 0, 0},
+                      AP_MB, AK_MB_S1, 0, 0, 0, 0},
     [RD_ADR_MB_FULL] = {"adreno: the motion blur's draw by its arithmetic at fixed offsets "
                         "(priced)",
-                        0, AP_MB, AK_MB_FULL, 0, 0, 0},
-    [RD_ADR_MB_NOLERP] = {"adreno: the motion blur's draw by its arithmetic, no snapshot, no lerp "
-                          "(priced)",
-                          0, AP_MB, AK_MB_NOLERP, 0, 0, 0},
+                        0, AP_MB, AK_MB_FULL, 0, 0, 0, 0},
     [RD_ADR_MB_FULL_DD] = {"adreno: the motion blur's draw by its arithmetic, DISPLAY as its "
                            "snapshot (priced)",
-                           0, AP_MB, AK_MB_FULL, 0, 0, 1},
+                           0, AP_MB, AK_MB_FULL, 0, 0, 1, 0},
     [RD_ADR_MB_NO_EDGE] = {"adreno: the motion blur's inside alone, its edge rects left out "
                            "(priced)",
-                           0, AP_MB, AK_MB_EDGE, 0, 0, 0},
+                           0, AP_MB, AK_MB_EDGE, 0, 0, 0, 0},
+    /* the rejection rows (rejectDraw): what LRZ holds where they draw */
+    [RD_ADR_REJ_END] = {"adreno: 4 layers failing the depth test at list 2's end (LRZ as lists 0-2 "
+                        "left it)",
+                        1, AP_L3, AK_REJECT, 0, 1, 0, 0},
+    [RD_ADR_REJ_OFF] = {"adreno: the 4 failing layers after the LRZ-ending empty draw at list 2's "
+                        "end (no LRZ)",
+                        1, AP_L3, AK_REJECT, 0, 1, 0, 1},
+    [RD_ADR_REJ_BZ] = {"adreno: the 4 failing layers before lists 0-2's first blended draw with Z "
+                       "write",
+                       1, AP_BZ, AK_REJECT, 0, 1, 0, 0},
+    [RD_ADR_REJ_NOZ] = {"adreno: lists 0-2's blended draws without Z write, then the 4 failing "
+                        "layers (priced)",
+                        0, AP_L3, AK_REJECT, 0, 1, 0, 0},
 };
 
-/* the probe modules (adreno_probe.hlsl), by AK_CONST .. AK_MB_NOLERP */
-enum { AK_MODS = AK_MB_NOLERP - AK_CONST + 1 };
+/* the probe modules (adreno_probe.hlsl), by AK_CONST .. AK_MB_FULL (adreno_mb_d1s1_ps and
+   adreno_mb_nolerp_ps retired for the list 0 price entries' slots, rd_l0_price.h) */
+enum { AK_MODS = AK_MB_FULL - AK_CONST + 1 };
 
 static const char *const k_mod[AK_MODS] = {
-    "adreno_const_ps",   "adreno_point_ps",   "adreno_bilinear_ps",
-    "adreno_mb_d1_ps",   "adreno_mb_d4_ps",   "adreno_mb_s1_ps",
-    "adreno_mb_d1s1_ps", "adreno_mb_full_ps", "adreno_mb_nolerp_ps"};
-static const int k_fs[AK_MODS] = {RD_FS_ADR_CONST,   RD_FS_ADR_POINT,   RD_FS_ADR_BILINEAR,
-                                  RD_FS_ADR_MB_D1,   RD_FS_ADR_MB_D4,   RD_FS_ADR_MB_S1,
-                                  RD_FS_ADR_MB_D1S1, RD_FS_ADR_MB_FULL, RD_FS_ADR_MB_NOLERP};
+    "adreno_const_ps", "adreno_point_ps", "adreno_bilinear_ps", "adreno_mb_d1_ps",
+    "adreno_mb_d4_ps", "adreno_mb_s1_ps", "adreno_mb_full_ps"};
+static const int k_fs[AK_MODS] = {RD_FS_ADR_CONST,  RD_FS_ADR_POINT, RD_FS_ADR_BILINEAR,
+                                  RD_FS_ADR_MB_D1,  RD_FS_ADR_MB_D4, RD_FS_ADR_MB_S1,
+                                  RD_FS_ADR_MB_FULL};
 
 static struct {
     int force;         /* the row in force, -1 none */
@@ -131,7 +146,16 @@ static struct {
     bool inLists;
     uint8_t ownZ;
     uint32_t changed;
+    /* REJ_BZ: the walk's state in lists 0 to 2 is blended with Z write on
+       SCENE with its depth (rd__adreno_list, rd__adreno_state) */
+    bool bzState;
 } s_adr = {.force = -1};
+
+/* BLEND_NOZ's change of the walk's state: its own row, and REJ_NOZ */
+static bool nozRow(void)
+{
+    return s_adr.force == RD_ADR_BLEND_NOZ || s_adr.force == RD_ADR_REJ_NOZ;
+}
 
 const char *rd__adreno_name(int k)
 {
@@ -145,6 +169,9 @@ bool rd__adreno_exact(int k)
 
 const char *rd__adreno_fs_name(int fs)
 {
+    if (fs == RD_FS_RWIN) {
+        return RD_RWIN_MODULE; /* the reduction into the window (rd_reduce_window.h) */
+    }
     for (int i = 0; i < AK_MODS; i++) {
         if (fs == k_fs[i]) {
             return k_mod[i];
@@ -161,6 +188,7 @@ void rd__adreno_shutdown(void)
         }
         g_rd.fs[k_fs[i]] = (RhiShader){0};
     }
+    rd__gpuclock_shutdown(); /* the calibration's scratch target (rd_gpuclock.h) */
 }
 
 static bool sceneRec(RdTargetRec **out)
@@ -199,6 +227,14 @@ bool rd__adreno_offer(int k, bool motionBlur, bool list0, bool list3)
         return list0;
     case RD_ADR_LRZ_L3:
         return list0 && list3;
+    case RD_ADR_REJ_END:
+    case RD_ADR_REJ_OFF:
+    case RD_ADR_REJ_BZ:
+    case RD_ADR_REJ_NOZ:
+        /* SCENE with its depth, the constant probe's module in the
+           program's table; list 3's start drawn in SCENE's pass (as LRZ_L3) */
+        return list0 && (list3 || k_rows[k].place == AP_BZ) && sceneRec(&scene) &&
+               scene->withDepth && scene->depth.id && ico_find_shader(k_mod[0]) != NULL;
     default:
         /* the probes: SCENE (with its depth where the row attaches it) and
            the module in the program's table; the open pass's where list 0
@@ -228,6 +264,7 @@ void rd__adreno_force(int k)
     s_adr.drawnAt = 0;
     s_adr.inLists = false;
     s_adr.changed = 0;
+    s_adr.bzState = false;
     if (s_adr.force == RD_ADR_CLERP_NOBLEND) {
         rd__mblur_pass_force(1); /* the constant form in place of the swap, as its own row */
         s_adr.mblurPassSet = true;
@@ -313,6 +350,9 @@ bool rd__adreno_is_draw(uint8_t type)
 
 bool rd__adreno_probe_due(int l, const RdCmd *c)
 {
+    if (c) {
+        rd__sprice_action(c); /* the sheet fold's blend-off row: ABE back past the run */
+    }
     if (s_adr.force < 0 || k_rows[s_adr.force].place == AP_NONE ||
         s_adr.drawnAt == g_rd.replayCounter + 1u) {
         return false; /* no draw of a row, or drawn this replay */
@@ -326,6 +366,8 @@ bool rd__adreno_probe_due(int l, const RdCmd *c)
         return l >= 4 && l <= 7 && c == NULL;
     case AP_END:
         return l < 0 && c == NULL;
+    case AP_BZ:
+        return l >= 0 && l <= 2 && c != NULL && rd__adreno_is_draw(c->type) && s_adr.bzState;
     default:
         return false;
     }
@@ -346,22 +388,22 @@ static void done(bool drawn, const char *what)
    written, its depth state recorded.  At list 0's first draw it begins
    SCENE's pass where that draw would (the pending clear its load); at list
    3's start only in the pass open on SCENE with its depth */
-static void emptyDraw(Replay *r, int l)
+static bool emptyDraw(Replay *r, int l, bool quiet)
 {
     RdTargetRec *tc = rd__target_rec(r->st.color);
     const uint32_t scene = rd_target(RD_TARGET_SCENE).id;
     if (!tc || !tc->color.id || r->st.color != scene || !r->st.depth || !tc->withDepth) {
         done(false, "the walk's target is not SCENE with its depth");
-        return;
+        return false;
     }
     if (g_rd.passSamples > 1 || g_rd.dstMode != RD_BLEND_EXACT_OFF) {
         done(false, "multisampled, or the exact blend");
-        return;
+        return false;
     }
     if (l != 0 && (!r->passOpen || r->passColor != r->st.color || r->passDepth != r->st.depth ||
                    r->passStorage)) {
         done(false, "SCENE's pass with its depth is not open here");
-        return;
+        return false;
     }
     RdPipeKeyInt k = rd__blur_key(&r->st, tc->format, RHI_FMT_UNKNOWN, NULL, 0);
     k.depthFmt = (uint8_t)RHI_FMT_D32F_S8;
@@ -372,7 +414,7 @@ static void emptyDraw(Replay *r, int l)
     const RhiPipeline pipe = rd__get_pipeline(&k);
     if (!pipe.id) {
         done(false, "its pipeline not made");
-        return;
+        return false;
     }
     DrawSetup ds;
     memset(&ds, 0, sizeof(ds));
@@ -386,7 +428,7 @@ static void emptyDraw(Replay *r, int l)
     const RhiBindGroup g2 = rd__replay_bind_draw(r, &ds);
     if (!g2.id) {
         done(false, "no pass or group");
-        return;
+        return false;
     }
     const RhiCommandList cl = rd__replay_cl();
     IcoDrawCB cb;
@@ -405,7 +447,10 @@ static void emptyDraw(Replay *r, int l)
              "an empty draw (zero area, colour mask 0) with the depth test ALWAYS and Z write on "
              "drawn in SCENE's pass, %ux%u with its depth",
              tc->tw, tc->th);
-    done(true, what);
+    if (!quiet) {
+        done(true, what);
+    }
+    return true;
 }
 
 /* the probe draws: one full-target draw over SCENE through adreno_probe.hlsl,
@@ -527,13 +572,100 @@ static void probeDraw(Replay *r, int l)
     done(true, what);
 }
 
+/* the REJ rows: RD_REJ_LAYERS full-target draws through adreno_const_ps
+   (RD_VS_FX_RECT's triangle at GS Z 0: depth 0.0) in SCENE's open pass
+   with its depth, the depth test GREATER (LRZ's own direction, GEQUAL's),
+   Z write off, colour mask 0, the blend off: every fragment fails the
+   depth test, and the state writes nothing (no colour, no depth, no
+   stencil) if one passed, so the picture is the baseline's by
+   construction.  By turnip's rules (tu_lrz.cc tu6_calculate_lrz_state) and
+   Qualcomm's list such a draw neither ends LRZ nor stops its writes (no Z
+   write, no blend), and its fragments are rejected by LRZ where a block's
+   bound is above 0.0 (a block LRZ-writing draws covered), else one by one
+   by the depth test.  REJ_OFF draws the LRZ-ending empty draw first.  Each
+   draw counts in g_rdPerf.rowReplaced (the row's draws added) */
+static void rejectDraw(Replay *r, int l)
+{
+    const int k = s_adr.force;
+    RdTargetRec *sc = NULL;
+    RdTargetRec *dp = rd__target_rec(rd_target(RD_TARGET_DISPLAY).id);
+    const uint32_t sceneId = rd_target(RD_TARGET_SCENE).id;
+    if (!sceneRec(&sc) || !sc->withDepth || !sc->depth.id || !dp || !dp->color.id ||
+        g_rd.passSamples > 1 || g_rd.dstMode != RD_BLEND_EXACT_OFF) {
+        done(false, "no SCENE with its depth or DISPLAY, multisampled, or the exact blend");
+        return;
+    }
+    if (!r->passOpen || r->passColor != sceneId || r->passDepth != sceneId || r->passStorage ||
+        r->st.color != sceneId) {
+        done(false, "SCENE's pass with its depth is not open here");
+        return;
+    }
+    if (!g_rd.fs[k_fs[0]].id) {
+        g_rd.fs[k_fs[0]] = rd__make_shader(k_mod[0]); /* at the first draw of its kind */
+    }
+    RdPipeKeyInt key = rd__post_key(RD_VS_FX_RECT, (RdFsId)k_fs[0], sc->format);
+    key.depthFmt = (uint8_t)RHI_FMT_D32F_S8;
+    key.gs.ztst = RD_ZTST_GREATER;
+    key.gs.zwrite = RD_ZWRITE_OFF;
+    key.gs.colorMask = 0;
+    key.gs.blend = RD_BLEND_COUNT;
+    const RhiPipeline pipe = g_rd.fs[k_fs[0]].id ? rd__get_pipeline(&key) : (RhiPipeline){0};
+    if (!pipe.id) {
+        done(false, "the layers' module or pipeline not made");
+        return;
+    }
+    uint32_t added = 0;
+    if (k_rows[k].pre) {
+        if (!emptyDraw(r, l, true)) {
+            return; /* emptyDraw said why */
+        }
+        added++;
+    }
+    const RhiCommandList cl = rd__replay_cl();
+    IcoDrawCB cb;
+    memset(&cb, 0, sizeof(cb)); /* GS Z 0 (g_z.x's scale of 0: depth 0.0), the colour unused */
+    cb.tex[2] = (float)dp->tw;
+    cb.tex[3] = (float)dp->th;
+    const RhiRect full = {0, 0, sc->tw, sc->th};
+    rhi_cmd_set_scissor(cl, &full);
+    rd__set_pipeline(cl, pipe, &key);
+    rd__bind_uniform(cl, 0, r->frameBG);
+    rd__bind_uniform(cl, 1, rd__draw_group(&cb));
+    const RhiSampler smp =
+        rd__sampler(RD_FILTER_LINEAR, RD_FILTER_LINEAR, RD_WRAP_CLAMP, RD_WRAP_CLAMP);
+    rhi_cmd_set_bind_group(cl, 2, rd__tex_group_date(dp->color, smp, g_rd.dummy));
+    for (uint32_t i = 0; i < RD_REJ_LAYERS; i++) {
+        rd__replay_draw(cl, 3, 0, 1);
+        rd__stats_here()->draws++;
+    }
+    rhi_cmd_set_scissor(cl, &r->sc);
+    added += RD_REJ_LAYERS;
+    g_rdPerf.rowReplaced += added; /* the row's draws added this replay */
+    char what[240];
+    snprintf(what, sizeof(what),
+             "%u full-target layers at depth 0.0 under GREATER, no Z or colour write, drawn in "
+             "SCENE's open pass %ux%u at list %d%s%s (%u draws added)",
+             RD_REJ_LAYERS, sc->tw, sc->th, l,
+             k_rows[k].place == AP_BZ ? " before its first blended draw with Z write" : "'s start",
+             k_rows[k].pre ? ", after the LRZ-ending empty draw" : "", added);
+    if (k == RD_ADR_REJ_NOZ) {
+        char more[80];
+        snprintf(more, sizeof(more), "; %u states of lists 0-2 with the blend on without Z write",
+                 s_adr.changed);
+        strncat(what, more, sizeof(what) - strlen(what) - 1);
+    }
+    done(true, what);
+}
+
 void rd__adreno_draw(Replay *r, int l)
 {
     if (s_adr.force < 0) {
         return;
     }
     if (k_rows[s_adr.force].kind == AK_EMPTY) {
-        emptyDraw(r, l);
+        (void)emptyDraw(r, l, false);
+    } else if (k_rows[s_adr.force].kind == AK_REJECT) {
+        rejectDraw(r, l);
     } else if (k_rows[s_adr.force].kind != AK_NONE) {
         probeDraw(r, l);
     }
@@ -605,16 +737,14 @@ bool rd__adreno_mb_draw(Replay *r, const IcoDrawCB *cb, uint8_t post, const RdTa
     rd__replay_draw(cl, 3, 0, 1);
     rhi_cmd_set_scissor(cl, &r->sc);
     rd__stats_here()->draws++;
-    /* what the probe reads a pixel, by AK_CONST .. AK_MB_NOLERP */
+    /* what the probe reads a pixel, by AK_CONST .. AK_MB_FULL */
     static const char *const reads[AK_MODS] = {"nothing read",
                                                "",
                                                "",
                                                "its source read once",
                                                "its source read four times",
                                                "its snapshot read once",
-                                               "its source and its snapshot read once each",
-                                               "its source read four times, its snapshot once",
-                                               "its source read four times, its snapshot not read"};
+                                               "its source read four times, its snapshot once"};
     char what[240];
     snprintf(what, sizeof(what),
              "%s drawn over %ux%u in the motion blur's pass (%s) in place of its draws: %s (the "
@@ -657,9 +787,22 @@ static void noz(RdStateBlock *st)
     st->ds.zwrite = z;
 }
 
+/* REJ_BZ: whether the walk's state draws blended with Z write on SCENE
+   with its depth (the depth test on, not ALWAYS) */
+static void bzTrack(int l, const RdStateBlock *st)
+{
+    s_adr.bzState = l >= 0 && l <= 2 && st->ds.abe && st->ds.zwrite == RD_ZWRITE_ON &&
+                    st->ds.test.zte && st->ds.test.ztst != RD_ZTST_ALWAYS && st->depth &&
+                    st->color == rd_target(RD_TARGET_SCENE).id;
+}
+
 void rd__adreno_list(int l, RdStateBlock *st)
 {
-    if (s_adr.force != RD_ADR_BLEND_NOZ) {
+    rd__sprice_list(l, st); /* the sheet fold's blend-off row: ABE back at a list's start */
+    if (s_adr.force == RD_ADR_REJ_BZ) {
+        bzTrack(l, st);
+    }
+    if (!nozRow()) {
         return;
     }
     if (l == 0) {
@@ -673,6 +816,9 @@ void rd__adreno_list(int l, RdStateBlock *st)
         /* list 3 starts from lists 0 to 2's own Z write, as the GS leaves it */
         st->ds.zwrite = s_adr.ownZ;
         s_adr.inLists = false;
+        if (s_adr.force == RD_ADR_REJ_NOZ) {
+            return; /* its layers' line says the count */
+        }
         char what[120];
         snprintf(what, sizeof(what),
                  "%u states of lists 0-2 with the blend on drawn without their Z write",
@@ -683,7 +829,11 @@ void rd__adreno_list(int l, RdStateBlock *st)
 
 void rd__adreno_state(int l, const RdCmd *c, RdStateBlock *st)
 {
-    if (s_adr.force != RD_ADR_BLEND_NOZ || !s_adr.inLists || l > 2) {
+    rd__sprice_state(c, st); /* the sheet fold's blend-off row inside its run */
+    if (s_adr.force == RD_ADR_REJ_BZ) {
+        bzTrack(l, st);
+    }
+    if (!nozRow() || !s_adr.inLists || l > 2) {
         return;
     }
     if (c->type == RDC_ZWRITE) {

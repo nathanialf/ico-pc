@@ -240,9 +240,11 @@ endif()
 # PAL and NTSC, each cell's rate against the most the stages allow and its
 # longest present interval; the Steam Deck's waterfall before (60 to 30 a
 # second) and with the frame planned whole; the step rule's pieces; the
-# owner's phone (each sleep's wake passed as the step's lateness, 60 and 90
-# Hz, Frame rate 60 and Uncapped, G 18-30 ms): the pictures shown on the
-# refresh grid at 0.9 of min(asked, 1000 / G), not the game's 30
+# owner's phone (each sleep's wake passed as the step's lateness and
+# measured as the window measures it, 60 and 90 Hz, Frame rate 60 and
+# Uncapped, G 18-30 ms, wakes of 0.05, 0.5, 1 and 1.5 ms): the pictures shown
+# on the refresh grid at 0.9 of min(asked, 1000 / G), not the game's 30; a
+# fixed 0.5 ms allowance under a 1.5 ms wake falls short (the sabotage)
 # settle_size: the window's size at start settled before the renderer
 # (settle_size.c): the Pixel 4 XL's two first reads (3040x1286 then 3040x1440,
 # and 3040x1440 at once) settle at the display's size; a window kept smaller
@@ -885,6 +887,8 @@ endif()
 add_executable(remote_cmd_test test/remote_cmd_test.c remote_cmd.c bench_rows.c bench_held.c)
 target_compile_options(remote_cmd_test PRIVATE ${ICO_SEMANTIC_OPTIONS} ${ICO_PORT_WARNINGS})
 target_include_directories(remote_cmd_test PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
+# docs/port/ANDROID_REMOTE.md read for every verb, frame kind and control
+target_compile_definitions(remote_cmd_test PRIVATE ICO_SOURCE_DIR="${CMAKE_SOURCE_DIR}")
 if(ICO_RUN_TESTS)
     add_test(NAME remote_cmd COMMAND remote_cmd_test)
 endif()

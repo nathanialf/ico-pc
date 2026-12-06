@@ -526,9 +526,14 @@ A change takes effect the next time you start the game.
   the touch screen's buttons, photo mode (it has its own setting) and a
   second controller are not changed. With Mirror mode on, left/right still
   turns the camera the other way on the screen. They show on every disc and
-  on phones, from the title screen and the pause menu. A settings file with
-  the old Invert mouse up/down turned on starts with Invert camera up/down
-  On.
+  on phones, from the title screen and the pause menu. If your settings
+  have the old Invert mouse up/down turned on, Invert camera up/down starts On,
+  and it now also turns the controller's stick, the look pad on the touch
+  screen and the camera keys the other way, not only the mouse; turn it off
+  here if you do not want that. Photo mode keeps its own up and down
+  setting and does not follow Invert camera up/down, and the old Invert
+  mouse up/down is not carried over to it
+  ([Settings you can only change in a file](#settings-you-can-only-change-in-a-file)).
   [More about the camera](CONTROLS.md#play-with-a-gamepad-a-keyboard-or-a-mouse).
 - **Mouse camera** lets the mouse move the camera while you play, with
   the pointer hidden. It is on unless you turn it off.
@@ -700,7 +705,7 @@ Options > Gameplay > Cutscenes:
   there it changes nothing, and the line under it says so.
 - **Keep zoom between shots:** in a cutscene, the camera stays zoomed in when
   the scene cuts to the next shot, as long as you are holding R2 (or turned
-  the zoom on with Zoom type **Toggle**). Off, as the game shipped, the zoom
+  the zoom on with Zoom type **Toggle** during the cutscene). Off, as the game shipped, the zoom
   goes back out at every new shot and comes in again while you hold R2.
   It is only on the European, Japanese, Korean and Asian discs: on the North
   American disc and the 2001 previews the camera cannot be moved in cutscenes
@@ -1364,7 +1369,7 @@ Under `[photo]`, for photo mode:
 | Line | What it does |
 | --- | --- |
 | `stick_speed = 1.0` | How fast the camera moves, turns, tilts and zooms. `0.5` is half as fast, `2.0` twice as fast. |
-| `invert_y = false` | `true` swaps up and down when you look around, with the stick or the mouse. Invert camera up/down in the Options does not change photo mode. |
+| `invert_y = false` | `true` swaps up and down when you look around, with the stick or the mouse. Photo mode does not follow Invert camera up/down in the Options, and the old Invert mouse up/down is not carried over to this line: if you had it on, set this to `true` to keep photo mode's mouse the way it was. |
 | `hide_ui = false` | `true` opens photo mode with its help panel hidden. Square in photo mode changes this for you. |
 | `film_effect = 0` | The Film effect photo mode opens with: `0` is off, `1` to `4` are the game's four looks, `5` is Deja vu (the grainy veil and the film scratches of Ico's vision). The D-pad Right button in photo mode changes this for you. |
 | `png_dir = "screenshots"` | The folder your pictures go in, inside the folder with your saves. |
@@ -1395,7 +1400,7 @@ Under `[video]`:
 | `effects_depth = true` | Lets an effects program such as ReShade see how far away things are. [About ReShade](RESHADE.md). |
 | `texture_pack_budget_mb`, `texture_pack_precache`, `texture_pack_cache_mb` | How much memory a texture pack may use. [About texture packs](TEXTURE_PACKS.md#if-the-pack-uses-a-lot-of-memory). |
 
-Under `[input]`, for the mouse camera, the controller's camera, vibration and the button pictures:
+Under `[input]`, for the camera, vibration and the button pictures:
 
 | Line | What it does |
 | --- | --- |
@@ -1442,7 +1447,7 @@ settings file does the same. The names are:
 | Name | What it is | Downloads that have it |
 | --- | --- | --- |
 | `vulkan` | Vulkan, the normal choice | All |
-| `opengl` | OpenGL 4.3 or later, or OpenGL 4.2 with the additions the game needs (the log names any that are missing), for a graphics card or driver with no Vulkan. Only checked on a software renderer so far: please tell us how it goes. | Windows and Linux |
+| `opengl` | OpenGL 4.3 or later, or OpenGL 4.2 with the additions the game needs (the log names any that are missing), for a graphics card or driver with no Vulkan. Checked on a software renderer, and started on one older Intel graphics chip, where getting ready took minutes; please tell us how it goes. | Windows and Linux |
 | `d3d12` | Direct3D 12 | Windows |
 | `d3d11` | Direct3D 11. Not tried on any computer yet: it may not start, or may draw wrongly. Please tell us how it goes. | Windows |
 

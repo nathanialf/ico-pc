@@ -4,6 +4,7 @@
 # rd_replay_tool (port/render/CMakeLists.txt is near the 256 KiB cap,
 # tools/check_no_rom.sh).
 target_sources(ico_render PRIVATE rd_volume_fs.c)
+include(rd_volume_bounds.cmake) # the volumes' closed groups under the depth bounds
 
 # rd_volume_fs_test: the pure parts (CPU, no device): the gate's reasons in their
 # order, the volume key's date_clear_ps twin (the fragment entry alone differs),

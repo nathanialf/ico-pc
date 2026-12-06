@@ -1744,6 +1744,8 @@ table in capitals, a capability of the device, a self-test, or nothing: the same
 | the index compaction (`rd_vu_compact.c`; [PIPELINES.md](PIPELINES.md#the-index-compaction)) | `COMPACTION_CLASS` and `COMPACTION_DEFAULT`, with the compute record: off by default on the Mali-G52 (the row `mali-g52`, by its device name; `RD_VU_COMPACT_ARM_DEFAULT` 0: the first form blacked out the picture there and its own form, the lists written by the CPU first and only the fillers by the GPU, lost the graphics device in the start-up self-tests, issue 179, [PIPELINES.md](PIPELINES.md#why-the-mali-g52-is-off-by-default), [ANDROID_DIAGNOSTICS.md](ANDROID_DIAGNOSTICS.md#the-picture-health-report-issue-179)); on the PowerVR D-Series DXT-48-1536 (the row `powervr-dxt-48-1536`) with the PowerVR rule's compute record where the start-up self-test passes (`RD_VU_COMPACT_DEFAULT` 1); off by default on every other device (measured on the Mali-G52 only); not applicable where the vertex stores write the record or there is no compute record (Direct3D 12) |
 | the glow's paste by its own entry, `fx_paste_ps` (`rd_paste_spec.c`; [RENDER_POST.md](RENDER_POST.md#the-glows-paste-by-its-own-entry)) | on where the start-up self-test passes; off on Direct3D 12 (the module is made under Vulkan alone) |
 | the shadow volumes' stencil-only entry, `date_clear_ps` in place of `sprite_ps` (`rd_volume_fs.c`; [RENDER_POST.md](RENDER_POST.md#the-shadow-volumes-stencil-only-entry)) | on where the start-up self-test passes (single-sampled passes); off on Direct3D 12 (Vulkan alone) |
+| the shadow volumes' closed groups under the depth bounds test (`rd_volume_bounds.c`; [RENDER_POST.md](RENDER_PERF_2.md#the-shadow-volumes-depth-bounds)) | on where the device offers `depthBounds` and the start-up self-test passes (single-sampled passes); off on OpenGL and Direct3D 12 (Vulkan alone) |
+| the shadow volumes' shared side quads left out (`rd_volume_pairs.c`; [RENDER_PERF_2.md](RENDER_PERF_2.md#the-shadow-volumes-shared-side-quads), [RENDER_PERF_4.md](RENDER_PERF_4.md#the-shared-side-quads-made-exact)) | the exact form on in every build where the start-up self-test passes (single-sampled passes, any device): only pairs whose two quads are the same two primitives (every corner bit for bit, the same diagonal, the same vertex order), the same bytes; every shared pair (the release candidates' earlier form, up to 6 levels on 9 of 26 frames) is a bench row and a test word alone |
 | the shadow composites and levels by their own entry, `sprite_comp_ps` in place of `sprite_ps` (`rd_comp_spec.c`; [RENDER_POST.md](RENDER_POST.md#the-shadow-composites-by-their-own-entry)) | on where the start-up self-test passes (dual-source blend, single-sampled passes); without dual-source blending on the Mali class (the device table's `COMP_TWO_PASS`, row `mali`: `sprite_comp_ps_nodual` for the two-pass blend's passes), `sprite_ps_nodual` on the other classes; off on Direct3D 12 (Vulkan alone) |
 
 Two meanings of "tile-based" meet in this list. The flags from `auraBox` to `sheetBake2x` follow
@@ -2293,12 +2295,50 @@ every paused picture in full.
 offsets left out and the payload bytes they name hashed instead (a menu that records its payload
 first moves no key), the head's scalars, start state, camera, VU block and tick cameras (not the
 frame's number), and for a mesh draw that names the interpolation's scratch mesh (`transient`:
-`rd_interp.c` `morphDraw` rewrites one id at every present with another blend step) that mesh's
-stream serial, new at every rewrite, so a frame drawing one is never held; the settings, the filter, the fog path, the blend mode, SCENE's and DISPLAY's
-textures, sizes and formats; and two change counters: meshes (`rd__hold_mesh_changed`: made,
-destroyed, a morph with other bytes, a facing table, the content table's switches; `rd_mesh.c`)
-and textures (`rd__hold_tex_changed`: every place a texture is marked for upload, made or
-destroyed; `rd_core.c`, `rd_tex.c`, `rd_replay.c`), with no texture waiting for its upload.
+`rd_interp.c` `morphDraw` rewrites one id at every present) what the draw reads from that mesh
+(`rd__hold_scratch_key`: its stream, indices, batches and marks with the counts and flags beside
+them), not its stream serial. A mesh the game writes every tick keeps the version each tick drew
+(`rd_mesh.c` `keepVersion`), so every present of a still scene draws it through a scratch copy
+rewritten with the same bytes and a new serial; keyed by the serial, no two pictures keyed alike
+(the paused Pixel 4 XL: 0 pictures held, every take's key new). Every mesh draw is keyed by what it
+reads from its mesh the same way, not by the mesh's id (`meshKey`, kept per id until the stream's
+serial, the mesh's generation or an array moves; a game mesh by its stream's bytes and the counts it was made with: its marks, indices and the counts beside them are written in place at its first upload from its own stream and batches, so equal streams give equal ones, and hashed they keyed a mesh's first replay apart from its second; a scratch mesh whole): a part with morphs is
+drawn from `grp->packets` on odd frames and `grp->morph` on even ones (`RegistPacket.c`,
+`buffer_ID = frame_count & 1`), two meshes of one layout that hold the same bytes while the game is
+paused, so by id every tick keyed apart (the boy's morph part on the paused Pixel 4 XL: the key
+moved at its draw at every tick). The interpolation's head copy of the feedback pair
+(`rd_interp.c` `feedback`: FEED128 into FEED_HELD at a tick's first present, FEED_HELD into FEED128
+at the later ones) is keyed as one copy in either direction (`RdHoldScan.feedPair`); a chain whose
+lists copy the pair settles only where the settled readback holds FEED128 and FEED_HELD as the same
+bytes (`rd__hold_pair_equal`), where either copy writes a target with its own bytes, so a take of
+one direction stands for a picture of the other. A frame's own temporary targets (`rd_temp_target`
+with keepAcrossFrames 0, `rd__block_temp_target`: the shadow count, the block targets) are keyed in
+the lists and the start state by the order the frame names them in and the sizes, format, depth and
+block flag they were made with (`tempId`), their texture views by that number and the view
+(`texId`), not by their ids: each is cleared at its first replay and freed with its frame, so what
+it holds is made by the frame's own commands, while its id takes a new generation at every
+allocation and the first free slot (the paused Pixel 4 XL's shadow count, list 3's first command,
+`RDC_TARGET` colour `0x109b0015` in one paused dump and `0x10a80014` in the next, its view
+`0x00200092` and `0x00de0091`, keyed every tick apart). A target kept across frames, a named one and
+the display layer's keep their ids. The interpolation keeps a still view to its bits at every alpha
+(`rd_interp.c` `camSetup`: both ticks' view the same, the tick before's taken as at alpha 0), where
+the blend and its inverse had left the paused room's `view[4]` (0) at -1.4e-17 or -4.2e-17 by the
+alpha and the frame's camera moved between a tick's two pictures. The settings, the filter, the fog path, the blend mode, SCENE's and DISPLAY's
+textures, sizes and formats; and the uploads lists 0-10 read (`rd__hold_upload_facts`). Each
+texture slot keeps the serial and kind of its last change (`rd__hold_tex_changed`: made, new
+texels, its levels made again, a text page baked again; `rd_core.c`, `rd_tex.c`, `rd_replay.c`;
+a write of the same texels is no change, `rd_update_texture` and `rd_update_texture_rect` compare
+the bytes first), and the decision reads the highest serial among the image textures lists 0-10
+name (every RDC_TEXTURE there, and the start state's where a draw reads it) and whether one of them
+waits for its upload: a texture only lists 11-12 read (the menu's text) and one destroyed (a frame
+temporary's view, freed with it at every tick) never refuse. On the paused Pixel 4 XL a single
+counter of every texture change refused 140 of 145 replays as `uploads` with no texture uploaded
+(`0.0 textures and 4.6 meshes uploaded` a replay): of the changes counted, only a destroy uploads
+nothing, and the shadow count's view (list 3's RDC_TEXTURE) is destroyed with its temporary at
+every tick (`rd__temp_target_free`). A mesh made, freed or its stream rewritten with other bytes
+(`rd__hold_mesh_written`) is the lists key's (a draw's mesh by its stream's bytes) and refuses
+nothing of its own; the mesh changes the key does not read (`rd__hold_mesh_changed`: the content
+table's switches, a facing table, the bench's hidden triangles) refuse until the next take.
 
 **The chain.** Each full replay of a paused frame that qualifies is a take: at the start of list 11
 (`rd__hold_list`, from `rd_replay.c`'s list loop) the open pass ends and SCENE's colour is copied
@@ -2311,6 +2351,13 @@ border repeat still due at list 11 (the fog's outer columns, `rd_blur_border.c`,
 sprite of lists 0-10 read SCENE) stays where it falls, after list 11's draws, and the held replays
 arm it (`rd__scene_border_rearm`) so it falls at the same command. A change of key starts a new chain. The chain is settled when it carries
 nothing, or when the carried targets read back from two consecutive takes are the same bytes.
+SCENE is copied once a chain: at its first take when it carries nothing, else at its first take
+after it settled; the takes before draw the lists only to settle the feedback (their readbacks), and
+a held picture reads only a copy of its own chain's taken settled. Before, every take copied, and
+the copies before the settled one were replaced unused: on the paused Pixel 4 XL, whose chains
+never lived past their first picture, 16.7 MB a picture (the block's `copies 13.1 MB` a picture
+over 395 pictures with 95 shown again, against 0.2 MB before the copy was taken at every picture),
+at the block's own measured copy rate of 0.09 ms a MB about 1.5 ms of GPU work a drawn picture.
 
 **Held.** A settled chain's next replay walks the frame with every action of lists 0-10 an RDC_NOP
 (state commands, overlay text, ordinals and every scan as in the full frame, the rule of
@@ -2326,6 +2373,12 @@ join's devices are left out. While paused the aura's feedback takes nothing from
 (`staticBlur.c`: `copyCurrentFBToFeedBackArea` only while `systemStatus[5] == 0`), so FEED128 settles
 after one replay where its alpha is the frame's own.
 
+**Pictures shown again.** A keep frame with no command in any list (the still re-present's replay,
+`rd_reshow.c`, and a keep frame's later presents, `rd_interp.c`) replays no list, so it writes no
+target of the scene: the copy, the chain and the keys before stay, and it is not counted as a
+paused picture. Before, it counted as the pause's end and freed the copy, so at Frame rate 60,
+where every second present of a still tick is shown again, no chain lived past its first take.
+
 **Side replays.** A replay that presents nothing (a dump's, the VU skin check's, a start-up
 self-test's or probe's own frame) is never held or taken and is not counted; the chain starts again
 after it, since its lists 0-10 may write the carried targets. Only the tool's frame under
@@ -2336,7 +2389,38 @@ replay are exceptions.
 without a present, then in full; SCENE and DISPLAY are read back and compared byte for byte at their
 size. A difference turns the hold off for the run (`rd: still scene: self-test: ...: different
 ...; the hold off for the run`, the ledger's row refused). It costs one extra replay and two
-read-backs with the GPU idle, once a run.
+read-backs with the GPU idle, once a run. Both pictures are made in one job of the render thread,
+and both from the state the game thread posted: the held picture's reads do not end the hand-over
+(`rd_thread.h` `rd__reads_hold`, turned on by `rd__hold_selftest_due` and off by
+`rd__hold_selftest_end` after the full picture's read-back, which then ends the hand-over; the
+job's end always ends it), so the game thread's next tick (a frame slot reset with its temporaries
+freed, meshes and textures written), which waits for the reads, falls after the full picture and
+its read-back (whose hooks draw owed work from the target records and temporaries that tick resets
+and frees). Without it the full picture drew the next tick's state: on the Pixel 4 XL
+the first refusal, `different (SCENE 3042x1440, 6946674 bytes apart; DISPLAY 3042x1440, 6911195
+bytes apart)`, came with the full picture's `shadow command without a depth-stencil target of the
+colour target's size: skipped` and `draw with a destroyed or unknown texture: untextured` (the
+shadow count's temporary and the start state's view freed by the tick; both lines once a run, said
+for the first time between the copy and the verdict) and a lists key moved at list 3 command 0
+with `its fields the same` (the temporary's record gone, so keyed by its raw id). The replay tool's
+own replays hand nothing over, which is why lavapipe's self-test was equal; `rd_hold_ab`'s tick arm
+hands the pictures to the render thread and stands for the tick (`ICO_RD_HOLD_FAKE_TICK=1`, a test
+fake: another thread writes every texture lists 0-10 read, released between the two pictures,
+`rd__hold_selftest_between`): the write waits for the reads and the self-test is equal (with the
+hold left out it runs between them and the self-test refuses, SCENE 34090 bytes apart on
+fx-mobile-164 at the desk setting); the tool waits again after the full picture, before the second
+read-back, and the arm asserts the write still waits there (`hold tick: the game thread's write
+waited for the self-test's second read-back`; with the hold ended by the full picture's own reads
+it says `ran before the self-test's second read-back`).
+
+On a refusal the self-test says what differs, at no cost when equal (`rd_hold_diff.c`; a memcmp
+first): a line a target, `rd: still scene: self-test: SCENE: P pixels apart; bytes apart R r, G g,
+B b, A a; the largest difference R .., G .., B .., A ..; the box x0,y0 to x1,y1; C of them in the
+4:3 centre, S beside it; the first: X,Y held RRGGBBAA full RRGGBBAA; ...; beside the log, 4x smaller:
+hold-selftest-scene-held.png, hold-selftest-scene-full.png, hold-selftest-scene-diff.png` (and the
+same for DISPLAY): the two pictures as box averages and their difference (black the same, grey a
+step of one, white four or more), written in the log's folder (the skin check's,
+`rd_set_vu_skin_capture_dir`).
 
 **Memory.** The held copy is SCENE's colour (1728 x 1344 x 4 = 9.3 MB at the tablet's 3x 3:2), made
 at the first take and let go when the game is unpaused (`rd: still scene: the held copy made: ...`,
@@ -2356,7 +2440,22 @@ on this device or with these settings: <why>`; in each 10 s block with a paused 
 still scene: N pictures from the held scene (M under a menu), K replayed (... lists differ, ...
 feedback not settled, ... first, ... settings, ... uploads, ... lists 11-12 the hold cannot keep,
 ... the scene reads the picture before, ... scene work owed at list 11 [...], ... the device or
-settings, ... off)`, each replay counted once under its reason (a take's at list 11, under `scene
+settings, ... off); copies of SCENE at list 11: T taken, S left out while the scene moved, F left out
+while the feedback settled (the copy taken once a chain, settled); P pictures shown again beside them
+(no list replayed: the copy and the chain kept)[; uploads: A a texture lists 0-10 read changed, W one
+waited for its upload, M a mesh change the lists key does not read (the last: WHAT)]; changes in the
+block the hold reads only where lists 0-10 read them: textures A made, B new texels, C levels made
+again, D text pages baked again, E destroyed; W mesh streams made, freed or rewritten (the lists key
+reads their bytes)[; the lists key moved N times
+from the paused picture before (A a command, B a scratch mesh's bytes, C a list's length, D the start
+state, E the camera, F the VU block, G the tick cameras, H the head's values, U not recorded; list L
+the most, K)]`, the last clause only in a block where the key moved (`rd_hold_moved.c`: each paused
+picture's key with its parts, every command's key and each list's length, against the picture
+before's; measuring only, the decision reads the key alone), with the first 8 moves and every 500th
+named: `rd: still scene: the lists key moved at frame F: <part> at list L command I (type T, mesh
+"NAME"; FIELD A then B)` (FIELD the command's first field that differs from the picture before's,
+`u[0] 0x109b0015 then 0x10a80014`, or `its fields the same: ...` when only what it names moved) or
+`... the camera (view[K] A (a) then B (b))` or `... the start state (tex at byte 28: 0xA then 0xB)`; an `uploads` refusal named (the first 8 and every 100th): `rd: still scene: refused for an upload at frame F: a texture lists 0-10 read changed: "NAME" (id 0xID, WxH, list L command I): new texels (the scene is drawn in full and a new copy taken; held again once it repeats)` (or `... waits for its upload: ...`, or `a mesh change the lists key does not read (...)`); each replay counted once under its reason (a take's at list 11, under `scene
 work owed` when the take is refused there, on the replaying thread); a take refused `rd: still scene: no copy at list 11 of frame F: <why> ...`; the
 attempt ledger's row `the paused scene held under the menu`; each stall line's submissions `menu
 open, scene held` or `menu open, scene replayed` (`rd_hold_replay_kind`). `ICO_RD_SCENE_HOLD=0`
@@ -2364,9 +2463,50 @@ turns it off and `=paused` has `rd_replay_tool` mark its frame paused (the tests
 [TESTING.md](TESTING.md#environment-switches)). Tests: `rd_hold` (the CPU half) and `rd_hold_ab`
 (held against full on fixtures, [TESTING_FIXTURES.md](TESTING_FIXTURES.md)).
 
+**The copy while the scene moves.** A take copies SCENE at list 11 for the held pictures of its
+chain. While the scene moves under the menu each picture's lists key differs from the one before,
+no chain lives past its first picture and every copy holds nothing (the Pixel 4 XL paused: a 16.7
+MB copy each picture, 0 pictures held). A take leaves the copy out where this picture's lists key
+differs from the picture before's and that one's differed from the one before it; once the key
+repeats, the chain's take copies again, so the first held picture after the scene stops comes one
+picture later than before. Only the copy is left out: the take's pass still ends at list 11 and the
+softening stays in SCENE, so the picture is the take's own; a held picture reads only a copy made by
+a take of its own key. A picture without a key (not paused, the rules or the device refuse it)
+forgets the keys before. Once, `rd: still scene: no copy at list 11 of frame F: the scene moves
+under the menu (...); the copy is taken again once the lists repeat (reported once)`; the 10 s
+line's clause above. `ICO_RD_HOLD_MOVING=0` is the tests' switch (every take copies); the rc bench's
+row (effects, exact) turns it the other way on a paused frame, though a frame benched alone repeats
+its lists, so the row changes a copy only where the pictures move. Test: `rd_hold`'s moving and
+still sequences.
+
 ## Performance records
 
 [RENDER_PERF.md](RENDER_PERF.md): the per-replay performance record, its GPU timestamps, the 10 s lines built from it and the measurements kept from the phones.
+
+### The units on in a release
+
+Each runs behind its own start-up self-test and is off where that fails. The checked list is
+`tools/check_rc_text.py` `RELEASE_ON_UNITS` (each unit's default `#define`), which also holds the
+earlier ones (`rd_native.c`, `rd_native_share.c`, `rd_vtx_pos.c`, `rd_turn_all.c`,
+`rd_soft_fold.c`, `rd_aa0_pairs.c`, `rd_sprite_straight.c`). The units added to it since the last
+of those, and the reduction into the window (its default in `rd_reduce_window.h`), exact unless
+noted:
+
+- the fog drawn early, with its depth read in place (`rd_fog_early.c`);
+- the glow clean-up skip (`rd_glow_cleanup.c`);
+- clears done when due (`rd_clear_due.c`);
+- additive sheets left out within a summed bound of 2 levels (`rd_sheet_add.c`; not exact: up to 2
+  levels on the stage 42 boat frame, 1 of the 26 gate frames);
+- the shadow volumes' shared side quads in their exact form (`rd_volume_pairs.c`; the every-pair
+  form is a bench row only);
+- the reduction drawn straight into the window's image where only the present reads DISPLAY
+  (`rd_reduce_window.c`).
+
+On Arm (Mali) GPUs under Vulkan the device table's row `mali-held` holds four of these back: the
+fog drawn early with its depth read in place, the clears done when due, the read-only pass's
+stencil left unloaded (`rd_ro_stencil.c`) and the reduction into the window. No Mali has run them,
+and that family's device losses came where the GPU's work changes at the first 3D scene and in
+the present; see [DEVICE_TABLE.md](DEVICE_TABLE.md).
 
 ## Dumps and the replay tool
 

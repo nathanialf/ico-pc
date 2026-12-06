@@ -51,6 +51,154 @@ const char *rd_perf_break_word(int why)
     return why >= 0 && why < RD_BREAK_COUNT ? k[why] : "other";
 }
 
+int rd_perf_break_piece(int kind, int target, int post)
+{
+    (void)post;
+    switch (kind) {
+    case RD_PERF_PASS_DATE:
+        return RD_BREAK_PIECE_DATE;
+    case RD_PERF_PASS_STENCIL:
+        return RD_BREAK_PIECE_STENCIL;
+    case RD_PERF_PASS_COPY:
+        return RD_BREAK_PIECE_COPY;
+    case RD_PERF_PASS_SNAP:
+        return RD_BREAK_PIECE_SNAP;
+    case RD_PERF_PASS_FOG_COPY:
+        return RD_BREAK_PIECE_FOG_COPY;
+    case RD_PERF_PASS_EXACT:
+        return RD_BREAK_PIECE_EXACT;
+    case RD_PERF_PASS_MSAA:
+        return RD_BREAK_PIECE_MSAA;
+    case RD_PERF_PASS_PRESENT:
+        return RD_BREAK_PIECE_PRESENT;
+    case RD_PERF_PASS_PREPASS:
+        return RD_BREAK_PIECE_PREPASS;
+    default:
+        break;
+    }
+    switch (target) {
+    case RD_PERF_TARGET_SHADOW_COUNT:
+        return RD_BREAK_PIECE_COUNT_PS2;
+    case RD_TARGET_SHADOW0:
+    case RD_TARGET_SHADOW1:
+    case RD_TARGET_SHADOW2:
+        return RD_BREAK_PIECE_LEVELS;
+    case RD_PERF_TARGET_ROWBOX:
+        return RD_BREAK_PIECE_ROWBOX;
+    case RD_TARGET_AURA_WORK:
+        return RD_BREAK_PIECE_AURA_WORK;
+    case RD_TARGET_AURA_TAP:
+        return RD_BREAK_PIECE_AURA_TAP;
+    case RD_TARGET_FEED128:
+    case RD_TARGET_FEED_HELD:
+        return RD_BREAK_PIECE_FEED;
+    case RD_TARGET_WORK0:
+    case RD_TARGET_WORK1:
+    case RD_TARGET_WORK2:
+    case RD_TARGET_WORK3:
+    case RD_TARGET_WORK2_PAD:
+    case RD_TARGET_WORK3_HELD:
+        return RD_BREAK_PIECE_WORK;
+    case RD_TARGET_DISPLAY:
+    case RD_TARGET_DISPLAY_HELD:
+        return RD_BREAK_PIECE_DISPLAY;
+    case RD_TARGET_AA0:
+    case RD_TARGET_AA1:
+        return RD_BREAK_PIECE_AA;
+    default:
+        return RD_BREAK_PIECE_OTHER;
+    }
+}
+
+const char *rd_perf_break_piece_word(int piece)
+{
+    static const char *const k[RD_BREAK_PIECE_COUNT] = {
+        "none",
+        "a DATE snapshot",
+        "a stencil pass",
+        "the shadow count at the GS's size",
+        "the shadow levels",
+        "the aura's row sums",
+        "the aura's buffer",
+        "the aura's taps",
+        "the aura's feedback",
+        "a work buffer",
+        "DISPLAY",
+        "the softening's buffers",
+        "a copy",
+        "a snapshot",
+        "the fog's depth read",
+        "the exact blend's copy",
+        "the MSAA resolve",
+        "the present",
+        "the VU pre-pass",
+        "another pass",
+    };
+    return piece >= 0 && piece < RD_BREAK_PIECE_COUNT ? k[piece] : "another pass";
+}
+
+const char *rd_perf_break_sub_word(int sub)
+{
+    static const char *const k[RD_BREAK_SUB_COUNT] = {
+        "a unit's own pass",
+        "a clear",
+        "SCENE swapped",
+        "the storage read",
+        "the MSAA epoch",
+        "another depth",
+        "the depth read",
+        "the same state past its area",
+        "the same state at the layer",
+        "the same state at the bench's break",
+        "the same state ended by a unit",
+        "the same state after a unit's pass",
+        "the same state",
+    };
+    return sub >= 0 && sub < RD_BREAK_SUB_COUNT ? k[sub] : "the same state";
+}
+
+int rd_perf_break_restart(const RdPerfSceneDesc *next, const RdPerfSceneDesc *last, bool again,
+                          int endNote, bool lastUnit)
+{
+    if (!next) {
+        return RD_BREAK_SUB_UNIT;
+    }
+    if (next->clears) {
+        return RD_BREAK_SUB_CLEAR;
+    }
+    if (last) {
+        if (next->color != last->color) {
+            return RD_BREAK_SUB_TARGET;
+        }
+        if (next->storage != last->storage) {
+            return RD_BREAK_SUB_STORAGE;
+        }
+        if (next->ms != last->ms) {
+            return RD_BREAK_SUB_MSAA;
+        }
+        if (next->depth != last->depth) {
+            return RD_BREAK_SUB_DEPTH;
+        }
+        if (next->depthRead != last->depthRead) {
+            return RD_BREAK_SUB_DEPTH_READ;
+        }
+    }
+    if (again && endNote >= 0 && endNote < RD_BREAK_SUB_COUNT) {
+        return endNote;
+    }
+    return lastUnit ? RD_BREAK_SUB_AFTER_UNIT : RD_BREAK_SUB_SAME;
+}
+
+static const char *const s_postNames[RD_PERF_POST_COUNT] = {
+    "reduction",      "fog",       "motion blur", "aura",         "glow",
+    "depth of field", "softening", "CRT",         "MSAA resolve", "crack fill",
+};
+
+const char *rd_perf_post_name(int post)
+{
+    return post >= 0 && post < RD_PERF_POST_COUNT ? s_postNames[post] : "none";
+}
+
 double rd_perf_box_area(const float (*m)[4], const float *lo, const float *hi, bool scissor,
                         double x0, double y0, double x1, double y1)
 {
@@ -129,6 +277,15 @@ void rd_perf_more_add(RdPerfMore *b, const RdPerfRecord *r, bool prepass)
     for (int k = 0; k < RD_BREAK_COUNT; k++) {
         b->breakN[k] += (double)r->breakN[k];
         b->breakKB[k] += (double)r->breakKB[k];
+        for (int j = 0; j < RD_BREAK_PIECE_COUNT; j++) {
+            b->breakPiece[k][j] += (double)r->breakPiece[k][j];
+        }
+        for (int j = 0; j < RD_BREAK_SUB_COUNT; j++) {
+            b->breakSub[k][j] += (double)r->breakSub[k][j];
+        }
+        for (int j = 0; j < RD_BREAK_POSTS; j++) {
+            b->breakPost[k][j] += (double)r->breakPost[k][j];
+        }
     }
     b->dateSnaps += (double)r->dateSnapshots;
     for (int k = 0; k < RD_DATE_RETAKE_COUNT; k++) {
@@ -188,6 +345,42 @@ static void put(Out *o, const char *fmt, ...)
     }
 }
 
+/* one why's names a picture, in brackets: the first piece between (none
+ * for again), what the pass begun again changed, the effect in force */
+static void breakNames(Out *o, const RdPerfMore *b, int k, double n)
+{
+    bool open = false; /* the bracket begun */
+    for (int part = 0; part < 3; part++) {
+        static const char *const head[3] = {"after", "begun again", "under"};
+        const int m = part == 0   ? RD_BREAK_PIECE_COUNT
+                      : part == 1 ? RD_BREAK_SUB_COUNT
+                                  : RD_BREAK_POSTS;
+        const double *v = part == 0   ? b->breakPiece[k]
+                          : part == 1 ? b->breakSub[k]
+                                      : b->breakPost[k];
+        const char *sep = NULL;
+        for (int j = part == 0 ? RD_BREAK_PIECE_NONE + 1 : 0; j < m; j++) {
+            if (v[j] <= 0.0) {
+                continue;
+            }
+            const char *w = part == 0   ? rd_perf_break_piece_word(j)
+                            : part == 1 ? rd_perf_break_sub_word(j)
+                            : j == 0    ? "the lists"
+                                        : rd_perf_post_name(j - 1);
+            if (!sep) {
+                put(o, "%s%s: ", open ? "; " : " [", head[part]);
+                open = true;
+                sep = "";
+            }
+            put(o, "%s%s %.1f", sep, w, v[j] / n);
+            sep = ", ";
+        }
+    }
+    if (open) {
+        put(o, "]");
+    }
+}
+
 /* 1182, 61k, 4.1k, 1.2M: as window_scene.c's counts */
 static const char *count(double v, char *buf, size_t n)
 {
@@ -240,6 +433,7 @@ size_t rd_perf_more_cost_text(const RdPerfMore *b, char *out, size_t cap)
             if (b->breakN[k] > 0.0) {
                 put(&o, "%s%s %.1f, %.1f MB", in, rd_perf_break_word(k), b->breakN[k] / n,
                     b->breakKB[k] / n / 1024.0);
+                breakNames(&o, b, k, n);
                 in = "; ";
             }
         }
@@ -311,10 +505,10 @@ size_t rd_perf_more_compare_text(const RdPerfMore *b, const char *scene, bool ti
     if (b->gpuN) {
         const double g = (double)b->gpuN;
         put(&o,
-            "; GPU ms a picture: span %.1f, %s %.1f, list 0 %.1f, list 3 %.1f, aura %.1f, "
-            "reduction %.1f, glow %.1f, crack fill %.1f, present %.1f, pre-pass %.1f",
+            "; GPU ms a picture: span %.1f, %s %.1f, list 0 %.1f, list 3 %.1f, list 11 %.1f, "
+            "aura %.1f, reduction %.1f, glow %.1f, crack fill %.1f, present %.1f, pre-pass %.1f",
             b->gpuMs / g, tiler ? "before list 0" : "uploads", b->uploadMs / g, b->listMs[0] / g,
-            b->listMs[3] / g, b->postMs[RD_PERF_POST_AURA] / g,
+            b->listMs[3] / g, b->listMs[11] / g, b->postMs[RD_PERF_POST_AURA] / g,
             b->postMs[RD_PERF_POST_REDUCTION] / g, b->postMs[RD_PERF_POST_GLOW] / g,
             b->postMs[RD_PERF_POST_CRACK] / g, b->presentMs / g, b->prepassMs / g);
     } else {

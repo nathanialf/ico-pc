@@ -1,12 +1,20 @@
 ## New
 
-- Invert camera left/right and Invert camera up/down in Options > Controls: the camera turns the other way, whether you move it with a controller, the touch screen, the mouse or the keys. They replace Invert mouse up/down: if you had that on, Invert camera up/down starts On. The menus, photo mode (which keeps its own setting) and a second controller are not changed, and with Mirror mode on left/right still turns the camera the other way on the screen. Both start Off.
-- Options > Gameplay > Cutscenes > Keep zoom between shots: in cutscenes, a zoom you hold with R2 (or turned on with Zoom type Toggle) stays when the scene cuts to the next shot, instead of going back out and coming in again. Off by default, as the game shipped. On the European, Japanese, Korean and Asian discs.
+- Invert camera left/right and Invert camera up/down in Options > Controls turn the camera the other way, whether you move it with a controller, the touch screen, the mouse or the keys. They replace Invert mouse up/down: if you had that on, Invert camera up/down starts On and now also turns the controller's stick, the touch screen's look pad and the camera keys the other way; you can turn it off in Options > Controls. Photo mode has its own up and down setting and does not follow these rows.
+- Options > Gameplay > Cutscenes > Keep zoom between shots: in cutscenes, a zoom you hold with R2 stays when the scene cuts to the next shot instead of going back out. Off by default. On the European, Japanese, Korean and Asian discs.
+- On Linux and Android, a crash report now names the part of the graphics driver the crash happened in.
 
 ## Fixed
 
-- An attempted fix for a drop to 30 pictures a second (25 with a European disc) at Frame rate 60 and Uncapped on phones, tablets and computers whose graphics need more than about 20 ms a picture: the game held back the extra pictures between its own frames whenever its timer woke a fraction of a millisecond late, which is nearly always. The number of pictures now falls gradually with the time a picture takes, as it was meant to: worked through on a computer, a phone's pictures of 26 ms give about 38 a second and of 22 ms about 45, where they gave 30. Not yet measured on a phone.
-- Options > Controls > Keyboard for player 2 can now be switched in the menu: its row showed no On or Off and Left and Right did nothing.
-- An attempted fix so OpenGL starts on graphics drivers that take a long time to prepare it: the game used to give up after about 15 seconds on one part even while the driver was still working on it. It now waits as long as the driver is working and gives up only when it does no work at all for about 15 seconds, the "Preparing graphics for OpenGL" screen says which part the driver is on, for how long and whether it is working, and some of the 3D graphics are prepared after the game starts, so the start is shorter. Not yet tried on the graphics card it was reported on.
-- An attempted fix for a crash when closing the game after a switch to OpenGL that did not start. If it still happens, the crash report now names the part of the graphics driver it was in.
-- An attempted fix for slow 3D graphics with Vulkan on some computers, among them older Intel graphics: the game's faster way of drawing the rooms could be switched off at every start, because one of its checks did not allow for graphics chips that round their colour mixing to the nearest step instead of down as the PlayStation 2 does. The game now measures how the chip rounds when it starts and checks the faster way in that rounding. Not yet tried on such a computer.
+- When a device cannot keep up with the chosen Frame rate, the number of pictures a second now goes down gradually instead of dropping straight to 30 (25 with a European disc). This works where the device reports how long its pictures take, and not in every case with Vertical sync on.
+- The pause menu no longer draws the paused scene again for every picture, so pausing takes less work, most of all on phones.
+- Faster on phones and tablets in cutscenes and in play: the game leaves out more drawing work that does not change the picture.
+- An attempted fix for OpenGL on slow graphics drivers, such as older Intel graphics on Linux: the game no longer gives up while the driver is still preparing OpenGL, and no longer crashes when you close it after OpenGL did not start.
+- An attempted fix for slow 3D graphics with Vulkan on some computers, among them older Intel graphics, where a check at start-up turned off the faster way of drawing.
+- Options > Controls > Keyboard for player 2 can now be switched in the menu.
+- Android save states made with v0.12.0 now resume where they were saved, as those of earlier versions do; until version 1.0 a state from another version may still go back to its last checkpoint.
+
+## Known issues
+
+- On some phones the opening cutscenes still run below the chosen Frame rate.
+- In the boat scene at the start of the game, the fog can be a tiny shade darker in places (at most 2 shades out of 255).

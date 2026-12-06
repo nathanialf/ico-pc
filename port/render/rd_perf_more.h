@@ -10,7 +10,9 @@
  * and prints at each 10 s block ("window: " before each):
  *   costs a picture: two-pass blend 3.0 draws drawn twice (2.1k triangles'
  *     vertex work twice), 1.0 drawn once by the colour pass; SCENE's pass
- *     ended mid-picture 3.0 times (DATE 2.0, 9.2 MB; aura 1.0, 4.5 MB);
+ *     ended mid-picture 3.0 times (DATE 2.0, 9.2 MB [after: a DATE snapshot
+ *     2.0; begun again: the same state 2.0; under: the lists 2.0]; again
+ *     1.0, 4.5 MB [begun again: another depth 1.0; under: fog 1.0]);
  *     DATE snapshots 3.0 (the first 1.0, an alpha write since 2.0), 0.0
  *     reused, 0.0 composites with an empty box; boxes against triangles:
  *     list 0 52.1k triangles in 1.85 Mpx of boxes (3.9 times its target's
@@ -42,6 +44,29 @@ int rd_perf_break_of(int kind, int target, int post);
 /* "DATE", "shadow", "aura", "reduction", "crack fill", "glow", "lamps",
  * "copies", "present", "again", "other" */
 const char *rd_perf_break_word(int why);
+/* The first piece's name (rd.h RD_BREAK_PIECE_*) from its kind, target
+ * code and effect, and the words for it and for a RD_BREAK_SUB_* */
+int rd_perf_break_piece(int kind, int target, int post);
+const char *rd_perf_break_piece_word(int piece);
+const char *rd_perf_break_sub_word(int sub);
+
+/* A render pass as rd_replay.c beginPass begins it (rd_perf_hooks.h
+ * rd__perf_hooks_scene) */
+typedef struct RdPerfSceneDesc {
+    uint32_t color; /* the colour texture's id */
+    uint32_t depth; /* the depth target's id, 0 none */
+    bool storage, ms, depthRead;
+    bool clears; /* its colour or depth loaded by a clear */
+} RdPerfSceneDesc;
+
+/* What SCENE's pass begun again (next: NULL when a unit began its own)
+ * changed against SCENE's last pass of beginPass's (last: NULL none), in
+ * that order: a clear, the colour texture, the storage read, the MSAA
+ * epoch, the depth, its read; with the same state the note of who ended
+ * it (endNote, RD_BREAK_SUB_*, -1 none) where nothing came between
+ * (again), else after a unit's own pass (lastUnit), else the same state */
+int rd_perf_break_restart(const RdPerfSceneDesc *next, const RdPerfSceneDesc *last, bool again,
+                          int endNote, bool lastUnit);
 
 /* The screen box of a VU draw: the box (lo, hi: x, y, z, w lanes) under
  * the clip position h = m[0] x + m[1] y + m[2] z + m[3] w (VU memory
@@ -60,6 +85,9 @@ typedef struct RdPerfMore {
     double tris, draws, passes;
     double noDualPairs, noDualColour, noDualTris;
     double breakN[RD_BREAK_COUNT], breakKB[RD_BREAK_COUNT];
+    double breakPiece[RD_BREAK_COUNT][RD_BREAK_PIECE_COUNT];
+    double breakSub[RD_BREAK_COUNT][RD_BREAK_SUB_COUNT];
+    double breakPost[RD_BREAK_COUNT][RD_BREAK_POSTS];
     double dateSnaps, dateWhy[RD_DATE_RETAKE_COUNT], dateReused, boxEmpty;
     double listBoxPx[RD_LIST_COUNT], listBoxDraws[RD_LIST_COUNT], listBoxNone[RD_LIST_COUNT];
     double listTris[RD_LIST_COUNT];

@@ -59,3 +59,5 @@ glc.log:
   later (line 24): shaders after the start: 14 queued, 14 taken by a pipeline (2 waited for, 4.0 s in all), 0 failed
   summary (line 14): shaders: 3 compiled in 16.7 s (the compile thread's CPU 14.0 s), the longest vu_skin_vs 14210 ms (on the compile thread); sprite_world_vs given up on, 110 not tried after it
   summary (line 23): shaders: 116 compiled in 61.2 s (the compile thread's CPU 58.8 s), the longest vu_prelit_merge_vs 4100 ms (on the compile thread)
+== 15. SCENE's breaks a picture (the `costs a picture` line: each reason's count and MB, the mean over the blocks; its names: the first piece between, what the pass begun again changed, the effect in force)
+glc.log: not found: no `costs a picture` line with SCENE's breaks

@@ -25,7 +25,8 @@ folder or one bare log.  The tool prints, in this order:
                   1000 / max(G, C)); a block under 0.9 of it is marked;
                   the rules that held the in-betweens (the allowance's
                   refusals, the idle asks not idle by the deadline, the
-                  balance's halvings, the steps late by the wake alone)
+                  balance's halvings, the steps late by the wake alone and
+                  the device's measured wake allowance)
   5. stages       the slowest stages
   6. stalls       the `window: stall:` lines by kind and the stall classes
   7. gameplay     the game's event journal and its values lines, when present
@@ -48,9 +49,10 @@ folder or one bare log.  The tool prints, in this order:
                   table's line, dual-source blending, each unit's last start-up
                   verdict before the first 10 s block, its 10 s lines (blocks
                   and the last), the native draw's measured blend rounding
-                  and its order cases' bounds, the VU line's one-pass clause,
-                  the two-pass blend's draws drawn twice a picture, the
-                  start-up checks' time
+                  and its order cases' bounds (each replay's class, the bounds
+                  held, the verdict under the GS arithmetic's bounds alone),
+                  the VU line's one-pass clause, the two-pass blend's draws
+                  drawn twice a picture, the start-up checks' time
   14. glc         OpenGL's shader compiles (port/rhi/gl/gl_compile.c): the
                   compile thread's line, the compiles of 100 ms or more (each
                   start-up shader's) with the compile thread's CPU time
@@ -59,6 +61,11 @@ folder or one bare log.  The tool prints, in this order:
                   return (its link status) and its thread's end, the
                   pipelines that waited for a module after the start, the
                   summary ("N compiled ..., X given up on, M not tried")
+  15. breaks      SCENE's breaks a picture (the `costs a picture` line): each
+                  reason's count and MB over the blocks, and its names (the
+                  first piece between, what the pass begun again changed, the
+                  effect in force), with the breaks a line of an older build
+                  leaves unnamed
 
 Every section says what it could not find; an unknown line is skipped, and a
 section that fails on an input prints why instead of stopping the others.
@@ -253,10 +260,65 @@ R_NATIVE_PART = re.compile(r"^rd: native draw: (shared vertices|the position-onl
 # in it (port/render/rd_native_round.h), or why it was not measured
 R_NATIVE_ROUND = re.compile(r"^rd: native draw: (the blend rounds .*|the blend's rounding not "
                             r"measured: .*)$")
+# its line after the verdict: each replay's class, the bounds held and the verdict under the GS
+# arithmetic's bounds alone (rd_native_round.h rd__blend_round_bounds_text)
+R_NATIVE_BOUNDS = re.compile(r"^rd: native draw: the blend's rounding: (.*)$")
 R_UNIT_STATE = re.compile(r"(^|: )(on|off|held|failed|not applicable)\b")
 R_UNIT_TEN = re.compile(r"^window: (%s): (.+)$" % _UNIT_ALT)
 R_UNIT_ONEPASS = re.compile(r"; (one-pass blend[ (][^;]*)")
 R_UNIT_TWOPASS = re.compile(r"two-pass blend ([0-9.]+) draws drawn twice")
+R_BREAKS = re.compile(r"SCENE's pass ended mid-picture ([0-9.]+) times")
+R_BREAK_ITEM = re.compile(r"^(.+?) ([0-9.]+), ([0-9.]+) MB(?: \[(.*)\])?$")
+R_BREAK_NAME = re.compile(r"^(.+) ([0-9.]+)$")
+BREAK_PARTS = ("after", "begun again", "under")
+
+
+def split_top(s, sep):
+    """s split at sep outside brackets and parentheses"""
+    out, depth, at, i = [], 0, 0, 0
+    while i < len(s):
+        c = s[i]
+        if c in "([":
+            depth += 1
+        elif c in ")]":
+            depth -= 1
+        elif depth == 0 and s.startswith(sep, i):
+            out.append(s[at:i])
+            i += len(sep)
+            at = i
+            continue
+        i += 1
+    out.append(s[at:])
+    return out
+
+
+def parse_breaks(line):
+    """the costs line's breaks: (all a picture, {reason: [n, MB, {part: {name: n}}]}), or None
+    without the clause"""
+    m = R_BREAKS.search(line)
+    if not m:
+        return None
+    total = float(m.group(1))
+    out = {}
+    rest = line[m.end():]
+    if rest.startswith(" ("):
+        body, _ = paren_body(rest, 1)
+        for item in split_top(body, "; "):
+            im = R_BREAK_ITEM.match(item.strip())
+            if not im:
+                continue
+            names = {}
+            if im.group(4):
+                for part in split_top(im.group(4), "; "):
+                    head, _, lst = part.partition(": ")
+                    if head not in BREAK_PARTS:
+                        continue
+                    for nm in lst.split(", "):
+                        nm_m = R_BREAK_NAME.match(nm.strip())
+                        if nm_m:
+                            names.setdefault(head, {})[nm_m.group(1)] = float(nm_m.group(2))
+            out[im.group(1)] = [float(im.group(2)), float(im.group(3)), names]
+    return total, out
 R_UNIT_CHECKS = re.compile(r"\| ([0-9.]+) ms in all")
 R_API = re.compile(r"^window: Graphics API (.+)$")
 R_VIDEO = re.compile(r"^video: (.* preset: .*)$")
@@ -285,7 +347,8 @@ R_INFORCE = re.compile(r"of the ([\d.]+) a second in force")
 # while paced the balance's halvings and the steps late by the pacer's wake alone (on time)
 R_BUDGET_REFUSED = re.compile(r", (\d+) refused, \d+ drops, \d+ climbs, climbs refused \d+[;)]")
 R_BUDGET_HALVED = re.compile(r"; the balance halved by (\d+) steps late, (\d+) steps past their "
-                             r"due time by the wake alone \(at most ([\d.]+) ms\)\)")
+                             r"due time by the wake alone \(at most ([\d.]+) ms\)"
+                             r"(?:, the wake allowance ([\d.]+) ms \(([^()]*)\))?\)")
 # the step rule's line: the idle asks not idle by the step's deadline (none asked)
 R_NOT_IDLE = re.compile(r"; (\d+) not idle by the step's deadline, none asked\)")
 R_PERSEC = re.compile(r"^window: per second \(")
@@ -374,6 +437,10 @@ class Block:
         self.halved = int(hm.group(1)) if hm else None
         self.wake_only = int(hm.group(2)) if hm else None
         self.wake_max = fnum(hm.group(3)) if hm else None
+        # the device's measured wake allowance and where it came from (a build before the
+        # measure: none, the fixed 0.5 ms)
+        self.wake_allow = fnum(hm.group(4)) if hm and hm.group(4) else None
+        self.wake_from = hm.group(5) if hm and hm.group(5) else None
         self.not_idle = None  # the step rule line's
         self.scene = None  # (stage, kind, name)
         self.target = None
@@ -503,10 +570,12 @@ class Log:
         self.u_twopass = []  # draws drawn twice a picture, per block
         self.u_checks = None  # (line, ms in all)
         self.u_native_round = None  # (line, text): the native draw's measured blend rounding
+        self.u_native_bounds = None  # (line, text): its classes, bounds held, the GS verdict
         self.u_in_play = False
         # OpenGL's shader compiles (section 14): (line, kind, text) of the `rhi_gl: ` lines
         # gl_compile.c writes about them
         self.glc = []
+        self.breaks = []  # (line, all a picture, {reason: [n, MB, names]}) per costs line
         self._parse(text)
 
     def _snapshot(self):
@@ -602,6 +671,9 @@ class Log:
             m = R_UNIT_TWOPASS.search(line)
             if m:
                 self.u_twopass.append(float(m.group(1)))
+            b = parse_breaks(line)
+            if b is not None:
+                self.breaks.append((n, b[0], b[1]))
             return
         if line.startswith("rd: start-up checks: their times"):
             m = R_UNIT_CHECKS.search(line)
@@ -609,6 +681,10 @@ class Log:
                 self.u_checks = (n, float(m.group(1)))
             return
         if self.u_in_play:
+            return
+        m = R_NATIVE_BOUNDS.match(line)
+        if m:
+            self.u_native_bounds = (n, m.group(1))
             return
         m = R_NATIVE_ROUND.match(line)
         if m:
@@ -1267,7 +1343,11 @@ def held_text(b):
         parts.append("not idle %d" % b.not_idle)
     if b.halved is not None:
         parts.append("halved %d" % b.halved)
-        parts.append("wake %d (at most %s ms)" % (b.wake_only, b.wake_max))
+        if b.wake_allow is not None:
+            parts.append("wake %d (at most %s ms, allowance %s ms: %s)"
+                         % (b.wake_only, b.wake_max, b.wake_allow, b.wake_from))
+        else:
+            parts.append("wake %d (at most %s ms)" % (b.wake_only, b.wake_max))
     return ", ".join(parts) if parts else "-"
 
 
@@ -2115,6 +2195,9 @@ def section_units(logs):
         elif "native draw" in lg.u_verdict:
             out.append("  the native draw's blend rounding: not found (a build before the "
                        "measure, or its check not run)")
+        if lg.u_native_bounds:
+            out.append("  the native draw's order bounds (line %d): %s"
+                       % (lg.u_native_bounds[0], short(lg.u_native_bounds[1], 400)))
         if lg.u_onepass:
             n, c = lg.u_onepass[-1]
             out.append("  the VU line's one-pass clause in %d blocks, the last (line %d): %s"
@@ -2186,6 +2269,44 @@ def section_glc(logs):
     return out
 
 
+def section_breaks(logs):
+    out = ["== 15. SCENE's breaks a picture (the `costs a picture` line: each reason's count and "
+           "MB, the mean over the blocks; its names: the first piece between, what the pass begun "
+           "again changed, the effect in force)"]
+    for lg in logs:
+        if not lg.breaks:
+            out.append("%s: not found: no `costs a picture` line with SCENE's breaks" % lg.name)
+            continue
+        nb = len(lg.breaks)
+        named = sum(1 for _, _, r in lg.breaks if any(v[2] for v in r.values()))
+        out.append("%s: %d blocks (%d with the names), %s breaks a picture" % (
+            lg.name, nb, named, f1(sum(t for _, t, _ in lg.breaks) / nb)))
+        reasons = []
+        for _, _, r in lg.breaks:
+            for k in r:
+                if k not in reasons:
+                    reasons.append(k)
+        for k in reasons:
+            n = sum(r[k][0] for _, _, r in lg.breaks if k in r) / nb
+            mb = sum(r[k][1] for _, _, r in lg.breaks if k in r) / nb
+            out.append("  %-12s %5s a picture, %6s MB" % (k, f1(n), f1(mb)))
+            unnamed = sum(r[k][0] for _, _, r in lg.breaks if k in r and not r[k][2]) / nb
+            for part in BREAK_PARTS:
+                sums = {}
+                for _, _, r in lg.breaks:
+                    if k in r:
+                        for nm, v in r[k][2].get(part, {}).items():
+                            sums[nm] = sums.get(nm, 0.0) + v
+                if sums:
+                    out.append("    %-12s %s" % (part + ":", ", ".join(
+                        "%s %.2f" % (nm, v / nb) for nm, v in
+                        sorted(sums.items(), key=lambda e: -e[1]))))
+            if unnamed > 0.0:
+                out.append("    unnamed:     %.2f a picture (blocks of a build without the names)"
+                           % unnamed)
+    return out
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     ap.add_argument("report", help="a report zip, an unzipped report folder or a log")
@@ -2222,6 +2343,7 @@ def main(argv=None):
         ("diag", lambda: section_diag(r, logs)),
         ("units", lambda: section_units(logs)),
         ("glc", lambda: section_glc(logs)),
+        ("breaks", lambda: section_breaks(logs)),
     ]
     for name, fn in sections:
         try:

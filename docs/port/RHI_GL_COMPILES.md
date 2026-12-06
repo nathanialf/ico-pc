@@ -23,24 +23,42 @@ the window's [wait hooks](RHI.md#wait-hooks) the compiles move to a thread of th
   driver (HD Graphics 2500) ended in a crash at close inside the Vulkan driver's swapchain destroy
   after an abandoned compile whose context had been current on the game's window, which the switch
   had destroyed under it; whether that caused the crash is not proven, so the thread does not
-  share the game's window. The thread keeps its own copies of the five entry points it calls
-  (`rhi_shutdown` clears `glf`). Its context current within 5 s, or the thread is left.
+  share the game's window. The thread keeps its own copies of the six entry points it calls
+  (`rhi_shutdown` clears `glf`). Its context counts as current only when it answers
+  (`glGetString(GL_VERSION)` on the thread): SDL 3.4's EGL drivers that do not allow a context
+  without a surface release the context and still return success for a NULL window (seen with
+  its offscreen driver on Mesa: every compile on the thread then returned no program), so the
+  thread then goes current on its hidden window. Its context current within 5 s, or the thread
+  is left.
 - `rhi_create_shader` hands it the text (`gl_compile_program`); the thread makes the program, reads
   its link status and its log, and calls `glFinish` so the program is complete before the device's
   context uses it. The calling thread waits in 50 ms slices with the hooks' pump between them.
 - **The limit follows progress, not time** (`port/rhi/gl/gl_cpu_clock.c`). The same report's
   driver took 49 to 54 s for one 314 KB vertex shader, on the CPU the whole time, and was given up
   on at the 15 s limit. A compile is now given up on only after `limitNs` (the GPU hang limit)
-  without progress, judged in 1 s windows: the compile thread's own CPU clock at 10 % of a core or
-  more in a window counts as progress (a compiler at work); else the process's other threads
-  (the process's CPU time less the waiting thread's and the compile thread's) at 50 % or more (a
-  driver that compiles on threads of its own); else the window is idle, and idle time adds up.
-  Without the clocks (a system that has none) the idle time is the wall time, the old rule. The
-  thread's clock is `pthread_getcpuclockid` (Linux, Android), `GetThreadTimes` on a handle opened
-  from the thread's ID (Windows), `thread_info` on its Mach port (macOS); the process's is
-  `CLOCK_PROCESS_CPUTIME_ID` or `GetProcessTimes`. The rule is a pure function of the clocks
-  (`gl_progress_step`), tested on made-up clocks and on a spinning and a sleeping thread
-  (`rhi_gl_cpu_clock`).
+  without progress, judged in 1 s windows. **Progress is the judged compile thread's own work and
+  nothing else**: its own CPU clock at 10 % of a core or more in a window; any other window is
+  idle, and idle time adds up. The process's other threads never count: they hold the port's other
+  compile thread (the start-up thread and the after-the-start thread compile at the same time, a
+  VU module on a core for most of a minute on that driver), the render thread, the game's threads
+  and the sound, and no portable clock tells a driver's helper threads apart from them. Counting
+  them, as a first version of the rule did (at half a core or more), let a start-up compile blocked
+  in the driver count as alive for as long as the other thread compiled, and a module a pipeline
+  waited for in play count as alive for as long as the game kept a core busy, which could be for
+  ever. Where the judged work has no thread clock the limit is the wall time, the rule before the
+  clocks: a system that offers none, and the driver's own parallel compile polled from the calling
+  thread (below), whose work runs on the driver's threads. A driver that compiles inside
+  `glCreateShaderProgramv` on helper threads of its own while the calling thread waits idle is
+  therefore given up on at the limit of wall time, as before the clocks. The process's other
+  threads' CPU time is still read and written in the lines beside the thread's, for the reader of
+  a log. The thread's clock is `pthread_getcpuclockid` (Linux, Android), `GetThreadTimes` on a
+  handle opened from the thread's ID (Windows), `thread_info` on its Mach port (macOS); the
+  process's is `CLOCK_PROCESS_CPUTIME_ID` or `GetProcessTimes`. The rule is a pure function of the
+  clocks (`gl_progress_step`), tested on made-up clocks and on a spinning and a sleeping thread
+  (`rhi_gl_cpu_clock`), and on llvmpipe with a held compile while another thread holds a core
+  (`rhi_gl_compile_hold_others`, `rhi_gl_compile_hold_later`). A compile thread that keeps using
+  the CPU is waited for as long as it does (the report's driver returned after 49 to 54 s of it);
+  the window keeps taking its events meanwhile.
 - Past the limit the compile is abandoned: the thread stays inside the driver (a thread blocked in
   a driver call cannot be stopped safely), and the OpenGL library is loaded once more
   (`SDL_GL_LoadLibrary`: SDL unloads it with the last OpenGL window, which would unmap the code the
@@ -51,8 +69,23 @@ the window's [wait hooks](RHI.md#wait-hooks) the compiles move to a thread of th
   NULL)`), marks itself ended and returns. **The leftovers** (`rhi_gl_release_leftovers`, called
   through `rhi_release_leftovers` from the window's pump, `rhi_init` and `rhi_shutdown`, on the
   window's thread only, as SDL's window and context calls want): an ended thread is joined, its
-  context destroyed, its own window destroyed and the extra library load released, with a line;
-  one still inside the driver at exit stays (the process's end takes it).
+  context destroyed, its own window destroyed and the extra library load released, with a line.
+  **One still inside the driver at exit** stays, and so does what it holds: `ico_window_close`
+  (`port/platform/window_host.c`) asks `rhi_left_in_driver` after `rd_shutdown` and, while any is
+  left, does not call `SDL_Quit` but quits every SDL subsystem except video, because SDL's video
+  quit (SDL 3.4 `SDL_VideoQuit`) destroys every window still open, including the thread's hidden
+  one, unloads the OpenGL library whatever its load count (`gl_config.driver_loaded` set to 0, so
+  the extra load does not hold it) and closes the display connection the thread's context uses;
+  a driver call that returned after that would run in unmapped code or on a closed display. The
+  game's window is kept too where the left thread's context is current on it (no hidden window
+  could be made). The process's end takes all of it. The failed-start paths that end SDL
+  (`ico_window_open`) and the backend's own video (`gl_device.c`, the tests without a window) do the
+  same. Line: `window: N OpenGL compile thread(s) still inside the graphics driver (given up on):
+  SDL's video left to the process's end (its windows, the OpenGL library and the display
+  connection kept)`, and `window: the game's window left to the process's end (...)` where it
+  applies. A switch or a failed start that destroys the game's window still destroys it under a
+  thread left on it; that happens only where no hidden window could be made, and the line at the
+  thread's start says so.
 - **Modules after the start** (`port/render/rd_later.c`, `RhiShaderDesc.later`). The program
   entries of the VU vertex shaders are 262 to 319 KB of GLSL each, and with the vertex pre-pass on
   the renderer draws through the record's shaders, taking a program entry only for a draw the
@@ -65,7 +98,12 @@ the window's [wait hooks](RHI.md#wait-hooks) the compiles move to a thread of th
   queues the text on a second compile thread (`ico_gl_later`, made the same way, the same limit and
   rule), which compiles them in the order asked while the start goes on. The first pipeline that
   names one (`gl_pipe_create`) moves its job to the front of the queue and waits for it with the
-  same pump and limit; a module the thread could not make fails that pipeline (a merge build's
+  same pump and limit; a module the thread could not make fails that pipeline. A module whose
+  compile the thread was left inside (a wait for another module queued behind it gave the thread
+  up) is the thread's: the pipeline that asks for it fails at once and the job is marked dropped,
+  never freed, since the thread writes to it should the driver return and frees it then (line
+  `rhi_gl: shader <name>: not made (its compile was left inside the driver on the after-the-start
+  thread, given up on; the thread frees it if the driver returns)`); a merge build's
   failure turns the merge off, `rd_pipeline.c keepPipeline`, as on Direct3D 11). Waiting, not
   skipping the draw, was chosen: a skipped draw could leave the picture without that mesh for as
   long as the compile takes, a minute on that driver; the wait is the same as Direct3D 11's modules
@@ -74,20 +112,23 @@ the window's [wait hooks](RHI.md#wait-hooks) the compiles move to a thread of th
 - Without a thread (`ICO_GL_COMPILE_THREAD=0`, or no shared context) and with
   `KHR_parallel_shader_compile` or `ARB_parallel_shader_compile`, `glMaxShaderCompilerThreadsKHR`
   is set to the driver's choice and the calling thread polls `GL_COMPLETION_STATUS_KHR` with the
-  same pump and limit (the program deleted past it; progress there is the process's other threads
-  only); a driver that compiles inside `glCreateShaderProgramv` anyway still holds the thread.
+  same pump and limit (the program deleted past it; no thread clock to judge, so the limit is the
+  wall time); a driver that compiles inside `glCreateShaderProgramv` anyway still holds the thread.
   Without either the compile blocks.
-- **The tests' hold**: `ICO_GL_COMPILE_TEST_HOLD=<shader>:busy|blocked:<ms>` makes the compile
-  thread hold that shader's compile for the time before the driver's, spinning on the CPU (busy:
-  a slow compiler) or asleep (blocked: a driver that does not answer), with a line saying so. The
-  window build's `gl_compile_hold_busy` and `gl_compile_hold_blocked` tests use it under Xvfb
-  ([TESTING_PROGRAMS.md](TESTING_PROGRAMS.md)).
+- **The tests' hold**: `ICO_GL_COMPILE_TEST_HOLD=<shader>:busy|blocked:<ms>[,...]` (up to four)
+  makes a compile thread hold that shader's compile for the time before the driver's, spinning on
+  the CPU (busy: a slow compiler) or asleep (blocked: a driver that does not answer), with a line
+  for each. The window build's `gl_compile_hold_busy` and `gl_compile_hold_blocked` tests and the
+  headless `rhi_gl_compile_hold_busy`, `_blocked`, `_later` (the after-the-start queue's take and
+  abandon paths, the module left inside the driver, `rhi_left_in_driver`, a pipeline's wait while
+  another thread holds a core) and `_others` (a start-up compile held asleep while the other
+  compile thread works) use it under Xvfb ([TESTING_PROGRAMS.md](TESTING_PROGRAMS.md)).
 
 Lines (written at once): `rhi_gl: shaders: compiled on a thread of their own (a context of the
 same share group, without a surface|on a hidden 1x1 window of its own|on the game's window); the
 window takes its events meanwhile; a compile is given up on after N s without progress (the GPU
-hang limit|no limit; the compile thread's CPU clock, else the process's other threads at half a
-core), past it OpenGL does not start`, or `rhi_gl: shaders: no compile thread (<why>); ...`;
+hang limit|no limit; progress is the compile thread's own CPU, the wall time without its clock),
+past it OpenGL does not start`, or `rhi_gl: shaders: no compile thread (<why>); ...`;
 `rhi_gl: shader <name>: compiling for N s (the window takes its events meanwhile): the compile
 thread's CPU N s, the process's other threads N s; the last progress: <which>; N s without it of
 the limit N s` at 2 s and every 10 s after; `rhi_gl: shader <name>: compiled in N s; the compile

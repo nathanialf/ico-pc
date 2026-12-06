@@ -9,12 +9,27 @@
 #include <stdbool.h>
 #include <stdint.h>
 
+#include "rd_perf_more.h" /* RdPerfSceneDesc */
+
 /* rd_perf.c: the replay's record begun and ended, and each piece of GPU
    work as it begins (rd__perf_pass's kind, its target's code, its effect):
    SCENE's pass ended and begun again counted by why, with the bytes */
 void rd__perf_hooks_begin(void);
 void rd__perf_hooks_pass(int kind, int target, int post);
 void rd__perf_hooks_end(void);
+/* the RHI's counters taken again between records (rd_replay_tool after its
+   self-tests): the GPU work done since the last record closed (a start-up
+   self-test's own draws after another's replays) goes into no record;
+   nothing inside an open one */
+void rd__perf_rebase(void);
+/* rd_replay.c beginPass, just before its rd__perf_pass: the pass about to
+   begin (read when it is on SCENE: what a break's pass begun again changed,
+   rd.h RD_BREAK_SUB_*); a SCENE pass begun without one is a unit's own */
+void rd__perf_hooks_scene(const RdPerfSceneDesc *d);
+/* who ended SCENE's open pass (RD_BREAK_SUB_AREA, _LAYER, _BENCH, _ENDED),
+   the name of an `again` break when the next piece is SCENE's pass with the
+   same state; forgotten at the next piece */
+void rd__perf_hooks_end_note(int sub);
 
 /* rd_fx_plan.c rd__sprite_above1x's head (every drawn pass a draw's
    DrawCB is filled for, fillDrawCB): the two-pass blend's passes of the 2D

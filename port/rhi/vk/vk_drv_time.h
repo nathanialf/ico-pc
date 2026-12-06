@@ -70,6 +70,7 @@ void vkr_drv_reset(void);
 #define vkCmdSetViewport(...) VKR_DRV(RHI_DRV_STATE, vkCmdSetViewport(__VA_ARGS__))
 #define vkCmdSetScissor(...) VKR_DRV(RHI_DRV_STATE, vkCmdSetScissor(__VA_ARGS__))
 #define vkCmdSetStencilReference(...) VKR_DRV(RHI_DRV_STATE, vkCmdSetStencilReference(__VA_ARGS__))
+#define vkCmdSetDepthBounds(...) VKR_DRV(RHI_DRV_STATE, vkCmdSetDepthBounds(__VA_ARGS__))
 #define vkCmdSetBlendConstants(...) VKR_DRV(RHI_DRV_STATE, vkCmdSetBlendConstants(__VA_ARGS__))
 #define vkCmdBindVertexBuffers(...) VKR_DRV(RHI_DRV_STATE, vkCmdBindVertexBuffers(__VA_ARGS__))
 #define vkCmdBindIndexBuffer(...) VKR_DRV(RHI_DRV_STATE, vkCmdBindIndexBuffer(__VA_ARGS__))

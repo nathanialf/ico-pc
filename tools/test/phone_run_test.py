@@ -64,6 +64,19 @@ done at the next read.  The cases:
   - sequence: two steps, each its own start with its rows, the index and one
     summary with each step's numbers; a malformed step refused; a GPU fault
     at the first step ends it with the game quit;
+  - touch-look: the four drags of the look pad in order, each result's
+    camera stick read and checked against Invert camera X / Y and Mirror
+    (six combinations), the rows written; a stick not turned fails; touch
+    controls taking no touch fail before anything is sent; --drag-ticks 0
+    refused;
+  - the verbs: the tool's list is remote_cmd.c's, each with a row in
+    ANDROID_REMOTE.md's commands; cmd refuses another before adb is called;
+  - the thermal gate: `dumpsys thermalservice` read (the status, the
+    headroom made from the SKIN sensors in the HIDL and AIDL thresholds'
+    words), the gate's decisions, the app's own figures first, warm: the
+    app closed and read until cool, never cool: given up and started warm,
+    nothing readable: not gated, --no-cool, run-manifest.txt's figures, the
+    thermal verb, frames-bench with the gate before its push;
   - release-check: a release's APK installed, the two command files left
     before the start, the keys from the log's lines (a wrong confirm at the
     menu with Continue backed out of, New Game alone), the logs read by
@@ -79,7 +92,7 @@ import re
 import shutil
 import sys
 import tempfile
-from contextlib import redirect_stdout
+from contextlib import redirect_stderr, redirect_stdout
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.dirname(HERE))
@@ -143,6 +156,7 @@ def status_text(g):
              "bench_list=%s" % ("play3@3#5130:held" if g.get("control") else ""),
              "load_tick=%d" % g["load_tick"], "ready=1", "path.remote=on",
              "held_mode=%s" % g.get("held_mode", "off"), "held_at=%s" % g.get("held_at", ""),
+             "touch=%s" % g.get("touch", "fingers:0 remote:0 shown:1 acts:1 editor:0 holds:none"),
              "end=1"]
     return "\n".join(lines) + "\n"
 
@@ -194,6 +208,22 @@ def game_take(g, line):
         # the held frames written: their index and files (made by the test)
         st["files"].update(g.get("held_files", {}))
         g["held_at"] = g.get("held_at_after", "")
+    elif verb == "drag":
+        # the look pad dragged by DX,DY of its radius: pushed full that way,
+        # given turned by Invert and Mirror as the pad host does (or not at
+        # all: "broken"), the result's words as window_remote.c writes them
+        dx, dy = [float(v) for v in rest[1].split(":", 1)[1].split(",")]
+        px = 255 if dx > 0 else 0 if dx < 0 else 128
+        py = 255 if dy > 0 else 0 if dy < 0 else 128
+        inv, mir = g.get("invert", "none"), g.get("mirror", False)
+        gx = 255 - px if (("x" in inv) != mir) and px != 128 and not g.get("broken") else px
+        gy = 255 - py if "y" in inv and py != 128 and not g.get("broken") else py
+        g["reads"] = g.get("reads", 0) + int(rest[2]) + int(rest[3])
+        g["result"] = ("before the lift camera stick %d,%d (pushed %d,%d, live, Invert %s, "
+                       "Mirror %s, read %d); touch holds look; dragged look (2468,869 px) to "
+                       "%s (2600,869 px) over %s ticks, held %s, lifted at %d"
+                       % (gx, gy, px, py, inv, "on" if mir else "off", g["reads"], rest[1],
+                          rest[2], rest[3], g["tick"]))
     if verb == "bench-run" and g.get("cur"):
         # frames-bench: the frame's rows added to the process's one CSV (the
         # header once a process), its holds line to the log
@@ -318,6 +348,21 @@ elif args[:1] == ["shell"]:
         path = cmd.split()[1]
         sha = st.get("phone_sha", {}).get(path)
         out = "%s  %s\n" % (sha, path) if sha else ""
+    elif cmd == "dumpsys thermalservice":
+        # Android's thermal service's dump (the thermal gate's read), one
+        # recorded text a read in turn; none by default (not readable)
+        st["thermal_reads"] = st.get("thermal_reads", 0) + 1
+        out = take("thermalservice", "")
+    elif cmd == "dumpsys SurfaceFlinger":
+        # the compositor's dump (sf_capture): a recorded text, none by default
+        st["sf_reads"] = st.get("sf_reads", 0) + 1
+        out = st.get("sf", "")
+        rc = 0 if out else 1
+    elif cmd.startswith("printf %s ") and "remote/env.txt.tmp && mv " in cmd:
+        # the start's switch file (Phone.put_env): its text kept
+        import shlex as _sh
+        w = _sh.split(cmd.split(" > ", 1)[0])
+        st.setdefault("files", {})["remote/env.txt"] = w[2]
     elif cmd.startswith("dumpsys battery"):
         out = "  status: %d\n  level: %d\n  temperature: %d\n" % (
             take("bstatus", 2), take("level", 80), take("battery", 300))
@@ -738,6 +783,16 @@ def case_through(root):
        % [(x["line"], x["runs"]) for x in st.get("sent", [])])
     ok(os.path.isfile(os.path.join(out, "rc11", "title", "1", "bench-1.csv")),
        "the title bench's files pulled into title/1")
+    # the title run left nothing held: its files pulled once New Game is
+    # taken, so the title's time-out (300 Main ticks on its menu) cannot run
+    # out during the pull
+    calls = st.get("calls", [])
+    ng = [i for i, c in enumerate(calls) if c[:1] == ["shell"] and "/.cmd-" in c[1] and
+          " new-game" in c[1]]
+    pl = [i for i, c in enumerate(calls) if c[:1] == ["pull"] and
+          os.path.join("rc11", "title", "1") in c[2]]
+    ok(ng and pl and ng[0] < pl[0],
+       "New Game sent before the title run's files are pulled: %s %s" % (ng[:1], pl[:1]))
     sent = st.get("sent", [])
     at = [i for i, x in enumerate(sent) if x["line"].split()[1:2] == ["new-game"]]
     ok(len(at) == 1, "one new-game command")
@@ -864,7 +919,7 @@ def case_title_held(root):
     f = Fake(root, {})
     out = os.path.join(f.dir, "runs")
     put(three)
-    rc, text, last = run("rc14")
+    rc, text, last = run("rc14", "--title-benches", "4")
     st = f.get()
     verbs = st["game"].get("verbs", [])
     ok(rc == 0, "three title runs then New Game (%d): %s" % (rc, text))
@@ -888,8 +943,9 @@ def case_title_held(root):
     # the bound: --title-benches 2 leaves a frame held; the summary says so,
     # New Game is sent, and the game's third title run (it begins before it
     # takes the command) holds the command for longer than --helper-timeout
+    # (1.5 s against the run's 2 s: 0.5 s ran out on a loaded host after the run)
     put([three[0], three[1], (0, 1, csv_frame(1545, 2, "25.250", "23.500"), 40)])
-    rc, text, last = run("rc15", "--title-benches", "2", "--helper-timeout", "0.5")
+    rc, text, last = run("rc15", "--title-benches", "2", "--helper-timeout", "1.5")
     st = f.get()
     verbs = st["game"].get("verbs", [])
     sent = st.get("sent", [])
@@ -902,6 +958,26 @@ def case_title_held(root):
        "1 frames still held at the title after 2 title benches (--title-benches)" in last,
        "the bound said in the summary: %r" % last)
     ok(not os.path.exists(os.path.join(out, "rc15", "title", "3")), "no third title pull")
+
+    # the default bound is one title run (phone_run.py TITLE_BENCHES_DEFAULT:
+    # the title's time-out, 300 Main ticks on its menu, ran out on the phone
+    # behind a second run's pull): New Game after the first, title/1 pulled,
+    # the frames still held said; the game's own next runs hold the command
+    ok(pr.TITLE_BENCHES_DEFAULT == 1, "the default bound is one title run")
+    put(three)
+    rc, text, last = run("rc17")
+    st = f.get()
+    verbs = st["game"].get("verbs", [])
+    sent = st.get("sent", [])
+    ok(rc == 0 and verbs[:1] == ["new-game"], "the default: New Game (%d): %s %s"
+       % (rc, verbs, text))
+    ok(sent and sent[0]["runs"] == 1, "New Game sent after the first title run: %s"
+       % [(x["line"], x["runs"]) for x in sent])
+    ok(os.path.isfile(os.path.join(out, "rc17", "title", "1", "bench-1.csv")) and
+       not os.path.exists(os.path.join(out, "rc17", "title", "2")),
+       "title/1 pulled, no title/2")
+    ok("2 frames still held at the title after 1 title benches (--title-benches)" in last,
+       "the default bound said in the summary: %r" % last)
 
     # a failed run: the boy never in play; the app left as it is (no stop
     # after the start), the last status printed, the latest bench files pulled
@@ -1098,6 +1174,179 @@ def case_battery(root):
     rc, text, last = run("bat4")
     ok(rc == 0 and "room3-1.rddump as room3: baseline 50.0 ms" in last,
        "a low level while charging runs on (%d): %r" % (rc, last))
+
+
+# `dumpsys thermalservice` as Android 13's ThermalManagerService writes it
+# (its HAL 2.0 thresholds in the HIDL struct's own words), written for the
+# test, not recorded from the phone: status 1, the skin at 38.5 C against a
+# SEVERE threshold of 45.0 C (headroom (38.5 - 45 + 30) / 30 = 0.78)
+TS_HIDL = """IsStatusOverride: false
+ThermalEventListeners:
+	callbacks: 2
+	killed: false
+	broadcasts count: -1
+ThermalStatusListeners:
+	callbacks: 1
+	killed: false
+	broadcasts count: -1
+Thermal Status: %d
+Cached temperatures:
+	Temperature{mValue=30.0, mType=2, mName=battery, mStatus=0}
+HAL Ready: true
+HAL connection:
+	ThermalHAL 2.0 connected: yes
+Current temperatures from HAL:
+	Temperature{mValue=%s, mType=3, mName=VIRTUAL-SKIN, mStatus=%d}
+	Temperature{mValue=52.1, mType=0, mName=cpu0-silver-usr, mStatus=0}
+	Temperature{mValue=31.2, mType=2, mName=battery, mStatus=0}
+Current cooling devices from HAL:
+	CoolingDevice{mValue=0, mType=2, mName=thermal-cpufreq-0}
+Temperature static thresholds from HAL:
+	{.type = SKIN, .name = VIRTUAL-SKIN, .hotThrottlingThresholds = [NaN, 39.0, 43.0, 45.0, 47.0, 50.0, 55.0], .coldThrottlingThresholds = [NaN, NaN, NaN, NaN, NaN, NaN, NaN], .vrThrottlingThreshold = NaN}
+	{.type = CPU, .name = cpu0-silver-usr, .hotThrottlingThresholds = [NaN, NaN, NaN, 95.0, NaN, NaN, 115.0], .coldThrottlingThresholds = [NaN, NaN, NaN, NaN, NaN, NaN, NaN], .vrThrottlingThreshold = NaN}
+"""
+# the same in an AIDL HAL's words (a later Android), two skin sensors
+TS_AIDL = """Thermal Status: 0
+Current temperatures from HAL:
+	Temperature{mValue=33.0, mType=3, mName=skin-front, mStatus=0}
+	Temperature{mValue=34.5, mType=3, mName=skin-back, mStatus=0}
+Temperature static thresholds from HAL:
+	TemperatureThreshold{type: SKIN, name: skin-front, hotThrottlingThresholds: [NaN, 40.0, 44.0, 48.0, 50.0, 52.0, 56.0], coldThrottlingThresholds: [NaN, NaN, NaN, NaN, NaN, NaN, NaN]}
+	TemperatureThreshold{type: 3, name: skin-back, hotThrottlingThresholds: [NaN, 40.0, 44.0, 47.0, 50.0, 52.0, 56.0], coldThrottlingThresholds: [NaN, NaN, NaN, NaN, NaN, NaN, NaN]}
+"""
+
+
+def ts_text(status, skin_c):
+    return TS_HIDL % (status, "%.1f" % skin_c, status)
+
+
+def gate_args(**kw):
+    a = {"cool_headroom": 0.60, "cool_timeout": 5.0, "cool_poll": 0.01, "no_cool": False}
+    a.update(kw)
+    import argparse
+    return argparse.Namespace(**a)
+
+
+def case_thermal_gate(root):
+    """the thermal gate: `dumpsys thermalservice` read (the status; the
+    headroom made from the SKIN sensors against their SEVERE threshold, in
+    the HIDL and the AIDL thresholds' words; a dump without them); the
+    gate's decision (status 0 and the headroom at or under the limit; a
+    figure not read not held against it; neither read: not gated); the app's
+    own status figures first while its process runs (no dump read); warm:
+    the app closed, read every poll until cool, the run-manifest.txt's
+    figures; never cool: given up at --cool-timeout and started warm;
+    --no-cool: read once, no wait; the thermal verb read alone; and
+    frames-bench end to end: the gate before the push and the start, the
+    figures at the end"""
+    d = pr.parse_thermalservice(ts_text(1, 38.5))
+    ok(d["status"] == 1 and d["skin"] == [("VIRTUAL-SKIN", 38.5, 45.0)] and
+       abs(d["headroom"] - 0.7833) < 1e-3, "thermalservice HIDL: status 1, headroom 0.78: %s" % d)
+    d = pr.parse_thermalservice(TS_AIDL)
+    ok(d["status"] == 0 and len(d["skin"]) == 2 and abs(d["headroom"] - 17.5 / 30) < 1e-9,
+       "thermalservice AIDL: the larger of two skins' headrooms (34.5 C against 47: 0.58; 33 against 48: 0.50): %s" % d)
+    d = pr.parse_thermalservice("Thermal Status: 2\nHAL Ready: true\n")
+    ok(d["status"] == 2 and d["headroom"] is None and "no current temperatures" in d["why"],
+       "thermalservice: no temperatures, the status alone: %s" % d)
+    d = pr.parse_thermalservice("")
+    ok(d["status"] is None and d["headroom"] is None, "thermalservice: nothing read")
+    dec = pr.cool_decision
+    ok(dec({"status": 0, "headroom": 0.60}, 0.60) == "cool" and
+       dec({"status": 0, "headroom": 0.61}, 0.60) == "warm" and
+       dec({"status": 1, "headroom": 0.50}, 0.60) == "warm" and
+       dec({"status": 0, "headroom": None}, 0.60) == "cool" and
+       dec({"status": None, "headroom": 0.70}, 0.60) == "warm" and
+       dec({"status": None, "headroom": None}, 0.60) == "unread",
+       "the gate's decisions")
+
+    def gate(state, label, **kw):
+        f = Fake(root, dict({"connect_10.0.0.5:5555": "connected to 10.0.0.5:5555"}, **state))
+        ph = f.phone()
+        dest = os.path.join(f.dir, label)
+        words, m = pr.cool_gate(ph, gate_args(**kw), dest, "new-game-through")
+        with open(os.path.join(dest, "run-manifest.txt")) as fh:
+            man = pr.parse_kv(fh.read())[0]
+        return words, man, f.get()
+
+    # the app's own figures while it runs: no dump read
+    words, man, st = gate({"status": status(1, thermal=0, headroom="0.55")}, "g1")
+    ok(words.startswith("thermal gate: cool at the start: status 0, headroom 0.55 (the app's "
+                        "status)") and not st.get("thermal_reads") and
+       man["started_warm"] == "0", "gate: the app's status, cool: %s / %s" % (words, st))
+    # warm twice, then cool: the app stopped, three reads
+    words, man, st = gate({"thermalservice": [ts_text(1, 40.0), ts_text(0, 34.0),
+                                              ts_text(0, 32.5)]}, "g2")
+    ok("cooled in" in words and "3 reads; the app stopped" in words and
+       st.get("thermal_reads") == 3 and st.get("stopped") and
+       man["thermal_first"].startswith("status 1, headroom 0.83 (dumpsys thermalservice: the "
+                                       "status and the headroom made from 1 SKIN sensor)") and
+       man["thermal_start"].startswith("status 0, headroom 0.58") and
+       man["started_warm"] == "0" and man["thermal_end"].startswith("not recorded"),
+       "gate: warm, the app closed, read until cool: %s / %s" % (words, man))
+    # never cool: given up, started warm
+    words, man, st = gate({"thermalservice": [ts_text(2, 43.0)]}, "g3", cool_timeout=0.05)
+    ok("GAVE UP after 0 s (--cool-timeout): status 2, headroom 0.93" in words and
+       man["started_warm"] == "1" and st.get("thermal_reads", 0) >= 2,
+       "gate: never cool, given up and started warm: %s / %s" % (words, man))
+    # nothing readable: not gated
+    words, man, st = gate({}, "g4")
+    ok("not gated: the thermal state could not be read (dumpsys thermalservice gave nothing"
+       in words and man["started_warm"] == "0" and st.get("thermal_reads") == 1,
+       "gate: nothing read, not gated: %s" % words)
+    # --no-cool: read once, no wait, the warm start said
+    words, man, st = gate({"thermalservice": [ts_text(1, 40.0)]}, "g5", no_cool=True)
+    ok(words.startswith("thermal gate: skipped (--no-cool): status 1") and
+       st.get("thermal_reads") == 1 and not st.get("stopped") and man["started_warm"] == "1",
+       "gate: --no-cool, one read: %s / %s" % (words, man))
+    # status 0 with the headroom above the limit (the rc39 opening's 0.74)
+    words, man, st = gate({"thermalservice": [ts_text(0, 37.2), ts_text(0, 33.0)]}, "g6")
+    ok("cooled in" in words and st.get("thermal_reads") == 2,
+       "gate: status 0 at headroom 0.74 waits: %s" % words)
+    # the read-only verb: the figures and the gate's decision, nothing else
+    f = Fake(root, {"connect_10.0.0.5:5555": "connected to 10.0.0.5:5555",
+                    "thermalservice": [ts_text(0, 37.2)]})
+    buf = io.StringIO()
+    with redirect_stdout(buf):
+        rc = pr.main(["--device", "10.0.0.5:5555", "thermal"], adb=f.adb())
+    st = f.get()
+    ok(rc == 0 and "phone_run: thermal: status 0, headroom 0.74 (dumpsys thermalservice" in
+       buf.getvalue() and buf.getvalue().strip().endswith(": warm") and
+       not st.get("stopped") and not st.get("other_shell"),
+       "thermal: read alone, warm at 0.74: %r" % buf.getvalue())
+
+    # frames-bench end to end: warm, the game quit, cool; then the frames
+    f = Fake(root, {})
+    frames = os.path.join(f.dir, "frames")
+    os.makedirs(frames)
+    with open(os.path.join(frames, "room3-1.rddump"), "wb") as fh:
+        fh.write(fake_dump(1, "a"))
+    f.put({"game": game(frames={"room3-1.rddump": {
+        "rows": "1,8,1,\"baseline\",0,0,30,800,8000,50.0,49.0,51.0,96,40\n",
+        "holds": "the softening (3)"}}, header=FRAME_HEAD),
+        "files": {"logs/ico-pc.log": "log\n", "remote/status.txt": "seq=1\nend=1\n",
+                  "remote/manifest.txt": ""},
+        "connect_10.0.0.5:5555": "connected to 10.0.0.5:5555",
+        "thermalservice": [ts_text(1, 40.0), ts_text(0, 32.0)]})
+    out = os.path.join(f.dir, "runs")
+    buf = io.StringIO()
+    with redirect_stdout(buf):
+        rc = pr.main(["--device", "10.0.0.5:5555", "--out", out, "--tick", "0.01", "run",
+                      "frames-bench", "--label", "th1", "--frames", frames, "--cool-poll",
+                      "0.01"], adb=f.adb())
+    last = buf.getvalue().strip().splitlines()[-1]
+    st = f.get()
+    sent = [x["line"].split(" ", 1)[1] for x in st.get("sent", [])]
+    calls = [" ".join(c) for c in st.get("calls", [])]
+    first_dump = next(i for i, c in enumerate(calls) if "thermalservice" in c)
+    first_push = next(i for i, c in enumerate(calls) if c.startswith("push"))
+    with open(os.path.join(out, "th1", "run-manifest.txt")) as fh:
+        man = pr.parse_kv(fh.read())[0]
+    ok(rc == 0 and "thermal gate: cooled in" in last and "the game quit" in last and
+       sent[:1] == ["quit"] and first_dump < first_push and
+       "thermal at the end: status 0, headroom 0.57" in last and
+       man["thermal_end"].startswith("status 0, headroom 0.57") and man["plan"] ==
+       "frames-bench", "frames-bench: the gate before the push, the end's figures (%d): %r / %s"
+       % (rc, last, man))
 
 
 SOURCE_SCENES = ("uptime,stage_no,stage,screen,control,first_room,fps,gpu_ms,main_tick,thermal,"
@@ -1574,6 +1823,145 @@ def case_release(root):
        "the region tables read: %s" % sorted(t))
 
 
+def case_touch_look(root):
+    """touch-look: four drags in order, each stick read from the result and
+    checked against Invert and Mirror; a game whose stick is not turned
+    fails; touch controls that take no touch fail before anything is sent"""
+    out = os.path.join(root, "runs-touch")
+    for inv, mir in (("none", False), ("x", False), ("none", True), ("x", True), ("y", False),
+                     ("x+y", True)):
+        f = Fake(root, {"game": game(invert=inv, mirror=mir),
+                        "connect_10.0.0.5:5555": "connected to 10.0.0.5:5555"})
+        buf = io.StringIO()
+        label = "touch-%s-%d" % (inv.replace("+", ""), mir)
+        with redirect_stdout(buf):
+            rc = pr.main(["--device", "10.0.0.5:5555", "--out", out, "--tick", "0.01", "run",
+                          "touch-look", "--label", label, "--drag-ticks", "20", "--drag-hold",
+                          "5"], adb=f.adb())
+        verbs = f.get()["game"].get("verbs", [])
+        ok(rc == 0, "touch-look Invert %s Mirror %s ran (%d): %s" % (inv, mir, rc, buf.getvalue()))
+        ok(verbs == ["drag look look:1,0 20 5", "drag look look:-1,0 20 5",
+                     "drag look look:0,1 20 5", "drag look look:0,-1 20 5"],
+           "touch-look's drags in order: %s" % verbs)
+        ok("each stick as expected" in buf.getvalue(), "touch-look's summary: %s" % buf.getvalue())
+        with open(os.path.join(out, label, "touch-look.txt")) as fh:
+            rows = fh.read().splitlines()
+        ok(len(rows) == 5 and rows[0].startswith("way\t") and
+           all(r.endswith("\tok") for r in rows[1:]), "touch-look.txt: %s" % rows)
+        right = rows[1].split("\t")
+        want_x = 0 if ("x" in inv) != mir else 255
+        ok(right[0] == "right" and right[1] == "pushed 255,128" and
+           right[2] == "given %d,128" % want_x, "the right drag's row: %s" % right)
+    # the stick not turned by Invert: WRONG, failed
+    f = Fake(root, {"game": game(invert="x", broken=True),
+                    "connect_10.0.0.5:5555": "connected to 10.0.0.5:5555"})
+    buf = io.StringIO()
+    with redirect_stdout(buf):
+        rc = pr.main(["--device", "10.0.0.5:5555", "--out", out, "--tick", "0.01", "run",
+                      "touch-look", "--label", "touch-broken"], adb=f.adb())
+    ok(rc == 1 and "not as expected for right, left" in buf.getvalue(),
+       "an unturned stick fails (%d): %s" % (rc, buf.getvalue()))
+    # no touch taken: nothing sent
+    f = Fake(root, {"game": game(touch="fingers:0 remote:0 shown:0 acts:0 editor:0 holds:none"),
+                    "connect_10.0.0.5:5555": "connected to 10.0.0.5:5555"})
+    buf = io.StringIO()
+    with redirect_stdout(buf):
+        rc = pr.main(["--device", "10.0.0.5:5555", "--out", out, "--tick", "0.01", "run",
+                      "touch-look", "--label", "touch-off"], adb=f.adb())
+    ok(rc == 1 and "take no touch" in buf.getvalue() and
+       not [v for v in f.get()["game"].get("verbs", []) if v.startswith("drag")],
+       "touch-look with no touch taken: no drag (%d): %s" % (rc, buf.getvalue()))
+    ok(pr.main(["--device", "10.0.0.5:5555", "run", "touch-look", "--label", "x",
+                "--drag-ticks", "0"], adb=f.adb()) == 2, "--drag-ticks 0 refused")
+    # stick_read and stick_expect alone
+    r = pr.stick_read("camera stick 0,128 (pushed 255,128, live, Invert x, Mirror off, read 42); "
+                      "touch holds look+r2; finger 1 moved at look:1,0 (2600,869 px)")
+    ok(r == {"given": (0, 128), "pushed": (255, 128), "source": "live", "invert": "x",
+             "mirror": False, "reads": 42, "holds": "look+r2"}, "stick_read: %s" % r)
+    ok(pr.stick_read("finger 1 down") is None, "no stick words: None")
+    ok(pr.stick_expect((255, 0), "x+y", True) == (255, 255), "x twice turned back, y once")
+    ok(pr.stick_expect((0, 128), "x+y", False) == (255, 128), "the centre stays the centre")
+
+
+SF_TEXT = """Display 4619827259835644672 (active) HWC layers:
+-------------------------------------------------------------------------------------------
+ Layer name
+           Z |  Window Type |  Comp Type |  Transform |   Disp Frame (LTRB) |  Source Crop
+-------------------------------------------------------------------------------------------
+ SurfaceView[com.defnf.icopc/com.defnf.icopc.IcoActivity]#0
+  rel      0 |            1 |     DEVICE |          0 |    0    0 1440 3040 |    0.0    0.0
+-------------------------------------------------------------------------------------------
+ ScreenDecorOverlay#0
+  rel      0 |         2024 |     CLIENT |          0 |    0    0 1440  130 |    0.0    0.0
+-------------------------------------------------------------------------------------------
+
+Other text
+"""
+
+
+def case_platform(root):
+    """--env (the start's switch file) and the compositor's dump
+    (sf_layers, sf_words, the surfaceflinger command)"""
+    rows = pr.sf_layers(SF_TEXT)
+    ok(rows == [("SurfaceView[com.defnf.icopc/com.defnf.icopc.IcoActivity]#0", "DEVICE"),
+                ("ScreenDecorOverlay#0", "CLIENT")], "sf: the HWC table read (%r)" % rows)
+    words = pr.sf_words(rows)
+    ok("IcoActivity]#0 DEVICE" in words and "(CLIENT): ScreenDecorOverlay#0" in words and
+       "2 layers in all" in words, "sf: the words (%s)" % words)
+    ok(pr.sf_words([]).startswith("no hardware composer layer table"), "sf: no table")
+    f = Fake(root, {"sf": SF_TEXT, "connect_10.0.0.5:5555": "connected to 10.0.0.5:5555"})
+    out = os.path.join(f.dir, "runs")
+    buf = io.StringIO()
+    with redirect_stdout(buf):
+        rc = pr.main(["--device", "10.0.0.5:5555", "--out", out, "surfaceflinger", "--label",
+                      "sf1"], adb=f.adb())
+    text = buf.getvalue()
+    ok(rc == 0 and "SurfaceFlinger now: the game's layers: SurfaceView" in text and
+       f.get().get("sf_reads") == 1, "sf: the command (%s)" % text.strip())
+    with open(os.path.join(out, "sf1", pr.SF_FILE)) as fh:
+        kept = fh.read()
+    ok(kept.startswith("==== now (") and "ScreenDecorOverlay#0" in kept, "sf: the dump kept")
+    # --env: refused before the phone is touched; written before a start
+    f2 = Fake(root, {})
+    for bad in ("PATH=/x", "ICO_VK_A=1 2", "ICO_VK_A", "ico_vk_a=1"):
+        with redirect_stdout(io.StringIO()):
+            with redirect_stderr(io.StringIO()):
+                rc = pr.main(["--device", "10.0.0.5:5555", "run", "first-room-bench", "--label", "e",
+                              "--env", bad], adb=f2.adb())
+        ok(rc == 2 and not f2.get().get("calls"), "--env %s refused before adb" % bad)
+    ph = f.phone()
+    ph.env_lines = ["ICO_VK_PREROTATE=0", "ICO_VK_SWAP_USAGE=attach"]
+    ph.put_env()
+    ok(f.get()["files"].get("remote/env.txt") == "ICO_VK_PREROTATE=0\nICO_VK_SWAP_USAGE=attach\n",
+       "--env: the switch file written (%r)" % f.get()["files"].get("remote/env.txt"))
+    ph.env_lines = []
+    ph.put_env()
+    ok("remote/env.txt" not in f.get()["files"] and
+       any(c.endswith("/remote/env.txt") for c in f.get().get("removed", [])),
+       "--env: none, the file removed")
+
+
+def case_verbs(root):
+    """the tool's verbs are the game's (port/platform/remote_cmd.c k_verbs), each
+    with a row in docs/port/ANDROID_REMOTE.md's commands; cmd refuses another
+    before adb is called"""
+    top = os.path.dirname(os.path.dirname(HERE))
+    with open(os.path.join(top, "port", "platform", "remote_cmd.c")) as fh:
+        src = fh.read()
+    m = re.search(r"k_verbs\[ICO_RV_COUNT\] = \{(.*?)\};", src, re.S)
+    verbs = re.findall(r'"([^"]+)"', m.group(1)) if m else []
+    ok(verbs[:1] == ["?"] and sorted(verbs[1:]) == sorted(pr.REMOTE_VERBS),
+       "REMOTE_VERBS are remote_cmd.c's: %s" % sorted(set(verbs[1:]) ^ set(pr.REMOTE_VERBS)))
+    with open(os.path.join(top, "docs", "port", "ANDROID_REMOTE.md")) as fh:
+        doc = fh.read()
+    table = doc.split("\n## The commands\n", 1)[-1].split("\n## ", 1)[0]
+    for v in pr.REMOTE_VERBS:
+        ok("| `%s" % v in table or " / `%s" % v in table, "the doc's commands name %s" % v)
+    f = Fake(root, {"connect_10.0.0.5:5555": "connected to 10.0.0.5:5555"})
+    ok(pr.main(["--device", "10.0.0.5:5555", "cmd", "jump"], adb=f.adb()) == 2 and
+       not f.get().get("calls"), "cmd jump refused before adb")
+
+
 def main():
     root = tempfile.mkdtemp(prefix="phone_run_test-", dir=os.getcwd())
     try:
@@ -1587,10 +1975,14 @@ def main():
         case_title_held(root)
         case_frames_bench(root)
         case_battery(root)
+        case_thermal_gate(root)
         case_worst(root)
         case_settings(root)
         case_sequence(root)
         case_release(root)
+        case_touch_look(root)
+        case_verbs(root)
+        case_platform(root)
     finally:
         shutil.rmtree(root, ignore_errors=True)
     print("phone_run_test: %s" % ("ok" if not fails else "%d failures" % len(fails)))

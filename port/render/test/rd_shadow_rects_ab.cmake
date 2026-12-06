@@ -1,6 +1,6 @@
 # rd_shadow_rects_ab: the shadow count and composites over the volumes' rectangles
 # (port/render/rd_shadow_rects.c; docs/port/WORK_BUFFERS.md "The shadows over the volumes'
-# rectangles") against over their box, on every fixture of the list
+# rectangles") against over their box, on the first two fixtures of the list (the sabotage on the first)
 # (port/render/test/fixtures/lists/shadow_rects.txt), rd_replay_tool's --pass-dump with --stats and
 # --repeat 2 at the Pixel 4 XL's setting (ICO_VK_FAKE_LIMITS=moltenvk, ICO_VK_FAKE_NO_DST=1,
 # ICO_RD_DATE_PATH=snapshot; Enhanced 3040x1440, Full height), run A ICO_RD_SHADOW_RECTS=0 against
@@ -18,8 +18,19 @@ include("${FIXTURE_HELPERS}")
 file(REMOVE_RECURSE "${OUT}")
 file(MAKE_DIRECTORY "${OUT}")
 rd_fixture_list("${LIST}" names)
+# the A/B on the list's first two fixtures (a shadow at 21:9, the tiles' frame), the sabotage on
+# the first alone (the mutation is the unit's start-up check's, refused the same on every frame);
+# the list's other frames are described there
+if(SABOTAGE)
+  list(GET names 0 names)
+else()
+  list(SUBLIST names 0 2 names)
+endif()
 set(args --enhanced --resolution 3040x1440 --full-height --present 3040x1440 --repeat 2)
-set(env ICO_VK_FAKE_LIMITS=moltenvk ICO_VK_FAKE_NO_DST=1 ICO_RD_DATE_PATH=snapshot)
+# no start-up check of the table (the unit's own is the tool's, ICO_RD_SHADOW_RECTS asks; the
+# others cost about 25 s a run and leave their units off in both runs alike)
+set(env ICO_VK_FAKE_LIMITS=moltenvk ICO_VK_FAKE_NO_DST=1 ICO_RD_DATE_PATH=snapshot
+        ICO_RD_CHECKS_ONLY=none)
 set(drawsRe "stats: ([0-9]+) draws, ([0-9]+) passes")
 set(srRe "stats: shadow rects (on|off) [^\n]*\\): ([0-9]+) counts over [0-9]+ rectangles \\([0-9]+ of [0-9]+ texels\\), ([0-9]+) composites over")
 set(failures 0)

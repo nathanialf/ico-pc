@@ -2740,6 +2740,55 @@ void vu_pixel_tests(VuPSIn i)
 // the GS's level by Q, gs_sample), texture function, TEXA, alpha test,
 // DATE; the colour as the integers above, which the entry (vu_prelit.hlsl)
 // writes (VU_RETURN).
+#ifdef ICO_L0_PRICE
+// The rc bench's list 0 price entries (port/render/rd_l0_price.h; priced
+// rows, the picture changes): the lean entries' pixel with one part changed
+// by the row's word in the DrawCB (g_aux1.x, written by the CPU for these
+// entries alone): 0 as the lean entry (the rows' control), 1 a constant
+// colour (no texture read but the texel's alpha where the alpha test is on:
+// it decides coverage), 2 a constant texel (no texture read), 3 without the
+// side band's test and the integer rounding of the colour, the texel and
+// MODULATE.  The lean entries compute no fog and no lighting per fragment
+// (the fog is list 3's own pass, the lights are the vertex program's).
+float4 vu_pixel_price(VuPSIn i)
+{
+    const uint row = g_aux1.x;
+    i = vu_pixel_in(i);
+    if (row != 3u) {
+        vu_pixel_tests(i);
+    }
+    if (row == 1u) {
+        float4 col = float4(128.0, 128.0, 128.0, 128.0);
+        if (((g_mode.z >> 8) & 1u) != 0u) {
+            const float t = vu_texel_int(gs_sample(g_texture, g_sampler, vu_uv(i.stq), i.stq.z)).a;
+            col.a = min(floor(t * vu_col_int(i.col).a * (1.0 / 128.0)), 255.0);
+        }
+#ifndef ICO_VU_NODISCARD
+        if (gs_alpha_discard(g_mode.z, g_mode.w, uint(col.a))) {
+            GS_DISCARD;
+        }
+#endif
+        return col;
+    }
+    float4 col = row == 3u ? i.col : vu_col_int(i.col);
+    if (row == 2u) {
+        col = vu_texture_function_f(float4(128.0, 128.0, 128.0, 128.0), col, g_mode.x);
+    } else if (row == 3u) {
+        const float4 t = gs_sample(g_texture, g_sampler, vu_uv(i.stq), i.stq.z) * 255.0;
+        col = t * col * (1.0 / 128.0);
+    } else {
+        const float4 t = vu_texel_int(gs_sample(g_texture, g_sampler, vu_uv(i.stq), i.stq.z));
+        col = vu_texture_function_f(t, col, g_mode.x);
+    }
+#ifndef ICO_VU_NODISCARD
+    if (gs_alpha_discard(g_mode.z, g_mode.w, uint(max(col.a, 0.0)))) {
+        GS_DISCARD;
+    }
+#endif
+    return col;
+}
+#define vu_pixel(i) vu_pixel_price(i)
+#else
 float4 vu_pixel(VuPSIn i)
 {
     i = vu_pixel_in(i);
@@ -2758,6 +2807,7 @@ float4 vu_pixel(VuPSIn i)
 #endif
     return col;
 }
+#endif
 
 // vu_texa_ps: vu_pixel with TEXA per texel before the
 // bilinear weights (gs_texa_texture), for the draws rd_replay.c's VU

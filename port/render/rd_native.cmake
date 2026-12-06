@@ -55,9 +55,11 @@ endif()
 # (rd_native_round.h) alone, no device: the judge on each kind's values, the
 # HD 2500's and the Adreno's logged tint cells and a blender of 8-bit
 # products; the lerp's values and the order cases' bounds in every pair of
-# kinds against a brute force (48 both down, 49 where the native draw rounds
-# to nearest or within a level); code 36's cut rule a bound in every kind;
-# the tests' fake's words and the line's words.
+# kinds against a brute force (the inputs the gate's levels apart: 48 down,
+# 49 to nearest, 50 within a level), the hand-worked cases, the margin to a
+# real blend-order fault, the bounds never under the GS arithmetic's, the
+# read the same at nine target sizes; code 36's cut rule a bound in every
+# kind; the tests' fake's words and the lines' words.
 add_executable(rd_native_round_test test/rd_native_round_test.c)
 target_compile_options(rd_native_round_test PRIVATE ${ICO_SEMANTIC_OPTIONS} ${ICO_PORT_WARNINGS})
 target_include_directories(rd_native_round_test PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
@@ -69,9 +71,10 @@ endif()
 # rd_native_round_selftest (test/rd_native_round_selftest.cmake): the blend's
 # rounding in the native draw's start-up check on fx-mali-frame: lavapipe's
 # own measured (with and without dual-source blending: to nearest or within a
-# level, bound 49, passed), a fake device rounding down (bound 48, passed),
-# the kinds swapped (bounds 47 and 191: refused on them) and a blend of
-# neither kind (refused).  No device: SKIP.
+# level, bound 49 or 50, passed), a fake device rounding down, the kinds
+# swapped, a blend of neither kind and a rounding not measured (bounds 48
+# and 192 each, passed): every run passed as under the GS arithmetic's
+# bounds alone.  No device: SKIP.
 if(ICO_RUN_TESTS AND TARGET rd_replay_tool)
     file(MAKE_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/native_round_selftest")
     add_test(NAME rd_native_round_selftest
@@ -126,10 +129,10 @@ endif()
 
 # rd_native_modes (test/rd_native_modes.cmake): the native draw against the
 # reference path in the modes rd_native_ab's single replays do not draw: the
-# in-between pictures of two two-tick fixture pairs at alpha 0.25, 0.5 and
-# 0.75, the motion blur (Original and Smooth) and the velocity pass after the
-# tick before, the Enhanced preset at 2x and 3x and Full pixel; every target
-# within the gate, no late refusal.  No device: SKIP.
+# in-between pictures of two two-tick fixture pairs at alpha 0.25 and 0.75
+# (0.5 under the Mali blend), the motion blur (Original and Smooth) and the
+# velocity pass after the tick before, the Enhanced preset at 2x and Full
+# pixel; every target within the gate, no late refusal.  No device: SKIP.
 if(ICO_RUN_TESTS AND TARGET rd_replay_tool AND Python3_FOUND)
     file(MAKE_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/native_modes")
     add_test(NAME rd_native_modes

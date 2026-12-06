@@ -123,3 +123,4 @@ float4 fx_mblur_lean_ps(float4 pos : SV_Position) : SV_Target0
     return float4(o * (1.0 / 255.0), 128.0 * (1.0 / 255.0));
 }
 #endif
+

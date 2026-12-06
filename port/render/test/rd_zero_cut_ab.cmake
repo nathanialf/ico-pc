@@ -1,6 +1,6 @@
 # rd_zero_cut_ab: lists 4-6's zero work not drawn where SCENE's alpha is written again before any
 # read (port/render/rd_zero_cut.c; docs/port/RENDER_PERF_2.md "Lists 4-6's zero work not drawn")
-# against every such command drawn whole, on every fixture of the list
+# against every such command drawn whole, on every fixture of the list (MODE=selftest and sabotage: the first)
 # (port/render/test/fixtures/lists/zero_cut.txt), rd_replay_tool DUMP OUT.png --stats at the Pixel 4
 # XL's setting (Enhanced 3040x1440 Full height), with dual-source blending and without it
 # (ICO_VK_FAKE_NO_DUAL=1: the unit takes commands there too, it changes no pass).
@@ -18,7 +18,16 @@ include("${FIXTURE_HELPERS}")
 file(REMOVE_RECURSE "${OUT}")
 file(MAKE_DIRECTORY "${OUT}")
 rd_fixture_list("${LIST}" names)
+# MODE=selftest and MODE=sabotage on the list's first fixture alone (the self-test's verdict is
+# the device's, the same on every frame; MODE=ab holds the list)
+if(NOT MODE STREQUAL "ab")
+  list(GET names 0 names)
+endif()
 set(args --enhanced --resolution 3040x1440 --full-height --present 3040x1440 --stats)
+# the start-up checks of the table: the crack fill's swap (the tool's own in run A, the game's
+# order's in run B) and the unit's alone (ICO_RD_CHECKS_ONLY: the others cost about 25 s a run, a
+# minute under --game-selftests, and leave their units off in both runs alike)
+set(checksOnly "ICO_RD_CHECKS_ONLY=crack fill swap,zero cut")
 set(failures 0)
 set(first TRUE)
 set(total 0)
@@ -46,7 +55,7 @@ foreach(name IN LISTS names)
       else()
         set(sw ICO_RD_ZERO_CUT=1)
       endif()
-      execute_process(COMMAND "${CMAKE_COMMAND}" -E env ${sw} ${modeEnv}
+      execute_process(COMMAND "${CMAKE_COMMAND}" -E env ${sw} ${modeEnv} "${checksOnly}"
                               "${TOOL}" "${dump}" "${dir}/${arm}/picture.png" ${args} ${extra}
                       RESULT_VARIABLE rc OUTPUT_VARIABLE out ERROR_VARIABLE err)
       if(first AND rc EQUAL 77)

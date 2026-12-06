@@ -96,7 +96,7 @@ strings name no vendor does the same.
 
 The header is the line that names the rows; it is a key line of a report's `report.txt`
 (`port/platform/report.c`). The renderer's summary line carries their count alone, "device table
-rows: 13 of 30 (the start lines name them)" or "device table rows: none of 30": the summary holds
+rows: 13 of 31 (the start lines name them)" or "device table rows: none of 31": the summary holds
 at most 2047 bytes (`diag_host.c` `SUMMARY_MAX_BYTES`), issue 123's tablet filled 1810 of them in
 v0.11.6, and the clause of ids would have taken 210 more. `rhi_device_table` builds the longest
 summary (that line, the longest GPU name and driver text of every logged device, the clause with
@@ -104,7 +104,7 @@ every row in force) and fails with less than 128 bytes left. Example on the Mali
 179:
 
 ```
-rhi_vk: device table: Mali-G52 MC2 (device 13b5:74021000; driver ID 9, version 32.1.0; Vulkan 1.1.177; Android): 9 of the table's 30 rows: tile-vendors, android, tiler, tile-phone, arm, arm-android, mali, mali-g52, tile-classes; overridden here: other-tiler
+rhi_vk: device table: Mali-G52 MC2 (device 13b5:74021000; driver ID 9, version 32.1.0; Vulkan 1.1.177; Android): 10 of the table's 31 rows: tile-vendors, android, tiler, tile-phone, arm, arm-android, mali, mali-held, mali-g52, tile-classes; overridden here: other-tiler
 rhi_vk: device table: mali-g52 (vendor 0x13B5, not MoltenVK, a device name with "Mali-G52"): the index compaction's Mali-G52 class (issue 179, ...); the index compaction tried by its own start-up test (its lists written by the CPU first), on where it passes (issue 179, ...)
 ```
 
@@ -167,7 +167,7 @@ class, no tile-based GPU, no phone), whatever evaluation an earlier device left.
 | `NATIVE_DRAW` | `rd_native.c` `rd_native_draw_mode` (the native draw of the world meshes on by default where a row sets it, held until its own start-up check passes, held during the other start-up self-tests, off for a start after a lost one; row `mali` only, the real GPU's: no vendor fake is read for it, so the host's Arm fakes keep it off; every other device has it on by the build's default, in a release and a release candidate alike (the owner's ruling); the tests' `ICO_RD_NATIVE_DRAW` over it) |
 | `PRESENT_SCENE` | `rd_profile.c` `rd__profile_init` (`RdProfile.presentScene`, read by `rd_present_scene.c` `rd__present_scene_on`: the present from SCENE on by default where a row sets it; no row sets it: release candidate 25 set it in row `android`, and on the owner's Pixel the right side of the picture flashed at cutscene changes and on the ladder, where the present went between SCENE and DISPLAY from one picture to the next, so it is off on every device until the owner has seen a fix on his phone (the reason kept in `rhi_device_table.c` where the row's setting was); no fake is read for it; off for a start after a lost one; the tests' `ICO_RD_PRESENT_SCENE` over it) |
 | `NATIVE_SHARE` | `rd_native_share.c` `rd__native_share_asked` (the native draw's shared vertices of the skinned and later-marked meshes, where the native draw is on: held to the same bytes by its start-up check, off for the run where they differ and for a start after a lost one; row `mali` only, the real GPU's as `NATIVE_DRAW`; the build's default asks for them where no row decides, in a release too; the tests' `ICO_RD_NATIVE_DRAW` asks for them and `ICO_RD_NATIVE_SHARE=0` turns them off) |
-| `FOG_EARLY` | `rd_fog_early.c` `rd__fog_early_asked` (the fog drawn inside SCENE's open pass from a copy of the depth taken where SCENE's pass is ended anyway, or with the depth bound after its copy: the same bytes, held until its start-up self-test passes; no row sets it, so a release has it off until the owner rules and a release candidate has it on by `ICO_RC_TOOLS`; off for a start after a lost one; the tests' `ICO_RD_FOG_EARLY` over it) |
+| `FOG_EARLY` | `rd_fog_early.c` `rd__fog_early_asked` (the fog drawn inside SCENE's open pass from a copy of the depth taken where SCENE's pass is ended anyway, or with the depth bound after its copy: the same bytes, held until its start-up self-test passes; no row sets it, and it adds nothing: the build's default (`RD_FOG_EARLY_DEFAULT`) has it on in a release and a release candidate alike by the owner's word of 2026-12-05; off for a start after a lost one; the tests' `ICO_RD_FOG_EARLY` over it) |
 | `TURN_ALL` | `rd_turn_all.c` `rd__turn_all_asked` (the present drawn turned into the swapchain's image in one pass, the scaled box blit and the overlay too, held to its picture gate by its start-up self-test; no row sets it: on by the build's default, in a release and a release candidate alike (the owner's ruling); off for a start after a lost one; the tests' `ICO_RD_TURN_ALL` over it) |
 | `MBLUR_PASS` | `rd_mblur_pass.c` `rd__mblur_pass_asked` (the motion blur drawn inside SCENE's open pass by a constant-factor blend where the pass cannot read its own colour, held to its picture gate by its start-up self-test; no row sets it, so it is off in a release, and off in a release candidate too (it priced slower than the swap on the Adreno 640), which runs its self-test for the bench's priced row; its gate does not hold on the shown picture (the effects after it take its one-sided level up to 3 on the host A/B) and its self-test refuses it there, so no row may set it; off for a start after a lost one; the tests' `ICO_RD_MBLUR_PASS` over it) |
 | `AURA_MOVE` | `rd_aura_move.c` `rd__aura_move_asked` (the aura's small passes drawn at the shadow break and its paste inside SCENE's open pass by a single-source blend where the pass cannot read its own colour, held to its picture gate by its start-up self-test; no row sets it, so it is off in a release, and off in a release candidate too (it priced slower than its break on the Adreno 640), which runs its self-test for the bench's priced row; off for a start after a lost one; the tests' `ICO_RD_AURA_MOVE` over it) |
@@ -179,6 +179,10 @@ class, no tile-based GPU, no phone), whatever evaluation an earlier device left.
 | `MBLUR_GATHER` | `rd_mblur_gather.c` `asked` (the motion blur's DISPLAY read by three gathers, one a colour channel, at the corner the GS bilinear's four taps share, in its own entry `fx_mblur_gather_ps`: the same texels, so the same bytes, held to them by its start-up self-test; an RGB24 texel only; no row sets it, so a release has it off until the owner rules and a release candidate has it on by `ICO_RC_TOOLS`; off for a start after a lost one; the tests' `ICO_RD_MBLUR_GATHER` over it) |
 | `AA0_FIXED` | `rd_aa0_fixed.c` `rd__aa0_fixed_asked` (the softening's SCENE into AA0 by the area box's taps loaded at fixed offsets, through entries of their own at the steps the Pixel 4 XL logs (`rd_a1x_form.c`): the same bytes, held byte for byte by the start-up self-test; no row sets it, so a release has it off until the owner rules and a release candidate has it on by `ICO_RC_TOOLS`; off for a start after a lost one; the tests' `ICO_RD_AA0_FIXED` over it) |
 | `A1X_FORMS` | `rd_a1x_form.c` `rd__a1x_form_asked` (the softening's SCENE into AA0 by one entry a form of the area box, the loads and the pairs entries in place of `sprite_a1x_ps`'s run-time arms, held to its bytes by their start-up self-test; no row sets it, so a release has it off until the owner rules and a release candidate has it on by `ICO_RC_TOOLS`; off for a start after a lost one; the tests' `ICO_RD_A1X_FORM` over it) |
+| `FOG_EARLY_OFF` | `rd_fog_early.c` `rd__fog_early_asked` (fog early held back where a row sets it, and with it the fog's depth read in place, `rd_fog_ro.c`, which rides it: SCENE's depth copied at the fog and the fog drawn in a pass of its own as before, no start-up self-test of its own run; row `mali-held` only, the real GPU's, no vendor fake read; the start line ends "the device table's FOG_EARLY_OFF, row mali: held back on this device, ..."; the tests' `ICO_RD_FOG_EARLY` over it) |
+| `RO_STENCIL_OFF` | `rd_ro_stencil.c` `held` (a read-only pass's stencil loaded as before where a row sets it, neither `LOAD_OP_NONE` nor the layout `DEPTH_READ_ONLY_STENCIL_ATTACHMENT_OPTIMAL` with a `DONT_CARE` stencil load; row `mali-held` only, the real GPU's; the start line says "off (the device table's RO_STENCIL_OFF, row mali: ...)"; the tests' `ICO_RD_RO_STENCIL` over it) |
+| `REDUCE_WINDOW_OFF` | `rd_reduce_window.c` `rd__rwin_on` (the reduction drawn into DISPLAY and then the present, as before, where a row sets it, not into the window's image in the present's pass; row `mali-held` only, the real GPU's; the start line ends "off (the device table's REDUCE_WINDOW_OFF, row mali: held back on this device)"; the tests' `ICO_RD_REDUCE_WINDOW` over it) |
+| `CLEAR_DUE_OFF` | `rd_clear_due.c` `asked` (AURA_WORK's lazy clear drawn at the replay's start where a row sets it, its clear-only pass kept, its start-up self-test not run; row `mali-held` only, the real GPU's; the line "pass cut: the lazy clear pended at the first touch: off (the device table's CLEAR_DUE_OFF, row mali: ...)"; the tests' `ICO_RD_CLEAR_DUE` over it) |
 
 The release-wide switches the renderer ANDs with a class (`RD_LAMPS_MS_DEFAULT`,
 `RD_LAMPS_FILLPASTE_DEFAULT`, `RD_SHADOW_TILE_DEFAULT`, `RD_FILL11_DEFAULT`,
@@ -252,6 +256,26 @@ Left where they are, and why:
   limits, the pipeline-skip record, the loss ladder, the `[dev] turnip_debug` step (the loaded
   package's library name).
 
+### The units held back on a Mali (row `mali-held`)
+
+Four units are held back on Arm's GPUs under Vulkan by
+the row `mali-held` (it matches what the row `mali` matches; a row of its own so each start line
+stays under its cap): fog early with the fog's depth read in place (`FOG_EARLY_OFF`), the
+read-only pass's stencil forms (`RO_STENCIL_OFF`), the reduction drawn into the window's image
+(`REDUCE_WINDOW_OFF`) and AURA_WORK's pended clear (`CLEAR_DUE_OFF`). No fault of theirs was seen
+on a Mali: no Mali ran them. They are held back because each changes what the history of the
+Mali-G52 of issue 179 says the class is sensitive to, while their gains were measured on the
+Pixel 4 XL (an Adreno 640) alone: the passes and the GPU work of the first 3D scene (the
+device lost there when that work changed), a start-up self-test's replays of a new form (the device
+lost in one), the present path (presents blocked and lengthened when it changed), and the clear
+skip's family (wrong textures or geometry on a PowerVR phone, cause not found). That is a guess
+from the history, said as one in each setting's evidence; the catalogue, the ranking of every
+unit and the reasons are in [RENDER_PERF_4.md](RENDER_PERF_4.md#the-units-held-back-on-mali). Every
+other device, the Adreno 640 among them, keeps them as the build has them
+(`rhi_device_table_test` checks both). Each comes back on a Mali when a release candidate's log
+from one shows it on without a loss (each setting's revisit condition); the host's Mali release
+gate (`rd_release_mali_gate`) runs its arms with their words at 0, as the device has them.
+
 ## Adding a row
 
 1. **Evidence.** A reporter log or dump whose device line gives vendor:device, driver ID, driver
@@ -283,7 +307,9 @@ Left where they are, and why:
   with the same margin); `ONE_AT_A_TIME` on Arm's GPUs on Android alone, `NARROW_SCOPES` on
   Imagination's alone and `COMP_TWO_PASS` on the Mali class alone, with `ICO_VK_FAKE_VENDOR`'s
   value for each; `NATIVE_DRAW` and `NATIVE_SHARE` on the Mali class alone, the real GPU's under the
-  vendor fake.
+  vendor fake; the four held units (`FOG_EARLY_OFF`, `RO_STENCIL_OFF`, `REDUCE_WINDOW_OFF`,
+  `CLEAR_DUE_OFF`) from the row `mali-held` on the Mali class alone, the real GPU's, and none of
+  them on the Adreno 640 on Qualcomm's driver.
 - `rhi_device_table_equiv` (`port/rhi/test/rhi_device_table_equiv_test.c`, pure): copies of every
   rule the table replaces (`rhi_device_table_ref.inc`, each naming its source lines) against the
   table, value and words byte for byte, over about 1.4 million identities (every vendor that sent
@@ -391,8 +417,12 @@ Left where they are, and why:
 | `MBLUR_GATHER` | no | - |
 | `AA0_FIXED` | no | - |
 | `A1X_FORMS` | no | - |
+| `FOG_EARLY_OFF` | no | - |
+| `RO_STENCIL_OFF` | no | - |
+| `REDUCE_WINDOW_OFF` | no | - |
+| `CLEAR_DUE_OFF` | no | - |
 
-### The rows (30, in table order)
+### The rows (31, in table order)
 
 #### `tile-vendors`
 
@@ -591,6 +621,17 @@ Matches Vulkan, vendor 0x13B5, not MoltenVK: backend Vulkan; vendor 0x13B5; Molt
 | `COMP_TWO_PASS` | yes | the shadow composites and levels by their own entry through the two-pass blend (sprite_comp_ps_nodual for both passes, on where its start-up self-test passes) | issue 179 | v0.12.0 | the Mali-G52's first room (v01116/evidence/179, L15:3930): list 3's pass 7.15 ms of 42.4, nine full-picture draws through sprite_ps_nodual (10030 SPIR-V words) where the composites' path is 1127; the same bytes by construction, the self-test on the device (v01117/handbacks/PIXPASS.md) | a Mali log with it on: list 3's ms and the composites' 10 s line |
 | `NATIVE_DRAW` | yes | the native draw of the world meshes on by default (rd_native.c: held until its own start-up picture check passes and off for the run where it fails, held during the other start-up self-tests, off for a start after a lost one) | issue 179 | v0.12.0 | the owner's ruling (2026-11-28: a device default for Mali); rd_native_ab's gate and coverage on the Mali-G52 frames (v01117/handbacks/NATIVE.md); no device-table row reads the tests' vendor fake for it, so the host's Arm fakes keep it off | the owner's check on a Mali phone and its log: the start-up check's line and the 10 s native draw line |
 | `NATIVE_SHARE` | yes | the native draw's shared vertices of the skinned and later-marked meshes (rd_native_share.c: index lists written once by the CPU at a mesh's first upload, held to the same bytes as each corner's own value by the native draw's start-up check and off for the run where they differ, off for a start after a lost one) | issue 179 | v0.12.0 | the same pixels by construction (a vertex's output in those forms depends on the vertex and its triangle's marks alone); no draw of fillers alone and every draw's smallest value a multiple of 4, asserted by rd_vu_share_native (v01117/handbacks/VTXSHARE.md); the real GPU's, as NATIVE_DRAW | a Mali log with it on: the start-up line, the 10 s native draw line's shared vertices part and the bench's candidate with them off |
+
+#### `mali-held`
+
+Matches Vulkan, vendor 0x13B5, not MoltenVK (the units held back): backend Vulkan; vendor 0x13B5; MoltenVK no.
+
+| Choice | Value | What | Issue | Since | Evidence | Revisit |
+| --- | --- | --- | --- | --- | --- | --- |
+| `FOG_EARLY_OFF` | yes | fog early off, and the fog's depth read in place that rides it (SCENE's depth copied at the fog and the fog drawn in a pass of its own, as before) | issue 179 | v0.12.1 | a guess, no Mali log with it on: it moves SCENE's depth copy and the fog into other passes at the first 3D scene and adds a start-up self-test's replays, the two places the Mali-G52 lost the device (docs/port/ANDROID_DIAGNOSTICS.md, docs/port/evidence/android/ROOT179.md); its gain measured on the Pixel 4 XL alone | a Mali log from a release candidate with it on: no loss, its 10 s line, list 4's ms |
+| `RO_STENCIL_OFF` | yes | a read-only pass's stencil loaded as before (neither LOAD_OP_NONE nor the layout DEPTH_READ_ONLY_STENCIL_ATTACHMENT_OPTIMAL with a DONT_CARE stencil load) | issue 179 | v0.12.1 | a guess, no Mali log with it on: a new attachment form on the depth the fog samples, the layout form relying on the driver not touching the depth for a DONT_CARE stencil load (without separateDepthStencilAttachmentAccess the specification allows it); the pass it acts on in a release rides fog early, held back here too; priced inside noise on the Pixel | a Mali log with fog early on and no loss, then one with this on |
+| `REDUCE_WINDOW_OFF` | yes | the reduction drawn into DISPLAY, then the present, as before (not into the window's image in the present's pass) | issue 179 | v0.12.1 | a guess, no Mali log with it on: a new shader on the swapchain's image under the pre-rotation with no start-up self-test of its own, and the Mali-G52's presents are the path whose changes it felt (blocked presents, the FIFO switch lengthening them: docs/port/ANDROID_DIAGNOSTICS.md); 0.6 ms measured on the Pixel 4 XL alone | a Mali log from a release candidate with it on: no loss and its window line |
+| `CLEAR_DUE_OFF` | yes | AURA_WORK's lazy clear drawn at the replay's start as before (its clear-only pass kept) | issue 179 | v0.12.1 | a guess, no Mali log with it on: it removes a pass on a tile-based GPU, and the clear skip of the same family drew wrong textures or geometry on the owner's PowerVR phone, cause not found; the clear-only pass priced inside noise on the Pixel 4 XL | a Mali log from a release candidate with it on: no loss, the aura's pictures right |
 
 #### `mali-g52`
 

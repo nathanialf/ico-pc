@@ -1235,8 +1235,15 @@ static void camSetup(const RdFrame *prev, const RdFrame *cur, float t)
         s_camOff = RD_CAM_OFF_FAILED;
         return;
     }
-    if (t == 0.0f) {
-        /* the tick before's camera, to the bit */
+    s_cam.still = memcmp(prev->camera.view, cur->camera.view, sizeof(prev->camera.view)) == 0;
+    if (t == 0.0f || s_cam.still) {
+        /* the tick before's camera, to the bit; a still view's too at any
+           t (both ticks' view): through rd__blend_affine and the inverse
+           the paused room's view[4], 0 recorded, came out -1.4e-17 at one
+           alpha and -4.2e-17 at another, so the frame's camera moved from
+           picture to picture while the game stood still (the paused
+           scene's hold keyed every in-between picture apart: "the
+           camera") */
         memcpy(s_cam.it, ip, sizeof(ip));
         memcpy(s_cam.vt, s_cam.vp, sizeof(s_cam.vt));
         memset(s_cam.ep, 0, sizeof(s_cam.ep));
@@ -1248,7 +1255,6 @@ static void camSetup(const RdFrame *prev, const RdFrame *cur, float t)
         mul4d(ip, s_cam.vt, s_cam.ep);
     }
     mul4d(ic, s_cam.vt, s_cam.ec);
-    s_cam.still = memcmp(prev->camera.view, cur->camera.view, sizeof(prev->camera.view)) == 0;
     /* the projection: GsBase.c's zoom eases towards its target (zoomCurrent,
      * the focus distance), a few per cent a tick in stage 3; a matched draw
      * blends it with the rest of its block, a draw that is cur's takes

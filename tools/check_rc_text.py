@@ -59,8 +59,8 @@ ask every FILE for the native draw's release start line (NATIVE_ON_MARK:
 the native draw is on by default in a release and a release candidate
 alike, the owner's ruling of 2026-12-02, so a program without that line
 lacks the release's default), except a headless program (--headless: no
-renderer is linked, so no renderer's line is in it); the selftest checks the sources of the four
-units the ruling turned on in a release (RELEASE_ON_UNITS) give their
+renderer is linked, so no renderer's line is in it); the selftest checks the sources of the
+units the rulings of 2026-12-02 and 2026-12-05 turned on in a release (RELEASE_ON_UNITS) give their
 release words outside any #if ICO_RC_TOOLS and their default macros 1 in
 every build. The rc bench's hooks a release links by
 design, dormant, are a written list (DORMANT_HOOKS: the floor and adreno rows,
@@ -88,8 +88,8 @@ NATIVE_MARKS = ["native draw: on: release candidate default"]
 # the native draw's start line in every build (port/render/rd_native.c RD_NATIVE_DRAW_DEFAULT,
 # on in a release and a release candidate alike): every program checked holds it
 NATIVE_ON_MARK = "native draw: on: the build's default, on in a release (no test word"
-# the units on in a release by the owner's ruling of 2026-12-02, none of them byte-exact, each
-# held to its own gate by its start-up check: (source, its default macro's source and line, the
+# the units on in a release by the owner's rulings of 2026-12-02 and 2026-12-05, not all of them
+# byte-exact, each held to its own gate by its start-up check: (source, its default macro's source and line, the
 # release words its start line gives); the selftest checks the words are outside any #if
 # ICO_RC_TOOLS, the macro 1 in every build and no candidate-only words in the source
 RELEASE_ON_WORDS = "the build's default, on in a release"
@@ -103,6 +103,18 @@ RELEASE_ON_UNITS = [
     ("port/render/rd_aa0_pairs.c", "port/render/rd_aa0_pairs.h", "#define RD_AA0_PAIRS_DEFAULT 1"),
     ("port/render/rd_sprite_straight.c", "port/render/rd_sprite_straight.h",
      "#define RD_SSTR_FADES_DEFAULT 1"),
+    # the owner's word of 2026-12-05: four units on in a release candidate alone until then (the
+    # fog's depth read in place rides fog early and has no default of its own)
+    ("port/render/rd_fog_early.c", "port/render/rd_fog_early.h", "#define RD_FOG_EARLY_DEFAULT 1"),
+    ("port/render/rd_glow_cleanup.c", "port/render/rd_glow_cleanup.h",
+     "#define RD_GLOW_CLEANUP_DEFAULT 1"),
+    ("port/render/rd_clear_due.c", "port/render/rd_clear_due.c", "#define RD_CLEAR_DUE_DEFAULT 1"),
+    ("port/render/rd_sheet_add.c", "port/render/rd_sheet_add.h", "#define RD_SHEET_ADD_DEFAULT 1"),
+    # the shadow volumes' shared side quads in their exact form (only the pairs whose two quads are
+    # the same two primitives): exact, so on in every build behind its self-test; the earlier
+    # form (every shared pair, not exact) is a bench row and a test word alone
+    ("port/render/rd_volume_pairs.c", "port/render/rd_volume_pairs.h",
+     "#define RD_VOLUME_PAIRS_DEFAULT 1"),
 ]
 # the flicker watch's lines and its cut watch's (port/render/rd_live_flick.c,
 # port/platform/window_live.c, port/render/rd_bench_live.c), which only an rc
@@ -135,6 +147,8 @@ DORMANT_HOOKS = [
      "port/render/rd_bench_skip.c"),
     ("rd_live_held_take", ("rd_bench_run.c", "rd_live_held.c"), "port/render/rd_live_held.c"),
     ("rhi_bench_draw_gate", ("rd_floor.c", "rhi_backend.c"), "port/rhi/rhi_backend.c"),
+    ("rd__zhide_arm", ("rd_zhide_model.c", "rd_zhide.c"), "port/render/rd_zhide.c"),
+    ("rd__vis_bench_row", ("rd_bench.c", "rd_vis.c"), "port/render/rd_vis.c"),
 ]
 # a unit's start line naming a release candidate's own default (port/render/rd_rc_words.h
 # RD_RC_DEFAULT_WORDS and the native draw's words, inside #if ICO_RC_TOOLS alone: the selftest
@@ -162,6 +176,11 @@ BENCH_ROW_MARKS = [
     "the fog in its own pass (not inside SCENE's pass)",
     "the present with its turn pass (not turned in one pass)",
     "the aura at the shadow break and its paste in the open pass",
+    "its paste by fx_aura_lerp_ps (its own entry",
+    "the fog by a copy of the depth (not read in place)",
+    "the shadow volumes drawn whole (not their closed groups under the depth bounds)",
+    "wholly hidden by depth left out",
+    "list 0: the Hi-Z test on (tile profile)",
 ]
 RC_LABEL = re.compile(r"-rc[0-9]+$")
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -495,8 +514,8 @@ def selftest():
                   "bench_rows.c", "bench_pic.c", "rd_bench_run.c", "window_live.c", "bench_live.c",
                   "rd_bench_live.c", "rd_bench_why.c", "window_diag179.c", "diag179_plan.c",
                   "window_remote.c", "remote_cmd.c", "remote_status.c", "rd_rc_paths.c",
-                  "window_held.c", "bench_held.c")
-    for rel in ["CMakeLists.txt", "port/platform/CMakeLists.txt"]:
+                  "window_held.c", "bench_held.c", "remote_touch.c")
+    for rel in ["CMakeLists.txt", "port/platform/CMakeLists.txt", "port/input/CMakeLists.txt"]:
         bad = cmake_outside_rc(read(rel), rc_sources)
         ok(bad == [], "%s: the rc tooling's sources outside if(ICO_RC_TOOLS AND ANDROID) at %s"
            % (rel, bad))
@@ -504,7 +523,7 @@ def selftest():
                  "bench_pic.c", "rd_bench_run.c", "window_live.c", "bench_live.c",
                  "rd_bench_live.c", "rd_bench_why.c", "window_remote.c", "remote_cmd.c",
                  "remote_status.c", "rd_rc_paths.c", "diag179_plan.c", "window_held.c",
-                 "bench_held.c"):
+                 "bench_held.c", "remote_touch.c"):
         ok(cmake_outside_rc(read("CMakeLists.txt"), (name,), strict=False) != [],
            "CMakeLists.txt adds %s (inside the rc block)" % name)
     # the remote (window_remote.h): window_bench.c's call of it and the rc
@@ -524,6 +543,19 @@ def selftest():
         ok(seen != [], "%s names window_remote" % rel)
         ok(rc_outside(text, pat, False) == [], "%s: window_remote calls outside #if ICO_RC_TOOLS"
            % rel)
+    # the remote's fingers (port/input/remote_touch.h): input_sdl.c's entry for
+    # them, its touch screen reader and its include of remote_touch.h, and
+    # their declarations in input_sdl.h, inside #if ICO_RC_TOOLS (the source
+    # itself is listed in the rc block above)
+    for rel in ("port/input/input_sdl.c", "port/input/input_sdl.h"):
+        text = read(rel)
+        pat = (r"\bico_input_sdl_remote_\w+|\bIcoRemoteTouchNow\b|remote_touch\.h|"
+               r"\bico_remote_finger")
+        seen = [ln for ln, _ in code_lines(text) if re.search(pat, _)]
+        ok(seen != [], "%s names the remote's fingers" % rel)
+        ok(rc_outside(text, pat, False) == [],
+           "%s: the remote's fingers outside #if ICO_RC_TOOLS at %s" % (rel, rc_outside(text, pat,
+                                                                                     False)))
     # the held frames (window_held.h): its header and source wholly inside
     # #if ICO_RC_TOOLS, and its calls from the bench and the remote
     for rel, pat in [("port/platform/window_held.h", r"\bwindow_held_\w+\s*\("),
@@ -620,6 +652,7 @@ def selftest():
     bench_src = read("port/render/rd_bench.c")
     # (rd_diag179_tool.c: rd_replay_tool's alone, port/render/rd_bench.cmake)
     rc_only = set(rc_sources) | {"rd_bench.c", "rd_bench_fx.c", "rd_nodual_bench.c",
+                                 "rd_zhide_model.c",
                                  "rd_bench_undo.c", "window_diag179.c", "rd_diag179_tool.c"}
     linked = {}
     for top, dirs, names in os.walk(os.path.join(ROOT, "port")):

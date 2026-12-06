@@ -11,7 +11,10 @@
 #   late    the same with the late pass on (ICO_RD_LATE_PASS=1: the crack fill
 #           held to the glow's or the aura's paste, as on the tablet itself);
 #   desk    Enhanced 2x at 4:3, lavapipe's own profile (a desktop class);
-# in three modes: "targets" (--pass-dump: every named target after the last
+# (no start-up check of the table, ICO_RD_CHECKS_ONLY=none: the hold's self-test is its own,
+# the others cost about 25 s a run and leave their units off in both runs alike)
+# "targets" and "clear" at tablet ("picture" described, not run: the targets hold PRESENT),
+# "targets" alone at late and desk and for a refused fixture: "targets" (--pass-dump: every named target after the last
 # tick), "picture" (the presented picture of the last tick) and "clear" (the
 # picture with ICO_RD_WORK_CLEAR=FF00FF in both runs: every target but SCENE,
 # DISPLAY and the feedback cleared before every replay, so a held picture that
@@ -27,7 +30,10 @@
 # "refused WHY" fixture none held and its reason counted.  No device: SKIP (77).
 # -DTOOL=<rd_replay_tool> -DFIXTURE_TOOL=<rd_fixture_tool> -DFIXTURES=<the
 # fixtures folder> -DFIXTURE_HELPERS=<rd_fixture_helpers.cmake> -DLIST=<a
-# fixture list> -DOUT=<a folder the test may write>
+# fixture list> -DOUT=<a folder the test may write> [-DSETTINGS=<settings>]
+# -DSETTINGS (default "tablet late desk"): the settings this run replays, so the suite runs
+# the tablet's in rd_hold_ab and late and desk in rd_hold_ab_late (each under two minutes on
+# lavapipe, the merge check's budget); each shard holds the path ran on its own settings.
 # A quoted word is a word: without it CMake 3.31 (a build folder configured
 # with /usr/bin/cmake) reads "held" in if() as the variable held below, the
 # pictures' count, and every "held" fixture failed as not "held or refused
@@ -36,7 +42,8 @@ cmake_policy(VERSION 3.10) # a -P script: every CMake reads it alike (tools/chec
 cmake_policy(SET CMP0054 NEW)
 include("${FIXTURE_HELPERS}")
 set(failures 0)
-set(N 8)
+# 6 ticks: the held run's pictures from the held scene at least N - 5 = 1 (8 cost a third more)
+set(N 6)
 rd_fixture_list("${LIST}" names)
 
 set(tablet ICO_VK_FAKE_PASS_ROW=qualcomm ICO_RD_VOLUME_FS=1 ICO_RD_COMP_SPEC=1)
@@ -55,12 +62,25 @@ set(whyRe_menu "lists 11-12 the hold cannot keep")
 set(compared 0)
 set(heldTotal 0)
 set(n 0)
+string(REPLACE " " ";" SETTINGS "${SETTINGS}") # -DSETTINGS: names split by spaces
+if(NOT SETTINGS)
+  set(SETTINGS tablet late desk)
+endif()
 foreach(name IN LISTS names)
   math(EXPR n "${n} + 1")
   set(word "${RDFX_FIELDS_${name}}")
   rd_fixture_expand(${name} "${OUT}/fixtures" dump)
-  foreach(s tablet late desk)
+  foreach(s IN LISTS SETTINGS)
     foreach(mode targets picture clear)
+      # the targets and the clear at the tablet's setting (the targets hold PRESENT, so the
+      # picture mode is not run), the targets alone at late and desk; a refused fixture at the
+      # tablet's targets alone (it holds nothing: its reason, the same bytes)
+      if(mode STREQUAL "picture" OR (NOT s STREQUAL "tablet" AND NOT mode STREQUAL "targets"))
+        continue()
+      endif()
+      if(NOT "${word}" STREQUAL "held" AND (NOT s STREQUAL "tablet" OR NOT mode STREQUAL "targets"))
+        continue()
+      endif()
       foreach(w 0 1)
         set(dir "${OUT}/${n}-${s}-${mode}-${w}")
         file(REMOVE_RECURSE "${dir}")
@@ -78,7 +98,7 @@ foreach(name IN LISTS names)
         else()
           set(outArgs "${dir}/out.png")
         endif()
-        execute_process(COMMAND "${CMAKE_COMMAND}" -E env ICO_RD_VU_PREPASS=0 ${env_${s}} ${sw}
+        execute_process(COMMAND "${CMAKE_COMMAND}" -E env ICO_RD_VU_PREPASS=0 ICO_RD_CHECKS_ONLY=none ${env_${s}} ${sw}
                                 ${extraEnv} "${TOOL}" "${dump}" ${outArgs} --stats --repeat ${N}
                                 ${args_${s}}
                         RESULT_VARIABLE rc OUTPUT_VARIABLE out ERROR_VARIABLE err)
@@ -153,6 +173,55 @@ foreach(name IN LISTS names)
     endforeach()
   endforeach()
 endforeach()
+# the "tick" arm (with desk): the game thread's next tick between the self-test's two pictures.
+# On a device the game thread goes on recording while paused; the self-test makes its held and
+# its full picture in one job of the render thread, and the full one must be made from the
+# state the game thread posted (rd_thread.h rd__reads_hold), or it draws the next tick's
+# textures, meshes and freed temporaries (the Pixel 4 XL's refusal: 6.9 M of SCENE's 17.5 M
+# bytes apart).  A "held" fixture at desk with --render-thread on (the pictures handed over)
+# and ICO_RD_HOLD_FAKE_TICK=1 (rd_replay_tool: another thread writes every texture lists 0-10
+# read, released between the two pictures): the write must wait for the reads and the
+# self-test be "equal" (without the hold it runs between them and the self-test refuses).
+# The tool waits again after the full picture, before the self-test's second read-back: the
+# write must still wait there (released by the full picture's own reads, it runs while the
+# read-back's hooks read the target records and temporaries the tick resets and frees).
+list(FIND SETTINGS desk deskAt)
+if(NOT deskAt EQUAL -1)
+  set(n 0)
+  foreach(name IN LISTS names)
+    math(EXPR n "${n} + 1")
+    if(NOT "${RDFX_FIELDS_${name}}" STREQUAL "held")
+      continue()
+    endif()
+    rd_fixture_expand(${name} "${OUT}/fixtures" dump)
+    set(dir "${OUT}/${n}-desk-tick")
+    file(REMOVE_RECURSE "${dir}")
+    file(MAKE_DIRECTORY "${dir}")
+    execute_process(COMMAND "${CMAKE_COMMAND}" -E env ICO_RD_VU_PREPASS=0 ICO_RD_CHECKS_ONLY=none
+                            ICO_RD_SCENE_HOLD=paused ICO_RD_HOLD_FAKE_TICK=1 "${TOOL}" "${dump}"
+                            "${dir}/out.png" --render-thread on --repeat 8 ${args_desk}
+                    RESULT_VARIABLE rc OUTPUT_VARIABLE out ERROR_VARIABLE err)
+    if(rc EQUAL 77)
+      message(STATUS "SKIP: no device: ${err}")
+      return()
+    endif()
+    string(REPLACE ";" "," flat "${err}")
+    set(self "")
+    if(flat MATCHES "${selfRe}")
+      set(self "${CMAKE_MATCH_1}")
+    endif()
+    if(NOT rc EQUAL 0 OR NOT flat MATCHES "hold tick: armed: [1-9]" OR
+       NOT flat MATCHES "hold tick: the game thread's write waited for the self-test's reads" OR
+       NOT flat MATCHES "hold tick: the game thread's write waited for the self-test's second read-back" OR
+       NOT self STREQUAL "equal")
+      message(SEND_ERROR "${name} desk tick: exit ${rc}, self-test '${self}' ('equal' and the "
+                         "write waiting for the reads and the second read-back expected):\n${err}")
+      math(EXPR failures "${failures} + 1")
+    else()
+      message(STATUS "${name} desk tick: the write waited for the reads and the second read-back, the self-test equal")
+    endif()
+  endforeach()
+endif()
 math(EXPR failures "${failures} + ${RDFX_FAILURES}")
 if(failures GREATER 0)
   message(FATAL_ERROR "rd_hold_ab: ${failures} failures over ${n} fixtures")

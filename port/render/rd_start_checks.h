@@ -89,6 +89,7 @@ typedef enum RdCheckId {
        entries (rd_sprite_straight.c): after the lean sprite entries' and the
        fold's checks */
     RD_CHECK_SPRITE_STRAIGHT,
+    RD_CHECK_REDUCE_FLOAT, /* the reduction's draw in float (rd_reduce_float.c): sprite_ps's after */
     RD_CHECK_GLOW_STRAIGHT, /* the glow's paste, mask and the constant fold (rd_glow_straight.c) */
     RD_CHECK_AA0_ROWS, /* the softening's AA0 in two steps (rd_aa0_rows.c): sprite_a1x_ps's after */
     RD_CHECK_AURA_ROWS, /* the aura's rows at fixed taps (rd_aura_rows.c): fx_aura_rows_ps's after */
@@ -141,6 +142,24 @@ typedef enum RdCheckId {
     RD_CHECK_GLOW_BOX,       /* the glow's WORK2 into WORK0 in two passes (rd_glow_box.c): the
                                 rows pass's entries' after (rd_aura_rows.c), its own textures,
                                 at SCENE's own size and scale (run again at a new one) */
+    RD_CHECK_DATE_AREA,      /* the DATE snapshot's pass over its area (rd_date_area.c): its
+                                own textures, date_snap_ps's pipeline */
+    RD_CHECK_SHEET_HALF,     /* lists 4-6's sheets at reduced size (rd_sheet_half.c): the
+                                composite on its own textures */
+    RD_CHECK_AURA_LERP,      /* the aura's moved paste by its own entry (rd_aura_lerp.c): the
+                                move's check's after (it runs where that passed), its own
+                                textures */
+    RD_CHECK_CLEAR_DUE,      /* the clear skip's lazy clear pended at the first touch
+                                (rd_clear_due.c): AURA_WORK and WORK0, where asked */
+    RD_CHECK_VOLUME_BOUNDS,  /* the shadow volumes' closed groups under the depth bounds
+                                (rd_volume_bounds.c): the count on SCENE, its own frame */
+    RD_CHECK_VOLUME_PAIRS,   /* the shadow volumes' shared side quads left out
+                                (rd_volume_pairs.c): the count on SCENE, its own frame */
+    RD_CHECK_GLOW_CLEANUP,   /* the glow's clean-up skipped in a lamps picture
+                                (rd_glow_cleanup.c): the paste's inside entries' checks before
+                                it, its own textures */
+    RD_CHECK_SHEET_ADD,      /* lists 4-6's additive sheets within 2 levels left out
+                                (rd_sheet_add_check.c): on SCENE, its own frame */
     RD_CHECK_COUNT
 } RdCheckId;
 
@@ -164,9 +183,20 @@ void rd__checks_init(void);
 void rd__check_begin(RdCheckId id);
 void rd__check_end(RdCheckId id);
 
+/* A probe: inside the running check, check id's own run drawn on that
+ * check's behalf (the lean entries' two-way line draws the native draw's
+ * check twice, its verdict not given).  Until rd__check_probe_end, id's unit
+ * is in its turn, and anything another unit makes or draws is counted as
+ * during id's check; the running check keeps its time, and id is neither
+ * begun nor ended (its own run later stays in the order).  One at a time. */
+void rd__check_probe_begin(RdCheckId id);
+void rd__check_probe_end(void);
+
 /* the entries first..last of the table that have a function, in order, each
  * bracketed; named first through name (the window's hook, rd_fog_path.c
- * selftestName) where the entry has a hook name and name is not NULL */
+ * selftestName) where the entry has a hook name and name is not NULL; under
+ * the tests' ICO_RD_CHECKS_ONLY=<name>,<name> only the entries it names
+ * (the rest skipped and said: rd_start_checks.c checkNamed) */
 void rd__checks_run(RdCheckId first, RdCheckId last, void (*name)(const char *));
 
 /* the round's lines (above), once; the first round's end also ends the

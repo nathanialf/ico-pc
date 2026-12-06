@@ -13,6 +13,8 @@ standard library alone; run with `python3 -I`.
   phone_report.py [--dir DIR] [--logs DIR] [--json] history
   phone_report.py [--dir DIR] [--json] under RUN [--fps F] [--frames DIR] [--near T]
   phone_report.py [--dir DIR] [--logs DIR] [--json] rate RUN [--target F]
+  phone_report.py [--dir DIR] [--logs DIR] [--json] rate-compare RUN_A RUN_B [--target F]
+                  [--near H]
 
 RUN is a path, or a label looked up under --dir (default $ICO_PHONE_OUT, else
 ./phone-runs, as phone_run.py writes).  --logs names a folder of extra logs:
@@ -47,9 +49,16 @@ rows: per frame of the bench CSV (header rows repeat; a frame is its kind
   and number, the longest copy of it kept across the run's CSVs), each row's
   paired median and the alternations' range (pair_ms, pair_lo_ms ..
   pair_hi_ms; the old delta_ms and its rounds' delta_lo_ms .. delta_hi_ms
-  where the paired columns are absent or empty), and a verdict:
+  where the paired columns are absent or empty) in picture time (the
+  "picture ms" column: the CPU's wait for the picture, which a stall on the
+  CPU side moves), the row's GPU delta beside it (the "GPU ms" column: its
+  gpu_ms less the frame baseline's gpu_ms, the device's timestamps around the
+  picture's work; `-` where either was not timed), and a verdict (read from
+  the picture time):
     SUSPECT       the row's own flags: passes_up, loaded_up, slower (a row
-                  that removes work and came out slower); in a CSV without
+                  that removes work and came out slower), replaced_none,
+                  replaced_part (a row that replaces draws replaced none in
+                  its timed replays, or in some of them); in a CSV without
                   flags, a row that removes commands (knock or removed above
                   0) with more passes than its baseline or slower outside
                   its range
@@ -96,10 +105,45 @@ rate: per scene of the run's log (the scene the 10 s blocks name: `stage 41
   blur from the log's window line (else the run's config.toml), the screen
   softening from config.toml (else a release candidate's bench line saying
   it is off, else not known), and every mid-run `display changed` line and
-  frame rate change in capitals.  Last one line: every judged scene (kinds
-  scene, title, play, pause) averaging --target or more with no block under
-  it, or the list of those that do not; a loading screen, a settings page
-  or a block without a perf scene line (a movie) is printed, not judged.
+  frame rate change in capitals.  Then the keep frames (a held picture:
+  during a stage load the game presents the same picture at the rate
+  asked, a few ms of GPU each) apart, per scene and per block: the blocks
+  holding a stage load (`load`: a `stage switch request` to the stage's
+  `game: stage:` line inside the block's 10 s), the keep frames' share,
+  the full pictures' own GPU ms (drawn anew, keep frames left out: mean and
+  median), the keep frames' GPU ms, and a time-weighted allowed rate (the
+  keep frames at the rate asked, the rest of the seconds at the lower of
+  the rate asked, 1000 / the full pictures' GPU ms and the rate clause's
+  CPU part) with shown against it; the figures from the perf scene line's
+  keep frames clause, else the perf ranked line's split, else the perf
+  rates line's vertex fit (a range where it bounds the mean only).  A
+  block under --target is listed UNDER whatever it holds.  Per judged
+  scene: the full pictures' GPU ms against 1000 / --target and shown
+  against 0.9 of the time-weighted allowed, each its own verdict.  Last
+  one line: every judged scene (kinds scene, title, play, pause) averaging
+  --target or more with no block under it, or the list of those that do
+  not, and the judged scenes' blocks under --target with a stage load and
+  without; a loading screen, a settings page or a block without a perf
+  scene line (a movie) is printed, not judged.  The phone's thermal state
+  beside the figures: Android's thermal status (0 none, 1 light, 2
+  moderate, 3 severe) and headroom (1.0 the throttling point) per block
+  and per scene (low-high over its blocks), from the block's `thermal in
+  the block:` line (else its where line's thermal token, else its
+  `window: thermal:` line); the run's range in the header (every block's,
+  the left out too); a line naming the scenes that ran at status 0, at 1,
+  at 2 or more, with the status changing, or with none read; and where the
+  run's folder holds phone_run.py's run-manifest.txt, its cool-down gate's
+  words and the thermal figures at the start and the end (STARTED WARM in
+  capitals when the gate gave up).
+rate-compare: two runs' rate views side by side, per scene (by its name,
+  A's order then B's own): the blocks' mean shown a second, the median of
+  the blocks' GPU ms, the pictures drawn anew's GPU ms, the thermal status
+  and headroom; each pair "comparable" only when both ran the scene at one
+  thermal status, the same, with the means of the blocks' headrooms within
+  --near (0.1), else "not comparable (thermal)" and why; a count last.
+  The same scene's GPU time moved by a third between two runs of nearly
+  one build at different thermal states: a difference between scenes not
+  comparable is not evidence about the code.
 history: one line a run folder of DIR (one holding status.txt, scenes.csv,
   a bench CSV or ico-pc.log): label, version, commit, the first room in
   play, the lamps frame's baseline, the slowest stage (the pause left out),
@@ -123,7 +167,7 @@ OLD_COLS = ["frame", "kind", "number", "variant", "knock", "removed", "passes", 
             "gpu_q3", "gpu_n", "wait_ms", "delta_ms", "delta_lo_ms", "delta_hi_ms",
             "delta_rounds", "drift_ms", "plan", "no_volume", "empty_composites", "merged",
             "crack_fills", "present_scene", "excluded"]
-SUSPECT_FLAGS = ("passes_up", "loaded_up", "slower")
+SUSPECT_FLAGS = ("passes_up", "loaded_up", "slower", "replaced_none", "replaced_part")
 FIRST_ROOM_STAGE = 3  # the default when scenes.csv names none
 REFRESH_MS = 1000.0 / 60.0
 
@@ -166,6 +210,10 @@ def f1(x, sign=False):
     if x is None:
         return "-"
     return ("%+.1f" if sign else "%.1f") % x
+
+
+def f3(x):
+    return "-" if x is None else "%.3f" % x
 
 
 def f2(x, sign=False):
@@ -522,6 +570,50 @@ def kind_name(k):
     return KINDS[k] if 0 <= k < len(KINDS) else "kind %d" % k
 
 
+def cal_of(r):
+    """a CSV row's calibration time, median and quartiles (None where none was timed)"""
+    if num(r.get("cal_n"), 0) <= 0:
+        return None, None, None
+    return num(r.get("cal_ms")), num(r.get("cal_q1_ms")), num(r.get("cal_q3_ms"))
+
+
+def mhz_of(r):
+    v = num(r.get("gpu_mhz"))
+    return v if v is not None and v > 0 else None
+
+
+def calibration_data(f):
+    """the frame's calibration times over its rows and the baseline: the largest and the
+    smallest and their ratio (None where fewer than two were timed)"""
+    b = f["baseline"]
+    pts = [("baseline", b.get("cal"))] + [(e["name"], e.get("cal")) for e in f["rows"]]
+    pts = [(n, v) for n, v in pts if v is not None and v > 0]
+    mhz = [v for v in [b.get("mhz")] + [e.get("mhz") for e in f["rows"]] if v is not None]
+    if len(pts) < 2:
+        return {"n": len(pts), "ratio": None, "mhz": [min(mhz), max(mhz)] if mhz else None}
+    hi = max(pts, key=lambda p: p[1])
+    lo = min(pts, key=lambda p: p[1])
+    return {"n": len(pts), "hi": hi[1], "hi_row": hi[0], "lo": lo[1], "lo_row": lo[0],
+            "ratio": hi[1] / lo[1], "base": b.get("cal"), "base_q1": b.get("cal_q1"),
+            "base_q3": b.get("cal_q3"), "mhz": [min(mhz), max(mhz)] if mhz else None}
+
+
+def calibration_line(f):
+    c = f.get("calibration") or calibration_data(f)
+    clock = ("; GPU clock %.0f-%.0f MHz" % tuple(c["mhz"])) if c.get("mhz") else ""
+    if c["ratio"] is None:
+        return ("calibration: %s%s" % (
+            "timed on one row alone" if c["n"] == 1 else
+            "none timed (a build before the calibration pass, or it was off)", clock))
+    base = ""
+    if c.get("base") is not None:
+        base = ", the baseline %s ms (IQR %s-%s)" % (f3(c["base"]), f3(c["base_q1"]),
+                                                    f3(c["base_q3"]))
+    return ("calibration: largest %s ms (%s), smallest %s ms (%s): ratio %.2f over %d rows "
+            "with the baseline%s%s" % (f3(c["hi"]), c["hi_row"], f3(c["lo"]), c["lo_row"],
+                                       c["ratio"], c["n"], base, clock))
+
+
 def analyse_frame(fr):
     rows = fr["rows"]
     base = next((r for r in rows if r.get("variant") == "baseline"), None)
@@ -532,13 +624,29 @@ def analyse_frame(fr):
              "spread": (q3 - q1) if None not in (q1, q3) else None,
              "passes": num(base.get("passes")), "n": int(num(base.get("picture_n"), 0)),
              "drift": num(base.get("drift_ms"))}
+    # the baseline's GPU time (the device's timestamps around the picture's
+    # work): each row's GPU delta is read against it, beside the picture-time
+    # delta (a stall on the CPU side moves the picture time alone)
+    b["gpu"] = num(base.get("gpu_ms")) if base is not None and num(base.get("gpu_n"), 0) > 0 \
+        else None
+    # the calibration pass (port/render/rd_gpuclock.h): the same fixed work at the end of every
+    # replay, timed apart; and the GPU's clock where the app could read it (columns a run
+    # before them lacks: None)
+    b["cal"], b["cal_q1"], b["cal_q3"] = cal_of(base) if base is not None else (None,) * 3
+    b["mhz"] = mhz_of(base) if base is not None else None
     out = []
     for r in rows:
         if r is base:
             continue
         name = r.get("variant", "?")
         e = {"name": name, "value": None, "lo": None, "hi": None, "q1": None, "q3": None,
-             "source": None, "flags": [], "verdict": "NOT TIMED", "noise_why": None}
+             "source": None, "flags": [], "verdict": "NOT TIMED", "noise_why": None,
+             "gpu_delta": None}
+        e["cal"] = cal_of(r)[0]
+        e["mhz"] = mhz_of(r)
+        g = num(r.get("gpu_ms"))
+        if b.get("gpu") is not None and g is not None and num(r.get("gpu_n"), 0) > 0:
+            e["gpu_delta"] = g - b["gpu"]
         pn = num(r.get("pair_n"), 0)
         if fr["layout"] == "paired" and pn > 0:
             e["source"] = "paired"
@@ -1036,7 +1144,8 @@ def rows_data(run, kind=None, top=None):
             counts[e["verdict"]] = counts.get(e["verdict"], 0) + 1
         if top:
             timed = timed[:top]
-        frames.append(dict(f, rows=timed, untimed=[e["name"] for e in untimed], counts=counts))
+        frames.append(dict(f, rows=timed, untimed=[e["name"] for e in untimed], counts=counts,
+                           calibration=calibration_data(f)))
     return {"label": run.label, "version": run.version(), "frames": frames}
 
 
@@ -1047,17 +1156,23 @@ def render_rows(d):
     for f in d["frames"]:
         b = f["baseline"]
         o.append("")
-        o.append("-- %s (%s columns): baseline %s ms (IQR %s, n %d); %s; %d not timed" % (
+        o.append("-- %s (%s columns): baseline %s ms picture time (IQR %s, n %d), GPU %s ms; %s; "
+                 "%d not timed" % (
             frame_label(f) + (" as %s#%d" % (f["kind"], f["number"]) if f.get("name") else ""),
-            f["layout"], f2(b["ms"]), f2(b["spread"]), b["n"],
+            f["layout"], f2(b["ms"]), f2(b["spread"]), b["n"], f2(b.get("gpu")),
             ", ".join("%s %d" % kv for kv in sorted(f["counts"].items())) or "no row timed",
             len(f["untimed"])))
-        o.append("%8s %17s %-12s %-16s %s" % ("ms", "range", "verdict", "frames", "row"))
+        o.append(calibration_line(f))
+        o.append("%10s %17s %10s %7s %-12s %-16s %s" % ("picture ms", "range", "GPU ms", "cal ms",
+                                                        "verdict", "frames", "row"))
         for e in f["rows"]:
             rng = "%s..%s" % (f2(e["lo"], True), f2(e["hi"], True)) if e["lo"] is not None \
                 else "-"
-            o.append("%8s %17s %-12s %-16s %s%s" % (
-                f2(e["value"], True), rng, e["verdict"], e["agree"], e["name"],
+            o.append("%10s %17s %10s %7s %-12s %-16s %s%s" % (
+                f2(e["value"], True), rng,
+                f2(e["gpu_delta"], True) if e.get("gpu_delta") is not None else "-",
+                f3(e.get("cal")),
+                e["verdict"], e["agree"], e["name"],
                 ((" [" + "+".join(e["flags"]) + "]") if e["flags"] else "")
                 + (" (a refresh apart?)" if e.get("refresh") else "")))
     return "\n".join(o)
@@ -1551,6 +1666,274 @@ def scene_label(key, first_room):
     return s
 
 
+# the 10 s block's figures on the keep frames (a held picture: in a stage
+# load the game holds the picture, each present of the rate asked a keep
+# frame of a few ms of GPU) and on the pictures drawn anew, from the lines
+# after its `N presents` line
+R_RB_SCENE = re.compile(r"^window: perf scene: .*?, (\d+) pictures \((\d+) keep frames\): ")
+R_RB_GPU = re.compile(r"the GPU's work ([\d.]+) ms a picture")
+R_RB_MEDIAN = re.compile(r"the pictures' GPU work median ([\d.]+) ms, worst ([\d.]+) ms( or more)?")
+R_RB_INFORCE = re.compile(r", the rate in force ([\d.]+): ")
+# the rate clause's CPU part (port/platform/pic_log.c pic_rate_clause)
+R_RB_CHAIN = re.compile(r"\(([\d.]+) - S ([\d.]+) ms\) / C ([\d.]+) ms a frame of [\d.]+ ms\)")
+R_RB_CMAX = re.compile(r"\(1000 / max\(G [\d.]+ ms, C ([\d.]+) ms\)\)")
+R_RB_CONLY = re.compile(r"\(1000 / C ([\d.]+) ms; G not timed\)")
+# the keep frames' clause after the rate clause (pic_log.c pic_keep_clause)
+R_RB_KEEP = re.compile(r"; keep frames: (\d+) of the (\d+) timed pictures, their GPU work "
+                       r"([\d.]+) ms a picture; (?:the pictures drawn anew ([\d.]+) ms a picture "
+                       r"\(median ([\d.]+) ms\)|no picture drawn anew timed)")
+# the perf ranked line of a block bound by waits elsewhere (rd_perf_rank.c)
+R_RB_SPLIT = re.compile(r"the pictures drawn anew ([\d.]+) ms, the keep frames ([\d.]+) ms")
+# the perf rates line's vertex fit over the pictures without keep frames
+# (rd_perf_rank.c): a least-squares line passes through its points' mean,
+# so their mean GPU work lies on the line between 0 and the most
+# invocations; without spread the line's text gives that mean itself
+R_RB_FIT = re.compile(r"the GPU's work (-?[\d.]+) ms \+ (-?[\d.]+) ms a thousand vertex "
+                      r"invocations \(R\^2 -?[\d.]+, (\d+) pictures without keep frames, "
+                      r"([\d.]+)k to ([\d.]+)k invocations")
+R_RB_NOSPREAD = re.compile(r"over (\d+) pictures without keep frames: the line's base would be "
+                           r"off by -?[\d.]+ ms, against ([\d.]+) ms of work a picture\)")
+# a stage load: the switch request to the stage entered (the game holds the
+# picture between them: StageManager's fbKeep)
+R_LOAD_REQ = re.compile(r"^ico_pc: \[[^\]]*\] stage switch request: stage (\d+)")
+R_LOAD_DONE = re.compile(r"^game: stage: tick \d+, stage (\d+) ")
+# the release's bar: shown at least this share of the time-weighted allowed
+RATE_SHARE = 0.9
+
+
+def load_spans(lines):
+    """(first line, last line) of each stage load in the log, 1-based: a
+    `stage switch request: stage S` line to the `game: stage: tick N, stage
+    S` line of the same stage; a request with no such line before the next
+    request (the start's first stage writes none) or the log's end is its
+    own line alone"""
+    spans, at = [], None
+    for n, line in enumerate(lines, 1):
+        m = R_LOAD_REQ.match(line)
+        if m:
+            if at is not None:
+                spans.append((at[0], at[0]))
+            at = (n, m.group(1))
+            continue
+        m = R_LOAD_DONE.match(line) if at is not None else None
+        if m and m.group(1) == at[1]:
+            spans.append((at[0], n))
+            at = None
+    if at is not None:
+        spans.append((at[0], at[0]))
+    return spans
+
+
+def block_keep(lines, first, last):
+    """a block's figures on its keep frames and its full pictures (drawn
+    anew) from its lines first .. last (1-based: its `N presents` line to
+    the line before the next block's): pictures, keep frames, the GPU's
+    work a picture over all (G) and the pictures' median, the rate in
+    force, the CPU's allowed rate (the rate clause's), the full pictures'
+    GPU mean as (low, high) and where it came from, their median, the keep
+    frames' GPU mean as (low, high)"""
+    d = {"pictures": None, "keep": None, "gpu": None, "median": None, "in_force": None,
+         "cpu_allow": None, "full": None, "full_median": None, "keep_gpu": None,
+         "source": None, "worst": None, "worst_more": False}
+    fit = nospread = split = clause = None
+    for line in lines[first - 1:last]:
+        if line.startswith("window: perf scene: "):
+            m = R_RB_SCENE.match(line)
+            if m:
+                d["pictures"], d["keep"] = int(m.group(1)), int(m.group(2))
+            m = R_RB_GPU.search(line)
+            d["gpu"] = float(m.group(1)) if m else None
+            m = R_RB_MEDIAN.search(line)
+            d["median"] = float(m.group(1)) if m else None
+            d["worst"] = float(m.group(2)) if m else None
+            d["worst_more"] = bool(m and m.group(3))
+            m = R_RB_INFORCE.search(line)
+            d["in_force"] = float(m.group(1)) if m else None
+            m = R_RB_CHAIN.search(line)
+            if m and float(m.group(3)) > 0:
+                fr, st, c = float(m.group(1)), float(m.group(2)), float(m.group(3))
+                d["cpu_allow"] = (fr - st) / c * 1000.0 / fr
+            else:
+                m = R_RB_CMAX.search(line) or R_RB_CONLY.search(line)
+                if m and float(m.group(1)) > 0:
+                    d["cpu_allow"] = 1000.0 / float(m.group(1))
+            clause = R_RB_KEEP.search(line) or clause
+        elif line.startswith("window: perf ranked: "):
+            split = R_RB_SPLIT.search(line) or split
+        elif line.startswith("window: perf rates "):
+            fit = R_RB_FIT.search(line)
+            nospread = R_RB_NOSPREAD.search(line)
+    k, n, g = d["keep"], d["pictures"], d["gpu"]
+    if k is None or g is None:
+        return d
+    if clause:
+        d["keep_gpu"] = (float(clause.group(3)),) * 2
+        if clause.group(4):
+            d["full"] = (float(clause.group(4)),) * 2
+            d["full_median"] = float(clause.group(5))
+        d["source"] = "line"
+    elif k == 0:
+        d["full"], d["full_median"], d["source"] = (g, g), d["median"], "no keep"
+    elif split:
+        d["full"] = (float(split.group(1)),) * 2
+        d["keep_gpu"] = (float(split.group(2)),) * 2
+        d["source"] = "split"
+    elif nospread or fit:
+        if nospread:
+            fn = int(nospread.group(1))
+            lo = hi = float(nospread.group(2))
+            d["source"] = "fit mean"
+        else:
+            a, s, fn = float(fit.group(1)), float(fit.group(2)), int(fit.group(3))
+            # the fewest invocations printed is the fewest above 0: a picture
+            # drawn anew with none (2D alone) would sit at the line's base
+            ys = (a, a + s * float(fit.group(4)), a + s * float(fit.group(5)))
+            lo, hi = min(ys), max(ys)
+            d["source"] = "fit bound"
+        # where every picture was timed (the fit's pictures and the keep
+        # frames make the block): the keep frames' work is between 0 and the
+        # block's worst picture (the top of its 1 ms bin), which bounds the
+        # full pictures' mean too, and the keep frames' mean is the block's
+        # less the full pictures'; G as printed is within 0.05 ms
+        if fn + k == n and fn > 0:
+            top = d["worst"] if d["worst"] is not None and not d["worst_more"] else None
+            g_lo, g_hi = g - 0.05, g + 0.05
+            lo = max(lo, (n * g_lo - k * top) / fn) if top is not None else lo
+            hi = min(hi, n * g_hi / fn)
+            if lo > hi:  # crossed by the printed figures' rounding
+                lo = hi = (lo + hi) / 2.0
+            cap = top if top is not None else float("inf")
+            d["keep_gpu"] = (min(max((n * g_lo - fn * hi) / k, 0.0), cap),
+                             min(max((n * g_hi - fn * lo) / k, 0.0), cap))
+        d["full"] = (lo, hi)
+    return d
+
+
+def tw_allow(asked, seconds, keep, full, cpu_allow):
+    """the pictures a second a block's times allow, weighted by time: its
+    keep frames at the rate asked (a held picture is presented at it), the
+    rest of its seconds at the lower of the rate asked, 1000 / the full
+    pictures' GPU mean and the CPU's allowed rate; (low, high) from the full
+    mean's (high, low); None when the rate asked or the full pictures' mean
+    is not known"""
+    if not asked or not seconds or full is None or keep is None:
+        return None
+    out = []
+    for f in (full[1], full[0]):  # the high time gives the low rate
+        fa = min([asked] + ([1000.0 / f] if f > 0 else []) +
+                 ([cpu_allow] if cpu_allow else []))
+        held = min(keep / asked, seconds)
+        out.append((asked * held + (seconds - held) * fa) / seconds)
+    return (out[0], out[1])
+
+
+def rng(v, fmt="%.1f"):
+    """a (low, high) pair, one figure where both print alike"""
+    if v is None:
+        return "-"
+    a, b = fmt % v[0], fmt % v[1]
+    return a if a == b else "%s-%s" % (a, b)
+
+
+def share_text(x):
+    return "-" if x is None else "%.0f%%" % x
+
+
+def judge(v, bar, below_good):
+    """a (low, high) figure against a bar: 'ok', 'NOT', or 'open' where the
+    pair straddles it (the log does not decide)"""
+    if v is None:
+        return "not known"
+    lo, hi = v
+    if below_good:
+        return "ok" if hi <= bar else ("NOT" if lo > bar else "open")
+    return "ok" if lo >= bar else ("NOT" if hi < bar else "open")
+
+
+# the phone's thermal state in a 10 s block (port/platform/thermal_read.c's
+# block line, else the where line's token of the block's last second, else
+# the once-a-block line window_thermal.c writes): Android's thermal status
+# (0 none, 1 light, 2 moderate, 3 severe ...) and its headroom (1.0 the
+# throttling point).  Runs at different states are not comparable: the same
+# scene's GPU time moved by a third between two runs of nearly one build
+R_TH_BLOCK = re.compile(r"^window: thermal in the block: status (?:(-?\d+)-(-?\d+) \(\w+\)|not "
+                        r"read), headroom (?:([\d.]+)-([\d.]+)|not read)")
+R_TH_WHERE = re.compile(r"^window: where: phone: thermal \(status/headroom/[^)]*\) (-?\d+|-)/"
+                        r"([\d.]+|-)/")
+R_TH_ONCE = re.compile(r"^window: thermal:(?: headroom ([\d.]+) \(1\.0 is the throttling "
+                       r"point\),?)?(?: status \w+ \((-?\d+)\))?")
+# the headroom two runs' scenes may differ by and still be compared
+THERMAL_NEAR = 0.1
+# phone_run.py's own record of a run (its cool-down gate and the thermal
+# figures at the start and the end), beside the game's manifest.txt
+RUN_MANIFEST = "run-manifest.txt"
+
+
+def block_thermal(lines, first, last):
+    """a block's thermal status and headroom from its lines first .. last
+    (1-based, as block_keep): {"status": (lo, hi) or None, "headroom": (lo,
+    hi) or None, "from": "block" | "where" | "once" | None}; the block line
+    first (the range over the block's seconds), else the where line's token,
+    else the once-a-block line (one second's figures each).  A status under
+    0 (not read) is None"""
+    d = {"status": None, "headroom": None, "from": None}
+    where = once = None
+    for line in lines[first - 1:last]:
+        if not line.startswith("window: "):
+            continue
+        m = R_TH_BLOCK.match(line)
+        if m:
+            if m.group(1) is not None and int(m.group(1)) >= 0:
+                d["status"] = (int(m.group(1)), int(m.group(2)))
+            if m.group(3) is not None:
+                d["headroom"] = (float(m.group(3)), float(m.group(4)))
+            d["from"] = "block"
+            return d
+        where = where or R_TH_WHERE.match(line)
+        m = R_TH_ONCE.match(line)
+        once = once or (m if m and (m.group(1) or m.group(2)) else None)
+    if where:
+        s, h = where.group(1), where.group(2)
+        d["status"] = (int(s),) * 2 if s != "-" and int(s) >= 0 else None
+        d["headroom"] = (float(h),) * 2 if h != "-" else None
+        d["from"] = "where"
+    elif once:
+        h, s = once.group(1), once.group(2)
+        d["headroom"] = (float(h),) * 2 if h else None
+        d["status"] = (int(s),) * 2 if s and int(s) >= 0 else None
+        d["from"] = "once"
+    return d
+
+
+def span(pairs):
+    """the (low, high) over (low, high) pairs, None for none"""
+    pairs = [p for p in pairs if p is not None]
+    return (min(p[0] for p in pairs), max(p[1] for p in pairs)) if pairs else None
+
+
+def status_text(v):
+    if v is None:
+        return "-"
+    return "%d" % v[0] if v[0] == v[1] else "%d-%d" % v
+
+
+def thermal_group(status):
+    """the comparability line's group of a scene's status range"""
+    if status is None:
+        return "not read"
+    lo, hi = status
+    if lo != hi:
+        return "changed %d-%d" % (lo, hi)
+    return "%d" % lo if lo < 2 else "2+"
+
+
+def read_run_manifest(run):
+    """phone_run.py's run-manifest.txt of the run's folder ({} without one)"""
+    if not os.path.isdir(run.path):
+        return {}
+    return read_kv(os.path.join(run.path, RUN_MANIFEST))
+
+
 def scene_rate_data(run, target=RATE_TARGET):
     """per scene of the run's log (its 10 s blocks, `window: N presents` and
     `window: perf scene:`, read by tools/report_read.py), in the run's
@@ -1567,6 +1950,8 @@ def scene_rate_data(run, target=RATE_TARGET):
         text = fp.read()
     rr = rr_module()
     lg = rr.Log(os.path.basename(path), text)
+    lines = text.splitlines()
+    loads = load_spans(lines)
     settings, changes = rate_settings(run, text)
     spans = bench_spans(lg)
     first_room = run.first_room_stage()
@@ -1574,7 +1959,18 @@ def scene_rate_data(run, target=RATE_TARGET):
     rates_seen = []
     # the first block after each bench run's end: its 10 s overlapped the run
     after = {next((b.line for b in lg.blocks if b.line > e), None) for _, e in spans}
-    for b in lg.blocks:
+    keepd = {}
+    all_th = []  # every block's thermal figures, the left out too
+    for i, b in enumerate(lg.blocks):
+        # the block's 10 s: the lines after the block before's presents line
+        # up to its own; its figures: its presents line to the next block's
+        prev = lg.blocks[i - 1].line if i else 0
+        nxt = lg.blocks[i + 1].line - 1 if i + 1 < len(lg.blocks) else len(lines)
+        kd = block_keep(lines, b.line, nxt)
+        kd["load"] = any(a <= b.line and e > prev for a, e in loads)
+        kd["thermal"] = block_thermal(lines, b.line, nxt)
+        all_th.append(kd["thermal"])
+        keepd[b.line] = kd
         if b.line in after or any(a < b.line <= e for a, e in spans):
             left_out += 1
             continue
@@ -1587,6 +1983,7 @@ def scene_rate_data(run, target=RATE_TARGET):
             groups[k] = []
             order.append(k)
         groups[k].append(b)
+    bar_ms = 1000.0 / target if target > 0 else None
     scenes = []
     for k in order:
         bs = groups[k]
@@ -1597,21 +1994,86 @@ def scene_rate_data(run, target=RATE_TARGET):
         under = sum(1 for x in shown if x < target)
         judged = k[1] in JUDGED_KINDS
         mean = sum(shown) / len(shown)
-        scenes.append({"scene": scene_label(k, first_room), "stage": k[0], "kind": k[1],
+        rows = []
+        for b in bs:
+            kd = keepd[b.line]
+            asked = kd["in_force"] or b.rate_in_force()[0]
+            secs = b.seconds or 10.0
+            tw = tw_allow(asked, secs, kd["keep"], kd["full"], kd["cpu_allow"])
+            ratio = (b.shown / tw[1], b.shown / tw[0]) if tw and tw[0] > 0 else None
+            th = kd["thermal"]
+            rows.append({"line": b.line, "shown": b.shown, "under": b.shown < target,
+                         "status": th["status"], "headroom": th["headroom"],
+                         "thermal_from": th["from"],
+                         "load": kd["load"], "seconds": secs, "asked": asked,
+                         "pictures": kd["pictures"], "keep": kd["keep"],
+                         "keep_share": 100.0 * kd["keep"] / kd["pictures"]
+                         if kd["pictures"] else None,
+                         "gpu": kd["gpu"], "full": kd["full"], "full_median": kd["full_median"],
+                         "keep_gpu": kd["keep_gpu"], "source": kd["source"],
+                         "cpu_allow": kd["cpu_allow"], "allow": b.scene_allow, "tw": tw,
+                         "ratio": ratio, "short": judge(ratio, RATE_SHARE, False)})
+        # the scene's: pictures over all its blocks; the full pictures' mean
+        # weighted by their count, the time-weighted allowed rate as the
+        # pictures all its blocks allowed over their seconds
+        full_rows = [r for r in rows if r["full"] and r["pictures"] is not None]
+        nf = sum(r["pictures"] - r["keep"] for r in full_rows)
+        full = tuple(sum(r["full"][i] * (r["pictures"] - r["keep"]) for r in full_rows) / nf
+                     for i in (0, 1)) if nf else None
+        fmeds = [r["full_median"] for r in rows if r["full_median"] is not None]
+        worst = max(full_rows, key=lambda r: r["full"][1]) if full_rows else None
+        all_tw = all(r["tw"] for r in rows)
+        secs = sum(r["seconds"] for r in rows)
+        tw = (tuple(sum(r["tw"][i] * r["seconds"] for r in rows) / secs for i in (0, 1))
+              if all_tw and secs else None)
+        shown_n = sum(r["shown"] * r["seconds"] for r in rows)
+        ratio = (shown_n / secs / tw[1], shown_n / secs / tw[0]) if tw and tw[0] > 0 else None
+        pics = sum(r["pictures"] or 0 for r in rows)
+        hmids = [(r["headroom"][0] + r["headroom"][1]) / 2.0 for r in rows if r["headroom"]]
+        scenes.append({"status": span(r["status"] for r in rows),
+                       "headroom": span(r["headroom"] for r in rows),
+                       "headroom_mean": sum(hmids) / len(hmids) if hmids else None,
+                       "thermal_blocks": sum(1 for r in rows if r["status"] or r["headroom"]),
+                       "scene": scene_label(k, first_room), "stage": k[0], "kind": k[1],
                        "name": k[2], "blocks": len(bs), "mean": mean, "lowest": min(shown),
                        "gpu_median": med(gpu) if gpu else None, "gpu_worst": max(gpu) if gpu
                        else None, "cpu_median": med(cpu) if cpu else None,
                        "cpu_worst": max(cpu) if cpu else None,
                        "allow_median": med(allow) if allow else None,
                        "allow_lowest": min(allow) if allow else None, "under": under,
+                       "under_load": sum(1 for r in rows if r["under"] and r["load"]),
+                       "loads": sum(1 for r in rows if r["load"]),
                        "under_share": 100.0 * under / len(bs), "judged": judged,
-                       "holds": mean >= target and under == 0})
+                       "holds": mean >= target and under == 0,
+                       "keep_share": 100.0 * sum(r["keep"] or 0 for r in rows) / pics
+                       if pics else None,
+                       "full": full, "full_median": med(fmeds) if fmeds else None,
+                       "full_medians": len(fmeds),
+                       "full_worst": worst["full"] if worst else None,
+                       "full_over": sum(1 for r in full_rows if judge(r["full"], bar_ms, True)
+                                        == "NOT"),
+                       "gpu_verdict": judge(full, bar_ms, True) if bar_ms else "not known",
+                       "tw": tw, "ratio": ratio,
+                       "rate_verdict": judge(ratio, RATE_SHARE, False),
+                       "short_blocks": sum(1 for r in rows if r["short"] == "NOT"),
+                       "rows": rows})
     missing = [s for s in scenes if s["judged"] and not s["holds"]]
+    js = [s for s in scenes if s["judged"]]
+    groups = {}
+    for x in scenes:
+        groups.setdefault(thermal_group(x["status"]), []).append(x["scene"])
     return {"label": run.label, "version": run.version(), "commit": run.commit(), "log": path,
-            "target": target, "settings": settings, "changes": changes,
-            "framerates": rates_seen, "left_out": left_out, "bench_runs": len(spans),
-            "scenes": scenes, "judged": sum(1 for s in scenes if s["judged"]),
+            "target": target, "settings": settings, "changes": changes, "bar_ms": bar_ms,
+            "share": RATE_SHARE, "framerates": rates_seen, "left_out": left_out,
+            "bench_runs": len(spans), "loads": len(loads),
+            "thermal_status": span(t["status"] for t in all_th),
+            "thermal_headroom": span(t["headroom"] for t in all_th),
+            "thermal_blocks": sum(1 for t in all_th if t["from"]),
+            "thermal_groups": groups, "run_manifest": read_run_manifest(run),
+            "scenes": scenes, "judged": len(js),
             "not_holding": [s["scene"] for s in missing],
+            "under_load": sum(s["under_load"] for s in js),
+            "under_no_load": sum(s["under"] - s["under_load"] for s in js),
             "every_scene_holds": bool(scenes) and any(s["judged"] for s in scenes)
             and not missing}
 
@@ -1628,33 +2090,570 @@ def render_scene_rate(d):
                  % ", ".join(d["framerates"]))
     for c in d["changes"]:
         o.append("SETTINGS CHANGED in the run: %s" % c)
+    o.append(thermal_header(d))
+    rm = d["run_manifest"]
+    if rm.get("cool_gate"):
+        o.append("%sthe cool-down gate (phone_run.py's %s): %s; at the start %s; at the end %s"
+                 % ("STARTED WARM: " if rm.get("started_warm") == "1" else "", RUN_MANIFEST,
+                    rm["cool_gate"], rm.get("thermal_start", "not recorded"),
+                    rm.get("thermal_end", "not recorded")))
     if d["left_out"]:
         o.append("%d blocks left out: inside one of the %d bench runs or the block after one"
                  % (d["left_out"], d["bench_runs"]))
     w = max([20] + [len(x["scene"]) for x in d["scenes"]])  # a scene's name printed whole
-    o.append("%-*s %6s %6s %6s %8s %8s %8s %8s %8s %8s %9s" % (
+    o.append("%-*s %6s %6s %6s %8s %8s %8s %8s %8s %8s %5s %9s %9s" % (
         w, "scene", "blocks", "mean", "lowest", "GPU med", "GPU max", "CPU med", "CPU max",
-        "allow md", "allow lo", "under"))
+        "allow md", "allow lo", "therm", "headroom", "under"))
     for x in d["scenes"]:
-        o.append("%-*s %6d %6.1f %6.1f %8s %8s %8s %8s %8s %8s %4d %3.0f%%%s" % (
+        o.append("%-*s %6d %6.1f %6.1f %8s %8s %8s %8s %8s %8s %5s %9s %4d %3.0f%%%s" % (
             w, x["scene"], x["blocks"], x["mean"], x["lowest"], f1(x["gpu_median"]),
             f1(x["gpu_worst"]), f1(x["cpu_median"]), f1(x["cpu_worst"]),
-            f1(x["allow_median"]), f1(x["allow_lowest"]), x["under"], x["under_share"],
+            f1(x["allow_median"]), f1(x["allow_lowest"]), status_text(x["status"]),
+            rng(x["headroom"], "%.2f"), x["under"], x["under_share"],
             "" if x["judged"] else "  (not judged: %s)" % (x["kind"] or "no scene line")))
     if not d["scenes"]:
         o.append("(no 10 s block in the log)")
     o.append("(mean: the blocks' pictures shown a second; lowest: the lowest block; GPU: the "
              "GPU's work ms a picture; CPU: the render thread's own ms a picture; allow: the "
-             "pictures a second the times allow; under: blocks under %s and their share)"
+             "pictures a second the times allow; therm, headroom: Android's thermal status "
+             "(0 none, 1 light, 2 moderate, 3 severe) and its headroom (1.0 the throttling "
+             "point) over the scene's blocks; under: blocks under %s and their share)"
              % f1(d["target"]))
+    o.append(thermal_groups_line(d))
+    tgt, bar, share = f1(d["target"]), f1(d["bar_ms"]), "%.1f" % d["share"]
+    o.append("")
+    o.append("-- the keep frames and the full pictures, per scene (%d stage loads in the log)"
+             % d["loads"])
+    o.append("  %-*s %6s %6s %5s %6s %11s %7s %11s %11s %11s" % (
+        w, "scene", "blocks", "loads", "keep", "mean", "full GPU", "full md", "full max",
+        "tw allow", "shown/tw"))
+    for x in d["scenes"]:
+        o.append("  %-*s %6d %6d %5s %6.1f %11s %7s %11s %11s %11s" % (
+            w, x["scene"], x["blocks"], x["loads"], share_text(x["keep_share"]), x["mean"],
+            rng(x["full"]), f1(x["full_median"]), rng(x["full_worst"]), rng(x["tw"]),
+            rng(x["ratio"], "%.2f")))
+    o.append("(loads: blocks holding a stage load, from a `stage switch request` to the stage "
+             "entered; keep: the keep frames' share of the pictures; full GPU: the GPU's work "
+             "ms a picture drawn anew (keep frames left out), the blocks' means weighted by "
+             "their full pictures; full md: the median of the blocks' full-picture medians; "
+             "full max: the highest block's; tw allow: the pictures a second the times allow, "
+             "weighted by time (the keep frames at the rate asked, the rest at the lower of "
+             "the rate asked, 1000 / the full pictures' GPU ms and the CPU's part of the rate "
+             "clause); a-b: a range where the log gives the full pictures' mean only between "
+             "bounds; - not in the log)")
+    o.append("")
+    o.append("-- per 10 s block (its `N presents` line)")
+    o.append("  %7s %6s %-5s %-4s %5s %9s %5s %5s %6s %11s %7s %9s %-9s %6s %11s %10s" % (
+        "line", "shown", "<" + tgt, "load", "therm", "headroom", "pics", "keep", "G all", "full GPU", "full md",
+        "keep GPU", "from", "allow", "tw allow", "shown/tw"))
+    for x in d["scenes"]:
+        o.append("  %s:" % x["scene"])
+        for r in x["rows"]:
+            o.append("  %7d %6.1f %-5s %-4s %5s %9s %5s %5s %6s %11s %7s %9s %-9s %6s %11s %10s" % (
+                r["line"], r["shown"], "UNDER" if r["under"] else "", "load" if r["load"] else "",
+                status_text(r["status"]), rng(r["headroom"], "%.2f"),
+                r["pictures"] if r["pictures"] is not None else "-",
+                share_text(r["keep_share"]), f1(r["gpu"]),
+                rng(r["full"]), f1(r["full_median"]), rng(r["keep_gpu"]), r["source"] or "-",
+                f1(r["allow"]), rng(r["tw"]),
+                rng(r["ratio"], "%.2f") + ("" if r["short"] in ("ok", "not known")
+                                           else " <" + share if r["short"] == "NOT"
+                                           else " ?")))
+    o.append("(UNDER: shown under %s, listed whatever else the block holds; G all: the line's "
+             "GPU work over every picture, keep frames with the rest; from: where the full "
+             "pictures' figures come from: `no keep` the block had none, `line` the keep frames' "
+             "clause of the rate line, `split` the perf ranked line's, `fit mean` / `fit bound` "
+             "the perf rates line's vertex fit over the pictures without keep frames (its mean, "
+             "or on the line between 0 and its most invocations, narrowed by the block's G and "
+             "worst picture); keep GPU from the same, "
+             "or the block's G less the full pictures'; allow: the rate clause's, over every "
+             "picture; <%s: shown under %s of the time-weighted allowed, ?: the range straddles "
+             "it)" % (tgt, share, share))
+    o.append("")
+    o.append("-- per judged scene: the full pictures' GPU time against %s ms (1000 / %s), shown "
+             "against %s of the time-weighted allowed" % (bar, tgt, share))
+    for x in d["scenes"]:
+        if not x["judged"]:
+            continue
+        words = {"ok": "under it", "NOT": "OVER it", "open": "NOT DECIDED by the log (the "
+                 "range straddles it)", "not known": "not known"}
+        o.append("  %s: full pictures' GPU %s ms: %s (%d of %d blocks over); shown %s of the "
+                 "time-weighted %s: %s (%d blocks under %s); %d blocks under %s (%d holding a "
+                 "stage load)" % (
+                     x["scene"], rng(x["full"]), words[x["gpu_verdict"]], x["full_over"],
+                     x["blocks"], rng(x["ratio"], "%.2f"), rng(x["tw"]),
+                     {"ok": "at or above %s" % share, "NOT": "UNDER %s" % share,
+                      "open": "NOT DECIDED by the log", "not known": "not known"}[
+                          x["rate_verdict"]], x["short_blocks"], share, x["under"], tgt,
+                     x["under_load"]))
+    counts = ("; blocks under %s in judged scenes: %d holding a stage load, %d without one"
+              % (tgt, d["under_load"], d["under_no_load"]))
     if d["every_scene_holds"]:
         o.append("every scene at or above %s: all %d judged scenes average %s or more with no "
-                 "block under it" % (f1(d["target"]), d["judged"], f1(d["target"])))
+                 "block under it" % (tgt, d["judged"], tgt) + counts)
     elif not d["judged"]:
-        o.append("no judged scene in the log: nothing at or above %s shown" % f1(d["target"]))
+        o.append("no judged scene in the log: nothing at or above %s shown" % tgt)
     else:
-        o.append("NOT every scene at or above %s: %s" % (f1(d["target"]),
-                                                          "; ".join(d["not_holding"])))
+        o.append("NOT every scene at or above %s: %s" % (tgt, "; ".join(d["not_holding"]))
+                 + counts)
+    return "\n".join(o)
+
+
+def thermal_header(d):
+    """the rate view's line on the run's thermal range"""
+    st, hr = d["thermal_status"], d["thermal_headroom"]
+    if st is None and hr is None:
+        return "thermal over the run: not in the log (no thermal line in its 10 s blocks)"
+    return ("thermal over the run: status %s, headroom %s (every 10 s block's, the left out "
+            "too; status 0 none, 1 light, 2 moderate, 3 severe; headroom 1.0 the throttling "
+            "point)" % (status_text(st), rng(hr, "%.2f")))
+
+
+THERMAL_GROUP_ORDER = ("0", "1", "2+")
+
+
+def thermal_groups_line(d):
+    """which scenes ran at status 0, 1, 2 and more, changed, not read"""
+    g = d["thermal_groups"]
+    keys = [k for k in THERMAL_GROUP_ORDER if k in g] + sorted(
+        k for k in g if k not in THERMAL_GROUP_ORDER)
+    words = {"0": "at status 0", "1": "at status 1", "2+": "at status 2 or more",
+             "not read": "thermal not read"}
+    return ("comparable only at one thermal state: " + "; ".join(
+        "%s: %s" % (words.get(k, "status " + k), ", ".join(g[k])) for k in keys)
+        if keys else "comparable only at one thermal state: no scene")
+
+
+def scene_pair(a, b, near=THERMAL_NEAR):
+    """two runs' figures of one scene: 'comparable', or why not"""
+    if a is None or b is None:
+        return "only in %s" % ("A" if b is None else "B")
+    sa, sb = a["status"], b["status"]
+    if sa is None or sb is None:
+        return "not comparable (thermal not read)"
+    if sa[0] != sa[1] or sb[0] != sb[1]:
+        return "not comparable (thermal): the status changed in the scene (%s, %s)" % (
+            status_text(sa), status_text(sb))
+    if sa != sb:
+        return "not comparable (thermal): status %d against %d" % (sa[0], sb[0])
+    ha, hb = a["headroom_mean"], b["headroom_mean"]
+    if ha is None or hb is None:
+        return "not comparable (thermal): headroom not read"
+    if abs(ha - hb) > near + 1e-9:
+        return "not comparable (thermal): headroom %.2f against %.2f" % (ha, hb)
+    return "comparable"
+
+
+def rate_compare_data(da, db, near=THERMAL_NEAR):
+    """two rate views' scenes side by side (by the scene's name, A's order
+    and then B's own), each pair comparable only at one thermal status with
+    the headrooms' means within near"""
+    sa = {x["scene"]: x for x in da["scenes"]}
+    sb = {x["scene"]: x for x in db["scenes"]}
+    names = [x["scene"] for x in da["scenes"]] + [x["scene"] for x in db["scenes"]
+                                                  if x["scene"] not in sa]
+    pairs = []
+    for n in names:
+        a, b = sa.get(n), sb.get(n)
+        pairs.append({"scene": n, "a": a, "b": b, "verdict": scene_pair(a, b, near)})
+    both = [p for p in pairs if p["a"] and p["b"]]
+    return {"a": da, "b": db, "near": near, "pairs": pairs, "both": len(both),
+            "comparable": sum(1 for p in both if p["verdict"] == "comparable")}
+
+
+def render_rate_compare(d):
+    da, db = d["a"], d["b"]
+    o = ["== rate-compare: A %s (%s) and B %s (%s): pictures shown a second, the GPU's work ms "
+         "a picture and the thermal state per scene" % (
+             da["label"], da["version"] or "version not known", db["label"],
+             db["version"] or "version not known")]
+    for k, x in (("A", da), ("B", db)):
+        o.append("%s %s" % (k, thermal_header(x)))
+        rm = x["run_manifest"]
+        if rm.get("cool_gate"):
+            o.append("%s %sthe cool-down gate: %s" % (
+                k, "STARTED WARM: " if rm.get("started_warm") == "1" else "", rm["cool_gate"]))
+    if any(da["settings"][n][0] != db["settings"][n][0] for n in da["settings"]
+           if n in db["settings"]):
+        o.append("THE SETTINGS DIFFER: A %s; B %s" % tuple(
+            ", ".join("%s %s" % (n, v[0] or "not known") for n, v in x["settings"].items())
+            for x in (da, db)))
+    w = max([20] + [len(p["scene"]) for p in d["pairs"]])
+    head = "%5s %6s %11s %5s %9s"
+    o.append(("%-*s A " + head + " | B " + head + "  %s") % (
+        (w, "scene") + ("fps", "GPU md", "full GPU", "therm", "headroom") * 2 + ("",)))
+
+    def side(x):
+        if x is None:
+            return head % ("-", "-", "-", "-", "-")
+        return head % ("%.1f" % x["mean"], f1(x["gpu_median"]), rng(x["full"]),
+                       status_text(x["status"]), rng(x["headroom"], "%.2f"))
+
+    for p in d["pairs"]:
+        o.append("%-*s A %s | B %s  %s" % (w, p["scene"], side(p["a"]), side(p["b"]),
+                                          p["verdict"]))
+    o.append("(fps: the blocks' mean pictures shown a second; GPU md: the median of the blocks' "
+             "GPU work ms a picture; full GPU: the pictures drawn anew (keep frames left out); "
+             "therm, headroom: Android's thermal status and headroom over the scene's blocks; "
+             "comparable: one status in both, the same, and the headrooms' means within %.2f)"
+             % d["near"])
+    o.append("%d of %d scenes in both runs comparable at one thermal state%s" % (
+        d["comparable"], d["both"], "" if d["comparable"] == d["both"] else
+        ": a difference in the others may be the phone's heat, not the code"))
+    return "\n".join(o)
+
+
+# ---------------------------------------------------------------- passes
+# the per-pass table of a run (`passes LABEL`): from the window's 10 s lines
+# per scene and the rc bench's lines per frame.  The newest lines give every
+# piece in the picture's order with its median (port/render/rd_pass_order.h:
+# `window: GPU passes in order: ...`, `bench: frame F | passes in order
+# ...`); older logs give the five most expensive pieces (`window: GPU top
+# passes:`), the classes (`window: perf classes a picture`) and, in the
+# bench, the baseline's traffic by piece without times.
+R_PO_HEAD = re.compile(r"^(\d+) timed replays, the span's median ([\d.]+) ms")
+R_PO_PIECE = re.compile(r"^(\d+) (.+?) (\S+) (\d+(?:-\d+)?)x(\d+(?:-\d+)?) ([\d.]+) \((\d+) %\) (\d+) draws"
+                        r"(?: c ([\d.]+)/([\d.]+) d ([\d.]+)/([\d.]+) clr ([\d.]+)"
+                        r"(?: copied ([\d.]+))?)?(?: in (\d+) of (\d+))?$")
+R_TOP_PIECE = re.compile(r"^(.+?) (\S+) (\d+)x(\d+)(?: ([\d.]+) passes)?(?: (\d+) draws)? "
+                         r"([\d.]+) ms")
+R_TOP_TAIL = re.compile(r"\((\d+) of ([\d.]+) passes a replay, (\d+) timed replays")
+R_CLASS = re.compile(r"^(.+?) ([\d.]+) ms: ([\d.]+) passes, (\d+) draws, \d+ binds, colour "
+                     r"([\d.]+)/([\d.]+) MB, depth ([\d.]+)/([\d.]+) MB loaded/stored, "
+                     r"([\d.]+) MB cleared")
+R_TRAFFIC_PIECE = re.compile(r"^(\d+) (.+?) (\S+) (?:0|colour ([\d.]+)/([\d.]+) depth "
+                             r"([\d.]+)/([\d.]+)(?: copied ([\d.]+))?)$")
+R_BENCH_NAME = re.compile(r"^frame (\d+) of (\d+): (.+?) \(frame (\d+), \d+ commands")
+R_BENCH_BASE = re.compile(r"^frame (\d+) \| baseline \| (\d+) passes.*?\| GPU ([\d.]+) ms")
+
+
+def split_at(s, sep):
+    """s split at sep outside brackets"""
+    parts, depth, cur, i = [], 0, [], 0
+    while i < len(s):
+        c = s[i]
+        if c == "(":
+            depth += 1
+        elif c == ")":
+            depth = max(0, depth - 1)
+        if depth == 0 and s.startswith(sep, i):
+            parts.append("".join(cur))
+            cur = []
+            i += len(sep)
+            continue
+        cur.append(c)
+        i += 1
+    parts.append("".join(cur))
+    return parts
+
+
+def parse_order(text):
+    """a passes-in-order text (rd_pass_order_text): (replays, span median,
+    [piece dicts]) or None"""
+    m = R_PO_HEAD.match(text)
+    if not m:
+        return None
+    body = text.split("cleared:", 1)[1] if "cleared:" in text else ""
+    pieces = []
+    for part in body.split(";"):
+        q = R_PO_PIECE.match(part.strip())
+        if not q:
+            continue
+        g = q.groups()
+        mb = [float(x) if x else 0.0 for x in g[8:14]]
+        pieces.append({"place": int(g[0]), "label": g[1], "target": g[2],
+                       "size": "%sx%s" % (g[3], g[4]), "ms": float(g[5]), "share": int(g[6]),
+                       "draws": int(g[7]), "c_load": mb[0], "c_store": mb[1], "d_load": mb[2],
+                       "d_store": mb[3], "cleared": mb[4], "copied": mb[5],
+                       "in": (int(g[14]), int(g[15])) if g[14] else None})
+    return int(m.group(1)), float(m.group(2)), pieces
+
+
+def parse_top(text):
+    """the GPU top passes line's text: ([(label, target, size, passes, draws,
+    ms)], (shown, passes a replay, timed replays) or None)"""
+    out = []
+    for part in split_at(text, ", "):
+        q = R_TOP_PIECE.match(part.strip())
+        if q:
+            out.append({"label": q.group(1), "target": q.group(2),
+                        "size": "%sx%s" % (q.group(3), q.group(4)),
+                        "passes": float(q.group(5)) if q.group(5) else 1.0,
+                        "draws": int(q.group(6)) if q.group(6) else None,
+                        "ms": float(q.group(7))})
+    t = R_TOP_TAIL.search(text)
+    return out, ((int(t.group(1)), float(t.group(2)), int(t.group(3))) if t else None)
+
+
+def parse_classes(text):
+    """the perf classes line's text after its colon: [class dicts]"""
+    out = []
+    for part in split_at(text, "; "):
+        q = R_CLASS.match(part.strip())
+        if q:
+            g = q.groups()
+            out.append({"label": g[0], "ms": float(g[1]), "passes": float(g[2]),
+                        "draws": int(g[3]), "c_load": float(g[4]), "c_store": float(g[5]),
+                        "d_load": float(g[6]), "d_store": float(g[7]), "cleared": float(g[8])})
+    return out
+
+
+def parse_traffic(text):
+    """the bench's traffic line (after `pass's load and store ops):`): [piece dicts]"""
+    body = text.split("ops):", 1)[1] if "ops):" in text else text
+    out = []
+    for part in body.split(";"):
+        q = R_TRAFFIC_PIECE.match(part.strip())
+        if q:
+            g = q.groups()
+            mb = [float(x) if x else 0.0 for x in g[3:8]]
+            out.append({"place": int(g[0]), "label": g[1], "target": g[2], "c_load": mb[0],
+                        "c_store": mb[1], "d_load": mb[2], "d_store": mb[3], "copied": mb[4]})
+    return out
+
+
+def merge_orders(orders):
+    """several blocks' passes-in-order (replays, span, pieces) into one table:
+    a piece by its label, target, size and its rank among the like; its ms the
+    median of the blocks' medians, bytes their mean; the span the median"""
+    keyed, order = {}, []
+    # a piece in K of a block's N replays (a pass some pictures lack, or one
+    # whose size changes from picture to picture in a build that keyed it by
+    # size: the record's passes) counts K/N of the block toward its picture
+    # share; a block without it counts 0
+    for _, _, pieces in orders:
+        seen = {}
+        for p in pieces:
+            k0 = (p["label"], p["target"], p["size"])
+            seen[k0] = seen.get(k0, 0) + 1
+            k = k0 + (seen[k0],)
+            if k not in keyed:
+                keyed[k] = []
+                order.append((p["place"], len(order), k))
+            keyed[k].append(p)
+    order.sort()
+    span = med([o[1] for o in orders]) if orders else None
+    rows = []
+    for _, _, k in order:
+        ps = keyed[k]
+        r = {"label": k[0], "target": k[1], "size": k[2], "blocks": len(ps),
+             "ms": med([p["ms"] for p in ps]), "draws": med([p["draws"] for p in ps])}
+        for f in ("c_load", "c_store", "d_load", "d_store", "cleared"):
+            r[f] = sum(p[f] for p in ps) / len(ps)
+        r["share"] = 100.0 * r["ms"] / span if span else None
+        r["frac"] = sum(p["in"][0] / p["in"][1] if p.get("in") else 1.0
+                        for p in ps) / max(1, len(orders))
+        rows.append(r)
+    return {"replays": sum(o[0] for o in orders), "span": span, "pieces": rows}
+
+
+def per_picture(rows):
+    """each pass name's time a picture where any of its pieces is in only some
+    replays: the pieces' medians times their share of the replays, summed
+    (the 13 record pieces of an older lamps log are its two passes a picture)"""
+    by, names = {}, []
+    for r in rows:
+        if r["label"] not in by:
+            by[r["label"]] = [0.0, 0, False]
+            names.append(r["label"])
+        b = by[r["label"]]
+        b[0] += r["ms"] * r.get("frac", 1.0)
+        b[1] += 1
+        b[2] = b[2] or r.get("frac", 1.0) < 0.995
+    return [(n, by[n][0], by[n][1]) for n in names if by[n][2]]
+
+
+def top_five(rows):
+    """the five largest pieces of a table by ms"""
+    return sorted(rows, key=lambda r: -r["ms"])[:5]
+
+
+def passes_data(run):
+    """the per-pass table per scene (the 10 s blocks outside bench runs) and per
+    bench frame; None without a log"""
+    path = (run.log or {}).get("path")
+    if not path:
+        return None
+    with open(path, errors="replace") as fp:
+        text = fp.read()
+    rr = rr_module()
+    lg = rr.Log(os.path.basename(path), text)
+    lines = text.splitlines()
+    spans = bench_spans(lg)
+    first_room = run.first_room_stage()
+    groups, korder = {}, []
+    for i, b in enumerate(lg.blocks):
+        if any(a < b.line <= e for a, e in spans):
+            continue
+        nxt = lg.blocks[i + 1].line - 1 if i + 1 < len(lg.blocks) else len(lines)
+        k = b.stage_key()
+        g = groups.get(k)
+        if g is None:
+            g = groups[k] = {"orders": [], "tops": [], "classes": [], "blocks": 0, "gpu": []}
+            korder.append(k)
+        g["blocks"] += 1
+        if b.scene_gpu is not None:
+            g["gpu"].append(b.scene_gpu)
+        for line in lines[b.line - 1:nxt]:
+            if line.startswith("window: GPU passes in order: "):
+                o = parse_order(line[len("window: GPU passes in order: "):])
+                if o and o[2]:
+                    g["orders"].append(o)
+            elif line.startswith("window: GPU top passes: "):
+                g["tops"].append(parse_top(line[len("window: GPU top passes: "):]))
+            elif line.startswith("window: perf classes a picture"):
+                g["classes"].append(parse_classes(line.split("): ", 1)[1] if "): " in line
+                                                  else ""))
+    scenes = []
+    for k in korder:
+        g = groups[k]
+        sc = {"scene": scene_label(k, first_room), "stage": k[0], "kind": k[1],
+              "blocks": g["blocks"], "gpu_median": med(g["gpu"]) if g["gpu"] else None}
+        if g["orders"]:
+            sc["source"] = "passes in order"
+            sc.update(merge_orders(g["orders"]))
+        else:
+            # older logs: the five most expensive pieces a block, by label
+            keyed, ko = {}, []
+            per = []
+            for tops, tail in g["tops"]:
+                if tail:
+                    per.append(tail[1])
+                for t in tops:
+                    kk = (t["label"], t["target"], t["size"])
+                    if kk not in keyed:
+                        keyed[kk] = []
+                        ko.append(kk)
+                    keyed[kk].append(t)
+            rows = [{"label": kk[0], "target": kk[1], "size": kk[2], "blocks": len(keyed[kk]),
+                     "ms": med([t["ms"] for t in keyed[kk]]),
+                     "passes": med([t["passes"] for t in keyed[kk]])} for kk in ko]
+            for r in rows:
+                r["share"] = (100.0 * r["ms"] / sc["gpu_median"] if sc["gpu_median"]
+                              else None)
+            ckeyed, cko = {}, []
+            for cl in g["classes"]:
+                for c in cl:
+                    if c["label"] not in ckeyed:
+                        ckeyed[c["label"]] = []
+                        cko.append(c["label"])
+                    ckeyed[c["label"]].append(c)
+            classes = []
+            for lab in cko:
+                cs = ckeyed[lab]
+                c = {"label": lab, "blocks": len(cs), "ms": med([x["ms"] for x in cs])}
+                for f in ("passes", "c_load", "c_store", "d_load", "d_store", "cleared"):
+                    c[f] = sum(x[f] for x in cs) / len(cs)
+                classes.append(c)
+            sc.update({"source": "top passes" if rows else "none", "pieces":
+                       sorted(rows, key=lambda r: -r["ms"]), "classes":
+                       sorted(classes, key=lambda c: -c["ms"]),
+                       "passes_a_replay": med(per) if per else None})
+        sc["largest"] = top_five(sc.get("pieces", []))
+        scenes.append(sc)
+    # the bench's frames: one entry a frame of each bench run
+    frames, run_no, cur = [], 0, {}
+    for n, t in lg.bench:
+        if t.startswith("starts "):
+            run_no += 1
+            cur = {}
+            continue
+        m = R_BENCH_NAME.match(t)
+        if m:
+            f = {"run": run_no, "frame": int(m.group(1)), "name": m.group(3),
+                 "number": int(m.group(4)), "gpu": None, "order": None, "traffic": []}
+            cur[f["frame"]] = f
+            frames.append(f)
+            continue
+        m = re.match(r"^frame (\d+) \| ", t)
+        if not m or int(m.group(1)) not in cur:
+            continue
+        f = cur[int(m.group(1))]
+        rest = t[m.end():]
+        mb = R_BENCH_BASE.match(t)
+        if mb:
+            f["gpu"] = float(mb.group(3))
+            f["passes"] = int(mb.group(2))
+        elif rest.startswith("passes in order"):
+            o = parse_order(rest.split("): ", 1)[1] if "): " in rest else "")
+            if o:
+                f["order"] = merge_orders([o])
+        elif rest.startswith("traffic a picture by piece"):
+            f["traffic"] = parse_traffic(rest)
+    for f in frames:
+        f["largest"] = top_five(f["order"]["pieces"]) if f["order"] else []
+    return {"label": run.label, "version": run.version(), "commit": run.commit(), "log": path,
+            "scenes": scenes, "frames": frames}
+
+
+def mb_text(r):
+    return "c %.1f/%.1f d %.1f/%.1f" % (r["c_load"], r["c_store"], r["d_load"], r["d_store"])
+
+
+def render_passes(d):
+    o = ["== %s: %s (commit %s); GPU time by pass per scene (the log's 10 s blocks outside bench "
+         "runs) and per bench frame; MB loaded/stored, colour (c) then depth (d)"
+         % (d["label"], d["version"] or "version not known", d["commit"] or "-")]
+    for sc in d["scenes"]:
+        if sc["source"] == "none":
+            continue
+        o.append("")
+        gm = sc["gpu_median"]
+        if sc["source"] == "passes in order":
+            o.append("%s: %d blocks, %d timed replays, span median %s ms; every piece in order "
+                     "(median of the blocks' medians)" % (sc["scene"], sc["blocks"],
+                                                          sc["replays"], f2(sc["span"])))
+            o.append("  %-3s %-28s %-14s %7s %6s %6s  %s" % ("#", "pass", "target", "ms",
+                                                            "share", "draws", "MB"))
+            for i, r in enumerate(sc["pieces"], 1):
+                o.append("  %-3d %-28s %-14s %7.2f %5.0f%% %6.0f  %s clr %.1f%s" % (
+                    i, r["label"], r["target"] + " " + r["size"], r["ms"], r["share"] or 0,
+                    r["draws"], mb_text(r), r["cleared"],
+                    "  in %.0f%% of replays" % (100.0 * r["frac"])
+                    if r.get("frac", 1.0) < 0.995 else ""))
+            pp = per_picture(sc["pieces"])
+            if pp:
+                o.append("  a picture, where a pass's pieces are in only some replays (each "
+                         "median times its share of the replays, summed): " + ", ".join(
+                             "%s %.2f ms over %d pieces" % x for x in pp))
+        else:
+            o.append("%s: %d blocks, GPU median %s ms; the five most expensive pieces a block "
+                     "(this build logs no full table; %s passes a replay)"
+                     % (sc["scene"], sc["blocks"], f2(gm), f1(sc["passes_a_replay"])
+                        if sc["passes_a_replay"] is not None else "?"))
+            for r in sc["pieces"]:
+                o.append("  %-28s %-14s %7.2f ms %5s  in %d of %d blocks, %.1f passes" % (
+                    r["label"], r["target"] + " " + r["size"], r["ms"],
+                    "%.0f%%" % r["share"] if r["share"] is not None else "-", r["blocks"],
+                    sc["blocks"], r["passes"]))
+            if sc["classes"]:
+                o.append("  classes (the six largest a block): " + "; ".join(
+                    "%s %.2f ms %.1f passes %s clr %.1f" % (c["label"], c["ms"], c["passes"],
+                                                            mb_text(c), c["cleared"])
+                    for c in sc["classes"]))
+        if sc["largest"]:
+            o.append("  largest: " + ", ".join("%s %s %.2f ms" % (r["label"], r["target"],
+                                                                  r["ms"]) for r in sc["largest"]))
+    for f in d["frames"]:
+        o.append("")
+        o.append("bench run %d frame %d: %s (frame %d), baseline GPU %s ms" % (
+            f["run"], f["frame"], f["name"], f["number"], f2(f["gpu"])))
+        if f["order"]:
+            for i, r in enumerate(f["order"]["pieces"], 1):
+                o.append("  %-3d %-28s %-14s %7.2f %5.0f%% %6.0f  %s clr %.1f" % (
+                    i, r["label"], r["target"] + " " + r["size"], r["ms"], r["share"] or 0,
+                    r["draws"], mb_text(r), r["cleared"]))
+            o.append("  largest: " + ", ".join("%s %s %.2f ms" % (r["label"], r["target"],
+                                                                  r["ms"]) for r in f["largest"]))
+        elif f["traffic"]:
+            o.append("  no times by pass (a build before the passes-in-order line); the "
+                     "baseline's traffic by piece:")
+            for r in f["traffic"]:
+                o.append("  %-3d %-28s %-10s %s%s" % (r["place"], r["label"], r["target"],
+                                                     mb_text(r), " copied %.1f" % r["copied"]
+                                                     if r["copied"] else ""))
+        else:
+            o.append("  no pass line for this frame")
     return "\n".join(o)
 
 
@@ -1690,10 +2689,19 @@ def main(argv=None):
     s.add_argument("--threshold", type=float, default=RATE_THRESHOLD,
                    help="the frame rate's line: the share of seconds at or above this (29.5)")
     sub.add_parser("history")
+    s = sub.add_parser("rate-compare")
+    s.add_argument("run_a")
+    s.add_argument("run_b")
+    s.add_argument("--target", type=float, default=RATE_TARGET,
+                   help="the pictures a second every scene must hold (default 45)")
+    s.add_argument("--near", type=float, default=THERMAL_NEAR,
+                   help="the headroom two scenes may differ by and be compared (default 0.1)")
     s = sub.add_parser("rate")
     s.add_argument("run")
     s.add_argument("--target", type=float, default=RATE_TARGET,
                    help="the pictures a second every scene must hold (default 45)")
+    s = sub.add_parser("passes")
+    s.add_argument("run")
     s = sub.add_parser("under")
     s.add_argument("run")
     s.add_argument("--fps", type=float, default=30.0,
@@ -1731,6 +2739,17 @@ def main(argv=None):
             return 1
         d = compare_data(ra, rb, a.threshold)
         text = render_compare(d)
+    elif a.cmd == "rate-compare":
+        ra, rb = load(a.run_a), load(a.run_b)
+        if ra is None or rb is None:
+            return 1
+        da, db = scene_rate_data(ra, a.target), scene_rate_data(rb, a.target)
+        if da is None or db is None:
+            print("phone_report: %s: no log (the rate view reads its 10 s blocks)"
+                  % (ra.path if da is None else rb.path), file=sys.stderr)
+            return 1
+        d = rate_compare_data(da, db, a.near)
+        text = render_rate_compare(d)
     else:
         r = load(a.run)
         if r is None:
@@ -1745,6 +2764,13 @@ def main(argv=None):
                       file=sys.stderr)
                 return 1
             text = render_scene_rate(d)
+        elif a.cmd == "passes":
+            d = passes_data(r)
+            if d is None:
+                print("phone_report: %s: no log (the passes view reads its lines)" % r.path,
+                      file=sys.stderr)
+                return 1
+            text = render_passes(d)
         elif a.cmd == "stair":
             d = stair_data(r, a.kind)
             text = render_stair(d)

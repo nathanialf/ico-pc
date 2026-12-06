@@ -43,6 +43,10 @@ here.  The cases:
                 for no progress, its return (linked) and its thread's end,
                 then a second switch whose modules after the start were
                 waited for, and the summaries
+  breaks        a bare log of two 10 s costs lines from a phone: one of a
+                build before the breaks' names, one with them: section 15
+                prints each reason's names averaged over the blocks and the
+                breaks the older line left unnamed
 
 The phone case's run before also carries the split lines in its last block
 (the VU pre-pass's end at the compute stage, the shadow levels by pass, the
@@ -125,30 +129,41 @@ CASES = [
       "     -0.5      refused 93, not idle 469, halved 0, wake 598 (at most 0.21 ms)"]),
     ("tickrate", ["tickrate.log"],
      ["tick rate: vsync 59.9 Hz simulated (the median of 4 10 s blocks' presents lines)"]),
+    ("breaks", ["breaks.log"],
+     # SCENE's breaks (section 15): a block of a build without the names counted as unnamed,
+     # each part's names averaged over both blocks
+     ["breaks.log: 2 blocks (1 with the names), 4.2 breaks a picture",
+      "  again          1.2 a picture,   25.1 MB",
+      "    begun again: another depth 0.30, the same state past its area 0.20",
+      "    after:       the aura's row sums 0.50, the aura's buffer 0.50",
+      "    unnamed:     0.70 a picture (blocks of a build without the names)"]),
     ("units", ["units.log"],
      ["  dual-source blending: no (no dualSrcBlend: blending takes the two-pass fallback)",
-      "  start-up checks: 857.4 ms in all (line 21)",
+      "  start-up checks: 857.4 ms in all (line 22)",
       "  vu pm                off (no dual-source blending: the two-pass passes keep vu... none",
       "  count straight       on (self-test passed: 4608 texels of the count the same a... 2, "
-      "the last (line 33): 240 of 240 shadow counts by a fixed window (240 by "
+      "the last (line 34): 240 of 240 shadow counts by a fixed window (240 by "
       "shadow_count_straight3_ps, 0 by _4_ps, 0 by _5_ps, 0 by _6_ps), 0 by shadow_count_ps (0 "
       "off, 0 scale, 0 form, 0 pipeline)",
       # the units on in a release by the owner's ruling of 2026-12-02: the native draw's verdict
       # (not its parts' lines) and its render thread's 10 s line, the one-pass present's verdict
       # under its `present:` prefix
       "  native draw          on (start-up check: 16 draws native, 4 in the marks form,... 1, "
-      "the last (line 26): on: 3120 draws of mesh commands over 60 replays from the meshes' own "
+      "the last (line 27): on: 3120 draws of mesh commands over 60 replays from the meshes' own "
       "streams: 120000 triangles submitted",
       "  turn all             on (self-test passed: 6 cases, at most 0 of 0 pixels diff... 1, "
-      "the last (line 27): 600 presents drawn turned in one pass (0 with the box blit scaled, 0 "
+      "the last (line 28): 600 presents drawn turned in one pass (0 with the box blit scaled, 0 "
       "with the overlay), 0 kept the turn pass",
       "  aa0 pairs            on (self-test passed: 3840 of 256x256 texels of AA0 diffe... none",
       # the native draw's measured blend rounding and the order cases' bounds in it (its start-up
       # check, port/render/rd_native_round.h), not taken as its verdict
       "  the native draw's blend rounding (line 15): the blend rounds to nearest in both replays "
       "(each: 36 samples, 19 a level above the GS's floor, the exact halves 2 down and 3 up): the "
-      "blend order case's bound 49, the order case's 192",
-      "  the VU line's one-pass clause in 2 blocks, the last (line 31): one-pass blend (outside "
+      "blend order case's bound 49, the order case's 193",
+      "  the native draw's order bounds (line 17): the reference's replay to nearest, the native "
+      "draw's to nearest; the bounds held: the blend order case 49 (the GS arithmetic's 48), the "
+      "order case 193 (192); under the GS arithmetic's bounds alone the check would have passed",
+      "  the VU line's one-pass clause in 2 blocks, the last (line 32): one-pass blend (outside "
       "code 36): 90 pairs a picture in one pass (0 of code 36), 3900 triangles, 0 code 36 "
       "commands unfused, 0 of the pairs native draws' (0 triangles) (29 pairs kept two-pass a "
       "picture: not proven 29)",
@@ -184,7 +199,7 @@ def run_case(name, args, work):
                     z.write(os.path.join(src, f), f)
             argv.append(zpath)
         elif a in ("phone", "appimage_end.log", "odd.log", "pacing.log", "tickrate.log",
-                   "units.log", "glc.log"):
+                   "units.log", "glc.log", "breaks.log"):
             argv.append(os.path.join(FIX, a))
         else:
             argv.append(a)
@@ -209,6 +224,37 @@ def check_hands():
     want = (2, [4, 2, 0, 199], 2, 8.0)
     if got != want:
         print("report_read_test: hand_counts %r, want %r" % (got, want))
+        return 1
+    return 0
+
+
+def check_wake():
+    """the presents line's wake part: the measured allowance and where it came from read where the
+    line has it, the line without it (a build before the measure) read as before"""
+    sys.path.insert(0, os.path.join(ROOT, "tools"))
+    import types
+    import report_read  # noqa: E402
+    new = ("; presents paced to 0.6 a step (lowest not held, 93 refused, 0 drops, 0 climbs, climbs "
+           "refused 0; the balance halved by 2 steps late, 598 steps past their due time by the "
+           "wake alone (at most 1.42 ms), the wake allowance 1.45 ms (the second latest of the "
+           "last 64 sleeps' wakes)); GPU span 26.5 ms")
+    old = ("; presents paced to 0.6 a step (lowest not held, 93 refused, 0 drops, 0 climbs, climbs "
+           "refused 0; the balance halved by 0 steps late, 598 steps past their due time by the "
+           "wake alone (at most 0.21 ms)); GPU span 26.5 ms")
+    got = []
+    for text in (new, old):
+        m = report_read.R_BUDGET_HALVED.search(text)
+        if not m:
+            print("report_read_test: wake: no match in %r" % text)
+            return 1
+        b = types.SimpleNamespace(refused=None, not_idle=None, halved=int(m.group(1)),
+                                  wake_only=int(m.group(2)), wake_max=m.group(3),
+                                  wake_allow=m.group(4), wake_from=m.group(5))
+        got.append(report_read.held_text(b))
+    want = ["halved 2, wake 598 (at most 1.42 ms, allowance 1.45 ms: the second latest of the last "
+            "64 sleeps' wakes)", "halved 0, wake 598 (at most 0.21 ms)"]
+    if got != want:
+        print("report_read_test: wake: %r, want %r" % (got, want))
         return 1
     return 0
 
@@ -705,7 +751,7 @@ def main():
     write = "--write" in sys.argv[1:]
     work = os.path.join(os.getcwd(), "report_read_test")
     os.makedirs(work, exist_ok=True)
-    bad = (check_hands() + check_split() + check_bench() + check_gap() + check_gap_in_place() +
+    bad = (check_hands() + check_wake() + check_split() + check_bench() + check_gap() + check_gap_in_place() +
            check_live() + check_live_stages() + check_flick() + check_diag() +
            check_bench_not_window() + check_bench_undo())
     try:

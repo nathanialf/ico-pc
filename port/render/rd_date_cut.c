@@ -50,7 +50,9 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "rd_cost_rows.h"
 #include "rd_cost_split.h" /* the rc bench's row: the snapshot held */
+#include "rd_date_area.h"  /* the snapshot's pass over its area */
 #include "rd_date_cut.h"
 #include "rd_date_one.h"
 #include "rd_replay.h"
@@ -354,6 +356,12 @@ RhiTexture rd__date_snapshot(Replay *r, RdTargetRec *tc, uint32_t tcId, const Rh
         /* the snapshot was touched elsewhere since: nothing of it is known */
         take = (RhiRect){0, 0, w, h};
     }
+    /* the rc bench's row (rd_cost_rows.h): the snapshot's pass not drawn, SCENE's left open */
+    if (rd__cost_rows_date_skip() && sn->colorState == RHI_STATE_SHADER_READ) {
+        rd__cost_rows_note();
+        g_rdPerf.rowReplaced++; /* the bench's count of the snapshots the row left out */
+        return sn->color;
+    }
     RhiCommandList cl = rd__replay_cl();
     rd__replay_end_pass(r);
     /* the rc bench's row (rd_cost_split.h): the snapshot held read, the
@@ -375,6 +383,7 @@ RhiTexture rd__date_snapshot(Replay *r, RdTargetRec *tc, uint32_t tcId, const Rh
     p.colorCount = 1;
     p.width = sn->tw;
     p.height = sn->th;
+    (void)rd__date_area_pass(&p, take); /* over take alone, not loaded (rd_date_area.c) */
     rhi_cmd_begin_render_pass(cl, &p);
     rd__replay_viewport(w, h);
     /* the same full-target triangle and viewport, cut to the area */

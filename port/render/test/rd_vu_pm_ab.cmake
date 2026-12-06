@@ -14,7 +14,8 @@
 # rd__vpm_replay_begin, so one replay drew every pass "not made yet"): the pictures byte for
 # byte, B's stats line "N premultiplied passes through the lean entries" with N above 0 over the
 # list with dual-source blending and over it without (the path ran on both; each fixture's count
-# printed), A's 0.
+# printed), A's 0; with dual-source blending an FBA entry (vu_np_pm_fba_*_ps) among them over the
+# list (the boat scene's sea).
 # That count is required in MODE=ab alone (and MODE=unmade's verdict, below): after a self-test
 # the play replays ask for the pipelines in the background, never waited for, so whether a pass
 # of the tool's one replay drew through an entry is the queue's timing, not the unit's (the
@@ -46,6 +47,7 @@ set(env_mali ICO_VK_FAKE_LIMITS=mali ICO_VK_FAKE_VENDOR=0x13B5 ICO_VK_FAKE_API=1
              ICO_VK_FAKE_NO_DUAL=1 ICO_VK_FAKE_NO_VERTEX_STORES=1 ICO_VK_FAKE_NO_DST=1
              ICO_VK_FAKE_NO_DYNAMIC=1)
 set(totalNd 0)
+set(fbaSeen FALSE)
 set(fake "")
 if(MODE STREQUAL "unmade" OR MODE STREQUAL "nevermade")
   # the check's own frame decides: one fixture, the device's dual-source blending (the unit's)
@@ -234,6 +236,9 @@ foreach(name IN LISTS names)
                    "${draws_a} -> ${draws_b}, passes ${passes_a} -> ${passes_b}")
     if(blendMode STREQUAL "dual")
       math(EXPR total "${total} + ${n_b}")
+      if(e_b MATCHES "vu_np_pm_fba_")
+        set(fbaSeen TRUE)
+      endif()
     else()
       math(EXPR totalNd "${totalNd} + ${n_b}")
     endif()
@@ -245,6 +250,10 @@ if(i EQUAL 0)
 endif()
 if(MODE STREQUAL "ab" AND total EQUAL 0)
   message(FATAL_ERROR "rd_vu_pm_ab: no pass went through the premultiplied entries over the list")
+endif()
+if(MODE STREQUAL "ab" AND NOT fbaSeen)
+  message(FATAL_ERROR "rd_vu_pm_ab: no pass went through an FBA entry (vu_np_pm_fba_*_ps) over the "
+                      "list with dual-source blending")
 endif()
 if(MODE STREQUAL "ab" AND totalNd EQUAL 0)
   message(FATAL_ERROR "rd_vu_pm_ab: no pass went through the entries' _nodual builds over the list "

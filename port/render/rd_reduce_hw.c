@@ -193,6 +193,11 @@ void rd__reduce_hw_end(void)
     s_rh.window = s_rh.pend = false;
 }
 
+bool rd__reduce_hw_window(void)
+{
+    return s_rh.window && !s_rh.testing;
+}
+
 void rd__reduce_hw_note(const RdPipeKeyInt *key, const struct IcoDrawCB *cb)
 {
     if (!s_rh.window || !key || !cb) {

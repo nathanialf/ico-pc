@@ -1,0 +1,9 @@
+# rd_ro_stencil_ab (port/render/test/rd_ro_stencil_ab.cmake): SCENE's read-only pass after the
+# shadow break leaving its stencil untouched (rd_ro_stencil.c) against the stencil loaded, at the
+# Pixel 4 XL's setting on dynamic rendering and on the VkRenderPass path.  A name a line, no
+# QUANTITY words: each fixture's untouched passes are the test's report (over the list at least
+# one is required).
+#
+# SHADOW: a shadow window (the volumes in SCENE's pass, the count, the levels, the composites) and
+# the fog read in place in the read-only pass after it
+fx-shadow-wide

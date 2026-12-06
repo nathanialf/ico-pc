@@ -83,6 +83,10 @@ static struct {
     /* the estimates' state, the render thread's alone: reads, whole job,
        own reads, interpolation, the submit thread's job */
     PaceRtTyp readsTyp, pictureTyp, cpuTyp, interpTyp, submitTyp;
+    /* the longest picture since the game thread's last take whose own reads
+       ran over 7/4 of their typical before it, and that typical (0: none;
+       under lock: ico_render_thread_take_reads_over) */
+    uint64_t readsOverNs, readsOverTypNs;
     /* the further presents the game thread held back by them in the 10 s
        block, by why (pace_policy.h PaceRtHold; the game thread's) */
     unsigned held, heldMiss, heldOverrun, heldBehind;
@@ -102,8 +106,9 @@ static struct {
     /* the misses judged in the block (pace_policy.h PaceStepEvent): counted
        toward the back-off, outliers (the longest outlier picture's GPU time
        and its typical); the back-offs ended by the pictures fitting, at
-       the limit */
-    unsigned counted, outliers, fitEnds, limitEnds;
+       the limit, by their own steps' misses, and the third counted misses
+       that began none after one so */
+    unsigned counted, outliers, fitEnds, limitEnds, missEnds, refused;
     Uint64 outlierNs, outlierTypNs;
     Uint64 lateStartMaxNs, missMaxNs, stepPlanNs;
     /* the plan's parts as last noted: a step between frames, the margin's
@@ -1368,7 +1373,18 @@ static int SDLCALL rt_main(void *u)
                    PaceRtTyp): the reads of its own less the waits (at
                    least 1 ns, 0 is "not known") */
                 const uint64_t own = reads > waits ? reads - waits : 1u;
+                const uint64_t ownTyp = pace_rt_typ_ns(&s_rt.cpuTyp);
 
+                if (pace_step_reads_outlier(own, ownTyp)) {
+                    /* far over the ones before it: the step rule's judging
+                       of a miss it held (pace_policy.h pace_step_est_reads) */
+                    SDL_LockMutex(s_rt.lock);
+                    if (own > s_rt.readsOverNs) {
+                        s_rt.readsOverNs = own;
+                        s_rt.readsOverTypNs = ownTyp;
+                    }
+                    SDL_UnlockMutex(s_rt.lock);
+                }
                 pace_rt_typ_note(&s_rt.readsTyp, reads);
                 pace_rt_typ_note(&s_rt.pictureTyp, t1 - t0);
                 pace_rt_typ_note(&s_rt.cpuTyp, own);
@@ -1627,6 +1643,7 @@ FmMode ico_render_thread_start(void)
         memset(&s_rt.readsTyp, 0, sizeof(s_rt.readsTyp));
         memset(&s_rt.pictureTyp, 0, sizeof(s_rt.pictureTyp));
         memset(&s_rt.cpuTyp, 0, sizeof(s_rt.cpuTyp));
+        s_rt.readsOverNs = s_rt.readsOverTypNs = 0;
         memset(&s_rt.interpTyp, 0, sizeof(s_rt.interpTyp));
         memset(&s_rt.submitTyp, 0, sizeof(s_rt.submitTyp));
         s_rt.stepCloseMean = s_rt.stepCloseDev = 0;
@@ -1883,6 +1900,20 @@ void ico_render_thread_note_fill(uint64_t waitNs, bool late)
     pace_rt_trace_sum_fill(&s_rt.asks, waitNs, late);
 }
 
+bool ico_render_thread_take_reads_over(uint64_t *ownNs, uint64_t *typNs)
+{
+    *ownNs = *typNs = 0;
+    if (!s_rt.lock) {
+        return false;
+    }
+    SDL_LockMutex(s_rt.lock);
+    *ownNs = s_rt.readsOverNs;
+    *typNs = s_rt.readsOverTypNs;
+    s_rt.readsOverNs = s_rt.readsOverTypNs = 0;
+    SDL_UnlockMutex(s_rt.lock);
+    return *ownNs != 0;
+}
+
 void ico_render_thread_note_fix(uint64_t fixNs)
 {
     pace_rt_trace_sum_fix(&s_rt.asks, fixNs);
@@ -1931,6 +1962,8 @@ void ico_render_thread_note_step(uint64_t readWaitNs, bool missed, uint64_t miss
         s_rt.fallbacks += ev->began ? 1u : 0u;
         s_rt.fitEnds += ev->ended == PACE_STEP_END_FIT ? 1u : 0u;
         s_rt.limitEnds += ev->ended == PACE_STEP_END_LIMIT ? 1u : 0u;
+        s_rt.missEnds += ev->ended == PACE_STEP_END_MISS ? 1u : 0u;
+        s_rt.refused += ev->refused ? 1u : 0u;
         if (ev->judged == PACE_STEP_OUTLIER) {
             s_rt.outliers++;
             if (ev->miss.picNs > s_rt.outlierNs) {
@@ -2002,6 +2035,7 @@ void ico_render_thread_block_line(double stepMs, double stepCpuMs, double pictur
     const unsigned fallbacks = s_rt.fallbacks;
     const unsigned counted = s_rt.counted, outliers = s_rt.outliers;
     const unsigned fitEnds = s_rt.fitEnds, limitEnds = s_rt.limitEnds;
+    const unsigned missEnds = s_rt.missEnds, refused = s_rt.refused;
     const double outlierMs = (double)s_rt.outlierNs / 1e6;
     const double outlierTypMs = (double)s_rt.outlierTypNs / 1e6;
     const unsigned backoffSteps = s_rt.backoffSteps;
@@ -2012,13 +2046,14 @@ void ico_render_thread_block_line(double stepMs, double stepCpuMs, double pictur
     RdSubmitBlock sb;
     unsigned closes;
     double closeMs, closeMaxMs;
-    char rt[1536], st[2048], cores[1600];
+    char rt[2048], st[2048], cores[1600];
     CpuPlaceHist gc, rc, sc;
 
     s_rt.held = s_rt.heldMiss = s_rt.heldOverrun = s_rt.heldBehind = 0;
     s_rt.lateStarts = s_rt.misses = s_rt.backoffSteps = s_rt.pictureMisses = 0;
     s_rt.smallMisses = s_rt.widens = s_rt.fallbacks = 0;
     s_rt.counted = s_rt.outliers = s_rt.fitEnds = s_rt.limitEnds = 0;
+    s_rt.missEnds = s_rt.refused = 0;
     s_rt.outlierNs = s_rt.outlierTypNs = 0;
     s_rt.lateStartMaxNs = s_rt.missMaxNs = 0;
     s_rt.leftOut = 0;
@@ -2168,7 +2203,7 @@ void ico_render_thread_block_line(double stepMs, double stepCpuMs, double pictur
                  "typical %.1f ms), %u the third in %u steps; %u the game's own; latest %.1f ms "
                  "past it; %u steps planned at the whole period after the pictures' (back-offs "
                  "ended: %u by the pictures between frames fitting, %u at the limit of %u "
-                 "steps))",
+                 "steps, %u by their own steps' misses; %u not begun after one so))",
                  pictureCpuMs, b.idlePercent, b.waitMaxMs, b.busyMaxMs, b.pictures,
                  s_rt.mode == FM_MODE_SYNC ? ", sync" : "", tb.interpMs, tb.walkMs, tb.submitMs,
                  tb.waitMs, tb.retired, held, heldMiss, heldOverrun, heldBehind,
@@ -2186,7 +2221,7 @@ void ico_render_thread_block_line(double stepMs, double stepCpuMs, double pictur
                  pictureMisses, smallMisses, (double)PACE_STEP_MISS_FLOOR_NS / 1e6, widens, counted,
                  outliers, outlierMs, outlierTypMs, fallbacks, PACE_STEP_MISS_WINDOW,
                  misses - pictureMisses, missMaxMs, backoffSteps, fitEnds, limitEnds,
-                 PACE_STEP_BACKOFF_STEPS);
+                 PACE_STEP_BACKOFF_STEPS, missEnds, refused);
     } else {
         snprintf(rt, sizeof(rt), "render thread: off (CPU %.1f ms a picture on the game thread)",
                  pictureCpuMs);

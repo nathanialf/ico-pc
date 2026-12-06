@@ -104,11 +104,13 @@ foreach(i RANGE ${last})
     endif()
   endforeach()
   foreach(fault 0 64)
-    # the bench's candidate
+    # the bench's candidate, alone (ICO_RD_BENCH_ROWS, the remote's bench-run ROWS: the
+    # rows whose names hold "native draw off"), the baseline always run
     set(pics "${OUT}/bench${i}-${fault}")
     file(MAKE_DIRECTORY "${pics}")
     execute_process(COMMAND "${CMAKE_COMMAND}" -E env ICO_VK_FAKE_LIMITS=moltenvk
                             ICO_RD_NATIVE_DRAW=1 ICO_RD_NATIVE_FAULT=${fault}
+                            ICO_RD_BENCH_ROWS=native_draw_off
                             "${TOOL}" "${dump}" "${OUT}/b${i}-${fault}.png" ${args} --bench 1
                             --bench-candidates "${pics}"
                     RESULT_VARIABLE rc OUTPUT_VARIABLE out ERROR_VARIABLE err)

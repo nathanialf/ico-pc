@@ -32,8 +32,15 @@
 #                   the bench's rows)
 #   rd_aura_cost.c  the aura's move's and list 11's cost split
 #                   (rd_aura_cost.h): the modes the bench's rows set, read by
-#                   rd_fx_plan.c and rd_late_pass.c in every build (off but on
-#                   the bench's rows)
+#                   rd_fx_plan.c, rd_late_pass.c, rd_replay.c, rd_aura_move.c
+#                   and rd_pass_area.c in every build (off but on the bench's
+#                   rows)
+#   rd_zhide.c      the hook of the rows that leave out what SCENE's depth
+#                   hides wholly (rd_zhide.h): read by rd_replay_vu.c in every
+#                   build, off but on the bench's rows
+#   rd_zhide_model.c their CPU model and switch, which rd_bench.c and
+#                   rd_replay_tool --sheet-tris alone call
+target_sources(ico_render PRIVATE rd_zhide.c rd_zhide_model.c)
 target_sources(ico_render PRIVATE rd_bench.c rd_bench_pipes.c rd_bench_undo.c rd_live_held.c
                                   rd_live_flick.c ../platform/flick_watch.c
                                   ../platform/cut_watch.c rd_post_cost.c rd_aura_cost.c)
@@ -54,6 +61,73 @@ target_sources(ico_render PRIVATE rd_floor.c)
 # (rd_adreno_rows.h), called by rd_bench.c, rd_replay.c and rd_fx_plan.c (one test each outside
 # the bench)
 target_sources(ico_render PRIVATE rd_adreno_rows.c)
+# rd_gpuclock.c: the rc bench's calibration pass at every bench replay's walk end and the GPU
+# clock's files (rd_gpuclock.h), called by rd_replay.c, rd_perf.c and rd_bench_run.c
+target_sources(ico_render PRIVATE rd_gpuclock.c)
+# rd_gpuclock_test (CPU): the calibration's stamps' span and what it takes out of the picture's
+# time, the GPU clock files' line (none reads on a host) and the sample that then reads nothing
+add_executable(rd_gpuclock_test test/rd_gpuclock_test.c)
+target_compile_options(rd_gpuclock_test PRIVATE ${ICO_SEMANTIC_OPTIONS} ${ICO_PORT_WARNINGS})
+target_include_directories(rd_gpuclock_test PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}"
+                                               "${CMAKE_SOURCE_DIR}/port/rhi"
+                                               "${CMAKE_SOURCE_DIR}/port/shaders"
+                                               "${CMAKE_SOURCE_DIR}/port/platform")
+target_link_libraries(rd_gpuclock_test PRIVATE ico_render)
+if(NOT WIN32)
+    target_link_libraries(rd_gpuclock_test PRIVATE m)
+endif()
+if(COMMAND ico_copy_sdl3_dll)
+    ico_copy_sdl3_dll(rd_gpuclock_test)
+endif()
+if(ICO_RUN_TESTS)
+    add_test(NAME rd_gpuclock COMMAND rd_gpuclock_test)
+endif()
+# rd_pass_order.c: a picture's pieces of GPU work in their order with their median times
+# (rd_pass_order.h), read by rd_bench_run.c (the baseline's line a frame) and the window's summary
+target_sources(ico_render PRIVATE rd_pass_order.c)
+# rd_pass_order_test (CPU): the table from synthetic timed replays (medians, like pieces kept
+# apart, a piece some replays lack, the order, the bytes, the line's words)
+add_executable(rd_pass_order_test test/rd_pass_order_test.c)
+target_compile_options(rd_pass_order_test PRIVATE ${ICO_SEMANTIC_OPTIONS} ${ICO_PORT_WARNINGS})
+target_include_directories(rd_pass_order_test PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}"
+                                                 "${CMAKE_SOURCE_DIR}/port/rhi"
+                                                 "${CMAKE_SOURCE_DIR}/port/shaders"
+                                                 "${CMAKE_SOURCE_DIR}/port/platform")
+target_link_libraries(rd_pass_order_test PRIVATE ico_render)
+if(NOT WIN32)
+    target_link_libraries(rd_pass_order_test PRIVATE m)
+endif()
+if(COMMAND ico_copy_sdl3_dll)
+    ico_copy_sdl3_dll(rd_pass_order_test)
+endif()
+if(ICO_RUN_TESTS)
+    add_test(NAME rd_pass_order COMMAND rd_pass_order_test)
+endif()
+# rd_sheet_price.c: the rc bench's price of a fold of stacked additive sheets (rd_sheet_price.h),
+# called by rd_bench.c, rd_replay_vu.c and rd_adreno_rows.c (one test each outside the bench)
+target_sources(ico_render PRIVATE rd_sheet_price.c)
+# rd_sheet_price_test (rd_sheet_price, CPU): its run finder on synthetic command streams (the
+# boat's shape, the breaks, the member's rule) and its rows' words
+add_executable(rd_sheet_price_test test/rd_sheet_price_test.c)
+target_compile_options(rd_sheet_price_test PRIVATE ${ICO_SEMANTIC_OPTIONS} ${ICO_PORT_WARNINGS})
+target_include_directories(rd_sheet_price_test PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}"
+                                                  "${CMAKE_SOURCE_DIR}/port/rhi"
+                                                  "${CMAKE_SOURCE_DIR}/port/shaders"
+                                                  "${CMAKE_SOURCE_DIR}/port/platform")
+target_link_libraries(rd_sheet_price_test PRIVATE ico_render)
+if(NOT WIN32)
+    target_link_libraries(rd_sheet_price_test PRIVATE m)
+endif()
+if(COMMAND ico_copy_sdl3_dll)
+    ico_copy_sdl3_dll(rd_sheet_price_test)
+endif()
+if(ICO_RUN_TESTS)
+    add_test(NAME rd_sheet_price COMMAND rd_sheet_price_test)
+endif()
+# rd_reduce_rows.c: the rc bench's reduction rows, the reduction's draw by other bodies
+# (rd_reduce_rows.h), called by rd_bench.c, rd_pixel_plan.c and rd_sprite_straight.c (one test
+# each outside the bench)
+target_sources(ico_render PRIVATE rd_reduce_rows.c)
 # rd_nodual_bench.c: the bench's rows without dual-source blending
 # (rd_nodual_bench.h), called by rd_bench.c alone
 target_sources(ico_render PRIVATE rd_nodual_bench.c)
@@ -113,8 +187,10 @@ if(ICO_RUN_TESTS AND TARGET rd_replay_tool)
 endif()
 
 # rd_bench_pic_ab (test/rd_bench_pic_ab.cmake): rd_replay_tool --bench 1
-# --bench-candidates on lavapipe over rd_pixel's dump and the fixtures of
-# test/fixtures/lists/bench_pic.txt (the PowerVR phone's aura frame, the clear
+# --bench-candidates on lavapipe over the fixtures of
+# test/fixtures/lists/bench_pic.txt (not rd_pixel's dump: its run at the
+# tool's own setting asserted nothing the fixture's does not, and the
+# fixture rd_dump left the test Not Run in a build without rd_pixel_test) (the PowerVR phone's aura frame, the clear
 # skip on): the phone's candidates and the picture check (bench_pic.h); every
 # exact candidate's picture the baseline's where the baseline reproduces its
 # own, and the tests' fake (ICO_RD_BENCH_FAKE=1) caught in some rounds and
@@ -123,14 +199,12 @@ if(ICO_RUN_TESTS AND TARGET rd_replay_tool)
     file(MAKE_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/bench_pic_ab")
     add_test(NAME rd_bench_pic_ab
              COMMAND "${CMAKE_COMMAND}" -DTOOL=$<TARGET_FILE:rd_replay_tool>
-                     "-DDUMP=${CMAKE_CURRENT_BINARY_DIR}/rd_pixel_frame.rddump"
                      -DFIXTURE_TOOL=$<TARGET_FILE:rd_fixture_tool>
                      "-DFIXTURES=${ICO_FIXTURE_DIR}" "-DFIXTURE_HELPERS=${ICO_FIXTURE_HELPERS}"
                      "-DLIST=${ICO_FIXTURE_DIR}/lists/bench_pic.txt"
                      "-DOUT=${CMAKE_CURRENT_BINARY_DIR}/bench_pic_ab"
                      -P "${CMAKE_CURRENT_SOURCE_DIR}/test/rd_bench_pic_ab.cmake")
-    set_tests_properties(rd_bench_pic_ab PROPERTIES SKIP_REGULAR_EXPRESSION "SKIP:"
-                                                    FIXTURES_REQUIRED rd_dump TIMEOUT 7200)
+    set_tests_properties(rd_bench_pic_ab PROPERTIES SKIP_REGULAR_EXPRESSION "SKIP:" TIMEOUT 7200)
     if(_env)
         set_tests_properties(rd_bench_pic_ab PROPERTIES ENVIRONMENT "${_env}")
     endif()
@@ -225,25 +299,28 @@ if(ICO_RUN_TESTS AND TARGET rd_replay_tool)
     endif()
 endif()
 
-# rd_cost_split_ab (test/rd_cost_split_ab.cmake): rd_replay_tool --bench 1
-# --bench-candidates on lavapipe over the fixtures of test/fixtures/lists/cost_split.txt at the
-# Pixel 4 XL's setting without the local read: the rows that split list 3, list 0 and the glow
-# (rd_cost_split.h) offered by family, each knock-out removing commands and each mode's "cost
-# split:" line (it changed something), the baseline's traffic by piece printed, the picture after
-# the bench the one before it.  No device: SKIP.
+# rd_cost_split_ab, rd_cost_split_glow_ab, rd_cost_split_lamps_ab (test/rd_cost_split_ab.cmake): rd_replay_tool
+# --bench 1 --bench-candidates on lavapipe over the fixtures of test/fixtures/lists/cost_split.txt
+# (list 3's and list 0's rows), cost_split_glow.txt (the glow's) and cost_split_lamps.txt (a
+# lamps frame's glow rows; three tests for the time budget) at the Pixel 4 XL's setting without the local read: the rows that split list 3, list 0
+# and the glow (rd_cost_split.h) offered by family, each knock-out removing commands and each
+# mode's "cost split:" line (it changed something), the baseline's traffic by piece printed, the
+# picture after the bench the one before it.  No device: SKIP.
 if(ICO_RUN_TESTS AND TARGET rd_replay_tool)
-    file(MAKE_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/cost_split_ab")
-    add_test(NAME rd_cost_split_ab
-             COMMAND "${CMAKE_COMMAND}" -DTOOL=$<TARGET_FILE:rd_replay_tool>
-                     -DFIXTURE_TOOL=$<TARGET_FILE:rd_fixture_tool>
-                     "-DFIXTURES=${ICO_FIXTURE_DIR}" "-DFIXTURE_HELPERS=${ICO_FIXTURE_HELPERS}"
-                     "-DLIST=${ICO_FIXTURE_DIR}/lists/cost_split.txt"
-                     "-DOUT=${CMAKE_CURRENT_BINARY_DIR}/cost_split_ab"
-                     -P "${CMAKE_CURRENT_SOURCE_DIR}/test/rd_cost_split_ab.cmake")
-    set_tests_properties(rd_cost_split_ab PROPERTIES SKIP_REGULAR_EXPRESSION "SKIP:" TIMEOUT 3600)
-    if(_env)
-        set_tests_properties(rd_cost_split_ab PROPERTIES ENVIRONMENT "${_env}")
-    endif()
+    foreach(_cs cost_split cost_split_glow cost_split_lamps)
+        file(MAKE_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/${_cs}_ab")
+        add_test(NAME rd_${_cs}_ab
+                 COMMAND "${CMAKE_COMMAND}" -DTOOL=$<TARGET_FILE:rd_replay_tool>
+                         -DFIXTURE_TOOL=$<TARGET_FILE:rd_fixture_tool>
+                         "-DFIXTURES=${ICO_FIXTURE_DIR}" "-DFIXTURE_HELPERS=${ICO_FIXTURE_HELPERS}"
+                         "-DLIST=${ICO_FIXTURE_DIR}/lists/${_cs}.txt"
+                         "-DOUT=${CMAKE_CURRENT_BINARY_DIR}/${_cs}_ab"
+                         -P "${CMAKE_CURRENT_SOURCE_DIR}/test/rd_cost_split_ab.cmake")
+        set_tests_properties(rd_${_cs}_ab PROPERTIES SKIP_REGULAR_EXPRESSION "SKIP:" TIMEOUT 3600)
+        if(_env)
+            set_tests_properties(rd_${_cs}_ab PROPERTIES ENVIRONMENT "${_env}")
+        endif()
+    endforeach()
 endif()
 
 # rd_floor_ab (test/rd_floor_ab.cmake): rd_replay_tool --bench 1 --bench-candidates on lavapipe
@@ -268,6 +345,24 @@ if(ICO_RUN_TESTS AND TARGET rd_replay_tool)
     endif()
 endif()
 
+# rd_gpuclock_ab (test/rd_gpuclock_ab.cmake): rd_replay_tool --bench 1 on lavapipe over one
+# fixture at 640x480, the baseline alone, with the calibration pass (ICO_RD_BENCH_CAL=1) and
+# without it (the tool's default): its line, its time in the row line and the CSV, one pass and
+# its draws more, none without it, the picture after the bench the one before it.  No device: SKIP.
+if(ICO_RUN_TESTS AND TARGET rd_replay_tool)
+    file(MAKE_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/gpuclock_ab")
+    add_test(NAME rd_gpuclock_ab
+             COMMAND "${CMAKE_COMMAND}" -DTOOL=$<TARGET_FILE:rd_replay_tool>
+                     -DFIXTURE_TOOL=$<TARGET_FILE:rd_fixture_tool>
+                     "-DFIXTURES=${ICO_FIXTURE_DIR}" "-DFIXTURE_HELPERS=${ICO_FIXTURE_HELPERS}"
+                     -DFIXTURE=fx-shadow-wide "-DOUT=${CMAKE_CURRENT_BINARY_DIR}/gpuclock_ab"
+                     -P "${CMAKE_CURRENT_SOURCE_DIR}/test/rd_gpuclock_ab.cmake")
+    set_tests_properties(rd_gpuclock_ab PROPERTIES SKIP_REGULAR_EXPRESSION "SKIP:" TIMEOUT 600)
+    if(_env)
+        set_tests_properties(rd_gpuclock_ab PROPERTIES ENVIRONMENT "${_env}")
+    endif()
+endif()
+
 # rd_adreno_ab (test/rd_adreno_ab.cmake): rd_replay_tool --bench 1 --bench-candidates on
 # lavapipe over the fixtures of test/fixtures/lists/adreno.txt at the Pixel 4 XL's setting without
 # the local read and the adreno rows alone (ICO_RD_BENCH_ROWS=adreno), twice a fixture: the
@@ -275,17 +370,43 @@ endif()
 # (ICO_RD_MBLUR_PASS=1: its blend's row): each row offered as the list declares, its "adreno:"
 # line (it took effect), the exact rows' pictures the baseline's.  No device: SKIP.
 if(ICO_RUN_TESTS AND TARGET rd_replay_tool)
-    file(MAKE_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/adreno_ab")
-    add_test(NAME rd_adreno_ab
+    # four shards over one script (-DPART; the merge check's two minutes a test): rd_adreno_ab
+    # the module's, LRZ and Z write rows; rd_adreno_edge_ab MBEDGE's run; rd_adreno_probes_ab the nine probe
+    # draws; rd_adreno_mbprobes_ab the motion blur's eight and the constant form's run
+    foreach(_adr "rd_adreno_ab;main" "rd_adreno_edge_ab;edge" "rd_adreno_probes_ab;probes"
+                 "rd_adreno_mbprobes_ab;mbprobes")
+        list(GET _adr 0 _adr_name)
+        list(GET _adr 1 _adr_part)
+        file(MAKE_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/${_adr_name}")
+        add_test(NAME ${_adr_name}
+                 COMMAND "${CMAKE_COMMAND}" -DTOOL=$<TARGET_FILE:rd_replay_tool>
+                         -DFIXTURE_TOOL=$<TARGET_FILE:rd_fixture_tool>
+                         "-DFIXTURES=${ICO_FIXTURE_DIR}" "-DFIXTURE_HELPERS=${ICO_FIXTURE_HELPERS}"
+                         "-DLIST=${ICO_FIXTURE_DIR}/lists/adreno.txt"
+                         "-DOUT=${CMAKE_CURRENT_BINARY_DIR}/${_adr_name}" "-DPART=${_adr_part}"
+                         -P "${CMAKE_CURRENT_SOURCE_DIR}/test/rd_adreno_ab.cmake")
+        set_tests_properties(${_adr_name} PROPERTIES SKIP_REGULAR_EXPRESSION "SKIP:" TIMEOUT 3600)
+        if(_env)
+            set_tests_properties(${_adr_name} PROPERTIES ENVIRONMENT "${_env}")
+        endif()
+    endforeach()
+endif()
+# rd_adreno_rej_ab: the same script on lists/adreno_rej.txt with the four rejection rows alone
+# (ICO_RD_BENCH_ROWS naming them: rd_adreno_rows.h REJ_*): offered, their lines, the exact
+# ones' pictures the baseline's.  No device: SKIP.
+if(ICO_RUN_TESTS AND TARGET rd_replay_tool)
+    file(MAKE_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/adreno_rej_ab")
+    add_test(NAME rd_adreno_rej_ab
              COMMAND "${CMAKE_COMMAND}" -DTOOL=$<TARGET_FILE:rd_replay_tool>
                      -DFIXTURE_TOOL=$<TARGET_FILE:rd_fixture_tool>
                      "-DFIXTURES=${ICO_FIXTURE_DIR}" "-DFIXTURE_HELPERS=${ICO_FIXTURE_HELPERS}"
-                     "-DLIST=${ICO_FIXTURE_DIR}/lists/adreno.txt"
-                     "-DOUT=${CMAKE_CURRENT_BINARY_DIR}/adreno_ab"
+                     "-DLIST=${ICO_FIXTURE_DIR}/lists/adreno_rej.txt"
+                     "-DROWS=4_layers_failing,4_failing_layers"
+                     "-DOUT=${CMAKE_CURRENT_BINARY_DIR}/adreno_rej_ab"
                      -P "${CMAKE_CURRENT_SOURCE_DIR}/test/rd_adreno_ab.cmake")
-    set_tests_properties(rd_adreno_ab PROPERTIES SKIP_REGULAR_EXPRESSION "SKIP:" TIMEOUT 3600)
+    set_tests_properties(rd_adreno_rej_ab PROPERTIES SKIP_REGULAR_EXPRESSION "SKIP:" TIMEOUT 600)
     if(_env)
-        set_tests_properties(rd_adreno_ab PROPERTIES ENVIRONMENT "${_env}")
+        set_tests_properties(rd_adreno_rej_ab PROPERTIES ENVIRONMENT "${_env}")
     endif()
 endif()
 
@@ -506,9 +627,32 @@ endif()
 # The bench's tests that hold a player's path keep no label: rd_bench_pic_ab,
 # rd_bench_hist_ab, rd_live_pic_ab, rd_native_live_ab, rd_nodual_bench_ab_*.
 foreach(_bt rd_bench rd_bench_ab rd_bench_lamp_undo_ab rd_post_cost_ab rd_aura_cost_ab
-            rd_cost_split_ab rd_floor_ab rd_adreno_ab rd_why_ab rd_live_held_ab rd_flick_ab
-            rd_cut_ab)
+            rd_cost_split_ab rd_cost_split_glow_ab rd_cost_split_lamps_ab rd_floor_ab
+            rd_adreno_ab rd_adreno_edge_ab rd_adreno_probes_ab
+            rd_adreno_mbprobes_ab rd_adreno_rej_ab rd_why_ab rd_live_held_ab rd_flick_ab rd_cut_ab)
     if(TEST ${_bt})
         set_property(TEST ${_bt} APPEND PROPERTY LABELS bench)
     endif()
 endforeach()
+
+# rd_vu_pp_rows.c: the VU pre-pass priced on the rc bench (off, on, recorded twice, its record the
+# other buffered way) and its records' content key (rd_vu_pp_rows.h; docs/port/RENDER_PERF_3.md,
+# "The VU pre-pass's passes")
+target_sources(ico_render PRIVATE rd_vu_pp_rows.c)
+# rd_vu_pp_rows_test (CPU): the content key (equal inputs one key, a byte changed or moved between
+# parts another; the sabotage twin: a key without the parts' lengths collides on a moved byte) and
+# the unchanged count between two pictures' keys (a multiset match; the sabotage twin: a match that
+# reuses a key counts too many); the rows' words and names
+add_executable(rd_vu_pp_rows_test test/rd_vu_pp_rows_test.c)
+target_compile_options(rd_vu_pp_rows_test PRIVATE ${ICO_SEMANTIC_OPTIONS} ${ICO_PORT_WARNINGS})
+target_include_directories(rd_vu_pp_rows_test PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}"
+                                                  "${CMAKE_SOURCE_DIR}/port/rhi"
+                                                  "${CMAKE_SOURCE_DIR}/port/shaders"
+                                                  "${CMAKE_SOURCE_DIR}/port/platform")
+target_link_libraries(rd_vu_pp_rows_test PRIVATE ico_render)
+if(COMMAND ico_copy_sdl3_dll)
+    ico_copy_sdl3_dll(rd_vu_pp_rows_test)
+endif()
+if(ICO_RUN_TESTS)
+    add_test(NAME rd_vu_pp_rows COMMAND rd_vu_pp_rows_test)
+endif()

@@ -24,6 +24,9 @@ static bool s_on;
  * where they are); the job's hand-over still open (rd__reads_done) */
 static _Thread_local int t_onR;
 static _Thread_local bool t_handed;
+/* rd__reads_hold: this job's reads go on past a picture's end (the paused
+ * scene's self-test: two pictures of one frame in one job) */
+static _Thread_local bool t_readsHeld;
 /* the outer job's start (rd__now_ms) and the reads of the last picture
  * handed over, from that start to rd__reads_done (rd_thread_take_reads_ns;
  * both the render thread's own) */
@@ -397,6 +400,9 @@ static void runTramp(Tramp *t, bool picture)
     t->fn(t->arg);
     if (outer) {
         t_origJob = false; /* its list kept for the submit thread already */
+    }
+    if (outer) {
+        t_readsHeld = false; /* the job's end ends its reads, held or not */
     }
     rd__reads_done();
     if (outer && t_retireKept) {
@@ -790,9 +796,14 @@ void rd__thread_retire_kept(void)
     }
 }
 
+void rd__reads_hold(bool on)
+{
+    t_readsHeld = on;
+}
+
 void rd__reads_done(void)
 {
-    if (!t_handed) {
+    if (!t_handed || t_readsHeld) {
         return;
     }
     t_handed = false;

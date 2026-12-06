@@ -1530,7 +1530,7 @@ void rd__sheet_bake_grow(const RdTexRec *t, uint32_t dw, uint32_t dh, uint32_t *
 /* t's texels uploaded whole at the next replay */
 static void sheetDirtyAll(RdTexRec *t)
 {
-    rd__hold_tex_changed(); /* the paused scene's hold (rd_hold.h) */
+    rd__hold_tex_changed(t, RD_HOLD_TEX_SHEET); /* the paused scene's hold (rd_hold.h) */
     if (!t->dirty) {
         g_rd.texDirtyCount++;
     }

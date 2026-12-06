@@ -8,23 +8,26 @@
  * vertex shader (it returned in the end), so OpenGL never started there.
  * The limit now follows the compile's progress: the waiting thread reads
  * the compile thread's CPU clock at each of its slices, and only time in
- * which nothing compiled counts against the limit:
+ * which that thread did no work counts against the limit:
  *
  *  - the wait is cut into windows of GL_PROGRESS_WINDOW_NS (1 s);
- *  - a window in which the compile thread used GL_PROGRESS_THREAD_PERMILLE
- *    (10 %) of it or more is progress "by the compile thread";
- *  - else, a window in which the process's other threads (the process's
- *    CPU clock less the waiting thread's own and the compile thread's)
- *    used GL_PROGRESS_OTHERS_PERMILLE (50 %) of it or more is progress "by
- *    other threads": a driver that compiles on threads of its own leaves
- *    the calling thread idle.  Half a core, not any use: the game's own
- *    threads (the sound, the render thread) use some all the time, so this
- *    signal can take a stalled driver for a working one while the game
- *    keeps a core half busy; the log line names which signal decided;
+ *  - a window in which the judged compile thread used
+ *    GL_PROGRESS_THREAD_PERMILLE (10 %) of it or more is progress; nothing
+ *    else is: not the process's other threads, which hold the port's other
+ *    compile thread (the start-up one and the after-the-start one compile
+ *    at the same time), the render thread, the game's threads and the
+ *    sound, and which no portable clock tells apart from a driver's helper
+ *    threads.  A start-up compile blocked in the driver while the other
+ *    thread compiles, or a module a pipeline waits for while the game
+ *    keeps a core busy, is idle;
  *  - the time since the last window with progress is the idle time; the
- *    compile is abandoned when it reaches the limit.  Without either clock
- *    (a system that offers none) no window is progress and the limit is
- *    the wall time, as before.
+ *    compile is abandoned when it reaches the limit.  Without the compile
+ *    thread's clock (a system that offers none, or the driver's own
+ *    parallel compile polled from the calling thread, where the work is on
+ *    threads of the driver's that cannot be told from the game's) no
+ *    window is progress and the limit is the wall time, the rule before
+ *    the clocks.  The process's other threads' CPU time is still read and
+ *    logged beside the thread's, for the reader of a log only.
  *
  * The clocks: Linux and Android pthread_getcpuclockid for the compile
  * thread (captured on it), CLOCK_THREAD_CPUTIME_ID and
@@ -39,7 +42,6 @@
 
 #define GL_PROGRESS_WINDOW_NS 1000000000ull
 #define GL_PROGRESS_THREAD_PERMILLE 100u
-#define GL_PROGRESS_OTHERS_PERMILLE 500u
 
 /* a thread's CPU clock, readable from another thread */
 typedef struct GlCpuThread {
@@ -60,8 +62,7 @@ bool gl_cpu_process_ns(uint64_t *ns);
 
 typedef enum GlProgressBy {
     GL_PROGRESS_NONE = 0,
-    GL_PROGRESS_THREAD = 1, /* the compile thread used the CPU */
-    GL_PROGRESS_OTHERS = 2  /* the process's other threads did (a driver's own) */
+    GL_PROGRESS_THREAD = 1 /* the compile thread used the CPU */
 } GlProgressBy;
 
 /* the rule's state over one wait; the clocks are cumulative readings */
@@ -74,7 +75,7 @@ typedef struct GlProgress {
     uint64_t thrBegin, procBegin, selfBegin;
     uint64_t thrLast, procLast, selfLast;
     GlProgressBy lastBy; /* the last window with progress: by what */
-    uint32_t windowsThread, windowsOthers, windowsIdle;
+    uint32_t windowsThread, windowsIdle;
 } GlProgress;
 
 /* The wait begins at now with these readings (a missing clock: false and
@@ -84,8 +85,8 @@ void gl_progress_begin(GlProgress *p, uint64_t now, bool haveThr, uint64_t thr, 
 /* One slice's readings; returns the idle time (now less the end of the
  * last window with progress, or the wait's start). */
 uint64_t gl_progress_step(GlProgress *p, uint64_t now, uint64_t thr, uint64_t proc, uint64_t self);
-/* The compile thread's CPU over the wait so far, and the other threads'
- * (0 without the clock). */
+/* The compile thread's CPU over the wait so far, and the process's other
+ * threads' (the log's reading only; 0 without the clock). */
 uint64_t gl_progress_thread_used(const GlProgress *p);
 uint64_t gl_progress_others_used(const GlProgress *p);
 /* The words of a signal for the log lines. */

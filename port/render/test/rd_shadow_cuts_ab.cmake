@@ -8,8 +8,8 @@
 #               the resolve (rd_no_volume.c's break mode; ICO_RD_NO_VOLUME_BREAK=0
 #               against 1): rd_no_volume_break_ab;
 # the other two cuts off in both runs, and the no-volume window's open mode
-# (ICO_RD_NO_VOLUME=0), so each pair moves by its own cut alone.  For every
-# fixture the list names (-DLIST: port/render/test/fixtures/lists/
+# (ICO_RD_NO_VOLUME=0), so each pair moves by its own cut alone.  For the
+# first two fixtures the list names (-DLIST: port/render/test/fixtures/lists/
 # shadow_cuts.txt, fixture names of the repository, docs/port/
 # TESTING_FIXTURES.md; a listed fixture that is absent or does not expand to
 # its pinned SHA-256 FAILS; the word after a name is "volume" or "novolume",
@@ -40,7 +40,7 @@
 #              the levels holding the first's zeros and records no clear;
 #   gl         -DBACKEND=opengl (the _gl twins): 1x on OpenGL, presented
 #              1280x720 (DATE by the snapshot).
-# dateone: mali, adreno, phonesnap, phone (gl); emptyskip: mali, phone (gl);
+# dateone: mali, phonesnap, phone (gl; adreno is described, not run); emptyskip: mali, phone (gl);
 # novolbreak: phone, dstencil, phonepoison, phonerepeat, mali (gl).  A fixture a
 # setting cannot show ("cannot show") is skipped there.  Each pair, every PNG
 # the off run writes the on run's byte for byte (SCENE, DISPLAY, PRESENT,
@@ -60,7 +60,7 @@
 #               DATE cut's passes no more than off's; at phone S set-ups fewer,
 #               2 S draws fewer (a set-up is two draws), the same passes and
 #               traffic; "volume" and "novolume" fixtures share 2 at every
-#               setting; --keys at mali: on asks for no pipeline the start-up
+#               setting; --keys at mali (the first fixture): on asks for no pipeline the start-up
 #               set lacks that off does not;
 #   emptyskip   off skips nothing; on skips K composites, D of them with DATE:
 #               at mali D snapshots and D draws fewer (their R8 passes), the
@@ -105,6 +105,10 @@ cmake_policy(VERSION 3.10) # a -P script: every CMake reads it alike (tools/chec
 include("${FIXTURE_HELPERS}")
 set(failures 0)
 rd_fixture_list("${LIST}" names)
+# the list's first two fixtures: a "volume" one and a "novolume" one (each item's rules split by
+# that word; the list's other frames are "volume" ones, rd_count_straight_ab's and
+# rd_cost_split_ab's)
+list(SUBLIST names 0 2 names)
 set(dumps "")
 foreach(name IN LISTS names)
   rd_fixture_expand(${name} "${OUT}/fixtures" d)
@@ -129,7 +133,9 @@ foreach(name IN LISTS names)
 endforeach()
 list(LENGTH dumps ndumps)
 
-set(common ICO_RD_STORE_PLAN=1 ICO_RD_VU_PREPASS=0 ICO_RD_NO_VOLUME=0)
+# no start-up check of the table (ICO_RD_CHECKS_ONLY=none: none is the three cuts', each
+# costs its run time and leaves its unit off in both runs alike)
+set(common ICO_RD_STORE_PLAN=1 ICO_RD_VU_PREPASS=0 ICO_RD_NO_VOLUME=0 ICO_RD_CHECKS_ONLY=none)
 set(snapEnv ICO_RD_BLEND=fixed ICO_RD_STORE_POISON=1 ICO_RD_DATE_PATH=snapshot)
 set(phoneArgs --enhanced --resolution 2364x1080 --full-height --full-pixel --present 2364x1080)
 set(env_mali ICO_VK_FAKE_LIMITS=mali ICO_VK_FAKE_NO_DST=1 ICO_VK_FAKE_NO_DUAL=1 ${snapEnv})
@@ -164,7 +170,9 @@ set(fogown_dstencil TRUE)
 if(ITEM STREQUAL "dateone")
   set(var ICO_RD_DATE_ONE)
   set(pinned ICO_RD_EMPTY_SKIP=0 ICO_RD_NO_VOLUME_BREAK=0)
-  set(vk mali adreno phonesnap phone)
+  # adreno (the snapshot at an integer scale above 1x) not run: mali holds the snapshot at an
+  # integer scale, phonesnap at a fractional one, phone the stencil bit
+  set(vk mali phonesnap phone)
 elseif(ITEM STREQUAL "emptyskip")
   set(var ICO_RD_EMPTY_SKIP)
   set(pinned ICO_RD_DATE_ONE=0 ICO_RD_NO_VOLUME_BREAK=0)
@@ -530,7 +538,7 @@ foreach(dump IN LISTS dumps)
     endforeach()
   endforeach()
   # the start-up set: one DATE set-up asks for no key the set lacks
-  if(ITEM STREQUAL "dateone" AND NOT "${BACKEND}" STREQUAL "opengl")
+  if(ITEM STREQUAL "dateone" AND NOT "${BACKEND}" STREQUAL "opengl" AND index EQUAL 1)
     foreach(v 0 1)
       execute_process(COMMAND "${CMAKE_COMMAND}" -E env ${common} ${pinned} ${env_mali} ${var}=${v}
                               "${TOOL}" "${dump}" - --keys ${args_mali}

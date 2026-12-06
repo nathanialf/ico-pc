@@ -20,9 +20,12 @@
 #include <time.h>
 #include <unistd.h>
 #include "../core/region.h"
-#include "../game/options.h"     /* ico_opt_set_skip_opening: in memory alone */
-#include "../game/state_rules.h" /* ico_state_can_save_here, ico_state_result_text */
-#include "../input/pad_script.h" /* the presses: a pad script the game reads at its ticks */
+#include "../game/options.h"       /* ico_opt_set_skip_opening: in memory alone */
+#include "../game/state_rules.h"   /* ico_state_can_save_here, ico_state_result_text */
+#include "../input/input.h"        /* ico_input_camera_given: the camera stick given */
+#include "../input/input_sdl.h"    /* the remote's fingers, the touch screen now */
+#include "../input/pad_script.h"   /* the presses: a pad script the game reads at its ticks */
+#include "../input/remote_touch.h" /* the fingers' places and ids */
 #include "android/host_android.h"
 #include "bench_plan.h"   /* the first room's stage, the kept frames' kinds */
 #include "diag179_plan.h" /* the title's presses towards New Game (ico_d179_journey_press) */
@@ -51,6 +54,7 @@ extern int stage_no;
 extern int current_layout_id;
 extern int systemStatus[12];
 extern int mpegPlay;
+extern int mpegPlayReturnStage; /* StageManager.c: the stage a movie returns to */
 
 #define QUEUE_MAX 32
 #define FILES_MAX 32
@@ -85,15 +89,27 @@ typedef struct Run {
     IcoD179Journey j;
     /* state-load, state-save: waiting for the result */
     int stateWait;
+    /* finger, drag, idle with the remote's fingers down: the places (0 .. 1
+       of the window: drag's from, to and last sent), drag's start */
+    float from[2], to[2], at[2];
+    int idleWait;
 } Run;
 
 static Run s_cur;
 /* the last finished */
 static uint32_t s_lastId;
-static char s_lastVerb[16], s_lastState[12], s_lastResult[200];
+static char s_lastVerb[16], s_lastState[12], s_lastResult[320];
 /* the pad: the remote's script loaded; hold's buttons */
 static int s_padRemote;
 static unsigned s_hold;
+
+/* the remote's fingers (remote_touch.h): 0 drag's, 1 .. 9 finger's; down
+   and where (0 .. 1 of the window), as the remote sent them */
+static struct {
+    int down;
+    float x, y;
+} s_fing[ICO_REMOTE_FINGERS + 1];
+
 /* the state loads */
 static IcoStateDoneFn s_prevDone;
 static void *s_prevDoneUser;
@@ -146,6 +162,7 @@ static void seen_now(IcoRemoteSeen *s)
     s->pauseLayout = current_layout_id == r->layout_pause;
     s->titleMenu = s->titleStage && title_menu(r);
     s->movie = mpegPlay != 0;
+    s->attract = !s->titleStage && mpegPlayReturnStage == r->stage_title;
     s->loading = data_loading != 0;
     s->control = ico_remote_control(s->titleStage, s->playLayout, s->movie, s->loading,
                                     systemStatus[5] != 0, boyGObj != NULL);
@@ -214,6 +231,247 @@ static void refuse(uint32_t id, const char *text, const char *why)
     snprintf(s_lastState, sizeof(s_lastState), "refused");
     snprintf(s_lastResult, sizeof(s_lastResult), "%s", why);
     fprintf(stderr, "window: remote: command %u (%s): refused: %s\n", id, text, why);
+}
+
+/* ------------------------------------------------------------ the fingers */
+
+static int fingers_down(void)
+{
+    int n = 0;
+
+    for (int i = 0; i <= ICO_REMOTE_FINGERS; i++) {
+        n += s_fing[i].down != 0;
+    }
+    return n;
+}
+
+static void finger_send(int i, float x, float y, int kind)
+{
+    ico_input_sdl_remote_finger(ico_remote_finger_id(i), x, y, kind);
+    s_fing[i].down = kind != ICO_TOUCH_UP;
+    s_fing[i].x = x;
+    s_fing[i].y = y;
+}
+
+/* release: every finger of the remote lifted where it is; how many */
+static int fingers_lift(void)
+{
+    int n = 0;
+
+    for (int i = 0; i <= ICO_REMOTE_FINGERS; i++) {
+        if (s_fing[i].down) {
+            finger_send(i, s_fing[i].x, s_fing[i].y, ICO_TOUCH_UP);
+            n++;
+        }
+    }
+    return n;
+}
+
+/* what the touch screen's fingers hold now: "stick+look+r2", "none" */
+static const char *touch_holds(const IcoRemoteTouchNow *t, char *buf, size_t n)
+{
+    size_t at = 0;
+
+    buf[0] = '\0';
+    for (int i = -2; i < ICO_TOUCH_BUTTONS && at + 1 < n; i++) {
+        const int on = i == -2 ? t->stick : i == -1 ? t->look : (t->pressed >> i) & 1u;
+        const char *name = ico_remote_spot_ctl_name(i == -2   ? ICO_RSPOT_STICK
+                                                    : i == -1 ? ICO_RSPOT_LOOK
+                                                              : i);
+        if (on) {
+            const int w = snprintf(buf + at, n - at, "%s%s", at ? "+" : "", name);
+            at = w > 0 && (size_t)w < n - at ? at + (size_t)w : n - 1;
+        }
+    }
+    if (buf[0] == '\0') {
+        snprintf(buf, n, "none");
+    }
+    return buf;
+}
+
+/* the camera stick the game's last read was given, and what the touch
+   screen holds, for a finger's or a drag's result */
+static void stick_words(char *buf, size_t n)
+{
+    IcoCameraGiven g;
+    IcoRemoteTouchNow t;
+    char holds[96];
+
+    ico_input_camera_given(&g);
+    ico_input_sdl_remote_touch_now(&t);
+    snprintf(buf, n,
+             "camera stick %u,%u (pushed %u,%u, %s, Invert %s, Mirror %s, read %lu); "
+             "touch holds %s",
+             g.rx, g.ry, g.pushedRx, g.pushedRy,
+             g.from == 1   ? "live"
+             : g.from == 2 ? "script"
+                           : "no frame",
+             (g.turned & 3u) == 3u ? "x+y"
+             : g.turned & 1u       ? "x"
+             : g.turned & 2u       ? "y"
+                                   : "none",
+             g.mirror ? "on" : "off", g.reads, touch_holds(&t, holds, sizeof(holds)));
+}
+
+/* a spot's place in words: "look (2468,869 px)" */
+static void place_words(const IcoRemoteSpot *sp, const float at[2], char *buf, size_t n)
+{
+    const IcoTouchLayout *l = ico_input_sdl_touch_layout();
+    char w[48];
+
+    snprintf(buf, n, "%s (%.0f,%.0f px)", ico_remote_spot_words(sp, w, sizeof(w)),
+             (double)(at[0] * (float)l->outW), (double)(at[1] * (float)l->outH));
+}
+
+/* before a finger goes down: the remote's pad script ended (the fingers
+   reach the game through the live pad); refused (0) while hold keeps
+   buttons, which the end would let go */
+static int pad_to_live(void)
+{
+    char why[96];
+
+    if (s_hold != 0) {
+        finish("refused",
+               "%s held by hold: release first (a finger cannot reach the game while the "
+               "remote's pad script holds the pad; press a button with a finger instead)",
+               ico_remote_buttons_words(s_hold, why, sizeof(why)));
+        return 0;
+    }
+    if (s_padRemote) {
+        ico_pad_script_clear();
+        s_padRemote = 0;
+        fprintf(stderr,
+                "window: remote: command %u (%s): the remote's pad script ended: the "
+                "pad is the live controls' for the fingers\n",
+                s_cur.c.id, s_cur.c.text);
+    }
+    window_bench_remote_drives(1);
+    return 1;
+}
+
+static void finger_begin(const IcoRemoteCmd *c)
+{
+    char why[200];
+    const int i = c->finger;
+    IcoRemoteTouchNow t;
+    float at[2];
+
+    ico_input_sdl_remote_touch_now(&t);
+    if (c->touch == ICO_RF_DOWN && s_fing[i].down) {
+        finish("refused", "finger %d is down already (move it or lift it: finger %d up)", i, i);
+        return;
+    }
+    if (c->touch != ICO_RF_DOWN && !s_fing[i].down) {
+        finish("refused", "finger %d is not down (finger %d down SPOT first)", i, i);
+        return;
+    }
+    if (c->touch == ICO_RF_UP) {
+        at[0] = s_fing[i].x;
+        at[1] = s_fing[i].y;
+    } else if (ico_remote_spot_place(ico_input_sdl_touch_layout(), &c->spot[0], &at[0], &at[1], why,
+                                     sizeof(why)) != 0) {
+        finish("failed", "%s", why);
+        return;
+    }
+    if (c->touch == ICO_RF_DOWN) {
+        if (!t.acts && !t.editing) {
+            finish("failed", "the touch controls take no touch now (Touch controls Off, or a "
+                             "gamepad connected with Touch controls on Auto)");
+            return;
+        }
+        if (!pad_to_live()) {
+            return;
+        }
+    }
+    finger_send(i, at[0], at[1], c->touch);
+    s_cur.at[0] = at[0];
+    s_cur.at[1] = at[1];
+    s_cur.endTick = ico_host_main_ticks() + 2u;
+}
+
+static void drag_begin(const IcoRemoteCmd *c)
+{
+    char why[200];
+    IcoRemoteTouchNow t;
+
+    ico_input_sdl_remote_touch_now(&t);
+    if (s_fing[0].down) {
+        finish("refused", "drag's finger is down already (release first)");
+        return;
+    }
+    if (ico_remote_spot_place(ico_input_sdl_touch_layout(), &c->spot[0], &s_cur.from[0],
+                              &s_cur.from[1], why, sizeof(why)) != 0 ||
+        ico_remote_spot_place(ico_input_sdl_touch_layout(), &c->spot[1], &s_cur.to[0], &s_cur.to[1],
+                              why, sizeof(why)) != 0) {
+        finish("failed", "%s", why);
+        return;
+    }
+    if (!t.acts && !t.editing) {
+        finish("failed", "the touch controls take no touch now (Touch controls Off, or a gamepad "
+                         "connected with Touch controls on Auto)");
+        return;
+    }
+    if (!pad_to_live()) {
+        return;
+    }
+    finger_send(0, s_cur.from[0], s_cur.from[1], ICO_TOUCH_DOWN);
+    s_cur.at[0] = s_cur.from[0];
+    s_cur.at[1] = s_cur.from[1];
+    s_cur.endTick = s_cur.startTick + c->ticks + c->hold;
+}
+
+/* finger: done two Main ticks after its event (the game read the pad after
+   the touch step that took it) */
+static void finger_step(unsigned tick)
+{
+    static const char *const moves[3] = {"down", "moved", "lifted"};
+    char where[96], stick[256];
+
+    if (tick < s_cur.endTick) {
+        return;
+    }
+    if (s_cur.c.touch == ICO_RF_UP) {
+        const IcoTouchLayout *l = ico_input_sdl_touch_layout();
+        snprintf(where, sizeof(where), "its last place (%.0f,%.0f px)",
+                 (double)(s_cur.at[0] * (float)l->outW), (double)(s_cur.at[1] * (float)l->outH));
+    } else {
+        place_words(&s_cur.c.spot[0], s_cur.at, where, sizeof(where));
+    }
+    stick_words(stick, sizeof(stick));
+    finish("done", "%s; finger %d %s at %s", stick, s_cur.c.finger, moves[s_cur.c.touch], where);
+}
+
+/* drag: the finger moved to its place for this Main tick; at the end of
+   the hold the stick read, then the finger lifted */
+static void drag_step(unsigned tick)
+{
+    char a[96], b[96], stick[256];
+    float at[2];
+
+    if (tick < s_cur.endTick) {
+        ico_remote_drag_at(s_cur.from, s_cur.to, s_cur.c.ticks, tick - s_cur.startTick, at);
+        if (at[0] != s_cur.at[0] || at[1] != s_cur.at[1]) {
+            finger_send(0, at[0], at[1], ICO_TOUCH_MOVE);
+            s_cur.at[0] = at[0];
+            s_cur.at[1] = at[1];
+        }
+        return;
+    }
+    stick_words(stick, sizeof(stick));
+    finger_send(0, s_cur.to[0], s_cur.to[1], ICO_TOUCH_UP);
+    place_words(&s_cur.c.spot[0], s_cur.from, a, sizeof(a));
+    place_words(&s_cur.c.spot[1], s_cur.to, b, sizeof(b));
+    finish("done", "before the lift %s; dragged %s to %s over %u ticks, held %u, lifted at %u",
+           stick, a, b, s_cur.c.ticks, s_cur.c.hold, tick);
+}
+
+/* the verbs that load a pad script, refused while the remote's fingers are
+   down (the script would take the pad from them) */
+static int pad_verb(int verb)
+{
+    return verb == ICO_RV_PRESS || verb == ICO_RV_HOLD || verb == ICO_RV_STICK ||
+           verb == ICO_RV_TITLE || verb == ICO_RV_PLAY || verb == ICO_RV_NEW_GAME ||
+           verb == ICO_RV_SKIP || verb == ICO_RV_PAUSE || verb == ICO_RV_UNPAUSE;
 }
 
 /* ------------------------------------------------------- the state's result */
@@ -522,12 +780,26 @@ static void begin(const IcoRemoteCmd *c)
     ico_d179_journey_init(&s_cur.j);
     fprintf(stderr, "window: remote: command %u (%s): begins at Main tick %u\n", c->id, c->text,
             tick);
+    if (pad_verb(c->verb) && fingers_down() > 0) {
+        finish("refused",
+               "the remote's fingers are down (%d): a pad script would take the pad from them; "
+               "lift them first (finger ID up, or release)",
+               fingers_down());
+        return;
+    }
     switch (c->verb) {
     case ICO_RV_PING:
         finish("done", "the remote is here (run %s)", s_run);
         break;
-    case ICO_RV_PRESS:
     case ICO_RV_IDLE:
+        if (fingers_down() > 0) {
+            /* the fingers keep the pad: a wait alone, no script */
+            s_cur.idleWait = 1;
+            s_cur.endTick = tick + 1u + c->ticks;
+            break;
+        }
+        /* fall through */
+    case ICO_RV_PRESS:
         if (press(c->verb == ICO_RV_PRESS ? c->buttons : 0u, c->ticks, &s_cur.endTick) != 0) {
             finish("failed", "the pad script was refused");
         }
@@ -550,12 +822,27 @@ static void begin(const IcoRemoteCmd *c)
         }
         break;
     }
-    case ICO_RV_RELEASE:
+    case ICO_RV_RELEASE: {
+        const int lifted = fingers_lift();
         s_hold = 0;
         ico_pad_script_clear();
         s_padRemote = 0;
         window_bench_remote_drives(0);
-        finish("done", "the pad is the live controls' again");
+        if (lifted > 0) {
+            finish("done",
+                   "the pad is the live controls' again (%d of the remote's fingers "
+                   "lifted)",
+                   lifted);
+        } else {
+            finish("done", "the pad is the live controls' again");
+        }
+        break;
+    }
+    case ICO_RV_FINGER:
+        finger_begin(c);
+        break;
+    case ICO_RV_DRAG:
+        drag_begin(c);
         break;
     case ICO_RV_SKIP_OPENING:
         ico_opt_set_skip_opening(1);
@@ -799,8 +1086,31 @@ static void step(void)
         s_cur.lastMoveMs = now;
     }
     switch (s_cur.c.verb) {
-    case ICO_RV_PRESS:
+    case ICO_RV_FINGER:
+        finger_step(tick);
+        if (!s_cur.active) {
+            return;
+        }
+        break;
+    case ICO_RV_DRAG:
+        drag_step(tick);
+        if (!s_cur.active) {
+            return;
+        }
+        break;
     case ICO_RV_IDLE:
+        if (s_cur.idleWait) {
+            if (tick >= s_cur.endTick) {
+                char stick[256];
+                stick_words(stick, sizeof(stick));
+                finish("done", "%s; %u Main ticks waited with the remote's fingers down", stick,
+                       s_cur.c.ticks);
+                return;
+            }
+            break;
+        }
+        /* fall through */
+    case ICO_RV_PRESS:
     case ICO_RV_STICK:
         if (tick > s_cur.endTick) {
             finish("done", "Main ticks %u to %u", s_cur.endTick - s_cur.c.ticks,
@@ -1003,6 +1313,28 @@ static void status_fill(IcoRemoteStatus *s)
         (void)ico_remote_bench_words(rep.text, s);
     }
     s->padRemote = s_padRemote;
+    {
+        IcoRemoteTouchNow t;
+        IcoCameraGiven g;
+
+        ico_input_sdl_remote_touch_now(&t);
+        s->touchDevice = t.device;
+        s->touchFingers = t.fingers;
+        s->touchRemote = t.remote;
+        s->touchShown = t.shown;
+        s->touchActs = t.acts;
+        s->touchEditor = t.editing;
+        (void)touch_holds(&t, s->touchHolds, sizeof(s->touchHolds));
+        ico_input_camera_given(&g);
+        s->camFrom = g.from;
+        s->camRx = g.rx;
+        s->camRy = g.ry;
+        s->camPushedRx = g.pushedRx;
+        s->camPushedRy = g.pushedRy;
+        s->camTurned = g.turned;
+        s->camMirror = g.mirror;
+        s->camReads = g.reads;
+    }
     s->cmdSeen = s_seen;
     s->cmdQueued = s_qN;
     s->cmdRun = s_cur.active ? s_cur.c.id : 0u;
@@ -1050,6 +1382,52 @@ static void status_tick(int force)
 }
 
 /* ------------------------------------------------------------ the calls */
+
+void window_remote_env_early(void)
+{
+    char files[ICO_PATH_MAX], dir[ICO_PATH_MAX], path[ICO_PATH_MAX], text[2048];
+    if (ico_android_files_dir(files, sizeof(files)) != 0 ||
+        ico_path_join(dir, sizeof(dir), files, "remote") != 0 ||
+        ico_path_join(path, sizeof(path), dir, "env.txt") != 0) {
+        return;
+    }
+    FILE *f = ico_fopen(path, "rb");
+    if (f == NULL) {
+        return; /* the usual start: no switch asked */
+    }
+    const size_t k = fread(text, 1, sizeof(text) - 1, f);
+    text[k] = '\0';
+    fclose(f);
+    /* removed before anything is applied: a start that ends inside the
+       renderer's set-up does not take the switches again */
+    const int removed = remove(path) == 0;
+    int taken = 0, refused = 0;
+    for (char *line = text; *line != '\0';) {
+        char *end = line + strcspn(line, "\n");
+        const char keep = *end;
+        *end = '\0';
+        char name[ICO_REMOTE_ENV_MAX], value[ICO_REMOTE_ENV_MAX], why[160];
+        const int r = ico_remote_env_line(line, name, value, why, sizeof(why));
+        if (r > 0) {
+            const char *before = getenv(name);
+            fprintf(stderr,
+                    "window: remote: switch %s=%s for this start, from remote/env.txt (a release "
+                    "candidate's measurement; %s)\n",
+                    name, value,
+                    before != NULL ? "over the value the start had" : "not set before");
+            (void)setenv(name, value, 1);
+            taken++;
+        } else if (r < 0) {
+            fprintf(stderr, "window: remote: remote/env.txt: a line refused: %s\n", why);
+            refused++;
+        }
+        line = keep != '\0' ? end + 1 : end;
+    }
+    fprintf(stderr,
+            "window: remote: remote/env.txt: %d switch%s taken, %d refused; the file %s (the "
+            "next start is without them)\n",
+            taken, taken == 1 ? "" : "es", refused, removed ? "removed" : "NOT removed");
+}
 
 void window_remote_start(void)
 {

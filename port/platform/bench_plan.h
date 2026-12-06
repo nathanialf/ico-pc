@@ -75,9 +75,9 @@
                                                        : ICO_BENCH_BLOCKS_ROUNDS)
 /* frames kept a run at most (the four of the opening, the four of the new
    game's scenes and the deja vu scene, the play picture with the effects,
-   the first room in play, the paused picture), the bytes of one at most and of all held at
-   once (a dump of the phone's frames is about 8 MB) */
-#define ICO_BENCH_FRAMES 12
+   the first room in play, the paused picture, the remote's title screen), the bytes of one at
+   most and of all held at once (a dump of the phone's frames is about 8 MB) */
+#define ICO_BENCH_FRAMES 13
 #define ICO_BENCH_FRAME_BYTES (64u << 20)
 #define ICO_BENCH_HELD_BYTES (192u << 20)
 
@@ -124,6 +124,8 @@ enum {
                                no movie), holding the motion blur where it is on: run first */
     ICO_BENCH_DEJA,         /* the deja vu scene (stage 40) with an aura object drawn (a Shadow
                                into AURA_WORK): the stage's slowest pictures on the Pixel 4 XL */
+    ICO_BENCH_TITLE,        /* the title screen (its fog over the whole picture): kept by the
+                               remote's `bench-keep title` alone, never picked by the bench */
     ICO_BENCH_KINDS
 };
 
@@ -323,12 +325,20 @@ typedef struct IcoBenchSample {
     float waitMs;    /* the render thread's wait for the GPU (the slot two pictures back) */
     uint32_t passes, draws, tris;
     uint16_t plan, noVolume, emptyComposites, merged, crackFills, presentScene;
+    uint16_t replaced; /* the draws a row replaced by its own body (RdPerfRecord rowReplaced) */
     uint8_t gpuValid;
     uint8_t excluded; /* a pipeline made in it, or not presented: left out */
     /* the check counters (RdPerfRecord): the attachments' bytes loaded and
        stored by the passes' load and store ops (colour and depth, MB), and the
        passes' render areas (Mpx: the texels each pass covers, not fragments) */
     float loadMB, storeMB, areaMpx;
+    /* the calibration pass's GPU time (port/render/rd_gpuclock.h: the same
+       fixed work at the end of every replay, taken out of gpuMs), calValid;
+       the GPU's clock in MHz (0: not read) and its busy percentage
+       (busyValid) when the replay was posted, where the app can read them */
+    float calMs;
+    uint8_t calValid, busyValid;
+    int16_t mhz, busy;
 } IcoBenchSample;
 
 /* a variant as the lines name it */
@@ -344,6 +354,8 @@ typedef struct IcoBenchVariantInfo {
     uint8_t pin;      /* its knock-out passed over at the walk, every plan the baseline's */
     uint8_t fam;      /* its families (bench_rows.h ICO_BENCH_FAM_*) */
     uint8_t floor;    /* a floor row's place in the frame's account (ICO_BENCH_FLOOR_*), 0 none */
+    uint8_t replaces; /* a row that replaces draws by its own body: the draws it replaced are
+                         counted, a row that replaced none in a timed replay is flagged */
 } IcoBenchVariantInfo;
 
 /* One frame's run: the variants, the schedule, every block's timed samples */
@@ -364,6 +376,10 @@ typedef struct IcoBenchRun {
 
 typedef struct IcoBenchResult {
     IcoBenchStat pic, gpu, wait;
+    /* the calibration pass's times (IcoBenchSample.calMs, cal.n 0: none),
+       the clock's and busy percentage's medians (-1: not read) */
+    IcoBenchStat cal;
+    double mhz, busy;
     double passes, draws, tris; /* medians */
     double delta, deltaLo, deltaHi;
     int deltaRounds;     /* rounds with a delta (0: none) */
@@ -382,6 +398,11 @@ typedef struct IcoBenchResult {
     IcoBenchStat pair;
     double pairLo, pairHi;
     int pairRuns;
+    /* a row that replaces draws (IcoBenchVariantInfo.replaces): the draws
+       it replaced over its timed samples kept, and the samples that
+       replaced at least one */
+    uint32_t replaced;
+    int replacedIn;
     unsigned flags; /* ICO_BENCH_FLAG_* */
 } IcoBenchResult;
 
@@ -390,14 +411,18 @@ typedef struct IcoBenchResult {
    the rounds', spans 0; two of them at least); and for a row that leaves
    work out (IcoBenchVariantInfo.removes) what contradicts its name: its
    passes up, its loaded MB up (more than ICO_BENCH_FLAG_MB), its picture
-   slower outside the noise */
+   slower outside the noise; for a row that replaces draws
+   (IcoBenchVariantInfo.replaces) that none was replaced in any timed replay
+   (replaced_none), or none in some of them (replaced_part) */
 #define ICO_BENCH_FLAG_NOISE 1u
 #define ICO_BENCH_FLAG_PASSES_UP 2u
 #define ICO_BENCH_FLAG_LOAD_UP 4u
 #define ICO_BENCH_FLAG_SLOWER 8u
+#define ICO_BENCH_FLAG_REPLACED_NONE 16u
+#define ICO_BENCH_FLAG_REPLACED_PART 32u
 #define ICO_BENCH_FLAG_MB 0.25
-/* "inside_noise+passes_up+loaded_up+slower" (the CSV's words, no commas),
-   "none" for 0 */
+/* "inside_noise+passes_up+loaded_up+slower+replaced_none+replaced_part" (the
+   CSV's words, no commas), "none" for 0 */
 const char *ico_bench_flag_words(unsigned flags, char *buf, size_t n);
 /* the flags of a result (r's differences and ranges set) for a row that
    leaves work out (removes) or not */
@@ -524,7 +549,19 @@ enum {
     ICO_BENCH_FLOOR_X_ALL,   /* one pass more loading and storing its colour, depth and stencil */
     ICO_BENCH_FLOOR_AREA,    /* SCENE's passes over their draws' boxes (the pass area widened) */
     ICO_BENCH_FLOOR_X_COPY,  /* SCENE's depth not copied for the fog (the copy before read again) */
-    ICO_BENCH_FLOOR_A_SCISSOR, /* A, list 0 under a one-pixel scissor (its vertices and draws) */
+    ICO_BENCH_FLOOR_A_SCISSOR,   /* A, list 0 under a one-pixel scissor (its vertices and draws) */
+    ICO_BENCH_FLOOR_A_NOZW,      /* A, list 0 without its Z write (its depth test kept) */
+    ICO_BENCH_FLOOR_A_NOZ,       /* A, list 0 with neither depth test nor Z write */
+    ICO_BENCH_FLOOR_RED_NEAREST, /* the reduction's texture read by one nearest tap (a bound) */
+    /* lists 1 and 2's work, each against A */
+    ICO_BENCH_FLOOR_B1,         /* A less list 1's draws, its passes kept */
+    ICO_BENCH_FLOOR_B2,         /* A less list 2's draws, its passes kept */
+    ICO_BENCH_FLOOR_A1_SCISSOR, /* A, list 1 under a one-pixel scissor */
+    ICO_BENCH_FLOOR_A2_SCISSOR, /* A, list 2 under a one-pixel scissor */
+    ICO_BENCH_FLOOR_A1_UNTEX,   /* A, list 1 untextured (no texture, alpha test or blending) */
+    ICO_BENCH_FLOOR_A2_UNTEX,   /* A, list 2 untextured */
+    ICO_BENCH_FLOOR_A12_NOZ,    /* A, lists 1 and 2 with neither depth test nor Z write */
+    ICO_BENCH_FLOOR_A12_NOZW,   /* A, lists 1 and 2 without their Z write (the test kept) */
     ICO_BENCH_FLOOR_KINDS
 };
 

@@ -884,6 +884,20 @@ int ico_android_game_state_play(void)
     return v;
 }
 
+/* IcoActivity.hintProbe ()I (host_android.h ico_android_hint_probe): whether
+   Android 12's Java hint manager makes a session, the same call rules */
+int ico_android_hint_probe(void)
+{
+    static jmethodID s_mid;
+    static int s_failed;
+    int v = -2;
+
+    if (!call_thermal("hintProbe", "()I", &s_mid, &s_failed, 1, NULL, &v)) {
+        return -2;
+    }
+    return v;
+}
+
 /* IcoActivity.batteryState ()[I (host_android.h ico_android_battery): the
    call rules of ico_android_display_modes (the method id once, a failed
    lookup remembered, local references deleted, an exception cleared), but

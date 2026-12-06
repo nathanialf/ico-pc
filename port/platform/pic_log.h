@@ -217,4 +217,17 @@ bool pic_rate_marked(double shownFps, double gpuMs, double cpuMs, double inForce
 size_t pic_rate_clause(double shownFps, double gpuMs, double cpuMs, double inForceFps,
                        double frameMs, double stepsMs, char *out, size_t cap);
 
+/* The keep frames' clause after the rate clause, for a block with timed keep
+   frames (a held picture: in a stage load the game presents the same picture
+   at the rate asked, a few ms of GPU each, so the rate clause's G mixes them
+   with the pictures drawn anew):
+     "; keep frames: 99 of the 397 timed pictures, their GPU work 5.7 ms a
+      picture; the pictures drawn anew 25.1 ms a picture (median 24.5 ms)"
+   keepN of timedN timed pictures, keepMs their mean GPU work, drawnMs and
+   drawnMedianMs the other pictures' mean and median (1 ms bins); "no
+   picture drawn anew timed" when all were keep frames.  The length; ""
+   without a timed keep frame (tools/phone_report.py rate reads it) */
+size_t pic_keep_clause(unsigned keepN, unsigned timedN, double keepMs, double drawnMs,
+                       double drawnMedianMs, char *out, size_t cap);
+
 #endif /* ICO_PLATFORM_PIC_LOG_H */

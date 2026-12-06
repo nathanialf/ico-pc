@@ -458,8 +458,16 @@ bool rd__aura_move_due(int l, uint32_t i, const RdAuraMovePlan **plan)
     return true;
 }
 
-void rd__aura_move_ran(uint32_t end)
+void rd__aura_move_ran(struct Replay *r, uint32_t end)
 {
+    if (rd__aura_cost_mode() == RD_AC_OPEN) {
+        RdTargetRec *t = rd__target_rec(rd_target(RD_TARGET_FEED128).id);
+        if (t && t->color.id && rd__aura_cost_take(RD_AC_OPEN)) {
+            rd__replay_end_pass(r); /* the range's last pass (FEED128 attached) */
+            rd__transition(rd__replay_cl(), t->color, &t->colorState, RHI_STATE_SHADER_READ);
+        }
+    }
+    rd__aura_cost_arm_load(); /* RD_AC_NO_LOAD's: SCENE's next pass */
     s_am.ran = true;
     s_am.end = end;
     s_am.pasteDue = end <= s_am.plan.pasteIdx;

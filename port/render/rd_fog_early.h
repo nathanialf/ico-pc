@@ -51,9 +51,9 @@
  * are forced: rd_core.c rd__sampled_depth), single-sampled, the fixed-
  * function blend (no exact blend, no GS state as shader data); not on the
  * local read (the fog is in the scene pass already), the buffer path or in
- * place.  On by default in a release candidate (ICO_RC_TOOLS) behind its
- * start-up self-test; in a release where the device table's FOG_EARLY says
- * so (no row sets it: off until the owner rules); off for a start after a
+ * place.  On by default in a release and a release candidate alike behind
+ * its start-up self-test (the owner's word of 2026-12-05; the device
+ * table's FOG_EARLY, set by no row, adds nothing); off for a start after a
  * lost one (ICO_LOSS_ROW).  ICO_RD_FOG_EARLY=0|1 is the tests' switch (1
  * forces it on whatever the default; the self-test still decides);
  * =sabotage makes the self-test's own replay take the copy before the
@@ -66,12 +66,8 @@
 
 #include "rd_internal.h"
 
-/* a release candidate's default (rd_native.c's pattern) */
-#if defined(ICO_RC_TOOLS) && ICO_RC_TOOLS
-#define RD_FOG_EARLY_RC_DEFAULT 1
-#else
-#define RD_FOG_EARLY_RC_DEFAULT 0
-#endif
+/* the build's default, on in a release too (rd_native.c's pattern) */
+#define RD_FOG_EARLY_DEFAULT 1
 
 /* how a fog was drawn (rd__fog_early_at_fog) */
 enum {

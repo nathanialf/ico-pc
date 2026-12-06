@@ -22,6 +22,13 @@
  *     knock-outs pinned, an effect's not, every knock-out leaving work out, the
  *     families; the pinned form (rd_bench_pin_skips): the NOPs put back and marked,
  *     the walk's test (rd_bench_skip.h) true at exactly those until cleared;
+ *   - the hidden-by-depth rows (rd_zhide.h): their marks (the scene family,
+ *     the draws row leaving work out, both counted as rows that replace
+ *     draws); the hook
+ *     (rd__zhide_arm, rd__zhide_skip): the draws row leaves out exactly the
+ *     hidden commands by mesh and payload offset and counts each, the
+ *     triangles row leaves out none and counts each command's marked ones, off
+ *     leaves out and counts nothing;
  *   - rd_bench_held_read (the live check's held verdict): a tick's later
  *     present's head copies from FEED_HELD and DISPLAY_HELD and the held
  *     glow's copy back from WORK3_HELD found at their place; the first
@@ -42,6 +49,7 @@
 #include "rd_bench_fx.h"   /* the frame's classes for the effects' pick */
 #include "rd_bench_skip.h" /* the pinned rows' actions passed over at the walk */
 #include "rd_live_held.h"
+#include "rd_zhide.h" /* the hidden-by-depth rows' hook */
 
 static int s_fail;
 
@@ -280,10 +288,10 @@ int main(void)
         {3, RDC_TEXTURE, TEX_SHADOW2, 0, 0, 0},
         {3, RDC_SCREEN, 0, 0, 0, ACT | B(COMPOSITES) | B(COMP2)},
         {4, RDC_TEXTURE_OFF, 0, 0, 0, 0},
-        {4, RDC_POST_STUB, 0, 0, RD_POST_FOG, ACT | B(FOG)},
-        {4, RDC_SCREEN, 0, 0, 0, ACT | B(FOG)},
+        {4, RDC_POST_STUB, 0, 0, RD_POST_FOG, ACT | B(FOG) | B(FOG_ALONE) | B(FOG_SPRITE)},
+        {4, RDC_SCREEN, 0, 0, 0, ACT | B(FOG) | B(FOG_ALONE)},
         {4, RDC_TARGET, scene, scene, 0, 0},
-        {4, RDC_SCREEN, 0, 0, 0, ACT},
+        {4, RDC_SCREEN, 0, 0, 0, ACT | B(L46_REST)},
         {7, RDC_TARGET, scene, scene, 0, 0},
         {7, RDC_TEXTURE_OFF, 0, 0, 0, 0},
         {7, RDC_POST_STUB, 0, 0, RD_POST_FLARE, ACT | B(MASK)},
@@ -556,6 +564,82 @@ int main(void)
         }
         for (int l = 0; l < RD_LIST_COUNT; l++) {
             free(sk[l]);
+        }
+    }
+
+    /* the hidden-by-depth rows (rd_zhide.h): their marks, then the hook */
+    {
+        static const int kSw[2] = {RD_BENCH_S_ZHIDE_DRAWS, RD_BENCH_S_ZHIDE_TRIS};
+        static const char *const kName[2] = {
+            "lists 4-6's draws wholly hidden by depth left out",
+            "lists 4-6's triangles wholly hidden by depth left out (marked hidden in their "
+            "meshes as the content table marks)"};
+        for (int i = 0; i < 2; i++) {
+            RdBenchVariant v;
+            memset(&v, 0, sizeof(v));
+            snprintf(v.name, sizeof(v.name), "%s", kName[i]);
+            v.sw = kSw[i];
+            v.exact = 1;
+            rd_bench_variant_marks(&v);
+            CHECK(v.fam == ICO_BENCH_FAM_SCENE && v.removes == (i == 0) && v.replaces == 1 &&
+                      v.pin == 0,
+                  "zhide row %d: families 0x%x removes %u replaces %u pin %u", i, v.fam, v.removes,
+                  v.replaces, v.pin);
+        }
+        /* three VU commands of two meshes: the first and third hidden, the
+           second with two triangles marked hidden */
+        RdZhideCmd k[3];
+        memset(k, 0, sizeof(k));
+        RdCmd c[4];
+        memset(c, 0, sizeof(c));
+        const uint32_t mesh[4] = {3, 3, 7, 7}, off[4] = {64, 512, 128, 4096};
+        for (int i = 0; i < 4; i++) {
+            c[i].type = RDC_MESH;
+            c[i].u[0] = mesh[i];
+            c[i].u[1] = off[i];
+        }
+        k[0] = (RdZhideCmd){rd__zhide_key(&c[0]), 1, 0};
+        k[1] = (RdZhideCmd){rd__zhide_key(&c[2]), 0, 2};
+        k[2] = (RdZhideCmd){rd__zhide_key(&c[1]), 1, 5};
+        /* sorted by key: (3, 64), (3, 512), (7, 128) */
+        const RdZhideCmd sorted[3] = {k[0], k[2], k[1]};
+        RdCmd other = c[0];
+        other.type = RDC_SKINNED; /* a skinned command of a hidden key: never left out */
+        for (int mode = RD_ZHIDE_OFF; mode <= RD_ZHIDE_TRIS; mode++) {
+            rd__zhide_arm(mode, sorted, 3);
+            g_rdPerf.rowReplaced = 0;
+            int out = 0;
+            for (int i = 0; i < 4; i++) {
+                out += rd__zhide_skip(&c[i]) ? 1 << i : 0;
+            }
+            out += rd__zhide_skip(&other) ? 16 : 0;
+            const int wantOut = mode == RD_ZHIDE_DRAWS ? 1 | 2 : 0;
+            const uint32_t wantN = mode == RD_ZHIDE_DRAWS ? 2u : mode == RD_ZHIDE_TRIS ? 7u : 0u;
+            CHECK(out == wantOut && g_rdPerf.rowReplaced == wantN,
+                  "zhide hook mode %d: left out 0x%x (want 0x%x), counted %u (want %u)", mode, out,
+                  wantOut, g_rdPerf.rowReplaced, wantN);
+        }
+        rd__zhide_arm(RD_ZHIDE_OFF, NULL, 0);
+        g_rdPerf.rowReplaced = 0;
+        CHECK(!rd__zhide_skip(&c[0]) && g_rdPerf.rowReplaced == 0, "zhide hook disarmed");
+    }
+
+    /* list 0's Hi-Z rows (rd_vis.h rd__vis_bench_row): their marks */
+    {
+        static const int kSw[2] = {RD_BENCH_S_HIZ0_ON, RD_BENCH_S_HIZ0_OFF};
+        static const char *const kName[2] = {"list 0: the Hi-Z test on (tile profile)",
+                                             "list 0: the Hi-Z test off (the frustum skip alone)"};
+        for (int i = 0; i < 2; i++) {
+            RdBenchVariant v;
+            memset(&v, 0, sizeof(v));
+            snprintf(v.name, sizeof(v.name), "%s", kName[i]);
+            v.sw = kSw[i];
+            v.exact = 1;
+            rd_bench_variant_marks(&v);
+            CHECK(v.fam == ICO_BENCH_FAM_SCENE && v.removes == (i == 0) && v.replaces == 1 &&
+                      v.pin == 0,
+                  "hiz0 row %d: families 0x%x removes %u replaces %u pin %u", i, v.fam, v.removes,
+                  v.replaces, v.pin);
         }
     }
 

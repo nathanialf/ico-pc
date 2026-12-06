@@ -731,7 +731,21 @@ stage's first textures, a burst of slow pictures) is answered in proportion to i
   widening of the margin is taken back. Otherwise it counts as before. The 7/4 lies between a real
   rise in the picture time (20 ms after 13.5 is 1.48x, and it moves the median within about 5
   records) and the slow pictures of the owner's phone log on the old bridge (26-39 ms against a
-  median of 13.5: 1.9x and more).
+  median of 13.5: 1.9x and more). A picture whose own reads on the render thread (its job's reads
+  less their waits for the slot fence and the submit thread) ran over 7/4 of their typical before
+  it makes a miss around it an outlier miss the same way (`pace_step_est_reads`; `render_thread.c`
+  keeps the longest such picture until the game thread's step takes it,
+  `ico_render_thread_take_reads_over`): an upload or a long interpolation at a camera cut, which
+  no plan from typical times can foresee either. Without it the phone's cutscenes (a test build's
+  run at Frame rate 60) counted nearly every miss the pictures made (14 of 16 in a hall block, 115
+  of 121 in another), their closing steps waiting 35 to 119 times a block for a picture still in its
+  interpolation (15 ms on average), and planned 44 to 541 steps a block at the whole period, 6 to
+  76 pictures lost a block. `pace_rate_test`'s `testPhoneCutscene` (the phone's slots, a closing
+  step of 7 ms +-40 %, reads of 14 ms +-30 % a third of them the interpolation, the GPU 21.9 ms
+  +-30 %, 5 and 10 % of the pictures 20 ms more reads): the rule before 0.94/0.93 and 0.86/0.88 of
+  the allowed at Frame rate 60/Uncapped with 62 to 433 of 1798 steps backed off, now 0.95/0.95 and
+  0.92/0.92 with none (bar 0.9; what is left is the late steps the long pictures make themselves).
+  A picture that is slow often enough to raise its typical is not an outlier, and its misses count.
 - Only the third counted miss within 300 steps (`PACE_STEP_MISS_WINDOW`) plans the whole period,
   the rule before it (the reads by the next step's due time), and for 120 steps at most
   (`PACE_STEP_BACKOFF_STEPS`). The back-off ends on evidence before that. While backed off, the
@@ -746,6 +760,25 @@ stage's first textures, a burst of slow pictures) is answered in proportion to i
   frame comes only because the first was held, after the hold has drained the GPU, a state the
   normal plan never reaches. The model's sustained 20 ms overload ended 27 back-offs in 30 s by such
   asks, each followed by new misses, at 1.3 % fewer pictures than before.
+- The back-off is held only while it brings the steps in on time (`PACE_STEP_END_MISS`). Its own
+  steps that miss by the pictures over the floor are counted from its first start (a restart by a
+  further third counted miss keeps them); the third within 300 steps, as often as the steps that
+  began it, ends it, and the counted misses that began it go with it. No back-off begins again
+  (`restRefused` counts the third counted misses refused) until the pictures' misses over the
+  floor stop for 300 steps (`PaceStepEst.missRest`). Why: where the closing step waits for the
+  frame's own picture (a render thread at 20 to 28 ms of reads a picture, the second cutscene's
+  hall on the Pixel 4 XL: 372 of 600 steps backed off in one 10 s block with 65 misses of the
+  pictures', stage 40's 538 with 337 missed steps) the back-off holds only the further presents,
+  so its steps go on missing and it was begun again by its own misses, 120 steps each time, at a
+  cost of 0.16 to 0.90 s of the GPU's time a block. The cell (`pace_rate_test`
+  `testPhoneBackoff`: the phone's slots, reads 24 ms +-50 %, the GPU 27.1 ms +-15/30 %, the
+  closing step 5.7 ms, the wake 0.09 ms, Frame rate 60 and Uncapped): the rule before held 1159 to
+  1629 of the 1798 steps at the whole period, 0.875 to 0.893 of the lower of the rate asked,
+  1000 / G and (2P - S) / C a frame; now 0 to 114, 0.927 to 0.940 (bar 0.9), the game's rate
+  29.96 to 29.97, more steps late (144 to 222 against 129 to 155: the misses the back-off did not
+  stop, now without its holds). Every other `pace_rate_test` cell gives the same output, and
+  `pace_loop_test` the same pictures and misses (fewer steps at the whole period where a GPU over
+  the period missed every step whatever the plan: 9 to 11 of 6000 against 5985 to 5992).
 
 Before this, every miss over the floor counted, and the back-off lasted 120 steps, doubled by
 each further one up to 480 (8 s) and halved by 300 steps without one. On the owner's phone on the
@@ -797,7 +830,8 @@ the margin, B the third in 300 steps; G the game's own; latest L ms past it; Y s
 whole period after the pictures')`. The widened ones are followed by `(B counted
 toward the back-off, C outliers at X ms against a typical Y ms)`, X being the block's slowest
 outlier picture, and the steps at the whole period by `(back-offs ended: E by the pictures between
-frames fitting, M at the limit of 120 steps)`. Each miss names what it did (each first 8, then
+frames fitting, M at the limit of 120 steps, O by their own steps' misses; R not begun after one
+so)`. Each miss names what it did (each first 8, then
 every 100th):
 `window: step rule: a miss the pictures caused under 2 ms (late by L ms, R ms of it waiting for a
 picture, P ms the presents ran past the step's start): inside the rule's margin, nothing changed;
@@ -806,7 +840,10 @@ K counted toward the back-off in the last 300 steps): ...; whether it counts is 
 by the GPU's times of the pictures around it; ...` and `window: the game step missed its period by
 ... the game's own time, not the pictures' ...`. What each judging did has its own line:
 `window: step rule: an outlier miss, not counted toward the back-off: the miss 2 steps ago (late by
-L ms) came with a picture the GPU took X ms against a typical Y ms (...)`, `window: step rule: the
+L ms) came with a picture the GPU took X ms against a typical Y ms (...)`, or, by a picture's reads,
+`... came with a picture whose own reads on the render thread took X ms against a typical Y ms
+(over 7/4 of it, among the pictures from 3 steps before it to 1 after); N outlier misses so far (R
+by a picture's reads), C counted`, `window: step rule: the
 miss 2 steps ago (late by L ms) counted toward the back-off (the GPU's longest picture around it X
 ms against a typical Y ms: no outlier); K counted in the last 300 steps (the third begins it)`,
 `window: step rule: back-off of at most 120 steps after the third miss the pictures caused within
@@ -816,7 +853,12 @@ whole period until a frame's picture between frames would have fitted the normal
 a row; ...`, and its end, `window: step rule: back-off ended after N steps: the pictures between
 frames fitted in 15 consecutive frames (half a second of 33.4 ms frames); ...` or `window: step
 rule: back-off ended at its limit of 120 steps (the pictures between frames fitted in the last K
-consecutive frames of the 15 needed); ...`.
+consecutive frames of the 15 needed); ...` or `window: step rule: back-off ended after N steps: its
+own steps missed by the pictures 3 times within 300 steps, as often as the steps that began it (the
+whole period did not bring them in on time); none begins again until the pictures' misses over 2
+ms stop for 300 steps; K ended so`, and a refused one `window: step rule: a third counted miss
+within 300 steps began no back-off: one ended by its own steps' misses and the pictures' misses
+over 2 ms have not stopped for 300 steps since; K so far`.
 
 The rule is a rate requirement ([Pacing](#pacing)): `pace_loop_test` (`testStepRule`) asserts the
 presents in 10 s for 300 game frames by the render thread's reads, at a uniform 4.5 ms step with
@@ -1128,7 +1170,7 @@ alpha stays the grid's.
   `balance = clamp(balance - presents x G + period, -period, max(period, G))`, then 0 after a late step
   (the safety net's lateness: half a period or more, not excused) and a positive balance halved
   by a step that ended past its due time by less, and by more than the pacer's wake
-  (`PACE_STEP_WAKE_NS`, 0.5 ms; the next item). There is no step term: the simulation step
+  (measured on the device; the next item). There is no step term: the simulation step
   runs while the GPU draws. The presents a step then average `period / G`, the GPU's own pace;
   with a game frame every two steps 12 ms pictures give 83 a second (1, 1, 2 a step), 9 ms 111,
   17 ms 58, 20 ms 50, 25 ms 40 (one in-between every six steps), 29 ms 34.5 (a picture's time
@@ -1151,35 +1193,200 @@ alpha stays the grid's.
   Frame rate 60, vsync on) showed exactly that: 30.0 a second in every 10 s block of the first room
   where its log said the pictures' times allowed 37.8 (`GPU span 26.5 ms`, `presents paced to 0.6
   a step (... 313 refused ...)`, `step late max 4.1 ms`). A step past its due
-  time by no more than `PACE_STEP_WAKE_NS` (0.5 ms, the wake `pace_step_start_late` already
-  allows for) now counts as on time and keeps the balance; a step later than that still halves
-  it, and one half a period late still zeroes it and arms the drop. The size comes from the phone's
-  own log: each block's `step late max` is the step that wrote the block before's 10 s lines plus
-  the wake (the lines' own time, `the window thread's 10 s lines X ms`, is in the next block's
-  latest step), and that difference is 0.03 to 0.25 ms over its 69 blocks under 8 ms. The 10 s
-  part says it (`; the balance halved by H steps late, W steps past their due time by the wake
-  alone (at most M ms)`, [DISPLAY_STATS.md](DISPLAY_STATS.md)), so a device whose wake runs past
-  0.5 ms shows its halvings there. The model (`pace_rate_test`'s `testPhone`: the timer path's
-  decision order with each sleep waking 0 to 0.5 ms late and that wake passed as the step's
-  lateness, the pictures counted as shown on the display's refresh grid, 60 and 90 Hz, Frame rate
-  60 and Uncapped with vsync on, NTSC and PAL, the render thread's reads 12 and 17 ms) gives, NTSC
-  90 Hz Frame rate 60 with 12 ms reads, before and after:
+  time by no more than the pacer's wake counts as on time and keeps the balance; a step later than
+  that still halves it, and one half a period late still zeroes it and arms the drop. The same wake
+  is taken off a step's late start before it is counted as the presents' (`pace_step_start_late`),
+  and a step between frames that waited less than it for a picture's reads did not wait.
+- **The pacer's wake is the device's own, measured.** How far a sleep overshoots depends on the
+  device: the owner's phone's 10 s blocks put it at 0.03 to 0.25 ms (each block's `step late max`
+  is the step that wrote the block before's 10 s lines plus the wake; the lines' own time, `the
+  window thread's 10 s lines X ms`, is in the next block's latest step), a PowerVR phone's at 0.1
+  ms; little cores, a thermal state or a coarse timer give more. The window measures it
+  (`pace_policy.h` `PaceWake`): every step whose pace ended by sleeping to its due time (nothing
+  else held it, so its lateness is the wake alone) is noted (`pace_wake_note`), and the allowance
+  is the second latest of the last 64 such steps, a high percentile (about the 97th: one outlier
+  passes, a wake the device keeps showing is taken). Three documented limits bound it: a floor of
+  0.05 ms (the clock's read and the pump's least cost after a wake; a measure under it is noise),
+  a ceiling of 4 ms (a quarter of a 60 Hz step: past it a step is late whatever the sleeps show, so
+  the allowance never hides a quarter step's overrun), and a start value of 0.5 ms until 16 steps
+  have been noted (a start's first quarter second). No setting changes them. The 10 s part says
+  the allowance in force and where it came from (`; the balance halved by H steps late, W steps
+  past their due time by the wake alone (at most M ms), the wake allowance A ms (the second latest
+  of the last 64 sleeps' wakes)`, or `(the floor: the sleeps' R ms)`, `(the ceiling: the sleeps'
+  R ms)`, `(the start value: N of 16 sleeps measured)`; [DISPLAY_STATS.md](DISPLAY_STATS.md)).
+  The model (`pace_rate_test`'s `testPhone`: the timer path's decision order with each sleep waking
+  late and that wake passed as the step's lateness and measured as the window measures it, the
+  pictures counted as shown on the display's refresh grid, 60 and 90 Hz, Frame rate 60 and
+  Uncapped with vsync on, NTSC and PAL, the render thread's reads 12 and 17 ms, for wakes drawn 0
+  to 0.5 ms (the phone), 0 to 0.05 ms (a precise timer), 0 to 1 ms and 0 to 1.5 ms (slow devices))
+  gives, NTSC 90 Hz Frame rate 60 with 12 ms reads and the phone's wake, before the step late by
+  the wake alone counted as on time and after:
 
   | GPU a picture | allows | before | after |
   |---|---|---|---|
-  | 18 ms | 55.6 | 45.3 | 55.4 |
-  | 21 ms | 47.6 | 30.4 | 47.3 |
+  | 18 ms | 55.6 | 45.3 | 55.2 |
+  | 21 ms | 47.6 | 30.4 | 47.4 |
   | 22.2 ms | 45.0 | 30.0 | 44.6 |
   | 24 ms | 41.7 | 30.0 | 41.3 |
   | 26 ms | 38.5 | 30.0 | 38.2 |
   | 30 ms | 33.3 | 30.0 | 33.1 |
 
-  Every one of its 96 cells is at 0.9 of `min(asked, 1000 / G)` or more after (asked: 60 at Frame
-  rate 60, the refresh's rate Uncapped) and the game's rate within 0.5 %; before, every NTSC cell
-  from 21 ms and every PAL cell from 24 ms failed. A wake of 0 to 1 ms (half of the steps past the
-  allowance) gives a slope, not the cliff: 32.6 at 26 ms, 0.85 of what the GPU allows. At 40 ms
+  Every one of its 96 cells a wake is at 0.9 of `min(asked, 1000 / G)` or more after (asked: 60 at
+  Frame rate 60, the refresh's rate Uncapped) and the game's rate within 0.5 %, for each of the
+  four wakes (the lowest cell 0.94, 0.94, 0.94 and 0.94 of it); before, every NTSC cell from 21 ms
+  and every PAL cell from 24 ms failed. Under the fixed 0.5 ms allowance the rule had before the
+  measure, a wake of 0 to 1.5 ms halves the balance on the steps past it: 31.0 at 26 ms, 0.81 of
+  what the GPU allows, and every NTSC 90 Hz cell under 0.9 (the test's sabotage, which must fall
+  short). At 40 ms
   (no in-between fits) the game's rate is kept with or without game hitches of 25 ms; there the
   idle ask and the late skip keep it, and the halving changes nothing in the model.
+- **A step that ended in the idle ask's wait ended asleep.** The pace has a second way to end
+  besides its own sleep: the idle ask's wait for the render thread
+  (`ico_render_thread_wait_idle(deadline)`), not idle by the deadline. That wait sleeps to the
+  deadline itself (whole-millisecond condition waits, then `SDL_DelayPrecise`) and returns past it
+  by its wake, the condition's and the mutex's on top of the sleep's. The window counted only a
+  sleep of its own after the wait (`if (after < s_deadline)`), which never ran once the wait had
+  reached the deadline, so every step that ended not idle read its wake as lateness, past the
+  measured allowance, and halved the balance. A wait begun before the deadline now ends the step
+  as a sleep does (`pace_idle_wait_slept`): its wake is noted with the others and the allowance
+  covers it; a wait begun at or past the deadline slept nothing and its lateness stays the
+  step's. The owner's phone at Frame rate 60 (a test build's run, a 90 Hz mailbox, Enhanced) showed five scenes
+  under its own times: the halls of two cutscenes 41.0 and 42.3 a second where their GPU times
+  allow 45.2 and 48.3, a third cutscene 37.9 of 42.7, the first room letterboxed 38.5 of 43.9 and
+  the pause menu 39.0 of 42.9 (0.86 to 0.91). The refresh grid takes none of that: a picture is
+  shown at the first refresh after its GPU end, and two GPU ends are a picture's time apart, 18
+  ms or more against the 11.1 ms refresh, so every picture has a refresh of its own and the most a
+  90 Hz grid shows is `1000 / G` (the report's allowed figure; 45 a second needs a mean picture
+  time of 22.2 ms, a steady two refreshes a picture needs every picture under it). The loss is the
+  GPU's idle time: every block's pictures equal the 10 s less the `GPU between replays` idle,
+  over the span (the pause menu's block: `the GPU idle before 173 of them (8.4 ms on average)`,
+  1.45 s, 368 pictures at 23.2 ms against its 370; the in-play blocks at the GPU's rate idle 0
+  ms). That block's presents line, `237 refused ... the balance halved by 171 steps late, 394
+  steps past their due time by the wake alone (at most 0.11 ms), the wake allowance 0.08 ms`,
+  with `steps that missed their period: 0`, `steps started late by the pictures: 18` and `285
+  not idle by the step's deadline`: no step late by its own work, 171 halved. The halvings and
+  the idle time go together in the pause menu's four blocks (96 and 171 halved with 1.54 and
+  1.45 s idle, 10 and 11 with 0.50 and 0.62 s). The figures, the script that reads them and the
+  reasoning are in [rc26_finding.txt](evidence/pacing/pace7/rc26_finding.txt). The model
+  (`pace_rate_test`'s `testPhoneSlots`) runs the phone as it is: the submit thread with the frame
+  slots one at a time (a picture's reads wait after its interpolation for the submit thread's job
+  on the picture before and for the slot fence, the picture two before's GPU end, so the slot
+  ahead is off), a present that returns at the picture before's GPU end, 90 Hz, NTSC, the game's
+  closing step 8.1 ms, the reads 11 and 13.4 ms, G 20.7, 22.1, 22.8 and 23.4 ms, a sleep's wake
+  of 0 to 0.25 ms and the not-idle wait's return 0 to 1 ms past the deadline (an assumption: the
+  log gives no distribution, only that about half of the 285 returns passed 0.08 ms), with no
+  game hitch, a 14 ms closing step every third frame and an 18 ms one every fourth, Frame rate 60
+  and Uncapped. Frame rate 60, before and after (shown a second, of `1000 / G`):
+
+  | GPU a picture | allows | no hitch, before | after | 18 ms every 4th, before | after |
+  |---|---|---|---|---|---|
+  | 20.7 ms | 48.3 | 44.0 | 47.9 | 42.9 | 45.3 |
+  | 22.1 ms | 45.2 | 41.2 | 44.9 | 40.1 | 44.3 |
+  | 22.8 ms | 43.9 | 39.7 | 43.5 | 38.9 | 42.9 |
+  | 23.4 ms | 42.7 | 38.7 | 42.4 | 38.0 | 41.7 |
+
+  (reads 11 ms). Before, 0.87 to 0.91 of `1000 / G` over the 48 cells, 15 under 0.9; after, 0.94
+  to 0.99, the game's rate within 0.5 % and no lag dropped in every cell. The earlier phone cells
+  (`testPhone`, the slot ahead on) modelled the idle wait as a sleep, which is why they did not
+  show this. Not explained by the model and left: the pause menu's blocks with few halvings still
+  idle the GPU 0.5 to 0.6 s (157 and 159 refused, the step rule's 138 and 106 held, 100 and 31 of
+  them by the slot fence), and the cutscene blocks after the pictures' misses plan the steps at
+  the whole period (the back-off: 178 and 315 steps in the two hall blocks that idled the GPU 0.92
+  and 2.27 s, none in the one at 0.98 of `1000 / G`).
+- **A present owes its own GPU time** (`pace_budget_settle`). A step's end charges each present the
+  GPU figure in force, the median of the last 8 timed replays, but a scene's pictures are not all
+  alike: keep frames and re-presents (a picture made again from the frame before) cost the GPU
+  about a millisecond. The owner's phone at Frame rate 60 after the fix above (a test build's run,
+  Enhanced) still showed the pause menu at 40.4 a second where the report allowed 43.5 to 46.3: its
+  block, `404 pictures (31 keep frames)`, a mean span of 22.71 ms (`GPU between replays`) against
+  per-second medians of 24.7, and charged 24.7 a present the balance allows 16.68 / 24.7 = 0.675
+  presents a step, 405 in 600 steps; the block presented 404, `190 refused`, the GPU idle 0.82 s.
+  When a presented picture's record comes (`perf_drain`, two pictures late) the charge less its
+  own time goes back into the balance, within its bounds of the step that charged it; at most 8
+  presents wait unsettled, a record with none charged settles nothing, an untimed one settles at
+  the charge. On the allowance alone with the pause menu's pictures (`pace_policy_test`'s
+  `testBudgetSettle`: new frames every other step, the in-betweens while it allows, the records
+  two late) the presents go from 405 to 433 in 600 steps, of the 437 their mean allows. In the
+  whole model (`pace_rate_test`'s `testPhoneKeep`: the phone's slots, the pause menu as G 24.4 ms
+  with 7.7 % keep frames of 1.2 ms, the letterboxed first room and a cutscene hall with their own
+  shares) the refusals fall from 253 to 76 but the pause menu stays at 0.93 of `1000 / the mean`:
+  the next limit is the step rule's plan of a keep frame (the item below). Every other pacing cell
+  moved by 0.4 a second at most. The losses of
+  the five short scenes, block by block, are in
+  [rc27_finding.txt](evidence/pacing/pace8/rc27_finding.txt) (with `lost_pictures.py` and its
+  output): the pause menu's 160 lost pictures are 155 of GPU idle that the keep frames' cheapness
+  and the charge account for (the log cannot tell those two apart), and the cutscenes' remaining
+  idle tracks the step plan's back-off (blocks without back-off steps lose under 8 pictures to
+  anything else; blocks with 44 to 380 of them lose 6 to 76). That back-off is the outlier rule's
+  gap below (a picture's own reads far over their typical). The 10 s line's allowance part now carries the ledger that splits the idle
+  time (`charged C s for N presents, their own O s (T timed), L s lost at its ceiling in S steps (R
+  s where the step rule held, B s of it backed off)`; [DISPLAY_STATS.md](DISPLAY_STATS.md)); before, a
+  256-byte buffer cut that part off, losing its GPU figure. B, the part lost in steps planned at
+  the whole period, and the `GPU between replays` line's idle after keep frames split the
+  cutscenes' idle between the back-off and the fades (`docs/port/evidence/pacing/pace9/`).
+- **The GPU's idle after a keep frame is a stage load's held picture, not a hold** (`pace_rate_test`
+  `testPhoneFade`). The phone's fade blocks idle the GPU about 10 to 15 ms a keep frame (one
+  play-through's log at Enhanced, Frame rate 60: hall 43 99 keep frames of 397 pictures and 1.95 s
+  idle in a block, hall 45 55 and 2.30 s, stage 40 38 and 1.41 s, the letterboxed room 163 and
+  1.87 s). Each of those blocks holds a stage switch (its `stage switch request` line), and the game
+  keeps the picture from the request to the load's end (`ico2/common/src/StageManager.c`: `fbKeep`
+  1 at the request, 0 once the stage is loaded): 54, 32, 28 and 81 ticks, 1.8, 1.7, 1.4 and 2.0
+  keep frames a tick. So a fade's keep frames come in one run: every present of those frames is a
+  keep frame's (lists 11 and 12 over the picture held, about a millisecond of GPU; a tick's later
+  presents draw the held picture again through the present chain), two a frame at Frame rate 60,
+  and the GPU has nothing else to draw for the rest of each 16.7 ms. The cell models it (54 of every
+  300 frames a load's, the other pictures 23.5 ms, reads 11.3 ms, the phone's slots, 90 Hz): the
+  loads' frames presented at 59.0 a second of the 59.9 asked, the rest at 42.2 of the 42.4 their
+  pictures allow, 15.7 ms of idle after each keep frame, with or without the change below; nothing
+  holds the picture after a keep frame there. The phone report's yardstick, 1000 / the pictures'
+  mean GPU time, mixes the load's 1 ms pictures with the full ones and asks 0.83 of it where the
+  pacing is at 0.99 of the two weighted by their time; a block with a load reads under 0.9 whatever
+  the pacing does. Keep frames among full pictures (a quarter at random, the pause menu's form) are
+  where the pacing held the next picture: the allowance charged a keep frame's present the scene's
+  figure until its record came two pictures later, and refused further presents after it while the
+  GPU ran dry (35 in the cell). Now a keep frame's present is charged the keep frames' own typical,
+  as the step rule plans it (`pace_budget_present_as`, `pace_budget_allows_paced_as`; its record
+  settles that charge, `PaceBudget.settleNs`): 11 such refusals (the balance's own lag behind the
+  records, after full pictures too), the idle a keep frame 11.7 to 10.4 ms, 47.2 to 48.4 presented a
+  second. What is left is what the slots and the frames' arrival force: the picture after a keep
+  frame records after the picture before the keep frame ends on the GPU (two frame slots, the calls
+  one at a time) and, two times in three, after its own frame's closing step. The order designed
+  against the slots (a third frame slot and the keep frame's present made as the next picture's job
+  begins; its costs: every per-slot buffer one and a half times, one more picture in flight, the
+  keep frame shown 17.8 ms later on average) leaves 7.9 ms of the 10.4 at random and nothing in a
+  load, where there is nothing to draw: not built. Skipping a load's repeated presents (the panel
+  holds the picture) gives the GPU no time it could use, halves the shown count against the rate
+  asked and the present clock's cadence: not built. The `GPU between replays` 10 s line's
+  `N after a keep frame (R of them keep frames too), the GPU idle before I of them (T s in all, TR s
+  before the K keep frames')` tells the load's idle (before keep frames) from the idle before a
+  full picture after one.
+- **A keep frame's picture is planned by the keep frames' own GPU time** (`pace_rt_post_gpu_ns`,
+  `PaceRtAsk.postGpuNs`). What a keep frame is on this path: a game frame closed with the keep flag
+  (`rd_end_frame`'s keep: the game drew lists 11 and 12, a menu or a fade, over the picture held),
+  whose first present draws those lists over DISPLAY and whose later presents show DISPLAY again (an
+  empty keep frame, `rd_present`); both cost the GPU about a millisecond on the phone. With the frame
+  slots one at a time (the submit thread on and no timeline semaphore: the Pixel 4 XL's
+  `submit thread: the frame slots one at a time`) the picture after a keep frame waits, at its
+  first graphics call, for the submit thread's job on the keep frame, whose present returns when
+  the picture before the keep frame ends on the GPU, and for its own frame slot's fence, which is
+  that same picture's (two frame slots: the slot's command lists, bind groups and upload rings are
+  still the GPU's until then). Both waits protect what the GPU or the submit thread still uses, so
+  they stay; the GPU, done with the keep frame in a millisecond, then idles for that picture's
+  reads (about C less the keep frame's time). But the step rule's pipe gave the keep frame the
+  scene's GPU figure (24.4 ms in the pause menu), so it saw the next picture's slot two pictures
+  later than it came, and held further presents the GPU had time for: in the model the GPU idled 60
+  ms a second, 40 of it after a keep frame. The window knows the frame it presents is a keep frame
+  (`rd_last_frame_keep`), and the keep frames' presented records give their own typical
+  (`perf_drain`'s `keepTyp`, a `PaceRtTyp`); a keep frame's picture is planned by that typical
+  (only when it is under the scene's figure, and once one was timed). `pace_rate_test`'s
+  `testPhoneKeep` asserts 0.95 of `1000 / the mean`: the pause menu 0.94 to 0.97 (Frame rate 60)
+  and 0.94 to 0.96 (Uncapped), the GPU's idle 60 to 35 ms a second (40 to 30 after a keep frame,
+  the slots' own part), the letterboxed room 0.96 to 0.99, the cutscene hall 0.99 either way (the
+  cell prints the plan before beside it). On the refresh grid the pause menu shows 0.90: a keep
+  frame that ends within the same refresh as the picture before it replaces that picture on a
+  mailbox. Re-shown presents (`[dev] still_represent`, on by default: a between-tick present
+  whose frame would draw the same bytes) are as cheap but not known before the render thread
+  decides; they are still planned at the scene's figure.
 - **FIFO keeps the whole-number rule** (vsync on without mailbox, the cap equal to the refresh,
   and the lock): a present there blocks until the display takes it, so the display's refresh, not
   the GPU, sets the pace; an in-between costs a whole refresh of the step's time whatever the GPU
@@ -2124,6 +2331,12 @@ starts from the held copies and draws the same frame). `[dev] still_represent = 
 rendered: ...` with the reasons, the window's uploaded-KB line ends `; N presents re-shown without a
 replay`, `RdPerfRecord.reshown` marks the replay, and `rd_replay_tool --presents` ends each present's
 line `shown again` or `rendered`.
+While the game is paused a re-shown present leaves the paused scene's hold alone: its replay runs
+no list, so the copy of SCENE at list 11 and its chain stay for the tick's next full present, which
+is then drawn from the held scene (lists 11-12 over the copy) where its lists key repeats
+([RENDER.md](RENDER.md#the-paused-scenes-hold)). The keep frames of a stage load are not that: their
+lists 0-10 are already not replayed (a keep frame replays lists 11-12 over DISPLAY, its later
+presents the present chain alone), so the hold has nothing of theirs to skip.
 
 **The glow between ticks.** A tick's later presents paste the glow its first present drew instead
 of drawing list 7's glow chain again (`port/render/rd_glow_hold.c`; [WORK_BUFFERS.md](WORK_BUFFERS.md#the-glow-between-ticks),

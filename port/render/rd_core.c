@@ -28,7 +28,8 @@
 #include <string.h>
 #include <time.h>
 #include "../fmv/rd_video.h"
-#include "rd_glass.h" /* rd_glass_reset */
+#include "rd_try_rows.h" /* the rc bench's experiment rows */
+#include "rd_glass.h"    /* rd_glass_reset */
 #include "rd_lamps.h"
 #include "rd_log_line.h"
 #include "rd_made_outside.h" /* what play makes outside the key cache, named */
@@ -56,12 +57,14 @@
 #include "rd_vis.h"
 #include "rd_vu_record.h" /* the record's write on the display line */
 #include "rd_vu_skin_check.h"
+#include "rd_zc_fast.h"       /* the zero cut's kept tables, freed at rd_shutdown */
 #include "rhi_device_table.h" /* the summary's device table rows */
 #include "rd_device_rows.h"   /* rd__device_value */
 #include "rd_start_checks.h"  /* the start-up checks' order, times and turns */
 #include "rd_log_repeat.h"    /* the bench's repeated lines written once */
 #include "rd_depth_alone.h"   /* the depth copied without its stencil */
 #include "rd_floor.h"         /* rd__depth_copy_floor_skip */
+#include "rd_sheet_half.h"    /* the sheets' reserved slot */
 #include "texpack.h"
 
 RdContext g_rd;
@@ -743,6 +746,9 @@ static void namedTargetDesc(int id, uint32_t gsW, uint32_t gsH, uint32_t *w, uin
     if (id == RD_TARGET_WORK2 && rd__lamps_lowres_on()) {
         *depth = 1; /* the lamps' own depth at that size (rd_lamps.c) */
     }
+    if (id == RD_TARGET_AURA_WORK && rd__tr_aura_gs()) {
+        *depth = 1; /* the rc bench's aura row: its own depth at the GS size (rd_try_rows.h) */
+    }
     /* the scene's scale applies to a scene-class target's texture, not to
      * the GS size: rd__target_scale_of */
 }
@@ -760,8 +766,9 @@ static int sceneClass(int id)
      * (rd_lamps.h: the lamps and the mask drawn at the PS2's own resolution,
      * the reduction's input), with its own depth (namedTargetDesc) */
     return id == RD_TARGET_SCENE || id == RD_TARGET_DISPLAY ||
-           (id == RD_TARGET_WORK2 && !rd__lamps_lowres_on()) || id == RD_TARGET_AURA_WORK ||
-           id == RD_TARGET_DATE_SNAPSHOT || id == RD_TARGET_DISPLAY_HELD;
+           (id == RD_TARGET_WORK2 && !rd__lamps_lowres_on()) ||
+           (id == RD_TARGET_AURA_WORK && !rd__tr_aura_gs()) || id == RD_TARGET_DATE_SNAPSHOT ||
+           id == RD_TARGET_DISPLAY_HELD;
 }
 
 /* DISPLAY and its held copy (the motion blur), of one size and scale */
@@ -1271,8 +1278,10 @@ uint32_t rd__temp_target_alloc_ex(uint32_t w, uint32_t h, int withDepth, int kee
     want.block = block ? 1 : 0;
     rd__target_scale_of(&want, -1);
     int pick = -1, empty = -1, other = -1;
-    /* not the display layer's reserved slots (rd_layer.h) */
-    for (int i = RD_TARGET_COUNT; i < RD_LAYER_SLOT_FIRST; i++) {
+    /* not the display layer's reserved slots (rd_layer.h), nor the sheets'
+     * while asked (rd_sheet_half.h) */
+    const int end = rd__sheet_half_temp_end();
+    for (int i = RD_TARGET_COUNT; i < end; i++) {
         const RdTargetRec *t = &g_rd.targets[i];
         if (t->live) {
             continue;
@@ -1292,8 +1301,7 @@ uint32_t rd__temp_target_alloc_ex(uint32_t w, uint32_t h, int withDepth, int kee
         pick = empty >= 0 ? empty : other; /* a parked one of another size goes last */
     }
     if (pick < 0) {
-        rd__log_once(RD_ONCE_TEMP_FULL, "out of temporary targets (%d)",
-                     RD_LAYER_SLOT_FIRST - RD_TARGET_COUNT);
+        rd__log_once(RD_ONCE_TEMP_FULL, "out of temporary targets (%d)", end - RD_TARGET_COUNT);
         return 0;
     }
     RdTargetRec *t = &g_rd.targets[pick];
@@ -1497,7 +1505,7 @@ static uint32_t texAlloc(void)
 /* The whole texture changed (a create, rd_update_texture) */
 static void texDirtyAll(RdTexRec *t)
 {
-    rd__hold_tex_changed(); /* the paused scene's hold (rd_hold.h) */
+    rd__hold_tex_changed(t, RD_HOLD_TEX_TEXELS); /* the paused scene's hold (rd_hold.h) */
     if (!t->dirty) {
         g_rd.texDirtyCount++;
     }
@@ -1711,7 +1719,7 @@ void rd_update_texture_rect(RdTex tex, uint32_t x, uint32_t y, uint32_t w, uint3
         return; /* nothing changed: nothing to upload */
     }
     g_rd.texRectUpdates++;
-    rd__hold_tex_changed();
+    rd__hold_tex_changed(t, RD_HOLD_TEX_TEXELS);
     if (!t->dirty) {
         g_rd.texDirtyCount++;
         t->dirty = 1;
@@ -1746,7 +1754,7 @@ void rd_destroy_texture(RdTex tex)
     if (t->dirty && g_rd.texDirtyCount) {
         g_rd.texDirtyCount--;
     }
-    rd__hold_tex_changed();
+    rd__hold_tex_changed(t, RD_HOLD_TEX_GONE);
     free(t->pixels);
     free(t->gsChain);
     rd__free_pending(t); /* a replacement destroyed before its upload */
@@ -2033,8 +2041,9 @@ void rd_shutdown(void)
         rd__frame_free(&g_rd.frames[i]);
     }
     rd__loss_keep_shutdown();
-    rd__loss_test_reset(); /* the start-up checks' copies (rd_loss_test.h) */
-    rd__shape_shutdown();  /* the draw shapes' tallies (rd_shape.h) */
+    rd__loss_test_reset();  /* the start-up checks' copies (rd_loss_test.h) */
+    rd__shape_shutdown();   /* the draw shapes' tallies (rd_shape.h) */
+    rd__zc_foot_drop_all(); /* the zero cut's footprint tables and copies (rd_zc_fast.h) */
     rd__interp_shutdown();
     for (int i = 0; i < RD_MAX_TARGETS; i++) {
         if (g_rd.targets[i].live || g_rd.targets[i].parked) {
@@ -2412,6 +2421,36 @@ static void recreateTargets(void *arg)
     createNamedTargets();
     rd__temp_target_pool_clear(); /* the parked textures have the old scale */
     rd__fog_scene_remade();       /* a new SCENE size: the fog's probe and self-test */
+}
+
+/* the rc bench's experiment rows (rd_try_rows.c), on the bench's thread
+ * while the render thread idles: one named target made again at the scale
+ * in force (every named target so: rd__targets_remake) */
+void rd__target_remake_one(int named);
+
+void rd__target_remake_one(int named)
+{
+    if (named < 0 || named >= RD_TARGET_COUNT) {
+        return;
+    }
+    rhi_wait_idle();
+    RdTargetRec *t = &g_rd.targets[named];
+    if (t->live) {
+        rd__target_destroy_gpu(t);
+    }
+    uint32_t keepViews[3];
+    memcpy(keepViews, t->viewTex, sizeof(keepViews));
+    memset(t, 0, sizeof(*t));
+    memcpy(t->viewTex, keepViews, sizeof(keepViews));
+    t->live = 1;
+    t->named = 1;
+    namedTargetDesc(named, g_rd.gsW, g_rd.gsH, &t->w, &t->h, &t->format, &t->withDepth);
+    rd__target_scale_of(t, named);
+    if (!rd__target_create_gpu(t, s_targetNames[named])) {
+        rd__log("could not create target %s", s_targetNames[named]);
+    }
+    t->clearPending = 1;
+    rd__temp_target_pool_clear();
 }
 
 static void fogAaReconcile(void *arg)
@@ -2969,6 +3008,12 @@ uint32_t rd_frame_number(void)
 {
     const RdFrame *f = rd__last_frame();
     return f && f->closed ? f->number : 0;
+}
+
+bool rd_last_frame_keep(void)
+{
+    const RdFrame *f = rd__last_frame();
+    return f && f->closed && f->keep;
 }
 
 bool rd_last_frame_native(uint32_t *number, float *aspect, uint32_t *gsW)

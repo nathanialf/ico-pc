@@ -1,6 +1,7 @@
 # rd_sprite_straight_ab and rd_sprite_straight_sabotage (port/render/test/rd_sprite_straight_ab.cmake):
 # the reduction, the shadow levels and composites, the softening's composites, the untextured
-# sprites, the softening in the reduction and the present by the straight-line entries
+# sprites, the softening in the reduction, the present and the reduction with the fades fold by
+# the straight-line entries
 # (port/render/rd_sprite_straight.c) against their lean entries.  A name a line; no QUANTITY words:
 # what each fixture's draws take at each setting is the test's report (over the list, at the Pixel
 # 4 XL's setting, at least one of each group is required).  The walk of every committed fixture's
@@ -15,3 +16,5 @@ fx-deja
 fx-cards-189
 # the boot frame: five untextured sprites in list 11
 fx-boot-0400
+# a 2026-10-07 capture (4:3): list 11's fade sprites folded into the reduction (reducefades at 2x)
+fx-vu-3086

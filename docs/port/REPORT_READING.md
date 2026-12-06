@@ -79,8 +79,10 @@ read from this input (...)` while the others still run.
    - `held`: the rules that held the in-between pictures in the block, as far as its lines say:
      `refused R` the present allowance's refusals (the presents line), `not idle N` the idle asks
      whose render thread was not idle by the step's deadline (the step rule line), and on the
-     paced timer path `halved H, wake W (at most M ms)`, the steps that halved the allowance's
-     balance and the steps late by the pacer's wake alone, taken as on time
+     paced timer path `halved H, wake W (at most M ms, allowance A ms: from)`, the steps that
+     halved the allowance's balance and the steps late by the pacer's wake alone, taken as on
+     time, and the wake allowance the device measured with where it came from (a log before the
+     measure: `wake W (at most M ms)`)
      ([the wake](DISPLAY.md#the-present-allowance)); `-` where the log has none of them. A block
      marked `<0.9` with many refusals and halvings is the allowance holding pictures the times
      allow.
@@ -177,6 +179,21 @@ read from this input (...)` while the others still run.
    two-pass blend <n> draws drawn twice`). One command over a phone's ordinary log gives each
    unit's state on that device. A log without any of these lines says so.
 
+14. **OpenGL's shader compiles**: per log the `rhi_gl: ` lines about the shader compiles: the
+   compile thread's line, the compiles of 100 ms or more with the compile thread's CPU time
+   against the wall time, the compiling-for lines, a compile given up on for no progress, the
+   abandoned compile's return and its thread's end, the pipelines that waited for a module after
+   the start, and the summaries ([RHI_GL_COMPILES.md](RHI_GL_COMPILES.md)). A log without them
+   says so.
+
+15. **SCENE's breaks**: per log, from each 10 s `window: costs a picture: ... SCENE's pass ended
+   mid-picture N times (...)` clause, each reason's breaks and MB a picture as the mean over the
+   blocks, then its names summed the same way: `after:` the first piece between the two passes,
+   `begun again:` what the pass begun again changed (or who ended it with nothing between), and
+   `under:` the effect in force as it began ([ANDROID_DIAGNOSTICS_LEDGERS.md](ANDROID_DIAGNOSTICS_LEDGERS.md#the-cost-counters)).
+   A block from a build before the names counts its breaks as `unnamed`. A log without the clause
+   says so.
+
 Long lists stop at 200 rows with a count of the rest.
 
 ## The per-picture table
@@ -250,6 +267,16 @@ the step's period, S the frame's two steps' CPU, from the block's step CPU):
 rate table above keeps its own test, min(rate in force, 1000 / max(G, C)). A block with neither
 time has no clause.
 
+A block with timed keep frames (a held picture: during a stage load the game presents the same
+picture at the rate asked, each a few ms of GPU) adds the keep frames apart, since G mixes them
+with the pictures drawn anew (`pic_keep_clause`):
+
+`; keep frames: 99 of the 397 timed pictures, their GPU work 5.7 ms a picture; the pictures drawn anew 25.1 ms a picture (median 24.5 ms)`
+
+The median is over 1 ms bins, as the line's own `median`; `no picture drawn anew timed` where every
+timed picture was a keep frame. `tools/phone_report.py rate` reads it for its time-weighted allowed
+rate.
+
 ## The lines it reads
 
 A wording change in any of these forms fails the `report_read` test, whose fixtures hold them
@@ -322,7 +349,9 @@ build folder over six fixtures and compares each whole output with its `.expecte
   line, the two-pass blend, each unit's last start-up verdict (a later line in play not taken
   for it), its 10 s lines (the native draw's render-thread line, the one-pass present's verdict
   under `present:`), the VU line's one-pass clause in two blocks and the two-pass draws a
-  picture.
+  picture;
+- `breaks.log`: two costs lines from a phone, one from a build before the breaks' names and one
+  with them: each reason's names averaged over both blocks, the older line's breaks unnamed.
 
 Each case also names lines its output must hold, and no output may hold a section's failure line.
 Two direct checks read the tool's own functions: the hand-over clause's counts, and the split

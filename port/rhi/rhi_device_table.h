@@ -178,8 +178,8 @@ typedef enum RhiDeviceChoice {
     RHI_DC_FOG_EARLY,          /* bool: the fog drawn inside SCENE's open pass from a copy of
                                   the depth taken where SCENE's pass is ended anyway
                                   (rd_fog_early.c; the same bytes, behind its start-up
-                                  self-test; no row sets it: on in release candidates alone
-                                  until the owner rules) */
+                                  self-test; no row sets it: on by the build's default in a
+                                  release and a release candidate alike) */
     RHI_DC_TURN_ALL,           /* bool: the present drawn turned in one pass, the scaled box
                                   blit and the overlay too (rd_turn_all.c: held to a picture
                                   gate by its start-up self-test; no row sets it: on by the
@@ -227,6 +227,18 @@ typedef enum RhiDeviceChoice {
                                   held to sprite_a1x_ps's bytes by their start-up self-test; no
                                   row sets it: on in release candidates alone until the owner
                                   rules) */
+    /* the units held back on a device whose loss history they resemble (the
+       row mali: rhi_device_table.c says why; docs/port/RENDER_PERF_4.md,
+       "The units held back on Mali"), each its own unit's "off" choice
+       over the build's default; no vendor fake read (the real GPU's) */
+    RHI_DC_FOG_EARLY_OFF,     /* bool: fog early off, and the fog's depth read in place that
+                                 rides it (rd_fog_early.c rd__fog_early_asked) */
+    RHI_DC_RO_STENCIL_OFF,    /* bool: a read-only pass's stencil loaded as before
+                                 (rd_ro_stencil.c held) */
+    RHI_DC_REDUCE_WINDOW_OFF, /* bool: the reduction drawn into DISPLAY, then the present, as
+                                 before (rd_reduce_window.c rd__rwin_on) */
+    RHI_DC_CLEAR_DUE_OFF,     /* bool: AURA_WORK's lazy clear drawn at the replay's start as
+                                 before (rd_clear_due.c asked) */
     RHI_DC_COUNT
 } RhiDeviceChoice;
 
@@ -482,10 +494,10 @@ const RhiDeviceChoices *rhi_device_table_current(void);
 /* The start-up lines (no prefix, no newline; each cut at cap - 1; the length
  * written):
  *   the header: "device table: <name> (device vvvv:dddd; driver ID n,
- *     version v; Vulkan a.b.c; <OS>): 8 of the table's 30 rows: id, id, ..."
+ *     version v; Vulkan a.b.c; <OS>): 8 of the table's 31 rows: id, id, ..."
  *     (another backend: "(device vvvv:dddd; OpenGL; <OS>)", no driver ID)
  *     (the rows in force; "; overridden here: id, ..." for rows that matched
- *     with every setting overridden), or "...: none of the table's 30 rows:
+ *     with every setting overridden), or "...: none of the table's 31 rows:
  *     every choice as capability and self-tests decide"
  *   a row in force: "device table: <id> (<match words>): <what> (<issue>,
  *     <since>; revisit: <revisit>); ..." (a setting another row or a test's
@@ -494,8 +506,8 @@ const RhiDeviceChoices *rhi_device_table_current(void);
 size_t rhi_device_table_header(char *out, size_t cap, const RhiDeviceId *id,
                                const RhiDeviceChoices *c);
 size_t rhi_device_table_row_line(char *out, size_t cap, const RhiDeviceChoices *c, int row);
-/* the summary's clause: "device table rows: 13 of 30 (the start lines name
-   them)" or "device table rows: none of 30"; the ids are the start-up
+/* the summary's clause: "device table rows: 13 of 31 (the start lines name
+   them)" or "device table rows: none of 31"; the ids are the start-up
    header's alone (a line of its own, and a key line of report.txt,
    port/platform/report.c): the summary line holds at most
    diag_host.c's 2048 bytes, and issue 123's tablet filled 1810 of them in

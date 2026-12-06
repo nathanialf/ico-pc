@@ -28,11 +28,12 @@
  * or no blend without an alpha test; the present the identity tint.  So one
  * entry a case, the case chosen by the pipeline key (the CPU's gate the
  * DrawCB's words against the case's constants: rd__sstr_case), the general
- * lean entry kept for every other case.  None of the cases has a position
- * branch left (those were the fades fold's bars and DF_NEAREST's texel
- * rounding, never in the cases), so no draw is split; the one data branch
- * kept is the shadow composites' discard (DATE and the alpha test as one
- * test: it skips the fragment's write, which no arithmetic can).
+ * lean entry kept for every other case.  No case but TEX_FADES has a
+ * position branch (DF_NEAREST's texel rounding is never in the cases; the
+ * fades fold's bars' row split is TEX_FADES's one branch, on the texel's
+ * row), so no draw is split; the one data branch kept elsewhere is the
+ * shadow composites' discard (DATE and the alpha test as one test: it skips
+ * the fragment's write, which no arithmetic can).
  *
  *   RD_SSTR_TEX          sprite_straight_tex_ps (_nodual): the reduction,
  *                        the shadow levels, a composite's alpha pass
@@ -51,6 +52,19 @@
  *                        with TCC, the fixed-function rounding, no fades fold
  *   RD_SSTR_BLIT         blit_copy_ps: the present's box blit
  *   RD_SSTR_BLIT_TONE    blit_copy_tone_ps: the same with the colour adjustment
+ *   RD_SSTR_TEX_FADES    sprite_straight_tex_fades_ps (_nodual): the reduction
+ *                        above 1x with the fades fold (DF_FOLD, one to four
+ *                        steps: aux1.x & 7), sprite_reduce_ps's fold
+ *                        (sprite.hlsl sprite_fold) with its loop written out,
+ *                        each step by a select, and the bars' row split kept
+ *                        as there: one branch on the texel's row (the rows
+ *                        whose bilinear taps lie on either side of a bar's
+ *                        edge, under a bars-only step), the steps once for
+ *                        each of its two rows; its own group (a bench row:
+ *                        on the Pixel 4 XL's sixteen frames of rc64 the
+ *                        reduction carried the fold in fourteen, 2.15 M
+ *                        texels each through sprite_reduce_ps, 3,639 SPIR-V
+ *                        words and one loop; this entry 2,738 and none)
  *   RD_SSTR_FOLD_ONE_FADES  soft_fold_one_fades_ps, soft_fold_two_fades_ps:
  *   RD_SSTR_FOLD_TWO_FADES  the fold's two cases with the fades fold on
  *                        (DF_FOLD, one to four steps: aux1.x & 7), its steps
@@ -119,6 +133,7 @@ enum {
     RD_SSTR_BLIT_TONE,
     RD_SSTR_FOLD_ONE_FADES, /* after the present's: their slots past the table's block */
     RD_SSTR_FOLD_TWO_FADES,
+    RD_SSTR_TEX_FADES, /* a sprite case past the fold's: its slot after the fades block's */
     RD_SSTR_COUNT
 };
 
@@ -126,7 +141,8 @@ enum {
  * entries: the reduction and the levels (TEX), the softening's composites
  * (TEX_FIX), the shadow composites (DATE_GT, DATE_GT_ASF), the untextured
  * sprites (FLAT, FLAT_FIX, FLAT_ASF), the softening in the reduction
- * (FOLD_ONE, FOLD_TWO), the present (BLIT, BLIT_TONE) */
+ * (FOLD_ONE, FOLD_TWO), the present (BLIT, BLIT_TONE), the reduction with the
+ * fades fold (TEX_FADES) */
 enum {
     RD_SSTR_G_TEX = 0,
     RD_SSTR_G_TEX_FIX,
@@ -134,11 +150,14 @@ enum {
     RD_SSTR_G_FLAT,
     RD_SSTR_G_FOLD,
     RD_SSTR_G_BLIT,
+    RD_SSTR_G_TEX_FADES,
     RD_SSTR_G_COUNT
 };
 
-/* the self-tests: the sprite cases (TEX .. FLAT_ASF), the fold, the present */
-enum { RD_SSTR_T_SPRITE = 0, RD_SSTR_T_FOLD, RD_SSTR_T_BLIT, RD_SSTR_T_COUNT };
+/* the self-tests: the sprite cases (TEX .. FLAT_ASF), the fold, the present,
+ * the reduction with the fades fold (TEX_FADES: its own, so a refusal of it
+ * leaves the other sprite cases on) */
+enum { RD_SSTR_T_SPRITE = 0, RD_SSTR_T_FOLD, RD_SSTR_T_BLIT, RD_SSTR_T_FADES, RD_SSTR_T_COUNT };
 
 /* why a draw an entry could take kept the lean entry (the 10 s line, --stats) */
 enum {
@@ -193,6 +212,30 @@ RhiPipeline rd__sstr_fold_pipe(const struct IcoDrawCB *cb, const RdPipeKeyInt *k
                                RdPipeKeyInt *outKey);
 RhiPipeline rd__sstr_blit_pipe(const struct IcoDrawCB *cb, bool tone, const RdPipeKeyInt *k,
                                RhiPipeline pipe, RdPipeKeyInt *outKey);
+
+/* The reduction's own run.  rd_replay.c doBlurSpriteDraw records the
+ * reduction's sprite and flushes its run in the same command, so at its bind
+ * the run's opener is the command being replayed (owner == cur + 1).
+ * rd__soft_hw_run_holds keeps `ord < cur` because a run flushed by the NEXT
+ * command's doScreen is bound after that command's DrawCB was noted (its
+ * note's ord is cur and belongs to the next run); for the run opened by the
+ * command being replayed no later run's note exists yet, so its own note
+ * (ord == cur) is the bind's.  Taken only inside the reduction's window
+ * (rd_reduce_hw.c rd__reduce_hw_begin/_end: the reduction's sprite alone in
+ * its run), pure: */
+bool rd__sstr_own_holds(uint32_t ord, uint32_t owner, uint32_t cur, bool window);
+/* ICO_RD_SSTR_OWN_RUN (the tests only): -1 unset (on), 0 off, 1 on, 2
+ * sabotage (the own run's draw by sprite_straight_flat_ps: the test must see
+ * other bytes); env NULL reads the environment */
+int rd__sstr_own_env(const char *env);
+/* in force: the bench's force, else the environment's, else on */
+bool rd__sstr_own_on(void);
+/* the bench's row: 0 off, 1 on, -1 the environment's again; while it is
+ * set, each draw it changes adds g_rdPerf.rowReplaced */
+void rd__sstr_own_force(int v);
+/* the reduction's draws by a straight-line entry through its own run, and
+ * those the bench's off row kept on their lean entry */
+void rd__sstr_own_counts(uint64_t *taken, uint64_t *keptByRow);
 
 /* the twins of the start-up set's lean, fold and present keys, where on */
 uint32_t rd__sstr_keys(RdPipeKeyInt *out, uint32_t max, uint32_t n);

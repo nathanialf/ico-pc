@@ -18,7 +18,17 @@ capitals), and the rate view: per scene of a log's 10 s blocks (the
 opening, the title, the horsemen, the first room's letterboxed shot, play
 and pause) the pictures shown a second against a target, the bench run's
 blocks left out, the settings from the log's window line and config.toml,
-the last line's verdict.  Run with python3 -I.
+the last line's verdict; and the rate view's keep frames apart (blocks made
+up in the game's line forms): a block holding a stage load marked beside
+UNDER, the full pictures' GPU time from the keep frames' clause, the perf
+ranked split or the vertex fit's range, the time-weighted allowed rate, the
+scene's two verdicts, the blocks under the target with and without a load
+counted apart; the thermal status and headroom per block and per scene
+(the game's three line forms, not read as '-'), the run's range, the
+comparability line, phone_run.py's run-manifest.txt (STARTED WARM), and
+rate-compare's pairs (comparable at one status with the headrooms within
+0.1; a status apart, a headroom apart, a status changed, not read, a scene
+in one run alone).  Run with python3 -I.
 """
 import contextlib
 import io
@@ -51,21 +61,30 @@ OLD_HEAD = ("frame,kind,number,variant,knock,removed,passes,draws,triangles,pict
 NEW_HEAD = OLD_HEAD + (",loaded_mb,stored_mb,area_mpx,d_passes,d_draws,d_loaded_mb,d_stored_mb,"
                        "d_area_mpx,pair_ms,pair_q1_ms,pair_q3_ms,pair_n,pair_lo_ms,pair_hi_ms,"
                        "pair_runs,removes,pinned,families,flags")
+# the calibration pass's columns after them (port/platform/bench_plan.c ico_bench_csv_header)
+CAL_HEAD = NEW_HEAD + ",cal_ms,cal_q1_ms,cal_q3_ms,cal_n,gpu_mhz,gpu_busy"
 
 
 def old_row(frame, kind, number, name, passes, pic, q1, q3, n, delta, lo, hi, rounds,
-            removed=0):
+            removed=0, gpu=None):
     return ('%d,%d,%d,"%s",0,%d,%d,100,1000,%.3f,%.3f,%.3f,%d,%.3f,0,0,%d,0,%.3f,%.3f,%.3f,%d,'
             '1.0,lamps,0,0,1,1,0,0' % (frame, kind, number, name, removed, passes, pic, q1, q3, n,
-                                       pic, n, delta, lo, hi, rounds))
+                                       pic if gpu is None else gpu, n, delta, lo, hi, rounds))
 
 
 def new_row(frame, kind, number, name, passes, pic, q1, q3, n, pair, plo, phi, pn, flags="none",
-            delta=0.0, rounds=2, removes=0):
+            delta=0.0, rounds=2, removes=0, gpu=None):
     return (old_row(frame, kind, number, name, passes, pic, q1, q3, n, delta, delta - 0.1,
-                    delta + 0.1, rounds) +
+                    delta + 0.1, rounds, gpu=gpu) +
             ',1,1,1,0,0,0,0,0,%.3f,%.3f,%.3f,%d,%.3f,%.3f,%d,%d,0,scene,%s' % (
                 pair, plo, phi, pn, plo, phi, 3 if pn else 0, removes, flags))
+
+
+def cal_row(row, cal, mhz=-1):
+    """a new_row with the calibration's columns: cal ms (None: none timed) and the clock"""
+    if cal is None:
+        return row + ",0.000,0.000,0.000,0,%d,-1" % mhz
+    return row + ",%.3f,%.3f,%.3f,12,%d,-1" % (cal, cal - 0.01, cal + 0.01, mhz)
 
 
 def write(path, text):
@@ -255,6 +274,38 @@ def case_stair(root, d):
     check(code == 0 and long_name in text, "rows: a long row name printed whole")
 
 
+def case_gpu_delta(root, d):
+    """rows: each row's GPU delta beside its picture-time delta, so a
+    baseline whose picture time a CPU-side stall moved (the phone's lamps
+    frame: picture 71.3 ms, GPU 40.7 ms) does not read as a GPU saving"""
+    rows = [new_row(1, 8, 415, "baseline", 20, 71.3, 70.6, 72.1, 200, 0, 0, 0, 0, gpu=40.7),
+            new_row(1, 8, 415, "row a stall moved", 20, 40.4, 0, 0, 12, -30.9, -31.0, -30.6, 12,
+                    gpu=40.5),
+            new_row(1, 8, 415, "row the GPU saves", 20, 66.0, 0, 0, 12, -5.3, -5.6, -5.0, 12,
+                    gpu=35.4)]
+    s = os.path.join(root, "gpudelta")
+    write(os.path.join(s, "bench-1.csv"), "\n".join([NEW_HEAD] + rows) + "\n")
+    code, js = run(d + ["--json", "rows", "gpudelta"])
+    j = json.loads(js) if code == 0 else {"frames": []}
+    fr = j["frames"][0] if j["frames"] else {"rows": [], "baseline": {}}
+    stall = next((e for e in fr["rows"] if e["name"] == "row a stall moved"), {})
+    saves = next((e for e in fr["rows"] if e["name"] == "row the GPU saves"), {})
+    check(abs((fr["baseline"].get("gpu") or 0) - 40.7) < 1e-6,
+          "rows --json: the baseline's GPU ms: %r" % fr["baseline"])
+    check(abs((stall.get("gpu_delta") or 9) + 0.2) < 1e-6 and stall.get("value") == -30.9,
+          "rows --json: the stalled row's GPU delta -0.2 beside its picture -30.9: %r" % stall)
+    check(abs((saves.get("gpu_delta") or 0) + 5.3) < 1e-6,
+          "rows --json: the GPU-saving row's GPU delta -5.3: %r" % saves)
+    code, text = run(d + ["rows", "gpudelta"])
+    lines = text.splitlines()
+    head = next((ln for ln in lines if "picture ms" in ln), "")
+    stall_line = next((ln for ln in lines if ln.endswith("row a stall moved")), "")
+    check(code == 0 and "GPU ms" in head and "baseline 71.30 ms picture time" in text and
+          "GPU 40.70 ms" in text and stall_line.split()[:1] == ["-30.90"] and
+          "-0.20" in stall_line.split(),
+          "rows: the picture ms and GPU ms columns, both labelled: %r" % text)
+
+
 def case_rate(root, d):
     """the frame rate over the seconds the game stepped outside the menu,
     the settings from the pulled config.toml, and a compare at different
@@ -391,8 +442,9 @@ def case_scene_rate(root, d):
     check("2 blocks left out: inside one of the 1 bench runs or the block after one" in text and
           rows.get("title", [])[:3] == ["1", "50.0", "50.0"],
           "rate: the bench's block and the one after it left out: %r" % text)
+    # therm and headroom "-": no thermal line in these blocks
     check(rows.get("stage 1 scene (lamps)") == ["2", "46.5", "46.0", "20.5", "21.0", "12.5",
-                                                "13.0", "48.8", "47.6", "0", "0%"],
+                                                "13.0", "48.8", "47.6", "-", "-", "0", "0%"],
           "rate: the opening's mean, lowest, GPU, CPU, allow: %s" % rows.get(
               "stage 1 scene (lamps)"))
     check(rows.get("stage 41 scene (horsemen)", [])[:3] == ["2", "46.0", "44.0"] and
@@ -411,10 +463,12 @@ def case_scene_rate(root, d):
           % text)
     last = text.strip().splitlines()[-1]
     check(last == "NOT every scene at or above 45.0: stage 41 scene (horsemen); stage 3 play: "
-          "first room in play", "rate: the last line names the scenes not holding: %r" % last)
+          "first room in play; blocks under 45.0 in judged scenes: 0 holding a stage load, 4 "
+          "without one", "rate: the last line names the scenes not holding: %r" % last)
     code, text = run(d + ["rate", "srate", "--target", "40"])
     check(text.strip().splitlines()[-1] == "every scene at or above 40.0: all 6 judged scenes "
-          "average 40.0 or more with no block under it", "rate --target 40: %r" % text)
+          "average 40.0 or more with no block under it; blocks under 40.0 in judged scenes: 0 "
+          "holding a stage load, 0 without one", "rate --target 40: %r" % text)
     code, js = run(d + ["--json", "rate", "srate"])
     j = json.loads(js) if code == 0 else {}
     check(j.get("not_holding") == ["stage 41 scene (horsemen)",
@@ -454,6 +508,391 @@ def case_scene_rate(root, d):
     check(p.returncode == 0 and p.stdout.strip().splitlines()[-1].startswith(
         "NOT every scene at or above 45.0"), "rate: the script under python3 -I: %r %r"
           % (p.stdout[-300:], p.stderr[-300:]))
+
+
+def keep_block(scene, shown, keep, gpu, median, worst, allow, bound="GPU-bound", clause=None,
+               more=()):
+    """a 10 s block with keep frames in the game's forms: the presents line,
+    the perf scene line (rd_perf_rank.c) with its rate clause (pic_log.c
+    pic_rate_clause, C 10.0 ms) and, where given, the keep frames' clause
+    (pic_keep_clause), then more lines of the block (perf ranked, perf
+    rates); numbers made up for the test"""
+    out = block(None, shown)
+    n = int(round(shown * 10))
+    line = ("window: perf scene: %s, %d pictures (%d keep frames): %.1f of 90.0 fps (the game "
+            "30.0 of 30.0), %s; the GPU's work %.1f ms a picture of the %.1f ms between "
+            "presents; the render thread's own CPU 10.0 ms (walk 5.0, uploads 1.0, binds 0.1, "
+            "interpolation 3.0), its waits for the GPU 0.0 ms; GPU a picture: span %.1f ms, "
+            "display wait 0.2, before list 0 0.1, VU pre-pass 0.8, present 0.7; the pictures' "
+            "GPU work median %.1f ms, worst %.0f ms; rate: shown %.1f a second, the pictures' "
+            "times allow %.1f (1000 / max(G %.1f ms, C 10.0 ms)), the rate in force 60.0: %.0f "
+            "%% of the lower" % (scene, n, keep, shown, bound, gpu, 1000.0 / shown, gpu, median,
+                                 worst, shown, allow, gpu, 100.0 * shown / min(allow, 60.0)))
+    out.append(line + (clause or ""))
+    out.extend(more)
+    return out
+
+
+def case_rate_keep(root, d):
+    """rate: the keep frames apart (a stage load's held picture): the blocks
+    holding a load marked beside UNDER, the full pictures' GPU time from the
+    keep frames' clause, the perf ranked split or the vertex fit (a range),
+    the time-weighted allowed rate, the two verdicts a scene apart, the
+    blocks under the target with and without a load counted apart, and the
+    target's verdict not changed by a load"""
+    s = os.path.join(root, "kload")
+    req = ("ico_pc: [512.399 s, vsync 11403, tick 5697, #43 fn libmain.so+0x10] stage switch "
+           "request: stage %d, fade in 0.5 out 4, cmd 1, by thread #43 fn libmain.so+0x10")
+    entered = ("game: stage: tick 5751, stage %d \"cut\"; entered from 42 \"before\" 52 ticks "
+               "after it began; Ico at (0, 0, 0); in the room before falls 0, downs 0, Shadows "
+               "killed 0, captures 0; values of tick 2828")
+    lines = ["ico_pc: version v1-kload (commit v0.0.0-1-gabc)",
+             WINDOW_LINE % ("Enhanced", "window", "60", "on", "off")]
+    # 1: play, no keep frame, before any load
+    lines += keep_block("stage 3 play", 50.0, 0, 19.0, 18.5, 25, 52.6)
+    # 2: the load's request inside its 10 s: a load block, under 45
+    lines.append(req % 43)
+    lines += keep_block("stage 42 scene (before)", 44.0, 0, 21.0, 21.5, 30, 47.6)
+    # 3: the stage entered inside its 10 s, the keep frames' clause: 100 keep
+    # frames of 5.0 ms and 300 pictures drawn anew of 25.0 ms (G 20.0); time
+    # weighted: 100 at 60 a second (1.67 s), 8.33 s at 1000 / 25 = 40:
+    # 433.3 pictures, 43.3 a second, 40.0 of it 0.92
+    lines.append(entered % 43)
+    lines += keep_block("stage 43 scene (cut)", 40.0, 100, 20.0, 24.5, 40, 50.0,
+                        clause="; keep frames: 100 of the 400 timed pictures, their GPU work 5.0 "
+                        "ms a picture; the pictures drawn anew 25.0 ms a picture (median 24.5 "
+                        "ms)")
+    lines += keep_block("stage 43 scene (cut)", 47.0, 0, 21.0, 20.5, 28, 47.6)
+    # 4: an older build's block: the vertex fit over the 400 pictures without
+    # keep frames bounds their mean on the line between 0 and 30k
+    # invocations, 22.0 to 22.6 ms (narrowed by G and the worst picture)
+    lines += keep_block("stage 45 scene (hall)", 41.0, 10, 22.0, 22.5, 30, 45.5, more=[
+        "window: perf rates (this device, from the block's own pictures): the DATE snapshots "
+        "and passes with no draw 0.06 ms a pass + 0.11 ms a MB loaded or stored (R^2 0.71, 32 "
+        "pieces); copies 0.10 ms a MB (7.1 MB in 0.7 ms); the GPU's work 22.0 ms + 0.020 ms a "
+        "thousand vertex invocations (R^2 0.30, 400 pictures without keep frames, 10.0k to "
+        "30.0k invocations; not used for an estimate); the estimates use the byte-bound "
+        "passes' fit (0.11 ms a MB)"])
+    # 5: the perf ranked line's split (bound by waits elsewhere): 369 drawn
+    # anew of 23.2 ms, 41 keep frames of 1.2 ms
+    lines += keep_block("stage 3 pause", 41.0, 41, 21.0, 22.5, 30, 47.6,
+                        bound="bound by waits elsewhere", more=[
+                            "window: perf ranked: stage 3 pause: 41.0 of 90.0 fps (the game 30.0 "
+                            "of 30.0), bound by waits elsewhere (the GPU's work 21.0 ms: the "
+                            "pictures drawn anew 23.2 ms, the keep frames 1.2 ms; the render "
+                            "thread's CPU 10.0 ms, the game step's 4.0 ms, of the 24.4 ms "
+                            "between presents): 1. list 0 6.0 ms measured"])
+    # 6: the fit without spread gives the drawn anew pictures' mean
+    lines += keep_block("stage 3 pause", 40.0, 4, 23.8, 24.5, 30, 42.0, more=[
+        "window: perf rates (this device, from the block's own pictures): copies under 0.5 MB; "
+        "the GPU's work against the vertex invocations: not enough spread (10.0k to 10.5k "
+        "invocations a picture over 396 pictures without keep frames: the line's base would be "
+        "off by 300.0 ms, against 24.0 ms of work a picture)"])
+    write(os.path.join(s, "ico-pc.log"), "\n".join(lines) + "\n")
+    code, text = run(d + ["rate", "kload"])
+    rows = {}
+    for ln in text.splitlines():
+        m = re.match(r"^ +(\d+) +(\d+\.\d) (.*)$", ln)
+        if m:
+            # the thermal status and headroom after UNDER and load ("-": no
+            # thermal line in these blocks) taken out
+            toks = m.group(3).split()
+            i = next(j for j, t in enumerate(toks) if t not in ("UNDER", "load"))
+            check(toks[i:i + 2] == ["-", "-"], "rate keep: no thermal figures: %s" % toks)
+            rows[int(m.group(1))] = (float(m.group(2)), toks[:i] + toks[i + 2:])
+    blocks = sorted(rows)
+    check(code == 0 and len(blocks) == 7, "rate keep: seven blocks listed: %r" % text)
+    if len(blocks) != 7:
+        return
+    b = [rows[k][1] for k in blocks]
+    check(b[0][:1] == ["500"] and "load" not in b[0] and "UNDER" not in b[0],
+          "rate keep: play before any load, not under, not a load: %s" % b[0])
+    check(b[1][:2] == ["UNDER", "load"], "rate keep: the request inside the block's 10 s marks "
+          "it a load, beside UNDER: %s" % b[1])
+    check(b[2][:5] == ["UNDER", "load", "400", "25%", "20.0"] and
+          b[2][5:12] == ["25.0", "24.5", "5.0", "line", "50.0", "43.3", "0.92"],
+          "rate keep: the keep frames' clause, the time-weighted allowed 43.3 and 0.92 of it: "
+          "%s" % b[2])
+    check(b[3][:1] == ["470"], "rate keep: the stage entered before this block's 10 s: not a "
+          "load: %s" % b[3])
+    check(b[4][:2] == ["UNDER", "410"] and b[4][4:6] == ["22.0-22.6", "-"] and
+          b[4][7:9] == ["fit", "bound"] and b[4][10:] == ["44.5-45.7", "0.90-0.92", "?"],
+          "rate keep: the fit's range, a ratio straddling 0.9 marked '?': %s" % b[4])
+    check(b[5][4:7] == ["23.2", "-", "1.2"] and b[5][7] == "split" and
+          b[5][9:11] == ["44.3", "0.93"], "rate keep: the perf ranked line's split: %s" % b[5])
+    check(b[6][4] == "24.0" and b[6][7:9] == ["fit", "mean"],
+          "rate keep: the fit's own mean without spread: %s" % b[6])
+    verdicts = [ln for ln in text.splitlines() if ln.startswith("  ") and "full pictures' GPU"
+                in ln]
+    v43 = [ln for ln in verdicts if "stage 43 scene" in ln]
+    v45 = [ln for ln in verdicts if "stage 45 scene" in ln]
+    check(v43 and "full pictures' GPU 22.6 ms: OVER it (1 of 2 blocks over)" in v43[0] and
+          "at or above 0.9 (0 blocks under 0.9); 1 blocks under 45.0 (1 holding a stage load)"
+          in v43[0], "rate keep: the scene's two verdicts apart, its block under 45 kept: %s"
+          % v43)
+    check(v45 and "22.0-22.6 ms: NOT DECIDED by the log" in v45[0] and
+          "shown 0.90-0.92 of the time-weighted 44.5-45.7: NOT DECIDED by the log" in v45[0],
+          "rate keep: a range across the bar not decided: %s" % v45)
+    last = text.strip().splitlines()[-1]
+    check(last == "NOT every scene at or above 45.0: stage 42 scene (before); stage 43 scene "
+          "(cut); stage 45 scene (hall); stage 3 pause: paused; blocks under 45.0 in judged "
+          "scenes: 2 holding a stage load, 3 without one",
+          "rate keep: a load does not make a scene hold; the blocks under counted apart: %r"
+          % last)
+    code, js = run(d + ["--json", "rate", "kload"])
+    j = json.loads(js) if code == 0 else {}
+    sc = {x["scene"]: x for x in j.get("scenes", [])}
+    r43 = sc.get("stage 43 scene (cut)", {}).get("rows", [{}])
+    check(j.get("under_load") == 2 and j.get("under_no_load") == 3 and j.get("loads") == 1 and
+          r43[0].get("load") is True and r43[0].get("source") == "line" and
+          r43[0].get("full") == [25.0, 25.0] and r43[0].get("keep") == 100,
+          "rate keep --json: %s" % js[:600])
+    # a request without its stage's entered line (the start's first stage):
+    # the block holding the request alone is a load
+    s2 = os.path.join(root, "kload2")
+    lines = ["ico_pc: version v1-kload2 (commit v0.0.0-1-gabc)", req % 1]
+    lines += keep_block("title", 46.0, 0, 20.0, 20.5, 25, 50.0)
+    lines += keep_block("title", 47.0, 0, 20.0, 20.5, 25, 50.0)
+    write(os.path.join(s2, "ico-pc.log"), "\n".join(lines) + "\n")
+    code, text = run(d + ["--json", "rate", "kload2"])
+    j = json.loads(text) if code == 0 else {}
+    rs = [r.get("load") for x in j.get("scenes", []) for r in x.get("rows", [])]
+    check(rs == [True, False], "rate keep: a request never entered marks its own block: %s" % rs)
+
+TH_BLOCK = ("window: thermal in the block: status %s, headroom %s, no zone read; cores 0-3 "
+            "1478-1786 MHz of 1786; cores 4-6 710-1805 MHz, allowed 2419-2419 MHz of 2419; core "
+            "7 826-2842 MHz, allowed 2842-2842 MHz of 2842; the allowed most changed: no")
+TH_WHERE = ("window: where: phone: thermal (status/headroom/hottest zone C/clusters' clock:"
+            "allowed most MHz) %s/%s/-/1478:-,710:2419,1056:2842; battery -896 mA; memory 317 MB "
+            "available, pressure not readable; stalls: 0")
+TH_ONCE = ("window: thermal: headroom %s (1.0 is the throttling point), status %s (%s) (asked "
+           "0.1 s before on the log thread)")
+
+
+def thermal_log(version, scenes):
+    """a log of 10 s blocks, each (scene, shown, gpu, thermal lines): the
+    thermal lines in the game's forms (thermal_read.c's block line, the where
+    line's token, window_thermal.c's once line)"""
+    lines = ["ico_pc: version %s (commit v0.0.0-1-gabc)" % version,
+             WINDOW_LINE % ("Enhanced", "window", "60", "on", "off")]
+    for scene, shown, gpu, th in scenes:
+        lines += block(scene, shown, gpu, 10.0, 1000.0 / gpu)
+        lines += th
+    return "\n".join(lines) + "\n"
+
+
+def case_rate_thermal(root, d):
+    """rate: each block's and scene's thermal status and headroom (the block
+    line, else the where line's token, else the once line; a status not
+    read), the run's range in the header, the comparability line (status 0,
+    1, 2 or more, changed); rate-compare: two runs' scenes side by side,
+    comparable only at one status with the headrooms' means within 0.1;
+    phone_run.py's run-manifest.txt said (STARTED WARM)"""
+    a = os.path.join(root, "thermA")
+    write(os.path.join(a, "ico-pc.log"), thermal_log("v1-thA", [
+        ("stage 41 scene (horsemen)", 46.0, 20.0, [TH_BLOCK % ("0-0 (steady)", "0.50-0.52")]),
+        ("stage 41 scene (horsemen)", 45.0, 21.0, [TH_BLOCK % ("0-0 (steady)", "0.53-0.55")]),
+        ("stage 42 scene (boat)", 40.0, 24.0, [TH_BLOCK % ("0-1 (changed)", "0.70-0.76")]),
+        ("stage 43 scene (hall)", 42.0, 22.0, [TH_WHERE % ("1", "0.80")]),
+        ("stage 45 scene (hall)", 44.0, 21.0, [TH_ONCE % ("0.85", "LIGHT", "1")]),
+        ("stage 40 scene (deja)", 38.0, 25.4, [TH_BLOCK % ("1-1 (steady)", "0.88-0.91")]),
+        ("stage 3 play", 49.0, 19.7, [TH_BLOCK % ("not read", "not read")])]))
+    write(os.path.join(a, "run-manifest.txt"),
+          "plan=new-game-through\ncool_gate=gave up after 1200 s: status 1, headroom 0.72 "
+          "(dumpsys thermalservice)\nstarted_warm=1\nthermal_start=status 1, headroom 0.72\n"
+          "thermal_end=status 2, headroom 0.93\nend=1\n")
+    b = os.path.join(root, "thermB")
+    write(os.path.join(b, "ico-pc.log"), thermal_log("v1-thB", [
+        ("stage 41 scene (horsemen)", 46.5, 20.0, [TH_BLOCK % ("0-0 (steady)", "0.58-0.60")]),
+        ("stage 42 scene (boat)", 41.0, 24.0, [TH_BLOCK % ("1-1 (steady)", "0.80-0.82")]),
+        ("stage 43 scene (hall)", 42.0, 22.0, [TH_BLOCK % ("1-1 (steady)", "0.95-0.95")]),
+        ("stage 45 scene (hall)", 43.0, 21.5, [TH_BLOCK % ("1-1 (steady)", "0.86-0.88")]),
+        ("stage 40 scene (deja)", 29.2, 33.4, [TH_BLOCK % ("3-3 (steady)", "0.96-1.00")]),
+        ("stage 3 play", 49.0, 19.7, [TH_BLOCK % ("2-2 (steady)", "0.93-0.95")]),
+        ("stage 3 pause", 40.0, 23.0, [TH_BLOCK % ("2-2 (steady)", "0.93-0.95")])]))
+    code, text = run(d + ["rate", "thermA"])
+    rows = {m.group(1): m.group(2).split() for m in
+            (re.match(r"^((?:stage|title)\S*(?: \S+)*?) {2,}(\d+ .*)$", ln)
+             for ln in text.splitlines()) if m}
+    therm = {k: v[9:11] for k, v in rows.items()}
+    check(code == 0 and therm.get("stage 41 scene (horsemen)") == ["0", "0.50-0.55"] and
+          therm.get("stage 42 scene (boat)") == ["0-1", "0.70-0.76"] and
+          therm.get("stage 43 scene (hall)") == ["1", "0.80"] and
+          therm.get("stage 45 scene (hall)") == ["1", "0.85"] and
+          therm.get("stage 3 play: first room in play") == ["-", "-"],
+          "rate thermal: each scene's status and headroom from the block line, the where "
+          "token and the once line; not read as '-': %s" % therm)
+    check("thermal over the run: status 0-1, headroom 0.50-0.91 (" in text,
+          "rate thermal: the run's range in the header: %r" % text)
+    check("comparable only at one thermal state: at status 0: stage 41 scene (horsemen); at "
+          "status 1: stage 43 scene (hall), stage 45 scene (hall), stage 40 scene (deja); status "
+          "changed 0-1: stage 42 scene (boat); thermal not read: stage 3 play: first room in "
+          "play" in text, "rate thermal: the comparability line: %r" % text)
+    check("STARTED WARM: the cool-down gate (phone_run.py's run-manifest.txt): gave up after "
+          "1200 s: status 1, headroom 0.72 (dumpsys thermalservice); at the start status 1, "
+          "headroom 0.72; at the end status 2, headroom 0.93" in text,
+          "rate thermal: the run manifest's gate said: %r" % text)
+    blk = [ln.split() for ln in text.splitlines() if re.match(r"^ +\d+ +\d+\.\d ", ln)]
+    check(len(blk) == 7 and blk[0][2:4] == ["0", "0.50-0.52"] and
+          blk[3][3:5] == ["1", "0.80"], "rate thermal: per block: %s" % blk)
+    code, js = run(d + ["--json", "rate", "thermA"])
+    j = json.loads(js)
+    check(j["thermal_status"] == [0, 1] and j["thermal_groups"]["0"] ==
+          ["stage 41 scene (horsemen)"], "rate thermal --json: %s" % js[:300])
+    code, text = run(d + ["rate-compare", "thermA", "thermB"])
+    v = {}
+    for ln in text.splitlines():
+        m = re.match(r"^(stage .*?) +A .*\| B .*?  (comparable|not comparable.*|only in .*)$", ln)
+        if m:
+            v[m.group(1)] = m.group(2)
+    check(code == 0 and v.get("stage 41 scene (horsemen)") == "comparable" and
+          v.get("stage 42 scene (boat)") == "not comparable (thermal): the status changed in "
+          "the scene (0-1, 1)" and
+          v.get("stage 43 scene (hall)") == "not comparable (thermal): headroom 0.80 against "
+          "0.95" and v.get("stage 45 scene (hall)") == "comparable" and
+          v.get("stage 40 scene (deja)") == "not comparable (thermal): status 1 against 3" and
+          v.get("stage 3 play: first room in play") == "not comparable (thermal not read)" and
+          v.get("stage 3 pause: paused") == "only in B",
+          "rate-compare: each pair's verdict: %s / %r" % (v, text))
+    check("2 of 6 scenes in both runs comparable at one thermal state: a difference in the "
+          "others may be the phone's heat, not the code" in text and
+          "A STARTED WARM: the cool-down gate: gave up after 1200 s" in text,
+          "rate-compare: the count and the gate: %r" % text)
+    deja = [ln for ln in text.splitlines() if ln.startswith("stage 40 scene (deja)")]
+    check(deja and re.search(r"A +38\.0 +25\.4 +25\.4 +1 0\.88-0\.91 \| B +29\.2 +33\.4 +33\.4 "
+                             r"+3 0\.96-1\.00", deja[0]),
+          "rate-compare: fps, GPU and thermal side by side: %s" % deja)
+    code, _ = run(d + ["rate-compare", "thermA", "nosuch"])
+    check(code == 1, "rate-compare: a run not found exits 1")
+
+
+def case_calibration(root, d):
+    """rows: the calibration pass's time a row (the cal ms column), and a line a frame with the
+    largest and smallest of its rows and the baseline and their ratio; the GPU clock's range
+    where the app read it; a frame without the columns says none was timed"""
+    rows = [cal_row(new_row(1, 8, 415, "baseline", 20, 71.3, 70.6, 72.1, 200, 0, 0, 0, 0,
+                            gpu=40.7), 1.000, 585),
+            cal_row(new_row(1, 8, 415, "the glow not drawn (priced)", 20, 71.0, 0, 0, 12, -0.3,
+                            -0.6, 0.1, 12, gpu=40.4), 1.500, 427),
+            cal_row(new_row(1, 8, 415, "one extra pass break", 20, 76.8, 0, 0, 12, 5.5, 5.0,
+                            6.0, 12, gpu=46.2), 0.980, 585),
+            cal_row(new_row(1, 8, 415, "row not timed", 20, 0, 0, 0, 0, 0, 0, 0, 0, rounds=0),
+                    None)]
+    s = os.path.join(root, "calib")
+    write(os.path.join(s, "bench-1.csv"), "\n".join([CAL_HEAD] + rows) + "\n")
+    # a second frame from a build before the columns
+    write(os.path.join(s, "bench-2.csv"), "\n".join(
+        [NEW_HEAD, new_row(1, 10, 600, "baseline", 20, 40.0, 39.0, 41.0, 200, 0, 0, 0, 0),
+         new_row(1, 10, 600, "row old", 20, 41.0, 0, 0, 12, 1.0, 0.5, 1.5, 12)]) + "\n")
+    code, js = run(d + ["--json", "rows", "calib"])
+    j = json.loads(js) if code == 0 else {"frames": []}
+    fr = {f["number"]: f for f in j["frames"]}
+    c = fr.get(415, {}).get("calibration", {})
+    check(abs((c.get("ratio") or 0) - 1.5 / 0.98) < 1e-6 and c.get("hi_row") ==
+          "the glow not drawn (priced)" and c.get("lo_row") == "one extra pass break" and
+          c.get("n") == 3 and c.get("mhz") == [427, 585],
+          "rows --json: the calibration's largest, smallest, ratio and clock range: %r" % c)
+    glow = next((e for e in fr.get(415, {}).get("rows", []) if e["name"].startswith("the glow")),
+                {})
+    check(glow.get("cal") == 1.5 and glow.get("mhz") == 427,
+          "rows --json: a row's calibration time and clock: %r" % glow)
+    check(fr.get(600, {}).get("calibration", {}).get("ratio", 0) is None,
+          "rows --json: no calibration in a frame without the columns: %r" % fr.get(600))
+    code, text = run(d + ["rows", "calib"])
+    lines = text.splitlines()
+    head = next((ln for ln in lines if "picture ms" in ln), "")
+    glow_line = next((ln for ln in lines if ln.endswith("the glow not drawn (priced)")), "")
+    check(code == 0 and "cal ms" in head and "1.500" in glow_line.split() and
+          "calibration: largest 1.500 ms (the glow not drawn (priced)), smallest 0.980 ms (one "
+          "extra pass break): ratio 1.53 over 3 rows with the baseline, the baseline 1.000 ms "
+          "(IQR 0.990-1.010); GPU clock 427-585 MHz" in text and
+          "calibration: none timed (a build before the calibration pass, or it was off)" in text,
+          "rows: the cal ms column and the calibration line a frame: %r" % text)
+
+
+PO_LINE = ("%d timed replays, the span's median %.2f ms; each piece: its median GPU ms (its share "
+           "of the span), draws, MB colour loaded/stored, depth loaded/stored, cleared: 1 uploads "
+           "none 0x0 0.10 (0 %%) 0 draws; 2 list 0 SCENE 3042x1440 %.2f (30 %%) 143 draws c "
+           "0.0/16.7 d 0.0/20.9 clr 37.6; 3 glow WORK0 408x128 0.40 (1 %%) 1 draws c 0.2/0.2 d "
+           "0.0/0.0 clr 0.0; 4 glow WORK0 408x128 0.60 (2 %%) 1 draws c 0.2/0.2 d 0.0/0.0 clr "
+           "0.0 in 2 of 4; 5 present window 3040x1440 1.20 (4 %%) 4 draws c 0.0/16.7 d 0.0/0.0 "
+           "clr 16.7; the medians summed 9.30 ms")
+
+
+def case_passes(root, d):
+    """passes: per scene, every piece in order from the window's passes-in-order lines (the
+    median of the blocks' medians, like pieces kept apart by their rank, bytes, share of the
+    span), a scene of an older build from its top passes and classes, and per bench frame its
+    passes-in-order line or, from an older build, the baseline's traffic without times"""
+    s = os.path.join(root, "passes")
+    lines = ["ico_pc: version v1-passes (commit v0.0.0-1-gabc)"]
+    for span, l0 in ((30.0, 8.0), (34.0, 10.0), (32.0, 9.0)):
+        lines += block("stage 1 scene (lamps)", 30.0, span, 12.0)
+        lines.append("window: GPU passes in order: " + PO_LINE % (4, span, l0))
+    lines += block("stage 40 scene (deja)", 40.0, 25.0, 12.0)
+    lines.append("window: perf classes a picture (37 timed replays): list 3 7.54 ms: 3.6 passes, "
+                 "18 draws, 6 binds, colour 10.0/10.0 MB, depth 9.5/0.0 MB loaded/stored, 0.0 MB "
+                 "cleared, 2.62 Mpx, copies 0.0 MB; after DATE snapshots 3042x1440 (the last "
+                 "seen; the piece before was full size in 0 of 58); fog 7.06 ms: 0.5 passes, 13 "
+                 "draws, 4 binds, colour 7.7/7.7 MB, depth 7.7/0.0 MB loaded/stored, 0.0 MB "
+                 "cleared, 2.01 Mpx (2 of 13 classes; all 39.10 ms)")
+    lines.append("window: GPU top passes: list 3 SCENE 3042x1440 0.6 passes 15 draws 7.47 ms after "
+                 "DATE snapshot SCENE 3042x1440 (the last seen; the piece before was full size in "
+                 "0 of 21), fog SCENE 3042x1440 0.5 passes 13 draws 7.06 ms (2 of 20.1 passes a "
+                 "replay, 37 timed replays; passes under 0.05 ms: 6.1 a replay, 0.14 ms)")
+    lines.append("window: bench: starts by a command: 2 frames, present mode mailbox")
+    lines.append("window: bench: frame 1 of 2: the lamps (frame 1150, 2224 commands, 7271 KB): 35 "
+                 "variants")
+    lines.append("window: bench: frame 1 | baseline | 20 passes, 183 draws, 22369 triangles | "
+                 "picture 40.0 ms (39.0-41.0, n 400) | GPU 38.68 ms (38.0-39.0) | wait 1.0 ms")
+    lines.append("window: bench: frame 1 | passes in order (the baseline's replays timed piece by "
+                 "piece, one every 250 ms): " + PO_LINE % (4, 38.5, 12.0))
+    lines.append("window: bench: frame 2 of 2: the boat (frame 4435, 2000 commands, 7000 KB): 30 "
+                 "variants")
+    lines.append("window: bench: frame 2 | baseline | 21 passes, 200 draws, 20000 triangles | "
+                 "picture 30.0 ms (29.0-31.0, n 400) | GPU 27.50 ms (27.0-28.0) | wait 1.0 ms")
+    lines.append("window: bench: frame 2 | traffic a picture by piece (the baseline, one replay; "
+                 "MB loaded/stored, colour then depth, as the RHI counted each pass's load and "
+                 "store ops): 1 uploads none 0; 2 list 0 SCENE colour 0.0/16.7 depth 0.0/20.9; 3 "
+                 "snapshot SCENE colour 0.0/0.0 depth 0.0/0.0 copied 0.1; all: loaded 0.0")
+    lines.append("window: bench: ended (done) after 30.0 s: 2 of 2 frames")
+    write(os.path.join(s, "ico-pc.log"), "\n".join(lines) + "\n")
+    code, js = run(d + ["--json", "passes", "passes"])
+    j = json.loads(js) if code == 0 else {"scenes": [], "frames": []}
+    sc = {x["scene"]: x for x in j["scenes"]}
+    lamps = sc.get("stage 1 scene (lamps)", {})
+    pcs = lamps.get("pieces", [])
+    check(lamps.get("source") == "passes in order" and lamps.get("replays") == 12 and
+          lamps.get("span") == 32.0 and len(pcs) == 5,
+          "passes --json: the lamps' table from three blocks: %r" % lamps)
+    check(len(pcs) == 5 and pcs[1]["label"] == "list 0" and pcs[1]["ms"] == 9.0 and
+          abs(pcs[1]["share"] - 100.0 * 9.0 / 32.0) < 1e-6 and pcs[1]["d_store"] == 20.9 and
+          pcs[2]["ms"] == 0.4 and pcs[3]["ms"] == 0.6 and pcs[2]["label"] == "glow",
+          "passes --json: list 0's median of the blocks' medians, the two WORK0 passes apart: %r"
+          % pcs)
+    check([p["label"] for p in lamps.get("largest", [])][:2] == ["list 0", "present"],
+          "passes --json: the lamps' largest pieces: %r" % lamps.get("largest"))
+    deja = sc.get("stage 40 scene (deja)", {})
+    check(deja.get("source") == "top passes" and [p["ms"] for p in deja.get("pieces", [])] ==
+          [7.47, 7.06] and deja.get("passes_a_replay") == 20.1 and
+          [c["label"] for c in deja.get("classes", [])] == ["list 3", "fog"] and
+          deja["classes"][0]["d_load"] == 9.5,
+          "passes --json: an older build's scene from its top passes and classes: %r" % deja)
+    fr = {f["frame"]: f for f in j["frames"]}
+    f1_ = fr.get(1, {})
+    check(f1_.get("name") == "the lamps" and f1_.get("gpu") == 38.68 and f1_.get("order") and
+          f1_["order"]["pieces"][1]["ms"] == 12.0 and f1_["order"]["span"] == 38.5,
+          "passes --json: the bench frame's passes in order: %r" % f1_)
+    f2_ = fr.get(2, {})
+    check(f2_.get("order") is None and len(f2_.get("traffic", [])) == 3 and
+          f2_["traffic"][1]["d_store"] == 20.9 and f2_["traffic"][2]["copied"] == 0.1,
+          "passes --json: an older bench frame's traffic without times: %r" % f2_)
+    code, text = run(d + ["passes", "passes"])
+    check(code == 0 and "stage 1 scene (lamps): 3 blocks, 12 timed replays, span median 32.00 ms"
+          in text and "bench run 1 frame 2: the boat (frame 4435), baseline GPU 27.50 ms" in text
+          and "no times by pass (a build before the passes-in-order line)" in text and
+          "the five most expensive pieces a block (this build logs no full table; 20.1 passes "
+          "a replay)" in text, "passes: the text view: %r" % text)
 
 
 def main():
@@ -693,8 +1132,13 @@ def main():
           "under --near 0: a frame 6 ticks after its second covers it no more")
 
     case_stair(root, d)
+    case_gpu_delta(root, d)
+    case_calibration(root, d)
+    case_passes(root, d)
     case_rate(root, d)
     case_scene_rate(root, d)
+    case_rate_keep(root, d)
+    case_rate_thermal(root, d)
 
     # ---- the script itself, as run by hand
     p = subprocess.run([sys.executable, "-I", TOOL, "--dir", root, "compare", "rcA", "rcB"],

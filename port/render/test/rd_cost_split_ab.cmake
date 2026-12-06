@@ -1,7 +1,9 @@
-# rd_cost_split_ab: the rc bench's rows that split list 3, list 0 and the glow, and the
-# baseline's traffic by piece (port/render/rd_cost_split.h; docs/port/ANDROID_DIAGNOSTICS_BENCH.md
-# "The cost split's rows") on the fixtures of -DLIST (port/render/test/fixtures/lists/
-# cost_split.txt) at the Pixel 4 XL's setting without the local read (ICO_VK_FAKE_LIMITS=moltenvk
+# rd_cost_split_ab, rd_cost_split_glow_ab and rd_cost_split_lamps_ab: the rc bench's rows that split list 3, list 0 and
+# the glow, and the baseline's traffic by piece (port/render/rd_cost_split.h;
+# docs/port/ANDROID_DIAGNOSTICS_BENCH.md "The cost split's rows") on the fixtures of -DLIST
+# (port/render/test/fixtures/lists/cost_split.txt: list 3's and list 0's rows;
+# cost_split_glow.txt: the glow's; cost_split_lamps.txt: a lamps frame's; three tests for the
+# time budget) at the Pixel 4 XL's setting without the local read (ICO_VK_FAKE_LIMITS=moltenvk
 # ICO_VK_FAKE_NO_DST=1; Enhanced 3040x1440 Full height), rd_replay_tool DUMP OUT.png --bench 1
 # --bench-candidates DIR.  Each run must
 #   exit 0 and say "bench: done; every variant ran: N of N" (bench_variants: the path ran),
@@ -14,6 +16,10 @@
 #   not drawn and its blending off (list 0's state commands changed), the DATE snapshots held, list
 #   3's count's pass, levels' passes and volumes' stencil draws left out at their sites; the glow
 #   blur's two passes where the run drew the blur as two passes ("glow blur: the glow's");
+#   list 3's row "the DATE snapshot's pass not drawn" (a setting row: it removes no command)
+#   count the snapshots it left out in every timed replay ("replaced N ... in K of K"),
+#   list 0's break's attachment rows ("SCENE's pass broken at its middle, ...") count the ops they
+#   made DONT_CARE in every timed replay ("replaced N ... in K of K"),
 #   list 3's extra break said when taken (not required: it takes the first draw on SCENE in
 #   SCENE's open pass after the composites, which a frame may not have),
 #   on a fixture with the word glowpin (a LAMPS frame) say that a glow row kept the frame's light
@@ -36,6 +42,12 @@ include("${CMAKE_CURRENT_LIST_DIR}/rd_fixture_list_props.cmake")
 file(REMOVE_RECURSE "${OUT}")
 file(MAKE_DIRECTORY "${OUT}")
 rd_fixture_list("${LIST}" names)
+# the rows a fixture's words ask for alone (ICO_RD_BENCH_ROWS, the remote's bench-run ROWS,
+# built per fixture below): list3 list 3's, list0 list 0's, glow the glow's, by their names'
+# starts; glowpin without glow the whole glow's row and the eye blur's (WORK3) rows; nodateheld
+# the DATE snapshots' row's name (not offered: the line saying why must be there); the baseline
+# always run (its traffic line).  Every other row of the bench is held by its own test, and
+# timing them here cost the most (the time budget: 120 s a test on lavapipe)
 set(envs ICO_VK_FAKE_LIMITS=moltenvk ICO_VK_FAKE_NO_DST=1)
 set(args --enhanced --resolution 3040x1440 --full-height --present 3040x1440)
 set(failures 0)
@@ -44,9 +56,28 @@ set(i 0)
 foreach(name IN LISTS names)
   rd_fixture_expand(${name} "${OUT}/fixtures" dump)
   rd_fixture_list_props(${name})
+  set(rows "")
+  foreach(w list3 list0 glow glowpin nodateheld)
+    rd_fixture_list_word(${name} ${w} has_${w})
+  endforeach()
+  if(has_list3)
+    list(APPEND rows "list_3:")
+  endif()
+  if(has_list0)
+    list(APPEND rows "list_0:")
+  endif()
+  if(has_glow)
+    list(APPEND rows "the_glow:")
+  elseif(has_glowpin)
+    list(APPEND rows "the_glow:_none" "the_glow:_its_draws_into_work3")
+  endif()
+  if(has_nodateheld AND NOT has_list3)
+    list(APPEND rows "list_3:_the_date_snapshots'")
+  endif()
+  string(REPLACE ";" "+" rows "${rows}")
   set(pics "${OUT}/pics${i}")
   file(MAKE_DIRECTORY "${pics}")
-  execute_process(COMMAND "${CMAKE_COMMAND}" -E env ${envs}
+  execute_process(COMMAND "${CMAKE_COMMAND}" -E env ${envs} "ICO_RD_BENCH_ROWS=${rows}"
                           "${TOOL}" "${dump}" "${OUT}/d${i}.png" ${args} --bench 1
                           --bench-candidates "${pics}"
                   RESULT_VARIABLE rc OUTPUT_VARIABLE out ERROR_VARIABLE err)
@@ -118,13 +149,40 @@ foreach(name IN LISTS names)
       endif()
     elseif(row MATCHES "^list 3: SCENE's pass ended")
       set(mode said)
+    elseif(row MATCHES "^list 0: the Hi-Z test ")
+      # the Hi-Z rows (rd_vis.h rd__vis_bench_row) begin "list 0: " but are no cost split row:
+      # exact rows that replace draws, held by their own tests (none to replace on a frame the
+      # culler leaves whole)
+      set(mode skip)
+    elseif(row MATCHES "^list 0: SCENE's pass broken at its middle")
+      # the break's attachment rows: the ops they made DONT_CARE are their replaced count, in
+      # every timed replay (rd__cost_split_break_ops)
+      set(mode ops)
+    elseif(row MATCHES "^list 3: the DATE snapshot's pass not drawn")
+      # a setting row, no command removed: the snapshots it left out are its replaced count
+      set(mode replaced)
     elseif(row MATCHES "^list 0: textures " OR row MATCHES "^list 0: SCENE's pass ended" OR
            row MATCHES "DATE snapshots" OR row MATCHES "^list 0: its alpha test( off|'s failing)" OR
            row MATCHES "^list 0: its blending off" OR
            row MATCHES "^list 3: the shadow (count's pass|levels' passes|volumes' stencil)")
       set(mode required)
     endif()
-    if(mode STREQUAL "")
+    if(mode STREQUAL "replaced")
+      if(NOT line MATCHES "\\| replaced [1-9][0-9]* draws by its own body in ([0-9]+) of ([0-9]+) " OR
+         NOT CMAKE_MATCH_1 EQUAL CMAKE_MATCH_2)
+        message(SEND_ERROR "${name}: \"${row}\" did not leave a snapshot out in every timed "
+                           "replay (${OUT}/d${i}.txt)")
+        math(EXPR failures "${failures} + 1")
+      endif()
+    elseif(mode STREQUAL "skip")
+    elseif(mode STREQUAL "ops")
+      if(NOT line MATCHES "\\| replaced [1-9][0-9]* draws by its own body in ([0-9]+) of ([0-9]+) " OR
+         NOT CMAKE_MATCH_1 EQUAL CMAKE_MATCH_2)
+        message(SEND_ERROR "${name}: \"${row}\" made no attachment op DONT_CARE in every timed "
+                           "replay (${OUT}/d${i}.txt)")
+        math(EXPR failures "${failures} + 1")
+      endif()
+    elseif(mode STREQUAL "")
       # a row that leaves commands out: some removed
       if(NOT line MATCHES "\\| removed [1-9][0-9]* \\|")
         message(SEND_ERROR "${name}: \"${row}\" removed nothing (${OUT}/d${i}.txt)")

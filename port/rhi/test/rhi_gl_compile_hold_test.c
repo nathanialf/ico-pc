@@ -3,7 +3,7 @@
  * (a window, the wait hooks set, so the compiles go to the compile thread
  * on its own hidden window) without the game.
  *
- *   rhi_gl_compile_hold_test busy|blocked <log file>
+ *   rhi_gl_compile_hold_test busy|blocked|later|others <log file>
  *
  * The OpenGL device starts on a 64x48 window with the wait hooks set (the
  * limit 3 s: the compile limit without progress) and
@@ -20,6 +20,25 @@
  *    (its context, its own window and the extra library load released);
  *    then OpenGL starts again on the same window with no hold and makes the
  *    shader.
+ *  - later: the after-the-start queue (RhiShaderDesc.later): three modules
+ *    queued, rhi_gl_hold_ok (no hold), rhi_gl_hold_b (asleep 7 s, so the
+ *    thread is left inside it) and rhi_gl_hold_a behind it.  A pipeline
+ *    with ok is made (the take path); one with a is given up on after 3 s
+ *    (the abandon path); one with b then fails with the "left inside the
+ *    driver" line: the job is the left thread's (before, the take freed it
+ *    and the thread wrote into the freed job when the driver returned: a
+ *    heap-use-after-free in an address-sanitizer build, the line missing
+ *    in any).  While b is still held, rhi_left_in_driver counts 1 thread,
+ *    not current on the test's window; after the return and the reap, 0.
+ *    Then OpenGL again, and a pipeline with rhi_gl_hold_c (asleep 6 s)
+ *    waits while a thread of the test spins on a core (the game's threads
+ *    in play): given up on after 3 s, not made (the rule before counted the
+ *    spinner as progress and made it after 6 s);
+ *  - others: rhi_gl_hold_l (later, 9 s on the CPU) keeps the after-the-start
+ *    thread on a core while the start-up shader rhi_gl_hold_vs is held
+ *    asleep 8 s on the start-up thread: given up on after 3 s (not made, the
+ *    stalled hook), since the other compile thread's work is not this
+ *    compile's progress (the rule before made it after 8 s).
  * The backend's lines go to the log file (stderr redirected), which the
  * test reads back. Run under xvfb-run with SDL's x11 driver (GLX: the
  * compile thread's hidden window is a real one), else SDL's offscreen
@@ -45,7 +64,9 @@ static void pump(void *ctx, const char *what, uint64_t heldNs)
     (void)ctx;
     (void)what;
     (void)heldNs;
-    SDL_PumpEvents();
+    if (SDL_IsMainThread()) {
+        SDL_PumpEvents();
+    }
     s_pumps++;
 }
 
@@ -105,16 +126,68 @@ static void want(const char *log, const char *line, bool present)
     }
 }
 
-static RhiShader makeVs(void)
+static RhiShader makeNamed(const char *name, bool later)
 {
     RhiShaderDesc d;
     memset(&d, 0, sizeof(d));
     d.stage = RHI_STAGE_VERTEX;
     d.bytecode = kVs;
     d.bytecodeSize = sizeof(kVs) - 1;
-    d.debugName = HOLD_NAME;
+    d.debugName = name;
+    d.later = later;
     return rhi_create_shader(&d);
 }
+
+static RhiShader makeVs(void)
+{
+    return makeNamed(HOLD_NAME, false);
+}
+
+/* a pipeline that names vs (a module after the start taken) */
+static RhiPipeline pipeWith(RhiShader vs, const char *name)
+{
+    RhiPipelineDesc d;
+    memset(&d, 0, sizeof(d));
+    d.vertex = vs;
+    d.noRaster = true;
+    d.cullNone = true;
+    d.debugName = name;
+    return rhi_create_pipeline(&d);
+}
+
+/* a thread on a core while it runs (the game's threads in play) */
+static SDL_AtomicInt s_spinStop;
+
+static int SDLCALL spinMain(void *arg)
+{
+    (void)arg;
+    volatile uint32_t x = 1;
+    while (!SDL_GetAtomicInt(&s_spinStop)) {
+        for (int i = 0; i < 100000; i++) {
+            x = x * 1664525u + 1013904223u;
+        }
+    }
+    return 0;
+}
+
+/* the window's pump until the log has line (the reap), at most ms */
+static char *pumpUntil(const char *logPath, const char *line, int ms)
+{
+    char *log = NULL;
+    for (int i = 0; i < ms / 50; i++) {
+        SDL_PumpEvents();
+        rhi_release_leftovers();
+        free(log);
+        log = readLog(logPath);
+        if (log && strstr(log, line) != NULL) {
+            break;
+        }
+        SDL_Delay(50);
+    }
+    return log;
+}
+
+static SDL_Window *s_win;
 
 static bool start(SDL_Window *win)
 {
@@ -122,13 +195,162 @@ static bool start(SDL_Window *win)
     return rhi_create_backend("opengl") && rhi_init(&dd);
 }
 
+static void modeLater(const char *logPath)
+{
+    RhiShader ok = makeNamed("rhi_gl_hold_ok", true);
+    RhiShader b = makeNamed("rhi_gl_hold_b", true);
+    RhiShader a = makeNamed("rhi_gl_hold_a", true);
+    if (!ok.id || !b.id || !a.id) {
+        printf("FAIL: later: a module's handle not returned (ok %u, b %u, a %u)\n", (unsigned)ok.id,
+               (unsigned)b.id, (unsigned)a.id);
+        s_fail++;
+        return;
+    }
+    RhiPipeline pOk = pipeWith(ok, "rhi_gl_hold_pipe_ok");
+    if (!pOk.id) {
+        printf("FAIL: later: the pipeline with the module not held was not made\n");
+        s_fail++;
+    }
+    /* a: queued behind b, which the thread is inside (asleep) */
+    RhiPipeline pA = pipeWith(a, "rhi_gl_hold_pipe_a");
+    if (pA.id) {
+        printf("FAIL: later: the module queued behind the stalled one was made\n");
+        s_fail++;
+    }
+    /* b: the module the thread was left inside */
+    RhiPipeline pB = pipeWith(b, "rhi_gl_hold_pipe_b");
+    if (pB.id) {
+        printf("FAIL: later: the pipeline with the module left inside the driver was made\n");
+        s_fail++;
+    }
+    bool holds = true;
+    const uint32_t left = rhi_left_in_driver(s_win, &holds);
+    if (left != 1 || holds) {
+        printf("FAIL: later: rhi_left_in_driver %u, on the test's window %d (1 and 0 wanted "
+               "while b is held)\n",
+               (unsigned)left, (int)holds);
+        s_fail++;
+    }
+    char *log = readLog(logPath);
+    want(log, "rhi_gl: shaders after the start: a second compile thread", true);
+    want(log, "rhi_gl: shader rhi_gl_hold_a: no progress for ", true);
+    want(log, "the compile is abandoned on the after-the-start thread", true);
+    want(log,
+         "rhi_gl: shader rhi_gl_hold_b: not made (its compile was left inside the driver on the "
+         "after-the-start thread",
+         true);
+    free(log);
+    if (pOk.id) {
+        rhi_destroy_pipeline(pOk);
+    }
+    rhi_destroy_shader(ok);
+    rhi_destroy_shader(a);
+    rhi_destroy_shader(b);
+    rhi_shutdown();
+    /* b's hold ends 7 s after it began: the thread returns, writes its job
+       (the one the take dropped; freed by the take before: the
+       use-after-free) and ends; then the reap */
+    log = pumpUntil(logPath, "after-the-start compile thread left in the compile of rhi_gl_hold_b",
+                    20000);
+    want(log, "rhi_gl: the abandoned compile of rhi_gl_hold_b returned after ", true);
+    want(log,
+         "rhi_gl: the after-the-start compile thread left in the compile of rhi_gl_hold_b has "
+         "ended",
+         true);
+    free(log);
+    if (rhi_left_in_driver(s_win, NULL) != 0) {
+        printf("FAIL: later: a thread still counted inside the driver after the reap\n");
+        s_fail++;
+    }
+
+    /* in play: a pipeline waits for c (asleep 6 s) while a thread of the
+       test keeps a core busy (the game's threads): given up on after 3 s
+       without the compile thread's progress */
+    setHold("rhi_gl_hold_c:blocked:6000");
+    if (!start(s_win)) {
+        printf("FAIL: later: OpenGL did not start again after the reap\n");
+        s_fail++;
+        return;
+    }
+    RhiShader c = makeNamed("rhi_gl_hold_c", true);
+    SDL_SetAtomicInt(&s_spinStop, 0);
+    SDL_Thread *spin = SDL_CreateThread(spinMain, "hold_spin", NULL);
+    const uint64_t t0 = SDL_GetTicksNS();
+    RhiPipeline pC = c.id ? pipeWith(c, "rhi_gl_hold_pipe_c") : (RhiPipeline){0};
+    const double took = (double)(SDL_GetTicksNS() - t0) / 1e9;
+    SDL_SetAtomicInt(&s_spinStop, 1);
+    if (spin) {
+        SDL_WaitThread(spin, NULL);
+    }
+    printf("the pipeline with rhi_gl_hold_c: %s in %.1f s (a core busy meanwhile)\n",
+           pC.id ? "made" : "not made", took);
+    if (!c.id || !spin || pC.id) {
+        printf("FAIL: later: c %s, the spinner %s, the pipeline %s (given up on wanted: the busy "
+               "core is not the compile's progress)\n",
+               c.id ? "queued" : "not queued", spin ? "ran" : "not made",
+               pC.id ? "made" : "not made");
+        s_fail++;
+    }
+    log = readLog(logPath);
+    want(log, "rhi_gl: shader rhi_gl_hold_c: no progress for ", true);
+    free(log);
+    if (c.id) {
+        rhi_destroy_shader(c);
+    }
+    rhi_shutdown();
+    log = pumpUntil(logPath, "after-the-start compile thread left in the compile of rhi_gl_hold_c",
+                    20000);
+    want(log,
+         "rhi_gl: the after-the-start compile thread left in the compile of rhi_gl_hold_c has "
+         "ended",
+         true);
+    free(log);
+}
+
+static void modeOthers(const char *logPath)
+{
+    /* the after-the-start thread on the CPU with l, then the start-up
+       shader held asleep on the start-up thread */
+    RhiShader l = makeNamed("rhi_gl_hold_l", true);
+    SDL_Delay(200); /* the thread inside l's hold */
+    const uint64_t t0 = SDL_GetTicksNS();
+    RhiShader vs = makeVs();
+    const double took = (double)(SDL_GetTicksNS() - t0) / 1e9;
+    printf("the start-up shader: %s in %.1f s (the other compile thread on a core)\n",
+           vs.id ? "made" : "not made", took);
+    if (!l.id || vs.id || strstr(s_stalled, HOLD_NAME) == NULL) {
+        printf("FAIL: others: l %s, the start-up shader %s, the stalled hook \"%s\" (given up on "
+               "wanted: the other compile thread's CPU is not its progress)\n",
+               l.id ? "queued" : "not queued", vs.id ? "made" : "not made", s_stalled);
+        s_fail++;
+    }
+    char *log = readLog(logPath);
+    want(log, "rhi_gl: shader " HOLD_NAME ": no progress for ", true);
+    free(log);
+    if (vs.id) {
+        rhi_destroy_shader(vs);
+    }
+    if (l.id) {
+        rhi_destroy_shader(l);
+    }
+    rhi_shutdown(); /* waits for l's compile (on the CPU: progress) */
+    log = pumpUntil(logPath,
+                    "rhi_gl: the compile thread left in the compile of " HOLD_NAME " has ended",
+                    20000);
+    want(log, "rhi_gl: the compile thread left in the compile of " HOLD_NAME " has ended", true);
+    free(log);
+}
+
 int main(int argc, char **argv)
 {
-    if (argc != 3 || (strcmp(argv[1], "busy") != 0 && strcmp(argv[1], "blocked") != 0)) {
-        fprintf(stderr, "usage: rhi_gl_compile_hold_test busy|blocked <log file>\n");
+    const char *mode = argc == 3 ? argv[1] : "";
+    const bool busy = strcmp(mode, "busy") == 0;
+    const bool later = strcmp(mode, "later") == 0;
+    const bool others = strcmp(mode, "others") == 0;
+    if (!busy && !later && !others && strcmp(mode, "blocked") != 0) {
+        fprintf(stderr, "usage: rhi_gl_compile_hold_test busy|blocked|later|others <log file>\n");
         return 2;
     }
-    const bool busy = strcmp(argv[1], "busy") == 0;
     const char *logPath = argv[2];
     if (!freopen(logPath, "w", stderr)) {
         printf("FAIL: cannot write %s\n", logPath);
@@ -146,15 +368,36 @@ int main(int argc, char **argv)
         SDL_Quit();
         return 77;
     }
+    s_win = win;
     printf("rhi_gl_compile_hold_test %s: video driver %s\n", argv[1], SDL_GetCurrentVideoDriver());
     const RhiWaitHooks hooks = {pump, stalled, made, NULL, LIMIT_NS};
     rhi_set_wait_hooks(&hooks);
-    setHold(busy ? HOLD_NAME ":busy:7000" : HOLD_NAME ":blocked:8000");
+    setHold(busy     ? HOLD_NAME ":busy:7000"
+            : later  ? "rhi_gl_hold_b:blocked:7000"
+            : others ? "rhi_gl_hold_l:busy:9000," HOLD_NAME ":blocked:8000"
+                     : HOLD_NAME ":blocked:8000");
     if (!start(win)) {
         printf("rhi_gl_compile_hold_test: skipped (no OpenGL device; the log: %s)\n", logPath);
         SDL_DestroyWindow(win);
         SDL_Quit();
         return 77;
+    }
+    if (later || others) {
+        if (later) {
+            modeLater(logPath);
+        } else {
+            modeOthers(logPath);
+        }
+        rhi_set_wait_hooks(NULL);
+        SDL_DestroyWindow(win);
+        SDL_Quit();
+        if (s_fail) {
+            printf("rhi_gl_compile_hold_test %s: %d failure(s) (the log: %s)\n", argv[1], s_fail,
+                   logPath);
+            return 1;
+        }
+        printf("rhi_gl_compile_hold_test %s: ok\n", argv[1]);
+        return 0;
     }
     const uint64_t t0 = SDL_GetTicksNS();
     RhiShader vs = makeVs();

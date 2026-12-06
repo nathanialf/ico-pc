@@ -92,6 +92,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include "rd_try_rows.h" /* the rc bench's scale rows */
 #include "rd_internal.h"
 #include "rd_device_rows.h" /* rd__device_value */
 #include "rd_diag_notes.h"  /* the display line once more at the width's first change */
@@ -107,6 +108,8 @@
 #include "rd_present_scene.h"
 #include "rd_turn_fold.h"
 #include "rd_turn_all.h"
+#include "rd_reduce_window.h" /* the reduction into the window */
+#include "rd_tone.h"
 #include "rd_sprite_straight.h" /* rd__sstr_blit_pipe: the present by its straight-line entry */
 #include "shader_consts.h"
 
@@ -489,6 +492,11 @@ bool rd__apply_display(void)
     const float dsx = w / gw < 1.0f ? 1.0f : w / gw;
     const float dsy = h / gh < 1.0f ? 1.0f : h / gh;
     float sx = dsx, sy = dsy;
+    /* the rc bench's scale rows (rd_try_rows.h): the scene at a share of its size */
+    if (rd__tr_scene_factor() != 1.0f && !temporal) {
+        sx = sx * rd__tr_scene_factor() < 1.0f ? 1.0f : sx * rd__tr_scene_factor();
+        sy = sy * rd__tr_scene_factor() < 1.0f ? 1.0f : sy * rd__tr_scene_factor();
+    }
     if (temporal) {
         rd__upscale_follow(st, rd__crt_on(), dsy); /* FSR 3.1's ratio at this display scale */
         rd__upscale_render_scale(dsx, dsy, rd__upscale_ratio(), st->upscaleRenderCap, &sx, &sy);
@@ -811,8 +819,10 @@ static void blit(RhiCommandList cl, RhiTexture src, uint32_t sw, uint32_t sh, Rh
     RhiViewport vp = {(float)vbox.x, (float)vbox.y, (float)vbox.w, (float)vbox.h, 0.0f, 1.0f};
     rhi_cmd_set_viewport(cl, &vp);
     rhi_cmd_set_scissor(cl, &vsc);
-    RdPipeKeyInt k = rd__post_key(
-        RD_VS_BLIT, s_blitScene ? RD_FS_BLIT_SCENE : (tone ? RD_FS_BLIT_TONE : RD_FS_BLIT), dstFmt);
+    RdPipeKeyInt k = rd__post_key(RD_VS_BLIT,
+                                  s_blitScene ? (uint8_t)rd__present_scene_present_fs()
+                                              : (tone ? RD_FS_BLIT_TONE : RD_FS_BLIT),
+                                  dstFmt);
     RhiPipeline pipe = rd__get_pipeline(&k);
     if (pipe.id) {
         IcoDrawCB cb;
@@ -841,6 +851,15 @@ static void blit(RhiCommandList cl, RhiTexture src, uint32_t sw, uint32_t sh, Rh
         cb.tex[2] = 1.0f / (float)sw;
         cb.tex[3] = 1.0f / (float)sh;
         cb.aux1[3] = s_blitTurns; /* blit_vs: the source read at the turned position */
+        if (s_blitScene && rd__present_scene_exact()) {
+            /* the reduction into the window: the image's pixel mapped to
+             * SCENE's texel (reduce_window_ps; u0 a whole texel there) */
+            const RhiRect wb = *box;
+            rd__present_scene_window_cb(&cb, s_blitTurns, s_blitTurns ? s_blitPicW : dw,
+                                        s_blitTurns ? s_blitPicH : dh, wb, (int32_t)u0,
+                                        mirror != 0);
+            cb.aux1[3] = s_blitTurns;
+        }
         /* the straight-line entry of the present's DrawCB where on
            (rd_sprite_straight.c), else blit_ps or blit_tone_ps */
         RdPipeKeyInt bk = k;
@@ -850,8 +869,9 @@ static void blit(RhiCommandList cl, RhiTexture src, uint32_t sw, uint32_t sh, Rh
         rd__set_pipeline(cl, pipe, &bk);
         rd__bind_uniform(cl, 0, rd__frame_group(dw, dh, 0.0f, 0.0f));
         rd__bind_uniform(cl, 1, rd__draw_group(&cb));
+        const RhiSampler smp = rd__sampler(filter, filter, RD_WRAP_CLAMP, RD_WRAP_CLAMP);
         rhi_cmd_set_bind_group(
-            cl, 2, rd__tex_group(src, rd__sampler(filter, filter, RD_WRAP_CLAMP, RD_WRAP_CLAMP)));
+            cl, 2, s_blitScene ? rd__present_scene_group(src, smp) : rd__tex_group(src, smp));
         rhi_cmd_draw(cl, 3, 0, 1);
     }
     if (!keepOpen) {
@@ -2688,6 +2708,46 @@ int rd__present_scene_present_why(void)
 static void d179MarkerRecord(RhiCommandList cl, RdTargetRec *disp);
 #endif
 
+/* the reduction into the window's present facts (rd_reduce_window.h): the
+ * box blit of DISPLAY as rd__present_record draws it below where nothing
+ * else reads DISPLAY (pw, the present's own reasons: 0 none) */
+static int rwinWhy(const RdTargetRec *disp, int pw)
+{
+    RdRwinPresent p;
+    memset(&p, 0, sizeof(p));
+    p.presentWhy = pw;
+    if (!pw && s_outW && s_outH) {
+        RhiRect box;
+        outputBox(s_outW, s_outH, &box);
+        const float crop = sourceCrop(disp, disp->tw);
+        float u0, u1;
+        const bool snapped = snapWindow(disp->tw, crop, box.w, &u0, &u1);
+        p.oneTexel = (crop == 0.0f && disp->tw == box.w && disp->th == box.h) ||
+                     (snapped && disp->th == box.h);
+        p.whole = u0 == floorf(u0) && disp->th == box.h;
+        p.tone = rd__tone_active();
+        p.pipe = rd__present_scene_ready(s_outFormat);
+    }
+    return rd__rwin_present_why(&p);
+}
+
+/* rd__present_one_linear (rd_present_scene.h): the box blit's filter left
+ * as the settings give it at one texel a pixel (the tests' A/B against the
+ * nearest read; the replay tool's --present-linear), and how many presents
+ * it applied to */
+static struct {
+    bool on;
+    uint32_t n;
+} s_oneLinear;
+
+uint32_t rd__present_one_linear(int on)
+{
+    if (on >= 0) {
+        s_oneLinear.on = on != 0;
+    }
+    return s_oneLinear.n;
+}
+
 void rd__present_record(RhiCommandList cl)
 {
     if (s_turnFailed) {
@@ -2710,11 +2770,26 @@ void rd__present_record(RhiCommandList cl)
      * else drawn from SCENE first, in this list before its first pass */
     bool fromScene = false;
     if (rd__present_scene_owed()) {
-        const int why = rd__present_scene_present_why();
+        int why = rd__present_scene_present_why();
         fromScene = why == 0 && rd__present_scene_ready(s_outFormat);
+        if (rd__present_scene_exact()) {
+            /* the reduction into the window (rd_reduce_window.h): the box
+             * blit one texel a pixel at whole texels and rows, no colour
+             * adjustment; else DISPLAY drawn from SCENE first, as below */
+            const int rw = rwinWhy(disp, why);
+            rd__rwin_present_note(rw, s_outW, s_outH, s_turns);
+            fromScene = rw == RD_RWIN_P_TAKEN;
+            why = fromScene ? 0 : (why ? why : RD_PS_WHY_WINFORM);
+        }
         if (!fromScene) {
             (void)rd__present_scene_draw(cl, why ? why : RD_PS_WHY_DEVICE);
         }
+    } else {
+        /* a debt whose SCENE or DISPLAY was made again outside a replay:
+         * the draw drops it, and for a remade SCENE says DISPLAY holds an
+         * older picture and turns the path off (rd_present_scene.c
+         * rd__present_scene_draw), instead of presenting it unsaid */
+        (void)rd__present_scene_draw(cl, RD_PS_WHY_READBACK);
     }
 
 #if ICO_DIAG179
@@ -2853,6 +2928,20 @@ void rd__present_record(RhiCommandList cl)
          * rows; rd_tone.h): the finished picture's colour, the box alone
          * (the bars stay the cleared black) */
         const bool tone = rd__tone_active();
+        /* one texel a pixel: each pixel centre on a texel's centre, read
+         * nearest.  A linear filter there returns the texel only if the
+         * device rounds the coordinate's error (a float error, about 1e-4
+         * texel) to a weight of 0; Vulkan leaves that rounding to the device
+         * (subTexelPrecisionBits), and a weight of 1/256 moves a level where
+         * the neighbour differs by 128 or more.  Nearest takes the texel
+         * whatever the error below half a texel (the fold's Load the same) */
+        const bool oneTexel =
+            (crop == 0.0f && sw == box.w && sh == box.h) || (!reduced && snapped && sh == box.h);
+        if (oneTexel && s_oneLinear.on && scaleFilter != RD_FILTER_NEAREST) {
+            s_oneLinear.n++; /* the test's A/B: the filter as it was before (linear) */
+        } else if (oneTexel) {
+            scaleFilter = RD_FILTER_NEAREST;
+        }
         if ((foldOn || allAsked) && s_turns && !s_turnFailed) {
             /* the box blit alone, one texel a pixel (snapped, or after the
              * reduce or FSR 1.0): drawn turned into the image itself; any
@@ -2860,9 +2949,8 @@ void rd__present_record(RhiCommandList cl)
             const RdTurnFoldPresent fp = {
                 .crt = rd__crt_on(),
                 .depth = depthWanted(),
-                .scene = fromScene && src.id == disp->color.id,
-                .oneToOne = (crop == 0.0f && sw == box.w && sh == box.h) ||
-                            (!reduced && snapped && sh == box.h),
+                .scene = fromScene && src.id == disp->color.id && !rd__present_scene_exact(),
+                .oneToOne = oneTexel,
                 .batches = s_ov.buf.bCount,
                 .capture = s_cap.armed || s_shot.armed || s_shot.copied || rd__icon_hold_asked(),
                 .formatOk = s_outFormat == rd__turn_fold_format(),
@@ -2913,6 +3001,12 @@ void rd__present_record(RhiCommandList cl)
             /* from SCENE: src is still DISPLAY's texture (no reduce, FSR
              * 1.0 or downsample took it: rd__present_scene_present_why) */
             s_blitScene = fromScene && src.id == disp->color.id;
+            if (s_blitScene && rd__present_scene_exact() && !oneTexel) {
+                /* the facts changed under the record: DISPLAY drawn after all */
+                (void)rd__present_scene_draw(cl, RD_PS_WHY_WINFORM);
+                rd__transition(cl, disp->color, &disp->colorState, RHI_STATE_SHADER_READ);
+                s_blitScene = false;
+            }
             const RhiTexture from = s_blitScene ? rd__present_scene_texture(cl) : src;
             /* folded: the image's turned size, the box and scissor turned
              * in blit (s_blitTurns) */

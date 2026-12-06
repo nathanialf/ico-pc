@@ -67,6 +67,10 @@ static uint32_t s_lastN, s_lastSubN;
 static float s_span[RD_PERF_RANK_STAMP_SEQ];
 static uint8_t s_spanStamped[RD_PERF_RANK_STAMP_SEQ];
 static uint32_t s_spanN;
+/* the block's pictures drawn anew (keep frames left out): their GPU work in
+   the block's 1 ms bins, for the keep frames' clause's median
+   (pic_keep_clause) */
+static uint32_t s_drawnHist[RD_PERF_RANK_BINS];
 
 /* the cost counters' block (rd_perf_more.h): the costs and compare lines */
 static RdPerfMore s_more;
@@ -88,6 +92,14 @@ void window_perf_rank_record(const RdPerfRecord *r, double vuInvocations)
        bit's set-ups are the read's own only where the row is on */
     if (ico_attempt_state_of(ICO_ATT_SUBPASS) == ICO_ATT_ON) {
         ico_attempt_fire(ICO_ATT_SUBPASS, r->dateStencilTakes);
+    }
+    if (r->gpuValid && !r->keep) {
+        /* the work as the block counts it (rd_perf_rank_add_record) */
+        const double work = r->gpuMs - r->gpuDisplayWaitMs;
+        const int bin = work >= (double)(RD_PERF_RANK_BINS - 1) ? RD_PERF_RANK_BINS - 1
+                        : work > 0.0                            ? (int)work
+                                                                : 0;
+        s_drawnHist[bin]++;
     }
     if (r->presented && r->gpuValid && !r->keep && s_spanN < RD_PERF_RANK_STAMP_SEQ) {
         s_span[s_spanN] = (float)r->gpuMs;
@@ -367,6 +379,7 @@ static void window_perf_rank_block_lines(const WindowPerfBlock *in)
     SDL_LockSpinlock(&s_lock);
     if (in == NULL || s_block.n == 0) {
         rd_perf_rank_block_reset(&s_block);
+        memset(s_drawnHist, 0, sizeof s_drawnHist);
         rd_perf_more_reset(&s_more);
         rd_perf_split_reset(&s_split);
         window_scene_reset(&s_share);
@@ -414,9 +427,14 @@ static void window_perf_rank_block_lines(const WindowPerfBlock *in)
                                                                : 2.0 * 16.683333;
 
         if (at < sizeof line) {
-            (void)pic_rate_clause(info.presentedFps, s_block.gpuN ? v.workMs : -1.0, v.ownMs,
-                                  window_slow_target_hz(), frameMs, 2.0 * in->stepCpuMs, line + at,
-                                  sizeof line - at);
+            const size_t r = pic_rate_clause(info.presentedFps, s_block.gpuN ? v.workMs : -1.0,
+                                             v.ownMs, window_slow_target_hz(), frameMs,
+                                             2.0 * in->stepCpuMs, line + at, sizeof line - at);
+            /* the keep frames apart (a stage load's held picture): the
+               pictures drawn anew's own GPU time, mean and median */
+            (void)pic_keep_clause(s_block.keepGpuN, s_block.gpuN, v.keepWorkMs, v.drawnWorkMs,
+                                  rd_perf_rank_hist_median(s_drawnHist), line + at + r,
+                                  sizeof line - at - r);
         }
     }
     fprintf(stderr, "window: %s\n", line);
@@ -481,6 +499,7 @@ static void window_perf_rank_block_lines(const WindowPerfBlock *in)
         profile("every 300 s of the run", false);
     }
     rd_perf_rank_block_reset(&s_block);
+    memset(s_drawnHist, 0, sizeof s_drawnHist);
     window_scene_reset(&s_share);
     s_spanN = 0;
     SDL_UnlockSpinlock(&s_lock);

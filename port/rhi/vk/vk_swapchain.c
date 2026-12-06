@@ -724,6 +724,86 @@ static bool vkr_prerotate_on(void)
     return !(e != NULL && e[0] == '0' && e[1] == '\0');
 }
 
+/* whether the device offers an extension (the surface facts' line alone) */
+static bool vkr_sc_has_ext(const VkExtensionProperties *e, uint32_t n, const char *name)
+{
+    for (uint32_t i = 0; e != NULL && i < n; i++) {
+        if (strcmp(e[i].extensionName, name) == 0) {
+            return true;
+        }
+    }
+    return false;
+}
+
+/* What decides the picture's way to the screen on a phone, read only, a
+ * line at the first swapchain and whenever its usage changes: the surface's
+ * composite alpha (Android's loader offers INHERIT alone: the window's
+ * layer decides opacity, and SDL's SurfaceView keeps its default format,
+ * RGB 565 without alpha, which marks the layer opaque), the images' usage
+ * (Android turns it into the buffers' gralloc usage), the image counts
+ * (Android's loader makes the system's undequeued count plus two at least),
+ * the transforms, the extensions a later change could use (the driver's
+ * own render pass transform, incremental present, the shared image, the
+ * swapchain maintenance) and the depth formats and lazy memory a tiler
+ * keeps on chip.  `dumpsys SurfaceFlinger` (tools/phone_run.py, the run's
+ * surfaceflinger.txt) says what the compositor then did with the layer */
+static void vkr_surface_facts_log(const VkSurfaceCapabilitiesKHR *caps, uint32_t alpha,
+                                  VkImageUsageFlags usage, bool attachOnly, uint32_t images)
+{
+    static bool s_logged;
+    static VkImageUsageFlags s_usage;
+    if (s_logged && s_usage == usage) {
+        return;
+    }
+    s_logged = true;
+    s_usage = usage;
+    uint32_t ne = 0;
+    vkEnumerateDeviceExtensionProperties(g_vkr.phys, NULL, &ne, NULL);
+    VkExtensionProperties *ext = ne ? calloc(ne, sizeof(*ext)) : NULL;
+    if (ext != NULL) {
+        vkEnumerateDeviceExtensionProperties(g_vkr.phys, NULL, &ne, ext);
+    } else {
+        ne = 0;
+    }
+    VkFormatProperties d24, d32;
+    vkGetPhysicalDeviceFormatProperties(g_vkr.phys, VK_FORMAT_D24_UNORM_S8_UINT, &d24);
+    vkGetPhysicalDeviceFormatProperties(g_vkr.phys, VK_FORMAT_D32_SFLOAT_S8_UINT, &d32);
+    const VkFormatFeatureFlags dsAtt = VK_FORMAT_FEATURE_DEPTH_STENCIL_ATTACHMENT_BIT;
+    const VkFormatFeatureFlags dsSam = VK_FORMAT_FEATURE_SAMPLED_IMAGE_BIT;
+    bool lazy = false;
+    for (uint32_t i = 0; i < g_vkr.memProps.memoryTypeCount && i < 32u; i++) {
+        if (g_vkr.memProps.memoryTypes[i].propertyFlags & VK_MEMORY_PROPERTY_LAZILY_ALLOCATED_BIT) {
+            lazy = true;
+        }
+    }
+    VKR_LOG("surface facts (read only): composite alpha offered 0x%x (%s), asked 0x%x; the "
+            "images' usage 0x%x (%s), offered 0x%x; images %u (the surface's least %u, most %u); "
+            "current extent %ux%u, transform 0x%x (offered 0x%x); offered: "
+            "VK_QCOM_render_pass_transform %s, VK_KHR_incremental_present %s, "
+            "VK_KHR_shared_presentable_image %s, VK_EXT_swapchain_maintenance1 %s; depth-stencil "
+            "D32S8 attachment %s sampled %s, D24S8 attachment %s sampled %s (in use %s); lazily "
+            "allocated memory %s",
+            (unsigned)caps->supportedCompositeAlpha,
+            vkr_composite_alpha_words(caps->supportedCompositeAlpha), (unsigned)alpha,
+            (unsigned)usage,
+            attachOnly ? "the colour attachment alone: ICO_VK_SWAP_USAGE=attach"
+                       : "colour attachment and both copies",
+            (unsigned)caps->supportedUsageFlags, (unsigned)images, (unsigned)caps->minImageCount,
+            (unsigned)caps->maxImageCount, (unsigned)caps->currentExtent.width,
+            (unsigned)caps->currentExtent.height, (unsigned)caps->currentTransform,
+            (unsigned)caps->supportedTransforms,
+            vkr_sc_has_ext(ext, ne, "VK_QCOM_render_pass_transform") ? "yes" : "no",
+            vkr_sc_has_ext(ext, ne, "VK_KHR_incremental_present") ? "yes" : "no",
+            vkr_sc_has_ext(ext, ne, "VK_KHR_shared_presentable_image") ? "yes" : "no",
+            vkr_sc_has_ext(ext, ne, "VK_EXT_swapchain_maintenance1") ? "yes" : "no",
+            (d32.optimalTilingFeatures & dsAtt) ? "yes" : "no",
+            (d32.optimalTilingFeatures & dsSam) ? "yes" : "no",
+            (d24.optimalTilingFeatures & dsAtt) ? "yes" : "no",
+            (d24.optimalTilingFeatures & dsSam) ? "yes" : "no",
+            g_vkr.dsFormat == VK_FORMAT_D24_UNORM_S8_UINT ? "D24S8" : "D32S8", lazy ? "yes" : "no");
+    free(ext);
+}
+
 /* the turns a swapchain made for these capabilities at w x h would have */
 static uint32_t vkr_turns_for(const VkSurfaceCapabilitiesKHR *caps, uint32_t w, uint32_t h)
 {
@@ -826,7 +906,11 @@ bool vkr_swapchain_create(uint32_t w, uint32_t h, bool vsync)
 
         fifoStart = lim != NULL && s_fifoStart(lim->vendorId, lim->driverText) != 0;
     }
-    const bool fifoNow = s_fifoFallback || fifoStart;
+    /* ICO_VK_SWAP_FIFO=1 (a measurement the phone tool selects for one
+     * start, docs/port/ANDROID_DIAGNOSTICS_BENCH.md): FIFO at the fewest
+     * images, as the fallback's, whatever vsync and the mailbox preference */
+    const bool fifoAsked = vkr_switch_one(getenv("ICO_VK_SWAP_FIFO"));
+    const bool fifoNow = s_fifoFallback || fifoStart || fifoAsked;
     uint32_t count =
         fifoNow ? (caps.minImageCount > 2u ? caps.minImageCount : 2u) : caps.minImageCount + 1u;
     if (caps.maxImageCount && count > caps.maxImageCount) {
@@ -879,6 +963,7 @@ bool vkr_swapchain_create(uint32_t w, uint32_t h, bool vsync)
                         : "identity, the compositor rotates");
         }
     }
+    bool attachOnly = false;
     VkSwapchainKHR old = g_vkr.swapchain;
     vkr_pw_pause(); /* no wait on the old one while it is retired */
     VkSwapchainCreateInfoKHR ci = {
@@ -890,8 +975,7 @@ bool vkr_swapchain_create(uint32_t w, uint32_t h, bool vsync)
         .imageColorSpace = pick.colorSpace,
         .imageExtent = {imageW, imageH},
         .imageArrayLayers = 1,
-        .imageUsage = VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT |
-                      VK_IMAGE_USAGE_TRANSFER_SRC_BIT,
+        .imageUsage = vkr_swap_usage(getenv("ICO_VK_SWAP_USAGE"), turns, &attachOnly),
         .imageSharingMode = VK_SHARING_MODE_EXCLUSIVE,
         .preTransform = pre,
         .compositeAlpha = VK_COMPOSITE_ALPHA_OPAQUE_BIT_KHR,
@@ -944,6 +1028,7 @@ bool vkr_swapchain_create(uint32_t w, uint32_t h, bool vsync)
     g_vkr.swapWidth = w;
     g_vkr.swapHeight = h;
     g_vkr.swapTurns = turns;
+    g_vkr.swapAttachOnly = attachOnly;
     g_vkr.vsync = vsync;
 
     /* the implementation may create more images than minImageCount asks
@@ -1017,6 +1102,7 @@ bool vkr_swapchain_create(uint32_t w, uint32_t h, bool vsync)
                 vsync && s_preferMailbox && !s_fifoFallback ? ", mailbox preferred" : "",
                 s_fifoFallback ? ", fifo fallback"
                 : fifoStart    ? ", fifo from the start"
+                : fifoAsked    ? ", fifo asked (ICO_VK_SWAP_FIFO=1)"
                                : "",
                 offered, (int)pick.format, (int)pick.colorSpace,
                 pickedFirst ? "first" : "not first", found ? "wanted" : "fallback",
@@ -1053,6 +1139,7 @@ bool vkr_swapchain_create(uint32_t w, uint32_t h, bool vsync)
                     (unsigned)nOffered, fmtList);
         }
     }
+    vkr_surface_facts_log(&caps, ci.compositeAlpha, ci.imageUsage, attachOnly, n);
     return true;
 }
 

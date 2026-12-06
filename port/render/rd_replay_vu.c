@@ -29,6 +29,7 @@
 #include "rd_vu_compact.h"
 #include "rd_vu_flat0.h"
 #include "rd_vu_rec_early.h"
+#include "rd_vu_pp_rows.h" /* the bench's pre-pass rows and keys */
 #include "rd_vu_record.h"
 #include "rd_vu_rec_sink.h"
 #include "rd_vu_skin_check.h"
@@ -46,9 +47,16 @@
 #include "rd_drawjoin.h"  /* the two-pass runs drawn pass by pass */
 #include "rd_walk_keep.h" /* a VU pass's DrawCB kept by its every input word */
 #include "rd_zero_cut.h"  /* lists 4-6's zero work: not drawn, or in runs */
+#include "rd_sheet_add.h" /* lists 4-6's additive sheets within 2 levels: not drawn */
+#include "rd_zhide.h"     /* the rc bench's rows: what SCENE's depth hides wholly */
 #include "rd_zfirst.h"    /* an alpha-test split counted, drawn by depth first */
+#include "rd_fog_ro.h"    /* the read-only pass's guard: the Z write as drawn */
 #include "shader_consts.h"
-#include "vu1_ref.h" /* vu1ref_region_mirror: ICO_VU_MIRROR */
+#include "vu1_ref.h"       /* vu1ref_region_mirror: ICO_VU_MIRROR */
+#include "rd_sheet_half.h" /* lists 4-6's sheets at reduced size */
+
+/* the rc bench's rows: the sheet fold's price */
+#include "rd_sheet_price.h"
 
 /* -------------------------------------------------------------- VU draws
  * RDC_MESH / RDC_SKINNED (rd_draw_vu_mesh), RDC_GRID (rd_draw_vu_grid) and
@@ -1801,7 +1809,8 @@ static void vuDraw(Replay *r, const RdStateBlock *s, const DrawSetup *ds, RhiBin
     const uint64_t ua = rhi_limits()->uniformAlign;
     RdDrawPass dp[8];
     int np = vuPlan(r, s, ds, prog, vs, vcb, dp);
-    rd__zf_note_draw(); /* its alpha split counted (rd_zfirst.h) */
+    rd__zf_note_draw();               /* its alpha split counted (rd_zfirst.h) */
+    rd__fog_ro_pass_check(r, dp, np); /* no Z write in the read-only pass (rd_fog_ro.c) */
     /* a draw the native path will take keeps its plan here: its pairs go to
        one pass on its own keys once it took the draw (rd__op_take_native,
        checked by the native draw's own start-up check: review M3) */
@@ -2925,6 +2934,28 @@ void rd__vu_prepass_sabotage(int mode)
 
 static void vuPrepassRun(const RdFrame *f, int keep);
 
+/* ICO_RD_PP_KEYS: each recorded entry's content key (rd_vu_pp_rows.h): its
+ * VuCB less the record's slots (rec, tri), its source, vertices and frame */
+static void vuPpKeys(void)
+{
+    for (uint32_t i = 0; rd__ppr_keys_on() && i < s_preN; i++) {
+        const VuPre *e = &s_pre[i];
+        const uint64_t ids[4] = {e->src.streamBuf.id, e->src.streamOff, e->src.streamSize,
+                                 ((uint64_t)e->first << 32) | e->count};
+        const uint8_t kinds[4] = {e->src.vs, e->preVs, e->particle, e->ticks};
+        const void *const parts[7] = {&e->src.vcb, &e->src.vcb.lo, ids,        kinds,
+                                      e->frameKey, e->src.bones,   e->src.grid};
+        const size_t sizes[7] = {offsetof(IcoVuCB, rec),
+                                 sizeof(float) * 8u,
+                                 sizeof(ids),
+                                 sizeof(kinds),
+                                 sizeof(e->frameKey),
+                                 e->src.bones ? (size_t)e->src.boneQw * 16u : 0u,
+                                 e->src.grid ? (size_t)e->src.gridQw * 16u : 0u};
+        rd__ppr_key_note(g_rd.replayCounter, i, rd__ppr_key(parts, sizes, 7), e->count);
+    }
+}
+
 void rd__vu_prepass(const RdFrame *f, int keep)
 {
     /* t5's base this replay: past the uploads (ringRange) */
@@ -2950,6 +2981,10 @@ void rd__vu_prepass(const RdFrame *f, int keep)
     rd__vl_replay_begin();  /* list 0's lean pixel entries' (rd_vu_lean.h) */
     rd__vpm_replay_begin(); /* the premultiplied passes' lean entries (rd_vu_pm.h) */
     rd__op_replay_begin();  /* the one-pass blend's (rd_onepass.h) */
+    if (!vuPlainHeld()) {
+        rd__ppr_env(); /* ICO_RD_PP_ROW, the tests' row: once, after the self-tests */
+    }
+    rd__ppr_before(f, rd__first_list(keep)); /* the bench's off row's count */
     if (!g_rd.vuPrepass) {
         return;
     }
@@ -2969,6 +3004,13 @@ void rd__vu_prepass(const RdFrame *f, int keep)
     rd_pre_memo_begin(&s_preMemo);
     s_preT.t0 = rd__now_ms();
     vuPrepassRun(f, keep);
+    if (rd__ppr_after(s_preN)) { /* the bench's twice row (rd_vu_pp_rows.h) */
+        s_preN = s_preAt = 0;
+        rd_pre_memo_begin(&s_preMemo);
+        vuPrepassRun(f, keep);
+        rd__ppr_again(s_preN);
+    }
+    vuPpKeys();
     /* its parts into the render CPU line (rd_walk_cost.h): the entries to
        step 3, step 3, the passes after it less their sorts and draws */
     {
@@ -3838,8 +3880,9 @@ static void vuPrepassRun(const RdFrame *f, int keep)
                    here keeps it in the pre-pass: the skin check's picks
                    (made at the draw), a mesh or grid refused late before */
                 const int natEarly =
-                    !natCmd                                            ? -1
-                    : c->type == RDC_SKINNED && rd__vu_skin_check_on() ? RD_NATIVE_NO_SKIN
+                    !natCmd ? -1
+                    : c->type == RDC_SKINNED && rd__vu_skin_check_on() && !rd__ppr_skin_free()
+                        ? RD_NATIVE_NO_SKIN
                     : (e->src.m != NULL && e->src.m->nativeLate) ||
                             (c->type == RDC_GRID && g_rdVunGridLate)
                         ? RD_NATIVE_NO_LATE
@@ -4779,8 +4822,10 @@ static void doVuDraw(Replay *r, const RdFrame *f, const RdCmd *c);
 void rd__replay_vu(Replay *r, const RdFrame *f, const RdCmd *c)
 {
     r->picture = (uint32_t)c->b[3] | ((uint32_t)c->b[6] << 8);
-    vuVelMaybe(r); /* the walk past list 0: the velocity pass first */
+    vuVelMaybe(r);                             /* the walk past list 0: the velocity pass first */
+    const bool half = rd__sheet_half_enter(r); /* lists 4-6's sheets reduced (rd_sheet_half.h) */
     doVuDraw(r, f, c);
+    rd__sheet_half_leave(r, half);
     s_velArm = NULL;
     g_rdVun.on = false;
     r->picture = 0;
@@ -4968,6 +5013,20 @@ static void doVuDraw(Replay *r, const RdFrame *f, const RdCmd *c)
     if (rd__zc_skip(f, c, &r->st, (const float (*)[4])src->vcb.mem, rd__target_rec(r->st.color))) {
         return;
     }
+    /* and an additive sheet whose bound the replay's plan holds within 2
+       levels at every cell (rd_sheet_add.h) */
+    if (rd__sadd_skip(f, c, &r->st, (const float (*)[4])src->vcb.mem)) {
+        return;
+    }
+    /* the rc bench's row: a list 4-6 draw SCENE's depth hides wholly (rd_zhide.h) */
+    if (rd__zhide_skip(c)) {
+        return;
+    }
+    /* the rc bench's sheet fold rows: the run's sheets left out, drawn with
+       a 1 x 1 texture, or their blend off (rd_sheet_price.h) */
+    if (rd__sprice_vu(r, f, c)) {
+        return;
+    }
     /* the native draw's late refusals (rd_native.h): this command left the
        pre-pass for it */
     g_rdVun.left = pre != NULL && pre->nativeLeft != 0u;
@@ -4998,6 +5057,7 @@ static void doVuDraw(Replay *r, const RdFrame *f, const RdCmd *c)
     if (!rd__replay_prepare_draw(r, &ds, NULL)) {
         return;
     }
+    rd__sprice_tex(c, &ds); /* the rc bench's 1 x 1 texture row (rd_sheet_price.h) */
     const RdVuPayload p = src->p;
     RdMeshRec *m = src->m;
     /* the command's VuCB where its source holds it, read in place; copied
@@ -5015,6 +5075,7 @@ static void doVuDraw(Replay *r, const RdFrame *f, const RdCmd *c)
                                           .mesh = m,
                                           .vcb = vcb},
                             &s_vuAlpha);
+    rd__fog_ro_draw_range(s_vuAlpha); /* the read-only pass's guard (rd_fog_ro.c) */
     const uint8_t progVs = src->vs;
     uint8_t vs = progVs;
     if (pre && pre->rec) {

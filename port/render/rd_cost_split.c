@@ -17,6 +17,10 @@ static int s_force = -1;        /* the row in force, -1 none */
 static bool s_said[RD_CS_ROWS]; /* its line said (a plan says each anew) */
 static uint32_t s_breakReplay;  /* the replay the break was taken in (once a replay) */
 static bool s_breakTaken;
+/* the break rows' attachments (rd__cost_split_break_ops): the command the replay is at (its
+   replay), and whether the pass the break began had its loads changed */
+static int s_atList = -1;
+static uint32_t s_atIndex, s_atReplay, s_opsReplay;
 /* the rows the plan left out (rd__cost_split_dropped): their count and
    names with why */
 static int s_nDropped;
@@ -333,6 +337,7 @@ void rd__cost_split_base(uint32_t dateCopies)
 
 int rd__cost_split_plan(const RdBenchFrame *b)
 {
+    int opsArm = -1; /* list 0's break row's command: its ops rows after the glow's */
     const uint32_t baseDate = s_baseDate;
     s_baseDate = UINT32_MAX; /* the next frame's own */
     static bool s_lostSaid;
@@ -374,6 +379,10 @@ int rd__cost_split_plan(const RdBenchFrame *b)
     if (HAS(RD_BENCH_C_VOLUMES)) {
         add(RD_CS_VOLUMES_OFF,
             "list 3: the shadow volumes' stencil draws not drawn, their box kept (priced)");
+    }
+    if (HAS(RD_BENCH_C_VOLUMES)) {
+        add(RD_CS_VOLUMES_PIXEL,
+            "list 3: the shadow volumes' stencil draws under a one-pixel scissor (priced)");
     }
     if (HAS(RD_BENCH_C_RESOLVE)) {
         add(RD_CS_COUNT_OFF,
@@ -454,10 +463,38 @@ int rd__cost_split_plan(const RdBenchFrame *b)
         if (r) {
             r->armList = 0;
             r->armIndex = b->f.lists[0].count / 2u;
+            opsArm = (int)r->armIndex;
         }
     }
 #undef HAS
     glowRows(b);
+    if (opsArm >= 0) {
+        /* the same break with its attachments' bytes taken out step by step (the most telling
+           first: a frame past the 32 rows keeps it): a pass
+           boundary's own price against its loads and stores (rd__cost_split_break_ops) */
+        static const struct {
+            uint8_t ops;
+            const char *name;
+        } k_ops[] = {
+            {RD_CS_BREAK_OPS_DS_BOTH,
+             ("list 0: SCENE's pass broken at its middle, depth and stencil not stored or "
+              "loaded (priced)")},
+            {RD_CS_BREAK_OPS_ALL_LOAD,
+             ("list 0: SCENE's pass broken at its middle, nothing loaded after it (priced)")},
+            {RD_CS_BREAK_OPS_DS_LOAD,
+             ("list 0: SCENE's pass broken at its middle, its depth and stencil not loaded "
+              "after (priced)")},
+        };
+
+        for (size_t k = 0; k < sizeof(k_ops) / sizeof(k_ops[0]); k++) {
+            RdCostSplitRow *o = add(RD_CS_BREAK, k_ops[k].name);
+            if (o) {
+                o->armList = 0;
+                o->armIndex = (uint32_t)opsArm;
+                o->breakOps = k_ops[k].ops;
+            }
+        }
+    }
     return s_nRows;
 }
 
@@ -564,6 +601,9 @@ bool rd__cost_split_break(int l, uint32_t i, int type, bool passOpen, uint32_t p
     if (!r) {
         return false;
     }
+    s_atList = l; /* where the replay is (the first half's stores, rd__cost_split_break_ops) */
+    s_atIndex = i;
+    s_atReplay = g_rd.replayCounter;
     if (s_breakTaken && s_breakReplay == g_rd.replayCounter) {
         return false; /* once a replay */
     }
@@ -579,6 +619,54 @@ bool rd__cost_split_break(int l, uint32_t i, int type, bool passOpen, uint32_t p
     snprintf(d, sizeof(d), "at list %d command %u", l, i);
     taken(d);
     return true;
+}
+
+void rd__cost_split_break_ops(struct RhiRenderPassDesc *p, uint32_t cid)
+{
+    const RdCostSplitRow *r = inForce(RD_CS_BREAK);
+    if (!r || r->breakOps == RD_CS_BREAK_OPS_KEEP || cid != tgt(RD_TARGET_SCENE)) {
+        return;
+    }
+    const uint32_t rep = g_rd.replayCounter;
+    unsigned n = 0;
+    if (s_breakTaken && s_breakReplay == rep) {
+        if (s_opsReplay == rep) {
+            return; /* the pass the break began is changed alone */
+        }
+        s_opsReplay = rep;
+        if (r->breakOps == RD_CS_BREAK_OPS_ALL_LOAD && p->color[0].load == RHI_LOAD_LOAD) {
+            p->color[0].load = RHI_LOAD_DONT_CARE;
+            n++;
+        }
+        if (p->depth.texture.id && !p->depth.readable) {
+            if (p->depth.depthLoad == RHI_LOAD_LOAD) {
+                p->depth.depthLoad = RHI_LOAD_DONT_CARE;
+                n++;
+            }
+            if (p->depth.stencilLoad == RHI_LOAD_LOAD) {
+                p->depth.stencilLoad = RHI_LOAD_DONT_CARE;
+                n++;
+            }
+        }
+    } else if (r->breakOps == RD_CS_BREAK_OPS_DS_BOTH && s_atReplay == rep &&
+               (s_atList < r->armList || (s_atList == r->armList && s_atIndex < r->armIndex)) &&
+               p->depth.texture.id && !p->depth.readable) {
+        /* SCENE's pass begun before the break's command: the half the break ends */
+        if (p->depth.store == RHI_STORE_STORE) {
+            p->depth.store = RHI_STORE_DONT_CARE;
+            n++;
+        }
+        if (p->depth.stencilStore == RHI_STORE_STORE) {
+            p->depth.stencilStore = RHI_STORE_DONT_CARE;
+            n++;
+        }
+    }
+    if (n) {
+        g_rdPerf.rowReplaced += n;
+        char d[48];
+        snprintf(d, sizeof(d), "%u attachment ops made DONT_CARE", n);
+        taken(d);
+    }
 }
 
 bool rd__cost_split_count_off(void)
@@ -604,6 +692,15 @@ bool rd__cost_split_levels_off(uint32_t color)
 bool rd__cost_split_volumes_off(void)
 {
     if (!inForce(RD_CS_VOLUMES_OFF)) {
+        return false;
+    }
+    taken(NULL);
+    return true;
+}
+
+bool rd__cost_split_volumes_pixel(void)
+{
+    if (!inForce(RD_CS_VOLUMES_PIXEL)) {
         return false;
     }
     taken(NULL);

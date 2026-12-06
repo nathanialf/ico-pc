@@ -203,7 +203,7 @@ unsigned pace_step_est_recent(const PaceStepEst *e)
    counted (a third within the window begins a back-off) */
 static void step_judge(PaceStepEst *e, PaceStepMiss m)
 {
-    uint64_t overNs = 0, overTyp = 0;
+    uint64_t overNs = 0, overTyp = 0, readsNs = 0, readsTyp = 0;
 
     m.picNs = m.typNs = 0;
     for (unsigned d = 0; d <= PACE_STEP_JUDGE_BEFORE + PACE_STEP_JUDGE_AFTER; d++) {
@@ -225,15 +225,22 @@ static void step_judge(PaceStepEst *e, PaceStepMiss m)
             overNs = p->overNs;
             overTyp = p->overTypNs;
         }
+        if (p->readsOverNs > readsNs) {
+            readsNs = p->readsOverNs;
+            readsTyp = p->readsOverTypNs;
+        }
     }
     e->ev.miss = m;
-    if (overNs != 0) {
-        /* a picture the GPU took far longer than the ones before it: not
-           the plan's doing */
+    if (overNs != 0 || readsNs != 0) {
+        /* a picture the GPU took far longer than the ones before it, or one
+           whose own reads on the render thread were far longer than theirs:
+           not the plan's doing (the GPU's named where both) */
         e->ev.judged = PACE_STEP_OUTLIER;
-        e->ev.miss.picNs = overNs;
-        e->ev.miss.typNs = overTyp;
+        e->ev.miss.picNs = overNs != 0 ? overNs : readsNs;
+        e->ev.miss.typNs = overNs != 0 ? overTyp : readsTyp;
         e->outliers++;
+        e->readOutliers += overNs == 0 ? 1u : 0u;
+        e->ev.byReads = overNs == 0;
         {
             /* nor the margin: its widening by this miss taken back, as it
                decayed since (an eighth a step) */
@@ -258,11 +265,18 @@ static void step_judge(PaceStepEst *e, PaceStepMiss m)
     e->cnt[1] = e->cnt[0];
     e->cnt[0] = m;
     e->recent = e->recent < 3u ? e->recent + 1u : 3u;
-    if (third) {
+    if (third && e->missRest) {
+        /* a back-off ended by its own steps' misses and those misses have
+           not stopped for a window since: the whole period would not bring
+           these steps in on time either */
+        e->restRefused++;
+        e->ev.refused = true;
+    } else if (third) {
         /* the third counted within the window: the whole period, at most
            PACE_STEP_BACKOFF_STEPS steps (again from the start when backed
-           off already) */
+           off already; its own misses counted from its first start) */
         e->backoffs++;
+        e->ownMisses = e->backoff != 0 ? e->ownMisses : 0u;
         e->backoff = PACE_STEP_BACKOFF_STEPS;
         e->backoffRun = 0;
         e->judgedFrame = 0;
@@ -313,6 +327,35 @@ PaceStepAct pace_step_est_note(PaceStepEst *e, uint64_t ownNs, bool missed, uint
         e->pend[e->pending].lateNs = lateNs;
         e->pend[e->pending].picNs = e->pend[e->pending].typNs = 0;
         e->pending++;
+    }
+    /* The back-off holds only while it brings the steps in on time: a
+       back-off whose own steps miss by the pictures as often as the steps
+       that began it (the third over the floor within PACE_STEP_MISS_WINDOW
+       steps of its own) ends, and none begins again until the pictures'
+       misses over the floor stop for a window (pace_policy.h
+       PaceStepEst.missRest) */
+    if (over) {
+        e->overAt = e->steps;
+    } else if (e->missRest && e->steps - e->overAt > PACE_STEP_MISS_WINDOW) {
+        e->missRest = false;
+    }
+    if (over && e->backoff != 0 && !e->ev.began) {
+        e->ownMiss[2] = e->ownMiss[1];
+        e->ownMiss[1] = e->ownMiss[0];
+        e->ownMiss[0] = e->steps;
+        e->ownMisses++;
+        if (e->ownMisses >= 3u && e->steps - e->ownMiss[2] <= PACE_STEP_MISS_WINDOW) {
+            e->backoffRun++;
+            e->missEnds++;
+            e->missRest = true;
+            e->ev.ended = PACE_STEP_END_MISS;
+            e->ev.endSteps = e->backoffRun;
+            e->ev.endFrames = e->fitRun;
+            e->backoff = 0;
+            e->fitRun = 0;
+            e->judgedFrame = 0;
+            e->recent = 0;
+        }
     }
     if (e->backoff != 0 && !e->ev.began) {
         /* a step of the back-off: at its limit it ends */
@@ -378,11 +421,67 @@ bool pace_step_est_frame(PaceStepEst *e, uint64_t tickNs)
     return true;
 }
 
-uint64_t pace_step_start_late(uint64_t startNs, uint64_t dueNs, uint64_t prevEndNs)
+uint64_t pace_step_start_late(uint64_t startNs, uint64_t dueNs, uint64_t prevEndNs, uint64_t wakeNs)
 {
     const uint64_t ref = dueNs > prevEndNs ? dueNs : prevEndNs;
 
-    return startNs > ref + PACE_STEP_WAKE_NS ? startNs - ref - PACE_STEP_WAKE_NS : 0;
+    return startNs > ref + wakeNs ? startNs - ref - wakeNs : 0;
+}
+
+void pace_wake_reset(PaceWake *w)
+{
+    memset(w, 0, sizeof(*w));
+}
+
+void pace_wake_note(PaceWake *w, uint64_t wakeNs)
+{
+    w->ring[w->at] = wakeNs;
+    w->at = (w->at + 1u) % PACE_WAKE_WINDOW;
+    w->n += w->n < PACE_WAKE_WINDOW ? 1u : 0u;
+    w->noted++;
+    /* the window's two latest */
+    uint64_t a = 0, b = 0;
+    for (unsigned i = 0; i < w->n; i++) {
+        const uint64_t v = w->ring[i];
+        if (v > a) {
+            b = a;
+            a = v;
+        } else if (v > b) {
+            b = v;
+        }
+    }
+    w->rawNs = w->n >= 2u ? b : a;
+    if (w->noted < PACE_WAKE_MIN) {
+        w->estNs = PACE_WAKE_START_NS;
+    } else {
+        w->estNs = w->rawNs < PACE_WAKE_FLOOR_NS  ? PACE_WAKE_FLOOR_NS
+                   : w->rawNs > PACE_WAKE_CEIL_NS ? PACE_WAKE_CEIL_NS
+                                                  : w->rawNs;
+    }
+}
+
+uint64_t pace_wake_ns(const PaceWake *w)
+{
+    return w != NULL && w->noted >= PACE_WAKE_MIN ? w->estNs : PACE_WAKE_START_NS;
+}
+
+bool pace_idle_wait_slept(uint64_t beganNs, uint64_t deadlineNs)
+{
+    return beganNs < deadlineNs;
+}
+
+int pace_wake_text(const PaceWake *w, char *out, unsigned size)
+{
+    if (w == NULL || w->noted < PACE_WAKE_MIN) {
+        return snprintf(out, size, "the start value: %u of %u sleeps measured",
+                        w != NULL ? (unsigned)w->noted : 0u, PACE_WAKE_MIN);
+    }
+    if (w->rawNs < PACE_WAKE_FLOOR_NS || w->rawNs > PACE_WAKE_CEIL_NS) {
+        return snprintf(out, size, "the %s: the sleeps' %.2f ms",
+                        w->rawNs < PACE_WAKE_FLOOR_NS ? "floor" : "ceiling",
+                        (double)w->rawNs / 1e6);
+    }
+    return snprintf(out, size, "the second latest of the last %u sleeps' wakes", w->n);
 }
 
 bool pace_step_by_pictures(bool missed, uint64_t lateNs, uint64_t presentsLateNs, uint64_t waitedNs)
@@ -629,8 +728,15 @@ void pace_rt_pipe_post(PaceRtPipe *p, uint64_t readsEndNs, const PaceRtAsk *q)
         const uint64_t start = readsEndNs > p->gpuDoneNs[1] ? readsEndNs : p->gpuDoneNs[1];
 
         p->gpuDoneNs[0] = p->gpuDoneNs[1];
-        p->gpuDoneNs[1] = start + q->gpuNs;
+        p->gpuDoneNs[1] = start + (q->postGpuNs != 0 ? q->postGpuNs : q->gpuNs);
     }
+}
+
+uint64_t pace_rt_post_gpu_ns(bool keep, const PaceRtTyp *keepTyp, uint64_t gpuNs)
+{
+    const uint64_t k = keep ? pace_rt_typ_ns(keepTyp) : 0;
+
+    return k != 0 && k < gpuNs ? k : 0;
 }
 
 bool pace_rt_step_trace(const PaceRtAsk *q, const PaceRtPipe *p, uint64_t busyLeftNs, bool behind,
@@ -1236,6 +1342,25 @@ uint64_t pace_step_est_gpu(PaceStepEst *e, PaceHist *h, uint64_t gpuNs)
     return pace_hist_add(h, gpuNs);
 }
 
+bool pace_step_reads_outlier(uint64_t ownNs, uint64_t typNs)
+{
+    return step_outlier(ownNs, typNs);
+}
+
+void pace_step_est_reads(PaceStepEst *e, uint64_t ownNs, uint64_t typNs)
+{
+    PaceStepPic *p = &e->pic[e->steps % PACE_STEP_PICS];
+
+    if (p->at != e->steps) {
+        memset(p, 0, sizeof(*p));
+        p->at = e->steps;
+    }
+    if (step_outlier(ownNs, typNs) && ownNs > p->readsOverNs) {
+        p->readsOverNs = ownNs;
+        p->readsOverTypNs = typNs;
+    }
+}
+
 void pace_gpu_gap_add(PaceGpuGap *g, uint64_t spanNs, int64_t gapNs, unsigned skipped)
 {
     g->n++;
@@ -1253,6 +1378,18 @@ void pace_gpu_gap_add(PaceGpuGap *g, uint64_t spanNs, int64_t gapNs, unsigned sk
     }
 }
 
+void pace_gpu_gap_keep(PaceGpuGap *g, int64_t gapNs, bool keep)
+{
+    g->keepAfter++;
+    g->keepRun += keep ? 1u : 0u;
+    if (gapNs > PACE_GPU_IDLE_NS) {
+        g->keepIdle++;
+        g->keepIdleNs += (uint64_t)gapNs;
+        g->keepRunIdle += keep ? 1u : 0u;
+        g->keepRunIdleNs += keep ? (uint64_t)gapNs : 0u;
+    }
+}
+
 void pace_gpu_gap_stall(PaceGpuGap *g, int64_t gapNs)
 {
     if (g->stalls < PACE_GPU_GAP_STALLS) {
@@ -1263,7 +1400,7 @@ void pace_gpu_gap_stall(PaceGpuGap *g, int64_t gapNs)
 
 int pace_gpu_gap_text(const PaceGpuGap *g, char *out, unsigned len)
 {
-    char across[64] = "", stalls[224] = "";
+    char across[64] = "", keep[192] = "", stalls[224] = "";
 
     if (len != 0) {
         out[0] = '\0';
@@ -1275,6 +1412,13 @@ int pace_gpu_gap_text(const PaceGpuGap *g, char *out, unsigned len)
 
     if (g->across != 0) {
         snprintf(across, sizeof across, "; %u of them timed across untimed replays", g->across);
+    }
+    if (g->keepAfter != 0) {
+        snprintf(keep, sizeof keep,
+                 "; %u after a keep frame (%u of them keep frames too), the GPU idle before %u "
+                 "of them (%.2f s in all, %.2f s before the %u keep frames')",
+                 g->keepAfter, g->keepRun, g->keepIdle, ns_ms(g->keepIdleNs) / 1e3,
+                 ns_ms(g->keepRunIdleNs) / 1e3, g->keepRunIdle);
     }
     if (g->stalls != 0) {
         const unsigned kept = g->stalls < PACE_GPU_GAP_STALLS ? g->stalls : PACE_GPU_GAP_STALLS;
@@ -1303,15 +1447,15 @@ int pace_gpu_gap_text(const PaceGpuGap *g, char *out, unsigned len)
             snprintf(stalls + at, sizeof stalls - at, " ms before the next replay");
         }
     }
-    return snprintf(out, len,
-                    "%u timed replays after the one before: the GPU idle before %u of them (%.1f "
-                    "ms on average, the longest %.1f ms), %u begun before the one before ended "
-                    "(by %.1f ms on average: their spans count that end too); the GPU's time a "
-                    "replay past the one before's end %.2f ms, its span %.2f ms%s%s",
-                    g->n, g->idle, g->idle != 0 ? ns_ms(g->idleNs) / g->idle : 0.0,
-                    ns_ms(g->idleMaxNs), g->overlap,
-                    g->overlap != 0 ? ns_ms(g->overlapNs) / g->overlap : 0.0,
-                    ns_ms(g->spanNs - g->overlapNs) / n, ns_ms(g->spanNs) / n, across, stalls);
+    return snprintf(
+        out, len,
+        "%u timed replays after the one before: the GPU idle before %u of them (%.1f "
+        "ms on average, the longest %.1f ms), %u begun before the one before ended "
+        "(by %.1f ms on average: their spans count that end too); the GPU's time a "
+        "replay past the one before's end %.2f ms, its span %.2f ms%s%s%s",
+        g->n, g->idle, g->idle != 0 ? ns_ms(g->idleNs) / g->idle : 0.0, ns_ms(g->idleMaxNs),
+        g->overlap, g->overlap != 0 ? ns_ms(g->overlapNs) / g->overlap : 0.0,
+        ns_ms(g->spanNs - g->overlapNs) / n, ns_ms(g->spanNs) / n, across, keep, stalls);
 }
 
 /* the present allowance (pace_policy.h PaceBudget) */
@@ -1585,7 +1729,7 @@ bool pace_budget_step(PaceBudget *b, uint64_t lateNs, uint64_t periodNs, uint64_
            came at all, 30 a second where the GPU makes 34 (issue 230's
            model); a late step owes nothing, one past its due time by less
            halves what is left, but not one past it by no more than the
-           pacer's wake (PACE_STEP_WAKE_NS): the window reads the clock
+           pacer's wake (pace_wake_ns, the device's measured): the window reads the clock
            after its sleep to the due time, so a step whose presents held
            nothing still ends a little past it.  Halved on every wake, the
            steady balance was (3P - 2G) / 3 at most against the G - P an
@@ -1598,15 +1742,32 @@ bool pace_budget_step(PaceBudget *b, uint64_t lateNs, uint64_t periodNs, uint64_
         int64_t bal = b->balanceNs - (int64_t)b->presents * (int64_t)gpuNs + p;
         const unsigned tenths = pace_budget_paced_tenths(gpuNs, periodNs);
 
+        const uint64_t wake = pace_wake_ns(b->wake);
+
+        b->chargedNs += (uint64_t)b->presents * gpuNs;
+        b->chargedPresents += b->presents;
+        /* the presents' records settle them (pace_budget_settle) */
+        b->unsettled += b->presents;
+        b->unsettled = b->unsettled > PACE_SETTLE_MAX ? PACE_SETTLE_MAX : b->unsettled;
+        b->chargeNs = gpuNs;
+        b->floorNs = -p;
+        b->ceilAtNs = hi;
+        if (bal > hi) {
+            /* time in hand past the ceiling: lost to the GPU (the ledger) */
+            b->ceilNs += (uint64_t)(bal - hi);
+            b->ceilRuleNs += b->ruleHeld ? (uint64_t)(bal - hi) : 0u;
+            b->ceilBackNs += b->ruleHeld && b->backedOff ? (uint64_t)(bal - hi) : 0u;
+            b->ceilSteps++;
+        }
         bal = bal > hi ? hi : bal < -p ? -p : bal;
         if (late) {
             bal = 0;
-        } else if (lateNs > PACE_STEP_WAKE_NS && !excused && !excusedDisc) {
+        } else if (lateNs > wake && !excused && !excusedDisc) {
             if (bal > 0) {
                 bal /= 2;
                 b->halved++;
             }
-        } else if (lateNs > 0 && lateNs <= PACE_STEP_WAKE_NS) {
+        } else if (lateNs > 0 && lateNs <= wake) {
             b->wakeOnly++;
             b->wakeMaxNs = lateNs > b->wakeMaxNs ? lateNs : b->wakeMaxNs;
         }
@@ -1620,11 +1781,37 @@ bool pace_budget_step(PaceBudget *b, uint64_t lateNs, uint64_t periodNs, uint64_
     }
     b->presents = 0;
     b->optional = 0;
+    b->ruleHeld = b->backedOff = false;
     return b->allow != before;
+}
+
+void pace_budget_settle(PaceBudget *b, bool timed, uint64_t ownNs)
+{
+    if (timed) {
+        b->ownNs += ownNs;
+        b->ownCount++;
+    }
+    if (b->unsettled == 0) {
+        return; /* nothing charged: its present's step has not ended */
+    }
+    b->unsettled--;
+    if (!timed || !b->paced || b->chargeNs == 0) {
+        return;
+    }
+    /* the present owes its own time: the charge less it back */
+    int64_t bal = b->balanceNs + (int64_t)b->chargeNs - (int64_t)ownNs;
+
+    if (bal > b->ceilAtNs) {
+        b->ceilNs += (uint64_t)(bal - b->ceilAtNs);
+        bal = b->ceilAtNs;
+    }
+    b->balanceNs = bal < b->floorNs ? b->floorNs : bal;
 }
 
 void pace_budget_block(PaceBudget *b)
 {
+    b->chargedNs = b->ownNs = b->ceilNs = b->ceilRuleNs = b->ceilBackNs = 0;
+    b->chargedPresents = b->ownCount = b->ceilSteps = 0;
     b->lowest = b->allow;
     b->lateMaxNs = 0;
     b->halved = 0;
@@ -1733,7 +1920,7 @@ int pace_budget_block_text(const PaceBudget *b, unsigned refusedAt, unsigned dro
                            unsigned climbsAt, unsigned climbRefusalsAt, uint64_t gpuNs,
                            bool gpuIsSpan, const char *noGpu, char *out, unsigned size)
 {
-    char held[144], lowest[24], gpu[72], wake[128];
+    char held[144], lowest[24], gpu[72], wake[512], from[96];
 
     /* the timer path before its first drop, or back where it started:
        unbound, nothing held */
@@ -1775,10 +1962,16 @@ int pace_budget_block_text(const PaceBudget *b, unsigned refusedAt, unsigned dro
     if (b->paced && b->asMade == 0) {
         /* paced by the GPU: the balance's halvings and the steps past
            their due time by the wake alone (pace_budget_step), the block's */
+        (void)pace_wake_text(b->wake, from, sizeof(from));
         snprintf(wake, sizeof(wake),
                  "; the balance halved by %u steps late, %u steps past their due time by the "
-                 "wake alone (at most %.2f ms)",
-                 b->halved, b->wakeOnly, ms_of(b->wakeMaxNs));
+                 "wake alone (at most %.2f ms), the wake allowance %.2f ms (%s); charged %.2f s "
+                 "for %u presents, their own %.2f s (%u timed), %.2f s lost at its ceiling in "
+                 "%u steps (%.2f s where the step rule held, %.2f s of it backed off)",
+                 b->halved, b->wakeOnly, ms_of(b->wakeMaxNs), ms_of(pace_wake_ns(b->wake)), from,
+                 ms_of(b->chargedNs) / 1e3, b->chargedPresents, ms_of(b->ownNs) / 1e3, b->ownCount,
+                 ms_of(b->ceilNs) / 1e3, b->ceilSteps, ms_of(b->ceilRuleNs) / 1e3,
+                 ms_of(b->ceilBackNs) / 1e3);
     } else {
         wake[0] = '\0';
     }

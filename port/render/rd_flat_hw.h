@@ -58,6 +58,20 @@
  * twins of the screen keys of the form are in the start-up set
  * (rd__flat_hw_keys).
  *
+ * The depth-writing and part-mask forms (the gate's second form, its own
+ * bench row): list 11's letterbox bars (rd_fades_fold.c: black, ALPHA 0x64
+ * at FIX = the bars' level, Z write on; a FIX of 0x80 turns the blend off,
+ * rd_alpha_plan.c, so the key is unblended with ZTST ALWAYS and a Z write)
+ * and a full-picture LERP As sprite at As 0 (rd_alpha_plan.c blendRule:
+ * Cd kept, As written, the colour mask A alone under the dynamic blend
+ * state) were refused as "not a key of the form" (the soft composite's
+ * form: no Z write, the whole mask).  Neither module writes depth (no
+ * SV_Depth, no early-depth attribute in this build) and neither discards
+ * under ATST ALWAYS, so the depth test and write (ZTST ALWAYS) and the
+ * colour mask, fixed-function state the twin keeps, store the same for
+ * both: the gate takes them, the self-test draws both (an As 0 band, and
+ * the bars' form over a depth attachment whose depth is compared too).
+ *
  * ICO_RD_FLAT_HW=0|1 (the tests' switch, no config key): 0 off, 1 on
  * whatever RD_FLAT_HW_DEFAULT (still behind the module and the self-test);
  * =sabotage: the self-test's sprite_flat_ps arm given FBA in its first band
@@ -90,11 +104,13 @@ enum {
     RD_FLAT_HW_WHY_OFF,      /* ICO_RD_FLAT_HW=0, the default 0, the loss ladder, the bench */
     RD_FLAT_HW_WHY_MODULE,   /* no sprite_flat_ps module in the shader table */
     RD_FLAT_HW_WHY_TEST,     /* its self-test failed or has not run */
-    RD_FLAT_HW_WHY_KEY,      /* not a key of the form (a depth test or write, a mask, a
-                                stencil, an AFAIL split, another build, a multisampled pass) */
+    RD_FLAT_HW_WHY_KEY,      /* not a key of either form (a depth test other than ALWAYS, a
+                                stencil, an alpha test or its split, another build, a
+                                multisampled pass) */
     RD_FLAT_HW_WHY_FLAGS,    /* a flag whose code the module leaves out (DATE, the planes, AA1) */
     RD_FLAT_HW_WHY_PIPE,     /* its pipeline not made */
     RD_FLAT_HW_WHY_DRAW,     /* noted, but its bind never came (another path drew it) */
+    RD_FLAT_HW_WHY_EXT,      /* a depth-writing or part-mask key, the bench's variant: off */
     RD_FLAT_HW_WHY_COUNT
 };
 
@@ -104,9 +120,14 @@ const char *rd__flat_hw_why_text(int why);
  * environment, else parses env */
 int rd__flat_hw_env(const char *env);
 
-/* the gate, pure: whether key is of the form (rd_soft_hw.h
- * rd__soft_hw_key_ok's), and whether the DrawCB's first word leaves every
- * left-out code path off (no DF_TEXTURED, none of RD_REDUCE_HW_HELD) */
+/* the gate, pure: the key's form (RD_FLAT_HW_FORM_SOFT rd_soft_hw.h
+ * rd__soft_hw_key_ok's; RD_FLAT_HW_FORM_EXT the same with a Z write under
+ * ZTST ALWAYS or any colour mask; NONE), whether key is of either, and
+ * whether the DrawCB's first word leaves every left-out code path off (no
+ * DF_TEXTURED, none of RD_REDUCE_HW_HELD) */
+enum { RD_FLAT_HW_FORM_NONE = 0, RD_FLAT_HW_FORM_SOFT, RD_FLAT_HW_FORM_EXT };
+
+int rd__flat_hw_key_form(const RdPipeKeyInt *key);
 bool rd__flat_hw_key_ok(const RdPipeKeyInt *key);
 int rd__flat_hw_flags_why(uint32_t mode0);
 /* whether the DrawCB's first word is an untextured draw's (the draws the
@@ -126,6 +147,10 @@ void rd__flat_hw_note(const RdPipeKeyInt *key, const struct IcoDrawCB *cb);
 RhiPipeline rd__flat_hw_turn(RhiPipeline p, const RdPipeKeyInt *k);
 
 bool rd__flat_hw_on(void);
+/* the bench's switch of the depth-writing and part-mask forms alone: 0
+ * kept on sprite_ps, -1 taken again (behind the entry's own state) */
+void rd__flat_hw_ext_force(int v);
+bool rd__flat_hw_ext_on(void);
 /* the bench's switch: 0 off, 1 on (behind the module and the self-test),
  * -1 the environment's and the default again */
 void rd__flat_hw_force(int v);
@@ -138,6 +163,9 @@ int rd__flat_hw_test_state(const char **words);
 void rd__flat_hw_line(void);
 void rd__flat_hw_counts(uint64_t *taken, uint64_t *seen, int *lastWhy);
 void rd__flat_hw_replay(uint32_t *taken, uint32_t *seen);
+/* this replay's draws by sprite_flat_ps of the second form (a Z write or a
+ * part mask: the --stats line's) */
+uint32_t rd__flat_hw_replay_ext(void);
 
 #ifdef __cplusplus
 }

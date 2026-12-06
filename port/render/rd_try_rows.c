@@ -1,0 +1,248 @@
+/* rd_try_rows.c: the rc bench's experiment rows (rd_try_rows.h) */
+#include "rd_try_rows.h"
+
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+#include "rd_lamps.h"
+#include "rd_replay.h"
+
+/* rd_core.c: a named target made again at the scale in force (the bench's
+   thread, the render thread idle); every named target so is rd__targets_remake */
+void rd__target_remake_one(int named);
+/* rd_lamps.c: dst's depth taken down from sc's (depth_down_ps), a pass of
+   its own stamped as target id's */
+void rd__lamps_lowres_bench(int on);
+bool rd__lamps_depth_down(Replay *r, RdTargetRec *dst, RdTargetRec *sc, uint32_t id);
+
+static const char *const k_names[RD_TR_ROWS] = {
+    [RD_TR_AURA_GS] =
+        "tryrev: the aura's work buffer at the game's size (priced: the picture changes)",
+    [RD_TR_FADE_FOLD] =
+        "tryrev: list 11's fade folded into the reduction (priced: the picture changes)",
+    [RD_TR_RES_85] =
+        "tryrev: the scene at 0.85 of its size, upscaled (priced: the picture changes)",
+    [RD_TR_RES_75] =
+        "tryrev: the scene at 0.75 of its size, upscaled (priced: the picture changes)",
+    [RD_TR_GLOW_LOWRES] =
+        "tryrev: the glow's WORK2 at the game's size (priced: the picture changes)",
+    [RD_TR_FOG_HALF] =
+        "tryrev: the fog at half size, a depth-aware upsample (priced: the picture changes)",
+    [RD_TR_FOG_QUARTER] =
+        "tryrev: the fog at quarter size, a depth-aware upsample (priced: the picture changes)",
+};
+
+static struct {
+    int force;            /* the bench's row, -1 none */
+    int env;              /* ICO_RD_TRY_ROW's, -1 none, -2 not read */
+    float scale;          /* the scale rows' factor in force (1 none) */
+    uint32_t depthReplay; /* the replay AURA_WORK's depth was taken down in (+1) */
+    uint32_t countReplay; /* the replay the scale and glow rows were counted in (+1) */
+    uint64_t moved, fills, dropped, folded, remade; /* since the start */
+    bool saidAura, saidDrop, saidFold;
+} s_tr = {.force = -1, .env = -2, .scale = 1.0f};
+
+const char *rd__tr_name(int k)
+{
+    return k >= 0 && k < RD_TR_ROWS ? k_names[k] : "";
+}
+
+static bool s_first; /* the bench's rows chosen by ROWS: offered first */
+
+void rd__tr_first(bool first)
+{
+    s_first = first;
+}
+
+bool rd__tr_first_get(void)
+{
+    return s_first;
+}
+
+int rd__tr_forced(void)
+{
+    if (s_tr.force >= 0) {
+        return s_tr.force;
+    }
+    if (s_tr.env == -2) {
+        const char *e = getenv("ICO_RD_TRY_ROW"); /* the tests' word: the row's index */
+        const int k = e && e[0] >= '0' && e[0] <= '9' ? atoi(e) : -1;
+        s_tr.env = k >= 0 && k < RD_TR_ROWS ? k : -1;
+        if (s_tr.env >= 0) {
+            rd__log("try rows: %s in force by ICO_RD_TRY_ROW (the tests' word)", k_names[s_tr.env]);
+        }
+    }
+    return s_tr.env;
+}
+
+static float rowScale(int k)
+{
+    return k == RD_TR_RES_85 ? 0.85f : k == RD_TR_RES_75 ? 0.75f : 1.0f;
+}
+
+float rd__tr_scene_factor(void)
+{
+    /* the bench's own factor (set around its remake), else the tests' word */
+    return s_tr.force >= 0 ? s_tr.scale : rowScale(rd__tr_forced());
+}
+
+bool rd__tr_aura_gs(void)
+{
+    return rd__tr_forced() == RD_TR_AURA_GS;
+}
+
+void rd__tr_force(int k)
+{
+    const int was = s_tr.force;
+    if (k == was) {
+        return;
+    }
+    s_tr.force = k >= 0 && k < RD_TR_ROWS ? k : -1;
+    if (!g_rd.hasDevice) {
+        return;
+    }
+    /* AURA_WORK made again at the size the row asks (and back) */
+    if ((was == RD_TR_AURA_GS) != (s_tr.force == RD_TR_AURA_GS)) {
+        rd__target_remake_one(RD_TARGET_AURA_WORK);
+        s_tr.depthReplay = 0;
+    }
+    /* WORK2 at the game's size (the lamps' LOWRES) and back */
+    if ((was == RD_TR_GLOW_LOWRES) != (s_tr.force == RD_TR_GLOW_LOWRES)) {
+        rd__lamps_lowres_bench(s_tr.force == RD_TR_GLOW_LOWRES);
+    }
+    /* the scene's scale: every named target made again at it (and back) */
+    const float f = rowScale(s_tr.force);
+    if (f != s_tr.scale) {
+        s_tr.scale = f;
+        if (rd__apply_display()) {
+            rd__targets_remake();
+            rd__fog_scene_remade(); /* a new SCENE size: the fog's probe and self-test */
+            s_tr.remade++;
+            rd__log("try rows: the scene at %g of its size: targets remade at scene %gx%g (the "
+                    "rc bench's row)",
+                    (double)f, (double)g_rd.sceneSx, (double)g_rd.sceneSy);
+        }
+    }
+}
+
+bool rd__tr_offer(int k, const uint32_t listActions[RD_LIST_COUNT])
+{
+    const RdTargetRec *sc = rd__target_rec(rd_target(RD_TARGET_SCENE).id);
+    const bool above = sc && (sc->sx > 1.0f || sc->sy > 1.0f);
+    switch (k) {
+    case RD_TR_AURA_GS:
+        return above && listActions[8] != 0u;
+    case RD_TR_FADE_FOLD:
+        return listActions[11] != 0u;
+    case RD_TR_RES_85:
+    case RD_TR_RES_75:
+        return above;
+    case RD_TR_GLOW_LOWRES:
+        return above && listActions[7] != 0u;
+    case RD_TR_FOG_HALF: /* the fog: a list 4 post sprite */
+    case RD_TR_FOG_QUARTER:
+        return above && listActions[4] != 0u;
+    default:
+        return false;
+    }
+}
+
+bool rd__tr_aura_depth(Replay *r, DrawSetup *ds)
+{
+    /* the scale and glow rows: counted once a replay drawn under them (every
+       draw's bind passes here) */
+    const int f = s_tr.force;
+    if ((f == RD_TR_RES_85 || f == RD_TR_RES_75 || f == RD_TR_GLOW_LOWRES) &&
+        s_tr.countReplay != g_rd.replayCounter + 1u) {
+        s_tr.countReplay = g_rd.replayCounter + 1u;
+        if (f == RD_TR_GLOW_LOWRES ? rd__lamps_lowres_on() : s_tr.scale != 1.0f) {
+            g_rdPerf.rowReplaced++; /* a replay at the row's size */
+        }
+    }
+    if (!rd__tr_aura_gs() || !ds) {
+        return false;
+    }
+    const uint32_t id = rd_target(RD_TARGET_AURA_WORK).id;
+    RdTargetRec *aw = rd__target_rec(id);
+    if (!aw || ds->tc != aw) {
+        return false;
+    }
+    RdTargetRec *td = ds->tdId ? rd__target_rec(ds->tdId) : NULL;
+    if (!td || td == aw || (td->tw == aw->tw && td->th == aw->th)) {
+        return true; /* no depth, or one of AURA_WORK's size already */
+    }
+    bool ok = aw->withDepth && aw->depth.id && !ds->dateStencil && !r->dateStNow;
+    if (ok && s_tr.depthReplay != g_rd.replayCounter + 1u) {
+        ok = rd__lamps_depth_down(r, aw, td, id);
+        if (ok) {
+            s_tr.depthReplay = g_rd.replayCounter + 1u;
+            s_tr.fills++;
+        }
+    }
+    if (!ok) {
+        ds->tdId = 0; /* the pass cannot pair AURA_WORK with SCENE's larger depth */
+        ds->depthFmt = RHI_FMT_UNKNOWN;
+        s_tr.dropped++;
+        if (!s_tr.saidDrop) {
+            s_tr.saidDrop = true;
+            rd__log("try rows: a draw into AURA_WORK %ux%u drawn without a depth (%s; reported "
+                    "once)",
+                    aw->tw, aw->th,
+                    !aw->depth.id                     ? "no depth of its own"
+                    : ds->dateStencil || r->dateStNow ? "its DATE takes SCENE's stencil"
+                                                      : "SCENE's depth not taken down");
+        }
+        return true;
+    }
+    aw->zFormat = td->zFormat; /* SCENE's Z format: the draw's FrameCB scale */
+    ds->tdId = id;
+    s_tr.moved++;
+    if (s_tr.force == RD_TR_AURA_GS) {
+        g_rdPerf.rowReplaced++; /* the bench's count of the draws moved */
+    }
+    if (!s_tr.saidAura) {
+        s_tr.saidAura = true;
+        rd__log("try rows: the aura's work buffer at the game's size: AURA_WORK %ux%u with its "
+                "own depth taken down from SCENE's %ux%u (depth_down_ps), in place of %ux%u "
+                "(replay %u, reported once)",
+                aw->tw, aw->th, td->tw, td->th, td->tw, td->th, (unsigned)g_rd.replayCounter);
+    }
+    return true;
+}
+
+bool rd__tr_fade_take(uint32_t sprites)
+{
+    if (rd__tr_forced() != RD_TR_FADE_FOLD) {
+        return false;
+    }
+    s_tr.folded += sprites;
+    if (s_tr.force == RD_TR_FADE_FOLD) {
+        g_rdPerf.rowReplaced += sprites; /* the bench's count of the sprites folded */
+    }
+    if (!s_tr.saidFold) {
+        s_tr.saidFold = true;
+        rd__log("try rows: list 11's fade folded into the reduction past the two-step refusal: %u "
+                "sprites (replay %u, reported once)",
+                (unsigned)sprites, (unsigned)g_rd.replayCounter);
+    }
+    return true;
+}
+
+bool rd__tr_bench_row(void)
+{
+    return s_tr.force >= 0;
+}
+
+int rd__tr_text(char *out, size_t cap)
+{
+    if (s_tr.moved + s_tr.dropped + s_tr.folded + s_tr.remade == 0u) {
+        return rd__tr_fog_text(out, cap);
+    }
+    return snprintf(out, cap,
+                    "try rows: aura draws moved %llu (depth taken down %llu, dropped %llu), fade "
+                    "sprites folded %llu, scene remade %llu",
+                    (unsigned long long)s_tr.moved, (unsigned long long)s_tr.fills,
+                    (unsigned long long)s_tr.dropped, (unsigned long long)s_tr.folded,
+                    (unsigned long long)s_tr.remade);
+}

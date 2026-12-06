@@ -164,6 +164,9 @@ typedef struct VkrPipeline {
      * is an integer format (no blending there) */
     uint8_t dynamic;
     bool intTarget;
+    /* the depth bounds test on, its range dynamic (RhiDepthStencilState.depthBounds,
+     * rhi_cmd_set_depth_bounds) */
+    bool depthBounds;
     VkrDepthDyn depthDefault;
     VkrBlendDyn blendDefault;
 } VkrPipeline;
@@ -286,6 +289,10 @@ typedef struct VkrCmdList {
     /* the open pass is a VkRenderPass of the subpass read (VkrPassDesc
      * .subpassRead): rhi_cmd_local_read_barrier records its barrier */
     bool passSubpassRead;
+    /* the open pass's depth in DEPTH_READ_ONLY_STENCIL_ATTACHMENT_OPTIMAL
+     * (VkrPassDesc.stencilMix): rhi_cmd_end_render_pass takes it back to
+     * DEPTH_STENCIL_READ_ONLY_OPTIMAL; NULL none */
+    struct VkrTexture *passMixTex;
     /* the list's hazard-tracking epoch (g_vkr.hzEpoch when it began);
      * globalOrder: a global barrier before every pass and copy instead
      * (ICO_VK_GLOBAL_BARRIERS=1, or lists recorded interleaved) */
@@ -472,6 +479,13 @@ typedef struct VkrPassDesc {
     uint32_t colorCount;
     VkrPassAttach color[RHI_MAX_COLOR_TARGETS];
     bool hasDepth, hasStencil, readOnlyDepth;
+    /* the stencil not loaded: LOAD_OP_NONE and STORE_OP_NONE
+     * (stencilUntouched), or the mixed layout's DONT_CARE (stencilMix) */
+    bool stencilNone;
+    /* stencilDiscard taken: depth.layout DEPTH_READ_ONLY_STENCIL_ATTACHMENT_
+     * OPTIMAL for the pass, the texture in DEPTH_STENCIL_READ_ONLY_OPTIMAL
+     * outside it (vk_cmd.c vkr_mix_transition, before and after) */
+    bool stencilMix;
     /* legacy path, the subpass read (vkr_subpass_class): colour 0 is also
      * the subpass's input attachment 0, the render pass has the
      * self-dependency (vk_renderpass.c vkr_rp_make) */
@@ -506,6 +520,7 @@ typedef struct VkrState {
     bool d32fAttachment; /* D32_SFLOAT is a depth attachment (RhiLimits.depth32Attachment) */
     bool dsSampled;      /* dsFormat has the sampled-image feature (RhiLimits.depthSampled) */
     bool dualSrcBlend;   /* the feature enabled (RhiLimits.dualSourceBlend) */
+    bool depthBounds;    /* the feature enabled (RhiLimits.depthBounds) */
     /* texture packs: textureCompressionBC enabled and the four BC formats
      * sampleable and copyable (RhiLimits.bcTextures) */
     bool bc;
@@ -756,6 +771,11 @@ typedef struct VkrState {
     bool driverProps;
     bool formatList;
     bool storeOpNone;
+    bool loadOpNone; /* VK_ATTACHMENT_LOAD_OP_NONE (vkr_create_device) */
+    /* DEPTH_READ_ONLY_STENCIL_ATTACHMENT_OPTIMAL (Vulkan 1.1 or
+     * VK_KHR_maintenance2: vkr_create_device) */
+    bool stencilAttachRo;
+    bool stencilMixSaid; /* vk_cmd.c: the form's first pass logged */
     bool viewUsage;
 
     /* frames */
@@ -784,6 +804,10 @@ typedef struct VkrState {
      * swapHeight turned (swapped at 1 and 3); swapWidth x swapHeight stay
      * the window's own orientation, the size the renderer draws at */
     uint32_t swapTurns;
+    /* the images made with the colour attachment usage alone
+     * (ICO_VK_SWAP_USAGE=attach, vkr_swap_usage): a copy into or out of one
+     * is refused with a line (vk_cmd.c vkr_swap_copy_refused) */
+    bool swapAttachOnly;
     bool vsync;
     uint32_t swapImageCount;
     uint32_t swapTextures[VKR_MAX_SWAP_IMAGES];  /* texture ids */
@@ -1254,6 +1278,21 @@ bool vkr_present_wait_wanted(bool offered, const char *asked, bool canThread);
  * current transform and its images the extent turned (vk_swapchain.c) */
 uint32_t vkr_prerotate_turns(uint32_t currentTransform, uint32_t supportedTransforms, uint32_t w,
                              uint32_t h, uint32_t maxW, uint32_t maxH, bool on);
+/* vk_present_mode.c: a switch's value is exactly "1" (the tests-only and
+ * phone-tool switches, ICO_VK_SWAP_FIFO) */
+bool vkr_switch_one(const char *v);
+/* vk_present_mode.c: the swapchain images' usage: colour attachment and the
+ * two copy bits as always; ICO_VK_SWAP_USAGE=attach (a measurement the
+ * phone tool selects, docs/port/ANDROID_DIAGNOSTICS_BENCH.md) the colour
+ * attachment alone, and only while the picture is turned into the images
+ * (turns != 0: the renderer draws into its own target and the present's
+ * last pass alone writes the image, no copy reads or writes it); attachOnly
+ * says whether that was taken.  On Android the usage decides the buffers'
+ * gralloc usage (vkGetSwapchainGrallocUsage2ANDROID), which a driver may
+ * read to choose the buffers' layout and compression */
+VkImageUsageFlags vkr_swap_usage(const char *asked, uint32_t turns, bool *attachOnly);
+/* vk_present_mode.c: supportedCompositeAlpha in words for the surface line */
+const char *vkr_composite_alpha_words(uint32_t offered);
 
 /* vk_memory.c: the memory types an allocation of `kind` tries, in order,
  * into out[] (the count returned; distinct type indices of typeBits):

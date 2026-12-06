@@ -34,11 +34,14 @@ static const char *const kWhy[RD_FLAT_HW_WHY_COUNT] = {
                            "variant or the loss ladder)",
     [RD_FLAT_HW_WHY_MODULE] = "no sprite_flat_ps module in the shader table",
     [RD_FLAT_HW_WHY_TEST] = "its self-test has not passed",
-    [RD_FLAT_HW_WHY_KEY] = "not a key of the form (a depth test or write, a mask, a stencil, an "
-                           "alpha test's split, another build or format, a multisampled pass)",
+    [RD_FLAT_HW_WHY_KEY] = ("not a key of the form (a depth test other than ALWAYS, a stencil, "
+                            "an alpha test or its split, another build or format, a "
+                            "multisampled pass)"),
     [RD_FLAT_HW_WHY_FLAGS] = "a flag whose code sprite_flat_ps leaves out (DATE, the planes, AA1)",
     [RD_FLAT_HW_WHY_PIPE] = "its pipeline not made",
     [RD_FLAT_HW_WHY_DRAW] = "noted, but its bind never came (another path drew it)",
+    [RD_FLAT_HW_WHY_EXT] = ("a depth-writing or part-mask form kept on sprite_ps (the bench's "
+                            "variant)"),
 };
 
 const char *rd__flat_hw_why_text(int why)
@@ -57,8 +60,8 @@ static struct {
     long lost; /* ICO_LOSS_ROW */
     int test;  /* 0 not run, 1 passed, 2 failed or not run with a reason */
     char words[240];
-    uint32_t replay; /* g_rd.replayCounter of rTaken, rSeen */
-    uint32_t rTaken, rSeen;
+    uint32_t replay;              /* g_rd.replayCounter of rTaken, rSeen */
+    uint32_t rTaken, rSeen, rExt; /* rExt: the second form's of rTaken */
     uint64_t taken, seen;
     int lastWhy;
     bool said[RD_FLAT_HW_WHY_COUNT], firstSaid;
@@ -82,7 +85,8 @@ static struct {
     uint64_t taken, seen, why[RD_FLAT_HW_WHY_COUNT];
 } s_blk;
 
-static int s_fhForce = -1; /* the bench's variant, kept apart from s_fh (init clears it) */
+static int s_fhForce = -1;  /* the bench's variant, kept apart from s_fh (init clears it) */
+static int s_extForce = -1; /* the bench's variant of the second form alone */
 
 int rd__flat_hw_env(const char *env)
 {
@@ -120,15 +124,53 @@ void rd__flat_hw_force(int v)
     stateNote();
 }
 
-bool rd__flat_hw_key_ok(const RdPipeKeyInt *k)
+void rd__flat_hw_ext_force(int v)
+{
+    s_extForce = v < 0 ? -1 : 0;
+}
+
+bool rd__flat_hw_ext_on(void)
+{
+    return s_extForce != 0;
+}
+
+/* the second form: rd__soft_hw_key_ok's with the depth (ZTST ALWAYS) free
+ * to write and the colour mask free (each a fixed-function state the twin
+ * keeps, neither module writing depth or discarding under ATST ALWAYS) */
+static bool extKeyOk(const RdPipeKeyInt *k)
+{
+    const RdPipelineKey *g = &k->gs;
+    const bool depthOk = k->depthFmt == RHI_FMT_UNKNOWN || g->ztst == RD_ZTST_ALWAYS;
+    const bool onepass = g->nodual == (1u | RD_NODUAL_ONEPASS) && g->colorMask == 0xFu;
+    return k->fs == RD_FS_SPRITE && k->dst == RHI_DST_READ_NONE && (g->nodual <= 1u || onepass) &&
+           !g->aa1 && !g->msaa && g->program == RD_PROG_SCREEN &&
+           (k->vs == RD_VS_SPRITE_UI || k->vs == RD_VS_SPRITE_WORLD) &&
+           g->prim == RD_PRIM_TRIANGLES && k->colorFmt == RHI_FMT_RGBA8_UNORM &&
+           g->afailSplit == 0 && g->atst == RD_ATST_ALWAYS && g->colorMask <= 0xFu && depthOk &&
+           g->stencil == RD_STENCIL_OFF && g->date == RD_DATE_OFF;
+}
+
+int rd__flat_hw_key_form(const RdPipeKeyInt *k)
 {
     /* the softening composite's form (rd_soft_hw.c): sprite_ps's plain
      * build or its plain _nodual pass, any fixed-function blend, no depth
      * or Z ALWAYS without a write, the colour mask whole or the two-pass
      * blend's pair, RGBA8, single-sampled triangles of a screen program,
      * no DATE, stencil or AFAIL split: the twin changes the fragment module
-     * alone and every fixed-function state stays the key's */
-    return k != NULL && rd__soft_hw_key_ok(k);
+     * alone and every fixed-function state stays the key's; then the same
+     * with a Z write under ZTST ALWAYS or another colour mask */
+    if (k == NULL) {
+        return RD_FLAT_HW_FORM_NONE;
+    }
+    if (rd__soft_hw_key_ok(k)) {
+        return RD_FLAT_HW_FORM_SOFT;
+    }
+    return extKeyOk(k) ? RD_FLAT_HW_FORM_EXT : RD_FLAT_HW_FORM_NONE;
+}
+
+bool rd__flat_hw_key_ok(const RdPipeKeyInt *k)
+{
+    return rd__flat_hw_key_form(k) != RD_FLAT_HW_FORM_NONE;
 }
 
 bool rd__flat_hw_untextured(uint32_t mode0)
@@ -217,7 +259,7 @@ void rd__flat_hw_note(const RdPipeKeyInt *key, const struct IcoDrawCB *cb)
     }
     if (s_fh.replay != g_rd.replayCounter) {
         s_fh.replay = g_rd.replayCounter;
-        s_fh.rTaken = s_fh.rSeen = 0;
+        s_fh.rTaken = s_fh.rSeen = s_fh.rExt = 0;
         for (unsigned i = 0; i < FH_PEND; i++) {
             if (s_fh.q[i].live) {
                 kept(RD_FLAT_HW_WHY_DRAW); /* an earlier replay's note never bound */
@@ -234,6 +276,8 @@ void rd__flat_hw_note(const RdPipeKeyInt *key, const struct IcoDrawCB *cb)
     int why = RD_FLAT_HW_WHY_NONE;
     if (!wanted()) {
         why = RD_FLAT_HW_WHY_OFF;
+    } else if (!rd__flat_hw_ext_on() && rd__flat_hw_key_form(key) == RD_FLAT_HW_FORM_EXT) {
+        why = RD_FLAT_HW_WHY_EXT; /* the bench's variant of the second form */
     } else if (!module().id) {
         why = RD_FLAT_HW_WHY_MODULE;
     } else if (s_fh.test != 1) {
@@ -306,6 +350,9 @@ RhiPipeline rd__flat_hw_turn(RhiPipeline p, const RdPipeKeyInt *k)
         return tp;
     }
     s_fh.rTaken += hits;
+    if (rd__flat_hw_key_form(k) == RD_FLAT_HW_FORM_EXT) {
+        s_fh.rExt += hits;
+    }
     s_fh.taken += hits;
     blkAdd(&s_blk.taken, hits);
     if (!s_fh.firstSaid) {
@@ -414,6 +461,11 @@ void rd__flat_hw_replay(uint32_t *taken, uint32_t *seen)
     *seen = now ? s_fh.rSeen : 0u;
 }
 
+uint32_t rd__flat_hw_replay_ext(void)
+{
+    return s_fh.replay == g_rd.replayCounter ? s_fh.rExt : 0u;
+}
+
 void rd__flat_hw_line(void)
 {
     const uint64_t taken = __atomic_exchange_n(&s_blk.taken, 0, __ATOMIC_RELAXED);
@@ -458,11 +510,18 @@ void rd__flat_hw_line(void)
  *   2  LERP FIX at FIX 0x30 with FBA
  *   3  Cs As + Cd (the premultiplied add), the corners apart
  *   4  no blend, the alpha test GREATER 0x40 (AFAIL KEEP), As from 0 to 0x80
+ *   5  LERP As at As 0 (the alpha plan, rd_alpha_plan.c: Cd kept, As
+ *      written, the colour mask A alone where the blend state is dynamic)
+ *   6  the letterbox's bars: black, LERP FIX at 0x80 (the alpha plan turns
+ *      the blend off), ZTST ALWAYS with a Z write, over a D32F_S8 depth
+ *      cleared to 0.25 in a pass of its own, the corners' Z apart; the
+ *      depth read back and compared too where the device reads depth back
  * The cases:
  *   p4xl   the Pixel 4 XL's 3040 x 1440 (816 x 448 GS)
  *   pixel  the owner's Pixel's 2366 x 1080 (842 x 448 GS)
  *   2x     1024 x 896 (512 x 448 GS) */
-#define FH_BANDS 5u
+#define FH_BANDS 7u
+#define FH_DEPTH_BAND 6u /* the band drawn over a depth attachment */
 
 static uint8_t fhLevel(uint32_t i, uint32_t seed)
 {
@@ -483,6 +542,7 @@ static const struct {
     uint8_t blend; /* RdBlend, RD_BLEND_COUNT: ABE off */
     uint8_t fix, pabe, fba, atst, aref;
     uint8_t c[4][4]; /* the corners' RGBA: (x0, y0), (x1, y0), (x0, y1), (x1, y1) */
+    uint8_t zwrite;  /* the Z write (FH_DEPTH_BAND alone) */
 } kFhBand[FH_BANDS] = {
     {RD_BLEND_LERP_AS,
      0,
@@ -490,39 +550,62 @@ static const struct {
      0,
      RD_ATST_ALWAYS,
      0,
-     {{0, 0, 0, 76}, {0, 0, 0, 76}, {0, 0, 0, 76}, {0, 0, 0, 76}}},
+     {{0, 0, 0, 76}, {0, 0, 0, 76}, {0, 0, 0, 76}, {0, 0, 0, 76}},
+     0},
     {RD_BLEND_LERP_AS,
      0,
      1,
      0,
      RD_ATST_ALWAYS,
      0,
-     {{255, 0, 40, 128}, {10, 200, 90, 30}, {128, 64, 250, 192}, {3, 7, 1, 127}}},
+     {{255, 0, 40, 128}, {10, 200, 90, 30}, {128, 64, 250, 192}, {3, 7, 1, 127}},
+     0},
     {RD_BLEND_LERP_FIX,
      0x30,
      0,
      1,
      RD_ATST_ALWAYS,
      0,
-     {{30, 60, 90, 80}, {30, 60, 90, 80}, {30, 60, 90, 80}, {30, 60, 90, 80}}},
+     {{30, 60, 90, 80}, {30, 60, 90, 80}, {30, 60, 90, 80}, {30, 60, 90, 80}},
+     0},
     {RD_BLEND_CS_AS_ADD_CD,
      0,
      0,
      0,
      RD_ATST_ALWAYS,
      0,
-     {{90, 40, 200, 100}, {90, 40, 200, 20}, {20, 250, 5, 64}, {200, 120, 60, 128}}},
+     {{90, 40, 200, 100}, {90, 40, 200, 20}, {20, 250, 5, 64}, {200, 120, 60, 128}},
+     0},
     {RD_BLEND_COUNT,
      0,
      0,
      0,
      RD_ATST_GREATER,
      0x40,
-     {{200, 100, 50, 0}, {200, 100, 50, 128}, {10, 20, 30, 48}, {10, 20, 30, 112}}},
+     {{200, 100, 50, 0}, {200, 100, 50, 128}, {10, 20, 30, 48}, {10, 20, 30, 112}},
+     0},
+    {RD_BLEND_LERP_AS,
+     0,
+     0,
+     0,
+     RD_ATST_ALWAYS,
+     0,
+     {{90, 40, 200, 0}, {200, 7, 30, 0}, {1, 250, 128, 0}, {128, 128, 128, 0}},
+     0},
+    {RD_BLEND_LERP_FIX,
+     0x80,
+     0,
+     0,
+     RD_ATST_ALWAYS,
+     0,
+     {{0, 0, 0, 0x80}, {0, 0, 0, 0x80}, {0, 0, 0, 0x80}, {0, 0, 0, 0x80}},
+     1},
 };
 
 /* band b's state as the screen planner sees it (TME off, Z ALWAYS without a
- * write, the colour mask whole, no depth) and its passes on this device */
+ * write, the colour mask whole, no depth; the depth band with its Z write
+ * over SCENE's depth format) and its passes on this device, the alpha plan
+ * applied over the band's corners' As as the replay applies it */
 static int fhPasses(uint32_t b, RdDrawPass out[4])
 {
     RdStateBlock s;
@@ -543,12 +626,25 @@ static int fhPasses(uint32_t b, RdDrawPass out[4])
         s.ds.test.aref = kFhBand[b].aref;
         s.ds.test.afail = RD_AFAIL_KEEP;
     }
-    s.ds.zwrite = RD_ZWRITE_OFF;
+    s.ds.zwrite = kFhBand[b].zwrite ? RD_ZWRITE_ON : RD_ZWRITE_OFF;
     RdDrawPass pl[2];
-    const int n = rd__plan_screen_draw(&s, RD_PRIM_TRIANGLES, RD_SPACE_FULLFRAME,
-                                       RHI_FMT_RGBA8_UNORM, RHI_FMT_UNKNOWN, pl);
+    int n = rd__plan_screen_draw(&s, RD_PRIM_TRIANGLES, RD_SPACE_FULLFRAME, RHI_FMT_RGBA8_UNORM,
+                                 b == FH_DEPTH_BAND ? RHI_FMT_D32F_S8 : RHI_FMT_UNKNOWN, pl);
     if (n <= 0) {
         return 0;
+    }
+    if (b >= 5u) {
+        /* the alpha plan over the corners' As (rd_replay.c doScreen) */
+        RdAlphaRange as = {255u, 0u};
+        for (int i = 0; i < 4; i++) {
+            const uint8_t a = kFhBand[b].c[i][3];
+            as.lo = a < as.lo ? a : as.lo;
+            as.hi = a > as.hi ? a : as.hi;
+        }
+        rd__plan_screen_draw_alpha(&s, as, pl, &n);
+        if (n <= 0) {
+            return 0;
+        }
     }
     if (!g_rd.noDual) {
         memcpy(out, pl, (size_t)n * sizeof(pl[0]));
@@ -593,10 +689,45 @@ static void fhVerts(const FhCase *c, uint32_t b, IcoSpriteVertex v[6])
         memset(&v[i], 0, sizeof(v[i]));
         v[i].x = px[i];
         v[i].y = py[i];
-        v[i].z = 0u;
         memcpy(v[i].rgba, kFhBand[b].c[corner[i]], 4);
+        /* the depth band's corners at depths apart (the interpolation's) */
+        v[i].z = b == FH_DEPTH_BAND ? 0x00500000u + 0x00180000u * corner[i] : 0u;
         v[i].u = 0.0f;
         v[i].v = 0.0f;
+    }
+}
+
+/* band b's passes in arm k (0 sprite_ps, 1 the twins) */
+static void fhBand(RhiCommandList cl, const FhCase *c, uint32_t b, int k, bool sabotage,
+                   RhiBuffer vb, const RdDrawPass *dp, int np, RdUniform frame, RhiBindGroup g,
+                   const char **why)
+{
+    const uint32_t y0 = c->h * b / FH_BANDS, y1 = c->h * (b + 1u) / FH_BANDS;
+    const RhiRect band = {0, (int32_t)y0, c->w, y1 - y0};
+    rhi_cmd_set_scissor(cl, &band);
+    rhi_cmd_set_vertex_buffer(cl, 0, vb, (uint64_t)(6u * b * sizeof(IcoSpriteVertex)));
+    for (int j = 0; j < np && !*why; j++) {
+        IcoDrawCB cb;
+        fhCb(&cb, b, c, &dp[j], sabotage && k == 1);
+        const RhiPipeline pg = rd__get_pipeline(&dp[j].key);
+        const RdPipeKeyInt tw = rd__flat_hw_twin(&dp[j].key);
+        s_fh.testing = k == 1;
+        if (k == 1) {
+            rd__flat_hw_note(&dp[j].key, &cb);
+        }
+        if (!pg.id || (k == 1 && !rd__get_pipeline(&tw).id)) {
+            *why = "its pipelines missing";
+        } else {
+            rd__set_pipeline(cl, pg, &dp[j].key);
+            if (k == 1 && s_fh.pend) {
+                *why = "the twin's bind not taken";
+            }
+            rd__bind_uniform(cl, 0, frame);
+            rd__bind_uniform(cl, 1, rd__draw_group(&cb));
+            rhi_cmd_set_bind_group(cl, 2, g);
+            rhi_cmd_draw(cl, 6, 0, 1);
+        }
+        s_fh.testing = s_fh.pend = false;
     }
 }
 
@@ -614,6 +745,12 @@ static bool fhRun(const FhCase *c, bool sabotage, const char **why, int *bad, ui
         dst[k] =
             rhi_create_texture(&(RhiTextureDesc){c->w, c->h, 1, fmt, usage, "rd flat hw test", 0});
     }
+    RhiTexture dep[2];
+    for (int k = 0; k < 2; k++) {
+        dep[k] = rhi_create_texture(&(RhiTextureDesc){c->w, c->h, 1, RHI_FMT_D32F_S8,
+                                                      RHI_TEX_DEPTH_STENCIL | RHI_TEX_COPY_SRC,
+                                                      "rd flat hw test depth", 0});
+    }
     RhiBuffer up = rhi_create_buffer(
         &(RhiBufferDesc){dBytes, RHI_BUF_COPY_SRC, RHI_MEM_UPLOAD, "rd flat hw test"});
     RhiBuffer vb =
@@ -623,11 +760,14 @@ static bool fhRun(const FhCase *c, bool sabotage, const char **why, int *bad, ui
     IcoSpriteVertex *vm = vb.id ? (IcoSpriteVertex *)rhi_map_buffer(vb) : NULL;
     const size_t backSize = (size_t)(c->w * 4u + 1024u) * c->h + 4096u;
     uint8_t *back[2] = {(uint8_t *)malloc(backSize), (uint8_t *)malloc(backSize)};
+    /* the depth read back as floats, a row at most 1024 bytes past its width */
+    uint8_t *backD[2] = {(uint8_t *)malloc(backSize), (uint8_t *)malloc(backSize)};
     *why = NULL;
     *bad = -1;
     RdDrawPass dp[FH_BANDS][4];
     int np[FH_BANDS];
-    if (!dst[0].id || !dst[1].id || !m || !vm || !back[0] || !back[1]) {
+    if (!dst[0].id || !dst[1].id || !dep[0].id || !dep[1].id || !m || !vm || !back[0] || !back[1] ||
+        !backD[0] || !backD[1]) {
         *why = "no memory for its targets";
     }
     for (uint32_t b = 0; !*why && b < FH_BANDS; b++) {
@@ -639,6 +779,15 @@ static bool fhRun(const FhCase *c, bool sabotage, const char **why, int *bad, ui
             if (!rd__flat_hw_key_ok(&dp[b][j].key)) {
                 *why = "the planner's key not of the form";
             }
+        }
+        /* the bars' band: the Z write reached the key (the second form) */
+        bool zw = false;
+        for (int j = 0; b == FH_DEPTH_BAND && j < np[b]; j++) {
+            zw = zw || (dp[b][j].key.gs.zwrite == RD_ZWRITE_ON &&
+                        rd__flat_hw_key_form(&dp[b][j].key) == RD_FLAT_HW_FORM_EXT);
+        }
+        if (!*why && b == FH_DEPTH_BAND && !zw) {
+            *why = "the bars' band planned without its Z write";
         }
     }
     if (!*why) {
@@ -661,6 +810,7 @@ static bool fhRun(const FhCase *c, bool sabotage, const char **why, int *bad, ui
         } else {
             rd__upload_textures(cl);
             RhiState ds[2] = {RHI_STATE_UNDEFINED, RHI_STATE_UNDEFINED};
+            RhiState zs[2] = {RHI_STATE_UNDEFINED, RHI_STATE_UNDEFINED};
             const float sx = (float)c->w / (float)c->gsW, sy = (float)c->h / (float)c->gsH;
             const RdUniform frame = rd__frame_group_ex(
                 c->gsW, c->gsH, (float)(2048u - (c->gsW >> 1)), (float)(2048u - (c->gsH >> 1)),
@@ -701,37 +851,30 @@ static bool fhRun(const FhCase *c, bool sabotage, const char **why, int *bad, ui
                 rhi_cmd_begin_render_pass(cl, &p);
                 rhi_cmd_set_viewport(cl, &vp);
                 for (uint32_t b = 0; !*why && b < FH_BANDS; b++) {
-                    const uint32_t y0 = c->h * b / FH_BANDS, y1 = c->h * (b + 1u) / FH_BANDS;
-                    const RhiRect band = {0, (int32_t)y0, c->w, y1 - y0};
-                    rhi_cmd_set_scissor(cl, &band);
-                    rhi_cmd_set_vertex_buffer(cl, 0, vb,
-                                              (uint64_t)(6u * b * sizeof(IcoSpriteVertex)));
-                    for (int j = 0; j < np[b] && !*why; j++) {
-                        IcoDrawCB cb;
-                        fhCb(&cb, b, c, &dp[b][j], sabotage && k == 1);
-                        const RhiPipeline pg = rd__get_pipeline(&dp[b][j].key);
-                        const RdPipeKeyInt tw = rd__flat_hw_twin(&dp[b][j].key);
-                        s_fh.testing = k == 1;
-                        if (k == 1) {
-                            rd__flat_hw_note(&dp[b][j].key, &cb);
-                        }
-                        if (!pg.id || (k == 1 && !rd__get_pipeline(&tw).id)) {
-                            *why = "its pipelines missing";
-                        } else {
-                            rd__set_pipeline(cl, pg, &dp[b][j].key);
-                            if (k == 1 && s_fh.pend) {
-                                *why = "the twin's bind not taken";
-                            }
-                            rd__bind_uniform(cl, 0, frame);
-                            rd__bind_uniform(cl, 1, rd__draw_group(&cb));
-                            rhi_cmd_set_bind_group(cl, 2, g);
-                            rhi_cmd_draw(cl, 6, 0, 1);
-                        }
-                        s_fh.testing = s_fh.pend = false;
+                    if (b != FH_DEPTH_BAND) {
+                        fhBand(cl, c, b, k, sabotage, vb, dp[b], np[b], frame, g, why);
                     }
                 }
                 rhi_cmd_end_render_pass(cl);
+                /* the depth band: SCENE's depth format, cleared to 0.25 */
+                rd__transition(cl, dep[k], &zs[k], RHI_STATE_DEPTH_WRITE);
+                p.color[0].load = RHI_LOAD_LOAD;
+                p.depth.texture = dep[k];
+                p.depth.depthLoad = RHI_LOAD_CLEAR;
+                p.depth.stencilLoad = RHI_LOAD_CLEAR;
+                p.depth.store = RHI_STORE_STORE;
+                p.depth.stencilStore = RHI_STORE_STORE;
+                p.depth.clearDepth = 0.25f;
+                p.depth.clearStencil = 0;
+                rhi_cmd_begin_render_pass(cl, &p);
+                rhi_cmd_set_viewport(cl, &vp);
+                if (!*why) {
+                    fhBand(cl, c, FH_DEPTH_BAND, k, sabotage, vb, dp[FH_DEPTH_BAND],
+                           np[FH_DEPTH_BAND], frame, g, why);
+                }
+                rhi_cmd_end_render_pass(cl);
                 rd__transition(cl, dst[k], &ds[k], RHI_STATE_COPY_SRC);
+                rd__transition(cl, dep[k], &zs[k], RHI_STATE_COPY_SRC);
             }
             rhi_end_commands(cl);
             rhi_submit(cl);
@@ -752,6 +895,39 @@ static bool fhRun(const FhCase *c, bool sabotage, const char **why, int *bad, ui
                 *bad = (int)i;
             }
         }
+        /* the depth band's depth (where the device reads depth back): the
+           same floats, the Z write's of both arms; a difference is reported
+           past the colour's texels */
+        const RhiLimits *lim = rhi_limits();
+        if (!*why && *bad < 0 && lim && lim->depthReadback) {
+            uint32_t zp[2] = {0, 0};
+            for (int k = 0; k < 2 && !*why; k++) {
+                if (!rhi_readback_texture(dep[k], RHI_ASPECT_DEPTH, backD[k], backSize, &zp[k]) ||
+                    zp[k] < c->w * 4u || (size_t)zp[k] * c->h > backSize) {
+                    *why = "its depth readback failed";
+                }
+            }
+            const uint32_t y0 = c->h * FH_DEPTH_BAND / FH_BANDS;
+            const uint32_t y1 = c->h * (FH_DEPTH_BAND + 1u) / FH_BANDS;
+            bool wrote = false;
+            for (uint32_t y = y0; !*why && y < y1 && *bad < 0; y++) {
+                for (uint32_t x = 0; x < c->w && *bad < 0; x++) {
+                    const uint8_t *a0 = backD[0] + (size_t)y * zp[0] + x * 4u;
+                    const uint8_t *a1 = backD[1] + (size_t)y * zp[1] + x * 4u;
+                    float z0;
+                    memcpy(&z0, a0, sizeof(z0));
+                    wrote = wrote || z0 != 0.25f;
+                    if (memcmp(a0, a1, 4) != 0) {
+                        *bad = (int)(c->w * c->h + y * c->w + x);
+                        memcpy(want, a0, 4);
+                        memcpy(got, a1, 4);
+                    }
+                }
+            }
+            if (!*why && *bad < 0 && !wrote) {
+                *why = "the depth band wrote no depth";
+            }
+        }
         if (!*why) {
             *texels += (uint64_t)c->w * c->h;
         }
@@ -767,6 +943,9 @@ static bool fhRun(const FhCase *c, bool sabotage, const char **why, int *bad, ui
         if (dst[k].id) {
             rhi_destroy_texture(dst[k]);
         }
+        if (dep[k].id) {
+            rhi_destroy_texture(dep[k]);
+        }
     }
     if (up.id) {
         rhi_destroy_buffer(up);
@@ -776,6 +955,8 @@ static bool fhRun(const FhCase *c, bool sabotage, const char **why, int *bad, ui
     }
     free(back[0]);
     free(back[1]);
+    free(backD[0]);
+    free(backD[1]);
     return *why == NULL;
 }
 
@@ -807,12 +988,13 @@ bool rd__flat_hw_selftest(void)
     if (!why && bad < 0) {
         s_fh.test = 1;
         snprintf(s_fh.words, sizeof(s_fh.words),
-                 "passed: %llu texels the same at 3040x1440, 2366x1080 and 2x, five untextured "
-                 "forms each",
+                 "passed: %llu texels the same at 3040x1440, 2366x1080 and 2x, seven untextured "
+                 "forms each, the bars' depth too",
                  (unsigned long long)texels);
         rd__log("flat: untextured screen draws by sprite_flat_ps (self-test: %llu texels the same "
-                "at the Pixel 4 XL's 3040x1440, the Pixel's 2366x1080 and 2x, five forms each, "
-                "the pause menu's dim the first%s): the same bytes",
+                "at the Pixel 4 XL's 3040x1440, the Pixel's 2366x1080 and 2x, seven forms each, "
+                "the pause menu's dim the first, the letterbox's bars with their depth the "
+                "last%s): the same bytes",
                 (unsigned long long)texels,
                 g_rd.noDual ? ", through the two-pass blend's passes" : "");
     } else if (why) {

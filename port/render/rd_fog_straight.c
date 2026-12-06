@@ -25,6 +25,7 @@
 #include "rd_nodiscard.h" /* RD_NODUAL_ON */
 #include "rd_onepass.h"   /* RD_NODUAL_ONEPASS */
 #include "rd_replay.h"
+#include "rd_try_rows.h" /* the experiment rows' fog (rd_try_fog_half.c) */
 #include "shader_consts.h"
 #include "shaders_gen.h"
 
@@ -88,7 +89,7 @@ static bool wanted(void)
         return false;
     }
     if (s_fst.testing) {
-        return s_fst.testing == 2;
+        return s_fst.testing >= 2;
     }
     if (s_force >= 0) {
         return s_force == 1;
@@ -206,6 +207,10 @@ RhiPipeline rd__fog_straight_pipe(RdPipeKeyInt *k, IcoDrawCB *cb, RhiPipeline pi
     if (!k || k->fs != RD_FS_FOG) {
         return pipe; /* only fog_lut_ps's draws are counted */
     }
+    const RhiPipeline up = rd__tr_fog_up(k, cb); /* the experiment rows (rd_try_fog_half.c) */
+    if (up.id) {
+        return up;
+    }
     const bool counted = !s_fst.testing; /* the self-test's replays are not the run's */
     if (counted) {
         s_fst.seen++;
@@ -214,7 +219,7 @@ RhiPipeline rd__fog_straight_pipe(RdPipeKeyInt *k, IcoDrawCB *cb, RhiPipeline pi
     int why = RD_FST_WHY_NONE;
     if (!wanted()) {
         why = RD_FST_WHY_OFF;
-    } else if (!moduleMade() || (s_fst.test != 1 && s_fst.testing != 2)) {
+    } else if (!moduleMade() || (s_fst.test != 1 && s_fst.testing < 2)) {
         why = RD_FST_WHY_TEST;
     } else if (g_rd.passSamples > 1 || !moduleFor(k)) {
         why = RD_FST_WHY_KEY; /* (a two-pass key where the two-pass build is not made) */
@@ -453,7 +458,10 @@ static bool fsBuildFrame(RdFrame *f, uint32_t scene, uint32_t w, uint32_t h)
             RdScreenVtx *p = &v[cell * 6 + (uint32_t)k];
             p->x = ox + (kRight[k] ? x1 : x0);
             p->y = oy + (kDown[k] ? y1 : y0);
-            p->z = z;
+            /* across the cell a ramp of 29 table entries (every index of
+               the cells' range and every fraction bit on the band's rows);
+               the top band's cell flat */
+            p->z = kRight[k] && cell != 5u ? z + (28u << 16) + 0xFFFFu - (z & 0xFFFFu) : z;
             p->q = 1.0f;
             memcpy(p->rgba, rgba, 4);
         }

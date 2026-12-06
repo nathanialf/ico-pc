@@ -87,6 +87,12 @@ typedef struct PaceGpuGap {
     unsigned across;  /* of them, timed across replays without timestamps */
     uint64_t idleNs, idleMaxNs, overlapNs, spanNs;
     unsigned stalls; /* pace_gpu_gap_stall's, every one counted */
+    /* pace_gpu_gap_keep's: the replays after a keep frame, and of them the
+       ones after an idle GPU, their idle; keepRun* the same for the replays
+       that are a keep frame's too (a stage load holds the picture: the GPU
+       has nothing else to draw) */
+    unsigned keepAfter, keepIdle, keepRun, keepRunIdle;
+    uint64_t keepIdleNs, keepRunIdleNs;
     int64_t stallNs[PACE_GPU_GAP_STALLS];
 } PaceGpuGap;
 
@@ -94,6 +100,10 @@ typedef struct PaceGpuGap {
    without timestamps between it and the timed one before
    (RdPerfRecord.gpuGapSkipped; the gap holds their GPU work too) */
 void pace_gpu_gap_add(PaceGpuGap *g, uint64_t spanNs, int64_t gapNs, unsigned skipped);
+/* The replay just added came after a keep frame's (window_host.c
+   perf_drain: the record before it had keep set); its gap counted again,
+   and apart when it is a keep frame's itself (keep) */
+void pace_gpu_gap_keep(PaceGpuGap *g, int64_t gapNs, bool keep);
 /* The gap of the replay after a present that blocked (window_stall.c) */
 void pace_gpu_gap_stall(PaceGpuGap *g, int64_t gapNs);
 
@@ -101,7 +111,9 @@ void pace_gpu_gap_stall(PaceGpuGap *g, int64_t gapNs);
  * ms on average, the longest L ms), K begun before the one before ended
  * (by O ms on average: their spans count that end too); the GPU's time a
  * replay past the one before's end E ms, its span S ms" ("" with none),
- * then "; C of them timed across untimed replays" when C is above 0 and
+ * then "; C of them timed across untimed replays" when C is above 0,
+ * "; K after a keep frame, the GPU idle before I of them (T s in all)" when
+ * K is above 0, and
  * "; across the 3 stalls: the GPU was idle 301.2, 298.0, 310.5 ms before
  * the next replay" when stalls were noted (past PACE_GPU_GAP_STALLS: "the
  * first 8 of the 11 stalls"; a gap under 0 reads as its negative); the
@@ -110,7 +122,7 @@ int pace_gpu_gap_text(const PaceGpuGap *g, char *out, unsigned len);
 /* The buffer the window gives pace_gpu_gap_text (window_host.c perf_log):
    the longest text, every count at 10 digits and 8 stalls of -60 s, fits
    (pace_policy_test testGpuGap) */
-#define PACE_GPU_GAP_TEXT_MAX 768u
+#define PACE_GPU_GAP_TEXT_MAX 1024u
 
 /* ------------------------------------------------------------------------
  * The present allowance (docs/port/DISPLAY.md "Pacing"): the presents of a
@@ -193,7 +205,8 @@ int pace_gpu_gap_text(const PaceGpuGap *g, char *out, unsigned len);
  *     balance' = clamp(balanceNs - presents * gpuNs + periodNs, -periodNs, max(periodNs, gpuNs)),
  * 0 after a late step (as above: half a period or more, not excused), a
  * positive one halved by a step that ended past its due time by less, and
- * by more than the pacer's wake (PACE_STEP_WAKE_NS): the window reads the
+ * by more than the pacer's wake (PaceBudget.wake, the device's own, measured
+ * by pace_wake_note): the window reads the
  * clock after its sleep to the due time, so every step that slept ends a
  * little past it, and a balance halved by every wake stayed at (3P - 2G) / 3
  * at most, under the G - P an in-between needs from G = 6P / 5 (20 ms) on:
@@ -271,10 +284,31 @@ typedef struct PaceBudget {
     unsigned pacedChanges; /* the changes of pacedTenths (the caller's event line) */
     unsigned discExcused;  /* late steps excused by the step's disc wait (the rule above) */
     unsigned halved;       /* paced: steps that halved the balance, since the block's start */
-    unsigned wakeOnly;     /* paced: steps past their due time by PACE_STEP_WAKE_NS at most (on
+    unsigned wakeOnly;     /* paced: steps past their due time by the wake allowance at most (on
                               time), since the block's start; wakeMaxNs the most of them */
     uint64_t wakeMaxNs;
-    unsigned asMade; /* the window's: vsync off and uncapped, pictures as made
+    /* paced, since the block's start (the 10 s part's ledger of the GPU's
+       time): chargedNs the GPU time the step ends charged the balance for
+       chargedPresents presents (each the GPU figure in force); ownNs the
+       presented pictures' own GPU times as their records came
+       (pace_budget_settle, ownCount of them); ceilNs the time in hand lost
+       at the balance's ceiling, in ceilSteps steps; ceilRuleNs the part of
+       it in steps whose in-betweens the step rule held (ruleHeld: the
+       caller's, set before pace_budget_step, which clears it), ceilBackNs
+       the part of that in steps planned at the whole period (backedOff: the
+       caller's, set with ruleHeld; the back-off's cost to the GPU) */
+    uint64_t chargedNs, ownNs, ceilNs, ceilRuleNs, ceilBackNs;
+    unsigned chargedPresents, ownCount, ceilSteps;
+    bool ruleHeld, backedOff;
+    /* paced: the presents charged and not yet settled (at most
+       PACE_SETTLE_MAX), the GPU figure the last step charged each, and
+       the balance's bounds then (pace_budget_settle) */
+    unsigned unsettled;
+    uint64_t chargeNs;
+    int64_t floorNs, ceilAtNs;
+    const struct PaceWake *wake; /* the pacer's measured wake (the window sets it every step,
+                                    as paced; NULL: PACE_WAKE_START_NS) */
+    unsigned asMade;             /* the window's: vsync off and uncapped, pictures as made
                               (pace_rt_as_made): the allowance gates nothing, a
                               measurement; the pictures in flight at most (0: not) */
 } PaceBudget;
@@ -323,7 +357,31 @@ void pace_budget_present(PaceBudget *b, bool newFrame);
 bool pace_budget_step(PaceBudget *b, uint64_t lateNs, uint64_t periodNs, uint64_t refreshNs,
                       uint64_t displayWaitNs, uint64_t gpuNs, uint64_t stepNs, uint64_t discWaitNs);
 
-/* A new 10 s block: lowest = allow, lateMaxNs, halved, wakeOnly and wakeMaxNs 0. */
+/* A presented picture's record (window_host.c perf_drain, two pictures
+ * late): its own GPU time ownNs when timed (timed false: not), added to
+ * the block's ledger (ownNs, ownCount), and the balance settled: a present
+ * owes its own GPU time, not the figure its step's end charged it.  The
+ * step's end charges each present the GPU figure in force, the median of
+ * the last 8 timed replays (pace_hist_add), which no single picture's time
+ * moves; but a scene's pictures are not all alike.  Keep frames and
+ * re-presents (a picture made again from the frame before) cost the GPU
+ * about a millisecond: the Pixel 4 XL's pause menu (rc27) had 31 of 404
+ * pictures so, a mean span of 22.71 ms against per-second medians of 24.7,
+ * and charged 24.7 a present the balance allowed 0.675 a step, 405 in 600
+ * where the GPU's time allowed 440: it presented 404 and the GPU idled
+ * 0.82 s in 10.  So when the record of a charged present comes, the
+ * difference (the charge less its own time, either sign) goes back into
+ * the balance, within its bounds of the step that charged it (a period
+ * owed, max(period, G) in hand; time past the ceiling is the ledger's
+ * loss).  Presents charged faster than records come are kept at most
+ * PACE_SETTLE_MAX (8: four pictures in flight and their records two late);
+ * a record with none charged (its present's step not ended yet) settles
+ * nothing, and an untimed record settles its present at the charge. */
+#define PACE_SETTLE_MAX 8u
+void pace_budget_settle(PaceBudget *b, bool timed, uint64_t ownNs);
+
+/* A new 10 s block: lowest = allow, lateMaxNs, halved, wakeOnly, wakeMaxNs
+ * and the ledger (chargedNs, ownNs, ceilNs and their counts) 0. */
 void pace_budget_block(PaceBudget *b);
 
 /* The allowance's event lines (window_host.c budget_lines writes them,
@@ -382,7 +440,8 @@ int pace_budget_event_text(const PaceBudget *b, int kind, const PaceBudgetWaits 
 /* The 10 s line's allowance part: "; presents held to A a step|presents
  * paced to N.N a step|presents not held (lowest L|not held, R refused, D
  * drops, C climbs, climbs refused X[; the balance halved by H steps late,
- * W steps past their due time by the wake alone (at most M ms)]); GPU span|busy G ms a timed
+ * W steps past their due time by the wake alone (at most M ms), the wake allowance A ms
+ * (pace_wake_text)]); GPU span|busy G ms a timed
  * replay|noGpu" with the block's counts (the totals less the given ones at
  * its start) and the GPU time (0: not known, noGpu said instead): the
  * median of the last 8 timed presented replays (window_host.c perf_drain),
@@ -1183,20 +1242,28 @@ typedef struct PaceStepPic {
     unsigned at;
     uint64_t maxNs, maxTypNs;
     uint64_t overNs, overTypNs;
+    /* the render thread's pictures whose own reads ended after that step's
+       note: the longest over 7/4 of their typical before it, with that
+       typical (0: none; pace_step_est_reads) */
+    uint64_t readsOverNs, readsOverTypNs;
 } PaceStepPic;
 
 /* What judged a miss (PaceStepEvent.judged) */
 typedef enum PaceStepCount {
     PACE_STEP_UNJUDGED = 0, /* none judged at this note */
     PACE_STEP_COUNTED,      /* counted toward the back-off: no outlier around it */
-    PACE_STEP_OUTLIER       /* an outlier miss: a GPU picture far over its typical around it */
+    PACE_STEP_OUTLIER       /* an outlier miss: a GPU picture far over its typical around it, or
+                               a picture's own reads on the render thread far over theirs */
 } PaceStepCount;
 
 /* Why a back-off ended (PaceStepEvent.ended) */
 typedef enum PaceStepEnd {
     PACE_STEP_END_NONE = 0,
     PACE_STEP_END_FIT, /* the pictures between frames fitted pace_step_fit_frames frames in a row */
-    PACE_STEP_END_LIMIT /* PACE_STEP_BACKOFF_STEPS steps */
+    PACE_STEP_END_LIMIT, /* PACE_STEP_BACKOFF_STEPS steps */
+    PACE_STEP_END_MISS   /* its own steps missed by the pictures over the floor three times
+                            within PACE_STEP_MISS_WINDOW steps: the whole period did not bring
+                            them in on time */
 } PaceStepEnd;
 
 /* What the latest note (and the frame's fold after it) did, for the
@@ -1204,7 +1271,11 @@ typedef enum PaceStepEnd {
 typedef struct PaceStepEvent {
     PaceStepCount judged;
     PaceStepMiss miss; /* the miss judged (judged not PACE_STEP_UNJUDGED) */
+    bool byReads;      /* an outlier by a picture's own reads (miss.picNs, typNs theirs): no
+                          GPU record around it over its median's 7/4 */
     bool began;        /* a back-off began: its three misses PaceStepEst.cnt, the newest [0] */
+    bool refused;      /* a third counted miss began none: a back-off ended by its own misses
+                          lately (PaceStepEst.missRest) */
     PaceStepEnd ended;
     unsigned endSteps;  /* the ended back-off's steps */
     unsigned endFrames; /* the frames in a row whose picture between frames fitted */
@@ -1232,9 +1303,19 @@ typedef struct PaceStepEst {
     unsigned smallMisses;               /* of the pictures': under the floor */
     unsigned widens;                    /* the pictures' over the floor (each widened the margin) */
     unsigned counted, outliers;         /* of those, judged: counted, outlier misses */
+    unsigned readOutliers;              /* of the outliers: by a picture's reads alone */
     unsigned backoffs;                  /* back-offs begun (each a third counted miss) */
     unsigned fitEnds, limitEnds;        /* back-offs ended by the pictures fitting, at the limit */
-    uint64_t missMaxNs;                 /* the latest of them past its deadline */
+    unsigned missEnds;    /* back-offs ended by their own steps' misses (PACE_STEP_END_MISS) */
+    unsigned restRefused; /* third counted misses that began no back-off (missRest) */
+    unsigned ownMiss[3];  /* the back-off's own steps missed by the pictures over the floor: the
+                             latest three's numbers */
+    unsigned ownMisses;   /* those since the back-off first began (a restart keeps them) */
+    unsigned overAt;      /* the latest step missed by the pictures over the floor */
+    bool missRest;        /* a back-off ended by its own misses and the pictures' misses over the
+                             floor not yet stopped for PACE_STEP_MISS_WINDOW steps: a third
+                             counted miss begins none */
+    uint64_t missMaxNs;   /* the latest of them past its deadline */
     PaceStepEvent ev;
     /* the GPU's records (pace_step_est_gpu) as the idle ask plans the further
        pictures by them (PaceRtAsk.gpuTypNs, gpuLongNs): their typical time
@@ -1269,6 +1350,28 @@ PaceStepAct pace_step_est_note(PaceStepEst *e, uint64_t ownNs, bool missed, uint
  * by, pace_hist_add's). */
 uint64_t pace_step_est_gpu(PaceStepEst *e, PaceHist *h, uint64_t gpuNs);
 
+/* One picture's own reads on the render thread (its job's reads less their
+ * waits for the GPU's slot fence and the submit thread: render_thread.c's
+ * fold, as each job ends) and their typical before it (pace_rt_typ_ns of
+ * the render thread's PaceRtTyp; 0: not known), into the judging's ring by
+ * the step it came after.  Over 7/4 of the typical (pace_step_reads_outlier)
+ * it makes a miss around it an outlier miss, as a GPU picture far over its
+ * median does: a picture the render thread took far longer than the ones
+ * before it (a texture or mesh upload, a long interpolation at a camera
+ * cut), whose reads no plan from the typical times can foresee, so the
+ * step it held missed by the picture's time, not by the plan's.  The
+ * Pixel 4 XL's cutscenes (rc27): the closing steps waited for a picture
+ * still in its interpolation 35 to 119 times in a 10 s block (15 ms on
+ * average), the steps that missed by the pictures counted toward the
+ * back-off nearly all (14 of 16, 115 of 121), 44 to 541 steps a block
+ * planned at the whole period, 6 to 76 pictures lost a block; the model's
+ * cutscene (pace_rate_test testPhoneCutscene): 5 % of the pictures' reads
+ * 20 ms over their typical held 28 % of the steps at the whole period */
+void pace_step_est_reads(PaceStepEst *e, uint64_t ownNs, uint64_t typNs);
+/* A picture's own reads far over their typical: over 7/4 of it (typNs 0:
+   no) */
+bool pace_step_reads_outlier(uint64_t ownNs, uint64_t typNs);
+
 /* The counted misses within PACE_STEP_MISS_WINDOW steps of now (0-2: the
    third begins a back-off) */
 unsigned pace_step_est_recent(const PaceStepEst *e);
@@ -1290,16 +1393,77 @@ void pace_step_est_judge(PaceStepEst *e, bool fits);
  * PACE_STEP_END_FIT).  Returns whether it ended. */
 bool pace_step_est_frame(PaceStepEst *e, uint64_t tickNs);
 
+/* The pacer's wake (docs/port/DISPLAY.md "The pacer's wake"): how far past
+ * its due time a step that slept to it ends, the sleep's overshoot and the
+ * pump after it (0.1 ms in a PowerVR phone's log, 0.03 to 0.25 ms in a
+ * Pixel 4 XL's; little cores, a thermal state or a coarse timer more), not a
+ * picture's.  The paced balance takes a step past its due time by no more
+ * than it as on time (pace_budget_step), and a step's late start less it is
+ * the presents' (pace_step_start_late).  Measured on the device: the window
+ * notes each step whose pace ended by sleeping to the due time
+ * (pace_wake_note: nothing else held it, so its lateness is the wake), and
+ * the allowance is the second latest of the last PACE_WAKE_WINDOW such
+ * steps (a high percentile, about the 97th: one outlier passes, a wake the
+ * device keeps showing does not), within PACE_WAKE_FLOOR_NS (the clock's
+ * read and the pump's least cost after a wake; a wake measured under it is
+ * noise) and PACE_WAKE_CEIL_NS (a quarter of a 60 Hz step: past it a step
+ * is late whatever the sleeps show, the allowance never hides a quarter
+ * step's overrun); PACE_WAKE_START_NS (the allowance before the measure)
+ * until PACE_WAKE_MIN sleeps are noted.  The 10 s line says the allowance
+ * in force and where it came from (pace_budget_block_text). */
+#define PACE_WAKE_WINDOW 64u
+#define PACE_WAKE_MIN 16u
+#define PACE_WAKE_FLOOR_NS 50000ull
+#define PACE_WAKE_CEIL_NS 4000000ull
+#define PACE_WAKE_START_NS 500000ull
+
+typedef struct PaceWake {
+    uint64_t ring[PACE_WAKE_WINDOW]; /* the last sleeps' wakes */
+    unsigned n, at;                  /* held (at most PACE_WAKE_WINDOW), the next slot */
+    uint64_t noted;                  /* noted in all */
+    uint64_t rawNs;                  /* the window's second latest (its latest while one) */
+    uint64_t estNs;                  /* the allowance: rawNs within the floor and ceiling,
+                                        PACE_WAKE_START_NS under PACE_WAKE_MIN noted */
+} PaceWake;
+
+/* Empty: the allowance PACE_WAKE_START_NS (as a zeroed PaceWake). */
+void pace_wake_reset(PaceWake *w);
+
+/* A step whose pace ended by sleeping to its due time ended wakeNs past it. */
+void pace_wake_note(PaceWake *w, uint64_t wakeNs);
+
+/* The allowance in force (PACE_WAKE_START_NS for NULL or under
+   PACE_WAKE_MIN noted). */
+uint64_t pace_wake_ns(const PaceWake *w);
+
+/* The pace ended in the idle ask's wait, the render thread not idle
+   (window_present.c, ico_render_thread_wait_idle to the deadline): whether
+   that end is a sleep's, its lateness the pacer's wake (noted by
+   pace_wake_note, on time for the allowance within the measure).  A wait
+   begun before the deadline sleeps to it itself (whole-ms condition waits,
+   then SDL_DelayPrecise) and returns past it by its wake; begun at or past
+   the deadline it slept nothing and its lateness is the step's.  Before,
+   only a sleep after the wait counted, which never ran once the wait had
+   reached the deadline: every step that ended not idle read its wake as
+   lateness and halved the balance past the measured wake (the Pixel 4 XL,
+   paused at Frame rate 60: 171 halvings, 237 refused, 285 not idle and no
+   step late by its own work in a block, the GPU idle 1.45 s of the 10:
+   37.0 shown where its 23.2 ms a picture allow 43.1) */
+bool pace_idle_wait_slept(uint64_t beganNs, uint64_t deadlineNs);
+
+/* Where the allowance came from, for the 10 s line: "the start value: N of
+ * 16 sleeps measured", "the floor: the sleeps' R ms", "the ceiling: the
+ * sleeps' R ms" or "the second latest of the last 64 sleeps' wakes".  The
+ * length written, as snprintf. */
+int pace_wake_text(const PaceWake *w, char *out, unsigned size);
+
 /* The part of a step's late start the presents made: its start startNs past
  * the later of its due time and the step before's end (a step that ran late
  * carries its lateness into the next start: the game's, not the
- * pictures'), less PACE_STEP_WAKE_NS (the pacer's wake from its sleep to
- * the due time and the pump: 0.1 ms in a PowerVR phone's log, 0.03 to
- * 0.25 ms in a Pixel 4 XL's, not a picture's); 0 when not past them.  The
- * paced balance takes a step late by no more than it as on time
- * (pace_budget_step) */
-#define PACE_STEP_WAKE_NS 500000ull
-uint64_t pace_step_start_late(uint64_t startNs, uint64_t dueNs, uint64_t prevEndNs);
+ * pictures'), less the pacer's wake wakeNs (pace_wake_ns); 0 when not past
+ * them. */
+uint64_t pace_step_start_late(uint64_t startNs, uint64_t dueNs, uint64_t prevEndNs,
+                              uint64_t wakeNs);
 
 /* A step that missed its period by lateNs is the pictures' when it was held
  * by them (presentsLateNs, pace_step_start_late, plus waitedNs, its waits
@@ -1410,8 +1574,16 @@ typedef struct PaceRtAsk {
     bool submitOn;      /* the submit thread runs (its present's wait is inside the job the
                            next picture waits for: pace_rt_pipe_behind) */
     uint64_t gpuNs;     /* the GPU's time a picture (0: not known) */
-    bool paced;         /* vsync off or mailbox (pace_budget_paced_mode) */
-    bool asMade;        /* vsync off and uncapped (pace_rt_as_made) */
+    /* The GPU's time of the picture this ask hands over, when it is known to
+       differ from gpuNs (0: gpuNs): a keep frame's (lists 11 and 12 drawn
+       over the picture held, or that picture shown again: about a
+       millisecond on the Pixel 4 XL against a scene's 22 to 25 ms), its
+       typical from the keep frames' own records (pace_rt_post_gpu_ns).
+       pace_rt_pipe_post gives the picture this time; the step rule plans
+       the pictures after it by it */
+    uint64_t postGpuNs;
+    bool paced;  /* vsync off or mailbox (pace_budget_paced_mode) */
+    bool asMade; /* vsync off and uncapped (pace_rt_as_made) */
     /* The idle ask (slotAhead): the GPU's typical time a picture and its
        longest lately (PaceStepEst.gpuTyp, gpuLongNs; 0: not known) */
     uint64_t gpuTypNs, gpuLongNs;
@@ -1427,9 +1599,26 @@ uint64_t pace_rt_pipe_reads_end(const PaceRtPipe *p, uint64_t postNs, const Pace
 
 /* A picture handed over whose reads end at readsEndNs: the submit thread
  * busy until readsEndNs + submitNs, the GPU's newer picture ending gpuNs
- * after the later of those reads and the picture before it (gpuNs 0: the
- * GPU's ends kept) */
+ * (postGpuNs where set: a keep frame's) after the later of those reads and
+ * the picture before it (gpuNs 0: the GPU's ends kept) */
 void pace_rt_pipe_post(PaceRtPipe *p, uint64_t readsEndNs, const PaceRtAsk *q);
+
+/* The GPU's time a keep frame's picture is planned by (PaceRtAsk.postGpuNs):
+ * keep, the picture handed over is a keep frame's (rd_last_frame_keep), and
+ * keepTyp the keep frames' presented records' GPU times (pace_rt_typ_note,
+ * the window's perf_drain).  0 (the picture planned at gpuNs, as every
+ * other) when it is not a keep frame's, when no keep frame was timed yet,
+ * or when the keep frames' typical is not under gpuNs.  The Pixel 4 XL's
+ * frame slots one at a time (the submit thread on, no timeline semaphore):
+ * the picture after a keep frame waits for the GPU end of the picture
+ * before the keep frame (its slot fence, and the keep frame's present on
+ * the submit thread returning there), so the pipe that gave the keep frame
+ * the scene's 24.4 ms saw that picture's slot two pictures later than it
+ * came, held the further presents planned behind it, and the GPU, done
+ * with the keep frame in about a millisecond, idled (pace_rate_test
+ * testPhoneKeep: 44 of the 68 ms a second the GPU idled in the pause menu
+ * followed a keep frame) */
+uint64_t pace_rt_post_gpu_ns(bool keep, const PaceRtTyp *keepTyp, uint64_t gpuNs);
 
 /* The presents wait for the display or the GPU: the present call's wait
  * half a refresh or more (PACE_RT_BEHIND_DIV) */

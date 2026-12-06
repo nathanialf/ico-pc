@@ -51,10 +51,12 @@
 #include "rd_stencil_selftest.h"
 #include "rd_occ_pay.h"  /* the occlusion test kept where it pays (issue 230) */
 #include "rd_drawjoin.h" /* the draw joins' sums and clause */
+#include "rd_gpuclock.h" /* the rc bench's calibration taken out of the picture's time */
 #include "rd_vis.h"
 #include "rd_drv_share.h" /* the driver's recording time on the render thread */
 #include "rd_vu_skin_check.h"
-#include "rd_vu_record.h" /* rd__vu_record_compute: the pre-pass by compute */
+#include "rd_vu_record.h"     /* rd__vu_record_compute: the pre-pass by compute */
+#include "rd_present_scene.h" /* rd__present_scene_pass_note: a DISPLAY pass the skip left */
 
 RdPerfRecord g_rdPerf;
 
@@ -140,15 +142,7 @@ static int s_post = -1;    /* the effect the work being recorded belongs to */
 static uint32_t s_nextTs;  /* the next free index above RD_PERF_TS_COUNT */
 static bool s_postPartial; /* an effect change found no free index */
 
-static const char *const s_postNames[RD_PERF_POST_COUNT] = {
-    "reduction",      "fog",       "motion blur", "aura",         "glow",
-    "depth of field", "softening", "CRT",         "MSAA resolve", "crack fill",
-};
-
-const char *rd_perf_post_name(int post)
-{
-    return post >= 0 && post < RD_PERF_POST_COUNT ? s_postNames[post] : "none";
-}
+/* rd_perf_post_name: rd_perf_more.c (the breaks' effects name them too) */
 
 static const char *const s_passKindNames[RD_PERF_PASS_KIND_COUNT] = {
     "uploads",        "VU pre-pass", "render pass",  "copy",          "snapshot", "DATE snapshot",
@@ -1026,6 +1020,9 @@ void rd__perf_pass(RhiCommandList cl, int kind, uint32_t target, uint32_t w, uin
         g_rdPerf.passEffects[post]++;
     }
     rd__perf_hooks_pass(kind, passTarget(target), post); /* SCENE's breaks (rd_perf_hooks.h) */
+    if (kind == RD_PERF_PASS_RENDER) {
+        rd__present_scene_pass_note(target); /* a DISPLAY pass the skip left (rd_present_scene.h) */
+    }
     if (!s_passOn) {
         return;
     }
@@ -1207,6 +1204,13 @@ void rd__perf_readback_ms(double ms)
 
 /* g_rdPerf is a replay's record being made: rd__perf_begin to rd__perf_end */
 static bool s_recOpen;
+
+void rd__perf_rebase(void)
+{
+    if (!s_recOpen && s_haveLast && g_rd.hasDevice) {
+        rhi_get_stats(&s_last);
+    }
+}
 
 void rd__perf_begin(const RdFrame *f, int keep, bool present)
 {
@@ -1672,6 +1676,7 @@ void rd__perf_collect_gpu(void)
         }
         r->gpuMs = (double)(last - t0) / 1e6;
         r->gpuValid = 1;
+        rd__gpuclock_collect(r, ts, n); /* the rc bench's calibration taken out (rd_gpuclock.h) */
         /* the timed replay before's last stamp, before gpuGap makes this one
            the last: the pre-pass's end at the compute stage against it
            (RD_PERF_TS_PREPASS_STAGE, outside the order above) */

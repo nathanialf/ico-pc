@@ -133,11 +133,14 @@ BlitDepthOut blit_depth_tone_ps(BlitVSOut i)
 // g_mode.x), as a colour 0..1.
 float4 blit_scene_g(uint4 t, uint meta, uint alphas)
 {
-    [branch] if ((g_mode.x & DF_FOLD) != 0u) {
+    [branch] if ((g_mode.x & DF_FOLD) != 0u)
+    {
         const int r = (meta & 8u) != 0u ? 64 : 0;
-        [loop] for (uint k = 0u; k < (meta & 7u); k++) {
+        [loop] for (uint k = 0u; k < (meta & 7u); k++)
+        {
             // step k without a dynamic index into the constant block (FXC)
-            const uint s = k == 0u ? g_aux0.x : (k == 1u ? g_aux0.y : (k == 2u ? g_aux0.z : g_aux0.w));
+            const uint s =
+                k == 0u ? g_aux0.x : (k == 1u ? g_aux0.y : (k == 2u ? g_aux0.z : g_aux0.w));
             t = uint4(gs_fold_ch(s, 0u, t.r, r), gs_fold_ch(s, 1u, t.g, r),
                       gs_fold_ch(s, 2u, t.b, r), (alphas >> (8u * k)) & 255u);
         }
@@ -169,17 +172,21 @@ float4 blit_scene_ps(BlitVSOut i) : SV_Target0
     g_texture.GetDimensions(w, h);
     const float2 size = float2(max(w, 1u), max(h, 1u));
     uint4 t;
-    [branch] if (g_scale.z != 0.0) {
-        const int2 q = clamp(int2(i.pos.xy) + int2(g_scale.xy), int2(0, 0),
-                             int2(size) - int2(1, 1));
+    [branch] if (g_scale.z != 0.0)
+    {
+        const int2 q =
+            clamp(int2(i.pos.xy) + int2(g_scale.xy), int2(0, 0), int2(size) - int2(1, 1));
         t = uint4(floor(g_texture.Load(int3(q, 0)) * 255.0 + 0.5));
-    } else {
+    }
+    else
+    {
         const float2 p =
             clamp(i.uv * g_tex.xy, float2(0.5, 0.5), g_tex.xy - float2(0.5, 0.5)) + g_scale.xy;
         t = uint4(floor(g_texture.SampleLevel(g_sampler, p / size, 0.0) * 255.0 + 0.5));
     }
     float4 c = blit_scene_g(t, g_aux1.x, g_aux1.y);
-    [branch] if ((g_mode.w & 1u) != 0u) {
+    [branch] if ((g_mode.w & 1u) != 0u)
+    {
         c.rgb = saturate(tone_adjust(c.rgb, g_param));
     }
     return c;
@@ -260,22 +267,27 @@ float4 soft_fold_ps(BlitVSOut i) : SV_Target0
     const float2 qf = float2(q);
     const uint b = g_blend.x;
     const int r = int((b >> 16) & 255u);
-    [branch] if ((b & 0x1000000u) != 0u) {
+    [branch] if ((b & 0x1000000u) != 0u)
+    {
         const float2 uv = float2(qf.x * g_param.x + g_param.y, qf.y * g_param.z + g_param.w);
         const float4 tf = g_softFirst.SampleLevel(g_sampler, uv, 0.0);
         t = soft_fold_lerp(t, soft_fold_texel(tf, g_blend.y, g_mode.z), b & 255u, r);
     }
-    [branch] if ((b & 0x2000000u) != 0u) {
+    [branch] if ((b & 0x2000000u) != 0u)
+    {
         const float2 uv = float2(qf.x * g_uvRect.x + g_uvRect.y, qf.y * g_uvRect.z + g_uvRect.w);
         const float4 tf = g_softSecond.SampleLevel(g_sampler, uv, 0.0);
         t = soft_fold_lerp(t, soft_fold_texel(tf, g_blend.z, g_mode.w), (b >> 8) & 255u, r);
     }
-    [branch] if ((g_mode.x & DF_FOLD) != 0u) {
+    [branch] if ((g_mode.x & DF_FOLD) != 0u)
+    {
         const uint meta = g_aux1.x, alphas = g_aux1.y, bars = g_aux1.z;
         const int fr = (meta & 8u) != 0u ? 64 : 0;
-        [loop] for (uint k = 0u; k < (meta & 7u); k++) {
+        [loop] for (uint k = 0u; k < (meta & 7u); k++)
+        {
             // step k without a dynamic index into the constant block (FXC)
-            const uint s = k == 0u ? g_aux0.x : (k == 1u ? g_aux0.y : (k == 2u ? g_aux0.z : g_aux0.w));
+            const uint s =
+                k == 0u ? g_aux0.x : (k == 1u ? g_aux0.y : (k == 2u ? g_aux0.z : g_aux0.w));
             if (gs_fold_applies(k, meta, bars, q.y)) {
                 t = uint4(gs_fold_ch(s, 0u, t.r, fr), gs_fold_ch(s, 1u, t.g, fr),
                           gs_fold_ch(s, 2u, t.b, fr), (alphas >> (8u * k)) & 255u);
@@ -394,9 +406,11 @@ float4 flick_tiles_ps(BlitVSOut i) : SV_Target0
     for (uint y = 0u; y < n; y++) {
         for (uint x = 0u; x < n; x++) {
             const float2 p = lo + ((tile + float2(float(x), float(y))) + 0.5) * g_param.xy;
-            const float2 t = clamp(floor(p * 0.5) * 2.0, lo, g_scale.xy) + g_scale.zw;
+            const float2 d = clamp(floor(p * 0.5) * 2.0, lo, g_scale.xy);
+            const float2 t = d + g_scale.zw;
             float4 s = g_texture.SampleLevel(g_sampler, (t + 1.0) / size, 0.0);
-            [branch] if (scene) {
+            [branch] if (scene)
+            {
                 s = blit_scene_g(uint4(floor(s * 255.0 + 0.5)), g_aux1.y, g_aux1.z);
             }
             sum += s;
@@ -505,8 +519,9 @@ MsaaResolveOut msaa_resolve_ps(BlitVSOut i)
     k = max(k, 1u);
     const uint h = k / 2u;
     MsaaResolveOut o;
-    o.c = float4(float((cr + h) / k), float((cg + h) / k), float((cb + h) / k),
-                 float((ca + h) / k)) * (1.0 / 255.0);
+    o.c =
+        float4(float((cr + h) / k), float((cg + h) / k), float((cb + h) / k), float((ca + h) / k)) *
+        (1.0 / 255.0);
     o.d = dCov;
     return o;
 }
@@ -565,12 +580,11 @@ float depth_down_ps(BlitVSOut i) : SV_Depth
 // p + o_s - 0.5 (a GS integer coordinate is a pixel's centre), so its SCENE texel index is
 // (p + o_s - 0.5) * k - crop, k and the crop as depth_down_ps's; the same forms there.
 // g_scale.z the sample count: 4, or 8 (lowresms8: the standard 8-sample locations).
-static const float2 kDownMs4[4] = {float2(0.375, 0.125), float2(0.875, 0.375),
-                                   float2(0.125, 0.625), float2(0.625, 0.875)};
-static const float2 kDownMs8[8] = {float2(0.5625, 0.3125), float2(0.4375, 0.6875),
-                                   float2(0.8125, 0.5625), float2(0.3125, 0.1875),
-                                   float2(0.1875, 0.8125), float2(0.0625, 0.4375),
-                                   float2(0.6875, 0.9375), float2(0.9375, 0.0625)};
+static const float2 kDownMs4[4] = {float2(0.375, 0.125), float2(0.875, 0.375), float2(0.125, 0.625),
+                                   float2(0.625, 0.875)};
+static const float2 kDownMs8[8] = {
+    float2(0.5625, 0.3125), float2(0.4375, 0.6875), float2(0.8125, 0.5625), float2(0.3125, 0.1875),
+    float2(0.1875, 0.8125), float2(0.0625, 0.4375), float2(0.6875, 0.9375), float2(0.9375, 0.0625)};
 
 float depth_down_ms_ps(BlitVSOut i, uint s : SV_SampleIndex) : SV_Depth
 {
@@ -829,7 +843,8 @@ float4 shadow_count_ps(BlitVSOut i) : SV_Target0
         float2 inv = 1.0 / float2(float(w), float(h));
         for (int y = first.y; y < last.y; y += 2) {
             uint m0[SHADOW_GATHER_SPAN], m1[SHADOW_GATHER_SPAN];
-            [unroll] for (int k = 0; k < SHADOW_GATHER_SPAN; k += 2) {
+            [unroll] for (int k = 0; k < SHADOW_GATHER_SPAN; k += 2)
+            {
                 uint4 g = uint4(0u, 0u, 0u, 0u);
                 if (first.x + k < last.x) {
                     g = shadow_count_gather(first.x + k, y, inv);
@@ -839,11 +854,13 @@ float4 shadow_count_ps(BlitVSOut i) : SV_Target0
                 m1[k] = g.x;
                 m1[k + 1] = g.y;
             }
-            [unroll] for (int r = 0; r < 2; r++) {
+            [unroll] for (int r = 0; r < 2; r++)
+            {
                 int yy = y + r;
                 if (yy < last.y) {
                     float wy = min(hi.y, float(yy + 1)) - max(lo.y, float(yy));
-                    [unroll] for (int k = 0; k < SHADOW_GATHER_SPAN; k++) {
+                    [unroll] for (int k = 0; k < SHADOW_GATHER_SPAN; k++)
+                    {
                         int x = first.x + k;
                         uint m = r == 0 ? m0[k] : m1[k];
                         if (x < last.x && m != 0u) {
@@ -888,6 +905,7 @@ int shadow_tile_wrap(int v, int n)
 {
     return v - n * int(floor(float(v) / float(n)));
 }
+
 //
 // shadow_tile_mask_ps: the mask of a shadow level t1 (RGBA8, at scale 1),
 // drawn into an RGBA8 target of ceil(w / B) x ceil(h / B) texels: texel (i,

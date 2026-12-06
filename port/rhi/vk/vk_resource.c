@@ -762,6 +762,18 @@ static RhiTexture createTexture(const RhiTextureDesc *desc)
         vkr_pool_release(&g_vkr.textures, id);
         return out;
     }
+    if (desc->debugName &&
+        (strcmp(desc->debugName, "SCENE") == 0 || strcmp(desc->debugName, "DISPLAY") == 0)) {
+        /* the picture's two targets as the driver was asked for them (the
+         * reduction's cost on a tiler), at each creation */
+        VKR_LOG("image %s: %ux%u, VkImageCreateInfo usage 0x%x, flags 0x%x, format %d, tiling %d "
+                "(0 optimal), samples %u, mips %u, %s memory; sampled in layout %d (the shader "
+                "read state's)",
+                desc->debugName, desc->width, desc->height, (unsigned)ci.usage, (unsigned)ci.flags,
+                (int)ci.format, (int)ci.tiling, (unsigned)ci.samples, (unsigned)ci.mipLevels,
+                transient ? "lazily allocated" : "device",
+                (int)vkr_stateMap[RHI_STATE_SHADER_READ].layout);
+    }
     VkMemoryRequirements req;
     vkGetImageMemoryRequirements(g_vkr.device, t->image, &req);
     if (transient) {

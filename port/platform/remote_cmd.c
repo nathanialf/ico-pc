@@ -30,7 +30,14 @@ static const char *const k_verbs[ICO_RV_COUNT] = {
     "idle",       "skip-opening", "title",      "play",       "skip",       "pause",
     "unpause",    "state-load",   "state-save", "bench-keep", "bench-file", "bench-run",
     "bench-stop", "snap",         "quit",       "new-game",   "bench-save", "frame-save",
-    "held-at",    "held-worst",   "held-save",
+    "held-at",    "held-worst",   "held-save",  "finger",     "drag",
+};
+
+/* a SPOT's control names: touch.h's ICO_TOUCH_B_* in order, then the stick
+   and the look pad (remote_touch.c checks the order) */
+static const char *const k_ctls[ICO_RSPOT_CTLS] = {
+    "up", "down", "left", "right",  "cross", "circle", "square", "triangle", "l1",
+    "r1", "l2",   "r2",   "select", "start", "l3",     "r3",     "stick",    "look",
 };
 
 static const struct {
@@ -49,6 +56,7 @@ static const struct {
     {"effects", ICO_BENCH_EFFECTS},
     {"play3", ICO_BENCH_PLAY3},
     {"deja", ICO_BENCH_DEJA},
+    {"title", ICO_BENCH_TITLE},
 };
 
 const char *ico_remote_verb_name(int verb)
@@ -193,6 +201,139 @@ int ico_remote_stick(const char *dir, unsigned char *x, unsigned char *y)
         }
     }
     return -1;
+}
+
+const char *ico_remote_spot_ctl_name(int ctl)
+{
+    return ctl >= 0 && ctl < ICO_RSPOT_CTLS ? k_ctls[ctl] : "?";
+}
+
+/* a number with an optional sign and point in the whole text: 0 and *v */
+static int real(const char *text, float *v)
+{
+    char *end = NULL;
+    const char *p = text;
+    float x;
+
+    if (*p == '+' || *p == '-') {
+        p++;
+    }
+    if (!isdigit((unsigned char)*p) && !(*p == '.' && isdigit((unsigned char)p[1]))) {
+        return -1;
+    }
+    x = strtof(text, &end);
+    if (end == NULL || *end != '\0' || !(x == x)) {
+        return -1;
+    }
+    *v = x;
+    return 0;
+}
+
+/* "A,B" split into its two numbers' texts (each under 16 bytes): 0 */
+static int pair(const char *text, char a[16], char b[16])
+{
+    const char *comma = strchr(text, ',');
+    size_t la, lb;
+
+    if (comma == NULL || strchr(comma + 1, ',') != NULL) {
+        return -1;
+    }
+    la = (size_t)(comma - text);
+    lb = strlen(comma + 1);
+    if (la == 0 || lb == 0 || la >= 16 || lb >= 16) {
+        return -1;
+    }
+    memcpy(a, text, la);
+    a[la] = '\0';
+    memcpy(b, comma + 1, lb + 1);
+    return 0;
+}
+
+int ico_remote_spot(const char *text, IcoRemoteSpot *out, char *why, size_t n)
+{
+    char a[16], b[16];
+
+    memset(out, 0, sizeof(*out));
+    if (text == NULL || *text == '\0') {
+        snprintf(why, n, "no SPOT");
+        return -1;
+    }
+    if (isalpha((unsigned char)text[0])) {
+        const char *colon = strchr(text, ':');
+        const size_t len = colon != NULL ? (size_t)(colon - text) : strlen(text);
+
+        for (int i = 0; i < ICO_RSPOT_CTLS; i++) {
+            if (strlen(k_ctls[i]) == len && strncmp(text, k_ctls[i], len) == 0) {
+                out->kind = ICO_RSPOT_CTL;
+                out->ctl = i;
+                break;
+            }
+        }
+        if (out->kind != ICO_RSPOT_CTL) {
+            snprintf(why, n,
+                     "no touch control \"%.*s\" (up, down, left, right, cross, circle, square, "
+                     "triangle, l1, r1, l2, r2, select, start, l3, r3, stick, look)",
+                     (int)(len < 32 ? len : 32), text);
+            return -1;
+        }
+        if (colon != NULL &&
+            (pair(colon + 1, a, b) != 0 || real(a, &out->x) != 0 || real(b, &out->y) != 0 ||
+             out->x < -ICO_RSPOT_OFFSET_MAX || out->x > ICO_RSPOT_OFFSET_MAX ||
+             out->y < -ICO_RSPOT_OFFSET_MAX || out->y > ICO_RSPOT_OFFSET_MAX)) {
+            snprintf(why, n,
+                     "a control's offset is NAME:DX,DY, each -4 .. 4 of its radius, not \"%s\"",
+                     text);
+            out->kind = ICO_RSPOT_NONE;
+            return -1;
+        }
+        return 0;
+    }
+    if (pair(text, a, b) != 0 || real(a, &out->x) != 0 || real(b, &out->y) != 0 || out->x < 0.0f ||
+        out->y < 0.0f) {
+        snprintf(why, n,
+                 "SPOT is X,Y (fractions 0 .. 1 of the window, or its pixels) or a touch "
+                 "control's name, not \"%s\"",
+                 text);
+        return -1;
+    }
+    if (strchr(text, '.') != NULL) {
+        if (out->x > 1.0f || out->y > 1.0f) {
+            snprintf(why, n, "fractions of the window are 0 .. 1 (\"%s\")", text);
+            return -1;
+        }
+        out->kind = ICO_RSPOT_FRAC;
+        return 0;
+    }
+    if (out->x > 65535.0f || out->y > 65535.0f) {
+        snprintf(why, n, "window pixels are 0 .. 65535 (\"%s\")", text);
+        return -1;
+    }
+    out->kind = ICO_RSPOT_PX;
+    return 0;
+}
+
+const char *ico_remote_spot_words(const IcoRemoteSpot *s, char *buf, size_t n)
+{
+    switch (s->kind) {
+    case ICO_RSPOT_FRAC:
+        snprintf(buf, n, "%.3f,%.3f", (double)s->x, (double)s->y);
+        break;
+    case ICO_RSPOT_PX:
+        snprintf(buf, n, "%.0f,%.0f px", (double)s->x, (double)s->y);
+        break;
+    case ICO_RSPOT_CTL:
+        if (s->x != 0.0f || s->y != 0.0f) {
+            snprintf(buf, n, "%s:%g,%g", ico_remote_spot_ctl_name(s->ctl), (double)s->x,
+                     (double)s->y);
+        } else {
+            snprintf(buf, n, "%s", ico_remote_spot_ctl_name(s->ctl));
+        }
+        break;
+    default:
+        snprintf(buf, n, "none");
+        break;
+    }
+    return buf;
 }
 
 #define ARGS_MAX 6
@@ -400,6 +541,54 @@ int ico_remote_parse_line(const char *line, IcoRemoteCmd *out, char *why, size_t
         snprintf(out->list, sizeof(out->list), "%s", arg[2]);
         return 1;
     }
+    case ICO_RV_FINGER: {
+        static const char *const moves[3] = {"down", "move", "up"};
+        if (extra < 2 || extra > 3 || number(arg[2], 1, ICO_REMOTE_FINGERS, &v) != 0) {
+            snprintf(why, n, "finger ID down|move SPOT, finger ID up (ID 1 .. %d)",
+                     ICO_REMOTE_FINGERS);
+            return -1;
+        }
+        out->finger = (int)v;
+        out->touch = -1;
+        for (int i = 0; i < 3; i++) {
+            if (strcmp(arg[3], moves[i]) == 0) {
+                out->touch = i;
+            }
+        }
+        if (out->touch < 0 || (out->touch == ICO_RF_UP) != (extra == 2)) {
+            snprintf(why, n, "finger ID down|move SPOT, finger ID up (ID 1 .. %d)",
+                     ICO_REMOTE_FINGERS);
+            return -1;
+        }
+        if (out->touch != ICO_RF_UP && ico_remote_spot(arg[4], &out->spot[0], why, n) != 0) {
+            return -1;
+        }
+        return 1;
+    }
+    case ICO_RV_DRAG:
+        if (extra < 3 || extra > 4) {
+            snprintf(why, n, "drag SPOT SPOT TICKS [HOLD]");
+            return -1;
+        }
+        if (ico_remote_spot(arg[2], &out->spot[0], why, n) != 0 ||
+            ico_remote_spot(arg[3], &out->spot[1], why, n) != 0) {
+            return -1;
+        }
+        if (number(arg[4], 1, ICO_REMOTE_TICKS_MAX, &v) != 0) {
+            snprintf(why, n, "TICKS is a number 1 .. %u, not \"%s\"", ICO_REMOTE_TICKS_MAX, arg[4]);
+            return -1;
+        }
+        out->ticks = (unsigned)v;
+        out->hold = ICO_REMOTE_HOLD_DEFAULT;
+        if (extra == 4) {
+            if (number(arg[5], 0, ICO_REMOTE_TICKS_MAX, &v) != 0) {
+                snprintf(why, n, "HOLD is a number 0 .. %u, not \"%s\"", ICO_REMOTE_TICKS_MAX,
+                         arg[5]);
+                return -1;
+            }
+            out->hold = (unsigned)v;
+        }
+        return 1;
     case ICO_RV_FRAME_SAVE:
         if (extra != 1) {
             snprintf(why, n, "frame-save NAME");
@@ -448,6 +637,65 @@ int ico_remote_press_script(char *out, size_t n, unsigned from, unsigned buttons
     return w;
 }
 
+int ico_remote_env_line(const char *line, char name[ICO_REMOTE_ENV_MAX],
+                        char value[ICO_REMOTE_ENV_MAX], char *why, size_t n)
+{
+    static const char *const prefixes[] = {"ICO_VK_", "ICO_RD_", "ICO_RHI_"};
+    size_t a = 0, len, eq;
+    int ok = 0;
+
+    name[0] = value[0] = '\0';
+    while (line[a] == ' ' || line[a] == '\t') {
+        a++;
+    }
+    len = strcspn(line + a, "\r\n");
+    while (len > 0 && (line[a + len - 1] == ' ' || line[a + len - 1] == '\t')) {
+        len--;
+    }
+    if (len == 0 || line[a] == '#') {
+        return 0;
+    }
+    eq = 0;
+    while (eq < len && line[a + eq] != '=') {
+        eq++;
+    }
+    if (eq == len || eq == 0 || eq >= ICO_REMOTE_ENV_MAX || len - eq - 1 == 0 ||
+        len - eq - 1 >= ICO_REMOTE_ENV_MAX) {
+        snprintf(why, n, "not NAME=VALUE (each 1 to %d characters)", ICO_REMOTE_ENV_MAX - 1);
+        return -1;
+    }
+    memcpy(name, line + a, eq);
+    name[eq] = '\0';
+    memcpy(value, line + a + eq + 1, len - eq - 1);
+    value[len - eq - 1] = '\0';
+    for (size_t i = 0; i < sizeof(prefixes) / sizeof(prefixes[0]); i++) {
+        const size_t p = strlen(prefixes[i]);
+        if (strncmp(name, prefixes[i], p) == 0 && name[p] != '\0') {
+            ok = 1;
+        }
+    }
+    for (size_t i = 0; ok && name[i] != '\0'; i++) {
+        const char c = name[i];
+        ok = (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '_';
+    }
+    if (!ok) {
+        snprintf(why, n, "%s is not a renderer or backend switch (ICO_VK_, ICO_RD_ or ICO_RHI_)",
+                 name);
+        name[0] = value[0] = '\0';
+        return -1;
+    }
+    for (size_t i = 0; value[i] != '\0'; i++) {
+        const char c = value[i];
+        if (!((c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') ||
+              strchr("_.,:+-", c) != NULL)) {
+            snprintf(why, n, "%s's value is not one word of letters, digits and _.,:+-", name);
+            name[0] = value[0] = '\0';
+            return -1;
+        }
+    }
+    return 1;
+}
+
 int ico_remote_file_complete(const char *text, size_t len)
 {
     return text != NULL && len > 0 && text[len - 1] == '\n';
@@ -488,7 +736,11 @@ int ico_remote_go(int verb, const IcoRemoteSeen *s, const char **why)
 
     switch (verb) {
     case ICO_RV_TITLE:
-        if (!s->titleStage) {
+        if (s->attract) {
+            r = s->movie ? ICO_RG_START : ICO_RG_WAIT;
+            w = s->movie ? "the attract movie (the title timed out): START back to the title"
+                         : "the title timed out: the attract movie begins";
+        } else if (!s->titleStage) {
             r = ICO_RG_FAILED;
             w = "not at the title (the game is past it: quit and start again)";
         } else if (s->titleMenu) {
@@ -535,9 +787,15 @@ int ico_remote_go(int verb, const IcoRemoteSeen *s, const char **why)
         }
         break;
     case ICO_RV_NEW_GAME:
-        /* the title's screens alone: nothing once the game left the title,
-           so the new game's scenes play untouched */
-        if (!s->titleStage) {
+        /* the title's screens alone: nothing once the game left the title
+           for the new game, so its scenes play untouched; the attract movie
+           the title times out into (its own stage) is not the new game: START
+           skips it back to the title, as a player's press would */
+        if (s->attract) {
+            r = s->movie ? ICO_RG_START : ICO_RG_WAIT;
+            w = s->movie ? "the attract movie (the title timed out): START back to the title"
+                         : "the title timed out: the attract movie begins";
+        } else if (!s->titleStage) {
             r = ICO_RG_DONE;
             w = "the game left the title (the new game began)";
         } else if (s->movie || s->sceneLayout) {

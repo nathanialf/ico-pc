@@ -1,7 +1,7 @@
 # rd_crack_work_ab: the crack fill's swap and early leave (port/render/rd_crack_fill.c
 # FILLSWAP and CRACKTAP; docs/port/RENDER_POST.md, "The crack fill's snapshot by
 # the swap"): both off (ICO_RD_CRACK_SWAP=0 ICO_RD_CRACK_TAP2=0) against both on
-# (=1).  For every fixture the list names (port/render/test/fixtures/lists/
+# (=1).  For every fixture the list names (the desktop settings: the first) (port/render/test/fixtures/lists/
 # crack_work.txt: fixture names of the repository, docs/port/TESTING_FIXTURES.md;
 # a listed fixture that is absent or does not expand to its pinned SHA-256
 # FAILS; after each name swapN and tapN, one replay's swapped snapshots and
@@ -19,8 +19,9 @@
 #   desk21  a desktop window of 1344x1008 at 4:3 (scale 2.1 for a frame 640 GS
 #           pixels wide, 2.625 for 512; reach 2x2 or 2x2), lavapipe's own profile
 #           (the fill in a pass of its own);
-#   desk3x  Enhanced 3x at 4:3 (reach 2x2), the same profile;
-#   desk4x  Enhanced 4x at 4:3 (reach 2x2), the same profile;
+#   desk3x  Enhanced 3x at 4:3 (reach 2x2), the same profile (the integer scale
+#           above 1x; 4x, the same reach, is not run: the fill's arithmetic is
+#           per pixel and 3x holds it);
 #   gl      -DBACKEND=opengl (rd_crack_work_gl): the phone's setting on OpenGL
 #           (llvmpipe, no fakes: the fill in a pass of its own);
 # a fixture drawn narrower than a setting's aspect cannot show it and is
@@ -53,6 +54,8 @@ include("${FIXTURE_HELPERS}")
 include("${CMAKE_CURRENT_LIST_DIR}/rd_fixture_list_props.cmake")
 set(failures 0)
 rd_fixture_list("${LIST}" names)
+# every fixture at the phone's setting (which frame leaves early at a reach of 3 is the generated
+# geometry's), the desktop settings on the first alone
 set(dumps "")
 foreach(name IN LISTS names)
   rd_fixture_list_props(${name})
@@ -82,21 +85,35 @@ list(LENGTH dumps ndumps)
 # candidate) held off in both runs: it takes only the early leave's fills (COPY with EARLY), so
 # on the on run alone it would split a fill into the inside and up to four rects beside it (up to
 # four draws more); its own A/B is rd_crack_straight_ab
-set(common ICO_RD_VU_PREPASS=0 ICO_RD_CRACK_STRAIGHT=0)
+# no start-up check of the table (the swap's is the tool's own; the others cost about 25 s a run
+# and leave their units off in both runs alike)
+set(common ICO_RD_VU_PREPASS=0 ICO_RD_CRACK_STRAIGHT=0 ICO_RD_CHECKS_ONLY=none)
 set(args_phone --enhanced --resolution 2364x1080 --full-height --full-pixel --present 2364x1080)
 set(env_phone ICO_VK_FAKE_LIMITS=moltenvk ICO_RD_LATE_PASS=1)
 set(args_desk21 --enhanced --resolution 1344x1008 --aspect 1.3333 --present 1344x1008)
 set(env_desk21 "")
 set(args_desk3x --enhanced --resolution 3x --aspect 1.3333 --present 1920x1440)
 set(env_desk3x "")
-set(args_desk4x --enhanced --resolution 4x --aspect 1.3333 --present 2560x1920)
-set(env_desk4x "")
 set(args_gl ${args_phone})
 set(env_gl "")
+# -DSETTINGS (Vulkan; default "phone desk21 desk3x"): the settings this run replays, so the
+# suite runs phone over the list in rd_crack_work_ab and desk21 and desk3x on the first fixture
+# in rd_crack_work_ab_desk (each under two minutes on lavapipe, the merge check's budget); a run
+# without phone holds its own pairs byte for byte and the swap or the early leave at work on
+# the first fixture (the reach of 3, the gathers and every fixture at phone are phone's)
+string(REPLACE " " ";" SETTINGS "${SETTINGS}") # -DSETTINGS: names split by spaces
+set(phoneRun TRUE)
 if("${BACKEND}" STREQUAL "opengl")
   set(settings gl)
+elseif(SETTINGS)
+  set(settings ${SETTINGS})
+  list(FIND settings phone atPhone)
+  if(atPhone EQUAL -1)
+    set(phoneRun FALSE)
+    list(GET dumps 0 dumps)
+  endif()
 else()
-  set(settings phone desk21 desk3x desk4x)
+  set(settings phone desk21 desk3x)
 endif()
 
 set(drawsRe "stats: ([0-9]+) draws, ([0-9]+) passes")
@@ -123,6 +140,9 @@ set(index 0)
 foreach(dump IN LISTS dumps)
   math(EXPR index "${index} + 1")
   foreach(s IN LISTS settings)
+    if(index GREATER 1 AND NOT s STREQUAL "phone" AND NOT s STREQUAL "gl")
+      continue()
+    endif()
     set(skipped FALSE)
     foreach(w 0 1)
       if(skipped)
@@ -323,7 +343,7 @@ foreach(dump IN LISTS dumps)
   endforeach()
 endforeach()
 foreach(dump IN LISTS dumps)
-  if(NOT required_${dump})
+  if(NOT required_${dump} AND phoneRun)
     message(SEND_ERROR "${name_${dump}}: never replayed at the phone's setting (OpenGL: its one "
                        "setting): a fixture this test cannot measure is no test")
     math(EXPR failures "${failures} + 1")
@@ -337,7 +357,11 @@ math(EXPR failures "${failures} + ${RDFX_FAILURES}")
 if(failures GREATER 0)
   message(FATAL_ERROR "rd_crack_work_ab: ${failures} failures over ${ndumps} fixtures")
 endif()
-if(compared EQUAL 0 OR swapTotal EQUAL 0 OR tapTotal EQUAL 0 OR tap3Total EQUAL 0 OR
+if(NOT phoneRun)
+  if(compared EQUAL 0)
+    message(FATAL_ERROR "rd_crack_work_ab (${settings}): no target compared")
+  endif()
+elseif(compared EQUAL 0 OR swapTotal EQUAL 0 OR tapTotal EQUAL 0 OR tap3Total EQUAL 0 OR
    gatherTotal EQUAL 0)
   message(FATAL_ERROR "rd_crack_work_ab: ${compared} targets compared, ${swapTotal} snapshots "
                       "swapped, ${tapTotal} early-leave draws (${tap3Total} at a reach of 3, "

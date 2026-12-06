@@ -27,6 +27,7 @@
 #include "rd_internal.h"
 #include "rd_nodual_count.h"
 #include "rd_replay.h"
+#include "rd_vtx_price.h" /* the rc bench's vertex price rows */
 
 uint32_t g_rdDrawOwner;
 
@@ -134,6 +135,9 @@ void rd__replay_draw(RhiCommandList cl, uint32_t vertexCount, uint32_t firstVert
         return;
     }
     rd__ndc_draw(); /* the two-pass blend's draws by module (rd_nodual_count.h) */
+    if (rd__vtxp_draw(cl, false, vertexCount, firstVertex, 0, instanceCount)) {
+        return; /* the rc bench's vertex price row drew it its own way (rd_vtx_price.h) */
+    }
     const int q = s_occ.armed ? occBegin(cl, vertexCount, instanceCount) : -1;
     rhi_cmd_draw(cl, vertexCount, firstVertex, instanceCount);
     occEnd(cl, q);
@@ -146,6 +150,9 @@ void rd__replay_draw_indexed(RhiCommandList cl, uint32_t indexCount, uint32_t fi
         return;
     }
     rd__ndc_draw();
+    if (rd__vtxp_draw(cl, true, indexCount, firstIndex, vertexOffset, instanceCount)) {
+        return; /* the rc bench's vertex price row (rd_vtx_price.h) */
+    }
     const int q = s_occ.armed ? occBegin(cl, indexCount, instanceCount) : -1;
     rhi_cmd_draw_indexed(cl, indexCount, firstIndex, vertexOffset, instanceCount);
     occEnd(cl, q);

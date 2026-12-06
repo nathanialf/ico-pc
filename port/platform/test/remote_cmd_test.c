@@ -20,9 +20,19 @@
  *     buttons as the rest), read back by the pad script's own format;
  *   - the command files' names and their completeness (no last newline);
  *   - the helpers' presses for every screen: title, play, skip, pause and
- *     unpause, and the boy in play (ico_remote_control).
+ *     unpause, and the boy in play (ico_remote_control);
+ *   - finger and drag: the finger's id, its move, its SPOT (fractions,
+ *     pixels, every control's name with and without an offset, the words
+ *     back), drag's two SPOTs, ticks and hold; refused: an id out of range,
+ *     a move that is not down, move or up, up with a SPOT, down without, a
+ *     fraction over 1, mixed or half pairs, a negative place, an unknown
+ *     control, an offset past 4 or malformed, ticks and hold out of range;
+ *   - the documentation (docs/port/ANDROID_REMOTE.md, ICO_SOURCE_DIR): its
+ *     commands' section names every verb and every frame kind, its fingers'
+ *     section every control a SPOT can name.
  */
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 #include "bench_plan.h"
 #include "remote_cmd.h"
@@ -140,6 +150,66 @@ static void verbs(void)
           "out of range");
 }
 
+static void touch_verbs(void)
+{
+    char buf[64];
+
+    CHECK(parse("40 finger 1 down 0.8,0.6") == 1 && c.verb == ICO_RV_FINGER && c.finger == 1 &&
+              c.touch == ICO_RF_DOWN && c.spot[0].kind == ICO_RSPOT_FRAC && c.spot[0].x > 0.799f &&
+              c.spot[0].x < 0.801f && c.spot[0].y > 0.599f && c.spot[0].y < 0.601f &&
+              strcmp(c.text, "finger 1 down 0.8,0.6") == 0 &&
+              strcmp(ico_remote_verb_name(ICO_RV_FINGER), "finger") == 0,
+          "finger down at fractions");
+    CHECK(parse("41 finger 9 move 2400,900") == 1 && c.finger == 9 && c.touch == ICO_RF_MOVE &&
+              c.spot[0].kind == ICO_RSPOT_PX && c.spot[0].x == 2400.0f && c.spot[0].y == 900.0f,
+          "finger move to pixels");
+    CHECK(parse("42 finger 3 up") == 1 && c.finger == 3 && c.touch == ICO_RF_UP &&
+              c.spot[0].kind == ICO_RSPOT_NONE,
+          "finger up");
+    CHECK(parse("43 finger 2 down r2") == 1 && c.spot[0].kind == ICO_RSPOT_CTL &&
+              c.spot[0].ctl == 11 && c.spot[0].x == 0.0f && c.spot[0].y == 0.0f,
+          "a control by name (r2, the touch buttons' zone 11)");
+    CHECK(parse("44 drag look look:1,0 30") == 1 && c.verb == ICO_RV_DRAG &&
+              c.spot[0].kind == ICO_RSPOT_CTL && c.spot[0].ctl == ICO_RSPOT_LOOK &&
+              c.spot[1].ctl == ICO_RSPOT_LOOK && c.spot[1].x == 1.0f && c.spot[1].y == 0.0f &&
+              c.ticks == 30 && c.hold == ICO_REMOTE_HOLD_DEFAULT &&
+              strcmp(ico_remote_verb_name(ICO_RV_DRAG), "drag") == 0,
+          "drag the look pad right, the default hold");
+    CHECK(parse("45 drag stick stick:-0.5,+1.25 1 0") == 1 && c.spot[0].ctl == ICO_RSPOT_STICK &&
+              c.spot[1].x == -0.5f && c.spot[1].y == 1.25f && c.ticks == 1 && c.hold == 0,
+          "drag the stick, signs and points, no hold");
+    CHECK(parse("46 drag 0.1,0.2 100,200 3600 3600") == 1 && c.spot[0].kind == ICO_RSPOT_FRAC &&
+              c.spot[1].kind == ICO_RSPOT_PX && c.ticks == 3600 && c.hold == 3600,
+          "drag between a fraction and pixels, the bounds");
+    CHECK(parse("47 finger 1 down 1.0,0") == 1 && c.spot[0].kind == ICO_RSPOT_FRAC &&
+              c.spot[0].x == 1.0f,
+          "a '.' in either makes both fractions");
+    for (int i = 0; i < ICO_RSPOT_CTLS; i++) {
+        IcoRemoteSpot sp;
+        char line[64];
+        snprintf(line, sizeof(line), "%s:-4,4", ico_remote_spot_ctl_name(i));
+        CHECK(ico_remote_spot(ico_remote_spot_ctl_name(i), &sp, why, sizeof(why)) == 0 &&
+                  sp.kind == ICO_RSPOT_CTL && sp.ctl == i,
+              "control %d (%s) by name", i, ico_remote_spot_ctl_name(i));
+        CHECK(ico_remote_spot(line, &sp, why, sizeof(why)) == 0 && sp.ctl == i && sp.x == -4.0f &&
+                  sp.y == 4.0f,
+              "%s with the largest offsets", line);
+        CHECK(strcmp(ico_remote_spot_words(&sp, buf, sizeof(buf)), line) == 0, "words: %s", buf);
+    }
+    CHECK(strcmp(ico_remote_spot_ctl_name(ICO_RSPOT_CTLS), "?") == 0 &&
+              strcmp(ico_remote_spot_ctl_name(-1), "?") == 0,
+          "a control out of range");
+    {
+        IcoRemoteSpot sp;
+        (void)ico_remote_spot("look", &sp, why, sizeof(why));
+        CHECK(strcmp(ico_remote_spot_words(&sp, buf, sizeof(buf)), "look") == 0, "%s", buf);
+        (void)ico_remote_spot("0.25,0.5", &sp, why, sizeof(why));
+        CHECK(strcmp(ico_remote_spot_words(&sp, buf, sizeof(buf)), "0.250,0.500") == 0, "%s", buf);
+        (void)ico_remote_spot("2400,900", &sp, why, sizeof(why));
+        CHECK(strcmp(ico_remote_spot_words(&sp, buf, sizeof(buf)), "2400,900 px") == 0, "%s", buf);
+    }
+}
+
 static void refusals(void)
 {
     char longline[400];
@@ -195,6 +265,29 @@ static void refusals(void)
     refused("5 bench-run glow++scene", "an empty item");
     refused("5 bench-run glow+", "an empty item at the end");
     refused("5 bench-run glow+a;b", "not ';'");
+    refused("5 finger", "finger ID down|move SPOT");
+    refused("5 finger 0 down look", "finger ID down|move SPOT");
+    refused("5 finger 10 down look", "finger ID down|move SPOT");
+    refused("5 finger 1 press look", "finger ID down|move SPOT");
+    refused("5 finger 1 down", "finger ID down|move SPOT");
+    refused("5 finger 1 up look", "finger ID down|move SPOT");
+    refused("5 finger 1 down 1.5,0.5", "fractions of the window are 0 .. 1");
+    refused("5 finger 1 down -0.5,0.5", "SPOT is X,Y");
+    refused("5 finger 1 down 0.5", "SPOT is X,Y");
+    refused("5 finger 1 down 0.5,", "SPOT is X,Y");
+    refused("5 finger 1 down 0.5,0.5,0.5", "SPOT is X,Y");
+    refused("5 finger 1 down 0.5,x", "SPOT is X,Y");
+    refused("5 finger 1 down 70000,1", "window pixels are 0 .. 65535");
+    refused("5 finger 1 down knee", "no touch control \"knee\"");
+    refused("5 finger 1 down look:5,0", "each -4 .. 4");
+    refused("5 finger 1 down look:1", "each -4 .. 4");
+    refused("5 finger 1 down look:", "each -4 .. 4");
+    refused("5 finger 1 down look:a,b", "each -4 .. 4");
+    refused("5 drag look look:1,0", "drag SPOT SPOT TICKS [HOLD]");
+    refused("5 drag look look:1,0 0", "TICKS is a number");
+    refused("5 drag look look:1,0 3601", "TICKS is a number");
+    refused("5 drag look look:1,0 30 3601", "HOLD is a number");
+    refused("5 drag look nose 30", "no touch control \"nose\"");
     CHECK(parse("5 jump") == -1 && c.id == 5, "a refused line keeps its id (%u)", c.id);
     memset(longline, 'a', sizeof(longline) - 1);
     longline[sizeof(longline) - 1] = '\0';
@@ -224,7 +317,8 @@ static void words(void)
     CHECK(ico_remote_kind_from_name("lamps-volume") == ICO_BENCH_LAMPS_VOLUME &&
               ico_remote_kind_from_name("pause") == ICO_BENCH_PAUSE &&
               ico_remote_kind_from_name("hall45") == ICO_BENCH_HALL45 &&
-              ico_remote_kind_from_name("play3") == ICO_BENCH_PLAY3,
+              ico_remote_kind_from_name("play3") == ICO_BENCH_PLAY3 &&
+              ico_remote_kind_from_name("title") == ICO_BENCH_TITLE,
           "kinds");
     for (int k = 0; k < ICO_BENCH_KINDS; k++) {
         CHECK(ico_remote_kind_from_name(ico_remote_kind_name(k)) == k, "kind %d both ways", k);
@@ -261,6 +355,34 @@ static void files(void)
     CHECK(ico_remote_file_complete("1 ping\n", 7) && !ico_remote_file_complete("1 ping", 6) &&
               !ico_remote_file_complete("", 0) && !ico_remote_file_complete(NULL, 0),
           "complete only with its last newline");
+    {
+        /* the start's switch file (ico_remote_env_line) */
+        char nm[ICO_REMOTE_ENV_MAX], val[ICO_REMOTE_ENV_MAX], why[160];
+        CHECK(ico_remote_env_line("ICO_VK_PREROTATE=0\n", nm, val, why, sizeof why) == 1 &&
+                  strcmp(nm, "ICO_VK_PREROTATE") == 0 && strcmp(val, "0") == 0,
+              "env: a backend switch");
+        CHECK(ico_remote_env_line("  ICO_RD_X=a.b,c:d+e-f_g \r\n", nm, val, why, sizeof why) == 1 &&
+                  strcmp(nm, "ICO_RD_X") == 0 && strcmp(val, "a.b,c:d+e-f_g") == 0,
+              "env: spaces trimmed, the value's characters");
+        CHECK(ico_remote_env_line("", nm, val, why, sizeof why) == 0 &&
+                  ico_remote_env_line("# a note\n", nm, val, why, sizeof why) == 0 &&
+                  ico_remote_env_line("   \n", nm, val, why, sizeof why) == 0,
+              "env: blank and # lines");
+        CHECK(ico_remote_env_line("PATH=/x\n", nm, val, why, sizeof why) == -1 && nm[0] == '\0' &&
+                  strstr(why, "not a renderer") != NULL,
+              "env: another variable refused");
+        CHECK(ico_remote_env_line("ICO_VK_=1", nm, val, why, sizeof why) == -1 &&
+                  ico_remote_env_line("ICO_VK_a=1", nm, val, why, sizeof why) == -1 &&
+                  ico_remote_env_line("ICO_VK_A=", nm, val, why, sizeof why) == -1 &&
+                  ico_remote_env_line("ICO_VK_A", nm, val, why, sizeof why) == -1 &&
+                  ico_remote_env_line("=1", nm, val, why, sizeof why) == -1 &&
+                  ico_remote_env_line("ICO_VK_A=1 2", nm, val, why, sizeof why) == -1 &&
+                  ico_remote_env_line("ICO_VK_A=$(x)", nm, val, why, sizeof why) == -1,
+              "env: malformed lines refused");
+        CHECK(ico_remote_env_line("ICO_VK_AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=1", nm, val,
+                                  why, sizeof why) == -1,
+              "env: a name of 48 characters refused");
+    }
 }
 
 static IcoRemoteSeen seen(int title, int scene, int play, int pause, int menu, int movie,
@@ -292,7 +414,15 @@ static void helpers(void)
     const IcoRemoteSeen play = seen(0, 0, 1, 0, 0, 0, 0, 1);
     const IcoRemoteSeen paused = seen(0, 0, 0, 1, 0, 0, 0, 0);
     const IcoRemoteSeen other = seen(0, 0, 0, 0, 0, 0, 0, 0);
+    /* the title timed out into the attract movie (rc6 on the phone: stage
+       57, movie/advertise.pss, the scene layout): its own stage, the movie
+       to return to the title; first the switch before the movie plays */
+    IcoRemoteSeen timedOut = seen(0, 1, 0, 0, 0, 1, 0, 0);
+    IcoRemoteSeen timingOut = seen(0, 0, 0, 0, 0, 0, 0, 0);
     const char *w = NULL;
+
+    timedOut.attract = 1;
+    timingOut.attract = 1;
 
     CHECK(ico_remote_go(ICO_RV_TITLE, &opening, &w) == ICO_RG_START && w != NULL, "title: opening");
     CHECK(ico_remote_go(ICO_RV_TITLE, &attract, &w) == ICO_RG_START, "title: the attract movie");
@@ -321,6 +451,19 @@ static void helpers(void)
     CHECK(ico_remote_go(ICO_RV_NEW_GAME, &movie, &w) == ICO_RG_DONE, "new-game: a movie past it");
     CHECK(ico_remote_go(ICO_RV_NEW_GAME, &load, &w) == ICO_RG_DONE, "new-game: a load past it");
     CHECK(ico_remote_go(ICO_RV_NEW_GAME, &play, &w) == ICO_RG_DONE, "new-game: play");
+    /* the attract movie the title timed out into is not the new game: START
+       back to the title (waited for until the movie plays), then the menu */
+    CHECK(ico_remote_go(ICO_RV_NEW_GAME, &timedOut, &w) == ICO_RG_START && w != NULL &&
+              strstr(w, "attract movie") != NULL && strstr(w, "new game began") == NULL,
+          "new-game: the attract movie the title timed out into: START, not done (%s)",
+          w != NULL ? w : "");
+    CHECK(ico_remote_go(ICO_RV_NEW_GAME, &timingOut, &w) == ICO_RG_WAIT && w != NULL &&
+              strstr(w, "attract movie begins") != NULL,
+          "new-game: the switch to the attract movie: wait, not done");
+    CHECK(ico_remote_go(ICO_RV_TITLE, &timedOut, &w) == ICO_RG_START,
+          "title: the attract movie the title timed out into: START");
+    CHECK(ico_remote_go(ICO_RV_TITLE, &timingOut, &w) == ICO_RG_WAIT,
+          "title: the switch to the attract movie: wait");
     CHECK(ico_remote_go(ICO_RV_SKIP, &menu, &w) == ICO_RG_FAILED, "skip: at the title");
     CHECK(ico_remote_go(ICO_RV_SKIP, &scene, &w) == ICO_RG_START, "skip: a scene");
     CHECK(ico_remote_go(ICO_RV_SKIP, &play, &w) == ICO_RG_DONE, "skip: in play");
@@ -342,9 +485,72 @@ static void helpers(void)
     CHECK(ico_remote_control(0, 1, 0, 0, 0, 0) == 0, "no boy");
 }
 
+/* docs/port/ANDROID_REMOTE.md: the commands' section names every verb and
+   every frame kind, the fingers' section every control a SPOT can name */
+static void documented(void)
+{
+#ifdef ICO_SOURCE_DIR
+    char path[1024], word[64];
+    FILE *f;
+    char *doc, *table, *end;
+    long n;
+
+    snprintf(path, sizeof(path), "%s/docs/port/ANDROID_REMOTE.md", ICO_SOURCE_DIR);
+    f = fopen(path, "rb");
+    CHECK(f != NULL, "%s opened", path);
+    if (f == NULL) {
+        return;
+    }
+    doc = calloc(1, 1 << 20);
+    n = doc != NULL ? (long)fread(doc, 1, (1 << 20) - 1, f) : 0;
+    fclose(f);
+    table = n > 0 ? strstr(doc, "\n## The commands\n") : NULL;
+    CHECK(table != NULL, "the doc has its commands' section");
+    if (table == NULL) {
+        free(doc);
+        return;
+    }
+    end = strstr(table + 1, "\n## ");
+    if (end != NULL) {
+        *end = '\0';
+    }
+    for (int v = 1; v < ICO_RV_COUNT; v++) {
+        snprintf(word, sizeof(word), "| `%s", ico_remote_verb_name(v));
+        if (strstr(table, word) == NULL) {
+            snprintf(word, sizeof(word), " / `%s", ico_remote_verb_name(v));
+        }
+        CHECK(strstr(table, word) != NULL, "the commands' table has a row for %s",
+              ico_remote_verb_name(v));
+    }
+    for (int k = 0; k < ICO_BENCH_KINDS; k++) {
+        snprintf(word, sizeof(word), "`%s`", ico_remote_kind_name(k));
+        CHECK(strstr(table, word) != NULL, "the doc names the frame kind %s",
+              ico_remote_kind_name(k));
+    }
+    if (end != NULL) {
+        *end = '\n';
+    }
+    /* the controls a SPOT names: in the fingers' section */
+    table = strstr(doc, "\n## The fingers\n");
+    CHECK(table != NULL, "the doc has its fingers' section");
+    end = table != NULL ? strstr(table + 1, "\n## ") : NULL;
+    if (end != NULL) {
+        *end = '\0';
+    }
+    for (int i = 0; table != NULL && i < ICO_RSPOT_CTLS; i++) {
+        snprintf(word, sizeof(word), "`%s`", ico_remote_spot_ctl_name(i));
+        CHECK(strstr(table, word) != NULL, "the doc's fingers' section names the control %s",
+              ico_remote_spot_ctl_name(i));
+    }
+    free(doc);
+#endif
+}
+
 int main(void)
 {
     verbs();
+    touch_verbs();
+    documented();
     refusals();
     words();
     scripts();

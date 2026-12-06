@@ -57,10 +57,17 @@ enum {
     RD_PS_WHY_RESAMPLE, /* not one SCENE texel a DISPLAY texel at a whole offset */
     RD_PS_WHY_BARS,     /* the fades fold's bars (their rows' split filter) */
     RD_PS_WHY_AFTER,    /* DISPLAY or SCENE touched after the reduction in the frame */
+    /* the exact form's own (rd_reduce_window.h) */
+    RD_PS_WHY_SOFT,  /* the softening folded into this replay's reduction (rd_soft_fold.c) */
+    RD_PS_WHY_HOLD,  /* a paused scene's take or held replay (rd_hold.c) */
+    RD_PS_WHY_FLOAT, /* the reduction's float form not on (rd_reduce_float.c's self-test) */
+    RD_PS_WHY_TONE,  /* the colour adjustment (the present's box blit applies it) */
     /* drawn on demand (presentSceneDrawWhy) */
     RD_PS_WHY_READ, /* a later replay reads DISPLAY first (a keep frame, the motion blur's held copy) */
     RD_PS_WHY_SCENE,    /* a later replay draws on SCENE and not DISPLAY again */
     RD_PS_WHY_READBACK, /* a read of DISPLAY outside a replay (F12, a state's picture, the tool) */
+    RD_PS_WHY_WINFORM,  /* the present cannot draw the reduction into the window (rd_reduce_window.h
+                           RD_RWIN_P_*) */
     RD_PS_WHY_COUNT
 };
 
@@ -82,7 +89,8 @@ void rd__present_scene_init(void);
 typedef struct RdPresentSceneIn {
     bool on, device, window, scaled, msaa, uber, upscaler, layer;
     bool borderOpen, strips, formOk, mapOk, bars, after;
-    int presentWhy; /* rd__present_scene_present_why (rd_present.c): 0 none */
+    bool soft, hold, floatOff, tone; /* the exact form's (rd_reduce_window.h) */
+    int presentWhy;                  /* rd__present_scene_present_why (rd_present.c): 0 none */
 } RdPresentSceneIn;
 
 /* RD_PS_WHY_NONE when the reduction may go undrawn, else the first reason
@@ -100,6 +108,36 @@ int rd__present_scene_why(const RdPresentSceneIn *in);
  * a DISPLAY texel, a whole offset); false otherwise. */
 bool rd__present_scene_axis(int32_t pa, int32_t pb, double ua, double ub, int32_t origin16,
                             double sd, double od, double ss, double os, uint32_t n, int32_t *shift);
+
+/* The reduction one texel a pixel (rd_present_scene.c).
+ * rd__reduce_one_texel  the map on both axes (rd__present_scene_axis) of the
+ *                      textured sprite v (snapped, rd__blur_snap_verts) from
+ *                      sc into d, XYOFFSET centred on a gsW x gsH frame: true
+ *                      and the whole offset (*dx, *dy, either may be NULL)
+ *                      when every d texel reads one sc texel's centre.  The
+ *                      plan (planPair) and the replay's sampler both ask
+ *                      this one test
+ * rd__reduce_nearest_begin, _end  rd_replay.c doBlurSpriteDraw, around the
+ *                      reduction's hardware sprite (gs: no above-1x kernel):
+ *                      where rd__reduce_one_texel holds, the sprite's sampler
+ *                      is NEAREST, not the GS's LINEAR
+ *                      (rd__reduce_nearest_filter, rd_replay.c texSampler).
+ *                      Linear at a texel's centre is the texel only where the
+ *                      device rounds the neighbour's weight to 0; the Pixel 4
+ *                      XL's Adreno 640 gave it 1/256.
+ *                      The open border's strips (one U a strip) keep LINEAR
+ * rd__reduce_nearest_on  the switch: ICO_RD_REDUCE_NEAREST=0 keeps LINEAR
+ *                      (tests only, no config key); on otherwise
+ * rd__reduce_nearest_window  inside the window: whether the sprite is read by
+ *                      nearest at one texel a pixel, and its whole offset
+ *                      (rd_reduce_rows.c, the reduction's DrawCB) */
+bool rd__reduce_one_texel(const RdScreenVtx v[2], uint32_t gsW, uint32_t gsH, const RdTargetRec *d,
+                          const RdTargetRec *sc, int32_t *dx, int32_t *dy);
+bool rd__reduce_nearest_on(void);
+void rd__reduce_nearest_begin(const RdStateBlock *st, const RdScreenVtx v[2], bool gs);
+void rd__reduce_nearest_end(void);
+bool rd__reduce_nearest_window(int32_t *dx, int32_t *dy);
+void rd__reduce_nearest_filter(int *mag, int *min);
 
 /* The verdict of a replay's frame on an owed DISPLAY (rd__present_scene_begin):
  * RD_PS_SETTLE_KEEP nothing in it touches DISPLAY or SCENE (the still
@@ -130,6 +168,14 @@ void rd__present_scene_begin(const RdFrame *f, int keep);
 bool rd__present_scene_skip(struct Replay *r, const RdFrame *f, const RdCmd *c, bool strips);
 void rd__present_scene_readback(uint32_t id);
 
+/* rd_perf.c rd__perf_pass: a render pass begun on target id.  A pass on
+ * the owed DISPLAY in the replay whose reduction was not drawn (a clear of
+ * DISPLAY flushed as a pass of its own, any draw into it) keeps the pass
+ * the skip was to remove: counted for the 10 s line ("N DISPLAY passes
+ * begun after the reduction was not drawn") and its first command logged
+ * once */
+void rd__present_scene_pass_note(uint32_t id);
+
 /* The present's side (rd_present.c rd__present_record).
  * rd__present_scene_owed      DISPLAY not drawn since the last reduction
  *                             was skipped, its SCENE unchanged
@@ -159,9 +205,43 @@ bool rd__present_scene_owed(void);
 int rd__present_scene_present_why(void);
 bool rd__present_scene_ready(RhiFormat outFmt);
 RhiTexture rd__present_scene_texture(RhiCommandList cl);
+/* the present's bind group for SCENE's colour (rd__present_scene_texture's)
+ * under sampler s (rd__tex_group's) */
+RhiBindGroup rd__present_scene_group(RhiTexture color, RhiSampler s);
 void rd__present_scene_cb(struct IcoDrawCB *cb, bool tone);
 void rd__present_scene_shown(void);
 bool rd__present_scene_draw(RhiCommandList cl, int why);
 bool rd__present_scene_watch_cb(uint32_t disp, struct IcoDrawCB *cb);
+/* the present's shader slot for the debt (RD_FS_BLIT_SCENE) */
+int rd__present_scene_fs(void);
+
+/* The exact form (rd_reduce_window.h): the debt planned with the
+ * reduction's own arithmetic at one texel a pixel, the present drawing it
+ * into the window by reduce_window_ps.
+ * rd__present_scene_exact      the form in force: the reduction into the
+ *                              window on and the filtered present from
+ *                              SCENE (ICO_RD_PRESENT_SCENE) off
+ * rd__present_scene_present_fs the present's slot (RD_FS_RWIN in the exact
+ *                              form, else RD_FS_BLIT_SCENE)
+ * rd__present_scene_window_cb  reduce_window_ps's DrawCB for the present's
+ *                              box blit (rd_present.c blit): the debt's g,
+ *                              the map of the image's pixel to SCENE's
+ *                              texel (rd__rwin_map) from the turn, the
+ *                              picture's size, the box, its first source
+ *                              column and the mirror */
+bool rd__present_scene_exact(void);
+int rd__present_scene_present_fs(void);
+void rd__present_scene_window_cb(struct IcoDrawCB *cb, uint32_t turns, uint32_t picW, uint32_t picH,
+                                 RhiRect box, int32_t u0, bool mirror);
+
+/* rd_present.c: a present of one texel a pixel reads its source nearest
+ * (each pixel centre on a texel centre: the texel itself, where a linear
+ * filter returns it only when the device rounds the coordinate's float
+ * error to a weight of 0).  on 1: the filter left as the settings give it
+ * there (the linear read before; the replay tool's --present-linear, for
+ * the A/B that holds the two the same bytes), 0: nearest again, -1: no
+ * change; returns the presents read linear at one texel a pixel since the
+ * start */
+uint32_t rd__present_one_linear(int on);
 
 #endif /* PORT_RENDER_RD_PRESENT_SCENE_H */

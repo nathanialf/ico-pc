@@ -1275,9 +1275,15 @@ where the replay has it, else the first depth with a pass:
 The last touch is the command's type, its list and its index in the list (`not touched in the
 frame` without one); the passes counted are those begun after it with the depth bound; the reason
 is the first of those passes' (the drop's own order): `stencil live (a shadow window open on it)`,
-`kept for an effects program`, `keep (a read before the clear or a readback) since frame F`,
+`kept for an effects program` (the present's read for ReShade or vkBasalt, the one reason that
+names [video] effects_depth), `kept for the upscale point after the lists` (the temporal upscaler's
+depth input), `keep (a read before the clear or a readback) since frame F`,
 `anyTouch from command type T in list L at command K` (a command the scan does not know), or `last
 touch in the last pass` when no pass began after it (`more depths than the plan holds` past 64).
+Where no pass began after it but the depth is read after the replay (an effects program, the
+upscale point, a keep), that reader is the reason, not `last touch in the last pass`: the last
+touch's own pass kept its store for it (list 11 drawn without SCENE's depth while the depth is read
+after, `rd_tail_depth.c`, leaves no pass after the touch).
 The record carries it (`RdPerfRecord.storeWhy`, `RD_STORE_WHY_*`), and the 10 s line's parenthesis
 adds `; nothing dropped in N replays, M of them: <reason>`, the block's most frequent.
 
@@ -1499,11 +1505,40 @@ AURA_WORK, which the walk makes a pending clear (`blurSpriteClears`), so to the 
 first touch of AURA_WORK is a draw. Drawn at the start of each such replay, the lazy clear only moved
 the 10 MB store from the aura into the stretch before list 0 (the 10 s line `stores a picture by
 target`: `before list 0` one 9.7 MB colour store for each clear skipped, besides the shadow count's
-new-target clear once a game frame). **Off in the product:** with it on, the PowerVR phone showed
-wrong textures or geometry on the guards and the statue of the hall's opening cutscene, cause not
-found; `ICO_RD_CLEAR_DUE=1` turns it on for the tests (`rd_pass_cut` 2b, `rd_pass_cut_repeat_ab`,
-the four `rd_pass_cut_syncval_*` cells), and `rd: pass cut: the clear skip's lazy clear pended
-before the replay's first touch: on|off (...)` says which. With it on, where the replay's first
+new-target clear once a game frame). **Held to a self-test:** with it on, the PowerVR phone showed
+wrong textures or geometry on the guards and the statue of the hall's opening cutscene (list 0's
+`sinkan_*_model` and `sekizo01`, [ANDROID_DIAGNOSTICS.md](ANDROID_DIAGNOSTICS.md)), cause not found.
+What was ruled out, by reading the code: a first touch that reads the target (`firstSprite` is set
+for a post sprite drawn into it alone, `rd_pass_cut.c` `rd__pass_cut_scan_cmd`); the crack fill's or a
+blur's swap (`endPass` and the transition flush the pending clear first); a sprite over part of the
+target (the pended clear is its pass's load op); the frame slots and a held frame (the scan and the
+walk count the same commands; the lazy list is wiped with a new context); a first touch the walk
+never reaches (turned off for the run, logged); a reader outside the walk (`rd__read_target` records
+the clear first); a clear taken by the wrong target (the take checks the target and its texture).
+Measured: the next candidate's on-device bench replayed the hall's frames with it on and off (0 of
+645 pictures differed), and the sync validation cells on the fake PowerVR are clean. So it is either
+timing the quiet replays do not reproduce, or not this path. **In a release and a release
+candidate** (the owner's word of 2026-12-05) it is on where its start-up self-test passes
+(`rd_clear_due.c`, `RD_CHECK_CLEAR_DUE`, run where asked: the build's default,
+`ICO_RD_CLEAR_DUE=check`): the aura's frames at AURA_WORK's size in two
+sequences replayed back to back (a fill, three aura frames, one whose sprite covers AURA_WORK's left
+half; two more aura frames and a half one) with the pending forced off and on, AURA_WORK and WORK0
+read back after each half frame: the same bytes, the pending taken at least twice;
+`ICO_RD_CLEAR_DUE=sabotage` drops the pended clear in the on arm, so it must refuse. That checks the
+path's arithmetic on each device, not the timing. Until the fix below
+it refused on every device it ran on (lavapipe and every candidate on the Pixel 4 XL): `failed at
+WORK0 after the first half sprite, texel 0: 08101840 for 04280C60`. The pended clear was noted for
+the constant read (`rd_const_read.c`) as of its touch, the half sprite, so WORK0's sprite, the next
+action, took all of AURA_WORK as the clear's colour (kLazy through the grey sprite's MODULATE,
+08101840) instead of reading the sprite's half and the clear's (04280C60). The note now holds as of
+the action before the touch (`rd__const_note_before`), and `rd_pass_cut` 2d holds it. `rd: pass cut: the
+lazy clear pended at the first touch: on (self-test passed: ...) | off for the run (self-test ...)
+| not applicable here (the clear skip is off)` at start; the rc bench row is each way
+(`AURA_WORK's clear drawn at the replay's start (not pended at its first touch)` where it is on).
+`ICO_RD_CLEAR_DUE=1` turns it on for the tests without the self-test (`rd_pass_cut` 2b,
+`rd_pass_cut_repeat_ab`, the four `rd_pass_cut_syncval_*` cells), `0` off, and `rd: pass cut: the
+clear skip's lazy clear pended before the replay's first touch: on|off (...)` says which and why.
+With it on, where the replay's first
 touch is a post sprite drawn into the target (not reading it), `rd__clear_skip_begin` keeps the
 lazy clear and the walk pends it just
 before that command (`rd__clear_skip_due`, the list loop in `rd_replay.c`): from there it is a
@@ -1518,7 +1553,8 @@ cut: <target>'s clear was to be pended before the frame's command N, which the r
 reach: ...`); the first replacement is said once (`rd: pass cut: AURA_WORK's clear left undrawn by
 the replay before not drawn either: ...`). `rd_pass_cut_test` (2b) replays the aura's frame twice
 (the same render passes both times, one clear skipped each, WORK0 the same bytes) and then a first
-sprite over half of AURA_WORK (the other half the clear's colour).
+sprite over half of AURA_WORK (the other half the clear's colour); 2c runs the self-test asked
+(passed, the default on by it) and sabotaged (refused at a texel).
 
 **The last store** (`[dev] last_store`, `ICO_RD_LAST_STORE`). The pass begun at command k on colour
 cid and depth did whose depth's last touch t lies at k or after has its depth and stencil stored
@@ -2128,6 +2164,118 @@ self-test not passed)`; `--stats`: `stats: depth alone on|off (self-test ...): N
 without their stencil`. Tests: `rd_depth_alone`, `rd_depth_alone_ab`, `rd_depth_alone_sabotage`
 ([TESTING_PROGRAMS_RENDER.md](TESTING_PROGRAMS_RENDER.md)).
 
+## The DATE snapshot's pass over its area
+
+On DATE's snapshot path (the Arm, Qualcomm and Apple classes: no local read for the stencil path)
+a DATE draw whose target's alpha was written since the last snapshot ends SCENE's open pass and
+draws the target's alpha MSB into the R8 snapshot (`rd_date_cut.c` `rd__date_snapshot`,
+`date_snap_ps`) over `take`, the texels the draw can touch (for a shadow composite its screen area
+cut to the volumes' box), under a scissor. The pass was begun over the whole snapshot with its
+colour loaded, so a tile-based GPU loaded and stored every tile of the R8 target whatever the
+scissor left. The Pixel 4 XL's 10 s lines of 2026-12-03 (Enhanced, frame rate 60) show that cost
+does not follow the texels drawn: `DATE snapshot SCENE 889x1068 ... 1.96 ms` to `2.01 ms` in play
+and pause (a fifth of the target), `DATE snapshot SCENE 3042x1440 ... 1.70 ms` to `2.39 ms` in the
+halls and the opening; in the blocks where it ran once every picture the `DATE snapshots` class
+took 1.96 to 2.40 ms a picture, colour 4.2 MB loaded and 4.2 MB stored.
+
+`port/render/rd_date_area.c` begins the same pass with its render area `take`
+(`RhiRenderPassDesc.area`) and its colour not loaded (`RHI_LOAD_DONT_CARE`); the draw is unchanged.
+**The same bytes, the whole R8 texture:** outside `take` the old pass loaded and stored each texel
+unchanged (no fragment lands outside the scissor) and the area pass does not touch it (Vulkan:
+load and store operations apply within the render area alone); inside `take` both passes write
+every texel (the full-target triangle under the target's viewport covers it; `date_snap_ps` has no
+discard), so the old pass's load was overwritten before its store. The readers are unchanged: a
+DATE draw reads the snapshot inside `Replay.dateArea` (= `take`) alone and retakes it for an area
+it does not hold (`rd__date_retake`), as before.
+
+The start-up check `date area` (the table's last) fills a 96 x 40 RGBA8 source with sixteen alpha
+stripes (both sides of 128 and its edges), clears two R8 targets to 128, draws `date_snap_ps` over
+61 x 27 texels at 13,7 into one the old way and into the other by the unit's form, reads both back
+and compares every texel, and the old one against the values it must hold (255 or 0 by the alpha
+MSB inside, 128 outside); any difference keeps the old pass for the run. The sabotage moves the
+area one texel right, so `take`'s first column keeps its 128, and the check must refuse. On in a
+release candidate (`RD_DATE_AREA_DEFAULT`), off in a release and for a start after a lost one
+(`ICO_LOSS_ROW`), Vulkan alone; `ICO_RD_DATE_AREA=0|1|sabotage` ([TESTING.md](TESTING.md)). The
+rc bench's exact row "the DATE snapshot's pass over the whole target, loaded (not over the texels
+it takes alone)" draws the other way where the check passed (the shadows' rows). Lines: `rd: date
+area: asked, held until its start-up self-test passes (a release candidate's default): ...`; `rd:
+date area: on (self-test passed: 3840 texels of a 96x40 R8 snapshot the same both ways, 1647 drawn
+over 61x27 at 13,7 from 16 alpha stripes)`; `rd: date area: off for the run (self-test failed at
+texel N, X Y, ...)`; once `rd: date area: the first DATE snapshot over its area, frame F, WxH at X,Y
+of TWxTH (reported once)`; a reason a pass kept the whole target once each; the 10 s `window: date
+area: N of M DATE snapshots over their area, not loaded (P of them a part of the target; K over
+the whole target, loaded: ... off, ... not Vulkan, ... its self-test not passed); T of U M texels
+in the passes' areas`; `--stats`: `stats: date area on|off (self-test ...): N of M DATE snapshots
+over their area, P of them a part of the target`. Tests: `rd_date_area`, `rd_date_area_selftest`,
+`rd_date_area_sabotage`, `rd_date_area_ab`, `rd_date_area_ab_sabotage`
+([TESTING_PROGRAMS_RENDER.md](TESTING_PROGRAMS_RENDER.md)).
+
+## Lists 4-6's sheets at reduced size
+
+The Pixel 4 XL's rc bench at Enhanced (3040x1440) prices lists 4-6 (the fog in list 4, then the
+smoke, spray and particle sheets the VU programs draw over SCENE) as each frame's step from a floor
+with list 3 to one with lists 3-6: +5.4 to +15.6 ms on the boat (stage 42) and +7.5 to +13.5 ms on
+stage 41, against -0.4 to +2.9 ms in the lamps' rooms. The sheets cover large parts of the picture
+several times over, and every layer reads and writes SCENE's 3042x1440 texels.
+
+`rd_sheet_half.c` draws each VU draw of lists 4-6 after list 4's fog that blends into SCENE by a
+lerp (`(Cs - Cd) As + Cd`, by FIX or As) or an add (`Cs FIX + Cd`, `Cs As + Cd`) into a target of
+SCENE's size over `RD_SHEET_HALF_DIV` (2) each way instead: a reserved slot just below the display
+layer's (`RD_SHEET_HALF_SLOT`, out of the temporaries' reach while the unit is asked), BGRA8 with
+its own depth. Its colour holds C, what the sheets add, and its alpha T, how much of SCENE shows
+through, cleared to C 0 and T 1 at a span's first draw. The draws keep SCENE's shaders and colour
+blend (dual-source); their pipelines differ by the target's format alone, whose alpha blend is
+`T (1 - f)` for a lerp (source ZERO, destination ONE_MINUS_SRC1_ALPHA: `f` the factor the second
+output carries in all four lanes) and `T` for an add, A always written. The 8-bit format keeps the
+blender's clamp of the factor and of each step as SCENE has it. The target's depth is SCENE's
+reduced at the span's first draw (`depth_down_ps`, the farthest of each 2x2 block). Before anything
+else touches SCENE (any other action, a refused draw, the end of list 6) the target is composited:
+`SCENE' = SCENE T + C`, sampled bilinear (`blit_copy_ps` under the `Cd*A + Cs` single-output colour
+pass: source ONE, destination SRC_ALPHA, RGB written).
+
+What changes in the picture: the sheets at a quarter of the texels (soft edges on smoke and spray,
+most where they meet solid edges: a sheet behind an edge shows over up to one reduced texel of it,
+the farthest depth of the block deciding), SCENE's alpha under the sheets not written (the GS
+stores As where a sheet lands; the glow's mask in list 7 reads SCENE's alpha), and each layer's
+clamp and 8-bit rounding taken on C and T apart. The host A/B prints the measure (the largest level
+difference over R, G and B of the presented picture and its pixels over 2 levels,
+`tools/png_level_diff.py`); no bound is held on it.
+
+Refused, drawn into SCENE as before with the sheets so far composited first, and counted by
+reason: not SCENE (or another depth), DATE, a Z write, blending off, a blend other than a lerp or
+an add (the subtractive forms, `Cd FIX + Cs`, the Ad forms), a colour mask without RGB, a texture
+that is a target, a destination read (the exact blend, GS state as shader data), no dual-source
+blending (Mali and every device on the `_nodual` entries keep their single passes), MSAA, the
+temporal upscaler's jitter. The store plan leaves the target's depth, and SCENE's in the passes
+begun up to the end of list 6, loaded and stored while the unit is on (the reduced depth reads
+SCENE's where the plan saw a pass go on).
+
+Off in every build (`RD_SHEET_HALF_DEFAULT` 0). The owner allows a reduced-size form only where
+its picture stays within 2 levels everywhere, and this one does not: the host A/B (`rd_replay_tool`
+at `--enhanced --resolution 3040x1440 --full-height --present 3040x1440`,
+`ICO_RD_SHEET_HALF=1` against `=0`, `tools/png_level_diff.py`) measured the largest level
+difference at 112 (fx-phone-2381, 0.185 % of the pixels over 2 levels), 43 (fx-mali-slow541,
+0.010 %), 128 (fx-tile-2809, 0.216 %), 20 (fx-lamps-opening, 0.082 %) and 41 (fx-deja, 0.004 %).
+The Pixel 4 XL's bench also priced it slower than the full-size sheets on every frame but two of
+stage 42 and one of stage 45: each span ends SCENE's pass, reduces SCENE's depth (through a copy
+where the depth is not sampled in place) and composites over the whole of SCENE. In the phone's
+play-through stage 40 drew 2.4 spans a picture and 29.9 passes with 6.9 breaks against 21 passes
+with 3.3 breaks before the unit. The code stays for the tests. Where the tests ask it, it runs behind its start-up self-test (`RD_CHECK_SHEET_HALF`: a
+16x16 picture of 4x4 blocks and an 8x8 target of 2x2 blocks of C and T cleared on the device, the
+composite drawn and read back, every RGB within `RD_SHEET_HALF_TEST_BOUND` (2) levels of `S T + C`
+from the bilinear taps and the alpha unchanged; lavapipe's largest is 2 after rounding),
+under Vulkan alone, never on a start after a lost one. No config key:
+`ICO_RD_SHEET_HALF=0|1|sabotage` is the tests' word (sabotage: the composite's source one reduced
+texel right, which must fail). Off, the replay's hooks return at once: no slot reserved, no key
+added, no depth kept. The lines: `sheet half: on (self-test passed: ...)` or `off for the run
+(self-test failed ...)`, `the sheets target WxH (SCENE's ...)` at each new size, `a sheet drawn at
+full size: REASON` once a reason, the 10 s line `window: sheet half: N sheets reduced in S spans (K
+composites); R at full size: REASON n, ...`, and `--stats` `stats: sheet half on (...): N sheets
+reduced, R refused, K composites; refused by reason: ...`. The rc bench prices the fog and the rest of
+lists 4-6 apart: "the fog alone not drawn", "the fog's table sprite not drawn" (its offset sprite
+drawn) and "lists 4-6 without the fog not drawn", each priced; "lists 4-6's sheets reduced" only
+where the tests' word asks the unit and its self-test passed.
+
 ## The last step without SCENE's dead depth
 
 After list 10 the game draws into SCENE only full-frame lerps of one colour (the dim, the
@@ -2200,6 +2348,58 @@ earlier in the run, ...); the depth attached: ...`;
 last step, C draws changed: W dead Z writes left out, D draws without the depth (P passes begun
 without it, J open passes joined)`. Tests: `rd_tail_depth`, `rd_tail_depth_ab`,
 `rd_tail_depth_sabotage` ([TESTING_PROGRAMS_RENDER.md](TESTING_PROGRAMS_RENDER.md)).
+
+List 11 while the depth lives on. The dead point is never found while SCENE's depth is read after
+the replay (the upscale point, an effects program; on the phone it was the crack fill at the end,
+removed with the present fold, RENDER_PERF_2.md "The present fold (removed)"): the store plan keeps
+it to the end and the unit says `the depth read after the replay`. Paused, the pause menu's list
+then drew on SCENE with the depth loaded and stored for nothing: on the Pixel 4 XL at Enhanced
+list 11's one pass loaded and stored 16.7 MB of colour and
+20.9 MB of depth for 6 draws, 7.39 ms a picture by the per-pass stamps, and none of its draws
+tests or writes the depth (Z ALWAYS, the Z write off, no DATE). So where the depth is read after
+the replay (or a command the plan does not know kept it) and the unit is on, the scan also judges
+list 11 alone, and the list is drawn in a pass of its own on SCENE that does not change the depth.
+That pass begins at the list's first draw on SCENE: a pass open there (the aura's paste) is ended,
+never joined. Two forms:
+
+- Form A, without the depth: every draw of the list on SCENE is a screen draw that neither tests
+  nor writes the depth (Z test off or ALWAYS, the Z write off, no DATE, no PRIM.AA1, no depth
+  view). The same draws in the same order, with the same pipelines' colour state, into the same
+  colour target; only the attachment set differs. The keys without the depth are made at the start
+  with the others (each screen state is enumerated with and without the depth). There is no scale
+  rule; instead a start-up check draws the pause menu's dim and nine image and sheet text bands
+  (the menu lean's bands, by the general modules and by the lean entries) with the depth attached
+  and without it, at SCENE's own size and scale and at 3040x1440 of 816x448, and compares every
+  byte. Lavapipe drew a textured draw at a fractional scale a level apart with and without the
+  depth (the DATE cut's finding: the two pipelines' fragment code rounds a tie apart), so a device
+  where the check differs takes form B for a list with such draws.
+- Form B, the depth read-only: where a draw tests the depth without writing it, or the check
+  refused form A. The depth is bound with both aspects loaded, `readOnlyDepth`, and stored by no
+  store op (the fog's read in place does the same); the pipelines are the same ones. A stencil the
+  pass would not load (outside the shadow window it is DONT_CARE wherever the stencil is not kept
+  with the depth: the desktop's and the PowerVR class's) is loaded instead, since a DONT_CARE load
+  is a write; only a clear refuses the pass (each draw then opened a read-only pass of its own
+  before this was so). A draw that
+  would write the depth or stencil in that pass ends it.
+
+The depth keeps the bytes the last pass with it stored, which is what list 11 would have left; the
+plan keeps those stores because the depth is read after. A list with a draw that writes the depth
+or stencil, or that is no screen prim, keeps today's pass. `ICO_RD_L11_NODEPTH=0|1|sabotage` (tests
+only; sabotage takes a list whose draws write the depth by form A, and the check's second arm draws
+another dim). The rc bench's rows draw the other way. Lines: the check's `rd: tail depth: list 11's
+own pass without the depth: its check passed: ... | refused at texel ...`, once `rd: tail depth:
+list 11 in a pass of its own without SCENE's depth while the depth is read after it, frame F (...)`
+or `... with SCENE's depth read-only, frame F (<why>; ...)`, once a reason `rd: tail depth: list 11
+keeps SCENE's depth attached: <why> (frame F; ...)`, and the 10 s line's clause `; list 11 with the
+depth read after it: L of M replays in a pass of its own (A without the depth, B with it read-only:
+N a Z-tested draw, N a textured draw at a fractional scale), D draws, P passes begun without the
+depth, Q read-only, E open passes ended for it, R read-only refused at the begin, K draws kept; the
+depth attached: N a draw that writes it, N another draw on SCENE`. Example (a paused phone picture,
+form A): `...; list 11 with the depth read after it: 301 of 301 replays in a pass of its own (301
+without the depth, 0 with it read-only: 0 a Z-tested draw, 0 a textured draw at a fractional
+scale), 1806 draws, 301 passes begun without the depth, 0 read-only, 301 open passes ended for it,
+0 read-only refused at the begin, 0 draws kept; the depth attached: 0 a draw that writes it, 0
+another draw on SCENE` (the numbers are an illustration, not a measurement).
 
 The one picture after. The writes left out are read only by a later picture that reads SCENE's
 depth before its own clear, and the store plan learns that in that later picture's own scan (a

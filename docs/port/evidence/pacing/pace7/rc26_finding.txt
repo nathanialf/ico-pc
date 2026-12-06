@@ -1,0 +1,101 @@
+The Pixel 4 XL at Frame rate 60 under its own picture times (rc26, Enhanced,
+vsync on, a 90 Hz mailbox of 5 images, NTSC: 30 game frames a second over
+59.94 steps)
+
+The question: in five scenes the phone showed fewer pictures than its GPU
+and render thread times allow (tools/phone_report.py rate, --target 45):
+
+  scene                    GPU med  CPU med  allowed  shown
+  hall 43 (13a4demo)        22.1     13.4     45.4    41.0
+  hall 45 (13b4demo)        20.7     11.2     48.2    42.3
+  stage 40 (deja)           23.4     10.9     42.9    37.9
+  first room letterboxed    22.8      9.4     44.8    38.5
+  paused                    23.3     10.6     42.9    39.0
+  first room in play        19.9     10.6     50.3    48.7
+
+1. The refresh grid takes nothing
+
+A picture is shown at the first 90 Hz refresh (11.1 ms) after its GPU end.
+The GPU runs one picture at a time, so two GPU ends are at least one
+picture's time apart, 18 ms or more here, more than a refresh: every
+picture lands on a refresh of its own and none is dropped by the grid.  The
+grid costs evenness (intervals of two and three refreshes: "present
+intervals ... p50 22.5 ms, p90 33.6 ms") but not rate, and the GPU never
+waits for the display ("acquire: the display's image was free at the
+present's submit in 396 of 396 pictures").  So the most a 90 Hz grid
+shows with these times is the GPU's own 1000 / G, the report's "allowed"
+figure where the GPU binds (the reads chain binds nowhere here):
+
+  scene                    1000 / G   shown   shown / best
+  hall 43                    45.2      41.0     0.91
+  hall 45                    48.3      42.3     0.88
+  stage 40                   42.7      37.9     0.89
+  first room letterboxed     43.9      38.5     0.88
+  paused                     42.9      39.0     0.91
+
+The 45 a second at a steady two refreshes a picture needs G at most 22.2
+ms; free-running pictures need only a mean G of 22.2 ms for 45 a second.
+
+2. The loss is GPU idle time: no picture ready at a GPU end
+
+Every block's shown pictures equal the 10 s less the GPU's idle time, over
+the GPU's span (gpu_idle_blocks.py, rc26_enh60_blocks.out).  The paused
+block at 806 s:
+
+  window: perf scene: stage 3 pause (st13b (SACRIFICE)), 370 pictures ...
+    the GPU's work 23.1 ms a picture
+  window: GPU between replays: 370 timed replays after the one before: the
+    GPU idle before 173 of them (8.4 ms on average, the longest 14.9 ms)
+
+173 x 8.4 = 1453 ms idle; (10000 - 1453) / 23.2 = 368 pictures, the block's
+370.  The hall 43 block at 548 s: 101 idle gaps of 9.1 ms, 919 ms, 39.4
+shown where 1000 / 23.1 = 43.3.  The in-play blocks that reach the GPU's
+rate have no idle GPU (49.7 and 50.0 shown, 0 ms idle).
+
+3. Which rule leaves the GPU idle
+
+The present allowance's balance halves on every step that ends past its due
+time by more than the measured wake (the wake allowance, 0.05 to 0.10 ms
+on this phone).  The paused block's presents line:
+
+  presents paced to 0.7 a step (lowest not held, 237 refused, 0 drops ...;
+  the balance halved by 171 steps late, 394 steps past their due time by
+  the wake alone (at most 0.11 ms), the wake allowance 0.08 ms ...; step
+  late max 4.1 ms
+
+and its game thread and step rule lines: "steps started late by the
+pictures: 18", "steps that missed their period: 0", "285 not idle by the
+step's deadline".  No step was late by its own work, yet 171 steps ended
+past the allowance.  A step's pace ends in one of two ways: asleep to the
+deadline (window_present.c reads that end as the pacer's wake and notes
+it), or in the idle ask's wait for the render thread
+(ico_render_thread_wait_idle(deadline)).  That wait sleeps to the deadline
+itself (whole-ms condition waits, then SDL_DelayPrecise) and returns past
+it, and window_present.c only counts its own sleep after the wait as a
+sleep ("if (after < s_deadline)"), which never runs once the wait has
+reached the deadline.  So a step that ended not idle has its wake read as
+lateness, past the 0.08 ms allowance (the wait's mutex and condition add to
+the sleep's wake), and halves the balance; 285 such steps a block against
+171 halvings (a halving needs a balance above zero).  Halved, the balance
+refuses the next in-between (237 refused) and the GPU idles a picture.
+
+The halvings and the GPU's idle time go together in the paused blocks:
+96 and 171 halved with 1538 and 1453 ms idle; 10 and 11 halved with 499
+and 624 ms idle.
+
+Also in the blocks, smaller or scene-bound: the step rule's holds (22 to
+205 a block, most "the submit thread": a further picture's reads wait for
+the submit thread, whose present returns at the picture before's GPU end,
+"present 6.5 to 11.8 ms" a picture), and in the hall and stage blocks with
+the pictures' misses the step plan's back-off (178 and 315 steps planned
+at the whole period in the two hall 43 blocks with 919 and 2270 ms idle; 0
+in the hall 43 block at 0.98 of 1000 / G).  These are the reads chain of
+this phone's render thread: the frame slots one at a time ("rd: submit
+thread: the frame slots one at a time (... the render thread's next
+picture's first graphics call waits for the submit thread)").
+
+4. Not in the log
+
+The log has no per-picture rule rows (no "allowance" row anywhere in it)
+and no distribution of the not idle waits' return past the deadline; the count above (171 of 285) says
+about half of them return later than 0.08 ms.

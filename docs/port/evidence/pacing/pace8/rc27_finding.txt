@@ -1,0 +1,89 @@
+The Pixel 4 XL at Frame rate 60 after the idle ask's fix (rc27, Enhanced,
+vsync on, a 90 Hz mailbox, NTSC): where the lost pictures went
+
+The question: the halvings fell (a paused block's 171 to 8) but shown rose
+about 1 a second.  tools/phone_report.py rate rc27-enh60 --target 45:
+
+  scene                    GPU med  allowed  shown
+  hall 43 (13a4demo)        22.0     45.5    42.1
+  hall 45 (13b4demo)        21.1     47.4    42.2
+  stage 40 (deja)           23.5     42.5    37.4
+  first room letterboxed    22.8     44.7    38.5
+  paused                    22.5     44.5    40.7
+  first room in play        19.9     50.3    49.2
+
+The ledger.  A block's pictures are its 10 s less the GPU's idle time over
+the mean span (rc26_finding.txt, pace7), and the paced allowance is a
+balance of GPU time: every step pays a period, every present owes the GPU
+figure G it charges (the median of the last 8 timed replays), the balance
+held within [-period, max(period, G)].  Over a block, then,
+
+  idle = (charged - the pictures' own GPU time) + the time lost at the
+         ceiling + the halvings' and late steps' losses (+ the balance's
+         change, under a period)
+
+lost_pictures.py (rc27_lost.out beside it) reads per block the lost
+pictures ((allowed - shown) x 10), the idle time's pictures, and the
+charge's part: presents x (charged G - mean span) over the mean span.  The
+log's own charged G was cut off: the 10 s line's allowance part had a
+256-byte buffer and lost its "GPU span X ms (the median of the last 8)"
+("the wake allowance 0.09 ms (the second latest of the ; longest replay",
+the paused block at line 9393); the script takes the mean of the block's
+per-second medians of the span instead.
+
+Per scene (the blocks of the scene, sums; play for comparison):
+
+  scene                   blocks  lost  idle's pictures  the charge  the rest  back-off steps
+  hall 43                    4     162        139            29        110          234
+  hall 45                   11     341        329            88        241          970
+  stage 40                   6     147        120            42         78         1079
+  first room letterboxed     2     123        111            70         41          247
+  paused                     4     160        155           149          6            0
+  first room in play         3      22          4             1          3            0
+
+1. The charge (the largest in the paused and letterboxed blocks).  The
+allowance charges each present the median GPU time, but a block's pictures
+are not all alike: keep frames (a picture made again from the frame
+before) and re-presents cost the GPU about a millisecond.  The paused block
+at 9399: "404 pictures (31 keep frames)", "still re-present ... 25 of 336
+presents shown again without a replay", "GPU between replays: 404 timed
+replays ... the GPU idle before 111 of them (7.4 ms on average) ... its
+span 22.71 ms", but "per second ... 24.7/29.1k/..." and "the pictures' GPU
+work median 24.5 ms".  At 24.7 ms charged the balance allows 16.68 / 24.7
+= 0.675 presents a step, 405 in 600 steps: the block presented 404 ("presents
+paced to 0.7 a step (lowest not held, 190 refused ...)").  What the GPU did
+was 404 x 22.71 = 9.17 s; the rest of the 10 s, 0.82 s, idle.  The first
+room letterboxed at 8237: 155 keep frames of 410, the mean span 20.03 ms
+against a charged 23.1: 62 of its 88 idle pictures.
+
+2. The rest: the back-off.  Blocks with no back-off steps have 'the rest'
+within -5 and +8 pictures (the noise of the estimate); blocks with them
+have 6 to 76: 5108 (114 back-off steps, 66 pictures), 5737 (210, 63), 6444
+(180, 49), 7483 (266, 47), 7149 (380, 76).  Line 5737's game thread line:
+"steps that missed their period: 47 (19 the pictures': 3 under 2 ms, 16
+widened the margin (14 counted toward the back-off, 2 outliers ...), 14
+the third in 300 steps; ... 210 steps planned at the whole period after
+the pictures' (back-offs ended: 4 by the pictures between frames fitting,
+0 at the limit of 120 steps))".  While backed off a further present must
+end its reads by the next step's due time, so in-betweens the GPU had
+time for are held, and the balance's time in hand is lost at its ceiling.
+
+3. The halvings: 7 to 85 a block, the balance halved when it was in hand
+(a step past its due time by more than the measured wake and under half a
+period); in the blocks without a back-off 'the rest' that holds them is
+under 8 pictures.  The 589 steps "past their due time by the wake alone"
+are on time: each kept its balance; none withholds a credit.  "lowest not
+held", "0 climbs, climbs refused 0": the paced allowance's whole-number
+part never bound (allow unbound); the balance is the only gate, so nothing
+waits for a climb.
+
+4. The step rule's holds outside the back-off (the slot fence's 44, the
+submit thread's 53 in the paused block): their steps' time in hand is not
+lost while the balance is under its ceiling (the next present spends it);
+the paused blocks' 'the rest' of 0.8 to 3 pictures says they took about
+nothing there.
+
+Added to the 10 s line's allowance part so the next run splits the idle
+time itself: "charged C s for N presents, their own O s (T timed), L s
+lost at its ceiling in S steps (R s where the step rule held)", and the
+buffer made 768 bytes so the GPU figure is no longer cut off.

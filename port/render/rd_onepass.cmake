@@ -246,24 +246,33 @@ if(ICO_RUN_TESTS AND TARGET rd_replay_tool)
     # byte for byte; the four units on in a release by their own gates (the
     # native draw's "looks the same", turn all's, the softening in the
     # reduction's levels, the softening's pairs' on AA0) on the targets each
-    # touches and byte for byte elsewhere, each one's start-up check passed; a
-    # pair in one pass and a native draw over the list. No device: SKIP.
+    # touches and byte for byte elsewhere, each one's start-up check passed (on
+    # the list's first fixture); a pair in one pass and a native draw over the
+    # list. One setting a test on the list's first fixture (rd_release_mali_gate
+    # at 1x, _enh at Enhanced 2x, _full at the window's size). No device: SKIP.
     if(Python3_FOUND)
-        file(MAKE_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/release_mali_gate")
-        add_test(NAME rd_release_mali_gate
-                 COMMAND "${CMAKE_COMMAND}" -DTOOL=$<TARGET_FILE:rd_replay_tool>
-                         -DFIXTURE_TOOL=$<TARGET_FILE:rd_fixture_tool>
-                         "-DFIXTURES=${ICO_FIXTURE_DIR}" "-DFIXTURE_HELPERS=${ICO_FIXTURE_HELPERS}"
-                         "-DLIST=${ICO_FIXTURE_DIR}/lists/release_mali.txt"
-                         "-DOUT=${CMAKE_CURRENT_BINARY_DIR}/release_mali_gate"
-                         "-DPYTHON=${Python3_EXECUTABLE}"
-                         "-DDIFF=${CMAKE_SOURCE_DIR}/tools/png_dirs_diff.py"
-                         "-DHEADERS=${CMAKE_CURRENT_SOURCE_DIR}"
-                         -P "${CMAKE_CURRENT_SOURCE_DIR}/test/rd_release_mali_gate.cmake")
-        set_tests_properties(rd_release_mali_gate PROPERTIES SKIP_REGULAR_EXPRESSION "SKIP:"
-                             TIMEOUT 10800 LABELS mali)
-        if(_op_ab_env)
-            set_tests_properties(rd_release_mali_gate PROPERTIES ENVIRONMENT "${_op_ab_env}")
-        endif()
+        # one setting a test, the list's first fixture (the script's -DSETTINGS and -DALL)
+        foreach(_rmg_shard "rd_release_mali_gate;mali" "rd_release_mali_gate_enh;malienh"
+                           "rd_release_mali_gate_full;malifull")
+            list(GET _rmg_shard 0 _rmg_name)
+            list(GET _rmg_shard 1 _rmg_setting)
+            file(MAKE_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/${_rmg_name}")
+            add_test(NAME ${_rmg_name}
+                     COMMAND "${CMAKE_COMMAND}" -DTOOL=$<TARGET_FILE:rd_replay_tool>
+                             -DFIXTURE_TOOL=$<TARGET_FILE:rd_fixture_tool>
+                             "-DFIXTURES=${ICO_FIXTURE_DIR}" "-DFIXTURE_HELPERS=${ICO_FIXTURE_HELPERS}"
+                             "-DLIST=${ICO_FIXTURE_DIR}/lists/release_mali.txt"
+                             "-DOUT=${CMAKE_CURRENT_BINARY_DIR}/${_rmg_name}"
+                             "-DSETTINGS=${_rmg_setting}"
+                             "-DPYTHON=${Python3_EXECUTABLE}"
+                             "-DDIFF=${CMAKE_SOURCE_DIR}/tools/png_dirs_diff.py"
+                             "-DHEADERS=${CMAKE_CURRENT_SOURCE_DIR}"
+                             -P "${CMAKE_CURRENT_SOURCE_DIR}/test/rd_release_mali_gate.cmake")
+            set_tests_properties(${_rmg_name} PROPERTIES SKIP_REGULAR_EXPRESSION "SKIP:"
+                                 TIMEOUT 10800 LABELS mali)
+            if(_op_ab_env)
+                set_tests_properties(${_rmg_name} PROPERTIES ENVIRONMENT "${_op_ab_env}")
+            endif()
+        endforeach()
     endif()
 endif()

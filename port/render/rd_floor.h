@@ -46,6 +46,15 @@
  *                 its pixels those of one GS pixel: against A less list
  *                 0's draws it prices the draws and vertices, against A
  *                 the raster, depth and pixels
+ *   lists 1 and 2's work, on A, each against A (the lists drawn after list
+ *   0 in its pass: the blended characters' parts and scenery cards, the sky)
+ *     A less list 1's draws, A less list 2's (left out at the RHI)
+ *     list 1, list 2 under the scissor form; list 1, list 2 untextured
+ *     lists 1-2 with neither depth test nor Z write (every fragment shaded)
+ *     lists 1-2 without their Z write (the test kept; the picture changes)
+ *     A form row's lists (FlRow formLo .. formHi, list 0 by default) take
+ *     the form from the first one's start; their own state is put back at
+ *     the first list past them
  *   the loads and stores, on the baseline
  *     SCENE's depth not copied for the fog (rd_core.c rd__depth_copy_take:
  *     the copy an earlier replay of the same frame took read again; the
@@ -67,7 +76,7 @@
  * Sites (one call each): rd_bench.c (switchSet, rd_bench_apply,
  * rd_bench_candidates, the marks), rd_replay.c replayFrame (each list's
  * start: rd__floor_list; the walk's end: rd__floor_walk_end) and replayCmd
- * (a state command of list 0: rd__floor_state), rd_pass_area.c (the area
+ * (a state command of a form list: rd__floor_state), rd_pass_area.c (the area
  * row's boxes), the RHI's draw gate (rhi_native.h rhi_bench_draw_gate).
  * The rows run only where the host's ROWS names them (bench-run floor;
  * port/platform/bench_rows.h ico_bench_rows_offer), never in a default run.
@@ -91,7 +100,7 @@ extern "C" {
 struct RdBenchFrame;
 struct Replay;
 
-#define RD_FL_ROWS 24 /* rows a frame at most (rd_bench.h RD_BENCH_S_FL0 ..) */
+#define RD_FL_ROWS 32 /* rows a frame at most (rd_bench.h RD_BENCH_S_FL0 ..) */
 
 /* The rows for frame b (classified), planned anew: their count (0 on a
    start after a lost one or without a device) */

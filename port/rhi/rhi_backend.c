@@ -6,6 +6,7 @@
  * (port/rhi/CMakeLists.txt), Vulkan first, so it is the default; [video]
  * backend or ICO_RHI_BACKEND picks another. */
 #include "rhi_backend.h"
+#include "rhi_ledger.h"
 #include "rhi_traffic.h"
 #include "rhi_fold.h" /* the tests' command fold (ICO_RHI_FOLD) */
 #include "rhi_start_note.h"
@@ -361,6 +362,19 @@ void rhi_release_leftovers(void)
 #endif
 }
 
+uint32_t rhi_left_in_driver(const void *window, bool *holdsWindow)
+{
+#ifdef ICO_RHI_HAVE_GL
+    return rhi_gl_left_in_driver(window, holdsWindow);
+#else
+    (void)window;
+    if (holdsWindow) {
+        *holdsWindow = false;
+    }
+    return 0;
+#endif
+}
+
 void rhi_shutdown(void)
 {
     RHI_GUARD();
@@ -521,6 +535,9 @@ RhiTexture rhi_create_texture(const RhiTextureDesc *desc)
     RHI_GUARD();
     const RhiTexture t = be()->create_texture(desc);
     rhi_traffic_texture_made(t, desc); /* its format for the passes' bytes */
+    if (g_rhiLedgerOn) {
+        rhi_ledger_texture_made(t, desc); /* the traffic ledger (rhi_ledger.h) */
+    }
     return t;
 }
 
@@ -558,6 +575,9 @@ RhiShader rhi_create_shader(const RhiShaderDesc *desc)
     } else {
         s = be()->create_shader(desc);
     }
+    if (g_rhiLedgerOn) {
+        rhi_ledger_shader_made(s, desc); /* the layers report's shader names */
+    }
     noteMade(); /* the window's lines read rhi_plan_progress there */
     return s;
 }
@@ -583,7 +603,11 @@ void rhi_destroy_bind_group_layout(RhiBindGroupLayout l)
 RhiBindGroup rhi_create_bind_group(const RhiBindGroupDesc *desc)
 {
     RHI_GUARD_SLOT(RHI_SLOT_NOW());
-    return be()->create_bind_group(desc);
+    const RhiBindGroup g = be()->create_bind_group(desc);
+    if (g_rhiLedgerOn) {
+        rhi_ledger_bind_group_made(g, desc);
+    }
+    return g;
 }
 
 RhiPipeline rhi_create_pipeline(const RhiPipelineDesc *desc)
@@ -591,6 +615,9 @@ RhiPipeline rhi_create_pipeline(const RhiPipelineDesc *desc)
     RHI_GUARD();
     const RhiPipeline p = be()->create_pipeline(desc);
     noteMade();
+    if (g_rhiLedgerOn) {
+        rhi_ledger_pipeline_made(p, desc);
+    }
     const RhiCreateHook hook = s_createHook;
     if (hook != NULL && p.id && desc != NULL) {
         hook(RHI_CREATE_PIPELINE, desc->debugName, 0);
@@ -602,21 +629,33 @@ uint32_t rhi_create_pipelines(const RhiPipelineDesc *descs, uint32_t n, RhiPipel
                               RhiPipelineBatch *batch)
 {
     RHI_GUARD();
-    return be()->create_pipelines(descs, n, out, batch);
+    const uint32_t made = be()->create_pipelines(descs, n, out, batch);
+    for (uint32_t i = 0; g_rhiLedgerOn && out && descs && i < n; i++) {
+        rhi_ledger_pipeline_made(out[i], &descs[i]);
+    }
+    return made;
 }
 
 RhiPipelineJobs *rhi_create_pipelines_begin(const RhiPipelineDesc *descs, uint32_t n,
                                             uint32_t maxThreads, bool lowPriority)
 {
     RHI_GUARD();
-    return be()->create_pipelines_begin(descs, n, maxThreads, lowPriority);
+    RhiPipelineJobs *jobs = be()->create_pipelines_begin(descs, n, maxThreads, lowPriority);
+    if (g_rhiLedgerOn) {
+        rhi_ledger_pipelines_begun(jobs, descs, n);
+    }
+    return jobs;
 }
 
 bool rhi_create_pipelines_end(RhiPipelineJobs *jobs, bool wait, RhiPipeline *out, float *ms,
                               uint32_t *threads)
 {
     RHI_GUARD();
-    return be()->create_pipelines_end(jobs, wait, out, ms, threads);
+    const bool done = be()->create_pipelines_end(jobs, wait, out, ms, threads);
+    if (done && g_rhiLedgerOn) {
+        rhi_ledger_pipelines_ended(jobs, out); /* (jobs freed: its address alone) */
+    }
+    return done;
 }
 
 void rhi_destroy_pipeline(RhiPipeline p)
@@ -693,6 +732,10 @@ void rhi_cmd_barrier(RhiCommandList cl, const RhiTextureBarrier *barriers, uint3
 void rhi_cmd_begin_render_pass(RhiCommandList cl, const RhiRenderPassDesc *pass)
 {
     rhi_traffic_pass(pass); /* the bytes it asks to load and store (CPU only) */
+    if (g_rhiLedgerOn) {
+        const RhiLimits *lim = rhi_limits();
+        rhi_ledger_pass(pass, lim && lim->loadOpNone, lim && lim->stencilAttachRo);
+    }
     if (g_rhiFoldOn && pass != NULL) {
         FOLD(2, pass->colorCount, pass->width, pass->height, (uint32_t)pass->area.x,
              (uint32_t)pass->area.y, pass->area.w, pass->area.h);
@@ -704,8 +747,10 @@ void rhi_cmd_begin_render_pass(RhiCommandList cl, const RhiRenderPassDesc *pass)
         }
         const RhiDepthAttachment *d = &pass->depth;
         FOLD(4, d->texture.id, (uint32_t)d->depthLoad, (uint32_t)d->stencilLoad,
-             fbits(d->clearDepth), d->clearStencil, d->readOnlyDepth ? 1u : 0u, (uint32_t)d->store,
-             (uint32_t)d->stencilStore, d->readable ? 1u : 0u);
+             fbits(d->clearDepth), d->clearStencil,
+             (d->readOnlyDepth ? 1u : 0u) | (d->stencilUntouched ? 2u : 0u) |
+                 (d->stencilDiscard ? 4u : 0u),
+             (uint32_t)d->store, (uint32_t)d->stencilStore, d->readable ? 1u : 0u);
     }
     be()->cmd_begin_render_pass(cl, pass);
 }
@@ -713,6 +758,9 @@ void rhi_cmd_begin_render_pass(RhiCommandList cl, const RhiRenderPassDesc *pass)
 void rhi_cmd_end_render_pass(RhiCommandList cl)
 {
     FOLD(5, 0u);
+    if (g_rhiLedgerOn) {
+        rhi_ledger_pass_end();
+    }
     be()->cmd_end_render_pass(cl);
 }
 
@@ -726,18 +774,27 @@ void rhi_cmd_set_viewport(RhiCommandList cl, const RhiViewport *vp)
 void rhi_cmd_set_scissor(RhiCommandList cl, const RhiRect *rect)
 {
     FOLD(7, (uint32_t)rect->x, (uint32_t)rect->y, rect->w, rect->h);
+    if (g_rhiLedgerOn) {
+        rhi_ledger_scissor(rect);
+    }
     be()->cmd_set_scissor(cl, rect);
 }
 
 void rhi_cmd_set_pipeline(RhiCommandList cl, RhiPipeline p)
 {
     FOLD(8, p.id != 0u ? 1u : 0u); /* (its caller folds what names it: rhi_fold.h) */
+    if (g_rhiLedgerOn) {
+        rhi_ledger_set_pipeline(p);
+    }
     be()->cmd_set_pipeline(cl, p);
 }
 
 void rhi_cmd_set_bind_group(RhiCommandList cl, uint32_t group, RhiBindGroup bg)
 {
     FOLD(9, group, bg.id);
+    if (g_rhiLedgerOn) {
+        rhi_ledger_set_bind_group(group, bg);
+    }
     be()->cmd_set_bind_group(cl, group, bg);
 }
 
@@ -745,6 +802,9 @@ void rhi_cmd_set_bind_group_offsets(RhiCommandList cl, uint32_t group, RhiBindGr
                                     const uint32_t *offsets, uint32_t count)
 {
     FOLD(10, group, bg.id, count);
+    if (g_rhiLedgerOn) {
+        rhi_ledger_set_bind_group(group, bg);
+    }
     for (uint32_t i = 0; g_rhiFoldOn && i < count; i++) {
         rhi_fold_words(&offsets[i], 1);
     }
@@ -778,7 +838,16 @@ void rhi_cmd_set_blend_constant(RhiCommandList cl, const float rgba[4])
 void rhi_cmd_set_depth_state(RhiCommandList cl, bool test, bool write, RhiCompare cmp)
 {
     FOLD(15, test ? 1u : 0u, write ? 1u : 0u, (uint32_t)cmp);
+    if (g_rhiLedgerOn) {
+        rhi_ledger_depth_state(test, write, cmp);
+    }
     be()->cmd_set_depth_state(cl, test, write, cmp);
+}
+
+void rhi_cmd_set_depth_bounds(RhiCommandList cl, float min, float max)
+{
+    FOLD(33, fbits(min), fbits(max));
+    be()->cmd_set_depth_bounds(cl, min, max);
 }
 
 void rhi_cmd_set_blend_state(RhiCommandList cl, const RhiBlendState *blend)
@@ -786,6 +855,9 @@ void rhi_cmd_set_blend_state(RhiCommandList cl, const RhiBlendState *blend)
     FOLD(16, blend->enable ? 1u : 0u, (uint32_t)blend->srcColor, (uint32_t)blend->dstColor,
          (uint32_t)blend->colorOp, (uint32_t)blend->srcAlpha, (uint32_t)blend->dstAlpha,
          (uint32_t)blend->alphaOp, blend->writeMask);
+    if (g_rhiLedgerOn) {
+        rhi_ledger_blend_state(blend);
+    }
     be()->cmd_set_blend_state(cl, blend);
 }
 
@@ -810,7 +882,18 @@ void rhi_cmd_draw(RhiCommandList cl, uint32_t vertexCount, uint32_t firstVertex,
         return; /* the rc bench's floor row: not recorded */
     }
     FOLD(18, vertexCount, firstVertex, instanceCount);
+    int q = -1;
+    if (g_rhiLedgerOn) {
+        rhi_ledger_draw(vertexCount, false);
+        q = rhi_ledger_layers_query(rhi_frame_slot()); /* the layers report */
+    }
+    if (q >= 0) {
+        rhi_cmd_begin_occlusion(cl, (uint32_t)q);
+    }
     be()->cmd_draw(cl, vertexCount, firstVertex, instanceCount);
+    if (q >= 0) {
+        rhi_cmd_end_occlusion(cl, (uint32_t)q);
+    }
 }
 
 void rhi_cmd_draw_indexed(RhiCommandList cl, uint32_t indexCount, uint32_t firstIndex,
@@ -820,7 +903,18 @@ void rhi_cmd_draw_indexed(RhiCommandList cl, uint32_t indexCount, uint32_t first
         return; /* the rc bench's floor row: not recorded */
     }
     FOLD(19, indexCount, firstIndex, (uint32_t)vertexOffset, instanceCount);
+    int q = -1;
+    if (g_rhiLedgerOn) {
+        rhi_ledger_draw(indexCount, true);
+        q = rhi_ledger_layers_query(rhi_frame_slot()); /* the layers report */
+    }
+    if (q >= 0) {
+        rhi_cmd_begin_occlusion(cl, (uint32_t)q);
+    }
     be()->cmd_draw_indexed(cl, indexCount, firstIndex, vertexOffset, instanceCount);
+    if (q >= 0) {
+        rhi_cmd_end_occlusion(cl, (uint32_t)q);
+    }
 }
 
 void rhi_cmd_copy_buffer(RhiCommandList cl, RhiBuffer src, uint64_t srcOffset, RhiBuffer dst,
@@ -843,6 +937,10 @@ void rhi_cmd_copy_texture(RhiCommandList cl, RhiTexture src, RhiRect srcRegion, 
                           int32_t dstX, int32_t dstY)
 {
     rhi_traffic_copy(src, RHI_ASPECT_COLOR, srcRegion);
+    if (g_rhiLedgerOn) {
+        rhi_ledger_copy(src, RHI_ASPECT_COLOR, dst,
+                        (RhiRect){dstX, dstY, srcRegion.w, srcRegion.h});
+    }
     FOLD(22, src.id, (uint32_t)srcRegion.x, (uint32_t)srcRegion.y, srcRegion.w, srcRegion.h, dst.id,
          (uint32_t)dstX, (uint32_t)dstY);
     be()->cmd_copy_texture(cl, src, srcRegion, dst, dstX, dstY);
@@ -853,6 +951,9 @@ void rhi_cmd_copy_texture_to_buffer(RhiCommandList cl, RhiTexture src, RhiViewAs
                                     uint32_t rowPitch)
 {
     rhi_traffic_copy(src, aspect, region);
+    if (g_rhiLedgerOn) {
+        rhi_ledger_copy(src, aspect, (RhiTexture){0}, region);
+    }
     FOLD(23, src.id, (uint32_t)aspect, (uint32_t)region.x, (uint32_t)region.y, region.w, region.h,
          dst.id, LO(dstOffset), HI(dstOffset), rowPitch);
     be()->cmd_copy_texture_to_buffer(cl, src, aspect, region, dst, dstOffset, rowPitch);
@@ -891,6 +992,9 @@ void rhi_cmd_dispatch(RhiCommandList cl, uint32_t gx, uint32_t gy, uint32_t gz)
 void rhi_cmd_resolve_color(RhiCommandList cl, RhiTexture src, RhiTexture dst)
 {
     FOLD(29, src.id, dst.id);
+    if (g_rhiLedgerOn) {
+        rhi_ledger_copy(src, RHI_ASPECT_COLOR, dst, (RhiRect){0, 0, 1u << 30, 1u << 30});
+    }
     be()->cmd_resolve_color(cl, src, dst);
 }
 

@@ -524,6 +524,10 @@ typedef struct RhiDepthStencilState {
     uint8_t stencilReadMask, stencilWriteMask;
     RhiStencilFace front,
         back; /* both faces identical for the game; two-sided kept for the shadow pass */
+    /* the depth bounds test on, its range dynamic (rhi_cmd_set_depth_bounds);
+     * only where RhiLimits.depthBounds (a pipeline asking for it elsewhere
+     * is refused) */
+    bool depthBounds;
 } RhiDepthStencilState;
 
 typedef struct RhiVertexAttr {
@@ -649,8 +653,36 @@ typedef struct RhiDepthAttachment {
     RhiLoadOp depthLoad, stencilLoad;
     float clearDepth;
     uint8_t clearStencil;
-    bool
-        readOnlyDepth; /* depth test without write and the same texture bound for sampling is NOT allowed; use a copy */
+    /* the pass neither writes the depth nor the stencil (the texture in
+     * RHI_STATE_DEPTH_READ: Vulkan DEPTH_STENCIL_READ_ONLY_OPTIMAL; D3D the
+     * read-only view), stored by no store op where the device has one.
+     * Its fragment shaders may sample the same texture's depth
+     * (RHI_ASPECT_DEPTH, RHI_STATE_DEPTH_READ) only where
+     * RhiLimits.depthSampledReadOnly says so, and then only with every one
+     * of these: both aspects loaded (RHI_LOAD_LOAD: a CLEAR or DONT_CARE
+     * load is a write), no pipeline of the pass writing depth or stencil.
+     * Elsewhere the caller samples a copy.  (Until the capability the rule
+     * was "not allowed; use a copy", from the RHI's first headers with no
+     * reason given; the backends without the capability keep that rule.) */
+    bool readOnlyDepth;
+    /* with readOnlyDepth, where RhiLimits.loadOpNone: the stencil aspect
+     * neither loaded nor stored (Vulkan LOAD_OP_NONE and STORE_OP_NONE: no
+     * access, its contents in memory kept), stencilLoad and stencilStore
+     * ignored.  The stencil is undefined to the pass: no pipeline drawn in
+     * it may test it.  Ignored (the stencil loaded) without loadOpNone */
+    bool stencilUntouched;
+    /* with readOnlyDepth, where RhiLimits.stencilAttachRo (the form for a
+     * device without loadOpNone): the stencil aspect a writable attachment
+     * (Vulkan DEPTH_READ_ONLY_STENCIL_ATTACHMENT_OPTIMAL, Vulkan 1.1 or
+     * VK_KHR_maintenance2), its load DONT_CARE and its store NONE where the
+     * device has the store op, else DONT_CARE: its contents undefined to
+     * the pass and AFTER it (the caller has proved no later reader before
+     * a write).  The depth aspect read-only and sampled as with
+     * readOnlyDepth (a depth-only view's descriptor in DEPTH_READ matches:
+     * Vulkan's layout matching rule for one aspect).  stencilUntouched
+     * wins where both are set; ignored (the stencil loaded) without the
+     * limit */
+    bool stencilDiscard;
     RhiStoreOp store;        /* the depth aspect */
     RhiStoreOp stencilStore; /* the stencil aspect (a format with one); zero stores it */
     /* the depth can be read by the pass's own fragment shaders as an input
@@ -702,6 +734,12 @@ typedef struct RhiLimits {
     uint32_t maxRenderTargetSize;
     bool dualSourceBlend; /* optional; without it rd blends in two passes */
     bool stencilWrap;     /* must be true */
+    /* the depth bounds test (Vulkan's optional depthBounds feature, enabled
+     * where offered; false on Direct3D and OpenGL): a pipeline with
+     * RhiDepthStencilState.depthBounds takes its range from
+     * rhi_cmd_set_depth_bounds (rd: the shadow volumes' closed groups,
+     * port/render/rd_volume_bounds.c) */
+    bool depthBounds;
     /* D32F (RHI_FMT_D32F, depth alone) can be a depth attachment: false on a
      * Vulkan driver without the attachment bit; the effects depth is then off */
     bool depth32Attachment;
@@ -778,6 +816,35 @@ typedef struct RhiLimits {
      * 0.875) of the pixel) */
     bool resolveInPass;
     bool standardSampleLocations;
+    /* depthSampledReadOnly: a pass whose depth is RhiDepthAttachment
+     * .readOnlyDepth may sample that texture's depth in its own fragment
+     * shaders (the conditions at readOnlyDepth).  Vulkan where the depth's
+     * store op NONE is offered (core 1.3 on dynamic rendering;
+     * VK_KHR/EXT_load_store_op_none or VK_QCOM_render_pass_store_ops on a
+     * VkRenderPass): the attachment and the sampled image both in
+     * DEPTH_STENCIL_READ_ONLY_OPTIMAL, the pass loading both aspects and
+     * storing neither, so the pass reads the image and writes nothing
+     * (the Vulkan registry's validusage.json, 1.4.357: VUID-vkCmdDraw-
+     * None-06886 and -06887, no depth or stencil write under a read-only
+     * layout; -10796 and -10797, a depth or stencil attachment written by
+     * an earlier draw of the subpass or by its load or store operations is
+     * accessed only as an attachment; -12339 and -12340, one read other
+     * than as an attachment is not written).  False where a read-only depth would
+     * still be stored (a store is a write), on OpenGL (a sampled texture
+     * attached to the bound framebuffer is a feedback loop), D3D11 and
+     * D3D12 (not wired: they keep the copy) */
+    bool depthSampledReadOnly;
+    /* loadOpNone: RhiDepthAttachment.stencilUntouched is honoured (Vulkan
+     * VK_ATTACHMENT_LOAD_OP_NONE: core in 1.4, else VK_KHR or
+     * VK_EXT_load_store_op_none; the QCOM extension has the store op
+     * alone), on a device that also has depthSampledReadOnly.  False on
+     * OpenGL, D3D11 and D3D12 (not wired) */
+    bool loadOpNone;
+    /* stencilAttachRo: RhiDepthAttachment.stencilDiscard is honoured
+     * (Vulkan 1.1, or VK_KHR_maintenance2 on 1.0: the layout
+     * DEPTH_READ_ONLY_STENCIL_ATTACHMENT_OPTIMAL), on a device that also
+     * has depthSampledReadOnly.  False on OpenGL, D3D11 and D3D12 */
+    bool stencilAttachRo;
     /* The destination read (RhiDstRead), each false where the device
      * lacks it:
      *   fragmentInterlock      Vulkan fragmentShaderPixelInterlock
@@ -1136,6 +1203,15 @@ void rhi_plan_end(void);
  * window_switch.c ico_window_switch_pump), and by rhi_init and rhi_shutdown
  * themselves, before the backend's. */
 void rhi_release_leftovers(void);
+/* The threads a backend left inside the driver that are still there
+ * (OpenGL's compile threads given up on, after a release pass; 0 for every
+ * other backend), on the window's thread.  *holdsWindow (may be NULL): one
+ * of them has its context current on window.  The window's close leaves
+ * SDL's video to the process's end while any is (port/platform/
+ * window_host.c): SDL_Quit destroys every window, unloads the OpenGL
+ * library whatever its load count and closes the display connection, all
+ * of which such a thread still uses should its driver call return. */
+uint32_t rhi_left_in_driver(const void *window, bool *holdsWindow);
 
 typedef enum RhiBackendKind {
     RHI_BACKEND_VULKAN = 0,
@@ -1509,6 +1585,12 @@ void rhi_cmd_set_blend_constant(RhiCommandList cl, const float rgba[4]);
  * RHI_DYN_BLEND one; a no-op on a backend whose limits say false.  The
  * backend skips a set equal to the last one and re-emits after a bind. */
 void rhi_cmd_set_depth_state(RhiCommandList cl, bool test, bool write, RhiCompare cmp);
+/* The depth bounds of the bound pipeline (RhiDepthStencilState.depthBounds):
+ * a fragment is kept only where the depth already stored at its sample lies
+ * in [min, max].  Set after each bind of such a pipeline, before its draws;
+ * a no-op for a pipeline without the test and on a backend without
+ * RhiLimits.depthBounds. */
+void rhi_cmd_set_depth_bounds(RhiCommandList cl, float min, float max);
 void rhi_cmd_set_blend_state(RhiCommandList cl, const RhiBlendState *blend);
 
 /* A by-region barrier inside the open pass between the attachments'

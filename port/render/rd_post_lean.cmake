@@ -52,3 +52,9 @@ if(ICO_RUN_TESTS AND TARGET rd_replay_tool)
         endif()
     endforeach()
 endif()
+
+include(rd_l0_price.cmake)
+include(rd_try_rows.cmake)
+include(rd_vtx_price.cmake) # VTXPRICE: the vertex and binning side priced
+include(rd_fold_dead.cmake)
+include(rd_reduce_window.cmake) # STRUCT: the reduction into the window

@@ -2095,6 +2095,44 @@ static bool vkr_create_device(void)
             }
         }
     }
+    /* VK_ATTACHMENT_LOAD_OP_NONE (a read-only pass's stencil neither loaded
+     * nor stored, rhi.h RhiDepthAttachment.stencilUntouched): core in 1.4;
+     * below, VK_KHR or VK_EXT_load_store_op_none (enabled here unless the
+     * store op's choice above enabled it; VK_QCOM_render_pass_store_ops has
+     * the store op alone) */
+    g_vkr.loadOpNone = g_vkr.apiVersion >= VK_API_VERSION_1_4;
+    const char *loadNoneHow = g_vkr.loadOpNone ? "core 1.4" : NULL;
+    {
+        static const char *const loadNone[] = {
+            VK_KHR_LOAD_STORE_OP_NONE_EXTENSION_NAME,
+            VK_EXT_LOAD_STORE_OP_NONE_EXTENSION_NAME,
+        };
+        for (size_t i = 0; i < sizeof loadNone / sizeof loadNone[0] && !g_vkr.loadOpNone; i++) {
+            if (!vkr_device_has_ext(g_vkr.phys, loadNone[i])) {
+                continue;
+            }
+            bool listed = false;
+            for (uint32_t j = 0; j < extCount; j++) {
+                listed = listed || strcmp(exts[j], loadNone[i]) == 0;
+            }
+            if (!listed) {
+                exts[extCount++] = loadNone[i];
+            }
+            g_vkr.loadOpNone = true;
+            loadNoneHow = loadNone[i];
+        }
+    }
+    /* the form without it: DEPTH_READ_ONLY_STENCIL_ATTACHMENT_OPTIMAL
+     * (Vulkan 1.1, or VK_KHR_maintenance2 on 1.0: viewUsage above), the
+     * stencil writable so its load can be DONT_CARE */
+    g_vkr.stencilAttachRo = g_vkr.viewUsage;
+    VKR_LOG("load op none: %s (a read-only pass's stencil %s)",
+            loadNoneHow ? loadNoneHow : "not offered (no VK_KHR or VK_EXT_load_store_op_none)",
+            loadNoneHow ? "can be left unloaded and unstored"
+            : g_vkr.stencilAttachRo
+                ? "can be left unloaded in the layout DEPTH_READ_ONLY_STENCIL_ATTACHMENT_OPTIMAL, "
+                  "its contents discarded"
+                : "is loaded");
 #ifdef ICO_RHI_MOLTENVK
     /* the subset MoltenVK implements, with its features (below) */
     const bool portability = vkr_device_has_ext(g_vkr.phys, "VK_KHR_portability_subset");
@@ -2118,6 +2156,10 @@ static bool vkr_create_device(void)
             avail.pipelineStatisticsQuery == VK_TRUE ? "offered" : "not offered");
     /* ICO_VK_FAKE_NO_DUAL=1 leaves the feature off, as on a device without
      * it (tests: rhi_vk_nodual) */
+    /* the depth bounds test (RhiLimits.depthBounds: the shadow volumes'
+     * closed groups, port/render/rd_volume_bounds.c), enabled where offered */
+    g_vkr.depthBounds = avail.depthBounds == VK_TRUE;
+    VKR_LOG("depth bounds: %s", g_vkr.depthBounds ? "offered (enabled)" : "not offered");
     const char *fakeNoDual = getenv("ICO_VK_FAKE_NO_DUAL");
     g_vkr.dualSrcBlend =
         avail.dualSrcBlend == VK_TRUE && !(fakeNoDual && fakeNoDual[0] && fakeNoDual[0] != '0');
@@ -2973,6 +3015,7 @@ static bool vkr_create_device(void)
         .features =
             {
                 .dualSrcBlend = g_vkr.dualSrcBlend ? VK_TRUE : VK_FALSE,
+                .depthBounds = g_vkr.depthBounds ? VK_TRUE : VK_FALSE,
                 .samplerAnisotropy = g_vkr.anisotropy ? VK_TRUE : VK_FALSE,
                 .occlusionQueryPrecise = g_vkr.occPrecise ? VK_TRUE : VK_FALSE,
                 .textureCompressionBC = g_vkr.bc ? VK_TRUE : VK_FALSE,
@@ -3244,6 +3287,7 @@ static void vkr_fill_limits(void)
     }
     o->dualSourceBlend = g_vkr.dualSrcBlend; /* optional */
     o->stencilWrap = true;                   /* core Vulkan */
+    o->depthBounds = g_vkr.depthBounds;      /* optional */
     o->depth32Attachment = g_vkr.d32fAttachment;
     /* a D24 depth copies out as packed 24-bit words, not floats */
     o->depthReadback = g_vkr.dsFormat == VK_FORMAT_D32_SFLOAT_S8_UINT;
@@ -3294,6 +3338,13 @@ static void vkr_fill_limits(void)
      * rendering's resolve attachments, 4 samples */
     o->resolveInPass = !g_vkr.legacyPasses && (g_vkr.msaaCounts & 4u) != 0u;
     o->standardSampleLocations = g_vkr.props.limits.standardSampleLocations == VK_TRUE;
+    /* a read-only depth sampled by its own pass (rhi.h): where its store
+     * op is NONE (vk_cmd.c rhi_cmd_begin_render_pass, the same test) */
+    o->depthSampledReadOnly =
+        g_vkr.legacyPasses ? g_vkr.storeOpNone : g_vkr.apiVersion >= VK_API_VERSION_1_3;
+    /* its stencil left untouched (rhi.h RhiDepthAttachment.stencilUntouched) */
+    o->loadOpNone = o->depthSampledReadOnly && g_vkr.loadOpNone;
+    o->stencilAttachRo = o->depthSampledReadOnly && g_vkr.stencilAttachRo;
     /* the destination read (vkr_create_device) */
     o->fragmentInterlock = g_vkr.interlock;
     o->rov = false;

@@ -1,0 +1,8 @@
+# rd_reduce_float_ab and rd_reduce_float_ab_sabotage (port/render/test/rd_reduce_float_ab.cmake):
+# the reduction's draw at one SCENE texel a pixel by its float bodies against today's entry.  A
+# name a line; three of lists/reduce_hw.txt's fixtures (the PowerVR phone's F12 frame, a
+# character's shadow at 21:9, the main gate), few enough for the test to stay under two minutes
+# on lavapipe.
+fx-phone-4657
+fx-shadow-wide
+fx-gate-102

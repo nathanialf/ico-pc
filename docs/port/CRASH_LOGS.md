@@ -15,7 +15,7 @@ Sources: `port/render/rd_loss_test.c` (`rd_loss_test.h`,
 `port/platform/gsl_faults.c` (`gsl_faults.h`), the loss dump in
 `port/platform/window_loss.c`, the run before's lines in
 `port/platform/exit_info.c`. Tests: `rd_shape`, `rd_loss_test_pick`,
-`system_log`, `gsl_faults` ([TESTING_PROGRAMS_RENDER_2.md](TESTING_PROGRAMS_RENDER_2.md),
+`system_log`, `gsl_faults` ([TESTING_PROGRAMS_RENDER.md](TESTING_PROGRAMS_RENDER.md),
 [TESTING_PROGRAMS_2.md](TESTING_PROGRAMS_2.md)).
 
 ## The start-up checks' frame copies

@@ -72,7 +72,7 @@
 #include "rd_mblur_spec.h"
 #include "rd_mblur_forms.h"
 #include "rd_mblur_gather.h"
-#include "rd_mblur_axis.h" /* the motion blur's source noted for its table's group */
+#include "rd_mblur_axis.h" /* the motion blur's source for its table */
 #include "rd_fx_plain.h"
 #include "rd_fx_blend.h"
 #include "rd_fx_box.h"
@@ -86,25 +86,28 @@
 #include "rd_plain_draw.h" /* rd_plain_draw_on: plain_corner_vs */
 #include "rd_drawjoin.h"
 #include "rd_replay.h"
+#include "rd_try_rows.h" /* the experiment rows' fog (rd_try_fog_half.c) */
 #include "rd_fog_early.h"
+#include "rd_fog_ro.h"
 #include "rd_aura_move.h" /* the aura's small passes at the shadow break */
 #include "rd_aa0_pairs.h" /* the softening's AA0 by bilinear pairs */
 #include "rd_aa0_quads.h" /* and by bilinear quads */
-#include "rd_aa0_rows.h"  /* and in two steps, rows then column */
-#include "rd_turn_all.h"  /* the overlay turned into the image (the present) */
+#include "rd_aa0_rows.h"  /* and rows then column */
+#include "rd_turn_all.h"  /* the overlay turned into the image */
 #include "rd_shadow_box.h"
 #include "rd_onepass_comp.h"
 #include "rd_onepass_screen.h" /* the screen draws' and the fog's pairs */
 #include "rd_fog_one.h"        /* the crack fill in the fog's pass (doFog) */
 #include "rd_shadowres.h"
 #include "rd_shadow_tile.h"
-#include "rd_snap_tile.h"    /* the shadow tiles on the snapshot path */
-#include "rd_shadow_rects.h" /* the shadow composites over their rectangles */
-#include "rd_soft_fold.h"    /* the softening in the reduction: the hooks */
-#include "rd_post_cost.h"    /* the rc bench's splits of the motion blur and the softening */
-#include "rd_cost_split.h"   /* the rc bench's splits of list 3, list 0 and the glow */
-#include "rd_floor.h"        /* the rc bench's floor rows */
-#include "rd_bench_skip.h"   /* the rc bench's pinned rows: actions passed over at the walk */
+#include "rd_snap_tile.h"     /* the shadow tiles on the snapshot path */
+#include "rd_shadow_rects.h"  /* the shadow composites over their rectangles */
+#include "rd_soft_fold.h"     /* the softening in the reduction: the hooks */
+#include "rd_post_cost.h"     /* the rc bench's blur and softening splits */
+#include "rd_cost_split.h"    /* the rc bench's list 3, 0 and glow splits */
+#include "rd_volume_bounds.h" /* the volumes' closed groups */
+#include "rd_floor.h"         /* the rc bench's floor rows */
+#include "rd_bench_skip.h"    /* the rc bench's pinned rows */
 #include "rd_stencil_selftest.h"
 #include "rd_submit.h"
 #include "rd_upscale.h"
@@ -118,6 +121,9 @@
 #include "rd_adreno_rows.h" /* the rc bench's adreno rows */
 #include "rd_tail_depth.h"  /* the last step without SCENE's dead depth */
 #include "rd_later.h"       /* compiled after the start (OpenGL) */
+#include "rd_sheet_half.h"
+#include "rd_f2b.h" /* list 0 front to back */
+#include "rd_cost_rows.h"
 
 /* the snapshots taken, copies and swaps alike (rd__blur_snapshot_count) */
 static uint64_t s_blurSnapCount;
@@ -1240,6 +1246,7 @@ static RhiSampler texSampler(RdFilter mag, RdFilter min, RdWrap s, RdWrap t, int
     }
     int m = (int)mag, n = (int)min, aniso = g_rd.filterUpgrade >= RD_FILTER_UPGRADE_ANISOTROPIC;
     rd__cost_split_sampler(&m, &n, &mipmapped, &aniso); /* the rc bench's list 0 rows */
+    rd__reduce_nearest_filter(&m, &n); /* the reduction one texel a pixel (rd_present_scene.h) */
     if (mipmapped == 0) {
         replacement = 0; /* a cost split row's first level alone */
     }
@@ -1264,9 +1271,6 @@ static void msaaAttach(RdTargetRec *c, RdTargetRec *d, RhiLoadOp colorLoad, RhiL
                        float clearDepth, RhiTexture *colorTex, RhiTexture *depthTex);
 
 static bool depthWantsReadable(const RdTargetRec *c, const RdTargetRec *d);
-
-/* the fog's depth copied where SCENE's pass is ended anyway (rd_fog_early.h) */
-static void fogEarlyTake(RdTargetRec *d, uint32_t did, RhiLoadOp depthLoad);
 
 static void endPass(Replay *r)
 {
@@ -1455,7 +1459,7 @@ static void beginPass(Replay *r, RdTargetRec *c, RdTargetRec *d, uint32_t cid, u
     }
     endPass(r);
     if (d && !storage && !ms && !s_ms.active && s_ms.want <= 1u) {
-        fogEarlyTake(d, did, depthLoad); /* no pass open: the fog's copy, when due */
+        rd__fog_early_take(r, d, did, depthLoad, stencilLoad); /* the fog's copy or read */
     }
     if (ms && s_ms.ended) {
         /* what endPass recorded closed the epoch: single-sampled */
@@ -1480,7 +1484,7 @@ static void beginPass(Replay *r, RdTargetRec *c, RdTargetRec *d, uint32_t cid, u
                                   : RHI_STATE_RENDER_TARGET);
         if (d) {
             rd__transition(s_cl, d->depth, &d->depthState,
-                           depthRead ? RHI_STATE_RENDER_TARGET_READ : RHI_STATE_DEPTH_WRITE);
+                           depthRead ? RHI_STATE_RENDER_TARGET_READ : rd__fog_ro_depth_state(did));
         }
     }
     RhiStoreOp depthStore = RHI_STORE_STORE; /* the store plan (rd_store_plan.c) */
@@ -1513,10 +1517,16 @@ static void beginPass(Replay *r, RdTargetRec *c, RdTargetRec *d, uint32_t cid, u
     }
     p.width = c->tw;
     p.height = c->th;
+    const RdPerfSceneDesc pd = {
+        c->color.id, d ? did : 0u,
+        storage,     ms,
+        depthRead,   colorLoad == RHI_LOAD_CLEAR || (d && depthLoad == RHI_LOAD_CLEAR)};
+    rd__perf_hooks_scene(&pd); /* a break's names */
     rd__perf_pass(s_cl, RD_PERF_PASS_RENDER, cid, c->tw, c->th, r->perfPost);
     rd__pass_area_begin(&p, c, cid, r->passSerial + 1u, ms, storage); /* rd_pass_area.c */
     rd__shadow_merge_arm(&p, cid, d ? did : 0u, r->passSerial + 1u, ms, storage);
-    rd__stencil_cut_pass(&p, ms); /* rd_stencil_selftest.c: counted, poisoned for tests */
+    rd__stencil_cut_pass(&p, ms);         /* rd_stencil_selftest.c: counted, poisoned for tests */
+    rd__fog_ro_pass(r, d ? did : 0u, &p); /* the fog's read in place: read-only */
     rhi_cmd_checkpoint(s_cl, passPush(RD_PASSK_PASS, cid, c->tw, c->th, d ? did : 0, d ? d->tw : 0,
                                       d ? d->th : 0, storage, r->perfPost));
     rhi_cmd_begin_render_pass(s_cl, &p);
@@ -2374,7 +2384,7 @@ static void noteMipUse(RdTexRec *t, const RdDrawState *d)
     if (boost == t->mipBuiltBoost && (!boost || want == t->mipBuiltRef)) {
         return;
     }
-    rd__hold_tex_changed(); /* its levels made again (rd_hold.h) */
+    rd__hold_tex_changed(t, RD_HOLD_TEX_LEVELS); /* its levels made again (rd_hold.h) */
     if (!t->dirty) {
         g_rd.texDirtyCount++;
     }
@@ -2979,7 +2989,8 @@ static RhiBindGroup bindDrawEx(Replay *r, const DrawSetup *ds, RhiRect *scOut, u
      * choose the pass kind per draw (keepStorage: doScreen, the VU draws,
      * the fog); every other draw needs the colour attachment */
     if (!r->passOpen || r->passColor != r->st.color || r->passDepth != ds->tdId ||
-        (r->passStorage && !keepStorage) || (ds->dateStencil && !r->passReadable)) {
+        (r->passStorage && !keepStorage) || (ds->dateStencil && !r->passReadable) ||
+        rd__fog_ro_breaks(r, ds)) {
         rd__last_store_arm(r->st.color, ds->tdId); /* a draw's own pass (rd_pass_cut.c) */
         /* the first draw after a swap writes every texel (blurSwapTarget):
          * its colour need not be loaded, outside the MSAA epoch */
@@ -4147,10 +4158,13 @@ static void doShadowStripIn(Replay *r, const RdFrame *f, const RdCmd *c)
         }
         const RdScreenVtx *v = (const RdScreenVtx *)(f->payload + c->u[1]);
         rd__shadow_box_strip_v(v, n, &r->st);
-        IcoSpriteVertex *o = (IcoSpriteVertex *)(g_rd.ringMap[s_slot] + vOff);
+        /* closed groups under the depth bounds: rd_volume_bounds.c */
+        IcoSpriteVertex *o =
+            rd__volume_bounds_in(&r->st, count, (IcoSpriteVertex *)(g_rd.ringMap[s_slot] + vOff));
         for (uint32_t i = 0; i < n; i++) {
             convVtx(&v[i], 1, 1.0f, 1.0f, noOff, &o[i]);
         }
+        rd__volume_bounds_out();
     } else {
         const uint32_t n = c->u[0];
         const uint32_t nt = n >= 3 ? n - 2 : 0;
@@ -4181,11 +4195,21 @@ static void doShadowStripIn(Replay *r, const RdFrame *f, const RdCmd *c)
     if (!g2.id) {
         return;
     }
+    if (rd__cost_split_volumes_pixel()) {
+        /* the rc bench's diagnostic row: every vertex and draw kept, the
+         * fill left out (the next draw's bindDraw sets its own scissor) */
+        const RhiRect px = {0, 0, 1u, 1u};
+        rhi_cmd_set_scissor(s_cl, &px);
+    }
     rhi_cmd_set_vertex_buffer(s_cl, 0, g_rd.ring[s_slot], vOff);
     IcoDrawCB cb;
     memset(&cb, 0, sizeof(cb));
     cb.tex[0] = cb.tex[1] = cb.tex[2] = cb.tex[3] = 1.0f;
     RdUniform g1 = rd__draw_group(&cb);
+    if (c->b[0] == RD_SHADOW_TRIS &&
+        rd__volume_bounds_draw(s_cl, &r->st, ds.tc->format, r->frameBG, g1, g2)) {
+        return;
+    }
     uint32_t first = 0;
     for (int decr = 0; decr < 2; decr++) {
         if (count[decr] == 0) {
@@ -4437,32 +4461,18 @@ void rd__shadow_count_forget(void)
  * binds it takes it back to DEPTH_WRITE (beginPass). */
 static RhiTexture s_fogLut;
 
+RhiTexture rd__fog_lut_tex(void)
+{
+    return s_fogLut;
+}
+
 static RhiState s_fogLutState;
 
 static RdDepthCopy s_fogDepth; /* the depth's copy on the RD_FOG_COPY path */
 
-/* the copy taken at a pass's begin for this replay's fog (rd_fog_early.h) */
-static RdFogSource s_fogEarlySrc;
-
-static void fogEarlyTake(RdTargetRec *d, uint32_t did, RhiLoadOp depthLoad)
+RdDepthCopy *rd__replay_fog_depth(void)
 {
-    if (!rd__fog_early_due(did, depthLoad == RHI_LOAD_LOAD)) {
-        return;
-    }
-    bool ok = false;
-    if (rd__fog_early_path_ok(d, d)) {
-        /* the copy path: the fog's own source, as doFog would take it */
-        ok = rd__fog_source(s_cl, d, &s_fogDepth, &s_fogEarlySrc) && !s_fogEarlySrc.buffer;
-    } else if (rd__fog_early_held_path_ok(d, d)) {
-        /* the in-place read (rd_fog_one.h, the tile-based order): a copy all
-         * the same, so the depth stays bound in the open pass */
-        memset(&s_fogEarlySrc, 0, sizeof(s_fogEarlySrc));
-        s_fogEarlySrc.tex = rd__depth_copy_take(s_cl, d, &s_fogDepth, "rd fog depth");
-        s_fogEarlySrc.state = &s_fogDepth.state;
-        s_fogEarlySrc.aspect = RHI_ASPECT_DEPTH;
-        ok = s_fogEarlySrc.tex.id != 0;
-    }
-    rd__fog_early_taken(ok);
+    return &s_fogDepth;
 }
 
 void rd__scene_caches_free(void)
@@ -4670,7 +4680,7 @@ static void doFog(Replay *r, const RdFrame *f, const RdCmd *c)
     if (local) {
         rd__fog_source_local(tz, &src);
     } else if (fe == RD_FE_HELD) {
-        src = s_fogEarlySrc; /* the copy taken at the pass's begin: the same depth */
+        src = *rd__fog_early_src(); /* taken at the pass's begin: the same depth */
     } else if (fogMs) {
         memset(&src, 0, sizeof(src));
         rd__transition(s_cl, s_ms.depth, &s_ms.depthState, RHI_STATE_SHADER_READ);
@@ -4786,6 +4796,14 @@ static void doFog(Replay *r, const RdFrame *f, const RdCmd *c)
     if (!g2.id) {
         return;
     }
+    /* the rc bench's fixed-cost rows (rd_cost_rows.h): no draw, or one pixel */
+    if (rd__cost_rows_fog() != RD_CR_FOG_DRAWN && !fogFill) {
+        rd__cost_rows_note();
+        if (rd__cost_rows_fog() == RD_CR_FOG_NO_DRAW) {
+            return;
+        }
+        rhi_cmd_set_scissor(s_cl, &(const RhiRect){0, 0, 1, 1});
+    }
     rhi_cmd_set_vertex_buffer(s_cl, 0, g_rd.ring[s_slot], vOff);
     /* the local read: the pass's depth writes so far visible to the reads */
     if (local) {
@@ -4835,7 +4853,7 @@ static void doFog(Replay *r, const RdFrame *f, const RdCmd *c)
         rd__set_pipeline(s_cl, pipe, &useKey);
         rd__bind_uniform(s_cl, 0, frame);
         rd__bind_uniform(s_cl, 1, rd__draw_group(&cb));
-        rhi_cmd_set_bind_group(s_cl, 2, g2);
+        rhi_cmd_set_bind_group(s_cl, 2, rd__tr_fog_group(r, g2, &useKey, &cb, out, nv, &src, zid));
         dstBind(r, &dp[i].key);
         drawCmd(s_cl, nv, 0, 1);
         if (!rd__no_dual_second(dp, i)) {
@@ -4868,6 +4886,7 @@ static void doFog(Replay *r, const RdFrame *f, const RdCmd *c)
         rd__fog_edge_record(s_cl, tz, zid, &src,
                             p.lutOffset != ~0u ? f->payload + p.lutOffset : NULL);
     }
+    rd__fog_ro_resume(zid);  /* the read-only pass those reads ended begun again */
     rd__scene_border_arm(r); /* SCENE's outer columns repeated (rd_blur_border.c) */
     (void)topo;
 }
@@ -4984,7 +5003,7 @@ static bool blurCoversTarget(const Replay *r, const RdTargetRec *tc, const RdPos
 static bool blurSwapTarget(Replay *r, RdTargetRec *tc)
 {
     rd__crack_fill_snap(r, tc);
-    endPass(r);
+    rd__crack_fill_swapping() ? endPassFor(r, tc->color.id) : endPass(r); /* rd_late_pass.h */
     if (!snapEnsure(tc)) {
         return false;
     }
@@ -5152,42 +5171,7 @@ static uint32_t blurAbove1xSteps(const RdTargetRec *tc, const RdTargetRec *src, 
     return leaves ? sx * 4096u + sy : 0;
 }
 
-/* fx_sprite_u_ps's texture group: t1 and t2 through their RGBA8_UINT views
- * (RHI_ASPECT_UINT), the sampler slot filled and unused; one per pair of
- * textures and bind epoch, as rd__tex_group_date caches its own */
-static RhiBindGroup blurUintGroup(RhiTexture t1, RhiTexture t2)
-{
-    static struct {
-        uint32_t epoch, t1, t2;
-        RhiBindGroup group;
-    } cache[16];
-
-    const uint32_t h = ((t1.id * 2654435761u) ^ (t2.id * 2246822519u)) >> 28;
-    if (cache[h].epoch == s_bindEpoch && cache[h].t1 == t1.id && cache[h].t2 == t2.id) {
-        return cache[h].group;
-    }
-    RhiBinding b[3];
-    memset(b, 0, sizeof(b));
-    b[0].slot = 1;
-    b[0].type = RHI_BIND_SAMPLED_TEXTURE;
-    b[0].texture = t1;
-    b[0].aspect = RHI_ASPECT_UINT;
-    b[1].slot = 1;
-    b[1].type = RHI_BIND_SAMPLER;
-    b[1].sampler = g_rd.samplers[0];
-    b[2].slot = 2;
-    b[2].type = RHI_BIND_SAMPLED_TEXTURE;
-    b[2].texture = t2;
-    b[2].aspect = RHI_ASPECT_UINT;
-    const RhiBindGroup g = bindGroup(g_rd.layoutTex, b, 3);
-    if (g.id) {
-        cache[h].epoch = s_bindEpoch;
-        cache[h].t1 = t1.id;
-        cache[h].t2 = t2.id;
-        cache[h].group = g;
-    }
-    return g;
-}
+#include "rd_replay_blur_uint.inc"
 
 /* fx_sprite_ps's DrawCB.aux1 from the fields doBlurSpriteDraw filled
  * (fx_sprite.hlsl): x, y the UV divides' reciprocals 1 / (x1 - x0),
@@ -5253,9 +5237,11 @@ static void doBlurSpriteDraw(Replay *r, const RdFrame *f, const RdCmd *c)
             flushScreenRun(r); /* the run before keeps its own flags */
         }
         r->a1xGs = gs;
-        flushScreenRun(r);     /* nothing before it in its run */
-        rd__reduce_hw_begin(); /* its own entry's window (rd_reduce_hw.c) */
+        flushScreenRun(r);                          /* nothing before it in its run */
+        rd__reduce_hw_begin();                      /* its own entry's window (rd_reduce_hw.c) */
+        rd__reduce_nearest_begin(&r->st, snap, gs); /* nearest at one texel a pixel */
         doScreen(r, &sf, &sc);
+        rd__reduce_nearest_end();
         flushScreenRun(r); /* the fallback sprite is a run of its own */
         rd__reduce_hw_end();
         r->a1xGs = 0;
@@ -5611,7 +5597,9 @@ static uint32_t replayCmd(Replay *r, const RdFrame *f, int l, uint32_t i, uint32
 {
     const RdCmd *c = &f->lists[l].cmds[i];
     g_rdStoreOrd = ord;
+    rd__sheet_half_cmd(r, c); /* the reduced sheets onto SCENE first (rd_sheet_half.h) */
     if (r->passOpen && rd__pass_area_due(g_rdStoreOrd, r->passSerial)) {
+        rd__perf_hooks_end_note(RD_BREAK_SUB_AREA);
         endPass(r); /* past the open pass's area commands (rd_pass_area.c) */
     }
     rd__replay_fold_at(i);
@@ -5630,6 +5618,7 @@ static uint32_t replayCmd(Replay *r, const RdFrame *f, int l, uint32_t i, uint32
     if (rd__layer_due(g_rdStoreOrd) || (c->type == RDC_UPSCALE_POINT && rd__upscale_point_on())) {
         flushScreenRun(r); /* SCENE's last draws before the upscaler reads it */
         rd__replay_vu_flush(r);
+        rd__perf_hooks_end_note(RD_BREAK_SUB_LAYER);
         endPass(r);
         /* the plain FrameCB mapping: the hook's passes set their own
          * viewports, as the present's do (the exact one shrank its
@@ -5649,6 +5638,7 @@ static uint32_t replayCmd(Replay *r, const RdFrame *f, int l, uint32_t i, uint32
     }
     if (rd__cost_split_break(l, i, c->type, r->passOpen != 0, r->passColor, r->st.color,
                              r->st.ds.test.date != RD_DATE_OFF)) {
+        rd__perf_hooks_end_note(RD_BREAK_SUB_BENCH);
         endPass(r); /* the rc bench's extra break: this draw begins SCENE again (rd_cost_split.h) */
     }
     if (c->type != RDC_SCREEN && c->type != RDC_NOP && c->type != RDC_OVERLAY_TEXT) {
@@ -5672,6 +5662,7 @@ static uint32_t replayCmd(Replay *r, const RdFrame *f, int l, uint32_t i, uint32
     if (rd__clear_skip_due(g_rdStoreOrd, &lazyId, lazyCol)) {
         pendClear(r, lazyId, rd__target_rec(lazyId), lazyCol, 0, 0);
         s_pend.lazy = true;
+        rd__const_note_before(); /* before this action, not by it */
     }
     if (rd__adreno_probe_due(l, c)) {
         rd__adreno_draw(r, l); /* the rc bench's adreno row: its draw (rd_adreno_rows.h) */
@@ -5753,7 +5744,7 @@ static void auraMoveRun(Replay *r, const RdFrame *f, const RdAuraMovePlan *plan,
     rd__replay_fold_list(al->cmds, al->count, RD_AURA_LIST, headHalf);
     uint32_t end = plan->count; /* past the last command drawn here (a fold may read on) */
     for (uint32_t i = 0; i < plan->count; i++) {
-        if (rd__bench_skip(RD_AURA_LIST, i)) {
+        if (rd__bench_skip(RD_AURA_LIST, i) || rd__aura_cost_skip_small()) {
             continue; /* the rc bench's pinned row here as in place (rd_bench_skip.h) */
         }
         i += replayCmd(r, f, RD_AURA_LIST, i, plan->base + i, headHalf);
@@ -5771,7 +5762,7 @@ static void auraMoveRun(Replay *r, const RdFrame *f, const RdAuraMovePlan *plan,
     r->perfTargetEffect = effect;
     r->halfAdded = half;
     g_rdStoreOrd = ord;
-    rd__aura_move_ran(end);
+    rd__aura_move_ran(r, end);
 }
 
 /* a command rd_aura_move.c drew at the shadow break: its state alone */
@@ -5813,6 +5804,7 @@ static bool replayFrame(const RdFrame *f, int keep, bool present)
     rd_cpu_start();                       /* the upload's phases (rd_cpu_phase.c) */
     f = rd__hold_frame(f, keep, present); /* the paused scene's hold (rd_hold.c) */
     f = rd__vis_frame(f, keep);           /* the scene draws off the target: NOPs (rd_vis.c) */
+    f = rd__f2b_frame(f, keep);           /* list 0's opaque runs front to back (rd_f2b.c) */
     rd_cpu_mark(RD_CPU_U_CULL);
     /* the pass window's count starts again (rd__replay_set_window) */
     g_rdWin.passes = g_rdWin.lastDraws = g_rdWin.drawn = 0;
@@ -5925,6 +5917,7 @@ static bool replayFrame(const RdFrame *f, int keep, bool present)
         g_rdStoreOrd = planBase += list->count;
         flushScreenRun(&r); /* a run does not cross a list (its timestamp) */
         rd__replay_vu_flush(&r);
+        rd__sheet_half_list_end(&r, l);
         rd__perf_stamp(s_cl, RD_PERF_TS_LIST0 + (uint32_t)l);
         /* the next list's work is the effect of the target in force, not
          * of this list's last post sprite: the motion blur, the last sprite
@@ -5947,6 +5940,7 @@ static bool replayFrame(const RdFrame *f, int keep, bool present)
     if (rd__adreno_probe_due(-1, NULL)) {
         rd__adreno_draw(&r, -1); /* the rc bench's adreno row: its pass after the walk */
     }
+    rd__gpuclock_draw(&r); /* the rc bench's calibration pass (rd_gpuclock.h) */
     rd__store_plan_end();
     rd_cpu_picture(f->number); /* the walk's end: the picture's phases folded */
     rd__vu_skin_end();         /* outside every pass */
@@ -6129,11 +6123,13 @@ void rd__replay_flush_run(Replay *r)
 
 void rd__replay_end_pass(Replay *r)
 {
+    rd__perf_hooks_end_note(RD_BREAK_SUB_ENDED);
     endPass(r);
 }
 
 void rd__replay_end_pass_for(Replay *r, uint32_t tex)
 {
+    rd__perf_hooks_end_note(RD_BREAK_SUB_ENDED);
     endPassFor(r, tex);
 }
 

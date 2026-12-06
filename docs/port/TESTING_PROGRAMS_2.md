@@ -28,10 +28,16 @@ page's do ([Reading the entries](TESTING_PROGRAMS.md#reading-the-entries)).
   own range in the summary, none at `--paused-blocks 0`, `NOT PAUSED` when no read showed the
   menu), a pause again while frames are held, the bound `--pauses`); three frames at the title
   with one timed a run (three title runs waited for and pulled into `title/1` to `title/3`, nothing
-  sent before the third ended, each run's new baselines), the bound `--title-benches` (said in the
-  summary; New Game sent while the game begins another title run, its wait not counting the run),
+  sent before the third ended, each run's new baselines, at `--title-benches 4`), the bound
+  `--title-benches` (said in the summary; New Game sent while the game begins another title run,
+  its wait not counting the run), the default of one title run (New Game sent after it, its files
+  pulled after New Game when nothing is held, the bound said),
   and a failed run (exit 1, the app not stopped, the last status printed, the latest bench files
-  pulled into `at-failure/`).
+  pulled into `at-failure/`); the thermal gate before a measuring run (`dumpsys thermalservice`
+  texts written for the test read into the status and the headroom made from the SKIN sensors,
+  the gate's decisions, the app's own figures first, warm: the app closed and read until cool,
+  never cool: given up and started warm, nothing readable: not gated, `--no-cool`, the figures in
+  `run-manifest.txt`, the read-only `thermal` verb, `frames-bench` with the gate before its push).
 - `check_drop_ledger.py` (`drop_ledger_gate`, `drop_ledger_gate_selftest`; `rd_ledger.cmake`,
   [SCENE_LEDGER.md](SCENE_LEDGER.md#the-gate)): every place that leaves a model's draw out names a
   ledger reason. The reasons of `RdLedgerReason` and `rd_ledger.c`'s words agree in number and
@@ -243,18 +249,32 @@ page's do ([Reading the entries](TESTING_PROGRAMS.md#reading-the-entries)).
   negated, the menus' bytes unchanged, photo mode's read as pushed, Free movement's y as pushed,
   port 1 never turned); touch's buttons, overlay and layout editor the same with the rows on
   (`pad_invert`).
+- `remote_touch_test.c`: an rc build's remote fingers (`port/input/remote_touch.h`,
+  [ANDROID_REMOTE.md](ANDROID_REMOTE.md#the-fingers)) through the real touch mapper and pad host,
+  no SDL: every control's place by name on a phone's layout (3040 x 1440 at 560 dpi, with and
+  without insets) and a monitor's at every size, the mapper giving it to that control; L3 and R3
+  refused until their settings bring them, an Off control and one covered whole refused, a
+  covered middle moved to a point of the control; pixels and fractions; a drag of the look pad
+  read by the game tick by tick, the camera stick given (`ico_input_camera_given`) turned by
+  Invert camera X and Mirror in the four combinations and by Invert camera Y, decaying to the
+  centre after the lift; a finger on each of the 16 buttons pressing it; R2 held while another
+  finger drags the look pad; a pad script's stick as written (`remote_touch`).
 
 ## port/platform/test
 
 - `remote_cmd_test.c`: an rc build's remote's commands (`new-game`: nothing pressed once the game
-  left the title) (`remote_cmd.h`,
+  left the title; the attract movie the idle title gave way to is Start back to the title, the
+  switch to it waited out, neither taken for the new game, and `title` the same) (`remote_cmd.h`,
   [ANDROID_REMOTE.md](ANDROID_REMOTE.md#the-commands)): every verb with its arguments and
   defaults (`bench-run ROWS`: every row without it or with `all`, a family and a part of a
   name, families in any case; refused: two words, an empty item, a character not taken), the
   refusals word for word in part, the buttons' and sticks' words both ways, the
   presses' pad scripts (a hold's buttons as the rest), the command files' names and completeness,
   the helpers' presses on every screen and the boy in play; `held-at`'s moments kept as given,
-  `held-worst` and `held-save`, and their refusals (`remote_cmd`).
+  `held-worst` and `held-save`, and their refusals; `finger` and `drag` with their SPOTs (a
+  control's name and offset, window fractions or pixels) and refusals; the commands' section of
+  ANDROID_REMOTE.md naming every verb and frame kind, its fingers' section every control
+  (`remote_cmd`).
 - `bench_held_test.c`: an rc build's held frames (`bench_held.h`,
   [ANDROID_REMOTE.md](ANDROID_REMOTE.md#held-frames)): `held-at`'s moments read and refused and
   their bound of 16; the worst mode over made-up records (nothing in a stage's first 30 pictures,
@@ -267,7 +287,7 @@ page's do ([Reading the entries](TESTING_PROGRAMS.md#reading-the-entries)).
 - `remote_status_test.c`: the remote's status (`remote_status.h`,
   [ANDROID_REMOTE.md](ANDROID_REMOTE.md#the-status)): every key once and in order, a value's line
   breaks flattened, `none` where nothing was read, a short buffer; what is a change of state and
-  what is not; the system log line; the atomic write into a folder under the build folder (whole,
+  what is not; the `touch` and `cam_stick` lines; the system log line; the atomic write into a folder under the build folder (whole,
   replaced by a second write, no temporary name left, a missing folder refused); the manifest;
   the bench's screen words (`remote_status`).
 - `code_hash_corpus_test.c` (`code_hash_corpus`): the arm64 code hash's C twin against the
@@ -407,7 +427,9 @@ page's do ([Reading the entries](TESTING_PROGRAMS.md#reading-the-entries)).
   row being written left out and counted, a picture's and a held row's lines word for word with
   `-` where nothing was measured and `~` before an estimated queued time, the reads in whole lines
   (none into a buffer under a line), the whole text cut at a line, and the rate clause at its 0.9
-  boundary (against 1000 / max(G, C), against the rate in force, G not timed, nothing known).
+  boundary (against 1000 / max(G, C), against the rate in force, G not timed, nothing known), and
+  the keep frames' clause word for word (with pictures drawn anew, keep frames alone, none, a
+  buffer too small).
 
 - `state_fiber_test.c`, its `misses` case (`state_fiber`): another build's load counting the
   program words it cannot translate by their place ([PLATFORM.md](PLATFORM.md#across-versions)
@@ -777,7 +799,8 @@ page's do ([Reading the entries](TESTING_PROGRAMS.md#reading-the-entries)).
 
 ## port/render/test
 
-- `rd_release_mali_gate.cmake` (`rd_release_mali_gate`; `rd_onepass.cmake`, label `mali`): the
+- `rd_release_mali_gate.cmake` (`rd_release_mali_gate`, `_enh`, `_full`: one setting a test on the list's
+  first fixture, `-DSETTINGS`, `-DALL=1` for every fixture; `rd_onepass.cmake`, label `mali`): the
   release's defaults on a device without dual-source blending (the Mali's class:
   `ICO_VK_FAKE_LIMITS=mali ICO_VK_FAKE_NO_DST=1 ICO_VK_FAKE_NO_DUAL=1 ICO_VK_FAKE_NO_DYNAMIC=1`,
   its swapchain turned 90 degrees as the reporter's, `ICO_VK_FAKE_TRANSFORM=90`) against every
@@ -787,10 +810,11 @@ page's do ([Reading the entries](TESTING_PROGRAMS.md#reading-the-entries)).
   arm `rd_replay_tool --game-selftests --repeat 3 --pass-dump --stats` (the one-pass blend chosen
   by its own device check, its install mark under the test's folder). Arms: base (every new unit
   off), exact (the release's defaults with the four units held to gates of their own off:
-  `ICO_RD_NATIVE_DRAW=0 ICO_RD_TURN_ALL=0 ICO_RD_SOFT_FOLD=0 ICO_RD_AA0_PAIRS=0`), release (no
-  switch), and one arm a gated unit with only that one on (the native draw at every setting, the
+  `ICO_RD_NATIVE_DRAW=0 ICO_RD_TURN_ALL=0 ICO_RD_SOFT_FOLD=0 ICO_RD_AA0_PAIRS=0`), release (the
+  build's defaults), and one arm a gated unit with only that one on (the native draw at every setting, the
   one-pass present at 1x, the softening in the reduction and the softening's pairs at the
-  window's size). Asserts: the one-pass blend on in base and release, the release's pairs in one
+  window's size), on the list's first fixture alone (each unit's own A/B holds its gate over its
+  own list). Asserts: the one-pass blend on in base and release, the release's pairs in one
   pass at least the base's, its draws drawn twice at most the base's, its render passes at most
   the base's plus the two-step units' own (the softening's AA0 rows, the glow's reduction in two
   passes); exact against base every target byte for byte; each gated unit's arm against exact by
@@ -800,6 +824,10 @@ page's do ([Reading the entries](TESTING_PROGRAMS.md#reading-the-entries)).
   `RD_SOFT_FOLD_TINT_LEVELS`; the softening's pairs AA0 within `RD_A0P_GATE_LEVELS`, the targets
   drawn from it after said, not gated), every other target byte for byte, its start-up check
   passed; a pair in one pass and a native draw over the list. No device: SKIP.
+  Every arm but base carries the four units the device table's row `mali-held` holds back on a
+  Mali off (`ICO_RD_FOG_EARLY=0 ICO_RD_RO_STENCIL=0 ICO_RD_REDUCE_WINDOW=0 ICO_RD_CLEAR_DUE=0`:
+  the row reads the real GPU, so lavapipe would keep them), so each arm is what a Mali runs
+  ([DEVICE_TABLE.md](DEVICE_TABLE.md)).
 - The one-pass blend's proven cuts (`rd_onepass_test.c`'s `cuts`, `rd_onepass`; the device check's
   proven-cut frame through `rd_vuprepass_selftest_onepass`, `_onepass_dynamic` and
   `_onepass_provencut`, `rd_onepass.cmake`; entries in
@@ -842,7 +870,8 @@ page's do ([Reading the entries](TESTING_PROGRAMS.md#reading-the-entries)).
   before it. No device: SKIP.
 - `rd_vu_pm_test.c` (`rd_vu_pm`; `rd_vu_pm.cmake`): the premultiplied passes' lean entries
   (`rd_vu_pm.h`): the entry a pass takes at its DrawCB (the factor As or FIX, the GS levels, the
-  four alpha-test forms), the words read at run time leaving it, every refusal in its order, that
+  four alpha-test forms; the As factor with FBA by the four FBA entries, FBA beside FIX, the
+  levels, PABE or the planes refused), the words read at run time leaving it, every refusal in its order, that
   the lean entries' set and this one never meet, `vu_ps`'s passes on the GS levels by the six
   planes entries (no `nd` form; without the levels refused), the passes the entries do not exist
   for, the
@@ -855,7 +884,8 @@ page's do ([Reading the entries](TESTING_PROGRAMS.md#reading-the-entries)).
   both `--repeat 2` (`=1` waits for its pipelines at the second replay's start), the pictures
   byte for byte, run B no more draws or passes than run A ("stats: N draws, M passes": an add or
   a subtract is one pass on every device), the stats' passes through the entries above 0 over the
-  list with dual-source blending and above 0 without it (the `_nodual` builds), the no-dual legs'
+  list with dual-source blending (an FBA entry among them) and above 0 without it (the `_nodual`
+  builds), the no-dual legs'
   state line naming "their _nodual builds against vu_np_ps_nodual, one pass each";
   `_selftest`: `=held` under `--game-selftests` (run A `=0` under it too, so the units the start-up
   checks turn on draw in both arms), the self-test passed in every leg with every
@@ -901,6 +931,20 @@ page's do ([Reading the entries](TESTING_PROGRAMS.md#reading-the-entries)).
   `=held` under `--game-selftests`, its self-test passed, the same bytes; `_sabotage`: refused,
   nothing left out, the same bytes
   ([RENDER_PERF_2.md](RENDER_PERF_2.md#lists-4-6s-zero-work-not-drawn)). No device: SKIP.
+- `rd_zc_fast_test.c` (`rd_zc_fast`, `rd_zc_fast_sabotage`; `rd_zero_cut.cmake`): the zero cut's
+  sprite test from a footprint table (`rd_zc_fast.h`) against `rd_zc_sprite_cut`: the rule's
+  thresholds at every (mtc, mta), 120000 answers over random images, boxes and sprites (REPEAT,
+  CLAMP, minified, the sabotage's pad) the same, the kept tables found again only for the same
+  bytes, the bound (eight tables and 16 MiB, the least recently used put out) and the free, the
+  table quicker on 64 minified sprites of a 256 x 256 puff; `_sabotage`
+  (`ICO_RD_ZC_FAST=sabotage`, every footprint's maxima halved): differences seen.
+- `rd_zc_fast_ab.cmake` (`rd_zc_fast_ab`, `rd_zc_fast_ab_sabotage`; `rd_zero_cut.cmake`): the
+  fixtures of `port/render/test/fixtures/lists/zero_cut.txt` at the Pixel 4 XL's setting, the zero
+  cut on: `ICO_RD_ZC_FAST=0` (the reference at every sprite) against the tables, the pictures byte
+  for byte and the stats' zero cut words the same, tables used over the list; `_sabotage`: a
+  difference seen on at least one fixture
+  ([RENDER_PERF_3.md](RENDER_PERF_3.md#the-zero-cuts-sprite-test-from-a-footprint-table)). No
+  device: SKIP.
 - `rd_menu_lean_test.c` (`rd_menu_lean`), `rd_menu_lean_ab.cmake` (`rd_menu_lean_ab`, `_sabotage`):
   the pause menu's textured draws by their own entries, the gate on the paused frame's forms and
   its refusals, the entries' names and slots, the shader file; the fixtures byte for byte against
@@ -968,26 +1012,34 @@ page's do ([Reading the entries](TESTING_PROGRAMS.md#reading-the-entries)).
   (held, not run, never failed, nothing through the entries).
 - `rd_native_round_selftest.cmake` (`rd_native_round_selftest`; `rd_native.cmake`): the blend's
   rounding in the native draw's start-up check (`rd_native_round.h`) through `rd_replay_tool
-  --game-selftests --stats` on `fx-mali-frame` under the Arm fakes, five runs: `ICO_RD_NATIVE_DRAW=1`
-  with and without dual-source blending (lavapipe's own blend measured: "native draw: the blend
-  rounds K in both replays (each: 36 samples, ...): the blend order case's bound 49, the order
-  case's 192" with K to nearest or within a level and some samples a level above the GS's floor,
-  and the check passed with its blend order case held to that bound), `=1` with
-  `ICO_RD_NATIVE_ROUND_FAKE=down` (rounds down in both, bound 48, passed), `=held` with
-  `ICO_RD_NATIVE_ROUND_FAKE=nearest,down` (the bounds 47 and 191, under what lavapipe draws: the
-  check refused on one of them, "native draw: off") and `=held` with `ICO_RD_NATIVE_ROUND_FAKE=other`
-  ("the blend rounds otherwise ...: no bound for the order cases", the check refused for it, "native
-  draw: off"). No device: SKIP.
+  --game-selftests --stats` on `fx-mali-frame` under the Arm fakes, six runs, each held to the
+  rule that the measure only widens what passes (the check passed with its blend order case held
+  to the bound, the native draw not off, and the line after the verdict naming both replays'
+  classes, the bound and "under the GS arithmetic's bounds alone the check would have passed"):
+  `ICO_RD_NATIVE_DRAW=1` with and without dual-source blending (lavapipe's own blend measured:
+  "native draw: the blend rounds K in both replays (each: 36 samples, ...): the blend order case's
+  bound B, the order case's 193" with K to nearest (B 49) or within a level (B 50) and some
+  samples a level above the GS's floor), `=1` with `ICO_RD_NATIVE_ROUND_FAKE=down` (bounds 48 and
+  192), and `=held` with `ICO_RD_NATIVE_ROUND_FAKE=nearest,down` (48 and 192, never the pair's own
+  47 and 191), `=other` ("no bound in that arithmetic, the GS arithmetic's held") and `=unread`
+  ("the blend's rounding not measured: ... the GS arithmetic's bounds held"). No device: SKIP.
 - `rd_native_round_test.c` (`rd_native_round`; `rd_native.cmake`, CPU): the blend's rounding alone:
   the judge on each kind's own values, on the forest tint's cells as the Intel HD 2500 and the
   Adreno 640 logged them (to nearest, the exact half 21.5 down and up) and on a blender of 8-bit
   products (11 of the tint's 24 channels a level up, within a level), a sample a level under the
   floor or two above it otherwise; the lerp's values in each kind against a brute force over every
-  nearby integer; the blend order case's bound in every pair of kinds against a brute force (48 both
-  down, 49 where the native draw rounds to nearest or within a level, 47 down against to nearest)
-  and the order case's (192, 191 in that pair), down's equal to `rd__native_lerp_blend_order_worst`
-  and `rd__native_lerp_order_worst`; code 36's cut rule's closed form a bound in every kind; the
-  fake's words; the line's words.
+  nearby integer; both order cases' bounds in every pair of kinds against a brute force, each lerp
+  its kind or the GS's floor, with the inputs equal (48 where the native draw rounds down, 49
+  otherwise; 192) and the gate's 2 levels apart (48, 49 to nearest, 50 within a level; 192 or
+  193), down's equal to `rd__native_lerp_blend_order_worst` and `rd__native_lerp_order_worst`; the
+  hand-worked cases at a white kick (within a level 65 - 15 = 50, to nearest 65 - 16 = 49, down
+  63 - 15 = 48); the margin to a real blend-order fault (the order reversed at least 54, the kick
+  unblended 189, the cut unblended 178, the kick at twice its alpha 94, past the largest bound
+  held, 50; no kick 0); the bounds held never under the GS arithmetic's 48 and 192 (not read and
+  otherwise exactly them, the native draw down against a reference to nearest 48 and 192) and the
+  line's words; the read on synthetic targets of nine sizes (the same samples and class at each,
+  a changed interior texel named); code 36's cut rule's closed form a bound in every kind; the
+  fake's words; the measure line's words.
 - `rd_native_selftest.cmake` (`rd_native_selftest`), case added: in the `failed` run (the sabotage
   `missing`) the diagnosis's passes line with how a pass's pipeline was made, and the reference
   drawn again with its own pipelines, after a gathering replay, and through pipelines made again
@@ -1017,3 +1069,16 @@ page's do ([Reading the entries](TESTING_PROGRAMS.md#reading-the-entries)).
   `rd_lamps_ab`: colour loaded the same both ways (the fold's WORK0 passes begin after a swap,
   whose pass loads nothing). `rd_aa0_pairs_ab`, `rd_aa0_quads_ab`: the gate on AA0 from
   `--pass-dump` (the decimation's claim), the presented picture's difference printed.
+- `rd_sstr_own_run_ab.cmake` (`rd_sstr_own_run_ab`, `rd_sstr_own_run_sabotage`;
+  `rd_sprite_straight.cmake`): the reduction's sprite, its run flushed by its own command, by the
+  straight-line entry of its case through its own run against its lean entry, over the fixtures of
+  `lists/reduce_hw.txt` at the Pixel 4 XL's Enhanced window (3040x1440, full height,
+  `ICO_VK_FAKE_LIMITS=moltenvk`, `ICO_RD_SOFT_FOLD=0`), both arms `ICO_RD_REDUCE_HW=1
+  ICO_RD_SPRITE_STRAIGHT=1`, arm 0 `ICO_RD_SSTR_OWN_RUN=0`, arm 1 `=1` (`=sabotage`),
+  `rd_replay_tool --pass-dump --stats`. Asserts: the same draws and passes; arm 0's own run off
+  with none turned (the `--stats` clause on the `reduce` and `reducefades` lines); every target
+  byte for byte, at least one draw turned over the list and the once line naming the entry; the
+  sabotage (the own run's draw by `sprite_straight_flat_ps`) a target differing on each fixture
+  where one turned, on at least one. No device: SKIP. `rd_sprite_straight_test`'s `t9OwnRun`
+  holds the match itself: the run's own note in the window, never the next run's note, never
+  outside the window ([RENDER_PERF_2.md](RENDER_PERF_2.md#straight-line-entries)).

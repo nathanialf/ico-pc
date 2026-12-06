@@ -88,6 +88,16 @@ enum {
     RD_BENCH_C_SOFT_AA0,
     RD_BENCH_C_SOFT_AA1,
     RD_BENCH_C_SOFT_COMP,
+    /* the fog apart from lists 4-6's sheets (rows only, not in the parts'
+     * sum): the fog's own commands (in FOG, not a VU draw of lists 4-6),
+     * and every other action of lists 4-6 (the sheets after the fog among
+     * them) */
+    RD_BENCH_C_FOG_ALONE,
+    RD_BENCH_C_L46_REST,
+    /* the fog's own sprite (the RD_POST_FOG command: doFog's table sprite
+     * and the crack fill it arms; also in FOG and FOG_ALONE, rows only): its
+     * offset sprite apart, priced as FOG_ALONE's row less this one */
+    RD_BENCH_C_FOG_SPRITE,
     RD_BENCH_C_COUNT
 };
 
@@ -276,57 +286,80 @@ enum {
     RD_BENCH_S_PC_MB_LOAD,       /* the pass after the swap loaded */
     RD_BENCH_S_PC_SOFT_ONE_TAP,  /* the softening's read of SCENE into AA0 by one tap */
     /* the aura's move's and list 11's cost split (rd_aura_cost.h), each a mode of
-       rd__aura_cost_force in this order (RD_AC_SPLIT on), the first three with the move
+       rd__aura_cost_force in this order (RD_AC_SPLIT on), all but the last with the move
        forced on (rd__aura_move_force); priced, each */
-    RD_BENCH_S_AC_SPLIT,     /* the moved paste split by rows as its break's is */
-    RD_BENCH_S_AC_GS_TAPS,   /* the moved paste by the GS's own taps, not the above-1x kernel */
-    RD_BENCH_S_AC_UNBLENDED, /* the moved paste with the blend off */
-    RD_BENCH_S_AC_L11_JOIN,  /* list 11's draws joining the open pass without SCENE's depth */
+    RD_BENCH_S_AC_SPLIT,      /* the moved paste split by rows as its break's is */
+    RD_BENCH_S_AC_GS_TAPS,    /* the moved paste by the GS's own taps, not the above-1x kernel */
+    RD_BENCH_S_AC_UNBLENDED,  /* the moved paste with the blend off */
+    RD_BENCH_S_AC_NO_SMALL,   /* the move without its small passes (the paste alone) */
+    RD_BENCH_S_AC_NO_PASTE,   /* the move without its paste (the small passes alone) */
+    RD_BENCH_S_AC_OPEN,       /* FEED128 readable after the small passes: the paste in the pass */
+    RD_BENCH_S_AC_NO_LOAD,    /* SCENE begun again after the small passes without its loads */
+    RD_BENCH_S_AC_L11_JOIN,   /* list 11's draws joining the open pass without SCENE's depth */
+    RD_BENCH_S_AC_SNAP_PASTE, /* the small passes moved, the paste by its snapshot (exact) */
+    RD_BENCH_S_AC_UNTEXTURED, /* the moved paste reading no texture */
+    RD_BENCH_S_AC_DUMMY_TEX,  /* the moved paste reading a 1 x 1 texture */
+    RD_BENCH_S_AC_NO_DEPTH,   /* the moved paste without a depth */
+    RD_BENCH_S_AC_NEAREST,    /* the moved paste at the nearest texel (one load) */
+    RD_BENCH_S_AC_NOLOAD,     /* the moved paste by fx_frame_noload_ps (no texture read) */
+    RD_BENCH_S_AC_LEAN,       /* the moved paste by fx_aura_lerp_ps (exact against the move) */
     /* the cost split's rows (rd_cost_split.h): row k of the frame's plan
        (rd__cost_split_plan) is RD_BENCH_S_CS0 + k; priced, each */
     RD_BENCH_S_CS0,
     RD_BENCH_S_CS_LAST = RD_BENCH_S_CS0 + 31,
-    RD_BENCH_S_AA0_PAIRS,    /* the softening's SCENE into AA0 by bilinear pairs (rd_aa0_pairs.c),
+    RD_BENCH_S_AA0_PAIRS,     /* the softening's SCENE into AA0 by bilinear pairs (rd_aa0_pairs.c),
                              the other way; priced (within its gate, not the same bytes) */
-    RD_BENCH_S_FLAT_HW,      /* untextured screen draws (the pause menu's dim) by their own entry
+    RD_BENCH_S_FLAT_HW,       /* untextured screen draws (the pause menu's dim) by their own entry
                              (rd_flat_hw.c), the other way, exact */
-    RD_BENCH_S_MASK_SPEC,    /* the glow's mask by its own entry (rd_mask_spec.c), the other
+    RD_BENCH_S_FLAT_EXT,      /* the flat entry's depth-writing and part-mask forms (the letterbox's
+                                bars, an As 0 sprite: rd_flat_hw.c) by sprite_ps; exact */
+    RD_BENCH_S_MASK_SPEC,     /* the glow's mask by its own entry (rd_mask_spec.c), the other
                              way, exact */
-    RD_BENCH_S_A1X_HW,       /* screen draws above 1x (the softening's SCENE into AA0) by their
+    RD_BENCH_S_A1X_HW,        /* screen draws above 1x (the softening's SCENE into AA0) by their
                              own entry (rd_a1x_hw.c), the other way, exact */
-    RD_BENCH_S_FX_PLAIN,     /* blur sprites without a blend (the glow's WORK2 into WORK0) by
+    RD_BENCH_S_FX_PLAIN,      /* blur sprites without a blend (the glow's WORK2 into WORK0) by
                              their own entry (rd_fx_plain.c), the other way, exact */
-    RD_BENCH_S_GLOW_FOLD,    /* the glow's mask computed in its reduction (rd_glow_fold.c
+    RD_BENCH_S_GLOW_FOLD,     /* the glow's mask computed in its reduction (rd_glow_fold.c
                              rd__glow_fold_force), the other way; the same bytes on DISPLAY */
-    RD_BENCH_S_MB_FORMS_OFF, /* the motion blur by fx_mblur_ps, every form of
+    RD_BENCH_S_MB_FORMS_OFF,  /* the motion blur by fx_mblur_ps, every form of
                                 fx_mblur_forms_ps off (rd_mblur_forms.c), exact */
-    RD_BENCH_S_MB_TWO,       /* its DISPLAY read by two hardware taps, the other way
+    RD_BENCH_S_MB_TWO,        /* its DISPLAY read by two hardware taps, the other way
                                 (rd_mblur_forms.c RD_MBF_TWO), held to the same bytes */
-    RD_BENCH_S_MB_ONE,       /* its DISPLAY read by one hardware tap (RD_MBF_ONE); priced
+    RD_BENCH_S_MB_ONE,        /* its DISPLAY read by one hardware tap (RD_MBF_ONE); priced
                                 (within its gate, not the same bytes) */
-    RD_BENCH_S_AA0_QUADS,    /* the softening's SCENE into AA0 by bilinear quads
+    RD_BENCH_S_AA0_QUADS,     /* the softening's SCENE into AA0 by bilinear quads
                                 (rd_aa0_quads.c), the other way; priced (within its gate) */
-    RD_BENCH_S_ZFIRST,       /* the alpha-test splits by depth first (rd_zfirst.c), the
+    RD_BENCH_S_ZFIRST,        /* the alpha-test splits by depth first (rd_zfirst.c), the
                                 other way; exact */
-    RD_BENCH_S_ALPHA_PLAN,   /* the alpha plan off (rd_zfirst.c rd__zf_bench_alpha_plan:
+    RD_BENCH_S_ALPHA_PLAN,    /* the alpha plan off (rd_zfirst.c rd__zf_bench_alpha_plan:
                                 no draw proven one pass by its As range); priced (the native
                                 draw's forms read the same range) */
-    RD_BENCH_S_LAMPS_AREA,   /* the lamps' pass on WORK2 over its area (rd_lamps.c
+    RD_BENCH_S_LAMPS_AREA,    /* the lamps' pass on WORK2 over its area (rd_lamps.c
                                 rd__lamps_area_force), the other way, behind AREA's
                                 self-test; exact */
-    RD_BENCH_S_FX_BLEND,     /* blended blur sprites with their destination read (the aura's
+    RD_BENCH_S_FX_BLEND,      /* blended blur sprites with their destination read (the aura's
                                 paste drawn whole) by their own entry (rd_fx_blend.c), the other
                                 way, exact */
-    RD_BENCH_S_MB_GATHER,    /* the motion blur's DISPLAY by three gathers (rd_mblur_forms.c
+    RD_BENCH_S_MB_GATHER,     /* the motion blur's DISPLAY by three gathers (rd_mblur_forms.c
                                 RD_MBF_GATHER), the other way; exact */
-    RD_BENCH_S_VU_LEAN,      /* list 0's no-planes passes by vu_np_ps, not the lean entries
+    RD_BENCH_S_VU_LEAN,       /* list 0's no-planes passes by vu_np_ps, not the lean entries
                                 (rd_vu_lean.c rd__vl_force 0), exact */
-    RD_BENCH_S_VU_LEAN_ND,   /* the lean entries without the discard-free one (rd__vl_force 2:
+    RD_BENCH_S_VU_LEAN_ND,    /* the lean entries without the discard-free one (rd__vl_force 2:
                                 its passes by vu_np_lean_ps, late depth), exact */
-    RD_BENCH_S_CRACK_SWAP,   /* the crack fill's snapshot by a copy of SCENE and its pass
+    RD_BENCH_S_F2B_NEAR,      /* list 0's opaque runs nearest first (rd_f2b.c rd__f2b_force 1),
+                                or in the game's order where that is on; exact */
+    RD_BENCH_S_F2B_FAR,       /* list 0's opaque runs farthest first (rd__f2b_force 2), the
+                                order's other end; exact */
+    RD_BENCH_S_FOG_NO_DRAW,   /* the fog's table sprite's draw left out, its pass, table copy and
+                                crack fill kept (rd_cost_rows.h); priced */
+    RD_BENCH_S_FOG_ONE_PIXEL, /* the fog's table sprite under a one-pixel scissor; priced */
+    RD_BENCH_S_DATE_SKIP,     /* the DATE snapshot's pass not drawn, SCENE's pass left open
+                                (rd_cost_rows.h); the snapshots it left out counted
+                                (RdPerfRecord rowReplaced); priced */
+    RD_BENCH_S_CRACK_SWAP,    /* the crack fill's snapshot by a copy of SCENE and its pass
                                 loaded, not the swap (rd_crack_fill.c rd__crack_swap_force),
                                 the other way, exact */
-    RD_BENCH_S_AA0_FIXED,    /* the softening's SCENE into AA0 by the box's taps at fixed
+    RD_BENCH_S_AA0_FIXED,     /* the softening's SCENE into AA0 by the box's taps at fixed
                                 offsets (rd_aa0_fixed.c), the other way, exact; with it on, the
                                 pairs', quads' rows draw their loops with it off */
     /* the softening's SCENE into AA0 by one form's own entry for every draw
@@ -351,7 +384,20 @@ enum {
        entries (rd_sprite_straight.c rd__sstr_force), a group each, the other
        way; exact.  RD_BENCH_S_SSTR0 + group (RD_SSTR_G_*) */
     RD_BENCH_S_SSTR0,
-    RD_BENCH_S_SSTR_LAST = RD_BENCH_S_SSTR0 + 5,
+    RD_BENCH_S_SSTR_LAST = RD_BENCH_S_SSTR0 + 6,
+    /* the reduction's sprite, its run flushed by its own command, by the
+       straight-line entry of its case through its own run
+       (rd_sprite_straight.c rd__sstr_own_force), the other way; exact; the
+       draws it changes counted (RdPerfRecord rowReplaced) */
+    RD_BENCH_S_SSTR_OWN,
+    /* the reduction's draw at one SCENE texel a pixel by its float bodies
+       (rd_reduce_float.c rd__reduce_float_force), the other way; exact; the
+       draws it changes counted (RdPerfRecord rowReplaced) */
+    RD_BENCH_S_REDUCE_FLOAT,
+    /* the paused scene's copy of SCENE at list 11 taken while the scene
+       moves under the menu (rd_hold.c rd__hold_moving_force), the other
+       way; exact (the copy is read by held pictures alone) */
+    RD_BENCH_S_HOLD_MOVING,
     /* the glow's paste, its mask and the constant fold by straight-line
        entries over their inside (rd_glow_straight.c rd__glow_straight_force),
        each the other way; exact */
@@ -367,13 +413,16 @@ enum {
     /* the premultiplied VU passes by vu_np_ps, not their lean entries
        (rd_vu_pm.c rd__vpm_force); exact */
     RD_BENCH_S_VU_PM,
+    /* the premultiplied VU passes with FBA (the boat scene's sea) by vu_np_ps, not their
+       lean entries (rd_vu_pm.c rd__vpm_force_fba); exact */
+    RD_BENCH_S_VU_PM_FBA,
     /* the floor's rows (rd_floor.h): row k of the frame's plan (rd__floor_plan)
        is RD_BENCH_S_FL0 + k */
     RD_BENCH_S_FL0,
-    RD_BENCH_S_FL_LAST = RD_BENCH_S_FL0 + 23,
+    RD_BENCH_S_FL_LAST = RD_BENCH_S_FL0 + 31,
     /* the adreno rows (rd_adreno_rows.h): row k (RD_ADR_*) is RD_BENCH_S_ADR0 + k */
     RD_BENCH_S_ADR0,
-    RD_BENCH_S_ADR_LAST = RD_BENCH_S_ADR0 + 22,
+    RD_BENCH_S_ADR_LAST = RD_BENCH_S_ADR0 + 26,
     /* the pause menu's textured screen draws by their own entries
        (rd_menu_lean.c rd__mlean_force), the other way; exact */
     RD_BENCH_S_MENU_LEAN,
@@ -403,6 +452,9 @@ enum {
        writes still off (force 1); exact */
     RD_BENCH_S_TAIL_DEPTH,
     RD_BENCH_S_TAIL_DEPTH_ATTACHED,
+    /* list 11 in a pass of its own while SCENE's depth is read after the
+       step (rd_tail_depth.c rd__tail_depth_l11_force), the other way; exact */
+    RD_BENCH_S_L11_PASS,
     /* the premultiplied VU passes with a discard by their premultiplied
        entries, not the early twins (rd_vu_early.c rd__vez_force 0): the
        depth test after the pixel; exact */
@@ -423,6 +475,132 @@ enum {
     /* the shadow count and composites over the volumes' box, not their
        rectangles (rd_shadow_rects.c rd__shadow_rects_force 0); exact */
     RD_BENCH_S_SHADOW_RECTS,
+    /* the DATE snapshot's pass over the whole target, loaded, or over the
+       texels it takes alone (rd_date_area.c rd__date_area_force), the other
+       way; exact */
+    RD_BENCH_S_DATE_AREA,
+    /* lists 4-6's sheets at full size, or reduced (rd_sheet_half.c
+       rd__sheet_half_force), the other way; priced (the picture changes) */
+    RD_BENCH_S_SHEET_HALF,
+    /* the fog reading SCENE's depth in its read-only pass, or from a copy
+       (rd_fog_ro.c rd__fog_ro_force), the other way; exact */
+    RD_BENCH_S_FOG_RO,
+    /* the fog's depth read in place by the narrowed tests (the DATE draws'
+       stencil where the profile's DATE path writes it, list 5's Z write as
+       drawn: rd_fog_ro.c rd__fog_ro_wide_force 0) and by today's wider ones
+       (1); each counts the fogs whose verdict the two differ on, read in
+       place or copied (RdPerfRecord rowReplaced); exact */
+    RD_BENCH_S_FOG_RO_NARROW,
+    RD_BENCH_S_FOG_RO_WIDE,
+    /* the shadow volumes' closed groups under the depth bounds, or drawn
+       whole (rd_volume_bounds.c rd__volume_bounds_force), the other way;
+       exact */
+    RD_BENCH_S_VOLUME_BOUNDS,
+    /* the shadow volumes' shared side quads (rd_volume_pairs.c
+       rd__volume_pairs_force): the exact pairs left out (1) and every pair
+       drawn (0), each exact, each counting in RdPerfRecord rowReplaced the
+       pairs it left out or the strips it drew whole; every shared pair
+       left out (2, the release candidates' form before the exact one;
+       priced: within its self-test's bound, not exact), counting the
+       pairs it left out */
+    RD_BENCH_S_VOLUME_PAIRS_ON,
+    RD_BENCH_S_VOLUME_PAIRS_OFF,
+    RD_BENCH_S_VOLUME_PAIRS_ALL,
+    /* the glow's clean-up skipped in a lamps picture (rd_glow_cleanup.c
+       rd__glow_cleanup_force) forced on and off; each counts the sprites
+       it turned (RdPerfRecord rowReplaced); exact (the effects family) */
+    RD_BENCH_S_GLOW_CLEANUP_ON,
+    RD_BENCH_S_GLOW_CLEANUP_OFF,
+    /* lists 4-6's additive sheets within 2 levels left out (rd_sheet_add.c
+       rd__sadd_force) forced on past its self-test and forced off (every
+       candidate drawn); each counts the draws it left out or drew
+       (RdPerfRecord rowReplaced); priced (within 2 levels, not exact; the
+       scene family) */
+    RD_BENCH_S_SHEET_ADD_ON,
+    RD_BENCH_S_SHEET_ADD_OFF,
+    /* lists 4-6's draws, and apart their triangles, that SCENE's depth hides
+       wholly left out (rd_zhide.h: decided once for the frame on the CPU,
+       the triangles marked hidden in their meshes); each counts the
+       draws or triangles it left out (RdPerfRecord rowReplaced); exact (the
+       scene family) */
+    RD_BENCH_S_ZHIDE_DRAWS,
+    RD_BENCH_S_ZHIDE_TRIS,
+    /* list 0's occlusion test (rd_vis.c, frustum + Hi-Z) forced on, as a
+       tile-based GPU's profile leaves it off, and forced off (the frustum
+       skip alone); the on row counts the list 0 draws it left out, the off
+       row the draws the test leaves out on the frame (worked out once at
+       the row's apply), drawn (RdPerfRecord rowReplaced); exact (the scene
+       family) */
+    RD_BENCH_S_HIZ0_ON,
+    RD_BENCH_S_HIZ0_OFF,
+    /* the reduction rows (rd_reduce_rows.h): the reduction's draw by another
+       body, row k (RD_RDR_*) is RD_BENCH_S_RDR0 + k; the effects family */
+    RD_BENCH_S_RDR0,
+    RD_BENCH_S_RDR_LAST = RD_BENCH_S_RDR0 + 7,
+    /* CLEARDUE's block: AURA_WORK's lazy clear pended at its first touch
+       forced on (rd_pass_cut.c rd__clear_due_bench_force 1) and off (0:
+       drawn at the replay's start), where its start-up self-test passed;
+       each counts the clears it moved (RdPerfRecord rowReplaced: pended on,
+       drawn at the start off); exact (the self-test proves the bytes) */
+    RD_BENCH_S_CLEAR_DUE_ON,
+    RD_BENCH_S_CLEAR_DUE_OFF,
+    /* LETTERBOX's block: list 11's dead last sprites (the dim at As 0 the
+       brightness writes again) left out where the fades fold is refused,
+       then drawn (rd_fold_dead.c rd__fold_dead_bench); each counts the
+       sprites it left out or kept (RdPerfRecord rowReplaced); exact (the
+       effects family) */
+    RD_BENCH_S_FOLD_DEAD_ON,
+    RD_BENCH_S_FOLD_DEAD_OFF,
+    /* STRUCT's block: the reduction drawn straight into the window's image
+       (rd_reduce_window.c rd__rwin_force), then into DISPLAY as before; each
+       counts the reductions it left undrawn or kept (RdPerfRecord
+       rowReplaced); exact (the scene family) */
+    RD_BENCH_S_RWIN_ON,
+    RD_BENCH_S_RWIN_OFF,
+    /* SHEETPRICE's block: the price of folding a run of stacked additive
+       sheets into one draw (rd_sheet_price.h): row k (RD_SP_*) is
+       RD_BENCH_S_SP0 + k; each counts the run's members it replaced or
+       changed (RdPerfRecord rowReplaced); priced (the adreno family) */
+    RD_BENCH_S_SP0,
+    RD_BENCH_S_SP_LAST = RD_BENCH_S_SP0 + 2,
+    /* GLOWROWS's block: the glow's paste onto SCENE over the rows its glow
+       can reach in a lamps picture (rd_glow_rows.c rd__glow_rows_force)
+       forced on and off; each counts the pastes it turned (RdPerfRecord
+       rowReplaced); exact (the glow family) */
+    RD_BENCH_S_GLOW_ROWS_ON,
+    RD_BENCH_S_GLOW_ROWS_OFF,
+    /* PASSBREAK's block: SCENE's read-only pass after the shadow break
+       leaves its stencil untouched (rd_ro_stencil.c rd__ro_stencil_force)
+       forced on and off; each counts the passes it turned (RdPerfRecord
+       rowReplaced); exact (the shadows family) */
+    RD_BENCH_S_RO_STENCIL_ON,
+    RD_BENCH_S_RO_STENCIL_OFF,
+    /* LIST0PRICE's block: list 0's fragment work priced by the lean passes'
+       price entries (rd_l0_price.h): row k (RD_L0P_*) is RD_BENCH_S_L0P0 + k;
+       each counts the passes it turned (RdPerfRecord rowReplaced); priced
+       (the scene family) */
+    RD_BENCH_S_L0P0,
+    RD_BENCH_S_L0P_LAST = RD_BENCH_S_L0P0 + 3,
+    /* TRYREV's block: the experiment rows (rd_try_rows.h): row k (RD_TR_*)
+       is RD_BENCH_S_TR0 + k; each counts what it changed (RdPerfRecord
+       rowReplaced); priced, most change the picture (the adreno family
+       alone: run where ROWS names them, ROWS=try) */
+    RD_BENCH_S_TR0,
+    RD_BENCH_S_TR_LAST = RD_BENCH_S_TR0 + 15,
+    /* PREPASS's block: the VU pre-pass priced (rd_vu_pp_rows.h): row k
+       (RD_PPR_*: off, on, twice, compute, stores, skin) is RD_BENCH_S_PP0 + k;
+       each counts what it turned (RdPerfRecord rowReplaced: the VU commands
+       drawn the old way, or the commands the pre-pass walked, the skinned commands given to the native draw); exact,
+       the picture the same, but the skin row priced (the scene family;
+       ROWS=VU_pre-pass) */
+    RD_BENCH_S_PP0,
+    RD_BENCH_S_PP_LAST = RD_BENCH_S_PP0 + 5,
+    /* VTXPRICE's block: the vertex, binning and draw side of SCENE's two big
+       passes priced (rd_vtx_price.h): row k (RD_VTXP_*) is RD_BENCH_S_VTXP0 +
+       k; each counts the GPU draws it changed (RdPerfRecord rowReplaced);
+       TWICE and SPLIT exact, the others priced (the scene family) */
+    RD_BENCH_S_VTXP0,
+    RD_BENCH_S_VTXP_LAST = RD_BENCH_S_VTXP0 + 8,
     RD_BENCH_S_COUNT
 };
 
@@ -475,14 +653,16 @@ typedef struct RdBenchVariant {
     uint8_t gated;    /* priced, and its picture held to the native draw's gate (rd_native.h
                          rd_native_gate) against the baseline's after the picture check */
     /* set by rd_bench_variants_of (rd_bench_variant_marks): */
-    uint8_t pin;     /* its knock-out passed over at the walk, every plan the baseline's
+    uint8_t pin;      /* its knock-out passed over at the walk, every plan the baseline's
                         (rd_bench_skip.h): a list whole, list 0's and list 3's classes */
-    uint8_t removes; /* it leaves work out (its name says "not drawn", "off", "without",
+    uint8_t removes;  /* it leaves work out (its name says "not drawn", "off", "without",
                         "left out"): its passes, draws and loaded bytes must not rise */
-    uint8_t fam;     /* its families (../platform/bench_rows.h ICO_BENCH_FAM_*), the
+    uint8_t fam;      /* its families (../platform/bench_rows.h ICO_BENCH_FAM_*), the
                         host's choice of rows */
-    uint8_t floor;   /* a floor row's place in the account (bench_plan.h ICO_BENCH_FLOOR_*),
+    uint8_t floor;    /* a floor row's place in the account (bench_plan.h ICO_BENCH_FLOOR_*),
                         0 none (rd_floor.h) */
+    uint8_t replaces; /* it replaces draws by its own body (the reduction rows): the draws
+                         it replaced counted (RdPerfRecord rowReplaced), none flagged */
 } RdBenchVariant;
 
 /* a knock-out of these classes and lists is pinned (RdBenchVariant.pin):
@@ -505,6 +685,10 @@ void rd_bench_variant_marks(RdBenchVariant *v);
    command, a list with no action and a switch that cannot change here are
    left out); the count */
 int rd_bench_variants(const RdBenchFrame *b, RdBenchVariant *out, int max);
+/* the host's rows while rd_bench_variants_of lists the variants: named(name) false for a row
+   they do not name, which is then not listed, so the cap counts the named rows; NULL lists every
+   row (rd_bench_run.c sets it around each listing where the rows name words alone) */
+void rd_bench_variants_rows(int (*named)(const char *name));
 /* The candidates this frame can run, the baseline first: the barrier scopes
    wide (where the device runs narrow), AURA_WORK's clear pended at its first
    touch (where the clear skip runs and the frame has the aura), the per-pass

@@ -163,8 +163,46 @@ static void prerotate(void)
     }
 }
 
+/* the phone tool's swapchain switches (vk_present_mode.c vkr_switch_one,
+   vkr_swap_usage, vkr_composite_alpha_words) */
+static void swapSwitches(void)
+{
+    const VkImageUsageFlags all = VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT |
+                                  VK_IMAGE_USAGE_TRANSFER_DST_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT;
+    bool only = true;
+    if (!vkr_switch_one("1") || vkr_switch_one(NULL) || vkr_switch_one("") || vkr_switch_one("0") ||
+        vkr_switch_one("10") || vkr_switch_one("yes")) {
+        printf("FAIL switch: exactly \"1\" turns a switch on\n");
+        s_failures++;
+    }
+    if (vkr_swap_usage(NULL, 1, &only) != all || only) {
+        printf("FAIL swap usage: unset keeps the copies\n");
+        s_failures++;
+    }
+    if (vkr_swap_usage("attach", 0, &only) != all || only) {
+        printf("FAIL swap usage: an unturned picture keeps the copies (the output is the image)\n");
+        s_failures++;
+    }
+    if (vkr_swap_usage("attach", 1, &only) != VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT || !only ||
+        vkr_swap_usage("attach", 3, NULL) != VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT) {
+        printf("FAIL swap usage: attach with a turned picture is the attachment alone\n");
+        s_failures++;
+    }
+    if (vkr_swap_usage("1", 1, &only) != all || only) {
+        printf("FAIL swap usage: another value keeps the copies\n");
+        s_failures++;
+    }
+    if (strncmp(vkr_composite_alpha_words(0x8u), "inherit only", 12) != 0 ||
+        strcmp(vkr_composite_alpha_words(0x1u), "opaque only") != 0 ||
+        strcmp(vkr_composite_alpha_words(0x9u), "opaque and inherit") != 0) {
+        printf("FAIL composite alpha words\n");
+        s_failures++;
+    }
+}
+
 int main(void)
 {
+    swapSwitches();
     latestReady();
     fifoFallback();
     /* Mesa (RADV, lavapipe on X11): every common mode */

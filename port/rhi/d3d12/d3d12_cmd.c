@@ -941,6 +941,15 @@ void rhi_cmd_set_depth_state(RhiCommandList cl, bool test, bool write, RhiCompar
     (void)cmp;
 }
 
+/* no depth bounds test on this backend (RhiLimits.depthBounds false): a
+ * no-op */
+void rhi_cmd_set_depth_bounds(RhiCommandList cl, float min, float max)
+{
+    (void)cl;
+    (void)min;
+    (void)max;
+}
+
 void rhi_cmd_set_blend_state(RhiCommandList cl, const RhiBlendState *blend)
 {
     (void)cl;

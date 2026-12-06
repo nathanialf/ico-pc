@@ -151,6 +151,7 @@
 #include "rd_crack_straight.h" /* the inside by straight-line entries (fullscreenAt) */
 #include "rd_floor.h"          /* the floor rows' quiet switch */
 #include "rd_fog_one.h"        /* the fill in the fog's pass (rd__crack_fill_at_fog) */
+#include "rd_hold.h"           /* rd__crack_fill_owed's prototype */
 #include "rd_lamps.h"
 #include "rd_replay.h"
 #include "rd_start_checks.h" /* the start-up checks' order */
@@ -1735,6 +1736,11 @@ void rd__crack_fill_flush_held(Replay *r, int why)
     }
     s_late.flushWhy = why;
     rd__crack_fill_late(r, false);
+}
+
+bool rd__crack_fill_swapping(void)
+{
+    return s_swap.swapping;
 }
 
 void rd__crack_fill_snap(Replay *r, const RdTargetRec *tc)

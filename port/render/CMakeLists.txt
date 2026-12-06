@@ -181,6 +181,7 @@ add_library(ico_render STATIC
     rd_aura_box.c # the aura's feedback read in two passes, the same bytes ([dev] aura_box)
     rd_pass_area.c # the passes' render areas: the tiles their 2D draws touch ([dev] pass_area)
     rd_pass_cut.c # passes cut: a clear carried, a clear nothing reads, the last touch's store ([dev] clear_carry, clear_skip, last_store)
+    rd_clear_due.c # the clear skip's lazy clear pended at the first touch: its start-up self-test
     rd_shadow_merge.c # the shadow volumes drawn in the scene's open pass (tile-based GPUs; ICO_RD_SHADOW_MERGE the tests')
     rd_blend_selftest.c # the exact blend's start-up check on the device (issue 89)
     rd_blur.c # staticBlur.c's sprites
@@ -331,7 +332,11 @@ endif()
 # rd_replay_tool: a dump to a PNG, headless.
 # (and a F12 .zip: platform/dump_zip.c reads it)
 add_executable(rd_replay_tool tools/rd_replay_tool.c tools/rd_replay_region.c
-                              tools/rd_replay_crack.c ../platform/dump_zip.c)
+                              tools/rd_replay_crack.c tools/rd_replay_folddesign.c tools/rd_replay_sheettri.c
+                              tools/rd_replay_l0fill.c tools/rd_replay_l0acct.c tools/rd_replay_holdtick.c
+                              tools/rd_replay_traffic.c
+                              tools/rd_replay_layers.c
+                              ../platform/dump_zip.c)
 target_compile_options(rd_replay_tool PRIVATE ${ICO_SEMANTIC_OPTIONS} ${ICO_PORT_WARNINGS})
 target_include_directories(rd_replay_tool PRIVATE ../platform)
 target_link_libraries(rd_replay_tool PRIVATE ico_render ico_vu1_ref ico_miniz ico_host_fs)

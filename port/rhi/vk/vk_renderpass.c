@@ -434,6 +434,7 @@ static void vkr_pass_crumb(const VkrPassDesc *d)
         b.depthLayout = (uint32_t)d->depth.layout;
         b.hasStencil = d->hasStencil ? 1u : 0u;
         b.readOnlyDepth = d->readOnlyDepth ? 1u : 0u;
+        b.stencilNone = d->stencilNone ? 1u : 0u;
         b.viewMissing |= d->depth.view ? 0u : 0x80u;
     }
     b.areaX = d->areaX;

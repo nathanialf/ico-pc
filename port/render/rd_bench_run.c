@@ -3,6 +3,8 @@
  *
  * The rc-only bench's loop over one kept frame (rd_bench_run.h).
  */
+#include "rd_vu_pp_rows.h" /* PREPASS: its rows offered first where ROWS names them */
+#include "rd_try_rows.h"   /* TRYREV: its rows first where ROWS names them */
 #include "rd_bench_run.h"
 
 #include "../platform/bench_rows.h" /* the host's choice of rows */
@@ -10,8 +12,10 @@
 #include "rd_bench_why.h"
 #include "rd_cost_split.h"   /* the baseline's traffic by piece */
 #include "rd_date_cut.h"     /* the base replay's DATE snapshot copies */
+#include "rd_gpuclock.h"     /* the calibration pass, the GPU clock's files */
 #include "rd_live_held.h"    /* the picture check's history written back */
 #include "rd_native.h"       /* the native draw's gate (the gated candidate) */
+#include "rd_pass_order.h"   /* the baseline's pieces in their order */
 #include "rd_nodiscard.h"    /* rd__pipeline_twin_tick (the priming's background pipelines) */
 #include "rd_shadow_count.h" /* the count's form held for the run */
 #if ICO_DIAG179
@@ -29,6 +33,28 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+
+/* ROWS names any of TRYREV's rows (rd_try_rows.h): any one named offers them first */
+static bool trNamed(const IcoBenchRows *rows)
+{
+    for (int k = 0; rows && k < RD_TR_ROWS; k++) {
+        if (ico_bench_rows_offer(rows, rd__tr_name(k), ICO_BENCH_FAM_ADRENO)) {
+            return true;
+        }
+    }
+    return false;
+}
+
+/* PREPASS's rows named by ROWS (rd_vu_pp_rows.h: offered first) */
+static bool ppNamed(const IcoBenchRows *rows)
+{
+    for (int k = 0; rows && k < RD_PPR_COUNT; k++) {
+        if (ico_bench_rows_offer(rows, rd__ppr_name(k), 0u)) { /* by name alone */
+            return true;
+        }
+    }
+    return false;
+}
 
 static IcoBenchRun s_run;
 static IcoBenchResult s_res[ICO_BENCH_VARIANTS];
@@ -59,6 +85,9 @@ static struct {
 } s_seq[SEQ_MAX];
 
 static double s_postMs[SEQ_MAX];
+/* the GPU's clock (MHz, 0 not read) and busy percentage (-1 not read) when
+   each replay was posted (rd_gpuclock.h rd_gpuclock_sample) */
+static int16_t s_postMhz[SEQ_MAX], s_postBusy[SEQ_MAX];
 static int s_posted, s_popped, s_prevQ;
 static double s_prevStart;
 /* the last replay before the frame's run (rd_perf_last_replay_work): a
@@ -91,6 +120,9 @@ static struct {
 
 /* the bench's records (its frame's number) in replay order, each made the
    sample of its replay */
+/* the frame's baseline replays timed piece by piece (rd_pass_order.h), reset at its start */
+static RdPassOrder s_order;
+
 static void collect(const RdBenchFrame *b)
 {
     RdPerfRecord r;
@@ -108,6 +140,14 @@ static void collect(const RdBenchFrame *b)
         s_prevQ = q;
         s_prevStart = r.startMs;
         const int blk = s_seq[q].block, j = s_seq[q].timed;
+        if (r.passTimed && blk >= 0 && blk < s_run.nBlocks && s_run.block[blk].variant == 0 &&
+            r.pipelineCreates == 0) {
+            /* a baseline replay timed piece by piece (one every 250 ms, rd_perf.c): its pieces
+               into the frame's table (rd_pass_order.h) */
+            const RdPerfPass *pp;
+            const uint32_t pn = rd_perf_passes_of(r.replay, &pp);
+            rd_pass_order_add(&s_order, pp, pn, r.gpuValid ? r.gpuMs : -1.0);
+        }
         if (blk < 0 || j < 0 || blk >= s_run.nBlocks || j >= ICO_BENCH_K_MAX) {
             continue;
         }
@@ -126,11 +166,19 @@ static void collect(const RdBenchFrame *b)
         s->merged = (uint16_t)r.shadowMerged;
         s->crackFills = (uint16_t)r.crackFillPasses;
         s->presentScene = (uint16_t)r.presentSceneShown;
+        s->replaced = (uint16_t)(r.rowReplaced > 0xFFFFu ? 0xFFFFu : r.rowReplaced);
         /* the check counters (bench_plan.h IcoBenchSample) */
         s->loadMB = (float)((double)(r.colorLoadBytes + r.depthLoadBytes) / 1048576.0);
         s->storeMB = (float)((double)(r.colorStoreBytes + r.depthStoreBytes) / 1048576.0);
         s->areaMpx = (float)((double)r.passTexels / 1e6);
         s->excluded = r.pipelineCreates > 0 || !r.presented || pic <= 0.0;
+        /* the calibration pass's time (rd_gpuclock.h) and the clock when it
+           was posted */
+        s->calValid = r.gpuCalValid;
+        s->calMs = (float)r.gpuCalMs;
+        s->mhz = s_postMhz[q];
+        s->busy = s_postBusy[q];
+        s->busyValid = s_postBusy[q] >= 0;
         s_run.excluded += s->excluded;
         {
             const int v = s_run.block[blk].variant;
@@ -409,6 +457,12 @@ static bool post(RdBenchFrame *b, int block, int timed)
     s_seq[s_posted].block = (int16_t)block;
     s_seq[s_posted].timed = (int8_t)timed;
     s_postMs[s_posted] = rd__now_ms();
+    {
+        int mhz = -1, busy = -1;
+        rd_gpuclock_sample(&mhz, &busy);
+        s_postMhz[s_posted] = (int16_t)(mhz > 0 && mhz < 32767 ? mhz : 0);
+        s_postBusy[s_posted] = (int16_t)busy;
+    }
     s_posted++;
 #if ICO_DIAG179
     watchPoll(); /* the test build: the step's switch's state at this replay */
@@ -1083,6 +1137,20 @@ static void picEmit(const RdBenchRunCb *cb, RdBenchRunOut *out)
 /* the host's rows (../platform/bench_rows.h): the baseline and the rows sel
    takes, in their order (the floor's only where sel names them:
    ico_bench_rows_offer); the count */
+/* the rows the variants are listed under (rd_bench_variants_rows): words alone, no family */
+static const IcoBenchRows *s_namedSel;
+
+static int rowsNamed(const char *name)
+{
+    return ico_bench_rows_match(s_namedSel, name, 0u);
+}
+
+static void listUnder(const IcoBenchRows *sel)
+{
+    s_namedSel = sel;
+    rd_bench_variants_rows(sel && sel->any && sel->fam == 0u ? rowsNamed : NULL);
+}
+
 static int chooseRows(const IcoBenchRows *sel, RdBenchVariant *v, int n)
 {
     int k = 0;
@@ -1104,6 +1172,7 @@ int rd_bench_run_frame(RdBenchFrame *b, int frame, int frames, int kind, const R
     char text[192];
     memset(out, 0, sizeof(*out));
     memset(&s_run, 0, sizeof(s_run));
+    rd_pass_order_reset(&s_order);
     for (int bl = 0; bl < ICO_BENCH_BLOCKS; bl++) {
         for (int j = 0; j < ICO_BENCH_K_MAX; j++) {
             s_run.s[bl][j].excluded = 1; /* a replay whose record never came counts for nothing */
@@ -1132,7 +1201,12 @@ int rd_bench_run_frame(RdBenchFrame *b, int frame, int frames, int kind, const R
         rd_bench_settle();
         rd__cost_split_base(base ? rd__date_snapshot_copies() - c0 : UINT32_MAX);
     }
+    /* TRYREV's rows first where ROWS names them (rd_try_rows.h) */
+    rd__tr_first(cfg->rows && trNamed(cfg->rows));
+    rd__ppr_first(cfg->rows && ppNamed(cfg->rows)); /* PREPASS's likewise */
+    listUnder(cfg->rows);                           /* the cap counts the host's rows alone */
     s_run.nVariants = rd_bench_variants_of(b, cfg->set, s_var, ICO_BENCH_VARIANTS);
+    listUnder(NULL);
     const int offered = s_run.nVariants;
     s_run.nVariants = chooseRows(cfg->rows, s_var, s_run.nVariants);
     s_run.pairs = cfg->pairs > 0 ? cfg->pairs : 0;
@@ -1147,6 +1221,7 @@ int rd_bench_run_frame(RdBenchFrame *b, int frame, int frames, int kind, const R
         s_run.info[v].pin = s_var[v].pin;
         s_run.info[v].fam = s_var[v].fam;
         s_run.info[v].floor = s_var[v].floor;
+        s_run.info[v].replaces = s_var[v].replaces;
     }
     {
         /* what the frame was offered and what no variant holds (the
@@ -1212,6 +1287,9 @@ int rd_bench_run_frame(RdBenchFrame *b, int frame, int frames, int kind, const R
        the trial; which pipeline no log says).  Held, a row draws one form
        at every replay, and its untimed ones make what it draws */
     rd__shadow_count_bench_hold(true);
+    /* the calibration pass at every replay's walk end, the same work each
+       time (rd_gpuclock.h): held for the frame's run */
+    rd__gpuclock_hold(cfg->cal != 0);
     while (rd_perf_pop(NULL)) {}
     {
         /* the threads idle: the last replay's number is final (its record
@@ -1379,6 +1457,7 @@ int rd_bench_run_frame(RdBenchFrame *b, int frame, int frames, int kind, const R
     collect(b);
     rd_bench_switches_restore();
     rd__shadow_count_bench_hold(false);
+    rd__gpuclock_hold(false);
     rd__fold_bench_hold(false);
     rd__fades_fold_off_restore(fadesOff); /* a row's left-out reduction is not the game's */
     (void)rd_bench_mask(&b->f, b->orig, b->cls, 0, 0); /* the commands whole again */
@@ -1388,6 +1467,19 @@ int rd_bench_run_frame(RdBenchFrame *b, int frame, int frames, int kind, const R
         static char tl[4096], line[4160];
         if (rd__cost_traffic_line(tl, sizeof(tl)) > 0) {
             snprintf(line, sizeof(line), "bench: frame %d | %s", frame, tl);
+            say(cb, line);
+        }
+    }
+    {
+        /* the baseline's pieces in their order with their median GPU times, once a frame
+           (rd_pass_order.h; its replays timed piece by piece, one every 250 ms) */
+        static char po[6144], line[6272];
+        if (s_order.replays > 0) {
+            rd_pass_order_text(&s_order, po, sizeof(po));
+            snprintf(line, sizeof(line),
+                     "bench: frame %d | passes in order (the baseline's replays timed piece by "
+                     "piece, one every 250 ms): %s",
+                     frame, po);
             say(cb, line);
         }
     }
@@ -1457,6 +1549,9 @@ int rd_bench_run_kept(const RdBenchKept *kept, int n, const char *tmpPath, const
     *framesRun = 0;
     const double t0 = rd__now_ms();
     RdBenchRunCfg c = *cfg;
+    if (rd_gpuclock_env() == 0) {
+        c.cal = 0; /* ICO_RD_BENCH_CAL=0: the calibration pass off (rd_gpuclock.h) */
+    }
     if (!(c.startMs > 0.0)) {
         c.startMs = t0; /* the cap from here */
     }
@@ -1543,8 +1638,12 @@ int rd_bench_run_kept(const RdBenchKept *kept, int n, const char *tmpPath, const
         for (int j = i; j < n; j++) {
             out->waitFrames++;
             if (rd_bench_frame_load(&b, kept[j].bytes, kept[j].len, tmpPath)) {
+                rd__tr_first(c.rows && trNamed(c.rows));
+                rd__ppr_first(c.rows && ppNamed(c.rows));
+                listUnder(c.rows); /* the cap counts the host's rows alone */
                 out->waitVariants +=
                     chooseRows(c.rows, v, rd_bench_variants_of(&b, c.set, v, ICO_BENCH_VARIANTS));
+                listUnder(NULL);
                 rd_bench_frame_free(&b);
             }
         }
@@ -1643,6 +1742,14 @@ int rd_bench_tool(const RdFrame *f, int k, bool present, const char *picDir, con
     cfg.startMs = rd__now_ms();
     cfg.presentMode = "headless";
     cfg.csvHeader = true;
+    /* the calibration pass (rd_gpuclock.h): off here unless ICO_RD_BENCH_CAL=1
+       (the host's lavapipe runs keep their length); the files' line once */
+    cfg.cal = rd_gpuclock_env() == 1;
+    if (cfg.cal) {
+        char line[1600];
+        (void)rd_gpuclock_probe_line(line, sizeof(line));
+        printf("%s\n", line);
+    }
     ToolPics pics = {picDir, dump, 0};
     if (picDir) {
         cfg.set = RD_BENCH_SET_CANDIDATES;

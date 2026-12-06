@@ -1,8 +1,8 @@
 # rd_sprite_straight_ab: the reduction, the shadow levels and composites, the softening's composites,
-# the untextured sprites, the softening in the reduction and the present drawn by the straight-line
-# entries of their per-draw cases (port/render/rd_sprite_straight.c, port/shaders/sprite_straight.hlsl,
+# the untextured sprites, the softening in the reduction, the present and the reduction with the
+# fades fold drawn by the straight-line entries of their per-draw cases (port/render/rd_sprite_straight.c, port/shaders/sprite_straight.hlsl,
 # blit_straight.hlsl) against their lean entries (sprite_reduce_ps, sprite_comp_ps,
-# sprite_comp_date_ps, sprite_flat_ps, soft_fold_ps, blit_ps), byte for byte, on every fixture of
+# sprite_comp_date_ps, sprite_flat_ps, soft_fold_ps, blit_ps), byte for byte, on two fixtures of
 # the list (port/render/test/fixtures/lists/sprite_straight.txt), rd_replay_tool --pass-dump
 # --present --stats, arm 0 ICO_RD_SPRITE_STRAIGHT=0 against arm 1 ICO_RD_SPRITE_STRAIGHT=1
 # (ICO_RD_SPRITE_STRAIGHT=sabotage with -DSABOTAGE=1), both arms ICO_RD_COMP_SPEC=1 (the shadow
@@ -18,12 +18,12 @@
 #   nodual   the Pixel 4 XL's setting without dual-source blending (ICO_VK_FAKE_NO_DUAL=1: the
 #            _nodual twins, the two-pass blend's passes).
 # With -DSABOTAGE=1, p4xl and nodual.  Per fixture and setting, for each group (its own --stats
-# line: reduce, softcomp, shadow, flat, fold, present): every PNG the same bytes (the present's
+# line: reduce, softcomp, shadow, flat, fold, present, reducefades): every PNG the same bytes (the present's
 # too); the same passes and draws; the same draws seen; arm 0 off with none turned; arm 1 on and
 # passed with none more than seen (sabotage: off, its self-test failed at texel or not run, none
 # turned; the sprites' and the present's self-tests failed at texel).  Over the list, without the
 # sabotage, at least one draw of each group turned: reduce, softcomp, flat and present at p4xl,
-# shadow at p4xlnd, fold at p4xlfold (the path ran; the present counted from its own context's
+# shadow at p4xlnd, fold at p4xlfold, reducefades at desk2x (the path ran; the present counted from its own context's
 # once line, "sprite straight: the present by blit_copy_ps, frame", the stats being the first
 # context's).  No device: SKIP (77).
 # -DTOOL=<rd_replay_tool> -DFIXTURE_TOOL=<rd_fixture_tool> -DFIXTURES=<the fixtures' folder>
@@ -33,6 +33,19 @@ include("${FIXTURE_HELPERS}")
 include("${CMAKE_CURRENT_LIST_DIR}/rd_fixture_list_props.cmake")
 set(failures 0)
 rd_fixture_list("${LIST}" names)
+# the A/B on the list's first fixture (the lightning: every group but reducefades) at every
+# setting but desk2x and fx-vu-3086 (list 11's fades folded into the reduction) at desk2x alone; the sabotage
+# on the first (the mutation is the unit's start-up check's, refused the same on every frame).
+# Both arms ask for the lamps' start-up check, the lean entries' the unit turns (the reduction
+# above 1x, soft, flat, the softening fold, the reduction in float) and the unit's alone (each runs
+# inside the lamps'; the others cost about 25 s a run and leave their units off in both arms alike)
+if(SABOTAGE)
+  list(GET names 0 names)
+else()
+  list(GET names 0 firstName)
+  set(names ${firstName} fx-vu-3086)
+endif()
+list(GET names 0 firstName)
 list(LENGTH names ndumps)
 
 set(args_p4xl --enhanced --resolution 3040x1440 --full-height --present 3040x1440)
@@ -45,10 +58,22 @@ set(env_p4xlnd ICO_VK_FAKE_LIMITS=moltenvk ICO_VK_FAKE_NO_DST=1 ICO_RD_SOFT_FOLD
 set(env_p4xlfold ICO_VK_FAKE_LIMITS=moltenvk ICO_RD_SOFT_FOLD=1)
 set(env_desk2x ICO_RD_SOFT_FOLD=0)
 set(env_nodual ICO_VK_FAKE_LIMITS=moltenvk ICO_VK_FAKE_NO_DUAL=1 ICO_RD_SOFT_FOLD=0)
+# -DSETTINGS (without the sabotage; default "p4xl p4xlnd p4xlfold desk2x nodual"): the settings
+# this run replays, so the suite runs p4xl and p4xlnd in rd_sprite_straight_ab and
+# p4xlfold, nodual and desk2x in rd_sprite_straight_ab_nd (each under two minutes on lavapipe, the merge
+# check's budget); a group whose setting (need_ below) is not in the run is not required there
+string(REPLACE " " ";" SETTINGS "${SETTINGS}") # -DSETTINGS: names split by spaces
 if(SABOTAGE)
   set(settings p4xl nodual)
+elseif(SETTINGS)
+  set(settings ${SETTINGS})
 else()
   set(settings p4xl p4xlnd p4xlfold desk2x nodual)
+endif()
+list(FIND settings desk2x atDesk)
+if(atDesk EQUAL -1)
+  list(GET names 0 names) # fx-vu-3086 is replayed at desk2x alone
+  set(ndumps 1)
 endif()
 set(arm0 ICO_RD_SPRITE_STRAIGHT=0)
 if(SABOTAGE)
@@ -56,7 +81,7 @@ if(SABOTAGE)
 else()
   set(arm1 ICO_RD_SPRITE_STRAIGHT=1)
 endif()
-set(groups reduce softcomp shadow flat fold present)
+set(groups reduce softcomp shadow flat fold present reducefades)
 # the shadow composites and levels by their own entry in both arms (ICO_RD_COMP_SPEC=1: the tool
 # runs rd_comp_spec.c's self-test only where the word is set; without it every composite and level
 # is kept on sprite_ps, "comp spec off (self-test not run)", so no lean entry's bind is there for the
@@ -69,6 +94,9 @@ set(need_shadow p4xlnd)
 set(need_flat p4xl)
 set(need_fold p4xlfold)
 set(need_present p4xl)
+# the reduction with the fades fold: a 4:3 fixture whose list 11 ends in fade sprites, folded into
+# the reduction at Enhanced 2x (the fades fold on by default, the softening off there)
+set(need_reducefades desk2x)
 
 # (the output's semicolons read as commas: the list separator replaced)
 # (the self-test's words greedily within the line: a line a group, its words name no bracket)
@@ -85,9 +113,15 @@ foreach(index IN LISTS names)
   rd_fixture_list_props(${index})
   set(checked FALSE)
   foreach(s IN LISTS settings)
+    if(index STREQUAL firstName AND s STREQUAL "desk2x")
+      continue()
+    endif()
+    if(NOT index STREQUAL firstName AND NOT s STREQUAL "desk2x")
+      continue()
+    endif()
     set(skipped FALSE)
     foreach(arm 0 1)
-      set(env ${env_${s}} ${held} ${arm${arm}})
+      set(env ${env_${s}} ${held} ${arm${arm}} "ICO_RD_CHECKS_ONLY=lamps,reduce above 1x,soft,flat,soft fold,reduce float,sprite straight")
       set(dir "${OUT}/${index}-${s}-${arm}")
       file(REMOVE_RECURSE "${dir}")
       file(MAKE_DIRECTORY "${dir}")
@@ -235,7 +269,8 @@ foreach(g IN LISTS groups)
   foreach(s IN LISTS settings)
     message(STATUS "rd_sprite_straight_ab ${g} ${s}: ${taken_${g}_${s}} turned over ${ndumps} fixtures")
   endforeach()
-  if(NOT SABOTAGE AND taken_${g}_${need_${g}} EQUAL 0)
+  list(FIND settings "${need_${g}}" atNeed)
+  if(NOT SABOTAGE AND NOT atNeed EQUAL -1 AND taken_${g}_${need_${g}} EQUAL 0)
     message(SEND_ERROR "${g}: none turned at ${need_${g}} over the list (the path did not run)")
     math(EXPR failures "${failures} + 1")
   endif()

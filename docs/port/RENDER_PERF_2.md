@@ -1019,7 +1019,7 @@ col_nd N, ..., alp_b_fba N` where one drew.
 ## The premultiplied VU draws by lean entries
 
 `port/render/rd_vu_pm.c` (`rd_vu_pm.h`), the lean entries' build in `port/shaders/common.hlsli`
-(`ICO_VU_LEAN_PM`, `ICO_VU_LEAN_LOD`).
+(`ICO_VU_LEAN_PM`, `ICO_VU_LEAN_LOD`, and `ICO_VU_LEAN_FBA` for the FBA entries).
 
 **What lists 4-6 draw on the frames where they cost most.** The bench's floor rows put lists 4-6
 ("floor A with list 3" against "floor A with lists 3-6") at +2.6 to +6.6 ms on most kept frames
@@ -1072,6 +1072,24 @@ levels (at a whole scale every reference pass keeps its planes) has none: "plane
 levels". The self-test's reference arm draws all six (its cells 4 to 7 and the bands are on `vu_ps`
 there).
 
+**FBA.** The boat scene's sea (stage 42, list 2: five prelit meshes, `st24aop_umi1` and
+`st24aop_umi2`, over most of the picture) is Cs As + Cd with FBA on, no GS levels, ATE GREATER
+AFAIL FB_ONLY with the Z write on (the split's two passes). The entries above hold FBA clear, so
+its passes were kept on `vu_np_ps` ("blend or FBA"): the four `vu_np_ps` draws left in the boat
+frames replayed at the Pixel 4 XL's setting (about 0.5 targets of pixels; matched to the sea by
+their merged index counts, not by a per-draw trace), and 1,018 to 1,505 kept passes in each 10 s
+block of stage 42 on the phone (3.5 to 5.3 a picture). They are not the lean entries' "levels"
+refusals: in those blocks the "levels" count equals the `pm[fix]_lod` entries' passes a picture
+(6.06 against 6.1, 1.76 against 1.8, 4.67 against 4.7, 2.0 against 2.0), and the frames' list 0
+has no texture with GS levels and no nearest filter. Four more entries, `vu_np_pm_fba_<form>_ps`
+(the As factor's build with `ICO_VU_LEAN_FBA` 1, no levels), take them: `vu_dual_out_f`'s FBA
+statement (the alpha's MSB set on the integer) is the only change from the `pm` entries. `nd` is
+828 SPIR-V words, `s` 1,604, `a` and `b` 1,626, none with a loop (`vu_np_ps` 5,695). FBA with the
+FIX factor, the GS levels or the planes kept is not drawn by the committed frames and keeps
+`vu_np_ps` ("blend or FBA"); the early twins have no FBA form. The self-test draws them in cells 12
+and 13 (the split; Cd - Cs As without the test) and a band at code 36 (the `s` form through the
+native draw), FBA on for those three alone.
+
 **The same bytes.** A pass takes an entry (`rd_vpm_eligible`) only when its DrawCB holds exactly the
 entry's constants, so every value the entry reads is the DrawCB's own and it runs `vu_np_ps`'s
 statements on them, the arms it never takes absent. The two gates never take the same pass (the
@@ -1104,7 +1122,11 @@ pictures drew additive or subtractive VU passes through the lean entries, X pass
 ... | N premultiplied passes through the lean entries (...) | kept on vu_np_ps: ...`. The rc
 bench's row `the additive and subtractive VU passes by vu_np_ps and vu_ps (not their lean entries
 vu_np_pm*_ps, vu_pm*_lod_*_ps)` (exact, the picture check), offered on a frame with such a draw on
-SCENE, prices the entries against `vu_np_ps` and `vu_ps` on the same frame. Tests: `rd_vu_pm`, `rd_vu_pm_ab`,
+SCENE, prices the entries against `vu_np_ps` and `vu_ps` on the same frame (the FBA entries' passes
+too). Its second row, `the additive and subtractive VU passes with FBA (the boat scene's sea) by
+vu_np_ps (not their lean entries vu_np_pm_fba_*_ps)` (exact, in the scene family), offered on a
+frame with such a draw on SCENE where an FBA entry passed the self-test, prices those four alone.
+Tests: `rd_vu_pm`, `rd_vu_pm_ab`,
 `rd_vu_pm_selftest`, `rd_vu_pm_sabotage`.
 
 **Not made yet.** Its pipelines, and the lean entries', are made by the twins' background queue
@@ -1307,7 +1329,10 @@ the same bytes on 3040x1440 texels, N drawn, 1 mesh not drawn, S sprites not dra
 live boxes, in T ms, its K pipelines released)`; 10 s `window: zero cut: P pictures left out lists
 4-6's zero work: M meshes at FIX 0 and C particle commands not drawn, S sprites not drawn, X
 particle commands cut into R runs under their live boxes' scissors | drawn whole (commands): no
-overwrite before the replay's end 3, ...`; `--stats` `stats: zero cut: ...`. The rc bench's row
+overwrite before the replay's end 3, ... | footprint tables: K made, F found, O put out by the
+bound; N kept now, M MiB (at most 8 and 16 MiB)` (the sprite test's
+tables, [RENDER_PERF_3.md](RENDER_PERF_3.md#the-zero-cuts-sprite-test-from-a-footprint-table)); `--stats`
+`stats: zero cut: ... | footprint tables: K made, F found`. The rc bench's row
 `lists 4-6's zero work drawn: FIX 0 meshes, particle sprites and texels that add nothing, drawn
 whole (not left out where SCENE's alpha is dead)` (exact, the picture check) is offered where the
 self-test passed and the frame has such a command on SCENE; it measures what leaving that work out
@@ -1384,6 +1409,7 @@ address.
 | **`sprite_straight_date_gt_ps`** (for `sprite_comp_date_ps`: the shadow composites) | 772 | 164 | 3 | 0 | 1 (D, the discard) | 1 | 2 (0) | 0 |
 | **`sprite_straight_flat_ps`** (for `sprite_flat_ps`: LERP As, unblended) | 241 | 53 | 1 | 0 | 0 | 0 | 0 | 0 |
 | **`sprite_straight_flat_fix_ps`** (for `sprite_flat_ps`: LERP FIX) | 401 | 86 | 1 | 0 | 0 | 0 | 0 | 0 |
+| **`sprite_straight_tex_fades_ps`** (for `sprite_reduce_ps`, 3,639 words and one loop: the reduction with the fades fold) | 2,738 | 449 | 3 | 0 | 1 (P: the bars' row split) | 0 | 3 (0) | 0 |
 | **`soft_fold_one_ps`**, **`soft_fold_two_ps`** (for `soft_fold_ps`) | 1,054; 1,359 | 218; 279 | 1 | 0 | 0 | 0 | 2; 3 (0) | 0 |
 | **`blit_copy_ps`**, **`blit_copy_tone_ps`** (for `blit_ps`, `blit_tone_ps`: the present) | 257; 586 | 58; 120 | 1 | 0 | 0 | 0 | 1 (0) | 0 |
 | **`fx_paste_straight_ps`** (the glow's paste) | 1,738 | 360 | 1 | 0 | 0 | 0 | 4 (4) | 0 |
@@ -1458,6 +1484,7 @@ one combination of the words those entries read a draw kind:
 | the untextured full-frame sprites (lists 4 and 11) | LERP As (modes 4 and 7), LERP FIX, or no blend; no alpha test, FBA 0, PABE 0 | `FLAT`, `FLAT_FIX` |
 | the softening in the reduction | one composite or two, each MODULATE with TCC and no FBA, the fixed-function rounding (64), the reduction's MODULATE with TCC, no fades fold | `soft_fold_one_ps`, `soft_fold_two_ps` |
 | the same with the fades fold (the Pixel 4 XL's play: not in the fixtures, below) | the same with DF_FOLD and one to four steps | `soft_fold_one_fades_ps`, `soft_fold_two_fades_ps` |
+| the reduction with the fades fold, the softening off (below) | `TEX`'s words with DF_FOLD and one to four steps | `TEX_FADES`: `sprite_straight_tex_fades_ps` |
 | the present | `rd_present.c` blit's one DrawCB: the tint 0x80 on every channel, MODULATE, TCC, RGBA32 | `blit_copy_ps`, `blit_copy_tone_ps` |
 
 Without dual-source blending each LERP is two passes (or the one-pass blend's colour pass): the
@@ -1499,7 +1526,8 @@ source rect).
 Lines: `rd: sprite straight: the reduction, the shadow levels and composites, the softening's
 composites, the untextured sprites, the softening in the reduction and the present by straight-line
 entries, one a per-draw case (no loop, no branch on a DrawCB word): reduce on (the build's default);
-softcomp on; shadow on; flat on; fold off, its self-test not run; present on`, `rd: sprite straight: self-test of the sprite entries against sprite_ps: passed: 5295104
+softcomp on; shadow on; flat on; fold off, its self-test not run; present on; reducefades on` (the
+line names the reduction with the fades fold too), `rd: sprite straight: self-test of the sprite entries against sprite_ps: passed: 5295104
 texels the same, 5 entries, at 3040x1440 and 2x` (and of the fold entries against soft_fold_ps, of
 the present entries against blit_ps and blit_tone_ps), `rd: sprite straight: the shadow composites
 by sprite_straight_date_gt_ps, frame F (sprite_straight_date_gt_ps; reported once)`, a kept reason
@@ -1538,9 +1566,61 @@ few rows inside each band. On in every build with the softening in the reduction
 `soft_fold_ps`, counted as not a built case); the fold group's bench row switches them with the
 other two.
 
+**The reduction with the fades fold.** With the softening off (the Pixel 4 XL's setting) the
+reduction above 1x of a picture whose list 11 ended in full-picture fade sprites (the fades fold,
+`rd_fades_fold.c`) is a DrawCB `TEX` refuses: DF_FOLD with one to four steps. The phone's sixteen
+slow-scene frames drew it in fourteen, 2.15 M texels each, through `sprite_reduce_ps` (3,639 words,
+the fold's loop). `sprite_straight_tex_fades_ps` (`SS_IN` 4, with its `_nodual` twin) is `TEX` with
+`sprite_fold`'s statements written out: the rows of the bilinear's two taps, the split where they
+lie on either side of a bar's edge under a bars-only step (each row sampled alone at its centre),
+each of the four steps on each row taken by a select where `gs_fold_applies` holds (bits, no
+short-circuit operator), the two rows weighed as the filter weighs them, else the sampled texel's
+row alone. The one branch is the row split's (`[branch]`: only the rows at a bar's edge take it),
+no loop (2,738 words). The gate (`rd__sstr_case`): `TEX`'s words with DF_FOLD and `aux1.x & 7` from
+1 to 4, no alpha test, an RGBA32 texel, the output As or c0 alone (dual-source, or the two-pass
+blend's alpha pass); refused, and drawn by `sprite_reduce_ps` as before: no step or five to seven,
+the FIX or the colour pass's As output, every other flag the plain cases refuse, the alpha test,
+another texel format. Its own start-up self-test (`self-test of the reduction with the fades fold
+entries against sprite_ps`: two bands, two steps with the second bars-only under the fixed-function
+rounding and four with the second and fourth bars-only under the GS's floor, the bars' rows a few
+rows inside each band so the split runs), so a failure there leaves the other sprite cases on; its
+own group (`reducefades`) and bench row: "the reduction with the fades fold by sprite_reduce_ps
+(not its straight-line entry)" where the entry is on, "the reduction with the fades fold by its
+straight-line entry sprite_straight_tex_fades_ps (not sprite_reduce_ps)" where it is off; offered
+where the frame has a reduction, the fades fold is on and the softening is not in the reduction.
+The host A/B (`rd_sprite_straight_ab`) holds `fx-vu-3086` for it at Enhanced 2x.
+
+**The reduction's own run.** A straight-line entry turns a lean entry's bind where a note of the
+draw's case matches it (`rd__sstr_turn`), and the match is `rd__soft_hw_run_holds`: the note's
+command from the run's opener up to, not including, the command being replayed (`ord < cur`). The
+`<` is needed: `doScreen` fills the next run's DrawCB (its note at `cur`) before it flushes the run
+before it, so at that flush the note at `cur` is the next run's. The reduction above 1x never met
+the test: `doBlurSpriteDraw` (`rd_replay.c`) records the reduction's sprite and flushes its run in
+the same command, so its own note is at `cur` and the reduction stayed on `sprite_reduce_ps` (or
+`sprite_comp_ps`) in play, while the straight-line entries drew only runs flushed by a later
+command. `rd__sstr_own_holds` adds the one case where a note at `cur` is the bind's own: the run's
+opener is the command being replayed (the owner `cur + 1`), inside the reduction's window
+(`rd_reduce_hw.c` `rd__reduce_hw_begin` / `_end`: the run before is flushed first, the reduction's
+sprite is alone in its run, and no later run's note exists yet). Every other draw keeps `ord <
+cur`. The entry's own conditions are unchanged (its case `TEX` or `TEX_FADES`, its group on, its
+self-test passed, its pipeline made); the bind it turns is the reduction's own entry's (turn 2), so
+`ICO_RD_REDUCE_HW=0` leaves it on `sprite_ps` as before. The same bytes (the entries are held to the
+lean entry by their self-tests). On in every build; `ICO_RD_SSTR_OWN_RUN=0|1|sabotage` is the tests'
+switch (sabotage: the own run's draw by `sprite_straight_flat_ps`, so the bytes must differ).
+Lines: once, `rd: sprite straight: the reduction's sprite, its run flushed by its own command, drawn
+by sprite_straight_tex_fades_ps in place of its lean entry, frame F (its own run; reported once)`;
+`--stats` adds to the `reduce` and `reducefades` lines `; the reduction's own run on: N turned`
+(those draws are in the group's turned and seen counts too). The rc bench's row (effects, exact,
+the draws it changes counted as replaced): "the reduction's sprite by its lean entry (its own run
+not turned to its straight-line entry)" where it is on, "the reduction's sprite by its straight-line
+entry through its own run (not its lean entry)" where it is off; offered where the frame has a
+reduction, the reduction's own entry is on and the sprite or the fades self-test passed. Host A/B:
+`rd_sstr_own_run_ab` and `rd_sstr_own_run_sabotage` (`lists/reduce_hw.txt` at the Pixel 4 XL's
+setting).
+
 **Left as it is, and why.**
-- The cases the fixtures do not hold (the fades fold on the reduction without the softening;
-  DECAL, FBA, nearest, an alpha test on the levels): the lean entries draw them as before.
+- The cases the fixtures do not hold (DECAL, FBA, nearest, an alpha test on the levels): the lean
+  entries draw them as before.
 - `crack_fill_ps`: built since, below ("The crack fill's inside"): its early leave kept as the one
   branch, the rest straight.
 - `fog_lut_ps`: built since, below ("The fog by one entry for its one case"): one case occurs.
@@ -2004,7 +2084,16 @@ round's end: `rd: start-up checks: made or drawn before the unit's turn outside 
 renderer's start, the pipeline set): vu lean 8 modules (vu_np_lean_nd_ps first); a1x 1 module
 (sprite_a1x_ps first); ...`. Today most of the units past the shader table's count make their
 modules in their init at the renderer's start (`rd__a1x_hw_init` and its kind), so that line lists
-them; moving each module into its own check is each unit's change. The counters are one atomic
+them; moving each module into its own check is each unit's change. A probe is the one exception
+by name: the lean entries' two-way line draws the native draw's check twice inside its own check
+(a release candidate's build runs it), and brackets each run with `rd__check_probe_begin`
+(`RD_CHECK_NATIVE`) and `rd__check_probe_end`, so what the native draw makes and draws there is
+its own, anything another unit makes or draws meanwhile is said as during the native draw check,
+and the native draw's check is neither begun nor ended by it (its own run stays in the order).
+Without the brackets every release candidate's watch said `native draw made or asked for a
+pipeline of the native draw's vertex shader 43 (pixel entry 39) during the vu lean two-way check,
+before its turn`, and `rd_start_checks_order` failed in a build with the release candidate's
+tooling while passing in one without (where the two-way line does not run). The counters are one atomic
 load a draw while no round is open and the watch is off. Tests: `rd_start_checks` (no device) and
 `rd_start_checks_order` (the game's order on a fixture; the lean entries' mutant `=leak` named).
 
@@ -2126,3 +2215,630 @@ drew a pass without its pipeline. Tests: `rd_vu_pm_unmade`, `rd_vu_lean_unmade` 
 make making nothing, as on the phone, with the lean entries off for the premultiplied one: the
 check waits and passes) and `rd_vu_pm_nevermade`, `rd_vu_lean_nevermade` (`=1`: held, not run,
 never failed, nothing through the entries).
+
+## The fog inside SCENE's pass on the Pixel 4 XL's bench
+
+The evidence for the fog inside SCENE's pass ([RENDER_PERF.md](RENDER_PERF.md#the-fog-inside-scenes-pass)):
+on in a release and a release candidate alike (the owner's word of 2026-12-05). A release candidate's bench on
+the Pixel 4 XL (Enhanced 3040x1440, Full pixel, motion blur and softening off) timed its row the
+other way, "the fog in its own pass (not inside SCENE's pass)", against each frame's baseline (the
+fog inside the pass). GPU ms a picture are the bench's `gpu_ms` medians; the passes and MB are the
+row's `d_passes`, `d_loaded_mb` and `d_stored_mb` against the baseline. A positive difference is
+what the fog inside the pass saves.
+
+| frame kind | frame | frame rate | baseline GPU ms | own pass GPU ms | difference | passes | MB loaded / stored |
+|---|---|---|---|---|---|---|---|
+| a dark picture | 813 | 60 | 45.84 | 53.19 | +7.35 | +2 | +54.31 / +54.31 |
+| a dark picture | 813 | uncapped | 46.05 | 49.69 | +3.64 | +2 | +54.31 / +54.31 |
+| the boat | 2827 | 60 | 33.85 | 38.71 | +4.86 | 0 | 0 / 0 |
+| the boat | 4435 | 60 | 39.44 | 44.44 | +5.00 | +2 | +54.31 / +54.31 |
+| the boat | 4442 | 60 | 39.80 | 44.90 | +5.10 | +2 | +54.31 / +54.31 |
+| the boat | 4533 | 60 | 26.64 | 26.09 | -0.55 | +2 | +54.31 / +54.31 |
+| the boat | 3022 | 60 | 22.08 | 22.09 | +0.01 | 0 | 0 / 0 |
+| the boat | 3554 | 60 | 22.53 | 22.55 | +0.02 | 0 | 0 / 0 |
+| a lamps picture without a shadow volume | 405 | 60 | 41.99 | 42.02 | +0.02 | 0 | 0 / 0 |
+| a lamps picture without a shadow volume | 415 | uncapped | 40.70 | 40.75 | +0.05 | 0 | 0 / 0 |
+| a lamps picture without a shadow volume | 951 | 60 | 49.26 | 50.40 | +1.14 | +2 | +54.31 / +54.31 |
+| a lamps picture without a shadow volume | 1150 | 60 | 52.26 | 52.70 | +0.45 | +2 | +54.31 / +54.31 |
+| a lamps picture without a shadow volume | 1195 | 60 | 52.94 | 53.44 | +0.50 | +2 | +54.31 / +54.31 |
+| a lamps picture with a shadow volume | 626 | uncapped | 35.73 | 36.81 | +1.08 | +2 | +54.31 / +54.31 |
+| the hall cutscene of stage 43 | 5775 | 60 | 22.88 | 22.39 | -0.49 | +2 | +54.31 / +54.31 |
+| the hall cutscene of stage 43 | 5775 | uncapped | 22.89 | 22.41 | -0.48 | +2 | +54.31 / +54.31 |
+| the hall cutscene of stage 43 | 6147 | 60 | 33.23 | 34.05 | +0.83 | +2 | +54.31 / +54.31 |
+| the hall cutscene of stage 43 | 6184 | 60 | 33.40 | 34.17 | +0.78 | +2 | +54.31 / +54.31 |
+| the hall cutscene of stage 43 | 6275 | 60 | 31.59 | 32.37 | +0.77 | +2 | +54.31 / +54.31 |
+| the hall cutscene of stage 45 | 6933 | 60 | 27.28 | 27.53 | +0.25 | +2 | +54.31 / +54.31 |
+| the hall cutscene of stage 45 | 6922 | uncapped | 26.48 | 26.29 | -0.19 | +2 | +54.31 / +54.31 |
+| the hall cutscene of stage 45 | 7856 | 60 | 32.10 | 32.40 | +0.30 | +2 | +54.31 / +54.31 |
+| the hall cutscene of stage 45 | 9857 | 60 | 39.35 | 39.85 | +0.50 | +2 | +54.31 / +54.31 |
+| the hall cutscene of stage 45 | 9907 | 60 | 28.18 | 28.58 | +0.40 | +2 | +54.31 / +54.31 |
+| the first room (stage 3) | 12361 | 60 | 30.48 | 31.20 | +0.72 | +2 | +54.31 / +54.31 |
+| the first room (stage 3) | 12281 | uncapped | 29.63 | 29.94 | +0.31 | +2 | +54.31 / +54.31 |
+| a play picture with the effects | 4242 | 60 | 23.59 | 23.30 | -0.29 | +2 | +54.31 / +54.31 |
+| a play picture with the effects | 4240 | uncapped | 15.43 | 15.43 | -0.00 | 0 | 0 / 0 |
+| the first room in play | 12626 | 60 | 23.58 | 22.87 | -0.71 | +2 | +54.31 / +54.31 |
+| the first room in play | 12624 | uncapped | 23.63 | 22.99 | -0.64 | +2 | +54.31 / +54.31 |
+| the deja vu scene | 11527 | 60 | 20.97 | 20.87 | -0.10 | 0 | 0 / 0 |
+| the deja vu scene | 11527 | uncapped | 21.02 | 20.99 | -0.03 | 0 | 0 / 0 |
+| the deja vu scene | 11866 | 60 | 45.38 | 45.38 | -0.00 | +2 | +54.31 / +54.31 |
+
+One more row (a lamps picture with a shadow volume, frame 626 at 60) has no GPU time and is left
+out. Where the row changes the passes (+2: the fog's own pass and the one begun again after it)
+the fog inside the pass also spares 54.31 MB loaded and 54.31 MB stored a picture. Read as GPU
+time: on 5 of the 33 rows the fog inside the pass saves 3.64 to 7.35 ms (the dark picture 813,
+the boat's 2827, 4435 and 4442); on the other 28 the difference is -0.71 to +1.14 ms, the
+traffic spared included. The boat's 2827 saves 4.86 ms with no pass or traffic difference
+counted; what that time is the table does not say. Nothing here is a release default: the
+ruling is the owner's.
+
+## The fog's depth read in place
+
+`port/render/rd_fog_ro.c` (`rd_fog_ro.h`). Where fog early draws the fog inside SCENE's pass, the
+pass it lies in neither writes SCENE's depth nor its stencil on the frames the phone logs (the
+per-draw Z write of the pass audit: no Z-writing draw in that pass in any of the 16 Pixel 4 XL
+frames). There that pass is begun with its depth read-only (`RhiDepthAttachment.readOnlyDepth`:
+both aspects loaded, neither stored, the texture in `RHI_STATE_DEPTH_READ`) and the fog samples
+SCENE's depth itself, where `RhiLimits.depthSampledReadOnly` allows it ([RHI.md](RHI.md)):
+
+- **held**: the pass fog early would take its copy at (`beginPass`, `rd__fog_early_take`) is
+  begun read-only and no copy is made: one full-target depth copy and one depth store fewer a
+  fogged picture;
+- **here**: a fog fog early keeps as before because the fog reads the depth in place (no pass on
+  SCENE's depth began after its last write: the boat's stage 41 frames) draws in a pass with the
+  depth bound read-only, and the draws after it stay in that pass: the fog's own pass (a colour
+  load and store) and the depth's store are not drawn.
+
+**Exact.** The fog reads the same depth bytes (no draw of the pass writes them; the copy was of
+the same bytes); the draws test the same depth; a store of unchanged bytes is not made. The
+stencil is loaded and not stored, tested by what tests it, written by nothing.
+
+**The plan** (`rd__fog_ro_scan_step`, pure, fed by the store plan's walk through fog early's
+scan): after the frame's first fog, up to the first draw that certainly ends SCENE's pass (one
+into another colour target, or on SCENE's colour without its depth), a Z-writing draw on SCENE's
+depth, DATE or PRIM.AA1 on it, a shadow command, a clear of SCENE, a copy, an exact blend, a point
+upscale or a command the plan does not know refuses, by its reason; before the fog a stencil
+write at or after the pass's begin refuses. A refused frame keeps today's path (the copy, or the
+fog's own pass), counted. The walk's guard (`rd__fog_ro_breaks`, `bindDrawEx`): a draw that may
+write the depth or stencil (ZWRITE on with the depth bound, DATE through the stencil, the shadow
+tiles' marks, PRIM.AA1) meeting the read-only pass ends it and begins its own, counted and logged
+(the plan would have missed a path); a held fog whose read-only pass ended before it then takes
+the here form or today's.
+
+**Not the earlier conclusion.** The read-only pass was looked at before and set aside because
+"the pass must end at the fog": `fx-phone-4657` has Z-writing draws in lists 4-6 after the fog,
+and a Vulkan 1.1 device was thought to store a read-only depth all the same. Both are handled
+here rather than assumed away: the plan reads each frame and keeps today's path where a draw
+after the fog writes the depth before SCENE's pass ends (counted as `a draw after the fog writes
+SCENE's depth in the pass`), and the capability is given only where the depth's store op NONE is offered
+(the Pixel 4 XL's VkRenderPass path logs `read-only depth stored with STORE_OP_NONE`).
+
+**The Vulkan side.** The attachment and the sampled image are the same image in
+`DEPTH_STENCIL_READ_ONLY_OPTIMAL` (`RHI_STATE_DEPTH_READ` and the sampled depth's state map to
+it), on dynamic rendering and on a VkRenderPass (whose key holds the layouts); the fog's bind
+group samples the depth aspect of the same view the sampled depth uses; both aspects loaded
+(`LOAD`: a clear or `DONT_CARE` load is a write) and stored with `STORE_OP_NONE`; the fog's
+pipelines test ALWAYS and write neither depth nor stencil (`rd__fog_early_keys_of`), and no
+pipeline of the pass writes either (the plan and the guard). That is what the registry's
+`VUID-vkCmdDraw-None-06886`, `-06887`, `-10796`, `-10797`, `-12339` and `-12340` ask for. On
+OpenGL (a feedback loop), D3D11 and D3D12 (not wired) the capability is off and the copy stays.
+
+**Where.** The capability, fog early on (its switch and self-test: the read in place rides it,
+so it is on only where fog early is, [RENDER_PERF.md](RENDER_PERF.md#the-fog-inside-scenes-pass)), the
+fog's depth read in place (not the copy, the buffer or the local read; no forced depth copies;
+SCENE's depth sampleable), single-sampled, the fixed-function blend. On by default behind its
+own start-up self-test. `ICO_RD_FOG_RO=0|1|sabotage|wide` is the tests' switch
+([TESTING.md](TESTING.md)); no setting.
+
+**The self-test**: fog early's frame replayed a third time with the read in place forced on
+(the first two with it off): list 4's pass begun read-only, the fog reading SCENE's depth in it;
+SCENE read back at the same 16 x 16 grid must equal the replay with fog early off byte for byte,
+with the fog read in place once and held. `ICO_RD_FOG_RO=sabotage` makes that arm's fog read 0
+for the depth, so it must refuse.
+
+Lines:
+
+```
+rd: fog in place: on (self-test passed: SCENE the same at 256 texels of 3042x1440 both ways, the fog reading SCENE's depth in list 4's read-only pass; the build's default, behind the self-test)
+rd: fog in place: off for the run (self-test failed at texel N of 256 (D differ): RRGGBBAA for RRGGBBAA): the fog's depth copied as before
+rd: fog in place: not applicable here (not applicable: the device has no read-only depth sampled by its own pass): the fog's depth copied as before
+rd: fog in place: the fog read SCENE's depth in its read-only pass (held, command C, the pass begun at fog early's copy point: no depth copy, no depth store; reported once)
+rd: fog in place: the fog read SCENE's depth in its read-only pass (here, command C, WxH: the fog's own pass and the depth's store not drawn; reported once)
+rd: fog in place: a draw that may write SCENE's depth or stencil met the read-only pass at command C (list L): the pass ended there (N so far)
+window: fog in place: H held, E here (H depth copies and H+E depth stores not made, E fog passes not drawn), K by today's path (reasons); M read-only passes ended by a write
+```
+
+`rd_replay_tool --stats`: `stats: fog in place on|off|not applicable (self-test <words>): H held,
+E here, K by a copy or its own pass[, the last: <why>]`. The rc bench has a variant each way
+(`the fog by a copy of the depth (not read in place)`), exact. Tests: `rd_fog_ro` (CPU),
+`rd_fog_ro_ab` and `rd_fog_ro_sabotage` ([TESTING_PROGRAMS_RENDER_2.md](TESTING_PROGRAMS_RENDER_2.md)).
+
+### Two of its tests judged as the draw is drawn
+
+On the stage 42 boat frame `worst-42-4436` (and the lamps' `worst-1-1151`, the hall's
+`worst-43-6148`) the plan refused every picture with `a stencil write (DATE, PRIM.AA1 or a shadow
+command) in the pass`, and the fog took fog early's depth copy: one 3042 x 1440 D32S8 copy a
+picture. The refusing test was the stencil test before the fog: the shadow composites of list 3
+lie between the pass's begin (fog early's copy point) and the fog and draw with DATE, and the plan
+counted every DATE draw as a stencil write. It protects the read-only pass from a draw that writes
+the stencil bit, but only the stencil form of DATE writes it (`prepareDrawEx`: with
+`RdProfile.dateStencil` off, as on Arm, Qualcomm and Apple GPUs (`rd_date_cut.c`), DATE takes the R8 snapshot or
+the uber read, neither of which touches the stencil). The test now counts DATE as a stencil write
+only where the profile's DATE path is the stencil bit (`RdFogRoScan.dateStencil`); PRIM.AA1 and
+the shadow commands still count, and the guard (`rd__fog_ro_breaks`) already judged DATE by the
+draw (`DrawSetup.dateStencil`).
+
+The second test the hand-back before this named, list 5's Z write after the fog, does not refuse
+on these frames: the walk's state for every list 4-6 draw there has the Z write off (`RD_ZWRITE_OFF`
+is 1; the lists' `w1` is that). It is narrowed all the same, to what it protects: a VU draw whose
+GS Z write is on writes no depth where its alpha test fails at every pixel by the As range the
+alpha plan plans it under and its AFAIL writes no depth (KEEP, FB_ONLY, RGB_ONLY; no DATE, no
+PRIM.AA1, the alpha plan on: `rd__fog_ro_alpha_no_zw`), because the plan then drops the passing
+pixels' pass, the only one with the Z write. The walk takes the range from the same frame, mesh
+and state (a texture whose alpha it does not know yet gives the full range, so a Z write); the
+guard takes the draw's own range (`rd__fog_ro_draw_range`, from `doVuDraw`), and `vuDraw` checks
+the planned passes (`rd__fog_ro_pass_check`: a pass with the Z write planned inside the read-only
+pass is logged as an error; none on the three frames). A walk verdict made stale by a texture
+changed after the walk can only end the read-only pass at the guard (counted), never write into it.
+
+**A pass that would end before the fog.** With the DATE test narrowed, a frame whose SCENE pass
+ends between fog early's copy point and the fog (`fx-puddle-0200`: list 4 draws its water into
+targets of its own there) would begin the read-only pass, lose it before the fog and fall back to
+the fog's own read-only pass: a copy fewer but a pass more. The narrowed plan refuses such a frame
+with its own reason (`SCENE's pass ends between its begin and the fog`, `RD_FRO_ENDS`): a draw into
+another colour target or on SCENE's colour without its depth, a copy, a shadow command, SCENE's
+clear, or a DATE draw that follows a draw without DATE (its R8 snapshot may be taken again, which
+ends the pass; DATE draws in a row, the composites, share one), after the pass's begin and before
+the fog. Today's tests never met this: the DATE test refused first.
+
+**Where a device rule forbids it** nothing changes: no read-only depth sampled by its own pass
+(`RhiLimits.depthSampledReadOnly`: OpenGL's feedback loop, D3D11, D3D12, a Vulkan device without
+`STORE_OP_NONE`) keeps the copy with the start line's `not applicable` reason, and a stencil-form
+DATE device still refuses by the stencil test.
+
+**Result** (lavapipe, the Pixel 4 XL's matched setting, `--repeat 4`, `ICO_RD_FOG_RO=wide`
+against the default): on all three frames the copies a replay go from 2 to 1 (the fog's depth
+copy gone, the fog `held` in its read-only pass), the same 19, 20 and 19 passes and the same draws,
+and the presented picture the same bytes. On the fixtures of `fog_early.txt` at the Pixel 4 XL's window
+(`--repeat 2`): `fx-lightning-0300`, `fx-phone-4657` and `fx-deja` a copy fewer, the same passes;
+`fx-puddle-0200` refused by the pass's end (unchanged); `fx-boot-0400` already read in place
+(here); every picture the same bytes. The rc bench's pair (exact, effects family) prices it on
+the phone: `the fog's depth read in place where the narrowed tests allow it (list 3's DATE draws
+and list 5's Z write judged as drawn)` and `the fog's depth copied where today's tests refuse the
+read in place (every DATE draw a stencil write, the GS's Z write)`, each counting the fogs the two
+verdicts differ on (`rowReplaced`; on the boat frame 2 in 2 timed replays each, the picture check
+0 differing). `ICO_RD_FOG_RO=wide` is the tests' switch for today's tests. Lines:
+
+```
+rd: fog in place: read in place (held, command 1460) where today's tests copy the depth: they refuse it for a stencil write (DATE, PRIM.AA1 or a shadow command) in the pass (command 1470), the narrowed ones find no write there (DATE takes the R8 snapshot or the uber read on this device: no stencil bit written; by the narrowed DATE alone: read in place; reported once)
+rd: fog in place: the depth copied by today's tests (a stencil write (DATE, PRIM.AA1 or a shadow command) in the pass, command 1460; ICO_RD_FOG_RO=wide or the rc bench's row) where the narrowed ones read it in place; reported once
+rd: fog in place: error: a pass with the Z write planned inside the read-only pass at command C (list L; N so far): the narrowed tests' Z write rule missed a path
+```
+
+Tests: `rd_fog_ro` (CPU: the narrowed DATE, the Z write as drawn, the pass's end before the fog),
+`rd_fog_ro_narrow_ab` ([TESTING_PROGRAMS_RENDER.md](TESTING_PROGRAMS_RENDER.md)).
+
+## The crack fill inside the reduction
+
+Tried and removed. The fill was drawn inside the reduction's hardware sprite (list 12) by a
+`sprite_reduce_ps` form that tested each footprint texel with `crack_at` on SCENE's depth, so the
+fill's copy and pass went. That moves the fill after lists 7-11, which is only safe where nothing
+reads SCENE's colour in between: the softening, the glow's and the aura's snapshots, the depth of
+field and the flare all do, and filling after them spreads each crack into its neighbours (the
+host A/B measured 33 levels at the crack pixels and 38 beside them after the softening's taps).
+In all 16 frames read from the Pixel 4 XL such a reader snapshots SCENE after list 7, so the
+form was refused in every frame and never drawn. The refusal is necessary for the goal, so the
+form cannot be taken in these scenes. `rd_png_diff`, its A/B's reader, is kept.
+
+## The shadow composites as one draw
+
+Tried and removed. A shadow's three composites into SCENE (list 3: SHADOW2, SHADOW1, SHADOW0, each
+a LERP under the alpha test and DATE) were drawn as one draw by a shader that folded the three
+levels' LERPs into one dual-source blend (`Cs + Cd c1`), within 2 levels of the three blends, with
+a start-up self-test against the device's own three draws. On the Pixel 4 XL the self-test passed
+(SCENE within 2 levels at 3040x1440, 252292 texels over 1 level), and the rc bench's row "the
+shadow composites one by one" against the one draw, over sixteen lamps, boat, halls and stage 40
+frames, read from -2.1 to +0.5 ms a frame, of both signs, from -0.85 to +0.47 ms
+where its three rounds agreed on a sign: nothing measurable. On lavapipe the self-test failed by 3
+levels (a blender that rounds each product apart has no bias within 2), so the unit was off there
+and its A/B could not run. A unit that pays nothing on the phone and cannot be held to its bound
+on the test device was removed whole, its shaders, bench row, start check and tests with it.
+
+## List 0's opaque draws front to back
+
+`port/render/rd_f2b.c` (`rd_f2b.h` holds the rule in full). Lavapipe's pipeline statistics of the
+Pixel 4 XL's sixteen bench frames, replayed at the phone's setting (Enhanced 3040x1440, Full
+height, Full pixel, the Adreno profile), give list 0's world draws (its pass less the shadow
+volumes) these counts per frame: 4.2 to 5.0 fragments shaded per covered pixel in the lamps'
+room, 2.5 in the hall of stage 43, 1.3 to 3.0 in stage 45's, 1.7 to 2.5 on the boat; of the
+fragments that pass the depth test and write it, 23 to 68 % are written over by a nearer one
+later. In the hall of stage 43, 71 to 86 % of the shaded fragments are drawn by the discard-free
+entry (`vu_np_lean_nd_ps`, its depth tested before the shader, `rd_nodiscard.h`), so the order of
+the draws decides how many of them are shaded.
+
+The unit draws runs of list 0's opaque draws nearest first, only where the order cannot change a
+byte:
+
+- a draw joins a run when it has no blending, no DATE, no AA1, a whole colour mask, the depth test
+  GEQUAL or GREATER with the Z write, an alpha test the alpha plan proves passing for every As it
+  can give, an image (not a target) as its texture, a mesh program clipped by region or scissor
+  whose stream's box lies wholly in front of the eye, and the targets of the run's first draw;
+- under those, a pixel's colour and depth are those of its nearest fragment whatever the order,
+  except between fragments of two draws at one Z; two draws change their order only where their
+  GS Z bounds or X/Y bounds are apart (each widened by 2^-12 of its size and two units), so no
+  pixel holds one Z from both;
+- the state commands move with their draw, and the run is kept in the game's order unless every
+  draw then has the state it had and the run ends in the state it ended in.
+
+The bench (a release candidate) prices it both ways in the scene family: nearest first, and
+farthest first (the same rule, the order's other end). It is off in play until its rows are read
+on the phone. Tests: `rd_f2b` (the rule on a pixel model), `rd_f2b_ab` (the same bytes on the
+fixtures of `port/render/test/fixtures/lists/f2b.txt`, draws moved), `rd_f2b_sabotage` (each
+reordered run's last draw left out: the pictures differ).
+
+## List 0's overdraw, counted on the CPU
+
+`rd_replay_tool --l0-fill WxH` (`port/render/tools/rd_replay_l0fill.c`, the model `rd_zhide_l0`
+in `rd_zhide_model.c`) rasterises list 0's VU draws on SCENE on the CPU, in draw order, against
+SCENE's depth as a lower bound (a triangle not proven to write every fragment never raises it, so
+a pass is "may pass"). The four Pixel 4 XL frames of the scene family, at the phone's SCENE
+(3042x1440; replayed with the device, which settles the textures the alpha proofs read):
+
+| frame | list 0 fragments | passing depth in draw order | in triangles wholly hidden by earlier list 0 depth | in draws wholly hidden | the Hi-Z test leaves out | exact front to back: passing | by depth alone: passing |
+|---|---|---|---|---|---|---|---|
+| stage 43 hall (worst-43-6148) | 17.64 M | 10.77 M | 5.59 M (7332 of 16290 triangles) | 0.49 M (44 draws) | 1 draw, 0 fragments | 10.77 M (176 draws moved) | 9.18 M |
+| stage 45 (worst-45-9858) | 16.89 M | 6.40 M | 7.98 M (7169 of 14371) | 1.03 M (81 draws) | 17 draws, 0.07 M | 6.40 M (128 moved) | 6.49 M |
+| stage 1 (worst-1-1151) | 15.51 M | 14.31 M | 0.51 M (169 of 3945) | 0 | 0 | 13.48 M (9 moved) | 13.32 M |
+| stage 40 (worst-40-11867) | 11.19 M | 6.95 M | 1.81 M (1653 of 3944) | 0.17 M (3 draws) | 0 | 6.95 M (8 moved) | 6.20 M |
+
+The movable draws are opaque ones (no alpha blend, depth test GEQUAL or GREATER with the write, an
+alpha test with AFAIL KEEP or proven passing for the draw or each of its triangles, every colour
+channel written); the exact order keeps any two whose boxes and depth ranges meet in the game's
+order. On these frames every movable draw has an alpha test (AFAIL FB_ONLY) proven passing only
+triangle by triangle, so the existing unit (`rd_f2b.c`, proof by the draw's alpha range) takes
+none of them. The exact order leaves as many fragments passing as the game's own on three frames
+and 6 % fewer on stage 1; even the order by depth alone (not exact) leaves 0 to 15 % fewer. So
+reordering does not reach list 0's depth fill; the occlusion test, per draw over cells covered by
+whole occluder triangles, leaves out almost nothing; what lies wholly hidden is triangles inside
+draws that are partly visible (32 % of the hall's fragments, 47 % of stage 45's). The rc bench's
+`list 0: the Hi-Z test on (tile profile)` row prices the test on the phone all the same
+([ANDROID_DIAGNOSTICS_BENCH.md](ANDROID_DIAGNOSTICS_BENCH.md)).
+
+## List 0's raster and depth cost
+
+On the Pixel 4 XL's bench frames, list 0's world draws cost 0.26-0.43 ns per rasterised
+fragment. The shadow volumes' stencil samples cost 0.04-0.06. The floor rows show list 0 costs the
+same depth-only, untextured or as drawn.
+
+What the two have in common and what tells them apart (the code):
+
+- **Same pass, same depth.** SCENE's depth is RHI_FMT_D32F_S8, backed by D32_SFLOAT_S8_UINT on the
+  phone (the log's `depth D32F attachment: yes`; rhi/vk/vk_device.c vkr_choose_depth_stencil). The
+  format is chosen once at device creation, so a bench variant cannot change it.
+- **Same direction.** Every draw of list 0's pass compares GEQUAL, the volumes included, so the
+  pass never changes direction. The freedreno LRZ notes
+  (docs.mesa3d.org/drivers/freedreno/hw/lrz.html) name a direction change as what disables LRZ
+  for the rest of a render pass. No list-0 shader writes its depth: blit.hlsl alone outputs
+  SV_Depth.
+- **Stencil.** The world draws do not test or write the stencil: rd_pipeline.c turns the stencil
+  test on for the DATE and volume modes only. A stencil write mask of 0 on them would change
+  nothing.
+- **What differs.** A world fragment runs a pixel shader with varyings and writes colour and
+  depth. A volume sample runs no colour output (date_clear_ps, colour writes off) and writes
+  stencil alone. The world draws with a discard and the Z write (the alpha test's split forms)
+  need a late depth test for themselves.
+
+The rc bench's floor rows that split this, list 0's state changed at the walk (rd_floor.c), are
+all priced:
+
+- `floor A, list 0 without its Z write, its depth test kept`;
+- `floor A, list 0 with neither depth test nor Z write: every fragment shaded`.
+
+The fixed-cost rows (rd_cost_rows.h):
+
+- the fog's table sprite with its draw left out, and under a one-pixel scissor. In both, its
+  pass, its table's copy and the crack fill are kept, which names its pass break apart from its
+  pixels;
+- the DATE snapshot's pass not drawn, with SCENE's pass left open;
+- the reduction's texture read by one nearest tap (a bound).
+
+## The shadow volumes' depth bounds
+
+On by default (`RD_VOLUME_BOUNDS_DEFAULT` 1 in `port/render/rd_volume_bounds.h`) under Vulkan where the device offers the `depthBounds` feature and the start-up self-test passes; the same bytes.
+
+**Why the volumes cost what they do.** The shadow count draws one closed prism a caster triangle (`Shadow.c`'s `emitVolumeStrip`: eight triangles over six corners), each strip as two draws (increments and decrements, `INCR_WRAP` and `DECR_WRAP` under write mask `0x3F`, Z GEQUAL, no colour, no depth write) in SCENE's open pass. The vertex work is small: at most 6,776 triangles a picture in at most 20 draws over sixteen pictures the Pixel 4 XL kept as its slowest (replayed at its 3040x1440 setting on lavapipe with an occlusion query on each volume draw). The fill is not: the lamps picture's ten draws passed the depth test at 98,977,197 samples, 22.6 times the picture's 4,377,600, because the prisms of one caster overlap and reach far past what they shade (the volumes' box runs to GS row 2496, the picture ends at 2272).
+
+**What is cut.** Where every fragment of a closed prism passes the depth test (the stored depth below the prism's least depth), or every one fails it (above its largest), the prism leaves the stencil as it found it: its triangles' signed coverage sums to 0 at every sample. The depth bounds test drops a fragment where the stored depth lies outside a range set before the draw, before the stencil operation, so each group of closed prisms, drawn with its own range, keeps only the pixels its depth range crosses. `rd_volume_bounds_plan.c` tags each strip's triangles back into their prisms (`rd_shadow_tris`'s tags), takes a prism as closed when all eight triangles are there, each is wide enough that snapping its corners cannot turn its facing (`|cross| > 4 sqrt 2 (|b - a| + |c - a|) + 16` in 1/16 GS pixels at 0.5 texels a GS pixel or more), every corner lies within 8000 texels of the target's origin (inside Vulkan's least viewport bounds range, so the GPU rasterizes the triangles from their corners and two triangles sharing an edge share it exactly), and the signed chain of its edges is zero (each triangle counter-clockwise, each edge weighted by its sign, every edge with the same two corners summing to 0); sorts the closed prisms by their least Z into at most 16 groups, each with its range widened by 2^-10 of the depth and 2^-20 so no interpolated depth leaves it; and draws the open prisms as before. Only the triangles' order changes, which the stencil's sum does not see (`INCR_WRAP` and `DECR_WRAP` under one write mask commute). Gates: Z GEQUAL or GREATER, a PSMZ32 depth buffer, a single-sampled pass, a depth target of 0.5 texels a GS pixel or more.
+
+**How much it can take.** The same sixteen pictures with each closed group's dropped region drawn as a probe (a flat draw at the group's least depth, Z GREATER, nothing written, counted by the occlusion query): of the lamps picture's 98,977,197 passing samples 33,662,800 lie where a closed prism's fragments all pass, with one group a prism (32,850,358 with 16 groups a strip, 24,038,358 with one); in three other pictures 33,991,684 of 49,259,464, 15,069,834 of 17,998,054 and 11,413,490 of 12,906,263; in two of the sixteen the volumes passed nowhere (0 samples). The samples that fail the depth test are dropped too and are not counted by that query. What that is worth on the phone is not measured here: the rc bench's row prices it.
+
+The lines:
+
+```
+rd: shadow volumes' depth bounds: on (the build's default; self-test passed: the same count over WxH with G bounded groups, T texels shadowed)
+rd: shadow volumes' depth bounds: off (the build's default): the device does not offer depthBounds
+rd: shadow volumes' depth bounds: first bounded strip, frame F: P prisms, C closed in G groups (reported once)
+```
+
+The device's own line says whether the feature is there (`rhi_vk: depth bounds: offered (enabled)` or `not offered`). The start-up self-test (`rd__volume_bounds_selftest`, `RD_CHECK_VOLUME_BOUNDS`) replays a frame of 52 prisms over SCENE's cleared depth (in front of it, behind it, across it, four of them across the whole frame and past its edges, twelve open ones) with the bounds off and on and compares the count read back at its GS size byte for byte; it also asks that the on replay drew bounded groups and the off replay none, and that the count is not empty. `ICO_RD_VOLUME_BOUNDS=0|1|sabotage` is the tests' switch (no setting; sabotage cuts each group's upper bound to its least depth in the self-test, so it must refuse); `ICO_RD_VOLUME_BOUNDS_FAKE=1` runs the plan, its order and its draws with no range set where the device lacks the feature (lavapipe), so the glue is tested there. The rc bench has a variant each way (`the shadow volumes drawn whole (not their closed groups under the depth bounds)`), exact, in the shadows family. Tests: `rd_volume_bounds` (CPU: the closure rules, the plan, and 400 random scenes on a CPU rasterizer with the GPU's rules, drawn as recorded and by the plan with the bounds: the same stencil, fragments left out; sabotaged, some scene differs), `rd_volume_bounds_selftest`, `rd_volume_bounds_sabotage`, `rd_volume_bounds_fake_selftest`, `rd_volume_bounds_fake_sabotage` ([TESTING_PROGRAMS_RENDER_2.md](TESTING_PROGRAMS_RENDER_2.md)); the volumes' stencil-only entry, the other unit on these draws: [RENDER_POST.md](RENDER_POST.md#the-shadow-volumes-stencil-only-entry).
+
+## The shadow volumes' shared side quads
+
+Now in its exact form, on in every build behind its start-up self-test (`RD_VOLUME_PAIRS_DEFAULT` 1 in `port/render/rd_volume_pairs.h`): only pairs whose two quads are the same two primitives are left out, and the picture is the same bytes ([RENDER_PERF_4.md](RENDER_PERF_4.md#the-shared-side-quads-made-exact): why the earlier form was not exact, the rule, the measured share). The text below is the earlier form (every shared pair, `ICO_RD_VOLUME_PAIRS=all` and the bench's row), which was on in a release candidate alone; measured: up to 6 levels on 9 of 26 frames ([RENDER_PERF_3.md](RENDER_PERF_3.md#the-candidate-only-units-pictures-against-a-release)).
+
+**What rasterizes the volumes' samples.** Of the depth bounds' two halves (above) only the fragments' stencil writes are left out; the samples are still rasterized. On the Pixel 4 XL the volumes' draws under a one-pixel scissor cost almost nothing against the same draws whole, so the time is the rasterized fill. `Shadow.c` extrudes one prism a caster triangle, so two caster triangles sharing an edge give two prisms with the same side quad on that edge: the same four corners (the edge and its two extruded ends, bit for bit after the snap to 1/16 GS pixel), one facing out each way, so one in the increments and one in the decrements. Drawn together they change no stencil sample where both pass the depth test or both fail it. Over the sixteen pictures the phone kept as its slowest, replayed at its 3040x1440 setting on lavapipe with each pair's faces drawn again by a probe (nothing written, an occlusion query): on the lamps pictures 690 pairs of 2,184 side quads carry 60.2 % of the volumes' rasterized area (12,393,732 of 20,587,476 GS pixels) and 56.1 % of their passing samples (55,480,587 of 98,977,197); 59.0 % and 54.7 %, and 35.8 % and 13.3 %, on the two other pictures kept at that place; 48.6 % and 46.2 % on one more, and 65 % to 74 % of the area on the rest where the volumes reach the picture (in two pictures they reach none of it). No caps pair up there (25 in two pictures).
+
+**What is left out.** `rd_volume_pairs_plan.c` regroups a strip's triangles into their prisms by `rd_shadow_tris`'s tags, takes triangles 0-1, 3-4 and 6-7 of each prism as its side quads (the strip order 0 1 3 4 5 1 2 0 5 3), keeps a quad as a candidate when its two triangles are in one list, have exactly four distinct corners (x, y and z) between them and share two of them, and every corner lies inside 8000 texels of the target's origin (no clipping); hashes the four sorted corner keys, pairs each candidate with an untaken one of the other list with the same keys, requires the quad strictly convex with the snap's margin (every turn of its outline wider than the depth bounds' thin rule and of one orientation), and moves the kept triangles down in place, each list in its order. The strip is then drawn as its two lists (the depth bounds do not plan it: some of its prisms lack faces). The cut takes 30 us a 1,344-triangle strip on the build host (`rd_volume_pairs`'s timing, the quickest of 200).
+
+**How far it is exact.** Coverage: a strictly convex quad cut along either diagonal covers the same samples once each (Vulkan gives a sample on the shared diagonal to exactly one of its two triangles; each outer edge is drawn by one triangle of each quad with the same end points and the inside on the same side, which a top-left style rule covers alike; Vulkan does not write that rule down, so the self-test checks it). The stencil: `INCR_WRAP` and `DECR_WRAP` under write mask `0x3F` wrap the six counting bits mod 64 and keep the bits above, so nothing saturates and the ops commute. Depth is where it is not exact: the two quads may be cut along different diagonals (in 556 of the lamps picture's 690 pairs they are) and the snapped corners are not coplanar, so the two interpolated depths differ by a sliver inside the quad (zero on its outline, one sign over it); a sample whose stored depth lies in the sliver passed one quad and failed the other, and the drawn count had it one step off where the cut count does not. Counted on lavapipe with each pair's two quads queried apart by the sign of the sliver: 327 samples on the lamps picture (of 98,977,197 stencil writes), 173 and 16 on the two other pictures of that place, 151 and 69 on two more (of 49,259,464 and 17,998,054). Vulkan does not promise the same interpolated depth for the same triangle in another vertex order either.
+
+The lines:
+
+```
+rd: shadow volumes' shared side quads: on (the build's default, on in a release; self-test passed: the exact pairs, T of N triangles left out over WxH, the count the same in every band, S texels shadowed; every shared pair (A left out): D texels apart across (the bound B), F in front or behind, within)
+rd: shadow volumes' shared side quads: off (ICO_RD_VOLUME_PAIRS=0)
+rd: shadow volumes' shared side quads: first strip cut, frame F: P of Q side quads paired, T of N triangles left out (reported once)
+window: volume pairs: T of N volume triangles left out (P side-quad pairs in S of A strips, the exact pairs; shared quads drawn as not the same primitives: D cut along the other diagonal, O with a triangle's corners in another order)
+```
+
+The start-up self-test (`rd__volume_pairs_selftest`, `RD_CHECK_VOLUME_PAIRS`, run again at a new SCENE scale) replays three meshes of 60 caster triangles sharing edges, each extruded into its prisms, over SCENE's cleared depth: one in front of it, one across it, one behind it, with the pairs drawn and left out, and reads the count back at its GS size each time: in front and behind the same bytes; across, at most one texel a GS pixel of the paired quads' longer edges plus two each; pairs left out in the second replay and none in the first; the count not empty. `ICO_RD_VOLUME_PAIRS=0|1|sabotage` is the tests' switch (no setting; sabotage leaves out only the increment of each pair in the self-test, so it must refuse). The rc bench has a variant each way (`the shadow volumes' shared side quads left out (priced: within its bound)`, or `drawn (not left out; priced)`), priced, in the shadows family. Tests: `rd_volume_pairs` (CPU: hand-made pairs, 300 random meshes, the CPU rasterizer: the same stencil where every fragment passes or every one fails, every differing sample in a sliver across; the sabotage differs; the cut's time), `rd_volume_pairs_selftest`, `rd_volume_pairs_sabotage` ([TESTING_PROGRAMS_RENDER.md](TESTING_PROGRAMS_RENDER.md)).
+
+## The shadow composites over their live cells
+
+Tried and removed. On DATE's snapshot path a shadow's three composites into SCENE are sprites over
+the volumes' rectangles; on the Pixel 4 XL they cost 4.9 to 5.7 GPU ms a frame in the halls and
+stage 40 frames measured, and 81 to 97 % of their fragments fail the composite's alpha test (the
+level's taps read alpha 0 there). The unit drew each rectangle as one instanced draw of a 32x16 grid
+of cells whose vertex shader put a cell with no live level texel in reach at one point, so its
+fragments were never rasterised. It was built in two forms, each behind a start-up self-test that
+held SCENE's bytes, and both were priced by the rc bench on the Pixel 4 XL (Adreno 640):
+
+- **The loop form** (the vertex shader looping over the level's texels, up to 48x48 loads a cell):
+  5.5 to 29 ms a picture slower than today's rectangles.
+- **The mask form** (a small mask pass a level a replay, the vertex shader reading four fixed texels
+  of it, no loop): 19.5 to 32 ms a picture slower on the lamps frames and 9 to 12 ms on the hall
+  frames.
+
+On lavapipe both forms gave the same bytes as the composites drawn whole, and the mask form collapsed
+702 of 1,024 cells on the self-test's frame at the hall frame's size. The finding: on this device a
+vertex stage that reads a texture costs far more than the fragments it spares, so the unit, its
+shader, its texture usage bit for the vertex stage (`RHI_TEX_VERTEX_READ`) and spirv_check's named
+rule for it were removed. The composites are drawn as before, over the volumes' rectangles
+([WORK_BUFFERS.md](WORK_BUFFERS.md#the-shadows-over-the-volumes-rectangles)). The glow's paste over
+its live cells was withdrawn on the same evidence
+([The glow's clean-up skipped in a lamps picture](#the-glows-clean-up-skipped-in-a-lamps-picture)).
+
+## The reduction's texel function in float
+
+The reduction's sprite (SCENE into DISPLAY) was drawn by entries that read the texel and apply
+g, the fades fold's steps then MODULATE with the tint, in uint arithmetic (sprite_reduce_ps,
+sprite_comp_ps, the straight-line entries `sprite_straight_tex_ps` and
+`sprite_straight_tex_fades_ps`). On the Pixel 4 XL (Adreno 640, lamps frames, the rc bench's
+reduction rows, each row proven applied) the whole picture moved by -3.8 to -4.4 ms with the draw
+under a one-pixel scissor, -3.4 ms by the present's plain copy, -3.3 to -3.8 ms by Load, and -1.3 to
+-2.7 ms (GPU -2.7 ms) by `reduce_row_float_ps`, the same bytes in float, whose picture check passed.
+
+So wherever the nearest window is on (one SCENE texel a DISPLAY texel at a whole offset,
+port/render/rd_present_scene.c), a dual-source key of the reduction's form whose DrawCB is the
+TEX or TEX_FADES case is drawn by port/shaders/reduce_float.hlsl (port/render/rd_reduce_float.c):
+the texel by Load at the pixel plus the offset (the DrawCB's param.xy), g in float alone
+(reduce_float.hlsli): `reduce_float_tex_ps` (MODULATE), `reduce_float_fades_ps` (the steps, then
+MODULATE), and where the CPU sees the identity, `reduce_float_copy_ps`, the texel itself. The
+identity is the TEX case (MODULATE with TCC, an RGBA32 texel, no alpha test, no fold step) with the
+tint 0x80 on every channel of both of the sprite's vertices: (t 128) >> 7 is t and min(t, 255) is t.
+The fades case has one step at least and never takes the copy. The turn is at the bind, after
+every other entry's turn, inside the reduction's window (rd_reduce_hw.c rd__reduce_hw_window),
+matched by the key noted at the DrawCB and the replay.
+
+Exact on 8-bit values: a step cd + ((cs - cd) k + r) >> 7 is cd + floor((cs k + r - cd k) / 128)
+in float; every product is below 2^24 (cs, cd at most 255, k at most 0x80, the CPU's gate in
+rd_fades_fold.c), the shift of a signed value by 7 is the floor of its quotient by 128, and the
+product by 1/128 is exact. k at most 0x80 keeps each step's result in 0..255. MODULATE is
+min(floor(t c / 128), 255), t c below 2^16. A step applies by a factor 0 or 1 from step() on the
+count, its bars-only bit and the texel's row against the bars' rows (gs_fold_applies).
+
+Proof on the host: `rd_reduce_float_test` mirrors the float statements in C float against
+gs_math.hlsli: one step for every cs, cd, k 0..128 and both roundings, MODULATE for every texel and
+tint, the factors against gs_fold_applies, 2^20 drawn chains with the edges; the sabotage twin
+(the floor made a rounding) must differ. Proof on the device: a start-up self-test
+(RD_CHECK_REDUCE_FLOAT) draws a ramp (each channel every value 0..255 along every row) by
+`sprite_ps` at one texel a pixel by nearest and by the float bodies through the note and the turn,
+in six bands (the tint 0x80 by the copy, two other tints, three fades fold forms with the rounding
+or the floor, bars-only steps, edge words) at 3040x1440 (offset (1, 0)) and 2x (offset (1, 1)),
+every byte compared; a mismatch keeps today's entry and logs the first differing texel. Off on a
+device without dual-source blending and for a start after the loss ladder's rung. Tests-only
+`ICO_RD_REDUCE_FLOAT=0|1|sabotage`.
+
+Lines: `reduce float: the reduction's draw at one SCENE texel a pixel in float (...): on (the
+build's default; self-test passed: ...)`; once a body `reduce float: the reduction's draw by
+reduce_float_fades_ps (case 13, Load at the pixel plus the whole offset (1, 0)), frame N (reported
+once a body)`; once a reason `reduce float: the reduction's draw kept today's entry: <why>, frame N
+(reported once a reason)`.
+
+## The present fold (removed)
+
+The present fold drew DISPLAY straight from SCENE with the reduction folded into the present: the
+reduction's pass on DISPLAY not begun, the present reading SCENE through the reduction's
+arithmetic, by a uint body or a float body. It was measured on the Pixel 4 XL as a loss: fold on =
++1.0 to +3.4 ms a picture with either body. It is removed, with its crack fill at the end (the
+crack fill's test made in the fold's read of SCENE instead of in the fill's own pass after lists
+4-6), which needed the fold.
+
+## The glow's clean-up skipped in a lamps picture
+
+In a lamps picture (the glow's LAMPS plan, [RENDER_POST.md](RENDER_POST.md#the-glow-where-it-adds-light))
+the glow ends by adding WORK3 over the whole of SCENE. Before the chain, the glow's clean-up
+(staticBlur.c cleanUpFB) draws two sprites of SCENE's alpha alone, the mask's input, rasterising
+8.76 million fragments on the lamps' worst frame (lavapipe, 3042 x 1440); the LAMPS plan does not
+draw the mask. This cut takes them, exact, behind its own start-up self-test.
+
+The clean-up left out (port/render/rd_glow_cleanup.c). The glow's frame scan (rd_glow_light.c)
+notes the sprites before the band that write SCENE's alpha alone: untextured, no Z write, no DATE,
+the colour mask's A alone or a blend that keeps RGB for every Cd and Ad, no alpha test that writes Z
+on a fail. A read of SCENE before the band (a texture of SCENE, DATE, a blend on Ad, a copy, a
+command the scan does not know) forgets the sprites before it. From the band to the paste any read
+of SCENE but the mask, which the plan does not draw, keeps them drawn, and so does a paste that does
+not rewrite SCENE's alpha whole (its colour mask's A, no FBMSK on it, no DATE, no blend on Ad, an
+alpha test that cannot fail or fails to FB_ONLY, no Z test, the whole scissor and target). In a
+LAMPS picture with neither, the sprites are not drawn. Exact: nothing reads the alpha they write
+before the paste writes it again; the crack fill keeps SCENE's alpha as it is (its RGB does not read
+it) and is placed from the recorded commands, so it does not move; after the paste the LAMPS plan
+holds only where nothing reads SCENE before a draw rewrites its alpha whole. Its self-test
+(port/render/rd_glow_selftest.c) draws the glow's paste as the session draws it (a source of WORK3's
+shape, 0 but for a block of 4 x 4 random texels) onto the clean-up's alpha and onto lists 0-3's
+random alpha (the same random RGB), by each inside entry in force, whole, at the Pixel 4 XL's scale
+and under Full pixel's crop, every byte compared. The sabotage twin leaves the paste out of the
+second arm, so the self-test must refuse; in a frame it leaves the clean-up out whatever the plan.
+
+How it is switched: on in a release and a release candidate alike (`RD_GLOW_CLEANUP_DEFAULT`, the
+owner's word of 2026-12-05) behind its self-test, off after a lost start (the loss ladder); no
+config key; `ICO_RD_GLOW_CLEANUP_SKIP=0|1|sabotage` for tests. The rc bench prices it in the effects
+family ([ANDROID_DIAGNOSTICS_BENCH.md](ANDROID_DIAGNOSTICS_BENCH.md#the-glows-clean-up-left-out)):
+on and off, each counting what it turned so a row that changed nothing is flagged.
+
+The lines:
+
+```
+glow clean-up skip: on (self-test passed: SCENE's RGB the same bytes over N texels with and without the clean-up's alpha, the alpha the same wherever the paste writes it, E entries, whole)
+glow clean-up skip: the first picture without its clean-up (frame F, 2 sprites, commands A to B); reported once
+glow clean-up skip: the clean-up drawn: SCENE read between the clean-up and the paste, or the paste not rewriting its alpha: WHY (frame F; reported once for this reason)
+glow clean-up skip: N sprites not drawn in P pictures, K pictures drew their clean-up   (10 s)
+<dump>: stats: glow clean-up skip on: N sprites not drawn in P pictures, K drawn (off a, test b, plan c, read d)   (rd_replay_tool --stats)
+```
+
+Measured on lavapipe (the lamps' worst frame at the Pixel 4 XL's matched setting, the phone's
+3040 x 1440 with Full height and Full pixel): the self-test passed and the clean-up's two sprites
+were not drawn; the presented picture was the same bytes with the cut and without it. The test
+`rd_glow_cleanup_ab` holds it on the opening's lamps fixture (the skip on against off, its
+self-test passed, the two sprites not drawn, the same presented bytes).
+
+The paste over its live cells (an instanced grid whose vertex shader read WORK3 to collapse the
+cells with nothing to add) was withdrawn: its verdict was a run-time loop of texture reads in the
+vertex stage, which the shader envelope denies ([SHADERS.md](SHADERS.md)), a vertex stage reading
+a render target proved costly on the target phone for the sibling shadow cells, and its measured
+gain was small. The paste's inside is drawn whole by its inside entry.
+
+## The additive sheets within 2 levels left out
+
+A reversible item (switchable, on in a release and a release candidate alike behind its start-up
+self-test by the owner's word of 2026-12-05, priced on the phone). On stage 42's boat picture lists 4-6 hold 37 sheets that rasterise
+45.2 million fragments at 3042 x 1440 on lavapipe, about 12 layers a pixel; most are drawn as Cs FIX
++ Cd (mode 0) at FIX 4 to 86 of 128, and on lavapipe 2.03 million of their fragments change no byte
+and a further 5.45 million change none by more than 2 levels (per draw, not summed).
+
+What it does (port/render/rd_sheet_add.c, rd_sheet_add_check.c). A list 4-6 MESH on SCENE drawn as
+Cs FIX + Cd (ABE, no PABE, no DATE, no PRIM.AA1, COLCLAMP 1) that writes no depth (Z write off, or
+an alpha test that fails at every pixel by the alpha plan's range of As with AFAIL FB_ONLY or
+RGB_ONLY) and whose SCENE alpha is written again before anything reads it (rd_alpha_drop.c's rule
+over the replay's commands, the scan rd_zero_cut.c uses) adds to each colour channel a term the
+blender rounds from x = Cs FIX / 128 levels. The plan bounds Cs per draw on the CPU: the texture's
+largest R, G or B over every texel (a plain RGBA32 image, no GS levels, no pack replacement; every
+filter weights texels by non-negative weights and generated levels are averages), the prelit
+stream's largest vertex colour as vu_prelit_vertex converts it (plus one where the vertices differ,
+for the interpolation's rounding), MODULATE's min((T C) >> 7, 255). The draw's bound b is
+(Cs FIX + 64) >> 7 where the self-test measured the blend to round a term to nearest, else the
+ceiling (Cs FIX + 127) >> 7. Draws are left out smallest bound first while, at every cell of a 64 x
+64 grid of 64 GS pixels the draw's screen box touches, the bounds already left out there plus b
+stay at most 2; b = 0 draws are left out whatever the budget. A pixel's change is at most the sum of
+the bounds of the left-out draws whose box holds it, and each such box touches the pixel's cell, so
+the cell's sum bounds it. The box is the mesh's stream bound through the payload's matrix
+(rd__vis_gs_bounds); a box not known counts on every cell; at the draw the box is worked out again
+from the matrix it is drawn with and must lie in the planned cells. Leaving a sheet out only
+removes light: later adds and subtracts carry a difference as it is (the blend rounds the same for
+an integer Cd), a lerp shrinks it, COLCLAMP cuts it. Premises not proven: that the device rounds a
+term the same way at every Cs and FIX as at the self-test's three probes, and that its rounding of
+Cd + x does not depend on Cd.
+
+The self-test (RD_CHECK_SHEET_ADD): SCENE cleared; in list 5 band meshes at FIX 1 over grey 8 x 8
+textures at vertex colour 128: three probes (terms 63, 191 and 255 of 128) whose increments give the
+rounding kind, then one black sheet (bound 0) and six of grey 160 (a term of 1.25 levels each: bound 1 to nearest, 2 by the ceiling) over one band;
+cleanUpFB's alpha sprite in list 7. Drawn without, with and without again: passed where the two
+without agree, every byte with the unit is within 2 levels of without, and sheets were left out
+(one exact). ICO_RD_SHEET_ADD=sabotage raises the budget to 255, all six grey sheets go and the band
+is six levels darker: refused. Lines: `rd: sheet add: ...: on (self-test passed: N of 10 sheets
+left out (E exact), D of B bytes differ by up to L levels (the bound 2); the blend's term rounded to
+nearest (the probes added 0, 1 and 1 levels for 63, 191 and 255 of 128), in T ms)`; 10 s `window:
+sheet add: P pictures left out N additive sheets (E exact, B by a bound), the largest summed bound
+at a cell L of 2 levels, the term rounded to nearest (measured) | drawn: why n, ...`; `--stats`
+`stats: sheet add: ...` and `stats: sheet add plan: ord:out bB ord:bB ord:why W ...` (the last
+plan's candidates). The rc bench rows "lists 4-6's additive sheets ... left out: on" and "...: off
+(drawn)" in the scene family each count the draws they turned (rowReplaced).
+
+Measured (lavapipe, the boat's worst picture worst-42-4436 at the Pixel 4 XL's 3040 x 1440
+setting, the unit held behind its self-test against ICO_RD_SHEET_ADD=0, the same repeat count): the
+self-test passed (lavapipe's probes added 0, 1 and 1 levels: a blender that rounds the term down,
+which the nearest rule's bound holds; 6 of 10 sheets left out, up to 1 level). Of the 40 list 5 commands 40 were candidates: 9 drawn for their
+GS levels (the window fog), 2 for a vertex colour not bounded here (the boat's ripples are not a
+prelit stream), 29 past the budget, 1 left out: the ninth fog sheet (FIX 8, bound 2, 2,915,543
+fragments rasterised on lavapipe by the per-draw count of the boat frame's ledger, matched by order).
+The presented picture: largest difference 2 levels, 1,291,813 of 4,377,600 pixels differ (none by
+more than 2). The other fog sheets' bounds are 2 to 19 levels and the clouds' 52 against measured
+changes of at most 2 for several of them: the bound by the texture's largest texel and the draw's
+largest vertex colour is far above what the sheets add at most pixels, so the budget is spent on
+one draw. A bound per triangle (each triangle's own vertex colours over its own cells) is the next
+form; not built. No phone time yet.
+
+The zero cut comes first. A FIX 0 mesh with Z write off is the zero cut's (rd_zero_cut.c takes it
+at the draw before this unit, by the same alpha rule), so while the zero cut is on the plan gives
+such a mesh its own verdict ("a FIX 0 mesh the zero cut takes") instead of an exact sheet: the zero
+cut's bench row, which forces it off, then draws them instead of this unit leaving them out, and
+the sheet rows are not offered for them. Stage 40's deja vu picture (worst-40-11867) shows why it
+matters: its 35 exact sheets are all such meshes. On the Pixel 4 XL the rows reported "removed 0"
+and replaced none there while the 10 s line of the same window counted the zero cut's 34,930
+meshes at FIX 0 not drawn and the unit's "past the budget at a cell its box touches 15222". On
+lavapipe at the phone's setting (its probes add 0, 1 and 1 levels, the same "to nearest" class as
+the phone's) the zero cut left out 35 meshes, this unit none, and 15 sheets were past the budget
+with bounds of 6 to 84 levels; with the zero cut off this unit left out the same 35 (all exact) and
+the presented picture was the same bytes.
+
+The bound per triangle, counted (rd_replay_tool --sheet-tris 3042x1440 --no-device, CPU only,
+port/render/tools/rd_replay_sheettri.c; its fragment counts agree with lavapipe's per-draw counts
+within 4 %, 43.56 million against 45.21 million on the boat): each triangle's own vertex colours,
+the texels inside its UV box at every GS level (so the window fog is a candidate too), the same
+2-level rule over the triangles' cells. Fragments left out, the unit's per-draw choice in brackets:
+boat worst-42-4436 2.68 million by the boxes' cells, 2.81 million by the covered cells (2.81), of
+which 2.28 million exact (the clouds' dark triangles); at-42-4443 2.35 million (0); stage 40's
+worst-40-11867 16.71 million (16.69, nearly all exact). Each fog sheet is 8 large triangles of one
+bright texture at one vertex colour, so its triangles' bounds are the sheet's (4 to 19 levels). The
+boat's ripples, the only candidates that are not prelit, are 8,312 fragments. So the per-triangle
+form is not built.
+
+Where the waste is: depth. SCENE's depth from lists 0-3 drawn on the CPU (the same tool) puts 11.2
+million of the boat's sheet fragments in sheets every fragment of which fails GEQUAL and 13.0
+million in triangles that wholly fail (at-42-4443 11.0 and 13.0, stage 40 13.7 and 17.2). The three
+cloud sheets (10.85 million on the CPU, 10.83 million on lavapipe, merged into one draw) lie at GS Z
+74,119 to 213,653; the least depth under them is 1,118,472, written by list 0's stage mesh
+st24a_p2_demo (commands 0:640, 0:706, 0:715: opaque prelit draws of code 32, one mesh under the
+same matrix rows). Lists 1-4 write no depth over them (the sheets and the fog sprites have Z write
+off), so the depth at list 5 is list 0's.
+
+Why the culler cannot say it today (port/render/rd_vis.c, rd_vis_hiz.c): it tests only list 0's
+mesh and grid draws (hizDraw); its record is reset at every copy (hizCommand), which the fog's
+depth read is; an occluder draw whose screen box is under a 64th of the frame is refused and only
+triangles that large count (hizCollect), and a cell counts as covered only when one triangle
+covers it whole (rd__vis_hiz_raster), so a mesh of many medium triangles covers almost nothing; and
+on a tile-based GPU the occlusion test is off by default (rd_vis.c modeOf: it cost 6.8 ms of the
+Mali-G52's CPU a replay), so on the phone it would not run. Counted with the culler's margin: the
+cloud fragments inside one draw's interior (every texel within 2 GS pixels written by the same
+draw) are 86 % but no cloud triangle is wholly inside one; inside one group's interior (the draws of
+one mesh under the same rows) 96 % of the cloud fragments and 77 of the 101 cloud triangles on
+screen (8.40 million fragments), never a whole cloud draw. Hidden triangles inside one group's
+interior: 9.86 million on the boat, 9.16 million at-42-4443, 3.31 million on stage 40.
+
+The design (exact, not built: it needs the per-triangle draw the bound did not justify, and a CPU
+cost to price on the phone). A unit of its own beside the sheets' plan: (1) occluders: list 0-3
+prelit or lit mesh draws writing SCENE's depth under GEQUAL, their triangles from
+rd__vis_hiz_mesh_ex with no area floor (exact corners within r, as today); (2) groups: draws of one
+mesh with the same matrix rows and clip mode; an edge whose two corners another triangle of the
+group has bitwise the same is inside, any other is a boundary; (3) a cell of 2 x 2 GS pixels is
+covered when the group's triangles wind round its centre (no face culling: a winding number other
+than 0 means some triangle of the group holds the point) and no boundary edge comes within the
+culler's grown cell plus er and HIZ_SHRINK of it: the GPU's fill rule gives every sample on a shared
+edge to one of its two triangles, so the snapped group leaves no hole away from its boundary; the
+cell's bound is the least corner Z of the group's triangles touching it, less 1; (4) the record
+holds from list 0 to the sheet while nothing lowers SCENE's depth (judged by the drawn state: a
+clear or a copy into SCENE's depth, a Z write under a test other than GEQUAL or GREATER resets it;
+copies out of it do not); (5) occludee: each sheet triangle's box and largest Z, hidden when every
+cell under the box holds a bound above Zmax plus the culler's margin; the hidden triangles left out
+of the draw's index list, the merged cloud draw split where a triangle is kept. On the boat that
+would leave out about 8.4 million cloud fragments; the CPU cost (projecting the stage mesh's 15,740
+vertices a picture) is the open price.

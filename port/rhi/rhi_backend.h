@@ -84,6 +84,7 @@
     X(cmd_set_stencil_ref)                                                                         \
     X(cmd_set_blend_constant)                                                                      \
     X(cmd_set_depth_state)                                                                         \
+    X(cmd_set_depth_bounds)                                                                        \
     X(cmd_set_blend_state)                                                                         \
     X(cmd_local_read_barrier)                                                                      \
     X(cmd_draw)                                                                                    \

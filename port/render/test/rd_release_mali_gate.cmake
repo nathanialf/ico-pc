@@ -30,14 +30,22 @@
 # ICO_RD_SOFT_FOLD=0 ICO_RD_AA0_PAIRS=0):
 #   base     every unit new since v0.11.16 off (the switches below at 0: the
 #            v0.11.16 behaviour of these paths), the native draw off;
-#   exact    the release's defaults with the four gated units off: every exact
-#            unit as a release has it;
-#   release  no switch: the build's defaults (this build is no release
-#            candidate's: ICO_RC_TOOLS off, the release's own);
+#   exact    the release's defaults on a Mali (mali_held_words) with the four
+#            gated units off and the unit
+#            held to a bound of its own (the additive sheets within 2 levels: on
+#            in a release by the owner's word of 2026-12-05, its picture by its
+#            own self-test and A/B) off: every exact unit as a release has it;
+#   release  the build's defaults on a Mali (this build is no release
+#            candidate's: ICO_RC_TOOLS off, the release's own), the units the
+#            device table's row mali-held holds back off as on the device
+#            (mali_held_words: the row reads the real GPU, not a fake);
 #   native   (every setting) the gated words but the native draw's;
 #   turn     (mali) the gated words but turn all's;
 #   fold     (malifull) the gated words but the soft fold's;
-#   pairs    (malifull) the gated words but the aa0 pairs'.
+#   pairs    (malifull) the gated words but the aa0 pairs';
+# the four gated arms on the list's first fixture alone (each unit's picture
+# gate over its own list is its own A/B's; the release arm says on every
+# fixture which of them is on).
 # TWOPASS's change (the scenery without the attribute planes on such a device,
 # the accepted VD-19 difference against the planes) has no switch and is in
 # every arm.  Per fixture and setting it asserts:
@@ -84,6 +92,14 @@ include("${FIXTURE_HELPERS}")
 set(failures 0)
 set(dumps "")
 rd_fixture_list("${LIST}" names)
+# the list's first fixture alone unless -DALL=1 (the merge check's time budget: each run starts
+# with every start-up check in the game's order, about 75 s on lavapipe; the other frames stay
+# listed for a by-hand run), and -DSETTINGS (names split by spaces; default every setting) the
+# settings this run replays: the suite runs one setting a test (rd_release_mali_gate mali,
+# rd_release_mali_gate_enh malienh, rd_release_mali_gate_full malifull)
+if(NOT ALL)
+  list(GET names 0 names)
+endif()
 foreach(name IN LISTS names)
   rd_fixture_expand(${name} "${OUT}/fixtures" d)
   list(APPEND dumps "${d}")
@@ -124,6 +140,9 @@ set(args_mali --present 1612x720)
 set(args_malienh --enhanced --resolution 2x --present 1612x720)
 set(args_malifull --enhanced --resolution 1612x720 --full-height --present 1612x720)
 set(settings mali malienh malifull)
+if(SETTINGS)
+  string(REPLACE " " ";" settings "${SETTINGS}")
+endif()
 set(arms_mali base exact release native turn)
 set(arms_malienh base exact release native)
 set(arms_malifull base exact release native fold pairs)
@@ -141,7 +160,22 @@ set(base_words
     ICO_RD_REDUCE_SPEC=0 ICO_RD_SHADOW_CLIP=0 ICO_RD_SHADOW_RECTS=0 ICO_RD_SNAP_TILE=0
     ICO_RD_SOFT_FOLD=0 ICO_RD_SOFT_HW=0 ICO_RD_SPRITE_STRAIGHT=0 ICO_RD_TAIL_DEPTH=0
     ICO_RD_TURN_ALL=0 ICO_RD_VU_EARLY=0 ICO_RD_VU_LEAN=0 ICO_RD_VU_PM=0 ICO_RD_ZERO_CUT=0
-    ICO_RD_ZFIRST=0 ICO_RD_NATIVE_DRAW=0)
+    ICO_RD_ZFIRST=0 ICO_RD_NATIVE_DRAW=0 ICO_RD_CLEAR_DUE=0 ICO_RD_GLOW_CLEANUP_SKIP=0
+    ICO_RD_SHEET_ADD=0 ICO_RD_VOLUME_PAIRS=0 ICO_RD_REDUCE_WINDOW=0 ICO_RD_RO_STENCIL=0
+    ICO_RD_GLOW_ROWS=0 ICO_RD_SCENE_HOLD=0 ICO_RD_FOG_RO=0 ICO_RD_REDUCE_FLOAT=0
+    ICO_RD_REDUCE_NEAREST=0 ICO_RD_SSTR_OWN_RUN=0 ICO_RD_FOLD_DEAD=0 ICO_RD_ZC_FAST=0
+    ICO_RD_VOLUME_BOUNDS=0 ICO_RD_AURA_LERP=0)
+# the units the device table holds back on a Mali (the row mali-held: FOG_EARLY_OFF, which takes
+# the fog's depth read in place with it, RO_STENCIL_OFF, REDUCE_WINDOW_OFF, CLEAR_DUE_OFF;
+# docs/port/DEVICE_TABLE.md).  The row reads the real GPU's vendor (no fake), so on the host they
+# would stay on: their words at 0 in every arm, the release arm too, so each arm is what a Mali
+# runs (the release arm: the build's defaults on the Mali's class)
+set(mali_held_words ICO_RD_FOG_EARLY=0 ICO_RD_RO_STENCIL=0 ICO_RD_REDUCE_WINDOW=0
+    ICO_RD_CLEAR_DUE=0)
+# the unit on in a release held to a bound of its own (not byte-exact): off in every arm but
+# base's (off there too) and the release's; the shadow volumes' shared side quads are in their
+# exact form in a release (off in base, on in exact and release: exact against base holds it)
+set(bounded_words ICO_RD_SHEET_ADD=0)
 # the four units held to gates of their own (on in a release by the ruling)
 set(gated native turn fold pairs)
 set(word_native ICO_RD_NATIVE_DRAW=0)
@@ -265,11 +299,25 @@ foreach(dump IN LISTS dumps)
   foreach(s IN LISTS settings)
     set(skipped FALSE)
     set(relUnits "")
+    # the gated units' own arms on the list's first fixture alone: each unit's picture gate is
+    # held over its own list by its own A/B (rd_native_ab, rd_turn_all_ab, rd_soft_fold_ab,
+    # rd_aa0_pairs_ab); here its start-up check on the Mali's class and its gate once, and the
+    # release arm's line says on every fixture whether each is on
+    set(armsHere "")
     foreach(arm IN LISTS arms_${s})
+      list(FIND gated "${arm}" at)
+      if(index EQUAL 1 OR at EQUAL -1)
+        list(APPEND armsHere ${arm})
+      endif()
+    endforeach()
+    foreach(arm IN LISTS armsHere)
       set(env ${env_dev} "ICO_ONEPASS_MARK=${OUT}/onepass_mark_${index}_${s}_${arm}.txt")
       if(arm STREQUAL "base")
         list(APPEND env ${base_words})
-      elseif(NOT arm STREQUAL "release")
+      elseif(arm STREQUAL "release")
+        list(APPEND env ${mali_held_words})
+      else()
+        list(APPEND env ${mali_held_words} ${bounded_words})
         foreach(u IN LISTS gated)
           if(NOT u STREQUAL arm)
             list(APPEND env ${word_${u}})
@@ -408,7 +456,7 @@ foreach(dump IN LISTS dumps)
       math(EXPR compared "${compared} + 1")
     endif()
     # each gated unit by its own gate on its targets, byte for byte elsewhere
-    foreach(arm IN LISTS arms_${s})
+    foreach(arm IN LISTS armsHere)
       list(FIND gated "${arm}" at)
       if(at GREATER -1)
         gate_arm("${tag} ${arm}" "${de}" "${OUT}/${index}-${s}-${arm}" "${arm}")

@@ -109,6 +109,8 @@ uint32_t rd__reduce_hw_keys(RdPipeKeyInt *out, uint32_t max, uint32_t n, uint32_
  * sprite (begin before its doScreen, end after its run is drawn) */
 void rd__reduce_hw_begin(void);
 void rd__reduce_hw_end(void);
+/* inside that window (rd_sprite_straight.c: the reduction's own run) */
+bool rd__reduce_hw_window(void);
 /* rd_pixel_plan.c rd__fill_draw_cb_extra: the draw's key and final DrawCB
  * inside the window, counted and noted when the gate takes it */
 void rd__reduce_hw_note(const RdPipeKeyInt *key, const struct IcoDrawCB *cb);

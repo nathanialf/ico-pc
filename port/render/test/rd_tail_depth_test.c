@@ -177,7 +177,9 @@ static void testNoDevice(void)
     static const char kWant[] = "tail depth off (self-test not run): 0 of 1 replays with SCENE's "
                                 "depth dead in the last step, 0 draws changed: 0 dead Z writes "
                                 "left out, 0 draws without the depth (0 passes begun without it, 0 "
-                                "open passes joined)";
+                                "open passes joined); list 11 apart: 0 replays, 0 draws, 0 "
+                                "passes without the depth, 0 read-only, 0 open passes ended, 0 "
+                                "read-only refused, 0 draws kept (its check not run)";
     CHECK(strcmp(text, kWant) == 0, "the stats words: %s", text);
     rd__tail_depth_line(); /* the 10 s line: said (one replay kept, not by choice) */
 }
@@ -198,6 +200,86 @@ static void testVerdict(void)
           "its words");
 }
 
+/* list 11 apart: the pause menu's draws (Z ALWAYS, the Z write off, no
+   DATE) leave the depth off while it is read after the step; a Z test, a Z
+   write, DATE, PRIM.AA1 or a depth view keep it; the verdict per replay */
+static void testL11(void)
+{
+    RdDrawState d;
+    memset(&d, 0, sizeof(d));
+    d.test.zte = 1;
+    d.test.ztst = RD_ZTST_ALWAYS;
+    d.zwrite = RD_ZWRITE_OFF;
+    CHECK(rd__tail_depth_l11_free(&d, 0, false), "the menu's draw: no test, no write");
+    d.zwrite = RD_ZWRITE_ON;
+    CHECK(!rd__tail_depth_l11_free(&d, 0, false), "a Z write under ALWAYS: read after the step");
+    d.zwrite = RD_ZWRITE_OFF;
+    d.test.ztst = RD_ZTST_GEQUAL;
+    CHECK(!rd__tail_depth_l11_free(&d, 0, false), "Z GEQUAL reads");
+    d.test.ztst = RD_ZTST_ALWAYS;
+    d.test.date = RD_DATE_DEST_ALPHA_0;
+    CHECK(!rd__tail_depth_l11_free(&d, 0, false), "DATE");
+    d.test.date = RD_DATE_OFF;
+    CHECK(!rd__tail_depth_l11_free(&d, 1, false), "PRIM.AA1");
+    CHECK(!rd__tail_depth_l11_free(&d, 0, true), "a depth view");
+    /* form B's state: a Z test may read, nothing written */
+    d.test.ztst = RD_ZTST_GEQUAL;
+    CHECK(rd__tail_depth_l11_ro_free(&d, 0, false), "Z GEQUAL without a write: read-only");
+    d.zwrite = RD_ZWRITE_ON;
+    CHECK(!rd__tail_depth_l11_ro_free(&d, 0, false), "the Z write: not read-only");
+    d.zwrite = RD_ZWRITE_OFF;
+    d.test.date = RD_DATE_DEST_ALPHA_0;
+    CHECK(!rd__tail_depth_l11_ro_free(&d, 0, false), "DATE: its stencil written");
+    d.test.date = RD_DATE_OFF;
+    CHECK(!rd__tail_depth_l11_ro_free(&d, 1, false) && !rd__tail_depth_l11_ro_free(&d, 0, true),
+          "PRIM.AA1, a depth view: not read-only");
+    /* the verdict: taken only where the depth lives on after the step */
+#define V(env, on, tex, why, any, bad, badWhy, ro, frac)                                           \
+    rd__tail_depth_l11_verdict(env, on, tex, why, any, bad, badWhy, ro, frac)
+    CHECK(V(-1, true, false, RD_TD_WHY_AFTER, true, 0u, 0, false, false) == RD_TD3_WHY_NONE,
+          "the depth read after the replay: form A");
+    CHECK(V(1, true, false, RD_TD_WHY_UNKNOWN, true, 0u, 0, false, false) == RD_TD3_WHY_NONE,
+          "an unknown command kept the depth: form A");
+    CHECK(V(-1, true, false, RD_TD_WHY_UNKNOWN_RUN, true, 0u, 0, false, false) == RD_TD3_WHY_NONE,
+          "one met earlier in the run: form A");
+    CHECK(V(-1, true, false, RD_TD_WHY_NONE, true, 0u, 0, false, false) == RD_TD3_WHY_OFF,
+          "the dead point: form 2's own");
+    CHECK(V(-1, true, false, RD_TD_WHY_TEST, true, 0u, 0, false, false) == RD_TD3_WHY_OFF,
+          "the self-test not passed");
+    CHECK(V(-1, true, false, RD_TD_WHY_PLAN, true, 0u, 0, false, false) == RD_TD3_WHY_OFF,
+          "no store plan");
+    CHECK(V(0, true, false, RD_TD_WHY_AFTER, true, 0u, 0, false, false) == RD_TD3_WHY_OFF,
+          "ICO_RD_L11_NODEPTH=0");
+    CHECK(V(-1, false, false, RD_TD_WHY_AFTER, true, 0u, 0, false, false) == RD_TD3_WHY_OFF,
+          "the unit not in force");
+    CHECK(V(-1, true, false, RD_TD_WHY_AFTER, false, 0u, 0, false, false) == RD_TD3_WHY_EMPTY,
+          "nothing on SCENE");
+    CHECK(V(-1, true, true, RD_TD_WHY_AFTER, true, 7u, RD_TD3_WHY_DEPTH, false, false) ==
+              RD_TD3_WHY_DEPTH,
+          "a draw that writes the depth: kept");
+    CHECK(V(-1, true, true, RD_TD_WHY_AFTER, true, 7u, RD_TD3_WHY_OTHER, true, true) ==
+              RD_TD3_WHY_OTHER,
+          "a draw that is no screen prim: kept");
+    CHECK(V(-1, true, true, RD_TD_WHY_AFTER, true, 0u, 0, true, false) == RD_TD3_WHY_RO_TEST,
+          "a Z-tested draw: form B");
+    CHECK(V(-1, true, false, RD_TD_WHY_AFTER, true, 0u, 0, false, true) == RD_TD3_WHY_TEXTURED,
+          "the menu's text at a fractional scale, its check refused: form B");
+    CHECK(V(-1, true, true, RD_TD_WHY_AFTER, true, 0u, 0, false, true) == RD_TD3_WHY_NONE,
+          "the menu's text at a fractional scale, its check passed: form A (no scale rule)");
+#undef V
+    CHECK(rd__tail_depth_l11_form(RD_TD3_WHY_NONE) == 1 &&
+              rd__tail_depth_l11_form(RD_TD3_WHY_RO_TEST) == 2 &&
+              rd__tail_depth_l11_form(RD_TD3_WHY_TEXTURED) == 2 &&
+              rd__tail_depth_l11_form(RD_TD3_WHY_DEPTH) == 0 &&
+              rd__tail_depth_l11_form(RD_TD3_WHY_OTHER) == 0 &&
+              rd__tail_depth_l11_form(RD_TD3_WHY_OFF) == 0 &&
+              rd__tail_depth_l11_form(RD_TD3_WHY_EMPTY) == 0,
+          "the forms the verdicts take");
+    CHECK(rd__tail_depth_l11_env("0") == 0 && rd__tail_depth_l11_env("1") == 1 &&
+              rd__tail_depth_l11_env("sabotage") == 2 && rd__tail_depth_l11_env("x") == -1,
+          "ICO_RD_L11_NODEPTH's words");
+}
+
 int main(void)
 {
     printf("rd_tail_depth_test\n");
@@ -212,6 +294,7 @@ int main(void)
     testEnv();
     testNoDevice();
     testVerdict();
+    testL11();
     if (failures) {
         printf("rd_tail_depth_test: %d failures\n", failures);
         return 1;

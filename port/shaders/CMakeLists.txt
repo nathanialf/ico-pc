@@ -638,6 +638,12 @@ ico_add_shader(sprite_straight_flat_fix_ps sprite_straight.hlsl sprite_straight_
                DEFINES SS_IN=3 SS_OUT=1 ICO_NO_DUAL=1 SUFFIX _nodual)
 ico_add_shader(sprite_straight_flat_asf_ps sprite_straight.hlsl sprite_straight_ps fragment
                DEFINES SS_IN=3 SS_OUT=2 ICO_NO_DUAL=1 SUFFIX _nodual)
+# and the reduction above 1x with the fades fold (SS_IN 4: sprite_fold's steps written out, each by
+# a select, the bars' row split its one branch; rd_sprite_straight.c's TEX_FADES, its own self-test)
+ico_add_shader(sprite_straight_tex_fades_ps sprite_straight.hlsl sprite_straight_ps fragment
+               DEFINES SS_IN=4 SS_OUT=0)
+ico_add_shader(sprite_straight_tex_fades_ps sprite_straight.hlsl sprite_straight_ps fragment
+               DEFINES SS_IN=4 SS_OUT=0 ICO_NO_DUAL=1 SUFFIX _nodual)
 # the straight-line entries of the softening in the reduction (soft_fold_ps for one composite and
 # for two) and of the present's box blit (blit_ps and blit_tone_ps for its one DrawCB), behind
 # blit_vs (blit_straight.hlsl; port/render/rd_sprite_straight.c, behind its start-up self-test), on
@@ -723,6 +729,9 @@ ico_add_shader(fog_straight_ps fog_straight.hlsl fog_straight_ps fragment DEFINE
 # DrawCB's DF_NODUAL_FACTOR as a select), for a device without dual-source blending
 ico_add_shader(fog_straight_ps fog_straight.hlsl fog_straight_ps fragment DEFINES FOG_STRAIGHT=1
                ICO_NO_DUAL=1 SUFFIX _nodual)
+# the rc bench's experiment rows' fog upsample (try_fog_half.hlsl; port/render/rd_try_fog_half.c):
+# the fog drawn at half or a quarter of SCENE's size applied in the fog's place, depth-aware
+ico_add_shader(try_fog_up_ps try_fog_half.hlsl try_fog_up_ps fragment DEFINES FOG_STRAIGHT=1)
 # the glow's paste, its mask and the constant fold by straight-line entries (glow_straight.hlsl: no
 # loop, no per-draw branch, the GS bilinear's taps as loads at constant offsets), each for its one
 # case, over the texels the sprite covers with its taps inside the source
@@ -745,6 +754,31 @@ foreach(_a0c 8 13)
     ico_add_shader(aa0_col${_a0c}_ps aa0_rows.hlsl aa0_col_ps fragment
                    DEFINES ICO_AA0_COL_WY=${_a0c} ICO_NO_DUAL=1 SUFFIX _nodual)
 endforeach()
+# the rc bench's reduction rows (reduce_rows.hlsl, port/render/rd_reduce_rows.c, made at their
+# first use): the reduction's sprite by the plain copy, in its state, by Load, and with the tint and
+# the fades fold in float (reduce_float.hlsli)
+ico_add_shader(reduce_row_copy_ps reduce_rows.hlsl reduce_row_copy_ps fragment DEFINES RR_ENTRY=1)
+ico_add_shader(reduce_row_copy_dual_ps reduce_rows.hlsl reduce_row_copy_dual_ps fragment
+               DEFINES RR_ENTRY=2)
+ico_add_shader(reduce_row_load_ps reduce_rows.hlsl reduce_row_load_ps fragment DEFINES RR_ENTRY=3)
+ico_add_shader(reduce_row_float_ps reduce_rows.hlsl reduce_row_float_ps fragment
+               DEFINES RR_ENTRY=4)
+# and by one constant texel's sample, and by a constant colour (no texture read)
+ico_add_shader(reduce_row_const_uv_ps reduce_rows.hlsl reduce_row_const_uv_ps fragment
+               DEFINES RR_ENTRY=5)
+ico_add_shader(reduce_row_const_ps reduce_rows.hlsl reduce_row_const_ps fragment
+               DEFINES RR_ENTRY=6)
+# the reduction's draw at one SCENE texel a DISPLAY texel in float (reduce_float.hlsl,
+# port/render/rd_reduce_float.c: made at start-up, held to the general entry by its self-test):
+# the TEX case, the TEX_FADES case and the identity's plain copy; dual-source only
+ico_add_shader(reduce_float_tex_ps reduce_float.hlsl reduce_float_tex_ps fragment DEFINES RF_ENTRY=1)
+ico_add_shader(reduce_float_fades_ps reduce_float.hlsl reduce_float_fades_ps fragment
+               DEFINES RF_ENTRY=2)
+ico_add_shader(reduce_float_copy_ps reduce_float.hlsl reduce_float_copy_ps fragment
+               DEFINES RF_ENTRY=3)
+# the reduction drawn straight into the window's image in the present's pass (reduce_window.hlsl,
+# port/render/rd_reduce_window.c: the reduction's float arithmetic at the box blit's texel)
+ico_add_shader(reduce_window_ps reduce_window.hlsl reduce_window_ps fragment)
 # the rc bench's probe draws (adreno_probe.hlsl: one block each, no loop, branch or discard): a
 # full-target draw behind fx_rect_vs with a constant colour, one point load or one bilinear sample,
 # for the bench's adreno rows (port/render/rd_adreno_rows.c, made at their first use)
@@ -755,16 +789,13 @@ ico_add_shader(adreno_point_ps adreno_probe.hlsl adreno_point_ps fragment
 ico_add_shader(adreno_bilinear_ps adreno_probe.hlsl adreno_bilinear_ps fragment
                DEFINES ICO_ADRENO_PROBE=3)
 # and in the motion blur's pass in place of its draws (the adreno rows MB_*): DISPLAY's loads, the
-# snapshot's, both, the motion blur's arithmetic at fixed offsets with and without its lerp
+# snapshot's, the motion blur's arithmetic at fixed offsets (the one-of-each and no-lerp probes
+# retired for the list 0 price entries' slots, port/render/rd_l0_price.h)
 ico_add_shader(adreno_mb_d1_ps adreno_probe.hlsl adreno_mb_d1_ps fragment DEFINES ICO_ADRENO_PROBE=4)
 ico_add_shader(adreno_mb_d4_ps adreno_probe.hlsl adreno_mb_d4_ps fragment DEFINES ICO_ADRENO_PROBE=5)
 ico_add_shader(adreno_mb_s1_ps adreno_probe.hlsl adreno_mb_s1_ps fragment DEFINES ICO_ADRENO_PROBE=6)
-ico_add_shader(adreno_mb_d1s1_ps adreno_probe.hlsl adreno_mb_d1s1_ps fragment
-               DEFINES ICO_ADRENO_PROBE=7)
 ico_add_shader(adreno_mb_full_ps adreno_probe.hlsl adreno_mb_full_ps fragment
                DEFINES ICO_ADRENO_PROBE=8)
-ico_add_shader(adreno_mb_nolerp_ps adreno_probe.hlsl adreno_mb_nolerp_ps fragment
-               DEFINES ICO_ADRENO_PROBE=9)
 # the aura's SCENE into ROWBOX by a fixed window of loads (aura_rows.hlsl over fx_sprite.hlsl's
 # functions, behind fx_rect_vs: 16 or 24 loads at immediate offsets, no loop; the same bytes as
 # fx_aura_rows_ps; port/render/rd_aura_rows.c, behind its start-up self-test), on every backend
@@ -802,6 +833,24 @@ foreach(_pm pm:1 pmfix:2)
                            ICO_NO_DUAL=1 SUFFIX _nodual)
         endforeach()
     endforeach()
+endforeach()
+# vu_np_ps's premultiplied lean entries with FBA (ICO_VU_LEAN_FBA 1 with ICO_VU_LEAN_PM 1, no GS
+# levels: Cs As + Cd and Cd - Cs As with the alpha's MSB set, the boat scene's sea in list 2;
+# port/render/rd_vu_pm.c, behind the same start-up self-test against vu_np_ps), one module a form
+# (vu_np_pm_fba_<form>_ps), each with its _nodual build as above
+foreach(_v nd:0 s:1 a:2 b:3)
+    string(REGEX REPLACE ":.*" "" _n "${_v}")
+    string(REGEX REPLACE ".*:" "" _f "${_v}")
+    set(_x "")
+    if(_n STREQUAL "nd")
+        set(_x ICO_VU_NODISCARD=1)
+    endif()
+    ico_add_shader(vu_np_pm_fba_${_n}_ps vu_prelit.hlsl vu_ps fragment
+                   DEFINES ICO_VU_NO_PLANES=1 ICO_VU_LEAN=1 ICO_VU_LEAN_FORM=${_f} ICO_VU_LEAN_FBA=1
+                   ICO_VU_LEAN_PM=1 ICO_VU_LEAN_LOD=0 ${_x})
+    ico_add_shader(vu_np_pm_fba_${_n}_ps vu_prelit.hlsl vu_ps fragment
+                   DEFINES ICO_VU_NO_PLANES=1 ICO_VU_LEAN=1 ICO_VU_LEAN_FORM=${_f} ICO_VU_LEAN_FBA=1
+                   ICO_VU_LEAN_PM=1 ICO_VU_LEAN_LOD=0 ${_x} ICO_NO_DUAL=1 SUFFIX _nodual)
 endforeach()
 # vu_ps's premultiplied lean entries on the GS levels (the same build with the attribute planes: a
 # reference pass on a texture with GS levels keeps them at every scale, port/render/rd_pixel_plan.c),
@@ -853,6 +902,20 @@ ico_add_shader(fx_paste_lean_ps post_lean.hlsl fx_paste_lean_ps fragment
                DEFINES ICO_FX_FRAME=1 ICO_FX_PASTE=1 POST_LEAN=1)
 ico_add_shader(fx_mblur_lean_ps post_lean.hlsl fx_mblur_lean_ps fragment
                DEFINES ICO_FX_MBLUR=1 POST_LEAN=2)
+# the rc bench's list 0 price entries (port/render/rd_l0_price.c, made at their first use; priced
+# rows only): the lean entries' pixel with one part changed by the row's DrawCB word (vu_common.hlsli
+# vu_pixel_price), FBA and the alpha test's words read at run time; the discard-free form with early
+# fragment tests, the discarding form, and the discarding form with early fragment tests (the passes
+# that write no depth and no stencil); dual-source only
+ico_add_shader(vu_np_price_nd_ps vu_prelit.hlsl vu_ps fragment
+               DEFINES ICO_VU_NO_PLANES=1 ICO_VU_LEAN=1 ICO_VU_LEAN_FORM=0 ICO_VU_LEAN_FBA=2
+               ICO_VU_NODISCARD=1 ICO_L0_PRICE=1)
+ico_add_shader(vu_np_price_ps vu_prelit.hlsl vu_ps fragment
+               DEFINES ICO_VU_NO_PLANES=1 ICO_VU_LEAN=1 ICO_VU_LEAN_FORM=4 ICO_VU_LEAN_FBA=2
+               ICO_L0_PRICE=1)
+ico_add_shader(vu_np_price_early_ps vu_prelit.hlsl vu_ps fragment
+               DEFINES ICO_VU_NO_PLANES=1 ICO_VU_LEAN=1 ICO_VU_LEAN_FORM=4 ICO_VU_LEAN_FBA=2
+               ICO_VU_EARLY=1 ICO_L0_PRICE=1)
 # the motion blur's inside with its sample points from a table (mblur_axis.hlsl over
 # fx_sprite.hlsl's functions, behind fx_rect_vs; t3 the table the CPU proves, AXIS): fx_mblur_lean_ps
 # without the position's divide, integer multiplies and rounds; one block, no branch; the same
@@ -919,6 +982,15 @@ ico_add_shader(snap_tile_comp_ps sprite_straight.hlsl sprite_straight_ps fragmen
 # alone, no loop; the same bytes as fx_frame_ps's premultiplied add there;
 # port/render/rd_aura_alpha.c, behind its start-up self-test), on every backend
 ico_add_shader(fx_aura_alpha_ps aura_alpha.hlsl fx_aura_alpha_ps fragment)
+# the aura's moved paste (FEED128 over SCENE in its open pass by the As blend) by its own entry
+# (aura_lerp.hlsl over fx_sprite.hlsl's functions, behind fx_rect_vs: the GS bilinear's four loads,
+# MODULATE with TCC and the As factor, no loop; the same bytes as fx_frame_ps's FXF_AS_FACTOR
+# form; port/render/rd_aura_lerp.c, behind its start-up self-test), on every backend; and the rc
+# bench's fx_frame_ps with no texture read (ICO_FX_NOLOAD: the addresses computed, the texel 0;
+# port/render/rd_aura_cost.h RD_AC_NOLOAD, made at its row's first draw)
+ico_add_shader(fx_aura_lerp_ps aura_lerp.hlsl fx_aura_lerp_ps fragment)
+ico_add_shader(fx_frame_noload_ps fx_sprite.hlsl fx_sprite_ps fragment DEFINES ICO_FX_FRAME=1
+               ICO_FX_NOLOAD=1)
 
 # the table of every entry above, the fences included (ico_shaders_library reads
 # the manifest where it is called: it must come after every ico_add_shader)

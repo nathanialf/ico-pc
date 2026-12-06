@@ -387,6 +387,39 @@ bool rd__vu_record_fall_back(const char *why)
     return true;
 }
 
+static int s_benchFrom = -1; /* the run's mode while a bench row holds another */
+
+int rd__vu_record_bench(int mode)
+{
+    if (mode < 0) {
+        if (s_benchFrom < 0) {
+            return 0;
+        }
+        g_rdRec.mode = s_benchFrom;
+        s_benchFrom = -1;
+        return 1;
+    }
+    const int own = s_benchFrom >= 0 ? s_benchFrom : g_rdRec.mode;
+    if (!g_rd.vuPrepass || !rd__vu_record_buffered() || !g_rdRec.layoutVuPre.id ||
+        (own != RD_VU_RECORD_STORES && own != RD_VU_RECORD_COMPUTE)) {
+        return 0;
+    }
+    if (mode == RD_VU_RECORD_COMPUTE
+            ? !g_rdRec.canCompute
+            : mode != RD_VU_RECORD_STORES || !g_rdRec.canStores || !rd__vu_rec_sink_ready()) {
+        return 0;
+    }
+    char miss[64];
+    if (!makeBuilds(mode, miss, sizeof miss)) {
+        return 0;
+    }
+    if (s_benchFrom < 0) {
+        s_benchFrom = g_rdRec.mode;
+    }
+    g_rdRec.mode = mode;
+    return 1;
+}
+
 void rd__vu_record_to_targets(const char *why)
 {
     while (rd__vu_record_fall_back(why)) {}

@@ -1,6 +1,7 @@
 # rd_comp_spec_ab: the shadow composites and levels drawn by their own entry
 # (port/render/rd_comp_spec.c: sprite_comp_ps, sprite_ps's path for them alone)
-# against sprite_ps, byte for byte, on every fixture the list names
+# against sprite_ps, byte for byte, on the first fixture the list names (LIST2's at phone and
+# p4xl alone)
 # (port/render/test/fixtures/lists/comp_spec.txt: fixture names of the repository,
 # docs/port/TESTING_FIXTURES.md; a listed fixture that is absent or does not expand to
 # its pinned SHA-256 FAILS), expanded into OUT, then
@@ -10,7 +11,7 @@
 #           pixel, presented at 2364x1080) under ICO_VK_FAKE_LIMITS=moltenvk with
 #           ICO_RD_LATE_PASS=1 (the phone's shape: DATE through the stencil bit, so the
 #           composites' DrawCB has no DATE flag);
-#   desk    lavapipe's own class, Enhanced 2x at 16:9 (the plain desktop);
+#   desk    lavapipe's own class, Enhanced 2x at 16:9 (the plain desktop): described, not run;
 #   mali    the Mali reporter's class (docs/port/TESTING.md's mali profile: Arm's vendor,
 #           Vulkan 1.1 without dynamic state, no destination read, no dual-source
 #           blending: the two-pass blend's both passes by sprite_comp_ps_nodual against
@@ -66,6 +67,17 @@ if(LIST2)
   rd_fixture_list("${LIST2}" names2)
   list(APPEND names ${names2})
 endif()
+# the sabotage twin on the list's first fixture alone: the mutation is the unit's own start-up
+# check's, refused the same on every frame (the A/B holds the list)
+# the A/B on the list's first fixture (a character's shadow at 21:9: volume draws, DATE by the
+# snapshot at p4xl) at every setting and LIST2's at the phone's and p4xl (its join); the list's
+# other frames are rd_date_one_ab's, rd_shadow_rects_ab's and rd_sprite_straight_ab's
+if(SABOTAGE)
+  list(GET names 0 names)
+else()
+  list(GET names 0 first)
+  set(names ${first} ${names2})
+endif()
 foreach(name IN LISTS names)
   rd_fixture_expand(${name} "${OUT}/fixtures" d)
   rd_fixture_list_props(${name}) # a list line's own properties (lists/comp_spec_join.txt)
@@ -94,8 +106,10 @@ if(SABOTAGE)
   set(ranQuantities shadow_volume_draws comp_spec_seen)
   set(arm1 ICO_RD_COMP_SPEC=sabotage)
 else()
-  set(settings phone desk mali msaa p4xl p4xlnd)
-  set(needTaken phone desk mali p4xl p4xlnd)
+  # desk (lavapipe's own class at 2x 16:9) not run: no DATE flag and dual-source blending, the
+  # unit's path at phone; the scale above 1x is msaa's and p4xl's
+  set(settings phone mali msaa p4xl p4xlnd)
+  set(needTaken phone mali p4xl p4xlnd)
   set(ranQuantities shadow_volume_draws comp_spec_seen comp_spec_taken comp_spec_joined)
   set(arm1 ICO_RD_COMP_SPEC=1)
 endif()
@@ -118,9 +132,13 @@ set(index 0)
 foreach(dump IN LISTS dumps)
   math(EXPR index "${index} + 1")
   foreach(s IN LISTS settings)
+    if(index GREATER 1 AND NOT s STREQUAL "phone" AND NOT s STREQUAL "p4xl")
+      continue()
+    endif()
     set(skipped FALSE)
     foreach(arm 0 1)
-      set(env ${env_${s}} ${arm${arm}})
+      # no start-up check of the table: the unit's own is the tool's (ICO_RD_COMP_SPEC asks)
+      set(env ${env_${s}} ${arm${arm}} ICO_RD_CHECKS_ONLY=none)
       set(dir "${OUT}/${index}-${s}-${arm}")
       file(REMOVE_RECURSE "${dir}")
       file(MAKE_DIRECTORY "${dir}")

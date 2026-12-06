@@ -199,7 +199,11 @@ typedef enum RdStencilMode {
      * passes over the live tiles */
     RD_STENCIL_TILE_CLEAR7,
     RD_STENCIL_TILE_LIVE7,
-    RD_STENCIL_TILE_TEST7
+    RD_STENCIL_TILE_TEST7,
+    /* the shadow volumes' closed groups (rd_volume_bounds.c): INCR and DECR
+     * under the depth bounds test, its range set before each group's draw */
+    RD_STENCIL_INCR_DB,
+    RD_STENCIL_DECR_DB
 } RdStencilMode;
 
 typedef enum RdTargetFormat {
@@ -1266,6 +1270,12 @@ uint32_t rd_frame_number(void);
  * frame header, dump version 10); false before the first.  The aspect sweep
  * (window_host.c) waits on it for a frame at the aspect it asked for. */
 bool rd_last_frame_native(uint32_t *number, float *aspect, uint32_t *gsW);
+/* The last closed frame is a keep frame (rd_end_frame's keep: lists 11 and
+ * 12 drawn over the picture held), so the presents rd_present makes of it
+ * now are keep frames' pictures: false before the first.  The game thread's
+ * (the frame's closer): the window's step rule plans such a picture by the
+ * keep frames' own GPU time (pace_policy.h pace_rt_post_gpu_ns) */
+bool rd_last_frame_keep(void);
 void rd_camera_cut(void);
 /* rd_camera_cut_wall: the frame being recorded is not blended from the one
  * before because the eye's path between them crossed the stage's collision
@@ -2792,7 +2802,8 @@ enum {
  * one loaded); KEEP a read before the clear or a readback kept it; STENCIL
  * a shadow window was open on it (rd__stencil_live); ANY a command the plan
  * does not know came later; LAST no pass with the depth bound began after
- * its last touch; FULL more depths than the plan holds */
+ * its last touch; FULL more depths than the plan holds; UPSCALE the
+ * upscale point reads SCENE's depth after the lists */
 enum {
     RD_STORE_WHY_NONE,
     RD_STORE_WHY_EFFECTS,
@@ -2801,6 +2812,7 @@ enum {
     RD_STORE_WHY_ANY,
     RD_STORE_WHY_LAST,
     RD_STORE_WHY_FULL,
+    RD_STORE_WHY_UPSCALE,
     RD_STORE_WHY_COUNT
 };
 
@@ -2924,6 +2936,55 @@ enum {
     RD_BREAK_COUNT
 };
 
+/* Each break's names (RdPerfRecord.breakPiece, breakSub, breakPost;
+ * rd_perf_hooks.c): the first piece between the two SCENE passes
+ * (RD_BREAK_PIECE_*, NONE for AGAIN: rd_perf_more.h rd_perf_break_piece),
+ * what the pass begun again changed against SCENE's last pass begun
+ * (RD_BREAK_SUB_*: rd_replay.c beginPass's note, rd__perf_hooks_scene),
+ * and the effect in force as it began (RD_PERF_POST_* + 1, 0 the lists) */
+enum {
+    RD_BREAK_PIECE_NONE = 0,
+    RD_BREAK_PIECE_DATE,      /* a DATE snapshot */
+    RD_BREAK_PIECE_STENCIL,   /* a stencil pass (a shadow reset's) */
+    RD_BREAK_PIECE_COUNT_PS2, /* the shadow count at the GS's size */
+    RD_BREAK_PIECE_LEVELS,    /* the shadow levels (SHADOW0-2) */
+    RD_BREAK_PIECE_ROWBOX,    /* the aura's row sums */
+    RD_BREAK_PIECE_AURA_WORK, /* the aura's buffer */
+    RD_BREAK_PIECE_AURA_TAP,  /* the aura's taps */
+    RD_BREAK_PIECE_FEED,      /* the aura's feedback (FEED128, held) */
+    RD_BREAK_PIECE_WORK,      /* a work buffer (WORK0-3, the pad) */
+    RD_BREAK_PIECE_DISPLAY,   /* DISPLAY (held) */
+    RD_BREAK_PIECE_AA,        /* the softening's buffers (AA0, AA1) */
+    RD_BREAK_PIECE_COPY,      /* a copy */
+    RD_BREAK_PIECE_SNAP,      /* a snapshot */
+    RD_BREAK_PIECE_FOG_COPY,  /* the fog's depth read */
+    RD_BREAK_PIECE_EXACT,     /* the exact blend's copy */
+    RD_BREAK_PIECE_MSAA,      /* the MSAA resolve */
+    RD_BREAK_PIECE_PRESENT,   /* the present */
+    RD_BREAK_PIECE_PREPASS,   /* the VU pre-pass */
+    RD_BREAK_PIECE_OTHER,     /* another pass (a block, a temporary target) */
+    RD_BREAK_PIECE_COUNT
+};
+
+enum {
+    RD_BREAK_SUB_UNIT = 0,   /* begun by a unit's own pass (not rd_replay.c beginPass) */
+    RD_BREAK_SUB_CLEAR,      /* a clear as its load op */
+    RD_BREAK_SUB_TARGET,     /* SCENE's colour texture swapped (a blur's swap) */
+    RD_BREAK_SUB_STORAGE,    /* into or out of the exact blend's storage read */
+    RD_BREAK_SUB_MSAA,       /* into or out of the MSAA epoch */
+    RD_BREAK_SUB_DEPTH,      /* another depth (or none) attached */
+    RD_BREAK_SUB_DEPTH_READ, /* the depth readable or not (the fog's local read) */
+    RD_BREAK_SUB_AREA,       /* the same state, ended past its area commands (rd_pass_area.c) */
+    RD_BREAK_SUB_LAYER,      /* the same state, ended at the display layer or upscale point */
+    RD_BREAK_SUB_BENCH,      /* the same state, ended by the rc bench's extra break */
+    RD_BREAK_SUB_ENDED,      /* the same state, ended by a unit (rd__replay_end_pass) */
+    RD_BREAK_SUB_AFTER_UNIT, /* the same state, the pass before a unit's own */
+    RD_BREAK_SUB_SAME,       /* the same state, ended by the replay itself */
+    RD_BREAK_SUB_COUNT
+};
+
+#define RD_BREAK_POSTS (RD_PERF_POST_COUNT + 1)
+
 /* the reasons a shadow above 1x is drawn at the PS2's size
  * (RdPerfRecord.shadowFineWhy; rd_shadowres.h RD_SR_WHY_*) */
 #define RD_SHADOW_FINE_WHYS 12
@@ -3011,6 +3072,11 @@ typedef struct RdPerfRecord {
      * colour output alone (a Mali in the v0.10.4 logs) the stamp comes
      * early and the wait shows in gpuPresentMs instead */
     double gpuDisplayWaitMs;
+    /* the rc bench's calibration pass (rd_gpuclock.h): its two stamps' span,
+     * gpuCalValid when both came; gpuMs and gpuDisplayWaitMs above are given
+     * without it */
+    double gpuCalMs;
+    uint8_t gpuCalValid;
     /* per picture effect (RD_PERF_POST_*), inside the times above */
     double gpuPostMs[RD_PERF_POST_COUNT];
     double startMs;      /* the replay's start (rd's monotonic ms clock) */
@@ -3196,6 +3262,10 @@ typedef struct RdPerfRecord {
      * this replay's span (presentSceneDrawWhy the last one's why) */
     uint32_t presentSceneSkipped, presentSceneShown, presentSceneKept, presentSceneWhy;
     uint32_t presentSceneDrawn, presentSceneDrawWhy;
+    /* the rc bench: the draws a row that replaces draws (the reduction rows,
+     * rd_reduce_rows.h) drew by its own body in this replay; the bench's
+     * line and its CSV flags say a row that replaced none */
+    uint32_t rowReplaced;
     /* The display layer (rd_layer.h): the actions of lists 11-12 drawn into
      * the display-scale composite after a temporal upscaler, 0 without it */
     uint32_t layerDraws;
@@ -3635,6 +3705,11 @@ typedef struct RdPerfRecord {
      * of the one begun again (colour and depth-stencil, rhi_traffic.h) */
     uint16_t breakN[RD_BREAK_COUNT];
     uint32_t breakKB[RD_BREAK_COUNT];
+    /* each break's names by why (RD_BREAK_PIECE_*, RD_BREAK_SUB_*, the
+     * effect: RD_PERF_POST_* + 1, 0 the lists) */
+    uint16_t breakPiece[RD_BREAK_COUNT][RD_BREAK_PIECE_COUNT];
+    uint16_t breakSub[RD_BREAK_COUNT][RD_BREAK_SUB_COUNT];
+    uint16_t breakPost[RD_BREAK_COUNT][RD_BREAK_POSTS];
     /* Per list: the screen boxes of the VU draw commands the culler kept
      * (rd_vis.c cmdVerdict: the bound of the batches the draw reads under
      * its VU matrix), GS pixels clipped to the target (listBoxPx), those

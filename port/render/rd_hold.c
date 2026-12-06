@@ -25,7 +25,7 @@
  *               the held copy copied back into SCENE's colour.
  *
  * The chain: the full replays since the last change of the key (the lists,
- * the settings, the meshes' and textures' counters), each a take.  The held
+ * the settings, the uploads lists 0-10 read), each a take.  The held
  * copy stands for every later replay of the chain once it is settled: no
  * carried target, or the carried targets byte for byte the same at the copy
  * of two consecutive takes (their readbacks, compared at the slot's
@@ -65,6 +65,7 @@
 #include "rd_thread.h"
 #include "rd_upscale.h"
 #include "rd_upscale_capture.h"
+#include "rd_vu_skin_check.h" /* the log's folder (rd__vu_skin_capture_dir) */
 
 enum { MODE_NONE = 0, MODE_TAKE, MODE_HELD };
 
@@ -78,10 +79,11 @@ typedef struct Readback {
     uint32_t chain, take; /* the chain and its take that copied it */
     uint64_t bytes;       /* the rows' bytes (pitch padding left out) */
     uint32_t n;
+    bool pair; /* the take's lists copy the feedback pair (RdHoldScan.feedPair) */
 
     struct {
         uint64_t off;
-        uint32_t pitch, row, rows;
+        uint32_t pitch, row, rows, id;
     } part[RD_HOLD_CROSS_MAX];
 } Readback;
 
@@ -94,7 +96,9 @@ static struct {
     RdHoldScan scan;
     /* the chain */
     uint32_t chain, takes;
-    bool take, settled;
+    /* take: the chain has a take (its readback recorded); copied: the held
+       copy is one of this chain's, taken once the chain was settled */
+    bool take, settled, copied;
     uint64_t lists, state, meshGen, texGen;
     /* the held copy */
     RhiTexture held;
@@ -123,7 +127,51 @@ static struct {
     uint64_t owedWhy[5];
     /* the takes found SCENE's border repeat still due at list 11 */
     bool repeat;
-} s_h = {.env = -1, .pending = -1};
+    /* the copy while the scene moves (rd_hold.h RdHoldMotion): the keys
+       before, this take's copy left out, ICO_RD_HOLD_MOVING (-2 unread),
+       the copies taken and left out (the block's, __atomic; the run's) */
+    RdHoldMotion motion;
+    bool skipCopy;
+    int movingEnv;
+    uint64_t copies, copiesSkipped, copiesRun, copiesSkippedRun;
+    /* the takes that drew the lists without the copy while the feedback
+       settled (the block's, __atomic) */
+    uint64_t copiesSettling;
+    /* the pictures shown again while the copy or chain lived (the block's,
+       __atomic): left out of the chain */
+    uint64_t reshown;
+    /* the "uploads" refusals by kind (RD_HOLD_UP_*, the block's, __atomic)
+       and the last one named (two buffers: the render thread writes the
+       one not published, the line reads the published one) */
+    uint64_t upKind[4];
+    char upText[2][224];
+    int upPub;
+} s_h = {.env = -1, .pending = -1, .movingEnv = -2};
+
+/* the bench's, kept apart */
+static int s_movingForce = -1;
+
+void rd__hold_moving_force(int v)
+{
+    s_movingForce = v < 0 ? -1 : (v ? 1 : 0);
+}
+
+bool rd__hold_moving_on(void)
+{
+    if (s_movingForce >= 0) {
+        return s_movingForce == 1;
+    }
+    if (s_h.movingEnv == -2) {
+        s_h.movingEnv = rd__hold_moving_env(NULL);
+    }
+    return s_h.movingEnv != 0;
+}
+
+void rd__hold_copies(uint64_t *taken, uint64_t *skipped)
+{
+    *taken = s_h.copiesRun;
+    *skipped = s_h.copiesSkippedRun;
+}
 
 /* the stall lines' ring: replay number and its kind (__atomic) */
 #define KIND_RING 256u
@@ -256,6 +304,7 @@ static void chainReset(void)
     s_h.takes = 0;
     s_h.take = false;
     s_h.settled = false;
+    s_h.copied = false;
 }
 
 /* --------------------------------------------------------------- memory */
@@ -377,10 +426,12 @@ static bool readbackRecord(RhiCommandList cl)
         rb->part[rb->n].pitch = pitch;
         rb->part[rb->n].row = row;
         rb->part[rb->n].rows = t->th;
+        rb->part[rb->n].id = s_h.scan.cross[k];
         rb->n++;
         off += (uint64_t)pitch * t->th;
     }
     rb->bytes = rows;
+    rb->pair = s_h.scan.feedPair;
     rb->pending = true;
     rb->chain = s_h.chain;
     rb->take = s_h.takes;
@@ -440,7 +491,32 @@ static void take(Replay *r)
         return;
     }
     countPending(); /* the decision's reason */
-    if (!heldEnsure(tc)) {
+    if (s_h.skipCopy) {
+        /* the scene moving under the menu: the take as before but its copy
+           (the pass still ends here, so list 11 is drawn as in a take) */
+        s_h.skipCopy = false;
+        rd__replay_end_pass(r);
+        __atomic_add_fetch(&s_h.copiesSkipped, 1u, __ATOMIC_RELAXED);
+        s_h.copiesSkippedRun++;
+        static bool said;
+        if (!said) {
+            said = true;
+            rd__log("still scene: no copy at list 11 of frame %u: the scene moves under the "
+                    "menu (its lists differ from the picture before's, which differed from the "
+                    "one before it); the copy is taken again once the lists repeat (reported "
+                    "once)",
+                    g_rdPerf.frame);
+        }
+        return;
+    }
+    /* SCENE is copied once a chain: at its first take when nothing is
+       carried, else at its first take after the feedback settled (the
+       takes before draw the same lists to find that out, and a copy of one
+       of them would be replaced unused: 16.7 MB at the Pixel 4 XL's 3042 x
+       1440 at every picture while the feedback settles, or for ever if it
+       never does) */
+    const bool copy = s_h.settled || s_h.scan.crossN == 0;
+    if (copy && !heldEnsure(tc)) {
         chainReset();
         return;
     }
@@ -453,9 +529,16 @@ static void take(Replay *r)
        draws, and the held replays arm it to fall there too */
     s_h.repeat = rd__scene_border_repeat_pending();
     const RhiCommandList cl = rd__replay_cl();
-    rd__transition(cl, tc->color, &tc->colorState, RHI_STATE_COPY_SRC);
-    rd__transition(cl, s_h.held, &s_h.heldState, RHI_STATE_COPY_DST);
-    rhi_cmd_copy_texture(cl, tc->color, (RhiRect){0, 0, tc->tw, tc->th}, s_h.held, 0, 0);
+    if (copy) {
+        rd__transition(cl, tc->color, &tc->colorState, RHI_STATE_COPY_SRC);
+        rd__transition(cl, s_h.held, &s_h.heldState, RHI_STATE_COPY_DST);
+        rhi_cmd_copy_texture(cl, tc->color, (RhiRect){0, 0, tc->tw, tc->th}, s_h.held, 0, 0);
+        __atomic_add_fetch(&s_h.copies, 1u, __ATOMIC_RELAXED);
+        s_h.copiesRun++;
+        s_h.copied = true;
+    } else {
+        __atomic_add_fetch(&s_h.copiesSettling, 1u, __ATOMIC_RELAXED);
+    }
     s_h.takes++;
     s_h.take = true;
     if (s_h.scan.crossN == 0) {
@@ -513,7 +596,11 @@ void rd__hold_collect(uint32_t slot)
         return;
     }
     uint64_t at = 0;
+    RdHoldPart parts[RD_HOLD_CROSS_MAX];
     for (uint32_t k = 0; k < rb->n; k++) {
+        parts[k].id = rb->part[k].id;
+        parts[k].off = at;
+        parts[k].bytes = (uint64_t)rb->part[k].row * rb->part[k].rows;
         for (uint32_t y = 0; y < rb->part[k].rows; y++) {
             memcpy(now + at, src + rb->part[k].off + (uint64_t)y * rb->part[k].pitch,
                    rb->part[k].row);
@@ -524,7 +611,20 @@ void rd__hold_collect(uint32_t slot)
        bytes: settled (the file's header) */
     const bool next = s_h.last && rb->chain == s_h.lastChain && rb->take == s_h.lastTake + 1u;
     const bool same = next && rb->bytes == s_h.lastBytes && memcmp(now, s_h.last, at) == 0;
-    if (same && rb->chain == s_h.chain && s_h.take) {
+    /* the head copy's two directions are one in the key: the same only
+       where FEED128 and FEED_HELD hold the same bytes, either copy then
+       copying a target onto its own bytes */
+    const bool pairOk = !rb->pair || rd__hold_pair_equal(now, parts, rb->n);
+    if (same && !pairOk) {
+        static uint32_t saidPair;
+        if (saidPair++ < 8u) {
+            rd__log("still scene: the feedback repeats but FEED128 and FEED_HELD differ at list "
+                    "11 (take %u of the chain): not settled while a tick's first and later "
+                    "presents copy the pair in turn",
+                    rb->take);
+        }
+    }
+    if (same && pairOk && rb->chain == s_h.chain && s_h.take) {
         if (!s_h.settled) {
             static uint32_t said;
             if (said++ < 8u) {
@@ -602,18 +702,35 @@ static int decide(const RdFrame *f, int keep, RdHoldIn *in)
     if (in->rule != RD_HOLD_RULE_OK) {
         return rd__hold_why(in);
     }
-    in->take = s_h.take && s_h.held.id != 0;
-    in->lists = rd__hold_lists_key(f);
+    in->take = s_h.take;
+    in->lists = rd__hold_moved_key(f); /* the key, its parts against the picture before's */
     in->state = rd__hold_state_key();
-    in->meshGen = rd__hold_mesh_gen();
-    in->texGen = rd__hold_tex_gen();
-    in->texWaiting = g_rd.texDirtyCount != 0 || g_rd.texLevelsFilter != (int)g_rd.filterUpgrade;
+    rd__hold_upload_facts(f, in);
     in->refLists = s_h.lists;
     in->refState = s_h.state;
     in->refMeshGen = s_h.meshGen;
     in->refTexGen = s_h.texGen;
-    in->settled = s_h.settled;
+    /* held only from a copy of this chain's, taken settled */
+    in->settled = s_h.settled && s_h.copied && s_h.held.id != 0;
     return rd__hold_why(in);
+}
+
+/* an "uploads" refusal: counted by kind, named for the 10 s line, and the
+ * first 8 (then every 100th) said */
+static void noteUploads(const RdHoldIn *in)
+{
+    const int pub = __atomic_load_n(&s_h.upPub, __ATOMIC_ACQUIRE);
+    char *t = s_h.upText[pub ^ 1];
+    const int kind = rd__hold_upload_text(in, t, sizeof(s_h.upText[0]));
+    __atomic_store_n(&s_h.upPub, pub ^ 1, __ATOMIC_RELEASE);
+    __atomic_add_fetch(&s_h.upKind[kind & 3], 1u, __ATOMIC_RELAXED);
+    static uint32_t said;
+    if (said < 8u || said % 100u == 0u) {
+        rd__log("still scene: refused for an upload at frame %u: %s (the scene is drawn in "
+                "full and a new copy taken; held again once it repeats)",
+                g_rdPerf.frame, t);
+    }
+    said++;
 }
 
 /* a replay that presents nothing, outside the self-test: a dump's, a check's
@@ -625,10 +742,25 @@ static bool sideReplay(bool present)
     return !present && envMode() != 2 && s_h.self != SELF_HELD;
 }
 
+/* a keep frame with no command in any list: the picture shown again */
+static bool emptyKeep(const RdFrame *f)
+{
+    if (!f) {
+        return false;
+    }
+    for (int l = 0; l < RD_LIST_COUNT; l++) {
+        if (f->lists[l].count) {
+            return false;
+        }
+    }
+    return true;
+}
+
 const RdFrame *rd__hold_frame(const RdFrame *f, int keep, bool present)
 {
     countPending(); /* a take that never reached list 11 */
     s_h.mode = MODE_NONE;
+    s_h.skipCopy = false;
     if (sideReplay(present)) {
         /* not the picture: drawn in full and not counted, nothing freed (a
            probe's frame is not the game's, paused or not); its lists 0-10
@@ -637,8 +769,28 @@ const RdFrame *rd__hold_frame(const RdFrame *f, int keep, bool present)
         kindNote(RD_HOLD_KIND_NONE);
         return f;
     }
+    if (keep && emptyKeep(f)) {
+        /* a picture shown again (rd_reshow.c's re-present, rd_interp.c's
+           later present of a keep frame): no list replayed, so no target
+           of the scene written and nothing for the chain; the copy, the
+           chain and the keys before stay (at Frame rate 60 every second
+           present of a still tick is one: ending the pause there let no
+           chain live past its first take) */
+        if (s_h.held.id || s_h.take || s_h.motion.n) {
+            __atomic_add_fetch(&s_h.reshown, 1u, __ATOMIC_RELAXED);
+        }
+        kindNote(RD_HOLD_KIND_NONE);
+        return f;
+    }
     RdHoldIn in;
     int why = decide(f, keep, &in);
+    /* this picture's lists key, where decide read it (the scene's rules
+       hold): whether a take may copy (rd_hold.h RdHoldMotion) */
+    const bool copyOk = rd__hold_motion_step(
+        &s_h.motion, in.paused && in.on && in.device && in.rule == RD_HOLD_RULE_OK, in.lists);
+    if (!(in.paused && in.on && in.device && in.rule == RD_HOLD_RULE_OK)) {
+        rd__hold_moved_forget(); /* no key this picture (rd_hold_moved.c) */
+    }
     if (s_h.self == SELF_HELD) {
         why = RD_HOLD_HELD; /* the self-test's held picture (rd__hold_selftest_due said so) */
     } else if ((s_h.self == SELF_FULL || s_h.self == SELF_NONE) && why == RD_HOLD_HELD) {
@@ -648,6 +800,7 @@ const RdFrame *rd__hold_frame(const RdFrame *f, int keep, bool present)
         why = RD_HOLD_FEEDBACK;
     }
     if (why == RD_HOLD_NOT_PAUSED) {
+        count(why); /* not in the 10 s line's sums (the tests read it) */
         if (s_h.held.id || s_h.take) {
             freeAll("the pause ended");
         }
@@ -657,6 +810,9 @@ const RdFrame *rd__hold_frame(const RdFrame *f, int keep, bool present)
     const RdTargetRec *sc = rd__target_rec(rd_target(RD_TARGET_SCENE).id);
     if (why == RD_HOLD_HELD && (!sc || sc->tw != s_h.w || sc->th != s_h.h)) {
         why = RD_HOLD_SETTINGS; /* SCENE made again since the copy */
+    }
+    if (why == RD_HOLD_UPLOADS && s_h.self != SELF_HELD) {
+        noteUploads(&in);
     }
     if (why == RD_HOLD_HELD) {
         const RdFrame *h = heldFrame(f);
@@ -696,6 +852,7 @@ const RdFrame *rd__hold_frame(const RdFrame *f, int keep, bool present)
         break;
     }
     if (s_h.mode == MODE_TAKE) {
+        s_h.skipCopy = !copyOk && rd__hold_moving_on();
         s_h.pending = why; /* counted at list 11 (take) */
     } else {
         count(why);
@@ -716,6 +873,9 @@ bool rd__hold_selftest_due(const RdFrame *f, int keep, bool present)
     }
     s_h.self = SELF_HELD;
     s_h.selfT0 = rd__now_ms();
+    /* the held picture's reads do not end the hand-over: the game thread's
+       next tick waits for the full picture's reads (rd_thread.h) */
+    rd__reads_hold(true);
     return true;
 }
 
@@ -752,24 +912,64 @@ static bool readBoth(int k)
 
 static bool s_selfReadOk;
 
+/* the replay tool's test fake (ICO_RD_HOLD_FAKE_TICK): called between the
+ * self-test's two pictures (0) and before its second read-back (1), where
+ * the game thread's next tick falls on a device when the reads have ended */
+static void (*s_between)(int at);
+
+void rd__hold_selftest_between(void (*fn)(int at))
+{
+    s_between = fn;
+}
+
 void rd__hold_selftest_mid(void)
 {
     s_selfReadOk = readBoth(0);
     s_h.self = SELF_FULL;
+    /* the reads stay held through the full picture and its read-back: the
+       full replay's own rd__reads_done does nothing, rd__hold_selftest_end
+       ends the hand-over after readBoth(1) (its target records, the read-back
+       hooks' draws and their temporaries are what the game thread's next
+       tick resets and frees) */
+    if (s_between) {
+        s_between(0);
+    }
 }
 
 void rd__hold_selftest_end(bool ok)
 {
+    if (s_between) {
+        s_between(1);
+    }
     ok = ok && s_selfReadOk && readBoth(1);
+    /* the self-test's last read: the hand-over ends here (an outer job's end
+       clears the hold anyway, rd_thread.c, so a path that never gets here
+       cannot leave the game thread waiting) */
+    rd__reads_hold(false);
+    rd__reads_done();
+    const double ms = rd__now_ms() - s_h.selfT0; /* the files below left out */
     uint64_t diff[2] = {0, 0};
+    /* the difference's words and pictures, on a failure only (an equal
+       picture costs its memcmp) */
+    char why[2][720];
+    why[0][0] = why[1][0] = 0;
     for (int i = 0; i < 2 && ok; i++) {
         const size_t need = (size_t)s_h.selfW[i] * s_h.selfH[i] * 4u;
         const uint8_t *a = s_h.selfPx[i], *b = s_h.selfPx[i] + need;
-        for (size_t p = 0; p < need; p++) {
-            diff[i] += a[p] != b[p];
+        if (memcmp(a, b, need) == 0) {
+            continue;
+        }
+        RdHoldDiff d;
+        rd__hold_diff(a, b, s_h.selfW[i], s_h.selfH[i], &d);
+        diff[i] = d.bytes;
+        size_t n = rd__hold_diff_text(&d, why[i], sizeof(why[0]) - 200u);
+        char files[200];
+        static const char *const kName[2] = {"scene", "display"};
+        if (rd__hold_diff_write(rd__vu_skin_capture_dir(), kName[i], a, b, s_h.selfW[i],
+                                s_h.selfH[i], files, sizeof(files))) {
+            snprintf(why[i] + n, sizeof(why[0]) - n, "; beside the log, 4x smaller: %s", files);
         }
     }
-    const double ms = rd__now_ms() - s_h.selfT0;
     const bool same = ok && diff[0] == 0 && diff[1] == 0;
     s_h.self = same ? SELF_PASSED : SELF_FAILED;
     rd__log("still scene: self-test: the first held picture against the same picture in full: "
@@ -780,6 +980,11 @@ void rd__hold_selftest_end(bool ok)
                    : "different",
             s_h.selfW[0], s_h.selfH[0], (unsigned long long)diff[0], s_h.selfW[1], s_h.selfH[1],
             (unsigned long long)diff[1], same ? "on" : "off", ms);
+    for (int i = 0; i < 2; i++) {
+        if (why[i][0]) {
+            rd__log("still scene: self-test: %s: %s", i ? "DISPLAY" : "SCENE", why[i]);
+        }
+    }
     if (!same) {
         ico_attempt_state(ICO_ATT_SCENE_HOLD, ICO_ATT_REFUSED,
                           ok ? "the first held picture differed from the same picture in full"
@@ -796,6 +1001,7 @@ void rd__hold_selftest_end(bool ok)
 void rd__hold_shutdown(void)
 {
     countPending();
+    rd__hold_moved_shutdown();
     if (s_h.held.id) {
         rhi_destroy_texture(s_h.held);
     }
@@ -823,6 +1029,8 @@ void rd__hold_shutdown(void)
     s_h.deviceSaid = false;
     s_h.deviceWhy = NULL;
     s_h.repeat = false;
+    s_h.skipCopy = false;
+    memset(&s_h.motion, 0, sizeof(s_h.motion));
     chainReset();
 }
 
@@ -842,6 +1050,39 @@ void rd_hold_line(void)
     for (int k = 0; k < 5; k++) {
         owed[k] = __atomic_exchange_n(&s_h.owedWhy[k], 0, __ATOMIC_RELAXED);
     }
+    const uint64_t copies = __atomic_exchange_n(&s_h.copies, 0, __ATOMIC_RELAXED);
+    const uint64_t settling = __atomic_exchange_n(&s_h.copiesSettling, 0, __ATOMIC_RELAXED);
+    const uint64_t skipped = __atomic_exchange_n(&s_h.copiesSkipped, 0, __ATOMIC_RELAXED);
+    const uint64_t reshown = __atomic_exchange_n(&s_h.reshown, 0, __ATOMIC_RELAXED);
+    char movedText[384];
+    rd__hold_moved_text(movedText, sizeof(movedText));
+    uint64_t up[4];
+    for (int k = 0; k < 4; k++) {
+        up[k] = __atomic_exchange_n(&s_h.upKind[k], 0, __ATOMIC_RELAXED);
+    }
+    /* the texture changes and mesh writes of the block (the run's counts
+       less the last line's: this thread alone reads them) */
+    static uint64_t lastTex[RD_HOLD_TEX_KINDS], lastWrites;
+    uint64_t tex[RD_HOLD_TEX_KINDS];
+    for (int k = 0; k < RD_HOLD_TEX_KINDS; k++) {
+        const uint64_t n = rd__hold_tex_count(k);
+        tex[k] = n - lastTex[k];
+        lastTex[k] = n;
+    }
+    const uint64_t writesRun = rd__hold_mesh_writes();
+    const uint64_t writes = writesRun - lastWrites;
+    lastWrites = writesRun;
+    char upLine[480];
+    upLine[0] = 0;
+    if (w[RD_HOLD_UPLOADS]) {
+        snprintf(upLine, sizeof(upLine),
+                 "; uploads: %llu a texture lists 0-10 read changed, %llu one waited for its "
+                 "upload, %llu a mesh change the lists key does not read (the last: %s)",
+                 (unsigned long long)up[RD_HOLD_UP_TEXTURE],
+                 (unsigned long long)up[RD_HOLD_UP_WAITING],
+                 (unsigned long long)up[RD_HOLD_UP_MESH],
+                 s_h.upText[__atomic_load_n(&s_h.upPub, __ATOMIC_ACQUIRE)]);
+    }
     if (any == 0) {
         return;
     }
@@ -851,7 +1092,13 @@ void rd_hold_line(void)
             "%llu uploads, %llu lists 11-12 the hold cannot keep, %llu the scene reads the "
             "picture before, %llu scene work owed at list 11 [%llu clears, %llu shadow, %llu "
             "crack fills, %llu glow pastes, %llu readable passes], %llu "
-            "the device or settings, %llu off)\n",
+            "the device or settings, %llu off); copies of SCENE at list 11: %llu taken, %llu "
+            "left out while the scene moved%s, %llu left out while the feedback settled (the "
+            "copy taken once a chain, settled); %llu pictures shown again beside them (no list "
+            "replayed: the copy and the chain kept)%s; changes in the block the hold reads only "
+            "where lists 0-10 read them: textures %llu made, %llu new texels, %llu levels made "
+            "again, %llu text pages baked again, %llu destroyed; %llu mesh streams made, freed or "
+            "rewritten (the lists key reads their bytes)%s\n",
             (unsigned long long)w[RD_HOLD_HELD], (unsigned long long)menuN,
             (unsigned long long)replayed, (unsigned long long)w[RD_HOLD_LISTS],
             (unsigned long long)w[RD_HOLD_FEEDBACK], (unsigned long long)w[RD_HOLD_FIRST],
@@ -860,5 +1107,10 @@ void rd_hold_line(void)
             (unsigned long long)w[RD_HOLD_OWED], (unsigned long long)owed[0],
             (unsigned long long)owed[1], (unsigned long long)owed[2], (unsigned long long)owed[3],
             (unsigned long long)owed[4], (unsigned long long)w[RD_HOLD_DEVICE],
-            (unsigned long long)w[RD_HOLD_OFF]);
+            (unsigned long long)w[RD_HOLD_OFF], (unsigned long long)copies,
+            (unsigned long long)skipped, rd__hold_moving_on() ? "" : " (the rule off)",
+            (unsigned long long)settling, (unsigned long long)reshown, upLine,
+            (unsigned long long)tex[RD_HOLD_TEX_MADE], (unsigned long long)tex[RD_HOLD_TEX_TEXELS],
+            (unsigned long long)tex[RD_HOLD_TEX_LEVELS], (unsigned long long)tex[RD_HOLD_TEX_SHEET],
+            (unsigned long long)tex[RD_HOLD_TEX_GONE], (unsigned long long)writes, movedText);
 }

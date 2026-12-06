@@ -11,7 +11,14 @@
  * between its start and the next piece's) and the loads of the pass begun
  * again (pass*LoadBytes between it and the next piece, or the record's
  * end).  The RHI's counters are read only around SCENE's passes (a
- * snapshot copy of RhiStats, no call to the backend's device). */
+ * snapshot copy of RhiStats, no call to the backend's device).
+ *
+ * Each break's names (rd.h RD_BREAK_PIECE_*, RD_BREAK_SUB_*): the first
+ * piece between, what the pass begun again changed against SCENE's last
+ * pass (rd_replay.c beginPass's description, rd__perf_hooks_scene, just
+ * before its rd__perf_pass: a SCENE pass begun with none is a unit's own),
+ * else who ended it with nothing between (rd__perf_hooks_end_note), and
+ * the effect in force as it began. */
 #include "rd_perf_hooks.h"
 
 #include <string.h>
@@ -19,6 +26,7 @@
 #include "rd_cost_split.h" /* the rc bench's traffic by piece */
 #include "rd_internal.h"
 #include "rd_perf_more.h"
+#include "rhi_ledger.h"    /* the traffic ledger's piece names (the tool's --traffic) */
 #include "shader_consts.h" /* ICO_DF_NODUAL_* */
 
 static struct {
@@ -29,7 +37,31 @@ static struct {
     uint64_t at[4];   /* the counters at the last SCENE pass's start (colour/depth load/store) */
     uint64_t storeKB; /* the stores of the last SCENE pass ended */
     bool lastFactor;  /* the two-pass blend: the last 2D pass filled was a colour pass */
+    int piece;        /* the first piece's RD_BREAK_PIECE_* after the last SCENE pass */
+    int endNote;      /* who ended SCENE's pass (RD_BREAK_SUB_*), -1 none: for the next piece */
+    bool described;   /* rd__perf_hooks_scene before this piece: a pass of beginPass's */
+    bool lastUnit;    /* SCENE's last pass was a unit's own */
+    bool haveLast;    /* last holds SCENE's last pass of beginPass's */
+    RdPerfSceneDesc next, last;
 } s_h;
+
+void rd__perf_hooks_scene(const RdPerfSceneDesc *d)
+{
+    s_h.next = *d;
+    s_h.described = true;
+}
+
+void rd__perf_hooks_end_note(int sub)
+{
+    s_h.endNote = sub;
+}
+
+static void bump(uint16_t *c)
+{
+    if (*c < UINT16_MAX) {
+        (*c)++;
+    }
+}
 
 static void counters(uint64_t out[4])
 {
@@ -44,7 +76,7 @@ static void counters(uint64_t out[4])
 void rd__perf_hooks_begin(void)
 {
     memset(&s_h, 0, sizeof(s_h));
-    s_h.pending = s_h.finishing = -1;
+    s_h.pending = s_h.finishing = s_h.endNote = -1;
     rd__cost_traffic_begin(); /* the rc bench's traffic by piece (rd_cost_split.h) */
 }
 
@@ -59,6 +91,18 @@ static uint32_t sinceKB(const uint64_t now[4], int stores)
 void rd__perf_hooks_pass(int kind, int target, int post)
 {
     rd__cost_traffic_pass(kind, target, post);
+    if (g_rhiLedgerOn) {
+        RdPerfPass q;
+        char label[48], name[32];
+        memset(&q, 0, sizeof(q));
+        q.kind = (uint8_t)kind;
+        q.target = (uint8_t)target;
+        q.list = (int8_t)rd__replay_list();
+        q.post = (int8_t)post;
+        rd_perf_pass_label(&q, name, sizeof(name));
+        snprintf(label, sizeof(label), "%s %s", name, rd_perf_target_name(q.target));
+        rhi_ledger_label(label);
+    }
     const bool scene = kind == RD_PERF_PASS_RENDER && target == RD_TARGET_SCENE;
     uint64_t now[4] = {0, 0, 0, 0};
     bool have = false;
@@ -78,19 +122,30 @@ void rd__perf_hooks_pass(int kind, int target, int post)
             const int why = s_h.prevScene      ? RD_BREAK_AGAIN
                             : s_h.pending >= 0 ? s_h.pending
                                                : RD_BREAK_OTHER;
-            if (g_rdPerf.breakN[why] < UINT16_MAX) {
-                g_rdPerf.breakN[why]++;
-            }
+            bump(&g_rdPerf.breakN[why]);
             g_rdPerf.breakKB[why] += (uint32_t)s_h.storeKB;
+            bump(&g_rdPerf.breakPiece[why][s_h.prevScene ? RD_BREAK_PIECE_NONE : s_h.piece]);
+            bump(&g_rdPerf.breakSub[why][rd_perf_break_restart(
+                s_h.described ? &s_h.next : NULL, s_h.haveLast ? &s_h.last : NULL, s_h.prevScene,
+                s_h.endNote, s_h.lastUnit)]);
+            bump(&g_rdPerf.breakPost[why][post >= 0 && post < RD_PERF_POST_COUNT ? post + 1 : 0]);
             s_h.finishing = why;
         }
         s_h.seen = true;
         s_h.pending = -1;
+        s_h.lastUnit = !s_h.described;
+        if (s_h.described) {
+            s_h.last = s_h.next;
+            s_h.haveLast = true;
+        }
         memcpy(s_h.at, now, sizeof(s_h.at));
     } else if (s_h.seen && s_h.pending < 0) {
         s_h.pending = rd_perf_break_of(kind, target, post);
+        s_h.piece = rd_perf_break_piece(kind, target, post);
     }
     s_h.prevScene = scene;
+    s_h.described = false;
+    s_h.endNote = -1;
 }
 
 void rd__perf_hooks_end(void)

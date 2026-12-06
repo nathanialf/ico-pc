@@ -5,7 +5,7 @@
 #endif
 #include "diag_libs.h"
 
-#include <stdio.h>
+#include <stdio.h> /* onObject's snprintf, at a refresh only */
 #include <string.h>
 
 #if defined(__linux__) || defined(__ANDROID__)
@@ -14,19 +14,100 @@
 #define DIAG_LIBS_ELF 1
 #endif
 
-static IcoDiagLib s_tab[2][ICO_DIAG_LIBS_MAX];
-static int s_n[2];
-static volatile int s_pub = -1; /* the published table, -1 none */
-static unsigned char s_mark[ICO_DIAG_LIBS_MAX];
+/* two tables; a refresh fills the one neither published nor pinned */
+typedef struct DiagLibsTable {
+    IcoDiagLib libs[ICO_DIAG_LIBS_MAX];
+    int n;
+    unsigned char mark[ICO_DIAG_LIBS_MAX]; /* named by a describe or scan */
+} DiagLibsTable;
 
-static void publish(int which)
+static DiagLibsTable s_tab[2];
+static volatile int s_pub = -1;  /* the published table, -1 none */
+static volatile int s_pin = -1;  /* the table a report reads, -1 none */
+static volatile int s_fill = -1; /* the table a refresh writes, -1 none */
+
+static int loadInt(volatile int *v)
 {
-    __atomic_store_n(&s_pub, which, __ATOMIC_RELEASE);
+    return __atomic_load_n(v, __ATOMIC_SEQ_CST);
 }
 
-static int published(void)
+static void storeInt(volatile int *v, int x)
 {
-    return __atomic_load_n(&s_pub, __ATOMIC_ACQUIRE);
+    __atomic_store_n(v, x, __ATOMIC_SEQ_CST);
+}
+
+/* the table every lookup of one call reads: the pinned one, else the
+   published one, loaded once */
+static DiagLibsTable *snapshot(void)
+{
+    int t = loadInt(&s_pin);
+    if (t < 0) {
+        t = loadInt(&s_pub);
+    }
+    return t < 0 ? NULL : &s_tab[t];
+}
+
+/* the table a refresh may write (-1: the other one is pinned, skip);
+   s_fill and s_pin are each stored before the other is read, so a pin and
+   a refresh cannot both miss each other */
+static int fillBegin(void)
+{
+    const int next = loadInt(&s_pub) == 0 ? 1 : 0;
+    storeInt(&s_fill, next);
+    if (loadInt(&s_pin) == next) {
+        storeInt(&s_fill, -1);
+        return -1;
+    }
+    return next;
+}
+
+static void fillEnd(int which)
+{
+    storeInt(&s_pub, which);
+    storeInt(&s_fill, -1);
+}
+
+const IcoDiagLib *ico_diag_libs_pin(void)
+{
+    for (int tries = 0; tries < 8; tries++) {
+        const int t = loadInt(&s_pub);
+        if (t < 0) {
+            return NULL;
+        }
+        storeInt(&s_pin, t);
+        if (loadInt(&s_fill) != t) {
+            return s_tab[t].libs;
+        }
+        storeInt(&s_pin, -1); /* being written over this instant: again */
+    }
+    return NULL;
+}
+
+/* ---------------------------------------------- signal-safe text (no stdio) */
+
+static size_t putStr(char *out, size_t size, size_t at, const char *s)
+{
+    while (*s && at + 1 < size) {
+        out[at++] = *s++;
+    }
+    if (size > 0) {
+        out[at < size ? at : size - 1] = '\0';
+    }
+    return at;
+}
+
+static size_t putHex(char *out, size_t size, size_t at, uintptr_t v)
+{
+    char b[2 + 2 * sizeof(v) + 1];
+    char *e = b + sizeof(b) - 1;
+    *e = '\0';
+    do {
+        *--e = "0123456789abcdef"[v & 15u];
+        v >>= 4;
+    } while (v);
+    *--e = 'x';
+    *--e = '0';
+    return putStr(out, size, at, e);
 }
 
 #ifdef DIAG_LIBS_ELF
@@ -105,13 +186,16 @@ static int onObject(struct dl_phdr_info *info, size_t size, void *user)
 int ico_diag_libs_refresh(void)
 {
 #ifdef DIAG_LIBS_ELF
-    const int cur = published();
-    const int next = cur == 0 ? 1 : 0;
-    Fill f = {s_tab[next], 0};
+    const int next = fillBegin();
+    if (next < 0) {
+        return -1; /* a report reads the table: kept as it is */
+    }
+    DiagLibsTable *t = &s_tab[next];
+    Fill f = {t->libs, 0};
     dl_iterate_phdr(onObject, &f);
-    s_n[next] = f.n;
-    memset(s_mark, 0, sizeof(s_mark));
-    publish(next);
+    t->n = f.n;
+    memset(t->mark, 0, sizeof(t->mark));
+    fillEnd(next);
     return f.n;
 #else
     return 0;
@@ -120,27 +204,29 @@ int ico_diag_libs_refresh(void)
 
 void ico_diag_libs_set(const IcoDiagLib *libs, int n)
 {
-    const int cur = published();
-    const int next = cur == 0 ? 1 : 0;
+    const int next = fillBegin();
+    if (next < 0) {
+        return;
+    }
+    DiagLibsTable *t = &s_tab[next];
     if (n > ICO_DIAG_LIBS_MAX) {
         n = ICO_DIAG_LIBS_MAX;
     }
     if (n > 0) {
-        memcpy(s_tab[next], libs, (size_t)n * sizeof(*libs));
+        memcpy(t->libs, libs, (size_t)n * sizeof(*libs));
     }
-    s_n[next] = n > 0 ? n : 0;
-    memset(s_mark, 0, sizeof(s_mark));
-    publish(next);
+    t->n = n > 0 ? n : 0;
+    memset(t->mark, 0, sizeof(t->mark));
+    fillEnd(next);
 }
 
-static int findAt(uintptr_t a)
+static int findIn(const DiagLibsTable *t, uintptr_t a)
 {
-    const int t = published();
-    if (t < 0 || a == 0) {
+    if (!t || a == 0) {
         return -1;
     }
-    for (int i = 0; i < s_n[t]; i++) {
-        if (a >= s_tab[t][i].lo && a < s_tab[t][i].hi) {
+    for (int i = 0; i < t->n; i++) {
+        if (a >= t->libs[i].lo && a < t->libs[i].hi) {
             return i;
         }
     }
@@ -149,8 +235,9 @@ static int findAt(uintptr_t a)
 
 const IcoDiagLib *ico_diag_libs_find(uintptr_t a)
 {
-    const int i = findAt(a);
-    return i < 0 ? NULL : &s_tab[published()][i];
+    const DiagLibsTable *t = snapshot();
+    const int i = findIn(t, a);
+    return i < 0 ? NULL : &t->libs[i];
 }
 
 static const char *nameOf(const IcoDiagLib *l)
@@ -158,47 +245,56 @@ static const char *nameOf(const IcoDiagLib *l)
     return l->name[0] ? l->name : "the program";
 }
 
+/* "name+0xoff" (and " (build ID hex)") from at */
+static size_t putPlace(char *out, size_t size, size_t at, const IcoDiagLib *l, uintptr_t a,
+                       int withId)
+{
+    at = putStr(out, size, at, nameOf(l));
+    at = putStr(out, size, at, "+");
+    at = putHex(out, size, at, a - l->base);
+    if (withId && l->buildId[0]) {
+        at = putStr(out, size, at, " (build ID ");
+        at = putStr(out, size, at, l->buildId);
+        at = putStr(out, size, at, ")");
+    }
+    return at;
+}
+
 int ico_diag_libs_describe(uintptr_t a, char *out, size_t size)
 {
-    const int i = findAt(a);
-    if (i < 0) {
-        return 0;
+    DiagLibsTable *t = snapshot();
+    const int i = findIn(t, a);
+    if (i < 0 || size == 0) {
+        return i < 0 ? 0 : 1;
     }
-    const IcoDiagLib *l = &s_tab[published()][i];
-    s_mark[i] = 1;
-    if (l->buildId[0]) {
-        snprintf(out, size, "%s+0x%llx (build ID %s)", nameOf(l), (unsigned long long)(a - l->base),
-                 l->buildId);
-    } else {
-        snprintf(out, size, "%s+0x%llx", nameOf(l), (unsigned long long)(a - l->base));
-    }
+    t->mark[i] = 1;
+    (void)putPlace(out, size, 0, &t->libs[i], a, 1);
     return 1;
 }
 
 int ico_diag_libs_scan(const unsigned char *lo, const unsigned char *hi, uintptr_t skipLo,
                        uintptr_t skipHi, char *line, size_t size, int max)
 {
+    DiagLibsTable *t = snapshot();
     size_t n = strlen(line);
     int hits = 0;
-    for (const unsigned char *p = lo; p + sizeof(uintptr_t) <= hi && hits < max;
+    for (const unsigned char *p = lo; t && p + sizeof(uintptr_t) <= hi && hits < max;
          p += sizeof(uintptr_t)) {
         uintptr_t w;
         memcpy(&w, p, sizeof(w));
         if (w >= skipLo && w < skipHi) {
             continue;
         }
-        const int i = findAt(w);
+        const int i = findIn(t, w);
         if (i < 0) {
             continue;
         }
-        const IcoDiagLib *l = &s_tab[published()][i];
         if (n + 96 > size) {
             break;
         }
-        s_mark[i] = 1;
-        const int k = snprintf(line + n, size - n, " %s+0x%llx", nameOf(l),
-                               (unsigned long long)(w - l->base));
-        n += k > 0 ? (size_t)k : 0u;
+        t->mark[i] = 1;
+        n = putStr(line, size, n, " ");
+        n = putPlace(line, size, n, &t->libs[i], w, 0);
         hits++;
     }
     return hits;
@@ -206,20 +302,27 @@ int ico_diag_libs_scan(const unsigned char *lo, const unsigned char *hi, uintptr
 
 void ico_diag_libs_named(void (*emit)(const char *line, void *user), void *user)
 {
-    const int t = published();
-    if (t < 0) {
+    DiagLibsTable *t = snapshot();
+    if (!t) {
         return;
     }
-    for (int i = 0; i < s_n[t]; i++) {
-        if (!s_mark[i]) {
+    for (int i = 0; i < t->n; i++) {
+        if (!t->mark[i]) {
             continue;
         }
-        s_mark[i] = 0;
-        const IcoDiagLib *l = &s_tab[t][i];
+        t->mark[i] = 0;
+        const IcoDiagLib *l = &t->libs[i];
         char line[256];
-        snprintf(line, sizeof(line), "%s: build ID %s, code at 0x%llx-0x%llx (load address 0x%llx)",
-                 nameOf(l), l->buildId[0] ? l->buildId : "none", (unsigned long long)l->lo,
-                 (unsigned long long)l->hi, (unsigned long long)l->base);
+        size_t n = putStr(line, sizeof(line), 0, nameOf(l));
+        n = putStr(line, sizeof(line), n, ": build ID ");
+        n = putStr(line, sizeof(line), n, l->buildId[0] ? l->buildId : "none");
+        n = putStr(line, sizeof(line), n, ", code at ");
+        n = putHex(line, sizeof(line), n, l->lo);
+        n = putStr(line, sizeof(line), n, "-");
+        n = putHex(line, sizeof(line), n, l->hi);
+        n = putStr(line, sizeof(line), n, " (load address ");
+        n = putHex(line, sizeof(line), n, l->base);
+        (void)putStr(line, sizeof(line), n, ")");
         emit(line, user);
     }
 }

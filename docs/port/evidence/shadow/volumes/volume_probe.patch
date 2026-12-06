@@ -1,0 +1,111 @@
+diff --git a/port/render/rd_replay.c b/port/render/rd_replay.c
+index 978e5e60d..d1ad4a49c 100644
+--- a/port/render/rd_replay.c
++++ b/port/render/rd_replay.c
+@@ -4164,6 +4164,8 @@ static void doShadowStripIn(Replay *r, const RdFrame *f, const RdCmd *c)
+             convVtx(&v[i], 1, 1.0f, 1.0f, noOff, &o[i]);
+         }
+         rd__volume_bounds_out();
++        { void rd__svol_probe(const RdStateBlock *, const IcoSpriteVertex *, const uint32_t *);
++          rd__svol_probe(&r->st, (IcoSpriteVertex *)(g_rd.ringMap[s_slot] + vOff), count); }
+     } else {
+         const uint32_t n = c->u[0];
+         const uint32_t nt = n >= 3 ? n - 2 : 0;
+diff --git a/port/render/rd_volume_bounds.c b/port/render/rd_volume_bounds.c
+index ad3b586bd..7bed5a73a 100644
+--- a/port/render/rd_volume_bounds.c
++++ b/port/render/rd_volume_bounds.c
+@@ -672,3 +672,81 @@ bool rd__volume_bounds_selftest(void)
+     stateNote();
+     return s_vb.test == 1;
+ }
++
++/* SVOL probe (measurement only, never committed): SVOL_PROBE=<dir> writes
++ * every RD_SHADOW_TRIS strip as drawn (after the pairs' cut) and, at
++ * rd__svol_probe_end, the depth of the strips' target as floats. */
++static FILE *s_svf;
++static uint32_t s_svDepth;
++void rd__svol_probe(const RdStateBlock *st, const IcoSpriteVertex *ring, const uint32_t count[2]);
++void rd__svol_probe_end(void);
++void rd__svol_probe(const RdStateBlock *st, const IcoSpriteVertex *ring, const uint32_t count[2])
++{
++    const char *d = getenv("SVOL_PROBE");
++    if (!d || !d[0]) {
++        return;
++    }
++    if (!s_svf) {
++        char p[512];
++        snprintf(p, sizeof(p), "%s/strips.bin", d);
++        s_svf = fopen(p, "wb");
++        if (!s_svf) {
++            return;
++        }
++    }
++    uint32_t c[2] = {count[0], count[1]};
++    if (s_vb.planned && s_vb.cutOnly) {
++        c[0] = s_vb.count[0];
++        c[1] = s_vb.count[1];
++    }
++    const RdTargetRec *td = rd__target_rec(st->depth);
++    s_svDepth = st->depth;
++    uint32_t h[10] = {0x53564F4Cu,
++                      c[0],
++                      c[1],
++                      td ? td->w : 0,
++                      td ? td->h : 0,
++                      td ? td->tw : 0,
++                      td ? td->th : 0,
++                      st->ds.test.ztst,
++                      (uint32_t)(s_vb.planned && !s_vb.cutOnly),
++                      (uint32_t)s_vb.pending};
++    float sc = rd__target_z_scale(st->depth);
++    fwrite(h, sizeof(h), 1, s_svf);
++    fwrite(&sc, sizeof(sc), 1, s_svf);
++    fwrite(ring, sizeof(IcoSpriteVertex), c[0] + c[1], s_svf);
++    fflush(s_svf);
++}
++
++void rd__svol_probe_end(void)
++{
++    const char *d = getenv("SVOL_PROBE");
++    if (!d || !d[0] || !s_svDepth) {
++        return;
++    }
++    if (s_svf) {
++        uint32_t m = 0x454E4421u; /* a replay's end */
++        fwrite(&m, 4, 1, s_svf);
++        fflush(s_svf);
++    }
++    const RdTargetRec *td = rd__target_rec(s_svDepth);
++    if (!td) {
++        return;
++    }
++    size_t n = (size_t)td->tw * td->th;
++    float *z = malloc(n * sizeof(float));
++    uint32_t w = 0, hh = 0;
++    RdTarget t = {s_svDepth};
++    if (z && rd__read_target_depth(t, z, n * sizeof(float), &w, &hh)) {
++        char p[512];
++        snprintf(p, sizeof(p), "%s/depth.f32", d);
++        FILE *f = fopen(p, "wb");
++        if (f) {
++            fwrite(&w, 4, 1, f);
++            fwrite(&hh, 4, 1, f);
++            fwrite(z, sizeof(float), n, f);
++            fclose(f);
++        }
++    }
++    free(z);
++}
+diff --git a/port/render/tools/rd_replay_tool.c b/port/render/tools/rd_replay_tool.c
+index 7c71611f3..c87de74ca 100644
+--- a/port/render/tools/rd_replay_tool.c
++++ b/port/render/tools/rd_replay_tool.c
+@@ -3398,6 +3398,7 @@ int main(int argc, char **argv)
+                 fsr3DumpArm(dump); /* --fsr3-dump: the last picture's dispatch */
+             }
+             replayed = rd__replay_frame(rf, (int)rf->keep, pw != 0 && !passDir);
++            { void rd__svol_probe_end(void); rd__svol_probe_end(); }
+         }
+     }
+     rd_hold_line(); /* the paused scene's hold, when a picture was taken as paused (rd_hold.c) */

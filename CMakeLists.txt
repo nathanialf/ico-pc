@@ -763,6 +763,9 @@ if(TARGET ico_pc AND NOT ICO_HEADLESS)
                                       port/platform/remote_cmd.c
                                       port/platform/remote_status.c
                                       port/render/rd_rc_paths.c)
+        # the remote's fingers on the touch screen (remote_touch.h): their
+        # places on the touch layout, put into input_sdl.c's touch handling
+        target_sources(ico_pc PRIVATE port/input/remote_touch.c)
         # the held frames the remote asks for: named moments and each
         # stage's slowest picture kept for the bench (window_held.h,
         # bench_held.h)

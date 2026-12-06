@@ -13,17 +13,40 @@
  *   l  rd__blend_round_lerp's values against every r within three levels
  *      whose 128 (r - v) lies in the kind's range, for every Cs, Cd and As
  *      of a grid;
- *   b  the blend order case's bound: 48 both down (rd_native.h
- *      rd__native_lerp_blend_order_worst's, also at Ct 132: 47, and 0 for
- *      a black kick), 49 where either rounds to nearest or within a level,
- *      47 for a native draw rounding down against a reference to nearest;
- *      each against a brute force over the kinds' values; the order case's
- *      192 in every pair (191 at Ct 132 down: rd__native_lerp_order_worst);
- *      0 where a kind is otherwise;
+ *   b  the bounds, each lerp any value of its kind or the GS's floor,
+ *      against a brute force over the kinds' values: with the inputs equal
+ *      (apart 0) the blend order case 48 where the native draw rounds down
+ *      (rd_native.h rd__native_lerp_blend_order_worst's, also at Ct 132:
+ *      47, and 0 for a black kick), 49 to nearest or within a level, the
+ *      order case 192 (191 at Ct 132 down: rd__native_lerp_order_worst);
+ *      with the native draw's inputs RD_BLEND_ROUND_APART (the gate's 2
+ *      levels) from the reference's: 48 down, 49 to nearest, 50 within a
+ *      level, the order case 192 or 193; 0 where a kind is otherwise;
+ *   h  the hand-worked cases at the kick K 255 (K' 63 or 64): within a
+ *      level, the native C 65 over K' 64 gives 65 against the reference's C
+ *      63 at 15: 50; to nearest, C 66 over 64 gives 65 (64.5 up) against C
+ *      64 at 16: 49; down, C 64 over 63 gives 63 against C 62 at 15: 48;
+ *   m  the margin: a real blend-order fault measured in the blend order
+ *      case, the least it can show in every kind pair with the inputs the
+ *      gate's levels apart: the kick blended over the cut (the order
+ *      reversed) 54, the kick unblended 189, the cut unblended 178, the
+ *      kick at twice its As 94, each past the bound held (at most 50); a
+ *      kick not drawn at all shows nothing (the check's "did not differ");
+ *   p  rd__blend_round_bounds: a rounding not read, or otherwise, holds the
+ *      GS arithmetic's 48 and 192; every pair of the three kinds holds at
+ *      least them (the native draw down against a reference to nearest: 48
+ *      and 192, never 47 or 191); the line's words;
+ *   s  rd__blend_round_read on synthetic targets of several sizes (1x to
+ *      4x, non-whole scales, 4:3 to 32:9 GS widths, the smallest target
+ *      the check runs on), each cell drawn over its square with its edge
+ *      texels another colour (coverage): the same samples and the same
+ *      class at every size; a texel of a cell's interior changed: refused,
+ *      that cell named;
  *   c  code 36's cut rule in play (rd__native_lerp_worst's closed form) is
  *      a bound in every kind: at every As, no value a kind allows for the
  *      lerp is further from the unblended colour than it;
- *   e  ICO_RD_NATIVE_ROUND_FAKE's words: one kind, two, an unknown word;
+ *   e  ICO_RD_NATIVE_ROUND_FAKE's words: one kind, two, unread, an unknown
+ *      word;
  *   t  the words of the measure's line.
  * Exit 0 when every case holds. */
 #include <stdint.h>
@@ -88,8 +111,25 @@ static bool inKind(RdBlendRound k, int32_t e)
     }
 }
 
-/* the brute force: the lerp's values in kind k as a range, from every r */
+/* the brute force: the lerp's values in kind k or the GS's floor as a
+   range, from every r */
 static void bruteLerp(RdBlendRound k, int32_t c, int32_t d, int32_t as, int32_t *lo, int32_t *hi)
+{
+    const int32_t x = 128 * d + (c - d) * as;
+    *lo = 1 << 20;
+    *hi = -(1 << 20);
+    for (int32_t r = floor128(x) - 3; r <= floor128(x) + 3; r++) {
+        if (inKind(k, 128 * r - x) || inKind(RD_BLEND_ROUND_DOWN, 128 * r - x)) {
+            const int32_t v = r < 0 ? 0 : r > 255 ? 255 : r;
+            *lo = v < *lo ? v : *lo;
+            *hi = v > *hi ? v : *hi;
+        }
+    }
+}
+
+/* the kind's own values (no floor added) */
+static void bruteLerpKind(RdBlendRound k, int32_t c, int32_t d, int32_t as, int32_t *lo,
+                          int32_t *hi)
 {
     const int32_t x = 128 * d + (c - d) * as;
     *lo = 1 << 20;
@@ -103,24 +143,42 @@ static void bruteLerp(RdBlendRound k, int32_t c, int32_t d, int32_t as, int32_t 
     }
 }
 
-static uint32_t bruteBlendOrder(RdBlendRound ref, RdBlendRound nat)
+static int32_t clampC(int32_t v)
+{
+    return v < 0 ? 0 : v > 255 ? 255 : v;
+}
+
+static int32_t chan(uint32_t ct, uint32_t v)
+{
+    return (int32_t)((ct * v) >> 7 > 255u ? 255u : (ct * v) >> 7);
+}
+
+/* the largest |F - R| (blendKick: the blend order case, else the order
+   case), the native draw's K and C within apart of the formula's */
+static uint32_t bruteWorst(bool blendKick, RdBlendRound ref, RdBlendRound nat, int32_t apart)
 {
     uint32_t worst = 0;
     for (uint32_t ck = 60; ck <= 240; ck++) {
-        const int32_t K = (int32_t)((ck * 250u) >> 7 > 255u ? 255u : (ck * 250u) >> 7);
-        int32_t kl, kh;
-        bruteLerp(nat, K, 0, 0x20, &kl, &kh);
         for (uint32_t cc = 60; cc <= 240; cc++) {
-            const int32_t C = (int32_t)((cc * 128u) >> 7);
+            const int32_t C = chan(cc, 128u);
             int32_t rl, rh;
             bruteLerp(ref, C, 0, 0x20, &rl, &rh);
-            for (int32_t kb = kl; kb <= kh; kb++) {
-                int32_t fl, fh;
-                bruteLerp(nat, C, kb, 0x20, &fl, &fh);
-                for (int32_t f = fl; f <= fh; f++) {
-                    for (int32_t r = rl; r <= rh; r++) {
-                        const uint32_t d = (uint32_t)(f > r ? f - r : r - f);
-                        worst = d > worst ? d : worst;
+            for (int32_t dk = -apart; dk <= apart; dk++) {
+                const int32_t K = clampC(chan(ck, 250u) + dk);
+                int32_t kl = K, kh = K;
+                if (blendKick) {
+                    bruteLerp(nat, K, 0, 0x20, &kl, &kh);
+                }
+                for (int32_t kb = kl; kb <= kh; kb++) {
+                    for (int32_t dc = -apart; dc <= apart; dc++) {
+                        int32_t fl, fh;
+                        bruteLerp(nat, clampC(C + dc), kb, 0x20, &fl, &fh);
+                        for (int32_t f = fl; f <= fh; f++) {
+                            for (int32_t r = rl; r <= rh; r++) {
+                                const uint32_t d = (uint32_t)(f > r ? f - r : r - f);
+                                worst = d > worst ? d : worst;
+                            }
+                        }
                     }
                 }
             }
@@ -129,25 +187,97 @@ static uint32_t bruteBlendOrder(RdBlendRound ref, RdBlendRound nat)
     return worst;
 }
 
-static uint32_t bruteOrder(RdBlendRound ref, RdBlendRound nat)
+/* a blend-order fault in the blend order case (m): the least the largest
+   difference can be, every lerp any value of its kind or the floor, the
+   native draw's inputs within apart: per Ct the least |F - R| over every
+   choice, then the largest over Ct (the texture's channels 60 to 240) */
+enum {
+    FAULT_REVERSED,
+    FAULT_KICK_WHOLE,
+    FAULT_CUT_WHOLE,
+    FAULT_KICK_TWICE,
+    FAULT_NO_KICK,
+    FAULT_N
+};
+
+static uint32_t faultLeast(int fault, RdBlendRound ref, RdBlendRound nat, int32_t apart)
 {
-    uint32_t worst = 0;
-    for (uint32_t ck = 60; ck <= 240; ck++) {
-        const int32_t K = (int32_t)((ck * 250u) >> 7 > 255u ? 255u : (ck * 250u) >> 7);
-        for (uint32_t cc = 60; cc <= 240; cc++) {
-            const int32_t C = (int32_t)((cc * 128u) >> 7);
-            int32_t rl, rh, fl, fh;
-            bruteLerp(ref, C, 0, 0x20, &rl, &rh);
-            bruteLerp(nat, C, K, 0x20, &fl, &fh);
-            for (int32_t f = fl; f <= fh; f++) {
-                for (int32_t r = rl; r <= rh; r++) {
-                    const uint32_t d = (uint32_t)(f > r ? f - r : r - f);
-                    worst = d > worst ? d : worst;
+    uint32_t most = 0;
+    for (uint32_t ct = 60; ct <= 240; ct++) {
+        const int32_t K0 = chan(ct, 250u), C0 = chan(ct, 128u);
+        int32_t rl, rh;
+        bruteLerp(ref, C0, 0, 0x20, &rl, &rh);
+        uint32_t least = 1000;
+        for (int32_t dk = -apart; dk <= apart; dk++) {
+            for (int32_t dc = -apart; dc <= apart; dc++) {
+                const int32_t K = clampC(K0 + dk), C = clampC(C0 + dc);
+                int32_t fl = 1 << 20, fh = -(1 << 20), a, b, l, h;
+                switch (fault) {
+                case FAULT_REVERSED: /* the cut over the clear, the kick over it */
+                    bruteLerp(nat, C, 0, 0x20, &a, &b);
+                    for (int32_t x = a; x <= b; x++) {
+                        bruteLerp(nat, K, x, 0x20, &l, &h);
+                        fl = l < fl ? l : fl;
+                        fh = h > fh ? h : fh;
+                    }
+                    break;
+                case FAULT_KICK_WHOLE: /* the kick written unblended */
+                    bruteLerp(nat, C, K, 0x20, &fl, &fh);
+                    break;
+                case FAULT_CUT_WHOLE: /* the cut written unblended */
+                    fl = fh = C;
+                    break;
+                case FAULT_KICK_TWICE: /* the kick at As 0x40 */
+                    bruteLerp(nat, K, 0, 0x40, &a, &b);
+                    for (int32_t x = a; x <= b; x++) {
+                        bruteLerp(nat, C, x, 0x20, &l, &h);
+                        fl = l < fl ? l : fl;
+                        fh = h > fh ? h : fh;
+                    }
+                    break;
+                default: /* no kick */
+                    bruteLerp(nat, C, 0, 0x20, &fl, &fh);
+                    break;
+                }
+                const uint32_t d = fh < rl   ? (uint32_t)(rl - fh)
+                                   : rh < fl ? (uint32_t)(fl - rh)
+                                             : 0u;
+                least = d < least ? d : least;
+            }
+        }
+        most = least > most ? least : most;
+    }
+    return most;
+}
+
+/* a synthetic picture (s): tw x th texels of a w x h target, background
+   0x11, each cell's colour vals over its square, the texels whose centres
+   lie within a GS pixel of its edge 0x77 (an edge's coverage) */
+static void paintCells(uint8_t *px, uint32_t tw, uint32_t th, uint32_t w, uint32_t h,
+                       const uint8_t *vals)
+{
+    memset(px, 0x11, (size_t)tw * th * 4u);
+    const double sx = (double)tw / (double)w, sy = (double)th / (double)h;
+    const double ox = 2048.0 - (double)(w / 2u), oy = 2048.0 - (double)(h / 2u);
+    for (uint32_t y = 0; y < th; y++) {
+        const double gy = oy + ((double)y + 0.5) / sy;
+        for (uint32_t x = 0; x < tw; x++) {
+            const double gx = ox + ((double)x + 0.5) / sx;
+            for (int i = 0; i < RD_BLEND_ROUND_CELLS; i++) {
+                const double cx = rd__blend_round_cell_x(i), cy = RD_BLEND_ROUND_CELL_Y;
+                const double dx = gx > cx ? gx - cx : cx - gx, dy = gy > cy ? gy - cy : cy - gy;
+                if (dx <= RD_BLEND_ROUND_HALF && dy <= RD_BLEND_ROUND_HALF) {
+                    uint8_t *p = &px[((size_t)y * tw + x) * 4u];
+                    const bool edge =
+                        dx > RD_BLEND_ROUND_HALF - 1.0 || dy > RD_BLEND_ROUND_HALF - 1.0;
+                    p[0] = edge ? 0x77 : vals[i * 3];
+                    p[1] = edge ? 0x77 : vals[i * 3 + 1];
+                    p[2] = edge ? 0x77 : vals[i * 3 + 2];
+                    p[3] = 0x80;
                 }
             }
         }
     }
-    return worst;
 }
 
 int main(void)
@@ -238,7 +368,7 @@ int main(void)
                     for (int32_t d = 0; d <= 255; d += 3) {
                         int32_t lo, hi, bl, bh;
                         const bool ok = rd__blend_round_lerp(kKinds[k], c, d, as, &lo, &hi);
-                        bruteLerp(kKinds[k], c, d, as, &bl, &bh);
+                        bruteLerpKind(kKinds[k], c, d, as, &bl, &bh);
                         bad += !ok || lo != bl || hi != bh;
                         n++;
                     }
@@ -252,52 +382,223 @@ int main(void)
     /* b: the bounds */
     {
         /* the reference's kind (rows: down, to nearest, within a level)
-           against the native draw's (columns) */
-        static const uint32_t kWant[3][3] = {{48, 49, 49}, {47, 49, 49}, {48, 49, 49}};
-        static const uint32_t kOrder[3][3] = {{192, 192, 192}, {191, 192, 192}, {192, 192, 192}};
-        for (int r = 0; r < 3; r++) {
-            for (int a = 0; a < 3; a++) {
-                const uint32_t w = rd__native_lerp_blend_order_worst_in(
-                    kKinds[r], kKinds[a], 60u, 240u, 250u, 128u, 0x20u, 0u);
-                const uint32_t brute = bruteBlendOrder(kKinds[r], kKinds[a]);
-                CHECK(w == kWant[r][a] && w == brute,
-                      "b: the blend order case's bound, the reference %s, the native draw %s: %u "
-                      "(want %u, the brute force %u)",
-                      rd__blend_round_name(kKinds[r]), rd__blend_round_name(kKinds[a]), w,
-                      kWant[r][a], brute);
-                const uint32_t o = rd__native_lerp_order_worst_in(kKinds[r], kKinds[a], 60u, 240u,
-                                                                  250u, 128u, 0x20u, 0u);
-                const uint32_t ob = bruteOrder(kKinds[r], kKinds[a]);
-                CHECK(o == kOrder[r][a] && o == ob,
-                      "b: the order case's bound, the reference %s, the native draw %s: %u (want "
-                      "%u, the brute force %u)",
-                      rd__blend_round_name(kKinds[r]), rd__blend_round_name(kKinds[a]), o,
-                      kOrder[r][a], ob);
+           against the native draw's (columns), the inputs equal and the
+           gate's levels apart */
+        static const uint32_t kWant[2][3][3] = {{{48, 49, 49}, {48, 49, 49}, {48, 49, 49}},
+                                                {{48, 49, 50}, {48, 49, 50}, {48, 49, 50}}};
+        static const uint32_t kOrder[2][3][3] = {
+            {{192, 192, 192}, {192, 192, 192}, {192, 192, 192}},
+            {{192, 193, 193}, {192, 193, 193}, {192, 193, 193}}};
+        CHECK(RD_BLEND_ROUND_APART == RD_NATIVE_GATE_LEVELS,
+              "b: the inputs' apart %u not the gate's levels %u", RD_BLEND_ROUND_APART,
+              RD_NATIVE_GATE_LEVELS);
+        for (int ap = 0; ap < 2; ap++) {
+            const uint32_t apart = ap ? RD_BLEND_ROUND_APART : 0u;
+            for (int r = 0; r < 3; r++) {
+                for (int a = 0; a < 3; a++) {
+                    const uint32_t w = rd__native_lerp_blend_order_worst_in(
+                        kKinds[r], kKinds[a], apart, 60u, 240u, 250u, 128u, 0x20u, 0u);
+                    const uint32_t brute = bruteWorst(true, kKinds[r], kKinds[a], (int32_t)apart);
+                    CHECK(w == kWant[ap][r][a] && w == brute,
+                          "b: the blend order case's bound, apart %u, the reference %s, the native "
+                          "draw %s: %u (want %u, the brute force %u)",
+                          apart, rd__blend_round_name(kKinds[r]), rd__blend_round_name(kKinds[a]),
+                          w, kWant[ap][r][a], brute);
+                    const uint32_t o = rd__native_lerp_order_worst_in(
+                        kKinds[r], kKinds[a], apart, 60u, 240u, 250u, 128u, 0x20u, 0u);
+                    const uint32_t ob = bruteWorst(false, kKinds[r], kKinds[a], (int32_t)apart);
+                    CHECK(o == kOrder[ap][r][a] && o == ob,
+                          "b: the order case's bound, apart %u, the reference %s, the native draw "
+                          "%s: %u (want %u, the brute force %u)",
+                          apart, rd__blend_round_name(kKinds[r]), rd__blend_round_name(kKinds[a]),
+                          o, kOrder[ap][r][a], ob);
+                }
             }
         }
         const RdBlendRound D = RD_BLEND_ROUND_DOWN;
-        CHECK(rd__native_lerp_blend_order_worst_in(D, D, 60u, 240u, 250u, 128u, 0x20u, 0u) ==
-                      rd__native_lerp_blend_order_worst(60u, 240u, 250u, 128u, 0x20u, 0u) &&
-                  rd__native_lerp_blend_order_worst_in(D, D, 132u, 132u, 250u, 128u, 0x20u, 0u) ==
-                      rd__native_lerp_blend_order_worst(132u, 132u, 250u, 128u, 0x20u, 0u) &&
-                  rd__native_lerp_blend_order_worst_in(D, D, 60u, 240u, 0u, 128u, 0x20u, 0u) == 0u,
-              "b: down's bound not the GS arithmetic's (48, 47 at Ct 132, 0 for a black kick)");
-        CHECK(rd__native_lerp_order_worst_in(D, D, 132u, 132u, 250u, 128u, 0x20u, 0u) ==
+        CHECK(
+            rd__native_lerp_blend_order_worst_in(D, D, 0u, 60u, 240u, 250u, 128u, 0x20u, 0u) ==
+                    rd__native_lerp_blend_order_worst(60u, 240u, 250u, 128u, 0x20u, 0u) &&
+                rd__native_lerp_blend_order_worst_in(D, D, 0u, 132u, 132u, 250u, 128u, 0x20u, 0u) ==
+                    rd__native_lerp_blend_order_worst(132u, 132u, 250u, 128u, 0x20u, 0u) &&
+                rd__native_lerp_blend_order_worst_in(D, D, 0u, 60u, 240u, 0u, 128u, 0x20u, 0u) ==
+                    0u,
+            "b: down's bound not the GS arithmetic's (48, 47 at Ct 132, 0 for a black kick)");
+        CHECK(rd__native_lerp_order_worst_in(D, D, 0u, 132u, 132u, 250u, 128u, 0x20u, 0u) ==
                   rd__native_lerp_order_worst(132u, 132u, 250u, 128u, 0x20u, 0u),
               "b: down's order bound at Ct 132 not the GS arithmetic's");
         /* a black kick to nearest: within the gate (an exact half apiece) */
         CHECK(rd__native_lerp_blend_order_worst_in(RD_BLEND_ROUND_NEAREST, RD_BLEND_ROUND_NEAREST,
-                                                   60u, 240u, 0u, 128u, 0x20u,
+                                                   0u, 60u, 240u, 0u, 128u, 0x20u,
                                                    0u) <= RD_NATIVE_GATE_LEVELS,
               "b: a black kick to nearest past the gate's levels");
-        CHECK(rd__native_lerp_blend_order_worst_in(RD_BLEND_ROUND_OTHER, D, 60u, 240u, 250u, 128u,
-                                                   0x20u, 0u) == 0u &&
-                  rd__native_lerp_order_worst_in(D, RD_BLEND_ROUND_OTHER, 60u, 240u, 250u, 128u,
+        CHECK(rd__native_lerp_blend_order_worst_in(RD_BLEND_ROUND_OTHER, D, 2u, 60u, 240u, 250u,
+                                                   128u, 0x20u, 0u) == 0u &&
+                  rd__native_lerp_order_worst_in(D, RD_BLEND_ROUND_OTHER, 2u, 60u, 240u, 250u, 128u,
                                                  0x20u, 0u) == 0u,
               "b: a bound where a kind is otherwise");
-        printf("b: the blend order case's bound: 48 both down, 49 where the native draw rounds to "
-               "nearest or within a level, 47 the native draw down against the reference to "
-               "nearest; the order case's 192 (191 in that pair)\n");
+        printf("b: the blend order case's bound, the inputs the gate's levels apart: 48 where "
+               "the native draw rounds down, 49 to nearest, 50 within a level; the order case's "
+               "192 or 193\n");
+    }
+    /* h: the hand-worked cases at K 255 (Ct 131 up: K' = 255 x 32 / 128 =
+       63.75, 63 or 64) */
+    {
+        int32_t lo, hi, rlo, rhi;
+        /* within a level: C 65 over K' 64 = 64.25 -> 65; C 63 over 0 =
+           15.75 -> 15: 50 */
+        (void)rd__blend_round_lerp_or_floor(RD_BLEND_ROUND_LEVEL, 255, 0, 0x20, &lo, &hi);
+        CHECK(lo == 63 && hi == 64, "h: K' within a level %d..%d (want 63..64)", lo, hi);
+        (void)rd__blend_round_lerp_or_floor(RD_BLEND_ROUND_LEVEL, 65, 64, 0x20, &lo, &hi);
+        (void)rd__blend_round_lerp_or_floor(RD_BLEND_ROUND_LEVEL, 63, 0, 0x20, &rlo, &rhi);
+        CHECK(hi == 65 && rlo == 15 && hi - rlo == 50,
+              "h: within a level, C 65 over 64 against C 63: %d - %d (want 65 - 15 = 50)", hi, rlo);
+        /* to nearest: K' 64; C 66 over 64 = 64.5 -> 65 (up); C 64 over 0 =
+           16: 49, and no pair 2 apart reaches 50 (b) */
+        (void)rd__blend_round_lerp_or_floor(RD_BLEND_ROUND_NEAREST, 255, 0, 0x20, &lo, &hi);
+        CHECK(hi == 64, "h: K' to nearest up to %d (want 64)", hi);
+        (void)rd__blend_round_lerp_or_floor(RD_BLEND_ROUND_NEAREST, 66, 64, 0x20, &lo, &hi);
+        (void)rd__blend_round_lerp_or_floor(RD_BLEND_ROUND_NEAREST, 64, 0, 0x20, &rlo, &rhi);
+        CHECK(hi == 65 && rlo == 16 && hi - rlo == 49,
+              "h: to nearest, C 66 over 64 against C 64: %d - %d (want 65 - 16 = 49)", hi, rlo);
+        /* down: K' 63; C 64 over 63 = 63.25 -> 63; C 62 over 0 = 15.5 ->
+           15: 48 */
+        (void)rd__blend_round_lerp(RD_BLEND_ROUND_DOWN, 64, 63, 0x20, &lo, &hi);
+        (void)rd__blend_round_lerp(RD_BLEND_ROUND_DOWN, 62, 0, 0x20, &rlo, &rhi);
+        CHECK(hi == 63 && rlo == 15 && hi - rlo == 48,
+              "h: down, C 64 over 63 against C 62: %d - %d (want 63 - 15 = 48)", hi, rlo);
+    }
+    /* m: a real blend-order fault against the bound held */
+    {
+        static const char *const kFault[FAULT_N] = {"the order reversed", "the kick unblended",
+                                                    "the cut unblended", "the kick at twice As",
+                                                    "no kick"};
+        static const uint32_t kLeast[FAULT_N] = {54, 189, 178, 94, 0};
+        uint32_t held = 0;
+        for (int r = 0; r < 3; r++) {
+            for (int a = 0; a < 3; a++) {
+                RdBlendRoundBounds bd;
+                rd__blend_round_bounds(true, kKinds[r], kKinds[a], 48u, 192u, 60u, 240u, 250u, 128u,
+                                       0x20u, 0u, &bd);
+                held = bd.blend > held ? bd.blend : held;
+            }
+        }
+        CHECK(held == 50u, "m: the largest blend order bound held %u (want 50)", held);
+        for (int k = 0; k < FAULT_N; k++) {
+            uint32_t least = 1000;
+            for (int r = 0; r < 3; r++) {
+                for (int a = 0; a < 3; a++) {
+                    const uint32_t v =
+                        faultLeast(k, kKinds[r], kKinds[a], (int32_t)RD_BLEND_ROUND_APART);
+                    least = v < least ? v : least;
+                }
+            }
+            printf("m: %s: at least %u in every kind pair (the bound held at most %u)\n", kFault[k],
+                   least, held);
+            CHECK(least == kLeast[k] && (k == FAULT_NO_KICK || least > held + 2u),
+                  "m: %s at least %u (want %u, past the bound %u by more than 2)", kFault[k], least,
+                  kLeast[k], held);
+        }
+    }
+    /* p: the bounds held */
+    {
+        RdBlendRoundBounds bd;
+        char text[400];
+        rd__blend_round_bounds(false, RD_BLEND_ROUND_DOWN, RD_BLEND_ROUND_DOWN, 48u, 192u, 60u,
+                               240u, 250u, 128u, 0x20u, 0u, &bd);
+        CHECK(!bd.read && !bd.measured && bd.blend == 48u && bd.order == 192u,
+              "p: not read: %u and %u (want 48 and 192)", bd.blend, bd.order);
+        rd__blend_round_bounds_text(&bd, RD_BLEND_ROUND_DOWN, RD_BLEND_ROUND_DOWN, true, text,
+                                    sizeof(text));
+        printf("p: %s\n", text);
+        CHECK(strcmp(text,
+                     "the blend's rounding: the reference's replay not measured, the native "
+                     "draw's not measured; the bounds held: the blend order case 48 (the GS "
+                     "arithmetic's 48), the order case 192 (192) (the GS arithmetic's: no "
+                     "measured rounding of the three kinds); under the GS arithmetic's bounds "
+                     "alone the check would have passed") == 0,
+              "p: not read: %s", text);
+        for (int r = 0; r < RD_BLEND_ROUND_N; r++) {
+            for (int a = 0; a < RD_BLEND_ROUND_N; a++) {
+                rd__blend_round_bounds(true, (RdBlendRound)r, (RdBlendRound)a, 48u, 192u, 60u, 240u,
+                                       250u, 128u, 0x20u, 0u, &bd);
+                const bool other = r == RD_BLEND_ROUND_OTHER || a == RD_BLEND_ROUND_OTHER;
+                CHECK(bd.read && bd.measured == !other && bd.blend >= 48u && bd.order >= 192u &&
+                          (!other || (bd.blend == 48u && bd.order == 192u)),
+                      "p: %s, %s: %u and %u (want at least 48 and 192, exactly where otherwise)",
+                      rd__blend_round_name((RdBlendRound)r), rd__blend_round_name((RdBlendRound)a),
+                      bd.blend, bd.order);
+            }
+        }
+        rd__blend_round_bounds(true, RD_BLEND_ROUND_NEAREST, RD_BLEND_ROUND_DOWN, 48u, 192u, 60u,
+                               240u, 250u, 128u, 0x20u, 0u, &bd);
+        CHECK(bd.blend == 48u && bd.order == 192u,
+              "p: the native draw down against a reference to nearest: %u and %u (want 48 and "
+              "192)",
+              bd.blend, bd.order);
+        rd__blend_round_bounds(true, RD_BLEND_ROUND_LEVEL, RD_BLEND_ROUND_OTHER, 48u, 192u, 60u,
+                               240u, 250u, 128u, 0x20u, 0u, &bd);
+        rd__blend_round_bounds_text(&bd, RD_BLEND_ROUND_LEVEL, RD_BLEND_ROUND_OTHER, false, text,
+                                    sizeof(text));
+        printf("p: %s\n", text);
+        CHECK(strstr(text, "the reference's replay within a level, the native draw's otherwise; "
+                           "the bounds held: the blend order case 48 (the GS arithmetic's 48)") ==
+                      text + strlen("the blend's rounding: ") &&
+                  strstr(text, "would have failed") != NULL,
+              "p: otherwise: %s", text);
+        rd__blend_round_bounds(true, RD_BLEND_ROUND_NEAREST, RD_BLEND_ROUND_LEVEL, 48u, 192u, 60u,
+                               240u, 250u, 128u, 0x20u, 0u, &bd);
+        rd__blend_round_bounds_text(&bd, RD_BLEND_ROUND_NEAREST, RD_BLEND_ROUND_LEVEL, true, text,
+                                    sizeof(text));
+        printf("p: %s\n", text);
+        CHECK(strcmp(text, "the blend's rounding: the reference's replay to nearest, the native "
+                           "draw's within a level; the bounds held: the blend order case 50 (the "
+                           "GS arithmetic's 48), the order case 193 (192); under the GS "
+                           "arithmetic's bounds alone the check would have passed") == 0,
+              "p: measured: %s", text);
+    }
+    /* s: the read at several target sizes */
+    {
+        /* w, h (GS pixels), tw, th (texels) */
+        static const uint32_t kSize[][4] = {
+            {640, 448, 640, 448},   {640, 448, 1280, 896},  {640, 448, 2560, 1792},
+            {854, 448, 2562, 1344}, {1494, 448, 2241, 672}, {1024, 448, 1000, 437},
+            {256, 96, 256, 96},     {597, 448, 1194, 896},  {640, 448, 960, 672}};
+        const size_t nSize = sizeof(kSize) / sizeof(kSize[0]);
+        uint8_t want[RD_BLEND_ROUND_CELLS * 3], back[RD_BLEND_ROUND_CELLS * 3];
+        rd__blend_round_fake_values(RD_BLEND_ROUND_NEAREST, want);
+        int same = 0;
+        for (size_t k = 0; k < nSize; k++) {
+            const uint32_t w = kSize[k][0], h = kSize[k][1], tw = kSize[k][2], th = kSize[k][3];
+            uint8_t *px = malloc((size_t)tw * th * 4u);
+            if (!px) {
+                CHECK(false, "s: no memory");
+                break;
+            }
+            paintCells(px, tw, th, w, h, want);
+            RdBlendRoundRead info;
+            memset(back, 0, sizeof(back));
+            const bool ok = rd__blend_round_read(px, tw, th, w, h, back, &info);
+            const bool eq = ok && memcmp(back, want, sizeof(want)) == 0;
+            CHECK(eq && rd__blend_round_judge(back, NULL) == RD_BLEND_ROUND_NEAREST,
+                  "s: %ux%u at %ux%u texels: read %d (cell %d), the samples %s, judged %s", w, h,
+                  tw, th, ok, info.badCell, eq ? "the same" : "other",
+                  rd__blend_round_name(rd__blend_round_judge(back, NULL)));
+            same += eq;
+            /* an interior texel of cell 7 changed: refused, cell 7 named */
+            const double sx = (double)tw / (double)w, sy = (double)th / (double)h;
+            const uint32_t x =
+                (uint32_t)((rd__blend_round_cell_x(7) + 2.0 - (2048.0 - (double)(w / 2u))) * sx);
+            const uint32_t y =
+                (uint32_t)((RD_BLEND_ROUND_CELL_Y - 2.0 - (2048.0 - (double)(h / 2u))) * sy);
+            px[((size_t)y * tw + x) * 4u + 1u] ^= 1u;
+            CHECK(!rd__blend_round_read(px, tw, th, w, h, back, &info) && info.badCell == 7 &&
+                      !info.empty && info.badX == x && info.badY == y,
+                  "s: %ux%u at %ux%u: a changed texel of cell 7 not named (cell %d at %u,%u)", w, h,
+                  tw, th, info.badCell, info.badX, info.badY);
+            free(px);
+        }
+        printf("s: the same samples and class at %d of %zu target sizes\n", same, nSize);
     }
     /* c: the cut rule's closed form a bound in every kind */
     {
@@ -348,6 +649,8 @@ int main(void)
         r = a = RD_BLEND_ROUND_N;
         testSetEnv("ICO_RD_NATIVE_ROUND_FAKE", "up");
         CHECK(rd__blend_round_fake_env(&r, &a) == -1 && r == RD_BLEND_ROUND_N, "e: up not refused");
+        testSetEnv("ICO_RD_NATIVE_ROUND_FAKE", "unread");
+        CHECK(rd__blend_round_fake_env(&r, &a) == 2 && r == RD_BLEND_ROUND_N, "e: unread not 2");
         testSetEnv("ICO_RD_NATIVE_ROUND_FAKE", "down,");
         CHECK(rd__blend_round_fake_env(&r, &a) == -1, "e: down, not refused");
         testSetEnv("ICO_RD_NATIVE_ROUND_FAKE", NULL);

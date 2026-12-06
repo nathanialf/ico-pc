@@ -108,6 +108,8 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "rd_try_rows.h"  /* the rc bench's fade fold row */
+#include "rd_fold_dead.h" /* the refused run's dead sprites */
 #include "rd_layer.h"
 #include "rd_replay.h"
 #include "rd_soft_fold.h"
@@ -118,6 +120,9 @@ static bool s_off;
 
 /* a replay found SCENE's depth read before its clear: the bars are drawn */
 static bool s_depthCarried;
+
+/* a refused run's dead sprites, left out of this replay (rd_fold_dead.h) */
+static RdFadesFold s_dead;
 
 bool rd__fades_fold_on(void)
 {
@@ -376,6 +381,23 @@ static const char *roundingRefusal(const RdFadesFold *p, bool exact, int scaled)
     return NULL;
 }
 
+/* the refused run's dead sprites (rd_fold_dead.h): out->dead, deadOrds,
+   deadKept; the sabotage twin where the switch asks it */
+static void deadSprites(const FoldSprite *run, uint32_t n, RdFadesFold *out)
+{
+    uint8_t k[RD_FADES_FOLD_SPRITES], side[RD_FADES_FOLD_SPRITES];
+    for (uint32_t i = 0; i < n; i++) {
+        k[i] = (uint8_t)(run[i].word >> 24);
+        side[i] = (uint8_t)run[i].side;
+    }
+    const uint32_t mask = rd__fold_dead_mask(k, side, n, rd__fold_dead_mode() == 2, out->deadKept);
+    for (uint32_t i = 0; i < n; i++) {
+        if (mask & (1u << i)) {
+            out->deadOrds[out->dead++] = run[i].ord;
+        }
+    }
+}
+
 const char *rd__fades_fold_plan(const RdFrame *f, int keep, const RdFadesFoldEnv *env,
                                 RdFadesFold *out)
 {
@@ -520,7 +542,8 @@ const char *rd__fades_fold_plan(const RdFrame *f, int keep, const RdFadesFoldEnv
         return "the reduction resamples SCENE over several rows (above 1x) under the bars";
     }
     const char *rounding = roundingRefusal(out, env->exact, scaled);
-    if (rounding) {
+    if (rounding && !rd__tr_fade_take(n)) { /* the rc bench's experiment row (rd_try_rows.h) */
+        deadSprites(run, n, out);           /* drawn into SCENE: those it draws for nothing */
         return rounding;
     }
     out->meta |= out->n | (env->exact ? 0u : 8u);
@@ -582,6 +605,7 @@ void rd__fades_fold_scan(const RdFrame *f, int keep)
      * across replays); the ordinals are the shadow's */
     f = rd__vis_source(f);
     s_fold.on = false;
+    s_dead.dead = 0;
     s_applied = 0;
     g_rdPerf.fadesFolded = 0;
     if (!f || !rd__fades_fold_on() || g_rdWin.first) {
@@ -643,6 +667,15 @@ void rd__fades_fold_scan(const RdFrame *f, int keep)
         if (why[0]) {
             logRefusal(why);
         }
+        if (plan.dead || plan.deadKept[0] || plan.deadKept[1]) {
+            /* the run is drawn: its dead sprites left out (rd_fold_dead.h) */
+            const int mode = rd__fold_dead_mode();
+            if (mode != 0) {
+                s_dead = plan;
+                s_dead.replay = g_rd.replayCounter;
+            }
+            rd__fold_dead_count(plan.dead, mode != 0, plan.deadKept);
+        }
         return;
     }
     s_fold = plan;
@@ -685,6 +718,13 @@ bool rd__fades_fold_skip(uint32_t ord)
 {
     if (rd__soft_fold_skip(ord)) {
         return true; /* the softening's composite, applied in the reduction (rd_soft_fold.c) */
+    }
+    if (s_dead.dead && s_dead.replay == g_rd.replayCounter) {
+        for (uint32_t i = 0; i < s_dead.dead; i++) {
+            if (s_dead.deadOrds[i] == ord) {
+                return true; /* a refused run's dead sprite (rd_fold_dead.h) */
+            }
+        }
     }
     if (!s_fold.on || ord < s_fold.ords[0] || s_fold.replay != g_rd.replayCounter) {
         return false;

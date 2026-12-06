@@ -1,0 +1,60 @@
+report_read: breaks.log
+files: breaks.log
+== 1. identity
+breaks.log (5 lines):
+  version: v0.12.1 (commit v0.12.0-40-g0000000000)
+  started: 2026-12-04 10:00:00
+  platform: Android; device Android 13 (API 33), Google Pixel 4 XL (coral)
+  GPU: not found (no summary or rhi device line)
+  disc: not found (no `ico_pc: playing` or `ico_pc: disc` line: the run ended before the disc was read?)
+  tick rate: not found (no 10 s block)
+  API: not found
+  video: not found (no `video: ... preset:` line, no summary)
+the form's claims: none given (--form-disc, --form-version, --form-platform, --form-gpu)
+== 2. how each run ended
+run 1 of 1: breaks.log (version v0.12.1, started 2026-12-04 10:00:00)
+  end (its own lines): no end in this log (still running when the report was made, or it ended without a word: see the other sources)
+    attempts at the log's end: none logged
+== 3. time against load (the `window: per second` lines; seconds bucketed by the median VU triangles of a picture, 4k wide)
+breaks.log: not found: no `window: per second` lines
+(the per-second lines are in the logs of the releases that write them; an older log has only the 10 s blocks: see the rate table)
+== 4. rate per 10 s block (shown against min(rate in force, 1000 / max(G, C)); '<0.9' marks a block under 0.9 of it)
+breaks.log: not found: no `window: N presents ... presented fps` lines
+(CPU: 'own' the perf scene line's render thread's own CPU, 'where' the where: line's, 'replays' the replays line's CPU less its waits and present calls; GPU: 'work' the perf scene line's GPU work, 'span' the replays line's GPU span; held: the present allowance's refusals, the idle asks not idle by the step's deadline, the balance's halvings by late steps and the steps late by the pacer's wake alone, taken as on time; '-' where the log has none of them)
+== 5. the slowest stages (by their lowest block against the rate in force)
+breaks.log: not found: no 10 s block
+== 6. stalls by kind (the `window: stall:` lines)
+breaks.log: not found: no `window: stall` lines
+== 7. gameplay (the `game:` journal and the `gameplay:` values lines)
+breaks.log: not found: no `game:` or `gameplay:` lines
+== 8. pictures (the per-picture table: pictures.txt; shown intervals per stage, the pictures on the GPU at each hand-over, the holds by rule, the slow pictures explained)
+breaks.log: not found: no hand-over counts in the 10 s lines (`the pictures on the GPU at each hand-over to it`)
+not found: no pictures.txt (the per-picture table)
+== 9. the split lines (the VU pre-pass's end at the compute stage against the picture before's, the shadow levels by pass, the stores by target; each block's figures weighted by its timed replays)
+breaks.log: not found: no split lines (`window: VU pre-pass: the record of`, `window: shadow levels a picture`, `window: stores a picture by target`)
+== 10. the bench (an rc build's candidates against the baseline on kept frames; a time is outside when the candidate's median lies outside the baseline's quartiles and every round's delta has one sign; the picture check's pictures compared and differing)
+breaks.log: not found: no `window: bench:` line (not an rc build, or the bench off or not reached: the title or a pause)
+== 11. the gap in numbers (pictures recorded and handed to the GPU while the picture before was unfinished, uploads written while an earlier picture that reads the same buffer was unfinished, and the time from such a write's submission to that picture's end, on the CPU's monotonic clock; summed over the blocks)
+breaks.log: not found: no `window: the gap in numbers` line (a build before it, or no 10 s block with a replay)
+== 12. the test build's answers (issue 179's test build: its results file, or the log's `window: diag179: result:` lines; then its steps and its live configurations as the log says them)
+breaks.log: not found: no `window: diag179:` line (not the test build)
+== 13. the renderer's units (the device table's line, dual-source blending, each unit's start-up verdict, its 10 s lines in play, the one-pass blend's clause, the two-pass draws a picture, the start-up checks' time)
+breaks.log: not found: no device table line, no unit's verdict or 10 s line
+== 14. OpenGL's shader compiles (the compile thread, the compiles of 100 ms or more with their CPU time, the ones that made no progress, the abandoned compile's return and its thread's end, the modules after the start, the summary)
+breaks.log: not found: no OpenGL compile lines
+== 15. SCENE's breaks a picture (the `costs a picture` line: each reason's count and MB, the mean over the blocks; its names: the first piece between, what the pass begun again changed, the effect in force)
+breaks.log: 2 blocks (1 with the names), 4.2 breaks a picture
+  shadow         1.0 a picture,   21.0 MB
+    after:       a stencil pass 0.50
+    begun again: the same state 0.50
+    under:       the lists 0.50
+    unnamed:     0.50 a picture (blocks of a build without the names)
+  aura           2.0 a picture,   40.5 MB
+    after:       the aura's row sums 0.50, the aura's buffer 0.50
+    begun again: the same state 1.00
+    under:       aura 1.00
+    unnamed:     1.00 a picture (blocks of a build without the names)
+  again          1.2 a picture,   25.1 MB
+    begun again: another depth 0.30, the same state past its area 0.20
+    under:       the lists 0.30, fog 0.20
+    unnamed:     0.70 a picture (blocks of a build without the names)

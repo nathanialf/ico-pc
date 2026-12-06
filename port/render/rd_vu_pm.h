@@ -83,6 +83,27 @@
  * not made yet draws through vu_np_ps.  Held, nothing of it exists on the
  * device until its self-test, which makes its modules.
  *
+ * FBA.  The boat scene's sea (stage 42, list 2: five prelit meshes over
+ * most of the picture, about 0.5 targets of pixels in two split pairs on
+ * the Pixel 4 XL) is Cs As + Cd with FBA on (the stored alpha's MSB set),
+ * no GS levels, ATE GREATER AFAIL FB_ONLY with the Z write on (the split's
+ * two passes).  The entries above hold FBA clear, so every such pass was
+ * kept on vu_np_ps ("blend or FBA": the phone's stage 42 blocks, 3.5 to 5.3
+ * passes a picture; the lean entries' "levels" there were all the lod
+ * entries' passes, not these).  Four more entries are the As factor's build
+ * with ICO_VU_LEAN_FBA 1, by the alpha test's form:
+ *   vu_np_pm_fba_<nd|s|a|b>_ps  (entry RD_VPM_FBA + form)
+ * SPIR-V (the pinned DXC, the build's flags): nd 828 words, s 1,604, a and
+ * b 1,626, no loop; vu_np_ps 5,695.  vu_dual_out_f's FBA statement (the
+ * alpha's MSB set on the integer) is the only change from the pm entries,
+ * the premultiplied c0's arithmetic as it is.  FBA with the FIX factor, the
+ * GS levels or the planes kept is not drawn by the committed frames and
+ * keeps vu_np_ps ("blend or FBA").  The early twins (rd_vu_early.h) have
+ * none of these.  The self-test draws them in cells and a band of their own
+ * (below); the rc bench's row "the additive and subtractive VU passes with
+ * FBA (the boat scene's sea) by vu_np_ps (not their lean entries
+ * vu_np_pm_fba_*_ps)" keeps them on vu_np_ps, apart from the other row.
+ *
  * Default: on in a release and a release candidate (RD_VU_PM_DEFAULT) behind
  * its self-test; off for a start after a lost one (ICO_LOSS_ROW); off for the run where a
  * pipeline of it cannot be made.  The rc bench's row: every such pass by
@@ -108,8 +129,9 @@ extern "C" {
 #define RD_VU_PM_DEFAULT 1 /* on in a release too (behind its start-up self-test) */
 #endif
 
-#define RD_VPM_ENTRIES 22 /* the sixteen vu_np_ps entries, then vu_ps's six */
+#define RD_VPM_ENTRIES 26 /* the sixteen vu_np_ps entries, vu_ps's six, the four with FBA */
 #define RD_VPM_NP 16      /* the first planes entry (vu_pm_lod_s_ps) */
+#define RD_VPM_FBA 22     /* the first entry with FBA (vu_np_pm_fba_nd_ps) */
 
 /* a pass's verdict (rd_vpm_eligible): an entry, or why it keeps vu_np_ps */
 enum {
@@ -122,7 +144,7 @@ enum {
     RD_VPM_DATE,      /* DATE */
     RD_VPM_PLANE,     /* a clip plane */
     RD_VPM_CROP,      /* a Full pixel crop */
-    RD_VPM_BLEND,     /* PABE or FBA */
+    RD_VPM_BLEND,     /* PABE, or FBA with the FIX factor, the GS levels or the planes */
     RD_VPM_TEST,      /* an alpha test other than GREATER */
     RD_VPM_UNMADE,    /* its pipeline not made yet (asked for in the background) */
     RD_VPM_UNTESTED,  /* its entry drew nothing in the start-up self-test */
@@ -133,7 +155,8 @@ enum {
 /* -1: not a pass the entries exist for (not vu_np_ps's or vu_ps's plain
    build, a destination read, a discard-free twin's or the fast build's
    key); else RD_VPM_ENTRY with *entry (0 .. RD_VPM_NP - 1: 8 fix + 4 lod +
-   form, form RD_VL_FORM_*; vu_ps's: RD_VPM_NP + 3 fix + form - 1) or the
+   form, form RD_VL_FORM_*; vu_ps's: RD_VPM_NP + 3 fix + form - 1; the As
+   factor with FBA: RD_VPM_FBA + form) or the
    first reason that applies, in the enum's order.
    p->skipDecal: the tests' sabotage, DECAL not looked at */
 int rd_vpm_eligible(const RdVlPass *p, int *entry);
@@ -165,7 +188,7 @@ void rd__vpm_pass(struct RdPipeKeyInt *key, RhiPipeline *pipe, const struct IcoD
 void rd__vpm_replay_begin(void);
 /* the key's fragment entry is one of these, and its module's name (NULL
    else: rd_pipeline.c keyFsName); entry e's slot (RD_FS_VU_PM + e, vu_ps's
-   from RD_FS_VU_PM_PLANES) */
+   from RD_FS_VU_PM_PLANES, the FBA ones from RD_FS_VU_PM_FBA) */
 int rd_vpm_slot(int entry);
 bool rd__vpm_key_is_pm(uint8_t fs);
 const char *rd__vpm_fs_name(uint8_t fs);
@@ -180,8 +203,16 @@ void rd__vpm_selftest_skip(const char *why);
 bool rd__vpm_on(void);
 /* the self-test's verdict: -1 not run, 0 failed or not run, 1 passed */
 int rd__vpm_test_state(void);
-/* the rc bench's row: 0 vu_np_ps for every such pass, -1 back */
+/* the rc bench's row: 0 vu_np_ps for every such pass but the FBA entries',
+   -1 back */
 void rd__vpm_force(int v);
+/* the rc bench's other row: 0 vu_np_ps for every FBA entry's pass, -1
+   back */
+void rd__vpm_force_fba(int v);
+/* an FBA entry passed the self-test (that row is offered only then) */
+bool rd__vpm_fba_can(void);
+/* f holds a VU draw on SCENE with FBA and Cs As + Cd or Cd - Cs As */
+bool rd__vpm_frame_has_fba(const struct RdFrame *f);
 /* f holds a VU draw on SCENE with an additive or subtractive blend (the
    bench's row is offered only for such a frame) */
 bool rd__vpm_frame_has(const struct RdFrame *f);

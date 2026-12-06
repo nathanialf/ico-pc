@@ -1,10 +1,15 @@
 /* rd_flat_hw_test.c: the pure parts of an untextured screen draw by its own
  * entry (port/render/rd_flat_hw.c, CPU only).
- *   rd__flat_hw_key_ok: rd_soft_hw.c's form taken (the one-pass blend's
- *            colour key under mask RGBA too; any fixed-function blend
- *     or none, no depth or a depth with Z ALWAYS and no write, the two-pass
- *     blend's colour and alpha passes under the _nodual entry), each field
- *     that picks another module or state refused
+ *   rd__flat_hw_key_ok, rd__flat_hw_key_form: rd_soft_hw.c's form taken
+ *     as the first (the one-pass blend's colour key under mask RGBA too;
+ *     any fixed-function blend or none, no depth or a depth with Z ALWAYS
+ *     and no write, the two-pass blend's colour and alpha passes under the
+ *     _nodual entry); the second form: Z ALWAYS with a Z write (the
+ *     letterbox's bars, unblended), any colour mask (A alone: an As 0
+ *     sprite under the dynamic blend state; none with a Z write); each field
+ *     that picks another module or state refused (another depth test, the
+ *     alpha test, a stencil, DATE, AA1, MSAA, the AFAIL split, another
+ *     primitive, vertex stage, format, destination read or build)
  *   rd__flat_hw_flags_why: a textured DrawCB and each held flag refused,
  *     the run-time ones (FBA, PABE, the factor's and the two-pass blend's
  *     words, the alpha test's) free
@@ -15,7 +20,8 @@
  *     another key
  *   the note: a textured draw not seen; an untextured one seen and kept
  *     with the reason (no module; off on the loss ladder's rung and by the
- *     switch's 0); the turn leaves an unnoted bind alone
+ *     switch's 0; the second form under the bench's variant, the first form
+ *     not); the turn leaves an unnoted bind alone
  *   ICO_RD_FLAT_HW's words */
 #include <stdio.h>
 #include <stdlib.h>
@@ -76,14 +82,43 @@ static void testGate(void)
 {
     RdPipeKeyInt k = formKey();
     CHECK(rd__flat_hw_key_ok(&k));
+    CHECK(rd__flat_hw_key_form(&k) == RD_FLAT_HW_FORM_SOFT);
     CHECK(!rd__flat_hw_key_ok(NULL));
+    CHECK(rd__flat_hw_key_form(NULL) == RD_FLAT_HW_FORM_NONE);
     k.depthFmt = RHI_FMT_UNKNOWN;
     CHECK(rd__flat_hw_key_ok(&k)); /* the join's pass without the depth */
+    /* the second form: the letterbox's bars (LERP FIX 0x80: the alpha plan
+       unblends them) with their Z write under Z ALWAYS */
     k = formKey();
     k.gs.zwrite = RD_ZWRITE_ON;
-    CHECK(!rd__flat_hw_key_ok(&k));
+    k.gs.blend = RD_BLEND_COUNT;
+    CHECK(rd__flat_hw_key_form(&k) == RD_FLAT_HW_FORM_EXT);
+    k.gs.blend = RD_BLEND_LERP_FIX;
+    CHECK(rd__flat_hw_key_form(&k) == RD_FLAT_HW_FORM_EXT);
+    /* an As 0 LERP As sprite: Cd kept, As written (mask A, dual-source) */
     k = formKey();
-    k.gs.ztst = RD_ZTST_GEQUAL;
+    k.gs.blend = RD_BLEND_COUNT;
+    k.gs.colorMask = 0x8;
+    CHECK(rd__flat_hw_key_form(&k) == RD_FLAT_HW_FORM_EXT);
+    k.gs.colorMask = 0x7;
+    CHECK(rd__flat_hw_key_form(&k) == RD_FLAT_HW_FORM_EXT);
+    k.gs.colorMask = 0x0; /* the Z write alone */
+    k.gs.zwrite = RD_ZWRITE_ON;
+    CHECK(rd__flat_hw_key_form(&k) == RD_FLAT_HW_FORM_EXT);
+    /* every depth test but ALWAYS, with or without the write */
+    static const uint8_t kZtst[] = {RD_ZTST_NEVER, RD_ZTST_GEQUAL, RD_ZTST_GREATER};
+    for (size_t i = 0; i < sizeof(kZtst); i++) {
+        k = formKey();
+        k.gs.ztst = kZtst[i];
+        CHECK(!rd__flat_hw_key_ok(&k));
+        k.gs.zwrite = RD_ZWRITE_ON;
+        CHECK(!rd__flat_hw_key_ok(&k));
+    }
+    /* the alpha test (its discard would stop the Z write) */
+    k = formKey();
+    k.gs.atst = RD_ATST_GREATER;
+    CHECK(!rd__flat_hw_key_ok(&k));
+    k.gs.zwrite = RD_ZWRITE_ON;
     CHECK(!rd__flat_hw_key_ok(&k));
     k = formKey();
     k.gs.blend = RD_BLEND_COUNT;
@@ -117,7 +152,7 @@ static void testGate(void)
     REFUSED(dst, RHI_DST_READ_STORAGE);
     REFUSED(dst, RHI_DST_READ_ATTACHMENT);
     REFUSED(colorFmt, RHI_FMT_RGBA8_UINT);
-    REFUSED(gs.colorMask, 0x7);
+    REFUSED(gs.colorMask, 0x10);
     REFUSED(gs.stencil, RD_STENCIL_DATE_TEST0);
     REFUSED(gs.date, RD_DATE_DEST_ALPHA_0);
     REFUSED(gs.aa1, 1);
@@ -125,6 +160,29 @@ static void testGate(void)
     REFUSED(gs.afailSplit, 1);
     REFUSED(gs.prim, RD_PRIM_LINES);
     REFUSED(vs, RD_VS_SPRITE_STQ_UI);
+    REFUSED(gs.program, RD_PROG_PARTICLE);
+    /* the same refusals in the second form (with the Z write) */
+#define REFUSED_Z(field, value)                                                                    \
+    do {                                                                                           \
+        RdPipeKeyInt r = formKey();                                                                \
+        r.gs.zwrite = RD_ZWRITE_ON;                                                                \
+        r.field = value;                                                                           \
+        CHECK(!rd__flat_hw_key_ok(&r));                                                            \
+    } while (0)
+    REFUSED_Z(fs, RD_FS_SPRITE_TEXA);
+    REFUSED_Z(dst, RHI_DST_READ_STORAGE);
+    REFUSED_Z(colorFmt, RHI_FMT_RGBA8_UINT);
+    REFUSED_Z(gs.stencil, RD_STENCIL_DATE_TEST0);
+    REFUSED_Z(gs.date, RD_DATE_DEST_ALPHA_0);
+    REFUSED_Z(gs.aa1, 1);
+    REFUSED_Z(gs.msaa, 4);
+    REFUSED_Z(gs.afailSplit, 1);
+    REFUSED_Z(gs.prim, RD_PRIM_LINES);
+    REFUSED_Z(vs, RD_VS_SPRITE_STQ_UI);
+    REFUSED_Z(gs.nodual, 1u | 2u);
+    REFUSED_Z(gs.nodual, 8u);
+    REFUSED_Z(gs.program, RD_PROG_PARTICLE);
+#undef REFUSED_Z
 #undef REFUSED
     /* the DrawCB's first word */
     CHECK(rd__flat_hw_flags_why(0u) == RD_FLAT_HW_WHY_NONE);
@@ -221,6 +279,33 @@ static void testNote(void)
     rd__flat_hw_counts(&taken, &seen, &why);
     CHECK(seen == 1 && why == RD_FLAT_HW_WHY_OFF);
     rd__flat_hw_force(-1);
+    /* the bench's variant of the second form: a Z-writing key kept for it,
+       the first form not (kept for the module, as before) */
+    {
+        RdPipeKeyInt z = formKey();
+        z.gs.zwrite = RD_ZWRITE_ON;
+        rd__flat_hw_init();
+        CHECK(rd__flat_hw_ext_on());
+        rd__flat_hw_ext_force(0);
+        CHECK(!rd__flat_hw_ext_on());
+        rd__flat_hw_note(&z, &cb);
+        rd__flat_hw_counts(&taken, &seen, &why);
+        CHECK(seen == 1 && why == RD_FLAT_HW_WHY_EXT);
+        rd__flat_hw_note(&k, &cb);
+        rd__flat_hw_counts(&taken, &seen, &why);
+        CHECK(seen == 2 && why == RD_FLAT_HW_WHY_MODULE);
+        rd__flat_hw_ext_force(-1);
+        rd__flat_hw_note(&z, &cb);
+        rd__flat_hw_counts(&taken, &seen, &why);
+        CHECK(seen == 3 && why == RD_FLAT_HW_WHY_MODULE);
+        /* a depth test: not a key of either form */
+        z.gs.ztst = RD_ZTST_GEQUAL;
+        rd__flat_hw_ext_force(0);
+        rd__flat_hw_note(&z, &cb);
+        rd__flat_hw_counts(&taken, &seen, &why);
+        CHECK(seen == 4 && why == RD_FLAT_HW_WHY_MODULE);
+        rd__flat_hw_ext_force(-1);
+    }
     /* a key of another module: not this entry's */
     RdPipeKeyInt other = formKey();
     other.fs = RD_FS_SPRITE_TEXA;
@@ -241,6 +326,9 @@ int main(void)
           rd__flat_hw_env("sabotage") == 2 && rd__flat_hw_env("") == -1);
     CHECK(strcmp(rd__flat_hw_why_text(RD_FLAT_HW_WHY_NONE), "drawn by sprite_flat_ps") == 0);
     CHECK(strcmp(rd__flat_hw_why_text(99), "?") == 0);
+    for (int w = 0; w < RD_FLAT_HW_WHY_COUNT; w++) {
+        CHECK(strcmp(rd__flat_hw_why_text(w), "?") != 0);
+    }
     if (failures) {
         printf("rd_flat_hw_test: %d failures\n", failures);
         return 1;

@@ -323,6 +323,24 @@ static void rate_cases(void)
     }
     /* too small a buffer: nothing */
     CHECK(pic_rate_clause(45.0, 20.0, 10.0, 60.0, 0.0, 0.0, t, 20) == 0 && t[0] == '\0');
+
+    /* the keep frames' clause: a stage load's held pictures apart from the
+       pictures drawn anew (tools/phone_report.py rate reads this form) */
+    CHECK(pic_keep_clause(99, 397, 5.74, 25.06, 24.5, t, sizeof t) == strlen(t));
+    text_is(t,
+            "; keep frames: 99 of the 397 timed pictures, their GPU work 5.7 ms a picture; the "
+            "pictures drawn anew 25.1 ms a picture (median 24.5 ms)",
+            __LINE__);
+    (void)pic_keep_clause(12, 12, 1.0, 0.0, 0.0, t, sizeof t);
+    text_is(t,
+            "; keep frames: 12 of the 12 timed pictures, their GPU work 1.0 ms a picture; no "
+            "picture drawn anew timed",
+            __LINE__);
+    /* no timed keep frame (or a count past the timed): no clause */
+    CHECK(pic_keep_clause(0, 400, 0.0, 20.0, 19.5, t, sizeof t) == 0 && t[0] == '\0');
+    CHECK(pic_keep_clause(5, 4, 1.0, 20.0, 19.5, t, sizeof t) == 0 && t[0] == '\0');
+    /* too small a buffer: nothing */
+    CHECK(pic_keep_clause(99, 397, 5.7, 25.1, 24.5, t, 40) == 0 && t[0] == '\0');
 }
 
 /* the reader's table (pic_log_read_test.py names what it must find) */

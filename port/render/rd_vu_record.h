@@ -115,6 +115,15 @@ bool rd__vu_record_buffered(void);
 /* written by compute dispatches this run (the keys' fs RD_FS_VU_PRE_CS,
  * the record's passes no render passes: rd_replay_vu.c vuRecPassBegin) */
 bool rd__vu_record_compute(void);
+/* The rc bench's record rows (rd_vu_pp_rows.c): the record written the
+ * other buffered way, mode RD_VU_RECORD_STORES or _COMPUTE, where the run
+ * writes it the buffered way already, the device offers the mode and its
+ * builds are made (made here on first use, kept to the shutdown); -1 puts
+ * the run's own mode back.  1 when the mode was switched (or put back), 0
+ * when the row cannot run (the targets, the offer missing, a build
+ * missing).  The pipelines of each mode are other keys (rd__vu_pre_key),
+ * so the cache keeps both; nothing is logged */
+int rd__vu_record_bench(int mode);
 /* one rung down (the self-test's verdict failed, a build missing): stores
  * to compute where the device offers it and its builds are made, else to
  * the targets; compute to the targets; false at the targets (nothing

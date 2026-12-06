@@ -223,6 +223,9 @@ void rd__soft_fold_begin(const RdFrame *f, int keep);
 void rd__soft_fold_readback(uint32_t id);
 /* SCENE lacks a softening a replay folded (the hold's take reads it) */
 bool rd__soft_fold_owed(void);
+/* this replay's reduction folds the softening (rd_present_scene.c: the
+ * reduction into the window then refuses) */
+bool rd__soft_fold_planned(void);
 
 /* rd_pipeline.c enumerateAll: soft_fold_ps's key where it is made */
 uint32_t rd__soft_fold_keys(RdPipeKeyInt *out, uint32_t max, uint32_t n);

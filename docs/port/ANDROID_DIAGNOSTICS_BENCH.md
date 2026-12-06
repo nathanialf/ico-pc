@@ -124,6 +124,10 @@ made NOPs`.
 - `list 3: the shadow volumes' stencil draws not drawn, their box kept (priced)`: the strips' draws
   left out in `doShadowStripIn` after the box took their vertices, so the count reads 0 and the
   composites are drawn over the same box, failing their alpha test everywhere;
+- `list 3: the shadow volumes' stencil draws under a one-pixel scissor (priced)`: every strip's
+  vertices and draws kept, the scissor set to the target's top-left pixel in `doShadowStripIn`, so
+  the row's change is the volumes' fill alone and what is left against the baseline is their vertex,
+  binning and draw cost;
 - `list 3: the shadow count's pass not drawn, its box and window kept (priced)`: the count's passes
   (the one draw's GS-size pass, the full-size pass, the seven draws, the box reduce) left out at
   their own sites; the box, the stencil window's close, the levels' bookkeeping, the scans and so
@@ -198,11 +202,53 @@ made NOPs`.
   self-test passed and the frame has a list 4-6 command on SCENE it may take): every such command
   drawn whole, what leaving its zero work out is worth
   ([RENDER_PERF_2.md](RENDER_PERF_2.md#lists-4-6s-zero-work-not-drawn));
+- `lists 4-6's draws wholly hidden by depth left out` and `lists 4-6's triangles wholly hidden by
+  depth left out (marked hidden in their meshes as the content table marks)` (exact; `rd_zhide.c`,
+  `rd_zhide_model.c`, where the frame has a list 4-6 VU mesh): what the fragments that SCENE's
+  depth hides cost on the device, priced before any culler is built for them. At the row's apply,
+  once a frame, the CPU draws SCENE's depth as a lower bound from the draws before (a draw that
+  may not write a texel, alpha-tested, DATE or clipped, never raises it; a depth writer it does
+  not draw ends the choice), takes its least within 2 texels, and tests each list 4-6 VU mesh
+  under GEQUAL fragment by fragment with the culler's margin (4096 + Z / 2^17). The first row
+  leaves out every draw whose every triangle is hidden (at `rd_replay_vu.c` `doVuDraw`); the
+  second marks each triangle hidden in every command of its mesh as the content table marks the
+  triangles it hides (`ICO_VU_MARK_HIDE`, every draw path's rule; the mesh's marks uploaded once,
+  its shared list made again, put back at the restore; merged draws stay merged), so its vertex
+  work stays and its fragments go (built, not offered: on lavapipe's stage 40 sandstorm frame its
+  marks changed the picture from before list 5 and the baselines after it, while on the boat it
+  was exact). Each counts what it left out (`rowReplaced`: draws, or
+  triangles), so a row that left out nothing is flagged; the log has one line a frame, `bench:
+  hidden by depth (SCENE WxH, CPU): N list 4-6 candidates, F fragments; draws hidden D (F
+  fragments); triangles hidden T (F fragments), marked P (F fragments) ...`. `rd_replay_tool
+  --sheet-tris WxH` prints the same choice on the CPU ("the bench rows' choice");
+- `list 0: the Hi-Z test on (tile profile)` and `list 0: the Hi-Z test off (the frustum skip
+  alone)` (exact; `rd_vis.c` `rd__vis_bench_row`, where the frame has a list 0 VU draw): what the
+  port's occlusion test (frustum and Hi-Z, list 0's draws wholly behind the depth the opaque draws
+  before them wrote) is worth on a tile-based GPU, whose profile runs the frustum skip alone. The
+  first row sets the test on, so its CPU time and the draws it leaves out are both in the row's
+  time; the second sets the frustum skip alone, the tile-based profile's way, for the GPUs whose
+  profile has the test on. The first counts the list 0 draws the test left out in each picture,
+  the second the draws the test leaves out on the frame (worked out once, at the row's apply, by
+  the test run on the CPU), which it draws (`rowReplaced`). The test itself is the play path's,
+  so a play-time form exists already (`[dev] cull = full`); the rows price it.
+  `rd_replay_tool --l0-fill WxH` counts list 0's fill on the CPU for a frame: fragments, those
+  passing the depth test in draw order, what an ideal occlusion test and the Hi-Z test leave out,
+  and the passes under the front to back orders;
 - `the crack fill's snapshot by a copy of SCENE, its pass loaded (not the swap)` (exact, where the
   swap's self-test passed and the swap is on; `the crack fill's snapshot by the swap: ...` where it
   is off): the swap's worth ([RENDER_PERF_2.md](RENDER_PERF_2.md#the-crack-fills-snapshot-on-the-bench));
 - `list 0: SCENE's pass ended and begun once more at its middle (priced)`: the extra break as
   list 3's, armed from list 0's middle command.
+- `list 0: SCENE's pass broken at its middle, depth and stencil not stored or loaded (priced)`,
+  `list 0: SCENE's pass broken at its middle, nothing loaded after it (priced)` and `list 0:
+  SCENE's pass broken at its middle, its depth and stencil not loaded after (priced)`: the same
+  break with its attachments' bytes taken out step by step (`rd__cost_split_break_ops`, at the
+  pass's begin: the second half's loads made DONT_CARE, a clear kept; for the third also the
+  first half's depth and stencil stores), each op changed counted in the row's replaced count:
+  a boundary's own price against its loads and stores
+  ([RENDER_PERF_3.md](RENDER_PERF_3.md#where-the-gpus-time-sits-by-pass)). Planned after the
+  glow's rows, so the 32-row table drops these first, the last named first (the lamps frame
+  1-1151 keeps the first two on lavapipe).
 A row drawing list 0 into a smaller target is not built (it would price a different picture, not
 a part of this one). The scene's pixel shaders have no fog or specular term to leave out: the fog
 is a pass of its own after the scene (its rows are the bench's fog rows) and the GS has no
@@ -286,9 +332,62 @@ colour 0.0/16.7 depth 0.0/20.9; 3 list 3 count colour 0.0/0.4 depth
 54.2 (colour 34.4, depth 19.8), stored 120.3 (colour 70.0, depth 50.3), copied 0.1`
 
 With a break row's delta (the ms a reload of SCENE costs) and the MB a reload moves from this
-line, a reader can multiply out what the other reloads of the frame cost. Test: `rd_cost_split_ab`
+line, a reader can multiply out what the other reloads of the frame cost. The pieces' times in the same
+order come from the baseline's replays timed piece by piece (one every 250 ms, as every replay of
+the bench is; `port/render/rd_pass_order.h`), once a frame (the form; no phone figure yet):
+
+`bench: frame 1 | passes in order (the baseline's replays timed piece by piece, one every 250
+ms): 41 timed replays, the span's median 38.50 ms; each piece: its median GPU ms (its share of the
+span), draws, MB colour loaded/stored, depth loaded/stored, cleared: 1 before list 0 none 0x0 0.06
+(0 %) 0 draws; ...; 4 list 0 SCENE 3042x1440 ... c 0.0/16.7 d 0.0/20.9 clr 37.6; ...; the medians
+summed N ms`
+
+`tools/phone_report.py passes LABEL` prints it as a table a frame (and the window's 10 s line
+`window: GPU passes in order: ...` a scene); the traffic line alone where a build has no times. Test: `rd_cost_split_ab`
 ([TESTING_PROGRAMS_RENDER_2.md](TESTING_PROGRAMS_RENDER_2.md)).
 
+
+**List 0's price rows** (`port/render/rd_l0_price.c`, `rd_l0_price.h`): four priced rows of the
+scene family, `ROWS=lean_passes`, offered where the frame has list 0's actions, the lean entries
+are on and the device blends with two outputs. Each replaces the fragment entry of every pass of
+lists 0 to 2 that a lean entry (or its early twin) draws by a price entry with the row's DrawCB
+word: the lean pixel as it is (the control), a constant colour (the texel's alpha read only where
+the alpha test is on), a constant texel (no texture read), and no side band test and no integer
+rounding. Each adds the passes it turned to the record's replaced count and logs once a frame
+`rd: l0 price: <row>: lists 0-2's lean passes by vu_np_price_nd_ps, vu_np_price_ps and
+vu_np_price_early_ps with the word W (turned so far: N, D, E; two-pass passes left T, unmade U)
+(the rc bench's row; replay R; reported once a frame)`, or once `rd: l0 price: the rows not
+offered: <why>`. Read the other three against the control
+([RENDER_PERF_3.md](RENDER_PERF_3.md#list-0s-fragment-work-priced)).
+
+**The experiment rows** (`port/render/rd_try_rows.c`, `rd_try_rows.h`): priced rows of the adreno
+family alone, run where `ROWS` names them (`ROWS=tryrev`: every name begins "tryrev:"; offered first then, ahead of the bench's cap of variants). Most change
+the picture; none is on in play. The aura's work buffer at the game's size (where the frame has a
+list 8 command above 1x: AURA_WORK made again at the GS frame's size with a depth of its own,
+taken down from SCENE's once a replay by `depth_down_ps`), list 11's fade folded into the
+reduction past the fades fold's two-step refusal (where the frame has a list 11 command), the
+scene at 0.85 and at 0.75 of its size each way (every named target made again at the scale;
+the present draws the smaller picture over the same window), and the glow's WORK2 at the game's
+size (the lamps' LOWRES in force, WORK2 made again). Each adds what it changed to the record's
+replaced count (the draws moved onto AURA_WORK, the sprites folded, a replay drawn at the row's
+size) and logs once `rd: try rows: <what> (... reported once)`. Each row's measured picture
+difference is in [RENDER_PERF_3.md](RENDER_PERF_3.md#experiments-priced-by-rows).
+
+**The vertex price rows** (`port/render/rd_vtx_price.c`, `rd_vtx_price.h`): nine rows of the scene
+family, `ROWS=vertex_price` (every name ends "(vertex price)"), offered where the frame has list
+0's actions. They change SCENE's first render pass of the replay (list 0's: lists 0 to 2 and the
+shadow volumes) or its second (list 3's: the composites, the fog, lists 4 to 6), at the GPU draw
+itself (`rd_occlusion.c`'s two draw wrappers; a merged run is one GPU draw); a mesh draw is one
+whose bound vertex shader draws a VU mesh, grid or skinned command. List 0's pass: its opaque
+mesh draws (blending off, no stencil, no destination read) drawn twice, the same draw again
+(exact); every mesh draw drawn twice, the repeat with colour and depth writes off; every other
+mesh draw left out; each mesh draw's first half of its triangles alone; each mesh draw of 6 or
+more triangles split in two draws in order (exact); nothing drawn (its clear and store alone).
+List 3's pass: nothing drawn (its load and store alone); its mesh draws drawn twice, blended
+ones too (priced); its mesh draws drawn twice with the repeat writing nothing. Each adds the GPU draws it
+changed to the record's replaced count and logs once a frame `rd: vtx price: <row>: SCENE's pass
+P of the replay (the rc bench's row; replay R; reported once a frame)`. How to read them:
+[RENDER_PERF_3.md](RENDER_PERF_3.md#the-vertex-and-binning-side-of-the-big-passes-priced).
 ## Rows that keep the baseline's plans
 
 A knock-out row made its commands NOPs in the bench's copy of the frame, so every scan before the
@@ -348,7 +447,13 @@ The last step's rows, where list 11 draws and the self-test passed ([WORK_BUFFER
 10 to 12's screen draws on SCENE as before, the letterbox's bars with their Z write by `sprite_ps`
 and their passes with the depth loaded; `the last step's passes with SCENE's depth attached (its
 dead Z writes off)` (exact) keeps the depth attached with the writes off, so the two rows apart
-price the attachment and the writes each.
+price the attachment and the writes each. Where SCENE's depth is read after the step instead (the
+upscale point, an effects program), `list 11 in SCENE's pass with its depth
+loaded and stored (not in a pass without SCENE's depth or with it read-only)` (exact) draws the
+pause menu's list as before list 11 had a pass of its own; where that pass is off, the row reads `list
+11 in a pass without SCENE's depth (or with it read-only where a draw tests it), not with the depth
+loaded and stored` and turns it on. Each prices the 20.9 MB depth load and store at the Pixel 4 XL's
+SCENE, measured only on a frame whose list 11 draws (the pause).
 
 ## What each row changed
 
@@ -370,8 +475,12 @@ a knock-out, a cost split row but the extra breaks, the crack fill off or withou
 motion blur's and the softening's parts left out, DATE's set-ups left out) is flagged
 (`bench_plan.h` `ICO_BENCH_FLAG_*`) where its passes rose (`passes_up`), its loaded megabytes rose
 by more than 0.25 MB (`loaded_up`), or its picture came out slower outside the noise (`slower`);
-any row whose alternations' range spans 0 is `inside_noise`. A flagged row is mislabelled until
-the code explains it.
+any row whose alternations' range spans 0 is `inside_noise`. A row that replaces draws by a body
+of its own (`RdBenchVariant.replaces`: the reduction rows among them) counts the draws it replaced in each
+timed replay (`RdPerfRecord.rowReplaced`); its line adds `| replaced 9 draws by its own body in 6
+of 6 timed replays`, and it is flagged `replaced_none` where no timed replay replaced a draw (the
+row did not apply: its time is the baseline's) or `replaced_part` where some did not. A flagged
+row is mislabelled until the code explains it.
 
 The CSV keeps its first 30 columns as they were (tools read the frame at 0, the name at 3, the
 picture at 9 and the delta at 18) and adds after them: `loaded_mb, stored_mb, area_mpx` (the row's
@@ -411,6 +520,22 @@ the baseline's own replays come from every row's halves. The old delta (column 1
 computed on the same blocks: each row's half against its alternation's baseline half. Which of
 the two is tighter on the phone is not known until a run prints both.
 
+**Picture time and GPU time.** The paired differences are picture times: the wait for the
+picture, which a stall on the CPU side moves as much as the GPU's work. `tools/phone_report.py
+rows` prints each row's GPU delta beside them (the `GPU ms` column: the row's `gpu_ms` less the
+frame baseline's, the device's timestamps around the picture's work) and the baseline's GPU ms in
+the frame's head line; the verdicts still read the picture time. Price a GPU cut by the GPU
+column. On the Pixel 4 XL one kept lamps frame's baseline took 71.27 ms of picture time and
+40.69 ms of GPU, so every row on it read about 30 ms faster in picture time; in the GPU column
+the glow not drawn was -5.25 ms and lists 4-6's zero work drawn whole -0.16 ms.
+
+**The 10 s line's per-list figures are spans.** `where: GPU a picture` books each list the GPU
+time between its timestamps. On a tile-based GPU that span also holds stores and resolves the
+pass before it caused, so it is not what leaving the list's work out saves. The reduction (list
+12) spans 3.0 to 4.8 ms in every scene on the Pixel 4 XL. Where the present from SCENE did not
+draw it (three kept first-room frames), the picture took 0.84 to 0.92 ms more GPU, not less. A
+cut is priced by its bench row, not by the span.
+
 ## The untimed pass
 
 Every variant is drawn once untimed before the first timed replay, and again while a replay of it
@@ -437,8 +562,10 @@ a pipeline (M pipelines), U not presented, Z with no picture time`.
 The run's cap times about two frames of 70 rows on the Pixel 4 XL. The remote's `bench-run ROWS`
 ([ANDROID_REMOTE.md](ANDROID_REMOTE.md)) names the rows each kept frame times beside its baseline
 (`port/platform/bench_rows.h`): one word of items joined by `+` or `,`, each a family (`effects`:
-the motion blur, the softening, the aura, the fog and the crack fill, the reduction and the
-present, the pause menu; `scene`: list 0 and the scene's draw paths; `shadows`: list 3; `glow`:
+the motion blur, the softening, the aura, the fog and the crack fill (the fog alone, lists 4-6
+without the fog, the fog's table sprite apart from its offset sprite, the sheets reduced where the tests ask it), the reduction and the present, the pause
+menu; `scene`: list 0 and the scene's draw paths; `shadows`: list 3 and its units' rows (the count's window and box, the
+shadow rectangles, the snap tiles, the DATE snapshot's area); `glow`:
 the glow's chain, lamps, mask and paste; `nodual`: the scene without dual-source blending and its
 helpers; `floor`: the floor's account of the picture, [below](#the-floor), run only when named;
 `adreno`: one mechanism of a tile-based GPU a row, [below](#the-adreno-rows), run only when named;
@@ -511,6 +638,26 @@ recorded, bound and drawn as before, its vertices shaded and its triangles binne
 none of its pixels are drawn. A less this row prices list 0's raster, depth test and pixels; this
 row less `floor A less list 0's draws` prices its draws, state changes, vertices and binning.
 
+**Lists 1 and 2's work**, on A, each against A. Lists 1 and 2 are drawn after list 0 in its
+pass on SCENE, with no pass of their own: the characters' blended parts (list 1) and the
+scenery's blended cards and the sky (list 2), nearly every draw under the alpha test's split
+(a pass that writes Z where the alpha test passes, then a pass that does not where it fails). On
+the opening's lamps frames they rasterise about 30 M fragments a picture at the Pixel 4 XL's
+size (counted on lavapipe at its setting), of which the depth test keeps about 7 M; on the
+halls' frames about 0.1 M. The rows:
+`floor A less list 1's draws, its passes kept (priced)` and `... list 2's draws ...` (left out at
+the RHI as floor B's); `floor A, list 1 under a one-pixel scissor: its vertices and draws, no
+pixel (priced)` and list 2's (list 0's scissor row on that list alone); `floor A, list 1
+untextured: no texture, alpha test or blending (priced)` and list 2's (so drawn once, not split);
+`floor A, lists 1-2 with neither depth test nor Z write: every fragment shaded (priced)` (what the
+depth test saves them: about nothing if the GPU pays for a fragment the test rejects as for one
+it keeps); and `floor A, lists 1-2 without their Z write, the test kept (priced: the picture
+changes)` (their passes that discard and write Z drawn without the write: what testing those
+fragments after the pixel costs, against testing them before it). Each form is forced from the
+list's start, carried into list 2 for the two-list rows, and the lists' own state is put back at
+the first list past them. A less the scissor row prices the list's raster, depth test and
+pixels; the scissor row less the draws-left-out row its draws, vertices and binning.
+
 **The loads and stores**, against the baseline: `floor: one pass more loading and storing
 SCENE's colour, nothing drawn` and `... SCENE's colour, depth and stencil` (exact: their
 pictures go through the picture check) begin one render pass more on SCENE after the walk's
@@ -542,8 +689,8 @@ floor's account (`port/platform/bench_plan.h` `ico_bench_floor_line`), a line a 
 picture from the bottom up, each layer what it adds over the nearest layer below it the run has
 (its row's paired median against the baseline less that one's, the spread from the two rows'
 quartiles, and the running total), closed by the baseline; then the passes (E, D, the
-baseline's draws), list 0's forms against A or the baseline, and the loads and stores against
-the baseline; each line with the passes, draws and MB loaded and stored the layer moved. The
+baseline's draws), list 0's forms against A or the baseline, the loads and stores against
+the baseline, and lists 1 and 2's rows against A; each line with the passes, draws and MB loaded and stored the layer moved. The
 form (the figures illustrative, not measured):
 
 `bench: frame 1 | floor | the picture: + list 3, the shadows (A3) | adds +6.00 ms over A (+4.00
@@ -574,9 +721,13 @@ alone beside the baseline on every kept frame; they are never in a run without R
 | LRZ ended at list 0's first draw by an empty draw | a draw writing no fragment under the depth test ALWAYS with Z write on before list 0's first draw: the frame without the low-resolution depth test in SCENE's first pass | yes |
 | the same empty draw at list 2's end | its own cost (LRZ then past its use) | yes |
 | lists 0-2's blended draws without their Z write | a blended draw writing Z stops the low-resolution depth's writes for the rest of the pass | priced |
+| 4 layers failing the depth test at list 2's end | four full-target draws at the far plane under the depth test GREATER with no Z or colour write in SCENE's open pass: what rejecting 17.5 M fragments costs with the low-resolution depth as lists 0-2 left it | yes |
+| the 4 failing layers after the LRZ-ending empty draw | the same after the empty draw of the row above: their rejection one pixel at a time | yes |
+| the 4 failing layers before lists 0-2's first blended draw with Z write | the same layers just before the draw from which on the low-resolution depth takes no more writes by the rules: whether it grew after that draw | yes |
+| lists 0-2's blended draws without Z write, then the 4 failing layers | the blended draws' row with the layers: what the low-resolution depth would hold had they not written Z | priced |
 | the motion blur's draw by a constant colour in its pass | the motion blur's draws (its inside and four edge rects) replaced, in its own pass after its swap, by one full-target draw of a constant colour: the pass with a minimal draw | priced |
-| the motion blur's draw by one load of DISPLAY; four loads of DISPLAY; one load of its snapshot; one of each | the same place, one draw through `adreno_probe.hlsl` reading the motion blur's source (DISPLAY: the picture before, at constant offsets), its snapshot (the target before the sprite, written by the pass just before), or both | priced |
-| the motion blur's draw by its arithmetic at fixed offsets; without its lerp (no snapshot); with DISPLAY as its snapshot | the motion blur's sums (the GS bilinear of four DISPLAY texels, the lerp with the snapshot by FIX / 128) with constant offsets and weights, no position or table read; the same writing the bilinear alone; the same with DISPLAY bound in the snapshot's place (no second full-size image) | priced |
+| the motion blur's draw by one load of DISPLAY; four loads of DISPLAY; one load of its snapshot | the same place, one draw through `adreno_probe.hlsl` reading the motion blur's source (DISPLAY: the picture before, at constant offsets) or its snapshot (the target before the sprite, written by the pass just before); the one-of-each probe was retired for the list 0 price entries' slots | priced |
+| the motion blur's draw by its arithmetic at fixed offsets; with DISPLAY as its snapshot (the no-lerp probe retired for the list 0 price entries' slots) | the motion blur's sums (the GS bilinear of four DISPLAY texels, the lerp with the snapshot by FIX / 128) with constant offsets and weights, no position or table read; the same writing the bilinear alone; the same with DISPLAY bound in the snapshot's place (no second full-size image) | priced |
 | the motion blur's inside alone, its edge rects left out | the motion blur's own entries, the four rects beside its inside not drawn (their texels not written) | priced |
 
 "Blend on" in the probe draws is the constant blend ONE / ONE_MINUS_CONSTANT with the constant 0
@@ -592,9 +743,9 @@ and 4.38 Mpx away, and the bench's pass and megabyte columns read the same for t
 motion blur off), each against the "not drawn" row and the others on the same frame: the constant
 colour the pass with a minimal draw; one load of DISPLAY less that a read; four less one three
 more at constant offsets; the snapshot's one load against DISPLAY's the image the pass just before
-wrote against the picture before; one of each two images; the arithmetic at fixed offsets against
-the baseline the motion blur's position and table reads and its edge draws; the arithmetic less
-the same without its lerp the snapshot and the lerp; less the same with DISPLAY as its snapshot
+wrote against the picture before; the arithmetic at fixed offsets against
+the baseline the motion blur's position and table reads and its edge draws; the arithmetic
+less the same with DISPLAY as its snapshot
 the second full-size image; the baseline against the inside alone the edge draws.
 
 Lines, once a frame each: `rd: adreno: <row>: <what> (the rc bench's row; replay R; reported
@@ -607,7 +758,113 @@ inside the open pass, the walk's target not SCENE with its depth). The motion bl
 draws: its source read four times (the source 3040x1440, FIX 36)`, and its inside alone `the
 motion blur's inside drawn alone, 4 edge rects beside it left out (their texels not written)`.
 
+The sheet fold's price rows (`port/render/rd_sheet_price.c`) are in the same family and run the
+same way (ROWS `sheet_fold`): on the frame's longest run of stacked additive sheets (the boat's 21
+fog sheets) the run not drawn, the run drawn with a 1 x 1 texture, and with its blend off; all
+priced. The probe rows of one full-target draw of N taps are retired, and so is the fold they
+priced, with its own rows (every form a measured loss on the Pixel 4 XL:
+[RENDER_PERF_3.md](RENDER_PERF_3.md#the-boats-stacked-sheets-folded)). Lines: `rd: sheet price:
+<row>: <what> (the rc bench's row; replay R; reported once a frame)`. What they decide:
+[RENDER_PERF_3.md](RENDER_PERF_3.md#the-boats-stacked-sheets-priced).
+
 Test: `rd_adreno_ab` ([TESTING_PROGRAMS_2.md](TESTING_PROGRAMS_2.md#portrendertest)).
+## The reduction's per-pixel work
+
+On the Pixel 4 XL the reduction's sprite (SCENE into DISPLAY at one texel a pixel, 4.38 M pixels
+at 3042x1440) cost 4.1 to 4.7 ms where the present's plain copy over the same pixels cost 0.7 ms.
+Five rows in the effects family split that work by suspect
+(port/render/rd_reduce_rows.c, port/shaders/reduce_rows.hlsl). Each replaces only the reduction's
+draw (by whichever entry today's bind is) on a device with dual-source blending; everything else in
+the picture is the baseline's.
+
+| Row | The reduction's draw by | Prices |
+|---|---|---|
+| the present's plain copy | one sample at the interpolated uv, no tint, no fold, no blend, every channel written | the floor |
+| the plain copy in the reduction's pipeline state | the same body with its blend, dual source and write mask | the state |
+| the plain copy by Load | the texel read by Load at the pixel plus the whole offset | the dependent read |
+| the tint and fold in float | the texel by Load, the fades fold's steps and the tint in float alone | the candidate (exact: the bench checks its picture) |
+| the fades draw by sprite_straight_tex_ps | today's entry with the fold's steps left out, the tint alone in integers | the fold's steps |
+| under a one-pixel scissor | today's entry with a 1x1 scissor set at its bind; its pass begun and ended, SCENE bound and made readable as today | the pass and what the driver does to SCENE before it is read |
+| one constant texel | the plain copy in the reduction's state, every pixel sampling one constant SCENE texel | the spread of the reads |
+| a constant colour | the plain copy's outputs in the reduction's state with no texture read | the fill and DISPLAY's store alone |
+
+Every row changes the picture (priced) but the tint and fold in float. The rows are offered where the frame
+has the reduction and the straight-line entries' self-test passed. Each row's line counts the
+draws it replaced (`replaced_none` where it replaced none).
+
+How a row finds the draw: the reduction's sprite (rd_replay.c doBlurSpriteDraw) opens a window
+around its own draw (rd_present_scene.c rd__reduce_nearest_begin and _end). Inside it the
+sprite's DrawCB is noted (rd_pixel_plan.c rd__fill_draw_cb_extra), and the bind that later draws
+that key is turned to the row's body in rd_pipeline.c rd__set_pipeline, after every other entry
+turn, so the row takes the draw whichever entry today's bind is (the key's own module, the
+reduction's own entry sprite_reduce_ps or a straight-line entry). The window is the reduction's
+sprite whether it is read by nearest or by linear; the two rows that read by Load need the
+nearest read (one SCENE texel a pixel at a whole offset).
+
+Each row logs once that it took the draw: `reduction rows: <row>: the reduction's draw by
+reduce_row_float_ps in place of a straight-line entry (case 9, read by nearest; replay N; reported
+once a row)`, and once the first reason it kept today's entry: `... kept today's entry: <why>
+...`. Every way a forced row can miss the draw says one: the reduction's sprite filled no DrawCB
+(drawn another way), its key not sprite_ps's, a key without dual-source blending, read by linear
+for a Load row, a DrawCB of neither straight-line case, a draw noted and never bound with its key,
+noted and bound in different replays, a fades row on a draw without the fold, the module or
+pipeline not made. A row that replaced nothing and logged no line at all never saw the
+reduction's sprite (the frame drew none while it was in force).
+
+The float form's arithmetic (port/shaders/reduce_float.hlsli): a step of the fades fold is
+`cd + floor((A - cd k) / 128)` with `A = cs k + r` (r 0 or 64), the tint `min(floor(t c / 128),
+255)`. Every product is below 2^24 (texels and colours at most 255, k at most 0x80 by the fold's
+gate), and division by 128 is exact in binary floating point, so the float results are the
+integer ones. A step applies by a factor of 0 or 1 from `step()` on the count and on the bars'
+rows, so the body has no loop and no branch.
+
+Since the float form drew the same bytes on the phone, it draws the reduction in play
+(port/render/rd_reduce_float.c; [RENDER_PERF_2.md](RENDER_PERF_2.md#the-reductions-texel-function-in-float)),
+so the rows above now measure against it where its self-test passed (a row's taken line names
+the entry it replaced). The effects row `the reduction's draw by today's entry (not its float
+bodies: Load and g in float, the identity's plain copy)` (on by default; off: `the reduction's
+draw by its float bodies: ... (not today's entry)`) prices it, exact, offered where the
+reduction is drawn and its self-test passed; its draws count in the CSV's replaced column (the
+off row counts the draws the float bodies would have taken).
+
+## The glow's clean-up left out
+
+Two rows in the effects family (and the glow family) price a cut of the glow in a lamps picture
+([RENDER_PERF_2.md](RENDER_PERF_2.md#the-glows-clean-up-skipped-in-a-lamps-picture)): the glow's
+clean-up (two sprites of SCENE's alpha alone) left out (port/render/rd_glow_cleanup.c), offered
+where the frame has the glow's paste:
+
+| Row | The glow |
+|---|---|
+| the glow's clean-up (...) left out in a lamps picture whose paste rewrites the alpha: on | the clean-up's two sprites not drawn, past the self-test's verdict |
+| the glow's clean-up left out in a lamps picture: off (drawn) | the clean-up drawn, as before |
+
+Each row is exact (the cut's self-test proves the bytes on the device). Each counts what it turned
+in each timed replay (`RdPerfRecord.rowReplaced`): the on row a sprite left out where the run drew
+it, the off row a sprite drawn where the run left it out. A row that turned none is flagged
+`replaced_none`: on a release candidate whose self-test passed the on row turns nothing (read the
+off row), and a frame that is not a lamps picture turns nothing in either.
+
+## AURA_WORK's clear pended at its first touch
+
+Two rows in the effects family price the clear-only pass of AURA_WORK (a full-size colour pass
+that clears and stores AURA_WORK with no draw, in every hall and boat picture without an aura
+object): the clear the clear skip left undrawn pended at the target's first touch, where the aura's
+black sprite's own clear replaces it (port/render/rd_pass_cut.c, [WORK_BUFFERS.md](WORK_BUFFERS.md)
+"The clear skip"), offered where the clear skip is on and the pending's start-up self-test passed:
+
+| Row | AURA_WORK's clear |
+|---|---|
+| AURA_WORK's clear pended at its first touch (no clear-only pass): on | pended at the first touch, past the self-test's verdict |
+| AURA_WORK's clear pended at its first touch: off (drawn at the replay's start) | its own pass at the replay's start, as with the pending off |
+
+Each row is exact (the self-test proves the bytes on the device). Each counts the clears it moved
+in each timed replay (`RdPerfRecord.rowReplaced`): the on row a clear pended, the off row a clear
+drawn at the replay's start that the pending would have taken. A frame whose replay has no lazy
+clear of AURA_WORK at its start (no clear-only pass to remove) turns nothing in either. The single row beside them
+(`AURA_WORK's clear drawn at the replay's start (not pended at its first touch)` or `... pended at
+its first touch (the clear cut on)`) is the run's own default turned the other way.
+
 ## Frame files: every build timed on the same frames
 A kept frame is a different picture from run to run (the play frame's number, the scene's
 moment), so a baseline change between two runs mixes the build with the picture, and a frame
@@ -652,9 +909,112 @@ the median GPU time of three pictures in a row ([Held frames](ANDROID_REMOTE.md#
 the rules, which frame the copy takes when the measured one has left the renderer's ring, what a
 copy costs and when it is made, the memory bound). They are held in memory, written by `held-save`
 to `remote/frames/` with `held.tsv`, and timed later as frame files (above). A held frame is not one
-of the bench's kept frames: the bench's 12 frames a process, its 192 MB, its rows a frame and its
+of the bench's kept frames: the bench's 13 frames a process, its 192 MB, its rows a frame and its
 300 s cap are its own. `tools/phone_run.py run worst-capture` plays the whole play-through with the
 worst mode on and pulls the frames with a `manifest.tsv` that `frames-bench` reads; `--at-from RUN`
 on it or on `frames-capture` turns a run's slowest seconds into moments; `tools/phone_report.py
 under RUN --frames DIR` lists a run's seconds under 30 pictures a second by stage and the frame
 that covers each ([Reading the runs](ANDROID_REMOTE.md#reading-the-runs)).
+
+## The calibration pass
+
+**How the GPU time is measured.** A replay's GPU time (`RdPerfRecord.gpuMs`, the rows' `GPU`
+and the CSV's `gpu_ms`) is the span from its first timestamp (`RD_PERF_TS_BEGIN`, after the frame
+slot's wait) to its last in the order written (`RD_PERF_TS_PRESENT`, after the present's blits),
+read RHI_FRAMES_IN_FLIGHT replays later (`rd_perf.c` `rd__perf_collect_gpu`). Between them each
+list's end and each effect's change writes a stamp, and a replay timed piece by piece (one every
+250 ms of wall time, or every replay under `[dev] perf_passes`) writes one before every render
+pass (`rd__perf_pass`), so passes are bracketed only in those replays; the bench's rows read the
+whole span. It is wall time on the GPU's counter: the same work run at a lower clock reads
+longer, and work taken out may leave the span as it was if the clock drops with it.
+
+**The pass.** While the bench runs a kept frame, every replay (warm-ups, timed halves, the
+picture check's) ends its walk with one render pass of its own (`port/render/rd_gpuclock.c`,
+called from `rd_replay.c` after the walk's last pass and the rows' passes there, before the
+present's pass and the submit): a 2048 x 2048 RGBA8 scratch target cleared at its load and now stored (an earlier phone run read 0.06 ms for the unstored 1024 x 1024 form, too small to judge),
+16 full-target draws of the adreno rows'
+`adreno_bilinear_ps` behind `fx_rect_vs` (one bilinear tap of the renderer's 1 x 1 dummy texture
+a pixel, the constant blend whose output is the target's own colour: every layer shaded and
+blended), the same work every replay of every row. Two timestamps of its own bracket it (the two
+indices above the pieces', outside the order the span is read from); their difference is the
+replay's calibration time (`gpuCalMs`), and the picture's `gpuMs` and display wait (the stretch
+from the last list's stamp to the present's list, which holds the pass) are given without it.
+The pass adds one pass and 8 draws to every replay's counts, the baseline's too, so the rows'
+differences are as before. In a replay timed piece by piece the walk's last piece holds it (no
+piece of its own). Said once a run:
+
+`rd: bench: calibration: every replay of the bench ends its walk with one pass of its own on a
+2048x2048 scratch target (cleared and stored, so a tiler cannot drop it): 16 full-target draws of adreno_bilinear_ps (one
+bilinear tap of a 1 x 1 texture a pixel, the constant blend that keeps the target's colour),
+timed by two GPU timestamps of its own and taken out of the picture's GPU time (said once a run)`
+
+Each row's line adds `| calibration 0.912 ms (0.905-0.920, n 12) |` after its wait (the figures
+illustrative), and the CSV the columns `cal_ms, cal_q1_ms, cal_q3_ms, cal_n` after `flags`. A
+device without timestamps, or a pass still open at the walk's end, says once why it was not
+drawn.
+
+**Reading it.** The calibration is a fixed amount of work. If the GPU's clock follows its load,
+a row that leaves work out times it slower than the baseline on the same frame (the clock fell
+with the load) and a row that adds work faster; if not, every row times it within the baseline's
+own spread. `tools/phone_report.py rows` prints each row's `cal ms` and a line a frame:
+`calibration: largest 1.500 ms (the glow not drawn (priced)), smallest 0.980 ms (one extra pass
+break): ratio 1.53 over 3 rows with the baseline, the baseline 1.000 ms (IQR 0.990-1.010); GPU
+clock 427-585 MHz` (illustrative). A ratio near 1 with the baseline's IQR covering every row: the
+clock held; a ratio well above the baseline's spread with the knock-out rows on the slow side:
+the governor absorbed the work taken out, and those rows' GPU deltas understate what they save
+at a fixed clock (at the baseline's clock the row's work is about its GPU time divided by its
+calibration time's ratio to the baseline's; the baseline's GPU time less that is what it saves).
+
+**The clock's files.** At the bench's start (once a process) the app opens the kgsl files from
+its own process and logs what each answered, the value or the error:
+
+`rd: GPU clock files from inside the app: /sys/class/kgsl/kgsl-3d0/gpuclk permission
+denied (errno 13); /sys/class/kgsl/kgsl-3d0/devfreq/cur_freq ...; ... the bench cannot read the
+clock: the calibration draw's time stands for it (Android gives an app no API that names the
+GPU's clock)` (the answers illustrative: the phone's are not known yet). Where `gpuclk` or
+`devfreq/cur_freq` reads, every replay samples it when posted (`rd_bench_run.c` `post`), and
+`gpu_busy_percentage` where that reads; the row line adds `| GPU clock 585 MHz | GPU busy 80 % |`
+(medians) and the CSV `gpu_mhz, gpu_busy` (-1 not read). The sample is the clock while the GPU
+runs the replays before the one posted (two in flight), so it is the row's neighbourhood, not
+the replay itself.
+
+**Off.** On by default in the window's bench; rd_replay_tool's bench draws it only with
+`ICO_RD_BENCH_CAL=1` (the host's lavapipe runs keep their length), and `ICO_RD_BENCH_CAL=0` turns
+it off in both (tests only: no config key). Test: `rd_gpuclock_ab`
+([TESTING_PROGRAMS_RENDER_2.md](TESTING_PROGRAMS_RENDER_2.md)), `rd_gpuclock`
+([TESTING_PROGRAMS_RENDER.md](TESTING_PROGRAMS_RENDER.md)). Why and what an app can do about the
+clock: [RENDER_PERF_3.md](RENDER_PERF_3.md#does-the-gpus-clock-follow-its-load).
+
+## Platform switches for one start
+
+Switches below the renderer (the swapchain, its images, the depth format) need a fresh start: the
+swapchain and the device are made once. The phone tool selects them with `run ... --env
+NAME=VALUE` ([ANDROID_REMOTE.md](ANDROID_REMOTE.md#the-hosts-tool)): the game takes them from
+`<files>/remote/env.txt` before the renderer starts, for that start alone, a line each in the log.
+They are measurements, not settings (no config key). A price is two runs of one plan on one build,
+one with the switch and one without, at one thermal state (the gate), compared by the picture
+rate and the GPU lines in play (`tools/phone_report.py`); the bench's rows do not see them, since
+both halves of a row run on the same swapchain.
+
+| `--env` | What it changes | The picture | The log says |
+| --- | --- | --- | --- |
+| `ICO_VK_PREROTATE=0` | the swapchain in identity: the compositor turns every image (the phone held sideways reports a turned surface) instead of the present's last pass turning the picture into images made in the surface's own turn (the default) | the same | `rhi_vk: surface transform 0x2 (offered 0x...): presenting with identity, the compositor rotates ([dev] prerotate = false, ICO_VK_PREROTATE=0)` and the swapchain line's `pre-transform 0x1` |
+| `ICO_VK_SWAP_FIFO=1` | FIFO at the fewest images from the first swapchain (as the FIFO fallback), whatever vsync and the mailbox preference ask | the same picture; the pacing may differ | the swapchain line's `present mode fifo (vsync on, fifo asked (ICO_VK_SWAP_FIFO=1))` |
+| `ICO_VK_SWAP_USAGE=attach` | the swapchain's images made with the colour attachment usage alone (not the two copy bits), while the picture is turned into them (no copy reads or writes them then); Android turns the usage into the buffers' gralloc usage, which the driver may read to pick their layout | the same; a copy asked of one is refused with a line instead (a state picture or photo from an unturned output) | the surface facts line's `the images' usage 0x10 (the colour attachment alone: ICO_VK_SWAP_USAGE=attach)`; a refusal `rhi_vk: a texture copy refused: the swapchain's images have the colour attachment usage alone ...` |
+| `ICO_VK_FAKE_D24S8=1` | the scene's depth-stencil as D24_UNORM_S8_UINT (4 bytes a pixel) instead of D32_SFLOAT_S8_UINT (a float depth and a stencil plane); the sampled depth (the fog) then reads a copy first (`rd_core.c` `rd__sampled_depth`), work the default does not have | may change: 24-bit depth has less precision than the float depth the game's depth is compared in; priced only | `rhi_vk: depth-stencil: D24S8 in use (ICO_VK_FAKE_D24S8) ...` and the facts line's `(in use D24S8)` |
+
+Every start also logs the surface's facts once (and again when the images' usage changes), read
+only:
+
+`rhi_vk: surface facts (read only): composite alpha offered 0x8 (inherit only (the system's window
+decides whether the picture is opaque)), asked 0x8; the images' usage 0x13 (colour attachment and
+both copies), offered 0x9f; images 5 (the surface's least 2, most 64); current extent 3040x1440,
+transform 0x2 (offered 0x10f); offered: VK_QCOM_render_pass_transform no, VK_KHR_incremental_present
+yes, VK_KHR_shared_presentable_image yes, VK_EXT_swapchain_maintenance1 no; depth-stencil D32S8
+attachment yes sampled yes, D24S8 attachment yes sampled yes (in use D32S8); lazily allocated
+memory yes` (the figures illustrative: the phone's are not known yet).
+
+The compositor's side (whether the game's layer reaches the display as an overlay plane or is
+drawn by the compositor's GPU) is read by `phone_run.py surfaceflinger` and, once in play, by
+new-game-through ([ANDROID_REMOTE.md](ANDROID_REMOTE.md#the-hosts-tool)). Why each switch and what
+the code does today: [RENDER_PERF_3.md](RENDER_PERF_3.md#the-platform-below-the-renderer).

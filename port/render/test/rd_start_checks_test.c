@@ -16,6 +16,10 @@
  *            any check's after its last ended not counted; nested checks
  *            (the lamps' list inside the crack swap's) take the outer unit's
  *            turn as their own only for the outer unit;
+ *   probe    the two-way line's probe of the native draw's check: the native
+ *            draw's own inside it, another unit's counted as during the
+ *            native draw's check, the native draw's after it counted during
+ *            the two-way check, no order changed, refused outside a check;
  *   lines    the round's three lines (sizes, times, the made-before list)
  *            and the second round's "again" lines without the turn rule;
  *   watch    ICO_RD_CHECKS_WATCH=0: nothing counted;
@@ -246,6 +250,47 @@ static void testRound(void)
     free(log);
 }
 
+/* the two-way line's probes (rd_vu_lean.c rd__vl_twoway): the native draw's
+   check drawn inside the lean unit's two-way check */
+static void testProbe(void)
+{
+    setEnv("ICO_RD_CHECKS_WATCH", "1");
+    rd__checks_init();
+    logBegin();
+    run(RD_CHECK_BLEND);
+    rd__check_probe_begin(RD_CHECK_NATIVE);                    /* outside every check: refused */
+    rd__checks_note_pipeline(RD_VS_VU_NATIVE, RD_FS_VU, true); /* outside, before its turn */
+    rd__check_probe_end();
+    rd__check_begin(RD_CHECK_VL_TWOWAY);
+    rd__check_probe_begin(RD_CHECK_NATIVE);
+    rd__checks_note_pipeline(RD_VS_VU_NATIVE, RD_FS_VU, true);  /* the probe's own */
+    rd__checks_note_pipeline(RD_VS_VU_NATIVE, RD_FS_VU, false); /* the probe's own */
+    rd__checks_note_pipeline(0, RD_FS_VU_LEAN_ND, false);       /* lean during the probe */
+    rd__checks_note_module("fx_box9x13_ps");                    /* box during the probe */
+    rd__check_probe_end();
+    rd__checks_note_module("vu_np_lean_nd_ps");                 /* the two-way's own */
+    rd__checks_note_pipeline(RD_VS_VU_NATIVE, RD_FS_VU, false); /* after the probe: counted */
+    rd__check_end(RD_CHECK_VL_TWOWAY);
+    rd__check_begin(RD_CHECK_NATIVE);
+    rd__checks_note_pipeline(RD_VS_VU_NATIVE, RD_FS_VU, false); /* its own */
+    rd__check_end(RD_CHECK_NATIVE);
+    uint32_t during, outside, order;
+    rd__checks_counts(&during, &outside, &order);
+    rd__checks_round_end("the start");
+    char *log = logEnd();
+    CHECK(outside == 1u);
+    CHECK(during == 3u); /* the lean draw, box's module, the native draw after the probe */
+    CHECK(order == 0u);  /* the probe neither begins nor ends the native draw's check */
+    CHECK(count(log, "rd: start-up checks: vu lean drew through a pipeline of vu_np_lean_nd_ps "
+                     "during the native draw check, between its own checks") == 1);
+    CHECK(count(log, "rd: start-up checks: box made the module fx_box9x13_ps during the native "
+                     "draw check, before its turn") == 1);
+    CHECK(count(log, "rd: start-up checks: native draw drew through a pipeline of") == 1);
+    CHECK(count(log, "during the vu lean two-way check, before its turn") == 1);
+    free(log);
+    setEnv("ICO_RD_CHECKS_WATCH", "");
+}
+
 static void testUnwatched(void)
 {
     setEnv("ICO_RD_CHECKS_WATCH", "0");
@@ -334,6 +379,7 @@ int main(int argc, char **argv)
     snprintf(s_logPath, sizeof(s_logPath), "%s", argc > 1 ? argv[1] : "rd_start_checks_test.log");
     testOwners();
     testRound();
+    testProbe();
     testUnwatched();
     testRepeat();
     testQuiet();

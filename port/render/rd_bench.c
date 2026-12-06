@@ -34,6 +34,7 @@
 #include "rd_const_spec.h"
 #include "rd_fog_one.h"
 #include "rd_paste_spec.h"
+#include "rd_hold.h"
 #include "rd_reduce_hw.h"
 #include "rd_mblur_spec.h"
 #include "rd_soft_hw.h"
@@ -54,12 +55,23 @@
 #include "rd_vu_early.h"     /* their early twins (RD_BENCH_S_VU_EARLY) */
 #include "rd_snap_tile.h"    /* the composites over the live tiles (RD_BENCH_S_SNAP_TILE) */
 #include "rd_aura_alpha.h"   /* the aura's AURA_WORK into WORK0 (RD_BENCH_S_AURA_ALPHA) */
+#include "rd_aura_lerp.h"    /* the moved paste's own entry (RD_BENCH_S_AC_LEAN) */
 #include "rd_vu_early.h"     /* their early twins (RD_BENCH_S_VU_EARLY) */
 #include "rd_snap_tile.h"    /* the composites over the live tiles (RD_BENCH_S_SNAP_TILE) */
 #include "rd_zero_cut.h"     /* lists 4-6's zero work (RD_BENCH_S_ZERO_CUT) */
+#include "rd_sheet_add.h"    /* their additive sheets within 2 levels (RD_BENCH_S_SHEET_ADD_*) */
+#include "rd_zhide.h"        /* what SCENE's depth hides wholly (RD_BENCH_S_ZHIDE_*) */
 #include "rd_vu_early.h"     /* their early twins (RD_BENCH_S_VU_EARLY) */
 #include "rd_snap_tile.h"    /* the composites over the live tiles (RD_BENCH_S_SNAP_TILE) */
 #include "rd_shadow_rects.h" /* the count and composites over rectangles (RD_BENCH_S_SHADOW_RECTS) */
+#include "rd_date_area.h"    /* the DATE snapshot's pass over its area (RD_BENCH_S_DATE_AREA) */
+#include "rd_glow_cleanup.h"  /* the glow's clean-up skipped (RD_BENCH_S_GLOW_CLEANUP_*) */
+#include "rd_reduce_window.h" /* STRUCT: the reduction into the window (RD_BENCH_S_RWIN_*) */
+#include "rd_fold_dead.h"     /* LETTERBOX: list 11's dead last sprites (RD_BENCH_S_FOLD_DEAD_*) */
+#include "rd_glow_rows.h"  /* GLOWROWS: the glow's paste over its rows (RD_BENCH_S_GLOW_ROWS_*) */
+#include "rd_vu_pp_rows.h" /* PREPASS: the VU pre-pass's rows (RD_BENCH_S_PP0..) */
+#include "rd_ro_stencil.h" /* PASSBREAK: the read-only pass's stencil (RD_BENCH_S_RO_STENCIL_*) */
+#include "rd_sheet_half.h" /* lists 4-6's sheets at reduced size (RD_BENCH_S_SHEET_HALF) */
 #include "rd_menu_lean.h"
 #include "rd_shadow_box.h"     /* the triangles clipped (RD_BENCH_S_SB_CLIP) */
 #include "rd_count_straight.h" /* the count by a fixed window (RD_BENCH_S_COUNT_STRAIGHT) */
@@ -71,6 +83,10 @@
 #include "rd_tail_depth.h" /* the last step without SCENE's dead depth (RD_BENCH_S_TAIL_*) */
 #include "rd_post_lean.h"  /* the paste's and the motion blur's lean entries (RD_BENCH_S_PL_*) */
 #include "rd_fog_early.h"
+#include "rd_fog_ro.h"
+#include "rd_volume_bounds.h"
+#include "rd_volume_pairs.h" /* the shared side quads left out (RD_BENCH_S_VOLUME_PAIRS_ON, _OFF, _ALL) */
+#include "rd_clear_due.h"
 #include "rd_turn_all.h"
 #include "rd_mblur_pass.h"
 #include "rd_aura_move.h"
@@ -78,14 +94,22 @@
 #include "rd_cost_split.h"  /* list 3's, list 0's and the glow's cost split */
 #include "rd_floor.h"       /* the floor's account of a picture */
 #include "rd_adreno_rows.h" /* the adreno rows: one mechanism of a tiler each */
+#include "rd_sheet_price.h" /* SHEETPRICE: the sheet fold's price (RD_BENCH_S_SP*) */
+#include "rd_l0_price.h"    /* LIST0PRICE: list 0's fragment work priced (RD_BENCH_S_L0P*) */
+#include "rd_try_rows.h"    /* TRYREV: the experiment rows (RD_BENCH_S_TR*) */
+#include "rd_vtx_price.h"   /* VTXPRICE: the vertex and binning side priced (RD_BENCH_S_VTXP*) */
+#include "rd_reduce_rows.h" /* the reduction rows */
 #include "rd_aa0_pairs.h"   /* the softening's AA0 by bilinear pairs */
 #include "rd_aa0_quads.h"   /* and by bilinear quads */
 #include "rd_aa0_fixed.h"   /* and at fixed taps */
 #include "rd_a1x_form.h"    /* and one entry a form */
+#include "rd_cost_rows.h"   /* the fixed-cost rows */
+#include "rd_f2b.h"         /* list 0's opaque runs front to back */
 #include "rd_zfirst.h"      /* the alpha-test splits by depth first, the alpha plan's row */
 #include "rd_vu_lean.h"     /* list 0's lean pixel entries' rows */
 #include "rd_mblur_forms.h" /* the motion blur's forms */
 #include "rd_mblur_gather.h"
+#include "rd_reduce_float.h"
 #include "rd_mblur_local.h"
 #include "rd_soft_fold.h"
 #include "rd_post_cost.h" /* the motion blur's and the softening's cost split */
@@ -258,6 +282,14 @@ static uint32_t classOf(const RdFrame *f, int l, const RdCmd *c, const RdStateBl
     if (l == 0 && c->type == RDC_MESH && area && area(f, c, st, user) > RD_BENCH_LARGE_SHARE) {
         k |= RD_BENCH_BIT(RD_BENCH_C_L0_LARGE);
     }
+    /* the fog apart from lists 4-6's sheets (the reduced sheets' rows,
+       rd_sheet_half.h): the fog's own commands, the rest of lists 4-6 */
+    const bool l46 = l >= RD_SHEET_HALF_LIST_FIRST && l <= RD_SHEET_HALF_LIST_LAST;
+    const bool fogOwn = (k & RD_BENCH_BIT(RD_BENCH_C_FOG)) && !(vu && l46);
+    k |= fogOwn ? RD_BENCH_BIT(RD_BENCH_C_FOG_ALONE) : l46 ? RD_BENCH_BIT(RD_BENCH_C_L46_REST) : 0u;
+    if (c->type == RDC_POST_STUB && c->b[0] == RD_POST_FOG) {
+        k |= RD_BENCH_BIT(RD_BENCH_C_FOG_SPRITE); /* the table sprite apart from its offset */
+    }
     return k;
 }
 
@@ -334,7 +366,7 @@ uint32_t rd_bench_mask(RdFrame *f, RdCmd *const orig[RD_LIST_COUNT],
 #define PC_FIRST RD_BENCH_S_PC_MB_NO_DRAW
 #define PC_LAST RD_BENCH_S_PC_SOFT_ONE_TAP
 #define AC_FIRST RD_BENCH_S_AC_SPLIT /* rd_aura_cost.h's modes, in its order */
-#define AC_LAST RD_BENCH_S_AC_L11_JOIN
+#define AC_LAST RD_BENCH_S_AC_LEAN
 
 /* what each switch was before the bench changed it (taken at its first
    change, given back by rd_bench_switches_restore) */
@@ -426,7 +458,8 @@ static void switchesRestore(void)
     if (s_sw.set[RD_BENCH_S_SCOPES]) {
         (void)rhi_bench_scopes(-1);
     }
-    if (s_sw.set[RD_BENCH_S_CLEAR_DUE]) {
+    if (s_sw.set[RD_BENCH_S_CLEAR_DUE] || s_sw.set[RD_BENCH_S_CLEAR_DUE_ON] ||
+        s_sw.set[RD_BENCH_S_CLEAR_DUE_OFF]) {
         rd__clear_due_bench_force(-1);
     }
     if (s_sw.set[RD_BENCH_S_PASSES]) {
@@ -487,6 +520,9 @@ static void switchesRestore(void)
     if (s_sw.set[RD_BENCH_S_FLAT_HW]) {
         rd__flat_hw_force(-1);
     }
+    if (s_sw.set[RD_BENCH_S_FLAT_EXT]) {
+        rd__flat_hw_ext_force(-1);
+    }
     if (s_sw.set[RD_BENCH_S_MASK_SPEC]) {
         rd__mask_spec_force(-1);
     }
@@ -534,6 +570,15 @@ static void switchesRestore(void)
     if (s_sw.set[RD_BENCH_S_VU_LEAN] || s_sw.set[RD_BENCH_S_VU_LEAN_ND]) {
         rd__vl_force(-1); /* list 0's lean pixel entries (rd_vu_lean.c) */
     }
+    if (s_sw.set[RD_BENCH_S_F2B_NEAR] || s_sw.set[RD_BENCH_S_F2B_FAR]) {
+        rd__f2b_force(-1); /* list 0's opaque runs front to back (rd_f2b.c) */
+    }
+    if (s_sw.set[RD_BENCH_S_FOG_NO_DRAW] || s_sw.set[RD_BENCH_S_FOG_ONE_PIXEL]) {
+        rd__cost_rows_fog_force(-1); /* the fog's table sprite as drawn (rd_cost_rows.c) */
+    }
+    if (s_sw.set[RD_BENCH_S_DATE_SKIP]) {
+        rd__cost_rows_date_force(-1);
+    }
     if (s_sw.set[RD_BENCH_S_CRACK_SWAP]) {
         rd__crack_swap_force(-1); /* the crack fill's swap (rd_crack_fill.c) */
     }
@@ -557,6 +602,15 @@ static void switchesRestore(void)
             rd__sstr_force(g, -1); /* rd_sprite_straight.c */
         }
     }
+    if (s_sw.set[RD_BENCH_S_SSTR_OWN]) {
+        rd__sstr_own_force(-1); /* rd_sprite_straight.c, the reduction's own run */
+    }
+    if (s_sw.set[RD_BENCH_S_REDUCE_FLOAT]) {
+        rd__reduce_float_force(-1); /* rd_reduce_float.c, the reduction in float */
+    }
+    if (s_sw.set[RD_BENCH_S_HOLD_MOVING]) {
+        rd__hold_moving_force(-1); /* rd_hold.c, the copy while the scene moves */
+    }
     for (int e = 0; e < RD_GLS_COUNT; e++) {
         if (s_sw.set[RD_BENCH_S_GLS_PASTE + e]) {
             rd__glow_straight_force(e, -1); /* rd_glow_straight.c */
@@ -567,6 +621,10 @@ static void switchesRestore(void)
     }
     if (s_sw.set[RD_BENCH_S_VU_PM]) {
         rd__vpm_force(-1); /* rd_vu_pm.c */
+        rd__vpm_force_fba(-1);
+    }
+    if (s_sw.set[RD_BENCH_S_VU_PM_FBA]) {
+        rd__vpm_force_fba(-1); /* rd_vu_pm.c */
     }
     if (s_sw.set[RD_BENCH_S_VU_EARLY]) {
         rd__vez_force(-1); /* rd_vu_early.c */
@@ -577,8 +635,24 @@ static void switchesRestore(void)
     if (s_sw.set[RD_BENCH_S_ZERO_CUT]) {
         rd__zc_force(-1); /* rd_zero_cut.c */
     }
+    if (s_sw.set[RD_BENCH_S_SHEET_ADD_ON] || s_sw.set[RD_BENCH_S_SHEET_ADD_OFF]) {
+        rd__sadd_force(-1); /* rd_sheet_add.c */
+    }
+    if (s_sw.set[RD_BENCH_S_ZHIDE_DRAWS] || s_sw.set[RD_BENCH_S_ZHIDE_TRIS]) {
+        rd__zhide_bench_set(NULL, RD_ZHIDE_OFF); /* rd_zhide_model.c: the lists put back */
+    }
+    if (s_sw.set[RD_BENCH_S_HIZ0_ON] || s_sw.set[RD_BENCH_S_HIZ0_OFF]) {
+        rd__vis_bench_row(0, 0u); /* rd_vis.c: list 0's Hi-Z rows */
+        rd__vis_set_mode(-1);
+    }
     if (s_sw.set[RD_BENCH_S_SHADOW_RECTS]) {
         rd__shadow_rects_force(-1); /* rd_shadow_rects.c */
+    }
+    if (s_sw.set[RD_BENCH_S_DATE_AREA]) {
+        rd__date_area_force(-1); /* rd_date_area.c */
+    }
+    if (s_sw.set[RD_BENCH_S_SHEET_HALF]) {
+        rd__sheet_half_force(-1); /* rd_sheet_half.c */
     }
     if (s_sw.set[RD_BENCH_S_AURA_ROWS]) {
         rd__aura_rows_force(-1); /* rd_aura_rows.c */
@@ -607,6 +681,9 @@ static void switchesRestore(void)
     if (s_sw.set[RD_BENCH_S_TAIL_DEPTH] || s_sw.set[RD_BENCH_S_TAIL_DEPTH_ATTACHED]) {
         rd__tail_depth_force(-1); /* rd_tail_depth.c */
     }
+    if (s_sw.set[RD_BENCH_S_L11_PASS]) {
+        rd__tail_depth_l11_force(-1); /* rd_tail_depth.c, list 11 apart */
+    }
     for (int e = 0; e < RD_PL_COUNT; e++) {
         if (s_sw.set[RD_BENCH_S_PL_PASTE + e]) {
             rd__post_lean_force(e, -1); /* rd_post_lean.c */
@@ -618,6 +695,38 @@ static void switchesRestore(void)
     if (s_sw.set[RD_BENCH_S_FOG_EARLY]) {
         rd__fog_early_force(-1);
     }
+    if (s_sw.set[RD_BENCH_S_FOG_RO]) {
+        rd__fog_ro_force(-1); /* rd_fog_ro.c */
+    }
+    if (s_sw.set[RD_BENCH_S_FOG_RO_NARROW] || s_sw.set[RD_BENCH_S_FOG_RO_WIDE]) {
+        rd__fog_ro_wide_force(-1); /* rd_fog_ro.c, the narrowed tests or today's */
+    }
+    if (s_sw.set[RD_BENCH_S_VOLUME_BOUNDS]) {
+        rd__volume_bounds_force(-1); /* rd_volume_bounds.c */
+    }
+    if (s_sw.set[RD_BENCH_S_VOLUME_PAIRS_ON] || s_sw.set[RD_BENCH_S_VOLUME_PAIRS_OFF] ||
+        s_sw.set[RD_BENCH_S_VOLUME_PAIRS_ALL]) {
+        rd__volume_pairs_force(-1); /* rd_volume_pairs.c */
+    }
+    if (s_sw.set[RD_BENCH_S_GLOW_CLEANUP_ON] || s_sw.set[RD_BENCH_S_GLOW_CLEANUP_OFF]) {
+        rd__glow_cleanup_force(-1); /* rd_glow_cleanup.c */
+    }
+    /* LETTERBOX's block */
+    if (s_sw.set[RD_BENCH_S_FOLD_DEAD_ON] || s_sw.set[RD_BENCH_S_FOLD_DEAD_OFF]) {
+        rd__fold_dead_bench(-1); /* rd_fold_dead.c */
+    }
+    /* STRUCT's block */
+    if (s_sw.set[RD_BENCH_S_RWIN_ON] || s_sw.set[RD_BENCH_S_RWIN_OFF]) {
+        rd__rwin_force(-1); /* rd_reduce_window.c */
+    }
+    /* GLOWROWS's block */
+    if (s_sw.set[RD_BENCH_S_GLOW_ROWS_ON] || s_sw.set[RD_BENCH_S_GLOW_ROWS_OFF]) {
+        rd__glow_rows_force(-1); /* rd_glow_rows.c */
+    }
+    /* PASSBREAK's block */
+    if (s_sw.set[RD_BENCH_S_RO_STENCIL_ON] || s_sw.set[RD_BENCH_S_RO_STENCIL_OFF]) {
+        rd__ro_stencil_force(-1); /* rd_ro_stencil.c */
+    }
     if (s_sw.set[RD_BENCH_S_TURN_ALL]) {
         rd__turn_all_force(-1);
     }
@@ -626,6 +735,7 @@ static void switchesRestore(void)
     }
     if (s_sw.set[RD_BENCH_S_AURA_MOVE]) {
         rd__aura_move_force(-1);
+        rd__aura_lerp_force(-1);
     }
     if (s_sw.set[RD_BENCH_S_SOFT_FOLD]) {
         rd__soft_fold_force(-1);
@@ -657,11 +767,42 @@ static void switchesRestore(void)
             rd__adreno_force(-1); /* the adreno row off, the constant form put back */
         }
     }
+    for (int sw = RD_BENCH_S_SP0; sw <= RD_BENCH_S_SP_LAST; sw++) {
+        if (s_sw.set[sw]) {
+            rd__sprice_force(-1); /* SHEETPRICE: the sheet fold's row off */
+        }
+    }
+    for (int sw = RD_BENCH_S_L0P0; sw <= RD_BENCH_S_L0P_LAST; sw++) {
+        if (s_sw.set[sw]) {
+            rd__l0p_force(-1); /* LIST0PRICE: the price row off */
+        }
+    }
+    for (int sw = RD_BENCH_S_TR0; sw <= RD_BENCH_S_TR_LAST; sw++) {
+        if (s_sw.set[sw]) {
+            rd__tr_force(-1); /* TRYREV: the experiment row off */
+        }
+    }
+    for (int sw = RD_BENCH_S_PP0; sw <= RD_BENCH_S_PP_LAST; sw++) {
+        if (s_sw.set[sw]) {
+            (void)rd__ppr_force(-1); /* PREPASS: the run's own pre-pass back */
+        }
+    }
+    for (int sw = RD_BENCH_S_VTXP0; sw <= RD_BENCH_S_VTXP_LAST; sw++) {
+        if (s_sw.set[sw]) {
+            rd__vtxp_force(-1); /* VTXPRICE: the vertex price row off */
+        }
+    }
+    for (int sw = RD_BENCH_S_RDR0; sw <= RD_BENCH_S_RDR_LAST; sw++) {
+        if (s_sw.set[sw]) {
+            rd__reduce_rows_force(-1); /* the reduction's draw by today's entry */
+        }
+    }
     for (int sw = AC_FIRST; sw <= AC_LAST; sw++) {
         if (s_sw.set[sw]) {
             rd__aura_cost_force(RD_AC_NONE); /* the aura's split's mode off */
             if (sw != RD_BENCH_S_AC_L11_JOIN) {
                 rd__aura_move_force(-1);
+                rd__aura_lerp_force(-1);
             }
         }
     }
@@ -735,6 +876,30 @@ static void switchSetHere(int sw)
         rd__adreno_force(sw - RD_BENCH_S_ADR0); /* rd_adreno_rows.h: RD_ADR_* */
         return;
     }
+    if (sw >= RD_BENCH_S_SP0 && sw <= RD_BENCH_S_SP_LAST) {
+        rd__sprice_force(sw - RD_BENCH_S_SP0); /* SHEETPRICE: rd_sheet_price.h RD_SP_* */
+        return;
+    }
+    if (sw >= RD_BENCH_S_L0P0 && sw <= RD_BENCH_S_L0P_LAST) {
+        rd__l0p_force(sw - RD_BENCH_S_L0P0); /* LIST0PRICE: rd_l0_price.h RD_L0P_* */
+        return;
+    }
+    if (sw >= RD_BENCH_S_TR0 && sw <= RD_BENCH_S_TR_LAST) {
+        rd__tr_force(sw - RD_BENCH_S_TR0); /* TRYREV: rd_try_rows.h RD_TR_* */
+        return;
+    }
+    if (sw >= RD_BENCH_S_PP0 && sw <= RD_BENCH_S_PP_LAST) {
+        (void)rd__ppr_force(sw - RD_BENCH_S_PP0); /* PREPASS: rd_vu_pp_rows.h RD_PPR_* */
+        return;
+    }
+    if (sw >= RD_BENCH_S_VTXP0 && sw <= RD_BENCH_S_VTXP_LAST) {
+        rd__vtxp_force(sw - RD_BENCH_S_VTXP0); /* VTXPRICE: rd_vtx_price.h RD_VTXP_* */
+        return;
+    }
+    if (sw >= RD_BENCH_S_RDR0 && sw <= RD_BENCH_S_RDR_LAST) {
+        rd__reduce_rows_force(sw - RD_BENCH_S_RDR0); /* rd_reduce_rows.h: RD_RDR_* */
+        return;
+    }
     switch (sw) {
     case RD_BENCH_S_NV_BREAK:
         rd__no_volume_bench_force(0, rd__no_volume_bench_mode() == 1 ? 0 : 1);
@@ -796,7 +961,14 @@ static void switchSetHere(int sw)
         (void)rhi_bench_scopes(1); /* narrow to wide alone (rd_bench_candidates) */
         break;
     case RD_BENCH_S_CLEAR_DUE:
+        /* the other way: off where its self-test turned it on (rd_clear_due.h) */
+        rd__clear_due_bench_force(rd__clear_due_default(NULL) ? 0 : 1);
+        break;
+    case RD_BENCH_S_CLEAR_DUE_ON: /* CLEARDUE's pair: pended, past the self-test */
         rd__clear_due_bench_force(1);
+        break;
+    case RD_BENCH_S_CLEAR_DUE_OFF: /* drawn at the replay's start */
+        rd__clear_due_bench_force(0);
         break;
     case RD_BENCH_S_PASSES:
         rd__set_perf_passes(!s_sw.passes);
@@ -863,6 +1035,9 @@ static void switchSetHere(int sw)
         break;
     case RD_BENCH_S_FLAT_HW:
         rd__flat_hw_force(rd__flat_hw_on() ? 0 : 1);
+        break;
+    case RD_BENCH_S_FLAT_EXT:
+        rd__flat_hw_ext_force(0);
         break;
     case RD_BENCH_S_MASK_SPEC:
         rd__mask_spec_force(rd__mask_spec_on() ? 0 : 1);
@@ -931,6 +1106,21 @@ static void switchSetHere(int sw)
     case RD_BENCH_S_VU_LEAN_ND:
         rd__vl_force(2); /* vu_np_lean_ps for the discard-free entry's passes */
         break;
+    case RD_BENCH_S_F2B_NEAR:
+        rd__f2b_force(rd__f2b_on() ? 0 : 1);
+        break;
+    case RD_BENCH_S_F2B_FAR:
+        rd__f2b_force(2);
+        break;
+    case RD_BENCH_S_FOG_NO_DRAW:
+        rd__cost_rows_fog_force(RD_CR_FOG_NO_DRAW);
+        break;
+    case RD_BENCH_S_FOG_ONE_PIXEL:
+        rd__cost_rows_fog_force(RD_CR_FOG_ONE_PIXEL);
+        break;
+    case RD_BENCH_S_DATE_SKIP:
+        rd__cost_rows_date_force(1);
+        break;
     case RD_BENCH_S_CRACK_SWAP:
         rd__crack_swap_force(rd__crack_swap_on() ? 0 : 1);
         break;
@@ -954,14 +1144,28 @@ static void switchSetHere(int sw)
     case RD_BENCH_S_SSTR0 + 2:
     case RD_BENCH_S_SSTR0 + 3:
     case RD_BENCH_S_SSTR0 + 4:
+    case RD_BENCH_S_SSTR0 + 5:
     case RD_BENCH_S_SSTR_LAST:
         rd__sstr_force(sw - RD_BENCH_S_SSTR0, rd__sstr_group_on(sw - RD_BENCH_S_SSTR0) ? 0 : 1);
+        break;
+    case RD_BENCH_S_SSTR_OWN:
+        rd__sstr_own_force(rd__sstr_own_on() ? 0 : 1);
+        break;
+    case RD_BENCH_S_REDUCE_FLOAT:
+        rd__reduce_float_force(rd__reduce_float_on() ? 0 : 1);
+        break;
+    case RD_BENCH_S_HOLD_MOVING:
+        rd__hold_moving_force(rd__hold_moving_on() ? 0 : 1);
         break;
     case RD_BENCH_S_AA0_ROWS:
         rd__aa0_rows_force(rd__aa0_rows_on() ? 0 : 1);
         break;
     case RD_BENCH_S_VU_PM:
         rd__vpm_force(0); /* vu_np_ps for every premultiplied pass */
+        rd__vpm_force_fba(0);
+        break;
+    case RD_BENCH_S_VU_PM_FBA:
+        rd__vpm_force_fba(0); /* vu_np_ps for the FBA entries' passes alone */
         break;
     case RD_BENCH_S_VU_EARLY:
         rd__vez_force(0); /* the premultiplied entries, the depth test after the pixel */
@@ -972,8 +1176,20 @@ static void switchSetHere(int sw)
     case RD_BENCH_S_ZERO_CUT:
         rd__zc_force(0); /* every list 4-6 command drawn whole */
         break;
+    case RD_BENCH_S_SHEET_ADD_ON:
+        rd__sadd_force(1); /* the sheets within the budget left out, past the self-test */
+        break;
+    case RD_BENCH_S_SHEET_ADD_OFF:
+        rd__sadd_force(0); /* every candidate drawn, counted */
+        break;
     case RD_BENCH_S_SHADOW_RECTS:
         rd__shadow_rects_force(0); /* the count and composites over their box */
+        break;
+    case RD_BENCH_S_DATE_AREA:
+        rd__date_area_force(rd__date_area_on() ? 0 : 1);
+        break;
+    case RD_BENCH_S_SHEET_HALF:
+        rd__sheet_half_force(rd__sheet_half_on() ? 0 : 1);
         break;
     case RD_BENCH_S_AURA_ROWS:
         rd__aura_rows_force(rd__aura_rows_on() ? 0 : 1);
@@ -1005,6 +1221,9 @@ static void switchSetHere(int sw)
     case RD_BENCH_S_TAIL_DEPTH_ATTACHED:
         rd__tail_depth_force(1); /* the writes off, the depth attached */
         break;
+    case RD_BENCH_S_L11_PASS:
+        rd__tail_depth_l11_force(rd__tail_depth_l11_on() ? 0 : 1);
+        break;
     case RD_BENCH_S_PL_PASTE:
     case RD_BENCH_S_PL_MBLUR: {
         const int e = sw - RD_BENCH_S_PL_PASTE;
@@ -1024,6 +1243,57 @@ static void switchSetHere(int sw)
     case RD_BENCH_S_FOG_EARLY:
         rd__fog_early_force(rd__fog_early_on() ? 0 : 1);
         break;
+    case RD_BENCH_S_FOG_RO:
+        rd__fog_ro_force(rd__fog_ro_on() ? 0 : 1);
+        break;
+    case RD_BENCH_S_FOG_RO_NARROW:
+        rd__fog_ro_wide_force(0); /* the narrowed tests: read in place where they allow it */
+        break;
+    case RD_BENCH_S_FOG_RO_WIDE:
+        rd__fog_ro_wide_force(1); /* today's tests: the depth copied where they refuse */
+        break;
+    case RD_BENCH_S_VOLUME_BOUNDS:
+        rd__volume_bounds_force(rd__volume_bounds_on() ? 0 : 1);
+        break;
+    case RD_BENCH_S_VOLUME_PAIRS_ON:
+        rd__volume_pairs_force(1); /* the exact pairs left out */
+        break;
+    case RD_BENCH_S_VOLUME_PAIRS_OFF:
+        rd__volume_pairs_force(0); /* every side quad drawn */
+        break;
+    case RD_BENCH_S_VOLUME_PAIRS_ALL:
+        rd__volume_pairs_force(2); /* every shared pair left out, not exact */
+        break;
+    case RD_BENCH_S_GLOW_CLEANUP_ON:
+        rd__glow_cleanup_force(1); /* the clean-up left out, past the self-test */
+        break;
+    case RD_BENCH_S_GLOW_CLEANUP_OFF:
+        rd__glow_cleanup_force(0); /* the clean-up drawn */
+        break;
+    case RD_BENCH_S_FOLD_DEAD_ON: /* LETTERBOX's block */
+        rd__fold_dead_bench(1);   /* the dead sprites left out */
+        break;
+    case RD_BENCH_S_FOLD_DEAD_OFF:
+        rd__fold_dead_bench(0); /* drawn */
+        break;
+    case RD_BENCH_S_RWIN_ON: /* STRUCT's block */
+        rd__rwin_force(1);   /* the reduction into the window */
+        break;
+    case RD_BENCH_S_RWIN_OFF:
+        rd__rwin_force(0); /* the reduction into DISPLAY, the present reads it */
+        break;
+    case RD_BENCH_S_GLOW_ROWS_ON: /* GLOWROWS's block */
+        rd__glow_rows_force(1);   /* the paste's pass over its rows */
+        break;
+    case RD_BENCH_S_GLOW_ROWS_OFF:
+        rd__glow_rows_force(0); /* the paste's pass whole */
+        break;
+    case RD_BENCH_S_RO_STENCIL_ON: /* PASSBREAK's block */
+        rd__ro_stencil_force(1);   /* the read-only pass's stencil untouched */
+        break;
+    case RD_BENCH_S_RO_STENCIL_OFF:
+        rd__ro_stencil_force(0); /* loaded */
+        break;
     case RD_BENCH_S_TURN_ALL:
         rd__turn_all_force(rd__turn_all_on() ? 0 : 1);
         break;
@@ -1032,6 +1302,7 @@ static void switchSetHere(int sw)
         break;
     case RD_BENCH_S_AURA_MOVE:
         rd__aura_move_force(rd__aura_move_on() ? 0 : 1);
+        rd__aura_lerp_force(0); /* the moved paste by fx_frame_ps, as rc5 priced it */
         break;
     case RD_BENCH_S_SOFT_FOLD:
         rd__soft_fold_force(rd__soft_fold_on() ? 0 : 1);
@@ -1052,8 +1323,22 @@ static void switchSetHere(int sw)
     case RD_BENCH_S_AC_SPLIT:
     case RD_BENCH_S_AC_GS_TAPS:
     case RD_BENCH_S_AC_UNBLENDED:
+    case RD_BENCH_S_AC_NO_SMALL:
+    case RD_BENCH_S_AC_NO_PASTE:
+    case RD_BENCH_S_AC_OPEN:
+    case RD_BENCH_S_AC_NO_LOAD:
+    case RD_BENCH_S_AC_SNAP_PASTE:
+    case RD_BENCH_S_AC_UNTEXTURED:
+    case RD_BENCH_S_AC_DUMMY_TEX:
+    case RD_BENCH_S_AC_NO_DEPTH:
+    case RD_BENCH_S_AC_NEAREST:
+    case RD_BENCH_S_AC_NOLOAD:
+    case RD_BENCH_S_AC_LEAN:
         rd__aura_move_force(1);                           /* the move, behind its self-test */
         rd__aura_cost_force(sw - AC_FIRST + RD_AC_SPLIT); /* rd_aura_cost.h's order */
+        /* the moved paste by fx_frame_ps but in its own entry's row
+           (rd_aura_lerp.c), so each row prices the draw rc5 priced */
+        rd__aura_lerp_force(sw == RD_BENCH_S_AC_LEAN ? 1 : 0);
         break;
     case RD_BENCH_S_AC_L11_JOIN:
         rd__aura_cost_force(RD_AC_L11_JOIN);
@@ -1364,9 +1649,23 @@ static struct {
     char text[768];
 } s_drop;
 
+/* whether the host's rows name a row, while the variants are listed (rd_bench_variants_rows),
+   or NULL */
+static int (*s_rowsNamed)(const char *name);
+
+void rd_bench_variants_rows(int (*named)(const char *name))
+{
+    s_rowsNamed = named;
+}
+
 static void put(RdBenchVariant *out, int max, int *n, const char *name, uint32_t classes,
                 uint32_t lists, int sw, int knock, int sum)
 {
+    if (s_rowsNamed && *n > 0 && !s_rowsNamed(name)) {
+        return; /* a row the host's words do not name: not listed, so the bench's cap of
+                   variants counts the named rows alone (VTXPRICE: rows past 160 were
+                   never offered on a frame with many rows) */
+    }
     if (*n >= max) {
         s_drop.n++;
         if (s_drop.at < sizeof(s_drop.text)) {
@@ -1642,6 +1941,62 @@ static bool formRows(void)
            rd__a1x_form_usable(RD_A1XF_PAIRS);
 }
 
+/* ------------------------------------- the hidden-by-depth rows (rd_zhide.h) */
+
+/* ------------------------------------- list 0's Hi-Z rows (rd_vis.h rd__vis_bench_row) */
+
+/* f holds a list 0 VU mesh draw (the rows are offered) */
+static bool hiz0FrameHas(const RdFrame *f)
+{
+    for (uint32_t i = 0; i < f->lists[0].count; i++) {
+        const uint8_t t = f->lists[0].cmds[i].type;
+        if (t == RDC_MESH || t == RDC_SKINNED || t == RDC_GRID) {
+            return true;
+        }
+    }
+    return false;
+}
+
+/* the row's mode for b's frame; the off row's count worked out here, by the
+   test run once on the frame on the CPU */
+static void hiz0Apply(RdBenchFrame *b, int sw)
+{
+    if (sw == RD_BENCH_S_HIZ0_ON) {
+        rd__vis_set_mode(RD_VIS_FULL);
+        rd__vis_bench_row(1, 0u);
+    } else if (sw == RD_BENCH_S_HIZ0_OFF) {
+        rd__vis_bench_row(0, 0u);
+        rd__vis_set_mode(RD_VIS_FULL);
+        (void)rd__vis_frame(&b->f, (int)b->f.keep);
+        RdVisCounts c;
+        rd__vis_counts(&c);
+        rd__vis_set_mode(RD_VIS_FRUSTUM);
+        rd__vis_bench_row(2, c.occluded);
+    }
+}
+
+/* f holds a list 4-6 VU mesh drawn on SCENE (the rows are offered) */
+static bool zhideFrameHas(const RdFrame *f)
+{
+    for (int l = 4; l <= 6 && l < RD_LIST_COUNT; l++) {
+        for (uint32_t i = 0; i < f->lists[l].count; i++) {
+            if (f->lists[l].cmds[i].type == RDC_MESH) {
+                return true;
+            }
+        }
+    }
+    return false;
+}
+
+/* the row's choice made for b's frame (the model kept for it), after the
+   switches were set */
+static void zhideApply(RdBenchFrame *b, int sw)
+{
+    if (sw == RD_BENCH_S_ZHIDE_DRAWS || sw == RD_BENCH_S_ZHIDE_TRIS) {
+        rd__zhide_bench_set(&b->f, sw == RD_BENCH_S_ZHIDE_DRAWS ? RD_ZHIDE_DRAWS : RD_ZHIDE_TRIS);
+    }
+}
+
 int rd_bench_candidates(const RdBenchFrame *b, RdBenchVariant *out, int max)
 {
     int n = 0;
@@ -1649,13 +2004,40 @@ int rd_bench_candidates(const RdBenchFrame *b, RdBenchVariant *out, int max)
     if (!g_rd.hasDevice) {
         return n;
     }
+    /* TRYREV's experiment rows first where ROWS names them (rd_try_rows.h:
+       ahead of the cap of variants), else at the block's place below */
+    for (int k = 0; rd__tr_first_get() && k < RD_TR_ROWS; k++) {
+        if (rd__tr_offer(k, b->listActions)) {
+            cand(out, max, &n, rd__tr_name(k), RD_BENCH_S_TR0 + k, 0);
+        }
+    }
+    /* PREPASS's rows first where ROWS names them (rd_vu_pp_rows.h) */
+    for (int k = 0; rd__ppr_first_get() && k < RD_PPR_COUNT; k++) {
+        if (rd__ppr_can(k) && rd__ppr_frame_has(&b->f)) {
+            cand(out, max, &n, rd__ppr_name(k), RD_BENCH_S_PP0 + k, k != RD_PPR_SKIN);
+        }
+    }
     /* exact: the order and the work change, the picture must not */
     if (rhi_backend() == RHI_BACKEND_VULKAN && !rhi_limits()->wideBarriers) {
         cand(out, max, &n, "the barrier scopes wide (not the narrow ones)", RD_BENCH_S_SCOPES, 1);
     }
     if (HAS(RD_BENCH_C_AURA) && rd__pass_cut_on(RD_CUT_SKIP)) {
-        cand(out, max, &n, "AURA_WORK's clear pended at its first touch (the clear cut on)",
+        cand(out, max, &n,
+             rd__clear_due_default(NULL)
+                 ? "AURA_WORK's clear drawn at the replay's start (not pended at its first touch)"
+                 : "AURA_WORK's clear pended at its first touch (the clear cut on)",
              RD_BENCH_S_CLEAR_DUE, 1);
+    }
+    /* CLEARDUE's pair, where the pending's self-test passed: forced on and
+     * off, each counting the clears it moved, so the phone prices the
+     * clear-only pass whatever the run's default; exact */
+    if (HAS(RD_BENCH_C_AURA) && rd__pass_cut_on(RD_CUT_SKIP) &&
+        rd__clear_due_test_state(NULL) == 1) {
+        cand(out, max, &n, "AURA_WORK's clear pended at its first touch (no clear-only pass): on",
+             RD_BENCH_S_CLEAR_DUE_ON, 1);
+        cand(out, max, &n,
+             "AURA_WORK's clear pended at its first touch: off (drawn at the replay's start)",
+             RD_BENCH_S_CLEAR_DUE_OFF, 1);
     }
     if (rhi_timestamps_supported()) {
         cand(out, max, &n,
@@ -1844,6 +2226,15 @@ int rd_bench_candidates(const RdBenchFrame *b, RdBenchVariant *out, int max)
                  RD_BENCH_S_CRACK_SWAP, 1);
         }
     }
+    /* the reduction's per-pixel work split (rd_reduce_rows.h): its draw by
+     * the plain copy, in its state, by Load, with the tint and fold in float,
+     * and without the fold's steps; each replaces the reduction's draw alone */
+    if (HAS(RD_BENCH_C_REDUCTION) && rd__reduce_rows_offer()) {
+        for (int k = 0; k < RD_RDR_ROWS && k <= RD_BENCH_S_RDR_LAST - RD_BENCH_S_RDR0; k++) {
+            cand(out, max, &n, rd__reduce_rows_name(k), RD_BENCH_S_RDR0 + k,
+                 rd__reduce_rows_exact(k) ? 1 : 0);
+        }
+    }
     /* the reduction above 1x by its own entry the other way, where its
      * self-test passed: exact */
     if (HAS(RD_BENCH_C_REDUCTION) && rd__reduce_hw_test_state(NULL) == 1) {
@@ -1875,6 +2266,49 @@ int rd_bench_candidates(const RdBenchFrame *b, RdBenchVariant *out, int max)
              rd__fog_early_on() ? "the fog in its own pass (not inside SCENE's pass)"
                                 : "the fog inside SCENE's pass (the depth copied early)",
              RD_BENCH_S_FOG_EARLY, 1);
+    }
+    /* the fog's depth read in place in SCENE's read-only pass the other
+     * way, where its self-test passed: exact */
+    if (HAS(RD_BENCH_C_FOG) && rd__fog_ro_test_state(NULL) == 1) {
+        cand(out, max, &n,
+             rd__fog_ro_on() ? "the fog by a copy of the depth (not read in place)"
+                             : "the fog reading the depth in place (its pass read-only)",
+             RD_BENCH_S_FOG_RO, 1);
+    }
+    /* the fog's depth by the narrowed tests and by today's, where its
+     * self-test passed: exact; each row counts the fogs the two differ on */
+    if (HAS(RD_BENCH_C_FOG) && rd__fog_ro_test_state(NULL) == 1) {
+        cand(out, max, &n,
+             ("the fog's depth read in place where the narrowed tests allow it (list 3's DATE "
+              "draws and list 5's Z write judged as drawn)"),
+             RD_BENCH_S_FOG_RO_NARROW, 1);
+        cand(out, max, &n,
+             ("the fog's depth copied where today's tests refuse the read in place (every DATE "
+              "draw a stencil write, the GS's Z write)"),
+             RD_BENCH_S_FOG_RO_WIDE, 1);
+    }
+    /* the shadow volumes' closed groups under the depth bounds the other
+     * way, where its self-test passed: exact */
+    if (HAS(RD_BENCH_C_VOLUMES) && rd__volume_bounds_test_state(NULL) == 1) {
+        cand(out, max, &n,
+             rd__volume_bounds_on()
+                 ? "the shadow volumes drawn whole (not their closed groups under the depth bounds)"
+                 : "the shadow volumes' closed groups under the depth bounds",
+             RD_BENCH_S_VOLUME_BOUNDS, 1);
+    }
+    /* the shadow volumes' shared side quads, where the self-test passed:
+     * the exact pairs left out and every quad drawn (exact), and every
+     * shared pair left out (priced: within its bound, not exact) */
+    if (HAS(RD_BENCH_C_VOLUMES) && rd__volume_pairs_test_state(NULL) == 1) {
+        cand(out, max, &n,
+             "the shadow volumes' exact shared side quads left out (the same primitives; exact)",
+             RD_BENCH_S_VOLUME_PAIRS_ON, 1);
+        cand(out, max, &n, "the shadow volumes' shared side quads all drawn (exact)",
+             RD_BENCH_S_VOLUME_PAIRS_OFF, 1);
+        cand(out, max, &n,
+             ("the shadow volumes' shared side quads all left out, the release candidates' "
+              "earlier form (priced: within its bound)"),
+             RD_BENCH_S_VOLUME_PAIRS_ALL, 0);
     }
     /* the present turned whole the other way, where its self-test passed:
      * priced (held to its gate, not to bytes) */
@@ -2015,6 +2449,127 @@ int rd_bench_candidates(const RdBenchFrame *b, RdBenchVariant *out, int max)
         cand(out, max, &n,
              "the aura at the shadow break, its paste unblended (priced: the picture changes)",
              RD_BENCH_S_AC_UNBLENDED, 0);
+        /* where the move's 37 to 40 GPU ms go (a release candidate's bench on the Pixel 4
+         * XL: its passes, loads and stores the same as its break's): its small passes
+         * alone, its paste alone, its paste in the open pass (FEED128 readable before SCENE
+         * begins again), SCENE begun again after them without its loads; priced, each */
+        cand(out, max, &n,
+             "the aura at the shadow break without its small passes (the paste alone, priced: "
+             "the picture changes)",
+             RD_BENCH_S_AC_NO_SMALL, 0);
+        cand(out, max, &n,
+             "the aura at the shadow break without its paste (the small passes alone, priced: "
+             "the picture changes)",
+             RD_BENCH_S_AC_NO_PASTE, 0);
+        cand(out, max, &n,
+             "the aura at the shadow break, FEED128 readable before SCENE begins again (its paste "
+             "in the open pass)",
+             RD_BENCH_S_AC_OPEN, 0);
+        cand(out, max, &n,
+             "the aura at the shadow break, SCENE begun again after its small passes without its "
+             "loads (priced: the picture changes)",
+             RD_BENCH_S_AC_NO_LOAD, 0);
+        /* the moved paste's draw taken apart (rc3: every row drawing it 34 to 39 ms
+         * slower, the CPU's own time the same): today's paste after the moved small
+         * passes (exact), no texture, a 1 x 1 texture, no depth; priced but the first */
+        cand(out, max, &n,
+             "the aura's small passes at the shadow break, its paste by its snapshot as in place "
+             "(the same picture)",
+             RD_BENCH_S_AC_SNAP_PASTE, 1);
+        cand(out, max, &n,
+             "the aura at the shadow break, its paste reading no texture (priced: the picture "
+             "changes)",
+             RD_BENCH_S_AC_UNTEXTURED, 0);
+        cand(out, max, &n,
+             "the aura at the shadow break, its paste reading a 1x1 texture (priced: the picture "
+             "changes)",
+             RD_BENCH_S_AC_DUMMY_TEX, 0);
+        cand(out, max, &n,
+             "the aura at the shadow break, its paste without a depth (priced where it had one)",
+             RD_BENCH_S_AC_NO_DEPTH, 0);
+        /* fx_frame_ps's textured path taken apart (rc5: +34 to +40 ms reading FEED128, +33
+         * to +38 a 1x1 texture, +8 to +11 none): one load not four, the addresses with no
+         * load, and the paste by its own entry (exact against the move; offered where
+         * its self-test passed) */
+        cand(out, max, &n,
+             "the aura at the shadow break, its paste at the nearest texel (one load, priced: the "
+             "picture changes)",
+             RD_BENCH_S_AC_NEAREST, 0);
+        cand(out, max, &n,
+             "the aura at the shadow break, its paste's addresses without its loads "
+             "(fx_frame_noload_ps, priced)",
+             RD_BENCH_S_AC_NOLOAD, 0);
+        if (rd__aura_lerp_test_state(NULL) == 1) {
+            cand(out, max, &n,
+                 "the aura at the shadow break, its paste by fx_aura_lerp_ps (its own entry, not "
+                 "fx_frame_ps)",
+                 RD_BENCH_S_AC_LEAN, 0);
+        }
+    }
+    /* bounds (priced: the picture changes, never a default): the aura's
+     * commands not drawn, the fog's (the title's whole-picture fog where the
+     * frame is the title screen) */
+    if (HAS(RD_BENCH_C_AURA)) {
+        candKnock(out, max, &n, "the aura not drawn (a bound, priced: the picture changes)",
+                  BIT(RD_BENCH_C_AURA));
+    }
+    if (HAS(RD_BENCH_C_FOG)) {
+        candKnock(out, max, &n,
+                  "the fog not drawn (and the crack fill it arms; a bound, priced: the picture "
+                  "changes)",
+                  BIT(RD_BENCH_C_FOG));
+    }
+    /* the fog and lists 4-6's sheets apart (rd_sheet_half.h): the fog's own
+     * commands not drawn, the rest of lists 4-6 not drawn, and the reduced
+     * sheets the other way where their self-test passed; priced, each */
+    if (HAS(RD_BENCH_C_FOG_ALONE) && HAS(RD_BENCH_C_L46_REST)) {
+        candKnock(out, max, &n,
+                  "the fog alone not drawn (lists 4-6's sheets drawn; priced: the picture "
+                  "changes)",
+                  BIT(RD_BENCH_C_FOG_ALONE));
+    }
+    /* the fog's table sprite apart from its offset sprite (ZFog.c
+     * fog_DrawFog's second sprite, fogOffsetA): the sprite not drawn, so
+     * neither the crack fill it arms; the offset's own cost is this row's
+     * difference to "the fog alone not drawn" */
+    if (HAS(RD_BENCH_C_FOG_SPRITE) && HAS(RD_BENCH_C_FOG_ALONE)) {
+        candKnock(out, max, &n,
+                  "the fog's table sprite not drawn (and the crack fill it arms; its offset sprite "
+                  "drawn; priced: the picture changes)",
+                  BIT(RD_BENCH_C_FOG_SPRITE));
+    }
+    /* the table sprite's fixed cost named (rd_cost_rows.h): its draw alone left out, and
+     * its draw under a one-pixel scissor; its pass break, table copy and crack fill kept */
+    if (HAS(RD_BENCH_C_FOG_SPRITE)) {
+        cand(out, max, &n,
+             "the fog's table sprite not drawn, the crack fill kept (its pass and table copy kept; "
+             "priced: the picture changes)",
+             RD_BENCH_S_FOG_NO_DRAW, 0);
+        cand(out, max, &n,
+             "the fog's table sprite under a one-pixel scissor (its pass, table copy and crack "
+             "fill kept; priced: the picture changes)",
+             RD_BENCH_S_FOG_ONE_PIXEL, 0);
+    }
+    /* the DATE snapshot's own cost: its copy and its pass not drawn, SCENE's pass left
+     * open (the snapshot the replay before took read again) */
+    if (HAS(RD_BENCH_C_COMPOSITES)) {
+        cand(out, max, &n,
+             "list 3: the DATE snapshot's pass not drawn (SCENE's pass left open, the snapshot "
+             "before read; priced)",
+             RD_BENCH_S_DATE_SKIP, 0);
+    }
+    if (HAS(RD_BENCH_C_L46_REST)) {
+        candKnock(out, max, &n,
+                  "lists 4-6 without the fog not drawn (the sheets and the lists' other actions; "
+                  "priced: the picture changes)",
+                  BIT(RD_BENCH_C_L46_REST));
+        if (rd__sheet_half_test_state(NULL) == 1) {
+            cand(out, max, &n,
+                 rd__sheet_half_on()
+                     ? "lists 4-6's sheets at full size (not reduced; priced: the picture changes)"
+                     : "lists 4-6's sheets reduced (rd_sheet_half; priced: the picture changes)",
+                 RD_BENCH_S_SHEET_HALF, 0);
+        }
     }
     /* the untextured sprites over the whole frame (the fog's offset in list
      * 4, the pause menu's dim in list 11) by their own entry the other way,
@@ -2026,6 +2581,16 @@ int rd_bench_candidates(const RdBenchFrame *b, RdBenchVariant *out, int max)
                               : "untextured sprites (the fog's offset, the pause dim) by their "
                                 "own entry (sprite_flat_ps)",
              RD_BENCH_S_FLAT_HW, 1);
+    }
+    /* list 11's depth-writing and part-mask full-picture sprites (the
+     * letterbox's bars under a Z write, a LERP As sprite at As 0 whose
+     * colour mask is A alone) by sprite_ps, where the flat entry draws
+     * them: exact (rd_flat_hw.c's second form) */
+    if (b->listActions[11] && rd__flat_hw_on() && rd__flat_hw_ext_on()) {
+        cand(out, max, &n,
+             ("list 11's depth-writing and alpha-only full-picture sprites (the letterbox's "
+              "bars) by sprite_ps (not the flat entry)"),
+             RD_BENCH_S_FLAT_EXT, 1);
     }
     /* the glow's paste, its mask and the constant fold by their
      * straight-line entries the other way, each where its self-test passed
@@ -2174,6 +2739,20 @@ int rd_bench_candidates(const RdBenchFrame *b, RdBenchVariant *out, int max)
              "vu_np_lean_nd_ps: their depth tested after shading)",
              RD_BENCH_S_VU_LEAN_ND, 1);
     }
+    /* list 0's opaque runs reordered both ways (rd_f2b.c: draws whose order
+     * cannot change a byte; the same bytes): nearest first (or the game's
+     * order where that is on), and farthest first, the order's other end */
+    if (HAS(RD_BENCH_C_L0_ALPHA)) {
+        cand(out, max, &n,
+             rd__f2b_on() ? "list 0's opaque draws in the game's order (not nearest first)"
+                          : "list 0's opaque draws nearest first where the order cannot change "
+                            "a byte (the same bytes)",
+             RD_BENCH_S_F2B_NEAR, 1);
+        cand(out, max, &n,
+             "list 0's opaque draws farthest first where the order cannot change a byte (the "
+             "order's other end; the same bytes)",
+             RD_BENCH_S_F2B_FAR, 1);
+    }
     /* the lamps' pass on WORK2 over its area the other way (the PowerVR's
      * and the desktop classes' form; on the other tile-based classes in a
      * release candidate alone, behind the same self-test: rd_lamps.h
@@ -2256,6 +2835,15 @@ int rd_bench_candidates(const RdBenchFrame *b, RdBenchVariant *out, int max)
              "entries vu_np_pm*_ps, vu_pm*_lod_*_ps)",
              RD_BENCH_S_VU_PM, 1);
     }
+    /* the same passes with FBA (the boat scene's sea, list 2) by vu_np_ps,
+     * where an FBA entry passed the self-test and the frame draws such a
+     * pass (rd_vu_pm.c: exact); the row changes only those passes' entry */
+    if (rd__vpm_on() && rd__vpm_fba_can() && rd__vpm_frame_has_fba(&b->f)) {
+        cand(out, max, &n,
+             ("the additive and subtractive VU passes with FBA (the boat scene's sea) by "
+              "vu_np_ps (not their lean entries vu_np_pm_fba_*_ps)"),
+             RD_BENCH_S_VU_PM_FBA, 1);
+    }
     /* the same passes' early twins the other way, where both self-tests
      * passed and the frame draws such a pass (rd_vu_early.c: exact); the row
      * changes only the entry of the passes with a discard and no depth or
@@ -2279,6 +2867,69 @@ int rd_bench_candidates(const RdBenchFrame *b, RdBenchVariant *out, int max)
              "of their level's mask, the stencil's bit 7)",
              RD_BENCH_S_SNAP_TILE, 1);
     }
+    /* the glow's clean-up skipped in a lamps picture (rd_glow_cleanup.c),
+     * where the frame has the paste: on and off; exact (its self-test
+     * proves the bytes); each row counts the sprites it turned, so a row
+     * that changed nothing (not a lamps picture, or the row the run's own
+     * state) is flagged */
+    if (HAS(RD_BENCH_C_PASTE) && g_rd.hasDevice) {
+        cand(out, max, &n,
+             "the glow's clean-up (two sprites of SCENE's alpha alone) left out in a lamps "
+             "picture whose paste rewrites the alpha: on",
+             RD_BENCH_S_GLOW_CLEANUP_ON, 1);
+        cand(out, max, &n, "the glow's clean-up left out in a lamps picture: off (drawn)",
+             RD_BENCH_S_GLOW_CLEANUP_OFF, 1);
+    }
+    /* LETTERBOX's block: list 11's dead last sprites where the fades fold is
+     * refused (rd_fold_dead.c: exact by its rule), where the frame's list 11
+     * has a lerp of factor 0 on SCENE: on and off; each row counts the
+     * sprites it left out or kept, so a row that changed nothing is flagged */
+    if (rd__fold_dead_frame_has(&b->f)) {
+        cand(out, max, &n,
+             "list 11's dead last sprites (a lerp of factor 0 whose alpha a later sprite "
+             "writes again) left out where the fades fold is refused: on",
+             RD_BENCH_S_FOLD_DEAD_ON, 1);
+        cand(out, max, &n, "list 11's dead last sprites: off (drawn)", RD_BENCH_S_FOLD_DEAD_OFF, 1);
+    }
+    /* GLOWROWS's block: the glow's paste over the rows its glow can reach in
+     * a lamps picture (rd_glow_rows.c: exact by its bound), where the frame
+     * has a paste: on and off; each row counts the pastes it turned, so a row
+     * that changed nothing (not a lamps picture, the pass area off) is flagged */
+    /* STRUCT's block: the reduction drawn straight into the window's image
+     * where only the present reads DISPLAY (rd_reduce_window.c: exact), on
+     * every frame where its module is made: on and off; each row counts the
+     * reductions it left undrawn or kept, so a row that changed nothing (the
+     * plan refused: the present from SCENE's line says why) is flagged */
+    if (g_rd.hasDevice && rd__rwin_fs() >= 0) {
+        cand(out, max, &n,
+             "the reduction drawn straight into the window's image in the present's pass "
+             "(DISPLAY's pass not drawn where only the present reads it): on",
+             RD_BENCH_S_RWIN_ON, 1);
+        cand(out, max, &n, "the reduction into the window: off (into DISPLAY, then the present)",
+             RD_BENCH_S_RWIN_OFF, 1);
+    }
+    if (HAS(RD_BENCH_C_PASTE) && g_rd.hasDevice) {
+        cand(out, max, &n,
+             "the glow's paste onto SCENE over the rows its glow can reach in a lamps picture "
+             "(the lamps' rows through the chain's reach; the pass's area): on",
+             RD_BENCH_S_GLOW_ROWS_ON, 1);
+        cand(out, max, &n, "the glow's paste over its rows: off (the pass whole)",
+             RD_BENCH_S_GLOW_ROWS_OFF, 1);
+    }
+    /* PASSBREAK's block: SCENE's read-only pass after the shadow break
+     * leaves the stencil the count has read untouched (rd_ro_stencil.c:
+     * exact, no draw of the pass reads it), where the frame has a shadow
+     * window and the device the load op: on and off; each row counts the
+     * passes it turned, so a row that changed nothing is flagged */
+    if (HAS(RD_BENCH_C_WINDOW) && g_rd.hasDevice &&
+        (rhi_limits()->loadOpNone || rhi_limits()->stencilAttachRo)) {
+        cand(out, max, &n,
+             "SCENE's read-only pass after the shadow break: its stencil (the count's, read "
+             "already) neither loaded nor stored: on",
+             RD_BENCH_S_RO_STENCIL_ON, 1);
+        cand(out, max, &n, "SCENE's read-only pass after the shadow break: its stencil loaded: off",
+             RD_BENCH_S_RO_STENCIL_OFF, 1);
+    }
     /* lists 4-6's zero work drawn, where its self-test passed and the frame
      * has a list 4-6 command on SCENE it may take (rd_zero_cut.c: exact); the
      * row changes only whether those commands are drawn whole (their FIX 0
@@ -2289,6 +2940,40 @@ int rd_bench_candidates(const RdBenchFrame *b, RdBenchVariant *out, int max)
              "lists 4-6's zero work drawn: FIX 0 meshes, particle sprites and texels that add "
              "nothing, drawn whole (not left out where SCENE's alpha is dead)",
              RD_BENCH_S_ZERO_CUT, 1);
+    }
+    /* lists 4-6's additive sheets within 2 levels left out, on and off, where
+     * its self-test passed and the frame has a candidate (rd_sheet_add.c:
+     * priced, not exact); each row counts the draws it left out or drew, so
+     * a row that changed nothing is flagged */
+    if (rd__sadd_on() && rd__sadd_test_state() == 1 && rd__sadd_frame_has(&b->f)) {
+        cand(out, max, &n,
+             "lists 4-6's additive sheets whose summed bound stays within 2 levels at every cell "
+             "left out: on",
+             RD_BENCH_S_SHEET_ADD_ON, 0);
+        cand(out, max, &n, "lists 4-6's additive sheets within 2 levels: off (drawn)",
+             RD_BENCH_S_SHEET_ADD_OFF, 0);
+    }
+    /* lists 4-6's draws and triangles that SCENE's depth hides wholly left
+     * out, where the frame has a list 4-6 VU mesh on SCENE (rd_zhide.h: the
+     * choice is made on the CPU at the row's apply, once for the frame);
+     * exact; each row counts what it left out, so one that left out nothing
+     * is flagged */
+    if (zhideFrameHas(&b->f)) {
+        cand(out, max, &n, "lists 4-6's draws wholly hidden by depth left out",
+             RD_BENCH_S_ZHIDE_DRAWS, 1);
+        /* the triangles row (RD_BENCH_S_ZHIDE_TRIS) is not offered: on
+         * lavapipe's stage 40 sandstorm frame its marks changed the picture
+         * from before list 5 and the baselines after it (exact on the boat);
+         * offered again once that is found */
+    }
+    /* list 0's occlusion test forced on (a tile-based GPU's profile leaves
+     * it off) and off, where the frame has a list 0 VU draw (rd_vis.h
+     * rd__vis_bench_row); exact; each counts the draws it left out or the
+     * test's draws it drew */
+    if (hiz0FrameHas(&b->f) && rd__vis_mode() != RD_VIS_OFF) {
+        cand(out, max, &n, "list 0: the Hi-Z test on (tile profile)", RD_BENCH_S_HIZ0_ON, 1);
+        cand(out, max, &n, "list 0: the Hi-Z test off (the frustum skip alone)",
+             RD_BENCH_S_HIZ0_OFF, 1);
     }
     /* the shadow count and composites over the volumes' box, where its
      * self-test passed and the frame has a composite (rd_shadow_rects.c:
@@ -2301,6 +2986,18 @@ int rd_bench_candidates(const RdBenchFrame *b, RdBenchVariant *out, int max)
              "the shadow count and composites over the volumes' box (not once a rectangle of "
              "the volumes' own boxes)",
              RD_BENCH_S_SHADOW_RECTS, 1);
+    }
+    /* the DATE snapshot's pass the other way, where its self-test passed and
+     * the frame has a composite (rd_date_area.c: exact); the row changes
+     * only the snapshot pass's render area and its colour's load op */
+    if (HAS(RD_BENCH_C_COMPOSITES) && rd__date_area_test_state(NULL) == 1) {
+        cand(out, max, &n,
+             rd__date_area_on()
+                 ? "the DATE snapshot's pass over the whole target, loaded (not over the texels "
+                   "it takes alone)"
+                 : "the DATE snapshot's pass over the texels it takes alone, not loaded (not the "
+                   "whole target)",
+             RD_BENCH_S_DATE_AREA, 1);
     }
     /* the pause menu's textured draws by their own entries the other way,
      * where its self-test passed and list 11 draws (rd_menu_lean.c: exact);
@@ -2386,6 +3083,16 @@ int rd_bench_candidates(const RdBenchFrame *b, RdBenchVariant *out, int max)
                  "the last step's passes with SCENE's depth attached (its dead Z writes off)",
                  RD_BENCH_S_TAIL_DEPTH_ATTACHED, 1);
         }
+        /* list 11 in a pass of its own that does not change SCENE's depth
+           while the depth is read after the step (the upscale point, an
+           effects program), the other way: exact (rd_tail_depth.h, "List 11 apart") */
+        cand(out, max, &n,
+             rd__tail_depth_l11_on()
+                 ? "list 11 in SCENE's pass with its depth loaded and stored (not in a pass "
+                   "without SCENE's depth or with it read-only)"
+                 : "list 11 in a pass without SCENE's depth (or with it read-only where a draw "
+                   "tests it), not with the depth loaded and stored",
+             RD_BENCH_S_L11_PASS, 1);
     }
     /* the glow's paste's and the motion blur's insides by their lean entries
      * the other way, each where its self-test passed (rd_post_lean.c:
@@ -2467,6 +3174,7 @@ int rd_bench_candidates(const RdBenchFrame *b, RdBenchVariant *out, int max)
             "the softening in the reduction by soft_fold_ps alone (not its straight-line entries "
             "soft_fold_one_ps, soft_fold_two_ps and their fades forms)",
             "the present by blit_ps alone (not its straight-line entry blit_copy_ps)",
+            "the reduction with the fades fold by sprite_reduce_ps (not its straight-line entry)",
         };
         static const char *const kOff[RD_SSTR_G_COUNT] = {
             "the reduction and the shadow levels by their straight-line entry "
@@ -2480,6 +3188,8 @@ int rd_bench_candidates(const RdBenchFrame *b, RdBenchVariant *out, int max)
             "the softening in the reduction by its straight-line entries soft_fold_one_ps, "
             "soft_fold_two_ps and their fades forms (not soft_fold_ps alone)",
             "the present by its straight-line entry blit_copy_ps (not blit_ps alone)",
+            ("the reduction with the fades fold by its straight-line entry "
+             "sprite_straight_tex_fades_ps (not sprite_reduce_ps)"),
         };
         const bool has[RD_SSTR_G_COUNT] = {
             HAS(RD_BENCH_C_REDUCTION) || HAS(RD_BENCH_C_LEVELS),
@@ -2488,12 +3198,42 @@ int rd_bench_candidates(const RdBenchFrame *b, RdBenchVariant *out, int max)
             HAS(RD_BENCH_C_FOG) || b->listActions[11],
             HAS(RD_BENCH_C_SOFTEN) && rd__soft_fold_on(),
             true,
+            /* the reduction carries the fades fold where list 11's fade
+               sprites were folded in (rd_fades_fold.c) and the softening is
+               not in the reduction (soft_fold_ps draws it then) */
+            HAS(RD_BENCH_C_REDUCTION) && rd__fades_fold_on() &&
+                !(HAS(RD_BENCH_C_SOFTEN) && rd__soft_fold_on()),
         };
         for (int g = 0; g < RD_SSTR_G_COUNT; g++) {
             if (has[g] && rd__sstr_test_state(rd__sstr_group_test(g), NULL) == 1) {
                 cand(out, max, &n, rd__sstr_group_on(g) ? kOn[g] : kOff[g], RD_BENCH_S_SSTR0 + g,
                      1);
             }
+        }
+        /* the reduction's sprite through its own run (its run flushed by its
+           own command): where its own entry draws it and a straight-line
+           entry of its case passed its self-test; exact, its draws counted */
+        if (HAS(RD_BENCH_C_REDUCTION) && rd__reduce_hw_on() &&
+            (rd__sstr_test_state(RD_SSTR_T_SPRITE, NULL) == 1 ||
+             rd__sstr_test_state(RD_SSTR_T_FADES, NULL) == 1)) {
+            cand(out, max, &n,
+                 rd__sstr_own_on()
+                     ? ("the reduction's sprite by its lean entry (its own run not turned to its "
+                        "straight-line entry)")
+                     : ("the reduction's sprite by its straight-line entry through its own run "
+                        "(not its lean entry)"),
+                 RD_BENCH_S_SSTR_OWN, 1);
+        }
+        /* the reduction's draw in float (Load and g in float, the identity's
+           plain copy): where its self-test passed; exact, its draws counted */
+        if (HAS(RD_BENCH_C_REDUCTION) && rd__reduce_float_test_state(NULL) == 1) {
+            cand(out, max, &n,
+                 rd__reduce_float_on()
+                     ? ("the reduction's draw by today's entry (not its float bodies: Load and g "
+                        "in float, the identity's plain copy)")
+                     : ("the reduction's draw by its float bodies: Load and g in float, the "
+                        "identity's plain copy (not today's entry)"),
+                 RD_BENCH_S_REDUCE_FLOAT, 1);
         }
     }
     /* the softening's SCENE into AA0 above 1x by its own entry the other
@@ -2526,6 +3266,18 @@ int rd_bench_candidates(const RdBenchFrame *b, RdBenchVariant *out, int max)
                  "list 11 joined to the open pass without SCENE's depth (priced: the join's "
                  "bound)",
                  RD_BENCH_S_AC_L11_JOIN, 0);
+        }
+        /* the paused scene's copy at list 11 while the scene moves: exact;
+           a frame benched alone repeats its lists, so the row changes a
+           copy only where the run's pictures move */
+        if (b->f.paused) {
+            cand(out, max, &n,
+                 rd__hold_moving_on()
+                     ? ("the paused scene's copy at list 11 taken while the scene moves under the "
+                        "menu (not left out)")
+                     : ("the paused scene's copy at list 11 left out while the scene moves under "
+                        "the menu (not taken)"),
+                 RD_BENCH_S_HOLD_MOVING, 1);
         }
         const int was = n;
         put(out, max, &n, "list 11 not drawn (the pause menu, priced: the picture changes)", 0,
@@ -2595,6 +3347,47 @@ int rd_bench_candidates(const RdBenchFrame *b, RdBenchVariant *out, int max)
                              b->listActions[3] != 0)) {
             cand(out, max, &n, rd__adreno_name(k), RD_BENCH_S_ADR0 + k,
                  rd__adreno_exact(k) ? 1 : 0);
+        }
+    }
+    /* SHEETPRICE's block: the sheet fold's price (rd_sheet_price.h), where
+     * the frame has a run of stacked additive sheets; the adreno family's
+     * rule (run only where ROWS names them); priced, each */
+    rd__sprice_plan(&b->f);
+    for (int k = 0; k < RD_SP_ROWS && k <= RD_BENCH_S_SP_LAST - RD_BENCH_S_SP0; k++) {
+        if (rd__sprice_offer(k)) {
+            cand(out, max, &n, rd__sprice_name(k), RD_BENCH_S_SP0 + k, 0);
+        }
+    }
+    /* LIST0PRICE's block: list 0's fragment work priced (rd_l0_price.h),
+     * where the frame has list 0's actions and the lean entries and their
+     * price entries can draw; priced, each */
+    if (b->listActions[0] && rd__l0p_can()) {
+        for (int k = 0; k < RD_L0P_ROWS && k <= RD_BENCH_S_L0P_LAST - RD_BENCH_S_L0P0; k++) {
+            cand(out, max, &n, rd__l0p_name(k), RD_BENCH_S_L0P0 + k, 0);
+        }
+    }
+    /* TRYREV's block: the experiment rows (rd_try_rows.h), where each can
+     * change the frame; the adreno family's rule (run only where ROWS names
+     * them); priced, each */
+    for (int k = 0; k < RD_TR_ROWS && k <= RD_BENCH_S_TR_LAST - RD_BENCH_S_TR0; k++) {
+        if (!rd__tr_first_get() && rd__tr_offer(k, b->listActions)) {
+            cand(out, max, &n, rd__tr_name(k), RD_BENCH_S_TR0 + k, 0);
+        }
+    }
+    /* PREPASS's block: the VU pre-pass off, on, recorded twice and its
+     * record the other buffered way (rd_vu_pp_rows.h), where the frame has a
+     * VU command and the row can run; exact, each (the picture the same) */
+    for (int k = 0; !rd__ppr_first_get() && k < RD_PPR_COUNT; k++) {
+        if (rd__ppr_can(k) && rd__ppr_frame_has(&b->f)) {
+            cand(out, max, &n, rd__ppr_name(k), RD_BENCH_S_PP0 + k, k != RD_PPR_SKIN);
+        }
+    }
+    /* VTXPRICE's block: the vertex and binning side of SCENE's two big passes
+     * (rd_vtx_price.h), where the frame has list 0's actions; TWICE and
+     * SPLIT exact, the others priced */
+    if (b->listActions[0] && g_rd.hasDevice) {
+        for (int k = 0; k < RD_VTXP_ROWS && k <= RD_BENCH_S_VTXP_LAST - RD_BENCH_S_VTXP0; k++) {
+            cand(out, max, &n, rd__vtxp_name(k), RD_BENCH_S_VTXP0 + k, rd__vtxp_exact(k));
         }
     }
     /* the floor's account of the picture (rd_floor.h): timed, each; the
@@ -2723,6 +3516,10 @@ bool rd_bench_one_applies(const RdBenchFrame *b, int sw)
         return HAS(RD_BENCH_C_LAMPS);
     case RD_BENCH_S_CLEAR_DUE:
         return HAS(RD_BENCH_C_AURA) && rd__pass_cut_on(RD_CUT_SKIP);
+    case RD_BENCH_S_CLEAR_DUE_ON:
+    case RD_BENCH_S_CLEAR_DUE_OFF:
+        return HAS(RD_BENCH_C_AURA) && rd__pass_cut_on(RD_CUT_SKIP) &&
+               rd__clear_due_test_state(NULL) == 1;
     case RD_BENCH_S_NO_CRACK:
         return HAS(RD_BENCH_C_FOG);
     case RD_BENCH_S_FOG_FILL:
@@ -2983,6 +3780,8 @@ uint32_t rd_bench_apply(RdBenchFrame *b, const RdBenchVariant *v)
     const uint32_t n = rd_bench_mask(&b->f, b->orig, b->cls, v->classes, lists);
     rd__bench_undo_frame(&b->f); /* the frame the lamp frames' undoings act on */
     switchSet(v->sw);
+    zhideApply(b, v->sw); /* the hidden-by-depth rows' choice for this frame (rd_zhide.h) */
+    hiz0Apply(b, v->sw);  /* list 0's Hi-Z rows' mode (rd_vis.h rd__vis_bench_row) */
     const uint32_t k = rd__cost_split_knock(&b->f); /* a cost split row's commands */
     uint32_t fl = 0;
     if (rd__floor_apply(b, &fl)) {
@@ -3060,6 +3859,16 @@ static unsigned swFamily(int sw)
     case RD_BENCH_S_STEP_HOIST:
     case RD_BENCH_S_SB_CLIP:
     case RD_BENCH_S_COUNT_STRAIGHT:
+    case RD_BENCH_S_DATE_AREA:
+    case RD_BENCH_S_SHADOW_RECTS: /* the count and composites over rectangles */
+    case RD_BENCH_S_SNAP_TILE:    /* the composites over the live tiles */
+    case RD_BENCH_S_DATE_SKIP:    /* the DATE snapshot's pass not drawn */
+    case RD_BENCH_S_VOLUME_BOUNDS:
+    case RD_BENCH_S_VOLUME_PAIRS_ON:
+    case RD_BENCH_S_VOLUME_PAIRS_OFF:
+    case RD_BENCH_S_VOLUME_PAIRS_ALL:
+    case RD_BENCH_S_RO_STENCIL_ON: /* PASSBREAK's block: the read-only pass's stencil */
+    case RD_BENCH_S_RO_STENCIL_OFF:
         return ICO_BENCH_FAM_SHADOWS;
     case RD_BENCH_S_ALPHA_DROP:
         return ICO_BENCH_FAM_SHADOWS | ICO_BENCH_FAM_NODUAL;
@@ -3076,11 +3885,21 @@ static unsigned swFamily(int sw)
     case RD_BENCH_S_HELD_TWICE:
     case RD_BENCH_S_GLOW_BOX:
     case RD_BENCH_S_GLOW_BAND:
+    case RD_BENCH_S_GLOW_ROWS_ON: /* GLOWROWS's block: the paste over its rows */
+    case RD_BENCH_S_GLOW_ROWS_OFF:
         return ICO_BENCH_FAM_GLOW;
+    case RD_BENCH_S_RWIN_ON: /* STRUCT's block: the reduction into the window */
+    case RD_BENCH_S_RWIN_OFF:
+        return ICO_BENCH_FAM_SCENE;
     case RD_BENCH_S_FX_PLAIN:
     case RD_BENCH_S_FX_BLEND:
     case RD_BENCH_S_FX_BOX:
+    case RD_BENCH_S_GLOW_CLEANUP_ON: /* the clean-up skipped in a lamps picture */
+    case RD_BENCH_S_GLOW_CLEANUP_OFF:
         return ICO_BENCH_FAM_GLOW | ICO_BENCH_FAM_EFFECTS;
+    case RD_BENCH_S_FOLD_DEAD_ON: /* LETTERBOX's block: list 11's dead last sprites */
+    case RD_BENCH_S_FOLD_DEAD_OFF:
+        return ICO_BENCH_FAM_EFFECTS;
     case RD_BENCH_S_FILTER:
     case RD_BENCH_S_SCOPES:
     case RD_BENCH_S_PASSES:
@@ -3094,6 +3913,15 @@ static unsigned swFamily(int sw)
     case RD_BENCH_S_ALPHA_PLAN:
     case RD_BENCH_S_VU_LEAN:
     case RD_BENCH_S_VU_LEAN_ND:
+    case RD_BENCH_S_F2B_NEAR:
+    case RD_BENCH_S_F2B_FAR:
+    case RD_BENCH_S_VU_PM_FBA:    /* list 2's sea */
+    case RD_BENCH_S_SHEET_ADD_ON: /* lists 4-6's additive sheets (rd_sheet_add.c) */
+    case RD_BENCH_S_SHEET_ADD_OFF:
+    case RD_BENCH_S_ZHIDE_DRAWS: /* what SCENE's depth hides wholly (rd_zhide.h) */
+    case RD_BENCH_S_ZHIDE_TRIS:
+    case RD_BENCH_S_HIZ0_ON: /* list 0's Hi-Z test (rd_vis.h rd__vis_bench_row) */
+    case RD_BENCH_S_HIZ0_OFF:
         return ICO_BENCH_FAM_SCENE;
     case RD_BENCH_S_ONEPASS:
     case RD_BENCH_S_RUN_PASSES:
@@ -3174,6 +4002,28 @@ void rd_bench_variant_marks(RdBenchVariant *v)
            (rd_adreno_rows.h) */
         fam |= ICO_BENCH_FAM_ADRENO;
         removes = false;
+    } else if (v->sw >= RD_BENCH_S_PP0 && v->sw <= RD_BENCH_S_PP_LAST) {
+        /* PREPASS: the scene family, no work left out (rd_vu_pp_rows.h) */
+        fam |= ICO_BENCH_FAM_SCENE;
+        removes = false;
+    } else if (v->sw >= RD_BENCH_S_TR0 && v->sw <= RD_BENCH_S_TR_LAST) {
+        /* TRYREV: the experiment rows, the adreno family alone (rd_try_rows.h) */
+        fam |= ICO_BENCH_FAM_ADRENO;
+        removes = false;
+    } else if (v->sw >= RD_BENCH_S_L0P0 && v->sw <= RD_BENCH_S_L0P_LAST) {
+        /* LIST0PRICE: the scene family, no work left out (rd_l0_price.h) */
+        fam |= ICO_BENCH_FAM_SCENE;
+        removes = false;
+    } else if (v->sw >= RD_BENCH_S_VTXP0 && v->sw <= RD_BENCH_S_VTXP_LAST) {
+        /* VTXPRICE: the scene family; the draws each row changes counted as
+           replaced, the half and empty rows' too (rd_vtx_price.h) */
+        fam |= ICO_BENCH_FAM_SCENE;
+        removes = false;
+    } else if (v->sw >= RD_BENCH_S_SP0 && v->sw <= RD_BENCH_S_SP_LAST) {
+        /* SHEETPRICE: the sheet fold's rows, the adreno family alone; the
+           knock-out leaves the run out (rd_sheet_price.h) */
+        fam |= ICO_BENCH_FAM_ADRENO;
+        removes = v->sw == RD_BENCH_S_SP0 + RD_SP_KNOCK;
     } else if (v->sw >= RD_BENCH_S_FL0 && v->sw <= RD_BENCH_S_FL_LAST) {
         /* the floor's rows: their own family alone (rd_floor.h) */
         const int k = v->sw - RD_BENCH_S_FL0;
@@ -3192,6 +4042,8 @@ void rd_bench_variant_marks(RdBenchVariant *v)
         case RD_BENCH_S_PC_MB_NO_DISPLAY:
         case RD_BENCH_S_PC_MB_NO_SCENE:
         case RD_BENCH_S_PC_SOFT_ONE_TAP:
+        case RD_BENCH_S_ZHIDE_DRAWS: /* draws left out (the triangles row uploads a list) */
+        case RD_BENCH_S_HIZ0_ON:     /* list 0's draws the occlusion test leaves out */
             removes = true;
             break;
         default:
@@ -3200,6 +4052,47 @@ void rd_bench_variant_marks(RdBenchVariant *v)
     }
     v->fam = (uint8_t)(strcmp(v->name, "baseline") == 0 ? ICO_BENCH_FAM_ALL : fam);
     v->removes = (uint8_t)(removes && v->sw != RD_BENCH_S_FAKE);
+    /* the reduction rows replace the reduction's draw: counted (rd_reduce_rows.c) */
+    v->replaces =
+        (uint8_t)((v->sw >= RD_BENCH_S_RDR0 && v->sw <= RD_BENCH_S_RDR_LAST) ||
+                  v->sw == RD_BENCH_S_SSTR_OWN ||      /* rd_sprite_straight.c */
+                  v->sw == RD_BENCH_S_REDUCE_FLOAT ||  /* rd_reduce_float.c */
+                  v->sw == RD_BENCH_S_FOG_RO_NARROW || /* rd_fog_ro.c */
+                  v->sw == RD_BENCH_S_FOG_RO_WIDE ||
+                  v->sw == RD_BENCH_S_VOLUME_PAIRS_ON || /* rd_volume_pairs.c */
+                  v->sw == RD_BENCH_S_VOLUME_PAIRS_OFF || v->sw == RD_BENCH_S_VOLUME_PAIRS_ALL ||
+                  v->sw == RD_BENCH_S_GLOW_CLEANUP_ON || /* rd_glow_cleanup.c */
+                  v->sw == RD_BENCH_S_GLOW_CLEANUP_OFF || v->sw == RD_BENCH_S_SHEET_ADD_ON ||
+                  v->sw == RD_BENCH_S_SHEET_ADD_OFF ||
+                  v->sw == RD_BENCH_S_ZHIDE_DRAWS || /* rd_zhide.h */
+                  v->sw == RD_BENCH_S_ZHIDE_TRIS ||
+                  v->sw == RD_BENCH_S_HIZ0_ON || /* rd_vis.h rd__vis_bench_row */
+                  v->sw == RD_BENCH_S_HIZ0_OFF ||
+                  v->sw == RD_BENCH_S_DATE_SKIP || /* the snapshots it left out (rd_date_cut.c) */
+                  v->sw == RD_BENCH_S_CLEAR_DUE_ON || /* CLEARDUE: the clears moved */
+                  v->sw == RD_BENCH_S_CLEAR_DUE_OFF ||
+                  v->sw == RD_BENCH_S_FOLD_DEAD_ON || /* LETTERBOX (rd_fold_dead.c) */
+                  v->sw == RD_BENCH_S_FOLD_DEAD_OFF ||
+                  (v->sw >= RD_BENCH_S_SP0 && /* SHEETPRICE (rd_sheet_price.c) */
+                   v->sw <= RD_BENCH_S_SP_LAST) ||
+                  v->sw == RD_BENCH_S_GLOW_ROWS_ON || /* GLOWROWS (rd_glow_rows.c) */
+                  v->sw == RD_BENCH_S_GLOW_ROWS_OFF ||
+                  v->sw == RD_BENCH_S_RWIN_ON || /* STRUCT (rd_reduce_window.c) */
+                  v->sw == RD_BENCH_S_RWIN_OFF ||
+                  v->sw == RD_BENCH_S_RO_STENCIL_ON || /* PASSBREAK (rd_ro_stencil.c) */
+                  v->sw == RD_BENCH_S_RO_STENCIL_OFF ||
+                  (v->sw >= RD_BENCH_S_L0P0 && /* LIST0PRICE (rd_l0_price.c) */
+                   v->sw <= RD_BENCH_S_L0P_LAST) ||
+                  (v->sw >= RD_BENCH_S_VTXP0 && /* VTXPRICE (rd_vtx_price.c) */
+                   v->sw <= RD_BENCH_S_VTXP_LAST) ||
+                  /* TRYPASS: the break rows' attachment ops (rd__cost_split_break_ops) */
+                  (v->sw >= RD_BENCH_S_CS0 && v->sw <= RD_BENCH_S_CS_LAST &&
+                   rd__cost_split_row(v->sw - RD_BENCH_S_CS0) &&
+                   rd__cost_split_row(v->sw - RD_BENCH_S_CS0)->breakOps) ||
+                  (v->sw >= RD_BENCH_S_TR0 && /* TRYREV (rd_try_rows.c) */
+                   v->sw <= RD_BENCH_S_TR_LAST) ||
+                  (v->sw >= RD_BENCH_S_PP0 && /* PREPASS (rd_vu_pp_rows.c) */
+                   v->sw <= RD_BENCH_S_PP_LAST));
     v->pin = (uint8_t)(v->sw != RD_BENCH_S_FAKE && rd_bench_pins(v->classes, v->lists));
     if (v->sw >= RD_BENCH_S_FL0 && v->sw <= RD_BENCH_S_FL_LAST) {
         v->pin = (uint8_t)rd__floor_pinned(v->sw - RD_BENCH_S_FL0);

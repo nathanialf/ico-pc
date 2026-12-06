@@ -32,22 +32,32 @@ endif()
 # for byte, passes fewer by the bands left lazy, the attachment bytes fewer by
 # the area's saved bytes and the bands', an area where it is on and none
 # where it is off, what each fixture declares shown (the path ran);
-# rd_lamps_gl: the desktop setting on OpenGL (llvmpipe), the area off there,
-# the band lazy.  No device: SKIP.
+# rd_lamps_ab holds the phone's setting and the sequences, rd_lamps_ab_desk
+# the poisons', the desktop's and the Mali's (one script, -DSETTINGS); rd_lamps_gl: the
+# desktop setting on OpenGL (llvmpipe), the area off there, the band lazy.
+# No device: SKIP.
 include(rd_fixture.cmake)
 if(ICO_RUN_TESTS AND TARGET rd_replay_tool)
-    file(MAKE_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/lamps_ab")
-    add_test(NAME rd_lamps_ab
-             COMMAND "${CMAKE_COMMAND}" -DTOOL=$<TARGET_FILE:rd_replay_tool>
-                     -DFIXTURE_TOOL=$<TARGET_FILE:rd_fixture_tool>
-                     "-DFIXTURES=${ICO_FIXTURE_DIR}" "-DFIXTURE_HELPERS=${ICO_FIXTURE_HELPERS}"
-                     "-DLIST=${ICO_FIXTURE_DIR}/lists/lamps_ab.txt"
-                     "-DOUT=${CMAKE_CURRENT_BINARY_DIR}/lamps_ab" -DBACKEND=vulkan
-                     -P "${CMAKE_CURRENT_SOURCE_DIR}/test/rd_lamps_ab.cmake")
-    set_tests_properties(rd_lamps_ab PROPERTIES SKIP_REGULAR_EXPRESSION "SKIP:" TIMEOUT 7200)
-    if(_dc_env)
-        set_tests_properties(rd_lamps_ab PROPERTIES ENVIRONMENT "${_dc_env}")
-    endif()
+    # two shards over one script (the merge check's two minutes a test): the phone's
+    # setting with the sequences, and the poisons', the desktop's and the Mali's
+    foreach(_lamps_shard "ab;phone" "ab_desk;phonep desk mali")
+        list(GET _lamps_shard 0 _lamps_name)
+        list(GET _lamps_shard 1 _lamps_settings)
+        file(MAKE_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/lamps_${_lamps_name}")
+        add_test(NAME rd_lamps_${_lamps_name}
+                 COMMAND "${CMAKE_COMMAND}" -DTOOL=$<TARGET_FILE:rd_replay_tool>
+                         -DFIXTURE_TOOL=$<TARGET_FILE:rd_fixture_tool>
+                         "-DFIXTURES=${ICO_FIXTURE_DIR}" "-DFIXTURE_HELPERS=${ICO_FIXTURE_HELPERS}"
+                         "-DLIST=${ICO_FIXTURE_DIR}/lists/lamps_ab.txt"
+                         "-DOUT=${CMAKE_CURRENT_BINARY_DIR}/lamps_${_lamps_name}" -DBACKEND=vulkan
+                         "-DSETTINGS=${_lamps_settings}"
+                         -P "${CMAKE_CURRENT_SOURCE_DIR}/test/rd_lamps_ab.cmake")
+        set_tests_properties(rd_lamps_${_lamps_name} PROPERTIES SKIP_REGULAR_EXPRESSION "SKIP:"
+                                                                TIMEOUT 7200)
+        if(_dc_env)
+            set_tests_properties(rd_lamps_${_lamps_name} PROPERTIES ENVIRONMENT "${_dc_env}")
+        endif()
+    endforeach()
     if(ICO_RHI_OPENGL AND ICO_SHADERS_GLSL AND TARGET ico_rhi_opengl)
         file(MAKE_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/gl/lamps_ab")
         add_test(NAME rd_lamps_gl
@@ -188,13 +198,21 @@ include("${CMAKE_CURRENT_LIST_DIR}/rd_vu_pm.cmake")
 include("${CMAKE_CURRENT_LIST_DIR}/rd_vu_early.cmake")
 # lists 4-6's zero work not drawn where SCENE's alpha is dead (rd_zero_cut.c) and its tests
 include("${CMAKE_CURRENT_LIST_DIR}/rd_zero_cut.cmake")
+# lists 4-6's additive sheets within 2 levels left out (rd_sheet_add.c) and its tests
+include("${CMAKE_CURRENT_LIST_DIR}/rd_sheet_add.cmake")
 # SCENE's depth copied without its stencil (rd_depth_alone.c) and its tests
 include("${CMAKE_CURRENT_LIST_DIR}/rd_depth_alone.cmake")
 # the last step without SCENE's dead depth (rd_tail_depth.c) and its tests
 include("${CMAKE_CURRENT_LIST_DIR}/rd_tail_depth.cmake")
 # the glow's rows pass over the lamps' rows alone (rd_glow_band.c) and its tests
 include("${CMAKE_CURRENT_LIST_DIR}/rd_glow_band.cmake")
+# the glow's paste over the rows its glow can reach (rd_glow_rows.c) and its tests
+include("${CMAKE_CURRENT_LIST_DIR}/rd_glow_rows.cmake")
 # the aura's AURA_WORK into WORK0 by a fixed window of loads (rd_aura_alpha.c) and its tests
 include("${CMAKE_CURRENT_LIST_DIR}/rd_aura_alpha.cmake")
+# the aura's moved paste by its own entry (rd_aura_lerp.c) and its tests
+include("${CMAKE_CURRENT_LIST_DIR}/rd_aura_lerp.cmake")
 # the start-up checks' order, times, sizes and turns (rd_start_checks.c)
 include("${CMAKE_CURRENT_LIST_DIR}/rd_start_checks.cmake")
+# list 0's opaque draws front to back where the order cannot change a byte (rd_f2b.c) and its tests
+include("${CMAKE_CURRENT_LIST_DIR}/rd_f2b.cmake")

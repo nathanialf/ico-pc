@@ -32,6 +32,8 @@ In reading order.
 | [RENDER.md](RENDER.md) | rd: recording, state, the replay, the device profile, camera blending, performance records, dumps and the replay tool. |
 | [RENDER_PERF.md](RENDER_PERF.md) | rd's performance record: the GPU timestamps, the 10 s lines built from it and the measurements kept from the phones. |
 | [RENDER_PERF_2.md](RENDER_PERF_2.md) | rd's performance records, continued (the softening's decimation by pairs and quads to the alpha-test split by depth first). |
+| [RENDER_PERF_3.md](RENDER_PERF_3.md) | rd's performance records, continued further (stage 40's lists 7-9 accounted, the aura's paste in floats, the render thread's CPU a picture accounted, the zero cut's sprite test from a footprint table). |
+| [RENDER_PERF_4.md](RENDER_PERF_4.md) | rd's performance records, part 4 (the VU pre-pass's passes: what the record pieces of the passes-in-order table are, its rows priced on the rc bench). |
 | [RENDER_POST.md](RENDER_POST.md) | rd's post passes: the fades fold, the motion blur, above 1x, shadows, the fog path and crack filling. |
 | [RENDER_WATER.md](RENDER_WATER.md) | rd's water and render-to-texture blocks (moved out of RENDER_POST.md). |
 | [DISPLAY_LAYER.md](DISPLAY_LAYER.md) | The display layer under a temporal upscaler: the game's 2D drawn over the upscaled picture at the display scale, keep frames held 1:1, the history resets by reason, the motion blur's pre-upscale copy, its lines and tests. |

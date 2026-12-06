@@ -93,6 +93,7 @@
 #include "rd_drawjoin.h"
 #include "rd_later.h" /* rd__later_count: OpenGL's merge builds after the start */
 #include "rd_internal.h"
+#include "rd_ro_stencil.h"
 #include "rd_bench_pipes.h"  /* the rc bench's pipelines made again: the bind's turn */
 #include "rd_check_diag.h"   /* RdPipeOrigin: how each entry was made */
 #include "rd_vu_zero.h"      /* rd__pipeline_drop_vs */
@@ -122,6 +123,8 @@
 #include "rd_glow_straight.h"
 #include "rd_aa0_rows.h"
 #include "rd_adreno_rows.h"
+#include "rd_reduce_float.h"
+#include "rd_reduce_rows.h"
 #include "rd_aura_rows.h"
 #include "rd_vu_pm.h"
 #include "rd_vu_early.h" /* their early twins: names, faults */
@@ -129,9 +132,11 @@
 #include "rd_perf_rare.h" /* rd__perf_bind_note */
 #include "rd_count_straight.h"
 #include "rd_post_lean.h"
+#include "rd_l0_price.h"
 #include "rd_mblur_axis.h"
 #include "rd_snap_tile.h"  /* the snapshot path's tiles: their composite's name */
 #include "rd_aura_alpha.h" /* the aura's AURA_WORK into WORK0 at fixed taps: its entry's name */
+#include "rd_aura_lerp.h"  /* the aura's moved paste by its own entry: its names */
 #include "rd_mblur_forms.h"
 #include "rd_mblur_gather.h"
 #include "rd_soft_fold.h"
@@ -143,7 +148,9 @@
 #include "rd_pipe_finish.h"
 #include "rd_plain_camera.h"
 #include "rd_present_scene.h"
+#include "rd_reduce_window.h"
 #include "rd_shadow_tile.h"
+#include "rd_volume_bounds.h" /* the volumes' bounded twins */
 #include "rd_volume_fs.h"
 #include "rd_vu_record.h"
 #include "rd_vu_rec_sink.h"
@@ -151,6 +158,7 @@
 #include "rd_vu_skin_check.h"
 #include "shader_consts.h"
 #include "shaders_gen.h"
+#include "rd_sheet_half.h" /* the sheets target's blend and keys */
 
 /* A cache entry: a key and its pipeline, or a key whose creation failed
  * (pipe.id 0: it holds no slot of the RHI's pool).  A failed key is found
@@ -778,7 +786,9 @@ static RhiBlendState blendState(RdBlendPath bp, uint8_t mask, uint8_t nodual)
  * device binds): its blend path, mask and nodual bits */
 RhiBlendState rd__key_blend_state(const RdPipeKeyInt *k)
 {
-    return blendState(keyBlendPath(k), k->gs.colorMask, k->gs.nodual);
+    RhiBlendState b = blendState(keyBlendPath(k), k->gs.colorMask, k->gs.nodual);
+    rd__sheet_half_blend(k, &b); /* the sheets target's alpha (rd_sheet_half.h) */
+    return b;
 }
 
 static RhiCompare depthCompare(uint8_t ztst)
@@ -821,7 +831,11 @@ static void shadowStencil(uint8_t mode, RhiDepthStencilState *ds)
         return;
     case RD_STENCIL_INCR:
     case RD_STENCIL_DECR:
-        f.pass = mode == RD_STENCIL_INCR ? RHI_SO_INCR_WRAP : RHI_SO_DECR_WRAP;
+    case RD_STENCIL_INCR_DB: /* the bounds' range is dynamic (rd_volume_bounds.c) */
+    case RD_STENCIL_DECR_DB:
+        ds->depthBounds = mode == RD_STENCIL_INCR_DB || mode == RD_STENCIL_DECR_DB;
+        f.pass = mode == RD_STENCIL_INCR || mode == RD_STENCIL_INCR_DB ? RHI_SO_INCR_WRAP
+                                                                       : RHI_SO_DECR_WRAP;
         ds->stencilReadMask = 0xFF;
         ds->stencilWriteMask = RD_SHADOW_STENCIL_MASK;
         break;
@@ -1126,7 +1140,7 @@ static bool pipelineDesc(const RdPipeKeyInt *k, RhiPipelineDesc *d, RhiBindGroup
     }
     d->topology = k->gs.prim == RD_PRIM_LINES ? RHI_TOPO_LINE_LIST : RHI_TOPO_TRIANGLE_LIST;
     d->cullNone = true;
-    d->blend[0] = blendState(keyBlendPath(k), k->gs.colorMask, k->gs.nodual);
+    d->blend[0] = rd__key_blend_state(k);
     if (k->depthFmt != RHI_FMT_UNKNOWN) {
         d->depthStencil.depthTest = true;
         d->depthStencil.depthWrite = k->gs.zwrite == RD_ZWRITE_ON;
@@ -1467,6 +1481,9 @@ static void keyFsName(const RdPipeKeyInt *k, char *out, size_t size)
     if (rd__aura_alpha_fs_name(k->fs)) {
         f = rd__aura_alpha_fs_name(k->fs); /* rd_aura_alpha.c */
     }
+    if (rd__aura_lerp_fs_name(k->fs)) {
+        f = rd__aura_lerp_fs_name(k->fs); /* rd_aura_lerp.c (the bench's probe too) */
+    }
     if (k->fs == RD_FS_FX_BOX) {
         f = RD_FX_BOX_NAME; /* rd_fx_box.c */
     }
@@ -1506,6 +1523,9 @@ static void keyFsName(const RdPipeKeyInt *k, char *out, size_t size)
     if (rd__adreno_fs_name(k->fs)) {
         f = rd__adreno_fs_name(k->fs); /* rd_adreno_rows.c: the bench's probe draws */
     }
+    if (rd__reduce_rows_fs_name(k->fs)) {
+        f = rd__reduce_rows_fs_name(k->fs); /* rd_reduce_rows.c: the bench's rows */
+    }
     if (rd__aura_rows_fs_name(k->fs)) {
         f = rd__aura_rows_fs_name(k->fs); /* rd_aura_rows.c */
     }
@@ -1523,6 +1543,9 @@ static void keyFsName(const RdPipeKeyInt *k, char *out, size_t size)
     }
     if (rd__post_lean_fs_name(k->fs)) {
         f = rd__post_lean_fs_name(k->fs); /* rd_post_lean.c */
+    }
+    if (rd__l0p_fs_name(k->fs)) {
+        f = rd__l0p_fs_name(k->fs); /* rd_l0_price.c */
     }
     if (rd__mblur_axis_fs_name(k->fs)) {
         f = rd__mblur_axis_fs_name(k->fs); /* rd_mblur_axis.c */
@@ -2159,10 +2182,12 @@ RhiPipeline rd__pipeline_cached(const RdPipeKeyInt *k, RdPipeKeyInt *norm)
  * dynamically (the RHI skips the values already in force) */
 void rd__set_pipeline(RhiCommandList cl, RhiPipeline p, const RdPipeKeyInt *k)
 {
+    rd__ro_stencil_bind(k); /* rd_ro_stencil.c's guard */
     /* a shadow composite's or level's run noted for its own entry: the twin's
      * pipeline, every fixed-function state the same (rd_comp_spec.c) */
     int turn = 0; /* the two-pass blend's counts: the lean entry the bind took */
     {
+        const RhiPipeline p0 = p; /* the key's own module */
         const RhiPipeline q = rd__comp_spec_turn(p, k);
         /* else the reduction's hardware sprite above 1x noted for its own
            entry (rd_reduce_hw.c) */
@@ -2183,7 +2208,12 @@ void rd__set_pipeline(RhiCommandList cl, RhiPipeline p, const RdPipeKeyInt *k)
         p = ah.id != p.id ? ah : rd__mlean_turn(p, k);
         /* and a lean entry's bind turned again to the straight-line entry of
            its draw's case (rd_sprite_straight.c) */
+        const RhiPipeline lean = p;
         p = rd__sstr_turn(p, k, turn);
+        p = rd__reduce_float_turn(p, k); /* the reduction in float (rd_reduce_float.c) */
+        /* the rc bench's reduction rows: the noted reduction's bind by the
+           row's body, whichever entry took it above (rd_reduce_rows.c) */
+        p = rd__reduce_rows_turn(p, k, (const RhiPipeline[7]){p0, q, h, sh, fh, ah, lean});
     }
     rd__ndc_bind(k, turn); /* the draws' module and role (rd_nodual_count.h) */
     if (g_rdBenchPipeTurn != NULL && k != NULL && p.id) {
@@ -2193,6 +2223,7 @@ void rd__set_pipeline(RhiCommandList cl, RhiPipeline p, const RdPipeKeyInt *k)
     }
     rd__dj_pipe_note(p, k); /* the depth-state-only changes (rd_drawjoin.h) */
     rhi_cmd_set_pipeline(cl, p);
+    rd__reduce_rows_bound(cl); /* the rc bench's one-pixel scissor row (rd_reduce_rows.h) */
     /* the object bound, for a hang's new pipelines (rd_perf_rare.h) */
     rd__perf_bind_note(p.id, k ? k->vs : 255u, k ? k->fs : 255u);
     if (g_rhiFoldOn && k != NULL) {
@@ -2212,7 +2243,7 @@ void rd__set_pipeline(RhiCommandList cl, RhiPipeline p, const RdPipeKeyInt *k)
         rhi_cmd_set_depth_state(cl, true, dk->gs.zwrite == RD_ZWRITE_ON, depthCompare(dk->gs.ztst));
     }
     if (bits & RHI_DYN_BLEND) {
-        const RhiBlendState b = blendState(keyBlendPath(dk), dk->gs.colorMask, dk->gs.nodual);
+        const RhiBlendState b = rd__key_blend_state(dk);
         rhi_cmd_set_blend_state(cl, &b);
     }
 }
@@ -5000,6 +5031,7 @@ RdKeyFamily rd__pipe_key_family(const RdPipeKeyInt *k)
     case RD_FS_CRACK_STRAIGHT_32:
     case RD_FS_FOG_STRAIGHT:
     case RD_FS_FOG_CRACK:
+    case RD_FS_TR_FOG_UP:
         return RD_KF_FOG;
     case RD_FS_CRT_BLOOM:
     case RD_FS_CRT_BLUR:
@@ -5035,9 +5067,7 @@ RdKeyFamily rd__pipe_key_family(const RdPipeKeyInt *k)
     case RD_FS_ADR_MB_D1: /* the probes in the motion blur's pass (rd_adreno_rows.c) */
     case RD_FS_ADR_MB_D4:
     case RD_FS_ADR_MB_S1:
-    case RD_FS_ADR_MB_D1S1:
     case RD_FS_ADR_MB_FULL:
-    case RD_FS_ADR_MB_NOLERP:
     case RD_FS_FX_MBLUR_FORMS:
     case RD_FS_FX_MBLUR_GATHER:
     case RD_FS_FX_LOCAL:
@@ -5049,11 +5079,14 @@ RdKeyFamily rd__pipe_key_family(const RdPipeKeyInt *k)
     case RD_FS_AURA_ROWS16: /* the aura's rows at fixed taps (rd_aura_rows.c) */
     case RD_FS_AURA_ROWS24:
     case RD_FS_AURA_ALPHA: /* the aura's AURA_WORK into WORK0 at fixed taps (rd_aura_alpha.c) */
+    case RD_FS_AURA_LERP:  /* the aura's moved paste by its own entry (rd_aura_lerp.c) */
+    case RD_FS_FRAME_NOLOAD:
         return RD_KF_FX;
     default:
         break;
     }
     if (k->gs.stencil == RD_STENCIL_INCR || k->gs.stencil == RD_STENCIL_DECR ||
+        k->gs.stencil == RD_STENCIL_INCR_DB || k->gs.stencil == RD_STENCIL_DECR_DB ||
         k->gs.stencil == RD_STENCIL_TEST_NONZERO || k->gs.stencil == RD_STENCIL_TEST_NONZERO5) {
         return RD_KF_SHADOW;
     }
@@ -5185,6 +5218,7 @@ static uint32_t enumerateAll(RdPipeKeyInt *out, uint32_t max)
     const uint32_t n0 = n;
     n = rd__comp_spec_keys(out, max, n, n0);
     n = rd__reduce_hw_keys(out, max, n, n0);
+    n = rd__reduce_float_keys(out, max, n, n0); /* and in float (rd_reduce_float.c) */
     /* and the softening's composite's (rd_soft_hw.c), the same module */
     n = rd__soft_hw_keys(out, max, n, n0);
     /* and an untextured screen draw's (rd_flat_hw.c), sprite_flat_ps */
@@ -5214,7 +5248,7 @@ uint32_t rd__enumerate_reachable(RdPipeKeyInt *out, uint32_t max)
 {
     const bool dyn = g_rd.dynDepth || g_rd.dynBlend;
     if (!g_rd.noDual && g_rd.dstMode == RD_BLEND_EXACT_OFF && !dyn) {
-        const uint32_t n = enumerateAll(out, max);
+        const uint32_t n = rd__sheet_half_keys(out, max, enumerateAll(out, max));
         orderSet(out, n < max ? n : max);
         return n;
     }
@@ -5257,6 +5291,7 @@ uint32_t rd__enumerate_reachable(RdPipeKeyInt *out, uint32_t max)
             n = rd__add_pipe_key(out, max, n, &k);
         }
     }
+    n = rd__sheet_half_keys(out, max, n); /* the sheets target's twins (rd_sheet_half.h) */
     orderSet(out, n < max ? n : max);
     return n;
 }
@@ -5677,7 +5712,8 @@ uint32_t rd__enumerate_reachable_shadow(RdPipeKeyInt *out, uint32_t max, uint32_
     for (int decr = 0; decr < 2; decr++) {
         vol[nv++] = shadowVolumeGeneral(&sz, RHI_FMT_RGBA8_UNORM, decr);
     }
-    return rd__volume_fs_keys(out, max, n, vol, nv);
+    n = rd__volume_fs_keys(out, max, n, vol, nv);
+    return rd__volume_bounds_keys(out, max, n); /* their bounded twins (rd_volume_bounds.c) */
 }
 
 uint32_t rd__enumerate_reachable_screen(RdPipeKeyInt *out, uint32_t max)
@@ -5890,7 +5926,8 @@ uint32_t rd__enumerate_reachable_screen(RdPipeKeyInt *out, uint32_t max)
      * outputs and its draw of DISPLAY on demand (RGBA8), only while the
      * switch is on (off by default in v0.11.5) and the module is in the
      * table; so a start with it off makes no pipeline more */
-    if (rd__present_scene_on() && g_rd.fs[RD_FS_BLIT_SCENE].id) {
+    n = rd__rwin_keys(out, max, n); /* rd_reduce_window.c */
+    if ((rd__present_scene_on() || rd__rwin_on()) && g_rd.fs[RD_FS_BLIT_SCENE].id) {
         const RdPipeKeyInt sceneA = rd__post_key(RD_VS_BLIT, RD_FS_BLIT_SCENE, RHI_FMT_RGBA8_UNORM);
         const RdPipeKeyInt sceneB = rd__post_key(RD_VS_BLIT, RD_FS_BLIT_SCENE, RHI_FMT_BGRA8_UNORM);
         n = rd__add_pipe_key(out, max, n, &sceneA);
@@ -6044,8 +6081,9 @@ uint32_t rd__enumerate_reachable_blur(RdPipeKeyInt *out, uint32_t max, uint32_t 
         const RdPipeKeyInt kg = rd__glow_blur_key(&s);
         n = rd__add_pipe_key(out, max, n, &kg);
     }
-    /* the lamps' WORK2 depth at the GS size above 1x (rd_lamps.c LOWRES): a depth-only blit */
-    if (g_rd.fs[RD_FS_DEPTH_DOWN].id && rd__lamps_lowres_on()) {
+    /* the lamps' WORK2 depth at the GS size above 1x (rd_lamps.c LOWRES), and the reduced
+     * sheets target's (rd_sheet_half.c): a depth-only blit */
+    if (g_rd.fs[RD_FS_DEPTH_DOWN].id && (rd__lamps_lowres_on() || rd__sheet_half_asked())) {
         RdPipeKeyInt kd = rd__post_key(RD_VS_BLIT, RD_FS_DEPTH_DOWN, RHI_FMT_UNKNOWN);
         kd.depthFmt = RHI_FMT_D32F_S8;
         kd.gs.ztst = RD_ZTST_ALWAYS;

@@ -11,7 +11,8 @@ phone (its battery temperature, the app's process, the activity in front,
 the status's sequence) and pulls a run's files.
 
   phone_run.py status [--json]
-  phone_run.py cmd VERB [ARG...] [--no-wait] [--timeout S]
+  phone_run.py thermal [--json]
+  phone_run.py cmd VERB [ARG...] [--no-wait] [--timeout S]   (VERB one of REMOTE_VERBS)
   phone_run.py run PLAN --label LABEL [options]
   phone_run.py pull --label LABEL
   phone_run.py set KEY=VALUE [KEY=VALUE...] [--label LABEL]
@@ -25,13 +26,16 @@ the game plays):
                      full) and the bench's title run on the opening's frames
                      has ended by itself (its files pulled into
                      <out>/<label>/title/1, each frame's baseline in the
-                     summary); while the manifest says frames are still
+                     summary); while the status says frames are still
                      held at the title (the bench's cap reached), the
                      game's next title bench waited to its own end too,
                      nothing sent (title/2, ...; at most --title-benches
-                     runs, default 4, the bound said in the summary);
-                     then New Game chosen with the game's own menu
-                     presses, then NOTHING sent until the status shows the boy in play
+                     runs, default 1: the title's time-out, 300 Main ticks
+                     on its menu, then gives way to the attract movie; the
+                     bound said in the summary); then New Game chosen with
+                     the game's own menu presses (the last title run's
+                     files pulled after it), then NOTHING sent until the
+                     status shows the boy in play
                      in the first room for --control-settle Main ticks (30;
                      a scene's change shows the play layout for a few ticks)
                      (every scene of the new game plays in
@@ -71,7 +75,9 @@ the game plays):
                      the frame's rows cut into <label>/frames/<name>.csv and
                      indexed in <label>/frames.txt (tools/phone_report.py
                      compares two such runs frame by frame); the heat
-                     checked before each frame (--cool-to waits for it)
+                     checked before each frame (--cool-to waits for it);
+                     the thermal gate first (below; a fresh start after it
+                     when it closed the app, --no-restart or not)
   frames-capture     one play-through with nothing skipped (as
                      new-game-through, the title bench stopped once begun):
                      bench-save first, so every frame the bench keeps (the
@@ -97,6 +103,18 @@ the game plays):
   new-game           restart the app and play a new game to the first moment
                      of control, pressing Start through every scene (for
                      saving the start a state is made from)
+  touch-look         no restart: the game as it is (in play, so the camera
+                     turns); the touch controls must take touches (the
+                     status's touch= acts:1); the remote's own finger drags
+                     the look pad right, left, down and up (drag look
+                     look:DX,DY over --drag-ticks, held --drag-hold), and
+                     each drag's result names the camera stick the game was
+                     given before the lift and as it was pushed, with
+                     Invert camera X / Y and Mirror: the stick pushed the
+                     drag's way, the stick given that turned by the two
+                     (each once on x, Invert up/down on y), from the live
+                     pad; <label>/touch-look.txt the four rows; failed
+                     when one is not
   sequence           the --step PLAN[:ROWS] given (again for each step), in
                      order, each its own fresh start (the plan's own) with its
                      own label <label>-<n>-<rows or plan>, --frames shared;
@@ -136,6 +154,24 @@ opening before the title and stop the title bench (the lamp scenes and
 their bench left out).  By default new-game-through sends nothing from the
 start until the title bench has ended.
 
+The thermal gate (new-game-through, frames-bench, and those steps of a
+sequence): runs made at different thermal states are not comparable (one
+scene's GPU time moved by a third between two runs of nearly one build), so
+before the start Android's thermal status and headroom are read (the
+running app's status, thermal= and headroom=, else `dumpsys thermalservice`:
+its status, and the headroom made from its SKIN sensors' temperatures
+against their SEVERE thresholds as Android makes it, (T - severe + 30) /
+30, the largest); unless the status is 0 and the headroom at most
+--cool-headroom (0.60), the app is closed (its quit, else a force stop), no
+key is sent (the screen left as the phone keeps it) and the figures are
+read again every 30 s until they are, at most --cool-timeout s (1200, also
+--cool-to's bound): then the run starts all the same, marked started warm.
+Neither figure readable: not gated, said.  --no-cool: no wait (the figures
+still read).  <out>/<label>/run-manifest.txt records the gate's words, the
+figures at its first read, at the start and at the run's end
+(tools/phone_report.py's rate view prints them, STARTED WARM in capitals).
+`phone_run.py thermal [--json]` prints the figures alone (read-only).
+
 Common options: --device HOST:PORT (else $ICO_PHONE; the fixed address is
 tried first, then the phone's wireless debugging services by mDNS), --adb
 PATH (else $ADB, adb on PATH, $ANDROID_HOME or $ANDROID_SDK_ROOT's
@@ -147,6 +183,16 @@ stops at the first GPU fault line in the app's log, read after each start
 and in every pulled log: "the run before's GPU driver lines: N ..." or
 "loss ladder: N ..." with N from 1; the game is then quit gently, its files
 pulled into <label>/at-gpu-fault).
+
+run's --env NAME=VALUE (again for each): a renderer or graphics backend
+switch (ICO_VK_, ICO_RD_ or ICO_RHI_) for every start of the run, written to
+<files>/remote/env.txt before each start (the file removed when none is
+given); the game reads it before its renderer, removes it, and logs each
+switch (docs/port/ANDROID_DIAGNOSTICS_BENCH.md, "Platform switches for one
+start").  surfaceflinger --label LABEL: `dumpsys SurfaceFlinger` kept in
+<out>/<label>/surfaceflinger.txt and each layer's composition type printed
+(the game's layers, the ones the compositor drew with the GPU: CLIENT);
+new-game-through takes the same capture once in play.
 
 A command's wait does not count down while the status says a bench run is
 in progress (the run holds the game's pump and the command behind it);
@@ -201,6 +247,19 @@ GONE_TIMEOUT = 30.0
 # first) were starts within a second of the previous process's end
 START_SETTLE_TICKS = 10
 TOKEN = re.compile(r"^[A-Za-z0-9_.,:+-]+$")
+# --env NAME=VALUE: a renderer or graphics backend switch for the starts of
+# this run, written to <files>/remote/env.txt before each start (the game's
+# window_remote_env_early reads it before the renderer and removes it; the
+# same rule as port/platform/remote_cmd.c ico_remote_env_line)
+ENV_LINE = re.compile(r"^(ICO_VK_|ICO_RD_|ICO_RHI_)[A-Z0-9_]+=[A-Za-z0-9_.,:+-]+$")
+ENV_FILE = REMOTE + "/env.txt"
+# the compositor's view of the run (`dumpsys SurfaceFlinger`): its whole text
+# kept in the run's folder and the game's layers' composition read from the
+# hardware composer's layer table (DEVICE: an overlay plane, no GPU work of
+# the compositor's; CLIENT: the compositor draws it with the GPU)
+SF_DUMP = "dumpsys SurfaceFlinger"
+SF_FILE = "surfaceflinger.txt"
+SF_COMP = ("DEVICE", "CLIENT", "SOLID_COLOR", "CURSOR", "SIDEBAND", "DISPLAY_DECORATION")
 # a GPU fault in a log the tool reads: the kernel GPU driver's faults of the
 # run before (port/platform/exit_info.c, "the run before's GPU driver lines:
 # N GPU faults ...", "no GPU fault ..." when none) and the starts in a row
@@ -210,6 +269,17 @@ GPU_FAULT = "run before's GPU driver lines: [1-9]|loss ladder: [1-9]"
 GPU_FAULT_RE = re.compile(GPU_FAULT)
 # bench-run's ROWS (port/platform/bench_rows.h): one word of items joined by + or ,
 ROWS = re.compile(r"^[A-Za-z0-9_'():.-]+([+,][A-Za-z0-9_'():.-]+)*$")
+# the remote's verbs (port/platform/remote_cmd.c k_verbs; the test compares the
+# two): cmd refuses any other before the phone is touched
+REMOTE_VERBS = ("ping", "press", "hold", "release", "stick", "idle", "skip-opening", "title",
+                "play", "skip", "pause", "unpause", "state-load", "state-save", "bench-keep",
+                "bench-file", "bench-run", "bench-stop", "snap", "quit", "new-game",
+                "bench-save", "frame-save", "held-at", "held-worst", "held-save", "finger",
+                "drag")
+# a finger's or a drag's result (window_remote.c stick_words): the camera
+# stick given, as pushed, its source, the axes Invert turned and Mirror
+STICK_WORDS = re.compile(r"camera stick (\d+),(\d+) \(pushed (\d+),(\d+), ([a-z ]+), Invert "
+                         r"(none|x|y|x\+y), Mirror (on|off), read (\d+)\); touch holds ([^;\s]+)")
 
 
 class PhoneError(Exception):
@@ -322,6 +392,9 @@ class Phone:
         self.next_id = 0
         self.last_seq = None
         self.last_seq_at = None
+        # --env's lines, written before every start (launch); none: the file
+        # removed so a start is plain
+        self.env_lines = []
 
     # ------------------------------------------------------------ adb
 
@@ -618,6 +691,7 @@ class Phone:
         old = (self.status() or {}).get("run")
         self.shell("mkdir -p %s && rm -f %s/cmd-*.txt %s/.cmd-*.tmp" % (REMOTE, REMOTE, REMOTE),
                    timeout=20, check=True)
+        self.put_env()
         for words in boot:
             self.send(words)
         before = self.pid().split()
@@ -641,6 +715,17 @@ class Phone:
                  % (st.get("version"), st.get("stage"), st.get("commit"), st.get("run")))
         self.fault_check_phone()
         return st
+
+    def put_env(self):
+        """--env's switches into the start's switch file (ENV_FILE), or the
+        file removed when there are none (a file a crashed start left)"""
+        if not self.env_lines:
+            self.shell("rm -f %s" % ENV_FILE, timeout=20, check=True)
+            return
+        text = "".join(ln + "\n" for ln in self.env_lines)
+        self.shell("printf %%s %s > %s.tmp && mv %s.tmp %s"
+                   % (shlex.quote(text), ENV_FILE, ENV_FILE, ENV_FILE), timeout=20, check=True)
+        self.log("switches for the start (%s): %s" % (ENV_FILE, " ".join(self.env_lines)))
 
     def fault_check_phone(self):
         """the app's log on the phone read for a GPU fault line (the start's
@@ -878,12 +963,30 @@ def bench_baselines(path, seen=None):
     return ", ".join(out) if out else ("no new frame's rows" if earlier else "no rows")
 
 
+# The title's time-out: on the title menu with nothing pressed the game
+# counts (60 - systemStatus[0] * 10) / systemStatus[1] * 10 Main ticks
+# (ico2/script/src/op.c, tick(): 300 at the game's 30 ticks a second, 10 s of
+# its time) and then switches to the attract movie (stage 57 or 58).  A title
+# bench holds the game, so the count runs only between the runs: on the phone
+# (rc6) the title came up at Main tick 2685, the first run held it at 2708,
+# the second at 2770, and the files' pull after the second let it run on to
+# the movie at tick 2979.  So New Game follows one title run by default, and
+# a last run that leaves nothing held has its files pulled after New Game is
+# taken: between its end and the command only the status reads pass (with
+# frames still held at the bound the game begins another run by itself,
+# which holds it again).
+TITLE_BENCHES_DEFAULT = 1
+
+
 def title_benches(ph, args, dest, log, steps):
-    """the title bench (begun) waited to its end by itself, its files pulled
-    into title/1; while the frames it could not time in its cap are held at
-    the title, the game begins another title bench by itself: each waited
-    for (its start at most --title-bench-wait, its end --bench-timeout) and
-    pulled into title/<n>, nothing sent, at most --title-benches runs"""
+    """the title bench (begun) waited to its end by itself; while the frames
+    it could not time in its cap are held at the title, the game begins
+    another title bench by itself: each waited for (its start at most
+    --title-bench-wait, its end --bench-timeout), nothing sent, at most
+    --title-benches runs.  Each run's files are pulled into title/<n>; a
+    run that leaves nothing held (no run follows it) by the function
+    returned (None: nothing left to pull), which the plan calls once New
+    Game is taken: the title's time-out counts while the game runs"""
     seen = set()
     n = runs = held = 0
     while True:
@@ -899,28 +1002,34 @@ def title_benches(ph, args, dest, log, steps):
                     raise
                 steps.append("no title bench %d began in %.0f s with %d frames held: on to New "
                              "Game" % (n, args.title_bench_wait, held))
-                return
+                return None
         floor = 1 if n == 1 else before + 1
         st = ph.wait(lambda s: log.add(s) or (num(s, "bench_runs") >= floor and
                                               s.get("bench") != "running"),
                      "title bench %d to end" % n, args.bench_timeout)
         runs = num(st, "bench_runs")
-        sub = os.path.join(dest, "title", str(n))
-        m, _ = ph.pull(sub)
-        held = num(m, "held") if "held" in m else num(st, "bench_held")
-        csvs = [f for f in m.get("file", []) if f.endswith(".csv")]
-        base = bench_baselines(os.path.join(sub, os.path.basename(csvs[0])), seen) \
-            if csvs else "no CSV"
-        steps.append("title bench %d ended (%s): %s of %s frames timed, %s rows, %d held; "
-                     "baselines: %s" % (n, m.get("ended"), m.get("frames_timed"),
-                                        m.get("frames"), m.get("rows"), held, base))
-        if held == 0:
-            return
-        if n >= args.title_benches:
-            steps.append("%d frames still held at the title after %d title benches "
-                         "(--title-benches): on to New Game (the game may begin another title "
-                         "bench before it takes New Game)" % (held, n))
-            return
+
+        def pull(n=n, st=st):
+            sub = os.path.join(dest, "title", str(n))
+            m, _ = ph.pull(sub)
+            got = num(m, "held") if "held" in m else num(st, "bench_held")
+            csvs = [f for f in m.get("file", []) if f.endswith(".csv")]
+            base = bench_baselines(os.path.join(sub, os.path.basename(csvs[0])), seen) \
+                if csvs else "no CSV"
+            steps.append("title bench %d ended (%s): %s of %s frames timed, %s rows, %d held; "
+                         "baselines: %s" % (n, m.get("ended"), m.get("frames_timed"),
+                                            m.get("frames"), m.get("rows"), got, base))
+            if got > 0 and n >= args.title_benches:
+                steps.append("%d frames still held at the title after %d title benches "
+                             "(--title-benches): on to New Game (the game may begin another "
+                             "title bench before it takes New Game)" % (got, n))
+            return got
+
+        if num(st, "bench_held") == 0:
+            return pull  # no run follows: pulled once New Game is taken
+        held = pull()  # a run may follow: its files are the newest after it
+        if held == 0 or n >= args.title_benches:
+            return None
 
 
 def plan_new_game_through(ph, args, steps):
@@ -930,8 +1039,11 @@ def plan_new_game_through(ph, args, steps):
     # the status recorded once a second (the wait's own tick: --tick, 1 s)
     # from the start's first status on: the opening's lamp scenes, the title
     # bench, the new game's scenes
+    gate, rm = cool_gate(ph, args, dest, "new-game-through")
+    steps.append(gate)
     log = SceneLog(os.path.join(dest, "scenes.csv"), every=args.tick)
     log.add(ph.launch(boot, timeout=args.start_timeout))
+    last_pull = None
     if args.skip_opening_scenes:
         # the old way: Start through the attract opening, the title bench
         # stopped (skips game content)
@@ -953,10 +1065,13 @@ def plan_new_game_through(ph, args, steps):
             steps.append("no title bench in %.0f s (no frame of the opening kept: %s)"
                          % (args.title_bench_wait, (ph.status() or {}).get("bench_list")))
         else:
-            title_benches(ph, args, dest, log, steps)
+            last_pull = title_benches(ph, args, dest, log, steps)
     # the first command since the start: the title's own presses to New
-    # Game (Start through the attract movie if the menu gave way to it)
+    # Game (Start through the attract movie if the menu gave way to it),
+    # then the last title run's files
     _, st0 = ph.cmd(["new-game"], timeout=args.helper_timeout)
+    if last_pull is not None:
+        last_pull()
     # from here nothing is sent until the boy is in play in the first room:
     # every scene of the new game plays in full
     log.add(st0)
@@ -987,6 +1102,7 @@ def plan_new_game_through(ph, args, steps):
                      "%.0f s of play in the first room" % args.play_seconds,
                      args.play_seconds + 60)
         steps.append("%.0f s of play recorded" % args.play_seconds)
+    steps.append(sf_capture(ph, dest, "in play"))
     if args.paused_blocks > 0:
         steps.append(paused_hold(ph, args, log))
     steps.append(log.summary())
@@ -1008,7 +1124,9 @@ def plan_new_game_through(ph, args, steps):
         if held == 0:
             break
     steps.append(pull_config(ph, dest))
+    steps.append(cool_end(ph, dest, rm))
     got.append(log.path)
+    got.append(os.path.join(dest, RUN_MANIFEST))
     return dest, got
 
 
@@ -1057,6 +1175,79 @@ def bench_run_gently(ph, args):
             except PhoneError:
                 pass
         raise
+
+
+def stick_read(text):
+    """a finger's or a drag's result read: {given, pushed, source, invert,
+    mirror, reads, holds}, or None"""
+    m = STICK_WORDS.search(text or "")
+    if m is None:
+        return None
+    return {"given": (int(m.group(1)), int(m.group(2))),
+            "pushed": (int(m.group(3)), int(m.group(4))), "source": m.group(5),
+            "invert": m.group(6), "mirror": m.group(7) == "on", "reads": int(m.group(8)),
+            "holds": m.group(9)}
+
+
+def stick_expect(pushed, invert, mirror):
+    """the stick the game should be given for one pushed: x negated by
+    Invert camera left/right and by Mirror (each once), y by Invert camera
+    up/down (port/input/pad_host.c camera_turn, ico_input_vpad_to_frame); a
+    byte negated is about 255 - b, the centre 128 itself"""
+    def neg(b):
+        return 128 if b == 128 else 255 - b
+    flip_x = ("x" in invert) != mirror
+    flip_y = "y" in invert
+    return (neg(pushed[0]) if flip_x else pushed[0], neg(pushed[1]) if flip_y else pushed[1])
+
+
+# drag look look:DX,DY: the four ways, each the stick's full push (window_remote.c)
+TOUCH_LOOK_WAYS = (("right", 1, 0), ("left", -1, 0), ("down", 0, 1), ("up", 0, -1))
+
+
+def plan_touch_look(ph, args, steps):
+    """the look pad dragged by the remote's own finger the four ways, the
+    camera stick read from each drag's result: no restart, the game as it
+    is; the touch controls must take touches (the status's touch= acts:1)"""
+    st = ph.status() or {}
+    touch = st.get("touch", "")
+    if "acts:1" not in touch:
+        raise PhoneError("failed", "the touch controls take no touch now (touch=%s): Touch "
+                         "controls Off, or a gamepad connected with them on Auto, or a build "
+                         "without the remote's fingers" % (touch or "not in the status"))
+    dest = os.path.join(args.out, args.label)
+    os.makedirs(dest, exist_ok=True)
+    rows, bad = [], []
+    for name, dx, dy in TOUCH_LOOK_WAYS:
+        _, st = ph.cmd(["drag", "look", "look:%d,%d" % (dx, dy), str(args.drag_ticks),
+                        str(args.drag_hold)], timeout=args.helper_timeout)
+        r = stick_read(st.get("cmd_last_result"))
+        if r is None:
+            raise PhoneError("failed", "drag %s: no camera stick in its result: %s"
+                             % (name, st.get("cmd_last_result")))
+        px, py = r["pushed"]
+        pushed_ok = ((dx > 0 and px >= 192) or (dx < 0 and px <= 63) or dx == 0) and \
+                    ((dy > 0 and py >= 192) or (dy < 0 and py <= 63) or dy == 0) and \
+                    (dx != 0 or abs(px - 128) <= 1) and (dy != 0 or abs(py - 128) <= 1)
+        want = stick_expect(r["pushed"], r["invert"], r["mirror"])
+        given_ok = abs(r["given"][0] - want[0]) <= 1 and abs(r["given"][1] - want[1]) <= 1
+        verdict = "ok" if pushed_ok and given_ok and r["source"] == "live" else "WRONG"
+        if verdict != "ok":
+            bad.append(name)
+        rows.append("%s\tpushed %d,%d\tgiven %d,%d\texpected %d,%d\t%s\tInvert %s\tMirror "
+                    "%s\t%s" % (name, px, py, r["given"][0], r["given"][1], want[0], want[1],
+                                 r["source"], r["invert"], "on" if r["mirror"] else "off",
+                                 verdict))
+    path = os.path.join(dest, "touch-look.txt")
+    with open(path, "w") as f:
+        f.write("way\tpushed\tgiven\texpected\tsource\tinvert\tmirror\tverdict\n")
+        f.write("\n".join(rows) + "\n")
+    steps.append("the look pad dragged right, left, down and up: " +
+                 ("each stick as expected" if not bad else "WRONG: " + ", ".join(bad)))
+    if bad:
+        raise PhoneError("failed", "the camera stick not as expected for %s (%s)"
+                         % (", ".join(bad), path))
+    return dest, [path]
 
 
 def plan_new_game(ph, args, steps):
@@ -1252,6 +1443,311 @@ def cool_down(ph, args):
     return c
 
 
+# ------------------------------------------------------------ the thermal gate
+#
+# Play-through numbers made at different thermal states are not comparable:
+# on the Pixel 4 XL one scene's GPU time moved by a third between runs of
+# nearly one build at different states.  Before a measuring run
+# (new-game-through, frames-bench and the sequences' steps of them) the
+# phone is let cool: the app closed, nothing else sent, until Android's
+# thermal status is 0 and its headroom at or under --cool-headroom.
+
+COOL_HEADROOM = 0.60
+COOL_POLL_S = 30.0
+COOL_TIMEOUT_S = 1200.0
+# read-only: Android's thermal service's state (the shell user may dump it)
+THERMAL_DUMP = "dumpsys thermalservice"
+# Android's headroom (PowerManager.getThermalHeadroom, the app's figure)
+# is AOSP's TemperatureWatcher: for each SKIN sensor (type 3) its
+# temperature against its SEVERE hot threshold (ThrottlingSeverity 3, the
+# index into the thresholds), (T - severe + 30) / 30, the largest of them
+# (1.0 at the threshold).  On a phone without `cmd thermalservice headroom`
+# (Android 13, the Pixel 4 XL's last) the same figure is made from the
+# dump's current SKIN temperatures and static thresholds
+SKIN_TYPE = 3
+SEVERE = 3
+HEADROOM_DEGREES = 30.0
+RUN_MANIFEST = "run-manifest.txt"
+
+R_TS_STATUS = re.compile(r"^\s*Thermal Status:\s*(-?\d+)", re.M)
+R_TS_TEMP = re.compile(r"Temperature\{mValue=(-?[\d.]+|NaN), mType=(-?\d+), mName=([^,}]+)")
+R_TS_TYPE = re.compile(r"(?:mType=|\.type = |\btype: |\btype=)(\w+)")
+R_TS_NAME = re.compile(r"(?:mName=|\.name = |\bname: |\bname=)([^,}]+)")
+R_TS_HOT = re.compile(r"hotThrottlingThresholds\s*(?:=|:)\s*\[([^\]]*)\]")
+
+
+def ts_section(text, head):
+    """the indented lines under a dump's `head:` line"""
+    out, inside = [], False
+    for line in text.splitlines():
+        if line.strip() == head:
+            inside = True
+            continue
+        if inside:
+            if line[:1] in ("\t", " ") and line.strip():
+                out.append(line.strip())
+            else:
+                break
+    return out
+
+
+def ts_float(word):
+    try:
+        v = float(word.strip())
+    except ValueError:
+        return None
+    return v if v == v else None  # NaN: none
+
+
+def parse_thermalservice(text):
+    """`dumpsys thermalservice`: {"status": Android's thermal status or
+    None, "headroom": the headroom made from the SKIN sensors' current
+    temperatures and SEVERE thresholds (None when no SKIN sensor has both),
+    "skin": [(name, C, severe C)], "why": "" or why the headroom is not
+    made}"""
+    m = R_TS_STATUS.search(text or "")
+    out = {"status": int(m.group(1)) if m else None, "headroom": None, "skin": [], "why": ""}
+    temps = ts_section(text or "", "Current temperatures from HAL:") or \
+        ts_section(text or "", "Cached temperatures:")
+    severe = {}
+    for line in ts_section(text or "", "Temperature static thresholds from HAL:"):
+        t, n, h = R_TS_TYPE.search(line), R_TS_NAME.search(line), R_TS_HOT.search(line)
+        if not (t and n and h) or t.group(1) not in (str(SKIN_TYPE), "SKIN"):
+            continue
+        vals = [ts_float(v) for v in h.group(1).split(",")]
+        if len(vals) > SEVERE and vals[SEVERE] is not None:
+            severe[n.group(1).strip()] = vals[SEVERE]
+    for line in temps:
+        t = R_TS_TEMP.search(line)
+        if not t or int(t.group(2)) != SKIN_TYPE:
+            continue
+        name, c = t.group(3).strip(), ts_float(t.group(1))
+        if c is not None and name in severe:
+            out["skin"].append((name, c, severe[name]))
+    if out["skin"]:
+        out["headroom"] = max((c - s + HEADROOM_DEGREES) / HEADROOM_DEGREES
+                              for _, c, s in out["skin"])
+    elif not temps:
+        out["why"] = "no current temperatures in the dump"
+    else:
+        out["why"] = "no SKIN sensor with a SEVERE threshold in the dump"
+    return out
+
+
+def thermal_words(t):
+    """a reading's words: "status 0, headroom 0.55 (from ...)" """
+    return "status %s, headroom %s (%s)" % (
+        "not read" if t["status"] is None else t["status"],
+        "not read" if t["headroom"] is None else "%.2f" % t["headroom"], t["source"])
+
+
+def read_thermal(ph, app=True):
+    """the phone's thermal status and headroom: the running app's status
+    (thermal=, headroom=: Android's own figures as the game reads them) when
+    app and its process is there, else (and for a figure it lacks) `dumpsys
+    thermalservice` (the status, the headroom made from the SKIN sensors);
+    {"status", "headroom", "source"}"""
+    t = {"status": None, "headroom": None, "source": ""}
+    srcs = []
+    if app:
+        st = ph.status()
+        if st is not None and ("thermal" in st or "headroom" in st) and ph.pid():
+            s, h = num(st, "thermal", -1), fnum(st, "headroom", -1.0)
+            t["status"] = s if s >= 0 else None
+            t["headroom"] = h if h >= 0 else None
+            if t["status"] is not None or t["headroom"] is not None:
+                srcs.append("the app's status")
+    if t["status"] is None or t["headroom"] is None:
+        rc, out, _ = ph.shell(THERMAL_DUMP, timeout=30)
+        d = parse_thermalservice(out if rc == 0 else "")
+        took = []
+        if t["status"] is None and d["status"] is not None:
+            t["status"] = d["status"]
+            took.append("the status")
+        if t["headroom"] is None and d["headroom"] is not None:
+            t["headroom"] = d["headroom"]
+            took.append("the headroom made from %d SKIN sensor%s" % (
+                len(d["skin"]), "" if len(d["skin"]) == 1 else "s"))
+        if took:
+            srcs.append("%s: %s" % (THERMAL_DUMP, " and ".join(took)))
+        elif rc != 0 or not out.strip():
+            srcs.append("%s gave nothing" % THERMAL_DUMP)
+        if t["headroom"] is None and d["why"]:
+            srcs.append("headroom: %s" % d["why"])
+    t["source"] = "; ".join(srcs) or "not read"
+    return t
+
+
+def cool_decision(t, headroom_max):
+    """a reading against the gate: "cool" (status 0 and the headroom at or
+    under headroom_max; a figure not read is not held against it when the
+    other was read), "warm", or "unread" (neither read)"""
+    s, h = t["status"], t["headroom"]
+    if s is None and h is None:
+        return "unread"
+    if s is not None and s != 0:
+        return "warm"
+    if h is not None and h > headroom_max + 1e-9:
+        return "warm"
+    return "cool"
+
+
+def close_app(ph):
+    """the app closed for the cool-down: the game's own quit where a build
+    with the remote runs (its status read), else a force stop; the words"""
+    if not ph.pid():
+        return "the app was not running"
+    if ph.status() is not None:
+        try:
+            ph.send(["quit"])
+            ph.wait(lambda s: not ph.pid(), "the game to close", 30, running=False)
+        except PhoneError:
+            pass
+    if ph.pid():
+        ph.shell("am force-stop %s" % APP, timeout=30)
+        return "the app stopped"
+    return "the game quit"
+
+
+def write_run_manifest(dest, m):
+    """phone_run's own record of a run (beside the game's manifest.txt):
+    key=value lines, end=1 last"""
+    os.makedirs(dest, exist_ok=True)
+    with open(os.path.join(dest, RUN_MANIFEST), "w") as f:
+        for k, v in m.items():
+            f.write("%s=%s\n" % (k, str(v).replace("\n", " ")))
+        f.write("end=1\n")
+
+
+def cool_gate(ph, args, dest, plan):
+    """before a measuring run's start: Android's thermal status and headroom
+    read (read_thermal); not cool, the app closed and nothing sent while the
+    phone cools (the screen left as the phone keeps it: no key sent), read
+    again every --cool-poll s until status 0 and the headroom at or under
+    --cool-headroom, at most --cool-timeout s; then the run starts all the
+    same, marked started warm.  The figures and the gate's words into
+    <dest>/run-manifest.txt; the words for the summary"""
+    limit = args.cool_headroom
+    m = {"plan": plan, "label": os.path.basename(dest), "cool_headroom": "%.2f" % limit,
+         "env": " ".join(ph.env_lines) or "none"}
+    first = read_thermal(ph)
+    m["thermal_first"] = thermal_words(first)
+    warm = False
+    waited = 0.0
+    m["app_closed"] = "0"
+    if args.no_cool:
+        words = "skipped (--no-cool): %s" % thermal_words(first)
+        warm = cool_decision(first, limit) == "warm"
+        last = first
+    else:
+        last, verdict = first, cool_decision(first, limit)
+        if verdict == "unread":
+            words = "not gated: the thermal state could not be read (%s)" % first["source"]
+        elif verdict == "cool":
+            words = "cool at the start: %s" % thermal_words(first)
+        else:
+            closed = close_app(ph)
+            m["app_closed"] = "1"
+            ph.log("thermal %s: %s; waiting for status 0 and headroom at most %.2f (at most "
+                   "%.0f s, a read every %.0f s)" % (thermal_words(first), closed, limit,
+                                                     args.cool_timeout, args.cool_poll))
+            t0 = time.monotonic()
+            reads = 1
+            while True:
+                waited = time.monotonic() - t0
+                if waited >= args.cool_timeout:
+                    warm = True
+                    break
+                time.sleep(min(args.cool_poll, max(0.0, args.cool_timeout - waited)))
+                ph.ensure()
+                last = read_thermal(ph, app=False)
+                reads += 1
+                waited = time.monotonic() - t0
+                if cool_decision(last, limit) != "warm":
+                    break
+            if warm:
+                words = ("GAVE UP after %.0f s (--cool-timeout): %s; the run starts warm"
+                         % (waited, thermal_words(last)))
+                ph.log("the phone did not cool in %.0f s (%s): the run starts all the same, "
+                       "marked started warm" % (waited, thermal_words(last)))
+            else:
+                words = "cooled in %.0f s (%d reads; %s): %s" % (waited, reads, closed,
+                                                                 thermal_words(last))
+    m["cool_gate"] = words
+    m["cool_waited_s"] = "%.0f" % waited
+    m["started_warm"] = "1" if warm else "0"
+    m["thermal_start"] = thermal_words(last)
+    m["thermal_end"] = "not recorded (the run did not end)"
+    write_run_manifest(dest, m)
+    return ("thermal gate: %s" % words), m
+
+
+def cool_end(ph, dest, m):
+    """the run's end: the thermal figures read again (the app's status if it
+    runs) into its run-manifest.txt; the words"""
+    t = read_thermal(ph)
+    m["thermal_end"] = thermal_words(t)
+    write_run_manifest(dest, m)
+    return "thermal at the end: %s%s" % (thermal_words(t), "; STARTED WARM"
+                                         if m.get("started_warm") == "1" else "")
+
+
+def sf_layers(text):
+    """`dumpsys SurfaceFlinger`'s hardware composer tables read: a list of
+    (layer name, composition type) for every layer of every display's
+    "HWC layers" table (the name on its own line, the row with the type on
+    the next, as Android 12 writes them)"""
+    rows = []
+    name = None
+    inside = False
+    for line in text.splitlines():
+        if "HWC layers" in line:
+            inside = True
+            name = None
+            continue
+        if not inside:
+            continue
+        if line.startswith("---") or "Comp Type" in line or line.strip() == "Layer name":
+            continue
+        if not line.strip():
+            inside = False
+            continue
+        if "|" in line:
+            fields = [f.strip() for f in line.split("|")]
+            comp = next((f for f in fields if f in SF_COMP), None)
+            if comp is not None and name is not None:
+                rows.append((name, comp))
+            name = None
+        else:
+            name = line.strip()
+    return rows
+
+
+def sf_words(rows, app=APP):
+    """the composition in words: the game's layers' types, and every layer
+    the compositor drew with the GPU (CLIENT)"""
+    if not rows:
+        return "no hardware composer layer table read (the dump's form not known)"
+    game = ["%s %s" % (n, c) for n, c in rows if app in n]
+    client = [n for n, c in rows if c == "CLIENT"]
+    return ("the game's layers: %s; layers drawn by the compositor's GPU (CLIENT): %s; %d "
+            "layers in all" % ("; ".join(game) if game else "none found",
+                               ", ".join(client) if client else "none", len(rows)))
+
+
+def sf_capture(ph, dest, when):
+    """the compositor's dump (SF_DUMP) into dest/SF_FILE (a later capture
+    appended under its own heading) and the composition in words"""
+    rc, out, err = ph.shell(SF_DUMP, timeout=60)
+    if rc != 0 or not out:
+        return "SurfaceFlinger: no dump (%s)" % (err or "rc %s" % rc).strip()[:120]
+    os.makedirs(dest, exist_ok=True)
+    with open(os.path.join(dest, SF_FILE), "a", encoding="utf-8") as f:
+        f.write("==== %s (%s UTC) ====\n" % (when, stamp()))
+        f.write(out if out.endswith("\n") else out + "\n")
+    return "SurfaceFlinger %s: %s (%s)" % (when, sf_words(sf_layers(out)), SF_FILE)
+
+
 def frames_start(ph, args):
     """a fresh start for the frames: the opening skipped (no frame of it
     kept by the bench), the title, a title bench stopped"""
@@ -1270,8 +1766,11 @@ def plan_frames_bench(ph, args, steps):
     frames = frames_of(args.frames, args.kind or "room3")
     dest = os.path.join(args.out, args.label)
     os.makedirs(os.path.join(dest, "frames"), exist_ok=True)
+    gate, rm = cool_gate(ph, args, dest, "frames-bench")
+    steps.append(gate)
     push_frames(ph, frames, steps)
-    if args.restart or not args.no_restart:
+    # the gate closed the app to cool: a fresh start even with --no-restart
+    if args.restart or not args.no_restart or rm.get("app_closed") == "1":
         frames_start(ph, args)
     else:
         ph.bench_quiet(args.helper_timeout)
@@ -1322,7 +1821,9 @@ def plan_frames_bench(ph, args, steps):
                                    ("name", "kind", "number", "sha256", "bytes", "csv", "rows",
                                     "baseline", "ended", "battery_c", "holds")) + "\n")
     steps.append(pull_config(ph, dest))
+    steps.append(cool_end(ph, dest, rm))
     got.append(os.path.join(dest, "frames.txt"))
+    got.append(os.path.join(dest, RUN_MANIFEST))
     return dest, got
 
 
@@ -2541,6 +3042,7 @@ PLANS = {"new-game-through": (plan_new_game_through, None),
          "frames-bench": (plan_frames_bench, None),
          "frames-capture": (plan_frames_capture, None),
          "new-game": (plan_new_game, None),
+         "touch-look": (plan_touch_look, None),
          "sequence": (plan_sequence, None),
          "release-check": (plan_release_check, None)}
 
@@ -2560,6 +3062,8 @@ def main(argv, adb=None):
     sub = ap.add_subparsers(dest="what")
     s = sub.add_parser("status")
     s.add_argument("--json", action="store_true")
+    s = sub.add_parser("thermal")
+    s.add_argument("--json", action="store_true")
     c = sub.add_parser("cmd")
     c.add_argument("words", nargs="+")
     c.add_argument("--no-wait", action="store_true")
@@ -2575,6 +3079,10 @@ def main(argv, adb=None):
     r.add_argument("--frame", default="")
     r.add_argument("--restart", action="store_true")
     r.add_argument("--skip-opening", action="store_true")
+    r.add_argument("--env", action="append", default=[], metavar="NAME=VALUE",
+                   help="a renderer or backend switch (ICO_VK_, ICO_RD_ or ICO_RHI_) for every "
+                        "start of the run (again for each switch; docs/port/"
+                        "ANDROID_DIAGNOSTICS_BENCH.md lists the platform ones)")
     r.add_argument("--allow-checkpoint", action="store_true")
     r.add_argument("--start-timeout", type=float, default=600.0)
     r.add_argument("--helper-timeout", type=float, default=300.0)
@@ -2588,7 +3096,10 @@ def main(argv, adb=None):
     r.add_argument("--keep-timeout", type=float, default=120.0)
     r.add_argument("--skip-opening-scenes", action="store_true")
     r.add_argument("--title-bench-wait", type=float, default=60.0)
-    r.add_argument("--title-benches", type=int, default=4)
+    r.add_argument("--title-benches", type=int, default=TITLE_BENCHES_DEFAULT,
+                   help="new-game-through: title runs waited for before New Game (default %d: "
+                        "the title's time-out, 300 Main ticks on its menu, is not reached; "
+                        "see TITLE_BENCHES_DEFAULT)" % TITLE_BENCHES_DEFAULT)
     r.add_argument("--control-settle", type=int, default=30)
     r.add_argument("--play-seconds", type=float, default=25.0)
     r.add_argument("--paused-blocks", type=int, default=3,
@@ -2605,7 +3116,16 @@ def main(argv, adb=None):
                    help="frames-bench: no fresh start first")
     r.add_argument("--cool-to", type=float, default=0.0,
                    help="frames-bench: before each frame, wait until the battery is under this")
-    r.add_argument("--cool-timeout", type=float, default=900.0)
+    r.add_argument("--cool-timeout", type=float, default=COOL_TIMEOUT_S,
+                   help="the longest wait of the thermal gate (and of --cool-to), s (default "
+                        "%.0f)" % COOL_TIMEOUT_S)
+    r.add_argument("--cool-headroom", type=float, default=COOL_HEADROOM,
+                   help="new-game-through, frames-bench: before the start wait (the app closed) "
+                        "until the thermal status is 0 and the headroom at most this (default "
+                        "%.2f)" % COOL_HEADROOM)
+    r.add_argument("--no-cool", action="store_true",
+                   help="no thermal gate: start at once (the figures still recorded)")
+    r.add_argument("--cool-poll", type=float, default=COOL_POLL_S, help=argparse.SUPPRESS)
     r.add_argument("--capture-after", type=float, default=10.0,
                    help="frames-capture: seconds into the horsemen (stage 41) before its frame")
     r.add_argument("--at-from", default="",
@@ -2617,10 +3137,16 @@ def main(argv, adb=None):
                    help="--at-from: Main ticks at least between two moments of a stage")
     r.add_argument("--step", action="append", default=[],
                    help="sequence: a step, PLAN or PLAN:ROWS, in order (again for each step)")
+    r.add_argument("--drag-ticks", type=int, default=15,
+                   help="touch-look: the Main ticks each drag moves over (1 to 3600)")
+    r.add_argument("--drag-hold", type=int, default=10,
+                   help="touch-look: the Main ticks each drag holds at its end (0 to 3600)")
     r.add_argument("--watch-seconds", type=float, default=600.0,
                    help="release-check: the new game's scenes played with nothing pressed")
     p = sub.add_parser("pull")
     p.add_argument("--label", required=True)
+    sf = sub.add_parser("surfaceflinger")
+    sf.add_argument("--label", required=True)
     s2 = sub.add_parser("set")
     s2.add_argument("pairs", nargs="+", metavar="KEY=VALUE")
     s2.add_argument("--label", default="settings")
@@ -2631,8 +3157,22 @@ def main(argv, adb=None):
     if not args.what:
         ap.print_usage(sys.stderr)
         return 2
-    if args.what in ("run", "set", "restore") and not TOKEN.match(args.label):
+    bad_env = [e for e in getattr(args, "env", []) if not ENV_LINE.match(e) or len(e) > 95]
+    if bad_env:
+        print("phone_run: --env takes NAME=VALUE, NAME ICO_VK_, ICO_RD_ or ICO_RHI_ and capitals, "
+              "digits or _, VALUE one word of letters, digits and _.,:+- (not %s)"
+              % ", ".join(bad_env), file=sys.stderr)
+        return 2
+    if args.what in ("run", "set", "restore", "surfaceflinger") and not TOKEN.match(args.label):
         print("phone_run: --label holds letters, digits and _.,+- alone", file=sys.stderr)
+        return 2
+    if args.what == "cmd" and args.words[0] not in REMOTE_VERBS:
+        print("phone_run: %r is not a remote verb (%s)" % (args.words[0], ", ".join(REMOTE_VERBS)),
+              file=sys.stderr)
+        return 2
+    if args.what == "run" and args.plan == "touch-look" and not (
+            1 <= args.drag_ticks <= 3600 and 0 <= args.drag_hold <= 3600):
+        print("phone_run: --drag-ticks is 1 to 3600, --drag-hold 0 to 3600", file=sys.stderr)
         return 2
     if args.what == "run" and args.rows and not ROWS.match(args.rows):
         print("phone_run: --rows is one word: letters, digits and _-'():. joined by + or ,",
@@ -2647,6 +3187,7 @@ def main(argv, adb=None):
                    stop_battery=getattr(args, "stop_battery", 15),
                    falling_under=getattr(args, "falling_under", 25),
                    fault_stop=not args.no_gpu_fault_stop)
+        ph.env_lines = list(getattr(args, "env", []))
         ph.connect()
         if args.what == "status":
             st = ph.status()
@@ -2655,6 +3196,13 @@ def main(argv, adb=None):
             print(json.dumps(st, indent=1, sort_keys=True) if args.json else
                   "\n".join("%s=%s" % (k, v) for k, v in sorted(st.items()) if k != "paths") +
                   "".join("\npath.%s=%s" % kv for kv in sorted(st["paths"].items())))
+            return 0
+        if args.what == "thermal":
+            t = read_thermal(ph)
+            t["gate"] = cool_decision(t, COOL_HEADROOM)
+            print(json.dumps(t, indent=1, sort_keys=True) if args.json else
+                  "phone_run: thermal: %s; against the gate's default (status 0, headroom at "
+                  "most %.2f): %s" % (thermal_words(t), COOL_HEADROOM, t["gate"]))
             return 0
         if args.what == "cmd":
             cid, st = ph.cmd(args.words, timeout=args.timeout, wait=not args.no_wait)
@@ -2666,6 +3214,9 @@ def main(argv, adb=None):
         if args.what in ("set", "restore"):
             words = do_set(ph, args) if args.what == "set" else do_restore(ph, args)
             print("phone_run: %s: %s" % (args.what, words))
+            return 0
+        if args.what == "surfaceflinger":
+            print("phone_run: %s" % sf_capture(ph, os.path.join(args.out, label), "now"))
             return 0
         if args.what == "pull":
             m, got = ph.pull(os.path.join(args.out, label))

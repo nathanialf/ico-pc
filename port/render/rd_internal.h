@@ -1817,6 +1817,7 @@ typedef enum RdFsId {
     /* the fold's straight-line entries with the fades fold (rd_sprite_straight.h) */
     RD_FS_SSTR_FOLD_ONE_FADES, /* soft_fold_one_fades_ps */
     RD_FS_SSTR_FOLD_TWO_FADES, /* soft_fold_two_fades_ps */
+    RD_FS_SSTR_TEX_FADES,      /* sprite_straight_tex_fades_ps */
     /* vu_np_ps's premultiplied lean entries (rd_vu_pm.h), RD_FS_VU_PM + 8 fix + 4 lod + form:
        vu_np_pm_nd_ps .. vu_np_pmfix_lod_b_ps */
     RD_FS_VU_PM,
@@ -1844,26 +1845,16 @@ typedef enum RdFsId {
     /* the motion blur's inside with its sample points from a table
        (rd_mblur_axis.h) */
     RD_FS_MBLUR_AXIS, /* fx_mblur_axis_ps */
+    RD_FS_VU_PM_FBA,  /* + form: vu_np_pm_fba_<form>_ps (rd_vu_pm.h) */
+    RD_FS_VU_PM_FBA_LAST = RD_FS_VU_PM_FBA + 3,
     /* the premultiplied entries' s, a and b forms with early fragment tests
        (rd_vu_early.h), RD_FS_VU_EARLY + 6 fix + 3 lod + form - 1, then
        vu_ps's from + 12: vu_early_pm_s_ps .. vu_early_planes_pmfix_lod_b_ps;
        the lean entries' from + 18: vu_early_lean_s_ps .. _b_fba_ps */
     RD_FS_VU_EARLY,
     RD_FS_VU_EARLY_LAST = RD_FS_VU_EARLY + 23,
-    /* the rc bench's probe draws in the motion blur's pass (rd_adreno_rows.h
-       MB_*), made at their first use */
-    RD_FS_ADR_MB_D1,     /* adreno_mb_d1_ps */
-    RD_FS_ADR_MB_D4,     /* adreno_mb_d4_ps */
-    RD_FS_ADR_MB_S1,     /* adreno_mb_s1_ps */
-    RD_FS_ADR_MB_D1S1,   /* adreno_mb_d1s1_ps */
-    RD_FS_ADR_MB_FULL,   /* adreno_mb_full_ps */
-    RD_FS_ADR_MB_NOLERP, /* adreno_mb_nolerp_ps */
-    /* the shadow composite over the live tiles on DATE's snapshot path, with
-       early fragment tests (rd_snap_tile.h): snap_tile_comp_ps */
-    RD_FS_SNAP_TILE_COMP,
-    /* the aura's AURA_WORK into WORK0 above 1x by a fixed window of loads
-       (rd_aura_alpha.h): fx_aura_alpha_ps */
-    RD_FS_AURA_ALPHA,
+
+#include "rd_fs_slots_tail.inc" /* the enum's last slots */
     RD_FS_SLOTS
 } RdFsId;
 
@@ -3629,8 +3620,8 @@ enum {
 /* The effects' indices run from RD_PERF_TS_COUNT to RD_PERF_TS_PASS0; a
  * timed replay's pieces (rd__perf_pass) take RD_PERF_TS_PASS0 + their index
  * and the stamp after the last one the next index, up to
- * RHI_MAX_TIMESTAMPS - 2 (222 pieces).  The last index is the VU
- * pre-pass's end at the compute stage (RD_PERF_TS_PREPASS_STAGE, rhi.h
+ * RHI_MAX_TIMESTAMPS - 4 (220 pieces; the next two rd_gpuclock.h's).
+ * The last index is the VU pre-pass's end at the compute stage (RD_PERF_TS_PREPASS_STAGE, rhi.h
  * RHI_TIMESTAMP_COMPUTE_STAGE: Vulkan under the narrow barrier scopes, the
  * record by compute): written with
  * the stamp that ends the pre-pass (RD_PERF_TS_LATE or RD_PERF_TS_LISTS),
@@ -3639,7 +3630,7 @@ enum {
  * read it); RdPerfRecord.gpuStageLeadNs compares it with the end of the
  * replay before. */
 #define RD_PERF_TS_PASS0 32u
-#define RD_PERF_PASS_MAX (RHI_MAX_TIMESTAMPS - RD_PERF_TS_PASS0 - 2u)
+#define RD_PERF_PASS_MAX (RHI_MAX_TIMESTAMPS - RD_PERF_TS_PASS0 - 4u)
 #define RD_PERF_TS_PREPASS_STAGE (RHI_MAX_TIMESTAMPS - 1u)
 /* without [dev] perf_passes a replay is timed piece by piece when the last
  * timed one started at least this long before (rd_perf.c rd__perf_begin) */

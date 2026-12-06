@@ -86,3 +86,9 @@ include(rd_late_pass.cmake)
 # one DATE set-up for the shadow composites, the empty composites, the no-volume
 # window's break mode (rd_date_one.c and its kin in ico_render) and their tests
 include(rd_date_one.cmake)
+
+# the DATE snapshot's pass over its area (rd_date_area.c in ico_render) and its tests
+include(rd_date_area.cmake)
+
+# lists 4-6's sheets at reduced size (rd_sheet_half.c in ico_render) and its tests
+include(rd_sheet_half.cmake)

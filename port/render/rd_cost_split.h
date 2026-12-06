@@ -15,7 +15,10 @@
  *            levels and the composites NOPs: list 3's upper bound); the
  *            volumes' stencil draws not drawn (their box kept: the count
  *            then reads 0 and the composites, drawn over the box, fail
- *            their alpha test everywhere); the count's pass not drawn and
+ *            their alpha test everywhere); the volumes' stencil draws under
+ *            a one-pixel scissor (every vertex and draw kept, the fill left
+ *            out: their cost apart from their fill); the count's pass not
+ *            drawn and
  *            the levels' passes not drawn (named and fine), each at its own
  *            sites with everything else the frame does kept: the box, the
  *            stencil window's close, the shared DATE set-up, the empty
@@ -122,6 +125,10 @@ enum {
     RD_CS_COUNT_OFF,   /* the shadow count's passes not drawn */
     RD_CS_LEVELS_OFF,  /* the shadow levels' passes not drawn (named and fine) */
     RD_CS_VOLUMES_OFF, /* the shadow volumes' stencil draws not drawn */
+    /* the shadow volumes' stencil draws under a one-pixel scissor: their
+       vertices, binning and draws kept, their fill left out (a diagnostic:
+       the volumes' vertex cost apart from their fill) */
+    RD_CS_VOLUMES_PIXEL,
     RD_CS_KIND_COUNT
 };
 
@@ -141,8 +148,30 @@ typedef struct RdCostSplitRow {
     RdCsCmd cmd[RD_CS_CMDS];
     int armList; /* RD_CS_BREAK: the command the break is armed from */
     uint32_t armIndex;
+    /* RD_CS_BREAK: the break's attachments (RD_CS_BREAK_OPS_*: kept as any break keeps them, or
+       the second half's depth and stencil, or all three, begun DONT_CARE, or also the first
+       half's depth and stencil stored DONT_CARE; rd__cost_split_break_ops) */
+    uint8_t breakOps;
     uint8_t glowPin; /* a glow row: the frame's light plan pinned while in force */
 } RdCostSplitRow;
+
+/* RdCostSplitRow.breakOps: a pass boundary priced apart from the bytes it moves (the
+   diagnostic rows beside "SCENE's pass ended and begun once more at its middle"; every one changes
+   the picture: priced, timed only) */
+enum {
+    RD_CS_BREAK_OPS_KEEP = 0, /* the break loads and stores as any break does */
+    RD_CS_BREAK_OPS_DS_LOAD,  /* the second half's depth and stencil not loaded */
+    RD_CS_BREAK_OPS_ALL_LOAD, /* the second half's colour, depth and stencil not loaded */
+    RD_CS_BREAK_OPS_DS_BOTH   /* the first half's depth and stencil not stored, nor loaded after */
+};
+
+/* rd_pass_area.c rd__pass_area_begin (every render pass, its desc filled): the break rows'
+   attachments (RdCostSplitRow.breakOps) on SCENE's pass begun by the break (its loads made
+   DONT_CARE, a clear kept) and, for RD_CS_BREAK_OPS_DS_BOTH, on SCENE's pass begun before the
+   break's command in the replay (its depth and stencil stores made DONT_CARE); every op it changed
+   counted in g_rdPerf.rowReplaced; nothing outside such a row */
+struct RhiRenderPassDesc;
+void rd__cost_split_break_ops(struct RhiRenderPassDesc *p, uint32_t cid);
 
 /* The rows for frame b (classified: b->cls, b->classCount), planned anew;
    their count (0 on a start after a lost one, without a device, or for no
@@ -197,6 +226,10 @@ bool rd__cost_split_levels_off(uint32_t color);
 /* rd_replay.c doShadowStripIn after the box took the strip's vertices:
    true when VOLUMES_OFF is in force; the caller draws nothing */
 bool rd__cost_split_volumes_off(void);
+/* rd_replay.c doShadowStripIn after the draw's own scissor is set: true
+   when VOLUMES_PIXEL is in force; the caller sets the scissor to the
+   target's top-left pixel for the volumes' draws */
+bool rd__cost_split_volumes_pixel(void);
 /* rd_replay.c texSampler: list 0's filter under an L0_* row (RdFilter
    values; mipmapped and aniso as texSampler takes them) */
 void rd__cost_split_sampler(int *mag, int *min, int *mipmapped, int *aniso);

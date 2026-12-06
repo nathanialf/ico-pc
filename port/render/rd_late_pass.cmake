@@ -38,6 +38,23 @@ if(ICO_RUN_TESTS AND TARGET rd_crack_test)
                          ENVIRONMENT "${_dc_env};ICO_VK_FAKE_LIMITS=moltenvk")
 endif()
 
+# rd_crack_carry: rd_crack_test 2 carry on the tile class's fakes: the aura's
+# clear of WORK3 (list 6) pending when the crack fill swaps SCENE: kept pending
+# across the fill's passes (rd_late_pass.h rd__crack_fill_swapping) and taken
+# as list 8's pass's load op (the clear carry forced on), against the swap off
+# (the snapshot copied, the clear's own pass) and the carry off: SCENE's colour
+# and depth and WORK3 the same bytes, one clear carried and one render pass
+# fewer with the swap
+if(ICO_RUN_TESTS AND TARGET rd_crack_test)
+    add_test(NAME rd_crack_carry
+             COMMAND "${CMAKE_COMMAND}" -DTOOL=$<TARGET_FILE:rd_crack_test> "-DARGS=2|carry"
+                     "-DEXPECT=rd: crack fill: on above 1x \\(scale 2x2, reach 1x1"
+                     "-DEXPECT2=carry: the swap on [0-9]+ clears carried"
+                     -P "${CMAKE_CURRENT_SOURCE_DIR}/test/rd_crack.cmake")
+    set_tests_properties(rd_crack_carry PROPERTIES SKIP_REGULAR_EXPRESSION "SKIP:"
+                         ENVIRONMENT "${_dc_env};ICO_VK_FAKE_LIMITS=moltenvk")
+endif()
+
 # rd_crack_heldglow: rd_crack_test 2 heldglow, as rd_crack_held with a sprite into
 # WORK2 under a Z GEQUAL test of SCENE's depth after the mask (a lamp's
 # stand-in, no Z write) and the glow's paste (WORK0 added over SCENE through
