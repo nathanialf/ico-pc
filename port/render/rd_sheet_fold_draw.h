@@ -39,12 +39,12 @@
  * measured picture: within 2 levels at every pixel on the lavapipe frames,
  * and at start-up its self-test (RD_CHECK_SHEET_FOLD) draws a synthetic
  * stack layer by layer against the fold, every byte within 2 levels, or
- * the unit stays off.  A reversible item: on in a release candidate behind
- * that self-test, off in a release (RD_SHEET_FOLD_DEFAULT).
+ * the unit stays off.  A reversible item, off by default in any build
+ * (RD_SHEET_FOLD_DEFAULT: the Pixel's 157 ms boat).
  *
  * Switch (tests only, no config key): ICO_RD_SHEET_FOLD=0|1|held: 1 on
- * without the self-test, held as a release candidate's default in any build
- * (its self-test run, on where it passes).  Counted: the 10 s line
+ * without the self-test, held behind its self-test (run at start-up, on
+ * where it passes).  Counted: the 10 s line
  * "sheet fold: ..." (groups folded, members, refusals by reason).  The rc
  * bench's rows RD_BENCH_S_SHEET_FOLD_ON / _OFF (the scene family) force it
  * either way and count the members folded in g_rdPerf.rowReplaced. */
@@ -61,11 +61,12 @@ extern "C" {
 #endif
 
 #ifndef RD_SHEET_FOLD_DEFAULT
-#if defined(ICO_RC_TOOLS) && ICO_RC_TOOLS
-#define RD_SHEET_FOLD_DEFAULT 1 /* a release candidate's default, behind its self-test */
-#else
-#define RD_SHEET_FOLD_DEFAULT 0 /* off in a release until ruled */
-#endif
+/* off in a release candidate and in a release: on the Pixel 4 XL the fold
+   (its self-test passed) took the boat's two heavy frames to 157 and 161 ms
+   a picture against 33 to 34 ms drawn as today (docs/port/RENDER_PERF_3.md,
+   "The boat's stacked sheets folded"); only the bench's rows and the tests'
+   switch (ICO_RD_SHEET_FOLD=1|held) take it */
+#define RD_SHEET_FOLD_DEFAULT 0
 #endif
 
 #define RD_SFD_MAX_LAYERS 32u /* layers a fold holds (the mask's bits) */

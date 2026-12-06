@@ -3,8 +3,8 @@
 # fixture (FIXTURE): render passes as VkRenderPass objects (ICO_VK_LEGACY_PASSES=1), the Adreno
 # fakes without the destination read, fog early and the fog read in place (its self-test run:
 # ICO_RD_CHECKS_ONLY names fog early's and the fold's checks alone), the anisotropic filter (the
-# self-test's texture gets the generated levels, its odd sheets minified), the fold held as a
-# release candidate's default (ICO_RD_SHEET_FOLD=held: its self-test decides).  Two runs: the
+# self-test's texture gets the generated levels, its odd sheets minified), the fold held behind
+# its self-test (ICO_RD_SHEET_FOLD=held: its self-test decides; off by default in any build).  Two runs: the
 # read-only pass's stencil by the device's choice (the load op NONE on lavapipe) and in the
 # Vulkan 1.1 form (ICO_RD_RO_STENCIL=layout).  Each must say the fold passed in the phone's form:
 # "on (self-test passed: 10 sheets folded into one draw in the fog's read-only depth pass, the

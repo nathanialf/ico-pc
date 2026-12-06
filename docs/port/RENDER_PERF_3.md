@@ -1825,10 +1825,12 @@ Pixel's form on lavapipe (VkRenderPass objects, the Adreno fakes, the anisotropi
 read-only pass's stencil by the device's form and by the Vulkan 1.1 layout form) and fails unless
 it passes in that form: 6,721 of 2,332,800 bytes differ there, by up to 1 level, in 9.5 s.
 
-**Switches.** A reversible item: on in a release candidate behind its self-test
-(`RD_SHEET_FOLD_DEFAULT`), off in a release. `ICO_RD_SHEET_FOLD=0|1|held` is the tests' switch
-(1 on without the self-test, `held` the release candidate's default in any build); no config
-key. The rc bench's pair in the scene family,
+**Switches.** A reversible item, off by default in a release candidate and in a release
+(`RD_SHEET_FOLD_DEFAULT`): on the Pixel 4 XL, with its self-test passed, the fold took the boat's
+two heavy frames to 156.9 and 161.4 ms a picture where the run drawn as today took 33 to 34 ms
+(the off row -105.5 and -108.7 ms); see "The fold on the Pixel: 157 ms" below.
+`ICO_RD_SHEET_FOLD=0|1|held` is the tests' switch (1 on without the self-test, `held` on behind
+its start-up self-test); no config key. The rc bench's pair in the scene family,
 `sheet fold: the run of stacked sheets as one draw: on` and `...: off (drawn)` (ROWS
 `as_one_draw`), forces it either way and counts the run's members folded or drawn in
 `rowReplaced`. Lines: `rd: sheet fold: the run 5:212..432 (21 sheets, 19 folded) drawn as one
@@ -1839,6 +1841,19 @@ the fog's own read of the depth for its probe or edge check (command 1532; repor
 a refusal once a run by reason (`rd: sheet fold: a run drawn as today: <reason> (...)`); the
 10 s line `window: sheet fold: R runs folded into one draw (S sheets) | drawn as today: <reason
 counts>`.
+### The fold on the Pixel: 157 ms
+
+The phone's rows run (Pixel 4 XL, Adreno 640, the rc's rows on the boat scene) showed the fold
+engaged and its self-test passed on the device (`on (self-test passed: 10 sheets folded into one
+draw in the fog's read-only depth pass, the run's texture of 4 levels through the anisotropic
+sampler, 69643 of 13132800 colour bytes differ by up to 2 levels (the bound 2), in 505.2 ms)`),
+and a loss: with the fold on, the two heavy boat frames took 156.9 and 161.4 ms a picture; the
+row `sheet fold: the run of stacked sheets as one draw: off (drawn)` read -105.5 and -108.7 ms
+against it. Drawn as today those frames take 33 to 34 ms. The stand-in rows priced before
+(bilinear taps from a plain image, no table) read: 6 taps -3.4 to -4.9 ms, 6 taps with the depth
+read and compares -4.2 to -6.0 ms, 12 taps inside noise, 21 taps +3 to +6 ms. The fold is off by
+default in every build since.
+
 ## The shadow break's stencil
 
 **Why SCENE's pass breaks for the shadows.** In every profile the shadow chain ends SCENE's pass
