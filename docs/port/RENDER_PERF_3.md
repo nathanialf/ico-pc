@@ -2462,3 +2462,58 @@ more, not one boundary.
   pass of more than one draw on these frames (the shadow count and levels, the glow's and the
   aura's chains: one draw a pass), so no break can be put inside one; their passes are priced
   by the existing rows that leave each out (the levels, the blur pairs, the glow's passes).
+
+### The passes of the frames, in order
+
+`rd_replay_tool --pass-times` (lavapipe at the phone-matched setting: the fake Adreno profile,
+no subpass read, the aura's band paste, VkRenderPass objects, anisotropic filtering, Enhanced
+3040x1440 Full pixel; the last of two replays). Render passes begun (`stats: render passes`),
+then the pieces in order (`>` a full-size pass, 3042x1440 or the window):
+
+| frame | render passes | order |
+|---|---|---|
+| lamps 1-1151, 1-952, 1-1196 | 20, 20, 20 | VU pre-pass x2; >list 0 SCENE; shadow count 816x448; SHADOW0-2; >DATE snapshot (R8); >list 3 SCENE; >crack fill (SCENE's swap); >glow WORK2 (the lamps); glow ROWBOX 408x1440, WORK0, WORK1, WORK0, WORK3, WORK0; >glow paste SCENE (its rows' area: 736, 960, 1344 of 1440 rows); >reduction DISPLAY; >present |
+| boat 42-4436 | 18 | VU pre-pass x2; >list 0; count; SHADOW0-2; DATE snapshot 1519x939; >list 3 (60 draws); aura WORK0, FEED128; >crack fill; snapshot copy 3042x11; >aura SCENE; aura FEED128, ROWBOX 204x1440, FEED128; >reduction; >present |
+| stage 40 11867 | 19 | VU pre-pass x2; >list 0; count; SHADOW0-2; >DATE snapshot; >list 3 (22 draws); >crack fill; >aura AURA_WORK (8 draws); aura WORK0, FEED128; >aura SCENE; aura FEED128, ROWBOX, FEED128; >reduction; >present |
+| hall 43-6148 | 18 | as the boat's, list 0 346 draws, list 3 32, the DATE snapshot whole |
+
+Full-size passes a picture: lamps 8, boat 6 (its snapshot over a box), stage 40 8, hall 7. The
+phone's own floor rows price two of them alone: the reduction (B less C) 2.06 ms and the present
+(floor E) 2.13 ms, one full-target draw each.
+
+### The merges asked for, checked
+
+- **(a) A pass ended and begun again on the same target with no reader between.** None on these
+  six frames: every boundary has a reader of what the pass before wrote (list 0 | list 3: the
+  shadow count reads the stencil, the DATE snapshot SCENE's alpha; list 3 | crack fill: the fill
+  reads SCENE's neighbours; crack fill | glow or aura paste: their chains read the filled SCENE
+  (the glow's mask, the aura's band); paste | reduction: the reduction reads SCENE; reduction |
+  present: the present reads DISPLAY). The window's break counter names the rest on the phone
+  (`window: costs a picture: SCENE's pass ended mid-picture ...`): "the same state" 0.0 to 1.0 a
+  picture is the shadow break begun again after its chain, "a unit's own pass" the crack fill's (under
+  the crack fill 1.0), "another depth" a SCENE pass begun with another depth attachment (0.5,
+  under the lists); none is a pass ended for no reader.
+- **(b) The side chains moved out of SCENE's passes.** The shadow chain (count, three levels,
+  the snapshot) needs list 0's complete stencil and colour and feeds list 3's composites: it can
+  only sit in the shadow break, which is required on this profile (no local read; the
+  [shadow break's stencil](#the-shadow-breaks-stencil) section). The glow's chain reads the
+  filled SCENE (its mask) and feeds the paste: it can run neither before the fill nor after the
+  paste. The aura's chain is split around the fill (WORK0 and FEED128 before it, the rest
+  after); that unit is the aura's (not built here).
+- **(c) Clear-only passes.** None in these traces. The phone's traffic line shows AURA_WORK's
+  pass with draws on stage 40 (8 draws, 16.7 MB stored, 20.9 MB of depth loaded); its clear-only
+  form on the halls is [AURA_WORK's clear-only pass](#aura_works-clear-only-pass-and-why-its-self-test-refused).
+- **(d) The present.** Two passes on this profile: the reduction into DISPLAY (cleared, stored)
+  and the present into the window (one draw). No 2D layer adds a pass on these frames (list 11's
+  draws are in SCENE's passes; the present draws one sprite). The one form that removes a pass,
+  the reduction folded into the present, was measured on the phone as a loss (+1.0 to +3.4 ms;
+  [RENDER_PERF_2.md](RENDER_PERF_2.md#the-present-fold-removed)) and removed.
+- **(e) A boundary's unit price.** The three break rows above; with the floor rows (an empty
+  pass more: noise, so the driver may skip it) and the two existing breaks.
+
+No exact merge was found to build: every pass on these frames is held by a reader of the pass
+before it, a data dependency of a chain, or the profile's lack of a local read. Whether the
+boundaries are the cost is the break rows' question; the passes-in-order line gives each big
+pass's share in play. What the phone prints next: the 10 s line `window: GPU passes in order:`
+per block, `bench: frame F | passes in order (...)` per bench frame, and the three break rows
+in the scene family on every frame with list 0's draws (`ROWS=pass_broken_at_its_middle`).
