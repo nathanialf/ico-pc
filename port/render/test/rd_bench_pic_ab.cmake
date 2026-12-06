@@ -131,8 +131,23 @@ foreach(i RANGE ${last})
           message(FATAL_ERROR "${dump}: the fake's difference not boxed: ${l}")
         endif()
       elseif(selfSame AND NOT nd EQUAL 0)
+        # the report: every line of the run about that candidate (its
+        # picture against the baseline's by the gate, the saved pair, the
+        # conditions tried), and the unit's own lines for the two that
+        # replace a pass
+        set(about "")
+        if(l MATCHES "^bench: frame 1 \\| ([^|]+) \\| candidate: ")
+          string(STRIP "${CMAKE_MATCH_1}" who)
+          foreach(m IN LISTS lines)
+            string(FIND "${m}" "| ${who} |" atWho)
+            if(atWho GREATER_EQUAL 0 OR m MATCHES "reduce window|reduction into the window|present from SCENE|first difference saved")
+              string(SUBSTRING "${m}" 0 900 m900)
+              string(APPEND about "\n  ${m900}")
+            endif()
+          endforeach()
+        endif()
         message(FATAL_ERROR "${dump}: an exact candidate's picture differs from the "
-                            "baseline's: ${l} (${OUT}/d${i}.txt)")
+                            "baseline's: ${l} (${OUT}/d${i}.txt)${about}")
       endif()
       if(atCut GREATER_EQUAL 0)
         set(cutSeen TRUE)
