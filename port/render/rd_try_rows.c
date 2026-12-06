@@ -5,7 +5,6 @@
 #include <stdlib.h>
 #include <string.h>
 
-#include "bench_rows.h"
 #include "rd_lamps.h"
 #include "rd_replay.h"
 
@@ -54,16 +53,6 @@ static bool s_first; /* the bench's rows chosen by ROWS: offered first */
 void rd__tr_first(bool first)
 {
     s_first = first;
-}
-
-bool rd__tr_rows_named(const IcoBenchRows *rows)
-{
-    for (int k = 0; rows && k < RD_TR_ROWS; k++) {
-        if (ico_bench_rows_offer(rows, k_names[k], ICO_BENCH_FAM_ADRENO)) {
-            return true;
-        }
-    }
-    return false;
 }
 
 bool rd__tr_first_get(void)

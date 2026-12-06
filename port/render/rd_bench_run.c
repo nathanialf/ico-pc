@@ -33,6 +33,17 @@
 #include <stdlib.h>
 #include <string.h>
 
+/* ROWS names any of TRYREV's rows (rd_try_rows.h): any one named offers them first */
+static bool trNamed(const IcoBenchRows *rows)
+{
+    for (int k = 0; rows && k < RD_TR_ROWS; k++) {
+        if (ico_bench_rows_offer(rows, rd__tr_name(k), ICO_BENCH_FAM_ADRENO)) {
+            return true;
+        }
+    }
+    return false;
+}
+
 static IcoBenchRun s_run;
 static IcoBenchResult s_res[ICO_BENCH_VARIANTS];
 static RdBenchVariant s_var[ICO_BENCH_VARIANTS];
@@ -1165,7 +1176,7 @@ int rd_bench_run_frame(RdBenchFrame *b, int frame, int frames, int kind, const R
         rd__cost_split_base(base ? rd__date_snapshot_copies() - c0 : UINT32_MAX);
     }
     /* TRYREV's rows first where ROWS names them (rd_try_rows.h) */
-    rd__tr_first(cfg->rows && rd__tr_rows_named(cfg->rows));
+    rd__tr_first(cfg->rows && trNamed(cfg->rows));
     s_run.nVariants = rd_bench_variants_of(b, cfg->set, s_var, ICO_BENCH_VARIANTS);
     const int offered = s_run.nVariants;
     s_run.nVariants = chooseRows(cfg->rows, s_var, s_run.nVariants);
@@ -1598,7 +1609,7 @@ int rd_bench_run_kept(const RdBenchKept *kept, int n, const char *tmpPath, const
         for (int j = i; j < n; j++) {
             out->waitFrames++;
             if (rd_bench_frame_load(&b, kept[j].bytes, kept[j].len, tmpPath)) {
-                rd__tr_first(c.rows && rd__tr_rows_named(c.rows));
+                rd__tr_first(c.rows && trNamed(c.rows));
                 out->waitVariants +=
                     chooseRows(c.rows, v, rd_bench_variants_of(&b, c.set, v, ICO_BENCH_VARIANTS));
                 rd_bench_frame_free(&b);
