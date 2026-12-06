@@ -469,20 +469,21 @@ int rd__cost_split_plan(const RdBenchFrame *b)
 #undef HAS
     glowRows(b);
     if (opsArm >= 0) {
-        /* the same break with its attachments' bytes taken out step by step: a pass
+        /* the same break with its attachments' bytes taken out step by step (the most telling
+           first: a frame past the 32 rows keeps it): a pass
            boundary's own price against its loads and stores (rd__cost_split_break_ops) */
         static const struct {
             uint8_t ops;
             const char *name;
         } k_ops[] = {
-            {RD_CS_BREAK_OPS_DS_LOAD,
-             ("list 0: SCENE's pass broken at its middle, its depth and stencil not loaded "
-              "after (priced)")},
-            {RD_CS_BREAK_OPS_ALL_LOAD,
-             ("list 0: SCENE's pass broken at its middle, nothing loaded after it (priced)")},
             {RD_CS_BREAK_OPS_DS_BOTH,
              ("list 0: SCENE's pass broken at its middle, depth and stencil not stored or "
               "loaded (priced)")},
+            {RD_CS_BREAK_OPS_ALL_LOAD,
+             ("list 0: SCENE's pass broken at its middle, nothing loaded after it (priced)")},
+            {RD_CS_BREAK_OPS_DS_LOAD,
+             ("list 0: SCENE's pass broken at its middle, its depth and stencil not loaded "
+              "after (priced)")},
         };
 
         for (size_t k = 0; k < sizeof(k_ops) / sizeof(k_ops[0]); k++) {
