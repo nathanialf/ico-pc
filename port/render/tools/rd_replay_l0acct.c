@@ -24,11 +24,12 @@ enum { C_FORM, C_BLEND, C_ATEST, C_ZW, C_TEX, C_FILTER, C_PROG, C_COUNT };
 #define VALS 12
 
 typedef struct {
-    uint64_t draws, frags, pass;
+    uint64_t draws, frags, pass, passLo;
 } AcRow;
 
 typedef struct {
     const RdFrame *f;
+    bool lo; /* the run with every alpha test taken as passing: pass's lower bound */
     AcRow row[C_COUNT][VALS];
 } Ac;
 
@@ -87,6 +88,10 @@ static void onDraw(void *user, const RdCmd *c, const RdStateBlock *st, uint64_t 
     v[C_PROG] = prog;
     for (int k = 0; k < C_COUNT; k++) {
         AcRow *r = &a->row[k][v[k] < VALS ? v[k] : VALS - 1];
+        if (a->lo) {
+            r->passLo += pass;
+            continue;
+        }
         r->draws++;
         r->frags += frags;
         r->pass += pass;
@@ -135,13 +140,20 @@ bool rd_replay_l0_account(const char *dump, const RdFrame *f, unsigned w, unsign
 {
     const size_t n = (size_t)w * h;
     Ac *a = calloc(1, sizeof(Ac));
-    uint16_t *fr = calloc(n ? n : 1, 2), *pa = calloc(n ? n : 1, 2);
-    bool ok = a && fr && pa;
+    uint16_t *fr = calloc(n ? n : 1, 2), *pa = calloc(n ? n : 1, 2), *pl = calloc(n ? n : 1, 2);
+    uint16_t *fl = calloc(n ? n : 1, 2);
+    bool ok = a && fr && pa && pl && fl;
+    RdZhideL0 hi, lo;
     if (ok) {
         a->f = f;
         const RdZhideL0Opt opt = {.user = a, .draw = onDraw, .frags = fr, .pass = pa};
-        RdZhideL0 o;
-        ok = rd_zhide_l0_opt(f, w, h, NULL, 0, &opt, &o);
+        ok = rd_zhide_l0_opt(f, w, h, NULL, 0, &opt, &hi);
+    }
+    if (ok) {
+        a->lo = true;
+        const RdZhideL0Opt opt = {
+            .user = a, .assumePass = true, .draw = onDraw, .frags = fl, .pass = pl};
+        ok = rd_zhide_l0_opt(f, w, h, NULL, 0, &opt, &lo);
     }
     if (ok) {
         for (int k = 0; k < C_COUNT; k++) {
@@ -150,18 +162,28 @@ bool rd_replay_l0_account(const char *dump, const RdFrame *f, unsigned w, unsign
                 if (!r->draws) {
                     continue;
                 }
-                printf("%s: l0 account: %s %s: %llu draws, %llu frags, %llu pass\n", dump,
+                printf("%s: l0 account: %s %s: %llu draws, %llu frags, %llu..%llu pass\n", dump,
                        k_class[k], valName(k, v), (unsigned long long)r->draws,
-                       (unsigned long long)r->frags, (unsigned long long)r->pass);
+                       (unsigned long long)r->frags, (unsigned long long)r->passLo,
+                       (unsigned long long)r->pass);
             }
         }
         histLine(dump, "rasterised", fr, n);
-        histLine(dump, "passing", pa, n);
+        histLine(dump, "passing (upper bound)", pa, n);
+        histLine(dump, "passing (lower bound, every alpha test passing)", pl, n);
+        printf("%s: l0 account: orders with every alpha test passing: today %llu pass; %u draws "
+               "may move (%u alpha-tested); front to back exact %llu pass (%u moved); by depth "
+               "alone %llu pass (%u moved)\n",
+               dump, (unsigned long long)lo.pass, lo.qualDraws, lo.qualAlpha,
+               (unsigned long long)lo.passExact, lo.movedExact, (unsigned long long)lo.passDepth,
+               lo.movedDepth);
     } else {
         fprintf(stderr, "%s: l0 account: no memory\n", dump);
     }
     free(a);
     free(fr);
     free(pa);
+    free(pl);
+    free(fl);
     return ok;
 }

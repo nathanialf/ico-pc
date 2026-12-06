@@ -151,9 +151,13 @@ bool rd_zhide_l0(const RdFrame *f, uint32_t w, uint32_t h, const uint8_t *cut, u
  * tools/rd_replay_l0acct.c): draw, where not NULL, is told each list 0 VU draw on SCENE in
  * today's order (its command, its state, its fragments and those that may pass the depth
  * test); frags and pass, where not NULL, are w x h counters of today's order's fragments and
- * of those that may pass, at each texel (saturating at 65535) */
+ * of those that may pass, at each texel (saturating at 65535); assumePass: every alpha test
+ * taken as passing (each Z-writing draw writes its depth at every fragment it rasterises, and
+ * an alpha-tested draw may move in the orders): "pass" is then a lower bound, where without it
+ * an alpha-tested draw writes no bound and "pass" is an upper bound */
 typedef struct RdZhideL0Opt {
     void *user;
+    bool assumePass;
     void (*draw)(void *user, const RdCmd *c, const RdStateBlock *st, uint64_t frags, uint64_t pass);
     uint16_t *frags, *pass;
 } RdZhideL0Opt;

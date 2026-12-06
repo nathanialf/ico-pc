@@ -490,6 +490,9 @@ static bool texBoxAlpha(const RdTexRec *t, const RdStateBlock *st, double s0, do
    writes depth on failing too (ZB_ONLY), or one that passes over the alpha
    plan's range of the draw's As (rd_alpha_plan.c, src as doVuDraw or
    doScreen give it) */
+/* rd_zhide_l0_opt's assumePass: every alpha test taken as passing (the account's lower bound) */
+static bool s_zhAssumePass;
+
 static int writeKind(const RdStateBlock *st, const RdAlphaSrc *src)
 {
     const RdTestState *t = &st->ds.test;
@@ -498,7 +501,8 @@ static int writeKind(const RdStateBlock *st, const RdAlphaSrc *src)
         return 3;
     }
     bool sure = t->date == RD_DATE_OFF;
-    if (sure && t->ate && t->atst != RD_ATST_ALWAYS && t->afail != RD_AFAIL_ZB_ONLY) {
+    if (sure && !s_zhAssumePass && t->ate && t->atst != RD_ATST_ALWAYS &&
+        t->afail != RD_AFAIL_ZB_ONLY) {
         RdAlphaRange r = {0, 255};
         rd__alpha_range_of_draw(st, src, &r);
         sure = alphaPasses(t->atst, t->aref, r.lo, r.hi);
@@ -1219,8 +1223,8 @@ static int l0Qualifies(const RdFrame *f, const RdCmd *c, const RdStateBlock *st,
           st->ds.colorMask == 0xFu && st->ds.fbmsk == 0u)) {
         return false;
     }
-    if (!at || t->afail == RD_AFAIL_KEEP) {
-        return true; /* every fragment written whole, or not at all */
+    if (!at || t->afail == RD_AFAIL_KEEP || s_zhAssumePass) {
+        return true; /* every fragment written whole, or not at all (or the test taken as passing) */
     }
     /* another AFAIL: only where the alpha test passes every As the draw gives */
     RdVuPayload p;
@@ -1353,6 +1357,9 @@ static uint32_t l0Order(const ZhL0Rec *rec, uint32_t n, bool exact, uint32_t *ou
     return moved;
 }
 
+static bool zhL0Run(const RdFrame *f, uint32_t w, uint32_t h, const uint8_t *cut, uint32_t cutN,
+                    const RdZhideL0Opt *opt, RdZhideL0 *out);
+
 bool rd_zhide_l0(const RdFrame *f, uint32_t w, uint32_t h, const uint8_t *cut, uint32_t cutN,
                  RdZhideL0 *out)
 {
@@ -1361,6 +1368,15 @@ bool rd_zhide_l0(const RdFrame *f, uint32_t w, uint32_t h, const uint8_t *cut, u
 
 bool rd_zhide_l0_opt(const RdFrame *f, uint32_t w, uint32_t h, const uint8_t *cut, uint32_t cutN,
                      const RdZhideL0Opt *opt, RdZhideL0 *out)
+{
+    s_zhAssumePass = opt && opt->assumePass;
+    const bool ok = zhL0Run(f, w, h, cut, cutN, opt, out);
+    s_zhAssumePass = false;
+    return ok;
+}
+
+static bool zhL0Run(const RdFrame *f, uint32_t w, uint32_t h, const uint8_t *cut, uint32_t cutN,
+                    const RdZhideL0Opt *opt, RdZhideL0 *out)
 {
     memset(out, 0, sizeof(*out));
     if (!f || !f->gsW || !f->gsH || !w || !h) {
