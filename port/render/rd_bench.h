@@ -496,10 +496,16 @@ enum {
        whole (rd_volume_bounds.c rd__volume_bounds_force), the other way;
        exact */
     RD_BENCH_S_VOLUME_BOUNDS,
-    /* the shadow volumes' shared side quads left out, or drawn
-       (rd_volume_pairs.c rd__volume_pairs_force), the other way; priced
-       (within its self-test's bound, not exact) */
-    RD_BENCH_S_VOLUME_PAIRS,
+    /* the shadow volumes' shared side quads (rd_volume_pairs.c
+       rd__volume_pairs_force): the exact pairs left out (1) and every pair
+       drawn (0), each exact, each counting in RdPerfRecord rowReplaced the
+       pairs it left out or the strips it drew whole; every shared pair
+       left out (2, the release candidates' form before the exact one;
+       priced: within its self-test's bound, not exact), counting the
+       pairs it left out */
+    RD_BENCH_S_VOLUME_PAIRS_ON,
+    RD_BENCH_S_VOLUME_PAIRS_OFF,
+    RD_BENCH_S_VOLUME_PAIRS_ALL,
     /* the glow's clean-up skipped in a lamps picture (rd_glow_cleanup.c
        rd__glow_cleanup_force) forced on and off; each counts the sprites
        it turned (RdPerfRecord rowReplaced); exact (the effects family) */

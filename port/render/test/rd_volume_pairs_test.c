@@ -11,7 +11,16 @@
  * is the same byte for byte; with a stored depth across the volumes, every
  * sample that differs lies in a sliver (among the left-out triangles over
  * it some pass and some fail); the sabotaged cut differs where everything
- * passes.  Then the cut's time on a lamps-size strip (quickest of 200).
+ * passes (all of this the earlier form, RD_VP_ALL).  The exact form
+ * (RD_VP_EXACT): hand-made pairs (the same primitives: one pair; a far
+ * corner one unit off: no match; the other diagonal and the same diagonal
+ * in another vertex order: refused and counted, the earlier form pairs
+ * them; a corner outside the limit: no candidate; the sabotage twin: the
+ * increment alone), and 200 random meshes of mixed winding with the stored
+ * depth across the volumes: the stencil drawn whole and cut by the exact
+ * form the same byte for byte in every scene (the earlier form differs in
+ * most), the sabotage differs.  Then the cut's time on a lamps-size strip
+ * (quickest of 200).
  * frames: the start-up self-test on the device passed; sabotage
  * (ICO_RD_VOLUME_PAIRS=sabotage): refused.  77 (SKIP) without a device. */
 #include <math.h>
@@ -68,6 +77,10 @@ static void setTag(IcoSpriteVertex *v, uint32_t tag)
     v->rgba[3] = (uint8_t)(tag >> 24);
 }
 
+/* each prism's extrusion sign (rd_vb_prism's s0): 1 but where a test turns
+ * a caster triangle clockwise */
+static int s_s0[MAXP];
+
 /* prisms p of corners x, y, z [p][6] into s: increments then decrements,
  * tagged by their place */
 static void pack(int np, const int32_t (*x)[6], const int32_t (*y)[6], const uint32_t (*z)[6],
@@ -77,7 +90,7 @@ static void pack(int np, const int32_t (*x)[6], const int32_t (*y)[6], const uin
     bool inc[MAXT];
     uint32_t ni = 0;
     for (int p = 0; p < np; p++) {
-        rd_vb_prism(x[p], y[p], 1, &corner[p * 8], &inc[p * 8]);
+        rd_vb_prism(x[p], y[p], s_s0[p] ? s_s0[p] : 1, &corner[p * 8], &inc[p * 8]);
         for (int k = 0; k < 8; k++) {
             ni += inc[p * 8 + k];
         }
@@ -100,6 +113,8 @@ static void pack(int np, const int32_t (*x)[6], const int32_t (*y)[6], const uin
     s->nInc = ni;
     s->nDec = (uint32_t)np * 8u - ni;
 }
+
+static bool s_mixed; /* meshOf: a third of the caster triangles clockwise */
 
 /* a grid mesh of gx x gy cells (two caster triangles each, counter-
  * clockwise on the screen, corners shared), each corner extruded by the
@@ -134,6 +149,15 @@ static int meshOf(int gx, int gy, int32_t cell, int32_t offx, int32_t offy, uint
                 memcpy(tri, a, sizeof(tri));
             }
             for (int h = 0; h < 2; h++) {
+                s_s0[np] = 1;
+                if (s_mixed && rnd() % 3u == 0) {
+                    /* clockwise from a rotated start, extruded with the
+                     * opposite sign (a caster mesh of mixed winding) */
+                    const int r = (int)(rnd() % 3u);
+                    const int t[3] = {tri[h][r], tri[h][(r + 2) % 3], tri[h][(r + 1) % 3]};
+                    memcpy(tri[h], t, sizeof(t));
+                    s_s0[np] = -1;
+                }
                 for (int k = 0; k < 3; k++) {
                     const int c = tri[h][k];
                     x[np][k] = cx[c];
@@ -409,6 +433,151 @@ static void testRandom(void)
     CHECK(sabotaged > 50);
 }
 
+/* the exact form (RD_VP_EXACT) on synthetic quads: two prisms on the edge
+ * A-B, the second's caster D beyond it.  Variants: 0 the same primitives
+ * (the second clockwise, A->B at its first side, sign -1): one pair; 1 a
+ * far corner one unit off: no match; 2 the other diagonal (B->A at its
+ * first side, counter-clockwise): refused, the earlier form pairs it;
+ * 3 the same diagonal, the other vertex order (B->A at its second side):
+ * refused; 4 a corner outside the limit (clipped): no candidate; 5 the
+ * sabotage twin of 0: only the increment left out */
+static void testExactHand(void)
+{
+    const int32_t C = 640, X0 = 3000, Y0 = 3000;
+    /* A (0,0), B (0,C), C (C,C/2), D (-C,C/2): A B C counter-clockwise (y down) */
+    const int32_t px[4] = {0, 0, C, -C}, py[4] = {0, C, C / 2, C / 2};
+    static const int second[6][3] = {{0, 1, 3}, {0, 1, 3}, {1, 0, 3},
+                                     {3, 1, 0}, {0, 1, 3}, {0, 1, 3}};
+    static const int sign[6] = {-1, -1, 1, 1, -1, -1};
+    for (int variant = 0; variant < 6; variant++) {
+        const int tri[2][3] = {{0, 1, 2},
+                               {second[variant][0], second[variant][1], second[variant][2]}};
+        for (int p = 0; p < 2; p++) {
+            s_s0[p] = p ? sign[variant] : 1;
+            for (int k = 0; k < 3; k++) {
+                const int c = tri[p][k];
+                s_x[p][k] = X0 + px[c];
+                s_y[p][k] = Y0 + py[c];
+                s_x[p][3 + k] = s_x[p][k] + 200 + c * 3;
+                s_y[p][3 + k] = s_y[p][k] + 90 - c * 2;
+                s_z[p][k] = 0x40000000u + (uint32_t)c * 7u;
+                s_z[p][3 + k] = 0x20000000u + (uint32_t)c * 5u;
+            }
+        }
+        if (variant == 1) {
+            s_z[1][3] += 1; /* the second prism's far A one unit off */
+        }
+        pack(2, (const int32_t (*)[6])s_x, (const int32_t (*)[6])s_y, (const uint32_t (*)[6])s_z,
+             &s_a);
+        s_s0[0] = s_s0[1] = 0;
+        static RdVpScratch scr;
+        RdVpStats st, sa;
+        s_b = s_a;
+        const int32_t lim[4] = {0, 0, X0 + 150, 65535}; /* variant 4: far corners beyond x */
+        const uint32_t d = rd_vp_cut(s_b.v, &s_b.nInc, &s_b.nDec, variant == 4 ? lim : NULL,
+                                     RD_VP_EXACT, variant == 5, &scr, &st);
+        s_b = s_a;
+        const uint32_t da = rd_vp_cut(s_b.v, &s_b.nInc, &s_b.nDec, variant == 4 ? lim : NULL,
+                                      RD_VP_ALL, false, &scr, &sa);
+        printf("  exact, hand-made variant %d: %u left out (pairs %u, the other diagonal %u, "
+               "another order %u); every shared pair: %u left out\n",
+               variant, d, st.pairs, st.otherDiag, st.otherOrder, da);
+        switch (variant) {
+        case 0:
+            CHECK(d == 4 && st.pairs == 1 && st.sameDiag == 1 && da == 4);
+            break;
+        case 1:
+            CHECK(d == 0 && st.pairs == 0 && st.otherDiag == 0 && da == 0);
+            break;
+        case 2:
+            CHECK(d == 0 && st.otherDiag == 1 && st.otherOrder == 0 && da == 4);
+            break;
+        case 3:
+            CHECK(d == 0 && st.otherOrder == 1 && st.otherDiag == 0 && da == 4);
+            break;
+        case 4:
+            CHECK(d == 0 && st.pairs == 0 && da == 0);
+            break;
+        default:
+            CHECK(d == 2 && st.pairs == 1); /* the sabotage: the increment alone */
+            break;
+        }
+    }
+}
+
+/* the exact form over 200 random meshes of mixed winding on the CPU
+ * rasterizer, the stored depth across the volumes (the case where the
+ * earlier form differs): the stencil drawn whole and cut the same byte for
+ * byte in every scene; the earlier form differs in some; the sabotage
+ * differs where everything passes */
+static void testExactRandom(void)
+{
+    static Raster ra, rb;
+    static RdVpScratch scr;
+    uint64_t pairs = 0, allPairs = 0, refusedDiag = 0, refusedOrder = 0;
+    int same = 0, allDiffer = 0, sabotaged = 0, sabScenes = 0;
+    s_mixed = true;
+    for (int m = 0; m < 200; m++) {
+        const int gx = 3 + (int)(rnd() % 6u), gy = 2 + (int)(rnd() % 5u);
+        const int32_t cell = 120 + (int32_t)(rnd() % 160u);
+        const double scale = (double)(1 + rnd() % 8u) * 0.5;
+        const int np = meshOf(gx, gy, cell, rndIn(-cell, cell), rndIn(-cell, cell), 0x90000000u,
+                              0x30000000u, 0x100000u, s_x, s_y, s_z);
+        pack(np, (const int32_t (*)[6])s_x, (const int32_t (*)[6])s_y, (const uint32_t (*)[6])s_z,
+             &s_a);
+        memset(&ra, 0, sizeof(ra));
+        ra.scale = scale;
+        for (int i = 0; i < RW * RH; i++) {
+            ra.depth[i] = 0.25f + 0.40f * (float)(i % RW) / RW + 0.05f * (float)(i / RW) / RH;
+        }
+        rb = ra;
+        drawStrip(&ra, s_a.v, s_a.nInc, s_a.nDec);
+        RdVpStats st;
+        s_b = s_a;
+        (void)rd_vp_cut(s_b.v, &s_b.nInc, &s_b.nDec, NULL, RD_VP_EXACT, false, &scr, &st);
+        CHECK(keptInOrder(&s_a, &s_b, st.dropped));
+        drawStrip(&rb, s_b.v, s_b.nInc, s_b.nDec);
+        same += memcmp(ra.st, rb.st, sizeof(ra.st)) == 0;
+        pairs += st.pairs;
+        refusedDiag += st.otherDiag;
+        refusedOrder += st.otherOrder;
+        /* the earlier form on the same scene */
+        s_b = s_a;
+        (void)rd_vp_cut(s_b.v, &s_b.nInc, &s_b.nDec, NULL, RD_VP_ALL, false, &scr, &st);
+        allPairs += st.pairs;
+        memset(rb.st, 0, sizeof(rb.st));
+        drawStrip(&rb, s_b.v, s_b.nInc, s_b.nDec);
+        allDiffer += memcmp(ra.st, rb.st, sizeof(ra.st)) != 0;
+        /* the sabotage twin where every fragment passes */
+        Raster *rp = &rb;
+        memset(rp, 0, sizeof(*rp));
+        rp->scale = scale;
+        static Raster rz;
+        rz = *rp;
+        drawStrip(&rz, s_a.v, s_a.nInc, s_a.nDec);
+        s_b = s_a;
+        (void)rd_vp_cut(s_b.v, &s_b.nInc, &s_b.nDec, NULL, RD_VP_EXACT, true, &scr, &st);
+        if (st.pairs) {
+            sabScenes++;
+            drawStrip(rp, s_b.v, s_b.nInc, s_b.nDec);
+            sabotaged += memcmp(rz.st, rp->st, sizeof(rz.st)) != 0;
+        }
+    }
+    s_mixed = false;
+    printf(
+        "rd_volume_pairs: exact form, 200 mixed-winding meshes across the depth: %llu pairs left "
+        "out (refused: %llu the other diagonal, %llu another order; every shared pair: %llu), "
+        "%d of 200 scenes the same; every shared pair: %d scenes differ; sabotage: %d of %d "
+        "scenes differ\n",
+        (unsigned long long)pairs, (unsigned long long)refusedDiag,
+        (unsigned long long)refusedOrder, (unsigned long long)allPairs, same, allDiffer, sabotaged,
+        sabScenes);
+    CHECK(pairs > 100 && refusedDiag > 0);
+    CHECK(same == 200);
+    CHECK(sabScenes > 50 &&
+          sabotaged * 10 >= sabScenes * 9); /* a few left-out quads miss the raster */
+}
+
 static void testTime(void)
 {
     /* the lamps frame's volumes: five strips of 168 prisms (a 12 x 7 grid),
@@ -468,8 +637,10 @@ static int testDevice(const char *mode)
         CHECK(rd__volume_pairs_on());
         rd__volume_pairs_force(0);
         CHECK(!rd__volume_pairs_on());
+        rd__volume_pairs_force(2); /* the bench's earlier form */
+        CHECK(rd__volume_pairs_mode() == RD_VP_ALL);
         rd__volume_pairs_force(-1);
-        CHECK(rd__volume_pairs_on());
+        CHECK(rd__volume_pairs_on() && rd__volume_pairs_mode() == RD_VP_EXACT);
     }
     CHECK(rhi_vk_validation_error_count() == 0);
     rd_shutdown();
@@ -483,6 +654,8 @@ int main(int argc, char **argv)
     if (strcmp(mode, "cpu") == 0) {
         testHand();
         testRandom();
+        testExactHand();
+        testExactRandom();
         testTime();
     } else {
 #ifdef RD_VP_TEST_DEVICE

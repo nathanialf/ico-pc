@@ -99,7 +99,7 @@ static void stateNote(void)
                       : s_vp.env == 1   ? "ICO_RD_VOLUME_PAIRS=1"
                       : s_vp.env == 2   ? "ICO_RD_VOLUME_PAIRS=sabotage"
                       : s_vp.env == 3   ? "ICO_RD_VOLUME_PAIRS=all, every shared pair, not exact"
-                                        : "the build's default";
+                                        : "the build's default, on in a release";
     if (!rd__volume_pairs_wanted()) {
         snprintf(line, sizeof(line), "off (%s)", how);
     } else if (!g_rd.hasDevice) {
@@ -163,6 +163,9 @@ static bool fits(const RdStateBlock *st)
 bool rd__volume_pairs_want(const RdStateBlock *st)
 {
     const bool want = s_vp.testing ? s_vp.testArm >= 1 : rd__volume_pairs_on();
+    if (!s_vp.testing && s_vp.force == 0 && fits(st)) {
+        g_rdPerf.rowReplaced++; /* the bench's all-drawn row: a strip it drew whole */
+    }
     return want && fits(st);
 }
 
@@ -185,6 +188,9 @@ uint32_t rd__volume_pairs_cut(IcoSpriteVertex *v, uint32_t count[2])
         s_vp.otherOrder += st.otherOrder;
         __atomic_add_fetch(&s_blk.otherDiag, st.otherDiag, __ATOMIC_RELAXED);
         __atomic_add_fetch(&s_blk.otherOrder, st.otherOrder, __ATOMIC_RELAXED);
+        if (s_vp.force >= 1) {
+            g_rdPerf.rowReplaced += st.pairs; /* the bench's left-out rows: the pairs */
+        }
         if (dropped) {
             s_vp.cut++;
             s_vp.dropped += dropped;

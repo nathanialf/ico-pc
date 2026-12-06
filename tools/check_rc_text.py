@@ -104,13 +104,17 @@ RELEASE_ON_UNITS = [
     ("port/render/rd_sprite_straight.c", "port/render/rd_sprite_straight.h",
      "#define RD_SSTR_FADES_DEFAULT 1"),
     # the owner's word of 2026-12-05: four units on in a release candidate alone until then (the
-    # fog's depth read in place rides fog early and has no default of its own; the shadow volumes'
-    # shared side quads stay a candidate's until the owner rules on their pictures)
+    # fog's depth read in place rides fog early and has no default of its own)
     ("port/render/rd_fog_early.c", "port/render/rd_fog_early.h", "#define RD_FOG_EARLY_DEFAULT 1"),
     ("port/render/rd_glow_cleanup.c", "port/render/rd_glow_cleanup.h",
      "#define RD_GLOW_CLEANUP_DEFAULT 1"),
     ("port/render/rd_clear_due.c", "port/render/rd_clear_due.c", "#define RD_CLEAR_DUE_DEFAULT 1"),
     ("port/render/rd_sheet_add.c", "port/render/rd_sheet_add.h", "#define RD_SHEET_ADD_DEFAULT 1"),
+    # the shadow volumes' shared side quads in their exact form (only the pairs whose two quads are
+    # the same two primitives): exact, so on in every build behind its self-test; the earlier
+    # form (every shared pair, not exact) is a bench row and a test word alone
+    ("port/render/rd_volume_pairs.c", "port/render/rd_volume_pairs.h",
+     "#define RD_VOLUME_PAIRS_DEFAULT 1"),
 ]
 # the flicker watch's lines and its cut watch's (port/render/rd_live_flick.c,
 # port/platform/window_live.c, port/render/rd_bench_live.c), which only an rc

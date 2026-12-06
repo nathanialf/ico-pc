@@ -33,7 +33,7 @@
  * lists differ.  Each candidate pairs at most once (first come, the strip's
  * order).
  *
- * Coverage: a strictly convex quad cut along either diagonal covers the
+ * Coverage (the earlier form, RD_VP_ALL): a strictly convex quad cut along either diagonal covers the
  * same samples, each once: inside, the diagonal's samples go to exactly one
  * of its two triangles (Vulkan's rule for a shared edge); on the outline,
  * each outer edge is drawn by one triangle of each quad with the same two
@@ -46,12 +46,25 @@
  * its own depth, and they differ inside the quad by a tent (zero on the
  * outline, largest where the diagonals cross; one sign over the whole
  * quad).  Where the stored depth lies inside that gap one of the two passes
- * and the other fails, and the pair moved that sample by one step.
- * Dropping the pair leaves those samples one step apart from the drawn
- * count: NOT exact, within tolerance (rd_volume_pairs.h: the self-test's
- * bound, the rc's reversible switch).  With the same diagonal the two are
- * the same triangles in another vertex order: Vulkan does not promise the
- * same interpolated depth for that either.
+ * and the other fails, and the pair moved that sample by one step: leaving
+ * out such a pair is NOT exact (RD_VP_ALL, the bench's form: measured on
+ * the lamps frame at 3040x1440, every one of the 298 stencil samples that
+ * differ lies inside such a tent of a pair cut along different diagonals).
+ *
+ * The exact form (RD_VP_EXACT) leaves out a pair only when its two quads
+ * are the same two primitives: each triangle of one is a triangle of the
+ * other with the same three corners (x, y and z bit for bit) in the same
+ * order.  The two draws then differ only in the stencil's pass op (the same
+ * vertex shader on the same positions, the same depth test, no depth
+ * write), and Vulkan's invariance rules (the spec's appendix "Invariance":
+ * rule 1, the same command on the same state gives the same result;
+ * rule 2 and its corollary 1, fragment generation does not depend on the
+ * stencil parameters, "strongly suggested") give both the same samples
+ * and the same depths, so the same depth test result at every sample: the
+ * +1 and the -1 meet at the same samples.  No convexity or clipping
+ * argument is needed (the same primitive clips alike); the self-test
+ * checks the rule on each device.  A matched pair that is not the same
+ * primitives is drawn and counted (otherDiag, otherOrder).
  *
  * The stencil op: INCR_WRAP and DECR_WRAP under the write mask 0x3F
  * (rd_pipeline.c shadowStencil; RD_SHADOW_STENCIL_MASK): the six counting

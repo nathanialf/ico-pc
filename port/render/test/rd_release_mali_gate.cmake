@@ -158,10 +158,10 @@ set(base_words
     ICO_RD_SOFT_FOLD=0 ICO_RD_SOFT_HW=0 ICO_RD_SPRITE_STRAIGHT=0 ICO_RD_TAIL_DEPTH=0
     ICO_RD_TURN_ALL=0 ICO_RD_VU_EARLY=0 ICO_RD_VU_LEAN=0 ICO_RD_VU_PM=0 ICO_RD_ZERO_CUT=0
     ICO_RD_ZFIRST=0 ICO_RD_NATIVE_DRAW=0 ICO_RD_CLEAR_DUE=0 ICO_RD_GLOW_CLEANUP_SKIP=0
-    ICO_RD_SHEET_ADD=0)
+    ICO_RD_SHEET_ADD=0 ICO_RD_VOLUME_PAIRS=0)
 # the unit on in a release held to a bound of its own (not byte-exact): off in every arm but
-# base's (off there too) and the release's; the shadow volumes' shared side quads are off in a
-# release (a candidate's alone until the owner rules), so no arm names them
+# base's (off there too) and the release's; the shadow volumes' shared side quads are in their
+# exact form in a release (off in base, on in exact and release: exact against base holds it)
 set(bounded_words ICO_RD_SHEET_ADD=0)
 # the four units held to gates of their own (on in a release by the ruling)
 set(gated native turn fold pairs)

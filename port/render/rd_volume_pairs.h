@@ -1,20 +1,20 @@
 /* rd_volume_pairs.h: the shadow volumes' side quads that cancel left out
- * (port/render/rd_volume_pairs.c; the pairs and how far they are exact:
- * rd_volume_pairs_plan.h; docs/port/RENDER_PERF_2.md, "The shadow volumes'
- * shared side quads").
+ * (port/render/rd_volume_pairs.c; the pairs and why the exact form is
+ * exact: rd_volume_pairs_plan.h; docs/port/RENDER_PERF_2.md, "The shadow
+ * volumes' shared side quads", and docs/port/RENDER_PERF_4.md, "The shared
+ * side quads made exact").
  *
  * Shadow.c extrudes one closed prism per caster triangle; two caster
  * triangles that share an edge give two prisms with the same side quad on
- * it, one in the increments and one in the decrements.  The pair changes
- * no stencil sample where both quads pass the depth test or both fail it,
- * and on the lamps frames such pairs carry over half of the volumes'
- * rasterized samples.  Left out, the GPU rasterizes those samples no more.
- *
- * Not exact: the two quads can be cut along different diagonals and their
- * snapped corners are not coplanar, so their interpolated depths differ by
- * a sliver inside the quad; a sample whose stored depth lies in that sliver
- * passed one and failed the other, and the drawn count had it one step
- * off.  Left out, it does not.  The start-up self-test bounds how many.
+ * it, one in the increments and one in the decrements.  Where the two quads
+ * are the same two primitives (every corner bit for bit, the same diagonal,
+ * each triangle's corners in the same order) the GPU rasterizes the same
+ * samples with the same depth for both, so the pair adds +1 and -1 at
+ * exactly the same samples: left out, the stencil is the same byte for
+ * byte (the exact form, RD_VP_EXACT).  Pairs cut along different diagonals
+ * are drawn: their depths differ by a sliver, and where the stored depth
+ * lies in it one passes and the other fails (measured: every differing
+ * stencil sample of the earlier form lies in such a sliver).
  *
  * Where: any device, the volume strip in rd_shadow_tris's form (each
  * triangle tagged), Z GEQUAL or GREATER, a single-sampled pass, a depth
@@ -25,28 +25,33 @@
  * plan it: some of its prisms lack faces).
  *
  * The self-test (rd__volume_pairs_selftest, a start-up check: RD_CHECK_
- * VOLUME_PAIRS): three meshes of caster triangles sharing edges, extruded,
- * over SCENE with its depth cleared: one in front of the cleared depth
- * (every fragment passes), one behind it (every one fails), one across it;
- * replayed with the pairs drawn and left out, the count read back at its GS
- * size each time.  In front and behind the count must be the same byte for
- * byte (the pairs' coverage cancels on this device); across, the texels
- * that differ must be no more than one a GS pixel of the paired quads'
- * crossing lines plus two each (the depth sliver, rd_volume_pairs_plan.h);
- * pairs must have been left out, and the count not empty.
+ * VOLUME_PAIRS): three meshes of caster triangles sharing edges (a third
+ * of them turned clockwise and extruded with the opposite sign, so some
+ * shared quads are the same primitives), extruded, over SCENE with its
+ * depth cleared: one in front of the cleared depth (every fragment passes),
+ * one behind it (every one fails), one across it; replayed with every quad
+ * drawn, with the exact pairs left out and with every shared pair left
+ * out, the count read back at its GS size each time.  The exact pairs must
+ * leave the count the same byte for byte in all three bands (and some must
+ * have been left out); every shared pair, the earlier form, must leave it
+ * the same in front and behind and within its sliver bound across, or that
+ * form (the bench's row alone) stays off.
  *
- * Default: on in a release candidate (ICO_RC_TOOLS) behind the self-test,
- * off in a release.  ICO_RD_VOLUME_PAIRS=0|1|sabotage (the tests' word, no
- * config key): sabotage leaves out only the increment of each pair in the
- * self-test, so it must refuse.  The rc bench's row each way
- * (rd_bench.c RD_BENCH_S_VOLUME_PAIRS).
+ * Default: the exact form on in every build behind the self-test.
+ * ICO_RD_VOLUME_PAIRS=0|1|all|sabotage (the tests' and A/Bs' word, no
+ * config key): 1 the exact form, all every shared pair (not exact),
+ * sabotage leaves out only the increment of each exact pair in the
+ * self-test, so it must refuse.  The rc bench's rows (rd_bench.c
+ * RD_BENCH_S_VOLUME_PAIRS_ON, _OFF, _ALL) in the shadows family.
  *
  * The lines:
  *   shadow volumes' shared side quads: on (...; self-test passed: ...) | off (...)
  *   shadow volumes' shared side quads: first strip cut, frame F: P of Q side
  *     quads paired, T of N triangles left out (reported once)
- *   window: volume pairs: T of N volume triangles left out (P side-quad pairs
- *     in S of A strips)   (each 10 s, where any strip was cut) */
+ *   window: volume pairs: T of N volume triangles left out (P side-quad
+ *     pairs in S of A strips, the exact pairs; shared quads drawn as not the
+ *     same primitives: D cut along the other diagonal, O with a triangle's
+ *     corners in another order)   (each 10 s, where any strip was seen) */
 #ifndef PORT_RENDER_RD_VOLUME_PAIRS_H
 #define PORT_RENDER_RD_VOLUME_PAIRS_H
 

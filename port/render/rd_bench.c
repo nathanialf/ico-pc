@@ -85,7 +85,7 @@
 #include "rd_fog_early.h"
 #include "rd_fog_ro.h"
 #include "rd_volume_bounds.h"
-#include "rd_volume_pairs.h" /* the shared side quads left out (RD_BENCH_S_VOLUME_PAIRS) */
+#include "rd_volume_pairs.h" /* the shared side quads left out (RD_BENCH_S_VOLUME_PAIRS_ON, _OFF, _ALL) */
 #include "rd_clear_due.h"
 #include "rd_turn_all.h"
 #include "rd_mblur_pass.h"
@@ -704,7 +704,8 @@ static void switchesRestore(void)
     if (s_sw.set[RD_BENCH_S_VOLUME_BOUNDS]) {
         rd__volume_bounds_force(-1); /* rd_volume_bounds.c */
     }
-    if (s_sw.set[RD_BENCH_S_VOLUME_PAIRS]) {
+    if (s_sw.set[RD_BENCH_S_VOLUME_PAIRS_ON] || s_sw.set[RD_BENCH_S_VOLUME_PAIRS_OFF] ||
+        s_sw.set[RD_BENCH_S_VOLUME_PAIRS_ALL]) {
         rd__volume_pairs_force(-1); /* rd_volume_pairs.c */
     }
     if (s_sw.set[RD_BENCH_S_GLOW_CLEANUP_ON] || s_sw.set[RD_BENCH_S_GLOW_CLEANUP_OFF]) {
@@ -1254,8 +1255,14 @@ static void switchSetHere(int sw)
     case RD_BENCH_S_VOLUME_BOUNDS:
         rd__volume_bounds_force(rd__volume_bounds_on() ? 0 : 1);
         break;
-    case RD_BENCH_S_VOLUME_PAIRS:
-        rd__volume_pairs_force(rd__volume_pairs_on() ? 0 : 1);
+    case RD_BENCH_S_VOLUME_PAIRS_ON:
+        rd__volume_pairs_force(1); /* the exact pairs left out */
+        break;
+    case RD_BENCH_S_VOLUME_PAIRS_OFF:
+        rd__volume_pairs_force(0); /* every side quad drawn */
+        break;
+    case RD_BENCH_S_VOLUME_PAIRS_ALL:
+        rd__volume_pairs_force(2); /* every shared pair left out, not exact */
         break;
     case RD_BENCH_S_GLOW_CLEANUP_ON:
         rd__glow_cleanup_force(1); /* the clean-up left out, past the self-test */
@@ -2289,14 +2296,19 @@ int rd_bench_candidates(const RdBenchFrame *b, RdBenchVariant *out, int max)
                  : "the shadow volumes' closed groups under the depth bounds",
              RD_BENCH_S_VOLUME_BOUNDS, 1);
     }
-    /* the shadow volumes' shared side quads the other way, where its
-     * self-test passed: priced (within its bound, not exact) */
+    /* the shadow volumes' shared side quads, where the self-test passed:
+     * the exact pairs left out and every quad drawn (exact), and every
+     * shared pair left out (priced: within its bound, not exact) */
     if (HAS(RD_BENCH_C_VOLUMES) && rd__volume_pairs_test_state(NULL) == 1) {
         cand(out, max, &n,
-             rd__volume_pairs_on()
-                 ? "the shadow volumes' shared side quads drawn (not left out; priced)"
-                 : "the shadow volumes' shared side quads left out (priced: within its bound)",
-             RD_BENCH_S_VOLUME_PAIRS, 0);
+             "the shadow volumes' exact shared side quads left out (the same primitives; exact)",
+             RD_BENCH_S_VOLUME_PAIRS_ON, 1);
+        cand(out, max, &n, "the shadow volumes' shared side quads all drawn (exact)",
+             RD_BENCH_S_VOLUME_PAIRS_OFF, 1);
+        cand(out, max, &n,
+             ("the shadow volumes' shared side quads all left out, the release candidates' "
+              "earlier form (priced: within its bound)"),
+             RD_BENCH_S_VOLUME_PAIRS_ALL, 0);
     }
     /* the present turned whole the other way, where its self-test passed:
      * priced (held to its gate, not to bytes) */
@@ -3852,7 +3864,9 @@ static unsigned swFamily(int sw)
     case RD_BENCH_S_SNAP_TILE:    /* the composites over the live tiles */
     case RD_BENCH_S_DATE_SKIP:    /* the DATE snapshot's pass not drawn */
     case RD_BENCH_S_VOLUME_BOUNDS:
-    case RD_BENCH_S_VOLUME_PAIRS:
+    case RD_BENCH_S_VOLUME_PAIRS_ON:
+    case RD_BENCH_S_VOLUME_PAIRS_OFF:
+    case RD_BENCH_S_VOLUME_PAIRS_ALL:
     case RD_BENCH_S_RO_STENCIL_ON: /* PASSBREAK's block: the read-only pass's stencil */
     case RD_BENCH_S_RO_STENCIL_OFF:
         return ICO_BENCH_FAM_SHADOWS;
@@ -4045,6 +4059,8 @@ void rd_bench_variant_marks(RdBenchVariant *v)
                   v->sw == RD_BENCH_S_REDUCE_FLOAT ||  /* rd_reduce_float.c */
                   v->sw == RD_BENCH_S_FOG_RO_NARROW || /* rd_fog_ro.c */
                   v->sw == RD_BENCH_S_FOG_RO_WIDE ||
+                  v->sw == RD_BENCH_S_VOLUME_PAIRS_ON || /* rd_volume_pairs.c */
+                  v->sw == RD_BENCH_S_VOLUME_PAIRS_OFF || v->sw == RD_BENCH_S_VOLUME_PAIRS_ALL ||
                   v->sw == RD_BENCH_S_GLOW_CLEANUP_ON || /* rd_glow_cleanup.c */
                   v->sw == RD_BENCH_S_GLOW_CLEANUP_OFF || v->sw == RD_BENCH_S_SHEET_ADD_ON ||
                   v->sw == RD_BENCH_S_SHEET_ADD_OFF ||
