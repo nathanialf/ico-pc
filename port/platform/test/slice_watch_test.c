@@ -95,11 +95,40 @@ static void text(void)
     CHECK(slice_watch_text(s, 0, 1.0, 1, "x", 0u, 0u, "y") == 0);
 }
 
+/* The system-call file refused (the Pixel 4 XL's rc2 log: "not sampled
+   (/proc/self/task/30999/syscall could not be read)", no reason, no state):
+   the thread's state from its stat line, its wait channel, the errnos */
+static void fallback(void)
+{
+    char t[512];
+
+    CHECK(slice_watch_stat_state("30999 (SDLThread) S 30950 30950 0 -1 4194368") == 'S');
+    /* a command with a parenthesis and blanks of its own: the last ')' */
+    CHECK(slice_watch_stat_state("30999 (a) b) D 1 2") == 'D');
+    CHECK(slice_watch_stat_state("30999 (Main) R 1") == 'R');
+    CHECK(slice_watch_stat_state("garbage") == '\0');
+    CHECK(slice_watch_stat_state(NULL) == '\0');
+
+    (void)slice_watch_fallback_text(t, sizeof t, 30999, 13, 'S', 0, "futex_wait_queue_me", 0);
+    CHECK_STR(t, "not sampled from /proc/self/task/30999/syscall (errno 13); the kernel's state: "
+                 "S, asleep in a wait; wait channel: futex_wait_queue_me");
+    (void)slice_watch_fallback_text(t, sizeof t, 30999, 13, 'D', 0, "0", 0);
+    CHECK_STR(t, "not sampled from /proc/self/task/30999/syscall (errno 13); the kernel's state: "
+                 "D, in a wait that cannot be broken (usually storage); wait channel: not given");
+    (void)slice_watch_fallback_text(t, sizeof t, 30999, 2, '\0', 13, NULL, 13);
+    CHECK_STR(t, "not sampled from /proc/self/task/30999/syscall (errno 2); the kernel's state: "
+                 "not read (errno 13); wait channel: not read (errno 13)");
+    (void)slice_watch_fallback_text(t, sizeof t, 30999, 13, 'R', 0, "", 0);
+    CHECK(strstr(t, "R, running: computing; wait channel: not given") != NULL);
+    CHECK(slice_watch_fallback_text(t, 0, 1, 1, 'S', 0, "x", 0) == 0);
+}
+
 int main(void)
 {
     due();
     parse();
     text();
+    fallback();
     if (failures != 0) {
         printf("slice_watch_test: %d failure(s)\n", failures);
         return 1;

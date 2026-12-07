@@ -1465,7 +1465,9 @@ without the probe: row 1 as before), a relaunch counting nothing in the row but 
   long slice (`port/platform/slice_watch.h`): sampled once when it has run `SLICE_WATCH_MS`, not
   before, not again, the next long slice again, never with none running or a clock read before its
   start; the kernel's `/proc/self/task/<tid>/syscall` text (inside a call with its number, stack
-  and address; running; blocked outside a call's entry; cut short; empty); the line word for word,
+  and address; running; blocked outside a call's entry; cut short; empty); the fallback when that
+  file is refused (the state letter from a stat line, a command with its own parenthesis; the words
+  with the errnos, the wait channel given, `0`, not read); the line word for word,
   without a sampler or a name, and cut short safely (CPU only).
 - `slow_judge_test.c` (ctest `slow_judge`; `port/platform/slow_judge.cmake`): what slow pictures
   and steps are judged against (`port/platform/slow_judge.h`, issue 179): a table of pacing states

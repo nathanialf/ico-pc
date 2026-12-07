@@ -79,3 +79,64 @@ size_t slice_watch_text(char *out, size_t cap, double ms, int id, const char *th
     }
     return (size_t)n < cap ? (size_t)n : cap - 1;
 }
+
+char slice_watch_stat_state(const char *text)
+{
+    const char *p;
+    if (text == NULL || (p = strrchr(text, ')')) == NULL) {
+        return '\0';
+    }
+    p++;
+    while (*p == ' ') {
+        p++;
+    }
+    return *p >= 'A' && *p <= 'Z' ? *p : '\0';
+}
+
+static const char *state_words(char state)
+{
+    switch (state) {
+    case 'R':
+        return "running: computing";
+    case 'S':
+        return "asleep in a wait";
+    case 'D':
+        return "in a wait that cannot be broken (usually storage)";
+    case 'T':
+    case 't':
+        return "stopped";
+    default:
+        return "another state";
+    }
+}
+
+size_t slice_watch_fallback_text(char *out, size_t cap, long tid, int syscallErr, char state,
+                                 int statErr, const char *wchan, int wchanErr)
+{
+    char st[96], wc[112];
+    int n;
+    if (cap == 0) {
+        return 0;
+    }
+    if (state != '\0') {
+        snprintf(st, sizeof st, "%c, %s", state, state_words(state));
+    } else {
+        snprintf(st, sizeof st, "not read (errno %d)", statErr);
+    }
+    if (wchan == NULL) {
+        snprintf(wc, sizeof wc, "not read (errno %d)", wchanErr);
+    } else if (wchan[0] == '\0' || strcmp(wchan, "0") == 0) {
+        snprintf(wc, sizeof wc, "not given");
+    } else {
+        snprintf(wc, sizeof wc, "%.96s", wchan);
+    }
+    n = snprintf(out, cap,
+                 "not sampled from /proc/self/task/%ld/syscall (errno %d); the kernel's state: "
+                 "%s; wait channel: %s",
+                 tid, syscallErr, st, wc);
+    if (n < 0) {
+        out[0] = '\0';
+        return 0;
+    }
+    return (size_t)n < cap ? (size_t)n : cap - 1;
+}

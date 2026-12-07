@@ -1543,7 +1543,10 @@ lines added beside them for issues 179 and 123:
   looked up in the release's link map). On Linux and Android no signal is sent (it would cut short
   a wait that is not restarted): the kernel's `/proc/self/task/<tid>/syscall` says `in system call
   <n> at <library+offset>`, `running, not in a system call: computing` or `blocked outside a system
-  call's entry`; elsewhere `not sampled on this system`. ` (the slice ended as it was sampled)` is
+  call's entry`. Where that file is refused (a Pixel 4 XL said only `could not be read`), the line
+  gives the errno and the thread's state and wait channel from its `stat` and `wchan` files: `not
+  sampled from /proc/self/task/<tid>/syscall (errno 13); the kernel's state: S, asleep in a wait;
+  wait channel: futex_wait_queue_me`. Elsewhere `not sampled on this system`. ` (the slice ended as it was sampled)` is
   added when the slice was over by the time it was read. Once a slice; limited as the pump's
   samples (the first 8, then every 100th).
 - **The worst second** (`port/platform/clock_trap.c`): each whole second with a picture is judged
