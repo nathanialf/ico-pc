@@ -726,6 +726,9 @@ static void check_log(const char *log)
     CHECK(strstr(buf, "ra: the set reads 3 addresses; the port does not serve 1 of them: "
                       "0x0028FE74") != NULL);
     CHECK(strstr(buf, "ra: the disc's RetroAchievements hash: " HASH) != NULL);
+    /* the backend a queue's first request went through, named once */
+    CHECK(strstr(buf, "net: the first request (to retroachievements.org) goes out through "
+                      "test-fake\n") != NULL);
     for (line = strtok(buf, "\n"); line != NULL; line = strtok(NULL, "\n")) {
         if (strstr(line, "Tester") != NULL) {
             if (strcmp(line, "ra: signed in as Tester") == 0) {

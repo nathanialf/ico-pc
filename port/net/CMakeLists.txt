@@ -3,16 +3,24 @@
 # through port/ra's ico_ra_host, which makes a queue only once someone signs
 # in or an account is kept.
 #
-# One backend per platform: WinHTTP on Windows (winhttp.dll, mingw-w64's
-# libwinhttp.a import library), the system's libcurl loaded at run time on
-# Linux (dlopen: the program gains no NEEDED entry), none yet on Android,
-# macOS and iOS (every request answered "unavailable").
+# One backend per platform, each the system's own HTTPS: WinHTTP on Windows
+# (winhttp.dll, mingw-w64's libwinhttp.a import library), the system's
+# libcurl loaded at run time on Linux (dlopen: the program gains no NEEDED
+# entry), HttpsURLConnection through JNI on Android (the app's
+# com.defnf.icopc.IcoNet class; SDL3 gives the Java environment), and
+# Foundation's NSURLSession on macOS and iOS (Objective-C: the top
+# CMakeLists.txt enables OBJC on Apple). net_stub.c (every request
+# "unavailable") is for any other system.
 if(WIN32)
     set(ICO_NET_BACKEND_SRC net_winhttp.c)
-elseif(ANDROID OR APPLE)
-    set(ICO_NET_BACKEND_SRC net_stub.c)
-else()
+elseif(ANDROID)
+    set(ICO_NET_BACKEND_SRC net_android.c)
+elseif(APPLE)
+    set(ICO_NET_BACKEND_SRC net_apple.m)
+elseif(UNIX)
     set(ICO_NET_BACKEND_SRC net_curl.c)
+else()
+    set(ICO_NET_BACKEND_SRC net_stub.c)
 endif()
 
 function(ico_net_library name)
@@ -22,7 +30,18 @@ function(ico_net_library name)
     target_link_libraries(${name} PRIVATE ico_thread)
     if(WIN32)
         target_link_libraries(${name} PUBLIC winhttp)
-    elseif(NOT ANDROID AND NOT APPLE)
+    elseif(ANDROID)
+        # SDL_GetAndroidJNIEnv / SDL_GetAndroidActivity (the window build's
+        # libSDL3.so; port/rhi finds it, GLOBAL)
+        if(NOT TARGET SDL3::SDL3)
+            message(FATAL_ERROR "port/net's Android backend needs SDL3 (tools/fetch_android.sh)")
+        endif()
+        target_link_libraries(${name} PRIVATE SDL3::SDL3)
+    elseif(APPLE)
+        # NSURLSession; libobjc for the Objective-C runtime when a C program
+        # (a test) links the library
+        target_link_libraries(${name} PUBLIC "-framework Foundation" objc)
+    elseif(UNIX)
         target_link_libraries(${name} PUBLIC ${CMAKE_DL_LIBS})
     endif()
 endfunction()

@@ -2,9 +2,9 @@
  * port/net/net_backend.h
  *
  * Inside port/net: the interface every platform backend implements
- * (net_winhttp.c, net_curl.c, net_stub.c), and the body helper they share.
- * A backend's perform runs on the queue's worker thread, one request at a
- * time.
+ * (net_winhttp.c, net_curl.c, net_android.c, net_apple.m, net_stub.c), and
+ * the helpers they share.  A backend's perform runs on the queue's worker
+ * thread, one request at a time.
  */
 #ifndef ICO_PORT_NET_BACKEND_H
 #define ICO_PORT_NET_BACKEND_H
@@ -67,5 +67,10 @@ void ico_net_fail(IcoNetResult *out, int error, const char *fmt, ...)
 
 /* the URL's host for logs (no path, no query), into out */
 void ico_net_url_host(const char *url, char *out, size_t n);
+
+/* 1 when s is not NULL and every byte of it is printable ASCII (0x20 to
+   0x7e): what the Android and Apple backends hand their system's HTTP
+   classes as a URL or a header's value (Java's modified UTF-8, NSString) */
+int ico_net_header_ok(const char *s);
 
 #endif
