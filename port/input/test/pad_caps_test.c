@@ -1,0 +1,274 @@
+/*
+ * port/input/test/pad_caps_test.c
+ *
+ * ctest pad_caps: what each connected controller can do (pad_caps.c), the
+ * per-slot records input_sdl.c fills at a pad's open.  Set, get and clear;
+ * the any-pad queries (an RGB light, an axis trigger, the PS5 slots); the
+ * log's text form; a slot reused by another pad; slots out of range; and
+ * the ICO_PAD_FAKE test fake, read from the environment at the first call
+ * and through ico_pad_caps_apply_fake.
+ */
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+#include "pad_caps.h"
+#include "pad_kind.h"
+
+static int s_fail;
+
+#define CHECK(c, ...)                                                                              \
+    do {                                                                                           \
+        if (!(c)) {                                                                                \
+            s_fail++;                                                                              \
+            fprintf(stderr, "FAIL %s:%d: ", __FILE__, __LINE__);                                   \
+            fprintf(stderr, __VA_ARGS__);                                                          \
+            fputc('\n', stderr);                                                                   \
+        }                                                                                          \
+    } while (0)
+
+static void set_env(const char *name, const char *value)
+{
+#ifdef _WIN32
+    _putenv_s(name, value != NULL ? value : "");
+#else
+    if (value != NULL) {
+        setenv(name, value, 1);
+    } else {
+        unsetenv(name);
+    }
+#endif
+}
+
+static IcoPadCaps caps(int type, int light, int conn, int left, int right, int rumble)
+{
+    IcoPadCaps c;
+
+    memset(&c, 0, sizeof(c));
+    c.type = type;
+    c.rgbLight = light;
+    c.connection = conn;
+    c.trigger[ICO_PAD_CAPS_LEFT] = left;
+    c.trigger[ICO_PAD_CAPS_RIGHT] = right;
+    c.triggerRumble = rumble;
+    return c;
+}
+
+static int none_open(void)
+{
+    for (int i = 0; i < ICO_PAD_CAPS_SLOTS; i++) {
+        if (ico_pad_caps_get(i, NULL)) {
+            return 0;
+        }
+    }
+    return 1;
+}
+
+static void test_set_clear_queries(void)
+{
+    const IcoPadCaps ds = caps(ICO_SDLPAD_PS5, 1, ICO_PAD_CONN_WIRELESS, ICO_PAD_TRIGGER_AXIS,
+                               ICO_PAD_TRIGGER_AXIS, 0);
+    const IcoPadCaps pro = caps(ICO_SDLPAD_NINTENDO_SWITCH_PRO, 0, ICO_PAD_CONN_WIRED,
+                                ICO_PAD_TRIGGER_BUTTON, ICO_PAD_TRIGGER_BUTTON, 0);
+    IcoPadCaps got;
+
+    ico_pad_caps_reset();
+    CHECK(none_open(), "no pad before any open");
+    CHECK(!ico_pad_caps_any_rgb_light() && !ico_pad_caps_any_axis_trigger() &&
+              ico_pad_caps_ps5_slots() == 0,
+          "no pad: no light, no axis trigger, no PS5 slot");
+
+    /* a Switch Pro Controller in slot 0: button triggers, no light */
+    ico_pad_caps_set(0, &pro);
+    CHECK(ico_pad_caps_get(0, &got) && memcmp(&got, &pro, sizeof(got)) == 0, "slot 0 read back");
+    CHECK(!ico_pad_caps_any_rgb_light(), "a Switch Pro Controller has no light");
+    CHECK(!ico_pad_caps_any_axis_trigger(), "its triggers are buttons: no axis trigger");
+    CHECK(ico_pad_caps_ps5_slots() == 0, "no PS5 slot");
+
+    /* a DualSense in slot 3 beside it */
+    ico_pad_caps_set(3, &ds);
+    CHECK(ico_pad_caps_get(3, &got) && memcmp(&got, &ds, sizeof(got)) == 0, "slot 3 read back");
+    CHECK(ico_pad_caps_any_rgb_light(), "a DualSense: a light");
+    CHECK(ico_pad_caps_any_axis_trigger(), "a DualSense: axis triggers");
+    CHECK(ico_pad_caps_ps5_slots() == (1u << 3), "PS5 slots 0x%x", ico_pad_caps_ps5_slots());
+    CHECK(!ico_pad_caps_get(1, &got) && got.type == ICO_SDLPAD_UNKNOWN && !got.rgbLight,
+          "slot 1 empty, its record zeroed");
+
+    /* one axis trigger is enough */
+    {
+        const IcoPadCaps half = caps(ICO_SDLPAD_STANDARD, 0, ICO_PAD_CONN_UNKNOWN,
+                                     ICO_PAD_TRIGGER_NONE, ICO_PAD_TRIGGER_AXIS, 0);
+
+        ico_pad_caps_clear(3);
+        CHECK(!ico_pad_caps_any_axis_trigger() && !ico_pad_caps_any_rgb_light() &&
+                  ico_pad_caps_ps5_slots() == 0,
+              "the DualSense closed: its light, triggers and PS5 slot gone");
+        ico_pad_caps_set(5, &half);
+        CHECK(ico_pad_caps_any_axis_trigger(), "a pad with its right trigger on an axis");
+        ico_pad_caps_clear(5);
+    }
+
+    /* slot reuse: the slot's next pad replaces the record whole */
+    ico_pad_caps_set(1, &ds);
+    CHECK(ico_pad_caps_ps5_slots() == (1u << 1), "a DualSense in slot 1");
+    ico_pad_caps_clear(1);
+    {
+        const IcoPadCaps xb = caps(ICO_SDLPAD_XBOXONE, 0, ICO_PAD_CONN_WIRED, ICO_PAD_TRIGGER_AXIS,
+                                   ICO_PAD_TRIGGER_AXIS, 1);
+
+        ico_pad_caps_set(1, &xb);
+        CHECK(ico_pad_caps_get(1, &got) && got.type == ICO_SDLPAD_XBOXONE && !got.rgbLight &&
+                  got.triggerRumble,
+              "slot 1 reused by an Xbox One pad");
+        CHECK(ico_pad_caps_ps5_slots() == 0 && !ico_pad_caps_any_rgb_light(),
+              "nothing of the DualSense left in slot 1");
+        /* set again without a clear (a record re-read): replaced too */
+        ico_pad_caps_set(1, &ds);
+        CHECK(ico_pad_caps_ps5_slots() == (1u << 1) && ico_pad_caps_any_rgb_light(),
+              "set over a set: the newer record");
+    }
+
+    /* every slot, then out of range */
+    for (int i = 0; i < ICO_PAD_CAPS_SLOTS; i++) {
+        ico_pad_caps_set(i, &ds);
+    }
+    CHECK(ico_pad_caps_ps5_slots() == (1u << ICO_PAD_CAPS_SLOTS) - 1u, "every slot: mask 0x%x",
+          ico_pad_caps_ps5_slots());
+    ico_pad_caps_reset();
+    ico_pad_caps_set(-1, &ds);
+    ico_pad_caps_set(ICO_PAD_CAPS_SLOTS, &ds);
+    ico_pad_caps_set(2, NULL);
+    CHECK(none_open() && !ico_pad_caps_any_rgb_light() && ico_pad_caps_ps5_slots() == 0,
+          "slots out of range and a NULL record set nothing");
+    got.type = 99;
+    CHECK(!ico_pad_caps_get(-1, &got) && got.type == 0, "get out of range: 0, zeroed");
+    CHECK(!ico_pad_caps_get(ICO_PAD_CAPS_SLOTS, NULL), "get out of range with NULL");
+    ico_pad_caps_clear(-1);
+    ico_pad_caps_clear(ICO_PAD_CAPS_SLOTS);
+    ico_pad_caps_set(0, &pro);
+    ico_pad_caps_clear(0);
+    CHECK(none_open(), "cleared");
+}
+
+static void test_text(void)
+{
+    char buf[128];
+    const IcoPadCaps ds = caps(ICO_SDLPAD_PS5, 1, ICO_PAD_CONN_WIRELESS, ICO_PAD_TRIGGER_AXIS,
+                               ICO_PAD_TRIGGER_AXIS, 0);
+    const IcoPadCaps jc = caps(ICO_SDLPAD_NINTENDO_SWITCH_JOYCON_PAIR, 0, ICO_PAD_CONN_UNKNOWN,
+                               ICO_PAD_TRIGGER_BUTTON, ICO_PAD_TRIGGER_NONE, 1);
+    static const char kDs[] =
+        "type ps5, wireless, light rgb, triggers axis/axis, trigger rumble no";
+    int n;
+
+    n = ico_pad_caps_text(&ds, buf, sizeof buf);
+    CHECK(strcmp(buf, kDs) == 0 && n == (int)strlen(kDs), "DualSense text \"%s\"", buf);
+    ico_pad_caps_text(&jc, buf, sizeof buf);
+    CHECK(
+        strcmp(buf,
+               "type joycon_pair, unknown, light none, triggers button/none, trigger rumble yes") ==
+            0,
+        "Joy-Con pair text \"%s\"", buf);
+    ico_pad_caps_text(NULL, buf, sizeof buf);
+    CHECK(strcmp(buf, "type unknown, unknown, light none, triggers none/none, trigger rumble no") ==
+              0,
+          "no record: \"%s\"", buf);
+    /* a short buffer: cut, terminated, the full length returned */
+    memset(buf, 'x', sizeof buf);
+    n = ico_pad_caps_text(&ds, buf, 9);
+    CHECK(strcmp(buf, "type ps5") == 0 && n == (int)strlen(kDs), "cut to 9: \"%s\" %d", buf, n);
+    CHECK(ico_pad_caps_text(&ds, NULL, 0) == (int)strlen(kDs), "NULL buffer: the length");
+    /* out-of-range values named "?" */
+    {
+        const IcoPadCaps bad = caps(77, 0, 9, -1, 3, 0);
+
+        ico_pad_caps_text(&bad, buf, sizeof buf);
+        CHECK(strcmp(buf, "type ?, ?, light none, triggers ?/?, trigger rumble no") == 0,
+              "out of range: \"%s\"", buf);
+    }
+    CHECK(strcmp(ico_pad_caps_connection_name(ICO_PAD_CONN_WIRED), "wired") == 0 &&
+              strcmp(ico_pad_caps_trigger_name(ICO_PAD_TRIGGER_BUTTON), "button") == 0,
+          "the names");
+}
+
+static void test_fake(void)
+{
+    IcoPadCaps got;
+
+    /* the environment's fake, read at the first call after a reset */
+    set_env(ICO_PAD_CAPS_FAKE_ENV, "ps5+light+axis+wireless,xboxone+axis+rumble+wired");
+    ico_pad_caps_reset();
+    CHECK(ico_pad_caps_ps5_slots() == 1u, "the fake's DualSense in slot 0: 0x%x",
+          ico_pad_caps_ps5_slots());
+    CHECK(ico_pad_caps_any_rgb_light() && ico_pad_caps_any_axis_trigger(), "light and axis");
+    CHECK(ico_pad_caps_get(0, &got) && got.connection == ICO_PAD_CONN_WIRELESS &&
+              got.trigger[ICO_PAD_CAPS_LEFT] == ICO_PAD_TRIGGER_AXIS && !got.triggerRumble,
+          "slot 0 as named");
+    CHECK(ico_pad_caps_get(1, &got) && got.type == ICO_SDLPAD_XBOXONE && got.triggerRumble &&
+              got.connection == ICO_PAD_CONN_WIRED && !got.rgbLight,
+          "slot 1 as named");
+    CHECK(!ico_pad_caps_get(2, NULL), "slot 2 empty");
+    /* a real open replaces the fake pad in its slot */
+    {
+        const IcoPadCaps pro = caps(ICO_SDLPAD_NINTENDO_SWITCH_PRO, 0, ICO_PAD_CONN_WIRED,
+                                    ICO_PAD_TRIGGER_BUTTON, ICO_PAD_TRIGGER_BUTTON, 0);
+
+        ico_pad_caps_set(0, &pro);
+        CHECK(ico_pad_caps_ps5_slots() == 0 && !ico_pad_caps_any_rgb_light(),
+              "the fake DualSense replaced by an opened pad");
+    }
+
+    /* the fake read before a set: the set's slot is not overwritten by it */
+    set_env(ICO_PAD_CAPS_FAKE_ENV, "light");
+    ico_pad_caps_reset();
+    {
+        const IcoPadCaps xb = caps(ICO_SDLPAD_XBOXONE, 0, ICO_PAD_CONN_WIRED, ICO_PAD_TRIGGER_AXIS,
+                                   ICO_PAD_TRIGGER_AXIS, 0);
+
+        ico_pad_caps_set(0, &xb);
+        CHECK(ico_pad_caps_get(0, &got) && got.type == ICO_SDLPAD_XBOXONE && !got.rgbLight,
+              "a set as the first call keeps its record");
+    }
+
+    /* each of the three later packages' cases alone */
+    set_env(ICO_PAD_CAPS_FAKE_ENV, NULL);
+    ico_pad_caps_reset();
+    CHECK(none_open() && !ico_pad_caps_any_rgb_light(), "no fake: no pad");
+    CHECK(ico_pad_caps_apply_fake("light") == 1 && ico_pad_caps_any_rgb_light() &&
+              !ico_pad_caps_any_axis_trigger() && ico_pad_caps_ps5_slots() == 0,
+          "a pad with a light alone");
+    CHECK(ico_pad_caps_apply_fake("axis") == 1 && !ico_pad_caps_any_rgb_light() &&
+              ico_pad_caps_any_axis_trigger(),
+          "a pad with axis triggers alone (the light pad gone)");
+    CHECK(ico_pad_caps_apply_fake("button") == 1 && !ico_pad_caps_any_axis_trigger(),
+          "a pad with button triggers");
+    CHECK(ico_pad_caps_apply_fake("ps5") == 1 && ico_pad_caps_ps5_slots() == 1u &&
+              !ico_pad_caps_any_rgb_light(),
+          "a PS5 pad, nothing else named");
+    CHECK(ico_pad_caps_apply_fake(",ps5,,") == 1 && ico_pad_caps_ps5_slots() == 1u,
+          "empty pads skipped");
+    CHECK(ico_pad_caps_apply_fake("ps4+lamp++light,ps5") == 2 && ico_pad_caps_ps5_slots() == 2u &&
+              ico_pad_caps_any_rgb_light(),
+          "an unknown word ignored, its pad kept");
+    CHECK(ico_pad_caps_apply_fake("ps5,ps5,ps5,ps5,ps5,ps5,ps5,ps5,ps5,ps5") ==
+                  ICO_PAD_CAPS_SLOTS &&
+              ico_pad_caps_ps5_slots() == (1u << ICO_PAD_CAPS_SLOTS) - 1u,
+          "at most a pad a slot");
+    CHECK(ico_pad_caps_apply_fake(NULL) == 0 && none_open(), "NULL: every slot cleared");
+    CHECK(ico_pad_caps_apply_fake("") == 0 && none_open(), "\"\": none");
+    ico_pad_caps_reset();
+}
+
+int main(void)
+{
+    set_env(ICO_PAD_CAPS_FAKE_ENV, NULL);
+    test_set_clear_queries();
+    test_text();
+    test_fake();
+    if (s_fail) {
+        fprintf(stderr, "pad_caps_test: %d failures\n", s_fail);
+        return 1;
+    }
+    printf("pad_caps_test: ok\n");
+    return 0;
+}

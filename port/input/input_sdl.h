@@ -47,6 +47,23 @@
  *   ico_input_sdl_touch_present()  1 once a direct touch screen is known
  *                               (at start, or its first touch): the
  *                               Settings rows show
+ *
+ * What the connected controllers can do (pad_caps.h, read once as each pad
+ * opens), for the Settings rows that show only with a capable pad:
+ *   ico_input_sdl_light_present()   1 while a pad with an RGB light is
+ *                               connected
+ *   ico_input_sdl_axis_trigger_present()  1 while a pad with a trigger on
+ *                               an axis (an analog pull) is connected
+ *   ico_input_sdl_ps5_slots()   bit n: slot n holds a DualSense (SDL type
+ *                               PS5)
+ *   ico_input_sdl_pad_caps_text(id, out, n)  the open pad id's record as
+ *                               the log writes it (pad_caps.h
+ *                               ico_pad_caps_text); 0 and "" for a pad
+ *                               without a slot
+ *   ico_input_sdl_open_pads()   open the pads SDL has connected now into
+ *                               their slots (ico_input_sdl_init does it
+ *                               too; window_host.c calls it before the
+ *                               start's summary line)
  *   ico_input_sdl_touch_overlay(out)  the copy the overlay draws from,
  *                               taken at the last update; 0 when there is
  *                               nothing to draw
@@ -74,6 +91,11 @@ void ico_input_sdl_shutdown(void);
 void ico_input_sdl_set_touch_layout(int w, int h, int sx, int sy, int sw, int sh);
 void ico_input_sdl_set_touch_env(const IcoTouchEnv *env);
 int ico_input_sdl_touch_present(void);
+int ico_input_sdl_light_present(void);
+int ico_input_sdl_axis_trigger_present(void);
+unsigned int ico_input_sdl_ps5_slots(void);
+int ico_input_sdl_pad_caps_text(SDL_JoystickID id, char *out, size_t n);
+void ico_input_sdl_open_pads(void);
 int ico_input_sdl_touch_overlay(IcoTouchOverlay *out);
 /* The touch layout of the last update whatever the controls' opacity (its
    safe area: the Frame rate counter's corner with the controls Hidden or
