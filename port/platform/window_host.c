@@ -1651,7 +1651,10 @@ static const char *summary_joystick_scan(void)
 static void log_summary(const IcoVideoOptions *o, const char *res, const char *fr)
 {
     char drives[64];
-    char rd[2048], pads[160]; /* rd: the blend, then the device profile's words, ... */
+    /* rd: the blend, then the device profile's words, ...; pads: each
+       controller's name and capabilities (about 100 bytes a pad: 160 held
+       one name and a half), four pads */
+    char rd[2048], pads[448];
     int n = 0;
     SDL_JoystickID *ids = SDL_GetGamepads(&n);
     const RhiLimits *l = rhi_limits();
@@ -1663,8 +1666,11 @@ static void log_summary(const IcoVideoOptions *o, const char *res, const char *f
     pads[0] = '\0';
     for (int i = 0; ids != NULL && i < n && used < sizeof(pads) - 1; i++) {
         const char *name = SDL_GetGamepadNameForID(ids[i]);
-        const int k = snprintf(pads + used, sizeof(pads) - used, "%s%s", i ? ", " : "",
-                               name != NULL ? name : "(unnamed)");
+        char caps[128]; /* input_sdl.h ico_input_sdl_pad_caps_text: "" without a slot */
+        const int known = ico_input_sdl_pad_caps_text(ids[i], caps, sizeof caps);
+        const int k =
+            snprintf(pads + used, sizeof(pads) - used, "%s%s%s%s%s", i ? ", " : "",
+                     name != NULL ? name : "(unnamed)", known ? " (" : "", caps, known ? ")" : "");
 
         if (k < 0) {
             break;
@@ -2694,7 +2700,9 @@ open_window:
                 : rhi_present_mailbox() ? " (vsync without waiting on the display)"
                                         : "",
                 window_fifo_words());
-        /* everything a report needs on the first screenful, once */
+        /* everything a report needs on the first screenful, once; the
+           controllers opened first, so it names what each can do */
+        ico_input_sdl_open_pads();
         log_summary(&o, res, fr);
         /* a program hooking the graphics API, once */
         ico_diag_set_effects_program(rhi_injector_name() != NULL);

@@ -6,7 +6,8 @@
 # mouse camera's capture rule and photo look accumulator (mouse_look.c), the
 # camera speed and range the game's hand camera asks for (mouse_camera.c),
 # the menus' mouse pointer (pointer.c) and the kind of controller pressed last
-# for the button pictures (pad_kind.c), and the keyboard's second player,
+# for the button pictures (pad_kind.c), what each connected controller can do
+# (pad_caps.c), and the keyboard's second player,
 # Yorda's keys on port 1 (kb2.c). The SDL3 device layer
 # (input_sdl.c) is part of the window build only; the headless build has no
 # SDL dependency.
@@ -18,6 +19,7 @@ add_library(ico_input STATIC
     key_hold.c
     mouse_camera.c
     mouse_look.c
+    pad_caps.c
     pad_host.c
     pad_kind.c
     pad_script.c
@@ -87,6 +89,17 @@ target_compile_options(pad_kind_test PRIVATE ${ICO_SEMANTIC_OPTIONS} ${ICO_PORT_
 target_link_libraries(pad_kind_test PRIVATE ico_input)
 if(ICO_RUN_TESTS)
     add_test(NAME pad_kind COMMAND pad_kind_test)
+endif()
+
+# what each connected controller can do (pad_caps.c): set, get and clear per
+# slot, the any-pad queries (a light, an axis trigger, the PS5 slots), the
+# log's text form, a slot reused, slots out of range, and the ICO_PAD_FAKE
+# test fake from the environment and from text
+add_executable(pad_caps_test test/pad_caps_test.c)
+target_compile_options(pad_caps_test PRIVATE ${ICO_SEMANTIC_OPTIONS} ${ICO_PORT_WARNINGS})
+target_link_libraries(pad_caps_test PRIVATE ico_input)
+if(ICO_RUN_TESTS)
+    add_test(NAME pad_caps COMMAND pad_caps_test)
 endif()
 
 # a key pressed and let go before the game read the pad (key_hold.c, every

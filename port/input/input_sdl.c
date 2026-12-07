@@ -28,6 +28,7 @@
 #include "key_hold.h" /* a key let go before the game read the pad */
 #include "mouse_look.h"
 #include "options.h" /* port/game: Look at Yorda and Camera reset, for the touch gate */
+#include "pad_caps.h"
 #include "pad_kind.h"
 #include "pointer.h"
 #include "touch.h"
@@ -58,6 +59,7 @@ static void swap_mouse_face(IcoBindings *b)
 }
 
 #define MAX_PADS 8
+_Static_assert(MAX_PADS == ICO_PAD_CAPS_SLOTS, "pad_caps.h has a record per slot");
 #define PAD_ID_TEXT 256
 #define RUMBLE_MS 250
 #define RUMBLE_REFRESH 8 /* vsyncs between re-issues of a running rumble */
@@ -217,8 +219,84 @@ static int pad_slot(const PadIdentity *identity)
     return -1;
 }
 
+/* what the pad's lefttrigger or righttrigger output is bound to on the
+   device: an axis input wins over a button or hat (both on or off) */
+static int trigger_kind(SDL_GamepadBinding *const *b, int n, SDL_GamepadAxis axis)
+{
+    int kind = ICO_PAD_TRIGGER_NONE;
+
+    for (int i = 0; b != NULL && i < n && b[i] != NULL; i++) {
+        int k;
+
+        if (b[i]->output_type != SDL_GAMEPAD_BINDTYPE_AXIS || b[i]->output.axis.axis != axis) {
+            continue;
+        }
+        k = b[i]->input_type == SDL_GAMEPAD_BINDTYPE_AXIS ? ICO_PAD_TRIGGER_AXIS
+            : b[i]->input_type == SDL_GAMEPAD_BINDTYPE_BUTTON ||
+                    b[i]->input_type == SDL_GAMEPAD_BINDTYPE_HAT
+                ? ICO_PAD_TRIGGER_BUTTON
+                : ICO_PAD_TRIGGER_NONE;
+        kind = k > kind ? k : kind;
+    }
+    return kind;
+}
+
+/* the pad's properties (pad_caps.h): its RGB light and trigger rumble
+   and its connection, cheap enough to read again (ico_pad_caps_refresh) */
+static void pad_props_read(SDL_Gamepad *pad, IcoPadCaps *c)
+{
+    const SDL_PropertiesID props = SDL_GetGamepadProperties(pad);
+    const SDL_JoystickConnectionState conn = SDL_GetGamepadConnectionState(pad);
+
+    c->rgbLight =
+        props != 0 && SDL_GetBooleanProperty(props, SDL_PROP_GAMEPAD_CAP_RGB_LED_BOOLEAN, false);
+    c->triggerRumble = props != 0 && SDL_GetBooleanProperty(
+                                         props, SDL_PROP_GAMEPAD_CAP_TRIGGER_RUMBLE_BOOLEAN, false);
+    c->connection = conn == SDL_JOYSTICK_CONNECTION_WIRED      ? ICO_PAD_CONN_WIRED
+                    : conn == SDL_JOYSTICK_CONNECTION_WIRELESS ? ICO_PAD_CONN_WIRELESS
+                                                               : ICO_PAD_CONN_UNKNOWN;
+}
+
+/* the pad's capabilities (pad_caps.h), read at its open: SDL's type and
+   the real type (its GUID's: a Steam virtual pad can report the type Steam
+   wrote for it), its properties, and its triggers' bindings */
+static void pad_caps_read(SDL_Gamepad *pad, IcoPadCaps *c)
+{
+    int n = 0;
+    SDL_GamepadBinding **b = SDL_GetGamepadBindings(pad, &n);
+
+    memset(c, 0, sizeof(*c));
+    c->type = (int)SDL_GetGamepadType(pad);
+    c->realType = (int)SDL_GetRealGamepadType(pad);
+    pad_props_read(pad, c);
+    c->trigger[ICO_PAD_CAPS_LEFT] = trigger_kind(b, n, SDL_GAMEPAD_AXIS_LEFT_TRIGGER);
+    c->trigger[ICO_PAD_CAPS_RIGHT] = trigger_kind(b, n, SDL_GAMEPAD_AXIS_RIGHT_TRIGGER);
+    SDL_free(b);
+}
+
+int ico_input_sdl_pad_caps_refresh(int slot)
+{
+    IcoPadCaps now;
+    char text[128];
+
+    if (slot < 0 || slot >= MAX_PADS || s_pad[slot] == NULL) {
+        return 0;
+    }
+    memset(&now, 0, sizeof(now));
+    pad_props_read(s_pad[slot], &now);
+    if (!ico_pad_caps_refresh(slot, &now)) {
+        return 0;
+    }
+    ico_pad_caps_get(slot, &now);
+    ico_pad_caps_text(&now, text, sizeof(text));
+    fprintf(stderr, "input: gamepad slot %d now (%s)\n", slot, text);
+    return 1;
+}
+
 static void open_pad(SDL_JoystickID id)
 {
+    IcoPadCaps caps;
+    char capsText[128];
     SDL_Gamepad *pad;
     PadIdentity identity;
     int slot, i;
@@ -245,7 +323,22 @@ static void open_pad(SDL_JoystickID id)
     s_rumble_age[slot] = 0;
     s_rumble_took[slot] = 0;
     memset(s_slot_gp_down[slot], 0, sizeof(s_slot_gp_down[slot]));
-    fprintf(stderr, "input: gamepad slot %d \"%s\"\n", slot, SDL_GetGamepadName(s_pad[slot]));
+    pad_caps_read(pad, &caps);
+    ico_pad_caps_set(slot, &caps);
+    ico_pad_caps_text(&caps, capsText, sizeof(capsText));
+    fprintf(stderr, "input: gamepad slot %d \"%s\" (%s)\n", slot, SDL_GetGamepadName(s_pad[slot]),
+            capsText);
+}
+
+void ico_input_sdl_open_pads(void)
+{
+    int n = 0;
+    SDL_JoystickID *ids = SDL_GetGamepads(&n);
+
+    for (int i = 0; ids != NULL && i < n; i++) {
+        open_pad(ids[i]);
+    }
+    SDL_free(ids);
 }
 
 static int open_pads(void)
@@ -487,6 +580,7 @@ static void close_pad(SDL_JoystickID id)
                     SDL_GetGamepadName(s_pad[i]));
             SDL_CloseGamepad(s_pad[i]);
             s_pad[i] = NULL;
+            ico_pad_caps_clear(i);
             s_last_high[i] = s_last_low[i] = 0;
             s_rumble_age[i] = 0;
             s_rumble_took[i] = 0;
@@ -498,7 +592,6 @@ void ico_input_sdl_init(const char *config_path)
 {
     IcoToml *t;
     int n = 0, i;
-    SDL_JoystickID *ids;
 
     memset(s_sdl_to_key, 0, sizeof(s_sdl_to_key));
 #define KEY(id, name, sdl) s_sdl_to_key[sdl] = ICO_KEY_##id;
@@ -520,11 +613,9 @@ void ico_input_sdl_init(const char *config_path)
             fprintf(stderr, "input: no %s, default bindings\n", config_path);
         }
     }
-    ids = SDL_GetGamepads(&n);
-    for (i = 0; ids != NULL && i < n; i++) {
-        open_pad(ids[i]);
-    }
-    SDL_free(ids);
+    /* the pads plugged in (window_host.c opened them already for the
+       start's summary line: open_pad skips a pad in a slot) */
+    ico_input_sdl_open_pads();
     memset(&s_raw, 0, sizeof(s_raw));
     /* the touch overlay: a direct touch screen known at start shows it */
     memset(&s_touch, 0, sizeof(s_touch));
@@ -572,6 +663,37 @@ void ico_input_sdl_set_touch_env(const IcoTouchEnv *env)
 int ico_input_sdl_touch_present(void)
 {
     return s_touchDevice;
+}
+
+int ico_input_sdl_light_present(void)
+{
+    return ico_pad_caps_any_rgb_light();
+}
+
+int ico_input_sdl_axis_trigger_present(void)
+{
+    return ico_pad_caps_any_axis_trigger();
+}
+
+unsigned int ico_input_sdl_ps5_slots(void)
+{
+    return ico_pad_caps_ps5_slots();
+}
+
+int ico_input_sdl_pad_caps_text(SDL_JoystickID id, char *out, size_t n)
+{
+    IcoPadCaps caps;
+
+    for (int i = 0; i < MAX_PADS; i++) {
+        if (s_pad[i] != NULL && s_pad_id[i] == id && ico_pad_caps_get(i, &caps)) {
+            ico_pad_caps_text(&caps, out, n);
+            return 1;
+        }
+    }
+    if (out != NULL && n > 0) {
+        out[0] = '\0';
+    }
+    return 0;
 }
 
 int ico_input_sdl_touch_overlay(IcoTouchOverlay *out)
@@ -934,6 +1056,15 @@ void ico_input_sdl_event(const SDL_Event *e)
     case SDL_EVENT_GAMEPAD_REMOVED:
         close_pad(e->gdevice.which);
         ico_touch_set_gamepads(&s_touch, open_pads(), SDL_GetTicksNS());
+        break;
+    case SDL_EVENT_GAMEPAD_REMAPPED:
+        /* the only event SDL 3.4.18 raises for an open pad's description
+           changing (SDL_events.h): its properties read again */
+        for (int i = 0; i < MAX_PADS; i++) {
+            if (s_pad[i] != NULL && s_pad_id[i] == e->gdevice.which) {
+                (void)ico_input_sdl_pad_caps_refresh(i);
+            }
+        }
         break;
     default:
         break;
@@ -1430,6 +1561,7 @@ void ico_input_sdl_shutdown(void)
             SDL_RumbleGamepad(s_pad[i], 0, 0, 0);
             SDL_CloseGamepad(s_pad[i]);
             s_pad[i] = NULL;
+            ico_pad_caps_clear(i);
         }
     }
     phone_vibrate_stop();
