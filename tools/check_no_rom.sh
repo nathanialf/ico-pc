@@ -110,6 +110,16 @@ for f in "${files[@]}"; do
     # rows and their per-row reasoning comments, no byte data (the comments
     # pushed it past 256 KiB).
     case "$f" in config/ico.*.yaml) continue ;; esac
+    # rcheevos's rc_client.c (port/third_party/rcheevos, docs/THIRD_PARTY.md)
+    # is upstream's file as released, unmodified: C source with no byte
+    # data, 262761 bytes at the vendored tag. It keeps the source ceiling.
+    if [[ "$f" == port/third_party/rcheevos/src/rc_client.c ]]; then
+        size=$(blob_size "$f")
+        if (( size > 8388608 )); then
+            note "tracked source >8MiB (suspicious): $f ($size bytes)"
+        fi
+        continue
+    fi
     size=$(blob_size "$f")
     if [[ "$f" =~ $src_large_re ]]; then
         if (( size > 8388608 )); then

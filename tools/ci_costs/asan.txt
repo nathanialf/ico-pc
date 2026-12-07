@@ -274,6 +274,7 @@ movie_pad 0.03
 native_frame_check_selftest 0.10
 native_frame_gate_a 71.08  # estimate: 22.73 x 3.13, the growth of this suite's rd_replay_tool tests measured in CI run 46977865974 (2026-12-02, baf676dc3) (not reached there)
 native_frame_gate_b 0.08
+net_queue 0.05  # estimate: by hand (RANET), not run locally (package agents do not build): a loopback HTTP server in the process and the system libcurl, 10 requests (one reply 1 MiB, one 4 MiB + 1 byte) and three shutdowns with a reply held open (at most 5 s each, about 0.05 s expected); skipped without libcurl
 newlib 0.02
 no_shadows_census 0.31
 no_shadows_disc 0.03
@@ -333,6 +334,8 @@ present_hist 0.01
 present_latency 0.03
 present_stall_block 0.01
 pump_watch 0.01
+ra_client 0.01  # estimate: by hand (RACORE), 0.00 s local (-O2, unsanitized, 0.001 s wall), CPU only: a fake server answering 5 requests and about 50 frames of a 3-achievement set
+ra_net 0.01  # estimate: by hand (RANET), not run locally (package agents do not build): a fake backend behind the queue, three sign-ins
 rc_tools_binary 0.31
 rc_tools_gate 0.61
 rd_a1x_form_ab 344.86  # estimate: 144.00 x 2.39, the growth of this suite's rd_replay_tool tests measured in CI run 46977865974 (2026-12-02, baf676dc3) (not reached there)
