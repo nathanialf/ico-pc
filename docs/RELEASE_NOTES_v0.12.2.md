@@ -8,3 +8,4 @@
 ## Fixed
 
 - Android save states made with v0.12.1 now resume where they were saved, as those of earlier versions do; until version 1.0 a state from another version may still go back to its last checkpoint.
+- An attempted fix for the game freezing for a few seconds as you enter some rooms when the game's folder is on a network drive.

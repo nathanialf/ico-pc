@@ -46,11 +46,19 @@ double slow_judge_step_ms(double keyMs, uint64_t refreshNs, uint64_t pictureNs);
    (0 none known) */
 double slow_judge_target_hz(uint64_t refreshNs, uint64_t pictureNs);
 
+/* A step this long (ms) or longer always carries its CPU part when the
+   thread clock is known, "CPU 0.0 ms of it" included.  Windows counts a
+   thread's CPU time in clock ticks (15.6 ms), so a shorter step with none
+   counted may have computed all along; one this long with none counted
+   waited (the owner's 1.3 s and 3.7 s stage changes left the part out as
+   if not known, and could not say which). */
+#define SLOW_JUDGE_CPU_ALWAYS_MS 100.0
+
 /* The slow-step line's CPU part, " (CPU 3.2 ms of it; 7.8 ms off the CPU:
    the thread waited or was not scheduled)" when most of the step was off
    the CPU, " (CPU 9.1 ms of it; 1.9 ms off the CPU: the thread's own work)"
-   when most was on it; "" with cpuMs 0 or less (not known).  The length
-   written */
+   when most was on it; "" with cpuMs below 0 (not known) and with cpuMs 0
+   in a step under SLOW_JUDGE_CPU_ALWAYS_MS.  The length written */
 size_t slow_judge_step_cpu_text(char *out, size_t cap, double wallMs, double cpuMs);
 
 /* The game's frames a second over its own frame intervals: frames closed in

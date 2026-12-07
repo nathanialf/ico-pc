@@ -46,8 +46,8 @@ size_t slow_judge_step_cpu_text(char *out, size_t cap, double wallMs, double cpu
         return 0;
     }
     out[0] = '\0';
-    if (!(cpuMs > 0.0)) {
-        return 0;
+    if (!(cpuMs >= 0.0) || (cpuMs == 0.0 && wallMs < SLOW_JUDGE_CPU_ALWAYS_MS)) {
+        return 0; /* not known, or none counted in a step a clock tick may miss */
     }
     const double off = wallMs > cpuMs ? wallMs - cpuMs : 0.0;
 
