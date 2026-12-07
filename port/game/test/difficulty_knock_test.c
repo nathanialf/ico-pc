@@ -32,6 +32,11 @@
  *            game overs the snapshot shows (gameover_flag: Yorda taken; Ico
  *            or Yorda in DEAD), one end each; nothing with Permadeath off
  *   off      Normal: nothing counts, no line
+ *   light    the light bar through the same game state (pad_light.c,
+ *            ico_gs_pad_light_in as host_loop.c steps it): the game over's
+ *            fade reaching off with the game-over screen paused, an exact
+ *            load from that screen into play and onto it, Continue, Quit to
+ *            the title, New Game, the game's pause holding a hit's flash
  *   hooks    text scans: the four copies of actCommonDown in commonact.c
  *            (the hook with each disc's landing argument, the lying after
  *            DownFunc and before the loop), actDownGameOver's hold (the
@@ -40,8 +45,9 @@
  *            the after-proc run at every interrupt in both of act.c's
  *            BeforeFunc bodies, the room entry through gamestate.c's signal
  *            (StageManager.c not edited), the game over in gamestate.c's
- *            tick, host_loop.c's ico_difficulty_tick call, the snapshot's
- *            two fields
+ *            tick, host_loop.c's ico_difficulty_tick call and the light's
+ *            step, state_host.c's light rebase after ico_gs_rebaseline, the
+ *            snapshot's two fields
  *
  * CPU only; one run per disc (the slug selects the region row).  The log
  * lines are read back on POSIX hosts only.
@@ -60,6 +66,7 @@
 #include "difficulty.h"
 #include "ico_gamestate.h"
 #include "region.h" /* port/core: the selected disc */
+#include "../../input/pad_light.h"
 #include "../../test/ico_check.h"
 
 /* ico_achievements shows its unlocks through the UI's popup; no UI here */
@@ -662,6 +669,157 @@ static void test_light_events(void)
     tick();
 }
 
+/* The light bar through the game state as the program runs it: host_loop.c
+   steps the light once per new Main tick with ico_gs_pad_light_in, and
+   state_host.c rebases it with the same after an exact load
+   (ico_gs_rebaseline first).  The game over as the game makes it: the event
+   and gameover_layout_flag in play, the two layout fades still in play,
+   then the game-over layout sets systemStatus[5] (the game's pause) for the
+   whole Continue / Quit screen. */
+static IcoPadLight s_light;
+static IcoPadLightIn s_light_in;
+
+static IcoPadLightRgb light_tick(void)
+{
+    IcoPadLightRgb c = {7, 7, 7};
+
+    tick();
+    ico_gs_pad_light_in(&s_light_in);
+    (void)ico_pad_light_step(&s_light, &s_light_in, &c);
+    return c;
+}
+
+static IcoPadLightRgb light_ticks(int n)
+{
+    IcoPadLightRgb c = {7, 7, 7};
+
+    while (n-- > 0) {
+        c = light_tick();
+    }
+    return c;
+}
+
+static int is_off(IcoPadLightRgb c)
+{
+    return c.r == 0 && c.g == 0 && c.b == 0;
+}
+
+static int same_rgb(IcoPadLightRgb a, IcoPadLightRgb b)
+{
+    return a.r == b.r && a.g == b.g && a.b == b.b;
+}
+
+/* the state after the load: ico_gs_rebaseline, then the light's rebase */
+static void exact_load(void)
+{
+    IcoPadLightIn in;
+
+    ico_gs_rebaseline();
+    ico_gs_pad_light_in(&in);
+    ico_pad_light_rebase(&s_light, &in);
+}
+
+static void test_light_game_over(void)
+{
+    /* 25 Main ticks a second (world): 40 ms a tick */
+    const int tickMs = 40;
+    const int fade = (ICO_PAD_LIGHT_GAME_OVER_FADE_MS + tickMs - 1) / tickMs;
+    const int cross = (ICO_PAD_LIGHT_CROSSFADE_MS + tickMs - 1) / tickMs + 1;
+    const IcoPadLightRgb present =
+        ico_pad_light_scale(ICO_PAD_LIGHT_WHITE, ICO_PAD_LIGHT_PRESENT_PCT);
+    const IcoPadLightRgb held = ico_pad_light_scale(ICO_PAD_LIGHT_WHITE, 100);
+    IcoPadLightRgb c;
+    int i;
+
+    ico_gs_reset();
+    ico_gs_set_sampler(sampler);
+    world();
+    ico_difficulty_begin(NULL);
+    ico_pad_light_init(&s_light);
+    g.girl_present = 1;
+    c = light_ticks(10);
+    CHECK(s_light_in.active == 1 && s_light_in.tick_hz == 25 && same_rgb(c, present),
+          "in play, Yorda present (%d %d %d)", c.r, c.g, c.b);
+
+    /* the game over: in play for the two layout fades, then paused */
+    ico_gs_signal(ICO_GS_EV_GAME_OVER, 0);
+    g.gameover_layout_flag = 1;
+    light_ticks(4);
+    g.system_status[5] = 1; /* la_game_over_continue's first call */
+    c = light_tick();
+    CHECK(s_light_in.active == 0 && s_light_in.game_over_up == 1,
+          "the game-over screen reads as paused (active %d)", s_light_in.active);
+    c = light_ticks(fade);
+    CHECK(is_off(c), "the fade reaches off on the paused screen (%d %d %d)", c.r, c.g, c.b);
+    c = light_ticks(100);
+    CHECK(is_off(c), "and stays off");
+
+    /* an exact load from the game-over screen into play: the light follows
+       the loaded game (no game over), no event from the load */
+    g.system_status[5] = 0;
+    g.gameover_layout_flag = 0;
+    g.hand_held = 1;
+    exact_load();
+    c = light_ticks(cross);
+    CHECK(s_light_in.active == 1 && same_rgb(c, held), "the load into play: Yorda held (%d %d %d)",
+          c.r, c.g, c.b);
+    for (i = 0; i < 200; i++) {
+        c = light_tick();
+        CHECK(same_rgb(c, held), "no game over after the load (tick %d)", i);
+    }
+
+    /* a state taken on the game-over screen: off at once */
+    g.hand_held = 0;
+    g.gameover_layout_flag = 1;
+    g.system_status[5] = 1;
+    exact_load();
+    c = light_tick();
+    CHECK(is_off(c), "loaded onto the game-over screen: off (%d %d %d)", c.r, c.g, c.b);
+
+    /* Continue: the stage manager's entry, the flag cleared with the scene,
+       play again */
+    g.system_status[5] = 0;
+    g.gameover_layout_flag = 0;
+    ico_gs_signal(ICO_GS_EV_STAGE_ENTER, g.stage_no);
+    c = light_ticks(cross);
+    CHECK(same_rgb(c, present), "Continue: the state again (%d %d %d)", c.r, c.g, c.b);
+
+    /* a second game over, Quit to the title, New Game */
+    ico_gs_signal(ICO_GS_EV_GAME_OVER, 0);
+    g.gameover_layout_flag = 1;
+    light_ticks(4);
+    g.system_status[5] = 1;
+    c = light_ticks(fade + 1);
+    CHECK(is_off(c), "the second game over reaches off");
+    g.system_status[5] = 0;
+    g.gameover_layout_flag = 0;
+    g.stage_no = ico_region_cur()->stage_title;
+    c = light_ticks(50);
+    CHECK(s_light_in.active == 0 && is_off(c), "the title holds off");
+    g.stage_no = 10;
+    g.girl_present = 0;
+    ico_gs_signal(ICO_GS_EV_STAGE_ENTER, g.stage_no);
+    c = light_ticks(cross);
+    CHECK(same_rgb(c, ico_pad_light_scale(ICO_PAD_LIGHT_AMBER, ICO_PAD_LIGHT_AWAY_PCT)),
+          "New Game: the state (%d %d %d)", c.r, c.g, c.b);
+
+    /* a hit, then the game's own pause (no game over): the flash holds */
+    g.boy_act_mode = DOWN;
+    (void)knock();
+    c = light_tick();
+    CHECK(same_rgb(c, ico_pad_light_scale(ICO_PAD_LIGHT_RED, 100)), "a hit flashes");
+    g.system_status[5] = 1;
+    for (i = 0; i < 100; i++) {
+        CHECK(same_rgb(light_tick(), c), "the pause holds the flash (tick %d)", i);
+    }
+    g.system_status[5] = 0;
+    get_up();
+    ico_gs_reset();
+    ico_gs_set_sampler(sampler);
+    world();
+    tick();
+}
+
 /* --- the hooks ------------------------------------------------------------------------ */
 
 static char *read_source(const char *path)
@@ -870,6 +1028,31 @@ static void test_hooks(void)
         CHECK(count_of(t, "const int boy_mode = ico_gs_boy_act_mode();") == 1);
         free(t);
     }
+    /* the light bar: host_loop.c steps it from ico_gs_pad_light_in;
+       state_host.c rebases it right after ico_gs_rebaseline */
+    t = read_source(ICO_HOST_LOOP_SRC);
+    CHECK(t != NULL);
+    if (t != NULL) {
+        const char *in = strstr(t, "ico_gs_pad_light_in(&in);");
+        const char *step = strstr(t, "ico_pad_light_host_step(&in);");
+
+        CHECK(in != NULL && step != NULL && in < step &&
+                  count_of(t, "ico_pad_light_host_step(") == 1,
+              "host_loop.c: the light's step from ico_gs_pad_light_in");
+        free(t);
+    }
+    t = read_source(ICO_STATE_HOST_SRC);
+    CHECK(t != NULL);
+    if (t != NULL) {
+        const char *base = strstr(t, "ico_gs_rebaseline();");
+        const char *in = base != NULL ? strstr(base, "ico_gs_pad_light_in(&light);") : NULL;
+        const char *rebase = in != NULL ? strstr(in, "ico_pad_light_host_rebase(&light);") : NULL;
+
+        CHECK(count_of(t, "ico_gs_rebaseline();") == 1 && in != NULL && rebase != NULL &&
+                  rebase - base < 600,
+              "state_host.c: the light rebased after ico_gs_rebaseline");
+        free(t);
+    }
     t = read_source(ICO_GAMESTATE_HDR);
     CHECK(t != NULL);
     if (t != NULL) {
@@ -904,6 +1087,7 @@ int main(int argc, char **argv)
     test_permadeath();
     test_off();
     test_light_events();
+    test_light_game_over();
     test_hooks();
 
     ico_difficulty_set_listener(NULL);

@@ -245,13 +245,20 @@ page's do ([Reading the entries](TESTING_PROGRAMS.md#reading-the-entries)).
   any-pad queries (an RGB light, an axis trigger, the PS5 slots by the real type), the properties
   read again after the open, the log's text form (both types when they differ), a slot
   reused, slots out of range, and the `ICO_PAD_FAKE` test fake from the environment and from
-  text (`pad_caps`).
+  text; the start summary's controller field with four fake pads with long names (whole records
+  or none in every room, the ones left out counted, the summary's later fields never cut)
+  (`pad_caps`).
 - `pad_light_test.c`: the light bar (`port/input/pad_light.c`,
   [INPUT.md](INPUT.md#the-light-bar)): each state's colour and level, the pulse's bounds, the
   cross-fade's ends, the hit's flash, the save's swell, the idol doors' flicker and its ends, the
-  game over's fade reaching exactly off, the events' order, an inactive step, two runs alike; the
+  game over's fade reaching exactly off, also with the game-over screen paused (then Continue,
+  Quit to the title, New Game), a real pause holding the flash, the swell and the pulse, an exact
+  load's rebase (no stuck game over or flicker, no event from counters that jumped, a state on the
+  game-over screen off), the events' order, an inactive step, the colour a function of the struct
+  alone (other machines and the program's copy stepped between its ticks, a copy made mid-way); the
   sender over a fake (a change only, at most one send each 100 ms, a new pad, a failed send
   stopping its slot, Off, the release constant) and the light's re-reads after a connect
+  (none and no line while Light bar is off)
   (`pad_light`).
 - `pad_invert_test.c`: Invert camera X and Y (`[input] camera_invert_x`, `camera_invert_y`,
   [INPUT.md](INPUT.md#the-virtual-pad)): the keys read and written, the superseded

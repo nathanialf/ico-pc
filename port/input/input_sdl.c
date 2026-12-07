@@ -1220,29 +1220,18 @@ static void sample_pads(void)
     for (i = 0; i < MAX_PADS; i++) {
         SDL_Gamepad *g = s_pad[i];
         IcoInputRaw *raw = &s_pad_raw[i];
-        float v;
 
         if (g == NULL) {
             continue;
         }
-        s_raw.gamepads++;
         raw->gamepads = 1;
         for (j = 1; j < ICO_GP_BUTTONS; j++) {
             if (btn[j] != SDL_GAMEPAD_BUTTON_INVALID && SDL_GetGamepadButton(g, btn[j])) {
                 raw->gp[j] = 1.0f;
-                s_raw.gp[j] = 1.0f;
             }
         }
-        v = axis_f(g, SDL_GAMEPAD_AXIS_LEFT_TRIGGER);
-        raw->gp[ICO_GP_LTRIGGER] = v;
-        if (v > s_raw.gp[ICO_GP_LTRIGGER]) {
-            s_raw.gp[ICO_GP_LTRIGGER] = v;
-        }
-        v = axis_f(g, SDL_GAMEPAD_AXIS_RIGHT_TRIGGER);
-        raw->gp[ICO_GP_RTRIGGER] = v;
-        if (v > s_raw.gp[ICO_GP_RTRIGGER]) {
-            s_raw.gp[ICO_GP_RTRIGGER] = v;
-        }
+        raw->gp[ICO_GP_LTRIGGER] = axis_f(g, SDL_GAMEPAD_AXIS_LEFT_TRIGGER);
+        raw->gp[ICO_GP_RTRIGGER] = axis_f(g, SDL_GAMEPAD_AXIS_RIGHT_TRIGGER);
         {
             /* the triggers' stages through this pad's own hysteresis (an
                axis trigger staged, a button one at half); the merged
@@ -1255,15 +1244,14 @@ static void sample_pads(void)
             axis[0] = caps.trigger[ICO_PAD_CAPS_LEFT] == ICO_PAD_TRIGGER_AXIS;
             axis[1] = caps.trigger[ICO_PAD_CAPS_RIGHT] == ICO_PAD_TRIGGER_AXIS;
             ico_trigger_stages_sample(&s_stage[i], raw, axis);
-            ico_trigger_stages_merge(&s_raw, raw);
         }
         for (j = 0; j < 4; j++) {
-            v = axis_f(g, ax[j]);
-            raw->axis[j] = v;
-            if (v * v > s_raw.axis[j] * s_raw.axis[j]) {
-                s_raw.axis[j] = v;
-            }
+            raw->axis[j] = axis_f(g, ax[j]);
         }
+        /* the merged snapshot (the remap capture's, the start sources');
+           each player steps with its own slot's (ico_kb2_player1_raw,
+           ico_kb2_player2) */
+        ico_input_raw_merge_pad(&s_raw, raw);
     }
 }
 
@@ -1369,10 +1357,10 @@ static int light_send(void *ctx, int slot, IcoPadLightRgb c, int first, char *wh
 }
 
 /* the slots whose pad has an RGB light (their capability records); a pad
-   that reported none at its open is read again a few times
-   (ico_pad_light_caps_check: a Bluetooth pad may report it later, and SDL
-   raises no event for it) */
-static unsigned int light_slots(Uint64 now)
+   that reported none at its open is read again a few times while the
+   option is on (ico_pad_light_caps_check: a Bluetooth pad may report it
+   later, and SDL raises no event for it), silently, then one line */
+static unsigned int light_slots(Uint64 now, int on)
 {
     unsigned int lights = 0;
     IcoPadCaps caps;
@@ -1384,15 +1372,16 @@ static unsigned int light_slots(Uint64 now)
             continue;
         }
         lit = ico_pad_caps_get(i, &caps) && caps.rgbLight;
-        switch (ico_pad_light_caps_check(&s_light, i, now, lit)) {
+        switch (ico_pad_light_caps_check(&s_light, i, now, lit, on)) {
         case 1:
             (void)ico_input_sdl_pad_caps_refresh(i); /* logs a change */
             lit = ico_pad_caps_get(i, &caps) && caps.rgbLight;
             break;
         case -1:
             fprintf(stderr,
-                    "input: gamepad slot %d \"%s\": no RGB light reported in %d checks %d ms "
-                    "apart; the light bar is not driven on it\n",
+                    "input: light bar: gamepad slot %d \"%s\" reports no RGB light (SDL's RGB "
+                    "LED property false at its connection and in %d re-reads %d ms apart); the "
+                    "light bar leaves it alone\n",
                     i, SDL_GetGamepadName(s_pad[i]), ICO_PAD_LIGHT_CAPS_CHECKS,
                     ICO_PAD_LIGHT_CAPS_EVERY_MS);
             break;
@@ -1415,8 +1404,9 @@ static void send_light(void)
     if (!has) {
         memset(&c, 0, sizeof(c));
     }
-    (void)ico_pad_light_send(&s_light, now, s_bind.light_bar != 0, has, c, light_slots(now),
-                             light_send, NULL);
+    const int on = s_bind.light_bar != 0;
+
+    (void)ico_pad_light_send(&s_light, now, on, has, c, light_slots(now, on), light_send, NULL);
 }
 
 /* SDL_GamepadType's values as pad_kind.h mirrors them (SDL 3.4.18) */
@@ -1470,7 +1460,9 @@ static void note_pad_kind_presses(void)
                 v = (j - ICO_GP_LX_NEG) % 2 == 0 ? -x : x;
             }
             down = s_slot_gp_down[i][j] ? v > 0.25f : v >= 0.5f;
-            pressed |= down && !s_slot_gp_down[i][j];
+            /* an extra button bound to nothing is no press of this pad's
+               (ico_bindings_press_seen) */
+            pressed |= down && !s_slot_gp_down[i][j] && ico_bindings_press_seen(&s_bind, j);
             s_slot_gp_down[i][j] = (unsigned char)down;
         }
         if (pressed) {
@@ -1499,7 +1491,7 @@ static void note_pad_presses(void)
             const int src = ico_trigger_capture_step(&s_stage_cap[i], &s_pad_raw[i], j);
 
             if (src != 0 && stages) {
-                ico_input_note_press(ICO_SRC_PAD, src);
+                ico_input_note_pad_press(&s_bind, src);
             }
         }
     }
@@ -1517,7 +1509,8 @@ static void note_pad_presses(void)
         }
         down = s_gp_down[j] ? v > 0.25f : v >= 0.5f;
         if (down && !s_gp_down[j] && !(stages && (j == ICO_GP_LTRIGGER || j == ICO_GP_RTRIGGER))) {
-            ico_input_note_press(ICO_SRC_PAD, j);
+            /* an extra button bound to nothing: the capture's only */
+            ico_input_note_pad_press(&s_bind, j);
         }
         s_gp_down[j] = (unsigned char)down;
     }
@@ -1718,11 +1711,9 @@ void ico_input_sdl_update(void)
         if (s_left_menu || (pointer_free() && ico_pointer_menu())) {
             s_raw.mouse[1] = 0;
         }
-        player_raw = s_raw;
-        /* Yorda's keys are hers while the switch is on (kb2.c) */
-        ico_kb2_mask(&s_bind, player_raw.key);
-        memcpy(player_raw.gp, s_pad_raw[0].gp, sizeof(player_raw.gp));
-        memcpy(player_raw.axis, s_pad_raw[0].axis, sizeof(player_raw.axis));
+        /* the keyboard and mouse (Yorda's keys hers while the switch is
+           on) with slot 0's pad alone, its trigger stages too (kb2.c) */
+        ico_kb2_player1_raw(&s_bind, &s_raw, &s_pad_raw[0], &player_raw);
         /* the Japanese disc's menus and photo mode: the mouse's Cross and
            Circle trade places for the step (pointer.h), so the right
            button goes back there as on the European disc */

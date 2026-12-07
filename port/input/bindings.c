@@ -589,6 +589,29 @@ unsigned int ico_bindings_gp_default_target(int src)
     return src > 0 && src < ICO_GP_COUNT ? gp_default_target[src] : 0;
 }
 
+int ico_bindings_pad_source_bound(const IcoBindings *b, int src)
+{
+    if (b == NULL || src <= 0 || src >= ICO_GP_COUNT) {
+        return 0;
+    }
+    for (int t = 0; t < ICO_T_COUNT; t++) {
+        for (int i = 0; i < ICO_BIND_MAX; i++) {
+            if (b->gp[t][i] == src) {
+                return 1;
+            }
+        }
+    }
+    return 0;
+}
+
+int ico_bindings_press_seen(const IcoBindings *b, int src)
+{
+    if (src >= ICO_GP_MISC1 && src <= ICO_GP_MISC6) {
+        return ico_bindings_pad_source_bound(b, src);
+    }
+    return 1;
+}
+
 /* the face buttons and the d-pad: what the menus keep by position */
 #define POSITIONAL_BITS                                                                            \
     (ICO_PAD_CROSS | ICO_PAD_CIRCLE | ICO_PAD_SQUARE | ICO_PAD_TRIANGLE | ICO_PAD_UP |             \

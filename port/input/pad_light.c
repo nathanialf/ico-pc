@@ -129,6 +129,48 @@ static int rose(unsigned int now, unsigned int *last)
     return up;
 }
 
+/* the game over's colour now: the fade from what was shown to off */
+static IcoPadLightRgb over_colour(const IcoPadLight *l)
+{
+    return l->over_ms >= ICO_PAD_LIGHT_GAME_OVER_FADE_MS
+               ? kOff
+               : mix(l->over_from, kOff,
+                     (float)l->over_ms / (float)ICO_PAD_LIGHT_GAME_OVER_FADE_MS);
+}
+
+/* one Main tick in ms */
+static int tick_ms(const IcoPadLightIn *in)
+{
+    return in->tick_hz > 0 ? (1000 + in->tick_hz / 2) / in->tick_hz : (1000 + 30) / 60;
+}
+
+void ico_pad_light_rebase(IcoPadLight *l, const IcoPadLightIn *in)
+{
+    /* the counters as the load left them: none of them is an event */
+    l->started = 1;
+    l->game_overs = in->game_overs;
+    l->hits = in->hits;
+    l->idol_doors = in->idol_doors;
+    l->saves = in->saves;
+    l->hit_ms = 0;
+    l->idol = 0;
+    l->idol_ms = 0;
+    l->idol_held = 0;
+    l->save = 0;
+    l->save_ms = 0;
+    /* a state taken on the game-over screen: off at once, as the screen
+       left it; any other: no game over */
+    l->over = in->game_over_up != 0;
+    l->over_ms = l->over ? ICO_PAD_LIGHT_GAME_OVER_FADE_MS : 0;
+    l->over_from = kOff;
+    /* the loaded state's own colour, by a cross-fade from what is shown */
+    if (l->has) {
+        fade_from_out(l);
+        l->state = state_of(in);
+        l->state_ms = 0;
+    }
+}
+
 int ico_pad_light_step(IcoPadLight *l, const IcoPadLightIn *in, IcoPadLightRgb *out)
 {
     int over, hit, idol, save, dt, now;
@@ -180,6 +222,21 @@ int ico_pad_light_step(IcoPadLight *l, const IcoPadLightIn *in, IcoPadLightRgb *
         l->save_ms = 0;
     }
     if (!in->active) {
+        /* the game-over screen counts as the game's pause (its layout's
+           first call sets systemStatus[5]): the fade to off goes on there,
+           tick by tick, and only it; every other pause holds the colour */
+        if (l->over) {
+            c = over_colour(l);
+            l->out = c;
+            l->has = 1;
+            if (l->over_ms < ICO_PAD_LIGHT_GAME_OVER_FADE_MS) {
+                l->over_ms += tick_ms(in);
+            }
+            if (out != NULL) {
+                *out = c;
+            }
+            return 1;
+        }
         if (l->has && out != NULL) {
             *out = l->out;
         }
@@ -216,10 +273,7 @@ int ico_pad_light_step(IcoPadLight *l, const IcoPadLightIn *in, IcoPadLightRgb *
 
     /* first match wins */
     if (l->over) {
-        c = l->over_ms >= ICO_PAD_LIGHT_GAME_OVER_FADE_MS
-                ? kOff
-                : mix(l->over_from, kOff,
-                      (float)l->over_ms / (float)ICO_PAD_LIGHT_GAME_OVER_FADE_MS);
+        c = over_colour(l);
     } else if (l->hit_ms > 0) {
         c = ico_pad_light_scale(ICO_PAD_LIGHT_RED, 100);
     } else if (l->idol) {
@@ -236,7 +290,7 @@ int ico_pad_light_step(IcoPadLight *l, const IcoPadLightIn *in, IcoPadLightRgb *
     l->has = 1;
 
     /* the tick's time passes */
-    dt = in->tick_hz > 0 ? (1000 + in->tick_hz / 2) / in->tick_hz : (1000 + 30) / 60;
+    dt = tick_ms(in);
     l->state_ms = (l->state_ms + dt) % ICO_PAD_LIGHT_PULSE_MS; /* the pulse's phase */
     if (l->fade_ms < ICO_PAD_LIGHT_CROSSFADE_MS) {
         l->fade_ms += dt;
@@ -282,6 +336,15 @@ int ico_pad_light_now(IcoPadLightRgb *out)
         *out = s_host.out;
     }
     return 1;
+}
+
+void ico_pad_light_host_rebase(const IcoPadLightIn *in)
+{
+    if (!s_host_ready) {
+        ico_pad_light_init(&s_host);
+        s_host_ready = 1;
+    }
+    ico_pad_light_rebase(&s_host, in);
 }
 
 void ico_pad_light_host_reset(void)
@@ -414,7 +477,7 @@ int ico_pad_light_send(IcoPadLightSender *s, unsigned long long now_ms, int on, 
 }
 
 int ico_pad_light_caps_check(IcoPadLightSender *s, int slot, unsigned long long now_ms,
-                             int has_light)
+                             int has_light, int on)
 {
     IcoPadLightSlot *p;
 
@@ -422,6 +485,12 @@ int ico_pad_light_caps_check(IcoPadLightSender *s, int slot, unsigned long long 
         return 0;
     }
     p = &s->slot[slot];
+    if (!on) {
+        /* Light bar Off: no re-read; the next one a full interval after it
+           turns On, the count kept */
+        p->check_ms = now_ms + ICO_PAD_LIGHT_CAPS_EVERY_MS;
+        return 0;
+    }
     if (!p->open || has_light || p->checks > ICO_PAD_LIGHT_CAPS_CHECKS || now_ms < p->check_ms) {
         return 0;
     }

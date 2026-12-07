@@ -99,7 +99,8 @@ endif()
 # what each connected controller can do (pad_caps.c): set, get and clear per
 # slot, the any-pad queries (a light, an axis trigger, the PS5 slots), the
 # log's text form, a slot reused, slots out of range, and the ICO_PAD_FAKE
-# test fake from the environment and from text
+# test fake from the environment and from text; the start summary's
+# controller field (whole records, the ones left out counted)
 add_executable(pad_caps_test test/pad_caps_test.c)
 target_compile_options(pad_caps_test PRIVATE ${ICO_SEMANTIC_OPTIONS} ${ICO_PORT_WARNINGS})
 target_link_libraries(pad_caps_test PRIVATE ico_input)

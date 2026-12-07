@@ -440,10 +440,23 @@ enum { ICO_SRC_NONE = 0, ICO_SRC_KEY = 1, ICO_SRC_MOUSE = 2, ICO_SRC_PAD = 3 };
    trigger_stages.h ico_trigger_capture_step); code is an ICO_KEY_*, a
    mouse button 1..5 or an ICO_GP_*. */
 void ico_input_note_press(int kind, int code);
+/* A press for the remap screen's capture only: ico_input_last_press reports
+   it, ico_input_last_seen_press_kind does not (an extra button bound to
+   nothing, ico_input_note_pad_press). */
+void ico_input_note_capture_press(int kind, int code);
+/* A gamepad source's new press from the device layer: through
+   ico_input_note_press when ico_bindings_press_seen says the player's press
+   shows (photo mode's prompts, the controller kind), else for the capture
+   only (ico_input_note_capture_press). */
+void ico_input_note_pad_press(const IcoBindings *b, int src);
 /* The last press: returns a sequence number that changes with every press
    (0 before the first), kind and code when not NULL. The remap screen's
    capture compares the sequence with the one it saw when it started. */
 unsigned int ico_input_last_press(int *kind, int *code);
+/* The kind (ICO_SRC_*) of the last press that shows, capture-only presses
+   left out: photo mode's prompts follow it (keys and mouse, or the pad's
+   buttons). */
+int ico_input_last_seen_press_kind(void);
 
 /* --- the kind of controller pressed last (pad_kind.c) ----------------------- */
 
@@ -482,6 +495,14 @@ int ico_bindings_assign(IcoBindings *b, int target, int kind, int code);
    ICO_PAD_* bit; 0 for a stick half-axis. The menus' per-source rule uses it
    (IcoVirtualPad menu_buttons). */
 unsigned int ico_bindings_gp_default_target(int src);
+/* 1 when a gamepad row of b (any target) holds source src (ICO_GP_*). */
+int ico_bindings_pad_source_bound(const IcoBindings *b, int src);
+/* Whether a press of gamepad source src shows outside the remap screen's
+   capture (the controller kind for Auto button pictures, photo mode's
+   prompts): every source but the extra buttons (ICO_GP_MISC1..6), and
+   those only while a gamepad row holds them. Unbound by default, so with
+   the shipped table an extra button changes nothing a player sees. */
+int ico_bindings_press_seen(const IcoBindings *b, int src);
 
 /* Which sources hold Start in this snapshot (ICO_START_* bits), for the log
    line the movie player writes when Start skips a movie. */
@@ -536,6 +557,19 @@ void ico_kb2_clear_all(IcoBindings *b);
    go in key[] (ICO_KEY_COUNT entries) before Ico's step; off, key[] is not
    touched. */
 void ico_kb2_mask(const IcoBindings *b, unsigned char *key);
+/* One open controller's snapshot (pad) into the merged one (merged, which
+   the remap capture and start sources read): gamepads counted, each button
+   and trigger at the largest value, each stick axis at the largest
+   magnitude, the triggers' stage bits OR'd (trigger_stages.h
+   ico_trigger_stages_merge). input_sdl.c sample_pads calls it once per
+   open slot. */
+void ico_input_raw_merge_pad(IcoInputRaw *merged, const IcoInputRaw *pad);
+/* Player 1's snapshot: merged's keyboard (Yorda's keys let go while
+   keyboard_p2 is on, ico_kb2_mask), mouse, dt and pad count, with the first
+   controller's (slot0: slot 0's own snapshot) buttons, triggers, sticks and
+   trigger stages alone: another controller's never reach player 1. */
+void ico_kb2_player1_raw(const IcoBindings *b, const IcoInputRaw *merged, const IcoInputRaw *slot0,
+                         IcoInputRaw *out);
 /* Player 2's pad: the second controller (pad: its gp, axis, gamepads; dt)
    through b's gamepad table with the keyboard and the mouse off, as
    before the switch existed; with keyboard_p2 on, merged (ico_vpad_merge)

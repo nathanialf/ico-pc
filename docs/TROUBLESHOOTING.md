@@ -1095,7 +1095,12 @@ colour:
 - **With the game added to Steam and Steam Input on**, the game sees Steam's
   stand-in controller, which has no light, so the row stays hidden.
 - **A wireless controller** may tell the game about its light a few seconds
-  after it connects; the row shows from then.
+  after it connects; the row shows from then. The game asks again only while
+  Light bar is on, so if you turned it off on such a controller and the row
+  is gone, change `light_bar = false` to `light_bar = true` under `[input]`
+  in `config.toml` (in the folder with your saves:
+  [where that is](PORTABLE_MODE.md#where-your-saves-are)) while the game is
+  closed.
 
 The log says which controller the game drives: a line with `light bar` and
 the controller's name, or a line saying no light was found on it. Send the

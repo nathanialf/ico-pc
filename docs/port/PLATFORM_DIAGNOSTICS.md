@@ -1310,7 +1310,15 @@ with local read the probe's verdict last ([RENDER.md](RENDER.md#the-device-profi
 [WORK_BUFFERS.md](WORK_BUFFERS.md#the-desktops-local-read-and-its-probe)). The controller
 is what SDL has connected then, each with what it can do as its `input: gamepad slot` line says
 (the pads are opened just before the line; [INPUT.md](INPUT.md#what-each-controller-can-do))
-("none yet" when the pad arrives later; its own `input: gamepad slot` line follows), on Windows with whether SDL's DirectInput scan is on (`[dev] joystick_directinput`);
+("none yet" when the pad arrives later; its own `input: gamepad slot` line follows), on Windows with whether SDL's DirectInput scan is on (`[dev] joystick_directinput`).
+The controllers take at most 448 bytes and never more than the room the other fields leave in the
+line (with the disc's name still to come where it is not known yet), so the fields after them
+(disc, portable or user profile, the audio clock, the drives) are never cut for them; each pad's
+text is there whole or not at all, and the ones that do not fit are counted, for example
+`controller DualSense Wireless Controller (...), Xbox Series X Controller (...) (and 2 more: their
+input: gamepad slot lines)`, or `4 controllers (their input: gamepad slot lines)` when none fits
+(`port/input/pad_caps.c` (`ico_pad_caps_join`, `ico_pad_caps_summary_room`)); every pad's whole
+text is in its own `input: gamepad slot` line;
 the VU shaders are `one set, fallback plain (<reason>)` on a device whose fallback takes the
 plain program entries (`(Adreno 740, issue 107)` for the device table's row,
 `RhiLimits.vuFallbackPlain`; `(Turnip driver, issue 163)` under Turnip; [RENDER.md](PIPELINES.md#the-fallback-entries)), and the pipelines `the careful start-up set`
@@ -1324,7 +1332,7 @@ keeps.
 
 `ico_diag_set_summary` flushes the C library's held lines first, so on Windows the line follows the
 device and window lines in the file, and keeps the text for the report file. The line is longer
-than a log line: up to 2048 bytes (`SUMMARY_MAX_BYTES`), written whole to the file and the report
+than a log line: up to 2048 bytes with its end (`ICO_DIAG_SUMMARY_MAX_BYTES`, `diag_host.h`), written whole to the file and the report
 file (whose log reader takes lines of 2080 bytes, `port/platform/report.c` (`LINE_BYTES`)) and on
 Android to logcat in pieces of 1023 bytes (`port/platform/diag_host.c` (`summary_log`,
 `raw_write`)). The 10 s block's

@@ -19,6 +19,13 @@
  * - each pad's own state: one pad's half pull and another pad's noise never
  *   make a full pull in the merged snapshot, the second player's pad
  *   (ico_kb2_player2) reads its own stages;
+ * - both players' paths as input_sdl.c runs them (ico_input_raw_merge_pad,
+ *   ico_kb2_player1_raw, ico_kb2_player2) with two and three pads, the
+ *   option on and off: another slot's light or full pull never reaches
+ *   player 1, slot 1's reaches player 2 alone, slot 0's player 1 alone, a
+ *   lone pad in slot 1 drives player 2 only;
+ * - the extra buttons bound to nothing reach the remap capture only, not
+ *   photo mode's prompts or the controller kind; bound, they show;
  * - the capture on release: the plain source after a half pull, the full
  *   one after a full pull, nothing while held, a button trigger's plain;
  * - the seam for a resistance step (ico_trigger_stages_full_bound), the
@@ -333,6 +340,119 @@ static void testPerPad(void)
           "player 2, B: the full pull");
 }
 
+/* The players' paths as input_sdl.c runs them each vsync, with n pads
+   (slots 0..n-1, each sampled through its own stages and merged with
+   ico_input_raw_merge_pad as sample_pads does): player 1 steps with
+   ico_kb2_player1_raw's snapshot, player 2 with slot 1's (ico_kb2_player2).
+   l[i] / r[i]: slot i's triggers; a slot past n is empty. */
+typedef struct Players {
+    IcoInputRaw pad[3], merged;
+    IcoVirtualPad p1, p2;
+} Players;
+
+static void playersStep(IcoBindings *b, IcoTriggerStages *st, unsigned open, const float *l,
+                        const float *r, Players *out)
+{
+    IcoInputRaw p1raw;
+
+    memset(out, 0, sizeof(*out));
+    for (int i = 0; i < 3; i++) {
+        IcoInputRaw *raw = &out->pad[i];
+
+        if (!(open & (1u << i))) {
+            continue; /* no pad in the slot: its snapshot stays zero */
+        }
+        raw->gamepads = 1;
+        raw->dt = 1.0f / 60.0f;
+        raw->gp[ICO_GP_LTRIGGER] = l[i];
+        raw->gp[ICO_GP_RTRIGGER] = r[i];
+        ico_trigger_stages_sample(&st[i], raw, kAxis);
+        ico_input_raw_merge_pad(&out->merged, raw);
+    }
+    out->merged.dt = 1.0f / 60.0f;
+    ico_kb2_player1_raw(b, &out->merged, &out->pad[0], &p1raw);
+    ico_bindings_step(b, &p1raw, &out->p1);
+    out->pad[1].dt = out->merged.dt;
+    ico_kb2_player2(b, &out->pad[1], out->merged.key, &out->p2);
+}
+
+static void resetStages(IcoTriggerStages *st)
+{
+    for (int i = 0; i < 3; i++) {
+        ico_trigger_stages_reset(&st[i]);
+    }
+}
+
+#define TRIGGER_BITS (ICO_PAD_L2 | ICO_PAD_R2 | ICO_PAD_CIRCLE | ICO_PAD_R1)
+
+static void testPlayers(void)
+{
+    for (int stages = 0; stages <= 1; stages++) {
+        IcoBindings b;
+        IcoTriggerStages st[3];
+        Players p;
+
+        /* circle: east and the left full pull; r1: rightshoulder and the
+           right full pull; the plain triggers on L2 / R2 (the defaults) */
+        boundTable(&b, stages);
+        for (int n = 2; n <= 3; n++) {
+            const unsigned open = n == 2 ? 0x3u : 0x7u;
+            /* slot 1 at a light pull of R2 (0.3: the half stage with the
+               option on, under 0.5) then all the way (1.0: the full pull,
+               R1 bound); slot 2 (three pads) all the way on L2 (the left
+               full pull, Circle bound); slot 0 at rest */
+            const float l[3] = {0.0f, 0.0f, 1.0f}, rLight[3] = {0.0f, 0.3f, 0.0f},
+                        rFull[3] = {0.0f, 1.0f, 0.0f};
+
+            resetStages(st);
+            playersStep(&b, st, open, l, rLight, &p);
+            CHECK(p.merged.gamepads == n && p.merged.gp[ICO_GP_RTRIGGER] == 0.3f &&
+                      (!stages || (p.merged.stage[ICO_STAGE_RIGHT] & ICO_STAGE_HALF) != 0),
+                  "stages %d, %d pads: the merged snapshot holds slot 1's pull", stages, n);
+            CHECK((p.p1.buttons & TRIGGER_BITS) == 0 && (p.p1.menu_buttons & TRIGGER_BITS) == 0,
+                  "stages %d, %d pads: player 1 takes no trigger of slot 1 or 2 (buttons 0x%x, "
+                  "menus 0x%x)",
+                  stages, n, p.p1.buttons, p.p1.menu_buttons);
+            CHECK(((p.p2.buttons & ICO_PAD_R2) != 0) == stages,
+                  "stages %d, %d pads: player 2's light pull of R2 (0x%x)", stages, n,
+                  p.p2.buttons);
+            CHECK((p.p2.buttons & (ICO_PAD_L2 | ICO_PAD_CIRCLE)) == 0,
+                  "stages %d, %d pads: slot 2's full pull reaches neither player", stages, n);
+            playersStep(&b, st, open, l, rFull, &p);
+            CHECK((p.p1.buttons & TRIGGER_BITS) == 0 && (p.p1.menu_buttons & TRIGGER_BITS) == 0,
+                  "stages %d, %d pads: player 1 takes no full pull of slot 1 (0x%x)", stages, n,
+                  p.p1.buttons);
+            CHECK((p.p2.buttons & (ICO_PAD_R2 | ICO_PAD_R1)) == (ICO_PAD_R2 | ICO_PAD_R1),
+                  "stages %d, %d pads: player 2's full pull (0x%x)", stages, n, p.p2.buttons);
+        }
+        {
+            /* slot 0's own pulls reach player 1 and not player 2 */
+            const float l[3] = {1.0f, 0.0f, 0.0f}, r[3] = {0.3f, 0.0f, 0.0f};
+
+            resetStages(st);
+            playersStep(&b, st, 0x7u, l, r, &p);
+            CHECK((p.p1.buttons & (ICO_PAD_L2 | ICO_PAD_CIRCLE)) == (ICO_PAD_L2 | ICO_PAD_CIRCLE) &&
+                      ((p.p1.buttons & ICO_PAD_R2) != 0) == stages,
+                  "stages %d: player 1's own triggers (0x%x)", stages, p.p1.buttons);
+            CHECK((p.p2.buttons & TRIGGER_BITS) == 0, "stages %d: player 2 takes none of slot 0's",
+                  stages);
+        }
+        {
+            /* a lone pad in slot 1 (slot 0 freed by an unplug): its
+               triggers reach player 2 alone */
+            const float l[3] = {0.0f, 1.0f, 0.0f}, r[3] = {0.0f, 0.3f, 0.0f};
+
+            resetStages(st);
+            playersStep(&b, st, 0x2u, l, r, &p);
+            CHECK((p.p1.buttons & TRIGGER_BITS) == 0 && (p.p1.menu_buttons & TRIGGER_BITS) == 0,
+                  "stages %d: a lone pad in slot 1 drives no trigger of player 1 (0x%x)", stages,
+                  p.p1.buttons);
+            CHECK((p.p2.buttons & (ICO_PAD_L2 | ICO_PAD_CIRCLE)) == (ICO_PAD_L2 | ICO_PAD_CIRCLE),
+                  "stages %d: it drives player 2's (0x%x)", stages, p.p2.buttons);
+        }
+    }
+}
+
 /* one pull of the left trigger through the capture: the source it gives
    and on which snapshot */
 static int capturePull(const float *values, int n, const int axis[2], int *at)
@@ -549,12 +669,66 @@ static void testConfigAndNames(void)
     remove(kFile);
 }
 
+/* The extra buttons at the shipped defaults change nothing a player sees:
+   a press of one bound to nothing reaches the remap screen's capture
+   (ico_input_last_press) and not photo mode's prompts or the controller
+   kind (ico_input_last_seen_press_kind, ico_bindings_press_seen); bound to
+   an action, it shows like any button.  The device layer's path,
+   ico_input_note_pad_press, is the one tested. */
+static void testMiscPresses(void)
+{
+    IcoBindings b;
+    int kind = -1, code = -1;
+    unsigned int seq;
+
+    ico_bindings_defaults(&b);
+    for (int src = ICO_GP_MISC1; src <= ICO_GP_MISC6; src++) {
+        CHECK(!ico_bindings_pad_source_bound(&b, src) && !ico_bindings_press_seen(&b, src),
+              "defaults: extra button %d bound to nothing, its press not seen", src);
+    }
+    for (int src = 1; src < ICO_GP_COUNT; src++) {
+        if (src < ICO_GP_MISC1 || src > ICO_GP_MISC6) {
+            CHECK(ico_bindings_press_seen(&b, src), "source %d's press is seen", src);
+        }
+    }
+    /* the last press a key: photo mode shows the keys */
+    ico_input_note_press(ICO_SRC_KEY, 5);
+    CHECK(ico_input_last_seen_press_kind() == ICO_SRC_KEY, "a key pressed last");
+    for (int src = ICO_GP_MISC1; src <= ICO_GP_MISC6; src++) {
+        const unsigned int before = ico_input_last_press(NULL, NULL);
+
+        ico_input_note_pad_press(&b, src);
+        seq = ico_input_last_press(&kind, &code);
+        CHECK(seq != before && kind == ICO_SRC_PAD && code == src,
+              "extra button %d: the remap capture sees it", src);
+        CHECK(ico_input_last_seen_press_kind() == ICO_SRC_KEY,
+              "extra button %d bound to nothing: photo mode still shows the keys", src);
+    }
+    /* bound: it shows */
+    CHECK(ico_bindings_set(&b, "pad.circle", "east, misc2") == 0, "misc2 on Circle");
+    CHECK(ico_bindings_pad_source_bound(&b, ICO_GP_MISC2) &&
+              ico_bindings_press_seen(&b, ICO_GP_MISC2) &&
+              !ico_bindings_press_seen(&b, ICO_GP_MISC1),
+          "misc2 bound: seen; misc1 not");
+    ico_input_note_pad_press(&b, ICO_GP_MISC2);
+    CHECK(ico_input_last_seen_press_kind() == ICO_SRC_PAD, "a bound extra button shows");
+    /* any other gamepad source shows as before */
+    ico_input_note_press(ICO_SRC_MOUSE, 1);
+    ico_input_note_pad_press(&b, ICO_GP_SOUTH);
+    CHECK(ico_input_last_seen_press_kind() == ICO_SRC_PAD, "Cross shows");
+    ico_input_note_press(ICO_SRC_KEY, 5);
+    ico_input_note_pad_press(&b, ICO_GP_RTRIGGER_FULL);
+    CHECK(ico_input_last_seen_press_kind() == ICO_SRC_PAD, "a full pull shows");
+}
+
 int main(void)
 {
     testThresholds();
     testOffIdentical();
     testOn();
     testPerPad();
+    testPlayers();
+    testMiscPresses();
     testCapture();
     testConfigAndNames();
     if (s_fail != 0) {

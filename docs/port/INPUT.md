@@ -133,8 +133,9 @@ input: gamepad slot 0 "DualSense Wireless Controller" (type ps5, wireless, light
 (`port/input/pad_caps.c` (`ico_pad_caps_text`): `light rgb` or `light none`, the triggers left
 then right; `type ps5 (real xbox360)` when the two types differ). The pads SDL has connected at start are opened just before the start's summary line
 (`ico_input_sdl_open_pads`, called by `port/platform/window_host.c` and again, without effect,
-by `ico_input_sdl_init`), so the summary names each pad with the same text
-([PLATFORM_DIAGNOSTICS.md](PLATFORM_DIAGNOSTICS.md#the-summary-line)).
+by `ico_input_sdl_init`), so the summary names each pad with the same text, whole or not at all,
+the ones that do not fit counted (`ico_pad_caps_join`;
+[PLATFORM_DIAGNOSTICS.md](PLATFORM_DIAGNOSTICS.md#the-summary-line)).
 
 The queries over every connected pad (`port/input/pad_caps.h`): `ico_pad_caps_any_rgb_light`,
 `ico_pad_caps_any_axis_trigger` (either trigger on an axis) and `ico_pad_caps_ps5_slots` (bit n:
@@ -174,17 +175,22 @@ it off. Two parts, both in `port/input/pad_light.c` with no SDL:
 The colour: `ico_pad_light_step` takes one Main tick of game state (`IcoPadLightIn`) and gives one
 colour; it is deterministic per tick. `port/platform/host_loop.c` (`pad_light_poll`) steps the
 program's copy (`ico_pad_light_host_step`) once for each new Main tick, after the achievements'
-poll took the snapshot, from `port/include/ico_gamestate.h`'s queries. The step is active while
-the snapshot is valid, the boy's act is readable, the game is not paused and the stage is not the
-title; an inactive step returns the last colour and does not advance time, so the title, movies,
-loads, the menus, photo mode and the model viewer hold the light where it was. The states, first
-match wins:
+poll took the snapshot, with the tick `ico_gs_pad_light_in` (`port/game/gamestate.c`) fills from
+`port/include/ico_gamestate.h`'s queries. The step is active while the snapshot is valid, the
+boy's act is readable, the game is not paused (`systemStatus[5]`) and the stage is not the title;
+an inactive step returns the last colour and does not advance time, so the title, movies, loads,
+the game's pause menu, the port's menus, photo mode and the model viewer hold the light where it
+was. The one exception is a game over: the game-over screen's layout sets `systemStatus[5]` on its
+first call (`ico2/common/src/layout_action.c` `la_game_over_continue` and its two older copies),
+so the game counts as paused from about a fifth of a second after the event for the whole
+Continue / Quit screen; while a game over runs, an inactive step still advances its fade, so the
+light reaches off on that screen on time. The states, first match wins:
 
 | state | colour | source |
 | --- | --- | --- |
-| game over | fades from the current colour to off over `ICO_PAD_LIGHT_GAME_OVER_FADE_MS`, then off until the next stage entry (a Continue, a load) | `ico_gs_game_overs()` (`ICO_GS_EV_GAME_OVER`) |
+| game over | fades from the current colour to off over `ICO_PAD_LIGHT_GAME_OVER_FADE_MS` (on the paused game-over screen too), then off until the next stage entry (Continue, New Game, a load through the game's own Load) or an exact state load | `ico_gs_game_overs()` (`ICO_GS_EV_GAME_OVER`) |
 | taking a hit | `ICO_PAD_LIGHT_RED` at full for `ICO_PAD_LIGHT_HIT_MS`, then the state under it at once | `ico_gs_boy_hits()`: `ico_gs_knockdown` counts the boy put into the down act by a blow (`by_hit`, not the landing of a fall), with the difficulty limit on or off (`port/game/gamestate.c`; the four `actCommonDown` hooks in `ico2/fumi/src/commonact.c`) |
-| idol doors opening | `ICO_PAD_LIGHT_BLUE_WHITE` flickering through `ICO_PAD_LIGHT_FLICKER_PCT`, a level every `ICO_PAD_LIGHT_FLICKER_STEP_MS`, until the scene has held the boy and let him go, the stage changes, or `ICO_PAD_LIGHT_IDOL_MAX_MS`; then a cross-fade | `ico_gs_spot_checkpoints()`: CheckPoint's signal (`ICO_GS_EV_CHECKPOINT`) while the disc's spot flag is up (`region.h` `gflag_ckpt_spot`, set by `scpSekizouCheckPoint`), and only with Yorda present; the hold is `scpBoyControlReadDisable` (`ico_gs_boy_control_off()`) |
+| idol doors opening | `ICO_PAD_LIGHT_BLUE_WHITE` flickering through `ICO_PAD_LIGHT_FLICKER_PCT`, a level every `ICO_PAD_LIGHT_FLICKER_STEP_MS`, until the scene has held the boy and let him go, the stage changes, an exact state load, or `ICO_PAD_LIGHT_IDOL_MAX_MS`; then a cross-fade | `ico_gs_spot_checkpoints()`: CheckPoint's signal (`ICO_GS_EV_CHECKPOINT`) while the disc's spot flag is up (`region.h` `gflag_ckpt_spot`, set by `scpSekizouCheckPoint`), and only with Yorda present; the hold is `scpBoyControlReadDisable` (`ico_gs_boy_control_off()`) |
 | saving on a couch | `ICO_PAD_LIGHT_WHITE` swelling from the state under it to full and back over `ICO_PAD_LIGHT_SAVE_MS` | `ico_gs_saves()` (`ICO_GS_EV_SAVE_DONE`) |
 | Yorda carried off | `ICO_PAD_LIGHT_RED` pulsing between `ICO_PAD_LIGHT_PULSE_MIN_PCT` and full, one `ICO_PAD_LIGHT_PULSE_MS` period (fixed: the game state has no sink depth) | `ico_gs_yorda_captured()` |
 | holding Yorda's hand | `ICO_PAD_LIGHT_WHITE` at full | `ico_gs_yorda_held()` |
@@ -194,7 +200,20 @@ match wins:
 The events are counters: a rise between two steps starts the event, so a backlog of ticks loses
 none, and the first step after the program starts only takes the counts. The last four rows are
 states: a change between them cross-fades over `ICO_PAD_LIGHT_CROSSFADE_MS`, as does the return
-from the idol doors and from a game over. The spot flag is up at five checkpoints that are not idol doors
+from the idol doors and from a game over.
+
+An exact save-state load replaces the game's memory without a stage entry, so
+`port/game/state_host.c` calls `ico_pad_light_host_rebase` right after `ico_gs_rebaseline`, with the
+loaded game's tick: the counters are taken as they are (a counter that differs across the load is
+no hit, save, idol door or game over), the hit's flash, the idol doors' flicker, the couch save's
+swell and the game over end, and the loaded state's colour follows by a cross-fade from what was
+shown. A state taken on the game-over screen (the snapshot's `gameover_layout_flag`, set at the
+switch to that screen and cleared at the next scene) loads with the light off, as the screen left
+it, until the next stage entry. On the June 2001 demo, whose death paths do not set that flag, such
+a state loads with the state's colour instead. A load through the game's own Load, Continue and New
+Game come through a stage entry, which ends the game over and the flicker as before.
+
+The spot flag is up at five checkpoints that are not idol doors
 (`ico2/script/src/`): `e3.c:1873` (`actE3CageFallDemo`, which raises it by hand) and `st13c.c:1685`
 (`actSt13cCageFallChk`, the cage room's cutscene, by hand), and through `scpSekizouCheckPoint`
 `e3.c:3390` (`actE3CapsuleChk`), `st22a.c:206` (`actSt22aIntroChk`, the Cliff's intro) and
@@ -211,8 +230,13 @@ The sender: `ico_pad_light_send` (called by `port/input/input_sdl.c` `send_light
 current colour, only when the 8-bit colour changed, at most once every
 `ICO_PAD_LIGHT_SEND_MIN_MS`; a pad newly opened gets the colour at its first pump. A failed send
 stops that slot until the pad reconnects. A Bluetooth pad may report its light after the open:
-after a connect without one the device layer re-reads the record (`ico_input_sdl_pad_caps_refresh`)
-`ICO_PAD_LIGHT_CAPS_CHECKS` times, `ICO_PAD_LIGHT_CAPS_EVERY_MS` apart, then stops.
+after a connect without one the device layer re-reads the record (`ico_input_sdl_pad_caps_refresh`,
+SDL's `SDL_PROP_GAMEPAD_CAP_RGB_LED_BOOLEAN` and the connection; silent unless they changed)
+`ICO_PAD_LIGHT_CAPS_CHECKS` times, `ICO_PAD_LIGHT_CAPS_EVERY_MS` apart, then stops with one line.
+The re-reads run only while `light_bar` is on: with it off a pad is never read again and nothing is
+logged; turned on, the next re-read comes `ICO_PAD_LIGHT_CAPS_EVERY_MS` later and the count goes
+on from where it was. (With Light bar off, a pad that reports its light only late keeps the row
+hidden until it reconnects.)
 
 Off and quitting: with `light_bar = false` nothing is sent; turning it off sends, and quitting
 sends, `ICO_PAD_LIGHT_RELEASE`, which is `ICO_PAD_LIGHT_LEAVE_AS_IS`: nothing, the light keeps the
@@ -249,8 +273,8 @@ is each channel times the percent over 100, rounded.
 
 The log (stderr and the log file): the first colour a pad takes,
 `input: light bar: gamepad slot 0 "DualSense Wireless Controller" (wireless) driven, first colour FFF4E0`;
-a pad that reported no light at its open and still none after the checks (any pad without one, once, about ten seconds after it connects),
-`input: gamepad slot 0 "Wireless Controller": no RGB light reported in 10 checks 1000 ms apart; the light bar is not driven on it`;
+a pad that reported no light at its open and still none after the re-reads (with Light bar on, any pad without one, once per connection, about ten seconds after it connects or after Light bar is turned on; nothing with Light bar off),
+`input: light bar: gamepad slot 0 "Xbox Series X Controller" reports no RGB light (SDL's RGB LED property false at its connection and in 10 re-reads 1000 ms apart); the light bar leaves it alone`;
 a send SDL refused (the first 8, then every 100th),
 `input: light bar: gamepad slot 0 did not take a colour (<SDL's error>); none is sent to it until it reconnects (1 failed so far)`.
 
@@ -431,8 +455,11 @@ pad's own value in `sample_pads` (`ico_trigger_stages_sample`, into the pad's sn
 `IcoInputRaw.stage`). The merge rule: the merged snapshot's bits are the OR of each pad's own bits
 (`ico_trigger_stages_merge`), never a stage of the merged (largest) value, so one pad's half pull
 and another pad's resting noise never add up to a full pull, and only a pad that crossed a
-threshold itself turns a stage on. Player 1 steps with slot 0's snapshot and player 2 with slot
-1's (`ico_kb2_player2` copies the stage bits), each through its own pad's stages.
+threshold itself turns a stage on. The merged snapshot is built by `ico_input_raw_merge_pad` and
+feeds only the remap screen's capture and the start sources. Player 1 steps with slot 0's buttons,
+triggers, sticks and stage bits (`ico_kb2_player1_raw`, with the merged keyboard and mouse) and
+player 2 with slot 1's (`ico_kb2_player2`); a pad in slots 2 to 7 reaches neither player, and a
+pad alone in slot 1 drives player 2 only.
 
 Who reads what, with the option on (`port/input/bindings.c`):
 
@@ -571,6 +598,15 @@ the bottom of the pull on `misc3:b11` / `misc4:b10` (SDL `src/joystick/SDL_gamep
 GameCube adapter mappings, and `src/joystick/hidapi/SDL_hidapi_gamecube.c`, "These two buttons are
 for the bottoms of the analog triggers", at the `release-3.4.18` tag). So the click is a button of
 its own, bindable as `misc3` / `misc4`, apart from the trigger's stages.
+
+A press of an extra button bound to nothing shows nowhere but the remap screen's capture
+(`bindings.c` `ico_bindings_press_seen`, `input_config.c` `ico_input_note_pad_press`): the device
+layer notes it with `ico_input_note_capture_press`, so it does not change the last press that
+photo mode's prompts follow (`ico_input_last_seen_press_kind`, keys and mouse or the pad's buttons),
+and it is no press for the kind of controller pressed last (`note_pad_kind_presses`, the Auto
+button pictures). With the shipped bindings no extra button is bound, so pressing one changes
+nothing a player sees. Once a gamepad row holds it (any action), its press counts like any other
+button's.
 
 ## The virtual pad and libpad
 
@@ -1119,10 +1155,10 @@ The editor is driven by the Edit layout page (`port/ui/touch_edit_ui.c` (`ui_tou
 | `touch_edit` (`touch_edit_test.c`) | an unedited layout equal to the default field by field and byte for byte over the screen table, the anchor arithmetic on four screens with and without insets, the clamp into the bounds and out of the band, a camera hole on the left and an inset on the right (`test_cutout`: negative offsets kept, saved and parsed, clamped to the window, `l0` flush with the safe edge, a drop with its centre inside kept inside, a gamepad nudge past the safe edge, the band carried to the window's top, TABLETOP's bounds), the region-clamped forms on four inset screens (`test_v084_forms`: the region's formulas, the stick's area and the look pad in it, SPLIT beside the region's band, `ico_touch_edit_outside`), Hidden and Off controls and the rails (no floor, every control), the stick's and the look pad's areas, the flat crease seeing the edits, the config text round trip with bad and out-of-range lines (`hidden` and `off` alone and after a place), the format-1 reading of `hidden` and `o0` as Off (`test_format_migration`), the opacity steps through Hidden and Off on the gamepad with Undo and the overlap and refuse rules counting Hidden and skipping Off (`test_hidden_off_editor`), sizes to 300 % on screen in the three postures on a phone and a 3000 x 2000 tablet (`test_size_300`), the editor fed synthetic fingers and gamepad words (tap, drag and snap, the refused drop, overlap, cancel, pinch, a pinch from a fresh two-finger touch, the steppers, All, the posture switch, Undo, Reset, Done, a readout tap doing nothing), and the toolbar strip and the hint on the screen table and the smallest region of each posture (the strip inside the region, over the top row by 2.5 q at most with 5.5 q left, clear of every other control; SPLIT's second row on a hand-built narrow side) |
 | `key_hold` (`key_hold_test.c`) | a key pressed and let go in one pump kept down until a read came after its press, then let go; a pump without a read keeps it; a key held past a read let go at once; a release with no press, a repeat, a new press of a kept key; the bound; the focus lost |
 | `pad_kind` (`pad_kind_test.c`) | every SDL gamepad type's kind and name, values out of range, the kind the reported presses leave (a keyboard, mouse or touch press PlayStation) and the changes counted once each |
-| `trigger_stages` (`trigger_stages_test.c`) | the four thresholds on a sweep up and down with their hysteresis, a jump to either end, NaN, the reset; the option off frame for frame the same as absent over a 0..1..0 sweep of both triggers with the full pulls bound; on, the plain names at the half stage and the full ones at the full stage, the menus' word through the same stages, a button trigger giving both at half, an unsampled snapshot at half; each pad's own state and the merge rule, player 2's pad; the capture on release; the names (`misc1` .. `misc6`, the full pulls), the seam, the log text, the key's parse and write |
+| `trigger_stages` (`trigger_stages_test.c`) | the four thresholds on a sweep up and down with their hysteresis, a jump to either end, NaN, the reset; the option off frame for frame the same as absent over a 0..1..0 sweep of both triggers with the full pulls bound; on, the plain names at the half stage and the full ones at the full stage, the menus' word through the same stages, a button trigger giving both at half, an unsampled snapshot at half; each pad's own state and the merge rule, player 2's pad; both players' paths with two and three pads, option on and off (another slot's pull, light or full, never reaches player 1; slot 1's reaches player 2 alone; slot 0's reaches player 1 alone; a lone pad in slot 1); the extra buttons bound to nothing reaching the remap capture only (not photo mode's prompts or the controller kind), bound ones counting as presses; the capture on release; the names (`misc1` .. `misc6`, the full pulls), the seam, the log text, the key's parse and write |
 | `trigger_feel` (`trigger_feel_test.c`) | the resistance step through a fake sender: the packet byte for byte (each trigger's step and clear, both in one, a step and a clear in one, nothing to send), the gate (a Steam Input stand-in, another maker's PS5 pad, a DualShock 4, an Xbox pad), nothing with the option off, one packet per change and none while it stays, the clear when the binding or the option goes, at close and at quit, a slot reopened, a refusal stopping the slot until it reconnects, the rumble's re-send at once after a packet with a changed low bit (twice in a row, the high motor alone, a value of 1, none with no rumble, none after a refusal), the log text |
-| `pad_caps` (`pad_caps_test.c`) | what each controller can do: set, get and clear per slot, the queries (a light, an axis trigger on either side, the PS5 slots from the real type), the properties read again after the open (a light appearing, the connection, trigger rumble; types and triggers kept), the log's text form (a short buffer, values out of range), a slot reused by another pad, slots out of range and a NULL record, and the `ICO_PAD_FAKE` fake from the environment (read before a first set, replaced by an opened pad) and from text (each case alone, empty pads, an unknown word, at most a pad a slot) |
-| `pad_light` (`pad_light_test.c`) | the light bar: a colour at a level, the first step and an inactive one, each state's colour, the carried-off pulse's bounds, the cross-fade's ends, the hit's flash, the save's swell, the idol doors' flicker and its end, the game over's fade to off and its end at a stage entry, the events' order, two runs alike, the program's copy; the sender over a fake (a change only, the 100 ms limit, a new pad's first send, a failed send stopping the slot and its log rule, Off, the release constant) and the light's re-reads after a connect |
+| `pad_caps` (`pad_caps_test.c`) | what each controller can do: set, get and clear per slot, the queries (a light, an axis trigger on either side, the PS5 slots from the real type), the properties read again after the open (a light appearing, the connection, trigger rumble; types and triggers kept), the log's text form (a short buffer, values out of range), a slot reused by another pad, slots out of range and a NULL record, and the `ICO_PAD_FAKE` fake from the environment (read before a first set, replaced by an opened pad) and from text (each case alone, empty pads, an unknown word, at most a pad a slot); the start summary's controller field with four fake pads with long names (whole records or none in every room from the least to 448 bytes, the ones left out counted, the summary's later fields never cut whatever the other fields take) |
+| `pad_light` (`pad_light_test.c`) | the light bar: a colour at a level, the first step and an inactive one, each state's colour, the carried-off pulse's bounds, the cross-fade's ends, the hit's flash, the save's swell, the idol doors' flicker and its end, the game over's fade to off and its end at a stage entry, the game over with the game-over screen paused (the fade still reaches off; Continue, Quit to the title and New Game), a real pause holding the flash, the swell and the pulse, an exact load's rebase (from the game-over screen into play, mid-fade, during the flicker, counters that jumped, onto the game-over screen, before any colour), the events' order, the colour a function of the struct alone (a straight run, one with other machines and the program's copy stepped between its ticks, a copy made mid-way), the program's copy; the sender over a fake (a change only, the 100 ms limit, a new pad's first send, a failed send stopping the slot and its log rule, Off, the release constant) and the light's re-reads after a connect (none and no line while Light bar is off, the count going on once it is on) |
 | `pad_invert` (`pad_invert_test.c`) | Invert camera X and Y: the keys (off by default, read, written only when changed or named, read back), the superseded `mouse_invert_y` read as `camera_invert_y` without one, never written, and a change of the row from it kept; no source's step turning its stick (controller, touch, mouse, keys, player 2's controller); through `scePadRead`, for the controller, touch's look pad, the mouse and the keys, the four Mirror x Invert X cells of the frame and the turn on screen and Invert Y under both mirrors; the camera's bytes negated with their length kept, the menus' bytes (buttons, left stick through `ico_pad_menu_stick_x`, the word) unchanged, `ico_input_stick_as_pushed` giving the bytes as pushed with the stick fix and the mirror (the keys' stick too), and leaving other bytes and a read without a controller alone; y as pushed while Developer > Free movement is on; port 1 never turned; touch's buttons, overlay and layout editor the same with the rows on; a scan of `input_sdl.c`'s capture and editor step and `photo_ui.c`'s reads |
 | `mouse_camera` (`mouse_camera_test.c`) | the camera step arithmetic, and the speed and range applied only while the mouse drives the camera |
 | `pad_script` (`pad_script_test.c`) | the script reader and what libpad then shows the game's pad state machine, replayed from `pad.c`'s libpad calls in their order |

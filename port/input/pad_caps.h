@@ -95,6 +95,22 @@ const char *ico_pad_caps_trigger_name(int trigger);
    the real type differs); the length snprintf gives */
 int ico_pad_caps_text(const IcoPadCaps *caps, char *out, size_t n);
 
+/* The start summary's controller field (port/platform/window_host.c
+   log_summary): records ("<name> (<capabilities>)", one per pad, in slot
+   order) joined by ", " into out (n bytes with its NUL), each record whole
+   or not at all.  When a record does not fit, it and every later one are
+   left out and counted: " (and 2 more: their input: gamepad slot lines)",
+   or "4 controllers (their input: gamepad slot lines)" when none fits.  The
+   note always fits when n >= ICO_PAD_CAPS_JOIN_MIN; below that out is "".
+   Returns the records written. */
+#define ICO_PAD_CAPS_JOIN_MIN 64
+int ico_pad_caps_join(char *out, size_t n, const char *const *rec, int count);
+/* The room the controller field may take in a summary of at most
+   summary_max bytes with its NUL whose other text is rest bytes and may
+   still grow by grow bytes (the disc's name put in later): at most cap
+   (the field's own buffer), at least ICO_PAD_CAPS_JOIN_MIN */
+size_t ico_pad_caps_summary_room(size_t summary_max, size_t rest, size_t grow, size_t cap);
+
 /* The slot's properties read again after its open: rgbLight,
    triggerRumble and connection taken from props (the types and triggers
    kept); 1 when one of them changed, 0 when none did, the slot is empty or

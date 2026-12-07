@@ -394,6 +394,244 @@ static void test_game_over(void)
     CHECK(eq(c, rgb(ICO_PAD_LIGHT_WHITE)), "to the state");
 }
 
+/* The game over as the game runs it: ACT_LAYOUT_GAMEOVER raises the event
+   in play, the outgoing layout fades out and the game-over layout fades in
+   (no proc runs: still in play), then that layout's first call sets
+   systemStatus[5] and the game counts as paused for the whole Continue /
+   Quit screen.  The fade still reaches off, on time. */
+static void test_game_over_paused(void)
+{
+    enum { IN_PLAY_AFTER = 12 }; /* 0.2 s at 60 ticks: the two layout fades */
+
+    IcoPadLight l;
+    IcoPadLightIn in = play();
+    const IcoPadLightRgb off = {0, 0, 0};
+    const IcoPadLightRgb present = pct(ICO_PAD_LIGHT_WHITE, ICO_PAD_LIGHT_PRESENT_PCT);
+    IcoPadLightRgb c, prev;
+    int t;
+
+    ico_pad_light_init(&l);
+    in.yorda_present = 1;
+    c = run(&l, &in, 30);
+    CHECK(eq(c, present), "Yorda present before the game over");
+    in.game_overs = 1;
+    prev = step(&l, &in);
+    for (t = 1; t < TICKS(ICO_PAD_LIGHT_GAME_OVER_FADE_MS); t++) {
+        in.active = t < IN_PLAY_AFTER; /* the game-over screen: paused */
+        in.game_over_up = 1;
+        c = step(&l, &in);
+        CHECK(c.r <= prev.r && c.g <= prev.g && c.b <= prev.b, "darker at tick %d (paused %d)", t,
+              !in.active);
+        if (t == TICKS(ICO_PAD_LIGHT_GAME_OVER_FADE_MS) / 2) {
+            CHECK(c.g < present.g * 2 / 3 && c.g > 0, "half way down at the fade's middle (%d)",
+                  c.g);
+        }
+        prev = c;
+    }
+    c = step(&l, &in);
+    CHECK(eq(c, off), "off after %d ms with the screen paused from tick %d: %d %d %d",
+          ICO_PAD_LIGHT_GAME_OVER_FADE_MS, IN_PLAY_AFTER, c.r, c.g, c.b);
+    for (t = 0; t < 600; t++) {
+        IcoPadLightRgb h;
+
+        CHECK(ico_pad_light_step(&l, &in, &h) == 1 && eq(h, off), "the screen stays off (%d)", t);
+    }
+    /* Continue: the load (not in play), the stage entered, play again */
+    in.game_over_up = 0;
+    in.stage_entered = 1;
+    c = run(&l, &in, 1);
+    in.stage_entered = 0;
+    CHECK(eq(c, off), "the Continue's load keeps it off");
+    run(&l, &in, 20); /* the load's ticks, not in play */
+    in.active = 1;
+    c = step(&l, &in);
+    CHECK(eq(c, off), "the Continue's first tick in play fades up from off");
+    c = run(&l, &in, TICKS(ICO_PAD_LIGHT_CROSSFADE_MS) + 1);
+    CHECK(eq(c, present), "then the state");
+
+    /* Quit: the title (not in play) holds off; New Game enters a stage and
+       the state fades up */
+    in.game_overs = 2;
+    c = step(&l, &in);
+    in.active = 0;
+    in.game_over_up = 1;
+    c = run(&l, &in, TICKS(ICO_PAD_LIGHT_GAME_OVER_FADE_MS) + 1);
+    CHECK(eq(c, off), "the second game over reaches off on its screen");
+    in.game_over_up = 0;
+    in.stage_entered = 1; /* the title */
+    run(&l, &in, 1);
+    in.stage_entered = 0;
+    c = run(&l, &in, 300);
+    CHECK(eq(c, off), "the title holds off");
+    in.stage_entered = 1; /* New Game's first stage */
+    in.yorda_present = 0;
+    run(&l, &in, 1);
+    in.stage_entered = 0;
+    in.active = 1;
+    c = run(&l, &in, TICKS(ICO_PAD_LIGHT_CROSSFADE_MS) + 1);
+    CHECK(eq(c, pct(ICO_PAD_LIGHT_AMBER, ICO_PAD_LIGHT_AWAY_PCT)), "New Game: the state again");
+}
+
+/* A real pause (the pause menu: the game's systemStatus[5] without a game
+   over) holds every colour, the flash, the swell, the flicker and the
+   pulse, with no time passing; play again carries on from there */
+static void test_pause_holds(void)
+{
+    IcoPadLight l;
+    IcoPadLightIn in = play();
+    IcoPadLightRgb c, h;
+    int t, red = 0;
+
+    ico_pad_light_init(&l);
+    in.yorda_present = 1;
+    run(&l, &in, 5);
+    in.hits = 1;
+    c = run(&l, &in, 3);
+    CHECK(eq(c, rgb(ICO_PAD_LIGHT_RED)), "the flash");
+    in.active = 0;
+    for (t = 0; t < 600; t++) {
+        CHECK(ico_pad_light_step(&l, &in, &h) == 1 && eq(h, c), "paused: the flash holds (%d)", t);
+    }
+    in.active = 1;
+    for (t = 0; t < TICKS(ICO_PAD_LIGHT_HIT_MS); t++) {
+        red += eq(step(&l, &in), rgb(ICO_PAD_LIGHT_RED));
+    }
+    CHECK(red == TICKS(ICO_PAD_LIGHT_HIT_MS) - 3, "the flash's rest after the pause (%d ticks)",
+          red);
+    /* the swell, paused in its middle */
+    in.saves = 1;
+    c = run(&l, &in, TICKS(ICO_PAD_LIGHT_SAVE_MS) / 2);
+    in.active = 0;
+    for (t = 0; t < 300; t++) {
+        CHECK(ico_pad_light_step(&l, &in, &h) == 1 && eq(h, c), "paused: the swell holds (%d)", t);
+    }
+    /* the pulse */
+    in.active = 1;
+    in.yorda_captured = 1;
+    c = run(&l, &in, TICKS(ICO_PAD_LIGHT_SAVE_MS) + TICKS(ICO_PAD_LIGHT_CROSSFADE_MS) + 7);
+    in.active = 0;
+    for (t = 0; t < 300; t++) {
+        CHECK(ico_pad_light_step(&l, &in, &h) == 1 && eq(h, c), "paused: the pulse holds (%d)", t);
+    }
+}
+
+/* An exact state load (state_host.c: ico_gs_rebaseline, then
+   ico_pad_light_rebase with the loaded game's tick) */
+static void test_rebase(void)
+{
+    IcoPadLight l;
+    IcoPadLightIn in = play();
+    const IcoPadLightRgb off = {0, 0, 0};
+    const IcoPadLightRgb held = rgb(ICO_PAD_LIGHT_WHITE);
+    const IcoPadLightRgb present = pct(ICO_PAD_LIGHT_WHITE, ICO_PAD_LIGHT_PRESENT_PCT);
+    IcoPadLightRgb c;
+    int t;
+
+    /* from the game-over screen (off, paused) into play */
+    ico_pad_light_init(&l);
+    in.yorda_present = in.yorda_held = 1;
+    run(&l, &in, 10);
+    in.game_overs = 1;
+    step(&l, &in);
+    in.active = 0;
+    in.game_over_up = 1;
+    c = run(&l, &in, TICKS(ICO_PAD_LIGHT_GAME_OVER_FADE_MS) + 2);
+    CHECK(eq(c, off), "the game over is off");
+    in = play(); /* the loaded state: in play, Yorda held, no game over */
+    in.yorda_present = in.yorda_held = 1;
+    in.game_overs = 1;
+    ico_pad_light_rebase(&l, &in);
+    c = step(&l, &in);
+    CHECK(eq(c, off), "the load's first tick fades up from what was shown");
+    c = run(&l, &in, TICKS(ICO_PAD_LIGHT_CROSSFADE_MS) + 1);
+    CHECK(eq(c, held), "the loaded state's colour, not off");
+    for (t = 0; t < 600; t++) {
+        CHECK(eq(step(&l, &in), held), "no game over after the load (%d)", t);
+    }
+
+    /* a load in the middle of the game over's fade */
+    in.game_overs = 2;
+    run(&l, &in, 10);
+    ico_pad_light_rebase(&l, &in);
+    c = run(&l, &in, TICKS(ICO_PAD_LIGHT_CROSSFADE_MS) + 1);
+    CHECK(eq(c, held), "a load mid-fade: the state");
+
+    /* a load during the idol doors' flicker */
+    ico_pad_light_init(&l);
+    in = play();
+    in.yorda_present = 1;
+    run(&l, &in, 3);
+    in.idol_doors = 1;
+    in.boy_held = 1;
+    c = run(&l, &in, 30);
+    CHECK(!eq(c, present), "flickering");
+    ico_pad_light_rebase(&l, &in); /* a state taken in play, the boy still held */
+    c = run(&l, &in, TICKS(ICO_PAD_LIGHT_CROSSFADE_MS) + 1);
+    CHECK(eq(c, present), "the load ends the flicker");
+    for (t = 0; t < 300; t++) {
+        CHECK(eq(step(&l, &in), present), "no flicker after the load (%d)", t);
+    }
+
+    /* counters that jumped with the load are no events: no flash, swell,
+       flicker or game over */
+    ico_pad_light_init(&l);
+    in = play();
+    in.yorda_present = 1;
+    run(&l, &in, 30);
+    in.hits = 5;
+    in.saves = 3;
+    in.idol_doors = 2;
+    in.game_overs = 4;
+    ico_pad_light_rebase(&l, &in);
+    for (t = 0; t < TICKS(ICO_PAD_LIGHT_SAVE_MS) + 5; t++) {
+        CHECK(eq(step(&l, &in), present), "the load's counters are no events (tick %d)", t);
+    }
+    in.hits = 6; /* a real hit after the load still flashes */
+    CHECK(eq(step(&l, &in), rgb(ICO_PAD_LIGHT_RED)), "a hit after the load flashes");
+
+    /* a state taken on the game-over screen: off at once, until a stage
+       entry */
+    ico_pad_light_init(&l);
+    in = play();
+    in.yorda_present = 1;
+    run(&l, &in, 30);
+    in.active = 0;
+    in.game_over_up = 1;
+    ico_pad_light_rebase(&l, &in);
+    c = run(&l, &in, 1);
+    CHECK(eq(c, off), "loaded onto the game-over screen: off");
+    c = run(&l, &in, 200);
+    CHECK(eq(c, off), "and it stays off");
+    in.game_over_up = 0;
+    in.stage_entered = 1;
+    run(&l, &in, 1);
+    in.stage_entered = 0;
+    in.active = 1;
+    c = run(&l, &in, TICKS(ICO_PAD_LIGHT_CROSSFADE_MS) + 2);
+    CHECK(eq(c, present), "Continue from it: the state");
+
+    /* before any colour: the first tick in play gives the state at once */
+    ico_pad_light_init(&l);
+    in = play();
+    in.hits = 9;
+    ico_pad_light_rebase(&l, &in);
+    CHECK(eq(step(&l, &in), pct(ICO_PAD_LIGHT_AMBER, ICO_PAD_LIGHT_AWAY_PCT)),
+          "a load before any colour: the state, no flash");
+
+    /* the program's copy */
+    ico_pad_light_host_reset();
+    in = play();
+    in.yorda_present = in.yorda_held = 1;
+    for (t = 0; t < 5; t++) {
+        ico_pad_light_host_step(&in);
+    }
+    in.hits = 3;
+    ico_pad_light_host_rebase(&in);
+    ico_pad_light_host_step(&in);
+    CHECK(ico_pad_light_now(&c) == 1 && eq(c, held), "the program's copy: no flash after a load");
+    ico_pad_light_host_reset();
+}
+
 static void test_priority(void)
 {
     IcoPadLight l;
@@ -429,30 +667,96 @@ static void test_priority(void)
           "carried off over held (the pulse's low point first)");
 }
 
-static void test_determinism(void)
+/* a mixed script: states, events, pauses, stage entries, two loads */
+static IcoPadLightIn script_at(int t)
 {
-    IcoPadLight a, b;
     IcoPadLightIn in = play();
 
+    in.yorda_present = (t / 97) % 3 != 0;
+    in.yorda_held = (t / 53) % 2 && in.yorda_present;
+    in.yorda_captured = (t / 400) % 4 == 2;
+    in.hits = (unsigned int)(t / 211);
+    in.saves = (unsigned int)(t / 700);
+    in.idol_doors = (unsigned int)((t + 450) / 900);
+    in.boy_held = (t % 900) > 20 && (t % 900) < 200;
+    in.game_overs = (unsigned int)(t / 1300);
+    in.stage_entered = t % 1300 == 600;
+    in.active = (t / 150) % 7 != 3 && !((t % 1300) > 1220);
+    in.game_over_up = (t % 1300) < 300 && t >= 1300;
+    return in;
+}
+
+/* The colour is a function of the struct and the ticks fed to it alone: a
+   machine run straight through, one copied from it mid-way, and one fed
+   while a third machine and the program's copy are stepped with other
+   input between its steps all give the same colour every tick.  A hidden
+   static, a clock or a read past the struct would part them. */
+static void test_determinism(void)
+{
+    enum { N = 3000, COPY_AT = 1717 };
+
+    static IcoPadLightRgb straight[N];
+    static int straightHas[N];
+    IcoPadLight a, b, c, other;
+    int distinct = 0, sawOff = 0, sawRed = 0, sawFlicker = 0;
+    IcoPadLightRgb last = {1, 2, 3};
+
     ico_pad_light_init(&a);
-    ico_pad_light_init(&b);
-    for (int t = 0; t < 3000; t++) {
-        /* a mixed script: states, events, a pause, a stage entry */
-        in.yorda_present = (t / 97) % 3 != 0;
-        in.yorda_held = (t / 53) % 2 && in.yorda_present;
-        in.yorda_captured = (t / 400) % 4 == 2;
-        in.hits = (unsigned int)(t / 211);
-        in.saves = (unsigned int)(t / 700);
-        in.idol_doors = (unsigned int)(t / 900);
-        in.boy_held = (t % 900) > 20 && (t % 900) < 200;
-        in.game_overs = (unsigned int)(t / 1300);
-        in.stage_entered = t % 1300 == 600;
-        in.active = (t / 150) % 7 != 3;
-        IcoPadLightRgb x = {1, 2, 3}, y = {4, 5, 6};
-        const int ha = ico_pad_light_step(&a, &in, &x);
-        const int hb = ico_pad_light_step(&b, &in, &y);
-        CHECK(ha == hb && eq(x, y), "the same colour at tick %d", t);
+    for (int t = 0; t < N; t++) {
+        const IcoPadLightIn in = script_at(t);
+
+        if (t == 1000 || t == 2333) {
+            ico_pad_light_rebase(&a, &in); /* an exact load */
+        }
+        straight[t].r = 7;
+        straightHas[t] = ico_pad_light_step(&a, &in, &straight[t]);
+        if (straightHas[t]) {
+            distinct += !eq(straight[t], last);
+            last = straight[t];
+            sawOff |= straight[t].r == 0 && straight[t].g == 0 && straight[t].b == 0;
+            sawRed |= eq(straight[t], rgb(ICO_PAD_LIGHT_RED));
+            sawFlicker |= eq(straight[t], pct(ICO_PAD_LIGHT_BLUE_WHITE, 35));
+        }
     }
+    CHECK(distinct > 100 && sawOff && sawRed && sawFlicker,
+          "the script reaches the table's rows (%d changes, off %d, red %d, flicker %d)", distinct,
+          sawOff, sawRed, sawFlicker);
+
+    /* fed again, with other machines stepped between its ticks */
+    ico_pad_light_init(&b);
+    ico_pad_light_init(&other);
+    ico_pad_light_host_reset();
+    for (int t = 0; t < N; t++) {
+        IcoPadLightIn in = script_at(t);
+        IcoPadLightIn noise = script_at(N - 1 - t);
+        IcoPadLightRgb x = {9, 9, 9};
+
+        noise.tick_hz = 25;
+        ico_pad_light_step(&other, &noise, NULL);
+        ico_pad_light_host_step(&noise);
+        if (t == 1000 || t == 2333) {
+            ico_pad_light_rebase(&b, &in);
+            ico_pad_light_host_rebase(&noise);
+        }
+        const int has = ico_pad_light_step(&b, &in, &x);
+        CHECK(has == straightHas[t] && (!has || eq(x, straight[t])),
+              "the same colour at tick %d with other machines stepped between", t);
+        if (t == COPY_AT) {
+            c = b; /* a copy carries on alone */
+            for (int u = t + 1; u < N; u++) {
+                IcoPadLightIn cin = script_at(u);
+                IcoPadLightRgb y = {5, 5, 5};
+
+                if (u == 2333) {
+                    ico_pad_light_rebase(&c, &cin);
+                }
+                const int hasC = ico_pad_light_step(&c, &cin, &y);
+                CHECK(hasC == straightHas[u] && (!hasC || eq(y, straight[u])),
+                      "a copy made at tick %d: the same colour at tick %d", COPY_AT, u);
+            }
+        }
+    }
+    ico_pad_light_host_reset();
 }
 
 static void test_host_copy(void)
@@ -619,9 +923,9 @@ static void test_caps_checks(void)
 
     ico_pad_light_sender_init(&s);
     ico_pad_light_sender_open(&s, 4, now);
-    CHECK(ico_pad_light_caps_check(&s, 4, now, 0) == 0, "not at the open itself");
+    CHECK(ico_pad_light_caps_check(&s, 4, now, 0, 1) == 0, "not at the open itself");
     for (int i = 0; i < 2000; i++) { /* 32 s at 16 ms */
-        const int r = ico_pad_light_caps_check(&s, 4, now, 0);
+        const int r = ico_pad_light_caps_check(&s, 4, now, 0, 1);
 
         checks += r == 1;
         gave_up += r == -1;
@@ -633,24 +937,74 @@ static void test_caps_checks(void)
     ico_pad_light_sender_open(&s, 5, now);
     for (int i = 0; i < 2000; i++) {
         now += 16;
-        CHECK(ico_pad_light_caps_check(&s, 5, now, 1) == 0, "a light: no checks");
+        CHECK(ico_pad_light_caps_check(&s, 5, now, 1, 1) == 0, "a light: no checks");
     }
     /* the light appears after two checks: they stop */
     ico_pad_light_sender_open(&s, 6, now);
     checks = 0;
     for (int i = 0; i < 2000; i++) {
         const int has = checks >= 2;
-        const int r = ico_pad_light_caps_check(&s, 6, now, has);
+        const int r = ico_pad_light_caps_check(&s, 6, now, has, 1);
 
         CHECK(r != -1, "no give-up once it is there");
         checks += r == 1;
         now += 16;
     }
     CHECK(checks == 2, "two checks (%d)", checks);
-    CHECK(ico_pad_light_caps_check(&s, 7, now, 0) == 0 &&
-              ico_pad_light_caps_check(&s, -1, now, 0) == 0 &&
-              ico_pad_light_caps_check(&s, ICO_PAD_CAPS_SLOTS, now, 0) == 0,
+    CHECK(ico_pad_light_caps_check(&s, 7, now, 0, 1) == 0 &&
+              ico_pad_light_caps_check(&s, -1, now, 0, 1) == 0 &&
+              ico_pad_light_caps_check(&s, ICO_PAD_CAPS_SLOTS, now, 0, 1) == 0,
           "an empty or out-of-range slot");
+
+    /* Light bar Off: a pad without a light is never read again and never
+       logged, however long it stays */
+    ico_pad_light_sender_open(&s, 3, now);
+    checks = gave_up = 0;
+    for (int i = 0; i < 4000; i++) { /* 64 s */
+        const int r = ico_pad_light_caps_check(&s, 3, now, 0, 0);
+
+        checks += r == 1;
+        gave_up += r == -1;
+        now += 16;
+    }
+    CHECK(checks == 0 && gave_up == 0, "Off: no re-read, no line (%d, %d)", checks, gave_up);
+    /* turned On: the bounded re-reads, the first a full interval later, one
+       line at their end */
+    {
+        const unsigned long long on_at = now;
+        unsigned long long first = 0;
+
+        for (int i = 0; i < 2000; i++) {
+            const int r = ico_pad_light_caps_check(&s, 3, now, 0, 1);
+
+            if (r == 1 && first == 0) {
+                first = now;
+            }
+            checks += r == 1;
+            gave_up += r == -1;
+            now += 16;
+        }
+        /* (a full interval after the last pump with it Off, 16 ms before) */
+        CHECK(first + 16 >= on_at + ICO_PAD_LIGHT_CAPS_EVERY_MS &&
+                  first < on_at + ICO_PAD_LIGHT_CAPS_EVERY_MS + 32,
+              "the first re-read a full interval after On (%llu ms)", first - on_at);
+    }
+    CHECK(checks == ICO_PAD_LIGHT_CAPS_CHECKS && gave_up == 1, "On: %d re-reads, %d line", checks,
+          gave_up);
+    /* Off in the middle of the re-reads: they stop and the count waits */
+    ico_pad_light_sender_open(&s, 2, now);
+    checks = gave_up = 0;
+    for (int i = 0; i < 6000; i++) {
+        const int on = i < 200 || i >= 3000; /* 3.2 s On, 44.8 s Off, then On */
+        const int r = ico_pad_light_caps_check(&s, 2, now, 0, on);
+
+        CHECK(on || r == 0, "nothing while Off (%d)", i);
+        checks += r == 1;
+        gave_up += r == -1;
+        now += 16;
+    }
+    CHECK(checks == ICO_PAD_LIGHT_CAPS_CHECKS && gave_up == 1,
+          "Off part-way: still %d re-reads in all, %d line", checks, gave_up);
 }
 
 int main(void)
@@ -664,6 +1018,9 @@ int main(void)
     test_save();
     test_idol();
     test_game_over();
+    test_game_over_paused();
+    test_pause_holds();
+    test_rebase();
     test_priority();
     test_determinism();
     test_host_copy();

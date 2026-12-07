@@ -669,9 +669,13 @@ endif()
 # sampler (gamestate.c without ICO_GS_LIVE, as achievements_test builds it),
 # the game over event, the latch from the snapshot's act mode and get-up
 # timer, and the hooks in commonact.c (four actCommonDown copies),
-# StageManager.c, host_loop.c and gamestate.c (text scans).  CPU only; one run
-# per disc.  (Wave 1: KNOCK fills the test.)
+# StageManager.c, host_loop.c and gamestate.c (text scans).  The light bar
+# through the same game state (pad_light.c): its events, the game over's fade
+# on the paused game-over screen, the exact load's rebase (state_host.c's
+# call, a text scan), Continue and New Game.  CPU only; one run per disc.
+# (Wave 1: KNOCK fills the test.)
 add_executable(difficulty_knock_test test/difficulty_knock_test.c gamestate.c
+    ../input/pad_light.c
     ../ui/strings.c ../ui/strings_en.c ../ui/strings_fr.c ../ui/strings_de.c
     ../ui/strings_it.c ../ui/strings_es.c ../ui/strings_ja.c ../ui/strings_ko.c ../ui/strings_zh.c
     ../ui/strings_ru_bobttz.c ../ui/strings_ru_cobra838.c ../ui/strings_pt_br.c
@@ -681,11 +685,15 @@ target_compile_definitions(difficulty_knock_test PRIVATE
     ICO_COMMONACT_SRC="${CMAKE_SOURCE_DIR}/ico2/fumi/src/commonact.c"
     ICO_STAGEMANAGER_SRC="${CMAKE_SOURCE_DIR}/ico2/common/src/StageManager.c"
     ICO_HOST_LOOP_SRC="${CMAKE_SOURCE_DIR}/port/platform/host_loop.c"
+    ICO_STATE_HOST_SRC="${CMAKE_SOURCE_DIR}/port/game/state_host.c"
     ICO_GAMESTATE_SRC="${CMAKE_SOURCE_DIR}/port/game/gamestate.c"
     ICO_GAMESTATE_HDR="${CMAKE_SOURCE_DIR}/port/include/ico_gamestate.h")
 target_compile_options(difficulty_knock_test PRIVATE ${ICO_SEMANTIC_OPTIONS} ${ICO_PORT_WARNINGS}
                        -iquote "${CMAKE_SOURCE_DIR}/port/ui")
 target_link_libraries(difficulty_knock_test PRIVATE ico_achievements ico_region)
+if(NOT WIN32)
+    target_link_libraries(difficulty_knock_test PRIVATE m)
+endif()
 if(ICO_RUN_TESTS)
     file(MAKE_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/difficulty_knock_pal")
     add_test(NAME difficulty_knock

@@ -104,7 +104,7 @@
 /* marks a function the OS or the C runtime calls (a handler, a thread's entry) */
 #define ICO_ENTRY
 /* the start's summary line (ico_diag_set_summary): longer than a log line */
-#define SUMMARY_MAX_BYTES 2048
+#define SUMMARY_MAX_BYTES ICO_DIAG_SUMMARY_MAX_BYTES
 #define HEARTBEAT_S 2.0
 #define NO_PROGRESS_BEATS 3
 /* the watchdog polls every 0.25 s; a longer gap between two polls means
@@ -4482,7 +4482,7 @@ void ico_diag_set_summary(const char *fmt, ...)
     summary_log();
 }
 
-static char disc_text[96];
+static char disc_text[ICO_DIAG_DISC_MAX_BYTES];
 
 void ico_diag_set_disc(const char *text)
 {

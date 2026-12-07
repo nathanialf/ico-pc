@@ -114,8 +114,9 @@ IcoBindings *ico_input_live_bindings(void)
 
 static unsigned int s_press_seq;
 static int s_press_kind, s_press_code;
+static int s_seen_kind; /* the last press that shows (ico_input_last_seen_press_kind) */
 
-void ico_input_note_press(int kind, int code)
+void ico_input_note_capture_press(int kind, int code)
 {
     s_press_kind = kind;
     s_press_code = code;
@@ -123,6 +124,26 @@ void ico_input_note_press(int kind, int code)
     if (s_press_seq == 0) {
         s_press_seq = 1;
     }
+}
+
+void ico_input_note_press(int kind, int code)
+{
+    ico_input_note_capture_press(kind, code);
+    s_seen_kind = kind;
+}
+
+void ico_input_note_pad_press(const IcoBindings *b, int src)
+{
+    if (ico_bindings_press_seen(b, src)) {
+        ico_input_note_press(ICO_SRC_PAD, src);
+    } else {
+        ico_input_note_capture_press(ICO_SRC_PAD, src);
+    }
+}
+
+int ico_input_last_seen_press_kind(void)
+{
+    return s_seen_kind;
 }
 
 unsigned int ico_input_last_press(int *kind, int *code)

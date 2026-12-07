@@ -18,6 +18,7 @@
 #include <stdio.h>
 #include <string.h>
 #include "input.h"
+#include "trigger_stages.h" /* ico_trigger_stages_merge */
 
 const int ico_kb2_rows[ICO_KB2_ROWS] = {
     ICO_T_LSTICK_UP, ICO_T_LSTICK_DOWN, ICO_T_LSTICK_LEFT, ICO_T_LSTICK_RIGHT, ICO_KB2_WALK,
@@ -130,6 +131,36 @@ void ico_kb2_mask(const IcoBindings *b, unsigned char *key)
             }
         }
     }
+}
+
+void ico_input_raw_merge_pad(IcoInputRaw *merged, const IcoInputRaw *pad)
+{
+    int j;
+
+    merged->gamepads++;
+    for (j = 1; j < ICO_GP_BUTTONS; j++) {
+        if (pad->gp[j] > merged->gp[j]) {
+            merged->gp[j] = pad->gp[j];
+        }
+    }
+    for (j = 0; j < 4; j++) {
+        if (pad->axis[j] * pad->axis[j] > merged->axis[j] * merged->axis[j]) {
+            merged->axis[j] = pad->axis[j];
+        }
+    }
+    ico_trigger_stages_merge(merged, pad);
+}
+
+void ico_kb2_player1_raw(const IcoBindings *b, const IcoInputRaw *merged, const IcoInputRaw *slot0,
+                         IcoInputRaw *out)
+{
+    *out = *merged;
+    ico_kb2_mask(b, out->key); /* Yorda's keys are hers while the switch is on */
+    /* the first controller alone: its buttons, triggers, sticks and its
+       triggers' stages; the other slots' reach the merged snapshot only */
+    memcpy(out->gp, slot0->gp, sizeof(out->gp));
+    memcpy(out->axis, slot0->axis, sizeof(out->axis));
+    memcpy(out->stage, slot0->stage, sizeof(out->stage));
 }
 
 void ico_kb2_player2(const IcoBindings *b, const IcoInputRaw *pad, const unsigned char *key,

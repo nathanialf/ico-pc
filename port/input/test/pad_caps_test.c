@@ -6,7 +6,9 @@
  * the any-pad queries (an RGB light, an axis trigger, the PS5 slots); the
  * log's text form; a slot reused by another pad; slots out of range; and
  * the ICO_PAD_FAKE test fake, read from the environment at the first call
- * and through ico_pad_caps_apply_fake.
+ * and through ico_pad_caps_apply_fake.  The start summary's controller
+ * field: four fake pads with long names joined whole or not at all in every
+ * room, the ones left out counted, and the summary's later fields never cut.
  */
 #include <stdio.h>
 #include <stdlib.h>
@@ -323,6 +325,116 @@ static void test_fake(void)
     ico_pad_caps_reset();
 }
 
+/* the summary's controller field (window_host.c log_summary): four fake
+   pads with long names, each record "<name> (<capabilities>)" as the
+   summary builds it; joined whole or not at all, the ones left out counted,
+   and the summary's fields after it never cut */
+#define SUMMARY_MAX 2048 /* diag_host.h ICO_DIAG_SUMMARY_MAX_BYTES */
+#define PADS_CAP 448     /* window_host.c log_summary's pads[] */
+
+static void check_joined(const char *out, const char *const *rec, int count, int written, size_t n,
+                         const char *what)
+{
+    char want[2048];
+    size_t used = 0;
+
+    want[0] = '\0';
+    for (int i = 0; i < written; i++) {
+        used += (size_t)snprintf(want + used, sizeof(want) - used, "%s%s", i ? ", " : "", rec[i]);
+    }
+    if (written < count) {
+        if (written > 0) {
+            snprintf(want + used, sizeof(want) - used,
+                     " (and %d more: their input: gamepad slot lines)", count - written);
+        } else {
+            snprintf(want + used, sizeof(want) - used,
+                     "%d controllers (their input: gamepad slot lines)", count - written);
+        }
+    }
+    CHECK(strcmp(out, want) == 0,
+          "%s: whole records, the rest counted:\n  got  \"%s\"\n  want \"%s\"", what, out, want);
+    CHECK(strlen(out) < n, "%s: within %zu bytes (%zu)", what, n, strlen(out));
+}
+
+static void test_summary_join(void)
+{
+    static const char *const kNames[4] = {
+        "Sony Interactive Entertainment DualSense Wireless Controller (Bluetooth, second unit)",
+        "Microsoft Xbox Series X|S Wireless Controller via the Xbox Wireless Adapter for Windows",
+        "Nintendo Switch Pro Controller connected through a third-party USB adapter, left port",
+        "8BitDo Ultimate 2 Wireless Controller for Windows and Android in its 2.4G mode, unit 4"};
+    char rec[4][320];
+    const char *recs[4];
+    char out[PADS_CAP];
+    size_t total = 0;
+    int written;
+
+    CHECK(ico_pad_caps_apply_fake("ps5+light+axis+wireless,xboxone+axis+rumble,switch_pro+button,"
+                                  "standard+axis+wired") == 4,
+          "four fake pads");
+    for (int i = 0; i < 4; i++) {
+        IcoPadCaps c;
+        char caps[128];
+
+        CHECK(ico_pad_caps_get(i, &c) == 1, "slot %d", i);
+        ico_pad_caps_text(&c, caps, sizeof caps);
+        snprintf(rec[i], sizeof rec[i], "%s (%s)", kNames[i], caps);
+        recs[i] = rec[i];
+        total += strlen(rec[i]) + (i ? 2 : 0);
+    }
+    CHECK(total > PADS_CAP, "the four records (%zu bytes) are more than the field's %d", total,
+          PADS_CAP);
+    /* the field's own cap */
+    written = ico_pad_caps_join(out, sizeof out, recs, 4);
+    CHECK(written >= 1 && written < 4, "448 bytes: %d whole records", written);
+    check_joined(out, recs, 4, written, sizeof out, "448 bytes");
+    /* every room from the least up: never a record cut */
+    for (size_t n = ICO_PAD_CAPS_JOIN_MIN; n <= sizeof out; n++) {
+        written = ico_pad_caps_join(out, n, recs, 4);
+        check_joined(out, recs, 4, written, n, "a room");
+    }
+    CHECK(ico_pad_caps_join(out, ICO_PAD_CAPS_JOIN_MIN, recs, 4) == 0 &&
+              strcmp(out, "4 controllers (their input: gamepad slot lines)") == 0,
+          "the least room: the count alone (%s)", out);
+    CHECK(ico_pad_caps_join(out, ICO_PAD_CAPS_JOIN_MIN - 1, recs, 4) == 0 && out[0] == '\0',
+          "below the least: nothing");
+    CHECK(ico_pad_caps_join(out, sizeof out, recs, 1) == 1 && strcmp(out, rec[0]) == 0,
+          "one pad: its record");
+    CHECK(ico_pad_caps_join(out, sizeof out, recs, 0) == 0 && out[0] == '\0', "no pad: empty");
+
+    /* in the summary: whatever the other fields take (up to the longest a
+       device has logged, rhi_device_table_test's 1887 bytes, and past it),
+       the fields after the controllers end the line whole, with the disc's
+       name still to come (95 bytes for "not mounted yet") */
+    for (size_t before = 0; before <= 1960; before += 7) {
+        static char summary[SUMMARY_MAX];
+        static char head[SUMMARY_MAX];
+        const char *tail =
+            "; disc not mounted yet; portable; audio clock 48000 Hz; drives C: data, "
+            "saves";
+        const size_t grow = 95 - strlen("not mounted yet");
+        size_t rest, room;
+        int k;
+
+        memset(head, 'x', before);
+        head[before] = '\0';
+        rest = before + strlen("; controller ") + strlen(tail);
+        room = ico_pad_caps_summary_room(SUMMARY_MAX, rest, grow, PADS_CAP);
+        written = ico_pad_caps_join(out, room, recs, 4);
+        k = snprintf(summary, sizeof summary, "%s; controller %s%s", head, out, tail);
+        if (rest + ICO_PAD_CAPS_JOIN_MIN + grow < SUMMARY_MAX) {
+            CHECK(k >= 0 && (size_t)k + grow < SUMMARY_MAX,
+                  "%zu bytes before: the summary (%d) and the disc's growth (%zu) fit", before, k,
+                  grow);
+            CHECK(strstr(summary, tail) != NULL &&
+                      strcmp(summary + strlen(summary) - strlen(tail), tail) == 0,
+                  "%zu bytes before: the fields after the controllers whole", before);
+        }
+        check_joined(out, recs, 4, written, room, "in the summary");
+    }
+    ico_pad_caps_reset();
+}
+
 int main(void)
 {
     set_env(ICO_PAD_CAPS_FAKE_ENV, NULL);
@@ -330,6 +442,7 @@ int main(void)
     test_real_type_refresh();
     test_text();
     test_fake();
+    test_summary_join();
     if (s_fail) {
         fprintf(stderr, "pad_caps_test: %d failures\n", s_fail);
         return 1;
