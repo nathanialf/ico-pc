@@ -24,7 +24,10 @@
  * thread (it would cut short a wait that is not restarted); the kernel's
  * /proc/self/task/<tid>/syscall says whether the thread is inside a system
  * call, which one, and its user-space address ("in system call 74 at
- * libc.so.6+0x10f2a"), or "running" (computing).  Elsewhere the line says
+ * libc.so.6+0x10f2a"), or "running" (computing); where that file is
+ * refused (a Pixel 4 XL's rc2 log said only "could not be read"), the
+ * reason's errno and the thread's state and wait channel from its stat and
+ * wchan files.  Elsewhere the line says
  * it was not sampled.  Once a slice; one sample is a single suspend of
  * well under a millisecond (gentle).
  *
@@ -50,6 +53,19 @@ int slice_watch_due(unsigned long long t0Ns, unsigned long long nowNs, unsigned 
    not that file's form) */
 int slice_watch_parse_syscall(const char *text, long *nr, unsigned long long *sp,
                               unsigned long long *pc);
+
+/* /proc/self/task/<tid>/stat's state letter (the field after the command's
+   closing parenthesis: 'R', 'S', 'D', ...); 0 when not that form */
+char slice_watch_stat_state(const char *text);
+
+/* The sampler's words when the system-call file could not be read
+   (syscallErr its errno): the thread's state from its stat line (state 0:
+   not read, statErr its errno) and the kernel's wait channel (wchan NULL:
+   not read, wchanErr its errno; "" or "0": not given).  "not sampled from
+   /proc/self/task/4711/syscall (errno 13); the kernel's state: S, asleep
+   in a wait; wait channel: futex_wait_queue_me".  The length written */
+size_t slice_watch_fallback_text(char *out, size_t cap, long tid, int syscallErr, char state,
+                                 int statErr, const char *wchan, int wchanErr);
 
 /* The line after "ico_pc: watchdog: ": "a game thread's slice has run 512
    ms (#12 Main, at Main tick 2900, vsync 5807; the game waits for it): " +

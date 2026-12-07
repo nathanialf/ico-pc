@@ -5014,6 +5014,34 @@ static void os_wait_sample(double held)
 /* the host loop's thread's kernel id (ico_diag_init), for its
    /proc/self/task/<tid>/syscall */
 static long main_ktid;
+
+/* a /proc file's first line into buf (no newline): 0, or the errno (ESRCH
+   when the thread id is not known, EIO for an empty read) */
+static int proc_task_read(const char *path, char *buf, size_t size)
+{
+    ssize_t got;
+    int fd;
+    buf[0] = '\0';
+    if (main_ktid <= 0) {
+        return ESRCH;
+    }
+    fd = open(path, O_RDONLY | O_CLOEXEC);
+    if (fd < 0) {
+        return errno != 0 ? errno : EIO;
+    }
+    got = read(fd, buf, size - 1);
+    {
+        const int e = got < 0 ? errno : 0;
+        close(fd);
+        if (got <= 0) {
+            buf[0] = '\0';
+            return e != 0 ? e : EIO;
+        }
+    }
+    buf[got] = '\0';
+    buf[strcspn(buf, "\n")] = '\0';
+    return 0;
+}
 #endif
 
 /* Where the host loop's thread is (slice_watch.h): Windows its sample,
@@ -5033,32 +5061,34 @@ static void slice_where(char *out, size_t size)
     snprintf(out, size, "at %s; code on its stack (innermost first): %s", where,
              hits ? line : "none found");
 #elif defined(__linux__)
-    char path[64], text[256], a[160];
+    char path[64], text[256], a[160], statText[512], wchan[96];
     long nr = -1;
     unsigned long long sp = 0, pc = 0;
-    ssize_t got = -1;
-    int fd, r;
+    int err, statErr, wchanErr, r;
     snprintf(path, sizeof path, "/proc/self/task/%ld/syscall", main_ktid);
-    fd = main_ktid > 0 ? open(path, O_RDONLY | O_CLOEXEC) : -1;
-    if (fd >= 0) {
-        got = read(fd, text, sizeof text - 1);
-        close(fd);
-    }
-    if (got <= 0) {
-        snprintf(out, size, "not sampled (%s could not be read)", path);
+    err = proc_task_read(path, text, sizeof text);
+    if (err == 0) {
+        r = slice_watch_parse_syscall(text, &nr, &sp, &pc);
+        if (r == 1) {
+            describe((uintptr_t)pc, a, sizeof a);
+            snprintf(out, size, "in system call %ld at %s (%s)", nr, a, path);
+        } else if (r == 0) {
+            snprintf(out, size, "running, not in a system call: computing (%s)", path);
+        } else {
+            snprintf(out, size, "blocked outside a system call's entry (%s: %.60s)", path, text);
+        }
         return;
     }
-    text[got] = '\0';
-    text[strcspn(text, "\n")] = '\0';
-    r = slice_watch_parse_syscall(text, &nr, &sp, &pc);
-    if (r == 1) {
-        describe((uintptr_t)pc, a, sizeof a);
-        snprintf(out, size, "in system call %ld at %s (%s)", nr, a, path);
-    } else if (r == 0) {
-        snprintf(out, size, "running, not in a system call: computing (%s)", path);
-    } else {
-        snprintf(out, size, "blocked outside a system call's entry (%s: %.60s)", path, text);
-    }
+    /* the system-call file refused (Android's rc2 log on a Pixel 4 XL:
+       "could not be read", the reason not said): the thread's state from
+       its stat line and the kernel's wait channel, which the app may read */
+    snprintf(path, sizeof path, "/proc/self/task/%ld/stat", main_ktid);
+    statErr = proc_task_read(path, statText, sizeof statText);
+    snprintf(path, sizeof path, "/proc/self/task/%ld/wchan", main_ktid);
+    wchanErr = proc_task_read(path, wchan, sizeof wchan);
+    (void)slice_watch_fallback_text(out, size, main_ktid, err,
+                                    statErr == 0 ? slice_watch_stat_state(statText) : '\0', statErr,
+                                    wchanErr == 0 ? wchan : NULL, wchanErr);
 #else
     out[0] = '\0';
 #endif
