@@ -2544,7 +2544,8 @@ Labels are debug groups, only with the debug output.
 
 **Not implemented on OpenGL**: mailbox presents, exclusive fullscreen control, the display's timing
 of presents and frame statistics (OpenGL has none of them); the pipeline cache file (program
-binaries are for a later version; the driver's own shader cache applies); device loss (no robust
+binaries are for a later version; the driver's own shader cache applies, and the start's
+`rhi_gl: shader cache:` line says whether Mesa's is on: [RHI_GL_COMPILES.md](RHI_GL_COMPILES.md)); device loss (no robust
 context is asked for, so `rhi_device_lost` stays false); the memory gauges; the input-attachment
 shaders (GLSL cannot express them: `localRead` and `rasterOrderAttachment` are false).
 

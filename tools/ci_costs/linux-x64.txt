@@ -1379,6 +1379,7 @@ rhi_gl_compile_hold_later 14.00  # measured 13.6 s standalone (gcc, address sani
 rhi_gl_compile_hold_others 10.00  # measured 9.4 s standalone (gcc, address sanitizer, xvfb-run, llvmpipe): 3 s to the limit, the 9 s busy hold waited for at the end, the reap
 rhi_gl_compute 0.06
 rhi_gl_cpu_clock 0.50  # estimate: 0.45 s local (standalone gcc build; the spinning and sleeping threads' 0.3 s each), not yet in CI
+rhi_gl_cache_note 0.00
 rhi_gl_gl42 0.91  # estimate: rhi_gl (the same cells on llvmpipe held to 4.2; not run here)
 rhi_gl_gl42_refused 0.46  # estimate: half of rhi_gl (the start refused, no cell drawn; not run here)
 rhi_gl_glsl 0.01
