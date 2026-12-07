@@ -451,6 +451,18 @@ A change takes effect the next time you start the game.
 - **Button configuration** opens the game's own screen for choosing which
   button does what. It applies on top of Remap controls. Pause menu only.
 - **Vibration** is On or Off, as the game's own setting. Pause menu only.
+- **Light bar** is On or Off. It shows only while a controller with a light
+  the game can colour is connected, such as a PlayStation 4 or PlayStation 5
+  controller, on the title screen and in the pause menu. On, the light
+  follows the game: a soft white while Yorda is with Ico, bright white while
+  he holds her hand, a dim amber while she is away from him, a slow red pulse
+  while she is carried off, a red flash when Ico is hit, a white swell when
+  you save on a couch, a flickering blue-white while the idols open a door,
+  and it fades out at a game over. Off, the game stops changing the light: it
+  keeps the last colour the game gave it until the controller is connected
+  again, when a PlayStation 5 controller shows its usual player colour. If
+  the row is missing with such a controller, see
+  [the controller's light](TROUBLESHOOTING.md#the-controllers-light-does-not-change).
 - **Button pictures** chooses whose button pictures the game shows: in the
   menus, in the game's own prompts (such as saving), on the Button
   configuration screen, in photo mode and on the touch screen buttons.
@@ -1412,6 +1424,7 @@ Under `[input]`, for the camera, vibration and the button pictures:
 | `mouse_return = true` | The Camera swings back row. |
 | `mouse_hold = 0.75` | How many seconds the mouse must stay still before the camera swings back behind Ico. |
 | `rumble = true` | `false` stops all vibration: a gamepad's rumble and, on a phone, the phone's own. |
+| `light_bar = true` | The Light bar row of the Controls page: `false` and the game never changes a controller's light. |
 | `button_pictures = "auto"` | The Button pictures row: `"auto"`, `"playstation"`, `"xbox"`, `"nintendo"` or `"wii_classic"`. Any other word counts as `"auto"`. |
 
 Under `[game]`:

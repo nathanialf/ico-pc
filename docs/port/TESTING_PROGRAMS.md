@@ -338,7 +338,7 @@ D3D12 and a Vulkan device without the dynamic state; `rd_mesh_static.1of4` is `r
   room's count again; the game over signal (and the June 2001 demo's `ico_gs_signal_game_over_once`, two
   calls, one game over) clears the due game over and the counts it should; the journey scope; Permadeath
   (any game over; the limit at once, before he lies; the snapshot's certain game overs: `gameover_flag`,
-  Ico or Yorda in DEAD, Ico in STONEDEAD; nothing with the row off); Normal counts nothing and logs nothing; each log line's text (POSIX hosts); text scans of the hooks in
+  Ico or Yorda in DEAD, Ico in STONEDEAD; nothing with the row off); Normal counts nothing and logs nothing; the light bar's events (`test_light_events`: `ico_gs_boy_hits` counts a blow only, with the limit off too; `ico_gs_spot_checkpoints` counts CheckPoint's signal only with the disc's spot flag up; `ico_gs_boy_control_off`; a reset clears them); each log line's text (POSIX hosts); text scans of the hooks in
   commonact.c (four copies, the hold, the two game-over forms, `actAfterDown`), act.c (the after-proc at
   every interrupt), StageManager.c, gamestate.c, host_loop.c and the header (`difficulty_knock`,
   `difficulty_knock_jpn`, `_kor`, `_cn`, `_ntsc`, `_aug6`, `_jun26`).
@@ -1954,6 +1954,12 @@ The graphics layer's test programs have a page of their own:
   up/down row; an old `mouse_invert_y = true` shown as up/down On), the menus with the right stick
   held, and photo mode taking the stick as pushed (`settings_invert`, `_jpn`, `_kor`, `_cn`;
   [UI.md](UI.md#pages)).
+- `settings_light_test.c`: Controls > Light bar: shown only while the `ICO_PAD_FAKE` pads include
+  one with an RGB light (hidden with no query, no pad, a pad without a light, a Steam virtual pad
+  reporting PS5), title and pause, phone and computer; after Vibration, On by default, its note,
+  Right to Off saving `[input] light_bar = false` alone, read back; the fullest Controls page of
+  twenty-one rows fits (`settings_light`, `_jpn`, `_kor`, `_cn`; [UI.md](UI.md#pages),
+  [INPUT.md](INPUT.md#the-light-bar)).
 - `settings_backup_test.c`: Options > Extras > Back up your data and Restore from a backup over
   a fake `UiBackupHost` (`settings_backup`, and on the other discs `_jpn`, `_kor`, `_cn`: the rows
   and the disc's confirm button): the rows hidden without a host and on the pause menu, shown on

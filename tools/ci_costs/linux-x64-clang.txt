@@ -302,6 +302,7 @@ pad_caps 0.01  # estimate: by hand (PADCAPS), 0.00 s local (-O2, unsanitized), C
 pad_glyphs 1.61
 pad_invert 0.01  # estimate: by hand (I237), 0.07 s local, CPU only: a few bindings steps, frames and pad reads
 pad_kind 0.00
+pad_light 0.01  # estimate: by hand (LIGHT), 0.01 s local (ASan+UBSan), CPU only: a few thousand steps of a small state machine and a fake sender
 pad_mirror 0.00
 pad_script 0.00
 perf_block 0.00
@@ -1518,6 +1519,10 @@ settings_kb2_cn 0.02
 settings_kb2_jpn 0.03
 settings_kb2_kor 0.05
 settings_kor 0.01
+settings_light 0.26  # estimate: by hand (LIGHT), local 1.0 to 1.8 s (-O2, unsanitized) against settings_kb2's 0.27 s on the same host, scaled by this suite's settings_kb2 line: a settings program of 2 x 2 x 7 Controls walks and two saves
+settings_light_cn 0.11  # estimate: by hand (LIGHT), local 0.58 s (-O2, unsanitized) against settings_kb2's 0.27 s on the same host, scaled by this suite's settings_kb2 line: a settings program of 2 x 2 x 7 Controls walks and two saves
+settings_light_jpn 0.14  # estimate: by hand (LIGHT), local 0.75 s (-O2, unsanitized) against settings_kb2's 0.27 s on the same host, scaled by this suite's settings_kb2 line: a settings program of 2 x 2 x 7 Controls walks and two saves
+settings_light_kor 0.17  # estimate: by hand (LIGHT), local 0.93 s (-O2, unsanitized) against settings_kb2's 0.27 s on the same host, scaled by this suite's settings_kb2 line: a settings program of 2 x 2 x 7 Controls walks and two saves
 settings_ntsc 0.02
 settings_render 204.75
 settings_render_aug6 0.40

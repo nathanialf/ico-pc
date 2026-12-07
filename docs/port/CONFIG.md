@@ -367,6 +367,7 @@ The bindings and the input switches, applied over the defaults at start
 | --- | --- | --- | --- |
 | `keyboard`, `mouse`, `gamepad` | bool | `true` | the devices that drive the pad |
 | `rumble` | bool | `true` | |
+| `light_bar` | bool | `true` | Options > Controls > Light bar: a controller's RGB light follows the game ([INPUT.md](INPUT.md#the-light-bar)); `false` and the light is never sent a colour; written only when the row is changed |
 | `keyboard_p2` | bool | `false` | Options > Controls > Keyboard for player 2: Yorda's keys (`[input.kb2]`) drive her with Players 2 and leave Ico; written only when the row is changed |
 | `deadzone` | float | `0.12` | 0..0.9 |
 | `walk_scale` | float | `0.5` | 0.05..1, the left stick while a walk key is down |

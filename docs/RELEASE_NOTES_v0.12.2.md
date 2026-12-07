@@ -1,0 +1,3 @@
+## New
+
+- A PlayStation 4 or PlayStation 5 controller's light now follows the game: soft white while Yorda is with Ico, bright white while he holds her hand, dim amber while she is away from him, a slow red pulse while she is carried off, a red flash when Ico is hit, a white swell when you save on a couch, a flickering blue-white while the idols open a door, and a fade to dark at a game over. Options > Controls > Light bar turns it off; the row shows while such a controller is connected. On Linux this needs Steam's controller rules, and on Android a phone that lets games colour the controller's light.

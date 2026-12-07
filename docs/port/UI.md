@@ -197,7 +197,7 @@ is not drawn (`port/game/title_logo.h`; [The title](#the-title)).
 ### Pages
 
 `build` makes every page from tables of rows, string ids and links; `_Static_assert`s keep the
-tables in step and within the `MAX_ROWS` (20, 21 in an rc build) budget of a page (`port/ui/settings.c` (`build`);
+tables in step and within the `MAX_ROWS` (21, 22 in an rc build) budget of a page (`port/ui/settings.c` (`build`);
 `port/ui/settings.h` (`UiSettingsPage`)):
 
 | page | rows |
@@ -210,7 +210,7 @@ tables in step and within the `MAX_ROWS` (20, 21 in an rc build) budget of a pag
 | Graphics driver | Driver, Add a driver, Add from the drivers folder (`UI_OPT_GPU_ADD_FILE`, stepped over `fileName(i)`, shown while `fileCount()` is above 0, Cross calls `installFileBegin`), Remove this driver, Back (Android) |
 | Developer | Developer mode, Dump textures, Dump models, Debug menu (`UI_OPT_VAR_DEBUG_MENU`, a press row; the dump rows and Debug menu only with Developer mode on, Debug menu not on the June 2001 demo), Free movement (`UI_OPT_FREE_MOVEMENT`, [developer] free_movement, with Developer mode on, every disc), Back |
 | Audio | Volume, Music, Effects, Voice, Output, Device, Back |
-| Controls | Remap (a list, ending with Ask Yorda for a hint on the discs with hints: `REMAP_TARGETS` in `settings.c`), Button configuration, Vibration, Button pictures (`[input] button_pictures`, every disc, title and pause), Hold type, Zoom type (`[gameplay] zoom_type`, every disc, title and pause), Camera reset (`[gameplay] camera_reset`, every disc, title and pause), Look at Yorda (`[gameplay] yorda_look`, Off / Hold / Toggle, every disc, title and pause), Stick fix, Invert camera left/right and up/down (`UI_OPT_CAMERA_INVERT_X`, `UI_OPT_CAMERA_INVERT_Y`, `[input] camera_invert_x` and `camera_invert_y`, Off / On, every camera input: controller, touch, mouse and keys, every disc and device, phones without a controller included, title and pause, one note `UI_STR_CAMERA_INVERT_NOTE` under each; no Invert mouse up/down row, its `mouse_invert_y` read as `camera_invert_y`), the mouse camera's five rows (not on Android), Circle back, Keyboard for player 2 (`[input] keyboard_p2`, Off / On, every disc, title and pause), Touch screen (a link, with a touch screen only), Back |
+| Controls | Remap (a list, ending with Ask Yorda for a hint on the discs with hints: `REMAP_TARGETS` in `settings.c`), Button configuration, Vibration, Light bar (`UI_OPT_LIGHT_BAR`, `[input] light_bar`, Off / On, shown only while a pad with an RGB light is connected: `ui_settings_set_light_query`, which the window build serves with `ico_input_sdl_light_present`, kept in `settings_light.c`; title and pause, every device; note `UI_STR_LIGHT_BAR_NOTE`), Button pictures (`[input] button_pictures`, every disc, title and pause), Hold type, Zoom type (`[gameplay] zoom_type`, every disc, title and pause), Camera reset (`[gameplay] camera_reset`, every disc, title and pause), Look at Yorda (`[gameplay] yorda_look`, Off / Hold / Toggle, every disc, title and pause), Stick fix, Invert camera left/right and up/down (`UI_OPT_CAMERA_INVERT_X`, `UI_OPT_CAMERA_INVERT_Y`, `[input] camera_invert_x` and `camera_invert_y`, Off / On, every camera input: controller, touch, mouse and keys, every disc and device, phones without a controller included, title and pause, one note `UI_STR_CAMERA_INVERT_NOTE` under each; no Invert mouse up/down row, its `mouse_invert_y` read as `camera_invert_y`), the mouse camera's five rows (not on Android), Circle back, Keyboard for player 2 (`[input] keyboard_p2`, Off / On, every disc, title and pause), Touch screen (a link, with a touch screen only), Back |
 | Touch screen (`UI_PAGE_TOUCH`) | Touch controls, Touch size, Touch opacity, Edit layout (`UI_OPT_TOUCH_EDIT`), Snap to grid, Grid size, Reset layout, Reset all layouts, Back |
 | Edit layout (`UI_PAGE_TOUCH_LAYOUT`) | no shown rows: the editor's own screen ([The touch layout editor](#the-touch-layout-editor)) |
 | Gameplay | Stick fix, Door fix, Second memory card (`UI_OPT_SECOND_CARD`, `[gameplay] second_memory_card`, its note `UI_STR_OPT_SECOND_CARD_NOTE`; the step calls `ico_opt_set_second_memory_card`, whose listener puts the card in at once), Film effect, Players, Light sword colour (`UI_OPT_VAR_SWORD_COLOUR`: Original, Red; hidden on ntsc, aug6 and jun26, `ui__variant_shown`), Stick (`UI_OPT_VAR_WEAPON`: Original, Insect net), Chains (`UI_PAGE_CHAINS`), Cutscenes (`UI_PAGE_CUTSCENES`), Difficulty (a link to `UI_PAGE_CUSTOMIZE`, shown from the pause menu only: `optShown` hides it while `onTitle()`), Back: the three links before Back as Controls' Touch screen; eleven rows once the game is cleared, the window's ten slots scroll. The rows a journey's difficulty holds are Customize's (below) |
@@ -238,7 +238,7 @@ seconds") with `UI_STR_REPORT_PICTURE_ARMED_BODY`; its note is `UI_STR_REPORT_PI
 strings (`UI_STR_OPT_SHARE_REPORT`, `UI_STR_SHARE_REPORT_NOTE`, all seven tables), the table
 entries, its note and its Cross case are inside `#if ICO_RC_TOOLS` (`settings.h` and `strings.h`
 default it to 0; [BUILDING.md](../BUILDING.md#release-candidate-tools)), and `MAX_ROWS` is
-`20 + ICO_RC_TOOLS`. It sits directly below Save a picture for a bug report and shows on Android
+`21 + ICO_RC_TOOLS`. It sits directly below Save a picture for a bug report and shows on Android
 (`ico_video_android`) while a handler is set (`ui_settings_set_share_report_handler`: the window
 host's `share_report_arm`; at `ICO_RC_TOOLS` 0 the setter keeps nothing). Cross logs `settings:
 share a bug report (an rc build's row)` and calls the handler once, with no popup (the system's
@@ -1128,7 +1128,7 @@ as failed) and `pad_glyphs_atlas_count`. Without `ICO_RD` no texture is made (`p
 
 ### The setting
 
-Options > Controls > **Button pictures** (`UI_OPT_BUTTON_PICTURES`, after Vibration and before
+Options > Controls > **Button pictures** (`UI_OPT_BUTTON_PICTURES`, after Vibration and Light bar and before
 Hold type, on the title and the pause menu, every disc and platform; note
 `UI_STR_BUTTON_PICTURES_NOTE`) holds `[input] button_pictures` (`port/game/options.h`
 `ico_opt_button_pictures`: -1 Auto, else the style's number). Its logic is `port/ui/settings_pads.c`
@@ -1710,7 +1710,7 @@ two path strings PAL's do not). On the Japanese disc:
   one the next start picks (the disc played last). Its note is `UI_STR_DISC_NOTE` ("Takes effect at
   the next start"). With every Main row shown (the Graphics and Graphics driver links, Language, Disc and the
   Developer link) the page has sixteen rows, the report picture row included
-  (`MAX_ROWS` is 20, 21 in an rc build); the window scrolls them ([The window](#the-window)).
+  (`MAX_ROWS` is 21, 22 in an rc build); the window scrolls them ([The window](#the-window)).
   ctest `settings_extra` (`testDiscRow`,
   `testReportPicture`).
 - **Glyphs.** The button pictures are the Japanese sheet's (`Tex_menu01/option.tm2`): rows 155,
