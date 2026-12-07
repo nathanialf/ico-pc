@@ -245,7 +245,9 @@ page's do ([Reading the entries](TESTING_PROGRAMS.md#reading-the-entries)).
   any-pad queries (an RGB light, an axis trigger, the PS5 slots by the real type), the properties
   read again after the open, the log's text form (both types when they differ), a slot
   reused, slots out of range, and the `ICO_PAD_FAKE` test fake from the environment and from
-  text (`pad_caps`).
+  text; the start summary's controller field with four fake pads with long names (whole records
+  or none in every room, the ones left out counted, the summary's later fields never cut)
+  (`pad_caps`).
 - `pad_light_test.c`: the light bar (`port/input/pad_light.c`,
   [INPUT.md](INPUT.md#the-light-bar)): each state's colour and level, the pulse's bounds, the
   cross-fade's ends, the hit's flash, the save's swell, the idol doors' flicker and its ends, the

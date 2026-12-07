@@ -1064,6 +1064,9 @@ long long ico_diag_symbols_read(void *buf, size_t size, long long at);
    after the renderer's start and its self-tests): "ico_pc: summary:
    <text>", kept for the report file's report.txt. */
 void ico_diag_set_summary(const char *fmt, ...) ICO_DIAG_PRINTF(1, 2);
+/* The summary's text at most this many bytes with its NUL (a longer one is
+   cut at the end; window_host.c sizes the controllers' field to fit) */
+#define ICO_DIAG_SUMMARY_MAX_BYTES 2048
 /* The disc this run plays, as the summary and the report file name it
    ("SCPS-11003 (the Japanese disc)"; copied, at most 95 bytes), set once
    the disc image is identified (main_host.c select_disc). A summary
@@ -1071,6 +1074,8 @@ void ico_diag_set_summary(const char *fmt, ...) ICO_DIAG_PRINTF(1, 2);
    ICO_DIAG_DISC_UNKNOWN; it is logged again with the disc in its place.
    ico_diag_disc: the text, "" before. */
 #define ICO_DIAG_DISC_UNKNOWN "not mounted yet"
+/* the disc's text at most this many bytes with its NUL */
+#define ICO_DIAG_DISC_MAX_BYTES 96
 void ico_diag_set_disc(const char *text);
 const char *ico_diag_disc(void);
 /* The version text ico_diag_set_version took ("unknown" before). */

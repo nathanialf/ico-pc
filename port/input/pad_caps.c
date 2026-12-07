@@ -260,3 +260,64 @@ int ico_pad_caps_apply_fake(const char *spec)
     }
     return n;
 }
+
+/* the left-out note: after `written` records, `left` more */
+static size_t join_note(char *out, size_t n, int written, int left)
+{
+    const int k = written > 0
+                      ? snprintf(out, n, " (and %d more: their input: gamepad slot lines)", left)
+                      : snprintf(out, n, "%d controllers (their input: gamepad slot lines)", left);
+
+    return k > 0 ? (size_t)k : 0;
+}
+
+int ico_pad_caps_join(char *out, size_t n, const char *const *rec, int count)
+{
+    char note[ICO_PAD_CAPS_JOIN_MIN];
+    size_t used = 0;
+    int i;
+
+    if (out == NULL || n == 0) {
+        return 0;
+    }
+    out[0] = '\0';
+    if (n < ICO_PAD_CAPS_JOIN_MIN || rec == NULL || count <= 0) {
+        return 0;
+    }
+    for (i = 0; i < count; i++) {
+        const char *r = rec[i] != NULL ? rec[i] : "";
+        const size_t sep = i > 0 ? 2 : 0;
+        const size_t len = strlen(r);
+        /* this record whole, and the note for any after it */
+        const size_t after =
+            i + 1 < count ? join_note(note, sizeof(note), i + 1, count - i - 1) : 0;
+
+        if (used + sep + len + after + 1 > n) {
+            break;
+        }
+        memcpy(out + used, ", ", sep);
+        memcpy(out + used + sep, r, len);
+        used += sep + len;
+        out[used] = '\0';
+    }
+    if (i < count) {
+        const size_t k = join_note(note, sizeof(note), i, count - i);
+
+        if (used + k + 1 <= n) {
+            memcpy(out + used, note, k + 1);
+        }
+    }
+    return i;
+}
+
+size_t ico_pad_caps_summary_room(size_t summary_max, size_t rest, size_t grow, size_t cap)
+{
+    size_t room = summary_max > rest + grow + 1 ? summary_max - rest - grow - 1 : 0;
+
+    /* the field's NUL is the summary's own: room + 1 bytes of buffer */
+    room += 1;
+    if (room > cap) {
+        room = cap;
+    }
+    return room < ICO_PAD_CAPS_JOIN_MIN ? ICO_PAD_CAPS_JOIN_MIN : room;
+}

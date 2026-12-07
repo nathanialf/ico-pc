@@ -30,6 +30,7 @@
 #include "input.h"
 #include "input_record.h"
 #include "input_sdl.h"
+#include "pad_caps.h" /* ico_pad_caps_join: the summary's controllers */
 #include "mouse_look.h"
 #include "options.h"
 #include "pace_policy.h"
@@ -1648,41 +1649,16 @@ static const char *summary_joystick_scan(void)
 #endif
 }
 
-static void log_summary(const IcoVideoOptions *o, const char *res, const char *fr)
+/* The start's summary text with pads as the controller field: the length
+   snprintf gives (n 0: measured only) */
+static int summary_format(char *out, size_t n, const IcoVideoOptions *o, const char *res,
+                          const char *fr, const char *rd, const char *disc, const char *drives,
+                          const char *pads)
 {
-    char drives[64];
-    /* rd: the blend, then the device profile's words, ...; pads: each
-       controller's name and capabilities (about 100 bytes a pad: 160 held
-       one name and a half), four pads */
-    char rd[2048], pads[448];
-    int n = 0;
-    SDL_JoystickID *ids = SDL_GetGamepads(&n);
     const RhiLimits *l = rhi_limits();
-    /* the disc main_host.c identified (select_disc), else Android's
-       window before the disc: ico_diag_set_disc logs the line again */
-    const char *disc = ico_diag_disc()[0] != '\0' ? ico_diag_disc() : NULL;
-    size_t used = 0;
 
-    pads[0] = '\0';
-    for (int i = 0; ids != NULL && i < n && used < sizeof(pads) - 1; i++) {
-        const char *name = SDL_GetGamepadNameForID(ids[i]);
-        char caps[128]; /* input_sdl.h ico_input_sdl_pad_caps_text: "" without a slot */
-        const int known = ico_input_sdl_pad_caps_text(ids[i], caps, sizeof caps);
-        const int k =
-            snprintf(pads + used, sizeof(pads) - used, "%s%s%s%s%s", i ? ", " : "",
-                     name != NULL ? name : "(unnamed)", known ? " (" : "", caps, known ? ")" : "");
-
-        if (k < 0) {
-            break;
-        }
-        used += (size_t)k;
-    }
-    SDL_free(ids);
-    rd_summary_text(rd, sizeof(rd));
-    /* the audio's clock (audio_host.h ico_audio_mode_text): this runs
-       before the audio starts, so the one the configuration asks for */
-    ico_host_drive_summary(drives, sizeof drives); /* issue 126: where the data and saves sit */
-    ico_diag_set_summary(
+    return snprintf(
+        out, n,
         "version %s; %s; GPU %s (%s); %s; %s preset, resolution %s, aspect %s, framerate %s%s; "
         "window mode %s; %s; index values up to %u; robust access %s; controller %s%s; disc %s; %s; "
         "%s; %s",
@@ -1695,9 +1671,61 @@ static void log_summary(const IcoVideoOptions *o, const char *res, const char *f
         : rhi_backend() == RHI_BACKEND_D3D12 ? "D3D12's own"
         : rhi_backend() == RHI_BACKEND_D3D11 ? "D3D11's own"
                                              : "off",
-        pads[0] != '\0' ? pads : "none yet", summary_joystick_scan(),
-        disc != NULL ? disc : ICO_DIAG_DISC_UNKNOWN,
+        pads, summary_joystick_scan(), disc != NULL ? disc : ICO_DIAG_DISC_UNKNOWN,
         ico_host_pref_is_portable() ? "portable" : "user profile", ico_audio_mode_text(), drives);
+}
+
+/* at most this many controllers are named in the summary (more are
+   counted with the ones that do not fit) */
+#define SUMMARY_PADS 16
+
+static void log_summary(const IcoVideoOptions *o, const char *res, const char *fr)
+{
+    char drives[64];
+    /* rd: the blend, then the device profile's words, ...; pads: each
+       controller's name and capabilities (about 100 bytes a pad), at most
+       448 bytes, whole records only (pad_caps.h ico_pad_caps_join) and no
+       more than the summary's room after every other field */
+    char rd[2048], pads[448];
+    static char rec[SUMMARY_PADS][320], text[ICO_DIAG_SUMMARY_MAX_BYTES];
+    const char *recs[SUMMARY_PADS];
+    int n = 0, count = 0;
+    SDL_JoystickID *ids = SDL_GetGamepads(&n);
+    /* the disc main_host.c identified (select_disc), else Android's
+       window before the disc: ico_diag_set_disc logs the line again, with
+       the disc's name (up to ICO_DIAG_DISC_MAX_BYTES - 1) in place of
+       ICO_DIAG_DISC_UNKNOWN */
+    const char *disc = ico_diag_disc()[0] != '\0' ? ico_diag_disc() : NULL;
+    const size_t grow =
+        disc != NULL ? 0 : ICO_DIAG_DISC_MAX_BYTES - 1 - (sizeof(ICO_DIAG_DISC_UNKNOWN) - 1);
+
+    for (int i = 0; ids != NULL && i < n && i < SUMMARY_PADS; i++) {
+        const char *name = SDL_GetGamepadNameForID(ids[i]);
+        char caps[128]; /* input_sdl.h ico_input_sdl_pad_caps_text: "" without a slot */
+        const int known = ico_input_sdl_pad_caps_text(ids[i], caps, sizeof caps);
+
+        snprintf(rec[count], sizeof rec[count], "%s%s%s%s", name != NULL ? name : "(unnamed)",
+                 known ? " (" : "", caps, known ? ")" : "");
+        recs[count] = rec[count];
+        count++;
+    }
+    SDL_free(ids);
+    rd_summary_text(rd, sizeof(rd));
+    /* the audio's clock (audio_host.h ico_audio_mode_text): this runs
+       before the audio starts, so the one the configuration asks for */
+    ico_host_drive_summary(drives, sizeof drives); /* issue 126: where the data and saves sit */
+    {
+        /* the controllers in the room the other fields leave: the fields
+           after them (disc, portable, audio, drives) are never cut for them */
+        const int rest = summary_format(NULL, 0, o, res, fr, rd, disc, drives, "");
+        const size_t room = ico_pad_caps_summary_room(
+            ICO_DIAG_SUMMARY_MAX_BYTES, rest > 0 ? (size_t)rest : 0, grow, sizeof pads);
+
+        (void)ico_pad_caps_join(pads, room, recs, count);
+    }
+    summary_format(text, sizeof text, o, res, fr, rd, disc, drives,
+                   pads[0] != '\0' ? pads : "none yet");
+    ico_diag_set_summary("%s", text);
 }
 
 /* SDL's log output (SDL_SetLogOutputFunction, any thread): every line
