@@ -37,7 +37,10 @@
  *            previous record moved by rename byte for byte, and a start
  *            ended between its steps (the record moved, this run's file
  *            left under last-run.txt.new): the next start keeps the record
- *            and writes its own whole.
+ *            and writes its own whole;
+ *   serve    a stage change on the game's thread once the watchdog's
+ *            thread serves: the file untouched by the milestone, written
+ *            with the stage by the next serving poll, once.
  * argv[1]: a folder the test may write in (the build folder).
  */
 #include <stdio.h>
@@ -707,6 +710,65 @@ static void run_skin(const char *base)
     (void)ico_remove_tree(dir);
 }
 
+/* A stage change on the game's thread once the watchdog's thread serves
+   (last_run_serve): the milestone writes nothing itself (the file the
+   same byte for byte; a sync there held the game 3.7 s on a network
+   drive), the serving poll writes it with the stage, once.  Before any
+   poll the milestone writes as before (run).  Last of the file's parts:
+   the serving thread, once there, stays. */
+static void run_serve(const char *base)
+{
+    static char buf[LAST_RUN_BYTES + 64], before[LAST_RUN_BYTES + 64];
+    char dir[512], act[600], cur[700];
+    size_t n;
+
+    snprintf(dir, sizeof dir, "%s/last_run_serve_logs", base);
+    (void)ico_remove_tree(dir);
+    CHECK(ico_mkdir(dir) == 0);
+    snprintf(act, sizeof act, "%s/startup-activity.txt", dir);
+    snprintf(cur, sizeof cur, "%s/last-run.txt", dir);
+    s_log[0] = '\0';
+    last_run_begin(act, "v0.12.2 (commit test)", log_line);
+    last_run_step("window: start: up in 1.0 s; the game runs");
+    (void)last_run_present();
+    /* no serving thread yet: the milestone's own write, as before */
+    last_run_milestone("first Main tick done (stage_no 1)");
+    (void)read_file(cur, buf, sizeof buf, &s_f);
+    CHECK(s_f.phase == LAST_RUN_PHASE_PLAY && s_f.stage == 1);
+    CHECK(last_run_pending() == 0);
+
+    /* the first poll makes the watchdog's thread the server: nothing pending */
+    CHECK(last_run_serve() < 0.0);
+    n = read_file(cur, before, sizeof before, &s_f);
+    CHECK(n == LAST_RUN_BYTES);
+    last_run_milestone("stage_no 8 -> 9");
+    CHECK(last_run_pending() == 1);
+    n = read_file(cur, buf, sizeof buf, &s_f);
+    CHECK(n == LAST_RUN_BYTES && memcmp(buf, before, LAST_RUN_BYTES) == 0);
+    CHECK(s_f.stage == 1);
+    {
+        const double ms = last_run_serve();
+        CHECK(ms >= 0.0);
+    }
+    CHECK(last_run_pending() == 0);
+    (void)read_file(cur, buf, sizeof buf, &s_f);
+    CHECK(s_f.phase == LAST_RUN_PHASE_PLAY && s_f.stage == 9);
+    CHECK(strncmp(s_f.value[LAST_RUN_PHASE], "play: stage 9, Main tick ", 25) == 0);
+    CHECK(last_run_serve() < 0.0); /* once */
+    /* menu screens are not stages: nothing asked */
+    last_run_milestone("menu screen 0 -> 12");
+    CHECK(last_run_pending() == 0);
+    /* an end while a stage change waits: the end's own write has both */
+    last_run_milestone("stage_no 9 -> 1");
+    last_run_end_clean();
+    (void)read_file(cur, buf, sizeof buf, &s_f);
+    CHECK(s_f.end == LAST_RUN_END_CLEAN && s_f.stage == 1);
+    (void)last_run_serve();
+    last_run_begin(NULL, "v0.12.2 (commit test)", log_line);
+    CHECK(last_run_serve() < 0.0); /* no file: nothing */
+    (void)ico_remove_tree(dir);
+}
+
 static int starts(const char *got, const char *want)
 {
     if (strncmp(got, want, strlen(want)) != 0) {
@@ -859,6 +921,7 @@ int main(int argc, char **argv)
     run_sync(argv[1]);
     run(argv[1]);
     run_skin(argv[1]);
+    run_serve(argv[1]);
     if (fails != 0) {
         printf("last_run_test: %d failure(s)\n", fails);
         return 1;
